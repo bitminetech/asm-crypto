@@ -90,11 +90,11 @@ theorem aead_initialize_poly1305 {base mode} (call : AeadInvocation base mode) {
     rw [regs, Regs.get_set_ne _ _ _ _ (by decide : GPR.rsi ≠ .rsp), Regs.get_set_ne _ _ _ _ (by decide : GPR.rdi ≠ .rsp)]
     exact state.stack
   have site := front.callReady call rfl label caller callee codePC live sp
-  have dst : inside.regs.get .rdi = aeadStatePtr call.cpu := by
-    rw [enteredCall_reg _ _ _ _ (by decide), regs, Regs.get_set_ne _ _ _ _ (by decide : GPR.rsi ≠ .rdi),
+  have dst : inside.regs.get .rsi = aeadStatePtr call.cpu := by
+    rw [enteredCall_reg _ _ _ _ (by decide), regs, Regs.get_set_ne _ _ _ _ (by decide : GPR.rdi ≠ .rsi),
       Regs.get_set_same, state.stack]
     rfl
-  have source : inside.regs.get .rsi = aeadWorkspace call.cpu := by
+  have source : inside.regs.get .rdi = aeadWorkspace call.cpu := by
     rw [enteredCall_reg _ _ _ _ (by decide), regs, Regs.get_set_same]
     exact state.stack
   have link : inside.regs.get .rsp = (aeadStack call.cpu).base + 128#64 := by
@@ -125,14 +125,14 @@ theorem aead_initialize_poly1305 {base mode} (call : AeadInvocation base mode) {
   have grants : InitGrants (routineAddress base .initialize) call.authority inside := by
     refine ⟨(call.codeGrants .initialize init).code, ?_, ?_, ?_⟩
     · intro i hi
-      change Readable call.authority (inside.regs.get .rsi + BitVec.ofNat 64 i)
+      change Readable call.authority (inside.regs.get .rdi + BitVec.ofNat 64 i)
       change i < 32 at hi
       rw [source, aead_workspace, BitVec.add_assoc, ← BitVec.ofNat_add]
       exact call.stack_read (136 + i) (by omega)
     · intro i hi
-      change Writable call.authority (inside.regs.get .rdi + BitVec.ofNat 64 i)
+      change Writable call.authority (inside.regs.get .rsi + BitVec.ofNat 64 i)
       change i < 64 at hi
-      have addr : inside.regs.get .rdi = (aeadStack call.cpu).base + 200#64 := by
+      have addr : inside.regs.get .rsi = (aeadStack call.cpu).base + 200#64 := by
         rw [dst, aeadStatePtr, aead_workspace, BitVec.add_assoc]
         rfl
       rw [addr, BitVec.add_assoc, ← BitVec.ofNat_add]
@@ -158,7 +158,7 @@ theorem aead_initialize_poly1305 {base mode} (call : AeadInvocation base mode) {
     simp only [readBytes, Vector.getElem_ofFn, Arm64.Memory.read8, m]
   have unchanged (i : Fin 6) : ready.regs.get (savedReg i) = s.regs.get (savedReg i) := by
     have ok : ∀ j : Fin 6, GPR.rsi ≠ savedReg j ∧ GPR.rdi ≠ savedReg j := by decide +kernel
-    rw [regs, Regs.get_set_ne _ _ _ _ (ok i).1, Regs.get_set_ne _ _ _ _ (ok i).2]
+    rw [regs, Regs.get_set_ne _ _ _ _ (ok i).2, Regs.get_set_ne _ _ _ _ (ok i).1]
   have other : ∀ p, 264 ≤ (p - (aeadStack call.cpu).base).toNat →
       (execute initProgram inside).mem.read p = s.mem.read p := by
     intro p off

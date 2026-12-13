@@ -179,6 +179,114 @@ theorem leaf_fragment {img : LeafImage} (rules : LeafRules img) {base : Val} {au
         nextPC nextCode after afterGrants
       exact ⟨_, .step live fetched form observed grants later⟩
 
+theorem leaf_fragment_with_accesses {img : LeafImage} (rules : LeafRules img) {base : Val} {authority : Authority} {s : Cpu}
+    {off : Nat} {code : List Instr} (checked : checkLeafPath img off code = true) (inProgram : ∀ i ∈ code, i ∈ img.code)
+    (pc : s.rip = base + BitVec.ofNat 64 off) (loadedCode : loaded img.bytes base s)
+    (live : s.ms = none) (entry : LeafGrants img base authority s)
+    {scope : BorrowScope}
+    (codeScope : ∀ j < byteLength img.bytes, scope.protected (base + BitVec.ofNat 64 j))
+    (readScope : ∀ j < img.sourceBytes, scope.protected (img.source s + BitVec.ofNat 64 j))
+    (stackScope : ∀ j < 8, scope.protected (linkPtr s + BitVec.ofNat 64 j))
+    (writeScope : ∀ j < img.targetBytes, scope.exclusive (img.target s + BitVec.ofNat 64 j))
+    (separation : ∀ j < byteLength img.bytes, ¬scope.exclusive (base + BitVec.ofNat 64 j)) :
+    ∃ events, Replay img.bytes base authority s code events (execute code s) ∧
+      ∀ e ∈ events, CallAccess scope (Crypto.X86_64.ReportedAccess e.1 e.2.1 e.2.2) := by
+  induction code generalizing s off with
+  | nil => exact ⟨[], .nil s, by simp⟩
+  | cons i tail ih =>
+    simp only [checkLeafPath, Bool.and_eq_true, decide_eq_true_eq] at checked
+    obtain ⟨⟨⟨decoded, span, bound⟩, linear⟩, rest⟩ := checked
+    have member : i ∈ img.code := inProgram i (by simp)
+    have form := rules.form i member
+    obtain ⟨data, observed, grants⟩ := permitted rules entry member pc span
+    have fetched := fetch_loaded loadedCode pc bound decoded
+    have writeFitted (p : Val) (hit : Crypto.X86_64.ObservedByte data true p) : scope.exclusive p := by
+      rcases rules.accesses s i member with no | ret | load | store
+      · rw [observed, Option.some.injEq] at no
+        subst data
+        simp [Crypto.X86_64.ObservedByte] at hit
+      · rw [observed, Option.some.injEq] at ret
+        subst data
+        simp [Crypto.X86_64.ObservedByte] at hit
+      · obtain ⟨k, _, load⟩ := load
+        rw [observed, Option.some.injEq] at load
+        subst data
+        simp [Crypto.X86_64.ObservedByte] at hit
+      · obtain ⟨k, hk, store⟩ := store
+        rw [observed, Option.some.injEq] at store
+        subst data
+        obtain ⟨a, ha, _, j, hj, rfl⟩ := hit
+        obtain rfl := List.mem_singleton.mp ha
+        change j < 8 at hj
+        change scope.exclusive (img.target s + BitVec.ofNat 64 k + BitVec.ofNat 64 j)
+        rw [BitVec.add_assoc, ← BitVec.ofNat_add]
+        exact writeScope _ (by omega)
+    have owned : CallAccess scope (Crypto.X86_64.ReportedAccess s.rip i data) := by
+      refine ⟨?_, writeFitted, fun _ h => h.elim, fun _ h => h.elim⟩
+      intro p hit
+      rcases hit with ⟨j, hj, rfl⟩ | hit
+      · change j < i.len at hj
+        change scope.protected (s.rip + BitVec.ofNat 64 j)
+        rw [pc, BitVec.add_assoc, ← BitVec.ofNat_add]
+        exact codeScope _ (by omega)
+      · rcases rules.accesses s i member with no | ret | load | store
+        · rw [observed, Option.some.injEq] at no
+          subst data
+          simp [Crypto.X86_64.ObservedByte] at hit
+        · rw [observed, Option.some.injEq] at ret
+          subst data
+          obtain ⟨a, ha, _, j, hj, rfl⟩ := hit
+          obtain rfl := List.mem_singleton.mp ha
+          exact stackScope _ hj
+        · obtain ⟨k, hk, load⟩ := load
+          rw [observed, Option.some.injEq] at load
+          subst data
+          obtain ⟨a, ha, _, j, hj, rfl⟩ := hit
+          obtain rfl := List.mem_singleton.mp ha
+          change j < 8 at hj
+          change scope.protected (img.source s + BitVec.ofNat 64 k + BitVec.ofNat 64 j)
+          rw [BitVec.add_assoc, ← BitVec.ofNat_add]
+          exact readScope _ (by omega)
+        · obtain ⟨k, _, store⟩ := store
+          rw [observed, Option.some.injEq] at store
+          subst data
+          simp [Crypto.X86_64.ObservedByte] at hit
+    cases tail with
+    | nil =>
+      refine ⟨_, .step live fetched form observed grants (.nil _), ?_⟩
+      intro e hit
+      obtain rfl := List.mem_singleton.mp hit
+      exact owned
+    | cons next restOps =>
+      have ordinary : Crypto.X86_64.linear i = true ∧ i.op ≠ .ret := by simpa using linear
+      obtain ⟨after, sourceEq, targetEq, linkEq⟩ := rules.context i (prefix_member member ordinary.2) s live
+      have nextPC := form.next_pc live after ordinary.1
+      rw [pc, BitVec.add_assoc, ← BitVec.ofNat_add] at nextPC
+      have afterGrants : LeafGrants img base authority (step i s) := by
+        refine ⟨entry.code, ?_, ?_, ?_⟩
+        · rw [sourceEq]; exact entry.readsSource
+        · rw [targetEq]; exact entry.writesTarget
+        · rw [linkEq]; exact entry.readsLink
+      have nextCode : loaded img.bytes base (step i s) := by
+        obtain ⟨effect, touches, memory, _⟩ := local_memory_effect i s s.mem data form live observed (fun _ _ => rfl)
+        intro j inside
+        let a := base + BitVec.ofNat 64 j
+        have noStore : ¬effect.touches a := by
+          intro hit
+          exact separation j inside (writeFitted a (touches _ hit))
+        change UInt8.ofBitVec ((step i s).mem.read a) = _
+        rw [memory, effect.frame _ _ noStore]
+        exact loadedCode j inside
+      obtain ⟨events, later, bounds⟩ := ih rest (fun j hit => inProgram j (List.mem_cons_of_mem _ hit))
+        nextPC nextCode after afterGrants
+        (by rw [sourceEq]; exact readScope) (by rw [linkEq]; exact stackScope)
+        (by rw [targetEq]; exact writeScope)
+      refine ⟨_, .step live fetched form observed grants later, ?_⟩
+      intro e hit
+      rcases List.mem_cons.mp hit with rfl | hit
+      · exact owned
+      · exact bounds e hit
+
 private theorem Replay.cons_events {bytes : List (Array UInt8)} {base : Val} {authority : Authority}
     {s t : Cpu} {i : Instr} {tail : List Instr} {events : List Event} (run : Replay bytes base authority s (i :: tail) events t) :
     ∃ data rest, localAccesses s i = some data ∧ events = (s.rip, i, data) :: rest ∧ s.ms = none ∧

@@ -116,16 +116,16 @@ set_option maxRecDepth 8192 in
 set_option maxHeartbeats 8500000 in
 theorem mac_initialize {base : Word} (call : MacInvocation base) :
     ∃ out events, LinkedReplay macRoutines base call.authority call.cpu events out ∧
-      events.length = 35 ∧ MacInitialized base call out ∧ MacInitTrace call events := by
+      events.length = 36 ∧ MacInitialized base call out ∧ MacInitTrace call events := by
   obtain ⟨s, first, prior, length, state, firstTrace⟩ := mac_start call
   let label := CallLabel.macInit
   let entered := enteredCall base label s
   have caller : label.caller ∈ macRoutines := by simp [label, CallLabel.caller, macRoutines]
   have callee : label.callee ∈ macRoutines := by simp [label, CallLabel.callee, macRoutines]
   have site := prior.callReady label state.pc state.live call.code call.codeGrants caller callee (call.linkWrite state.stack)
-  have arg0 : entered.regs.get .rdi = macWorkspace call.cpu :=
+  have arg0 : entered.regs.get .rsi = macWorkspace call.cpu :=
     (enteredCall_reg _ _ _ _ (by decide)).trans state.state
-  have arg1 : entered.regs.get .rsi = (macKeyRegion call.cpu).base :=
+  have arg1 : entered.regs.get .rdi = (macKeyRegion call.cpu).base :=
     (enteredCall_reg _ _ _ _ (by decide)).trans state.key
   have argSP : entered.regs.get .rsp = (macStackRegion call.cpu).base + 72#64 := by
     rw [show entered.regs.get .rsp = s.regs.get .rsp - 8#64 by simp [entered, enteredCall], state.stack, mac_link_address]
@@ -150,13 +150,13 @@ theorem mac_initialize {base : Word} (call : MacInvocation base) :
   have grants : InitGrants (routineAddress base .initialize) call.authority entered := by
     refine ⟨(call.codeGrants .initialize callee).code, ?_, ?_, ?_⟩
     · intro i hi
-      change canonical (entered.regs.get .rsi + BitVec.ofNat 64 i) = true ∧
-        call.authority.readable (entered.regs.get .rsi + BitVec.ofNat 64 i)
+      change canonical (entered.regs.get .rdi + BitVec.ofNat 64 i) = true ∧
+        call.authority.readable (entered.regs.get .rdi + BitVec.ofNat 64 i)
       rw [arg1]
       exact call.keyRead _ (caller_region_contains_offset _ call.keyExtent i hi)
     · intro i hi
-      change canonical (entered.regs.get .rdi + BitVec.ofNat 64 i) = true ∧
-        call.authority.writable (entered.regs.get .rdi + BitVec.ofNat 64 i)
+      change canonical (entered.regs.get .rsi + BitVec.ofNat 64 i) = true ∧
+        call.authority.writable (entered.regs.get .rsi + BitVec.ofNat 64 i)
       rw [arg0, mac_workspace, BitVec.add_assoc, ← BitVec.ofNat_add]
       exact call.stack_write (80 + i) (by change i < 64 at hi; omega)
     · intro i hi

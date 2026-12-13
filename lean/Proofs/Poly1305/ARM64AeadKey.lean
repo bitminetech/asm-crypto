@@ -121,7 +121,7 @@ structure AeadKeyTrace {base mode} (call : AeadInvocation base mode) (events : L
     Crypto.ChaCha20.ARM64.destination called = aeadWorkspace call.cpu ∧
     called.readReg64 .lr = (keyCall mode).resume base ∧
     Crypto.ChaCha20.ARM64.Replay blockAddress called Crypto.ChaCha20.ARM64.blockPath native.tail (runBlock called) ∧
-    HelperTrace base (initCall mode) ⟨aeadWorkspace call.cpu, aeadStatePtr call.cpu, aeadWorkspace call.cpu, 0⟩ init
+    HelperTrace base (initCall mode) ⟨aeadWorkspace call.cpu, aeadWorkspace call.cpu, aeadStatePtr call.cpu, 0⟩ init
 
 set_option maxRecDepth 8192 in
 set_option maxHeartbeats 17000000 in
@@ -237,15 +237,15 @@ theorem aead_initialize_key {base : Word} {mode : AeadMode} (call : AeadInvocati
       exact prep.keeps_code _ (call.code prog (by simp [prog, aeadRoutines]))
     · rw [(init_routine mode).2]
       exact prep.keeps_code _ (call.code .initialize (by simp [aeadRoutines]))
-  have a : beforeInit.readReg64 .x0 = aeadStatePtr call.cpu := by rw [stateArg, localStack, aeadStatePtr]
-  have b : beforeInit.readReg64 .x1 = aeadWorkspace call.cpu := keyArg'.trans localStack
+  have a : beforeInit.readReg64 .x1 = aeadStatePtr call.cpu := by rw [stateArg, localStack, aeadStatePtr]
+  have b : beforeInit.readReg64 .x0 = aeadWorkspace call.cpu := keyArg'.trans localStack
   have initInput : InitMemory (initLabel.enter beforeInit) := by
     constructor
     · intro i hi
-      rw [initLabel.memory, initLabel.secondArgument, b, aead_workspace, BitVec.add_assoc, ← BitVec.ofNat_add]
+      rw [initLabel.memory, initLabel.statePointer, b, aead_workspace, BitVec.add_assoc, ← BitVec.ofNat_add]
       exact prep.keeps_read _ _ (call.stack_canRead _ _ (by omega))
     · intro i hi
-      rw [initLabel.memory, initLabel.statePointer, a, aeadStatePtr, aead_workspace, prep.keeps_write,
+      rw [initLabel.memory, initLabel.secondArgument, a, aeadStatePtr, aead_workspace, prep.keeps_write,
         BitVec.add_assoc, BitVec.add_assoc, ← BitVec.ofNat_add, ← BitVec.ofNat_add]
       exact call.stack_canWrite _ _ (by omega)
   obtain ⟨out, initEvents, executed, initCost, finalMemory, initBody⟩ :=

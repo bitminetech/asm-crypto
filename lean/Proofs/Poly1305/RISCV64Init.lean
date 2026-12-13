@@ -19,8 +19,8 @@ def readWord (dst base tmp : Reg) (offset : Addr) : List Op :=
        scalar (.or dst dst tmp) 4]
 
 def initLoads : List Op :=
-  readWord 12#5 11#5 31#5 0#64 ++ readWord 13#5 11#5 31#5 8#64 ++
-    readWord 14#5 11#5 31#5 16#64 ++ readWord 15#5 11#5 31#5 24#64
+  readWord 12#5 10#5 31#5 0#64 ++ readWord 13#5 10#5 31#5 8#64 ++
+    readWord 14#5 10#5 31#5 16#64 ++ readWord 15#5 10#5 31#5 24#64
 
 def initClamp : List Op :=
   [scalar (.addi 5#5 0#5 (-63#64)) 4,
@@ -37,16 +37,20 @@ def initClamp : List Op :=
    scalar (.add 5#5 5#5 13#5) 2]
 
 def initStores : List Op :=
-  [scalar (.store .double 0#5 10#5 0#64) 4,
-   scalar (.store .double 0#5 10#5 8#64) 4,
-   scalar (.store .double 0#5 10#5 16#64) 4,
-   scalar (.store .double 12#5 10#5 24#64) 2,
-   scalar (.store .double 13#5 10#5 32#64) 2,
-   scalar (.store .double 5#5 10#5 40#64) 4,
-   scalar (.store .double 14#5 10#5 48#64) 2,
-   scalar (.store .double 15#5 10#5 56#64) 2]
+  [scalar (.store .double 0#5 11#5 0#64) 4,
+   scalar (.store .double 0#5 11#5 8#64) 4,
+   scalar (.store .double 0#5 11#5 16#64) 4,
+   scalar (.store .double 12#5 11#5 24#64) 2,
+   scalar (.store .double 13#5 11#5 32#64) 2,
+   scalar (.store .double 5#5 11#5 40#64) 4,
+   scalar (.store .double 14#5 11#5 48#64) 2,
+   scalar (.store .double 15#5 11#5 56#64) 2]
 
-def initProgram : List Op := initLoads ++ initClamp ++ initStores ++ [scalar .ret 2]
+def initBody : List Op := initLoads ++ initClamp ++ initStores
+
+def initSuffix : List Op := [scalar (.addi 10#5 0#5 0#64) 2, scalar .ret 2]
+
+def initProgram : List Op := initBody ++ initSuffix
 
 set_option maxRecDepth 16384 in
 set_option maxHeartbeats 14000000 in
@@ -103,7 +107,7 @@ theorem readWord_execute (s : CPU) (dst base tmp : Reg) (off : Addr)
     put_swap _ dst tmp _ _ different]
 
 def loadedKey (s : CPU) : CPU :=
-  let p := s.reg 11#5
+  let p := s.reg 10#5
   let k := readKeyWords s.mem p
   let a := (s.advance 296).put 12#5 k.low
   let b := (a.put 13#5 k.high).put 14#5 k.addLo
@@ -112,13 +116,13 @@ def loadedKey (s : CPU) : CPU :=
 set_option maxRecDepth 8192 in
 set_option maxHeartbeats 6100000 in
 theorem init_load (s : CPU) : execute initLoads s = loadedKey s := by
-  have first (u : CPU) := readWord_execute u 12#5 11#5 31#5 0#64
+  have first (u : CPU) := readWord_execute u 12#5 10#5 31#5 0#64
     (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)
-  have second (u : CPU) := readWord_execute u 13#5 11#5 31#5 8#64
+  have second (u : CPU) := readWord_execute u 13#5 10#5 31#5 8#64
     (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)
-  have third (u : CPU) := readWord_execute u 14#5 11#5 31#5 16#64
+  have third (u : CPU) := readWord_execute u 14#5 10#5 31#5 16#64
     (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)
-  have last (u : CPU) := readWord_execute u 15#5 11#5 31#5 24#64
+  have last (u : CPU) := readWord_execute u 15#5 10#5 31#5 24#64
     (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)
   simp only [initLoads, execute_append, first, second, third, last]
   simp (config := {decide := true}) [loadedKey, readKeyWords, advance_put, advance_more, put_again,
@@ -130,12 +134,21 @@ set_option maxHeartbeats 11000000 in
 theorem init_execution (s : CPU) :
     let out := execute initProgram s
     out.pc = (s.reg 1#5 &&& ~~~(1#64)) ∧
-    out.mem = initStateMemory s.mem (s.reg 10#5) (readKeyWords s.mem (s.reg 11#5)) := by
-  simp only [initProgram, execute_append, init_load]
-  simp (config := {decide := true}) [initStores, initClamp, loadedKey, execute, scalar, Op.step,
+    out.mem = initStateMemory s.mem (s.reg 11#5) (readKeyWords s.mem (s.reg 10#5)) := by
+  simp only [initProgram, initBody, execute_append, init_load]
+  simp (config := {decide := true}) [initSuffix, initStores, initClamp, loadedKey, execute, scalar, Op.step,
     Crypto.ChaCha20.RISCV64.Op.step, Crypto.HMACSHA256.RISCV64.Op.step, Crypto.RISCV64.Instruction.step,
     Crypto.RISCV64.Width.store, initStateMemory, Crypto.HMACSHA256.ARM64.writeWords, initWord,
     clampLow, clampHigh, lowMask, highMask, BitVec.add_comm]
+
+private theorem init_suffix_status (s : CPU) : (execute initSuffix s).reg 10#5 = 0#64 := by
+  simp (config := {decide := true}) [initSuffix, execute, scalar, Op.step,
+    Crypto.ChaCha20.RISCV64.Op.step, Crypto.HMACSHA256.RISCV64.Op.step,
+    Crypto.RISCV64.Instruction.step, Crypto.RISCV64.CPU.reg, Crypto.RISCV64.CPU.put]
+
+theorem init_status (s : CPU) : (execute initProgram s).reg 10#5 = 0#64 := by
+  rw [initProgram, execute_append]
+  exact init_suffix_status _
 
 private def destination : Op → Reg
   | .core (.core (.scalar ⟨.load _ r _ _, _⟩)) => r
@@ -182,15 +195,15 @@ private theorem execute_preserves (code : List Op) (s : CPU) (r : Reg)
     exact step_preserves i s r allowed.1 (other i (by simp))
 
 theorem init_registers (s : CPU) (r : Reg) (nonzero : r ≠ 0#5)
-    (h5 : r ≠ 5#5) (h12 : r ≠ 12#5) (h13 : r ≠ 13#5) (h14 : r ≠ 14#5)
+    (h5 : r ≠ 5#5) (h10 : r ≠ 10#5) (h12 : r ≠ 12#5) (h13 : r ≠ 13#5) (h14 : r ≠ 14#5)
     (h15 : r ≠ 15#5) (h31 : r ≠ 31#5) : (execute initProgram s).reg r = s.reg r := by
   have allowed : initProgram.all initInstruction = true := by decide +kernel
-  have targets : (initProgram.map destination).all (fun d => [0#5, 5#5, 12#5, 13#5, 14#5, 15#5, 31#5].contains d) = true := by
+  have targets : (initProgram.map destination).all (fun d => [0#5, 5#5, 10#5, 12#5, 13#5, 14#5, 15#5, 31#5].contains d) = true := by
     decide +kernel
   apply execute_preserves _ _ _ allowed
   intro op present same
   have target := List.all_eq_true.mp targets (destination op) (List.mem_map_of_mem (f := destination) present)
   rw [same] at target
-  simp [List.contains_iff_mem, nonzero, h5, h12, h13, h14, h15, h31] at target
+  simp [List.contains_iff_mem, nonzero, h5, h10, h12, h13, h14, h15, h31] at target
 
 end Crypto.Poly1305.RISCV64

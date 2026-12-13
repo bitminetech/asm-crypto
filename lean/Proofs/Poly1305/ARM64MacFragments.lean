@@ -12,7 +12,7 @@ def macMaskFull (dst : Arm64.Reg) := Arm64.Instr.logicalImm .W64 .AND dst .x22 (
 
 def macHeader : List Arm64.Instr :=
   [macMove .x19 .x0, readWord .x9 .x1 8#64, macAdd .x20 .x1 .x9, readWord .x22 .x1 16#64,
-   macMove .x21 .x2, addImm .x0 .sp 0, macMove .x1 .x19]
+   macMove .x21 .x2, addImm .x1 .sp 0, macMove .x0 .x19]
 
 def macFullArgs : List Arm64.Instr := [addImm .x0 .sp 0, macMove .x1 .x20, macMaskFull .x2, setReg .x3 1]
 
@@ -64,7 +64,7 @@ theorem mac_header_effect (s : Arm64.State)
     out.readReg64 .x19 = s.readReg64 .x0 ∧ out.readReg64 .x21 = s.readReg64 .x2 ∧
       out.readReg64 .x20 = s.readReg64 .x1 + s.mem.read64 (s.readReg64 .x1 + 8#64) ∧
       out.readReg64 .x22 = s.mem.read64 (s.readReg64 .x1 + 16#64) ∧
-      out.readReg64 .x0 = s.sp ∧ out.readReg64 .x1 = s.readReg64 .x0 ∧
+      out.readReg64 .x1 = s.sp ∧ out.readReg64 .x0 = s.readReg64 .x0 ∧
       out.sp = s.sp ∧ out.mem = s.mem ∧ out.pc = s.pc + 28#64 ∧ out.status = s.status := by
   simp (config := {decide := true}) [macHeader, macMove, macAdd, readWord, addImm, runDecoded, Arm64.execInstWithSvc,
     Arm64.evalLogical, Arm64.execLdr, Arm64.execAddSubImm, Arm64.evalAddSub, Arm64.evalAddrMode,

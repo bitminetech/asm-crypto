@@ -188,9 +188,10 @@ inductive ScheduledExecution (bytes : List (Array UInt8)) (base : Val) (authorit
         (X86.step i {s with mem := env.memory tick s}) events out) :
       ScheduledExecution bytes base authority env tick s ((s.rip, i, data) :: events) out
 
-theorem Replay.scheduled {bytes : List (Array UInt8)} {base : Val} {authority : Authority} {s t : Cpu}
+theorem Replay.scheduled_accesses {bytes : List (Array UInt8)} {base : Val} {authority : Authority} {s t : Cpu}
     {code : List Instr} {events : List Event} (run : Replay bytes base authority s code events t)
-    {scope : BorrowScope} (env : Environment scope) (rights : ScopedAuthority scope authority)
+    {scope : BorrowScope} (env : Environment scope)
+    (accesses : ∀ e ∈ events, CallAccess scope (ReportedAccess e.1 e.2.1 e.2.2))
     (image : ∀ j < byteLength bytes, scope.protected (base + BitVec.ofNat 64 j))
     (tick : Nat) (m : Mem) (same : KeepsBorrowed scope s.mem.read m.read) :
     ∃ out, ScheduledExecution bytes base authority env tick {s with mem := m} events {t with mem := out} ∧
@@ -202,14 +203,14 @@ theorem Replay.scheduled {bytes : List (Array UInt8)} {base : Val} {authority : 
     let incoming := env.memory tick current
     have before : KeepsBorrowed scope s.mem.read incoming.read := same.trans (env.keeps tick current)
     have owned : CallAccess scope (ReportedAccess s.rip i data) :=
-      authorized_event (event := (s.rip, i, data)) rights (fun p h => (grants.1 p h).2)
-        (fun a member p h => (grants.2 a member p h).2)
+      accesses (s.rip, i, data) List.mem_cons_self
     have read : ReadsAgree data s.mem incoming := fun p h => before p (owned.1 p (.inr h))
     obtain ⟨effect, _, memory, stepState⟩ := local_memory_effect i s incoming data form live observed read
     have after : KeepsBorrowed scope (X86.step i s).mem.read (effect.apply incoming).read := by
       rw [memory]
       exact effect.keeps before
-    obtain ⟨out, executed, preserved⟩ := ih (tick + 1) (effect.apply incoming) after
+    obtain ⟨out, executed, preserved⟩ := ih
+      (fun e he => accesses e (List.mem_cons_of_mem _ he)) (tick + 1) (effect.apply incoming) after
     have atSite := (fetch_agrees before image).trans fetched
     have observed' : localAccesses current i = some data := by
       rw [localAccesses_overlay, observed]
@@ -218,5 +219,14 @@ theorem Replay.scheduled {bytes : List (Array UInt8)} {base : Val} {authority : 
       (X86.step i {s with mem := incoming}) events {t with mem := out}
     rw [stepState]
     exact executed
+
+theorem Replay.scheduled {bytes : List (Array UInt8)} {base : Val} {authority : Authority} {s t : Cpu}
+    {code : List Instr} {events : List Event} (run : Replay bytes base authority s code events t)
+    {scope : BorrowScope} (env : Environment scope) (rights : ScopedAuthority scope authority)
+    (image : ∀ j < byteLength bytes, scope.protected (base + BitVec.ofNat 64 j))
+    (tick : Nat) (m : Mem) (same : KeepsBorrowed scope s.mem.read m.read) :
+    ∃ out, ScheduledExecution bytes base authority env tick {s with mem := m} events {t with mem := out} ∧
+      KeepsBorrowed scope t.mem.read out.read :=
+  run.scheduled_accesses env (run.borrowed_accesses rights) image tick m same
 
 end Crypto.Poly1305.X86_64

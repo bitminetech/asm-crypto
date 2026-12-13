@@ -12,13 +12,15 @@ open Crypto.Baseline
 open Crypto.RISCV64.SailPort
 open Crypto.ARM64.Imported (caller_outside_delta caller_region_contains_offset caller_region_read caller_region_write)
 open Crypto.HMACSHA256 (BorrowedNative)
-open Crypto.HMACSHA256.RISCV64 (ScopedPermissions within_scope SailTransfer)
+open Crypto.HMACSHA256.RISCV64 (within_scope SailTransfer)
 open Crypto.HMACSHA256.ARM64 (read64_eq_of_cells)
 open Crypto.ChaCha20 (readBytes)
 
 def stateRegion (s : CPU) : Region := ⟨statePtr s, 64⟩
 def keyRegion (s : CPU) : Region := ⟨keyPtr s, 32⟩
-def initImageRegion (base : Addr) : Region := ⟨base, initSize⟩
+def returnFetchSuffix : Array UInt8 := #[0x13, 0x00]
+
+def initImageRegion (base : Addr) : Region := ⟨base, initSize + returnFetchSuffix.size⟩
 
 def initScope (base : Addr) (s : CPU) : BorrowScope where
   shared p := (keyRegion s).Contains p ∨ (initImageRegion base).Contains p
@@ -40,7 +42,8 @@ structure InitInvocation (base : Addr) where
   keyRead : ∀ p, (keyRegion cpu).Contains p → cpu.mem.canRead p 1 = true
   stateWrite : ∀ p, (stateRegion cpu).Contains p → cpu.mem.canWrite p 1 = true
   executable : cpu.mem.canExec base initSize = true
-  permissions : ScopedPermissions (initScope base cpu) cpu.mem
+  suffix : ∀ j : Fin 2, cpu.mem.read8 (base + BitVec.ofNat 64 (initSize + j.val)) =
+    returnFetchSuffix[j.val]!.toBitVec
 
 structure InitInvocation.Environment {base : Addr} (call : InitInvocation base) where
   schedule : MemorySchedule (initScope base call.cpu).protected
@@ -55,7 +58,7 @@ private theorem InitInvocation.grants {base : Addr} (call : InitInvocation base)
 def stateLimb (s t : CPU) (i : Nat) : Word := t.mem.read64 (statePtr s + BitVec.ofNat 64 (8 * i))
 
 private def preserved (r : Reg) : Prop :=
-  r ≠ 0#5 ∧ r ≠ 5#5 ∧ r ≠ 12#5 ∧ r ≠ 13#5 ∧ r ≠ 14#5 ∧ r ≠ 15#5 ∧ r ≠ 31#5
+  r ≠ 0#5 ∧ r ≠ 5#5 ∧ r ≠ 10#5 ∧ r ≠ 12#5 ∧ r ≠ 13#5 ∧ r ≠ 14#5 ∧ r ≠ 15#5 ∧ r ≠ 31#5
 
 structure InitResult {base : Addr} (call : InitInvocation base) (out : CPU) : Prop where
   limbs : ∀ i < 8, stateLimb call.cpu out i = initWord (readKeyWords call.cpu.mem (keyPtr call.cpu)) i
@@ -64,24 +67,40 @@ structure InitResult {base : Addr} (call : InitInvocation base) (out : CPU) : Pr
   addend : packWords (stateLimb call.cpu out 6) (stateLimb call.cpu out 7) =
     EthLib.Base.ByteOrder.ofLE (Vector.ofFn fun i : Fin 16 =>
       (readBytes call.cpu.mem (keyPtr call.cpu) 32)[16 + i.val]'(by omega))
+  ethlib : InitializedEthLib (readBytes call.cpu.mem (keyPtr call.cpu) 32)
+    (packWords (stateLimb call.cpu out 3) (stateLimb call.cpu out 4))
+    (packWords (stateLimb call.cpu out 6) (stateLimb call.cpu out 7))
+  status : out.reg 10#5 = 0#64
+  serialMemory : (execute initProgram call.cpu).mem =
+    initStateMemory call.cpu.mem (statePtr call.cpu) (readKeyWords call.cpu.mem (keyPtr call.cpu))
   returns : out.pc = call.cpu.reg 1#5
   abi : ∀ r, preserved r → out.reg r = call.cpu.reg r
   unchanged : ∀ p, (initScope base call.cpu).protected p → ¬(stateRegion call.cpu).Contains p →
     out.mem.cells p = call.cpu.mem.cells p
 
+attribute [local irreducible] initProgram initInstructions
+
 set_option maxRecDepth 16384 in
-set_option maxHeartbeats 5700000 in
+set_option maxHeartbeats 10000000 in
 private theorem scheduled_init {base : Addr} (call : InitInvocation base) (env : call.Environment) :
     ∃ out events, Replay initInstructions base call.cpu initProgram events (execute initProgram call.cpu) ∧
       ScheduledExecution initInstructions base env.schedule 0 call.cpu initProgram events out ∧
       events.length ≤ initProgram.length ∧ InitResult call out ∧
       ∀ e ∈ events, ∀ a ∈ e, CallAccess (initScope base call.cpu) (memoryEvent a) := by
   obtain ⟨events, replay⟩ := init_replay call.cpu call.pc call.image call.grants
-  have owned := replay.borrowed_accesses call.permissions
+  have length : Crypto.Keccak256.byteLength initInstructions = initSize := by decide +kernel
+  have scopeCode (j : Nat) (hj : j < initSize) :
+      (initScope base call.cpu).protected (base + BitVec.ofNat 64 j) :=
+    .inl (.inr (caller_region_contains_offset _ call.imageExtent j (by
+      change j < initSize + returnFetchSuffix.size
+      omega)))
+  have owned := init_accesses replay call.pc call.grants call.image
+    (scope := initScope base call.cpu) scopeCode
+    (fun j hj => .inl (.inl (caller_region_contains_offset _ call.keyExtent j hj)))
+    (fun j hj => caller_region_contains_offset _ call.stateExtent j hj)
   have code (i : Nat) (inside : i < Crypto.Keccak256.byteLength initInstructions) :
       (initScope base call.cpu).protected (base + BitVec.ofNat 64 i) := by
-    have length : Crypto.Keccak256.byteLength initInstructions = initSize := by decide +kernel
-    exact .inl (.inr (caller_region_contains_offset _ call.imageExtent i (by change i < initSize; rwa [← length])))
+    exact scopeCode i (length ▸ inside)
   obtain ⟨out, executed, same⟩ := replay.scheduled env.schedule 0 (BorrowAgreement.refl _ _)
     (fun e present a hit => within_scope (owned e present a hit)) code
   have serial := init_execution call.cpu
@@ -99,16 +118,24 @@ private theorem scheduled_init {base : Addr} (call : InitInvocation base) (env :
     · change final.mem.read64 _ = _
       rw [serial.2]
       exact initStateMemory_limb _ _ _ i hi
-  refine ⟨out, events, replay, executed, replay.event_count.le, ⟨limb, ?_, ?_, ?_, ?_, ?_⟩, owned⟩
-  · rw [limb 3 (by decide), limb 4 (by decide)]
+  have clamped : packWords (stateLimb call.cpu out 3) (stateLimb call.cpu out 4) =
+      EthLib.Cryptography.ChaCha20Poly1305.clampR (readBytes call.cpu.mem (keyPtr call.cpu) 32) := by
+    rw [limb 3 (by decide), limb 4 (by decide)]
     exact readKeyWords_clamp _ _
-  · rw [limb 6 (by decide), limb 7 (by decide)]
+  have addend : packWords (stateLimb call.cpu out 6) (stateLimb call.cpu out 7) =
+      EthLib.Base.ByteOrder.ofLE (Vector.ofFn fun i : Fin 16 =>
+        (readBytes call.cpu.mem (keyPtr call.cpu) 32)[16 + i.val]'(by omega)) := by
+    rw [limb 6 (by decide), limb 7 (by decide)]
     exact readKeyWords_addend _ _
+  have status : out.reg 10#5 = 0#64 :=
+    (congrArg (fun regs => (CPU.mk out.pc regs out.mem).reg 10#5) same.registers).symm.trans (init_status _)
+  refine ⟨out, events, replay, executed, replay.event_count.le,
+    ⟨limb, clamped, addend, initialized_ethlib _ _ _ clamped addend, status, serial.2, ?_, ?_, ?_⟩, owned⟩
   · exact same.pc.symm.trans (serial.1.trans (align_link _ call.returnAligned))
-  · rintro r ⟨nonzero, h5, h12, h13, h14, h15, h31⟩
+  · rintro r ⟨nonzero, h5, h10, h12, h13, h14, h15, h31⟩
     have contents : final.regs = out.regs := same.registers
     have registers : out.reg r = final.reg r := by simp [CPU.reg, contents]
-    exact registers.trans (init_registers _ _ nonzero h5 h12 h13 h14 h15 h31)
+    exact registers.trans (init_registers _ _ nonzero h5 h10 h12 h13 h14 h15 h31)
   · intro a held outside
     refine (same.memory _ held).symm.trans ?_
     rw [serial.2]
@@ -159,8 +186,6 @@ structure SailEnvironment {base : Addr} (call : InitInvocation base) where
   board : ScalarBoard machine
   initial : StateAgrees machine call.cpu
   placement : ChunkCodePlacement initInstructions base call.cpu.mem
-  codeExecutable : ∀ tick cpu, cpu.mem.canExec base (Crypto.Keccak256.byteLength initInstructions + 2) = true →
-    (legacy.schedule.advance tick cpu).canExec base (Crypto.Keccak256.byteLength initInstructions + 2) = true
   ram : ∀ p, (initScope base call.cpu).protected p → RAMWindow p 1
 
 
@@ -185,7 +210,20 @@ def sailTransfer : SailTransfer initSpecification where
     have facts := ScheduledExecution.placement path call.image env.placement (by
       intro j hj
       have length : Crypto.Keccak256.byteLength initInstructions = initSize := by decide +kernel
-      exact .inl (.inr (caller_region_contains_offset _ call.imageExtent j (by simpa [length] using hj)))) env.codeExecutable (by
+      exact .inl (.inr (caller_region_contains_offset _ call.imageExtent j (by
+        change j < initSize + returnFetchSuffix.size
+        omega)))) (by
+      intro tick cpu executable
+      simp only [Arm64.Memory.canExec, Crypto.ARM64.Imported.allPerm_true_iff] at executable ⊢
+      intro j inside
+      have length : Crypto.Keccak256.byteLength initInstructions = initSize := by decide +kernel
+      have owned : (initScope base call.cpu).protected (base + BitVec.ofNat 64 j) :=
+        .inl (.inr (caller_region_contains_offset _ call.imageExtent j (by
+          change j < initSize + returnFetchSuffix.size
+          simpa [length, returnFetchSuffix] using inside)))
+      unfold Arm64.Memory.perm
+      rw [← env.legacy.schedule.preserves tick cpu _ owned]
+      exact executable j inside) (by
       intro e he a ha kind
       exact data_window_of_scope (allowed e (observed ▸ he) a ha) env.ram kind)
     obtain ⟨actual, run, final, system⟩ :=

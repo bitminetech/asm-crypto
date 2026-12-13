@@ -192,8 +192,8 @@ structure MacHeaderState (base : Word) (call : MacInvocation base) (out : Cpu) :
   pc : out.rip = callPC base .macInit
   live : out.ms = none
   stack : out.regs.get .rsp = macWorkspace call.cpu
-  key : out.regs.get .rsi = (macKeyRegion call.cpu).base
-  state : out.regs.get .rdi = macWorkspace call.cpu
+  key : out.regs.get .rdi = (macKeyRegion call.cpu).base
+  state : out.regs.get .rsi = macWorkspace call.cpu
   target : out.regs.get .r12 = (macTagRegion call.cpu).base
   source : out.regs.get .rbp = (macPayloadRegion call.cpu call.message).base
   count : out.regs.get .r13 = BitVec.ofNat 64 call.message.bytes.size

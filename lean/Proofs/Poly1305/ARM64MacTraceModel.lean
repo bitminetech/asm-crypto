@@ -94,12 +94,12 @@ theorem DecodedCallBody.init_trace {base : Word} {label : CallId} {s out : Arm64
     {events : List InstructionObservation} {args : HelperAddresses base label}
     (body : DecodedCallBody base label s initProgram out events) (site : CallReady base label s)
     (kind : label.site.callee = .initialize) (sp : s.sp = args.sp)
-    (state : s.readReg64 .x0 = args.state) (key : s.readReg64 .x1 = args.argument) :
+    (state : s.readReg64 .x1 = args.argument) (key : s.readReg64 .x0 = args.state) :
     HelperTrace base label args events := by
   obtain ⟨inside, eq, replay⟩ := body.body
   rw [eq, body.call_event site sp]
-  exact .init kind ⟨body.pc, (label.stack s).trans sp, (label.statePointer s).trans state,
-    (label.secondArgument s).trans key, fun impossible => by simp [kind] at impossible, body.link⟩
+  exact .init kind ⟨body.pc, (label.stack s).trans sp, (label.statePointer s).trans key,
+    (label.secondArgument s).trans state, fun impossible => by simp [kind] at impossible, body.link⟩
     (by simpa only [kind] using replay)
 
 theorem DecodedCallBody.blocks_trace {base : Word} {label : CallId} {s out : Arm64.State}
@@ -192,7 +192,7 @@ def returnEvents (a : MacTraceInput) : List InstructionObservation :=
   frameReturnEvents (pc + 180#64) sp 96#64 a.ret
 
 def initArgs (base : Word) (a : MacTraceInput) : HelperAddresses base .macInit :=
-  ⟨a.localSP, a.localSP, a.key, 0⟩
+  ⟨a.localSP, a.key, a.localSP, 0⟩
 
 def fullArgs (base : Word) (a : MacTraceInput) : HelperAddresses base .macFull :=
   ⟨a.localSP, a.localSP, a.payload, a.fullLength⟩

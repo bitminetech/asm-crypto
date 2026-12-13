@@ -37,7 +37,7 @@
  * | crypto_poly1305_mac          | L2   | key, message, tag                        | docs/reference/poly1305.md          | crypto_poly1305_init, crypto_poly1305_blocks, crypto_poly1305_emit |
  * | crypto_chacha20_block        | L0   | key, counter, nonce, block               | docs/reference/chacha20.md          | none          |
  * | crypto_chacha20_xor          | L0   | key, nonce, counter, source, target, count | docs/reference/chacha20.md        | crypto_chacha20_block |
- * | crypto_poly1305_init         | L0   | state, key                               | docs/reference/poly1305.md          | none          |
+ * | crypto_poly1305_init         | L0   | key, state                               | docs/reference/poly1305.md          | none          |
  * | crypto_poly1305_blocks       | L0   | state, data, count, pad                  | docs/reference/poly1305.md          | none          |
  * | crypto_poly1305_emit         | L0   | state, tag                               | docs/reference/poly1305.md          | none          |
  */

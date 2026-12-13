@@ -12,6 +12,22 @@ structure SameHelperAddresses (s t : Arm64.State) : Prop where
   key : s.readReg64 .x1 = t.readReg64 .x1
   link : s.readReg64 .lr = t.readReg64 .lr
 
+theorem init_arguments_after (i : Arm64.Instr)
+    (member : i ∈ initLoad ++ initClamp ++ initStores) (u : Arm64.State)
+    (live : (execute i u).status = .Running) :
+    (execute i u).sp = u.sp ∧ (execute i u).readReg64 .x0 = (if i = .moveWide .W64 .MOVZ .x0 0 0 then 0 else u.readReg64 .x0) ∧
+      (execute i u).readReg64 .x1 = u.readReg64 .x1 ∧ (execute i u).readReg64 .lr = u.readReg64 .lr := by
+  simp only [initLoad, initClamp, initStores, List.cons_append, List.nil_append, List.mem_cons,
+    List.not_mem_nil, or_false] at member
+  repeat' rcases member with rfl | member
+  all_goals simp (config := {decide := true}) [execute, Arm64.execInstWithSvc, Arm64.execMoveWide,
+    Arm64.evalLogical, Arm64.evalAddSub, Arm64.execLdp, Arm64.execStr, Arm64.execStp,
+    Arm64.checkAddrSPAligned, Arm64.AddrMode.baseReg, Arm64.checkRegSPAligned, Arm64.evalAddrMode,
+    Arm64.State.writeReg, Arm64.Reg.x0, Arm64.Reg.x1, Arm64.Reg.x2, Arm64.Reg.x3, Arm64.Reg.x4,
+    Arm64.Reg.x5, Arm64.Reg.x6, Arm64.Reg.lr] at *
+  all_goals repeat' split at live
+  all_goals simp_all
+
 private theorem advance_public (i : Arm64.Instr) (member : i ∈ initLoad ++ initClamp ++ initStores)
     (s t : Arm64.State) (addresses : SameHelperAddresses s t)
     (liveS : (execute i s).status = .Running) (liveT : (execute i t).status = .Running) :
@@ -22,23 +38,12 @@ private theorem advance_public (i : Arm64.Instr) (member : i ∈ initLoad ++ ini
   have pcS := sequential_pc i seq s liveS
   have pcT := sequential_pc i seq t liveT
   have pcNext : (execute i s).pc = (execute i t).pc := pcS.trans ((congrArg (· + 4#64) addresses.pc).trans pcT.symm)
-  have previous (u : Arm64.State) (live : (execute i u).status = .Running) :
-      (execute i u).sp = u.sp ∧ (execute i u).readReg64 .x0 = u.readReg64 .x0 ∧
-        (execute i u).readReg64 .x1 = u.readReg64 .x1 ∧ (execute i u).readReg64 .lr = u.readReg64 .lr := by
-    simp only [initLoad, initClamp, initStores, List.cons_append, List.nil_append, List.mem_cons,
-      List.not_mem_nil, or_false] at member
-    repeat' rcases member with rfl | member
-    all_goals simp (config := {decide := true}) [execute, Arm64.execInstWithSvc, Arm64.execMoveWide,
-      Arm64.evalLogical, Arm64.evalAddSub, Arm64.execLdp, Arm64.execStr, Arm64.execStp,
-      Arm64.checkAddrSPAligned, Arm64.AddrMode.baseReg, Arm64.checkRegSPAligned, Arm64.evalAddrMode,
-      Arm64.State.writeReg, Arm64.Reg.x0, Arm64.Reg.x1, Arm64.Reg.x2, Arm64.Reg.x3, Arm64.Reg.x4,
-      Arm64.Reg.x5, Arm64.Reg.x6, Arm64.Reg.lr] at *
-    all_goals repeat' split at live
-    all_goals simp_all
-  obtain ⟨spS, stateS, keyS, linkS⟩ := previous s liveS
-  obtain ⟨spT, stateT, keyT, linkT⟩ := previous t liveT
+  obtain ⟨spS, stateS, keyS, linkS⟩ := init_arguments_after i member s liveS
+  obtain ⟨spT, stateT, keyT, linkT⟩ := init_arguments_after i member t liveT
   have spNext := spS.trans (addresses.sp.trans spT.symm)
-  refine ⟨?_, ⟨pcNext, spNext, stateS.trans (addresses.state.trans stateT.symm),
+  have stateAfter : (execute i s).readReg64 .x0 = (execute i t).readReg64 .x0 := by
+    rw [stateS, stateT, addresses.state]
+  refine ⟨?_, ⟨pcNext, spNext, stateAfter,
     keyS.trans (addresses.key.trans keyT.symm), linkS.trans (addresses.link.trans linkT.symm)⟩⟩
   change InstructionObservation.mk s.pc (execute i s).pc s.sp (execute i s).sp (dataAccesses i s) =
     InstructionObservation.mk t.pc (execute i t).pc t.sp (execute i t).sp (dataAccesses i t)

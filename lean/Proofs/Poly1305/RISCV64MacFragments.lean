@@ -9,7 +9,7 @@ open Crypto.RISCV64 (CPU)
 def macHeader : List Op :=
   [scalar (.add 9#5 0#5 10#5) 2, scalar (.load .double 5#5 11#5 8#64) 4,
    scalar (.add 18#5 11#5 5#5) 4, scalar (.load .double 20#5 11#5 16#64) 4,
-   scalar (.add 19#5 0#5 12#5) 2, scalar (.add 10#5 0#5 2#5) 2, scalar (.add 11#5 0#5 9#5) 2]
+   scalar (.add 19#5 0#5 12#5) 2, scalar (.add 11#5 0#5 2#5) 2, scalar (.add 10#5 0#5 9#5) 2]
 
 def macFullArgs : List Op :=
   [scalar (.add 10#5 0#5 2#5) 2, scalar (.add 11#5 0#5 18#5) 2,
@@ -62,7 +62,7 @@ theorem mac_header_effect (s : CPU) :
     out.mem = s.mem ∧ out.pc = s.pc + 20#64 ∧ out.reg 2#5 = s.reg 2#5 ∧
       out.reg 18#5 = s.reg 11#5 + s.mem.read64 (s.reg 11#5 + 8#64) ∧
       out.reg 20#5 = s.mem.read64 (s.reg 11#5 + 16#64) ∧ out.reg 19#5 = s.reg 12#5 ∧
-      out.reg 10#5 = s.reg 2#5 ∧ out.reg 11#5 = s.reg 10#5 := by
+      out.reg 11#5 = s.reg 2#5 ∧ out.reg 10#5 = s.reg 10#5 := by
   simp only [macHeader]
   rv_mac_eval
 

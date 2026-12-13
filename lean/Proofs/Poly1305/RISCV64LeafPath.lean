@@ -2,7 +2,8 @@ import Proofs.Poly1305.RISCV64Replay
 
 namespace Crypto.Poly1305.RISCV64
 
-open Crypto.RISCV64 (Addr Reg CPU Access InRegion Width)
+open Crypto.RISCV64 (Addr Reg CPU Access InRegion Width memoryEvent)
+open Crypto.Baseline
 open Crypto.ARM64.Imported (allPerm_true_iff read8_of_cell)
 open Crypto.Keccak256 (byteLength)
 
@@ -151,6 +152,105 @@ theorem leaf_fragment {base : Addr} {s : CPU} {off : Nat} {ops : List Op}
       rw [pc, BitVec.add_assoc, ← BitVec.ofNat_add] at next
       obtain ⟨events, after⟩ := ih rest next (keeps_leaf_image routine op code entry accessed) (after_grants routine entry stable)
       exact ⟨_, .step fetched accessed after⟩
+
+/-- Run a linear checked prefix and retain its image and argument grants at the next PC. -/
+theorem leaf_prefix {base : Addr} {s : CPU} {off : Nat} {ops : List Op}
+    (checked : checkLeafPath routine off ops = true) (linear : ops.all Op.linear = true)
+    (pc : s.pc = base + BitVec.ofNat 64 off)
+    (code : loaded routine.instructions base s) (entry : LeafGrants routine base s) :
+    ∃ events, Replay routine.instructions base s ops events (execute ops s) ∧
+      (execute ops s).pc = base + BitVec.ofNat 64 (off + (ops.map Op.width).sum) ∧
+      loaded routine.instructions base (execute ops s) ∧ LeafGrants routine base (execute ops s) := by
+  induction ops generalizing s off with
+  | nil => exact ⟨[], .nil s, by simpa [execute] using pc, code, entry⟩
+  | cons op tail ih =>
+    simp only [checkLeafPath, Bool.and_eq_true, decide_eq_true_eq] at checked
+    obtain ⟨⟨⟨⟨⟨parsed, even, fit, bound⟩, _⟩, memory⟩, stable⟩, rest⟩ := checked
+    have accessed := data_granted routine entry op memory (fetch_granted routine entry off op.width pc even fit)
+    have fetched := fetch_loaded code pc bound parsed
+    have lin := List.all_eq_true.mp linear op List.mem_cons_self
+    have next := op.linear_pc lin s
+    rw [pc, BitVec.add_assoc, ← BitVec.ofNat_add] at next
+    obtain ⟨events, after, nextPc, maintained, grants⟩ := ih rest
+      (List.all_eq_true.mpr fun i member => List.all_eq_true.mp linear i (List.mem_cons_of_mem _ member))
+      next (keeps_leaf_image routine op code entry accessed) (after_grants routine entry stable)
+    exact ⟨_, .step fetched accessed after, by simpa [execute, Nat.add_assoc] using nextPc, maintained, grants⟩
+
+private theorem access_class (op : Op) {s : CPU}
+    (fits : memoryFits routine op = true) {a : Access} (hit : a ∈ op.accesses s) :
+    a = .fetch s.pc op.width ∨
+    (∃ (off : Addr) (width : Width), off.toNat + width.bytes ≤ routine.sourceBytes ∧
+      a = .read (routine.source s + off) width) ∨
+    (∃ off : Addr, off.toNat + 8 ≤ routine.targetBytes ∧ a = .write (routine.target s + off) .double) := by
+  cases op with
+  | core chacha =>
+    cases chacha with
+    | core hmac =>
+      cases hmac with
+      | scalar ins =>
+        obtain ⟨work, n⟩ := ins
+        cases work <;> try
+          exact .inl (List.mem_singleton.mp hit)
+        case load width dst ptr off =>
+          obtain ⟨rfl, rfl, room, _⟩ := of_decide_eq_true fits
+          rcases List.mem_cons.mp hit with hit | hit
+          · exact .inl hit
+          · exact .inr (.inl ⟨off, routine.sourceWidth, room, List.mem_singleton.mp hit⟩)
+        case store width src ptr off =>
+          obtain ⟨rfl, rfl, room, _⟩ := of_decide_eq_true fits
+          rcases List.mem_cons.mp hit with hit | hit
+          · exact .inl hit
+          · exact .inr (.inr ⟨off, room, List.mem_singleton.mp hit⟩)
+      | sub | lui | jal => exact .inl (List.mem_singleton.mp hit)
+    | addImmediateWord => exact .inl (List.mem_singleton.mp hit)
+  | mul | sltu => exact .inl (List.mem_singleton.mp hit)
+
+theorem leaf_accesses {base : Addr} {s out : CPU} {code : List Op} {events : List (List Access)}
+    (replay : Replay routine.instructions base s code events out) {scope : BorrowScope} {off : Nat}
+    (checked : checkLeafPath routine off code = true) (pc : s.pc = base + BitVec.ofNat 64 off)
+    (codeScope : ∀ j < routine.size, scope.protected (base + BitVec.ofNat 64 j))
+    (sourceScope : ∀ j < routine.sourceBytes, scope.protected (routine.source s + BitVec.ofNat 64 j))
+    (targetScope : ∀ j < routine.targetBytes, scope.exclusive (routine.target s + BitVec.ofNat 64 j)) :
+    ∀ e ∈ events, ∀ a ∈ e, CallAccess scope (memoryEvent a) := by
+  induction replay generalizing off with
+  | nil => simp
+  | @step s out op tail events _ _ _ ih =>
+    simp only [checkLeafPath, Bool.and_eq_true, decide_eq_true_eq] at checked
+    obtain ⟨⟨⟨⟨⟨_, _, room, _⟩, linear⟩, fits⟩, quietOp⟩, remaining⟩ := checked
+    intro e hit a member
+    rcases List.mem_cons.mp hit with rfl | later
+    · rcases access_class routine op fits member with rfl | ⟨k, w, bound, rfl⟩ | ⟨k, bound, rfl⟩
+      · refine ⟨?_, fun _ h => h.elim, fun _ h => h.elim, fun _ h => h.elim⟩
+        rintro p ⟨j, hj, rfl⟩
+        change j < op.width at hj
+        change scope.protected (s.pc + BitVec.ofNat 64 j)
+        rw [pc, BitVec.add_assoc, ← BitVec.ofNat_add]
+        exact codeScope _ (by omega)
+      · refine ⟨?_, fun _ h => h.elim, fun _ h => h.elim, fun _ h => h.elim⟩
+        rintro p ⟨j, hj, rfl⟩
+        change j < w.bytes at hj
+        change scope.protected (routine.source s + k + BitVec.ofNat 64 j)
+        rw [show k = BitVec.ofNat 64 k.toNat from by simp, BitVec.add_assoc, ← BitVec.ofNat_add]
+        exact sourceScope _ (by omega)
+      · refine ⟨fun _ h => h.elim, ?_, fun _ h => h.elim, fun _ h => h.elim⟩
+        rintro p ⟨j, hj, rfl⟩
+        change j < 8 at hj
+        change scope.exclusive (routine.target s + k + BitVec.ofNat 64 j)
+        rw [show k = BitVec.ofNat 64 k.toNat from by simp, BitVec.add_assoc, ← BitVec.ofNat_add]
+        exact targetScope _ (by omega)
+    · cases tail with
+      | nil =>
+        cases ‹Replay routine.instructions base (op.step s) [] events out›
+        simp at later
+      | cons next tail =>
+        have moved := op.linear_pc (by simpa using linear) s
+        rw [pc, BitVec.add_assoc, ← BitVec.ofNat_add] at moved
+        have source : routine.source (op.step s) = routine.source s :=
+          quiet_reg routine op s quietOp _ (by simp [visible])
+        have target : routine.target (op.step s) = routine.target s :=
+          quiet_reg routine op s quietOp _ (by simp [visible])
+        exact ih remaining moved (by rw [source]; exact sourceScope)
+          (by rw [target]; exact targetScope) e later a member
 
 structure SameLeafAddresses (s t : CPU) : Prop where
   pc : s.pc = t.pc

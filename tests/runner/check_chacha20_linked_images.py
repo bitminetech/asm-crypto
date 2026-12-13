@@ -29,13 +29,13 @@ CONSTANTS_OFFSET = 0x480  # From the x86-64 block entry to the 16-byte constant.
 # Whole-object pins include text and metadata relocation records. The RV64
 # instruction bytes below come from the fully relaxed linked ELF.
 OBJECTS = {
-    "linux-arm64": (0x40, "61dd3f899e2196bb4d107663b358385798677105ac1471428ee3158ba9203b54"),
-    "linux-x86_64": (0x40, "167d31d4e275531fd1bed1724b1aeb5a50d674a6fca57d7cfafeb7a1b489a555"),
-    "linux-riscv64": (0x40, "ddec4af148435ef178c86970e034247ac80011e7448ffee7f8f26edd1c26156e"),
-    "windows-arm64": (0xDC, "1db377881238e26b09a632277a41e32af7a03a4503626e606465e2b758878ab9"),
-    "windows-x86_64": (0xDC, "da5cb3c15512d34464b29766a661a4a68fa95b14a00b7d70202ea7d987ba3f1b"),
-    "macos-arm64": (472, "01c125682f310467451346923944888396144cf2d75ffe5af4de2e14dfb3064f"),
-    "macos-x86_64": (472, "2282bbd24f59ff4596e2b1dfb3f21ebf26ee7961c351cb5b3a4bc19fb14218d5"),
+    "linux-arm64": (0x40, "6d2727f16e13de4cede69936a9854718cce27a405550f80dd9312be6cc38f23b"),
+    "linux-x86_64": (0x40, "394d3c99a9e2f8a321d99ad9ff137c5fe38435c330d52d2e4ec98dbe5c6f4158"),
+    "linux-riscv64": (0x40, "3aa9732ddf6c0f735cffd5345ce06cbdb4558a66378dc6a14545fd640f60ee77"),
+    "windows-arm64": (0xDC, "34f4a70f8ef0734cbe4c05c4a05c811e5326a87cd71cd9d5cf8de5ad5d37d1bb"),
+    "windows-x86_64": (0xDC, "83dfaef73437c1281690df45f29b62684e9ee17fd28c5a22e638acc6e8857970"),
+    "macos-arm64": (472, "7a24c52b1f709d317d7e5626889cf2dca8b937c2a06f29b286a039223bb710de"),
+    "macos-x86_64": (472, "4a8fa51e9c275cd0e507e675539bf1b65919f7e3d99e7bcab8521807e6cdddac"),
 }
 
 

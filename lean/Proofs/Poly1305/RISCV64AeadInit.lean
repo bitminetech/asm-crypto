@@ -110,8 +110,8 @@ theorem aead_initialize_poly1305 {base mode} (call : AeadInvocation base mode) {
   have site := before.callReady call rfl label caller callee callPC'
   have image := (before.keeps_code (call.codeGrants _ init) (call.code _ init)).1
   have dst : statePtr entered = aeadStatePtr call.cpu := by
-    change entered.reg 10#5 = _
-    rw [enteredCall_reg _ _ _ _ (by decide), show ready.reg 10#5 = _ from target, block.arguments.stack]
+    change entered.reg 11#5 = _
+    rw [enteredCall_reg _ _ _ _ (by decide), show ready.reg 11#5 = _ from target, block.arguments.stack]
     rfl
   have key : keyPtr entered = aeadWorkspace call.cpu :=
     (enteredCall_reg _ _ _ _ (by decide)).trans (source.trans block.arguments.stack)
@@ -137,13 +137,13 @@ theorem aead_initialize_poly1305 {base mode} (call : AeadInvocation base mode) {
   rw [dst, key, inMem, memory] at facts
   have holds (r : Reg) (_ : r ∈ argumentRegisters) : (execute initProgram entered).reg r = s.reg r := by
     have checks : ∀ j ∈ argumentRegisters,
-        j ≠ 1#5 ∧ j ≠ 0#5 ∧ j ≠ 5#5 ∧ j ≠ 12#5 ∧ j ≠ 13#5 ∧ j ≠ 14#5 ∧ j ≠ 15#5 ∧ j ≠ 31#5 ∧
+        j ≠ 1#5 ∧ j ≠ 0#5 ∧ j ≠ 5#5 ∧ j ≠ 10#5 ∧ j ≠ 12#5 ∧ j ≠ 13#5 ∧ j ≠ 14#5 ∧ j ≠ 15#5 ∧ j ≠ 31#5 ∧
         aeadInitArgs.all (fun i => !(i.target == some j)) = true := by decide +kernel
-    obtain ⟨link, zero, tmp, a2, a3, a4, a5, last, stable⟩ := checks r ‹r ∈ argumentRegisters›
-    exact (init_registers entered r zero tmp a2 a3 a4 a5 last).trans
+    obtain ⟨link, zero, tmp, a0, a2, a3, a4, a5, last, stable⟩ := checks r ‹r ∈ argumentRegisters›
+    exact (init_registers entered r zero tmp a0 a2 a3 a4 a5 last).trans
       ((enteredCall_reg _ _ _ _ link).trans (execute_keeps_register _ _ _ stable))
   have size : (execute initProgram entered).reg 22#5 = s.reg 22#5 :=
-    (init_registers entered _ (by decide) (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)).trans
+    (init_registers entered _ (by decide) (by decide) (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)).trans
       ((enteredCall_reg _ _ _ _ (by decide)).trans (execute_keeps_register _ _ _ (by decide)))
   have frame (p : Word) (off : 400 ≤ (p - (aeadStack call.cpu).base).toNat) :
       (execute initProgram entered).mem.cells p = s.mem.cells p := by
