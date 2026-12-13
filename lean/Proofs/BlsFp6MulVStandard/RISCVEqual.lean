@@ -1,6 +1,7 @@
 import Proofs.BlsFp6MulVStandard.RISCVClipped
 import Proofs.BlsFp6MulVStandard.RISCVPlatform
 import Proofs.BlsFp6MulVStandard.EthLibAdapter
+import Proofs.HMACSHA256.BorrowedNative
 
 namespace Crypto.BlsFp6MulVStandard.RISCV64
 
@@ -134,6 +135,60 @@ theorem paired_equal {base : Addr} (a b : Call base) (ea : Environment a) (eb : 
     same (run a.cpu a.boundary a.inputs a.placed ga) (run b.cpu b.boundary b.inputs b.placed gb)
   exact ⟨ta, tb, ma, mb, _, r, traces.symm ▸ t⟩
 
-#print axioms paired_equal
+structure Output where
+  native : CPU
+  sail : Machine
+
+def Executed {base : Addr} (c : Call base) (env : Environment c)
+    (events : List (List Access)) (out : Output) : Prop :=
+  SailRun env.schedule 0 c.machine c.cpu events out.sail out.native ∧
+  ScheduledPath c.cpu env.schedule 0 c.cpu events out.native ∧
+  StateAgrees out.sail out.native ∧ SystemRegistersAgree c.machine out.sail ∧
+  ∃ serial, Path c.cpu c.cpu events serial ∧
+    ∀ q, ¬ (scope c.cpu).exclusive q → serial.mem.cells q = c.cpu.mem.cells q
+
+structure VerifiedResult {base : Addr} (c : Call base) (out : Output) : Prop where
+  native : Result c out.native
+  preservedSail : ∀ g : Reg, g = 3#5 ∨ g = 4#5 → readGpr out.sail g = readGpr c.machine g
+
+def VerifiedRun.executed {base : Addr} {c : Call base} {env : Environment c} {serial out machine events}
+    (r : VerifiedRun c env serial out machine events) : Executed c env events ⟨out, machine⟩ :=
+  ⟨r.sail, r.scheduled, r.agreement, r.system, serial, r.path, r.serialFrame⟩
+
+def specification : Crypto.HMACSHA256.BorrowedNative where
+  State := Output
+  Event := List Access
+  Call := Call
+  Environment := Environment
+  Profile := fun _ => List Access → Nat
+  scope c := scope c.cpu
+  accesses e := e.map memoryEvent
+  environmentAccess env tick s := env.event tick s.native
+  permittedEnvironment env tick s := env.permitted tick s.native
+  result := VerifiedResult
+  stepBound := fun _ => stepCount
+  scheduled := Executed
+  costed := fun c env profile events out cost => Executed c env events out ∧ cost = (events.map profile).sum
+  samePublic a b := SamePublic a.cpu b.cpu
+
+namespace bls_fp6_mul_v
+
+def requirements : Stateless.Requirements := specification.requirements
+
+theorem equal : Stateless.Equal requirements := by
+  refine specification.equal ?_ ?_ (fun _ _ => 1) (fun h => h.1)
+  · intro base c env
+    obtain ⟨out, machine, r⟩ := actual_execution c env
+    exact ⟨⟨out, machine⟩, observation c.cpu, r.executed, Nat.le_of_eq r.count, ⟨r.data, r.preservedSail⟩,
+      fun e he a ha => by
+        obtain ⟨op, member, rfl⟩ := List.mem_map.mp ha
+        exact r.access e he op member⟩
+  · intro base a b ea eb same profile
+    obtain ⟨ta, tb, ma, mb, events, ra, rb⟩ := paired_equal a b ea eb same
+    exact ⟨⟨ta, ma⟩, ⟨tb, mb⟩, events, _, ⟨ra.executed, rfl⟩, ⟨rb.executed, rfl⟩⟩
+
+end bls_fp6_mul_v
+
+#print axioms bls_fp6_mul_v.equal
 
 end Crypto.BlsFp6MulVStandard.RISCV64

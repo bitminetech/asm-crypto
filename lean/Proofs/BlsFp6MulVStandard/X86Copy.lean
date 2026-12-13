@@ -12,7 +12,7 @@ open Crypto.BlsFp12Conjugate (copiedRegion source_word copyWords)
 open X86
 open Crypto.BlsFp2Neg.X86_64 (lea_reg)
 
-private theorem copy_word_with_status (s : Cpu) (live : s.ms = none) :
+theorem copy_word_with_status (s : Cpu) (live : s.ms = none) :
     let out := execute copyWord s
     out.mem = s.mem.writeSize .q (s.regs.get .rdx) (s.mem.readSize .q (s.regs.get .rcx)) ∧
     out.regs.get .rcx = s.regs.get .rcx + 8#64 ∧ out.regs.get .rdx = s.regs.get .rdx + 8#64 ∧

@@ -2760,7 +2760,7 @@ jobs:
         with:
           name: bls-fp-sqrt-equal-checked
           path: checked/checked-equal-bls-fp-sqrt.json
-      - name: Validate BLS Fp6 multiplication by v on the seven targets
+      - name: Validate BLS Fp6 multiplication by v on all thirteen profiles
         if: >-
           matrix.shard == 2 &&
           (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'bls-fp6-mul-v-proofs'))
@@ -2768,7 +2768,12 @@ jobs:
           EXPECTED_MANIFEST_B64: ${{ vars.BLS_FP6_MUL_V_EXPECTED_MANIFEST_B64 }}
           EXPECTED_MANIFEST_SHA256: ${{ vars.BLS_FP6_MUL_V_EXPECTED_MANIFEST_SHA256 }}
         run: |
+          ulimit -s 524288
           export PATH="/usr/lib/llvm-18/bin:$PATH"
+          sudo apt-get update
+          sudo apt-get install -y clang-18 llvm-18 lld-18 qemu-user
+          python3 -I trusted/tests/runner/check_bls_fp6_mul_v_standard_vectors.py --build build > "$RUNNER_TEMP/bls-fp6-mul-v-direct.log"
+          cmp "$RUNNER_TEMP/bls-fp6-mul-v-direct.log" proof-downloads/bls-fp6-mul-v-proof-checks/bls-fp6-mul-v-direct.log
           if ! command -v llvm-nm || ! command -v llvm-objdump || ! command -v ld64.lld || ! command -v ld.lld || ! command -v lld-link; then
             sudo apt-get update && sudo apt-get install -y llvm-18 lld-18
           fi

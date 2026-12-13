@@ -37,16 +37,18 @@ class BlsFp6MulVRegistrationTests(unittest.TestCase):
             target: {"profile": entry["abi"], "theorems": entry["theorems"]}
             for target, entry in scope["targets"].items()
         })
-        self.assertEqual(len(BLS_FP6_MUL_V.claims), 7)
+        self.assertEqual(len(BLS_FP6_MUL_V.claims), 13)
         for target in scope["targets"].values():
             self.assertEqual(target["entries"], [LEAF])
             self.assertTrue(all((ROOT / path).is_file() for path in target["statement_modules"].values()))
-        self.assertNotIn(SIBLING.removeprefix("crypto_"), expected_statement(BLS_FP6_MUL_V))
+        statement = expected_statement(BLS_FP6_MUL_V)
+        self.assertEqual(statement.count("Stateless.Equal"), 4)
+        self.assertNotIn(SIBLING.removeprefix("crypto_"), statement)
 
     def test_only_the_leaf_with_all_native_results_gets_a_tick(self):
         with TemporaryDirectory() as directory:
             results = Path(directory)
-            for target in BLS_FP6_MUL_V.claims:
+            for target in BLS_FP6_MUL_V.targets:
                 (results / f"results-{target}.txt").write_text(f"FUNCTION {CALLER} PASS\n")
             claims = {target: set(entry["theorems"]) for target, entry in BLS_FP6_MUL_V.claims.items()}
             graphs = {isa: {LEAF: {CALLER}, SIBLING: {CALLER}} for isa, _ in ISAS}

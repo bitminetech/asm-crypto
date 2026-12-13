@@ -23,7 +23,7 @@ def reject(directory, isa, name, symbol, extent, offset, reason):
     except ValueError as error:
         if reason not in str(error):
             raise
-        print(f'{name} rejected: {error}')
+        print(f'PASS rejected {name} mutation')
     else:
         raise ValueError(f'{name}: mutation was accepted')
 

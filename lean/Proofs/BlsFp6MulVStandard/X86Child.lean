@@ -25,7 +25,7 @@ theorem serial_child {sha : Bool} {base : Val} (c : Call sha base) :
   exact ⟨front, low, mid, high, tail, r, path, outcome,
     fun p h => path.keeps_unwritable p (fun wr => h wr.2)⟩
 
-abbrev afterChild (sha : Bool) (s : Cpu) := native sha (callee sha s.rip) (child sha s)
+def afterChild (sha : Bool) (s : Cpu) := native sha (callee sha s.rip) (child sha s)
 
 structure ChildState (sha : Bool) (s out : Cpu) : Prop where
   live : out.ms = none

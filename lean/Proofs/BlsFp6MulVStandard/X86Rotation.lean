@@ -45,6 +45,7 @@ def Phase.target (kind : Phase) (s : Cpu) := s.regs.get .rbx + kind.targetOffset
 def Phase.run (kind : Phase) (s : Cpu) := execute (kind.setup ++ copy) s
 
 structure Phase.Routed (kind : Phase) (s t : Cpu) : Prop where
+  rax : t.regs.get .rax = s.regs.get .rax
   source : src t = kind.source s
   target : dst t = kind.target s
   savedDst : t.regs.get .rbx = s.regs.get .rbx
@@ -74,6 +75,7 @@ theorem setup_effect (kind : Phase) (s : Cpu) (live : s.ms = none) :
       Phase.sourceOffset, Phase.targetOffset, Phase.bytes, Regs.get_set_ne, live, BitVec.add_assoc]
 
 structure Phase.Effect (kind : Phase) (s t : Cpu) : Prop where
+  rax : t.regs.get .rax = s.regs.get .rax
   memory : byteView t.mem = copyWords (byteView s.mem) (kind.target s) (kind.source s) 12
   savedDst : t.regs.get .rbx = s.regs.get .rbx
   savedSrc : t.regs.get .rbp = s.regs.get .rbp
@@ -89,9 +91,11 @@ theorem phase_effect (kind : Phase) (s : Cpu) (live : s.ms = none)
   have setup : kind.Routed s pre := setup_effect kind s live
   have run := copy_prefix pre setup.live (by rw [setup.target]; exact target)
     (by rw [setup.source]; exact source) (.inr (by rw [setup.target, setup.source]; exact apart)) 12 (by decide)
+  have status := copy_status pre setup.live (by rw [setup.target]; exact target)
+    (by rw [setup.source]; exact source) (.inr (by rw [setup.target, setup.source]; exact apart)) 12 (by decide)
   unfold Phase.run
   rw [execute_append]
-  refine ⟨?_, run.dstSaved.trans setup.savedDst, run.srcSaved.trans setup.savedSrc, run.stack.trans setup.stack, run.live, ?_⟩
+  refine ⟨status.trans setup.rax, ?_, run.dstSaved.trans setup.savedDst, run.srcSaved.trans setup.savedSrc, run.stack.trans setup.stack, run.live, ?_⟩
   · rw [copy, run.memory, setup.memory, setup.target, setup.source]
   · rw [copy, run.pc, setup.cursor, BitVec.add_assoc, BitVec.ofNat_add]
 
