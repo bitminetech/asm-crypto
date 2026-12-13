@@ -97,6 +97,9 @@ def suffixMemory (s : Cpu) (r : Nat) :=
 def suffixCode (r : Nat) :=
   [marker] ++ chooseCode r ++ lengthInstrs bitLength ++ [saveBits]
 
+theorem suffixCode_cases (r : Nat) : suffixCode r = if r < 56 then suffixCode 0 else suffixCode 56 := by
+  by_cases h : r < 56 <;> simp [suffixCode, chooseCode, h]
+
 def ShouldPreserve (r : GPR) : Prop :=
   r = .rbx ∨ r = .rbp ∨ r = .r12 ∨ r = .r13 ∨ r = .r14 ∨ r = .r15
 
