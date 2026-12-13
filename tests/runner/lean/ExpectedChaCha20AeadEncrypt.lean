@@ -17,6 +17,15 @@ private theorem sealOfEncrypt {key nonce text aad cap ciphertext tag}
   have fit : ¬cap < chachaSealRequired text.bytes := by unfold chachaSealRequired; omega
   simp [chacha20AeadEncrypt, fit, encrypted]
 
+private theorem sealHasValue {key nonce text aad cap returnWord}
+    (room : 40 + text.bytes.size ≤ cap)
+    (status : (chacha20AeadEncrypt key nonce text aad cap).status = some returnWord) :
+    ∃ ciphertext tag, encrypt key nonce aad.bytes text.bytes = .ok (ciphertext, tag) := by
+  have fit : ¬cap < chachaSealRequired text.bytes := by unfold chachaSealRequired; omega
+  cases encrypted : encrypt key nonce aad.bytes text.bytes with
+  | ok packet => exact ⟨packet.1, packet.2, rfl⟩
+  | error error => simp [chacha20AeadEncrypt, fit, encrypted, ChaCha20AeadResult.status] at status
+
 private theorem shortSeal {key nonce text aad cap} (short : cap < 40 + text.bytes.size) :
     chacha20AeadEncrypt key nonce text aad cap = .bufferTooSmall := by
   have fit : cap < chachaSealRequired text.bytes := by unfold chachaSealRequired; omega
@@ -56,20 +65,22 @@ example {base} (c : EncryptInvocation base) (env : c.Environment) events out
   ⟨run, r.returns, r.stack, r.platform, r.saved, r.vectors⟩
 
 example {base} (c : EncryptInvocation base) out (r : encryptSpecification.result c out)
-    (room : 40 + c.text.bytes.size ≤ c.capacity) {ciphertext tag}
-    (encrypted : encrypt (readBytes (byteView c.cpu.mem) (c.cpu.regs.get .rdi) 32)
-      (readBytes (byteView c.cpu.mem) (c.cpu.regs.get .rsi) 12) c.aad.bytes c.text.bytes = .ok (ciphertext, tag)) :
+    (room : 40 + c.text.bytes.size ≤ c.capacity) :
+    ∃ ciphertext tag, encrypt (readBytes (byteView c.cpu.mem) (c.cpu.regs.get .rdi) 32)
+      (readBytes (byteView c.cpu.mem) (c.cpu.regs.get .rsi) 12) c.aad.bytes c.text.bytes = .ok (ciphertext, tag) ∧
     out.regs.get .rax = 0#64 ∧
     EncodedByteList (byteView out.mem) (c.cpu.regs.get .r8) ⟨c.capacity, 24, ciphertext ++ packBytes tag⟩ := by
-  change encrypt (readBytes (byteView c.cpu.mem) (aeadKey c.cpu).base 32)
-    (readBytes (byteView c.cpu.mem) (aeadNonce c.cpu).base 12) _ _ = _ at encrypted
-  rw [c.keyEncoding, c.nonceEncoding] at encrypted
-  have reference := sealOfEncrypt room encrypted
   have status := r.status
   change (chacha20AeadEncrypt c.key c.nonce c.text c.aad c.capacity).status = _ at status
+  obtain ⟨ciphertext, tag, encrypted⟩ := sealHasValue room status
+  have reference := sealOfEncrypt room encrypted
   rw [reference] at status
-  refine ⟨BitVec.eq_of_toNat_eq (Option.some.inj status.symm), ?_⟩
-  exact (r.output _ (congrArg ChaCha20AeadResult.output reference)).2
+  refine ⟨ciphertext, tag, ?_, BitVec.eq_of_toNat_eq (Option.some.inj status.symm), ?_⟩
+  · change encrypt (readBytes (byteView c.cpu.mem) (aeadKey c.cpu).base 32)
+      (readBytes (byteView c.cpu.mem) (aeadNonce c.cpu).base 12) _ _ = _
+    rw [c.keyEncoding, c.nonceEncoding]
+    exact encrypted
+  · exact (r.output _ (congrArg ChaCha20AeadResult.output reference)).2
 
 example {base} (c : EncryptInvocation base) out (r : encryptSpecification.result c out)
     (short : c.capacity < 40 + c.text.bytes.size) :
@@ -93,16 +104,22 @@ example {base} (c : EncryptInvocation base) :
   ⟨c.counter, c.capacityHeader, c.capacityFits, c.capacityEncoding⟩
 
 example {base} (c : EncryptInvocation base) out (r : encryptSpecification.result c out)
-    (room : 40 + c.text.bytes.size ≤ c.capacity) {ciphertext tag}
-    (encrypted : encrypt c.key c.nonce c.aad.bytes c.text.bytes = .ok (ciphertext, tag))
+    (room : 40 + c.text.bytes.size ≤ c.capacity)
     (p : BitVec 64) (held : (encryptSpecification.scope c).protected p)
     (outside : ¬(aeadStack c.cpu).Contains p)
-    (unused : 24 + (ciphertext ++ packBytes tag).size ≤ (p - (c.cpu.regs.get .r8)).toNat) :
+    (unused : 40 + c.text.bytes.size ≤ (p - (c.cpu.regs.get .r8)).toNat) :
     out.mem.read p = c.cpu.mem.read p := by
   apply r.frame p held outside
   change aeadResultExtent (chacha20AeadEncrypt c.key c.nonce c.text c.aad c.capacity) ≤ _
+  have status := r.status
+  change (chacha20AeadEncrypt c.key c.nonce c.text c.aad c.capacity).status = _ at status
+  obtain ⟨ciphertext, tag, encrypted⟩ := sealHasValue room status
+  have size := EthLib.Cryptography.ChaCha20Poly1305.encrypt_size _ _ _ _ _ _ encrypted
   rw [sealOfEncrypt room encrypted]
-  exact unused
+  change 24 + (ciphertext ++ packBytes tag).size ≤ _
+  rw [ByteArray.size_append, EthLib.Base.size_packBytes, size]
+  change _ ≤ (p - (c.cpu.regs.get .r8)).toNat
+  omega
 
 example {base} (a b : EncryptInvocation base) (envA : a.Environment) (envB : b.Environment)
     (same : encryptSpecification.samePublic a b) :
@@ -149,20 +166,22 @@ example {base} (c : EncryptInvocation base) (env : c.call.Environment) events ou
     congrFun r.1.abi.nonvolatile ⟨0, by decide⟩, r.1.abi.vectors, r.1.abi.fpsr, r.1.abi.threadPointer, r.2⟩
 
 example {base} (c : EncryptInvocation base) out (r : encryptSpecification.result c out)
-    (room : 40 + c.call.text.bytes.size ≤ c.call.capacity) {ciphertext tag}
-    (encrypted : encrypt (readBytes c.call.cpu.mem (c.call.cpu.readReg64 .x0) 32)
-      (readBytes c.call.cpu.mem (c.call.cpu.readReg64 .x1) 12) c.call.aad.bytes c.call.text.bytes = .ok (ciphertext, tag)) :
+    (room : 40 + c.call.text.bytes.size ≤ c.call.capacity) :
+    ∃ ciphertext tag, encrypt (readBytes c.call.cpu.mem (c.call.cpu.readReg64 .x0) 32)
+      (readBytes c.call.cpu.mem (c.call.cpu.readReg64 .x1) 12) c.call.aad.bytes c.call.text.bytes = .ok (ciphertext, tag) ∧
     out.cpu.readReg64 .x0 = 0#64 ∧
     EncodedByteList out.cpu.mem (c.call.cpu.readReg64 .x4) ⟨c.call.capacity, 24, ciphertext ++ packBytes tag⟩ := by
-  change encrypt (readBytes c.call.cpu.mem (aeadKey c.call.cpu).base 32)
-    (readBytes c.call.cpu.mem (aeadNonce c.call.cpu).base 12) _ _ = _ at encrypted
-  rw [c.call.keyEncoding, c.call.nonceEncoding] at encrypted
-  have reference := sealOfEncrypt room encrypted
   have status := r.1.status
   change (chacha20AeadEncrypt c.call.key c.call.nonce c.call.text c.call.aad c.call.capacity).status = _ at status
+  obtain ⟨ciphertext, tag, encrypted⟩ := sealHasValue room status
+  have reference := sealOfEncrypt room encrypted
   rw [reference] at status
-  refine ⟨BitVec.eq_of_toNat_eq (Option.some.inj status.symm), ?_⟩
-  exact (r.1.output _ (congrArg ChaCha20AeadResult.output reference)).2
+  refine ⟨ciphertext, tag, ?_, BitVec.eq_of_toNat_eq (Option.some.inj status.symm), ?_⟩
+  · change encrypt (readBytes c.call.cpu.mem (aeadKey c.call.cpu).base 32)
+      (readBytes c.call.cpu.mem (aeadNonce c.call.cpu).base 12) _ _ = _
+    rw [c.call.keyEncoding, c.call.nonceEncoding]
+    exact encrypted
+  · exact (r.1.output _ (congrArg ChaCha20AeadResult.output reference)).2
 
 example {base} (c : EncryptInvocation base) out (r : encryptSpecification.result c out)
     (short : c.call.capacity < 40 + c.call.text.bytes.size) :
@@ -186,16 +205,21 @@ example {base} (c : EncryptInvocation base) :
   ⟨c.call.counter, c.call.capacityHeader, c.call.capacityFits, c.call.capacityEncoding⟩
 
 example {base} (c : EncryptInvocation base) out (r : encryptSpecification.result c out)
-    (room : 40 + c.call.text.bytes.size ≤ c.call.capacity) {ciphertext tag}
-    (encrypted : encrypt c.call.key c.call.nonce c.call.aad.bytes c.call.text.bytes = .ok (ciphertext, tag))
+    (room : 40 + c.call.text.bytes.size ≤ c.call.capacity)
     (p : BitVec 64) (held : (encryptSpecification.scope c).protected p)
     (outside : ¬(aeadStack c.call.cpu).Contains p)
-    (unused : 24 + (ciphertext ++ packBytes tag).size ≤ (p - (c.call.cpu.readReg64 .x4)).toNat) :
+    (unused : 40 + c.call.text.bytes.size ≤ (p - (c.call.cpu.readReg64 .x4)).toNat) :
     out.cpu.mem.cells p = c.call.cpu.mem.cells p := by
   apply r.1.unchanged p held outside
   change aeadResultExtent (chacha20AeadEncrypt c.call.key c.call.nonce c.call.text c.call.aad c.call.capacity) ≤ _
+  have status := r.1.status
+  change (chacha20AeadEncrypt c.call.key c.call.nonce c.call.text c.call.aad c.call.capacity).status = _ at status
+  obtain ⟨ciphertext, tag, encrypted⟩ := sealHasValue room status
+  have size := EthLib.Cryptography.ChaCha20Poly1305.encrypt_size _ _ _ _ _ _ encrypted
   rw [sealOfEncrypt room encrypted]
-  exact unused
+  change 24 + (ciphertext ++ packBytes tag).size ≤ _
+  rw [ByteArray.size_append, EthLib.Base.size_packBytes, size]
+  omega
 
 example {base} (a b : EncryptInvocation base) (envA : a.call.Environment) (envB : b.call.Environment)
     (same : encryptSpecification.samePublic a b) :
@@ -243,20 +267,22 @@ example {base} (c : EncryptInvocation base) (env : EncryptSailEnvironment c) eve
   ⟨run.1.1, run.2.1, run.2.2.1, run.2.2.2, r.returns, r.stack, r.globalPointer, r.threadPointer, r.saved⟩
 
 example {base} (c : EncryptInvocation base) out (r : encryptSailTransfer.specification.result c out)
-    (room : 40 + c.text.bytes.size ≤ c.capacity) {ciphertext tag}
-    (encrypted : encrypt (readBytes c.cpu.mem (c.cpu.reg 10#5) 32)
-      (readBytes c.cpu.mem (c.cpu.reg 11#5) 12) c.aad.bytes c.text.bytes = .ok (ciphertext, tag)) :
+    (room : 40 + c.text.bytes.size ≤ c.capacity) :
+    ∃ ciphertext tag, encrypt (readBytes c.cpu.mem (c.cpu.reg 10#5) 32)
+      (readBytes c.cpu.mem (c.cpu.reg 11#5) 12) c.aad.bytes c.text.bytes = .ok (ciphertext, tag) ∧
     out.1.reg 10#5 = 0#64 ∧
     EncodedByteList out.1.mem (c.cpu.reg 14#5) ⟨c.capacity, 24, ciphertext ++ packBytes tag⟩ := by
-  change encrypt (readBytes c.cpu.mem (aeadKey c.cpu).base 32)
-    (readBytes c.cpu.mem (aeadNonce c.cpu).base 12) _ _ = _ at encrypted
-  rw [c.keyEncoding, c.nonceEncoding] at encrypted
-  have reference := sealOfEncrypt room encrypted
   have status := r.status
   change (chacha20AeadEncrypt c.key c.nonce c.text c.aad c.capacity).status = _ at status
+  obtain ⟨ciphertext, tag, encrypted⟩ := sealHasValue room status
+  have reference := sealOfEncrypt room encrypted
   rw [reference] at status
-  refine ⟨BitVec.eq_of_toNat_eq (Option.some.inj status.symm), ?_⟩
-  exact (r.output _ (congrArg ChaCha20AeadResult.output reference)).2
+  refine ⟨ciphertext, tag, ?_, BitVec.eq_of_toNat_eq (Option.some.inj status.symm), ?_⟩
+  · change encrypt (readBytes c.cpu.mem (aeadKey c.cpu).base 32)
+      (readBytes c.cpu.mem (aeadNonce c.cpu).base 12) _ _ = _
+    rw [c.keyEncoding, c.nonceEncoding]
+    exact encrypted
+  · exact (r.output _ (congrArg ChaCha20AeadResult.output reference)).2
 
 example {base} (c : EncryptInvocation base) out (r : encryptSailTransfer.specification.result c out)
     (short : c.capacity < 40 + c.text.bytes.size) :
@@ -280,16 +306,22 @@ example {base} (c : EncryptInvocation base) :
   ⟨c.counter, c.capacityHeader, c.capacityFits, c.capacityEncoding⟩
 
 example {base} (c : EncryptInvocation base) out (r : encryptSailTransfer.specification.result c out)
-    (room : 40 + c.text.bytes.size ≤ c.capacity) {ciphertext tag}
-    (encrypted : encrypt c.key c.nonce c.aad.bytes c.text.bytes = .ok (ciphertext, tag))
+    (room : 40 + c.text.bytes.size ≤ c.capacity)
     (p : BitVec 64) (held : (encryptSailTransfer.specification.scope c).protected p)
     (outside : ¬(aeadStack c.cpu).Contains p)
-    (unused : 24 + (ciphertext ++ packBytes tag).size ≤ (p - (c.cpu.reg 14#5)).toNat) :
+    (unused : 40 + c.text.bytes.size ≤ (p - (c.cpu.reg 14#5)).toNat) :
     out.1.mem.cells p = c.cpu.mem.cells p := by
   apply r.frame p held outside
   change aeadResultExtent (chacha20AeadEncrypt c.key c.nonce c.text c.aad c.capacity) ≤ _
+  have status := r.status
+  change (chacha20AeadEncrypt c.key c.nonce c.text c.aad c.capacity).status = _ at status
+  obtain ⟨ciphertext, tag, encrypted⟩ := sealHasValue room status
+  have size := EthLib.Cryptography.ChaCha20Poly1305.encrypt_size _ _ _ _ _ _ encrypted
   rw [sealOfEncrypt room encrypted]
-  exact unused
+  change 24 + (ciphertext ++ packBytes tag).size ≤ _
+  rw [ByteArray.size_append, EthLib.Base.size_packBytes, size]
+  change _ ≤ (p - (c.cpu.reg 14#5)).toNat
+  omega
 
 example {base} (a b : EncryptInvocation base) (envA : EncryptSailEnvironment a) (envB : EncryptSailEnvironment b)
     (same : encryptSailTransfer.specification.samePublic a b) :
