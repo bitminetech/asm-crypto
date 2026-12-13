@@ -1,3 +1,4 @@
+/* crypto_bls_fp2_mul(a, b, result) uses the Fp2Element contract in docs/reference/bls12-381.md. */
 /*
  * asm-crypto BLS12-381 definitions, in assembler syntax.
  * The requirement entries are in docs/reference/bls-signatures.md,

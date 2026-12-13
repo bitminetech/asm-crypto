@@ -1045,7 +1045,13 @@ END_FUNCTION crypto_bls_g1_compress
 /* ---------------------------------------------------------------- Fp2 */
 
 .macro F2MUL ra, oa, rb, ob, rc, oc
-    C3      crypto_bls_fp2_mul, \ra, \oa, \rb, \ob, \rc, \oc
+    C3      crypto_bls_fp2_mul, \rb, \ob, \rc, \oc, \ra, \oa
+.endm
+
+/* Use caller-owned scratch when the final destination overlaps an input. */
+.macro F2MUL_TMP tmp, ra, oa, rb, ob, rc, oc
+    F2MUL   sp, \tmp, \rb, \ob, \rc, \oc
+    COPY    \ra, \oa, sp, \tmp, 96
 .endm
 .macro F2SQR ra, oa, rb, ob
     C2      crypto_bls_fp2_square, \rb, \ob, \ra, \oa
@@ -1088,12 +1094,12 @@ END_FUNCTION crypto_bls_fp2_neg_legacy
 .set M2_SIZE, 192
 
 /*
- * crypto_bls_fp2_mul(result, a, b): a * b (Fp2.mul) with three products and
+ * crypto_bls_fp2_mul(a, b, result) -> CRYPTO_OK: a * b (Fp2.mul) with three products and
  * two Montgomery reductions, in one leaf. With P0 = a0 b0, P1 = a1 b1 and
  * P2 = (a0 + a1)(b0 + b1) as 768-bit numbers: c1 = REDC(P2 - P0 - P1) and
  * c0 = REDC(P0 - P1, plus p^2 when it is negative). Both inputs of REDC are
  * below 2 p^2, so REDC gives below 2 p, and one subtraction of p ends it.
- * result may be a or b: all of a and b is read first. P0 at sp + 0, P1 at
+ * Output is disjoint from both inputs. P0 at sp + 0, P1 at
  * sp + 96, P2 at sp + 192; a x26, b x28, the p record x27; a product's limbs
  * x9 to x17, x19 to x21.
  */
@@ -1113,8 +1119,8 @@ LOCAL_FUNCTION crypto_bls_fp2_mul
     stp     x27, x28, [sp, #FM_SAVE + 64]
     UNWIND_SAVE_REGP x27, x28, FM_SAVE + 64, FM_SIZE
     UNWIND_END_PROLOGUE
-    mov     x26, x1                         /* a */
-    mov     x28, x2                         /* b */
+    mov     x26, x0                         /* a */
+    mov     x28, x1                         /* b */
     ldp     x3, x4, [x26, #0]
     ldp     x5, x6, [x26, #16]
     ldp     x7, x8, [x26, #32]
@@ -1938,9 +1944,9 @@ LOCAL_FUNCTION crypto_bls_fp2_mul
     csel    x19, x6, x19, hs
     csel    x20, x7, x20, hs
     csel    x21, x8, x21, hs
-    stp     x15, x16, [x0, #48]
-    stp     x17, x19, [x0, #64]
-    stp     x20, x21, [x0, #80]
+    stp     x15, x16, [x2, #48]
+    stp     x17, x19, [x2, #64]
+    stp     x20, x21, [x2, #80]
     ldp     x9, x10, [sp, #0]
     ldp     x11, x12, [sp, #16]
     ldp     x13, x14, [sp, #32]
@@ -2276,9 +2282,10 @@ LOCAL_FUNCTION crypto_bls_fp2_mul
     csel    x19, x6, x19, hs
     csel    x20, x7, x20, hs
     csel    x21, x8, x21, hs
-    stp     x15, x16, [x0]
-    stp     x17, x19, [x0, #16]
-    stp     x20, x21, [x0, #32]
+    stp     x15, x16, [x2]
+    stp     x17, x19, [x2, #16]
+    stp     x20, x21, [x2, #32]
+    mov     x0, xzr
     UNWIND_BEGIN_EPILOGUE
     ldp     x27, x28, [sp, #FM_SAVE + 64]
     UNWIND_RESTORE_REGP x27, x28, FM_SAVE + 64
@@ -2485,14 +2492,23 @@ END_FUNCTION crypto_bls_fp2_sign_bit
 /* ---------------------------------------------------------------- G2 */
 
 /* crypto_bls_g2_double(result, point): 2 * point (G2.double). result may be point. */
-/* Four field elements suffice. The final X, Y and Z slots are contiguous. */
+/* The final X, Y and Z slots are contiguous. The product uses a separate temporary. */
 .set HD_C, 0
 .set HD_X, 96
 .set HD_Y, 192
 .set HD_Z, 288
-.set HD_SIZE, 384
+.set HD_F2_TMP, 384
+.set HD_SIZE, 480
 LOCAL_FUNCTION crypto_bls_g2_double
-    ENTER   0, HD_SIZE
+    stp     x29, x30, [sp, #-32]!
+    UNWIND_SAVE_FPLR_X 32
+    mov     x29, sp
+    UNWIND_SET_FP
+    stp     x19, x20, [sp, #16]
+    UNWIND_SAVE_REGP x19, x20, 16, 32
+    sub     sp, sp, #HD_SIZE
+    UNWIND_ALLOC HD_SIZE
+    UNWIND_END_PROLOGUE
     mov     x19, x0
     mov     x20, x1
     F2SQR   sp, HD_Z, x20, 0
@@ -2509,13 +2525,13 @@ LOCAL_FUNCTION crypto_bls_g2_double
     F2SUB   sp, HD_X, sp, HD_X, sp, HD_Y
     F2SUB   sp, HD_X, sp, HD_X, sp, HD_Y
     F2SUB   sp, HD_Y, sp, HD_Y, sp, HD_X
-    F2MUL   sp, HD_Y, sp, HD_Z, sp, HD_Y
+    F2MUL_TMP HD_F2_TMP, sp, HD_Y, sp, HD_Z, sp, HD_Y
     F2ADD   sp, HD_C, sp, HD_C, sp, HD_C
     F2ADD   sp, HD_C, sp, HD_C, sp, HD_C
     F2ADD   sp, HD_C, sp, HD_C, sp, HD_C
     F2SUB   sp, HD_Y, sp, HD_Y, sp, HD_C
-    F2ADD   sp, HD_Z, x20, 96, x20, 96
-    F2MUL   sp, HD_Z, sp, HD_Z, x20, 192
+    F2ADD   sp, HD_C, x20, 96, x20, 96
+    F2MUL   sp, HD_Z, sp, HD_C, x20, 192
     /* Use a public loop count while preserving the zero test's flags. */
     IS_ZERO x20, 192, 96
     add     x11, sp, #HD_X
@@ -2529,9 +2545,17 @@ LOCAL_FUNCTION crypto_bls_g2_double
     stp     x9, x10, [x12], #16
     sub     x14, x14, #1
     cbnz    x14, 1b
-    LEAVE   0, HD_SIZE
+    UNWIND_BEGIN_EPILOGUE
+    add     sp, sp, #HD_SIZE
+    UNWIND_FREE HD_SIZE
+    ldp     x19, x20, [sp, #16]
+    UNWIND_RESTORE_REGP x19, x20, 16
+    ldp     x29, x30, [sp], #32
+    UNWIND_RESTORE_FPLR_X 32
+    UNWIND_END_EPILOGUE
+    ret
     /* Preserve the surrounding symbols' linked positions. */
-    .rept   74
+    .rept   68
     nop
     .endr
 END_FUNCTION crypto_bls_g2_double
@@ -2562,10 +2586,10 @@ LOCAL_FUNCTION crypto_bls_g2_add
     F2SQR   sp, HA_Z2Z2, x20, 192
     F2MUL   sp, HA_U1, x19, 0, sp, HA_Z2Z2
     F2MUL   sp, HA_U2, x20, 0, sp, HA_Z1Z1
-    F2MUL   sp, HA_S1, x19, 96, x20, 192
-    F2MUL   sp, HA_S1, sp, HA_S1, sp, HA_Z2Z2
-    F2MUL   sp, HA_S2, x20, 96, x19, 192
-    F2MUL   sp, HA_S2, sp, HA_S2, sp, HA_Z1Z1
+    F2MUL   sp, HA_X, x19, 96, x20, 192
+    F2MUL   sp, HA_S1, sp, HA_X, sp, HA_Z2Z2
+    F2MUL   sp, HA_Y, x20, 96, x19, 192
+    F2MUL   sp, HA_S2, sp, HA_Y, sp, HA_Z1Z1
     EQUAL   sp, HA_U1, sp, HA_U2, 96
     csetm   x22, eq
     EQUAL   sp, HA_S1, sp, HA_S2, 96
@@ -2576,16 +2600,16 @@ LOCAL_FUNCTION crypto_bls_g2_add
     F2MUL   sp, HA_J, sp, HA_U2, sp, HA_I   /* j = h i */
     F2SUB   sp, HA_S2, sp, HA_S2, sp, HA_S1 /* r = 2 (s2 - s1) */
     F2ADD   sp, HA_S2, sp, HA_S2, sp, HA_S2
-    F2MUL   sp, HA_U1, sp, HA_U1, sp, HA_I  /* v = u1 i */
+    F2MUL   sp, HA_Y, sp, HA_U1, sp, HA_I  /* v = u1 i */
     F2SQR   sp, HA_X, sp, HA_S2  /* x' = r^2 - j - 2 v */
     F2SUB   sp, HA_X, sp, HA_X, sp, HA_J
-    F2SUB   sp, HA_X, sp, HA_X, sp, HA_U1
-    F2SUB   sp, HA_X, sp, HA_X, sp, HA_U1
-    F2SUB   sp, HA_I, sp, HA_U1, sp, HA_X   /* y' = r (v - x') - 2 s1 j */
-    F2MUL   sp, HA_Y, sp, HA_S2, sp, HA_I
+    F2SUB   sp, HA_X, sp, HA_X, sp, HA_Y
+    F2SUB   sp, HA_X, sp, HA_X, sp, HA_Y
+    F2SUB   sp, HA_I, sp, HA_Y, sp, HA_X   /* y' = r (v - x') - 2 s1 j */
+    F2MUL   sp, HA_U1, sp, HA_S2, sp, HA_I
     F2ADD   sp, HA_S1, sp, HA_S1, sp, HA_S1
-    F2MUL   sp, HA_S1, sp, HA_S1, sp, HA_J
-    F2SUB   sp, HA_Y, sp, HA_Y, sp, HA_S1
+    F2MUL   sp, HA_I, sp, HA_S1, sp, HA_J
+    F2SUB   sp, HA_Y, sp, HA_U1, sp, HA_I
     F2ADD   sp, HA_J, x19, 192, x20, 192    /* z' = ((Z1 + Z2)^2 - z1z1 - z2z2) h */
     F2SQR   sp, HA_I, sp, HA_J
     F2SUB   sp, HA_I, sp, HA_I, sp, HA_Z1Z1
@@ -2695,13 +2719,13 @@ LOCAL_FUNCTION crypto_bls_g2_affine
     C2      crypto_bls_fp2_inverse, x20, 192, sp, HF_ZI
     F2SQR   sp, HF_ZI2, sp, HF_ZI
     F2MUL   sp, HF_ZI3, sp, HF_ZI2, sp, HF_ZI
-    F2MUL   x19, 0, x20, 0, sp, HF_ZI2
-    F2MUL   x19, 96, x20, 96, sp, HF_ZI3
+    F2MUL_TMP HF_ZI, x19, 0, x20, 0, sp, HF_ZI2
+    F2MUL_TMP HF_ZI, x19, 96, x20, 96, sp, HF_ZI3
     mov     w0, #0
     LEAVE   0, HF_SIZE
 END_FUNCTION crypto_bls_g2_affine
 /* Preserve the layout of the independently checked linked routines after this function. */
-    .space  0xa8
+    .space  0x38
 
 /*
  * crypto_bls_g2_in_subgroup(point, valid): the u64 1 when r * point is the
@@ -2737,19 +2761,19 @@ LOCAL_FUNCTION crypto_bls_g2_in_subgroup
     F2SQR   sp, HS_B, sp, HS_E
     COPY    sp, HS_C, x19, 0, 48            /* c = c1Psi conj(X) Zt^2, d = Xt Zs^2 */
     C2      crypto_bls_fp_neg, x19, 48, sp, HS_C + 48
-    F2MUL   sp, HS_C, x21, 0, sp, HS_C
-    F2MUL   sp, HS_C, sp, HS_C, sp, HS_A
+    F2MUL   sp, HS_D, x21, 0, sp, HS_C
+    F2MUL   sp, HS_C, sp, HS_D, sp, HS_A
     F2MUL   sp, HS_D, sp, HS_T, sp, HS_B
     EQUAL   sp, HS_C, sp, HS_D, 96
     b.ne    2f
-    F2MUL   sp, HS_A, sp, HS_A, sp, HS_T + 192  /* a = Zt^3, b = Zs^3 */
-    F2MUL   sp, HS_B, sp, HS_B, sp, HS_E
-    COPY    sp, HS_C, x19, 96, 48           /* c = c2Psi conj(Y) Zt^3, d = Yt Zs^3 */
-    C2      crypto_bls_fp_neg, x19, 144, sp, HS_C + 48
-    F2MUL   sp, HS_C, x21, 96, sp, HS_C
-    F2MUL   sp, HS_C, sp, HS_C, sp, HS_A
-    F2MUL   sp, HS_D, sp, HS_T + 96, sp, HS_B
-    F2ADD   sp, HS_C, sp, HS_C, sp, HS_D    /* c + d = 0 */
+    F2MUL   sp, HS_C, sp, HS_A, sp, HS_T + 192
+    F2MUL   sp, HS_D, sp, HS_B, sp, HS_E
+    COPY    sp, HS_A, x19, 96, 48           /* c = c2Psi conj(Y) Zt^3, d = Yt Zs^3 */
+    C2      crypto_bls_fp_neg, x19, 144, sp, HS_A + 48
+    F2MUL   sp, HS_B, x21, 96, sp, HS_A
+    F2MUL   sp, HS_A, sp, HS_B, sp, HS_C
+    F2MUL   sp, HS_B, sp, HS_T + 96, sp, HS_D
+    F2ADD   sp, HS_C, sp, HS_A, sp, HS_B    /* c + d = 0 */
     IS_ZERO sp, HS_C, 96
 1:  cset    x9, eq
     str     x9, [x20]
@@ -2803,8 +2827,8 @@ LOCAL_FUNCTION crypto_bls_g2_uncompress
     cbnz    x0, 8f
     C2      crypto_bls_fp_from_bytes, sp, HU_RHS + 48, sp, HU_X
     cbnz    x0, 8f
-    F2SQR   sp, HU_RHS, sp, HU_X  /* x^3 + 4 (1 + u) */
-    F2MUL   sp, HU_RHS, sp, HU_RHS, sp, HU_X
+    F2SQR   sp, HU_Z, sp, HU_X  /* x^3 + 4 (1 + u) */
+    F2MUL   sp, HU_RHS, sp, HU_Z, sp, HU_X
     adr     x1, 901f
     add     x0, sp, #HU_RHS
     add     x2, sp, #HU_Z
@@ -3087,11 +3111,11 @@ LOCAL_FUNCTION crypto_bls_simple_swu
     b.ne    1f
     F2MUL   sp, SW_T, x21, 192, x21, 0      /* x1 = B' / (Z A') */
     C2      crypto_bls_fp2_inverse, sp, SW_T, sp, SW_S
-    F2MUL   sp, SW_X1, x21, 96, sp, SW_S
+    F2MUL   sp, SW_X1, x21, 96, sp, SW_GX
     b       2f
-1:  C2      crypto_bls_fp2_neg, x21, 96, sp, SW_S      /* x1 = (-B' / A') (1 + 1 / denom) */
+1:  C2      crypto_bls_fp2_neg, x21, 96, sp, SW_GX      /* x1 = (-B' / A') (1 + 1 / denom) */
     C2      crypto_bls_fp2_inverse, x21, 0, sp, SW_T
-    F2MUL   sp, SW_S, sp, SW_S, sp, SW_T
+    F2MUL   sp, SW_S, sp, SW_GX, sp, SW_T
     C2      crypto_bls_fp2_inverse, sp, SW_DEN, sp, SW_T
     adr     x9, 900f
     add     x9, x9, #BLS_FP_RECORD_ONE
@@ -3130,8 +3154,8 @@ LOCAL_FUNCTION crypto_bls_swu_g
     mov     x19, x0
     mov     x20, x1
     adr     x21, 910f
-    F2SQR   x19, 0, x20, 0
-    F2MUL   x19, 0, x19, 0, x20, 0
+    F2SQR   sp, SV_T, x20, 0
+    F2MUL   x19, 0, sp, SV_T, x20, 0
     F2MUL   sp, SV_T, x21, 0, x20, 0
     F2ADD   x19, 0, x19, 0, sp, SV_T
     F2ADD   x19, 0, x19, 0, x21, 96
@@ -3186,9 +3210,9 @@ LOCAL_FUNCTION crypto_bls_iso_map_g2
     b.eq    1f
     C2      crypto_bls_fp2_inverse, sp, IM_XD, sp, IM_T
     F2MUL   x19, 0, sp, IM_XN, sp, IM_T
-    F2MUL   sp, IM_YN, x20, 96, sp, IM_YN
+    F2MUL   sp, IM_XN, x20, 96, sp, IM_YN
     C2      crypto_bls_fp2_inverse, sp, IM_YD, sp, IM_T
-    F2MUL   x19, 96, sp, IM_YN, sp, IM_T
+    F2MUL   x19, 96, sp, IM_XN, sp, IM_T
     SET_ONE x19, 192
     ZERO    x19, 240, 48
     LEAVE   0, IM_SIZE
@@ -3914,9 +3938,9 @@ LOCAL_FUNCTION crypto_bls_fp12_frobenius
     add     x1, sp, #FR_T + 48
     bl      crypto_bls_fp_neg
     mov     x9, #96
-    madd    x2, x24, x9, x21
-    add     x0, x19, x23
-    add     x1, sp, #FR_T
+    madd    x1, x24, x9, x21
+    add     x2, x19, x23
+    add     x0, sp, #FR_T
     bl      crypto_bls_fp2_mul
     add     x22, x22, #1
     cmp     x22, #6
@@ -3948,8 +3972,8 @@ END_FUNCTION crypto_bls_fp12_frobenius
     F2ADD   sp, CS_A, x20, \a, x20, \b
     F2NR    sp, CS_B, x20, \b
     F2ADD   sp, CS_B, sp, CS_B, x20, \a
-    F2MUL   sp, CS_A, sp, CS_A, sp, CS_B
-    F2SUB   sp, CS_A, sp, CS_A, sp, \t1
+    F2MUL   sp, \t0, sp, CS_A, sp, CS_B
+    F2SUB   sp, CS_A, sp, \t0, sp, \t1
     F2NR    sp, CS_B, sp, \t1
     F2SUB   sp, \t0, sp, CS_A, sp, CS_B
     F2ADD   sp, \t1, sp, \t1, sp, \t1
@@ -4066,8 +4090,8 @@ END_FUNCTION crypto_bls_fp12_square
     F2MUL   sp, LM_V1, \ra, \oa + 96, \ry, \oy
     F2ADD   sp, LM_U, \ra, \oa, \ra, \oa + 96
     F2ADD   sp, LM_W, \rx, \ox, \ry, \oy
-    F2MUL   sp, LM_U, sp, LM_U, sp, LM_W
-    F2SUB   sp, LM_U, sp, LM_U, sp, LM_V0
+    F2MUL   \rd, \od + 96, sp, LM_U, sp, LM_W
+    F2SUB   sp, LM_U, \rd, \od + 96, sp, LM_V0
     F2SUB   \rd, \od + 96, sp, LM_U, sp, LM_V1
     F2MUL   sp, LM_W, \ra, \oa + 192, \ry, \oy
     F2NR    sp, LM_W, sp, LM_W
@@ -4110,7 +4134,7 @@ END_FUNCTION crypto_bls_fp12_mul_line
 .set MD_D, 576
 .set MD_Z3, 672
 LOCAL_FUNCTION crypto_bls_miller_double
-    ENTER   0
+    ENTER    0
     mov     x19, x0                         /* line */
     mov     x20, x1                         /* T */
     mov     x21, x2                         /* P */
@@ -4126,8 +4150,8 @@ LOCAL_FUNCTION crypto_bls_miller_double
     F2MUL   x22, MD_T, x22, MD_A, x22, MD_ZZ    /* c2 = -(3 xx zz xp) */
     C3      crypto_bls_fp2_mul_fp, x22, MD_T, x21, 0, x19, 96
     C2      crypto_bls_fp2_neg_legacy, x19, 0+96, x19, 0+96
-    F2ADD   x22, MD_Z3, x20, 96, x20, 96     /* z3 = 2 Y Z, c3 = z3 zz yp = 2 Y zz Z yp */
-    F2MUL   x22, MD_Z3, x22, MD_Z3, x20, 192
+    F2ADD   x22, MD_D, x20, 96, x20, 96     /* z3 = 2 Y Z, c3 = z3 zz yp = 2 Y zz Z yp */
+    F2MUL   x22, MD_Z3, x22, MD_D, x20, 192
     F2MUL   x22, MD_T, x22, MD_Z3, x22, MD_ZZ
     C3      crypto_bls_fp2_mul_fp, x22, MD_T, x21, 48, x19, 192
     IS_ZERO x20, 192, 96                    /* T = 2 T as crypto_bls_g2_double does: infinity stays */
@@ -4149,7 +4173,7 @@ LOCAL_FUNCTION crypto_bls_miller_double
     F2SUB   x20, 96, x20, 96, x22, MD_T
     COPY    x20, 192, x22, MD_Z3, 96         /* Z' = z3 */
 9:
-    LEAVE   0
+    LEAVE    0
 END_FUNCTION crypto_bls_miller_double
 
 /*
@@ -4162,19 +4186,19 @@ END_FUNCTION crypto_bls_miller_double
 .set MA_D, 480
 .set MA_U, 576
 LOCAL_FUNCTION crypto_bls_miller_add
-    ENTER   0
+    ENTER    0
     mov     x19, x0                         /* line */
     mov     x20, x1                         /* T */
     mov     x21, x2                         /* Q */
     mov     x22, x3                         /* P */
     mov     x23, x4                         /* work */
     F2SQR   x23, MA_ZZ, x20, 192   /* zz = Z^2 */
-    F2MUL   x23, MA_N, x21, 96, x23, MA_ZZ    /* n = yq zz Z - Y */
-    F2MUL   x23, MA_N, x23, MA_N, x20, 192
+    F2MUL   x23, MA_U, x21, 96, x23, MA_ZZ    /* n = yq zz Z - Y */
+    F2MUL   x23, MA_N, x23, MA_U, x20, 192
     F2SUB   x23, MA_N, x23, MA_N, x20, 96
-    F2MUL   x23, MA_D, x21, 0, x23, MA_ZZ     /* d = (xq zz - X) Z */
-    F2SUB   x23, MA_D, x23, MA_D, x20, 0
-    F2MUL   x23, MA_D, x23, MA_D, x20, 192
+    F2MUL   x23, MA_U, x21, 0, x23, MA_ZZ     /* d = (xq zz - X) Z */
+    F2SUB   x23, MA_U, x23, MA_U, x20, 0
+    F2MUL   x23, MA_D, x23, MA_U, x20, 192
     F2MUL   x19, 0, x23, MA_N, x21, 0        /* c0 = n xq - d yq */
     F2MUL   x23, MA_U, x23, MA_D, x21, 96
     F2SUB   x19, 0, x19, 0, x23, MA_U
@@ -4185,7 +4209,7 @@ LOCAL_FUNCTION crypto_bls_miller_add
     SET_ONE x23, 192
     ZERO    x23, 240, 48
     C3      crypto_bls_g2_add, x20, 0, x23, 0, x20, 0
-    LEAVE   0
+    LEAVE    0
 END_FUNCTION crypto_bls_miller_add
 
 /*
