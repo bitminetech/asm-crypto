@@ -13,7 +13,7 @@ theorem LoadedSteps.append {base : Val} {first last : List Instr} {s mid t : Cpu
   | nil => exact r
   | cons f executed _ ih => exact .cons f executed (ih r)
 
-private theorem loadedOne (base : Val) (s : Cpu) (i : Instr) (off : Nat)
+theorem loadedOne (base : Val) (s : Cpu) (i : Instr) (off : Nat)
     (loaded : ImageLoaded base s) (live : s.stopped = false)
     (rip : s.rip = base + BitVec.ofNat 64 off) (offLt : off < functionBytes)
     (bound : off + i.len ≤ functionBytes) (decoded : decodeAt image off = some i) :
@@ -30,7 +30,7 @@ private theorem test_bytes :
     decodeAt image 0xd1 = some ⟨.bin .test .q (.reg .r8) (.reg .r8), 3⟩ ∧
       decodeAt image 0xd4 = some ⟨.jcc .e 0x2a2, 6⟩ := by decide +kernel
 
-private theorem noError (s : Cpu) (running : s.stopped = false) : s.ms = none := by
+theorem noError (s : Cpu) (running : s.stopped = false) : s.ms = none := by
   cases e : s.ms <;> simp_all [Cpu.stopped]
 
 def registerTest (r : GPR) (len : Nat) (d : Val) : List Instr :=
@@ -176,6 +176,33 @@ private theorem compressBlocks_succ (mem : Mem) (source : Val) (n : Nat) (initia
     compressBlocks mem source (n + 1) initial =
       compressBlocks mem (source + 64) n (Spec.compression (blockAt mem source) initial) :=
   foldBlocks.eq_2 Spec.compression mem source initial n
+
+private theorem foldBlocks_fin (compress : Vector (BitVec 32) 16 → Spec.State → Spec.State)
+    (mem : Mem) (n : Nat) (source : Val) (initial : Spec.State) :
+    foldBlocks compress mem n source initial =
+      Fin.foldl n (fun state (i : Fin n) =>
+        compress (blockAt mem (source + BitVec.ofNat 64 (64 * i.val))) state) initial := by
+  induction n generalizing source initial with
+  | zero => rw [foldBlocks.eq_1, Fin.foldl_zero]
+  | succ n ih =>
+    rw [foldBlocks.eq_2, Fin.foldl_succ, ih]
+    simp only [Fin.val_zero, Nat.mul_zero, show BitVec.ofNat 64 0 = 0 by decide +kernel]
+    rw [show source + (0 : Val) = source from BitVec.add_zero source]
+    apply Crypto.Reference.WordModel.fin_foldl_ext
+    intro state i
+    have sameAddr :
+        source + 64 + BitVec.ofNat 64 (64 * i.val) = source + BitVec.ofNat 64 (64 * i.succ.val) := by
+      simp only [Fin.val_succ, Nat.mul_add, Nat.mul_one, BitVec.ofNat_add]
+      rw [BitVec.add_assoc]
+      apply congrArg (fun offset => source + offset)
+      exact BitVec.add_comm _ _
+    exact congrArg (fun addr => compress (blockAt mem addr) state) sameAddr
+
+theorem compressBlocks_eq_fold (mem : Mem) (n : Nat) (source : Val) (initial : Spec.State) :
+    compressBlocks mem source n initial =
+      Fin.foldl n (fun state (i : Fin n) =>
+        Spec.compression (blockAt mem (source + BitVec.ofNat 64 (64 * i.val))) state) initial :=
+  foldBlocks_fin Spec.compression mem n source initial
 
 structure BlockLoopResult (base : Val) (n : Nat) (s out : Cpu) (initial : Spec.State) : Prop where
   steps : LoadedSteps base (blockLoopCode n) s out

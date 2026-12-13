@@ -4,12 +4,12 @@ namespace Crypto.X86_64.SHA
 
 open EthLib.Cryptography.Hash.Sha256
 
-private def blockOp (op : X86.Op) : Bool :=
+def blockOp (op : X86.Op) : Bool :=
   match op with
   | .vload .dqu _ ea => !ea.lock
   | .vload .dqa _ ⟨some .rax, none, _, disp, false, none, false, _⟩ => disp.toNat % 16 == 0
-  | .vmov .. | .vshufb .. | .valignr .. | .vsha ..
-  | .vbin .addd .. | .vbin .unpckhq .. => true
+  | .vmov .. | .vshufb .. | .vshuf .. | .valignr .. | .vsha ..
+  | .vbin .addd .. | .vbin .unpckhq .. | .vbin .unpcklq .. => true
   | _ => false
 
 private theorem block_op_allowed :
@@ -93,7 +93,7 @@ inductive LoadedSteps (base : X86.Val) : List X86.Instr → X86.Cpu → X86.Cpu 
       fetch base s = some i → stepLoaded base s = some mid →
       LoadedSteps base rest mid t → LoadedSteps base (i :: rest) s t
 
-private theorem runLoaded (base : X86.Val) (code : List X86.Instr) (off : Nat) (s : X86.Cpu)
+theorem runLoaded (base : X86.Val) (code : List X86.Instr) (off : Nat) (s : X86.Cpu)
     (loaded : ImageLoaded base s) (running : s.stopped = false)
     (rAligned : (s.regs.get .rax).toNat % 16 = 0)
     (rip : s.rip = base + BitVec.ofNat 64 off)

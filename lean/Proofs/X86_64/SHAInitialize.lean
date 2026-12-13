@@ -1,0 +1,207 @@
+import Proofs.X86_64.SHADigest
+
+namespace Crypto.X86_64.SHA
+
+open X86 EthLib.Cryptography.Hash.Sha256
+
+private def ripLoad (r : XmmReg) (disp : Val) (len : Nat) : Instr :=
+  ⟨.vload .dqa r {ripRel := true, disp := disp}, len⟩
+
+private def ivLo : BitVec 128 :=
+  shaPack Spec.initial.d Spec.initial.c Spec.initial.b Spec.initial.a
+
+private def ivHi : BitVec 128 :=
+  shaPack Spec.initial.h Spec.initial.g Spec.initial.f Spec.initial.e
+
+private def ivPacked : List Instr :=
+  [⟨.vmov .dqa .x7 .x1, 4⟩,
+   ⟨.vbin .unpcklq .x1 .x2, 4⟩, ⟨.vbin .unpckhq .x2 .x7, 4⟩,
+   ⟨.vshuf .d .x1 .x1 0x1b, 5⟩, ⟨.vshuf .d .x2 .x2 0xb1, 5⟩]
+
+private def constantAddress : Instr := ⟨.lea .q .rax {ripRel := true, disp := 0x38f}, 7⟩
+
+def readInitialState : List Instr :=
+  [ripLoad .x1 0x43d 8, ripLoad .x2 0x445 8] ++ ivPacked ++ [ripLoad .x8 0x306 9, constantAddress]
+
+private theorem initialize_decodes :
+    ([0x9b, 0xa3, 0xab, 0xaf, 0xb3, 0xb7, 0xbc, 0xc1, 0xca] : List Nat).mapM (decodeAt image) =
+      some readInitialState := by decide +kernel
+
+private theorem iv_load_values (base : Val) (s : Cpu) (loaded : ImageLoaded base s) :
+    s.readMem128 (base + 0x4e0) = ivLo ∧ s.readMem128 (base + 0x4f0) = ivHi := by
+  have lo : bytes128 (fun i => image[0x4e0 + i]!.toBitVec) = ivLo := by decide +kernel
+  have hi : bytes128 (fun i => image[0x4f0 + i]!.toBitVec) = ivHi := by decide +kernel
+  have reads (off : Nat) (h : off + 16 ≤ image.size) :
+      s.readMem128 (base + BitVec.ofNat 64 off) = bytes128 (fun i => image[off + i]!.toBitVec) := by
+    apply read128_bytes
+    intro i hi
+    rw [BitVec.add_assoc, ← BitVec.ofNat_add]
+    exact loaded _ (by omega)
+  exact ⟨(reads 0x4e0 (by rw [size_image]; decide)).trans lo,
+    (reads 0x4f0 (by rw [size_image])).trans hi⟩
+
+private theorem rip_load_step (s : Cpu) (r : XmmReg) (disp : Val) (len : Nat) (live : s.stopped = false)
+    (aligned : aligned16 (s.rip + BitVec.ofNat 64 len + disp) = true) :
+    X86.step (ripLoad r disp len) s =
+      (s.setXmm r (s.readMem128 (s.rip + BitVec.ofNat 64 len + disp))).advance len := by
+  unfold ripLoad X86.step
+  rw [live]
+  change (if !aligned16 (s.rip + BitVec.ofNat 64 len + disp) then _
+    else (s.setXmm r (s.readMem128 (s.rip + BitVec.ofNat 64 len + disp))).advance len) = _
+  rw [aligned]
+  rfl
+
+private theorem lea_step (s : Cpu) (live : s.stopped = false) :
+    X86.step constantAddress s = {s with rip := s.rip + 7, regs := s.regs.set .rax (s.rip + 7 + 0x38f)} := by
+  simp [constantAddress, X86.step, live, Ea.offset, Cpu.setRip, Cpu.setReg, Value.writeView]
+
+private theorem ripAlignedAt (base : Val) (off : Nat) (aligned : base.toNat % 16 = 0)
+    (offset : off % 16 = 0) : aligned16 (base + BitVec.ofNat 64 off) = true := by
+  unfold aligned16
+  apply beq_iff_eq.2
+  apply BitVec.eq_of_toNat_eq
+  rw [BitVec.toNat_and]
+  change (base + BitVec.ofNat 64 off).toNat &&& (2 ^ 4 - 1) = 0
+  rw [Nat.and_two_pow_sub_one_eq_mod, BitVec.toNat_add, BitVec.toNat_ofNat]
+  omega
+
+private theorem ivPacked_frame (s : Cpu) (live : s.stopped = false)
+    (first : s.getXmm .x1 = ivLo) (second : s.getXmm .x2 = ivHi) :
+    let out := ivPacked.foldl (fun cpu instr => X86.step instr cpu) s
+    out.stopped = false ∧ out.mem = s.mem ∧ out.regs = s.regs ∧
+    out.getXmm .x1 = abef Spec.initial ∧ out.getXmm .x2 = cdgh Spec.initial := by
+  have lo (cpu : Cpu) (r d : XmmReg) (ok : cpu.stopped = false) :
+      X86.step ⟨.vbin .unpcklq d r, 4⟩ cpu =
+        (cpu.setXmm d (vbinApply .unpcklq (cpu.getXmm d) (cpu.getXmm r))).advance 4 :=
+    unpacks4 cpu d r false ok
+  have hi (cpu : Cpu) (r d : XmmReg) (ok : cpu.stopped = false) :
+      X86.step ⟨.vbin .unpckhq d r, 4⟩ cpu =
+        (cpu.setXmm d (vbinApply .unpckhq (cpu.getXmm d) (cpu.getXmm r))).advance 4 :=
+    unpacks4 cpu d r true ok
+  simp only [ivPacked, List.foldl_cons, List.foldl_nil, mov_register_step, lo, hi, shuf5, live_write_advance,
+    live, Cpu.advance_mem, Cpu.setXmm_mem, Cpu.advance_regs, Cpu.setXmm_regs, xmm_after_advance,
+    Cpu.getXmm_setXmm_same, xmm_write_other _ _ _ _ (by decide : XmmReg.x7 ≠ .x1),
+    xmm_write_other _ _ _ _ (by decide : XmmReg.x7 ≠ .x2),
+    xmm_write_other _ _ _ _ (by decide : XmmReg.x1 ≠ .x2),
+    xmm_write_other _ _ _ _ (by decide : XmmReg.x1 ≠ .x7),
+    xmm_write_other _ _ _ _ (by decide : XmmReg.x2 ≠ .x1), first, second, true_and]
+  decide +kernel
+
+private theorem iv_steps_decode :
+    decodeAt image 0x9b = some (ripLoad .x1 0x43d 8) ∧
+    decodeAt image 0xa3 = some (ripLoad .x2 0x445 8) ∧
+    (straightOffsets 0xab ivPacked).mapM (decodeAt image) = some ivPacked ∧
+    decodeAt image 0xc1 = some (ripLoad .x8 0x306 9) ∧
+    decodeAt image 0xca = some constantAddress := by decide +kernel
+
+private theorem pc_bias (base pc : Val) (off len target : Nat) (disp : Val)
+    (position : pc = base + BitVec.ofNat 64 off)
+    (offset : BitVec.ofNat 64 off + (BitVec.ofNat 64 len + disp) = BitVec.ofNat 64 target) :
+    pc + BitVec.ofNat 64 len + disp = base + BitVec.ofNat 64 target := by
+  rw [position, BitVec.add_assoc, BitVec.add_assoc, offset]
+
+private theorem image_same {base : Val} {s t : Cpu} (loaded : ImageLoaded base s) (same : t.mem = s.mem) :
+    ImageLoaded base t := by
+  intro off inside
+  rw [same]
+  exact loaded off inside
+
+set_option maxRecDepth 4096 in
+private theorem lea_finish (base : Val) (s : Cpu) (live : s.stopped = false)
+    (rip : s.rip = base + 0xca) :
+    let out := X86.step constantAddress s
+    out.rip = base + 0xd1 ∧ out.stopped = false ∧ out.mem = s.mem ∧
+      out.regs = s.regs.set .rax (base + BitVec.ofNat 64 (constantsOffset + 128)) ∧ out.xmm = s.xmm := by
+  have eq := lea_step s live
+  have pc : s.rip + 7 = base + 0xd1 := by simp [rip, BitVec.add_assoc]
+  have pool : s.rip + BitVec.ofNat 64 7 + 0x38f = base + BitVec.ofNat 64 (constantsOffset + 128) :=
+    pc_bias base s.rip 0xca 7 (constantsOffset + 128) 0x38f rip (by decide +kernel)
+  dsimp only
+  rw [eq]
+  exact ⟨pc, live, rfl, congrArg (s.regs.set .rax) pool, rfl⟩
+
+/-- The actual RIP-relative IV and shuffle mask loads read the linked image,
+and the final LEA establishes the linked constant-pool pointer. -/
+theorem init_loaded (base : Val) (s : Cpu) (loaded : ImageLoaded base s) (live : s.stopped = false)
+    (rip : s.rip = base + 0x9b) (aligned : base.toNat % 16 = 0)
+    (raxAligned : (s.regs.get .rax).toNat % 16 = 0) :
+    ∃ out, LoadedSteps base readInitialState s out ∧ out.rip = base + 0xd1 ∧ out.stopped = false ∧
+      out.mem = s.mem ∧ out.regs = s.regs.set .rax (base + BitVec.ofNat 64 (constantsOffset + 128)) ∧
+      out.getXmm .x1 = abef Spec.initial ∧ out.getXmm .x2 = cdgh Spec.initial ∧ out.getXmm .x8 = shuffleMask := by
+  let a := X86.step (ripLoad .x1 0x43d 8) s
+  let b := X86.step (ripLoad .x2 0x445 8) a
+  let c := ivPacked.foldl (fun cpu instr => X86.step instr cpu) b
+  let d := X86.step (ripLoad .x8 0x306 9) c
+  obtain ⟨iv0, iv1⟩ := iv_load_values base s loaded
+  have aAddr := pc_bias base s.rip 0x9b 8 0x4e0 0x43d rip (by decide +kernel)
+  have aAligned : aligned16 (s.rip + BitVec.ofNat 64 8 + 0x43d) = true := by
+    rw [aAddr]
+    exact ripAlignedAt base 0x4e0 aligned (by decide)
+  have aStep : a = (s.setXmm .x1 ivLo).advance 8 := by
+    rw [show a = _ from rip_load_step _ _ _ _ live aAligned, aAddr]
+    exact congrArg (fun bits => (s.setXmm .x1 bits).advance 8) iv0
+  have aPC : a.rip = base + 0xa3 := by simp [aStep, rip, BitVec.add_assoc]
+  have aLive : a.stopped = false := by rw [aStep]; exact live
+  have aMem : a.mem = s.mem := by rw [aStep]; rfl
+  have bAddr := pc_bias base a.rip 0xa3 8 0x4f0 0x445 aPC (by decide +kernel)
+  have bAligned : aligned16 (a.rip + BitVec.ofNat 64 8 + 0x445) = true := by
+    rw [bAddr]
+    exact ripAlignedAt base 0x4f0 aligned (by decide)
+  have iv1A : a.readMem128 (base + 0x4f0) = ivHi := by
+    simpa only [X86.Cpu.readMem128, X86.Cpu.readMem, aMem] using iv1
+  have bStep : b = (a.setXmm .x2 ivHi).advance 8 := by
+    rw [show b = _ from rip_load_step _ _ _ _ aLive bAligned, bAddr]
+    exact congrArg (fun bits => (a.setXmm .x2 bits).advance 8) iv1A
+  have bPC : b.rip = base + 0xab := by simp [bStep, aPC, BitVec.add_assoc]
+  have bLive : b.stopped = false := by rw [bStep]; exact aLive
+  have bMem : b.mem = s.mem := by rw [bStep]; exact aMem
+  have bReg : b.regs = s.regs := by rw [bStep, aStep]; rfl
+  have bFirst : b.getXmm .x1 = ivLo := by
+    rw [bStep, xmm_after_advance, xmm_write_other _ _ _ _ (by decide : XmmReg.x2 ≠ .x1),
+      aStep, xmm_after_advance, Cpu.getXmm_setXmm_same]
+  have bSecond : b.getXmm .x2 = ivHi := by rw [bStep, xmm_after_advance, Cpu.getXmm_setXmm_same]
+  have lengths : ∀ i ∈ ivPacked, 0 < i.len := by
+    intro i member
+    exact of_decide_eq_true (List.all_eq_true.mp
+      (show ivPacked.all (fun i => decide (0 < i.len)) = true by decide +kernel) i member)
+  obtain ⟨pcRun, cPC⟩ := runLoaded base ivPacked 0xab b (image_same loaded bMem) bLive
+    (by rw [bReg]; exact raxAligned) bPC (by decide +kernel) lengths (by decide +kernel) iv_steps_decode.2.2.1
+  have cPC : c.rip = base + 0xc1 := cPC
+  obtain ⟨cLive, cMem, cRegs, c1, c2⟩ := ivPacked_frame b bLive bFirst bSecond
+  have cMem : c.mem = s.mem := cMem.trans bMem
+  have cRegs : c.regs = s.regs := cRegs.trans bReg
+  have dAddr := pc_bias base c.rip 0xc1 9 0x3d0 0x306 cPC (by decide +kernel)
+  have dAligned : aligned16 (c.rip + BitVec.ofNat 64 9 + 0x306) = true := by
+    rw [dAddr]
+    exact ripAlignedAt base 0x3d0 aligned (by decide)
+  have mask := read_linked_mask base c (image_same loaded cMem)
+  have dStep : d = (c.setXmm .x8 shuffleMask).advance 9 := by
+    rw [show d = _ from rip_load_step _ _ _ _ cLive dAligned, dAddr]
+    exact congrArg (fun bits => (c.setXmm .x8 bits).advance 9) mask
+  have dPC : d.rip = base + 0xca := by simp [dStep, cPC, BitVec.add_assoc]
+  have dLive : d.stopped = false := by rw [dStep]; exact cLive
+  have dMem : d.mem = s.mem := by rw [dStep]; exact cMem
+  have dRegs : d.regs = s.regs := by rw [dStep]; exact cRegs
+  have ra := loadedOne base s (ripLoad .x1 0x43d 8) 0x9b loaded live rip (by decide) (by decide) iv_steps_decode.1
+  have rb := loadedOne base a (ripLoad .x2 0x445 8) 0xa3 (image_same loaded aMem) aLive aPC
+    (by decide) (by decide) iv_steps_decode.2.1
+  have rd := loadedOne base c (ripLoad .x8 0x306 9) 0xc1 (image_same loaded cMem) cLive cPC
+    (by decide) (by decide) iv_steps_decode.2.2.2.1
+  have re := loadedOne base d constantAddress 0xca (image_same loaded dMem) dLive dPC
+    (by decide) (by decide) iv_steps_decode.2.2.2.2
+  obtain ⟨lastPC, lastLive, lastMem, lastRegs, lastXmm⟩ := lea_finish base d dLive dPC
+  have d1 : d.getXmm .x1 = abef Spec.initial :=
+    (congrArg (fun cpu : Cpu => cpu.getXmm .x1) dStep).trans
+      ((xmm_write_other _ _ _ _ (by decide : XmmReg.x8 ≠ .x1)).trans c1)
+  have d2 : d.getXmm .x2 = cdgh Spec.initial :=
+    (congrArg (fun cpu : Cpu => cpu.getXmm .x2) dStep).trans
+      ((xmm_write_other _ _ _ _ (by decide : XmmReg.x8 ≠ .x2)).trans c2)
+  have d8 : d.getXmm .x8 = shuffleMask :=
+    (congrArg (fun cpu : Cpu => cpu.getXmm .x8) dStep).trans (Cpu.getXmm_setXmm_same c .x8 shuffleMask)
+  refine ⟨_, ((ra.append rb).append pcRun).append (rd.append re), lastPC, lastLive, lastMem.trans dMem, ?_, ?_, ?_, ?_⟩
+  · exact lastRegs.trans (congrArg (fun regs : Regs => regs.set .rax _) dRegs)
+  · exact (congrArg (fun x : Xmms => x.get .x1) lastXmm).trans d1
+  · exact (congrArg (fun x : Xmms => x.get .x2) lastXmm).trans d2
+  · exact (congrArg (fun x : Xmms => x.get .x8) lastXmm).trans d8
+
+end Crypto.X86_64.SHA

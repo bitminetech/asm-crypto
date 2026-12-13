@@ -23,10 +23,10 @@ private theorem readN_bytes (mem : X86.Mem) (a : X86.Val) (f : Nat → BitVec 8)
       exact h (1 + i) (by omega)
     rw [X86.Mem.readN, bytesLE, first, ih (a + 1) (offset + 1) rest]
 
-private def bytes128 (f : Nat → BitVec 8) : BitVec 128 :=
+def bytes128 (f : Nat → BitVec 8) : BitVec 128 :=
   ((bytesLE f 8 8).setWidth 128 <<< 64) ||| (bytesLE f 0 8).setWidth 128
 
-private theorem read128_bytes (s : X86.Cpu) (a : X86.Val) (f : Nat → BitVec 8)
+theorem read128_bytes (s : X86.Cpu) (a : X86.Val) (f : Nat → BitVec 8)
     (h : ∀ i, i < 16 → s.mem.read (a + BitVec.ofNat 64 i) = f i) :
     s.readMem128 a = bytes128 f := by
   unfold X86.Cpu.readMem128 X86.Cpu.readMem X86.Mem.readSize bytes128
