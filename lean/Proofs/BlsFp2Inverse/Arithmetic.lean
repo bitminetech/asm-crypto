@@ -1,5 +1,7 @@
 import Reference.BlsFp2Inverse
 import Proofs.BlsFp6Mul.EthLibAdapter
+import Proofs.BlsFp2MulFpStandard.EthLibAdapter
+import Reference.BlsFpCanonical
 
 namespace Crypto.BlsFp2Inverse
 
@@ -77,5 +79,44 @@ theorem kernel_eq_reference (a : Crypto.BlsFp2Add.Element)
   change (_, _) = (fromFp (x * n.inverse), fromFp (-(y * n.inverse)))
   simp only [referenceBytes, word _ (Crypto.BlsFp2Mul.multiply_bound _ _), Crypto.BlsFpNeg.reference,
     inv, fromFp_mul, fromFp_neg, xval, yval]
+
+theorem reference_canonical (a : Crypto.BlsFp2Add.Element) :
+    (reference a).1 < modulus ∧ (reference a).2 < modulus :=
+  ⟨(EthLib.Cryptography.Fp2.inverse (toFp2 (ofLE a.c0, ofLE a.c1))).c0.lt,
+   (EthLib.Cryptography.Fp2.inverse (toFp2 (ofLE a.c0, ofLE a.c1))).c1.lt⟩
+
+open Crypto.BlsFp2MulFpStandard (decode decodeCoefficient)
+
+def inverseDecoded (a : ZMod modulus × ZMod modulus) : ZMod modulus × ZMod modulus :=
+  let invertNorm := (a.1 * a.1 + a.2 * a.2)⁻¹
+  (a.1 * invertNorm, -(a.2 * invertNorm))
+
+open private radix_inverse from Reference.BlsFpCanonical in
+private theorem decode_fromFp (a : Fp) : decodeCoefficient (fromFp a) = Fp.toZMod a := by
+  rw [Fp.toZMod_apply]
+  unfold decodeCoefficient EthLib.Cryptography.Montgomery.toZMod fromFp
+  rw [radix_inverse]
+  rfl
+
+theorem decoded_reference (a : Crypto.BlsFp2Add.Element)
+    (lo : ofLE a.c0 < modulus) (hi : ofLE a.c1 < modulus) :
+    decode (reference a) = inverseDecoded (decode (ofLE a.c0, ofLE a.c1)) := by
+  let x := toFp (ofLE a.c0)
+  let y := toFp (ofLE a.c1)
+  let n := x * x + y * y
+  have dx : Fp.toZMod x = decodeCoefficient (ofLE a.c0) := by
+    rw [← decode_fromFp, fromFp_toFp, Nat.mod_eq_of_lt lo]
+  have dy : Fp.toZMod y = decodeCoefficient (ofLE a.c1) := by
+    rw [← decode_fromFp, fromFp_toFp, Nat.mod_eq_of_lt hi]
+  change (decodeCoefficient (fromFp (x * n.inverse)), decodeCoefficient (fromFp (-(y * n.inverse)))) = _
+  simp only [decode_fromFp, n, Fp.toZMod_inverse, map_mul, map_add, map_neg, dx, dy]
+  rfl
+
+theorem reference_zero :
+    reference ⟨toLE 48 0, toLE 48 0⟩ = (0, 0) := by
+  decide +kernel
+
+theorem inverseDecoded_zero : inverseDecoded (0, 0) = (0, 0) := by
+  simp [inverseDecoded]
 
 end Crypto.BlsFp2Inverse

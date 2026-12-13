@@ -12,11 +12,11 @@ open Crypto.BlsFpNeg.ARM64 (readWords)
 open Crypto.ARM64.Imported
 
 theorem inverse_input_value {origin current : State} (held : Pointers origin current) :
-    Crypto.BlsFpInverse.ARM64.inputValue (entered .invertNorm current) =
+    Crypto.BlsFpInverse.ARM64.Standard.inputValue (entered .invertNorm current) =
       fieldValue current.mem (layout origin).output := by
   have args := invertNorm_args held
   have mem := (arguments_effect .invertNorm current).memory
-  unfold Crypto.BlsFpInverse.ARM64.inputValue Crypto.BlsFpInverse.ARM64.inputArea fieldValue
+  unfold Crypto.BlsFpInverse.ARM64.Standard.inputValue Crypto.BlsFpInverse.ARM64.Standard.inputArea fieldValue
   simp only [mem, args.1]
 
 theorem inverse_entry {base : Address} (c : Invocation base) {current : State}
@@ -51,7 +51,7 @@ theorem inverse_stage {base : Address} (c : Invocation base) {current : State}
     ∃ out trace, LinkedExecution (imageAt base) current trace out ∧
       InverseResult (entered .invertNorm current) out := by
   have ready := inverse_ready c (inverse_entry c held pc live canonical) (enter_context ctx .invertNorm)
-  obtain ⟨_, _, _, _, walk, _, result, _⟩ := Crypto.BlsFpInverse.ARM64.paired
+  obtain ⟨_, _, _, _, walk, _, result, _⟩ := Crypto.BlsFpInverse.ARM64.Standard.paired
     (c := inverseInvocation ready) (d := inverseInvocation ready) ⟨rfl, rfl, rfl, rfl⟩
   obtain ⟨out, back, returned⟩ := inverse_realize ready walk result
   obtain ⟨_, front⟩ := prefix_run .invertNorm pc (ctx.loaded .wrapper) live

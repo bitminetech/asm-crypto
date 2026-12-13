@@ -7,6 +7,8 @@ set_option maxRecDepth 10000
 set_option maxHeartbeats 3200000
 
 open X86 Crypto.Baseline
+
+variable {fast : Bool}
 open Crypto.X86_64 (byteView byteView_read64 savedReg)
 open Crypto.ARM64.Imported (caller_outside_delta)
 open Crypto.P256.ModPow.X86_64 (read_word_of_agreement)
@@ -21,14 +23,14 @@ theorem saved_base (s : Cpu) : (savedFrame s).base = savedBase s := by
   rw [stackRegion_slice _ _ _ _ (by decide)]
   rfl
 
-theorem saved_valid {base : Val} (c : Invocation base) : (savedFrame c.cpu).Valid :=
+theorem saved_valid {base : Val} (c : Invocation fast base) : (savedFrame c.cpu).Valid :=
   regionSlice_valid _ _ _ (frame_valid c) (by change 1112 + 48 ≤ 1160; decide)
 
-theorem saved_inside {base : Val} (c : Invocation base) (p : Val) :
+theorem saved_inside {base : Val} (c : Invocation fast base) (p : Val) :
     (savedFrame c.cpu).Contains p → (frame c.cpu).Contains p :=
   regionSlice_inside _ _ _ (frame_valid c) (by change 1112 + 48 ≤ 1160; decide) p
 
-theorem pushed_outside {base : Val} (c : Invocation base) (p : Val)
+theorem pushed_outside {base : Val} (c : Invocation fast base) (p : Val)
     (outside : ¬(savedFrame c.cpu).Contains p) :
     (pushedMemory c.cpu 6).read p = c.cpu.mem.read p := by
   have away := caller_outside_delta _ (saved_valid c) p outside
@@ -36,15 +38,15 @@ theorem pushed_outside {base : Val} (c : Invocation base) (p : Val)
   have unchanged := frame_saved_outside .entry c.cpu p away
   rwa [frame_saved_memory] at unchanged
 
-theorem load_initial {base : Val} (c : Invocation base) (slot : Slot) (known : slot.tracked)
+theorem load_initial {base : Val} (c : Invocation fast base) (slot : Slot) (known : slot.tracked)
     (off : (slot.storage (layout c.cpu)).Disjoint (frame c.cpu)) :
     Crypto.BlsFpMul.X86_64.readLimbs (pushedMemory c.cpu 6) (slot.area (layout c.cpu)).base =
       Crypto.BlsFpMul.X86_64.readLimbs c.cpu.mem (slot.area (layout c.cpu)).base :=
-  Crypto.BlsFpInverse.X86_64.limbs_kept _ _ _ (slot_valid (valid_layout c) slot known)
+  Crypto.BlsFpInverse.X86_64.Standard.limbs_kept _ _ _ (slot_valid (valid_layout c) slot known)
     (by rw [slot_bytes]) (fun p hit => pushed_outside c p (fun spilled =>
       off p ⟨slot_inside (valid_layout c) slot known p hit, saved_inside c p spilled⟩))
 
-theorem start_return_words {base : Val} (c : Invocation base) :
+theorem start_return_words {base : Val} (c : Invocation fast base) :
     ReturnWords c.cpu (Crypto.ChaCha20.X86_64.execute enter c.cpu) := by
   have state := enter_effect c.cpu c.live
   constructor
@@ -59,8 +61,8 @@ theorem start_return_words {base : Val} (c : Invocation base) :
     rw [frame_saved_memory] at word
     exact word
 
-theorem dst_inside {base : Val} (c : Invocation base) (site : Site) (p : Val)
-    (hit : (site.destination.area (layout c.cpu)).Contains p) : (scope base c.cpu).exclusive p := by
+theorem dst_inside {base : Val} (c : Invocation fast base) (site : Site) (p : Val)
+    (hit : (site.destination.area (layout c.cpu)).Contains p) : (scope fast base c.cpu).exclusive p := by
   have inside := slot_inside (valid_layout c) _ (tracked_destination site) p hit
   cases site
   case squareReal => exact .inr (temporary_inside c p inside)
@@ -69,7 +71,7 @@ theorem dst_inside {base : Val} (c : Invocation base) (site : Site) (p : Val)
   case imagMagnitude => exact .inr (temporary_inside c p inside)
   all_goals exact .inl inside
 
-theorem stage_saved {base : Val} {c : Invocation base} {site : Site} {s t : Cpu}
+theorem stage_saved {base : Val} {c : Invocation fast base} {site : Site} {s t : Cpu}
     (stage : Stage c site s t) (p : Val) (saved : (savedFrame c.cpu).Contains p) :
     t.mem.read p = s.mem.read p := by
   have noSpill : ¬(nestedFrame c.cpu).Contains p := fun h =>
@@ -102,7 +104,7 @@ theorem stage_saved {base : Val} {c : Invocation base} {site : Site} {s t : Cpu}
     all_goals exact c.outputStack p ⟨inside, saved_inside c p saved⟩
   exact Crypto.ARM64.Imported.read8_of_cell p (stage.transaction.frame p noDst noSpill)
 
-theorem transition_return_words {base : Val} {c : Invocation base} {site : Site} {s t : Cpu}
+theorem transition_return_words {base : Val} {c : Invocation fast base} {site : Site} {s t : Cpu}
     (stage : Stage c site s t) (earlier : ReturnWords c.cpu s) : ReturnWords c.cpu t := by
   constructor
   · have unchanged := read_word_of_agreement s.mem t.mem (incomingReturn c.cpu) c.linkValid

@@ -4,15 +4,17 @@ import Proofs.BlsFp2Inverse.X86ParentMemory
 namespace Crypto.BlsFp2Inverse.X86_64
 
 open X86 Crypto.Baseline
+
+variable {fast : Bool}
 open Crypto.X86_64 (Event byteView)
 open Crypto.X86_64.Linked (LinkedReplay)
 open Crypto.BlsFp2Inverse.ARM64 (MemoryRun valueAt)
 open Crypto.BlsFpNeg (modulus)
 open Crypto.ChaCha20.X86_64 (execute)
 
-def bodyBound : Nat := (sites.map siteBound).sum
+def bodyBound (fast : Bool) : Nat := (sites.map (siteBound fast)).sum
 
-structure BodyResult {base : Val} (c : Invocation base) (start out : Cpu) : Prop where
+structure BodyResult {base : Val} (c : Invocation fast base) (start out : Cpu) : Prop where
   pointers : WrapperPointers c.cpu out
   context : CallContext c out
   pc : out.rip = base + 131#64
@@ -20,7 +22,7 @@ structure BodyResult {base : Val} (c : Invocation base) (start out : Cpu) : Prop
   words : ReturnWords c.cpu out
   memory : MemoryRun (layout c.cpu) (nestedFrame c.cpu) (byteView start.mem) sites (byteView out.mem)
 
-theorem body_pair {base : Val} {c d : Invocation base} {s t : Cpu}
+theorem body_pair {base : Val} {c d : Invocation fast base} {s t : Cpu}
     (same : Public c.cpu d.cpu)
     (readyS : Ready c .squareReal s) (readyT : Ready d .squareReal t)
     (wordsS : ReturnWords c.cpu s) (wordsT : ReturnWords d.cpu t)
@@ -28,9 +30,9 @@ theorem body_pair {base : Val} {c d : Invocation base} {s t : Cpu}
     (yS : valueAt (layout c.cpu) (byteView s.mem) (.input 48) < modulus)
     (xT : valueAt (layout d.cpu) (byteView t.mem) (.input 0) < modulus)
     (yT : valueAt (layout d.cpu) (byteView t.mem) (.input 48) < modulus) :
-    ∃ outS outT trace, trace.length ≤ bodyBound ∧
-      LinkedReplay (family base) c.authority s trace outS ∧
-      LinkedReplay (family base) d.authority t trace outT ∧
+    ∃ outS outT trace, trace.length ≤ bodyBound fast ∧
+      LinkedReplay (family fast base) c.authority s trace outS ∧
+      LinkedReplay (family fast base) d.authority t trace outT ∧
       BodyResult c s outS ∧ BodyResult d t outT := by
   obtain ⟨s1, t1, ea, ca, aS, aT, arS, arT⟩ :=
     paired_mul (site := .squareReal) rfl same readyS readyT xS xT
@@ -52,7 +54,7 @@ theorem body_pair {base : Val} {c d : Invocation base} {s t : Cpu}
     paired_mul (site := .imagMagnitude) rfl same (rrS.next _ rfl) (rrT.next _ rfl) invS invT
   obtain ⟨s7, t7, en, cn, nS, nT, nrS, nrT⟩ :=
     paired_neg same (mrS.next _ rfl) (mrT.next _ rfl) mrS.canonical mrT.canonical
-  have bound : (ea ++ (eb ++ (ec ++ (ei ++ (er ++ (em ++ en)))))).length ≤ bodyBound := by
+  have bound : (ea ++ (eb ++ (ec ++ (ei ++ (er ++ (em ++ en)))))).length ≤ bodyBound fast := by
     simp only [List.length_append, bodyBound, sites, List.map_cons, List.map_nil,
       List.sum_cons, List.sum_nil, Nat.add_zero]
     omega

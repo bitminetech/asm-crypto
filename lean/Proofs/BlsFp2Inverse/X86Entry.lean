@@ -4,6 +4,8 @@ import Proofs.BlsFp2Neg.X86Entry
 namespace Crypto.BlsFp2Inverse.X86_64
 
 open X86
+
+variable {fast : Bool}
 open Crypto.ChaCha20.X86_64 (execute)
 open Crypto.Poly1305.X86_64 (caller_enter_execution enteredCaller entered_caller_state callerStack)
 open Crypto.HMACSHA256.X86_64 (pushedMemory)
@@ -18,14 +20,14 @@ def setupOffset : Site → Nat
   | .squareReal => 20 | .squareImag => 37 | .norm => 55 | .invertNorm => 72
   | .real => 83 | .imagMagnitude => 99 | .imag => 117
 
-def target (site : Site) (base : Val) := base + BitVec.ofInt 64 site.operation.x86Delta
+def target (fast : Bool) (site : Site) (base : Val) := base + BitVec.ofInt 64 (if fast then site.operation.x86ShaDelta else site.operation.x86Delta)
 def resume (site : Site) (base : Val) := base + BitVec.ofNat 64 (site.x86Offset + 5)
 
-def entered (site : Site) (base : Val) (s : Cpu) : Cpu :=
+def entered (fast : Bool) (site : Site) (base : Val) (s : Cpu) : Cpu :=
   {s with
     regs := s.regs.set .rsp (s.regs.get .rsp - 8#64)
     mem := s.mem.writeSize .q (s.regs.get .rsp - 8#64) (resume site base)
-    rip := target site base}
+    rip := target fast site base}
 
 def actualArgs (site : Site) (s : Cpu) := execute (arguments site) s
 
@@ -49,17 +51,17 @@ theorem arguments_effect (site : Site) (s : Cpu) (live : s.ms = none) : Prepared
     simp (config := {decide := true}) [actualArgs, arguments, Site.arguments, resolved, Site.x86Offset, setupOffset,
       address, execute, lea_reg, move, Regs.get_set_ne, Regs.get_set_same, live, BitVec.add_assoc]
 
-theorem call_effect (site : Site) (base : Val) (s : Cpu) (live : s.ms = none)
-    (pc : s.rip = base + BitVec.ofNat 64 site.x86Offset) (valid : canonical (target site base) = true) :
-    step (call site) s = entered site base s := by
-  have dest : s.rip + 5#64 + BitVec.ofInt 64 (site.operation.x86Delta - site.x86Offset - 5) =
-      target site base := by
-    cases site <;> rw [pc, BitVec.add_assoc, BitVec.add_assoc] <;> rfl
+theorem call_effect (fast : Bool) (site : Site) (base : Val) (s : Cpu) (live : s.ms = none)
+    (pc : s.rip = base + BitVec.ofNat 64 site.x86Offset) (valid : canonical (target fast site base) = true) :
+    step (callFor fast site) s = entered fast site base s := by
+  have dest : s.rip + 5#64 + BitVec.ofInt 64 ((if fast then site.operation.x86ShaDelta else site.operation.x86Delta) - site.x86Offset - 5) =
+      target fast site base := by
+    cases fast <;> cases site <;> rw [pc, BitVec.add_assoc, BitVec.add_assoc] <;> rfl
   have back : s.rip + 5#64 = resume site base := by
     rw [pc, resume, BitVec.ofNat_add, BitVec.add_assoc]
   have canonicalDest : canonical (s.rip + 5#64 + BitVec.ofInt 64
-      (site.operation.x86Delta - site.x86Offset - 5)) = true := dest ▸ valid
-  rw [call, step_call_rel _ live canonicalDest, entered, dest, back]
+      ((if fast then site.operation.x86ShaDelta else site.operation.x86Delta) - site.x86Offset - 5)) = true := dest ▸ valid
+  rw [callFor, step_call_rel _ live canonicalDest, entered, dest, back]
   rfl
 
 structure Captured (s t : Cpu) : Prop where

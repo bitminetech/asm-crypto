@@ -25,13 +25,22 @@ def arguments (site : Site) : List Instr :=
   | .invertNorm => [mov .rdi .rbx, mov .rsi .rsp]
   | _ => (List.zip [GPR.rdi, .rsi, .rdx] site.arguments).map fun (reg, slot) => address reg slot
 
-def call (site : Site) : Instr :=
-  ⟨.call (.rel (BitVec.ofInt 64 (site.operation.x86Delta - site.x86Offset - 5))), 5⟩
+def callFor (accelerated : Bool) (site : Site) : Instr :=
+  let offset := if accelerated then site.operation.x86ShaDelta else site.operation.x86Delta
+  ⟨.call (.rel (BitVec.ofInt 64 (offset - site.x86Offset - 5))), 5⟩
 
-def code : List Instr :=
-  enter ++ (sites.map (fun site => arguments site ++ [call site])).flatten ++ leave
+def call (site : Site) := callFor false site
+
+def codeFor (accelerated : Bool) : List Instr :=
+  enter ++ (sites.map (fun site => arguments site ++ [callFor accelerated site])).flatten ++ leave
+
+def code := codeFor false
 
 theorem exact_code : x86Instructions.mapM Crypto.AES128CTR.X86_64.decodeChunk = some code := by
+  decide +kernel
+
+theorem exact_code_sha :
+    x86ShaInstructions.mapM Crypto.AES128CTR.X86_64.decodeChunk = some (codeFor true) := by
   decide +kernel
 
 end Crypto.BlsFp2Inverse.X86_64

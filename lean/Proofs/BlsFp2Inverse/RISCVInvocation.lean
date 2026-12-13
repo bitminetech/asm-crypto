@@ -1,6 +1,8 @@
 import Proofs.BlsFp2Inverse.RISCVWrapper
-import Proofs.BlsFpInverse.RISCVEqual
-import Proofs.BlsFpAdd.RISCVPath
+import Proofs.BlsFpInverse.RISCVStandardEqual
+import Proofs.BlsFpAdd.RISCVStandardEntryPath
+import Proofs.BlsFpNeg.RISCV64StandardSailImage
+import Proofs.BlsFpMul.RISCVStandardEqual
 
 namespace Crypto.BlsFp2Inverse.RISCV64
 
@@ -10,7 +12,7 @@ open Crypto.RISCV64.SailPort (RAMWindow ChunkCodePlacement)
 open Crypto.P256.ModAdd.RISCV64.Linked (Loaded)
 open Crypto.HMACSHA256 (stackRegion_valid regionSlice_valid regionSlice_inside)
 open Crypto.HMACSHA256.RISCV64 (ScopedPermissions)
-open Crypto.BlsFpPow.RISCV64 (Window)
+open Crypto.BlsFpPow.RISCV64.Standard (Window)
 open Crypto.BlsFpMul.RISCV64 (readLimbs)
 open Crypto.BlsFpNeg (modulus modulusWords)
 open Crypto.Keccak256 (byteLength)
@@ -20,11 +22,11 @@ inductive Image where
 
 def codeBytes : Image → List (Array UInt8)
   | .wrapper => riscvInstructions
-  | .multiply => Crypto.BlsFpMul.riscvInstructions
-  | .add => Crypto.BlsFpAdd.riscvInstructions
-  | .inverse => Crypto.BlsFpInverse.riscvInstructions
-  | .power => Crypto.BlsFpPow.riscvInstructions
-  | .negate => Crypto.BlsFpNeg.riscvInstructions
+  | .multiply => Crypto.BlsFpMul.Standard.riscvInstructions
+  | .add => Crypto.BlsFpAdd.StandardImage.riscvInstructions
+  | .inverse => Crypto.BlsFpInverse.Standard.riscvInstructions
+  | .power => Crypto.BlsFpPow.Standard.riscvInstructions
+  | .negate => Crypto.BlsFpNeg.StandardImage.riscvInstructions
 
 def inverseAt (base : Addr) := base + BitVec.ofInt 64 riscvInverseDelta
 
@@ -33,24 +35,29 @@ def codeBase (base : Addr) : Image → Addr
   | .multiply => base + BitVec.ofInt 64 riscvMulDelta
   | .add => base + BitVec.ofInt 64 riscvAddDelta
   | .inverse => inverseAt base
-  | .power => Crypto.BlsFpInverse.RISCV64.powAt (inverseAt base)
+  | .power => Crypto.BlsFpInverse.RISCV64.Standard.powAt (inverseAt base)
   | .negate => base + BitVec.ofInt 64 riscvNegDelta
 
 def codeArea (base : Addr) (image : Image) : Region :=
   ⟨codeBase base image, byteLength (codeBytes image) + 2⟩
 
-def exponentArea (base : Addr) := Crypto.BlsFpInverse.RISCV64.exponentArea (inverseAt base)
-def oneArea (base : Addr) := Crypto.BlsFpInverse.RISCV64.oneArea (inverseAt base)
-def poolArea (base : Addr) := Crypto.BlsFpInverse.RISCV64.poolArea (inverseAt base)
+def exponentArea (base : Addr) := Crypto.BlsFpInverse.RISCV64.Standard.exponentArea (inverseAt base)
+def oneArea (base : Addr) := Crypto.BlsFpInverse.RISCV64.Standard.oneArea (inverseAt base)
+def poolArea (base : Addr) := Crypto.BlsFpInverse.RISCV64.Standard.poolArea (inverseAt base)
+
+def addArea (base : Addr) : Region :=
+  ⟨codeBase base .add + BitVec.ofNat 64 Crypto.BlsFpAdd.StandardImage.riscvModulusOffset, 48⟩
+def negArea (base : Addr) : Region :=
+  ⟨codeBase base .negate + BitVec.ofNat 64 Crypto.BlsFpNeg.StandardImage.riscvModulusOffset, 48⟩
 
 def constants (base : Addr) (p : Addr) : Prop :=
-  (exponentArea base).Contains p ∨ (oneArea base).Contains p ∨ (poolArea base).Contains p
+  (exponentArea base).Contains p ∨ (oneArea base).Contains p ∨ ((poolArea base).Contains p ∨ (addArea base).Contains p ∨ (negArea base).Contains p)
 
 def scope (base : Addr) (s : CPU) : BorrowScope where
   shared p := (∃ i, (codeArea base i).Contains p) ∨ constants base p ∨ (inputArea (layout s)).Contains p
   exclusive p := (outputArea (layout s)).Contains p ∨ (frame s).Contains p
 
-structure Invocation (base : Addr) where
+structure Resources (base : Addr) where
   cpu : CPU
   pc : cpu.pc = base
   encoded : ∀ i, Loaded (codeBytes i) (codeBase base i) cpu.mem
@@ -65,6 +72,8 @@ structure Invocation (base : Addr) where
   exponent : Window (exponentArea base)
   pool : Window (poolArea base)
   one : Window (oneArea base)
+  addPool : Window (addArea base)
+  negPool : Window (negArea base)
   inputOutput : (inputArea (layout cpu)).Disjoint (outputArea (layout cpu))
   inputStack : (inputArea (layout cpu)).Disjoint (frame cpu)
   outputStack : (outputArea (layout cpu)).Disjoint (frame cpu)
@@ -78,9 +87,13 @@ structure Invocation (base : Addr) where
   exponentMatch : (readLimbs cpu.mem (exponentArea base).base).value = EthLib.Cryptography.Bls.Fp.modulus - 2
   oneMatch : (readLimbs cpu.mem (oneArea base).base).value = Crypto.BlsFpPow.montgomeryOne
   poolMatch : readLimbs cpu.mem (poolArea base).base = modulusWords
+  addMatch : readLimbs cpu.mem (addArea base).base = modulusWords
+  negMatch : readLimbs cpu.mem (negArea base).base = modulusWords
   inverseMatch : cpu.mem.read64 ((poolArea base).base + 48#64) = BitVec.ofNat 64 Crypto.BlsFpMul.negInverse
   inputReduced : (readLimbs cpu.mem (layout cpu).input).value < modulus ∧
     (readLimbs cpu.mem ((layout cpu).input + 48#64)).value < modulus
+
+structure Invocation (base : Addr) extends Resources base where
   ambient : BorrowScope
   ambientIncludes : ∀ p, (scope base cpu).protected p → ambient.protected p
   ambientConstantReadOnly : ∀ p, constants base p → ¬ambient.exclusive p
@@ -110,9 +123,9 @@ theorem child_target (site : Site) (base : Addr) : target site base = codeBase b
   cases site <;> rfl
 
 theorem inverse_product (base : Addr) :
-    Crypto.BlsFpInverse.RISCV64.productAt (inverseAt base) = codeBase base .multiply := by
-  change inverseAt base + BitVec.ofInt 64 Crypto.BlsFpInverse.riscvPowDelta +
-      BitVec.ofInt 64 Crypto.BlsFpPow.riscvMulDelta = _
+    Crypto.BlsFpInverse.RISCV64.Standard.productAt (inverseAt base) = codeBase base .multiply := by
+  change inverseAt base + BitVec.ofInt 64 Crypto.BlsFpInverse.Standard.riscvPowDelta +
+      BitVec.ofInt 64 Crypto.BlsFpPow.Standard.riscvMulDelta = _
   rw [inverseAt, BitVec.add_assoc, BitVec.add_assoc]
   rfl
 

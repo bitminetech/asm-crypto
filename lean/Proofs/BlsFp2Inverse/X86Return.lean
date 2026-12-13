@@ -5,6 +5,8 @@ import X86.Effects
 namespace Crypto.BlsFp2Inverse.X86_64
 
 open X86 Crypto.Baseline
+
+variable {fast : Bool}
 open Crypto.X86_64 (Event savedReg)
 open Crypto.X86_64.Linked (LinkedReplay)
 open Crypto.ChaCha20.X86_64 (execute)
@@ -52,7 +54,7 @@ structure Returned (initial body out : Cpu) : Prop where
   memory : out.mem = body.mem
   live : out.ms = none
 
-theorem return_run {base : Val} {c : Invocation base} {s : Cpu}
+theorem return_run {base : Val} {c : Invocation fast base} {s : Cpu}
     (ptrs : WrapperPointers c.cpu s) (live : s.ms = none) (words : ReturnWords c.cpu s) :
     Returned c.cpu s (execute leave s) := by
   have sp : (cleared s).regs.get .rsp = c.cpu.regs.get .rsp - 152#64 := by

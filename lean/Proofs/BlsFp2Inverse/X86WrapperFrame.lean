@@ -3,6 +3,8 @@ import Proofs.BlsFp2Inverse.X86Operands
 namespace Crypto.BlsFp2Inverse.X86_64
 
 open X86 Crypto.Baseline
+
+variable {fast : Bool}
 open Crypto.X86_64 (DataByte Event)
 open Crypto.X86_64.Linked (LinkedReplay)
 open Crypto.ChaCha20.X86_64 (execute)
@@ -62,7 +64,7 @@ private theorem pop_grants (a : Authority) (s : Cpu) (slots : List (GPR × Nat))
     rw [sp, BitVec.add_assoc, ← show BitVec.ofNat 64 8 = 8#64 from rfl, ← BitVec.ofNat_add]
     exact bytes _ (by simp; omega)
 
-theorem prepare_grants {base : Val} (c : Invocation base) : DataGrants c.authority enter c.cpu := by
+theorem prepare_grants {base : Val} (c : Invocation fast base) : DataGrants c.authority enter c.cpu := by
   rw [enter, data_grants_append, callerEnter, data_grants_append]
   refine ⟨⟨push_grants _ _ _ c.live ?_, ⟨⟨[], rfl, by simp⟩, trivial⟩⟩, ?_⟩
   · intro i fits j byte _
@@ -79,14 +81,14 @@ theorem prepare_grants {base : Val} (c : Invocation base) : DataGrants c.authori
     exact c.writeStack _ (caller_region_contains_offset _ (frame_valid c) _ (by change _ < 1160; omega))
   · exact ⟨⟨[], rfl, by simp⟩, ⟨⟨[], rfl, by simp⟩, trivial⟩⟩
 
-theorem enter_wrapper {base : Val} (c : Invocation base) :
-    ∃ events, LinkedReplay (family base) c.authority c.cpu events (execute enter c.cpu) := by
+theorem enter_wrapper {base : Val} (c : Invocation fast base) :
+    ∃ events, LinkedReplay (family fast base) c.authority c.cpu events (execute enter c.cpu) := by
   obtain ⟨events, _, path⟩ := wrapper_fragment enter_fragment
     (by simpa using c.pc) (c.loadedCode .wrapper) (c.codeRights .wrapper) (prepare_grants c)
     (enter_effect c.cpu c.live).live
   exact ⟨events, path⟩
 
-theorem leave_grants {base : Val} (c : Invocation base) {q : Cpu} (live : q.ms = none)
+theorem leave_grants {base : Val} (c : Invocation fast base) {q : Cpu} (live : q.ms = none)
     (stack : q.regs.get .rsp = (layout c.cpu).temporary) :
     DataGrants c.authority (returnCode 104#64 4) q := by
   unfold returnCode

@@ -1,6 +1,6 @@
 import Proofs.BlsFp2Inverse.RISCVMulStage
 import Proofs.BlsFp2Inverse.RISCVInverseStage
-import Proofs.BlsFpMul.RISCVTrace
+import Proofs.BlsFpMul.RISCVStandardTrace
 
 namespace Crypto.BlsFp2Inverse.RISCV64
 
@@ -13,7 +13,7 @@ open Crypto.BlsFpNeg (modulus)
 def operationBound : Operation → Nat
   | .multiply => mulCode.length
   | .add => addCode.length
-  | .inverse => Crypto.BlsFpInverse.RISCV64.instructionBound
+  | .inverse => Crypto.BlsFpInverse.RISCV64.Standard.instructionBound
   | .negate => negCode.length
 
 def siteBound (site : Site) : Nat := 4 + operationBound site.operation
@@ -41,18 +41,18 @@ private theorem observations_core (ops : List Crypto.Poly1305.RISCV64.Op) (s : C
 theorem binary_public {base : Addr} {c d : Invocation base} {site : Site} {s t : CPU}
     (kind : site.operation = .multiply ∨ site.operation = .add)
     (publicInputs : Public c.cpu d.cpu) (a : Ready c site s) (b : Ready d site t) :
-    Crypto.BlsFpAdd.RISCV64.SamePublic (entered site s) (entered site t) := by
+    Crypto.BlsFpAdd.RISCV64.Standard.EntryPublic (entered site s) (entered site t) := by
   have ra := child_registers site base a.pointers a.pc
   have rb := child_registers site base b.pointers b.pc
   have pa := binary_operands kind ra
   have pb := binary_operands kind rb
   exact ⟨ra.pc.trans rb.pc.symm,
-    by rw [show (entered site s).reg 11#5 = _ from pa.left,
-      show (entered site t).reg 11#5 = _ from pb.left, publicInputs.layout],
-    by rw [show (entered site s).reg 12#5 = _ from pa.right,
-      show (entered site t).reg 12#5 = _ from pb.right, publicInputs.layout],
-    by rw [show (entered site s).reg 10#5 = _ from pa.result,
-      show (entered site t).reg 10#5 = _ from pb.result, publicInputs.layout],
+    by rw [show (entered site s).reg 10#5 = _ from pa.left,
+      show (entered site t).reg 10#5 = _ from pb.left, publicInputs.layout],
+    by rw [show (entered site s).reg 11#5 = _ from pa.right,
+      show (entered site t).reg 11#5 = _ from pb.right, publicInputs.layout],
+    by rw [show (entered site s).reg 12#5 = _ from pa.result,
+      show (entered site t).reg 12#5 = _ from pb.result, publicInputs.layout],
     ra.link.trans rb.link.symm,
     pa.stack.trans ((congrArg Layout.temporary publicInputs.layout).trans pb.stack.symm)⟩
 
@@ -65,16 +65,17 @@ theorem paired_mul {base : Addr} {c d : Invocation base} {site : Site} {s t : CP
   have address := binary_public (.inl kind) publicInputs a b
   have child : observations mulCode (entered site s) = observations mulCode (entered site t) := by
     rw [mulCode, observations_core, observations_core]
-    apply Crypto.BlsFpMul.RISCV64.public_trace
+    apply Crypto.BlsFpMul.RISCV64.StandardCall.public_trace
     refine ⟨address.pc, ?_⟩
     intro r member
-    simp only [Crypto.BlsFpMul.RISCV64.initialRegisters, List.mem_cons, List.not_mem_nil, or_false] at member
-    rcases member with rfl | rfl | rfl | rfl | rfl
+    simp only [Crypto.BlsFpMul.RISCV64.StandardCall.initialRegisters, List.mem_cons, List.not_mem_nil, or_false] at member
+    rcases member with rfl | rfl | rfl | rfl | rfl | rfl
+    · rw [Crypto.RISCV64.reg_zero, Crypto.RISCV64.reg_zero]
     · exact address.link
     · exact address.stack
-    · exact address.output
     · exact address.left
     · exact address.right
+    · exact address.output
   obtain ⟨pathS, stageS⟩ := multiply_stage site kind a rightS
   obtain ⟨pathT, stageT⟩ := multiply_stage site kind b rightT
   have leading := setup_public site a.pc b.pc
@@ -91,7 +92,7 @@ theorem paired_add {base : Addr} {c d : Invocation base} {s t : CPU} (publicInpu
     (leftT : valueAt (layout d.cpu) t.mem (.temporary 0) < modulus)
     (rightT : valueAt (layout d.cpu) t.mem (.temporary 48) < modulus) :
     Both c d .norm s t := by
-  have identical := Crypto.BlsFpAdd.RISCV64.public_trace (binary_public (.inr rfl) publicInputs a b)
+  have identical := Crypto.BlsFpAdd.RISCV64.Standard.entry_public (binary_public (.inr rfl) publicInputs a b)
   have setup := setup_public .norm a.pc b.pc
   obtain ⟨pathS, resultS⟩ := add_stage a leftS rightS
   obtain ⟨pathT, resultT⟩ := add_stage b leftT rightT
@@ -109,13 +110,13 @@ theorem paired_inv {base : Addr} {c d : Invocation base} {s t : CPU} (publicInpu
   have atT := inverse_at b.pointers b.pc (inverse_canonical regsT normT)
   let invS := inverseInvocation c (entered .invertNorm s) atS ctxS
   let invT := inverseInvocation d (entered .invertNorm t) atT ctxT
-  have same : Crypto.BlsFpInverse.RISCV64.SamePublic invS invT := by
+  have same : Crypto.BlsFpInverse.RISCV64.Standard.SamePublic invS invT := by
     constructor
     · exact atS.stack.trans ((congrArg Layout.temporary publicInputs.layout).trans atT.stack.symm)
     · exact atS.read.trans ((congrArg Layout.output publicInputs.layout).trans atT.read.symm)
     · exact atS.write.trans ((congrArg Layout.temporary publicInputs.layout).trans atT.write.symm)
     · exact atS.link.trans atT.link.symm
-  obtain ⟨outS, outT, child, limit, invRunS, invRunT⟩ := Crypto.BlsFpInverse.RISCV64.paired same
+  obtain ⟨outS, outT, child, limit, invRunS, invRunT⟩ := Crypto.BlsFpInverse.RISCV64.Standard.paired same
   have equalSetup := setup_public .invertNorm a.pc b.pc
   rw [← equalSetup] at leadingT
   exact ⟨outS, outT, _, site_count _ _ child limit,
@@ -129,17 +130,17 @@ theorem paired_neg {base : Addr} {c d : Invocation base} {s t : CPU} (publicInpu
     Both c d .imag s t := by
   have aReg := child_registers .imag base a.pointers a.pc
   have bReg := child_registers .imag base b.pointers b.pc
-  have leftA : (entered .imag s).reg 11#5 = ((Slot.temporary 48).area (layout c.cpu)).base := by
+  have leftA : (entered .imag s).reg 10#5 = ((Slot.temporary 48).area (layout c.cpu)).base := by
     simpa [Site.sources] using aReg.sources
-  have leftB : (entered .imag t).reg 11#5 = ((Slot.temporary 48).area (layout d.cpu)).base := by
+  have leftB : (entered .imag t).reg 10#5 = ((Slot.temporary 48).area (layout d.cpu)).base := by
     simpa [Site.sources] using bReg.sources
-  have dstA : (entered .imag s).reg 10#5 = ((Slot.output 48).area (layout c.cpu)).base := aReg.dest
-  have dstB : (entered .imag t).reg 10#5 = ((Slot.output 48).area (layout d.cpu)).base := bReg.dest
-  have addresses : Crypto.BlsFp2Neg.RISCV64.Coefficient.SamePublic (entered .imag s) (entered .imag t) :=
+  have dstA : (entered .imag s).reg 11#5 = ((Slot.output 48).area (layout c.cpu)).base := aReg.dest
+  have dstB : (entered .imag t).reg 11#5 = ((Slot.output 48).area (layout d.cpu)).base := bReg.dest
+  have addresses : Crypto.BlsFpNeg.RISCV64.Standard.Actual.EntryPublic (entered .imag s) (entered .imag t) :=
     ⟨aReg.pc.trans bReg.pc.symm, by rw [leftA, leftB, publicInputs.layout],
       by rw [dstA, dstB, publicInputs.layout], aReg.link.trans bReg.link.symm,
       aReg.stack.trans ((congrArg Layout.temporary publicInputs.layout).trans bReg.stack.symm)⟩
-  have same := Crypto.BlsFp2Neg.RISCV64.Coefficient.public_trace addresses
+  have same := Crypto.BlsFpNeg.RISCV64.Standard.Actual.entry_public addresses
   have setup := setup_public .imag a.pc b.pc
   obtain ⟨pathS, resultS⟩ := negate_stage a vS
   obtain ⟨pathT, resultT⟩ := negate_stage b vT

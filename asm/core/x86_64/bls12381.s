@@ -1165,14 +1165,14 @@ LOCAL_FUNCTION crypto_bls_fp2_inverse
     ENTER   I2_SIZE
     mov     %rsi, %rbx
     mov     %rdi, %rbp
-    FMUL    %rsp, I2_N, %rbp, 0, %rbp, 0
-    FMUL    %rsp, I2_T, %rbp, 48, %rbp, 48
-    FADD    %rbx, 0, %rsp, I2_N, %rsp, I2_T
+    C3      crypto_bls_fp_mul_standard, %rbp, 0, %rbp, 0, %rsp, I2_N
+    C3      crypto_bls_fp_mul_standard, %rbp, 48, %rbp, 48, %rsp, I2_T
+    C3      crypto_bls_fp_add_standard, %rsp, I2_N, %rsp, I2_T, %rbx, 0
     mov     %rbx, %rdi
     mov     %rsp, %rsi
     call    crypto_bls_fp_inverse
-    FMUL    %rbx, 0, %rbp, 0, %rsp, I2_N
-    FMUL    %rsp, I2_T, %rbp, 48, %rsp, I2_N
+    C3      crypto_bls_fp_mul_standard, %rbp, 0, %rsp, I2_N, %rbx, 0
+    C3      crypto_bls_fp_mul_standard, %rbp, 48, %rsp, I2_N, %rsp, I2_T
     C2      crypto_bls_fp_neg, %rsp, I2_T, %rbx, 48
     xor     %eax, %eax
     LEAVE   I2_SIZE

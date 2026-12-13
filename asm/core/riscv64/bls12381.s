@@ -1239,12 +1239,12 @@ LOCAL_FUNCTION crypto_bls_fp2_inverse
     UNWIND_END_PROLOGUE
     mv      s1, a1
     mv      s2, a0
-    FMUL    sp, I2_N, s2, 0, s2, 0
-    FMUL    sp, I2_T, s2, 48, s2, 48
-    FADD    s1, 0, sp, I2_N, sp, I2_T
+    C3      crypto_bls_fp_mul_standard, s2, 0, s2, 0, sp, I2_N
+    C3      crypto_bls_fp_mul_standard, s2, 48, s2, 48, sp, I2_T
+    C3      crypto_bls_fp_add_standard, sp, I2_N, sp, I2_T, s1, 0
     C2      crypto_bls_fp_inverse, s1, 0, sp, I2_N
-    FMUL    s1, 0, s2, 0, sp, I2_N
-    FMUL    sp, I2_T, s2, 48, sp, I2_N
+    C3      crypto_bls_fp_mul_standard, s2, 0, sp, I2_N, s1, 0
+    C3      crypto_bls_fp_mul_standard, s2, 48, sp, I2_N, sp, I2_T
     C2      crypto_bls_fp_neg, sp, I2_T, s1, 48
     li      a0, CRYPTO_OK
     UNWIND_BEGIN_EPILOGUE

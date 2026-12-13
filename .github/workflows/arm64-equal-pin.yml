@@ -2308,25 +2308,34 @@ jobs:
         with:
           name: bls-fp-inverse-equal-checked
           path: checked/checked-equal-bls-fp-inverse.json
-      - name: Validate BLS quadratic-field inversion on the seven targets
+      - name: Validate BLS Fp2 inversion on all thirteen profiles
         if: >-
           matrix.shard == 2 &&
           (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'bls-fp2-inverse-proofs'))
         env:
+          SOURCE_DATE_EPOCH: "0"
+          LEAN_NUM_THREADS: "2"
           EXPECTED_MANIFEST_B64: ${{ vars.BLS_FP2_INVERSE_EXPECTED_MANIFEST_B64 }}
           EXPECTED_MANIFEST_SHA256: ${{ vars.BLS_FP2_INVERSE_EXPECTED_MANIFEST_SHA256 }}
         run: |
+          ulimit -s 524288
           export PATH="/usr/lib/llvm-18/bin:$PATH"
-          if ! command -v llvm-nm || ! command -v llvm-objdump || ! command -v ld64.lld || ! command -v ld.lld || ! command -v lld-link; then
-            sudo apt-get update && sudo apt-get install -y llvm-18 lld-18
-          fi
+          sudo apt-get update
+          sudo apt-get install -y clang-18 llvm-18 lld-18 qemu-user
+          python3 -I trusted/tests/runner/check_bls_fp2_inverse_vectors.py --build build > "$RUNNER_TEMP/bls-fp2-inverse-direct.log"
+          cmp "$RUNNER_TEMP/bls-fp2-inverse-direct.log" proof-downloads/bls-fp2-inverse-proof-checks/bls-fp2-inverse-direct.log
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/bls-fp2-inverse-lean.tar.zst" https://github.com/leanprover/lean4/releases/download/v4.29.1/lean-4.29.1-linux.tar.zst
+          echo "bf062d29556d655685fb287563c249ad6a8fde34352c18b5e32568a595c1aec1  $RUNNER_TEMP/bls-fp2-inverse-lean.tar.zst" | sha256sum -c -
+          mkdir -p "$RUNNER_TEMP/bls-fp2-inverse-lean"
+          tar --zstd -xf "$RUNNER_TEMP/bls-fp2-inverse-lean.tar.zst" -C "$RUNNER_TEMP/bls-fp2-inverse-lean" --strip-components=1
+          export PATH="$RUNNER_TEMP/bls-fp2-inverse-lean/bin:$PATH"
           python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/bls-fp2-inverse-expected.json"
           python3 -I trusted/tests/runner/hmac_equal.py verify --bls-fp2-inverse \
             --candidate candidate --evidence proof-downloads/bls-fp2-inverse-proof-checks --build build \
             --trusted-manifest "$RUNNER_TEMP/bls-fp2-inverse-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256" \
             --output checked/checked-equal-bls-fp2-inverse.json
-      - name: Publish BLS quadratic-field inversion technical receipt
+      - name: Publish BLS Fp2 inversion technical receipt
         if: >-
           matrix.shard == 2 &&
           (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'bls-fp2-inverse-proofs'))

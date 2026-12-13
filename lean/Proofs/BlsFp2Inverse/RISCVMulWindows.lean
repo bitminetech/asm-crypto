@@ -1,13 +1,14 @@
 import Proofs.BlsFp2Inverse.RISCVScalarWindows
-import Proofs.BlsFpMul.RISCVFrame
-import Proofs.BlsFpMul.RISCVGrants
+import Proofs.BlsFpMul.RISCVStandardFrame
+import Proofs.BlsFpMul.RISCVStandardGrants
 
 namespace Crypto.BlsFp2Inverse.RISCV64
 
 open Crypto.Baseline
 open Crypto.RISCV64 (Addr CPU)
 open Crypto.HMACSHA256 (regionSlice regionSlice_valid regionSlice_inside)
-open Crypto.BlsFpMul.RISCV64 (CallGrants Inputs Footprints poolAddress readLimbs
+open Crypto.BlsFpMul.RISCV64 (readLimbs)
+open Crypto.BlsFpMul.RISCV64.StandardCall (CallGrants Inputs Footprints poolAddress
   load_limbs_outside constantRegion resultRegion leftRegion rightRegion)
 open Crypto.Kzg.FrMul.RISCV64 (stackRegion savedStack savedMemory read_outside_stack)
 
@@ -36,7 +37,8 @@ theorem multiply_pool {base : Addr} {c : Invocation base} {site : Site} {before 
     (kind : site.operation = .multiply) (regs : ChildRegisters site base c.cpu before s) :
     poolAddress s = (poolArea base).base := by
   rw [poolAddress, regs.pc, child_target, kind]
-  exact (scalar_pool base).2.2
+  change _ = Crypto.BlsFpInverse.RISCV64.Standard.productAt (inverseAt base) + _
+  rw [inverse_product]
 
 theorem multiply_grants {base : Addr} {c : Invocation base} {site : Site} {before s : CPU}
     (kind : site.operation = .multiply) (regs : ChildRegisters site base c.cpu before s)
@@ -99,15 +101,15 @@ theorem multiply_footprints {base : Addr} {c : Invocation base} {site : Site} {b
     exact regionSlice_valid _ _ _ (frame_valid c) (by change 1040 + 80 ≤ 1248; decide)
   · rw [table]
     intro q h
-    exact c.separated q (.inr (nested_inside c q (mul_stack_inside p.stack q h.1))) (.inr (.inl (.inr (.inr h.2))))
+    exact c.separated q (.inr (nested_inside c q (mul_stack_inside p.stack q h.1))) (.inr (.inl (.inr (.inr (.inl h.2)))))
   · rw [result, left]
-    exact .inr (child_apart l site _ slots.1)
+    exact child_apart l site _ slots.1
   · rw [result, right]
-    exact .inr (child_apart l site _ slots.2)
+    exact child_apart l site _ slots.2
 
 theorem multiply_inputs {base : Addr} {c : Invocation base} {site : Site} {before s : CPU}
     (kind : site.operation = .multiply) (regs : ChildRegisters site base c.cpu before s)
-    (ctx : Context c s) (right : (readLimbs s.mem (s.reg 12)).value < Crypto.BlsFpNeg.modulus) :
+    (ctx : Context c s) (right : (readLimbs s.mem (s.reg 11)).value < Crypto.BlsFpNeg.modulus) :
     Inputs s := by
   have foot := multiply_footprints kind regs
   have table : (constantRegion s).base = (poolArea base).base := multiply_pool kind regs

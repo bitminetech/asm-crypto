@@ -23,8 +23,8 @@ structure ChildRegisters (site : Site) (base : Addr) (initial before entry : CPU
   output : entry.reg 9 = before.reg 9
   link : entry.reg 1 = resume site base
   memory : entry.mem = before.mem
-  dest : entry.reg (if site = .invertNorm then 11 else 10) = (site.destination.area (layout initial)).base
-  sources : ((List.zip (if site = .invertNorm then [10] else [11,12]) site.sources).all
+  dest : entry.reg (if site = .invertNorm ∨ site = .imag then 11 else 12) = (site.destination.area (layout initial)).base
+  sources : ((List.zip [10,11] site.sources).all
     fun (reg, slot) => entry.reg reg == (slot.area (layout initial)).base) = true
 
 private theorem pc_put_equal (s : CPU) (a : Addr) (r : Reg) :

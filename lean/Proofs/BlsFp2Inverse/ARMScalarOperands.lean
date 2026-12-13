@@ -1,5 +1,6 @@
 import Proofs.BlsFp2Inverse.ARMStage
 import Proofs.BlsFp2Square.ARMWindows
+import Proofs.BlsFpMul.ARMStandardSerial
 
 namespace Crypto.BlsFp2Inverse.ARM64
 
@@ -23,21 +24,21 @@ theorem leaf_right (site : Site) (binary : site.operation = .multiply ∨ site.o
 theorem binary_registers {start current : State} (ptr : Pointers start current)
     (site : Site) (binary : site.operation = .multiply ∨ site.operation = .add) :
     let out := entered site current
-    out.readReg64 .x0 = (site.destination.area (layout start)).base ∧
-      out.readReg64 .x1 = ((leafFirst site).area (layout start)).base ∧
-      out.readReg64 .x2 = ((leafSecond site).area (layout start)).base := by
-  have dest := argument_address ptr site .x0 site.destination (tracked_destination site)
-  have x1 := argument_address ptr site .x1 (leafFirst site) (tracked_source _ _ (leaf_input site))
-  have x2 := argument_address ptr site .x2 (leafSecond site) (tracked_source _ _ (leaf_right site binary))
+    out.readReg64 .x2 = (site.destination.area (layout start)).base ∧
+      out.readReg64 .x0 = ((leafFirst site).area (layout start)).base ∧
+      out.readReg64 .x1 = ((leafSecond site).area (layout start)).base := by
+  have dest := argument_address ptr site .x2 site.destination (tracked_destination site)
+  have x1 := argument_address ptr site .x0 (leafFirst site) (tracked_source _ _ (leaf_input site))
+  have x2 := argument_address ptr site .x1 (leafSecond site) (tracked_source _ _ (leaf_right site binary))
   cases site <;> simp only [Site.operation] at binary <;>
-    first | (exact ⟨dest (List.Mem.head _), x1 (List.Mem.tail _ (List.Mem.head _)),
-      x2 (List.Mem.tail _ (List.Mem.tail _ (List.Mem.head _)))⟩) | contradiction
+    first | (exact ⟨dest (List.Mem.tail _ (List.Mem.tail _ (List.Mem.head _))), x1 (List.Mem.head _),
+      x2 (List.Mem.tail _ (List.Mem.head _))⟩) | contradiction
 
 theorem negate_registers {start current : State} (ptr : Pointers start current) :
-    (entered .imag current).readReg64 .x0 = ((Slot.output 48).area (layout start)).base ∧
-      (entered .imag current).readReg64 .x1 = ((Slot.temporary 48).area (layout start)).base := by
-  exact ⟨argument_address ptr .imag .x0 (.output 48) (by decide) (List.Mem.head _),
-    argument_address ptr .imag .x1 (.temporary 48) (by decide) (List.Mem.tail _ (List.Mem.head _))⟩
+    (entered .imag current).readReg64 .x1 = ((Slot.output 48).area (layout start)).base ∧
+      (entered .imag current).readReg64 .x0 = ((Slot.temporary 48).area (layout start)).base := by
+  exact ⟨argument_address ptr .imag .x1 (.output 48) (by decide) (List.Mem.tail _ (List.Mem.head _)),
+    argument_address ptr .imag .x0 (.temporary 48) (by decide) (List.Mem.head _)⟩
 
 private theorem slot_bytes (l : Layout) (slot : Slot) : (slot.area l).bytes = 48 := by
   cases slot <;> rfl
@@ -71,11 +72,11 @@ theorem slot_writes {base : Address} {c : Invocation base} {s : State} (ctx : Ca
   exact caller_region_write _ _ (slot_valid (valid_layout c) site.destination (tracked_destination site))
     (fun p h => ctx.write p (covers p h)) _ _ (by rw [slot_bytes]; have := i.isLt; omega)
 
-def pool (base : Address) : Region := Crypto.BlsFpInverse.ARM64.modulusArea (inverseAt base)
+def pool (base : Address) : Region := Crypto.BlsFpInverse.ARM64.Standard.modulusArea (inverseAt base)
 
 private theorem pool_grant {base : Address} {c : Invocation base} {s : State} (ctx : CallContext c s)
     (off bytes : Nat) (fits : off + bytes ≤ 56) : s.mem.canRead ((pool base).base + BitVec.ofNat 64 off) bytes = true :=
-  caller_region_read _ _ c.modulusValid (fun p hit => ctx.read p (c.readConstants p (.inr (.inr hit)))) _ _ fits
+  caller_region_read _ _ c.modulusValid (fun p hit => ctx.read p (c.readConstants p (.inl (.inr (.inr hit))))) _ _ fits
 
 private theorem pool_value {base : Address} {c : Invocation base} {s : State} (ctx : CallContext c s) :
     readWords s.mem (pool base).base = modulusWords := by
@@ -88,7 +89,7 @@ private theorem pool_value {base : Address} {c : Invocation base} {s : State} (c
     apply read_field_agree _ valid
     intro p hit
     apply ctx.const p
-    right; right
+    left; right; right
     change (pool base).base.toNat ≤ p.toNat ∧ p.toNat < (pool base).base.toNat + 48 at hit
     change (pool base).base.toNat ≤ p.toNat ∧ p.toNat < (pool base).base.toNat + 56
     exact ⟨hit.1, by have := hit.2; omega⟩
@@ -100,52 +101,79 @@ private theorem pool_inverse {base : Address} {c : Invocation base} {s : State} 
       c.cpu.mem.read64 ((pool base).base + 48#64) := by
     apply Crypto.HMACSHA256.ARM64.read64_eq_of_cells
     intro i
-    apply ctx.const _ (.inr (.inr ?_))
+    apply ctx.const _ (.inl (.inr (.inr ?_)))
     rw [BitVec.add_assoc, ← show BitVec.ofNat 64 48 = 48#64 from rfl, ← BitVec.ofNat_add]
     exact caller_region_contains_offset _ c.modulusValid _ (by have := i.isLt; change 48 + i.val < 56; omega)
   exact same.trans c.inverseValue
 
-private theorem add_pool {base : Address} {s : State} (pc : s.pc = operationAt .add base) :
-    Crypto.BlsFpAdd.ARM64.constantAddr s = (pool base).base := by
-  unfold Crypto.BlsFpAdd.ARM64.constantAddr pool Crypto.BlsFpInverse.ARM64.modulusArea
-  rw [nested_product_address, pc]
-  change base + BitVec.ofInt 64 arm64AddDelta + BitVec.ofNat 64 Crypto.BlsFpAdd.arm64ModulusOffset =
-    base + BitVec.ofInt 64 arm64MulDelta + BitVec.ofNat 64 Crypto.BlsFpMul.arm64ModulusOffset
-  simp only [BitVec.add_assoc]
-  rfl
-
-private theorem negate_pool {base : Address} {s : State} (pc : s.pc = operationAt .negate base) :
-    Crypto.BlsFpNeg.ARM64.constantAddr s = (pool base).base := by
-  unfold Crypto.BlsFpNeg.ARM64.constantAddr pool Crypto.BlsFpInverse.ARM64.modulusArea
-  rw [nested_product_address, pc]
-  change base + BitVec.ofInt 64 arm64NegDelta + BitVec.ofNat 64 Crypto.BlsFpNeg.arm64ModulusOffset =
-    base + BitVec.ofInt 64 arm64MulDelta + BitVec.ofNat 64 Crypto.BlsFpMul.arm64ModulusOffset
-  simp only [BitVec.add_assoc]
-  rfl
+private theorem retained_constants {base : Address} {c : Invocation base} {s : State}
+    (ctx : CallContext c s) (r : Region) (shape : r.bytes = 48) (valid : r.Valid)
+    (held : ∀ p, r.Contains p → constantsMember base p)
+    (value : readWords c.cpu.mem r.base = modulusWords) :
+    readWords s.mem r.base = modulusWords := by
+  rw [← value]
+  apply read_field_agree _
+  · cases r
+    cases shape
+    exact valid
+  · intro p hit
+    apply ctx.const p
+    apply held p
+    cases r
+    cases shape
+    exact hit
 
 theorem add_operands {base : Address} {c : Invocation base} {entry : State}
     (ctx : CallContext c entry) (pc : entry.pc = operationAt .add base)
-    (dest : entry.readReg64 .x0 = ((Slot.output 0).area (layout c.cpu)).base)
-    (left : entry.readReg64 .x1 = ((Slot.temporary 0).area (layout c.cpu)).base)
-    (right : entry.readReg64 .x2 = ((Slot.temporary 48).area (layout c.cpu)).base)
-    (low : fieldValue entry.mem (entry.readReg64 .x1) < modulus)
-    (high : fieldValue entry.mem (entry.readReg64 .x2) < modulus) : Crypto.BlsFpAdd.ARM64.Operands entry := by
-  refine ⟨left.symm ▸ slot_reads ctx _ (by decide), right.symm ▸ slot_reads ctx _ (by decide),
-    ?_, ?_, dest.symm ▸ slot_writes ctx .norm, low, high⟩
-  · intro i; rw [add_pool pc]
-    exact pool_grant ctx _ _ (by have := i.isLt; change i.val * 8 + 8 ≤ 56; omega)
-  · rw [add_pool pc]; exact pool_value ctx
+    (dest : entry.readReg64 .x2 = ((Slot.output 0).area (layout c.cpu)).base)
+    (left : entry.readReg64 .x0 = ((Slot.temporary 0).area (layout c.cpu)).base)
+    (right : entry.readReg64 .x1 = ((Slot.temporary 48).area (layout c.cpu)).base)
+    (low : fieldValue entry.mem (entry.readReg64 .x0) < modulus)
+    (high : fieldValue entry.mem (entry.readReg64 .x1) < modulus) :
+    let s := runDecoded Crypto.BlsFpAdd.ARM64.Standard.entryMoves entry
+    Crypto.BlsFpAdd.ARM64.Standard.Operands s := by
+  obtain ⟨dst, lhs, rhs, _, mem, _, _, shifted⟩ := Crypto.BlsFpAdd.ARM64.Standard.prefix_effect entry
+  have poolEq : Crypto.BlsFpAdd.ARM64.Standard.constantAddr (runDecoded Crypto.BlsFpAdd.ARM64.Standard.entryMoves entry) = (addConstants base).base := by
+    rw [Crypto.BlsFpAdd.ARM64.Standard.constantAddr, shifted, pc]
+    unfold addConstants Crypto.BlsFpAdd.ARM64.Standard.modulusRegion
+    simp only [BitVec.add_assoc]
+    rfl
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  · rw [mem, lhs, left]; exact slot_reads ctx _ (by decide)
+  · rw [mem, rhs, right]; exact slot_reads ctx _ (by decide)
+  · rw [mem, poolEq]
+    intro i
+    exact caller_region_read _ _ c.addConstantsValid
+      (fun p hit => ctx.read p (c.readConstants p (.inr (.inl hit)))) _ _
+      (by have := i.isLt; change i.val * 8 + 8 ≤ 48; omega)
+  · rw [mem, poolEq]
+    exact retained_constants ctx _ rfl c.addConstantsValid (fun _ hit => .inr (.inl hit)) c.addConstantsValue
+  · rw [mem, dst, dest]; exact slot_writes ctx .norm
+  · rw [mem, lhs]; exact low
+  · rw [mem, rhs]; exact high
 
 theorem negate_operands {base : Address} {c : Invocation base} {entry : State}
     (ctx : CallContext c entry) (pc : entry.pc = operationAt .negate base)
-    (dest : entry.readReg64 .x0 = ((Slot.output 48).area (layout c.cpu)).base)
-    (input : entry.readReg64 .x1 = ((Slot.temporary 48).area (layout c.cpu)).base) :
-    Crypto.BlsFpNeg.ARM64.Operands entry := by
-  refine ⟨input.symm ▸ slot_reads ctx _ (by decide), ?_, ?_, dest.symm ▸ slot_writes ctx .imag⟩
-  · intro i; rw [negate_pool pc]
-    exact pool_grant ctx _ _ (by have := i.isLt; change i.val * 8 + 8 ≤ 56; omega)
-  · rw [negate_pool pc]; exact pool_value ctx
-
+    (dest : entry.readReg64 .x1 = ((Slot.output 48).area (layout c.cpu)).base)
+    (input : entry.readReg64 .x0 = ((Slot.temporary 48).area (layout c.cpu)).base) :
+    let s := runDecoded Crypto.BlsFpNeg.ARM64.Standard.entryMoves entry
+    Crypto.BlsFpNeg.ARM64.Standard.Actual.Operands s := by
+  obtain ⟨dst, src, _, mem, _, _, shifted⟩ := Crypto.BlsFpNeg.ARM64.Standard.prefix_effect entry
+  have poolEq : Crypto.BlsFpNeg.ARM64.Standard.Actual.constantAddr (runDecoded Crypto.BlsFpNeg.ARM64.Standard.entryMoves entry) = (negateConstants base).base := by
+    rw [Crypto.BlsFpNeg.ARM64.Standard.Actual.constantAddr, shifted, pc]
+    unfold negateConstants
+    simp only [BitVec.add_assoc]
+    rfl
+  refine ⟨?_, ?_, ?_, ?_⟩
+  · rw [mem, src, input]; exact slot_reads ctx _ (by decide)
+  · rw [mem, poolEq]
+    intro i
+    exact caller_region_read _ _ c.negateConstantsValid
+      (fun p hit => ctx.read p (c.readConstants p (.inr (.inr hit)))) _ _
+      (by have := i.isLt; change i.val * 8 + 8 ≤ 48; omega)
+  · rw [mem, poolEq]
+    exact retained_constants ctx _ rfl c.negateConstantsValid (fun _ hit => .inr (.inr hit)) c.negateConstantsValue
+  · rw [mem, dst, dest]; exact slot_writes ctx .imag
 
 def mulSpill (s : State) : Region := regionSlice (frame s) 1008 32
 
@@ -173,13 +201,13 @@ private theorem table_reads {m : Arm64.Memory} {a : Address} (r : Reads m a) : T
 theorem multiply_operands {base : Address} {c : Invocation base} {entry : State} (site : Site)
     (mul : site.operation = .multiply) (ctx : CallContext c entry)
     (pc : entry.pc = operationAt .multiply base) (stack : entry.sp = (layout c.cpu).temporary)
-    (dest : entry.readReg64 .x0 = (site.destination.area (layout c.cpu)).base)
-    (left : entry.readReg64 .x1 = ((leafFirst site).area (layout c.cpu)).base)
-    (right : entry.readReg64 .x2 = ((leafSecond site).area (layout c.cpu)).base)
-    (canonical : fieldValue entry.mem (entry.readReg64 .x2) < modulus) :
-    Crypto.BlsFpMul.ARM64.Operands entry := by
-  have address : Crypto.BlsFpMul.ARM64.tableAddress entry = (pool base).base := by
-    unfold Crypto.BlsFpMul.ARM64.tableAddress pool Crypto.BlsFpInverse.ARM64.modulusArea
+    (dest : entry.readReg64 .x2 = (site.destination.area (layout c.cpu)).base)
+    (left : entry.readReg64 .x0 = ((leafFirst site).area (layout c.cpu)).base)
+    (right : entry.readReg64 .x1 = ((leafSecond site).area (layout c.cpu)).base)
+    (canonical : fieldValue entry.mem (entry.readReg64 .x1) < modulus) :
+    Crypto.BlsFpMul.ARM64.StagedOperands entry := by
+  have address : Crypto.BlsFpMul.ARM64.stagedTableAddress entry = (pool base).base := by
+    unfold Crypto.BlsFpMul.ARM64.stagedTableAddress pool Crypto.BlsFpInverse.ARM64.Standard.modulusArea
     rw [nested_product_address, pc]
     rfl
   have save := mul_spill_address (c := c) stack
@@ -187,7 +215,7 @@ theorem multiply_operands {base : Address} {c : Invocation base} {entry : State}
   have r := tracked_source _ _ (leaf_right site (.inl mul))
   have l := tracked_source _ _ (leaf_input site)
   have w := tracked_destination site
-  have reader : Reads entry.mem (entry.readReg64 .x2) := right.symm ▸ slot_reads ctx _ r
+  have reader : Reads entry.mem (entry.readReg64 .x1) := right.symm ▸ slot_reads ctx _ r
   have apart (slot : Slot) (h : slot.tracked) :
       (slot.area (layout c.cpu)).Disjoint (mulSpill c.cpu) :=
     fun p hit => slot_nested_apart c slot h p ⟨hit.1, mul_spill_inside c p hit.2⟩
@@ -228,7 +256,7 @@ theorem multiply_operands {base : Address} {c : Invocation base} {entry : State}
     exact Crypto.BlsFp2Square.ARM64.local_apart _ _ (mul_spill_valid c) (slot_valid valid _ r) (apart' _ r)
   · rw [save, address]
     exact Crypto.BlsFp2Square.ARM64.local_apart _ (pool base) (mul_spill_valid c) c.modulusValid (fun p hit =>
-      c.noConstantWrite p (.inr (nested_inside c p (mul_spill_inside c p hit.1))) (.inr (.inr hit.2)))
+      c.noConstantWrite p (.inr (nested_inside c p (mul_spill_inside c p hit.1))) (.inl (.inr (.inr hit.2))))
   · rw [save, dest, ← expected site.destination]
     exact Crypto.BlsFp2Square.ARM64.local_apart _ _ (slot_valid valid _ w) (mul_spill_valid c) (apart _ w)
 

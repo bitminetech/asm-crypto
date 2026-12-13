@@ -26,8 +26,7 @@ def Site.sources : Site → List Slot
   | .imag => [.temporary 48]
 
 theorem arguments_match (site : Site) :
-    site.arguments = (if site = .invertNorm then site.sources ++ [site.destination]
-      else site.destination :: site.sources) := by cases site <;> rfl
+    site.arguments = site.sources ++ [site.destination] := by cases site <;> rfl
 
 theorem child_output_disjoint (site : Site) : site.destination ∉ site.sources := by
   cases site <;> decide

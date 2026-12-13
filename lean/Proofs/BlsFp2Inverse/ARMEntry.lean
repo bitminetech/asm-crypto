@@ -1,5 +1,5 @@
 import Proofs.BlsFp2Inverse.ARMCode
-import Proofs.BlsFpInverse.ARMEntry
+import Proofs.BlsFpInverse.ARMStandardEntry
 
 namespace Crypto.BlsFp2Inverse.ARM64
 

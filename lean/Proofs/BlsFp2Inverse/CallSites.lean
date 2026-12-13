@@ -22,15 +22,15 @@ def Site.operation : Site → Operation
   | .invertNorm => .inverse
   | .imag => .negate
 
-/-- Native register order. Only base-field inversion uses an input-first ABI. -/
+/-- The scalar calls use the input-first ABI. -/
 def Site.arguments : Site → List Slot
-  | .squareReal => [.temporary 0, .input 0, .input 0]
-  | .squareImag => [.temporary 48, .input 48, .input 48]
-  | .norm => [.output 0, .temporary 0, .temporary 48]
+  | .squareReal => [.input 0, .input 0, .temporary 0]
+  | .squareImag => [.input 48, .input 48, .temporary 48]
+  | .norm => [.temporary 0, .temporary 48, .output 0]
   | .invertNorm => [.output 0, .temporary 0]
-  | .real => [.output 0, .input 0, .temporary 0]
-  | .imagMagnitude => [.temporary 48, .input 48, .temporary 0]
-  | .imag => [.output 48, .temporary 48]
+  | .real => [.input 0, .temporary 0, .output 0]
+  | .imagMagnitude => [.input 48, .temporary 0, .temporary 48]
+  | .imag => [.temporary 48, .output 48]
 
 def Site.armOffset : Site → Nat
   | .squareReal => 36 | .squareImag => 52 | .norm => 68 | .invertNorm => 80
@@ -56,6 +56,12 @@ def Operation.x86Delta : Operation → Int
   | .inverse => x86InverseDelta
   | .negate => x86NegDelta
 
+def Operation.x86ShaDelta : Operation → Int
+  | .multiply => x86ShaMulDelta
+  | .add => x86ShaAddDelta
+  | .inverse => x86ShaInverseDelta
+  | .negate => x86ShaNegDelta
+
 def Operation.rvDelta : Operation → Int
   | .multiply => riscvMulDelta
   | .add => riscvAddDelta
@@ -68,5 +74,8 @@ def sites : List Site :=
 theorem call_offsets :
     sites.map Site.armOffset = arm64CallOffsets ∧ sites.map Site.x86Offset = x86CallOffsets ∧
       sites.map Site.rvOffset = riscvCallOffsets := by decide +kernel
+
+theorem x86_sha_call_offsets : sites.map Site.x86Offset = x86ShaCallOffsets := by
+  decide +kernel
 
 end Crypto.BlsFp2Inverse

@@ -4,6 +4,8 @@ import Proofs.AES128CTR.X86FrameTrace
 namespace Crypto.BlsFp2Inverse.X86_64
 
 open X86 Crypto.Baseline
+
+variable {fast : Bool}
 open Crypto.X86_64 (Event)
 open Crypto.AES128CTR.X86_64 (observations observations_append ctrAccesses ctr_scalar_accesses
   caller_enter_public caller_return_public scalarOperations)
@@ -12,7 +14,7 @@ open Crypto.BlsFp2Neg.X86_64 (lea_reg move move_effect)
 open Crypto.HMACSHA256.X86_64 (returnCode)
 
 theorem fragment_observed {base : Val} {authority : Authority} {s t : Cpu}
-    {ops : List Instr} {trace : List Event} (path : Replay x86Instructions base authority s ops trace t)
+    {ops : List Instr} {trace : List Event} (path : Replay (codeBytes fast .wrapper) base authority s ops trace t)
     (forms : scalarOperations ops = true) : trace = observations ops s := by
   induction path with
   | nil => rfl

@@ -26,7 +26,7 @@ theorem inverse_stage_pair {base : Address} (c d : Invocation base) {s t : State
     (liveS : s.status = .Running) (liveT : t.status = .Running)
     (canonicalS : fieldValue s.mem (layout c.cpu).output < modulus)
     (canonicalT : fieldValue t.mem (layout d.cpu).output < modulus) :
-    ∃ outS outT trace, trace.length ≤ Crypto.BlsFpInverse.ARM64.instructionBound + 3 ∧
+    ∃ outS outT trace, trace.length ≤ Crypto.BlsFpInverse.ARM64.Standard.instructionBound + 3 ∧
       LinkedExecution (imageAt base) s trace outS ∧ LinkedExecution (imageAt base) t trace outT ∧
       Stage c .invertNorm s outS ∧ Stage d .invertNorm t outT := by
   have incomingS := inverse_entry c heldS pcS liveS canonicalS
@@ -40,13 +40,13 @@ theorem inverse_stage_pair {base : Address} (c d : Invocation base) {s t : State
   have stack : (entered .invertNorm s).sp = (entered .invertNorm t).sp := by
     rw [incomingS.stack, incomingT.stack, same.layout]
   have link := (callee_pc .invertNorm pcS).2.trans (callee_pc .invertNorm pcT).2.symm
-  have shared : Crypto.BlsFpInverse.ARM64.SamePublic (inverseInvocation childS) (inverseInvocation childT) := by
+  have shared : Crypto.BlsFpInverse.ARM64.Standard.SamePublic (inverseInvocation childS) (inverseInvocation childT) := by
     refine ⟨stack, ?_, ?_, ?_⟩
-    · change (Crypto.BlsFpInverse.ARM64.inputArea (inverseView base (entered .invertNorm s))).base =
-        (Crypto.BlsFpInverse.ARM64.inputArea (inverseView base (entered .invertNorm t))).base
+    · change (Crypto.BlsFpInverse.ARM64.Standard.inputArea (inverseView base (entered .invertNorm s))).base =
+        (Crypto.BlsFpInverse.ARM64.Standard.inputArea (inverseView base (entered .invertNorm t))).base
       simpa only [inverse_view_input] using inputs
-    · change (Crypto.BlsFpInverse.ARM64.outputArea (inverseView base (entered .invertNorm s))).base =
-        (Crypto.BlsFpInverse.ARM64.outputArea (inverseView base (entered .invertNorm t))).base
+    · change (Crypto.BlsFpInverse.ARM64.Standard.outputArea (inverseView base (entered .invertNorm s))).base =
+        (Crypto.BlsFpInverse.ARM64.Standard.outputArea (inverseView base (entered .invertNorm t))).base
       simpa only [inverse_view_output] using outputs
     · simpa only [inverseInvocation, inverseView, Crypto.BlsFp12Mul.ARM64.view_reg] using link
   obtain ⟨u, v, middle, bound, workS, workT, resultS, resultT⟩ := inverse_pair childS childT shared
