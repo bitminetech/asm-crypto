@@ -1,0 +1,3 @@
+import Proofs.Ed25519Verify.ARM64Standard
+import Proofs.Ed25519Verify.X86Standard
+import Proofs.Ed25519Verify.RISCV64Standard

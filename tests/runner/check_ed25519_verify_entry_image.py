@@ -33,6 +33,11 @@ CALLS = (
     "point_decode", "hash", "scalar_reduce", "point_mul", "point_mul",
     "fe_sub", "fe_sub", "point_add", "point_encode",
 )
+HASH_OFFSET = {"arm64": 576, "x86_64": 704, "riscv64": 640}
+RV64_FETCH_SUFFIX = {
+    "point_mul": "0100", "point_double": "0100", "point_encode_field_pow": "0100",
+    "point_add_field_sub": "0100", "point_double_field_sub": "0100",
+}
 PROFILES = {
     "x86_64": ("X86Image", (0x24, 0xbc, 0xd1, 0xea, 0x103, 0x132, 0x168, 0x1a2, 0x1b3),
                0x38, 0xdb, 0xaa),
@@ -69,6 +74,7 @@ def inspect(path, system, isa, nm, expected, suffix, order, base_point, *,
     require(tuple(offsets) == sites, f"{path}: verifier call sites differ")
     callees = {name: symbol(path, nm, leaf=f"crypto_ed25519_{name}")[0]
                for name in dict.fromkeys(CALLS)}
+    require(callees["hash"] - entry == HASH_OFFSET[isa], f"{path}: verifier hash placement differs")
     require(all(entry + decode_call(isa, code, site) == callees[name]
                 for site, name in zip(sites, CALLS, strict=True)),
             f"{path}: verifier calls do not target the checked symbols")
@@ -116,6 +122,12 @@ def inspect(path, system, isa, nm, expected, suffix, order, base_point, *,
             if name in {"sign", "expand", "prefix_length_32"}:
                 continue
             address = sign + section["offset"]
+            called = {"point_add_field_sub": "fe_sub"}.get(name, name)
+            if called in callees:
+                require(address == callees[called], f"{path}: linked verifier child {name} differs")
+            if name in {"base_point", "prefix_length_64"}:
+                require(address == (base_addr if name == "base_point" else prefix_addr),
+                        f"{path}: linked verifier literal placement differs")
             wanted = bytes(section["bytes"])
             record = {"offset": address - entry, "bytes": len(wanted), **literal(address, wanted)}
             fetch = section.get("fetchBytes", 0)
@@ -123,6 +135,8 @@ def inspect(path, system, isa, nm, expected, suffix, order, base_point, *,
                 require(isa == "riscv64" and fetch == 2, f"{path}: unmodeled extra fetch width")
                 at = address + len(wanted)
                 actual = code_at(path, system, isa, at, fetch, ENTRY)
+                require(actual.hex() == RV64_FETCH_SUFFIX.get(name, "1300"),
+                        f"{path}: RV64 verifier child {name} fetch suffix differs")
                 record["fetch_extension"] = {"address": at, "bytes_hex": actual.hex()}
             closure[name] = record
         report["child_closure"] = closure
