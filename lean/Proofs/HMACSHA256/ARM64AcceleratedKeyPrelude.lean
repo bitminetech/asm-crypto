@@ -7,17 +7,30 @@ open Crypto.ARM64.Imported Crypto.Reference Crypto.Baseline
 open Crypto.Keccak256 (CallMemory)
 open KeyProfile
 
-def acceleratedKeyFrame (s : Arm64.State) : Region := stackRegion s.sp 224
+def profileKeyFrameBytes (fast : Bool) : Nat := if fast then 224 else 512
 
-def acceleratedSHAText (os : System) (keyBase : Addr) : Region :=
-  ⟨relocatedKeyTarget os true keyBase, 960⟩
+def profileKeySpillOffset (fast : Bool) : Nat := profileKeyFrameBytes fast - 96
 
-def acceleratedKeyText (os : System) (keyBase : Addr) : Region :=
-  ⟨keyBase, (armKey os true).image.size⟩
+theorem profileKeySpillEnd (fast : Bool) :
+    profileKeySpillOffset fast + 96 = profileKeyFrameBytes fast := by cases fast <;> decide
+
+def profileKeyFrame (fast : Bool) (s : Arm64.State) : Region := stackRegion s.sp (profileKeyFrameBytes fast)
+
+theorem profileKeySpillBase (fast : Bool) (s : Arm64.State) :
+    (regionSlice (profileKeyFrame fast s) (profileKeySpillOffset fast) 96).base = s.sp - 96#64 := by
+  cases fast
+  · exact congrArg Region.base (stackRegion_slice s.sp 512 416 96 (by decide))
+  · exact congrArg Region.base (stackRegion_slice s.sp 224 128 96 (by decide))
+
+def profileSHAText (fast : Bool) (os : System) (keyBase : Addr) : Region :=
+  ⟨relocatedKeyTarget os fast keyBase, if fast then 960 else 896⟩
+
+def profileKeyText (fast : Bool) (os : System) (keyBase : Addr) : Region :=
+  ⟨keyBase, (armKey os fast).image.size⟩
 
 /-- Directional caller grants on the original machine state. Linked code
 segments and the read-only input need no mutual separation. -/
-structure AcceleratedKeyCaller (os : System) (keyBase : Addr) (s : Arm64.State)
+structure ProfileKeyCaller (fast : Bool) (os : System) (keyBase : Addr) (s : Arm64.State)
     (input : ByteList) (extent : Nat) (authority : Authority) : Prop where
   layout : input.WellFormed
   fits : input.size ≤ extent
@@ -27,41 +40,42 @@ structure AcceleratedKeyCaller (os : System) (keyBase : Addr) (s : Arm64.State)
   pc : s.pc = keyBase
   live : s.status = .Running
   aligned : s.sp.toNat % 16 = 0
-  available : 224 ≤ s.sp.toNat
+  available : profileKeyFrameBytes fast ≤ s.sp.toNat
   inputAligned : (keyInput s extent).base.toNat % 8 = 0
   outputAligned : (keyOutput s).base.toNat % 8 = 0
   inputValid : (keyInput s extent).Valid
   outputValid : (keyOutput s).Valid
-  shaValid : (acceleratedSHAText os keyBase).Valid
-  keyValid : (acceleratedKeyText os keyBase).Valid
-  stackInput : (acceleratedKeyFrame s).Disjoint (keyInput s extent)
-  stackOutput : (acceleratedKeyFrame s).Disjoint (keyOutput s)
-  stackSHA : (acceleratedKeyFrame s).Disjoint (acceleratedSHAText os keyBase)
-  stackKey : (acceleratedKeyFrame s).Disjoint (acceleratedKeyText os keyBase)
+  shaValid : (profileSHAText fast os keyBase).Valid
+  keyValid : (profileKeyText fast os keyBase).Valid
+  stackInput : (profileKeyFrame fast s).Disjoint (keyInput s extent)
+  stackOutput : (profileKeyFrame fast s).Disjoint (keyOutput s)
+  stackSHA : (profileKeyFrame fast s).Disjoint (profileSHAText fast os keyBase)
+  stackKey : (profileKeyFrame fast s).Disjoint (profileKeyText fast os keyBase)
   outputInput : (keyOutput s).Disjoint (keyInput s extent)
-  outputSHA : (keyOutput s).Disjoint (acceleratedSHAText os keyBase)
-  outputKey : (keyOutput s).Disjoint (acceleratedKeyText os keyBase)
-  keyLoaded : (programAt (armKey os true) keyBase).CodeLoaded s.mem
-  shaLoaded : (Crypto.ARM64.SHA.program (relocatedKeyTarget os true keyBase)).CodeLoaded s.mem
+  outputSHA : (keyOutput s).Disjoint (profileSHAText fast os keyBase)
+  outputKey : (keyOutput s).Disjoint (profileKeyText fast os keyBase)
+  keyLoaded : (programAt (armKey os fast) keyBase).CodeLoaded s.mem
+  shaLoaded : (if fast then Crypto.ARM64.SHA.program (relocatedKeyTarget os fast keyBase)
+    else Crypto.ARM64.Imported.program (relocatedKeyTarget os fast keyBase)).CodeLoaded s.mem
   inputRead : ∀ p, (keyInput s extent).Contains p → authority.readable p ∧ s.mem.canRead p 1 = true
   outputWrite : ∀ p, (keyOutput s).Contains p → authority.writable p ∧ s.mem.canWrite p 1 = true
-  stackRead : ∀ p, (acceleratedKeyFrame s).Contains p → authority.readable p ∧ s.mem.canRead p 1 = true
-  stackWrite : ∀ p, (acceleratedKeyFrame s).Contains p → authority.writable p ∧ s.mem.canWrite p 1 = true
-  shaRead : ∀ p, (acceleratedSHAText os keyBase).Contains p → authority.readable p ∧ s.mem.canRead p 1 = true
-  shaExecute : ∀ p, (acceleratedSHAText os keyBase).Contains p → authority.executable p
-  keyExecute : ∀ p, (acceleratedKeyText os keyBase).Contains p → authority.executable p
+  stackRead : ∀ p, (profileKeyFrame fast s).Contains p → authority.readable p ∧ s.mem.canRead p 1 = true
+  stackWrite : ∀ p, (profileKeyFrame fast s).Contains p → authority.writable p ∧ s.mem.canWrite p 1 = true
+  shaRead : ∀ p, (profileSHAText fast os keyBase).Contains p → authority.readable p ∧ s.mem.canRead p 1 = true
+  shaExecute : ∀ p, (profileSHAText fast os keyBase).Contains p → authority.executable p
+  keyExecute : ∀ p, (profileKeyText fast os keyBase).Contains p → authority.executable p
 
-private theorem enter_decode (os : System) :
-    decodeRange (armKey os true) 0 7 = decodeRange key 0 7 := by
-  cases os <;> decide +kernel
+private theorem enter_decode (fast : Bool) (os : System) :
+    decodeRange (armKey os fast) 0 7 = decodeRange key 0 7 := by
+  cases fast <;> cases os <;> decide +kernel
 
-private theorem zero_decode (os : System) :
-    decodeRange (armKey os true) 0x1c 4 = decodeRange key 0x1c 4 := by
-  cases os <;> decide +kernel
+private theorem zero_decode (fast : Bool) (os : System) :
+    decodeRange (armKey os fast) 0x1c 4 = decodeRange key 0x1c 4 := by
+  cases fast <;> cases os <;> decide +kernel
 
-private theorem guard_decode (os : System) :
-    decodeRange (armKey os true) 0x2c 3 = decodeRange key 0x2c 3 := by
-  cases os <;> decide +kernel
+private theorem guard_decode (fast : Bool) (os : System) :
+    decodeRange (armKey os fast) 0x2c 3 = decodeRange key 0x2c 3 := by
+  cases fast <;> cases os <;> decide +kernel
 
 def acceleratedKeyModelBase (keyBase : Addr) : Addr :=
   keyBase - BitVec.ofInt 64 key.offset
@@ -80,11 +94,11 @@ def acceleratedKeyLongPrefix (keyBase : Addr) (s : Arm64.State) : List Instructi
 def acceleratedKeyReturnTrace (keyBase : Addr) (s : Arm64.State) : List InstructionObservation :=
   frameReturnEvents (keyBase + 0x78#64) (s.sp - 96#64) 96#64 (s.readReg64 .lr)
 
-structure ClearedAcceleratedKey (os : System) (keyBase : Addr) (s cleared : Arm64.State)
+structure ClearedProfileKey (fast : Bool) (os : System) (keyBase : Addr) (s cleared : Arm64.State)
     (input : ByteList) : Prop where
   pc : cleared.pc = keyBase + 0x2c#64
   live : cleared.status = .Running
-  loaded : (programAt (armKey os true) keyBase).CodeLoaded cleared.mem
+  loaded : (programAt (armKey os fast) keyBase).CodeLoaded cleared.mem
   stack : cleared.sp = s.sp - 96#64
   source : cleared.readReg64 .x0 = s.readReg64 .x0
   dest : cleared.readReg64 .x1 = s.readReg64 .x1
@@ -94,32 +108,34 @@ structure ClearedAcceleratedKey (os : System) (keyBase : Addr) (s cleared : Arm6
   platform : keyPlatform cleared = keyPlatform s
   spill : ∀ i : Fin 96, cleared.mem.cells (cleared.sp + BitVec.ofNat 64 i.val) =
       (enteredState s 96#64).mem.cells (cleared.sp + BitVec.ofNat 64 i.val)
-  frame : ∀ p, ¬ (acceleratedKeyFrame s).Contains p → ¬ (keyOutput s).Contains p →
+  frame : ∀ p, ¬ (profileKeyFrame fast s).Contains p → ¬ (keyOutput s).Contains p →
       cleared.mem.cells p = s.mem.cells p
 
 set_option maxRecDepth 8192 in
 set_option maxHeartbeats 4300000 in
-theorem accelerated_key_clear (os : System) (keyBase : Addr) (s : Arm64.State)
+theorem profile_key_clear (fast : Bool) (os : System) (keyBase : Addr) (s : Arm64.State)
     (input : ByteList) (extent : Nat) (authority : Authority)
-    (caller : AcceleratedKeyCaller os keyBase s input extent authority) :
-    ∃ cleared events, RoutineLocalSteps (programAt (armKey os true) keyBase) s events cleared ∧
-      events.length = 11 ∧ events = acceleratedKeyClearTrace keyBase s ∧ ClearedAcceleratedKey os keyBase s cleared input := by
-  let work := acceleratedKeyFrame s
-  let spill := regionSlice work 128 96
+    (caller : ProfileKeyCaller fast os keyBase s input extent authority) :
+    ∃ cleared events, RoutineLocalSteps (programAt (armKey os fast) keyBase) s events cleared ∧
+      events.length = 11 ∧ events = acceleratedKeyClearTrace keyBase s ∧ ClearedProfileKey fast os keyBase s cleared input := by
+  let work := profileKeyFrame fast s
+  let spill := regionSlice work (profileKeySpillOffset fast) 96
   let start := enteredState s 96#64
   let cleared := (start.setMem (writeWords start.mem (start.readReg64 .x1) (fun _ => 0#64) 8)).setPC (start.pc + 16#64)
   have workValid : work.Valid := stackRegion_valid _ _ caller.available
-  have spillFits : 128 + 96 ≤ work.bytes := by change 128 + 96 ≤ 224; decide
+  have spillFits : profileKeySpillOffset fast + 96 ≤ work.bytes := (profileKeySpillEnd fast).le
   have spillValid : spill.Valid := regionSlice_valid _ _ _ workValid spillFits
   have inSpill (p : Addr) (hit : spill.Contains p) : work.Contains p :=
     regionSlice_inside _ _ _ workValid spillFits p hit
-  have low : 96 ≤ s.sp.toNat := by have := caller.available; omega
+  have low : 96 ≤ s.sp.toNat := by
+    have lower : 96 ≤ profileKeyFrameBytes fast := by cases fast <;> decide
+    exact lower.trans caller.available
   have startSP : start.sp = s.sp - 96#64 := rfl
   have aligned : s.spAligned = true := by simp [Arm64.State.spAligned, stack_mask _ caller.aligned]
   have frameAligned : (s.sp - 96#64).toNat % 16 = 0 :=
     stackRegion_aligned _ 96 caller.aligned (by decide) low
   have spillBase : spill.base = start.sp :=
-    congrArg Region.base (stackRegion_slice s.sp 224 128 96 (by decide))
+    profileKeySpillBase fast s
   have enterWrites (i : Fin 12) : s.mem.canWrite (s.sp - 96#64 + BitVec.ofNat 64 (8 * i.val)) 8 = true := by
     rw [← startSP, ← spillBase]
     exact caller_region_write _ spill spillValid (fun p h => (caller.stackWrite p (inSpill p h)).2) _ _
@@ -128,9 +144,9 @@ theorem accelerated_key_clear (os : System) (keyBase : Addr) (s : Arm64.State)
     by simp (config := {decide := true}) [start, enteredState, reg_write_gpr, Arm64.Reg.x0, Arm64.Reg.x29]
   have startOut : start.readReg64 .x1 = s.readReg64 .x1 :=
     by simp (config := {decide := true}) [start, enteredState, reg_write_gpr, Arm64.Reg.x1, Arm64.Reg.x29]
-  have enter : runRange (armKey os true) 0 7 s = some start := by
+  have enter : runRange (armKey os fast) 0 7 s = some start := by
     simpa only [runRange, enter_decode] using enter_key s aligned (stack_mask _ frameAligned) enterWrites
-  have enterSupported : rangeSupported (armKey os true) 0 7 = true := by cases os <;> decide +kernel
+  have enterSupported : rangeSupported (armKey os fast) 0 7 = true := by cases fast <;> cases os <;> decide +kernel
   obtain ⟨prologue, prologueLength⟩ := routine_range_observes
     (by simpa only [BitVec.add_zero] using caller.pc) (by decide) caller.keyLoaded
     enterSupported enter (show start.status = .Running from caller.live)
@@ -143,9 +159,9 @@ theorem accelerated_key_clear (os : System) (keyBase : Addr) (s : Arm64.State)
     exact caller_region_write _ _ caller.outputValid (fun p h => (caller.outputWrite p h).2) (8 * i.val) 8
       (by have := i.isLt; change _ ≤ 64; omega)
   have zeroRun : runRange key 0x1c 4 start = some cleared := key_zero start clearWrite
-  have clearRun : runRange (armKey os true) 0x1c 4 start = some cleared := by
+  have clearRun : runRange (armKey os fast) 0x1c 4 start = some cleared := by
     simpa only [runRange, zero_decode] using zeroRun
-  have clearSupported : rangeSupported (armKey os true) 0x1c 4 = true := by cases os <;> decide +kernel
+  have clearSupported : rangeSupported (armKey os fast) 0x1c 4 = true := by cases fast <;> cases os <;> decide +kernel
   obtain ⟨zero, zeroLength⟩ := routine_range_observes startPC (by decide) (prologue.keeps_code caller.keyLoaded)
     clearSupported clearRun (show cleared.status = .Running from caller.live)
   have initial := prologue.append zero
@@ -178,7 +194,7 @@ theorem accelerated_key_clear (os : System) (keyBase : Addr) (s : Arm64.State)
     startSP, clearedIn, clearedOut, inputHere, initialGrants, zeros, ?_, ?_, ?_⟩⟩
   · rw [List.length_append, prologueLength, zeroLength]
   · have saveTrace := save_code_events s 96#64 aligned (stack_mask _ frameAligned) enterWrites
-    have first : rangeEvents (armKey os true) 0 7 s = frameEnterEvents keyBase s.sp 96#64 := by
+    have first : rangeEvents (armKey os fast) 0 7 s = frameEnterEvents keyBase s.sp 96#64 := by
       rw [← caller.pc]
       simpa only [rangeEvents, enter_decode, key_enter_decoded, Option.getD_some] using saveTrace
     have modelPC : start.pc = routineAddress (acceleratedKeyModelBase keyBase) key + 0x1c#64 := by
@@ -186,7 +202,7 @@ theorem accelerated_key_clear (os : System) (keyBase : Addr) (s : Arm64.State)
       exact startPC
     have copiedTrace := key_zero_events (acceleratedKeyModelBase keyBase) start modelPC clearWrite
     rw [startSP, startOut] at copiedTrace
-    have second : rangeEvents (armKey os true) 0x1c 4 start =
+    have second : rangeEvents (armKey os fast) 0x1c 4 start =
         keyZeroEvents (acceleratedKeyModelBase keyBase) (s.sp - 96#64) (s.readReg64 .x1) := by
       simpa only [rangeEvents, zero_decode] using copiedTrace
     exact congrArg₂ List.append first second
@@ -201,6 +217,12 @@ theorem accelerated_key_clear (os : System) (keyBase : Addr) (s : Arm64.State)
     exact clearElsewhere _ (fun hit => caller.stackOutput _ ⟨inSpill _ inSaved, hit⟩)
   · intro p offWork offOutput
     exact (clearElsewhere p offOutput).trans (spillElsewhere p offWork)
+
+abbrev acceleratedKeyFrame := profileKeyFrame true
+abbrev acceleratedKeyText := profileKeyText true
+abbrev acceleratedSHAText := profileSHAText true
+abbrev AcceleratedKeyCaller := ProfileKeyCaller true
+abbrev accelerated_key_clear := profile_key_clear true
 
 set_option maxRecDepth 8192 in
 set_option maxHeartbeats 4500000 in
@@ -234,7 +256,7 @@ theorem accelerated_key_prepare_long (os : System) (keyBase : Addr) (s : Arm64.S
   have nestedValid : nested.Valid := regionSlice_valid _ _ _ workValid nestedFits
   have inNested (p : Addr) (hit : nested.Contains p) : work.Contains p :=
     regionSlice_inside _ _ _ workValid nestedFits p hit
-  have low : 96 ≤ s.sp.toNat := by have := caller.available; omega
+  have low : 96 ≤ s.sp.toNat := by have available : 224 ≤ s.sp.toNat := caller.available; omega
   have frameAligned : (s.sp - 96#64).toNat % 16 = 0 :=
     stackRegion_aligned _ 96 caller.aligned (by decide) low
   have header : 24 ≤ extent := by
@@ -284,7 +306,7 @@ theorem accelerated_key_prepare_long (os : System) (keyBase : Addr) (s : Arm64.S
   have dst : memory.digest = regionSlice (keyOutput s) 0 32 := by
     change (⟨callee.readReg64 .x1, 32⟩ : Region) = _
     simp [calleeOut, regionSlice, keyOutput]
-  have image : memory.image = acceleratedSHAText os keyBase := rfl
+  have image : memory.image = profileSHAText true os keyBase := rfl
   have outFits : 0 + 32 ≤ (keyOutput s).bytes := by change 32 ≤ 64; decide
   have outputInside (p : Addr) (hit : memory.digest.Contains p) : (keyOutput s).Contains p :=
     regionSlice_inside _ 0 32 caller.outputValid outFits p (dst ▸ hit)
@@ -319,7 +341,7 @@ theorem accelerated_key_prepare_long (os : System) (keyBase : Addr) (s : Arm64.S
     stackAvailable := by
       change 128 ≤ cleared.sp.toNat
       rw [ready.stack]
-      have heavy := caller.available
+      have heavy : 224 ≤ s.sp.toNat := caller.available
       rw [BitVec.toNat_sub]
       change 128 ≤ (2^64 - 96 + s.sp.toNat) % 2^64
       have lt := s.sp.isLt

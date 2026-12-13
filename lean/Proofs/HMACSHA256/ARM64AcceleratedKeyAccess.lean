@@ -95,10 +95,10 @@ private theorem payload_access (pc sp src dst : Addr) (n : Nat)
     cases a.write <;> rfl
   · simp [guard_no_access _ _ _ _ tailGuard] at access
 
-def acceleratedKeyScope (os : System) (base : Addr) (s : Arm64.State) (extent : Nat) : BorrowScope where
-  shared p := (keyInput s extent).Contains p ∨ (acceleratedKeyText os base).Contains p ∨
-    (acceleratedSHAText os base).Contains p
-  exclusive p := (keyOutput s).Contains p ∨ (acceleratedKeyFrame s).Contains p
+def profileKeyScope (fast : Bool) (os : System) (base : Addr) (s : Arm64.State) (extent : Nat) : BorrowScope where
+  shared p := (keyInput s extent).Contains p ∨ (profileKeyText fast os base).Contains p ∨
+    (profileSHAText fast os base).Contains p
+  exclusive p := (keyOutput s).Contains p ∨ (profileKeyFrame fast s).Contains p
 
 private theorem byte_in_region (r : Region) (valid : r.Valid) {a : DataAccess} {i off : Nat}
     (address : a.address = r.base + BitVec.ofNat 64 off) (fits : off + a.bytes ≤ r.bytes) (byte : i < a.bytes) :
@@ -106,31 +106,31 @@ private theorem byte_in_region (r : Region) (valid : r.Valid) {a : DataAccess} {
   rw [address, BitVec.add_assoc, ← BitVec.ofNat_add]
   exact caller_region_contains_offset r valid _ (by omega)
 
-private theorem stack_byte_in_frame (s : Arm64.State) (available : 224 ≤ s.sp.toNat)
+private theorem stack_byte_in_frame (fast : Bool) (s : Arm64.State) (available : profileKeyFrameBytes fast ≤ s.sp.toNat)
     {a : DataAccess} {i off : Nat}
     (address : a.address = s.sp - 96#64 + BitVec.ofNat 64 off)
     (fits : off + a.bytes ≤ 96) (byte : i < a.bytes) :
-    (acceleratedKeyFrame s).Contains (a.address + BitVec.ofNat 64 i) := by
-  let work := acceleratedKeyFrame s
-  let spill := regionSlice work 128 96
+    (profileKeyFrame fast s).Contains (a.address + BitVec.ofNat 64 i) := by
+  let work := profileKeyFrame fast s
+  let spill := regionSlice work (profileKeySpillOffset fast) 96
   have valid : work.Valid := stackRegion_valid _ _ available
-  have spillFits : 128 + 96 ≤ work.bytes := by change 128 + 96 ≤ 224; decide
-  apply regionSlice_inside work 128 96 valid spillFits
-  apply byte_in_region spill (regionSlice_valid work 128 96 valid spillFits) (off := off) _ fits byte
+  have spillFits : profileKeySpillOffset fast + 96 ≤ work.bytes := (profileKeySpillEnd fast).le
+  apply regionSlice_inside work (profileKeySpillOffset fast) 96 valid spillFits
+  apply byte_in_region spill (regionSlice_valid work (profileKeySpillOffset fast) 96 valid spillFits) (off := off) _ fits byte
   rw [show spill.base = s.sp - 96#64 from
-    congrArg Region.base (stackRegion_slice s.sp 224 128 96 (by decide))]
+    profileKeySpillBase fast s]
   exact address
 
-private theorem fetch_owned (os : System) (base : Addr) (s before out : Arm64.State)
+private theorem fetch_owned (fast : Bool) (os : System) (base : Addr) (s before out : Arm64.State)
     (extent : Nat) (events : List InstructionObservation)
-    (run : RoutineLocalSteps (programAt (armKey os true) base) before events out)
-    (valid : (acceleratedKeyText os base).Valid) (e : InstructionObservation) (member : e ∈ events)
+    (run : RoutineLocalSteps (programAt (armKey os fast) base) before events out)
+    (valid : (profileKeyText fast os base).Valid) (e : InstructionObservation) (member : e ∈ events)
     (i : Nat) (width : i < 4) :
-    (acceleratedKeyScope os base s extent).protected (e.pc + BitVec.ofNat 64 i) := by
+    (profileKeyScope fast os base s extent).protected (e.pc + BitVec.ofNat 64 i) := by
   obtain ⟨off, bound, address⟩ := run.fetch_footprint e member i width
   rw [address]
-  exact .inl (.inr (.inl (caller_region_contains_offset (acceleratedKeyText os base) valid off
-    (by simpa [programAt, acceleratedKeyText] using bound))))
+  exact .inl (.inr (.inl (caller_region_contains_offset (profileKeyText fast os base) valid off
+    (by simpa [programAt, profileKeyText] using bound))))
 
 private theorem call_access_of_data (scope : BorrowScope) (e : InstructionObservation)
     (fetch : ∀ i < 4, scope.protected (e.pc + BitVec.ofNat 64 i))
@@ -146,93 +146,93 @@ private theorem call_access_of_data (scope : BorrowScope) (e : InstructionObserv
   · rintro p ⟨a, member, kind, i, width, rfl⟩
     simpa [kind] using data a member i width
 
-private theorem clear_data (os : System) (base : Addr) (s : Arm64.State) (extent : Nat)
-    (available : 224 ≤ s.sp.toNat) (valid : (keyOutput s).Valid)
+private theorem clear_data (fast : Bool) (os : System) (base : Addr) (s : Arm64.State) (extent : Nat)
+    (available : profileKeyFrameBytes fast ≤ s.sp.toNat) (valid : (keyOutput s).Valid)
     {e : InstructionObservation} (member : e ∈ acceleratedKeyClearTrace base s)
     (a : DataAccess) (access : a ∈ e.accesses) (i : Nat) (byte : i < a.bytes) :
-    if a.write then (acceleratedKeyScope os base s extent).exclusive (a.address + BitVec.ofNat 64 i)
-    else (acceleratedKeyScope os base s extent).protected (a.address + BitVec.ofNat 64 i) := by
+    if a.write then (profileKeyScope fast os base s extent).exclusive (a.address + BitVec.ofNat 64 i)
+    else (profileKeyScope fast os base s extent).protected (a.address + BitVec.ofNat 64 i) := by
   rcases List.mem_append.mp member with enter | zero
   · obtain ⟨off, fits, addr, kind⟩ := frame_enter_access _ _ enter access
     rw [kind]
-    exact .inr (stack_byte_in_frame s available addr fits byte)
+    exact .inr (stack_byte_in_frame fast s available addr fits byte)
   · obtain ⟨off, fits, addr, kind⟩ := zero_access _ _ _ zero access
     rw [kind]
     exact .inl (byte_in_region (keyOutput s) valid addr fits byte)
 
-private theorem return_data (os : System) (base : Addr) (s : Arm64.State) (extent : Nat)
-    (available : 224 ≤ s.sp.toNat)
+private theorem return_data (fast : Bool) (os : System) (base : Addr) (s : Arm64.State) (extent : Nat)
+    (available : profileKeyFrameBytes fast ≤ s.sp.toNat)
     {e : InstructionObservation} (member : e ∈ acceleratedKeyReturnTrace base s)
     (a : DataAccess) (access : a ∈ e.accesses) (i : Nat) (byte : i < a.bytes) :
-    if a.write then (acceleratedKeyScope os base s extent).exclusive (a.address + BitVec.ofNat 64 i)
-    else (acceleratedKeyScope os base s extent).protected (a.address + BitVec.ofNat 64 i) := by
+    if a.write then (profileKeyScope fast os base s extent).exclusive (a.address + BitVec.ofNat 64 i)
+    else (profileKeyScope fast os base s extent).protected (a.address + BitVec.ofNat 64 i) := by
   obtain ⟨off, fits, addr, kind⟩ := frame_return_access _ _ _ member access
   rw [kind]
-  exact .inr (.inr (stack_byte_in_frame s available addr fits byte))
+  exact .inr (.inr (stack_byte_in_frame fast s available addr fits byte))
 
-private theorem header_data (os : System) (base : Addr) (s : Arm64.State) (extent : Nat)
+private theorem header_data (fast : Bool) (os : System) (base : Addr) (s : Arm64.State) (extent : Nat)
     (valid : (keyInput s extent).Valid) (header : 24 ≤ extent)
     {a : DataAccess} (off : Nat) (fits : off + 8 ≤ 24)
     (addr : a.address = s.readReg64 .x0 + BitVec.ofNat 64 off) (width : a.bytes = 8)
     (kind : a.write = false) (i : Nat) (byte : i < a.bytes) :
-    if a.write then (acceleratedKeyScope os base s extent).exclusive (a.address + BitVec.ofNat 64 i)
-    else (acceleratedKeyScope os base s extent).protected (a.address + BitVec.ofNat 64 i) := by
+    if a.write then (profileKeyScope fast os base s extent).exclusive (a.address + BitVec.ofNat 64 i)
+    else (profileKeyScope fast os base s extent).protected (a.address + BitVec.ofNat 64 i) := by
   rw [kind]
   exact .inl (.inl (byte_in_region (keyInput s extent) valid addr (by
     change off + a.bytes ≤ extent
     omega) byte))
 
-theorem accelerated_key_return_owned (os : System) (base : Addr) (s before out : Arm64.State)
+theorem profile_key_return_owned (fast : Bool) (os : System) (base : Addr) (s before out : Arm64.State)
     (input : ByteList) (extent : Nat) (authority : Authority)
-    (caller : AcceleratedKeyCaller os base s input extent authority)
-    (run : RoutineLocalSteps (programAt (armKey os true) base) before (acceleratedKeyReturnTrace base s) out) :
-    ∀ e ∈ acceleratedKeyReturnTrace base s, CallAccess (acceleratedKeyScope os base s extent) (observedAccessEvent e) := by
+    (caller : ProfileKeyCaller fast os base s input extent authority)
+    (run : RoutineLocalSteps (programAt (armKey os fast) base) before (acceleratedKeyReturnTrace base s) out) :
+    ∀ e ∈ acceleratedKeyReturnTrace base s, CallAccess (profileKeyScope fast os base s extent) (observedAccessEvent e) := by
   intro e member
-  exact call_access_of_data _ _ (fetch_owned os base s _ _ extent _ run caller.keyValid e member)
-    (return_data os base s extent caller.available member)
+  exact call_access_of_data _ _ (fetch_owned fast os base s _ _ extent _ run caller.keyValid e member)
+    (return_data fast os base s extent caller.available member)
 
-theorem accelerated_key_long_prefix_owned (os : System) (base : Addr) (s out : Arm64.State)
+theorem profile_key_long_prefix_owned (fast : Bool) (os : System) (base : Addr) (s out : Arm64.State)
     (input : ByteList) (extent : Nat) (authority : Authority)
-    (caller : AcceleratedKeyCaller os base s input extent authority)
-    (run : RoutineLocalSteps (programAt (armKey os true) base) s (acceleratedKeyLongPrefix base s) out) :
-    ∀ e ∈ acceleratedKeyLongPrefix base s, CallAccess (acceleratedKeyScope os base s extent) (observedAccessEvent e) := by
+    (caller : ProfileKeyCaller fast os base s input extent authority)
+    (run : RoutineLocalSteps (programAt (armKey os fast) base) s (acceleratedKeyLongPrefix base s) out) :
+    ∀ e ∈ acceleratedKeyLongPrefix base s, CallAccess (profileKeyScope fast os base s extent) (observedAccessEvent e) := by
   intro e member
-  apply call_access_of_data _ _ (fetch_owned os base s _ _ extent _ run caller.keyValid e member)
+  apply call_access_of_data _ _ (fetch_owned fast os base s _ _ extent _ run caller.keyValid e member)
   rcases List.mem_append.mp member with clear | test
-  · exact clear_data os base s extent caller.available caller.outputValid clear
+  · exact clear_data fast os base s extent caller.available caller.outputValid clear
   · intro a access i byte
     obtain ⟨addr, width, kind⟩ := test_access _ _ _ _ test access
     obtain ⟨header, _, _, _⟩ := caller.layout
-    exact header_data os base s extent caller.inputValid (by have := caller.fits; omega)
+    exact header_data fast os base s extent caller.inputValid (by have := caller.fits; omega)
       16 (by decide) addr width kind i byte
 
 set_option maxRecDepth 8192 in
-theorem accelerated_key_short_owned (os : System) (base : Addr) (s out : Arm64.State)
+theorem profile_key_short_owned (fast : Bool) (os : System) (base : Addr) (s out : Arm64.State)
     (input : ByteList) (extent : Nat) (authority : Authority)
-    (caller : AcceleratedKeyCaller os base s input extent authority) (short : input.bytes.size ≤ 64)
-    (run : RoutineLocalSteps (programAt (armKey os true) base) s (acceleratedKeyShortTrace base s input) out) :
+    (caller : ProfileKeyCaller fast os base s input extent authority) (short : input.bytes.size ≤ 64)
+    (run : RoutineLocalSteps (programAt (armKey os fast) base) s (acceleratedKeyShortTrace base s input) out) :
     ∀ e ∈ acceleratedKeyShortTrace base s input,
-      CallAccess (acceleratedKeyScope os base s extent) (observedAccessEvent e) := by
+      CallAccess (profileKeyScope fast os base s extent) (observedAccessEvent e) := by
   intro e member
-  apply call_access_of_data _ _ (fetch_owned os base s _ _ extent _ run caller.keyValid e member)
+  apply call_access_of_data _ _ (fetch_owned fast os base s _ _ extent _ run caller.keyValid e member)
   change e ∈ acceleratedKeyClearTrace base s ++
     (keyShortEvents (acceleratedKeyModelBase base) (s.sp - 96#64) (s.readReg64 .x0)
       (s.readReg64 .x1) input ++ acceleratedKeyReturnTrace base s) at member
   rcases List.mem_append.mp member with clear | member
-  · exact clear_data os base s extent caller.available caller.outputValid clear
+  · exact clear_data fast os base s extent caller.available caller.outputValid clear
   rcases List.mem_append.mp member with member | ret
   swap
-  · exact return_data os base s extent caller.available ret
+  · exact return_data fast os base s extent caller.available ret
   rw [keyShortEvents, List.mem_append, List.mem_append, List.mem_append] at member
   obtain ⟨header, _, _, payloadFits⟩ := caller.layout
   have extentHeader : 24 ≤ extent := by have := caller.fits; omega
   rcases member with ((test | source) | payload) | jump
   · intro a access i byte
     obtain ⟨addr, width, kind⟩ := test_access _ _ _ _ test access
-    exact header_data os base s extent caller.inputValid extentHeader 16 (by decide) addr width kind i byte
+    exact header_data fast os base s extent caller.inputValid extentHeader 16 (by decide) addr width kind i byte
   · intro a access i byte
     obtain ⟨addr, width, kind⟩ := source_access _ _ _ source access
-    exact header_data os base s extent caller.inputValid extentHeader 8 (by decide) addr width kind i byte
+    exact header_data fast os base s extent caller.inputValid extentHeader 8 (by decide) addr width kind i byte
   · intro a access i byte
     obtain ⟨off, fits, addr⟩ := payload_access _ _ _ _ _ payload access
     cases kind : a.write
@@ -248,41 +248,55 @@ theorem accelerated_key_short_owned (os : System) (base : Addr) (s out : Arm64.S
     simp only [keyJumpEvents, List.mem_cons, List.not_mem_nil, or_false] at jump
     rcases jump with rfl | rfl <;> simp at access
 
-def acceleratedKeyBLTrace (os : System) (base sp : Addr) : InstructionObservation :=
-  ⟨base + 0x74#64, relocatedKeyTarget os true base, sp, sp, []⟩
+def profileKeyBLTrace (fast : Bool) (os : System) (base sp : Addr) : InstructionObservation :=
+  ⟨base + 0x74#64, relocatedKeyTarget os fast base, sp, sp, []⟩
 
 set_option maxRecDepth 8192 in
-theorem accelerated_key_bl_local (os : System) (base : Addr) (s : Arm64.State)
+theorem profile_key_bl_local (fast : Bool) (os : System) (base : Addr) (s : Arm64.State)
     (pc : s.pc = base + 0x74#64) (live : s.status = .Running)
-    (loaded : (programAt (armKey os true) base).CodeLoaded s.mem) :
-    RoutineLocalSteps (programAt (armKey os true) base) s [acceleratedKeyBLTrace os base s.sp]
-      (relocatedKeyCall os true base s) := by
-  let disp := BitVec.ofInt 64 (armSHAOffset os true - 0x74)
-  have decoded : decodeAt (armKey os true) 0x74 = some (.bl disp) := by cases os <;> decide +kernel
-  have fetched := fetch_at (armKey os true) base s 0x74 (.bl disp) loaded pc (by decide) decoded
-  have codeLen : 0x74 + 4 ≤ (programAt (armKey os true) base).code.length := by change 120 ≤ (armKey os true).image.size; cases os <;> decide +kernel
-  have fit : ∃ off : Nat, off + 4 ≤ (programAt (armKey os true) base).code.length ∧
-      s.pc = (programAt (armKey os true) base).base + BitVec.ofNat 64 off := ⟨0x74, codeLen, pc⟩
-  have decoder : decodeRange (armKey os true) 0x74 1 = some [.bl disp] := by cases os <;> decide +kernel
-  have ran := relocated_key_call os true base s pc
+    (loaded : (programAt (armKey os fast) base).CodeLoaded s.mem) :
+    RoutineLocalSteps (programAt (armKey os fast) base) s [profileKeyBLTrace fast os base s.sp]
+      (relocatedKeyCall os fast base s) := by
+  let disp := BitVec.ofInt 64 (armSHAOffset os fast - 0x74)
+  have decoded : decodeAt (armKey os fast) 0x74 = some (.bl disp) := by cases fast <;> cases os <;> decide +kernel
+  have fetched := fetch_at (armKey os fast) base s 0x74 (.bl disp) loaded pc (by decide) decoded
+  have codeLen : 0x74 + 4 ≤ (programAt (armKey os fast) base).code.length := by change 120 ≤ (armKey os fast).image.size; cases fast <;> cases os <;> decide +kernel
+  have fit : ∃ off : Nat, off + 4 ≤ (programAt (armKey os fast) base).code.length ∧
+      s.pc = (programAt (armKey os fast) base).base + BitVec.ofNat 64 off := ⟨0x74, codeLen, pc⟩
+  have decoder : decodeRange (armKey os fast) 0x74 1 = some [.bl disp] := by cases fast <;> cases os <;> decide +kernel
+  have ran := relocated_key_call os fast base s pc
   unfold runRange at ran
   rw [decoder] at ran
-  have after : Arm64.execInstWithSvc Arm64.noSyscalls (.bl disp) s = relocatedKeyCall os true base s :=
+  have after : Arm64.execInstWithSvc Arm64.noSyscalls (.bl disp) s = relocatedKeyCall os fast base s :=
     Option.some.inj ran
-  have obs : instructionObservation (.bl disp) s = acceleratedKeyBLTrace os base s.sp := by
-    simp only [instructionObservation, dataAccesses, after, acceleratedKeyBLTrace, relocatedKeyCall, pc]
+  have obs : instructionObservation (.bl disp) s = profileKeyBLTrace fast os base s.sp := by
+    simp only [instructionObservation, dataAccesses, after, profileKeyBLTrace, relocatedKeyCall, pc]
     rfl
   rw [← after, ← obs]
   exact .step (by rfl) live fit fetched (.nil _)
 
-theorem accelerated_key_bl_owned (os : System) (base : Addr) (s tested : Arm64.State)
-    (extent : Nat) (stk : tested.sp = s.sp - 96#64) (valid : (acceleratedKeyText os base).Valid)
-    (run : RoutineLocalSteps (programAt (armKey os true) base) tested
-      [acceleratedKeyBLTrace os base tested.sp] (relocatedKeyCall os true base tested)) :
-    CallAccess (acceleratedKeyScope os base s extent) (observedAccessEvent (acceleratedKeyBLTrace os base (s.sp - 96#64))) := by
+theorem profile_key_bl_owned (fast : Bool) (os : System) (base : Addr) (s tested : Arm64.State)
+    (extent : Nat) (stk : tested.sp = s.sp - 96#64) (valid : (profileKeyText fast os base).Valid)
+    (run : RoutineLocalSteps (programAt (armKey os fast) base) tested
+      [profileKeyBLTrace fast os base tested.sp] (relocatedKeyCall os fast base tested)) :
+    CallAccess (profileKeyScope fast os base s extent) (observedAccessEvent (profileKeyBLTrace fast os base (s.sp - 96#64))) := by
   rw [← stk]
-  refine call_access_of_data _ _ (fetch_owned os base s _ _ extent _ run valid _ (by simp)) ?_
+  refine call_access_of_data _ _ (fetch_owned fast os base s _ _ extent _ run valid _ (by simp)) ?_
   intro a none
-  simp [acceleratedKeyBLTrace] at none
+  simp [profileKeyBLTrace] at none
+
+abbrev acceleratedKeyScope := profileKeyScope true
+
+abbrev accelerated_key_return_owned := profile_key_return_owned true
+
+abbrev accelerated_key_long_prefix_owned := profile_key_long_prefix_owned true
+
+abbrev accelerated_key_short_owned := profile_key_short_owned true
+
+abbrev acceleratedKeyBLTrace := profileKeyBLTrace true
+
+abbrev accelerated_key_bl_local := profile_key_bl_local true
+
+abbrev accelerated_key_bl_owned := profile_key_bl_owned true
 
 end Crypto.HMACSHA256.ARM64

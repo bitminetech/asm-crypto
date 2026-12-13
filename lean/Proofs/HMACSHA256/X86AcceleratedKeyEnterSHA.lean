@@ -11,63 +11,65 @@ def acceleratedSHAArgs (s : Cpu) : Cpu :=
   let regs := (s.regs.set .rdi (s.regs.get .rbx)).set .rsi (s.regs.get .rbp)
   {s with regs, rip := s.rip + 6#64}
 
-def acceleratedSHAEnter (os : System) (base : Val) (s : Cpu) : Cpu :=
-  relocatedKeyCall os true base (acceleratedSHAArgs s)
+def profileSHAEnter (fast : Bool) (os : System) (base : Val) (s : Cpu) : Cpu :=
+  relocatedKeyCall os fast base (acceleratedSHAArgs s)
 
-def acceleratedKeyInvokeCode (os : System) : List Instr :=
+def profileKeyInvokeCode (fast : Bool) (os : System) : List Instr :=
   [⟨.mov .q (.reg .rdi) (.reg .rbx), 3⟩, ⟨.mov .q (.reg .rsi) (.reg .rbp), 3⟩,
-   ⟨.call (.rel (BitVec.ofInt 64 (x86SHAOffset os true - 0x44))), 5⟩]
+   ⟨.call (.rel (BitVec.ofInt 64 (x86SHAOffset os fast - 0x44))), 5⟩]
 
-def acceleratedKeyInvokeEvents (os : System) (base sp : Val) : List Event :=
-  staticEvents (base + 0x39#64) (acceleratedKeyInvokeCode os)
+def profileKeyInvokeEvents (fast : Bool) (os : System) (base sp : Val) : List Event :=
+  staticEvents (base + 0x39#64) (profileKeyInvokeCode fast os)
     [[], [], [⟨true, sp - 8#64, 8⟩]]
 
-private theorem invoke_decode (os : System) :
-    decodeRange (x86Key os true) 0x39 3 = some (acceleratedKeyInvokeCode os) := by
-  cases os <;> decide +kernel
+private theorem invoke_decode (fast : Bool) (os : System) :
+    decodeRange (x86Key os fast) 0x39 3 = some (profileKeyInvokeCode fast os) := by
+  cases fast <;> cases os <;> decide +kernel
 
 set_option maxRecDepth 8192 in
 set_option maxHeartbeats 5500000 in
-theorem accelerated_key_invoke (os : System) (base : Val) (s tested : Cpu) (input : ByteList) (extent : Nat)
-    (authority : Authority) (caller : AcceleratedKeyCaller os base s input extent authority)
+theorem profile_key_invoke (fast : Bool) (os : System) (base : Val) (s tested : Cpu) (input : ByteList) (extent : Nat)
+    (authority : Authority) (caller : ProfileKeyCaller fast os base s input extent authority)
     (pc : tested.rip = base + 0x39#64) (sp : tested.regs.get .rsp = s.regs.get .rsp - 56#64)
     (live : tested.ms = none) (direction : tested.flags.df = false)
-    (loaded : (x86Key os true).Loaded base tested.mem.read) :
-    ProfileRoutineSteps (x86Key os true) base (acceleratedKeyAuthority os base s extent authority) tested
-      (acceleratedKeyInvokeEvents os base (s.regs.get .rsp - 56#64)) (acceleratedSHAEnter os base tested) := by
-  let auth := acceleratedKeyAuthority os base s extent authority
-  let work := acceleratedKeyFrame s
-  let slot := regionSlice work 136 8
-  let disp := BitVec.ofInt 64 (x86SHAOffset os true - 0x44)
+    (loaded : (x86Key os fast).Loaded base tested.mem.read) :
+    ProfileRoutineSteps (x86Key os fast) base (profileKeyAuthority fast os base s extent authority) tested
+      (profileKeyInvokeEvents fast os base (s.regs.get .rsp - 56#64)) (profileSHAEnter fast os base tested) := by
+  let auth := profileKeyAuthority fast os base s extent authority
+  let work := profileKeyFrame fast s
+  let slot := regionSlice work (profileKeyFrameBytes fast - 64) 8
+  let disp := BitVec.ofInt 64 (x86SHAOffset os fast - 0x44)
   let mid : Cpu := {tested with regs := tested.regs.set .rdi (tested.regs.get .rbx), rip := tested.rip + 3#64}
   let args := acceleratedSHAArgs tested
-  have sizeEq : ∀ i < (x86Key os true).image.size, canonical (base + BitVec.ofNat 64 i) = true ∧
+  have sizeEq : ∀ i < (x86Key os fast).image.size, canonical (base + BitVec.ofNat 64 i) = true ∧
       auth.executable (base + BitVec.ofNat 64 i) := by
     intro i hi
-    have hit := caller_region_contains_offset (acceleratedKeyText os base) caller.keyValid i hi
+    have hit := caller_region_contains_offset (profileKeyText fast os base) caller.keyValid i hi
     exact ⟨(caller.keyExecute _ hit).1, (caller.keyExecute _ hit).2, .inl (.inr (.inl hit))⟩
-  have profileBase : routineAddress base (x86Key os true) = base := BitVec.add_zero _
-  have text (i : Nat) (hi : i < (x86Key os true).image.size) :
-      canonical (routineAddress base (x86Key os true) + BitVec.ofNat 64 i) = true ∧
-      auth.executable (routineAddress base (x86Key os true) + BitVec.ofNat 64 i) := by
+  have profileBase : routineAddress base (x86Key os fast) = base := BitVec.add_zero _
+  have text (i : Nat) (hi : i < (x86Key os fast).image.size) :
+      canonical (routineAddress base (x86Key os fast) + BitVec.ofNat 64 i) = true ∧
+      auth.executable (routineAddress base (x86Key os fast) + BitVec.ofNat 64 i) := by
     rw [profileBase]
     exact sizeEq i hi
-  have immutable (i : Nat) (hi : i < (x86Key os true).image.size) :
+  have immutable (i : Nat) (hi : i < (x86Key os fast).image.size) :
       ¬ auth.writable (base + BitVec.ofNat 64 i) := by
     intro writes
-    have hit := caller_region_contains_offset (acceleratedKeyText os base) caller.keyValid i hi
+    have hit := caller_region_contains_offset (profileKeyText fast os base) caller.keyValid i hi
     exact writes.2.elim (fun h => caller.stackKey _ ⟨h, hit⟩) (fun h => caller.outputKey _ ⟨h, hit⟩)
   have slotBase : slot.base = tested.regs.get .rsp - 8#64 := by
     rw [sp, BitVec.sub_sub]
-    exact congrArg Region.base (stackRegion_slice (s.regs.get .rsp) 200 136 8 (by decide))
+    cases fast
+    · exact congrArg Region.base (stackRegion_slice (s.regs.get .rsp) 568 504 8 (by decide))
+    · exact congrArg Region.base (stackRegion_slice (s.regs.get .rsp) 200 136 8 (by decide))
   have pushWrite (j : Nat) (hj : j < 8) :
       canonical (tested.regs.get .rsp - 8#64 + BitVec.ofNat 64 j) = true ∧
       auth.writable (tested.regs.get .rsp - 8#64 + BitVec.ofNat 64 j) := by
     rw [← slotBase]
-    have valid := stackRegion_valid _ 200 caller.available
-    have fits : 136 + 8 ≤ work.bytes := by change 144 ≤ 200; decide
-    have hit := regionSlice_inside work 136 8 valid fits _
-      (caller_region_contains_offset slot (regionSlice_valid work 136 8 valid fits) j hj)
+    have valid := stackRegion_valid _ (profileKeyFrameBytes fast) caller.available
+    have fits : profileKeyFrameBytes fast - 64 + 8 ≤ work.bytes := by change profileKeyFrameBytes fast - 64 + 8 ≤ profileKeyFrameBytes fast; cases fast <;> decide
+    have hit := regionSlice_inside work (profileKeyFrameBytes fast - 64) 8 valid fits _
+      (caller_region_contains_offset slot (regionSlice_valid work (profileKeyFrameBytes fast - 64) 8 valid fits) j hj)
     exact ⟨(caller.stackWrite _ hit).1, (caller.stackWrite _ hit).2, .inl hit⟩
   have first : step ⟨.mov .q (.reg .rdi) (.reg .rbx), 3⟩ tested = mid := move_reg _ _ _ _ live
   have second : step ⟨.mov .q (.reg .rsi) (.reg .rbp), 3⟩ mid = args := by
@@ -83,28 +85,28 @@ theorem accelerated_key_invoke (os : System) (base : Val) (s tested : Cpu) (inpu
     change tested.rip + 6#64 = _
     rw [pc, BitVec.add_assoc]
     rfl
-  have target : canonical (relocatedKeyTarget os true base) = true := by
-    have hit := caller_region_contains_offset (acceleratedSHAText os base) caller.shaValid 0
-      (by change 0 < Crypto.X86_64.SHA.image.size; decide +kernel)
+  have target : canonical (relocatedKeyTarget os fast base) = true := by
+    have hit := caller_region_contains_offset (profileSHAText fast os base) caller.shaValid 0
+      (by cases fast <;> simp only [profileSHAText, if_false, if_true, Bool.false_eq_true] <;> decide +kernel)
     simpa only [BitVec.add_zero] using (caller.shaExecute _ hit).1
-  have call : step ⟨.call (.rel disp), 5⟩ args = acceleratedSHAEnter os base tested := by
-    have decoded : decodeRange (x86Key os true) 0x3f 1 = some [⟨.call (.rel disp), 5⟩] := by
-      cases os <;> decide +kernel
-    have ran := relocated_key_call os true base args argsPC live target
+  have call : step ⟨.call (.rel disp), 5⟩ args = profileSHAEnter fast os base tested := by
+    have decoded : decodeRange (x86Key os fast) 0x3f 1 = some [⟨.call (.rel disp), 5⟩] := by
+      cases fast <;> cases os <;> decide +kernel
+    have ran := relocated_key_call os fast base args argsPC live target
     simpa only [runRange, decoded, Option.map_some, Option.some.injEq, X86.run, List.foldl_cons,
       List.foldl_nil] using ran
-  have ready : RangeReady (x86Key os true) base auth 0x39 tested (acceleratedKeyInvokeCode os) := by
-    refine range_ready_of_events (invoke_decode os) (by cases os <;> decide +kernel) (by cases os <;> decide +kernel)
+  have ready : RangeReady (x86Key os fast) base auth 0x39 tested (profileKeyInvokeCode fast os) := by
+    refine range_ready_of_events (invoke_decode fast os) (by cases fast <;> cases os <;> decide +kernel) (by cases fast <;> cases os <;> decide +kernel)
       ?_ text ?_ ?_ ?_
-    · cases os <;> unfold acceleratedKeyInvokeCode <;> hmac_x86_known
-    · simp only [acceleratedKeyInvokeCode, rangeStates, rangeAddresses, List.map_cons, List.map_nil,
+    · cases fast <;> cases os <;> unfold profileKeyInvokeCode <;> hmac_x86_known
+    · simp only [profileKeyInvokeCode, rangeStates, rangeAddresses, List.map_cons, List.map_nil,
         first, second, profileBase, pc, midPC, argsPC, BitVec.add_assoc]
       rfl
-    · simp only [acceleratedKeyInvokeCode, rangeStates, first, second, List.mem_cons, List.not_mem_nil, or_false]
+    · simp only [profileKeyInvokeCode, rangeStates, first, second, List.mem_cons, List.not_mem_nil, or_false]
       rintro state (rfl | rfl | rfl) <;> exact ⟨live, direction⟩
     · intro event retired a seen p hit
       have events := And.intro retired seen
-      simp only [acceleratedKeyInvokeCode, rangeEvents, first, second, localAccesses, dataAccesses, operandAccess,
+      simp only [profileKeyInvokeCode, rangeEvents, first, second, localAccesses, dataAccesses, operandAccess,
         List.append_nil, List.nil_append, Option.getD_some, List.mem_cons, List.not_mem_nil, or_false, argsSP] at events
       rcases events with ⟨h | h | h, present⟩ <;> rw [h] at present
       · exact False.elim (List.not_mem_nil present)
@@ -112,26 +114,32 @@ theorem accelerated_key_invoke (os : System) (base : Val) (s tested : Cpu) (inpu
       · obtain rfl : a = ⟨true, tested.regs.get .rsp - 8#64, 8⟩ := List.mem_singleton.mp present
         exact word_rights auth true _ pushWrite p hit
   have localPath := profile_ready_range_executes _ _ _ _ _ _ profileBase loaded immutable ready
-  have ret : X86.run (acceleratedKeyInvokeCode os) tested = acceleratedSHAEnter os base tested := by
-    simp only [acceleratedKeyInvokeCode, X86.run, List.foldl_cons, List.foldl_nil, first, second]
+  have ret : X86.run (profileKeyInvokeCode fast os) tested = profileSHAEnter fast os base tested := by
+    simp only [profileKeyInvokeCode, X86.run, List.foldl_cons, List.foldl_nil, first, second]
     exact call
-  have events : rangeEvents (acceleratedKeyInvokeCode os) tested =
-      acceleratedKeyInvokeEvents os base (s.regs.get .rsp - 56#64) := by
-    simp only [acceleratedKeyInvokeEvents, staticEvents, acceleratedKeyInvokeCode, rangeEvents,
+  have events : rangeEvents (profileKeyInvokeCode fast os) tested =
+      profileKeyInvokeEvents fast os base (s.regs.get .rsp - 56#64) := by
+    simp only [profileKeyInvokeEvents, staticEvents, profileKeyInvokeCode, rangeEvents,
       rangeAddresses, first, second, localAccesses, dataAccesses, operandAccess, List.append_nil, List.nil_append,
       Option.getD_some, argsSP, sp, argsPC, midPC, pc, BitVec.ofNat_add, BitVec.add_assoc]
     rfl
   rw [ret, events] at localPath
   exact localPath
 
-theorem accelerated_sha_registers (os : System) (base : Val) (tested : Cpu) :
-    let call := acceleratedSHAEnter os base tested
+theorem profile_sha_registers (fast : Bool) (os : System) (base : Val) (tested : Cpu) :
+    let call := profileSHAEnter fast os base tested
     call.regs.get .rdi = tested.regs.get .rbx ∧ call.regs.get .rsi = tested.regs.get .rbp ∧
     call.regs.get .rsp = tested.regs.get .rsp - 8#64 ∧
     call.mem = tested.mem.writeSize .q (tested.regs.get .rsp - 8#64) (tested.rip + 11#64) := by
-  simp (config := {decide := true}) [acceleratedSHAEnter, acceleratedSHAArgs, relocatedKeyCall,
+  simp (config := {decide := true}) [profileSHAEnter, acceleratedSHAArgs, relocatedKeyCall,
     Cpu.push, Cpu.setRip, Cpu.setReg, Cpu.writeMem, Size.bytes, Value.writeView_q,
     Regs.get_set_same, Regs.get_set_ne, BitVec.add_assoc]
+
+abbrev acceleratedSHAEnter := profileSHAEnter true
+abbrev acceleratedKeyInvokeCode := profileKeyInvokeCode true
+abbrev acceleratedKeyInvokeEvents := profileKeyInvokeEvents true
+abbrev accelerated_key_invoke := profile_key_invoke true
+abbrev accelerated_sha_registers := profile_sha_registers true
 
 private theorem byteArray_getBang (xs : ByteArray) (j : Nat) : xs.get! j = xs[j]! := by
   rcases xs with ⟨bytes⟩
@@ -262,7 +270,7 @@ theorem accelerated_key_establish_sha (os : System) (base : Val) (s tested : Cpu
     stackAvailable := available
     limit := caller.lengthBound
     loaded := code
-    live := by simp [Cpu.stopped, acceleratedSHAEnter, acceleratedSHAArgs, relocatedKeyCall, Cpu.push,
+    live := by simp [Cpu.stopped, profileSHAEnter, acceleratedSHAArgs, relocatedKeyCall, Cpu.push,
       Cpu.setRip, Cpu.setReg, Cpu.writeMem, live]
     pc := rfl
     canonical := ?_

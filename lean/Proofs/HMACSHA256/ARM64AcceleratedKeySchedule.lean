@@ -32,25 +32,25 @@ structure AcceleratedKeyResult (s out : Crypto.ARM64.CallFrame.State) (input : B
   bytes : ∀ i : Fin 64, out.cpu.mem.read8 (s.cpu.readReg64 .x1 + BitVec.ofNat 64 i.val) =
     (hmacKey input)[i.val].toBitVec
 
-def AcceleratedKeyFrameResult (os : System) (base : Addr) (extent : Nat) (s out : Arm64.State) : Prop :=
-  ∀ p, (acceleratedKeyScope os base s extent).protected p →
-    ¬ (acceleratedKeyFrame s).Contains p → ¬ (keyOutput s).Contains p → out.mem.cells p = s.mem.cells p
+def ProfileKeyFrameResult (fast : Bool) (os : System) (base : Addr) (extent : Nat) (s out : Arm64.State) : Prop :=
+  ∀ p, (profileKeyScope fast os base s extent).protected p →
+    ¬ (profileKeyFrame fast s).Contains p → ¬ (keyOutput s).Contains p → out.mem.cells p = s.mem.cells p
 
-private theorem accelerated_key_frame_resume {os : System} {base : Addr} {extent : Nat}
+theorem profile_key_frame_resume {fast : Bool} {os : System} {base : Addr} {extent : Nat}
     {s serial out : Arm64.State}
-    (serialFrame : ∀ p, ¬ (acceleratedKeyFrame s).Contains p → ¬ (keyOutput s).Contains p →
+    (serialFrame : ∀ p, ¬ (profileKeyFrame fast s).Contains p → ¬ (keyOutput s).Contains p →
       serial.mem.cells p = s.mem.cells p)
-    (cells : SameCellsOn (acceleratedKeyScope os base s extent).protected serial.mem out.mem) :
-    AcceleratedKeyFrameResult os base extent s out := by
+    (cells : SameCellsOn (profileKeyScope fast os base s extent).protected serial.mem out.mem) :
+    ProfileKeyFrameResult fast os base extent s out := by
   intro p owned offStack offOut
   exact (cells p owned).symm.trans (serialFrame p offStack offOut)
 
-theorem AcceleratedKeyResult.resume {os : System} {base : Addr} {extent : Nat}
+theorem AcceleratedKeyResult.resume {fast : Bool} {os : System} {base : Addr} {extent : Nat}
     {s serial out : Crypto.ARM64.CallFrame.State} {input : ByteList} {authority : Authority}
     (result : AcceleratedKeyResult s serial input)
-    (caller : AcceleratedKeyCaller os base s.cpu input extent authority)
+    (caller : ProfileKeyCaller fast os base s.cpu input extent authority)
     (cpu : CPUProjection serial.cpu = CPUProjection out.cpu)
-    (cells : SameCellsOn (acceleratedKeyScope os base s.cpu extent).protected serial.cpu.mem out.cpu.mem)
+    (cells : SameCellsOn (profileKeyScope fast os base s.cpu extent).protected serial.cpu.mem out.cpu.mem)
     (fpcr : serial.fpcr = out.fpcr) : AcceleratedKeyResult s out input := by
   refine ⟨?_, ?_, ?_, ?_, fpcr.symm.trans result.fpcr, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · exact (congrArg Arm64.State.sp cpu).symm.trans result.stack
@@ -72,25 +72,28 @@ theorem AcceleratedKeyResult.resume {os : System} {base : Addr} {extent : Nat}
     rw [← agree]
     exact result.bytes i
 
-theorem accelerated_key_short_scheduled (os : System) (base : Addr)
+theorem profile_key_short_scheduled (fast : Bool) (os : System) (base : Addr)
     (s : Crypto.ARM64.CallFrame.State) (input : ByteList) (extent : Nat) (authority : Authority)
-    (caller : AcceleratedKeyCaller os base s.cpu input extent authority) (short : input.bytes.size ≤ 64)
-    (env : BorrowEnvironment (acceleratedKeyScope os base s.cpu extent) (fun _ => True)) (tick : Nat) :
+    (caller : ProfileKeyCaller fast os base s.cpu input extent authority) (short : input.bytes.size ≤ 64)
+    (env : BorrowEnvironment (profileKeyScope fast os base s.cpu extent) (fun _ => True)) (tick : Nat) :
     ∃ out : Crypto.ARM64.CallFrame.State, ∃ events,
-      RoutineScheduledSteps (programAt (armKey os true) base) env tick s.cpu events out.cpu ∧
+      RoutineScheduledSteps (programAt (armKey os fast) base) env tick s.cpu events out.cpu ∧
       events = acceleratedKeyShortTrace base s.cpu input ∧
-      (∀ e ∈ events, CallAccess (acceleratedKeyScope os base s.cpu extent) (observedAccessEvent e)) ∧
+      (∀ e ∈ events, CallAccess (profileKeyScope fast os base s.cpu extent) (observedAccessEvent e)) ∧
       events.length = 28 + 6 * (input.bytes.size / 8) + 5 * (input.bytes.size % 8) ∧
-      AcceleratedKeyResult s out input ∧ AcceleratedKeyFrameResult os base extent s.cpu out.cpu := by
+      AcceleratedKeyResult s out input ∧ ProfileKeyFrameResult fast os base extent s.cpu out.cpu := by
   obtain ⟨serial, events, run, steps, rfl, stack, pc, live, status, fpcr, platform, saved, bytes, frame⟩ :=
-    accelerated_key_short_first_return os base s input extent authority caller short
+    profile_key_short_first_return fast os base s input extent authority caller short
   have ready : AcceleratedKeyResult s serial input :=
     ⟨stack, pc, live, status, fpcr, congrArg Prod.fst platform,
       (fun r _ _ => congrArg (fun p => p.2.1.read r) platform),
       congrArg (fun p => p.2.2.1) platform, congrArg (fun p => p.2.2.2) platform, saved, bytes⟩
-  have owned := accelerated_key_short_owned os base s.cpu serial.cpu input extent authority caller short run
+  have owned := profile_key_short_owned fast os base s.cpu serial.cpu input extent authority caller short run
   obtain ⟨actual, scheduled, cpu, cells⟩ := run.schedule env owned live tick s.cpu rfl (fun _ _ => rfl)
-  exact ⟨⟨actual, serial.fpcr⟩, _, scheduled, rfl, owned, steps, ready.resume caller cpu cells rfl, accelerated_key_frame_resume frame cells⟩
+  exact ⟨⟨actual, serial.fpcr⟩, _, scheduled, rfl, owned, steps, ready.resume caller cpu cells rfl, profile_key_frame_resume frame cells⟩
+
+abbrev AcceleratedKeyFrameResult := ProfileKeyFrameResult true
+abbrev accelerated_key_short_scheduled := profile_key_short_scheduled true
 
 theorem accelerated_key_short_scheduled_pair (os : System) (base : Addr)
     (s t : Crypto.ARM64.CallFrame.State) (input other : ByteList) (extent otherExtent : Nat)
@@ -238,7 +241,7 @@ theorem accelerated_key_long_scheduled (os : System) (base : Addr)
   have frontLen : front.length = 15 := by simp only [front, List.length_append, prefixLen]; rfl
   exact ⟨tested, serialSHA, after.cpu, actualSHA, actualAfter, ⟨out, serial.fpcr⟩, shaEvents,
     stk, src, dst, pc, rfl, entry, observed, firstRun, frontLen, firstAccess, hashRun, hashAccess, lastRun, suffixLen, lastAccess,
-    serialResult.resume caller outCPU outCells rfl, accelerated_key_frame_resume frame outCells⟩
+    serialResult.resume caller outCPU outCells rfl, profile_key_frame_resume frame outCells⟩
 
 /-- The internal key helper's observations retain the linked SHA instruction
 labels, alongside the fetched local instruction and data addresses. -/

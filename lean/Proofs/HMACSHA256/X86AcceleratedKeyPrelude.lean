@@ -8,24 +8,31 @@ open X86 Crypto.X86_64 Crypto.Reference Crypto.Baseline
 open Crypto.ARM64.Imported (DataAccess caller_outside_delta caller_region_contains_offset)
 open KeyProfile
 
-def acceleratedKeyFrame (s : Cpu) : Region := stackRegion (s.regs.get .rsp) 200
+def profileKeyFrameBytes (fast : Bool) : Nat := if fast then 200 else 568
 
-def acceleratedSHAText (os : System) (base : Val) : Region :=
-  ⟨relocatedKeyTarget os true base, Crypto.X86_64.SHA.image.size⟩
+def profileKeySpillOffset (fast : Bool) : Nat := profileKeyFrameBytes fast - 48
 
-def acceleratedKeyText (os : System) (base : Val) : Region := ⟨base, (x86Key os true).image.size⟩
+theorem profileKeySpillFits (fast : Bool) :
+    profileKeySpillOffset fast + 48 ≤ profileKeyFrameBytes fast := by cases fast <;> decide
+
+def profileKeyFrame (fast : Bool) (s : Cpu) : Region := stackRegion (s.regs.get .rsp) (profileKeyFrameBytes fast)
+
+def profileSHAText (fast : Bool) (os : System) (base : Val) : Region :=
+  ⟨relocatedKeyTarget os fast base, if fast then Crypto.X86_64.SHA.image.size else Crypto.X86_64.image.size⟩
+
+def profileKeyText (fast : Bool) (os : System) (base : Val) : Region := ⟨base, (x86Key os fast).image.size⟩
 
 def acceleratedKeyModelBase (base : Val) : Val := base - BitVec.ofInt 64 key.offset
 
 theorem accelerated_key_model_base (base : Val) : routineAddress (acceleratedKeyModelBase base) key = base :=
   BitVec.sub_add_cancel _ _
 
-def acceleratedKeyScope (os : System) (base : Val) (s : Cpu) (extent : Nat) : BorrowScope where
-  shared p := (keyInput s extent).Contains p ∨ (acceleratedKeyText os base).Contains p ∨
-    (acceleratedSHAText os base).Contains p ∨ (keyReturn s).Contains p
-  exclusive p := (acceleratedKeyFrame s).Contains p ∨ (keyOutput s).Contains p
+def profileKeyScope (fast : Bool) (os : System) (base : Val) (s : Cpu) (extent : Nat) : BorrowScope where
+  shared p := (keyInput s extent).Contains p ∨ (profileKeyText fast os base).Contains p ∨
+    (profileSHAText fast os base).Contains p ∨ (keyReturn s).Contains p
+  exclusive p := (profileKeyFrame fast s).Contains p ∨ (keyOutput s).Contains p
 
-structure AcceleratedKeyCaller (os : System) (base : Val) (s : Cpu) (input : ByteList)
+structure ProfileKeyCaller (fast : Bool) (os : System) (base : Val) (s : Cpu) (input : ByteList)
     (extent : Nat) (authority : Authority) : Prop where
   layout : input.WellFormed
   accessible : input.size ≤ extent
@@ -35,83 +42,84 @@ structure AcceleratedKeyCaller (os : System) (base : Val) (s : Cpu) (input : Byt
   pc : s.rip = base
   live : s.ms = none
   direction : s.flags.df = false
-  available : 200 ≤ (s.regs.get .rsp).toNat
+  available : (profileKeyFrameBytes fast) ≤ (s.regs.get .rsp).toNat
   aligned : (s.regs.get .rsp).toNat % 16 = 8
   inputAligned : (s.regs.get .rdi).toNat % 8 = 0
   outputAligned : (s.regs.get .rsi).toNat % 8 = 0
   inputValid : (keyInput s extent).Valid
   outputValid : (keyOutput s).Valid
   returnValid : (keyReturn s).Valid
-  keyValid : (acceleratedKeyText os base).Valid
-  shaValid : (acceleratedSHAText os base).Valid
-  stackInput : (acceleratedKeyFrame s).Disjoint (keyInput s extent)
-  stackOutput : (acceleratedKeyFrame s).Disjoint (keyOutput s)
-  stackKey : (acceleratedKeyFrame s).Disjoint (acceleratedKeyText os base)
-  stackSHA : (acceleratedKeyFrame s).Disjoint (acceleratedSHAText os base)
+  keyValid : (profileKeyText fast os base).Valid
+  shaValid : (profileSHAText fast os base).Valid
+  stackInput : (profileKeyFrame fast s).Disjoint (keyInput s extent)
+  stackOutput : (profileKeyFrame fast s).Disjoint (keyOutput s)
+  stackKey : (profileKeyFrame fast s).Disjoint (profileKeyText fast os base)
+  stackSHA : (profileKeyFrame fast s).Disjoint (profileSHAText fast os base)
   outputInput : (keyOutput s).Disjoint (keyInput s extent)
-  outputKey : (keyOutput s).Disjoint (acceleratedKeyText os base)
-  outputSHA : (keyOutput s).Disjoint (acceleratedSHAText os base)
+  outputKey : (keyOutput s).Disjoint (profileKeyText fast os base)
+  outputSHA : (keyOutput s).Disjoint (profileSHAText fast os base)
   returnOutput : (keyReturn s).Disjoint (keyOutput s)
-  keyLoaded : (x86Key os true).Loaded base s.mem.read
-  shaBaseAligned : (relocatedKeyTarget os true base).toNat % 16 = 0
-  shaLoaded : Crypto.X86_64.SHA.ImageLoaded (relocatedKeyTarget os true base) s
-  keyExecute : ∀ p, (acceleratedKeyText os base).Contains p → canonical p = true ∧ authority.executable p
-  shaRead : ∀ p, (acceleratedSHAText os base).Contains p →
+  keyLoaded : (x86Key os fast).Loaded base s.mem.read
+  shaBaseAligned : (relocatedKeyTarget os fast base).toNat % 16 = 0
+  shaLoaded : if fast then Crypto.X86_64.SHA.ImageLoaded (relocatedKeyTarget os fast base) s
+    else Crypto.X86_64.ImageLoaded (relocatedKeyTarget os fast base) s.mem
+  keyExecute : ∀ p, (profileKeyText fast os base).Contains p → canonical p = true ∧ authority.executable p
+  shaRead : ∀ p, (profileSHAText fast os base).Contains p →
     canonical p = true ∧ authority.readable p
-  shaExecute : ∀ p, (acceleratedSHAText os base).Contains p →
+  shaExecute : ∀ p, (profileSHAText fast os base).Contains p →
     canonical p = true ∧ authority.executable p
   inputRead : ∀ p, (keyInput s extent).Contains p → canonical p = true ∧ authority.readable p
   outputWrite : ∀ p, (keyOutput s).Contains p → canonical p = true ∧ authority.writable p
-  stackRead : ∀ p, (acceleratedKeyFrame s).Contains p → canonical p = true ∧ authority.readable p
-  stackWrite : ∀ p, (acceleratedKeyFrame s).Contains p → canonical p = true ∧ authority.writable p
+  stackRead : ∀ p, (profileKeyFrame fast s).Contains p → canonical p = true ∧ authority.readable p
+  stackWrite : ∀ p, (profileKeyFrame fast s).Contains p → canonical p = true ∧ authority.writable p
   returnRead : ∀ p, (keyReturn s).Contains p → canonical p = true ∧ authority.readable p
   returnCanonical : canonical (s.mem.readSize .q (s.regs.get .rsp)) = true
 
-def acceleratedKeyAuthority (os : System) (base : Val) (s : Cpu) (extent : Nat) (original : Authority) : Authority :=
-  let scope := acceleratedKeyScope os base s extent
+def profileKeyAuthority (fast : Bool) (os : System) (base : Val) (s : Cpu) (extent : Nat) (original : Authority) : Authority :=
+  let scope := profileKeyScope fast os base s extent
   ⟨fun p => original.readable p ∧ scope.protected p,
    fun p => original.writable p ∧ scope.exclusive p,
    fun p => original.executable p ∧ scope.protected p⟩
 
-private theorem profile_size (os : System) : key.image.size = (x86Key os true).image.size := by
-  cases os <;> decide +kernel
+private theorem profile_size (fast : Bool) (os : System) : key.image.size = (x86Key os fast).image.size := by
+  cases fast <;> cases os <;> decide +kernel
 
-private theorem key_profile_base (os : System) (base : Val) :
-    routineAddress base (x86Key os true) = base := BitVec.add_zero _
+private theorem key_profile_base (fast : Bool) (os : System) (base : Val) :
+    routineAddress base (x86Key os fast) = base := BitVec.add_zero _
 
-private theorem setup_decode (os : System) : decodeRange (x86Key os true) 0xe 5 = decodeRange key 0xe 5 := by
-  cases os <;> decide +kernel
+private theorem setup_decode (fast : Bool) (os : System) : decodeRange (x86Key os fast) 0xe 5 = decodeRange key 0xe 5 := by
+  cases fast <;> cases os <;> decide +kernel
 
-private theorem test_decode (os : System) : decodeRange (x86Key os true) 0x21 3 = decodeRange key 0x21 3 := by
-  cases os <;> decide +kernel
+private theorem test_decode (fast : Bool) (os : System) : decodeRange (x86Key os fast) 0x21 3 = decodeRange key 0x21 3 := by
+  cases fast <;> cases os <;> decide +kernel
 
-private theorem prologue_decode (os : System) : decodeRange (x86Key os true) 0 7 = some (saveCode .key) := by
-  cases os <;> decide +kernel
+private theorem prologue_decode (fast : Bool) (os : System) : decodeRange (x86Key os fast) 0 7 = some (saveCode .key) := by
+  cases fast <;> cases os <;> decide +kernel
 
-private theorem zero_decode (os : System) : decodeAt (x86Key os true) 0x1e = some storeWord := by
-  cases os <;> decide +kernel
+private theorem zero_decode (fast : Bool) (os : System) : decodeAt (x86Key os fast) 0x1e = some storeWord := by
+  cases fast <;> cases os <;> decide +kernel
 
 set_option maxRecDepth 8192 in
 set_option maxHeartbeats 6500000 in
-theorem accelerated_key_preflight (os : System) (base : Val) (s : Cpu) (input : ByteList)
-    (extent : Nat) (authority : Authority) (caller : AcceleratedKeyCaller os base s input extent authority) :
-    let proofAuthority := acceleratedKeyAuthority os base s extent authority
+theorem profile_key_preflight (fast : Bool) (os : System) (base : Val) (s : Cpu) (input : ByteList)
+    (extent : Nat) (authority : Authority) (caller : ProfileKeyCaller fast os base s input extent authority) :
+    let proofAuthority := profileKeyAuthority fast os base s extent authority
     let modelBase := acceleratedKeyModelBase base
-    ∃ tested, ProfileRoutineSteps (x86Key os true) base proofAuthority s (keyFrontEvents modelBase s) tested ∧
-      (x86Key os true).Loaded base tested.mem.read ∧
+    ∃ tested, ProfileRoutineSteps (x86Key os fast) base proofAuthority s (keyFrontEvents modelBase s) tested ∧
+      (x86Key os fast).Loaded base tested.mem.read ∧
       tested.rip = (if 64 < input.bytes.size then base + 0x39#64 else base + 0x2b#64) ∧
       tested.regs.get .rsp = s.regs.get .rsp - 56#64 ∧
       tested.regs.get .rbx = s.regs.get .rdi ∧ tested.regs.get .rbp = s.regs.get .rsi ∧
       tested.regs.get .rcx = BitVec.ofNat 64 input.bytes.size ∧ tested.ms = none ∧ tested.flags.df = false ∧
       tested.regs.get .rax = 0 ∧ EncodedByteList (byteView tested.mem) (s.regs.get .rdi) input ∧
       (∀ i : Fin 64, tested.mem.read (s.regs.get .rsi + BitVec.ofNat 64 i.val) = 0#8) ∧
-      (∀ p, ¬ (regionSlice (acceleratedKeyFrame s) 152 48).Contains p → ¬(keyOutput s).Contains p →
+      (∀ p, ¬ (regionSlice (profileKeyFrame fast s) (profileKeySpillOffset fast) 48).Contains p → ¬(keyOutput s).Contains p →
         tested.mem.read p = s.mem.read p) ∧
       (∀ p, ¬(keyOutput s).Contains p → tested.mem.read p = (enteredFrame .key s).mem.read p) := by
   let modelBase := acceleratedKeyModelBase base
-  let proofAuthority := acceleratedKeyAuthority os base s extent authority
-  let work := acceleratedKeyFrame s
-  let saves := regionSlice work 152 48
+  let proofAuthority := profileKeyAuthority fast os base s extent authority
+  let work := profileKeyFrame fast s
+  let saves := regionSlice work (profileKeySpillOffset fast) 48
   let sp := s.regs.get .rsp
   let start := enteredFrame .key s
   let clear := keyClearState start
@@ -119,16 +127,19 @@ theorem accelerated_key_preflight (os : System) (base : Val) (s : Cpu) (input : 
   let tested := keyTestState cleared
   let count := BitVec.ofNat 64 input.bytes.size
   have countBound : input.bytes.size < 2 ^ 64 := by have := caller.lengthBound; omega
-  have valid : work.Valid := stackRegion_valid sp 200 caller.available
-  have savesFit : 152 + 48 ≤ work.bytes := by change 152 + 48 ≤ 200; decide
-  have savesValid := regionSlice_valid work 152 48 valid savesFit
+  have valid : work.Valid := stackRegion_valid sp (profileKeyFrameBytes fast) caller.available
+  have savesFit : (profileKeySpillOffset fast) + 48 ≤ work.bytes := profileKeySpillFits fast
+  have savesValid := regionSlice_valid work (profileKeySpillOffset fast) 48 valid savesFit
   have insideSaves (p : Val) (hit : saves.Contains p) : work.Contains p :=
-    regionSlice_inside work 152 48 valid savesFit p hit
-  have saveBase : saves.base = savedBase s := congrArg Region.base (stackRegion_slice sp 200 152 48 (by decide))
+    regionSlice_inside work (profileKeySpillOffset fast) 48 valid savesFit p hit
+  have saveBase : saves.base = savedBase s := by
+    cases fast
+    · exact congrArg Region.base (stackRegion_slice sp 568 520 48 (by decide))
+    · exact congrArg Region.base (stackRegion_slice sp 200 152 48 (by decide))
   have startSP : start.regs.get .rsp = sp - 56#64 := by rw [entered_frame_stack, HmacRoutine.locals, BitVec.sub_sub]; rfl
   have actual := accelerated_key_model_base base
-  have geom : routineAddress modelBase key = routineAddress base (x86Key os true) :=
-    actual.trans (key_profile_base os base).symm
+  have geom : routineAddress modelBase key = routineAddress base (x86Key os fast) :=
+    actual.trans (key_profile_base fast os base).symm
   have entryPC : s.rip = routineAddress modelBase key := caller.pc.trans actual.symm
   have startPC : start.rip = routineAddress modelBase key + 0xe#64 := by rw [entered_frame_pc, entryPC]; rfl
   have startLive := (entered_frame_live .key s).trans caller.live
@@ -148,24 +159,24 @@ theorem accelerated_key_preflight (os : System) (base : Val) (s : Cpu) (input : 
     rw [saveBase] at h
     rw [clearMem]
     exact frame_saved_outside .key s p h
-  have keyByte (i : Nat) (h : i < (x86Key os true).image.size) :
-      (acceleratedKeyText os base).Contains (base + BitVec.ofNat 64 i) :=
-    caller_region_contains_offset (acceleratedKeyText os base) caller.keyValid i h
+  have keyByte (i : Nat) (h : i < (x86Key os fast).image.size) :
+      (profileKeyText fast os base).Contains (base + BitVec.ofNat 64 i) :=
+    caller_region_contains_offset (profileKeyText fast os base) caller.keyValid i h
   have text : KeyCodeRights modelBase proofAuthority := by
     intro i hi
     rw [actual]
-    have hit := keyByte i (profile_size os ▸ hi)
+    have hit := keyByte i (profile_size fast os ▸ hi)
     exact ⟨(caller.keyExecute _ hit).1, (caller.keyExecute _ hit).2, .inl (.inr (.inl hit))⟩
-  have immutable (i : Nat) (hi : i < (x86Key os true).image.size) :
+  have immutable (i : Nat) (hi : i < (x86Key os fast).image.size) :
       ¬ proofAuthority.writable (base + BitVec.ofNat 64 i) := by
     intro writes
     have hit := keyByte i hi
     exact writes.2.elim (fun h => caller.stackKey _ ⟨h, hit⟩) (fun h => caller.outputKey _ ⟨h, hit⟩)
-  have codeFrame (i : Nat) (h : i < (x86Key os true).image.size) :
+  have codeFrame (i : Nat) (h : i < (x86Key os fast).image.size) :
       64 ≤ (base + BitVec.ofNat 64 i - clear.regs.get .rdi).toNat := by
     rw [dst]
     exact caller_outside_delta _ caller.outputValid _ (fun hit => caller.outputKey _ ⟨hit, keyByte i h⟩)
-  have clearCode : (x86Key os true).Loaded base clear.mem.read := by
+  have clearCode : (x86Key os fast).Loaded base clear.mem.read := by
     intro i h
     exact (entryKeeps _ (fun hit => caller.stackKey _ ⟨insideSaves _ hit, keyByte i h⟩)).trans (caller.keyLoaded i h)
   obtain ⟨endClear, clearedLive, zeros, clearPreserves⟩ := clear_key_block clear running forward clearCount clearZero
@@ -197,7 +208,7 @@ theorem accelerated_key_preflight (os : System) (base : Val) (s : Cpu) (input : 
     split <;> rw [BitVec.add_assoc] <;> rfl
   have testRegs (r : GPR) (other : r ≠ .rcx) : tested.regs.get r = cleared.regs.get r :=
     Regs.get_set_ne _ _ _ _ other.symm
-  have testCode : (x86Key os true).Loaded base tested.mem.read := by
+  have testCode : (x86Key os fast).Loaded base tested.mem.read := by
     intro i h
     exact (clearPreserves _ (codeFrame i h)).trans (clearCode i h)
   have baseRead (off : Nat) (fits : off + 8 ≤ extent) (j : Nat) (hj : j < 8) :
@@ -223,31 +234,31 @@ theorem accelerated_key_preflight (os : System) (base : Val) (s : Cpu) (input : 
     rw [srcPtr]
     exact baseRead 16 (by have := caller.layout.1; have := caller.layout.2.2.1; have := caller.accessible; omega)
   have proReady := frame_prologue_ready .key modelBase proofAuthority s entryPC caller.live caller.direction text saveWrite
-  have pro := profile_ready_range_executes _ _ _ _ _ _ (key_profile_base os base) caller.keyLoaded immutable
-    (proReady.rebind geom (profile_size os) (prologue_decode os))
+  have pro := profile_ready_range_executes _ _ _ _ _ _ (key_profile_base fast os base) caller.keyLoaded immutable
+    (proReady.rebind geom (profile_size fast os) (prologue_decode fast os))
   have entered : X86.run (saveCode .key) s = start := by
     have run := enter_frame .key s caller.live
     simpa only [runRange, prologue_decoded, Option.map_some, Option.some.injEq] using run
   rw [entered] at pro
   have setupReady := key_clear_setup_ready start startPC startLive startDF text
-  have setupDecoder : decodeRange (x86Key os true) 0xe 5 = some ((decodeRange key 0xe 5).getD []) := by
+  have setupDecoder : decodeRange (x86Key os fast) 0xe 5 = some ((decodeRange key 0xe 5).getD []) := by
     rw [setup_decode, key_clear_setup_decoded, Option.getD_some]
-  have stage := profile_ready_range_executes _ _ _ _ _ _ (key_profile_base os base) (pro.keeps_code caller.keyLoaded immutable)
-    immutable (setupReady.rebind geom (profile_size os) setupDecoder)
+  have stage := profile_ready_range_executes _ _ _ _ _ _ (key_profile_base fast os base) (pro.keeps_code caller.keyLoaded immutable)
+    immutable (setupReady.rebind geom (profile_size fast os) setupDecoder)
   have setUp : X86.run ((decodeRange key 0xe 5).getD []) start = clear := by
     have run := key_clear_setup start startLive
     simpa only [runRange, key_clear_setup_decoded, Option.getD_some, Option.map_some, Option.some.injEq] using run
   rw [setUp] at stage
-  have zero := profile_clear_fetched_observes clear (zero_decode os)
+  have zero := profile_clear_fetched_observes clear (zero_decode fast os)
     (by rw [← profile_size]; decide +kernel) (clearPC.trans (by rw [actual])) clearCode immutable
     (by rw [clearPC]; exact fetch_rights text (by decide +kernel : 0x1e + 3 ≤ key.image.size))
     running forward clearCount clearZero (by rw [dst]; exact blockWrite)
   have testReady := key_length_ready cleared clearedPC clearedLive clearedDF text countRead
-  have testDecoder : decodeRange (x86Key os true) 0x21 3 = some ((decodeRange key 0x21 3).getD []) := by
+  have testDecoder : decodeRange (x86Key os fast) 0x21 3 = some ((decodeRange key 0x21 3).getD []) := by
     rw [test_decode, key_length_decoded, Option.getD_some]
   have throughClear := pro.append (stage.append zero)
-  have lengthTest := profile_ready_range_executes _ _ _ _ _ _ (key_profile_base os base)
-    (throughClear.keeps_code caller.keyLoaded immutable) immutable (testReady.rebind geom (profile_size os) testDecoder)
+  have lengthTest := profile_ready_range_executes _ _ _ _ _ _ (key_profile_base fast os base)
+    (throughClear.keeps_code caller.keyLoaded immutable) immutable (testReady.rebind geom (profile_size fast os) testDecoder)
   have lengthRun : X86.run ((decodeRange key 0x21 3).getD []) cleared = tested := by
     simpa only [runRange, key_length_decoded, Option.getD_some, Option.map_some, Option.some.injEq] using testedRun
   rw [lengthRun] at lengthTest
@@ -278,5 +289,13 @@ theorem accelerated_key_preflight (os : System) (base : Val) (s : Cpu) (input : 
     exact (cleaned p offOut).trans (entryKeeps p offSave)
   · intro p offOut
     exact (cleaned p offOut).trans (congrArg (fun m : Mem => m.read p) clearMem)
+
+abbrev acceleratedKeyFrame := profileKeyFrame true
+abbrev acceleratedSHAText := profileSHAText true
+abbrev acceleratedKeyText := profileKeyText true
+abbrev acceleratedKeyScope := profileKeyScope true
+abbrev AcceleratedKeyCaller := ProfileKeyCaller true
+abbrev acceleratedKeyAuthority := profileKeyAuthority true
+abbrev accelerated_key_preflight := profile_key_preflight true
 
 end Crypto.HMACSHA256.X86_64

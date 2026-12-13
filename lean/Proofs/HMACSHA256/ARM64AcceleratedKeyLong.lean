@@ -103,7 +103,7 @@ theorem accelerated_key_long_first_return (os : System) (keyBase : Addr)
   have sp : after.cpu.sp = tested.sp := result.stack
   have aligned : after.cpu.spAligned = true := by
     rw [show after.cpu.spAligned = (after.cpu.sp &&& 15#64 == 0#64) from rfl, sp, stk]
-    have low : 96 ≤ s.cpu.sp.toNat := by have := caller.available; omega
+    have low : 96 ≤ s.cpu.sp.toNat := by have available : 224 ≤ s.cpu.sp.toNat := caller.available; omega
     have masked : (s.cpu.sp - 96#64) &&& 15#64 = 0#64 :=
       stack_mask _ (stackRegion_aligned _ 96 caller.aligned (by decide) low)
     rw [masked]

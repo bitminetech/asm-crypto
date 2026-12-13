@@ -8,13 +8,13 @@ open X86 Crypto.X86_64 Crypto.Reference Crypto.Baseline
 open Crypto.ARM64.Imported (caller_region_contains_offset)
 open KeyProfile
 
-private theorem accelerated_scope_proof (os : System) (base : Val) (s : Cpu) (extent : Nat) (auth : Authority) :
-    ScopedAuthority (acceleratedKeyScope os base s extent) (acceleratedKeyAuthority os base s extent auth) :=
+theorem profile_scope_proof (fast : Bool) (os : System) (base : Val) (s : Cpu) (extent : Nat) (auth : Authority) :
+    ScopedAuthority (profileKeyScope fast os base s extent) (profileKeyAuthority fast os base s extent auth) :=
   ⟨fun _ h => h.2, fun _ h => h.2, fun _ h => h.2⟩
 
-private theorem replace_self (s : Cpu) : {s with mem := s.mem} = s := by cases s; rfl
+theorem replace_self (s : Cpu) : {s with mem := s.mem} = s := by cases s; rfl
 
-structure AcceleratedKeyResult (s out : Cpu) (input : ByteList) (scope : BorrowScope) : Prop where
+structure ProfileKeyResult (fast : Bool) (s out : Cpu) (input : ByteList) (scope : BorrowScope) : Prop where
   stack : out.regs.get .rsp = s.regs.get .rsp + 8#64
   returnPC : out.rip = s.mem.readSize .q (s.regs.get .rsp)
   live : out.ms = none
@@ -22,34 +22,37 @@ structure AcceleratedKeyResult (s out : Cpu) (input : ByteList) (scope : BorrowS
   status : out.regs.get .rax = 0
   saved : ∀ i : Fin 6, out.regs.get (savedReg i) = s.regs.get (savedReg i)
   bytes : ∀ i : Fin 64, out.mem.read (s.regs.get .rsi + BitVec.ofNat 64 i.val) = (hmacKey input)[i.val].toBitVec
-  frame : ∀ p, scope.protected p → ¬ (acceleratedKeyFrame s).Contains p → ¬ (keyOutput s).Contains p →
+  frame : ∀ p, scope.protected p → ¬ (profileKeyFrame fast s).Contains p → ¬ (keyOutput s).Contains p →
     out.mem.read p = s.mem.read p
 
-private theorem key_block_owned (os : System) (base : Val) (s : Cpu) (extent : Nat)
+theorem profile_key_block_owned (fast : Bool) (os : System) (base : Val) (s : Cpu) (extent : Nat)
     (valid : (keyOutput s).Valid) (i : Fin 64) :
-    (acceleratedKeyScope os base s extent).protected (s.regs.get .rsi + BitVec.ofNat 64 i.val) :=
+    (profileKeyScope fast os base s extent).protected (s.regs.get .rsi + BitVec.ofNat 64 i.val) :=
   .inr (.inr (caller_region_contains_offset (keyOutput s) valid i.val i.isLt))
 
-theorem accelerated_key_short_scheduled (os : System) (base : Val) (s : Cpu) (input : ByteList) (extent : Nat)
-    (auth : Authority) (entry : AcceleratedKeyCaller os base s input extent auth)
-    (short : input.bytes.size ≤ 64) (env : Environment (acceleratedKeyScope os base s extent)) (tick : Nat) :
-    ∃ out, ProfileScheduledSteps (x86Key os true) base (acceleratedKeyAuthority os base s extent auth)
+theorem profile_key_short_scheduled (fast : Bool) (os : System) (base : Val) (s : Cpu) (input : ByteList) (extent : Nat)
+    (auth : Authority) (entry : ProfileKeyCaller fast os base s input extent auth)
+    (short : input.bytes.size ≤ 64) (env : Environment (profileKeyScope fast os base s extent)) (tick : Nat) :
+    ∃ out, ProfileScheduledSteps (x86Key os fast) base (profileKeyAuthority fast os base s extent auth)
       env tick s (acceleratedKeyShortEvents base s input) out ∧
       (∀ e ∈ acceleratedKeyShortEvents base s input,
-        CallAccess (acceleratedKeyScope os base s extent) (ReportedAccess e.1 e.2.1 e.2.2)) ∧
-      AcceleratedKeyResult s out input (acceleratedKeyScope os base s extent) ∧ platformState out = platformState s := by
+        CallAccess (profileKeyScope fast os base s extent) (ReportedAccess e.1 e.2.1 e.2.2)) ∧
+      ProfileKeyResult fast s out input (profileKeyScope fast os base s extent) ∧ platformState out = platformState s := by
   obtain ⟨serial, run, stack, pc, live, df, status, saved, bytes, frame⟩ :=
-    accelerated_key_short_first_return os base s input extent auth entry short
-  have owned := run.borrowed_accesses (accelerated_scope_proof os base s extent auth)
+    profile_key_short_first_return fast os base s input extent auth entry short
+  have owned := run.borrowed_accesses (profile_scope_proof fast os base s extent auth)
   obtain ⟨memory, schedule, same⟩ := run.schedule env owned tick s.mem (KeepsBorrowed.refl _ _)
-  have scheduled : ProfileScheduledSteps (x86Key os true) base (acceleratedKeyAuthority os base s extent auth)
+  have scheduled : ProfileScheduledSteps (x86Key os fast) base (profileKeyAuthority fast os base s extent auth)
       env tick s (acceleratedKeyShortEvents base s input) {serial with mem := memory} :=
-    Eq.mp (congrArg (fun start => ProfileScheduledSteps (x86Key os true) base
-      (acceleratedKeyAuthority os base s extent auth) env tick start
+    Eq.mp (congrArg (fun start => ProfileScheduledSteps (x86Key os fast) base
+      (profileKeyAuthority fast os base s extent auth) env tick start
       (acceleratedKeyShortEvents base s input) {serial with mem := memory}) (replace_self s)) schedule
   exact ⟨{serial with mem := memory}, scheduled, owned, ⟨stack, pc, live, df, status, saved,
-    (fun i => (same _ (key_block_owned os base s extent entry.outputValid i)).trans (bytes i)),
+    (fun i => (same _ (profile_key_block_owned fast os base s extent entry.outputValid i)).trans (bytes i)),
     (fun p protectedCell offStack offOut => (same p protectedCell).trans (frame p offStack offOut))⟩, run.platform⟩
+
+abbrev AcceleratedKeyResult := ProfileKeyResult true
+abbrev accelerated_key_short_scheduled := profile_key_short_scheduled true
 
 def acceleratedSHAEnvironment {scope : BorrowScope} (env : Environment scope) :
     Crypto.X86_64.SHA.Environment scope.protected where
@@ -135,7 +138,7 @@ theorem accelerated_key_long_scheduled (os : System) (base : Val) (s : Cpu) (inp
   let target := relocatedKeyTarget os true base
   let call := acceleratedSHAEnter os base tested
   let outer := acceleratedKeyScope os base s extent
-  have scopeProof := accelerated_scope_proof os base s extent auth
+  have scopeProof := profile_scope_proof true os base s extent auth
   have beforeOwned := before.borrowed_accesses scopeProof
   have afterOwned := following.borrowed_accesses scopeProof
   obtain ⟨startMemory, scheduledFront, preservedFront⟩ :=
@@ -189,7 +192,7 @@ theorem accelerated_key_long_scheduled (os : System) (base : Val) (s : Cpu) (inp
   exact ⟨tested, call, after, {call with mem := startMemory}, afterActual, {serial with mem := memory}, shaEvents,
     pc, sp, src, dst, rfl, callee, observed, tape, result, frontActual, beforeOwned, hash, hashOwned,
     epilogueActual, afterOwned, ⟨outSP, outIP, live, df, status, saved,
-      (fun i => (preserved _ (key_block_owned os base s extent entry.outputValid i)).trans (bytes i)),
+      (fun i => (preserved _ (profile_key_block_owned true os base s extent entry.outputValid i)).trans (bytes i)),
       (fun p protectedCell offStack offOut => (preserved p protectedCell).trans (frame p offStack offOut))⟩, platform⟩
 
 end Crypto.HMACSHA256.X86_64

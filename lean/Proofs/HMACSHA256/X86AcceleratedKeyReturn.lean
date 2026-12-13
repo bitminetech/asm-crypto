@@ -6,47 +6,50 @@ open X86 Crypto.X86_64 Crypto.Reference Crypto.Baseline
 open Crypto.ARM64.Imported (caller_region_contains_offset)
 open KeyProfile
 
-private theorem return_decode (os : System) :
-    decodeRange (x86Key os true) 0x44 8 = some (returnCode 8 4) := by cases os <;> decide +kernel
+private theorem return_decode (fast : Bool) (os : System) :
+    decodeRange (x86Key os fast) 0x44 8 = some (returnCode 8 4) := by cases fast <;> cases os <;> decide +kernel
 
 set_option maxRecDepth 8192 in
 set_option maxHeartbeats 5200000 in
-theorem accelerated_key_return (os : System) (base : Val) (s after : Cpu) (input : ByteList)
-    (extent : Nat) (authority : Authority) (caller : AcceleratedKeyCaller os base s input extent authority)
+theorem profile_key_return (fast : Bool) (os : System) (base : Val) (s after : Cpu) (input : ByteList)
+    (extent : Nat) (authority : Authority) (caller : ProfileKeyCaller fast os base s input extent authority)
     (afterPC : after.rip = base + 0x44#64) (afterSP : after.regs.get .rsp = s.regs.get .rsp - 56#64)
     (live : after.ms = none) (direction : after.flags.df = false) (status : after.regs.get .rax = 0)
-    (loaded : (x86Key os true).Loaded base after.mem.read)
-    (saved : ∀ p, (regionSlice (acceleratedKeyFrame s) 152 48).Contains p →
+    (loaded : (x86Key os fast).Loaded base after.mem.read)
+    (saved : ∀ p, (regionSlice (profileKeyFrame fast s) (profileKeySpillOffset fast) 48).Contains p →
       after.mem.read p = (enteredFrame .key s).mem.read p)
-    (keep : ∀ p, ¬ (acceleratedKeyFrame s).Contains p → ¬ (keyOutput s).Contains p →
+    (keep : ∀ p, ¬ (profileKeyFrame fast s).Contains p → ¬ (keyOutput s).Contains p →
       after.mem.read p = s.mem.read p) :
-    ∃ out, ProfileRoutineSteps (x86Key os true) base (acceleratedKeyAuthority os base s extent authority)
+    ∃ out, ProfileRoutineSteps (x86Key os fast) base (profileKeyAuthority fast os base s extent authority)
       after (frameReturnEvents .key (base + 0x44#64) (s.regs.get .rsp - 56#64)) out ∧
       out.regs.get .rsp = s.regs.get .rsp + 8#64 ∧ out.rip = s.mem.readSize .q (s.regs.get .rsp) ∧
       out.ms = none ∧ out.flags.df = s.flags.df ∧ out.regs.get .rax = 0 ∧
       (∀ i : Fin 6, out.regs.get (savedReg i) = s.regs.get (savedReg i)) ∧ out.mem = after.mem := by
-  let work := acceleratedKeyFrame s
-  let saves := regionSlice work 152 48
-  let auth := acceleratedKeyAuthority os base s extent authority
+  let work := profileKeyFrame fast s
+  let saves := regionSlice work (profileKeySpillOffset fast) 48
+  let auth := profileKeyAuthority fast os base s extent authority
   let sp := s.regs.get .rsp
   let model := acceleratedKeyModelBase base
   have actual := accelerated_key_model_base base
-  have sizeEq : key.image.size = (x86Key os true).image.size := by cases os <;> decide +kernel
-  have profileBase : routineAddress base (x86Key os true) = base := BitVec.add_zero _
-  have geometry : routineAddress model key = routineAddress base (x86Key os true) := actual.trans profileBase.symm
-  have valid : work.Valid := stackRegion_valid sp 200 caller.available
-  have savesFit : 152 + 48 ≤ work.bytes := by change 152 + 48 ≤ 200; decide
-  have savesValid := regionSlice_valid work 152 48 valid savesFit
-  have saveBase : saves.base = savedBase s := congrArg Region.base (stackRegion_slice sp 200 152 48 (by decide))
-  have keyByte (i : Nat) (h : i < (x86Key os true).image.size) :
-      (acceleratedKeyText os base).Contains (base + BitVec.ofNat 64 i) :=
+  have sizeEq : key.image.size = (x86Key os fast).image.size := by cases fast <;> cases os <;> decide +kernel
+  have profileBase : routineAddress base (x86Key os fast) = base := BitVec.add_zero _
+  have geometry : routineAddress model key = routineAddress base (x86Key os fast) := actual.trans profileBase.symm
+  have valid : work.Valid := stackRegion_valid sp (profileKeyFrameBytes fast) caller.available
+  have savesFit : (profileKeySpillOffset fast) + 48 ≤ work.bytes := profileKeySpillFits fast
+  have savesValid := regionSlice_valid work (profileKeySpillOffset fast) 48 valid savesFit
+  have saveBase : saves.base = savedBase s := by
+    cases fast
+    · exact congrArg Region.base (stackRegion_slice sp 568 520 48 (by decide))
+    · exact congrArg Region.base (stackRegion_slice sp 200 152 48 (by decide))
+  have keyByte (i : Nat) (h : i < (x86Key os fast).image.size) :
+      (profileKeyText fast os base).Contains (base + BitVec.ofNat 64 i) :=
     caller_region_contains_offset _ caller.keyValid i h
   have text : KeyCodeRights model auth := by
     intro i hi
     rw [actual]
     have hit := keyByte i (sizeEq ▸ hi)
     exact ⟨(caller.keyExecute _ hit).1, (caller.keyExecute _ hit).2, .inl (.inr (.inl hit))⟩
-  have immutable (i : Nat) (hi : i < (x86Key os true).image.size) :
+  have immutable (i : Nat) (hi : i < (x86Key os fast).image.size) :
       ¬ auth.writable (base + BitVec.ofNat 64 i) := by
     intro writes
     have hit := keyByte i hi
@@ -60,8 +63,8 @@ theorem accelerated_key_return (os : System) (base : Val) (s after : Cpu) (input
     have hit := caller_region_contains_offset (keyReturn s) caller.returnValid i hi
     have off : ¬ work.Contains p := by
       intro held
-      have bound := frame_base_end sp 200 caller.available
-      change (sp - 200#64).toNat ≤ p.toNat ∧ p.toNat < (sp - 200#64).toNat + 200 at held
+      have bound := frame_base_end sp (profileKeyFrameBytes fast) caller.available
+      change (sp - BitVec.ofNat 64 (profileKeyFrameBytes fast)).toNat ≤ p.toNat ∧ p.toNat < (sp - BitVec.ofNat 64 (profileKeyFrameBytes fast)).toNat + (profileKeyFrameBytes fast) at held
       change sp.toNat ≤ p.toNat ∧ p.toNat < sp.toNat + 8 at hit
       omega
     exact keep p off (fun other => caller.returnOutput _ ⟨hit, other⟩)
@@ -85,7 +88,7 @@ theorem accelerated_key_return (os : System) (base : Val) (s after : Cpu) (input
       auth.readable (after.regs.get .rsp + 8#64 + BitVec.ofNat 64 j) := by
     rw [atSave]
     by_cases inFrame : j < 48
-    · have hit := regionSlice_inside work 152 48 valid savesFit (savedBase s + BitVec.ofNat 64 j) (by
+    · have hit := regionSlice_inside work (profileKeySpillOffset fast) 48 valid savesFit (savedBase s + BitVec.ofNat 64 j) (by
         rw [← saveBase]
         exact caller_region_contains_offset saves savesValid j inFrame)
       exact ⟨(caller.stackRead _ hit).1, (caller.stackRead _ hit).2, .inr (.inl hit)⟩
@@ -103,7 +106,7 @@ theorem accelerated_key_return (os : System) (base : Val) (s after : Cpu) (input
   have pc : after.rip = routineAddress model key + 0x44#64 := by rw [actual]; exact afterPC
   have ready := frame_epilogue_ready .key model auth after pc live direction text readRestored
   have steps := profile_ready_range_executes _ _ _ _ _ _ profileBase loaded immutable
-    (ready.rebind geometry sizeEq (return_decode os))
+    (ready.rebind geometry sizeEq (return_decode fast os))
   have value : X86.run (returnCode 8 4) after = out := by
     simpa only [runRange, key_return_decoded, Option.map_some, Option.some.injEq] using epilogue
   change ProfileRoutineSteps _ _ _ _ (rangeEvents (returnCode 8 4) after) (X86.run (returnCode 8 4) after) at steps
@@ -122,5 +125,7 @@ theorem accelerated_key_return (os : System) (base : Val) (s after : Cpu) (input
     rfl
   · intro i
     exact (restored_register after 8#64 4 i).trans (savedValues i)
+
+abbrev accelerated_key_return := profile_key_return true
 
 end Crypto.HMACSHA256.X86_64

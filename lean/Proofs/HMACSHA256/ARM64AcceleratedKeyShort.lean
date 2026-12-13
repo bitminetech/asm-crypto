@@ -5,24 +5,24 @@ namespace Crypto.HMACSHA256.ARM64
 open Crypto.ARM64.Imported Crypto.Reference Crypto.Baseline
 open KeyProfile
 
-private theorem profile_compatible (os : System) : CopyCompatible .key (armKey os true) := by
-  constructor <;> intro wide <;> cases wide <;> cases os <;> decide +kernel
+private theorem profile_compatible (fast : Bool) (os : System) : CopyCompatible .key (armKey os fast) := by
+  constructor <;> intro wide <;> cases wide <;> cases fast <;> cases os <;> decide +kernel
 
-private theorem short_guard_decode (os : System) :
-    decodeRange (armKey os true) 0x2c 3 = decodeRange key 0x2c 3 := by
-  cases os <;> decide +kernel
+private theorem short_guard_decode (fast : Bool) (os : System) :
+    decodeRange (armKey os fast) 0x2c 3 = decodeRange key 0x2c 3 := by
+  cases fast <;> cases os <;> decide +kernel
 
-private theorem short_setup_decode (os : System) :
-    decodeRange (armKey os true) 0x38 2 = decodeRange key 0x38 2 := by
-  cases os <;> decide +kernel
+private theorem short_setup_decode (fast : Bool) (os : System) :
+    decodeRange (armKey os fast) 0x38 2 = decodeRange key 0x38 2 := by
+  cases fast <;> cases os <;> decide +kernel
 
-private theorem short_jump_decode (os : System) :
-    decodeRange (armKey os true) 0x6c 2 = decodeRange key 0x6c 2 := by
-  cases os <;> decide +kernel
+private theorem short_jump_decode (fast : Bool) (os : System) :
+    decodeRange (armKey os fast) 0x6c 2 = decodeRange key 0x6c 2 := by
+  cases fast <;> cases os <;> decide +kernel
 
-private theorem short_return_decode (os : System) :
-    decodeRange (armKey os true) 0x78 7 = decodeRange key 0x78 7 := by
-  cases os <;> decide +kernel
+private theorem short_return_decode (fast : Bool) (os : System) :
+    decodeRange (armKey os fast) 0x78 7 = decodeRange key 0x78 7 := by
+  cases fast <;> cases os <;> decide +kernel
 
 def acceleratedKeyShortTrace (keyBase : Addr) (s : Arm64.State) (input : ByteList) :
     List InstructionObservation :=
@@ -32,11 +32,11 @@ def acceleratedKeyShortTrace (keyBase : Addr) (s : Arm64.State) (input : ByteLis
 
 set_option maxRecDepth 8192 in
 set_option maxHeartbeats 4500000 in
-theorem accelerated_key_short_first_return (os : System) (keyBase : Addr)
+theorem profile_key_short_first_return (fast : Bool) (os : System) (keyBase : Addr)
     (s : Crypto.ARM64.CallFrame.State) (input : ByteList) (extent : Nat) (authority : Authority)
-    (caller : AcceleratedKeyCaller os keyBase s.cpu input extent authority) (short : input.bytes.size ≤ 64) :
+    (caller : ProfileKeyCaller fast os keyBase s.cpu input extent authority) (short : input.bytes.size ≤ 64) :
     ∃ out : Crypto.ARM64.CallFrame.State, ∃ events,
-      RoutineLocalSteps (programAt (armKey os true) keyBase) s.cpu events out.cpu ∧
+      RoutineLocalSteps (programAt (armKey os fast) keyBase) s.cpu events out.cpu ∧
       events.length = 28 + 6 * (input.bytes.size / 8) + 5 * (input.bytes.size % 8) ∧
       events = acceleratedKeyShortTrace keyBase s.cpu input ∧
       out.cpu.sp = s.cpu.sp ∧ out.cpu.pc = s.cpu.readReg64 .lr ∧ out.cpu.status = .Running ∧
@@ -44,9 +44,9 @@ theorem accelerated_key_short_first_return (os : System) (keyBase : Addr)
       (∀ i : Fin 12, out.cpu.readReg64 (savedRegister i.val) = s.cpu.readReg64 (savedRegister i.val)) ∧
       (∀ i : Fin 64, out.cpu.mem.read8 (s.cpu.readReg64 .x1 + BitVec.ofNat 64 i.val) =
         (hmacKey input)[i.val].toBitVec) ∧
-      (∀ p, ¬ (acceleratedKeyFrame s.cpu).Contains p → ¬ (keyOutput s.cpu).Contains p →
+      (∀ p, ¬ (profileKeyFrame fast s.cpu).Contains p → ¬ (keyOutput s.cpu).Contains p →
         out.cpu.mem.cells p = s.cpu.mem.cells p) := by
-  obtain ⟨cleared, _, first, firstLength, firstTrace, ready⟩ := accelerated_key_clear os keyBase s.cpu input extent authority caller
+  obtain ⟨cleared, _, first, firstLength, firstTrace, ready⟩ := profile_key_clear fast os keyBase s.cpu input extent authority caller
   let imageBase := acceleratedKeyModelBase keyBase
   have actualBase : routineAddress imageBase key = keyBase := accelerated_key_model_base keyBase
   have extentFits : input.offset + input.bytes.size ≤ extent := by
@@ -74,12 +74,12 @@ theorem accelerated_key_short_first_return (os : System) (keyBase : Addr)
       (fun h => caller.outputInput _ ⟨h, inside⟩)
     exact short.trans out
   have bodyPC : cleared.pc = routineAddress imageBase key + 0x2c#64 := by rw [actualBase]; exact ready.pc
-  have loaded : (programAt (armKey os true) (routineAddress imageBase key)).CodeLoaded cleared.mem := by
+  have loaded : (programAt (armKey os fast) (routineAddress imageBase key)).CodeLoaded cleared.mem := by
     rw [actualBase]
     exact ready.loaded
   obtain ⟨copied, motion, bodyLength, pc, live, status, bytes, kept, nv, nonMem⟩ :=
-    short_key_after_clear_routine imageBase (armKey os true) (profile_compatible os)
-      (short_guard_decode os) (short_setup_decode os) (short_jump_decode os) cleared input bodyPC loaded ready.live short
+    short_key_after_clear_routine imageBase (armKey os fast) (profile_compatible fast os)
+      (short_guard_decode fast os) (short_setup_decode fast os) (short_jump_decode fast os) cleared input bodyPC loaded ready.live short
       ready.encoding.count ready.encoding.offset (readable 16 8 header) (readable 8 8 (by omega))
       (fun i hi => ready.encoding.bytes ⟨i, hi⟩) (fun i _ => ready.zero i) apart
       (fun w i hi => readable (input.offset + i) (copyWidth w).bytes (by omega))
@@ -93,12 +93,12 @@ theorem accelerated_key_short_first_return (os : System) (keyBase : Addr)
   have sp : copied.sp = cleared.sp := by
     have h := congrArg Arm64.State.sp nonMem
     exact h
-  let save := regionSlice (acceleratedKeyFrame s.cpu) 128 96
-  have workValid : (acceleratedKeyFrame s.cpu).Valid := stackRegion_valid _ _ caller.available
-  have fits : 128 + 96 ≤ (acceleratedKeyFrame s.cpu).bytes := by change 128 + 96 ≤ 224; decide
+  let save := regionSlice (profileKeyFrame fast s.cpu) (profileKeySpillOffset fast) 96
+  have workValid : (profileKeyFrame fast s.cpu).Valid := stackRegion_valid _ _ caller.available
+  have fits : profileKeySpillOffset fast + 96 ≤ (profileKeyFrame fast s.cpu).bytes := (profileKeySpillEnd fast).le
   have saveBase : save.base = cleared.sp := by
     rw [ready.stack]
-    exact congrArg Region.base (stackRegion_slice s.cpu.sp 224 128 96 (by decide))
+    exact profileKeySpillBase fast s.cpu
   have saveValid : save.Valid := regionSlice_valid _ _ _ workValid fits
   have saveOutside (p : Addr) (hit : save.Contains p) : ¬ (keyOutput s.cpu).Contains p := fun h =>
     caller.stackOutput p ⟨regionSlice_inside _ _ _ workValid fits p hit, h⟩
@@ -120,7 +120,9 @@ theorem accelerated_key_short_first_return (os : System) (keyBase : Addr)
         exact writeWords_word _ _ _ 12 i.val i.isLt (by decide)
   have aligned : copied.spAligned = true := by
     rw [show copied.spAligned = (copied.sp &&& 15#64 == 0#64) from rfl, sp, ready.stack]
-    have low : 96 ≤ s.cpu.sp.toNat := by have := caller.available; omega
+    have low : 96 ≤ s.cpu.sp.toNat := by
+      have lower : 96 ≤ profileKeyFrameBytes fast := by cases fast <;> decide
+      exact lower.trans caller.available
     have masked : (s.cpu.sp - 96#64) &&& 15#64 = 0#64 :=
       stack_mask _ (stackRegion_aligned _ 96 caller.aligned (by decide) low)
     rw [masked]
@@ -138,9 +140,9 @@ theorem accelerated_key_short_first_return (os : System) (keyBase : Addr)
       change 8 * i.val + 8 ≤ 96
       omega
   let out := restoreState copied 96#64
-  have exitRun : runRange (armKey os true) 0x78 7 copied = some out := by
+  have exitRun : runRange (armKey os fast) 0x78 7 copied = some out := by
     simpa only [runRange, short_return_decode] using (returns copied aligned frameRead).2.1
-  have supported : rangeSupported (armKey os true) 0x78 7 = true := by cases os <;> decide +kernel
+  have supported : rangeSupported (armKey os fast) 0x78 7 = true := by cases fast <;> cases os <;> decide +kernel
   obtain ⟨exit, exitLength⟩ := routine_range_observes pc (by decide) (motion.keeps_code ready.loaded)
     supported exitRun (show out.status = .Running from live)
   have fp := congrArg (fun q : Arm64.State => (q.vregs, q.fpsr, q.tpidrEl0)) nonMem
@@ -154,7 +156,7 @@ theorem accelerated_key_short_first_return (os : System) (keyBase : Addr)
   · have observed := restore_code_events copied 96#64 aligned frameRead
     have wordLink : copied.mem.read64 (copied.sp + 8#64) = s.cpu.readReg64 .lr := saved ⟨1, by decide⟩
     rw [wordLink, pc, sp, ready.stack] at observed
-    have retTrace : rangeEvents (armKey os true) 0x78 7 copied = acceleratedKeyReturnTrace keyBase s.cpu := by
+    have retTrace : rangeEvents (armKey os fast) 0x78 7 copied = acceleratedKeyReturnTrace keyBase s.cpu := by
       simpa only [rangeEvents, short_return_decode, key_return_decoded, Option.getD_some,
         acceleratedKeyReturnTrace] using observed
     change (_ ++ keyShortEvents imageBase cleared.sp (cleared.readReg64 .x0) (cleared.readReg64 .x1) input) ++ _ = _
@@ -187,5 +189,7 @@ theorem accelerated_key_short_first_return (os : System) (keyBase : Addr)
     exact b
   · intro p offStack offOutput
     exact (keeps p offOutput).trans (ready.frame p offStack offOutput)
+
+abbrev accelerated_key_short_first_return := profile_key_short_first_return true
 
 end Crypto.HMACSHA256.ARM64
