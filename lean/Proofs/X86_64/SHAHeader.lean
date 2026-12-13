@@ -116,4 +116,62 @@ theorem header_data_footprint {base s out events}
   rw [BitVec.add_assoc (s.regs.get .rdi) (8 : Val) 8#64]
   rfl
 
+
+theorem header_trace_eq {base s t out other left right}
+    (l : ObservedSteps base entryInstructions s out left)
+    (r : ObservedSteps base entryInstructions t other right)
+    (pc : s.rip = t.rip) (sp : s.regs.get .rsp = t.regs.get .rsp)
+    (src : s.regs.get .rdi = t.regs.get .rdi) :
+    left = right := by
+  change ObservedSteps base ([subtractStack] ++ [loadHeader .rax 8] ++ [loadHeader .rcx 16] ++ [resolvePayload]) s out left at l
+  change ObservedSteps base ([subtractStack] ++ [loadHeader .rax 8] ++ [loadHeader .rcx 16] ++ [resolvePayload]) t other right at r
+  simp only [List.append_assoc] at l r
+  obtain ⟨a,lx,more,rfl,la,lrest⟩ := l.splitAt
+  obtain ⟨b,ly,more,rfl,lb,lrest⟩ := lrest.splitAt
+  obtain ⟨c,lz,lu,rfl,lc,ld⟩ := lrest.splitAt
+  obtain ⟨e,rx,more,rfl,ra,rrest⟩ := r.splitAt
+  obtain ⟨f,ry,more,rfl,rb,rrest⟩ := rrest.splitAt
+  obtain ⟨g,rz,ru,rfl,rc,rd⟩ := rrest.splitAt
+  have stackInfo {s out events} (run : ObservedSteps base [subtractStack] s out events) :
+      out.rip = s.rip + 7 ∧ out.regs.get .rsp = s.regs.get .rsp - 0x88 ∧
+      out.regs.get .rdi = s.regs.get .rdi := by
+    obtain ⟨live,ran⟩ := run.single_step
+    rw [← ran,stack_step _ live]
+    simp [Regs.get_set_ne,Regs.get_set_same]
+  have headerInfo {s out events reg disp} (run : ObservedSteps base [loadHeader reg disp] s out events)
+      (nrsp : reg ≠ .rsp) (nrdi : reg ≠ .rdi) :
+      out.rip = s.rip + 4 ∧ out.regs.get .rsp = s.regs.get .rsp ∧
+      out.regs.get .rdi = s.regs.get .rdi := by
+    obtain ⟨live,ran⟩ := run.single_step
+    rw [← ran,header_step _ _ _ live]
+    simp [Regs.get_set_ne,nrsp,nrdi]
+  have payloadInfo {s out events} (run : ObservedSteps base [resolvePayload] s out events) :
+      out.rip = s.rip + 4 ∧ out.regs.get .rsp = s.regs.get .rsp := by
+    obtain ⟨live,ran⟩ := run.single_step
+    rw [← ran,payload_step _ live]
+    simp [Regs.get_set_ne]
+  have headerData (s t : Cpu) (reg : GPR) (disp : Val)
+      (src : s.regs.get .rdi = t.regs.get .rdi) :
+      accessTrace (loadHeader reg disp) s = accessTrace (loadHeader reg disp) t := by
+    change some [(⟨false,s.regs.get .rdi + 0#64 + disp,8⟩ : Crypto.ARM64.Imported.DataAccess)] =
+      some [(⟨false,t.regs.get .rdi + 0#64 + disp,8⟩ : Crypto.ARM64.Imported.DataAccess)]
+    rw [src]
+  obtain ⟨lap,las,lad⟩ := stackInfo la
+  obtain ⟨rap,ras,rad⟩ := stackInfo ra
+  obtain ⟨lbp,lbs,lbd⟩ := headerInfo lb (by decide) (by decide)
+  obtain ⟨rbp,rbs,rbd⟩ := headerInfo rb (by decide) (by decide)
+  obtain ⟨lcp,lcs,_⟩ := headerInfo lc (by decide) (by decide)
+  obtain ⟨rcp,rcs,_⟩ := headerInfo rc (by decide) (by decide)
+  have aPC : a.rip = e.rip := by rw [lap,rap,pc]
+  have aSP : a.regs.get .rsp = e.regs.get .rsp := by rw [las,ras,sp]
+  have bPC : b.rip = f.rip := by rw [lbp,rbp,aPC]
+  have bSP : b.regs.get .rsp = f.regs.get .rsp := by rw [lbs,rbs,aSP]
+  have cPC : c.rip = g.rip := by rw [lcp,rcp,bPC]
+  have cSP : c.regs.get .rsp = g.regs.get .rsp := by rw [lcs,rcs,bSP]
+  rw [la.single_trace_eq ra pc sp aPC aSP rfl,
+    lb.single_trace_eq rb aPC aSP bPC bSP (headerData _ _ _ _ (by rw [lad,rad,src])),
+    lc.single_trace_eq rc bPC bSP cPC cSP (headerData _ _ _ _ (by rw [lbd,rbd,lad,rad,src])),
+    ld.single_trace_eq rd cPC cSP (by rw [(payloadInfo ld).1,(payloadInfo rd).1,cPC])
+      (by rw [(payloadInfo ld).2,(payloadInfo rd).2,cSP]) rfl]
+
 end Crypto.X86_64.SHA

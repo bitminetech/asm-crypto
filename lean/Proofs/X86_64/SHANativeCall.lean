@@ -321,4 +321,129 @@ theorem native_call (base : Val) (s : Cpu) (data : ByteArray) (entry : NativeEnt
   · rw [← dst]
     exact result.digest
 
+
+structure PublicInputs (s t : Cpu) : Prop where
+  stack : s.regs.get .rsp = t.regs.get .rsp
+  source : s.regs.get .rdi = t.regs.get .rdi
+  digest : s.regs.get .rsi = t.regs.get .rsi
+  offset : s.mem.readSize .q (s.regs.get .rdi + 8) = t.mem.readSize .q (t.regs.get .rdi + 8)
+  returns : s.mem.readSize .q (s.regs.get .rsp) = t.mem.readSize .q (t.regs.get .rsp)
+
+theorem PublicInputs.payload {s t : Cpu} (sameInputs : PublicInputs s t) : payloadAddress s = payloadAddress t := by
+  unfold payloadAddress
+  rw [sameInputs.offset,sameInputs.source]
+
+private theorem padding_public {base s h z a w c out data x1 x2 x3 x4 x5 x6}
+    (entry : NativeEntry base s data)
+    (headRun : ObservedSteps base entryInstructions s h x1)
+    (zeroRun : ObservedSteps base zeroPaddingInstructions h z x2)
+    (lenRun : ObservedSteps base (lengthInstrs prepareLength) z a x3)
+    (copyRun : ObservedSteps base (copyPrefixCode (data.size % 64)) a w x4)
+    (gateRun : ObservedSteps base copyTestCode w c x5)
+    (suffixRun : ObservedSteps base (suffixCode (data.size % 64)) c out x6) :
+    h.rip = base + 0x13 ∧ z.rip = base + 0x46 ∧ w.rip = base + 0x60 ∧ c.rip = base + 0x73 ∧
+    h.regs.get .rsp = stackBuffer s ∧ z.regs.get .rsp = stackBuffer s ∧
+    a.regs.get .rsp = stackBuffer s ∧ w.regs.get .rsp = stackBuffer s ∧ c.regs.get .rsp = stackBuffer s ∧
+    TailEntry base a (data.size % 64) ∧
+    a.regs.get .r10 = payloadAddress s + BitVec.ofNat 64 (data.size / 64 * 64) ∧
+    (c.regs.get .r9).toNat = data.size % 64 ∧ ImageLoaded base c := by
+  let r := data.size % 64
+  have small : r < 64 := Nat.mod_lt _ (by decide)
+  obtain ⟨computed, head, hLive, hPc, hMem, _, hRegs⟩ :=
+    header_loaded base s entry.code entry.live entry.pc
+  obtain rfl := headRun.toLoaded.unique head
+  have hCode : ImageLoaded base h := fun j hj => by rw [hMem]; exact entry.code j hj
+  have hStack : h.regs.get .rsp = stackBuffer s := by simp [hRegs, stackBuffer, Regs.get_set_ne]
+  have hAligned : (h.regs.get .rsp).toNat % 16 = 0 := by rw [hStack]; exact entry.stackAligned
+  obtain ⟨computed, zero, zLive, zPc, zRegs, _, zFrame⟩ :=
+    zero_padding_loaded base h hCode hLive hPc hAligned
+      (fun k hk j hj => by rw [hStack]; exact distinctFromFrame _ _ j hj (entry.codeFrame k hk))
+  obtain rfl := zeroRun.toLoaded.unique zero
+  have zStack : z.regs.get .rsp = stackBuffer s := by rw [zRegs, hStack]
+  have zOutside (p : Val) (outside : 128 ≤ (p - stackBuffer s).toNat) :
+      z.mem.read p = s.mem.read p := by
+    rw [zFrame p (fun j hj => by rw [hStack]; exact distinctFromFrame p _ j hj outside), hMem]
+  have zCode : ImageLoaded base z := fun j hj => (zOutside _ (entry.codeFrame j hj)).trans (entry.code j hj)
+  obtain ⟨computed, len, aLive, aPc, aMem, aRegs⟩ := padding_length_loaded base z zCode zLive zPc
+  obtain rfl := lenRun.toLoaded.unique len
+  have aStack : a.regs.get .rsp = stackBuffer s := by simp [aRegs, Regs.get_set_ne, zStack]
+  have size : (z.regs.get .rcx).toNat = data.size := by
+    rw [zRegs, hRegs]
+    simpa [Regs.get_set_ne] using entry.size
+  have aRem : (a.regs.get .r9).toNat = r := by
+    simp [aRegs, Regs.get_set_ne, size, r]
+    omega
+  have aTail : a.regs.get .r10 = payloadAddress s + BitVec.ofNat 64 (data.size / 64 * 64) := by
+    simp [aRegs, zRegs, hRegs, payloadAddress, Regs.get_set_ne, size]
+    exact congrArg (fun n : Nat => BitVec.ofNat 64 (n / 64 * 64)) entry.size
+  have aCode : ImageLoaded base a := fun j hj => by rw [aMem]; exact zCode j hj
+  have aIndex : a.regs.get .rax = 0 := by simp [aRegs]
+  have validTail (j : Nat) (hj : j < r) : data.size / 64 * 64 + j < data.size := by dsimp [r] at hj; omega
+  have tailAddress (j : Nat) :
+      a.regs.get .r10 + BitVec.ofNat 64 j =
+        payloadAddress s + BitVec.ofNat 64 (data.size / 64 * 64 + j) := by
+    rw [aTail, BitVec.add_assoc, ← BitVec.ofNat_add]
+  have tailSep (j : Nat) (hj : j < image.size) :
+      64 ≤ (base + BitVec.ofNat 64 j - padBase a).toNat := by
+    unfold padBase
+    rw [aStack]
+    exact Nat.le_trans (by decide) (entry.codeFrame j hj)
+  have tailSrc (j : Nat) (hj : j < r) :
+      64 ≤ (a.regs.get .r10 + BitVec.ofNat 64 j - padBase a).toNat := by
+    unfold padBase
+    rw [aStack, tailAddress]
+    exact Nat.le_trans (by decide) (entry.payloadFrame ⟨_, validTail j hj⟩)
+  obtain ⟨computed, copied, cPC, copy⟩ := tail_copy_loaded base a aLive aPc aCode aIndex
+    ⟨entry.copyExit, entry.copyBack⟩ r aRem small tailSep tailSrc
+  have complete := copyRun.toLoaded.append gateRun.toLoaded
+  obtain rfl := complete.unique copied
+  have cStack : c.regs.get .rsp = stackBuffer s := (copy.regs .rsp (by decide) (by decide)).trans aStack
+  have cRem : (c.regs.get .r9).toNat = r := by rw [copy.regs .r9 (by decide) (by decide), aRem]
+  have cOutside (p : Val) (outside : 128 ≤ (p - stackBuffer s).toNat) :
+      c.mem.read p = s.mem.read p := by
+    rw [copy.frame p (by unfold padBase; rw [aStack]; omega), aMem]
+    exact zOutside p outside
+  have cCode : ImageLoaded base c := fun j hj => (cOutside _ (entry.codeFrame j hj)).trans (entry.code j hj)
+
+  obtain ⟨computed,prefixSteps,prefixPC,prefixResult⟩ :=
+    copy_prefix base a aLive aPc aCode aIndex ⟨entry.copyExit,entry.copyBack⟩ r aRem small tailSep tailSrc r (Nat.le_refl r)
+  obtain rfl := copyRun.toLoaded.unique prefixSteps
+  exact ⟨hPc,zPc,prefixPC,cPC,hStack,zStack,aStack,
+    (prefixResult.regs .rsp (by decide) (by decide)).trans aStack,cStack,
+    ⟨aLive,aPc,aCode,aIndex,aRem,tailSep,tailSrc⟩,aTail,cRem,cCode⟩
+
+theorem padding_trace_eq {base s t out other data data' left right}
+    (entry : NativeEntry base s data) (entry' : NativeEntry base t data')
+    (sameInputs : PublicInputs s t) (size : data.size = data'.size)
+    (l : ObservedSteps base (paddingCode data) s out left)
+    (q : ObservedSteps base (paddingCode data') t other right) :
+    left = right := by
+  simp only [paddingCode,List.append_assoc] at l q
+  obtain ⟨h,x1,more,rfl,lh,lrest⟩ := l.splitAt
+  obtain ⟨z,x2,more,rfl,lz,lrest⟩ := lrest.splitAt
+  obtain ⟨a,x3,more,rfl,la,lrest⟩ := lrest.splitAt
+  obtain ⟨w,x4,more,rfl,lw,lrest⟩ := lrest.splitAt
+  obtain ⟨c,x5,x6,rfl,lc,ls⟩ := lrest.splitAt
+  obtain ⟨h',y1,more,rfl,rh,rrest⟩ := q.splitAt
+  obtain ⟨z',y2,more,rfl,rz,rrest⟩ := rrest.splitAt
+  obtain ⟨a',y3,more,rfl,ra,rrest⟩ := rrest.splitAt
+  obtain ⟨w',y4,more,rfl,rw_,rrest⟩ := rrest.splitAt
+  obtain ⟨c',y5,y6,rfl,rc,rs⟩ := rrest.splitAt
+  obtain ⟨hPC,zPC,wPC,cPC,hSP,zSP,aSP,wSP,cSP,tail,tailSrc,rem,code⟩ :=
+    padding_public entry lh lz la lw lc ls
+  obtain ⟨hPC',zPC',wPC',cPC',hSP',zSP',aSP',wSP',cSP',tail',tailSrc',rem',code'⟩ :=
+    padding_public entry' rh rz ra rw_ rc rs
+  have stack : stackBuffer s = stackBuffer t := by simp [stackBuffer,sameInputs.stack]
+  rw [← size] at rw_ rs tail' rem'
+  rw [header_trace_eq lh rh (entry.pc.trans entry'.pc.symm) sameInputs.stack sameInputs.source,
+    zero_padding_trace_eq lz rz (by rw [hSP]; exact entry.stackAligned) (hPC.trans hPC'.symm)
+      (by rw [hSP,hSP',stack]),
+    prepare_length_trace_eq la ra (zPC.trans zPC'.symm) (by rw [zSP,zSP',stack]),
+    copy_prefix_trace_eq lw rw_ tail tail' ⟨entry.copyExit,entry.copyBack⟩ (Nat.mod_lt _ (by decide))
+      (Nat.le_refl _) (by rw [aSP,aSP',stack]) (by rw [tailSrc,tailSrc',sameInputs.payload,size]),
+    copy_test_trace_eq lc rc (wPC.trans wPC'.symm) (by rw [wSP,wSP',stack])
+      (cPC.trans cPC'.symm) (by rw [cSP,cSP',stack]),
+    suffix_trace_eq ls rs cPC cPC' code code' rem rem' (Nat.mod_lt _ (by decide)) entry.shortPadding
+      (fun j hj => by rw [cSP]; exact entry.codeFrame j hj) (by rw [cSP,cSP',stack])]
+
 end Crypto.X86_64.SHA

@@ -134,7 +134,7 @@ attribute [local irreducible] image X86.step
 def copyPrefixCode (n : Nat) : List Instr :=
   (List.replicate n (copyTestCode ++ copyBodyCode)).flatten
 
-private theorem copy_prefix (base : Val) (s : Cpu) (live : s.stopped = false) (pc : s.rip = base+0x60)
+theorem copy_prefix (base : Val) (s : Cpu) (live : s.stopped = false) (pc : s.rip = base+0x60)
     (loaded : ImageLoaded base s) (index : s.regs.get .rax = 0)
     (sites : canonical (base+0x73) = true ∧ canonical (base+0x60) = true)
     (rem : Nat) (length : (s.regs.get .r9).toNat = rem) (small : rem < 64)
@@ -299,5 +299,154 @@ theorem copy_prefix_footprint {base s out events n}
       obtain rfl : j = 0 := by omega
       refine ⟨n,by omega,?_⟩
       simpa only [stack,offset,BitVec.add_zero] using jp
+
+
+theorem copy_test_trace_eq {base s t out other x y}
+    (l : ObservedSteps base copyTestCode s out x) (r : ObservedSteps base copyTestCode t other y)
+    (pc : s.rip = t.rip) (sp : s.regs.get .rsp = t.regs.get .rsp)
+    (endPC : out.rip = other.rip) (endSP : out.regs.get .rsp = other.regs.get .rsp) : x = y := by
+  change ObservedSteps base ([testTail] ++ [tailExit]) s out x at l
+  change ObservedSteps base ([testTail] ++ [tailExit]) t other y at r
+  obtain ⟨a,lx,ly,rfl,la,lb⟩ := l.splitAt
+  obtain ⟨b,rx,ry,rfl,ra,rb⟩ := r.splitAt
+  obtain ⟨live,step⟩ := la.single_step
+  obtain ⟨live',step'⟩ := ra.single_step
+  rw [cmp_tail_step _ (noError _ live)] at step
+  rw [cmp_tail_step _ (noError _ live')] at step'
+  have nextPC : a.rip = b.rip := by rw [← step,← step']; change s.rip + (3 : Val) = t.rip + 3; rw [pc]
+  have nextSP : a.regs.get .rsp = b.regs.get .rsp := by rw [← step,← step']; exact sp
+  rw [la.single_trace_eq ra pc sp nextPC nextSP rfl, lb.single_trace_eq rb nextPC nextSP endPC endSP rfl]
+
+private theorem copy_body_trace_eq {base s t out other x y}
+    (l : ObservedSteps base copyBodyCode s out x) (r : ObservedSteps base copyBodyCode t other y)
+    (pc : s.rip = t.rip) (sp : s.regs.get .rsp = t.regs.get .rsp)
+    (src : s.regs.get .r10 = t.regs.get .r10) (idx : s.regs.get .rax = t.regs.get .rax)
+    (endPC : out.rip = other.rip) (endSP : out.regs.get .rsp = other.regs.get .rsp) : x = y := by
+  change ObservedSteps base ([loadByte] ++ [storeByte] ++ [increment] ++ [jumpTail]) s out x at l
+  change ObservedSteps base ([loadByte] ++ [storeByte] ++ [increment] ++ [jumpTail]) t other y at r
+  simp only [List.append_assoc] at l r
+  obtain ⟨a,lx,more,rfl,la,lrest⟩ := l.splitAt
+  obtain ⟨b,ly,more,rfl,lb,lrest⟩ := lrest.splitAt
+  obtain ⟨c,lz,lu,rfl,lc,ld⟩ := lrest.splitAt
+  obtain ⟨e,rx,more,rfl,ra,rrest⟩ := r.splitAt
+  obtain ⟨f,ry,more,rfl,rb,rrest⟩ := rrest.splitAt
+  obtain ⟨g,rz,ru,rfl,rc,rd⟩ := rrest.splitAt
+  have loadInfo {s out events} (run : ObservedSteps base [loadByte] s out events) :
+      out.rip = s.rip + 5 ∧ out.regs.get .rsp = s.regs.get .rsp ∧
+      out.regs.get .rax = s.regs.get .rax := by
+    obtain ⟨live,ran⟩ := run.single_step
+    rw [← ran,load_byte_step _ (noError _ live)]
+    simp [Regs.get_set_ne]
+  have storeInfo {s out events} (run : ObservedSteps base [storeByte] s out events) :
+      out.rip = s.rip + 4 ∧ out.regs.get .rsp = s.regs.get .rsp := by
+    obtain ⟨live,ran⟩ := run.single_step
+    rw [← ran,store_byte_step _ (noError _ live)]
+    exact ⟨rfl,rfl⟩
+  have incInfo {s out events} (run : ObservedSteps base [increment] s out events) :
+      out.rip = s.rip + 3 ∧ out.regs.get .rsp = s.regs.get .rsp := by
+    obtain ⟨live,ran⟩ := run.single_step
+    rw [← ran,inc_step _ (noError _ live)]
+    simp [Regs.get_set_ne]
+  have aPC : a.rip = e.rip := by rw [(loadInfo la).1,(loadInfo ra).1,pc]
+  have aSP : a.regs.get .rsp = e.regs.get .rsp := by rw [(loadInfo la).2.1,(loadInfo ra).2.1,sp]
+  have aIdx : a.regs.get .rax = e.regs.get .rax := by rw [(loadInfo la).2.2,(loadInfo ra).2.2,idx]
+  have bPC : b.rip = f.rip := by rw [(storeInfo lb).1,(storeInfo rb).1,aPC]
+  have bSP : b.regs.get .rsp = f.regs.get .rsp := by rw [(storeInfo lb).2,(storeInfo rb).2,aSP]
+  have cPC : c.rip = g.rip := by rw [(incInfo lc).1,(incInfo rc).1,bPC]
+  have cSP : c.regs.get .rsp = g.regs.get .rsp := by rw [(incInfo lc).2,(incInfo rc).2,bSP]
+  have loadData : accessTrace loadByte s = accessTrace loadByte t := by
+    change some [(⟨false,s.regs.get .r10 + s.regs.get .rax * 1#64 + 0#64,1⟩ : Crypto.ARM64.Imported.DataAccess)] =
+      some [(⟨false,t.regs.get .r10 + t.regs.get .rax * 1#64 + 0#64,1⟩ : Crypto.ARM64.Imported.DataAccess)]
+    rw [src,idx]
+  have storeData : accessTrace storeByte a = accessTrace storeByte e := by
+    change some [(⟨true,a.regs.get .rsp + a.regs.get .rax * 1#64 + 0#64,1⟩ : Crypto.ARM64.Imported.DataAccess)] =
+      some [(⟨true,e.regs.get .rsp + e.regs.get .rax * 1#64 + 0#64,1⟩ : Crypto.ARM64.Imported.DataAccess)]
+    rw [aSP,aIdx]
+  rw [la.single_trace_eq ra pc sp aPC aSP loadData, lb.single_trace_eq rb aPC aSP bPC bSP storeData,
+    lc.single_trace_eq rc bPC bSP cPC cSP rfl, ld.single_trace_eq rd cPC cSP endPC endSP rfl]
+
+
+structure TailEntry (base : Val) (s : Cpu) (rem : Nat) : Prop where
+  live : s.stopped = false
+  pc : s.rip = base + 0x60
+  loaded : ImageLoaded base s
+  index : s.regs.get .rax = 0
+  length : (s.regs.get .r9).toNat = rem
+  sep : ∀ j, j < image.size → 64 ≤ (base+BitVec.ofNat 64 j-padBase s).toNat
+  src : ∀ j, j < rem → 64 ≤ (s.regs.get .r10+BitVec.ofNat 64 j-padBase s).toNat
+
+private theorem tail_iteration {base s mid gate out rem n x y z}
+    (entry : TailEntry base s rem)
+    (sites : canonical (base+0x73) = true ∧ canonical (base+0x60) = true)
+    (small : rem < 64) (bound : n < rem)
+    (front : ObservedSteps base (copyPrefixCode n) s mid x)
+    (test : ObservedSteps base copyTestCode mid gate y)
+    (body : ObservedSteps base copyBodyCode gate out z) :
+    mid.rip = base + 0x60 ∧ gate.rip = base + 0x65 ∧ out.rip = base + 0x60 ∧
+    mid.regs.get .rsp = s.regs.get .rsp ∧ gate.regs.get .rsp = s.regs.get .rsp ∧
+    out.regs.get .rsp = s.regs.get .rsp ∧ gate.regs.get .r10 = s.regs.get .r10 ∧
+    gate.regs.get .rax = BitVec.ofNat 64 n := by
+  obtain ⟨computed, steps, midPC, state⟩ :=
+    copy_prefix base s entry.live entry.pc entry.loaded entry.index sites rem entry.length small
+      entry.sep entry.src n (by omega)
+  obtain rfl := front.toLoaded.unique steps
+  have midLoaded : ImageLoaded base mid := fun j hj =>
+    (state.frame _ (Nat.le_trans (by omega : n ≤ 64) (entry.sep j hj))).trans (entry.loaded j hj)
+  obtain ⟨tested,testedSteps,gateLive,gateMem,gateRegs,gatePC⟩ :=
+    copy_test base mid state.live midPC midLoaded sites.1
+  obtain rfl := test.toLoaded.unique testedSteps
+  have midSP := state.regs .rsp (by decide) (by decide)
+  have stack := (congrArg (fun r : Regs => r.get .rsp) gateRegs).trans midSP
+  have source := (congrArg (fun r : Regs => r.get .r10) gateRegs).trans (state.regs .r10 (by decide) (by decide))
+  have offset := (congrArg (fun r : Regs => r.get .rax) gateRegs).trans state.index
+  have actualPC : gate.rip = base + 0x65 := by
+    rw [gatePC,state.index,state.regs .r9 (by decide) (by decide),entry.length,
+      BitVec.toNat_ofNat,Nat.mod_eq_of_lt (show n < 2^64 by omega),if_pos bound]
+  have gateLoaded : ImageLoaded base gate := fun j hj => by rw [gateMem]; exact midLoaded j hj
+  have distinct : ∀ j, j < image.size → base + BitVec.ofNat 64 j ≠ copyAddr gate := by
+    intro j hj equality
+    have away := entry.sep j hj
+    rw [equality] at away
+    change 64 ≤ (gate.regs.get .rsp + gate.regs.get .rax - s.regs.get .rsp).toNat at away
+    rw [stack,offset,BitVec.add_comm (s.regs.get .rsp),BitVec.add_sub_cancel,BitVec.toNat_ofNat,Nat.mod_eq_of_lt (show n < 2^64 by omega)] at away
+    omega
+  obtain ⟨copied,copiedSteps,_,outPC,_,outRegs⟩ :=
+    copy_body base gate gateLive actualPC gateLoaded sites.2 distinct
+  obtain rfl := body.toLoaded.unique copiedSteps
+  refine ⟨midPC,actualPC,outPC,midSP,stack,?_,source,offset⟩
+  rw [outRegs,Regs.get_set_ne _ _ _ _ (by decide : GPR.rax ≠ .rsp),
+    Regs.get_set_ne _ _ _ _ (by decide : GPR.r11 ≠ .rsp),stack]
+
+theorem copy_prefix_trace_eq {base s t out other rem n x y}
+    (l : ObservedSteps base (copyPrefixCode n) s out x)
+    (r : ObservedSteps base (copyPrefixCode n) t other y)
+    (lEntry : TailEntry base s rem) (rEntry : TailEntry base t rem)
+    (sites : canonical (base+0x73) = true ∧ canonical (base+0x60) = true)
+    (small : rem < 64) (bound : n ≤ rem)
+    (sp : s.regs.get .rsp = t.regs.get .rsp) (src : s.regs.get .r10 = t.regs.get .r10) :
+    x = y := by
+  induction n generalizing out other x y with
+  | zero =>
+    cases l
+    cases r
+    rfl
+  | succ n ih =>
+    have tape : copyPrefixCode (n+1) = copyPrefixCode n ++ copyTestCode ++ copyBodyCode := by
+      unfold copyPrefixCode
+      rw [List.replicate_succ',List.flatten_append]
+      simp only [List.flatten_cons,List.flatten_nil,List.append_nil,List.append_assoc]
+    rw [tape,List.append_assoc] at l r
+    obtain ⟨a,lx,more,rfl,la,lrest⟩ := l.splitAt
+    obtain ⟨b,ly,lz,rfl,lb,lc⟩ := lrest.splitAt
+    obtain ⟨c,rx,more,rfl,ra,rrest⟩ := r.splitAt
+    obtain ⟨d,ry,rz,rfl,rb,rc⟩ := rrest.splitAt
+    obtain ⟨laPC,lbPC,lcPC,laSP,lbSP,lcSP,lbSrc,lbIdx⟩ :=
+      tail_iteration lEntry sites small (by omega) la lb lc
+    obtain ⟨raPC,rbPC,rcPC,raSP,rbSP,rcSP,rbSrc,rbIdx⟩ :=
+      tail_iteration rEntry sites small (by omega) ra rb rc
+    rw [ih la ra (by omega),copy_test_trace_eq lb rb (laPC.trans raPC.symm)
+      (by rw [laSP,raSP,sp]) (lbPC.trans rbPC.symm) (by rw [lbSP,rbSP,sp]),
+      copy_body_trace_eq lc rc (lbPC.trans rbPC.symm) (by rw [lbSP,rbSP,sp])
+        (by rw [lbSrc,rbSrc,src]) (lbIdx.trans rbIdx.symm) (lcPC.trans rcPC.symm) (by rw [lcSP,rcSP,sp])]
 
 end Crypto.X86_64.SHA

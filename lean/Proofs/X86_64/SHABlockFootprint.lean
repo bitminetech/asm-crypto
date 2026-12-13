@@ -84,4 +84,60 @@ theorem compression_reads_in_block_or_constants {base s out events}
       ∀ p, DataByte a p → CompressionFootprint (s.regs.get .rdx) keys p :=
   run.compression_footprint block_op_allowed access_shape aligned pool
 
+private theorem public_access_eq (i : Instr) (s t : Cpu)
+    (valid : accessShape i = true)
+    (block : s.regs.get .rdx = t.regs.get .rdx) (keys : s.regs.get .rax = t.regs.get .rax) :
+    accessTrace i s = accessTrace i t := by
+  rcases i with ⟨op,len⟩
+  cases op <;> simp only [accessShape, Bool.false_eq_true] at valid
+  all_goals try rfl
+  case vload kind dst a =>
+    rcases a with ⟨r,index,scale,disp,rel,seg,lock,hr⟩
+    cases kind <;> cases r <;> cases index <;> cases rel <;> cases seg <;> cases lock <;> try (cases ‹Seg›)
+    all_goals try (solve | simp [accessShape] at valid)
+    all_goals rename_i reg
+    all_goals cases reg <;> try (solve | simp [accessShape] at valid)
+    all_goals simp only [accessTrace, Ea.addr, Ea.offset, Bool.false_eq_true, if_false, block, keys]
+
+theorem ObservedSteps.compression_public_fields {base code s t out other left right}
+    (run : ObservedSteps base code s out left) (runOther : ObservedSteps base code t other right)
+    (allowed : code.all (fun i => blockOp i.op) = true) (shape : code.all accessShape = true)
+    (aligned : (s.regs.get .rax).toNat % 16 = 0)
+    (pc : s.rip = t.rip) (sp : s.regs.get .rsp = t.regs.get .rsp)
+    (block : s.regs.get .rdx = t.regs.get .rdx) (keys : s.regs.get .rax = t.regs.get .rax) :
+    left = right := by
+  induction run generalizing t other right with
+  | done => cases runOther; rfl
+  | @step i code s mid out a events fetched executed accessed _ ih =>
+    cases runOther with
+    | @step _ _ t next _ b ys otherFetch otherRun otherAccess otherTail =>
+      have forms : blockOp i.op = true ∧ code.all (fun i => blockOp i.op) = true := by
+        simpa only [List.all_cons, Bool.and_eq_true] using allowed
+      have shapes : accessShape i = true ∧ code.all accessShape = true := by
+        simpa only [List.all_cons, Bool.and_eq_true] using shape
+      obtain ⟨live,ran⟩ := ObservedSteps.exec_of_loaded fetched executed
+      obtain ⟨liveOther,ranOther⟩ := ObservedSteps.exec_of_loaded otherFetch otherRun
+      have l := block_op_step i.op i.len s live aligned forms.1
+      have r := block_op_step i.op i.len t liveOther (by rw [← keys]; exact aligned) forms.1
+      have leftRegs : mid.regs = s.regs := ran ▸ l.2.1
+      have rightRegs : next.regs = t.regs := ranOther ▸ r.2.1
+      have samePC : mid.rip = next.rip := by
+        rw [← ran, ← ranOther]
+        exact l.2.2.2.trans (by rw [pc]; exact r.2.2.2.symm)
+      have sameSP : mid.regs.get .rsp = next.regs.get .rsp := by rw [leftRegs, rightRegs, sp]
+      have sameData : a = b := Option.some.inj (accessed.symm.trans
+        ((public_access_eq i s t shapes.1 block keys).trans otherAccess))
+      exact congrArg₂ List.cons (Event.eq_of_public pc samePC sp sameSP sameData)
+        (ih otherTail forms.2 shapes.2 (by rw [leftRegs]; exact aligned) samePC sameSP
+          (by rw [leftRegs,rightRegs]; exact block) (by rw [leftRegs,rightRegs]; exact keys))
+
+theorem compression_argument_trace_equal {base s t out other left right}
+    (run : ObservedSteps base compressionInstructions s out left)
+    (runOther : ObservedSteps base compressionInstructions t other right)
+    (aligned : (s.regs.get .rax).toNat % 16 = 0)
+    (pc : s.rip = t.rip) (sp : s.regs.get .rsp = t.regs.get .rsp)
+    (block : s.regs.get .rdx = t.regs.get .rdx) (keys : s.regs.get .rax = t.regs.get .rax) :
+    left = right :=
+  run.compression_public_fields runOther block_op_allowed access_shape aligned pc sp block keys
+
 end Crypto.X86_64.SHA

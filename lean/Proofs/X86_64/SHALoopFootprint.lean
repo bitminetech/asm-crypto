@@ -14,7 +14,7 @@ private theorem advanced_noData (i : Instr) (h : i ∈ advanceLoop) (s : Cpu) :
   simp only [advanceLoop, List.mem_cons, List.not_mem_nil, or_false] at h
   rcases h with rfl | rfl | rfl <;> rfl
 
-private theorem ObservedSteps.compressionState {base code s out events}
+theorem ObservedSteps.compressionState {base code s out events}
     (run : ObservedSteps base code s out events)
     (allowed : code.all (fun i => blockOp i.op) = true)
     (aligned : (s.regs.get .rax).toNat % 16 = 0) (live : s.stopped = false) :

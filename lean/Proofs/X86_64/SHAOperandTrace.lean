@@ -5,7 +5,7 @@ namespace Crypto.X86_64.SHA
 
 open X86
 
-open Crypto.ARM64.Imported (InstructionObservation)
+open Crypto.ARM64.Imported (InstructionObservation DataAccess)
 
 def accessTrace (i : Instr) (s : Cpu) : Option (List Crypto.ARM64.Imported.DataAccess) :=
   let nr := s.rip + BitVec.ofNat 64 i.len
@@ -161,5 +161,84 @@ theorem ObservedSteps.bounded_single {base i s out events}
   | step f t data rest =>
     cases rest
     exact BoundedAccesses.cons (by simpa only [data, Option.getD_some] using bound) (by intro e h; cases h)
+
+theorem Event.eq_of_public {i : Instr} {s t a b : Cpu} {left right : List DataAccess}
+    (pc : s.rip = t.rip) (next : a.rip = b.rip)
+    (sp : s.regs.get .rsp = t.regs.get .rsp) (nextSP : a.regs.get .rsp = b.regs.get .rsp)
+    (data : left = right) : Event.of i s a left = Event.of i t b right := by
+  simp only [Event.of, pc, next, sp, nextSP, data]
+
+/-- Factoring the concrete linear path by its fetched instruction list. -/
+def observeTape : List Instr → Cpu → List Event
+  | [], _ => []
+  | i :: rest, s =>
+    let after := X86.step i s
+    Event.of i s after ((accessTrace i s).getD []) :: observeTape rest after
+
+theorem ObservedSteps.trace_eq_tape {base code s out events} (run : ObservedSteps base code s out events) :
+    events = observeTape code s := by
+  induction run with
+  | done => rfl
+  | step fetched executed observed _ ih =>
+    obtain ⟨_, ran⟩ := ObservedSteps.exec_of_loaded fetched executed
+    simp only [observeTape, ran, observed, Option.getD_some, ← ih]
+
+theorem observeTape_append (first last : List Instr) (s : Cpu) :
+    observeTape (first ++ last) s =
+      observeTape first s ++ observeTape last (first.foldl (fun state i => X86.step i state) s) := by
+  induction first generalizing s with
+  | nil => rfl
+  | cons i code ih => simp only [List.cons_append, observeTape, List.foldl_cons, ih]
+
+theorem ObservedSteps.empty_trace {base s} (run : ObservedSteps base [] s out events) : events = [] := by
+  cases run
+  rfl
+
+theorem ObservedSteps.single_step {base i s out events}
+    (run : ObservedSteps base [i] s out events) : s.stopped = false ∧ X86.step i s = out := by
+  cases run with
+  | step fetched loaded _ terminal =>
+    cases terminal
+    exact ObservedSteps.exec_of_loaded fetched loaded
+
+theorem ObservedSteps.single_trace_eq {base i a b c d x y}
+    (l : ObservedSteps base [i] a b x) (r : ObservedSteps base [i] c d y)
+    (pc : a.rip = c.rip) (sp : a.regs.get .rsp = c.regs.get .rsp)
+    (npc : b.rip = d.rip) (nsp : b.regs.get .rsp = d.regs.get .rsp)
+    (data : accessTrace i a = accessTrace i c) : x = y := by
+  cases l with
+  | step f t access tail =>
+    cases r with
+    | step f' t' access' tail' =>
+      cases tail
+      cases tail'
+      have same := Option.some.inj (access.symm.trans (data.trans access'))
+      exact congrArg (fun e => [e]) (Event.eq_of_public pc npc sp nsp same)
+
+theorem ObservedSteps.straight_trace_eq {base code s t out other x y}
+    (left : ObservedSteps base code s out x) (right : ObservedSteps base code t other y)
+    (rule : ∀ i ∈ code, ∀ state, state.stopped = false →
+      (X86.step i state).rip = state.rip + BitVec.ofNat 64 i.len ∧
+      (X86.step i state).regs.get .rsp = state.regs.get .rsp ∧ accessTrace i state = some [])
+    (pc : s.rip = t.rip) (sp : s.regs.get .rsp = t.regs.get .rsp) :
+    x = y ∧ out.rip = other.rip ∧ out.regs.get .rsp = other.regs.get .rsp := by
+  induction left generalizing t other y with
+  | done =>
+    cases right
+    exact ⟨rfl,pc,sp⟩
+  | @step i code s mid out a xs fetched executed accessed _ ih =>
+    cases right with
+    | @step _ _ t next _ b ys otherFetch otherExec otherAccess rightTail =>
+      obtain ⟨live,ran⟩ := ObservedSteps.exec_of_loaded fetched executed
+      obtain ⟨otherLive,otherRan⟩ := ObservedSteps.exec_of_loaded otherFetch otherExec
+      obtain ⟨endPC,endSP,data⟩ := rule i List.mem_cons_self s live
+      obtain ⟨otherPC,otherSP,otherData⟩ := rule i List.mem_cons_self t otherLive
+      rw [ran] at endPC endSP
+      rw [otherRan] at otherPC otherSP
+      have topPC : mid.rip = next.rip := by rw [endPC,otherPC,pc]
+      have topSP := endSP.trans (sp.trans otherSP.symm)
+      have sameData := Option.some.inj (accessed.symm.trans (data.trans (otherData.symm.trans otherAccess)))
+      obtain ⟨later,lastPC,lastSP⟩ := ih rightTail (fun i hi => rule i (List.mem_cons_of_mem _ hi)) topPC topSP
+      exact ⟨congrArg₂ List.cons (Event.eq_of_public pc topPC sp topSP sameData) later,lastPC,lastSP⟩
 
 end Crypto.X86_64.SHA

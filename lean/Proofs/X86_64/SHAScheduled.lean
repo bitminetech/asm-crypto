@@ -280,6 +280,8 @@ theorem native_scheduled_first_return {base s message extent authority}
     (entry : CallerEntry base s message extent authority)
     (env : Environment (protectedBytes base s extent)) (tick : Nat) :
     ∃ out events, runScheduled base env (nativeCallCode message.bytes).length tick s = some (out,events) ∧
+      (∃ serial, runObserved base (nativeCallCode message.bytes).length s = some (serial,events) ∧
+        events.map Event.instruction = nativeCallCode message.bytes ∧ NativeResult s serial message.bytes) ∧
       out.stopped = false ∧ out.rip = s.mem.readSize .q (s.regs.get .rsp) ∧
       out.regs.get .rsp = s.regs.get .rsp + 8 ∧ out.regs.get .rax = 0 ∧
       (∀ reg, ShouldPreserve reg → out.regs.get reg = s.regs.get reg) ∧
@@ -330,7 +332,7 @@ theorem native_scheduled_first_return {base s message extent authority}
     have inside := Crypto.ARM64.Imported.caller_region_contains_offset _ entry.memory.imageValid off
       (Nat.lt_of_lt_of_le within (show functionBytes ≤ image.size by decide +kernel))
     exact ⟨.inl (.inl (.inr inside)),entry.execute off within, entry.canonical _ (.inl (.inr inside))⟩
-  refine ⟨out,events,actual,
+  refine ⟨out,events,actual,⟨serial,ran,tape,result⟩,
     by have eq := congrArg Cpu.stopped cpu; exact eq.trans result.live,
     by have eq := congrArg Cpu.rip cpu; exact eq.trans result.pc,
     by have eq := congrArg (fun c : Cpu => c.regs.get .rsp) cpu; exact eq.trans result.stack,

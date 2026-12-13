@@ -98,4 +98,27 @@ theorem prepare_length_no_data (i : Instr) (h : i ∈ lengthInstrs prepareLength
   simp only [prepareLength, lengthInstrs, List.map_cons, List.map_nil, List.mem_cons, List.not_mem_nil, or_false] at h
   rcases h with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> rfl
 
+
+theorem length_trace_eq {base ops s t out other left right}
+    (l : ObservedSteps base (lengthInstrs ops) s out left)
+    (r : ObservedSteps base (lengthInstrs ops) t other right)
+    (spPreserved : ∀ p ∈ ops, ∀ regs, (p.1.eval regs).get .rsp = regs.get .rsp)
+    (noData : ∀ i ∈ lengthInstrs ops, ∀ v, accessTrace i v = some [])
+    (pc : s.rip = t.rip) (sp : s.regs.get .rsp = t.regs.get .rsp) : left = right := by
+  refine (l.straight_trace_eq r ?_ pc sp).1
+  intro i member v live
+  obtain ⟨p,pm,rfl⟩ := List.mem_map.mp member
+  obtain ⟨_,next,regs,_⟩ := length_step p.1 v p.2 (noError v live)
+  exact ⟨next,by rw [regs,spPreserved p pm],noData _ (List.mem_map_of_mem pm) v⟩
+
+theorem prepare_length_trace_eq {base s t out other left right}
+    (l : ObservedSteps base (lengthInstrs prepareLength) s out left)
+    (r : ObservedSteps base (lengthInstrs prepareLength) t other right)
+    (pc : s.rip = t.rip) (sp : s.regs.get .rsp = t.regs.get .rsp) : left = right := by
+  apply length_trace_eq l r ?_ prepare_length_no_data pc sp
+  intro pair member regs
+  simp only [prepareLength,List.mem_cons,List.not_mem_nil,or_false] at member
+  rcases member with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
+    simp [LengthOp.eval,Regs.get_set_ne]
+
 end Crypto.X86_64.SHA

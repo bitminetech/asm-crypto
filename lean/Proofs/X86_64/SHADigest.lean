@@ -1,4 +1,5 @@
 import Proofs.X86_64.SHAReference
+import Proofs.X86_64.SHAOperandTrace
 
 namespace Crypto.X86_64.SHA
 
@@ -123,5 +124,25 @@ theorem digest_interleave_loaded (base : Val) (s : Cpu) (h : Spec.State)
   obtain ⟨exec, endPC⟩ := runLoaded base digestInterleave 0x38f s loaded live aligned rip
     (by decide +kernel) positive (by decide +kernel) executable
   exact ⟨_, exec, endPC, digest_interleave s h live mask first second⟩
+
+
+theorem digest_interleave_trace_eq {base s t out other left right}
+    (l : ObservedSteps base digestInterleave s out left)
+    (r : ObservedSteps base digestInterleave t other right)
+    (pc : s.rip = t.rip) (sp : s.regs.get .rsp = t.regs.get .rsp) :
+    left = right := by
+  refine (l.straight_trace_eq r ?_ pc sp).1
+  intro i member v live
+  simp only [digestInterleave,List.mem_cons,List.not_mem_nil,or_false] at member
+  rcases member with rfl | rfl | rfl | rfl | rfl | rfl | rfl
+  · rw [mov_register_step _ _ _ live]; exact ⟨rfl,rfl,rfl⟩
+  · rw [show X86.step ⟨.vbin .unpcklq .x1 .x2, 4⟩ v = _ from unpacks4 v .x1 .x2 false live]
+    exact ⟨rfl,rfl,rfl⟩
+  · rw [show X86.step ⟨.vbin .unpckhq .x2 .x7, 4⟩ v = _ from unpacks4 v .x2 .x7 true live]
+    exact ⟨rfl,rfl,rfl⟩
+  · rw [shuf5 _ _ _ _ live]; exact ⟨rfl,rfl,rfl⟩
+  · rw [shuf5 _ _ _ _ live]; exact ⟨rfl,rfl,rfl⟩
+  · rw [shufb6 _ _ _ live]; exact ⟨rfl,rfl,rfl⟩
+  · rw [shufb6 _ _ _ live]; exact ⟨rfl,rfl,rfl⟩
 
 end Crypto.X86_64.SHA

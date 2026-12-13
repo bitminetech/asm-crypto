@@ -270,4 +270,81 @@ theorem initial_state_data_footprint {base s out events}
     obtain rfl := List.mem_singleton.mp member
     rfl
 
+
+theorem initial_state_trace_eq {base s t out other left right}
+    (l : ObservedSteps base readInitialState s out left)
+    (r : ObservedSteps base readInitialState t other right)
+    (loaded : ImageLoaded base s)
+    (rip : s.rip = base + 0x9b) (rip' : t.rip = base + 0x9b)
+    (aligned : base.toNat % 16 = 0) (raxAligned : (s.regs.get .rax).toNat % 16 = 0)
+    (sp : s.regs.get .rsp = t.regs.get .rsp) :
+    left = right := by
+  change ObservedSteps base
+    ([ripLoad .x1 0x43d 8] ++ [ripLoad .x2 0x445 8] ++ ivPacked ++ [ripLoad .x8 0x306 9] ++ [constantAddress]) s out left at l
+  change ObservedSteps base
+    ([ripLoad .x1 0x43d 8] ++ [ripLoad .x2 0x445 8] ++ ivPacked ++ [ripLoad .x8 0x306 9] ++ [constantAddress]) t other right at r
+  simp only [List.append_assoc] at l r
+  obtain ⟨a,lx,more,rfl,la,lrest⟩ := l.splitAt
+  obtain ⟨b,ly,more,rfl,lb,lrest⟩ := lrest.splitAt
+  obtain ⟨c,lz,more,rfl,lc,lrest⟩ := lrest.splitAt
+  obtain ⟨d,lu,lv,rfl,ld,le⟩ := lrest.splitAt
+  obtain ⟨e,rx,more,rfl,ra,rrest⟩ := r.splitAt
+  obtain ⟨f,ry,more,rfl,rb,rrest⟩ := rrest.splitAt
+  obtain ⟨g,rz,more,rfl,rc,rrest⟩ := rrest.splitAt
+  obtain ⟨h,ru,rv,rfl,rd,re⟩ := rrest.splitAt
+  have loadData (s t : Cpu) (reg : XmmReg) (disp : Val) (len : Nat) (pc : s.rip = t.rip) :
+      accessTrace (ripLoad reg disp len) s = accessTrace (ripLoad reg disp len) t := by
+    change some [(⟨false,s.rip + BitVec.ofNat 64 len + disp,16⟩ : Crypto.ARM64.Imported.DataAccess)] =
+      some [(⟨false,t.rip + BitVec.ofNat 64 len + disp,16⟩ : Crypto.ARM64.Imported.DataAccess)]
+    rw [pc]
+  obtain ⟨_,aPC,_,aMem,aRegs⟩ :=
+    rip_load_info (off := 0x9b) (target := 0x4e0) la rip (by decide +kernel) aligned (by decide) (by decide +kernel)
+  obtain ⟨_,ePC,_,_,eRegs⟩ :=
+    rip_load_info (off := 0x9b) (target := 0x4e0) ra rip' (by decide +kernel) aligned (by decide) (by decide +kernel)
+  obtain ⟨_,bPC,bLive,bMem,bRegs⟩ :=
+    rip_load_info (off := 0xa3) (target := 0x4f0) lb aPC (by decide +kernel) aligned (by decide) (by decide +kernel)
+  obtain ⟨_,fPC,_,_,fRegs⟩ :=
+    rip_load_info (off := 0xa3) (target := 0x4f0) rb ePC (by decide +kernel) aligned (by decide) (by decide +kernel)
+  have packRule (i : Instr) (member : i ∈ ivPacked) (v : Cpu) (live : v.stopped = false) :
+      (X86.step i v).rip = v.rip + BitVec.ofNat 64 i.len ∧
+      (X86.step i v).regs.get .rsp = v.regs.get .rsp ∧ accessTrace i v = some [] := by
+    simp only [ivPacked,List.mem_cons,List.not_mem_nil,or_false] at member
+    rcases member with rfl | rfl | rfl | rfl | rfl
+    · rw [mov_register_step _ _ _ live]; exact ⟨rfl,rfl,rfl⟩
+    · rw [show X86.step ⟨.vbin .unpcklq .x1 .x2, 4⟩ v = _ from unpacks4 v .x1 .x2 false live]; exact ⟨rfl,rfl,rfl⟩
+    · rw [show X86.step ⟨.vbin .unpckhq .x2 .x7, 4⟩ v = _ from unpacks4 v .x2 .x7 true live]; exact ⟨rfl,rfl,rfl⟩
+    · rw [shuf5 _ _ _ _ live]; exact ⟨rfl,rfl,rfl⟩
+    · rw [shuf5 _ _ _ _ live]; exact ⟨rfl,rfl,rfl⟩
+  have aPub : a.rip = e.rip := aPC.trans ePC.symm
+  have aSP : a.regs.get .rsp = e.regs.get .rsp := by rw [aRegs,eRegs,sp]
+  have bPub : b.rip = f.rip := bPC.trans fPC.symm
+  have bSP : b.regs.get .rsp = f.regs.get .rsp := by rw [bRegs,fRegs,aSP]
+  obtain ⟨packEq,cPub,cSP⟩ := lc.straight_trace_eq rc packRule bPub bSP
+  have bAligned : (b.regs.get .rax).toNat % 16 = 0 := by rw [bRegs,aRegs]; exact raxAligned
+  have bLoaded := image_same loaded (bMem.trans aMem)
+  have lengths : ∀ i ∈ ivPacked, 0 < i.len := by
+    intro i member
+    exact of_decide_eq_true (List.all_eq_true.mp
+      (show ivPacked.all (fun i => decide (0 < i.len)) = true by decide +kernel) i member)
+  obtain ⟨steps,pcEnd⟩ := runLoaded base ivPacked 0xab b bLoaded bLive bAligned bPC
+    (by decide +kernel) lengths (by decide +kernel) iv_steps_decode.2.2.1
+  have cPC : c.rip = base + 0xc1 := by rw [lc.toLoaded.unique steps]; exact pcEnd
+  have gPC := cPub.symm.trans cPC
+  obtain ⟨_,dPC,_,_,dRegs⟩ :=
+    rip_load_info (off := 0xc1) (target := 0x3d0) ld cPC (by decide +kernel) aligned (by decide) (by decide +kernel)
+  obtain ⟨_,hPC,_,_,hRegs⟩ :=
+    rip_load_info (off := 0xc1) (target := 0x3d0) rd gPC (by decide +kernel) aligned (by decide) (by decide +kernel)
+  have finishInfo {v w e} (run : ObservedSteps base [constantAddress] v w e) :
+      w.rip = v.rip + 7 ∧ w.regs.get .rsp = v.regs.get .rsp := by
+    obtain ⟨live,ran⟩ := run.single_step
+    rw [← ran,lea_step _ live]
+    simp [Regs.get_set_ne]
+  have dPub : d.rip = h.rip := dPC.trans hPC.symm
+  have dSP : d.regs.get .rsp = h.regs.get .rsp := by rw [dRegs,hRegs,cSP]
+  rw [la.single_trace_eq ra (rip.trans rip'.symm) sp aPub aSP (loadData _ _ _ _ _ (rip.trans rip'.symm)),
+    lb.single_trace_eq rb aPub aSP bPub bSP (loadData _ _ _ _ _ aPub), packEq,
+    ld.single_trace_eq rd cPub cSP dPub dSP (loadData _ _ _ _ _ cPub),
+    le.single_trace_eq re dPub dSP (by rw [(finishInfo le).1,(finishInfo re).1,dPub])
+      (by rw [(finishInfo le).2,(finishInfo re).2,dSP]) rfl]
+
 end Crypto.X86_64.SHA

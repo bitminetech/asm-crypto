@@ -1,4 +1,5 @@
 import Proofs.X86_64.SHABlockFetch
+import Proofs.X86_64.SHAOperandTrace
 import Proofs.X86_64.OuterControl
 import X86.Theorems
 
@@ -441,5 +442,25 @@ theorem prepared_loops (base : Val) (s : Cpu) (dataBlocks padBlocks : Nat) (init
   · exact (finalXmm _).trans (padded.mask.trans ((sameXmm _).trans (data.mask.trans mask)))
   · rw [finalXmm, padded.first, sameMem, padSource]
   · rw [finalXmm, padded.second, sameMem, padSource]
+
+theorem padding_switch_trace_eq {base s t out other x y}
+    (l : ObservedSteps base paddingSwitch s out x) (r : ObservedSteps base paddingSwitch t other y)
+    (pc : s.rip = t.rip) (sp : s.regs.get .rsp = t.regs.get .rsp)
+    (endPC : out.rip = other.rip) (endSP : out.regs.get .rsp = other.regs.get .rsp) :
+    x = y := by
+  change ObservedSteps base ([paddingSource,paddingCount,clearPhase] ++ [paddingJump]) s out x at l
+  change ObservedSteps base ([paddingSource,paddingCount,clearPhase] ++ [paddingJump]) t other y at r
+  obtain ⟨mid,left,right,rfl,front,back⟩ := l.splitAt
+  obtain ⟨next,left',right',rfl,front',back'⟩ := r.splitAt
+  obtain ⟨same,startPC,startSP⟩ := front.straight_trace_eq front' (fun i hi v live => by
+    simp only [List.mem_cons,List.not_mem_nil,or_false] at hi
+    rcases hi with rfl | rfl | rfl
+    · rw [show X86.step paddingSource v = _ from mov3 v .rdx .rsp live]
+      exact ⟨rfl,Regs.get_set_ne _ _ _ _ (by decide : GPR.rdx ≠ .rsp),rfl⟩
+    · rw [show X86.step paddingCount v = _ from mov3 v .r8 .r11 live]
+      exact ⟨rfl,Regs.get_set_ne _ _ _ _ (by decide : GPR.r8 ≠ .rsp),rfl⟩
+    · rw [clear_phase v live]
+      exact ⟨rfl,Regs.get_set_ne _ _ _ _ (by decide : GPR.r11 ≠ .rsp),rfl⟩) pc sp
+  rw [same,back.single_trace_eq back' startPC startSP endPC endSP rfl]
 
 end Crypto.X86_64.SHA

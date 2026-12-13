@@ -150,13 +150,6 @@ theorem digest_return (base : Val) (s : Cpu) (loaded : ImageLoaded base s) (runn
   rw [rs, dStep, cStep, bStep, aStep, Regs.set_set_same]
   simp [BitVec.add_assoc]
 
-private theorem ObservedSteps.single_step {base i s out events}
-    (run : ObservedSteps base [i] s out events) : s.stopped = false ∧ X86.step i s = out := by
-  cases run with
-  | step fetched loaded _ terminal =>
-    cases terminal
-    exact ObservedSteps.exec_of_loaded fetched loaded
-
 theorem digest_return_data_footprint {base s out events}
     (run : ObservedSteps base digestReturn s out events) :
     BoundedAccesses (Span (s.regs.get .rsp + 0x88) 8) (Span (s.regs.get .rsi) 32) events := by
@@ -195,5 +188,62 @@ theorem digest_return_data_footprint {base s out events}
     obtain rfl := List.mem_singleton.mp member
     obtain ⟨j,hj,rfl⟩ := hit
     exact ⟨j,hj,by change d.regs.get .rsp + BitVec.ofNat 64 j = _; rw [retSP]⟩
+
+theorem digest_return_trace_eq {base s t out other x y}
+    (l : ObservedSteps base digestReturn s out x) (r : ObservedSteps base digestReturn t other y)
+    (pc : s.rip = t.rip) (sp : s.regs.get .rsp = t.regs.get .rsp)
+    (dst : s.regs.get .rsi = t.regs.get .rsi)
+    (endPC : out.rip = other.rip) (endSP : out.regs.get .rsp = other.regs.get .rsp) : x = y := by
+  let first := store16 .x2 0 4
+  let second := store16 .x1 16 5
+  change ObservedSteps base ([first] ++ [second] ++ [zeroStatus] ++ [restoreSP] ++ [returnInstr]) s out x at l
+  change ObservedSteps base ([first] ++ [second] ++ [zeroStatus] ++ [restoreSP] ++ [returnInstr]) t other y at r
+  simp only [List.append_assoc] at l r
+  obtain ⟨a,x1,more,rfl,write1,rest⟩ := l.splitAt
+  obtain ⟨b,x2,more,rfl,write2,rest⟩ := rest.splitAt
+  obtain ⟨c,x3,more,rfl,zero,rest⟩ := rest.splitAt
+  obtain ⟨d,x4,x5,rfl,restore,ret⟩ := rest.splitAt
+  obtain ⟨e,y1,more,rfl,write1',rest⟩ := r.splitAt
+  obtain ⟨f,y2,more,rfl,write2',rest⟩ := rest.splitAt
+  obtain ⟨g,y3,more,rfl,zero',rest⟩ := rest.splitAt
+  obtain ⟨h,y4,y5,rfl,restore',ret'⟩ := rest.splitAt
+  have info {s out r disp len ev}
+      (run : ObservedSteps base [store16 r disp len] s out ev) :
+      out.rip = s.rip + BitVec.ofNat 64 len ∧ out.regs = s.regs := by
+    obtain ⟨live,ran⟩ := run.single_step
+    rw [← ran, store_step _ _ _ _ live]
+    exact ⟨rfl,rfl⟩
+  have zeroInfo {s out ev} (run : ObservedSteps base [zeroStatus] s out ev) :
+      out.rip = s.rip + 5 ∧ out.regs.get .rsp = s.regs.get .rsp := by
+    obtain ⟨live,ran⟩ := run.single_step
+    rw [← ran, zero_status_step _ live]
+    exact ⟨rfl,Regs.get_set_ne _ _ _ _ (by decide : GPR.rax ≠ .rsp)⟩
+  have restoreInfo {s out ev} (run : ObservedSteps base [restoreSP] s out ev) :
+      out.rip = s.rip + 7 ∧ out.regs.get .rsp = s.regs.get .rsp + 0x88 := by
+    obtain ⟨live,ran⟩ := run.single_step
+    rw [← ran, restore_sp_step _ live]
+    exact ⟨rfl,s.regs.get_set_same .rsp (s.regs.get .rsp + 136)⟩
+  have dataStore (s t : Cpu) (reg : XmmReg) (disp : Val) (len : Nat) (dst : s.regs.get .rsi = t.regs.get .rsi) :
+      accessTrace (store16 reg disp len) s = accessTrace (store16 reg disp len) t := by
+    change some [(⟨true,s.regs.get .rsi + 0#64 + disp,16⟩ : Crypto.ARM64.Imported.DataAccess)] =
+      some [(⟨true,t.regs.get .rsi + 0#64 + disp,16⟩ : Crypto.ARM64.Imported.DataAccess)]
+    rw [dst]
+  have pc1 : a.rip = e.rip := by rw [(info write1).1,(info write1').1,pc]
+  have sp1 : a.regs.get .rsp = e.regs.get .rsp := by rw [(info write1).2,(info write1').2,sp]
+  have dst1 : a.regs.get .rsi = e.regs.get .rsi := by rw [(info write1).2,(info write1').2,dst]
+  have pc2 : b.rip = f.rip := by rw [(info write2).1,(info write2').1,pc1]
+  have sp2 : b.regs.get .rsp = f.regs.get .rsp := by rw [(info write2).2,(info write2').2,sp1]
+  have pc3 : c.rip = g.rip := by rw [(zeroInfo zero).1,(zeroInfo zero').1,pc2]
+  have sp3 : c.regs.get .rsp = g.regs.get .rsp := by rw [(zeroInfo zero).2,(zeroInfo zero').2,sp2]
+  have pc4 : d.rip = h.rip := by rw [(restoreInfo restore).1,(restoreInfo restore').1,pc3]
+  have sp4 : d.regs.get .rsp = h.regs.get .rsp := by rw [(restoreInfo restore).2,(restoreInfo restore').2,sp3]
+  have retData : accessTrace returnInstr d = accessTrace returnInstr h := by
+    change some [(⟨false,d.regs.get .rsp,8⟩ : Crypto.ARM64.Imported.DataAccess)] = some [(⟨false,h.regs.get .rsp,8⟩ : Crypto.ARM64.Imported.DataAccess)]
+    rw [sp4]
+  rw [write1.single_trace_eq write1' pc sp pc1 sp1 (dataStore _ _ _ _ _ dst),
+    write2.single_trace_eq write2' pc1 sp1 pc2 sp2 (dataStore _ _ _ _ _ dst1),
+    zero.single_trace_eq zero' pc2 sp2 pc3 sp3 rfl,
+    restore.single_trace_eq restore' pc3 sp3 pc4 sp4 rfl,
+    ret.single_trace_eq ret' pc4 sp4 endPC endSP retData]
 
 end Crypto.X86_64.SHA

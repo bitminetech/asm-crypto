@@ -294,4 +294,154 @@ theorem suffix_data_footprint {base s out events r}
     change c.regs.get .rsp + c.regs.get .rax * 1#64 + (-8 : Val) + BitVec.ofNat 64 j = _
     rw [BitVec.mul_one, cStack, count, ← BitVec.sub_eq_add_neg, stored, BitVec.ofNat_add, BitVec.add_assoc]
 
+
+private theorem choose_trace_eq {base s t out other r left right}
+    (l : ObservedSteps base (chooseCode r) s out left)
+    (q : ObservedSteps base (chooseCode r) t other right)
+    (pc : s.rip = t.rip) (sp : s.regs.get .rsp = t.regs.get .rsp)
+    (endPC : out.rip = other.rip) (endSP : out.regs.get .rsp = other.regs.get .rsp) :
+    left = right := by
+  change ObservedSteps base ([setSmall 1] ++ [cmpRem] ++ [skipTwo] ++ (if r < 56 then [] else [setSmall 2])) s out left at l
+  change ObservedSteps base ([setSmall 1] ++ [cmpRem] ++ [skipTwo] ++ (if r < 56 then [] else [setSmall 2])) t other right at q
+  simp only [List.append_assoc] at l q
+  obtain ⟨a,lx,more,rfl,la,lrest⟩ := l.splitAt
+  obtain ⟨b,ly,more,rfl,lb,lrest⟩ := lrest.splitAt
+  obtain ⟨c,lz,lu,rfl,lc,ld⟩ := lrest.splitAt
+  obtain ⟨d,rx,more,rfl,ra,rrest⟩ := q.splitAt
+  obtain ⟨e,ry,more,rfl,rb,rrest⟩ := rrest.splitAt
+  obtain ⟨f,rz,ru,rfl,rc,rd⟩ := rrest.splitAt
+  have smallInfo {s out ev n} (run : ObservedSteps base [setSmall n] s out ev) :
+      out.rip = s.rip + 5 ∧ out.regs.get .rsp = s.regs.get .rsp := by
+    obtain ⟨live,ran⟩ := run.single_step
+    rw [← ran,small_step _ _ (noError _ live)]
+    simp [Regs.get_set_ne]
+  have cmpInfo {s out ev} (run : ObservedSteps base [cmpRem] s out ev) :
+      out.rip = s.rip + 4 ∧ out.regs.get .rsp = s.regs.get .rsp := by
+    obtain ⟨live,ran⟩ := run.single_step
+    rw [← ran,cmp_step _ (noError _ live)]
+    exact ⟨rfl,rfl⟩
+  have aPC : a.rip = d.rip := by rw [(smallInfo la).1,(smallInfo ra).1,pc]
+  have aSP : a.regs.get .rsp = d.regs.get .rsp := by rw [(smallInfo la).2,(smallInfo ra).2,sp]
+  have bPC : b.rip = e.rip := by rw [(cmpInfo lb).1,(cmpInfo rb).1,aPC]
+  have bSP : b.regs.get .rsp = e.regs.get .rsp := by rw [(cmpInfo lb).2,(cmpInfo rb).2,aSP]
+  rw [la.single_trace_eq ra pc sp aPC aSP rfl,lb.single_trace_eq rb aPC aSP bPC bSP rfl]
+  by_cases h : r < 56
+  · rw [if_pos h] at ld rd
+    cases ld
+    cases rd
+    rw [lc.single_trace_eq rc bPC bSP endPC endSP rfl]
+  · rw [if_neg h] at ld rd
+    have cPC : c.rip = f.rip := by
+      have plus := endPC
+      rw [(smallInfo ld).1,(smallInfo rd).1] at plus
+      have cancel := congrArg (fun v : Val => v - 5) plus
+      simpa only [BitVec.add_sub_cancel] using cancel
+    have cSP : c.regs.get .rsp = f.regs.get .rsp := by
+      rw [← (smallInfo ld).2,← (smallInfo rd).2,endSP]
+    rw [lc.single_trace_eq rc bPC bSP cPC cSP rfl,ld.single_trace_eq rd cPC cSP endPC endSP rfl]
+
+private theorem suffix_public {base s a b c out r w x y z}
+    (mark : ObservedSteps base [marker] s a w)
+    (choose : ObservedSteps base (chooseCode r) a b x)
+    (counting : ObservedSteps base (lengthInstrs bitLength) b c y)
+    (save : ObservedSteps base [saveBits] c out z)
+    (pc : s.rip = base + 0x73) (loaded : ImageLoaded base s) (length : (s.regs.get .r9).toNat = r)
+    (small : r < 64) (valid : canonical (base + 0x88) = true)
+    (sep : ∀ j, j < image.size → 128 ≤ (base + BitVec.ofNat 64 j - s.regs.get .rsp).toNat) :
+    a.rip = base + 0x78 ∧ b.rip = base + 0x88 ∧
+    c.rip = base + BitVec.ofNat 64 (0x88 + (bitLength.map Prod.snd).sum) ∧ out.rip = c.rip + 5 ∧
+    a.regs.get .rsp = s.regs.get .rsp ∧ b.regs.get .rsp = s.regs.get .rsp ∧
+    c.regs.get .rsp = s.regs.get .rsp ∧ out.regs.get .rsp = s.regs.get .rsp ∧
+    c.regs.get .rax = BitVec.ofNat 64 (padBlocks r) <<< 6 := by
+  have av : s.regs.get .r9 = BitVec.ofNat 64 r := by rw [← length]; simp
+  have aStep : a = {s with mem := markedMemory s r, rip := s.rip + 5} := by
+    cases mark with
+    | step fetched loaded _ terminal =>
+      cases terminal
+      obtain ⟨live,ran⟩ := ObservedSteps.exec_of_loaded fetched loaded
+      rw [← ran, marker_step s (noError s live), av]
+      rfl
+  have aLive : a.stopped = false := by
+    cases mark with
+    | step fetched loaded _ terminal =>
+      cases terminal
+      obtain ⟨live,_⟩ := ObservedSteps.exec_of_loaded fetched loaded
+      rw [aStep]
+      exact live
+  have aPC : a.rip = base + 0x78 := by simp [aStep, pc, BitVec.add_assoc]
+  have codeA : ImageLoaded base a := by
+    intro j hj
+    rw [aStep]
+    change (markedMemory s r).read _ = _
+    rw [markedMemory, Mem.read_write_ne, loaded _ hj]
+    intro eq
+    have h := sep j hj
+    rw [eq, padBase, Crypto.ARM64.Imported.address_delta, BitVec.toNat_ofNat,
+      Nat.mod_eq_of_lt (by omega)] at h
+    omega
+  obtain ⟨computed, route, bLive, bPC, bMem, bRegs⟩ := select_count base a aLive aPC codeA valid
+  have aLength : (a.regs.get .r9).toNat = r := by rw [aStep]; exact length
+  rw [aLength] at route bRegs
+  obtain rfl := choose.toLoaded.unique route
+  have codeB : ImageLoaded base b := fun j hj => by rw [bMem]; exact codeA j hj
+  have lengths : ∀ p ∈ bitLength, 0 < p.2 := by
+    intro p member
+    exact of_decide_eq_true (List.all_eq_true.mp
+      (show bitLength.all (fun p => decide (0 < p.2)) = true by decide) p member)
+  obtain ⟨computed, calcRun, _, cPC, _, cRegs⟩ := length_fragment base bitLength 0x88 b bLive codeB bPC
+    lengths (by decide) suffix_bytes.2.2.2.2.2.1
+  obtain rfl := counting.toLoaded.unique calcRun
+  have count : c.regs.get .rax = BitVec.ofNat 64 (padBlocks r) <<< 6 := by
+    simp [cRegs, lengthRegs, bitLength, LengthOp.eval, bRegs, Regs.get_set_ne]
+  have cStack : c.regs.get .rsp = s.regs.get .rsp := by
+    simp [cRegs, lengthRegs, bitLength, LengthOp.eval, bRegs, aStep, Regs.get_set_ne]
+
+  obtain ⟨live,ran⟩ := save.single_step
+  rw [bits_step _ (noError _ live)] at ran
+  exact ⟨aPC,bPC,cPC,by rw [← ran],by rw [aStep],
+    by rw [bRegs,Regs.get_set_ne _ _ _ _ (by decide : GPR.rax ≠ .rsp),aStep],
+    cStack,by rw [← ran]; exact cStack,count⟩
+
+theorem suffix_trace_eq {base s t out other r left right}
+    (l : ObservedSteps base (suffixCode r) s out left)
+    (q : ObservedSteps base (suffixCode r) t other right)
+    (pc : s.rip = base + 0x73) (pc' : t.rip = base + 0x73)
+    (loaded : ImageLoaded base s) (loaded' : ImageLoaded base t)
+    (length : (s.regs.get .r9).toNat = r) (length' : (t.regs.get .r9).toNat = r)
+    (small : r < 64) (valid : canonical (base + 0x88) = true)
+    (sep : ∀ j, j < image.size → 128 ≤ (base + BitVec.ofNat 64 j - s.regs.get .rsp).toNat)
+    (sp : s.regs.get .rsp = t.regs.get .rsp) :
+    left = right := by
+  simp only [suffixCode,List.append_assoc] at l q
+  obtain ⟨a,lx,more,rfl,la,lrest⟩ := l.splitAt
+  obtain ⟨b,ly,more,rfl,lb,lrest⟩ := lrest.splitAt
+  obtain ⟨c,lz,lu,rfl,lc,ld⟩ := lrest.splitAt
+  obtain ⟨d,rx,more,rfl,ra,rrest⟩ := q.splitAt
+  obtain ⟨e,ry,more,rfl,rb,rrest⟩ := rrest.splitAt
+  obtain ⟨f,rz,ru,rfl,rc,rd⟩ := rrest.splitAt
+  obtain ⟨aPC,bPC,cPC,outPC,aSP,bSP,cSP,outSP,cCount⟩ :=
+    suffix_public la lb lc ld pc loaded length small valid sep
+  obtain ⟨dPC,ePC,fPC,otherPC,dSP,eSP,fSP,otherSP,fCount⟩ :=
+    suffix_public ra rb rc rd pc' loaded' length' small valid (by rw [← sp]; exact sep)
+  have index : s.regs.get .r9 = t.regs.get .r9 := BitVec.eq_of_toNat_eq (length.trans length'.symm)
+  have markerData : accessTrace marker s = accessTrace marker t := by
+    change some [(⟨true,s.regs.get .rsp + s.regs.get .r9 * 1#64 + 0#64,1⟩ : Crypto.ARM64.Imported.DataAccess)] =
+      some [(⟨true,t.regs.get .rsp + t.regs.get .r9 * 1#64 + 0#64,1⟩ : Crypto.ARM64.Imported.DataAccess)]
+    rw [sp,index]
+  have saveData : accessTrace saveBits c = accessTrace saveBits f := by
+    change some [(⟨true,c.regs.get .rsp + c.regs.get .rax * 1#64 + (-8 : Val),8⟩ : Crypto.ARM64.Imported.DataAccess)] =
+      some [(⟨true,f.regs.get .rsp + f.regs.get .rax * 1#64 + (-8 : Val),8⟩ : Crypto.ARM64.Imported.DataAccess)]
+    rw [cSP,fSP,sp,cCount,fCount]
+  have lengthEq := length_trace_eq lc rc ?_ ?_ (bPC.trans ePC.symm) (by rw [bSP,eSP,sp])
+  · rw [la.single_trace_eq ra (pc.trans pc'.symm) sp (aPC.trans dPC.symm) (by rw [aSP,dSP,sp]) markerData,
+      choose_trace_eq lb rb (aPC.trans dPC.symm) (by rw [aSP,dSP,sp]) (bPC.trans ePC.symm) (by rw [bSP,eSP,sp]),
+      lengthEq,ld.single_trace_eq rd (cPC.trans fPC.symm) (by rw [cSP,fSP,sp])
+        (by rw [outPC,otherPC,cPC,fPC]) (by rw [outSP,otherSP,sp]) saveData]
+  · intro p h regs
+    simp only [bitLength,List.mem_cons,List.not_mem_nil,or_false] at h
+    rcases h with rfl | rfl | rfl | rfl <;> simp [LengthOp.eval,Regs.get_set_ne]
+  · intro i h v
+    simp only [bitLength,lengthInstrs,List.map_cons,List.map_nil,List.mem_cons,List.not_mem_nil,or_false] at h
+    rcases h with rfl | rfl | rfl | rfl <;> rfl
+
 end Crypto.X86_64.SHA

@@ -250,4 +250,68 @@ theorem zero_padding_data_footprint {base s out events}
     rw [← Option.some.inj observed] at member
     cases member
 
+
+private theorem store_trace_eq {base stores s t out other left right}
+    (l : ObservedSteps base (storeInstructions stores) s out left)
+    (r : ObservedSteps base (storeInstructions stores) t other right)
+    (valid : ∀ pair ∈ stores, pair.1 % 16 = 0)
+    (aligned : (s.regs.get .rsp).toNat % 16 = 0)
+    (zero : s.getXmm .x0 = 0) (zero' : t.getXmm .x0 = 0)
+    (pc : s.rip = t.rip) (sp : s.regs.get .rsp = t.regs.get .rsp) :
+    left = right := by
+  induction stores generalizing s t left right with
+  | nil =>
+    cases l
+    cases r
+    rfl
+  | cons pair stores ih =>
+    change ObservedSteps base ([storeZeroVector pair.1 pair.2] ++ storeInstructions stores) s out left at l
+    change ObservedSteps base ([storeZeroVector pair.1 pair.2] ++ storeInstructions stores) t other right at r
+    obtain ⟨a,la,lb,rfl,l1,l2⟩ := l.splitAt
+    obtain ⟨b,ra,rb,rfl,r1,r2⟩ := r.splitAt
+    have offset := valid pair List.mem_cons_self
+    have alignA := alignedStore _ pair.1 aligned offset
+    have alignB : aligned16 (t.regs.get .rsp + BitVec.ofNat 64 pair.1) = true := by rw [← sp,alignA]
+    obtain ⟨live,step⟩ := l1.single_step
+    obtain ⟨live',step'⟩ := r1.single_step
+    rw [stack_store_step _ _ _ live alignA zero] at step
+    rw [stack_store_step _ _ _ live' alignB zero'] at step'
+    have aSP : a.regs.get .rsp = s.regs.get .rsp := by rw [← step]
+    have bSP : b.regs.get .rsp = t.regs.get .rsp := by rw [← step']
+    have aPC : a.rip = b.rip := by rw [← step,← step']; change s.rip + _ = t.rip + _; rw [pc]
+    have nextSP : a.regs.get .rsp = b.regs.get .rsp := by rw [aSP,bSP,sp]
+    have data : accessTrace (storeZeroVector pair.1 pair.2) s = accessTrace (storeZeroVector pair.1 pair.2) t := by
+      change some [(⟨true,s.regs.get .rsp + 0#64 + BitVec.ofNat 64 pair.1,16⟩ : Crypto.ARM64.Imported.DataAccess)] =
+        some [(⟨true,t.regs.get .rsp + 0#64 + BitVec.ofNat 64 pair.1,16⟩ : Crypto.ARM64.Imported.DataAccess)]
+      rw [sp]
+    rw [l1.single_trace_eq r1 pc sp aPC nextSP data,
+      ih l2 r2 (fun p h => valid p (List.mem_cons_of_mem _ h)) (by rw [aSP]; exact aligned)
+        (by rw [← step]; exact zero) (by rw [← step']; exact zero') aPC nextSP]
+
+theorem zero_padding_trace_eq {base s t out other left right}
+    (l : ObservedSteps base zeroPaddingInstructions s out left)
+    (r : ObservedSteps base zeroPaddingInstructions t other right)
+    (aligned : (s.regs.get .rsp).toNat % 16 = 0)
+    (pc : s.rip = t.rip) (sp : s.regs.get .rsp = t.regs.get .rsp) : left = right := by
+  change ObservedSteps base ([clearVector] ++ storeInstructions zeroStores) s out left at l
+  change ObservedSteps base ([clearVector] ++ storeInstructions zeroStores) t other right at r
+  obtain ⟨a,la,lb,rfl,l1,l2⟩ := l.splitAt
+  obtain ⟨b,ra,rb,rfl,r1,r2⟩ := r.splitAt
+  obtain ⟨live,step⟩ := l1.single_step
+  obtain ⟨live',step'⟩ := r1.single_step
+  rw [clear_vector_step _ live] at step
+  rw [clear_vector_step _ live'] at step'
+  have aSP : a.regs.get .rsp = s.regs.get .rsp := by rw [← step]; rfl
+  have bSP : b.regs.get .rsp = t.regs.get .rsp := by rw [← step']; rfl
+  have nextPC : a.rip = b.rip := by rw [← step,← step']; change s.rip + (4 : Val) = t.rip + 4; rw [pc]
+  have nextSP : a.regs.get .rsp = b.regs.get .rsp := by rw [aSP,bSP,sp]
+  have valid : ∀ pair ∈ zeroStores, pair.1 % 16 = 0 := by
+    intro pair h
+    exact of_decide_eq_true (List.all_eq_true.mp
+      (show zeroStores.all (fun p => decide (p.1 % 16 = 0)) = true by decide +kernel) _ h)
+  rw [l1.single_trace_eq r1 pc sp nextPC nextSP rfl,
+    store_trace_eq l2 r2 valid (by rw [aSP]; exact aligned)
+      (by rw [← step,xmm_after_advance,Cpu.getXmm_setXmm_same])
+      (by rw [← step',xmm_after_advance,Cpu.getXmm_setXmm_same]) nextPC nextSP]
+
 end Crypto.X86_64.SHA
