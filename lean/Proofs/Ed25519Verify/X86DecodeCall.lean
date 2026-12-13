@@ -83,7 +83,7 @@ theorem decoder_call_replay {scope : BorrowScope} {base : Val} {s : Cpu} {author
   have runShape : run decoderSetup s = decodeReady s := rfl
   have grants : observedDataGrants authority decoderSetup s := by
     simp only [decoderSetup, observedDataGrants]
-    repeat' first | exact ⟨[], rfl, by simp⟩ | constructor | trivial
+    repeat' first | exact ⟨[], rfl, by simp⟩ | constructor
   have path := fragmentPlacement_fromText (decoder := decode) (code := decoderSetup) (off := 17)
     (by decide +kernel) (by simpa using pc) text code grants (runShape.symm ▸ ready)
   obtain ⟨events, replay⟩ := path.replay
