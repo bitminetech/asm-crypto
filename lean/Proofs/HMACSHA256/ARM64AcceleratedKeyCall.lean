@@ -1,6 +1,6 @@
 import Proofs.HMACSHA256.ARM64LongKey
 import Proofs.HMACSHA256.KeyProfileCalls
-import Proofs.ARM64.SHACaller
+import Proofs.ARM64.SHABorrowedReplay
 
 namespace Crypto.HMACSHA256.ARM64
 
@@ -87,5 +87,45 @@ theorem accelerated_key_after_clear (os : System) (keyBase : Addr)
     have unchanged := result.frame _ (outsideStack i (by omega)) address
     change out.cpu.mem.cells _ = s.cpu.mem.cells _ at unchanged
     exact (read8_of_cell _ unchanged).trans (zeros i (by omega))
+
+/-- Both calls take the exact relocated BL. Their checked FEAT_SHA256
+executions admit separate schedules and have the same instruction and
+address observations for equal public arguments. -/
+theorem accelerated_key_paired_after_clear (os : System) (keyBase : Addr)
+    (s t : Arm64.State) (a b : ByteList) (extentA extentB : Nat) (authA authB : Authority)
+    (pcA : s.pc = keyBase + 0x74#64) (pcB : t.pc = keyBase + 0x74#64)
+    (sp : s.sp = t.sp) (src : s.readReg64 .x0 = t.readReg64 .x0)
+    (dst : s.readReg64 .x1 = t.readReg64 .x1) (offset : a.offset = b.offset)
+    (count : a.bytes.size = b.bytes.size)
+    (entryA : Crypto.ARM64.SHA.CallerEntry (relocatedKeyTarget os true keyBase)
+      (relocatedKeyCall os true keyBase s) a extentA authA)
+    (entryB : Crypto.ARM64.SHA.CallerEntry (relocatedKeyTarget os true keyBase)
+      (relocatedKeyCall os true keyBase t) b extentB authB)
+    (envA : Crypto.ARM64.SHA.Environment (Crypto.ARM64.SHA.accessedBytes
+      (relocatedKeyTarget os true keyBase) (relocatedKeyCall os true keyBase s) a extentA))
+    (envB : Crypto.ARM64.SHA.Environment (Crypto.ARM64.SHA.accessedBytes
+      (relocatedKeyTarget os true keyBase) (relocatedKeyCall os true keyBase t) b extentB))
+    (tickA tickB : Nat) (cost : Crypto.ARM64.SHA.Event → Nat) :
+    let target := relocatedKeyTarget os true keyBase
+    let enterA := relocatedKeyCall os true keyBase s
+    let enterB := relocatedKeyCall os true keyBase t
+    ∃ outA outB events,
+      runRange (armKey os true) 0x74 1 s = some enterA ∧
+      runRange (armKey os true) 0x74 1 t = some enterB ∧
+      Crypto.ARM64.SHA.runScheduled target envA events.length tickA enterA = some (outA, events) ∧
+      Crypto.ARM64.SHA.runScheduled target envB events.length tickB enterB = some (outB, events) := by
+  let enterA := relocatedKeyCall os true keyBase s
+  let enterB := relocatedKeyCall os true keyBase t
+  have same : Crypto.ARM64.SHA.PublicInputs enterA enterB := by
+    refine ⟨sp, ?_, ?_, ?_, ?_⟩
+    · simpa (config := { decide := true }) [enterA, enterB, relocatedKeyCall, Arm64.Reg.lr, Arm64.Reg.x0] using src
+    · simpa (config := { decide := true }) [enterA, enterB, relocatedKeyCall, Arm64.Reg.lr, Arm64.Reg.x1] using dst
+    · exact entryA.encoded.offset.trans ((congrArg (BitVec.ofNat 64) offset).trans entryB.encoded.offset.symm)
+    · simp [enterA, enterB, relocatedKeyCall, Arm64.Reg.lr, pcA, pcB]
+  obtain ⟨outA, outB, traceA, traceB, runA, runB, sameTrace, _⟩ :=
+    Crypto.ARM64.SHA.native_scheduled_noninterference entryA entryB same count envA envB tickA tickB cost
+  subst traceB
+  exact ⟨outA, outB, traceA, relocated_key_call os true keyBase s pcA,
+    relocated_key_call os true keyBase t pcB, runA, runB⟩
 
 end Crypto.HMACSHA256.ARM64

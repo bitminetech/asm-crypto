@@ -22,4 +22,22 @@ theorem arm_scalar_linux_image : (armKey .linux false).image = ARM64.key.image :
 theorem x86_scalar_linux_image : (x86Key .linux false).image = X86_64.key.image := by
   decide +kernel
 
+theorem arm_key_layout (os : System) (accelerated : Bool) :
+    checkedLayout (armKey os accelerated) (ARM64.decodeSite (armKey os accelerated))
+      [(0x74, armSHAOffset os accelerated)] 0x90 = true := by
+  cases os <;> cases accelerated <;> decide +kernel
+
+theorem x86_key_layout (os : System) (accelerated : Bool) :
+    checkedLayout (x86Key os accelerated) (X86_64.decodeSite (x86Key os accelerated))
+      [(0x3f, x86SHAOffset os accelerated)] 0x52 = true := by
+  cases os <;> cases accelerated <;> decide +kernel
+
+theorem arm_local_decode (os : System) (accelerated : Bool) (offset : Fin 148)
+    (aligned : offset.val % 4 = 0) (localSite : offset.val ≠ 0x74) :
+    ARM64.decodeAt (armKey os accelerated) offset.val = ARM64.decodeAt ARM64.key offset.val := by
+  have all : ∀ i : Fin 148, i.val % 4 = 0 → i.val ≠ 0x74 →
+      ARM64.decodeAt (armKey os accelerated) i.val = ARM64.decodeAt ARM64.key i.val := by
+    cases os <;> cases accelerated <;> decide +kernel
+  exact all offset aligned localSite
+
 end Crypto.HMACSHA256.KeyProfile

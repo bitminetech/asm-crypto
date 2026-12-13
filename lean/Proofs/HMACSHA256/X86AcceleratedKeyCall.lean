@@ -1,6 +1,6 @@
 import Proofs.HMACSHA256.X86CallSites
 import Proofs.HMACSHA256.KeyProfileCalls
-import Proofs.X86_64.SHACaller
+import Proofs.X86_64.SHAConfidentiality
 
 namespace Crypto.HMACSHA256.X86_64
 
@@ -35,7 +35,7 @@ theorem relocated_key_call (os : System) (accelerated : Bool) (keyBase : Val) (s
 The return-slot store is part of the modeled CALL. -/
 theorem accelerated_key_after_clear (os : System) (keyBase : Val)
     (s : Cpu) (input : ByteList) (extent : Nat) (authority : Authority)
-    (pc : s.rip = keyBase + 0x3f#64) (live : s.ms = none) (long : 64 < input.bytes.size)
+    (pc : s.rip = keyBase + 0x3f#64) (live : s.ms = none)
     (canonicalTarget : canonical (relocatedKeyTarget os true keyBase) = true)
     (shaEntry : Crypto.X86_64.SHA.CallerEntry (relocatedKeyTarget os true keyBase)
       (relocatedKeyCall os true keyBase s) input extent authority)
@@ -80,5 +80,63 @@ theorem accelerated_key_after_clear (os : System) (keyBase : Val)
         Nat.mod_eq_of_lt (show j < 2^64 by omega)] at indices
       omega
     exact (result.frame _ (outsideStack i hi) nonDigest).trans (zeros i hi)
+
+/-- The checked SHA-NI schedules after both relocated CALL instructions
+produce a common sequence of instruction and effective-address observations. -/
+theorem accelerated_key_paired_after_clear (os : System) (keyBase : Val) (s t : Cpu)
+    (a b : ByteList) (extentA extentB : Nat) (authA authB : Authority)
+    (pcA : s.rip = keyBase + 0x3f#64) (pcB : t.rip = keyBase + 0x3f#64)
+    (liveA : s.ms = none) (liveB : t.ms = none)
+    (canonicalTarget : canonical (relocatedKeyTarget os true keyBase) = true)
+    (sp : s.regs.get .rsp = t.regs.get .rsp) (src : s.regs.get .rdi = t.regs.get .rdi)
+    (dst : s.regs.get .rsi = t.regs.get .rsi) (offset : a.offset = b.offset)
+    (count : a.bytes.size = b.bytes.size)
+    (entryA : Crypto.X86_64.SHA.CallerEntry (relocatedKeyTarget os true keyBase)
+      (relocatedKeyCall os true keyBase s) a extentA authA)
+    (entryB : Crypto.X86_64.SHA.CallerEntry (relocatedKeyTarget os true keyBase)
+      (relocatedKeyCall os true keyBase t) b extentB authB)
+    (envA : Crypto.X86_64.SHA.Environment (Crypto.X86_64.SHA.protectedBytes
+      (relocatedKeyTarget os true keyBase) (relocatedKeyCall os true keyBase s) extentA))
+    (envB : Crypto.X86_64.SHA.Environment (Crypto.X86_64.SHA.protectedBytes
+      (relocatedKeyTarget os true keyBase) (relocatedKeyCall os true keyBase t) extentB))
+    (tickA tickB : Nat) (cost : Crypto.X86_64.SHA.Event → Nat) :
+    let target := relocatedKeyTarget os true keyBase
+    let enterA := relocatedKeyCall os true keyBase s
+    let enterB := relocatedKeyCall os true keyBase t
+    ∃ outA outB events,
+      runRange (x86Key os true) 0x3f 1 s = some enterA ∧
+      runRange (x86Key os true) 0x3f 1 t = some enterB ∧
+      Crypto.X86_64.SHA.runScheduled target envA (Crypto.X86_64.SHA.nativeCallCode a.bytes).length tickA
+        enterA = some (outA, events) ∧
+      Crypto.X86_64.SHA.runScheduled target envB (Crypto.X86_64.SHA.nativeCallCode b.bytes).length tickB
+        enterB = some (outB, events) := by
+  let enterA := relocatedKeyCall os true keyBase s
+  let enterB := relocatedKeyCall os true keyBase t
+  have returnAddress (m : Cpu) :
+      (relocatedKeyCall os true keyBase m).mem.readSize .q
+        ((relocatedKeyCall os true keyBase m).regs.get .rsp) = m.rip + 5#64 := by
+    change (m.mem.writeSize .q (m.regs.get .rsp - 8#64) (m.rip + 5#64)).readSize .q
+      ((m.regs.set .rsp (m.regs.get .rsp - 8#64)).get .rsp) = _
+    rw [Regs.get_set_same, read64_write64]
+  have same : Crypto.X86_64.SHA.PublicInputs enterA enterB := by
+    refine ⟨?_, ?_, ?_, entryA.offset.trans ((congrArg (BitVec.ofNat 64) offset).trans entryB.offset.symm), ?_⟩
+    · change (s.regs.set .rsp (s.regs.get .rsp - 8#64)).get .rsp =
+        (t.regs.set .rsp (t.regs.get .rsp - 8#64)).get .rsp
+      rw [Regs.get_set_same, Regs.get_set_same, sp]
+    · change (s.regs.set .rsp (s.regs.get .rsp - 8#64)).get .rdi =
+        (t.regs.set .rsp (t.regs.get .rsp - 8#64)).get .rdi
+      simpa (config := { decide := true }) only [Regs.get_set_ne] using src
+    · change (s.regs.set .rsp (s.regs.get .rsp - 8#64)).get .rsi =
+        (t.regs.set .rsp (t.regs.get .rsp - 8#64)).get .rsi
+      simpa (config := { decide := true }) only [Regs.get_set_ne] using dst
+    · change (relocatedKeyCall os true keyBase s).mem.readSize .q
+        ((relocatedKeyCall os true keyBase s).regs.get .rsp) =
+        (relocatedKeyCall os true keyBase t).mem.readSize .q ((relocatedKeyCall os true keyBase t).regs.get .rsp)
+      rw [returnAddress, returnAddress, pcA, pcB]
+  obtain ⟨outA, outB, traceA, traceB, runA, runB, sameTrace, _⟩ :=
+    Crypto.X86_64.SHA.native_scheduled_noninterference entryA entryB same count envA envB tickA tickB cost
+  subst traceB
+  exact ⟨outA, outB, traceA, relocated_key_call os true keyBase s pcA liveA canonicalTarget,
+    relocated_key_call os true keyBase t pcB liveB canonicalTarget, runA, runB⟩
 
 end Crypto.HMACSHA256.X86_64

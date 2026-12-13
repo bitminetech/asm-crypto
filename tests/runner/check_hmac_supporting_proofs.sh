@@ -15,8 +15,10 @@ python3 -I tests/runner/replay_audited_proofs.py Proofs.HMACSHA256 "$output/hmac
   lake env lean --run tests/runner/lean/ReplayEqual.lean Proofs.HMACSHA256.ARM64KeyFPCR \
     Crypto.HMACSHA256.ARM64.hmac_key.framed
   lake env lean --run tests/runner/lean/ReplayEqual.lean Proofs.HMACSHA256.ARM64AcceleratedKeyCall \
-    Crypto.HMACSHA256.ARM64.accelerated_key_after_clear
+    Crypto.HMACSHA256.ARM64.accelerated_key_after_clear \
+    Crypto.HMACSHA256.ARM64.accelerated_key_paired_after_clear
   lake env lean --run tests/runner/lean/ReplayEqual.lean Proofs.HMACSHA256.X86AcceleratedKeyCall \
-    Crypto.HMACSHA256.X86_64.accelerated_key_after_clear
+    Crypto.HMACSHA256.X86_64.accelerated_key_after_clear \
+    Crypto.HMACSHA256.X86_64.accelerated_key_paired_after_clear
 } > "$output/hmac-key-supporting-kernel.log" 2>&1
 python3 -I tests/runner/hmac_equal.py report
