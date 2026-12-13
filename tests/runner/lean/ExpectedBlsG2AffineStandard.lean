@@ -32,7 +32,6 @@ example : Crypto.Baseline.Stateless.Equal X86_64.Accelerated.bls_g2_affine.requi
 
 namespace Crypto.BlsG2Affine.ARM64.Ambient
 
-
 example {base} (c : Invocation base) :
     (inputArea c.cpu).bytes = 288 ∧ (outputArea c.cpu).bytes = 192 ∧ (frame c.cpu).bytes = 1552 :=
   ⟨rfl, rfl, rfl⟩
@@ -70,10 +69,15 @@ open Crypto.BlsG2Affine.RISCV64
 open Crypto.RISCV64 (CPU Access)
 open Crypto.RISCV64.SailPort
 
-
 example {base} (c : Caller base) :
     (inputArea c.cpu).bytes = 288 ∧ (outputArea c.cpu).bytes = 192 ∧ (frame c.cpu).bytes = 1648 :=
   ⟨rfl, rfl, rfl⟩
+
+example {base} (c : Caller base) (i : Fin 2) :
+    c.cpu.mem.read8 (c.cpu.pc + BitVec.ofNat 64
+      (Crypto.Keccak256.byteLength riscvInstructions + i.val)) = 0#8 := by
+  have fetch := c.fetchSuffix i.val i.isLt
+  fin_cases i <;> exact fetch
 
 example {base} (c : Caller base) (env : Environment c)
     (trace : List (List Access)) (out : CPU) (run : specification.scheduled c env trace out) :

@@ -379,7 +379,7 @@ def specification : BorrowedNative where
   Event := List Access
   Call := Caller
   Environment := Environment
-  Profile := fun _ => Unit
+  Profile := fun _ => List Access → Nat
   scope := fun {_} c => scope c.cpu
   accesses := List.map memoryEvent
   environmentAccess env := env.event
@@ -387,7 +387,7 @@ def specification : BorrowedNative where
   result := Result
   stepBound := fun _ => instructionBound
   scheduled := Scheduled
-  costed := fun c env _ events out cost => Scheduled c env events out ∧ cost = events.length
+  costed := fun c env profile events out cost => Scheduled c env events out ∧ cost = (events.map profile).sum
   samePublic := fun c d => Public c.cpu d.cpu
 
 namespace bls_g2_affine
@@ -395,16 +395,16 @@ namespace bls_g2_affine
 def requirements : Stateless.Requirements := specification.requirements
 
 theorem equal : Stateless.Equal requirements := by
-  refine specification.equal ?_ ?_ (fun _ => ()) ?_
+  refine specification.equal ?_ ?_ (fun _ _ => 1) ?_
   · intro base c env
     obtain ⟨_, _, events, bound, path, _, facts, _⟩ := paired (clip c) (clip c) ⟨rfl, rfl, rfl, rfl⟩
     obtain ⟨out, scheduled, result, permitted⟩ := realize c env path facts
     exact ⟨out, events, scheduled, bound, result, permitted⟩
-  · intro base c d envC envD same _
+  · intro base c d envC envD same profile
     obtain ⟨_, _, events, _, head, tail, valueC, valueD⟩ := paired (clip c) (clip d) ⟨same.input, same.output, same.stack, same.link⟩
     obtain ⟨outC, runC, _, _⟩ := realize c envC head valueC
     obtain ⟨outD, runD, _, _⟩ := realize d envD tail valueD
-    exact ⟨outC, outD, events, events.length, ⟨runC, rfl⟩, ⟨runD, rfl⟩⟩
+    exact ⟨outC, outD, events, (events.map profile).sum, ⟨runC, rfl⟩, ⟨runD, rfl⟩⟩
   · intro base c env profile events out cost proof
     exact proof.1
 

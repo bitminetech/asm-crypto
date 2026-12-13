@@ -11321,8 +11321,8 @@
     },
     "artifact_check": "tests/runner/check_bls_g2_affine_linked_images.py",
     "runtime_binding": "The loader maps the registered wrapper, transitive direct field callees and constants at exact relative addresses. RV64 maps executable fetch windows with the trailing two-byte 0000 span in the pinned scalar Sail board. Native callers supply scoped borrows over the documented regions without restricting ambient authority.",
-    "expected_manifest_variable": "BLS_G1_AFFINE_EXPECTED_MANIFEST_B64",
-    "expected_manifest_sha256_variable": "BLS_G1_AFFINE_EXPECTED_MANIFEST_SHA256",
+    "expected_manifest_variable": "BLS_G2_AFFINE_EXPECTED_MANIFEST_B64",
+    "expected_manifest_sha256_variable": "BLS_G2_AFFINE_EXPECTED_MANIFEST_SHA256",
     "checked_targets_evidence": "build/verification/checked-equal-bls-g2-affine.json"
   },
   "bls_g1_affine_equal": {

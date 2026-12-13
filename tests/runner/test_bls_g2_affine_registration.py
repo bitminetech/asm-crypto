@@ -17,6 +17,8 @@ class BlsG2AffineRegistrationTests(unittest.TestCase):
                   for key, value in scope["targets"].items()}
         self.assertEqual(claims, BLS_G2_AFFINE.claims)
         self.assertEqual(len(claims), 13)
+        self.assertEqual(scope["expected_manifest_variable"], "BLS_G2_AFFINE_EXPECTED_MANIFEST_B64")
+        self.assertEqual(scope["expected_manifest_sha256_variable"], "BLS_G2_AFFINE_EXPECTED_MANIFEST_SHA256")
         self.assertEqual(scope["targets"]["linux-riscv64"]["compressed_return_fetch_suffix_hex"], "0000")
         self.assertEqual(BLS_G2_AFFINE.functions, ("crypto_bls_g2_affine",))
         selected = (ROOT / scope["expected_statement"]).read_text()
