@@ -36,7 +36,7 @@ def LengthOp.eval (o : LengthOp) (rs : Regs) : Regs :=
   | .clear r => rs.set r 0
   | .swap r => rs.set r (Value.bswap .q (rs.get r))
 
-private theorem length_step (o : LengthOp) (s : Cpu) (len : Nat) (live : s.ms = none) :
+theorem length_step (o : LengthOp) (s : Cpu) (len : Nat) (live : s.ms = none) :
     let out := X86.step ⟨o.op,len⟩ s
     out.ms = none ∧ out.rip = s.rip+BitVec.ofNat 64 len ∧ out.regs = o.eval s.regs ∧ out.mem = s.mem := by
   cases o <;> simp [LengthOp.op, LengthOp.eval, WordInst.op, WordOp.opcode, X86.step, Cpu.stopped,

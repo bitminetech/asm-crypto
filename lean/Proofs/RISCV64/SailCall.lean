@@ -29,16 +29,24 @@ theorem sha_call_path {base : Addr} {s : CPU} {message : Crypto.Reference.ByteLi
 
 /-- The linked scalar SHA-256 returns through Sail's RAM fetch, runtime
 decoder and instruction executions, for every admitted message and layout. -/
+theorem sha256_sail_call_full {base : Addr} {s : CPU} {message : Crypto.Reference.ByteList} {extent : Nat}
+    (entry : CallerEntry base s message extent) (place : CallerPlacement base s extent)
+    {m : Machine} (board : ScalarBoard m) (view : StateAgrees m s) :
+    ∃ final out, (runToReturn (callSteps message.bytes.size)).run m = .ok true final ∧
+      StateAgrees final out ∧ SystemRegistersAgree m final ∧ CallResult s out message ∧ FrameResult s out := by
+  obtain ⟨out,path,perms,result,frame⟩ := sha_call_path entry
+  have start : (s.pc-base).toNat ∈ shaStarts := by simpa [entry.pc] using sha_entry_boundary
+  obtain ⟨final,ran,agree,system⟩ := run_image path perms (call_has_return _) place.imageWindow
+    entry.imageAligned place.fetchExecutable (place.access_trace entry) start sha_certificate board view
+  rw [call_instruction_count] at ran
+  exact ⟨final,out,ran,agree,system,result,frame⟩
+
 theorem sha256_sail_call {base : Addr} {s : CPU} {message : Crypto.Reference.ByteList} {extent : Nat}
     (entry : CallerEntry base s message extent) (place : CallerPlacement base s extent)
     {m : Machine} (board : ScalarBoard m) (view : StateAgrees m s) :
     ∃ final out, (runToReturn (callSteps message.bytes.size)).run m = .ok true final ∧
       StateAgrees final out ∧ CallResult s out message ∧ FrameResult s out := by
-  obtain ⟨out,path,perms,result,frame⟩ := sha_call_path entry
-  have start : (s.pc-base).toNat ∈ shaStarts := by simpa [entry.pc] using sha_entry_boundary
-  obtain ⟨final,ran,agree,_⟩ := run_image path perms (call_has_return _) place.imageWindow
-    entry.imageAligned place.fetchExecutable (place.access_trace entry) start sha_certificate board view
-  rw [call_instruction_count] at ran
-  exact ⟨final,out,ran,agree,result,frame⟩
+  obtain ⟨final, out, ran, agree, _, result, frame⟩ := sha256_sail_call_full entry place board view
+  exact ⟨final, out, ran, agree, result, frame⟩
 
 end Crypto.RISCV64.SailPort

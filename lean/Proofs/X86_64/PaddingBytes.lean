@@ -6,7 +6,7 @@ namespace Crypto.X86_64
 open X86
 open Crypto.ARM64.Imported (lengthOffset)
 
-private theorem bswap64 (v : Val) : Value.bswap .q v = Arm64.rev64 v := by
+theorem bswap64 (v : Val) : Value.bswap .q v = Arm64.rev64 v := by
   apply BitVec.eq_of_getLsbD_eq
   intro i hi
   simp only [Value.bswap, Value.byteRev, Value.trunc_q, Size.bytes, List.range_succ, List.foldl_append,
