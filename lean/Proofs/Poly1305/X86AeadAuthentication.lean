@@ -63,6 +63,21 @@ private theorem far_for_absorb {base mode} (call : AeadInvocation base mode) (p 
     copy_offset_distance _ _ 200 (by omega)]
   omega
 
+private theorem read_of_view_cell (m before : Mem) (p : Word)
+    (cell : (byteView m).cells p = (byteView before).cells p) : m.read p = before.read p := by
+  simpa only [Crypto.X86_64.byteView_read] using
+    (read8_of_cell (m := byteView m) (before := byteView before) p cell)
+
+private theorem aead_control_far (s : Cpu) (p : Word) (off : 152 ≤ (p - (aeadStack s).base).toNat) :
+    16 ≤ (p - aeadWorkspace s).toNat := by
+  rw [aead_workspace, copy_offset_distance _ _ 136 (by omega)]
+  omega
+
+private theorem aead_control_off_state (s : Cpu) (i : Nat) (fit : i < 64) :
+    16 ≤ (aeadStatePtr s + BitVec.ofNat 64 i - aeadWorkspace s).toNat := by
+  rw [aead_state_address, aead_workspace, sub_stack_offset _ 200 i 136 (by omega) (by decide)]
+  omega
+
 private theorem absorb_ret_pc (mode : AeadMode) (base : Word) :
     resume base (absorbLabel mode .associated) =
       routineAddress base (aeadRoutine mode) + BitVec.ofNat 64 (absorbArgsOffset mode .ciphertext) ∧
@@ -100,10 +115,13 @@ theorem AuthenticationInputs.preserved {base mode call ciphertext s t}
 
 def absorbTraceData {base mode} (call : AeadInvocation base mode) : AbsorbPart → List DataAccess
   | .associated => [readWord ((aeadAad call.cpu call.aad).base + 8#64),
-      readWord ((aeadAad call.cpu call.aad).base + 16#64)]
-  | .ciphertext => [readWord (aeadWorkspace call.cpu + 160#64)]
+      readWord ((aeadAad call.cpu call.aad).base + 16#64),
+      writeWord (aeadWorkspace call.cpu), writeWord (aeadWorkspace call.cpu + 8#64)]
+  | .ciphertext => [readWord (aeadWorkspace call.cpu + 160#64),
+      writeWord (aeadWorkspace call.cpu), writeWord (aeadWorkspace call.cpu + 8#64)]
   | .lengths => [readWord ((aeadAad call.cpu call.aad).base + 16#64), writeWord (aeadWorkspace call.cpu + 128#64),
-      writeWord (aeadWorkspace call.cpu + 136#64)]
+      writeWord (aeadWorkspace call.cpu + 136#64),
+      writeWord (aeadWorkspace call.cpu), writeWord (aeadWorkspace call.cpu + 8#64)]
 
 def absorbTraceSource {base mode} (call : AeadInvocation base mode) : AbsorbPart → Word
   | .associated => aadAddress call
@@ -146,17 +164,32 @@ theorem aead_authenticate_data {base mode} (call : AeadInvocation base mode) {s 
   have awayA (i : Nat) (hi : i < call.aad.bytes.size) :=
     (by decide : 80 ≤ 352 - 56).trans (call.stack_distance _ 56 (by decide) (aad_off_stack call i hi))
   have stateA : AeadPolyState (byteView (execute aeadAadArgs s).mem) (aeadStatePtr call.cpu) (aeadKeyWords call.cpu block) 0 := by
-    rwa [memA]
+    apply state.preserved
+    intro i hi
+    rw [memA]
+    exact aead_control_memory_outside _ _ _ _ (aead_control_off_state _ _ hi)
   obtain ⟨u, preA, bodyA, ranA, codeA, retA, _, accA, heldA, frameA, traceA⟩ :=
     absorb_prepared call .associated prior ready argsA stateA readA awayA
   have msgA := encoded_payload_data (prior.aad_encoding call)
   change messageAt (byteView s.mem) (aadAddress call) call.aad.bytes.size = _ at msgA
   change AeadPolyState (byteView u.mem) _ _ (nativeAbsorb _ _ 0
     (messageChunks (messageAt (byteView (execute aeadAadArgs s).mem) (aadAddress call) call.aad.bytes.size)) true) at accA
-  rw [memA, msgA] at accA
+  have msgA' : messageAt (byteView (execute aeadAadArgs s).mem) (aadAddress call) call.aad.bytes.size = call.aad.bytes := by
+    refine Eq.trans ?_ msgA
+    apply messageAt_congr
+    intro i hi
+    rw [memA]
+    apply read8_of_cell
+    apply aead_control_memory_outside
+    exact aead_control_far _ _ ((by decide : 152 ≤ 352).trans
+      (caller_outside_delta _ call.stackExtent _ (aad_off_stack call i hi)))
+  rw [msgA'] at accA
   have keptA (p : Word) (off : 296 ≤ (p - (aeadStack call.cpu).base).toNat) : u.mem.read p = s.mem.read p := by
-    rw [frameA p (far_for_absorb call p off).1 (far_for_absorb call p off).2]
-    exact congrArg (fun m : Mem => m.read p) memA
+    refine (frameA p (far_for_absorb call p off).1 (far_for_absorb call p off).2).trans ?_
+    exact (congrArg (fun mem : Mem => mem.read p) memA).trans
+      (read_of_view_cell (aeadControlMemory s.mem (aeadWorkspace call.cpu) (aadCount s)) s.mem p
+        (aead_control_memory_outside s.mem (aeadWorkspace call.cpu) (aadCount s) p
+          (aead_control_far call.cpu p (by omega))))
   have ctAway (i : Nat) (hi : i < cipherCount call) :
       296 ≤ (ciphertextAddress call + BitVec.ofNat 64 i - (aeadStack call.cpu).base).toNat :=
     (by decide : 296 ≤ 352).trans (caller_outside_delta _ call.stackExtent _ (cipher_off_stack call capacity i hi))
@@ -169,15 +202,29 @@ theorem aead_authenticate_data {base mode} (call : AeadInvocation base mode) {s 
   obtain ⟨argsC, memC⟩ := prepare_ciphertext call setupC inputA.pointer count
   have awayC (i : Nat) (hi : i < cipherCount call) := (far_for_absorb call _ (ctAway i hi)).1
   have stateC : AeadPolyState (byteView (execute aeadDataArgs u).mem) (aeadStatePtr call.cpu) (aeadKeyWords call.cpu block)
-      (nativeAbsorb (initWord (aeadKeyWords call.cpu block) 3).toNat (initWord (aeadKeyWords call.cpu block) 4).toNat 0 (messageChunks call.aad.bytes) true) := by rw [memC]; exact accA
+      (nativeAbsorb (initWord (aeadKeyWords call.cpu block) 3).toNat (initWord (aeadKeyWords call.cpu block) 4).toNat 0 (messageChunks call.aad.bytes) true) := by
+    apply accA.preserved
+    intro i hi
+    rw [memC]
+    exact aead_control_memory_outside _ _ _ _ (aead_control_off_state _ _ hi)
   obtain ⟨v, preC, bodyC, ranC, codeC, retC, _, accC, heldC, frameC, traceC⟩ :=
     absorb_prepared call .ciphertext ranA setupC argsC stateC (cipher_read call capacity) awayC
   change AeadPolyState (byteView v.mem) _ _ (nativeAbsorb _ _ _
     (messageChunks (messageAt (byteView (execute aeadDataArgs u).mem) (ciphertextAddress call) (cipherCount call))) true) at accC
-  rw [memC, inputA.contents] at accC
+  have msgC : messageAt (byteView (execute aeadDataArgs u).mem) (ciphertextAddress call) (cipherCount call) = ciphertext := by
+    rw [← inputA.contents]
+    apply messageAt_congr
+    intro i hi
+    rw [memC]
+    apply read8_of_cell
+    exact aead_control_memory_outside _ _ _ _ (aead_control_far _ _ (by have := ctAway i hi; omega))
+  rw [msgC] at accC
   have keptC (p : Word) (off : 296 ≤ (p - (aeadStack call.cpu).base).toNat) : v.mem.read p = u.mem.read p := by
-    rw [frameC p (far_for_absorb call p off).1 (far_for_absorb call p off).2]
-    exact congrArg (fun m : Mem => m.read p) memC
+    refine (frameC p (far_for_absorb call p off).1 (far_for_absorb call p off).2).trans ?_
+    exact (congrArg (fun mem : Mem => mem.read p) memC).trans
+      (read_of_view_cell (aeadControlMemory u.mem (aeadWorkspace call.cpu) (u.regs.get .r15)) u.mem p
+        (aead_control_memory_outside u.mem (aeadWorkspace call.cpu) (u.regs.get .r15) p
+          (aead_control_far call.cpu p (by omega))))
   have inputC := inputA.preserved (retC.stack.trans argsC.sp) retC.running heldC keptC ctAway
   have setupL : AbsorbSetup call .lengths v :=
     ⟨retC.returns.trans (absorb_ret_pc mode base).2.1, inputC.live, inputC.stack⟩
@@ -190,14 +237,16 @@ theorem aead_authenticate_data {base mode} (call : AeadInvocation base mode) {s 
     rfl
   have notLength (p : Word) (off : 296 ≤ (p - (aeadStack call.cpu).base).toNat) :
       (byteView (execute aeadLengthsArgs v).mem).cells p = (byteView v.mem).cells p := by
-    rw [memL, byteView_write64, byteView_write64, write64_cells_outside, write64_cells_outside]
+    rw [memL, aead_control_memory_outside _ _ _ _ (aead_control_far _ _ (by omega)),
+      byteView_write64, byteView_write64, write64_cells_outside, write64_cells_outside]
     · rw [addressL, copy_offset_distance _ _ 264 (by omega)]; omega
     · rw [nextL, copy_offset_distance _ _ 272 (by omega)]; omega
   have stateL : AeadPolyState (byteView (execute aeadLengthsArgs v).mem) (aeadStatePtr call.cpu) (aeadKeyWords call.cpu block)
       (nativeAbsorb (initWord (aeadKeyWords call.cpu block) 3).toNat (initWord (aeadKeyWords call.cpu block) 4).toNat (nativeAbsorb (initWord (aeadKeyWords call.cpu block) 3).toNat (initWord (aeadKeyWords call.cpu block) 4).toNat 0 (messageChunks call.aad.bytes) true) (messageChunks ciphertext) true) := by
     apply accC.preserved
     intro i hi
-    rw [memL, byteView_write64, byteView_write64, write64_cells_outside, write64_cells_outside]
+    rw [memL, aead_control_memory_outside _ _ _ _ (aead_control_off_state _ _ hi),
+      byteView_write64, byteView_write64, write64_cells_outside, write64_cells_outside]
     · rw [aead_state_address, addressL, sub_stack_offset _ 200 i 264 (by omega) (by decide)]; omega
     · rw [aead_state_address, nextL, sub_stack_offset _ 200 i 272 (by omega) (by decide)]; omega
   have readL (i : Nat) (hi : i < 16) : Readable call.authority (lengthsAddress call.cpu + BitVec.ofNat 64 i) := by
@@ -209,6 +258,18 @@ theorem aead_authenticate_data {base mode} (call : AeadInvocation base mode) {s 
     omega
   have counts := (ranC.aad_source call inputC.registers.2.2.2.1).2
   let written := execute aeadLengthsArgs v
+  have controlOffLength (i : Nat) (fit : i < 16) :
+      16 ≤ (lengthsAddress call.cpu + BitVec.ofNat 64 i - aeadWorkspace call.cpu).toNat := by
+    rw [addressL, aead_workspace, sub_stack_offset _ 264 i 136 (by omega) (by decide)]
+    omega
+  have writtenWords (i : Nat) (fit : i < 2) :
+      (byteView written.mem).read64 (lengthsAddress call.cpu + BitVec.ofNat 64 (8 * i)) =
+        (byteView ((v.mem.writeSize .q (lengthsAddress call.cpu) (aadCount v)).writeSize .q
+          (lengthsAddress call.cpu + 8#64) (v.regs.get .r15))).read64 (lengthsAddress call.cpu + BitVec.ofNat 64 (8 * i)) := by
+    apply Crypto.HMACSHA256.ARM64.read64_eq_of_cells
+    intro j
+    rw [BitVec.add_assoc, ← BitVec.ofNat_add, show written.mem = (execute aeadLengthsArgs v).mem from rfl, memL]
+    exact aead_control_memory_outside _ _ _ _ (controlOffLength _ (by have := j.isLt; omega))
   have lo : (byteView written.mem).read64 (lengthsAddress call.cpu) = BitVec.ofNat 64 call.aad.bytes.size := by
     have separate : ∀ i j : Fin 8, lengthsAddress call.cpu + BitVec.ofNat 64 i.val ≠
         (lengthsAddress call.cpu + 8#64) + BitVec.ofNat 64 j.val := by
@@ -218,12 +279,13 @@ theorem aead_authenticate_data {base mode} (call : AeadInvocation base mode) {s 
       change lengthsAddress call.cpu + 0#64 + BitVec.ofNat 64 i.val ≠
         lengthsAddress call.cpu + 8#64 + BitVec.ofNat 64 j.val at distinct
       simpa only [BitVec.add_zero] using distinct
-    change (byteView (execute aeadLengthsArgs v).mem).read64 _ = _
-    rw [memL, byteView_write64, byteView_write64, Crypto.Keccak256.readWord_write_outside _ _ _ _ separate,
+    have w := writtenWords 0 (by decide)
+    simp only [Nat.mul_zero, BitVec.ofNat_eq_ofNat, BitVec.add_zero] at w
+    rw [w, byteView_write64, byteView_write64, Crypto.Keccak256.readWord_write_outside _ _ _ _ separate,
       Crypto.Keccak256.readWord_write_same, counts]
   have hi : (byteView written.mem).read64 (lengthsAddress call.cpu + 8#64) = BitVec.ofNat 64 ciphertext.size := by
-    change (byteView (execute aeadLengthsArgs v).mem).read64 _ = _
-    rw [memL, byteView_write64, Crypto.Keccak256.readWord_write_same, inputC.registers.2.2.2.2.2, inputC.length]
+    rw [show (byteView written.mem).read64 (lengthsAddress call.cpu + 8#64) = _ from writtenWords 1 (by decide),
+      byteView_write64, Crypto.Keccak256.readWord_write_same, inputC.registers.2.2.2.2.2, inputC.length]
   have lengthBlock := aead_length_block_bytes (byteView written.mem) (lengthsAddress call.cpu) call.aad.bytes ciphertext
     call.aad_count_fits (by rw [input.length]; exact cipher_count_fits call) lo hi
   obtain ⟨w, preL, bodyL, ranL, codeL, retL, _, accL, heldL, frameL, traceL⟩ :=
@@ -232,13 +294,14 @@ theorem aead_authenticate_data {base mode} (call : AeadInvocation base mode) {s 
     (messageChunks (messageAt (byteView written.mem) (lengthsAddress call.cpu) 16)) true) at accL
   rw [lengthBlock] at accL
   have keptL (p : Word) (off : 296 ≤ (p - (aeadStack call.cpu).base).toNat) : w.mem.read p = v.mem.read p :=
-    (frameL p (far_for_absorb call p off).1 (far_for_absorb call p off).2).trans (read8_of_cell p (notLength p off))
+    (frameL p (far_for_absorb call p off).1 (far_for_absorb call p off).2).trans
+      (read_of_view_cell (execute aeadLengthsArgs v).mem v.mem p (notLength p off))
   refine ⟨w, _, ranL, inputC.preserved (retL.stack.trans argsL.sp) retL.running heldL keptL ctAway,
     retL.returns.trans (absorb_ret_pc mode base).2.2, accL,
     fun p hi => (keptL p hi).trans ((keptC p hi).trans (keptA p hi)),
     ⟨preA, bodyA, preC, bodyC, preL, bodyL, rfl, ⟨?_, traceA⟩, ⟨?_, traceC⟩, ⟨?_, traceL⟩⟩⟩
   · apply FragmentTrace.of_replay codeA ready.pc argsA.live
-    rw [absorbArgs, aad_args_accesses _ ready.live, input.registers.2.2.2.1]
+    rw [absorbArgs, aad_args_accesses _ ready.live, input.registers.2.2.2.1, ready.stack]
     rfl
   · apply FragmentTrace.of_replay codeC setupC.pc argsC.live
     rw [absorbArgs, data_args_accesses _ setupC.live, setupC.stack]

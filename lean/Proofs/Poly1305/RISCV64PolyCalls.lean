@@ -93,16 +93,16 @@ theorem blocks_call {routines : List CallRoutine} {base : Word} (label : CallLab
     (codeEntry : BlocksCode (routineAddress base .absorb) (enteredCall base label s))
     (grants : BlocksGrants (enteredCall base label s)) :
     let called := enteredCall base label s
-    let out := execute (blocksPath (remaining called)) called
+    let out := execute (blocksPath (blocksInputCount called)) called
     ∃ events, ReturnedCall routines base label s out events ∧ BlocksSerial called out pad ∧
-      BlocksReplay (routineAddress base .absorb) called (blocksPath (remaining called)) events.tail out := by
+      BlocksReplay (routineAddress base .absorb) called (blocksPath (blocksInputCount called)) events.tail out := by
   let called := enteredCall base label s
   have pc : called.pc = routineAddress base .absorb := by simp [called, enteredCall, kind]
   have code : loaded blocksInstructions (routineAddress base .absorb) called := by
     simpa only [kind, routineInstructions] using ready.calleeCode
   obtain ⟨events, body⟩ := blocks_replay called pad pc code codeEntry entry grants
   have effect := run_blocks called pad entry
-  have returns : (execute (blocksPath (remaining called)) called).pc = resume base label := by
+  have returns : (execute (blocksPath (blocksInputCount called)) called).pc = resume base label := by
     rw [effect.returns, enteredCall_link]
     exact align_link _ ready.resume_even
   exact ⟨_, ⟨(ready.start caller).append (body.linked (r := .absorb) callee),

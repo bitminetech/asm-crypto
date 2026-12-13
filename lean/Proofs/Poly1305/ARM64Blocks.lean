@@ -21,7 +21,7 @@ def blocksEnter : List Arm64.Instr :=
   [subImm .sp .sp 16,
    .ldp .W64 false .x4 .x5 (.Offset .x0 0), readWord .x6 .x0 16,
    .ldp .W64 false .x7 .x8 (.Offset .x0 24), readWord .x13 .x0 40,
-   .logicalShift .W64 .ORR .x15 .xzr .x3 .LSL 0]
+   .ldp .W64 false .x2 .x15 (.Offset .x2 0)]
 
 def blocksGuard : List Arm64.Instr :=
   [.cbz .W64 false .x2 180#64,
@@ -45,7 +45,7 @@ def blockInput : List Arm64.Instr :=
 def repeatBlocks : Arm64.Instr := .b (-176#64)
 
 def blocksFinish : List Arm64.Instr :=
-  [.stp .W64 .x4 .x5 (.Offset .x0 0), .str .X64 .x6 (.Offset .x0 16), addImm .sp .sp 16, .ret .lr]
+  [.stp .W64 .x4 .x5 (.Offset .x0 0), .str .X64 .x6 (.Offset .x0 16), setReg .x0 0, addImm .sp .sp 16, .ret .lr]
 
 def blocksProgram : List Arm64.Instr :=
   blocksEnter ++ blocksGuard ++ clearTail ++ copyTailByte ++ selectTail ++ blockInput ++
@@ -57,7 +57,13 @@ theorem blocks_program_decoded : blocksInstructions.mapM Crypto.Keccak256.ARM64.
 structure BlocksState (s : Arm64.State) : Prop where
   readWords : ∀ i < 6, s.mem.canRead (s.readReg64 .x0 + BitVec.ofNat 64 (8 * i)) 8 = true
   writeWords : ∀ i < 3, s.mem.canWrite (s.readReg64 .x0 + BitVec.ofNat 64 (8 * i)) 8 = true
+  controlLow : s.mem.canRead (s.readReg64 .x2) 8 = true
+  controlHigh : s.mem.canRead (s.readReg64 .x2 + 8#64) 8 = true
   frame : (s.sp - 16#64).toNat % 16 = 0
+
+def blocksCountWord (s : Arm64.State) : Word := s.mem.read64 (s.readReg64 .x2)
+def blocksPadWord (s : Arm64.State) : Word := s.mem.read64 (s.readReg64 .x2 + 8#64)
+def blocksInputCount (s : Arm64.State) : Nat := (blocksCountWord s).toNat
 
 def limb (s : Arm64.State) (i : Nat) : Word := s.mem.read64 (s.readReg64 .x0 + BitVec.ofNat 64 (8 * i))
 
@@ -67,8 +73,8 @@ theorem enter_blocks (s : Arm64.State) (entry : BlocksState s) :
     let out := runDecoded blocksEnter s
     out.readReg64 .x4 = limb s 0 ∧ out.readReg64 .x5 = limb s 1 ∧ out.readReg64 .x6 = limb s 2 ∧
     out.readReg64 .x7 = limb s 3 ∧ out.readReg64 .x8 = limb s 4 ∧ out.readReg64 .x13 = limb s 5 ∧
-    out.readReg64 .x15 = s.readReg64 .x3 ∧ out.readReg64 .x0 = s.readReg64 .x0 ∧
-    out.readReg64 .x1 = s.readReg64 .x1 ∧ out.readReg64 .x2 = s.readReg64 .x2 ∧
+    out.readReg64 .x15 = blocksPadWord s ∧ out.readReg64 .x0 = s.readReg64 .x0 ∧
+    out.readReg64 .x1 = s.readReg64 .x1 ∧ out.readReg64 .x2 = blocksCountWord s ∧
     out.readReg64 .lr = s.readReg64 .lr ∧ out.sp = s.sp - 16#64 ∧ out.mem = s.mem ∧
     out.pc = s.pc + 24#64 ∧ out.status = s.status := by
   have h0 := entry.readWords 0 (by decide)
@@ -87,7 +93,7 @@ theorem enter_blocks (s : Arm64.State) (entry : BlocksState s) :
     Arm64.State.writeReg, Arm64.Reg.x0, Arm64.Reg.x1, Arm64.Reg.x2, Arm64.Reg.x3,
     Arm64.Reg.x4, Arm64.Reg.x5, Arm64.Reg.x6, Arm64.Reg.x7, Arm64.Reg.x8, Arm64.Reg.x13,
     Arm64.Reg.x15, Arm64.Reg.lr, Arm64.shiftVal, Arm64.shift64, reserve, BitVec.add_assoc,
-    h0, h1, h2, r0, r1, scaled]
+    h0, h1, h2, r0, r1, scaled, blocksCountWord, blocksPadWord, entry.controlLow, entry.controlHigh]
 
 theorem blocks_zero (s : Arm64.State) (zero : s.readReg64 .x2 = 0#64) :
     execute (.cbz .W64 false .x2 180#64) s = s.setPC (s.pc + 180#64) := by
@@ -188,8 +194,8 @@ theorem finish_blocks (s : Arm64.State)
     let out := runDecoded blocksFinish s
     out.mem = ((s.mem.write64 p (s.readReg64 .x4)).write64 (p + 8#64) (s.readReg64 .x5)).write64
       (p + 16#64) (s.readReg64 .x6) ∧ out.sp = s.sp + 16#64 ∧
-      out.pc = s.readReg64 .lr ∧ out.status = s.status := by
-  simp (config := {decide := true}) [blocksFinish, addImm, runDecoded, Arm64.execInstWithSvc,
+      out.pc = s.readReg64 .lr ∧ out.status = s.status ∧ out.readReg64 .x0 = 0#64 := by
+  simp (config := {decide := true}) [blocksFinish, setReg, Arm64.execMoveWide, addImm, runDecoded, Arm64.execInstWithSvc,
     Arm64.execStp, Arm64.execStr, Arm64.execAddSubImm, Arm64.evalAddSub, Arm64.State.readReg,
     Arm64.State.writeReg, Arm64.checkAddrSPAligned, Arm64.AddrMode.baseReg, Arm64.checkRegSPAligned,
     Arm64.evalAddrMode, Arm64.Memory.writeSized, Arm64.Reg.x0, Arm64.Reg.x4, Arm64.Reg.x5,

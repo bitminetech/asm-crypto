@@ -15,19 +15,21 @@ structure SameBlockPublic (base : Word) (s t : Arm64.State) : Prop where
   state : s.readReg64 .x0 = t.readReg64 .x0
   source : s.readReg64 .x1 = t.readReg64 .x1
   count : s.readReg64 .x2 = t.readReg64 .x2
+  control : blockIndex base s < 6 → blocksCountWord s = blocksCountWord t
   link : s.readReg64 .lr = t.readReg64 .lr
   index : 11 ≤ blockIndex base s → blockIndex base s ≤ 15 → s.readReg64 .x9 = t.readReg64 .x9
   carry : blockIndex base s = 8 ∨ blockIndex base s = 15 → s.pstate.c = t.pstate.c
 
 theorem SameBlockPublic.entry {base : Word} {s t : Arm64.State} (pc : s.pc = base) (pc' : t.pc = base)
     (sp : s.sp = t.sp) (state : s.readReg64 .x0 = t.readReg64 .x0) (source : s.readReg64 .x1 = t.readReg64 .x1)
-    (count : s.readReg64 .x2 = t.readReg64 .x2) (link : s.readReg64 .lr = t.readReg64 .lr) : SameBlockPublic base s t := by
-  refine ⟨pc.trans pc'.symm, sp, state, source, count, link, ?_, ?_⟩
+    (count : s.readReg64 .x2 = t.readReg64 .x2)
+    (control : blocksCountWord s = blocksCountWord t) (link : s.readReg64 .lr = t.readReg64 .lr) : SameBlockPublic base s t := by
+  refine ⟨pc.trans pc'.symm, sp, state, source, count, fun _ => control, link, ?_, ?_⟩
   · simp [blockIndex, pc]
   · simp [blockIndex, pc]
 
-private theorem image_length (base : Word) : (blocksImage base).code.length = 220 := by
-  change (blocksImage 0#64).code.length = 220
+private theorem image_length (base : Word) : (blocksImage base).code.length = 224 := by
+  change (blocksImage 0#64).code.length = 224
   decide +kernel
 
 private theorem read_word_room {prog : Arm64.Program} {off : Nat} {word : BitVec 32}
@@ -45,11 +47,11 @@ private theorem read_word_room {prog : Arm64.Program} {off : Nat} {word : BitVec
     · contradiction
 
 private theorem site_decodes :
-    ∀ j : Fin 55, decodeAt blocksImage (4 * j.val) = blocksProgram[j.val]? := by decide +kernel
+    ∀ j : Fin 56, decodeAt blocksImage (4 * j.val) = blocksProgram[j.val]? := by decide +kernel
 
 theorem declared_site {base : Word} {s : Arm64.State} {i : Arm64.Instr}
     (declared : (blocksImage base).fetch s.pc = some i) :
-    ∃ j < 55, s.pc = base + BitVec.ofNat 64 (4 * j) ∧ blocksProgram[j]? = some i := by
+    ∃ j < 56, s.pc = base + BitVec.ofNat 64 (4 * j) ∧ blocksProgram[j]? = some i := by
   let off := (s.pc - base).toNat
   unfold Arm64.Program.fetch at declared
   split at declared
@@ -60,7 +62,7 @@ theorem declared_site {base : Word} {s : Arm64.State} {i : Arm64.Instr}
     rw [image_length] at inside
     let j := off / 4
     have position : 4 * j = off := by dsimp [j]; omega
-    have bounds : j < 55 := by omega
+    have bounds : j < 56 := by omega
     refine ⟨j, bounds, ?_, ?_⟩
     · rw [position]
       exact (address_reconstruct _ _).symm
@@ -70,7 +72,7 @@ theorem declared_site {base : Word} {s : Arm64.State} {i : Arm64.Instr}
       exact declared
 
 private theorem blockIndex_site {base : Word} {s : Arm64.State} {j : Nat}
-    (bound : j < 55) (pc : s.pc = base + BitVec.ofNat 64 (4 * j)) : blockIndex base s = j := by
+    (bound : j < 56) (pc : s.pc = base + BitVec.ofNat 64 (4 * j)) : blockIndex base s = j := by
   rw [blockIndex, pc, address_delta, BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega)]
   omega
 
@@ -84,21 +86,22 @@ set_option maxRecDepth 8192 in
 set_option maxHeartbeats 26000000 in
 set_option maxErrors 16 in
 private theorem block_step_public {base : Word} {s t : Arm64.State} {i : Arm64.Instr} {j : Nat}
-    (bound : j < 55) (pc : s.pc = base + BitVec.ofNat 64 (4 * j)) (decoded : blocksProgram[j]? = some i)
+    (bound : j < 56) (pc : s.pc = base + BitVec.ofNat 64 (4 * j)) (decoded : blocksProgram[j]? = some i)
     (same : SameBlockPublic base s t)
     (liveS : (execute i s).status = .Running) (liveT : (execute i t).status = .Running) :
     instructionObservation i s = instructionObservation i t ∧
-      (j ≠ 54 → SameBlockPublic base (execute i s) (execute i t)) := by
+      (j ≠ 55 → SameBlockPublic base (execute i s) (execute i t)) := by
   have site := blockIndex_site bound pc
   have pcT := same.pc.symm.trans pc
   have stack := same.sp
   have ptr := same.state
   have data := same.source
   have count := same.count
+  have control := same.control
   have link := same.link
   have ix := same.index
   have carry := same.carry
-  rw [site] at ix carry
+  rw [site] at control ix carry
   clear same site
   interval_cases j <;>
     simp (config := {decide := true}) [blocksProgram, blocksEnter, blocksGuard, clearTail, copyTailByte, selectTail,
@@ -106,6 +109,7 @@ private theorem block_step_public {base : Word} {s t : Arm64.State} {i : Arm64.I
       readWord, setReg, mul, mulHigh, adds, adc] at decoded
   all_goals subst i
   all_goals
+    try have sameControl := control (by decide)
     try have sameIndex := ix (by decide) (by decide)
     try have sameCarry := carry (by decide)
   all_goals
@@ -122,7 +126,7 @@ private theorem block_step_public {base : Word} {s t : Arm64.State} {i : Arm64.I
   all_goals refine ⟨?_, fun notReturn => ?_⟩
   all_goals first | exact (notReturn rfl).elim | apply SameBlockPublic.mk | skip
   all_goals
-    simp_all [instructionObservation, execute, blockIndex, Arm64.execInstWithSvc,
+    simp_all [instructionObservation, execute, blockIndex, blocksCountWord, Arm64.execInstWithSvc,
       Arm64.execLdr, Arm64.execLdp, Arm64.execStr, Arm64.execStp, Arm64.execAddSubImm, Arm64.execAddSubCarry,
       Arm64.execMoveWide, Arm64.execCondSelect, Arm64.execDataProc3, Arm64.execLogicalImm,
       Arm64.evalLogical, Arm64.evalAddSub, Arm64.checkAddrSPAligned, Arm64.AddrMode.baseReg,
@@ -197,11 +201,11 @@ private theorem blocks_trace {base : Word} {s t out out' : Arm64.State} {code : 
     | nil => cases tail; cases next; rfl
     | cons x xs =>
       simp only [List.dropLast_cons₂, List.all_cons, Bool.and_eq_true] at noEarlyRet
-      have beforeReturn : j ≠ 54 := by
+      have beforeReturn : j ≠ 55 := by
         intro last
         subst j
         have op : Arm64.Instr.ret .lr = i := Option.some.inj
-          ((show blocksProgram[54]? = some (.ret .lr) by decide +kernel).symm.trans site)
+          ((show blocksProgram[55]? = some (.ret .lr) by decide +kernel).symm.trans site)
         subst i
         simp [ordinary] at noEarlyRet
       rw [ih next (publicNext beforeReturn) noEarlyRet.2]

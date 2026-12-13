@@ -5,7 +5,7 @@ namespace Crypto.Poly1305.RISCV64
 open Crypto.RISCV64 (CPU Access Width)
 open Crypto.ARM64.Imported (address_delta read8_of_cell read8_write8 cells_write8_outside)
 open Crypto.HMACSHA256 (copy_offset_distance)
-open Crypto.HMACSHA256.ARM64 (writeWords writeWords_byte writeWords_outside)
+open Crypto.HMACSHA256.ARM64 (writeWords writeWords_byte writeWords_word writeWords_outside)
 
 def macRemainder {base : Word} (call : MacInvocation base) : ByteArray :=
   call.message.bytes.extract (macFullLength call.message.bytes.size) call.message.bytes.size
@@ -34,8 +34,9 @@ private theorem mac_tail_setup_data (s : CPU) :
     Crypto.RISCV64.Instruction.step, BitVec.add_assoc]
 
 private theorem mac_tail_args_data (s : CPU) :
-    dataEvents macTailArgs s = [.write (macTailTarget s + s.reg 21#5) .byte] := by
-  simp (config := {decide := true}) [dataEvents, macTailArgs, macTailTarget, scalar, Op.accesses,
+    dataEvents macTailArgs s = [.write (macTailTarget s + s.reg 21#5) .byte,
+      .write (macControl (s.reg 2#5)) .double, .write (macControl (s.reg 2#5) + 8#64) .double] := by
+  simp (config := {decide := true}) [dataEvents, macTailArgs, macControlArgs, macControl, macTailTarget, scalar, Op.accesses,
     Crypto.ChaCha20.RISCV64.Op.accesses, Crypto.HMACSHA256.RISCV64.Op.accesses, Crypto.RISCV64.Op.accesses,
     Op.step, Crypto.ChaCha20.RISCV64.Op.step, Crypto.HMACSHA256.RISCV64.Op.step,
     Crypto.RISCV64.Instruction.step, BitVec.add_assoc]
@@ -50,10 +51,11 @@ structure MacTailSetup (base : Word) (call : MacInvocation base) (content : Arm6
   target : out.reg 19#5 = (macTagRegion call.cpu).base
   stateArg : out.reg 10#5 = macWorkspace call.cpu
   sourceArg : out.reg 11#5 = macTailBuffer call.cpu
-  countArg : out.reg 12#5 = 16#64
-  padArg : out.reg 13#5 = 0#64
+  controlArg : out.reg 12#5 = macFullControl call
+  countWord : blocksCountWord out = 16#64
+  padWord : blocksPadWord out = 0#64
   message : messageAt out.mem (macTailBuffer call.cpu) 16 = macTail (macRemainder call)
-  frame : ∀ p, 16 ≤ (p - macTailBuffer call.cpu).toNat → out.mem.cells p = content.cells p
+  frame : ∀ p, 32 ≤ (p - macTailBuffer call.cpu).toNat → out.mem.cells p = content.cells p
 
 structure MacTailPrepTrace {base : Word} (call : MacInvocation base) (full : CPU)
     (events : List (List Access)) : Prop where
@@ -62,9 +64,9 @@ structure MacTailPrepTrace {base : Word} (call : MacInvocation base) (full : CPU
     let setup := execute macTailSetup guard
     let n := (macRemainder call).size
     let copied := execute (macTailCopies n) setup
-    guard.pc = routineAddress base .authenticate + 0x4a#64 ∧
+    guard.pc = routineAddress base .authenticate + 0x50#64 ∧
     guard.reg 2#5 = macWorkspace call.cpu ∧
-    setup.pc = routineAddress base .authenticate + 0x56#64 ∧
+    setup.pc = routineAddress base .authenticate + 0x5c#64 ∧
     setup.reg 2#5 = macWorkspace call.cpu ∧
     setup.reg 7#5 = 0#64 ∧
     setup.reg 21#5 = BitVec.ofNat 64 n ∧
@@ -80,7 +82,7 @@ theorem mac_prepare_tail {base : Word} (call : MacInvocation base) {full : CPU} 
     (prior : LinkedReplay macRoutines base call.cpu first full) (state : MacFullResult base call full)
     (nonzero : 0 < (macRemainder call).size) :
     ∃ out events, LinkedReplay macRoutines base call.cpu (first ++ events) out ∧
-      events.length ≤ 105 ∧ MacTailSetup base call full.mem out ∧ MacTailPrepTrace call full events := by
+      events.length ≤ 106 ∧ MacTailSetup base call full.mem out ∧ MacTailPrepTrace call full events := by
   let guard := execute macTailGuard full
   let n := (macRemainder call).size
   have rest : n = call.message.bytes.size % 16 := mac_remainder_size call
@@ -97,10 +99,10 @@ theorem mac_prepare_tail {base : Word} (call : MacInvocation base) {full : CPU} 
     have zero := congrArg BitVec.toNat empty
     rw [remainder_mask, countNat, ← rest] at zero
     exact (Nat.ne_of_gt nonzero) zero
-  have pc : full.pc = routineAddress base .authenticate + 0x42#64 := by
+  have pc : full.pc = routineAddress base .authenticate + 0x48#64 := by
     rw [state.pc, resume, callPC, BitVec.add_assoc]
     rfl
-  have guardAt : guard.pc = routineAddress base .authenticate + 0x4a#64 := by
+  have guardAt : guard.pc = routineAddress base .authenticate + 0x50#64 := by
     rw [guardPC, if_neg hasTail, pc, BitVec.add_assoc]
     rfl
   have workspace : guard.reg 2#5 = macWorkspace call.cpu := gSP.trans state.stack
@@ -134,7 +136,7 @@ theorem mac_prepare_tail {base : Word} (call : MacInvocation base) {full : CPU} 
   have zeroMem : zero.mem = writeWords full.mem (macTailBuffer call.cpu) (fun _ => 0#64) 2 := by
     rw [zMem, guardMem, dest]
     simp only [writeWords, Nat.reduceMul, BitVec.add_zero]
-  have zeroPC : zero.pc = routineAddress base .authenticate + 0x56#64 := by
+  have zeroPC : zero.pc = routineAddress base .authenticate + 0x5c#64 := by
     rw [zPC, guardAt, BitVec.add_assoc]
     rfl
   have zeroSP : zero.reg 2#5 = macWorkspace call.cpu := zSP.trans workspace
@@ -149,7 +151,7 @@ theorem mac_prepare_tail {base : Word} (call : MacInvocation base) {full : CPU} 
     unfold macFullLength
     omega
   have inputAway (i : Nat) (hi : i < n) :
-      224 ≤ (macTailSource zero + BitVec.ofNat 64 i - (macStackRegion call.cpu).base).toNat := by
+      240 ≤ (macTailSource zero + BitVec.ofNat 64 i - (macStackRegion call.cpu).base).toNat := by
     rw [zeroSource, BitVec.add_assoc, ← BitVec.ofNat_add]
     exact payload_away call _ (indexBound i hi)
   have apart (i : Nat) (hi : i < macTailCount zero) :
@@ -177,26 +179,47 @@ theorem mac_prepare_tail {base : Word} (call : MacInvocation base) {full : CPU} 
   obtain ⟨copies, executed⟩ := mac_copy_replay zero n zeroPC image verified zIndex positive short fits apart sourceRead targetWrite
   let copied := execute (macTailCopies n) zero
   have copyResult := mac_copy_prefix zero n zIndex positive short fits apart
-  have copiedPC : copied.pc = routineAddress base .authenticate + 0x6c#64 := by
+  have copiedPC : copied.pc = routineAddress base .authenticate + 0x72#64 := by
     rw [copyResult.pc, zeroCount, if_neg (Nat.lt_irrefl _), zeroPC, BitVec.add_assoc]
     rfl
   have copiedSP : copied.reg 2#5 = macWorkspace call.cpu := copyResult.stack.trans zeroSP
   have copiedDest : macTailTarget copied = macTailBuffer call.cpu := macTailTarget_eq copied call.cpu copiedSP
   have copiedCount : copied.reg 21#5 = BitVec.ofNat 64 n := copyResult.count.trans (zCount.trans exactCount)
   have front := prepared.append (executed.linked (r := .authenticate) mac)
+  have control : macControl (copied.reg 2#5) = macFullControl call := by
+    rw [copiedSP]; rfl
   have marker : DataGrants macTailArgs copied := by
     apply data_grants_of_events
-    rw [mac_tail_args_data, copiedDest, copiedCount, mac_tail_address, BitVec.add_assoc, ← BitVec.ofNat_add]
+    rw [mac_tail_args_data, copiedDest, copiedCount, mac_tail_address, BitVec.add_assoc, ← BitVec.ofNat_add,
+      control, mac_control_address]
     intro access hit
-    obtain rfl := List.mem_singleton.mp hit
-    simp only [Access.permitted, Width.bytes, Nat.mod_one, beq_self_eq_true, Bool.true_and]
-    rw [front.write_grant]
-    exact call.stack_canWrite (96 + n) 1 (by omega)
+    simp only [List.mem_cons, List.not_mem_nil, or_false] at hit
+    rcases hit with rfl | rfl | rfl
+    · simp only [Access.permitted, Width.bytes, Nat.mod_one, beq_self_eq_true, Bool.true_and]
+      rw [front.write_grant]
+      exact call.stack_canWrite (96 + n) 1 (by omega)
+    · simp only [Access.permitted, Width.bytes, beq_iff_eq, Bool.and_eq_true]
+      exact ⟨aligned_add _ _ (mac_stack_aligned call) (by decide), (front.write_grant _ _).trans
+        (call.stack_canWrite 112 8 (by decide))⟩
+    · simp only [Access.permitted, Width.bytes, beq_iff_eq, Bool.and_eq_true]
+      rw [BitVec.add_assoc]
+      exact ⟨aligned_add _ _ (mac_stack_aligned call) (by decide), (front.write_grant _ _).trans
+        (call.stack_canWrite 120 8 (by decide))⟩
   obtain ⟨suffix, run, last⟩ := front.fragment mac mac_fragments_checked.2.2.2.2.2.1 copiedPC code codeGrants marker
-  obtain ⟨mem, pcOut, spOut, r10, r11, r12, r13, r19⟩ := mac_tail_args_effect copied
+  obtain ⟨mem, pcOut, spOut, r10, r11, r12, r19⟩ := mac_tail_args_effect copied
   let out := execute macTailArgs copied
-  have memory : out.mem = copied.mem.write8 (macTailBuffer call.cpu + BitVec.ofNat 64 n) 1#8 := by
-    rw [mem, copiedDest, copiedCount]
+  let marked := copied.mem.write8 (macTailBuffer call.cpu + BitVec.ofNat 64 n) 1#8
+  have memory : out.mem = writeWords marked (macFullControl call) (fun i => if i = 0 then 16#64 else 0#64) 2 := by
+    rw [mem, copiedDest, copiedCount, control]
+  have countWord : blocksCountWord out = 16#64 := by
+    rw [blocksCountWord, r12, control, memory]
+    simpa using writeWords_word marked (macFullControl call) (fun i => if i = 0 then 16#64 else 0#64)
+      2 0 (by decide) (by decide)
+  have padWord : blocksPadWord out = 0#64 := by
+    rw [blocksPadWord, r12, control, memory]
+    exact writeWords_word _ _ _ 2 1 (by decide) (by decide)
+  have controlBase : macFullControl call = macTailBuffer call.cpu + 16#64 := by
+    rw [mac_control_address, mac_tail_address, BitVec.add_assoc]; rfl
   have initialData : messageAt full.mem (macTailSource zero) n = macRemainder call := by
     have serial : messageAt full.mem (macTailSource zero) n =
         messageAt (macInitialMemory call) (macTailSource zero) n := by
@@ -204,7 +227,7 @@ theorem mac_prepare_tail {base : Word} (call : MacInvocation base) {full : CPU} 
       intro i hi
       have away := inputAway i hi
       apply read8_of_cell
-      apply state.frame _ (by omega)
+      refine (state.frame _ (by omega) ?_).trans (macFull_after_control call _ (by omega))
       rw [mac_workspace, copy_offset_distance _ _ 32 (by omega)]
       omega
     rw [serial, zeroSource, macRemainder, ← mac_initial_payload call, messageAt_extract, messageAt_size,
@@ -227,7 +250,13 @@ theorem mac_prepare_tail {base : Word} (call : MacInvocation base) {full : CPU} 
     have hits : (macTailBuffer call.cpu + BitVec.ofNat 64 i = macTailBuffer call.cpu + BitVec.ofNat 64 n) ↔ i = n := by
       rw [BitVec.add_right_inj, ← BitVec.toNat_inj, BitVec.toNat_ofNat, BitVec.toNat_ofNat,
         Nat.mod_eq_of_lt (by omega : i < 2 ^ 64), Nat.mod_eq_of_lt nFits]
-    simp only [memory, read8_write8, hits]
+    have away : 16 ≤ (macTailBuffer call.cpu + BitVec.ofNat 64 i - macFullControl call).toNat := by
+      rw [controlBase, ← BitVec.sub_sub, address_delta, BitVec.toNat_sub, BitVec.toNat_ofNat]
+      change 16 ≤ (2 ^ 64 - 16 + i % (2 ^ 64)) % (2 ^ 64)
+      rw [Nat.mod_eq_of_lt (by omega : i < 2 ^ 64), Nat.mod_eq_of_lt (by omega)]
+      omega
+    rw [memory, read8_of_cell _ (writeWords_outside _ _ _ 2 _ away)]
+    simp only [marked, read8_write8, hits]
     by_cases less : i < n
     · rw [if_neg (by omega : i ≠ n), if_pos less, ← zeroDest, copyResult.bytes i less]
       apply read8_of_cell
@@ -256,17 +285,22 @@ theorem mac_prepare_tail {base : Word} (call : MacInvocation base) {full : CPU} 
       omega
   refine ⟨out, gEvents ++ prepEvents ++ copies ++ suffix, by simpa only [List.append_assoc] using run, ?_,
     ⟨?_, spOut.trans copiedSP, r19.trans (copyResult.tag.trans (zTag.trans (gTag.trans state.target))),
-      r10.trans copiedSP, r11.trans copiedDest, r12, r13, exactTail, ?_⟩, ?_⟩
+      r10.trans copiedSP, r11.trans copiedDest, r12.trans control, countWord, padWord, exactTail, ?_⟩, ?_⟩
   · rw [List.length_append, List.length_append, List.length_append, gReplay.event_count,
       setupReplay.event_count, executed.event_count, last.event_count, copyCost]
-    change 2 + 5 + 6 * n + 7 ≤ 105
+    change 2 + 5 + 6 * n + 9 ≤ 106
     omega
   · rw [pcOut, copiedPC, BitVec.add_assoc]
     rfl
   · intro p outside
-    rw [memory, cells_write8_outside]
+    have apart : 16 ≤ (p - macFullControl call).toNat := by
+      rw [controlBase, copy_offset_distance _ _ 16 (by omega)]
+      omega
+    rw [memory, writeWords_outside _ _ _ 2 _ apart]
+    dsimp only [marked]
+    rw [cells_write8_outside]
     · rw [copyResult.frame p (by rw [zeroDest]; omega), zeroMem]
-      exact writeWords_outside _ _ _ 2 _ outside
+      exact writeWords_outside _ _ _ 2 _ (by omega)
     · intro hit
       rw [hit, address_delta, BitVec.toNat_ofNat, Nat.mod_eq_of_lt nFits] at outside
       omega

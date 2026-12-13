@@ -97,23 +97,23 @@ structure AbsorbCallTrace (base : Word) (label : CallLabel) (frame state source 
     BlocksReplay (routineAddress base .absorb) authority s (blocksPath (inputCount s)) trace.tail out ∧
     trace = callerObservation label (callPC base label) frame ++ trace.tail ∧
     BlocksEntry s true ∧ s.rip = routineAddress base .absorb ∧ s.regs.get .rsp = frame - 8#64 ∧
-    s.regs.get .rdi = state ∧ s.regs.get .rsi = source ∧ inputCount s = n
+    s.regs.get .rdi = state ∧ s.regs.get .rsi = source ∧ s.regs.get .rdx = frame ∧ inputCount s = n
 
 theorem AbsorbCallTrace.public {base label frame state source n left right}
     (a : AbsorbCallTrace base label frame state source n left) (b : AbsorbCallTrace base label frame state source n right) :
     left = right := by
-  obtain ⟨_, s, outS, bodyS, headS, entryS, pcS, spS, stateS, srcS, nS⟩ := a.replay
-  obtain ⟨_, t, outT, bodyT, headT, entryT, pcT, spT, stateT, srcT, nT⟩ := b.replay
+  obtain ⟨_, s, outS, bodyS, headS, entryS, pcS, spS, stateS, srcS, ctrlS, nS⟩ := a.replay
+  obtain ⟨_, t, outT, bodyT, headT, entryT, pcT, spT, stateT, srcT, ctrlT, nT⟩ := b.replay
   have same : SameBlocks s t := ⟨⟨pcS.trans pcT.symm, spS.trans spT.symm, stateS.trans stateT.symm,
-    srcS.trans srcT.symm⟩, nS.trans nT.symm⟩
+    srcS.trans srcT.symm⟩, ctrlS.trans ctrlT.symm, nS.trans nT.symm⟩
   have tail := blocks_public entryS entryT same (bodyS.execution ▸ bodyS) (bodyT.execution ▸ bodyT)
   exact headS.trans ((congrArg (_ ++ ·) tail).trans headT.symm)
 
 theorem AbsorbCallTrace.cost {base label frame state source n trace}
-    (a : AbsorbCallTrace base label frame state source n trace) : trace.length ≤ 160 * n + 29 := by
-  obtain ⟨_, s, out, body, head, entry, pc, stack, dst, src, nEq⟩ := a.replay
+    (a : AbsorbCallTrace base label frame state source n trace) : trace.length ≤ 160 * n + 31 := by
+  obtain ⟨_, s, out, body, head, entry, pc, stack, dst, src, _, nEq⟩ := a.replay
   have bound := blocks_path_length s
-  change (blocksPath (inputCount s)).length ≤ 160 * inputCount s + 28 at bound
+  change (blocksPath (inputCount s)).length ≤ 160 * inputCount s + 30 at bound
   rw [nEq] at bound
   calc
     trace.length = 1 + trace.tail.length := by

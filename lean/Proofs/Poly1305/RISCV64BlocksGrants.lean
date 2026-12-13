@@ -157,7 +157,8 @@ theorem finish_data (s : CPU) : dataEvents blocksFinish s =
     Crypto.ChaCha20.RISCV64.Op.step, Crypto.HMACSHA256.RISCV64.Op.step, Crypto.RISCV64.Instruction.step]
 
 theorem enter_data (s : CPU) : dataEvents blocksEnter s =
-    [.write (stackFloor s + 16#64) .double, .read (s.reg 10#5) .double, .read (s.reg 10#5 + 8#64) .double,
+    [.read (s.reg 12#5 + 8#64) .double, .read (s.reg 12#5) .double,
+      .write (stackFloor s + 16#64) .double, .read (s.reg 10#5) .double, .read (s.reg 10#5 + 8#64) .double,
       .read (s.reg 10#5 + 16#64) .double, .read (s.reg 10#5 + 24#64) .double,
       .read (s.reg 10#5 + 32#64) .double, .read (s.reg 10#5 + 40#64) .double] := by
   simp (config := {decide := true}) [dataEvents, blocksEnter, scalar, Op.accesses,
@@ -259,6 +260,9 @@ theorem finish_granted (s : CPU) (aligned : (s.reg 10#5).toNat % 8 = 0)
 
 theorem enter_granted (s : CPU) (aligned : (s.reg 10#5).toNat % 8 = 0)
     (stack : (stackFloor s).toNat % 8 = 0)
+    (control : (s.reg 12#5).toNat % 8 = 0)
+    (controlLow : s.mem.canRead (s.reg 12#5) 8 = true)
+    (controlHigh : s.mem.canRead (s.reg 12#5 + 8#64) 8 = true)
     (write : s.mem.canWrite (stackFloor s + 16#64) 8 = true)
     (reads : ∀ i < 6, s.mem.canRead (s.reg 10#5 + BitVec.ofNat 64 (8 * i)) 8 = true) :
     DataGrants blocksEnter s := by
@@ -266,7 +270,9 @@ theorem enter_granted (s : CPU) (aligned : (s.reg 10#5).toNat % 8 = 0)
   rw [enter_data]
   intro a seen
   simp only [List.mem_cons, List.not_mem_nil, or_false] at seen
-  rcases seen with rfl | rfl | rfl | rfl | rfl | rfl | rfl
+  rcases seen with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
+  · exact read_double (aligned_add _ _ control (by decide)) controlHigh
+  · exact read_double control controlLow
   · exact write_double (aligned_add _ _ stack (by decide)) write
   · apply read_double aligned
     simpa only [Nat.mul_zero, BitVec.add_zero] using reads 0 (by decide)

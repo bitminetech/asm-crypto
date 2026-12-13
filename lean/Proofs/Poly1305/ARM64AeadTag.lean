@@ -20,8 +20,8 @@ theorem aead_tag_address (s : Arm64.State) :
   rfl
 
 def tagResumeOffset : AeadMode → Nat
-  | .seal => 0xec
-  | .openPacket => 0xdc
+  | .seal => 0x110
+  | .openPacket => 0x100
 
 theorem emit_checked (mode : AeadMode) :
     checkStraightLine (routineImage (aeadRoutine mode).bytes) (aeadEmitOffset mode) aeadEmitArgs = true := by
@@ -55,7 +55,7 @@ structure AeadEmitTrace {base mode} (call : AeadInvocation base mode) (events : 
   trace : ∃ tail,
     events = stepEvents ((aeadRoutine mode).address base + BitVec.ofNat 64 (aeadEmitOffset mode))
       (aeadWorkspace call.cpu) [[], []] ++ tail ∧
-    HelperTrace base (emitCall mode) ⟨aeadWorkspace call.cpu, aeadStatePtr call.cpu, aeadTagAddr call.cpu, 0⟩ tail
+    HelperTrace base (emitCall mode) ⟨aeadWorkspace call.cpu, aeadStatePtr call.cpu, aeadTagAddr call.cpu, 0, 0⟩ tail
 
 set_option maxRecDepth 8192 in
 set_option maxHeartbeats 11000000 in

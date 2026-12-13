@@ -3,6 +3,7 @@ import Proofs.Poly1305.RISCV64AeadCode
 namespace Crypto.Poly1305.RISCV64
 
 open Crypto.RISCV64 (CPU Access)
+open Crypto.HMACSHA256.ARM64 (writeWords writeWords_word writeWords_outside)
 
 def aadSource (s : CPU) : Word := s.mem.read64 (s.reg 20#5 + 8#64) + s.reg 20#5
 def aadCount (s : CPU) : Word := s.mem.read64 (s.reg 20#5 + 16#64)
@@ -11,6 +12,22 @@ def cipherOutput (s : CPU) : Word := s.reg 21#5 + 24#64
 def polyState (s : CPU) : Word := s.reg 2#5 + 64#64
 def lengthSource (s : CPU) : Word := s.reg 2#5 + 128#64
 def tagDestination (s : CPU) : Word := s.reg 2#5 + 144#64
+
+def aeadControlMemory (m : Arm64.Memory) (sp count : Word) : Arm64.Memory :=
+  writeWords m sp (fun i => if i = 0 then count else 1#64) 2
+
+theorem aead_control_memory_count (m : Arm64.Memory) (sp count : Word) :
+    (aeadControlMemory m sp count).read64 sp = count := by
+  simpa [aeadControlMemory] using writeWords_word m sp (fun i => if i = 0 then count else 1#64)
+    2 0 (by decide) (by decide)
+
+theorem aead_control_memory_pad (m : Arm64.Memory) (sp count : Word) :
+    (aeadControlMemory m sp count).read64 (sp + 8#64) = 1#64 :=
+  writeWords_word m sp (fun i => if i = 0 then count else 1#64) 2 1 (by decide) (by decide)
+
+theorem aead_control_memory_outside (m : Arm64.Memory) (sp count p : Word) (apart : 16 ≤ (p - sp).toNat) :
+    (aeadControlMemory m sp count).cells p = m.cells p :=
+  writeWords_outside _ _ _ 2 _ apart
 
 private theorem zero_reg (s : CPU) : s.reg 0#5 = 0#64 := Crypto.RISCV64.reg_zero s
 
@@ -48,17 +65,17 @@ set_option maxRecDepth 8192 in
 set_option maxHeartbeats 2500000 in
 theorem aad_args_effect (s : CPU) :
     let out := execute aeadAadArgs s
-    out.pc = s.pc + 14#64 ∧ out.mem = s.mem ∧
-    out.reg 10#5 = polyState s ∧ out.reg 11#5 = aadSource s ∧ out.reg 12#5 = aadCount s ∧ out.reg 13#5 = 1#64 := by
-  simp (config := {decide := true}) [aeadAadArgs, execute, scalar, moveReg, loadImmediate, Op.step,
+    out.pc = s.pc + 20#64 ∧ out.mem = aeadControlMemory s.mem (s.reg 2#5) (aadCount s) ∧
+    out.reg 10#5 = polyState s ∧ out.reg 11#5 = aadSource s ∧ out.reg 12#5 = s.reg 2#5 := by
+  simp (config := {decide := true}) [aeadAadArgs, aeadControlArgs, aeadControlMemory, writeWords, Crypto.RISCV64.Width.store, execute, scalar, moveReg, loadImmediate, Op.step,
     Crypto.ChaCha20.RISCV64.Op.step, Crypto.HMACSHA256.RISCV64.Op.step, Crypto.RISCV64.Instruction.step,
     Crypto.RISCV64.Width.load, zero_reg, polyState, aadSource, aadCount, BitVec.add_assoc]
 
 theorem data_args_effect (s : CPU) :
     let out := execute aeadDataArgs s
-    out.pc = s.pc + 8#64 ∧ out.mem = s.mem ∧ out.reg 10#5 = polyState s ∧
-    out.reg 11#5 = s.reg 23#5 ∧ out.reg 12#5 = s.reg 22#5 ∧ out.reg 13#5 = 1#64 := by
-  simp (config := {decide := true}) [aeadDataArgs, execute, scalar, moveReg, loadImmediate, Op.step,
+    out.pc = s.pc + 14#64 ∧ out.mem = aeadControlMemory s.mem (s.reg 2#5) (s.reg 22#5) ∧ out.reg 10#5 = polyState s ∧
+    out.reg 11#5 = s.reg 23#5 ∧ out.reg 12#5 = s.reg 2#5 := by
+  simp (config := {decide := true}) [aeadDataArgs, aeadControlArgs, aeadControlMemory, writeWords, Crypto.RISCV64.Width.store, execute, scalar, moveReg, loadImmediate, Op.step,
     Crypto.ChaCha20.RISCV64.Op.step, Crypto.HMACSHA256.RISCV64.Op.step, Crypto.RISCV64.Instruction.step,
     zero_reg, polyState, BitVec.add_assoc]
 
@@ -66,10 +83,11 @@ set_option maxRecDepth 8192 in
 set_option maxHeartbeats 2500000 in
 theorem lengths_args_effect (s : CPU) :
     let out := execute aeadLengthsArgs s
-    out.pc = s.pc + 16#64 ∧
-    out.mem = (s.mem.write64 (lengthSource s) (aadCount s)).write64 (lengthSource s + 8#64) (s.reg 22#5) ∧
-    out.reg 10#5 = polyState s ∧ out.reg 11#5 = lengthSource s ∧ out.reg 12#5 = 16#64 ∧ out.reg 13#5 = 1#64 := by
-  simp (config := {decide := true}) [aeadLengthsArgs, execute, scalar, moveReg, loadImmediate, Op.step,
+    out.pc = s.pc + 22#64 ∧
+    out.mem = aeadControlMemory ((s.mem.write64 (lengthSource s) (aadCount s)).write64
+      (lengthSource s + 8#64) (s.reg 22#5)) (s.reg 2#5) 16#64 ∧
+    out.reg 10#5 = polyState s ∧ out.reg 11#5 = lengthSource s ∧ out.reg 12#5 = s.reg 2#5 := by
+  simp (config := {decide := true}) [aeadLengthsArgs, aeadControlArgs, aeadControlMemory, writeWords, Crypto.RISCV64.Width.store, execute, scalar, moveReg, loadImmediate, Op.step,
     Crypto.ChaCha20.RISCV64.Op.step, Crypto.HMACSHA256.RISCV64.Op.step, Crypto.RISCV64.Instruction.step,
     Crypto.RISCV64.Width.load, Crypto.RISCV64.Width.store, zero_reg, polyState, lengthSource, aadCount, BitVec.add_assoc]
 

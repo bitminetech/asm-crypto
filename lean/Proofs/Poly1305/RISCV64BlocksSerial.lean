@@ -11,8 +11,8 @@ structure BlocksEntry (s : CPU) (pad : Bool) : Prop where
   apart : ∀ i < 6, ∀ a b : Fin 8,
     s.reg 10#5 + BitVec.ofNat 64 (8 * i) + BitVec.ofNat 64 a.val ≠
       stackFloor s + 16#64 + BitVec.ofNat 64 b.val
-  sourceScratch : ∀ i < remaining s, 24 ≤ (s.reg 11#5 + BitVec.ofNat 64 i - stackFloor s).toNat
-  padBit : s.reg 13#5 = BitVec.ofNat 64 pad.toNat
+  sourceScratch : ∀ i < blocksInputCount s, 24 ≤ (s.reg 11#5 + BitVec.ofNat 64 i - stackFloor s).toNat
+  padBit : blocksPadWord s = BitVec.ofNat 64 pad.toNat
   reduced : stateAccumulator s.mem (s.reg 10#5) < 4 * radix ^ 2 + radix
   lowKey : (limb s 3).toNat < 2 ^ 60
   highKey : (limb s 4).toNat < 2 ^ 60
@@ -29,12 +29,13 @@ structure BlocksSerial (before after : CPU) (pad : Bool) : Prop where
   exactAccumulator : stateAccumulator after.mem (before.reg 10#5) =
     nativeAbsorb (limb before 3).toNat (limb before 4).toNat
       (stateAccumulator before.mem (before.reg 10#5))
-      (messageChunks (messageAt before.mem (before.reg 11#5) (remaining before))) pad
+      (messageChunks (messageAt before.mem (before.reg 11#5) (blocksInputCount before))) pad
   reference : stateAccumulator after.mem (before.reg 10#5) % modulus =
     absorb (packWords (limb before 3) (limb before 4)) (stateAccumulator before.mem (before.reg 10#5))
-      (paddedBlocks (messageAt before.mem (before.reg 11#5) (remaining before)) pad) % modulus
+      (paddedBlocks (messageAt before.mem (before.reg 11#5) (blocksInputCount before)) pad) % modulus
   reduced : stateAccumulator after.mem (before.reg 10#5) < 4 * radix ^ 2 + radix
   returns : after.pc = before.reg 1#5 &&& ~~~(1#64)
+  status : after.reg 10#5 = 0#64
   stack : after.reg 2#5 = before.reg 2#5
   frame : ∀ p, 24 ≤ (p - stackFloor before).toNat → 24 ≤ (p - before.reg 10#5).toNat →
     after.mem.cells p = before.mem.cells p
@@ -51,10 +52,10 @@ private theorem slot_outside (m : Arm64.Memory) (floor p value : Word) (scratch 
 set_option maxRecDepth 8192 in
 set_option maxHeartbeats 9500000 in
 theorem run_blocks (s : CPU) (pad : Bool) (entry : BlocksEntry s pad) :
-    BlocksSerial s (execute (blocksPath (remaining s)) s) pad := by
+    BlocksSerial s (execute (blocksPath (blocksInputCount s)) s) pad := by
   let start := execute blocksEnter s
   obtain ⟨a0, a1, a2, r0, r1, r5, state, source, count, stack, link, _, memory⟩ := enter_blocks s entry.apart
-  have startCount : remaining start = remaining s := congrArg BitVec.toNat count
+  have startCount : remaining start = blocksInputCount s := congrArg BitVec.toNat count
   have startAcc : blockAccumulator start = stateAccumulator s.mem (s.reg 10#5) := by
     unfold blockAccumulator stateAccumulator
     rw [a0, a1, a2]
@@ -67,12 +68,12 @@ theorem run_blocks (s : CPU) (pad : Bool) (entry : BlocksEntry s pad) :
     · rw [memory, stack, Crypto.Keccak256.readWord_write_same, entry.padBit]
     · rw [startAcc]; exact entry.reduced
   have sourcePreserved : messageAt start.mem (start.reg 11#5) (remaining start) =
-      messageAt s.mem (s.reg 11#5) (remaining s) := by
+      messageAt s.mem (s.reg 11#5) (blocksInputCount s) := by
     rw [source, startCount, memory]
     apply messageAt_congr
     intro i hi
     exact read8_of_cell _ (slot_outside _ _ _ _ (entry.sourceScratch i hi))
-  let mid := execute (blockLoop (remaining s)) start
+  let mid := execute (blockLoop (blocksInputCount s)) start
   have result : LoopResult start mid pad := block_loop start _ pad startCount refs (by
     intro i hi
     rw [source, stack]
@@ -83,7 +84,7 @@ theorem run_blocks (s : CPU) (pad : Bool) (entry : BlocksEntry s pad) :
     change execute (blocksGuard.take 1) mid = _
     rw [zero_guard, if_pos empty]
   let out := execute blocksFinish leave
-  obtain ⟨written, finalSP, finalPC, _⟩ := finish_blocks leave
+  obtain ⟨written, finalSP, finalPC, status⟩ := finish_blocks leave
   let p := s.reg 10#5
   have leaveState : leave.reg 10#5 = p := by
     rw [stopped]
@@ -102,13 +103,13 @@ theorem run_blocks (s : CPU) (pad : Bool) (entry : BlocksEntry s pad) :
     rw [wa, wb, wc]
   have exactResult : stateAccumulator out.mem p =
       nativeAbsorb (limb s 3).toNat (limb s 4).toNat
-        (stateAccumulator s.mem p) (messageChunks (messageAt s.mem (s.reg 11#5) (remaining s))) pad := by
+        (stateAccumulator s.mem p) (messageChunks (messageAt s.mem (s.reg 11#5) (blocksInputCount s))) pad := by
     rw [acc, result.acc, r0, r1, startAcc, sourcePreserved]
-  have whole : execute (blocksPath (remaining s)) s = out := by
+  have whole : execute (blocksPath (blocksInputCount s)) s = out := by
     unfold blocksPath blocksLeave
     rw [execute_append, execute_append, execute_append]
   rw [whole]
-  refine ⟨exactResult, ?_, by rw [acc]; exact result.reduced, ?_, ?_, ?_⟩
+  refine ⟨exactResult, ?_, by rw [acc]; exact result.reduced, ?_, status, ?_, ?_⟩
   · rw [exactResult, nativeBlocks_refines _ _ _ _ _ entry.keyAligned]
     rfl
   · rw [finalPC, stopped]

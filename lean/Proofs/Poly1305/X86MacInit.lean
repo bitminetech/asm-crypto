@@ -80,7 +80,7 @@ private theorem key_after_link {base : Word} (call : MacInvocation base) :
     intro j
     rw [BitVec.add_assoc, ← BitVec.ofNat_add]
     let p := (macKeyRegion call.cpu).base + BitVec.ofNat 64 (i + j.val)
-    have outside : 216 ≤ (p - (macStackRegion call.cpu).base).toNat := by
+    have outside : 232 ≤ (p - (macStackRegion call.cpu).base).toNat := by
       apply caller_outside_delta _ call.stackExtent
       intro hit
       exact call.stackKey _ ⟨hit, caller_region_contains_offset _ call.keyExtent _ (by
@@ -138,7 +138,7 @@ theorem mac_initialize {base : Word} (call : MacInvocation base) :
         have := a.isLt
         omega)
       have right := caller_region_contains_offset _ call.stackExtent (80 + 8 * j + b.val) (by
-        change 80 + 8 * j + b.val < 216
+        change 80 + 8 * j + b.val < 232
         have := b.isLt
         omega)
       exact call.stackKey _ ⟨right, clash ▸ left⟩

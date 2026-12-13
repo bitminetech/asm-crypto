@@ -125,12 +125,12 @@ theorem AuthenticationTrace.cost {base mode} {call : AeadInvocation base mode} {
   have a := aad.call.cost
   have c := ct.call.cost
   have l := sizes.call.cost
-  change _ ≤ 160 * call.aad.bytes.size + 15 at a
-  change _ ≤ 160 * cipherCount call + 15 at c
-  change _ ≤ 160 * 16 + 15 at l
+  change _ ≤ 160 * call.aad.bytes.size + 18 at a
+  change _ ≤ 160 * cipherCount call + 18 at c
+  change _ ≤ 160 * 16 + 18 at l
   rw [eq]
   simp only [List.length_append, aad.arguments.cost, ct.arguments.cost, sizes.arguments.cost]
-  change _ + 5 + _ + 4 + _ + 7 + _ ≤ _
+  change _ + 8 + _ + 7 + _ + 10 + _ ≤ _
   omega
 
 set_option maxRecDepth 8192 in

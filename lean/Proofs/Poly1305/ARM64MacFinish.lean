@@ -10,15 +10,16 @@ open Crypto.HMACSHA256.ARM64 (frameMem savedRegister restored_register restoreSt
 open Crypto.ChaCha20 (readBytes)
 open EthLib.Cryptography.ChaCha20Poly1305 (poly1305)
 
-def macFinish : List Arm64.Instr := setReg .x0 0 :: callerLeave 80
+def macFinish : List Arm64.Instr := setReg .x0 0 :: callerLeave 96
 
-theorem mac_emit_args_checked : checkStraightLine macImage 160 macEmitArgs = true := by decide +kernel
-theorem mac_finish_checked : checkStraightLine macImage 172 macFinish = true := by decide +kernel
+theorem mac_emit_args_checked : checkStraightLine macImage 180 macEmitArgs = true := by decide +kernel
+theorem mac_finish_checked : checkStraightLine macImage 192 macFinish = true := by decide +kernel
 
 private theorem MacInvocation.tag_away {base : Word} (call : MacInvocation base) (p : Word)
     (inside : (macStackRegion call.cpu).Contains p) : 16 ≤ (p - (macTagRegion call.cpu).base).toNat :=
   caller_outside_delta _ call.tagExtent p (fun member => call.stackTag p ⟨inside, member⟩)
 
+set_option maxRecDepth 8192 in
 private theorem local_word {base : Word} (call : MacInvocation base) {u : Arm64.State}
     (facts : MacAbsorbed base call u) (i : Nat) (hi : i < 8) (lo : 3 ≤ i) :
     u.mem.read64 (macWorkspace call.cpu + BitVec.ofNat 64 (8 * i)) = initWord (macKeyWords call) i := by
@@ -29,7 +30,7 @@ private theorem local_word {base : Word} (call : MacInvocation base) {u : Arm64.
   have jBound := j.isLt
   have offset : (macWorkspace call.cpu + BitVec.ofNat 64 (8 * i + j.val) - macWorkspace call.cpu).toNat =
       8 * i + j.val := by rw [address_delta, BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega)]
-  apply facts.frame
+  refine (facts.frame (macWorkspace call.cpu + BitVec.ofNat 64 (8 * i + j.val)) ?_ ?_ ?_).trans (macFull_workspace_frame call (8 * i + j.val) (by omega))
   · rw [workspace_base, BitVec.add_assoc, ← BitVec.ofNat_add, address_delta, BitVec.toNat_ofNat,
       Nat.mod_eq_of_lt (by omega)]
     omega
@@ -37,17 +38,18 @@ private theorem local_word {base : Word} (call : MacInvocation base) {u : Arm64.
   · have eq : macWorkspace call.cpu + BitVec.ofNat 64 (8 * i + j.val) - macTailBuffer call.cpu =
         BitVec.ofNat 64 (8 * i + j.val) - 64#64 := sub_common_base _ _ _
     rw [eq, BitVec.toNat_sub, BitVec.toNat_ofNat, BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega : 8 * i + j.val < 2 ^ 64)]
-    change 16 ≤ (2 ^ 64 - 64 + (8 * i + j.val)) % 2 ^ 64
+    change 32 ≤ (2 ^ 64 - 64 + (8 * i + j.val)) % 2 ^ 64
+    rw [Nat.mod_eq_of_lt (by omega)]
     omega
 
 structure MacTagReady (base : Word) (call : MacInvocation base) (u : Arm64.State) : Prop where
-  pc : u.pc = LinkedRoutine.authenticate.address base + 172#64
+  pc : u.pc = LinkedRoutine.authenticate.address base + 192#64
   running : u.status = .Running
   sp : u.sp = macWorkspace call.cpu
   tag : readBytes u.mem (macTagRegion call.cpu).base 16 = poly1305 call.key call.message.bytes
   frame : ∀ p, 16 ≤ (p - (macTagRegion call.cpu).base).toNat →
     16 ≤ (p - (macStackRegion call.cpu).base).toNat → 24 ≤ (p - macWorkspace call.cpu).toNat →
-    16 ≤ (p - macTailBuffer call.cpu).toNat → u.mem.cells p = (macInitialMemory call).cells p
+    32 ≤ (p - macTailBuffer call.cpu).toNat → u.mem.cells p = (macFullMemory call).cells p
 
 set_option maxRecDepth 8192 in
 set_option maxHeartbeats 14000000 in
@@ -57,15 +59,15 @@ theorem mac_emit_tag {base : Word} (call : MacInvocation base) :
       ∃ init full tail emit, HelperTrace base .macInit (initArgs base call.traceInput) init ∧
         HelperTrace base .macFull (fullArgs base call.traceInput) full ∧ MacTailTrace base call.traceInput tail ∧
         HelperTrace base .macEmit (emitArgs base call.traceInput) emit ∧
-        events = startEvents call.traceInput ++ init ++ emptyEvents (call.traceInput.entry + 64#64) call.traceInput.localSP 4 ++
-          full ++ guardEvents call.traceInput ++ tail ++ emptyEvents (call.traceInput.entry + 160#64) call.traceInput.localSP 2 ++ emit := by
+        events = startEvents call.traceInput ++ init ++ fullPreparationEvents (call.traceInput.entry + 64#64) call.traceInput.localSP ++
+          full ++ guardEvents call.traceInput ++ tail ++ emptyEvents (call.traceInput.entry + 180#64) call.traceInput.localSP 2 ++ emit := by
   obtain ⟨absorbed, first, run, bound, facts, initEvents, fullEvents, tailEvents, initTrace, fullTrace, tailTrace, firstTrace⟩ :=
     mac_absorb_all call
   let ready := runDecoded macEmitArgs absorbed
   obtain ⟨r0, r1, memory, stack, running, moved⟩ := mac_emit_args_effect absorbed
   have state : ready.readReg64 .x0 = macWorkspace call.cpu := r0.trans facts.sp
   have tag : ready.readReg64 .x1 = (macTagRegion call.cpu).base := r1.trans facts.tag
-  have pc : ready.pc = LinkedRoutine.authenticate.address base + 168#64 := by
+  have pc : ready.pc = LinkedRoutine.authenticate.address base + 188#64 := by
     rw [moved, facts.pc, BitVec.add_assoc]
     rfl
   have live := running.trans facts.running
@@ -118,15 +120,15 @@ theorem mac_emit_tag {base : Word} (call : MacInvocation base) :
     rfl
 
 private theorem finish_release (s : Arm64.State) :
-    let ready := releaseLocals (runDecoded [setReg .x0 0] s) 80
-    ready.readReg64 .x0 = 0#64 ∧ ready.sp = s.sp + 80#64 ∧ ready.mem = s.mem ∧ ready.status = s.status := by
+    let ready := releaseLocals (runDecoded [setReg .x0 0] s) 96
+    ready.readReg64 .x0 = 0#64 ∧ ready.sp = s.sp + 96#64 ∧ ready.mem = s.mem ∧ ready.status = s.status := by
   simp (config := {decide := true}) [setReg, releaseLocals, runDecoded, Arm64.execInstWithSvc, Arm64.execMoveWide,
     Arm64.State.writeReg, Arm64.State.readReg64, Arm64.Reg.x0, Arm64.State.advancePC,
     Arm64.State.setPC, Arm64.State.writeReg64, Arm64.RegFile.read, Arm64.RegFile.write]
 
 private theorem release_events (s : Arm64.State) :
-    decodedEvents [setReg .x0 0, addImm .sp .sp 80] s =
-      [nextEvent s.pc s.sp, ⟨s.pc + 4#64, s.pc + 8#64, s.sp, s.sp + 80#64, []⟩] := by
+    decodedEvents [setReg .x0 0, addImm .sp .sp 96] s =
+      [nextEvent s.pc s.sp, ⟨s.pc + 4#64, s.pc + 8#64, s.sp, s.sp + 96#64, []⟩] := by
   simp [setReg, addImm, decodedEvents, nextEvent, instructionObservation, dataAccesses, Arm64.execInstWithSvc,
     Arm64.execMoveWide, Arm64.evalAddSub, Arm64.State.readReg, Arm64.State.writeReg, Arm64.Reg.x0,
     Arm64.State.writeReg64, Arm64.State.advancePC, Arm64.State.setPC, addWithCarry64_add, BitVec.add_assoc]
@@ -137,10 +139,10 @@ private theorem saved_word {base : Word} (call : MacInvocation base) {s : Arm64.
   trans (frameMem call.cpu 96#64).read64 (call.cpu.sp - 96#64 + BitVec.ofNat 64 (8 * i.val))
   · apply read64_eq_of_cells
     intro j
-    let k := 96 + (8 * i.val + j.val)
+    let k := 112 + (8 * i.val + j.val)
     have jBound := j.isLt
     have iBound := i.isLt
-    have kFits : k < 192 := by dsimp [k]; omega
+    have kFits : k < 208 := by dsimp [k]; omega
     have addr : call.cpu.sp - 96#64 + BitVec.ofNat 64 (8 * i.val) + BitVec.ofNat 64 j.val =
         (macStackRegion call.cpu).base + BitVec.ofNat 64 k := by
       rw [save_base, BitVec.add_assoc, ← BitVec.ofNat_add, BitVec.add_assoc, ← BitVec.ofNat_add]
@@ -157,7 +159,7 @@ private theorem saved_word {base : Word} (call : MacInvocation base) {s : Arm64.
     rw [← tail_buffer_base] at bufferDist
     rw [facts.frame _ (call.tag_away _ inStack) (by rw [dist]; dsimp [k]; omega)
       (by rw [stateDist]; dsimp [k]; omega) (by rw [bufferDist]; dsimp [k]; omega),
-      macInitialMemory, initStateMemory_frame]
+      macFull_after_control call _ (by rw [dist]; dsimp [k]; omega), macInitialMemory, initStateMemory_frame]
     rw [stateDist]
     dsimp [k]
     omega
@@ -171,7 +173,7 @@ structure MacSerial (base : Word) (call : MacInvocation base) (u : Arm64.State) 
   restored : ∀ i : Fin 12, u.readReg64 (savedRegister i.val) = call.cpu.readReg64 (savedRegister i.val)
   tag : readBytes u.mem (macTagRegion call.cpu).base 16 = poly1305 call.key call.message.bytes
   frame : ∀ p, 16 ≤ (p - (macTagRegion call.cpu).base).toNat →
-    192 ≤ (p - (macStackRegion call.cpu).base).toNat → u.mem.cells p = call.cpu.mem.cells p
+    208 ≤ (p - (macStackRegion call.cpu).base).toNat → u.mem.cells p = call.cpu.mem.cells p
 
 set_option maxRecDepth 8192 in
 set_option maxHeartbeats 17000000 in
@@ -182,13 +184,13 @@ theorem run_mac {base : Word} (call : MacInvocation base) :
   obtain ⟨tagged, first, run, bound, facts, initEvents, fullEvents, finalTail, emitEvents, initTrace, fullTrace,
     tailTrace, emitTrace, headTrace⟩ := mac_emit_tag call
   let zero := runDecoded [setReg .x0 0] tagged
-  let ready := releaseLocals zero 80
+  let ready := releaseLocals zero 96
   let out := runDecoded macFinish tagged
   obtain ⟨zeroResult, stack, memory, live⟩ := finish_release tagged
   have readySP : ready.sp = call.cpu.sp - 96#64 := by
     rw [stack, facts.sp, macWorkspace]
     simp [BitVec.sub_eq_add_neg, BitVec.add_assoc]
-  have alignment : ((zero.sp + (80#12).zeroExtend 64) &&& 15#64 == 0#64) = true := by
+  have alignment : ((zero.sp + (96#12).zeroExtend 64) &&& 15#64 == 0#64) = true := by
     change (ready.sp &&& 15#64 == 0#64) = true
     rw [readySP, save_base]
     apply beq_iff_eq.mpr
@@ -198,12 +200,12 @@ theorem run_mac {base : Word} (call : MacInvocation base) :
     have := stack_floor_aligned call
     omega
   have reads (i : Fin 12) :
-      zero.mem.canRead (zero.sp + (80#12).zeroExtend 64 + BitVec.ofNat 64 (8 * i.val)) 8 = true := by
+      zero.mem.canRead (zero.sp + (96#12).zeroExtend 64 + BitVec.ofNat 64 (8 * i.val)) 8 = true := by
     change ready.mem.canRead (ready.sp + BitVec.ofNat 64 (8 * i.val)) 8 = true
     rw [memory, readySP, save_base, BitVec.add_assoc, ← BitVec.ofNat_add]
     exact run.keeps_read _ _ (call.stack_canRead _ _ (by have := i.isLt; omega))
   have finish : out = restoreState ready 96#64 := by
-    change runDecoded (callerLeave 80) zero = _
+    change runDecoded (callerLeave 96) zero = _
     exact leave_caller _ _ alignment reads
   have done : out.status = .Running := by
     rw [finish]
@@ -239,25 +241,25 @@ theorem run_mac {base : Word} (call : MacInvocation base) :
     exact saved_word call facts i
   · intro p a b
     rw [finalMem, facts.frame p a (by omega),
-      initialized_untouched call p b]
+      macFull_frame call p b, initialized_untouched call p b]
     · rw [workspace_base, copy_offset_distance _ _ 16 (by omega)]; omega
     · rw [tail_buffer_base, copy_offset_distance _ _ 80 (by omega)]; omega
   · have readyAligned : ready.spAligned = true := alignment
-    have readyPC : ready.pc = LinkedRoutine.authenticate.address base + 180#64 := by
+    have readyPC : ready.pc = LinkedRoutine.authenticate.address base + 200#64 := by
       simp [ready, zero, releaseLocals, runDecoded, setReg, Arm64.execInstWithSvc, Arm64.execMoveWide,
         Arm64.State.writeReg, Arm64.Reg.x0, facts.pc, BitVec.add_assoc]
     have readyLink : ready.mem.read64 (ready.sp + 8#64) = call.cpu.readReg64 .lr := by
       rw [memory, readySP]
       exact saved_word call facts ⟨1, by decide⟩
-    have atRestore : runDecoded [setReg .x0 0, addImm .sp .sp 80] tagged = ready := by
-      change Crypto.ChaCha20.ARM64.execute (addImm .sp .sp 80) zero = ready
+    have atRestore : runDecoded [setReg .x0 0, addImm .sp .sp 96] tagged = ready := by
+      change Crypto.ChaCha20.ARM64.execute (addImm .sp .sp 96) zero = ready
       exact release_locals _ _
     have tail : second = returnEvents call.traceInput := by
       rw [epilogue.decoded_events]
-      change decodedEvents ([setReg .x0 0, addImm .sp .sp 80] ++ restoreCode 96#64) tagged = _
+      change decodedEvents ([setReg .x0 0, addImm .sp .sp 96] ++ restoreCode 96#64) tagged = _
       rw [decodedEvents_append, atRestore, release_events, restore_code_events _ _ readyAligned reads,
         readyLink, readyPC, readySP, facts.pc, facts.sp, returnEvents, BitVec.add_assoc, BitVec.add_assoc]
-      have stack : macWorkspace call.cpu + 80#64 = call.cpu.sp - 96#64 := by
+      have stack : macWorkspace call.cpu + 96#64 = call.cpu.sp - 96#64 := by
         rw [macWorkspace]
         simp [BitVec.sub_eq_add_neg, BitVec.add_assoc]
       rw [stack]

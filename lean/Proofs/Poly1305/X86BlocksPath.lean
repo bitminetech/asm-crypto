@@ -13,14 +13,14 @@ abbrev BlocksReplay (base : Word) (rights : Authority) := Replay blocksInstructi
 abbrev BlocksCode (base : Word) := CodeAuthority blocksInstructions base
 
 theorem enter_checked : checkFragment blocksInstructions 0 blocksEnter = true := by decide +kernel
-theorem zero_checked : checkFragment blocksInstructions 0x2d zeroGuard = true := by decide +kernel
-theorem full_checked : checkFragment blocksInstructions 0x36 fullGuard = true := by decide +kernel
-theorem clear_checked : checkFragment blocksInstructions 0x3c clearTail = true := by decide +kernel
-theorem copy_checked : checkFragment blocksInstructions 0x4f copyTailByte = true := by decide +kernel
-theorem select_checked : checkFragment blocksInstructions 0x5e selectTail = true := by decide +kernel
-theorem arithmetic_checked : checkFragment blocksInstructions 0x66 arithmeticPath = true := by decide +kernel
-theorem repeat_checked : checkFragment blocksInstructions 0xec [repeatBlocks] = true := by decide +kernel
-theorem finish_checked : checkFragment blocksInstructions 0xf1 blocksFinish = true := by decide +kernel
+theorem zero_checked : checkFragment blocksInstructions 0x31 zeroGuard = true := by decide +kernel
+theorem full_checked : checkFragment blocksInstructions 0x3a fullGuard = true := by decide +kernel
+theorem clear_checked : checkFragment blocksInstructions 0x40 clearTail = true := by decide +kernel
+theorem copy_checked : checkFragment blocksInstructions 0x53 copyTailByte = true := by decide +kernel
+theorem select_checked : checkFragment blocksInstructions 0x62 selectTail = true := by decide +kernel
+theorem arithmetic_checked : checkFragment blocksInstructions 0x6a arithmeticPath = true := by decide +kernel
+theorem repeat_checked : checkFragment blocksInstructions 0xf0 [repeatBlocks] = true := by decide +kernel
+theorem finish_checked : checkFragment blocksInstructions 0xf5 blocksFinish = true := by decide +kernel
 
 def Readable (rights : Authority) (p : Word) : Prop := canonical p = true ∧ rights.readable p
 def Writable (rights : Authority) (p : Word) : Prop := canonical p = true ∧ rights.writable p
@@ -99,37 +99,37 @@ private theorem target_at {base : Word} {a : Authority} (entry : BlocksCode base
   (entry.code i (by simpa [show byteLength blocksInstructions = blocksSize by decide +kernel] using within)).1
 
 private theorem cycle_targets {base : Word} {a : Authority} {s : Cpu} (entry : BlocksCode base a)
-    (pc : s.rip = base + 0x2d#64) : CycleTargets s := by
+    (pc : s.rip = base + 0x31#64) : CycleTargets s := by
   constructor
   · rw [pc]
-    exact target_at entry 0x2d (by decide)
+    exact target_at entry 0x31 (by decide)
   · rw [pc, BitVec.add_assoc]
-    exact target_at entry 0xf1 (by decide)
+    exact target_at entry 0xf5 (by decide)
   · rw [pc, BitVec.add_assoc]
-    exact target_at entry 0x66 (by decide)
+    exact target_at entry 0x6a (by decide)
   · rw [pc, BitVec.add_assoc]
-    exact target_at entry 0x4f (by decide)
+    exact target_at entry 0x53 (by decide)
 
 attribute [local irreducible] zeroGuard fullGuard clearTail copyTailByte selectTail arithmeticPath repeatBlocks
 
 set_option maxRecDepth 8192 in
 set_option maxHeartbeats 6500000 in
 private theorem copy_path {base : Word} {a : Authority} (s : Cpu) (n : Nat)
-    (pc : s.rip = base + 0x4f#64) (code : loaded blocksInstructions base s) (entry : BlocksCode base a)
+    (pc : s.rip = base + 0x53#64) (code : loaded blocksInstructions base s) (entry : BlocksCode base a)
     (live : s.ms = none) (index : s.regs.get .rdx = 0#64) (active : 0 < remaining s)
     (short : remaining s < 16) (fits : n ≤ remaining s) (rights : CycleAuthority a s)
     (apart : ∀ i < remaining s, 16 ≤ (s.regs.get .rsi + BitVec.ofNat 64 i - s.regs.get .rsp).toNat) :
     ∃ trace, BlocksReplay base a s (tailCopyCode n) trace (execute (tailCopyCode n) s) := by
   have dest : canonical s.rip = true := by
     rw [pc]
-    exact target_at entry 0x4f (by decide)
+    exact target_at entry 0x53 (by decide)
   induction n with
   | zero => exact ⟨[], .nil s⟩
   | succ n ih =>
     let mid := execute (tailCopyCode n) s
     have state : TailPrefix s mid n := copy_tail_prefix s n live index dest active short (by omega) apart
     have nextRound : n < remaining s := by omega
-    have here : mid.rip = base + 0x4f#64 := by rw [state.pc, if_pos nextRound, pc]
+    have here : mid.rip = base + 0x53#64 := by rw [state.pc, if_pos nextRound, pc]
     have stack := state.regs .rsp (by decide) (by decide)
     have source := state.regs .rsi (by decide) (by decide)
     have count : remaining mid = remaining s := congrArg BitVec.toNat (state.regs .rcx (by decide) (by decide))
@@ -152,13 +152,13 @@ private theorem copy_path {base : Word} {a : Authority} (s : Cpu) (n : Nat)
 set_option maxRecDepth 8192 in
 set_option maxHeartbeats 7500000 in
 private theorem tail_path {base : Word} {a : Authority} (s : Cpu)
-    (pc : s.rip = base + 0x3c#64) (code : loaded blocksInstructions base s) (entry : BlocksCode base a)
+    (pc : s.rip = base + 0x40#64) (code : loaded blocksInstructions base s) (entry : BlocksCode base a)
     (live : s.ms = none) (active : 0 < remaining s) (short : remaining s < 16) (rights : CycleAuthority a s)
     (apart : ∀ i < remaining s, 16 ≤ (s.regs.get .rsi + BitVec.ofNat 64 i - s.regs.get .rsp).toNat) :
     ∃ trace, BlocksReplay base a s (prepareTailCode (remaining s)) trace (execute (prepareTailCode (remaining s)) s) := by
   let cleared := execute clearTail s
   obtain ⟨_, clearPC, registers, clearLive⟩ := clear_tail s live
-  have here : cleared.rip = base + 0x4f#64 := by rw [clearPC, pc, BitVec.add_assoc]; rfl
+  have here : cleared.rip = base + 0x53#64 := by rw [clearPC, pc, BitVec.add_assoc]; rfl
   have stack : cleared.regs.get .rsp = s.regs.get .rsp := by rw [registers, Regs.get_set_ne _ _ _ _ (by decide)]
   have source : cleared.regs.get .rsi = s.regs.get .rsi := by rw [registers, Regs.get_set_ne _ _ _ _ (by decide)]
   have count : remaining cleared = remaining s := by rw [remaining, registers, Regs.get_set_ne _ _ _ _ (by decide)]; rfl
@@ -178,9 +178,9 @@ private theorem tail_path {base : Word} {a : Authority} (s : Cpu)
     (by rwa [count]) (by rwa [count]) (by rw [count]) held separate
   let copied := execute (tailCopyCode (remaining s)) cleared
   have done : TailPrefix cleared copied (remaining s) :=
-    copy_tail_prefix cleared _ clearLive index (by rw [here]; exact target_at entry 0x4f (by decide))
+    copy_tail_prefix cleared _ clearLive index (by rw [here]; exact target_at entry 0x53 (by decide))
       (by rwa [count]) (by rwa [count]) (by rw [count]) separate
-  have selectPC : copied.rip = base + 0x5e#64 := by
+  have selectPC : copied.rip = base + 0x62#64 := by
     rw [done.pc, count, if_neg (Nat.lt_irrefl _), here, BitVec.add_assoc]
     rfl
   obtain ⟨third, select⟩ := fragment_replay select_checked selectPC (copy.keeps_code entry loadedCopy) entry
@@ -190,7 +190,7 @@ private theorem tail_path {base : Word} {a : Authority} (s : Cpu)
 set_option maxRecDepth 8192 in
 set_option maxHeartbeats 7700000 in
 private theorem setup_path {base : Word} {a : Authority} (s : Cpu)
-    (pc : s.rip = base + 0x2d#64) (code : loaded blocksInstructions base s) (entry : BlocksCode base a)
+    (pc : s.rip = base + 0x31#64) (code : loaded blocksInstructions base s) (entry : BlocksCode base a)
     (live : s.ms = none) (active : 0 < remaining s) (rights : CycleAuthority a s)
     (apart : ∀ i < remaining s, 16 ≤ (s.regs.get .rsi + BitVec.ofNat 64 i - s.regs.get .rsp).toNat) :
     ∃ trace, BlocksReplay base a s (cycleSetup (remaining s)) trace (execute (cycleSetup (remaining s)) s) := by
@@ -198,13 +198,13 @@ private theorem setup_path {base : Word} {a : Authority} (s : Cpu)
   have targets := cycle_targets entry pc
   have nonzero : s.regs.get .rcx ≠ 0#64 := by intro eq; simp [remaining, eq] at active
   obtain ⟨branch, zregs, _, zlive⟩ := zero_guard s live targets.done
-  have here : front.rip = base + 0x36#64 := by rw [branch, if_neg nonzero, pc, BitVec.add_assoc]; rfl
+  have here : front.rip = base + 0x3a#64 := by rw [branch, if_neg nonzero, pc, BitVec.add_assoc]; rfl
   obtain ⟨first, zero⟩ := fragment_replay zero_checked pc code entry (data_grants_of_events (zero_data s) (by simp)) zlive
   have kept := zero.keeps_code entry code
   have firstCount : remaining front = remaining s := congrArg (fun r => (r.get .rcx).toNat) zregs
   have branchTarget : canonical (front.rip + 48#64) = true := by
     rw [here, BitVec.add_assoc]
-    exact target_at entry 0x66 (by decide)
+    exact target_at entry 0x6a (by decide)
   let tested := execute fullGuard front
   obtain ⟨resultPC, regs, _, running⟩ := full_guard front zlive branchTarget
   have allRegs : tested.regs = s.regs := regs.trans zregs
@@ -213,7 +213,7 @@ private theorem setup_path {base : Word} {a : Authority} (s : Cpu)
     (data_grants_of_events (full_data front) (by simp)) running
   have branches := zero.append full
   by_cases short : remaining s < 16
-  · have tailPC : tested.rip = base + 0x3c#64 := by
+  · have tailPC : tested.rip = base + 0x40#64 := by
       rw [resultPC, firstCount, if_neg (by omega), here, BitVec.add_assoc]
       rfl
     have held : CycleAuthority a tested := by
@@ -232,7 +232,7 @@ private theorem setup_path {base : Word} {a : Authority} (s : Cpu)
 set_option maxRecDepth 8192 in
 set_option maxHeartbeats 7800000 in
 theorem cycle_replay {base : Word} {a : Authority} (s : Cpu) (pad : Bool) (keys : BlockRegisters s pad)
-    (pc : s.rip = base + 0x2d#64) (code : loaded blocksInstructions base s) (entry : BlocksCode base a)
+    (pc : s.rip = base + 0x31#64) (code : loaded blocksInstructions base s) (entry : BlocksCode base a)
     (live : s.ms = none) (active : 0 < remaining s) (rights : CycleAuthority a s)
     (apart : ∀ i < remaining s, 16 ≤ (s.regs.get .rsi + BitVec.ofNat 64 i - s.regs.get .rsp).toNat) :
     ∃ trace, BlocksReplay base a s (blockCycle (remaining s)) trace (execute (blockCycle (remaining s)) s) := by
@@ -240,7 +240,7 @@ theorem cycle_replay {base : Word} {a : Authority} (s : Cpu) (pad : Bool) (keys 
   have targets := cycle_targets entry pc
   have args : CycleInput s ready := cycle_setup s live targets active apart
   obtain ⟨first, setup⟩ := setup_path s pc code entry live active rights apart
-  have mathPC : ready.rip = base + 0x66#64 := by rw [args.pc, pc, BitVec.add_assoc]; rfl
+  have mathPC : ready.rip = base + 0x6a#64 := by rw [args.pc, pc, BitVec.add_assoc]; rfl
   have access : DataGrants a arithmeticPath ready := by
     apply arithmetic_grants args.live
     · intro i hi
@@ -253,7 +253,7 @@ theorem cycle_replay {base : Word} {a : Authority} (s : Cpu) (pad : Bool) (keys 
       exact rights.stackRead (16 + i) (by omega)
   let computed := execute arithmeticPath ready
   have effects := arithmetic_effects ready args.live
-  have repeatPC : computed.rip = base + 0xec#64 := by rw [effects.1, mathPC, BitVec.add_assoc]; rfl
+  have repeatPC : computed.rip = base + 0xf0#64 := by rw [effects.1, mathPC, BitVec.add_assoc]; rfl
   have readyCode := setup.keeps_code entry code
   obtain ⟨second, math⟩ := fragment_replay arithmetic_checked mathPC readyCode entry access effects.2.2.1
   have out := run_block_cycle s pad keys live targets active apart
@@ -278,7 +278,7 @@ attribute [local irreducible] blockCycle
 
 set_option maxHeartbeats 7500000 in
 theorem loop_replay {base : Word} {a : Authority} (n : Nat) (s : Cpu) (pad : Bool)
-    (count : remaining s = n) (pc : s.rip = base + 0x2d#64) (code : loaded blocksInstructions base s)
+    (count : remaining s = n) (pc : s.rip = base + 0x31#64) (code : loaded blocksInstructions base s)
     (entry : BlocksCode base a) (live : s.ms = none) (rights : CycleAuthority a s) (keys : BlockRegisters s pad)
     (apart : ∀ i < n, 16 ≤ (s.regs.get .rsi + BitVec.ofNat 64 i - s.regs.get .rsp).toNat) :
     ∃ trace, BlocksReplay base a s (blockLoop n) trace (execute (blockLoop n) s) := by
@@ -315,6 +315,7 @@ open Crypto.HMACSHA256.X86_64 (saveSlots returnSlots)
 structure BlocksAuthority (a : Authority) (s : Cpu) : Prop where
   stackRead : ∀ i < 80, Readable a (stackFloor s + BitVec.ofNat 64 i)
   stackWrite : ∀ i < 72, Writable a (stackFloor s + BitVec.ofNat 64 i)
+  controlRead : ∀ i < 16, Readable a (s.regs.get .rdx + BitVec.ofNat 64 i)
   sourceRead : ∀ i < inputCount s, Readable a (s.regs.get .rsi + BitVec.ofNat 64 i)
   stateRead : ∀ i < 48, Readable a (s.regs.get .rdi + BitVec.ofNat 64 i)
   stateWrite : ∀ i < 24, Writable a (s.regs.get .rdi + BitVec.ofNat 64 i)
@@ -347,11 +348,20 @@ private theorem enter_grants {a : Authority} {s : Cpu} (live : s.ms = none) (rig
     intro j hj
     rw [BitVec.add_assoc, ← BitVec.ofNat_add]
     exact rights.stackWrite (i + j) (by omega)
-  · rcases List.mem_cons.mp rest with rfl | hits
+  · rcases List.mem_cons.mp rest with rfl | rest
+    · apply permits_readWord
+      intro j hj
+      rw [BitVec.add_assoc, ← BitVec.ofNat_add]
+      exact rights.controlRead (8 + j) (by omega)
+    rcases List.mem_cons.mp rest with rfl | rest
     · apply permits_writeWord
       intro j hj
       rw [BitVec.add_assoc, ← BitVec.ofNat_add]
       exact rights.stackWrite (16 + j) (by omega)
+    rcases List.mem_cons.mp rest with rfl | hits
+    · apply permits_readWord
+      intro j hj
+      exact rights.controlRead j (by omega)
     · obtain ⟨i, found, rfl⟩ := List.mem_map.mp hits
       have within : i ≤ 40 := by
         simp only [List.mem_cons, List.not_mem_nil, or_false] at found
@@ -396,9 +406,9 @@ theorem blocks_replay {base : Word} {a : Authority} (s : Cpu) (pad : Bool) (pc :
     (rights : BlocksAuthority a s) :
     ∃ trace, BlocksReplay base a s (blocksPath (inputCount s)) trace (execute (blocksPath (inputCount s)) s) := by
   let start := execute blocksEnter s
-  have initial := enter_blocks s entry.live (fun i hi => entry.stateScratch i (by omega))
+  have initial := enter_blocks s entry.live (fun i hi => entry.stateScratch i (by omega)) entry.controlScratch
   have count : remaining start = inputCount s := initial.count
-  have here : start.rip = base + 0x2d#64 := by rw [initial.pc, pc]
+  have here : start.rip = base + 0x31#64 := by rw [initial.pc, pc]
   have held : CycleAuthority a start := by
     refine ⟨?_, ?_, ?_⟩
     · intro i hi; rw [initial.stack]; exact rights.stackRead i (by omega)
@@ -425,12 +435,12 @@ theorem blocks_replay {base : Word} {a : Authority} (s : Cpu) (pad : Bool) (pc :
   obtain ⟨middle, looping⟩ := loop_replay (inputCount s) start pad count here enteredCode image initial.live held keys apart
   let mid := execute (blockLoop (inputCount s)) start
   have loop : LoopResult start mid pad := block_loop start _ pad count keys initial.live (cycle_targets image here) apart
-  have midPC : mid.rip = base + 0x2d#64 := loop.pc.trans here
+  have midPC : mid.rip = base + 0x31#64 := loop.pc.trans here
   have finalTarget : canonical (mid.rip + 196#64) = true := (cycle_targets image midPC).done
   obtain ⟨branch, stable, _, live⟩ := zero_guard mid loop.live finalTarget
   let next := execute zeroGuard mid
   have empty : mid.regs.get .rcx = 0#64 := BitVec.eq_of_toNat_eq loop.count
-  have tailPC : next.rip = base + 0xf1#64 := by rw [branch, if_pos empty, midPC, BitVec.add_assoc]; rfl
+  have tailPC : next.rip = base + 0xf5#64 := by rw [branch, if_pos empty, midPC, BitVec.add_assoc]; rfl
   have loopCode := looping.keeps_code image enteredCode
   obtain ⟨checked, lastTest⟩ := fragment_replay zero_checked midPC loopCode image
     (data_grants_of_events (zero_data mid) (by simp)) live

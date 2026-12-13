@@ -22,8 +22,9 @@ structure AeadBlocksOperands {base mode} (call : AeadInvocation base mode) (labe
   stack : s.reg 2#5 = aeadWorkspace call.cpu
   state : s.reg 10#5 = aeadStatePtr call.cpu
   ptr : s.reg 11#5 = source
-  count : (s.reg 12#5).toNat = n
-  pad : s.reg 13#5 = 1#64
+  control : s.reg 12#5 = aeadWorkspace call.cpu
+  count : blocksInputCount s = n
+  pad : blocksPadWord s = 1#64
   aligned : source.toNat % 8 = 0
   read : ∀ i w, i + w ≤ n → s.mem.canRead (source + BitVec.ofNat 64 i) w = true
   scratch : ∀ i < n, 24 ≤ (source + BitVec.ofNat 64 i - aeadAbsorbFloor call.cpu).toNat
@@ -43,8 +44,9 @@ theorem aead_absorb_call {base mode} (call : AeadInvocation base mode) {s first 
     (state : AeadPolyState s.mem (aeadStatePtr call.cpu) key acc) :
     ∃ out events, AeadReplay mode base call.cpu (first ++ events) out ∧
       ReturnedCall (aeadRoutines mode) base label s out events ∧
+      BlocksEntry (enteredCall base label s) true ∧
       BlocksReplay (routineAddress base .absorb) (enteredCall base label s)
-        (blocksPath (remaining (enteredCall base label s))) events.tail out ∧
+        (blocksPath (blocksInputCount (enteredCall base label s))) events.tail out ∧
       AeadPolyState out.mem (aeadStatePtr call.cpu) key
         (nativeAbsorb (initWord key 3).toNat (initWord key 4).toNat acc
           (messageChunks (messageAt s.mem source n)) true) ∧
@@ -57,8 +59,14 @@ theorem aead_absorb_call {base mode} (call : AeadInvocation base mode) {s first 
     enteredCall_reg _ _ _ _ other
   have p0 := (get 10#5 (by decide)).trans args.state
   have p1 := (get 11#5 (by decide)).trans args.ptr
-  have p2 : remaining inside = n := (congrArg BitVec.toNat (get 12#5 (by decide))).trans args.count
-  have p3 : inside.reg 13#5 = 1#64 := (get 13#5 (by decide)).trans args.pad
+  have p2 : blocksInputCount inside = n := by
+    rw [blocksInputCount, blocksCountWord, get 12#5 (by decide)]
+    exact args.count
+  have p3 : blocksPadWord inside = 1#64 := by
+    rw [blocksPadWord, get 12#5 (by decide)]
+    exact args.pad
+  have ctrl : inside.reg 12#5 = aeadWorkspace call.cpu :=
+    (get 12#5 (by decide)).trans args.control
   have sp := (get 2#5 (by decide)).trans args.stack
   have memory : inside.mem = s.mem := rfl
   have floor : stackFloor inside = aeadAbsorbFloor call.cpu := by
@@ -102,7 +110,13 @@ theorem aead_absorb_call {base mode} (call : AeadInvocation base mode) {s first 
     rw [p0, aeadStatePtr]
     exact aligned_add (aeadWorkspace call.cpu) 64#64 (aead_workspace_aligned call) (by decide)
   have rights : BlocksGrants inside := by
-    refine ⟨stackAligned, stateAligned, p1.symm ▸ args.aligned, ?_, ?_, ?_, ?_, ?_⟩
+    refine ⟨stackAligned, stateAligned, p1.symm ▸ args.aligned, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+    · rw [ctrl]
+      exact aead_workspace_aligned call
+    · rw [memory, ctrl, aead_workspace]
+      exact (prior.memory_grants _ _).2 (call.stack_canRead 272 8 (by decide))
+    · rw [memory, ctrl, aead_workspace, BitVec.add_assoc]
+      exact (prior.memory_grants _ _).2 (call.stack_canRead 280 8 (by decide))
     · intro i w hi
       rw [memory, floor, aeadAbsorbFloor, BitVec.add_assoc, ← BitVec.ofNat_add]
       exact (prior.memory_grants _ _).2 (call.stack_canRead (240 + i) w (by omega))
@@ -130,6 +144,6 @@ theorem aead_absorb_call {base mode} (call : AeadInvocation base mode) {s first 
     · exact outsideState i hi
     · rw [address_delta, BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega : i < 2 ^ 64)]
       exact lo)
-  exact ⟨_, events, prior.append (.poly result.replay), result, body, next, same⟩
+  exact ⟨_, events, prior.append (.poly result.replay), result, entry, body, next, same⟩
 
 end Crypto.Poly1305.RISCV64

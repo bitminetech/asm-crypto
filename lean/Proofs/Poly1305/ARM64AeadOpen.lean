@@ -41,17 +41,17 @@ theorem rejected_tag {base block ciphertext s} (call : AeadInvocation base .open
   · intro p away _
     exact facts.state.frame p away (fun h => by cases h)
 
-private theorem open_entry_code : checkStraightLine openImage 0x104 openCipherArgs = true :=
+private theorem open_entry_code : checkStraightLine openImage 0x128 openCipherArgs = true :=
   aead_fragments_checked.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
 
-private theorem open_exit_code : checkStraightLine openImage 0x120 openOutput = true :=
+private theorem open_exit_code : checkStraightLine openImage 0x144 openOutput = true :=
   aead_fragments_checked.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2
 
 structure OpenOutputTrace {base} (call : AeadInvocation base .openPacket) (events : List InstructionObservation) : Prop where
   trace : ∃ cipher s,
-    events = stepEvents (LinkedRoutine.openPacket.address base + 0x104#64) (aeadWorkspace call.cpu)
+    events = stepEvents (LinkedRoutine.openPacket.address base + 0x128#64) (aeadWorkspace call.cpu)
       [[], [], [], [], [], []] ++ cipher ++ Crypto.HMACSHA256.ARM64.decodedEvents openOutput s ∧
-    AeadXorTrace call .openCipher cipher ∧ s.pc = LinkedRoutine.openPacket.address base + 0x120#64 ∧
+    AeadXorTrace call .openCipher cipher ∧ s.pc = LinkedRoutine.openPacket.address base + 0x144#64 ∧
     s.sp = aeadWorkspace call.cpu ∧ s.readReg64 .x23 = call.cpu.readReg64 .x4 ∧
     s.mem.canWrite (s.readReg64 .x23 + 8#64) 8 = true ∧ s.mem.canWrite (s.readReg64 .x23 + 16#64) 8 = true
 
@@ -72,7 +72,7 @@ theorem aead_finish_open {base block ciphertext s first} (call : AeadInvocation 
   have k : s.readReg64 .x19 = (aeadKey call.cpu).base := ready.state.regs ⟨0, by decide⟩
   have nonce : s.readReg64 .x20 = (aeadNonce call.cpu).base := ready.state.regs ⟨1, by decide⟩
   have output : s.readReg64 .x23 = p := ready.state.regs ⟨4, by decide⟩
-  have pc : s.pc = LinkedRoutine.openPacket.address base + 0x104#64 := by
+  have pc : s.pc = LinkedRoutine.openPacket.address base + 0x128#64 := by
     have eq := ready.pc
     rwa [if_pos sameTag] at eq
   obtain ⟨a0, a1, a2, a3, a4, a5, memory, sp, moved, live⟩ := open_cipher_args_effect s
@@ -122,7 +122,7 @@ theorem aead_finish_open {base block ciphertext s first} (call : AeadInvocation 
     exact aead_output_canWrite call cipherRun 16 8 (by omega)
   obtain ⟨mem, zero, stack, next, running⟩ := open_output_effect decrypted offset count
   let out := runDecoded openOutput decrypted
-  have exitPC : decrypted.pc = LinkedRoutine.openPacket.address base + 0x120#64 := returned
+  have exitPC : decrypted.pc = LinkedRoutine.openPacket.address base + 0x144#64 := returned
   obtain ⟨suffix, run, last⟩ := cipherRun.fragment (r := .openPacket) open_exit_code exitPC
     (call.code _ member) (running.trans effects.live)
   have actual : out.mem = aeadOutputHeader decrypted.mem p (BitVec.ofNat 64 bytes.size) := by

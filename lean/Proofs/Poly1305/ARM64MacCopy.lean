@@ -96,9 +96,9 @@ theorem mac_copy (s : Arm64.State) (n : Nat) (grants : MacCopyGrants s)
 
 abbrev macImage := routineImage macInstructions
 
-theorem mac_tail_setup_checked : checkStraightLine macImage 92 macTailSetup = true := by decide +kernel
-theorem mac_tail_copy_checked : checkStraightLine macImage 112 macTailCopy = true := by decide +kernel
-theorem mac_tail_args_checked : checkStraightLine macImage 132 macTailArgs = true := by decide +kernel
+theorem mac_tail_setup_checked : checkStraightLine macImage 104 macTailSetup = true := by decide +kernel
+theorem mac_tail_copy_checked : checkStraightLine macImage 124 macTailCopy = true := by decide +kernel
+theorem mac_tail_args_checked : checkStraightLine macImage 144 macTailArgs = true := by decide +kernel
 
 theorem mac_copy_local (n : Nat) : (macCopyPath n).all localInstruction = true := by
   have allowed := checkStraightLine_permitted mac_tail_copy_checked
@@ -107,7 +107,7 @@ theorem mac_copy_local (n : Nat) : (macCopyPath n).all localInstruction = true :
   | succ n ih => simp [macCopyPath, ih, allowed]
 
 set_option maxHeartbeats 5200000 in
-theorem mac_copy_replay {base : Word} (s : Arm64.State) (n : Nat) (pc : s.pc = base + 112#64)
+theorem mac_copy_replay {base : Word} (s : Arm64.State) (n : Nat) (pc : s.pc = base + 124#64)
     (loaded : (macImage base).CodeLoaded s.mem) (live : s.status = .Running)
     (grants : MacCopyGrants s) (fits : n ≤ macTailCount s) :
     ∃ events, Replay (macImage base) s (macCopyPath n) events (runDecoded (macCopyPath n) s) := by
@@ -117,7 +117,7 @@ theorem mac_copy_replay {base : Word} (s : Arm64.State) (n : Nat) (pc : s.pc = b
     have before := mac_copy s n grants (by omega)
     have after := mac_copy s (n + 1) grants fits
     obtain ⟨front, prefixRun⟩ := ih (by omega)
-    have position : (runDecoded (macCopyPath n) s).pc = base + 112#64 := by
+    have position : (runDecoded (macCopyPath n) s).pc = base + 124#64 := by
       rw [before.pc, if_pos (by omega : n < macTailCount s), pc]
     have running : (runDecoded macTailCopy (runDecoded (macCopyPath n) s)).status = .Running := by
       simpa only [macCopyPath, run_append] using after.status.trans live

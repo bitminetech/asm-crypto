@@ -1,0 +1,3 @@
+import Proofs.Poly1305.ARM64BlocksEqual
+import Proofs.Poly1305.X86BlocksEqual
+import Proofs.Poly1305.RISCV64BlocksEqual

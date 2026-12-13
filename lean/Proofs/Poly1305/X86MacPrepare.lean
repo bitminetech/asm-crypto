@@ -33,24 +33,25 @@ structure MacTailSetup (base : Word) (call : MacInvocation base) (content : Mem)
   target : out.regs.get .r12 = (macTagRegion call.cpu).base
   stateArg : out.regs.get .rdi = macWorkspace call.cpu
   sourceArg : out.regs.get .rsi = macTailBuffer call.cpu
-  countArg : out.regs.get .rdx = 16#64
-  padArg : out.regs.get .rcx = 0#64
+  controlArg : out.regs.get .rdx = macControl (macWorkspace call.cpu)
+  countWord : blocksCountWord out = 16#64
+  padWord : blocksPadWord out = 0#64
   message : messageAt (byteView out.mem) (macTailBuffer call.cpu) 16 = macTail (macRemainder call)
-  frame : ∀ p, 16 ≤ (p - macTailBuffer call.cpu).toNat → (byteView out.mem).cells p = (byteView content).cells p
+  frame : ∀ p, 32 ≤ (p - macTailBuffer call.cpu).toNat → (byteView out.mem).cells p = (byteView content).cells p
 
 theorem mac_guard_grants (a : Authority) (s : Cpu) : DataGrants a macTailGuard s := by
   repeat' first | exact True.intro | refine ⟨⟨[], rfl, by simp⟩, ?_⟩
 
 theorem mac_guard_branch {base : Word} (call : MacInvocation base) (s : Cpu) (pc : s.rip = resume base .macFull) :
-    canonical (s.rip + 81#64) = true := by
-  have endGuard : s.rip + 81#64 = routineAddress base .authenticate + 0x92#64 := by
+    canonical (s.rip + 98#64) = true := by
+  have endGuard : s.rip + 98#64 = routineAddress base .authenticate + 0xb1#64 := by
     rw [pc, resume, callPC, BitVec.add_assoc, BitVec.add_assoc]
     rfl
   rw [endGuard]
-  exact ((call.codeGrants .authenticate (by simp [macRoutines])).code 0x92 (by decide +kernel)).1
+  exact ((call.codeGrants .authenticate (by simp [macRoutines])).code 0xb1 (by decide +kernel)).1
 
 theorem mac_guard_pc {base : Word} {s : Cpu} (pc : s.rip = resume base .macFull) :
-    s.rip = routineAddress base .authenticate + 0x41#64 := by
+    s.rip = routineAddress base .authenticate + 0x4f#64 := by
   rw [pc, resume, callPC, BitVec.add_assoc]
   rfl
 
@@ -66,19 +67,19 @@ structure MacTailPrepTrace {base : Word} (call : MacInvocation base) (events : L
   trace : ∃ guard zero copied g,
     events = g ++ observations macTailSetup guard ++ observations (macTailCopies (macRemainder call).size) zero ++
       observations macTailArgs copied ∧ MacGuardTrace call g ∧
-    guard.rip = routineAddress base .authenticate + 0x4a#64 ∧ guard.ms = none ∧ guard.regs.get .rsp = macWorkspace call.cpu ∧
-    zero.rip = routineAddress base .authenticate + 0x68#64 ∧ zero.ms = none ∧ zero.regs.get .rsp = macWorkspace call.cpu ∧
+    guard.rip = routineAddress base .authenticate + 0x58#64 ∧ guard.ms = none ∧ guard.regs.get .rsp = macWorkspace call.cpu ∧
+    zero.rip = routineAddress base .authenticate + 0x76#64 ∧ zero.ms = none ∧ zero.regs.get .rsp = macWorkspace call.cpu ∧
     zero.regs.get .rcx = 0#64 ∧ macTailCount zero = (macRemainder call).size ∧
     macTailSource zero = (macPayloadRegion call.cpu call.message).base + BitVec.ofNat 64 (macFullLength call.message.bytes.size) ∧
     canonical zero.rip = true ∧ (∀ i < macTailCount zero, 16 ≤ (macTailSource zero + BitVec.ofNat 64 i - macTailTarget zero).toNat) ∧
-    copied.rip = routineAddress base .authenticate + 0x78#64 ∧ copied.regs.get .rsp = macWorkspace call.cpu ∧
-    copied.regs.get .r14 = BitVec.ofNat 64 (macRemainder call).size ∧ (execute macTailArgs copied).ms = none
+    copied.rip = routineAddress base .authenticate + 0x86#64 ∧ copied.regs.get .rsp = macWorkspace call.cpu ∧
+    copied.regs.get .r14 = BitVec.ofNat 64 (macRemainder call).size ∧ copied.ms = none ∧ (execute macTailArgs copied).ms = none
 
 theorem mac_prepare_tail {base : Word} (call : MacInvocation base) {full : Cpu} {first : List Event}
     (prior : LinkedReplay macRoutines base call.authority call.cpu first full) (state : MacFullResult base call full)
     (nonzero : 0 < (macRemainder call).size) :
     ∃ out events, LinkedReplay macRoutines base call.authority call.cpu (first ++ events) out ∧
-      events.length ≤ 89 ∧ MacTailSetup base call full.mem out ∧ MacTailPrepTrace call events := by
+      events.length ≤ 91 ∧ MacTailSetup base call full.mem out ∧ MacTailPrepTrace call events := by
   let guard := execute macTailGuard full
   let n := (macRemainder call).size
   have rest : n = call.message.bytes.size % 16 := mac_remainder_size call
@@ -96,7 +97,7 @@ theorem mac_prepare_tail {base : Word} (call : MacInvocation base) {full : Cpu} 
     rw [remainder_mask, countNat, ← rest] at zero
     exact (Nat.ne_of_gt nonzero) zero
   have pc := mac_guard_pc state.pc
-  have guardAt : guard.rip = routineAddress base .authenticate + 0x4a#64 := by
+  have guardAt : guard.rip = routineAddress base .authenticate + 0x58#64 := by
     rw [guardPC, if_neg hasTail, pc, BitVec.add_assoc]
     rfl
   have keep (r : GPR) (other : r ≠ .r14) : guard.regs.get r = full.regs.get r := by
@@ -112,7 +113,7 @@ theorem mac_prepare_tail {base : Word} (call : MacInvocation base) {full : Cpu} 
   have setupData : DataGrants call.authority macTailSetup guard := by
     apply data_grants_of_events (mac_tail_setup_accesses guard guardLive)
     rw [dest, mac_tail_address]
-    have one (off : Nat) (fit : off + 8 ≤ 216) :
+    have one (off : Nat) (fit : off + 8 ≤ 232) :
         DataPermitted call.authority (writeWord ((macStackRegion call.cpu).base + BitVec.ofNat 64 off)) := by
       intro p hit
       obtain ⟨j, hj, rfl⟩ := hit
@@ -133,12 +134,12 @@ theorem mac_prepare_tail {base : Word} (call : MacInvocation base) {full : Cpu} 
   have zeroMem : byteView zero.mem = writeWords (byteView full.mem) (macTailBuffer call.cpu) (fun _ => 0#64) 2 := by
     rw [zMem, guardMem, dest, byteView_write64, byteView_write64]
     simp only [writeWords, Nat.reduceMul, BitVec.add_zero]
-  have zeroPC : zero.rip = routineAddress base .authenticate + 0x68#64 := by
+  have zeroPC : zero.rip = routineAddress base .authenticate + 0x76#64 := by
     rw [zPC, guardAt, BitVec.add_assoc]
     rfl
   have canonicalPC : canonical zero.rip = true := by
     rw [zeroPC]
-    exact (codeGrants.code 0x68 (by decide +kernel)).1
+    exact (codeGrants.code 0x76 (by decide +kernel)).1
   have zeroSP := zSP.trans workspace
   have zeroDest := macTailTarget_eq zero call.cpu zeroSP
   have zeroSource : macTailSource zero =
@@ -151,7 +152,7 @@ theorem mac_prepare_tail {base : Word} (call : MacInvocation base) {full : Cpu} 
     unfold macFullLength
     omega
   have inputAway (i : Nat) (hi : i < n) :
-      216 ≤ (macTailSource zero + BitVec.ofNat 64 i - (macStackRegion call.cpu).base).toNat := by
+      232 ≤ (macTailSource zero + BitVec.ofNat 64 i - (macStackRegion call.cpu).base).toNat := by
     rw [zeroSource, BitVec.add_assoc, ← BitVec.ofNat_add]
     exact payload_away call _ (indexBound i hi)
   have apart (i : Nat) (hi : i < macTailCount zero) :
@@ -178,7 +179,7 @@ theorem mac_prepare_tail {base : Word} (call : MacInvocation base) {full : Cpu} 
     zLive canonicalPC zIndex pos small fit apart sourceRead targetWrite
   let copied := execute (macTailCopies n) zero
   have folded := mac_copy_prefix zero n zLive canonicalPC zIndex pos small fit apart
-  have copiedPC : copied.rip = routineAddress base .authenticate + 0x78#64 := by
+  have copiedPC : copied.rip = routineAddress base .authenticate + 0x86#64 := by
     rw [folded.pc, zeroCount, if_neg (Nat.lt_irrefl _), zeroPC, BitVec.add_assoc]
     rfl
   have copiedSP := folded.stack.trans zeroSP
@@ -186,19 +187,32 @@ theorem mac_prepare_tail {base : Word} (call : MacInvocation base) {full : Cpu} 
   have copiedCount := folded.count.trans (zCount.trans exactCount)
   have front := prepared.append (executed.linked (r := .authenticate) mac)
   have marker : DataGrants call.authority macTailArgs copied := by
-    apply data_grants_of_events (mac_tail_args_accesses copied)
-    rw [copiedDest, copiedCount, mac_tail_address, BitVec.add_assoc, ← BitVec.ofNat_add]
-    intro access hit p hp
-    obtain rfl := List.mem_singleton.mp hit
-    obtain ⟨j, hj, rfl⟩ := hp
-    change j < 1 at hj
-    rw [show j = 0 by omega, BitVec.add_zero]
-    exact call.stack_write (144 + n) (by omega)
-  obtain ⟨mem, pcOut, running, spOut, rdi, rsi, rdx, rcx, r12⟩ := mac_tail_args_effect copied folded.live
+    apply data_grants_of_events (mac_tail_args_accesses copied folded.live)
+    rw [copiedDest, copiedCount, mac_tail_address, BitVec.add_assoc, ← BitVec.ofNat_add, copiedSP, mac_control_address]
+    intro access hit
+    simp only [List.mem_cons, List.not_mem_nil, or_false] at hit
+    rcases hit with rfl | rfl | rfl
+    · intro p hp
+      obtain ⟨j, hj, rfl⟩ := hp
+      change j < 1 at hj
+      rw [show j = 0 by omega, BitVec.add_zero]
+      exact call.stack_write (144 + n) (by omega)
+    · exact mac_control_word_write call copied copiedSP 160 (by decide)
+    · rw [mac_workspace, BitVec.add_assoc]
+      exact mac_control_word_write call copied copiedSP 168 (by decide)
+  obtain ⟨mem, pcOut, running, spOut, rdi, rsi, rdx, r12⟩ := mac_tail_args_effect copied folded.live
   obtain ⟨suffix, run, last⟩ := front.fragment mac mac_fragments_checked.2.2.2.2.2.1 copiedPC code codeGrants marker running
   let out := execute macTailArgs copied
-  have memory : byteView out.mem = (byteView copied.mem).write8 (macTailBuffer call.cpu + BitVec.ofNat 64 n) 1#8 := by
-    rw [mem, copiedDest, copiedCount, byteView_write]
+  let marked := copied.mem.write (macTailBuffer call.cpu + BitVec.ofNat 64 n) 1#8
+  have memory : out.mem = macControlMemory marked (macWorkspace call.cpu) 16#64 0#64 := by
+    rw [mem, copiedDest, copiedCount, copiedSP]
+  have ctrl : out.regs.get .rdx = macControl (macWorkspace call.cpu) := rdx.trans (congrArg macControl copiedSP)
+  have controlBase : macControl (macWorkspace call.cpu) = macTailBuffer call.cpu + 16#64 := by
+    rw [macControl, macTailBuffer, BitVec.add_assoc]; rfl
+  have countWord : blocksCountWord out = 16#64 := by
+    rw [blocksCountWord, ctrl, memory, mac_control_memory_low]
+  have padWord : blocksPadWord out = 0#64 := by
+    rw [blocksPadWord, ctrl, memory, mac_control_memory_high]
   have input : messageAt (byteView full.mem) (macTailSource zero) n = macRemainder call := by
     have serial : messageAt (byteView full.mem) (macTailSource zero) n =
         messageAt (macInitialMemory call) (macTailSource zero) n := by
@@ -206,9 +220,11 @@ theorem mac_prepare_tail {base : Word} (call : MacInvocation base) {full : Cpu} 
       intro i hi
       have d := inputAway i hi
       apply read8_of_cell
-      apply state.frame _ (by omega)
-      rw [mac_workspace, copy_offset_distance _ _ 80 (by omega)]
-      omega
+      refine state.frame _ (by omega) ?_ ?_
+      · rw [mac_workspace, copy_offset_distance _ _ 80 (by omega)]
+        omega
+      · rw [mac_control_address, copy_offset_distance _ _ 160 (by omega)]
+        omega
     rw [serial, zeroSource, macRemainder, ← mac_initial_payload call, messageAt_extract, messageAt_size,
       Nat.min_self, rest, Nat.mod_eq_sub_div_mul]
     rfl
@@ -229,7 +245,13 @@ theorem mac_prepare_tail {base : Word} (call : MacInvocation base) {full : Cpu} 
     have hit : (macTailBuffer call.cpu + BitVec.ofNat 64 i = macTailBuffer call.cpu + BitVec.ofNat 64 n) ↔ i = n := by
       rw [BitVec.add_right_inj, ← BitVec.toNat_inj, BitVec.toNat_ofNat, BitVec.toNat_ofNat,
         Nat.mod_eq_of_lt (by omega : i < 2 ^ 64), Nat.mod_eq_of_lt nFits]
-    simp only [memory, read8_write8, hit]
+    have away : 16 ≤ (macTailBuffer call.cpu + BitVec.ofNat 64 i - macControl (macWorkspace call.cpu)).toNat := by
+      rw [controlBase, ← BitVec.sub_sub, address_delta, BitVec.toNat_sub, BitVec.toNat_ofNat]
+      rw [show (BitVec.ofNat 64 i).toNat = i from (BitVec.toNat_ofNat _ _).trans
+        (Nat.mod_eq_of_lt (by omega : i < 2 ^ 64))]
+      omega
+    rw [memory, read8_of_cell _ (mac_control_memory_outside _ _ _ _ _ away)]
+    simp only [marked, byteView_write, read8_write8, hit]
     by_cases less : i < n
     · rw [if_neg (by omega : i ≠ n), if_pos less, ← zeroDest, byteView_read, folded.bytes i less, ← byteView_read]
       apply read8_of_cell
@@ -258,21 +280,26 @@ theorem mac_prepare_tail {base : Word} (call : MacInvocation base) {full : Cpu} 
       omega
   refine ⟨out, gEvents ++ prepEvents ++ copies ++ suffix, by simpa only [List.append_assoc] using run, ?_,
     ⟨?_, running, spOut.trans copiedSP, r12.trans (folded.tag.trans (zTag.trans ((keep .r12 (by decide)).trans state.target))),
-      rdi.trans copiedSP, rsi.trans copiedDest, rdx, rcx, tailData, ?_⟩, ?_⟩
+      rdi.trans copiedSP, rsi.trans copiedDest, ctrl, countWord, padWord, tailData, ?_⟩, ?_⟩
   · rw [List.length_append, List.length_append, List.length_append, gReplay.event_count, setupReplay.event_count,
       executed.event_count, last.event_count, copyCost]
-    change 3 + 6 + 5 * n + 5 ≤ _
+    change 3 + 6 + 5 * n + 7 ≤ _
     omega
   · rw [pcOut, copiedPC, BitVec.add_assoc]
     rfl
   · intro p away
-    rw [memory, cells_write8_outside]
+    have apart : 16 ≤ (p - macControl (macWorkspace call.cpu)).toNat := by
+      rw [controlBase, copy_offset_distance _ _ 16 (by omega)]
+      omega
+    rw [memory, mac_control_memory_outside _ _ _ _ _ apart]
+    dsimp only [marked]
+    rw [byteView_write, cells_write8_outside]
     · have keep := folded.frame p (by rw [zeroDest]; omega)
       have same : (byteView copied.mem).cells p = (byteView zero.mem).cells p :=
         congrArg (fun byte => some (none, byte)) keep
       rw [same]
       rw [zeroMem]
-      exact writeWords_outside _ _ _ 2 p away
+      exact writeWords_outside _ _ _ 2 p (by omega)
     · intro hit
       rw [hit, address_delta, BitVec.toNat_ofNat, Nat.mod_eq_of_lt nFits] at away
       omega
@@ -280,7 +307,7 @@ theorem mac_prepare_tail {base : Word} (call : MacInvocation base) {full : Cpu} 
   · refine ⟨guard, zero, copied, gEvents, by
       rw [setupReplay.observations_eq, executed.observations_eq, last.observations_eq],
       ⟨full, state.pc, state.live, guardLive, gReplay.observations_eq⟩, ?_, guardLive, ?_,
-      zeroPC, zLive, zeroSP, zIndex, zeroCount, ?_, canonicalPC, apart, copiedPC, copiedSP, ?_, running⟩
+      zeroPC, zLive, zeroSP, zIndex, zeroCount, ?_, canonicalPC, apart, copiedPC, copiedSP, ?_, folded.live, running⟩
     · exact guardAt
     · exact workspace
     · exact zeroSource

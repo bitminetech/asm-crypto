@@ -72,15 +72,18 @@ theorem mac_tail_setup_events (s : Arm64.State) (aligned : s.spAligned = true)
 set_option maxRecDepth 8192 in
 set_option maxHeartbeats 12000000 in
 theorem mac_tail_marker_events (s : Arm64.State)
-    (store : s.mem.canWrite (s.readReg64 .x13 + s.readReg64 .x9) 1 = true) :
+    (store : s.mem.canWrite (s.readReg64 .x13 + s.readReg64 .x9) 1 = true)
+    (low : s.mem.canWrite (macControl s.sp) 8 = true)
+    (high : s.mem.canWrite (macControl s.sp + 8#64) 8 = true) :
     decodedEvents macTailArgs s = tailMarkerEvents s.pc s.sp (s.readReg64 .x13) (macTailCount s) := by
-  simp (config := {decide := true}) [macTailArgs, tailMarkerEvents, emptyEvents, nextEvent, decodedEvents,
+  simp only [macControl, BitVec.add_assoc, show (80#64 + 8#64 : Word) = 88#64 by decide] at low high
+  simp (config := {decide := true}) [macTailArgs, macControlArgs, tailMarkerEvents, emptyEvents, nextEvent, decodedEvents,
     instructionObservation, dataAccesses, macTailCount, macMove, addImm, setReg, Arm64.execInstWithSvc,
-    Arm64.execMoveWide, Arm64.execStr, Arm64.execAddSubImm, Arm64.evalAddSub, Arm64.evalLogical, Arm64.evalAddrMode,
+    Arm64.execMoveWide, Arm64.execStr, Arm64.execStp, Arm64.execAddSubImm, Arm64.evalAddSub, Arm64.evalLogical, Arm64.evalAddrMode,
     Arm64.checkAddrSPAligned, Arm64.AddrMode.baseReg, Arm64.checkRegSPAligned,
     Arm64.extendVal, Arm64.Memory.writeSized, Arm64.State.readReg, Arm64.State.writeReg, Arm64.shiftVal, Arm64.shift64,
     Arm64.Reg.x0, Arm64.Reg.x1, Arm64.Reg.x2, Arm64.Reg.x3, Arm64.Reg.x9, Arm64.Reg.x12, Arm64.Reg.x13,
-    Arm64.Reg.x21, store, addWithCarry64_add, BitVec.add_assoc, BitVec.truncate_eq_setWidth, List.range_succ,
+    Arm64.Reg.x21, low, high, store, addWithCarry64_add, BitVec.add_assoc, BitVec.truncate_eq_setWidth, List.range_succ,
     BitVec.ofNat_add]
 
 end Crypto.Poly1305.ARM64

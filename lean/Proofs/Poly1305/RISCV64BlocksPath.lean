@@ -9,16 +9,16 @@ abbrev BlocksReplay (base : Word) := Replay blocksInstructions base
 abbrev BlocksCode (base : Word) := CodeGrants blocksInstructions base
 
 theorem enter_checked : checkFragment blocksInstructions 0 blocksEnter = true := by decide +kernel
-theorem zero_checked : checkFragment blocksInstructions 0x16 (blocksGuard.take 1) = true := by decide +kernel
-theorem full_checked : checkFragment blocksInstructions 0x18 (blocksGuard.drop 1) = true := by decide +kernel
-theorem clear_checked : checkFragment blocksInstructions 0x1e clearTail = true := by decide +kernel
-theorem copy_checked : checkFragment blocksInstructions 0x24 copyTailByte = true := by decide +kernel
-theorem select_checked : checkFragment blocksInstructions 0x3a selectTail = true := by decide +kernel
-theorem input_checked : checkFragment blocksInstructions 0x3e blockInput = true := by decide +kernel
+theorem zero_checked : checkFragment blocksInstructions 0x1a (blocksGuard.take 1) = true := by decide +kernel
+theorem full_checked : checkFragment blocksInstructions 0x1c (blocksGuard.drop 1) = true := by decide +kernel
+theorem clear_checked : checkFragment blocksInstructions 0x22 clearTail = true := by decide +kernel
+theorem copy_checked : checkFragment blocksInstructions 0x28 copyTailByte = true := by decide +kernel
+theorem select_checked : checkFragment blocksInstructions 0x3e selectTail = true := by decide +kernel
+theorem input_checked : checkFragment blocksInstructions 0x42 blockInput = true := by decide +kernel
 theorem arithmetic_checked :
-    checkFragment blocksInstructions 0x4a (blockAdd ++ blockMultiply ++ blockFold) = true := by decide +kernel
-theorem repeat_checked : checkFragment blocksInstructions 0xd2 [repeatBlocks] = true := by decide +kernel
-theorem finish_checked : checkFragment blocksInstructions 0xd4 blocksFinish = true := by decide +kernel
+    checkFragment blocksInstructions 0x4e (blockAdd ++ blockMultiply ++ blockFold) = true := by decide +kernel
+theorem repeat_checked : checkFragment blocksInstructions 0xd6 [repeatBlocks] = true := by decide +kernel
+theorem finish_checked : checkFragment blocksInstructions 0xd8 blocksFinish = true := by decide +kernel
 
 private theorem preserve_grants {s t : CPU} {ops : List Op} (same : t = execute ops s)
     (stack : t.reg 2#5 = s.reg 2#5) (source : t.reg 11#5 = s.reg 11#5) (count : remaining t = remaining s)
@@ -37,7 +37,7 @@ private theorem preserve_grants {s t : CPU} {ops : List Op} (same : t = execute 
     rw [source]
     exact (grantsAt _ _).2 (grants.sourceRead i w (by rwa [count] at hi))
 
-private theorem copy_path {base : Word} (s : CPU) (n : Nat) (pc : s.pc = base + 0x24#64)
+private theorem copy_path {base : Word} (s : CPU) (n : Nat) (pc : s.pc = base + 0x28#64)
     (code : loaded blocksInstructions base s) (entry : BlocksCode base s)
     (index : s.reg 6#5 = 0#64) (nonzero : 0 < remaining s) (short : remaining s < 16)
     (fits : n ≤ remaining s) (grants : CycleGrants s)
@@ -50,7 +50,7 @@ private theorem copy_path {base : Word} (s : CPU) (n : Nat) (pc : s.pc = base + 
     obtain ⟨earlier, path⟩ := ih (by omega)
     have facts : TailPrefix s mid n := copy_tail_prefix s n index nonzero short (by omega) apart
     have active : n < remaining s := by omega
-    have here : mid.pc = base + 0x24#64 := by rw [facts.pc, if_pos active, pc]
+    have here : mid.pc = base + 0x28#64 := by rw [facts.pc, if_pos active, pc]
     have count : remaining mid = remaining s := congrArg BitVec.toNat (facts.regs 12#5 (by decide) (by decide) (by decide))
     have position : (mid.reg 6#5).toNat < remaining mid := by
       rw [facts.index, BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega), count]
@@ -66,7 +66,7 @@ attribute [local irreducible] blocksGuard clearTail copyTailByte selectTail bloc
 
 set_option maxRecDepth 8192 in
 set_option maxHeartbeats 6800000 in
-private theorem tail_path {base : Word} (s : CPU) (pc : s.pc = base + 0x1e#64)
+private theorem tail_path {base : Word} (s : CPU) (pc : s.pc = base + 0x22#64)
     (code : loaded blocksInstructions base s) (entry : BlocksCode base s)
     (nonzero : 0 < remaining s) (short : remaining s < 16) (grants : CycleGrants s)
     (apart : ∀ i < remaining s, 16 ≤ (s.reg 11#5 + BitVec.ofNat 64 i - s.reg 2#5).toNat) :
@@ -77,7 +77,7 @@ private theorem tail_path {base : Word} (s : CPU) (pc : s.pc = base + 0x1e#64)
   have sp := unchanged 2#5 (by decide)
   have source := unchanged 11#5 (by decide)
   have count : remaining cleared = remaining s := congrArg BitVec.toNat (unchanged 12#5 (by decide))
-  have copyPC : cleared.pc = base + 0x24#64 := by rw [atCopy, pc, BitVec.add_assoc]; rfl
+  have copyPC : cleared.pc = base + 0x28#64 := by rw [atCopy, pc, BitVec.add_assoc]; rfl
   obtain ⟨first, clear⟩ := fragment_replay clear_checked pc code entry (clear_granted s grants)
   have kept := clear.keeps_code code entry
   have next := preserve_grants (t := cleared) rfl sp source count grants
@@ -90,7 +90,7 @@ private theorem tail_path {base : Word} (s : CPU) (pc : s.pc = base + 0x1e#64)
     (by rwa [count]) (by rwa [count]) (by rw [count]) next separation
   have result : TailPrefix cleared copied (remaining s) :=
     copy_tail_prefix cleared _ index (by rwa [count]) (by rwa [count]) (by rw [count]) separation
-  have selectPC : copied.pc = base + 0x3a#64 := by
+  have selectPC : copied.pc = base + 0x3e#64 := by
     rw [result.pc, count, if_neg (Nat.lt_irrefl _), copyPC, BitVec.add_assoc]
     rfl
   have copies := copy.keeps_code kept.1 kept.2
@@ -101,7 +101,7 @@ private theorem tail_path {base : Word} (s : CPU) (pc : s.pc = base + 0x1e#64)
 
 set_option maxRecDepth 8192 in
 set_option maxHeartbeats 6800000 in
-private theorem setup_path {base : Word} (s : CPU) (pc : s.pc = base + 0x16#64)
+private theorem setup_path {base : Word} (s : CPU) (pc : s.pc = base + 0x1a#64)
     (code : loaded blocksInstructions base s) (entry : BlocksCode base s)
     (nonzero : 0 < remaining s) (grants : CycleGrants s)
     (apart : ∀ i < remaining s, 16 ≤ (s.reg 11#5 + BitVec.ofNat 64 i - s.reg 2#5).toNat) :
@@ -110,7 +110,7 @@ private theorem setup_path {base : Word} (s : CPU) (pc : s.pc = base + 0x16#64)
   have setFront : front = s.advance 2 := by
     change execute (blocksGuard.take 1) s = _
     rw [zero_guard, if_neg (by intro eq; simp [remaining, eq] at nonzero)]
-  have frontPC : front.pc = base + 0x18#64 := by
+  have frontPC : front.pc = base + 0x1c#64 := by
     rw [setFront, Crypto.RISCV64.pc_advance, pc, BitVec.add_assoc]
     rfl
   obtain ⟨first, zero⟩ := fragment_replay zero_checked pc code entry
@@ -132,7 +132,7 @@ private theorem setup_path {base : Word} (s : CPU) (pc : s.pc = base + 0x16#64)
   have actual : tested = execute blocksGuard s := by rw [← split, execute_append]
   by_cases short : remaining s < 16
   · have kept := testReplay.keeps_code code entry
-    have testedPC : tested.pc = base + 0x1e#64 := by
+    have testedPC : tested.pc = base + 0x22#64 := by
       rw [testPC, frontCount, if_neg (by omega), frontPC, BitVec.add_assoc]
       rfl
     have sp := stable 2#5 (by decide)
@@ -148,7 +148,7 @@ private theorem setup_path {base : Word} (s : CPU) (pc : s.pc = base + 0x16#64)
 
 set_option maxRecDepth 8192 in
 set_option maxHeartbeats 8900000 in
-theorem cycle_replay {base : Word} (s : CPU) (pc : s.pc = base + 0x16#64)
+theorem cycle_replay {base : Word} (s : CPU) (pc : s.pc = base + 0x1a#64)
     (code : loaded blocksInstructions base s) (entry : BlocksCode base s)
     (nonzero : 0 < remaining s) (grants : CycleGrants s)
     (apart : ∀ i < remaining s, 16 ≤ (s.reg 11#5 + BitVec.ofNat 64 i - s.reg 2#5).toNat) :
@@ -156,7 +156,7 @@ theorem cycle_replay {base : Word} (s : CPU) (pc : s.pc = base + 0x16#64)
   let ready := execute (cycleSetup (remaining s)) s
   have input : CycleInput s ready := cycle_setup s nonzero apart
   have sp : ready.reg 2#5 = s.reg 2#5 := input.regs _ (by simp [setupKept])
-  have here : ready.pc = base + 0x3e#64 := by rw [input.pc, pc, BitVec.add_assoc]; rfl
+  have here : ready.pc = base + 0x42#64 := by rw [input.pc, pc, BitVec.add_assoc]; rfl
   have sourceAlign : (ready.reg 11#5).toNat % 8 = 0 := by
     rw [input.source]
     split <;> first | exact grants.source | exact grants.stack
@@ -174,7 +174,7 @@ theorem cycle_replay {base : Word} (s : CPU) (pc : s.pc = base + 0x16#64)
     (input_granted _ sourceAlign sourceRead)
   let loaded := execute blockInput ready
   obtain ⟨loadPC, loadMem, _, _, _, _, loadRegs⟩ := block_input ready
-  have arithmeticPC : loaded.pc = base + 0x4a#64 := by
+  have arithmeticPC : loaded.pc = base + 0x4e#64 := by
     rw [loadPC, here, BitVec.add_assoc]
     rfl
   have loadSp : loaded.reg 2#5 = s.reg 2#5 :=
@@ -197,7 +197,7 @@ theorem cycle_replay {base : Word} (s : CPU) (pc : s.pc = base + 0x16#64)
         simp only [execute, List.foldl_cons]
       rw [cut, ih _ line.2, op.linear_pc line.1 c, List.map_cons, List.sum_cons,
         BitVec.ofNat_add, BitVec.add_assoc]
-  have repeatPC : computed.pc = base + 0xd2#64 := by
+  have repeatPC : computed.pc = base + 0xd6#64 := by
     have size : ((blockAdd ++ blockMultiply ++ blockFold).map Op.width).sum = 136 := by decide +kernel
     rw [linePC _ _ straight, arithmeticPC, size, BitVec.add_assoc]
     rfl
@@ -215,7 +215,7 @@ theorem cycle_replay {base : Word} (s : CPU) (pc : s.pc = base + 0x16#64)
 
 set_option maxHeartbeats 7200000 in
 theorem loop_replay {base : Word} (n : Nat) (s : CPU) (pad : Bool) (count : remaining s = n)
-    (pc : s.pc = base + 0x16#64) (code : loaded blocksInstructions base s) (entry : BlocksCode base s)
+    (pc : s.pc = base + 0x1a#64) (code : loaded blocksInstructions base s) (entry : BlocksCode base s)
     (grants : CycleGrants s) (keys : BlockRegisters s pad)
     (apart : ∀ i < n, 16 ≤ (s.reg 11#5 + BitVec.ofNat 64 i - s.reg 2#5).toNat) :
     ∃ events, BlocksReplay base s (blockLoop n) events (execute (blockLoop n) s) := by
@@ -252,9 +252,12 @@ structure BlocksGrants (s : CPU) : Prop where
   stack : (stackFloor s).toNat % 8 = 0
   state : (s.reg 10#5).toNat % 8 = 0
   source : (s.reg 11#5).toNat % 8 = 0
+  control : (s.reg 12#5).toNat % 8 = 0
+  controlLow : s.mem.canRead (s.reg 12#5) 8 = true
+  controlHigh : s.mem.canRead (s.reg 12#5 + 8#64) 8 = true
   stackRead : ∀ i w, i + w ≤ 24 → s.mem.canRead (stackFloor s + BitVec.ofNat 64 i) w = true
   stackWrite : ∀ i w, i + w ≤ 24 → s.mem.canWrite (stackFloor s + BitVec.ofNat 64 i) w = true
-  sourceRead : ∀ i w, i + w ≤ remaining s → s.mem.canRead (s.reg 11#5 + BitVec.ofNat 64 i) w = true
+  sourceRead : ∀ i w, i + w ≤ blocksInputCount s → s.mem.canRead (s.reg 11#5 + BitVec.ofNat 64 i) w = true
   stateRead : ∀ i < 6, s.mem.canRead (s.reg 10#5 + BitVec.ofNat 64 (8 * i)) 8 = true
   stateWrite : ∀ i < 3, s.mem.canWrite (s.reg 10#5 + BitVec.ofNat 64 (8 * i)) 8 = true
 
@@ -265,11 +268,11 @@ set_option maxHeartbeats 9300000 in
 theorem blocks_replay {base : Word} (s : CPU) (pad : Bool) (pc : s.pc = base)
     (code : loaded blocksInstructions base s) (image : BlocksCode base s) (entry : BlocksEntry s pad)
     (grants : BlocksGrants s) :
-    ∃ events, BlocksReplay base s (blocksPath (remaining s)) events (execute (blocksPath (remaining s)) s) := by
+    ∃ events, BlocksReplay base s (blocksPath (blocksInputCount s)) events (execute (blocksPath (blocksInputCount s)) s) := by
   let start := execute blocksEnter s
   obtain ⟨a0, a1, a2, r0, r1, r5, state, source, count, stack, _, startPC, memory⟩ := enter_blocks s entry.apart
-  have startCount : remaining start = remaining s := congrArg BitVec.toNat count
-  have entered : start.pc = base + 0x16#64 := startPC.trans (congrArg (· + 22#64) pc)
+  have startCount : remaining start = blocksInputCount s := congrArg BitVec.toNat count
+  have entered : start.pc = base + 0x1a#64 := startPC.trans (congrArg (· + 26#64) pc)
   have live : CycleGrants start := by
     refine ⟨stack.symm ▸ grants.stack, source.symm ▸ grants.source, ?_, ?_, ?_⟩
     · intro i w hi
@@ -290,15 +293,15 @@ theorem blocks_replay {base : Word} (s : CPU) (pad : Bool) (pc : s.pc = base)
     · unfold blockAccumulator
       rw [a0, a1, a2]
       simpa [limb, stateAccumulator] using entry.reduced
-  have apart (i : Nat) (hi : i < remaining s) :
+  have apart (i : Nat) (hi : i < blocksInputCount s) :
       16 ≤ (start.reg 11#5 + BitVec.ofNat 64 i - start.reg 2#5).toNat := by
     rw [source, stack]
     exact Nat.le_trans (by decide) (entry.sourceScratch i hi)
   obtain ⟨first, begin⟩ := fragment_replay enter_checked (by simpa using pc) code image
-    (enter_granted _ grants.state grants.stack (grants.stackWrite 16 8 (by decide)) grants.stateRead)
+    (enter_granted _ grants.state grants.stack grants.control grants.controlLow grants.controlHigh (grants.stackWrite 16 8 (by decide)) grants.stateRead)
   have kept := begin.keeps_code code image
-  obtain ⟨middle, loop⟩ := loop_replay (remaining s) start pad startCount entered kept.1 kept.2 live keys apart
-  let mid := execute (blockLoop (remaining s)) start
+  obtain ⟨middle, loop⟩ := loop_replay (blocksInputCount s) start pad startCount entered kept.1 kept.2 live keys apart
+  let mid := execute (blockLoop (blocksInputCount s)) start
   have done : LoopResult start mid pad := block_loop start _ pad startCount keys apart
   have midPC := done.pc.trans entered
   have midCode := loop.keeps_code kept.1 kept.2
@@ -309,7 +312,7 @@ theorem blocks_replay {base : Word} (s : CPU) (pad : Bool) (pc : s.pc = base)
     change execute (blocksGuard.take 1) mid = _
     have empty : mid.reg 12#5 = 0#64 := BitVec.eq_of_toNat_eq done.count
     rw [zero_guard, if_pos empty]
-  have returnPC : outStart.pc = base + 0xd4#64 := by
+  have returnPC : outStart.pc = base + 0xd8#64 := by
     rw [leave]
     change mid.pc + 190#64 = _
     rw [midPC, BitVec.add_assoc]
@@ -321,7 +324,7 @@ theorem blocks_replay {base : Word} (s : CPU) (pad : Bool) (pc : s.pc = base)
       outStart.mem.canWrite (outStart.reg 10#5 + BitVec.ofNat 64 (8 * i)) 8 = true := by
     rw [pointer, leave]
     change mid.mem.canWrite _ _ = _
-    rw [(execute_grants (blockLoop (remaining s)) start _ _).1, (execute_grants blocksEnter s _ _).1]
+    rw [(execute_grants (blockLoop (blocksInputCount s)) start _ _).1, (execute_grants blocksEnter s _ _).1]
     exact grants.stateWrite _ hi
   have outputCode := zero.keeps_code midCode.1 midCode.2
   obtain ⟨last, result⟩ := fragment_replay finish_checked returnPC outputCode.1 outputCode.2

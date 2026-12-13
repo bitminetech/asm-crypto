@@ -244,6 +244,7 @@ private theorem loop_public (n : Nat) (s t : Cpu) (padS padT : Bool) (same : Sam
       exact congrArg (observations (blockCycle n) t ++ ·) rest
 
 structure SameBlocks (s t : Cpu) : Prop extends SamePointers s t where
+  control : s.regs.get .rdx = t.regs.get .rdx
   count : inputCount s = inputCount t
 
 private theorem serial_start (s : Cpu) (pad : Bool) (entry : BlocksEntry s pad) :
@@ -251,7 +252,7 @@ private theorem serial_start (s : Cpu) (pad : Bool) (entry : BlocksEntry s pad) 
     EnteredBlocks s out ∧ BlockRegisters out pad ∧ CycleTargets out ∧
       ∀ i < inputCount s, 16 ≤ (out.regs.get .rsi + BitVec.ofNat 64 i - out.regs.get .rsp).toNat := by
   let out := execute blocksEnter s
-  have regs := enter_blocks s entry.live (fun i hi => entry.stateScratch i (by omega))
+  have regs := enter_blocks s entry.live (fun i hi => entry.stateScratch i (by omega)) entry.controlScratch
   have acc : blockAccumulator out = stateAccumulator (byteView s.mem) (s.regs.get .rdi) := by
     unfold blockAccumulator stateAccumulator
     rw [regs.lowAcc, regs.midAcc, regs.topAcc]
@@ -262,10 +263,10 @@ private theorem serial_start (s : Cpu) (pad : Bool) (entry : BlocksEntry s pad) 
   · rw [regs.scaled, regs.highKey]; exact entry.scale
   · rw [← byteView_read64, regs.stack, regs.pad, entry.padBit]
   · rw [acc]; exact entry.reduced
-  · rw [regs.pc]; exact entry.codeAddress 45 (by decide)
-  · rw [regs.pc, BitVec.add_assoc]; exact entry.codeAddress 241 (by decide)
-  · rw [regs.pc, BitVec.add_assoc]; exact entry.codeAddress 102 (by decide)
-  · rw [regs.pc, BitVec.add_assoc]; exact entry.codeAddress 79 (by decide)
+  · rw [regs.pc]; exact entry.codeAddress 49 (by decide)
+  · rw [regs.pc, BitVec.add_assoc]; exact entry.codeAddress 245 (by decide)
+  · rw [regs.pc, BitVec.add_assoc]; exact entry.codeAddress 106 (by decide)
+  · rw [regs.pc, BitVec.add_assoc]; exact entry.codeAddress 83 (by decide)
   · intro i hi
     rw [regs.source, regs.stack]
     exact Nat.le_trans (by decide) (entry.sourceScratch i hi)
@@ -290,7 +291,7 @@ theorem blocks_public {base : Word} {authA authB : Authority} {s t : Cpu} {left 
     by rw [regsA.stack, regsB.stack, floor], by rw [regsA.state, regsB.state, same.output],
     by rw [regsA.source, regsB.source, same.input]⟩, startCountA.trans startCountB.symm⟩
   have enter := fragment_public enter_checked same.pc regsA.live regsB.live (by
-    rw [enter_observations s entryS.live, enter_observations t entryT.live, same.stack, same.output, floor])
+    rw [enter_observations s entryS.live, enter_observations t entryT.live, same.stack, same.output, same.control, floor])
   have main := loop_public n startA startB padS padT stable startCountA regsA.live regsB.live targetsA targetsB
     keysA keysB (fun i hi => apartA i (by rwa [startCountA] at hi))
     (fun i hi => apartB i (by rw [startCountB] at hi; exact same.count ▸ hi))

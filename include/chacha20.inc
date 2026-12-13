@@ -27,6 +27,11 @@
 .set CRYPTO_POLY1305_S, 48
 .set CRYPTO_POLY1305_STATE_SIZE, 64
 
+/* Public block controls, both u64 little endian. Pad is 0 or 1. */
+.set CRYPTO_POLY1305_BLOCKS_COUNT, 0
+.set CRYPTO_POLY1305_BLOCKS_PAD, 8
+.set CRYPTO_POLY1305_BLOCKS_CONTROL_SIZE, 16
+
 /*
  * Functions, roles and allowed calls (ARCHITECTURE.md sections 4 and 5).
  *
@@ -38,6 +43,6 @@
  * | crypto_chacha20_block        | L0   | key, counter, nonce, block               | docs/reference/chacha20.md          | none          |
  * | crypto_chacha20_xor          | L0   | key, nonce, counter, source, target, count | docs/reference/chacha20.md        | crypto_chacha20_block |
  * | crypto_poly1305_init         | L0   | key, state                               | docs/reference/poly1305.md          | none          |
- * | crypto_poly1305_blocks       | L0   | state, data, count, pad                  | docs/reference/poly1305.md          | none          |
+ * | crypto_poly1305_blocks       | L0   | state, data, control -> u64 status       | docs/reference/poly1305.md          | none          |
  * | crypto_poly1305_emit         | L0   | state, tag -> u64 status                 | docs/reference/poly1305.md          | none          |
  */

@@ -31,18 +31,18 @@ private theorem emit_key_word {base : Word} (call : MacInvocation base) {s : Cpu
   · exact state_off_tail _ _ (by omega)
 
 structure MacTagReady (base : Word) (call : MacInvocation base) (out : Cpu) : Prop where
-  pc : out.rip = routineAddress base .authenticate + 0x9d#64
+  pc : out.rip = routineAddress base .authenticate + 0xbc#64
   live : out.ms = none
   stack : out.regs.get .rsp = macWorkspace call.cpu
   tag : readBytes (byteView out.mem) (macTagRegion call.cpu).base 16 = poly1305 call.key call.message.bytes
   frame : ∀ p, 16 ≤ (p - (macTagRegion call.cpu).base).toNat →
     80 ≤ (p - (macStackRegion call.cpu).base).toNat → 24 ≤ (p - macWorkspace call.cpu).toNat →
-    16 ≤ (p - macTailBuffer call.cpu).toNat → (byteView out.mem).cells p = (macInitialMemory call).cells p
+    32 ≤ (p - macTailBuffer call.cpu).toNat → (byteView out.mem).cells p = (macInitialMemory call).cells p
 
 structure MacEmitTrace {base : Word} (call : MacInvocation base) (events : List Event) : Prop where
   trace : ∃ s first last, let w := execute macEmitArgs s; let t := enteredCall base .macEmit w
     events = first ++ observations macEmitArgs s ++ last ∧ MacAbsorbedTrace call first ∧
-    s.rip = routineAddress base .authenticate + 0x92#64 ∧ s.ms = none ∧
+    s.rip = routineAddress base .authenticate + 0xb1#64 ∧ s.ms = none ∧
     w.rip = callPC base .macEmit ∧ w.regs.get .rsp = macWorkspace call.cpu ∧
     t.regs.get .rdi = macWorkspace call.cpu ∧ t.regs.get .rsi = (macTagRegion call.cpu).base ∧
     last = callTrace .macEmit w ++ last.tail ∧
@@ -96,7 +96,7 @@ theorem mac_emit_tag {base : Word} (call : MacInvocation base) :
     apply caller_outside_delta _ call.tagExtent
     intro hit
     exact call.stackTag _ ⟨caller_region_contains_offset _ call.stackExtent (72 + i.val)
-      (by change 72 + i.val < 216; have := i.isLt; omega), hit⟩
+      (by change 72 + i.val < 232; have := i.isLt; omega), hit⟩
   have keep (p : Word) (away : 80 ≤ (p - (macStackRegion call.cpu).base).toNat) :
       (byteView called.mem).cells p = (byteView s.mem).cells p := by
     rw [write_link_preserves call label work spHere p (by rw [copy_offset_distance _ _ 72 (by omega)]; omega), mem]
@@ -156,9 +156,9 @@ theorem mac_emit_tag {base : Word} (call : MacInvocation base) :
     exact ready.frame p st stateAway tailAway
 
 theorem mac_return_observations (s : Cpu) (live : s.ms = none) :
-    dataEvents (returnCode 88#64 4) s = some
+    dataEvents (returnCode 104#64 4) s = some
       (([0, 8, 16, 24, 32, 40, 48] : List Nat).map
-        fun i => readWord (s.regs.get .rsp + 88#64 + BitVec.ofNat 64 i)) := by
+        fun i => readWord (s.regs.get .rsp + 104#64 + BitVec.ofNat 64 i)) := by
   rw [return_observations _ _ _ live]
   simp [popData, returnSlots, BitVec.add_assoc]
 
@@ -169,15 +169,15 @@ structure MacSerial {base : Word} (call : MacInvocation base) (out : Cpu) : Prop
   live : out.ms = none
   saved : ∀ i : Fin 6, out.regs.get (savedReg i) = call.cpu.regs.get (savedReg i)
   tag : readBytes (byteView out.mem) (macTagRegion call.cpu).base 16 = poly1305 call.key call.message.bytes
-  frame : ∀ p, 216 ≤ (p - (macStackRegion call.cpu).base).toNat →
+  frame : ∀ p, 232 ≤ (p - (macStackRegion call.cpu).base).toNat →
     16 ≤ (p - (macTagRegion call.cpu).base).toNat → (byteView out.mem).cells p = (byteView call.cpu.mem).cells p
 
 structure MacTrace {base : Word} (call : MacInvocation base) (events : List Event) : Prop where
   trace : ∃ s ready first,
-    events = first ++ observations macSuccess s ++ observations (returnCode 88#64 4) ready ∧
-    MacEmitTrace call first ∧ s.rip = routineAddress base .authenticate + 0x9d#64 ∧ s.ms = none ∧
-    ready.rip = routineAddress base .authenticate + 0xa2#64 ∧ ready.regs.get .rsp = macWorkspace call.cpu ∧
-    ready.ms = none ∧ (execute (returnCode 88#64 4) ready).ms = none
+    events = first ++ observations macSuccess s ++ observations (returnCode 104#64 4) ready ∧
+    MacEmitTrace call first ∧ s.rip = routineAddress base .authenticate + 0xbc#64 ∧ s.ms = none ∧
+    ready.rip = routineAddress base .authenticate + 0xc1#64 ∧ ready.regs.get .rsp = macWorkspace call.cpu ∧
+    ready.ms = none ∧ (execute (returnCode 104#64 4) ready).ms = none
 
 set_option maxRecDepth 8192 in
 set_option maxHeartbeats 11000000 in
@@ -195,7 +195,7 @@ theorem mac_serial {base : Word} (call : MacInvocation base) :
   have running : ready.ms = none := by rw [step]; exact shape.live
   have noMem : DataGrants call.authority macSuccess s := ⟨⟨[], rfl, by simp⟩, trivial⟩
   obtain ⟨setup, front, finishStatus⟩ := prior.fragment member mac_fragments_checked.2.2.2.2.2.2.2 shape.pc code rights noMem running
-  have pc : ready.rip = routineAddress base .authenticate + 0xa2#64 := by
+  have pc : ready.rip = routineAddress base .authenticate + 0xc1#64 := by
     rw [step]
     change s.rip + 5#64 = _
     rw [shape.pc, BitVec.add_assoc]
@@ -205,19 +205,19 @@ theorem mac_serial {base : Word} (call : MacInvocation base) :
     rw [step]
     exact (Regs.get_set_ne _ _ _ _ (by decide)).trans shape.stack
   have wins : ready.regs.get .rax = 0#64 := by rw [step]; exact Regs.get_set_same s.regs .rax 0#64
-  have savedSP : ready.regs.get .rsp + 88#64 = savedBase call.cpu := by
+  have savedSP : ready.regs.get .rsp + 104#64 = savedBase call.cpu := by
     rw [sp, macWorkspace, callerStack, BitVec.sub_add_cancel]
     rfl
-  have linkSP : ready.regs.get .rsp + 88#64 + 48#64 = call.cpu.regs.get .rsp := by
+  have linkSP : ready.regs.get .rsp + 104#64 + 48#64 = call.cpu.regs.get .rsp := by
     rw [savedSP, savedBase, BitVec.sub_add_cancel]
-  have kept (p : Word) (a : 216 ≤ (p - (macStackRegion call.cpu).base).toNat)
+  have kept (p : Word) (a : 232 ≤ (p - (macStackRegion call.cpu).base).toNat)
       (b : 16 ≤ (p - (macTagRegion call.cpu).base).toNat) :
       (byteView s.mem).cells p = (byteView call.cpu.mem).cells p := by
     have d : 24 ≤ (p - macWorkspace call.cpu).toNat := by rw [mac_workspace, copy_offset_distance _ _ 80 (by omega)]; omega
-    have e : 16 ≤ (p - macTailBuffer call.cpu).toNat := by rw [mac_tail_address, copy_offset_distance _ _ 144 (by omega)]; omega
+    have e : 32 ≤ (p - macTailBuffer call.cpu).toNat := by rw [mac_tail_address, copy_offset_distance _ _ 144 (by omega)]; omega
     rw [shape.frame _ b (by omega) d e]
     exact mac_initial_frame call p a
-  have link : ready.mem.readSize .q (ready.regs.get .rsp + 88#64 + 48#64) =
+  have link : ready.mem.readSize .q (ready.regs.get .rsp + 104#64 + 48#64) =
       call.cpu.mem.readSize .q (call.cpu.regs.get .rsp) := by
     rw [linkSP, memory, byteView_read64, byteView_read64]
     apply read64_eq_of_cells
@@ -226,7 +226,7 @@ theorem mac_serial {base : Word} (call : MacInvocation base) :
     have member : (macLinkRegion call.cpu).Contains addr := caller_region_contains_offset _ call.linkExtent j.val j.isLt
     exact kept addr (caller_outside_delta _ call.stackExtent addr (fun hs => call.stackLink _ ⟨hs, member⟩))
       (caller_outside_delta _ call.tagExtent addr (fun ht => call.tagLink _ ⟨ht, member⟩))
-  have allowed : DataGrants call.authority (returnCode 88#64 4) ready := by
+  have allowed : DataGrants call.authority (returnCode 104#64 4) ready := by
     apply data_grants_of_events (mac_return_observations ready running)
     rw [savedSP]
     intro e belongs p hit
@@ -239,16 +239,16 @@ theorem mac_serial {base : Word} (call : MacInvocation base) :
     rcases read with here | rfl
     · change Readable call.authority (savedBase call.cpu + BitVec.ofNat 64 off + BitVec.ofNat 64 j)
       rw [mac_saved_base, BitVec.add_assoc, ← BitVec.ofNat_add, BitVec.add_assoc, ← BitVec.ofNat_add]
-      exact call.stack_read (168 + (off + j)) (by omega)
+      exact call.stack_read (184 + (off + j)) (by omega)
     · change Readable call.authority (savedBase call.cpu + 48#64 + BitVec.ofNat 64 j)
       rw [savedBase, BitVec.sub_add_cancel]
       exact call.linkRead _ (caller_region_contains_offset _ call.linkExtent j hj)
-  let out := execute (returnCode 88#64 4) ready
-  have execution : out = restoredState ready 88#64 4 :=
+  let out := execute (returnCode 104#64 4) ready
+  have execution : out = restoredState ready 104#64 4 :=
     caller_leave_execution _ _ _ running (by rw [link]; exact call.returnCanonical)
   have awake : out.ms = none := by rw [execution, restored_live]; exact running
   obtain ⟨events, run, tail⟩ := front.fragment member caller_frames_checked.2.1 pc code rights allowed awake
-  obtain ⟨stack, finalPC, finalMem⟩ := restored_stack_and_link ready 88#64 4
+  obtain ⟨stack, finalPC, finalMem⟩ := restored_stack_and_link ready 104#64 4
   have finalMemory : out.mem = s.mem := by rw [execution, finalMem, memory]
   have beforeSaved (i : Fin 6) : ready.mem.readSize .q (savedBase call.cpu + BitVec.ofNat 64 (savedOffset i)) =
       call.cpu.regs.get (savedReg i) := by
@@ -258,9 +258,9 @@ theorem mac_serial {base : Word} (call : MacInvocation base) :
     refine (read64_eq_of_cells _ (fun j => ?_)).trans original
     have iFit := i.isLt
     have jFit := j.isLt
-    let k := 168 + (savedOffset i + j.val)
-    have low : 168 ≤ k := by dsimp [k]; omega
-    have high : k < 216 := by dsimp [k, savedOffset]; omega
+    let k := 184 + (savedOffset i + j.val)
+    have low : 184 ≤ k := by dsimp [k]; omega
+    have high : k < 232 := by dsimp [k, savedOffset]; omega
     let p := (macStackRegion call.cpu).base + BitVec.ofNat 64 k
     have same : savedBase call.cpu + BitVec.ofNat 64 (savedOffset i) + BitVec.ofNat 64 j.val = p := by
       rw [mac_saved_base, BitVec.add_assoc, ← BitVec.ofNat_add, BitVec.add_assoc, ← BitVec.ofNat_add]
@@ -271,7 +271,7 @@ theorem mac_serial {base : Word} (call : MacInvocation base) :
     have stateAway : 64 ≤ (p - macWorkspace call.cpu).toNat := by
       rw [mac_workspace, copy_offset_distance _ _ 80 (by omega)]
       omega
-    have tailAway : 16 ≤ (p - macTailBuffer call.cpu).toNat := by
+    have tailAway : 32 ≤ (p - macTailBuffer call.cpu).toNat := by
       rw [mac_tail_address, copy_offset_distance _ _ 144 (by omega)]
       omega
     have tagAway := caller_outside_delta _ call.tagExtent p (fun hit =>
@@ -292,8 +292,8 @@ theorem mac_serial {base : Word} (call : MacInvocation base) :
     exact link
   · rw [execution, stack]
     calc
-      ready.regs.get .rsp + 88#64 + 56#64 = ready.regs.get .rsp + 88#64 + 48#64 + 8#64 := by
-        rw [BitVec.add_assoc (ready.regs.get .rsp + 88#64)]
+      ready.regs.get .rsp + 104#64 + 56#64 = ready.regs.get .rsp + 104#64 + 48#64 + 8#64 := by
+        rw [BitVec.add_assoc (ready.regs.get .rsp + 104#64)]
         rfl
       _ = _ := congrArg (· + 8#64) linkSP
   · intro i

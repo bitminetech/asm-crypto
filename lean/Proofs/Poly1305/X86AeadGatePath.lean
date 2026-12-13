@@ -143,7 +143,7 @@ structure SealGateTrace {base} (call : AeadInvocation base .seal) (events : List
     FragmentTrace sealCapacity (routineAddress base .seal + 0x20#64)
       [readWord (call.cpu.regs.get .rdx + 16#64), readWord (call.cpu.regs.get .r8)] cap ∧
     if call.capacity < 40 then cmp = [] else
-      FragmentTrace (capacityAgainstCount 0xf4#64) (routineAddress base .seal + 0x37#64) [] cmp
+      FragmentTrace (capacityAgainstCount 0x117#64) (routineAddress base .seal + 0x37#64) [] cmp
 
 structure OpenGateTrace {base} (call : AeadInvocation base .openPacket) (events : List Event) : Prop where
   parts : ∃ entry count cap cmp, events = entry ++ count ++ cap ++ cmp ∧ EntryTrace call entry ∧
@@ -152,7 +152,7 @@ structure OpenGateTrace {base} (call : AeadInvocation base .openPacket) (events 
     if call.text.bytes.size < 16 then cap = [] ∧ cmp = [] else
       FragmentTrace openCapacity (routineAddress base .openPacket + 0x34#64) [readWord (call.cpu.regs.get .r8)] cap ∧
       if call.capacity < 24 then cmp = [] else
-        FragmentTrace (capacityAgainstCount 0x104#64) (routineAddress base .openPacket + 0x46#64) [] cmp
+        FragmentTrace (capacityAgainstCount 0x127#64) (routineAddress base .openPacket + 0x46#64) [] cmp
 
 private theorem seal_gate_grants {base} (call : AeadInvocation base .seal) {s} (ready : AeadStart call s) :
     DataGrants call.authority sealCapacity s := by
@@ -188,7 +188,7 @@ set_option maxHeartbeats 8000000 in
 theorem seal_gate_path {base} (call : AeadInvocation base .seal) :
     ∃ out events, LinkedReplay (aeadRoutines .seal) base call.authority call.cpu events out ∧
       events.length ≤ 19 ∧ out.rip = routineAddress base .seal +
-        (if call.capacity < 40 + call.text.bytes.size then 0x134#64 else 0x40#64) ∧
+        (if call.capacity < 40 + call.text.bytes.size then 0x157#64 else 0x40#64) ∧
       out.regs.get .r15 = BitVec.ofNat 64 call.text.bytes.size ∧ out.regs.get .rax = 1#64 ∧
       out.ms = none ∧ out.mem = pushedMemory call.cpu 6 ∧ out.regs.get .rsp = aeadWorkspace call.cpu ∧
       out.regs.get .rbx = (aeadKey call.cpu).base ∧ out.regs.get .rbp = (aeadNonce call.cpu).base ∧
@@ -197,9 +197,9 @@ theorem seal_gate_path {base} (call : AeadInvocation base .seal) :
   obtain ⟨s, first, prior, firstCost, input, enter⟩ := aead_start call
   let mid := execute sealCapacity s
   have member : CallRoutine.seal ∈ aeadRoutines .seal := by simp [aeadRoutines, aeadRoutine]
-  have target : canonical (s.rip + 276#64) = true := by
+  have target : canonical (s.rip + 311#64) = true := by
     rw [input.pc, BitVec.add_assoc]
-    exact gate_destination call 0x134 (by decide +kernel)
+    exact gate_destination call 0x157 (by decide +kernel)
   obtain ⟨pc, registers, memory, running⟩ := seal_capacity_effect s input.live target
   obtain ⟨text, cap⟩ := input.read_public call
   have capNat : (outputCapacity s).toNat = call.capacity := by
@@ -223,7 +223,7 @@ theorem seal_gate_path {base} (call : AeadInvocation base .seal) :
   have prefixCost : (first ++ middle).length = 17 := by rw [List.length_append, firstCost, capacityReplay.event_count]; decide
   by_cases fail : call.capacity < 40
   · have small : call.capacity < 40 + call.text.bytes.size := by omega
-    have endPC : mid.rip = routineAddress base .seal + 0x134#64 := by rw [pc, if_pos fail, input.pc, BitVec.add_assoc]; rfl
+    have endPC : mid.rip = routineAddress base .seal + 0x157#64 := by rw [pc, if_pos fail, input.pc, BitVec.add_assoc]; rfl
     exact ⟨mid, _, check, prefixCost.trans_le (by decide), if_pos small ▸ endPC, count, status,
       running, memory.trans input.memory, (same _ (by decide) (by decide) (by decide)).trans input.stack,
       (same _ (by decide) (by decide) (by decide)).trans input.key, (same _ (by decide) (by decide) (by decide)).trans input.nonce,
@@ -231,9 +231,9 @@ theorem seal_gate_path {base} (call : AeadInvocation base .seal) :
       (same _ (by decide) (by decide) (by decide)).trans input.output,
       ⟨first, middle, [], by simp, enter, tested, if_pos fail ▸ rfl⟩⟩
   have comparePC : mid.rip = routineAddress base .seal + 0x37#64 := by rw [pc, if_neg fail, input.pc, BitVec.add_assoc]; rfl
-  have branch : canonical (mid.rip + (9#64 + 0xf4#64)) = true := by
+  have branch : canonical (mid.rip + (9#64 + 0x117#64)) = true := by
     rw [comparePC, BitVec.add_assoc]
-    exact gate_destination call 0x134 (by decide +kernel)
+    exact gate_destination call 0x157 (by decide +kernel)
   have avail : (mid.regs.get .rcx).toNat = call.capacity - 40 := by
     change ((execute sealCapacity s).regs.get .rcx).toNat = _
     rw [registers, Regs.get_set_same, word_difference_of_fit, capNat]
@@ -243,13 +243,13 @@ theorem seal_gate_path {base} (call : AeadInvocation base .seal) :
   have length : (mid.regs.get .r15).toNat = call.text.bytes.size := by
     rw [count, BitVec.toNat_ofNat, Nat.mod_eq_of_lt (text_count_fits call)]
   have decision : call.capacity - 40 < call.text.bytes.size ↔ call.capacity < 40 + call.text.bytes.size := by omega
-  obtain ⟨p, gpr, mem, live⟩ := capacity_against_count_effect mid 0xf4#64 running branch
+  obtain ⟨p, gpr, mem, live⟩ := capacity_against_count_effect mid 0x117#64 running branch
   simp only [avail, length, decision] at p
-  let out := execute (capacityAgainstCount 0xf4#64) mid
+  let out := execute (capacityAgainstCount 0x117#64) mid
   obtain ⟨last, run, compared⟩ := check.fragment member gates_checked.2.1 comparePC
     (call.code _ member) (call.codeGrants _ member) (compare_grants _ _ _) live
   have finished : out.rip = routineAddress base .seal +
-      (if call.capacity < 40 + call.text.bytes.size then 0x134#64 else 0x40#64) := by
+      (if call.capacity < 40 + call.text.bytes.size then 0x157#64 else 0x40#64) := by
     rw [p, comparePC]
     split <;> rw [BitVec.add_assoc] <;> rfl
   refine ⟨out, _, run, ?_, finished, ?_, ?_, live, mem.trans (memory.trans input.memory), ?_, ?_, ?_, ?_, ?_, ?_,
@@ -257,7 +257,7 @@ theorem seal_gate_path {base} (call : AeadInvocation base .seal) :
   · rw [List.length_append, prefixCost, compared.event_count]
     decide
   all_goals
-    change (execute (capacityAgainstCount 0xf4#64) mid).regs.get _ = _
+    change (execute (capacityAgainstCount 0x117#64) mid).regs.get _ = _
     rw [gpr]
   all_goals
     first
@@ -271,7 +271,7 @@ def openGateStatus (n capacity : Nat) : Option Nat :=
 
 structure OpenGateState {base} (call : AeadInvocation base .openPacket) (s : Cpu) : Prop where
   pc : s.rip = routineAddress base .openPacket +
-    (if (openGateStatus call.text.bytes.size call.capacity).isSome then 0x153#64 else 0x4f#64)
+    (if (openGateStatus call.text.bytes.size call.capacity).isSome then 0x176#64 else 0x4f#64)
   status : ∀ code, openGateStatus call.text.bytes.size call.capacity = some code → s.regs.get .rax = BitVec.ofNat 64 code
   count : openGateStatus call.text.bytes.size call.capacity = none → s.regs.get .r15 = BitVec.ofNat 64 (call.text.bytes.size - 16)
   live : s.ms = none
@@ -320,8 +320,8 @@ theorem open_gate_path {base} (call : AeadInvocation base .openPacket) :
   have active : CallRoutine.openPacket ∈ aeadRoutines .openPacket := by simp [aeadRoutines, aeadRoutine]
   have image := call.code _ active
   have code := call.codeGrants _ active
-  have exitCanonical := gate_destination call 0x153 (by decide +kernel)
-  have target : canonical (s.rip + 307#64) = true := by rw [input.pc, BitVec.add_assoc]; exact exitCanonical
+  have exitCanonical := gate_destination call 0x176 (by decide +kernel)
+  have target : canonical (s.rip + 342#64) = true := by rw [input.pc, BitVec.add_assoc]; exact exitCanonical
   obtain ⟨pc, regs, mem, alive⟩ := open_tag_length_effect s input.live target
   obtain ⟨text, cap⟩ := input.read_public call
   have length : (textLength s).toNat = call.text.bytes.size := by
@@ -335,7 +335,7 @@ theorem open_gate_path {base} (call : AeadInvocation base .openPacket) :
   have tested := FragmentTrace.of_replay head input.pc alive (open_length_data call input)
   have checkLen : (first ++ second).length = 16 := by rw [List.length_append, firstCost, head.event_count]; decide
   by_cases short : call.text.bytes.size < 16
-  · have exit : checked.rip = routineAddress base .openPacket + 0x153#64 := by
+  · have exit : checked.rip = routineAddress base .openPacket + 0x176#64 := by
       rw [pc, if_pos short, input.pc, BitVec.add_assoc]; rfl
     have ret : checked.regs.get .rax = 6#64 := by
       change (execute openTagLength s).regs.get .rax = _
@@ -369,7 +369,7 @@ theorem open_gate_path {base} (call : AeadInvocation base .openPacket) :
     have fits : call.text.bytes.size - 16 < 2 ^ 64 := by have := text_count_fits call; omega
     change call.text.bytes.size - 16 = (BitVec.ofNat 64 (call.text.bytes.size - 16)).toNat
     simp only [BitVec.toNat_ofNat, Nat.mod_eq_of_lt fits]
-  have dest : canonical (checked.rip + 287#64) = true := by rw [next, BitVec.add_assoc]; exact exitCanonical
+  have dest : canonical (checked.rip + 322#64) = true := by rw [next, BitVec.add_assoc]; exact exitCanonical
   let room := execute openCapacity checked
   obtain ⟨capPC, capRegs, capMem, capLive⟩ := open_capacity_effect checked alive dest
   rw [capacity] at capPC
@@ -395,7 +395,7 @@ theorem open_gate_path {base} (call : AeadInvocation base .openPacket) :
   have eo := (stable .r14 (by decide) (by decide) (by decide)).trans input.output
   by_cases small : call.capacity < 24
   · have fail : call.capacity < 24 + (call.text.bytes.size - 16) := by omega
-    have exit : room.rip = routineAddress base .openPacket + 0x153#64 := by
+    have exit : room.rip = routineAddress base .openPacket + 0x176#64 := by
       rw [capPC, if_pos small, next, BitVec.add_assoc]; rfl
     refine ⟨room, _, replay, capLen.trans_le (by decide), ⟨?_, ?_, ?_, capLive, capMem.trans (mem.trans input.memory),
       st, ek, en, et, ea, eo⟩, ⟨first, second, third, [], by simp, enter, tested,
@@ -408,7 +408,7 @@ theorem open_gate_path {base} (call : AeadInvocation base .openPacket) :
     · simp [openGateStatus, short, fail]
   have compare : room.rip = routineAddress base .openPacket + 0x46#64 := by
     rw [capPC, if_neg small, next, BitVec.add_assoc]; rfl
-  have endCan : canonical (room.rip + (9#64 + 0x104#64)) = true := by
+  have endCan : canonical (room.rip + (9#64 + 0x127#64)) = true := by
     rw [compare, BitVec.add_assoc]
     exact exitCanonical
   have avail : (room.regs.get .rcx).toNat = call.capacity - 24 := by
@@ -421,7 +421,7 @@ theorem open_gate_path {base} (call : AeadInvocation base .openPacket) :
     rw [capCount, BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by have := text_count_fits call; omega)]
   have decideRoom : call.capacity - 24 < call.text.bytes.size - 16 ↔
       call.capacity < 24 + (call.text.bytes.size - 16) := by omega
-  obtain ⟨pcLast, regsLast, memLast, liveLast⟩ := capacity_against_count_effect room 0x104#64 capLive endCan
+  obtain ⟨pcLast, regsLast, memLast, liveLast⟩ := capacity_against_count_effect room 0x127#64 capLive endCan
   simp only [avail, n, decideRoom] at pcLast
   obtain ⟨tail, run, endReplay⟩ := replay.fragment active gates_checked.2.2.2.2 compare image code (compare_grants _ _ _) liveLast
   refine ⟨_, _, run, ?_, ⟨?_, ?_, ?_, liveLast, memLast.trans (capMem.trans (mem.trans input.memory)),

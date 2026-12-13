@@ -80,30 +80,35 @@ theorem CipherCallTrace.cost {base label frame key nonce src dst n trace}
 structure AbsorbCallTrace (base : Word) (label : CallLabel) (frame state source : Word)
     (n : Nat) (trace : List (List Access)) : Prop where
   replay : ∃ s out,
-    BlocksReplay (routineAddress base .absorb) s (blocksPath (remaining s)) trace.tail out ∧
+    BlocksEntry s true ∧
+    BlocksReplay (routineAddress base .absorb) s (blocksPath (blocksInputCount s)) trace.tail out ∧
     trace = [.fetch (callPC base label) 4] :: trace.tail ∧
     s.pc = routineAddress base .absorb ∧ s.reg 1#5 = resume base label ∧ s.reg 2#5 = frame ∧
-    s.reg 10#5 = state ∧ s.reg 11#5 = source ∧ s.reg 12#5 = BitVec.ofNat 64 n ∧ n < 2 ^ 64
+    s.reg 10#5 = state ∧ s.reg 11#5 = source ∧ s.reg 12#5 = frame ∧ blocksCountWord s = BitVec.ofNat 64 n ∧ n < 2 ^ 64
 
 theorem AbsorbCallTrace.public {base label frame state source n left right}
     (a : AbsorbCallTrace base label frame state source n left) (b : AbsorbCallTrace base label frame state source n right) :
     left = right := by
-  obtain ⟨s, outS, bodyS, headS, pcS, linkS, spS, stateS, srcS, noS, fitsS⟩ := a.replay
-  obtain ⟨t, outT, bodyT, headT, pcT, linkT, spT, stateT, srcT, noT, fitsT⟩ := b.replay
+  obtain ⟨s, outS, entryS, bodyS, headS, pcS, linkS, spS, stateS, srcS, ctrlS, noS, fitsS⟩ := a.replay
+  obtain ⟨t, outT, entryT, bodyT, headT, pcT, linkT, spT, stateT, srcT, ctrlT, noT, fitsT⟩ := b.replay
   have same := blockPublic_entry s t (pcS.trans pcT.symm) (spS.trans spT.symm)
-    (stateS.trans stateT.symm) (srcS.trans srcT.symm) (noS.trans noT.symm) (linkS.trans linkT.symm)
-  have tail := blocks_public same (bodyS.execution ▸ bodyS) (bodyT.execution ▸ bodyT)
+    (stateS.trans stateT.symm) (srcS.trans srcT.symm) (ctrlS.trans ctrlT.symm) (linkS.trans linkT.symm)
+  have tail := blocks_public entryS entryT same (noS.trans noT.symm) (bodyS.execution ▸ bodyS) (bodyT.execution ▸ bodyT)
   exact headS.trans ((congrArg (List.cons _) tail).trans headT.symm)
 
 theorem AbsorbCallTrace.cost {base label frame state source n trace}
-    (a : AbsorbCallTrace base label frame state source n trace) : trace.length ≤ 160 * n + 15 := by
-  obtain ⟨s, out, body, head, pc, link, sp, stateEq, srcEq, count, fits⟩ := a.replay
+    (a : AbsorbCallTrace base label frame state source n trace) : trace.length ≤ 160 * n + 18 := by
+  obtain ⟨s, out, _, body, head, pc, link, sp, stateEq, srcEq, _, count, fits⟩ := a.replay
   have bound := blocks_path_length s
-  change (blocksPath (remaining s)).length ≤ 160 * (s.reg 12#5).toNat + 14 at bound
-  rw [count, BitVec.toNat_ofNat, Nat.mod_eq_of_lt fits] at bound
+  change (blocksPath (blocksInputCount s)).length ≤ 160 * blocksInputCount s + 17 at bound
+  have size : blocksInputCount s = n := by
+    rw [blocksInputCount, count, BitVec.toNat_ofNat, Nat.mod_eq_of_lt fits]
+  rw [size] at bound
+  have cost := body.event_count
+  rw [size] at cost
   calc
     trace.length = 1 + trace.tail.length := by simpa only [List.length_cons, Nat.add_comm] using congrArg List.length head
-    _ ≤ _ := by rw [body.event_count]; omega
+    _ ≤ _ := by rw [cost]; omega
 
 structure LeafCallTrace (ops : List Op) (base : Word) (label : CallLabel)
     (routine : CallRoutine) (inputs : List (Reg × Word)) (trace : List (List Access)) : Prop where

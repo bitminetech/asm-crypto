@@ -5,15 +5,6 @@ namespace Crypto.Poly1305.X86_64
 open X86
 open Crypto.ChaCha20.X86_64 (execute fromReg)
 
-def leaWord (dst base : GPR) (offset : Word) (len : Nat) : Instr :=
-  ⟨.lea .q dst (fromReg base offset), len⟩
-
-def saveWord (base : GPR) (offset : Word) (src : GPR) (len : Nat) : Instr :=
-  ⟨.mov .q (.mem (fromReg base offset)) (.reg src), len⟩
-
-def storeImmediate (base : GPR) (offset imm : Word) (len : Nat) : Instr :=
-  ⟨.mov .q (.mem (fromReg base offset)) (.imm imm), len⟩
-
 def aeadBlockArgs : List Instr :=
   [move .rdi .rbx, ⟨.bin .xor .d (.reg .rsi) (.reg .rsi), 2⟩,
    move .rdx .rbp, leaWord .rcx .rsp 0#64 4]
@@ -31,17 +22,21 @@ def openCipherArgs : List Instr :=
 def sealCipherRecord : List Instr := [leaWord .rax .r14 24#64 4, saveWord .rsp 160#64 .rax 8]
 def openCipherRecord : List Instr := [loadWord .rax .r12 8#64 5, addReg .rax .r12, saveWord .rsp 160#64 .rax 8]
 
+def aeadControlArgs : List Instr :=
+  [saveWord .rsp 0#64 .rdx 4, storeImmediate .rsp 8#64 1#64 9, leaWord .rdx .rsp 0#64 4]
+
 def aeadAadArgs : List Instr :=
   [leaWord .rdi .rsp 64#64 5, loadWord .rsi .r13 8#64 4, addReg .rsi .r13,
-   loadWord .rdx .r13 16#64 4, immediate .rcx 1#64]
+   loadWord .rdx .r13 16#64 4] ++ aeadControlArgs
 
 def aeadDataArgs : List Instr :=
-  [leaWord .rdi .rsp 64#64 5, loadWord .rsi .rsp 160#64 8, move .rdx .r15, immediate .rcx 1#64]
+  [leaWord .rdi .rsp 64#64 5, loadWord .rsi .rsp 160#64 8, move .rdx .r15] ++ aeadControlArgs
 
 def aeadLengthsArgs : List Instr :=
   [loadWord .rax .r13 16#64 4, saveWord .rsp 128#64 .rax 8,
    move .rax .r15, saveWord .rsp 136#64 .rax 8, leaWord .rdi .rsp 64#64 5,
-   leaWord .rsi .rsp 128#64 8, immediate .rdx 16#64, immediate .rcx 1#64]
+   leaWord .rsi .rsp 128#64 8, storeImmediate .rsp 0#64 16#64 8,
+   storeImmediate .rsp 8#64 1#64 9, leaWord .rdx .rsp 0#64 4]
 
 def aeadEmitArgs : List Instr := [leaWord .rdi .rsp 64#64 5, leaWord .rsi .rsp 144#64 8]
 
@@ -69,26 +64,21 @@ theorem fragments_checked :
     checkFragment encryptInstructions 0x51 aeadInitArgs = true ∧
     checkFragment decryptInstructions 0x60 aeadInitArgs = true ∧
     checkFragment encryptInstructions 0x5f sealCipherArgs = true ∧
-    checkFragment decryptInstructions 0x123 openCipherArgs = true ∧
+    checkFragment decryptInstructions 0x146 openCipherArgs = true ∧
     checkFragment encryptInstructions 0x7e sealCipherRecord = true ∧
     checkFragment decryptInstructions 0x6e openCipherRecord = true ∧
     checkFragment encryptInstructions 0x8a aeadAadArgs = true ∧
     checkFragment decryptInstructions 0x7e aeadAadArgs = true ∧
-    checkFragment encryptInstructions 0xa4 aeadDataArgs = true ∧
-    checkFragment decryptInstructions 0x98 aeadDataArgs = true ∧
-    checkFragment encryptInstructions 0xbe aeadLengthsArgs = true ∧
-    checkFragment decryptInstructions 0xb2 aeadLengthsArgs = true ∧
-    checkFragment encryptInstructions 0xf1 aeadEmitArgs = true ∧
-    checkFragment decryptInstructions 0xe5 aeadEmitArgs = true ∧
-    checkFragment encryptInstructions 0x103 sealOutput = true ∧
-    checkFragment decryptInstructions 0x142 openOutput = true ∧
-    checkFragment decryptInstructions 0xf7 verifyTag = true := by decide +kernel
+    checkFragment encryptInstructions 0xb0 aeadDataArgs = true ∧
+    checkFragment decryptInstructions 0xa4 aeadDataArgs = true ∧
+    checkFragment encryptInstructions 0xd6 aeadLengthsArgs = true ∧
+    checkFragment decryptInstructions 0xca aeadLengthsArgs = true ∧
+    checkFragment encryptInstructions 0x114 aeadEmitArgs = true ∧
+    checkFragment decryptInstructions 0x108 aeadEmitArgs = true ∧
+    checkFragment encryptInstructions 0x126 sealOutput = true ∧
+    checkFragment decryptInstructions 0x165 openOutput = true ∧
+    checkFragment decryptInstructions 0x11a verifyTag = true := by decide +kernel
 
-theorem lea_word_effect (s : Cpu) (dst base : GPR) (offset : Word) (len : Nat) (live : s.ms = none) :
-    step (leaWord dst base offset len) s =
-      {s with regs := s.regs.set dst (s.regs.get base + offset), rip := s.rip + BitVec.ofNat 64 len} := by
-  rw [leaWord, step_lea _ _ _ live]
-  all_goals simp [fromReg, Ea.offset, Value.writeView_q, BitVec.add_comm]
 
 theorem aead_init_args_effect (s : Cpu) (live : s.ms = none) :
     let out := execute aeadInitArgs s

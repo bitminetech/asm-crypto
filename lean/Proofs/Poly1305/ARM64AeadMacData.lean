@@ -15,12 +15,12 @@ def lengthsCall : AeadMode → CallId
   | .openPacket => .openLengths
 
 def lengthsOffset : AeadMode → Nat
-  | .seal => 0xc0
-  | .openPacket => 0xb0
+  | .seal => 0xd8
+  | .openPacket => 0xc8
 
 def aeadEmitOffset : AeadMode → Nat
-  | .seal => 0xe0
-  | .openPacket => 0xd0
+  | .seal => 0x104
+  | .openPacket => 0xf4
 
 theorem aead_data_checked (mode : AeadMode) :
     checkStraightLine (routineImage (aeadRoutine mode).bytes) (dataOffset mode) aeadDataArgs = true := by
@@ -36,12 +36,12 @@ theorem aead_lengths_checked (mode : AeadMode) :
 
 theorem data_site (mode : AeadMode) :
     (dataCall mode).site.caller = aeadRoutine mode ∧ (dataCall mode).site.callee = .absorb ∧
-    BitVec.ofNat 64 (dataOffset mode) + 16#64 = BitVec.ofNat 64 (dataCall mode).site.offset := by
+    BitVec.ofNat 64 (dataOffset mode) + 28#64 = BitVec.ofNat 64 (dataCall mode).site.offset := by
   cases mode <;> exact ⟨rfl, rfl, rfl⟩
 
 theorem lengths_site (mode : AeadMode) :
     (lengthsCall mode).site.caller = aeadRoutine mode ∧ (lengthsCall mode).site.callee = .absorb ∧
-    BitVec.ofNat 64 (lengthsOffset mode) + 28#64 = BitVec.ofNat 64 (lengthsCall mode).site.offset := by
+    BitVec.ofNat 64 (lengthsOffset mode) + 40#64 = BitVec.ofNat 64 (lengthsCall mode).site.offset := by
   cases mode <;> exact ⟨rfl, rfl, rfl⟩
 
 theorem data_resume (mode : AeadMode) (base : Word) :
@@ -120,9 +120,9 @@ theorem ciphertext_canRead {base mode t events} (call : AeadInvocation base mode
 structure AeadDataTrace {base mode} (call : AeadInvocation base mode) (events : List InstructionObservation) : Prop where
   trace : ∃ tail,
     events = stepEvents ((aeadRoutine mode).address base + BitVec.ofNat 64 (dataOffset mode))
-      (aeadWorkspace call.cpu) [[], [], [], []] ++ tail ∧
+      (aeadWorkspace call.cpu) [[], [], [], [], [], traceWrites (aeadWorkspace call.cpu) [0#64, 8#64], []] ++ tail ∧
     HelperTrace base (dataCall mode) ⟨aeadWorkspace call.cpu, aeadStatePtr call.cpu,
-      ciphertextAddr call.cpu call.text mode, cipherLength call⟩ tail
+      ciphertextAddr call.cpu call.text mode, cipherLength call, aeadWorkspace call.cpu⟩ tail
 
 set_option maxRecDepth 8192 in
 set_option maxHeartbeats 8500000 in
@@ -130,13 +130,14 @@ theorem aead_absorb_ciphertext {base mode block ciphertext s first} (call : Aead
     (prior : AeadReplay base call.cpu first s) (ready : AeadAuthenticated base mode call block ciphertext (aadPart call block) s)
     (pc : s.pc = (aeadRoutine mode).address base + BitVec.ofNat 64 (dataOffset mode))
     (accepts : gatesRead mode call.text.bytes.size call.capacity = none) :
-    ∃ out events, AeadReplay base call.cpu (first ++ events) out ∧ events.length ≤ 90 * cipherLength call + 16 ∧
+    ∃ out events, AeadReplay base call.cpu (first ++ events) out ∧ events.length ≤ 90 * cipherLength call + 20 ∧
       out.pc = (aeadRoutine mode).address base + BitVec.ofNat 64 (lengthsOffset mode) ∧
       AeadAuthenticated base mode call block ciphertext (cipherPart call block ciphertext) out ∧ AeadDataTrace call events := by
   let id := dataCall mode
   let program := aeadRoutine mode
   let work := runDecoded aeadDataArgs s
-  obtain ⟨a0, a1, a2, a3, mem, stack, moved, live⟩ := aead_data_args_effect s
+  obtain ⟨ctrlLow, ctrlHigh⟩ := aead_control_canWrite call prior ready.stack
+  obtain ⟨a0, a1, a2, mem, stack, moved, live⟩ := aead_data_args_effect s ctrlLow ctrlHigh
   have root : program ∈ aeadRoutines mode := by simp [program, aeadRoutines]
   obtain ⟨setup, prep, body⟩ := prior.fragment (r := program) (aead_data_checked mode) pc
     (call.code program root) (live.trans ready.live)
@@ -146,33 +147,44 @@ theorem aead_absorb_ciphertext {base mode block ciphertext s first} (call : Aead
     (by rw [(data_site mode).1]; exact root)
     (by change (dataCall mode).site.callee ∈ aeadRoutines mode; simp [(data_site mode).2.1, aeadRoutines])
   have sp : work.sp = aeadWorkspace call.cpu := stack.trans ready.stack
-  have padded := ready.accumulator.keep_memory mem
-  have count := (congrArg BitVec.toNat a2).trans ready.count
+  have padded := ready.accumulator.keep_control ready.stack mem
+  have ctrl := a2.trans stack.symm
+  have count : blocksInputCount (id.enter work) = cipherLength call :=
+    (congrArg BitVec.toNat (aead_control_count a2 mem)).trans ready.count
+  have pad : blocksPadWord (id.enter work) = 1#64 := aead_control_pad a2 mem
   have arg0 := a0.trans (congrArg (· + 64#64) ready.stack)
   obtain ⟨out, pass, run, returned, cost, post, keep, nested⟩ :=
     aead_absorb_call call prep id site (data_site mode).2.1 padded sp arg0 (a1.trans ready.pointer)
-      count a3 (fun i w fit => ciphertext_canRead call prep accepts i w fit)
+      ctrl count pad (fun i w fit => ciphertext_canRead call prep accepts i w fit)
       (fun i hi => (absorb_outside call _ ((by decide : 352 ≤ 448).trans (cipher_off_stack call accepts i hi))).1)
   have regs (i : Fin 7) := (checked_helper_reg returned i).trans (mac_args_keeps _ s i (.inr (.inl rfl)))
   have carried : messageAt work.mem (ciphertextAddr call.cpu call.text mode) (cipherLength call) = ciphertext := by
-    rw [mem, ← ready.size]
-    exact ready.bytes.symm
+    trans messageAt s.mem (ciphertextAddr call.cpu call.text mode) (cipherLength call)
+    · apply messageAt_congr
+      intro i hi
+      rw [mem, ready.stack]
+      apply read8_of_cell
+      exact aead_control_outside _ _ _ _ (aead_control_away _ _
+        ((by decide : 208 ≤ 448).trans (cipher_off_stack call accepts i hi)))
+    · rw [← ready.size]
+      exact ready.bytes.symm
   have cleared (p : Word) (away : 352 ≤ (p - (aeadStack call.cpu).base).toNat) :
       out.mem.cells p = s.mem.cells p := by
     have allowed := absorb_outside call p away
-    exact (keep p allowed.1 allowed.2).trans (congrArg (fun m : Arm64.Memory => m.cells p) mem)
+    refine (keep p allowed.1 allowed.2).trans ?_
+    rw [mem, ready.stack]
+    exact aead_control_outside _ _ _ _ (aead_control_away _ _ (by omega))
   refine ⟨out, setup ++ pass, by simpa only [List.append_assoc] using run, ?_,
     returned.returns.trans (data_resume mode base), ready.advance accepts (returned.sp.trans stack)
       returned.replay.final_running regs cleared ?_, ?_⟩
   · rw [List.length_append, body.event_count]
-    change 4 + pass.length ≤ _
+    change 7 + pass.length ≤ _
     omega
   · rw [carried] at post
     exact post
-  · have remaining : remaining (id.enter work) = cipherLength call :=
-      (congrArg BitVec.toNat (id.gpr work 2#5 (by decide))).trans count
-    exact ⟨pass, by rw [body.decoded_events, data_arg_events, pc, ready.stack],
-      nested.blocks_trace site (data_site mode).2.1 sp arg0 (a1.trans ready.pointer) remaining⟩
+  · exact ⟨pass, by rw [body.decoded_events, data_arg_events s ctrlLow ctrlHigh, pc, ready.stack],
+      nested.blocks_trace site (data_site mode).2.1 sp arg0 (a1.trans ready.pointer) count
+        ((id.gpr work 2#5 (by decide)).trans (a2.trans ready.stack))⟩
 
 def lengthBlockAddr (s : Arm64.State) : Word := aeadWorkspace s + 128#64
 
@@ -200,7 +212,9 @@ structure AeadLengthsTrace {base mode} (call : AeadInvocation base mode) (events
     s.sp = aeadWorkspace call.cpu ∧ s.readReg64 .x22 = call.cpu.readReg64 .x3 ∧
     s.mem.canRead (s.readReg64 .x22 + 16#64) 8 = true ∧
     s.mem.canWrite (s.sp + 128#64) 8 = true ∧ s.mem.canWrite (s.sp + 136#64) 8 = true ∧
-    HelperTrace base (lengthsCall mode) ⟨aeadWorkspace call.cpu, aeadStatePtr call.cpu, lengthBlockAddr call.cpu, 16⟩ tail
+    s.mem.canWrite s.sp 8 = true ∧ s.mem.canWrite (s.sp + 8#64) 8 = true ∧
+    HelperTrace base (lengthsCall mode) ⟨aeadWorkspace call.cpu, aeadStatePtr call.cpu, lengthBlockAddr call.cpu, 16,
+      aeadWorkspace call.cpu⟩ tail
 
 set_option maxRecDepth 8192 in
 set_option maxHeartbeats 12500000 in
@@ -209,7 +223,7 @@ theorem aead_absorb_lengths {base mode block ciphertext s first} (call : AeadInv
     (ready : AeadAuthenticated base mode call block ciphertext (cipherPart call block ciphertext) s)
     (pc : s.pc = (aeadRoutine mode).address base + BitVec.ofNat 64 (lengthsOffset mode))
     (accepts : gatesRead mode call.text.bytes.size call.capacity = none) :
-    ∃ out events, AeadReplay base call.cpu (first ++ events) out ∧ events.length ≤ 1459 ∧
+    ∃ out events, AeadReplay base call.cpu (first ++ events) out ∧ events.length ≤ 1451 ∧
       out.pc = (aeadRoutine mode).address base + BitVec.ofNat 64 (aeadEmitOffset mode) ∧
       AeadAuthenticated base mode call block ciphertext
         (aeadAccumulator (initWord (aeadKeyWords call.cpu block) 3).toNat (initWord (aeadKeyWords call.cpu block) 4).toNat
@@ -228,7 +242,8 @@ theorem aead_absorb_lengths {base mode block ciphertext s first} (call : AeadInv
   have high : s.mem.canWrite (s.sp + 136#64) 8 = true := by
     rw [ready.stack, aead_workspace, BitVec.add_assoc, prior.keeps_write]
     exact call.stack_canWrite 328 8 (by decide)
-  obtain ⟨a0, a1, a2, a3, mem, stack, moved, live⟩ := aead_lengths_args_effect s read low high
+  obtain ⟨ctrlLow, ctrlHigh⟩ := aead_control_canWrite call prior ready.stack
+  obtain ⟨a0, a1, a2, mem, stack, moved, live⟩ := aead_lengths_args_effect s read low high ctrlLow ctrlHigh
   have root : program ∈ aeadRoutines mode := by simp [program, aeadRoutines]
   obtain ⟨setup, prep, body⟩ := prior.fragment (r := program) (aead_lengths_checked mode) pc
     (call.code program root) (live.trans ready.live)
@@ -238,16 +253,34 @@ theorem aead_absorb_lengths {base mode block ciphertext s first} (call : AeadInv
     (by rw [(lengths_site mode).1]; exact root)
     (by change (lengthsCall mode).site.callee ∈ aeadRoutines mode; simp [(lengths_site mode).2.1, aeadRoutines])
   let words : Nat → Word := fun i => if i = 0 then aeadAadCount s else s.readReg64 .x24
-  have written : work.mem = Crypto.HMACSHA256.ARM64.writeWords s.mem (lengthBlockAddr call.cpu) words 2 := by
-    rw [mem, aeadLengthsMemory, ready.stack]
+  have written : aeadLengthsMemory s = Crypto.HMACSHA256.ARM64.writeWords s.mem (lengthBlockAddr call.cpu) words 2 := by
+    rw [aeadLengthsMemory, ready.stack]
     rfl
+  have afterControl (p : Word) (away : 208 ≤ (p - (aeadStack call.cpu).base).toNat) :
+      work.mem.cells p = (aeadLengthsMemory s).cells p := by
+    rw [mem]
+    exact aead_control_outside _ _ _ _ (by rw [ready.stack]; exact aead_control_away _ _ away)
+  have blockWord (i : Nat) (hi : i < 2) :
+      work.mem.read64 (lengthBlockAddr call.cpu + BitVec.ofNat 64 (8*i)) =
+        (aeadLengthsMemory s).read64 (lengthBlockAddr call.cpu + BitVec.ofNat 64 (8*i)) := by
+    apply Crypto.HMACSHA256.ARM64.read64_eq_of_cells
+    intro j
+    apply afterControl
+    rw [length_block_address, BitVec.add_assoc, BitVec.add_assoc, address_delta]
+    simp only [BitVec.toNat_add, BitVec.toNat_ofNat, Nat.reducePow, Nat.reduceMod]
+    have := j.isLt
+    omega
   have intact (i : Nat) (hi : i < 8) :
       work.mem.read64 (aeadStatePtr call.cpu + BitVec.ofNat 64 (8 * i)) =
       s.mem.read64 (aeadStatePtr call.cpu + BitVec.ofNat 64 (8 * i)) := by
     apply Crypto.HMACSHA256.ARM64.read64_eq_of_cells
     intro j
-    rw [BitVec.add_assoc, ← BitVec.ofNat_add, written]
-    exact writeWords_outside _ _ _ 2 _ (lengths_away_from_state _ _ (by have := j.isLt; omega))
+    rw [BitVec.add_assoc, ← BitVec.ofNat_add, afterControl, written]
+    · exact writeWords_outside _ _ _ 2 _ (lengths_away_from_state _ _ (by have := j.isLt; omega))
+    · rw [aead_state_address, BitVec.add_assoc, address_delta]
+      simp only [BitVec.toNat_add, BitVec.toNat_ofNat, Nat.reducePow, Nat.reduceMod]
+      have := j.isLt
+      omega
   have current : AeadAccumulator call.cpu (aeadKeyWords call.cpu block) (cipherPart call block ciphertext) work := by
     refine ⟨fun i lo hi => (intact i hi).trans (ready.accumulator.initialKey i lo hi), ?_, ready.accumulator.reduced⟩
     have start : work.mem.read64 (aeadStatePtr call.cpu) = s.mem.read64 (aeadStatePtr call.cpu) := by
@@ -261,10 +294,13 @@ theorem aead_absorb_lengths {base mode block ciphertext s first} (call : AeadInv
       work.mem.canRead (lengthBlockAddr call.cpu + BitVec.ofNat 64 i) w = true := by
     rw [length_block_address, BitVec.add_assoc, ← BitVec.ofNat_add]
     exact prep.keeps_read _ _ (call.stack_canRead (320 + i) w (by omega))
+  have count : blocksInputCount (id.enter work) = 16 :=
+    congrArg BitVec.toNat (aead_control_count a2 mem)
+  have pad : blocksPadWord (id.enter work) = 1#64 := aead_control_pad a2 mem
   obtain ⟨out, pass, run, returned, cost, post, keep, nested⟩ :=
     aead_absorb_call call prep id site (lengths_site mode).2.1 current (stack.trans ready.stack)
       (a0.trans (congrArg (· + 64#64) ready.stack)) (a1.trans (congrArg (· + 128#64) ready.stack))
-      (show (work.readReg64 .x2).toNat = 16 by rw [a2]; rfl) a3 readyRead (lengths_away_from_scratch call.cpu)
+      (a2.trans stack.symm) count pad readyRead (lengths_away_from_scratch call.cpu)
   have metadata : Crypto.HMACSHA256.EncodedByteList s.mem (call.cpu.readReg64 .x3) call.aad :=
     call.aadEncoding.preserved call.aadLayout (Nat.le_refl _) call.aad_extent
       (ready.inputs_kept accepts (aeadAadRegion call.cpu call.aad) (by simp [aeadInputRegions]))
@@ -278,20 +314,25 @@ theorem aead_absorb_lengths {base mode block ciphertext s first} (call : AeadInv
     apply BitVec.eq_of_toNat_eq
     rw [ready.count, BitVec.toNat_ofNat, Nat.mod_eq_of_lt limit, ready.size]
   have wordLo : work.mem.read64 (lengthBlockAddr call.cpu) = BitVec.ofNat 64 call.aad.bytes.size := by
-    rw [written]
+    have eq := blockWord 0 (by decide)
+    change work.mem.read64 (lengthBlockAddr call.cpu + 0#64) =
+      (aeadLengthsMemory s).read64 (lengthBlockAddr call.cpu + 0#64) at eq
+    rw [BitVec.add_zero] at eq
+    rw [eq, written]
     have h := writeWords_word s.mem (lengthBlockAddr call.cpu) words 2 0 (by decide) (by decide)
     change (Crypto.HMACSHA256.ARM64.writeWords s.mem (lengthBlockAddr call.cpu) words 2).read64
       (lengthBlockAddr call.cpu + 0#64) = aeadAadCount s at h
     simpa only [BitVec.add_zero, lengthA] using h
   have wordHi : work.mem.read64 (lengthBlockAddr call.cpu + 8#64) = BitVec.ofNat 64 ciphertext.size := by
-    rw [written]
+    rw [show work.mem.read64 (lengthBlockAddr call.cpu + 8#64) =
+       (aeadLengthsMemory s).read64 (lengthBlockAddr call.cpu + 8#64) from blockWord 1 (by decide), written]
     exact (writeWords_word s.mem (lengthBlockAddr call.cpu) words 2 1 (by decide) (by decide)).trans lengthC
   have lengthData := aead_length_block_bytes work.mem (lengthBlockAddr call.cpu) call.aad.bytes ciphertext
     call.aad_count_fits limit wordLo wordHi
   have regs (i : Fin 7) := (checked_helper_reg returned i).trans (mac_args_keeps _ s i (.inr (.inr (.inl rfl))))
   have stable (p : Word) (away : 352 ≤ (p - (aeadStack call.cpu).base).toNat) : out.mem.cells p = s.mem.cells p := by
     have allowed := absorb_outside call p away
-    rw [keep p allowed.1 allowed.2, written]
+    rw [keep p allowed.1 allowed.2, afterControl p (by omega), written]
     apply writeWords_outside
     rw [length_block_address, copy_offset_distance _ _ 320 (by omega)]
     omega
@@ -299,19 +340,18 @@ theorem aead_absorb_lengths {base mode block ciphertext s first} (call : AeadInv
     returned.returns.trans (lengths_resume mode base), ready.advance accepts (returned.sp.trans stack)
       returned.replay.final_running regs stable ?_, ?_⟩
   · rw [List.length_append, body.event_count]
-    change 7 + pass.length ≤ _
-    omega
+    change 10 + pass.length ≤ _
+    obtain ⟨inside, eq, replay⟩ := nested.body
+    rw [eq, List.length_cons, replay.event_count, count]
+    decide +kernel
   · change AeadAccumulator call.cpu (aeadKeyWords call.cpu block)
       (nativeAbsorb _ _ _ (messageChunks (messageAt work.mem (lengthBlockAddr call.cpu) 16)) true) out at post
     rw [lengthData] at post
     exact post
 
-  · have remaining : remaining (id.enter work) = 16 := by
-      change ((id.enter work).readReg64 .x2).toNat = _
-      rw [id.gpr work 2#5 (by decide), a2]
-      rfl
-    exact ⟨s, pass, by rw [body.decoded_events], pc, ready.stack, aadAddress, read, low, high,
+  · exact ⟨s, pass, by rw [body.decoded_events], pc, ready.stack, aadAddress, read, low, high, ctrlLow, ctrlHigh,
       nested.blocks_trace site (lengths_site mode).2.1 (stack.trans ready.stack)
-        (a0.trans (congrArg (· + 64#64) ready.stack)) (a1.trans (congrArg (· + 128#64) ready.stack)) remaining⟩
+        (a0.trans (congrArg (· + 64#64) ready.stack)) (a1.trans (congrArg (· + 128#64) ready.stack)) count
+        ((id.gpr work 2#5 (by decide)).trans (a2.trans ready.stack))⟩
 
 end Crypto.Poly1305.ARM64

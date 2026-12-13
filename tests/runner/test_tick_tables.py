@@ -51,6 +51,44 @@ class CommandLineTests(unittest.TestCase):
                 self.assertEqual(write_tables.call_args.kwargs[parameter], expected)
 
 
+class Poly1305DependencyTests(unittest.TestCase):
+    def test_mac_and_aead_require_all_three_leaf_receipts(self):
+        leaves = ("poly1305_init", "poly1305_blocks", "poly1305_emit")
+        functions = {
+            "chacha": "crypto_chacha20_xor",
+            "poly1305": "crypto_poly1305_mac",
+            "poly1305_init": "crypto_poly1305_init",
+            "poly1305_blocks": "crypto_poly1305_blocks",
+            "poly1305_emit": "crypto_poly1305_emit",
+            "aead": "crypto_chacha20_aead_encrypt",
+        }
+
+        def check(path, build, root, *, sources=None, **selection):
+            if path is None:
+                return {}
+            family, = selection
+            self.assertEqual(path, family)
+            return {"linux-arm64": {functions[family]}}
+
+        for missing in (None, "poly1305", *leaves):
+            with self.subTest(missing=missing), tempfile.TemporaryDirectory() as directory:
+                doc = Path(directory) / "test.md"
+                doc.write_text("## Results\n")
+                paths = {f"{family}_receipt_path": family for family in functions if family != missing}
+                with (patch.object(tick, "checked_hmac_equal", side_effect=check),
+                      patch.object(tick, "documented", return_value=[(doc, [(functions["poly1305"], "L2")])]),
+                      patch.object(tick, "callers", return_value={}),
+                      patch.object(tick, "table", return_value="results") as render):
+                    tick.main(directory, directory, **paths)
+                claims = render.call_args.kwargs
+                for family in ("poly1305", "aead"):
+                    expected = {"linux-arm64": {functions[family]}} if missing is None else {}
+                    self.assertEqual(claims[f"{family}_claims"], expected)
+                for leaf in leaves:
+                    expected = {} if missing == leaf else {"linux-arm64": {functions[leaf]}}
+                    self.assertEqual(claims[f"{leaf}_claims"], expected)
+
+
 class ReceiptTests(unittest.TestCase):
     def setUp(self):
         temporary = tempfile.TemporaryDirectory()

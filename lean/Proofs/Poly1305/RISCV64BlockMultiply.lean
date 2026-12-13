@@ -58,7 +58,7 @@ def blockFold : List Op :=
    add 15#5 15#5 31#5 2]
 
 theorem block_arithmetic_decoded :
-    ((blocksInstructions.drop 26).take 44).mapM decodeChunk = some (blockAdd ++ blockMultiply ++ blockFold) := by
+    ((blocksInstructions.drop 28).take 44).mapM decodeChunk = some (blockAdd ++ blockMultiply ++ blockFold) := by
   decide +kernel
 
 private theorem carry_or (a b : Word) (input : Bool) :

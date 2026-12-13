@@ -12,7 +12,7 @@ def stackFloor (s : Arm64.State) : Word := s.sp - 16#64
 
 structure BlocksEntry (s : Arm64.State) (pad : Bool) : Prop where
   stateMemory : BlocksState s
-  padBit : s.readReg64 .x3 = BitVec.ofNat 64 pad.toNat
+  padBit : blocksPadWord s = BitVec.ofNat 64 pad.toNat
   reduced : stateAccumulator s.mem (s.readReg64 .x0) < 4 * radix ^ 2 + radix
   lowKey : (limb s 3).toNat < 2 ^ 60
   highKey : (limb s 4).toNat < 2 ^ 60
@@ -20,8 +20,8 @@ structure BlocksEntry (s : Arm64.State) (pad : Bool) : Prop where
   scale : (limb s 5).toNat = (limb s 4).toNat + (limb s 4).toNat / 4
   scratchRead : ∀ i w, i + w ≤ 16 → s.mem.canRead (stackFloor s + BitVec.ofNat 64 i) w = true
   scratchWrite : ∀ i w, i + w ≤ 16 → s.mem.canWrite (stackFloor s + BitVec.ofNat 64 i) w = true
-  sourceRead : ∀ i w, i + w ≤ remaining s → s.mem.canRead (s.readReg64 .x1 + BitVec.ofNat 64 i) w = true
-  sourceScratch : ∀ i < remaining s, 16 ≤ (s.readReg64 .x1 + BitVec.ofNat 64 i - stackFloor s).toNat
+  sourceRead : ∀ i w, i + w ≤ blocksInputCount s → s.mem.canRead (s.readReg64 .x1 + BitVec.ofNat 64 i) w = true
+  sourceScratch : ∀ i < blocksInputCount s, 16 ≤ (s.readReg64 .x1 + BitVec.ofNat 64 i - stackFloor s).toNat
   stateScratch : ∀ i < 64, 16 ≤ (s.readReg64 .x0 + BitVec.ofNat 64 i - stackFloor s).toNat
 
 def leaveBlocks : List Arm64.Instr := blocksGuard.take 1 ++ blocksFinish
@@ -36,9 +36,9 @@ theorem blocks_path_allowed (n : Nat) : (blocksPath n).all localInstruction = tr
   simp [blocksPath, leaveBlocks, block_loop_allowed, checkStraightLine_permitted enter_checked,
     checkStraightLine_permitted zero_checked, checkStraightLine_permitted finish_checked]
 
-theorem blocks_path_bound (n : Nat) : (blocksPath n).length ≤ 90 * n + 11 := by
+theorem blocks_path_bound (n : Nat) : (blocksPath n).length ≤ 90 * n + 12 := by
   have front : blocksEnter.length = 6 := by decide +kernel
-  have back : leaveBlocks.length = 5 := by decide +kernel
+  have back : leaveBlocks.length = 6 := by decide +kernel
   have bound := block_loop_bound n
   simp only [blocksPath, List.length_append, front, back]
   omega
@@ -50,12 +50,13 @@ structure BlocksSerial (before after : Arm64.State) (pad : Bool) : Prop where
   exactAccumulator : stateAccumulator after.mem (before.readReg64 .x0) =
     nativeAbsorb (limb before 3).toNat (limb before 4).toNat
       (stateAccumulator before.mem (before.readReg64 .x0))
-      (messageChunks (messageAt before.mem (before.readReg64 .x1) (remaining before))) pad
+      (messageChunks (messageAt before.mem (before.readReg64 .x1) (blocksInputCount before))) pad
   reference : stateAccumulator after.mem (before.readReg64 .x0) % modulus =
     absorb (packWords (limb before 3) (limb before 4)) (stateAccumulator before.mem (before.readReg64 .x0))
-      (paddedBlocks (messageAt before.mem (before.readReg64 .x1) (remaining before)) pad) % modulus
+      (paddedBlocks (messageAt before.mem (before.readReg64 .x1) (blocksInputCount before)) pad) % modulus
   reduced : stateAccumulator after.mem (before.readReg64 .x0) < 4 * radix ^ 2 + radix
   returns : after.pc = before.readReg64 .lr
+  status : after.readReg64 .x0 = 0#64
   stack : after.sp = before.sp
   running : after.status = .Running
   frame : ∀ p, 16 ≤ (p - stackFloor before).toNat → 24 ≤ (p - before.readReg64 .x0).toNat →
@@ -68,13 +69,13 @@ set_option maxHeartbeats 8200000 in
 theorem run_blocks {base : Word} (s : Arm64.State) (pad : Bool)
     (pc : s.pc = base) (code : (blocksImage base).CodeLoaded s.mem) (running : s.status = .Running)
     (entry : BlocksEntry s pad) :
-    ∃ out events, Replay (blocksImage base) s (blocksPath (remaining s)) events out ∧ BlocksSerial s out pad := by
+    ∃ out events, Replay (blocksImage base) s (blocksPath (blocksInputCount s)) events out ∧ BlocksSerial s out pad := by
   let start := runDecoded blocksEnter s
   obtain ⟨a0, a1, a2, r0, r1, scale, padding, state, source, count, link, stack, memory, startPC, live⟩ :=
     enter_blocks s entry.stateMemory
   have entered : start.pc = base + 24#64 := by rw [startPC, pc]
   have awake : start.status = .Running := live.trans running
-  have startCount : remaining start = remaining s := congrArg BitVec.toNat count
+  have startCount : remaining start = blocksInputCount s := congrArg BitVec.toNat count
   have startAcc : blockAccumulator start = stateAccumulator s.mem (s.readReg64 .x0) := by
     unfold blockAccumulator stateAccumulator
     rw [a0, a1, a2]
@@ -105,7 +106,7 @@ theorem run_blocks {base : Word} (s : Arm64.State) (pad : Bool)
   obtain ⟨first, prologue⟩ := fragment_replay enter_checked (by simpa using pc) code awake
   have startCode : (blocksImage base).CodeLoaded start.mem := by rwa [memory]
   obtain ⟨mid, loopTrace, loop, midPC, midCode, result⟩ :=
-    run_block_loop (remaining s) start pad startCount entered startCode awake (fun _ => access) refs
+    run_block_loop (blocksInputCount s) start pad startCount entered startCode awake (fun _ => access) refs
   have empty : mid.readReg64 .x2 = 0#64 := BitVec.eq_of_toNat_eq result.count
   let leave := runDecoded (blocksGuard.take 1) mid
   have stopped : leave = mid.setPC (mid.pc + 180#64) := blocks_zero mid empty
@@ -125,7 +126,7 @@ theorem run_blocks {base : Word} (s : Arm64.State) (pad : Bool)
     rw [result.canWrite, memory]
     exact entry.stateMemory.writeWords i hi
   let out := runDecoded blocksFinish leave
-  obtain ⟨written, finalSP, finalPC, finalStatus⟩ := finish_blocks leave
+  obtain ⟨written, finalSP, finalPC, finalStatus, status⟩ := finish_blocks leave
     (by rw [leaveState]; simpa using wrote 0 (by decide))
     (by rw [leaveState]; exact wrote 1 (by decide))
     (by rw [leaveState]; exact wrote 2 (by decide))
@@ -145,15 +146,15 @@ theorem run_blocks {base : Word} (s : Arm64.State) (pad : Bool)
     rw [wa, wb, wc]
   have exactResult : stateAccumulator out.mem p =
       nativeAbsorb (limb s 3).toNat (limb s 4).toNat
-        (stateAccumulator s.mem p) (messageChunks (messageAt s.mem (s.readReg64 .x1) (remaining s))) pad := by
+        (stateAccumulator s.mem p) (messageChunks (messageAt s.mem (s.readReg64 .x1) (blocksInputCount s))) pad := by
     rw [acc, result.acc, r0, r1, startAcc, memory, source, startCount]
   have outRunning : out.status = .Running := finalStatus.trans leaveLive
   obtain ⟨last, done⟩ := fragment_replay finish_checked leavePC leaveCode outRunning
-  have serial : Replay (blocksImage base) s (blocksPath (remaining s))
+  have serial : Replay (blocksImage base) s (blocksPath (blocksInputCount s))
       (first ++ (loopTrace ++ (branchTrace ++ last))) out := by
     simpa only [blocksPath, leaveBlocks, List.append_assoc] using prologue.append (loop.append (branch.append done))
   refine ⟨out, _, serial,
-    ⟨exactResult, ?_, by rw [acc]; exact result.reduced, ?_, ?_, outRunning, ?_⟩⟩
+    ⟨exactResult, ?_, by rw [acc]; exact result.reduced, ?_, status, ?_, outRunning, ?_⟩⟩
   · rw [exactResult, nativeBlocks_refines _ _ _ _ _ entry.keyAligned]
     rfl
   · rw [finalPC, stopped]

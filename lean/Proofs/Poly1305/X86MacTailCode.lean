@@ -56,12 +56,14 @@ set_option maxRecDepth 8192 in
 set_option maxHeartbeats 5700000 in
 theorem mac_tail_args_effect (s : Cpu) (live : s.ms = none) :
     let out := execute macTailArgs s
-    out.mem = s.mem.write (macTailTarget s + s.regs.get .r14) 1#8 ∧ out.rip = s.rip + 21#64 ∧ out.ms = none ∧
+    out.mem = macControlMemory (s.mem.write (macTailTarget s + s.regs.get .r14) 1#8) (s.regs.get .rsp) 16#64 0#64 ∧
+    out.rip = s.rip + 38#64 ∧ out.ms = none ∧
     out.regs.get .rsp = s.regs.get .rsp ∧ out.regs.get .rdi = s.regs.get .rsp ∧
-    out.regs.get .rsi = macTailTarget s ∧ out.regs.get .rdx = 16#64 ∧ out.regs.get .rcx = 0#64 ∧
+    out.regs.get .rsi = macTailTarget s ∧ out.regs.get .rdx = macControl (s.regs.get .rsp) ∧
     out.regs.get .r12 = s.regs.get .r12 := by
-  simp only [macTailArgs, execute, List.foldl_cons, List.foldl_nil]
-  simp (config := {decide := true}) [mac_marker_step, move_effect, immediate_effect, step_lea, mac_index_zero,
+  simp only [macTailArgs, macControlArgs, execute, List.foldl_cons, List.foldl_nil]
+  simp (config := {decide := true}) [mac_marker_step, move_effect, immediate_effect, step_lea, macControl, macControlMemory,
+    save_word_effect, store_immediate_effect, lea_word_effect,
     Live, live, Value.trunc, Size.mask, Value.writeView_q, macTailTarget, fromReg, Ea.offset,
     Regs.get_set_ne, BitVec.add_assoc, BitVec.add_comm, BitVec.reduceAdd]
   all_goals first | rfl | ac_rfl
@@ -86,10 +88,25 @@ theorem mac_tail_copy_accesses (s : Cpu) (live : s.ms = none) :
     indexMemory, Ea.addr, Ea.offset, Scale.toVal, Size.bytes, BitVec.add_assoc, BitVec.add_comm]
   ac_rfl
 
-theorem mac_tail_args_accesses (s : Cpu) :
-    dataEvents macTailArgs s = some [⟨true, macTailTarget s + s.regs.get .r14, 1⟩] := by
-  change some ([⟨true, (Ea.addr {base := some .rsp, index := some .r14, disp := 64#64} s (s.rip + 6#64)), 1⟩] : List DataAccess) = _
-  simp (config := {decide := true}) [macTailTarget, Ea.addr, Ea.offset, Scale.toVal, BitVec.add_assoc, BitVec.add_comm]
-  ac_rfl
+theorem mac_tail_args_accesses (s : Cpu) (live : s.ms = none) :
+    dataEvents macTailArgs s = some [⟨true, macTailTarget s + s.regs.get .r14, 1⟩,
+      writeWord (macControl (s.regs.get .rsp)), writeWord (s.regs.get .rsp + 88#64)] := by
+  let pre := macTailArgs.take 4
+  have code : macTailArgs = pre ++ macControlArgs 0#64 := by decide
+  have mark : dataEvents pre s = some [⟨true, macTailTarget s + s.regs.get .r14, 1⟩] := by
+    change some ([⟨true, (Ea.addr {base := some .rsp, index := some .r14, disp := 64#64} s (s.rip + 6#64)), 1⟩] :
+      List DataAccess) = _
+    simp (config := {decide := true}) [macTailTarget, Ea.addr, Ea.offset, Scale.toVal, BitVec.add_assoc, BitVec.add_comm]
+    ac_rfl
+  let work := execute pre s
+  have regs : work.regs.get .rsp = s.regs.get .rsp ∧ work.ms = none := by
+    have head : pre = [⟨.mov .b (indexMemory .rsp .r14 64#64) (.imm 1#64), 6⟩, move .rdi .rsp,
+        leaWord .rsi .rsp 64#64 5, immediate .rdx 16#64] := by decide
+    simp (config := {decide := true}) [work, head, execute, mac_marker_step, move_effect, lea_word_effect,
+      immediate_effect, live, Value.trunc, Size.mask, Regs.get_set_ne]
+  rw [code, dataEvents_append, mark]
+  change (dataEvents (macControlArgs 0#64) work).map (_ ++ ·) = _
+  rw [mac_control_args_accesses work 0#64 regs.2, regs.1]
+  rfl
 
 end Crypto.Poly1305.X86_64

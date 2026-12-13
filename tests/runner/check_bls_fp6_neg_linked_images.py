@@ -53,7 +53,7 @@ def region(os_name, path, isa, name, size, nm):
     return BINDER.pe_code(path, isa, size, nm, leaf=name)
 
 
-def relink(isa, os_name, archive, probe, export, lld, lld_link, ld64):
+def relink(isa, os_name, archive, probe, export, lld, lld_link, ld64, *, cwd=None):
     if os_name == 'linux':
         args = [lld, f'--entry={export}', '-Ttext=0x220000', '-o', probe, archive]
     elif os_name == 'macos':
@@ -63,7 +63,7 @@ def relink(isa, os_name, archive, probe, export, lld, lld_link, ld64):
         cpu = {'arm64': 'arm64', 'x86_64': 'x64'}[isa]
         args = [lld_link, f'/machine:{cpu}', f'/entry:{export}', '/subsystem:console',
                 '/nodefaultlib', '/timestamp:0', '/debug:dwarf', f'/out:{probe}', archive]
-    subprocess.run(args, check=True)
+    subprocess.run(args, check=True, cwd=cwd)
 
 
 def inspect(path, os_name, isa, parent_model, nm, objdump):

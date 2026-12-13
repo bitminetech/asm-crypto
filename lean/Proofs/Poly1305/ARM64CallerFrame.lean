@@ -11,12 +11,12 @@ def callerEnter (locals : BitVec 12) : List Arm64.Instr := saveCode 96#64 ++ [su
 def callerLeave (locals : BitVec 12) : List Arm64.Instr := addImm .sp .sp locals :: restoreCode 96#64
 
 theorem caller_frames_decoded :
-    (macInstructions.take 8).mapM Crypto.Keccak256.ARM64.decodeChunk = some (callerEnter 80) ∧
-    (macInstructions.drop 44).mapM Crypto.Keccak256.ARM64.decodeChunk = some (callerLeave 80) ∧
+    (macInstructions.take 8).mapM Crypto.Keccak256.ARM64.decodeChunk = some (callerEnter 96) ∧
+    (macInstructions.drop 49).mapM Crypto.Keccak256.ARM64.decodeChunk = some (callerLeave 96) ∧
     (encryptInstructions.take 8).mapM Crypto.Keccak256.ARM64.decodeChunk = some (callerEnter 160) ∧
-    (encryptInstructions.drop 69).mapM Crypto.Keccak256.ARM64.decodeChunk = some (callerLeave 160) ∧
+    (encryptInstructions.drop 78).mapM Crypto.Keccak256.ARM64.decodeChunk = some (callerLeave 160) ∧
     (decryptInstructions.take 8).mapM Crypto.Keccak256.ARM64.decodeChunk = some (callerEnter 160) ∧
-    (decryptInstructions.drop 76).mapM Crypto.Keccak256.ARM64.decodeChunk = some (callerLeave 160) := by
+    (decryptInstructions.drop 85).mapM Crypto.Keccak256.ARM64.decodeChunk = some (callerLeave 160) := by
   decide +kernel
 
 def reserveLocals (s : Arm64.State) (n : BitVec 12) : Arm64.State :=

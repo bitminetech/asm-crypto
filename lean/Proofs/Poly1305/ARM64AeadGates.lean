@@ -16,12 +16,12 @@ def aeadFrame : List Arm64.Instr := saveCode 96#64 ++ [subImm .sp .sp 160]
 def aeadArguments : List Arm64.Instr := [mov .x19 .x0, mov .x20 .x1, mov .x21 .x2, mov .x22 .x3, mov .x23 .x4]
 
 def sealCapacity : List Arm64.Instr :=
-  [setReg .x0 1, readWord .x24 .x21 16, readWord .x9 .x23 0, subtract .x9 40, .bCond .CC 208#64]
-def sealCount : List Arm64.Instr := [compare .x9 .x24, .bCond .CC 200#64]
+  [setReg .x0 1, readWord .x24 .x21 16, readWord .x9 .x23 0, subtract .x9 40, .bCond .CC 244#64]
+def sealCount : List Arm64.Instr := [compare .x9 .x24, .bCond .CC 236#64]
 
-def openTagLength : List Arm64.Instr := [setReg .x0 6, readWord .x24 .x21 16, subtract .x24 16, .bCond .CC 240#64]
-def openCapacity : List Arm64.Instr := [setReg .x0 1, readWord .x9 .x23 0, subtract .x9 24, .bCond .CC 224#64]
-def openCount : List Arm64.Instr := [compare .x9 .x24, .bCond .CC 216#64]
+def openTagLength : List Arm64.Instr := [setReg .x0 6, readWord .x24 .x21 16, subtract .x24 16, .bCond .CC 276#64]
+def openCapacity : List Arm64.Instr := [setReg .x0 1, readWord .x9 .x23 0, subtract .x9 24, .bCond .CC 260#64]
+def openCount : List Arm64.Instr := [compare .x9 .x24, .bCond .CC 252#64]
 
 private def xor (dst lhs rhs : Arm64.Reg) := Arm64.Instr.logicalShift .W64 .EOR dst lhs rhs .LSL 0
 
@@ -37,7 +37,7 @@ theorem gates_decoded :
       some (aeadFrame ++ aeadArguments ++ sealCapacity ++ sealCount) ∧
     (decryptInstructions.take 23).mapM Crypto.Keccak256.ARM64.decodeChunk =
       some (aeadFrame ++ aeadArguments ++ openTagLength ++ openCapacity ++ openCount) ∧
-    ((decryptInstructions.drop 55).take 10).mapM Crypto.Keccak256.ARM64.decodeChunk = some verifyTag := by decide +kernel
+    ((decryptInstructions.drop 64).take 10).mapM Crypto.Keccak256.ARM64.decodeChunk = some verifyTag := by decide +kernel
 
 @[local simp] private theorem sp_set_pstate (s : Arm64.State) (p : Arm64.PState) :
     (s.setPState p).sp = s.sp := by cases s; rfl
@@ -64,7 +64,7 @@ theorem seal_capacity_effect (s : Arm64.State)
     (size : s.mem.canRead (s.readReg64 .x23) 8 = true) :
     let cap := outputCapacity s
     let out := runDecoded sealCapacity s
-    out.pc = s.pc + (if cap.toNat < 40 then 224#64 else 20#64) ∧
+    out.pc = s.pc + (if cap.toNat < 40 then 260#64 else 20#64) ∧
     out.readReg64 .x0 = 1#64 ∧ out.readReg64 .x9 = cap - 40#64 ∧
     out.readReg64 .x24 = sealTextCount s ∧ out.mem = s.mem ∧ out.sp = s.sp ∧ out.status = s.status := by
   let cap := outputCapacity s
@@ -83,7 +83,7 @@ set_option maxHeartbeats 5700000 in
 theorem open_tag_length_effect (s : Arm64.State) (count : s.mem.canRead (s.readReg64 .x21 + 16#64) 8 = true) :
     let length := sealTextCount s
     let out := runDecoded openTagLength s
-    out.pc = s.pc + (if length.toNat < 16 then 252#64 else 16#64) ∧
+    out.pc = s.pc + (if length.toNat < 16 then 288#64 else 16#64) ∧
     out.readReg64 .x0 = 6#64 ∧ out.readReg64 .x24 = length - 16#64 ∧
     out.mem = s.mem ∧ out.sp = s.sp ∧ out.status = s.status := by
   let length := sealTextCount s
@@ -102,7 +102,7 @@ set_option maxHeartbeats 5700000 in
 theorem open_capacity_effect (s : Arm64.State) (size : s.mem.canRead (s.readReg64 .x23) 8 = true) :
     let cap := outputCapacity s
     let out := runDecoded openCapacity s
-    out.pc = s.pc + (if cap.toNat < 24 then 236#64 else 16#64) ∧
+    out.pc = s.pc + (if cap.toNat < 24 then 272#64 else 16#64) ∧
     out.readReg64 .x0 = 1#64 ∧ out.readReg64 .x9 = cap - 24#64 ∧ out.readReg64 .x24 = s.readReg64 .x24 ∧
     out.mem = s.mem ∧ out.sp = s.sp ∧ out.status = s.status := by
   let cap := outputCapacity s

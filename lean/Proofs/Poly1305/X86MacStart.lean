@@ -25,7 +25,7 @@ def macHeaderRegion (s : Cpu) : Region := ⟨s.regs.get .rsi, 24⟩
 def macPayloadRegion (s : Cpu) (m : ByteList) : Region :=
   ⟨s.regs.get .rsi + BitVec.ofNat 64 m.offset, m.bytes.size⟩
 def macTagRegion (s : Cpu) : Region := ⟨s.regs.get .rdx, 16⟩
-def macStackRegion (s : Cpu) : Region := ⟨s.regs.get .rsp - 216#64, 216⟩
+def macStackRegion (s : Cpu) : Region := ⟨s.regs.get .rsp - 232#64, 232⟩
 def macLinkRegion (s : Cpu) : Region := ⟨s.regs.get .rsp, 8⟩
 
 def macScope (base : Word) (s : Cpu) (m : ByteList) : BorrowScope where
@@ -72,30 +72,30 @@ structure MacInvocation (base : Word) where
   linkRead : ∀ p, (macLinkRegion cpu).Contains p → canonical p = true ∧ authority.readable p
   permissionScope : ScopedAuthority (macScope base cpu message) authority
 
-def macWorkspace (s : Cpu) : Word := callerStack s 88#64
+def macWorkspace (s : Cpu) : Word := callerStack s 104#64
 
 theorem mac_workspace (s : Cpu) : macWorkspace s = (macStackRegion s).base + 80#64 := by
   simp only [macWorkspace, callerStack, macStackRegion, BitVec.sub_eq_add_neg, BitVec.add_assoc]
   rfl
 
-theorem mac_saved_base (s : Cpu) : savedBase s = (macStackRegion s).base + 168#64 := by
+theorem mac_saved_base (s : Cpu) : savedBase s = (macStackRegion s).base + 184#64 := by
   simp only [savedBase, macStackRegion, BitVec.sub_eq_add_neg, BitVec.add_assoc]
   rfl
 
-theorem MacInvocation.stack_write {base : Word} (call : MacInvocation base) (i : Nat) (fits : i < 216) :
+theorem MacInvocation.stack_write {base : Word} (call : MacInvocation base) (i : Nat) (fits : i < 232) :
     let p := (macStackRegion call.cpu).base + BitVec.ofNat 64 i
     canonical p = true ∧ call.authority.writable p :=
   call.stackWrite _ (caller_region_contains_offset _ call.stackExtent _ fits)
 
-theorem MacInvocation.stack_read {base : Word} (call : MacInvocation base) (i : Nat) (fits : i < 216) :
+theorem MacInvocation.stack_read {base : Word} (call : MacInvocation base) (i : Nat) (fits : i < 232) :
     let p := (macStackRegion call.cpu).base + BitVec.ofNat 64 i
     canonical p = true ∧ call.authority.readable p :=
   call.stackRead _ (caller_region_contains_offset _ call.stackExtent _ fits)
 
-theorem mac_frame_outside (s : Cpu) (p : Word) (outside : 216 ≤ (p - (macStackRegion s).base).toNat) :
+theorem mac_frame_outside (s : Cpu) (p : Word) (outside : 232 ≤ (p - (macStackRegion s).base).toNat) :
     (pushedMemory s 6).read p = s.mem.read p := by
   have preserved : 48 ≤ (p - savedBase s).toNat := by
-    rw [mac_saved_base, copy_offset_distance _ _ 168 (by omega)]
+    rw [mac_saved_base, copy_offset_distance _ _ 184 (by omega)]
     omega
   simpa only [Crypto.HMACSHA256.X86_64.frame_saved_memory] using frame_saved_outside .entry s p preserved
 
@@ -145,15 +145,15 @@ theorem push_grants (a : Authority) (s : Cpu) (slots : List (GPR × Nat)) (live 
       simpa only [saveRegister, Regs.get_set_same, BitVec.sub_sub, ← BitVec.ofNat_add, Nat.add_comm 8] using next
 
 private theorem mac_enter_grants {base : Word} (call : MacInvocation base) :
-    DataGrants call.authority (callerEnter 88#64 4) call.cpu := by
+    DataGrants call.authority (callerEnter 104#64 4) call.cpu := by
   rw [callerEnter, data_grants_append]
   refine ⟨push_grants _ _ _ call.live ?_, ⟨⟨[], rfl, by simp⟩, trivial⟩⟩
   intro i hi j hj _
   have limit : i < 48 := by exact hi
   have dst : call.cpu.regs.get .rsp - BitVec.ofNat 64 (i + 8) + BitVec.ofNat 64 j =
-      (macStackRegion call.cpu).base + BitVec.ofNat 64 (208 - i + j) := by
+      (macStackRegion call.cpu).base + BitVec.ofNat 64 (224 - i + j) := by
     change call.cpu.regs.get .rsp - BitVec.ofNat 64 (i + 8) + BitVec.ofNat 64 j =
-      call.cpu.regs.get .rsp - 216#64 + BitVec.ofNat 64 (208 - i + j)
+      call.cpu.regs.get .rsp - 232#64 + BitVec.ofNat 64 (224 - i + j)
     apply BitVec.eq_of_toNat_eq
     simp only [BitVec.toNat_sub, BitVec.toNat_add, BitVec.toNat_ofNat, Nat.reducePow, Nat.reduceMod]
     omega
@@ -200,7 +200,7 @@ structure MacHeaderState (base : Word) (call : MacInvocation base) (out : Cpu) :
   memory : out.mem = pushedMemory call.cpu 6
 
 def startObservations (s : Cpu) : List Event :=
-  observations (callerEnter 88#64 4) s ++ observations macHeader (execute (callerEnter 88#64 4) s)
+  observations (callerEnter 104#64 4) s ++ observations macHeader (execute (callerEnter 104#64 4) s)
 
 set_option maxRecDepth 8192 in
 set_option maxHeartbeats 9000000 in
@@ -208,9 +208,9 @@ theorem mac_start {base : Word} (call : MacInvocation base) :
     ∃ out events, LinkedReplay macRoutines base call.authority call.cpu events out ∧
       events.length = 14 ∧ MacHeaderState base call out ∧ events = startObservations call.cpu := by
   let s := call.cpu
-  let entered := execute (callerEnter 88#64 4) s
-  have exec := caller_enter_execution s 88#64 4 call.live
-  obtain ⟨live, pc, regs, memory⟩ := entered_caller_state s 88#64 4
+  let entered := execute (callerEnter 104#64 4) s
+  have exec := caller_enter_execution s 104#64 4 call.live
+  obtain ⟨live, pc, regs, memory⟩ := entered_caller_state s 104#64 4
   have init : entered.ms = none := by rw [show entered = _ from exec, live]; exact call.live
   have mem : entered.mem = pushedMemory s 6 := by rw [show entered = _ from exec, memory]
   have stack : entered.regs.get .rsp = macWorkspace s := by

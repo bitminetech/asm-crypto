@@ -26,11 +26,11 @@ def absorbLabel (mode : AeadMode) (part : AbsorbPart) : CallLabel :=
 def absorbArgsOffset (mode : AeadMode) (part : AbsorbPart) : Nat :=
   match mode, part with
   | .seal, .associated => 0x8a
-  | .seal, .ciphertext => 0xa4
-  | .seal, .lengths => 0xbe
+  | .seal, .ciphertext => 0xb0
+  | .seal, .lengths => 0xd6
   | .openPacket, .associated => 0x7e
-  | .openPacket, .ciphertext => 0x98
-  | .openPacket, .lengths => 0xb2
+  | .openPacket, .ciphertext => 0xa4
+  | .openPacket, .lengths => 0xca
 
 def absorbArgs : AbsorbPart → List Instr
   | .associated => aeadAadArgs
@@ -38,9 +38,9 @@ def absorbArgs : AbsorbPart → List Instr
   | .lengths => aeadLengthsArgs
 
 def absorbArgsBytes : AbsorbPart → Nat
-  | .associated => 21
-  | .ciphertext => 21
-  | .lengths => 46
+  | .associated => 33
+  | .ciphertext => 33
+  | .lengths => 57
 
 def aadAddress {base mode} (call : AeadInvocation base mode) : Word :=
   (aeadPayload (aeadAad call.cpu call.aad).base call.aad).base
@@ -80,43 +80,48 @@ structure PreparedAbsorb {base mode} (call : AeadInvocation base mode) (part : A
   sp : (execute (absorbArgs part) s).regs.get .rsp = aeadWorkspace call.cpu
   ptr : (execute (absorbArgs part) s).regs.get .rdi = aeadStatePtr call.cpu
   bytes : (execute (absorbArgs part) s).regs.get .rsi = source
-  count : ((execute (absorbArgs part) s).regs.get .rdx).toNat = n
-  pad : (execute (absorbArgs part) s).regs.get .rcx = 1#64
+  control : (execute (absorbArgs part) s).regs.get .rdx = aeadWorkspace call.cpu
+  count : inputCount (execute (absorbArgs part) s) = n
+  pad : blocksPadWord (execute (absorbArgs part) s) = 1#64
   registers : ∀ i : Fin 6, (execute (absorbArgs part) s).regs.get (savedReg i) = s.regs.get (savedReg i)
 
-private theorem block_arguments_keeps (s : Cpu) (src n : Word) (r : GPR)
+private theorem block_arguments_keeps (s : Cpu) (src : Word) (r : GPR)
     (one : r ≠ .rdi) (two : r ≠ .rsi) (three : r ≠ .rdx) (four : r ≠ .rcx) :
-    (blockArguments s src n).get r = s.regs.get r := by
+    (blockArguments s src).get r = s.regs.get r := by
   simp only [blockArguments, Regs.get_set_ne _ _ _ _ one.symm, Regs.get_set_ne _ _ _ _ two.symm,
     Regs.get_set_ne _ _ _ _ three.symm, Regs.get_set_ne _ _ _ _ four.symm]
 
-private theorem block_arguments_saved (s : Cpu) (src n : Word) (i : Fin 6) :
-    (blockArguments s src n).get (savedReg i) = s.regs.get (savedReg i) := by
+private theorem block_arguments_saved (s : Cpu) (src : Word) (i : Fin 6) :
+    (blockArguments s src).get (savedReg i) = s.regs.get (savedReg i) := by
   have all : ∀ i : Fin 6, savedReg i ≠ .rdi ∧ savedReg i ≠ .rsi ∧ savedReg i ≠ .rdx ∧ savedReg i ≠ .rcx := by
     decide +kernel
-  exact block_arguments_keeps _ _ _ _ (all i).1 (all i).2.1 (all i).2.2.1 (all i).2.2.2
+  exact block_arguments_keeps _ _ _ (all i).1 (all i).2.1 (all i).2.2.1 (all i).2.2.2
 
 set_option maxHeartbeats 4000000 in
 theorem prepare_associated {base mode} (call : AeadInvocation base mode) {s first}
     (prior : AeadReplay mode base call.authority call.cpu first s)
     (setup : AbsorbSetup call .associated s) (aad : s.regs.get .r13 = (aeadAad call.cpu call.aad).base) :
     PreparedAbsorb call .associated s (aadAddress call) call.aad.bytes.size ∧
-      (execute aeadAadArgs s).mem = s.mem := by
+      (execute aeadAadArgs s).mem = aeadControlMemory s.mem (aeadWorkspace call.cpu) (aadCount s) := by
   obtain ⟨pc, live, memory, register⟩ := aad_args_effect s setup.live
   obtain ⟨src, n⟩ := prior.aad_source call aad
-  have registers := fun i => block_arguments_saved s (aadSource s) (aadCount s) i
-  refine ⟨⟨aead_aad_args_grants call s setup.live aad, live, pc, ?_, ?_, ?_, ?_, ?_, ?_⟩, memory⟩
-  · rw [absorbArgs, register, block_arguments_keeps _ _ _ _ (by decide) (by decide) (by decide) (by decide)]
+  have registers := fun i => block_arguments_saved s (aadSource s) i
+  refine ⟨⟨aead_aad_args_grants call s setup.live aad setup.stack, live, pc, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩, by rw [memory, setup.stack]⟩
+  · rw [absorbArgs, register, block_arguments_keeps _ _ _ (by decide) (by decide) (by decide) (by decide)]
     exact setup.stack
   · rw [absorbArgs, register]
     simp [blockArguments, Regs.get_set_ne, setup.stack, aeadStatePtr]
   · rw [absorbArgs, register]
     simpa [blockArguments, Regs.get_set_ne, aadAddress] using src
   · rw [absorbArgs, register]
-    simp [blockArguments, Regs.get_set_ne, n]
+    simp [blockArguments, setup.stack]
+  · change inputCount (execute aeadAadArgs s) = _
+    rw [inputCount, blocksCountWord, memory, register]
+    simp [blockArguments, aead_control_memory_count, n]
     exact call.aad_count_fits
-  · rw [absorbArgs, register]
-    exact Regs.get_set_same _ _ _
+  · change blocksPadWord (execute aeadAadArgs s) = _
+    rw [blocksPadWord, memory, register]
+    simp [blockArguments, aead_control_memory_pad]
   · intro i
     rw [absorbArgs, register]
     exact registers i
@@ -126,42 +131,50 @@ theorem prepare_ciphertext {base mode} (call : AeadInvocation base mode) {s}
     (setup : AbsorbSetup call .ciphertext s)
     (pointer : cipherSource .openPacket s = ciphertextAddress call) (count : (s.regs.get .r15).toNat = cipherCount call) :
     PreparedAbsorb call .ciphertext s (ciphertextAddress call) (cipherCount call) ∧
-      (execute aeadDataArgs s).mem = s.mem := by
+      (execute aeadDataArgs s).mem = aeadControlMemory s.mem (aeadWorkspace call.cpu) (s.regs.get .r15) := by
   obtain ⟨pc, live, memory, register⟩ := data_args_effect s setup.live
-  refine ⟨⟨aead_data_args_grants call s setup.live setup.stack, live, pc, ?_, ?_, ?_, ?_, ?_, ?_⟩, memory⟩
-  · rw [absorbArgs, register, block_arguments_keeps _ _ _ _ (by decide) (by decide) (by decide) (by decide)]
+  refine ⟨⟨aead_data_args_grants call s setup.live setup.stack, live, pc, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩, by rw [memory, setup.stack]⟩
+  · rw [absorbArgs, register, block_arguments_keeps _ _ _ (by decide) (by decide) (by decide) (by decide)]
     exact setup.stack
   · rw [absorbArgs, register]
     simp [blockArguments, Regs.get_set_ne, setup.stack, aeadStatePtr]
   · rw [absorbArgs, register]
     simpa [blockArguments, Regs.get_set_ne] using pointer
   · rw [absorbArgs, register]
-    simpa [blockArguments, Regs.get_set_ne] using count
-  · rw [absorbArgs, register]
-    exact Regs.get_set_same _ _ _
+    simp [blockArguments, setup.stack]
+  · change inputCount (execute aeadDataArgs s) = _
+    rw [inputCount, blocksCountWord, memory, register]
+    simpa [blockArguments, aead_control_memory_count] using count
+  · change blocksPadWord (execute aeadDataArgs s) = _
+    rw [blocksPadWord, memory, register]
+    simp [blockArguments, aead_control_memory_pad]
   · intro i
     rw [absorbArgs, register]
-    exact block_arguments_saved _ _ _ i
+    exact block_arguments_saved _ _ i
 
 set_option maxHeartbeats 4500000 in
 theorem prepare_lengths {base mode} (call : AeadInvocation base mode) {s}
     (setup : AbsorbSetup call .lengths s) (aad : s.regs.get .r13 = (aeadAad call.cpu call.aad).base) :
     PreparedAbsorb call .lengths s (lengthsAddress call.cpu) 16 ∧
-      (execute aeadLengthsArgs s).mem =
-        (s.mem.writeSize .q (lengthsAddress call.cpu) (aadCount s)).writeSize .q
-          (lengthsAddress call.cpu + 8#64) (s.regs.get .r15) := by
+      (execute aeadLengthsArgs s).mem = aeadControlMemory
+        ((s.mem.writeSize .q (lengthsAddress call.cpu) (aadCount s)).writeSize .q
+          (lengthsAddress call.cpu + 8#64) (s.regs.get .r15)) (aeadWorkspace call.cpu) 16#64 := by
   obtain ⟨pc, live, memory, register⟩ := lengths_args_effect s setup.live
-  refine ⟨⟨aead_lengths_args_grants call s setup.live aad setup.stack, live, pc, ?_, ?_, ?_, ?_, ?_, ?_⟩, ?_⟩
-  · rw [absorbArgs, register, block_arguments_keeps _ _ _ _ (by decide) (by decide) (by decide) (by decide)]
+  refine ⟨⟨aead_lengths_args_grants call s setup.live aad setup.stack, live, pc, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩, ?_⟩
+  · rw [absorbArgs, register, block_arguments_keeps _ _ _ (by decide) (by decide) (by decide) (by decide)]
     simpa [Regs.get_set_ne] using setup.stack
   · rw [absorbArgs, register]
     simp [blockArguments, Regs.get_set_ne, setup.stack, aeadStatePtr]
   · rw [absorbArgs, register]
     simp [blockArguments, Regs.get_set_ne, setup.stack, lengthsAddress]
   · rw [absorbArgs, register]
-    simp [blockArguments, Regs.get_set_ne]
-  · rw [absorbArgs, register]
-    exact Regs.get_set_same _ _ _
+    simp [blockArguments, Regs.get_set_ne, setup.stack]
+  · change inputCount (execute aeadLengthsArgs s) = _
+    rw [inputCount, blocksCountWord, memory, register]
+    simp [blockArguments, Regs.get_set_ne, aead_control_memory_count]
+  · change blocksPadWord (execute aeadLengthsArgs s) = _
+    rw [blocksPadWord, memory, register]
+    simp [blockArguments, Regs.get_set_ne, aead_control_memory_pad]
   · intro i
     rw [absorbArgs, register, block_arguments_saved]
     have different : ∀ i : Fin 6, GPR.rax ≠ savedReg i := by decide +kernel
@@ -200,7 +213,7 @@ theorem absorb_prepared {base mode} (call : AeadInvocation base mode) {s first} 
   have pc : (execute (absorbArgs part) s).rip = callPC base label := by
     rw [args.pc, setup.pc, BitVec.add_assoc, ← BitVec.ofNat_add, absorb_offset, callPC, absorb_caller]
   obtain ⟨out, events, full, run, body, next, keep, trace⟩ := aead_absorb_call call ran label member
-    (absorb_callee mode part) ⟨pc, args.live, args.sp, args.ptr, args.bytes, args.count, args.pad, read, away⟩ state
+    (absorb_callee mode part) ⟨pc, args.live, args.sp, args.ptr, args.bytes, args.control, args.count, args.pad, read, away⟩ state
   exact ⟨out, pre, events, full, argumentReplay, run, body, next, fun i => (run.saved i).trans (args.registers i), keep, trace⟩
 
 end Crypto.Poly1305.X86_64

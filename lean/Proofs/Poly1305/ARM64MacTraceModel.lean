@@ -19,6 +19,7 @@ structure HelperAddresses (base : Word) (label : CallId) where
   state : Word
   argument : Word
   count : Nat
+  control : Word := 0#64
 
 structure HelperBody (base : Word) (label : CallId) (addresses : HelperAddresses base label)
     (s : Arm64.State) : Prop where
@@ -26,7 +27,8 @@ structure HelperBody (base : Word) (label : CallId) (addresses : HelperAddresses
   sp : s.sp = addresses.sp
   state : s.readReg64 .x0 = addresses.state
   argument : s.readReg64 .x1 = addresses.argument
-  count : label.site.callee = .absorb → remaining s = addresses.count
+  count : label.site.callee = .absorb → blocksInputCount s = addresses.count
+  control : label.site.callee = .absorb → s.readReg64 .x2 = addresses.control
   link : s.readReg64 .lr = label.resume base
 
 def callEvent (base : Word) (label : CallId) (sp : Word) : InstructionObservation :=
@@ -70,7 +72,8 @@ theorem HelperTrace.determined {base : Word} {label : CallId} {args : HelperAddr
     | absorb _ second right =>
       have state := helper_addresses first second
       have comparison := SameBlockPublic.entry (kind ▸ first.pc) (kind ▸ second.pc)
-        state.sp state.state state.key (BitVec.eq_of_toNat_eq ((first.count kind).trans (second.count kind).symm)) state.link
+        state.sp state.state state.key ((first.control kind).trans (second.control kind).symm)
+        (BitVec.eq_of_toNat_eq ((first.count kind).trans (second.count kind).symm)) state.link
       rw [blocks_public_trace left right comparison]
     | init incompatible _ _ => simp [kind] at incompatible
     | emit incompatible _ _ => simp [kind] at incompatible
@@ -99,19 +102,21 @@ theorem DecodedCallBody.init_trace {base : Word} {label : CallId} {s out : Arm64
   obtain ⟨inside, eq, replay⟩ := body.body
   rw [eq, body.call_event site sp]
   exact .init kind ⟨body.pc, (label.stack s).trans sp, (label.statePointer s).trans key,
-    (label.secondArgument s).trans state, fun impossible => by simp [kind] at impossible, body.link⟩
+    (label.secondArgument s).trans state, fun impossible => by simp [kind] at impossible,
+    fun impossible => by simp [kind] at impossible, body.link⟩
     (by simpa only [kind] using replay)
 
 theorem DecodedCallBody.blocks_trace {base : Word} {label : CallId} {s out : Arm64.State}
     {events : List InstructionObservation} {args : HelperAddresses base label}
-    (body : DecodedCallBody base label s (blocksPath (remaining (label.enter s))) out events)
+    (body : DecodedCallBody base label s (blocksPath (blocksInputCount (label.enter s))) out events)
     (site : CallReady base label s) (kind : label.site.callee = .absorb) (sp : s.sp = args.sp)
     (state : s.readReg64 .x0 = args.state) (source : s.readReg64 .x1 = args.argument)
-    (len : remaining (label.enter s) = args.count) : HelperTrace base label args events := by
+    (len : blocksInputCount (label.enter s) = args.count)
+    (control : (label.enter s).readReg64 .x2 = args.control) : HelperTrace base label args events := by
   obtain ⟨inside, eq, replay⟩ := body.body
   rw [eq, body.call_event site sp]
   exact .absorb kind ⟨body.pc, (label.stack s).trans sp, (label.statePointer s).trans state,
-    (label.secondArgument s).trans source, fun _ => len, body.link⟩ (by simpa only [kind, len] using replay)
+    (label.secondArgument s).trans source, fun _ => len, fun _ => control, body.link⟩ (by simpa only [kind, len] using replay)
 
 theorem DecodedCallBody.emit_trace {base : Word} {label : CallId} {s out : Arm64.State}
     {events : List InstructionObservation} {args : HelperAddresses base label}
@@ -122,7 +127,8 @@ theorem DecodedCallBody.emit_trace {base : Word} {label : CallId} {s out : Arm64
   obtain ⟨inside, eq, replay⟩ := body.body
   rw [eq, body.call_event site sp]
   exact .emit kind ⟨body.pc, (label.stack s).trans sp, (label.statePointer s).trans state,
-    (label.secondArgument s).trans tag, fun impossible => by simp [kind] at impossible, body.link⟩
+    (label.secondArgument s).trans tag, fun impossible => by simp [kind] at impossible,
+    fun impossible => by simp [kind] at impossible, body.link⟩
     (by simpa only [kind] using replay)
 
 def nextEvent (pc sp : Word) (accesses : List DataAccess := []) : InstructionObservation :=
@@ -142,7 +148,7 @@ structure MacTraceInput where
   count : Nat
   deriving DecidableEq
 
-def MacTraceInput.localSP (a : MacTraceInput) : Word := a.stack - 176#64
+def MacTraceInput.localSP (a : MacTraceInput) : Word := a.stack - 192#64
 def MacTraceInput.payload (a : MacTraceInput) : Word := a.message + BitVec.ofNat 64 a.offset
 def MacTraceInput.fullLength (a : MacTraceInput) : Nat := a.count / 16 * 16
 def MacTraceInput.tailLength (a : MacTraceInput) : Nat := a.count % 16
@@ -158,8 +164,8 @@ def startEvents (a : MacTraceInput) : List InstructionObservation :=
      nextEvent (pc + 48#64) sp, nextEvent (pc + 52#64) sp, nextEvent (pc + 56#64) sp]
 
 def guardEvents (a : MacTraceInput) : List InstructionObservation :=
-  [nextEvent (a.entry + 84#64) a.localSP,
-   ⟨a.entry + 88#64, a.entry + (if a.tailLength = 0 then 160#64 else 92#64), a.localSP, a.localSP, []⟩]
+  [nextEvent (a.entry + 96#64) a.localSP,
+   ⟨a.entry + 100#64, a.entry + (if a.tailLength = 0 then 180#64 else 104#64), a.localSP, a.localSP, []⟩]
 
 def copyIterationEvents (pc sp source target : Word) (n i : Nat) : List InstructionObservation :=
   [nextEvent pc sp [⟨false, source + BitVec.ofNat 64 i, 1⟩],
@@ -176,32 +182,34 @@ def tailSetupEvents (pc sp : Word) : List InstructionObservation :=
 
 def tailMarkerEvents (pc sp buffer : Word) (n : Nat) : List InstructionObservation :=
   [nextEvent pc sp, nextEvent (pc + 4#64) sp [⟨true, buffer + BitVec.ofNat 64 n, 1⟩]] ++
-    emptyEvents (pc + 8#64) sp 4
+    emptyEvents (pc + 8#64) sp 4 ++
+      [nextEvent (pc + 24#64) sp [⟨true, sp + 80#64, 8⟩, ⟨true, sp + 80#64 + 8#64, 8⟩],
+       nextEvent (pc + 28#64) sp]
 
 def tailPreparationAt (pc sp source : Word) (n : Nat) : List InstructionObservation :=
   tailSetupEvents pc sp ++ tailCopyEvents (pc + 20#64) sp source (sp + 64#64) n n ++
     tailMarkerEvents (pc + 40#64) sp (sp + 64#64) n
 
 def tailPreparationEvents (a : MacTraceInput) : List InstructionObservation :=
-  tailPreparationAt (a.entry + 92#64) a.localSP (a.payload + BitVec.ofNat 64 a.fullLength) a.tailLength
+  tailPreparationAt (a.entry + 104#64) a.localSP (a.payload + BitVec.ofNat 64 a.fullLength) a.tailLength
 
 def returnEvents (a : MacTraceInput) : List InstructionObservation :=
   let sp := a.stack - 96#64
   let pc := a.entry
-  [nextEvent (pc + 172#64) a.localSP, ⟨pc + 176#64, pc + 180#64, a.localSP, sp, []⟩] ++
-  frameReturnEvents (pc + 180#64) sp 96#64 a.ret
+  [nextEvent (pc + 192#64) a.localSP, ⟨pc + 196#64, pc + 200#64, a.localSP, sp, []⟩] ++
+  frameReturnEvents (pc + 200#64) sp 96#64 a.ret
 
 def initArgs (base : Word) (a : MacTraceInput) : HelperAddresses base .macInit :=
-  ⟨a.localSP, a.key, a.localSP, 0⟩
+  ⟨a.localSP, a.key, a.localSP, 0, 0#64⟩
 
 def fullArgs (base : Word) (a : MacTraceInput) : HelperAddresses base .macFull :=
-  ⟨a.localSP, a.localSP, a.payload, a.fullLength⟩
+  ⟨a.localSP, a.localSP, a.payload, a.fullLength, a.localSP + 80#64⟩
 
 def tailArgs (base : Word) (a : MacTraceInput) : HelperAddresses base .macTail :=
-  ⟨a.localSP, a.localSP, a.localSP + 64#64, 16⟩
+  ⟨a.localSP, a.localSP, a.localSP + 64#64, 16, a.localSP + 80#64⟩
 
 def emitArgs (base : Word) (a : MacTraceInput) : HelperAddresses base .macEmit :=
-  ⟨a.localSP, a.localSP, a.tag, 0⟩
+  ⟨a.localSP, a.localSP, a.tag, 0, 0#64⟩
 
 def MacTailTrace (base : Word) (a : MacTraceInput) (events : List InstructionObservation) : Prop :=
   if a.tailLength = 0 then events = []
@@ -218,12 +226,17 @@ theorem MacTailTrace.determined {base : Word} {a : MacTraceInput} {x y : List In
     obtain ⟨q, nativeB, rfl⟩ := right
     rw [nativeA.determined nativeB]
 
+def fullPreparationEvents (pc sp : Word) : List InstructionObservation :=
+  emptyEvents pc sp 5 ++
+    [nextEvent (pc + 20#64) sp [⟨true, sp + 80#64, 8⟩, ⟨true, sp + 80#64 + 8#64, 8⟩],
+     nextEvent (pc + 24#64) sp]
+
 structure MacTrace (base : Word) (a : MacTraceInput) (events : List InstructionObservation) : Prop where
   pieces : ∃ init full tail emit,
     HelperTrace base .macInit (initArgs base a) init ∧ HelperTrace base .macFull (fullArgs base a) full ∧
     MacTailTrace base a tail ∧ HelperTrace base .macEmit (emitArgs base a) emit ∧
-    events = startEvents a ++ init ++ emptyEvents (a.entry + 64#64) a.localSP 4 ++ full ++ guardEvents a ++ tail ++
-      emptyEvents (a.entry + 160#64) a.localSP 2 ++ emit ++ returnEvents a
+    events = startEvents a ++ init ++ fullPreparationEvents (a.entry + 64#64) a.localSP ++ full ++ guardEvents a ++ tail ++
+      emptyEvents (a.entry + 180#64) a.localSP 2 ++ emit ++ returnEvents a
 
 theorem MacTrace.determined {base : Word} {a : MacTraceInput} {x y : List InstructionObservation}
     (left : MacTrace base a x) (right : MacTrace base a y) : x = y := by

@@ -72,7 +72,7 @@ def flow (offset : Nat) (op : Op) : Option Flow :=
 
 private def layout := linkedLayout decodeChunk Op.width flow
 
-def chachaBlockOffset : Nat := 0x210
+def chachaBlockOffset : Nat := 0x230
 def chachaXorOffset : Nat := chachaBlockOffset + Crypto.ChaCha20.RISCV64.xorOffset
 
 set_option maxRecDepth 16384 in
@@ -85,17 +85,17 @@ theorem helper_layouts :
 set_option maxRecDepth 16384 in
 set_option maxHeartbeats 16000000 in
 theorem mac_layout :
-    layout macOffset macInstructions [(0x30, initOffset), (0x3e, blocksOffset), (0x7e, blocksOffset), (0x86, emitOffset)]
+    layout macOffset macInstructions [(0x30, initOffset), (0x44, blocksOffset), (0x88, blocksOffset), (0x90, emitOffset)]
       (macSize - 2) = true := by decide +kernel
 
 set_option maxRecDepth 16384 in
 set_option maxHeartbeats 18000000 in
 theorem aead_layouts :
     layout encryptOffset encryptInstructions
-      [(0x48, chachaBlockOffset), (0x50, initOffset), (0x68, chachaXorOffset), (0x7a, blocksOffset), (0x86, blocksOffset), (0x9a, blocksOffset), (0xa2, emitOffset)]
+      [(0x48, chachaBlockOffset), (0x50, initOffset), (0x68, chachaXorOffset), (0x80, blocksOffset), (0x92, blocksOffset), (0xac, blocksOffset), (0xb4, emitOffset)]
       (encryptSize - 2) = true ∧
     layout decryptOffset decryptInstructions
-      [(0x52, chachaBlockOffset), (0x5a, initOffset), (0x72, blocksOffset), (0x7e, blocksOffset), (0x92, blocksOffset), (0x9a, emitOffset), (0xda, chachaXorOffset)]
+      [(0x52, chachaBlockOffset), (0x5a, initOffset), (0x78, blocksOffset), (0x8a, blocksOffset), (0xa4, blocksOffset), (0xac, emitOffset), (0xec, chachaXorOffset)]
       (decryptSize - 2) = true := by decide +kernel
 
 end Crypto.Poly1305.RISCV64

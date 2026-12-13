@@ -14,7 +14,7 @@ open Crypto.Reference (sealedCiphertext)
 
 def cipherArgsOffset : AeadMode → Nat
   | .seal => 0x5f
-  | .openPacket => 0x123
+  | .openPacket => 0x146
 
 def cipherTraceData {base mode} (call : AeadInvocation base mode) : List DataAccess :=
   [readWord (match mode with

@@ -78,7 +78,7 @@ theorem mac_copy_data (s : CPU) :
 
 set_option maxRecDepth 8192 in
 set_option maxHeartbeats 5500000 in
-theorem mac_copy_replay {base : Word} (s : CPU) (n : Nat) (pc : s.pc = routineAddress base .authenticate + 0x56#64)
+theorem mac_copy_replay {base : Word} (s : CPU) (n : Nat) (pc : s.pc = routineAddress base .authenticate + 0x5c#64)
     (code : loaded macInstructions (routineAddress base .authenticate) s)
     (grants : CodeGrants macInstructions (routineAddress base .authenticate) s)
     (index : s.reg 7#5 = 0#64) (nonzero : 0 < macTailCount s) (short : macTailCount s < 16) (fits : n ≤ macTailCount s)
@@ -92,7 +92,7 @@ theorem mac_copy_replay {base : Word} (s : CPU) (n : Nat) (pc : s.pc = routineAd
     obtain ⟨first, front⟩ := ih (by omega)
     let current := execute (macTailCopies n) s
     have copied := mac_copy_prefix s n index nonzero short (by omega) apart
-    have mid : current.pc = routineAddress base .authenticate + 0x56#64 := by
+    have mid : current.pc = routineAddress base .authenticate + 0x5c#64 := by
       rw [copied.pc, if_pos (by omega : n < macTailCount s), pc]
     have data : DataGrants macTailCopy current := by
       apply data_grants_of_events

@@ -33,10 +33,10 @@ def blockFold : List Instr :=
    add .r12 .rax, adc .r14 (.imm 0#64) 4, adc .r10 (.imm 0#64) 4, move .r8 .r12, move .r9 .r14]
 
 theorem block_add_decoded :
-    ((blocksInstructions.drop 29).take 3).mapM decodeChunk = some blockAdd := by decide +kernel
+    ((blocksInstructions.drop 30).take 3).mapM decodeChunk = some blockAdd := by decide +kernel
 
 theorem block_product_decoded :
-    ((blocksInstructions.drop 34).take 35).mapM decodeChunk = some (blockMultiply ++ blockFold) := by decide +kernel
+    ((blocksInstructions.drop 35).take 35).mapM decodeChunk = some (blockMultiply ++ blockFold) := by decide +kernel
 
 private theorem unsigned_product (a b : Word) : Value.mulPair .q a b = mulWords a b := by
   refine Prod.ext ?_ ?_

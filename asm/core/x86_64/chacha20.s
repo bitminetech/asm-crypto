@@ -91,12 +91,16 @@
     mov     CRYPTO_BYTES_OFFSET(%r13), %rsi
     add     %r13, %rsi
     mov     CRYPTO_BYTES_COUNT(%r13), %rdx
-    mov     $1, %ecx
+    mov     %rdx, A_BLOCK+CRYPTO_POLY1305_BLOCKS_COUNT(%rsp)
+    movq    $1, A_BLOCK+CRYPTO_POLY1305_BLOCKS_PAD(%rsp)
+    lea     A_BLOCK(%rsp), %rdx
     call    crypto_poly1305_blocks
     lea     A_POLY(%rsp), %rdi
     mov     A_CT(%rsp), %rsi
     mov     \n, %rdx
-    mov     $1, %ecx
+    mov     %rdx, A_BLOCK+CRYPTO_POLY1305_BLOCKS_COUNT(%rsp)
+    movq    $1, A_BLOCK+CRYPTO_POLY1305_BLOCKS_PAD(%rsp)
+    lea     A_BLOCK(%rsp), %rdx
     call    crypto_poly1305_blocks
     mov     CRYPTO_BYTES_COUNT(%r13), %rax
     mov     %rax, A_LENGTHS(%rsp)
@@ -104,8 +108,9 @@
     mov     %rax, A_LENGTHS+8(%rsp)
     lea     A_POLY(%rsp), %rdi
     lea     A_LENGTHS(%rsp), %rsi
-    mov     $16, %edx
-    mov     $1, %ecx
+    movq    $16, A_BLOCK+CRYPTO_POLY1305_BLOCKS_COUNT(%rsp)
+    movq    $1, A_BLOCK+CRYPTO_POLY1305_BLOCKS_PAD(%rsp)
+    lea     A_BLOCK(%rsp), %rdx
     call    crypto_poly1305_blocks
     lea     A_POLY(%rsp), %rdi
     lea     A_TAG(%rsp), %rsi
@@ -248,6 +253,7 @@ END_FUNCTION crypto_chacha20_aead_decrypt
  * register. A leaf: the rows in xmm0 to xmm3, eax the round count.
  */
 LOCAL_FUNCTION crypto_chacha20_block
+.Lchacha20_block_entry:
     UNWIND_END_PROLOGUE
     movdqu  300f(%rip), %xmm0
     movdqu  (%rdi), %xmm1
@@ -333,7 +339,7 @@ END_FUNCTION crypto_chacha20_xor
  * r12 tag, r13 count. The state at rsp, the last block at rsp + 64.
  */
 FUNCTION crypto_poly1305_mac
-    ENTER   88
+    ENTER   104
     mov     %rdi, %rbx
     mov     CRYPTO_BYTES_OFFSET(%rsi), %rbp
     add     %rsi, %rbp
@@ -346,7 +352,9 @@ FUNCTION crypto_poly1305_mac
     mov     %rbp, %rsi
     mov     %r13, %rdx
     and     $-16, %rdx
-    mov     $1, %ecx
+    mov     %rdx, 80+CRYPTO_POLY1305_BLOCKS_COUNT(%rsp)
+    movq    $1, 80+CRYPTO_POLY1305_BLOCKS_PAD(%rsp)
+    lea     80(%rsp), %rdx
     call    crypto_poly1305_blocks
     mov     %r13, %r14
     and     $15, %r14
@@ -366,13 +374,15 @@ FUNCTION crypto_poly1305_mac
     mov     %rsp, %rdi
     lea     64(%rsp), %rsi
     mov     $16, %edx
-    xor     %ecx, %ecx
+    mov     %rdx, 80+CRYPTO_POLY1305_BLOCKS_COUNT(%rsp)
+    movq    $0, 80+CRYPTO_POLY1305_BLOCKS_PAD(%rsp)
+    lea     80(%rsp), %rdx
     call    crypto_poly1305_blocks
 2:  mov     %rsp, %rdi
     mov     %r12, %rsi
     call    crypto_poly1305_emit
     mov     $CRYPTO_OK, %eax
-    LEAVE   88
+    LEAVE   104
 END_FUNCTION crypto_poly1305_mac
 
 /*
@@ -406,7 +416,7 @@ LOCAL_FUNCTION crypto_poly1305_init
 END_FUNCTION crypto_poly1305_init
 
 /*
- * crypto_poly1305_blocks(state, data, count, pad): h = (h + block + pad *
+ * crypto_poly1305_blocks(state, data, control) -> status: h = (h + block + pad *
  * 2^128) * r mod 2^130 - 5 for each 16-byte block of the count bytes.
  * Zeros pad the last block to 16 bytes (pad16 of RFC 8439 section 2.8).
  * h0 r8, h1 r9, h2 r10, r0 r11, r1 rbx, s1 rbp, rcx bytes left;
@@ -414,8 +424,9 @@ END_FUNCTION crypto_poly1305_init
  */
 LOCAL_FUNCTION crypto_poly1305_blocks
     ENTER   24
+    mov     CRYPTO_POLY1305_BLOCKS_PAD(%rdx), %rcx
     mov     %rcx, 16(%rsp)
-    mov     %rdx, %rcx
+    mov     CRYPTO_POLY1305_BLOCKS_COUNT(%rdx), %rcx
     mov     CRYPTO_POLY1305_H0(%rdi), %r8
     mov     CRYPTO_POLY1305_H1(%rdi), %r9
     mov     CRYPTO_POLY1305_H2(%rdi), %r10
@@ -480,8 +491,17 @@ LOCAL_FUNCTION crypto_poly1305_blocks
 8:  mov     %r8, CRYPTO_POLY1305_H0(%rdi)
     mov     %r9, CRYPTO_POLY1305_H1(%rdi)
     mov     %r10, CRYPTO_POLY1305_H2(%rdi)
+    mov     $CRYPTO_OK, %eax
     LEAVE   24
 END_FUNCTION crypto_poly1305_blocks
+
+/* ---------------------------------------------------------------- Constants */
+
+    /* Keep the ChaCha20 literal at the checked displacement from its block entry. */
+    .org .Lchacha20_block_entry + 0x480
+/* "expand 32-byte k" as 4 little-endian words. */
+300:
+    .long   0x61707865, 0x3320646e, 0x79622d32, 0x6b206574
 
 /*
  * crypto_poly1305_emit(state, tag) -> status: tag = (h mod 2^130 - 5) + s mod 2^128,
@@ -507,10 +527,3 @@ LOCAL_FUNCTION crypto_poly1305_emit
     xor     %rax, %rax                     /* CRYPTO_OK */
     ret
 END_FUNCTION crypto_poly1305_emit
-
-/* ---------------------------------------------------------------- Constants */
-
-    .p2align 4
-/* "expand 32-byte k" as 4 little-endian words. */
-300:
-    .long   0x61707865, 0x3320646e, 0x79622d32, 0x6b206574

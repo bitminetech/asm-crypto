@@ -18,12 +18,12 @@ theorem ReturnedCall.keeps_gpr {base : Word} {id : CallId} {s out : Arm64.State}
     out.readReg64 (.gpr (BitVec.ofNat 5 (18 + i.val))) = s.readReg64 (.gpr (BitVec.ofNat 5 (18 + i.val))) := by
   exact (congrFun call.abi.nonvolatile i).trans (id.gpr s _ other)
 
-theorem frame_untouched (s : Arm64.State) (p : Word) (outside : 192 ≤ (p - (macStackRegion s).base).toNat) :
+theorem frame_untouched (s : Arm64.State) (p : Word) (outside : 208 ≤ (p - (macStackRegion s).base).toNat) :
     (frameMem s 96#64).cells p = s.mem.cells p := by
   unfold frameMem
   rw [save_base]
   apply writeWords_outside
-  rw [Crypto.HMACSHA256.copy_offset_distance _ _ 96 (Nat.le_trans (by decide : 96 ≤ 192) outside)]
+  rw [Crypto.HMACSHA256.copy_offset_distance _ _ 112 (Nat.le_trans (by decide : 112 ≤ 208) outside)]
   omega
 
 private theorem initialized_key {base : Word} (call : MacInvocation base) :

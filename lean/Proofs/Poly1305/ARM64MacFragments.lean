@@ -5,6 +5,7 @@ import Proofs.Poly1305.Composition
 namespace Crypto.Poly1305.ARM64
 
 open Crypto.ARM64.Imported
+open Crypto.HMACSHA256.ARM64 (writeWords)
 
 def macMove (dst src : Arm64.Reg) := Arm64.Instr.logicalShift .W64 .ORR dst .xzr src .LSL 0
 def macAdd (dst lhs rhs : Arm64.Reg) := Arm64.Instr.addSubShift .W64 .ADD dst lhs rhs .LSL 0
@@ -14,9 +15,15 @@ def macHeader : List Arm64.Instr :=
   [macMove .x19 .x0, readWord .x9 .x1 8#64, macAdd .x20 .x1 .x9, readWord .x22 .x1 16#64,
    macMove .x21 .x2, addImm .x1 .sp 0, macMove .x0 .x19]
 
-def macFullArgs : List Arm64.Instr := [addImm .x0 .sp 0, macMove .x1 .x20, macMaskFull .x2, setReg .x3 1]
+def macControl (sp : Word) : Word := sp + 80#64
 
-def macTailGuard : List Arm64.Instr := [.logicalImm .W64 .ANDS .x9 .x22 15#64, .bCond .EQ 72#64]
+def macControlArgs (pad : Arm64.Reg) : List Arm64.Instr :=
+  [addImm .x9 .sp 80, .stp .W64 .x2 pad (.Offset .x9 0#64), macMove .x2 .x9]
+
+def macFullArgs : List Arm64.Instr :=
+  [addImm .x0 .sp 0, macMove .x1 .x20, macMaskFull .x2, setReg .x3 1] ++ macControlArgs .x3
+
+def macTailGuard : List Arm64.Instr := [.logicalImm .W64 .ANDS .x9 .x22 15#64, .bCond .EQ 80#64]
 
 def macTailSetup : List Arm64.Instr :=
   [.stp .W64 .xzr .xzr (.Offset .sp 64#64), macMaskFull .x10, macAdd .x10 .x20 .x10,
@@ -29,18 +36,18 @@ def macTailCopy : List Arm64.Instr :=
 
 def macTailArgs : List Arm64.Instr :=
   [.moveWide .W32 .MOVZ .x12 1 0, .str .B8 .x12 (.RegOffset .x13 .x9 .UXTX 0),
-   addImm .x0 .sp 0, macMove .x1 .x13, setReg .x2 16, setReg .x3 0]
+   addImm .x0 .sp 0, macMove .x1 .x13, setReg .x2 16] ++ macControlArgs .xzr
 
 def macEmitArgs : List Arm64.Instr := [addImm .x0 .sp 0, macMove .x1 .x21]
 
 theorem mac_fragments :
     ((macInstructions.drop 8).take 7).mapM Crypto.Keccak256.ARM64.decodeChunk = some macHeader ∧
-    ((macInstructions.drop 16).take 4).mapM Crypto.Keccak256.ARM64.decodeChunk = some macFullArgs ∧
-    ((macInstructions.drop 21).take 2).mapM Crypto.Keccak256.ARM64.decodeChunk = some macTailGuard ∧
-    ((macInstructions.drop 23).take 5).mapM Crypto.Keccak256.ARM64.decodeChunk = some macTailSetup ∧
-    ((macInstructions.drop 28).take 5).mapM Crypto.Keccak256.ARM64.decodeChunk = some macTailCopy ∧
-    ((macInstructions.drop 33).take 6).mapM Crypto.Keccak256.ARM64.decodeChunk = some macTailArgs ∧
-    ((macInstructions.drop 40).take 2).mapM Crypto.Keccak256.ARM64.decodeChunk = some macEmitArgs := by decide +kernel
+    ((macInstructions.drop 16).take 7).mapM Crypto.Keccak256.ARM64.decodeChunk = some macFullArgs ∧
+    ((macInstructions.drop 24).take 2).mapM Crypto.Keccak256.ARM64.decodeChunk = some macTailGuard ∧
+    ((macInstructions.drop 26).take 5).mapM Crypto.Keccak256.ARM64.decodeChunk = some macTailSetup ∧
+    ((macInstructions.drop 31).take 5).mapM Crypto.Keccak256.ARM64.decodeChunk = some macTailCopy ∧
+    ((macInstructions.drop 36).take 8).mapM Crypto.Keccak256.ARM64.decodeChunk = some macTailArgs ∧
+    ((macInstructions.drop 45).take 2).mapM Crypto.Keccak256.ARM64.decodeChunk = some macEmitArgs := by decide +kernel
 
 private theorem divide_count (n : Word) :
     (n &&& (-16#64)).toNat = n.toNat / 16 * 16 := by
@@ -75,24 +82,33 @@ theorem mac_header_effect (s : Arm64.State)
 
 set_option maxRecDepth 8192 in
 set_option maxHeartbeats 5200000 in
-theorem mac_full_args_effect (s : Arm64.State) :
+theorem mac_full_args_effect (s : Arm64.State)
+    (low : s.mem.canWrite (macControl s.sp) 8 = true)
+    (high : s.mem.canWrite (macControl s.sp + 8#64) 8 = true) :
     let out := runDecoded macFullArgs s
     out.readReg64 .x0 = s.sp ∧ out.readReg64 .x1 = s.readReg64 .x20 ∧
-      (out.readReg64 .x2).toNat = (s.readReg64 .x22).toNat / 16 * 16 ∧ out.readReg64 .x3 = 1#64 ∧
-      out.mem = s.mem ∧ out.sp = s.sp ∧ out.pc = s.pc + 16#64 ∧ out.status = s.status := by
-  have rounded := divide_count (s.readReg64 .x22)
-  simp (config := {decide := true}) [macFullArgs, addImm, macMove, macMaskFull, setReg, runDecoded, Arm64.execInstWithSvc,
-    Arm64.evalLogical, Arm64.execLogicalImm, Arm64.execAddSubImm, Arm64.execMoveWide, Arm64.evalAddSub,
+      out.readReg64 .x2 = macControl s.sp ∧
+      out.mem = writeWords s.mem (macControl s.sp) (fun i => if i = 0 then s.readReg64 .x22 &&& (-16#64) else 1#64) 2 ∧
+      out.sp = s.sp ∧ out.pc = s.pc + 28#64 ∧ out.status = s.status ∧
+      out.readReg64 .x20 = s.readReg64 .x20 ∧ out.readReg64 .x21 = s.readReg64 .x21 ∧
+      out.readReg64 .x22 = s.readReg64 .x22 := by
+  simp only [macControl, BitVec.add_assoc, show (80#64 + 8#64 : Word) = 88#64 by decide] at low high
+  simp (config := {decide := true}) [macFullArgs, macControlArgs, macControl, addImm, macMove, macMaskFull,
+    setReg, writeWords, runDecoded, Arm64.execInstWithSvc, Arm64.evalLogical, Arm64.execLogicalImm,
+    Arm64.execAddSubImm, Arm64.execMoveWide, Arm64.evalAddSub, Arm64.execStp, Arm64.evalAddrMode,
+    Arm64.checkAddrSPAligned, Arm64.AddrMode.baseReg, Arm64.checkRegSPAligned, Arm64.Memory.writeSized,
     Arm64.State.readReg, Arm64.State.writeReg, Arm64.shiftVal, Arm64.shift64, Arm64.Reg.x0,
-    Arm64.Reg.x1, Arm64.Reg.x2, Arm64.Reg.x3, Arm64.Reg.x20, Arm64.Reg.x22, addWithCarry64_add,
-    BitVec.add_assoc]
-  simpa [Arm64.Reg.x22] using rounded
+    Arm64.Reg.x1, Arm64.Reg.x2, Arm64.Reg.x3, Arm64.Reg.x9, Arm64.Reg.x20, Arm64.Reg.x21, Arm64.Reg.x22,
+    addWithCarry64_add, low, high, BitVec.add_assoc]
+
+theorem mac_count_rounded (n : Word) : (n &&& (-16#64)).toNat = n.toNat / 16 * 16 :=
+  divide_count n
 
 set_option maxHeartbeats 4400000 in
 theorem mac_tail_guard_effect (s : Arm64.State) :
     let out := runDecoded macTailGuard s
     let rest := (s.readReg64 .x22).toNat % 16
-    (out.readReg64 .x9).toNat = rest ∧ out.pc = s.pc + (if rest = 0 then 76#64 else 8#64) ∧
+    (out.readReg64 .x9).toNat = rest ∧ out.pc = s.pc + (if rest = 0 then 84#64 else 8#64) ∧
       out.mem = s.mem ∧ out.sp = s.sp ∧ out.status = s.status := by
   have remainder := remaining_count (s.readReg64 .x22)
   have zero : ((s.readReg64 .x22 &&& 15#64) == 0#64) = decide ((s.readReg64 .x22).toNat % 16 = 0) := by

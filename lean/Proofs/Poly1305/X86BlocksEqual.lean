@@ -1,3 +1,4 @@
+import Proofs.Poly1305.BlocksReference
 import Proofs.Poly1305.X86BlocksTrace
 import Proofs.HMACSHA256.BorrowedNative
 
@@ -15,13 +16,14 @@ open Crypto.Keccak256 (byteLength)
 def blocksStateRegion (s : Cpu) : Region := ⟨s.regs.get .rdi, 64⟩
 def blocksAccumulatorRegion (s : Cpu) : Region := ⟨s.regs.get .rdi, 24⟩
 def blocksDataRegion (s : Cpu) : Region := ⟨s.regs.get .rsi, inputCount s⟩
+def blocksControlRegion (s : Cpu) : Region := ⟨s.regs.get .rdx, 16⟩
 def blocksStackRegion (s : Cpu) : Region := ⟨stackFloor s, 72⟩
 def blocksFrameRegion (s : Cpu) : Region := ⟨stackFloor s, 80⟩
 def blocksLinkRegion (s : Cpu) : Region := ⟨s.regs.get .rsp, 8⟩
 def blocksCodeRegion (base : Word) : Region := ⟨base, byteLength blocksInstructions⟩
 
 def blocksScope (base : Word) (s : Cpu) : BorrowScope where
-  shared p := (blocksDataRegion s).Contains p ∨ (blocksLinkRegion s).Contains p ∨ (blocksCodeRegion base).Contains p
+  shared p := (blocksControlRegion s).Contains p ∨ (blocksDataRegion s).Contains p ∨ (blocksLinkRegion s).Contains p ∨ (blocksCodeRegion base).Contains p
   exclusive p := (blocksStateRegion s).Contains p ∨ (blocksStackRegion s).Contains p
 
 structure BlocksInvocation (base : Word) where
@@ -32,23 +34,30 @@ structure BlocksInvocation (base : Word) where
   returnCanonical : canonical (cpu.mem.readSize .q (cpu.regs.get .rsp)) = true
   stackAligned : (cpu.regs.get .rsp).toNat % 16 = 8
   stateAligned : (blocksStateRegion cpu).base.toNat % 8 = 0
+  controlAligned : (blocksControlRegion cpu).base.toNat % 8 = 0
   dataAligned : (blocksDataRegion cpu).base.toNat % 8 = 0
   stateExtent : (blocksStateRegion cpu).Valid
-  dataExtent : (blocksDataRegion cpu).Valid
+  dataCapacity : Nat
+  dataExtentValid : (Region.mk (blocksDataRegion cpu).base dataCapacity).Valid
+  dataFits : (blocksDataRegion cpu).bytes ≤ dataCapacity
+  controlExtent : (blocksControlRegion cpu).Valid
+  linkExtent : (blocksLinkRegion cpu).Valid
   stackExtent : (blocksStackRegion cpu).Valid
   frameExtent : (blocksFrameRegion cpu).Valid
   codeExtent : (blocksCodeRegion base).Valid
   stateData : (blocksStateRegion cpu).Disjoint (blocksDataRegion cpu)
   stateStack : (blocksStateRegion cpu).Disjoint (blocksFrameRegion cpu)
   stateCode : (blocksStateRegion cpu).Disjoint (blocksCodeRegion base)
+  stateControl : (blocksStateRegion cpu).Disjoint (blocksControlRegion cpu)
+  stackControl : (blocksStackRegion cpu).Disjoint (blocksControlRegion cpu)
   stackData : (blocksStackRegion cpu).Disjoint (blocksDataRegion cpu)
   stackCode : (blocksStackRegion cpu).Disjoint (blocksCodeRegion base)
   authority : Authority
-  code : BlocksCode base authority
+  code : ∀ i < byteLength blocksInstructions, canonical (base + BitVec.ofNat 64 i) = true ∧
+    authority.executable (base + BitVec.ofNat 64 i)
   grants : BlocksAuthority authority cpu
-  scopeRights : ScopedAuthority (blocksScope base cpu) authority
   pad : Bool
-  padBit : cpu.regs.get .rcx = BitVec.ofNat 64 pad.toNat
+  padBit : blocksPadWord cpu = BitVec.ofNat 64 pad.toNat
   reduced : stateAccumulator (byteView cpu.mem) (blocksStateRegion cpu).base < 4 * radix ^ 2 + radix
   lowKey : limb cpu 3 = clampLow (limb cpu 3)
   highKey : limb cpu 4 = clampHigh (limb cpu 4)
@@ -56,6 +65,10 @@ structure BlocksInvocation (base : Word) where
 
 def BlocksInvocation.Environment {base : Word} (call : BlocksInvocation base) :=
   Crypto.X86_64.Environment (blocksScope base call.cpu)
+
+private theorem BlocksInvocation.dataExtent {base : Word} (call : BlocksInvocation base) :
+    (blocksDataRegion call.cpu).Valid :=
+  Nat.le_trans (Nat.add_le_add_left call.dataFits _) call.dataExtentValid
 
 private theorem BlocksInvocation.accExtent {base : Word} (call : BlocksInvocation base) :
     (blocksAccumulatorRegion call.cpu).Valid := by
@@ -65,10 +78,10 @@ private theorem BlocksInvocation.accExtent {base : Word} (call : BlocksInvocatio
   omega
 
 private theorem BlocksInvocation.entry {base : Word} (call : BlocksInvocation base) : BlocksEntry call.cpu call.pad := by
-  refine ⟨call.live, ?_, call.returnCanonical, ?_, ?_, ?_, call.padBit, call.reduced, ?_, ?_, ?_, call.keyScale⟩
+  refine ⟨call.live, ?_, call.returnCanonical, ?_, ?_, ?_, ?_, call.padBit, call.reduced, ?_, ?_, ?_, call.keyScale⟩
   · intro i hi
     rw [call.pc]
-    exact (call.code.code i (by simpa [show byteLength blocksInstructions = blocksSize by decide +kernel] using hi)).1
+    exact (call.code i (by simpa [show byteLength blocksInstructions = blocksSize by decide +kernel] using hi)).1
   · intro i hi
     apply caller_outside_delta (blocksStackRegion call.cpu) call.stackExtent
     intro onStack
@@ -93,6 +106,10 @@ private theorem BlocksInvocation.entry {base : Word} (call : BlocksInvocation ba
       rw [savedBase_offset, BitVec.add_assoc, ← BitVec.ofNat_add]
       exact caller_region_contains_offset _ call.frameExtent (24 + i) (by change 24 + i < 80; omega)
     exact call.stateStack _ ⟨inState, inFrame⟩
+  · intro i hi
+    apply caller_outside_delta (blocksStackRegion call.cpu) call.stackExtent
+    intro onStack
+    exact call.stackControl _ ⟨onStack, caller_region_contains_offset _ call.controlExtent i hi⟩
   · rw [call.lowKey]
     exact clampLow_lt _
   · rw [call.highKey]
@@ -130,12 +147,12 @@ private theorem loop_length (n : Nat) : (blockLoop n).length ≤ 160 * n := by
       have rest := ih (n - 16) (by omega)
       omega
 
-def blocksStepBound (s : Cpu) : Nat := 160 * inputCount s + 28
+def blocksStepBound (s : Cpu) : Nat := 160 * inputCount s + 30
 
 theorem blocks_path_length (s : Cpu) : (blocksPath (inputCount s)).length ≤ blocksStepBound s := by
-  have enter : blocksEnter.length = 15 := by decide
+  have enter : blocksEnter.length = 16 := by decide
   have branch : zeroGuard.length = 2 := by decide
-  have finish : blocksFinish.length = 11 := by decide
+  have finish : blocksFinish.length = 12 := by decide
   have loop := loop_length (inputCount s)
   simp only [blocksPath, blocksStepBound, List.length_append, enter, branch, finish]
   omega
@@ -200,9 +217,9 @@ def nativeAccumulator {base : Word} (call : BlocksInvocation base) (out : Cpu) :
   stateAccumulator (byteView out.mem) (blocksStateRegion call.cpu).base
 
 structure BlocksResult {base : Word} (call : BlocksInvocation base) (out : Cpu) : Prop where
-  reference : nativeAccumulator call out % modulus =
-    absorb (packWords (limb call.cpu 3) (limb call.cpu 4)) (nativeAccumulator call call.cpu)
-      (paddedBlocks (messageAt (byteView call.cpu.mem) (blocksDataRegion call.cpu).base (inputCount call.cpu)) call.pad) % modulus
+  reference : BlocksRefines (packWords (limb call.cpu 3) (limb call.cpu 4)) (nativeAccumulator call call.cpu)
+    (messageAt (byteView call.cpu.mem) (blocksDataRegion call.cpu).base (inputCount call.cpu)) call.pad (nativeAccumulator call out)
+  status : out.regs.get .rax = 0#64
   reduced : nativeAccumulator call out < 4 * radix ^ 2 + radix
   returns : out.rip = call.cpu.mem.readSize .q (call.cpu.regs.get .rsp)
   stack : out.regs.get .rsp = call.cpu.regs.get .rsp + 8#64
@@ -211,6 +228,70 @@ structure BlocksResult {base : Word} (call : BlocksInvocation base) (out : Cpu) 
   extra : ExtensionFrame call.cpu out
   unchanged : ∀ p, (blocksScope base call.cpu).protected p → ¬(blocksStackRegion call.cpu).Contains p →
     ¬(blocksAccumulatorRegion call.cpu).Contains p → out.mem.read p = call.cpu.mem.read p
+  zeroAccumulator : inputCount call.cpu = 0 → nativeAccumulator call out = nativeAccumulator call call.cpu
+
+private def BlocksInvocation.authorityView {base : Word} (call : BlocksInvocation base) : Authority where
+  readable p := call.authority.readable p ∧ (blocksScope base call.cpu).protected p
+  writable p := call.authority.writable p ∧ (blocksScope base call.cpu).exclusive p
+  executable p := call.authority.executable p ∧ (blocksCodeRegion base).Contains p
+
+private theorem BlocksInvocation.restrictedCode {base : Word} (call : BlocksInvocation base) :
+    BlocksCode base call.authorityView where
+  code i hi := ⟨(call.code i hi).1, (call.code i hi).2, caller_region_contains_offset _ call.codeExtent i hi⟩
+  separate p fetch write := by
+    rcases write.2 with state | stack
+    · exact call.stateCode p ⟨state, fetch.2⟩
+    · exact call.stackCode p ⟨stack, fetch.2⟩
+
+private theorem BlocksInvocation.restrictedGrants {base : Word} (call : BlocksInvocation base) :
+    BlocksAuthority call.authorityView call.cpu := by
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
+  · intro i hi
+    refine ⟨(call.grants.stackRead i hi).1, (call.grants.stackRead i hi).2, ?_⟩
+    by_cases own : i < 72
+    · exact .inr (.inr (caller_region_contains_offset _ call.stackExtent i own))
+    · rw [show stackFloor call.cpu + BitVec.ofNat 64 i =
+          call.cpu.regs.get .rsp + BitVec.ofNat 64 (i - 72) by
+        calc
+          stackFloor call.cpu + BitVec.ofNat 64 i =
+              stackFloor call.cpu + BitVec.ofNat 64 (72 + (i - 72)) := by
+            rw [show 72 + (i - 72) = i by omega]
+          _ = _ := by
+            rw [BitVec.ofNat_add, ← BitVec.add_assoc, stackFloor, BitVec.sub_add_cancel]]
+      exact .inl (.inr (.inr (.inl (caller_region_contains_offset _ call.linkExtent (i - 72)
+        (by change i - 72 < 8; omega)))))
+  · intro i hi
+    exact ⟨(call.grants.stackWrite i hi).1, (call.grants.stackWrite i hi).2,
+      .inr (caller_region_contains_offset _ call.stackExtent i hi)⟩
+  · intro i hi
+    exact ⟨(call.grants.controlRead i hi).1, (call.grants.controlRead i hi).2,
+      .inl (.inl (caller_region_contains_offset _ call.controlExtent i hi))⟩
+  · intro i hi
+    exact ⟨(call.grants.sourceRead i hi).1, (call.grants.sourceRead i hi).2,
+      .inl (.inr (.inl (caller_region_contains_offset _ call.dataExtent i hi)))⟩
+  · intro i hi
+    exact ⟨(call.grants.stateRead i hi).1, (call.grants.stateRead i hi).2,
+      .inr (.inl (caller_region_contains_offset _ call.stateExtent i (by change i < 64; omega)))⟩
+  · intro i hi
+    exact ⟨(call.grants.stateWrite i hi).1, (call.grants.stateWrite i hi).2,
+      .inl (caller_region_contains_offset _ call.stateExtent i (by change i < 64; omega))⟩
+
+private theorem BlocksInvocation.view_scope {base : Word} (call : BlocksInvocation base) :
+    ScopedAuthority (blocksScope base call.cpu) call.authorityView :=
+  ⟨fun _ h => h.2, fun _ h => h.2, fun _ h => .inl (.inr (.inr (.inr h.2)))⟩
+
+private theorem BlocksInvocation.replay_actual {base : Word} (call : BlocksInvocation base)
+    {s out path events}
+    (run : BlocksReplay base call.authorityView s path events out) :
+    BlocksReplay base call.authority s path events out := by
+  induction run with
+  | nil => exact .nil _
+  | @step s out i tail events data live fetched form observed grants _ ih =>
+    refine .step live fetched form observed ⟨fun p h => ⟨(grants.1 p h).1, (grants.1 p h).2.1⟩, ?_⟩ ih
+    intro a hit p found
+    have all := grants.2 a hit p found
+    cases write : a.write <;> simp only [write, Bool.false_eq_true, if_false, if_true] at all ⊢ <;>
+      exact ⟨all.1, all.2.1⟩
 
 attribute [local irreducible] blocksPath execute
 
@@ -222,11 +303,13 @@ private theorem scheduled_blocks {base : Word} (call : BlocksInvocation base) (e
       ScheduledExecution blocksInstructions base call.authority env 0 call.cpu events out ∧
       events.length ≤ blocksStepBound call.cpu ∧ BlocksResult call out ∧
       ∀ e ∈ events, CallAccess (blocksScope base call.cpu) (ReportedAccess e.1 e.2.1 e.2.2) := by
-  obtain ⟨events, replay⟩ := blocks_replay call.cpu call.pad call.pc call.image call.code call.entry call.grants
+  obtain ⟨events, viewReplay⟩ := blocks_replay call.cpu call.pad call.pc call.image call.restrictedCode call.entry call.restrictedGrants
+  have used := viewReplay.borrowed_accesses call.view_scope
+  have replay := call.replay_actual viewReplay
   have code (i : Nat) (hi : i < byteLength blocksInstructions) :
       (blocksScope base call.cpu).protected (base + BitVec.ofNat 64 i) :=
-    .inl (.inr (.inr (caller_region_contains_offset _ call.codeExtent i hi)))
-  obtain ⟨mem, actual, same⟩ := replay.scheduled env call.scopeRights code 0 call.cpu.mem (KeepsBorrowed.refl _ _)
+    .inl (.inr (.inr (.inr (caller_region_contains_offset _ call.codeExtent i hi))))
+  obtain ⟨mem, actual, same⟩ := replay.scheduled_accesses env used code 0 call.cpu.mem (KeepsBorrowed.refl _ _)
   let final := execute (blocksPath (inputCount call.cpu)) call.cpu
   let out : Cpu := {final with mem := mem}
   have before : {call.cpu with mem := call.cpu.mem} = call.cpu := by cases call.cpu; rfl
@@ -251,9 +334,16 @@ private theorem scheduled_blocks {base : Word} (call : BlocksInvocation base) (e
     rw [zero, word 1 (by decide), word 2 (by decide)]
   have registers := replay.extension
   have extra : ExtensionFrame call.cpu out := ⟨registers.xmm, registers.fs, registers.gs, registers.mmx, registers.mxcsr⟩
+  have zeroAccumulator (empty : inputCount call.cpu = 0) :
+      nativeAccumulator call out = nativeAccumulator call call.cpu := by
+    have exactValue : nativeAccumulator call final =
+        nativeAbsorb (limb call.cpu 3).toNat (limb call.cpu 4).toNat (nativeAccumulator call call.cpu)
+          (messageChunks (messageAt (byteView call.cpu.mem) (call.cpu.regs.get .rsi) (inputCount call.cpu))) call.pad :=
+      serial.exactAccumulator
+    rw [accumulator, exactValue, empty, blocks_native_empty]
   refine ⟨out, events, replay, actual, replay.event_count.trans_le (blocks_path_length _),
-    ⟨by rw [accumulator]; exact serial.reference, by rw [accumulator]; exact serial.reduced, serial.returns,
-      serial.stack, serial.live, serial.saved, extra, ?_⟩, replay.borrowed_accesses call.scopeRights⟩
+    ⟨by rw [accumulator]; exact serial.reference, serial.status, by rw [accumulator]; exact serial.reduced, serial.returns,
+      serial.stack, serial.live, serial.saved, extra, ?_, zeroAccumulator⟩, used⟩
   intro p held outsideStack outsideState
   exact (same p held).trans (serial.frame p (caller_outside_delta _ call.stackExtent p outsideStack)
     (caller_outside_delta _ call.accExtent p outsideState))
@@ -274,7 +364,7 @@ def blocksSpecification : BorrowedNative where
   costed := fun {base} c env _ events out cost =>
     ScheduledExecution blocksInstructions base c.authority env 0 c.cpu events out ∧ cost = events.length
   samePublic a b := SameBlocks a.cpu b.cpu ∧
-    a.cpu.mem.readSize .q (a.cpu.regs.get .rsp) = b.cpu.mem.readSize .q (b.cpu.regs.get .rsp)
+    a.cpu.mem.readSize .q (a.cpu.regs.get .rsp) = b.cpu.mem.readSize .q (b.cpu.regs.get .rsp) ∧ a.pad = b.pad
 
 namespace poly1305_blocks
 

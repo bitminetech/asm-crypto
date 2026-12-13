@@ -25,15 +25,21 @@ def openCipherArgs : List Arm64.Instr :=
   [macMove .x0 .x19, macMove .x1 .x20, setReg .x2 1, macMove .x3 .x25,
    addImm .x4 .x23 24, macMove .x5 .x24]
 
+def aeadControlArgs : List Arm64.Instr :=
+  [addImm .x9 .sp 0, .stp .W64 .x2 .x3 (.Offset .x9 0), macMove .x2 .x9]
+
+def aeadControlMemory (m : Arm64.Memory) (sp count : Word) : Arm64.Memory :=
+  writeWords m sp (fun i => if i = 0 then count else 1#64) 2
+
 def aeadAadArgs : List Arm64.Instr :=
-  [addImm .x0 .sp 64, readWord .x1 .x22 8, macAdd .x1 .x22 .x1, readWord .x2 .x22 16, setReg .x3 1]
+  [addImm .x0 .sp 64, readWord .x1 .x22 8, macAdd .x1 .x22 .x1, readWord .x2 .x22 16, setReg .x3 1] ++ aeadControlArgs
 
 def aeadDataArgs : List Arm64.Instr :=
-  [addImm .x0 .sp 64, macMove .x1 .x25, macMove .x2 .x24, setReg .x3 1]
+  [addImm .x0 .sp 64, macMove .x1 .x25, macMove .x2 .x24, setReg .x3 1] ++ aeadControlArgs
 
 def aeadLengthsArgs : List Arm64.Instr :=
   [readWord .x9 .x22 16, addImm .x10 .sp 128, .stp .W64 .x9 .x24 (.Offset .x10 0),
-   addImm .x0 .sp 64, addImm .x1 .sp 128, setReg .x2 16, setReg .x3 1]
+   addImm .x0 .sp 64, addImm .x1 .sp 128, setReg .x2 16, setReg .x3 1] ++ aeadControlArgs
 
 def aeadEmitArgs : List Arm64.Instr := [addImm .x0 .sp 64, addImm .x1 .sp 144]
 
@@ -57,15 +63,15 @@ theorem aead_fragments_checked :
     checkStraightLine openImage 0x7c openCiphertext = true ∧
     checkStraightLine sealImage 0x94 aeadAadArgs = true ∧
     checkStraightLine openImage 0x84 aeadAadArgs = true ∧
-    checkStraightLine sealImage 0xac aeadDataArgs = true ∧
-    checkStraightLine openImage 0x9c aeadDataArgs = true ∧
-    checkStraightLine sealImage 0xc0 aeadLengthsArgs = true ∧
-    checkStraightLine openImage 0xb0 aeadLengthsArgs = true ∧
-    checkStraightLine sealImage 0xe0 aeadEmitArgs = true ∧
-    checkStraightLine openImage 0xd0 aeadEmitArgs = true ∧
-    checkStraightLine sealImage 0xec sealOutput = true ∧
-    checkStraightLine openImage 0x104 openCipherArgs = true ∧
-    checkStraightLine openImage 0x120 openOutput = true := by decide +kernel
+    checkStraightLine sealImage 0xb8 aeadDataArgs = true ∧
+    checkStraightLine openImage 0xa8 aeadDataArgs = true ∧
+    checkStraightLine sealImage 0xd8 aeadLengthsArgs = true ∧
+    checkStraightLine openImage 0xc8 aeadLengthsArgs = true ∧
+    checkStraightLine sealImage 0x104 aeadEmitArgs = true ∧
+    checkStraightLine openImage 0xf4 aeadEmitArgs = true ∧
+    checkStraightLine sealImage 0x110 sealOutput = true ∧
+    checkStraightLine openImage 0x128 openCipherArgs = true ∧
+    checkStraightLine openImage 0x144 openOutput = true := by decide +kernel
 
 def cipherInputs (s : Arm64.State) (text : Word) : Word := s.mem.read64 (text + 8#64)
 def aeadAadCount (s : Arm64.State) : Word := s.mem.read64 (s.readReg64 .x22 + 16#64)
@@ -130,27 +136,35 @@ theorem open_cipher_args_effect (s : Arm64.State) :
   aead_scalar
 
 set_option maxRecDepth 8192 in
-set_option maxHeartbeats 7500000 in
+set_option maxHeartbeats 9500000 in
 theorem aead_aad_args_effect (s : Arm64.State)
     (offset : s.mem.canRead (s.readReg64 .x22 + 8#64) 8 = true)
-    (count : s.mem.canRead (s.readReg64 .x22 + 16#64) 8 = true) :
+    (count : s.mem.canRead (s.readReg64 .x22 + 16#64) 8 = true)
+    (low : s.mem.canWrite s.sp 8 = true) (high : s.mem.canWrite (s.sp + 8#64) 8 = true) :
     let out := runDecoded aeadAadArgs s
     out.readReg64 .x0 = s.sp + 64#64 ∧ out.readReg64 .x1 = s.readReg64 .x22 + cipherInputs s (s.readReg64 .x22) ∧
-      out.readReg64 .x2 = aeadAadCount s ∧ out.readReg64 .x3 = 1#64 ∧ out.mem = s.mem ∧
-      out.sp = s.sp ∧ out.pc = s.pc + 20#64 ∧ out.status = s.status := by
-  simp only [aeadAadArgs, cipherInputs, aeadAadCount]
+      out.readReg64 .x2 = s.sp ∧ out.mem = aeadControlMemory s.mem s.sp (aeadAadCount s) ∧
+      out.sp = s.sp ∧ out.pc = s.pc + 32#64 ∧ out.status = s.status := by
   have readOffset : s.mem.canRead (s.readReg64 (.gpr 22#5) + 8#64) 8 = true := offset
   have readCount : s.mem.canRead (s.readReg64 (.gpr 22#5) + 16#64) 8 = true := count
+  simp only [aeadAadArgs, aeadControlArgs, cipherInputs, aeadAadCount, aeadControlMemory, writeWords]
   aead_scalar
-  all_goals simp [readOffset, readCount, BitVec.add_assoc]
+  all_goals simp [Arm64.execStp, Arm64.evalAddrMode, Arm64.Memory.writeSized, Arm64.State.readReg,
+    Arm64.State.writeReg, Arm64.Reg.x9, Arm64.Reg.x2, Arm64.Reg.x3, readOffset, readCount, low, high,
+    BitVec.add_assoc]
 
-theorem aead_data_args_effect (s : Arm64.State) :
+set_option maxRecDepth 8192 in
+set_option maxHeartbeats 9500000 in
+theorem aead_data_args_effect (s : Arm64.State)
+    (low : s.mem.canWrite s.sp 8 = true) (high : s.mem.canWrite (s.sp + 8#64) 8 = true) :
     let out := runDecoded aeadDataArgs s
     out.readReg64 .x0 = s.sp + 64#64 ∧ out.readReg64 .x1 = s.readReg64 .x25 ∧
-      out.readReg64 .x2 = s.readReg64 .x24 ∧ out.readReg64 .x3 = 1#64 ∧ out.mem = s.mem ∧
-      out.sp = s.sp ∧ out.pc = s.pc + 16#64 ∧ out.status = s.status := by
-  simp only [aeadDataArgs]
+      out.readReg64 .x2 = s.sp ∧ out.mem = aeadControlMemory s.mem s.sp (s.readReg64 .x24) ∧
+      out.sp = s.sp ∧ out.pc = s.pc + 28#64 ∧ out.status = s.status := by
+  simp only [aeadDataArgs, aeadControlArgs, aeadControlMemory, writeWords]
   aead_scalar
+  all_goals simp [Arm64.execStp, Arm64.evalAddrMode, Arm64.Memory.writeSized, Arm64.State.readReg,
+    Arm64.State.writeReg, Arm64.Reg.x9, Arm64.Reg.x2, Arm64.Reg.x3, low, high, BitVec.add_assoc]
 
 theorem aead_emit_args_effect (s : Arm64.State) :
     let out := runDecoded aeadEmitArgs s
@@ -168,17 +182,19 @@ set_option maxHeartbeats 9000000 in
 theorem aead_lengths_args_effect (s : Arm64.State)
     (count : s.mem.canRead (s.readReg64 .x22 + 16#64) 8 = true)
     (low : s.mem.canWrite (s.sp + 128#64) 8 = true)
-    (high : s.mem.canWrite (s.sp + 136#64) 8 = true) :
+    (high : s.mem.canWrite (s.sp + 136#64) 8 = true)
+    (ctrlLow : s.mem.canWrite s.sp 8 = true) (ctrlHigh : s.mem.canWrite (s.sp + 8#64) 8 = true) :
     let out := runDecoded aeadLengthsArgs s
     out.readReg64 .x0 = s.sp + 64#64 ∧ out.readReg64 .x1 = s.sp + 128#64 ∧
-      out.readReg64 .x2 = 16#64 ∧ out.readReg64 .x3 = 1#64 ∧
-      out.mem = aeadLengthsMemory s ∧ out.sp = s.sp ∧ out.pc = s.pc + 28#64 ∧ out.status = s.status := by
-  simp (config := {decide := true}) [aeadLengthsArgs, aeadLengthsMemory, aeadAadCount, writeWords, runDecoded,
-    readWord, addImm, setReg, Arm64.execInstWithSvc, Arm64.execStp, Arm64.execLdr, Arm64.execMoveWide,
+      out.readReg64 .x2 = s.sp ∧
+      out.mem = aeadControlMemory (aeadLengthsMemory s) s.sp 16#64 ∧ out.sp = s.sp ∧ out.pc = s.pc + 40#64 ∧ out.status = s.status := by
+  simp (config := {decide := true}) [aeadLengthsArgs, aeadControlArgs, aeadControlMemory, aeadLengthsMemory, aeadAadCount, writeWords, runDecoded,
+    readWord, addImm, setReg, macMove, Arm64.execInstWithSvc, Arm64.execStp, Arm64.execLdr, Arm64.execMoveWide,
     Arm64.evalAddSub, Arm64.execAddSubImm, Arm64.evalAddrMode, Arm64.checkAddrSPAligned,
     Arm64.AddrMode.baseReg, Arm64.checkRegSPAligned, Arm64.Memory.readSized, Arm64.Memory.writeSized,
     Arm64.State.readReg, Arm64.State.writeReg, Arm64.Reg.x0, Arm64.Reg.x1, Arm64.Reg.x2, Arm64.Reg.x3,
     Arm64.Reg.x9, Arm64.Reg.x10, Arm64.Reg.x22, Arm64.Reg.x24, addWithCarry64_add, count, low, high,
+    Arm64.evalLogical, Arm64.shiftVal, Arm64.shift64, ctrlLow, ctrlHigh, canWrite_write64,
     BitVec.add_assoc]
 
 def aeadOutputHeader (m : Arm64.Memory) (p size : Word) : Arm64.Memory :=

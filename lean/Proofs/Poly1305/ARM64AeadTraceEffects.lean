@@ -9,12 +9,14 @@ open Crypto.HMACSHA256.ARM64 (decodedEvents decodedEvents_append)
 set_option maxRecDepth 8192 in
 set_option maxHeartbeats 9200000 in
 theorem lengths_arg_events (s : Arm64.State) (count : s.mem.canRead (s.readReg64 .x22 + 16#64) 8 = true)
-    (low : s.mem.canWrite (s.sp + 128#64) 8 = true) (high : s.mem.canWrite (s.sp + 136#64) 8 = true) :
+    (low : s.mem.canWrite (s.sp + 128#64) 8 = true) (high : s.mem.canWrite (s.sp + 136#64) 8 = true)
+    (ctrlLow : s.mem.canWrite s.sp 8 = true) (ctrlHigh : s.mem.canWrite (s.sp + 8#64) 8 = true) :
     decodedEvents aeadLengthsArgs s = stepEvents s.pc s.sp
-      [traceReads (s.readReg64 .x22) [16#64], [], traceWrites s.sp [128#64, 136#64], [], [], [], []] := by
-  simp only [aeadLengthsArgs]
+      [traceReads (s.readReg64 .x22) [16#64], [], traceWrites s.sp [128#64, 136#64], [], [], [], [],
+        [], traceWrites s.sp [0#64, 8#64], []] := by
+  simp only [aeadLengthsArgs, aeadControlArgs]
   trace_aead
-  all_goals simp_all [BitVec.add_assoc]
+  all_goals simp_all [BitVec.add_assoc, canWrite_write64]
 
 set_option maxRecDepth 8192 in
 set_option maxHeartbeats 9200000 in

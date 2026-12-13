@@ -18,7 +18,7 @@ def cipherArgs (mode : AeadMode) : List Op :=
 
 def cipherArgsOffset : AeadMode → Nat
   | .seal => 0x54
-  | .openPacket => 0xcc
+  | .openPacket => 0xde
 
 def cipherTraceRegisters {base mode} (call : AeadInvocation base mode) : List (Reg × Word) :=
   match mode with

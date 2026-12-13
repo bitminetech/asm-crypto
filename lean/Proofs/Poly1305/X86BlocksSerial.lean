@@ -12,7 +12,7 @@ open Crypto.HMACSHA256.X86_64 (restoredState restored_register restored_stack_an
 open Crypto.HMACSHA256.ARM64 (writeWords writeWords_word writeWords_outside)
 open Crypto.ARM64.Imported (address_delta read8_of_cell)
 
-def inputCount (s : Cpu) : Nat := (s.regs.get .rdx).toNat
+def inputCount (s : Cpu) : Nat := (blocksCountWord s).toNat
 
 def blocksPath (n : Nat) : List Instr := blocksEnter ++ blockLoop n ++ zeroGuard ++ blocksFinish
 
@@ -23,7 +23,8 @@ structure BlocksEntry (s : Cpu) (pad : Bool) : Prop where
   stateScratch : ∀ i < 64, 72 ≤ (s.regs.get .rdi + BitVec.ofNat 64 i - stackFloor s).toNat
   sourceScratch : ∀ i < inputCount s, 72 ≤ (s.regs.get .rsi + BitVec.ofNat 64 i - stackFloor s).toNat
   savedState : ∀ i < 56, 24 ≤ (savedBase s + BitVec.ofNat 64 i - s.regs.get .rdi).toNat
-  padBit : s.regs.get .rcx = BitVec.ofNat 64 pad.toNat
+  controlScratch : ∀ i < 16, 72 ≤ (s.regs.get .rdx + BitVec.ofNat 64 i - stackFloor s).toNat
+  padBit : blocksPadWord s = BitVec.ofNat 64 pad.toNat
   reduced : stateAccumulator (byteView s.mem) (s.regs.get .rdi) < 4 * radix ^ 2 + radix
   lowKey : (limb s 3).toNat < 2 ^ 60
   highKey : (limb s 4).toNat < 2 ^ 60
@@ -40,6 +41,7 @@ structure BlocksSerial (before after : Cpu) (pad : Bool) : Prop where
       (paddedBlocks (messageAt (byteView before.mem) (before.regs.get .rsi) (inputCount before)) pad) % modulus
   reduced : stateAccumulator (byteView after.mem) (before.regs.get .rdi) < 4 * radix ^ 2 + radix
   returns : after.rip = before.mem.readSize .q (before.regs.get .rsp)
+  status : after.regs.get .rax = 0#64
   stack : after.regs.get .rsp = before.regs.get .rsp + 8#64
   live : after.ms = none
   saved : ∀ i : Fin 6, after.regs.get (savedReg i) = before.regs.get (savedReg i)
@@ -56,11 +58,11 @@ private theorem link_offset (s : Cpu) : s.regs.get .rsp = savedBase s + 48#64 :=
 attribute [local irreducible] blocksEnter zeroGuard blocksFinish blocksStore restoredState execute
 
 set_option maxRecDepth 8192 in
-set_option maxHeartbeats 10000000 in
+set_option maxHeartbeats 16000000 in
 theorem run_blocks (s : Cpu) (pad : Bool) (entry : BlocksEntry s pad) :
     BlocksSerial s (execute (blocksPath (inputCount s)) s) pad := by
   let start := execute blocksEnter s
-  have initial := enter_blocks s entry.live (fun i hi => entry.stateScratch i (by omega))
+  have initial := enter_blocks s entry.live (fun i hi => entry.stateScratch i (by omega)) entry.controlScratch
   have startCount : remaining start = inputCount s := initial.count
   have startAccumulator : blockAccumulator start = stateAccumulator (byteView s.mem) (s.regs.get .rdi) := by
     unfold blockAccumulator stateAccumulator
@@ -82,13 +84,13 @@ theorem run_blocks (s : Cpu) (pad : Bool) (entry : BlocksEntry s pad) :
   have targets : CycleTargets start := by
     constructor
     · rw [initial.pc]
-      exact entry.codeAddress 45 (by decide)
+      exact entry.codeAddress 49 (by decide)
     · rw [initial.pc, BitVec.add_assoc]
-      exact entry.codeAddress 241 (by decide)
+      exact entry.codeAddress 245 (by decide)
     · rw [initial.pc, BitVec.add_assoc]
-      exact entry.codeAddress 102 (by decide)
+      exact entry.codeAddress 106 (by decide)
     · rw [initial.pc, BitVec.add_assoc]
-      exact entry.codeAddress 79 (by decide)
+      exact entry.codeAddress 83 (by decide)
   let mid := execute (blockLoop (inputCount s)) start
   have loop : LoopResult start mid pad := block_loop start _ pad startCount startRegisters initial.live targets (by
     intro i hi
@@ -133,12 +135,21 @@ theorem run_blocks (s : Cpu) (pad : Bool) (entry : BlocksEntry s pad) :
     omega
   let stored := execute blocksStore ready
   obtain ⟨written, storedRegs, storedLive, _⟩ := blocks_store ready testedLive
-  let out := restoredState stored 24#64 4
+  let out := restoredState (statusSet stored) 24#64 4
   have finished : execute blocksFinish ready = out :=
     finish_blocks ready testedLive (by rw [returnInput]; exact entry.link) disjoint
-  obtain ⟨returnStack, returnPC, outMem⟩ := restored_stack_and_link stored 24#64 4
+  obtain ⟨returnStack, returnPC, outMem⟩ := restored_stack_and_link (statusSet stored) 24#64 4
+  have storedStack : (statusSet stored).regs.get .rsp = ready.regs.get .rsp := by
+    change (stored.regs.set .rax 0#64).get .rsp = _
+    rw [Regs.get_set_ne _ _ _ _ (by decide), storedRegs]
+  have status : out.regs.get .rax = 0#64 := by
+    rw [Crypto.HMACSHA256.X86_64.restored_status]
+    change (stored.regs.set .rax 0#64).get .rax = _
+    exact Regs.get_set_same _ _ _
   have outBytes : byteView out.mem = writeWords (byteView ready.mem) (s.regs.get .rdi) (accumulatorDigit ready) 3 := by
-    rw [outMem, written, state]
+    rw [outMem]
+    change byteView (execute blocksStore ready).mem = _
+    rw [written, state]
   have storedFrame (p : Word) (away : 24 ≤ (p - s.regs.get .rdi).toNat) :
       stored.mem.read p = ready.mem.read p := by
     have same : (byteView stored.mem).cells p = (byteView ready.mem).cells p := by
@@ -172,10 +183,10 @@ theorem run_blocks (s : Cpu) (pad : Bool) (entry : BlocksEntry s pad) :
   rw [blocksPath, execute_append, execute_append, execute_append]
   change BlocksSerial s (execute blocksFinish ready) pad
   rw [finished]
-  refine ⟨exactResult, ?_, by rw [acc]; exact loop.reduced, ?_, ?_, restored_live _ _ _ |>.trans storedLive, ?_, ?_⟩
+  refine ⟨exactResult, ?_, by rw [acc]; exact loop.reduced, ?_, status, ?_, restored_live _ _ _ |>.trans storedLive, ?_, ?_⟩
   · rw [exactResult, nativeBlocks_refines _ _ _ _ _ entry.keyAligned]
     rfl
-  · rw [returnPC, storedRegs, BitVec.add_assoc, show (24#64 + 48#64 : Word) = 72#64 by decide, returnSlot]
+  · rw [returnPC, storedStack, BitVec.add_assoc, show (24#64 + 48#64 : Word) = 72#64 by decide, returnSlot]
     apply Mem.readN_congr
     intro i hi
     change i < 8 at hi
@@ -185,17 +196,18 @@ theorem run_blocks (s : Cpu) (pad : Bool) (entry : BlocksEntry s pad) :
         start.mem.read (s.regs.get .rsp + BitVec.ofNat 64 i) := by
       rw [address]
       exact keepSlot (48 + i) (by omega)
+    change (stored.mem.read _) = _
     rw [preserved]
     apply initial.outside
     rw [← returnSlot, workspace, BitVec.add_assoc, address_delta, BitVec.toNat_add]
     simp only [BitVec.toNat_ofNat]
     omega
-  · rw [returnStack, storedRegs, workspace, stackFloor, BitVec.add_assoc]
+  · rw [returnStack, storedStack, workspace, stackFloor, BitVec.add_assoc]
     exact show s.regs.get .rsp - 72#64 + 80#64 = _ by
       rw [BitVec.sub_eq_add_neg, BitVec.add_assoc]
       rfl
   · intro i
-    rw [show out = restoredState stored 24#64 4 from rfl, restored_register, storedRegs, workspace, ← savedBase_offset]
+    rw [show out = restoredState (statusSet stored) 24#64 4 from rfl, restored_register, storedStack, workspace, ← savedBase_offset]
     trans start.mem.readSize .q (savedBase s + BitVec.ofNat 64 (savedOffset i))
     · apply Mem.readN_congr
       intro j hj
@@ -203,9 +215,9 @@ theorem run_blocks (s : Cpu) (pad : Bool) (entry : BlocksEntry s pad) :
       rw [BitVec.add_assoc, ← BitVec.ofNat_add]
       exact keepSlot _ (by have := i.isLt; omega)
     · rw [initial.memory]
-      change ((enteredStack s).mem.writeSize .q (stackFloor s + 16#64) ((enteredStack s).regs.get .rcx)).readSize
+      change ((enteredStack s).mem.writeSize .q (stackFloor s + 16#64) ((padLoaded (enteredStack s)).regs.get .rcx)).readSize
         .q (savedBase s + BitVec.ofNat 64 (savedOffset i)) = _
-      rw [entered_mem]
+      rw [show (enteredStack s).mem = _ from entered_mem s]
       have before := frame_saved_word .entry s i
       rw [Crypto.HMACSHA256.X86_64.frame_saved_memory] at before
       trans (Crypto.HMACSHA256.X86_64.pushedMemory s 6).readSize .q (savedBase s + BitVec.ofNat 64 (savedOffset i))
@@ -221,7 +233,9 @@ theorem run_blocks (s : Cpu) (pad : Bool) (entry : BlocksEntry s pad) :
         omega
       · exact before
   · intro p outsideScratch outsideState
-    rw [outMem, storedFrame p outsideState]
+    rw [outMem]
+    change stored.mem.read p = _
+    rw [storedFrame p outsideState]
     exact (preStoreFrame p (Nat.le_trans (by decide) outsideScratch)).trans (initial.outside p outsideScratch)
 
 end Crypto.Poly1305.X86_64

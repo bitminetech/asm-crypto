@@ -25,7 +25,7 @@ theorem tail_buffer_base (s : Arm64.State) : macTailBuffer s = (macStackRegion s
   rw [macTailBuffer, workspace_base, BitVec.add_assoc]
   rfl
 
-theorem mac_tail_guard_checked : checkStraightLine macImage 84 macTailGuard = true := by decide +kernel
+theorem mac_tail_guard_checked : checkStraightLine macImage 96 macTailGuard = true := by decide +kernel
 
 private theorem guard_public_registers (s : Arm64.State) :
     let out := runDecoded macTailGuard s
@@ -50,7 +50,7 @@ private theorem mac_tail_input {base : Word} (call : MacInvocation base) (s : Ar
   rw [Nat.mod_eq_of_lt fit, Nat.mod_eq_of_lt (Nat.lt_of_le_of_lt (Nat.div_mul_le_self _ _) fit)]
 
 structure MacAbsorbed (base : Word) (call : MacInvocation base) (u : Arm64.State) : Prop where
-  pc : u.pc = LinkedRoutine.authenticate.address base + 160#64
+  pc : u.pc = LinkedRoutine.authenticate.address base + 180#64
   running : u.status = .Running
   sp : u.sp = macWorkspace call.cpu
   tag : u.readReg64 .x21 = (macTagRegion call.cpu).base
@@ -58,7 +58,7 @@ structure MacAbsorbed (base : Word) (call : MacInvocation base) (u : Arm64.State
     macAccumulator (macLow call) (macHigh call) call.message.bytes
   reduced : stateAccumulator u.mem (macWorkspace call.cpu) < 4 * radix ^ 2 + radix
   frame : ∀ p, 16 ≤ (p - (macStackRegion call.cpu).base).toNat → 24 ≤ (p - macWorkspace call.cpu).toNat →
-    16 ≤ (p - macTailBuffer call.cpu).toNat → u.mem.cells p = (macInitialMemory call).cells p
+    32 ≤ (p - macTailBuffer call.cpu).toNat → u.mem.cells p = (macFullMemory call).cells p
 
 private theorem mac_guarded_accumulator {base : Word} (call : MacInvocation base) (s : Arm64.State)
     (facts : MacFullResult base call s) (taken : (macRemainder call).size = 0) :
@@ -75,7 +75,7 @@ theorem mac_absorb_all {base : Word} (call : MacInvocation base) :
       events.length ≤ 1600 + 90 * macFullLength call.message.bytes.size ∧ MacAbsorbed base call out ∧
       ∃ init full tail, HelperTrace base .macInit (initArgs base call.traceInput) init ∧
         HelperTrace base .macFull (fullArgs base call.traceInput) full ∧ MacTailTrace base call.traceInput tail ∧
-        events = startEvents call.traceInput ++ init ++ emptyEvents (call.traceInput.entry + 64#64) call.traceInput.localSP 4 ++
+        events = startEvents call.traceInput ++ init ++ fullPreparationEvents (call.traceInput.entry + 64#64) call.traceInput.localSP ++
           full ++ guardEvents call.traceInput ++ tail := by
   obtain ⟨full, first, run, cost, state, initEvents, fullEvents, initTrace, fullTrace, firstTrace⟩ := mac_absorb_full call
   let ready := runDecoded macTailGuard full
@@ -98,7 +98,7 @@ theorem mac_absorb_all {base : Word} (call : MacInvocation base) :
     rw [mac_remainder_size call] at nextPC
     exact nextPC
   by_cases empty : rest = 0
-  · have atEmit : ready.pc = LinkedRoutine.authenticate.address base + 160#64 := by
+  · have atEmit : ready.pc = LinkedRoutine.authenticate.address base + 180#64 := by
       rw [nextPC, if_pos empty, state.pc, BitVec.add_assoc]
       rfl
     refine ⟨ready, first ++ branch, start, ?_,
@@ -120,7 +120,7 @@ theorem mac_absorb_all {base : Word} (call : MacInvocation base) :
       · rw [firstTrace, guardTrace, List.append_nil]
   have remainder : rest = call.message.bytes.size % 16 := mac_remainder_size call
   have tailShort : rest < 16 := by rw [remainder]; omega
-  have tailPC : ready.pc = LinkedRoutine.authenticate.address base + 92#64 := by
+  have tailPC : ready.pc = LinkedRoutine.authenticate.address base + 104#64 := by
     rw [nextPC, if_neg empty, state.pc, BitVec.add_assoc]
     rfl
   have tailBytes : macTailCount ready = rest := tailCount
@@ -135,10 +135,10 @@ theorem mac_absorb_all {base : Word} (call : MacInvocation base) :
       ready.mem.cells (tailInput ready + BitVec.ofNat 64 i) =
         (macInitialMemory call).cells (tailInput ready + BitVec.ofNat 64 i) := by
     rw [memory]
-    have outside : 192 ≤ (tailInput ready + BitVec.ofNat 64 i - (macStackRegion call.cpu).base).toNat := by
+    have outside : 208 ≤ (tailInput ready + BitVec.ofNat 64 i - (macStackRegion call.cpu).base).toNat := by
       rw [inputAddr, BitVec.add_assoc, ← BitVec.ofNat_add]
       exact call.payload_away _ (tailIndex i hi)
-    apply state.frame _ (by omega)
+    refine (state.frame _ (by omega) ?_).trans (macFull_frame call _ outside)
     rw [workspace_base, copy_offset_distance _ _ 16 (by omega)]
     omega
   have tailMessage : messageAt ready.mem (tailInput ready) (macTailCount ready) = macRemainder call := by
@@ -156,7 +156,7 @@ theorem mac_absorb_all {base : Word} (call : MacInvocation base) :
     have := stack_floor_aligned call
     omega
   have grant : MacTailEntry ready := by
-    refine ⟨?_, tailBytes ▸ tailShort, ?_, ?_, ?_, ?_, ?_, ?_⟩
+    refine ⟨?_, tailBytes ▸ tailShort, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
     · unfold Arm64.State.spAligned
       rw [tailStack, stack_mask _ stackAligned]
       rfl
@@ -176,9 +176,15 @@ theorem mac_absorb_all {base : Word} (call : MacInvocation base) :
     · intro i hi
       rw [start.keeps_write, buffer, tail_buffer_base, BitVec.add_assoc, ← BitVec.ofNat_add]
       exact call.stack_canWrite (80 + i) 1 (by omega)
+    · rw [start.keeps_write, tailStack, ← show macFullControl call = macControl (macWorkspace call.cpu) from rfl,
+        mac_control_base]
+      exact call.stack_canWrite 96 8 (by decide)
+    · rw [start.keeps_write, tailStack, ← show macFullControl call = macControl (macWorkspace call.cpu) from rfl,
+        mac_control_base, BitVec.add_assoc]
+      exact call.stack_canWrite 104 8 (by decide)
     · intro i inside
       rw [tailBytes] at inside
-      have away : 192 ≤ (tailInput ready + BitVec.ofNat 64 i - (macStackRegion call.cpu).base).toNat := by
+      have away : 208 ≤ (tailInput ready + BitVec.ofNat 64 i - (macStackRegion call.cpu).base).toNat := by
         rw [inputAddr, BitVec.add_assoc, ← BitVec.ofNat_add]
         exact call.payload_away _ (tailIndex i inside)
       rw [buffer, tail_buffer_base, copy_offset_distance _ _ 80 (by omega)]
@@ -197,13 +203,20 @@ theorem mac_absorb_all {base : Word} (call : MacInvocation base) :
     rfl
   have statePtr := (label.statePointer prepared).trans (facts.state.trans tailStack)
   have sourcePtr := (label.secondArgument prepared).trans (facts.pointer.trans buffer)
-  have callCount : remaining called = 16 := by
-    unfold remaining
-    rw [label.gpr prepared 2#5 (by decide), facts.length]
+  have controlPtr : called.readReg64 .x2 = macFullControl call := by
+    rw [label.gpr prepared 2#5 (by decide), facts.control, tailStack]
     rfl
-  have marker : called.readReg64 .x3 = BitVec.ofNat 64 false.toNat :=
-    (label.gpr prepared 3#5 (by decide)).trans facts.padding
-  have atCall : prepared.pc = LinkedRoutine.authenticate.address base + 156#64 := by
+  have callCount : blocksInputCount called = 16 := by
+    unfold blocksInputCount blocksCountWord
+    rw [label.gpr prepared 2#5 (by decide), label.memory]
+    change (blocksCountWord prepared).toNat = _
+    rw [facts.length]
+    rfl
+  have marker : blocksPadWord called = BitVec.ofNat 64 false.toNat := by
+    unfold blocksPadWord
+    rw [label.gpr prepared 2#5 (by decide), label.memory]
+    exact facts.padding
+  have atCall : prepared.pc = LinkedRoutine.authenticate.address base + 176#64 := by
     rw [facts.pc, tailPC, BitVec.add_assoc]
     rfl
   have afterWord (i : Nat) (hi : i < 8) :
@@ -219,7 +232,8 @@ theorem mac_absorb_all {base : Word} (call : MacInvocation base) :
         (macWorkspace call.cpu + 64#64)) = BitVec.ofNat 64 (8 * i + j.val) - 64#64 := sub_common_base _ _ _
     rw [delta, BitVec.toNat_sub]
     rw [BitVec.toNat_ofNat, BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega : 8 * i + j.val < 2 ^ 64)]
-    change 16 ≤ (2 ^ 64 - 64 + (8 * i + j.val)) % 2 ^ 64
+    change 32 ≤ (2 ^ 64 - 64 + (8 * i + j.val)) % 2 ^ 64
+    rw [Nat.mod_eq_of_lt (by omega)]
     omega
   have acc : stateAccumulator called.mem (called.readReg64 .x0) = stateAccumulator full.mem (macWorkspace call.cpu) := by
     unfold stateAccumulator
@@ -235,14 +249,14 @@ theorem mac_absorb_all {base : Word} (call : MacInvocation base) :
     intro j
     rw [BitVec.add_assoc, ← BitVec.ofNat_add]
     have jBound := j.isLt
-    apply state.frame
+    refine (state.frame _ ?_ ?_).trans (macFull_workspace_frame call _ (by omega))
     · rw [workspace_base, BitVec.add_assoc, ← BitVec.ofNat_add, address_delta, BitVec.toNat_ofNat,
         Nat.mod_eq_of_lt (by omega)]
       omega
     · rw [address_delta, BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega)]
       omega
   have entry : BlocksEntry called false := by
-    refine ⟨⟨?_, ?_, ?_⟩, marker, by rw [acc]; exact state.reduced,
+    refine ⟨⟨?_, ?_, ?_, ?_, ?_⟩, marker, by rw [acc]; exact state.reduced,
       ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
     · intro i hi
       rw [label.memory, statePtr, workspace_base, BitVec.add_assoc, ← BitVec.ofNat_add]
@@ -250,6 +264,10 @@ theorem mac_absorb_all {base : Word} (call : MacInvocation base) :
     · intro i hi
       rw [label.memory, statePtr, workspace_base, BitVec.add_assoc, ← BitVec.ofNat_add, beforeCall.keeps_write]
       exact call.stack_canWrite _ _ (by omega)
+    · rw [label.memory, controlPtr, mac_control_base]
+      exact beforeCall.keeps_read _ _ (call.stack_canRead 96 8 (by decide))
+    · rw [label.memory, controlPtr, mac_control_base, BitVec.add_assoc]
+      exact beforeCall.keeps_read _ _ (call.stack_canRead 104 8 (by decide))
     · change (stackFloor called).toNat % 16 = 0
       rw [scratch]; exact stack_floor_aligned call
     · rw [keyWord 3 (by decide) (by decide)]; exact clampLow_lt _
@@ -280,7 +298,7 @@ theorem mac_absorb_all {base : Word} (call : MacInvocation base) :
     beforeCall.keeps_code _ (call.code .authenticate (by simp [macRoutines])),
     beforeCall.keeps_code _ (call.code .absorb (by simp [macRoutines]))⟩
   obtain ⟨out, last, tailRun, tailCost, result, body⟩ := blocks_call label prepared site rfl false entry
-  have tailData : messageAt called.mem (called.readReg64 .x1) (remaining called) = macTail (macRemainder call) := by
+  have tailData : messageAt called.mem (called.readReg64 .x1) (blocksInputCount called) = macTail (macRemainder call) := by
     rw [label.memory, label.secondArgument, facts.pointer, callCount, facts.buffer, tailMessage]
   have actual := result.exactAccumulator
   change stateAccumulator out.mem (called.readReg64 .x0) = _ at actual
@@ -297,7 +315,7 @@ theorem mac_absorb_all {base : Word} (call : MacInvocation base) :
       (tailRun.keeps_gpr ⟨3, by decide⟩ (by decide)).trans (facts.tag.trans tailTag),
       finalAcc, ?_, ?_⟩, ?_⟩
   · rw [List.length_append, List.length_append, List.length_append, branchLen, prepCost, tailBytes]
-    change last.length ≤ 90 * remaining called + 12 at tailCost
+    change last.length ≤ 90 * blocksInputCount called + 13 at tailCost
     rw [callCount] at tailCost
     omega
   · exact statePtr ▸ result.reduced
@@ -307,7 +325,7 @@ theorem mac_absorb_all {base : Word} (call : MacInvocation base) :
     exact state.frame p outsideScratch outsideState
   · have helper : HelperTrace base .macTail (tailArgs base call.traceInput) last :=
       body.blocks_trace site rfl (facts.sp.trans tailStack) (facts.state.trans tailStack)
-        (facts.pointer.trans buffer) callCount
+        (facts.pointer.trans buffer) callCount controlPtr
     have preparedTrace : second = tailPreparationEvents call.traceInput := by
       rw [prepTrace, tailPC, tailStack, inputAddr, tailBytes, remainder]
       rfl

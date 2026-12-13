@@ -29,13 +29,13 @@ CONSTANTS_OFFSET = 0x480  # From the x86-64 block entry to the 16-byte constant.
 # Whole-object pins include text and metadata relocation records. The RV64
 # instruction bytes below come from the fully relaxed linked ELF.
 OBJECTS = {
-    "linux-arm64": (0x40, "63538f3230ac12ee4dde2ff1ef3f2addd2736eb4be8341ddf6034c082fbb4114"),
-    "linux-x86_64": (0x40, "339df93305b8e6738addc25e1fe0e836945c16e88d22f093c25d7c2f71752491"),
-    "linux-riscv64": (0x40, "d5138d4ab0c9941c0c0c290477bcfe365ab3c288b5c22f982e3784820a94cd50"),
-    "windows-arm64": (0xDC, "840f16b984b80a48ce15988fe4c371aaf426d32cdd92aebe48b65205d927d161"),
-    "windows-x86_64": (0xDC, "12d4adf1f22e355579417f2ca90c9b01e3eec1e2e3140e6e1ffb9a56c62470e7"),
-    "macos-arm64": (472, "ee1534cd7897abf9693905ce648b0d13a1d08e40b2744e31bf6bb46daff89c93"),
-    "macos-x86_64": (472, "43e3b6918d303ef45ee44de8f7011597e57c6cdee7ad6f92c183b414e345a6c1"),
+    "linux-arm64": (0x40, "8f3b6653a3e60724262a9532a97905e0046a8ca134d820b56810b10acb54aa8f"),
+    "linux-x86_64": (0x40, "333e06a5b3721352666b8888278c0b6d33361c136144bad2c231b35f5151da82"),
+    "linux-riscv64": (0x40, "fdb2c27aed461a05ea0aedbcb0bceabeb86bf45c6eb1417044518153e64a22d8"),
+    "windows-arm64": (0xDC, "a33d256c0d2e3ed53f732a95579c28c5c49934b4e4f4428ed362c33755499fd4"),
+    "windows-x86_64": (0xDC, "1e798426b231549a56fb1f57cd65f5c684429620e325089c12c834654e71181a"),
+    "macos-arm64": (472, "1a2ca7207d5550c97db4f4b974812abca31da296cb2746ec7d7e3cd3464f9080"),
+    "macos-x86_64": (472, "0765b7de000b70a502185f6cde6e7a9ac1e73cd524dac72ccee6906f106741c2"),
 }
 
 
@@ -103,18 +103,18 @@ def resolved_object_text(target, obj, text_offset):
 
     if target == "windows-arm64":
         # IMAGE_REL_ARM64_BRANCH26 from xor's BL to the local block symbol.
-        site, symbol = 0x57C, 0x290
+        site, symbol = 0x5CC, 0x2E0
         instruction, = struct.unpack_from("<I", text, site)
         require(instruction == 0x94000000, "unexpected ARM64 BL addend")
         displacement = (symbol - site) // 4
         struct.pack_into("<I", text, site, instruction | (displacement & ((1 << 26) - 1)))
     if target in ("windows-x86_64", "macos-x86_64"):
-        rel32(0x472, 0x2C0)
+        rel32(0x4B2, 0x300)
     if target == "macos-x86_64":
-        # X86_64_RELOC_SIGNED uses the local Poly1305 emit symbol plus 0x40.
+        # X86_64_RELOC_SIGNED uses the local Poly1305 blocks symbol plus 0x140.
         # Both references land at the unchanged 16-byte ChaCha20 constant.
-        rel32(0x2C4, 0x700)
-        rel32(0x3EF, 0x700)
+        rel32(0x304, 0x640)
+        rel32(0x42F, 0x640)
     return text
 
 
@@ -141,7 +141,7 @@ def check(build, nm, root):
         base = image["block"][0]
         if isa != "riscv64":
             linked_text = resolved_object_text(target, obj, text_offset)
-            entry = 0x290 if isa == "arm64" else 0x2C0
+            entry = 0x2E0 if isa == "arm64" else 0x300
             for name, (address, data) in image.items():
                 offset = entry + address - base
                 require(chunk(linked_text, offset, len(data)) == data,

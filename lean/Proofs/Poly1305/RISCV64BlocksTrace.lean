@@ -94,18 +94,29 @@ private theorem public_loop (n : Nat) (s t : CPU) (same : PublicFlow blockPublic
       rw [blockLoop, if_neg empty]
       exact one.append (ih (n - 16) (by omega) _ _ one.2)
 
-theorem blocks_public {s t : CPU} {base : Word} {left right : List (List Access)}
-    (same : PublicFlow blockPublic s t)
-    (a : BlocksReplay base s (blocksPath (remaining s)) left (execute (blocksPath (remaining s)) s))
-    (b : BlocksReplay base t (blocksPath (remaining t)) right (execute (blocksPath (remaining t)) t)) :
+theorem blocks_public {s t : CPU} {base : Word} {left right : List (List Access)} {p q : Bool}
+    (entryS : BlocksEntry s p) (entryT : BlocksEntry t q)
+    (same : PublicFlow blockPublic s t) (controls : blocksCountWord s = blocksCountWord t)
+    (a : BlocksReplay base s (blocksPath (blocksInputCount s)) left (execute (blocksPath (blocksInputCount s)) s))
+    (b : BlocksReplay base t (blocksPath (blocksInputCount t)) right (execute (blocksPath (blocksInputCount t)) t)) :
     left = right := by
-  have size : remaining s = remaining t := congrArg BitVec.toNat (same.regs 12#5 (by simp [blockPublic]))
+  have size : blocksInputCount s = blocksInputCount t := congrArg BitVec.toNat controls
   rw [a.observations_eq, b.observations_eq, ← size]
-  let n := remaining s
-  have front := flow_fragment (ops := blocksEnter) (after := blockPublic) (by decide +kernel) same
+  let n := blocksInputCount s
+  let frontRegs := blockPublic.filter (· != 12#5)
+  have initial := flow_fragment (ops := blocksEnter) (after := frontRegs) (by decide +kernel) same
+  obtain ⟨_, _, _, _, _, _, _, _, countS, _, _, _, _⟩ := enter_blocks s entryS.apart
+  obtain ⟨_, _, _, _, _, _, _, _, countT, _, _, _, _⟩ := enter_blocks t entryT.apart
+  have front : TraceFlow blocksEnter s t blockPublic := by
+    exact ⟨initial.1, initial.2.pc, fun r hr => by
+      by_cases ctrl : r = 12#5
+      · subst r
+        exact countS.trans (controls.trans countT.symm)
+      · apply initial.2.regs
+        exact List.mem_filter.mpr ⟨hr, by simp [ctrl]⟩⟩
   have main := public_loop n _ _ front.2
   have preFinish := front.append main
-  have endFlow := flow_fragment (ops := blocksLeave) (after := blockPublic) (by decide +kernel) preFinish.2
+  have endFlow := flow_fragment (ops := blocksLeave) (after := []) (by decide +kernel) preFinish.2
   exact (preFinish.append endFlow).1
 
 end Crypto.Poly1305.RISCV64

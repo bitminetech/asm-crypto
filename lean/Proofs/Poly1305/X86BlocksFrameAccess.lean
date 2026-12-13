@@ -73,26 +73,30 @@ def entryReads (p : Word) : List DataAccess :=
 set_option maxRecDepth 8192 in
 set_option maxHeartbeats 5900000 in
 private theorem entry_reads (s : Cpu) (live : s.ms = none) :
-    dataEvents entryMoves s = some (entryReads (s.regs.get .rdi)) := by
+    dataEvents entryMoves s = some (readWord (s.regs.get .rdx) :: entryReads (s.regs.get .rdi)) := by
   simp (config := {decide := true}) [entryMoves, dataEvents, entryReads, localAccesses, Crypto.HMACSHA256.X86_64.localAccesses,
     Crypto.X86_64.dataAccesses, operandAccess, readWord, step_mov, live, Cpu.readOperand, Cpu.writeOperand, Cpu.getReg,
-    Cpu.setReg, Cpu.setRip, Cpu.readMem, Value.writeView_q, stateOperand, fromReg, Ea.addr, Ea.offset,
+    Cpu.setReg, Cpu.setRip, Cpu.readMem, Value.writeView_q, stateOperand, controlOperand, fromReg, Ea.addr, Ea.offset,
     Size.bytes, Regs.get_set_ne, BitVec.add_comm]
 
 theorem enter_observations (s : Cpu) (live : s.ms = none) :
     dataEvents blocksEnter s = some
-      (pushData saveSlots (s.regs.get .rsp) ++ writeWord (stackFloor s + 16#64) :: entryReads (s.regs.get .rdi)) := by
+      (pushData saveSlots (s.regs.get .rsp) ++ readWord (s.regs.get .rdx + 8#64) ::
+        writeWord (stackFloor s + 16#64) :: readWord (s.regs.get .rdx) :: entryReads (s.regs.get .rdi)) := by
   rw [blocks_enter_partition, dataEvents_append, save_observations s live, run_save_and_reserve s live]
   have entered := (entered_live s).trans live
-  have padAccess : localAccesses (enteredStack s) padStore = some [writeWord (stackFloor s + 16#64)] := by
-    simp [padStore, localAccesses, Crypto.HMACSHA256.X86_64.localAccesses, Crypto.X86_64.dataAccesses,
-      operandAccess, fromReg, Ea.addr, Ea.offset, Size.bytes, writeWord, enteredStack, BitVec.add_comm]
-  rw [dataEvents, padAccess, store_pad_step _ entered]
-  have ready : (padStored (enteredStack s)).ms = none := entered
-  have pointer : (padStored (enteredStack s)).regs.get .rdi = s.regs.get .rdi :=
-    entered_reg s .rdi (by decide)
-  rw [entry_reads _ ready, pointer]
-  rfl
+  have padRead : localAccesses (enteredStack s) loadPad = some [readWord (s.regs.get .rdx + 8#64)] := by
+    simp [loadPad, controlOperand, localAccesses, Crypto.HMACSHA256.X86_64.localAccesses,
+      Crypto.X86_64.dataAccesses, operandAccess, fromReg, Ea.addr, Ea.offset, Size.bytes, readWord,
+      entered_reg s .rdx (by decide), BitVec.add_comm]
+  rw [dataEvents, padRead, load_pad_step _ entered]
+  have padAccess : localAccesses (padLoaded (enteredStack s)) padStore = some [writeWord (stackFloor s + 16#64)] := by
+    simp (config := {decide := true}) [padStore, localAccesses, Crypto.HMACSHA256.X86_64.localAccesses,
+      Crypto.X86_64.dataAccesses, operandAccess, fromReg, Ea.addr, Ea.offset, Size.bytes, writeWord,
+      padLoaded, enteredStack, Regs.get_set_ne, BitVec.add_comm]
+  rw [dataEvents, padAccess, store_pad_step (padLoaded (enteredStack s)) entered]
+  rw [entry_reads (padStored (padLoaded (enteredStack s))) entered]
+  simp (config := {decide := true}) [padStored, padLoaded, Regs.get_set_ne, entered_reg]
 
 set_option maxRecDepth 8192 in
 set_option maxHeartbeats 4900000 in
@@ -107,6 +111,11 @@ theorem finish_observations (s : Cpu) (live : s.ms = none) :
     dataEvents blocksFinish s = some ([writeWord (s.regs.get .rdi), writeWord (s.regs.get .rdi + 8#64),
       writeWord (s.regs.get .rdi + 16#64)] ++ popData returnSlots (s.regs.get .rsp + 24#64)) := by
   obtain ⟨_, registers, running, _⟩ := blocks_store s live
-  simp [blocksFinish, dataEvents_append, stores_observations s live, return_observations _ _ _ running, registers]
+  rw [blocksFinish, dataEvents_append, stores_observations s live]
+  change _ = _
+  rw [dataEvents, blocks_status_step _ running,
+    return_observations (statusSet (execute blocksStore s)) _ _ running]
+  simp (config := {decide := true}) [blocksStatus, localAccesses, Crypto.HMACSHA256.X86_64.localAccesses,
+    Crypto.X86_64.dataAccesses, operandAccess, statusSet, registers, Regs.get_set_ne]
 
 end Crypto.Poly1305.X86_64

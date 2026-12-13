@@ -111,12 +111,12 @@ theorem AeadDataTrace.public {base mode a b x y} (h : @SameAeadPublic base mode 
 
 theorem AeadLengthsTrace.public {base mode a b x y} (h : @SameAeadPublic base mode a b)
     (left : AeadLengthsTrace a x) (right : AeadLengthsTrace b y) : x = y := by
-  obtain ⟨s, one, e, pcS, spS, addrS, readS, loS, hiS, left⟩ := left.trace
-  obtain ⟨t, two, f, pcT, spT, addrT, readT, loT, hiT, right⟩ := right.trace
+  obtain ⟨s, one, e, pcS, spS, addrS, readS, loS, hiS, clS, chS, left⟩ := left.trace
+  obtain ⟨t, two, f, pcT, spT, addrT, readT, loT, hiT, clT, chT, right⟩ := right.trace
   have tail : one = two := by
     simp only [aeadStatePtr, lengthBlockAddr, h.workspace] at left
     exact left.determined right
-  rw [e, f, lengths_arg_events s readS loS hiS, lengths_arg_events t readT loT hiT,
+  rw [e, f, lengths_arg_events s readS loS hiS clS chS, lengths_arg_events t readT loT hiT clT chT,
     pcS, pcT, spS, spT, addrS, addrT, h.workspace, h.aad, tail]
 
 theorem AeadEmitTrace.public {base mode a b x y} (h : @SameAeadPublic base mode a b)

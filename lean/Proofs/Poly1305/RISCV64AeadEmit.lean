@@ -11,8 +11,8 @@ def emitLabel : AeadMode → CallLabel
   | .openPacket => .openEmit
 
 def emitArgsOffset : AeadMode → Nat
-  | .seal => 0x9e
-  | .openPacket => 0x96
+  | .seal => 0xb0
+  | .openPacket => 0xa8
 
 def aeadTagAddress (s : CPU) : Word := aeadWorkspace s + 144#64
 

@@ -94,11 +94,17 @@
     add     x1, x22, x1
     ldr     x2, [x22, #CRYPTO_BYTES_COUNT]
     mov     x3, #1
+    add     x9, sp, #A_BLOCK
+    stp     x2, x3, [x9]
+    mov     x2, x9
     bl      crypto_poly1305_blocks
     add     x0, sp, #A_POLY
     mov     x1, \ct
     mov     x2, \n
     mov     x3, #1
+    add     x9, sp, #A_BLOCK
+    stp     x2, x3, [x9]
+    mov     x2, x9
     bl      crypto_poly1305_blocks
     ldr     x9, [x22, #CRYPTO_BYTES_COUNT]
     add     x10, sp, #A_LENGTHS
@@ -107,6 +113,9 @@
     add     x1, sp, #A_LENGTHS
     mov     x2, #16
     mov     x3, #1
+    add     x9, sp, #A_BLOCK
+    stp     x2, x3, [x9]
+    mov     x2, x9
     bl      crypto_poly1305_blocks
     add     x0, sp, #A_POLY
     add     x1, sp, #A_TAG
@@ -380,7 +389,7 @@ END_FUNCTION crypto_chacha20_xor
  * x21 tag, x22 count. The state at sp, the last block at sp + 64.
  */
 FUNCTION crypto_poly1305_mac
-    ENTER   0, 80
+    ENTER   0, 96
     mov     x19, x0
     ldr     x9, [x1, #CRYPTO_BYTES_OFFSET]
     add     x20, x1, x9
@@ -393,6 +402,9 @@ FUNCTION crypto_poly1305_mac
     mov     x1, x20
     and     x2, x22, #0xFFFFFFFFFFFFFFF0
     mov     x3, #1
+    add     x9, sp, #80
+    stp     x2, x3, [x9]
+    mov     x2, x9
     bl      crypto_poly1305_blocks
     ands    x9, x22, #15
     b.eq    2f
@@ -411,13 +423,15 @@ FUNCTION crypto_poly1305_mac
     mov     x0, sp
     mov     x1, x13
     mov     x2, #16
-    mov     x3, #0
+    add     x9, sp, #80
+    stp     x2, xzr, [x9]
+    mov     x2, x9
     bl      crypto_poly1305_blocks
 2:  mov     x0, sp
     mov     x1, x21
     bl      crypto_poly1305_emit
     mov     x0, #CRYPTO_OK
-    LEAVE   0, 80
+    LEAVE   0, 96
 END_FUNCTION crypto_poly1305_mac
 
 /*
@@ -444,7 +458,7 @@ LOCAL_FUNCTION crypto_poly1305_init
 END_FUNCTION crypto_poly1305_init
 
 /*
- * crypto_poly1305_blocks(state, data, count, pad): h = (h + block + pad *
+ * crypto_poly1305_blocks(state, data, control) -> status: h = (h + block + pad *
  * 2^128) * r mod 2^130 - 5 for each 16-byte block of the count bytes.
  * Zeros pad the last block to 16 bytes (pad16 of RFC 8439 section 2.8).
  * A leaf: h0 x4, h1 x5, h2 x6, r0 x7, r1 x8, s1 x13, pad x15; x9 to x12,
@@ -458,7 +472,7 @@ LOCAL_FUNCTION crypto_poly1305_blocks
     ldr     x6, [x0, #CRYPTO_POLY1305_H2]
     ldp     x7, x8, [x0, #CRYPTO_POLY1305_R0]
     ldr     x13, [x0, #CRYPTO_POLY1305_S1]
-    mov     x15, x3
+    ldp     x2, x15, [x2]
 1:  cbz     x2, 8f
     cmp     x2, #16
     b.hs    3f
@@ -506,6 +520,7 @@ LOCAL_FUNCTION crypto_poly1305_blocks
     b       1b
 8:  stp     x4, x5, [x0, #CRYPTO_POLY1305_H0]
     str     x6, [x0, #CRYPTO_POLY1305_H2]
+    mov     x0, #CRYPTO_OK
     UNWIND_BEGIN_EPILOGUE
     add     sp, sp, #16
     UNWIND_FREE 16

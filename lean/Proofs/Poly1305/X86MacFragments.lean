@@ -14,15 +14,29 @@ def roundCount (r : GPR) : Instr := ⟨.bin .and .q (.reg r) (.imm (-16#64)), 4�
 def addReg (dst src : GPR) : Instr := ⟨.bin .add .q (.reg dst) (.reg src), 3⟩
 def indexMemory (base index : GPR) (off : Word) : Operand := .mem {base := some base, index := some index, disp := off}
 
+def leaWord (dst base : GPR) (offset : Word) (len : Nat) : Instr :=
+  ⟨.lea .q dst (fromReg base offset), len⟩
+
+def saveWord (base : GPR) (offset : Word) (src : GPR) (len : Nat) : Instr :=
+  ⟨.mov .q (.mem (fromReg base offset)) (.reg src), len⟩
+
+def storeImmediate (base : GPR) (offset imm : Word) (len : Nat) : Instr :=
+  ⟨.mov .q (.mem (fromReg base offset)) (.imm imm), len⟩
+
+def macControl (sp : Word) : Word := sp + 80#64
+
+def macControlArgs (pad : Word) : List Instr :=
+  [saveWord .rsp 80#64 .rdx 5, storeImmediate .rsp 88#64 pad 9, leaWord .rdx .rsp 80#64 5]
+
 def macHeader : List Instr :=
   [move .rbx .rdi, loadWord .rbp .rsi 8#64 4, addReg .rbp .rsi, loadWord .r13 .rsi 16#64 4,
    move .r12 .rdx, move .rsi .rsp, move .rdi .rbx]
 
 def macFullArgs : List Instr :=
-  [move .rdi .rsp, move .rsi .rbp, move .rdx .r13, roundCount .rdx, immediate .rcx 1#64]
+  [move .rdi .rsp, move .rsi .rbp, move .rdx .r13, roundCount .rdx] ++ macControlArgs 1#64
 
 def macTailGuard : List Instr :=
-  [move .r14 .r13, ⟨.bin .and .q (.reg .r14) (.imm 15#64), 4⟩, ⟨.jcc .e 72#64, 2⟩]
+  [move .r14 .r13, ⟨.bin .and .q (.reg .r14) (.imm 15#64), 4⟩, ⟨.jcc .e 89#64, 2⟩]
 
 def macTailSetup : List Instr :=
   [⟨.mov .q (stackOperand 64#64) (.imm 0#64), 9⟩,
@@ -37,8 +51,7 @@ def macTailCopy : List Instr :=
 
 def macTailArgs : List Instr :=
   [⟨.mov .b (indexMemory .rsp .r14 64#64) (.imm 1#64), 6⟩, move .rdi .rsp,
-   ⟨.lea .q .rsi (fromReg .rsp 64#64), 5⟩, immediate .rdx 16#64,
-   ⟨.bin .xor .d (.reg .rcx) (.reg .rcx), 2⟩]
+   ⟨.lea .q .rsi (fromReg .rsp 64#64), 5⟩, immediate .rdx 16#64] ++ macControlArgs 0#64
 
 def macEmitArgs : List Instr := [move .rdi .rsp, move .rsi .r12]
 def macSuccess : List Instr := [immediate .rax 0#64]
@@ -48,12 +61,12 @@ set_option maxHeartbeats 12000000 in
 theorem mac_fragments_checked :
     checkFragment macInstructions 0xe macHeader = true ∧
     checkFragment macInstructions 0x2a macFullArgs = true ∧
-    checkFragment macInstructions 0x41 macTailGuard = true ∧
-    checkFragment macInstructions 0x4a macTailSetup = true ∧
-    checkFragment macInstructions 0x68 macTailCopy = true ∧
-    checkFragment macInstructions 0x78 macTailArgs = true ∧
-    checkFragment macInstructions 0x92 macEmitArgs = true ∧
-    checkFragment macInstructions 0x9d macSuccess = true := by decide +kernel
+    checkFragment macInstructions 0x4f macTailGuard = true ∧
+    checkFragment macInstructions 0x58 macTailSetup = true ∧
+    checkFragment macInstructions 0x76 macTailCopy = true ∧
+    checkFragment macInstructions 0x86 macTailArgs = true ∧
+    checkFragment macInstructions 0xb1 macEmitArgs = true ∧
+    checkFragment macInstructions 0xbc macSuccess = true := by decide +kernel
 
 theorem move_effect (s : Cpu) (dst src : GPR) (live : s.ms = none) :
     step (move dst src) s = { s with regs := s.regs.set dst (s.regs.get src), rip := s.rip + 3#64 } := by
@@ -95,6 +108,27 @@ theorem mac_emit_args_effect (s : Cpu) (live : s.ms = none) :
   rw [move_effect _ _ _ live, move_effect _ _ _ (by exact live)]
   simp (config := {decide := true}) [Regs.get_set_ne, BitVec.add_assoc, live]
 
+theorem save_word_effect (s : Cpu) (base : GPR) (offset : Word) (src : GPR) (len : Nat) (live : s.ms = none) :
+    step (saveWord base offset src len) s = { s with
+      mem := s.mem.writeSize .q (s.regs.get base + offset) (s.regs.get src)
+      rip := s.rip + BitVec.ofNat 64 len } := by
+  rw [saveWord, step_mov_mem_reg _ _ _ live rfl]
+  simp [Cpu.getReg, Value.trunc_q, fromReg, Ea.addr, Ea.offset, BitVec.add_comm]
+
+theorem store_immediate_effect (s : Cpu) (base : GPR) (offset imm : Word) (len : Nat) (live : s.ms = none) :
+    step (storeImmediate base offset imm len) s = { s with
+      mem := s.mem.writeSize .q (s.regs.get base + offset) imm
+      rip := s.rip + BitVec.ofNat 64 len } := by
+  rw [storeImmediate, step_mov s _ _ _ live rfl rfl]
+  simp [Cpu.readOperand, Cpu.writeOperand, Cpu.writeMem, Cpu.setRip, fromReg, Ea.addr, Ea.offset,
+    Value.trunc_q, BitVec.add_comm]
+
+theorem lea_word_effect (s : Cpu) (dst base : GPR) (offset : Word) (len : Nat) (live : s.ms = none) :
+    step (leaWord dst base offset len) s =
+      {s with regs := s.regs.set dst (s.regs.get base + offset), rip := s.rip + BitVec.ofNat 64 len} := by
+  rw [leaWord, step_lea _ _ _ live]
+  all_goals simp [fromReg, Ea.offset, Value.writeView_q, BitVec.add_comm]
+
 private theorem immediate_word (r : GPR) (n : Word) (len : Nat) (s : Cpu) (live : s.ms = none) :
     step ⟨.bin .and .q (.reg r) (.imm n), len⟩ s =
       let after := s.undefBit
@@ -114,23 +148,28 @@ theorem round_count_effect (r : GPR) (s : Cpu) (live : s.ms = none) :
         rip := s.rip + 4#64 } :=
   immediate_word _ _ _ _ live
 
+def macControlMemory (mem : Mem) (sp count pad : Word) : Mem :=
+  (mem.writeSize .q (macControl sp) count).writeSize .q (sp + 88#64) pad
+
 theorem mac_full_args_effect (s : Cpu) (live : s.ms = none) :
     let out := execute macFullArgs s
-    out.mem = s.mem ∧ out.rip = s.rip + 18#64 ∧ out.ms = none ∧
+    out.mem = macControlMemory s.mem (s.regs.get .rsp) (s.regs.get .r13 &&& (-16#64)) 1#64 ∧
+      out.rip = s.rip + 32#64 ∧ out.ms = none ∧
       out.regs.get .rsp = s.regs.get .rsp ∧ out.regs.get .rdi = s.regs.get .rsp ∧
-      out.regs.get .rsi = s.regs.get .rbp ∧ out.regs.get .rdx = (s.regs.get .r13 &&& (-16#64)) ∧
-      out.regs.get .rcx = 1#64 ∧ out.regs.get .rbp = s.regs.get .rbp ∧
-      out.regs.get .r13 = s.regs.get .r13 ∧ out.regs.get .r12 = s.regs.get .r12 := by
-  simp (config := {decide := true}) [macFullArgs, execute, move_effect, round_count_effect,
-    immediate_effect, live, Cpu.undefBit, Regs.get_set_ne, BitVec.add_assoc, Value.trunc, Size.mask]
+      out.regs.get .rsi = s.regs.get .rbp ∧ out.regs.get .rdx = macControl (s.regs.get .rsp) ∧
+      out.regs.get .rbp = s.regs.get .rbp ∧ out.regs.get .r13 = s.regs.get .r13 ∧
+      out.regs.get .r12 = s.regs.get .r12 := by
+  simp (config := {decide := true}) [macFullArgs, macControlArgs, macControlMemory, macControl, execute,
+    move_effect, round_count_effect, save_word_effect, store_immediate_effect, lea_word_effect,
+    live, Cpu.undefBit, Regs.get_set_ne, BitVec.add_assoc, Value.trunc, Size.mask]
 
 def macTailCount (s : Cpu) : Nat := (s.regs.get .r14).toNat
 def macTailTarget (s : Cpu) : Word := s.regs.get .rsp + 64#64
 def macTailSource (s : Cpu) : Word := s.regs.get .rsi
 
-theorem mac_tail_guard_effect (s : Cpu) (live : s.ms = none) (branch : canonical (s.rip + 81#64) = true) :
+theorem mac_tail_guard_effect (s : Cpu) (live : s.ms = none) (branch : canonical (s.rip + 98#64) = true) :
     let out := execute macTailGuard s
-    out.mem = s.mem ∧ out.rip = s.rip + (if (s.regs.get .r13 &&& 15#64) = 0#64 then 81#64 else 9#64) ∧
+    out.mem = s.mem ∧ out.rip = s.rip + (if (s.regs.get .r13 &&& 15#64) = 0#64 then 98#64 else 9#64) ∧
       out.ms = none ∧ out.regs = s.regs.set .r14 (s.regs.get .r13 &&& 15#64) := by
   let ready := execute (macTailGuard.take 2) s
   have effect : ready.mem = s.mem ∧ ready.rip = s.rip + 7#64 ∧ ready.ms = none ∧
@@ -139,10 +178,10 @@ theorem mac_tail_guard_effect (s : Cpu) (live : s.ms = none) (branch : canonical
     simp (config := {decide := true}) [ready, macTailGuard, execute, move_effect, immediate_word, live,
       Cpu.undefBit, Flags.logic, Flags.fromResult, Value.isZero, Value.trunc_q, Regs.get_set_ne, BitVec.add_assoc]
   obtain ⟨mem, pc, running, regs, zero⟩ := effect
-  have target : canonical (ready.rip + 2#64 + 72#64) = true := by simpa [pc, BitVec.add_assoc] using branch
-  have done : execute macTailGuard s = step ⟨.jcc .e 72#64, 2⟩ ready := rfl
+  have target : canonical (ready.rip + 2#64 + 89#64) = true := by simpa [pc, BitVec.add_assoc] using branch
+  have done : execute macTailGuard s = step ⟨.jcc .e 89#64, 2⟩ ready := rfl
   dsimp only
-  rw [done, Crypto.X86_64.branch_run ready .e 2 72#64 running target]
+  rw [done, Crypto.X86_64.branch_run ready .e 2 89#64 running target]
   simp [mem, pc, running, regs, zero, Cc.eval, BitVec.add_assoc]
   all_goals split <;> simp_all [BitVec.add_assoc]
 

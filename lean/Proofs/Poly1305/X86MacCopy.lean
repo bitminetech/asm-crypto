@@ -80,7 +80,7 @@ theorem mac_copy_prefix (s : Cpu) (n : Nat) (live : s.ms = none) (pc : canonical
 set_option maxRecDepth 8192 in
 set_option maxHeartbeats 7100000 in
 theorem mac_copy_replay {base : Word} {a : Authority} (s : Cpu) (n : Nat)
-    (pc : s.rip = routineAddress base .authenticate + 0x68#64)
+    (pc : s.rip = routineAddress base .authenticate + 0x76#64)
     (code : loaded macInstructions (routineAddress base .authenticate) s)
     (grants : CodeAuthority macInstructions (routineAddress base .authenticate) a)
     (live : s.ms = none) (canonicalPC : canonical s.rip = true) (index : s.regs.get .rcx = 0#64)
@@ -98,7 +98,7 @@ theorem mac_copy_replay {base : Word} {a : Authority} (s : Cpu) (n : Nat)
     obtain ⟨first, front⟩ := ih (by omega)
     let current := execute (macTailCopies n) s
     have facts := mac_copy_prefix s n live canonicalPC index nonzero short (by omega) apart
-    have mid : current.rip = routineAddress base .authenticate + 0x68#64 := by
+    have mid : current.rip = routineAddress base .authenticate + 0x76#64 := by
       rw [facts.pc, if_pos (by omega : n < macTailCount s), pc]
     have valid : canonical current.rip = true := by rw [mid, ← pc]; exact canonicalPC
     have data : DataGrants a macTailCopy current := by

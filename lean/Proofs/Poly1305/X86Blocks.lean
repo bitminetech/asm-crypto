@@ -13,11 +13,15 @@ open Crypto.X86_64 (byteView byteView_write64)
 def stackOperand (off : Word) : Operand := .mem (fromReg .rsp off)
 def stackByte (base : GPR) : Operand := .mem {base := some base, index := some .rdx}
 
+def controlOperand (off : Word) : Operand := .mem (fromReg .rdx off)
+
+def loadPad : Instr := ⟨.mov .q (.reg .rcx) (controlOperand 8#64), 4⟩
+
 def blocksEnter : List Instr :=
   saveSlots.map (fun (r, len) => ⟨.push .q (.reg r), len⟩) ++
-    [⟨.bin .sub .q (.reg .rsp) (.imm 24#64), 4⟩,
+    [⟨.bin .sub .q (.reg .rsp) (.imm 24#64), 4⟩, loadPad,
      ⟨.mov .q (stackOperand 16#64) (.reg .rcx), 5⟩,
-     ⟨.mov .q (.reg .rcx) (.reg .rdx), 3⟩,
+     ⟨.mov .q (.reg .rcx) (controlOperand 0#64), 3⟩,
      ⟨.mov .q (.reg .r8) (stateOperand 0#64), 3⟩,
      ⟨.mov .q (.reg .r9) (stateOperand 8#64), 4⟩,
      ⟨.mov .q (.reg .r10) (stateOperand 16#64), 4⟩,
@@ -55,7 +59,9 @@ def blocksStore : List Instr :=
    ⟨.mov .q (stateOperand 8#64) (.reg .r9), 4⟩,
    ⟨.mov .q (stateOperand 16#64) (.reg .r10), 4⟩]
 
-def blocksFinish : List Instr := blocksStore ++ returnCode 24#64 4
+def blocksStatus : Instr := ⟨.mov .d (.reg .rax) (.imm 0#64), 5⟩
+
+def blocksFinish : List Instr := blocksStore ++ blocksStatus :: returnCode 24#64 4
 
 def blocksProgram : List Instr :=
   blocksEnter ++ zeroGuard ++ fullGuard ++ clearTail ++ copyTailByte ++ selectTail ++ blockAdd ++ blockAdvance ++

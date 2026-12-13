@@ -8,7 +8,8 @@ open Crypto.RISCV64 (Addr Reg CPU)
 open Crypto.ARM64.Imported (address_delta)
 
 def blocksEnter : List Op :=
-  [scalar (.addi 2#5 2#5 (-32#64)) 2, scalar (.store .double 13#5 2#5 16#64) 2,
+  [scalar (.addi 2#5 2#5 (-32#64)) 2, scalar (.load .double 13#5 12#5 8#64) 2,
+   scalar (.load .double 12#5 12#5 0#64) 2, scalar (.store .double 13#5 2#5 16#64) 2,
    scalar (.load .double 13#5 10#5 0#64) 2, scalar (.load .double 14#5 10#5 8#64) 2,
    scalar (.load .double 15#5 10#5 16#64) 2, scalar (.load .double 16#5 10#5 24#64) 4,
    scalar (.load .double 17#5 10#5 32#64) 4, scalar (.load .double 5#5 10#5 40#64) 4]
@@ -35,7 +36,8 @@ def repeatBlocks : Op := scalar (.jump (-188#64)) 2
 
 def blocksFinish : List Op :=
   [scalar (.store .double 13#5 10#5 0#64) 2, scalar (.store .double 14#5 10#5 8#64) 2,
-   scalar (.store .double 15#5 10#5 16#64) 2, scalar (.addi 2#5 2#5 32#64) 2, scalar .ret 2]
+   scalar (.store .double 15#5 10#5 16#64) 2, scalar (.addi 10#5 0#5 0#64) 2,
+   scalar (.addi 2#5 2#5 32#64) 2, scalar .ret 2]
 
 def blocksProgram : List Op :=
   blocksEnter ++ blocksGuard ++ clearTail ++ copyTailByte ++ selectTail ++ blockInput ++
@@ -46,6 +48,9 @@ theorem blocks_program_decoded : blocksInstructions.mapM decodeChunk = some bloc
 
 def stackFloor (s : CPU) : Word := s.reg 2#5 - 32#64
 def remaining (s : CPU) : Nat := (s.reg 12#5).toNat
+def blocksCountWord (s : CPU) : Word := s.mem.read64 (s.reg 12#5)
+def blocksPadWord (s : CPU) : Word := s.mem.read64 (s.reg 12#5 + 8#64)
+def blocksInputCount (s : CPU) : Nat := (blocksCountWord s).toNat
 def limb (s : CPU) (i : Nat) : Word := s.mem.read64 (s.reg 10#5 + BitVec.ofNat 64 (8 * i))
 def blockAccumulator (s : CPU) : Nat := accValue (s.reg 13#5) (s.reg 14#5) (s.reg 15#5)
 
@@ -65,11 +70,11 @@ theorem enter_blocks (s : CPU) (apart : ∀ i < 6, ∀ a b : Fin 8,
     let out := execute blocksEnter s
     out.reg 13#5 = limb s 0 ∧ out.reg 14#5 = limb s 1 ∧ out.reg 15#5 = limb s 2 ∧
     out.reg 16#5 = limb s 3 ∧ out.reg 17#5 = limb s 4 ∧ out.reg 5#5 = limb s 5 ∧
-    out.reg 10#5 = s.reg 10#5 ∧ out.reg 11#5 = s.reg 11#5 ∧ out.reg 12#5 = s.reg 12#5 ∧
-    out.reg 2#5 = stackFloor s ∧ out.reg 1#5 = s.reg 1#5 ∧ out.pc = s.pc + 22#64 ∧
-    out.mem = s.mem.write64 (stackFloor s + 16#64) (s.reg 13#5) := by
+    out.reg 10#5 = s.reg 10#5 ∧ out.reg 11#5 = s.reg 11#5 ∧ out.reg 12#5 = blocksCountWord s ∧
+    out.reg 2#5 = stackFloor s ∧ out.reg 1#5 = s.reg 1#5 ∧ out.pc = s.pc + 26#64 ∧
+    out.mem = s.mem.write64 (stackFloor s + 16#64) (blocksPadWord s) := by
   have readState (i : Nat) (hi : i < 6) :
-      (s.mem.write64 (stackFloor s + 16#64) (s.reg 13#5)).read64
+      (s.mem.write64 (stackFloor s + 16#64) (blocksPadWord s)).read64
         (s.reg 10#5 + BitVec.ofNat 64 (8 * i)) = limb s i :=
     Crypto.Keccak256.readWord_write_outside _ _ _ _ (apart i hi)
   have w0 := readState 0 (by decide)
@@ -82,7 +87,7 @@ theorem enter_blocks (s : CPU) (apart : ∀ i < 6, ∀ a b : Fin 8,
   simp only [blocksEnter, stackFloor]
   simp (config := {decide := true}) [execute, scalar, Op.step, Crypto.ChaCha20.RISCV64.Op.step,
     Crypto.HMACSHA256.RISCV64.Op.step, Crypto.RISCV64.Instruction.step, Crypto.RISCV64.Width.load,
-    Crypto.RISCV64.Width.store, BitVec.add_assoc, BitVec.sub_eq_add_neg]
+    Crypto.RISCV64.Width.store, BitVec.add_assoc, BitVec.sub_eq_add_neg, blocksCountWord, blocksPadWord]
   exact ⟨w0, w1, w2, w3, w4, w5⟩
 
 theorem zero_guard (s : CPU) :
@@ -160,13 +165,10 @@ theorem finish_blocks (s : CPU) :
     let out := execute blocksFinish s
     out.mem = ((s.mem.write64 p (s.reg 13#5)).write64 (p + 8#64) (s.reg 14#5)).write64 (p + 16#64) (s.reg 15#5) ∧
       out.reg 2#5 = s.reg 2#5 + 32#64 ∧ out.pc = s.reg 1#5 &&& ~~~(1#64) ∧
-      ∀ r, r ≠ 2#5 → out.reg r = s.reg r := by
+      out.reg 10#5 = 0#64 := by
   simp only [blocksFinish]
   eval_scalar
   simp (config := {decide := true}) [Crypto.RISCV64.CPU.reg, Crypto.RISCV64.CPU.put,
     Crypto.RISCV64.CPU.advance, Crypto.RISCV64.CPU.write]
-  intro r other
-  have index : r.toNat ≠ 2 := fun eq => other (BitVec.eq_of_toNat_eq eq)
-  simp [Vector.getElem_set, Ne.symm index]
 
 end Crypto.Poly1305.RISCV64

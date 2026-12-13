@@ -81,8 +81,8 @@ theorem init_call {base : Word} (id : CallId) (s : Arm64.State) (caller : CallRe
 theorem blocks_call {base : Word} (id : CallId) (s : Arm64.State) (caller : CallReady base id s)
     (kind : id.site.callee = .absorb) (pad : Bool) (entry : BlocksEntry (id.enter s) pad) :
     ∃ out events, ReturnedCall base id s out events ∧
-      events.length ≤ 90 * remaining (id.enter s) + 12 ∧ BlocksSerial (id.enter s) out pad ∧
-      DecodedCallBody base id s (blocksPath (remaining (id.enter s))) out events := by
+      events.length ≤ 90 * blocksInputCount (id.enter s) + 13 ∧ BlocksSerial (id.enter s) out pad ∧
+      DecodedCallBody base id s (blocksPath (blocksInputCount (id.enter s))) out events := by
   let called := id.enter s
   obtain ⟨begin, pc, link, sp, mem⟩ := id.fetched s caller.pc caller.source caller.live
   have code : (blocksImage (LinkedRoutine.absorb.address base)).CodeLoaded called.mem := by
@@ -90,10 +90,10 @@ theorem blocks_call {base : Word} (id : CallId) (s : Arm64.State) (caller : Call
     simpa only [kind, LinkedRoutine.program, LinkedRoutine.bytes] using caller.target
   have arrived : called.pc = LinkedRoutine.absorb.address base := by rwa [kind] at pc
   obtain ⟨out, body, run, result⟩ := run_blocks called pad arrived code begin.final_running entry
-  have actual : Replay (LinkedRoutine.absorb.program base) called (blocksPath (remaining called)) body out := run
+  have actual : Replay (LinkedRoutine.absorb.program base) called (blocksPath (blocksInputCount called)) body out := run
   have linked := actual.linked (routine := .absorb) (blocks_path_allowed _)
   refine ⟨out, _, ⟨begin.append linked, result.returns.trans link, blocks_abi run result.stack, result.stack.trans sp⟩, ?_, result, ?_⟩
-  · have bound := blocks_path_bound (remaining (id.enter s))
+  · have bound := blocks_path_bound (blocksInputCount (id.enter s))
     simp only [List.singleton_append, List.length_cons, run.event_count, called]
     omega
   · refine ⟨pc, link, body, rfl, ?_⟩

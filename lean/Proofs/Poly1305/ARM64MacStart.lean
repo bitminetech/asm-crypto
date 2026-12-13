@@ -24,7 +24,7 @@ def macHeaderRegion (s : Arm64.State) : Region := ⟨s.readReg64 .x1, 24⟩
 def macPayloadRegion (s : Arm64.State) (message : ByteList) : Region :=
   ⟨s.readReg64 .x1 + BitVec.ofNat 64 message.offset, message.bytes.size⟩
 def macTagRegion (s : Arm64.State) : Region := ⟨s.readReg64 .x2, 16⟩
-def macStackRegion (s : Arm64.State) : Region := ⟨s.sp - 192#64, 192⟩
+def macStackRegion (s : Arm64.State) : Region := ⟨s.sp - 208#64, 208⟩
 
 def macScope (base : Word) (s : Arm64.State) (message : ByteList) : BorrowScope where
   shared p := (macKeyRegion s).Contains p ∨ (macHeaderRegion s).Contains p ∨
@@ -74,21 +74,21 @@ def MacInvocation.traceInput {base : Word} (call : MacInvocation base) : MacTrac
 def MacInvocation.Environment {base : Word} (call : MacInvocation base) :=
   BorrowEnvironment (macScope base call.cpu call.message) (fun _ => True)
 
-def macWorkspace (s : Arm64.State) : Word := s.sp - 176#64
+def macWorkspace (s : Arm64.State) : Word := s.sp - 192#64
 
 theorem workspace_base (s : Arm64.State) : macWorkspace s = (macStackRegion s).base + 16#64 := by
   simp only [macWorkspace, macStackRegion, BitVec.sub_eq_add_neg, BitVec.add_assoc]
   rfl
 
-theorem save_base (s : Arm64.State) : s.sp - 96#64 = (macStackRegion s).base + 96#64 := by
+theorem save_base (s : Arm64.State) : s.sp - 96#64 = (macStackRegion s).base + 112#64 := by
   simp only [macStackRegion, BitVec.sub_eq_add_neg, BitVec.add_assoc]
   rfl
 
-theorem MacInvocation.stack_canWrite {base : Word} (call : MacInvocation base) (i w : Nat) (hi : i + w ≤ 192) :
+theorem MacInvocation.stack_canWrite {base : Word} (call : MacInvocation base) (i w : Nat) (hi : i + w ≤ 208) :
     call.cpu.mem.canWrite ((macStackRegion call.cpu).base + BitVec.ofNat 64 i) w = true :=
   caller_region_write _ _ call.stackExtent call.stackWrite i w hi
 
-theorem MacInvocation.stack_canRead {base : Word} (call : MacInvocation base) (i w : Nat) (hi : i + w ≤ 192) :
+theorem MacInvocation.stack_canRead {base : Word} (call : MacInvocation base) (i w : Nat) (hi : i + w ≤ 208) :
     call.cpu.mem.canRead ((macStackRegion call.cpu).base + BitVec.ofNat 64 i) w = true :=
   caller_region_read _ _ call.stackExtent call.stackRead i w hi
 
@@ -114,7 +114,7 @@ private theorem header_read {base : Word} (call : MacInvocation base) (i : Nat) 
     call.cpu.mem.canRead (call.cpu.readReg64 .x1 + BitVec.ofNat 64 i) 8 = true :=
   caller_region_read _ _ call.headerExtent call.headerRead i 8 hi
 
-theorem mac_enter_checked : checkStraightLine macImage 0 (callerEnter 80) = true := by decide +kernel
+theorem mac_enter_checked : checkStraightLine macImage 0 (callerEnter 96) = true := by decide +kernel
 theorem mac_header_checked : checkStraightLine macImage 32 macHeader = true := by decide +kernel
 
 structure MacHeaderState (base : Word) (call : MacInvocation base) (u : Arm64.State) : Prop where
@@ -146,9 +146,9 @@ theorem mac_start {base : Word} (call : MacInvocation base) :
     omega
   have writes (i : Fin 12) : s.mem.canWrite (s.sp - 96#64 + BitVec.ofNat 64 (8 * i.val)) 8 = true := by
     rw [save_base, BitVec.add_assoc, ← BitVec.ofNat_add]
-    exact call.stack_canWrite (96 + 8 * i.val) 8 (by have := i.isLt; omega)
-  let entered := runDecoded (callerEnter 80) s
-  have fact : entered = reserveLocals (enteredState s 96#64) 80 := enter_caller _ _ call.stackAligned saveAligned writes
+    exact call.stack_canWrite (112 + 8 * i.val) 8 (by have := i.isLt; omega)
+  let entered := runDecoded (callerEnter 96) s
+  have fact : entered = reserveLocals (enteredState s 96#64) 96 := enter_caller _ _ call.stackAligned saveAligned writes
   have entrySP : entered.sp = macWorkspace s := by
     rw [fact]
     simp [reserveLocals, enteredState, macWorkspace, BitVec.sub_sub, Arm64.State.advancePC,
@@ -188,10 +188,10 @@ theorem mac_start {base : Word} (call : MacInvocation base) :
         obtain ⟨offset, _, size, _⟩ := call.layout
         have := j.isLt
         omega)
-    have away : 192 ≤ (s.readReg64 .x1 + BitVec.ofNat 64 (i + j.val) - (macStackRegion s).base).toNat :=
+    have away : 208 ≤ (s.readReg64 .x1 + BitVec.ofNat 64 (i + j.val) - (macStackRegion s).base).toNat :=
       caller_outside_delta (macStackRegion s) call.stackExtent _ (fun inside => call.stackMessage _ ⟨inside, holder⟩)
-    rw [save_base, Crypto.HMACSHA256.copy_offset_distance _ _ 96 (Nat.le_trans (by decide : 96 ≤ 192) away)]
-    change 96 ≤ (s.readReg64 .x1 + BitVec.ofNat 64 (i + j.val) - (macStackRegion s).base).toNat - 96
+    rw [save_base, Crypto.HMACSHA256.copy_offset_distance _ _ 112 (Nat.le_trans (by decide : 112 ≤ 208) away)]
+    change 96 ≤ (s.readReg64 .x1 + BitVec.ofNat 64 (i + j.val) - (macStackRegion s).base).toNat - 112
     omega
 
   have off : entered.mem.read64 (entered.readReg64 .x1 + 8#64) = BitVec.ofNat 64 call.message.offset := by

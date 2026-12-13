@@ -23,7 +23,7 @@ def macHeaderRegion (s : CPU) : Region := ⟨s.reg 11#5, 24⟩
 def macPayloadRegion (s : CPU) (m : ByteList) : Region :=
   ⟨s.reg 11#5 + BitVec.ofNat 64 m.offset, m.bytes.size⟩
 def macTagRegion (s : CPU) : Region := ⟨s.reg 12#5, 16⟩
-def macStackRegion (s : CPU) : Region := ⟨s.reg 2#5 - 224#64, 224⟩
+def macStackRegion (s : CPU) : Region := ⟨s.reg 2#5 - 240#64, 240⟩
 
 def macScope (base : Word) (s : CPU) (m : ByteList) : BorrowScope where
   shared p := (macKeyRegion s).Contains p ∨ (macHeaderRegion s).Contains p ∨
@@ -64,22 +64,22 @@ structure MacInvocation (base : Word) where
   stackWrite : ∀ p, (macStackRegion cpu).Contains p → cpu.mem.canWrite p 1 = true
   permissionScope : ScopedPermissions (macScope base cpu message) cpu.mem
 
-def macWorkspace (s : CPU) : Word := reservedStack s 80
+def macWorkspace (s : CPU) : Word := reservedStack s 96
 def macFrame (s : CPU) : Arm64.Memory := writeWords s.mem (savedBase s) (fun i => s.reg (frameSlot i).register) 13
 
 theorem mac_workspace (s : CPU) : macWorkspace s = (macStackRegion s).base + 32#64 := by
   simp only [macWorkspace, reservedStack, macStackRegion, BitVec.sub_eq_add_neg, BitVec.add_assoc]
   rfl
 
-theorem mac_saved_base (s : CPU) : savedBase s = (macStackRegion s).base + 112#64 := by
+theorem mac_saved_base (s : CPU) : savedBase s = (macStackRegion s).base + 128#64 := by
   simp only [savedBase, macStackRegion, BitVec.sub_eq_add_neg, BitVec.add_assoc]
   rfl
 
-theorem mac_frame_outside (s : CPU) (p : Word) (outside : 224 ≤ (p - (macStackRegion s).base).toNat) :
+theorem mac_frame_outside (s : CPU) (p : Word) (outside : 240 ≤ (p - (macStackRegion s).base).toNat) :
     (macFrame s).cells p = s.mem.cells p := by
   rw [macFrame, mac_saved_base]
   exact writeWords_outside _ _ _ 13 p (by
-    rw [copy_offset_distance _ _ 112 (by omega)]
+    rw [copy_offset_distance _ _ 128 (by omega)]
     omega)
 
 theorem MacInvocation.frame_header {base : Word} (call : MacInvocation base) :
@@ -88,11 +88,11 @@ theorem MacInvocation.frame_header {base : Word} (call : MacInvocation base) :
     mac_frame_outside call.cpu p (caller_outside_delta _ call.stackExtent p
       (fun hit => call.stackMessage p ⟨hit, inside⟩)))
 
-theorem MacInvocation.stack_canWrite {base : Word} (call : MacInvocation base) (i w : Nat) (fits : i + w ≤ 224) :
+theorem MacInvocation.stack_canWrite {base : Word} (call : MacInvocation base) (i w : Nat) (fits : i + w ≤ 240) :
     call.cpu.mem.canWrite ((macStackRegion call.cpu).base + BitVec.ofNat 64 i) w = true :=
   caller_region_write _ _ call.stackExtent call.stackWrite i w fits
 
-theorem MacInvocation.stack_canRead {base : Word} (call : MacInvocation base) (i w : Nat) (fits : i + w ≤ 224) :
+theorem MacInvocation.stack_canRead {base : Word} (call : MacInvocation base) (i w : Nat) (fits : i + w ≤ 240) :
     call.cpu.mem.canRead ((macStackRegion call.cpu).base + BitVec.ofNat 64 i) w = true :=
   caller_region_read _ _ call.stackExtent call.stackRead i w fits
 
@@ -108,7 +108,7 @@ theorem mac_workspace_aligned {base : Word} (call : MacInvocation base) :
     (macWorkspace call.cpu).toNat % 8 = 0 := by
   have stack := call.stackAlign
   simp only [macWorkspace, reservedStack, BitVec.toNat_sub, BitVec.toNat_ofNat]
-  change (2 ^ 64 - 192 + (call.cpu.reg 2#5).toNat) % 2 ^ 64 % 8 = 0
+  change (2 ^ 64 - 208 + (call.cpu.reg 2#5).toNat) % 2 ^ 64 % 8 = 0
   omega
 
 private theorem saved_offset_aligned (localBytes : Nat) (align : localBytes % 8 = 0) (slot : FrameSlot) :
@@ -161,13 +161,13 @@ theorem LinkedReplay.fragment {base : Word} {routines : List CallRoutine} {s t :
   exact ⟨events, prior.append (run.linked member), run⟩
 
 def callerStartEvents (s : CPU) : List (List Access) :=
-  observations (callerEnter 80) s ++ observations macHeader (execute (callerEnter 80) s)
+  observations (callerEnter 96) s ++ observations macHeader (execute (callerEnter 96) s)
 
 theorem caller_start_values (s : CPU) :
-    let entered := execute (callerEnter 80) s
+    let entered := execute (callerEnter 96) s
     entered.pc = s.pc + 28#64 ∧ entered.reg 11#5 = s.reg 11#5 := by
-  obtain ⟨regs, pc, _⟩ := caller_enter_execution s 80
-  have same : (execute (callerEnter 80) s).reg 11#5 = (s.put 2#5 (reservedStack s 80)).reg 11#5 := by
+  obtain ⟨regs, pc, _⟩ := caller_enter_execution s 96
+  have same : (execute (callerEnter 96) s).reg 11#5 = (s.put 2#5 (reservedStack s 96)).reg 11#5 := by
     simp only [Crypto.RISCV64.CPU.reg, regs]
   refine ⟨pc, same.trans ?_⟩
   rw [reg_put, if_neg (by decide : (11#5 : Reg) ≠ 0), if_neg (by decide : (11#5 : Reg) ≠ 2#5)]
@@ -188,21 +188,21 @@ theorem mac_start {base : Word} (call : MacInvocation base) :
     ∃ out events, LinkedReplay macRoutines base call.cpu events out ∧
       events.length = 21 ∧ MacHeaderState base call out ∧ events = callerStartEvents call.cpu := by
   let s := call.cpu
-  let entered := execute (callerEnter 80) s
+  let entered := execute (callerEnter 96) s
   have geo : ∀ slot ∈ frameSlots, slot.index < 13 := by
     have checked : frameSlots.all (fun slot => decide (slot.index < 13)) = true := by decide +kernel
     intro slot hit
     exact of_decide_eq_true (List.all_eq_true.mp checked slot hit)
-  have enters : DataGrants (callerEnter 80) s := by
+  have enters : DataGrants (callerEnter 96) s := by
     apply data_grants_of_events
     rw [caller_enter_data]
     intro a ha
     obtain ⟨slot, inside, rfl⟩ := List.mem_map.mp ha
-    have aligned := aligned_add (macWorkspace s) (savedOffset 80 slot)
-      (mac_workspace_aligned call) (saved_offset_aligned 80 (by decide) slot)
-    have allowed : s.mem.canWrite (macWorkspace s + savedOffset 80 slot) 8 = true := by
+    have aligned := aligned_add (macWorkspace s) (savedOffset 96 slot)
+      (mac_workspace_aligned call) (saved_offset_aligned 96 (by decide) slot)
+    have allowed : s.mem.canWrite (macWorkspace s + savedOffset 96 slot) 8 = true := by
       rw [mac_workspace, savedOffset, BitVec.add_assoc, ← BitVec.ofNat_add]
-      exact call.stack_canWrite (32 + (80 + 8 * slot.index)) 8 (by have := geo slot inside; omega)
+      exact call.stack_canWrite (32 + (96 + 8 * slot.index)) 8 (by have := geo slot inside; omega)
     simp only [Access.permitted, Width.bytes, beq_iff_eq, Bool.and_eq_true]
     exact ⟨aligned, allowed⟩
   have member : CallRoutine.authenticate ∈ macRoutines := by simp [macRoutines]
@@ -211,16 +211,16 @@ theorem mac_start {base : Word} (call : MacInvocation base) :
   obtain ⟨front, prologue⟩ := fragment_replay caller_frames_checked.1
     (by simpa only [BitVec.add_zero] using call.pc) loaded code enters
   have start := prologue.linked (r := .authenticate) member
-  obtain ⟨regs, pc, memory⟩ := caller_enter_execution s 80
+  obtain ⟨regs, pc, memory⟩ := caller_enter_execution s 96
   have sp : entered.reg 2#5 = macWorkspace s := by
-    change (execute (callerEnter 80) s).reg 2#5 = _
-    have same : (execute (callerEnter 80) s).reg 2#5 = (s.put 2#5 (reservedStack s 80)).reg 2#5 := by
+    change (execute (callerEnter 96) s).reg 2#5 = _
+    have same : (execute (callerEnter 96) s).reg 2#5 = (s.put 2#5 (reservedStack s 96)).reg 2#5 := by
       simp only [Crypto.RISCV64.CPU.reg, regs]
     rw [same, reg_put]
     rfl
   have keeps (r : Reg) (other : r ≠ 2#5) : entered.reg r = s.reg r := by
-    change (execute (callerEnter 80) s).reg r = _
-    have same : (execute (callerEnter 80) s).reg r = (s.put 2#5 (reservedStack s 80)).reg r := by
+    change (execute (callerEnter 96) s).reg r = _
+    have same : (execute (callerEnter 96) s).reg r = (s.put 2#5 (reservedStack s 96)).reg r := by
       simp only [Crypto.RISCV64.CPU.reg, regs]
     rw [same, reg_put, if_neg other]
     split

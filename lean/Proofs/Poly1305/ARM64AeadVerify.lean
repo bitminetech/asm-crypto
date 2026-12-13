@@ -8,7 +8,7 @@ open Crypto.Keccak256.ARM64 (destinations)
 open Crypto.ChaCha20 (readBytes)
 open Crypto.Reference (sealedTag sealedCiphertext)
 
-theorem open_tag_checked : checkStraightLine openImage 0xdc verifyTag = true := by decide +kernel
+theorem open_tag_checked : checkStraightLine openImage 0x100 verifyTag = true := by decide +kernel
 
 theorem open_tag_offsets (s : Arm64.State) (n : Nat) (cpu : Arm64.State) (text : Crypto.Reference.ByteList)
     (pointer : s.readReg64 .x25 = ciphertextAddr cpu text .openPacket) (count : s.readReg64 .x24 = BitVec.ofNat 64 n) :
@@ -46,7 +46,7 @@ theorem open_input_tag {base} (call : AeadInvocation base .openPacket) {s : Arm6
 structure OpenTagChecked {base} (call : AeadInvocation base .openPacket)
     (block : Arm64.Memory) (ciphertext : ByteArray) (out : Arm64.State) : Prop where
   pc : out.pc = LinkedRoutine.openPacket.address base +
-    (if expectedTag call ciphertext = sealedTag call.text.bytes then 260#64 else 304#64)
+    (if expectedTag call ciphertext = sealedTag call.text.bytes then 296#64 else 340#64)
   state : AeadAuthenticated base .openPacket call block ciphertext (authenticatedValue call block ciphertext) out
   status : out.readReg64 .x0 = 6#64
 
@@ -54,12 +54,12 @@ structure VerifyTagTrace {base} (call : AeadInvocation base .openPacket) (events
     (matchesTag : Bool) : Prop where
   trace : ∃ s,
     events = Crypto.HMACSHA256.ARM64.decodedEvents verifyTag s ∧
-    s.pc = LinkedRoutine.openPacket.address base + 0xdc#64 ∧ s.sp = aeadWorkspace call.cpu ∧
+    s.pc = LinkedRoutine.openPacket.address base + 0x100#64 ∧ s.sp = aeadWorkspace call.cpu ∧
     s.readReg64 .x25 + s.readReg64 .x24 = call.cpu.readReg64 .x2 + BitVec.ofNat 64 (call.text.offset + cipherLength call) ∧
     s.mem.canRead (s.sp + 144#64) 8 = true ∧ s.mem.canRead (s.sp + 152#64) 8 = true ∧
     s.mem.canRead (s.readReg64 .x25 + s.readReg64 .x24) 8 = true ∧
     s.mem.canRead (s.readReg64 .x25 + s.readReg64 .x24 + 8#64) 8 = true ∧
-    (runDecoded verifyTag s).pc = LinkedRoutine.openPacket.address base + (if matchesTag then 260#64 else 304#64)
+    (runDecoded verifyTag s).pc = LinkedRoutine.openPacket.address base + (if matchesTag then 296#64 else 340#64)
 
 set_option maxRecDepth 8192 in
 set_option maxHeartbeats 10000000 in
@@ -98,11 +98,11 @@ theorem aead_verify_tag {base block ciphertext s first} (call : AeadInvocation b
   have encoding : EncodedByteList s.mem (call.cpu.readReg64 .x2) call.text :=
     call.textEncoding.preserved call.textLayout (Nat.le_refl _) call.text_extent
       (ready.state.inputs_kept accepts (aeadTextRegion call.cpu call.text) (by simp [aeadInputRegions]))
-  have atCompare : s.pc = LinkedRoutine.openPacket.address base + 0xdc#64 := ready.pc
+  have atCompare : s.pc = LinkedRoutine.openPacket.address base + 0x100#64 := ready.pc
   obtain ⟨events, run, replay⟩ := prior.fragment (r := .openPacket) open_tag_checked atCompare
     (call.code _ (by simp [aeadRoutines, aeadRoutine])) (awake.trans ready.state.live)
   have stopped : out.pc = LinkedRoutine.openPacket.address base +
-      (if expectedTag call ciphertext = sealedTag call.text.bytes then 260#64 else 304#64) := by
+      (if expectedTag call ciphertext = sealedTag call.text.bytes then 296#64 else 340#64) := by
     rw [pc, atCompare, atTag, tag, ready.tag, open_input_tag call encoding hasTag]
     split <;> rw [BitVec.add_assoc] <;> rfl
   have keeps := ready.state.advance accepts stack (awake.trans ready.state.live) (verify_keeps s)

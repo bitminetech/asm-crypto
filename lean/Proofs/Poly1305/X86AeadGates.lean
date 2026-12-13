@@ -13,11 +13,11 @@ def subtractSmall (r : GPR) (k : Word) : Instr := ⟨.bin .sub .q (.reg r) (.imm
 def jumpBelow (displacement : Word) : Instr := ⟨.jcc .b displacement, 6⟩
 
 def sealCapacity : List Instr :=
-  [statusMove 1#64, textCountLoad, outputCapacityLoad, subtractSmall .rcx 40#64, jumpBelow 0xfd#64]
+  [statusMove 1#64, textCountLoad, outputCapacityLoad, subtractSmall .rcx 40#64, jumpBelow 0x120#64]
 def openTagLength : List Instr :=
-  [statusMove 6#64, textCountLoad, subtractSmall .r15 16#64, jumpBelow 0x11f#64]
+  [statusMove 6#64, textCountLoad, subtractSmall .r15 16#64, jumpBelow 0x142#64]
 def openCapacity : List Instr :=
-  [statusMove 1#64, outputCapacityLoad, subtractSmall .rcx 24#64, jumpBelow 0x10d#64]
+  [statusMove 1#64, outputCapacityLoad, subtractSmall .rcx 24#64, jumpBelow 0x130#64]
 def capacityAgainstCount (displacement : Word) : List Instr :=
   [⟨.bin .cmp .q (.reg .rcx) (.reg .r15), 3⟩, jumpBelow displacement]
 
@@ -25,10 +25,10 @@ set_option maxRecDepth 8192 in
 set_option maxHeartbeats 12000000 in
 theorem gates_checked :
     checkFragment encryptInstructions 0x20 sealCapacity = true ∧
-    checkFragment encryptInstructions 0x37 (capacityAgainstCount 0xf4#64) = true ∧
+    checkFragment encryptInstructions 0x37 (capacityAgainstCount 0x117#64) = true ∧
     checkFragment decryptInstructions 0x20 openTagLength = true ∧
     checkFragment decryptInstructions 0x34 openCapacity = true ∧
-    checkFragment decryptInstructions 0x46 (capacityAgainstCount 0x104#64) = true := by decide +kernel
+    checkFragment decryptInstructions 0x46 (capacityAgainstCount 0x127#64) = true := by decide +kernel
 
 def textLength (s : Cpu) : Word := s.mem.readSize .q (s.regs.get .r12 + 16#64)
 def outputCapacity (s : Cpu) : Word := s.mem.readSize .q (s.regs.get .r14)
@@ -68,37 +68,37 @@ private theorem sub_branch (s : Cpu) (reg : GPR) (min d : Word) (live : s.ms = n
     BitVec.add_assoc, offsets]
   all_goals split <;> simp_all [BitVec.add_assoc, offsets]
 
-theorem open_tag_length_effect (s : Cpu) (running : s.ms = none) (target : canonical (s.rip + 307#64) = true) :
+theorem open_tag_length_effect (s : Cpu) (running : s.ms = none) (target : canonical (s.rip + 342#64) = true) :
     let out := execute openTagLength s
-    out.rip = s.rip + (if (textLength s).toNat < 16 then 307#64 else 20#64) ∧
+    out.rip = s.rip + (if (textLength s).toNat < 16 then 342#64 else 20#64) ∧
       out.regs = (s.regs.set .rax 6#64).set .r15 (textLength s - 16#64) ∧ out.mem = s.mem ∧ out.ms = none := by
   simp only [openTagLength, execute, List.foldl_cons, List.foldl_nil, set_status s 6#64 (by decide) running]
   rw [load_count (withStatus s 6#64) (by exact running)]
-  have proof := sub_branch (withTextCount (withStatus s 6#64)) .r15 16#64 0x11f#64 running
+  have proof := sub_branch (withTextCount (withStatus s 6#64)) .r15 16#64 0x142#64 running
     (by simpa [withTextCount, withStatus, BitVec.add_assoc] using target)
   by_cases short : (textLength s).toNat < 16 <;> dsimp [textLength] at short <;>
     simpa [withTextCount, withStatus, textLength, Regs.get_set_ne, BitVec.add_assoc, short] using proof
 
-theorem open_capacity_effect (s : Cpu) (running : s.ms = none) (target : canonical (s.rip + 287#64) = true) :
+theorem open_capacity_effect (s : Cpu) (running : s.ms = none) (target : canonical (s.rip + 322#64) = true) :
     let out := execute openCapacity s
-    out.rip = s.rip + (if (outputCapacity s).toNat < 24 then 287#64 else 18#64) ∧
+    out.rip = s.rip + (if (outputCapacity s).toNat < 24 then 322#64 else 18#64) ∧
       out.regs = (s.regs.set .rax 1#64).set .rcx (outputCapacity s - 24#64) ∧ out.mem = s.mem ∧ out.ms = none := by
   simp only [openCapacity, execute, List.foldl_cons, List.foldl_nil, set_status s 1#64 (by decide) running]
   rw [load_capacity (withStatus s 1#64) (by exact running)]
-  have proof := sub_branch (withCapacity (withStatus s 1#64)) .rcx 24#64 0x10d#64 running
+  have proof := sub_branch (withCapacity (withStatus s 1#64)) .rcx 24#64 0x130#64 running
     (by simpa [withCapacity, withStatus, BitVec.add_assoc] using target)
   by_cases cap : (outputCapacity s).toNat < 24 <;> dsimp [outputCapacity] at cap <;>
     simpa [withCapacity, withStatus, outputCapacity, Regs.get_set_ne, BitVec.add_assoc, cap] using proof
 
-theorem seal_capacity_effect (s : Cpu) (running : s.ms = none) (target : canonical (s.rip + 276#64) = true) :
+theorem seal_capacity_effect (s : Cpu) (running : s.ms = none) (target : canonical (s.rip + 311#64) = true) :
     let out := execute sealCapacity s
-    out.rip = s.rip + (if (outputCapacity s).toNat < 40 then 276#64 else 23#64) ∧
+    out.rip = s.rip + (if (outputCapacity s).toNat < 40 then 311#64 else 23#64) ∧
       out.regs = ((s.regs.set .rax 1#64).set .r15 (textLength s)).set .rcx (outputCapacity s - 40#64) ∧
       out.mem = s.mem ∧ out.ms = none := by
   simp only [sealCapacity, execute, List.foldl_cons, List.foldl_nil, set_status s 1#64 (by decide) running]
   rw [load_count (withStatus s 1#64) (by exact running),
     load_capacity (withTextCount (withStatus s 1#64)) (by exact running)]
-  have proof := sub_branch (withCapacity (withTextCount (withStatus s 1#64))) .rcx 40#64 0xfd#64 running
+  have proof := sub_branch (withCapacity (withTextCount (withStatus s 1#64))) .rcx 40#64 0x120#64 running
     (by simpa [withCapacity, withTextCount, withStatus, BitVec.add_assoc] using target)
   by_cases cap : (outputCapacity s).toNat < 40 <;> dsimp [outputCapacity] at cap <;>
     simpa [withCapacity, withTextCount, withStatus, outputCapacity, textLength, Regs.get_set_ne,

@@ -104,7 +104,7 @@ private theorem keep_simple (s : Arm64.State) (i : Arm64.Instr) (safe : abiSafe 
   all_goals done
 
 private theorem instruction_abi {s : Arm64.State} {i : Arm64.Instr} {j : Nat}
-    (_bound : j < 55) (decoded : blocksProgram[j]? = some i) :
+    (_bound : j < 56) (decoded : blocksProgram[j]? = some i) :
     PreservedRegisters s (execute i s) := by
   have member := List.mem_of_getElem? decoded
   exact keep_simple s i (List.all_eq_true.mp abi_safe_program i member)

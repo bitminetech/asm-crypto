@@ -42,6 +42,14 @@ theorem blocks_store (s : Cpu) (live : s.ms = none) :
   simp [one, two, three, storeDigit, accumulatorDigit, byteView_write64, Crypto.HMACSHA256.ARM64.writeWords, live,
     BitVec.add_assoc]
 
+def statusSet (s : Cpu) : Cpu :=
+  {s with regs := s.regs.set .rax 0#64, rip := s.rip + 5#64}
+
+theorem blocks_status_step (s : Cpu) (live : s.ms = none) :
+    step blocksStatus s = statusSet s := by
+  simp (config := {decide := true}) [blocksStatus, step, Cpu.stopped, live, Op.lockIllegal, statusSet, Cpu.readOperand, Cpu.writeOperand, Cpu.setReg, Cpu.setRip,
+    Value.trunc, Value.writeView]
+
 private theorem run_append (a b : List Instr) (c : Cpu) : execute (a ++ b) c = X86.run b (execute a c) := by
   simp only [execute, X86.run, List.foldl_append]
 
@@ -54,7 +62,7 @@ theorem finish_blocks (s : Cpu) (live : s.ms = none)
       s.regs.get .rsp + 72#64 + BitVec.ofNat 64 j.val ≠
         s.regs.get .rdi + BitVec.ofNat 64 (8 * i) + BitVec.ofNat 64 k.val) :
     let stored := execute blocksStore s
-    execute blocksFinish s = restoredState stored 24#64 4 := by
+    execute blocksFinish s = restoredState (statusSet stored) 24#64 4 := by
   let p := s.regs.get .rdi
   let digit := accumulatorDigit s
   let stored := execute blocksStore s
@@ -73,8 +81,11 @@ theorem finish_blocks (s : Cpu) (live : s.ms = none)
   have returnTarget : canonical (stored.mem.readSize .q (stored.regs.get .rsp + 24#64 + 48#64)) = true := by
     rw [retWord]
     exact valid
-  have ready := Crypto.HMACSHA256.X86_64.return_run stored 24#64 4 storeLive returnTarget
-  change execute (blocksStore ++ returnCode 24#64 4) s = restoredState stored 24#64 4
-  exact (run_append blocksStore (returnCode 24#64 4) s).trans ready
+  have link : canonical ((statusSet stored).mem.readSize .q ((statusSet stored).regs.get .rsp + 24#64 + 48#64)) = true := by
+    simpa (config := {decide := true}) [statusSet, Regs.get_set_ne] using returnTarget
+  rw [blocksFinish, run_append]
+  change X86.run (returnCode 24#64 4) (step blocksStatus stored) = _
+  rw [blocks_status_step _ storeLive]
+  exact Crypto.HMACSHA256.X86_64.return_run _ 24#64 4 storeLive link
 
 end Crypto.Poly1305.X86_64

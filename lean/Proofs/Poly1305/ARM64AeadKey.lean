@@ -121,7 +121,7 @@ structure AeadKeyTrace {base mode} (call : AeadInvocation base mode) (events : L
     Crypto.ChaCha20.ARM64.destination called = aeadWorkspace call.cpu ∧
     called.readReg64 .lr = (keyCall mode).resume base ∧
     Crypto.ChaCha20.ARM64.Replay blockAddress called Crypto.ChaCha20.ARM64.blockPath native.tail (runBlock called) ∧
-    HelperTrace base (initCall mode) ⟨aeadWorkspace call.cpu, aeadWorkspace call.cpu, aeadStatePtr call.cpu, 0⟩ init
+    HelperTrace base (initCall mode) ⟨aeadWorkspace call.cpu, aeadWorkspace call.cpu, aeadStatePtr call.cpu, 0, 0⟩ init
 
 set_option maxRecDepth 8192 in
 set_option maxHeartbeats 17000000 in

@@ -129,9 +129,9 @@ theorem AuthenticationTrace.cost {base mode} {call : AeadInvocation base mode} {
   have a := aad.call.cost
   have c := ct.call.cost
   have l := sizes.call.cost
-  change _ ≤ 160 * call.aad.bytes.size + 29 at a
-  change _ ≤ 160 * cipherCount call + 29 at c
-  change _ ≤ 160 * 16 + 29 at l
+  change _ ≤ 160 * call.aad.bytes.size + 31 at a
+  change _ ≤ 160 * cipherCount call + 31 at c
+  change _ ≤ 160 * 16 + 31 at l
   rw [eq]
   simp only [List.length_append, aad.arguments.cost, ct.arguments.cost, sizes.arguments.cost]
   have fixed : (absorbArgs .associated).length + (absorbArgs .ciphertext).length +
@@ -161,7 +161,7 @@ theorem VerifyTrace.public {base a b x y} (same : @SameAeadPublic base .openPack
     (left : VerifyTrace a x) (right : VerifyTrace b y) : x = y := by
   unfold VerifyTrace at left right
   rw [same.workspace, same.tag, same.tagAddress] at left
-  exact left.public right (show checkFragment decryptInstructions 0xf7 verifyTag = true by decide +kernel)
+  exact left.public right (show checkFragment decryptInstructions 0x11a verifyTag = true by decide +kernel)
 
 theorem VerifyTrace.cost {base} {call : AeadInvocation base .openPacket} {events}
     (trace : VerifyTrace call events) : events.length ≤ 40 := by
@@ -173,7 +173,7 @@ theorem SealFinishTrace.public {base a b x y} (same : @SameAeadPublic base .seal
   unfold SealFinishTrace at left right
   dsimp only at left right
   rw [same.output, same.tag, same.tagAddress] at left
-  exact left.public right (show checkFragment encryptInstructions 0x103 sealOutput = true by decide +kernel)
+  exact left.public right (show checkFragment encryptInstructions 0x126 sealOutput = true by decide +kernel)
 
 theorem SealFinishTrace.cost {base} {call : AeadInvocation base .seal} {events}
     (trace : SealFinishTrace call events) : events.length ≤ 40 := by
@@ -185,7 +185,7 @@ theorem OpenOutputTrace.public {base a b x y} (same : @SameAeadPublic base .open
   unfold OpenOutputTrace at left right
   dsimp only at left right
   rw [same.output] at left
-  exact left.public right (show checkFragment decryptInstructions 0x142 openOutput = true by decide +kernel)
+  exact left.public right (show checkFragment decryptInstructions 0x165 openOutput = true by decide +kernel)
 
 theorem OpenFinishTrace.public {base a b x y} (same : @SameAeadPublic base .openPacket a b)
     (gate : aeadGate .openPacket a.text.bytes.size a.capacity = none)

@@ -20,7 +20,7 @@ def SealFinishTrace {base} (call : AeadInvocation base .seal) (events : List Eve
   let p := (aeadOutput call.cpu call.capacity).base
   let tag := tagPayload call
   let src := aeadTagAddress call.cpu
-  FragmentTrace sealOutput (routineAddress base .seal + 0x103#64)
+  FragmentTrace sealOutput (routineAddress base .seal + 0x126#64)
     [readWord src, writeWord tag, readWord (src + 8#64), writeWord (tag + 8#64),
      writeWord (p + 8#64), writeWord (p + 16#64)] events
 
@@ -86,10 +86,10 @@ theorem aead_finish_seal {base s first ciphertext} (call : AeadInvocation base .
     rw [target, copy_offset_distance _ _ (24 + n) (by omega)]
     omega
   obtain ⟨next, live, rsp, status, written⟩ := seal_output_effect s ready.inputs.live
-  have checked : checkFragment encryptInstructions 0x103 sealOutput = true := by decide +kernel
+  have checked : checkFragment encryptInstructions 0x126 sealOutput = true := by decide +kernel
   obtain ⟨events, run, fragment⟩ := prior.fragment call checked ready.pc grants live
   let out := execute sealOutput s
-  have atExit : out.rip = routineAddress base .seal + 0x134#64 := by
+  have atExit : out.rip = routineAddress base .seal + 0x157#64 := by
     change (execute sealOutput s).rip = _
     rw [next, ready.pc, BitVec.add_assoc]
     rfl

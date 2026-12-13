@@ -29,24 +29,24 @@ def routineAddress (base : Word) (routine : CallRoutine) : Word :=
   base + BitVec.ofNat 64 (routineOffset routine)
 
 def encoding : CallLabel → CallEncoding
-  | .macInit => ⟨0x30, 128#64⟩
-  | .macFull => ⟨0x3e, 482#64⟩
-  | .macTail => ⟨0x7e, 418#64⟩
-  | .macEmit => ⟨0x86, 634#64⟩
-  | .sealKey => ⟨0x48, 456#64⟩
-  | .sealInit => ⟨0x50, 1760#64⟩
-  | .sealCipher => ⟨0x68, 1384#64⟩
-  | .sealAad => ⟨0x7a, 2086#64⟩
-  | .sealData => ⟨0x86, 2074#64⟩
-  | .sealLengths => ⟨0x9a, 2054#64⟩
-  | .sealEmit => ⟨0xa2, 2270#64⟩
-  | .openKey => ⟨0x52, 190#64⟩
-  | .openInit => ⟨0x5a, 1494#64⟩
-  | .openAad => ⟨0x72, 1838#64⟩
-  | .openData => ⟨0x7e, 1826#64⟩
-  | .openLengths => ⟨0x92, 1806#64⟩
-  | .openEmit => ⟨0x9a, 2022#64⟩
-  | .openCipher => ⟨0xda, 1014#64⟩
+  | .macInit => ⟨0x30, 144#64⟩
+  | .macFull => ⟨0x44, 492#64⟩
+  | .macTail => ⟨0x88, 424#64⟩
+  | .macEmit => ⟨0x90, 656#64⟩
+  | .sealKey => ⟨0x48, 488#64⟩
+  | .sealInit => ⟨0x50, 1808#64⟩
+  | .sealCipher => ⟨0x68, 1416#64⟩
+  | .sealAad => ⟨0x80, 2128#64⟩
+  | .sealData => ⟨0x92, 2110#64⟩
+  | .sealLengths => ⟨0xac, 2084#64⟩
+  | .sealEmit => ⟨0xb4, 2316#64⟩
+  | .openKey => ⟨0x52, 206#64⟩
+  | .openInit => ⟨0x5a, 1526#64⟩
+  | .openAad => ⟨0x78, 1864#64⟩
+  | .openData => ⟨0x8a, 1846#64⟩
+  | .openLengths => ⟨0xa4, 1820#64⟩
+  | .openEmit => ⟨0xac, 2052#64⟩
+  | .openCipher => ⟨0xec, 1012#64⟩
 
 def callInstruction (label : CallLabel) : Op :=
   .core (.core (.jal 1#5 (encoding label).displacement))

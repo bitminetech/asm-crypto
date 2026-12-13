@@ -16,12 +16,12 @@ def callerEnter (bytes : Word) (len : Nat) : List Instr :=
 set_option maxRecDepth 8192 in
 set_option maxHeartbeats 8000000 in
 theorem caller_frames_checked :
-    checkFragment macInstructions 0 (callerEnter 88#64 4) = true ∧
-    checkFragment macInstructions 0xa2 (returnCode 88#64 4) = true ∧
+    checkFragment macInstructions 0 (callerEnter 104#64 4) = true ∧
+    checkFragment macInstructions 0xc1 (returnCode 104#64 4) = true ∧
     checkFragment encryptInstructions 0 (callerEnter 168#64 7) = true ∧
-    checkFragment encryptInstructions 0x134 (returnCode 168#64 7) = true ∧
+    checkFragment encryptInstructions 0x157 (returnCode 168#64 7) = true ∧
     checkFragment decryptInstructions 0 (callerEnter 168#64 7) = true ∧
-    checkFragment decryptInstructions 0x153 (returnCode 168#64 7) = true := by decide +kernel
+    checkFragment decryptInstructions 0x176 (returnCode 168#64 7) = true := by decide +kernel
 
 def callerStack (s : Cpu) (bytes : Word) : Word := s.regs.get .rsp - 48#64 - bytes
 

@@ -31,9 +31,9 @@ theorem SameMacPublic.remainder {base a b} (same : @SameMacPublic base a b) :
 private theorem push_data_public (slots : List (GPR × Nat)) {s t : Cpu}
     (liveS : s.ms = none) (liveT : t.ms = none) (stack : s.regs.get .rsp = t.regs.get .rsp) :
     dataEvents (slots.map (fun (reg, width) => ⟨.push .q (.reg reg), width⟩) ++
-      [⟨.bin .sub .q (.reg .rsp) (.imm 88#64), 4⟩]) s =
+      [⟨.bin .sub .q (.reg .rsp) (.imm 104#64), 4⟩]) s =
     dataEvents (slots.map (fun (reg, width) => ⟨.push .q (.reg reg), width⟩) ++
-      [⟨.bin .sub .q (.reg .rsp) (.imm 88#64), 4⟩]) t := by
+      [⟨.bin .sub .q (.reg .rsp) (.imm 104#64), 4⟩]) t := by
   induction slots generalizing s t with
   | nil => rfl
   | cons slot rest ih =>
@@ -76,12 +76,12 @@ private theorem header_data (s : Cpu) (live : s.ms = none) :
 
 private theorem start_public {base a b} (same : @SameMacPublic base a b) :
     startObservations a.cpu = startObservations b.cpu := by
-  let s := execute (callerEnter 88#64 4) a.cpu
-  let t := execute (callerEnter 88#64 4) b.cpu
-  have firstS := caller_enter_execution a.cpu 88#64 4 a.live
-  have firstT := caller_enter_execution b.cpu 88#64 4 b.live
-  obtain ⟨liveS, pcS, regsS, _⟩ := entered_caller_state a.cpu 88#64 4
-  obtain ⟨liveT, pcT, regsT, _⟩ := entered_caller_state b.cpu 88#64 4
+  let s := execute (callerEnter 104#64 4) a.cpu
+  let t := execute (callerEnter 104#64 4) b.cpu
+  have firstS := caller_enter_execution a.cpu 104#64 4 a.live
+  have firstT := caller_enter_execution b.cpu 104#64 4 b.live
+  obtain ⟨liveS, pcS, regsS, _⟩ := entered_caller_state a.cpu 104#64 4
+  obtain ⟨liveT, pcT, regsT, _⟩ := entered_caller_state b.cpu 104#64 4
   have awakeS : s.ms = none := by rw [show s = _ from firstS, liveS]; exact a.live
   have awakeT : t.ms = none := by rw [show t = _ from firstT, liveT]; exact b.live
   have first := fragment_public caller_frames_checked.1 (a.pc.trans b.pc.symm) awakeS awakeT
@@ -118,23 +118,22 @@ theorem MacInitTrace.public {base a b events other} (same : @SameMacPublic base 
 theorem MacBlocksTrace.public {base a b label pad x y n m events other} (same : @SameMacPublic base a b)
     (ptr : x = y) (count : n = m) (left : MacBlocksTrace a label pad x n events)
     (right : MacBlocksTrace b label pad y m other) : events = other := by
-  obtain ⟨s, pcS, spS, dstS, srcS, nS, e, entryS, bodyS⟩ := left.trace
-  obtain ⟨t, pcT, spT, dstT, srcT, nT, f, entryT, bodyT⟩ := right.trace
+  obtain ⟨s, pcS, spS, dstS, srcS, ctrlS, nS, e, entryS, bodyS⟩ := left.trace
+  obtain ⟨t, pcT, spT, dstT, srcT, ctrlT, nT, f, entryT, bodyT⟩ := right.trace
   have stack := spS.trans (same.workspace.trans spT.symm)
   have body := blocks_public entryS entryT
     ⟨⟨rfl, by simp only [enteredCall, Regs.get_set_same, stack], dstS.trans (same.workspace.trans dstT.symm),
-      srcS.trans (ptr.trans srcT.symm)⟩, nS.trans (count.trans nT.symm)⟩ bodyS bodyT
+      srcS.trans (ptr.trans srcT.symm)⟩,
+      ctrlS.trans ((congrArg macControl same.workspace).trans ctrlT.symm), nS.trans (count.trans nT.symm)⟩ bodyS bodyT
   exact e.trans ((congrArg₂ List.append (call_public label (pcS.trans pcT.symm) stack) body).trans f.symm)
-
-private theorem full_args_data (s : Cpu) : dataEvents macFullArgs s = some [] := rfl
 
 theorem MacFullTrace.public {base a b events other} (same : @SameMacPublic base a b)
     (left : MacFullTrace a events) (right : MacFullTrace b other) : events = other := by
-  obtain ⟨s, firstS, lastS, e, initS, pcS, liveS, blockS⟩ := left.trace
-  obtain ⟨t, firstT, lastT, f, initT, pcT, liveT, blockT⟩ := right.trace
+  obtain ⟨s, firstS, lastS, e, initS, pcS, liveS, spS, blockS⟩ := left.trace
+  obtain ⟨t, firstT, lastT, f, initT, pcT, liveT, spT, blockT⟩ := right.trace
   have args := fragment_public mac_fragments_checked.2.1 (pcS.trans pcT.symm)
     (mac_full_args_effect s liveS).2.2.1 (mac_full_args_effect t liveT).2.2.1
-    (by rw [full_args_data, full_args_data])
+    (by rw [mac_full_args_data s liveS, mac_full_args_data t liveT, spS, spT, same.workspace])
   rw [e, f, initS.public same initT, args,
     blockS.public same same.payload (congrArg macFullLength same.length) blockT]
 
@@ -180,8 +179,8 @@ private theorem copy_public (s t : Cpu) (n count : Nat)
 theorem MacTailPrepTrace.public {base a b events other} (same : @SameMacPublic base a b)
     (positive : 0 < (macRemainder a).size) (left : MacTailPrepTrace a events)
     (right : MacTailPrepTrace b other) : events = other := by
-  obtain ⟨s, u, w, first, e, gS, pcS, liveS, spS, pcu, lu, su, iu, nu, srcu, cu, au, pw, sw, nw, lw⟩ := left.trace
-  obtain ⟨t, v, z, last, f, gT, pcT, liveT, spT, pcv, lv, sv, iv, nv, srcv, cv, av, pz, sz, nz, lz⟩ := right.trace
+  obtain ⟨s, u, w, first, e, gS, pcS, liveS, spS, pcu, lu, su, iu, nu, srcu, cu, au, pw, sw, nw, liveW, lw⟩ := left.trace
+  obtain ⟨t, v, z, last, f, gT, pcT, liveT, spT, pcv, lv, sv, iv, nv, srcv, cv, av, pz, sz, nz, liveZ, lz⟩ := right.trace
   have setup := fragment_public mac_fragments_checked.2.2.2.1 (pcS.trans pcT.symm) (mac_tail_setup_effect s liveS).2.2.1 (mac_tail_setup_effect t liveT).2.2.1 (by
     rw [mac_tail_setup_accesses _ liveS, mac_tail_setup_accesses _ liveT, macTailTarget, macTailTarget, spS, spT, same.workspace])
   let n := (macRemainder a).size
@@ -189,7 +188,7 @@ theorem MacTailPrepTrace.public {base a b events other} (same : @SameMacPublic b
   have copies := copy_public u v n n (pcu.trans pcv.symm) (su.trans (same.workspace.trans sv.symm))
     (by rw [srcu, srcv, same.payload, same.length]) lu lv cu cv iu iv nu (nv.trans same.remainder.symm) positive small le_rfl au av
   have args := fragment_public mac_fragments_checked.2.2.2.2.2.1 (pw.trans pz.symm) lw lz (by
-    rw [mac_tail_args_accesses, mac_tail_args_accesses, macTailTarget, macTailTarget, sw, sz, same.workspace, nw, nz, same.remainder])
+    rw [mac_tail_args_accesses w liveW, mac_tail_args_accesses z liveZ, macTailTarget, macTailTarget, sw, sz, same.workspace, nw, nz, same.remainder])
   rw [e, f, gS.public gT, setup, ← same.remainder, copies, args]
 
 theorem MacAbsorbedTrace.public {base a b events other} (same : @SameMacPublic base a b)

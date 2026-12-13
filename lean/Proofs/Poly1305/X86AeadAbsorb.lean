@@ -32,8 +32,9 @@ structure AeadBlocksOperands {base mode} (call : AeadInvocation base mode) (labe
   stack : s.regs.get .rsp = aeadWorkspace call.cpu
   state : s.regs.get .rdi = aeadStatePtr call.cpu
   ptr : s.regs.get .rsi = source
-  count : (s.regs.get .rdx).toNat = n
-  pad : s.regs.get .rcx = 1#64
+  control : s.regs.get .rdx = aeadWorkspace call.cpu
+  count : inputCount s = n
+  pad : blocksPadWord s = 1#64
   read : ∀ i < n, Readable call.authority (source + BitVec.ofNat 64 i)
   scratch : ∀ i < n, 80 ≤ (source + BitVec.ofNat 64 i - aeadAbsorbFloor call.cpu).toNat
 
@@ -66,8 +67,7 @@ theorem aead_absorb_call {base mode} (call : AeadInvocation base mode) {s first 
   have get (r : GPR) (k : r ≠ .rsp) : inside.regs.get r = s.regs.get r := enteredCall_reg _ _ _ _ k
   have p0 := (get .rdi (by decide)).trans args.state
   have p1 := (get .rsi (by decide)).trans args.ptr
-  have p2 : inputCount inside = n := (congrArg BitVec.toNat (get .rdx (by decide))).trans args.count
-  have p3 : inside.regs.get .rcx = 1#64 := (get .rcx (by decide)).trans args.pad
+  have ctrl := (get .rdx (by decide)).trans args.control
   have sp : inside.regs.get .rsp = (aeadStack call.cpu).base + 128#64 := by
     change (enteredCall base label s).regs.get .rsp = _
     rw [enteredCall, Regs.get_set_same, args.stack, aead_workspace, BitVec.sub_eq_add_neg, BitVec.add_assoc]
@@ -85,6 +85,30 @@ theorem aead_absorb_call {base mode} (call : AeadInvocation base mode) {s first 
     change 8 ≤ (p - inside.regs.get .rsp).toNat
     rw [linker, copy_offset_distance _ _ 72 (by omega)]
     omega
+  have ctrlAway (i : Nat) (hi : i < 16) :
+      80 ≤ (inside.regs.get .rdx + BitVec.ofNat 64 i - aeadAbsorbFloor call.cpu).toNat := by
+    rw [ctrl, aead_workspace, aeadAbsorbFloor, sub_stack_offset _ 136 i 56 (by omega) (by decide)]
+    omega
+  have controlByte (i : Nat) (hi : i < 16) :
+      (byteView inside.mem).cells (inside.regs.get .rdx + BitVec.ofNat 64 i) =
+        (byteView s.mem).cells (s.regs.get .rdx + BitVec.ofNat 64 i) := by
+    rw [← get .rdx (by decide)]
+    exact keep _ (ctrlAway i hi)
+  have cl : blocksCountWord inside = blocksCountWord s := by
+    simp only [blocksCountWord, byteView_read64]
+    rw [← get .rdx (by decide)]
+    apply Crypto.HMACSHA256.ARM64.read64_eq_of_cells
+    intro i
+    simpa only [get .rdx (by decide)] using controlByte i.val (by have := i.isLt; omega)
+  have p2 : inputCount inside = n := (congrArg BitVec.toNat cl).trans args.count
+  have p3 : blocksPadWord inside = 1#64 := by
+    rw [← args.pad]
+    simp only [blocksPadWord, byteView_read64]
+    rw [← get .rdx (by decide)]
+    apply Crypto.HMACSHA256.ARM64.read64_eq_of_cells
+    intro i
+    rw [BitVec.add_assoc, ← BitVec.ofNat_add]
+    simpa only [get .rdx (by decide)] using controlByte (8 + i.val) (by have := i.isLt; omega)
   have outsideState (i : Nat) (hi : i < 64) : 80 ≤
       (aeadStatePtr call.cpu + BitVec.ofNat 64 i - aeadAbsorbFloor call.cpu).toNat := by
     rw [aead_state_address, aeadAbsorbFloor]
@@ -104,7 +128,7 @@ theorem aead_absorb_call {base mode} (call : AeadInvocation base mode) {s first 
   have code := call.codeGrants _ active
   have codeSize : Crypto.Keccak256.byteLength (routineInstructions .absorb) = blocksSize := by decide +kernel
   have entry : BlocksEntry inside true := by
-    refine ⟨args.live, ?_, ?_, ?_, ?_, ?_, p3, ?_, ?_, ?_, ?_, ?_⟩
+    refine ⟨args.live, ?_, ?_, ?_, ?_, ?_, ?_, p3, ?_, ?_, ?_, ?_, ?_⟩
     · intro i hi
       change canonical (routineAddress base label.callee + BitVec.ofNat 64 i) = true
       rw [callee]
@@ -120,6 +144,8 @@ theorem aead_absorb_call {base mode} (call : AeadInvocation base mode) {s first 
       change 24 ≤ ((aeadStack call.cpu).base + 80#64 + BitVec.ofNat 64 i - ((aeadStack call.cpu).base + 200#64)).toNat
       rw [sub_stack_offset (aeadStack call.cpu).base 80 i 200 (by omega) (by decide)]
       omega
+    · rw [floor]
+      exact fun i hi => (by decide : 72 ≤ 80).trans (ctrlAway i hi)
     · rw [p0, inputState.value]
       exact inputState.bound
     · rw [words 3 (by decide) (by decide)]
@@ -131,13 +157,16 @@ theorem aead_absorb_call {base mode} (call : AeadInvocation base mode) {s first 
     · rw [words 5 (by decide) (by decide), words 4 (by decide) (by decide)]
       exact clampHigh_scaled key.high
   have grant : BlocksAuthority call.authority inside := by
-    refine ⟨?_, ?_, ?_, ?_, ?_⟩
+    refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
     · intro i hi
       rw [floor, aeadAbsorbFloor, BitVec.add_assoc, ← BitVec.ofNat_add]
       exact call.stack_read (56 + i) (by omega)
     · intro i hi
       rw [floor, aeadAbsorbFloor, BitVec.add_assoc, ← BitVec.ofNat_add]
       exact call.stack_write (56 + i) (by omega)
+    · intro i hi
+      rw [ctrl, aead_workspace, BitVec.add_assoc, ← BitVec.ofNat_add]
+      exact call.stack_read (136 + i) (by omega)
     · rw [p1, p2]
       exact args.read
     · intro i hi
@@ -171,7 +200,7 @@ theorem aead_absorb_call {base mode} (call : AeadInvocation base mode) {s first 
     change (enteredCall base label s).regs.get .rsp = _
     rw [enteredCall, Regs.get_set_same, args.stack]
   refine ⟨_, events, prior.append (.poly result.replay), result, body, next, ?_,
-    ⟨call.authority, inside, _, body, head, entry, bodyPC, bodySP, p0, p1, p2⟩⟩
+    ⟨call.authority, inside, _, body, head, entry, bodyPC, bodySP, p0, p1, ctrl, p2⟩⟩
   intro p a b
   apply (effects.frame p (by rw [floor]; omega) (by rw [p0]; exact b)).trans
   simpa only [byteView_read] using Crypto.ARM64.Imported.read8_of_cell p (keep p a)

@@ -20,7 +20,7 @@ def MacInvocation.traceInput {base : Word} (call : MacInvocation base) : MacTrac
     (macKeyRegion call.cpu).base, (macHeaderRegion call.cpu).base, (macTagRegion call.cpu).base,
     call.message.offset, call.message.bytes.size⟩
 
-def MacTraceInput.workspace (p : MacTraceInput) : Word := p.stack - 192#64
+def MacTraceInput.workspace (p : MacTraceInput) : Word := p.stack - 208#64
 def MacTraceInput.payload (p : MacTraceInput) : Word := p.metadata + BitVec.ofNat 64 p.offset
 def MacTraceInput.tailBytes (p : MacTraceInput) : Nat := p.count % 16
 
@@ -39,12 +39,12 @@ private theorem public_two {s t : CPU} {a b : Reg}
   · exact second
 
 theorem mac_enter_public {s t : CPU} (pc : s.pc = t.pc) (sp : s.reg 2#5 = t.reg 2#5) :
-    observations (callerEnter 80) s = observations (callerEnter 80) t := by
+    observations (callerEnter 96) s = observations (callerEnter 96) t := by
   have ready : PublicFlow [2#5] s t := ⟨pc, fun r member => by
     have eq : r = 2#5 := by simpa using member
     rw [eq]
     exact sp⟩
-  exact (flow_fragment (ops := callerEnter 80) (after := []) (by decide +kernel) ready).1
+  exact (flow_fragment (ops := callerEnter 96) (after := []) (by decide +kernel) ready).1
 
 theorem mac_header_public {s t : CPU} (pc : s.pc = t.pc) (pointer : s.reg 11#5 = t.reg 11#5) :
     observations macHeader s = observations macHeader t := by
@@ -54,9 +54,12 @@ theorem mac_header_public {s t : CPU} (pc : s.pc = t.pc) (pointer : s.reg 11#5 =
     exact pointer⟩
   exact (flow_fragment (ops := macHeader) (after := []) (by decide +kernel) ready).1
 
-theorem mac_full_args_public {s t : CPU} (pc : s.pc = t.pc) :
+theorem mac_full_args_public {s t : CPU} (pc : s.pc = t.pc) (sp : s.reg 2#5 = t.reg 2#5) :
     observations macFullArgs s = observations macFullArgs t := by
-  have ready : PublicFlow [] s t := ⟨pc, by simp⟩
+  have ready : PublicFlow [2#5] s t := ⟨pc, fun r member => by
+    have eq : r = 2#5 := by simpa using member
+    rw [eq]
+    exact sp⟩
   exact (flow_fragment (ops := macFullArgs) (after := []) (by decide +kernel) ready).1
 
 theorem mac_tail_guard_public {s t : CPU} (pc : s.pc = t.pc) :
@@ -102,10 +105,10 @@ theorem mac_success_public {s t : CPU} (pc : s.pc = t.pc) :
 set_option maxRecDepth 8192 in
 set_option maxHeartbeats 3800000 in
 theorem mac_leave_public {s t : CPU} (pc : s.pc = t.pc) (sp : s.reg 2#5 = t.reg 2#5) :
-    observations (callerLeave 80) s = observations (callerLeave 80) t := by
-  let before := (callerLeave 80).dropLast
+    observations (callerLeave 96) s = observations (callerLeave 96) t := by
+  let before := (callerLeave 96).dropLast
   let ret := scalar .ret 2
-  have code : callerLeave 80 = before ++ [ret] := by decide +kernel
+  have code : callerLeave 96 = before ++ [ret] := by decide +kernel
   have ready : PublicFlow [2#5] s t := ⟨pc, fun r member => by
     have eq : r = 2#5 := by simpa using member
     rw [eq]
@@ -171,35 +174,39 @@ theorem MacInitTrace.public {base a b left right} (same : @SameMacPublic base a 
       exact congrArg MacTraceInput.key same
   rw [obsS, obsT, start_public same, call_observation (hS.pc.trans hT.pc.symm), init_public_trace replayS replayT args]
 
-private theorem blocks_call_public {base : Word} {label : CallLabel} {s t outS outT : CPU} {left right : List (List Access)}
+private theorem blocks_call_public {base : Word} {label : CallLabel} {s t outS outT : CPU} {left right : List (List Access)} {padA padB : Bool}
+    (entryA : BlocksEntry (enteredCall base label s) padA) (entryB : BlocksEntry (enteredCall base label t) padB)
     (a : BlocksReplay (routineAddress base .absorb) (enteredCall base label s)
-      (blocksPath (remaining (enteredCall base label s))) left outS)
+      (blocksPath (blocksInputCount (enteredCall base label s))) left outS)
     (b : BlocksReplay (routineAddress base .absorb) (enteredCall base label t)
-      (blocksPath (remaining (enteredCall base label t))) right outT)
+      (blocksPath (blocksInputCount (enteredCall base label t))) right outT)
     (frame : s.reg 2#5 = t.reg 2#5)
     (state : (enteredCall base label s).reg 10#5 = (enteredCall base label t).reg 10#5)
     (source : (enteredCall base label s).reg 11#5 = (enteredCall base label t).reg 11#5)
-    (count : (enteredCall base label s).reg 12#5 = (enteredCall base label t).reg 12#5) :
+    (control : (enteredCall base label s).reg 12#5 = (enteredCall base label t).reg 12#5)
+    (count : blocksCountWord (enteredCall base label s) = blocksCountWord (enteredCall base label t)) :
     left = right := by
   have stack : (enteredCall base label s).reg 2#5 = (enteredCall base label t).reg 2#5 := by
     rw [enteredCall_reg _ _ _ _ (by decide), enteredCall_reg _ _ _ _ (by decide), frame]
   have ret : (enteredCall base label s).reg 1#5 = (enteredCall base label t).reg 1#5 :=
     (enteredCall_link _ _ _).trans (enteredCall_link _ _ _).symm
-  have checked := blockPublic_entry (enteredCall base label s) (enteredCall base label t) rfl stack state source count ret
-  exact blocks_public checked (a.execution ▸ a) (b.execution ▸ b)
+  have checked := blockPublic_entry (enteredCall base label s) (enteredCall base label t) rfl stack state source control ret
+  exact blocks_public entryA entryB checked count (a.execution ▸ a) (b.execution ▸ b)
 
 theorem MacFullTrace.public {base a b left right} (same : @SameMacPublic base a b)
     (u : MacFullTrace a left) (v : MacFullTrace b right) : left = right := by
-  obtain ⟨s, priorS, traceS, outS, hS, initS, a0, a1, a2, pcS, replayS, obsS⟩ := u.trace
-  obtain ⟨t, priorT, traceT, outT, hT, initT, b0, b1, b2, pcT, replayT, obsT⟩ := v.trace
+  obtain ⟨s, priorS, traceS, outS, hS, initS, a0, a1, a2, aCount, pcS, entryS, replayS, obsS⟩ := u.trace
+  obtain ⟨t, priorT, traceT, outT, hT, initT, b0, b1, b2, bCount, pcT, entryT, replayT, obsT⟩ := v.trace
   have stack : (execute macFullArgs s).reg 2#5 = (execute macFullArgs t).reg 2#5 := by
     rw [(mac_full_args_effect s).2.2.1, (mac_full_args_effect t).2.2.1, hS.stack, hT.stack]
     exact same.workspace
   have state := a0.trans (same.workspace.trans b0.symm)
   have source := a1.trans (same.payload.trans b1.symm)
-  have count := a2.trans ((congrArg (fun n => BitVec.ofNat 64 (macFullLength n)) same.count).trans b2.symm)
-  have obs := blocks_call_public replayS replayT stack state source count
-  rw [obsS, obsT, initS.public same initT, mac_full_args_public (hS.pc.trans hT.pc.symm),
+  have control := a2.trans ((congrArg (· + 80#64) same.workspace).trans b2.symm)
+  have count := aCount.trans ((congrArg (fun n => BitVec.ofNat 64 (macFullLength n)) same.count).trans bCount.symm)
+  have obs := blocks_call_public entryS entryT replayS replayT stack state source control count
+  rw [obsS, obsT, initS.public same initT, mac_full_args_public (hS.pc.trans hT.pc.symm)
+    (hS.stack.trans (same.workspace.trans hT.stack.symm)),
     call_observation (pcS.trans pcT.symm), obs]
 
 theorem MacTailPrepTrace.public {base a b s t left right} (same : @SameMacPublic base a b)
@@ -229,11 +236,13 @@ theorem MacTailPrepTrace.public {base a b s t left right} (same : @SameMacPublic
     mac_tail_setup_public (gS.trans gT.symm) (gSP.trans (same.workspace.trans gTP.symm)),
     ← same.remainder, copies.1, finish]
 
+set_option maxRecDepth 8192 in
+set_option maxHeartbeats 6500000 in
 theorem MacTailCallTrace.public {base a b s t fullS fullT left right} (same : @SameMacPublic base a b)
     (setupS : MacTailSetup base a fullS s) (setupT : MacTailSetup base b fullT t)
     (u : MacTailCallTrace a s left) (v : MacTailCallTrace b t right) : left = right := by
-  obtain ⟨outS, replayS, obsS⟩ := u.trace
-  obtain ⟨outT, replayT, obsT⟩ := v.trace
+  obtain ⟨outS, entryS, replayS, obsS⟩ := u.trace
+  obtain ⟨outT, entryT, replayT, obsT⟩ := v.trace
   have state : (enteredCall base .macTail s).reg 10#5 = (enteredCall base .macTail t).reg 10#5 := by
     rw [enteredCall_reg _ _ _ _ (by decide), enteredCall_reg _ _ _ _ (by decide), setupS.stateArg, setupT.stateArg]
     exact same.workspace
@@ -241,8 +250,14 @@ theorem MacTailCallTrace.public {base a b s t fullS fullT left right} (same : @S
     rw [enteredCall_reg _ _ _ _ (by decide), enteredCall_reg _ _ _ _ (by decide), setupS.sourceArg, setupT.sourceArg]
     exact congrArg (· + 64#64) same.workspace
   have sz : (enteredCall base .macTail s).reg 12#5 = (enteredCall base .macTail t).reg 12#5 := by
-    rw [enteredCall_reg _ _ _ _ (by decide), enteredCall_reg _ _ _ _ (by decide), setupS.countArg, setupT.countArg]
-  have obs := blocks_call_public replayS replayT (setupS.stack.trans (same.workspace.trans setupT.stack.symm)) state src sz
+    rw [enteredCall_reg _ _ _ _ (by decide), enteredCall_reg _ _ _ _ (by decide), setupS.controlArg, setupT.controlArg]
+    exact congrArg (· + 80#64) same.workspace
+  have counts : blocksCountWord (enteredCall base .macTail s) = blocksCountWord (enteredCall base .macTail t) := by
+    unfold blocksCountWord
+    rw [enteredCall_reg _ _ _ _ (by decide), enteredCall_reg _ _ _ _ (by decide)]
+    exact setupS.countWord.trans setupT.countWord.symm
+  have obs := blocks_call_public entryS entryT replayS replayT
+    (setupS.stack.trans (same.workspace.trans setupT.stack.symm)) state src sz counts
   exact obsS.trans ((congrArg₂ List.cons (call_observation (setupS.pc.trans setupT.pc.symm)) obs).trans obsT.symm)
 
 theorem MacAbsorbedTrace.public {base a b left right} (same : @SameMacPublic base a b)

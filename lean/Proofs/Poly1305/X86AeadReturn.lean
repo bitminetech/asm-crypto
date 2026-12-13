@@ -11,9 +11,10 @@ open Crypto.X86_64 (Event DataByte savedReg byteView byteView_read64)
 open Crypto.ChaCha20.X86_64 (execute)
 
 def aeadExitOffset : AeadMode → Nat
-  | .seal => 0x134
-  | .openPacket => 0x153
+  | .seal => 0x157
+  | .openPacket => 0x176
 
+set_option maxRecDepth 8192 in
 theorem exit_fragment (mode : AeadMode) :
     checkFragment (routineInstructions (aeadRoutine mode)) (aeadExitOffset mode) (returnCode 168#64 7) = true := by
   cases mode

@@ -30,12 +30,12 @@ private theorem mac_emit_key {base : Word} (call : MacInvocation base) (s : CPU)
     omega
 
 structure MacTagReady (base : Word) (call : MacInvocation base) (out : CPU) : Prop where
-  pc : out.pc = routineAddress base .authenticate + 0x8a#64
+  pc : out.pc = routineAddress base .authenticate + 0x94#64
   stack : out.reg 2#5 = macWorkspace call.cpu
   tag : readBytes out.mem (macTagRegion call.cpu).base 16 = poly1305 call.key call.message.bytes
   frame : ∀ p, 16 ≤ (p - (macTagRegion call.cpu).base).toNat →
     24 ≤ (p - (macStackRegion call.cpu).base).toNat → 24 ≤ (p - macWorkspace call.cpu).toNat →
-    16 ≤ (p - macTailBuffer call.cpu).toNat → out.mem.cells p = (macInitialMemory call).cells p
+    32 ≤ (p - macTailBuffer call.cpu).toNat → out.mem.cells p = (macInitialMemory call).cells p
 
 structure MacEmitTrace {base : Word} (call : MacInvocation base) (events : List (List Access)) : Prop where
   trace :
@@ -153,14 +153,14 @@ structure MacSerial {base : Word} (call : MacInvocation base) (out : CPU) : Prop
   stack : out.reg 2#5 = call.cpu.reg 2#5
   saved : ∀ i : Fin 13, out.reg (frameSlot i.val).register = call.cpu.reg (frameSlot i.val).register
   tag : readBytes out.mem (macTagRegion call.cpu).base 16 = poly1305 call.key call.message.bytes
-  frame : ∀ p, 224 ≤ (p - (macStackRegion call.cpu).base).toNat →
+  frame : ∀ p, 240 ≤ (p - (macStackRegion call.cpu).base).toNat →
     16 ≤ (p - (macTagRegion call.cpu).base).toNat → out.mem.cells p = call.cpu.mem.cells p
 
 structure MacTrace {base : Word} (call : MacInvocation base) (events : List (List Access)) : Prop where
   trace : ∃ s first, MacTagReady base call s ∧ MacEmitTrace call first ∧
-    (execute macSuccess s).pc = routineAddress base .authenticate + 0x8c#64 ∧
+    (execute macSuccess s).pc = routineAddress base .authenticate + 0x96#64 ∧
     (execute macSuccess s).reg 2#5 = macWorkspace call.cpu ∧
-    events = first ++ observations macSuccess s ++ observations (callerLeave 80) (execute macSuccess s)
+    events = first ++ observations macSuccess s ++ observations (callerLeave 96) (execute macSuccess s)
 
 set_option maxRecDepth 8192 in
 set_option maxHeartbeats 11500000 in
@@ -178,7 +178,7 @@ theorem mac_serial {base : Word} (call : MacInvocation base) :
   have code := call.codeGrants _ member
   have zero : DataGrants macSuccess s := by apply data_grants_of_events; change ∀ a ∈ ([] : List Access), _; simp
   obtain ⟨setup, front, finishStatus⟩ := prior.fragment member mac_fragments_checked.2.2.2.2.2.2.2 shape.pc load code zero
-  have pc : ready.pc = routineAddress base .authenticate + 0x8c#64 := by
+  have pc : ready.pc = routineAddress base .authenticate + 0x96#64 := by
     rw [step]
     change s.pc + 2#64 = _
     rw [shape.pc, BitVec.add_assoc]
@@ -189,53 +189,53 @@ theorem mac_serial {base : Word} (call : MacInvocation base) :
       if_neg (by decide : (2#5 : Reg) ≠ 10#5), Crypto.RISCV64.reg_advance, shape.stack]
   have wins : ready.reg 10#5 = 0#64 := by rw [step, Crypto.RISCV64.reg_put]; rfl
   have atSaved (i : Nat) :
-      ready.reg 2#5 + BitVec.ofNat 64 (80 + 8 * i) = (macStackRegion call.cpu).base + BitVec.ofNat 64 (112 + 8 * i) := by
+      ready.reg 2#5 + BitVec.ofNat 64 (96 + 8 * i) = (macStackRegion call.cpu).base + BitVec.ofNat 64 (128 + 8 * i) := by
     rw [sp, mac_workspace, BitVec.add_assoc, ← BitVec.ofNat_add]
     congr 2
     omega
   have slots : ∀ slot ∈ frameSlots, slot.index < 13 := by decide +kernel
-  have grant : DataGrants (callerLeave 80) ready := by
+  have grant : DataGrants (callerLeave 96) ready := by
     apply data_grants_of_events
     rw [caller_return_events]
     intro a present
     obtain ⟨slot, membership, rfl⟩ := List.mem_map.mp present
     rw [frameSlotAddress, savedOffset, atSaved]
     have fits := slots slot membership
-    have aligned : ((macStackRegion call.cpu).base + BitVec.ofNat 64 (112 + 8 * slot.index)).toNat % 8 = 0 :=
+    have aligned : ((macStackRegion call.cpu).base + BitVec.ofNat 64 (128 + 8 * slot.index)).toNat % 8 = 0 :=
       aligned_add _ _ (mac_stack_aligned call) (by rw [BitVec.toNat_ofNat]; omega)
     simp only [Access.permitted, Width.bytes, beq_iff_eq, Bool.and_eq_true]
     exact ⟨aligned, front.read_grant _ _ (call.stack_canRead _ 8 (by omega))⟩
   obtain ⟨last, run, epilogue⟩ := front.fragment member caller_frames_checked.2.1 pc load code grant
-  let out := execute (callerLeave 80) ready
+  let out := execute (callerLeave 96) ready
   have finalMem : out.mem = s.mem := (caller_return_memory _ _).trans mem
-  have saved (i : Fin 13) : ready.mem.read64 (ready.reg 2#5 + BitVec.ofNat 64 (80 + 8 * i.val)) =
+  have saved (i : Fin 13) : ready.mem.read64 (ready.reg 2#5 + BitVec.ofNat 64 (96 + 8 * i.val)) =
       call.cpu.reg (frameSlot i.val).register := by
     rw [mem, atSaved]
     let hp (j : Fin 8) : Word :=
-      (macStackRegion call.cpu).base + BitVec.ofNat 64 (112 + 8 * i.val + j.val)
+      (macStackRegion call.cpu).base + BitVec.ofNat 64 (128 + 8 * i.val + j.val)
     have slotBytes (j : Fin 8) : s.mem.cells (hp j) = (macFrame call.cpu).cells (hp j) := by
       have di : j.val < 8 := j.isLt
       have ri := i.isLt
-      have distance : ((hp j) - (macStackRegion call.cpu).base).toNat = 112 + 8 * i.val + j.val := by
+      have distance : ((hp j) - (macStackRegion call.cpu).base).toNat = 128 + 8 * i.val + j.val := by
         dsimp only [hp]
         rw [address_delta, BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega)]
       have up : 24 ≤ (hp j - macWorkspace call.cpu).toNat := by
         rw [mac_workspace, copy_offset_distance _ _ 32 (by omega)]
         omega
-      have tail : 16 ≤ (hp j - macTailBuffer call.cpu).toNat := by
+      have tail : 32 ≤ (hp j - macTailBuffer call.cpu).toNat := by
         rw [mac_tail_address, copy_offset_distance _ _ 96 (by omega)]
         omega
       have tag : 16 ≤ (hp j - (macTagRegion call.cpu).base).toNat := by
         apply Crypto.ARM64.Imported.caller_outside_delta _ call.tagExtent
         intro overlap
         exact call.stackTag (hp j) ⟨Crypto.ARM64.Imported.caller_region_contains_offset _ call.stackExtent
-          (112 + 8 * i.val + j.val) (by change 112 + 8 * i.val + j.val < 224; omega), overlap⟩
+          (128 + 8 * i.val + j.val) (by change 128 + 8 * i.val + j.val < 240; omega), overlap⟩
       have outside : 64 ≤ (hp j - macWorkspace call.cpu).toNat := by
         rw [mac_workspace, copy_offset_distance _ _ 32 (by omega)]
         omega
       rw [shape.frame _ tag (by omega) up tail, macInitialMemory, initStateMemory_frame _ _ _ _ outside]
     rw [← show savedBase call.cpu + BitVec.ofNat 64 (8 * i.val) =
-      (macStackRegion call.cpu).base + BitVec.ofNat 64 (112 + 8 * i.val) by
+      (macStackRegion call.cpu).base + BitVec.ofNat 64 (128 + 8 * i.val) by
         rw [mac_saved_base, BitVec.add_assoc, ← BitVec.ofNat_add]]
     have frameValue : (macFrame call.cpu).read64 (savedBase call.cpu + BitVec.ofNat 64 (8 * i.val)) =
         call.cpu.reg (frameSlot i.val).register := writeWords_word _ _ _ 13 i.val i.isLt (by decide)
@@ -246,8 +246,8 @@ theorem mac_serial {base : Word} (call : MacInvocation base) :
   · rw [List.length_append, List.length_append, finishStatus.event_count, epilogue.event_count]
     change first.length + 1 + 15 ≤ _
     omega
-  · have noChange : ∀ op ∈ callerLeave 80, op.target ≠ some 10#5 := by
-      have yes : (callerLeave 80).all (fun op => op.target != some 10#5) = true := by decide +kernel
+  · have noChange : ∀ op ∈ callerLeave 96, op.target ≠ some 10#5 := by
+      have yes : (callerLeave 96).all (fun op => op.target != some 10#5) = true := by decide +kernel
       intro op found
       exact bne_iff_ne.mp (List.all_eq_true.mp yes op found)
     exact (epilogue.keeps_register _ noChange).trans wins
@@ -263,7 +263,7 @@ theorem mac_serial {base : Word} (call : MacInvocation base) :
     rw [finalMem]
     have a : 24 ≤ (p - macWorkspace call.cpu).toNat := by
       rw [mac_workspace, copy_offset_distance _ _ 32 (by omega)]; omega
-    have b : 16 ≤ (p - macTailBuffer call.cpu).toNat := by
+    have b : 32 ≤ (p - macTailBuffer call.cpu).toNat := by
       rw [mac_tail_address, copy_offset_distance _ _ 96 (by omega)]; omega
     rw [shape.frame _ tag (by omega) a b]
     exact mac_initialized_frame call p away
