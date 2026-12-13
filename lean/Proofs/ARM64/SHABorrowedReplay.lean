@@ -25,7 +25,7 @@ def accessedBytes (base : Address) (s : Arm64.State) (message : Crypto.Reference
   (callMemory base s extent).reads message p ∨ (callMemory base s extent).scope.exclusive p
 
 set_option maxRecDepth 16384 in
-private theorem CallerEntry.restrict {base s message extent authority}
+theorem CallerEntry.restrict {base s message extent authority}
     (entry : CallerEntry base s message extent authority) :
     NativeEntry base (s.setMem (restrictCells (accessedBytes base s message extent) s.mem)) message.bytes := by
   let M := callMemory base s extent
@@ -114,6 +114,7 @@ theorem native_borrowed_all_schedules {base s message extent authority}
     let P := accessedBytes base s message extent
     ∃ events serial,
       Footprint P events ∧
+      ObservedSteps base (s.setMem (restrictCells P s.mem)) serial events true ∧
       NativeResult (s.setMem (restrictCells P s.mem)) serial message.bytes ∧
       ∀ (env : Environment P) (tick : Nat) (initial : Arm64.State),
         CPUProjection s = CPUProjection initial → SameCellsOn P s.mem initial.mem →
@@ -126,7 +127,7 @@ theorem native_borrowed_all_schedules {base s message extent authority}
     native_framed_first_return base wrapped message.bytes entry.restrict
   have scope : Footprint P events :=
     trace.footprint_of_permissions result.live (fun p hp => restrict_denies hp)
-  refine ⟨events,serial.cpu,scope,result,fun env tick initial cpu cells => ?_⟩
+  refine ⟨events,serial.cpu,scope,trace,result,fun env tick initial cpu cells => ?_⟩
   exact trace.run_scheduled scope env tick initial cpu (fun p hp => (restrict_keeps hp).trans (cells p hp))
 
 /-- The replay starts in the original physical state. Restricting the cells
@@ -141,7 +142,7 @@ theorem native_borrowed_replay {base s message extent authority}
           serial message.bytes ∧
         CPUProjection serial = CPUProjection result ∧
         SameCellsOn (accessedBytes base s message extent) serial.mem result.mem := by
-  obtain ⟨events,serial,within,computed,schedules⟩ := native_borrowed_all_schedules entry
+  obtain ⟨events,serial,within,_,computed,schedules⟩ := native_borrowed_all_schedules entry
   obtain ⟨result,path,cpu,cells⟩ := schedules env tick s rfl (fun _ _ => rfl)
   exact ⟨result,events,path,within,serial,computed,cpu,cells⟩
 
@@ -221,10 +222,44 @@ theorem native_trace_outside_used_bytes {base s message extent authority}
       runObserved base events.length other = some (otherOut,events) ∧
       Footprint (accessedBytes base s message extent) events := by
   let P := accessedBytes base s message extent
-  obtain ⟨events,_,within,_,schedule⟩ := native_borrowed_all_schedules entry
+  obtain ⟨events,_,within,_,_,schedule⟩ := native_borrowed_all_schedules entry
   obtain ⟨out,left,_,_⟩ := schedule (Environment.serial P) 0 s rfl (fun _ _ => rfl)
   obtain ⟨otherOut,right,_,_⟩ := schedule (Environment.serial P) 0 other cpu cells
   exact ⟨out,otherOut,events, (runScheduled_serial base P events.length 0 s).symm.trans left,
     (runScheduled_serial base P events.length 0 other).symm.trans right,within⟩
+
+
+theorem restricted_offset {base s message extent authority}
+    (entry : CallerEntry base s message extent authority) :
+    (restrictCells (accessedBytes base s message extent) s.mem).read64 (s.readReg64 .x0 + 8) =
+      s.mem.read64 (s.readReg64 .x0 + 8) := by
+  apply Crypto.HMACSHA256.ARM64.read64_eq_of_cells
+  intro j
+  apply restrict_keeps
+  apply Or.inl
+  apply Or.inl
+  exact caller_region_contains_offset _ entry.memory.header_valid _ (by change j.val < 16; have := j.isLt; omega)
+
+theorem native_scheduled_noninterference {base s t message message' extent extent' authority authority'}
+    (entry : CallerEntry base s message extent authority) (entry' : CallerEntry base t message' extent' authority')
+    (same : PublicInputs s t) (size : message.bytes.size = message'.bytes.size)
+    (env : Environment (accessedBytes base s message extent))
+    (env' : Environment (accessedBytes base t message' extent'))
+    (tick tick' : Nat) (cost : Event → Nat) :
+    ∃ out other left right,
+      runScheduled base env left.length tick s = some (out,left) ∧
+      runScheduled base env' right.length tick' t = some (other,right) ∧
+      left = right ∧ (left.map cost).sum = (right.map cost).sum := by
+  obtain ⟨left,serialL,_,lTrace,_,ls⟩ := native_borrowed_all_schedules entry
+  obtain ⟨right,serialR,_,rTrace,_,rs⟩ := native_borrowed_all_schedules entry'
+  have restricted : PublicInputs (s.setMem (restrictCells (accessedBytes base s message extent) s.mem))
+      (t.setMem (restrictCells (accessedBytes base t message' extent') t.mem)) :=
+    ⟨same.stack,same.source,same.destination,
+      (restricted_offset entry).trans (same.offset.trans (restricted_offset entry').symm),same.returns⟩
+  obtain ⟨a,b,⟨events,one,two⟩,_,_⟩ := native_paired entry.restrict entry'.restrict restricted size
+  have eq := (lTrace.first_return_unique one).2.trans (rTrace.first_return_unique two).2.symm
+  obtain ⟨out,lrun,_,_⟩ := ls env tick s rfl (fun _ _ => rfl)
+  obtain ⟨other,rrun,_,_⟩ := rs env' tick' t rfl (fun _ _ => rfl)
+  exact ⟨out,other,left,right,lrun,rrun,eq,congrArg (fun trace => (trace.map cost).sum) eq⟩
 
 end Crypto.ARM64.SHA

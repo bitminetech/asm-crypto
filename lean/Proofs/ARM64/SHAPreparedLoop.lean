@@ -152,4 +152,80 @@ theorem prepared_loops (base : BitVec 64) (s : Arm64.State) (data : ByteArray)
       show state = _ from rfl, prepared_digest_reference s data input pad]
     rfl
 
+
+structure PhasesEntry (base : BitVec 64) (s : Arm64.State) (n pad : Nat) (h : Spec.State) : Prop where
+  loop : LoopEntry base s n h
+  padCount : s.readReg64 .x6 = BitVec.ofNat 64 pad
+  padRead : ∀ j, j < pad → s.mem.canRead (s.sp + BitVec.ofNat 64 (64*j)) 64 = true
+
+private theorem padding_entry {base s a n pad h}
+    (entry : PhasesEntry base s n pad h) (done_ : LoopDone base s a n h)
+    (small : pad < 2^64) :
+    LoopEntry base (paddingState base a) pad (compressBlocks s.mem (s.readReg64 .x2) h n) := by
+  have bCount : (paddingState base a).readReg64 .x3 = BitVec.ofNat 64 pad := by
+    simp [paddingState,done_.phase,entry.padCount]
+  have bKey : (paddingState base a).readReg64 .x4 = base + 0x2a0 := by
+    simp [paddingState,done_.pool,entry.loop.pool]
+  have bSrc : (paddingState base a).readReg64 .x2 = s.sp := by simp [paddingState,done_.stack]
+  have code : (program base).CodeLoaded a.mem := by rw [done_.mem]; exact entry.loop.code
+  refine ⟨small,code,rfl,done_.live,bCount,bKey,?_,done_.digest⟩
+  intro j hj
+  rw [bSrc,show (paddingState base a).mem = a.mem from rfl,done_.mem]
+  exact entry.padRead j hj
+
+structure DigestReady (base : BitVec 64) (s out : Arm64.State) : Prop where
+  pc : out.pc = base + 0x27c
+  code : (program base).CodeLoaded out.mem
+  live : out.status = .Running
+  mem : out.mem = s.mem
+  sp : out.sp = s.sp
+  digestAddress : out.readReg64 .x1 = s.readReg64 .x1
+  returnAddress : out.readReg64 .x30 = s.readReg64 .x30
+
+set_option maxRecDepth 8192 in
+set_option maxHeartbeats 800000 in
+theorem prepared_loops_paired {base s t n pad h k}
+    (entry : PhasesEntry base s n pad h) (entry' : PhasesEntry base t n pad k)
+    (positive : 0 < pad) (small : pad < 2^64)
+    (sp : s.sp = t.sp) (src : s.readReg64 .x2 = t.readReg64 .x2) :
+    ∃ out other, PairedExecution base s t out other ∧ DigestReady base s out ∧ DigestReady base t other := by
+  obtain ⟨a,a',first,l,r⟩ := compression_loop_paired entry.loop entry'.loop sp src
+  have lCode : (program base).CodeLoaded a.mem := by rw [l.mem]; exact entry.loop.code
+  have rCode : (program base).CodeLoaded a'.mem := by rw [r.mem]; exact entry'.loop.code
+  have phaseL : a.readReg64 .x6 = BitVec.ofNat 64 pad := l.phase.trans entry.padCount
+  have phaseR : a'.readReg64 .x6 = BitVec.ofNat 64 pad := r.phase.trans entry'.padCount
+  have nonzero : a.readReg64 .x6 ≠ 0#64 := by
+    rw [phaseL]
+    intro eq
+    have zero := congrArg BitVec.toNat eq
+    rw [BitVec.toNat_ofNat,Nat.mod_eq_of_lt small] at zero
+    change pad = 0 at zero
+    omega
+  have switch := padding_phase_paired lCode rCode l.live r.live l.pc r.pc
+    (l.stack.trans (sp.trans r.stack.symm)) (phaseL.trans phaseR.symm) nonzero
+  have padSrc : (paddingState base a).readReg64 .x2 = (paddingState base a').readReg64 .x2 := by
+    simp [paddingState,l.stack,r.stack,sp]
+  obtain ⟨b,b',second,u,v⟩ := compression_loop_paired (padding_entry entry l small)
+    (padding_entry entry' r small) (l.stack.trans (sp.trans r.stack.symm)) padSrc
+  have uCode : (program base).CodeLoaded b.mem := by rw [u.mem]; exact lCode
+  have vCode : (program base).CodeLoaded b'.mem := by rw [v.mem]; exact rCode
+  have stopL : b.readReg64 .x6 = 0#64 := u.phase.trans (by rfl)
+  have stopR : b'.readReg64 .x6 = 0#64 := v.phase.trans (by rfl)
+  have exit := phase_gate_paired uCode vCode u.live v.live u.pc v.pc
+    (u.stack.trans (l.stack.trans (sp.trans (r.stack.symm.trans v.stack.symm)))) (stopL.trans stopR.symm)
+  rw [if_pos stopL] at exit
+  have finish {s a b : Arm64.State} {h : Spec.State}
+      (l : LoopDone base s a n h)
+      (u : LoopDone base (paddingState base a) b pad (compressBlocks s.mem (s.readReg64 .x2) h n))
+      (code : (program base).CodeLoaded b.mem) :
+      DigestReady base s (b.setPC (base + 0x27c)) := by
+    refine ⟨rfl,code,u.live,u.mem.trans l.mem,u.stack.trans l.stack,?_,?_⟩
+    · exact (u.stableGpr .x1 (by decide) (by decide) (by decide)).trans
+        (show (paddingState base a).readReg64 .x1 = _ from
+          l.stableGpr .x1 (by decide) (by decide) (by decide))
+    · exact (u.stableGpr .x30 (by decide) (by decide) (by decide)).trans
+        (show (paddingState base a).readReg64 .x30 = _ from
+          l.stableGpr .x30 (by decide) (by decide) (by decide))
+  exact ⟨_,_,first.append (switch.append (second.append exit)),finish l u uCode,finish r v vCode⟩
+
 end Crypto.ARM64.SHA

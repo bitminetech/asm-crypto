@@ -192,4 +192,59 @@ theorem ObservedSteps.footprint_of_permissions {base s out events} {P : BitVec 6
   | @ret s i live fetched local_ returned =>
     exact single_footprint fetched local_ running missing
 
+
+def DirectionalFootprint (fetch reads writes : BitVec 64 → Prop) (events : List Event) : Prop :=
+  ∀ e ∈ events,
+    (∀ j < 4, fetch (e.observation.pc + BitVec.ofNat 64 j)) ∧
+    (∀ a ∈ e.observation.accesses, a.WithinFootprint reads writes)
+
+private theorem single_directional {base s i} {fetch reads writes : BitVec 64 → Prop}
+    (fetched : (program base).fetchMem s.mem s.pc = some i)
+    (local_ : localInstruction i = true)
+    (after : ((program base).evalInst i s).status = .Running)
+    (fetchBound : ∀ p, (s.mem.perm p).x = true → fetch p)
+    (readBound : ∀ p, (s.mem.perm p).r = true → reads p)
+    (writeBound : ∀ p, ((s.mem.perm p).w && !(s.mem.perm p).x) = true → writes p) :
+    DirectionalFootprint fetch reads writes [observe base s i] := by
+  intro e member
+  have same := List.mem_singleton.mp member
+  subst e
+  · constructor
+    · intro j hj
+      change fetch (s.pc + BitVec.ofNat 64 j)
+      have ok : s.mem.canExec s.pc 4 = true := by
+        unfold Arm64.Program.fetchMem at fetched
+        repeat' split at fetched
+        all_goals first | contradiction | simp_all
+      have guard : s.mem.allPerm (·.x) s.pc 4 = true := ok
+      have check := (Crypto.ARM64.Imported.allPerm_true_iff s.mem (·.x) s.pc 4).mp guard j hj
+      exact fetchBound _ check
+    · intro access belongs j hj
+      have allowed := instruction_accesses_allowed i local_ s (by simpa only [local_eval base i s local_] using after) access belongs
+      exact Crypto.ARM64.Imported.allowed_within_footprint reads writes s.mem.perm s.mem
+        (fun _ => rfl) readBound writeBound access allowed j hj
+
+theorem ObservedSteps.directional_of_permissions {base s out events} {fetch reads writes : BitVec 64 → Prop}
+    (ran : ObservedSteps base s out events true) (running : out.status = .Running)
+    (fetchBound : ∀ p, (s.mem.perm p).x = true → fetch p)
+    (readBound : ∀ p, (s.mem.perm p).r = true → reads p)
+    (writeBound : ∀ p, ((s.mem.perm p).w && !(s.mem.perm p).x) = true → writes p) : DirectionalFootprint fetch reads writes events := by
+  generalize h : true = returned at ran
+  induction ran with
+  | done => contradiction
+  | @step s out i trace returned live fetched local_ continue_ rest ih =>
+    subst returned
+    have top := single_directional fetched local_ rest.running_before_return fetchBound readBound writeBound
+    have eq (p : BitVec 64) : ((program base).evalInst i s).mem.perm p = s.mem.perm p := by
+      rw [local_eval base i s local_, instruction_preserves_permissions i local_ s p]
+    have tail := ih running (fun p grant => fetchBound p (by rw [eq p] at grant; exact grant))
+      (fun p grant => readBound p (by rw [eq p] at grant; exact grant))
+      (fun p grant => writeBound p (by rw [eq p] at grant; exact grant)) rfl
+    intro e member
+    rcases List.mem_cons.mp member with h | h
+    · exact top e (List.mem_singleton.mpr h)
+    · exact tail e h
+  | @ret s i live fetched local_ returned =>
+    exact single_directional fetched local_ running fetchBound readBound writeBound
+
 end Crypto.ARM64.SHA

@@ -115,4 +115,78 @@ theorem ObservedSteps.run {base s out events} (ran : ObservedSteps base s out ev
     | zero => simp at bound
     | succ n => simp [runObserved, running, fetched, returned]
 
+
+theorem observe_eq_of_public {base s t i}
+    (pc : s.pc = t.pc) (sp : s.sp = t.sp)
+    (nextPC : ((program base).evalInst i s).pc = ((program base).evalInst i t).pc)
+    (nextSP : ((program base).evalInst i s).sp = ((program base).evalInst i t).sp)
+    (access : dataAccesses i s = dataAccesses i t) :
+    observe base s i = observe base t i := by
+  dsimp only [observe]
+  rw [pc,sp,nextPC,nextSP,access]
+
+def PairedExecution (base : BitVec 64) (s t l r : Arm64.State) (returned : Bool := false) : Prop :=
+  ∃ events, ObservedSteps base s l events returned ∧ ObservedSteps base t r events returned
+
+theorem PairedExecution.refl {base s t} : PairedExecution base s t s t :=
+  ⟨[],.done s,.done t⟩
+
+theorem PairedExecution.append {base s t l r out other returned}
+    (first : PairedExecution base s t l r)
+    (last : PairedExecution base l r out other returned) :
+    PairedExecution base s t out other returned := by
+  obtain ⟨x,l₁,r₁⟩ := first
+  obtain ⟨y,l₂,r₂⟩ := last
+  exact ⟨x ++ y,l₁.append l₂,r₁.append r₂⟩
+
+theorem ObservedSteps.same_length_unique {base s out other x y returned finished}
+    (l : ObservedSteps base s out x returned) (r : ObservedSteps base s other y finished)
+    (length : x.length = y.length) : out = other ∧ x = y ∧ returned = finished := by
+  induction l generalizing other y finished with
+  | done =>
+    cases r <;> simp_all
+  | step _ fetched _ continues rest ih =>
+    cases r with
+    | done => simp at length
+    | step _ fetched' _ _ rest' =>
+      obtain rfl := Option.some.inj (fetched.symm.trans fetched')
+      obtain ⟨rfl,rfl,rfl⟩ := ih rest' (by simpa using length)
+      exact ⟨rfl,rfl,rfl⟩
+    | ret _ fetched' _ returns =>
+      obtain rfl := Option.some.inj (fetched.symm.trans fetched')
+      simp [continues] at returns
+  | ret _ fetched _ returns =>
+    cases r with
+    | done => simp at length
+    | step _ fetched' _ continues _ =>
+      obtain rfl := Option.some.inj (fetched.symm.trans fetched')
+      simp [returns] at continues
+    | ret _ fetched' _ _ =>
+      obtain rfl := Option.some.inj (fetched.symm.trans fetched')
+      exact ⟨rfl,rfl,rfl⟩
+
+theorem ObservedSteps.first_return_unique {base s out other x y}
+    (l : ObservedSteps base s out x true) (r : ObservedSteps base s other y true) :
+    out = other ∧ x = y := by
+  generalize returnedEq : true = returned at l
+  induction l generalizing other y with
+  | done => contradiction
+  | step _ fetched _ continues _ ih =>
+    cases r with
+    | step _ fetched' _ _ rest' =>
+      obtain rfl := Option.some.inj (fetched.symm.trans fetched')
+      obtain ⟨rfl,rfl⟩ := ih rest' returnedEq
+      exact ⟨rfl,rfl⟩
+    | ret _ fetched' _ returns =>
+      obtain rfl := Option.some.inj (fetched.symm.trans fetched')
+      simp [continues] at returns
+  | ret _ fetched _ returns =>
+    cases r with
+    | step _ fetched' _ continues _ =>
+      obtain rfl := Option.some.inj (fetched.symm.trans fetched')
+      simp [returns] at continues
+    | ret _ fetched' _ _ =>
+      obtain rfl := Option.some.inj (fetched.symm.trans fetched')
+      exact ⟨rfl,rfl⟩
+
 end Crypto.ARM64.SHA

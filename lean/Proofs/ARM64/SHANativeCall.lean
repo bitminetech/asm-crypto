@@ -229,6 +229,190 @@ theorem padding_loaded (base : BitVec 64) (s : Arm64.State) (data : ByteArray) (
     have zSaved : nonvolatile z = nonvolatile h := funext fun i => zReadsReg _
     exact cSaved.trans (setup.saved.trans (zSaved.trans header.saved))
 
+structure PublicInputs (s t : Arm64.State) : Prop where
+  stack : s.sp = t.sp
+  source : s.readReg64 .x0 = t.readReg64 .x0
+  destination : s.readReg64 .x1 = t.readReg64 .x1
+  offset : s.mem.read64 (s.readReg64 .x0 + 8) = t.mem.read64 (t.readReg64 .x0 + 8)
+  returns : s.readReg64 .x30 = t.readReg64 .x30
+
+theorem PublicInputs.payload {s t} (same : PublicInputs s t) : payloadAddress s = payloadAddress t := by
+  unfold payloadAddress
+  rw [same.offset,same.source]
+
+private theorem header_code {base s h} {data : ByteArray} (entry : NativeEntry base s data)
+    (header : HeaderReady base s h) : (program base).CodeLoaded h.mem := by
+  rw [header.mem]
+  exact entry.code
+
+private theorem zeroed_code {base s h z} {data : ByteArray} (entry : NativeEntry base s data)
+    (header : HeaderReady base s h) (zero : ZeroReady base h z) : (program base).CodeLoaded z.mem :=
+  frame_keeps_code base h z (header_code entry header)
+    (fun j hj => zero.frame _ (by rw [header.stack]; exact entry.codeFrame j hj))
+
+private structure TailReady (base : BitVec 64) (s a : Arm64.State) (data : ByteArray) : Prop where
+  entry : TailEntry base a (data.size % 64)
+  stack : a.sp = stackBuffer s
+  tailPointer : a.readReg64 .x5 = payloadAddress s + BitVec.ofNat 64 (data.size / 64 * 64)
+  payload : a.readReg64 .x2 = payloadAddress s
+  count : a.readReg64 .x3 = BitVec.ofNat 64 (data.size / 64)
+  dst : a.readReg64 .x1 = s.readReg64 .x1
+  link : a.readReg64 .x30 = s.readReg64 .x30
+  frame : ∀ p, 128 ≤ (p - stackBuffer s).toNat → a.mem.cells p = s.mem.cells p
+  reads : ∀ p n, s.mem.canRead p n = true → a.mem.canRead p n = true
+  writes : ∀ p n, a.mem.canWrite p n = s.mem.canWrite p n
+
+set_option maxRecDepth 12000 in
+set_option maxHeartbeats 1300000 in
+private theorem tail_ready {base s h z a data}
+    (entry : NativeEntry base s data) (header : HeaderReady base s h)
+    (zero : ZeroReady base h z) (setup : SetupReady base z a) :
+    TailReady base s a data := by
+  let r := data.size % 64
+  have big : data.size < 2^64 := by have := entry.bound; omega
+  have frameZ (p : BitVec 64) (sep : 128 ≤ (p - stackBuffer s).toNat) :
+      z.mem.cells p = s.mem.cells p := by
+    rw [zero.frame p (by rw [header.stack]; exact sep), header.mem]
+  have zCode := zeroed_code entry header zero
+  have aCode : (program base).CodeLoaded a.mem := by rw [setup.mem]; exact zCode
+  have aStack := setup.stack.trans (zero.stack.trans header.stack)
+  have aLive := setup.live.trans (zero.live.trans (header.live.trans entry.live))
+  have zReadsReg (g : Arm64.Reg) : z.readReg64 g = h.readReg64 g := by
+    cases g with
+    | sp => exact zero.stack
+    | xzr => rfl
+    | gpr k => simp only [Arm64.State.readReg64, zero.regs]
+  have aPayload := setup.payload.trans ((zReadsReg .x2).trans header.payload)
+  have zCount : z.readReg64 .x15 = BitVec.ofNat 64 data.size :=
+    (zReadsReg .x15).trans (header.count.trans entry.size)
+  have aRem : (a.readReg64 .x17).toNat = r := by
+    rw [setup.rem, zCount, BitVec.toNat_ofNat, Nat.mod_eq_of_lt big]
+  have aTail : a.readReg64 .x5 = payloadAddress s + BitVec.ofNat 64 (data.size / 64 * 64) := by
+    rw [setup.tail, zCount, ofNat_tail_offset _ big, zReadsReg .x2, header.payload]
+  have aBlock : a.readReg64 .x3 = BitVec.ofNat 64 (data.size / 64) := by
+    rw [setup.blocks, zCount, ofNat_full_blocks _ big]
+  have tailBound (i : Nat) (hi : i < r) : data.size / 64 * 64 + i < data.size := by dsimp [r] at hi; omega
+  have tailAddr (i : Nat) : a.readReg64 .x5 + BitVec.ofNat 64 i =
+      payloadAddress s + BitVec.ofNat 64 (data.size / 64 * 64 + i) := by
+    rw [aTail, BitVec.add_assoc, ← BitVec.ofNat_add]
+  have aWrite (p : BitVec 64) (w : Nat) : a.mem.canWrite p w = s.mem.canWrite p w := by
+    rw [setup.mem, zero.writable, header.mem]
+  have aRead (p : BitVec 64) (w : Nat) (before : s.mem.canRead p w = true) :
+      a.mem.canRead p w = true := by
+    rw [setup.mem]; apply zero.readable; rwa [header.mem]
+
+  have dst := setup.dst.trans ((zReadsReg .x1).trans header.dst)
+  have headerLink : h.readReg64 .x30 = s.readReg64 .x30 := congrFun header.saved ⟨12,by decide⟩
+  have setupLink : a.readReg64 .x30 = z.readReg64 .x30 := congrFun setup.saved ⟨12,by decide⟩
+  have link := setupLink.trans ((zReadsReg .x30).trans headerLink)
+  refine ⟨⟨aCode,aLive,setup.pc,aRem,setup.index,stack_aligned a (by rw [aStack]; exact entry.stackAligned),
+    ?_,?_,?_,?_⟩,aStack,aTail,aPayload,aBlock,dst,link,?_,aRead,aWrite⟩
+  · intro i hi
+    rw [tailAddr]
+    exact aRead _ _ (entry.tailReads ⟨_,tailBound i hi⟩)
+  · intro i hi
+    rw [tailAddr,aStack]
+    exact entry.inputFrame ⟨_,tailBound i hi⟩
+  · intro i hi
+    rw [aStack,aWrite]
+    exact entry.stackWrites i 1 (by omega)
+  · intro j hj
+    rw [aStack]
+    exact entry.codeFrame j hj
+  · intro p sep
+    rw [setup.mem,frameZ p sep]
+
+private structure PaddingForTrace (base : BitVec 64) (s pad : Arm64.State) (data : ByteArray) : Prop where
+  code : (program base).CodeLoaded pad.mem
+  pc : pad.pc = base + 0x84
+  live : pad.status = .Running
+  stack : pad.sp = stackBuffer s
+  dst : pad.readReg64 .x1 = s.readReg64 .x1
+  link : pad.readReg64 .x30 = s.readReg64 .x30
+  payload : pad.readReg64 .x2 = payloadAddress s
+  count : pad.readReg64 .x3 = BitVec.ofNat 64 (data.size / 64)
+  phase : pad.readReg64 .x6 = BitVec.ofNat 64 (paddingBlockCount data)
+  reads : ∀ p n, s.mem.canRead p n = true → pad.mem.canRead p n = true
+  writes : ∀ p n, pad.mem.canWrite p n = s.mem.canWrite p n
+
+private theorem copy_code {base s a c data} (entry : NativeEntry base s data)
+    (ready : TailReady base s a data) (copied : TailCopied a c (data.size % 64)) :
+    (program base).CodeLoaded c.mem := by
+  apply frame_keeps_code base s c entry.code
+  intro j hj
+  have sep := entry.codeFrame j hj
+  rw [copied.frame _ (by rw [ready.stack]; have := Nat.mod_lt data.size (show 0 < 64 by decide); omega),
+    ready.frame _ sep]
+
+private theorem finish_suffix {base s a c out data} (entry : NativeEntry base s data)
+    (ready : TailReady base s a data) (copied : TailCopied a c (data.size % 64))
+    (suffix : SuffixReady base c out (data.size % 64)) :
+    PaddingForTrace base s out data := by
+  have stack := copied.sp.trans ready.stack
+  have small := Nat.mod_lt data.size (show 0 < 64 by decide)
+  have code : (program base).CodeLoaded out.mem := by
+    apply frame_keeps_code base c out (copy_code entry ready copied)
+    intro j hj
+    rw [suffix.mem]
+    exact suffixMemory_outside _ _ small _ (by rw [x16_view,stack]; exact entry.codeFrame j hj)
+  refine ⟨code,suffix.pc,suffix.live.trans (copied.live.trans ready.entry.live),suffix.stack.trans stack,
+    suffix.dst.trans ((copied.gpr .x1 (by decide) (by decide)).trans ready.dst),?_,
+    suffix.payload.trans ((copied.gpr .x2 (by decide) (by decide)).trans ready.payload),
+    suffix.blocks.trans ((copied.gpr .x3 (by decide) (by decide)).trans ready.count),?_,?_,?_⟩
+  · exact (congrFun suffix.saved ⟨12,by decide⟩).trans
+      ((copied.gpr .x30 (by decide) (by decide)).trans ready.link)
+  · rw [suffix.phase]; unfold paddingBlockCount; split <;> rfl
+  · intro p n h
+    rw [suffix.mem]
+    exact suffix_readable c _ p n (copied.readable p n (ready.reads p n h))
+  · intro p n
+    rw [suffix.mem,suffix_writable,copied.writable,ready.writes]
+
+set_option maxRecDepth 16000 in
+set_option maxHeartbeats 1800000 in
+private theorem padding_paired {base s t data data'}
+    (entry : NativeEntry base s data) (entry' : NativeEntry base t data')
+    (same : PublicInputs s t) (size : data.size = data'.size) :
+    ∃ out other, PairedExecution base s t out other ∧
+      PaddingForTrace base s out data ∧ PaddingForTrace base t other data' := by
+  have stack : stackBuffer s = stackBuffer t := by rw [stackBuffer,stackBuffer,same.stack]
+  obtain ⟨h,h',headers,l,r⟩ := header_paired entry.code entry'.code entry.live entry'.live entry.pc entry'.pc
+    entry.offsetRead entry'.offsetRead entry.lengthRead entry'.lengthRead same.stack same.source
+  obtain ⟨z,z',zeroes,zl,zr⟩ := zero_padding_paired (header_code entry l) (header_code entry' r)
+    (l.live.trans entry.live) (r.live.trans entry'.live) l.pc r.pc
+    (stack_aligned h (by rw [l.stack]; exact entry.stackAligned))
+    (stack_aligned h' (by rw [r.stack]; exact entry'.stackAligned))
+    (fun i => by rw [l.mem,l.stack]; exact entry.stackWrites (8*i.val) 8 (by have := i.isLt; omega))
+    (fun i => by rw [r.mem,r.stack]; exact entry'.stackWrites (8*i.val) 8 (by have := i.isLt; omega))
+    (fun j hj => by rw [l.stack]; exact entry.codeFrame j hj) (by rw [l.stack,r.stack,stack])
+  obtain ⟨a,a',setups,sl,sr⟩ := setup_paired (zeroed_code entry l zl) (zeroed_code entry' r zr)
+    (zl.live.trans (l.live.trans entry.live)) (zr.live.trans (r.live.trans entry'.live)) zl.pc zr.pc
+    (by rw [zl.stack,zr.stack,l.stack,r.stack,stack])
+  have tl := tail_ready entry l zl sl
+  have tr := tail_ready entry' r zr sr
+  have tRight := tr.entry
+  rw [← size] at tRight
+  obtain ⟨c,c',copies,clPC,crPC,cl,cr⟩ := tail_copy_paired (Nat.mod_lt data.size (by decide))
+    tl.entry tRight (by rw [tl.stack,tr.stack,stack]) (by rw [tl.tailPointer,tr.tailPointer,same.payload,size])
+  have cr' : TailCopied a' c' (data'.size % 64) := by rw [← size]; exact cr
+  have lcSP := cl.sp.trans tl.stack
+  have rcSP := cr.sp.trans tr.stack
+  have small := Nat.mod_lt data.size (show 0 < 64 by decide)
+  obtain ⟨d,d',suffixes,dl,dr⟩ := suffix_paired (copy_code entry tl cl) (copy_code entry' tr cr')
+    (cl.live.trans tl.entry.live) (cr.live.trans tr.entry.live) clPC crPC
+    (by rw [cl.gpr .x17 (by decide) (by decide),tl.entry.rem])
+    (by rw [cr.gpr .x17 (by decide) (by decide),tRight.rem]) small
+    (stack_aligned c (by rw [lcSP]; exact entry.stackAligned))
+    (stack_aligned c' (by rw [rcSP]; exact entry'.stackAligned))
+    (by rw [cl.writable,cl.sp,tl.writes,tl.stack]; exact entry.stackWrites _ 1 (by omega))
+    (by rw [cr.writable,cr.sp,tr.writes,tr.stack]; exact entry'.stackWrites _ 1 (by omega))
+    (by rw [cl.writable,cl.sp,tl.writes,tl.stack]; exact entry.stackWrites _ 8 (lengthOffset_bounds _ small).2)
+    (by rw [cr.writable,cr.sp,tr.writes,tr.stack]; exact entry'.stackWrites _ 8 (lengthOffset_bounds _ small).2)
+    (fun j hj => by rw [lcSP]; exact entry.codeFrame j hj) (by rw [lcSP,rcSP,stack])
+  have dr' : SuffixReady base c' d' (data'.size % 64) := by rw [← size]; exact dr
+  exact ⟨d,d',headers.append (zeroes.append (setups.append (copies.append suffixes))),
+    finish_suffix entry tl cl dl,finish_suffix entry' tr cr' dr'⟩
+
 structure NativeResult (s out : Arm64.State) (data : ByteArray) : Prop where
   pc : out.pc = s.readReg64 .x30
   live : out.status = .Running
@@ -296,5 +480,68 @@ theorem native_framed_first_return (base : BitVec 64) (s : Crypto.ARM64.CallFram
   refine ⟨⟨cpu, s.fpcr⟩, events, ?_, traced, result, rfl, ?_⟩
   · simp only [runFramed, traced.run _ (Nat.le_refl _), Option.map_some]
   · exact ⟨hash32 data, result.digest, EthLib.Cryptography.Hash.Sha256.hash32_eq_spec data entry.bound⟩
+
+
+private theorem phases_entry {base s pad init data}
+    (entry : NativeEntry base s data) (ready : PaddingForTrace base s pad data)
+    (built : Initialized base pad init) :
+    PhasesEntry base init (data.size / 64) (paddingBlockCount data) Spec.initial := by
+  have source := (built.gpr .x2 (by decide) (by decide)).trans ready.payload
+  refine ⟨⟨by have := entry.bound; omega,by rw [built.mem]; exact ready.code,built.pc,
+    built.live.trans ready.live,(built.gpr .x3 (by decide) (by decide)).trans ready.count,
+    built.key,?_,built.initial⟩,(built.gpr .x6 (by decide) (by decide)).trans ready.phase,?_⟩
+  · intro j h
+    rw [built.mem,source]
+    exact ready.reads _ _ (entry.fullReads j h)
+  · intro j h
+    rw [built.mem,built.stack,ready.stack]
+    exact ready.reads _ _ (entry.stackReads j h)
+
+set_option maxRecDepth 16000 in
+set_option maxHeartbeats 1900000 in
+theorem native_paired {base s t data data'}
+    (entry : NativeEntry base s data) (entry' : NativeEntry base t data')
+    (same : PublicInputs s t) (size : data.size = data'.size) :
+    ∃ out other, PairedExecution base s t out other true ∧
+      NativeResult s out data ∧ NativeResult t other data' := by
+  have sp : stackBuffer s = stackBuffer t := by rw [stackBuffer,stackBuffer,same.stack]
+  obtain ⟨pad,pad',padding,l,r⟩ := padding_paired entry entry' same size
+  obtain ⟨init,init',initialization,il,ir⟩ := init_paired l.code r.code l.live r.live l.pc r.pc
+    (by rw [l.stack,r.stack,sp])
+  have phase : paddingBlockCount data = paddingBlockCount data' := by simp only [paddingBlockCount,size]
+  have enter := phases_entry entry l il
+  have enter' := phases_entry entry' r ir
+  rw [← size,← phase] at enter'
+  obtain ⟨positive,bound⟩ := Crypto.ARM64.Imported.paddingBlockCount_bounds data
+  obtain ⟨sep,sep',loops,pl,pr⟩ := prepared_loops_paired enter enter' positive (by omega)
+    (by rw [il.stack,ir.stack,l.stack,r.stack,sp])
+    (by rw [il.gpr .x2 (by decide) (by decide),ir.gpr .x2 (by decide) (by decide),l.payload,r.payload,same.payload])
+  have lDst := pl.digestAddress.trans ((il.gpr .x1 (by decide) (by decide)).trans l.dst)
+  have rDst := pr.digestAddress.trans ((ir.gpr .x1 (by decide) (by decide)).trans r.dst)
+  have lLink := pl.returnAddress.trans ((il.gpr .x30 (by decide) (by decide)).trans l.link)
+  have rLink := pr.returnAddress.trans ((ir.gpr .x30 (by decide) (by decide)).trans r.link)
+  obtain ⟨a,b,finished⟩ := return_paired pl.code pr.code pl.live pr.live pl.pc pr.pc
+    (by rw [lDst,pl.mem,il.mem,l.writes]; exact entry.output)
+    (by rw [rDst,pr.mem,ir.mem,r.writes]; exact entry'.output)
+    (fun j hj => by rw [lDst]; exact entry.codeOutput j hj)
+    (fun j hj => by rw [rDst]; exact entry'.codeOutput j hj)
+    (by rw [pl.sp,pr.sp,il.stack,ir.stack,l.stack,r.stack,sp])
+    (lDst.trans (same.destination.trans rDst.symm)) (lLink.trans (same.returns.trans rLink.symm))
+  obtain ⟨events,traceL,traceR⟩ := padding.append (initialization.append (loops.append finished))
+  obtain ⟨out,⟨levents,lrun⟩,lResult⟩ := native_observed base s data entry
+  obtain ⟨other,⟨revents,rrun⟩,rResult⟩ := native_observed base t data' entry'
+  obtain ⟨rfl,_⟩ := traceL.first_return_unique lrun
+  obtain ⟨rfl,_⟩ := traceR.first_return_unique rrun
+  exact ⟨a,b,⟨events,traceL,traceR⟩,lResult,rResult⟩
+
+theorem native_serial_noninterference {base s t data data'}
+    (entry : NativeEntry base s data) (entry' : NativeEntry base t data')
+    (same : PublicInputs s t) (size : data.size = data'.size) (cost : Event → Nat) :
+    ∃ out other left right,
+      runObserved base left.length s = some (out,left) ∧
+      runObserved base right.length t = some (other,right) ∧
+      left = right ∧ (left.map cost).sum = (right.map cost).sum := by
+  obtain ⟨out,other,⟨events,l,r⟩,_,_⟩ := native_paired entry entry' same size
+  exact ⟨out,other,events,events,l.run _ (Nat.le_refl _),r.run _ (Nat.le_refl _),rfl,rfl⟩
 
 end Crypto.ARM64.SHA

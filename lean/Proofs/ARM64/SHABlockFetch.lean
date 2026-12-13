@@ -580,6 +580,34 @@ theorem compression_trace_noninterference {base : BitVec 64} {s t out other : Ar
   rw [keyOnly]
   exact (public_trace_ignores_initial_key (publicState s) (t.readReg64 .x10)).symm
 
+private theorem CompressionTrace.exact_events {base ops s out trace}
+    (ran : CompressionTrace base ops s out trace) :
+    ObservedSteps base s out (List.zipWith Event.mk (ops.map CompressionOp.instruction) trace) false := by
+  induction ran with
+  | done => exact .done _
+  | @step op ops s next out tail running fetched eval rest ih =>
+    have allowed : localInstruction op.instruction = true := by cases op <;> rfl
+    have noReturn : isReturn op.instruction = false := by cases op <;> rfl
+    rw [eval, ← program_eval base op s] at ih
+    have event : Event.mk op.instruction (op.observation s next) = observe base s op.instruction := by
+      unfold CompressionOp.observation observe
+      rw [eval,program_eval]
+      cases op <;> rfl
+    simp only [List.map_cons,List.zipWith_cons_cons,event]
+    exact .step running fetched allowed noReturn ih
+
+theorem compression_paired {base : BitVec 64} {s t out other : Arm64.State}
+    {trace otherTrace : List Crypto.ARM64.Imported.InstructionObservation}
+    (executed : ObservedCompression base s out trace)
+    (executedOther : ObservedCompression base t other otherTrace)
+    (running : out.status = .Running) (runningOther : other.status = .Running)
+    (pc : s.pc = t.pc) (sp : s.sp = t.sp)
+    (block : s.readReg64 .x2 = t.readReg64 .x2)
+    (pool : s.readReg64 .x4 = t.readReg64 .x4) :
+    PairedExecution base s t out other := by
+  obtain rfl := compression_trace_noninterference executed executedOther running runningOther pc sp block pool
+  exact ⟨_,CompressionTrace.exact_events executed,CompressionTrace.exact_events executedOther⟩
+
 set_option maxRecDepth 16384 in
 theorem loaded_region_readable (m : Arm64.Memory) (base : BitVec 64)
     (loaded : (program base).CodeLoaded m) (offset count : Nat) (bound : offset + count ≤ 960) :
