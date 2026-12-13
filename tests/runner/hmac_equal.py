@@ -6136,7 +6136,7 @@ def main():
 
     build = ROOT / "build"
     output = build / "verification"
-    if proof.name in {"poly1305-emit", "poly1305-blocks", "poly1305"}:
+    if proof.name in {"poly1305-emit", "poly1305-blocks", "poly1305", "bls-g2-compress"}:
         build = args.build or build
         output = args.evidence or build / "verification"
     output.mkdir(parents=True, exist_ok=True)
