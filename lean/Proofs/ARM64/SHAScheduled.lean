@@ -56,6 +56,27 @@ def runScheduled (base : BitVec 64) {P : BitVec 64 → Prop} (env : Environment 
         let (out, trace) ← runScheduled base env n (tick+1) after
         return (out, observe base current i :: trace)
 
+def Environment.serial (P : BitVec 64 → Prop) : Environment P where
+  resume _ s := s
+  registers _ _ := rfl
+  protectedCells _ _ _ _ := rfl
+
+theorem runScheduled_serial (base : BitVec 64) (P : BitVec 64 → Prop)
+    (fuel tick : Nat) (s : Arm64.State) :
+    runScheduled base (Environment.serial P) fuel tick s = runObserved base fuel s := by
+  induction fuel generalizing tick s with
+  | zero => rfl
+  | succ n ih =>
+    simp only [runScheduled, Environment.serial, runObserved]
+    split
+    · rfl
+    · cases h : (program base).fetchMem s.mem s.pc with
+      | none => simp [h]
+      | some i =>
+        have rest := ih (tick+1) ((program base).evalInst i s)
+        simp only [Environment.serial] at rest
+        simp [rest]
+
 def Footprint (P : BitVec 64 → Prop) (events : List Event) : Prop :=
   ∀ e ∈ events,
     (∀ j < 4, P (e.observation.pc + BitVec.ofNat 64 j)) ∧

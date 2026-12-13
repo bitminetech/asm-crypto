@@ -20,84 +20,137 @@ private theorem restrict_denies {P : Address → Prop} {m : Arm64.Memory} {p : A
   classical
   simp [restrictCells, Arm64.Memory.perm, hp]
 
+def accessedBytes (base : Address) (s : Arm64.State) (message : Crypto.Reference.ByteList)
+    (extent : Nat) (p : Address) : Prop :=
+  (callMemory base s extent).reads message p ∨ (callMemory base s extent).scope.exclusive p
+
 set_option maxRecDepth 16384 in
 private theorem CallerEntry.restrict {base s message extent authority}
     (entry : CallerEntry base s message extent authority) :
-    let M := callMemory base s extent
-    CallerEntry base (s.setMem (restrictCells M.scope.protected s.mem)) message extent authority := by
+    NativeEntry base (s.setMem (restrictCells (accessedBytes base s message extent) s.mem)) message.bytes := by
   let M := callMemory base s extent
-  let m := restrictCells M.scope.protected s.mem
-  have keep (p : Address) (hp : M.scope.protected p) : m.cells p = s.mem.cells p := restrict_keeps hp
-  refine ⟨entry.memory, entry.encoded.preserved entry.memory.layout entry.memory.extent
-      entry.memory.inputValid (fun p hp => keep p (.inl (.inl hp))),
-    entry.length, entry.stackAligned, entry.stackAvailable, ?_, entry.entry, entry.running, ?_, ?_, entry.execute⟩
-  · obtain ⟨aligned,bound,loaded⟩ := codeLoaded_iff.mp entry.loaded
+  let P := accessedBytes base s message extent
+  let m := restrictCells P s.mem
+  let t := s.setMem m
+  have org := entry.native
+  have keep (p : Address) (hp : P p) : m.cells p = s.mem.cells p := restrict_keeps hp
+  have atByte (r : Crypto.Baseline.Region) (valid : r.Valid) (inside : ∀ p, r.Contains p → P p)
+      (i n : Nat) (fit : i+n ≤ r.bytes) :
+      Crypto.ARM64.Imported.CellsOnRange m s.mem (r.base + BitVec.ofNat 64 i) n := by
+    intro j hj
+    apply keep
+    rw [BitVec.add_assoc, ← BitVec.ofNat_add]
+    exact inside _ (caller_region_contains_offset r valid _ (by omega))
+  have header (j n : Nat) (h : j+n ≤ 16) := atByte M.header entry.memory.header_valid
+    (fun _ hp => Or.inl (Or.inl hp)) j n h
+  have first : Crypto.ARM64.Imported.CellsOnRange m s.mem (s.readReg64 .x0 + 8) 8 := by
+    simpa only [BitVec.add_zero] using header 0 8 (by decide)
+  have second : Crypto.ARM64.Imported.CellsOnRange m s.mem (s.readReg64 .x0 + 16) 8 := by
+    have h := header 8 8 (by decide)
+    change Crypto.ARM64.Imported.CellsOnRange m s.mem ((s.readReg64 .x0 + 8#64) + 8#64) 8 at h
+    simpa only [BitVec.add_assoc] using h
+  have offset : payloadAddress t = payloadAddress s := by
+    unfold payloadAddress
+    have eq := Crypto.HMACSHA256.ARM64.read64_eq_of_cells (m := m) (n := s.mem) _ (fun j => first j.val j.isLt)
+    change s.readReg64 .x0 + m.read64 (s.readReg64 .x0 + 8) = _
+    rw [eq]
+  have payload : (M.payload message).base = payloadAddress s := by
+    change s.readReg64 .x0 + BitVec.ofNat 64 message.offset = _
+    change s.readReg64 .x0 + BitVec.ofNat 64 message.offset =
+      s.readReg64 .x0 + s.mem.read64 (s.readReg64 .x0 + 8#64)
+    rw [entry.encoded.offset]
+  have reads (j n : Nat) (h : j+n ≤ message.bytes.size) :
+      Crypto.ARM64.Imported.CellsOnRange m s.mem (payloadAddress s + BitVec.ofNat 64 j) n := by
+    rw [← payload]
+    exact atByte _ entry.memory.payload_valid (fun _ hp => .inl (.inr (.inl hp))) j n h
+  have frame (j n : Nat) (h : j+n ≤ 128) :
+      Crypto.ARM64.Imported.CellsOnRange m s.mem (stackBuffer s + BitVec.ofNat 64 j) n :=
+    atByte _ entry.memory.frameValid (fun _ hp => .inr (.inr hp)) j n h
+  refine ⟨?_,org.live,org.pc,org.bound,?_,?_,?_,org.stackAligned,org.codeFrame,?_,?_,?_,?_,
+    ?_,?_,?_,org.codeOutput⟩
+  · obtain ⟨aligned,bound,loaded⟩ := codeLoaded_iff.mp org.code
     refine codeLoaded_iff.mpr ⟨aligned,bound,fun j hj => ?_⟩
-    have cells : (restrictCells (callMemory base s extent).scope.protected s.mem).cells ((program base).base + BitVec.ofNat 64 j) = s.mem.cells ((program base).base + BitVec.ofNat 64 j) := keep _ (.inl (.inr (caller_region_contains_offset _ entry.memory.imageValid j (by exact hj))))
-    simpa only [Arm64.Memory.read8, Arm64.Memory.perm, Arm64.Memory.isLazyFree, Crypto.ARM64.Imported.locality_mem_setMem, cells] using loaded j hj
-  · intro p hp grant
-    have inside : M.scope.protected p := by
-      rcases hp with h | h | h | h
-      · exact .inl (.inl (entry.memory.header_inside h))
-      · exact .inl (.inl (entry.memory.payload_inside h))
-      · exact .inr (.inr h)
-      · exact .inl (.inr h)
-    change m.canRead p 1 = true
-    rw [canRead_cells_eq m s.mem p 1 (fun j hj => by
-      have : j = 0 := by omega
-      simpa [this] using keep p inside)]
-    exact entry.readValid p hp grant
-  · intro p hp grant
-    change m.canWrite p 1 = true
-    rw [canWrite_cells_eq m s.mem p 1 (fun j hj => by
-      have : j = 0 := by omega
-      simpa [this] using keep p (.inr hp))]
-    exact entry.writeValid p hp grant
+    have cells : m.cells ((program base).base + BitVec.ofNat 64 j) = s.mem.cells ((program base).base + BitVec.ofNat 64 j) :=
+      keep _ (.inl (.inr (.inr (.inr (caller_region_contains_offset _ entry.memory.imageValid j (by exact hj))))))
+    change m.read8 _ = _ ∧ m.perm _ = _ ∧ m.isLazyFree _ = _
+    simpa only [Arm64.Memory.read8, Arm64.Memory.perm, Arm64.Memory.isLazyFree, cells] using loaded j hj
+  · exact (canRead_cells_eq m s.mem _ _ first).trans org.offsetRead
+  · exact (canRead_cells_eq m s.mem _ _ second).trans org.lengthRead
+  · exact (Crypto.HMACSHA256.ARM64.read64_eq_of_cells (m := m) (n := s.mem) _ (fun j => second j.val j.isLt)).trans org.size
+  · intro i
+    rw [offset]
+    exact org.inputFrame i
+  · intro i
+    rw [offset]
+    have same := reads i.val 1 i.isLt 0 (by decide)
+    change m.cells ((payloadAddress s + BitVec.ofNat 64 i.val) + BitVec.ofNat 64 0) = _ at same
+    change m.read8 (payloadAddress s + BitVec.ofNat 64 i.val) = _
+    simpa only [Arm64.Memory.read8, BitVec.add_zero] using
+      (show m.read8 (payloadAddress s + BitVec.ofNat 64 i.val + 0#64) = _ by
+        unfold Arm64.Memory.read8
+        rw [same, BitVec.add_zero]
+        exact org.input i)
+  · intro i
+    rw [offset]
+    exact (canRead_cells_eq m s.mem _ _ (reads i.val 1 i.isLt)).trans (org.tailReads i)
+  · intro j hj
+    rw [offset]
+    exact (canRead_cells_eq m s.mem _ _ (reads (64*j) 64 (by omega))).trans (org.fullReads j hj)
+  · intro j n hj
+    exact (canWrite_cells_eq m s.mem _ _ (frame j n hj)).trans (org.stackWrites j n hj)
+  · intro j hj
+    have bound := (Crypto.ARM64.Imported.paddingBlockCount_bounds message.bytes).2
+    exact (canRead_cells_eq m s.mem _ _ (frame (64*j) 64 (by omega))).trans (org.stackReads j hj)
+  · have out := atByte _ entry.memory.digestValid (fun _ hp => Or.inr (Or.inl hp)) 0 32 (by exact Nat.le_refl 32)
+    have same : Crypto.ARM64.Imported.CellsOnRange m s.mem (s.readReg64 .x1) 32 := by
+      simpa only [BitVec.add_zero] using out
+    exact (canWrite_cells_eq m s.mem _ _ same).trans org.output
 
 /-- One concrete serial witness determines the fetched trace for every
 permitted sequence of resumed states. Each resumed execution starts in the
 original machine state and preserves the witness's final protected cells. -/
 theorem native_borrowed_all_schedules {base s message extent authority}
     (entry : CallerEntry base s message extent authority) :
-    let P := (callMemory base s extent).scope.protected
+    let P := accessedBytes base s message extent
     ∃ events serial,
       Footprint P events ∧
       NativeResult (s.setMem (restrictCells P s.mem)) serial message.bytes ∧
-      ∀ (env : Environment P) (tick : Nat), ∃ result,
-        runScheduled base env events.length tick s = some (result, events) ∧
-        CPUProjection serial = CPUProjection result ∧ SameCellsOn P serial.mem result.mem := by
-  let P := (callMemory base s extent).scope.protected
-  let initial := s.setMem (restrictCells P s.mem)
-  let wrapped : Crypto.ARM64.CallFrame.State := ⟨initial, 0⟩
-  obtain ⟨serial,events,run,trace,result,fp,frame,spec⟩ :=
-    native_typed_first_return (s := wrapped) entry.restrict
+      ∀ (env : Environment P) (tick : Nat) (initial : Arm64.State),
+        CPUProjection s = CPUProjection initial → SameCellsOn P s.mem initial.mem →
+        ∃ result, runScheduled base env events.length tick initial = some (result, events) ∧
+          CPUProjection serial = CPUProjection result ∧ SameCellsOn P serial.mem result.mem := by
+  let P := accessedBytes base s message extent
+  let view := s.setMem (restrictCells P s.mem)
+  let wrapped : Crypto.ARM64.CallFrame.State := ⟨view, 0⟩
+  obtain ⟨serial,events,_,trace,result,_,_⟩ :=
+    native_framed_first_return base wrapped message.bytes entry.restrict
   have scope : Footprint P events :=
     trace.footprint_of_permissions result.live (fun p hp => restrict_denies hp)
-  refine ⟨events,serial.cpu,scope,result,fun env tick => ?_⟩
-  exact trace.run_scheduled scope env tick s rfl (fun p hp => restrict_keeps hp)
+  refine ⟨events,serial.cpu,scope,result,fun env tick initial cpu cells => ?_⟩
+  exact trace.run_scheduled scope env tick initial cpu (fun p hp => (restrict_keeps hp).trans (cells p hp))
 
 /-- The replay starts in the original physical state. Restricting the cells
 is used solely to derive the protected footprint of a serial witness. -/
 theorem native_borrowed_replay {base s message extent authority}
     (entry : CallerEntry base s message extent authority)
-    (env : Environment (callMemory base s extent).scope.protected) (tick : Nat) :
+    (env : Environment (accessedBytes base s message extent)) (tick : Nat) :
     ∃ result events, runScheduled base env events.length tick s = some (result, events) ∧
-      Footprint (callMemory base s extent).scope.protected events ∧
+      Footprint (accessedBytes base s message extent) events ∧
       ∃ serial,
-        NativeResult (s.setMem (restrictCells (callMemory base s extent).scope.protected s.mem))
+        NativeResult (s.setMem (restrictCells (accessedBytes base s message extent) s.mem))
           serial message.bytes ∧
         CPUProjection serial = CPUProjection result ∧
-        SameCellsOn (callMemory base s extent).scope.protected serial.mem result.mem := by
+        SameCellsOn (accessedBytes base s message extent) serial.mem result.mem := by
   obtain ⟨events,serial,within,computed,schedules⟩ := native_borrowed_all_schedules entry
-  obtain ⟨result,path,cpu,cells⟩ := schedules env tick
+  obtain ⟨result,path,cpu,cells⟩ := schedules env tick s rfl (fun _ _ => rfl)
   exact ⟨result,events,path,within,serial,computed,cpu,cells⟩
 
 theorem native_borrowed_scheduled_digest {base s message extent authority}
     (entry : CallerEntry base s message extent authority)
-    (env : Environment (callMemory base s extent).scope.protected) (tick : Nat) :
+    (env : Environment (accessedBytes base s message extent)) (tick : Nat) :
     ∃ out events,
       runScheduled base env events.length tick s = some (out, events) ∧
-      Footprint (callMemory base s extent).scope.protected events ∧
+      Footprint (accessedBytes base s message extent) events ∧
       out.pc = s.readReg64 .x30 ∧ out.status = .Running ∧ out.sp = s.sp ∧
       out.readReg64 .x0 = 0 ∧ out.fpsr = s.fpsr ∧ out.tpidrEl0 = s.tpidrEl0 ∧
       Crypto.ARM64.Imported.memoryBytes32 out.mem (s.readReg64 .x1) =
@@ -123,5 +176,22 @@ theorem native_borrowed_scheduled_digest {base s message extent authority}
     change serial.mem.cells (s.readReg64 .x1 + BitVec.ofNat 64 i) = out.mem.cells (s.readReg64 .x1 + BitVec.ofNat 64 i) at same
     rw [same]
   exact eq.symm.trans result.digest
+
+/-- The exact first-return observations ignore every initial byte outside
+the used header and payload, image, frame, and digest. -/
+theorem native_trace_outside_used_bytes {base s message extent authority}
+    (entry : CallerEntry base s message extent authority)
+    (other : Arm64.State) (cpu : CPUProjection s = CPUProjection other)
+    (cells : SameCellsOn (accessedBytes base s message extent) s.mem other.mem) :
+    ∃ out otherOut events,
+      runObserved base events.length s = some (out,events) ∧
+      runObserved base events.length other = some (otherOut,events) ∧
+      Footprint (accessedBytes base s message extent) events := by
+  let P := accessedBytes base s message extent
+  obtain ⟨events,_,within,_,schedule⟩ := native_borrowed_all_schedules entry
+  obtain ⟨out,left,_,_⟩ := schedule (Environment.serial P) 0 s rfl (fun _ _ => rfl)
+  obtain ⟨otherOut,right,_,_⟩ := schedule (Environment.serial P) 0 other cpu cells
+  exact ⟨out,otherOut,events, (runScheduled_serial base P events.length 0 s).symm.trans left,
+    (runScheduled_serial base P events.length 0 other).symm.trans right,within⟩
 
 end Crypto.ARM64.SHA
