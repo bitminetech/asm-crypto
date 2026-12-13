@@ -378,23 +378,32 @@ private theorem copy_body_events (site : CopySite) (wide : Bool) (s : Arm64.Stat
 /-- Bind one copy-loop cycle to the linked instruction fetches. The real
 guard determines whether the next four instructions execute, so the exit
 checks do not fetch or access the body. -/
-theorem copy_cycle_fetched (site : CopySite) (wide : Bool) (base : Addr) (s out : Arm64.State)
-    (pc : s.pc = routineAddress base (copyRoutine site) + BitVec.ofNat 64 (copyOffset site wide))
-    (loaded : (programAt (copyRoutine site) (routineAddress base (copyRoutine site))).CodeLoaded s.mem)
+structure CopyCompatible (site : CopySite) (routine : Routine) : Prop where
+  guard : ∀ wide, decodeRange routine (copyOffset site wide) (copyGuardCount wide) =
+    decodeRange (copyRoutine site) (copyOffset site wide) (copyGuardCount wide)
+  body : ∀ wide, decodeRange routine (copyOffset site wide + 4 * copyGuardCount wide) 4 =
+    decodeRange (copyRoutine site) (copyOffset site wide + 4 * copyGuardCount wide) 4
+
+theorem CopyCompatible.refl (site : CopySite) : CopyCompatible site (copyRoutine site) :=
+  ⟨fun _ => rfl, fun _ => rfl⟩
+
+theorem copy_cycle_routine (site : CopySite) (wide : Bool) (r : Routine) (base : Addr)
+    (compatible : CopyCompatible site r) (s out : Arm64.State)
+    (pc : s.pc = base + BitVec.ofNat 64 (copyOffset site wide))
+    (loaded : (programAt r base).CodeLoaded s.mem)
     (run : runCopyCycle site wide s = some out) (alive : out.status = .Running)
     (grants : (copyWidth wide).bytes ≤ (s.readReg64 (copyCount site)).toNat →
       s.mem.canRead (s.readReg64 (copySource site)) (copyWidth wide).bytes = true ∧
       s.mem.canWrite (s.readReg64 (copyDestination site)) (copyWidth wide).bytes = true) :
     let take := decide ((copyWidth wide).bytes ≤ (s.readReg64 (copyCount site)).toNat)
     let events := copyCycleEvents wide take s.pc s.sp (s.readReg64 (copySource site)) (s.readReg64 (copyDestination site))
-    LinkedExecution base s events out ∧ events.length =
+    RoutineLocalSteps (programAt r base) s events out ∧ events.length =
       copyGuardCount wide + (if (copyWidth wide).bytes ≤ (s.readReg64 (copyCount site)).toNat then 4 else 0) := by
-  let r := copyRoutine site
   let off := copyOffset site wide
   let n := copyGuardCount wide
   let checked := runDecoded (copyGuardCode site wide) s
   have guardRun : runRange r off n s = some checked := by
-    simp only [runRange, r, off, n, copy_guard_decode, Option.map_some, checked]
+    simp only [runRange, off, n, compatible.guard wide, copy_guard_decode, Option.map_some, checked]
   have decision :
       checked.pc = s.pc + BitVec.ofNat 64 (4 * n) ↔
         (copyWidth wide).bytes ≤ (s.readReg64 (copyCount site)).toNat := by
@@ -426,30 +435,39 @@ theorem copy_cycle_fetched (site : CopySite) (wide : Bool) (base : Addr) (s out 
       · rw [if_neg small]
         change (s.pc + 8#64 = s.pc + 8#64) ↔ 8 ≤ (s.readReg64 (copyCount site)).toNat
         exact ⟨fun _ => Nat.le_of_not_gt small, fun _ => rfl⟩
-  have linked : r ∈ localBodies := by cases site <;> simp [r, copyRoutine, localBodies]
   have choice :
       (if checked.pc = s.pc + BitVec.ofNat 64 (4 * n) then runRange r (off + 4 * n) 4 checked
         else some checked) = some out := by
     change (do
-      let guard ← runRange r off n s
-      if guard.pc = s.pc + BitVec.ofNat 64 (4 * n) then runRange r (off + 4 * n) 4 guard
+      let guard ← runRange (copyRoutine site) off n s
+      if guard.pc = s.pc + BitVec.ofNat 64 (4 * n) then runRange (copyRoutine site) (off + 4 * n) 4 guard
       else return guard) = some out at run
-    rw [guardRun] at run
+    have guardEq : runRange r off n s = runRange (copyRoutine site) off n s := by
+      simp only [runRange, off, n, compatible.guard wide]
+    have bodyEq (st : Arm64.State) :
+        runRange r (off + 4 * n) 4 st = runRange (copyRoutine site) (off + 4 * n) 4 st := by
+      simp only [runRange, off, n, compatible.body wide]
+    rw [bodyEq]
+    rw [← guardEq, guardRun] at run
     exact run
   have guardEvents : rangeEvents r off n s =
       copyGuardEvents wide (decide ((copyWidth wide).bytes ≤ (s.readReg64 (copyCount site)).toNat)) s.pc s.sp := by
-    simpa only [rangeEvents, r, off, n, copy_guard_decode, Option.getD_some] using copy_guard_events site wide s
+    simpa only [rangeEvents, off, n, compatible.guard wide, copy_guard_decode, Option.getD_some] using copy_guard_events site wide s
+  have guardSupported : rangeSupported r off n = true := by
+    simpa only [rangeSupported, off, n, compatible.guard wide] using copy_guard_supported site wide
+  have bodySupported : rangeSupported r (off + 4 * n) 4 = true := by
+    simpa only [rangeSupported, off, n, compatible.body wide] using copy_body_supported site wide
   dsimp only
   by_cases enough : (copyWidth wide).bytes ≤ (s.readReg64 (copyCount site)).toNat
   · have fallThrough := decision.mpr enough
     rw [if_pos fallThrough] at choice
-    have intermediate := run_range_running_before (copy_body_supported site wide) choice alive
-    obtain ⟨guard, nf⟩ := linked_range_observes linked pc (copy_guard_fits site wide) loaded
-      (copy_guard_supported site wide) guardRun intermediate
-    have pos : checked.pc = routineAddress base r + BitVec.ofNat 64 (off + 4 * n) := by
+    have intermediate := run_range_running_before bodySupported choice alive
+    obtain ⟨guard, nf⟩ := routine_range_observes pc (copy_guard_fits site wide) loaded
+      guardSupported guardRun intermediate
+    have pos : checked.pc = base + BitVec.ofNat 64 (off + 4 * n) := by
       rw [fallThrough, pc, BitVec.ofNat_add, BitVec.add_assoc]
-    obtain ⟨body, nb⟩ := linked_range_observes linked pos (copy_body_fits site wide)
-      (guard.keeps_code _ loaded) (copy_body_supported site wide) choice alive
+    obtain ⟨body, nb⟩ := routine_range_observes pos (copy_body_fits site wide)
+      (guard.keeps_code loaded) bodySupported choice alive
     have kept : checked.sp = s.sp ∧ checked.mem = s.mem ∧
         checked.readReg64 (copySource site) = s.readReg64 (copySource site) ∧
         checked.readReg64 (copyDestination site) = s.readReg64 (copyDestination site) := by
@@ -461,6 +479,7 @@ theorem copy_cycle_fetched (site : CopySite) (wide : Bool) (base : Addr) (s out 
         copyBodyEvents wide (s.pc + (if wide then 8#64 else 4#64)) s.sp
           (s.readReg64 (copySource site)) (s.readReg64 (copyDestination site)) := by
       have d : decodeRange r (off + 4 * n) 4 = some (copyBody site wide) := by
+        rw [show decodeRange r (off + 4 * n) 4 = _ from compatible.body wide]
         cases wide
         · exact (byte_chunks site).2
         · exact (word_chunks site).2
@@ -478,14 +497,30 @@ theorem copy_cycle_fetched (site : CopySite) (wide : Bool) (base : Addr) (s out 
   have exits : checked.pc ≠ s.pc + BitVec.ofNat 64 (4 * n) := fun h => enough (decision.mp h)
   rw [if_neg exits] at choice
   have eq := Option.some.inj choice
-  obtain ⟨guard, steps⟩ := linked_range_observes linked pc (copy_guard_fits site wide) loaded
-    (copy_guard_supported site wide) guardRun (eq.symm ▸ alive)
+  obtain ⟨guard, steps⟩ := routine_range_observes pc (copy_guard_fits site wide) loaded
+    guardSupported guardRun (eq.symm ▸ alive)
   have taken : decide ((copyWidth wide).bytes ≤ (s.readReg64 (copyCount site)).toNat) = false := by simp [enough]
   rw [guardEvents, taken] at guard steps
   refine ⟨?_, ?_⟩
   · simpa only [copyCycleEvents, taken, Bool.false_eq_true, if_false, List.append_nil]
-      using (show LinkedExecution base s (copyGuardEvents wide false s.pc s.sp) out from eq ▸ guard)
+      using (show RoutineLocalSteps (programAt r base) s (copyGuardEvents wide false s.pc s.sp) out from eq ▸ guard)
   · simp only [copyCycleEvents, if_neg enough, taken, Bool.false_eq_true, if_false, List.append_nil,
       steps, Nat.add_zero]
+
+
+theorem copy_cycle_fetched (site : CopySite) (wide : Bool) (base : Addr) (s out : Arm64.State)
+    (pc : s.pc = routineAddress base (copyRoutine site) + BitVec.ofNat 64 (copyOffset site wide))
+    (loaded : (programAt (copyRoutine site) (routineAddress base (copyRoutine site))).CodeLoaded s.mem)
+    (run : runCopyCycle site wide s = some out) (alive : out.status = .Running)
+    (grants : (copyWidth wide).bytes ≤ (s.readReg64 (copyCount site)).toNat →
+      s.mem.canRead (s.readReg64 (copySource site)) (copyWidth wide).bytes = true ∧
+      s.mem.canWrite (s.readReg64 (copyDestination site)) (copyWidth wide).bytes = true) :
+    let take := decide ((copyWidth wide).bytes ≤ (s.readReg64 (copyCount site)).toNat)
+    let events := copyCycleEvents wide take s.pc s.sp (s.readReg64 (copySource site)) (s.readReg64 (copyDestination site))
+    LinkedExecution base s events out ∧ events.length =
+      copyGuardCount wide + (if (copyWidth wide).bytes ≤ (s.readReg64 (copyCount site)).toNat then 4 else 0) := by
+  obtain ⟨routine, steps⟩ := copy_cycle_routine site wide (copyRoutine site)
+    (routineAddress base (copyRoutine site)) (CopyCompatible.refl site) s out pc loaded run alive grants
+  exact ⟨routine.to_linked (by cases site <;> simp [copyRoutine, localBodies]), steps⟩
 
 end Crypto.HMACSHA256.ARM64

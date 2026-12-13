@@ -138,13 +138,13 @@ theorem entry_execution_concurrent {base : Addr} {s : Arm64.State} {keyValue mes
 theorem key_execution_concurrent {base : Addr} {s : Arm64.State} {input : ByteList} {extent : Nat}
     (caller : KeyCall base s input extent) (environment : NativeEnvironment (keyBorrow base s extent) s) :
     ∃ out obs, ScheduledExecution base environment.schedule 0 s obs out ∧
-      out.sp = s.sp ∧ out.pc = s.readReg64 .lr ∧ out.status = .Running ∧
+      out.sp = s.sp ∧ out.pc = s.readReg64 .lr ∧ out.status = .Running ∧ out.readReg64 .x0 = 0 ∧ keyPlatform out = keyPlatform s ∧
       (∀ i : Fin 12, out.readReg64 (savedRegister i.val) = s.readReg64 (savedRegister i.val)) ∧
       (∀ i : Fin 64, out.mem.read8 (s.readReg64 .x1 + BitVec.ofNat 64 i.val) = (hmacKey input)[i.val].toBitVec) ∧
       (∀ p, (keyBorrow base s extent).protected p → ¬ (keyWorkspace s).Contains p →
         ¬ (keyOutput s).Contains p → out.mem.cells p = s.mem.cells p) ∧
       (∀ e ∈ obs, CallAccess (keyBorrow base s extent) (observedAccessEvent e)) ∧ KeyWholeTrace base s input obs := by
-  obtain ⟨serial, obs, run, sp, link, live, saved, value, frame, trace⟩ := key_execution_from_caller
+  obtain ⟨serial, obs, run, sp, link, live, status, platform, saved, value, frame, trace⟩ := key_execution_from_caller
     base s input extent caller.layout caller.accessible caller.sizeBound caller.lengthBound caller.typed
     caller.resources caller.pc caller.live caller.sha caller.loaded
   have actual := run.native_execution live
@@ -152,6 +152,8 @@ theorem key_execution_concurrent {base : Addr} {s : Arm64.State} {input : ByteLi
     rfl (fun _ _ => rfl)
   refine ⟨after, obs, schedule, (congrArg Arm64.State.sp cpu).symm.trans sp,
     (congrArg Arm64.State.pc cpu).symm.trans link, (congrArg Arm64.State.status cpu).symm.trans live,
+    ((congrArg (fun t : Arm64.State => t.readReg64 .x0) cpu).symm).trans status,
+    ((congrArg keyPlatform cpu).symm).trans platform,
     fun i => ((congrArg (fun t : Arm64.State => t.readReg64 (savedRegister i.val)) cpu).symm).trans (saved i),
     ?_, ?_, actual.borrowed_accesses environment.permissions, trace⟩
   · intro i

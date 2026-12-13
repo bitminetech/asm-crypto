@@ -75,7 +75,7 @@ theorem key_trace_step_bound {base : Addr} {s : Arm64.State} {input : ByteList} 
   obtain ⟨body, path, rfl⟩ := trace
   have enter : (frameEnterEvents s.pc s.sp 96#64).length = 7 := rfl
   have clear : (keyZeroEvents base (s.sp - 96#64) (s.readReg64 .x1)).length = 4 := rfl
-  have leave : (frameReturnEvents (routineAddress base key + 0x74#64) (s.sp - 96#64) 96#64
+  have leave : (frameReturnEvents (routineAddress base key + 0x78#64) (s.sp - 96#64) 96#64
     (s.readReg64 .lr)).length = 7 := rfl
   cases path with
   | short =>

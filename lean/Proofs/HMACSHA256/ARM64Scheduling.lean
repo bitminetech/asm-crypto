@@ -128,10 +128,74 @@ inductive ScheduledExecution (base : Addr) {scope : BorrowScope}
         (Arm64.execInstWithSvc Arm64.noSyscalls i (env.advance tick s)) rest out) :
       ScheduledExecution base env tick s (instructionObservation i (env.advance tick s) :: rest) out
 
-theorem NativeExecution.scheduled {base : Addr} {s out : Arm64.State} {obs : List InstructionObservation}
+/-- Every resume occurs on the caller's original memory with its selected
+program. Region-local directional access suffices for the replay. -/
+inductive RoutineScheduledSteps (p : Arm64.Program) {scope : BorrowScope}
+    (env : BorrowEnvironment scope (fun _ => True)) :
+    Nat → Arm64.State → List InstructionObservation → Arm64.State → Prop where
+  | nil (tick : Nat) (s : Arm64.State) : RoutineScheduledSteps p env tick s [] s
+  | step {tick : Nat} {s out : Arm64.State} {i : Arm64.Instr} {rest : List InstructionObservation}
+      (allowed : hmacLocal i = true) (running : (env.advance tick s).status = .Running)
+      (fetched : p.fetchMem (env.advance tick s).mem (env.advance tick s).pc = some i)
+      (global : GlobalTail (Arm64.execInstWithSvc Arm64.noSyscalls i (env.advance tick s)) =
+        GlobalTail (env.advance tick s))
+      (safe : ¬DataRace (observedAccessEvent (instructionObservation i (env.advance tick s))) (env.event tick s))
+      (tail : RoutineScheduledSteps p env (tick + 1)
+        (Arm64.execInstWithSvc Arm64.noSyscalls i (env.advance tick s)) rest out) :
+      RoutineScheduledSteps p env tick s (instructionObservation i (env.advance tick s) :: rest) out
+
+private theorem RoutineLocalSteps.running {p : Arm64.Program} {s out : Arm64.State} {events}
+    (run : RoutineLocalSteps p s events out) (finished : out.status = .Running) :
+    s.status = .Running := by
+  cases run with
+  | nil => exact finished
+  | step _ live _ _ _ => exact live
+
+theorem RoutineLocalSteps.schedule {p : Arm64.Program} {s out : Arm64.State} {obs : List InstructionObservation}
+    (run : RoutineLocalSteps p s obs out) {scope : BorrowScope}
+    (env : BorrowEnvironment scope (fun _ => True))
+    (owned : ∀ e ∈ obs, CallAccess scope (observedAccessEvent e)) (finished : out.status = .Running)
+    (tick : Nat) (actual : Arm64.State)
+    (cpu : CPUProjection s = CPUProjection actual)
+    (cells : SameCellsOn scope.protected s.mem actual.mem) :
+    ∃ actualOut, RoutineScheduledSteps p env tick actual obs actualOut ∧
+      CPUProjection out = CPUProjection actualOut ∧ SameCellsOn scope.protected out.mem actualOut.mem := by
+  induction run generalizing tick actual with
+  | nil => exact ⟨actual, .nil tick actual, cpu, cells⟩
+  | @step i s out rest allowed running _ fetched tail ih =>
+    let advanced := env.advance tick actual
+    have alive := tail.running finished
+    have access := owned _ List.mem_cons_self
+    have advancedCPU : CPUProjection s = CPUProjection advanced := cpu.trans (env.cpu tick actual).symm
+    have advancedCells : SameCellsOn scope.protected s.mem advanced.mem := fun p h =>
+      (cells p h).trans (env.cells tick actual trivial p h)
+    have pc : advanced.pc = s.pc := (congrArg Arm64.State.pc advancedCPU).symm
+    have nextFetch : p.fetchMem advanced.mem advanced.pc = some i := by
+      apply fetch_same_cells (s := s) (t := advanced) pc fetched
+      intro j
+      exact (advancedCells _ (access.1 _ (.inl ⟨j.val, j.isLt, rfl⟩))).symm
+    have protect : ProtectedAccesses scope.protected i s := by
+      intro a present j hj
+      cases w : a.write
+      · exact access.1 _ (.inr ⟨a, present, w, j, hj, rfl⟩)
+      · exact .inr (access.2.1 _ ⟨a, present, w, j, hj, rfl⟩)
+    obtain ⟨afterCPU, afterMem, globals⟩ :=
+      hmac_projected_locality i s advanced allowed alive advancedCPU advancedCells protect
+    have nextRunning : advanced.status = .Running := (congrArg Arm64.State.status advancedCPU).symm.trans running
+    have observations := observation_of_cpu_projections i s advanced advancedCPU afterCPU
+    have safe := borrow_accesses_race_free _ _ _ access (env.accesses tick actual trivial)
+    rw [observations] at safe
+    obtain ⟨result, later, regs, memory⟩ := ih (fun e member => owned e (List.mem_cons_of_mem _ member))
+      finished (tick + 1) _ afterCPU afterMem
+    rw [observations]
+    exact ⟨result, .step allowed nextRunning nextFetch globals safe later, regs, memory⟩
+
+
+theorem NativeExecution.scheduledWithAccess {base : Addr} {s out : Arm64.State} {obs : List InstructionObservation}
     (run : NativeExecution base s obs out) {scope : BorrowScope}
     (env : BorrowEnvironment scope (fun _ => True))
-    (g : ScopedPermissions scope s.mem) (tick : Nat) (actual : Arm64.State)
+    (owned : ∀ e ∈ obs, CallAccess scope (observedAccessEvent e))
+    (tick : Nat) (actual : Arm64.State)
     (cpu : CPUProjection s = CPUProjection actual)
     (cells : SameCellsOn scope.protected s.mem actual.mem) :
     ∃ actualOut, ScheduledExecution base env tick actual obs actualOut ∧
@@ -140,7 +204,7 @@ theorem NativeExecution.scheduled {base : Addr} {s out : Arm64.State} {obs : Lis
   | nil => exact ⟨actual, .nil tick actual, cpu, cells⟩
   | @cons p i s out rest image allowed running fetched tail ih =>
     let advanced := env.advance tick actual
-    have access := observation_permission g allowed fetched tail.running
+    have access := owned _ List.mem_cons_self
     have advancedCPU : CPUProjection s = CPUProjection advanced := cpu.trans (env.cpu tick actual).symm
     have advancedCells : SameCellsOn scope.protected s.mem advanced.mem := fun p h =>
       (cells p h).trans (env.cells tick actual trivial p h)
@@ -160,9 +224,20 @@ theorem NativeExecution.scheduled {base : Addr} {s out : Arm64.State} {obs : Lis
     have observations := observation_of_cpu_projections i s advanced advancedCPU afterCPU
     have safe := borrow_accesses_race_free _ _ _ access (env.accesses tick actual trivial)
     rw [observations] at safe
-    obtain ⟨result, later, regs, memory⟩ := ih (g.transport (hmac_permissions_preserved i s allowed))
+    obtain ⟨result, later, regs, memory⟩ := ih (fun e member => owned e (List.mem_cons_of_mem _ member))
       (tick + 1) _ afterCPU afterMem
     rw [observations]
     exact ⟨result, .step image allowed nextRunning nextFetch globals safe later, regs, memory⟩
+
+
+theorem NativeExecution.scheduled {base : Addr} {s out : Arm64.State} {obs : List InstructionObservation}
+    (run : NativeExecution base s obs out) {scope : BorrowScope}
+    (env : BorrowEnvironment scope (fun _ => True))
+    (g : ScopedPermissions scope s.mem) (tick : Nat) (actual : Arm64.State)
+    (cpu : CPUProjection s = CPUProjection actual)
+    (cells : SameCellsOn scope.protected s.mem actual.mem) :
+    ∃ actualOut, ScheduledExecution base env tick actual obs actualOut ∧
+      CPUProjection out = CPUProjection actualOut ∧ SameCellsOn scope.protected out.mem actualOut.mem :=
+  run.scheduledWithAccess env (run.borrowed_accesses g) tick actual cpu cells
 
 end Crypto.HMACSHA256.ARM64

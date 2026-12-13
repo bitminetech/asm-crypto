@@ -59,7 +59,37 @@ private theorem within_data_borrow {base : Addr} {s : CPU} {message : Crypto.Ref
         entry.inputValid (Nat.le_refl _) i hi))
     · exact .inl (.inr (imageRange.byte_inside (r := callerImage base) entry.imageValid (Nat.le_refl _) i hi))
 
-private theorem ImageExecution.fetchBytes {base : Addr} {s out : CPU} {code : List Instruction}
+private theorem decodeAt_width_positive {off : Nat} {i : Instruction}
+    (decoded : decodeAt off = some i) : 0 < i.bytes := by
+  unfold decodeAt decodeBytes at decoded
+  by_cases start : off % 2 = 0 ∧ off + 2 ≤ codeEnd
+  · simp [guard, start, Bind.bind, Option.bind] at decoded
+    split at decoded
+    · by_cases whole : off + 4 ≤ codeEnd
+      · simp only [if_pos whole] at decoded
+        split at decoded <;> simp_all
+        subst i
+        exact Nat.zero_lt_succ 3
+      · simp [whole] at decoded
+    · split at decoded <;> simp_all
+      subst i
+      exact Nat.zero_lt_succ 1
+  · simp [guard, start, Bind.bind, Option.bind] at decoded
+
+theorem ImageExecution.fetch_width_positive {base : Addr} {s out : CPU} {code : List Instruction}
+    (path : ImageExecution base s code out) {addr : Addr} {size : Nat}
+    (found : Access.fetch addr size ∈ accessTrace code s) : 0 < size := by
+  induction path with
+  | nil => simp [accessTrace] at found
+  | @cons s out i tail decoded last rest ih =>
+    simp only [accessTrace, Instruction.observations, List.cons_append, List.mem_cons, List.mem_append] at found
+    rcases found with here | operand | later
+    · obtain ⟨rfl, rfl⟩ := Access.fetch.inj here
+      exact decodeAt_width_positive decoded
+    · cases op : i.op <;> simp [Op.accesses, op] at operand
+    · exact ih later
+
+theorem ImageExecution.fetchBytes {base : Addr} {s out : CPU} {code : List Instruction}
     (path : ImageExecution base s code out) {addr : Addr} {size : Nat}
     (found : Access.fetch addr size ∈ accessTrace code s) (j : Nat) (hj : j < size) :
     ∃ i < codeEnd, addr + BitVec.ofNat 64 j = base + BitVec.ofNat 64 i := by

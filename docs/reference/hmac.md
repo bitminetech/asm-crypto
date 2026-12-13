@@ -105,49 +105,94 @@ Writes K0 for a key: the key bytes, or the SHA-256 of a key longer than 64 bytes
 ### Signature
 
 ```
-crypto_hmac_key(key, k0) -> nothing
+crypto_hmac_key(key, k0) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `key` | input | [`ByteList`](sha-256.md#type-bytelist) |
-| `k0` | output | 64 bytes |
+| `key` | input | [`ByteList`](sha-256.md#type-bytelist), aligned to 8 bytes |
+| `k0` | output | 64 bytes, aligned to 8 bytes |
+
+### Returns
+
+- `CRYPTO_OK` (unsigned 64-bit zero) for every valid call.
 
 ### Caller must
 
-- Pass a valid `ByteList` in `key` with a count below 2^61 bytes.
-- Pass 64 bytes in `k0`, apart from `key`.
+- Supply a valid `ByteList` at `key` with a count less than 2^61. Its declared size must fit the independently accessible extent. Grant read access to that entire extent.
+- Grant write access to the entire 64-byte output at `k0` and read and write access to the stack frame below the incoming stack pointer.
+- Keep the output and writable stack disjoint from one another, the accessible key extent, and linked code and constants. Load the helper and SHA-256 at the linked profile's recorded relative placement and alignment. Grant execute access to the helper and read and execute access to the linked SHA-256 image, including its literals.
+- Supply the stack alignment, return address and runtime state required by the core ABI. On x86-64 the return slot at the incoming `rsp` must be canonical, readable, and disjoint from the output. The slot must hold a canonical return address and the direction flag must be clear.
+- Keep the borrowed input bytes and the call's return address, code and constants stable until return.
+- Keep exclusive ownership of the output and stack used by the call until return.
+- Use only public values to choose the buffers, layout, and invocation timing. Prepare and use K0 without leaking its bytes through caller branches, addresses, timing, or disclosures.
+- The key, output, stack, and code addresses and return address are public. The ByteList extent and its size, offset, and count words are public. The payload, incoming and outgoing output bytes, and stack bytes are secret.
 
 ### Function does
 
-- Writes zeros to the 64 bytes of `k0`, then the key bytes or the key hash over them.
+- Writes the key followed by zeros for counts from zero through 64, inclusive.
+- For greater counts, hashes the payload with the profile's linked `crypto_sha256` and writes the digest followed by 32 zeros.
+- Preserves the input, the core ABI's nonvolatile state and all bytes outside the output and writable stack.
 
 ### Function never
 
-- Writes more than `k0` and its own stack.
-- Makes an OS call.
-- Branches or picks an address based on key bytes. The key length selects the copy or hash path.
+- Reads the previous output or uninitialized stack bytes.
+- Reads outside the declared input, linked code and constants, saved return address, and initialized stack.
+- Makes an OS call or retains access to any borrowed bytes after return.
+- Selects a branch, call, or memory address based on key bytes. The public count selects the copy or hash path.
 
 ### Effects
 
-- The caller receives the complete K0 block in `k0` and treats it as secret.
+- The caller receives the complete secret K0 block in `k0`. The status discloses completion.
 
 ### Limits
 
-- Stack of its own: 64 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
+| ISA | Baseline stack bound | SHA extension stack bound |
+|---|---:|---:|
+| x86-64 | 576 bytes | 208 bytes |
+| ARM64 | 512 bytes | 224 bytes |
+| RISC-V | 592 bytes | |
+
+- Stack bounds include the linked SHA-256 call and the x86-64 return address. The return address is outside the writable frame.
+- For each profile the verified machine execution has a public instruction count and address trace. Counts up to 64 take the local copy and zero-fill path. Longer counts take the local call and zero-fill sequence plus the linked SHA-256 instruction trace.
+- The Linux RV64 proof uses the [Sail board](../../lean/Models/RISCV64SailBoard.lean) in machine mode with bare translation and PMP disabled. The linked text, its accessible instruction-fetch suffix, and the granted data and stack fit in board RAM from `0x80000000` through `0xffffffff`.
 
 ### ABI
 
 - Role: L0.
 - Symbol: `crypto_hmac_key`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6). It returns no status.
+- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6). Returns the status in the ABI integer return register.
 - Argument order: `key`, `k0`.
+
+| ISA | `key` | `k0` | Status | Return address |
+|---|---|---|---|---|
+| x86-64 | `rdi` | `rsi` | `rax` | `[rsp]` |
+| ARM64 | `x0` | `x1` | `x0` | `x30` |
+| RISC-V | `a0` | `a1` | `a0` | `ra` |
+
+The core ABI register assignments are the same across Linux, Windows and macOS. The Windows x86-64 wrapper calls the System V AMD64 core convention.
+
+| ISA | Preserved core state |
+|---|---|
+| x86-64 | `rbx`, `rbp`, `r12`–`r15`, the caller's stack pointer after return, and the clear direction flag |
+| ARM64 | `x18`–`x29`, `x30`, `sp`, the preserved low halves of `v8`–`v15`, FPCR, FPSR, and TPIDR_EL0 |
+| RISC-V | `sp`, `gp`, `tp`, `s0`–`s11`, all floating-point registers, FCSR, and the [modeled system registers](../../lean/Proofs/HMACSHA256/RISCV64KeyEqual.lean) |
+
+### Reference
+
+- [`EthLib.Cryptography.Hash.Hmac.blockKey` at `784bccaf`](https://github.com/ethereum/EthLib/blob/784bccaf1632af158cbe8fd7c056137cfd6c47b8/EthLib/Cryptography/Hash/Hmac.lean)
+- [`Crypto.Reference.hmacKey`](../../lean/Reference/HMACSHA256.lean) adapts the reference to the fixed-size output.
+
+### Test vectors
+
+- The direct ABI probe covers 6,150 independently generated cases per Linux profile, with counts 0 through 1,024 and six payload offsets. The [generator](../../tests/generator/hmac_key_native_vectors.py) derives expected blocks from RFC 2104 and Python's SHA-256.
+- The linked HMAC and HKDF callers also run the Wycheproof and generated vectors listed below.
 
 ### Proofs
 
-- The `equal` proof establishes the stateless baseline on Linux RV64. [Expected Lean statement](../../lean/Proofs/HMACSHA256/RISCV64Equal.lean#L20) · [`Crypto.HMACSHA256.RISCV64.hmac_key.equal`](../../lean/Proofs/HMACSHA256/RISCV64Equal.lean#L23)
+- The independently pinned `equal` claim covers the baseline and SHA-extension x86-64 and ARM64 images on Linux, Windows, and macOS, and the baseline Sail RV64 image on Linux. Each long-key case uses the SHA-256 callee from the same linked image. The check binds both images and freshly replays the SHA-256 profile claims against their independent typed statement alongside the HMAC key claims. The proof covers the literal return status, all output bytes, the ABI and memory frame, and equal instruction and address traces under independent permitted schedules. [Expected Lean statement](../../tests/runner/lean/ExpectedHMACKey.lean) · [Proof entry points](../../lean/Proofs/HMACSHA256/KeyAllEqual.lean)
 
 ## Function `crypto_hmac_finish`
 

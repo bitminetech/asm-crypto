@@ -146,7 +146,7 @@ private theorem agrees_44 (s : RegisterMachine)
 
 private theorem agrees_48 (s : RegisterMachine)
     (profile : DecodeProfile s) : (HMACImageDecodeAt Crypto.HMACSHA256.RISCV64.key) s 0x48 := by
-  sail_decode32 (0x262ec63#32) in s under profile as hmacInstruction
+  sail_decode32 (0x262ed63#32) in s under profile as hmacInstruction
     agrees ((fun off => Crypto.HMACSHA256.RISCV64.decodeAtBound Crypto.HMACSHA256.RISCV64.key off Crypto.HMACSHA256.RISCV64.key.image.size) 0x48)
 
 private theorem agrees_4c (s : RegisterMachine)
@@ -241,100 +241,105 @@ private theorem agrees_7c (s : RegisterMachine)
 
 private theorem agrees_7e (s : RegisterMachine)
     (profile : DecodeProfile s) : (HMACImageDecodeAt Crypto.HMACSHA256.RISCV64.key) s 0x7e := by
-  sail_decode16 (0xa029#16) in s under profile as hmacInstruction
+  sail_decode16 (0x4501#16) in s under profile as hmacInstruction
     agrees ((fun off => Crypto.HMACSHA256.RISCV64.decodeAtBound Crypto.HMACSHA256.RISCV64.key off Crypto.HMACSHA256.RISCV64.key.image.size) 0x7e)
 
 private theorem agrees_80 (s : RegisterMachine)
     (profile : DecodeProfile s) : (HMACImageDecodeAt Crypto.HMACSHA256.RISCV64.key) s 0x80 := by
-  sail_decode16 (0x8526#16) in s under profile as hmacInstruction
+  sail_decode16 (0xa029#16) in s under profile as hmacInstruction
     agrees ((fun off => Crypto.HMACSHA256.RISCV64.decodeAtBound Crypto.HMACSHA256.RISCV64.key off Crypto.HMACSHA256.RISCV64.key.image.size) 0x80)
 
 private theorem agrees_82 (s : RegisterMachine)
     (profile : DecodeProfile s) : (HMACImageDecodeAt Crypto.HMACSHA256.RISCV64.key) s 0x82 := by
-  sail_decode16 (0x85ca#16) in s under profile as hmacInstruction
+  sail_decode16 (0x8526#16) in s under profile as hmacInstruction
     agrees ((fun off => Crypto.HMACSHA256.RISCV64.decodeAtBound Crypto.HMACSHA256.RISCV64.key off Crypto.HMACSHA256.RISCV64.key.image.size) 0x82)
 
 private theorem agrees_84 (s : RegisterMachine)
     (profile : DecodeProfile s) : (HMACImageDecodeAt Crypto.HMACSHA256.RISCV64.key) s 0x84 := by
-  sail_decode32 (0x8ecff0ef#32) in s under profile as hmacInstruction
+  sail_decode16 (0x85ca#16) in s under profile as hmacInstruction
     agrees ((fun off => Crypto.HMACSHA256.RISCV64.decodeAtBound Crypto.HMACSHA256.RISCV64.key off Crypto.HMACSHA256.RISCV64.key.image.size) 0x84)
 
-private theorem agrees_88 (s : RegisterMachine)
-    (profile : DecodeProfile s) : (HMACImageDecodeAt Crypto.HMACSHA256.RISCV64.key) s 0x88 := by
-  sail_decode16 (0x6082#16) in s under profile as hmacInstruction
-    agrees ((fun off => Crypto.HMACSHA256.RISCV64.decodeAtBound Crypto.HMACSHA256.RISCV64.key off Crypto.HMACSHA256.RISCV64.key.image.size) 0x88)
+private theorem agrees_86 (s : RegisterMachine)
+    (profile : DecodeProfile s) : (HMACImageDecodeAt Crypto.HMACSHA256.RISCV64.key) s 0x86 := by
+  sail_decode32 (0x8eaff0ef#32) in s under profile as hmacInstruction
+    agrees ((fun off => Crypto.HMACSHA256.RISCV64.decodeAtBound Crypto.HMACSHA256.RISCV64.key off Crypto.HMACSHA256.RISCV64.key.image.size) 0x86)
 
 private theorem agrees_8a (s : RegisterMachine)
     (profile : DecodeProfile s) : (HMACImageDecodeAt Crypto.HMACSHA256.RISCV64.key) s 0x8a := by
-  sail_decode16 (0x6422#16) in s under profile as hmacInstruction
+  sail_decode16 (0x6082#16) in s under profile as hmacInstruction
     agrees ((fun off => Crypto.HMACSHA256.RISCV64.decodeAtBound Crypto.HMACSHA256.RISCV64.key off Crypto.HMACSHA256.RISCV64.key.image.size) 0x8a)
 
 private theorem agrees_8c (s : RegisterMachine)
     (profile : DecodeProfile s) : (HMACImageDecodeAt Crypto.HMACSHA256.RISCV64.key) s 0x8c := by
-  sail_decode16 (0x64c2#16) in s under profile as hmacInstruction
+  sail_decode16 (0x6422#16) in s under profile as hmacInstruction
     agrees ((fun off => Crypto.HMACSHA256.RISCV64.decodeAtBound Crypto.HMACSHA256.RISCV64.key off Crypto.HMACSHA256.RISCV64.key.image.size) 0x8c)
 
 private theorem agrees_8e (s : RegisterMachine)
     (profile : DecodeProfile s) : (HMACImageDecodeAt Crypto.HMACSHA256.RISCV64.key) s 0x8e := by
-  sail_decode16 (0x6962#16) in s under profile as hmacInstruction
+  sail_decode16 (0x64c2#16) in s under profile as hmacInstruction
     agrees ((fun off => Crypto.HMACSHA256.RISCV64.decodeAtBound Crypto.HMACSHA256.RISCV64.key off Crypto.HMACSHA256.RISCV64.key.image.size) 0x8e)
 
 private theorem agrees_90 (s : RegisterMachine)
     (profile : DecodeProfile s) : (HMACImageDecodeAt Crypto.HMACSHA256.RISCV64.key) s 0x90 := by
-  sail_decode16 (0x7982#16) in s under profile as hmacInstruction
+  sail_decode16 (0x6962#16) in s under profile as hmacInstruction
     agrees ((fun off => Crypto.HMACSHA256.RISCV64.decodeAtBound Crypto.HMACSHA256.RISCV64.key off Crypto.HMACSHA256.RISCV64.key.image.size) 0x90)
 
 private theorem agrees_92 (s : RegisterMachine)
     (profile : DecodeProfile s) : (HMACImageDecodeAt Crypto.HMACSHA256.RISCV64.key) s 0x92 := by
-  sail_decode16 (0x7a22#16) in s under profile as hmacInstruction
+  sail_decode16 (0x7982#16) in s under profile as hmacInstruction
     agrees ((fun off => Crypto.HMACSHA256.RISCV64.decodeAtBound Crypto.HMACSHA256.RISCV64.key off Crypto.HMACSHA256.RISCV64.key.image.size) 0x92)
 
 private theorem agrees_94 (s : RegisterMachine)
     (profile : DecodeProfile s) : (HMACImageDecodeAt Crypto.HMACSHA256.RISCV64.key) s 0x94 := by
-  sail_decode16 (0x7ac2#16) in s under profile as hmacInstruction
+  sail_decode16 (0x7a22#16) in s under profile as hmacInstruction
     agrees ((fun off => Crypto.HMACSHA256.RISCV64.decodeAtBound Crypto.HMACSHA256.RISCV64.key off Crypto.HMACSHA256.RISCV64.key.image.size) 0x94)
 
 private theorem agrees_96 (s : RegisterMachine)
     (profile : DecodeProfile s) : (HMACImageDecodeAt Crypto.HMACSHA256.RISCV64.key) s 0x96 := by
-  sail_decode16 (0x7b62#16) in s under profile as hmacInstruction
+  sail_decode16 (0x7ac2#16) in s under profile as hmacInstruction
     agrees ((fun off => Crypto.HMACSHA256.RISCV64.decodeAtBound Crypto.HMACSHA256.RISCV64.key off Crypto.HMACSHA256.RISCV64.key.image.size) 0x96)
 
 private theorem agrees_98 (s : RegisterMachine)
     (profile : DecodeProfile s) : (HMACImageDecodeAt Crypto.HMACSHA256.RISCV64.key) s 0x98 := by
-  sail_decode16 (0x6b86#16) in s under profile as hmacInstruction
+  sail_decode16 (0x7b62#16) in s under profile as hmacInstruction
     agrees ((fun off => Crypto.HMACSHA256.RISCV64.decodeAtBound Crypto.HMACSHA256.RISCV64.key off Crypto.HMACSHA256.RISCV64.key.image.size) 0x98)
 
 private theorem agrees_9a (s : RegisterMachine)
     (profile : DecodeProfile s) : (HMACImageDecodeAt Crypto.HMACSHA256.RISCV64.key) s 0x9a := by
-  sail_decode16 (0x6c26#16) in s under profile as hmacInstruction
+  sail_decode16 (0x6b86#16) in s under profile as hmacInstruction
     agrees ((fun off => Crypto.HMACSHA256.RISCV64.decodeAtBound Crypto.HMACSHA256.RISCV64.key off Crypto.HMACSHA256.RISCV64.key.image.size) 0x9a)
 
 private theorem agrees_9c (s : RegisterMachine)
     (profile : DecodeProfile s) : (HMACImageDecodeAt Crypto.HMACSHA256.RISCV64.key) s 0x9c := by
-  sail_decode16 (0x6cc6#16) in s under profile as hmacInstruction
+  sail_decode16 (0x6c26#16) in s under profile as hmacInstruction
     agrees ((fun off => Crypto.HMACSHA256.RISCV64.decodeAtBound Crypto.HMACSHA256.RISCV64.key off Crypto.HMACSHA256.RISCV64.key.image.size) 0x9c)
 
 private theorem agrees_9e (s : RegisterMachine)
     (profile : DecodeProfile s) : (HMACImageDecodeAt Crypto.HMACSHA256.RISCV64.key) s 0x9e := by
-  sail_decode16 (0x6d66#16) in s under profile as hmacInstruction
+  sail_decode16 (0x6cc6#16) in s under profile as hmacInstruction
     agrees ((fun off => Crypto.HMACSHA256.RISCV64.decodeAtBound Crypto.HMACSHA256.RISCV64.key off Crypto.HMACSHA256.RISCV64.key.image.size) 0x9e)
 
 private theorem agrees_a0 (s : RegisterMachine)
     (profile : DecodeProfile s) : (HMACImageDecodeAt Crypto.HMACSHA256.RISCV64.key) s 0xa0 := by
-  sail_decode16 (0x7d86#16) in s under profile as hmacInstruction
+  sail_decode16 (0x6d66#16) in s under profile as hmacInstruction
     agrees ((fun off => Crypto.HMACSHA256.RISCV64.decodeAtBound Crypto.HMACSHA256.RISCV64.key off Crypto.HMACSHA256.RISCV64.key.image.size) 0xa0)
 
 private theorem agrees_a2 (s : RegisterMachine)
     (profile : DecodeProfile s) : (HMACImageDecodeAt Crypto.HMACSHA256.RISCV64.key) s 0xa2 := by
-  sail_decode16 (0x6165#16) in s under profile as hmacInstruction
+  sail_decode16 (0x7d86#16) in s under profile as hmacInstruction
     agrees ((fun off => Crypto.HMACSHA256.RISCV64.decodeAtBound Crypto.HMACSHA256.RISCV64.key off Crypto.HMACSHA256.RISCV64.key.image.size) 0xa2)
 
 private theorem agrees_a4 (s : RegisterMachine)
     (profile : DecodeProfile s) : (HMACImageDecodeAt Crypto.HMACSHA256.RISCV64.key) s 0xa4 := by
-  sail_decode16 (0x8082#16) in s under profile as hmacInstruction
+  sail_decode16 (0x6165#16) in s under profile as hmacInstruction
     agrees ((fun off => Crypto.HMACSHA256.RISCV64.decodeAtBound Crypto.HMACSHA256.RISCV64.key off Crypto.HMACSHA256.RISCV64.key.image.size) 0xa4)
 
-def hmacsha256keyDecodeStarts0 : List Nat := [0x0, 0x2, 0x4, 0x6, 0x8, 0xa, 0xc, 0xe, 0x10, 0x12, 0x14, 0x16, 0x18, 0x1a, 0x1c, 0x1e, 0x20, 0x24, 0x28, 0x2c, 0x30, 0x34, 0x38, 0x3c, 0x40, 0x44, 0x48, 0x4c, 0x50, 0x52, 0x54, 0x56, 0x5a, 0x5e, 0x62, 0x64, 0x66, 0x68, 0x6a, 0x6e, 0x72, 0x76, 0x78, 0x7a, 0x7c, 0x7e, 0x80, 0x82, 0x84, 0x88, 0x8a, 0x8c, 0x8e, 0x90, 0x92, 0x94, 0x96, 0x98, 0x9a, 0x9c, 0x9e, 0xa0, 0xa2, 0xa4]
+private theorem agrees_a6 (s : RegisterMachine)
+    (profile : DecodeProfile s) : (HMACImageDecodeAt Crypto.HMACSHA256.RISCV64.key) s 0xa6 := by
+  sail_decode16 (0x8082#16) in s under profile as hmacInstruction
+    agrees ((fun off => Crypto.HMACSHA256.RISCV64.decodeAtBound Crypto.HMACSHA256.RISCV64.key off Crypto.HMACSHA256.RISCV64.key.image.size) 0xa6)
+
+def hmacsha256keyDecodeStarts0 : List Nat := [0x0, 0x2, 0x4, 0x6, 0x8, 0xa, 0xc, 0xe, 0x10, 0x12, 0x14, 0x16, 0x18, 0x1a, 0x1c, 0x1e, 0x20, 0x24, 0x28, 0x2c, 0x30, 0x34, 0x38, 0x3c, 0x40, 0x44, 0x48, 0x4c, 0x50, 0x52, 0x54, 0x56, 0x5a, 0x5e, 0x62, 0x64, 0x66, 0x68, 0x6a, 0x6e, 0x72, 0x76, 0x78, 0x7a, 0x7c, 0x7e, 0x80, 0x82, 0x84, 0x86, 0x8a, 0x8c, 0x8e, 0x90, 0x92, 0x94, 0x96, 0x98, 0x9a, 0x9c, 0x9e, 0xa0, 0xa2, 0xa4, 0xa6]
 
 theorem hmacsha256keyDecodePart0 (s : RegisterMachine) (profile : DecodeProfile s)
     (off : Nat) (h : off ∈ hmacsha256keyDecodeStarts0) : (HMACImageDecodeAt Crypto.HMACSHA256.RISCV64.key) s off :=
@@ -387,7 +392,7 @@ theorem hmacsha256keyDecodePart0 (s : RegisterMachine) (profile : DecodeProfile 
       agreeCons (P := (HMACImageDecodeAt Crypto.HMACSHA256.RISCV64.key) s) (agrees_80 s profile) (
       agreeCons (P := (HMACImageDecodeAt Crypto.HMACSHA256.RISCV64.key) s) (agrees_82 s profile) (
       agreeCons (P := (HMACImageDecodeAt Crypto.HMACSHA256.RISCV64.key) s) (agrees_84 s profile) (
-      agreeCons (P := (HMACImageDecodeAt Crypto.HMACSHA256.RISCV64.key) s) (agrees_88 s profile) (
+      agreeCons (P := (HMACImageDecodeAt Crypto.HMACSHA256.RISCV64.key) s) (agrees_86 s profile) (
       agreeCons (P := (HMACImageDecodeAt Crypto.HMACSHA256.RISCV64.key) s) (agrees_8a s profile) (
       agreeCons (P := (HMACImageDecodeAt Crypto.HMACSHA256.RISCV64.key) s) (agrees_8c s profile) (
       agreeCons (P := (HMACImageDecodeAt Crypto.HMACSHA256.RISCV64.key) s) (agrees_8e s profile) (
@@ -402,6 +407,7 @@ theorem hmacsha256keyDecodePart0 (s : RegisterMachine) (profile : DecodeProfile 
       agreeCons (P := (HMACImageDecodeAt Crypto.HMACSHA256.RISCV64.key) s) (agrees_a0 s profile) (
       agreeCons (P := (HMACImageDecodeAt Crypto.HMACSHA256.RISCV64.key) s) (agrees_a2 s profile) (
       agreeCons (P := (HMACImageDecodeAt Crypto.HMACSHA256.RISCV64.key) s) (agrees_a4 s profile) (
-      (by simp)))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))) off h
+      agreeCons (P := (HMACImageDecodeAt Crypto.HMACSHA256.RISCV64.key) s) (agrees_a6 s profile) (
+      (by simp))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))) off h
 
 end Crypto.RISCV64.SailPort

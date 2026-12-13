@@ -426,8 +426,8 @@ theorem EntryResources.prepare_inner {base : Addr} {s : CPU} {keyExtent messageE
     have := entryCode.aligned
     omega
   have keyGrant := keyCode.preserved beforeKey
-  obtain ⟨returnsKey, keyEvents, executeKey, keySteps, keyReturn, keyStack, regs, block, keyKeeps, keyTrace⟩ :=
-    key_execution_from_caller base called keyValue keyExtent keyPC keyLayout keyFits keySize keyLength
+  obtain ⟨returnsKey, keyEvents, executeKey, keySteps, keyReturn, keyStack, _, regs, block, keyKeeps, keyTrace, _⟩ :=
+    key_execution_from_caller_at base called keyValue keyExtent keyPC keyLayout keyFits keySize keyLength
       calledKey (g.key_call beforeKey keyInput keyOutput keySP) (sha.preserved_by_execution beforeKey)
       keyGrant.loaded keyGrant.aligned keyGrant.executable keyLinkEven
   have pathKey := beforeKey.append executeKey
@@ -537,7 +537,7 @@ theorem EntryResources.prepare_inner {base : Addr} {s : CPU} {keyExtent messageE
       rw [afterScratch, entry_scratch_written_slice]
       rfl
     exact (keepsScratch p (fun h => outsideScratch (across ▸ h))).trans (keyOutside p outsideStack)
-  · refine ⟨called, returnsKey, keyEvents, keyPC, keySP, keyInput, keyOutput, keyTrace,
+  · refine ⟨called, returnsKey, keyEvents, keyPC, keySP, keyInput, keyOutput, ⟨keyExtent, keyTrace⟩,
       afterSP, afterMsg, afterScratch, ?_⟩
     simp only [List.append_assoc]
 

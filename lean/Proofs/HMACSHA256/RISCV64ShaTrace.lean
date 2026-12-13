@@ -1,5 +1,6 @@
 import Proofs.HMACSHA256.RISCV64Program
 import Proofs.RISCV64.ModeledBaseline
+import Proofs.RISCV64.ABI
 
 namespace Crypto.HMACSHA256.RISCV64
 
@@ -9,7 +10,7 @@ def shaInstructionEvents : List Instruction → CPU → List (List Access)
   | [], _ => []
   | i :: code, s => i.observations s :: shaInstructionEvents code (i.step s)
 
-private theorem sha_events_flatten (code : List Instruction) (s : CPU) :
+theorem sha_events_flatten (code : List Instruction) (s : CPU) :
     (shaInstructionEvents code s).flatten = accessTrace code s := by
   induction code generalizing s with
   | nil => rfl
@@ -52,11 +53,12 @@ set_option maxRecDepth 8192 in
 set_option maxHeartbeats 2400000 in
 /-- The SHA-256 instructions reached by the HMAC link use precisely the
 checked SHA-256 path and its existing observation function. -/
-theorem sha_execution_observations (base : Addr) (s : CPU) (message : ByteList) (extent : Nat)
+theorem sha_execution_observations_with_pointers (base : Addr) (s : CPU) (message : ByteList) (extent : Nat)
     (caller : CallerEntry (shaAddress base) s message extent) :
     ∃ out, runUntilReturn (shaAddress base) s (callSteps message.bytes.size) = some out ∧
       ProgramExecution base s (shaInstructionEvents (callCode message.bytes.size) s) out ∧
-      (shaInstructionEvents (callCode message.bytes.size) s).length = callSteps message.bytes.size := by
+      (shaInstructionEvents (callCode message.bytes.size) s).length = callSteps message.bytes.size ∧
+      (∀ r : Reg, r = 3#5 ∨ r = 4#5 → out.reg r = s.reg r) := by
   obtain ⟨inputs, grants⟩ := caller.decoded_layout
   obtain ⟨out, constructed, _⟩ := serial_sha256 (shaAddress base) s message.bytes inputs caller.output_outside
   have path := constructed.decoded
@@ -65,8 +67,19 @@ theorem sha_execution_observations (base : Addr) (s : CPU) (message : ByteList) 
   have allowed := permittedPath_of_accesses (shaAddress base) s _ caller.loaded caller.imageReadOnly safe
   have returned := path.to_first_return allowed (call_has_return message.bytes.size)
   rw [call_instruction_count] at returned
-  exact ⟨out, returned, sha_path_executed path allowed,
-    (sha_events_count _ _).trans (call_instruction_count _)⟩
+  refine ⟨out, returned, sha_path_executed path allowed,
+    (sha_events_count _ _).trans (call_instruction_count _), ?_⟩
+  intro r whereAt
+  apply constructed.untouched_regs
+  rcases whereAt with rfl | rfl <;> decide
+
+theorem sha_execution_observations (base : Addr) (s : CPU) (message : ByteList) (extent : Nat)
+    (caller : CallerEntry (shaAddress base) s message extent) :
+    ∃ out, runUntilReturn (shaAddress base) s (callSteps message.bytes.size) = some out ∧
+      ProgramExecution base s (shaInstructionEvents (callCode message.bytes.size) s) out ∧
+      (shaInstructionEvents (callCode message.bytes.size) s).length = callSteps message.bytes.size := by
+  obtain ⟨out, returned, execution, count, _⟩ := sha_execution_observations_with_pointers base s message extent caller
+  exact ⟨out, returned, execution, count⟩
 
 theorem sha_instruction_events_public (base : Addr) (s t : CPU) (a b : ByteList) (n m : Nat)
     (left : CallerEntry base s a n) (right : CallerEntry base t b m)

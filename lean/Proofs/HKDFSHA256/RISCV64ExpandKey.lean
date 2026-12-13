@@ -177,7 +177,7 @@ theorem ExpandCall.normalize_key {base s b prk info length ready events} (c : Ex
     rw [c.code.aligned]
     decide
   let grants := c.keyCode.preserved through
-  obtain ⟨out, trace, inside, bound, returnPC, backSP, regs, block, frame, traceProof⟩ :=
+  obtain ⟨out, trace, inside, bound, returnPC, backSP, _, regs, block, frame, traceProof⟩ :=
     key_execution_from_caller base called prk b.prk.bytes rfl c.data.prkLayout c.data.prkFits c.data.prkSize
       c.data.prkLength typed (c.key_grants through stack src dst) (c.shaCode.preserved_by_execution through)
       grants.loaded grants.aligned grants.executable aligned

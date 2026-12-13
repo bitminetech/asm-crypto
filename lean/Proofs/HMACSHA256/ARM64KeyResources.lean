@@ -56,18 +56,18 @@ theorem key_zero_events (base : Addr) (s : Arm64.State) (pc : s.pc = routineAddr
     w 5 (by decide), w 6 (by decide), w 7 (by decide)]
 
 def keyInvokeEvents (base sp : Addr) : List InstructionObservation :=
-  [⟨routineAddress base key + 0x70#64, shaAddress base, sp, sp, []⟩]
+  [⟨routineAddress base key + 0x74#64, shaAddress base, sp, sp, []⟩]
 
 private theorem key_invoke_events (base : Addr) (s : Arm64.State)
-    (pc : s.pc = routineAddress base key + 0x70#64) :
-    rangeEvents key 0x70 1 s = keyInvokeEvents base s.sp := by
-  have decoded : decodeRange key 0x70 1 = some [.bl (-3520#64)] := by decide +kernel
+    (pc : s.pc = routineAddress base key + 0x74#64) :
+    rangeEvents key 0x74 1 s = keyInvokeEvents base s.sp := by
+  have decoded : decodeRange key 0x74 1 = some [.bl (-3524#64)] := by decide +kernel
   have target := key_call_target base s pc
-  change s.pc - 3520#64 = _ at target
+  change s.pc - 3524#64 = _ at target
   rw [BitVec.sub_eq_add_neg] at target
   simp only [rangeEvents, decoded, Option.getD_some, decodedEvents, instructionObservation,
     dataAccesses, keyInvokeEvents, Arm64.execInstWithSvc]
-  change ([⟨s.pc, s.pc + (-3520#64), s.sp, s.sp, []⟩] : List InstructionObservation) = _
+  change ([⟨s.pc, s.pc + (-3524#64), s.sp, s.sp, []⟩] : List InstructionObservation) = _
   rw [target, pc]
 
 /-- A key path either uses the fixed copy trace or contains an actual SHA
@@ -82,14 +82,18 @@ inductive KeyBodyTrace (base sp input output : Addr) (message : ByteList) :
       (source : callee.readReg64 .x0 = input)
       (dest : callee.readReg64 .x1 = output)
       (stack : callee.sp = sp)
-      (link : callee.readReg64 .lr = routineAddress base key + 0x74#64) :
+      (link : callee.readReg64 .lr = routineAddress base key + 0x78#64) :
       KeyBodyTrace base sp input output message
         (keyTestEvents base sp input true ++ keyInvokeEvents base sp ++ events)
 
 def KeyWholeTrace (base : Addr) (s : Arm64.State) (input : ByteList) (events : List InstructionObservation) : Prop :=
   ∃ body, KeyBodyTrace base (s.sp - 96#64) (s.readReg64 .x0) (s.readReg64 .x1) input body ∧
     events = frameEnterEvents s.pc s.sp 96#64 ++ keyZeroEvents base (s.sp - 96#64) (s.readReg64 .x1) ++ body ++
-      frameReturnEvents (routineAddress base key + 0x74#64) (s.sp - 96#64) 96#64 (s.readReg64 .lr)
+      frameReturnEvents (routineAddress base key + 0x78#64) (s.sp - 96#64) 96#64 (s.readReg64 .lr)
+
+/-- ARM state that the helper preserves in addition to its frame saves. -/
+def keyPlatform (s : Arm64.State) :=
+  (s.readReg64 (.gpr 18#5), s.vregs, s.fpsr, s.tpidrEl0)
 
 set_option maxRecDepth 8192 in
 set_option maxHeartbeats 7500000 in
@@ -102,7 +106,7 @@ theorem key_execution_from_caller (base : Addr) (s : Arm64.State) (input : ByteL
     (shaLoaded : (program (shaAddress base)).CodeLoaded s.mem)
     (loaded : (programAt key (routineAddress base key)).CodeLoaded s.mem) :
     ∃ out events, LinkedExecution base s events out ∧
-      out.sp = s.sp ∧ out.pc = s.readReg64 .lr ∧ out.status = .Running ∧
+      out.sp = s.sp ∧ out.pc = s.readReg64 .lr ∧ out.status = .Running ∧ out.readReg64 .x0 = 0 ∧ keyPlatform out = keyPlatform s ∧
       (∀ i : Fin 12, out.readReg64 (savedRegister i.val) = s.readReg64 (savedRegister i.val)) ∧
       (∀ i : Fin 64, out.mem.read8 (s.readReg64 .x1 + BitVec.ofNat 64 i.val) = (hmacKey input)[i.val].toBitVec) ∧
       (∀ p, ¬ (keyWorkspace s).Contains p → ¬ (keyOutput s).Contains p → out.mem.cells p = s.mem.cells p) ∧
@@ -200,7 +204,7 @@ theorem key_execution_from_caller (base : Addr) (s : Arm64.State) (input : ByteL
     have offset := layout.2.2.1
     omega
   have body : ∃ after events, LinkedExecution base cleared events after ∧
-      after.sp = start.sp ∧ after.pc = routineAddress base key + 0x74#64 ∧ after.status = .Running ∧
+      after.sp = start.sp ∧ after.pc = routineAddress base key + 0x78#64 ∧ after.status = .Running ∧ after.readReg64 .x0 = 0 ∧ keyPlatform after = keyPlatform cleared ∧
       (∀ i : Fin 64, after.mem.read8 (s.readReg64 .x1 + BitVec.ofNat 64 i.val) =
         (EthLib.Base.packBytes (hmacKey input))[i.val]!.toBitVec) ∧
       (∀ p, ¬ nested.Contains p → ¬ (keyOutput s).Contains p → after.mem.cells p = cleared.mem.cells p) ∧
@@ -214,7 +218,7 @@ theorem key_execution_from_caller (base : Addr) (s : Arm64.State) (input : ByteL
         have apart := caller_outside_delta _ g.outputValid _
           (fun h => g.outputInput _ ⟨h, inside⟩)
         exact short.trans apart
-      obtain ⟨after, run, _, endPC, running, bytes, frame, _, stable⟩ :=
+      obtain ⟨after, run, _, endPC, running, status, bytes, frame, sameNV, stable⟩ :=
         short_key_after_clear base cleared input clearedPC (initial.keeps_code _ loaded) live short
           inputHere.count inputHere.offset (readAt 16 8 header) (readAt 8 8 (by omega))
           (fun i hi => inputHere.bytes ⟨i, hi⟩) (fun i _ => zeros i) disjointPrefix
@@ -222,18 +226,22 @@ theorem key_execution_from_caller (base : Addr) (s : Arm64.State) (input : ByteL
       have sameSP : (nonMemory after).sp = (nonMemory cleared).sp := congrArg Arm64.State.sp stable
       have clearedSP : cleared.sp = s.sp - 96#64 := startSP
       rw [clearedSP, clearedIn, clearedOut] at run
-      refine ⟨after, _, run, sameSP, endPC, running,
+      refine ⟨after, _, run, sameSP, endPC, running, status, ?_,
         fun i => clearedOut ▸ bytes i, ?_, .short short⟩
-      intro p _ out
-      apply frame
-      rw [clearedOut]
-      exact short.trans (caller_outside_delta _ g.outputValid p out)
+      · have tails := congrArg (fun t : Arm64.State => (t.vregs, t.fpsr, t.tpidrEl0)) stable
+        change (after.vregs, after.fpsr, after.tpidrEl0) =
+          (cleared.vregs, cleared.fpsr, cleared.tpidrEl0) at tails
+        exact Prod.ext (congrFun sameNV ⟨0, by decide⟩) tails
+      · intro p _ out
+        apply frame
+        rw [clearedOut]
+        exact short.trans (caller_outside_delta _ g.outputValid p out)
     · have long : 64 < input.bytes.size := by omega
       let tested := keyTestState cleared (BitVec.ofNat 64 input.bytes.size)
       let callee := longKeyCall tested
       have compare := key_length_test cleared (BitVec.ofNat 64 input.bytes.size) inputHere.count (readAt 16 8 header)
-      have branch : tested.pc = routineAddress base key + 0x70#64 := by
-        change (if 64 < (BitVec.ofNat 64 input.bytes.size).toNat then cleared.pc + 68#64
+      have branch : tested.pc = routineAddress base key + 0x74#64 := by
+        change (if 64 < (BitVec.ofNat 64 input.bytes.size).toNat then cleared.pc + 72#64
           else cleared.pc + 12#64) = _
         rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega), if_pos long, clearedPC, BitVec.add_assoc]
         rfl
@@ -319,7 +327,7 @@ theorem key_execution_from_caller (base : Addr) (s : Arm64.State) (input : ByteL
       have testedSP : tested.sp = s.sp - 96#64 := startSP
       rw [testedSP] at transferTrace
       have calleeSP : callee.sp = s.sp - 96#64 := startSP
-      have returnPC : callee.readReg64 .lr = routineAddress base key + 0x74#64 := by
+      have returnPC : callee.readReg64 .lr = routineAddress base key + 0x78#64 := by
         change tested.pc + 4#64 = _
         rw [branch, BitVec.add_assoc]
         rfl
@@ -327,16 +335,22 @@ theorem key_execution_from_caller (base : Addr) (s : Arm64.State) (input : ByteL
       rw [transferTrace] at transfer
       have sha := LinkedExecution.shaCall checked (.nil out)
       rw [List.append_nil] at sha
-      refine ⟨out, _, (test.append transfer).append sha, checked.abi.stack, outPC, checked.running,
+      refine ⟨out, _, (test.append transfer).append sha, checked.abi.stack, outPC, checked.running, checked.status, ?_,
         fun i => testedOut ▸ output i, ?_, .long long checked calleeIn calleeOut calleeSP returnPC⟩
-      intro p offNested offOutput
-      apply checked.frame
-      · have delta := caller_outside_delta nested nestedValid p offNested
-        rw [← stk] at delta
-        exact delta
-      · rw [calleeOut]
-        exact (by decide : 32 ≤ 64).trans (caller_outside_delta _ g.outputValid p offOutput)
-  obtain ⟨after, bodyEvents, ran, sp, afterPC, running, bytes, kept, trace⟩ := body
+      · have x18 := checked.abi.x18_to_x30 ⟨18, by decide⟩ (by decide)
+        unfold keyPlatform
+        rw [checked.abi.vectors, checked.abi.fpsr, checked.abi.threadPointer, x18]
+        simp (config := { decide := true }) [callee, tested, longKeyCall, keyTestState,
+          Arm64.Reg.lr, Arm64.Reg.x2, Arm64.State.readReg64, Arm64.State.writeReg64,
+          Arm64.State.setPC, Arm64.State.setPState, Arm64.RegFile.read, Arm64.RegFile.write]
+      · intro p offNested offOutput
+        apply checked.frame
+        · have delta := caller_outside_delta nested nestedValid p offNested
+          rw [← stk] at delta
+          exact delta
+        · rw [calleeOut]
+          exact (by decide : 32 ≤ 64).trans (caller_outside_delta _ g.outputValid p offOutput)
+  obtain ⟨after, bodyEvents, ran, sp, afterPC, running, status, platform, bytes, kept, trace⟩ := body
   have through := initial.append ran
   have saves (i : Fin 96) : after.mem.cells (start.sp + BitVec.ofNat 64 i.val) =
       start.mem.cells (start.sp + BitVec.ofNat 64 i.val) := by
@@ -370,8 +384,8 @@ theorem key_execution_from_caller (base : Addr) (s : Arm64.State) (input : ByteL
       save_code_events s 96#64 aligned frameMask enterWrites
   have zeroEvents := key_zero_events base start startPC clearWrite
   rw [startSP, startOut] at zeroEvents
-  have returnEvents : rangeEvents key 0x74 7 after =
-      frameReturnEvents (routineAddress base key + 0x74#64) (s.sp - 96#64) 96#64 (s.readReg64 .lr) := by
+  have returnEvents : rangeEvents key 0x78 7 after =
+      frameReturnEvents (routineAddress base key + 0x78#64) (s.sp - 96#64) 96#64 (s.readReg64 .lr) := by
     have observed := restore_code_events after 96#64 afterAligned canRead
     have wordLink : after.mem.read64 (after.sp + 8#64) = s.readReg64 .lr := words ⟨1, by decide⟩
     rw [wordLink, afterPC, sp, startSP] at observed
@@ -380,9 +394,25 @@ theorem key_execution_from_caller (base : Addr) (s : Arm64.State) (input : ByteL
   rw [zeroEvents] at zero
   rw [returnEvents] at returned
   refine ⟨out, _, (((prologue.append zero).append ran).append returned), ?_,
-    words ⟨1, by decide⟩, running, ?_, ?_, ?_, ⟨bodyEvents, trace, rfl⟩⟩
+    words ⟨1, by decide⟩, running, ?_, ?_, ?_, ?_, ?_, ⟨bodyEvents, trace, rfl⟩⟩
   · change after.sp + 96#64 = _
     rw [sp, startSP, BitVec.sub_add_cancel]
+  · simpa (config := { decide := true }) [out, restoreState, restoreRegs, Arm64.State.readReg64,
+      Arm64.State.writeReg64, Arm64.State.setPC, Arm64.RegFile.read, Arm64.RegFile.write,
+      Arm64.Reg.x0, Arm64.Reg.sp, Arm64.Reg.x19, Arm64.Reg.x20, Arm64.Reg.x21, Arm64.Reg.x22,
+      Arm64.Reg.x23, Arm64.Reg.x24, Arm64.Reg.x25, Arm64.Reg.x26, Arm64.Reg.x27,
+      Arm64.Reg.x28, Arm64.Reg.x29, Arm64.Reg.lr] using status
+  · have before : keyPlatform cleared = keyPlatform s := by
+      simp (config := { decide := true }) [keyPlatform, cleared, start, enteredState,
+        Arm64.Reg.sp, Arm64.Reg.x29, Arm64.State.setMem, Arm64.State.setPC, Arm64.State.readReg64,
+        Arm64.State.writeReg64, Arm64.RegFile.read, Arm64.RegFile.write]
+    have afterRestore : keyPlatform out = keyPlatform after := by
+      simp (config := { decide := true }) [keyPlatform, out, restoreState, restoreRegs, Arm64.State.readReg64,
+        Arm64.State.writeReg64, Arm64.State.setPC, Arm64.RegFile.read, Arm64.RegFile.write,
+        Arm64.Reg.sp, Arm64.Reg.x19, Arm64.Reg.x20, Arm64.Reg.x21, Arm64.Reg.x22,
+        Arm64.Reg.x23, Arm64.Reg.x24, Arm64.Reg.x25, Arm64.Reg.x26, Arm64.Reg.x27,
+        Arm64.Reg.x28, Arm64.Reg.x29, Arm64.Reg.lr]
+    exact afterRestore.trans (platform.trans before)
   · intro i
     rw [show out = restoreState after 96#64 from rfl, restored_register]
     exact words i

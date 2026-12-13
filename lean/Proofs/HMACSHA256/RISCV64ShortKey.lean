@@ -11,7 +11,7 @@ theorem key_address_decoded :
     decodeRange key 0x40 6 = some [
       .scalar ⟨.load .double 6#5 9#5 16#64, 4⟩,
       .scalar ⟨.addi 5#5 0#5 64#64, 4⟩,
-      .scalar ⟨.branch .ltu 5#5 6#5 56#64, 4⟩,
+      .scalar ⟨.branch .ltu 5#5 6#5 58#64, 4⟩,
       .scalar ⟨.load .double 30#5 9#5 8#64, 4⟩,
       .scalar ⟨.add 30#5 30#5 9#5, 2⟩,
       .scalar ⟨.add 29#5 0#5 18#5, 2⟩] := by decide +kernel

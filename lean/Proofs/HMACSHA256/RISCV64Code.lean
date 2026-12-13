@@ -56,7 +56,7 @@ theorem entry_layout :
       true := by decide +kernel
 
 theorem key_layout :
-    checkedLayout key (decodeSite key) [(0x84, sha256Offset)] 0xa4 = true := by decide +kernel
+    checkedLayout key (decodeSite key) [(0x86, sha256Offset)] 0xa6 = true := by decide +kernel
 
 theorem finish_layout :
     checkedLayout finish (decodeSite finish) [(0x22, sha256Offset), (0xb8, sha256Offset)] 0xd8 =

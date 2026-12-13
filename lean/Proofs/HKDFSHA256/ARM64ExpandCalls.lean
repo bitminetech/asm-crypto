@@ -42,8 +42,8 @@ theorem expand_finish_arguments (base : Addr) (s : Arm64.State)
       .addSubImm .W64 .ADD .x0 .x21 8#12 false,
       .addSubImm .W64 .ADD .x1 .sp 96#12 false,
       .addSubImm .W64 .ADD .x2 .sp 160#12 false,
-      .bl 260#64] := by decide +kernel
-  have target : BitVec.ofInt 64 expand.offset + 0x290#64 = BitVec.ofInt 64 finish.offset := by decide +kernel
+      .bl 276#64] := by decide +kernel
+  have target : BitVec.ofInt 64 expand.offset + 0x2a0#64 = BitVec.ofInt 64 finish.offset := by decide +kernel
   rw [runRange, decoded, Option.map_some, Option.some.injEq]
   simp (config := {decide := true}) [finishArguments, runDecoded, Arm64.execInstWithSvc,
     Arm64.execAddSubImm, Arm64.evalAddSub, Arm64.State.readReg, Arm64.State.writeReg,

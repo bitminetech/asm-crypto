@@ -17,7 +17,7 @@ theorem entry_return_decoded :
     decodeRange entry 0x114 7 = some (restoreCode 160#64) := by decide +kernel
 
 theorem key_return_decoded :
-    decodeRange key 0x74 7 = some (restoreCode 96#64) := by decide +kernel
+    decodeRange key 0x78 7 = some (restoreCode 96#64) := by decide +kernel
 
 theorem finish_return_decoded :
     decodeRange finish 0xa0 7 = some (restoreCode 224#64) := by decide +kernel
@@ -70,7 +70,7 @@ Each exact body restores SP by its own frame size. -/
 theorem returns (s : Arm64.State) (aligned : s.spAligned = true)
     (canRead : ∀ i : Fin 12, s.mem.canRead (s.sp + BitVec.ofNat 64 (8 * i.val)) 8 = true) :
     runRange entry 0x114 7 s = some (restoreState s 160#64) ∧
-    runRange key 0x74 7 s = some (restoreState s 96#64) ∧
+    runRange key 0x78 7 s = some (restoreState s 96#64) ∧
     runRange finish 0xa0 7 s = some (restoreState s 224#64) := by
   simp [runRange, entry_return_decoded, key_return_decoded, finish_return_decoded,
     return_code _ _ aligned canRead]

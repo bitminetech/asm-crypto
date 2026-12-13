@@ -7,16 +7,16 @@ open Crypto.RISCV64 Crypto.Reference
 open Crypto.ARM64.Imported (memoryBytes32 address_delta)
 
 theorem key_call_decoded :
-    decodeRange key 0x80 3 = some [
+    decodeRange key 0x82 3 = some [
       .scalar ⟨.add 10#5 0#5 9#5, 2⟩,
       .scalar ⟨.add 11#5 0#5 18#5, 2⟩,
-      .jal 1#5 0xfffffffffffff0ec#64] := by decide +kernel
+      .jal 1#5 0xfffffffffffff0ea#64] := by decide +kernel
 
 def longKeyCall (s : CPU) : CPU :=
   let st := (s.put 10#5 (s.reg 9#5)).put 11#5 (s.reg 18#5)
-  setPC (st.put 1#5 (s.pc + 8#64)) (s.pc + 0xfffffffffffff0f0#64)
+  setPC (st.put 1#5 (s.pc + 8#64)) (s.pc + 0xfffffffffffff0ee#64)
 
-theorem key_call (s : CPU) : runRange key 0x80 3 s = some (longKeyCall s) := by
+theorem key_call (s : CPU) : runRange key 0x82 3 s = some (longKeyCall s) := by
   unfold runRange
   rw [key_call_decoded]
   have zero : s.reg 0#5 = 0#64 := reg_zero s
@@ -32,7 +32,7 @@ theorem long_key_after_clear (s : CPU) (input : ByteList) (long : 64 < input.byt
       s.mem.read8 (s.reg 18#5 + BitVec.ofNat 64 i.val) = 0#8)
     (stackApart : ∀ i : Fin 64, 32 ≤ i.val →
       ¬(callerStack (longKeyCall s)).Contains (s.reg 18#5 + BitVec.ofNat 64 i.val)) :
-    ∃ out, runRange key 0x80 3 s = some (longKeyCall s) ∧
+    ∃ out, runRange key 0x82 3 s = some (longKeyCall s) ∧
       runUntilReturn base (longKeyCall s) (callSteps input.bytes.size) = some out ∧
       CallResult (longKeyCall s) out input ∧ FrameResult (longKeyCall s) out ∧
       (∀ i : Fin 64, out.mem.read8 (s.reg 18#5 + BitVec.ofNat 64 i.val) =

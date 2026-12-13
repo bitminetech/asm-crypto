@@ -257,7 +257,7 @@ def runCopyCycle (site : CopySite) (words : Bool) (s : CPU) : Option CPU :=
   else runByteCycle (copyRoutine site) (copyOffset site false) s
 
 def copyHeadCount (words : Bool) : Nat := if words then 2 else 1
-private def copyHeadBytes (words : Bool) : Nat := if words then 6 else 4
+def copyHeadBytes (words : Bool) : Nat := if words then 6 else 4
 private def copyExitBytes (words : Bool) : Nat := if words then 22 else 20
 
 private def copyHead (words : Bool) : List Op :=
@@ -356,10 +356,10 @@ private theorem copy_body_allowed (site : CopySite) (words : Bool) (base : Addr)
       at pc aligned exec source dest ⊢
     hmac_range_permissions pc aligned exec pc pc pc pc
 
-private def copyGuardEvents (words : Bool) (pc : Addr) : List (List Access) :=
+def copyGuardEvents (words : Bool) (pc : Addr) : List (List Access) :=
   if words then [[.fetch pc 2], [.fetch (pc + 2#64) 4]] else [[.fetch pc 4]]
 
-private def copyBodyEvents (words : Bool) (pc src dest : Addr) : List (List Access) :=
+def copyBodyEvents (words : Bool) (pc src dest : Addr) : List (List Access) :=
   [[.fetch pc 4, .read src (copyWidth words)],
    [.fetch (pc + 4#64) 4, .write dest (copyWidth words)],
    [.fetch (pc + 8#64) 2], [.fetch (pc + 10#64) 2],

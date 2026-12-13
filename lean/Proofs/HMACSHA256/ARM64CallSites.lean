@@ -10,11 +10,11 @@ def shaAddress (base : Addr) : Addr := base + BitVec.ofInt 64 sha256Offset
 def innerCallState (s : Arm64.State) : Arm64.State :=
   let saved := (s.writeReg64 .x19 (s.readReg64 .x1)).writeReg64 .x20 (s.readReg64 .x2)
   let args := saved.writeReg64 .x1 (s.sp + 184#64)
-  (args.writeReg64 .lr (s.pc + 16#64)).setPC (s.pc - 3580#64)
+  (args.writeReg64 .lr (s.pc + 16#64)).setPC (s.pc - 3596#64)
 
 def outerCallState (s : Arm64.State) : Arm64.State :=
   let args := (s.writeReg64 .x0 (s.sp + 96#64)).writeReg64 .x1 (s.readReg64 .x20)
-  (args.writeReg64 .lr (s.pc + 12#64)).setPC (s.pc - 3700#64)
+  (args.writeReg64 .lr (s.pc + 12#64)).setPC (s.pc - 3716#64)
 
 theorem inner_call (s : Arm64.State) : runRange finish 0x1c 4 s = some (innerCallState s) := by
   unfold innerCallState
@@ -27,20 +27,20 @@ theorem outer_call (s : Arm64.State) : runRange finish 0x94 3 s = some (outerCal
   exact finish_outer_call s
 
 private theorem inner_relocation :
-    BitVec.ofInt 64 finish.offset + (0x1c#64 + (-3580#64)) = BitVec.ofInt 64 sha256Offset := by decide +kernel
+    BitVec.ofInt 64 finish.offset + (0x1c#64 + (-3596#64)) = BitVec.ofInt 64 sha256Offset := by decide +kernel
 
 private theorem outer_relocation :
-    BitVec.ofInt 64 finish.offset + (0x94#64 + (-3700#64)) = BitVec.ofInt 64 sha256Offset := by decide +kernel
+    BitVec.ofInt 64 finish.offset + (0x94#64 + (-3716#64)) = BitVec.ofInt 64 sha256Offset := by decide +kernel
 
 theorem inner_target (base : Addr) (s : Arm64.State) (pc : s.pc = routineAddress base finish + 0x1c#64) :
     (innerCallState s).pc = shaAddress base := by
-  change s.pc - 3580#64 = _
+  change s.pc - 3596#64 = _
   rw [BitVec.sub_eq_add_neg, pc, routineAddress, shaAddress, BitVec.add_assoc, BitVec.add_assoc,
     inner_relocation]
 
 theorem outer_target (base : Addr) (s : Arm64.State) (pc : s.pc = routineAddress base finish + 0x94#64) :
     (outerCallState s).pc = shaAddress base := by
-  change s.pc - 3700#64 = _
+  change s.pc - 3716#64 = _
   rw [BitVec.sub_eq_add_neg, pc, routineAddress, shaAddress, BitVec.add_assoc, BitVec.add_assoc,
     outer_relocation]
 

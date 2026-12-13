@@ -43,12 +43,12 @@ private theorem entry_finish_decoded : decodeRange entry 0x100 4 = some [
   .addSubImm .W64 .ADD .x0 .x21 8#12 false,
   .addSubImm .W64 .ADD .x1 .sp 96#12 false,
   .logicalShift .W64 .ORR .x2 .xzr .x22 .LSL 0,
-  .bl 724#64] := by decide +kernel
+  .bl 740#64] := by decide +kernel
 
 def entryFinishCall (s : Arm64.State) : Arm64.State :=
   let args := ((s.writeReg64 .x0 (s.readReg64 .x21 + 8#64)).writeReg64 .x1
     (s.sp + 96#64)).writeReg64 .x2 (s.readReg64 .x22)
-  (args.writeReg64 .lr (s.pc + 16#64)).setPC (s.pc + 736#64)
+  (args.writeReg64 .lr (s.pc + 16#64)).setPC (s.pc + 752#64)
 
 set_option maxRecDepth 8192 in
 set_option maxHeartbeats 1300000 in
@@ -62,13 +62,13 @@ theorem entry_finish_call (s : Arm64.State) : runRange entry 0x100 4 s = some (e
     Arm64.RegFile.write, Arm64.RegFile.read, Arm64.Reg.lr]
 
 private theorem finish_relocation :
-    BitVec.ofInt 64 entry.offset + (0x100#64 + 736#64) = BitVec.ofInt 64 finish.offset := by decide +kernel
+    BitVec.ofInt 64 entry.offset + (0x100#64 + 752#64) = BitVec.ofInt 64 finish.offset := by decide +kernel
 
 theorem entry_finish_target (base : Addr) (s : Arm64.State) (pc : s.pc = routineAddress base entry + 0x100#64) :
     (entryFinishCall s).pc = routineAddress base finish ∧
     (entryFinishCall s).readReg64 .lr = routineAddress base entry + 0x110#64 := by
   constructor
-  · change s.pc + 736#64 = _
+  · change s.pc + 752#64 = _
     rw [pc, routineAddress, routineAddress, BitVec.add_assoc, BitVec.add_assoc, finish_relocation]
   · have link : (entryFinishCall s).readReg64 .lr = s.pc + 16#64 := by
       simp [entryFinishCall, Arm64.Reg.lr]
@@ -113,15 +113,15 @@ theorem entry_finish_call_events (base : Addr) (s : Arm64.State)
     (pc : s.pc = routineAddress base entry + 0x100#64) :
     rangeEvents entry 0x100 4 s = entryFinishCallEvents base s.sp := by
   have target := (entry_finish_target base s pc).1
-  change s.pc + 736#64 = _ at target
+  change s.pc + 752#64 = _ at target
   simp only [rangeEvents, entry_finish_decoded, Option.getD_some, decodedEvents, instructionObservation,
     dataAccesses, entryFinishCallEvents]
-  have eq : s.pc + 4#64 + 4#64 + 4#64 + 724#64 = s.pc + 736#64 := by
+  have eq : s.pc + 4#64 + 4#64 + 4#64 + 740#64 = s.pc + 752#64 := by
     simp only [BitVec.add_assoc]
     rfl
   change ([⟨s.pc, s.pc + 4#64, s.sp, s.sp, []⟩, ⟨s.pc + 4#64, s.pc + 4#64 + 4#64, s.sp, s.sp, []⟩,
     ⟨s.pc + 4#64 + 4#64, s.pc + 4#64 + 4#64 + 4#64, s.sp, s.sp, []⟩,
-    ⟨s.pc + 4#64 + 4#64 + 4#64, s.pc + 4#64 + 4#64 + 4#64 + 724#64, s.sp, s.sp, []⟩] : List InstructionObservation) = _
+    ⟨s.pc + 4#64 + 4#64 + 4#64, s.pc + 4#64 + 4#64 + 4#64 + 740#64, s.sp, s.sp, []⟩] : List InstructionObservation) = _
   rw [eq, target, pc]
   simp only [BitVec.add_assoc]
   rfl

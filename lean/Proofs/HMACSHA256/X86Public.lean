@@ -40,8 +40,8 @@ theorem key_public_execution {base : Val} {s t : Cpu} {a b : ByteList}
     ∃ outA outB events cost,
       CostedLinkedSchedule profile authorityA envA 0 s events outA cost ∧
       CostedLinkedSchedule profile authorityB envB 0 t events outB cost := by
-  obtain ⟨outA, runA, _, _, _, retA, _⟩ := key_execution_concurrent left rightsA envA
-  obtain ⟨outB, runB, _, _, _, retB, _⟩ := key_execution_concurrent right rightsB envB
+  obtain ⟨outA, runA, _, _, _, _, retA, _⟩ := key_execution_concurrent left rightsA envA
+  obtain ⟨outB, runB, _, _, _, _, retB, _⟩ := key_execution_concurrent right rightsB envB
   have ret := retA.trans (link.trans retB.symm)
   rw [← key_native_events_equal (base := base) same] at runB
   refine ⟨outA, outB, _, _, runA.costed profile, ?_⟩

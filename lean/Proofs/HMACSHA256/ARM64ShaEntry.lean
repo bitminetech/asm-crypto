@@ -81,6 +81,7 @@ structure ShaCallResult (base : BitVec 64) (s out : Arm64.State) (message : Byte
   abi : ModeledCPUABI s out
   returnAddress : out.pc = s.readReg64 .lr
   running : out.status = .Running
+  status : out.readReg64 .x0 = 0
   digest : memoryBytes32 out.mem (s.readReg64 .x1) = (sha256 message).2.map UInt8.toBitVec
   frame : ∀ p, 416 ≤ (p - entryStack s).toNat → 32 ≤ (p - s.readReg64 .x1).toNat →
     out.mem.cells p = s.mem.cells p
@@ -89,8 +90,8 @@ structure ShaCallResult (base : BitVec 64) (s out : Arm64.State) (message : Byte
 theorem sha_actual_call {base : BitVec 64} {s : Arm64.State} {message : ByteList} {extent : Nat}
     (entry : CallerEntry base s message extent) :
     ∃ out observations, ShaCallResult base s out message observations := by
-  obtain ⟨out, returned, steps, stable, regs, sp, address, _, live, digest, frame, _, observations, trace⟩ :=
+  obtain ⟨out, returned, steps, stable, regs, sp, address, status, live, digest, frame, _, observations, trace⟩ :=
     sha256_callable base s message extent entry
-  exact ⟨out, observations, ⟨⟨extent, entry⟩, returned, steps, modeled_cpu_abi _ _ stable regs sp, address, live, digest, frame, trace⟩⟩
+  exact ⟨out, observations, ⟨⟨extent, entry⟩, returned, steps, modeled_cpu_abi _ _ stable regs sp, address, live, status, digest, frame, trace⟩⟩
 
 end Crypto.HMACSHA256.ARM64
