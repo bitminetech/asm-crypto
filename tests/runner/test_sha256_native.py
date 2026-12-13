@@ -1,0 +1,105 @@
+#!/usr/bin/env python3
+"""Exercise the linked one-shot ABI, stack and guard bytes on five Linux profiles."""
+
+from hashlib import sha256
+from pathlib import Path
+from random import Random
+from struct import pack
+from subprocess import run
+from tempfile import TemporaryDirectory
+
+ROOT = Path(__file__).resolve().parents[2]
+TARGETS = (
+    ("x86_64", "x86_64-linux-gnu", ("-march=x86-64",), (), 512),
+    ("arm64", "aarch64-linux-gnu", ("-march=armv8-a",), ("qemu-aarch64", "-cpu", "max"), 416),
+    ("riscv64", "riscv64-linux-gnu", ("-march=rv64gc", "-mabi=lp64d"), ("qemu-riscv64",), 480),
+)
+
+C_SOURCE = r"""
+#include <stdint.h>
+#include <stdio.h>
+#include <string.h>
+
+extern uint64_t crypto_sha256(const void *, void *);
+typedef struct {
+    uint64_t fn, arg[5], paint, status, fault, stack, scratch[4], more[2];
+} abi_ctx;
+extern void abi_call(abi_ctx *);
+
+int main(int argc, char **argv) {
+    if (argc != 2) return 1;
+    FILE *fp = fopen(argv[1], "rb");
+    if (!fp) return 2;
+    uint64_t peak = 0;
+    for (unsigned trial = 0; trial < 6150; ++trial) {
+        _Alignas(16) unsigned char input[1200], before[1200], output[96], want[96];
+        memset(input, 0xcc, sizeof input);
+        memset(want, 0x3c, sizeof want);
+        memcpy(output, want, sizeof want);
+        unsigned shift = 8 + 8 * (trial & 1);
+        uint64_t hdr[3];
+        if (fread(hdr, sizeof hdr, 1, fp) != 1 ||
+            hdr[0] > sizeof input - shift ||
+            hdr[1] < sizeof hdr || hdr[1] > hdr[0] ||
+            hdr[2] > hdr[0] - hdr[1] ||
+            fread(input + shift + hdr[1], 1, hdr[2], fp) != hdr[2] ||
+            fread(want + shift, 32, 1, fp) != 1) return 3;
+        memcpy(input + shift, hdr, sizeof hdr);
+        memcpy(before, input, sizeof before);
+        abi_ctx call = {0};
+        call.fn = (uintptr_t)crypto_sha256;
+        call.arg[0] = (uintptr_t)(input + shift);
+        call.arg[1] = (uintptr_t)(output + shift);
+        call.paint = 8192;
+        abi_call(&call);
+        if (call.stack > peak) peak = call.stack;
+        if (call.status || call.fault || call.stack > STACK ||
+            memcmp(input, before, sizeof input) || memcmp(output, want, sizeof want)) {
+            fprintf(stderr, "case %u count=%llu status=%llu fault=%llx stack=%llu\n",
+                    trial, (unsigned long long)hdr[2], (unsigned long long)call.status,
+                    (unsigned long long)call.fault, (unsigned long long)call.stack);
+            return 4;
+        }
+    }
+    if (fgetc(fp) != EOF || peak != STACK) return 5;
+    fclose(fp);
+    puts("PASS 6150 one-shot SHA-256 ABI, guard and digest cases within STACK stack bytes");
+    return 0;
+}
+"""
+
+
+def write_vectors(path):
+    rng = Random(0x256)
+    with path.open("wb") as stream:
+        for offset in (24, 32, 40, 56, 72, 96):
+            for count in range(1025):
+                data = rng.randbytes(count)
+                slack = (count % 3) * 8
+                stream.write(pack("<QQQ", offset + count + slack, offset, count))
+                stream.write(data)
+                stream.write(sha256(data).digest())
+
+
+def main():
+    with TemporaryDirectory() as scratch:
+        tmp = Path(scratch)
+        source = tmp / "direct.c"
+        binary = tmp / "direct"
+        data = tmp / "cases.bin"
+        write_vectors(data)
+        for isa, triple, flags, emulator, scalar_stack in TARGETS:
+            variants = ("", "-sha") if isa != "riscv64" else ("",)
+            for variant in variants:
+                stack = {"x86_64": 144, "arm64": 128}[isa] if variant else scalar_stack
+                source.write_text(C_SOURCE.replace("STACK", str(stack)))
+                print(f"linux-{isa}{variant}", flush=True)
+                archive = ROOT / "build" / f"linux-{isa}" / f"libasm-crypto{variant}.a"
+                run(["clang", f"--target={triple}", *flags, "-O2", "-Werror", "-static",
+                     "-fuse-ld=lld", source, ROOT / "tests/runner" / f"abi_{isa}.s",
+                     "-I" + str(ROOT / "platform/linux"), archive, "-o", binary], check=True)
+                run([*emulator, binary, data], check=True)
+
+
+if __name__ == "__main__":
+    main()
