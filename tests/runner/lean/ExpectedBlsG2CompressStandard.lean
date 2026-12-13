@@ -100,7 +100,10 @@ end RISCV64
 namespace X86_64
 
 open Crypto.X86_64 (byteView Event platformState)
-open Crypto.X86_64.Linked (LinkedSchedule)
+open Crypto.X86_64.Linked (LinkedReplay LinkedSchedule)
+open Crypto.BlsG2Affine.X86_64 (Path ScheduledPath)
+
+local instance : Crypto.BlsG2Affine.X86_64.FeatureProfile := ⟨false⟩
 
 example {base} (c : Caller base) :
     input c.cpu = ⟨c.cpu.regs.get .rdi, 288⟩ ∧ output c.cpu = ⟨c.cpu.regs.get .rsi, 96⟩ ∧
@@ -125,17 +128,30 @@ example {base} (c : Caller base) (out : X86.Cpu) (result : specification.result 
   · exact result.saved ⟨5, by decide⟩
 
 example {base} (c : Caller base) (env : c.Environment) (trace : List Event) (out : X86.Cpu)
-    (run : specification.scheduled c env trace out) :
-    ∃ entry, LinkedSchedule (family base) c.authority env 0 c.cpu (affineTrace base c.cpu) entry := by
-  obtain ⟨entry, _, _, _, front, _⟩ := run
-  exact ⟨entry, front⟩
+    (run : specification.scheduled c env trace out) (result : specification.result c out) :
+    (∃ (entry affineOut : X86.Cpu) (core rest : List Event),
+      LinkedSchedule (family base) c.authority env 0 c.cpu (affineTrace base c.cpu) entry ∧
+      ScheduledPath (affineCall (clip c)).cpu c.authority env (affineTrace base c.cpu).length entry core affineOut ∧
+      LinkedSchedule (leaves base) c.authority env ((affineTrace base c.cpu).length + core.length) affineOut rest out ∧
+      trace = (affineTrace base c.cpu ++ core) ++ rest ∧
+      ∃ (affineSerial serial : X86.Cpu) (rawCore rawRest : List Event),
+        trace = (affineTrace base c.cpu ++ rawCore) ++ rawRest ∧
+        LinkedReplay (family base) c.authority c.cpu (affineTrace base c.cpu) (affineEntry c.cpu) ∧
+        Path (affineCall (clip c)).cpu c.authority (affineEntry c.cpu) rawCore affineSerial ∧
+        LinkedReplay (leaves base) c.authority affineSerial rawRest serial ∧
+        ∀ p, ¬(scope base c.cpu).exclusive p → serial.mem.read p = c.cpu.mem.read p) ∧
+    outputBytes (byteView out.mem) (c.cpu.regs.get .rsi) = reference (point c.cpu) :=
+  ⟨run, result.bytes⟩
 
 end X86_64
 
 namespace X86_64.ADX
 
 open Crypto.X86_64 (byteView Event platformState)
-open Crypto.X86_64.Linked (LinkedSchedule)
+open Crypto.X86_64.Linked (LinkedReplay LinkedSchedule)
+open Crypto.BlsG2Affine.X86_64 (Path ScheduledPath)
+
+local instance : Crypto.BlsG2Affine.X86_64.FeatureProfile := ⟨true⟩
 
 example {base} (c : Caller base) :
     input c.cpu = ⟨c.cpu.regs.get .rdi, 288⟩ ∧ output c.cpu = ⟨c.cpu.regs.get .rsi, 96⟩ ∧
@@ -160,10 +176,20 @@ example {base} (c : Caller base) (out : X86.Cpu) (result : specification.result 
   · exact result.saved ⟨5, by decide⟩
 
 example {base} (c : Caller base) (env : c.Environment) (trace : List Event) (out : X86.Cpu)
-    (run : specification.scheduled c env trace out) :
-    ∃ entry, LinkedSchedule (family base) c.authority env 0 c.cpu (affineTrace base c.cpu) entry := by
-  obtain ⟨entry, _, _, _, front, _⟩ := run
-  exact ⟨entry, front⟩
+    (run : specification.scheduled c env trace out) (result : specification.result c out) :
+    (∃ (entry affineOut : X86.Cpu) (core rest : List Event),
+      LinkedSchedule (family base) c.authority env 0 c.cpu (affineTrace base c.cpu) entry ∧
+      ScheduledPath (affineCall (clip c)).cpu c.authority env (affineTrace base c.cpu).length entry core affineOut ∧
+      LinkedSchedule (leaves base) c.authority env ((affineTrace base c.cpu).length + core.length) affineOut rest out ∧
+      trace = (affineTrace base c.cpu ++ core) ++ rest ∧
+      ∃ (affineSerial serial : X86.Cpu) (rawCore rawRest : List Event),
+        trace = (affineTrace base c.cpu ++ rawCore) ++ rawRest ∧
+        LinkedReplay (family base) c.authority c.cpu (affineTrace base c.cpu) (affineEntry c.cpu) ∧
+        Path (affineCall (clip c)).cpu c.authority (affineEntry c.cpu) rawCore affineSerial ∧
+        LinkedReplay (leaves base) c.authority affineSerial rawRest serial ∧
+        ∀ p, ¬(scope base c.cpu).exclusive p → serial.mem.read p = c.cpu.mem.read p) ∧
+    outputBytes (byteView out.mem) (c.cpu.regs.get .rsi) = reference (point c.cpu) :=
+  ⟨run, result.bytes⟩
 
 end X86_64.ADX
 
