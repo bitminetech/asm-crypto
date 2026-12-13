@@ -11,7 +11,7 @@ open Crypto.HMACSHA256 (EncodedByteList regionSlice regionSlice_valid regionSlic
   stackRegion stackRegion_slice stackRegion_aligned frame_base_end)
 open Crypto.HMACSHA256.RISCV64 (routineAddress decodeRange runOps runOpsEvents RangeReady
   ProgramExecution linked_ready_range_executes localBodies routine_readonly_of_exec RoutineGrant
-  enteredFrame KeyResources keyInputRegion keyBlockRegion keyWorkspace key key_execution_from_caller
+  enteredFrame KeyResources keyInputRegion keyBlockRegion keyWorkspace key key_execution_from_caller_at
   keyStepBound KeyTrace frameSlot ShaCode shaAddress setPC setPC_reg)
 
 set_option maxRecDepth 8192
@@ -177,8 +177,8 @@ theorem ExpandCall.normalize_key {base s b prk info length ready events} (c : Ex
     rw [c.code.aligned]
     decide
   let grants := c.keyCode.preserved through
-  obtain ⟨out, trace, inside, bound, returnPC, backSP, _, regs, block, frame, traceProof⟩ :=
-    key_execution_from_caller base called prk b.prk.bytes rfl c.data.prkLayout c.data.prkFits c.data.prkSize
+  obtain ⟨out, trace, inside, bound, returnPC, backSP, _, regs, block, frame, traceProof, _⟩ :=
+    key_execution_from_caller_at base called prk b.prk.bytes rfl c.data.prkLayout c.data.prkFits c.data.prkSize
       c.data.prkLength typed (c.key_grants through stack src dst) (c.shaCode.preserved_by_execution through)
       grants.loaded grants.aligned grants.executable aligned
   have footprint : keyWorkspace called = regionSlice b.stack 128 592 := by
@@ -196,7 +196,7 @@ theorem ExpandCall.normalize_key {base s b prk info length ready events} (c : Ex
       (no11 : (frameSlot i.val).register ≠ 11) :
       out.reg (frameSlot i.val).register = ready.reg (frameSlot i.val).register :=
     (regs i).trans (by simp only [called, expandKeyState, setPC_reg, reg_put, if_neg nonzero, if_neg no1, if_neg no10, if_neg no11])
-  refine ⟨out, _, trace, run.append inside, ?_, rfl, traceProof,
+  refine ⟨out, _, trace, run.append inside, ?_, rfl, ⟨b.prk.bytes, traceProof⟩,
     ⟨returnPC.trans link, backSP.trans stack,
       (keep ⟨3, by decide⟩ (by decide) (by decide) (by decide) (by decide)).trans params.info,
       (keep ⟨4, by decide⟩ (by decide) (by decide) (by decide) (by decide)).trans params.scratch,
