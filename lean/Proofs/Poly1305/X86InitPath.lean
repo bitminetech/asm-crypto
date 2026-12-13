@@ -7,7 +7,7 @@ open Crypto.ARM64.Imported (DataAccess)
 open Crypto.X86_64 (ScalarLeaf ScalarForm DataByte dataAccesses ObservedByte Event scalar_memory_effect)
 open Crypto.ChaCha20.X86_64 (fromReg execute returnInstr)
 
-def initImage : LeafImage := ⟨initInstructions, initPrefix, .rsi, .rdi, 32, 64⟩
+def initImage : LeafImage := ⟨initInstructions, initPrefix, .rdi, .rsi, 32, 64⟩
 def keyPtr (s : Cpu) := initImage.source s
 def statePtr (s : Cpu) := initImage.target s
 abbrev InitGrants := LeafGrants initImage
@@ -17,7 +17,7 @@ private theorem all_scalar : initProgram.all (fun i => (leafScalar i.op).isSome)
 
 macro "init_operand" : tactic =>
   `(tactic| simp (config := {decide := true}) [dataAccesses, Crypto.X86_64.operandAccess,
-    keyOperand, stateOperand, keyPtr, statePtr, initImage, LeafImage.source, LeafImage.target, fromReg, Ea.addr, Ea.offset, Size.bytes, BitVec.add_comm])
+    initKeyOperand, initStateOperand, keyPtr, statePtr, initImage, LeafImage.source, LeafImage.target, fromReg, Ea.addr, Ea.offset, Size.bytes, BitVec.add_comm])
 
 set_option maxHeartbeats 2800000 in
 private theorem access_form (s : Cpu) (i : Instr) (member : i ∈ initProgram) :
@@ -46,7 +46,7 @@ private theorem init_context (i : Instr) (member : i ∈ initPrefix) (s : Cpu) (
   repeat' rcases member with rfl | member
   all_goals simp (config := {decide := true}) [step_mov, step_and, step_shr_two, step_add,
     live, Op.lockIllegal, wellFormed2, Operand.isMem, Cpu.readOperand, Cpu.writeOperand,
-    fromReg, stateOperand, keyOperand, Cpu.setReg, Cpu.setRip, Cpu.writeMem, Cpu.setFlags, Cpu.undefBit,
+    fromReg, initStateOperand, initKeyOperand, Cpu.setReg, Cpu.setRip, Cpu.writeMem, Cpu.setFlags, Cpu.undefBit,
     Regs.get_set_ne, keyPtr, statePtr, initImage, LeafImage.source, LeafImage.target, linkPtr]
 
 private theorem data_public (i : Instr) {s t : Cpu} (same : SameInitAddresses s t)
@@ -58,7 +58,7 @@ private theorem data_public (i : Instr) {s t : Cpu} (same : SameInitAddresses s 
   simp only [initProgram, initPrefix, returnInstr, List.cons_append, List.nil_append, List.mem_cons,
     List.not_mem_nil, or_false] at member
   repeat' rcases member with rfl | member
-  all_goals simp [dataAccesses, Crypto.X86_64.operandAccess, keyOperand, stateOperand, fromReg, Ea.addr,
+  all_goals simp [dataAccesses, Crypto.X86_64.operandAccess, initKeyOperand, initStateOperand, fromReg, Ea.addr,
     Ea.offset, key, state, sp, same.pc]
 
 private theorem init_rules : LeafRules initImage where
@@ -85,6 +85,19 @@ theorem init_replay {base : Val} {authority : Authority} (s : Cpu) (pc : s.rip =
     (separation : ∀ p, authority.executable p → ¬authority.writable p) :
     ∃ events, Replay initInstructions base authority s initProgram events (execute initProgram s) :=
   leaf_fragment init_rules init_path_checked (fun _ hit => hit) (by simpa using pc) image live entry separation
+
+theorem init_replay_with_accesses {base : Val} {authority : Authority} (s : Cpu) (pc : s.rip = base)
+    (image : loaded initInstructions base s) (live : s.ms = none) (entry : InitGrants base authority s)
+    {scope : BorrowScope}
+    (code : ∀ j < Crypto.Keccak256.byteLength initInstructions, scope.protected (base + BitVec.ofNat 64 j))
+    (key : ∀ j < 32, scope.protected (keyPtr s + BitVec.ofNat 64 j))
+    (link : ∀ j < 8, scope.protected (linkPtr s + BitVec.ofNat 64 j))
+    (state : ∀ j < 64, scope.exclusive (statePtr s + BitVec.ofNat 64 j))
+    (separate : ∀ j < Crypto.Keccak256.byteLength initInstructions, ¬scope.exclusive (base + BitVec.ofNat 64 j)) :
+    ∃ events, Replay initInstructions base authority s initProgram events (execute initProgram s) ∧
+      ∀ e ∈ events, CallAccess scope (Crypto.X86_64.ReportedAccess e.1 e.2.1 e.2.2) :=
+  leaf_fragment_with_accesses init_rules init_path_checked (fun _ hit => hit) (by simpa using pc)
+    image live entry code key link state separate
 
 theorem init_public_trace {base : Val} {a b : Authority} {s t outS outT : Cpu} {left right : List Event}
     (one : Replay initInstructions base a s initProgram left outS)

@@ -113,7 +113,7 @@ set_option maxRecDepth 8192 in
 set_option maxHeartbeats 12500000 in
 theorem mac_absorb_full {base : Word} (call : MacInvocation base) :
     ∃ out events, LinkedExecution base call.cpu events out ∧
-      events.length ≤ 51 + 90 * macFullLength call.message.bytes.size ∧ MacFullResult base call out ∧
+      events.length ≤ 52 + 90 * macFullLength call.message.bytes.size ∧ MacFullResult base call out ∧
       ∃ init full, HelperTrace base .macInit (initArgs base call.traceInput) init ∧
         HelperTrace base .macFull (fullArgs base call.traceInput) full ∧
         events = startEvents call.traceInput ++ init ++ emptyEvents (call.traceInput.entry + 64#64) call.traceInput.localSP 4 ++ full := by

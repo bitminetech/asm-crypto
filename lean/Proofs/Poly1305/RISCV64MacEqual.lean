@@ -84,7 +84,7 @@ structure MacResult {base : Word} (call : MacInvocation base) (out : CPU) : Prop
 
 private theorem mac_scheduled {base : Word} (call : MacInvocation base) (env : call.Environment) :
     ∃ out events, LinkedSchedule macRoutines base env.schedule 0 call.cpu events out ∧
-      events.length ≤ 2876 + 160 * macFullLength call.message.bytes.size ∧ MacResult call out ∧
+      events.length ≤ 2877 + 160 * macFullLength call.message.bytes.size ∧ MacResult call out ∧
       MacTrace call events ∧ ∀ e ∈ events, ∀ a ∈ e, CallAccess (macScope base call.cpu call.message) (memoryEvent a) := by
   obtain ⟨serial, events, run, bound, result, observed⟩ := mac_serial call
   have access := run.borrowed_accesses call.permissionScope
@@ -126,7 +126,7 @@ def macSpecification : BorrowedNative where
   environmentAccess := fun env => env.event
   permittedEnvironment := fun env => env.permitted
   result := MacResult
-  stepBound := fun call => 2876 + 160 * macFullLength call.message.bytes.size
+  stepBound := fun call => 2877 + 160 * macFullLength call.message.bytes.size
   scheduled := fun {base} call env events out =>
     LinkedSchedule macRoutines base env.schedule 0 call.cpu events out ∧ MacScopeTrace call events
   costed := fun {base} call env _ events out cost =>

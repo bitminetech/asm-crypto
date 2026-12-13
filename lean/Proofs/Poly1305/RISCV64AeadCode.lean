@@ -11,7 +11,7 @@ def loadImmediate (dst : Reg) (value : Word) (width : Nat := 2) : Op :=
 def aeadBlockArgs : List Op :=
   [moveReg 10#5 9#5, loadImmediate 11#5 0#64, moveReg 12#5 18#5, moveReg 13#5 2#5]
 
-def aeadInitArgs : List Op := [scalar (.addi 10#5 2#5 64#64) 2, moveReg 11#5 2#5]
+def aeadInitArgs : List Op := [scalar (.addi 11#5 2#5 64#64) 2, moveReg 10#5 2#5]
 
 def sealCipherArgs : List Op :=
   [scalar (.addi 23#5 21#5 24#64) 4, moveReg 10#5 9#5, moveReg 11#5 18#5, loadImmediate 12#5 1#64,
@@ -107,7 +107,7 @@ theorem aead_block_args_effect (s : CPU) :
 theorem aead_init_args_effect (s : CPU) :
     let out := execute aeadInitArgs s
     out.pc = s.pc + 4#64 ∧ out.mem = s.mem ∧ out.reg 2#5 = s.reg 2#5 ∧
-    out.reg 10#5 = s.reg 2#5 + 64#64 ∧ out.reg 11#5 = s.reg 2#5 := by
+    out.reg 11#5 = s.reg 2#5 + 64#64 ∧ out.reg 10#5 = s.reg 2#5 := by
   simp (config := {decide := true}) [aeadInitArgs, moveReg, execute, scalar, Op.step,
     Crypto.ChaCha20.RISCV64.Op.step, Crypto.HMACSHA256.RISCV64.Op.step, Crypto.RISCV64.Instruction.step,
     BitVec.add_assoc]

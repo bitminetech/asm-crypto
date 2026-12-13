@@ -82,8 +82,8 @@
     mov     x2, x20
     add     x3, sp, #A_BLOCK
     bl      crypto_chacha20_block
-    add     x0, sp, #A_POLY
-    add     x1, sp, #A_BLOCK
+    add     x1, sp, #A_POLY
+    add     x0, sp, #A_BLOCK
     bl      crypto_poly1305_init
 .endm
 
@@ -386,8 +386,8 @@ FUNCTION crypto_poly1305_mac
     add     x20, x1, x9
     ldr     x22, [x1, #CRYPTO_BYTES_COUNT]
     mov     x21, x2
-    mov     x0, sp
-    mov     x1, x19
+    mov     x1, sp
+    mov     x0, x19
     bl      crypto_poly1305_init
     mov     x0, sp
     mov     x1, x20
@@ -421,24 +421,25 @@ FUNCTION crypto_poly1305_mac
 END_FUNCTION crypto_poly1305_mac
 
 /*
- * crypto_poly1305_init(state, key): h = 0, r = the first 16 key bytes
+ * crypto_poly1305_init(key, state) -> status: h = 0, r = the first 16 key bytes
  * clamped (RFC 8439 section 2.5), s1 = r1 + r1 / 4, s = the last 16 bytes.
  * A leaf.
  */
 LOCAL_FUNCTION crypto_poly1305_init
     UNWIND_END_PROLOGUE
-    ldp     x2, x3, [x1]
-    ldp     x4, x5, [x1, #16]
+    ldp     x2, x3, [x0]
+    ldp     x4, x5, [x0, #16]
     MOV64   x6, 0x0FFFFFFC0FFFFFFF
     and     x2, x2, x6
     MOV64   x6, 0x0FFFFFFC0FFFFFFC
     and     x3, x3, x6
     add     x6, x3, x3, lsr #2
-    stp     xzr, xzr, [x0, #CRYPTO_POLY1305_H0]
-    str     xzr, [x0, #CRYPTO_POLY1305_H2]
-    stp     x2, x3, [x0, #CRYPTO_POLY1305_R0]
-    str     x6, [x0, #CRYPTO_POLY1305_S1]
-    stp     x4, x5, [x0, #CRYPTO_POLY1305_S]
+    stp     xzr, xzr, [x1, #CRYPTO_POLY1305_H0]
+    str     xzr, [x1, #CRYPTO_POLY1305_H2]
+    stp     x2, x3, [x1, #CRYPTO_POLY1305_R0]
+    str     x6, [x1, #CRYPTO_POLY1305_S1]
+    stp     x4, x5, [x1, #CRYPTO_POLY1305_S]
+    mov     x0, #CRYPTO_OK
     ret
 END_FUNCTION crypto_poly1305_init
 

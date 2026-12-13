@@ -177,7 +177,7 @@ set_option maxRecDepth 8192 in
 set_option maxHeartbeats 8500000 in
 theorem mac_absorb_all {base : Word} (call : MacInvocation base) :
     ∃ out events, LinkedReplay macRoutines base call.cpu events out ∧
-      events.length ≤ 2830 + 160 * macFullLength call.message.bytes.size ∧ MacAbsorbed base call out ∧
+      events.length ≤ 2831 + 160 * macFullLength call.message.bytes.size ∧ MacAbsorbed base call out ∧
       MacAbsorbedTrace call events := by
   obtain ⟨full, first, prior, cost, facts, frontTrace⟩ := mac_absorb_full call
   by_cases empty : (macRemainder call).size = 0

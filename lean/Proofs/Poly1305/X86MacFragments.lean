@@ -16,7 +16,7 @@ def indexMemory (base index : GPR) (off : Word) : Operand := .mem {base := some 
 
 def macHeader : List Instr :=
   [move .rbx .rdi, loadWord .rbp .rsi 8#64 4, addReg .rbp .rsi, loadWord .r13 .rsi 16#64 4,
-   move .r12 .rdx, move .rdi .rsp, move .rsi .rbx]
+   move .r12 .rdx, move .rsi .rsp, move .rdi .rbx]
 
 def macFullArgs : List Instr :=
   [move .rdi .rsp, move .rsi .rbp, move .rdx .r13, roundCount .rdx, immediate .rcx 1#64]
@@ -79,7 +79,7 @@ theorem mac_header_effect (s : Cpu) (live : s.ms = none) :
     out.rip = s.rip + 23#64 ∧ out.ms = none ∧ out.mem = s.mem ∧ out.regs.get .rsp = s.regs.get .rsp ∧
       out.regs.get .rbp = s.regs.get .rsi + s.mem.readSize .q (s.regs.get .rsi + 8#64) ∧
       out.regs.get .r13 = s.mem.readSize .q (s.regs.get .rsi + 16#64) ∧ out.regs.get .r12 = s.regs.get .rdx ∧
-      out.regs.get .rdi = s.regs.get .rsp ∧ out.regs.get .rsi = s.regs.get .rdi := by
+      out.regs.get .rsi = s.regs.get .rsp ∧ out.regs.get .rdi = s.regs.get .rdi := by
   simp only [macHeader, addReg, execute, List.foldl_cons, List.foldl_nil]
   simp (config := {decide := true}) only [move_effect, load_word_effect, step_add_reg_reg, Live, live,
     Cpu.getReg, Value.writeView_q, Flags.addResult, Value.trunc_q, Regs.get_set_ne, Regs.get_set_same,

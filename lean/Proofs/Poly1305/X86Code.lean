@@ -35,6 +35,9 @@ private def arithmetic (bytes : Array UInt8) : ByteReader Op := do
       if f.ext = 0 then return .bin .test .q f.rm (.imm (← immediate bytes 4))
       guard (f.ext = 4)
       return .muldiv .mul .q f.rm
+    | 0xc7 =>
+      guard (f.ext = 0)
+      return .mov .q f.rm (.imm (← immediate bytes 4))
     | 0xc1 =>
       guard (f.ext = 5)
       return .shift .shr .q f.rm (.imm8 (BitVec.ofNat 8 (← byte bytes)))

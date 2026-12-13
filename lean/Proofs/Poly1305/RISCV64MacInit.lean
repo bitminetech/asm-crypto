@@ -62,7 +62,7 @@ set_option maxRecDepth 8192 in
 set_option maxHeartbeats 5000000 in
 theorem mac_initialize {base : Word} (call : MacInvocation base) :
     ∃ out events, LinkedReplay macRoutines base call.cpu events out ∧
-      events.length = 131 ∧ MacInitialized base call out ∧ MacInitTrace call events := by
+      events.length = 132 ∧ MacInitialized base call out ∧ MacInitTrace call events := by
   obtain ⟨s, first, prior, length, shape, prefixTrace⟩ := mac_start call
   let label := CallLabel.macInit
   let entered := enteredCall base label s
@@ -72,9 +72,9 @@ theorem mac_initialize {base : Word} (call : MacInvocation base) :
   have region : CodeGrants initInstructions (routineAddress base .initialize) s :=
     (prior.keeps_code (call.codeGrants .initialize callee) (call.code .initialize callee)).1
   have arg0 : statePtr entered = macWorkspace call.cpu :=
-    (enteredCall_reg base label s 10#5 (by decide)).trans shape.state
+    (enteredCall_reg base label s 11#5 (by decide)).trans shape.state
   have arg1 : keyPtr entered = (macKeyRegion call.cpu).base :=
-    (enteredCall_reg base label s 11#5 (by decide)).trans shape.key
+    (enteredCall_reg base label s 10#5 (by decide)).trans shape.key
   have memory : entered.mem = s.mem := rfl
   have source : call.cpu.mem.canRead (macKeyRegion call.cpu).base 32 = true := by
     simpa only [BitVec.add_zero] using
@@ -93,7 +93,7 @@ theorem mac_initialize {base : Word} (call : MacInvocation base) :
   obtain ⟨events, replay, body⟩ := init_call label s ready rfl caller callee entry
   have kept (r : Reg) (hr : r = 18#5 ∨ r = 19#5 ∨ r = 20#5) :
       (execute initProgram entered).reg r = s.reg r := by
-    refine (init_registers entered r ?_ ?_ ?_ ?_ ?_ ?_ ?_).trans (enteredCall_reg base label s r ?_)
+    refine (init_registers entered r ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_).trans (enteredCall_reg base label s r ?_)
     all_goals rcases hr with rfl | rfl | rfl <;> decide
   have mem := (init_execution entered).2
   change (execute initProgram entered).mem = initStateMemory entered.mem (statePtr entered)

@@ -7,7 +7,6 @@ namespace Crypto.Poly1305.X86_64
 open X86 Crypto.Baseline
 open Crypto.ARM64.Imported (caller_outside_delta caller_region_contains_offset read8_of_cell)
 open Crypto.HMACSHA256 (BorrowedNative)
-open Crypto.HMACSHA256.X86_64 (ScopedAuthority)
 open Crypto.HMACSHA256.ARM64 (read64_eq_of_cells)
 open Crypto.X86_64 (byteView byteView_read Environment Event ReportedAccess)
 open Crypto.ChaCha20 (readBytes)
@@ -40,8 +39,6 @@ structure InitInvocation (base : Val) where
   stateImage : (stateRegion cpu).Disjoint (initImageRegion base)
   authority : Authority
   grants : InitGrants base authority cpu
-  scopeRights : ScopedAuthority (initScope base cpu) authority
-  executeImage : ∀ p, authority.executable p → (initImageRegion base).Contains p
 
 def InitInvocation.Environment {base : Val} (call : InitInvocation base) :=
   Crypto.X86_64.Environment (initScope base call.cpu)
@@ -75,6 +72,13 @@ structure InitResult {base : Val} (call : InitInvocation base) (out : Cpu) : Pro
   addend : packWords (stateLimb call.cpu out 6) (stateLimb call.cpu out 7) =
     EthLib.Base.ByteOrder.ofLE (Vector.ofFn fun i : Fin 16 =>
       (readBytes (byteView call.cpu.mem) (keyPtr call.cpu) 32)[16 + i.val]'(by omega))
+  ethlib : InitializedEthLib (readBytes (byteView call.cpu.mem) (keyPtr call.cpu) 32)
+    (packWords (stateLimb call.cpu out 3) (stateLimb call.cpu out 4))
+    (packWords (stateLimb call.cpu out 6) (stateLimb call.cpu out 7))
+  status : out.regs.get .rax = 0#64
+  serialMemory : byteView (execute initProgram call.cpu).mem =
+    initStateMemory (byteView call.cpu.mem) (statePtr call.cpu)
+      (readKeyWords (byteView call.cpu.mem) (keyPtr call.cpu))
   returns : out.rip = call.cpu.mem.readSize .q (linkPtr call.cpu)
   stack : out.regs.get .rsp = call.cpu.regs.get .rsp + 8#64
   live : out.ms = none
@@ -102,16 +106,21 @@ private theorem scheduled_init {base : Val} (call : InitInvocation base) (env : 
       ScheduledExecution initInstructions base call.authority env 0 call.cpu obs out ∧
       obs.length ≤ initProgram.length ∧ InitResult call out ∧
       ∀ e ∈ obs, CallAccess (initScope base call.cpu) (ReportedAccess e.1 e.2.1 e.2.2) := by
-  have separate (p : Val) (exec : call.authority.executable p) (write : call.authority.writable p) : False :=
-    call.stateImage p ⟨call.scopeRights.write p write, call.executeImage p exec⟩
-  obtain ⟨obs, replay⟩ := init_replay call.cpu call.pc call.image call.live call.grants separate
   have serial := init_serial call.cpu call.entry
   dsimp only at serial
   have code (i : Nat) (inside : i < Crypto.Keccak256.byteLength initInstructions) :
       (initScope base call.cpu).protected (base + BitVec.ofNat 64 i) := by
     have length : Crypto.Keccak256.byteLength initInstructions = initSize := by decide +kernel
     exact .inl (.inr (.inr (caller_region_contains_offset _ call.imageExtent i (by change i < initSize; rwa [← length]))))
-  obtain ⟨m, scheduled, same⟩ := replay.scheduled env call.scopeRights code 0 call.cpu.mem (KeepsBorrowed.refl _ _)
+  have imageLength : Crypto.Keccak256.byteLength initInstructions = initSize := by decide +kernel
+  obtain ⟨obs, replay, allowed⟩ := init_replay_with_accesses call.cpu call.pc call.image call.live call.grants
+    code
+    (fun j hj => .inl (.inl (caller_region_contains_offset _ call.keyExtent j hj)))
+    (fun j hj => .inl (.inr (.inl (caller_region_contains_offset _ call.linkExtent j hj))))
+    (fun j hj => caller_region_contains_offset _ call.stateExtent j hj)
+    (fun j hj writable => call.stateImage _ ⟨writable, caller_region_contains_offset _ call.imageExtent j
+      (by simpa only [imageLength] using hj)⟩)
+  obtain ⟨m, scheduled, same⟩ := replay.scheduled_accesses env allowed code 0 call.cpu.mem (KeepsBorrowed.refl _ _)
   let final := execute initProgram call.cpu
   let out : Cpu := {final with mem := m}
   have limb (i : Nat) (hi : i < 8) : stateLimb call.cpu out i =
@@ -151,17 +160,28 @@ private theorem scheduled_init {base : Val} (call : InitInvocation base) (env : 
   rw [← finish] at postContext
   obtain ⟨xmm, fs, gs, mmx, mxcsr⟩ := preContext.2.2.2
   obtain ⟨xmm', fs', gs', mmx', mxcsr'⟩ := postContext
+  have clamped : packWords (stateLimb call.cpu out 3) (stateLimb call.cpu out 4) =
+      EthLib.Cryptography.ChaCha20Poly1305.clampR (readBytes (byteView call.cpu.mem) (keyPtr call.cpu) 32) := by
+    rw [limb 3 (by decide), limb 4 (by decide)]
+    exact readKeyWords_clamp _ _
+  have addend : packWords (stateLimb call.cpu out 6) (stateLimb call.cpu out 7) =
+      EthLib.Base.ByteOrder.ofLE (Vector.ofFn fun i : Fin 16 =>
+        (readBytes (byteView call.cpu.mem) (keyPtr call.cpu) 32)[16 + i.val]'(by omega)) := by
+    rw [limb 6 (by decide), limb 7 (by decide)]
+    exact readKeyWords_addend _ _
+  have status : out.regs.get .rax = 0#64 := by
+    change final.regs.get .rax = 0#64
+    rw [finish, Crypto.ChaCha20.X86_64.return_effect _
+      (by simp [Cpu.stopped, preContext.2.1]) returnTarget]
+    simpa (config := {decide := true}) only [Regs.get_set_ne] using
+      init_prefix_status call.cpu call.live
   refine ⟨out, obs, replay, ?_, replay.event_count.le,
-    ⟨limb, ?_, ?_, serial.2.1, serial.2.2.1, serial.2.2.2.1, serial.2.2.2.2,
+    ⟨limb, clamped, addend, initialized_ethlib _ _ _ clamped addend, status, serial.1, serial.2.1, serial.2.2.1, serial.2.2.2.1, serial.2.2.2.2,
       xmm'.trans xmm, fs'.trans fs, gs'.trans gs, mmx'.trans mmx, mxcsr'.trans mxcsr, ?_⟩,
-    replay.borrowed_accesses call.scopeRights⟩
+    allowed⟩
   · have sameStart : {call.cpu with mem := call.cpu.mem} = call.cpu := by cases call.cpu; rfl
     rw [sameStart] at scheduled
     exact scheduled
-  · rw [limb 3 (by decide), limb 4 (by decide)]
-    exact readKeyWords_clamp _ _
-  · rw [limb 6 (by decide), limb 7 (by decide)]
-    exact readKeyWords_addend _ _
   · intro a held outside
     have exterior := caller_outside_delta _ call.stateExtent a outside
     have before := initStateMemory_frame (byteView call.cpu.mem) (statePtr call.cpu)

@@ -68,8 +68,8 @@ theorem init_call {routines : List CallRoutine} {base : Word} {a : Authority}
     let called := enteredCall base label s
     let out := execute initProgram called
     ∃ events, ReturnedCall routines base label a s out events ∧
-      byteView out.mem = initStateMemory (byteView called.mem) (called.regs.get .rdi)
-        (readKeyWords (byteView called.mem) (called.regs.get .rsi)) ∧
+      byteView out.mem = initStateMemory (byteView called.mem) (called.regs.get .rsi)
+        (readKeyWords (byteView called.mem) (called.regs.get .rdi)) ∧
       Replay initInstructions (routineAddress base .initialize) a called initProgram events.tail out := by
   let called := enteredCall base label s
   have pc : called.rip = routineAddress base .initialize := by simp [called, enteredCall, kind]

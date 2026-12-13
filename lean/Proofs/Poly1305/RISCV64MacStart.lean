@@ -175,8 +175,8 @@ theorem caller_start_values (s : CPU) :
 structure MacHeaderState (base : Word) (call : MacInvocation base) (out : CPU) : Prop where
   pc : out.pc = callPC base .macInit
   stack : out.reg 2#5 = macWorkspace call.cpu
-  key : out.reg 11#5 = (macKeyRegion call.cpu).base
-  state : out.reg 10#5 = macWorkspace call.cpu
+  key : out.reg 10#5 = (macKeyRegion call.cpu).base
+  state : out.reg 11#5 = macWorkspace call.cpu
   target : out.reg 19#5 = (macTagRegion call.cpu).base
   source : out.reg 18#5 = (macPayloadRegion call.cpu call.message).base
   count : out.reg 20#5 = BitVec.ofNat 64 call.message.bytes.size

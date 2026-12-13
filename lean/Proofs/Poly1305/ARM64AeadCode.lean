@@ -13,7 +13,7 @@ def openImage := routineImage decryptInstructions
 def aeadBlockArgs : List Arm64.Instr :=
   [macMove .x0 .x19, setReg .x1 0, macMove .x2 .x20, addImm .x3 .sp 0]
 
-def aeadInitArgs : List Arm64.Instr := [addImm .x0 .sp 64, addImm .x1 .sp 0]
+def aeadInitArgs : List Arm64.Instr := [addImm .x1 .sp 64, addImm .x0 .sp 0]
 
 def sealCipherArgs : List Arm64.Instr :=
   [addImm .x25 .x23 24, macMove .x0 .x19, macMove .x1 .x20, setReg .x2 1, readWord .x3 .x21 8,
@@ -91,7 +91,7 @@ theorem aead_block_args_effect (s : Arm64.State) :
 
 theorem aead_init_args_effect (s : Arm64.State) :
     let out := runDecoded aeadInitArgs s
-    out.readReg64 .x0 = s.sp + 64#64 ∧ out.readReg64 .x1 = s.sp ∧ out.mem = s.mem ∧
+    out.readReg64 .x1 = s.sp + 64#64 ∧ out.readReg64 .x0 = s.sp ∧ out.mem = s.mem ∧
       out.sp = s.sp ∧ out.pc = s.pc + 8#64 ∧ out.status = s.status := by
   simp only [aeadInitArgs]
   aead_scalar

@@ -163,10 +163,10 @@ theorem MacInitTrace.public {base a b left right} (same : @SameMacPublic base a 
     refine ⟨rfl, (enteredCall_link _ _ _).trans (enteredCall_link _ _ _).symm, ?_, ?_, ?_⟩
     · rw [enteredCall_reg _ _ _ _ (by decide), enteredCall_reg _ _ _ _ (by decide), hS.stack, hT.stack]
       exact same.workspace
-    · change (enteredCall base .macInit s).reg 10#5 = (enteredCall base .macInit t).reg 10#5
+    · change (enteredCall base .macInit s).reg 11#5 = (enteredCall base .macInit t).reg 11#5
       rw [enteredCall_reg _ _ _ _ (by decide), enteredCall_reg _ _ _ _ (by decide), hS.state, hT.state]
       exact same.workspace
-    · change (enteredCall base .macInit s).reg 11#5 = (enteredCall base .macInit t).reg 11#5
+    · change (enteredCall base .macInit s).reg 10#5 = (enteredCall base .macInit t).reg 10#5
       rw [enteredCall_reg _ _ _ _ (by decide), enteredCall_reg _ _ _ _ (by decide), hS.key, hT.key]
       exact congrArg MacTraceInput.key same
   rw [obsS, obsT, start_public same, call_observation (hS.pc.trans hT.pc.symm), init_public_trace replayS replayT args]
