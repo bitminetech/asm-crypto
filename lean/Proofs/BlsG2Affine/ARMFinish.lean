@@ -69,7 +69,7 @@ theorem saved_outside_work {base : Address} (c : Invocation base) (p : Address)
 set_option maxHeartbeats 4500000 in
 set_option maxRecDepth 12000 in
 theorem finish {base : Address} (c : Invocation base) {s : State}
-    (tail : Cursor base c.cpu s 112)
+    (tail : Cursor base c.cpu s 224)
     (kept : ∀ p, (saved c.cpu).Contains p → s.mem.cells p = (frameMem c.cpu 96#64).cells p) :
     Finished c.cpu s := by
   have stack : (released s).sp = c.cpu.sp - 96#64 := by

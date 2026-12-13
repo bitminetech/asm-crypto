@@ -124,7 +124,7 @@ private theorem ternary_effect (s : State) (a b c : Operand) :
     rfl
 
 theorem arguments_effect (site : Site) (s : State) :
-    ArgumentsEffect s (runDecoded (arguments site) s) site.arguments := by
+    ArgumentsEffect s (runDecoded (arguments site) s) site.nativeArguments := by
   rcases site with ⟨out, op⟩
   cases op
   · exact binary_effect _ _ _

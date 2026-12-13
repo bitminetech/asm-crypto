@@ -1,6 +1,6 @@
 import Proofs.BlsG2Affine.ARMLinked
 import Proofs.BlsG2Affine.Layout
-import Proofs.BlsFp2Mul.ARMInvocation
+import Proofs.BlsFp2MulStandard.ARMInvocation
 import Proofs.BlsG2Affine.Arithmetic
 
 namespace Crypto.BlsG2Affine.ARM64
@@ -29,12 +29,19 @@ def outputArea (s : State) : Region := (layout s).region .output
 def codeMember (base p : Address) : Prop := ∃ i, (codeArea base i).Contains p
 
 def mulConstants (base : Address) : Region :=
-  Crypto.BlsFp2Mul.ARM64.squared (childBase base arm64MultiplyDelta)
+  Crypto.BlsFp2MulStandard.ARM64.squared (childBase base arm64MultiplyDelta)
+
+def mulPool (base : Address) : Region :=
+  Crypto.BlsFp2MulStandard.ARM64.constants (childBase base arm64MultiplyDelta)
 
 def inverseBase (base : Address) : Address := childBase base arm64InverseDelta
 
+def squareBase (base : Address) : Address := childBase base arm64SquareDelta
+
 def constantMember (base p : Address) : Prop :=
-  Crypto.BlsFp2Inverse.ARM64.constantsMember (inverseBase base) p ∨ (mulConstants base).Contains p
+  Crypto.BlsFp2Inverse.ARM64.constantsMember (inverseBase base) p ∨ ((mulConstants base).Contains p ∨
+    (mulPool base).Contains p ∨ ∃ op,
+    (Crypto.BlsFp2SquareStandard.ARM64.constants (squareBase base) op).Contains p)
 
 def scope (base : Address) (s : State) : BorrowScope where
   shared p := codeMember base p ∨ constantMember base p ∨ (inputArea s).Contains p
@@ -61,15 +68,19 @@ structure Invocation (base : Address) where
   outputStack : (outputArea cpu).Disjoint (frame cpu)
   validCode : ∀ i, (codeArea base i).Valid
   loaded : ∀ i, (imageAt base i).CodeLoaded cpu.mem
+  mulPoolValid : (mulPool base).Valid
   validSquare : (mulConstants base).Valid
-  exponentValid : (Crypto.BlsFpInverse.ARM64.exponentArea
+  exponentValid : (Crypto.BlsFpInverse.ARM64.Standard.exponentArea
     (Crypto.BlsFp2Inverse.ARM64.inverseAt (inverseBase base))).Valid
-  exponentAligned : (Crypto.BlsFpInverse.ARM64.exponentArea
+  exponentAligned : (Crypto.BlsFpInverse.ARM64.Standard.exponentArea
     (Crypto.BlsFp2Inverse.ARM64.inverseAt (inverseBase base))).base.toNat % 8 = 0
-  oneValid : (Crypto.BlsFpInverse.ARM64.oneArea
+  oneValid : (Crypto.BlsFpInverse.ARM64.Standard.oneArea
     (Crypto.BlsFp2Inverse.ARM64.inverseAt (inverseBase base))).Valid
-  modulusValid : (Crypto.BlsFpInverse.ARM64.modulusArea
+  modulusValid : (Crypto.BlsFpInverse.ARM64.Standard.modulusArea
     (Crypto.BlsFp2Inverse.ARM64.inverseAt (inverseBase base))).Valid
+  inverseAddValid : (Crypto.BlsFp2Inverse.ARM64.addConstants (inverseBase base)).Valid
+  inverseNegateValid : (Crypto.BlsFp2Inverse.ARM64.negateConstants (inverseBase base)).Valid
+  squarePoolValid : ∀ op, (Crypto.BlsFp2SquareStandard.ARM64.constants (squareBase base) op).Valid
   noCodeWrite : ∀ p, (scope base cpu).exclusive p → ¬ codeMember base p
   noConstantWrite : ∀ p, (scope base cpu).exclusive p → ¬ constantMember base p
   readInput : ∀ p, (inputArea cpu).Contains p → cpu.mem.canRead p 1 = true
@@ -78,16 +89,22 @@ structure Invocation (base : Address) where
   writeStack : ∀ p, (frame cpu).Contains p → cpu.mem.canWrite p 1 = true
   readConstants : ∀ p, constantMember base p → cpu.mem.canRead p 1 = true
   canonical : Crypto.BlsG2Neg.Valid (inputPoint cpu)
-  exponentValue : (readWords cpu.mem (Crypto.BlsFpInverse.ARM64.exponentArea
+  exponentValue : (readWords cpu.mem (Crypto.BlsFpInverse.ARM64.Standard.exponentArea
     (Crypto.BlsFp2Inverse.ARM64.inverseAt (inverseBase base))).base).value =
     EthLib.Cryptography.Bls.Fp.modulus - 2
-  oneValue : (readWords cpu.mem (Crypto.BlsFpInverse.ARM64.oneArea
+  oneValue : (readWords cpu.mem (Crypto.BlsFpInverse.ARM64.Standard.oneArea
     (Crypto.BlsFp2Inverse.ARM64.inverseAt (inverseBase base))).base).value =
     Crypto.BlsFpPow.montgomeryOne
-  modulusValue : readWords cpu.mem (Crypto.BlsFpInverse.ARM64.modulusArea
+  modulusValue : readWords cpu.mem (Crypto.BlsFpInverse.ARM64.Standard.modulusArea
     (Crypto.BlsFp2Inverse.ARM64.inverseAt (inverseBase base))).base = modulusWords
-  inverseValue : cpu.mem.read64 ((Crypto.BlsFpInverse.ARM64.modulusArea
+  inverseAddValue : readWords cpu.mem (Crypto.BlsFp2Inverse.ARM64.addConstants (inverseBase base)).base = modulusWords
+  inverseNegateValue : readWords cpu.mem (Crypto.BlsFp2Inverse.ARM64.negateConstants (inverseBase base)).base = modulusWords
+  squarePoolValue : ∀ op, readWords cpu.mem (Crypto.BlsFp2SquareStandard.ARM64.constants (squareBase base) op).base = modulusWords
+  inverseValue : cpu.mem.read64 ((Crypto.BlsFpInverse.ARM64.Standard.modulusArea
     (Crypto.BlsFp2Inverse.ARM64.inverseAt (inverseBase base))).base + 48#64) =
+    BitVec.ofNat 64 Crypto.BlsFpMul.negInverse
+  mulPoolValue : readWords cpu.mem (mulPool base).base = modulusWords
+  mulPoolInverse : cpu.mem.read64 ((mulPool base).base + 48#64) =
     BitVec.ofNat 64 Crypto.BlsFpMul.negInverse
   squareValue : Crypto.Kzg.FrMul.pack
     (Crypto.BlsFp2Mul.ARM64.readWords cpu.mem (mulConstants base).base 12) = modulus * modulus

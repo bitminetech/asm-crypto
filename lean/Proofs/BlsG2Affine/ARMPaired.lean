@@ -1,4 +1,5 @@
 import Proofs.BlsG2Affine.ARMFinish
+import Proofs.BlsFp6Inverse.ARMSavedFrame
 
 namespace Crypto.BlsG2Affine.ARM64
 

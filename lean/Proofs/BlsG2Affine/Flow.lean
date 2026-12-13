@@ -28,7 +28,9 @@ def Operation.evaluate (read : Operand → Coordinate) : Operation → Coordinat
 
 structure Step (read : S → Operand → Coordinate) (site : Site) (before after : S) : Prop where
   value : read after site.output = site.operation.evaluate (read before)
-  keeps : ∀ operand, operand ≠ site.output → read after operand = read before operand
+  scratch : read after site.destination = site.operation.evaluate (read before)
+  keeps : ∀ operand, operand ≠ site.output → operand ≠ site.destination →
+    read after operand = read before operand
 
 inductive Flow (read : S → Operand → Coordinate) : List Site → S → S → Prop where
   | nil (state : S) : Flow read [] state state
@@ -62,17 +64,17 @@ theorem flow_result {S : Type} {read : S → Operand → Coordinate} {before aft
             simp only [Operation.evaluate, inverse] at square
             have cubic := cube.value
             simp only [Operation.evaluate] at cubic
-            rw [square, s.keeps (.temporary 0) (by decide), inverse] at cubic
+            rw [square, s.keeps (.temporary 0) (by decide) (by decide), inverse] at cubic
             have resultX := xOut.value
             simp only [Operation.evaluate] at resultX
-            rw [cube.keeps (.input 0) (by decide), s.keeps (.input 0) (by decide),
-              i.keeps (.input 0) (by decide), x, cube.keeps (.temporary 1) (by decide), square] at resultX
+            rw [cube.keeps (.input 0) (by decide) (by decide), s.keeps (.input 0) (by decide) (by decide),
+              i.keeps (.input 0) (by decide) (by decide), x, cube.keeps (.temporary 1) (by decide) (by decide), square] at resultX
             have resultY := yOut.value
             simp only [Operation.evaluate] at resultY
-            rw [xOut.keeps (.input 1) (by decide), cube.keeps (.input 1) (by decide),
-              s.keeps (.input 1) (by decide), i.keeps (.input 1) (by decide), y,
-              xOut.keeps (.temporary 2) (by decide), cubic] at resultY
-            rw [yOut.keeps (.output 0) (by decide), resultX, resultY]
+            rw [xOut.keeps (.input 1) (by decide) (by decide), cube.keeps (.input 1) (by decide) (by decide),
+              s.keeps (.input 1) (by decide) (by decide), i.keeps (.input 1) (by decide) (by decide), y,
+              xOut.keeps (.temporary 2) (by decide) (by decide), cubic] at resultY
+            rw [yOut.keeps (.output 0) (by decide) (by decide), resultX, resultY]
             rfl
 
 def coordinatePoint (a : Crypto.BlsFp6Neg.Element) : Point :=

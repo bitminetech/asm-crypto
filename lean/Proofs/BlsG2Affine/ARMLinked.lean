@@ -1,8 +1,7 @@
 import Proofs.BlsG2Affine.ARMCode
 import Proofs.BlsFp2Inverse.ARMInvocation
-import Proofs.BlsFp2Square.ARMInvocation
-import Proofs.BlsFp2Mul.ARMInvocation
-import Proofs.BlsFp2Mul.ARMTrace
+import Proofs.BlsFp2SquareStandard.ARMInvocation
+import Proofs.BlsFp2MulStandard.ARMEqual
 
 namespace Crypto.BlsG2Affine.ARM64
 
@@ -10,7 +9,7 @@ open Arm64 Crypto.Baseline Crypto.ARM64.Imported
 open Crypto.ARM64.Linked (LinkedExecution)
 open Crypto.ChaCha20.ARM64 (execute)
 open Crypto.Poly1305.ARM64 (routineImage LinkedOperation)
-open Crypto.BlsFp2Square.ARM64 in
+open Crypto.BlsFp2SquareStandard.ARM64 in
 abbrev SquareImage := Image
 abbrev InverseImage := Crypto.BlsFp2Inverse.ARM64.Image
 
@@ -23,32 +22,26 @@ inductive Image where
 
 def imageAt (base : Address) : Image → Program
   | .wrapper => routineImage arm64Instructions base
-  | .multiply => Crypto.BlsFp2Mul.ARM64.image (childBase base arm64MultiplyDelta)
+  | .multiply => Crypto.BlsFp2MulStandard.ARM64.image (childBase base arm64MultiplyDelta)
   | .square i => i.program (childBase base arm64SquareDelta)
   | .inverse i => Crypto.BlsFp2Inverse.ARM64.imageAt (childBase base arm64InverseDelta) i
 
 def codeArea (base : Address) : Image → Region
-  | .wrapper => ⟨base, 148⟩
-  | .multiply => Crypto.BlsFp2Mul.ARM64.codeRegion (childBase base arm64MultiplyDelta)
-  | .square i => Crypto.BlsFp2Square.ARM64.imageRegion (childBase base arm64SquareDelta) i
+  | .wrapper => ⟨base, 260⟩
+  | .multiply => Crypto.BlsFp2MulStandard.ARM64.codeRegion (childBase base arm64MultiplyDelta)
+  | .square i => Crypto.BlsFp2SquareStandard.ARM64.imageRegion (childBase base arm64SquareDelta) i
   | .inverse i => Crypto.BlsFp2Inverse.ARM64.codeArea (childBase base arm64InverseDelta) i
-
-private theorem operation_embed {op : Instr} (form : LinkedOperation op) :
-    Crypto.ARM64.Linked.Operation op := by
-  cases form
-  · exact .localStep (by assumption)
-  · exact .call _
 
 set_option maxHeartbeats 1800000 in
 set_option maxRecDepth 10000 in
 theorem embed_square {base : Address} {s t : State} {events}
-    (run : Crypto.BlsFp2Square.ARM64.LinkedExecution (childBase base arm64SquareDelta) s events t) :
+    (run : LinkedExecution (fun i : SquareImage => i.program (childBase base arm64SquareDelta)) s events t) :
     LinkedExecution (imageAt base) s events t := by
   induction run with
   | nil s live => exact .nil s live
   | @step before after op image obs form live declared fetched rest ih =>
     exact @LinkedExecution.step Image (imageAt base) before after op (.square image) obs
-      (operation_embed form) live declared fetched ih
+      form live declared fetched ih
 
 set_option maxHeartbeats 1800000 in
 set_option maxRecDepth 10000 in

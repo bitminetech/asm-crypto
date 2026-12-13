@@ -55,13 +55,19 @@ theorem ReducedMemory.next {read : S → Operand → Coordinate} {s t written si
     have different : Operand.input i ≠ site.output := by
       intro same
       exact writable (same ▸ rfl)
-    rw [step.keeps _ different]
+    have away : Operand.input i ≠ site.destination := by
+      intro same
+      exact site.destination_noninput writable (same ▸ rfl)
+    rw [step.keeps _ different away]
     exact checked.input i
   · intro a allocated
     by_cases writtenNow : a = site.output
     · rw [writtenNow, step.value]
       exact site.operation.evaluate_reduced (read s)
-    · rw [step.keeps _ writtenNow]
-      exact checked.writtenValue a ((List.mem_cons.mp allocated).resolve_left writtenNow)
+    · by_cases temporary : a = site.destination
+      · rw [temporary, step.scratch]
+        exact site.operation.evaluate_reduced (read s)
+      · rw [step.keeps _ writtenNow temporary]
+        exact checked.writtenValue a ((List.mem_cons.mp allocated).resolve_left writtenNow)
 
 end Crypto.BlsG2Affine

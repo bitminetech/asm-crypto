@@ -39,6 +39,23 @@ def Site.arguments (site : Site) : List Operand :=
   | .square input => [site.output, input]
   | .multiply left right => [site.output, left, right]
 
+def Site.destination (site : Site) : Operand :=
+  match site.output with
+  | .output _ => .temporary 0
+  | target => target
+
+theorem Site.destination_idempotent (s : Site) : ({s with output := s.destination}).destination = s.destination := by
+  cases h : s.output <;> simp [Site.destination, h]
+
+theorem Site.destination_noninput {s : Site} (writable : s.output.buffer ≠ .input) :
+    s.destination.buffer ≠ .input := by
+  cases h : s.output <;> simp_all [Site.destination, Operand.buffer]
+
+def Site.nativeArguments (site : Site) : List Operand :=
+  match site.operation with
+  | .inverse input | .square input => [input, site.destination]
+  | .multiply left right => [left, right, site.destination]
+
 def calls : List Site :=
   [⟨.temporary 0, .inverse (.input 2)⟩,
    ⟨.temporary 1, .square (.temporary 0)⟩,

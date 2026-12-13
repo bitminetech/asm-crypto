@@ -1,4 +1,5 @@
 import Proofs.BlsG2Affine.ARMChild
+import Proofs.BlsG2Affine.ARMCopy
 
 namespace Crypto.BlsG2Affine.ARM64
 
@@ -13,7 +14,7 @@ private theorem argument_events (site : Site) {s t : State}
     decodedEvents (arguments site) s = decodedEvents (arguments site) t := by
   rcases site with ⟨out, op⟩
   cases op <;>
-    simp (config := {decide := true}) [arguments, Site.arguments, decodedEvents,
+    simp (config := {decide := true}) [arguments, Site.nativeArguments, decodedEvents,
       instructionObservation, dataAccesses, addImm, Arm64.execInstWithSvc, Arm64.execAddSubImm,
       Arm64.evalAddSub, State.readReg, State.writeReg, State.writeReg64, State.advancePC,
       pc, sp, BitVec.add_assoc]
@@ -40,13 +41,13 @@ structure Cursor (base : Address) (origin now : State) (offset : Nat) : Prop whe
   context : Context base origin now
 
 def stageBudget (sites : List (Site × Nat)) : Nat :=
-  (sites.map (fun stage => (arguments stage.1).length + 1 + childBound stage.1.operation)).sum
+  (sites.map (fun stage => (arguments stage.1).length + 1 + childBound stage.1.operation + (afterCall stage.1).length)).sum
 
 structure StagesResult (base : Address) (origin first last : State)
     (sites : List (Site × Nat)) (events : List InstructionObservation) : Prop where
   path : LinkedExecution (imageAt base) first events last
   flow : Flow (read (layout origin)) (sites.map Prod.fst) first.mem last.mem
-  cursor : Cursor base origin last 112
+  cursor : Cursor base origin last 224
   platform : last.readReg64 .x18 = first.readReg64 .x18 ∧
     last.vregs = first.vregs ∧ last.fpsr = first.fpsr ∧ last.tpidrEl0 = first.tpidrEl0
   outside : ∀ p, ¬(layout origin).child.Contains p → ¬((layout origin).region .temporary).Contains p →
@@ -86,7 +87,7 @@ private theorem prefix_platform (site : Site) (offset : Nat) (s : State) :
 
 private theorem stage_platform {base : Address} {origin s out : State} {site offset frontEvents childEvents}
     (front : Dispatch base origin s site offset frontEvents)
-    (child : ChildResult base origin (entered site offset s) out site childEvents) :
+    (child : ChildResult base origin (entered site offset s) out {site with output := site.destination} childEvents) :
     out.readReg64 .x18 = s.readReg64 .x18 ∧ out.vregs = s.vregs ∧ out.fpsr = s.fpsr ∧ out.tpidrEl0 = s.tpidrEl0 := by
   have pre := prefix_platform site offset s
   exact ⟨(child.registers.regs 18#5 (by decide)).trans pre.1,
@@ -106,7 +107,7 @@ theorem stages_pair {base : Address} (c d : Invocation base) (sameLayout : layou
       StagesResult base c.cpu s outL sites events ∧ StagesResult base d.cpu t outR sites events := by
   induction sites generalizing start s t written with
   | nil =>
-    have stop : start = 112 := beq_iff_eq.mp checked
+    have stop : start = 224 := beq_iff_eq.mp checked
     subst start
     exact ⟨s, t, [], Nat.zero_le _, ⟨.nil _ left.live, .nil _, left, ⟨rfl,rfl,rfl,rfl⟩, fun _ _ _ _ => rfl⟩,
       ⟨.nil _ right.live, .nil _, right, ⟨rfl,rfl,rfl,rfl⟩, fun _ _ _ _ => rfl⟩⟩
@@ -129,45 +130,80 @@ theorem stages_pair {base : Address} (c d : Invocation base) (sameLayout : layou
     have writable : site.output.buffer ≠ .input := supported_writable legal.1
     obtain ⟨u, v, nested, bound, stepL, stepR⟩ :=
       child_pair c d site enterL.args enterR.args ctxL ctxR inputL inputR sameLayout legal.1
-    have flowL : Step (read (layout c.cpu)) site s.mem u.mem := enterL.memory ▸ stepL.step
-    have flowR : Step (read (layout d.cpu)) site t.mem v.mem := enterR.memory ▸ stepR.step
-    have nextL : Cursor base c.cpu u (offset + 4) :=
-      ⟨stepL.returnPC.trans enterL.args.link, stepL.live, stepL.pointers enterL.args.pointers,
-        advance_context c ctxL stepL writable⟩
-    have nextR : Cursor base d.cpu v (offset + 4) :=
-      ⟨stepR.returnPC.trans enterR.args.link, stepR.live, stepR.pointers enterR.args.pointers,
-        advance_context d ctxR stepR writable⟩
+    have destWritable : site.destination.buffer ≠ .input := site.destination_noninput writable
+    have returnL := stepL.returnPC.trans enterL.args.link
+    have returnR := stepR.returnPC.trans enterR.args.link
+    have ptrL := stepL.pointers enterL.args.pointers
+    have ptrR := stepR.pointers enterR.args.pointers
+    have fieldsL := advance_context c ctxL stepL destWritable
+    have fieldsR := advance_context d ctxR stepR destWritable
+    have checkedCopy : Checked (offset + 4) (afterCall site) := afterCheck.1.2
+    obtain ⟨u', copiedL⟩ := finish_call c stepL returnL ptrL fieldsL checkedCopy
+    obtain ⟨v', copiedR⟩ := finish_call d stepR returnR ptrR fieldsR checkedCopy
+    have copyEq : copyTrace site u = copyTrace site v := copy_trace_public site
+      (returnL.trans returnR.symm) (ptrL.work.trans (sameLayout ▸ ptrR.work.symm))
+      (ptrL.result.trans (sameLayout ▸ ptrR.result.symm))
+    have constantFrame (other : Invocation base) {entry returned out}
+        (copy : AfterCallResult base other.cpu entry returned out site (offset + 4))
+        (p : Address) (literal : constantMember base p) : out.mem.cells p = returned.mem.cells p := by
+      apply copy.outside
+      intro changed
+      exact other.noConstantWrite p (writable_op other site.output writable p changed) literal
+    have flowL : Step (read (layout c.cpu)) site s.mem u'.mem := enterL.memory ▸ copiedL.step
+    have flowR : Step (read (layout d.cpu)) site t.mem v'.mem := enterR.memory ▸ copiedR.step
+    have nextL : Cursor base c.cpu u' (offset + 4 + 4 * (afterCall site).length) :=
+      ⟨copiedL.pc, copiedL.live, copiedL.pointers, fieldsL.advance copiedL.path (constantFrame c copiedL)⟩
+    have nextR : Cursor base d.cpu v' (offset + 4 + 4 * (afterCall site).length) :=
+      ⟨copiedR.pc, copiedR.live, copiedR.pointers, fieldsR.advance copiedR.path (constantFrame d copiedR)⟩
     obtain ⟨x, y, suffix, size, restL, restR⟩ :=
-      ih (offset + 4) (site.output :: written) nextL nextR (canL.next flowL writable) (canR.next flowR writable)
+      ih _ (site.output :: written) nextL nextR (canL.next flowL writable) (canR.next flowR writable)
         afterCheck.2 init.2 legal.2
     have earlyL := stage_platform enterL stepL
     have earlyR := stage_platform enterR stepR
     have step_outside (other : Invocation base) {orig after : State} {path}
-        (step : ChildResult base other.cpu orig after site path)
+        (step : ChildResult base other.cpu orig after {site with output := site.destination} path)
         (p : Address) (noChild : ¬(layout other.cpu).child.Contains p)
         (noWork : ¬((layout other.cpu).region .temporary).Contains p)
         (noResult : ¬(outputArea other.cpu).Contains p) : after.mem.cells p = orig.mem.cells p := by
       apply step.outside p noChild
       intro hit
       have part := Operand.inside (valid_layout other) hit
-      cases which : site.output.buffer
-      · exact writable which
+      cases which : site.destination.buffer
+      · exact destWritable which
       · exact noWork (which ▸ part)
       · exact noResult (by simpa only [outputArea, which] using part)
-    refine ⟨x, y, e ++ (nested ++ suffix), ?_, ?_, ?_⟩
+    have copy_outside (other : Invocation base) {entry returned out}
+        (copy : AfterCallResult base other.cpu entry returned out site (offset + 4))
+        (p : Address) (nw : ¬((layout other.cpu).region .temporary).Contains p)
+        (nr : ¬(outputArea other.cpu).Contains p) : out.mem.cells p = returned.mem.cells p := by
+      apply copy.outside
+      intro hit
+      have part := Operand.inside (valid_layout other) hit
+      cases which : site.output.buffer
+      · exact writable which
+      · exact nw (which ▸ part)
+      · exact nr (by simpa only [outputArea, which] using part)
+    refine ⟨x, y, e ++ (nested ++ (copyTrace site u ++ suffix)), ?_, ?_, ?_⟩
     · have eSize := enterL.event_count
-      simp only [stageBudget, List.map_cons, List.sum_cons, List.length_append] at size ⊢
+      simp only [stageBudget, List.map_cons, List.sum_cons, List.length_append,
+        copy_trace_length] at size ⊢
       omega
-    · exact ⟨enterL.walk.append (stepL.path.append restL.path), .cons flowL restL.flow, restL.cursor,
-        ⟨restL.platform.1.trans earlyL.1, restL.platform.2.1.trans earlyL.2.1,
-          restL.platform.2.2.1.trans earlyL.2.2.1, restL.platform.2.2.2.trans earlyL.2.2.2⟩,
-        fun p nc nw nr => (restL.outside p nc nw nr).trans ((step_outside c stepL p nc nw nr).trans
-          (congrArg (fun m : Arm64.Memory => m.cells p) enterL.memory))⟩
-    · rw [headEq]
-      exact ⟨enterR.walk.append (stepR.path.append restR.path), .cons flowR restR.flow, restR.cursor,
-        ⟨restR.platform.1.trans earlyR.1, restR.platform.2.1.trans earlyR.2.1,
-          restR.platform.2.2.1.trans earlyR.2.2.1, restR.platform.2.2.2.trans earlyR.2.2.2⟩,
-        fun p nc nw nr => (restR.outside p nc nw nr).trans ((step_outside d stepR p nc nw nr).trans
-          (congrArg (fun m : Arm64.Memory => m.cells p) enterR.memory))⟩
+    · exact ⟨enterL.walk.append (stepL.path.append (copiedL.path.append restL.path)), .cons flowL restL.flow, restL.cursor,
+        ⟨restL.platform.1.trans ((copiedL.platform.regs 18#5 (by decide)).trans earlyL.1),
+          restL.platform.2.1.trans (copiedL.platform.vectors.trans earlyL.2.1),
+          restL.platform.2.2.1.trans (copiedL.platform.fpsr.trans earlyL.2.2.1),
+          restL.platform.2.2.2.trans (copiedL.platform.threadPointer.trans earlyL.2.2.2)⟩,
+        fun p nc nw nr => (restL.outside p nc nw nr).trans
+          ((copy_outside c copiedL p nw nr).trans ((step_outside c stepL p nc nw nr).trans
+          (congrArg (fun m : Arm64.Memory => m.cells p) enterL.memory)))⟩
+    · rw [headEq, copyEq]
+      exact ⟨enterR.walk.append (stepR.path.append (copiedR.path.append restR.path)), .cons flowR restR.flow, restR.cursor,
+        ⟨restR.platform.1.trans ((copiedR.platform.regs 18#5 (by decide)).trans earlyR.1),
+          restR.platform.2.1.trans (copiedR.platform.vectors.trans earlyR.2.1),
+          restR.platform.2.2.1.trans (copiedR.platform.fpsr.trans earlyR.2.2.1),
+          restR.platform.2.2.2.trans (copiedR.platform.threadPointer.trans earlyR.2.2.2)⟩,
+        fun p nc nw nr => (restR.outside p nc nw nr).trans
+          ((copy_outside d copiedR p nw nr).trans ((step_outside d stepR p nc nw nr).trans
+          (congrArg (fun m : Arm64.Memory => m.cells p) enterR.memory)))⟩
 
 end Crypto.BlsG2Affine.ARM64

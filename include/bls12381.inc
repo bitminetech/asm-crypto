@@ -16,7 +16,7 @@
 .set CRYPTO_BLS_SECRET_KEY_SIZE, 32     /* big-endian, 1 to r - 1 */
 .set CRYPTO_BLS_PUBLIC_KEY_SIZE, 48     /* compressed G1 point */
 .set CRYPTO_BLS_SIGNATURE_SIZE, 96      /* compressed G2 point */
-.set CRYPTO_BLS_G2_AFFINE_SIZE, 192     /* x.c0, x.c1, y.c0, y.c1, 48 big-endian bytes each */
+.set CRYPTO_BLS_G2_AFFINE_SIZE, 192     /* G2Xy: four 48-byte little-endian Montgomery coefficients */
 .set CRYPTO_BLS_XMD_MAX_LENGTH, 8160    /* 255 * 32, RFC 9380 section 5.3.1 */
 
 /*

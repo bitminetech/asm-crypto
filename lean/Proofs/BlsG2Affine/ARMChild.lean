@@ -1,6 +1,6 @@
 import Proofs.BlsG2Affine.ARMSquare
 import Proofs.BlsG2Affine.Canonical
-import Proofs.BlsFp2Square.ARMEqual
+import Proofs.BlsFp2SquareStandard.ARMEqual
 
 namespace Crypto.BlsG2Affine.ARM64
 
@@ -10,15 +10,18 @@ open Crypto.AES128CTR.ARM64 (PublicRegisters)
 open Crypto.Kzg.FrSub.ARM64 (publicArgsFor)
 
 def childBound : Operation → Nat
-  | .square _ => Crypto.BlsFp2Square.ARM64.stepCount
-  | .multiply .. => Crypto.BlsFp2Mul.ARM64.code.length
+  | .square _ => Crypto.BlsFp2SquareStandard.ARM64.stepCount
+  | .multiply .. => Crypto.BlsFp2MulStandard.ARM64.code.length
   | .inverse _ => Crypto.BlsFp2Inverse.ARM64.instructionBound
 
 def supported (site : Site) : Bool :=
   decide (site.output.buffer ≠ .input) && (
   decide (site.operation.firstInput.buffer ≠ .output) &&
     site.operation.secondInput.all (fun a => decide (a.buffer ≠ .output)) &&
-    (match site.operation with | .inverse _ => site == inverseSite | _ => true))
+    (match site.operation with
+      | .inverse _ => site == inverseSite
+      | .square a => decide (site.destination ≠ a)
+      | .multiply a b => decide (site.destination ≠ a) && decide (site.destination ≠ b)))
 
 theorem supported_writable {site : Site} (accepted : supported site = true) :
     site.output.buffer ≠ .input := by
@@ -43,9 +46,9 @@ private theorem bothArgs {base : Address} {s t left right : State} {site : Site}
     (a : Entered base left s site off) (b : Entered base right t site off)
     (sameLayout : layout left = layout right) :
     s.pc = t.pc ∧ s.sp = t.sp ∧ s.readReg64 .lr = t.readReg64 .lr ∧
-    (∀ op, site.arguments[0]? = some op → s.readReg64 .x0 = t.readReg64 .x0) ∧
-    (∀ op, site.arguments[1]? = some op → s.readReg64 .x1 = t.readReg64 .x1) ∧
-    (∀ op, site.arguments[2]? = some op → s.readReg64 .x2 = t.readReg64 .x2) := by
+    (∀ op, site.nativeArguments[0]? = some op → s.readReg64 .x0 = t.readReg64 .x0) ∧
+    (∀ op, site.nativeArguments[1]? = some op → s.readReg64 .x1 = t.readReg64 .x1) ∧
+    (∀ op, site.nativeArguments[2]? = some op → s.readReg64 .x2 = t.readReg64 .x2) := by
   refine ⟨a.pc.trans b.pc.symm, ?_, a.link.trans b.link.symm, ?_, ?_, ?_⟩
   · rw [a.pointers.work, b.pointers.work, sameLayout]
   · intro op index
@@ -77,7 +80,8 @@ theorem child_pair {base : Address} (c d : Invocation base) {s t : State} {off :
     (readyL : Ready (layout c.cpu) s.mem site) (readyR : Ready (layout d.cpu) t.mem site)
     (sameLayout : layout c.cpu = layout d.cpu) (legal : supported site = true) :
     ∃ a b events, events.length ≤ childBound site.operation ∧
-      ChildResult base c.cpu s a site events ∧ ChildResult base d.cpu t b site events := by
+      ChildResult base c.cpu s a {site with output := site.destination} events ∧
+      ChildResult base d.cpu t b {site with output := site.destination} events := by
   obtain ⟨samePc, sameSP, sameLR, arg0, arg1, arg2⟩ := bothArgs left right sameLayout
   have permissions := legal
   rw [supported, Bool.and_eq_true] at permissions
@@ -86,23 +90,35 @@ theorem child_pair {base : Address} (c d : Invocation base) {s t : State} {off :
   rcases site with ⟨output, op⟩
   cases op with
   | square a =>
-    have useA : a.buffer ≠ .output := by simpa [Operation.firstInput, Operation.secondInput] using readings
-    obtain ⟨e, one, obsL⟩ := square_run c output a left ctxL useA writable readyL.first
-    obtain ⟨f, two, obsR⟩ := square_run d output a right ctxR useA writable readyR.first
-    have same : Crypto.BlsFp2Square.ARM64.SamePublic s t :=
-      ⟨samePc, sameSP, arg1 a rfl, arg0 output rfl, sameLR⟩
-    have shared := Crypto.BlsFp2Square.ARM64.public_trace
-      (square_invocation c output a left ctxL useA writable readyL.first)
-      (square_invocation d output a right ctxR useA writable readyR.first) same obsL obsR
-    exact ⟨_, _, e, (Crypto.BlsFp2Square.ARM64.call_length obsL).le, one, shared.symm ▸ two⟩
+    let dest := (⟨output, .square a⟩ : Site).destination
+    have fields : a.buffer ≠ .output ∧ dest ≠ a := by
+      simpa [Operation.firstInput, Operation.secondInput, dest] using readings
+    obtain ⟨e, one, obsL⟩ := square_run c output a left ctxL fields.1 writable fields.2 readyL.first
+    obtain ⟨f, two, obsR⟩ := square_run d output a right ctxR fields.1 writable fields.2 readyR.first
+    have same : Crypto.BlsFp2SquareStandard.ARM64.SamePublic s t :=
+      ⟨samePc, sameSP, arg0 a rfl, arg1 dest rfl, sameLR⟩
+    have shared := Crypto.BlsFp2SquareStandard.ARM64.public_trace
+      (square_invocation c output a left ctxL fields.1 writable fields.2 readyL.first)
+      (square_invocation d output a right ctxR fields.1 writable fields.2 readyR.first) same obsL obsR
+    exact ⟨_, _, e, (Crypto.BlsFp2SquareStandard.ARM64.call_length obsL).le, one, shared.symm ▸ two⟩
   | multiply a b =>
-    have access : a.buffer ≠ .output ∧ b.buffer ≠ .output := by
-      simpa [Operation.firstInput, Operation.secondInput] using readings
-    obtain ⟨e, one, obsL⟩ := multiply_run c output a b left ctxL access.1 access.2 writable readyL.first (readyL.second b rfl)
-    obtain ⟨f, two, obsR⟩ := multiply_run d output a b right ctxR access.1 access.2 writable readyR.first (readyR.second b rfl)
-    have same := binary_public samePc sameSP (arg0 output rfl) (arg1 a rfl) (arg2 b rfl) sameLR
-    have shared := Crypto.BlsFp2Mul.ARM64.public_trace obsL obsR same
-    exact ⟨_, _, e, obsL.event_count.le, one, shared.symm ▸ two⟩
+    let dest := (⟨output, .multiply a b⟩ : Site).destination
+    have fields : (a.buffer ≠ .output ∧ b.buffer ≠ .output) ∧ (dest ≠ a ∧ dest ≠ b) := by
+      simpa [Operation.firstInput, Operation.secondInput, dest] using readings
+    obtain ⟨u, e, one, obsL⟩ :=
+      multiply_run c output a b left ctxL fields.1.1 fields.1.2 writable fields.2.1 fields.2.2
+        readyL.first (readyL.second b rfl)
+    obtain ⟨v, f, two, obsR⟩ :=
+      multiply_run d output a b right ctxR fields.1.1 fields.1.2 writable fields.2.1 fields.2.2
+        readyR.first (readyR.second b rfl)
+    have same := binary_public samePc sameSP (arg0 a rfl) (arg1 b rfl) (arg2 dest rfl) sameLR
+    have view_same (sc tc : BorrowScope) :
+        PublicRegisters (publicArgsFor 16 false) (Crypto.BlsFp12Mul.ARM64.view sc s)
+          (Crypto.BlsFp12Mul.ARM64.view tc t) := by
+      exact ⟨samePc, sameSP, fun r h => by
+        simpa only [Crypto.BlsFp12Mul.ARM64.view_reg] using same.values r h⟩
+    have shared := Crypto.BlsFp2MulStandard.ARM64.public_trace obsL obsR (view_same _ _)
+    exact ⟨u, v, e, (by rw [obsL.decoded_events, Crypto.HMACSHA256.ARM64.decodedEvents_length]; exact Nat.le_refl _), one, shared.symm ▸ two⟩
   | inverse a =>
     have exactSite : (⟨output, Operation.inverse a⟩ : Site) = inverseSite := by
       simp only [Bool.and_eq_true, beq_iff_eq] at readings

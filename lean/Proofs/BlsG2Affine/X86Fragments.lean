@@ -14,18 +14,18 @@ def argumentBytes (site : Site) : Nat := ((arguments site).map Instr.len).sum
 def stages := calls.zip x86CallOffsets
 
 def checkStages (start : Nat) : List (Site × Nat) → Bool
-  | [] => start == 113
+  | [] => start == 179
   | (site, offset) :: tail =>
     (start + argumentBytes site == offset) &&
       checkFragment x86Instructions start (arguments site) &&
       (decide (decodeAt Crypto.P256.ModAdd.X86_64.decodeChunk x86Instructions offset = some (call site offset))) &&
-      checkStages (offset + 5) tail
+      checkStages (offset + 5 + ((afterCall site).map Instr.len).sum) tail
 
 set_option maxRecDepth 18000 in
 theorem fragments :
     checkFragment x86Instructions 0 enter = true ∧
     checkStages 23 stages = true ∧
-    checkFragment x86Instructions 113 leave = true := by
+    checkFragment x86Instructions 179 leave = true := by
   decide +kernel
 
 def callee (site : Site) (base : Val) := base + BitVec.ofInt 64 site.operation.x86Delta

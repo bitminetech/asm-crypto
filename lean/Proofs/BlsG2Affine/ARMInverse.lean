@@ -35,9 +35,9 @@ private theorem narrowed {base : Address} (c : Invocation base) {s : State}
 theorem constant_fields {base : Address} (c : Invocation base) {s : State}
     (ctx : Context base c.cpu s) :
     let p := Crypto.BlsFp2Inverse.ARM64.inverseAt (inverseBase base)
-    let exponent := Crypto.BlsFpInverse.ARM64.exponentArea p
-    let one := Crypto.BlsFpInverse.ARM64.oneArea p
-    let pool := Crypto.BlsFpInverse.ARM64.modulusArea p
+    let exponent := Crypto.BlsFpInverse.ARM64.Standard.exponentArea p
+    let one := Crypto.BlsFpInverse.ARM64.Standard.oneArea p
+    let pool := Crypto.BlsFpInverse.ARM64.Standard.modulusArea p
     Crypto.BlsFpNeg.ARM64.readWords s.mem exponent.base =
       Crypto.BlsFpNeg.ARM64.readWords c.cpu.mem exponent.base ∧
     Crypto.BlsFpNeg.ARM64.readWords s.mem one.base =
@@ -46,10 +46,10 @@ theorem constant_fields {base : Address} (c : Invocation base) {s : State}
       Crypto.BlsFpNeg.ARM64.readWords c.cpu.mem pool.base ∧
     s.mem.read64 (pool.base + 48#64) = c.cpu.mem.read64 (pool.base + 48#64) := by
   dsimp only
-  let pool := Crypto.BlsFpInverse.ARM64.modulusArea
+  let pool := Crypto.BlsFpInverse.ARM64.Standard.modulusArea
     (Crypto.BlsFp2Inverse.ARM64.inverseAt (inverseBase base))
-  refine ⟨read_field_agree _ c.exponentValid (fun p h => ctx.constants p (.inl (.inl h))),
-    read_field_agree _ c.oneValid (fun p h => ctx.constants p (.inl (.inr (.inl h)))), ?_, ?_⟩
+  refine ⟨read_field_agree _ c.exponentValid (fun p h => ctx.constants p (.inl (.inl (.inl h)))),
+    read_field_agree _ c.oneValid (fun p h => ctx.constants p (.inl (.inl (.inr (.inl h))))), ?_, ?_⟩
   · have valid : (⟨pool.base, 48⟩ : Region).Valid := by
       have h := c.modulusValid
       change pool.base.toNat + 56 ≤ 2^64 at h
@@ -57,13 +57,13 @@ theorem constant_fields {base : Address} (c : Invocation base) {s : State}
       omega
     apply read_field_agree _ valid
     intro p h
-    apply ctx.constants p ∘ Or.inl ∘ Or.inr ∘ Or.inr
+    apply ctx.constants p ∘ Or.inl ∘ Or.inl ∘ Or.inr ∘ Or.inr
     change pool.base.toNat ≤ p.toNat ∧ p.toNat < pool.base.toNat + 56
     change pool.base.toNat ≤ p.toNat ∧ p.toNat < pool.base.toNat + 48 at h
     exact ⟨h.1, by have := h.2; omega⟩
   · apply read64_eq_of_cells _
     intro i
-    apply ctx.constants _ ∘ Or.inl ∘ Or.inr ∘ Or.inr
+    apply ctx.constants _ ∘ Or.inl ∘ Or.inl ∘ Or.inr ∘ Or.inr
     rw [BitVec.add_assoc, ← show BitVec.ofNat 64 48 = 48#64 from rfl, ← BitVec.ofNat_add]
     exact caller_region_contains_offset _ c.modulusValid _ (by
       have := i.isLt
@@ -120,6 +120,8 @@ noncomputable def inverse_invocation {base : Address} (c : Invocation base) {s :
     exponentAligned := c.exponentAligned
     oneValid := c.oneValid
     modulusValid := c.modulusValid
+    addConstantsValid := c.inverseAddValid
+    negateConstantsValid := c.inverseNegateValid
     noCodeWrite := fun p h ⟨i, hit⟩ => c.noCodeWrite p (narrowed c writes nested h) ⟨.inverse i, hit⟩
     noConstantWrite := fun p h hit => c.noConstantWrite p (narrowed c writes nested h) (.inl hit)
     readInput := fun p h => ctx.readOperand c (.input 2) (by decide) p (reads ▸ h)
@@ -132,6 +134,10 @@ noncomputable def inverse_invocation {base : Address} (c : Invocation base) {s :
     exponentValue := (congrArg Words.value constants.1).trans c.exponentValue
     oneValue := (congrArg Words.value constants.2.1).trans c.oneValue
     modulusValue := constants.2.2.1.trans c.modulusValue
+    addConstantsValue := (read_field_agree _ c.inverseAddValid
+      (fun p h => ctx.constants p (.inl (.inr (.inl h))))).trans c.inverseAddValue
+    negateConstantsValue := (read_field_agree _ c.inverseNegateValid
+      (fun p h => ctx.constants p (.inl (.inr (.inr h))))).trans c.inverseNegateValue
     inverseValue := constants.2.2.2.trans c.inverseValue }
   · change (s.readReg64 .x0).toNat % 8 = 0
     rw [input]
@@ -176,9 +182,9 @@ private theorem child_result {base : Address} (c : Invocation base) {s out : Sta
     change ¬(⟨s.readReg64 .x1, 96⟩ : Region).Contains p
     rw [output]
     exact slot
-  refine ⟨embed_inverse path, ⟨?_, ?_⟩, kept, returned.returns, returned.live, returned.stack,
-    Crypto.BlsFp6Mul.ARM64.ModeledCPUABI.register_frame returned.abi⟩
-  · have value := returned.value
+  have numeric : read (layout c.cpu) out.mem inverseSite.output =
+      Operation.evaluate (read (layout c.cpu) s.mem) inverseSite.operation := by
+    have value := returned.value
     rw [inverse_cpu] at value
     unfold Crypto.BlsFp2Inverse.ARM64.outputValue Crypto.BlsFp2Inverse.ARM64.inputValue
       Crypto.BlsFp2Inverse.ARM64.layout at value
@@ -189,7 +195,9 @@ private theorem child_result {base : Address} (c : Invocation base) {s out : Sta
     change (Crypto.BlsFp2Mul.coeffs out.mem ((Operand.temporary 0).address (layout c.cpu))).values = invert x.values
     rw [show invert x.values = Crypto.BlsFp2Inverse.reference x.bytes from Crypto.BlsFp6Inverse.invert_agrees x canon]
     exact value
-  · intro op other
+  refine ⟨embed_inverse path, ⟨numeric, numeric, ?_⟩, kept, returned.returns, returned.live, returned.stack,
+    Crypto.BlsFp6Mul.ARM64.ModeledCPUABI.register_frame returned.abi⟩
+  · intro op other _
     exact read_kept (valid_layout c) (Ne.symm other) kept
 
 set_option maxHeartbeats 3500000 in
