@@ -142,6 +142,53 @@ private theorem scheduled_init {base : Word} (call : InitInvocation base) (env :
   exact ⟨out, obs, replay, actual, by rw [replay.event_count]; decide,
     init_result call out cpu cells, footprint⟩
 
+abbrev FramedState := Crypto.ARM64.CallFrame.State
+
+/-- CPU transitions use the pinned scalar ISA projection. The hardware relation
+can additionally carry the FPCR, which the imported CPU state omits. -/
+inductive FramedInitSchedule (image : Arm64.Program) {scope : BorrowScope}
+    (env : BorrowEnvironment scope (fun _ => True))
+    (hardware : Arm64.Instr → FramedState → FramedState → Prop)
+    (ambient : Nat → FramedState → FramedState) :
+    Nat → FramedState → List InstructionObservation → FramedState → Prop where
+  | nil (tick) (state) : FramedInitSchedule image env hardware ambient tick state [] state
+  | step {tick before next out rest instruction}
+      (project : (ambient tick before).cpu = env.advance tick before.cpu)
+      (running : (ambient tick before).cpu.status = .Running)
+      (allowed : localInstruction instruction = true)
+      (fetch : image.fetchMem (ambient tick before).cpu.mem (ambient tick before).cpu.pc = some instruction)
+      (effect : hardware instruction (ambient tick before) next)
+      (modeled : next.cpu = Arm64.execInstWithSvc Arm64.noSyscalls instruction (ambient tick before).cpu)
+      (tail : FramedInitSchedule image env hardware ambient (tick + 1) next rest out) :
+      FramedInitSchedule image env hardware ambient tick before
+        (instructionObservation instruction (ambient tick before).cpu :: rest) out
+
+theorem FramedInitSchedule.preservesFPCR {image : Arm64.Program} {scope : BorrowScope}
+    {env : BorrowEnvironment scope (fun _ => True)} {hardware ambient tick before trace out}
+    (run : FramedInitSchedule image env hardware ambient tick before trace out)
+    (scalarFrames : ∀ op s t, localInstruction op = true → hardware op s t → t.fpcr = s.fpcr)
+    (ambientFrames : ∀ n s, (ambient n s).fpcr = s.fpcr) :
+    out.fpcr = before.fpcr := by
+  induction run with
+  | nil => rfl
+  | @step n s next out rest op _ _ allowed _ effect _ _ ih =>
+    exact ih.trans ((scalarFrames op _ _ allowed effect).trans (ambientFrames n s))
+
+def initFramedStep (instruction : Arm64.Instr) (before after : FramedState) : Prop :=
+  after = ⟨Arm64.execInstWithSvc Arm64.noSyscalls instruction before.cpu, before.fpcr⟩
+
+def initFramedAmbient {scope : BorrowScope} (env : BorrowEnvironment scope (fun _ => True))
+    (tick : Nat) (state : FramedState) : FramedState :=
+  ⟨env.advance tick state.cpu, state.fpcr⟩
+
+theorem ScheduledExecution.initFramed {image : Arm64.Program} {scope : BorrowScope}
+    {env : BorrowEnvironment scope (fun _ => True)} {tick before events out}
+    (run : ScheduledExecution image env tick before events out) (fpcr : BitVec 32) :
+    FramedInitSchedule image env initFramedStep (initFramedAmbient env) tick ⟨before, fpcr⟩ events ⟨out, fpcr⟩ := by
+  induction run with
+  | nil => exact .nil _ _
+  | step allowed running fetched _ _ _ ih => exact .step rfl running allowed fetched rfl rfl ih
+
 def initSpecification : BorrowedNative where
   State := Crypto.ARM64.CallFrame.State
   Event := InstructionObservation
@@ -154,9 +201,13 @@ def initSpecification : BorrowedNative where
   permittedEnvironment env tick state := env.accesses tick state.cpu trivial
   result call out := InitResult call out.cpu ∧ out.fpcr = call.fpcr
   stepBound := fun _ => 20
-  scheduled := fun {base} call env events out => ScheduledExecution (initImage base) env 0 call.cpu events out.cpu ∧ out.fpcr = call.fpcr
+  scheduled := fun {base} call env events out =>
+    ScheduledExecution (initImage base) env 0 call.cpu events out.cpu ∧
+    FramedInitSchedule (initImage base) env initFramedStep (initFramedAmbient env) 0 ⟨call.cpu, call.fpcr⟩ events out
   costed := fun {base} call env _ events out cost =>
-    ScheduledExecution (initImage base) env 0 call.cpu events out.cpu ∧ out.fpcr = call.fpcr ∧ cost = events.length
+    ScheduledExecution (initImage base) env 0 call.cpu events out.cpu ∧
+    FramedInitSchedule (initImage base) env initFramedStep (initFramedAmbient env) 0 ⟨call.cpu, call.fpcr⟩ events out ∧
+    cost = events.length
   samePublic a b := SameHelperAddresses a.cpu b.cpu
 
 namespace poly1305_init
@@ -167,14 +218,14 @@ theorem equal : Stateless.Equal requirements := by
   refine initSpecification.equal ?_ ?_ (fun _ => ()) ?_
   · intro base call env
     obtain ⟨out, events, _, native, bound, result, allowed⟩ := scheduled_init call env
-    exact ⟨⟨out, call.fpcr⟩, events, ⟨native, rfl⟩, bound, ⟨result, rfl⟩, fun e he access ha =>
+    exact ⟨⟨out, call.fpcr⟩, events, ⟨native, native.initFramed call.fpcr⟩, bound, ⟨result, rfl⟩, fun e he access ha =>
       (List.mem_singleton.mp ha).symm ▸ allowed e he⟩
   · intro base a b envA envB same _
     obtain ⟨outA, obsA, serialA, actualA, _, _, _⟩ := scheduled_init a envA
     obtain ⟨outB, obsB, serialB, actualB, _, _, _⟩ := scheduled_init b envB
     rw [← init_public_trace serialA serialB same] at actualB
     exact ⟨⟨outA, a.fpcr⟩, ⟨outB, b.fpcr⟩, obsA, obsA.length,
-      ⟨actualA, rfl, rfl⟩, ⟨actualB, rfl, rfl⟩⟩
+      ⟨actualA, actualA.initFramed a.fpcr, rfl⟩, ⟨actualB, actualB.initFramed b.fpcr, rfl⟩⟩
   · intro base call env profile events out cost h
     exact ⟨h.1, h.2.1⟩
 

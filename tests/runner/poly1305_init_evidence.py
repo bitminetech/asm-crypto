@@ -15,6 +15,7 @@ PRODUCTION = (
     ("chacha20-poly1305-rfc.bin", 2), ("chacha20-poly1305-generated.bin", 1746),
     ("chacha20-poly1305-wycheproof.bin", 316),
 )
+FPCR_FRAME = "Crypto.Poly1305.ARM64.FramedInitSchedule.preservesFPCR"
 MUTATIONS = [
     "PASS rejected arm64 entry mutation", "PASS rejected x86_64 entry mutation",
     "PASS rejected riscv64 entry mutation", "PASS rejected riscv64 return-fetch-suffix mutation",
@@ -27,7 +28,7 @@ MODULES = (
 
 def checks():
     return {"native_and_production_profiles": list(PROFILES), "linked_mutations": MUTATIONS,
-            "direct_cases_per_profile": 324, "initial_state_patterns_per_case": 2}
+            "fpcr_frame_kernel_replay": FPCR_FRAME, "direct_cases_per_profile": 324, "initial_state_patterns_per_case": 2}
 
 
 def registration(root, claims):
@@ -49,6 +50,9 @@ def test_evidence(output, artifacts):
         raise ValueError("Poly1305 initializer artifacts differ from the linked build")
     if (output / "poly1305-init-mutations.log").read_text().splitlines() != MUTATIONS:
         raise ValueError("Poly1305 initializer mutations differ")
+    if (output / "poly1305-init-fpcr-kernel.log").read_text().splitlines() != [
+            "Replaying 1 audited declarations and their dependencies in a fresh kernel", f"KERNEL PASS {FPCR_FRAME}"]:
+        raise ValueError("Poly1305 physical FPCR framing replay differs")
     direct = (output / "poly1305-init-direct.log").read_text().splitlines()
     if direct != [f"{p}: 324 initialization cases, two initial state patterns, "
                   f"{8 if p.startswith('linux-x86_64') else 0} stack bytes" for p in PROFILES]:
@@ -87,6 +91,8 @@ def fresh(root, build, selected_statement, support, evidence):
         args = [item for isa, module in MODULES for item in ("--isa-module", isa, module)]
         subprocess.run([sys.executable, "-I", ROOT / "tests/runner/replay_audited_proofs.py",
                         "Proofs.Poly1305Init", audit, "--lean-thread-stack-kb", "400000", *args], cwd=root, check=True)
+        subprocess.run([*lean, "--run", ROOT / "tests/runner/lean/ReplayEqual.lean",
+                        "Proofs.Poly1305.ARM64InitEqual", FPCR_FRAME], cwd=root, check=True)
         mutations = subprocess.check_output([sys.executable, "-I",
             ROOT / "tests/runner/test_poly1305_init_linked_images.py",
             "--build", build.resolve(), "--source-root", root.resolve()], cwd=root, text=True)

@@ -30,7 +30,7 @@ private theorem literalLimb_eq (memory : Arm64.Memory) (key : BitVec 64) (i : Na
   rcases index with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> rfl
 
 namespace ARM64
-open Crypto.ARM64.Imported (ModeledCPUABI runDecoded)
+open Crypto.ARM64.Imported (BorrowEnvironment ModeledCPUABI runDecoded)
 
 example : Stateless.Equal poly1305_init.requirements := poly1305_init.equal
 
@@ -56,6 +56,19 @@ example {base} (c : InitInvocation base) (out : Crypto.ARM64.CallFrame.State)
   ⟨fun i bound => (r.1.limbs i bound).trans (literalLimb_eq _ _ i bound), r.1.ethlib, r.1.status, r.1.returns, r.1.abi.stack,
     r.1.abi.x18_to_x30 ⟨18, by decide⟩ (by decide), r.1.abi, r.1.abi.vectors, r.2,
     r.1.serialMemory, r.1.unchanged⟩
+
+example {base} (c : InitInvocation base) (env : c.Environment) trace (out : FramedState)
+    (run : initSpecification.scheduled c env trace out) :
+    FramedInitSchedule (initImage base) env initFramedStep (initFramedAmbient env) 0
+      ⟨c.cpu, c.fpcr⟩ trace out :=
+  run.2
+
+example {base scope} {env : BorrowEnvironment scope (fun _ => True)} {hardware ambient before trace out}
+    (run : FramedInitSchedule (initImage base) env hardware ambient 0 before trace out)
+    (scalarFrames : ∀ op s t, localInstruction op = true → hardware op s t → t.fpcr = s.fpcr)
+    (ambientFrames : ∀ n s, (ambient n s).fpcr = s.fpcr) :
+    out.fpcr = before.fpcr :=
+  run.preservesFPCR scalarFrames ambientFrames
 end ARM64
 
 namespace X86_64

@@ -16,6 +16,8 @@ python3 -I tests/runner/replay_audited_proofs.py Proofs.Poly1305Init "$output/po
   --isa-module ARM64 Proofs.Poly1305.ARM64InitEqual \
   --isa-module RISCV64 Proofs.Poly1305.RISCV64InitEqual \
   --isa-module X86_64 Proofs.Poly1305.X86InitEqual > "$output/poly1305-init-kernel.log" 2>&1
+lake env lean --tstack=400000 --run tests/runner/lean/ReplayEqual.lean Proofs.Poly1305.ARM64InitEqual \
+  Crypto.Poly1305.ARM64.FramedInitSchedule.preservesFPCR > "$output/poly1305-init-fpcr-kernel.log" 2>&1
 python3 -I tests/runner/check_poly1305_init_linked_images.py > "$output/poly1305-init-artifacts.json"
 python3 -I tests/runner/test_poly1305_init_linked_images.py > "$output/poly1305-init-mutations.log"
 tests/runner/check_poly1305_init_native.sh
