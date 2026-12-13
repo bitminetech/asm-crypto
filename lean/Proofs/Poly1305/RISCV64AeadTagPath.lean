@@ -147,7 +147,11 @@ structure VerifyTrace {base} (call : AeadInvocation base .openPacket) (events : 
         (aeadTagAddress call.cpu) (tagPayload call)) 0 16 ++ branch ∧
     FragmentTrace openTagStart (routineAddress base .openPacket + 0xb2#64) [] start ∧
     TerminalTrace openTagBranch.dropLast (scalar (.branch .ne 30#5 0#5 40#64) 4)
-      (routineAddress base .openPacket + 0xda#64) [] branch
+      (routineAddress base .openPacket + 0xda#64) [] branch ∧
+    ∃ entry : CPU, branch = observations openTagBranch entry ∧
+      entry.pc = routineAddress base .openPacket + 0xda#64 ∧
+      (execute openTagBranch entry).pc = routineAddress base .openPacket +
+        (if expectedTag call (sealedCiphertext call.text.bytes) = sealedTag call.text.bytes then 0xe0#64 else 0x104#64)
 
 set_option maxRecDepth 8192 in
 set_option maxHeartbeats 13000000 in
@@ -207,8 +211,9 @@ theorem aead_verify_tag {base s first ciphertext} (call : AeadInvocation base .o
   · intro r member
     exact ((tag_registered openTagBranch v (by decide) r member).trans (regs r member)).trans (held r member)
   · refine ⟨start, tail, ?_, FragmentTrace.of_replay headReplay ready.pc (by simp),
-      TerminalTrace.of_replay branchReplay comparePC (by simp)⟩
-    rw [tagTrace, startPC, stack, pointer]
-    rfl
+      TerminalTrace.of_replay branchReplay comparePC (by simp), v, branchReplay.observations_eq, comparePC, ?_⟩
+    · rw [tagTrace, startPC, stack, pointer]
+      rfl
+    · exact (ready.opening rfl) ▸ outPC
 
 end Crypto.Poly1305.RISCV64

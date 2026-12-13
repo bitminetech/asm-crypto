@@ -9,10 +9,10 @@ open Crypto.ARM64.Imported (allPerm_true_iff address_reconstruct cells_write8_ou
 open Crypto.HMACSHA256.RISCV64 (permitted_access_borrow)
 open Crypto.ChaCha20.RISCV64 (BlockReplay LinkedExecution)
 
-private noncomputable def scopeView (scope : BorrowScope) (s : CPU) : CPU :=
+noncomputable def scopeView (scope : BorrowScope) (s : CPU) : CPU :=
   s.write (blocksPermissionView scope s.mem)
 
-private theorem exactCell {scope : BorrowScope} {m : Arm64.Memory} {p : Addr} (owned : scope.exclusive p) :
+theorem exactCell {scope : BorrowScope} {m : Arm64.Memory} {p : Addr} (owned : scope.exclusive p) :
     (blocksPermissionView scope m).cells p = m.cells p :=
   (blocksView_grants scope m p).2.1 owned
 
@@ -309,7 +309,7 @@ structure EncryptInvocation (base : Word) where
 def EncryptInvocation.scope {base} (call : EncryptInvocation base) : BorrowScope :=
   aeadScope base .seal call.cpu call.text call.aad call.capacity
 
-private theorem view_encoded {scope : BorrowScope} {mem : Arm64.Memory} {p text}
+theorem view_encoded {scope : BorrowScope} {mem : Arm64.Memory} {p text}
     (h : EncodedByteList mem p text) : EncodedByteList (blocksPermissionView scope mem) p text :=
   ⟨by simpa using h.size, by simpa using h.offset, by simpa using h.count, fun i => by simpa using h.bytes i⟩
 

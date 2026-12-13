@@ -125,10 +125,14 @@ private theorem supplied_tag_read {base} (call : AeadInvocation base .openPacket
   change (call.text.bytes.size - 16) + (off + i) < call.text.bytes.size
   omega
 
-def VerifyTrace {base} (call : AeadInvocation base .openPacket) (events : List Event) : Prop :=
-  FragmentTrace verifyTag (routineAddress base .openPacket + 0x12b#64)
+structure VerifyTrace {base} (call : AeadInvocation base .openPacket) (events : List Event) : Prop where
+  fragment : FragmentTrace verifyTag (routineAddress base .openPacket + 0x12b#64)
     [readWord (aeadWorkspace call.cpu + 160#64), readWord (aeadTagAddress call.cpu), readWord (tagPayload call),
      readWord (aeadTagAddress call.cpu + 8#64), readWord (tagPayload call + 8#64)] events
+  branch : ∃ entry : Cpu, events = observations verifyTag entry ∧
+    entry.rip = routineAddress base .openPacket + 0x12b#64 ∧
+    (execute verifyTag entry).rip = routineAddress base .openPacket +
+      (if expectedTag call (sealedCiphertext call.text.bytes) = sealedTag call.text.bytes then 0x157#64 else 0x1a2#64)
 
 set_option maxRecDepth 8192 in
 set_option maxHeartbeats 12500000 in
@@ -185,7 +189,9 @@ theorem aead_verify_tag {base s first ciphertext} (call : AeadInvocation base .o
   · change messageAt (byteView out.mem) _ _ = _
     rw [show out.mem = s.mem from mem]
     exact ready.inputs.contents
-  · apply FragmentTrace.of_replay fragment ready.pc live
-    rw [verify_tag_accesses _ ready.inputs.live, ready.inputs.stack, localAddr, tagAddr]
+  · refine ⟨?_, s, fragment.observations_eq, ready.pc, ?_⟩
+    · apply FragmentTrace.of_replay fragment ready.pc live
+      rw [verify_tag_accesses _ ready.inputs.live, ready.inputs.stack, localAddr, tagAddr]
+    · exact (ready.opening rfl) ▸ outPC
 
 end Crypto.Poly1305.X86_64

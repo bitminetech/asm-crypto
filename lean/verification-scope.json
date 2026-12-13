@@ -2900,6 +2900,191 @@
     "checked_targets_evidence": "build/verification/checked-equal-chacha20-aead-encrypt.json",
     "expected_statement": "tests/runner/lean/ExpectedChaCha20AeadEncrypt.lean"
   },
+  "chacha20_aead_decrypt_equal": {
+    "proof_id": "equal",
+    "standard_sections": [
+      6,
+      8,
+      10
+    ],
+    "baseline": "Crypto.Baseline.Stateless.Equal",
+    "targets": {
+      "linux-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_chacha20_aead_decrypt"
+        ],
+        "statement_modules": {
+          "crypto_chacha20_aead_decrypt": "lean/Proofs/Poly1305/ARM64DecryptStandard.lean"
+        },
+        "theorems": {
+          "crypto_chacha20_aead_decrypt": "Crypto.AeadDecrypt.ARM64.chacha20_aead_decrypt.equal"
+        }
+      },
+      "linux-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_chacha20_aead_decrypt"
+        ],
+        "statement_modules": {
+          "crypto_chacha20_aead_decrypt": "lean/Proofs/Poly1305/X86DecryptStandard.lean"
+        },
+        "theorems": {
+          "crypto_chacha20_aead_decrypt": "Crypto.AeadDecrypt.X86_64.chacha20_aead_decrypt.equal"
+        }
+      },
+      "linux-riscv64": {
+        "abi": "RV64GC LP64D",
+        "entries": [
+          "crypto_chacha20_aead_decrypt"
+        ],
+        "statement_modules": {
+          "crypto_chacha20_aead_decrypt": "lean/Proofs/Poly1305/RISCV64DecryptStandard.lean"
+        },
+        "theorems": {
+          "crypto_chacha20_aead_decrypt": "Crypto.AeadDecrypt.RISCV64.chacha20_aead_decrypt.equal"
+        }
+      },
+      "windows-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_chacha20_aead_decrypt"
+        ],
+        "statement_modules": {
+          "crypto_chacha20_aead_decrypt": "lean/Proofs/Poly1305/ARM64DecryptStandard.lean"
+        },
+        "theorems": {
+          "crypto_chacha20_aead_decrypt": "Crypto.AeadDecrypt.ARM64.chacha20_aead_decrypt.equal"
+        }
+      },
+      "windows-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_chacha20_aead_decrypt"
+        ],
+        "statement_modules": {
+          "crypto_chacha20_aead_decrypt": "lean/Proofs/Poly1305/X86DecryptStandard.lean"
+        },
+        "theorems": {
+          "crypto_chacha20_aead_decrypt": "Crypto.AeadDecrypt.X86_64.chacha20_aead_decrypt.equal"
+        }
+      },
+      "macos-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_chacha20_aead_decrypt"
+        ],
+        "statement_modules": {
+          "crypto_chacha20_aead_decrypt": "lean/Proofs/Poly1305/ARM64DecryptStandard.lean"
+        },
+        "theorems": {
+          "crypto_chacha20_aead_decrypt": "Crypto.AeadDecrypt.ARM64.chacha20_aead_decrypt.equal"
+        }
+      },
+      "macos-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_chacha20_aead_decrypt"
+        ],
+        "statement_modules": {
+          "crypto_chacha20_aead_decrypt": "lean/Proofs/Poly1305/X86DecryptStandard.lean"
+        },
+        "theorems": {
+          "crypto_chacha20_aead_decrypt": "Crypto.AeadDecrypt.X86_64.chacha20_aead_decrypt.equal"
+        }
+      },
+      "linux-arm64-sha": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_chacha20_aead_decrypt"
+        ],
+        "statement_modules": {
+          "crypto_chacha20_aead_decrypt": "lean/Proofs/Poly1305/ARM64DecryptStandard.lean"
+        },
+        "theorems": {
+          "crypto_chacha20_aead_decrypt": "Crypto.AeadDecrypt.ARM64.chacha20_aead_decrypt.equal"
+        }
+      },
+      "linux-x86_64-sha": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_chacha20_aead_decrypt"
+        ],
+        "statement_modules": {
+          "crypto_chacha20_aead_decrypt": "lean/Proofs/Poly1305/X86DecryptStandard.lean"
+        },
+        "theorems": {
+          "crypto_chacha20_aead_decrypt": "Crypto.AeadDecrypt.X86_64.chacha20_aead_decrypt.equal"
+        }
+      },
+      "windows-arm64-sha": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_chacha20_aead_decrypt"
+        ],
+        "statement_modules": {
+          "crypto_chacha20_aead_decrypt": "lean/Proofs/Poly1305/ARM64DecryptStandard.lean"
+        },
+        "theorems": {
+          "crypto_chacha20_aead_decrypt": "Crypto.AeadDecrypt.ARM64.chacha20_aead_decrypt.equal"
+        }
+      },
+      "windows-x86_64-sha": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_chacha20_aead_decrypt"
+        ],
+        "statement_modules": {
+          "crypto_chacha20_aead_decrypt": "lean/Proofs/Poly1305/X86DecryptStandard.lean"
+        },
+        "theorems": {
+          "crypto_chacha20_aead_decrypt": "Crypto.AeadDecrypt.X86_64.chacha20_aead_decrypt.equal"
+        }
+      },
+      "macos-arm64-sha": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_chacha20_aead_decrypt"
+        ],
+        "statement_modules": {
+          "crypto_chacha20_aead_decrypt": "lean/Proofs/Poly1305/ARM64DecryptStandard.lean"
+        },
+        "theorems": {
+          "crypto_chacha20_aead_decrypt": "Crypto.AeadDecrypt.ARM64.chacha20_aead_decrypt.equal"
+        }
+      },
+      "macos-x86_64-sha": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_chacha20_aead_decrypt"
+        ],
+        "statement_modules": {
+          "crypto_chacha20_aead_decrypt": "lean/Proofs/Poly1305/X86DecryptStandard.lean"
+        },
+        "theorems": {
+          "crypto_chacha20_aead_decrypt": "Crypto.AeadDecrypt.X86_64.chacha20_aead_decrypt.equal"
+        }
+      }
+    },
+    "reference": {
+      "module": "lean/Reference/Poly1305.lean",
+      "entries": [
+        "EthLib.Cryptography.ChaCha20Poly1305.decrypt"
+      ],
+      "ethlib_commit": "784bccaf1632af158cbe8fd7c056137cfd6c47b8",
+      "upstream_file": "EthLib/Cryptography/ChaCha20Poly1305.lean"
+    },
+    "image": "lean/Models/Poly1305Image.lean",
+    "artifact": "Decryption, block, XOR, and the three Poly1305 leaves including the x86-64 literal and RV64 fetch suffixes.",
+    "artifact_check": "tests/runner/check_chacha20_aead_decrypt_linked_images.py",
+    "artifact_trust": "Archive directory and exact member binding, isolated relink and byte comparison in executable mappings.",
+    "runtime_binding": "The caller and scheduler supply the borrowed code and arguments, disjoint writable regions, and platform return state documented in the requirements.",
+    "expected_manifest_variable": "AEAD_DECRYPT_EXPECTED_MANIFEST_B64",
+    "expected_manifest_sha256_variable": "AEAD_DECRYPT_EXPECTED_MANIFEST_SHA256",
+    "trusted_default_branch_bootstrap": ".github/workflows/arm64-equal-pin.yml",
+    "checked_targets_evidence": "build/verification/checked-equal-chacha20-aead-decrypt.json",
+    "expected_statement": "tests/runner/lean/ExpectedChaCha20AeadDecrypt.lean"
+  },
   "chacha20_poly1305_equal": {
     "proof_id": "equal",
     "baseline": "Crypto.Baseline.Stateless.Equal",

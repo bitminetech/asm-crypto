@@ -24,6 +24,15 @@ def digest(data):
 
 
 class CommandLineTests(unittest.TestCase):
+    def test_aead_uses_separate_equal_receipts(self):
+        with patch.object(tick, "main", autospec=True) as write_tables:
+            tick.cli(["results", "build", "--aead-decrypt-equal-receipt", "decrypt.json",
+                      "--aead-encrypt-equal-receipt", "encrypt.json"])
+        self.assertEqual(write_tables.call_args.kwargs["aead_decrypt_receipt_path"], "decrypt.json")
+        self.assertEqual(write_tables.call_args.kwargs["aead_encrypt_receipt_path"], "encrypt.json")
+        with self.assertRaises(SystemExit), patch("sys.stderr"):
+            tick.cli(["results", "build", "--aead-equal-receipt", "legacy.json"])
+
     def test_bls_and_kzg_receipts_reach_their_named_parameters(self):
         with patch.object(tick, "main", autospec=True) as write_tables:
             tick.cli([
@@ -61,7 +70,7 @@ class Poly1305DependencyTests(unittest.TestCase):
             "poly1305_init": "crypto_poly1305_init",
             "poly1305_blocks": "crypto_poly1305_blocks",
             "poly1305_emit": "crypto_poly1305_emit",
-            "aead": "crypto_chacha20_aead_decrypt",
+            "aead_decrypt": "crypto_chacha20_aead_decrypt",
             "aead_encrypt": "crypto_chacha20_aead_encrypt",
         }
 
@@ -72,7 +81,7 @@ class Poly1305DependencyTests(unittest.TestCase):
             self.assertEqual(path, family)
             return {"linux-arm64": {functions[family]}}
 
-        for missing in (None, "aead", "aead_encrypt", "chacha_block", "chacha", "poly1305", *leaves):
+        for missing in (None, "aead_decrypt", "aead_encrypt", "chacha_block", "chacha", "poly1305", *leaves):
             with self.subTest(missing=missing), tempfile.TemporaryDirectory() as directory:
                 doc = Path(directory) / "test.md"
                 doc.write_text("## Results\n")
@@ -86,9 +95,9 @@ class Poly1305DependencyTests(unittest.TestCase):
                 expected = {family: {"linux-arm64": {function}} for family, function in functions.items()}
                 self.assertEqual(claims["poly1305_claims"], {} if missing in ("poly1305", *leaves) else expected["poly1305"])
                 self.assertEqual(claims["chacha_claims"], {} if missing in ("chacha", "chacha_block") else expected["chacha"])
-                self.assertEqual(claims["aead_claims"], expected["aead"] if missing in (None, "aead_encrypt") else {})
+                self.assertEqual(claims["aead_decrypt_claims"], expected["aead_decrypt"] if missing in (None, "aead_encrypt") else {})
                 self.assertEqual(claims["aead_encrypt_claims"],
-                                 expected["aead_encrypt"] if missing in (None, "aead") else {})
+                                 expected["aead_encrypt"] if missing in (None, "aead_decrypt") else {})
                 for leaf in leaves:
                     expected = {} if missing == leaf else {"linux-arm64": {functions[leaf]}}
                     self.assertEqual(claims[f"{leaf}_claims"], expected)

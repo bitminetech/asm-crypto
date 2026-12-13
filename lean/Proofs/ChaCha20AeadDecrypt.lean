@@ -1,0 +1,3 @@
+import Proofs.Poly1305.X86DecryptStandard
+import Proofs.Poly1305.ARM64DecryptStandard
+import Proofs.Poly1305.RISCV64DecryptStandard

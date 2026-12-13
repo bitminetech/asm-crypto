@@ -84,7 +84,7 @@ private noncomputable def AeadInvocation.proofView {base mode} (c : AeadInvocati
 
 private theorem AeadInvocation.view_public {base mode} (c : AeadInvocation base mode) :
     SameAeadPublic c c.proofView := by
-  refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, fun _ _ => ?_⟩
+  refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, fun _ _ _ => ?_⟩
   rfl
 
 theorem aead_scheduled {base mode} (call : AeadInvocation base mode) (env : call.Environment) :

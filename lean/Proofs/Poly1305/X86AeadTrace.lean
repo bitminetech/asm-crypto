@@ -9,23 +9,23 @@ open Crypto.X86_64 (Event)
 set_option maxHeartbeats 7000000
 set_option linter.constructorNameAsVariable false
 
-theorem SameAeadPublic.state {base mode a b} (same : @SameAeadPublic base mode a b) :
+theorem AeadPublic.state {base mode a b release} (same : @AeadPublic base mode a b release) :
     aeadStatePtr a.cpu = aeadStatePtr b.cpu := by rw [aeadStatePtr, aeadStatePtr, same.workspace]
 
-theorem SameAeadPublic.tag {base mode a b} (same : @SameAeadPublic base mode a b) :
+theorem AeadPublic.tag {base mode a b release} (same : @AeadPublic base mode a b release) :
     aeadTagAddress a.cpu = aeadTagAddress b.cpu := by rw [aeadTagAddress, aeadTagAddress, same.workspace]
 
-theorem SameAeadPublic.tagAddress {base mode a b} (same : @SameAeadPublic base mode a b) :
+theorem AeadPublic.tagAddress {base mode a b release} (same : @AeadPublic base mode a b release) :
     tagPayload a = tagPayload b := by rw [tagPayload, tagPayload, same.count, same.ciphertext]
 
-theorem GateTrace.public {base mode a b x y} (same : @SameAeadPublic base mode a b)
+theorem GateTrace.public {base mode a b x y release} (same : @AeadPublic base mode a b release)
     (left : GateTrace a x) (right : GateTrace b y) : x = y := by
   cases mode
   · exact SealGateTrace.public same left right
   · exact OpenGateTrace.public same left right
 
 set_option maxRecDepth 8192 in
-theorem InitializedTrace.public {base mode a b x y} (same : @SameAeadPublic base mode a b)
+theorem InitializedTrace.public {base mode a b x y release} (same : @AeadPublic base mode a b release)
     (left : InitializedTrace a x) (right : InitializedTrace b y) : x = y := by
   obtain ⟨ga, ka, ba, ia, la, ha, _, gateA, keyA, blockA, initA, leafA⟩ := left.parts
   obtain ⟨gb, kb, bb, ib, lb, hb, _, gateB, keyB, blockB, initB, leafB⟩ := right.parts
@@ -44,7 +44,7 @@ theorem InitializedTrace.cost {base mode} {call : AeadInvocation base mode} {eve
   have fixed : aeadBlockArgs.length + aeadInitArgs.length + initImage.code.length ≤ 400 := by decide +kernel
   omega
 
-theorem CiphertextSetupTrace.public {base mode a b x y} (same : @SameAeadPublic base mode a b)
+theorem CiphertextSetupTrace.public {base mode a b x y release} (same : @AeadPublic base mode a b release)
     (left : CiphertextSetupTrace a x) (right : CiphertextSetupTrace b y) : x = y := by
   cases mode
   · obtain ⟨argsA, runA, eqA, setupA, bodyA⟩ := left
@@ -67,7 +67,7 @@ theorem CiphertextSetupTrace.cost {base mode} {call : AeadInvocation base mode} 
   · have nil : events = [] := trace
     simp only [nil, List.length_nil, Nat.zero_le]
 
-theorem RecordTrace.public {base mode a b x y} (same : @SameAeadPublic base mode a b)
+theorem RecordTrace.public {base mode a b x y release} (same : @AeadPublic base mode a b release)
     (left : RecordTrace a x) (right : RecordTrace b y) : x = y := by
   have dataEq : recordTraceData a = recordTraceData b := by
     cases mode <;> simp only [recordTraceData, same.workspace, same.text]
@@ -75,7 +75,7 @@ theorem RecordTrace.public {base mode a b x y} (same : @SameAeadPublic base mode
   rw [dataEq] at left
   exact left.public right (record_checked mode)
 
-theorem AuthStartTrace.public {base mode a b x y} (same : @SameAeadPublic base mode a b)
+theorem AuthStartTrace.public {base mode a b x y release} (same : @AeadPublic base mode a b release)
     (left : AuthStartTrace a x) (right : AuthStartTrace b y) : x = y := by
   obtain ⟨_, _, _, eqA, initialA, dataA, recordA⟩ := left.parts
   obtain ⟨_, _, _, eqB, initialB, dataB, recordB⟩ := right.parts
@@ -91,22 +91,22 @@ theorem AuthStartTrace.cost {base mode} {call : AeadInvocation base mode} {event
   rw [eq, List.length_append, List.length_append, FragmentTrace.cost record]
   omega
 
-private theorem absorb_data {base mode a b} (same : @SameAeadPublic base mode a b) (part : AbsorbPart) :
+private theorem absorb_data {base mode a b release} (same : @AeadPublic base mode a b release) (part : AbsorbPart) :
     absorbTraceData a part = absorbTraceData b part := by
   cases part <;> simp only [absorbTraceData, same.workspace, same.associated]
 
-private theorem absorb_source {base mode a b} (same : @SameAeadPublic base mode a b) (part : AbsorbPart) :
+private theorem absorb_source {base mode a b release} (same : @AeadPublic base mode a b release) (part : AbsorbPart) :
     absorbTraceSource a part = absorbTraceSource b part := by
   cases part
   · simp only [absorbTraceSource, aadAddress, aeadPayload, same.associated, same.aadOffset]
   · exact same.ciphertext
   · simp only [absorbTraceSource, lengthsAddress, same.workspace]
 
-private theorem absorb_size {base mode a b} (same : @SameAeadPublic base mode a b) (part : AbsorbPart) :
+private theorem absorb_size {base mode a b release} (same : @AeadPublic base mode a b release) (part : AbsorbPart) :
     absorbTraceSize a part = absorbTraceSize b part := by
   cases part <;> simp only [absorbTraceSize, same.count, same.aadCount]
 
-theorem AbsorbTrace.public {base mode a b x y u v} (same : @SameAeadPublic base mode a b)
+theorem AbsorbTrace.public {base mode a b x y u v release} (same : @AeadPublic base mode a b release)
     {part : AbsorbPart} (left : AbsorbTrace a part x y) (right : AbsorbTrace b part u v) : x = u ∧ y = v := by
   have args := left.arguments
   have body := left.call
@@ -114,7 +114,7 @@ theorem AbsorbTrace.public {base mode a b x y u v} (same : @SameAeadPublic base 
   rw [same.workspace, same.state, absorb_source same part, absorb_size same part] at body
   exact ⟨args.public right.arguments (absorb_fragment mode part), body.public right.call⟩
 
-theorem AuthenticationTrace.public {base mode a b x y u v} (same : @SameAeadPublic base mode a b)
+theorem AuthenticationTrace.public {base mode a b x y u v release} (same : @AeadPublic base mode a b release)
     (left : AuthenticationTrace a x y) (right : AuthenticationTrace b u v) (before : x = u) : y = v := by
   obtain ⟨_, _, _, _, _, _, l, la, lc, ll⟩ := left.parts
   obtain ⟨_, _, _, _, _, _, r, ra, rc, rl⟩ := right.parts
@@ -140,7 +140,7 @@ theorem AuthenticationTrace.cost {base mode} {call : AeadInvocation base mode} {
   omega
 
 set_option maxRecDepth 8192 in
-theorem AeadTagTrace.public {base mode a b x y} (same : @SameAeadPublic base mode a b)
+theorem AeadTagTrace.public {base mode a b x y release} (same : @AeadPublic base mode a b release)
     (left : AeadTagTrace a x) (right : AeadTagTrace b y) : x = y := by
   obtain ⟨_, _, _, _, eqA, startA, authA, argsA, leafA⟩ := left.parts
   obtain ⟨_, _, _, _, eqB, startB, authB, argsB, leafB⟩ := right.parts
@@ -158,18 +158,18 @@ theorem AeadTagTrace.cost {base mode} {call : AeadInvocation base mode} {events}
   rw [eq, List.length_append, List.length_append, args.cost, emit.cost]
   omega
 
-theorem VerifyTrace.public {base a b x y} (same : @SameAeadPublic base .openPacket a b)
+theorem VerifyTrace.public {base a b x y release} (same : @AeadPublic base .openPacket a b release)
     (left : VerifyTrace a x) (right : VerifyTrace b y) : x = y := by
-  unfold VerifyTrace at left right
-  rw [same.workspace, same.tag, same.tagAddress] at left
-  exact left.public right (show checkFragment decryptInstructions 0x12b verifyTag = true by decide +kernel)
+  have fragment := left.fragment
+  rw [same.workspace, same.tag, same.tagAddress] at fragment
+  exact fragment.public right.fragment (show checkFragment decryptInstructions 0x12b verifyTag = true by decide +kernel)
 
 theorem VerifyTrace.cost {base} {call : AeadInvocation base .openPacket} {events}
     (trace : VerifyTrace call events) : events.length ≤ 40 := by
-  rw [FragmentTrace.cost trace]
+  rw [FragmentTrace.cost trace.fragment]
   decide +kernel
 
-theorem SealFinishTrace.public {base a b x y} (same : @SameAeadPublic base .seal a b)
+theorem SealFinishTrace.public {base a b x y release} (same : @AeadPublic base .seal a b release)
     (left : SealFinishTrace a x) (right : SealFinishTrace b y) : x = y := by
   unfold SealFinishTrace at left right
   dsimp only at left right
@@ -181,7 +181,7 @@ theorem SealFinishTrace.cost {base} {call : AeadInvocation base .seal} {events}
   rw [FragmentTrace.cost trace]
   decide +kernel
 
-theorem OpenOutputTrace.public {base a b x y} (same : @SameAeadPublic base .openPacket a b)
+theorem OpenOutputTrace.public {base a b x y release} (same : @AeadPublic base .openPacket a b release)
     (left : OpenOutputTrace a x) (right : OpenOutputTrace b y) : x = y := by
   unfold OpenOutputTrace at left right
   dsimp only at left right
@@ -193,7 +193,7 @@ theorem OpenFinishTrace.public {base a b x y} (same : @SameAeadPublic base .open
     (left : OpenFinishTrace a x) (right : OpenFinishTrace b y) : x = y := by
   obtain ⟨vA, argA, cipherA, headerA, eqA, verifyA, tailA⟩ := left.parts
   obtain ⟨vB, argB, cipherB, headerB, eqB, verifyB, tailB⟩ := right.parts
-  have route : opensAuthenticated a ↔ opensAuthenticated b := same.authenticates rfl gate
+  have route : opensAuthenticated a ↔ opensAuthenticated b := same.authenticates rfl rfl gate
   rw [eqA, eqB, verifyA.public same verifyB]
   by_cases authentic : opensAuthenticated a
   · obtain ⟨setupA, xorA, endA⟩ := if_pos authentic ▸ tailA
@@ -250,6 +250,36 @@ theorem AeadTrace.public {base mode a b x y} (same : @SameAeadPublic base mode a
   obtain ⟨_, _, eqA, headA, _, tailA⟩ := left.parts
   obtain ⟨_, _, eqB, headB, _, tailB⟩ := right.parts
   rw [eqA, eqB, headA.public same headB, tailA.public same tailB]
+
+
+/-- Both first-return traces have the same complete tag-comparison prefix.
+The first observation after this prefix may reveal the authentication decision. -/
+theorem AeadTrace.openPrefix {base} {a b : AeadInvocation base .openPacket} {x y}
+    (same : SameAeadLayout a b)
+    (gate : aeadGate .openPacket a.text.bytes.size a.capacity = none)
+    (left : AeadTrace a x) (right : AeadTrace b y) :
+    ∃ tagged verified afterLeft afterRight,
+      AeadTagTrace a tagged ∧ AeadTagTrace b tagged ∧
+      VerifyTrace a verified ∧ VerifyTrace b verified ∧
+      x = (tagged ++ verified) ++ afterLeft ∧ y = (tagged ++ verified) ++ afterRight := by
+  obtain ⟨_, retA, eqA, exitA, _, _⟩ := left.parts
+  obtain ⟨_, retB, eqB, exitB, _, _⟩ := right.parts
+  have pathA := exitA.path
+  have pathB := exitB.path
+  rw [gate] at pathA
+  rw [← same.gate, gate] at pathB
+  obtain ⟨tagA, finishA, appendA, tagsA, lastA⟩ := pathA
+  obtain ⟨tagB, finishB, appendB, tagsB, lastB⟩ := pathB
+  obtain ⟨verifyA, argsA, cipherA, headerA, lastEqA, checksA, _⟩ := lastA.parts
+  obtain ⟨verifyB, argsB, cipherB, headerB, lastEqB, checksB, _⟩ := lastB.parts
+  have tagsEqual := tagsA.public same tagsB
+  have checksEqual := checksA.public same checksB
+  subst tagB
+  subst verifyB
+  refine ⟨tagA, verifyA, argsA ++ cipherA ++ headerA ++ retA, argsB ++ cipherB ++ headerB ++ retB,
+    tagsA, tagsB, checksA, checksB, ?_, ?_⟩
+  · simp only [eqA, appendA, lastEqA, List.append_assoc]
+  · simp only [eqB, appendB, lastEqB, List.append_assoc]
 
 def aeadStepBound {base mode} (call : AeadInvocation base mode) : Nat :=
   6200 + 160 * call.aad.bytes.size + 160 * cipherCount call + 2000 * ((cipherCount call + 63) / 64)

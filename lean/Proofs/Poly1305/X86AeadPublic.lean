@@ -8,7 +8,7 @@ open Crypto.HMACSHA256.X86_64 (saveSlots)
 
 /-- Addresses and byte-list metadata are public. A valid opening discloses
 the comparison result that determines whether plaintext is written. -/
-structure SameAeadPublic {base mode} (a b : AeadInvocation base mode) : Prop where
+structure AeadPublic {base mode} (a b : AeadInvocation base mode) (release : Bool) : Prop where
   stack : a.cpu.regs.get .rsp = b.cpu.regs.get .rsp
   link : a.cpu.mem.readSize .q (a.cpu.regs.get .rsp) = b.cpu.mem.readSize .q (b.cpu.regs.get .rsp)
   key : (aeadKey a.cpu).base = (aeadKey b.cpu).base
@@ -21,44 +21,48 @@ structure SameAeadPublic {base mode} (a b : AeadInvocation base mode) : Prop whe
   textCount : a.text.bytes.size = b.text.bytes.size
   aadCount : a.aad.bytes.size = b.aad.bytes.size
   capacity : a.capacity = b.capacity
-  authenticates : mode = .openPacket → aeadGate mode a.text.bytes.size a.capacity = none →
+  authenticates : release = true → mode = .openPacket → aeadGate mode a.text.bytes.size a.capacity = none →
     (expectedTag a (sealedCiphertext a.text.bytes) = sealedTag a.text.bytes ↔
       expectedTag b (sealedCiphertext b.text.bytes) = sealedTag b.text.bytes)
 
-theorem SameAeadPublic.workspace {base mode a b} (h : @SameAeadPublic base mode a b) :
+abbrev SameAeadPublic {base mode} (a b : AeadInvocation base mode) := AeadPublic a b true
+
+abbrev SameAeadLayout {base mode} (a b : AeadInvocation base mode) := AeadPublic a b false
+
+theorem AeadPublic.workspace {base mode a b release} (h : @AeadPublic base mode a b release) :
     aeadWorkspace a.cpu = aeadWorkspace b.cpu := by
   simp only [aeadWorkspace, callerStack, h.stack]
 
-theorem SameAeadPublic.count {base mode a b} (h : @SameAeadPublic base mode a b) :
+theorem AeadPublic.count {base mode a b release} (h : @AeadPublic base mode a b release) :
     cipherCount a = cipherCount b := by
   cases mode <;> simp only [cipherCount, AeadMode.ciphertextSize, h.textCount]
 
-theorem SameAeadPublic.source {base mode a b} (h : @SameAeadPublic base mode a b) :
+theorem AeadPublic.source {base mode a b release} (h : @AeadPublic base mode a b release) :
     sourceAddr a = sourceAddr b := by
   simp only [sourceAddr, aeadPayload, h.text, h.textOffset]
 
-theorem SameAeadPublic.target {base mode a b} (h : @SameAeadPublic base mode a b) :
+theorem AeadPublic.target {base mode a b release} (h : @AeadPublic base mode a b release) :
     targetAddr a = targetAddr b := by
   simp only [targetAddr, h.output]
 
-theorem SameAeadPublic.ciphertext {base mode a b} (h : @SameAeadPublic base mode a b) :
+theorem AeadPublic.ciphertext {base mode a b release} (h : @AeadPublic base mode a b release) :
     ciphertextAddress a = ciphertextAddress b := by
   cases mode
   · exact h.target
   · exact h.source
 
-theorem SameAeadPublic.gate {base mode a b} (h : @SameAeadPublic base mode a b) :
+theorem AeadPublic.gate {base mode a b release} (h : @AeadPublic base mode a b release) :
     aeadGate mode a.text.bytes.size a.capacity = aeadGate mode b.text.bytes.size b.capacity := by
   rw [h.textCount, h.capacity]
 
-theorem EntryTrace.public {base mode a b left right} (h : @SameAeadPublic base mode a b)
+theorem EntryTrace.public {base mode a b left right release} (h : @AeadPublic base mode a b release)
     (l : EntryTrace a left) (r : EntryTrace b right) : left = right := by
   change FragmentTrace _ _ (pushData saveSlots (a.cpu.regs.get .rsp)) _ at l
   rw [h.stack] at l
   exact l.public r (aead_entry_checked mode)
 
 set_option maxRecDepth 8192 in
-theorem SealGateTrace.public {base a b left right} (h : @SameAeadPublic base .seal a b)
+theorem SealGateTrace.public {base a b left right release} (h : @AeadPublic base .seal a b release)
     (l : SealGateTrace a left) (r : SealGateTrace b right) : left = right := by
   obtain ⟨entryA, capA, cmpA, eqA, prologueA, roomA, endA⟩ := l.parts
   obtain ⟨entryB, capB, cmpB, eqB, prologueB, roomB, endB⟩ := r.parts
@@ -75,7 +79,7 @@ theorem SealGateTrace.public {base a b left right} (h : @SameAeadPublic base .se
   rw [eqA, eqB, prologueA.public h prologueB, roomA.public roomB gates_checked.1, ending]
 
 set_option maxRecDepth 8192 in
-theorem OpenGateTrace.public {base a b left right} (h : @SameAeadPublic base .openPacket a b)
+theorem OpenGateTrace.public {base a b left right release} (h : @AeadPublic base .openPacket a b release)
     (l : OpenGateTrace a left) (r : OpenGateTrace b right) : left = right := by
   obtain ⟨entryA, countA, capA, cmpA, eqA, prologueA, sizeA, endA⟩ := l.parts
   obtain ⟨entryB, countB, capB, cmpB, eqB, prologueB, sizeB, endB⟩ := r.parts

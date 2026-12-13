@@ -60,7 +60,7 @@ theorem FramedAeadSchedule.preservesFPCR {base : Word} {scope : BorrowScope}
     rw [effect]
   | append _ _ first last => exact last.trans first
 
-private theorem AeadSchedule.framed {base : Word} {scope : BorrowScope}
+theorem AeadSchedule.framed {base : Word} {scope : BorrowScope}
     {env : BorrowEnvironment scope (fun _ => True)} {tick before obs out}
     (run : AeadSchedule base env tick before obs out) (fpcr : BitVec 32) :
     FramedAeadSchedule base env tick ⟨before, fpcr⟩ obs ⟨out, fpcr⟩ := by
