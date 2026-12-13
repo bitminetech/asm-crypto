@@ -5,6 +5,7 @@ import Proofs.HMACSHA256.X86AcceleratedKeyEqual
 import Proofs.HMACSHA256.X86ScalarKeyEqual
 import Proofs.HMACSHA256.X86KeyFullSerial
 import Proofs.HMACSHA256.RISCV64KeyEqual
+import Proofs.SHA256.AllEqual
 
 namespace Crypto.HMACKey
 

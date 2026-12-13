@@ -1124,7 +1124,26 @@
         "stack_bytes": 208
       }
     },
-    "callee": "crypto_sha256 in the same linked profile",
+    "callee": {
+      "function": "crypto_sha256",
+      "module": "Proofs.SHA256.AllEqual",
+      "expected_statement": "tests/runner/lean/ExpectedSHA256.lean",
+      "profiles": {
+        "linux-arm64": "Crypto.ARM64.sha256.equal",
+        "linux-arm64-sha": "Crypto.SHA256.arm64_sha_equal",
+        "windows-arm64": "Crypto.ARM64.sha256.equal",
+        "windows-arm64-sha": "Crypto.SHA256.arm64_sha_equal",
+        "macos-arm64": "Crypto.ARM64.sha256.equal",
+        "macos-arm64-sha": "Crypto.SHA256.arm64_sha_equal",
+        "linux-x86_64": "Crypto.X86_64.sha256.equal",
+        "linux-x86_64-sha": "Crypto.SHA256.x86_64_sha_equal",
+        "windows-x86_64": "Crypto.X86_64.sha256.equal",
+        "windows-x86_64-sha": "Crypto.SHA256.x86_64_sha_equal",
+        "macos-x86_64": "Crypto.X86_64.sha256.equal",
+        "macos-x86_64-sha": "Crypto.SHA256.x86_64_sha_equal",
+        "linux-riscv64": "Crypto.SHA256.riscv64_equal"
+      }
+    },
     "sail_placement": {
       "board": "lean/Models/RISCV64SailBoard.lean",
       "contract": "lean/Proofs/HMACSHA256/RISCV64KeySailPlacement.lean",

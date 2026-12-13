@@ -17,6 +17,7 @@ sys.path.insert(0, str(RUNNER))
 from check_hmac_key_linked_images import check
 from check_lean_dependencies import check as check_dependencies
 from proof_replay_inputs import digest, source_identity
+import sha256_equal
 
 MODULE = "Proofs.HMACSHA256.KeyAllEqual"
 EXPECTED = "tests/runner/lean/ExpectedHMACKey.lean"
@@ -58,6 +59,8 @@ LOGS = ("hmac-key-native.log", "hmac-key-production.log")
 MUTATIONS = 40
 INPUTS = (
     EXPECTED,
+    sha256_equal.EXPECTED,
+    "tests/runner/sha256_equal.py",
     "tests/runner/hmac_key_equal.py",
     "tests/runner/check_hmac_key_linked_images.py",
     "tests/runner/check_sha256_linked_images.py",
@@ -98,7 +101,12 @@ def registration():
             "upstream_file": "EthLib/Cryptography/Hash/Hmac.lean",
         },
         "profiles": PROFILES,
-        "callee": "crypto_sha256 in the same linked profile",
+        "callee": {
+            "function": sha256_equal.FUNCTION,
+            "module": sha256_equal.MODULE,
+            "expected_statement": sha256_equal.EXPECTED,
+            "profiles": {name: profile["theorem"] for name, profile in sha256_equal.PROFILES.items()},
+        },
         "sail_placement": {
             "board": "lean/Models/RISCV64SailBoard.lean",
             "contract": "lean/Proofs/HMACSHA256/RISCV64KeySailPlacement.lean",
@@ -114,13 +122,17 @@ def encode(value):
 
 
 def manifest(root):
-    spec = json.loads((root / SCOPE).read_bytes())["hmac_key_equal"]
+    all_specs = json.loads((root / SCOPE).read_bytes())
+    spec = all_specs["hmac_key_equal"]
+    if all_specs["sha256_equal"] != sha256_equal.registration():
+        raise ValueError("same-profile SHA-256 registration differs")
     if spec != registration():
         raise ValueError("HMAC key registration differs")
     return {
         "schema": 1,
         **spec,
         "expected_statement_sha256": digest((root / EXPECTED).read_bytes()),
+        "callee_expected_statement_sha256": digest((root / sha256_equal.EXPECTED).read_bytes()),
         "source_closure_sha256": source_identity(root, (MODULE,), INPUTS),
     }
 
@@ -142,19 +154,21 @@ def replay(root):
     check_dependencies(root)
     run(root, ["lake", "build", f"+{MODULE}:olean"])
     lean = ["lake", "env", "lean", "--trust=0", "--tstack=400000"]
-    with TemporaryDirectory(prefix="hmac-key-expected-") as scratch:
-        query = Path(scratch) / "ExpectedHMACKey.lean"
-        query.write_bytes((root / EXPECTED).read_bytes() +
-                          "".join(f"\n#print axioms {name}\n" for name in AUDIT).encode())
-        output = run(root, [*lean, str(query)])
-    audit = re.findall(r"'([^']+)' depends on axioms: \[([^\]]*)\]", output)
     permitted = {"propext", "Classical.choice", "Quot.sound"}
-    if {name for name, _ in audit} != set(AUDIT) or any(
-            set(filter(None, re.split(r",\s*", axioms))) - permitted for _, axioms in audit):
-        raise ValueError("HMAC key axiom audit failed")
-    log = run(root, [*lean, "--run", str(RUNNER / "lean/ReplayEqual.lean"), MODULE, *AUDIT])
-    if set(re.findall(r"^KERNEL PASS (.+)$", log, re.M)) != set(AUDIT):
-        raise ValueError("HMAC key fresh kernel replay is incomplete")
+    with TemporaryDirectory(prefix="hmac-key-expected-") as scratch:
+        for expected, declarations in ((EXPECTED, AUDIT), (sha256_equal.EXPECTED, sha256_equal.AUDIT)):
+            query = Path(scratch) / Path(expected).name
+            query.write_bytes((root / expected).read_bytes() +
+                              "".join(f"\n#print axioms {name}\n" for name in declarations).encode())
+            output = run(root, [*lean, str(query)])
+            audit = re.findall(r"'([^']+)' depends on axioms: \[([^\]]*)\]", output)
+            if {name for name, _ in audit} != set(declarations) or any(
+                    set(filter(None, re.split(r",\s*", axioms))) - permitted for _, axioms in audit):
+                raise ValueError(f"{expected} axiom audit failed")
+    declarations = [*AUDIT, *sha256_equal.AUDIT]
+    log = run(root, [*lean, "--run", str(RUNNER / "lean/ReplayEqual.lean"), MODULE, *declarations])
+    if set(re.findall(r"^KERNEL PASS (.+)$", log, re.M)) != set(declarations):
+        raise ValueError("HMAC key or same-profile SHA-256 fresh kernel replay is incomplete")
 
 
 def linked(root, build):
@@ -223,6 +237,8 @@ def receipt(root, build, pin, logs, artifacts=None):
         "expected_statement_sha256": m["expected_statement_sha256"],
         "source_closure_sha256": m["source_closure_sha256"],
         "fresh_kernel": AUDIT,
+        "callee_fresh_kernel": sha256_equal.AUDIT,
+        "callee_expected_statement_sha256": m["callee_expected_statement_sha256"],
         "linked_mutations": MUTATIONS,
         "vector_sha256": {name: sha for name, (_, sha) in VECTORS.items()},
         "native_log_sha256": logs,

@@ -121,12 +121,13 @@ crypto_hmac_key(key, k0) -> status
 
 ### Caller must
 
-- Grant read access to the complete extent of a valid `ByteList` at `key` with a count less than 2^61.
+- Supply a valid `ByteList` at `key` with a count less than 2^61. Its declared size must fit the independently accessible extent. Grant read access to that entire extent.
 - Grant write access to the entire 64-byte output at `k0` and read and write access to the stack frame below the incoming stack pointer.
-- Keep the output and writable stack disjoint from one another, the key extent, and linked code and constants.
-- Supply the stack alignment, return address and runtime state required by the core ABI. On x86-64 the return address at the incoming `rsp` must also be readable and the direction flag must be clear.
+- Keep the output and writable stack disjoint from one another, the accessible key extent, and linked code and constants. Load the helper and SHA-256 at the linked profile's recorded relative placement and alignment. Grant execute access to the helper and read and execute access to the linked SHA-256 image, including its literals.
+- Supply the stack alignment, return address and runtime state required by the core ABI. On x86-64 the return slot at the incoming `rsp` must be canonical, readable, and disjoint from the output. The slot must hold a canonical return address and the direction flag must be clear.
 - Keep the borrowed input bytes and the call's return address, code and constants stable until return.
 - Keep exclusive ownership of the output and stack used by the call until return.
+- Use only public values to choose the buffers, layout, and invocation timing. Prepare and use K0 without leaking its bytes through caller branches, addresses, timing, or disclosures.
 - The key, output, stack, and code addresses and return address are public. The ByteList extent and its size, offset, and count words are public. The payload, incoming and outgoing output bytes, and stack bytes are secret.
 
 ### Function does
@@ -191,7 +192,7 @@ The core ABI register assignments are the same across Linux, Windows and macOS. 
 
 ### Proofs
 
-- The independently pinned `equal` claim covers the baseline and SHA-extension x86-64 and ARM64 images on Linux, Windows, and macOS, and the baseline Sail RV64 image on Linux. Each long-key case uses the checked SHA-256 callee from the same linked image. The proof covers the literal return status, all output bytes, the ABI and memory frame, and equal instruction and address traces under independent permitted schedules. [Expected Lean statement](../../tests/runner/lean/ExpectedHMACKey.lean) · [Proof entry points](../../lean/Proofs/HMACSHA256/KeyAllEqual.lean)
+- The independently pinned `equal` claim covers the baseline and SHA-extension x86-64 and ARM64 images on Linux, Windows, and macOS, and the baseline Sail RV64 image on Linux. Each long-key case uses the SHA-256 callee from the same linked image. The check binds both images and freshly replays the SHA-256 profile claims against their independent typed statement alongside the HMAC key claims. The proof covers the literal return status, all output bytes, the ABI and memory frame, and equal instruction and address traces under independent permitted schedules. [Expected Lean statement](../../tests/runner/lean/ExpectedHMACKey.lean) · [Proof entry points](../../lean/Proofs/HMACSHA256/KeyAllEqual.lean)
 
 ## Function `crypto_hmac_finish`
 

@@ -407,6 +407,39 @@ class HmacReceiptTests(unittest.TestCase):
             self.assertIn("| RISC-V |  |  |  |  |", table)
 
 
+class HmacKeyReceiptTests(unittest.TestCase):
+    def test_rejects_wrong_pin_incomplete_profiles_and_mismatched_sha(self):
+        import hmac_key_equal as key
+
+        root = Path("/candidate")
+        build = root / "build"
+        identity = {
+            "expected_statement_sha256": "1" * 64,
+            "source_closure_sha256": "2" * 64,
+            "callee_expected_statement_sha256": "3" * 64,
+        }
+        logs = {name: "4" * 64 for name in key.LOGS}
+        linked = {
+            profile: {"routines": {"crypto_hmac_key": {"call_target": 16}, "crypto_sha256": {"entry_address": 16}}}
+            for profile in key.PROFILES
+        }
+        with (patch.object(key, "manifest", return_value=identity),
+              patch.object(key, "check", return_value=linked),
+              patch.object(key.subprocess, "check_output", return_value="5" * 40)):
+            valid = key.receipt(root, build, key.digest(key.encode(identity)), logs)
+            key.validate_receipt(root, build, valid)
+
+            wrong_pin = {**valid, "expected_manifest_sha256": "0" * 64}
+            incomplete = copy.deepcopy(valid)
+            del incomplete["artifacts"]["windows-arm64-sha"]
+            wrong_sha = copy.deepcopy(valid)
+            wrong_sha["artifacts"]["macos-x86_64-sha"]["routines"]["crypto_sha256"]["entry_address"] = 32
+            missing_callee_replay = {**valid, "callee_fresh_kernel": []}
+            for receipt in (wrong_pin, incomplete, wrong_sha, missing_callee_replay):
+                with self.assertRaises(ValueError):
+                    key.validate_receipt(root, build, receipt)
+
+
 class HkdfReceiptTests(unittest.TestCase):
     def test_requires_hkdf_receipt_and_linux_vector_pass(self):
         from hmac_equal import HKDF, receipt_fields
