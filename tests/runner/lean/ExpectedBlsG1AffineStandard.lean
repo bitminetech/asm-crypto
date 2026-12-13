@@ -8,6 +8,18 @@ open Crypto.BlsG1Neg (Point)
 open Crypto.BlsFp6Mul (fromFp toFp)
 open EthLib.Base.ByteOrder (ofLE toLE)
 open EthLib.Cryptography.Bls (Fp G1)
+open Crypto.BlsFpNeg (Words ofLE_words)
+open Crypto.Kzg.FrPow.ARM64 (FramedSchedule modelStep modelEnvironment)
+
+private theorem bytes_of_value (w : Words) (n : Nat) (value : w.value = n) :
+    w.bytes = toLE 48 n := by
+  rw [← value, ← ofLE_words, EthLib.Base.ByteOrder.toLE_ofLE]
+
+private theorem coordinate_bytes (x y : Words) (p : Point)
+    (value : (x.value, y.value) = reference p) :
+    (x.bytes, y.bytes) = (toLE 48 (reference p).1, toLE 48 (reference p).2) :=
+  congrArg₂ Prod.mk (bytes_of_value _ _ (congrArg Prod.fst value))
+    (bytes_of_value _ _ (congrArg Prod.snd value))
 
 example (p : Point) :
     reference p =
@@ -45,6 +57,8 @@ example {base} (c : Invocation base) (env : Environment c)
     (trace : List Crypto.ARM64.Imported.InstructionObservation) (out : Arm64.State)
     (run : specification.scheduled c env trace out) :
     Crypto.ARM64.Linked.LinkedSchedule (imageAt base) env 0 c.cpu trace out ∧
+    (∀ fpcr, FramedSchedule (imageAt base) env modelStep (modelEnvironment env) 0
+      ⟨c.cpu, fpcr⟩ trace ⟨out, fpcr⟩) ∧
     ∃ serial, Crypto.ARM64.Linked.LinkedExecution (imageAt base) c.cpu trace serial ∧
       ∀ p, ¬(scope base c.cpu).exclusive p → serial.mem.cells p = c.cpu.mem.cells p := run
 
@@ -56,6 +70,17 @@ example {base} (c : Invocation base) (out : Arm64.State) (h : Result c out) :
       out.mem.cells p = c.cpu.mem.cells p) :=
   ⟨h.value, h.status, h.returns, h.live, h.abi,
     fun p held outside => h.frame p held (fun x => outside (.inr x)) (fun x => outside (.inl x))⟩
+
+example {base} (c : Invocation base) (out : Arm64.State) (result : Result c out) :
+    out.readReg64 .x18 = c.cpu.readReg64 .x18 :=
+  result.abi.x18_to_x30 ⟨18, by decide⟩ (by decide)
+
+example {base} (c : Invocation base) (out) (result : Result c out) :
+    ((Crypto.BlsFpNeg.ARM64.readWords out.mem ((Operand.output 0).address (ARM64.layout c.cpu))).bytes,
+      (Crypto.BlsFpNeg.ARM64.readWords out.mem ((Operand.output 1).address (ARM64.layout c.cpu))).bytes) =
+      let affine := reference (inputPoint c.cpu)
+      (toLE 48 affine.1, toLE 48 affine.2) :=
+  coordinate_bytes _ _ _ result.value
 
 end Crypto.BlsG1Affine.ARM64.Ambient
 
@@ -86,6 +111,13 @@ example {base} (c : Caller base) (out : CPU) (h : Result c out) :
       out.mem.cells p = c.cpu.mem.cells p) :=
   ⟨h.value, h.status, h.returns, h.stack, h.link, h.regs, h.frame⟩
 
+example {base} (c : Caller base) (out) (result : Result c out) :
+    ((Crypto.BlsFpMul.RISCV64.readLimbs out.mem ((Operand.output 0).address (layout c.cpu))).bytes,
+      (Crypto.BlsFpMul.RISCV64.readLimbs out.mem ((Operand.output 1).address (layout c.cpu))).bytes) =
+      let affine := reference (inputPoint c.cpu)
+      (toLE 48 affine.1, toLE 48 affine.2) :=
+  coordinate_bytes _ _ _ result.value
+
 end Crypto.BlsG1Affine.RISCV64.Ambient
 
 namespace Crypto.BlsG1Affine.X86_64
@@ -108,8 +140,8 @@ example {base} (c : Caller base) :
 
 example {base} (c : Caller base) (env : c.Environment)
     (trace : List Crypto.X86_64.Event) (out : X86.Cpu) (run : specification.scheduled c env trace out) :
-    ScheduledPath c.cpu (callAuthority c) env 0 c.cpu trace out ∧
-    (∃ serial, Path c.cpu (callAuthority c) c.cpu trace serial ∧
+    ScheduledPath c.cpu c.authority env 0 c.cpu trace out ∧
+    (∃ serial, Path c.cpu c.authority c.cpu trace serial ∧
       ∀ p, ¬(frame c.cpu).Contains p → ¬(outputArea c.cpu).Contains p →
         serial.mem.read p = c.cpu.mem.read p) := run
 
@@ -121,5 +153,12 @@ example {base} (c : Caller base) (out : X86.Cpu) (h : Result c out) :
     (∀ p, (scope c.cpu).protected p → ¬(scope c.cpu).exclusive p → out.mem.read p = c.cpu.mem.read p) :=
   ⟨h.value, h.status, h.returns, h.stack, h.live, h.saved, h.platform,
     fun p held outside => h.frame p held (fun x => outside (.inr x)) (fun x => outside (.inl x))⟩
+
+example {base} (c : Caller base) (out) (result : Result c out) :
+    ((Crypto.BlsFpMul.X86_64.readLimbs out.mem ((Operand.output 0).address (layout c.cpu))).bytes,
+      (Crypto.BlsFpMul.X86_64.readLimbs out.mem ((Operand.output 1).address (layout c.cpu))).bytes) =
+      let affine := reference (inputPoint c.cpu)
+      (toLE 48 affine.1, toLE 48 affine.2) :=
+  coordinate_bytes _ _ _ result.value
 
 end Crypto.BlsG1Affine.X86_64

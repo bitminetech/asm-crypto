@@ -9,7 +9,10 @@ open X86 Crypto.Baseline
 open Crypto.X86_64 (Event byteView Environment ReportedAccess platformState savedReg)
 open Crypto.HMACSHA256 (BorrowedNative)
 open Crypto.ARM64.Imported (caller_region_contains_offset)
-open Crypto.HMACSHA256.X86_64 (ScopedAuthority)
+open Crypto.HMACSHA256.X86_64 (ScopedAuthority PermittedAccesses)
+open Crypto.ARM64.Imported (DataAccess)
+open Crypto.X86_64.FieldReplay (Replay ScheduledExecution)
+open Crypto.X86_64.Linked (LinkedReplay LinkedSchedule)
 
 structure Caller (base : Val) where
   cpu : Cpu
@@ -108,6 +111,54 @@ private def clip {base : Val} (c : Caller base) : Invocation base := by
 
 def Caller.Environment {base : Val} (c : Caller base) := Crypto.X86_64.Environment (scope c.cpu)
 
+private theorem caller_accesses {base : Val} {c : Caller base} {s : Cpu} {op : Instr}
+    {data : List DataAccess} (grant : PermittedAccesses (callAuthority c) s op data) :
+    PermittedAccesses c.authority s op data := by
+  refine ⟨fun p fetch => ⟨(grant.1 p fetch).1, (grant.1 p fetch).2.1⟩, ?_⟩
+  intro a found p bytes
+  obtain ⟨address, allowed⟩ := grant.2 a found p bytes
+  refine ⟨address, ?_⟩
+  cases write : a.write <;> simp only [write, Bool.false_eq_true, if_false, if_true] at allowed ⊢
+  all_goals exact allowed.1
+
+private theorem restore_path {base : Val} (c : Caller base) {s out : Cpu} {events : List Event}
+    (run : Path c.cpu (callAuthority c) s events out) : Path c.cpu c.authority s events out := by
+  have localSegment {s t : Cpu} {ops trace} (walk : Replay decoder x86Instructions c.cpu.rip
+      (callAuthority c) s ops trace t) : Replay decoder x86Instructions c.cpu.rip c.authority s ops trace t := by
+    induction walk with
+    | nil => exact .nil _
+    | step live fetch form seen grants _ rest => exact .step live fetch form seen (caller_accesses grants) rest
+  have fieldSegment {s t : Cpu} {trace} (walk : LinkedReplay (fieldFamily c.cpu)
+      (callAuthority c) s trace t) : LinkedReplay (fieldFamily c.cpu) c.authority s trace t := by
+    induction walk with
+    | nil => exact .nil _
+    | step live fetch form seen grants _ rest => exact .step live fetch form seen (caller_accesses grants) rest
+  induction run with
+  | nil => exact .nil _
+  | localSegment first _ rest => exact .localSegment (localSegment first) rest
+  | call site off live fetch pc target grants _ rest => exact .call site off live fetch pc target (caller_accesses grants) rest
+  | field first _ rest => exact .field (fieldSegment first) rest
+
+private theorem restore_schedule {base : Val} (c : Caller base) (env : c.Environment)
+    {tick : Nat} {s out : Cpu} {events : List Event}
+    (run : ScheduledPath c.cpu (callAuthority c) env tick s events out) :
+    ScheduledPath c.cpu c.authority env tick s events out := by
+  have localSegment {tick : Nat} {s t : Cpu} {trace} (walk : ScheduledExecution decoder x86Instructions c.cpu.rip
+      (callAuthority c) env tick s trace t) : ScheduledExecution decoder x86Instructions c.cpu.rip c.authority env tick s trace t := by
+    induction walk with
+    | nil => exact .nil _ _
+    | step live fetch form seen grants _ rest => exact .step live fetch form seen (caller_accesses grants) rest
+  have fieldSegment {tick : Nat} {s t : Cpu} {trace} (walk : LinkedSchedule (fieldFamily c.cpu)
+      (callAuthority c) env tick s trace t) : LinkedSchedule (fieldFamily c.cpu) c.authority env tick s trace t := by
+    induction walk with
+    | nil => exact .nil _ _
+    | step live fetch form seen grants _ rest => exact .step live fetch form seen (caller_accesses grants) rest
+  induction run with
+  | nil => exact .nil _ _
+  | localSegment first _ rest => exact .localSegment (localSegment first) rest
+  | call site off live fetch pc target grants _ rest => exact .call site off live fetch pc target (caller_accesses grants) rest
+  | field first _ rest => exact .field (fieldSegment first) rest
+
 structure Result {base : Val} (c : Caller base) (out : Cpu) : Prop where
   value : outputValue c.cpu out = reference (inputPoint c.cpu)
   status : out.regs.get .rax = 0#64
@@ -121,8 +172,8 @@ structure Result {base : Val} (c : Caller base) (out : Cpu) : Prop where
 
 def Scheduled {base : Val} (c : Caller base) (env : c.Environment)
     (events : List Event) (out : Cpu) : Prop :=
-  ScheduledPath c.cpu (callAuthority c) env 0 c.cpu events out ∧
-    ∃ serial, Path c.cpu (callAuthority c) c.cpu events serial ∧
+  ScheduledPath c.cpu c.authority env 0 c.cpu events out ∧
+    ∃ serial, Path c.cpu c.authority c.cpu events serial ∧
       ∀ p, ¬(frame c.cpu).Contains p → ¬(outputArea c.cpu).Contains p →
         serial.mem.read p = c.cpu.mem.read p
 
@@ -147,7 +198,7 @@ theorem realize {base : Val} (c : Caller base) (env : c.Environment)
   obtain ⟨m, run, held⟩ := path.scheduled env (clip c).permissions (imageBorrow (clip c)) 0 c.cpu.mem (fun _ _ => rfl)
   have init : ({c.cpu with mem := c.cpu.mem} : Cpu) = c.cpu := by cases c.cpu; rfl
   rw [init] at run
-  exact ⟨_, ⟨run, out, path, serial.frame⟩, ⟨(output_agreement (clip c) held).trans serial.value, serial.status, serial.returns, serial.stack,
+  exact ⟨_, ⟨restore_schedule c env run, out, restore_path c path, serial.frame⟩, ⟨(output_agreement (clip c) held).trans serial.value, serial.status, serial.returns, serial.stack,
     serial.saved, serial.platform, fun p h os oo => (held p h).trans (serial.frame p os oo), serial.live⟩,
     path.rights (clip c).permissions⟩
 

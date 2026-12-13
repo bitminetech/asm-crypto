@@ -45,8 +45,8 @@ set_option maxHeartbeats 4500000 in
 theorem finish_effect (origin s : State)
     (stack : s.sp = origin.sp - 208#64) (align : origin.spAligned = true)
     (live : s.status = .Running)
-    (read : ∀ i : Fin 12, s.mem.canRead (origin.sp - 96#64 + BitVec.ofNat 64 (8*i.val)) 8 = true)
-    (saved : ∀ i : Fin 12, s.mem.read64 (origin.sp - 96#64 + BitVec.ofNat 64 (8*i.val)) =
+    (read : ∀ i : Fin 12, s.mem.canRead (origin.sp - 96#64 + BitVec.ofNat 64 (8 * Fin.val i)) 8 = true)
+    (saved : ∀ i : Fin 12, s.mem.read64 (origin.sp - 96#64 + BitVec.ofNat 64 (8 * Fin.val i)) =
       origin.readReg64 (savedRegister i.val)) : Returned origin s := by
   have releaseSP : (released s).sp = s.sp + 112#64 := by
     rw [released, status_written]
@@ -64,10 +64,10 @@ theorem finish_effect (origin s : State)
     rw [State.spAligned, frame,
       Crypto.BlsFpToBytes.ARM64.stack_aligned_sub _ _ (eq_of_beq align) (by decide)]
     decide
-  have readable (i : Fin 12) : (released s).mem.canRead ((released s).sp + BitVec.ofNat 64 (8*i.val)) 8 = true := by
+  have readable (i : Fin 12) : (released s).mem.canRead ((released s).sp + BitVec.ofNat 64 (8 * Fin.val i)) 8 = true := by
     rw [mem, frame]
     exact read i
-  have original (i : Fin 12) : (released s).mem.read64 ((released s).sp + BitVec.ofNat 64 (8*i.val)) =
+  have original (i : Fin 12) : (released s).mem.read64 ((released s).sp + BitVec.ofNat 64 (8 * Fin.val i)) =
       origin.readReg64 (savedRegister i.val) := by
     rw [mem, frame]
     exact saved i

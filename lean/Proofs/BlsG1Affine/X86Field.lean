@@ -1,4 +1,5 @@
 import Proofs.BlsG1Affine.X86Linked
+import Proofs.BlsFp2SignBit.X86Linked
 
 namespace Crypto.BlsG1Affine.X86_64
 

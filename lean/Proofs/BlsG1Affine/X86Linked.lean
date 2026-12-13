@@ -2,6 +2,7 @@ import Proofs.BlsG1Affine.X86Fragments
 import Proofs.BlsG1Affine.Layout
 import Proofs.BlsFp6Mul.X86Linked
 import Proofs.BlsFpInverse.X86StandardAmbient
+import Proofs.X86_64.LinkedExecution
 
 namespace Crypto.BlsG1Affine.X86_64
 

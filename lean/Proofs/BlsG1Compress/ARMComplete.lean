@@ -1,5 +1,5 @@
 import Proofs.BlsG1Compress.ARMOutput
-import Proofs.BlsFp6Inverse.ARMContext
+import Proofs.BlsFp6Inverse.ARMSavedFrame
 
 namespace Crypto.BlsG1Compress.ARM64
 

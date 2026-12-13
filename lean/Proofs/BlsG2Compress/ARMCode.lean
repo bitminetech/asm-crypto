@@ -1,5 +1,6 @@
 import Models.BlsG2CompressImage
 import Proofs.BlsG1Double.ARMZero
+import Proofs.BlsG2Compress.ARMCapture
 
 namespace Crypto.BlsG2Compress.ARM64
 
@@ -9,8 +10,6 @@ open Crypto.BlsFp12Conjugate.ARM64 (move)
 open Crypto.Poly1305.ARM64 (callerEnter addImm)
 open Crypto.HMACSHA256.ARM64 (restoreCode)
 open Crypto.BlsG1Double.ARM64 (testPair compare)
-
-def capture : List Instr := callerEnter 208 ++ [move .x19 .x0, move .x20 .x1]
 
 def scan : List Instr := [addImm .x12 .x19 192, .moveWide .W64 .MOVZ .x9 0#16 0] ++ (List.replicate 6 testPair).flatten
 

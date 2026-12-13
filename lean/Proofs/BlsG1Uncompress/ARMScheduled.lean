@@ -1,7 +1,7 @@
 import Proofs.BlsG1Uncompress.ARMPairedSerial
 import Proofs.ARM64.ImportedScheduledGuarantees
 import Proofs.HMACSHA256.BorrowedNative
-import Proofs.BlsFp6Inverse.ARMContext
+import Proofs.BlsFp6Inverse.ARMSavedFrame
 
 namespace Crypto.BlsG1Uncompress.ARM64
 

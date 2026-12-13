@@ -1,6 +1,6 @@
 import Proofs.BlsG1Uncompress.ARMGeometry
 import Proofs.BlsFp2Inverse.ARMStage
-import Proofs.BlsG2Compress.ARMFieldMemory
+import Proofs.BlsG2Compress.ARMFieldView
 
 namespace Crypto.BlsG1Uncompress.ARM64
 
