@@ -32,6 +32,19 @@ structure AcceleratedKeyResult (s out : Crypto.ARM64.CallFrame.State) (input : B
   bytes : ∀ i : Fin 64, out.cpu.mem.read8 (s.cpu.readReg64 .x1 + BitVec.ofNat 64 i.val) =
     (hmacKey input)[i.val].toBitVec
 
+def AcceleratedKeyFrameResult (os : System) (base : Addr) (extent : Nat) (s out : Arm64.State) : Prop :=
+  ∀ p, (acceleratedKeyScope os base s extent).protected p →
+    ¬ (acceleratedKeyFrame s).Contains p → ¬ (keyOutput s).Contains p → out.mem.cells p = s.mem.cells p
+
+private theorem accelerated_key_frame_resume {os : System} {base : Addr} {extent : Nat}
+    {s serial out : Arm64.State}
+    (serialFrame : ∀ p, ¬ (acceleratedKeyFrame s).Contains p → ¬ (keyOutput s).Contains p →
+      serial.mem.cells p = s.mem.cells p)
+    (cells : SameCellsOn (acceleratedKeyScope os base s extent).protected serial.mem out.mem) :
+    AcceleratedKeyFrameResult os base extent s out := by
+  intro p owned offStack offOut
+  exact (cells p owned).symm.trans (serialFrame p offStack offOut)
+
 theorem AcceleratedKeyResult.resume {os : System} {base : Addr} {extent : Nat}
     {s serial out : Crypto.ARM64.CallFrame.State} {input : ByteList} {authority : Authority}
     (result : AcceleratedKeyResult s serial input)
@@ -66,18 +79,18 @@ theorem accelerated_key_short_scheduled (os : System) (base : Addr)
     ∃ out : Crypto.ARM64.CallFrame.State, ∃ events,
       RoutineScheduledSteps (programAt (armKey os true) base) env tick s.cpu events out.cpu ∧
       events = acceleratedKeyShortTrace base s.cpu input ∧
+      (∀ e ∈ events, CallAccess (acceleratedKeyScope os base s.cpu extent) (observedAccessEvent e)) ∧
       events.length = 28 + 6 * (input.bytes.size / 8) + 5 * (input.bytes.size % 8) ∧
-      AcceleratedKeyResult s out input := by
-  obtain ⟨serial, events, run, steps, rfl, stack, pc, live, status, fpcr, platform, saved, bytes, _⟩ :=
+      AcceleratedKeyResult s out input ∧ AcceleratedKeyFrameResult os base extent s.cpu out.cpu := by
+  obtain ⟨serial, events, run, steps, rfl, stack, pc, live, status, fpcr, platform, saved, bytes, frame⟩ :=
     accelerated_key_short_first_return os base s input extent authority caller short
   have ready : AcceleratedKeyResult s serial input :=
     ⟨stack, pc, live, status, fpcr, congrArg Prod.fst platform,
       (fun r _ _ => congrArg (fun p => p.2.1.read r) platform),
       congrArg (fun p => p.2.2.1) platform, congrArg (fun p => p.2.2.2) platform, saved, bytes⟩
-  obtain ⟨actual, scheduled, cpu, cells⟩ := run.schedule env
-    (accelerated_key_short_owned os base s.cpu serial.cpu input extent authority caller short run)
-    live tick s.cpu rfl (fun _ _ => rfl)
-  exact ⟨⟨actual, serial.fpcr⟩, _, scheduled, rfl, steps, ready.resume caller cpu cells rfl⟩
+  have owned := accelerated_key_short_owned os base s.cpu serial.cpu input extent authority caller short run
+  obtain ⟨actual, scheduled, cpu, cells⟩ := run.schedule env owned live tick s.cpu rfl (fun _ _ => rfl)
+  exact ⟨⟨actual, serial.fpcr⟩, _, scheduled, rfl, owned, steps, ready.resume caller cpu cells rfl, accelerated_key_frame_resume frame cells⟩
 
 theorem accelerated_key_short_scheduled_pair (os : System) (base : Addr)
     (s t : Crypto.ARM64.CallFrame.State) (input other : ByteList) (extent otherExtent : Nat)
@@ -90,16 +103,21 @@ theorem accelerated_key_short_scheduled_pair (os : System) (base : Addr)
     (tick otherTick : Nat) :
     ∃ out otherOut : Crypto.ARM64.CallFrame.State, ∃ events,
       RoutineScheduledSteps (programAt (armKey os true) base) env tick s.cpu events out.cpu ∧
+      (∀ e ∈ events, CallAccess (acceleratedKeyScope os base s.cpu extent) (observedAccessEvent e)) ∧
       RoutineScheduledSteps (programAt (armKey os true) base) otherEnv otherTick t.cpu events otherOut.cpu ∧
+      (∀ e ∈ events, CallAccess (acceleratedKeyScope os base t.cpu otherExtent) (observedAccessEvent e)) ∧
       events.length = 28 + 6 * (input.bytes.size / 8) + 5 * (input.bytes.size % 8) ∧
-      AcceleratedKeyResult s out input ∧ AcceleratedKeyResult t otherOut other := by
+      AcceleratedKeyResult s out input ∧ AcceleratedKeyResult t otherOut other ∧
+      AcceleratedKeyFrameResult os base extent s.cpu out.cpu ∧
+      AcceleratedKeyFrameResult os base otherExtent t.cpu otherOut.cpu := by
   have short' := same.2.2.2.2.2 ▸ short
-  obtain ⟨out, _, path, rfl, steps, result⟩ :=
+  obtain ⟨out, _, path, rfl, owned, steps, result, frame⟩ :=
     accelerated_key_short_scheduled os base s input extent authority caller short env tick
-  obtain ⟨otherOut, _, otherPath, rfl, _, otherResult⟩ :=
+  obtain ⟨otherOut, _, otherPath, rfl, otherOwned, _, otherResult, otherFrame⟩ :=
     accelerated_key_short_scheduled os base t other otherExtent otherAuthority otherCaller short' otherEnv otherTick
   rw [← accelerated_key_short_public base same] at otherPath
-  exact ⟨out, otherOut, _, path, otherPath, steps, result, otherResult⟩
+  rw [← accelerated_key_short_public base same] at otherOwned
+  exact ⟨out, otherOut, _, path, owned, otherPath, otherOwned, steps, result, otherResult, frame, otherFrame⟩
 
 private theorem nested_scope (os : System) (base : Addr) (s tested : Arm64.State)
     (input : ByteList) (extent : Nat) (authority : Authority)
@@ -170,14 +188,18 @@ theorem accelerated_key_long_scheduled (os : System) (base : Addr)
       Crypto.ARM64.SHA.CallerEntry target serialSHA input extent authority ∧
       Crypto.ARM64.SHA.ObservedSteps target serialSHA serialAfter shaEvents true ∧
       RoutineScheduledSteps p env tick s.cpu front actualSHA ∧ front.length = 15 ∧
+      (∀ e ∈ front, CallAccess (acceleratedKeyScope os base s.cpu extent) (observedAccessEvent e)) ∧
       Crypto.ARM64.SHA.runScheduled target (acceleratedKeySHAEnvironment env) shaEvents.length
         (tick + front.length) actualSHA = some (actualAfter, shaEvents) ∧
       (∀ e ∈ shaEvents, CallAccess (acceleratedKeyScope os base s.cpu extent) e.report) ∧
       RoutineScheduledSteps p env (tick + front.length + shaEvents.length) actualAfter suffix out.cpu ∧
-      suffix.length = 7 ∧ AcceleratedKeyResult s out input := by
+      suffix.length = 7 ∧
+      (∀ e ∈ suffix, CallAccess (acceleratedKeyScope os base s.cpu extent) (observedAccessEvent e)) ∧
+      AcceleratedKeyResult s out input ∧
+      AcceleratedKeyFrameResult os base extent s.cpu out.cpu := by
   obtain ⟨tested, serialSHA, after, serial, front, suffix, shaEvents, prefixed, prefixLen, rfl, pc, stk, src, dst,
     loaded, rfl, entry, _, observed, hashLive, _, epilogue, suffixLen, rfl,
-    stack, returnPC, live, status, fpcr, saved, x18, vectors, fpsr, tls, bytes, _⟩ :=
+    stack, returnPC, live, status, fpcr, saved, x18, vectors, fpsr, tls, bytes, frame⟩ :=
     accelerated_key_long_first_return os base s input extent authority caller long
   let front := acceleratedKeyLongPrefix base s.cpu ++ [acceleratedKeyBLTrace os base (s.cpu.sp - 96#64)]
   let serialSHA := relocatedKeyCall os true base tested
@@ -208,15 +230,15 @@ theorem accelerated_key_long_scheduled (os : System) (base : Addr)
     · exact .inr (own.2.1 _ ⟨a, mem, kind, i, h, rfl⟩)
   obtain ⟨actualAfter, hashRun, hashCPU, hashCells⟩ := observed.run_scheduled hashInside
     (acceleratedKeySHAEnvironment env) (tick + front.length) actualSHA firstCPU firstCells
-  obtain ⟨out, lastRun, outCPU, outCells⟩ := epilogue.schedule env
-    (accelerated_key_return_owned os base s.cpu after.cpu serial.cpu input extent authority caller epilogue)
+  have lastAccess := accelerated_key_return_owned os base s.cpu after.cpu serial.cpu input extent authority caller epilogue
+  obtain ⟨out, lastRun, outCPU, outCells⟩ := epilogue.schedule env lastAccess
     live (tick + front.length + shaEvents.length) actualAfter hashCPU hashCells
   have serialResult : AcceleratedKeyResult s serial input :=
     ⟨stack, returnPC, live, status, fpcr, x18, vectors, fpsr, tls, saved, bytes⟩
   have frontLen : front.length = 15 := by simp only [front, List.length_append, prefixLen]; rfl
   exact ⟨tested, serialSHA, after.cpu, actualSHA, actualAfter, ⟨out, serial.fpcr⟩, shaEvents,
-    stk, src, dst, pc, rfl, entry, observed, firstRun, frontLen, hashRun, hashAccess, lastRun, suffixLen,
-    serialResult.resume caller outCPU outCells rfl⟩
+    stk, src, dst, pc, rfl, entry, observed, firstRun, frontLen, firstAccess, hashRun, hashAccess, lastRun, suffixLen, lastAccess,
+    serialResult.resume caller outCPU outCells rfl, accelerated_key_frame_resume frame outCells⟩
 
 /-- The internal key helper's observations retain the linked SHA instruction
 labels, alongside the fetched local instruction and data addresses. -/
@@ -233,15 +255,18 @@ def AcceleratedKeyExecution (os : System) (base : Addr) (s : Arm64.State) (exten
     (env : BorrowEnvironment (acceleratedKeyScope os base s extent) (fun _ => True))
     (tick : Nat) (out : Arm64.State) : AcceleratedKeyTrace → Prop
   | .short events =>
-      RoutineScheduledSteps (programAt (armKey os true) base) env tick s events out
+      RoutineScheduledSteps (programAt (armKey os true) base) env tick s events out ∧
+      (∀ e ∈ events, CallAccess (acceleratedKeyScope os base s extent) (observedAccessEvent e))
   | .long front sha suffix =>
       ∃ entered returned,
         RoutineScheduledSteps (programAt (armKey os true) base) env tick s front entered ∧
+        (∀ e ∈ front, CallAccess (acceleratedKeyScope os base s extent) (observedAccessEvent e)) ∧
         Crypto.ARM64.SHA.runScheduled (relocatedKeyTarget os true base) (acceleratedKeySHAEnvironment env)
           sha.length (tick + front.length) entered = some (returned, sha) ∧
         (∀ e ∈ sha, CallAccess (acceleratedKeyScope os base s extent) e.report) ∧
         RoutineScheduledSteps (programAt (armKey os true) base) env
-          (tick + front.length + sha.length) returned suffix out
+          (tick + front.length + sha.length) returned suffix out ∧
+        (∀ e ∈ suffix, CallAccess (acceleratedKeyScope os base s extent) (observedAccessEvent e))
 
 private theorem long_front_public (os : System) (base : Addr)
     {s t : Arm64.State} {a b : ByteList} (same : AcceleratedKeySamePublic s t a b) :
@@ -288,20 +313,22 @@ theorem accelerated_key_paired_first_return (os : System) (base : Addr)
     ∃ outA outB : Crypto.ARM64.CallFrame.State, ∃ trace,
       AcceleratedKeyExecution os base s.cpu extentA envA tickA outA.cpu trace ∧
       AcceleratedKeyExecution os base t.cpu extentB envB tickB outB.cpu trace ∧
-      AcceleratedKeyResult s outA a ∧ AcceleratedKeyResult t outB b := by
+      AcceleratedKeyResult s outA a ∧ AcceleratedKeyResult t outB b ∧
+      AcceleratedKeyFrameResult os base extentA s.cpu outA.cpu ∧
+      AcceleratedKeyFrameResult os base extentB t.cpu outB.cpu := by
   by_cases short : a.bytes.size ≤ 64
-  · obtain ⟨outA, outB, events, left, right, _, resultA, resultB⟩ :=
+  · obtain ⟨outA, outB, events, left, leftOwned, right, rightOwned, _, resultA, resultB, frameA, frameB⟩ :=
       accelerated_key_short_scheduled_pair os base s t a b extentA extentB authA authB
         callerA callerB same short envA envB tickA tickB
-    exact ⟨outA, outB, .short events, left, right, resultA, resultB⟩
+    exact ⟨outA, outB, .short events, ⟨left, leftOwned⟩, ⟨right, rightOwned⟩, resultA, resultB, frameA, frameB⟩
   · have count := same.2.2.2.2.2
     have longA := Nat.lt_of_not_ge short
     have longB : 64 < b.bytes.size := count ▸ longA
     obtain ⟨testedA, shaA, afterA, enteredA, returnedA, outA, traceA, stkA, srcA, dstA, pcA, rfl,
-      entryA, serialA, frontA, lenA, hashA, accessedA, suffixA, _, resultA⟩ :=
+      entryA, serialA, frontA, lenA, foreA, hashA, accessedA, suffixA, _, aftA, resultA, frameA⟩ :=
       accelerated_key_long_scheduled os base s a extentA authA callerA longA envA tickA
     obtain ⟨testedB, shaB, afterB, enteredB, returnedB, outB, traceB, stkB, srcB, dstB, pcB, rfl,
-      entryB, serialB, frontB, lenB, hashB, accessedB, suffixB, _, resultB⟩ :=
+      entryB, serialB, frontB, lenB, foreB, hashB, accessedB, suffixB, _, aftB, resultB, frameB⟩ :=
       accelerated_key_long_scheduled os base t b extentB authB callerB longB envB tickB
     have publicSHA := nested_public os base s.cpu t.cpu testedA testedB a b extentA extentB authA authB
       same stkA stkB srcA srcB dstA dstB pcA pcB entryA entryB
@@ -313,10 +340,44 @@ theorem accelerated_key_paired_first_return (os : System) (base : Addr)
     let events := AcceleratedKeyTrace.long
       (acceleratedKeyLongPrefix base s.cpu ++ [acceleratedKeyBLTrace os base (s.cpu.sp - 96#64)])
       traceA (acceleratedKeyReturnTrace base s.cpu)
-    refine ⟨outA, outB, events, ?_, ?_, resultA, resultB⟩
-    · exact ⟨enteredA, returnedA, frontA, hashA, accessedA, suffixA⟩
+    refine ⟨outA, outB, events, ?_, ?_, resultA, resultB, frameA, frameB⟩
+    · exact ⟨enteredA, returnedA, frontA, foreA, hashA, accessedA, suffixA, aftA⟩
     · unfold AcceleratedKeyExecution events
       rw [sameFront, sameSuffix]
-      exact ⟨enteredB, returnedB, frontB, hashB, accessedB, suffixB⟩
+      exact ⟨enteredB, returnedB, frontB, foreB, hashB, accessedB, suffixB, aftB⟩
+
+theorem accelerated_key_public_instruction_count (os : System) (base : Addr)
+    (s : Crypto.ARM64.CallFrame.State) (a : ByteList) (extentA : Nat) (authA : Authority)
+    (callerA : AcceleratedKeyCaller os base s.cpu a extentA authA) :
+    ∃ steps : Nat,
+      ∀ (t : Crypto.ARM64.CallFrame.State) (b : ByteList) (extentB : Nat) (authB : Authority)
+        (callerB : AcceleratedKeyCaller os base t.cpu b extentB authB)
+        (_ : AcceleratedKeySamePublic s.cpu t.cpu a b)
+        (envB : BorrowEnvironment (acceleratedKeyScope os base t.cpu extentB) (fun _ => True)) (tickB : Nat),
+        ∃ out : Crypto.ARM64.CallFrame.State, ∃ trace,
+          AcceleratedKeyExecution os base t.cpu extentB envB tickB out.cpu trace ∧ trace.length = steps := by
+  by_cases short : a.bytes.size ≤ 64
+  · refine ⟨28 + 6 * (a.bytes.size / 8) + 5 * (a.bytes.size % 8), ?_⟩
+    intro t b extentB authB callerB same envB tickB
+    have count := same.2.2.2.2.2
+    have shortB : b.bytes.size ≤ 64 := count ▸ short
+    obtain ⟨out, events, run, _, owned, len, _, _⟩ := accelerated_key_short_scheduled os base t b extentB authB callerB shortB envB tickB
+    exact ⟨out, .short events, ⟨run, owned⟩, by change events.length = _; rw [len, ← count]⟩
+  · have longA := Nat.lt_of_not_ge short
+    obtain ⟨testedA, shaA, afterA, _, _, _, traceA, _, _, _, pcA, stkA, srcA, dstA, _, rfl, entryA, _, serialA, _⟩ :=
+      accelerated_key_long_first_return os base s a extentA authA callerA longA
+    refine ⟨15 + traceA.length + 7, ?_⟩
+    intro t b extentB authB callerB same envB tickB
+    have count := same.2.2.2.2.2
+    have longB : 64 < b.bytes.size := count ▸ longA
+    obtain ⟨testedB, shaB, afterB, enteredB, returnedB, outB, traceB, stkB, srcB, dstB, pcB, rfl,
+      entryB, serialB, frontB, lenB, foreB, hashB, accessB, suffixB, suffixLenB, aftB, _, _⟩ :=
+      accelerated_key_long_scheduled os base t b extentB authB callerB longB envB tickB
+    have publicSHA := nested_public os base s.cpu t.cpu testedA testedB a b extentA extentB authA authB
+      same stkA stkB srcA srcB dstA dstB pcA pcB entryA entryB
+    obtain ⟨_, _, ⟨common, left, right⟩, _, _⟩ := Crypto.ARM64.SHA.native_paired entryA.native entryB.native publicSHA count
+    have sameSHA := (serialA.first_return_unique left).2.trans (serialB.first_return_unique right).2.symm
+    refine ⟨outB, .long _ traceB _, ⟨enteredB, returnedB, frontB, foreB, hashB, accessB, suffixB, aftB⟩, ?_⟩
+    simp only [AcceleratedKeyTrace.length, lenB, suffixLenB, sameSHA]
 
 end Crypto.HMACSHA256.ARM64
