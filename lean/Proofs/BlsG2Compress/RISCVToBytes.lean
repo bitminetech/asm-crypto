@@ -11,14 +11,14 @@ open Crypto.BlsFp6Mul.RISCV64 (view view_mem view_pc view_register restricted_sc
   restricted_write restricted_read8 restricted_read64 restricted_exec)
 open Crypto.BlsFpMul.RISCV64 (readLimbs)
 
-local notation "Bytes" => Crypto.BlsFpToBytes.RISCV64.Invocation
-local notation "byteScope" => Crypto.BlsFpToBytes.RISCV64.scope
-local notation "byteImage" => Crypto.BlsFpToBytes.RISCV64.Image
-local notation "byteCode" => Crypto.BlsFpToBytes.RISCV64.imageRegion
-local notation "byteInput" => Crypto.BlsFpToBytes.RISCV64.inputRegion
-local notation "byteOutput" => Crypto.BlsFpToBytes.RISCV64.outputRegion
-local notation "byteStack" => Crypto.BlsFpToBytes.RISCV64.stackRegion
-local notation "bytePool" => Crypto.BlsFpToBytes.RISCV64.constantsRegion
+local notation "Bytes" => Crypto.BlsFpToBytes.RISCV64.StandardCall.Invocation
+local notation "byteScope" => Crypto.BlsFpToBytes.RISCV64.StandardCall.scope
+local notation "byteImage" => Crypto.BlsFpToBytes.RISCV64.StandardCall.Image
+local notation "byteCode" => Crypto.BlsFpToBytes.RISCV64.StandardCall.imageRegion
+local notation "byteInput" => Crypto.BlsFpToBytes.RISCV64.StandardCall.inputRegion
+local notation "byteOutput" => Crypto.BlsFpToBytes.RISCV64.StandardCall.outputRegion
+local notation "byteStack" => Crypto.BlsFpToBytes.RISCV64.StandardCall.stackRegion
+local notation "bytePool" => Crypto.BlsFpToBytes.RISCV64.StandardCall.constantsRegion
 
 inductive Coefficient where
   | high | low
@@ -76,15 +76,15 @@ theorem bytes_entered {base : Addr} {c : Invocation base} {s : CPU} (coefficient
     BytesEntry coefficient c (bytesEntry coefficient s) := by
   have edge := enter_effect coefficient.child base s cur.pc
   refine ⟨(coefficient.target base) ▸ edge.pc, edge.stack.trans cur.stack, edge.link, ?_, ?_, ?_⟩
-  · change (⟨(bytesEntry coefficient s).reg 11#5, 48⟩ : Region) = _
-    rw [bytesEntry, edge.second]
+  · change (⟨(bytesEntry coefficient s).reg 10#5, 48⟩ : Region) = _
+    rw [bytesEntry, edge.first]
     cases coefficient
     · change (⟨s.reg 2#5 + 48#64, 48⟩ : Region) = affineX1 c.cpu
       rw [cur.stack, affine_x1_eq]
     · change (⟨s.reg 2#5, 48⟩ : Region) = affineX0 c.cpu
       rw [cur.stack, affine_x0_eq]
-  · change (⟨(bytesEntry coefficient s).reg 10#5, 48⟩ : Region) = _
-    rw [bytesEntry, edge.first]
+  · change (⟨(bytesEntry coefficient s).reg 11#5, 48⟩ : Region) = _
+    rw [bytesEntry, edge.second]
     cases coefficient
     · change (⟨s.reg 18#5, 48⟩ : Region) = ⟨(output c.cpu).base + 0#64, 48⟩
       rw [cur.output, BitVec.add_zero]
@@ -95,7 +95,7 @@ theorem bytes_entered {base : Addr} {c : Invocation base} {s : CPU} (coefficient
 
 theorem BytesEntry.frame {base : Addr} {c : Invocation base} {s : CPU} {coefficient : Coefficient} (enter : BytesEntry coefficient c s) :
     byteStack s = leafStack c.cpu := by
-  rw [Crypto.BlsFpToBytes.RISCV64.stackRegion, enter.stack, leafStack, RISCV64.frame,
+  rw [Crypto.BlsFpToBytes.RISCV64.StandardCall.stackRegion, enter.stack, leafStack, RISCV64.frame,
     Crypto.HMACSHA256.stackRegion_slice _ _ _ _ (by decide), BitVec.sub_sub]
   rfl
 
@@ -176,8 +176,7 @@ noncomputable def toBytesInvocation {base : Addr} {c : Invocation base} {s : CPU
     writeOutput := ?_
     inputCanonical := ?_
     constants := ?_
-    inverse := ?_
-    permissions := restricted_scope grants s.mem }
+    inverse := ?_ }
   · intro i off fit
     change UInt8.ofBitVec ((Crypto.BlsFp6Mul.RISCV64.restrictMem grants s.mem).read8
       (i.address address + BitVec.ofNat 64 off)) = _

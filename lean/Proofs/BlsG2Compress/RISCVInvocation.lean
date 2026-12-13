@@ -1,8 +1,8 @@
 import Proofs.BlsG2Compress.RISCVDispatch
 import Proofs.BlsG2Compress.ChildEncoding
 import Proofs.BlsG2Affine.RISCVEqual
-import Proofs.BlsFpToBytes.RISCVEqual
-import Proofs.BlsFp2SignBit.RISCVEqual
+import Proofs.BlsFpToBytes.RISCVStandardEqual
+import Proofs.BlsFp2SignBit.RISCVStandardEqual
 
 namespace Crypto.BlsG2Compress.RISCV64
 
@@ -14,15 +14,15 @@ open Crypto.Poly1305.RISCV64 (CodeGrants)
 open Crypto.HMACSHA256.RISCV64 (ScopedPermissions)
 open Crypto.ARM64.Imported (allPerm_true_iff caller_region_contains_offset)
 open Crypto.HMACSHA256 (regionSlice stackRegion stackRegion_valid stackRegion_slice)
-open Crypto.BlsFpPow.RISCV64 (Window)
+open Crypto.BlsFpPow.RISCV64.Standard (Window)
 open Crypto.BlsFpMul.RISCV64 (readLimbs)
 open Crypto.Keccak256 (byteLength)
 
 inductive Image where
   | wrapper
   | affine (r : Crypto.BlsG2Affine.RISCV64.Image)
-  | toBytes (r : Crypto.BlsFpToBytes.RISCV64.Image)
-  | sign (r : Crypto.BlsFp2SignBit.RISCV64.Image)
+  | toBytes (r : Crypto.BlsFpToBytes.RISCV64.StandardCall.Image)
+  | sign (r : Crypto.BlsFp2SignBit.RISCV64.StandardCall.Image)
 
 def Image.bytes : Image → List (Array UInt8)
   | .wrapper => riscvInstructions
@@ -41,10 +41,14 @@ def Image.address (base : Addr) (s : CPU) : Image → Addr
 def codeArea (base : Addr) (s : CPU) (r : Image) : Region := ⟨r.address base s, byteLength r.bytes + 2⟩
 def codeMember (base : Addr) (s : CPU) (p : Addr) : Prop := ∃ i, (codeArea base s i).Contains p
 
+def signConstantArea (base : Addr) : Region :=
+  Crypto.BlsFp2SignBit.RISCV64.StandardCall.constantPool (Callee.signBit.base base)
+
 def constantsMember (base : Addr) (s : CPU) (p : Addr) : Prop :=
   Crypto.BlsG2Affine.RISCV64.constants (affineAnchor base s) p ∨
-    (Crypto.BlsFpToBytes.RISCV64.constantsRegion (Callee.toHigh.base base)).Contains p ∨
-    (Crypto.BlsFp2SignBit.RISCV64.constantPool (Callee.signBit.base base)).Contains p
+    (Crypto.BlsFpToBytes.RISCV64.StandardCall.constantsRegion (Callee.toHigh.base base)).Contains p ∨
+    (signConstantArea base).Contains p ∨
+    (Crypto.BlsFp2SignBit.RISCV64.StandardCall.childPool (Callee.signBit.base base)).Contains p
 
 def input (s : CPU) : Region := ⟨s.reg 10#5, 288⟩
 def output (s : CPU) : Region := ⟨s.reg 11#5, 96⟩
@@ -65,7 +69,17 @@ def exponentArea (base : Addr) : Region := Crypto.BlsFp2Inverse.RISCV64.exponent
 def oneArea (base : Addr) : Region := Crypto.BlsFp2Inverse.RISCV64.oneArea (inverseAddress base)
 def modulusArea (base : Addr) : Region := Crypto.BlsFp2Inverse.RISCV64.poolArea (inverseAddress base)
 
+def inverseAddArea (base : Addr) : Region := Crypto.BlsFp2Inverse.RISCV64.addArea (inverseAddress base)
+def inverseNegateArea (base : Addr) : Region := Crypto.BlsFp2Inverse.RISCV64.negArea (inverseAddress base)
+def affineMultiplyPool (base : Addr) (op : Crypto.BlsFp2MulStandard.Operation) : Region :=
+  Crypto.BlsG2Affine.RISCV64.multiplyPool ⟨Callee.affine.base base, Vector.replicate 32 0, default⟩ op
+def affineSquarePool (base : Addr) (op : Crypto.BlsFp2SquareStandard.Operation) : Region :=
+  Crypto.BlsG2Affine.RISCV64.squarePool ⟨Callee.affine.base base, Vector.replicate 32 0, default⟩ op
+
 structure AffineConstants (base : Addr) (s : CPU) : Prop where
+  signWindow : Window (signConstantArea base)
+  signModulus : readLimbs s.mem (signConstantArea base).base = Crypto.BlsFpNeg.modulusWords
+  signInverse : s.mem.read64 ((signConstantArea base).base + 48#64) = BitVec.ofNat 64 Crypto.BlsFpMul.negInverse
   exponent : Window (exponentArea base)
   one : Window (oneArea base)
   modulus : Window (modulusArea base)
@@ -73,6 +87,18 @@ structure AffineConstants (base : Addr) (s : CPU) : Prop where
   oneValue : (readLimbs s.mem (oneArea base).base).value = Crypto.BlsFpPow.montgomeryOne
   modulusValue : readLimbs s.mem (modulusArea base).base = Crypto.BlsFpNeg.modulusWords
   inverseValue : s.mem.read64 ((modulusArea base).base + 48#64) = BitVec.ofNat 64 Crypto.BlsFpMul.negInverse
+  inverseAdd : Window (inverseAddArea base)
+  inverseNegate : Window (inverseNegateArea base)
+  inverseAddMatch : readLimbs s.mem (inverseAddArea base).base = Crypto.BlsFpNeg.modulusWords
+  inverseNegateMatch : readLimbs s.mem (inverseNegateArea base).base = Crypto.BlsFpNeg.modulusWords
+  multiplyPoolWindow : ∀ op, Window (affineMultiplyPool base op)
+  multiplyModulus : ∀ op, readLimbs s.mem (affineMultiplyPool base op).base = Crypto.BlsFpNeg.modulusWords
+  multiplyInverse : s.mem.read64 ((affineMultiplyPool base .multiply).base + 48#64) =
+    BitVec.ofNat 64 Crypto.BlsFpMul.negInverse
+  squarePoolWindow : ∀ op, Window (affineSquarePool base op)
+  squareModulus : ∀ op, readLimbs s.mem (affineSquarePool base op).base = Crypto.BlsFpNeg.modulusWords
+  squareInverse : s.mem.read64 ((affineSquarePool base .multiply).base + 48#64) =
+    BitVec.ofNat 64 Crypto.BlsFpMul.negInverse
 
 structure Invocation (base : Addr) where
   cpu : CPU
@@ -101,6 +127,36 @@ structure Invocation (base : Addr) where
   canonical : Crypto.BlsG2Neg.Valid (point cpu)
   affineConstants : AffineConstants base cpu
   permissions : ScopedPermissions (scope base cpu) cpu.mem
+
+structure Caller (base : Addr) where
+  cpu : CPU
+  atEntry : cpu.pc = base
+  alignedReturn : (cpu.reg 1#5).toNat % 2 = 0
+  alignedStack : (cpu.reg 2#5).toNat % 16 = 0
+  stackAvailable : 1968 ≤ (cpu.reg 2#5).toNat
+  stackRAM : RAMWindow (frame cpu).base 1968
+  inputWindow : Window (input cpu)
+  outputWindow : Window (output cpu)
+  disjoint : (input cpu).Disjoint (output cpu)
+  stackInput : (frame cpu).Disjoint (input cpu)
+  stackOutput : (frame cpu).Disjoint (output cpu)
+  noCodeWrite : ∀ p, (scope base cpu).exclusive p → ¬codeMember base cpu p
+  noConstantWrite : ∀ p, (scope base cpu).exclusive p → ¬constantsMember base cpu p
+  validCode : ∀ i, (codeArea base cpu i).Valid
+  loaded : ∀ i : Image, Loaded i.bytes (i.address base cpu) cpu.mem
+  placement : ∀ i : Image, ChunkCodePlacement i.bytes (i.address base cpu) cpu.mem
+  codeAligned : ∀ i : Image, (i.address base cpu).toNat % 2 = 0
+  readInput : ∀ p, (input cpu).Contains p → cpu.mem.canRead p 1 = true
+  readOutput : ∀ p, (output cpu).Contains p → cpu.mem.canRead p 1 = true
+  writeOutput : ∀ p, (output cpu).Contains p → cpu.mem.canWrite p 1 = true
+  readFrame : ∀ p, (frame cpu).Contains p → cpu.mem.canRead p 1 = true
+  writeFrame : ∀ p, (frame cpu).Contains p → cpu.mem.canWrite p 1 = true
+  readConstants : ∀ p, constantsMember base cpu p → cpu.mem.canRead p 1 = true
+  canonical : Crypto.BlsG2Neg.Valid (point cpu)
+  affineConstants : AffineConstants base cpu
+  fetchSuffix : ∀ i, (fits : i < riscvReturnFetchSuffix.size) →
+    cpu.mem.read8 (base + BitVec.ofNat 64 (byteLength riscvInstructions + i)) =
+      riscvReturnFetchSuffix[i].toBitVec
 
 structure Invocation.Environment {base : Addr} (c : Invocation base) where
   schedule : MemorySchedule (scope base c.cpu).protected

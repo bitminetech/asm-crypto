@@ -7,7 +7,7 @@ open Lean Meta Elab Command
 
 private partial def countSchedules (goal : Expr) : MetaM Nat := do
   let goal ← whnf goal
-  if goal.isAppOf ``Crypto.BlsG2Compress.RISCV64.Scheduled then
+  if goal.isAppOf ``Crypto.BlsG2Compress.RISCV64.PhysicalPath then
     return 1
   if goal.isAppOfArity `And 2 then
     let args := goal.getAppArgs
@@ -23,10 +23,10 @@ private partial def countSchedules (goal : Expr) : MetaM Nat := do
 def check (name : Name) : CommandElabM Unit := liftTermElabM do
   unless ← Crypto.BlsFp6Inverse.SailClaimAudit.composed ``Crypto.BlsG2Affine.RISCV64.SailPath do
     throwError "{name}: missing audited affine and inversion retirement"
-  let .thmInfo execution ← getConstInfo ``Crypto.BlsG2Compress.RISCV64.Native.realize
+  let .thmInfo execution ← getConstInfo ``Crypto.BlsG2Compress.RISCV64.Native.physical
     | throwError "{name}: missing complete Sail retirement theorem"
-  for child in #[``Crypto.BlsG2Compress.RISCV64.wrapper_retire, ``Crypto.BlsG2Compress.RISCV64.affine_retire,
-      ``Crypto.BlsG2Compress.RISCV64.BytesNative.retire, ``Crypto.BlsG2Compress.RISCV64.SignRun.retire] do
+  for child in #[``Crypto.BlsG2Compress.RISCV64.wrapper_actual, ``Crypto.BlsG2Compress.RISCV64.affine_actual,
+      ``Crypto.BlsG2Compress.RISCV64.BytesNative.retire_ambient, ``Crypto.BlsG2Compress.RISCV64.sign_retire_ambient] do
     unless (execution.value.find? (·.isConstOf child)).isSome do
       throwError "{name}: complete Sail retirement omits {child}"
   forallTelescopeReducing (← getConstInfo name).type fun _ goal => do

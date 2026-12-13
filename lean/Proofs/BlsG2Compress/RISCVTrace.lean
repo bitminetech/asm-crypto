@@ -6,7 +6,6 @@ namespace Crypto.BlsG2Compress.RISCV64
 open Crypto.RISCV64 (CPU Addr Access Reg)
 open Crypto.AES128CTR.RISCV64 (Op observations observations_append observations_length linear_run_pc runDecoded)
 open Crypto.P256.ModAdd.RISCV64 (sizedPhaseChecked sized_phase_public)
-open Crypto.BlsFp2Sgn0.RISCV64 (execute lift_execute)
 
 private theorem no_operands_public {s t : CPU} {ops : List Op}
     (checked : sizedPhaseChecked 0 [] [] ops = true)
@@ -49,9 +48,9 @@ private theorem scan_body_public {s t : CPU} (pc : s.pc = t.pc) (read : s.reg 29
   rw [address]
 
 private theorem scan_body_effect (s : CPU) :
-    Crypto.BlsFp2SignBit.RISCV64.FoldFacts s (execute scanBody s) := by
-  rw [show scanBody = Crypto.BlsFp2SignBit.RISCV64.foldStep.map Op.core by decide +kernel, lift_execute]
-  exact Crypto.BlsFp2SignBit.RISCV64.fold_step s
+    Crypto.BlsFp2SignBit.RISCV64.StandardCall.FoldFacts s (execute scanBody s) := by
+  rw [show scanBody = Crypto.BlsFp2SignBit.RISCV64.StandardCall.foldStep.map Op.core by decide +kernel, lift_execute]
+  exact Crypto.BlsFp2SignBit.RISCV64.StandardCall.fold_step s
 
 set_option maxRecDepth 14000 in
 theorem scan_public (n : Nat) {s t : CPU} (pc : s.pc = t.pc)
@@ -61,7 +60,7 @@ theorem scan_public (n : Nat) {s t : CPU} (pc : s.pc = t.pc)
   | zero => rfl
   | succ n ih =>
     have expanded : scanCode (n + 1) = scanBody ++ scanCode n := by
-      simp only [scanCode, loopCode, Crypto.BlsFp2SignBit.RISCV64.foldCode, List.replicate_succ,
+      simp only [scanCode, loopCode, Crypto.BlsFp2SignBit.RISCV64.StandardCall.foldCode, List.replicate_succ,
         List.flatten_cons, List.map_append]
       rfl
     have a := scan_body_effect s

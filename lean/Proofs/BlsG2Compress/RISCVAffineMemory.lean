@@ -37,10 +37,10 @@ theorem constants_stable {base : Addr} (c : Invocation base) {s : CPU} (ctx : Co
   have known := c.affineConstants
   have ex : readLimbs s.mem (exponentArea base).base = readLimbs c.cpu.mem (exponentArea base).base := by
     apply Crypto.BlsFp2Mul.read_field_agree _ known.exponent.extent
-    exact fun p h => ctx.constants p (.inl (.inl h))
+    exact fun p h => ctx.constants p (.inl (.inl (.inl h)))
   have one : readLimbs s.mem (oneArea base).base = readLimbs c.cpu.mem (oneArea base).base := by
     apply Crypto.BlsFp2Mul.read_field_agree _ known.one.extent
-    exact fun p h => ctx.constants p (.inl (.inr (.inl h)))
+    exact fun p h => ctx.constants p (.inl (.inl (.inr (.inl h))))
   have modValid : (⟨(modulusArea base).base, 48⟩ : Region).Valid := by
     have h := known.modulus.extent
     change (modulusArea base).base.toNat + 56 ≤ 2^64 at h
@@ -49,7 +49,7 @@ theorem constants_stable {base : Addr} (c : Invocation base) {s : CPU} (ctx : Co
   have mod : readLimbs s.mem (modulusArea base).base = readLimbs c.cpu.mem (modulusArea base).base := by
     apply Crypto.BlsFp2Mul.read_field_agree _ modValid
     intro p h
-    apply ctx.constants p ∘ Or.inl ∘ Or.inr ∘ Or.inr
+    apply ctx.constants p ∘ Or.inl ∘ Or.inl ∘ Or.inr ∘ Or.inr ∘ Or.inl
     have upper := h.2
     change p.toNat < (modulusArea base).base.toNat + 48 at upper
     exact ⟨h.1, by change p.toNat < (modulusArea base).base.toNat + 56; omega⟩
@@ -57,11 +57,46 @@ theorem constants_stable {base : Addr} (c : Invocation base) {s : CPU} (ctx : Co
       c.cpu.mem.read64 ((modulusArea base).base + 48#64) := by
     apply read64_eq_of_cells
     intro i
-    apply ctx.constants _ ∘ Or.inl ∘ Or.inr ∘ Or.inr
+    apply ctx.constants _ ∘ Or.inl ∘ Or.inl ∘ Or.inr ∘ Or.inr ∘ Or.inl
     rw [BitVec.add_assoc, ← show BitVec.ofNat 64 48 = 48#64 from rfl, ← BitVec.ofNat_add]
     exact caller_region_contains_offset _ known.modulus.extent _ (by change 48 + i.val < 56; have := i.isLt; omega)
-  exact ⟨known.exponent, known.one, known.modulus, (congrArg Crypto.BlsFpNeg.Words.value ex).trans known.exponentValue,
-    (congrArg Crypto.BlsFpNeg.Words.value one).trans known.oneValue, mod.trans known.modulusValue,
-    inv.trans known.inverseValue⟩
+  have words (r : Region) (valid : r.Valid) (width : 48 ≤ r.bytes)
+      (held : ∀ p, r.Contains p → constantsMember base c.cpu p) :
+      readLimbs s.mem r.base = readLimbs c.cpu.mem r.base := by
+    apply Crypto.BlsFp2Mul.read_field_agree _ (by
+      change r.base.toNat + 48 ≤ 2^64
+      change r.base.toNat + r.bytes ≤ 2^64 at valid
+      omega)
+    intro p h
+    exact ctx.constants p (held p ⟨h.1, Nat.lt_of_lt_of_le h.2 (Nat.add_le_add_left width _)⟩)
+  have word (r : Region) (valid : r.Valid) (width : 56 ≤ r.bytes)
+      (held : ∀ p, r.Contains p → constantsMember base c.cpu p) :
+      s.mem.read64 (r.base + 48#64) = c.cpu.mem.read64 (r.base + 48#64) := by
+    apply read64_eq_of_cells
+    intro i
+    apply ctx.constants _ ∘ held _
+    rw [BitVec.add_assoc, ← show BitVec.ofNat 64 48 = 48#64 from rfl, ← BitVec.ofNat_add]
+    exact caller_region_contains_offset _ valid _ (by have := i.isLt; omega)
+  exact { known with
+    signModulus := (words _ known.signWindow.extent (by change 48 ≤ 56; decide)
+      fun _ h => .inr (.inr (.inl h))).trans known.signModulus
+    signInverse := (word _ known.signWindow.extent (by change 56 ≤ 56; decide)
+      fun _ h => .inr (.inr (.inl h))).trans known.signInverse
+    exponentValue := (congrArg Crypto.BlsFpNeg.Words.value ex).trans known.exponentValue
+    oneValue := (congrArg Crypto.BlsFpNeg.Words.value one).trans known.oneValue
+    modulusValue := mod.trans known.modulusValue
+    inverseValue := inv.trans known.inverseValue
+    inverseAddMatch := (words _ known.inverseAdd.extent (by change 48 ≤ 48; decide) fun _ h =>
+      .inl (.inl (.inr (.inr (.inr (.inl h)))))).trans known.inverseAddMatch
+    inverseNegateMatch := (words _ known.inverseNegate.extent (by change 48 ≤ 48; decide) fun _ h =>
+      .inl (.inl (.inr (.inr (.inr (.inr h)))))).trans known.inverseNegateMatch
+    multiplyModulus := fun op => (words _ (known.multiplyPoolWindow op).extent (by cases op <;> first | change 48 ≤ 48; decide | change 48 ≤ 56; decide)
+      fun _ h => .inl (.inr (.inl ⟨op, h⟩))).trans (known.multiplyModulus op)
+    squareModulus := fun op => (words _ (known.squarePoolWindow op).extent (by cases op <;> first | change 48 ≤ 48; decide | change 48 ≤ 56; decide)
+      fun _ h => .inl (.inr (.inr ⟨op, h⟩))).trans (known.squareModulus op)
+    multiplyInverse := (word _ (known.multiplyPoolWindow .multiply).extent (by change 56 ≤ 56; decide)
+      fun _ h => .inl (.inr (.inl ⟨.multiply, h⟩))).trans known.multiplyInverse
+    squareInverse := (word _ (known.squarePoolWindow .multiply).extent (by change 56 ≤ 56; decide)
+      fun _ h => .inl (.inr (.inr ⟨.multiply, h⟩))).trans known.squareInverse }
 
 end Crypto.BlsG2Compress.RISCV64

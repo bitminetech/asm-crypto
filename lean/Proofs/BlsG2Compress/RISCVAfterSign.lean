@@ -8,11 +8,11 @@ open Crypto.AES128CTR.RISCV64 (observations)
 open Crypto.P256.ModAdd.RISCV64.Linked (Replay)
 open Crypto.BlsFp6Mul.RISCV64 (view_register)
 
-local notation "SignPath" => Crypto.BlsFp2SignBit.RISCV64.Path
-local notation "SignEvents" => Crypto.BlsFp2SignBit.RISCV64.events
-local notation "SignPublic" => Crypto.BlsFp2SignBit.RISCV64.SamePublic
-local notation "SignLinked" => Crypto.BlsFp2SignBit.RISCV64.LinkedRun
-local notation "SignScope" => Crypto.BlsFp2SignBit.RISCV64.scope
+local notation "SignPath" => Crypto.BlsFp2SignBit.RISCV64.StandardCall.Path
+local notation "SignEvents" => Crypto.BlsFp2SignBit.RISCV64.StandardCall.events
+local notation "SignPublic" => Crypto.BlsFp2SignBit.RISCV64.StandardCall.SamePublic
+local notation "SignLinked" => Crypto.BlsFp2SignBit.RISCV64.StandardCall.LinkedRun
+local notation "SignScope" => Crypto.BlsFp2SignBit.RISCV64.StandardCall.scope
 
 def signOf (origin : CPU) : BitVec 64 :=
   BitVec.ofNat 64 (EthLib.Cryptography.Bls.Fp2.signBit
@@ -36,7 +36,7 @@ theorem sign_public {base : Addr} {a b : Invocation base} {s t : CPU} (pub : Sam
       (signInvocation (sign_geometry b curB) ctxB canB) := by
   have left := sign_geometry a curA
   have right := sign_geometry b curB
-  unfold Crypto.BlsFp2SignBit.RISCV64.SamePublic
+  unfold Crypto.BlsFp2SignBit.RISCV64.StandardCall.SamePublic
   rw [signInvocation_cpu, signInvocation_cpu]
   have sp := left.sp.trans ((congrArg (· - 320#64) pub.stack).trans right.sp.symm)
   have src : (affineY a.cpu).base = (affineY b.cpu).base := by rw [affine_y_eq, affine_y_eq, pub.stack]
@@ -49,7 +49,7 @@ structure SignRun {base : Addr} (c : Invocation base) (before out : CPU)
     (enterEvents signEvents : List (List Access)) : Prop where
   enter : Replay riscvInstructions base before enterEvents (signEntry before)
   run : SignLinked (Callee.signBit.base base) (signEntry before) signEvents out
-  bound : signEvents.length ≤ Crypto.BlsFp2SignBit.RISCV64.stepBound
+  bound : signEvents.length ≤ Crypto.BlsFp2SignBit.RISCV64.StandardCall.stepBound
   facts : SignResult c before out
   finalContext : Context c out
 
@@ -73,9 +73,9 @@ theorem sign_pair {base : Addr} (a b : Invocation base) (pub : SamePublic a.cpu 
     (sign_entry_y t _ curB.pc).symm ▸ canB
   let left := signInvocation (sign_geometry a curA) goneA reducedA
   let right := signInvocation (sign_geometry b curB) goneB reducedB
-  obtain ⟨midA, tailA, a₀, a₁, a₂, a₃, a₄, a₅, pathA⟩ := Crypto.BlsFp2SignBit.RISCV64.native_path left
-  obtain ⟨midB, tailB, b₀, b₁, b₂, b₃, b₄, b₅, pathB⟩ := Crypto.BlsFp2SignBit.RISCV64.native_path right
-  have same := Crypto.BlsFp2SignBit.RISCV64.public_trace
+  obtain ⟨midA, tailA, a₀, a₁, a₂, a₃, a₄, a₅, pathA⟩ := Crypto.BlsFp2SignBit.RISCV64.StandardCall.native_path left
+  obtain ⟨midB, tailB, b₀, b₁, b₂, b₃, b₄, b₅, pathB⟩ := Crypto.BlsFp2SignBit.RISCV64.StandardCall.native_path right
+  have same := Crypto.BlsFp2SignBit.RISCV64.StandardCall.public_trace
     (sign_public pub curA curB goneA goneB reducedA reducedB) pathA pathB
   obtain ⟨outA, exactA, outViewA, keptA⟩ := restore_sign pathA.replay
     (signInvocation_cpu (sign_geometry a curA) goneA reducedA)

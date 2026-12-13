@@ -8,15 +8,15 @@ open Crypto.AES128CTR.RISCV64 (observations observations_length)
 open Crypto.P256.ModAdd.RISCV64.Linked (Replay)
 
 local notation "AffineRun" => Crypto.BlsG2Affine.RISCV64.Native
-local notation "SignLinked" => Crypto.BlsFp2SignBit.RISCV64.LinkedRun
-local notation "ByteEvents" => Crypto.BlsFpToBytes.RISCV64.events
+local notation "SignLinked" => Crypto.BlsFp2SignBit.RISCV64.StandardCall.LinkedRun
+local notation "ByteEvents" => Crypto.BlsFpToBytes.RISCV64.StandardCall.events
 
 inductive Native {base : Addr} (c : Invocation base) : CPU → List (List Access) → CPU → Prop where
   | wrapper {s t : CPU} {events} (ctx : Context c s)
       (path : Replay riscvInstructions base s events t) : Native c s events t
   | affine {t : CPU} {events}
       (path : AffineRun (affineInvocation c) (affineEntry c.cpu) events t) : Native c (affineEntry c.cpu) events t
-  | bytes {entry p q r s out : CPU} {a b d e f} {child : Crypto.BlsFpToBytes.RISCV64.Invocation (Callee.toHigh.base base)}
+  | bytes {entry p q r s out : CPU} {a b d e f} {child : Crypto.BlsFpToBytes.RISCV64.StandardCall.Invocation (Callee.toHigh.base base)}
       (start : Context c entry) (path : BytesNative child entry a b d e f p q r s out) :
       Native c entry (ByteEvents a b d e f) out
   | sign {s t : CPU} {events} (ctx : Context c s)
@@ -50,8 +50,8 @@ theorem front_public {base : Addr} (a b : Invocation base) (same : SamePublic a.
 
 def instructionBound : Nat := capture.length + scanStart.length + (scanCode 12).length + mark.length +
   Callee.affine.segment.length + Crypto.BlsG2Affine.RISCV64.instructionBound +
-  Callee.toHigh.segment.length + Callee.toLow.segment.length + 2 * Crypto.BlsFpToBytes.RISCV64.stepBound +
-  Callee.signBit.segment.length + Crypto.BlsFp2SignBit.RISCV64.stepBound + emit.length + finish.length
+  Callee.toHigh.segment.length + Callee.toLow.segment.length + 2 * Crypto.BlsFpToBytes.RISCV64.StandardCall.stepBound +
+  Callee.signBit.segment.length + Crypto.BlsFp2SignBit.RISCV64.StandardCall.stepBound + emit.length + finish.length
 
 set_option maxRecDepth 21000 in
 set_option maxHeartbeats 7200000 in

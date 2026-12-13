@@ -4,14 +4,13 @@ namespace Crypto.BlsG2Compress.RISCV64
 
 open Crypto.RISCV64 (CPU Addr Access)
 open Crypto.AES128CTR.RISCV64 (Op DataGrants observations)
-open Crypto.BlsFp2Sgn0.RISCV64 (execute_append)
 open Crypto.P256.ModAdd.RISCV64.Linked (Replay fragment_replay)
 
 private theorem call_grants (child : Callee) (s : CPU) : DataGrants child.segment s := by
   cases child <;> exact ⟨rfl, rfl, rfl, trivial⟩
 
 theorem actual_call (child : Callee) (s : CPU) : Crypto.P256.ModAdd.RISCV64.execute child.segment s = entered child s := by
-  change Crypto.BlsFp2Sgn0.RISCV64.execute child.segment s = _
+  change Crypto.BlsG2Compress.RISCV64.execute child.segment s = _
   rw [Callee.segment, execute_append]
   rfl
 

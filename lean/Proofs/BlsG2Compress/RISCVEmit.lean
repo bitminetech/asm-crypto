@@ -7,7 +7,6 @@ open Crypto.Baseline
 open Crypto.RISCV64 (CPU Addr Access reg_put reg_advance reg_zero)
 open Crypto.AES128CTR.RISCV64 (Op DataGrants observations)
 open Crypto.P256.ModAdd.RISCV64.Linked (Replay fragment_replay)
-open Crypto.BlsFp2Sgn0.RISCV64 (execute)
 open Crypto.BlsFpMul.RISCV64 (readLimbs)
 open Crypto.BlsFpNeg (Words ofLE_words)
 open Crypto.HMACSHA256 (frame_base_end)
@@ -17,9 +16,9 @@ theorem head_memory (s : CPU) : (headEnd s).mem = (captured s).mem := by
   rw [headEnd, (mark_effect _).memory, (scan_finished _).memory, (scan_prepared _).memory]
 
 private theorem reduce_z (m : Crypto.RISCV64.Memory) (p : Addr) :
-    Crypto.BlsFp2SignBit.RISCV64.reduceWords m p 0#64 12 =
+    Crypto.BlsFp2SignBit.RISCV64.StandardCall.reduceWords m p 0#64 12 =
       (readLimbs m p).orReduce ||| (readLimbs m (p + 48#64)).orReduce := by
-  simp only [Crypto.BlsFp2SignBit.RISCV64.reduceWords, readLimbs, Words.orReduce, BitVec.zero_or,
+  simp only [Crypto.BlsFp2SignBit.RISCV64.StandardCall.reduceWords, readLimbs, Words.orReduce, BitVec.zero_or,
     BitVec.add_assoc, BitVec.or_assoc]
   rfl
 

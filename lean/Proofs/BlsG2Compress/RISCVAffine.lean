@@ -6,7 +6,7 @@ open Crypto.Baseline
 open Crypto.RISCV64 (CPU Addr)
 open Crypto.RISCV64.SailPort (RAMWindow)
 open Crypto.HMACSHA256 (regionSlice regionSlice_inside regionSlice_valid regionSlices_disjoint frame_base_end)
-open Crypto.BlsFpPow.RISCV64 (Window)
+open Crypto.BlsFpPow.RISCV64.Standard (Window)
 open Crypto.BlsFpNeg (ofLE_words)
 
 local notation "AffineInv" => Crypto.BlsG2Affine.RISCV64.Invocation
@@ -45,10 +45,10 @@ private theorem affine_address_pc {s t : CPU} (pc : s.pc = t.pc) (i : affImage) 
   | wrapper => exact pc
   | multiply r =>
     cases r <;> simp [Crypto.BlsG2Affine.RISCV64.Image.address, Crypto.BlsG2Affine.RISCV64.anchor,
-      Crypto.BlsFp2Mul.RISCV64.Image.addr, pc]
+      Crypto.BlsFp2MulStandard.RISCV64.Image.addr, Crypto.BlsFp2MulStandard.RISCV64.address, pc]
   | square r =>
     cases r <;> simp [Crypto.BlsG2Affine.RISCV64.Image.address, Crypto.BlsG2Affine.RISCV64.anchor,
-      Crypto.BlsFp2Square.RISCV64.Image.addr, pc]
+      Crypto.BlsFp2SquareStandard.RISCV64.Image.addr, Crypto.BlsFp2SquareStandard.RISCV64.address, pc]
   | inverse r =>
     simp [Crypto.BlsG2Affine.RISCV64.Image.address, Crypto.BlsG2Affine.RISCV64.inverseBase,
       Crypto.BlsG2Affine.RISCV64.anchor, pc]
@@ -57,11 +57,25 @@ private theorem affine_code {base : Addr} (c : Invocation base) (i : affImage) :
     i.address (affineEntry c.cpu) = (Image.affine i).address base c.cpu :=
   affine_address_pc (t := affineAnchor base c.cpu) (affine_entered c).pc i
 
-private theorem affine_scope_constants {base : Addr} (c : Invocation base) (p : Addr) :
-    affConstants (affineEntry c.cpu) p = affConstants (affineAnchor base c.cpu) p := by
-  unfold Crypto.BlsG2Affine.RISCV64.constants Crypto.BlsG2Affine.RISCV64.inverseBase Crypto.BlsG2Affine.RISCV64.anchor
-  rw [(affine_entered c).pc]
-  rfl
+private theorem affine_constants_at_pc {s t : CPU} (pc : s.pc = t.pc) (p : Addr)
+    (held : affConstants s p) : affConstants t p := by
+  have aligned : s = {s with pc := t.pc} := congrArg (fun addr => {s with pc := addr}) pc
+  have inv : Crypto.BlsG2Affine.RISCV64.inverseConstants {s with pc := t.pc} p =
+      Crypto.BlsG2Affine.RISCV64.inverseConstants t p := rfl
+  have mul (op) : Crypto.BlsG2Affine.RISCV64.multiplyPool {s with pc := t.pc} op =
+      Crypto.BlsG2Affine.RISCV64.multiplyPool t op := by cases op <;> rfl
+  have sq (op) : Crypto.BlsG2Affine.RISCV64.squarePool {s with pc := t.pc} op =
+      Crypto.BlsG2Affine.RISCV64.squarePool t op := by cases op <;> rfl
+  have here : affConstants {s with pc := t.pc} p :=
+    (congrArg (fun cpu => affConstants cpu p) aligned).mp held
+  rcases here with h | ⟨op, h⟩ | ⟨op, h⟩
+  · exact .inl (inv.mp h)
+  · exact .inr (.inl ⟨op, (congrArg (fun r : Region => r.Contains p) (mul op)).mp h⟩)
+  · exact .inr (.inr ⟨op, (congrArg (fun r : Region => r.Contains p) (sq op)).mp h⟩)
+
+private theorem affine_scope_constants {base : Addr} (c : Invocation base) (p : Addr)
+    (held : affConstants (affineEntry c.cpu) p) : affConstants (affineAnchor base c.cpu) p :=
+  affine_constants_at_pc (s := affineEntry c.cpu) (t := affineAnchor base c.cpu) (affine_entered c).pc p held
 
 private theorem coordinates_reduced (a : Crypto.BlsFp6Neg.Element)
     (h : Crypto.BlsG2Neg.Valid (Crypto.BlsG2Affine.coordinatePoint a)) (i : Fin 3) :
@@ -113,6 +127,22 @@ private def affineResources {base : Addr} (c : Invocation base) :
   have inv : Crypto.BlsG2Affine.RISCV64.inverseBase t = inverseAddress base := by
     unfold Crypto.BlsG2Affine.RISCV64.inverseBase inverseAddress Crypto.BlsG2Affine.RISCV64.anchor
     rw [en.pc]
+  have mulPool (op : Crypto.BlsFp2MulStandard.Operation) :
+      Crypto.BlsG2Affine.RISCV64.multiplyPool t op = affineMultiplyPool base op := by
+    have same : t = affineAnchor base t :=
+      congrArg (fun pc => {t with pc := pc}) en.pc
+    calc
+      Crypto.BlsG2Affine.RISCV64.multiplyPool t op = Crypto.BlsG2Affine.RISCV64.multiplyPool (affineAnchor base t) op :=
+        congrArg (fun cpu => Crypto.BlsG2Affine.RISCV64.multiplyPool cpu op) same
+      _ = _ := by cases op <;> rfl
+  have sqPool (op : Crypto.BlsFp2SquareStandard.Operation) :
+      Crypto.BlsG2Affine.RISCV64.squarePool t op = affineSquarePool base op := by
+    have same : t = affineAnchor base t :=
+      congrArg (fun pc => {t with pc := pc}) en.pc
+    calc
+      Crypto.BlsG2Affine.RISCV64.squarePool t op = Crypto.BlsG2Affine.RISCV64.squarePool (affineAnchor base t) op :=
+        congrArg (fun cpu => Crypto.BlsG2Affine.RISCV64.squarePool cpu op) same
+      _ = _ := by cases op <;> rfl
   have mapped : Crypto.BlsG2Affine.RISCV64.Mapped t t := by
     constructor
     · intro i
@@ -137,7 +167,7 @@ private def affineResources {base : Addr} (c : Invocation base) :
     exact inside
   have narrow (p : Addr) (held : (affScope t).exclusive p) : (scope base c.cpu).exclusive p :=
     .inr (held.elim (outStack p) (frameStack p))
-  have lit (p : Addr) (h : affConstants t p) : constantsMember base c.cpu p := .inl ((affine_scope_constants c p) ▸ h)
+  have lit (p : Addr) (h : affConstants t p) : constantsMember base c.cpu p := .inl (affine_scope_constants c p h)
   refine ⟨{
     cpu := t
     pc := en.pc
@@ -154,6 +184,16 @@ private def affineResources {base : Addr} (c : Invocation base) :
     output := ?_
     exponent := inv.symm ▸ const.exponent
     pool := inv.symm ▸ const.modulus
+    inverseAdd := inv.symm ▸ const.inverseAdd
+    inverseNegate := inv.symm ▸ const.inverseNegate
+    inverseAddMatch := inv.symm ▸ const.inverseAddMatch
+    inverseNegateMatch := inv.symm ▸ const.inverseNegateMatch
+    multiplyPoolWindow := fun op => (mulPool op).symm ▸ const.multiplyPoolWindow op
+    multiplyModulus := fun op => (mulPool op).symm ▸ const.multiplyModulus op
+    multiplyInverse := (mulPool .multiply).symm ▸ const.multiplyInverse
+    squarePoolWindow := fun op => (sqPool op).symm ▸ const.squarePoolWindow op
+    squareModulus := fun op => (sqPool op).symm ▸ const.squareModulus op
+    squareInverse := (sqPool .multiply).symm ▸ const.squareInverse
     one := inv.symm ▸ const.one
     inputOutput := fun p holds => c.stackInput p ⟨outStack p holds.2, src ▸ holds.1⟩
     inputStack := fun p holds => c.stackInput p ⟨frameStack p holds.2, src ▸ holds.1⟩

@@ -301,7 +301,7 @@ inductive FullPath (start : CPU) : CPU → List (List Access) → CPU → Prop w
       (first : FullPath start s head mid) (last : FullPath start mid tail t) :
       FullPath start s (head ++ tail) t
 
-private theorem scheduled_full {base : Addr} {c : Invocation base} {s t : CPU} {events : List (List Access)}
+theorem scheduled_full {base : Addr} {c : Invocation base} {s t : CPU} {events : List (List Access)}
     (native : Native c s events t) (env : MemorySchedule c.ambient.protected) (tick : Nat)
     (ram : ∀ p, c.ambient.protected p → RAMWindow p 1)
     {raw current : CPU} {machine : Machine}

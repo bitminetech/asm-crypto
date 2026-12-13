@@ -1,11 +1,9 @@
 import Proofs.BlsG2Compress.RISCVProgram
-import Proofs.BlsFp2Sgn0.RISCVBody
 
 namespace Crypto.BlsG2Compress.RISCV64
 
 open Crypto.RISCV64 (CPU Addr reg_put reg_advance reg_zero)
 open Crypto.AES128CTR.RISCV64 (Op)
-open Crypto.BlsFp2Sgn0.RISCV64 (execute)
 open Crypto.BlsFp6Mul.RISCV64 (address move)
 
 def Callee.base (child : Callee) (base : Addr) : Addr := base + BitVec.ofInt 64 child.delta
@@ -18,14 +16,15 @@ def Callee.argumentBytes : Callee → Nat
 
 def Callee.first : Callee → CPU → Addr
   | .affine => fun s => s.reg 9#5
+  | .toHigh => fun s => s.reg 2#5 + 48#64
+  | .toLow => fun s => s.reg 2#5
+  | .signBit => fun s => s.reg 2#5 + 96#64
+
+def Callee.second : Callee → CPU → Addr
+  | .affine => fun s => s.reg 2#5
   | .toHigh => fun s => s.reg 18#5
   | .toLow => fun s => s.reg 18#5 + 48#64
   | .signBit => fun s => s.reg 2#5 + 192#64
-
-def Callee.second : Callee → CPU → Addr
-  | .affine | .toLow => fun s => s.reg 2#5
-  | .toHigh => fun s => s.reg 2#5 + 48#64
-  | .signBit => fun s => s.reg 2#5 + 96#64
 
 def prepared (child : Callee) (s : CPU) := execute child.arguments s
 

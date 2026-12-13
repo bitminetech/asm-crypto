@@ -11,16 +11,16 @@ open Crypto.P256.ModAdd.RISCV64.Linked (Replay)
 open Crypto.HMACSHA256 (regionSlice regionSlice_valid regionSlice_inside regionSlices_disjoint)
 open Crypto.ARM64.Imported (caller_region_contains_offset)
 
-local notation "ByteEvents" => Crypto.BlsFpToBytes.RISCV64.events
+local notation "ByteEvents" => Crypto.BlsFpToBytes.RISCV64.StandardCall.events
 
 structure ByteRun {base : Addr} (c : Invocation base) (i : Coefficient) (before out : CPU)
     (enterEvents encodedEvents : List (List Access)) : Prop where
   enter : Replay riscvInstructions base before enterEvents (bytesEntry i before)
-  count : encodedEvents.length ≤ Crypto.BlsFpToBytes.RISCV64.stepBound
+  count : encodedEvents.length ≤ Crypto.BlsFpToBytes.RISCV64.StandardCall.stepBound
   facts : AfterBytes i base c.cpu before out
   context : Context c out
   replay : ∃ a b d e f p q r s, encodedEvents = ByteEvents a b d e f ∧
-    ∃ child : Crypto.BlsFpToBytes.RISCV64.Invocation (Callee.toHigh.base base),
+    ∃ child : Crypto.BlsFpToBytes.RISCV64.StandardCall.Invocation (Callee.toHigh.base base),
       BytesNative child (bytesEntry i before) a b d e f p q r s out
 
 set_option maxRecDepth 18000 in
@@ -43,12 +43,12 @@ theorem bytes_pair {base : Addr} (i : Coefficient) (a b : Invocation base) (pub 
     bytes_native (bytesChild i left ctxA canA) (toBytesInvocation_cpu admissionA beforeA)
   obtain ⟨b₀, b₁, b₂, b₃, b₄, p', q', r', t', outB, replayB⟩ :=
     bytes_native (bytesChild i right ctxB canB) (toBytesInvocation_cpu admissionB beforeB)
-  have equality := Crypto.BlsFpToBytes.RISCV64.public_trace (bytes_public i pub left right ctxA ctxB canA canB)
+  have equality := Crypto.BlsFpToBytes.RISCV64.StandardCall.public_trace (bytes_public i pub left right ctxA ctxB canA canB)
     replayA.original replayB.original
-  have bound : (ByteEvents a₀ a₁ a₂ a₃ a₄).length ≤ Crypto.BlsFpToBytes.RISCV64.stepBound := by
-    simp only [Crypto.BlsFpToBytes.RISCV64.events, List.length_append, replayA.start.event_count,
+  have bound : (ByteEvents a₀ a₁ a₂ a₃ a₄).length ≤ Crypto.BlsFpToBytes.RISCV64.StandardCall.stepBound := by
+    simp only [Crypto.BlsFpToBytes.RISCV64.StandardCall.events, List.length_append, replayA.start.event_count,
       replayA.before.event_count, replayA.product.event_count, replayA.after.event_count, replayA.finish.event_count,
-      Crypto.BlsFpToBytes.RISCV64.stepBound, Crypto.BlsFpCanonical.RISCV64.stepBound, Nat.add_assoc]
+      Crypto.BlsFpToBytes.RISCV64.StandardCall.stepBound, Crypto.BlsFpCanonical.RISCV64.StandardCall.stepBound, Nat.add_assoc]
     omega
   refine ⟨outA, outB, _, ⟨call_replay i.child left ctxA, bound, bytes_result i a left ctxA canA encA replayA,
     replayA.context beforeA, ⟨a₀, a₁, a₂, a₃, a₄, p, q, r, s', rfl, _, replayA⟩⟩,

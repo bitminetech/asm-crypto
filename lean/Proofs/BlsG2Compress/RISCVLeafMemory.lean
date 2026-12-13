@@ -10,23 +10,23 @@ open Crypto.BlsFpMul.RISCV64 (readLimbs)
 open Crypto.BlsFp6Mul.RISCV64 (restrictMem restricted_read64)
 
 /-- Both leaf paths load the same linked modulus and Montgomery inverse as G2 affine. -/
-theorem toBytes_pool (base : Addr) : Crypto.BlsFpToBytes.RISCV64.constantsRegion (Callee.toHigh.base base) =
+theorem toBytes_pool (base : Addr) : Crypto.BlsFpToBytes.RISCV64.StandardCall.constantsRegion (Callee.toHigh.base base) =
     modulusArea base := by
-  simp only [Crypto.BlsFpToBytes.RISCV64.constantsRegion, Crypto.BlsFpToBytes.RISCV64.canonicalBase,
-    Crypto.BlsFpCanonical.RISCV64.constantRegion, Crypto.BlsFpCanonical.RISCV64.multiplyBase,
+  simp only [Crypto.BlsFpToBytes.RISCV64.StandardCall.constantsRegion, Crypto.BlsFpToBytes.RISCV64.StandardCall.canonicalBase,
+    Crypto.BlsFpCanonical.RISCV64.StandardCall.constantRegion, Crypto.BlsFpCanonical.RISCV64.StandardCall.multiplyBase,
     Callee.base, Callee.delta, modulusArea, inverseAddress, Crypto.BlsFp2Inverse.RISCV64.poolArea, Crypto.BlsFp2Inverse.RISCV64.inverseAt,
-    Crypto.BlsFpInverse.RISCV64.poolArea, Crypto.BlsFpInverse.RISCV64.powAt,
-    Crypto.BlsFpPow.RISCV64.poolArea, Crypto.BlsFpPow.RISCV64.calleeBase, BitVec.add_assoc]
+    Crypto.BlsFpInverse.RISCV64.Standard.poolArea, Crypto.BlsFpInverse.RISCV64.Standard.powAt,
+    Crypto.BlsFpPow.RISCV64.Standard.poolArea, Crypto.BlsFpPow.RISCV64.Standard.calleeBase, BitVec.add_assoc]
   congr 1
 
-theorem signBit_pool (base : Addr) : Crypto.BlsFpSignBit.RISCV64.constantsRegion
-      (Crypto.BlsFp2SignBit.RISCV64.signBase (Callee.signBit.base base)) =
+theorem signBit_pool (base : Addr) : Crypto.BlsFpSignBit.RISCV64.StandardCall.childConstantsRegion
+      (Crypto.BlsFp2SignBit.RISCV64.StandardCall.signBase (Callee.signBit.base base)) =
     modulusArea base := by
-  simp only [Crypto.BlsFpSignBit.RISCV64.constantsRegion, Crypto.BlsFpSignBit.RISCV64.canonicalBase, Crypto.BlsFp2SignBit.RISCV64.signBase,
-    Crypto.BlsFpCanonical.RISCV64.constantRegion, Crypto.BlsFpCanonical.RISCV64.multiplyBase,
+  simp only [Crypto.BlsFpSignBit.RISCV64.StandardCall.childConstantsRegion, Crypto.BlsFpSignBit.RISCV64.StandardCall.canonicalBase, Crypto.BlsFp2SignBit.RISCV64.StandardCall.signBase,
+    Crypto.BlsFpCanonical.RISCV64.StandardCall.constantRegion, Crypto.BlsFpCanonical.RISCV64.StandardCall.multiplyBase,
     Callee.base, Callee.delta, modulusArea, inverseAddress, Crypto.BlsFp2Inverse.RISCV64.poolArea, Crypto.BlsFp2Inverse.RISCV64.inverseAt,
-    Crypto.BlsFpInverse.RISCV64.poolArea, Crypto.BlsFpInverse.RISCV64.powAt,
-    Crypto.BlsFpPow.RISCV64.poolArea, Crypto.BlsFpPow.RISCV64.calleeBase, BitVec.add_assoc]
+    Crypto.BlsFpInverse.RISCV64.Standard.poolArea, Crypto.BlsFpInverse.RISCV64.Standard.powAt,
+    Crypto.BlsFpPow.RISCV64.Standard.poolArea, Crypto.BlsFpPow.RISCV64.Standard.calleeBase, BitVec.add_assoc]
   congr 1
 
 def leafStack (s : CPU) : Region := regionSlice (frame s) 1248 400

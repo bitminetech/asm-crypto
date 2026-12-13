@@ -1,6 +1,5 @@
 import Proofs.BlsG2Compress.RISCVProgram
-import Proofs.BlsFp2SignBit.RISCVFold
-import Proofs.BlsFp2Sgn0.RISCVBody
+import Proofs.BlsFp2SignBit.RISCVStandardFold
 
 namespace Crypto.BlsG2Compress.RISCV64
 
@@ -8,16 +7,15 @@ open Crypto.RISCV64 (CPU Addr Access)
 open Crypto.AES128CTR.RISCV64 (Op DataGrants observations)
 open Crypto.Poly1305.RISCV64 (CodeGrants)
 open Crypto.P256.ModAdd.RISCV64.Linked (Replay Loaded checkFragment fragment_replay)
-open Crypto.BlsFp2Sgn0.RISCV64 (lift_execute)
-open Crypto.BlsFp2SignBit.RISCV64 (fold_step FoldFacts)
+open Crypto.BlsFp2SignBit.RISCV64.StandardCall (fold_step FoldFacts)
 
-def loopCode := Crypto.BlsFp2SignBit.RISCV64.foldCode
+def loopCode := Crypto.BlsFp2SignBit.RISCV64.StandardCall.foldCode
 
-theorem same_loop (n : Nat) : loopCode n = Crypto.BlsFp2SignBit.RISCV64.foldCode n := rfl
+theorem same_loop (n : Nat) : loopCode n = Crypto.BlsFp2SignBit.RISCV64.StandardCall.foldCode n := rfl
 
 def scanCode (n : Nat) : List Op := (loopCode n).map Op.core
 
-private theorem body_core : scanBody = Crypto.BlsFp2SignBit.RISCV64.foldStep.map Op.core := by decide +kernel
+private theorem body_core : scanBody = Crypto.BlsFp2SignBit.RISCV64.StandardCall.foldStep.map Op.core := by decide +kernel
 
 theorem scan_fragment : checkFragment riscvInstructions 40 scanBody = true := by decide +kernel
 
@@ -44,7 +42,7 @@ theorem replay_append {base : Addr} {s t u : CPU} {head tail : List (List Access
   | step fetched rights _ ih => exact .step fetched rights (ih rest)
 
 private theorem scanCode_succ (n : Nat) : scanCode (n+1) = scanBody ++ scanCode n := by
-  simp only [scanCode, loopCode, Crypto.BlsFp2SignBit.RISCV64.foldCode, List.replicate_succ,
+  simp only [scanCode, loopCode, Crypto.BlsFp2SignBit.RISCV64.StandardCall.foldCode, List.replicate_succ,
     List.flatten_cons, List.map_append, body_core]
 
 set_option maxRecDepth 14000 in
@@ -63,11 +61,11 @@ theorem loop_native (base : Addr) (s : CPU) (n : Nat) (fit : n < 2 ^ 64)
     have run := fragment_replay scan_fragment pc code grants (fold_grants s first)
     let next := Crypto.P256.ModAdd.RISCV64.execute scanBody s
     have effect : FoldFacts s next := by
-      change FoldFacts s (Crypto.BlsFp2Sgn0.RISCV64.execute scanBody s)
+      change FoldFacts s (Crypto.BlsG2Compress.RISCV64.execute scanBody s)
       rw [body_core, lift_execute]
       exact fold_step s
     have expand : Crypto.Poly1305.RISCV64.execute (loopCode (n+1)) s = Crypto.Poly1305.RISCV64.execute (loopCode n) next := by
-      change Crypto.Poly1305.RISCV64.execute (Crypto.BlsFp2SignBit.RISCV64.foldStep ++ loopCode n) s = _
+      change Crypto.Poly1305.RISCV64.execute (Crypto.BlsFp2SignBit.RISCV64.StandardCall.foldStep ++ loopCode n) s = _
       rw [Crypto.X25519.Add.RISCV64.execute_append]
       rfl
     have seen : observations (scanCode (n+1)) s = observations scanBody s ++ observations (scanCode n) next := by
@@ -75,7 +73,7 @@ theorem loop_native (base : Addr) (s : CPU) (n : Nat) (fit : n < 2 ^ 64)
       rfl
     rw [expand, seen]
     cases n with
-    | zero => simpa [scanCode, loopCode, Crypto.BlsFp2SignBit.RISCV64.foldCode, observations] using run
+    | zero => simpa [scanCode, loopCode, Crypto.BlsFp2SignBit.RISCV64.StandardCall.foldCode, observations] using run
     | succ left =>
       have notLast : s.reg 7#5 ≠ 1#64 := by
         rw [count]

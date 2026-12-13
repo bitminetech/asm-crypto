@@ -11,7 +11,7 @@ open Crypto.BlsFpMul.RISCV64 (readLimbs)
 open Crypto.BlsFpNeg (ofLE_words)
 open Crypto.HMACSHA256 (regionSlice_valid regionSlice_inside regionSlices_disjoint)
 
-local notation "ByteScope" => Crypto.BlsFpToBytes.RISCV64.scope
+local notation "ByteScope" => Crypto.BlsFpToBytes.RISCV64.StandardCall.scope
 
 def Coefficient.encoding (i : Coefficient) (origin : CPU) : List UInt8 :=
   let x := (Crypto.BlsG2Affine.decode (point origin)).toAffine.1
@@ -80,8 +80,8 @@ theorem bytes_result {base : Addr} (i : Coefficient) (c : Invocation base) {prev
       (awayStack : ¬(leafStack c.cpu).Contains addr) : out.mem.cells addr = prev.mem.cells addr := by
     have noWrite : ¬(ByteScope (Callee.toHigh.base base) (bytesEntry i prev)).exclusive addr := by
       intro hit
-      change (Crypto.BlsFpToBytes.RISCV64.outputRegion (bytesEntry i prev)).Contains addr ∨
-        (Crypto.BlsFpToBytes.RISCV64.stackRegion (bytesEntry i prev)).Contains addr at hit
+      change (Crypto.BlsFpToBytes.RISCV64.StandardCall.outputRegion (bytesEntry i prev)).Contains addr ∨
+        (Crypto.BlsFpToBytes.RISCV64.StandardCall.stackRegion (bytesEntry i prev)).Contains addr at hit
       rw [entry.output, entry.frame] at hit
       exact hit.elim awayResult awayStack
     exact (run.frame addr noWrite).trans (congrArg (fun m : Crypto.RISCV64.Memory => m.cells addr) call.memory)
@@ -97,7 +97,7 @@ theorem bytes_public {base : Addr} (i : Coefficient) {a b : Invocation base} (sa
     (rightCursor : Cursor base b.cpu q (i.child.offset - i.child.argumentBytes)) (ctxA : Context a p) (ctxB : Context b q)
     (reducedA : (readLimbs p.mem (i.source a.cpu).base).value < Crypto.BlsFpNeg.modulus)
     (reducedB : (readLimbs q.mem (i.source b.cpu).base).value < Crypto.BlsFpNeg.modulus) :
-    Crypto.BlsFpToBytes.RISCV64.SamePublic (bytesChild i leftCursor ctxA reducedA)
+    Crypto.BlsFpToBytes.RISCV64.StandardCall.SamePublic (bytesChild i leftCursor ctxA reducedA)
       (bytesChild i rightCursor ctxB reducedB) := by
   let left := bytes_entered i leftCursor reducedA
   let right := bytes_entered i rightCursor reducedB
@@ -105,20 +105,20 @@ theorem bytes_public {base : Addr} (i : Coefficient) {a b : Invocation base} (sa
   have r := enter_effect i.child base q rightCursor.pc
   have sp : p.reg 2#5 = q.reg 2#5 := by rw [leftCursor.stack, rightCursor.stack, same.stack]
   have output : p.reg 18#5 = q.reg 18#5 := by rw [leftCursor.output, rightCursor.output, same.output]
-  rw [Crypto.BlsFpToBytes.RISCV64.SamePublic, toBytesInvocation_cpu left (bytes_call_context i leftCursor ctxA),
+  rw [Crypto.BlsFpToBytes.RISCV64.StandardCall.SamePublic, toBytesInvocation_cpu left (bytes_call_context i leftCursor ctxA),
     toBytesInvocation_cpu right (bytes_call_context i rightCursor ctxB)]
-  simpa only [Crypto.BlsFpToBytes.RISCV64.inputRegion, Crypto.BlsFpToBytes.RISCV64.outputRegion,
+  simpa only [Crypto.BlsFpToBytes.RISCV64.StandardCall.inputRegion, Crypto.BlsFpToBytes.RISCV64.StandardCall.outputRegion,
     Crypto.BlsFp6Mul.RISCV64.view_register] using (show
       (bytesEntry i p).reg 2#5 = (bytesEntry i q).reg 2#5 ∧
-      (bytesEntry i p).reg 11#5 = (bytesEntry i q).reg 11#5 ∧
       (bytesEntry i p).reg 10#5 = (bytesEntry i q).reg 10#5 ∧
+      (bytesEntry i p).reg 11#5 = (bytesEntry i q).reg 11#5 ∧
       (bytesEntry i p).reg 1#5 = (bytesEntry i q).reg 1#5 from by
     refine ⟨left.stack.trans (same.stack ▸ right.stack.symm), ?_, ?_, left.link.trans right.link.symm⟩
-    · change (entered i.child p).reg 11#5 = (entered i.child q).reg 11#5
-      rw [l.second, r.second]
-      cases i <;> simp [Coefficient.child, Callee.second, sp]
     · change (entered i.child p).reg 10#5 = (entered i.child q).reg 10#5
       rw [l.first, r.first]
-      cases i <;> simp [Coefficient.child, Callee.first, output])
+      cases i <;> simp [Coefficient.child, Callee.first, sp]
+    · change (entered i.child p).reg 11#5 = (entered i.child q).reg 11#5
+      rw [l.second, r.second]
+      cases i <;> simp [Coefficient.child, Callee.second, output])
 
 end Crypto.BlsG2Compress.RISCV64

@@ -32,15 +32,15 @@ private theorem fixed_head (s : CPU) (r : Reg) (fixed : r ∈ ([3#5, 4#5] : List
   have scanShape : scanned (scanReady (captured s)) =
       Crypto.AES128CTR.RISCV64.runDecoded (scanCode 12) (scanReady (captured s)) := by
     change Crypto.Poly1305.RISCV64.execute (loopCode 12) (scanReady (captured s)) =
-      Crypto.BlsFp2Sgn0.RISCV64.execute ((loopCode 12).map Op.core) (scanReady (captured s))
-    rw [Crypto.BlsFp2Sgn0.RISCV64.lift_execute]
+      Crypto.BlsG2Compress.RISCV64.execute ((loopCode 12).map Op.core) (scanReady (captured s))
+    rw [Crypto.BlsG2Compress.RISCV64.lift_execute]
   change (Crypto.AES128CTR.RISCV64.runDecoded mark (scanned (scanReady (captured s)))).reg r = s.reg r
   rw [run_keeps_register _ _ _ e, scanShape, run_keeps_register _ _ _ d]
   change (Crypto.AES128CTR.RISCV64.runDecoded scanStart (Crypto.AES128CTR.RISCV64.runDecoded capture s)).reg r = s.reg r
   rw [run_keeps_register _ _ _ b, run_keeps_register _ _ _ a]
 
 theorem saved_on_entry {base : Addr} (c : Invocation base) (i : Fin 13) :
-    (affineEntry c.cpu).mem.read64 (savedBase c.cpu + BitVec.ofNat 64 (8 * i.val)) =
+    (affineEntry c.cpu).mem.read64 (savedBase c.cpu + BitVec.ofNat 64 (8 * Fin.val i)) =
       c.cpu.reg (Crypto.HMACSHA256.RISCV64.frameSlot i.val).register := by
   rw [(affine_entered c).memory, head_memory, (capture_effect c.cpu).memory]
   exact writeWords_word _ _ _ 13 i.val i.isLt (by decide)

@@ -18,10 +18,10 @@ private theorem Allowed.append {authority : BorrowScope} {a b : List (List Acces
   exact (List.mem_append.mp found).elim (fun h => first e h access ha) (fun h => last e h access ha)
 
 private theorem BytesNative.allowed {base : Addr} {c : Invocation base}
-    {child : Crypto.BlsFpToBytes.RISCV64.Invocation (Callee.toHigh.base base)}
+    {child : Crypto.BlsFpToBytes.RISCV64.StandardCall.Invocation (Callee.toHigh.base base)}
     {entry p q r s out : CPU} {a b d e f : List (List Access)}
     (path : BytesNative child entry a b d e f p q r s out) (ctx : Context c entry) :
-    Allowed (scope base c.cpu) (Crypto.BlsFpToBytes.RISCV64.events a b d e f) :=
+    Allowed (scope base c.cpu) (Crypto.BlsFpToBytes.RISCV64.StandardCall.events a b d e f) :=
   let cp := ctx.advancePoly path.start
   let cq := cp.advancePoly path.before
   let cr := cq.advancePoly path.product

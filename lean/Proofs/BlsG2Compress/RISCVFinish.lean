@@ -10,7 +10,6 @@ open Crypto.Poly1305.RISCV64 (callerLeave frameSlotAddress savedOffset savedBase
 open Crypto.HMACSHA256.RISCV64 (frameSlots FrameSlot frameSlot frameSlot_index)
 open Crypto.AES128CTR.RISCV64 (Op DataGrants observations caller_leave_data run_keeps_register)
 open Crypto.P256.ModAdd.RISCV64.Linked (Replay fragment_replay)
-open Crypto.BlsFp2Sgn0.RISCV64 (execute execute_append lift_execute)
 
 private def statusOp : Op := insn (.addi 10 0 0) 2
 
@@ -47,7 +46,7 @@ set_option maxRecDepth 19680 in
 set_option maxHeartbeats 5700000 in
 theorem finish_effect {base : Addr} (c : Invocation base) {s : CPU}
     (stack : s.reg 2#5 = c.cpu.reg 2#5 - 320#64)
-    (slots : ∀ i : Fin 13, s.mem.read64 (savedBase c.cpu + BitVec.ofNat 64 (8 * i.val)) =
+    (slots : ∀ i : Fin 13, s.mem.read64 (savedBase c.cpu + BitVec.ofNat 64 (8 * Fin.val i)) =
       c.cpu.reg (frameSlot i.val).register) : ReturnFacts c.cpu s := by
   have mem : (statusWritten s).mem = s.mem := by rw [status_effect]; rfl
   have sp : (statusWritten s).reg 2#5 = c.cpu.reg 2#5 - 320#64 := by

@@ -8,6 +8,17 @@ open Crypto.AES128CTR.RISCV64 (Op decodeChunk)
 open Crypto.Poly1305.RISCV64 (callerEnter callerLeave scalar)
 open Crypto.BlsFp6Mul.RISCV64 (address move)
 
+def execute (code : List Op) (s : Crypto.RISCV64.CPU) := code.foldl (fun a i => i.step a) s
+
+theorem execute_append (first rest : List Op) (s : Crypto.RISCV64.CPU) :
+    execute (first ++ rest) s = execute rest (execute first s) := List.foldl_append
+
+theorem lift_execute (ops : List Crypto.Poly1305.RISCV64.Op) (s : Crypto.RISCV64.CPU) :
+    execute (ops.map Op.core) s = Crypto.Poly1305.RISCV64.execute ops s := by
+  unfold execute Crypto.Poly1305.RISCV64.execute
+  rw [List.foldl_map]
+  rfl
+
 def insn (op : Crypto.RISCV64.Op) (len : Nat) : Op := .core (scalar op len)
 
 def capture : List Op := (callerEnter 208).map Op.core ++ [move 9 10, move 18 11]
@@ -39,9 +50,9 @@ def Callee.delta : Callee → Int
 
 def Callee.arguments : Callee → List Op
   | .affine => [move 10 9, move 11 2]
-  | .toHigh => [move 10 18, address 11 2 48]
-  | .toLow => [insn (.addi 10 18 48) 4, move 11 2]
-  | .signBit => [address 10 2 192, address 11 2 96]
+  | .toHigh => [address 10 2 48, move 11 18]
+  | .toLow => [move 10 2, insn (.addi 11 18 48) 4]
+  | .signBit => [address 10 2 96, address 11 2 192]
 
 def Callee.call (r : Callee) : Op := .core (.core (.core (.jal 1 (BitVec.ofInt 64 (r.delta - r.offset)))))
 

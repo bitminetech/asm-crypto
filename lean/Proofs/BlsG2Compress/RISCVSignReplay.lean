@@ -10,12 +10,12 @@ open Crypto.BlsFp6Mul.RISCV64 (view view_pc view_mem view_register restricted_re
 open Crypto.Kzg.Challenge.RISCV64 (restore_replay)
 open Crypto.BlsFpMul.RISCV64 (readLimbs)
 
-local notation "Sign" => Crypto.BlsFp2SignBit.RISCV64.Invocation
-local notation "SignRun" => Crypto.BlsFp2SignBit.RISCV64.LinkedRun
-local notation "signScope" => Crypto.BlsFp2SignBit.RISCV64.scope
-local notation "signInput" => Crypto.BlsFp2SignBit.RISCV64.inputRegion
-local notation "signOutput" => Crypto.BlsFp2SignBit.RISCV64.outputRegion
-local notation "component" => Crypto.BlsFp2SignBit.RISCV64.coefficient
+local notation "Sign" => Crypto.BlsFp2SignBit.RISCV64.StandardCall.Invocation
+local notation "SignRun" => Crypto.BlsFp2SignBit.RISCV64.StandardCall.LinkedRun
+local notation "signScope" => Crypto.BlsFp2SignBit.RISCV64.StandardCall.scope
+local notation "signInput" => Crypto.BlsFp2SignBit.RISCV64.StandardCall.inputRegion
+local notation "signOutput" => Crypto.BlsFp2SignBit.RISCV64.StandardCall.outputRegion
+local notation "component" => Crypto.BlsFp2SignBit.RISCV64.StandardCall.coefficient
 
 set_option maxRecDepth 14000 in
 theorem restore_sign {base : Addr} {grants : BorrowScope} {narrowStart narrowEnd actual : CPU}
@@ -72,8 +72,8 @@ theorem sign_result {base : Addr} (c : Invocation base) {before s t out : CPU}
     (value : Crypto.BlsFp2SignBit.reference (readCoordinate before (affineY c.cpu).base).c0
       (readCoordinate before (affineY c.cpu).base).c1 = BitVec.ofNat 64
       (EthLib.Cryptography.Bls.Fp2.signBit (Crypto.BlsG2Affine.decode (point c.cpu)).toAffine.2).toNat)
-    (path : Crypto.BlsFp2SignBit.RISCV64.Path (signInvocation (sign_geometry c cur) ctx canonical) s t a b p l q r)
-    (viewOut : Crypto.BlsFp2SignBit.RISCV64.finished t =
+    (path : Crypto.BlsFp2SignBit.RISCV64.StandardCall.Path (signInvocation (sign_geometry c cur) ctx canonical) s t a b p l q r)
+    (viewOut : Crypto.BlsFp2SignBit.RISCV64.StandardCall.finished t =
       view (signScope (Callee.signBit.base base) (signEntry before)) out)
     (keep : ∀ p, ¬(signScope (Callee.signBit.base base) (signEntry before)).exclusive p →
       out.mem.cells p = (signEntry before).mem.cells p) : SignResult c before out := by

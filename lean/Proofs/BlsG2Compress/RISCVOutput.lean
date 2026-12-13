@@ -80,18 +80,18 @@ attribute [local irreducible] emitted affineEntry returned
 set_option maxRecDepth 14000 in
 set_option maxHeartbeats 3500000 in
 private theorem saved_after_emit {base : Addr} (c : Invocation base) {s : CPU} (body : BodyResult c s)
-    (i : Fin 13) : (emitted s).mem.read64 (savedBase c.cpu + BitVec.ofNat 64 (8 * i.val)) =
+    (i : Fin 13) : (emitted s).mem.read64 (savedBase c.cpu + BitVec.ofNat 64 (8 * Fin.val i)) =
       c.cpu.reg (frameSlot i.val).register := by
   refine (read64_eq_of_cells (m := (emitted s).mem) (n := (affineEntry c.cpu).mem)
-    (savedBase c.cpu + BitVec.ofNat 64 (8 * i.val)) ?_).trans (saved_on_entry c i)
+    (savedBase c.cpu + BitVec.ofNat 64 (8 * Fin.val i)) ?_).trans (saved_on_entry c i)
   intro j
-  let p := savedBase c.cpu + BitVec.ofNat 64 (8 * i.val) + BitVec.ofNat 64 j.val
+  let p := savedBase c.cpu + BitVec.ofNat 64 (8 * Fin.val i) + BitVec.ofNat 64 j.val
   have held : (savedArea c.cpu).Contains p := by
-    change (savedArea c.cpu).Contains (savedBase c.cpu + BitVec.ofNat 64 (8 * i.val) + BitVec.ofNat 64 j.val)
+    change (savedArea c.cpu).Contains (savedBase c.cpu + BitVec.ofNat 64 (8 * Fin.val i) + BitVec.ofNat 64 j.val)
     have extent := regionSlice_valid _ 1856 104 (frame_valid c) (by decide : 1856+104 ≤ 1968)
     rw [BitVec.add_assoc, ← BitVec.ofNat_add, ← show (savedArea c.cpu).base = savedBase c.cpu from congrArg Region.base (saved_area_eq c.cpu)]
     exact caller_region_contains_offset _ extent _ (by
-      change 8 * i.val + j.val < 104
+      change 8 * Fin.val i + j.val < 104
       have := i.isLt
       have := j.isLt
       omega)

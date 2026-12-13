@@ -1,15 +1,12 @@
 import Proofs.BlsG2Compress.RISCVScanReplay
-import Proofs.BlsFp2Sgn0.RISCVEntry
 
 namespace Crypto.BlsG2Compress.RISCV64
 
 open Crypto.RISCV64 (CPU Addr reg_put reg_advance reg_zero)
 open Crypto.AES128CTR.RISCV64 (Op)
-open Crypto.BlsFp2Sgn0.RISCV64 (execute execute_append lift_execute)
 open Crypto.Poly1305.RISCV64 (callerEnter caller_enter_execution reservedStack savedBase)
 open Crypto.BlsFp6Mul.RISCV64 (move)
 open Crypto.BlsFpNeg (Words)
-open Crypto.BlsFpMul.RISCV64 (readLimbs)
 
 def captured (s : CPU) := execute capture s
 def scanReady (s : CPU) := execute scanStart s
@@ -75,9 +72,9 @@ theorem scan_prepared (s : CPU) : ScanStart s (scanReady s) := by
 
 set_option maxRecDepth 16500 in
 set_option maxHeartbeats 5600000 in
-theorem scan_finished (s : CPU) : Crypto.BlsFp2SignBit.RISCV64.Reduction (scanReady s) (scanned (scanReady s)) 12 := by
+theorem scan_finished (s : CPU) : Crypto.BlsFp2SignBit.RISCV64.StandardCall.Reduction (scanReady s) (scanned (scanReady s)) 12 := by
   rw [scanned, same_loop]
-  exact Crypto.BlsFp2SignBit.RISCV64.fold_effect (scanReady s) 12 (by decide) (scan_prepared s).count
+  exact Crypto.BlsFp2SignBit.RISCV64.StandardCall.fold_effect (scanReady s) 12 (by decide) (scan_prepared s).count
 
 structure MarkFacts (s t : CPU) : Prop where
   mask : t.reg 19#5 = if s.reg 5#5 = 0#64 then 192#64 else 128#64

@@ -7,10 +7,10 @@ open Crypto.RISCV64 (CPU Addr)
 open Crypto.BlsFpMul.RISCV64 (readLimbs)
 open Crypto.HMACSHA256 (regionSlice regionSlice_inside regionSlice_valid regionSlices_disjoint)
 
-local notation "Inv" => Crypto.BlsFp2SignBit.RISCV64.Invocation
-local notation "source" => Crypto.BlsFp2SignBit.RISCV64.inputRegion
-local notation "dest" => Crypto.BlsFp2SignBit.RISCV64.outputRegion
-local notation "work" => Crypto.BlsFp2SignBit.RISCV64.stackRegion
+local notation "Inv" => Crypto.BlsFp2SignBit.RISCV64.StandardCall.Invocation
+local notation "source" => Crypto.BlsFp2SignBit.RISCV64.StandardCall.inputRegion
+local notation "dest" => Crypto.BlsFp2SignBit.RISCV64.StandardCall.outputRegion
+local notation "work" => Crypto.BlsFp2SignBit.RISCV64.StandardCall.stackRegion
 
 def signWork (origin : CPU) : Region := regionSlice (frame origin) 1120 528
 
@@ -28,12 +28,12 @@ theorem sign_geometry {base : Addr} (c : Invocation base) {s : CPU}
     (successor : Cursor base c.cpu s 92) : SignGeometry c (signEntry s) := by
   have entry := enter_effect .signBit base s successor.pc
   refine ⟨entry.pc, entry.stack.trans successor.stack, entry.link, ?_, ?_, ?_⟩
-  · change (⟨(signEntry s).reg 11#5, 96⟩ : Region) = _
-    rw [signEntry, entry.second]
+  · change (⟨(signEntry s).reg 10#5, 96⟩ : Region) = _
+    rw [signEntry, entry.first]
     change (⟨s.reg 2#5 + 96#64, 96⟩ : Region) = _
     rw [successor.stack, affine_y_eq]
-  · change (⟨(signEntry s).reg 10#5, 8⟩ : Region) = _
-    rw [signEntry, entry.first]
+  · change (⟨(signEntry s).reg 11#5, 8⟩ : Region) = _
+    rw [signEntry, entry.second]
     change (⟨s.reg 2#5 + 192#64, 8⟩ : Region) = _
     rw [successor.stack, sign_area_eq]
   · change (⟨(signEntry s).reg 2#5 - 528#64, 528⟩ : Region) = _
@@ -54,7 +54,7 @@ theorem sign_output_inside {base : Addr} (c : Invocation base) (p : Addr)
   regionSlice_inside _ _ _ (frame_valid c) (by change 1840+8 ≤ 1968; decide) p held
 
 theorem sign_exclusive {base : Addr} {c : Invocation base} {s : CPU} (geo : SignGeometry c s) (p : Addr)
-    (held : (Crypto.BlsFp2SignBit.RISCV64.scope (Callee.signBit.base base) s).exclusive p) :
+    (held : (Crypto.BlsFp2SignBit.RISCV64.StandardCall.scope (Callee.signBit.base base) s).exclusive p) :
     (scope base c.cpu).exclusive p := by
   change (dest s).Contains p ∨ (work s).Contains p at held
   rw [geo.output, geo.stack] at held
