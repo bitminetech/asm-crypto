@@ -12,7 +12,7 @@ def blockOp (op : X86.Op) : Bool :=
   | .vbin .addd .. | .vbin .unpckhq .. | .vbin .unpcklq .. => true
   | _ => false
 
-private theorem block_op_allowed :
+theorem block_op_allowed :
     compressionInstructions.all (fun i => blockOp i.op) = true := by decide +kernel
 
 private theorem alignedSum (a b : X86.Val) (al : a.toNat % 16 = 0)
@@ -25,7 +25,7 @@ private theorem alignedSum (a b : X86.Val) (al : a.toNat % 16 = 0)
   rw [Nat.and_two_pow_sub_one_eq_mod, BitVec.toNat_add]
   omega
 
-private theorem block_op_step (op : X86.Op) (n : Nat) (s : X86.Cpu) (live : s.stopped = false)
+theorem block_op_step (op : X86.Op) (n : Nat) (s : X86.Cpu) (live : s.stopped = false)
     (aligned : (s.regs.get .rax).toNat % 16 = 0) (allowed : blockOp op = true) :
     let t := X86.step ⟨op,n⟩ s
     t.stopped = false ∧ t.regs = s.regs ∧ t.mem = s.mem ∧
