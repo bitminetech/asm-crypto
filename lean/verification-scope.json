@@ -1041,6 +1041,118 @@
     "trusted_default_branch_bootstrap": ".github/workflows/arm64-equal-pin.yml",
     "checked_targets_evidence": "build/verification/checked-equal-hmac-sha256.json"
   },
+  "hmac_finish_equal": {
+    "architecture_sections": [
+      6,
+      8,
+      10
+    ],
+    "architecture_standard_commit": "0db3e07f58a9ba89c5b6a46925b179de265ee7e8",
+    "callee": {
+      "expected_statement": "tests/runner/lean/ExpectedSHA256.lean",
+      "function": "crypto_sha256",
+      "module": "Proofs.SHA256.AllEqual",
+      "profiles": {
+        "linux-arm64": "Crypto.ARM64.sha256.equal",
+        "linux-arm64-sha": "Crypto.SHA256.arm64_sha_equal",
+        "linux-riscv64": "Crypto.SHA256.riscv64_equal",
+        "linux-x86_64": "Crypto.X86_64.sha256.equal",
+        "linux-x86_64-sha": "Crypto.SHA256.x86_64_sha_equal",
+        "macos-arm64": "Crypto.ARM64.sha256.equal",
+        "macos-arm64-sha": "Crypto.SHA256.arm64_sha_equal",
+        "macos-x86_64": "Crypto.X86_64.sha256.equal",
+        "macos-x86_64-sha": "Crypto.SHA256.x86_64_sha_equal",
+        "windows-arm64": "Crypto.ARM64.sha256.equal",
+        "windows-arm64-sha": "Crypto.SHA256.arm64_sha_equal",
+        "windows-x86_64": "Crypto.X86_64.sha256.equal",
+        "windows-x86_64-sha": "Crypto.SHA256.x86_64_sha_equal"
+      }
+    },
+    "claim": "equal",
+    "expected_rv_statement": "tests/runner/lean/ExpectedHMACFinishRV.lean",
+    "expected_statement": "tests/runner/lean/ExpectedHMACFinish.lean",
+    "function": "crypto_hmac_finish",
+    "module": "Proofs.HMACSHA256.FinishAllEqual",
+    "profiles": {
+      "linux-arm64": {
+        "abi": "AAPCS64 core",
+        "stack_bytes": 640,
+        "theorem": "Crypto.HMACFinish.arm64_scalar_equal"
+      },
+      "linux-arm64-sha": {
+        "abi": "AAPCS64 core",
+        "stack_bytes": 352,
+        "theorem": "Crypto.HMACFinish.arm64_sha_equal"
+      },
+      "linux-riscv64": {
+        "abi": "RV64GC LP64D",
+        "stack_bytes": 720,
+        "theorem": "Crypto.HMACFinish.riscv64_equal"
+      },
+      "linux-x86_64": {
+        "abi": "System V AMD64 core",
+        "stack_bytes": 704,
+        "theorem": "Crypto.HMACFinish.x86_64_scalar_equal"
+      },
+      "linux-x86_64-sha": {
+        "abi": "System V AMD64 core",
+        "stack_bytes": 336,
+        "theorem": "Crypto.HMACFinish.x86_64_sha_equal"
+      },
+      "macos-arm64": {
+        "abi": "AAPCS64 core",
+        "stack_bytes": 640,
+        "theorem": "Crypto.HMACFinish.arm64_scalar_equal"
+      },
+      "macos-arm64-sha": {
+        "abi": "AAPCS64 core",
+        "stack_bytes": 352,
+        "theorem": "Crypto.HMACFinish.arm64_sha_equal"
+      },
+      "macos-x86_64": {
+        "abi": "System V AMD64 core",
+        "stack_bytes": 704,
+        "theorem": "Crypto.HMACFinish.x86_64_scalar_equal"
+      },
+      "macos-x86_64-sha": {
+        "abi": "System V AMD64 core",
+        "stack_bytes": 336,
+        "theorem": "Crypto.HMACFinish.x86_64_sha_equal"
+      },
+      "windows-arm64": {
+        "abi": "AAPCS64 core",
+        "stack_bytes": 640,
+        "theorem": "Crypto.HMACFinish.arm64_scalar_equal"
+      },
+      "windows-arm64-sha": {
+        "abi": "AAPCS64 core",
+        "stack_bytes": 352,
+        "theorem": "Crypto.HMACFinish.arm64_sha_equal"
+      },
+      "windows-x86_64": {
+        "abi": "System V AMD64 core",
+        "stack_bytes": 704,
+        "theorem": "Crypto.HMACFinish.x86_64_scalar_equal"
+      },
+      "windows-x86_64-sha": {
+        "abi": "System V AMD64 core",
+        "stack_bytes": 336,
+        "theorem": "Crypto.HMACFinish.x86_64_sha_equal"
+      }
+    },
+    "reference": {
+      "entry": "EthLib.Cryptography.Hash.Sha256.hash32 (EthLib.Cryptography.Hash.Hmac.xorPad packedK0 EthLib.Cryptography.Hash.Hmac.OPAD ++ EthLib.Cryptography.Hash.Sha256.hash inner)",
+      "ethlib_commit": "784bccaf1632af158cbe8fd7c056137cfd6c47b8",
+      "upstream_file": "EthLib/Cryptography/Hash/Hmac.lean"
+    },
+    "sail_placement": {
+      "board": "lean/Models/RISCV64SailBoard.lean",
+      "contract": "lean/Proofs/HMACSHA256/RISCV64FinishSailPlacement.lean",
+      "environment": "RV64GC scalar board, machine mode, bare translation, PMP disabled",
+      "ram_end_exclusive": "0x100000000",
+      "ram_start": "0x80000000"
+    }
+  },
   "hmac_key_equal": {
     "function": "crypto_hmac_key",
     "claim": "equal",

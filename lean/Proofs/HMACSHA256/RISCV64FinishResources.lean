@@ -1,6 +1,8 @@
+import Proofs.HMACSHA256.RISCV64KeyPointers
 import Proofs.HMACSHA256.RISCV64FinishTrace
 import Proofs.HMACSHA256.RISCV64Finish
 import Proofs.HMACSHA256.RISCV64FinishPermissions
+import Proofs.RISCV64.CallResults
 import Proofs.HMACSHA256.RISCV64FramePermissions
 import Proofs.HMACSHA256.RegionSlice
 
@@ -236,6 +238,51 @@ private theorem finish_spill_separate (s : CPU) (sp : 240 ≤ (s.reg 2#5).toNat)
 /-- The HMAC finish helper executes through both actual SHA-256 calls and
 returns using its saved ABI registers. Permissions for all its local
 instruction ranges follow from grants for code, the stack and the key. -/
+private def destination : Op → Option Reg
+  | .scalar i => i.op.destination
+  | .sub d .. | .lui d .. | .jal d .. => some d
+
+private def pointer_safe (op : Op) : Bool := destination op != some 3#5 && destination op != some 4#5
+
+private theorem pointer_step (op : Op) (s : CPU) (safe : pointer_safe op = true) : PreservesPointers s (op.step s) := by
+  intro r ptr
+  have d : destination op ≠ some r := by
+    simp only [pointer_safe, Bool.and_eq_true, bne_iff_ne] at safe
+    rcases ptr with rfl | rfl
+    · exact safe.1
+    · exact safe.2
+  have nz : r ≠ 0#5 := by rcases ptr with rfl | rfl <;> decide
+  cases op with
+  | scalar i => exact i.reg_unchanged s r d
+  | sub dest a b compressed =>
+    have neq : r ≠ dest := fun eq => d (by subst r; rfl)
+    simp [Op.step, reg_advance, reg_put, neq, nz]
+  | lui dest imm =>
+    have neq : r ≠ dest := fun eq => d (by subst r; rfl)
+    simp [Op.step, reg_advance, reg_put, neq, nz]
+  | jal dest imm =>
+    have neq : r ≠ dest := fun eq => d (by subst r; rfl)
+    change (s.put dest (s.pc + 4#64)).reg r = _
+    simp [reg_put, neq, nz]
+
+private theorem pointer_ops (ops : List Op) (s : CPU) (safe : ops.all pointer_safe = true) :
+    PreservesPointers s (runOps ops s) := by
+  induction ops generalizing s with
+  | nil => exact fun _ _ => rfl
+  | cons op tail ih =>
+    simp only [List.all_cons, Bool.and_eq_true] at safe
+    exact (pointer_step op s safe.1).trans (ih (op.step s) safe.2)
+
+private theorem finish_range_pointers {start out : CPU} {off count : Nat}
+    (safe : ((decodeRange finish off count).map fun code => code.all pointer_safe).getD false = true)
+    (ran : runRange finish off count start = some out) : PreservesPointers start out := by
+  cases decode : decodeRange finish off count with
+  | none => simp [runRange, decode] at ran
+  | some ops =>
+    simp only [decode, Option.map_some, Option.getD_some] at safe
+    have finished : runOps ops start = out := by simpa only [runRange, decode, Option.map_some, Option.some.injEq] using ran
+    exact finished ▸ pointer_ops ops start safe
+
 theorem FinishBody.execution_from_grants {base : Addr} {s bodyOut : CPU}
     {inner : ByteList} {k0 : HmacKeyBlock}
     (body : FinishBody base (enteredFrame .finish s) bodyOut inner k0)
@@ -259,7 +306,7 @@ theorem FinishBody.execution_from_grants {base : Addr} {s bodyOut : CPU}
       memoryBytes32 out.mem (s.reg 12#5) = (hmacFinish inner k0).map UInt8.toBitVec ∧
       (∀ p, ¬ (⟨s.reg 2#5 - 720#64, 720⟩ : Region).Contains p →
         ¬ (⟨s.reg 12#5, 32⟩ : Region).Contains p → out.mem.cells p = s.mem.cells p) ∧
-      FinishTrace base s inner k0 events := by
+      FinishTrace base s inner k0 events ∧ out.reg 10#5 = 0 ∧ PreservesPointers s out := by
   let start := enteredFrame .finish s
   have routine : finish = entry ∨ finish = key ∨ finish = finish := .inr (.inr rfl)
   have startPC : start.pc = routineAddress base finish + 0x1c#64 := by
@@ -271,9 +318,9 @@ theorem FinishBody.execution_from_grants {base : Addr} {s bodyOut : CPU}
   have innerCall := finish_inner_call_allowed base start startPC codeAligned (finish_exec_preserved pro exec)
   obtain ⟨first, na⟩ := run_range_observes routine body.innerCall loadA roA innerCall finish_first_decoded
   obtain ⟨extent, innerEntry⟩ := body.innerContract
-  obtain ⟨firstOut, firstHash, hashA, nb⟩ := sha_execution_observations base _ inner extent innerEntry
+  obtain ⟨firstOut, firstHash, hashA, nb, gpFirst⟩ := sha_execution_observations_with_pointers base _ inner extent innerEntry
   have firstResult := Option.some.inj (firstHash.symm.trans body.innerHash)
-  rw [firstResult] at hashA
+  rw [firstResult] at hashA gpFirst
   have throughInner := pro.append (first.append hashA)
   obtain ⟨loadB, roB⟩ := throughInner.keeps_routine loaded readonly
   have innerSP := body.innerStack.trans startSP
@@ -338,13 +385,13 @@ theorem FinishBody.execution_from_grants {base : Addr} {s bodyOut : CPU}
     (finish_exec_preserved throughPad exec)
   obtain ⟨lastCall, nf⟩ := run_range_observes routine body.outerCall loadE roE outerAllowed outer_call_decoded
   let outer := hmacOuter k0 (sha256 inner).2
-  obtain ⟨secondOut, secondHash, hashB, ng⟩ :=
-    sha_execution_observations base _ outer 120 body.outerContract
+  obtain ⟨secondOut, secondHash, hashB, ng, gpSecond⟩ :=
+    sha_execution_observations_with_pointers base _ outer 120 body.outerContract
   have outerCount : outer.bytes.size = 96 := hmacOuter_length _ _
   have secondResult : secondOut = bodyOut := by
     rw [outerCount] at secondHash
     exact Option.some.inj (secondHash.symm.trans body.outerHash)
-  rw [secondResult] at hashB
+  rw [secondResult] at hashB gpSecond
   have outerSteps : callSteps outer.bytes.size = callSteps 96 := congrArg callSteps outerCount
   have throughHash := throughPad.append (lastCall.append hashB)
   obtain ⟨loadF, roF⟩ := throughHash.keeps_routine loaded readonly
@@ -357,7 +404,7 @@ theorem FinishBody.execution_from_grants {base : Addr} {s bodyOut : CPU}
   obtain ⟨out, _, ret, stack, address, regs, digest⟩ := body.returned stackAvailable linkAligned
     (finish_spill_separate s (by omega) separate)
   obtain ⟨returned, nq⟩ := run_range_observes routine ret loadF roF epilogue (returned_decoded .finish)
-  refine ⟨out, _, throughHash.append returned, ?_, stack, address, regs, digest, ?_, ?_⟩
+  refine ⟨out, _, throughHash.append returned, ?_, stack, address, regs, digest, ?_, ?_, ?_, ?_⟩
   · simp only [List.length_append]
     rw [← outerSteps]
     omega
@@ -426,6 +473,31 @@ theorem FinishBody.execution_from_grants {base : Addr} {s bodyOut : CPU}
       return_events, startPC, body.innerReturn, innerSP, headerPC, maskPC,
       source, dest, body.outerListPC, body.outerReturn, lastSP]
     simp only [List.append_assoc, outer]
+  · obtain ⟨statusOut, statusRun, status, _⟩ := caller_result (shaAddress base) _ outer 120 body.outerContract
+    rw [outerCount, body.outerHash] at statusRun
+    have eqStatus := Option.some.inj statusRun
+    have restored : out = restoredFrame .finish bodyOut :=
+      Option.some.inj (ret.symm.trans (return_frame .finish bodyOut))
+    rw [restored, returned_other_register .finish bodyOut 10#5 (by decide) (by decide +kernel),
+      eqStatus]
+    exact status.status
+  · have keptStart : PreservesPointers s start := by
+      intro r included
+      rcases included with rfl | rfl <;> exact enteredFrame_reg .finish s _ (by decide)
+    have keptIn := finish_range_pointers (by decide +kernel) body.innerCall
+    have keptHeader := finish_range_pointers (by decide +kernel) body.writeHeader
+    have keptMask := finish_range_pointers (by decide +kernel) body.preparePad
+    have keptPad := finish_range_pointers (by decide +kernel) body.writePad
+    have keptOut := finish_range_pointers (by decide +kernel) body.outerCall
+    have keptReturn : PreservesPointers bodyOut out := by
+      have restored : out = restoredFrame .finish bodyOut :=
+        Option.some.inj (ret.symm.trans (return_frame .finish bodyOut))
+      rw [restored]
+      intro r included
+      rcases included with rfl | rfl <;> exact returned_other_register .finish bodyOut _ (by decide) (by decide +kernel)
+    exact keptStart.trans (keptIn.trans (PreservesPointers.trans gpFirst
+      (keptHeader.trans (keptMask.trans (keptPad.trans (keptOut.trans
+        (PreservesPointers.trans gpSecond keptReturn)))))))
 
 /-- Execute the linked finishing helper from entry to return.
 The deterministic prologue supplies the state used to express the two
@@ -456,7 +528,7 @@ theorem finish_execution_from_resources (base : Addr) (s : CPU) (inner : ByteLis
       memoryBytes32 out.mem (s.reg 12#5) = (hmacFinish inner k0).map UInt8.toBitVec ∧
       (∀ p, ¬ (⟨s.reg 2#5 - 720#64, 720⟩ : Region).Contains p →
         ¬ (⟨s.reg 12#5, 32⟩ : Region).Contains p → out.mem.cells p = s.mem.cells p) ∧
-      FinishTrace base s inner k0 events := by
+      FinishTrace base s inner k0 events ∧ out.reg 10#5 = 0 ∧ PreservesPointers s out := by
   let entered := enteredFrame .finish s
   have enteredPC : entered.pc = routineAddress base finish + 0x1c#64 := by
     rw [enteredFrame_pc, pc]
@@ -518,7 +590,7 @@ private theorem FinishResources.transfer {base : Addr} {s after : CPU} {extent :
 set_option maxHeartbeats 3100000 in
 /-- The RV64 finishing helper from caller-provided bytes and grants, through
 the decoded frame, both linked SHA-256 calls and the restored return. -/
-theorem finish_execution_from_caller (base : Addr) (s : CPU) (inner : ByteList) (k0 : HmacKeyBlock)
+theorem finish_execution_from_caller_status (base : Addr) (s : CPU) (inner : ByteList) (k0 : HmacKeyBlock)
     (extent : Nat) (pc : s.pc = routineAddress base finish)
     (layout : inner.WellFormed) (accessible : inner.size ≤ extent)
     (sizeBound : inner.size < 2 ^ 64) (lengthBound : inner.bytes.size < 2 ^ 61)
@@ -542,7 +614,7 @@ theorem finish_execution_from_caller (base : Addr) (s : CPU) (inner : ByteList) 
       memoryBytes32 out.mem (s.reg 12#5) = (hmacFinish inner k0).map UInt8.toBitVec ∧
       (∀ p, ¬ (⟨s.reg 2#5 - 720#64, 720⟩ : Region).Contains p →
         ¬ (⟨s.reg 12#5, 32⟩ : Region).Contains p → out.mem.cells p = s.mem.cells p) ∧
-      FinishTrace base s inner k0 events := by
+      FinishTrace base s inner k0 events ∧ out.reg 10#5 = 0 ∧ PreservesPointers s out := by
   let beforeBody := s.put 2#5 (s.reg 2#5 - 240#64)
   let saved := enteredFrame .finish s
   let work := finishWorkspace beforeBody
@@ -637,5 +709,35 @@ theorem finish_execution_from_caller (base : Addr) (s : CPU) (inner : ByteList) 
   exact finish_execution_from_resources base s inner k0 extent pc layout accessible sizeBound lengthBound savedTyped
     savedKey resources initialImage loaded codeAligned exec stackAvailable stackRead stackWrite keyAligned keyRead
     linkAligned separated
+
+theorem finish_execution_from_caller (base : Addr) (s : CPU) (inner : ByteList) (k0 : HmacKeyBlock)
+    (extent : Nat) (pc : s.pc = routineAddress base finish)
+    (layout : inner.WellFormed) (accessible : inner.size ≤ extent)
+    (sizeBound : inner.size < 2 ^ 64) (lengthBound : inner.bytes.size < 2 ^ 61)
+    (typed : EncodedByteList s.mem (s.reg 10#5) inner)
+    (keyAt : ∀ i : Fin 64, s.mem.read8 (s.reg 11#5 + BitVec.ofNat 64 i.val) = k0[i.val].toBitVec)
+    (grants : FinishResources base (s.put 2#5 (s.reg 2#5 - 240#64)) extent)
+    (sha : ShaCode (shaAddress base) s.mem)
+    (loaded : finish.Loaded (routineAddress base finish) s.mem.read8)
+    (codeAligned : (routineAddress base finish).toNat % 2 = 0)
+    (exec : s.mem.canExec (routineAddress base finish) finish.image.size = true)
+    (stackAvailable : 720 ≤ (s.reg 2#5).toNat)
+    (stackRead : s.mem.canRead (s.reg 2#5 - 240#64) 240 = true)
+    (stackWrite : s.mem.canWrite (s.reg 2#5 - 240#64) 240 = true)
+    (keyAligned : (s.reg 11#5).toNat % 8 = 0)
+    (keyRead : s.mem.canRead (s.reg 11#5) 64 = true)
+    (linkAligned : (s.reg 1#5).toNat % 2 = 0) :
+    ∃ out events,
+      ProgramExecution base s events out ∧ events.length ≤ 75 + callSteps inner.bytes.size + callSteps 96 ∧
+      out.reg 2#5 = s.reg 2#5 ∧ out.pc = s.reg 1#5 ∧
+      (∀ i : Fin 13, out.reg (frameSlot i.val).register = s.reg (frameSlot i.val).register) ∧
+      memoryBytes32 out.mem (s.reg 12#5) = (hmacFinish inner k0).map UInt8.toBitVec ∧
+      (∀ p, ¬ (⟨s.reg 2#5 - 720#64, 720⟩ : Region).Contains p →
+        ¬ (⟨s.reg 12#5, 32⟩ : Region).Contains p → out.mem.cells p = s.mem.cells p) ∧
+      FinishTrace base s inner k0 events := by
+  obtain ⟨out, events, run, bound, sp, ret, kept, mac, frame, trace, _, _⟩ :=
+    finish_execution_from_caller_status base s inner k0 extent pc layout accessible sizeBound lengthBound typed
+      keyAt grants sha loaded codeAligned exec stackAvailable stackRead stackWrite keyAligned keyRead linkAligned
+  exact ⟨out, events, run, bound, sp, ret, kept, mac, frame, trace⟩
 
 end Crypto.HMACSHA256.RISCV64

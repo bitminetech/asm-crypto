@@ -196,56 +196,89 @@ The core ABI register assignments are the same across Linux, Windows and macOS. 
 
 ## Function `crypto_hmac_finish`
 
-Hashes the inner list, then K0 ^ opad and the inner hash, into the result.
+Hashes the supplied inner bytes, then hashes K0 ^ opad followed by the inner digest into the MAC.
 
 ### Signature
 
 ```
-crypto_hmac_finish(inner, k0, mac) -> nothing
+crypto_hmac_finish(inner, k0, mac) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `inner` | input | [`ByteList`](sha-256.md#type-bytelist) that holds K0 ^ ipad and the message |
-| `k0` | input | 64 bytes |
-| `mac` | output | `Mac` |
+| `inner` | input | [`ByteList`](sha-256.md#type-bytelist), aligned to 8 bytes |
+| `k0` | input | 64-byte normalized key block, aligned to 8 bytes |
+| `mac` | output | 32-byte [`Mac`](#type-mac), aligned to 8 bytes |
+
+### Returns
+
+- `CRYPTO_OK` (unsigned 64-bit zero) for every valid call.
 
 ### Caller must
 
-- Pass a valid `ByteList` in `inner` with a count below 2^61 bytes.
-- Keep `mac` apart from `inner` and `k0`.
+- Supply a valid `ByteList` whose declared size fits its independently accessible extent and whose count is less than 2^61. Grant read access to the entire extent and the 64 bytes at `k0`.
+- Grant write access to all 32 MAC bytes and read and write access to the stack frame below the incoming stack pointer.
+- Keep the output and writable stack disjoint from one another, both input extents, and linked code and constants.
+- Load the helper and SHA-256 at their linked placement and alignment. Grant execute access to the helper and read and execute access to the SHA-256 image and its literals.
+- Supply the core ABI's stack alignment and return address. On x86-64 the incoming return slot must be canonical, readable, and disjoint from the output. Its address value must be canonical and the direction flag must be clear.
+- Keep the shared inputs, code, constants and return address stable until return. Keep exclusive ownership of the output and the writable frame until return.
+- Use public data to choose the buffers, layout and invocation timing. The addresses, return address and `ByteList` size, offset, count and accessible extent are public. K0, the inner payload, incoming and outgoing MAC bytes and stack bytes are secret. Prepare and consume the secret data without leaking it through branches, addresses, timing or disclosures.
 
 ### Function does
 
-- Hashes `inner` with `crypto_sha256`.
-- Builds K0 ^ 0x5c and the inner hash, 96 bytes, as a `ByteList` on its stack, and hashes it into `mac`.
+- Hashes exactly the payload specified by the inner list's offset and count using the profile's linked `crypto_sha256`.
+- Builds a 120-byte stack `ByteList` containing a 24-byte header, K0 XOR 0x5c and the 32-byte inner digest. The same SHA-256 entry hashes its 96-byte payload into `mac`.
+- Preserves both inputs, the core ABI's nonvolatile state and all bytes outside `mac` and the writable stack.
 
 ### Function never
 
-- Writes more than `mac` and its own stack.
-- Makes an OS call.
-- Branches or picks an address based on K0 or the inner list bytes. The inner list header is public.
+- Reads old MAC bytes or uninitialized stack bytes.
+- Accesses memory outside the declared grants, makes OS calls, or retains borrowed bytes past return.
+- Selects branches, call targets or addresses from K0, payload bytes, old MAC bytes or stack contents.
 
 ### Effects
 
-- The caller receives the MAC in `mac`.
+- The caller receives the complete 32-byte MAC and the successful return status.
 
 ### Limits
 
-- Stack of its own: 192 bytes on x86-64 (return address included), 224 bytes on ARM64, 240 bytes on RISC-V.
+| ISA | Baseline stack bound | SHA extension stack bound |
+|---|---:|---:|
+| x86-64 | 704 bytes | 336 bytes |
+| ARM64 | 640 bytes | 352 bytes |
+| RISC-V | 720 bytes | |
+
+- Stack bounds include the deeper SHA-256 call and the x86-64 incoming return address. The return address is outside the writable frame.
 
 ### ABI
 
 - Role: L0.
 - Symbol: `crypto_hmac_finish`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6). It returns no status.
+- Convention: the core ABI for each ISA. The Windows x86-64 wrapper calls the System V AMD64 core.
 - Argument order: `inner`, `k0`, `mac`.
+
+| ISA | `inner` | `k0` | `mac` | Status |
+|---|---|---|---|---|
+| x86-64 | `rdi` | `rsi` | `rdx` | `rax` |
+| ARM64 | `x0` | `x1` | `x2` | `x0` |
+| RISC-V | `a0` | `a1` | `a2` | `a0` |
+
+### Reference
+
+- The [pinned EthLib HMAC implementation](https://github.com/ethereum/EthLib/blob/784bccaf1632af158cbe8fd7c056137cfd6c47b8/EthLib/Cryptography/Hash/Hmac.lean) defines the inner and outer hash expressions. [`Crypto.Reference.hmacFinish`](../../lean/Reference/HMACSHA256.lean) takes the supplied inner payload and K0 block as inputs to those expressions.
+
+### Test vectors
+
+- The [direct vector generator](../../tests/generator/hmac_finish_native_vectors.py) computes the two SHA-256 hashes independently using Python. Each of five Linux profiles runs 6,150 cases, covering inner counts from zero through 1,024 at six offsets. The runner also checks the status, preserved ABI state, guard bytes and full stack bound.
+- The production HMAC and HKDF entries also execute this helper under their Wycheproof and generated vector sets.
 
 ### Proofs
 
-- The `equal` proof establishes the stateless baseline on Linux RV64. [Expected Lean statement](../../lean/Proofs/HMACSHA256/RISCV64Equal.lean#L30) · [`Crypto.HMACSHA256.RISCV64.hmac_finish.equal`](../../lean/Proofs/HMACSHA256/RISCV64Equal.lean#L33)
+- [`equal`](../../lean/Proofs/HMACSHA256/FinishAllEqual.lean) covers the ARM64 and x86-64 baseline and SHA-extension implementations on Linux, Windows and macOS, and the RV64GC implementation on Linux. Each linked helper invokes the same profile's qualified SHA-256 twice. [Typed ARM64 and x86-64 contracts](../../tests/runner/lean/ExpectedHMACFinish.lean), [typed RV64 contract](../../tests/runner/lean/ExpectedHMACFinishRV.lean)
+- The contracts cover the decoded instruction and effective-address traces with independent schedule events, public instruction counts, entire MAC, literal zero status, preserved ABI state, and write bounds. The ARM64 contract preserves arbitrary FPCR, x18 and the full v8–v15 registers. The RV64 Sail execution uses valid RAM on the machine-mode board with bare translation and PMP disabled. [RV64 board](../../lean/Models/RISCV64SailBoard.lean)
+- CI reports a checked result after the pinned typed contracts and source closure, exact linked artifacts, same-profile SHA-256, mutation gates, fresh kernels and Linux native tests all match. [Verification scope](../../lean/verification-scope.json)
 
 ## Type `HmacScratch`
 
