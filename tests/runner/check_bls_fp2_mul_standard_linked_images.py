@@ -21,6 +21,8 @@ MODEL = "lean/Models/BlsFp2MulStandardImage.lean"
 SIZES = {"arm64": 0x1270, "x86_64": 0xC6, "riscv64": 0x78}
 CALLEES = (add, sub, mul)
 CALL_ORDER = (add, add, mul, mul, mul, sub, sub, sub)
+
+
 def calls(code, entry, isa):
     if isa != "arm64":
         return linked.calls(code, entry, isa)
@@ -56,6 +58,8 @@ def inspect(path, os_name, isa, nm, objdump, accelerated):
     require([target for _, target in branches] == [targets[child] for child in CALL_ORDER],
             f"{path}: unexpected ordered scalar callees")
     suffix = sub.elf_executable_bytes(path, entry + SIZES[isa], 2) if isa == "riscv64" else b""
+    if isa == "riscv64":
+        require(suffix == bytes.fromhex("0100"), f"{path}: unexpected return fetch suffix")
     return code, [site for site, _ in branches], [targets[child] - entry for child in CALLEES], [], suffix
 
 
