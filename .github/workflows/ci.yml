@@ -252,6 +252,16 @@ jobs:
           if [ -z "${ASM_CRYPTO_REPLAY_DIR:-}" ]; then
             tests/runner/check_hmac_supporting_proofs.sh
           fi
+      - name: Check linked HMAC key images and Linux ABI vectors
+        run: |
+          export PATH="/usr/lib/llvm-18/bin:$PATH" SOURCE_DATE_EPOCH=0
+          sudo apt-get update && sudo apt-get install -y clang-18 llvm-18 lld-18 qemu-user gcc-aarch64-linux-gnu gcc-riscv64-linux-gnu libc6-dev-arm64-cross libc6-dev-riscv64-cross
+          mkdir -p build/verification
+          python3 -I tests/runner/check_hmac_key_linked_images.py --mutations > build/verification/hmac-key-preflight.json
+          python3 -I tests/runner/check_hmac_key_linked_images.py > build/verification/hmac-key-linked.json
+          cmp build/verification/hmac-key-preflight.json build/verification/hmac-key-linked.json
+          set -o pipefail
+          python3 -I tests/runner/test_hmac_key_native.py | tee build/verification/hmac-key-native.log
       - name: Check externally pinned Linux HMAC-SHA-256 equal
         if: vars.HMAC_SHA256_EXPECTED_MANIFEST_B64 != '' || vars.HMAC_SHA256_EXPECTED_MANIFEST_SHA256 != ''
         env:

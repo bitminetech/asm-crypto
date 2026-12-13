@@ -225,7 +225,7 @@ theorem entry_execution_from_caller (base : Addr) (s : Arm64.State)
       rw [keyPtr]
       exact keyValueAt.preserved keyLayout keyAccessible g.keyValid
         (fun p hit => front.frame p (fun held => g.stackKey p ⟨inSpill p held, hit⟩))
-    obtain ⟨afterKey, keyEvents, deriveKey, afterKeySp, afterKeyPc, afterKeyLive, keyRegs, keyBytes, keyFrame, keyTrace⟩ :=
+    obtain ⟨afterKey, keyEvents, deriveKey, afterKeySp, afterKeyPc, afterKeyLive, _, _, keyRegs, keyBytes, keyFrame, keyTrace⟩ :=
       key_execution_from_caller base keyCall keyValue keyExtent keyLayout keyAccessible keySize keyLength
         actualKey keyGrant keyPC front.live (beforeKey.keeps_code _ loaded.sha) (beforeKey.keeps_code _ loaded.key)
     have throughKey := beforeKey.append deriveKey

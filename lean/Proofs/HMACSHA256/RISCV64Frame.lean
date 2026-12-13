@@ -31,7 +31,7 @@ def HmacRoutine.savedOffset : HmacRoutine → Nat
 
 def HmacRoutine.returnOffset : HmacRoutine → Nat
   | .entry => 0x112
-  | .key => 0x88
+  | .key => 0x8a
   | .finish => 0xbc
   | .hkdfExpand => 0x1cc
 

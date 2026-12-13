@@ -46,8 +46,8 @@ theorem key_scheduled_public {base : Addr} {s t : Arm64.State} {a b : ByteList} 
     (envT : NativeEnvironment (keyBorrow base t m) t) :
     ∃ outS outT obs, ScheduledExecution base envS.schedule 0 s obs outS ∧
       ScheduledExecution base envT.schedule 0 t obs outT ∧ outS.pc = outT.pc ∧ outS.sp = outT.sp := by
-  obtain ⟨outS, xs, runS, spS, pcS, _, _, _, _, _, traceS⟩ := key_execution_concurrent left envS
-  obtain ⟨outT, ys, runT, spT, pcT, _, _, _, _, _, traceT⟩ := key_execution_concurrent right envT
+  obtain ⟨outS, xs, runS, spS, pcS, _, _, _, _, _, _, _, traceS⟩ := key_execution_concurrent left envS
+  obtain ⟨outT, ys, runT, spT, pcT, _, _, _, _, _, _, _, traceT⟩ := key_execution_concurrent right envT
   have observations := key_whole_trace_equal traceS traceT same
   exact ⟨outS, outT, xs, runS, observations.symm ▸ runT,
     pcS.trans (same.link.trans pcT.symm), spS.trans (same.sp.trans spT.symm)⟩

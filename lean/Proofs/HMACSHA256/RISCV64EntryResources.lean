@@ -426,7 +426,7 @@ theorem EntryResources.prepare_inner {base : Addr} {s : CPU} {keyExtent messageE
     have := entryCode.aligned
     omega
   have keyGrant := keyCode.preserved beforeKey
-  obtain ⟨returnsKey, keyEvents, executeKey, keySteps, keyReturn, keyStack, regs, block, keyKeeps, keyTrace⟩ :=
+  obtain ⟨returnsKey, keyEvents, executeKey, keySteps, keyReturn, keyStack, _, regs, block, keyKeeps, keyTrace⟩ :=
     key_execution_from_caller base called keyValue keyExtent keyPC keyLayout keyFits keySize keyLength
       calledKey (g.key_call beforeKey keyInput keyOutput keySP) (sha.preserved_by_execution beforeKey)
       keyGrant.loaded keyGrant.aligned keyGrant.executable keyLinkEven

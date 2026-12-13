@@ -49,7 +49,7 @@ theorem ExpandCall.normalize_key {base s b prk info length checked events} (c : 
     intro p inside
     exact c.spill_frame p (fun onStack => c.valid.stackInput.1 p ⟨c.saved_inside p onStack, inside⟩)
   have grants := c.key_resources through stack input output
-  obtain ⟨out, actual, keyRun, retSP, retPC, live, regs, normalized, preserved, trace⟩ :=
+  obtain ⟨out, actual, keyRun, retSP, retPC, live, _, _, regs, normalized, preserved, trace⟩ :=
     key_execution_from_caller base called prk b.prk.bytes c.data.prkLayout c.data.prkFits c.data.prkSize
       c.data.prkLength typed grants rfl ready.live (through.keeps_code _ c.shaCode) (through.keeps_code _ c.keyCode)
   have retStack := retSP.trans stack

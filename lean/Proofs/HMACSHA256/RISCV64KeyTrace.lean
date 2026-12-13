@@ -17,13 +17,13 @@ theorem key_arguments_decoded :
       .scalar ⟨.add 18#5 0#5 11#5, 2⟩] := by decide +kernel
 
 theorem jump_after_copy_decoded :
-    decodeRange key 0x7e 1 = some [.scalar ⟨.jump 10#64, 2⟩] := by decide +kernel
+    decodeRange key 0x7e 2 = some [.scalar ⟨.addi 10#5 0#5 0, 2⟩, .scalar ⟨.jump 10#64, 2⟩] := by decide +kernel
 
 theorem key_test_decoded :
     decodeRange key 0x40 3 = some [
       .scalar ⟨.load .double 6#5 9#5 16#64, 4⟩,
       .scalar ⟨.addi 5#5 0#5 64#64, 4⟩,
-      .scalar ⟨.branch .ltu 5#5 6#5 56#64, 4⟩] := by decide +kernel
+      .scalar ⟨.branch .ltu 5#5 6#5 58#64, 4⟩] := by decide +kernel
 
 def keyArgumentEvents (pc : Addr) : List (List Access) :=
   [[.fetch pc 2], [.fetch (pc + 2#64) 2]]
@@ -68,7 +68,7 @@ theorem short_key_setup_events (s : CPU)
     Branch.taken, BitVec.ult, reg_zero, small, small', reg_put, BitVec.add_assoc]
 
 theorem key_call_events (s : CPU) :
-    runOpsEvents ((decodeRange key 0x80 3).getD []) s = finishOuterSetupEvents s.pc := by
+    runOpsEvents ((decodeRange key 0x82 3).getD []) s = finishOuterSetupEvents s.pc := by
   rw [key_call_decoded, Option.getD_some]
   simp (config := {decide := true}) [finishOuterSetupEvents, runOpsEvents, Op.accesses, Op.width,
     Crypto.RISCV64.Op.accesses, Op.step, Instruction.step, BitVec.add_assoc]
@@ -79,21 +79,21 @@ def keyPrefixEvents (base : Addr) (s : CPU) : List (List Access) :=
     keyClearEvents (text + 0x20#64) (s.reg 11#5)
 
 def keyExitEvents (base : Addr) (s : CPU) : List (List Access) :=
-  epilogueEvents .key (routineAddress base key + 0x88#64) (s.reg 2#5 - 112#64)
+  epilogueEvents .key (routineAddress base key + 0x8a#64) (s.reg 2#5 - 112#64)
 
 def KeyTrace (base : Addr) (s : CPU) (input : ByteList) (events : List (List Access)) : Prop :=
   let text := routineAddress base key
   if 64 < input.bytes.size then
     ∃ (called : CPU) (extent : Nat), CallerEntry (shaAddress base) called input extent ∧
       called.reg 2#5 = s.reg 2#5 - 112#64 ∧ called.reg 10#5 = s.reg 10#5 ∧
-      called.reg 11#5 = s.reg 11#5 ∧ called.reg 1#5 = text + 0x88#64 ∧
+      called.reg 11#5 = s.reg 11#5 ∧ called.reg 1#5 = text + 0x8a#64 ∧
       events = keyPrefixEvents base s ++ keyTestEvents (text + 0x40#64) (s.reg 10#5) ++
-        finishOuterSetupEvents (text + 0x80#64) ++ shaInstructionEvents (callCode input.bytes.size) called ++
+        finishOuterSetupEvents (text + 0x82#64) ++ shaInstructionEvents (callCode input.bytes.size) called ++
         keyExitEvents base s
   else
     events = keyPrefixEvents base s ++ shortKeySetupEvents (text + 0x40#64) (s.reg 10#5) ++
       copyPayloadEvents (text + 0x54#64) (s.reg 10#5 + BitVec.ofNat 64 input.offset)
-        (s.reg 11#5) input.bytes.size ++ [[.fetch (text + 0x7e#64) 2]] ++ keyExitEvents base s
+        (s.reg 11#5) input.bytes.size ++ [[.fetch (text + 0x7e#64) 2], [.fetch (text + 0x80#64) 2]] ++ keyExitEvents base s
 
 theorem key_same_trace {base : Addr} {s t : CPU} {a b : ByteList} {xs ys : List (List Access)}
     (left : KeyTrace base s a xs) (right : KeyTrace base t b ys)

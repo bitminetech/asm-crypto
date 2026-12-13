@@ -23,8 +23,7 @@ structure KeyInvocation (base : Val) where
   input : ByteList
   extent : Nat
   authority : Authority
-  caller : KeyCall base state input extent authority
-  rights : ScopedAuthority (keyBorrow base state extent) authority
+  caller : KeyCaller base state input extent authority
 
 structure FinishInvocation (base : Val) where
   state : Cpu
@@ -38,7 +37,7 @@ structure FinishInvocation (base : Val) where
 def keyResult (base : Val) (call : KeyInvocation base) (out : Cpu) : Prop :=
   let s := call.state
   let scope := keyBorrow base s call.extent
-  out.ms = none ∧ out.flags.df = s.flags.df ∧
+  out.ms = none ∧ out.regs.get .rax = 0 ∧ out.flags.df = s.flags.df ∧
   out.regs.get .rsp = s.regs.get .rsp + 8#64 ∧ out.rip = s.mem.readSize .q (s.regs.get .rsp) ∧
   (∀ i : Fin 6, out.regs.get (savedReg i) = s.regs.get (savedReg i)) ∧
   (∀ i : Fin 64, out.mem.read (s.regs.get .rsi + BitVec.ofNat 64 i.val) = (hmacKey call.input)[i.val].toBitVec) ∧
@@ -137,15 +136,21 @@ def requirements : Stateless.Requirements := keySpecification.requirements
 theorem equal : Stateless.Equal requirements := by
   refine keySpecification.equal ?_ ?_ instructionUnits ?_
   · intro base c env
-    obtain ⟨out, ran, live, direction, stack, link, regs, bytes, frame, access, platform⟩ :=
-      key_execution_concurrent c.caller c.rights env
+    obtain ⟨out, ran, live, status, direction, stack, link, regs, bytes, frame, access, platform⟩ :=
+      key_execution_authorized c.caller env
     refine ⟨out, _, ran, key_native_step_bound base c.state c.input,
-      ⟨live, direction, stack, link, regs, bytes, frame, platform⟩, ?_⟩
+      ⟨live, status, direction, stack, link, regs, bytes, frame, platform⟩, ?_⟩
     intro event present report member
     obtain rfl : report = ReportedAccess event.1 event.2.1 event.2.2 := List.mem_singleton.mp member
     exact access event present
   · intro base l r envL envR same profile
-    exact key_public_execution l.caller r.caller l.rights r.rights envL envR same.1 same.2 profile
+    obtain ⟨outA, runA, _, _, _, _, retA, _⟩ := key_execution_authorized l.caller envL
+    obtain ⟨outB, runB, _, _, _, _, retB, _⟩ := key_execution_authorized r.caller envR
+    have ret := retA.trans (same.2.trans retB.symm)
+    rw [← key_native_events_equal (base := base) same.1] at runB
+    refine ⟨outA, outB, _, _, runA.costed profile, ?_⟩
+    rw [ret]
+    exact runB.costed profile
   · intro base c env profile events out cost run
     exact CostedLinkedSchedule.erase run
 

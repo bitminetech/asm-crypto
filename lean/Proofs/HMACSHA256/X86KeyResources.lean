@@ -97,6 +97,7 @@ structure KeyExecution (base : Val) (s out : Cpu) (input : ByteList) (extent : N
   epilogue : runRange key 0x44 8 beforeReturn = some out
   native : KeyFetchAuthority base s authority → LinkedExecution base authority s (keyNativeEvents base s input) out
   live : out.ms = none
+  status : out.regs.get .rax = 0
   direction : out.flags.df = s.flags.df
   sp : out.regs.get .rsp = s.regs.get .rsp + 8#64
   link : out.rip = s.mem.readSize .q (s.regs.get .rsp)
@@ -273,7 +274,7 @@ theorem key_execution_from_caller (base : Val) (s : Cpu) (input : ByteList) (ext
     rw [clearPC, dst] at zero
     exact ((pro.append stage).append zero).append lengthTest
   have body : ∃ after, KeyPath base authority input extent tested after ∧
-      after.regs.get .rsp = sp - 56#64 ∧ after.rip = routineAddress base key + 0x44#64 ∧ after.ms = none ∧ after.flags.df = false ∧
+      after.regs.get .rsp = sp - 56#64 ∧ after.rip = routineAddress base key + 0x44#64 ∧ after.ms = none ∧ after.flags.df = false ∧ after.regs.get .rax = 0 ∧
       (∀ i : Fin 64, after.mem.read (s.regs.get .rsi + BitVec.ofNat 64 i.val) =
         (EthLib.Base.packBytes (hmacKey input))[i.val]!.toBitVec) ∧
       (∀ p, ¬ nest.Contains p → ¬ (keyOutput s).Contains p → after.mem.read p = cleared.mem.read p) ∧
@@ -342,7 +343,14 @@ theorem key_execution_from_caller (base : Val) (s : Cpu) (input : ByteList) (ext
         rw [flags]
         exact testDF
       refine ⟨returned, .short short (key_copy_setup tested testLive) ran j, copySP.trans beforeStack,
-        returnPC, copyLive, df, ?_, ?_, ?_⟩
+        returnPC, copyLive, df, ?_, ?_, ?_, ?_⟩
+      · change (copySteps ready (input.bytes.size + 1)).regs.get .rax = 0
+        rw [copy_done_register ready input.bytes.size testLive testDF rcx countBound apart
+          .rax (by decide) (by decide) (by decide),
+          show ready.regs.get .rax = tested.regs.get .rax from by
+            simp (config := { decide := true }) only [ready, keyCopyState, Regs.get_set_ne],
+          testRegs .rax (by decide), clearedRegs .rax (by decide) (by decide)]
+        exact clearZero
       · intro i
         rw [← rdi]
         exact copiedValue i
@@ -472,7 +480,7 @@ theorem key_execution_from_caller (base : Val) (s : Cpu) (input : ByteList) (ext
       have flags : out.flags.df = call.flags.df := by
         have same := congrArg (fun p => p.2.2.2.2.2) sha.platform
         exact same
-      refine ⟨out, .long long transfer sha, ?_, sha.result.pc.trans link, sha.result.live, flags.trans testDF, ?_, ?_, ?_⟩
+      refine ⟨out, .long long transfer sha, ?_, sha.result.pc.trans link, sha.result.live, flags.trans testDF, sha.result.status, ?_, ?_, ?_⟩
       · rw [sha.result.stack, calleeStack]
         change tested.regs.get .rsp - 8#64 + 8#64 = _
         rw [BitVec.sub_add_cancel, testSP]
@@ -515,7 +523,7 @@ theorem key_execution_from_caller (base : Val) (s : Cpu) (input : ByteList) (ext
           simp only [callEvents, frameBase, a, b, c]
         have throughHash := invoke.append (LinkedExecution.shaCall sha (.nil _))
         simpa only [keyBodyEvents, if_neg short, invokeEvents, hashEvents, List.append_nil] using throughHash
-  obtain ⟨after, path, afterSp, afterPC, afterLive, afterDF, digest, kept, traceBody⟩ := body
+  obtain ⟨after, path, afterSp, afterPC, afterLive, afterDF, status, digest, kept, traceBody⟩ := body
   have keepOuter (p : Val) (offStack : ¬ work.Contains p) (offOutput : ¬ (keyOutput s).Contains p) :
       after.mem.read p = s.mem.read p :=
     (kept p (fun h => offStack (inside 0 512 (by decide) p h)) offOutput).trans
@@ -560,6 +568,7 @@ theorem key_execution_from_caller (base : Val) (s : Cpu) (input : ByteList) (ext
   have epilogue := (returns after afterLive).2.1 (by rw [link]; exact g.returnCanonical)
   refine ⟨out, ⟨⟨clear, cleared, tested, after, enter_frame .key s live, key_clear_setup start startLive,
     clearRun, testedRun, path, epilogue, ?_, (restored_live _ _ _).trans afterLive,
+    (restored_status _ _ _).trans status,
     (restored_direction _ _ _).trans (afterDF.trans direction.symm), ?_, ?_, ?_, ?_, ?_⟩⟩⟩
   · intro right
     have untilReturn := (throughSetup right).append (traceBody right)

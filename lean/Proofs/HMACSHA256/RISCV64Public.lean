@@ -103,8 +103,8 @@ theorem key_public_execution_owned {base : Addr} {s t : CPU} {a b : ByteList} {n
     ∃ u v events cost, CostedScheduledExecution profile envA.schedule 0 s events u cost ∧
       CostedScheduledExecution profile envB.schedule 0 t events v cost ∧
       AllowedTrace (keyBorrow base s n) envA events ∧ AllowedTrace (keyBorrow base t m) envB events := by
-  obtain ⟨u, xs, runA, _, traceA, returnA, _, _, _, _, safeA⟩ := key_execution_concurrent left envA
-  obtain ⟨v, ys, runB, _, traceB, returnB, _, _, _, _, safeB⟩ := key_execution_concurrent right envB
+  obtain ⟨u, xs, runA, _, traceA, returnA, _, _, _, _, _, safeA⟩ := key_execution_concurrent left envA
+  obtain ⟨v, ys, runB, _, traceB, returnB, _, _, _, _, _, safeB⟩ := key_execution_concurrent right envB
   have agreement := key_same_trace traceA traceB (left.pc.trans right.pc.symm) sp input output offset count
   rw [← agreement] at runB safeB
   obtain ⟨cost, first, second⟩ := scheduled_equal_timing runA runB (returnA.trans (link.trans returnB.symm)) profile

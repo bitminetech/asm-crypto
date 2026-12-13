@@ -9,7 +9,7 @@ private theorem key_length_decoded :
     decodeRange key 0x2c 3 = some [
       .ldr .W64 .X64 false .x2 (.Offset .x0 16#64),
       .addSubImm .W64 .SUBS .xzr .x2 64#12 false,
-      .bCond .HI 60#64] := by decide +kernel
+      .bCond .HI 64#64] := by decide +kernel
 
 private theorem length_branch (count : Addr) :
     Arm64.ConditionHolds .HI (Arm64.AddWithCarry64 count (~~~64#64) true).2 =
@@ -43,7 +43,7 @@ private theorem length_branch (count : Addr) :
 def keyTestState (s : Arm64.State) (count : Addr) : Arm64.State :=
   let flags := (Arm64.AddWithCarry64 count (~~~64#64) true).2
   ((s.writeReg64 .x2 count).setPState flags).setPC
-    (if 64 < count.toNat then s.pc + 68#64 else s.pc + 12#64)
+    (if 64 < count.toNat then s.pc + 72#64 else s.pc + 12#64)
 
 set_option maxRecDepth 8192 in
 set_option maxHeartbeats 1600000 in
@@ -89,16 +89,17 @@ theorem key_short_source (s : Arm64.State)
   by_cases same : r = 3#5 <;> simp [same]
 
 private theorem key_jump_decoded :
-    decodeRange key 0x6c 1 = some [.b 8#64] := by decide +kernel
+    decodeRange key 0x6c 2 = some [.moveWide .W64 .MOVZ .x0 0#16 0, .b 8#64] := by decide +kernel
 
-private theorem key_jump (s : Arm64.State) : runRange key 0x6c 1 s = some (s.setPC (s.pc + 8#64)) := by
-  simp [runRange, key_jump_decoded, runDecoded, Arm64.execInstWithSvc]
+private theorem key_jump (s : Arm64.State) : runRange key 0x6c 2 s = some ((s.writeReg64 .x0 0).setPC (s.pc + 12#64)) := by
+  simp [runRange, key_jump_decoded, runDecoded, Arm64.execInstWithSvc, Arm64.execMoveWide,
+    Arm64.State.writeReg, Arm64.State.advancePC, Arm64.State.writeReg64, Arm64.State.setPC, BitVec.add_assoc]
 
 def keyTestEvents (base sp input : Addr) (long : Bool) : List InstructionObservation :=
   let pc := routineAddress base key + 0x2c#64
   [⟨pc, pc + 4#64, sp, sp, [⟨false, input + 16#64, 8⟩]⟩,
    ⟨pc + 4#64, pc + 8#64, sp, sp, []⟩,
-   ⟨pc + 8#64, routineAddress base key + (if long then 0x70#64 else 0x38#64), sp, sp, []⟩]
+   ⟨pc + 8#64, routineAddress base key + (if long then 0x74#64 else 0x38#64), sp, sp, []⟩]
 
 def keySourceEvents (base sp input : Addr) : List InstructionObservation :=
   let pc := routineAddress base key + 0x38#64
@@ -106,7 +107,8 @@ def keySourceEvents (base sp input : Addr) : List InstructionObservation :=
    ⟨pc + 4#64, pc + 8#64, sp, sp, []⟩]
 
 def keyJumpEvents (base sp : Addr) : List InstructionObservation :=
-  [⟨routineAddress base key + 0x6c#64, routineAddress base key + 0x74#64, sp, sp, []⟩]
+  [⟨routineAddress base key + 0x6c#64, routineAddress base key + 0x70#64, sp, sp, []⟩,
+   ⟨routineAddress base key + 0x70#64, routineAddress base key + 0x78#64, sp, sp, []⟩]
 
 def keyShortEvents (base sp input output : Addr) (message : ByteList) : List InstructionObservation :=
   keyTestEvents base sp input false ++ keySourceEvents base sp input ++
@@ -151,9 +153,10 @@ private theorem key_setup_events (base : Addr) (s : Arm64.State)
 
 private theorem key_jump_events (base : Addr) (s : Arm64.State)
     (pc : s.pc = routineAddress base key + 0x6c#64) :
-    rangeEvents key 0x6c 1 s = keyJumpEvents base s.sp := by
+    rangeEvents key 0x6c 2 s = keyJumpEvents base s.sp := by
   simp [rangeEvents, key_jump_decoded, keyJumpEvents, decodedEvents, instructionObservation, dataAccesses,
-    Arm64.execInstWithSvc, Arm64.State.setPC, pc, BitVec.add_assoc]
+    Arm64.execInstWithSvc, Arm64.execMoveWide, Arm64.State.setPC, Arm64.State.advancePC,
+    Arm64.State.writeReg, Arm64.State.writeReg64, pc, BitVec.add_assoc]
 
 set_option maxRecDepth 8192 in
 set_option maxHeartbeats 3800000 in
@@ -179,8 +182,8 @@ theorem short_key_after_clear (base : Addr) (s : Arm64.State) (input : ByteList)
       s.mem.canWrite (s.readReg64 .x1 + BitVec.ofNat 64 i) (copyWidth w).bytes = true) :
     let events := keyShortEvents base s.sp (s.readReg64 .x0) (s.readReg64 .x1) input
     ∃ out, LinkedExecution base s events out ∧
-      events.length = 9 + 6 * (input.bytes.size / 8) + 5 * (input.bytes.size % 8) ∧
-      out.pc = routineAddress base key + 0x74#64 ∧ out.status = .Running ∧
+      events.length = 10 + 6 * (input.bytes.size / 8) + 5 * (input.bytes.size % 8) ∧
+      out.pc = routineAddress base key + 0x78#64 ∧ out.status = .Running ∧ out.readReg64 .x0 = 0 ∧
       (∀ i : Fin 64, out.mem.read8 (s.readReg64 .x1 + BitVec.ofNat 64 i.val) =
         (EthLib.Base.packBytes (hmacKey input))[i.val]!.toBitVec) ∧
       (∀ p, input.bytes.size ≤ (p - s.readReg64 .x1).toNat → out.mem.cells p = s.mem.cells p) ∧
@@ -191,7 +194,7 @@ theorem short_key_after_clear (base : Addr) (s : Arm64.State) (input : ByteList)
   have countBound : input.bytes.size < 2 ^ 64 := by omega
   have test : runRange key 0x2c 3 s = some tested := key_length_test s count countAt countRead
   have testedPC : tested.pc = routineAddress base key + 0x38#64 := by
-    change (if 64 < count.toNat then s.pc + 68#64 else s.pc + 12#64) = _
+    change (if 64 < count.toNat then s.pc + 72#64 else s.pc + 12#64) = _
     have condition : ¬ 64 < count.toNat := by
       change ¬ 64 < (BitVec.ofNat 64 input.bytes.size).toNat
       rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt countBound]
@@ -231,7 +234,7 @@ theorem short_key_after_clear (base : Addr) (s : Arm64.State) (input : ByteList)
     rw [copiedPC, prepPC, BitVec.add_assoc]
     rfl
   have running : copied.status = .Running := (congrArg Arm64.State.status unchanged).trans live
-  let out := copied.setPC (copied.pc + 8#64)
+  let out := (copied.writeReg64 .x0 0).setPC (copied.pc + 12#64)
   have throughCopy := front.append copy
   obtain ⟨jump, nc⟩ := run_range_observes belongs reach (by decide) (throughCopy.keeps_code _ code)
     (by decide +kernel) (key_jump copied) (show out.status = .Running from running)
@@ -257,12 +260,13 @@ theorem short_key_after_clear (base : Addr) (s : Arm64.State) (input : ByteList)
   rw [shortTrace] at checked na
   rw [preparedTrace] at setup nb
   rw [jumpedTrace] at jump nc
-  refine ⟨out, ((checked.append setup).append copy).append jump, ?_, ?_, running, ?_, ?_, ?_, ?_⟩
+  refine ⟨out, ((checked.append setup).append copy).append jump, ?_, ?_, running, ?_, ?_, ?_, ?_, ?_⟩
   · simp only [keyShortEvents, List.length_append, na, nb, ncopy, nc]
     omega
-  · change copied.pc + 8#64 = _
+  · change copied.pc + 12#64 = _
     rw [reach, BitVec.add_assoc]
     rfl
+  · simp [out, Arm64.Reg.x0]
   · intro i
     rw [hmacKey_short_byte input short i]
     by_cases inside : i.val < input.bytes.size
@@ -279,14 +283,14 @@ theorem short_key_after_clear (base : Addr) (s : Arm64.State) (input : ByteList)
       exact (read8_of_cell _ keep).trans (zeroTail i (by omega))
   · intro p off
     exact frames p (by rw [dst]; exact off)
-  · change nonvolatile copied = _
-    rw [nv]
+  · change nonvolatile (copied.writeReg64 .x0 0) = _
+    rw [nv_write_gpr _ _ _ (by decide), nv]
     have testedNV : nonvolatile tested = nonvolatile s := by
       change nonvolatile (s.writeReg64 .x2 count) = _
       simpa only using nv_write_gpr s 2#5 count (by decide)
     change nonvolatile (tested.writeReg64 .x3 _) = _
     rw [nv_write_gpr _ _ _ (by decide), testedNV]
-  · rw [nonMemory_pc, unchanged]
+  · rw [nonMemory_pc, show nonMemory (copied.writeReg64 .x0 0) = nonMemory copied from by cases copied; rfl, unchanged]
     exact rfl
 
 end Crypto.HMACSHA256.ARM64

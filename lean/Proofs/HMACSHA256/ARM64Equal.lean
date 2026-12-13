@@ -31,7 +31,7 @@ structure FinishInvocation (base : Addr) where
 def keyResult (base : Addr) (call : KeyInvocation base) (out : Arm64.State) : Prop :=
   let s := call.state
   let scope := keyBorrow base s call.extent
-  out.sp = s.sp ∧ out.pc = s.readReg64 .lr ∧ out.status = .Running ∧
+  out.sp = s.sp ∧ out.pc = s.readReg64 .lr ∧ out.status = .Running ∧ out.readReg64 .x0 = 0 ∧ keyPlatform out = keyPlatform s ∧
   (∀ i : Fin 12, out.readReg64 (savedRegister i.val) = s.readReg64 (savedRegister i.val)) ∧
   (∀ i : Fin 64, out.mem.read8 (s.readReg64 .x1 + BitVec.ofNat 64 i.val) = (hmacKey call.input)[i.val].toBitVec) ∧
   ∀ p, scope.protected p → ¬ (keyWorkspace s).Contains p → ¬ (keyOutput s).Contains p → out.mem.cells p = s.mem.cells p
@@ -125,8 +125,8 @@ def requirements : Stateless.Requirements := keySpecification.requirements
 theorem equal : Stateless.Equal requirements := by
   refine keySpecification.equal ?_ ?_ (fun _ => instructionUnits) ?_
   · intro base c env
-    obtain ⟨out, obs, run, sp, link, live, regs, key, frame, accesses, trace⟩ := key_execution_concurrent c.caller env
-    refine ⟨out, obs, run, key_trace_step_bound trace, ⟨sp, link, live, regs, key, frame⟩, ?_⟩
+    obtain ⟨out, obs, run, sp, link, live, status, platform, regs, key, frame, accesses, trace⟩ := key_execution_concurrent c.caller env
+    refine ⟨out, obs, run, key_trace_step_bound trace, ⟨sp, link, live, status, platform, regs, key, frame⟩, ?_⟩
     intro e member access seen
     obtain rfl : access = observedAccessEvent e := List.mem_singleton.mp seen
     exact accesses e member

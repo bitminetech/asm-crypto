@@ -65,19 +65,20 @@ theorem key_execution_concurrent {base : Addr} {s : CPU} {input : ByteList} {ext
     (caller : KeyCall base s input extent) (environment : NativeEnvironment (keyBorrow base s extent) s) :
     ∃ actual events, ScheduledExecution base environment.schedule 0 s events actual ∧
       events.length ≤ keyStepBound input.bytes.size ∧ KeyTrace base s input events ∧
-      actual.pc = s.reg 1#5 ∧ actual.reg 2#5 = s.reg 2#5 ∧
+      actual.pc = s.reg 1#5 ∧ actual.reg 2#5 = s.reg 2#5 ∧ actual.reg 10#5 = 0 ∧
       (∀ i : Fin 13, actual.reg (frameSlot i.val).register = s.reg (frameSlot i.val).register) ∧
       (∀ i : Fin 64, actual.mem.read8 (s.reg 11#5 + BitVec.ofNat 64 i.val) = (hmacKey input)[i.val].toBitVec) ∧
       (∀ p, (keyBorrow base s extent).protected p → ¬ (keyWorkspace s).Contains p →
         ¬ (keyBlockRegion s).Contains p → actual.mem.cells p = s.mem.cells p) ∧
       AllowedTrace (keyBorrow base s extent) environment events := by
   let scope := keyBorrow base s extent
-  obtain ⟨serial, events, run, bound, pc, sp, saved, bytes, frame, trace⟩ := key_execution_from_caller
+  obtain ⟨serial, events, run, bound, pc, sp, status, saved, bytes, frame, trace⟩ := key_execution_from_caller
     base s input extent caller.pc caller.layout caller.accessible caller.sizeBound caller.lengthBound
     caller.encoded caller.resources caller.sha caller.code.loaded caller.code.aligned caller.code.executable caller.returnAligned
   obtain ⟨actual, schedule, same⟩ := run.scheduled_borrowed scope environment.permissions
     caller.sha.executable environment.schedule 0
   refine ⟨actual, events, schedule, bound, trace, same.pc.symm.trans pc, (borrowed_register same _).trans sp,
+    (borrowed_register same _).trans status,
     fun i => (borrowed_register same _).trans (saved i), ?_, ?_, allowed_trace run environment⟩
   · intro i
     have owned : scope.protected (s.reg 11#5 + BitVec.ofNat 64 i.val) :=

@@ -34,7 +34,7 @@ def rv64CallTarget (routine : Routine) (offset : Nat) : Option Int := do
 theorem ARM64.linked_calls :
     arm64CallTarget ARM64.entry 0x50 = some ARM64.key.offset ∧
     arm64CallTarget ARM64.entry 0x10c = some ARM64.finish.offset ∧
-    arm64CallTarget ARM64.key 0x70 = some ARM64.sha256Offset ∧
+    arm64CallTarget ARM64.key 0x74 = some ARM64.sha256Offset ∧
     arm64CallTarget ARM64.finish 0x28 = some ARM64.sha256Offset ∧
     arm64CallTarget ARM64.finish 0x9c = some ARM64.sha256Offset := by
   decide +kernel
@@ -50,7 +50,7 @@ theorem X86_64.linked_calls :
 theorem RISCV64.linked_calls :
     rv64CallTarget RISCV64.entry 0x42 = some RISCV64.key.offset ∧
     rv64CallTarget RISCV64.entry 0x10c = some RISCV64.finish.offset ∧
-    rv64CallTarget RISCV64.key 0x84 = some RISCV64.sha256Offset ∧
+    rv64CallTarget RISCV64.key 0x86 = some RISCV64.sha256Offset ∧
     rv64CallTarget RISCV64.finish 0x22 = some RISCV64.sha256Offset ∧
     rv64CallTarget RISCV64.finish 0xb8 = some RISCV64.sha256Offset := by
   decide +kernel

@@ -31,7 +31,7 @@ structure FinishInvocation (base : Addr) where
 def keyResult (base : Addr) (call : KeyInvocation base) (out : CPU) : Prop :=
   let s := call.state
   let scope := keyBorrow base s call.extent
-  out.pc = s.reg 1#5 ∧ out.reg 2#5 = s.reg 2#5 ∧
+  out.pc = s.reg 1#5 ∧ out.reg 2#5 = s.reg 2#5 ∧ out.reg 10#5 = 0 ∧
   (∀ i : Fin 13, out.reg (frameSlot i.val).register = s.reg (frameSlot i.val).register) ∧
   (∀ i : Fin 64, out.mem.read8 (s.reg 11#5 + BitVec.ofNat 64 i.val) = (hmacKey call.input)[i.val].toBitVec) ∧
   ∀ p, scope.protected p → ¬ (keyWorkspace s).Contains p → ¬ (keyBlockRegion s).Contains p →
@@ -132,8 +132,8 @@ def symbolicRequirements : Stateless.Requirements := keySpecification.requiremen
 theorem legacyEqual : Stateless.Equal symbolicRequirements := by
   refine keySpecification.equal ?_ ?_ instructionUnits ?_
   · intro base c env
-    obtain ⟨out, events, ran, bound, _, link, stack, regs, bytes, frame, safety⟩ := key_execution_concurrent c.caller env
-    refine ⟨out, events, ran, bound, ⟨link, stack, regs, bytes, frame⟩, ?_⟩
+    obtain ⟨out, events, ran, bound, _, link, stack, status, regs, bytes, frame, safety⟩ := key_execution_concurrent c.caller env
+    refine ⟨out, events, ran, bound, ⟨link, stack, status, regs, bytes, frame⟩, ?_⟩
     intro event seen report member
     obtain ⟨access, observed, rfl⟩ := List.mem_map.mp member
     exact (safety event seen access observed).1

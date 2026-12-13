@@ -242,8 +242,8 @@ FUNCTION crypto_hkdf_expand
 END_FUNCTION crypto_hkdf_expand
 
 /*
- * crypto_hmac_key(key, k0): K0 of RFC 2104 into the 64 bytes at k0. A key of
- * at most 64 bytes is copied, a longer key is hashed; zeros fill the rest.
+ * crypto_hmac_key(key, k0) -> CRYPTO_OK. Copies a key of at most 64 bytes
+ * or hashes a longer key, then zero pads the result to 64 bytes in k0.
  */
 LOCAL_FUNCTION crypto_hmac_key
     ENTER   0
@@ -257,6 +257,7 @@ LOCAL_FUNCTION crypto_hmac_key
     ldr     x3, [x0, #CRYPTO_BYTES_OFFSET]
     add     x3, x0, x3
     COPY    x1, x3, x2
+    mov     x0, #CRYPTO_OK
     b       2f
 1:  CALL_GLOBAL crypto_sha256
 2:  LEAVE   0

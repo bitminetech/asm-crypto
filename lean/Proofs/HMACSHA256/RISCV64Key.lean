@@ -22,8 +22,11 @@ theorem key_arguments (s : CPU) : runRange key 0x1c 2 s = some (keyArguments s) 
   simp [runOps, Op.step, Instruction.step, keyArguments, zero]
   simp [CPU.advance, CPU.put, BitVec.add_assoc]
 
-theorem jump_after_copy (s : CPU) : runRange key 0x7e 1 s = some (setPC s (s.pc + 10#64)) := by
-  simp [runRange, jump_after_copy_decoded, runOps, Op.step, Instruction.step, setPC]
+theorem jump_after_copy (s : CPU) : runRange key 0x7e 2 s = some (setPC (s.put 10#5 0) (s.pc + 12#64)) := by
+  simp [runRange, jump_after_copy_decoded, runOps, Op.step, Instruction.step, setPC, CPU.advance, BitVec.add_assoc]
+  have zero : s.reg 0#5 = 0#64 := reg_zero s
+  rw [zero]
+  rfl
 
 set_option maxHeartbeats 1700000 in
 /-- Return from the small-key path through the same saved-register frame as
@@ -47,9 +50,9 @@ theorem short_key_return (s : CPU) (input : ByteList) (short : input.bytes.size 
       runRange key 0x20 8 args = some cleared ∧ runRange key 0x40 6 cleared = some prepared ∧
       wordCycles .key prepared (input.bytes.size / 8 + 1) = some atTail ∧
       byteCycles .key atTail (input.bytes.size % 8 + 1) = some copied ∧
-      runRange key 0x7e 1 copied = some returning ∧ returning.pc = s.pc + 0x88#64 ∧
-      runRange key 0x88 15 returning = some out ∧
-      out.pc = s.reg 1#5 ∧ out.reg 2#5 = s.reg 2#5 ∧
+      runRange key 0x7e 2 copied = some returning ∧ returning.pc = s.pc + 0x8a#64 ∧
+      runRange key 0x8a 15 returning = some out ∧
+      out.pc = s.reg 1#5 ∧ out.reg 2#5 = s.reg 2#5 ∧ out.reg 10#5 = 0 ∧
       (∀ i : Fin 13, out.reg (frameSlot i.val).register = s.reg (frameSlot i.val).register) ∧
       (∀ i : Fin 64, out.mem.read8 (s.reg 11#5 + BitVec.ofNat 64 i.val) =
         (EthLib.Base.packBytes (hmacKey input))[i.val]!.toBitVec) ∧
@@ -83,23 +86,28 @@ theorem short_key_return (s : CPU) (input : ByteList) (short : input.bytes.size 
   have copiedPC : copied.pc = s.pc + 0x7e#64 := by
     rw [pc, argsPC, BitVec.add_assoc]
     rfl
-  let returning := setPC copied (copied.pc + 10#64)
-  have atRet : returning.pc = s.pc + 0x88#64 := by
-    rw [show returning.pc = copied.pc + 10#64 from rfl, copiedPC, BitVec.add_assoc]
+  let returning := setPC (copied.put 10#5 0) (copied.pc + 12#64)
+  have atRet : returning.pc = s.pc + 0x8a#64 := by
+    rw [show returning.pc = copied.pc + 12#64 from rfl, copiedPC, BitVec.add_assoc]
     rfl
-  obtain ⟨stack, link, regs⟩ := epilogue_restores .key s returning (restored.trans sp) returnAligned
+  have returnSP : returning.reg 2#5 = copied.reg 2#5 := by
+    simp (config := { decide := true }) [returning, setPC_reg, reg_put]
+  obtain ⟨stack, link, regs⟩ := epilogue_restores .key s returning (returnSP.trans (restored.trans sp)) returnAligned
     (by
       intro i
       have preserved := frame (saved.reg 2#5 + BitVec.ofNat 64 i.val)
         (by rw [dst]; exact savesApart i)
+      rw [returnSP]
       change copied.mem.cells (copied.reg 2#5 + BitVec.ofNat 64 (0 + i.val)) =
         saved.mem.cells (copied.reg 2#5 + BitVec.ofNat 64 (0 + i.val))
       rw [restored, sp, Nat.zero_add, ← mem]
       exact preserved)
   refine ⟨saved, args, cleared, prepared, atTail, copied, returning, restoredFrame .key returning,
     enter_frame .key s, key_arguments saved, clear, prep, word, bytes, jump_after_copy copied, atRet,
-    return_frame .key returning, link, stack, regs, ?_, ?_, ?_, output.trans dst, count,
-    copiedPC, (restored.trans sp).trans (enteredFrame_sp .key s), clearCount, ?_⟩
+    return_frame .key returning, link, stack, ?_, regs, ?_, ?_, ?_, output.trans dst, count,
+    copiedPC, (returnSP.trans (restored.trans sp)).trans (enteredFrame_sp .key s), clearCount, ?_⟩
+  · rw [returned_other_register .key returning _ (by decide) (by decide +kernel)]
+    simp (config := { decide := true }) [returning, setPC_reg, reg_put]
   · rw [restoredFrame_memory, ← dst]
     exact keyValue
   · rw [preparedPC, argsPC, BitVec.add_assoc]
@@ -112,7 +120,7 @@ theorem short_key_return (s : CPU) (input : ByteList) (short : input.bytes.size 
         BitVec.add_zero] using outsideStack))
 
 def longKeyState (s : CPU) : CPU :=
-  setPC ((s.put 6#5 (s.mem.read64 (s.reg 9#5 + 16#64))).put 5#5 64#64) (s.pc + 64#64)
+  setPC ((s.put 6#5 (s.mem.read64 (s.reg 9#5 + 16#64))).put 5#5 64#64) (s.pc + 66#64)
 
 theorem key_test_long (s : CPU) (long : 64 < (s.mem.read64 (s.reg 9#5 + 16#64)).toNat) :
     runRange key 0x40 3 s = some (longKeyState s) := by
@@ -137,7 +145,7 @@ theorem long_key_body (s : CPU) (input : ByteList) (base : Addr) (extent : Nat)
       ¬ (callerStack (longKeyCall tested)).Contains (s.reg 18#5 + BitVec.ofNat 64 i.val)) :
     ∃ cleared tested out, runRange key 0x20 8 s = some cleared ∧
       runRange key 0x40 3 cleared = some tested ∧
-      runRange key 0x80 3 tested = some (longKeyCall tested) ∧
+      runRange key 0x82 3 tested = some (longKeyCall tested) ∧
       runUntilReturn base (longKeyCall tested) (callSteps input.bytes.size) = some out ∧
       CallResult (longKeyCall tested) out input ∧ FrameResult (longKeyCall tested) out ∧
       (∀ i : Fin 64, out.mem.read8 (s.reg 18#5 + BitVec.ofNat 64 i.val) =
@@ -247,15 +255,15 @@ theorem long_key_return (base : Addr) (s : CPU) (input : ByteList) (extent : Nat
       runRange key 0 14 s = some saved ∧
       runRange key 0x1c 2 saved = some args ∧
       runRange key 0x20 8 args = some cleared ∧
-      runRange key 0x40 3 cleared = some tested ∧ tested.pc = routineAddress base key + 0x80#64 ∧
-      runRange key 0x80 3 tested = some (longKeyCall tested) ∧
+      runRange key 0x40 3 cleared = some tested ∧ tested.pc = routineAddress base key + 0x82#64 ∧
+      runRange key 0x82 3 tested = some (longKeyCall tested) ∧
       runUntilReturn (shaAddress base) (longKeyCall tested) (callSteps input.bytes.size) = some body ∧
       CallerEntry (shaAddress base) (longKeyCall tested) input extent ∧
       (longKeyCall tested).reg 2#5 = s.reg 2#5 - 112#64 ∧
       (longKeyCall tested).reg 10#5 = s.reg 10#5 ∧ (longKeyCall tested).reg 11#5 = s.reg 11#5 ∧
-      body.pc = routineAddress base key + 0x88#64 ∧ body.reg 2#5 = s.reg 2#5 - 112#64 ∧
-      runRange key 0x88 15 body = some out ∧
-      out.pc = s.reg 1#5 ∧ out.reg 2#5 = s.reg 2#5 ∧
+      body.pc = routineAddress base key + 0x8a#64 ∧ body.reg 2#5 = s.reg 2#5 - 112#64 ∧
+      runRange key 0x8a 15 body = some out ∧
+      out.pc = s.reg 1#5 ∧ out.reg 2#5 = s.reg 2#5 ∧ out.reg 10#5 = 0 ∧
       (∀ i : Fin 13, out.reg (frameSlot i.val).register = s.reg (frameSlot i.val).register) ∧
       (∀ i : Fin 64, out.mem.read8 (s.reg 11#5 + BitVec.ofNat 64 i.val) =
         (EthLib.Base.packBytes (hmacKey input))[i.val]!.toBitVec) ∧
@@ -310,13 +318,13 @@ theorem long_key_return (base : Addr) (s : CPU) (input : ByteList) (extent : Nat
         rw [stackCall h j, keyReg, enteredFrame_sp]
         exact keyOffHashStack i upper)
   have bodySP : body.reg 2#5 = saved.reg 2#5 := result.sp.trans (stackCall clear test)
-  have testedPC : tested.pc = routineAddress base key + 0x80#64 := by
+  have testedPC : tested.pc = routineAddress base key + 0x82#64 := by
     rw [testedEq clear test]
-    change cleared.pc + 64#64 = _
+    change cleared.pc + 66#64 = _
     rw [cleared_key_pc clear, argsPC, entryPC]
     simp only [BitVec.add_assoc]
     rfl
-  have bodyPC : body.pc = routineAddress base key + 0x88#64 := by
+  have bodyPC : body.pc = routineAddress base key + 0x8a#64 := by
     rw [show body.pc = (longKeyCall tested).reg 1#5 from result.pc, call_state_link, testedPC]
     simp only [BitVec.add_assoc]
     rfl
@@ -390,7 +398,7 @@ theorem long_key_return (base : Addr) (s : CPU) (input : ByteList) (extent : Nat
     enter_frame .key s, key_arguments saved, clear, test, testedPC, setup, run, callee cleared tested clear test,
     (stackCall clear test).trans savedSP, callInput, callOutput, bodyPC, bodySP.trans savedSP,
     return_frame .key body,
-    pc, sp, regs, (fun i => by rw [restoredFrame_memory, ← keyReg]; exact value i), ?_⟩
+    pc, sp, (returned_other_register .key body _ (by decide) (by decide +kernel)).trans result.status, regs, (fun i => by rw [restoredFrame_memory, ← keyReg]; exact value i), ?_⟩
   intro p offStack offKey
   have offHash : ¬ (callerStack (longKeyCall tested)).Contains p := by
     rw [nestedRegion]
@@ -417,7 +425,7 @@ theorem long_key_return (base : Addr) (s : CPU) (input : ByteList) (extent : Nat
   omega
 
 private theorem key_sha_target (base : Addr) (s : CPU)
-    (pc : s.pc = routineAddress base key + 0x80#64) :
+    (pc : s.pc = routineAddress base key + 0x82#64) :
     (longKeyCall s).pc = shaAddress base := by
   unfold longKeyCall
   simp only [setPC_pc, pc, routineAddress, shaAddress, BitVec.add_assoc]
@@ -471,7 +479,7 @@ theorem long_key_sha_entry (base : Addr) (s : CPU) (keyBytes : ByteList) (extent
     (codeSeparate : (⟨s.reg 18#5, 64⟩ : Region).Disjoint (callerImage (shaAddress base)))
     (grants : ShaResources (shaAddress base) ((s.put 10#5 (s.reg 9#5)).put 11#5 (s.reg 18#5)) extent)
     (code : ShaCode (shaAddress base) s.mem)
-    (linkAligned : (routineAddress base key + 0x88#64).toNat % 2 = 0)
+    (linkAligned : (routineAddress base key + 0x8a#64).toNat % 2 = 0)
     {cleared tested : CPU} (clear : runRange key 0x20 8 s = some cleared)
     (test : runRange key 0x40 3 cleared = some tested) :
     CallerEntry (shaAddress base) (longKeyCall tested) keyBytes extent := by
@@ -525,9 +533,9 @@ theorem long_key_sha_entry (base : Addr) (s : CPU) (keyBytes : ByteList) (extent
       exact Crypto.HMACSHA256.ARM64.writeWords_outside _ _ _ 8 _
         (caller_outside_delta ⟨s.reg 18#5, 64⟩ keyValid p (fun hit => codeSeparate p ⟨hit, inside⟩)))
       perm read
-  have testPC : tested.pc = routineAddress base key + 0x80#64 := by
+  have testPC : tested.pc = routineAddress base key + 0x82#64 := by
     rw [testedState]
-    change cleared.pc + 64#64 = _
+    change cleared.pc + 66#64 = _
     rw [cleared_key_pc clear, pc]
     simp only [BitVec.add_assoc]
     rfl
@@ -605,7 +613,7 @@ theorem long_key_return_from_grants (base : Addr) (s : CPU) (input : ByteList) (
     (long : 64 < input.bytes.size)
     (layout : input.WellFormed) (accessible : input.size ≤ extent)
     (sizeBound : input.size < 2 ^ 64) (lengthBound : input.bytes.size < 2 ^ 61)
-    (aligned : (s.reg 1#5).toNat % 2 = 0) (nestedLink : (routineAddress base key + 0x88#64).toNat % 2 = 0)
+    (aligned : (s.reg 1#5).toNat % 2 = 0) (nestedLink : (routineAddress base key + 0x8a#64).toNat % 2 = 0)
     (reserved : 592 ≤ (s.reg 2#5).toNat)
     (encoded : EncodedByteList s.mem (s.reg 10#5) input)
     (code : ShaCode (shaAddress base) s.mem)
@@ -621,15 +629,15 @@ theorem long_key_return_from_grants (base : Addr) (s : CPU) (input : ByteList) (
       runRange key 0 14 s = some saved ∧
       runRange key 0x1c 2 saved = some args ∧
       runRange key 0x20 8 args = some cleared ∧
-      runRange key 0x40 3 cleared = some tested ∧ tested.pc = routineAddress base key + 0x80#64 ∧
-      runRange key 0x80 3 tested = some (longKeyCall tested) ∧
+      runRange key 0x40 3 cleared = some tested ∧ tested.pc = routineAddress base key + 0x82#64 ∧
+      runRange key 0x82 3 tested = some (longKeyCall tested) ∧
       runUntilReturn (shaAddress base) (longKeyCall tested) (callSteps input.bytes.size) = some body ∧
       CallerEntry (shaAddress base) (longKeyCall tested) input extent ∧
       (longKeyCall tested).reg 2#5 = s.reg 2#5 - 112#64 ∧
       (longKeyCall tested).reg 10#5 = s.reg 10#5 ∧ (longKeyCall tested).reg 11#5 = s.reg 11#5 ∧
-      body.pc = routineAddress base key + 0x88#64 ∧ body.reg 2#5 = s.reg 2#5 - 112#64 ∧
-      runRange key 0x88 15 body = some out ∧
-      out.pc = s.reg 1#5 ∧ out.reg 2#5 = s.reg 2#5 ∧
+      body.pc = routineAddress base key + 0x8a#64 ∧ body.reg 2#5 = s.reg 2#5 - 112#64 ∧
+      runRange key 0x8a 15 body = some out ∧
+      out.pc = s.reg 1#5 ∧ out.reg 2#5 = s.reg 2#5 ∧ out.reg 10#5 = 0 ∧
       (∀ i : Fin 13, out.reg (frameSlot i.val).register = s.reg (frameSlot i.val).register) ∧
       (∀ i : Fin 64, out.mem.read8 (s.reg 11#5 + BitVec.ofNat 64 i.val) =
         (EthLib.Base.packBytes (hmacKey input))[i.val]!.toBitVec) ∧
@@ -746,10 +754,10 @@ private theorem key_test_allowed (base : Addr) (s : CPU)
   hmac_range_permissions pc aligned exec pc pc pc pc
 
 private theorem key_call_allowed (base : Addr) (s : CPU)
-    (pc : s.pc = routineAddress base key + 0x80#64)
+    (pc : s.pc = routineAddress base key + 0x82#64)
     (aligned : (routineAddress base key).toNat % 2 = 0)
     (exec : s.mem.canExec (routineAddress base key) key.image.size = true) :
-    RangeAllowed key base 0x80 3 s := by
+    RangeAllowed key base 0x82 3 s := by
   refine ⟨_, key_call_decoded, ?_⟩
   hmac_range_permissions pc aligned exec pc pc pc pc
 
@@ -857,19 +865,19 @@ theorem long_key_return_fetched (base : Addr) (s : CPU) (input : ByteList) (exte
     (countRead : (Access.read (s.reg 10#5 + 16#64) .double).permitted s.mem = true) :
     ∃ out events,
       ProgramExecution base s events out ∧ events.length ≤ 45 + callSteps input.bytes.size ∧
-      out.pc = s.reg 1#5 ∧ out.reg 2#5 = s.reg 2#5 ∧
+      out.pc = s.reg 1#5 ∧ out.reg 2#5 = s.reg 2#5 ∧ out.reg 10#5 = 0 ∧
       (∀ i : Fin 13, out.reg (frameSlot i.val).register = s.reg (frameSlot i.val).register) ∧
       (∀ i : Fin 64, out.mem.read8 (s.reg 11#5 + BitVec.ofNat 64 i.val) =
         (EthLib.Base.packBytes (hmacKey input))[i.val]!.toBitVec) ∧
       (∀ p, ¬ (⟨s.reg 2#5 - 592#64, 592⟩ : Region).Contains p →
         ¬ (⟨s.reg 11#5, 64⟩ : Region).Contains p → out.mem.cells p = s.mem.cells p) ∧
       KeyTrace base s input events := by
-  have nestedLink : (routineAddress base key + 0x88#64).toNat % 2 = 0 := by
+  have nestedLink : (routineAddress base key + 0x8a#64).toNat % 2 = 0 := by
     rw [BitVec.toNat_add]
-    change ((routineAddress base key).toNat + 136) % 2 ^ 64 % 2 = 0
+    change ((routineAddress base key).toNat + 138) % 2 ^ 64 % 2 = 0
     omega
   obtain ⟨saved, args, cleared, tested, body, out, enter, arguments, clear, test, testedPC, call,
-    hash, callEntry, callSP, callInput, callOutput, bodyPC, bodySP, leave, link, stack, registers, value, outside⟩ :=
+    hash, callEntry, callSP, callInput, callOutput, bodyPC, bodySP, leave, link, stack, status, registers, value, outside⟩ :=
     long_key_return_from_grants base s input extent entryPC long layout accessible sizeBound lengthBound
       returnAligned nestedLink reserved encoded code grants keyValid keyInput keyImage keyStack
       saveKey saveInput saveImage
@@ -903,7 +911,7 @@ theorem long_key_return_fetched (base : Addr) (s : CPU) (input : ByteList) (exte
   obtain ⟨ret, ng⟩ := run_range_observes belongs leave imageE roE
     (frame_epilogue_allowed .key base body bodyPC codeAligned (keepsExec throughHash)
       (bodySP.symm ▸ stackAligned) savedRead) (returned_decoded .key)
-  refine ⟨out, _, throughHash.append ret, ?_, link, stack, registers, value, outside, ?_⟩
+  refine ⟨out, _, throughHash.append ret, ?_, link, stack, status, registers, value, outside, ?_⟩
   · simp only [List.length_append]
     omega
   · simp only [KeyTrace, if_pos long]
@@ -914,7 +922,7 @@ theorem long_key_return_fetched (base : Addr) (s : CPU) (input : ByteList) (exte
       have traceB := key_call_events tested
       simp only [key_test_decoded, key_call_decoded, Option.getD_some] at traceA traceB
       rw [traceA, traceB, return_events, clearPC, originalInput, testedPC, bodyPC, bodySP]
-      simp only [keyExitEvents, List.append_assoc]
+      simp only [keyExitEvents, List.append_assoc, BitVec.add_assoc]
 
 set_option maxHeartbeats 2600000 in
 private theorem key_short_setup_allowed (base : Addr) (s : CPU)
@@ -947,7 +955,7 @@ private theorem key_jump_allowed (base : Addr) (s : CPU)
     (pc : s.pc = routineAddress base key + 0x7e#64)
     (aligned : (routineAddress base key).toNat % 2 = 0)
     (exec : s.mem.canExec (routineAddress base key) key.image.size = true) :
-    RangeAllowed key base 0x7e 1 s := by
+    RangeAllowed key base 0x7e 2 s := by
   refine ⟨_, jump_after_copy_decoded, ?_⟩
   hmac_range_permissions pc aligned exec pc pc pc pc
 
@@ -976,8 +984,8 @@ theorem short_key_return_fetched (base : Addr) (s : CPU) (input : ByteList) (ext
     (keyWrite : s.mem.canWrite (s.reg 11#5) 64 = true) :
     ∃ out events,
       ProgramExecution base s events out ∧
-      events.length = 49 + 8 * (input.bytes.size / 8) + 7 * (input.bytes.size % 8) ∧
-      out.pc = s.reg 1#5 ∧ out.reg 2#5 = s.reg 2#5 ∧
+      events.length = 50 + 8 * (input.bytes.size / 8) + 7 * (input.bytes.size % 8) ∧
+      out.pc = s.reg 1#5 ∧ out.reg 2#5 = s.reg 2#5 ∧ out.reg 10#5 = 0 ∧
       (∀ i : Fin 13, out.reg (frameSlot i.val).register = s.reg (frameSlot i.val).register) ∧
       (∀ i : Fin 64, out.mem.read8 (s.reg 11#5 + BitVec.ofNat 64 i.val) =
         (EthLib.Base.packBytes (hmacKey input))[i.val]!.toBitVec) ∧
@@ -1014,7 +1022,7 @@ theorem short_key_return_fetched (base : Addr) (s : CPU) (input : ByteList) (ext
     have within := caller_region_contains_offset frame frameValid i.val fits
     exact caller_outside_delta block keyValid _ (fun hit => saveKey _ ⟨within, hit⟩)
   obtain ⟨saved, args, cleared, prepared, tail, copied, returning, out, enter, arguments, clear,
-    setup, words, bytes, jump, atReturn, leave, link, stack, registers, value, preparedPC,
+    setup, words, bytes, jump, atReturn, leave, link, stack, status, registers, value, preparedPC,
     preparedSource, preparedDest, preparedCount, copiedPC, returnSP, clearCount, unchanged⟩ :=
     short_key_return s input short returnAligned typed.offset typed.count
       (fun i hi => typed.bytes ⟨i, hi⟩) metadataApart bytesApart savesApart
@@ -1070,7 +1078,7 @@ theorem short_key_return_fetched (base : Addr) (s : CPU) (input : ByteList) (ext
   obtain ⟨ret, nf⟩ := run_range_observes belongs leave loadedE roE
     (frame_epilogue_allowed .key base returning (by rw [atReturn, entryPC] <;> rfl) codeAligned
       (keepsExec throughJump) (returnSP.symm ▸ stackAligned) savedRead) (returned_decoded .key)
-  refine ⟨out, _, throughJump.append ret, ?_, link, stack, registers, value, ?_, ?_⟩
+  refine ⟨out, _, throughJump.append ret, ?_, link, stack, status, registers, value, ?_, ?_⟩
   · simp only [List.length_append, na, nb, nc, ne, nf]
     omega
   · intro p outsideKey outsideFrame
@@ -1079,10 +1087,12 @@ theorem short_key_return_fetched (base : Addr) (s : CPU) (input : ByteList) (ext
   · simp only [KeyTrace, if_neg (Nat.not_lt.mpr short)]
     have traceA := short_key_setup_events cleared selectsShort
     simp only [key_address_decoded, Option.getD_some] at traceA
-    have jumpTrace : runOpsEvents [.scalar ⟨.jump 10#64, 2⟩] copied = [[.fetch copied.pc 2]] := rfl
+    have jumpTrace : runOpsEvents [.scalar ⟨.addi 10#5 0#5 0, 2⟩, .scalar ⟨.jump 10#64, 2⟩] copied =
+        [[.fetch copied.pc 2], [.fetch (copied.pc + 2#64) 2]] := rfl
     rw [traceA, copyTrace, jumpTrace, return_events, clearPC, clearInput, preparedPC, preparedSource,
       preparedDest, copiedPC, atReturn, returnSP, entryPC]
-    simp only [keyExitEvents, List.append_assoc]
+    simp only [keyExitEvents, List.append_assoc, BitVec.add_assoc]
+    rfl
 
 
 end Crypto.HMACSHA256.RISCV64

@@ -105,7 +105,7 @@ Writes K0 for a key: the key bytes, or the SHA-256 of a key longer than 64 bytes
 ### Signature
 
 ```
-crypto_hmac_key(key, k0) -> nothing
+crypto_hmac_key(key, k0) -> status
 ```
 
 ### Arguments
@@ -113,37 +113,73 @@ crypto_hmac_key(key, k0) -> nothing
 | Name | Role | Type |
 |---|---|---|
 | `key` | input | [`ByteList`](sha-256.md#type-bytelist) |
-| `k0` | output | 64 bytes |
+| `k0` | output | 64 bytes, aligned to 8 bytes |
+
+### Returns
+
+- `CRYPTO_OK` (unsigned 64-bit zero) for every valid call.
 
 ### Caller must
 
-- Pass a valid `ByteList` in `key` with a count below 2^61 bytes.
-- Pass 64 bytes in `k0`, apart from `key`.
+- Grant read access to the complete extent of a valid `ByteList` at `key` with a count less than 2^61.
+- Grant write access to the complete 64-byte output at `k0`.
+- Keep the output and writable stack disjoint from one another, the key extent, and linked code and constants.
+- Supply the stack alignment, return address and preserved runtime state required by the core ABI.
+- Keep the borrowed input bytes and the call's return address, code and constants stable until return.
+- Keep exclusive ownership of the output and stack used by the call until return.
+- Use the public key layout and length for preparation and invocation timing. Keep key bytes, the output, and the call's stack contents confidential.
 
 ### Function does
 
-- Writes zeros to the 64 bytes of `k0`, then the key bytes or the key hash over them.
+- Writes the key followed by zeros for counts from zero through 64, inclusive.
+- For greater counts, hashes the payload with the profile's linked `crypto_sha256` and writes the digest followed by 32 zeros.
+- Preserves the input, the core ABI's nonvolatile state and all bytes outside the output and writable stack.
 
 ### Function never
 
-- Writes more than `k0` and its own stack.
-- Makes an OS call.
-- Branches or picks an address based on key bytes. The key length selects the copy or hash path.
+- Reads the previous output or uninitialized stack bytes.
+- Reads outside the declared input, linked code and constants, saved return address, and initialized stack.
+- Makes an OS call or retains access to any borrowed bytes after return.
+- Selects a branch, call, or memory address based on key bytes. The public count selects the copy or hash path.
 
 ### Effects
 
-- The caller receives the complete K0 block in `k0` and treats it as secret.
+- The caller receives the complete secret K0 block in `k0`. The status discloses completion.
 
 ### Limits
 
-- Stack of its own: 64 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
+| ISA | Baseline stack bound | SHA extension stack bound |
+|---|---:|---:|
+| x86-64 | 576 bytes | 208 bytes |
+| ARM64 | 512 bytes | 224 bytes |
+| RISC-V | 592 bytes | |
+
+- Stack bounds include the linked SHA-256 call and the x86-64 return address.
 
 ### ABI
 
 - Role: L0.
 - Symbol: `crypto_hmac_key`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6). It returns no status.
+- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6). Returns the status in the ABI integer return register.
 - Argument order: `key`, `k0`.
+
+| ISA | `key` | `k0` | Status | Return address |
+|---|---|---|---|---|
+| x86-64 | `rdi` | `rsi` | `rax` | `[rsp]` |
+| ARM64 | `x0` | `x1` | `x0` | `x30` |
+| RISC-V | `a0` | `a1` | `a0` | `ra` |
+
+The core ABI register assignments are the same across Linux, Windows and macOS.
+
+### Reference
+
+- [`EthLib.Cryptography.Hash.Hmac.blockKey` at `784bccaf`](https://github.com/ethereum/EthLib/blob/784bccaf1632af158cbe8fd7c056137cfd6c47b8/EthLib/Cryptography/Hash/Hmac.lean)
+- [`Crypto.Reference.hmacKey`](../../lean/Reference/HMACSHA256.lean) adapts the reference to the fixed-size output.
+
+### Test vectors
+
+- The direct ABI probe covers 6,150 independently generated cases per Linux profile, with counts 0 through 1,024 and six payload offsets. The [generator](../../tests/generator/hmac_key_native_vectors.py) derives expected blocks from RFC 2104 and Python's SHA-256.
+- The linked HMAC and HKDF callers also run the Wycheproof and generated vectors listed below.
 
 ### Proofs
 

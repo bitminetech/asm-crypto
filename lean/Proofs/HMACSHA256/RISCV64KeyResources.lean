@@ -30,7 +30,7 @@ structure KeyResources (base : Addr) (s : CPU) (extent : Nat) : Prop where
   stackWrite : ∀ p, (keyWorkspace s).Contains p → s.mem.canWrite p 1 = true
 
 def keyStepBound (length : Nat) : Nat :=
-  if length ≤ 64 then 49 + 8 * (length / 8) + 7 * (length % 8) else 45 + callSteps length
+  if length ≤ 64 then 50 + 8 * (length / 8) + 7 * (length % 8) else 45 + callSteps length
 
 set_option maxRecDepth 8192 in
 set_option maxHeartbeats 4400000 in
@@ -48,7 +48,7 @@ theorem key_execution_from_caller (base : Addr) (s : CPU) (input : ByteList) (ex
     (exec : s.mem.canExec (routineAddress base key) key.image.size = true)
     (returnAligned : (s.reg 1#5).toNat % 2 = 0) :
     ∃ out events, ProgramExecution base s events out ∧ events.length ≤ keyStepBound input.bytes.size ∧
-      out.pc = s.reg 1#5 ∧ out.reg 2#5 = s.reg 2#5 ∧
+      out.pc = s.reg 1#5 ∧ out.reg 2#5 = s.reg 2#5 ∧ out.reg 10#5 = 0 ∧
       (∀ i : Fin 13, out.reg (frameSlot i.val).register = s.reg (frameSlot i.val).register) ∧
       (∀ i : Fin 64, out.mem.read8 (s.reg 11#5 + BitVec.ofNat 64 i.val) =
         (hmacKey input)[i.val].toBitVec) ∧
@@ -109,11 +109,11 @@ theorem key_execution_from_caller (base : Addr) (s : CPU) (input : ByteList) (ex
     rw [getElem!_pos (EthLib.Base.packBytes (hmacKey input)) i.val inside]
     rfl
   by_cases short : input.bytes.size ≤ 64
-  · obtain ⟨out, events, run, bound, link, sp, saved, value, frame, trace⟩ := short_key_return_fetched
+  · obtain ⟨out, events, run, bound, link, sp, status, saved, value, frame, trace⟩ := short_key_return_fetched
       base s input extent pc short layout accessible returnAligned (by have := grants.available; omega)
       encoded grants.inputValid grants.inputAligned readInput grants.blockValid grants.blockInput
       blockOffFrame inputOffFrame loaded codeAligned exec frame8 readStack writeStack grants.blockAligned writeBlock
-    exact ⟨out, events, run, by rw [keyStepBound, if_pos short, bound], link, sp, saved, blockValue value,
+    exact ⟨out, events, run, by rw [keyStepBound, if_pos short, bound], link, sp, status, saved, blockValue value,
       fun p offStack offBlock => frame p offBlock (fun hit => offStack (frameInside p hit)), trace⟩
   have hashSP : hashState.reg 2#5 = s.reg 2#5 - 112#64 := by
     change (s.put 2#5 _).reg 2#5 = _
@@ -176,12 +176,12 @@ theorem key_execution_from_caller (base : Addr) (s : CPU) (input : ByteList) (ex
       change _ = (⟨hashState.reg 2#5 - 480#64, 480⟩ : Region)
       rw [hashSP]
     exact fun p h => grants.stackBlock p ⟨insideShaStack p (same ▸ h.1), h.2⟩
-  obtain ⟨out, events, run, bound, link, sp, saved, value, frame, trace⟩ := long_key_return_fetched
+  obtain ⟨out, events, run, bound, link, sp, status, saved, value, frame, trace⟩ := long_key_return_fetched
     base s input extent pc (by omega) layout accessible sizeBound lengthBound returnAligned
     grants.available encoded sha resources grants.blockValid grants.blockInput grants.blockImage keyOffHash
     blockOffFrame inputOffFrame (fun p h => grants.stackImage p ⟨frameInside p h.1, h.2⟩)
     loaded codeAligned exec frame8 readStack writeStack grants.blockAligned writeBlock countRead
   exact ⟨out, events, run, by simpa only [keyStepBound, if_neg short] using bound,
-    link, sp, saved, blockValue value, frame, trace⟩
+    link, sp, status, saved, blockValue value, frame, trace⟩
 
 end Crypto.HMACSHA256.RISCV64
