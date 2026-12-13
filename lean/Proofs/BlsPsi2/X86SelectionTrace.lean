@@ -9,8 +9,8 @@ open Crypto.X86_64 (Event DataByte)
 open Crypto.X86_64.FieldReplay (loaded)
 open Crypto.X86_64.Linked (LinkedReplay CodeAuthority)
 open Crypto.ChaCha20.X86_64 (execute fromReg)
-open Crypto.BlsFp2Sqrt.X86_64 (load store source read_step write_step)
-open Crypto.BlsFp2Neg.X86_64 (lea_reg)
+open Crypto.BlsPsi2.X86Memory (load store source read_step write_step)
+open Crypto.BlsPsi2.X86Memory (lea_reg)
 
 structure WordAccess (a : Authority) (dst src : Val) : Prop where
   old : ∀ p, DataByte ⟨false,dst,8⟩ p → canonical p = true ∧ a.readable p

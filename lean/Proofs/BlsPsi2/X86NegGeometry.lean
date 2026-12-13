@@ -9,11 +9,11 @@ open Crypto.Keccak256 (byteLength)
 def negFrame (s : Cpu) : Region := regionSlice (frame s) 1448 64
 
 structure NegGeometry {base : Val} (c : Invocation base) (s : Cpu) : Prop where
-  input : Crypto.BlsFp2Neg.X86_64.left s = affineArea (scratch c.cpu).base 1
-  output : Crypto.BlsFp2Neg.X86_64.destination s = temporary (pointArea c.cpu).base
-  stack : Crypto.BlsFp2Neg.X86_64.scratch s = negFrame c.cpu
-  link : Crypto.BlsFp2Neg.X86_64.outerLink s = callSlot c.cpu
-  pool : Crypto.BlsFp2Neg.X86_64.modulusTable s = negatePool base c.cpu
+  input : Crypto.BlsFp2NegStandard.X86_64.left s = affineArea (scratch c.cpu).base 1
+  output : Crypto.BlsFp2NegStandard.X86_64.destination s = temporary (pointArea c.cpu).base
+  stack : Crypto.BlsFp2NegStandard.X86_64.scratch s = negFrame c.cpu
+  link : Crypto.BlsFp2NegStandard.X86_64.outerLink s = callSlot c.cpu
+  pool : Crypto.BlsFp2NegStandard.X86_64.modulusTable s = negatePool base c.cpu
   stackAligned : (s.regs.get .rsp).toNat % 16 = 8
 
 theorem neg_geometry {base : Val} {c : Invocation base} {s t : Cpu} (e : NegEntry c s t) :
@@ -23,7 +23,7 @@ theorem neg_geometry {base : Val} {c : Invocation base} {s t : Cpu} (e : NegEntr
   · change (⟨t.regs.get .rsp-64#64,64⟩ : Region) = ⟨c.cpu.regs.get .rsp-1768#64+1448#64,64⟩
     rw [e.stack,callSlot_start]
     exact congrArg (fun p => Region.mk p 64) (by bv_omega)
-  · unfold negatePool withCode Crypto.BlsFp2Neg.X86_64.modulusTable
+  · unfold negatePool withCode Crypto.BlsFp2NegStandard.X86_64.modulusTable
     rw [e.pc]
   · rw [e.stack,callSlot_start,BitVec.sub_sub]
     have fin := frame_base_end (c.cpu.regs.get .rsp) 256
@@ -62,7 +62,7 @@ theorem neg_source_inside {base : Val} (c : Invocation base) (p : Val) (held : (
   exact neg_source_shape c.cpu ▸ affine_inside ((neg_source_shape c.cpu).symm ▸ scratchValid) 1 p held
 
 theorem neg_image_address {origin s : Cpu} {base : Val} (pc : s.rip = Child.negate.base base)
-    (i : Crypto.BlsFp2Neg.X86_64.Image) :
+    (i : Crypto.BlsFp2NegStandard.X86_64.Image) :
     i.address s = (Image.negate i).address origin base := by
   change i.address s = i.address (withCode origin (Child.negate.base base))
   rw [← pc]

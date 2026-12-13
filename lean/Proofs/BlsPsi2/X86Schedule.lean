@@ -2,6 +2,8 @@ import Proofs.BlsPsi2.X86PairedTrace
 
 namespace Crypto.BlsPsi2.X86_64
 
+local instance featureProfileX86Schedule : Crypto.BlsG2Affine.X86_64.FeatureProfile := ⟨false⟩
+
 open X86 Crypto.Baseline
 open Crypto.X86_64 (Event Environment)
 open Crypto.X86_64.Linked (LinkedReplay LinkedSchedule)
@@ -17,10 +19,10 @@ inductive Scheduled {base : Val} (c : Invocation base) (env : Environment (scope
       (run : Crypto.BlsG2Affine.X86_64.ScheduledPath (affineCall c).cpu (affineCall c).authority env tick s events t) :
       Scheduled c env tick s events t
   | scale {tick s events t a} {r : AffineResult (affineCall c) a}
-      (run : Crypto.BlsFp2MulFp.X86_64.ScheduledPath (scaleCall r).cpu (scaleCall r).authority env tick s events t) :
+      (run : LinkedSchedule (Scale.family scaleAccelerated (Child.scale.base base)) (Scale.clipped (scaleCall r)) env tick s events t) :
       Scheduled c env tick s events t
   | negate {tick s events t entered}
-      (run : Crypto.BlsFp2Neg.X86_64.ScheduledPath entered c.authority env tick s events t) :
+      (run : Crypto.BlsFp2NegStandard.X86_64.ScheduledPath entered c.authority env tick s events t) :
       Scheduled c env tick s events t
   | append {tick s mid t first rest}
       (head : Scheduled c env tick s first mid)

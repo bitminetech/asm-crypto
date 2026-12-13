@@ -1,5 +1,5 @@
 import Proofs.BlsPsi2.RISCVNegInput
-import Proofs.BlsFp2Neg.RISCVOutput
+import Proofs.BlsFp2NegStandard.RISCVOutput
 
 namespace Crypto.BlsPsi2.RISCV64
 
@@ -10,7 +10,7 @@ open Crypto.BlsFp2Inverse.RISCV64 (range_read range_write)
 open Crypto.BlsFpSub.RISCV64 (readLimbs)
 
 theorem neg_placement {base : Addr} {c : Invocation base} {s t : CPU} (e : NegEntry c s t) :
-    Crypto.BlsFp2Neg.RISCV64.Placed t t := by
+    Crypto.BlsFp2NegStandard.RISCV64.Placed t t := by
   refine ⟨?_,?_,?_⟩
   · intro i
     rw [neg_image_address (origin := c.cpu) e.pc]
@@ -41,8 +41,8 @@ private theorem neg_source_aligned {base : Addr} (c : Invocation base) :
 
 set_option maxRecDepth 14000 in
 theorem neg_boundary {base : Addr} {c : Invocation base} {s t : CPU} (e : NegEntry c s t)
-    (canonical : (Crypto.BlsFp2Neg.RISCV64.readCoefficients t.mem (Crypto.BlsFp2Neg.RISCV64.left t).base).canonical) :
-    Crypto.BlsFp2Neg.RISCV64.Boundary t := by
+    (canonical : (Crypto.BlsFp2NegStandard.RISCV64.readCoefficients t.mem (Crypto.BlsFp2NegStandard.RISCV64.left t).base).canonical) :
+    Crypto.BlsFp2NegStandard.RISCV64.Boundary t := by
   let g := neg_geometry e
   let w := scale_windows c
   have pool : ReadSame t.mem c.cpu.mem (negatePool base c.cpu) :=
@@ -51,7 +51,7 @@ theorem neg_boundary {base : Addr} {c : Invocation base} {s t : CPU} (e : NegEnt
     even := (neg_placement e).even .caller, linked := g.linkAligned,
     dstValid := g.output.symm ▸ w.resultValid, leftValid := g.source.symm ▸ neg_source_valid c,
     tableValid := g.table.symm ▸ c.negatePoolWindow.extent, stackValid := g.stack.symm ▸ neg_frame_valid c,
-    stackLeft := ?_, stackOutput := ?_, stackPool := ?_, dstPool := ?_, aliasLeft := .inr ?_,
+    stackLeft := ?_, stackOutput := ?_, stackPool := ?_, dstPool := ?_, disjointInput := ?_,
     canonicalLeft := canonical, modulus := ?_
   }
   · rw [g.stack,g.source]
@@ -68,7 +68,7 @@ theorem neg_boundary {base : Addr} {c : Invocation base} {s t : CPU} (e : NegEnt
     exact (pool.limbs c.negatePoolWindow.extent (by change 48 ≤ 48; decide)).trans c.negateModulus
 
 theorem neg_permissions {base : Addr} {c : Invocation base} {s t : CPU} (e : NegEntry c s t) :
-    Crypto.BlsFp2Neg.RISCV64.Permissions t t := by
+    Crypto.BlsFp2NegStandard.RISCV64.Permissions t t := by
   let g := neg_geometry e
   let w := scale_windows c
   constructor

@@ -23,8 +23,8 @@ def negateTrace (s : CPU) := observations (Child.negate.args ++ [Child.negate.ca
 structure NegEntry {base : Addr} (c : Invocation base) (s t : CPU) : Prop where
   pc : t.pc = Child.negate.base base
   link : t.reg 1 = base+128#64
-  dst : t.reg 10 = (temporary (pointArea c.cpu).base).base
-  src : t.reg 11 = (affineArea (scratch c.cpu).base 1).base
+  dst : t.reg 11 = (temporary (pointArea c.cpu).base).base
+  src : t.reg 10 = (affineArea (scratch c.cpu).base 1).base
   stack : t.reg 2 = c.cpu.reg 2-304#64
   point : t.reg 9 = c.cpu.reg 10
   mask : t.reg 18 = finiteMask (finite c.cpu)

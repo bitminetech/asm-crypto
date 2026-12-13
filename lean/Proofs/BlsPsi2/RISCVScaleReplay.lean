@@ -1,24 +1,24 @@
+import Proofs.BlsFp2MulFpStandard.RISCVABI
 import Proofs.BlsPsi2.RISCVScaleAdmission
 import Proofs.BlsFp6Mul.RISCVViewReplay
-import Proofs.BlsFp2MulFp.RISCVTrace
+import Proofs.BlsFp2MulFpStandard.RISCVTrace
 
 namespace Crypto.BlsPsi2.RISCV64
 
 open Crypto.Baseline
 open Crypto.RISCV64 (Addr CPU Access)
 open Crypto.BlsFp6Mul.RISCV64 (view restore_replay)
-open Crypto.BlsFp2MulFp.RISCV64 (Path Invocation NativeResult)
+open Crypto.BlsFp2MulFpStandard.RISCV64 (Path lane offset native destination left right)
+open Crypto.BlsFpMul.RISCV64 (readLimbs)
+open Crypto.BlsFpNeg.ARM64 (readWords)
 
-private theorem restore_scale {scope : BorrowScope} {start small final : CPU} {events}
-    (path : Path start small events final) (actual : CPU) (matchView : small = view scope actual) :
-    ∃ out, Path start actual events out ∧ final = view scope out ∧
-      ∀ p, ¬scope.exclusive p → out.mem.cells p = actual.mem.cells p := by
-  induction path generalizing actual with
-  | nil => exact ⟨actual,.nil _,matchView,fun _ _ => rfl⟩
-  | segment i front _ ih =>
-    obtain ⟨mid,a,same,first⟩ := restore_replay front actual matchView
-    obtain ⟨out,b,facts,last⟩ := ih mid same
-    exact ⟨out,.segment i a b,facts,fun p no => (last p no).trans (first p no)⟩
+private theorem limbs_eq (m : Arm64.Memory) (p : Addr) :
+    readLimbs m p = readWords m p := rfl
+
+private theorem lane_low (r : Region) : (lane r false).base = r.base := BitVec.add_zero _
+
+private theorem lane_high (r : Region) : (lane r true).base = r.base + 48#64 := rfl
+
 
 structure ScaleResult {base : Addr} (c : Crypto.BlsPsi2.RISCV64.Invocation base)
     (t out : CPU) (events : List (List Access)) : Prop where
@@ -34,51 +34,40 @@ structure ScaleResult {base : Addr} (c : Crypto.BlsPsi2.RISCV64.Invocation base)
   unchanged : ∀ p, ¬(temporary (pointArea c.cpu).base).Contains p → ¬(scaleFrame c.cpu).Contains p →
     out.mem.cells p = t.mem.cells p
 
+private theorem scale_output {s out : CPU} {dst src scalar : Addr}
+    (result : Crypto.BlsFp2MulFpStandard.RISCV64.SerialResult s out)
+    (outAddr : (destination s).base = dst) (inAddr : (left s).base = src)
+    (kAddr : (right s).base = scalar) :
+    (Crypto.BlsFp2Mul.coeffs out.mem dst).values =
+      Crypto.BlsFp2MulFp.reference (Crypto.BlsFp2Mul.coeffs s.mem src).bytes (readWords s.mem scalar).bytes := by
+  simp only [Crypto.BlsFp2MulFp.reference, Crypto.BlsFp2Add.Coefficients.bytes,
+    Crypto.BlsFpNeg.ofLE_words]
+  exact Prod.ext
+    (by simpa only [lane_low, outAddr, inAddr, kAddr, limbs_eq] using result.result false)
+    (by simpa only [lane_high, outAddr, inAddr, kAddr, limbs_eq] using result.result true)
+
+attribute [local irreducible] native in
 set_option maxRecDepth 14000 in
+set_option maxHeartbeats 8000000 in
 theorem scale_run {base : Addr} {c : Crypto.BlsPsi2.RISCV64.Invocation base} {s t : CPU}
     (e : ScaleEntry c s t)
-    (canonical : (Crypto.BlsFp2MulFp.RISCV64.inputCoefficients t.mem (scratch c.cpu).base).canonical) :
-    ∃ out, ScaleResult c t out (Crypto.BlsFp2MulFp.RISCV64.trace (scaleView t)) := by
+    (canonical : (Crypto.BlsFp6Neg.readFp2 t.mem (scratch c.cpu).base).canonical) :
+    ∃ out, ScaleResult c t out (Crypto.BlsFp2MulFpStandard.RISCV64.trace (scaleView t)) := by
   let inv := scale_invocation e canonical
-  obtain ⟨short,result⟩ := Crypto.BlsFp2MulFp.RISCV64.full_execution inv
-  obtain ⟨out,actual,agree,unchanged⟩ := restore_scale short t rfl
-  let geo := scale_geometry e
-  have pc : out.pc = (Crypto.BlsFp2MulFp.RISCV64.complete (scaleView t)).pc := (congrArg CPU.pc agree).symm
-  have registers (r : Crypto.RISCV64.Reg) :
-      out.reg r = (Crypto.BlsFp2MulFp.RISCV64.complete (scaleView t)).reg r :=
-    (congrArg (fun cpu : CPU => cpu.reg r) agree).symm
-  have sc : Crypto.BlsFp2MulFp.RISCV64.parameters (scaleView t) = Crypto.BlsFp2MulFp.RISCV64.parameters t := scale_scope_same t
-  refine ⟨out,⟨actual,pc.trans (result.returns.trans e.exit), (registers 2).trans result.stack,
-    fun i => (registers _).trans (result.saved i),
-    ⟨(registers 3).trans result.platform.1,(registers 4).trans result.platform.2⟩,?_,?_⟩⟩
-  · have left : (Crypto.BlsFp2MulFp.RISCV64.layout (scaleView t)).output =
-        (temporary (pointArea c.cpu).base).base := congrArg Region.base geo.dst
-    have right : (Crypto.BlsFp2MulFp.RISCV64.layout (scaleView t)).input =
-        (scratch c.cpu).base := (congrArg Region.base geo.src).trans (BitVec.add_zero _)
-    have constant : (Crypto.BlsFp2MulFp.RISCV64.layout (scaleView t)).scalar = (scalarArea base).base :=
-      congrArg Region.base geo.scalar
-    have value := result.value
-    change (Crypto.BlsFp2Mul.coeffs (Crypto.BlsFp2MulFp.RISCV64.complete (scaleView t)).mem
-          (Crypto.BlsFp2MulFp.RISCV64.layout (scaleView t)).output).values =
-      Crypto.BlsFp2MulFp.reference (Crypto.BlsFp2Mul.coeffs (scaleView t).mem
-        (Crypto.BlsFp2MulFp.RISCV64.layout (scaleView t)).input).bytes
-        (Crypto.BlsFpNeg.ARM64.readWords (scaleView t).mem (Crypto.BlsFp2MulFp.RISCV64.layout (scaleView t)).scalar).bytes at value
-    rw [left,right,constant] at value
-    have visible : Crypto.BlsFp2MulFp.RISCV64.complete (scaleView t) = view (scaleScope t) out := agree
-    rw [visible] at value
-    change (Crypto.BlsFp2Mul.coeffs (Crypto.BlsFp6Mul.RISCV64.restrictMem (scaleScope t) out.mem)
-      (temporary (pointArea c.cpu).base).base).values =
-      Crypto.BlsFp2MulFp.reference (Crypto.BlsFp2Mul.coeffs (Crypto.BlsFp6Mul.RISCV64.restrictMem (scaleScope t) t.mem)
-        (scratch c.cpu).base).bytes (Crypto.BlsFpNeg.ARM64.readWords
-          (Crypto.BlsFp6Mul.RISCV64.restrictMem (scaleScope t) t.mem) (scalarArea base).base).bytes at value
-    unfold Crypto.BlsFp2Mul.coeffs at value
-    simpa only [Crypto.BlsFp6Mul.RISCV64.default_view_read_words] using value
+  let g := scale_geometry e
+  let out := Crypto.BlsFp2MulFpStandard.RISCV64.native t
+  have path := Crypto.BlsFp2MulFpStandard.RISCV64.native_path inv
+  have result := Crypto.BlsFp2MulFpStandard.RISCV64.serial_result inv
+  refine ⟨out,⟨path,result.pc.trans e.exit,result.registers 2 (by decide),?_,
+    ⟨result.registers 3 (by decide),result.registers 4 (by decide)⟩,?_,?_⟩⟩
+  · intro i
+    exact result.registers _ (by revert i; decide +kernel)
+  · have dst : (destination t).base = (temporary (pointArea c.cpu).base).base := congrArg Region.base g.dst
+    have src : (left t).base = (scratch c.cpu).base :=
+      (congrArg Region.base g.src).trans (BitVec.add_zero _)
+    have scalarAddr : (right t).base = (scalarArea base).base := congrArg Region.base g.scalar
+    exact scale_output (s := t) (out := out) result dst src scalarAddr
   · intro p dst stack
-    apply unchanged
-    rw [← sc]
-    change ¬((Crypto.BlsFp2MulFp.RISCV64.destination (scaleView t)).Contains p ∨
-      (Crypto.BlsFp2MulFp.RISCV64.stack (scaleView t)).Contains p)
-    rw [geo.dst,geo.stack]
-    exact not_or.mpr ⟨dst,stack⟩
+    exact result.unchanged p (fun h => h.elim (fun h => stack (g.stack ▸ h)) (fun h => dst (g.dst ▸ h)))
 
 end Crypto.BlsPsi2.RISCV64

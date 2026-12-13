@@ -3,6 +3,8 @@ import Proofs.BlsFp2MulFp.X86Complete
 
 namespace Crypto.BlsPsi2.X86_64
 
+local instance featureProfileX86ScaleEntry : Crypto.BlsG2Affine.X86_64.FeatureProfile := ⟨false⟩
+
 open X86 Crypto.Baseline
 open Crypto.ARM64.Imported (DataAccess)
 open Crypto.X86_64 (Event DataByte read64_write64)
@@ -19,9 +21,9 @@ def scaleTrace (s : Cpu) : List Event :=
 structure ScaleEntry {base : Val} (c : Invocation base) (s t : Cpu) : Prop where
   pc : t.rip = Child.scale.base base
   live : t.ms = none
-  source : t.regs.get .rsi = (scratch c.cpu).base
-  destination : t.regs.get .rdi = (temporary (pointArea c.cpu).base).base
-  scalar : t.regs.get .rdx = (scalarArea base).base
+  source : t.regs.get .rdi = (scratch c.cpu).base
+  destination : t.regs.get .rdx = (temporary (pointArea c.cpu).base).base
+  scalar : t.regs.get .rsi = (scalarArea base).base
   rsp : t.regs.get .rsp = (callSlot c.cpu).base
   link : t.mem.readSize .q (t.regs.get .rsp) = base+161#64
   point : t.regs.get .rbx = c.cpu.regs.get .rdi
@@ -55,10 +57,10 @@ theorem scale_setup {base : Val} {c : Invocation base} {s : Cpu}
   have whole : LinkedReplay (wrapper base) c.authority s (scaleTrace s) (scaleCPU base s) := args.append called
   refine ⟨whole,⟨rfl,facts.1.live,?_,?_,?_,?_,?_,?_,?_,fun i => whole.keeps_code (c.rights i) (current.code i),?_⟩⟩
   · rw [scratch_shape]
-    exact (Regs.get_set_ne _ _ _ _ (by decide : GPR.rsp ≠ .rsi)).trans (facts.2.2.1.trans current.sp)
-  · exact (Regs.get_set_ne _ _ _ _ (by decide : GPR.rsp ≠ .rdi)).trans
+    exact (Regs.get_set_ne _ _ _ _ (by decide : GPR.rsp ≠ .rdi)).trans (facts.2.2.1.trans current.sp)
+  · exact (Regs.get_set_ne _ _ _ _ (by decide : GPR.rsp ≠ .rdx)).trans
       (facts.2.1.trans (by rw [current.point]; rfl))
-  · exact (Regs.get_set_ne _ _ _ _ (by decide : GPR.rsp ≠ .rdx)).trans (facts.2.2.2.trans (by
+  · exact (Regs.get_set_ne _ _ _ _ (by decide : GPR.rsp ≠ .rsi)).trans (facts.2.2.2.trans (by
       rw [current.pc,BitVec.add_assoc]
       rfl))
   · exact (Regs.get_set_same prepared.regs .rsp (prepared.regs.get .rsp-8#64)).trans slot

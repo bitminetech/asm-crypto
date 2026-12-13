@@ -9,20 +9,20 @@ private theorem scale_same {base : Addr} {c d : Invocation base} {a b : CPU}
     (x : ScaleEntry c a (scaleCPU a)) (y : ScaleEntry d b (scaleCPU b))
     (l : AffineResult (affineCall c) a) (r : AffineResult (affineCall d) b)
     (same : SamePublic c.cpu d.cpu) : scaleEvents a = scaleEvents b := by
-  have cx : (Crypto.BlsFp2MulFp.RISCV64.inputCoefficients (scaleCPU a).mem (scratch c.cpu).base).canonical := by
+  have cx : (Crypto.BlsFp6Neg.readFp2 (scaleCPU a).mem (scratch c.cpu).base).canonical := by
     rw [x.mem]
     exact output_first l
-  have cy : (Crypto.BlsFp2MulFp.RISCV64.inputCoefficients (scaleCPU b).mem (scratch d.cpu).base).canonical := by
+  have cy : (Crypto.BlsFp6Neg.readFp2 (scaleCPU b).mem (scratch d.cpu).base).canonical := by
     rw [y.mem]
     exact output_first r
   have stack := congrArg (· - 304#64) same.2.1
   have point := congrArg (· + 192#64) same.2.2.1
   have src : (scratch c.cpu).base = (scratch d.cpu).base := by rw [scratch_shape,scratch_shape]; exact stack
   have dst : (temporary (pointArea c.cpu).base).base = (temporary (pointArea d.cpu).base).base := point
-  have pub : Crypto.BlsFp2MulFp.RISCV64.SamePublic (scaleView (scaleCPU a)) (scaleView (scaleCPU b)) := by
-    refine ⟨x.pc.trans y.pc.symm, x.stack.trans (stack.trans y.stack.symm), x.dst.trans (dst.trans y.dst.symm),
-      x.src.trans (src.trans y.src.symm),x.scalar.trans y.scalar.symm,x.exit.trans y.exit.symm⟩
-  exact Crypto.BlsFp2MulFp.RISCV64.public_trace (scale_invocation x cx) (scale_invocation y cy) pub
+  have pub : Crypto.BlsFp2MulFpStandard.RISCV64.SamePublic (scaleView (scaleCPU a)) (scaleView (scaleCPU b)) := by
+    refine ⟨x.pc.trans y.pc.symm, x.stack.trans (stack.trans y.stack.symm), x.exit.trans y.exit.symm,x.src.trans (src.trans y.src.symm),x.scalar.trans y.scalar.symm,
+      x.dst.trans (dst.trans y.dst.symm)⟩
+  exact Crypto.BlsFp2MulFpStandard.RISCV64.public_trace (scale_invocation x cx) (scale_invocation y cy) pub
 
 private theorem negate_same {base : Addr} {c d : Invocation base} {a b u v : CPU}
     (l : AffineResult (affineCall c) a) (r : AffineResult (affineCall d) b)
@@ -37,10 +37,10 @@ private theorem negate_same {base : Addr} {c d : Invocation base} {a b u v : CPU
     exact congrArg (fun sp => (affineArea sp 1).base) stack
   have ex := x.negEntry
   have ey := y.negEntry
-  have pub : Crypto.BlsFp2Neg.RISCV64.SamePublic (negInput u) (negInput v) :=
+  have pub : Crypto.BlsFp2NegStandard.RISCV64.SamePublic (negInput u) (negInput v) :=
     ⟨ex.pc.trans ey.pc.symm,ex.stack.trans (stack.trans ey.stack.symm),ex.link.trans ey.link.symm,
       ex.dst.trans (dst.trans ey.dst.symm),ex.src.trans (src.trans ey.src.symm)⟩
-  exact Crypto.BlsFp2Neg.RISCV64.public_trace (neg_boundary ex cx) (neg_boundary ey cy) pub
+  exact Crypto.BlsFp2NegStandard.RISCV64.public_trace (neg_boundary ex cx) (neg_boundary ey cy) pub
 
 private theorem selected_x_pc {base : Addr} {c : Invocation base} {s : CPU}
     (e : BeforeSelect c false s) : (selectedCPU false s).pc = base+118#64 := by

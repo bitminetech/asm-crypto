@@ -7,7 +7,7 @@ open Crypto.Baseline
 open Crypto.HMACSHA256 (regionSlice)
 open Crypto.HMACSHA256.RISCV64 (frameSlot)
 open Crypto.HMACSHA256.ARM64 (writeWords writeWords_word read64_eq_of_cells)
-open Crypto.BlsFp2Sqrt.RISCV64 (savedSlots writeSaves)
+open Crypto.BlsPsi2.RISCVScalar (savedSlots writeSaves)
 
 def savedArea (s : CPU) : Region := regionSlice (frame s) 1840 104
 

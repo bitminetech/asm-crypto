@@ -1,14 +1,15 @@
+import Proofs.X86_64.FieldReplay
 import Proofs.BlsPsi2.X86Code
 import Proofs.BlsPsi2.Select
-import Proofs.BlsFp2Sqrt.X86Select
+import Proofs.BlsPsi2.X86Memory
 import Proofs.BlsG1Add.X86Scan
 
 namespace Crypto.BlsPsi2.X86_64
 
 open X86
 open Crypto.ChaCha20.X86_64 (execute fromReg)
-open Crypto.BlsFp2Sqrt.X86_64 (load store read_step write_step)
-open Crypto.BlsFp2Neg.X86_64 (lea_reg)
+open Crypto.BlsPsi2.X86Memory (load store read_step write_step)
+open Crypto.BlsPsi2.X86Memory (lea_reg)
 open Crypto.BlsG1Add.X86_64 (logicState)
 
 def xorReg (dst src : GPR) : Instr := ⟨.bin .xor .q (.reg dst) (.reg src),3⟩

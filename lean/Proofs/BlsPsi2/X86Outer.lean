@@ -2,6 +2,8 @@ import Proofs.BlsPsi2.X86Return
 
 namespace Crypto.BlsPsi2.X86_64
 
+local instance featureProfileX86Outer : Crypto.BlsG2Affine.X86_64.FeatureProfile := ⟨false⟩
+
 open X86 Crypto.Baseline
 open Crypto.X86_64 (Event)
 open Crypto.X86_64.Linked (LinkedReplay)
@@ -9,19 +11,18 @@ open Crypto.X86_64.Linked (LinkedReplay)
 abbrev AffineResult := @Crypto.BlsG2Affine.X86_64.SerialResult
 
 def scaledCPU (base : Val) (s : Cpu) :=
-  Crypto.BlsFp2MulFp.X86_64.complete (scaleCPU base s)
+  Scale.native scaleAccelerated (Child.scale.base base) (scaleCPU base s)
 def negInput (base : Val) (s : Cpu) := negateCPU base (selectedCPU false s)
-def negOutput (base : Val) (s : Cpu) := Crypto.BlsFp2Neg.X86_64.fullRun (negInput base s)
+def negOutput (base : Val) (s : Cpu) := Crypto.BlsFp2NegStandard.X86_64.fullRun (negInput base s)
 def normalInput (base : Val) (s : Cpu) := selectedCPU true (negOutput base s)
 
 structure Outer {base : Val} (c : Invocation base) (a : Cpu) (r : AffineResult (affineCall c) a)
-    (events : List Event) (route : Crypto.BlsFp2Neg.X86_64.Trace) : Prop where
+    (events : List Event) (route : Crypto.BlsFp2NegStandard.X86_64.Trace) : Prop where
   scalePrep : LinkedReplay (wrapper base) c.authority a (scaleTrace a) (scaleCPU base a)
   scaleEntry : ScaleEntry c a (scaleCPU base a)
-  scale : Crypto.BlsFp2MulFp.X86_64.Path (scaleCall r).cpu (scaleCall r).authority
-      (scaleCPU base a) events (scaledCPU base a)
-  scaled : Crypto.BlsFp2MulFp.X86_64.NativeResult (scaleCall r) (scaledCPU base a)
-  scaleTrace : Crypto.BlsFp2MulFp.X86_64.CallObservation (scaleCPU base a) (scaleCall r).authority events
+  scale : ScalePath (scaleCall r) events (scaledCPU base a)
+  scaled : ScaleResult (scaleCall r) (scaledCPU base a)
+  scaleTrace : ScaleTrace (scaleCall r) events
   chooseX : BeforeSelect c false (scaledCPU base a)
   selectX : LinkedReplay (wrapper base) c.authority (scaledCPU base a) (selectedTrace false (scaledCPU base a))
     (selectedCPU false (scaledCPU base a))

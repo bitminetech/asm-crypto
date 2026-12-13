@@ -4,6 +4,8 @@ import Proofs.BlsPsi2.ARMAffineStage
 
 namespace Crypto.BlsPsi2.X86_64
 
+local instance featureProfileX86AffineGeometry : Crypto.BlsG2Affine.X86_64.FeatureProfile := ⟨false⟩
+
 open X86 Crypto.Baseline
 open Crypto.X86_64 (byteView byteView_read)
 open Crypto.HMACSHA256 (regionSlice_valid regionSlice_inside regionSlices_disjoint frame_base_end)

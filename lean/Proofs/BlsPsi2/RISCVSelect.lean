@@ -1,6 +1,6 @@
 import Proofs.BlsPsi2.RISCVCode
 import Proofs.BlsPsi2.Select
-import Proofs.BlsFp2Sqrt.RISCVSelect
+import Proofs.BlsPsi2.RISCVScalar
 
 namespace Crypto.BlsPsi2.RISCV64
 
@@ -9,7 +9,7 @@ open Crypto.RISCV64 (Addr CPU Reg reg_put reg_advance reg_write pc_put pc_advanc
 open Crypto.AES128CTR.RISCV64 (Op runDecoded)
 open Crypto.Poly1305.RISCV64 (scalar)
 open Crypto.P256.ModAdd.RISCV64.Linked (checkFragment)
-open Crypto.BlsFp2Sqrt.RISCV64 (xorWords andWords loadWord saveWord addImmediate load_step store_step
+open Crypto.BlsPsi2.RISCVScalar (xorWords andWords loadWord saveWord addImmediate load_step store_step
   xor_step and_step step_addi)
 
 def selectPrefix : List Op :=

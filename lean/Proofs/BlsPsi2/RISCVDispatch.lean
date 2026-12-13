@@ -2,8 +2,8 @@ import Proofs.BlsPsi2.RISCVArguments
 import Proofs.BlsPsi2.RISCVSail
 import Proofs.BlsPsi2.RISCVScanMany
 import Proofs.BlsG2Affine.RISCVNative
-import Proofs.BlsFp2MulFp.RISCVSchedule
-import Proofs.BlsFp2Neg.RISCVInvocation
+import Proofs.BlsFp2MulFpStandard.RISCVSchedule
+import Proofs.BlsFp2NegStandard.RISCVReplay
 
 namespace Crypto.BlsPsi2.RISCV64
 
@@ -43,8 +43,8 @@ def withCode (s : CPU) (base : Addr) : CPU := {s with pc := base}
 inductive Image where
   | wrapper
   | affine (i : Crypto.BlsG2Affine.RISCV64.Image)
-  | scale (i : Crypto.BlsFp2MulFp.RISCV64.Image)
-  | negate (i : Crypto.BlsFp2Neg.RISCV64.Image)
+  | scale (i : Crypto.BlsFp2MulFpStandard.RISCV64.ImageId)
+  | negate (i : Crypto.BlsFp2NegStandard.RISCV64.Image)
 
 def Image.bytes : Image → List (Array UInt8)
   | .wrapper => riscvInstructions

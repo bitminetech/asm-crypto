@@ -3,106 +3,119 @@ import Proofs.BlsPsi2.X86ScaleRights
 namespace Crypto.BlsPsi2.X86_64
 
 open X86 Crypto.Baseline
-open Crypto.BlsFp2SignBit.X86_64 (childAuthority child_scoped)
 open Crypto.Keccak256 (byteLength)
 
-private theorem scale_callee {base : Val} {c : Invocation base} {s t : Cpu} (e : ScaleEntry c s t)
-    (site : Crypto.BlsFp2MulFp.Site) : canonical (Crypto.BlsFp2MulFp.X86_64.x86Callee site t.rip) = true := by
-  have h := (c.rights (.scale .montgomery)).code 0 (by decide +kernel)
-  have ok := h.1
-  rw [BitVec.add_zero,← scale_image_address (origin := c.cpu) e.pc] at ok
-  cases site <;> exact ok
+namespace Scale
+export Crypto.BlsFp2MulFpStandard.X86_64 (Call ImageId left right dst frame outerLink scope clipped
+  clipped_subset clipped_scoped wrapperRegion scalarRegion scalarImage imageAddress imageBytes bytes pool)
+end Scale
 
-private theorem scale_resumes {base : Val} {c : Invocation base} {s t : Cpu} (e : ScaleEntry c s t)
-    (site : Crypto.BlsFp2MulFp.Site) : canonical (Crypto.BlsFp2MulFp.X86_64.x86Resume site t.rip) = true := by
-  have fits : site.x86Offset+5 < byteLength Crypto.BlsFp2MulFp.x86Instructions := by cases site <;> decide +kernel
-  have grant := (c.rights (.scale .wrapper)).code _ fits
-  have ok := grant.1
-  rw [← scale_image_address (origin := c.cpu) e.pc] at ok
-  exact ok
+abbrev scaleAccelerated : Bool := false
 
-set_option maxRecDepth 14000 in
-set_option maxHeartbeats 6000000 in
+set_option maxRecDepth 28000 in
+set_option maxHeartbeats 12000000 in
 def scale_invocation {base : Val} {c : Invocation base} {s t : Cpu}
-    (e : ScaleEntry c s t) (v : ScaleValues c t) : Crypto.BlsFp2MulFp.X86_64.Invocation (Child.scale.base base) := by
+    (e : ScaleEntry c s t) (v : ScaleValues c t) :
+    Scale.Call scaleAccelerated (Child.scale.base base) := by
   let g := scale_geometry e
   let w := scale_windows c
-  have src : (Crypto.BlsFp2MulFp.X86_64.inputRegion t).base = (scratch c.cpu).base :=
+  let child := Child.scale.base base
+  have src : (Scale.left t).base = (scratch c.cpu).base :=
     (congrArg Region.base g.input).trans (BitVec.add_zero _)
-  have sep : (Crypto.BlsFp2MulFp.X86_64.outputRegion t).Disjoint (Crypto.BlsFp2MulFp.X86_64.inputRegion t) := by
-    rw [g.output,g.input]
-    exact scale_output_input c
   have outputLiteral (r : Region) (h : ∀ p, r.Contains p → constantMember base c.cpu p) :
       (temporary (pointArea c.cpu).base).Disjoint r := fun p hp =>
     c.separated p (.inl (w.outputInside p hp.1)) (.inr (.inl (h p hp.2)))
   have stackLiteral (r : Region) (h : ∀ p, r.Contains p → constantMember base c.cpu p) :
       (scaleFrame c.cpu).Disjoint r := fun p hp =>
     c.separated p (.inr (scaleFrame_inside c p hp.1)) (.inr (.inl (h p hp.2)))
+  have wrapped : Scale.wrapperRegion child = (Image.scale .wrapper).extent c.cpu base := rfl
+  have nested : Scale.scalarRegion scaleAccelerated child =
+      (Image.scale (Scale.scalarImage scaleAccelerated)).extent c.cpu base := rfl
+  have poolAt : Scale.pool scaleAccelerated child = scalePool base c.cpu := by
+    change Scale.pool scaleAccelerated (Child.scale.base base) = _
+    rw [← e.pc,g.pool]
+  have enough : 88 ≤ (t.regs.get .rsp).toNat := by
+    rw [e.rsp, callSlot_start, BitVec.sub_sub]
+    have full := c.stackAvailable
+    change 1768 ≤ (c.cpu.regs.get .rsp).toNat at full
+    have shape := Crypto.HMACSHA256.frame_base_end (c.cpu.regs.get .rsp) 256 (by omega)
+    change (c.cpu.regs.get .rsp - 256#64).toNat + 256 = _ at shape
+    change 88 ≤ (c.cpu.regs.get .rsp - 256#64).toNat
+    omega
+  have execFor (i : Image) (p : Val) (h : (i.extent c.cpu base).Contains p) :
+      canonical p = true ∧ c.authority.executable p := by
+    let r := i.extent c.cpu base
+    have lower : r.base ≤ p := BitVec.le_def.mpr h.1
+    have j : (p-r.base).toNat < r.bytes := by
+      rw [BitVec.toNat_sub_of_le lower]
+      have lowerNat : r.base.toNat ≤ p.toNat := h.1
+      have upper : p.toNat < r.base.toNat + r.bytes := h.2
+      omega
+    have eq : r.base + BitVec.ofNat 64 (p-r.base).toNat = p := by
+      rw [BitVec.ofNat_toNat]
+      bv_omega
+    have grant := (c.rights i).code _ j
+    change canonical (r.base + BitVec.ofNat 64 (p-r.base).toNat) = true ∧
+      c.authority.executable (r.base + BitVec.ofNat 64 (p-r.base).toNat) at grant
+    rw [eq] at grant
+    exact grant
+  have words_view (p : Val) : Crypto.BlsFpNeg.X86_64.memoryWords t p =
+      Crypto.BlsFpNeg.ARM64.readWords (Crypto.X86_64.byteView t.mem) p :=
+    (Crypto.BlsFp2Inverse.X86_64.memory_words t p).trans (Crypto.BlsFp2Inverse.X86_64.limbs_view t.mem p)
+  have scalarCanonical : (Crypto.BlsFpNeg.X86_64.memoryWords t (Scale.right t).base).value <
+      Crypto.BlsFpNeg.modulus := by
+    rw [g.scalar,words_view,v.scalar]
+    decide +kernel
   refine {
-    cpu := t, authority := childAuthority c.authority (Crypto.BlsFp2MulFp.X86_64.parameters t),
-    pc := e.pc, live := e.live, placed := scale_placement e, scopeAuthority := child_scoped _ _,
-    wx := fun p x y => c.wx p x.1 y.1, codeValid := fun i => (scale_code_region e i).symm ▸ c.valid (.scale i),
-    scalarValid := g.scalar.symm ▸ c.scalarValid, inputValid := g.input.symm ▸ w.leftValid,
-    outputValid := g.output.symm ▸ w.outputValid, stackValid := g.stack.symm ▸ w.stackValid,
-    linkValid := g.link.symm ▸ w.linkValid, poolValid := g.pool.symm ▸ c.scalePoolValid,
-    stackCode := ?_, outputCode := ?_, stackScalar := ?_, stackInput := ?_, stackOutput := ?_,
-    stackLink := ?_, stackPool := ?_, outputScalar := ?_, outputLink := ?_, outputPool := ?_, aliases := .inr sep,
-    readScalar := ?_, readInput := ?_, readStack := ?_, writeStack := ?_, readPool := ?_, readLink := ?_,
-    writeOutput := ?_, scalarCanonical := by rw [g.scalar,v.scalar]; decide +kernel,
-    inputCanonical := by rw [src]; exact v.input,
-    scalarAligned := g.scalar.symm ▸ c.scalarAligned, inputAligned := g.input.symm ▸ w.sourceAligned,
-    outputAligned := g.output.symm ▸ w.outputAligned, stackAligned := g.stackAligned,
-    returnCanonical := by change canonical (t.mem.readSize .q (t.regs.get .rsp)) = true; rw [e.link]; exact c.links .scale,
-    localCanonical := scale_resumes e, calleeCanonical := scale_callee e,
-    modulusValue := by rw [g.pool]; exact v.pool,
-    inverseValue := by rw [g.pool]; exact v.inverse
+    cpu := t, authority := c.authority, pc := e.pc, live := e.live,
+    wrapperLoaded := e.code (.scale .wrapper), scalarLoaded := e.code (.scale (Scale.scalarImage scaleAccelerated)),
+    wrapperExtent := wrapped.symm ▸ c.valid (.scale .wrapper),
+    scalarExtent := nested.symm ▸ c.valid (.scale (Scale.scalarImage scaleAccelerated)),
+    poolExtent := by rw [poolAt]; exact c.scalePoolValid, stackExtent := g.stack.symm ▸ w.stackValid,
+    leftExtent := g.input.symm ▸ w.leftValid, rightExtent := g.scalar.symm ▸ c.scalarValid,
+    dstExtent := g.output.symm ▸ w.outputValid, linkExtent := g.link.symm ▸ w.linkValid,
+    stackNoWrap := enough, alignedSP := g.stackAligned,
+    alignedLeft := g.input.symm ▸ w.sourceAligned, alignedRight := g.scalar.symm ▸ c.scalarAligned,
+    alignedOut := g.output.symm ▸ w.outputAligned,
+    canonicalReturn := by change canonical (t.mem.readSize .q (t.regs.get .rsp)) = true; rw [e.link]; exact c.links .scale,
+    outputLeft := by rw [g.output,g.input]; exact scale_output_input c,
+    outputRight := by rw [g.output,g.scalar]; exact outputLiteral _ (fun _ h => .inl h),
+    outputWrapper := fun p h => c.separated p (.inl (w.outputInside p (g.output ▸ h.1))) (.inl ⟨.scale .wrapper,wrapped ▸ h.2⟩),
+    outputScalar := fun p h => c.separated p (.inl (w.outputInside p (g.output ▸ h.1)))
+      (.inl ⟨.scale (Scale.scalarImage scaleAccelerated),nested ▸ h.2⟩),
+    outputPool := by rw [g.output,poolAt]; exact outputLiteral _ (fun _ h => .inr (.inr (.inl h))),
+    outputLink := fun p h => c.pointStack p ⟨w.outputInside p (g.output ▸ h.1),callSlot_inside c p (g.link ▸ h.2)⟩,
+    stackLeft := fun p h => scaleFrame_scratch c p ⟨g.stack ▸ h.1,w.sourceInside p (g.input ▸ h.2)⟩,
+    stackRight := by rw [g.stack,g.scalar]; exact stackLiteral _ (fun _ h => .inl h),
+    stackDst := fun p h => c.pointStack p ⟨w.outputInside p (g.output ▸ h.2),scaleFrame_inside c p (g.stack ▸ h.1)⟩,
+    stackWrapper := fun p h => c.separated p (.inr (scaleFrame_inside c p (g.stack ▸ h.1))) (.inl ⟨.scale .wrapper,wrapped ▸ h.2⟩),
+    stackScalar := fun p h => c.separated p (.inr (scaleFrame_inside c p (g.stack ▸ h.1)))
+      (.inl ⟨.scale (Scale.scalarImage scaleAccelerated),nested ▸ h.2⟩),
+    stackPool := by rw [g.stack,poolAt]; exact stackLiteral _ (fun _ h => .inr (.inr (.inl h))),
+    stackLink := by rw [g.stack,g.link]; exact scaleFrame_callSlot c,
+    execWrapper := fun p h => execFor (.scale .wrapper) p (wrapped ▸ h),
+    execScalar := fun p h => execFor (.scale (Scale.scalarImage scaleAccelerated)) p (nested ▸ h),
+    readLeft := fun p h => c.readStack p (scratch_inside c p (w.sourceInside p (g.input ▸ h))),
+    readRight := fun p h => c.readConstants p (.inl (g.scalar ▸ h)),
+    readPool := fun p h => c.readConstants p (.inr (.inr (.inl (poolAt ▸ h)))),
+    readFrame := fun p h => c.readStack p (scaleFrame_inside c p (g.stack ▸ h)),
+    readLink := fun p h => c.readStack p (callSlot_inside c p (g.link ▸ h)),
+    writeFrame := fun p h => c.writeStack p (scaleFrame_inside c p (g.stack ▸ h)),
+    writeOut := fun p h => c.writePoint p (w.outputInside p (g.output ▸ h)),
+    modulusMatches := by rw [poolAt,words_view]; exact v.pool,
+    canonicalLeft := ?_,
+    canonicalRight := scalarCanonical,
+    alignedPool := by rw [poolAt]; exact c.scalePoolAligned,
+    inverseMatches := by rw [poolAt]; exact v.inverse
   }
-  · intro i
-    rw [g.stack,scale_code_region e i]
-    exact fun p h => c.separated p (.inr (scaleFrame_inside c p h.1)) (.inl ⟨.scale i,h.2⟩)
-  · intro i
-    rw [g.output,scale_code_region e i]
-    exact fun p h => c.separated p (.inl (w.outputInside p h.1)) (.inl ⟨.scale i,h.2⟩)
-  · rw [g.stack,g.scalar]
-    exact stackLiteral _ (fun _ h => .inl h)
-  · rw [g.stack,g.input]
-    exact fun p h => scaleFrame_scratch c p ⟨h.1,w.sourceInside p h.2⟩
-  · rw [g.stack,g.output]
-    exact fun p h => c.pointStack p ⟨w.outputInside p h.2,scaleFrame_inside c p h.1⟩
-  · rw [g.stack,g.link]
-    exact scaleFrame_callSlot c
-  · rw [g.stack,g.pool]
-    exact stackLiteral _ (fun _ h => .inr (.inr (.inl h)))
-  · rw [g.output,g.scalar]
-    exact outputLiteral _ (fun _ h => .inl h)
-  · rw [g.output,g.link]
-    exact fun p h => c.pointStack p ⟨w.outputInside p h.1,callSlot_inside c p h.2⟩
-  · rw [g.output,g.pool]
-    exact outputLiteral _ (fun _ h => .inr (.inr (.inl h)))
-  · intro p h
-    have grant := c.readConstants p (.inl (g.scalar ▸ h))
-    have permitted : (Crypto.BlsFp2MulFp.X86_64.parameters t).protected p := by
-      by_cases dst : (Crypto.BlsFp2MulFp.X86_64.outputRegion t).Contains p
-      · exact .inr (.inl dst)
-      · exact .inl (.inr (.inr (.inr ⟨.inr h,dst⟩)))
-    exact ⟨grant.1,grant.2,permitted⟩
-  · intro p h
-    have grant := c.readStack p (scratch_inside c p (w.sourceInside p (g.input ▸ h)))
-    exact ⟨grant.1,grant.2,.inl (.inr (.inr (.inr ⟨.inl h,fun dst => sep p ⟨dst,h⟩⟩)))⟩
-  · intro p h
-    have grant := c.readStack p (scaleFrame_inside c p (g.stack ▸ h))
-    exact ⟨grant.1,grant.2,.inr (.inr h)⟩
-  · intro p h
-    have grant := c.writeStack p (scaleFrame_inside c p (g.stack ▸ h))
-    exact ⟨grant.1,grant.2,.inr h⟩
-  · intro p h
-    have grant := c.readConstants p (.inr (.inr (.inl (g.pool ▸ h))))
-    exact ⟨grant.1,grant.2,.inl (.inr (.inl h))⟩
-  · intro p h
-    have grant := c.readStack p (callSlot_inside c p (g.link ▸ h))
-    exact ⟨grant.1,grant.2,.inl (.inr (.inr (.inl h)))⟩
-  · intro p h
-    have grant := c.writePoint p (w.outputInside p (g.output ▸ h))
-    exact ⟨grant.1,grant.2,.inl h⟩
+  · intro hi
+    rw [words_view]
+    cases hi
+    · change (Crypto.BlsFpNeg.ARM64.readWords (Crypto.X86_64.byteView t.mem) ((Scale.left t).base + 0#64)).value < _
+      rw [src, BitVec.add_zero]
+      exact v.input.1
+    · change (Crypto.BlsFpNeg.ARM64.readWords (Crypto.X86_64.byteView t.mem) ((Scale.left t).base + 48#64)).value < _
+      rw [src]
+      exact v.input.2
 
 end Crypto.BlsPsi2.X86_64

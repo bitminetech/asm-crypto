@@ -4,6 +4,8 @@ import Proofs.BlsG2Double.Representation
 
 namespace Crypto.BlsPsi2.X86_64
 
+local instance featureProfileX86Coordinate : Crypto.BlsG2Affine.X86_64.FeatureProfile := ⟨false⟩
+
 open X86 Crypto.Baseline
 open Crypto.X86_64 (Event byteView)
 open Crypto.BlsFp6Neg (readFp2 fp2_bytes_agree)

@@ -1,5 +1,4 @@
 import Proofs.BlsPsi2.RISCVNormalize
-import Proofs.BlsFp2Sqrt.RISCVEntry
 
 namespace Crypto.BlsPsi2.RISCV64
 
@@ -8,7 +7,7 @@ open Crypto.RISCV64 (Addr CPU Reg reg_put reg_advance reg_write reg_zero pc_put 
 open Crypto.AES128CTR.RISCV64 (Op runDecoded run_append)
 open Crypto.P256.ModAdd.RISCV64.Linked (checkFragment)
 open Crypto.Poly1305.RISCV64 (scalar)
-open Crypto.BlsFp2Sqrt.RISCV64 (addImmediate savedSlots savePacket writeSaves step_addi step_store storeSlot)
+open Crypto.BlsPsi2.RISCVScalar (addImmediate savedSlots savePacket writeSaves step_addi step_store storeSlot)
 
 def moveReg (dst src : Reg) : Op := .core (scalar (.add dst 0 src) 2)
 def addressUpper (dst : Reg) (imm : Addr) : Op := .core (scalar (.auipc dst imm) 4)
@@ -18,13 +17,13 @@ def pushFrame : List Op := [addImmediate 2 2 (-304#64) 2] ++ savePacket savedSlo
 def scanArgs : List Op := [moveReg 9 10,addImmediate 29 9 192 4,loadImmediate 7 12,loadImmediate 5 0]
 def affineArgs : List Op := [moveReg 10 9,moveReg 11 2]
 def scaleArgs : List Op :=
-  [addImmediate 10 9 192 4,moveReg 11 2,addressUpper 12 28672,addImmediate 12 12 (-940#64) 4]
+  [moveReg 10 2,addressUpper 11 28672,addImmediate 11 11 (-904#64) 4,addImmediate 12 9 192 4]
 def selectArgs (y : Bool) : List Op :=
   (if y then [addImmediate 13 9 96 4] else [moveReg 13 9]) ++
     [addImmediate 14 9 192 4,moveReg 15 18,loadImmediate 12 12]
-def negArgs : List Op := [addImmediate 10 9 192 4,addImmediate 11 2 96 2]
+def negArgs : List Op := [addImmediate 10 2 96 2,addImmediate 11 9 192 4]
 def normalizeArgs : List Op :=
-  [addressUpper 14 28672,addImmediate 14 14 (-2024#64) 4,addImmediate 14 14 56 4,
+  [addressUpper 14 28672,addImmediate 14 14 (-1992#64) 4,addImmediate 14 14 56 4,
     addImmediate 13 9 192 4,loadImmediate 12 6]
 def zeroArgs : List Op := [loadImmediate 10 0,loadImmediate 12 6]
 

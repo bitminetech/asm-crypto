@@ -5,7 +5,7 @@ namespace Crypto.BlsPsi2.RISCV64
 open Crypto.Baseline
 open Crypto.RISCV64 (CPU Addr Reg reg_put reg_advance pc_put pc_advance memory_put memory_advance)
 open Crypto.AES128CTR.RISCV64 (runDecoded observations)
-open Crypto.BlsFp2Sqrt.RISCV64 (step_addi)
+open Crypto.BlsPsi2.RISCVScalar (step_addi)
 open Crypto.HMACSHA256 (regionSlice regionSlice_valid regionSlice_inside regionSlices_disjoint)
 open Crypto.BlsFp12Conjugate (copiedRegion)
 
@@ -36,7 +36,7 @@ structure NormalArguments (s t : CPU) : Prop where
   mem : t.mem = s.mem
   count : t.reg 12 = 6#64
   mask : t.reg 15 = s.reg 15
-  source : t.reg 14 = s.pc+26704#64
+  source : t.reg 14 = s.pc+26736#64
   output : t.reg 13 = s.reg 9+192#64
 
 set_option maxRecDepth 15000 in

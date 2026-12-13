@@ -2,6 +2,8 @@ import Proofs.BlsPsi2.X86Outer
 
 namespace Crypto.BlsPsi2.X86_64
 
+local instance featureProfileX86SerialFrame : Crypto.BlsG2Affine.X86_64.FeatureProfile := ⟨false⟩
+
 open X86 Crypto.Baseline
 open Crypto.X86_64 (Event byteView byteView_read64 savedReg)
 open Crypto.HMACSHA256 (regionSlice_valid regionSlice_inside regionSlices_disjoint)
@@ -138,7 +140,7 @@ theorem outer_words {base : Val} {c : Invocation base} {a : Cpu} {r : AffineResu
         (by change 1720+48 ≤ 1768; decide) p ⟨h,here⟩)
       (fun h => regionSlices_disjoint _ 1520 192 1720 48 (frame_valid c) (by decide)
         (by change 1720+48 ≤ 1768; decide) p ⟨h,here⟩)
-      (fun h => regionSlices_disjoint _ 1392 120 1720 48 (frame_valid c) (by decide)
+      (fun h => regionSlices_disjoint _ 1424 88 1720 48 (frame_valid c) (by decide)
         (by change 1720+48 ≤ 1768; decide) p ⟨h,here⟩)
       (fun h => regionSlices_disjoint _ 1448 64 1720 48 (frame_valid c) (by decide)
         (by change 1720+48 ≤ 1768; decide) p ⟨h,here⟩)

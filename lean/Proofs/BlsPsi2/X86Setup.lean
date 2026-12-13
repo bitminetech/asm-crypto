@@ -7,7 +7,7 @@ open X86 Crypto.Baseline
 open Crypto.ChaCha20.X86_64 (execute fromReg)
 open Crypto.Poly1305.X86_64 (callerEnter callerStack enteredCaller entered_caller_state caller_enter_execution execute_append)
 open Crypto.HMACSHA256.X86_64 (pushedMemory move_reg returnCode)
-open Crypto.BlsFp2Neg.X86_64 (lea_reg)
+open Crypto.BlsPsi2.X86Memory (lea_reg)
 open Crypto.BlsFpMul.X86_64 (mov)
 
 def moveAddress (dst src : GPR) (offset : Val) (width : Nat) : Instr :=

@@ -37,10 +37,23 @@ def sourceOffset : Child → BitVec 12
   | .negate => 96
   | _ => 0
 
-def setup (child : Child) : List Instr :=
-  [.addSubImm .W64 .ADD .x0 .x19 (dstOffset child) false,
-    .addSubImm .W64 .ADD .x1 .sp (sourceOffset child) false] ++
-    if child = .multiply then [.adr false .x2 (BitVec.ofInt 64 (arm64ScalarDelta-144))] else []
+def dstReg : Child → Reg
+  | .affine => .x0
+  | .multiply => .x2
+  | .negate => .x1
+
+def sourceReg : Child → Reg
+  | .affine => .x1
+  | _ => .x0
+
+def setup : Child → List Instr
+  | .affine => [.addSubImm .W64 .ADD .x0 .x19 0 false,
+      .addSubImm .W64 .ADD .x1 .sp 0 false]
+  | .multiply => [.addSubImm .W64 .ADD .x0 .sp 0 false,
+      .adr false .x1 (BitVec.ofInt 64 (arm64ScalarDelta-140)),
+      .addSubImm .W64 .ADD .x2 .x19 192 false]
+  | .negate => [.addSubImm .W64 .ADD .x0 .sp 96 false,
+      .addSubImm .W64 .ADD .x1 .x19 192 false]
 
 def branchCall (child : Child) : BitVec 64 :=
   BitVec.ofInt 64 (childDelta child - (callSite child : Int))
@@ -54,21 +67,21 @@ def atCall (child : Child) (s : State) : State := runDecoded (setup child) s
 
 structure Setup (child : Child) (s t : State) : Prop where
   pc : t.pc = s.pc + BitVec.ofNat 64 (4 * (setup child).length)
-  dst : t.readReg64 .x0 = s.readReg64 .x19 + (dstOffset child).zeroExtend 64
-  src : t.readReg64 .x1 = s.sp + (sourceOffset child).zeroExtend 64
-  scalar : child = .multiply → t.readReg64 .x2 = s.pc + BitVec.ofInt 64 (arm64ScalarDelta-136)
+  dst : t.readReg64 (dstReg child) = s.readReg64 .x19 + (dstOffset child).zeroExtend 64
+  src : t.readReg64 (sourceReg child) = s.sp + (sourceOffset child).zeroExtend 64
+  scalar : child = .multiply → t.readReg64 .x1 = s.pc + BitVec.ofInt 64 (arm64ScalarDelta-136)
   memory : t.mem = s.mem
   stack : t.sp = s.sp
   live : t.status = s.status
   keeps : ∀ r, r ≠ .x0 → r ≠ .x1 → r ≠ .x2 → t.readReg64 r = s.readReg64 r
 
 private theorem add_arg (s : State) (d r : Reg) (n : BitVec 12) :
-    execute (.addSubImm .W64 .ADD d r n false) s =
+    execInstWithSvc noSyscalls (.addSubImm .W64 .ADD d r n false) s =
       (s.writeReg64 d (s.readReg64 r+n.zeroExtend 64)).advancePC := by
   simp [execute,execInstWithSvc,execAddSubImm,evalAddSub,State.readReg,State.writeReg,addWithCarry64_add]
 
 private theorem adr_arg (s : State) (d : Reg) (offset : Address) :
-    execute (.adr false d offset) s = (s.writeReg64 d (s.pc+offset)).advancePC := rfl
+    execInstWithSvc noSyscalls (.adr false d offset) s = (s.writeReg64 d (s.pc+offset)).advancePC := rfl
 
 private theorem arg_reg (s : State) (d : BitVec 5) (v : Address) (r : Reg)
     (other : r ≠ .gpr d) : ((s.writeReg64 (.gpr d) v).advancePC).readReg64 r = s.readReg64 r := by
@@ -86,148 +99,70 @@ private theorem arg_value (s : State) (d : BitVec 5) (v : Address) (w : d ≠ 31
     ((s.writeReg64 (.gpr d) v).advancePC).readReg64 (.gpr d) = v := by
   simp [w,State.readReg64,State.writeReg64,State.advancePC,RegFile.read,RegFile.write]
 
-private def afterArgs (child : Child) (s : State) : State :=
-  let first := (s.writeReg64 .x0 (s.readReg64 .x19+(dstOffset child).zeroExtend 64)).advancePC
-  (first.writeReg64 .x1 (first.sp+(sourceOffset child).zeroExtend 64)).advancePC
+private theorem write_read_same (s : State) (d : BitVec 5) (v : Address)
+    (nonreserved : d ≠ 31#5) :
+    ((s.writeReg64 (.gpr d) v).advancePC).readReg64 (.gpr d) = v :=
+  arg_value s d v nonreserved
 
-private theorem common_args (child : Child) (s : State) :
-    runDecoded [.addSubImm .W64 .ADD .x0 .x19 (dstOffset child) false,
-      .addSubImm .W64 .ADD .x1 .sp (sourceOffset child) false] s = afterArgs child s := by
-  change execute (.addSubImm .W64 .ADD .x1 .sp (sourceOffset child) false)
-    (execute (.addSubImm .W64 .ADD .x0 .x19 (dstOffset child) false) s) = _
-  rw [add_arg,add_arg]
-  rfl
+private def writeNext (s : State) (d : BitVec 5) (v : Address) : State :=
+  (s.writeReg64 (.gpr d) v).advancePC
 
-private theorem after_args_facts (child : Child) (s : State) :
-    let t := afterArgs child s
-    t.pc = s.pc+8#64 ∧ t.readReg64 .x0 = s.readReg64 .x19+(dstOffset child).zeroExtend 64 ∧
-    t.readReg64 .x1 = s.sp+(sourceOffset child).zeroExtend 64 ∧ t.mem = s.mem ∧ t.sp = s.sp ∧
-    t.status = s.status ∧ (∀ r, r ≠ .x0 → r ≠ .x1 → t.readReg64 r = s.readReg64 r) := by
-  let first := (s.writeReg64 .x0 (s.readReg64 .x19+(dstOffset child).zeroExtend 64)).advancePC
-  refine ⟨?_,?_,?_,rfl,rfl,rfl,?_⟩
-  · change s.pc+4#64+4#64 = _
+private theorem writeNext_sp (s : State) (d : BitVec 5) (v : Address) :
+    (writeNext s d v).sp = s.sp := rfl
+
+private theorem writeNext_read (s : State) (d : BitVec 5) (v : Address) (r : Reg)
+    (other : r ≠ .gpr d) : (writeNext s d v).readReg64 r = s.readReg64 r :=
+  arg_reg s d v r other
+
+private theorem writeNext_same (s : State) (d : BitVec 5) (v : Address) (h : d ≠ 31#5) :
+    (writeNext s d v).readReg64 (.gpr d) = v :=
+  write_read_same s d v h
+
+private theorem read_sp (s : State) : s.readReg64 .sp = s.sp := rfl
+private theorem extend_zero : (0 : BitVec 12).zeroExtend 64 = 0#64 := rfl
+
+private theorem advance_args (s : State) (child : Child) :
+    atCall child s =
+      match child with
+      | .affine => writeNext (writeNext s 0 (s.readReg64 .x19)) 1 s.sp
+      | .multiply => writeNext
+          (writeNext (writeNext s 0 s.sp) 1 (s.pc+BitVec.ofInt 64 (arm64ScalarDelta-136)))
+          2 (s.readReg64 .x19+192#64)
+      | .negate => writeNext (writeNext s 0 (s.sp+96#64)) 1 (s.readReg64 .x19+192#64) := by
+  cases child <;>
+    simp only [atCall, setup, runDecoded, add_arg, adr_arg, Reg.x0, Reg.x1, Reg.x2,
+      read_sp, extend_zero, BitVec.add_zero]
+  · rfl
+  · change writeNext (writeNext (writeNext s 0 s.sp)
+        (1 : BitVec 5) ((writeNext s 0 s.sp).pc+BitVec.ofInt 64 (arm64ScalarDelta-140)))
+        2 ((writeNext (writeNext s 0 s.sp) 1
+          ((writeNext s 0 s.sp).pc+BitVec.ofInt 64 (arm64ScalarDelta-140))).readReg64 .x19 + 192#64) = _
+    simp only [writeNext_read _ _ _ _ (by decide : Reg.x19 ≠ Reg.gpr 1),
+      writeNext_read _ _ _ _ (by decide : Reg.x19 ≠ Reg.gpr 0)]
+    change writeNext (writeNext (writeNext s 0 s.sp) 1
+        (s.pc + 4#64+BitVec.ofInt 64 (arm64ScalarDelta-140))) 2 (s.readReg64 .x19+192#64) = _
     rw [BitVec.add_assoc]
     rfl
-  · change ((first.writeReg64 (.gpr 1) _).advancePC).readReg64 .x0 = _
-    rw [arg_reg first 1 _ .x0 (by decide)]
-    exact arg_value s 0 _ (by decide)
-  · change ((first.writeReg64 .x1 _).advancePC).readReg64 .x1 = _
-    exact arg_value first 1 _ (by decide)
-  · intro r h0 h1
-    exact (arg_reg first 1 _ r h1).trans (arg_reg s 0 _ r h0)
+  · change writeNext (writeNext s 0 (s.sp+96#64)) 1
+        ((writeNext s 0 (s.sp+96#64)).readReg64 .x19+192#64) = _
+    rw [writeNext_read _ _ _ _ (by decide : Reg.x19 ≠ Reg.gpr 0)]
 
-private theorem args_suffix (child : Child) (s : State) :
-    atCall child s = if child = .multiply then
-      ((afterArgs child s).writeReg64 .x2 ((afterArgs child s).pc+BitVec.ofInt 64 (arm64ScalarDelta-144))).advancePC
-      else afterArgs child s := by
-  unfold atCall setup
-  rw [Crypto.Poly1305.ARM64.run_append,common_args]
-  split
-  · change execute (.adr false .x2 (BitVec.ofInt 64 (arm64ScalarDelta-144))) (afterArgs child s) = _
-    exact adr_arg _ _ _
-  · rfl
-
-private theorem affine_setup (s : State) : Setup .affine s (atCall .affine s) := by
-  have facts := after_args_facts .affine s
-  have equal : atCall .affine s = afterArgs .affine s := by rw [args_suffix,if_neg (by decide)]
-  refine ⟨?_,?_,?_,?_,?_,?_,?_,?_⟩
-  · rw [equal]; exact facts.1
-  · rw [equal]; exact facts.2.1
-  · rw [equal]; exact facts.2.2.1
-  · intro impossible; cases impossible
-  · rw [equal]; exact facts.2.2.2.1
-  · rw [equal]; exact facts.2.2.2.2.1
-  · rw [equal]; exact facts.2.2.2.2.2.1
-  · intro r a b _
-    rw [equal]
-    exact facts.2.2.2.2.2.2 r a b
-
-private theorem negate_setup (s : State) : Setup .negate s (atCall .negate s) := by
-  have facts := after_args_facts .negate s
-  have equal : atCall .negate s = afterArgs .negate s := by rw [args_suffix,if_neg (by decide)]
-  refine ⟨?_,?_,?_,?_,?_,?_,?_,?_⟩
-  · rw [equal]; exact facts.1
-  · rw [equal]; exact facts.2.1
-  · rw [equal]; exact facts.2.2.1
-  · intro impossible; cases impossible
-  · rw [equal]; exact facts.2.2.2.1
-  · rw [equal]; exact facts.2.2.2.2.1
-  · rw [equal]; exact facts.2.2.2.2.2.1
-  · intro r a b _
-    rw [equal]
-    exact facts.2.2.2.2.2.2 r a b
-
-private def mulArgValue (s : State) : Address :=
-  (afterArgs .multiply s).pc+BitVec.ofInt 64 (arm64ScalarDelta-144)
-
-private theorem mulArgState (s : State) :
-    atCall .multiply s = ((afterArgs .multiply s).writeReg64 .x2 (mulArgValue s)).advancePC := by
-  rw [args_suffix,if_pos rfl]
-  rfl
-
-private theorem mulArgPC (s : State) :
-    (atCall .multiply s).pc = s.pc+BitVec.ofNat 64 (4 * (setup .multiply).length) := by
-  rw [mulArgState]
-  change (afterArgs .multiply s).pc+4#64 = s.pc+12#64
-  rw [show (afterArgs .multiply s).pc = s.pc+8#64 from (after_args_facts .multiply s).1,
-    BitVec.add_assoc]
-  rfl
-
-private theorem mulArgDest (s : State) :
-    (atCall .multiply s).readReg64 .x0 = s.readReg64 .x19+(dstOffset .multiply).zeroExtend 64 := by
-  rw [mulArgState]
-  exact (arg_reg _ 2 (mulArgValue s) .x0 (by decide)).trans (after_args_facts .multiply s).2.1
-
-private theorem mulArgSource (s : State) :
-    (atCall .multiply s).readReg64 .x1 = s.sp+(sourceOffset .multiply).zeroExtend 64 := by
-  rw [mulArgState]
-  exact (arg_reg _ 2 (mulArgValue s) .x1 (by decide)).trans (after_args_facts .multiply s).2.2.1
-
-private theorem mulArgScalar (s : State) :
-    (atCall .multiply s).readReg64 .x2 = s.pc+BitVec.ofInt 64 (arm64ScalarDelta-136) := by
-  rw [mulArgState]
-  change (((afterArgs .multiply s).writeReg64 (.gpr 2) (mulArgValue s)).advancePC).readReg64 (.gpr 2) = _
-  rw [arg_value _ 2 _ (by decide)]
-  unfold mulArgValue
-  rw [show (afterArgs .multiply s).pc = s.pc+8#64 from (after_args_facts .multiply s).1,
-    BitVec.add_assoc]
-  rfl
-
-private theorem argument_mem (s : State) (r : BitVec 5) (v : Address) :
-    ((s.writeReg64 (.gpr r) v).advancePC).mem = s.mem := rfl
-
-private theorem argument_sp (s : State) (r : BitVec 5) (v : Address) :
-    ((s.writeReg64 (.gpr r) v).advancePC).sp = s.sp := rfl
-
-private theorem argument_status (s : State) (r : BitVec 5) (v : Address) :
-    ((s.writeReg64 (.gpr r) v).advancePC).status = s.status := rfl
-
-private theorem mulArgMemory (s : State) : (atCall .multiply s).mem = s.mem :=
-  (congrArg State.mem (mulArgState s)).trans
-    ((argument_mem (afterArgs .multiply s) 2 (mulArgValue s)).trans (after_args_facts .multiply s).2.2.2.1)
-
-private theorem mulArgStack (s : State) : (atCall .multiply s).sp = s.sp :=
-  (congrArg State.sp (mulArgState s)).trans
-    ((argument_sp (afterArgs .multiply s) 2 (mulArgValue s)).trans (after_args_facts .multiply s).2.2.2.2.1)
-
-private theorem mulArgLive (s : State) : (atCall .multiply s).status = s.status :=
-  (congrArg State.status (mulArgState s)).trans
-    ((argument_status (afterArgs .multiply s) 2 (mulArgValue s)).trans (after_args_facts .multiply s).2.2.2.2.2.1)
-
-private theorem mulArgKeeps (s : State) (r : Reg) (h0 : r ≠ .x0) (h1 : r ≠ .x1) (h2 : r ≠ .x2) :
-    (atCall .multiply s).readReg64 r = s.readReg64 r := by
-  rw [mulArgState]
-  exact (arg_reg _ 2 (mulArgValue s) r h2).trans ((after_args_facts .multiply s).2.2.2.2.2.2 r h0 h1)
-
-private theorem multiply_setup (s : State) : Setup .multiply s (atCall .multiply s) :=
-  ⟨mulArgPC s,mulArgDest s,mulArgSource s,fun _ => mulArgScalar s,mulArgMemory s,
-    mulArgStack s,mulArgLive s,mulArgKeeps s⟩
-
-theorem setup_effect (child : Child) (s : State) : Setup child s (atCall child s) :=
-  match child with
-  | .affine => affine_setup s
-  | .multiply => multiply_setup s
-  | .negate => negate_setup s
+theorem setup_effect (child : Child) (s : State) : Setup child s (atCall child s) := by
+  rw [advance_args]
+  cases child <;> constructor
+  all_goals first
+    | assumption
+    | rfl
+    | simp only [setup, List.length_cons, List.length_nil, writeNext, State.advancePC, State.writeReg64,
+        State.setPC, BitVec.add_assoc]; rfl
+    | simp (config := {decide := true}) [dstReg, sourceReg, dstOffset, sourceOffset, Reg.x0, Reg.x1,
+        Reg.x2, writeNext_same, writeNext_read]; done
+    | intro r h0 h1 h2
+      change r ≠ Reg.gpr 0 at h0
+      change r ≠ Reg.gpr 1 at h1
+      change r ≠ Reg.gpr 2 at h2
+      simp only [writeNext_read _ _ _ _ h0, writeNext_read _ _ _ _ h1, writeNext_read _ _ _ _ h2]; done
+    | intro h; cases h
 
 def setupEvents (child : Child) (pc sp : Address) : List InstructionObservation :=
   let pair : List InstructionObservation := [⟨pc,pc+4#64,sp,sp,[]⟩,⟨pc+4#64,pc+8#64,sp,sp,[]⟩]

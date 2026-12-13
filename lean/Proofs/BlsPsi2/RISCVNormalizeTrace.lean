@@ -8,7 +8,7 @@ open Crypto.AES128CTR.RISCV64 (Op DataGrants observations runDecoded run_append 
 open Crypto.P256.ModAdd.RISCV64 (sized_phase_grants SizedWindows sizedPhaseChecked)
 open Crypto.P256.ModAdd.RISCV64.Linked (Replay fragment_replay checkFragment Loaded)
 open Crypto.Poly1305.RISCV64 (CodeGrants)
-open Crypto.BlsFp2Sqrt.RISCV64 (selection_load_accesses selection_store_accesses selection_and_accesses
+open Crypto.BlsPsi2.RISCVScalar (selection_load_accesses selection_store_accesses selection_and_accesses
   load_step store_step and_step)
 
 def normalEvents (pc dst src : Addr) : List (List Access) :=

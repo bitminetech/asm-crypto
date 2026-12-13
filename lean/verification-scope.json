@@ -12831,7 +12831,9 @@
         },
         "theorems": {
           "crypto_bls_psi2": "Crypto.BlsPsi2.ARM64.bls_psi2.equal"
-        }
+        },
+        "step_bound": 238660,
+        "stack_bytes": 1840
       },
       "linux-x86_64": {
         "abi": "System V AMD64",
@@ -12843,7 +12845,9 @@
         },
         "theorems": {
           "crypto_bls_psi2": "Crypto.BlsPsi2.X86_64.bls_psi2.equal"
-        }
+        },
+        "step_bound": 512321,
+        "stack_bytes": 1776
       },
       "linux-riscv64": {
         "abi": "RV64GC LP64D",
@@ -12855,7 +12859,10 @@
         },
         "theorems": {
           "crypto_bls_psi2": "Crypto.BlsPsi2.RISCV64.bls_psi2.equal"
-        }
+        },
+        "compressed_return_fetch_suffix_hex": "1300",
+        "step_bound": 517356,
+        "stack_bytes": 1952
       },
       "windows-arm64": {
         "abi": "AAPCS64",
@@ -12867,7 +12874,9 @@
         },
         "theorems": {
           "crypto_bls_psi2": "Crypto.BlsPsi2.ARM64.bls_psi2.equal"
-        }
+        },
+        "step_bound": 238660,
+        "stack_bytes": 1840
       },
       "windows-x86_64": {
         "abi": "System V AMD64",
@@ -12879,7 +12888,9 @@
         },
         "theorems": {
           "crypto_bls_psi2": "Crypto.BlsPsi2.X86_64.bls_psi2.equal"
-        }
+        },
+        "step_bound": 512321,
+        "stack_bytes": 1776
       },
       "macos-arm64": {
         "abi": "AAPCS64",
@@ -12891,7 +12902,9 @@
         },
         "theorems": {
           "crypto_bls_psi2": "Crypto.BlsPsi2.ARM64.bls_psi2.equal"
-        }
+        },
+        "step_bound": 238660,
+        "stack_bytes": 1840
       },
       "macos-x86_64": {
         "abi": "System V AMD64",
@@ -12903,8 +12916,109 @@
         },
         "theorems": {
           "crypto_bls_psi2": "Crypto.BlsPsi2.X86_64.bls_psi2.equal"
-        }
+        },
+        "step_bound": 512321,
+        "stack_bytes": 1776
+      },
+      "linux-arm64-sha": {
+        "abi": "AAPCS64 accelerated",
+        "entries": [
+          "crypto_bls_psi2"
+        ],
+        "statement_modules": {
+          "crypto_bls_psi2": "lean/Proofs/BlsPsi2/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_psi2": "Crypto.BlsPsi2.ARM64.bls_psi2.equal"
+        },
+        "step_bound": 238660,
+        "stack_bytes": 1840
+      },
+      "linux-x86_64-sha": {
+        "abi": "System V AMD64 accelerated",
+        "entries": [
+          "crypto_bls_psi2"
+        ],
+        "statement_modules": {
+          "crypto_bls_psi2": "lean/Proofs/BlsPsi2/X86ADXEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_psi2": "Crypto.BlsPsi2.X86_64.ADX.bls_psi2.equal"
+        },
+        "step_bound": 508547,
+        "stack_bytes": 1776
+      },
+      "windows-arm64-sha": {
+        "abi": "AAPCS64 accelerated",
+        "entries": [
+          "crypto_bls_psi2"
+        ],
+        "statement_modules": {
+          "crypto_bls_psi2": "lean/Proofs/BlsPsi2/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_psi2": "Crypto.BlsPsi2.ARM64.bls_psi2.equal"
+        },
+        "step_bound": 238660,
+        "stack_bytes": 1840
+      },
+      "windows-x86_64-sha": {
+        "abi": "System V AMD64 accelerated",
+        "entries": [
+          "crypto_bls_psi2"
+        ],
+        "statement_modules": {
+          "crypto_bls_psi2": "lean/Proofs/BlsPsi2/X86ADXEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_psi2": "Crypto.BlsPsi2.X86_64.ADX.bls_psi2.equal"
+        },
+        "step_bound": 508547,
+        "stack_bytes": 1776
+      },
+      "macos-arm64-sha": {
+        "abi": "AAPCS64 accelerated",
+        "entries": [
+          "crypto_bls_psi2"
+        ],
+        "statement_modules": {
+          "crypto_bls_psi2": "lean/Proofs/BlsPsi2/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_psi2": "Crypto.BlsPsi2.ARM64.bls_psi2.equal"
+        },
+        "step_bound": 238660,
+        "stack_bytes": 1840
+      },
+      "macos-x86_64-sha": {
+        "abi": "System V AMD64 accelerated",
+        "entries": [
+          "crypto_bls_psi2"
+        ],
+        "statement_modules": {
+          "crypto_bls_psi2": "lean/Proofs/BlsPsi2/X86ADXEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_psi2": "Crypto.BlsPsi2.X86_64.ADX.bls_psi2.equal"
+        },
+        "step_bound": 508547,
+        "stack_bytes": 1776
       }
+    },
+    "expected_statement": "tests/runner/lean/ExpectedBlsPsi2Standard.lean",
+    "reference": {
+      "adapter": "lean/Reference/BlsPsi2.lean",
+      "upstream_entry": "EthLib.Cryptography.Bls.HashToCurve.psi2",
+      "upstream_file": "EthLib/Cryptography/Bls/HashToCurve.lean",
+      "ethlib_commit": "784bccaf1632af158cbe8fd7c056137cfd6c47b8"
+    },
+    "architecture_standard": {
+      "commit": "0db3e07f58a9ba89c5b6a46925b179de265ee7e8",
+      "sections": [
+        6,
+        8,
+        10
+      ]
     }
   },
   "bls_psi_equal": {

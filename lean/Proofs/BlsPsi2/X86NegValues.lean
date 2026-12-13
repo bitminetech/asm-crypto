@@ -2,6 +2,8 @@ import Proofs.BlsPsi2.X86NegAdmission
 
 namespace Crypto.BlsPsi2.X86_64
 
+local instance featureProfileX86NegValues : Crypto.BlsG2Affine.X86_64.FeatureProfile := ⟨false⟩
+
 open X86 Crypto.Baseline
 open Crypto.X86_64 (Event byteView)
 open Crypto.BlsFpNeg (Words modulusWords)
@@ -55,15 +57,15 @@ theorem select_x_outside {base : Val} {c : Invocation base} {s : Cpu}
     ((writeWords_outside _ _ word 12 p d).trans (congrArg (fun m : Mem => (byteView m).cells p) same))
 
 structure NegValues {base : Val} (c : Invocation base) (t : Cpu) : Prop where
-  source : (Crypto.BlsFp2Neg.X86_64.readCoefficients t (Crypto.BlsFp2Neg.X86_64.left t).base).canonical
+  source : (Crypto.BlsFp2NegStandard.X86_64.readCoefficients t (Crypto.BlsFp2NegStandard.X86_64.left t).base).canonical
   pool : memoryWords t (negatePool base c.cpu).base = modulusWords
 
 set_option maxRecDepth 16000 in
 set_option maxHeartbeats 6000000 in
 theorem neg_values {base : Val} {c : Invocation base} {s t : Cpu} {events : List Event}
     (r : Crypto.BlsG2Affine.X86_64.SerialResult (affineCall c) s)
-    (path : Crypto.BlsFp2MulFp.X86_64.Path (scaleCall r).cpu (scaleCall r).authority (scaleCPU base s) events t)
-    (result : Crypto.BlsFp2MulFp.X86_64.NativeResult (scaleCall r) t) :
+    (path : ScalePath (scaleCall r) events t)
+    (result : ScaleResult (scaleCall r) t) :
     NegValues c (negateCPU base (selectedCPU false t)) := by
   let ready := x_select_ready r path result
   let mid := selectedCPU false t
@@ -74,10 +76,10 @@ theorem neg_values {base : Val} {c : Invocation base} {s t : Cpu} {events : List
     congrArg (fun v => some (none,v)) (neg.outside p h)
   have affineInput : (Crypto.BlsFp6Neg.fp2Region (affineArea (scratch c.cpu).base 1).base).Valid := neg_source_valid c
   constructor
-  · unfold Crypto.BlsFp2Neg.X86_64.readCoefficients
-    rw [Crypto.BlsFp2Neg.X86_64.mem_layout,Crypto.BlsFp2Neg.X86_64.mem_layout]
-    change (Crypto.BlsFp6Neg.readFp2 (byteView x.mem) (Crypto.BlsFp2Neg.X86_64.left x).base).canonical
-    rw [show (Crypto.BlsFp2Neg.X86_64.left x).base = _ from neg.src]
+  · unfold Crypto.BlsFp2NegStandard.X86_64.readCoefficients
+    rw [Crypto.BlsFp2NegStandard.X86_64.mem_layout,Crypto.BlsFp2NegStandard.X86_64.mem_layout]
+    change (Crypto.BlsFp6Neg.readFp2 (byteView x.mem) (Crypto.BlsFp2NegStandard.X86_64.left x).base).canonical
+    rw [show (Crypto.BlsFp2NegStandard.X86_64.left x).base = _ from neg.src]
     have memory : Crypto.BlsFp6Neg.readFp2 (byteView x.mem) (affineArea (scratch c.cpu).base 1).base =
         Crypto.BlsFp6Neg.readFp2 (byteView s.mem) (affineArea (scratch c.cpu).base 1).base := by
       apply Crypto.BlsFp6Neg.fp2_bytes_agree _ _ affineInput
@@ -92,7 +94,7 @@ theorem neg_values {base : Val} {c : Invocation base} {s t : Cpu} {events : List
         (congrArg (fun b => some (none,b)) ((scale_outside r path p child temp).trans (scaled.outside p slot))))
     rw [memory]
     exact affine_y r
-  · rw [Crypto.BlsFp2Neg.X86_64.mem_layout]
+  · rw [Crypto.BlsFp2Inverse.X86_64.memory_words,limbs_view]
     have same : ReadSame (byteView x.mem) (byteView c.cpu.mem) (negatePool base c.cpu) := by
       intro p h
       have shared : (scope base c.cpu).shared p := .inr (.inl (.inr (.inr (.inr (.inl h)))))

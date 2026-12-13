@@ -7,7 +7,7 @@ open Crypto.RISCV64 (Addr CPU reg_put reg_advance reg_write pc_put pc_advance pc
 open Crypto.AES128CTR.RISCV64 (Op runDecoded run_append)
 open Crypto.Poly1305.RISCV64 (scalar)
 open Crypto.P256.ModAdd.RISCV64.Linked (checkFragment)
-open Crypto.BlsFp2Sqrt.RISCV64 (andWords loadWord saveWord addImmediate load_step store_step and_step step_addi)
+open Crypto.BlsPsi2.RISCVScalar (andWords loadWord saveWord addImmediate load_step store_step and_step step_addi)
 
 def normalPrefix : List Op :=
   [loadWord 10 14 0,andWords 10 10 15,saveWord 10 13 0,

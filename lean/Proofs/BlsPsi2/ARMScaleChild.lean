@@ -11,9 +11,9 @@ open Crypto.BlsFp12Mul.ARM64 (view view_pc view_sp view_live view_reg view_mem r
 open Crypto.HMACSHA256.ARM64 (savedRegister)
 
 structure Scaled {base : Address} (s t : State) : Prop where
-  value : (coeffs t.mem (Scale.layout s).output).values =
-    BlsFp2MulFp.reference (coeffs s.mem (Scale.layout s).input).bytes
-      (readWords s.mem (Scale.layout s).scalar).bytes
+  value : (coeffs t.mem (scaleOutput s).base).values =
+    BlsFp2MulFp.reference (coeffs s.mem (scaleInput s).base).bytes
+      (readWords s.mem (scaleScalar s).base).bytes
   returns : t.pc = s.readReg64 .lr
   stack : t.sp = s.sp
   live : t.status = .Running
@@ -21,64 +21,61 @@ structure Scaled {base : Address} (s t : State) : Prop where
   platform : PlatformFrame s t
   outside : ∀ p, ¬(scaleOutput s).Contains p → ¬(Scale.stack s).Contains p → t.mem.cells p = s.mem.cells p
 
+def scaleSteps : Nat :=
+  BlsFp2MulFpStandard.ARM64.enter.length + 1 + BlsFpMul.ARM64.stagedCode.length +
+    BlsFp2MulFpStandard.ARM64.upperArgs.length + 1 + BlsFpMul.ARM64.stagedCode.length +
+    BlsFp2MulFpStandard.ARM64.leave.length
+
+private theorem input_shape (s : State) :
+    Scale.memInput s = (coeffs s.mem (scaleInput s).base).bytes := by
+  simp [BlsFp2MulFpStandard.ARM64.memInput, BlsFp2MulFpStandard.ARM64.lane,
+    BlsFp2MulFpStandard.ARM64.offset, Crypto.HMACSHA256.regionSlice, coeffs, Crypto.BlsFp2Add.Coefficients.bytes]
+
+private theorem value_shape (m : Arm64.Memory) (r : Region) :
+    Scale.values m r = (coeffs m r.base).values := by
+  simp [BlsFp2MulFpStandard.ARM64.values, BlsFp2MulFpStandard.ARM64.lane,
+    BlsFp2MulFpStandard.ARM64.offset, Crypto.HMACSHA256.regionSlice, coeffs,
+    Crypto.BlsFp2Add.Coefficients.values]
+
 set_option maxRecDepth 18000 in
 set_option maxHeartbeats 8000000 in
-theorem scale_serial {base : Address} {s : State} (entry : ScaleEntry (multiplyAt base) s) :
-    ∃ out events, LinkedExecution (imageAt base) s events out ∧ Scaled (base := base) s out ∧
-      Scale.CallRun (multiplyAt base) (scaleView entry).cpu events := by
-  let child := scaleView entry
-  let area := Scale.scopeAt (multiplyAt base) s
-  obtain ⟨events,small,native,wrapped⟩ := BlsFp2MulFp.ARM64.full_run child
-  obtain ⟨out,path,equiv,frame⟩ := restore_linked_path (scope := area) (embed_multiply small) s rfl
-  let reduced := view area out
-  have nativeValue := native.value
-  change (coeffs (BlsFp2MulFp.ARM64.complete child.cpu).mem (Scale.layout s).output).values =
-    BlsFp2MulFp.reference (coeffs child.cpu.mem (Scale.layout s).input).bytes
-      (readWords child.cpu.mem (Scale.layout s).scalar).bytes at nativeValue
-  rw [equiv,show child.cpu = view area s from rfl,view_mem,view_mem,coeffs_view,coeffs_view,words_view] at nativeValue
-  refine ⟨out,events,path,⟨nativeValue,?_,?_,?_,?_,?_,?_⟩,wrapped⟩
-  · rw [← view_pc area out,← equiv,native.returns]
-    rfl
-  · rw [← view_sp area out,← equiv,native.stack]
-    rfl
-  · rw [← view_live area out,← equiv]
-    exact native.live
+theorem scale_serial {base : Address} (c : Scale.Call (multiplyAt base)) :
+    ∃ r : Scale.Routes (Scale.clipped c), ∃ out,
+      LinkedExecution (imageAt base) c.cpu r.observations out ∧ Scaled (base := base) c.cpu out := by
+  obtain ⟨r, serial, out, path, schedule, result, outside, _, _⟩ :=
+    Scale.ambient_result c (quietEnvironment (Scale.scope (multiplyAt base) c.cpu))
+  have native := quiet_serial schedule result.running
+  have eq := linked_unique path native
+  have output := result.ethlib
+  rw [BlsFp2MulFpStandard.ethlib_agreement _ _
+    (by simpa only [BlsFp2MulFpStandard.ARM64.memInput, BlsFpNeg.ofLE_words] using c.canonicalLeft false)
+    (by simpa only [BlsFp2MulFpStandard.ARM64.memInput, BlsFpNeg.ofLE_words] using c.canonicalLeft true)
+    (by simpa only [BlsFp2MulFpStandard.ARM64.scalarInput, BlsFpNeg.ofLE_words] using c.canonicalRight),
+    input_shape, value_shape] at output
+  refine ⟨r,out,embed_multiply native,⟨output,result.ret,result.stack,result.running,?_,?_,?_⟩⟩
   · intro i
-    rw [← view_reg area out,← equiv,native.saved i]
-    rfl
-  · refine platform_of_x18 ?_ ?_ ?_ ?_
-    · rw [← view_reg area out,← equiv]
-      exact native.platform.regs 18#5 (by decide)
-    · exact (congrArg State.vregs equiv).symm.trans native.platform.vectors
-    · exact (congrArg State.fpsr equiv).symm.trans native.platform.fpsr
-    · exact (congrArg State.tpidrEl0 equiv).symm.trans native.platform.threadPointer
-  · exact fun p output scratch => frame p (fun h => h.elim output scratch)
+    have keep : ∀ k : Fin 12, ∃ reg : BitVec 5, savedRegister k.val = .gpr reg ∧
+        Crypto.AES128CTR.ARM64.nativeSaved reg.toNat = true := by decide +kernel
+    obtain ⟨reg, eq, yes⟩ := keep i
+    rw [eq]
+    exact result.preserved.regs reg yes
+  · exact platform_of_x18 (result.preserved.regs 18#5 (by decide))
+      result.preserved.vectors result.preserved.fpsr result.preserved.threadPointer
+  · intro p left right
+    rw [← eq]
+    exact outside p (fun hit => hit.elim right left)
 
-private theorem scale_site_length {base : Address} {site : BlsFp2MulFp.Site} {s : State}
-    {events} (run : BlsFp2MulFp.ARM64.SiteRun base site s events) :
-    events.length = BlsFp2MulFp.ARM64.siteLength site := by
-  obtain ⟨head,tail,first,last,rfl⟩ := run.spec
-  simp only [BlsFp2MulFp.ARM64.siteLength,List.length_append,List.length_singleton,
-    first.event_count,last.event_count]
-
-theorem scale_length {base : Address} {s : State} {events} (run : Scale.CallRun base s events) :
-    events.length = BlsFp2MulFp.ARM64.stepCount := by
-  obtain ⟨body,endObs,core,finish,rfl⟩ := run.spec
-  obtain ⟨h,a,b,head,low,high,rfl⟩ := core.spec
-  simp only [BlsFp2MulFp.ARM64.stepCount,List.length_append,head.event_count,scale_site_length low,
-    scale_site_length high,finish.event_count]
-
-theorem scale_paired {base : Address} {s t : State}
-    (a : ScaleEntry (multiplyAt base) s) (b : ScaleEntry (multiplyAt base) t)
-    (same : Scale.SamePublic s t) :
-    ∃ outA outB events, events.length = BlsFp2MulFp.ARM64.stepCount ∧
-      LinkedExecution (imageAt base) s events outA ∧ Scaled (base := base) s outA ∧
-      LinkedExecution (imageAt base) t events outB ∧ Scaled (base := base) t outB := by
-  obtain ⟨outA,eventsA,runA,rA,childA⟩ := scale_serial a
-  obtain ⟨outB,eventsB,runB,rB,childB⟩ := scale_serial b
-  have shared : Scale.SamePublic (scaleView a).cpu (scaleView b).cpu := ⟨same.pc,same.stack,same.input,same.output,same.scalar,same.link⟩
-  have sameEvents := BlsFp2MulFp.ARM64.public_trace (scaleView a) (scaleView b) shared childA childB
+theorem scale_paired {base : Address} (a b : Scale.Call (multiplyAt base))
+    (same : Crypto.AES128CTR.ARM64.PublicRegisters BlsFp2MulFpStandard.ARM64.publicEntry a.cpu b.cpu) :
+    ∃ outA outB events, events.length = scaleSteps ∧
+      LinkedExecution (imageAt base) a.cpu events outA ∧ Scaled (base := base) a.cpu outA ∧
+      LinkedExecution (imageAt base) b.cpu events outB ∧ Scaled (base := base) b.cpu outB := by
+  obtain ⟨ra,outA,runA,rA⟩ := scale_serial a
+  obtain ⟨rb,outB,runB,rB⟩ := scale_serial b
+  have shared : Crypto.AES128CTR.ARM64.PublicRegisters BlsFp2MulFpStandard.ARM64.publicEntry
+      (Scale.clipped a).cpu (Scale.clipped b).cpu := ⟨same.pc, same.stack, same.values⟩
+  have sameEvents := Scale.paired_trace ra rb shared
   rw [← sameEvents] at runB
-  exact ⟨outA,outB,eventsA,scale_length childA,runA,rA,runB,rB⟩
+  exact ⟨outA,outB,ra.observations,ra.count,runA,rA,runB,rB⟩
 
 end Crypto.BlsPsi2.ARM64

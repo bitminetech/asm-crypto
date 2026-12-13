@@ -5,7 +5,7 @@ namespace Crypto.BlsPsi2.RISCV64
 open Crypto.Baseline
 open Crypto.RISCV64 (Addr CPU Reg)
 open Crypto.AES128CTR.RISCV64 (runDecoded observations observations_append)
-open Crypto.BlsFp2Sqrt.RISCV64 (addImmediate savedSlots writeSaves)
+open Crypto.BlsPsi2.RISCVScalar (addImmediate savedSlots writeSaves)
 open Crypto.HMACSHA256 (regionSlice regionSlice_valid regionSlice_inside)
 open Crypto.ARM64.Imported (caller_outside_delta write64_cells_outside)
 open Crypto.P256.ModAdd.RISCV64 (sized_phase_public sizedPhaseChecked)

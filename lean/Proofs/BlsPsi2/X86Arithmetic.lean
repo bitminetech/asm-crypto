@@ -2,6 +2,8 @@ import Proofs.BlsPsi2.X86Coordinate
 
 namespace Crypto.BlsPsi2.X86_64
 
+local instance featureProfileX86Arithmetic : Crypto.BlsG2Affine.X86_64.FeatureProfile := ⟨false⟩
+
 open X86 Crypto.Baseline
 open Crypto.X86_64 (Event byteView)
 open Crypto.BlsFp6Neg (readFp2 fp2_bytes_agree)
@@ -9,6 +11,26 @@ open Crypto.BlsFp2Add (Coefficients)
 open Crypto.BlsFpNeg (ofLE_words)
 open Crypto.BlsFpNeg.ARM64 (readWords)
 open Crypto.BlsFp2Inverse.X86_64 (limbs_view)
+
+private theorem scale_lane_low (r : Region) :
+    (Crypto.BlsFp2MulFpStandard.X86_64.lane r false).base = r.base := BitVec.add_zero _
+
+private theorem scale_lane_high (r : Region) :
+    (Crypto.BlsFp2MulFpStandard.X86_64.lane r true).base = r.base + 48#64 := rfl
+
+private theorem scale_value_view (s : Cpu) (r : Region) :
+    Crypto.BlsFp2MulFpStandard.X86_64.coefficientValues s r = readCoordinate (byteView s.mem) r.base := by
+  unfold Crypto.BlsFp2MulFpStandard.X86_64.coefficientValues
+  rw [scale_lane_low, scale_lane_high, Crypto.BlsFp2Inverse.X86_64.memory_words,
+    Crypto.BlsFp2Inverse.X86_64.memory_words, limbs_view, limbs_view]
+  rfl
+
+private theorem scale_input_view (s : Cpu) (r : Region) :
+    Crypto.BlsFp2MulFpStandard.X86_64.resultWords s r = (readFp2 (byteView s.mem) r.base).bytes := by
+  unfold Crypto.BlsFp2MulFpStandard.X86_64.resultWords
+  rw [scale_lane_low, scale_lane_high, Crypto.BlsFp2Inverse.X86_64.memory_words,
+    Crypto.BlsFp2Inverse.X86_64.memory_words, limbs_view, limbs_view]
+  rfl
 
 attribute [local irreducible] affineCPU scaleCPU scaledCPU in
 set_option maxRecDepth 14000 in
@@ -39,18 +61,21 @@ theorem scale_value {base : Val} {c : Invocation base} {a : Cpu} {r : AffineResu
     ((Crypto.BlsG2Affine.X86_64.layout (affineCall c).cpu).outputBase+0#64+48#64)).value) = _ at first
   rw [childAddr,BitVec.add_zero,limbs_view,limbs_view,affine_input_original c] at first
   change (readFp2 (byteView a.mem) xAddr).values = _ at first
+  have dstAddr : (Scale.dst ready).base = dst := o.scaleEntry.destination
+  have srcAddr : (Scale.left ready).base = xAddr := o.scaleEntry.source
+  have kAddr : (Scale.right ready).base = scalarAddr := o.scaleEntry.scalar
   have v := o.scaled.value
-  change readCoordinate (byteView (scaledCPU base a).mem) (ready.regs.get .rdi) =
-    Crypto.BlsFp2MulFp.reference (readFp2 (byteView ready.mem) (ready.regs.get .rsi)).bytes
-      (readWords (byteView ready.mem) (ready.regs.get .rdx)).bytes at v
-  rw [o.scaleEntry.destination,o.scaleEntry.source,o.scaleEntry.scalar] at v
-  change readCoordinate _ dst = Crypto.BlsFp2MulFp.reference (readFp2 (byteView ready.mem) xAddr).bytes
-    (readWords (byteView ready.mem) scalarAddr).bytes at v
+  rw [scale_call_cpu, scale_value_view, scale_input_view,
+    Crypto.BlsFp2Inverse.X86_64.memory_words, limbs_view] at v
+  rw [dstAddr, srcAddr, kAddr] at v
   rw [inputEq] at v
-  unfold Crypto.BlsFp2MulFp.reference at v
-  simp only [Coefficients.bytes,ofLE_words,scalarEq] at v
-  unfold scale
-  rw [← first]
+  simp only [Crypto.BlsFp2MulFp.reference, Coefficients.bytes, ofLE_words] at v
+  change readCoordinate (byteView (scaledCPU base a).mem) dst =
+    (Crypto.BlsFpMul.referenceValue (readFp2 (byteView a.mem) xAddr).values.1
+       (readWords (byteView ready.mem) scalarAddr).value,
+     Crypto.BlsFpMul.referenceValue (readFp2 (byteView a.mem) xAddr).values.2
+       (readWords (byteView ready.mem) scalarAddr).value) at v
+  rw [scalarEq, first] at v
   exact v
 
 attribute [local irreducible] scaleCPU scaledCPU selectedCPU negInput in
@@ -82,9 +107,9 @@ private theorem neg_reference (a : Coefficients) (valid : a.canonical) :
         (by simpa only [Crypto.BlsFpNeg.Valid,ofLE_words] using valid.2)).symm)
 
 private theorem neg_read (s : Cpu) (p : Val) :
-    Crypto.BlsFp2Neg.X86_64.readCoefficients s p = readFp2 (byteView s.mem) p := by
-  unfold Crypto.BlsFp2Neg.X86_64.readCoefficients
-  rw [Crypto.BlsFp2Neg.X86_64.mem_layout,Crypto.BlsFp2Neg.X86_64.mem_layout]
+    Crypto.BlsFp2NegStandard.X86_64.readCoefficients s p = readFp2 (byteView s.mem) p := by
+  unfold Crypto.BlsFp2NegStandard.X86_64.readCoefficients
+  rw [Crypto.BlsFp2NegStandard.X86_64.mem_layout,Crypto.BlsFp2NegStandard.X86_64.mem_layout]
   rfl
 
 attribute [local irreducible] affineCPU scaleCPU scaledCPU selectedCPU negInput negOutput in
@@ -98,8 +123,8 @@ theorem negated_value {base : Val} {c : Invocation base} {a : Cpu} {r : AffineRe
   let yAddr := (affineArea (scratch c.cpu).base 1).base
   have v := o.neg.value
   rw [neg_read,neg_read] at v
-  have had : (Crypto.BlsFp2Neg.X86_64.left input).base = yAddr := o.negEntry.src
-  have can : (Crypto.BlsFp2Neg.X86_64.readCoefficients input (Crypto.BlsFp2Neg.X86_64.left input).base).canonical := by
+  have had : (Crypto.BlsFp2NegStandard.X86_64.left input).base = yAddr := o.negEntry.src
+  have can : (Crypto.BlsFp2NegStandard.X86_64.readCoefficients input (Crypto.BlsFp2NegStandard.X86_64.left input).base).canonical := by
     dsimp only [input]
     rw [negInput]
     exact (neg_values r o.scale o.scaled).source

@@ -5,7 +5,7 @@ namespace Crypto.BlsPsi2.X86_64
 
 open X86 Crypto.Baseline
 open Crypto.ChaCha20.X86_64 (execute)
-open Crypto.BlsFp2Neg.X86_64 (lea_reg)
+open Crypto.BlsPsi2.X86Memory (lea_reg)
 open Crypto.X86_64 (Event)
 open Crypto.X86_64.Linked (LinkedReplay)
 
@@ -14,7 +14,7 @@ def clearStart (s : Cpu) := execute zeroArgs s
 
 theorem normal_arguments (s : Cpu) (live : s.ms = none) :
     Arguments s (normalStart s) 14#64 ∧
-      (normalStart s).regs.get .rcx = s.rip+40491#64 ∧
+      (normalStart s).regs.get .rcx = s.rip+40779#64 ∧
       (normalStart s).regs.get .rdx = s.regs.get .rbx+192#64 := by
   simp only [normalStart,normalizeArgs,execute,List.foldl_cons,List.foldl_nil]
   rw [relative_address s .rcx _ live]

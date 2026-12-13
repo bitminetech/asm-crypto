@@ -2,6 +2,8 @@ import Proofs.BlsPsi2.X86ThroughScale
 
 namespace Crypto.BlsPsi2.X86_64
 
+local instance featureProfileX86AfterScale : Crypto.BlsG2Affine.X86_64.FeatureProfile := ⟨false⟩
+
 open X86 Crypto.Baseline
 open Crypto.X86_64 (Event)
 open Crypto.X86_64.FieldReplay (loaded)
@@ -17,25 +19,22 @@ structure ScaleReturned {base : Val} (c : Invocation base) (s : Cpu) : Prop wher
 
 theorem scale_outside {base : Val} {c : Invocation base} {s t : Cpu} {events : List Event}
     (prior : Crypto.BlsG2Affine.X86_64.SerialResult (affineCall c) s)
-    (run : Crypto.BlsFp2MulFp.X86_64.Path (scaleCall prior).cpu (scaleCall prior).authority
-      (scaleCPU base s) events t)
+    (run : ScalePath (scaleCall prior) events t)
     (p : Val) (stack : ¬(scaleFrame c.cpu).Contains p) (out : ¬(temporary (pointArea c.cpu).base).Contains p) :
     t.mem.read p = (scaleCPU base s).mem.read p := by
   have geo := scale_geometry (scale_setup prior).2
-  apply run.keeps_unwritten p
+  apply run.keeps_unwritable p
   intro written
-  have owned : (Crypto.BlsFp2MulFp.X86_64.parameters (scaleCPU base s)).exclusive p := written.2
-  change (Crypto.BlsFp2MulFp.X86_64.outputRegion (scaleCPU base s)).Contains p ∨
-    (Crypto.BlsFp2MulFp.X86_64.stackRegion (scaleCPU base s)).Contains p at owned
-  rw [geo.output,geo.stack] at owned
-  exact owned.elim out stack
+  have owned := (Scale.clipped_scoped (scaleCall prior)).write p written
+  change (Scale.frame (scaleCPU base s)).Contains p ∨ (Scale.dst (scaleCPU base s)).Contains p at owned
+  rw [geo.stack,geo.output] at owned
+  exact owned.elim stack out
 
 set_option maxRecDepth 15000 in
 theorem scale_returned {base : Val} {c : Invocation base} {s t : Cpu} {events : List Event}
     (prior : Crypto.BlsG2Affine.X86_64.SerialResult (affineCall c) s)
-    (run : Crypto.BlsFp2MulFp.X86_64.Path (scaleCall prior).cpu (scaleCall prior).authority
-      (scaleCPU base s) events t)
-    (result : Crypto.BlsFp2MulFp.X86_64.NativeResult (scaleCall prior) t) : ScaleReturned c t := by
+    (run : ScalePath (scaleCall prior) events t)
+    (result : ScaleResult (scaleCall prior) t) : ScaleReturned c t := by
   have e := (scale_setup prior).2
   have sp : t.regs.get .rsp = (scaleCPU base s).regs.get .rsp+8#64 := result.stack
   have returned : t.rip = (scaleCPU base s).mem.readSize .q ((scaleCPU base s).regs.get .rsp) := result.returns

@@ -12,9 +12,9 @@ open Crypto.BlsFp2Mul (read_field_agree coeffs)
 open Crypto.BlsFp6Neg (readFp2 fp2_bytes_agree)
 
 structure ScaleArgs (base : Address) (s e origin : State) : Prop where
-  dest : e.readReg64 .x0 = (pointArea origin).base+192#64
-  source : e.readReg64 .x1 = (scratch origin).base
-  scalar : e.readReg64 .x2 = (scalarArea base).base
+  dest : e.readReg64 .x2 = (pointArea origin).base+192#64
+  source : e.readReg64 .x0 = (scratch origin).base
+  scalar : e.readReg64 .x1 = (scalarArea base).base
   stack : e.sp = origin.sp-288#64
   link : e.readReg64 .lr = base+152#64
   memory : e.mem = s.mem
@@ -30,12 +30,12 @@ theorem scale_arguments {base : Address} {s : State} {c : Invocation base} (done
   have steps := setup_effect .multiply s
   refine ⟨?_,?_,?_,(childStack .multiply s).trans (steps.stack.trans done.stack),?_,
     (childMemory .multiply s).trans steps.memory,?_,?_,?_⟩
-  · rw [show e.readReg64 .x0 = ready.readReg64 .x0 from childReg .multiply s 0#5 (by decide),steps.dst,done.point]
+  · rw [show e.readReg64 .x2 = ready.readReg64 .x2 from childReg .multiply s 2#5 (by decide),show ready.readReg64 .x2 = _ from steps.dst,done.point]
     rfl
-  · rw [show e.readReg64 .x1 = ready.readReg64 .x1 from childReg .multiply s 1#5 (by decide),
-      steps.src,done.stack,scratch_shape]
+  · rw [show e.readReg64 .x0 = ready.readReg64 .x0 from childReg .multiply s 0#5 (by decide),
+      show ready.readReg64 .x0 = _ from steps.src,done.stack,scratch_shape]
     exact BitVec.add_zero _
-  · rw [show e.readReg64 .x2 = ready.readReg64 .x2 from childReg .multiply s 2#5 (by decide),
+  · rw [show e.readReg64 .x1 = ready.readReg64 .x1 from childReg .multiply s 1#5 (by decide),
       steps.scalar rfl,done.pc]
     change base+136#64+BitVec.ofInt 64 (arm64ScalarDelta-136) = base+BitVec.ofInt 64 arm64ScalarDelta
     rw [BitVec.add_assoc]
@@ -72,12 +72,12 @@ theorem after_scale {base : Address} (c : Invocation base) {s out : State}
   let p := (pointArea c.cpu).base
   have a := scale_arguments prior
   have dst : scaleOutput e = temporary p := by
-    change (⟨e.readReg64 .x0,96⟩ : Region) = _
+    change (⟨e.readReg64 .x2,96⟩ : Region) = _
     rw [a.dest]; rfl
   have nested : Scale.stack e = scaleScratch c.cpu := by
-    change (⟨e.sp-128#64,128⟩ : Region) = _
+    change (⟨e.sp-80#64,80⟩ : Region) = _
     rw [a.stack]
-    have shape : scaleScratch c.cpu = ⟨(scaleScratch c.cpu).base,128⟩ := rfl
+    have shape : scaleScratch c.cpu = ⟨(scaleScratch c.cpu).base,80⟩ := rfl
     rw [shape, scale_scratch_base]
   have keep19 : out.readReg64 .x19 = e.readReg64 .x19 := result.saved 2
   have keep20 : out.readReg64 .x20 = e.readReg64 .x20 := result.saved 3
@@ -88,8 +88,8 @@ theorem after_scale {base : Address} (c : Invocation base) {s out : State}
   refine ⟨keep19.trans a.point,prior.platform.trans (a.platform.trans result.platform),keep20.trans (a.mask.trans prior.mask),result.stack.trans a.stack,
     result.returns.trans a.link,result.live,?_,?_,?_,?_⟩
   · have computed := result.value
-    change readCoordinate out.mem (e.readReg64 .x0) =
-      BlsFp2MulFp.reference (coeffs e.mem (e.readReg64 .x1)).bytes (readWords e.mem (e.readReg64 .x2)).bytes at computed
+    change readCoordinate out.mem (e.readReg64 .x2) =
+      BlsFp2MulFp.reference (coeffs e.mem (e.readReg64 .x0)).bytes (readWords e.mem (e.readReg64 .x1)).bytes at computed
     rw [a.dest,a.source,a.scalar,a.memory] at computed
     have constant : (readWords s.mem (scalarArea base).base).value = scalar := by
       have words := read_field_agree (scalarArea base).base c.scalarValid (fun q inside =>
@@ -110,18 +110,18 @@ theorem after_scale {base : Address} (c : Invocation base) {s out : State}
     have agree := fp2_bytes_agree out.mem s.mem yBounds (fun q h => unchanged q
       (fun hit => c.stackPoint q ⟨scratch_inside c (yHeld q h),coordinate_inside c.pointValid 2 q hit⟩)
       (fun hit => Crypto.HMACSHA256.regionSlices_disjoint _ _ _ _ _ (frame_valid c)
-        (by change 1424+128 ≤ 1552; decide) (by change 1552+192 ≤ 1840; decide) q ⟨hit,yHeld q h⟩))
+        (by change 1472+80 ≤ 1552; decide) (by change 1552+192 ≤ 1840; decide) q ⟨hit,yHeld q h⟩))
     exact (congrArg BlsFp2Add.Coefficients.values agree).trans (congrArg Prod.snd prior.xy)
   · intro q outer out
     exact (unchanged q out (fun h => outer (scale_scratch_inside c h))).trans (prior.untouched q outer)
   · intro q h
     have apart : (scaleScratch c.cpu).Disjoint (saved c.cpu) :=
       Crypto.HMACSHA256.regionSlices_disjoint _ _ _ _ _ (frame_valid c)
-        (by change 1424+128 ≤ 1744; decide) (by change 1744+96 ≤ 1840; decide)
+        (by change 1472+80 ≤ 1744; decide) (by change 1744+96 ≤ 1840; decide)
     exact (unchanged q (fun hit => c.stackPoint q ⟨saved_inside c h,coordinate_inside c.pointValid 2 q hit⟩)
       (fun hit => apart q ⟨hit,h⟩)).trans (prior.savedFrame q h)
 
-def scaleBound : Nat := affineBound + 4 + BlsFp2MulFp.ARM64.stepCount
+def scaleBound : Nat := affineBound + 4 + scaleSteps
 
 theorem through_scale {base : Address} (c d : Invocation base) (same : SamePublic c.cpu d.cpu) :
     ∃ left right events, events.length ≤ scaleBound ∧
@@ -135,12 +135,24 @@ theorem through_scale {base : Address} (c d : Invocation base) (same : SamePubli
   have a := scale_arguments affineL
   have b := scale_arguments affineR
   have sameStack : s.sp = t.sp := by rw [affineL.stack,affineR.stack,same.sp]
-  have sameCall : Scale.SamePublic (scaleEntry s) (scaleEntry t) := by
-    refine ⟨cL.pc.trans cR.pc.symm,?_,?_,?_,a.scalar.trans b.scalar.symm,a.link.trans b.link.symm⟩
+  have sameCall : Crypto.AES128CTR.ARM64.PublicRegisters BlsFp2MulFpStandard.ARM64.publicEntry
+      cL.val.cpu cR.val.cpu := by
+    rw [cL.property, cR.property]
+    refine ⟨(entered_pc .multiply affineL.pc).trans (entered_pc .multiply affineR.pc).symm,?_,?_⟩
     · rw [a.stack,b.stack,same.sp]
-    · rw [a.source,b.source,scratch_shape,scratch_shape,same.sp]
-    · rw [a.dest,b.dest]; exact congrArg (·+192#64) same.point
-  obtain ⟨left,right,events,duration,rL,oL,rR,oR⟩ := scale_paired cL cR sameCall
+    · intro reg held
+      simp only [BlsFp2MulFpStandard.ARM64.publicEntry, List.mem_cons, List.not_mem_nil, or_false] at held
+      rcases held with rfl | rfl | rfl | rfl
+      · change (scaleEntry s).readReg64 .x0 = (scaleEntry t).readReg64 .x0
+        rw [a.source,b.source,scratch_shape,scratch_shape,same.sp]
+      · exact a.scalar.trans b.scalar.symm
+      · change (scaleEntry s).readReg64 .x2 = (scaleEntry t).readReg64 .x2
+        rw [a.dest,b.dest]
+        exact congrArg (·+192#64) same.point
+      · exact a.link.trans b.link.symm
+  obtain ⟨left,right,events,duration,rL,oL,rR,oR⟩ := scale_paired cL.val cR.val sameCall
+  rw [cL.property] at rL oL
+  rw [cR.property] at rR oR
   rw [← sameStack] at setupR
   have stepLen : (callEvents .multiply base s.sp).length = 4 := rfl
   have bound : (prefixEvents ++ (callEvents .multiply base s.sp ++ events)).length ≤ scaleBound := by

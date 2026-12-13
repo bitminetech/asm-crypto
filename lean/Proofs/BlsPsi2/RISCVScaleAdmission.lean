@@ -9,79 +9,75 @@ open Crypto.BlsFpPow.RISCV64 (ReadSame)
 open Crypto.BlsFpSub.RISCV64 (readLimbs)
 open Crypto.BlsFpNeg (Words modulusWords)
 
-private theorem scale_limb_read (s : CPU) (p : Addr) :
-    readLimbs (scaleView s).mem p = readLimbs s.mem p := by
-  change readLimbs (restrictMem (scaleScope s) s.mem) p = _
-  simp [readLimbs,restricted_read64]
-
-private theorem source_narrow (s : CPU) (p : Addr) :
-    Crypto.BlsFp2MulFp.RISCV64.inputCoefficients (scaleView s).mem p =
-      Crypto.BlsFp2MulFp.RISCV64.inputCoefficients s.mem p := by
-  unfold Crypto.BlsFp2MulFp.RISCV64.inputCoefficients
-  rw [scale_limb_read,scale_limb_read]
-
 set_option maxRecDepth 14000 in
 set_option maxHeartbeats 4000000 in
-noncomputable def scale_invocation {base : Addr} {c : Invocation base} {s t : CPU} (e : ScaleEntry c s t)
-    (canonical : (Crypto.BlsFp2MulFp.RISCV64.inputCoefficients t.mem (scratch c.cpu).base).canonical) :
-    Crypto.BlsFp2MulFp.RISCV64.Invocation (Child.scale.base base) := by
-  let geo := scale_geometry e
-  let win := scale_windows c
-  have pool : ReadSame t.mem c.cpu.mem (scalePool base c.cpu) :=
+def scale_invocation {base : Addr} {c : Invocation base} {s t : CPU} (e : ScaleEntry c s t)
+    (canonical : (Crypto.BlsFp6Neg.readFp2 t.mem (scratch c.cpu).base).canonical) :
+    Crypto.BlsFp2MulFpStandard.RISCV64.Resources (Child.scale.base base) := by
+  let g := scale_geometry e
+  let w := scale_windows c
+  have table : ReadSame t.mem c.cpu.mem (scalePool base c.cpu) :=
     fun p hp => e.ctx.constant p (.inr (.inr (.inl hp)))
   have literal : ReadSame t.mem c.cpu.mem (scalarArea base) :=
     fun p hp => e.ctx.constant p (.inl hp)
-  have srcBase : (Crypto.BlsFp2MulFp.RISCV64.input (scaleView t)).base = (scratch c.cpu).base := by
-    exact congrArg Region.base geo.src |>.trans (BitVec.add_zero _)
-  have stackCode (i : Crypto.BlsFp2MulFp.RISCV64.Image) :
-      (scaleFrame c.cpu).Disjoint ((Image.scale i).extent c.cpu base) := fun p h =>
-    c.separated p (.inr (scale_frame_inside c p h.1)) (.inl ⟨.scale i,h.2⟩)
-  have resultCode (i : Crypto.BlsFp2MulFp.RISCV64.Image) :
-      (temporary (pointArea c.cpu).base).Disjoint ((Image.scale i).extent c.cpu base) := fun p h =>
-    c.separated p (.inl (win.resultInside p h.1)) (.inl ⟨.scale i,h.2⟩)
+  have src : (Crypto.BlsFp2MulFpStandard.RISCV64.left t).base = (scratch c.cpu).base :=
+    (congrArg Region.base g.src).trans (BitVec.add_zero _)
+  have stackNoWrap : 112 ≤ (t.reg 2#5).toNat := by
+    change 112 ≤ (t.reg 2).toNat
+    rw [e.stack]
+    have enough := c.stackAvailable
+    change 1952 ≤ (c.cpu.reg 2).toNat at enough
+    have stack := Crypto.HMACSHA256.frame_base_end (c.cpu.reg 2) 304 (by omega)
+    change (c.cpu.reg 2 - 304#64).toNat + 304 = _ at stack
+    omega
   refine {
-    cpu := scaleView t, pc := e.pc, placed := scale_narrow_code e, grants := scale_grants e,
-    authority := scale_scope_same t ▸ restricted_scope (scaleScope t) t.mem,
-    codeValid := fun i => (scale_code_region e i).symm ▸ (e.ctx.mapped.sail (.scale i)).window.noWrap,
-    constantValid := geo.pool.symm ▸ c.scalePoolWindow.extent,
-    scalarValid := geo.scalar.symm ▸ c.scalarInput.extent,
-    inputValid := geo.src.symm ▸ win.sourceValid, resultValid := geo.dst.symm ▸ win.resultValid,
-    stackValid := geo.stack.symm ▸ scale_frame_valid c,
-    stackSepCode := fun i => by rw [geo.stack,scale_code_region e i]; exact stackCode i,
-    stackSepPool := ?_, stackSepScalar := ?_, stackSepInput := ?_, stackSepResult := ?_,
-    resultSepScalar := ?_, resultSepCode := fun i => by rw [geo.dst,scale_code_region e i]; exact resultCode i,
-    resultSepPool := ?_, inputAlias := .inr (by rw [geo.dst,geo.src]; exact scale_result_source c),
-    scalarCanonical := ?_, inputCanonical := by rw [srcBase,source_narrow]; exact canonical,
-    alignedStack := geo.alignedSP, alignedReturn := geo.alignedLink,
-    alignedResult := geo.dst.symm ▸ win.resultAligned, alignedScalar := geo.scalar.symm ▸ c.scalarInput.aligned,
-    alignedInput := geo.src.symm ▸ win.sourceAligned, modulusValue := ?_, negInverseValue := ?_
+    cpu := t, pc := e.pc, placed := scale_placed e,
+    codeExtent := fun i => (scale_code_region e i).symm ▸ (e.ctx.mapped.sail (.scale i)).window.noWrap,
+    alignedSP := g.alignedSP, stackNoWrap := stackNoWrap, linkAligned := g.alignedLink,
+    alignedLeft := g.src.symm ▸ w.sourceAligned, alignedRight := g.scalar.symm ▸ c.scalarInput.aligned,
+    alignedOut := g.dst.symm ▸ w.resultAligned, alignedTable := g.pool.symm ▸ c.scalePoolWindow.aligned,
+    leftReadable := g.src.symm ▸ ⟨w.sourceValid, fun p hp =>
+      e.ctx.canRead p (c.readStack p (scratch_inside c p (w.sourceInside p hp)))⟩,
+    rightReadable := g.scalar.symm ▸ ⟨c.scalarInput.extent, fun p hp =>
+      e.ctx.canRead p (c.readConstants p (.inl hp))⟩,
+    tableReadable := g.pool.symm ▸ ⟨c.scalePoolWindow.extent, fun p hp =>
+      e.ctx.canRead p (c.readConstants p (.inr (.inr (.inl hp))))⟩,
+    stackReadable := g.stack.symm ▸ ⟨scale_frame_valid c, fun p hp =>
+      e.ctx.canRead p (c.readStack p (scale_frame_inside c p hp))⟩,
+    outExtent := g.dst.symm ▸ w.resultValid,
+    writeStack := fun p hp => e.ctx.canWrite p (c.writeStack p (scale_frame_inside c p (g.stack ▸ hp))),
+    writeOut := fun p hp => e.ctx.canWrite p (c.writePoint p (w.resultInside p (g.dst ▸ hp))),
+    outSepLeft := by rw [g.dst, g.src]; exact scale_result_source c,
+    outSepRight := fun p h => c.separated p (.inl (w.resultInside p (g.dst ▸ h.1))) (.inr (.inl (g.scalar ▸ h.2))),
+    outSepCode := fun i p h => c.separated p (.inl (w.resultInside p (g.dst ▸ h.1)))
+      (.inl ⟨.scale i, scale_code_region e i ▸ h.2⟩),
+    outSepTable := fun p h => c.separated p (.inl (w.resultInside p (g.dst ▸ h.1)))
+      (.inr (.inr (.inr (.inl (g.pool ▸ h.2))))),
+    stackSepLeft := fun p h => scale_frame_scratch c p ⟨g.stack ▸ h.1,w.sourceInside p (g.src ▸ h.2)⟩,
+    stackSepRight := fun p h => c.separated p (.inr (scale_frame_inside c p (g.stack ▸ h.1))) (.inr (.inl (g.scalar ▸ h.2))),
+    stackSepCode := fun i p h => c.separated p (.inr (scale_frame_inside c p (g.stack ▸ h.1)))
+      (.inl ⟨.scale i, scale_code_region e i ▸ h.2⟩),
+    stackSepTable := fun p h => c.separated p (.inr (scale_frame_inside c p (g.stack ▸ h.1)))
+      (.inr (.inr (.inr (.inl (g.pool ▸ h.2))))),
+    stackSepOut := fun p h => c.pointStack p ⟨w.resultInside p (g.dst ▸ h.2),scale_frame_inside c p (g.stack ▸ h.1)⟩,
+    poolMatches := ?_, leftCanonical := ?_, inverseMatches := ?_, rightCanonical := ?_
   }
-  · rw [geo.stack,geo.pool]
-    exact fun p h => c.separated p (.inr (scale_frame_inside c p h.1)) (.inr (.inr (.inr (.inl h.2))))
-  · rw [geo.stack,geo.scalar]
-    exact fun p h => c.separated p (.inr (scale_frame_inside c p h.1)) (.inr (.inl h.2))
-  · rw [geo.stack,geo.src]
-    exact fun p h => scale_frame_scratch c p ⟨h.1,win.sourceInside p h.2⟩
-  · rw [geo.stack,geo.dst]
-    exact fun p h => c.pointStack p ⟨win.resultInside p h.2,scale_frame_inside c p h.1⟩
-  · rw [geo.dst,geo.scalar]
-    exact fun p h => c.separated p (.inl (win.resultInside p h.1)) (.inr (.inl h.2))
-  · rw [geo.dst,geo.pool]
-    exact fun p h => c.separated p (.inl (win.resultInside p h.1)) (.inr (.inr (.inr (.inl h.2))))
-  · rw [geo.scalar,scale_limb_read]
-    have equal : readLimbs t.mem (scalarArea base).base = readLimbs c.cpu.mem (scalarArea base).base :=
-      literal.limbs c.scalarInput.extent (by change 48 ≤ 48; decide)
-    rw [equal]
-    change (Crypto.BlsFpMul.RISCV64.readLimbs c.cpu.mem (scalarArea base).base).value < _
-    rw [c.scalarValue]
+  · rw [g.pool]
+    exact (table.limbs c.scalePoolWindow.extent (by change 48 ≤ 56; decide)).trans c.scaleModulus
+  · intro hi
+    rcases canonical with ⟨lo, up⟩
+    cases hi
+    · change (readLimbs t.mem ((Crypto.BlsFp2MulFpStandard.RISCV64.left t).base + 0#64)).value < _
+      rw [src, BitVec.add_zero]
+      exact lo
+    · change (readLimbs t.mem ((Crypto.BlsFp2MulFpStandard.RISCV64.left t).base + 48#64)).value < _
+      rw [src]
+      exact up
+  · rw [g.pool]
+    exact (table.word c.scalePoolWindow.extent 48 (by change 56 ≤ 56; decide)).trans c.scaleInverse
+  · rw [g.scalar]
+    change (Crypto.BlsFpMul.RISCV64.readLimbs t.mem (scalarArea base).base).value < _
+    rw [literal.limbs c.scalarInput.extent (by change 48 ≤ 48; decide), c.scalarValue]
     decide +kernel
-  · rw [geo.pool,scale_limb_read]
-    have equal : readLimbs t.mem (scalePool base c.cpu).base = readLimbs c.cpu.mem (scalePool base c.cpu).base :=
-      pool.limbs c.scalePoolWindow.extent (by change 48 ≤ 56; decide)
-    exact equal.trans c.scaleModulus
-  · rw [geo.pool]
-    change (restrictMem (scaleScope t) t.mem).read64 ((scalePool base c.cpu).base+48#64) = _
-    rw [restricted_read64]
-    exact (pool.word c.scalePoolWindow.extent 48 (by change 56 ≤ 56; decide)).trans c.scaleInverse
 
 end Crypto.BlsPsi2.RISCV64

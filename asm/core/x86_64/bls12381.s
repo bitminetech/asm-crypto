@@ -2074,7 +2074,7 @@ LOCAL_FUNCTION crypto_bls_psi2
     mov     %rbx, %rdi
     P2_SELECT
 
-    C2      crypto_bls_fp2_neg_legacy, %rbx, 192, %rsp, P2_XY + 96
+    C2      crypto_bls_fp2_neg, %rsp, P2_XY + 96, %rbx, 192
     lea     96(%rbx), %rdi
     P2_SELECT
 

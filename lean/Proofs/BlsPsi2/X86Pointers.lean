@@ -4,7 +4,7 @@ namespace Crypto.BlsPsi2.X86_64
 
 open X86
 open Crypto.ChaCha20.X86_64 (execute)
-open Crypto.BlsFp2Neg.X86_64 (lea_reg)
+open Crypto.BlsPsi2.X86Memory (lea_reg)
 open Crypto.BlsFpMul.X86_64 (mov)
 open Crypto.HMACSHA256.X86_64 (move_reg)
 
@@ -22,13 +22,13 @@ private theorem twelve (s : Cpu) (live : s.ms = none) :
 set_option maxRecDepth 14000 in
 theorem scale_arguments (s : Cpu) (live : s.ms = none) :
     let t := execute scaleArgs s
-    Arguments s t 18#64 ∧ t.regs.get .rdi = s.regs.get .rbx+192#64 ∧
-      t.regs.get .rsi = s.regs.get .rsp ∧ t.regs.get .rdx = s.rip+41566#64 := by
+    Arguments s t 18#64 ∧ t.regs.get .rdx = s.regs.get .rbx+192#64 ∧
+      t.regs.get .rdi = s.regs.get .rsp ∧ t.regs.get .rsi = s.rip+41854#64 := by
   dsimp only
   simp only [scaleArgs,execute,List.foldl_cons,List.foldl_nil]
-  rw [show step (moveAddress .rdi .rbx 192 7) s = _ from lea_reg s .rdi .rbx 192 7 live]
-  rw [show step (moveAddress .rsi .rsp 0 4) _ = _ from lea_reg _ .rsi .rsp 0 4 (by exact live)]
-  rw [relative_address _ .rdx _ (by exact live)]
+  rw [show step (moveAddress .rdi .rsp 0 4) s = _ from lea_reg s .rdi .rsp 0 4 live]
+  rw [relative_address _ .rsi _ (by exact live)]
+  rw [show step (moveAddress .rdx .rbx 192 7) _ = _ from lea_reg _ .rdx .rbx 192 7 (by exact live)]
   constructor
   · constructor <;>
       simp (config := {decide := true}) only [Regs.get_set_same,Regs.get_set_ne,BitVec.add_assoc] <;>

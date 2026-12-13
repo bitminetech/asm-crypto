@@ -9,30 +9,6 @@ open Crypto.BlsFp2Inverse.RISCV64 (range_read range_write)
 open Crypto.HMACSHA256 (regionSlice_valid regionSlice_inside frame_base_end)
 open Crypto.ARM64.Imported (caller_region_contains_offset)
 
-theorem narrow_read_window {r : Region} {m : Crypto.RISCV64.Memory} {borrow : BorrowScope} (valid : r.Valid)
-    (inside : ∀ p, r.Contains p → borrow.protected p)
-    (read : Crypto.BlsFp2MulFp.RISCV64.ReadWindow r m) :
-    Crypto.BlsFp2MulFp.RISCV64.ReadWindow r (restrictMem borrow m) := by
-  intro off alignment fits
-  have held (i : Nat) (hi : i < 8) : borrow.protected (r.base+BitVec.ofNat 64 off+BitVec.ofNat 64 i) := by
-    rw [BitVec.add_assoc,← BitVec.ofNat_add]
-    exact inside _ (caller_region_contains_offset _ valid _ (by omega))
-  simp only [Access.permitted,Width.bytes]
-  rw [restricted_read held]
-  exact read off alignment fits
-
-theorem narrow_write_window {r : Region} {m : Crypto.RISCV64.Memory} {borrow : BorrowScope} (valid : r.Valid)
-    (inside : ∀ p, r.Contains p → borrow.exclusive p)
-    (write : Crypto.BlsFp2MulFp.RISCV64.WriteWindow r m) :
-    Crypto.BlsFp2MulFp.RISCV64.WriteWindow r (restrictMem borrow m) := by
-  intro off alignment fits
-  have held (i : Nat) (hi : i < 8) : borrow.exclusive (r.base+BitVec.ofNat 64 off+BitVec.ofNat 64 i) := by
-    rw [BitVec.add_assoc,← BitVec.ofNat_add]
-    exact inside _ (caller_region_contains_offset _ valid _ (by omega))
-  simp only [Access.permitted,Width.bytes]
-  rw [restricted_write held]
-  exact write off alignment fits
-
 structure ScaleWindows {base : Addr} (c : Invocation base) : Prop where
   resultValid : (temporary (pointArea c.cpu).base).Valid
   sourceValid : (affineArea (scratch c.cpu).base 0).Valid
@@ -59,9 +35,9 @@ theorem scale_windows {base : Addr} (c : Invocation base) : ScaleWindows c := by
     exact xy.aligned
   · have endFrame := frame_base_end (c.cpu.reg 2) 1952 c.stackAvailable
     have old := c.stackAligned
-    change ((c.cpu.reg 2 - 1952#64) + 1456#64).toNat % 8 = 0
+    change ((c.cpu.reg 2 - 1952#64) + 1536#64).toNat % 8 = 0
     rw [BitVec.toNat_add,Nat.mod_mod_of_dvd _ (by decide : 8 ∣ 2^64)]
-    change ((c.cpu.reg 2 - 1952#64).toNat + 1456) % 8 = 0
+    change ((c.cpu.reg 2 - 1952#64).toNat + 1536) % 8 = 0
     change (c.cpu.reg 2 - 1952#64).toNat + 1952 = (c.cpu.reg 2).toNat at endFrame
     omega
   · intro p h

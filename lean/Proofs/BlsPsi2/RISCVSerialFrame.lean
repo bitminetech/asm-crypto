@@ -58,7 +58,7 @@ theorem outer_words {base : Addr} {c : Invocation base} {affine scaled : CPU}
   have outsideTemp : ¬(temporary (pointArea c.cpu).base).Contains p :=
     fun hp => outsidePoint (coordinate_inside c.point.extent 2 p hp)
   have outsideScale : ¬(scaleFrame c.cpu).Contains p :=
-    fun hp => regionSlices_disjoint _ 1456 192 1840 104 (frame_valid c)
+    fun hp => regionSlices_disjoint _ 1536 112 1840 104 (frame_valid c)
       (by decide) (by change 1840+104 ≤ 1952; decide) p ⟨hp,h⟩
   have outsideNeg : ¬(negFrame c.cpu).Contains p :=
     fun hp => regionSlices_disjoint _ 1536 112 1840 104 (frame_valid c)

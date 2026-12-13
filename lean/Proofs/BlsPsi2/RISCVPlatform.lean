@@ -31,7 +31,7 @@ private theorem wrapper_static :
     ∀ i : Fin (byteLength riscvInstructions + 1), (decodeAt riscvInstructions i.val).all
       (fun op => decide (op.registerTarget ≠ some 3 ∧ op.registerTarget ≠ some 4)) = true := by decide +kernel
 
-private theorem neg_static (i : Crypto.BlsFp2Neg.RISCV64.Image) :
+private theorem neg_static (i : Crypto.BlsFp2NegStandard.RISCV64.Image) :
     ∀ off : Fin (byteLength i.bytes + 1), (decodeAt i.bytes off.val).all
       (fun op => decide (op.registerTarget ≠ some 3 ∧ op.registerTarget ≠ some 4)) = true := by
   cases i <;> decide +kernel
@@ -56,9 +56,9 @@ theorem wrapper_platform {base : Addr} {c : Invocation base} {s t : CPU} {events
   replay_platform .wrapper walk ctx wrapper_static r which
 
 theorem neg_platform {base : Addr} {c : Invocation base} {initial s t : CPU} {events}
-    (e : NegEntry c initial s) (walk : Crypto.BlsFp2Neg.RISCV64.Path s s events t) (r : Reg) (which : r = 3 ∨ r = 4) :
+    (e : NegEntry c initial s) (walk : Crypto.BlsFp2NegStandard.RISCV64.Path s s events t) (r : Reg) (which : r = 3 ∨ r = 4) :
     t.reg r = s.reg r := by
-  suffices h : ∀ {cur out} {tr}, Crypto.BlsFp2Neg.RISCV64.Path s cur tr out → Context c cur → out.reg r = cur.reg r from
+  suffices h : ∀ {cur out} {tr}, Crypto.BlsFp2NegStandard.RISCV64.Path s cur tr out → Context c cur → out.reg r = cur.reg r from
     h walk e.ctx
   intro cur out tr path ctx
   induction path with

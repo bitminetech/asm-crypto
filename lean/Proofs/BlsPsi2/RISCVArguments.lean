@@ -4,7 +4,7 @@ namespace Crypto.BlsPsi2.RISCV64
 
 open Crypto.RISCV64 (Addr CPU reg_put reg_advance pc_put pc_advance memory_put memory_advance)
 open Crypto.AES128CTR.RISCV64 (Op runDecoded DataGrants)
-open Crypto.BlsFp2Sqrt.RISCV64 (step_addi)
+open Crypto.BlsPsi2.RISCVScalar (step_addi)
 open Crypto.P256.ModAdd.RISCV64 (SizedWindows sizedPhaseChecked sized_phase_grants)
 open Crypto.P256.ModAdd.RISCV64.Linked (checkFragment Replay Loaded fragment_replay)
 open Crypto.Poly1305.RISCV64 (CodeGrants)
@@ -30,8 +30,8 @@ theorem affine_arguments (s : CPU) :
 set_option maxRecDepth 14000 in
 theorem scale_arguments (s : CPU) :
     let t := runDecoded scaleArgs s
-    ArgumentFacts s t 14#64 ∧ t.reg 10 = s.reg 9+192#64 ∧ t.reg 11 = s.reg 2 ∧
-      t.reg 12 = s.pc+27738#64 := by
+    ArgumentFacts s t 14#64 ∧ t.reg 12 = s.reg 9+192#64 ∧ t.reg 10 = s.reg 2 ∧
+      t.reg 11 = s.pc+27770#64 := by
   dsimp only
   constructor
   · constructor <;> simp (config := {decide := true}) only [scaleArgs,runDecoded,List.foldl_cons,List.foldl_nil,
@@ -45,7 +45,7 @@ theorem scale_arguments (s : CPU) :
 set_option maxRecDepth 14000 in
 theorem neg_arguments (s : CPU) :
     let t := runDecoded negArgs s
-    ArgumentFacts s t 6#64 ∧ t.reg 10 = s.reg 9+192#64 ∧ t.reg 11 = s.reg 2+96#64 := by
+    ArgumentFacts s t 6#64 ∧ t.reg 11 = s.reg 9+192#64 ∧ t.reg 10 = s.reg 2+96#64 := by
   dsimp only
   constructor
   · constructor <;> simp (config := {decide := true}) only [negArgs,runDecoded,List.foldl_cons,List.foldl_nil,

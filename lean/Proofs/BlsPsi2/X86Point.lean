@@ -3,6 +3,8 @@ import Proofs.BlsPsi2.X86NormalizedValue
 
 namespace Crypto.BlsPsi2.X86_64
 
+local instance featureProfileX86Point : Crypto.BlsG2Affine.X86_64.FeatureProfile := ⟨false⟩
+
 open X86 Crypto.Baseline
 open Crypto.X86_64 (Event byteView)
 open Crypto.BlsFp6MulV (representative)

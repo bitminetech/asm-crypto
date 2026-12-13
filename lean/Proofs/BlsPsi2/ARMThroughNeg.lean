@@ -28,8 +28,8 @@ theorem y_scratch_inside {base : Address} (c : Invocation base) {p : Address} :
   Crypto.HMACSHA256.regionSlice_inside _ _ _ (scratch_valid c) (by change 96+96 ≤ 192; decide) p
 
 structure NegArgs (base : Address) (s e origin : State) : Prop where
-  dest : e.readReg64 .x0 = (pointAddr origin)+192#64
-  source : e.readReg64 .x1 = (yScratch origin).base
+  dest : e.readReg64 .x1 = (pointAddr origin)+192#64
+  source : e.readReg64 .x0 = (yScratch origin).base
   stack : e.sp = origin.sp-288#64
   link : e.readReg64 .lr = base+220#64
   memory : e.mem = s.mem
@@ -45,10 +45,10 @@ theorem neg_arguments {base : Address} {s : State} {c : Invocation base} (done :
   have steps := setup_effect .negate s
   refine ⟨?_,?_,(childStack .negate s).trans (steps.stack.trans done.stack),?_,
     (childMemory .negate s).trans steps.memory,?_,?_,?_⟩
-  · rw [show e.readReg64 .x0 = ready.readReg64 .x0 from childReg .negate s 0#5 (by decide),steps.dst,done.point]
+  · rw [show e.readReg64 .x1 = ready.readReg64 .x1 from childReg .negate s 1#5 (by decide),show ready.readReg64 .x1 = _ from steps.dst,done.point]
     rfl
-  · rw [show e.readReg64 .x1 = ready.readReg64 .x1 from childReg .negate s 1#5 (by decide),
-      steps.src,done.stack,yScratch,scratch_shape]
+  · rw [show e.readReg64 .x0 = ready.readReg64 .x0 from childReg .negate s 0#5 (by decide),
+      show ready.readReg64 .x0 = _ from steps.src,done.stack,yScratch,scratch_shape]
     rfl
   · rw [show e.readReg64 .lr = ready.pc+4#64 from childLink .negate s,call_site .negate done.pc,BitVec.add_assoc]
     rfl
@@ -60,13 +60,13 @@ theorem neg_arguments {base : Address} {s : State} {c : Invocation base} (done :
 
 theorem neg_input_area {base : Address} {s : State} (c : Invocation base) (done : ThroughX c s) :
     negInput (negEntry s) = yScratch c.cpu := by
-  change (⟨(negEntry s).readReg64 .x1,96⟩ : Region) = _
+  change (⟨(negEntry s).readReg64 .x0,96⟩ : Region) = _
   rw [(neg_arguments done).source]
   rfl
 
 theorem neg_output_area {base : Address} {s : State} (c : Invocation base) (done : ThroughX c s) :
     negOutput (negEntry s) = temporary (pointAddr c.cpu) := by
-  change (⟨(negEntry s).readReg64 .x0,96⟩ : Region) = _
+  change (⟨(negEntry s).readReg64 .x1,96⟩ : Region) = _
   rw [(neg_arguments done).dest]
   rfl
 
@@ -105,7 +105,7 @@ theorem neg_admitted {base : Address} {s : State} {events} (c : Invocation base)
       done.frame p (fun stack => c.noConstantWrite p (.inr stack) (readPool h))
         (fun point => c.noConstantWrite p (.inl point) (readPool h)))]
     exact c.negPool
-  · change BlsFp6Mul.reduced (readCoordinate entry.mem (entry.readReg64 .x1))
+  · change BlsFp6Mul.reduced (readCoordinate entry.mem (entry.readReg64 .x0))
     rw [a.memory,a.source]
     change BlsFp6Mul.reduced (readCoordinate s.mem ((scratch c.cpu).base+96#64))
     rw [done.y]
@@ -157,8 +157,8 @@ theorem after_neg {base : Address} {s t : State} (c : Invocation base) (prior : 
       result.saved.vectors result.saved.fpsr result.saved.threadPointer)),
     (result.saved.regs 20#5 (by decide)).trans (a.mask.trans prior.mask),result.stack.trans a.stack,
     result.live,(coordinate 0 (by decide)).trans prior.x,?_,(coordinate 1 (by decide)).trans prior.oldY,?_,?_⟩
-  · have value := Crypto.BlsG2Neg.ARM64.read_written_coordinate entry.mem (entry.readReg64 .x0)
-      (BlsFp2Neg.negateCoefficients (BlsFp2Neg.ARM64.readCoefficients entry.mem (entry.readReg64 .x1)))
+  · have value := Crypto.BlsG2Neg.ARM64.read_written_coordinate entry.mem (entry.readReg64 .x1)
+      (BlsFp2Neg.negateCoefficients (BlsFp2NegStandard.ARM64.readCoefficients entry.mem (entry.readReg64 .x0)))
     have got := (congrArg BlsFp2Add.Coefficients.values value).trans (coefficient_neg_value _ ready.canonical)
     rw [← result.memory,a.dest,a.memory,a.source] at got
     change readCoordinate t.mem _ = negate (readCoordinate s.mem ((scratch c.cpu).base+96#64)) at got
@@ -169,7 +169,7 @@ theorem after_neg {base : Address} {s t : State} (c : Invocation base) (prior : 
     exact (untouched p (fun z => c.stackPoint p ⟨saved_inside c h,coordinate_inside c.pointValid 2 p z⟩)).trans
       (prior.savedFrame p h)
 
-def negBound : Nat := xBound + 62
+def negBound : Nat := xBound + 63
 
 theorem through_neg {base : Address} (c d : Invocation base) (same : SamePublic c.cpu d.cpu) :
     ∃ left right events, events.length ≤ negBound ∧
@@ -190,10 +190,10 @@ theorem through_neg {base : Address} (c d : Invocation base) (same : SamePublic 
       simp [publicArgs] at held
       rcases held with rfl | rfl | rfl
       · change (negEntry s).readReg64 .x0 = (negEntry t).readReg64 .x0
+        rw [a.source,b.source,yScratch,yScratch,scratch_shape,scratch_shape,same.sp]
+      · change (negEntry s).readReg64 .x1 = (negEntry t).readReg64 .x1
         rw [a.dest,b.dest]
         exact congrArg (·+192#64) same.point
-      · change (negEntry s).readReg64 .x1 = (negEntry t).readReg64 .x1
-        rw [a.source,b.source,yScratch,yScratch,scratch_shape,scratch_shape,same.sp]
       · exact a.link.trans b.link.symm
   obtain ⟨events,length,rL,eL,rR,eR⟩ := neg_paired readyL readyR sameCalls
   rw [← sameStack] at callR

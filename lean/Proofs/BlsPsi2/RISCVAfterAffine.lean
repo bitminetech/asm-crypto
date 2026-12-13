@@ -15,7 +15,7 @@ private theorem inverse_perm {base : Addr} {c : Crypto.BlsFp2Inverse.RISCV64.Inv
   induction path with
   | empty => rfl
   | segment _ _ run => exact Crypto.BlsFp2Inverse.RISCV64.segment_permissions run p
-  | inverse _ _ run => exact Crypto.BlsFpInverse.RISCV64.native_permissions run p
+  | inverse _ _ run => exact Crypto.BlsFpInverse.RISCV64.Standard.native_permissions run p
   | append _ _ first last => exact last.trans first
 
 private theorem affine_perm {base : Addr} {c : Crypto.BlsG2Affine.RISCV64.Invocation base}
@@ -33,7 +33,7 @@ private theorem inverse_access {base : Addr} {c : Crypto.BlsFp2Inverse.RISCV64.I
   induction path with
   | empty => exact grant
   | segment _ _ run => exact Crypto.BlsFp2Inverse.RISCV64.permitted_after run a grant
-  | inverse _ _ run => exact Crypto.BlsFpInverse.RISCV64.native_preserves_access run a grant
+  | inverse _ _ run => exact Crypto.BlsFpInverse.RISCV64.Standard.native_preserves_access run a grant
   | append _ _ first last => exact last (first grant)
 
 private theorem affine_access {base : Addr} {c : Crypto.BlsG2Affine.RISCV64.Invocation base}

@@ -3309,7 +3309,7 @@ LOCAL_FUNCTION crypto_bls_psi2
     mov     x13, x19
     P2_SELECT
 
-    C2      crypto_bls_fp2_neg_legacy, x19, 192, sp, P2_XY + 96
+    C2      crypto_bls_fp2_neg, sp, P2_XY + 96, x19, 192
     add     x13, x19, #96
     P2_SELECT
 

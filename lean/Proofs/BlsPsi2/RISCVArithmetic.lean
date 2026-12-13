@@ -97,13 +97,13 @@ theorem negated_value {base : Addr} {c : Invocation base} {a u : CPU}
   have values := o.neg.value
   change readCoordinate (negOutput u).mem (temporary (pointArea c.cpu).base).base =
     Crypto.BlsFp2Neg.reference (readFp2 (negInput u).mem (affineArea (scratch c.cpu).base 1).base).bytes at values
-  have canonical : (Crypto.BlsFp2Neg.RISCV64.readCoefficients (negInput u).mem
-      (Crypto.BlsFp2Neg.RISCV64.left (negInput u)).base).canonical := by
+  have canonical : (Crypto.BlsFp2NegStandard.RISCV64.readCoefficients (negInput u).mem
+      (Crypto.BlsFp2NegStandard.RISCV64.left (negInput u)).base).canonical := by
     rw [negInput]
     exact neg_source_value l o.scaleEntry o.scale
-  have address : (Crypto.BlsFp2Neg.RISCV64.left (negInput u)).base = (affineArea (scratch c.cpu).base 1).base :=
+  have address : (Crypto.BlsFp2NegStandard.RISCV64.left (negInput u)).base = (affineArea (scratch c.cpu).base 1).base :=
     o.negEntry.src
-  change (readFp2 (negInput u).mem (Crypto.BlsFp2Neg.RISCV64.left (negInput u)).base).canonical at canonical
+  change (readFp2 (negInput u).mem (Crypto.BlsFp2NegStandard.RISCV64.left (negInput u)).base).canonical at canonical
   rw [address] at canonical
   rw [neg_reference _ canonical,neg_source_agree o] at values
   change readCoordinate a.mem (affineArea (scratch c.cpu).base 1).base = _ at y

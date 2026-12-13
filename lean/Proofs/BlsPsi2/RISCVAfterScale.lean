@@ -9,13 +9,13 @@ open Crypto.ARM64.Imported (read8_of_cell caller_region_contains_offset)
 open Crypto.Keccak256 (byteLength)
 
 private theorem scale_perm {origin s t : CPU} {events}
-    (run : Crypto.BlsFp2MulFp.RISCV64.Path origin s events t) (p : Addr) : t.mem.perm p = s.mem.perm p := by
+    (run : Crypto.BlsFp2MulFpStandard.RISCV64.Path origin s events t) (p : Addr) : t.mem.perm p = s.mem.perm p := by
   induction run with
   | nil => rfl
   | segment _ head _ ih => exact ih.trans (Crypto.BlsFp2Inverse.RISCV64.segment_permissions head p)
 
 private theorem scale_access {origin s t : CPU} {events}
-    (run : Crypto.BlsFp2MulFp.RISCV64.Path origin s events t)
+    (run : Crypto.BlsFp2MulFpStandard.RISCV64.Path origin s events t)
     (a : Access) (grant : a.permitted s.mem = true) : a.permitted t.mem = true := by
   induction run with
   | nil => exact grant

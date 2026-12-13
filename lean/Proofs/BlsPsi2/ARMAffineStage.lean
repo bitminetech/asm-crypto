@@ -61,11 +61,11 @@ theorem affEntry_permissions {base : Address} (c : Invocation base) :
     (childStack .affine mid).trans (placed.stack.trans masked.stack)
   have inputs : s.readReg64 .x0 = (pointArea c.cpu).base := by
     rw [show s.readReg64 .x0 = (atCall .affine mid).readReg64 .x0 from childReg .affine mid 0#5 (by decide),
-      placed.dst,masked.point]
+      show (atCall .affine mid).readReg64 .x0 = _ from placed.dst,masked.point]
     exact BitVec.add_zero _
   have outputs : s.readReg64 .x1 = (scratch c.cpu).base := by
     rw [show s.readReg64 .x1 = (atCall .affine mid).readReg64 .x1 from childReg .affine mid 1#5 (by decide),
-      placed.src,masked.stack,scratch_shape]
+      show (atCall .affine mid).readReg64 .x1 = _ from placed.src,masked.stack,scratch_shape]
     exact BitVec.add_zero _
   have memory : s.mem = (headState c.cpu).mem := by
     rw [show s.mem = (atCall .affine mid).mem from childMemory .affine mid,
@@ -96,6 +96,9 @@ theorem affEntry_permissions {base : Address} (c : Invocation base) :
     exponent := (congrArg Words.value consts.exp).trans c.affineExponent,
     one := (congrArg Words.value consts.one).trans c.affineOne,
     modulus := consts.modulus.trans c.affineModulus, inverse := consts.inverse.trans c.affineInverse,
+    affineMulPoolValue := consts.affMul, affineMulPoolInverse := consts.affMulInv,
+    affineInverseAddValue := consts.affAdd, affineInverseNegateValue := consts.affNeg,
+    affineSquarePoolValue := consts.affSquare,
     square := (congrArg Crypto.Kzg.FrMul.pack consts.squares).trans c.affineSquare
   }
   · unfold affineAt childBase

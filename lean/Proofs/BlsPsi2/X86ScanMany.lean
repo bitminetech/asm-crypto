@@ -9,7 +9,7 @@ open Crypto.X86_64 (Event DataByte)
 open Crypto.X86_64.FieldReplay (loaded)
 open Crypto.X86_64.Linked (LinkedReplay CodeAuthority)
 open Crypto.ChaCha20.X86_64 (execute fromReg)
-open Crypto.BlsFp2Neg.X86_64 (lea_reg)
+open Crypto.BlsPsi2.X86Memory (lea_reg)
 open Crypto.BlsG1Add.X86_64 (logicState)
 
 def scans (s : Cpu) : Nat → Cpu

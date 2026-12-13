@@ -1,5 +1,5 @@
 import Proofs.BlsPsi2.X86NegGeometry
-import Proofs.BlsFp2Neg.X86Result
+import Proofs.BlsFp2NegStandard.X86Result
 
 namespace Crypto.BlsPsi2.X86_64
 
@@ -7,7 +7,7 @@ open X86 Crypto.Baseline
 open Crypto.Keccak256 (byteLength)
 
 theorem neg_placement {base : Val} {c : Invocation base} {s t : Cpu} (e : NegEntry c s t) :
-    Crypto.BlsFp2Neg.X86_64.Placed t t c.authority := by
+    Crypto.BlsFp2NegStandard.X86_64.Placed t t c.authority := by
   refine ⟨?_,?_⟩
   · intro i
     rw [neg_image_address (origin := c.cpu) e.pc]
@@ -17,15 +17,15 @@ theorem neg_placement {base : Val} {c : Invocation base} {s t : Cpu} (e : NegEnt
     exact ⟨(c.rights (.negate i)).code,c.wx⟩
 
 private theorem neg_target {base : Val} {c : Invocation base} {s t : Cpu} (e : NegEntry c s t) :
-    canonical (Crypto.BlsFp2Neg.X86_64.calleeAddr t.rip) = true := by
+    canonical (Crypto.BlsFp2NegStandard.X86_64.calleeAddr t.rip) = true := by
   have code := (c.rights (.negate .coefficient)).code 0 (by decide +kernel)
   have k := code.1
   rw [BitVec.add_zero,← neg_image_address (origin := c.cpu) e.pc] at k
   exact k
 
 private theorem neg_resume {base : Val} {c : Invocation base} {s t : Cpu} (e : NegEntry c s t) (hi : Bool) :
-    canonical (Crypto.BlsFp2Neg.X86_64.resume t.rip hi) = true := by
-  have fits : Crypto.BlsFp2Neg.X86_64.callOffset hi+5 < byteLength Crypto.BlsFp2Neg.x86Instructions := by
+    canonical (Crypto.BlsFp2NegStandard.X86_64.resume t.rip hi) = true := by
+  have fits : Crypto.BlsFp2NegStandard.X86_64.callOffset hi+5 < byteLength Crypto.BlsFp2NegStandard.x86Instructions := by
     cases hi <;> decide +kernel
   have code := (c.rights (.negate .wrapper)).code _ fits
   have k := code.1
@@ -33,9 +33,9 @@ private theorem neg_resume {base : Val} {c : Invocation base} {s t : Cpu} (e : N
   exact k
 
 theorem neg_boundary {base : Val} {c : Invocation base} {s t : Cpu} (e : NegEntry c s t)
-    (sourceCanonical : (Crypto.BlsFp2Neg.X86_64.readCoefficients t (Crypto.BlsFp2Neg.X86_64.left t).base).canonical)
+    (sourceCanonical : (Crypto.BlsFp2NegStandard.X86_64.readCoefficients t (Crypto.BlsFp2NegStandard.X86_64.left t).base).canonical)
     (pool : Crypto.BlsFpNeg.X86_64.memoryWords t (negatePool base c.cpu).base = Crypto.BlsFpNeg.modulusWords) :
-    Crypto.BlsFp2Neg.X86_64.Boundary t := by
+    Crypto.BlsFp2NegStandard.X86_64.Boundary t := by
   let g := neg_geometry e
   let w := scale_windows c
   refine {
@@ -44,7 +44,7 @@ theorem neg_boundary {base : Val} {c : Invocation base} {s t : Cpu} (e : NegEntr
     dstValid := g.output.symm ▸ w.outputValid, leftValid := g.input.symm ▸ neg_source_valid c,
     poolValid := g.pool.symm ▸ c.negatePoolValid, scratchValid := g.stack.symm ▸ neg_frame_valid c,
     returnValid := g.link.symm ▸ w.linkValid, scratchLeft := ?_, scratchResult := ?_, scratchPool := ?_,
-    scratchReturn := ?_, resultPool := ?_, resultReturn := ?_, leftAlias := .inr ?_,
+    scratchReturn := ?_, resultPool := ?_, resultReturn := ?_, leftDisjoint := ?_,
     leftBound := sourceCanonical, pool := by rw [g.pool]; exact pool
   }
   · rw [g.stack,g.input]
@@ -63,7 +63,7 @@ theorem neg_boundary {base : Val} {c : Invocation base} {s t : Cpu} (e : NegEntr
     exact fun p h => c.pointStack p ⟨w.outputInside p h.1,scratch_inside c p (neg_source_inside c p h.2)⟩
 
 theorem neg_grants {base : Val} {c : Invocation base} {s t : Cpu} (e : NegEntry c s t) :
-    Crypto.BlsFp2Neg.X86_64.Grants t c.authority := by
+    Crypto.BlsFp2NegStandard.X86_64.Grants t c.authority := by
   let g := neg_geometry e
   let w := scale_windows c
   constructor

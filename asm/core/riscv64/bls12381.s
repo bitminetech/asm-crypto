@@ -2286,7 +2286,7 @@ LOCAL_FUNCTION crypto_bls_psi2
     mv      a3, s1
     P2_SELECT
 
-    C2      crypto_bls_fp2_neg_legacy, s1, 192, sp, P2_XY + 96
+    C2      crypto_bls_fp2_neg, sp, P2_XY + 96, s1, 192
     addi    a3, s1, 96
     P2_SELECT
 

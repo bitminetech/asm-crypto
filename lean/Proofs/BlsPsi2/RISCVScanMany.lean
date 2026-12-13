@@ -7,7 +7,7 @@ open Crypto.RISCV64 (Addr CPU Access Reg reg_advance pc_advance pc_put pc_write)
 open Crypto.AES128CTR.RISCV64 (Op runDecoded observations run_append observations_append DataGrants data_grants_append)
 open Crypto.P256.ModAdd.RISCV64.Linked (Replay Loaded fragment_replay)
 open Crypto.Poly1305.RISCV64 (CodeGrants scalar)
-open Crypto.BlsFp2Sqrt.RISCV64 (addImmediate)
+open Crypto.BlsPsi2.RISCVScalar (addImmediate)
 
 def scanMany (s : CPU) : Nat → CPU
   | 0 => s

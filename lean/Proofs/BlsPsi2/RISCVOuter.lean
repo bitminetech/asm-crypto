@@ -11,14 +11,14 @@ abbrev AffineNative := @Crypto.BlsG2Affine.RISCV64.Native
 abbrev AffineResult := @Crypto.BlsG2Affine.RISCV64.SerialResult
 
 def negInput (scaled : CPU) := negateCPU (selectedCPU false scaled)
-def negOutput (scaled : CPU) := Crypto.BlsFp2Neg.RISCV64.execute (negInput scaled)
+def negOutput (scaled : CPU) := Crypto.BlsFp2NegStandard.RISCV64.execute (negInput scaled)
 def normalizedInput (scaled : CPU) := selectedCPU true (negOutput scaled)
 
 noncomputable def scaleEvents (affine : CPU) :=
-  Crypto.BlsFp2MulFp.RISCV64.trace (scaleView (scaleCPU affine))
+  Crypto.BlsFp2MulFpStandard.RISCV64.trace (scaleView (scaleCPU affine))
 
 def negEvents (scaled : CPU) :=
-  Crypto.BlsFp2Neg.RISCV64.observation (negInput scaled)
+  Crypto.BlsFp2NegStandard.RISCV64.observation (negInput scaled)
 
 def finalCPU (scaled : CPU) := runDecoded leave (normalizedCPU (normalizedInput scaled))
 

@@ -1,12 +1,11 @@
 import Proofs.BlsPsi2.X86Select
 import Proofs.BlsPsi2.X86Wrapper
-import Proofs.BlsFp2Sqrt.X86Flags
 
 namespace Crypto.BlsPsi2.X86_64
 
 open X86
 open Crypto.ChaCha20.X86_64 (execute fromReg)
-open Crypto.BlsFp2Neg.X86_64 (lea_reg)
+open Crypto.BlsPsi2.X86Memory (lea_reg)
 open Crypto.BlsG1Add.X86_64 (logicState)
 
 def scanOr : Instr := ⟨.bin .or .q (.reg .rax) (.mem (fromReg .rcx 0)),3⟩

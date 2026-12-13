@@ -8,7 +8,7 @@ open Crypto.ChaCha20.X86_64 (execute)
 open Crypto.Poly1305.X86_64 (callerEnter localAccesses operationChecked operation_checked execute_live_before
   caller_enter_execution entered_caller_state)
 open Crypto.AES128CTR.X86_64 (observations caller_enter_public caller_return_public)
-open Crypto.BlsFp2Neg.X86_64 (lea_reg)
+open Crypto.BlsPsi2.X86Memory (lea_reg)
 
 theorem local_append (a b : List Instr) (s : Cpu) :
     localTrace (a++b) s = localTrace a s ++ localTrace b (execute a s) := by

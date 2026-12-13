@@ -6,7 +6,7 @@ open Crypto.RISCV64 (Addr CPU Access Reg reg_zero reg_put reg_write reg_advance 
   memory_put memory_advance memory_write)
 open Crypto.AES128CTR.RISCV64 (Op runDecoded observations run_append observations_append DataGrants)
 open Crypto.Poly1305.RISCV64 (scalar)
-open Crypto.BlsFp2Sqrt.RISCV64 (addImmediate step_addi)
+open Crypto.BlsPsi2.RISCVScalar (addImmediate step_addi)
 open Crypto.P256.ModAdd.RISCV64.Linked (checkFragment)
 
 def scanPrefix : List Op :=

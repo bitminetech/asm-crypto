@@ -2,6 +2,8 @@ import Proofs.BlsPsi2.X86Coordinate
 
 namespace Crypto.BlsPsi2.X86_64
 
+local instance featureProfileX86NormalizedValue : Crypto.BlsG2Affine.X86_64.FeatureProfile := ⟨false⟩
+
 open X86 Crypto.Baseline
 open Crypto.X86_64 (Event byteView)
 open Crypto.HMACSHA256 (regionSlice_valid regionSlices_disjoint)

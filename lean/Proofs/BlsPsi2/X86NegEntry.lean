@@ -1,7 +1,9 @@
 import Proofs.BlsPsi2.X86SelectStage
-import Proofs.BlsFp2Neg.X86Run
+import Proofs.BlsFp2NegStandard.X86Run
 
 namespace Crypto.BlsPsi2.X86_64
+
+local instance featureProfileX86NegEntry : Crypto.BlsG2Affine.X86_64.FeatureProfile := ⟨false⟩
 
 open X86 Crypto.Baseline
 open Crypto.X86_64 (Event DataByte read64_write64)
@@ -12,9 +14,8 @@ open Crypto.Poly1305.X86_64 (DataGrants)
 
 theorem x_select_ready {base : Val} {c : Invocation base} {s t : Cpu} {events : List Event}
     (prior : Crypto.BlsG2Affine.X86_64.SerialResult (affineCall c) s)
-    (path : Crypto.BlsFp2MulFp.X86_64.Path (scaleCall prior).cpu (scaleCall prior).authority
-      (scaleCPU base s) events t)
-    (result : Crypto.BlsFp2MulFp.X86_64.NativeResult (scaleCall prior) t) : BeforeSelect c false t := by
+    (path : ScalePath (scaleCall prior) events t)
+    (result : ScaleResult (scaleCall prior) t) : BeforeSelect c false t := by
   have state := scale_returned prior path result
   have scanned := affine_entry c
   exact ⟨state.pc,state.point,state.rsp,state.mask.trans (scanned.mask.trans (congrArg finiteMask (finite_scan c))),
@@ -28,8 +29,8 @@ def negateTrace (s : Cpu) : List Event :=
 structure NegEntry {base : Val} (c : Invocation base) (s t : Cpu) : Prop where
   pc : t.rip = Child.negate.base base
   live : t.ms = none
-  src : t.regs.get .rsi = (affineArea (scratch c.cpu).base 1).base
-  dst : t.regs.get .rdi = (temporary (pointArea c.cpu).base).base
+  src : t.regs.get .rdi = (affineArea (scratch c.cpu).base 1).base
+  dst : t.regs.get .rsi = (temporary (pointArea c.cpu).base).base
   stack : t.regs.get .rsp = (callSlot c.cpu).base
   link : t.mem.readSize .q (t.regs.get .rsp) = base+223#64
   point : t.regs.get .rbx = c.cpu.regs.get .rdi
@@ -71,8 +72,8 @@ theorem neg_setup {base : Val} {c : Invocation base} {s : Cpu} (ready : BeforeSe
     args.append call
   refine ⟨path,⟨rfl,facts.1.live,?_,?_,?_,?_,?_,?_,fun i => path.keeps_code (c.rights i) (placed i),?_⟩⟩
   · rw [scratch_shape]
-    exact (Regs.get_set_ne _ _ _ _ (by decide : GPR.rsp ≠ .rsi)).trans (facts.2.2.trans (congrArg (· + 96#64) sp))
-  · exact (Regs.get_set_ne _ _ _ _ (by decide : GPR.rsp ≠ .rdi)).trans (facts.2.1.trans (by rw [point]; rfl))
+    exact (Regs.get_set_ne _ _ _ _ (by decide : GPR.rsp ≠ .rdi)).trans (facts.2.2.trans (congrArg (· + 96#64) sp))
+  · exact (Regs.get_set_ne _ _ _ _ (by decide : GPR.rsp ≠ .rsi)).trans (facts.2.1.trans (by rw [point]; rfl))
   · exact (Regs.get_set_same prepared.regs .rsp (prepared.regs.get .rsp-8#64)).trans slot
   · change (prepared.mem.writeSize .q (prepared.regs.get .rsp-8#64) (Child.negate.resume base)).readSize .q
       ((prepared.regs.set .rsp (prepared.regs.get .rsp-8#64)).get .rsp) = _

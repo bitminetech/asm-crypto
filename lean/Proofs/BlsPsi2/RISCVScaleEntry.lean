@@ -16,9 +16,9 @@ structure ScaleEntry {base : Addr} (c : Invocation base) (s t : CPU) : Prop wher
   stack : t.reg 2 = c.cpu.reg 2-304#64
   point : t.reg 9 = c.cpu.reg 10
   mask : t.reg 18 = (affineCPU c.cpu).reg 18
-  dst : t.reg 10 = (temporary (pointArea c.cpu).base).base
-  src : t.reg 11 = (scratch c.cpu).base
-  scalar : t.reg 12 = (scalarArea base).base
+  dst : t.reg 12 = (temporary (pointArea c.cpu).base).base
+  src : t.reg 10 = (scratch c.cpu).base
+  scalar : t.reg 11 = (scalarArea base).base
   mem : t.mem = s.mem
   ctx : Context c t
 

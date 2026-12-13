@@ -18,7 +18,7 @@ private theorem reduced_output (what : Crypto.BlsG2Neg.Point) :
 
 theorem output_first {base : Addr} {c : Invocation base} {s : CPU}
     (result : Crypto.BlsG2Affine.RISCV64.SerialResult (affineCall c) s) :
-    (Crypto.BlsFp2MulFp.RISCV64.inputCoefficients s.mem (scratch c.cpu).base).canonical := by
+    (Crypto.BlsFp6Neg.readFp2 s.mem (scratch c.cpu).base).canonical := by
   let e := affine_entry c
   have val := congrArg Prod.fst result.value
   have address : (Crypto.BlsG2Affine.RISCV64.layout (affineCall c).cpu).outputBase = (scratch c.cpu).base := e.output
@@ -36,14 +36,14 @@ theorem output_first {base : Addr} {c : Invocation base} {s : CPU}
 theorem scale_after_affine {base : Addr} {c : Invocation base} {s : CPU} {events}
     (path : Crypto.BlsG2Affine.RISCV64.Native (affineCall c) (affineCPU c.cpu) events s)
     (result : Crypto.BlsG2Affine.RISCV64.SerialResult (affineCall c) s) :
-    ∃ out, ScaleResult c (scaleCPU s) out (Crypto.BlsFp2MulFp.RISCV64.trace (scaleView (scaleCPU s))) := by
+    ∃ out, ScaleResult c (scaleCPU s) out (Crypto.BlsFp2MulFpStandard.RISCV64.trace (scaleView (scaleCPU s))) := by
   have entry := (scale_setup path result).2
   apply scale_run entry
   rw [entry.mem]
   exact output_first result
 
 private theorem placement_scale {base : Addr} {c : Invocation base} {s t : CPU}
-    (e : ScaleEntry c s t) : Crypto.BlsFp2MulFp.RISCV64.Placed (scaleView t) t := by
+    (e : ScaleEntry c s t) : Crypto.BlsFp2MulFpStandard.RISCV64.Placed (scaleView t) t := by
   refine ⟨?_,?_,?_⟩
   · intro i
     rw [scale_image_address (origin := c.cpu) e.pc]
@@ -63,14 +63,14 @@ theorem scale_retire {base : Addr} {c : Invocation base} {s t out initial : CPU}
     {m : Machine} (board : ScalarBoard m) (state : StateAgrees m initial) :
     ∃ final actual, SailRun env tick m initial events final actual ∧ StateAgrees final actual ∧
       SystemRegistersAgree m final ∧ BorrowAgreement (scope base c.cpu).protected out actual := by
-  have code : Crypto.BlsFp2MulFp.RISCV64.HoldsImage (scaleView t) (scope base c.cpu) := by
+  have code : Crypto.BlsFp2MulFpStandard.RISCV64.HoldsImage (scaleView t) (scope base c.cpu) := by
     refine ⟨fun i off fits => ?_⟩
     rw [scale_image_address (origin := c.cpu) e.pc]
     exact image_held c (.scale i) off fits
   have rights := result.circuit.borrowed_accesses e.ctx.authority
   obtain ⟨actual,scheduled,agreeAfter⟩ :=
     result.circuit.scheduled env tick (placement_scale e) code agree rights
-  have placement : Crypto.BlsFp2MulFp.RISCV64.SailPlacement (scaleView t) (scope base c.cpu) := by
+  have placement : Crypto.BlsFp2MulFpStandard.RISCV64.SailPlacement (scaleView t) (scope base c.cpu) := by
     refine ⟨code,fun i => ?_,ram⟩
     rw [scale_image_address (origin := c.cpu) e.pc]
     exact (e.ctx.mapped.sail (.scale i)).window

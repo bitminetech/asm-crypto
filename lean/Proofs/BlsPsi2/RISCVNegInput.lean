@@ -33,12 +33,12 @@ theorem neg_source_value {base : Addr} {c : Invocation base} {s t out : CPU} {ev
     (e : ScaleEntry c s t) (scale : ScaleResult c t out events) :
     let ready := x_select_ready e scale
     let entry := (neg_setup ready).2
-    (Crypto.BlsFp2Neg.RISCV64.readCoefficients (negateCPU (selectedCPU false out)).mem
-      (Crypto.BlsFp2Neg.RISCV64.left (negateCPU (selectedCPU false out))).base).canonical := by
+    (Crypto.BlsFp2NegStandard.RISCV64.readCoefficients (negateCPU (selectedCPU false out)).mem
+      (Crypto.BlsFp2NegStandard.RISCV64.left (negateCPU (selectedCPU false out))).base).canonical := by
   let ready := x_select_ready e scale
   let entry := (neg_setup ready).2
   let selected := selectedCPU false out
-  have target : (Crypto.BlsFp2Neg.RISCV64.left (negateCPU selected)).base =
+  have target : (Crypto.BlsFp2NegStandard.RISCV64.left (negateCPU selected)).base =
       (affineArea (scratch c.cpu).base 1).base := entry.src
   rw [target]
   change (readFp2 (negateCPU selected).mem (affineArea (scratch c.cpu).base 1).base).canonical

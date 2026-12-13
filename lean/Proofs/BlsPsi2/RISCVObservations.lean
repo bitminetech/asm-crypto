@@ -1,5 +1,5 @@
 import Proofs.BlsPsi2.RISCVSerial
-import Proofs.BlsFp2MulFp.RISCVEqual
+import Proofs.BlsFp2MulFpStandard.RISCVEqual
 
 namespace Crypto.BlsPsi2.RISCV64
 
@@ -41,10 +41,10 @@ theorem full_accesses {base : Addr} {c : Invocation base} {a u : CPU} {events}
   exact ((((head.append af).append (scPrep.append sc)).append ((x.append np).append ne)).append ((y.append n).append f))
 
 def instructionBound : Nat :=
-  Crypto.BlsG2Affine.RISCV64.instructionBound + Crypto.BlsFp2MulFp.RISCV64.traceCount + 1000
+  Crypto.BlsG2Affine.RISCV64.instructionBound + Crypto.BlsFp2MulFpStandard.RISCV64.stepCount + 602
 
-private theorem neg_count (s : CPU) : (Crypto.BlsFp2Neg.RISCV64.observation s).length = 167 := by
-  simp only [Crypto.BlsFp2Neg.RISCV64.observation,List.length_append,observations_length]
+private theorem neg_count (s : CPU) : (Crypto.BlsFp2NegStandard.RISCV64.observation s).length = 175 := by
+  simp only [Crypto.BlsFp2NegStandard.RISCV64.observation,List.length_append,observations_length]
   decide +kernel
 
 set_option maxHeartbeats 3000000 in
@@ -54,14 +54,14 @@ theorem full_bound (s a u : CPU) (events : List (List Access))
     (fullTrace s a u events).length ≤ instructionBound := by
   simp only [fullTrace,List.length_append,affineTrace,headTrace,scaleTrace,selectedTrace,
     negateTrace,negEvents,normalizationTrace,scaleEvents,observations_length,List.length_append,
-    Crypto.BlsFp2MulFp.RISCV64.trace_count,neg_count]
+    Crypto.BlsFp2MulFpStandard.RISCV64.trace_size,neg_count]
   have scan (p q : Addr) : (scanSchedule p q 12).length = 60 := rfl
   have pick (p q r : Addr) : (selectionSchedule p q r 12).length = 120 := rfl
   have one (p q r : Addr) : (normalSchedule p q r 6).length = 42 := rfl
   have zero (p q : Addr) : (zeroSchedule p q 6).length = 24 := rfl
   simp only [scan,pick,one,zero]
-  change 14+4+60+2+2+1+events.length+(4+1+Crypto.BlsFp2MulFp.RISCV64.traceCount)+
-      (4+120+(2+1)+167)+(4+120+(5+42+2+24)+15) ≤ _
+  change 14+4+60+2+2+1+events.length+(4+1+Crypto.BlsFp2MulFpStandard.RISCV64.stepCount)+
+      (4+120+(2+1)+175)+(4+120+(5+42+2+24)+15) ≤ _
   unfold instructionBound
   omega
 

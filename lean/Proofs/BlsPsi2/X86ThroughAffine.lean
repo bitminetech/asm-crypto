@@ -2,6 +2,8 @@ import Proofs.BlsPsi2.X86AffineAdmission
 
 namespace Crypto.BlsPsi2.X86_64
 
+local instance featureProfileX86ThroughAffine : Crypto.BlsG2Affine.X86_64.FeatureProfile := ⟨false⟩
+
 open X86 Crypto.Baseline
 open Crypto.X86_64 (Event Environment)
 open Crypto.X86_64.Linked (LinkedSchedule)

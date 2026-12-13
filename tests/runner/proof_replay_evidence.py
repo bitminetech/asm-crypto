@@ -196,6 +196,7 @@ RECIPES = {
     ),
     "bls-psi2": (
         "Proofs.BlsPsi2Equal",
+        "tests/runner/lean/ExpectedBlsPsi2Standard.lean",
         "tests/runner/lean/BlsPsi2Vectors.lean",
         "tests/runner/lean/CheckBlsPsi2.lean",
     ),

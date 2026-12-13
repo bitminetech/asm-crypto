@@ -1,9 +1,11 @@
 import Proofs.BlsPsi2.X86Arguments
 import Proofs.BlsG2Affine.X86Linked
-import Proofs.BlsFp2MulFp.X86Linked
-import Proofs.BlsFp2Neg.X86Replay
+import Proofs.BlsFp2MulFpStandard.X86Linked
+import Proofs.BlsFp2NegStandard.X86Replay
 
 namespace Crypto.BlsPsi2.X86_64
+
+local instance featureProfileX86Dispatch : Crypto.BlsG2Affine.X86_64.FeatureProfile := ⟨false⟩
 
 open X86 Crypto.Baseline
 open Crypto.X86_64 (Event DataByte)
@@ -79,20 +81,20 @@ def withCode (s : Cpu) (base : Val) : Cpu := {s with rip := base}
 inductive Image where
   | wrapper
   | affine (i : Crypto.BlsG2Affine.X86_64.Image)
-  | scale (i : Crypto.BlsFp2MulFp.X86_64.Image)
-  | negate (i : Crypto.BlsFp2Neg.X86_64.Image)
+  | scale (i : Crypto.BlsFp2MulFpStandard.X86_64.ImageId)
+  | negate (i : Crypto.BlsFp2NegStandard.X86_64.Image)
 
 def Image.bytes : Image → List (Array UInt8)
   | .wrapper => x86Instructions
   | .affine i => i.bytes
-  | .scale i => i.bytes
+  | .scale i => Crypto.BlsFp2MulFpStandard.X86_64.imageBytes false i
   | .negate i => i.bytes
 
 def Image.address (i : Image) (s : Cpu) (base : Val) : Val :=
   match i with
   | .wrapper => base
   | .affine i => i.address (withCode s (Child.affine.base base))
-  | .scale i => i.address (withCode s (Child.scale.base base))
+  | .scale i => Crypto.BlsFp2MulFpStandard.X86_64.imageAddress false (Child.scale.base base) i
   | .negate i => i.address (withCode s (Child.negate.base base))
 
 def Image.extent (i : Image) (s : Cpu) (base : Val) : Region :=

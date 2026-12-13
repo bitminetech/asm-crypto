@@ -14,7 +14,7 @@ def maskedOneCPU (s : CPU) := normalMany (normalCPU s) 6
 def normalizedCPU (s : CPU) := clearMany (zeroCPU (maskedOneCPU s)) 6
 
 def normalizationTrace (s : CPU) : List (List Access) :=
-  observations normalizeArgs s ++ normalSchedule (s.pc+18#64) (s.reg 9+192#64) (s.pc+26704#64) 6 ++
+  observations normalizeArgs s ++ normalSchedule (s.pc+18#64) (s.reg 9+192#64) (s.pc+26736#64) 6 ++
     observations zeroArgs (maskedOneCPU s) ++ zeroSchedule (s.pc+36#64) (s.reg 9+240#64) 6
 
 structure NormalTail {base : Addr} (c : Invocation base) (s t : CPU) : Prop where
@@ -48,9 +48,9 @@ theorem normalization {base : Addr} {c : Invocation base} {s : CPU}
   have init := b.ctx.advance start
   have onePC : one.pc = base+178#64 := a.pc.trans (by rw [b.pc,BitVec.add_assoc]; rfl)
   have oneDst : one.reg 13 = (lowZ c.cpu).base := a.output.trans (by rw [b.point]; rfl)
-  have oneAddr : (oneArea base).base = base+26864#64 := by
+  have oneAddr : (oneArea base).base = base+26896#64 := by
     change base+BitVec.ofInt 64 riscvOneDelta+56#64 = _
-    rw [BitVec.add_assoc,show BitVec.ofInt 64 riscvOneDelta+56#64 = 26864#64 by decide +kernel]
+    rw [BitVec.add_assoc,show BitVec.ofInt 64 riscvOneDelta+56#64 = 26896#64 by decide +kernel]
   have oneSrc : one.reg 14 = (oneArea base).base :=
     a.source.trans (by rw [b.pc,BitVec.add_assoc,oneAddr]; rfl)
   have oneMask : one.reg 15 = finiteMask (finite c.cpu) := a.mask.trans b.mask
