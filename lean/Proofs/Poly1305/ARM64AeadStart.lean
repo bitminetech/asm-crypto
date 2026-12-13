@@ -86,7 +86,6 @@ structure AeadInvocation (base : Word) (mode : AeadMode) where
     ∀ i < text.bytes.size, cpu.mem.canRead (cpu.readReg64 .x4 + 24#64 + BitVec.ofNat 64 i) 1 = true
   stackRead : ∀ p, (aeadStack cpu).Contains p → cpu.mem.canRead p 1 = true
   stackWrite : ∀ p, (aeadStack cpu).Contains p → cpu.mem.canWrite p 1 = true
-  permissions : ScopedPermissions (aeadScope base mode cpu text aad capacity) cpu.mem
 
 def AeadInvocation.Environment {base : Word} {mode : AeadMode} (call : AeadInvocation base mode) :=
   BorrowEnvironment (aeadScope base mode call.cpu call.text call.aad call.capacity) (fun _ => True)

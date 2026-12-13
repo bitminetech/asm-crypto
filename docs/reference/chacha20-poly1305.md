@@ -41,48 +41,50 @@ crypto_chacha20_aead_encrypt(key, nonce, plaintext, aad, sealed) -> status
 
 ### Returns
 
-- `CRYPTO_OK`: `sealed` holds C || T.
-- `CRYPTO_BUFFER_TOO_SMALL`: `sealed` holds fewer than 24 + `count` of `plaintext` + 16 bytes. Nothing is written.
+- `CRYPTO_OK` (unsigned 64-bit zero) means `sealed` contains the ciphertext followed by its 16-byte tag.
+- `CRYPTO_BUFFER_TOO_SMALL` (unsigned 64-bit one) means capacity is less than `40 + plaintext.count`. The entire output buffer is unchanged.
 
 ### Caller must
 
-- Pass valid `ByteList` values in `plaintext` and `aad`. They are not checked.
-- Set the `size` field of `sealed` to its buffer size.
-- Keep `sealed` apart from the inputs.
-- Pass at most 274877906880 bytes of plaintext: (2^32 - 1) blocks of 64 bytes.
-- Use each nonce with a key once.
+- Pass five pointers aligned to at least 8 bytes. Supply 32 readable key bytes, 12 readable nonce bytes, and two valid readable `ByteList` headers and payloads. Each input list has 64-bit little-endian `size`, `offset`, and `count` fields and satisfies `24 ≤ offset ≤ size` and `count ≤ size - offset`.
+- Set the first eight bytes of `sealed` to its little-endian capacity. Supply at least those eight readable bytes, grant writable memory for the declared capacity, and grant read access to the ciphertext region when capacity is sufficient. The initial `offset`, `count`, and payload of `sealed` can have arbitrary values.
+- Keep the writable stack and output disjoint from each other, the inputs, the linked code and literals, and the caller’s return slot on x86-64. All extents stay within the modeled address space without wrapping. Enter with the core ABI stack alignment and a valid return address. Supply readable and writable private stack for the amount listed below.
+- Pass at most 274877906880 plaintext bytes, or `(2^32 - 1) × 64`, so the stream starting at counter 1 stays within the 32-bit counter space. Use each nonce once for a given key.
+- Keep addresses and code placement, return target, stack address, byte-list layout and lengths, capacity, and invocation timing public. Protect private data during preparation, execution, and use of results. The status and, on success, the ciphertext and tag may be disclosed. Keep scratch and caller-clobbered register contents private or clear them before disclosing them.
+- Across interruptions, preserve the borrowed bytes and the register and return state needed to resume. Honor read, write, and execute grants for the entire call. Supply the checked layout of the encryption routine and each linked callee. On RV64, use the modeled scalar Sail platform with ordinary physical RAM, fit the code and data into the modeled RAM window, and protect the two fetch-suffix bytes past each routine from changes and execute-permission loss.
+- Deploy where the admitted instructions have operand-independent timing for the same observations. The deployed loader, memory mappings, and scheduler must implement the stated borrowing and platform contracts.
 
 ### Function does
 
-- Checks `sealed` first.
-- Takes the Poly1305 key from the first 32 bytes of block 0 of the key stream.
-- Encrypts with the key stream from block 1 on.
-- Computes T = Poly1305 of A || pad16(A) || C || pad16(C) || le64(len(A)) || le64(len(C)).
-- Sets `offset` of `sealed` to 24 and `count` to `count` of `plaintext` + 16.
-- Keeps the `size` field of `sealed`.
+- Checks the output capacity before writing any output.
+- Derives the Poly1305 key from the first 32 bytes of ChaCha20 block 0 and encrypts the plaintext beginning at counter 1.
+- Computes the tag over `A || pad16(A) || C || pad16(C) || le64(len(A)) || le64(len(C))`.
+- Writes `C || T` at byte 24, sets the output offset to 24 and the count to `plaintext.count + 16`, and preserves the capacity field and bytes after the tag.
+- Restores the ABI-preserved registers and stack pointer and returns to the caller. The x86-64 return instruction also consumes the caller’s return slot.
 
 ### Function never
 
-- Reads more than the two `ByteList` headers and their `count` bytes, `key`, `nonce` and the `size` field of `sealed`.
-- Writes more than `sealed` and its own stack.
-- Keeps a pointer after it returns.
-- Makes an OS call.
-- Branches or picks an address based on key or data bytes.
+- Reads outside the borrowed inputs, header and generated ciphertext, stack and return slot, or linked code and constants.
+- Writes any output bytes on a short buffer or any bytes outside the written output prefix and writable stack.
+- Retains ownership of any pointer or makes a system call.
+- Branches or selects memory addresses using key, nonce, plaintext, AAD, or previous stack and output bytes.
 
 ### Limits
 
-- Stack: 360 bytes on x86-64 (return address included), 464 bytes on ARM64, 544 bytes on RISC-V, callees included. The block control record reuses the first 16 bytes of the key stream block after Poly1305 initialization.
+- Stack: 360 bytes on x86-64 (including its 8-byte return slot), 464 bytes on ARM64 and 544 bytes on RV64, including callees. Scratch may contain private intermediate data after return.
+- The instruction budget depends on the public AAD and plaintext lengths and the number of plaintext blocks. The typed claim gives the bound for each ISA.
 
 ### ABI
 
 - Role: L2.
 - Symbol: `crypto_chacha20_aead_encrypt` (`_crypto_chacha20_aead_encrypt` on macOS).
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
-- Argument order: `key`, `nonce`, `plaintext`, `aad`, `sealed`.
+- Header: [chacha20.inc](../../include/chacha20.inc).
+- Convention: the core ABI for each ISA. The arguments are `key`, `nonce`, `plaintext`, `aad`, and `sealed` in that order, passed by address. The result is an unsigned 64-bit status.
 
 ### Proofs
 
-- The `equal` proof establishes the stateless baseline on Linux RV64. [Expected Lean statement](../../lean/Proofs/Poly1305/RISCV64AeadEqual.lean#L189) · [`Crypto.Poly1305.RISCV64.chacha20_aead_encrypt.equal`](../../lean/Proofs/Poly1305/RISCV64AeadEqual.lean#L191)
+- The [typed statement for `equal`](../../tests/runner/lean/ExpectedChaCha20AeadEncrypt.lean) covers 13 linked profiles. It relates the actual first-return execution to [EthLib’s pinned `encrypt`](https://github.com/ethereum/EthLib/blob/784bccaf1632af158cbe8fd7c056137cfd6c47b8/EthLib/Cryptography/ChaCha20Poly1305.lean), including the short-buffer result, bounds, ABI frame, and paired traces through every linked call. RV64 uses Sail execution. ARM64 explicitly frames arbitrary FPCR through the scheduled execution.
+- CI requires the independently pinned statement, fresh kernel replay, exact linked artifact identities, and complete checked receipts for ChaCha20 block and XOR and the Poly1305 MAC and its three leaves. [Verification scope](../../lean/verification-scope.json)
 
 ## Function `crypto_chacha20_aead_decrypt`
 
@@ -154,6 +156,8 @@ Status of `crypto_chacha20_aead_decrypt` when the tag does not match, or `sealed
 
 ## Test vectors
 
+The direct encryption ABI probe runs published valid vectors and independent RFC 8439 vectors on all five Linux profiles. It uses two input layouts including unaligned payloads and five output capacities per case. It checks exact ciphertext, tag, status, untouched bytes, and the register and stack frame.
+
 - RFC 8439 section 2.8.2 (the AEAD example) and section A.5 (the decryption example)
   - File: [`rfc8439.txt`](https://www.rfc-editor.org/rfc/rfc8439.txt), SHA-256 `25bef70fbf7a07ff45c2fe4cb7c6ce954eac687413d8610603268b4e4415324c`.
   - The generator reads the hex dumps of the two sections.
@@ -167,7 +171,7 @@ Status of `crypto_chacha20_aead_decrypt` when the tag does not match, or `sealed
 
 ## Proofs
 
-- The `equal` theorems cover both common-ABI assembly entry points and their linked ChaCha20 and Poly1305 calls. The stateless baseline covers reference conformance, memory safety, concurrent execution, public control and addresses, permitted disclosures, and instruction timing under the caller and target assumptions. [Stateless baseline](../../lean/Proofs/StatelessBaseline.lean)
+- The stateless theorems cover the common-ABI assembly entry points and their linked ChaCha20 and Poly1305 calls. The stateless baseline covers reference conformance, memory safety, concurrent execution, public control and addresses, permitted disclosures, and instruction timing under the caller and target assumptions. [Stateless baseline](../../lean/Proofs/StatelessBaseline.lean)
 
 - The public inputs are pointers, the return address, byte-list offsets and counts, and output capacity. The key, nonce, payload and additional data can be private. Encryption exposes the reference ciphertext and tag. Decryption exposes the authentication result after the public length and capacity checks, and plaintext on success. The caller keeps private stack and caller-clobbered register contents protected and applies this disclosure policy to preparation, invocation timing and use of results.
 
@@ -178,10 +182,10 @@ Status of `crypto_chacha20_aead_decrypt` when the tag does not match, or `sealed
 
 | ISA | Statements and proofs | Target artifacts |
 |---|---|---|
-| ARM64 | [Encrypt and decrypt](../../lean/Proofs/Poly1305/ARM64AeadEqual.lean) | Linux, Windows, macOS |
-| x86-64 | [Encrypt and decrypt](../../lean/Proofs/Poly1305/X86AeadEqual.lean) | Linux, Windows, macOS |
+| ARM64 | [Encrypt](../../lean/Proofs/Poly1305/ARM64EncryptStandard.lean) and [decrypt](../../lean/Proofs/Poly1305/ARM64AeadEqual.lean) | Linux, Windows, macOS |
+| x86-64 | [Encrypt](../../lean/Proofs/Poly1305/X86EncryptStandard.lean) and [decrypt](../../lean/Proofs/Poly1305/X86AeadEqual.lean) | Linux, Windows, macOS |
 
-- CI populates the `equal` column after it validates the external statement pin, fresh kernel replay, axiom audit, linked artifact checks and checked receipts for both callees. [Verification scope](../../lean/verification-scope.json)
+- CI populates each `equal` column from its checked proof and the checked callee receipts. [Verification scope](../../lean/verification-scope.json)
 
 ## Results
 

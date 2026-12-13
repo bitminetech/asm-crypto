@@ -128,4 +128,22 @@ theorem AeadReplay.scheduled {base : Word} {s t : Arm64.State} {obs : List Instr
     obtain ⟨out, y, final, wrote⟩ := runBack (g.transport front.permissions) (tick + first.length) mid regs bytes
     exact ⟨out, .append x y, final, wrote⟩
 
+theorem AeadReplay.scheduled_with_accesses {base : Word} {s t : Arm64.State} {obs : List InstructionObservation}
+    (run : AeadReplay base s obs t) {scope : BorrowScope} (env : BorrowEnvironment scope (fun _ => True))
+    (owned : ∀ e ∈ obs, CallAccess scope (observedAccessEvent e)) (tick : Nat) (actual : Arm64.State)
+    (cpu : CPUProjection s = CPUProjection actual) (cells : SameCellsOn scope.protected s.mem actual.mem) :
+    ∃ out, AeadSchedule base env tick actual obs out ∧ CPUProjection t = CPUProjection out ∧
+      SameCellsOn scope.protected t.mem out.mem := by
+  induction run generalizing actual tick with
+  | poly trace =>
+    obtain ⟨out, actual, regs, bytes⟩ := trace.scheduled_with_accesses env owned tick actual cpu cells
+    exact ⟨out, .poly actual, regs, bytes⟩
+  | cipher proof known _ =>
+    obtain ⟨out, actual, regs, bytes⟩ := proof.scheduled_with_accesses known env owned tick actual cpu cells
+    exact ⟨out, .cipher actual, regs, bytes⟩
+  | @append s t u first second front back runFront runBack =>
+    obtain ⟨mid, x, regs, bytes⟩ := runFront (fun e h => owned e (List.mem_append_left _ h)) tick actual cpu cells
+    obtain ⟨out, y, final, wrote⟩ := runBack (fun e h => owned e (List.mem_append_right _ h)) (tick + first.length) mid regs bytes
+    exact ⟨out, .append x y, final, wrote⟩
+
 end Crypto.Poly1305.ARM64

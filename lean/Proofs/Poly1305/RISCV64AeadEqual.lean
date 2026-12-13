@@ -60,7 +60,7 @@ theorem aead_equal (mode : AeadMode) : Stateless.Equal (aeadSpecification mode).
 set_option maxRecDepth 16384
 set_option maxHeartbeats 10000000
 
-private theorem blockCertificate (m : Machine) (idx : Nat) (profile : DecodeProfile m)
+theorem blockCertificate (m : Machine) (idx : Nat) (profile : DecodeProfile m)
     (hi : idx < Crypto.ChaCha20.RISCV64.blockInstructions.length) :
     ChunkImageDecodeAt chachaInstruction Crypto.ChaCha20.RISCV64.decodeChunk
       Crypto.ChaCha20.RISCV64.blockInstructions m idx := by
@@ -68,7 +68,7 @@ private theorem blockCertificate (m : Machine) (idx : Nat) (profile : DecodeProf
   rw [← Option.some.inj chacha20blockDecodeStartsComplete]
   exact List.mem_range.mpr hi
 
-private theorem xorCertificate (m : Machine) (idx : Nat) (profile : DecodeProfile m)
+theorem xorCertificate (m : Machine) (idx : Nat) (profile : DecodeProfile m)
     (hi : idx < Crypto.ChaCha20.RISCV64.xorInstructions.length) :
     ChunkImageDecodeAt chachaInstruction Crypto.ChaCha20.RISCV64.decodeChunk
       Crypto.ChaCha20.RISCV64.xorInstructions m idx := by
@@ -97,7 +97,7 @@ private theorem combinedCertificate (m : Machine) (idx : Nat) (profile : DecodeP
     rw [atIndex, List.getElem_append_right (Nat.le_of_not_gt hb), ← getElem!_pos xr _ inside]
     exact cert
 
-private theorem aeadCertificate (mode : AeadMode) (m : Machine) (r : CallRoutine)
+theorem aeadCertificate (mode : AeadMode) (m : Machine) (r : CallRoutine)
     (member : r ∈ aeadRoutines mode) (idx : Nat) (profile : DecodeProfile m)
     (hi : idx < (routineInstructions r).length) :
     ChunkImageDecodeAt polyInstruction decodeChunk (routineInstructions r) m idx := by

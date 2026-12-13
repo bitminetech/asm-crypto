@@ -25,7 +25,7 @@ noncomputable def blocksPermissionView (scope : BorrowScope) (memory : Arm64.Mem
     (blocksPermissionView scope m).read64 p = m.read64 p := by
   simp only [Arm64.Memory.read64, blocksView_read8]
 
-private theorem blocksView_grants (scope : BorrowScope) (m : Arm64.Memory) (p : Address) :
+theorem blocksView_grants (scope : BorrowScope) (m : Arm64.Memory) (p : Address) :
     let masked := blocksPermissionView scope m
     (scope.protected p → (masked.perm p).r = (m.perm p).r ∧ (masked.perm p).x = (m.perm p).x ∧
       masked.isLazyFree p = m.isLazyFree p) ∧
