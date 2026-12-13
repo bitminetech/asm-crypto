@@ -132,26 +132,17 @@ class ReceiptTests(unittest.TestCase):
     def valid(self):
         return tick.validate_equal_receipt(self.write(), self.build, self.root)
 
-    def test_current_complete_receipt(self):
+    def test_current_legacy_receipt_keeps_equal_blank(self):
         self.assertTrue(self.valid())
-        table = tick.table("crypto_sha256", "L2", self.results, self.graphs, {}, True)
-        self.assertIn("| ARM64 | ✅ | ✅ | ✅ | ✅ |", table)
+        table = tick.table("crypto_sha256", "L2", self.results, self.graphs, {}, equal_checked=True)
+        self.assertIn("| ARM64 | ✅ | ✅ | ✅ |  |", table)
         self.assertIn("| x86-64 |  |  |  |  |", table)
         self.assertIn("| RISC-V |  |  |  |  |", table)
-        self.assertNotIn("| ARM64 | ✅ | ✅ | ✅ | ✅ |",
-                         tick.table("another_function", "L2", self.results, self.graphs, {}, True))
 
     def test_missing_receipt_keeps_runtime_results(self):
         self.assertFalse(tick.checked_equal(None, self.build, self.root))
         table = tick.table("crypto_sha256", "L2", self.results, self.graphs, {})
         self.assertIn("| ARM64 | ✅ | ✅ | ✅ |  |", table)
-
-    def test_missing_native_results_blocks_proof_tick(self):
-        (self.results / "results-windows-arm64.txt").unlink()
-        self.assertNotIn("| ARM64 | ✅ | ✅ | ✅ | ✅ |",
-                         tick.table("crypto_sha256", "L2", self.results, self.graphs, {}, True))
-        self.assertIn("| ARM64 | ✅ |  | ✅ |  |",
-                      tick.table("crypto_sha256", "L2", self.results, self.graphs, {}, True))
 
     def test_reject_incomplete_or_wrong_claims(self):
         changes = [("checked", False), ("schema", True), ("function", "other"), ("isa", "x86_64"),
@@ -195,7 +186,7 @@ class ReceiptTests(unittest.TestCase):
 
 
 class X86ReceiptTests(unittest.TestCase):
-    def test_requires_current_receipt_and_all_three_native_results(self):
+    def test_current_legacy_receipt_keeps_equal_blank(self):
         from check_x86_64_equal_pin import EXPECTED, TARGETS, THEOREM
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary).resolve()
@@ -222,7 +213,7 @@ class X86ReceiptTests(unittest.TestCase):
                 (root / f"results-{target}.txt").write_text("FUNCTION crypto_sha256 PASS\n")
             graphs = {isa: {} for isa, _ in tick.ISAS}
             table = tick.table("crypto_sha256", "L2", root, graphs, {}, x86_equal_checked=True)
-            self.assertIn("| x86-64 | ✅ | ✅ | ✅ | ✅ |", table)
+            self.assertIn("| x86-64 | ✅ | ✅ | ✅ |  |", table)
             self.assertIn("| ARM64 |  |  |  |  |", table)
             (root / "results-windows-x86_64.txt").unlink()
             table = tick.table("crypto_sha256", "L2", root, graphs, {}, x86_equal_checked=True)
@@ -230,7 +221,7 @@ class X86ReceiptTests(unittest.TestCase):
 
 
 class RISCV64ReceiptTests(unittest.TestCase):
-    def test_requires_current_receipt_and_linux_pass(self):
+    def test_current_legacy_receipt_keeps_equal_blank(self):
         from check_riscv64_equal_pin import receipt_fields
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary).resolve()
@@ -253,10 +244,107 @@ class RISCV64ReceiptTests(unittest.TestCase):
             vectors.write_text("FUNCTION crypto_sha256 PASS\n")
             graphs = {isa: {} for isa, _ in tick.ISAS}
             table = tick.table("crypto_sha256", "L2", root, graphs, {}, riscv64_equal_checked=True)
-            self.assertIn("| RISC-V | ✅ |  |  | ✅ |", table)
+            self.assertIn("| RISC-V | ✅ |  |  |  |", table)
             vectors.write_text("FUNCTION crypto_sha256 FAIL\n")
             table = tick.table("crypto_sha256", "L2", root, graphs, {}, riscv64_equal_checked=True)
             self.assertIn("| RISC-V |  |  |  |  |", table)
+
+
+class SHA256AllProfileReceiptTests(unittest.TestCase):
+    function = "crypto_sha256"
+    native_targets = {
+        "x86-64": ("linux-x86_64", "windows-x86_64", "macos-x86_64"),
+        "ARM64": ("linux-arm64", "windows-arm64", "macos-arm64"),
+        "RISC-V": ("linux-riscv64",),
+    }
+
+    def setUp(self):
+        from sha256_equal import PROFILES, receipt
+
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.root = Path(temporary.name)
+        self.doc = self.root / "sha256.md"
+        self.path = self.root / "checked-equal-sha256.json"
+        targets = {target for group in self.native_targets.values() for target in group}
+        self.assertEqual(set(PROFILES), targets | {
+            f"{target}-sha" for target in targets if target != "linux-riscv64"
+        })
+        for target in targets:
+            self.result(target).write_text(f"FUNCTION {self.function} PASS\n")
+
+        fixtures = (
+            patch.object(tick, "callers", return_value={}),
+            patch.object(tick, "print"),
+            patch("sha256_equal.subprocess.check_output", return_value="1" * 40),
+            patch("sha256_equal.manifest", return_value={
+                "expected_statement_sha256": "2" * 64, "source_closure_sha256": "3" * 64
+            }),
+            patch("sha256_equal.check", return_value={
+                target: {"image_sha256": digest(target.encode())} for target in PROFILES
+            }),
+        )
+        for fixture in fixtures:
+            fixture.start()
+            self.addCleanup(fixture.stop)
+        native_logs = {"sha256-native.log": "4" * 64, "sha256-production.log": "5" * 64}
+        self.receipt = receipt(REPOSITORY, self.root, "6" * 64, native_logs)
+
+    def result(self, target):
+        return self.root / f"results-{target}.txt"
+
+    def render(self, receipt, function="crypto_sha256"):
+        self.doc.write_text("## Results\n")
+        self.path.write_text(json.dumps(receipt))
+        with patch.object(tick, "documented", return_value=[(self.doc, [(function, "L2")])]):
+            tick.cli([str(self.root), str(self.root), "--sha256-equal-receipt", str(self.path)])
+        return self.doc.read_text()
+
+    def assert_rows(self, table, *, missing_target=None, receipt_valid=True):
+        rows = []
+        for label, targets in self.native_targets.items():
+            cells = ["✅" if target != missing_target else "" for target in targets]
+            cells.extend([""] * (3 - len(cells)))
+            equal = "✅" if receipt_valid and missing_target not in targets else ""
+            rows.append("| " + " | ".join([label, *cells, equal]) + " |")
+        self.assertEqual(table.splitlines()[-3:], rows)
+
+    def test_current_receipt_awards_equal_for_all_isas(self):
+        self.assert_rows(self.render(self.receipt))
+
+    def test_current_receipt_applies_only_to_sha256(self):
+        other = "another_function"
+        for targets in self.native_targets.values():
+            for target in targets:
+                self.result(target).write_text(f"FUNCTION {other} PASS\n")
+        self.assert_rows(self.render(self.receipt, other), receipt_valid=False)
+
+    def test_incomplete_or_wrong_receipt_keeps_all_equal_cells_blank(self):
+        for field in ("profiles", "artifacts", "native_log_sha256"):
+            for key in self.receipt[field]:
+                with self.subTest(field=field, missing=key):
+                    incomplete = copy.deepcopy(self.receipt)
+                    del incomplete[field][key]
+                    self.assert_rows(self.render(incomplete), receipt_valid=False)
+        wrong_profiles = copy.deepcopy(self.receipt)
+        wrong_profiles["profiles"]["linux-arm64-sha"]["theorem"] = (
+            self.receipt["profiles"]["linux-arm64"]["theorem"]
+        )
+        self.assert_rows(self.render(wrong_profiles), receipt_valid=False)
+        for field, value in (("git_commit", "0" * 40), ("function", "another_function")):
+            with self.subTest(field=field):
+                self.assert_rows(self.render(dict(self.receipt, **{field: value})), receipt_valid=False)
+
+    def test_each_isa_requires_its_own_native_results(self):
+        for targets in self.native_targets.values():
+            for target in targets:
+                with self.subTest(target=target):
+                    result = self.result(target)
+                    result.unlink()
+                    self.assert_rows(self.render(self.receipt), missing_target=target)
+                    result.write_text(f"FUNCTION {self.function} FAIL\n")
+                    self.assert_rows(self.render(self.receipt), missing_target=target)
+                    result.write_text(f"FUNCTION {self.function} PASS\n")
 
 
 class HmacReceiptTests(unittest.TestCase):
