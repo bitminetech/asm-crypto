@@ -62,12 +62,63 @@ private theorem fetch_same (P : Val → Prop) (base : Val) (s : Cpu) (m : Mem)
       · simp only [fetchAt, guard, o, if_true, Bind.bind, Option.bind_some, h, span, if_false, failure, Alternative.failure, Option.bind_none]
   · simp only [fetchAt, guard, o, if_false, Bind.bind, show (failure : Option Unit) = none from rfl, Option.bind_none]
 
+set_option maxRecDepth 10000 in
+theorem fetched_inside_image {base : Val} {s : Cpu} {i : Instr}
+    (fetched : fetch base s = some i) (j : Nat) (within : j < i.len) :
+    ∃ off < functionBytes, s.rip + BitVec.ofNat 64 j = base + BitVec.ofNat 64 off := by
+  unfold fetch at fetched
+  let offset := (s.rip - base).toNat
+  obtain ⟨_,_,decoded⟩ := Option.bind_eq_some_iff.mp fetched
+  obtain ⟨d,_,checked⟩ := Option.bind_eq_some_iff.mp decoded
+  obtain ⟨_,span,bytes⟩ := Option.bind_eq_some_iff.mp checked
+  obtain ⟨_,_,same⟩ := Option.bind_eq_some_iff.mp bytes
+  have le : offset + d.len ≤ functionBytes := by
+    change (if offset + d.len ≤ functionBytes then some () else none) = _ at span
+    split at span <;> first | assumption | contradiction
+  have exactD : d = i := Option.some.inj same
+  subst d
+  refine ⟨offset + j,by omega,?_⟩
+  rw [BitVec.ofNat_add, ← BitVec.add_assoc, Crypto.ARM64.Imported.address_reconstruct]
+
 private theorem stepLoaded_result {base : Val} {s out : Cpu} {i : Instr}
     (fetched : fetch base s = some i) (ran : stepLoaded base s = some out) :
     s.stopped = false ∧ X86.step i s = out := by
   cases h : s.stopped <;> simp_all [stepLoaded, guard]
 
 private theorem replace_self (s : Cpu) : {s with mem := s.mem} = s := by cases s; rfl
+
+theorem runObserved.fetch_footprint {base fuel s out events}
+    (ran : runObserved base fuel s = some (out,events)) :
+    ∀ e ∈ events, ∀ j < e.instruction.len,
+      ∃ off < functionBytes, e.observation.pc + BitVec.ofNat 64 j = base + BitVec.ofNat 64 off := by
+  induction fuel generalizing s out events with
+  | zero => simp [runObserved] at ran
+  | succ fuel ih =>
+    cases f : fetch base s with
+    | none => simp [runObserved, f] at ran
+    | some i =>
+      cases t : stepLoaded base s with
+      | none => simp [runObserved, f, t] at ran
+      | some after =>
+        cases a : accessTrace i s with
+        | none => simp [runObserved, f, t, a] at ran
+        | some accesses =>
+          by_cases stop : i.op = .ret
+          · simp [runObserved, f, t, a, stop] at ran
+            obtain ⟨rfl,rfl⟩ := ran
+            intro e member j hj
+            obtain rfl := List.mem_singleton.mp member
+            exact fetched_inside_image f j hj
+          · cases tail : runObserved base fuel after with
+            | none => simp [runObserved,f,t,a,stop,tail] at ran
+            | some value =>
+              rcases value with ⟨finish,tape⟩
+              simp [runObserved, f, t, a, stop, tail] at ran
+              obtain ⟨rfl,rfl⟩ := ran
+              intro e member j hj
+              rcases List.mem_cons.mp member with rfl | later
+              · exact fetched_inside_image f j hj
+              · exact ih tail e later j hj
 
 set_option maxRecDepth 10000 in
 theorem runObserved.replay {base : Val} {P : Val → Prop} (env : Environment P)
@@ -159,6 +210,9 @@ theorem native_scheduled_of_read_footprint {base s message extent authority}
       out.regs.get .rsp = s.regs.get .rsp + 8 ∧ out.regs.get .rax = 0 ∧
       (∀ reg, ShouldPreserve reg → out.regs.get reg = s.regs.get reg) ∧
       stablePlatform out = stablePlatform s ∧
+      (∀ e ∈ events, ∀ j < e.instruction.len,
+        authority.executable (e.observation.pc + BitVec.ofNat 64 j) ∧
+        X86.canonical (e.observation.pc + BitVec.ofNat 64 j) = true) ∧
       outputBytes out.mem (s.regs.get .rsi) = EthLib.Cryptography.Hash.Sha256.Spec.hash message.bytes := by
   obtain ⟨serial,events,ran,tape,result,steps,digest⟩ := native_observed_first_return_with_steps base s message.bytes entry.native
   have imageScope (j : Nat) (hj : j < functionBytes) : protectedBytes base s extent (base + BitVec.ofNat 64 j) :=
@@ -187,7 +241,7 @@ theorem native_scheduled_of_read_footprint {base s message extent authority}
     change UInt8.ofNat (out.mem.read (s.regs.get .rsi + BitVec.ofNat 64 i)).toNat =
       UInt8.ofNat (serial.mem.read (s.regs.get .rsi + BitVec.ofNat 64 i)).toNat
     rw [same]
-  exact ⟨out,events,actual,
+  refine ⟨out,events,actual,
     by have eq := congrArg Cpu.stopped cpu; exact eq.trans result.live,
     by have eq := congrArg Cpu.rip cpu; exact eq.trans result.pc,
     by have eq := congrArg (fun c : Cpu => c.regs.get .rsp) cpu; exact eq.trans result.stack,
@@ -197,6 +251,12 @@ theorem native_scheduled_of_read_footprint {base s message extent authority}
       have h := congrArg stablePlatform cpu
       have eq : stablePlatform out = stablePlatform serial := h
       exact eq.trans (steps.platform (native_tape_platform message.bytes)),
-    output.trans digest⟩
+    ?_,output.trans digest⟩
+  intro e member j fits
+  obtain ⟨off, within, address⟩ := runObserved.fetch_footprint ran e member j fits
+  rw [address]
+  have inside := Crypto.ARM64.Imported.caller_region_contains_offset _ entry.memory.imageValid off
+    (Nat.lt_of_lt_of_le within (show functionBytes ≤ image.size by decide +kernel))
+  exact ⟨entry.execute off within, entry.canonical _ (.inl (.inr inside))⟩
 
 end Crypto.X86_64.SHA
