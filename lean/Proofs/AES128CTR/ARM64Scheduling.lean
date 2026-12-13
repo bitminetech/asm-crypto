@@ -119,4 +119,38 @@ theorem CtrNativeRun.scheduled {base : BitVec 64} {s out : Arm64.State} {obs : L
     rw [observations]
     exact ⟨result, .step allowed nextRunning (by rwa [pc]) nextFetch globals safe later, regs, memory⟩
 
+theorem CtrNativeRun.scheduled_owned {base : BitVec 64} {s out : Arm64.State} {obs : List InstructionObservation}
+    (run : CtrNativeRun base s obs out) {scope : BorrowScope} (env : BorrowEnvironment scope (fun _ => True))
+    (owned : ∀ e ∈ obs, CallAccess scope (observedAccessEvent e)) (tick : Nat) (actual : Arm64.State)
+    (cpu : CPUProjection s = CPUProjection actual) (cells : SameCellsOn scope.protected s.mem actual.mem) :
+    ∃ actualOut, CtrSchedule base env tick actual obs actualOut ∧
+      CPUProjection out = CPUProjection actualOut ∧ SameCellsOn scope.protected out.mem actualOut.mem := by
+  induction run generalizing tick actual with
+  | nil _ _ => exact ⟨actual, .nil tick actual, cpu, cells⟩
+  | @step s out op routine obs allowed running site fetched rest ih =>
+    let advanced := env.advance tick actual
+    have access := owned _ List.mem_cons_self
+    have advancedCPU : CPUProjection s = CPUProjection advanced := cpu.trans (env.cpu tick actual).symm
+    have advancedCells : SameCellsOn scope.protected s.mem advanced.mem := fun p h =>
+      (cells p h).trans (env.cells tick actual trivial p h)
+    have pc : advanced.pc = s.pc := (congrArg Arm64.State.pc advancedCPU).symm
+    have nextFetch : (routine.program base).fetchMem advanced.mem advanced.pc = some op := by
+      apply fetch_same_cells (s := s) (t := advanced) pc fetched
+      intro j
+      exact (advancedCells _ (access.1 _ (.inl ⟨j.val, j.isLt, rfl⟩))).symm
+    have protect : ProtectedAccesses scope.protected op s := by
+      intro a present j hj
+      cases write : a.write
+      · exact access.1 _ (.inr ⟨a, present, write, j, hj, rfl⟩)
+      · exact .inr (access.2.1 _ ⟨a, present, write, j, hj, rfl⟩)
+    obtain ⟨afterCPU, afterMem, globals⟩ :=
+      operation_interleaves allowed scope.protected s advanced advancedCPU advancedCells protect rest.first_running
+    have nextRunning : advanced.status = .Running := (congrArg Arm64.State.status advancedCPU).symm.trans running
+    have observations := observation_of_cpu_projections op s advanced advancedCPU afterCPU
+    have safe := borrow_accesses_race_free _ _ _ access (env.accesses tick actual trivial)
+    rw [observations] at safe
+    obtain ⟨result, later, regs, memory⟩ := ih (fun e he => owned e (List.mem_cons_of_mem _ he)) (tick + 1) _ afterCPU afterMem
+    rw [observations]
+    exact ⟨result, .step allowed nextRunning (by rwa [pc]) nextFetch globals safe later, regs, memory⟩
+
 end Crypto.AES128CTR.ARM64

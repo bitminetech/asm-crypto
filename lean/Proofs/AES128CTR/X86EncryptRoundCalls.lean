@@ -79,12 +79,12 @@ theorem encrypt_mix_call_effect (base : Val) (s : Cpu) (live : s.ms = none) (pc 
   obtain ⟨data, key, columns, regs, memory, running, cursor⟩ := encrypt_mix_arguments s live
   have next : args.rip = encryptPC base 0x54 := by rw [cursor, pc]; exact encrypt_pc_add base 0x3e 22
   have ret : args.rip + 5#64 = encryptPC base 0x59 := by rw [next]; exact encrypt_pc_add base 0x54 5
-  have dest : args.rip + 5#64 + 0xe97#64 = mixPC base 0 := by
+  have dest : args.rip + 5#64 + 0xea7#64 = mixPC base 0 := by
     rw [next]
     unfold encryptPC mixPC
     rw [BitVec.add_assoc, BitVec.add_assoc]
     exact congrArg (base + ·) encrypt_call_targets.2.2.1
-  obtain ⟨entry, stack, mem, active, keep⟩ := aes_direct_call_effect args 0xe97#64 running (by rwa [dest])
+  obtain ⟨entry, stack, mem, active, keep⟩ := aes_direct_call_effect args 0xea7#64 running (by rwa [dest])
   have oldStack := regs .rsp (by decide) (by decide) (by decide)
   dsimp only [encryptMixEntry, encryptMixCall]
   refine ⟨⟨entry.trans dest, ?_, ?_, active⟩, (keep _ (by decide)).trans data,

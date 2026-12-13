@@ -20,7 +20,7 @@ def encryptMixArgs : List Instr :=
   [move .rdi .rbp, move .rsi .r12, ⟨.shift .shl .q (.reg .rsi) (.imm8 6#8), 4⟩,
    ⟨.bin .add .q (.reg .rsi) (.reg .rbx), 3⟩, ⟨.bin .xor .d (.reg .rdx) (.reg .rdx), 2⟩,
    ⟨.bin .cmp .q (.reg .r12) (.imm 10#64), 4⟩, ⟨.setcc .ne (.reg .rdx), 3⟩]
-def encryptMixCall : Instr := ⟨.call (.rel 0xe97#64), 5⟩
+def encryptMixCall : Instr := ⟨.call (.rel 0xea7#64), 5⟩
 def encryptRoundLatch : List Instr :=
   [⟨.un .inc .q (.reg .r12), 3⟩, ⟨.bin .cmp .q (.reg .r12) (.imm 10#64), 4⟩,
    ⟨.jcc .be (-44#64), 2⟩]
@@ -41,7 +41,7 @@ theorem encrypt_control_bound :
 theorem encrypt_call_targets :
     BitVec.ofNat 64 encrypt4Offset + (0x19#64 + 5#64 + 0x62#64) = BitVec.ofNat 64 bitsliceOffset ∧
     BitVec.ofNat 64 encrypt4Offset + (0x39#64 + 5#64 + 0x5c2#64) = BitVec.ofNat 64 sboxOffset ∧
-    BitVec.ofNat 64 encrypt4Offset + (0x54#64 + 5#64 + 0xe97#64) = BitVec.ofNat 64 mixOffset ∧
+    BitVec.ofNat 64 encrypt4Offset + (0x54#64 + 5#64 + 0xea7#64) = BitVec.ofNat 64 mixOffset ∧
     BitVec.ofNat 64 encrypt4Offset + (0x6a#64 + 5#64 + 0x11#64) = BitVec.ofNat 64 bitsliceOffset := by
   decide +kernel
 

@@ -7,6 +7,7 @@ import Proofs.HMACSHA256.BorrowedNative
 namespace Crypto.AES128CTR.X86_64
 
 open X86 Crypto.Baseline
+open Crypto.Keccak256 (byteLength)
 open Crypto.ARM64.Imported (caller_outside_delta caller_region_contains_offset)
 open Crypto.HMACSHA256 (BorrowedNative)
 open Crypto.HMACSHA256.ARM64 (read64_eq_of_cells)
@@ -36,13 +37,53 @@ structure SboxInvocation (base : Val) where
   link : canonical (cpu.mem.readSize .q (cpu.regs.get .rsp)) = true
   image : canonicalSpan base (literalsOffset + literals.size)
   code : CtrCodeLoaded base cpu
-  executable : CtrCodeAuthority base authority
-  permissions : ScopedAuthority (sboxScope base cpu) authority
+  executable : ∀ p, codeBytes base p → authority.executable p
+  codeApart : ∀ p, codeBytes base p → ¬ (sboxScope base cpu).exclusive p
+
+def SboxInvocation.proofAuthority {base : Val} (c : SboxInvocation base) : Authority :=
+  let scope := sboxScope base c.cpu
+  ⟨fun p => c.authority.readable p ∧ scope.protected p,
+   fun p => c.authority.writable p ∧ scope.exclusive p,
+   fun p => c.authority.executable p ∧ scope.shared p⟩
+
+private theorem sbox_code_authority {base : Val} (c : SboxInvocation base) :
+    CtrCodeAuthority base c.proofAuthority := by
+  intro r
+  refine ⟨?_, ?_⟩
+  · intro i hi
+    have occupied : codeBytes base (r.address base + BitVec.ofNat 64 i) := ⟨r, i, hi, rfl⟩
+    refine ⟨?_, ⟨c.executable _ occupied, occupied⟩⟩
+    have fit : r.offset + i ≤ literalsOffset + literals.size := by
+      have span : r.offset + byteLength r.bytes ≤ literalsOffset + literals.size := by
+        cases r <;> decide +kernel
+      omega
+    simpa only [CtrRoutine.address, BitVec.ofNat_add, BitVec.add_assoc] using c.image _ fit
+  · exact fun p e w => c.codeApart p e.2 w.2
+
+private theorem sbox_proof_scoped {base : Val} (c : SboxInvocation base) :
+    ScopedAuthority (sboxScope base c.cpu) c.proofAuthority :=
+  ⟨fun _ h => h.2, fun _ h => h.2, fun _ h => .inl h.2⟩
+
+private theorem sbox_schedule_raw {base : Val} {c : SboxInvocation base}
+    {env : Crypto.X86_64.Environment (sboxScope base c.cpu)} {tick s events out}
+    (run : CtrScheduledRun base c.proofAuthority env tick s events out) :
+    CtrScheduledRun base c.authority env tick s events out := by
+  induction run with
+  | nil => exact .nil _ _
+  | step live fetched form seen grants safe _ later =>
+    refine .step live fetched form seen ⟨?_, ?_⟩ safe later
+    · intro p hp
+      exact ⟨(grants.1 p hp).1, (grants.1 p hp).2.1⟩
+    · intro a ha p hp
+      obtain ⟨canonical, grant⟩ := grants.2 a ha p hp
+      refine ⟨canonical, ?_⟩
+      cases flag : a.write <;> rw [flag] at grant <;> exact grant.1
 
 def SboxInvocation.Environment {base : Val} (call : SboxInvocation base) :=
   Crypto.X86_64.Environment (sboxScope base call.cpu)
 
 structure SboxCallResult {base : Val} (call : SboxInvocation base) (out : Cpu) : Prop where
+  status : out.regs.get .rax = 0#64
   returns : out.rip = call.cpu.mem.readSize .q (call.cpu.regs.get .rsp)
   stack : out.regs.get .rsp = call.cpu.regs.get .rsp + 8#64
   live : out.ms = none
@@ -54,13 +95,13 @@ structure SboxCallResult {base : Val} (call : SboxInvocation base) (out : Cpu) :
     ¬(planeRegion (call.cpu.regs.get .rdi)).Contains p → out.mem.read p = call.cpu.mem.read p
 
 private theorem sbox_permissions {base : Val} (call : SboxInvocation base) :
-    SboxPermissions call.authority call.cpu := by
+    SboxPermissions call.proofAuthority call.cpu := by
   let s := call.cpu
-  let a := call.authority
+  let a := call.proofAuthority
   let region := sboxFrameRegion s
   have origin : sboxStack s + 320#64 = leafStack s := BitVec.sub_add_cancel _ _
   have reads (off : Nat) (fit : off + 8 ≤ 360) :=
-    data_read_of_region a region call.stackValid call.stackRead off 8 fit
+    data_read_of_region a region call.stackValid (fun p h => ⟨(call.stackRead p h).1, (call.stackRead p h).2, .inr (.inl h)⟩) off 8 fit
   have writes (off : Nat) (fit : off + 8 ≤ 352) :
       Crypto.Poly1305.X86_64.DataPermitted a ⟨true, sboxStack s + BitVec.ofNat 64 off, 8⟩ := by
     intro p member
@@ -70,7 +111,7 @@ private theorem sbox_permissions {base : Val} (call : SboxInvocation base) :
     have delta : ((sboxStack s + BitVec.ofNat 64 (off + k)) - sboxStack s).toNat < 352 := by
       rw [Crypto.ARM64.Imported.address_delta, BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega)]
       omega
-    simpa only [BitVec.ofNat_add, BitVec.add_assoc] using call.stackWrite _ hit delta
+    simpa only [BitVec.ofNat_add, BitVec.add_assoc] using (show Writable a _ from ⟨(call.stackWrite _ hit delta).1, (call.stackWrite _ hit delta).2, .inl hit⟩)
   constructor
   · intro i
     rw [← origin, BitVec.add_assoc, ← show BitVec.ofNat 64 320 = 320#64 from rfl, ← BitVec.ofNat_add]
@@ -82,8 +123,8 @@ private theorem sbox_permissions {base : Val} (call : SboxInvocation base) :
     exact reads _ (by omega)
   · intro off inside
     exact writes _ (by omega)
-  · exact fun n fit => data_read_of_region a _ call.dataValid call.dataRead n 8 fit
-  · exact fun n fit => data_write_of_region a _ call.dataValid call.dataWrite n 8 fit
+  · exact fun n fit => data_read_of_region a _ call.dataValid (fun p h => ⟨(call.dataRead p h).1, (call.dataRead p h).2, .inr (.inr h)⟩) n 8 fit
+  · exact fun n fit => data_write_of_region a _ call.dataValid (fun p h => ⟨(call.dataWrite p h).1, (call.dataWrite p h).2, .inr h⟩) n 8 fit
 
 private theorem sbox_span {base : Val} (call : SboxInvocation base) :
     canonicalSpan (call.cpu.rip + 125#64) ((sboxOperations.map sboxSpan).sum + 29) := by
@@ -95,20 +136,21 @@ attribute [local irreducible] executeSbox sboxEvents
 set_option maxRecDepth 8192 in
 theorem sbox_scheduled {base : Val} (call : SboxInvocation base) (env : call.Environment) :
     ∃ out, CtrScheduledRun base call.authority env 0 call.cpu (sboxEvents call.cpu) out ∧
-      (sboxEvents call.cpu).length ≤ 87 + 321 * sboxOperations.length ∧ SboxCallResult call out ∧
+      (sboxEvents call.cpu).length ≤ 88 + 321 * sboxOperations.length ∧ SboxCallResult call out ∧
       ∀ e ∈ sboxEvents call.cpu, CallAccess (sboxScope base call.cpu) (ReportedAccess e.1 e.2.1 e.2.2) := by
   let s := call.cpu
   have apart := sbox_separation_of_regions s call.stackValid call.dataValid call.apart
-  obtain ⟨native, bound⟩ := sbox_leaf_native_observed base call.authority s call.live call.pc apart
-    (sbox_span call) call.link (sbox_permissions call) call.code call.executable
+  obtain ⟨native, bound⟩ := sbox_leaf_native_observed base call.proofAuthority s call.live call.pc apart
+    (sbox_span call) call.link (sbox_permissions call) call.code (sbox_code_authority call)
   obtain ⟨value, stack, ret, r12, r13, r14, r15, live, others, frame⟩ :=
     sbox_leaf_effect s call.live apart (sbox_span call) call.link
-  obtain ⟨mem, path, same, allowed⟩ := native.scheduled_borrowed env call.permissions (fun _ here => .inl here)
+  obtain ⟨mem, path, same, allowed⟩ := native.scheduled_borrowed env (sbox_proof_scoped call) (fun _ here => .inl here)
   have saved (i : Fin 6) : (executeSbox s).regs.get (savedReg i) = s.regs.get (savedReg i) := by
     fin_cases i
     exacts [others _ (.inl rfl), others _ (.inr rfl), r12, r13, r14, r15]
   have platform : platformState (executeSbox s) = platformState s := native.keeps_platform
-  refine ⟨_, path, bound, ⟨ret, stack, live, saved, platform, ?_, ?_⟩, allowed⟩
+  have zero := sbox_leaf_zero s call.live apart (sbox_span call) call.link
+  refine ⟨_, sbox_schedule_raw path, bound, ⟨zero, ret, stack, live, saved, platform, ?_, ?_⟩, allowed⟩
   · have readEq (i : Fin 8) : mem.readSize .q (laneAddress (s.regs.get .rdi) i) =
         (executeSbox s).mem.readSize .q (laneAddress (s.regs.get .rdi) i) := by
       rw [byteView_read64, byteView_read64]
@@ -132,7 +174,7 @@ def sboxSpecification : BorrowedNative where
   environmentAccess env := env.event
   permittedEnvironment env tick state := env.permitted tick state
   result := SboxCallResult
-  stepBound _ := 87 + 321 * sboxOperations.length
+  stepBound _ := 7792
   scheduled := fun {base} call env events out => CtrScheduledRun base call.authority env 0 call.cpu events out
   costed := fun {base} call env profile events out cost => CtrCostedRun base call.authority profile env 0 call.cpu events out cost
   samePublic a b := PublicRegisters [.rsp, .rdi] a.cpu b.cpu ∧

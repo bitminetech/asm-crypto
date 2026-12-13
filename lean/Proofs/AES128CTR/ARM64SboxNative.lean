@@ -51,11 +51,11 @@ private theorem sbox_steps_event_count (steps : List SboxStep) (s : Arm64.State)
   | nil => rfl
   | cons op tail ih => simp only [sboxStepsEvents, List.length_append, sbox_step_event_count, List.map_cons, List.sum_cons, ih]
 
-def sboxBudget : Nat := 15 + (sboxSteps.map sboxStepEventCount).sum
+def sboxBudget : Nat := 16 + (sboxSteps.map sboxStepEventCount).sum
 
 theorem sbox_event_count (s : Arm64.State) : (sboxEvents s).length = sboxBudget := by
   simp only [sboxEvents, sboxPrefixEvents, sboxSuffixEvents, sboxBudget, List.length_append, decodedEvents_length, sbox_steps_event_count]
-  change 3 + 4 + (sboxSteps.map sboxStepEventCount).sum + (4 + 4) = 15 + (sboxSteps.map sboxStepEventCount).sum
+  change 3 + 4 + (sboxSteps.map sboxStepEventCount).sum + (4 + 5) = 16 + (sboxSteps.map sboxStepEventCount).sum
   rw [Nat.add_right_comm]
 
 attribute [local irreducible] runDecoded sboxEnter sboxLoadCode sboxStoreCode sboxLeave executeSboxCore
@@ -179,15 +179,15 @@ private theorem sbox_enter_events (s : Arm64.State) (access : SboxAccess s) :
     d0, d1, d2, d3, aligned, BitVec.add_assoc]
 
 private def sboxLeaveEvents (pc sp link : BitVec 64) : List InstructionObservation :=
-  stepEvents pc sp [[⟨false, sp + 272#64, 8⟩, ⟨false, sp + 280#64, 8⟩],
+  stepEvents pc sp [[], [⟨false, sp + 272#64, 8⟩, ⟨false, sp + 280#64, 8⟩],
     [⟨false, sp + 256#64, 8⟩, ⟨false, sp + 264#64, 8⟩]] ++
-    [⟨pc + 8#64, pc + 12#64, sp, sp + 288#64, []⟩, ⟨pc + 12#64, link, sp + 288#64, sp + 288#64, []⟩]
+    [⟨pc + 12#64, pc + 16#64, sp, sp + 288#64, []⟩, ⟨pc + 16#64, link, sp + 288#64, sp + 288#64, []⟩]
 
 set_option maxRecDepth 8192 in
 private theorem sbox_leave_events (s : Arm64.State) (aligned : s.spAligned = true)
     (reads : ∀ i : Fin 4, s.mem.canRead (sboxSavedBase s.sp + BitVec.ofNat 64 (8 * i.val)) 8 = true) :
     decodedEvents sboxLeave s = sboxLeaveEvents s.pc s.sp (s.readReg64 .lr) := by
-  have shape : sboxLeave = [.ldp .W64 false .x21 .x22 (.Offset .sp 272), .ldp .W64 false .x19 .x20 (.Offset .sp 256)] ++
+  have shape : sboxLeave = [sboxClearStatus, .ldp .W64 false .x21 .x22 (.Offset .sp 272), .ldp .W64 false .x19 .x20 (.Offset .sp 256)] ++
       ([addImm .sp .sp sboxFrameSize] ++ [.ret .lr]) := by unfold sboxLeave; rfl
   have d0 := reads 0
   have d1 := reads 1
@@ -200,7 +200,7 @@ private theorem sbox_leave_events (s : Arm64.State) (aligned : s.spAligned = tru
   rw [shape, decodedEvents_append, decodedEvents_append]
   simp only [decodedEvents, runDecoded, instructionObservation, effect]
   simp (config := {decide := true}) [sboxLeaveEvents, decodedEvents, stepEvents, nextEvent, instructionObservation, dataAccesses,
-    runDecoded, releaseLocals, sboxFrameSize, addImm, Arm64.execInstWithSvc, Arm64.execLdp, Arm64.checkAddrSPAligned,
+    runDecoded, releaseLocals, sboxFrameSize, addImm, sboxClearStatus, Arm64.execMoveWide, Arm64.State.readReg, Arm64.Reg.x0, Arm64.execInstWithSvc, Arm64.execLdp, Arm64.checkAddrSPAligned,
     Arm64.AddrMode.baseReg, Arm64.checkRegSPAligned, Arm64.evalAddrMode, Arm64.Memory.readSized,
     Arm64.State.spAligned, Arm64.State.writeReg, Arm64.State.writeReg64, Arm64.State.advancePC, Arm64.State.setPC,
     Arm64.State.readReg64, Arm64.Reg.x19, Arm64.Reg.x20, Arm64.Reg.x21, Arm64.Reg.x22, Arm64.Reg.lr,

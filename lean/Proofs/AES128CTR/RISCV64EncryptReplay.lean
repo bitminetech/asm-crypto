@@ -10,7 +10,7 @@ open Crypto.Poly1305.RISCV64 (PublicFlow)
 open Crypto.Poly1305.RISCV64 (callerEnter callerLeave caller_enter_execution savedBase savedOffset)
 open Crypto.HMACSHA256.RISCV64 (frameSlots FrameSlot)
 
-private def roundBudget : Nat := 612 + 242 * sboxOperations.length
+private def roundBudget : Nat := 613 + 242 * sboxOperations.length
 
 def encrypt4Budget : Nat := 111 + 2 * bitsliceInstructions.length + 10 * roundBudget
 

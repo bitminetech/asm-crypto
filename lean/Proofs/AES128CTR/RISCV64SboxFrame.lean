@@ -23,7 +23,7 @@ def sboxLoadInputs : List Op :=
 
 def sboxFrameRestore : List Op :=
   (List.finRange 8).map (fun i => scalar (.load .double (inputReg i) 2 (BitVec.ofNat 64 (256 + 8 * i.val))) 2) ++
-    [scalar (.addi 2 2 320#64) 2, scalar .ret 2]
+    [scalar (.addi 2 2 320#64) 2, scalar (.addi 10 0 0) 2, scalar .ret 2]
 
 set_option maxRecDepth 8192 in
 theorem sbox_frame_bound :
@@ -124,7 +124,7 @@ set_option maxRecDepth 4096 in
 theorem sbox_restore_effect (s : CPU) :
     let out := runDecoded sboxFrameRestore s
     out.mem = s.mem ∧ out.pc = s.reg 1#5 &&& 0xfffffffffffffffe#64 ∧
-    out.reg 2#5 = s.reg 2#5 + 320#64 ∧ out.reg 10#5 = s.reg 10#5 ∧
+    out.reg 2#5 = s.reg 2#5 + 320#64 ∧ out.reg 10#5 = 0#64 ∧
     ∀ i : Fin 8, out.reg (inputReg i) = s.mem.read64 (s.reg 2#5 + BitVec.ofNat 64 (256 + 8 * i.val)) := by
   refine ⟨?_, ?_, ?_, ?_, ?_⟩
   all_goals try (intro i; fin_cases i)

@@ -285,10 +285,15 @@ private theorem agrees_1ac (s : RegisterMachine)
 
 private theorem agrees_1ad (s : RegisterMachine)
     (profile : DecodeProfile s) : (ChunkImageDecodeAt aesInstruction Crypto.AES128CTR.RISCV64.decodeChunk Crypto.AES128CTR.RISCV64.sboxInstructions) s 0x1ad := by
-  sail_decode16 (0x8082#16) in s under profile as aesInstruction
+  sail_decode16 (0x4501#16) in s under profile as aesInstruction
     agrees ((fun idx => Crypto.AES128CTR.RISCV64.decodeChunk Crypto.AES128CTR.RISCV64.sboxInstructions[idx]!) 0x1ad)
 
-def aes128ctrsboxDecodeStarts5 : List Nat := [0x177, 0x178, 0x179, 0x17a, 0x17b, 0x17c, 0x17d, 0x17e, 0x17f, 0x180, 0x181, 0x182, 0x183, 0x184, 0x185, 0x186, 0x187, 0x188, 0x189, 0x18a, 0x18b, 0x18c, 0x18d, 0x18e, 0x18f, 0x190, 0x191, 0x192, 0x193, 0x194, 0x195, 0x196, 0x197, 0x198, 0x199, 0x19a, 0x19b, 0x19c, 0x19d, 0x19e, 0x19f, 0x1a0, 0x1a1, 0x1a2, 0x1a3, 0x1a4, 0x1a5, 0x1a6, 0x1a7, 0x1a8, 0x1a9, 0x1aa, 0x1ab, 0x1ac, 0x1ad]
+private theorem agrees_1ae (s : RegisterMachine)
+    (profile : DecodeProfile s) : (ChunkImageDecodeAt aesInstruction Crypto.AES128CTR.RISCV64.decodeChunk Crypto.AES128CTR.RISCV64.sboxInstructions) s 0x1ae := by
+  sail_decode16 (0x8082#16) in s under profile as aesInstruction
+    agrees ((fun idx => Crypto.AES128CTR.RISCV64.decodeChunk Crypto.AES128CTR.RISCV64.sboxInstructions[idx]!) 0x1ae)
+
+def aes128ctrsboxDecodeStarts5 : List Nat := [0x177, 0x178, 0x179, 0x17a, 0x17b, 0x17c, 0x17d, 0x17e, 0x17f, 0x180, 0x181, 0x182, 0x183, 0x184, 0x185, 0x186, 0x187, 0x188, 0x189, 0x18a, 0x18b, 0x18c, 0x18d, 0x18e, 0x18f, 0x190, 0x191, 0x192, 0x193, 0x194, 0x195, 0x196, 0x197, 0x198, 0x199, 0x19a, 0x19b, 0x19c, 0x19d, 0x19e, 0x19f, 0x1a0, 0x1a1, 0x1a2, 0x1a3, 0x1a4, 0x1a5, 0x1a6, 0x1a7, 0x1a8, 0x1a9, 0x1aa, 0x1ab, 0x1ac, 0x1ad, 0x1ae]
 
 theorem aes128ctrsboxDecodePart5 (s : RegisterMachine) (profile : DecodeProfile s)
     (off : Nat) (h : off ∈ aes128ctrsboxDecodeStarts5) : (ChunkImageDecodeAt aesInstruction Crypto.AES128CTR.RISCV64.decodeChunk Crypto.AES128CTR.RISCV64.sboxInstructions) s off :=
@@ -347,6 +352,7 @@ theorem aes128ctrsboxDecodePart5 (s : RegisterMachine) (profile : DecodeProfile 
       agreeCons (P := (ChunkImageDecodeAt aesInstruction Crypto.AES128CTR.RISCV64.decodeChunk Crypto.AES128CTR.RISCV64.sboxInstructions) s) (agrees_1ab s profile) (
       agreeCons (P := (ChunkImageDecodeAt aesInstruction Crypto.AES128CTR.RISCV64.decodeChunk Crypto.AES128CTR.RISCV64.sboxInstructions) s) (agrees_1ac s profile) (
       agreeCons (P := (ChunkImageDecodeAt aesInstruction Crypto.AES128CTR.RISCV64.decodeChunk Crypto.AES128CTR.RISCV64.sboxInstructions) s) (agrees_1ad s profile) (
-      (by simp))))))))))))))))))))))))))))))))))))))))))))))))))))))))) off h
+      agreeCons (P := (ChunkImageDecodeAt aesInstruction Crypto.AES128CTR.RISCV64.decodeChunk Crypto.AES128CTR.RISCV64.sboxInstructions) s) (agrees_1ae s profile) (
+      (by simp)))))))))))))))))))))))))))))))))))))))))))))))))))))))))) off h
 
 end Crypto.RISCV64.SailPort

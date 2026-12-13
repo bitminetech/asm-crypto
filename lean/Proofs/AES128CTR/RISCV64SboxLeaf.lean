@@ -38,8 +38,8 @@ attribute [local irreducible] executeSboxBody
 
 theorem sbox_leaf_effect (s : CPU) (apart : SboxLeafSeparation s) :
     let out := executeSbox s
-    sourcePlanes out = substitute (sourcePlanes s) ∧
-    out.reg 10#5 = s.reg 10#5 ∧ out.pc = s.reg 1#5 &&& 0xfffffffffffffffe#64 ∧
+    (fun i => out.mem.read64 (laneAddress s i)) = substitute (sourcePlanes s) ∧
+    out.reg 10#5 = 0#64 ∧ out.pc = s.reg 1#5 &&& 0xfffffffffffffffe#64 ∧
     out.reg 2#5 = s.reg 2#5 ∧ (∀ i : Fin 8, out.reg (inputReg i) = s.reg (inputReg i)) ∧
     (∀ p, 64 ≤ (p - sboxSavedBase s).toNat → OutsideSboxWorkspace (sboxEntry s) p →
       64 ≤ (p - s.reg 10#5).toNat → out.mem.cells p = s.mem.cells p) := by
@@ -74,10 +74,13 @@ theorem sbox_leaf_effect (s : CPU) (apart : SboxLeafSeparation s) :
     have index : Fin.ofNat 8 i.val = i := Fin.ext (Nat.mod_eq_of_lt i.isLt)
     exact readSaved.trans (by simpa only [index, sboxSavedMemory] using word)
   unfold executeSbox
-  refine ⟨?_, restoredPtr.trans (bodyPtr.trans ptr), ?_, ?_, ?_, ?_⟩
+  refine ⟨?_, restoredPtr, ?_, ?_, ?_, ?_⟩
   · funext i
-    unfold sourcePlanes laneAddress
-    rw [restoredMem, restoredPtr]
+    rw [restoredMem]
+    have address : laneAddress body i = laneAddress s i := by
+      unfold laneAddress
+      rw [bodyPtr, ptr]
+    rw [← address]
     exact congrFun (output.trans (congrArg substitute (inputs.trans source))) i
   · exact restoredPC.trans (congrArg (· &&& 0xfffffffffffffffe#64) (bodyLink.trans (readyLink.trans savedLink)))
   · rw [restoredSP, bodySP, stack, sboxStack, BitVec.sub_add_cancel]

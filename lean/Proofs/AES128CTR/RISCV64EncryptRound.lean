@@ -57,7 +57,7 @@ theorem encrypt_round_effect (base : BitVec 64) (s : CPU) (n : Fin 10)
   let ready := encryptMixEntry sub
   let mixed := encryptMixed s
   have first := encrypt_sbox_call_effect base s atLoop
-  obtain ⟨value, subAddr, subPC, subSP, subSaves, _⟩ := sbox_leaf_effect entry access.subBytes
+  obtain ⟨value, _, subPC, subSP, subSaves, _⟩ := sbox_leaf_effect entry access.subBytes
   have afterSub : sub.pc = encryptPC base 0x54 := by
     change (executeSbox entry).pc = _
     rw [subPC, first.link, encrypt_sbox_return base aligned]
@@ -100,10 +100,12 @@ theorem encrypt_round_effect (base : BitVec 64) (s : CPU) (n : Fin 10)
       unfold sourcePlanes laneAddress readPlanesAt mixLaneAddress
       rw [first.mem, first.data]
     have after : mixPlanes ready 10#5 = substitute (readPlanesAt s (encryptDataRegister s)) := by
-      have visible : mixPlanes ready 10#5 = sourcePlanes sub := by
-        unfold mixPlanes sourcePlanes laneAddress mixLaneAddress
-        rw [mixCall.mem, ptr, show sub.reg 10#5 = _ from subAddr, first.data]
-      rw [visible, show sourcePlanes sub = _ from value, input]
+      have visible : mixPlanes ready 10#5 = fun i => sub.mem.read64 (laneAddress entry i) := by
+        unfold mixPlanes laneAddress mixLaneAddress
+        rw [mixCall.mem, ptr, first.data]
+      rw [visible]
+      change (fun i => (executeSbox entry).mem.read64 (laneAddress entry i)) = _
+      rw [value, input]
     have key : mixPlanes ready 11#5 = readPlanesAt s (encryptRoundKey s n) := by
       unfold mixPlanes readPlanesAt
       rw [mixCall.mem, mixKeyPtr]

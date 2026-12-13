@@ -180,15 +180,15 @@ theorem subword_sbox_effect (base : BitVec 64) (s : CPU) (pc : s.pc = expandPC b
   let entry := subWordSboxEntry s
   let out := executeSbox entry
   obtain ⟨call, link, _⟩ := subword_sbox_entry base s pc
-  obtain ⟨value, data, cursor, sp, saved, _⟩ := sbox_leaf_effect entry access
+  obtain ⟨value, _, cursor, sp, saved, _⟩ := sbox_leaf_effect entry access
   change SubWordResult s out _ 320 _
   refine ⟨?_, sp.trans call.sp, ?_, ?_, ?_⟩
   · have original : sourcePlanes entry = readPlanesAt s (subWordBuffer s) := by
       unfold sourcePlanes laneAddress readPlanesAt mixLaneAddress
       rw [call.memory, call.data]
-    have result : sourcePlanes out = readPlanesAt out (subWordBuffer s) := by
-      unfold sourcePlanes laneAddress readPlanesAt mixLaneAddress
-      rw [show out.reg 10#5 = _ from data.trans call.data]
+    have result : (fun i => out.mem.read64 (laneAddress entry i)) = readPlanesAt out (subWordBuffer s) := by
+      unfold laneAddress readPlanesAt mixLaneAddress
+      rw [call.data]
     exact result.symm.trans (value.trans (congrArg substitute original))
   · change out.pc = _
     rw [show out.pc = _ from cursor, link]

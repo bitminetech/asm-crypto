@@ -6208,6 +6208,9 @@ def main():
     if "--hmac-entry" in sys.argv:
         from hmac_entry_equal import main as hmac_entry_main
         return hmac_entry_main([arg for arg in sys.argv[1:] if arg != "--hmac-entry"])
+    if "--aes128-sbox" in sys.argv[1:]:
+        from aes128_sbox_equal import main as aes128_sbox_main
+        return aes128_sbox_main([arg for arg in sys.argv[1:] if arg != "--aes128-sbox"])
     if "--hkdf-extract" in sys.argv[1:]:
         from hkdf_extract_equal import main as hkdf_extract_main
         return hkdf_extract_main([arg for arg in sys.argv[1:] if arg != "--hkdf-extract"])

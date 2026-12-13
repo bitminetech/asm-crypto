@@ -13,19 +13,21 @@ def sboxFrameSize : BitVec 12 := 288#12
 private def saveSboxRegs : List Arm64.Instr :=
   [.stp .W64 .x19 .x20 (.Offset .sp 256), .stp .W64 .x21 .x22 (.Offset .sp 272)]
 
-private def restoreSboxRegs : List Arm64.Instr :=
+def restoreSboxRegs : List Arm64.Instr :=
   [.ldp .W64 false .x21 .x22 (.Offset .sp 272), .ldp .W64 false .x19 .x20 (.Offset .sp 256)]
 
 def sboxEnter : List Arm64.Instr :=
   [Crypto.Poly1305.ARM64.subImm .sp .sp sboxFrameSize] ++ saveSboxRegs
 
+def sboxClearStatus : Arm64.Instr := .moveWide .W64 .MOVZ .x0 0 0
+
 def sboxLeave : List Arm64.Instr :=
-  restoreSboxRegs ++ [Crypto.Poly1305.ARM64.addImm .sp .sp sboxFrameSize, .ret .lr]
+  sboxClearStatus :: restoreSboxRegs ++ [Crypto.Poly1305.ARM64.addImm .sp .sp sboxFrameSize, .ret .lr]
 
 set_option maxRecDepth 4096 in
 theorem sbox_frame_bound :
     (sboxInstructions.take 3).mapM decodeChunk = some sboxEnter ∧
-      ((sboxInstructions.drop (0x608 / 4)).take 4).mapM decodeChunk = some sboxLeave := by
+      ((sboxInstructions.drop (0x608 / 4)).take 5).mapM decodeChunk = some sboxLeave := by
   decide +kernel
 
 def sboxSavedRegister (i : Nat) : Arm64.Reg := sboxRegister (19 + i)
@@ -72,8 +74,9 @@ theorem sbox_leave_effect (s : Arm64.State) (aligned : s.spAligned = true)
       (Crypto.Poly1305.ARM64.addImm .sp .sp sboxFrameSize) c) = _
     rw [release_locals]
     rfl
-  rw [sboxLeave, run_append, deallocation]
-  simp (config := {decide := true}) [restoreSboxRegs, runDecoded, releaseLocals, sboxFrameSize,
+  rw [sboxLeave, show (sboxClearStatus :: restoreSboxRegs) = [sboxClearStatus] ++ restoreSboxRegs by rfl,
+    run_append, run_append, deallocation]
+  simp (config := {decide := true}) [sboxClearStatus, restoreSboxRegs, runDecoded, releaseLocals, sboxFrameSize, Arm64.execMoveWide, Arm64.State.readReg, Arm64.Reg.x0,
     Arm64.execInstWithSvc, Arm64.execLdp, Arm64.checkAddrSPAligned, Arm64.AddrMode.baseReg,
     Arm64.checkRegSPAligned, Arm64.evalAddrMode, Arm64.Memory.readSized, Arm64.State.spAligned,
     Arm64.State.writeReg, Arm64.State.writeReg64, Arm64.State.advancePC, Arm64.State.setPC,

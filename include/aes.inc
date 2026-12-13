@@ -33,4 +33,6 @@
  * | crypto_aes128_sbox       | L0   | planes                                    | docs/reference/aes.md | none          |
  * | crypto_aes128_mix        | L0   | planes, round_key, columns                | docs/reference/aes.md | none          |
  * | crypto_aes128_ghash      | L0   | y, h, data, count                         | docs/reference/gcm.md | none          |
+ *
+ * The S-box takes one read/write 64-byte buffer aligned to 8 bytes and returns u64 zero.
  */

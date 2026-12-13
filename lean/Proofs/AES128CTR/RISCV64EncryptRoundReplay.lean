@@ -57,7 +57,7 @@ theorem encrypt_round_observed (base : BitVec 64) (s : CPU) (round : Fin 10)
     (index : encryptRoundRegister s = BitVec.ofNat 64 (round.val + 1)) (geometry : EncryptRoundAccess s round)
     (perms : EncryptRoundPermissions s round) (code : CtrCodeLoaded base s.mem) (entry : CodeExecutable base s) :
     CtrNativeRun base s (encryptRoundEvents s) (executeEncryptRound s) ∧
-      (encryptRoundEvents s).length ≤ 612 + 242 * sboxOperations.length := by
+      (encryptRoundEvents s).length ≤ 613 + 242 * sboxOperations.length := by
   let started := encryptSboxEntry s
   let substituted := encryptSubstituted s
   let ready := encryptMixEntry substituted
@@ -137,7 +137,7 @@ theorem encrypt_round_native (base : BitVec 64) (s : CPU) (round : Fin 10)
     (pc : s.pc = encryptPC base 0x4e) (aligned : base.toNat % 2 = 0)
     (index : encryptRoundRegister s = BitVec.ofNat 64 (round.val + 1)) (geometry : EncryptRoundAccess s round)
     (perms : EncryptRoundPermissions s round) (code : CtrCodeLoaded base s.mem) (entry : CodeExecutable base s) :
-    ∃ events, CtrNativeRun base s events (executeEncryptRound s) ∧ events.length ≤ 612 + 242 * sboxOperations.length :=
+    ∃ events, CtrNativeRun base s events (executeEncryptRound s) ∧ events.length ≤ 613 + 242 * sboxOperations.length :=
   ⟨_, encrypt_round_observed base s round pc aligned index geometry perms code entry⟩
 
 def encryptRoundPublicRegisters : List Reg := [0#5, 2#5, 9#5, 18#5, 19#5]

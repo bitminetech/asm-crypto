@@ -71,4 +71,18 @@ theorem sbox_register_frame (s : Arm64.State) (access : SboxAccess s) : Register
       simp [Nat.add_sub_of_le range.1, BitVec.ofNat_toNat]
     simpa only [physical] using saved i
 
+theorem sbox_status_zero (s : Arm64.State) : (executeSbox s).readReg64 .x0 = 0#64 := by
+  let stored := runDecoded (sboxStoreCode 4) (executeSboxCore (runDecoded sboxLoadCode (runDecoded sboxEnter s)))
+  let clear := runDecoded [sboxClearStatus] stored
+  let tail := restoreSboxRegs ++ [Crypto.Poly1305.ARM64.addImm .sp .sp sboxFrameSize, .ret .lr]
+  have preserved : RegisterFrame (fun r => r == 0) clear (runDecoded tail clear) :=
+    decoded_register_frame _ tail clear (by decide +kernel)
+  have status : clear.readReg64 .x0 = 0#64 := by
+    simp (config := {decide := true}) [clear, runDecoded, sboxClearStatus, Arm64.execInstWithSvc,
+      Arm64.execMoveWide, Arm64.State.writeReg, Arm64.State.writeReg64, Arm64.State.readReg64,
+      Arm64.State.advancePC, Arm64.Reg.x0, Arm64.RegFile.read, Arm64.RegFile.write]
+  change (runDecoded sboxLeave stored).readReg64 .x0 = 0#64
+  rw [show sboxLeave = [sboxClearStatus] ++ tail from rfl, Crypto.Poly1305.ARM64.run_append]
+  exact (preserved.regs 0 (by decide)).trans status
+
 end Crypto.AES128CTR.ARM64

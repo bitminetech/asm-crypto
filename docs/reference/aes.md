@@ -177,12 +177,12 @@ crypto_aes128_bitslice(blocks, inverse) -> nothing
 
 ## Function `crypto_aes128_sbox`
 
-Applies SubBytes to the 64 bytes in `Planes`, in place.
+Applies SubBytes to all 64 bytes in `Planes`, in place.
 
 ### Signature
 
 ```
-crypto_aes128_sbox(planes) -> nothing
+crypto_aes128_sbox(planes) -> status
 ```
 
 ### Arguments
@@ -191,40 +191,64 @@ crypto_aes128_sbox(planes) -> nothing
 |---|---|---|
 | `planes` | state | `Planes` |
 
+### Returns
+
+- `0` as an unsigned 64-bit status after replacing the state.
+
 ### Caller must
 
-- Supply an exclusive writable `Planes` buffer.
+- Supply a readable and writable 64-byte `Planes` buffer aligned to 8 bytes.
+- Give the call exclusive access to the buffer and its writable stack frame.
+- Keep the buffer, stack and linked code disjoint and accessible through return.
+- Supply the core ABI's stack alignment and valid return linkage.
+- Treat all 64 input lanes and their substituted values as secret. The address, extent, stack and return linkage are public.
 
 ### Function does
 
-- Computes the inverse in GF(2^8) as x^254, with the polynomial x^8 + x^4 + x^3 + x + 1: x^2, x^3, x^6, x^12, x^15, x^30, x^60, x^120, x^240, x^252, x^254.
-- Multiplies by shifting and masking the planes, and squares with a fixed linear map.
-- Applies the affine map of FIPS 197 section 5.1.1 with c = 0x63. Byte 0 maps to 0x63.
+- Applies the FIPS 197 section 5.1.1 substitution independently to each byte. Byte `0x00` maps to `0x63`.
+- Computes the inverse in GF(2⁸) with polynomial x⁸ + x⁴ + x³ + x + 1, then applies the affine map with constant `0x63`.
+- Preserves the core ABI's nonvolatile registers and returns to the caller with its stack restored.
 
 ### Function never
 
-- Uses a table lookup.
-- Writes more than `planes` and its own stack.
-- Makes an OS call.
+- Uses secret-dependent branches, memory addresses or instruction counts.
+- Reads beyond the declared buffer, linked instructions and call stack.
+- Writes beyond the buffer and the writable callee stack.
+- Calls the OS or leaves pending accesses.
 
 ### Limits
 
-- Stack of its own: 360 bytes on x86-64 (return address included), 288 bytes on ARM64, 320 bytes on RISC-V.
+- Stack including return linkage is at most 360 bytes on x86-64, 288 bytes on ARM64 and 320 bytes on RISC-V.
 
 ### ABI
 
 - Role: L0.
 - Symbol: `crypto_aes128_sbox`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6). It returns no status.
+- Convention: the core ABI for each ISA in ARCHITECTURE.md section 6.
 - Argument order: `planes`.
 
 ### Reference
 
-[`aes128Sbox`](../../lean/Reference/AES128Sbox.lean) applies EthLib `sbox` to all 64 byte lanes.
+- The [Lean adapter](../../lean/Reference/AES128Sbox.lean) uses [EthLib's `sbox`](https://github.com/ethereum/EthLib/blob/784bccaf1632af158cbe8fd7c056137cfd6c47b8/EthLib/Cryptography/Aes/Block.lean) for every lane.
+- The lane numbering and bit order are those of [`Planes`](#type-planes).
+
+### Test vectors
+
+- The direct ABI probe runs all FIPS 197 Table 4 substitutions in every lane plus mixed-lane vectors independently calculated by polynomial multiplication and inversion. [Generator](../../tests/generator/aes128_sbox.py)
+- Production CTR and GCM tests exercise key expansion and encryption through the linked callers. They include AES known-answer, CAVP, Wycheproof and independently generated cases.
 
 ### Proofs
 
-- [`equal` statements for `crypto_aes128_sbox`](#equal-proof-profiles)
+The checked `equal` claim covers the linked first return, zero status, stack and ABI frame,
+the substitution on all 64 lanes, the memory access footprint and paired schedules with
+identical public observations. The linked caller establishes stack and buffer ownership. The
+loader preserves the checked instruction bytes and their placement, with no writable physical
+alias. The timing claim assumes an instruction-cost model determined by public observations.
+The RISC-V execution uses the pinned scalar Sail board in machine mode with bare translation
+and PMP disabled. The entire loaded code, return fetch suffix and borrowed memory are in the
+board's RAM from `0x80000000` through `0xffffffff`. The claim covers all thirteen linked OS,
+ISA and SHA build profiles.
+[typed statement for `equal`](../../tests/runner/lean/ExpectedAES128Sbox.lean)
 
 ## Function `crypto_aes128_mix`
 

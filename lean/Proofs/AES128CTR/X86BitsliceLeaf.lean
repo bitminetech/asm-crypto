@@ -134,6 +134,19 @@ theorem leaf_leave_keeps_reg (s : Cpu) (live : s.ms = none)
   exact ((leaf_ret_values (leafAtReturn s) (status.trans live) safe).2.1 r neq).trans
     (leaf_pop_keeps_reg s r keep)
 
+theorem leaf_leave_keeps_rax (s : Cpu) (live : s.ms = none)
+    (target : canonical (s.mem.readSize .q (s.regs.get .rsp + 32#64)) = true) :
+    (execute leafLeaveCode s).regs.get .rax = s.regs.get .rax := by
+  have preserved : (leafAtReturn s).regs.get .rax = s.regs.get .rax := by
+    simp (config := {decide := true}) only [leafAtReturn, leafSaveSlots, List.reverse_cons, List.reverse_nil,
+      List.nil_append, List.cons_append, List.foldl_cons, List.foldl_nil, restoreSlot, Regs.get_set_ne]
+  rw [leaf_leave_code s live]
+  obtain ⟨copy, status⟩ := leaf_pop_frame s
+  have address := (leaf_pop_values s).1
+  have safe : canonical ((leafAtReturn s).mem.readSize .q ((leafAtReturn s).regs.get .rsp)) = true := by
+    rwa [copy, address]
+  exact ((leaf_ret_values (leafAtReturn s) (status.trans live) safe).2.1 .rax (by decide)).trans preserved
+
 set_option maxHeartbeats 400000 in
 theorem leaf_leave_effect (s : Cpu) (live : s.ms = none)
     (target : canonical (s.mem.readSize .q (s.regs.get .rsp + 32#64)) = true) :

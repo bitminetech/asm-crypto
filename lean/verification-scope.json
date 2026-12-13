@@ -3384,6 +3384,109 @@
     "trusted_default_branch_bootstrap": ".github/workflows/arm64-equal-pin.yml",
     "checked_targets_evidence": "build/verification/checked-equal-chacha20-poly1305.json"
   },
+  "aes128_sbox_equal": {
+    "function": "crypto_aes128_sbox",
+    "claim": "equal",
+    "module": "Proofs.AES128Sbox",
+    "architecture_standard_commit": "0db3e07f58a9ba89c5b6a46925b179de265ee7e8",
+    "architecture_sections": [
+      6,
+      8,
+      10
+    ],
+    "expected_statement": "tests/runner/lean/ExpectedAES128Sbox.lean",
+    "reference": {
+      "ethlib_commit": "784bccaf1632af158cbe8fd7c056137cfd6c47b8",
+      "entry": "EthLib.Cryptography.Aes.sbox",
+      "upstream_file": "EthLib/Cryptography/Aes/Block.lean"
+    },
+    "profiles": {
+      "linux-arm64": {
+        "abi": "AAPCS64 core",
+        "theorem": "Crypto.AES128CTR.ARM64.aes128_sbox.equal",
+        "stack_bytes": 288,
+        "instruction_budget": 1175
+      },
+      "linux-arm64-sha": {
+        "abi": "AAPCS64 core",
+        "theorem": "Crypto.AES128CTR.ARM64.aes128_sbox.equal",
+        "stack_bytes": 288,
+        "instruction_budget": 1175
+      },
+      "macos-arm64": {
+        "abi": "AAPCS64 core",
+        "theorem": "Crypto.AES128CTR.ARM64.aes128_sbox.equal",
+        "stack_bytes": 288,
+        "instruction_budget": 1175
+      },
+      "macos-arm64-sha": {
+        "abi": "AAPCS64 core",
+        "theorem": "Crypto.AES128CTR.ARM64.aes128_sbox.equal",
+        "stack_bytes": 288,
+        "instruction_budget": 1175
+      },
+      "windows-arm64": {
+        "abi": "AAPCS64 core",
+        "theorem": "Crypto.AES128CTR.ARM64.aes128_sbox.equal",
+        "stack_bytes": 288,
+        "instruction_budget": 1175
+      },
+      "windows-arm64-sha": {
+        "abi": "AAPCS64 core",
+        "theorem": "Crypto.AES128CTR.ARM64.aes128_sbox.equal",
+        "stack_bytes": 288,
+        "instruction_budget": 1175
+      },
+      "linux-riscv64": {
+        "abi": "RV64GC LP64D",
+        "theorem": "Crypto.AES128CTR.RISCV64.aes128_sbox.equal",
+        "stack_bytes": 320,
+        "instruction_budget": 6122
+      },
+      "linux-x86_64": {
+        "abi": "System V AMD64 core",
+        "theorem": "Crypto.AES128CTR.X86_64.aes128_sbox.equal",
+        "stack_bytes": 360,
+        "instruction_budget": 7792
+      },
+      "linux-x86_64-sha": {
+        "abi": "System V AMD64 core",
+        "theorem": "Crypto.AES128CTR.X86_64.aes128_sbox.equal",
+        "stack_bytes": 360,
+        "instruction_budget": 7792
+      },
+      "macos-x86_64": {
+        "abi": "System V AMD64 core",
+        "theorem": "Crypto.AES128CTR.X86_64.aes128_sbox.equal",
+        "stack_bytes": 360,
+        "instruction_budget": 7792
+      },
+      "macos-x86_64-sha": {
+        "abi": "System V AMD64 core",
+        "theorem": "Crypto.AES128CTR.X86_64.aes128_sbox.equal",
+        "stack_bytes": 360,
+        "instruction_budget": 7792
+      },
+      "windows-x86_64": {
+        "abi": "System V AMD64 core",
+        "theorem": "Crypto.AES128CTR.X86_64.aes128_sbox.equal",
+        "stack_bytes": 360,
+        "instruction_budget": 7792
+      },
+      "windows-x86_64-sha": {
+        "abi": "System V AMD64 core",
+        "theorem": "Crypto.AES128CTR.X86_64.aes128_sbox.equal",
+        "stack_bytes": 360,
+        "instruction_budget": 7792
+      }
+    },
+    "sail_placement": {
+      "board": "lean/Models/RISCV64SailBoard.lean",
+      "ram_start": "0x80000000",
+      "ram_end_exclusive": "0x100000000",
+      "environment": "RV64GC scalar board, machine mode, bare translation, PMP disabled"
+    }
+  },
   "aes128_ctr_equal": {
     "proof_id": "equal",
     "baseline": "Crypto.Baseline.Stateless.Equal",

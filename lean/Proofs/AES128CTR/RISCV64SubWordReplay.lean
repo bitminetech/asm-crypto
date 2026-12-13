@@ -92,7 +92,7 @@ set_option maxRecDepth 8192 in
 private theorem subword_sbox_native (base : BitVec 64) (s : CPU) (pc : s.pc = expandPC base 0x74)
     (perms : SubWordPermissions s) (code : CtrCodeLoaded base s.mem) (entry : CodeExecutable base s) :
     CtrNativeRun base s (subwordSboxEvents s) (subWordSubstitute s) ∧
-      (subwordSboxEvents s).length ≤ 73 + 242 * sboxOperations.length := by
+      (subwordSboxEvents s).length ≤ 74 + 242 * sboxOperations.length := by
   let opened := subWordSboxEntry s
   have called := fragment_observed subword_fragments_checked.2 (pc.trans (expand_at base _))
     code entry (DataGrants.no_memory _ _ (by decide +kernel))

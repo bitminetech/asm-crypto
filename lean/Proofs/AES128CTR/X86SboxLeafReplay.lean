@@ -22,7 +22,7 @@ private def sboxBodyEvents (s : Cpu) : List Crypto.X86_64.Event :=
 def sboxEvents (s : Cpu) : List Crypto.X86_64.Event :=
   let opened := sboxEnter s
   (((observations (leafEnterCode ++ [sboxReserve]) s ++ sboxBodyEvents opened) ++
-    observations [sboxRelease] (executeSboxBody opened)) ++ observations leafLeaveCode (sboxAtRestore s))
+    observations sboxReleaseCode (executeSboxBody opened)) ++ observations leafLeaveCode (sboxAtRestore s))
 
 set_option maxRecDepth 8192 in
 private theorem affine_span : 0x83c + (sboxAffine.map Instr.len).sum = releaseOffset := by decide +kernel
@@ -36,8 +36,8 @@ theorem sbox_leaf_fragments_checked :
     checkFragment .sbox 0 (leafEnterCode ++ [sboxReserve]) = true ∧
     checkFragment .sbox 15 initializeCode = true ∧
     checkFragment .sbox 0x83c sboxAffine = true ∧
-    checkFragment .sbox releaseOffset [sboxRelease] = true ∧
-    checkFragment .sbox (releaseOffset + 7) leafLeaveCode = true := by
+    checkFragment .sbox releaseOffset sboxReleaseCode = true ∧
+    checkFragment .sbox (releaseOffset + 9) leafLeaveCode = true := by
   decide +kernel
 
 structure SboxPermissions (a : Authority) (s : Cpu) : Prop where
@@ -156,7 +156,7 @@ theorem sbox_leaf_native_observed (base : Val) (a : Authority) (s : Cpu) (live :
     (apart : SboxLeafSeparation s) (canonical : canonicalSpan (s.rip + 125#64) ((sboxOperations.map sboxSpan).sum + 29))
     (target : X86.canonical (s.mem.readSize .q (s.regs.get .rsp)) = true)
     (perms : SboxPermissions a s) (code : CtrCodeLoaded base s) (entry : CtrCodeAuthority base a) :
-    CtrNativeRun base a s (sboxEvents s) (executeSbox s) ∧ (sboxEvents s).length ≤ 87 + 321 * sboxOperations.length := by
+    CtrNativeRun base a s (sboxEvents s) (executeSbox s) ∧ (sboxEvents s).length ≤ 88 + 321 * sboxOperations.length := by
   let opened := sboxEnter s
   let mixed := executeSboxBody opened
   let ready := sboxAtRestore s
@@ -186,19 +186,23 @@ theorem sbox_leaf_native_observed (base : Val) (a : Authority) (s : Cpu) (live :
     (entered.keeps_code entry code) entry
   have through := entered.append ran
   obtain ⟨_, regs⟩ := sbox_body_effect opened active safe canonicalCode
-  have release : ready = releaseFrame mixed 320#64 7 := by
-    unfold ready sboxAtRestore sboxRelease
-    exact release_step _ _ _ regs.running
-  have atPop : ready.rip = sboxPC base (releaseOffset + 7) := by
-    rw [release, releaseFrame, bodyPC]
-    exact sbox_next_pc base releaseOffset 7
+  have release : ready = releaseFrame (sboxCleared mixed) 320#64 7 := by
+    unfold ready sboxAtRestore
+    exact sbox_release_effect _ regs.running
+  have atPop : ready.rip = sboxPC base (releaseOffset + 9) := by
+    rw [release, releaseFrame, sboxCleared, bodyPC, BitVec.add_assoc]
+    exact sbox_next_pc base releaseOffset 9
   have stack : ready.regs.get .rsp = leafStack s := by
-    rw [release, releaseFrame, Regs.get_set_same, regs.stack, sp, sboxStack, BitVec.sub_add_cancel]
+    simp only [release, releaseFrame, sboxCleared, Regs.get_set_same,
+      Regs.get_set_ne _ _ _ _ (by decide : .rax ≠ GPR.rsp)]
+    change (executeSboxBody opened).regs.get .rsp + 320#64 = leafStack s
+    rw [regs.stack, show opened.regs.get .rsp = _ from sp, sboxStack, BitVec.sub_add_cancel]
   have released : ready.ms = none := (congrArg Cpu.ms release).trans regs.running
   have unwound := fragment_observed sbox_leaf_fragments_checked.2.2.2.1
-    (bodyPC.trans (sbox_at base _)) (through.keeps_code entry code) entry ⟨⟨[], rfl, by simp⟩, True.intro⟩
-    (show (execute [sboxRelease] mixed).ms = none by simpa only [ready, sboxAtRestore, mixed, execute, List.foldl_cons, List.foldl_nil] using released)
-  have back : CtrNativeRun base a mixed (observations [sboxRelease] mixed) ready := by simpa only [ready, sboxAtRestore, mixed, execute, List.foldl_cons, List.foldl_nil] using unwound
+    (bodyPC.trans (sbox_at base _)) (through.keeps_code entry code) entry
+    ⟨⟨[], rfl, by simp⟩, ⟨⟨[], rfl, by simp⟩, True.intro⟩⟩
+    (by simpa only [ready, sboxAtRestore] using released)
+  have back : CtrNativeRun base a mixed (observations sboxReleaseCode mixed) ready := by simpa only [ready, sboxAtRestore, mixed] using unwound
   have front := through.append back
   have final := (sbox_leaf_effect s live apart canonical target).2.2.2.2.2.2.2.1
   have done := fragment_observed sbox_leaf_fragments_checked.2.2.2.2 (atPop.trans (sbox_at base _))
@@ -208,14 +212,14 @@ theorem sbox_leaf_native_observed (base : Val) (a : Authority) (s : Cpu) (live :
   refine ⟨front.append finish, ?_⟩
   simp only [sboxEvents, List.length_append, observations_length, List.length_singleton,
     show (leafEnterCode ++ [sboxReserve]).length = 5 by decide +kernel, show leafLeaveCode.length = 5 by decide +kernel]
-  change 5 + (sboxBodyEvents opened).length + 1 + 5 ≤ _
+  change 5 + (sboxBodyEvents opened).length + 2 + 5 ≤ _
   omega
 
 theorem sbox_leaf_native (base : Val) (a : Authority) (s : Cpu) (live : s.ms = none) (pc : s.rip = sboxPC base 0)
     (apart : SboxLeafSeparation s) (canonical : canonicalSpan (s.rip + 125#64) ((sboxOperations.map sboxSpan).sum + 29))
     (target : X86.canonical (s.mem.readSize .q (s.regs.get .rsp)) = true)
     (perms : SboxPermissions a s) (code : CtrCodeLoaded base s) (entry : CtrCodeAuthority base a) :
-    ∃ events, CtrNativeRun base a s events (executeSbox s) ∧ events.length ≤ 87 + 321 * sboxOperations.length :=
+    ∃ events, CtrNativeRun base a s events (executeSbox s) ∧ events.length ≤ 88 + 321 * sboxOperations.length :=
   ⟨_, sbox_leaf_native_observed base a s live pc apart canonical target perms code entry⟩
 
 set_option maxRecDepth 8192 in
@@ -282,22 +286,26 @@ theorem sbox_leaf_public_trace {s t : Cpu} (same : PublicRegisters [.rsp, .rdi] 
   have separateS := sbox_input_separated s apartS liveS
   have separateT := sbox_input_separated t apartT liveT
   have body := sbox_body_public opened activeS activeT separateS separateT codeS
-  have released : observations [sboxRelease] (executeSboxBody (sboxEnter s)) =
-      observations [sboxRelease] (executeSboxBody (sboxEnter t)) := by
-    change [((executeSboxBody (sboxEnter s)).rip, sboxRelease, [])] = [((executeSboxBody (sboxEnter t)).rip, sboxRelease, [])]
-    rw [body.2.pc]
+  have released : observations sboxReleaseCode (executeSboxBody (sboxEnter s)) =
+      observations sboxReleaseCode (executeSboxBody (sboxEnter t)) := by
+    have liveS := (sbox_body_effect (sboxEnter s) activeS separateS codeS).2.running
+    have liveT := (sbox_body_effect (sboxEnter t) activeT separateT codeT).2.running
+    change (_, sboxClear, []) :: (_, sboxRelease, []) :: [] = (_, sboxClear, []) :: (_, sboxRelease, []) :: []
+    rw [sbox_clear_effect _ liveS, sbox_clear_effect _ liveT]
+    simp only [sboxCleared, body.2.pc]
   have bodyS := (sbox_body_effect (sboxEnter s) activeS separateS codeS).2.running
   have bodyT := (sbox_body_effect (sboxEnter t) activeT separateT codeT).2.running
   have releaseAt (u : Cpu) (running : (executeSboxBody (sboxEnter u)).ms = none) :
-      sboxAtRestore u = releaseFrame (executeSboxBody (sboxEnter u)) 320#64 7 := by
-    unfold sboxAtRestore sboxRelease
-    exact release_step _ _ _ running
+      sboxAtRestore u = releaseFrame (sboxCleared (executeSboxBody (sboxEnter u))) 320#64 7 := by
+    unfold sboxAtRestore
+    exact sbox_release_effect _ running
   have pc : (sboxAtRestore s).rip = (sboxAtRestore t).rip := by
     rw [releaseAt s bodyS, releaseAt t bodyT]
-    exact congrArg (· + 7#64) body.2.pc
+    exact congrArg (fun pc => pc + 2#64 + 7#64) body.2.pc
   have leafSP : (sboxAtRestore s).regs.get .rsp = (sboxAtRestore t).regs.get .rsp := by
     rw [releaseAt s bodyS, releaseAt t bodyT]
-    simp only [releaseFrame, Regs.get_set_same, body.2.values .rsp (by simp)]
+    simp only [releaseFrame, sboxCleared, Regs.get_set_same,
+      Regs.get_set_ne _ _ _ _ (by decide : .rax ≠ GPR.rsp), body.2.values .rsp (by simp)]
   have finish := pop_public leafSaveSlots.reverse (by decide +kernel) pc leafSP
     ((congrArg Cpu.ms (releaseAt s bodyS)).trans bodyS) ((congrArg Cpu.ms (releaseAt t bodyT)).trans bodyT)
   have start : observations (leafEnterCode ++ [sboxReserve]) s = observations (leafEnterCode ++ [sboxReserve]) t := by

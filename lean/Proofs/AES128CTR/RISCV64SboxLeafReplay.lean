@@ -148,7 +148,7 @@ set_option maxRecDepth 8192 in
 set_option maxHeartbeats 850000 in
 theorem sbox_leaf_native_observed (base : BitVec 64) (s : CPU) (pc : s.pc = CtrRoutine.sbox.address base)
     (permissions : SboxPermissions s) (code : CtrCodeLoaded base s.mem) (entry : CodeExecutable base s) :
-    CtrNativeRun base s (sboxEvents s) (executeSbox s) ∧ (sboxEvents s).length ≤ 71 + 242 * sboxOperations.length := by
+    CtrNativeRun base s (sboxEvents s) (executeSbox s) ∧ (sboxEvents s).length ≤ 72 + 242 * sboxOperations.length := by
   have checked := sbox_enter_native base s pc permissions code entry
   unfold executeSbox sboxEvents
   generalize sboxEntry s = ready at checked ⊢
@@ -180,12 +180,12 @@ theorem sbox_leaf_native_observed (base : BitVec 64) (s : CPU) (pc : s.pc = CtrR
   have finished := fragment_observed sbox_leaf_fragments_checked.2.2.2 atRestore
     (throughBody.keeps_code code) (throughBody.keeps_exec entry) (frame_restore_data body readsSaved)
   refine ⟨throughBody.append finished, ?_⟩
-  simp only [List.length_append, observations_length, setupSize, show sboxFrameRestore.length = 10 by decide +kernel]
+  simp only [List.length_append, observations_length, setupSize, show sboxFrameRestore.length = 11 by decide +kernel]
   omega
 
 theorem sbox_leaf_native (base : BitVec 64) (s : CPU) (pc : s.pc = CtrRoutine.sbox.address base)
     (permissions : SboxPermissions s) (code : CtrCodeLoaded base s.mem) (entry : CodeExecutable base s) :
-    ∃ events, CtrNativeRun base s events (executeSbox s) ∧ events.length ≤ 71 + 242 * sboxOperations.length :=
+    ∃ events, CtrNativeRun base s events (executeSbox s) ∧ events.length ≤ 72 + 242 * sboxOperations.length :=
   ⟨_, sbox_leaf_native_observed base s pc permissions code entry⟩
 
 set_option maxRecDepth 8192 in

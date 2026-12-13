@@ -723,7 +723,7 @@ END_FUNCTION crypto_aes128_bitslice
 .endm
 
 /*
- * crypto_aes128_sbox(planes): SubBytes on the 8 planes at planes, in place:
+ * crypto_aes128_sbox(planes) -> status: SubBytes on the 8 planes at planes, in place:
  * x^254 = x^-1 in GF(2^8) by x^2, x^3, x^6, x^12, x^15, x^30, x^60, x^120,
  * x^240, x^252, x^254, then the affine map with c = 0x63.
  */
@@ -779,6 +779,7 @@ LOCAL_FUNCTION crypto_aes128_sbox
     addi    sp, sp, SB_FRAME
     UNWIND_FREE SB_FRAME
     UNWIND_END_EPILOGUE
+    li      a0, 0
     ret
 END_FUNCTION crypto_aes128_sbox
 

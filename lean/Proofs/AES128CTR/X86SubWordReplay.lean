@@ -123,7 +123,7 @@ private theorem subword_substitution_observed (base : Val) (a : Authority) (s : 
     (access : SboxLeafSeparation (enterSubWordCall s .substitution))
     (perms : SubWordPermissions base a s) (code : CtrCodeLoaded base s) (entry : CtrCodeAuthority base a) :
     CtrNativeRun base a s (subWordSubstituteEvents s) (subWordSubstitution s) ∧
-      (subWordSubstituteEvents s).length ≤ 89 + 321 * sboxOperations.length := by
+      (subWordSubstituteEvents s).length ≤ 90 + 321 * sboxOperations.length := by
   let ready := enterSubWordCall s .substitution
   obtain ⟨call, ptr, _, _⟩ := enter_subword_call_effect base s .substitution live pc dest
   have called := fragment_observed (subword_call_checked .substitution) (pc.trans (expand_at base _))
@@ -164,7 +164,7 @@ private theorem subword_substitution_observed (base : Val) (a : Authority) (s : 
     change (sboxEvents (enterSubWordCall s .substitution)).length ≤ _ at size
     omega⟩
 
-def subWordBudget : Nat := 825 + 321 * sboxOperations.length
+def subWordBudget : Nat := 826 + 321 * sboxOperations.length
 
 set_option maxRecDepth 8192 in
 theorem subword_observed (base : Val) (a : Authority) (s : Cpu) (live : s.ms = none) (pc : s.rip = expandPC base 0xb2)

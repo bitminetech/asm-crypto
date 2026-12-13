@@ -97,7 +97,7 @@ private theorem mix_call_permissions (base : Val) (a : Authority) (s ready : Cpu
   · intro i; rw [key]; exact perms.keyRead i
   · rw [stack, call_slot]; exact perms.stackRead 352 (by decide)
 
-def encryptRoundBudget : Nat := 607 + 321 * sboxOperations.length
+def encryptRoundBudget : Nat := 608 + 321 * sboxOperations.length
 
 def encryptRoundEvents (s : Cpu) : List Crypto.X86_64.Event :=
   (((observations (encryptSboxArgs ++ [encryptSboxCall]) s ++ sboxEvents (encryptSboxEntry s)) ++
@@ -245,7 +245,7 @@ theorem encrypt_round_public_trace (base : Val) {s t : Cpu}
   have subIndexT : (encryptSubstituted t).regs.get .r12 = t.regs.get .r12 := countT.trans (keepT _ (by decide) (by decide))
   obtain ⟨_, _, _, regsS, _, goS, _⟩ := encrypt_mix_arguments (encryptSubstituted s) runningS
   obtain ⟨_, _, _, regsT, _, goT, _⟩ := encrypt_mix_arguments (encryptSubstituted t) runningT
-  have mixArgs := direct_call_public (args := encryptMixArgs) 0xe97#64 (afterS.trans afterT.symm) (by decide +kernel) goS goT
+  have mixArgs := direct_call_public (args := encryptMixArgs) 0xea7#64 (afterS.trans afterT.symm) (by decide +kernel) goS goT
     ((regsS .rsp (by decide) (by decide) (by decide)).trans (subSPs.trans
       (stack.trans (subSPt.symm.trans (regsT .rsp (by decide) (by decide) (by decide)).symm))))
   obtain ⟨mixS, dataS', keyS', modeS, _⟩ := encrypt_mix_call_effect base (encryptSubstituted s) runningS afterS targets.mix
