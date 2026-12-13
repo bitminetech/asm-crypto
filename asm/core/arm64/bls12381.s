@@ -3709,7 +3709,7 @@ END_FUNCTION crypto_bls_eth_aggregate_pubkeys
     C3      crypto_bls_fp6_add, \rb, \ob, \rc, \oc, \ra, \oa
 .endm
 .macro F6SUB ra, oa, rb, ob, rc, oc
-    C3      crypto_bls_fp6_sub, \ra, \oa, \rb, \ob, \rc, \oc
+    C3      crypto_bls_fp6_sub, \rb, \ob, \rc, \oc, \ra, \oa
 .endm
 .macro F12MUL ra, oa, rb, ob, rc, oc
     C3      crypto_bls_fp12_mul, \ra, \oa, \rb, \ob, \rc, \oc
@@ -3719,20 +3719,8 @@ END_FUNCTION crypto_bls_eth_aggregate_pubkeys
     .p2align 4
     .zero   796
 
-/* crypto_bls_fp6_sub(result, a, b): a - b (Fp6.sub). result may be a or b. */
-LOCAL_FUNCTION crypto_bls_fp6_sub
-    UNWIND_END_PROLOGUE
-    FP_SUB_AT 0
-    FP_SUB_AT 48
-    FP_SUB_AT 96
-    FP_SUB_AT 144
-    FP_SUB_AT 192
-    FP_SUB_AT 240
-    ret
-END_FUNCTION crypto_bls_fp6_sub
-
 /* Preserve downstream linked images at the removed helper. */
-    .space 716
+    .space 1488
 
 /*
  * crypto_bls_fp6_mul(result, a, b): a * b (Fp6.mul): with t_i = a_i b_i,
@@ -3856,8 +3844,8 @@ LOCAL_FUNCTION crypto_bls_fp12_mul
     F6ADD   sp, M12_SA, x20, 0, x20, 288
     F6ADD   sp, M12_SB, x21, 0, x21, 288
     F6MUL   sp, M12_SA, sp, M12_SA, sp, M12_SB
-    F6SUB   sp, M12_SA, sp, M12_SA, sp, M12_T0
-    F6SUB   sp, M12_SA, sp, M12_SA, sp, M12_T1
+    F6SUB   sp, M12_SB, sp, M12_SA, sp, M12_T0
+    F6SUB   sp, M12_SA, sp, M12_SB, sp, M12_T1
     C2      crypto_bls_fp6_mul_v, sp, M12_T1, sp, M12_T1
     F6ADD   x19, 0, sp, M12_T0, sp, M12_T1
     COPY    x19, 288, sp, M12_SA, 288
@@ -3885,10 +3873,10 @@ LOCAL_FUNCTION crypto_bls_fp12_inverse
     ENTER   0, N12_SIZE
     mov     x19, x1
     mov     x20, x0
-    F6MUL   sp, N12_N, x20, 0, x20, 0
+    F6MUL   x19, 0, x20, 0, x20, 0
     F6MUL   sp, N12_U, x20, 288, x20, 288
     C2      crypto_bls_fp6_mul_v, sp, N12_U, sp, N12_U
-    F6SUB   sp, N12_N, sp, N12_N, sp, N12_U
+    F6SUB   sp, N12_N, x19, 0, sp, N12_U
     C2      crypto_bls_fp6_inverse, sp, N12_N, sp, N12_U
     F6MUL   sp, N12_N, x20, 288, sp, N12_U
     C2      crypto_bls_fp6_neg, sp, N12_N, x19, 288
@@ -4048,8 +4036,8 @@ LOCAL_FUNCTION crypto_bls_fp12_square
     F6ADD   sp, SQ_A, x20, 0, x20, 288      /* (a0 + a1)(a0 + a1 v) */
     C2      crypto_bls_fp6_mul_v, sp, SQ_B, x20, 288
     F6ADD   x19, 288, sp, SQ_B, x20, 0
-    F6MUL   sp, SQ_A, sp, SQ_A, x19, 288
-    F6SUB   sp, SQ_A, sp, SQ_A, sp, SQ_T
+    F6MUL   sp, SQ_B, sp, SQ_A, x19, 288
+    F6SUB   sp, SQ_A, sp, SQ_B, sp, SQ_T
     C2      crypto_bls_fp6_mul_v, sp, SQ_B, sp, SQ_T
     F6SUB   x19, 0, sp, SQ_A, sp, SQ_B      /* c0 */
     F6ADD   x19, 288, sp, SQ_T, sp, SQ_T    /* c1 = 2 t */
@@ -4099,8 +4087,8 @@ LOCAL_FUNCTION crypto_bls_fp12_mul_line
     F6ADD   sp, LM_S, x19, 0, x19, 288      /* c1 = (a + b)(c0 + (c2 + c3) v) - t0 - t1 */
     F2ADD   sp, LM_X, x20, 96, x20, 192
     MUL01   x19, 288, sp, LM_S, x20, 0, sp, LM_X
-    F6SUB   x19, 288, x19, 288, sp, LM_T0
-    F6SUB   x19, 288, x19, 288, sp, LM_T1
+    F6SUB   sp, LM_S, x19, 288, sp, LM_T0
+    F6SUB   x19, 288, sp, LM_S, sp, LM_T1
     C2      crypto_bls_fp6_mul_v, sp, LM_T1, sp, LM_T1  /* c0 = t0 + t1 v */
     F6ADD   x19, 0, sp, LM_T0, sp, LM_T1
     LEAVE   0, LM_SIZE
@@ -8494,3 +8482,32 @@ LOCAL_FUNCTION crypto_bls_fp6_add
     UNWIND_END_EPILOGUE
     ret
 END_FUNCTION crypto_bls_fp6_add
+
+    .p2align 3
+/* crypto_bls_fp6_sub(a, b, result): subtract three Fp2 coefficients into disjoint output. */
+LOCAL_FUNCTION crypto_bls_fp6_sub
+    stp     x29, x30, [sp, #-48]!
+    UNWIND_SAVE_FPLR_X 48
+    mov     x29, sp
+    UNWIND_SET_FP
+    stp     x19, x20, [sp, #16]
+    UNWIND_SAVE_REGP x19, x20, 16, 48
+    stp     x21, x22, [sp, #32]
+    UNWIND_SAVE_REGP x21, x22, 32, 48
+    UNWIND_END_PROLOGUE
+    mov     x19, x0
+    mov     x20, x1
+    mov     x21, x2
+    bl      crypto_bls_fp2_sub
+    C3      crypto_bls_fp2_sub, x19, 96, x20, 96, x21, 96
+    C3      crypto_bls_fp2_sub, x19, 192, x20, 192, x21, 192
+    UNWIND_BEGIN_EPILOGUE
+    ldp     x21, x22, [sp, #32]
+    UNWIND_RESTORE_REGP x21, x22, 32
+    ldp     x19, x20, [sp, #16]
+    UNWIND_RESTORE_REGP x19, x20, 16
+    ldp     x29, x30, [sp], #48
+    UNWIND_RESTORE_FPLR_X 48
+    UNWIND_END_EPILOGUE
+    ret
+END_FUNCTION crypto_bls_fp6_sub

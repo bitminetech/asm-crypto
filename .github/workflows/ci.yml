@@ -2285,7 +2285,7 @@ jobs:
   bls-fp6-sub-proofs:
     needs: [build, lean-dependencies]
     runs-on: ubuntu-24.04
-    timeout-minutes: 120
+    timeout-minutes: 240
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
@@ -2301,12 +2301,9 @@ jobs:
           fi
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
         with: { name: build, path: build }
-      - uses: ./.github/actions/select-lean-replay
-        id: replay
-        with:
-          proofs: --bls-fp6-sub
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with: { name: vectors, path: vectors }
       - name: Install pinned Lean
-        if: steps.replay.outputs.matched != 'true'
         run: |
           curl -fsSL --retry 3 -o "$RUNNER_TEMP/lean.tar.zst" https://github.com/leanprover/lean4/releases/download/v4.29.1/lean-4.29.1-linux.tar.zst
           echo "bf062d29556d655685fb287563c249ad6a8fde34352c18b5e32568a595c1aec1  $RUNNER_TEMP/lean.tar.zst" | sha256sum -c -
@@ -2314,21 +2311,18 @@ jobs:
           tar --zstd -xf "$RUNNER_TEMP/lean.tar.zst" -C "$RUNNER_TEMP/lean" --strip-components=1
           echo "$RUNNER_TEMP/lean/bin" >> "$GITHUB_PATH"
       - name: Fetch pinned proof dependencies
-        if: steps.replay.outputs.matched != 'true'
         run: |
           lake exe cache get Mathlib.Data.List.Induction Mathlib.Data.List.Range Mathlib.Data.Nat.Find Mathlib.Data.Nat.Sqrt Mathlib.Data.Nat.ModEq Mathlib.Logic.Basic Mathlib.Data.Fintype.Fin Mathlib.Tactic.FinCases Mathlib.Tactic.IntervalCases Mathlib.Tactic.Linarith Mathlib.Tactic.NormNum Mathlib.Tactic.Ring
       - uses: ./.github/actions/restore-lean-dependencies
-        if: steps.replay.outputs.matched != 'true'
       - name: Check BLS Fp6 subtraction axioms, fresh kernel replay and artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
-          if ! command -v llvm-nm || ! command -v llvm-objdump || ! command -v ld64.lld || ! command -v ld.lld || ! command -v lld-link; then
-            sudo apt-get update && sudo apt-get install -y llvm-18 lld-18
-          fi
+          sudo apt-get update
+          sudo apt-get install -y clang-18 llvm-18 lld-18 qemu-user
           echo /usr/lib/llvm-18/bin >> "$GITHUB_PATH"
-          if [ -z "${ASM_CRYPTO_REPLAY_DIR:-}" ]; then
-            tests/runner/check_bls_fp6_sub_supporting_proofs.sh
-          fi
+          chmod +x build/linux-x86_64/runner{,-sha} build/linux-arm64/runner{,-sha} build/linux-riscv64/runner
+          tests/runner/check_bls_fp6_sub_standard_native.sh
+          tests/runner/check_bls_fp6_sub_supporting_proofs.sh
       - name: Check externally pinned BLS Fp6 subtraction equal
         env:
           EXPECTED_MANIFEST_B64: ${{ vars.BLS_FP6_SUB_EXPECTED_MANIFEST_B64 }}

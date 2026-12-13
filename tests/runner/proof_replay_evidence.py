@@ -356,9 +356,15 @@ RECIPES = {
         "tests/runner/lean/CheckBlsFp6Neg.lean",
     ),
     "bls-fp6-sub": (
-        "Proofs.BlsFp6SubEqual",
+        "Proofs.BlsFp6SubStandardEqual",
         "tests/runner/lean/BlsFp6SubVectors.lean",
         "tests/runner/lean/CheckBlsFp6Sub.lean",
+        "tests/runner/lean/ExpectedBlsFp6SubStandard.lean",
+        "tests/runner/generate_riscv64_sail_decode.py",
+        "tests/runner/check_bls_fp6_sub_standard_native.sh",
+        "tests/runner/check_bls_fp6_sub_standard_vectors.py",
+        "tests/generator/bls_fp6_sub.py",
+        "tests/runner/test_bls_fp6_sub_standard_linked_images.py",
     ),
     "bls-g1-double": (
         "Proofs.BlsG1DoubleEqual",

@@ -1,0 +1,74 @@
+import Proofs.BlsFp6SubStandard.X86Ambient
+import Proofs.BlsFp6SubStandard.X86Trace
+import Proofs.HMACSHA256.BorrowedNative
+
+namespace Crypto.BlsFp6SubStandard.X86_64
+
+open X86 Crypto.Baseline
+open Crypto.X86_64 (Event ReportedAccess)
+open Crypto.X86_64.Linked (LinkedSchedule LinkedReplay)
+open Crypto.HMACSHA256 (BorrowedNative)
+
+def Executed {sha : Bool} {base : Val} (c : Call sha base) (env : c.Environment)
+    (events : List Event) (out : Cpu) : Prop :=
+  LinkedSchedule (family sha base) c.authority env 0 c.cpu events out ∧
+    ∃ serial, LinkedReplay (family sha base) c.authority c.cpu events serial ∧
+      ∀ p, ¬ (scope sha base c.cpu).exclusive p → serial.mem.read p = c.cpu.mem.read p
+
+theorem Run.serial {sha : Bool} {base : Val} {c : Call sha base} (r : Run c)
+    (replay : LinkedReplay (family sha base) (clipped c) c.cpu r.trace
+      (Crypto.BlsFp2SubStandard.X86_64.returned r.high.out)) :
+    LinkedReplay (family sha base) c.authority c.cpu r.trace
+      (Crypto.BlsFp2SubStandard.X86_64.returned r.high.out) ∧
+      ∀ p, ¬ (scope sha base c.cpu).exclusive p →
+        (Crypto.BlsFp2SubStandard.X86_64.returned r.high.out).mem.read p = c.cpu.mem.read p :=
+  ⟨widen replay (clipped_subset c), fun p outside => replay.keeps_unwritable p (fun h => outside h.2)⟩
+
+def specification (sha : Bool) : BorrowedNative where
+  State := Cpu
+  Event := Event
+  Call := Call sha
+  Environment := Call.Environment
+  Profile := fun _ => Event → Nat
+  scope := fun {base} c => scope sha base c.cpu
+  accesses e := [ReportedAccess e.1 e.2.1 e.2.2]
+  environmentAccess env := env.event
+  permittedEnvironment env tick state := env.permitted tick state
+  result := VerifiedResult
+  stepBound := fun _ => stepCount
+  scheduled := Executed
+  costed := fun {base} c env profile events out cost =>
+    Executed c env events out ∧ cost = (events.map profile).sum
+  samePublic a b := SamePublic a.cpu b.cpu
+
+namespace bls_fp6_sub
+
+def requirements (sha : Bool) : Stateless.Requirements := (specification sha).requirements
+
+theorem equal (sha : Bool) : Stateless.Equal (requirements sha) := by
+  refine (specification sha).equal ?_ ?_ (fun _ _ => 1) (fun costed => costed.1)
+  · intro base call env
+    obtain ⟨r, path⟩ := run call
+    obtain ⟨out, scheduled, held, access⟩ := r.schedule path env
+    exact ⟨_, r.trace, ⟨scheduled, _, r.serial path⟩, Nat.le_of_eq r.count, r.verified_result path out held,
+      fun e he a ha => (List.mem_singleton.mp ha).symm ▸ access e he⟩
+  · intro base a b envA envB same profile
+    obtain ⟨routeA, pathA⟩ := run a
+    obtain ⟨routeB, pathB⟩ := run b
+    obtain ⟨outA, scheduleA, _, _⟩ := routeA.schedule pathA envA
+    obtain ⟨outB, scheduleB, _, _⟩ := routeB.schedule pathB envB
+    have trace := paired routeA routeB same
+    have serialB := routeB.serial pathB
+    rw [← trace] at scheduleB serialB
+    exact ⟨_, _, routeA.trace, _, ⟨⟨scheduleA, _, routeA.serial pathA⟩, rfl⟩,
+      ⟨⟨scheduleB, _, serialB⟩, rfl⟩⟩
+
+#print axioms equal
+
+end bls_fp6_sub
+
+theorem bls_fp6_sub.baseline : Stateless.Equal (bls_fp6_sub.requirements false) := bls_fp6_sub.equal false
+
+theorem bls_fp6_sub.accelerated : Stateless.Equal (bls_fp6_sub.requirements true) := bls_fp6_sub.equal true
+
+end Crypto.BlsFp6SubStandard.X86_64

@@ -2495,7 +2495,7 @@ END_FUNCTION crypto_bls_eth_aggregate_pubkeys
     C3      crypto_bls_fp6_add, \rb, \ob, \rc, \oc, \ra, \oa
 .endm
 .macro F6SUB ra, oa, rb, ob, rc, oc
-    C3      crypto_bls_fp6_sub, \ra, \oa, \rb, \ob, \rc, \oc
+    C3      crypto_bls_fp6_sub, \rb, \ob, \rc, \oc, \ra, \oa
 .endm
 .macro F12MUL ra, oa, rb, ob, rc, oc
     C3      crypto_bls_fp12_mul, \ra, \oa, \rb, \ob, \rc, \oc
@@ -2505,20 +2505,8 @@ END_FUNCTION crypto_bls_eth_aggregate_pubkeys
     .p2align 4
     .zero   99
 
-/* crypto_bls_fp6_sub(result, a, b): a - b (Fp6.sub). result may be a or b. */
-LOCAL_FUNCTION crypto_bls_fp6_sub
-    ENTER   8
-    mov     %rdi, %rbx
-    mov     %rsi, %rbp
-    mov     %rdx, %r12
-    F2SUB   %rbx, 0, %rbp, 0, %r12, 0
-    F2SUB   %rbx, 96, %rbp, 96, %r12, 96
-    F2SUB   %rbx, 192, %rbp, 192, %r12, 192
-    LEAVE   8
-END_FUNCTION crypto_bls_fp6_sub
-
 /* Preserve downstream linked images at the removed helper. */
-    .space 79
+    .space 191
 
 /*
  * crypto_bls_fp6_mul(result, a, b): a * b (Fp6.mul): with t_i = a_i b_i,
@@ -2647,8 +2635,8 @@ LOCAL_FUNCTION crypto_bls_fp12_mul
     F6ADD   %rsp, M12_SA, %rbp, 0, %rbp, 288
     F6ADD   %rsp, M12_SB, %r12, 0, %r12, 288
     F6MUL   %rsp, M12_SA, %rsp, M12_SA, %rsp, M12_SB
-    F6SUB   %rsp, M12_SA, %rsp, M12_SA, %rsp, M12_T0
-    F6SUB   %rsp, M12_SA, %rsp, M12_SA, %rsp, M12_T1
+    F6SUB   %rsp, M12_SB, %rsp, M12_SA, %rsp, M12_T0
+    F6SUB   %rsp, M12_SA, %rsp, M12_SB, %rsp, M12_T1
     C2      crypto_bls_fp6_mul_v, %rsp, M12_T1, %rsp, M12_T1
     F6ADD   %rbx, 0, %rsp, M12_T0, %rsp, M12_T1
     COPY    %rbx, 288, %rsp, M12_SA, 288
@@ -2669,10 +2657,10 @@ LOCAL_FUNCTION crypto_bls_fp12_inverse
     ENTER   N12_SIZE
     mov     %rsi, %rbx
     mov     %rdi, %rbp
-    F6MUL   %rsp, N12_N, %rbp, 0, %rbp, 0
+    F6MUL   %rbx, 0, %rbp, 0, %rbp, 0
     F6MUL   %rsp, N12_U, %rbp, 288, %rbp, 288
     C2      crypto_bls_fp6_mul_v, %rsp, N12_U, %rsp, N12_U
-    F6SUB   %rsp, N12_N, %rsp, N12_N, %rsp, N12_U
+    F6SUB   %rsp, N12_N, %rbx, 0, %rsp, N12_U
     C2      crypto_bls_fp6_inverse, %rsp, N12_N, %rsp, N12_U
     F6MUL   %rsp, N12_N, %rbp, 288, %rsp, N12_U
     C2      crypto_bls_fp6_neg, %rsp, N12_N, %rbx, 288
@@ -2828,8 +2816,8 @@ LOCAL_FUNCTION crypto_bls_fp12_square
     F6ADD   %rsp, SQ_A, %rbp, 0, %rbp, 288      /* (a0 + a1)(a0 + a1 v) */
     C2      crypto_bls_fp6_mul_v, %rsp, SQ_B, %rbp, 288
     F6ADD   %rbx, 288, %rsp, SQ_B, %rbp, 0
-    F6MUL   %rsp, SQ_A, %rsp, SQ_A, %rbx, 288
-    F6SUB   %rsp, SQ_A, %rsp, SQ_A, %rsp, SQ_T
+    F6MUL   %rsp, SQ_B, %rsp, SQ_A, %rbx, 288
+    F6SUB   %rsp, SQ_A, %rsp, SQ_B, %rsp, SQ_T
     C2      crypto_bls_fp6_mul_v, %rsp, SQ_B, %rsp, SQ_T
     F6SUB   %rbx, 0, %rsp, SQ_A, %rsp, SQ_B      /* c0 */
     F6ADD   %rbx, 288, %rsp, SQ_T, %rsp, SQ_T    /* c1 = 2 t */
@@ -2879,9 +2867,12 @@ LOCAL_FUNCTION crypto_bls_fp12_mul_line
     F6ADD   %rsp, LM_S, %rbx, 0, %rbx, 288      /* c1 = (a + b)(c0 + (c2 + c3) v) - t0 - t1 */
     F2ADD   %rsp, LM_X, %rbp, 96, %rbp, 192
     MUL01   %rbx, 288, %rsp, LM_S, %rbp, 0, %rsp, LM_X
-    F6SUB   %rbx, 288, %rbx, 288, %rsp, LM_T0
-    F6SUB   %rbx, 288, %rbx, 288, %rsp, LM_T1
-    C2      crypto_bls_fp6_mul_v, %rsp, LM_T1, %rsp, LM_T1  /* c0 = t0 + t1 v */
+    F6SUB   %rsp, LM_S, %rbx, 288, %rsp, LM_T0
+    F6SUB   %rbx, 288, %rsp, LM_S, %rsp, LM_T1
+    lea     LM_T1(%rsp), %rdi              /* c0 = t0 + t1 v */
+    mov     %rdi, %rsi
+    nopl    (%rax)                        /* Preserve the following linked call site. */
+    call    crypto_bls_fp6_mul_v
     F6ADD   %rbx, 0, %rsp, LM_T0, %rsp, LM_T1
     LEAVE   LM_SIZE
 END_FUNCTION crypto_bls_fp12_mul_line
@@ -7635,3 +7626,30 @@ LOCAL_FUNCTION crypto_bls_fp6_add
     UNWIND_END_EPILOGUE
     ret
 END_FUNCTION crypto_bls_fp6_add
+
+    .p2align 3
+/* crypto_bls_fp6_sub(a, b, result): subtract three Fp2 coefficients into disjoint output. */
+LOCAL_FUNCTION crypto_bls_fp6_sub
+    push    %rbx
+    UNWIND_PUSH %rbx
+    push    %rbp
+    UNWIND_PUSH %rbp
+    push    %r12
+    UNWIND_PUSH %r12
+    UNWIND_END_PROLOGUE
+    mov     %rdi, %rbx
+    mov     %rsi, %rbp
+    mov     %rdx, %r12
+    call    crypto_bls_fp2_sub
+    C3      crypto_bls_fp2_sub, %rbx, 96, %rbp, 96, %r12, 96
+    C3      crypto_bls_fp2_sub, %rbx, 192, %rbp, 192, %r12, 192
+    UNWIND_BEGIN_EPILOGUE
+    pop     %r12
+    UNWIND_POP %r12
+    pop     %rbp
+    UNWIND_POP %rbp
+    pop     %rbx
+    UNWIND_POP %rbx
+    UNWIND_END_EPILOGUE
+    ret
+END_FUNCTION crypto_bls_fp6_sub

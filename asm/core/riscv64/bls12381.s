@@ -2658,7 +2658,7 @@ END_FUNCTION crypto_bls_eth_aggregate_pubkeys
     C3      crypto_bls_fp6_add, \rb, \ob, \rc, \oc, \ra, \oa
 .endm
 .macro F6SUB ra, oa, rb, ob, rc, oc
-    C3      crypto_bls_fp6_sub, \ra, \oa, \rb, \ob, \rc, \oc
+    C3      crypto_bls_fp6_sub, \rb, \ob, \rc, \oc, \ra, \oa
 .endm
 .macro F12MUL ra, oa, rb, ob, rc, oc
     C3      crypto_bls_fp12_mul, \ra, \oa, \rb, \ob, \rc, \oc
@@ -2668,20 +2668,44 @@ END_FUNCTION crypto_bls_eth_aggregate_pubkeys
     .p2align 4
     .zero   106
 
-/* crypto_bls_fp6_sub(result, a, b): a - b (Fp6.sub). result may be a or b. */
+/* crypto_bls_fp6_sub(a, b, result): subtract three Fp2 coefficients into disjoint output. */
 LOCAL_FUNCTION crypto_bls_fp6_sub
-    ENTER   0
+    addi    sp, sp, -32
+    UNWIND_ALLOC 32
+    sd      ra, 0(sp)
+    UNWIND_SAVE ra, 0
+    sd      s1, 8(sp)
+    UNWIND_SAVE s1, 8
+    sd      s2, 16(sp)
+    UNWIND_SAVE s2, 16
+    sd      s3, 24(sp)
+    UNWIND_SAVE s3, 24
+    UNWIND_END_PROLOGUE
     mv      s1, a0
     mv      s2, a1
     mv      s3, a2
-    F2SUB   s1, 0, s2, 0, s3, 0
-    F2SUB   s1, 96, s2, 96, s3, 96
-    F2SUB   s1, 192, s2, 192, s3, 192
-    LEAVE   0
+    call    crypto_bls_fp2_sub
+    C3      crypto_bls_fp2_sub, s1, 96, s2, 96, s3, 96
+    C3      crypto_bls_fp2_sub, s1, 192, s2, 192, s3, 192
+    UNWIND_BEGIN_EPILOGUE
+    ld      s3, 24(sp)
+    UNWIND_RESTORE s3
+    ld      s2, 16(sp)
+    UNWIND_RESTORE s2
+    ld      s1, 8(sp)
+    UNWIND_RESTORE s1
+    ld      ra, 0(sp)
+    UNWIND_RESTORE ra
+    addi    sp, sp, 32
+    UNWIND_FREE 32
+    UNWIND_END_EPILOGUE
+    ret
 END_FUNCTION crypto_bls_fp6_sub
+    /* Upper halfword for Sail’s four-byte fetch at the compressed RET. */
+    .2byte  0x0001
 
-/* Preserve downstream linked images at the removed helper. */
-    .space 94
+/* Preserve the extent before downstream linked entries. */
+    .space 134
 
 /*
  * crypto_bls_fp6_mul(result, a, b): a * b (Fp6.mul): with t_i = a_i b_i,
@@ -2808,8 +2832,8 @@ LOCAL_FUNCTION crypto_bls_fp12_mul
     F6ADD   sp, M12_SA, s2, 0, s2, 288
     F6ADD   sp, M12_SB, s3, 0, s3, 288
     F6MUL   sp, M12_SA, sp, M12_SA, sp, M12_SB
-    F6SUB   sp, M12_SA, sp, M12_SA, sp, M12_T0
-    F6SUB   sp, M12_SA, sp, M12_SA, sp, M12_T1
+    F6SUB   sp, M12_SB, sp, M12_SA, sp, M12_T0
+    F6SUB   sp, M12_SA, sp, M12_SB, sp, M12_T1
     C2      crypto_bls_fp6_mul_v, sp, M12_T1, sp, M12_T1
     F6ADD   s1, 0, sp, M12_T0, sp, M12_T1
     COPY    s1, 288, sp, M12_SA, 288
@@ -2837,10 +2861,10 @@ LOCAL_FUNCTION crypto_bls_fp12_inverse
     ENTER   N12_SIZE, 0
     mv      s1, a1
     mv      s2, a0
-    F6MUL   sp, N12_N, s2, 0, s2, 0
+    F6MUL   s1, 0, s2, 0, s2, 0
     F6MUL   sp, N12_U, s2, 288, s2, 288
     C2      crypto_bls_fp6_mul_v, sp, N12_U, sp, N12_U
-    F6SUB   sp, N12_N, sp, N12_N, sp, N12_U
+    F6SUB   sp, N12_N, s1, 0, sp, N12_U
     C2      crypto_bls_fp6_inverse, sp, N12_N, sp, N12_U
     F6MUL   sp, N12_N, s2, 288, sp, N12_U
     C2      crypto_bls_fp6_neg, sp, N12_N, s1, 288
@@ -3008,8 +3032,8 @@ LOCAL_FUNCTION crypto_bls_fp12_square
     F6ADD   sp, SQ_A, s2, 0, s2, 288      # (a0 + a1)(a0 + a1 v)
     C2      crypto_bls_fp6_mul_v, sp, SQ_B, s2, 288
     F6ADD   s1, 288, sp, SQ_B, s2, 0
-    F6MUL   sp, SQ_A, sp, SQ_A, s1, 288
-    F6SUB   sp, SQ_A, sp, SQ_A, sp, SQ_T
+    F6MUL   sp, SQ_B, sp, SQ_A, s1, 288
+    F6SUB   sp, SQ_A, sp, SQ_B, sp, SQ_T
     C2      crypto_bls_fp6_mul_v, sp, SQ_B, sp, SQ_T
     F6SUB   s1, 0, sp, SQ_A, sp, SQ_B      # c0
     F6ADD   s1, 288, sp, SQ_T, sp, SQ_T    # c1 = 2 t
@@ -3059,8 +3083,21 @@ LOCAL_FUNCTION crypto_bls_fp12_mul_line
     F6ADD   sp, LM_S, s1, 0, s1, 288      # c1 = (a + b)(c0 + (c2 + c3) v) - t0 - t1
     F2ADD   sp, LM_X, s2, 96, s2, 192
     MUL01   s1, 288, sp, LM_S, s2, 0, sp, LM_X
-    F6SUB   s1, 288, s1, 288, sp, LM_T0
-    F6SUB   s1, 288, s1, 288, sp, LM_T1
+    /* Keep the argument setup width at the migrated calls. */
+    ADDR    a0, s1, 288
+    ADDR    a1, sp, LM_T0
+    .option push
+    .option norvc
+    ADDR    a2, sp, LM_S
+    .option pop
+    call    crypto_bls_fp6_sub
+    .option push
+    .option norvc
+    ADDR    a0, sp, LM_S
+    .option pop
+    ADDR    a1, sp, LM_T1
+    ADDR    a2, s1, 288
+    call    crypto_bls_fp6_sub
     C2      crypto_bls_fp6_mul_v, sp, LM_T1, sp, LM_T1  # c0 = t0 + t1 v
     F6ADD   s1, 0, sp, LM_T0, sp, LM_T1
     LEAVE   LM_SIZE
