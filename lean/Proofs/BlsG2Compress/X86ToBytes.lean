@@ -6,16 +6,16 @@ open X86 Crypto.Baseline
 open Crypto.X86_64 (Event)
 open Crypto.X86_64.Linked (LinkedReplay)
 open Crypto.BlsFpMul.X86_64 (readLimbs)
-open Crypto.BlsFp2SignBit.X86_64 (childAuthority child_scoped)
+open Crypto.BlsFp2SignBit.X86_64.StandardCall (childAuthority child_scoped)
 open Crypto.HMACSHA256 (regionSlice regionSlice_inside regionSlice_valid regionSlices_disjoint)
 
-local notation "Bytes" => Crypto.BlsFpToBytes.X86_64.Invocation
-local notation "byteInput" => Crypto.BlsFpToBytes.X86_64.inputRegion
-local notation "byteOutput" => Crypto.BlsFpToBytes.X86_64.outputRegion
-local notation "byteWide" => Crypto.BlsFpToBytes.X86_64.wideStack
-local notation "byteOwned" => Crypto.BlsFpToBytes.X86_64.ownedStack
-local notation "byteLink" => Crypto.BlsFpToBytes.X86_64.linkageRegion
-local notation "byteScope" => Crypto.BlsFpToBytes.X86_64.scope
+local notation "Bytes" => Crypto.BlsFpToBytes.X86_64.StandardCall.Invocation
+local notation "byteInput" => Crypto.BlsFpToBytes.X86_64.StandardCall.inputRegion
+local notation "byteOutput" => Crypto.BlsFpToBytes.X86_64.StandardCall.outputRegion
+local notation "byteWide" => Crypto.BlsFpToBytes.X86_64.StandardCall.wideStack
+local notation "byteOwned" => Crypto.BlsFpToBytes.X86_64.StandardCall.ownedStack
+local notation "byteLink" => Crypto.BlsFpToBytes.X86_64.StandardCall.linkageRegion
+local notation "byteScope" => Crypto.BlsFpToBytes.X86_64.StandardCall.scope
 
 inductive Coefficient
   | high | low
@@ -60,16 +60,16 @@ theorem bytes_entered {base : Val} (c : Invocation base) (i : Coefficient) {s : 
   have shape := enter_effect i.child base s cur.pc cur.live (c.childCanonical i.child)
   have addr : i.child.base base = Callee.toHigh.base base := by cases i <;> rfl
   have src : byteInput (bytesEntry i s) = i.source c.cpu := by
-    change (⟨(entered i.child s).regs.get .rsi, 48⟩ : Region) = _
-    rw [shape.second]
+    change (⟨(entered i.child s).regs.get .rdi, 48⟩ : Region) = _
+    rw [shape.first]
     cases i
     · change (⟨stack s + 48#64, 48⟩ : Region) = affineHigh c.cpu
       rw [cur.stack, affine_high_eq]
     · change (⟨stack s, 48⟩ : Region) = affineLow c.cpu
       rw [cur.stack, affine_low_eq]
   have dst : byteOutput (bytesEntry i s) = i.destination c.cpu := by
-    change (⟨(entered i.child s).regs.get .rdi, 48⟩ : Region) = _
-    rw [shape.first]
+    change (⟨(entered i.child s).regs.get .rsi, 48⟩ : Region) = _
+    rw [shape.second]
     cases i
     · change (⟨s.regs.get .rbp, 48⟩ : Region) = ⟨(output c.cpu).base + 0#64, 48⟩
       rw [cur.output, BitVec.add_zero]
@@ -189,7 +189,7 @@ noncomputable def bytesInvocation {base : Val} {c : Invocation base} {s : Cpu} {
     rw [e.link]
     exact return_link_canonical i.child c
   · rw [to_bytes_multiply]
-    unfold Crypto.BlsFpMul.X86_64.constantWord
+    unfold Crypto.BlsFpMul.X86_64.StandardCall.constantWord
     rw [BitVec.ofNat_add, ← BitVec.add_assoc]
     exact math.inverseValue
 

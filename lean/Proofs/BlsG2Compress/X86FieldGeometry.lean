@@ -9,25 +9,27 @@ open Crypto.HMACSHA256 (regionSlice regionSlice_inside regionSlice_valid stackRe
 open Crypto.ARM64.Imported (address_reconstruct caller_region_contains_offset)
 open Crypto.Keccak256 (byteLength)
 
-local notation "mulBase" => Crypto.BlsFpCanonical.X86_64.multiplyBase
-local notation "bytesBase" => Crypto.BlsFpToBytes.X86_64.canonicalBase
+local notation "mulBase" => Crypto.BlsFpCanonical.X86_64.StandardCall.multiplyBase
+local notation "bytesBase" => Crypto.BlsFpToBytes.X86_64.StandardCall.canonicalBase
 
 theorem to_bytes_multiply (base : Val) :
     mulBase (bytesBase (Callee.toHigh.base base)) =
-      Crypto.BlsFpInverse.X86_64.multiplyAt (Crypto.BlsFp2Inverse.X86_64.inverseAt (inverseAddress base)) := by
+      Crypto.BlsFpInverse.X86_64.Standard.multiplyAt false (Crypto.BlsFp2Inverse.X86_64.inverseAt false (inverseAddress base)) := by
   change (base + BitVec.ofInt 64 x86ToBytesDelta) +
-    BitVec.ofInt 64 Crypto.BlsFpToBytes.x86CanonicalDelta + BitVec.ofInt 64 Crypto.BlsFpCanonical.x86MulDelta =
+    BitVec.ofInt 64 Crypto.BlsFpToBytes.Standard.x86CanonicalDelta + BitVec.ofInt 64 Crypto.BlsFpCanonical.Standard.x86MulDelta =
     (base + BitVec.ofInt 64 x86AffineDelta) + BitVec.ofInt 64 Crypto.BlsG2Affine.x86InverseDelta +
-    BitVec.ofInt 64 Crypto.BlsFp2Inverse.x86InverseDelta + BitVec.ofInt 64 Crypto.BlsFpInverse.x86PowDelta +
-    BitVec.ofInt 64 Crypto.BlsFpPow.x86MulDelta
+    BitVec.ofInt 64 Crypto.BlsFp2Inverse.x86InverseDelta + BitVec.ofInt 64 Crypto.BlsFpInverse.Standard.x86PowDelta +
+    BitVec.ofInt 64 Crypto.BlsFpPow.Standard.x86MulDelta
   simp only [BitVec.add_assoc]
   congr 1
 
 theorem bytes_pool (base : Val) :
-    Crypto.BlsFpToBytes.X86_64.constantsRegion (Callee.toHigh.base base) = modulusArea base := by
-  unfold Crypto.BlsFpToBytes.X86_64.constantsRegion Crypto.BlsFpCanonical.X86_64.constantsRegion
-    modulusArea Crypto.BlsFp2Inverse.X86_64.pool Crypto.BlsFpInverse.X86_64.poolArea
+    Crypto.BlsFpToBytes.X86_64.StandardCall.constantsRegion (Callee.toHigh.base base) = modulusArea base := by
+  unfold Crypto.BlsFpToBytes.X86_64.StandardCall.constantsRegion Crypto.BlsFpCanonical.X86_64.StandardCall.constantsRegion
+    modulusArea Crypto.BlsFp2Inverse.X86_64.pool Crypto.BlsFpInverse.X86_64.Standard.poolArea Crypto.BlsFpPow.X86_64.Standard.poolArea
+    Crypto.BlsFpMul.X86_64.StandardCall.poolRegion
   rw [to_bytes_multiply]
+  rfl
 
 theorem field_launch {base : Val} (c : Invocation base) {s : Cpu} {child : Callee}
     (cur : Cursor base c.cpu s (child.offset - child.argumentBytes)) :

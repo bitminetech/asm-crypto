@@ -8,12 +8,12 @@ open Crypto.X86_64.Linked (LinkedReplay)
 open Crypto.BlsFpMul.X86_64 (readLimbs)
 open Crypto.HMACSHA256 (regionSlice regionSlice_inside regionSlice_valid regionSlices_disjoint)
 
-local notation "signScope" => Crypto.BlsFp2SignBit.X86_64.scope
-local notation "SignPath" => Crypto.BlsFp2SignBit.X86_64.Path
-local notation "finished" => Crypto.BlsFp2SignBit.X86_64.finished
-local notation "signInput" => Crypto.BlsFp2SignBit.X86_64.inputRegion
-local notation "signOutput" => Crypto.BlsFp2SignBit.X86_64.outputRegion
-local notation "component" => Crypto.BlsFp2SignBit.X86_64.coefficient
+local notation "signScope" => Crypto.BlsFp2SignBit.X86_64.StandardCall.scope
+local notation "SignPath" => Crypto.BlsFp2SignBit.X86_64.StandardCall.Path
+local notation "finished" => Crypto.BlsFp2SignBit.X86_64.StandardCall.finished
+local notation "signInput" => Crypto.BlsFp2SignBit.X86_64.StandardCall.inputRegion
+local notation "signOutput" => Crypto.BlsFp2SignBit.X86_64.StandardCall.outputRegion
+local notation "component" => Crypto.BlsFp2SignBit.X86_64.StandardCall.coefficient
 
 def signOf (origin : Cpu) : Val := BitVec.ofNat 64 (EthLib.Cryptography.Bls.Fp2.signBit
   (Crypto.BlsG2Affine.decode (point origin)).toAffine.2).toNat
@@ -89,8 +89,8 @@ theorem sign_result {base : Val} (c : Invocation base) {s t u : Cpu} {a b : List
   refine ⟨⟨path.result.link.trans entered.link, ?_, (path.result.saved 0).trans (shape.input.trans cur.input),
     (path.result.saved 1).trans (shape.output.trans cur.output),path.result.live⟩,
     (path.result.saved 2).trans shape.flags,value.trans spec,keep,?_⟩
-  · change Crypto.BlsFp2SignBit.X86_64.stack (finished u) = stack c.cpu - 264#64
-    rw [path.result.sp, show Crypto.BlsFp2SignBit.X86_64.stack inv.cpu = _ from entered.top]
+  · change Crypto.BlsFp2SignBit.X86_64.StandardCall.stack (finished u) = stack c.cpu - 264#64
+    rw [path.result.sp, show Crypto.BlsFp2SignBit.X86_64.StandardCall.stack inv.cpu = _ from entered.top]
     bv_omega
   · exact context_after c ctx (fun p away => keep p (fun h => away (.inr
       (regionSlice_inside _ 1168 352 (frame_valid c) (by decide : 1168+352 ≤ 1784) p h))) (fun h => away (.inr
@@ -106,7 +106,7 @@ theorem sign_pair {base : Val} (a b : Invocation base) (pub : SamePublic a.cpu b
       (readCoordinate s (affineY a.cpu).base).c1 = signOf a.cpu)
     (refB : Crypto.BlsFp2SignBit.reference (readCoordinate t (affineY b.cpu).base).c0
       (readCoordinate t (affineY b.cpu).base).c1 = signOf b.cpu) :
-    ∃ u v events, events.length ≤ 3 + Crypto.BlsFp2SignBit.X86_64.stepBound ∧
+    ∃ u v events, events.length ≤ 3 + Crypto.BlsFp2SignBit.X86_64.StandardCall.stepBound ∧
       LinkedReplay (leaves base) a.authority s events u ∧ LinkedReplay (leaves base) b.authority t events v ∧
       AfterSign a s u ∧ AfterSign b t v := by
   let callA := call_replay a .signBit curA (ctxA.loaded .wrapper)
@@ -116,15 +116,15 @@ theorem sign_pair {base : Val} (a b : Invocation base) (pub : SamePublic a.cpu b
   let invA := signInvocation eA (ctxA.advance callA)
   let invB := signInvocation eB (ctxB.advance callB)
   have sp : stack s = stack t := by rw [curA.stack,curB.stack,pub.stack]
-  have shared : Crypto.BlsFp2SignBit.X86_64.SamePublic invA invB := by
-    unfold Crypto.BlsFp2SignBit.X86_64.SamePublic
+  have shared : Crypto.BlsFp2SignBit.X86_64.StandardCall.SamePublic invA invB := by
+    unfold Crypto.BlsFp2SignBit.X86_64.StandardCall.SamePublic
     rw [signInvocation_cpu,signInvocation_cpu,eA.input,eB.input,eA.output,eB.output]
     refine ⟨eA.top.trans ((congrArg (· - 272#64) pub.stack).trans eB.top.symm),?_,?_,eA.link.trans eB.link.symm⟩
     · rw [affine_y_eq,affine_y_eq,pub.stack]
     · rw [sign_area_eq,sign_area_eq,pub.stack]
-  obtain ⟨u,w,loA,hiA,walkA⟩ := Crypto.BlsFp2SignBit.X86_64.native_path invA
-  obtain ⟨v,z,loB,hiB,walkB⟩ := Crypto.BlsFp2SignBit.X86_64.native_path invB
-  have trace := Crypto.BlsFp2SignBit.X86_64.public_trace shared walkA walkB
+  obtain ⟨u,w,loA,hiA,walkA⟩ := Crypto.BlsFp2SignBit.X86_64.StandardCall.native_path invA
+  obtain ⟨v,z,loB,hiB,walkB⟩ := Crypto.BlsFp2SignBit.X86_64.StandardCall.native_path invB
+  have trace := Crypto.BlsFp2SignBit.X86_64.StandardCall.public_trace shared walkA walkB
   have replayA := walkA.replay
   have replayB := walkB.replay
   rw [signInvocation_cpu,signInvocation_authority] at replayA replayB

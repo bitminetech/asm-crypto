@@ -2,8 +2,10 @@ import Proofs.BlsG2Compress.X86AffineRights
 
 namespace Crypto.BlsG2Compress.X86_64
 
+local instance : Crypto.BlsG2Affine.X86_64.FeatureProfile := ⟨false⟩
+
 open X86 Crypto.Baseline
-open Crypto.BlsFp2SignBit.X86_64 (childAuthority child_scoped)
+open Crypto.BlsFp2SignBit.X86_64.StandardCall (childAuthority child_scoped)
 open Crypto.X86_64 (byteView)
 open Crypto.BlsFp2Inverse.X86_64 (limbs_view)
 open Crypto.HMACSHA256 (regionSlice_valid regionSlice_inside)
@@ -73,7 +75,17 @@ private theorem affine_reduced {base : Val} {c : Invocation base} {s : Cpu} (e :
   rw [coefficients]
   exact affine_read_reduced _ valid i
 
-set_option maxRecDepth 14000 in
+private theorem affine_output_aligned {base : Val} {c : Invocation base} {s : Cpu}
+    (e : AffineEntry c s) : (Crypto.BlsG2Affine.X86_64.layout s).outputBase.toNat % 8 = 0 := by
+  change (s.regs.get .rsi).toNat % 8 = 0
+  rw [e.output,congrArg Region.base (affine_area_eq c.cpu)]
+  have available := c.stackAvailable
+  have endStack := Crypto.HMACSHA256.frame_base_end (stack c.cpu) 264 (Nat.le_trans (by decide : 264 ≤ 1784) available)
+  have align := c.stackAlign
+  change (stack c.cpu - 264#64).toNat % 8 = 0
+  omega
+
+set_option maxRecDepth 50000
 set_option maxHeartbeats 7000000 in
 def affine_invocation {base : Val} {c : Invocation base} {s : Cpu} (e : AffineEntry c s) :
     Crypto.BlsG2Affine.X86_64.Invocation (Callee.affine.base base) := by
@@ -93,6 +105,12 @@ def affine_invocation {base : Val} {c : Invocation base} {s : Cpu} (e : AffineEn
     rw [g.output,g.frame] at h
     exact h.elim (affineArea_inside c p) (affine_spill_inside c p)
   have inverse := affine_inverse_address e
+  have entryAnchor : s = affineAnchor base s :=
+    congrArg (fun rip => {s with rip := rip}) e.pc
+  have mulPool (op) : Crypto.BlsG2Affine.X86_64.multiplyPool s op = multiplyPool base s op :=
+    congrArg (fun cpu => Crypto.BlsG2Affine.X86_64.multiplyPool cpu op) entryAnchor
+  have sqPool (op) : Crypto.BlsG2Affine.X86_64.squarePool s op = squarePool base s op :=
+    congrArg (fun cpu => Crypto.BlsG2Affine.X86_64.squarePool cpu op) entryAnchor
   refine {
     cpu := s, authority := childAuthority c.authority (Crypto.BlsG2Affine.X86_64.scope s),
     pc := e.pc, live := e.live,
@@ -101,10 +119,10 @@ def affine_invocation {base : Val} {c : Invocation base} {s : Cpu} (e : AffineEn
     permissions := child_scoped _ _, wx := fun p h w => (c.codeRights .wrapper).separate p h.1 w.1,
     stackAvailable := g.stackAvailable, stackAligned := g.stackAligned,
     inputAligned := by rw [show (Crypto.BlsG2Affine.X86_64.layout s).inputBase = _ from e.input]; exact c.alignedInput,
-    outputAligned := ?_,
-    inputValid := g.input.symm ▸ c.validInput,
-    outputValid := g.output.symm ▸ regionSlice_valid _ _ _ (frame_valid c) (by change 1520+192 ≤ 1784; decide),
-    incomingValid := g.incoming.symm ▸ regionSlice_valid _ _ _ (frame_valid c) (by change 1512+8 ≤ 1784; decide),
+    outputAligned := affine_output_aligned e,
+    inputValid := by rw [g.input]; exact c.validInput,
+    outputValid := by rw [g.output]; exact regionSlice_valid _ 1520 192 (frame_valid c) (by change 1520+192 ≤ 1784; decide),
+    incomingValid := by rw [g.incoming]; exact regionSlice_valid _ 1512 8 (frame_valid c) (by change 1512+8 ≤ 1784; decide),
     poolValid := by rw [inverse]; exact k.modulusValid,
     exponentValid := by rw [inverse]; exact k.exponentValid,
     oneValid := by rw [inverse]; exact k.oneValid,
@@ -114,17 +132,20 @@ def affine_invocation {base : Val} {c : Invocation base} {s : Cpu} (e : AffineEn
     canonicalTarget := fun site _ => affine_targets e site.1,
     canonicalLink := affine_links e, returnCanonical := by rw [show (Crypto.BlsG2Affine.X86_64.incoming s).base = s.regs.get .rsp from rfl,e.link]; exact return_link_canonical .affine c,
     readInput := ?_, readStack := ?_, writeStack := ?_, writeOutput := ?_, readIncoming := ?_, readConstants := ?_,
-    exponentMatch := inverse.symm ▸ k.exponentValue, oneMatch := inverse.symm ▸ k.oneValue,
-    poolMatch := inverse.symm ▸ k.modulusValue, inverseMatch := inverse.symm ▸ k.inverseValue,
+    exponentMatch := by rw [inverse]; exact k.exponentValue, oneMatch := by rw [inverse]; exact k.oneValue,
+    poolMatch := by rw [inverse]; exact k.modulusValue, inverseMatch := by rw [inverse]; exact k.inverseValue,
+    inverseAddValid := by rw [inverse]; exact k.inverseAddValid,
+    inverseNegateValid := by rw [inverse]; exact k.inverseNegateValid,
+    inverseAddMatch := by rw [inverse]; exact k.inverseAddValue,
+    inverseNegateMatch := by rw [inverse]; exact k.inverseNegateValue,
+    multiplyPoolValid := by intro op; rw [mulPool]; exact k.multiplyValid op,
+    multiplyModulus := by intro op; rw [mulPool]; exact k.multiplyModulus op,
+    multiplyInverse := by rw [mulPool]; exact k.multiplyInverse,
+    squarePoolValid := by intro op; rw [sqPool]; exact k.squareValid op,
+    squareModulus := by intro op; rw [sqPool]; exact k.squareModulus op,
+    squareInverse := by rw [sqPool]; exact k.squareInverse,
     reduced := affine_reduced e
   }
-  · change (s.regs.get .rsi).toNat % 8 = 0
-    rw [e.output,congrArg Region.base (affine_area_eq c.cpu)]
-    have available := c.stackAvailable
-    have endStack := Crypto.HMACSHA256.frame_base_end (stack c.cpu) 264 (by omega)
-    have align := c.stackAlign
-    change (stack c.cpu - 264#64).toNat % 8 = 0
-    omega
   · intro p exclusive shared
     rcases shared with ⟨i,hit⟩ | known | link | input
     · exact c.noCodeWrite p (.inr (covered p exclusive)) ⟨.affine i,(affine_code_region e i) ▸ hit⟩
@@ -156,5 +177,8 @@ def affine_invocation {base : Val} {c : Invocation base} {s : Cpu} (e : AffineEn
   · intro p h
     have grant := c.readConstants p (affine_const_member e p h)
     exact ⟨grant.1,grant.2,.inl (.inr (.inl h))⟩
+
+theorem affine_invocation_cpu {base : Val} {c : Invocation base} {s : Cpu} (e : AffineEntry c s) :
+    (affine_invocation e).cpu = s := rfl
 
 end Crypto.BlsG2Compress.X86_64

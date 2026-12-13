@@ -1,10 +1,12 @@
 import Proofs.BlsG2Compress.X86AffineGeometry
-import Proofs.BlsFp2SignBit.X86Linked
+import Proofs.BlsFp2SignBit.X86StandardLinked
 
 namespace Crypto.BlsG2Compress.X86_64
 
+local instance : Crypto.BlsG2Affine.X86_64.FeatureProfile := ⟨false⟩
+
 open X86 Crypto.Baseline
-open Crypto.BlsFp2SignBit.X86_64 (childAuthority)
+open Crypto.BlsFp2SignBit.X86_64.StandardCall (childAuthority)
 open Crypto.ARM64.Imported (caller_region_contains_offset)
 open Crypto.HMACSHA256 (regionSlice_valid regionSlice_inside regionSlices_disjoint)
 open Crypto.Keccak256 (byteLength)
@@ -40,10 +42,10 @@ theorem affine_const_member {base : Val} {c : Invocation base} {s : Cpu} (e : Af
     Crypto.BlsG2Affine.X86_64.constants s p → constantsMember base c.cpu p := by
   intro held
   apply Or.inl
-  change Crypto.BlsFp2Inverse.X86_64.constants (Crypto.BlsG2Affine.X86_64.inverseBase s) p at held
-  change Crypto.BlsFp2Inverse.X86_64.constants (inverseAddress base) p
-  rw [affine_inverse_address e] at held
-  exact held
+  have anchorEq : (affineAnchor base c.cpu).rip = s.rip := e.pc.symm
+  simpa only [Crypto.BlsG2Affine.X86_64.constants, Crypto.BlsG2Affine.X86_64.inverseConstants,
+    Crypto.BlsG2Affine.X86_64.inverseBase, Crypto.BlsG2Affine.X86_64.multiplyPool,
+    Crypto.BlsG2Affine.X86_64.squarePool, Crypto.BlsG2Affine.X86_64.anchor, anchorEq] using held
 
 theorem affine_code_region {base : Val} {c : Invocation base} {s : Cpu} (e : AffineEntry c s)
     (i : Crypto.BlsG2Affine.X86_64.Image) :

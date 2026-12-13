@@ -3,6 +3,8 @@ import Proofs.BlsG2Affine.X86Paired
 
 namespace Crypto.BlsG2Compress.X86_64
 
+local instance : Crypto.BlsG2Affine.X86_64.FeatureProfile := ⟨false⟩
+
 open X86 Crypto.Baseline
 open Crypto.X86_64 (Event)
 open Crypto.X86_64.Linked (LinkedReplay)

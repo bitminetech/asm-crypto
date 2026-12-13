@@ -2,6 +2,8 @@ import Proofs.BlsG2Compress.X86Output
 
 namespace Crypto.BlsG2Compress.X86_64
 
+local instance : Crypto.BlsG2Affine.X86_64.FeatureProfile := ⟨false⟩
+
 open X86 Crypto.Baseline
 open Crypto.X86_64 (Event ReportedAccess)
 open Crypto.X86_64.Linked (LinkedReplay LinkedSchedule)
@@ -14,12 +16,13 @@ local notation "AffinePath" => Crypto.BlsG2Affine.X86_64.Path
 local notation "AffineScheduled" => Crypto.BlsG2Affine.X86_64.ScheduledPath
 
 def instructionBound : Nat := head.length + 12 + Crypto.BlsG2Affine.X86_64.instructionBound +
-  2*Crypto.BlsFpToBytes.X86_64.stepBound + Crypto.BlsFp2SignBit.X86_64.stepBound + emit.length + finish.length
+  2*Crypto.BlsFpToBytes.X86_64.StandardCall.stepBound + Crypto.BlsFp2SignBit.X86_64.StandardCall.stepBound + emit.length + finish.length
 
 structure Serial {base : Val} (c : Invocation base) (mid out : Cpu) (core rest : List Event) : Prop where
   affine : AffinePath (affineCall c).cpu (affineCall c).authority (affineCall c).cpu core mid
   leaf : LinkedReplay (leaves base) c.authority mid rest out
   result : Result c out
+  unchanged : ∀ p, ¬(scope base c.cpu).exclusive p → out.mem.read p = c.cpu.mem.read p
 
 private theorem frame_unchanged {base : Val} (c : Invocation base) {mid t : Cpu} {events}
     (affine : AfterAffine c mid) (leaf : LinkedReplay (leaves base) c.authority mid events t) (p : Val)
@@ -40,7 +43,7 @@ private theorem serial_result {base : Val} (c : Invocation base) {mid s : Cpu} {
   obtain ⟨tail, bytes, ret⟩ := serial_tail c body
   have whole := leaf.append tail
   refine ⟨run,whole,⟨bytes,ret.status,ret.pc,ret.stack,ret.saved,?_,ret.live,
-    fun p _ outside => frame_unchanged c aff whole p outside⟩⟩
+    fun p _ outside => frame_unchanged c aff whole p outside⟩, frame_unchanged c aff whole⟩
   exact whole.keeps_platform.trans (aff.platform.trans (affine_prefix c).keeps_platform)
 
 set_option maxRecDepth 23000 in

@@ -107,7 +107,7 @@ set_option maxRecDepth 22000 in
 set_option maxHeartbeats 7000000 in
 theorem body_pair {base : Val} (a b : Invocation base) (same : SamePublic a.cpu b.cpu) {s t : Cpu}
     (firstA : AfterAffine a s) (firstB : AfterAffine b t) :
-    ∃ outA outB trace, trace.length ≤ 9 + 2*Crypto.BlsFpToBytes.X86_64.stepBound + Crypto.BlsFp2SignBit.X86_64.stepBound ∧
+    ∃ outA outB trace, trace.length ≤ 9 + 2*Crypto.BlsFpToBytes.X86_64.StandardCall.stepBound + Crypto.BlsFp2SignBit.X86_64.StandardCall.stepBound ∧
       LinkedReplay (leaves base) a.authority s trace outA ∧ LinkedReplay (leaves base) b.authority t trace outB ∧
       BodyResult a outA ∧ BodyResult b outB := by
   have left := affine_encoding firstA

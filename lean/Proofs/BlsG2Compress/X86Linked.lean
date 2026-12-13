@@ -1,5 +1,5 @@
 import Proofs.BlsG2Compress.X86Dispatch
-import Proofs.BlsFpCanonical.X86Linked
+import Proofs.BlsFpCanonical.X86StandardLinked
 import Proofs.ModularAdd.X86Replay
 import Proofs.X86_64.LinkedExecution
 
@@ -56,13 +56,13 @@ private theorem Form.memory_effect {r : Unit} {i : Instr} (form : Form r i) (s :
     rw [wrapper_observes _ _ noCall] at observed
     exact Crypto.P256.ModAdd.X86_64.local_memory_effect s m i data known live observed reads
   | call d =>
-    exact (Crypto.BlsFpCanonical.X86_64.LinkedForm.directCall d rfl).memory_effect s m data live observed reads
+    exact (Crypto.BlsFpCanonical.X86_64.StandardCall.LinkedForm.directCall d rfl).memory_effect s m data live observed reads
 
 private theorem Form.platform {r : Unit} {i : Instr} (form : Form r i) (s : Cpu) (live : s.ms = none) :
     platformState (step i s) = platformState s := by
   cases form with
   | wrapper known _ => exact modular_platform known _ live
-  | call d => exact (Crypto.BlsFpCanonical.X86_64.LinkedForm.directCall d rfl).platform s live
+  | call d => exact (Crypto.BlsFpCanonical.X86_64.StandardCall.LinkedForm.directCall d rfl).platform s live
 
 def family (base : Val) : Family Unit where
   bytes := fun _ => x86Instructions

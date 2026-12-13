@@ -1,13 +1,15 @@
 import Proofs.BlsG2Compress.X86Fragments
 import Proofs.BlsG2Affine.X86Invocation
-import Proofs.BlsFpToBytes.X86Equal
-import Proofs.BlsFp2SignBit.X86Linked
-import Proofs.BlsFpSignBit.X86Call
+import Proofs.BlsFpToBytes.X86StandardEqual
+import Proofs.BlsFp2SignBit.X86StandardResources
+import Proofs.BlsFpSignBit.X86StandardCall
 import Proofs.BlsG2Compress.X86Head
 import Proofs.BlsG2Compress.Encoding
 import Proofs.BlsG1Double.X86Resources
 
 namespace Crypto.BlsG2Compress.X86_64
+
+local instance : Crypto.BlsG2Affine.X86_64.FeatureProfile := ⟨false⟩
 
 open X86 Crypto.Baseline
 open Crypto.X86_64 (byteView Event)
@@ -27,8 +29,8 @@ def stack (s : Cpu) : Val := s.regs.get .rsp
 inductive Image where
   | wrapper
   | affine (r : Crypto.BlsG2Affine.X86_64.Image)
-  | toBytes (r : Crypto.BlsFpToBytes.X86_64.Image)
-  | sign (r : Crypto.BlsFp2SignBit.X86_64.Image)
+  | toBytes (r : Crypto.BlsFpToBytes.X86_64.StandardCall.Image)
+  | sign (r : Crypto.BlsFp2SignBit.X86_64.StandardCall.Image)
 
 def Image.bytes : Image → List (Array UInt8)
   | .wrapper => x86Instructions
@@ -53,11 +55,14 @@ def imageRegion (base : Val) (s : Cpu) (r : Image) : Region := ⟨r.address base
 
 def imageMember (base : Val) (s : Cpu) (p : Val) : Prop := ∃ i, (imageRegion base s i).Contains p
 
+def signConstantArea (base : Val) : Region :=
+  Crypto.BlsFp2SignBit.X86_64.StandardCall.constantPool (Callee.signBit.base base)
+
 def constantsMember (base : Val) (s : Cpu) (p : Val) : Prop :=
   Crypto.BlsG2Affine.X86_64.constants (affineAnchor base s) p ∨
-    (Crypto.BlsFpToBytes.X86_64.constantsRegion (Callee.toHigh.base base)).Contains p ∨
-    (Crypto.BlsFpSignBit.X86_64.constantsRegion
-      (Crypto.BlsFp2SignBit.X86_64.signBase (Callee.signBit.base base))).Contains p
+    (Crypto.BlsFpToBytes.X86_64.StandardCall.constantsRegion (Callee.toHigh.base base)).Contains p ∨
+    (signConstantArea base).Contains p ∨
+    (Crypto.BlsFp2SignBit.X86_64.StandardCall.childPool (Callee.signBit.base base)).Contains p
 
 def scope (base : Val) (s : Cpu) : BorrowScope where
   shared p := imageMember base s p ∨ constantsMember base s p ∨ (incoming s).Contains p ∨ (input s).Contains p
@@ -71,11 +76,23 @@ def point (s : Cpu) : Crypto.BlsG2Neg.Point :=
 
 def inverseAddress (base : Val) : Val := (Callee.affine.base base) + BitVec.ofInt 64 Crypto.BlsG2Affine.x86InverseDelta
 
-def exponentArea (base : Val) : Region := Crypto.BlsFp2Inverse.X86_64.exponentArea (inverseAddress base)
-def oneArea (base : Val) : Region := Crypto.BlsFp2Inverse.X86_64.oneArea (inverseAddress base)
-def modulusArea (base : Val) : Region := Crypto.BlsFp2Inverse.X86_64.pool (inverseAddress base)
+def exponentArea (base : Val) : Region := Crypto.BlsFp2Inverse.X86_64.exponentArea false (inverseAddress base)
+def oneArea (base : Val) : Region := Crypto.BlsFp2Inverse.X86_64.oneArea false (inverseAddress base)
+def modulusArea (base : Val) : Region := Crypto.BlsFp2Inverse.X86_64.pool false (inverseAddress base)
+
+def inverseAddArea (base : Val) : Region := Crypto.BlsFp2Inverse.X86_64.addPool false (inverseAddress base)
+def inverseNegateArea (base : Val) : Region := Crypto.BlsFp2Inverse.X86_64.negPool false (inverseAddress base)
+
+def multiplyPool (base : Val) (s : Cpu) :=
+  Crypto.BlsG2Affine.X86_64.multiplyPool (affineAnchor base s)
+
+def squarePool (base : Val) (s : Cpu) :=
+  Crypto.BlsG2Affine.X86_64.squarePool (affineAnchor base s)
 
 structure AffineConstants (base : Val) (s : Cpu) : Prop where
+  signValid : (signConstantArea base).Valid
+  signAligned : (signConstantArea base).base.toNat % 8 = 0
+  signModulus : readLimbs s.mem (signConstantArea base).base = Crypto.BlsFpNeg.modulusWords
   exponentValid : (exponentArea base).Valid
   exponentAligned : (exponentArea base).base.toNat % 8 = 0
   oneValid : (oneArea base).Valid
@@ -85,6 +102,18 @@ structure AffineConstants (base : Val) (s : Cpu) : Prop where
   oneValue : (readLimbs s.mem (oneArea base).base).value = Crypto.BlsFpPow.montgomeryOne
   modulusValue : readLimbs s.mem (modulusArea base).base = Crypto.BlsFpNeg.modulusWords
   inverseValue : s.mem.readSize .q ((modulusArea base).base + 48#64) = BitVec.ofNat 64 Crypto.BlsFpMul.negInverse
+  inverseAddValid : (inverseAddArea base).Valid
+  inverseNegateValid : (inverseNegateArea base).Valid
+  inverseAddValue : readLimbs s.mem (inverseAddArea base).base = Crypto.BlsFpNeg.modulusWords
+  inverseNegateValue : readLimbs s.mem (inverseNegateArea base).base = Crypto.BlsFpNeg.modulusWords
+  multiplyValid : ∀ op, (multiplyPool base s op).Valid
+  multiplyModulus : ∀ op, readLimbs s.mem (multiplyPool base s op).base = Crypto.BlsFpNeg.modulusWords
+  multiplyInverse : s.mem.readSize .q ((multiplyPool base s .multiply).base + 48#64) =
+    BitVec.ofNat 64 Crypto.BlsFpMul.negInverse
+  squareValid : ∀ op, (squarePool base s op).Valid
+  squareModulus : ∀ op, readLimbs s.mem (squarePool base s op).base = Crypto.BlsFpNeg.modulusWords
+  squareInverse : s.mem.readSize .q ((squarePool base s .multiply).base + 48#64) =
+    BitVec.ofNat 64 Crypto.BlsFpMul.negInverse
 
 structure Invocation (base : Val) where
   cpu : Cpu
@@ -119,6 +148,64 @@ structure Invocation (base : Val) where
   canonical : Crypto.BlsG2Neg.Valid (point cpu)
   affineConstants : AffineConstants base cpu
   permissions : ScopedAuthority (scope base cpu) authority
+
+structure Caller (base : Val) where
+  cpu : Cpu
+  authority : Authority
+  atEntry : cpu.rip = base
+  live : cpu.ms = none
+  stackAlign : (stack cpu).toNat % 16 = 8
+  alignedInput : (input cpu).base.toNat % 8 = 0
+  alignedOutput : (output cpu).base.toNat % 8 = 0
+  stackAvailable : 1784 ≤ (stack cpu).toNat
+  validInput : (input cpu).Valid
+  validOutput : (output cpu).Valid
+  validReturn : (incoming cpu).Valid
+  validCode : ∀ i, (imageRegion base cpu i).Valid
+  inputOutput : (input cpu).Disjoint (output cpu)
+  stackInput : (frame cpu).Disjoint (input cpu)
+  stackOutput : (frame cpu).Disjoint (output cpu)
+  returnOutput : (incoming cpu).Disjoint (output cpu)
+  noCodeWrite : ∀ p, (scope base cpu).exclusive p → ¬imageMember base cpu p
+  noConstantWrite : ∀ p, (scope base cpu).exclusive p → ¬constantsMember base cpu p
+  loaded : ∀ i : Image, loaded i.bytes (i.address base cpu) cpu
+  executeCode : ∀ (i : Image) (j : Nat), j < byteLength i.bytes →
+    canonical (i.address base cpu + BitVec.ofNat 64 j) = true ∧
+      authority.executable (i.address base cpu + BitVec.ofNat 64 j)
+  returnCanonical : canonical (cpu.mem.readSize .q (stack cpu)) = true
+  childCanonical : ∀ child : Callee, canonical (child.base base) = true
+  readInput : CanRead (input cpu) authority
+  readOutput : CanRead (output cpu) authority
+  writeOutput : CanWrite (output cpu) authority
+  readFrame : CanRead (frame cpu) authority
+  writeFrame : CanWrite (frame cpu) authority
+  readReturn : CanRead (incoming cpu) authority
+  readConstants : ∀ p, constantsMember base cpu p → canonical p = true ∧ authority.readable p
+  canonical : Crypto.BlsG2Neg.Valid (point cpu)
+  affineConstants : AffineConstants base cpu
+def callAuthority {base : Val} (c : Caller base) : Authority :=
+  ⟨fun p => c.authority.readable p ∧ (scope base c.cpu).protected p,
+    fun p => c.authority.writable p ∧ (scope base c.cpu).exclusive p,
+    fun p => c.authority.executable p ∧ imageMember base c.cpu p⟩
+
+def clip {base : Val} (c : Caller base) : Invocation base := by
+  have separate (p : Val) (exec : (callAuthority c).executable p)
+      (write : (callAuthority c).writable p) : False :=
+    c.noCodeWrite p write.2 exec.2
+  exact {
+    c with
+    authority := callAuthority c
+    codeRights := fun i => ⟨fun j fits => ⟨(c.executeCode i j fits).1, (c.executeCode i j fits).2,
+      i, caller_region_contains_offset _ (c.validCode i) j fits⟩, separate⟩
+    readInput := fun p h => ⟨(c.readInput p h).1, (c.readInput p h).2, .inl (.inr (.inr (.inr h)))⟩
+    readOutput := fun p h => ⟨(c.readOutput p h).1, (c.readOutput p h).2, .inr (.inl h)⟩
+    writeOutput := fun p h => ⟨(c.writeOutput p h).1, (c.writeOutput p h).2, .inl h⟩
+    readFrame := fun p h => ⟨(c.readFrame p h).1, (c.readFrame p h).2, .inr (.inr h)⟩
+    writeFrame := fun p h => ⟨(c.writeFrame p h).1, (c.writeFrame p h).2, .inr h⟩
+    readReturn := fun p h => ⟨(c.readReturn p h).1, (c.readReturn p h).2, .inl (.inr (.inr (.inl h)))⟩
+    readConstants := fun p h => ⟨(c.readConstants p h).1, (c.readConstants p h).2, .inl (.inr (.inl h))⟩
+    permissions := ⟨fun _ h => h.2, fun _ h => h.2, fun _ h => .inl (.inl h.2)⟩
+  }
 
 theorem frame_valid {base : Val} (c : Invocation base) : (frame c.cpu).Valid :=
   stackRegion_valid _ _ c.stackAvailable

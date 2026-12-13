@@ -4,39 +4,40 @@ namespace Crypto.BlsG2Compress.X86_64
 
 open X86 Crypto.Baseline
 open Crypto.BlsFpMul.X86_64 (readLimbs)
-open Crypto.BlsFp2SignBit.X86_64 (childAuthority child_scoped)
+open Crypto.BlsFp2SignBit.X86_64.StandardCall (childAuthority child_scoped)
 open Crypto.HMACSHA256 (regionSlice regionSlice_inside regionSlice_valid regionSlices_disjoint stackRegion_slice)
 open Crypto.BlsFpNeg (ofLE_words)
 
-local notation "Sign" => Crypto.BlsFp2SignBit.X86_64.Invocation
-local notation "signInput" => Crypto.BlsFp2SignBit.X86_64.inputRegion
-local notation "signOutput" => Crypto.BlsFp2SignBit.X86_64.outputRegion
-local notation "signWide" => Crypto.BlsFp2SignBit.X86_64.wideStack
-local notation "signOwned" => Crypto.BlsFp2SignBit.X86_64.ownedStack
-local notation "signLink" => Crypto.BlsFp2SignBit.X86_64.linkRegion
-local notation "signScope" => Crypto.BlsFp2SignBit.X86_64.scope
-local notation "signPool" => Crypto.BlsFp2SignBit.X86_64.constantPool
-local notation "component" => Crypto.BlsFp2SignBit.X86_64.coefficient
+local notation "Sign" => Crypto.BlsFp2SignBit.X86_64.StandardCall.Invocation
+local notation "signInput" => Crypto.BlsFp2SignBit.X86_64.StandardCall.inputRegion
+local notation "signOutput" => Crypto.BlsFp2SignBit.X86_64.StandardCall.outputRegion
+local notation "signWide" => Crypto.BlsFp2SignBit.X86_64.StandardCall.wideStack
+local notation "signOwned" => Crypto.BlsFp2SignBit.X86_64.StandardCall.ownedStack
+local notation "signLink" => Crypto.BlsFp2SignBit.X86_64.StandardCall.linkRegion
+local notation "signScope" => Crypto.BlsFp2SignBit.X86_64.StandardCall.scope
+local notation "signPool" => Crypto.BlsFp2SignBit.X86_64.StandardCall.constantPool
+local notation "signChildPool" => Crypto.BlsFp2SignBit.X86_64.StandardCall.childPool
+local notation "component" => Crypto.BlsFp2SignBit.X86_64.StandardCall.coefficient
 
 def signEntry (s : Cpu) := entered .signBit s
 
 def signFrame (s : Cpu) : Region := regionSlice (frame s) 1168 352
 
 theorem sign_bit_multiply (base : Val) :
-    Crypto.BlsFpCanonical.X86_64.multiplyBase
-        (Crypto.BlsFpSignBit.X86_64.canonicalBase (Crypto.BlsFp2SignBit.X86_64.signBase (Callee.signBit.base base))) =
-      Crypto.BlsFpCanonical.X86_64.multiplyBase (Crypto.BlsFpToBytes.X86_64.canonicalBase (Callee.toHigh.base base)) := by
+    Crypto.BlsFpCanonical.X86_64.StandardCall.multiplyBase
+        (Crypto.BlsFpSignBit.X86_64.StandardCall.canonicalBase (Crypto.BlsFp2SignBit.X86_64.StandardCall.signBase (Callee.signBit.base base))) =
+      Crypto.BlsFpCanonical.X86_64.StandardCall.multiplyBase (Crypto.BlsFpToBytes.X86_64.StandardCall.canonicalBase (Callee.toHigh.base base)) := by
   change base + BitVec.ofInt 64 x86SignBitDelta + BitVec.ofInt 64 Crypto.BlsFp2SignBit.x86SignDelta +
-      BitVec.ofInt 64 Crypto.BlsFpSignBit.x86CanonicalDelta + BitVec.ofInt 64 Crypto.BlsFpCanonical.x86MulDelta =
-    base + BitVec.ofInt 64 x86ToBytesDelta + BitVec.ofInt 64 Crypto.BlsFpToBytes.x86CanonicalDelta +
-      BitVec.ofInt 64 Crypto.BlsFpCanonical.x86MulDelta
+      BitVec.ofInt 64 Crypto.BlsFpSignBit.Standard.x86CanonicalDelta + BitVec.ofInt 64 Crypto.BlsFpCanonical.Standard.x86MulDelta =
+    base + BitVec.ofInt 64 x86ToBytesDelta + BitVec.ofInt 64 Crypto.BlsFpToBytes.Standard.x86CanonicalDelta +
+      BitVec.ofInt 64 Crypto.BlsFpCanonical.Standard.x86MulDelta
   simp only [BitVec.add_assoc]
   congr 1
 
-theorem sign_pool (base : Val) : signPool (Callee.signBit.base base) = modulusArea base := by
-  change Crypto.BlsFpSignBit.X86_64.constantsRegion
-    (Crypto.BlsFp2SignBit.X86_64.signBase (Callee.signBit.base base)) = _
-  unfold Crypto.BlsFpSignBit.X86_64.constantsRegion Crypto.BlsFpCanonical.X86_64.constantsRegion
+theorem sign_pool (base : Val) : signChildPool (Callee.signBit.base base) = modulusArea base := by
+  change Crypto.BlsFpSignBit.X86_64.StandardCall.childConstantsRegion
+    (Crypto.BlsFp2SignBit.X86_64.StandardCall.signBase (Callee.signBit.base base)) = _
+  unfold Crypto.BlsFpSignBit.X86_64.StandardCall.childConstantsRegion Crypto.BlsFpCanonical.X86_64.StandardCall.constantsRegion
   rw [sign_bit_multiply, to_bytes_multiply]
   rfl
 
@@ -46,12 +47,12 @@ theorem sign_lower {origin s : Cpu} (atStack : stack s = stack origin - 272#64) 
   rfl
 
 theorem sign_own {origin s : Cpu} (atStack : stack s = stack origin - 272#64) : signOwned s = spill origin 344 := by
-  unfold Crypto.BlsFp2SignBit.X86_64.ownedStack
+  unfold Crypto.BlsFp2SignBit.X86_64.StandardCall.ownedStack
   rw [sign_lower atStack, signFrame, regionSlice, BitVec.add_zero]
   rfl
 
 theorem sign_link {origin s : Cpu} (atStack : stack s = stack origin - 272#64) : signLink s = nestedLink origin := by
-  unfold Crypto.BlsFp2SignBit.X86_64.linkRegion
+  unfold Crypto.BlsFp2SignBit.X86_64.StandardCall.linkRegion
   rw [sign_lower atStack, signFrame, nestedLink]
   simp only [regionSlice, BitVec.add_assoc]
   rfl
@@ -94,12 +95,12 @@ theorem sign_entered {base : Val} (c : Invocation base) {s : Cpu} (cur : Cursor 
   have call := enter_effect .signBit base s cur.pc cur.live (c.childCanonical .signBit)
   refine ⟨call.pc,call.live,field_launch c (child := .signBit) cur,child_stack_aligned c (child := .signBit) cur,
     ?_,?_,link_read .signBit c cur,(sign_y_kept c cur).symm ▸ valid⟩
-  · change (⟨(entered .signBit s).regs.get .rsi,96⟩ : Region) = _
-    rw [call.second]
+  · change (⟨(entered .signBit s).regs.get .rdi,96⟩ : Region) = _
+    rw [call.first]
     change (⟨stack s + 96#64,96⟩ : Region) = _
     rw [cur.stack,affine_y_eq]
-  · change (⟨(entered .signBit s).regs.get .rdi,8⟩ : Region) = _
-    rw [call.first]
+  · change (⟨(entered .signBit s).regs.get .rsi,8⟩ : Region) = _
+    rw [call.second]
     change (⟨stack s + 192#64,8⟩ : Region) = _
     rw [cur.stack,sign_area_eq]
 
@@ -145,7 +146,6 @@ noncomputable def signInvocation {base : Val} {c : Invocation base} {s : Cpu} (e
   have outputInside (p : Val) (h : (signOutput s).Contains p) : (frame c.cpu).Contains p :=
     regionSlice_inside _ 1712 8 (frame_valid c) (by decide : 1712+8 ≤ 1784) p
       (by change (signArea c.cpu).Contains p; rwa [← e.output])
-  have declared : (signPool address).Valid := (sign_pool base).symm ▸ literal.modulusValid
   have coeffLow : (component s false).base = (affineY c.cpu).base := by
     change (signInput s).base + 0#64 = _
     rw [e.input, BitVec.add_zero]
@@ -159,31 +159,38 @@ noncomputable def signInvocation {base : Val} {c : Invocation base} {s : Cpu} (e
     stackValid := wide.symm ▸ regionSlice_valid _ 1168 352 (frame_valid c) (by decide : 1168+352 ≤ 1784)
     inputValid := e.input.symm ▸ regionSlice_valid _ 1616 96 (frame_valid c) (by decide : 1616+96 ≤ 1784)
     outputValid := e.output.symm ▸ regionSlice_valid _ 1712 8 (frame_valid c) (by decide : 1712+8 ≤ 1784)
-    constantsValid := declared
+    childConstantsValid := (sign_pool base).symm ▸ literal.modulusValid
+    constantsValid := literal.signValid
     stackAlign := e.aligned
     inputAlign := by rw [e.input,affine_y_eq]; exact workspace_aligned c 96#64 (by decide)
     outputAlign := by rw [e.output,sign_area_eq]; exact workspace_aligned c 192#64 (by decide)
-    constantAlign := by rw [sign_pool]; exact literal.modulusAligned
+    childConstantAlign := by rw [sign_pool]; exact literal.modulusAligned
+    constantAlign := literal.signAligned
     stackInput := ?_
     stackOutput := ?_
-    stackConstants := fun p h => c.noConstantWrite p (.inr (stackInside p h.1)) (.inr (.inr h.2))
+    stackChildConstants := fun p h => c.noConstantWrite p (.inr (stackInside p h.1)) (.inr (.inr (.inr h.2)))
+    stackConstants := fun p h => c.noConstantWrite p (.inr (stackInside p h.1)) (.inr (.inr (.inl h.2)))
     stackImages := fun r p h => c.noCodeWrite p (.inr (stackInside p h.1)) ⟨.sign r,h.2⟩
     outputImages := fun r p h => c.noCodeWrite p (.inr (outputInside p h.1)) ⟨.sign r,h.2⟩
     outputInput := ?_
-    outputConstants := fun p h => c.noConstantWrite p (.inr (outputInside p h.1)) (.inr (.inr h.2))
+    outputChildConstants := fun p h => c.noConstantWrite p (.inr (outputInside p h.1)) (.inr (.inr (.inr h.2)))
+    outputConstants := fun p h => c.noConstantWrite p (.inr (outputInside p h.1)) (.inr (.inr (.inl h.2)))
     imageRights := fun r p h => ⟨(image_exec_at c (.sign r) p h).1,
       (image_exec_at c (.sign r) p h).2, .inl (.inl ⟨r,h⟩)⟩
     codeReadOnly := fun p executable writable => (c.codeRights .wrapper).separate p executable.1 writable.1
     readInput := fun p h => ⟨(c.readFrame p (inputInside p h)).1, (c.readFrame p (inputInside p h)).2,
-      .inl (.inr (.inr (.inr h)))⟩
-    readConstants := fun p h => ⟨(c.readConstants p (.inr (.inr h))).1,
-      (c.readConstants p (.inr (.inr h))).2,.inl (.inr (.inl h))⟩
+      .inl (.inr (.inr (.inr (.inl h))))⟩
+    readChildConstants := fun p h => ⟨(c.readConstants p (.inr (.inr (.inr h)))).1,
+      (c.readConstants p (.inr (.inr (.inr h)))).2, .inl (.inr (.inr (.inr (.inr h))))⟩
+    readConstants := fun p h => ⟨(c.readConstants p (.inr (.inr (.inl h)))).1,
+      (c.readConstants p (.inr (.inr (.inl h)))).2, .inl (.inr (.inl h))⟩
     readStack := ?_
     writeStack := fun p h => ⟨(c.writeFrame p (ownInside p h)).1, (c.writeFrame p (ownInside p h)).2,.inl h⟩
     writeOutput := fun p h => ⟨(c.writeFrame p (outputInside p h)).1, (c.writeFrame p (outputInside p h)).2,.inr h⟩
     returnCanonical := ?_
     lowCanonical := ?_
     highCanonical := ?_
+    parentModulus := literal.signModulus
     modulusImage := by rw [sign_bit_multiply,to_bytes_multiply]; exact literal.modulusValue
     inverseImage := ?_
     permissions := child_scoped _ _ }
@@ -211,7 +218,7 @@ noncomputable def signInvocation {base : Val} {c : Invocation base} {s : Cpu} (e
     have h : Crypto.BlsFpNeg.Valid (readLimbs s.mem ((affineY c.cpu).base + 48#64)).bytes := e.canonical.2
     simpa only [Crypto.BlsFpNeg.Valid,ofLE_words] using h
   · rw [sign_bit_multiply,to_bytes_multiply]
-    unfold Crypto.BlsFpMul.X86_64.constantWord
+    unfold Crypto.BlsFpMul.X86_64.StandardCall.constantWord
     rw [BitVec.ofNat_add, ← BitVec.add_assoc]
     exact literal.inverseValue
 

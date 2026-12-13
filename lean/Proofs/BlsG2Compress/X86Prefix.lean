@@ -13,7 +13,7 @@ open Crypto.Poly1305.X86_64 (callerEnter execute_append push_grants)
 open Crypto.P256.ModAdd.X86_64 (DataGrants data_grants_append)
 open Crypto.HMACSHA256.X86_64 (PermittedAccesses)
 open Crypto.BlsFp2Sgn0.X86_64 (foldWord)
-open Crypto.BlsFp2SignBit.X86_64 (fold_effect reduceOne)
+open Crypto.BlsFp2SignBit.X86_64.StandardCall (fold_effect reduceOne)
 open Crypto.BlsFpMul.X86_64 (readLimbs)
 open Crypto.BlsFpNeg (Words)
 

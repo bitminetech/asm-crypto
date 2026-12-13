@@ -13,14 +13,15 @@ def Callee.resume (r : Callee) (root : Val) : Val := root + BitVec.ofNat 64 (r.o
 
 def Callee.first : Callee → Cpu → Val
   | .affine => fun s => s.regs.get .rbx
+  | .toHigh => fun s => s.regs.get .rsp + 48#64
+  | .toLow => fun s => s.regs.get .rsp
+  | .signBit => fun s => s.regs.get .rsp + 96#64
+
+def Callee.second : Callee → Cpu → Val
+  | .affine => fun s => s.regs.get .rsp
   | .toHigh => fun s => s.regs.get .rbp
   | .toLow => fun s => s.regs.get .rbp + 48#64
   | .signBit => fun s => s.regs.get .rsp + 192#64
-
-def Callee.second : Callee → Cpu → Val
-  | .affine | .toLow => fun s => s.regs.get .rsp
-  | .toHigh => fun s => s.regs.get .rsp + 48#64
-  | .signBit => fun s => s.regs.get .rsp + 96#64
 
 def Callee.argumentBytes (child : Callee) : Nat := (child.arguments.map Instr.len).sum
 

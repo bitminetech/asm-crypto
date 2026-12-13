@@ -1,5 +1,5 @@
 import Proofs.BlsG2Compress.X86ToBytes
-import Proofs.BlsFp2SignBit.X86Equal
+import Proofs.BlsFp2SignBit.X86StandardEqual
 
 namespace Crypto.BlsG2Compress.X86_64
 
@@ -8,12 +8,12 @@ open Crypto.ARM64.Imported (DataAccess)
 open Crypto.X86_64 (Event MemoryEffect ReadsAgree ObservedByte platformState)
 open Crypto.X86_64.Linked (Family LinkedReplay)
 open Crypto.HMACSHA256.X86_64 (PermittedAccesses)
-open Crypto.BlsFp2SignBit.X86_64 (childAuthority)
+open Crypto.BlsFp2SignBit.X86_64.StandardCall (childAuthority)
 
 inductive LeafImage
   | wrapper
-  | toBytes (image : Crypto.BlsFpToBytes.X86_64.Image)
-  | signBit (image : Crypto.BlsFp2SignBit.X86_64.Image)
+  | toBytes (image : Crypto.BlsFpToBytes.X86_64.StandardCall.Image)
+  | signBit (image : Crypto.BlsFp2SignBit.X86_64.StandardCall.Image)
 
 def LeafImage.image : LeafImage → Image
   | .wrapper => .wrapper
@@ -37,8 +37,8 @@ def LeafImage.observes : LeafImage → Cpu → Instr → Option (List DataAccess
 
 inductive LeafForm : LeafImage → Instr → Prop where
   | wrapper {i} : Form () i → LeafForm .wrapper i
-  | toBytes {r i} : Crypto.BlsFpToBytes.X86_64.Form r i → LeafForm (.toBytes r) i
-  | signBit {r i} : Crypto.BlsFp2SignBit.X86_64.Form r i → LeafForm (.signBit r) i
+  | toBytes {r i} : Crypto.BlsFpToBytes.X86_64.StandardCall.Form r i → LeafForm (.toBytes r) i
+  | signBit {r i} : Crypto.BlsFp2SignBit.X86_64.StandardCall.Form r i → LeafForm (.signBit r) i
 
 private theorem LeafForm.effect {base : Val} {r : LeafImage} {i : Instr}
     (form : LeafForm r i) (s : Cpu) (other : Mem) (data : List DataAccess)
@@ -48,16 +48,16 @@ private theorem LeafForm.effect {base : Val} {r : LeafImage} {i : Instr}
   cases form with
   | wrapper form => exact (family base).memory_effect form s other data live observed reads
   | toBytes form =>
-    exact (Crypto.BlsFpToBytes.X86_64.family (Callee.toHigh.base base)).memory_effect form s other data live observed reads
+    exact (Crypto.BlsFpToBytes.X86_64.StandardCall.family (Callee.toHigh.base base)).memory_effect form s other data live observed reads
   | signBit form =>
-    exact (Crypto.BlsFp2SignBit.X86_64.family (Callee.signBit.base base)).memory_effect form s other data live observed reads
+    exact (Crypto.BlsFp2SignBit.X86_64.StandardCall.family (Callee.signBit.base base)).memory_effect form s other data live observed reads
 
 private theorem LeafForm.platform {base : Val} {r : LeafImage} {i : Instr}
     (form : LeafForm r i) (s : Cpu) (live : s.ms = none) : platformState (step i s) = platformState s := by
   cases form with
   | wrapper form => exact (family base).platform form s live
-  | toBytes form => exact (Crypto.BlsFpToBytes.X86_64.family (Callee.toHigh.base base)).platform form s live
-  | signBit form => exact (Crypto.BlsFp2SignBit.X86_64.family (Callee.signBit.base base)).platform form s live
+  | toBytes form => exact (Crypto.BlsFpToBytes.X86_64.StandardCall.family (Callee.toHigh.base base)).platform form s live
+  | signBit form => exact (Crypto.BlsFp2SignBit.X86_64.StandardCall.family (Callee.signBit.base base)).platform form s live
 
 def leaves (base : Val) : Family LeafImage where
   bytes r := r.image.bytes
@@ -68,8 +68,8 @@ def leaves (base : Val) : Family LeafImage where
   observes_overlay r s m i := by
     cases r with
     | wrapper => exact (family base).observes_overlay () s m i
-    | toBytes r => exact (Crypto.BlsFpToBytes.X86_64.family (Callee.toHigh.base base)).observes_overlay r s m i
-    | signBit r => exact (Crypto.BlsFp2SignBit.X86_64.family (Callee.signBit.base base)).observes_overlay r s m i
+    | toBytes r => exact (Crypto.BlsFpToBytes.X86_64.StandardCall.family (Callee.toHigh.base base)).observes_overlay r s m i
+    | signBit r => exact (Crypto.BlsFp2SignBit.X86_64.StandardCall.family (Callee.signBit.base base)).observes_overlay r s m i
   memory_effect := LeafForm.effect (base := base)
   platform := LeafForm.platform (base := base)
 
@@ -91,7 +91,7 @@ theorem lift_wrapper {base : Val} {s t : Cpu} {parent : Authority} {events : Lis
     exact LinkedReplay.step (family := leaves base) (r := LeafImage.wrapper) live fetched (.wrapper form) observed grants ih
 
 theorem lift_to_bytes {base : Val} {s t : Cpu} {parent : Authority} {scope : BorrowScope} {events : List Event}
-    (run : LinkedReplay (Crypto.BlsFpToBytes.X86_64.family (Callee.toHigh.base base))
+    (run : LinkedReplay (Crypto.BlsFpToBytes.X86_64.StandardCall.family (Callee.toHigh.base base))
       (childAuthority parent scope) s events t) : LinkedReplay (leaves base) parent s events t := by
   induction run with
   | nil => exact .nil _
@@ -100,7 +100,7 @@ theorem lift_to_bytes {base : Val} {s t : Cpu} {parent : Authority} {scope : Bor
       observed (parent_grants grants) ih
 
 theorem lift_sign_bit {base : Val} {s t : Cpu} {parent : Authority} {scope : BorrowScope} {events : List Event}
-    (run : LinkedReplay (Crypto.BlsFp2SignBit.X86_64.family (Callee.signBit.base base))
+    (run : LinkedReplay (Crypto.BlsFp2SignBit.X86_64.StandardCall.family (Callee.signBit.base base))
       (childAuthority parent scope) s events t) : LinkedReplay (leaves base) parent s events t := by
   induction run with
   | nil => exact .nil _

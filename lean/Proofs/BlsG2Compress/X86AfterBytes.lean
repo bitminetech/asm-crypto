@@ -9,9 +9,9 @@ open Crypto.BlsFpMul.X86_64 (readLimbs)
 open Crypto.BlsFpNeg (ofLE_words)
 open Crypto.HMACSHA256 (regionSlice regionSlice_inside regionSlice_valid regionSlices_disjoint)
 
-local notation "byteScope" => Crypto.BlsFpToBytes.X86_64.scope
-local notation "finished" => Crypto.BlsFpToBytes.X86_64.finished
-local notation "BytePath" => Crypto.BlsFpToBytes.X86_64.Path
+local notation "byteScope" => Crypto.BlsFpToBytes.X86_64.StandardCall.scope
+local notation "finished" => Crypto.BlsFpToBytes.X86_64.StandardCall.finished
+local notation "BytePath" => Crypto.BlsFpToBytes.X86_64.StandardCall.Path
 
 def Coefficient.encoding (i : Coefficient) (origin : Cpu) : List UInt8 :=
   let affine := (Crypto.BlsG2Affine.decode (point origin)).toAffine
@@ -75,7 +75,7 @@ theorem bytes_result {base : Val} (c : Invocation base) (i : Coefficient) {s : C
     (shown.saved 1).trans (shape.output.trans cur.output), shown.live⟩,
     (shown.saved 2).trans shape.flags, result.trans encoding, keep, ?_⟩
   · change out.regs.get .rsp = stack c.cpu - 264#64
-    rw [shown.stack, show Crypto.BlsFpCanonical.X86_64.stack inv.cpu = _ from e.stackAddress]
+    rw [shown.stack, show Crypto.BlsFpCanonical.X86_64.StandardCall.stack inv.cpu = _ from e.stackAddress]
     bv_omega
   · exact context_after c ctx (fun p away => keep p (fun h => away (.inr
       (regionSlice_inside _ 1232 288 (frame_valid c) (by decide : 1232+288 ≤ 1784) p h)))
@@ -90,7 +90,7 @@ theorem bytes_pair {base : Val} (i : Coefficient) (a b : Invocation base) (pub :
     (canB : (readLimbs t.mem (i.source b.cpu).base).value < Crypto.BlsFpNeg.modulus)
     (encA : Crypto.BlsFpToBytes.reference (readLimbs s.mem (i.source a.cpu).base).bytes = i.encoding a.cpu)
     (encB : Crypto.BlsFpToBytes.reference (readLimbs t.mem (i.source b.cpu).base).bytes = i.encoding b.cpu) :
-    ∃ outA outB events, events.length ≤ 3 + Crypto.BlsFpToBytes.X86_64.stepBound ∧
+    ∃ outA outB events, events.length ≤ 3 + Crypto.BlsFpToBytes.X86_64.StandardCall.stepBound ∧
       LinkedReplay (leaves base) a.authority s events outA ∧ LinkedReplay (leaves base) b.authority t events outB ∧
       AfterBytes a i s outA ∧ AfterBytes b i t outB := by
   let frontA := call_replay a i.child left (ctxA.loaded .wrapper)
@@ -107,14 +107,14 @@ theorem bytes_pair {base : Val} (i : Coefficient) (a b : Invocation base) (pub :
     change (output a.cpu).base + BitVec.ofNat 64 i.outputOffset =
       (output b.cpu).base + BitVec.ofNat 64 i.outputOffset
     rw [pub.output]
-  have security : Crypto.BlsFpToBytes.X86_64.SamePublic invA invB := by
-    unfold Crypto.BlsFpToBytes.X86_64.SamePublic
+  have security : Crypto.BlsFpToBytes.X86_64.StandardCall.SamePublic invA invB := by
+    unfold Crypto.BlsFpToBytes.X86_64.StandardCall.SamePublic
     rw [bytesInvocation_cpu, bytesInvocation_cpu, eA.input, eB.input,eA.output,eB.output]
     exact ⟨eA.stackAddress.trans ((congrArg (· - 272#64) pub.stack).trans eB.stackAddress.symm),
       source,destination,eA.link.trans eB.link.symm⟩
   obtain ⟨p,q,r,first⟩ := invA.native_path
   obtain ⟨u,v,w,second⟩ := invB.native_path
-  have same := Crypto.BlsFpToBytes.X86_64.public_trace security first second
+  have same := Crypto.BlsFpToBytes.X86_64.StandardCall.public_trace security first second
   have rearA := first.linked
   have rearB := second.linked
   rw [bytesInvocation_cpu,bytesInvocation_authority] at rearA rearB
@@ -130,11 +130,11 @@ theorem bytes_pair {base : Val} (i : Coefficient) (a b : Invocation base) (pub :
     induction ops generalizing s with
     | nil => rfl
     | cons j tail ih => simp only [wrapperEvents,List.length_cons,ih]
-  have children : (Crypto.BlsFpToBytes.X86_64.events invA p q r).length =
-      Crypto.BlsFpToBytes.X86_64.stepBound := by
-    simp only [Crypto.BlsFpToBytes.X86_64.events,List.length_append,List.length_singleton,count,
+  have children : (Crypto.BlsFpToBytes.X86_64.StandardCall.events invA p q r).length =
+      Crypto.BlsFpToBytes.X86_64.StandardCall.stepBound := by
+    simp only [Crypto.BlsFpToBytes.X86_64.StandardCall.events,List.length_append,List.length_singleton,count,
       first.child.wrapper.event_count,first.child.inner.event_count,first.child.tail.event_count,
-      Crypto.BlsFpToBytes.X86_64.stepBound,Crypto.BlsFpCanonical.X86_64.stepBound]
+      Crypto.BlsFpToBytes.X86_64.StandardCall.stepBound,Crypto.BlsFpCanonical.X86_64.StandardCall.stepBound]
   simp only [List.length_append,List.length_singleton,wrapperCount,children]
   cases i <;> decide
 
