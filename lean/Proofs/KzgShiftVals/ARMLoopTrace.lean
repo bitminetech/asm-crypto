@@ -14,6 +14,7 @@ structure SamePublic {base : Word} (c d : Invocation base) : Prop where
   n : c.n = d.n
   stack : c.cpu.sp = d.cpu.sp
   values : c.cpu.readReg64 .x0 = d.cpu.readReg64 .x0
+  countPointer : c.cpu.readReg64 .x1 = d.cpu.readReg64 .x1
   factor : c.cpu.readReg64 .x2 = d.cpu.readReg64 .x2
   link : c.cpu.readReg64 .lr = d.cpu.readReg64 .lr
 
@@ -32,7 +33,7 @@ theorem test_trace {base : Word} {c d : Invocation base} {s t : State} {i : Nat}
 
 theorem test_walk {base : Word} {c : Invocation base} {s : State} {i : Nat} (loop : LoopAt c s i) :
     LinkedExecution (imageAt base) s (decodedEvents testIndex s) (tested s) := by
-  have site : s.pc = base + BitVec.ofNat 64 76 := loop.pc
+  have site : s.pc = base + BitVec.ofNat 64 72 := loop.pc
   obtain ⟨events, replay, path⟩ := wrapper_fragment fragments_checked.2.2.1 site (loop.loaded .shift)
     ((tested_live s).trans loop.live)
   exact replay.decoded_events ▸ path
@@ -40,24 +41,24 @@ theorem test_walk {base : Word} {c : Invocation base} {s : State} {i : Nat} (loo
 private theorem latch_trace {s t : State} (pc : s.pc = t.pc) (stack : s.sp = t.sp) :
     decodedEvents nextIndex s = decodedEvents nextIndex t := by
   change
-    [InstructionObservation.mk s.pc (s.pc + 4#64) s.sp s.sp [], InstructionObservation.mk (s.pc + 4#64) (s.pc + 4#64 + (-44#64)) s.sp s.sp []] =
-    [InstructionObservation.mk t.pc (t.pc + 4#64) t.sp t.sp [], InstructionObservation.mk (t.pc + 4#64) (t.pc + 4#64 + (-44#64)) t.sp t.sp []]
+    [InstructionObservation.mk s.pc (s.pc + 4#64) s.sp s.sp [], InstructionObservation.mk (s.pc + 4#64) (s.pc + 4#64 + (-80#64)) s.sp s.sp []] =
+    [InstructionObservation.mk t.pc (t.pc + 4#64) t.sp t.sp [], InstructionObservation.mk (t.pc + 4#64) (t.pc + 4#64 + (-80#64)) t.sp t.sp []]
   rw [pc, stack]
 
-private theorem latch_walk {base : Word} {s : State} (site : s.pc = base + 116#64)
+private theorem latch_walk {base : Word} {s : State} (site : s.pc = base + 148#64)
     (loaded : (imageAt base .shift).CodeLoaded s.mem) (live : s.status = .Running) :
     LinkedExecution (imageAt base) s (decodedEvents nextIndex s) (advanced s) := by
   have done : (advanced s).status = .Running := by rw [advance_effect]; exact live
-  obtain ⟨events, replay, path⟩ := wrapper_fragment fragments_checked.2.2.2.2.2.2.2.1 site loaded done
+  obtain ⟨events, replay, path⟩ := wrapper_fragment fragments_checked.2.2.2.2.2.2.2.2.2.1 site loaded done
   exact replay.decoded_events ▸ path
 
 theorem same_stack {base : Word} {c d : Invocation base} {s t : State} {i : Nat}
     (same : SamePublic c d) (left : LoopAt c s i) (right : LoopAt d t i) : s.sp = t.sp :=
-  left.stack.trans ((congrArg (· - 128#64) same.stack).trans right.stack.symm)
+  left.stack.trans ((congrArg (· - 160#64) same.stack).trans right.stack.symm)
 
 theorem iteration_paired {base : Word} {c d : Invocation base} {s t : State} {i : Nat}
     (same : SamePublic c d) (left : LoopAt c s i) (right : LoopAt d t i) (more : i < c.n) :
-    ∃ u v trace, trace.length = 448 ∧
+    ∃ u v trace, trace.length = 459 ∧
       LinkedExecution (imageAt base) s trace u ∧ LinkedExecution (imageAt base) t trace v ∧
       LoopAt c u (i + 1) ∧ LoopAt d v (i + 1) := by
   have continueT : i < d.n := same.n ▸ more
@@ -67,14 +68,15 @@ theorem iteration_paired {base : Word} {c d : Invocation base} {s t : State} {i 
   have sameTest := test_trace same left right stack
   obtain ⟨firstS, a, valueS⟩ := value_phase left more
   obtain ⟨firstT, b, valueT⟩ := value_phase right continueT
-  have leftPC : (tested s).pc = base + 84#64 := by rw [tested_site left, if_pos more]
-  have rightPC : (tested t).pc = base + 84#64 := by rw [tested_site right, if_pos continueT]
+  have leftPC : (tested s).pc = base + 80#64 := by rw [tested_site left, if_pos more]
+  have rightPC : (tested t).pc = base + 80#64 := by rw [tested_site right, if_pos continueT]
   have testedSP : (tested s).sp = (tested t).sp := by rw [tested_stack, tested_stack, stack]
   have array : (tested s).readReg64 .x19 = (tested t).readReg64 .x19 := by
     rw [tested_register, tested_register, left.values, right.values, same.values]
   have index : (tested s).readReg64 .x22 = (tested t).readReg64 .x22 := by
     rw [tested_register, tested_register, left.index, right.index]
-  have sameValue := value_public valueS valueT (leftPC.trans rightPC.symm) testedSP array index
+  have sameValue := value_public valueS valueT (leftPC.trans rightPC.symm) testedSP array index (by
+    simp only [scalarArea, valueArea, Crypto.HMACSHA256.regionSlice, valuesArea, same.values])
   have throughValueS := testS.append valueS.path
   have throughValueT := testT.append valueT.path
   obtain ⟨secondS, x, powerS⟩ := power_phase left more valueS (fun tag => throughValueS.keeps_code (left.loaded tag))
@@ -85,7 +87,7 @@ theorem iteration_paired {base : Word} {c d : Invocation base} {s t : State} {i 
     have factT := valueT.registers.regs 21#5 (by decide +kernel)
     rw [factS, factT, tested_register, tested_register, left.factor, right.factor]
     exact same.factor
-  have samePower := power_public powerS powerT (valueS.site.trans valueT.site.symm) powerSP factor
+  have samePower := power_public powerS powerT (valueS.site.trans valueT.site.symm) powerSP factor (left.stack.symm.trans (stack.trans right.stack))
   have afterPowerS := throughValueS.append powerS.path
   have afterPowerT := throughValueT.append powerT.path
   have latchS := latch_walk powerS.site (afterPowerS.keeps_code (left.loaded .shift)) powerS.live
@@ -103,7 +105,7 @@ theorem iteration_paired {base : Word} {c d : Invocation base} {s t : State} {i 
 
 theorem loop_paired {base : Word} {c d : Invocation base} {s t : State} {i : Nat}
     (same : SamePublic c d) (left : LoopAt c s i) (right : LoopAt d t i) :
-    ∃ u v trace, trace.length = 448 * (c.n - i) ∧
+    ∃ u v trace, trace.length = 459 * (c.n - i) ∧
       LinkedExecution (imageAt base) s trace u ∧ LinkedExecution (imageAt base) t trace v ∧
       LoopAt c u c.n ∧ LoopAt d v d.n := by
   generalize hsteps : c.n - i = remaining

@@ -15960,7 +15960,8 @@
         },
         "theorems": {
           "crypto_kzg_shift_vals": "Crypto.Kzg.ShiftVals.RISCV64.kzg_shift_vals.equal"
-        }
+        },
+        "compressed_return_fetch_suffix_hex": "0100"
       },
       "windows-arm64": {
         "abi": "AAPCS64",
@@ -16009,21 +16010,103 @@
         "theorems": {
           "crypto_kzg_shift_vals": "Crypto.Kzg.ShiftVals.X86_64.kzg_shift_vals.equal"
         }
+      },
+      "linux-arm64-sha": {
+        "abi": "AAPCS64 accelerated",
+        "entries": [
+          "crypto_kzg_shift_vals"
+        ],
+        "statement_modules": {
+          "crypto_kzg_shift_vals": "lean/Proofs/KzgShiftVals/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_kzg_shift_vals": "Crypto.Kzg.ShiftVals.ARM64.kzg_shift_vals.equal"
+        }
+      },
+      "linux-x86_64-sha": {
+        "abi": "System V AMD64 accelerated",
+        "entries": [
+          "crypto_kzg_shift_vals"
+        ],
+        "statement_modules": {
+          "crypto_kzg_shift_vals": "lean/Proofs/KzgShiftVals/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_kzg_shift_vals": "Crypto.Kzg.ShiftVals.X86_64.kzg_shift_vals.equal"
+        }
+      },
+      "windows-arm64-sha": {
+        "abi": "AAPCS64 accelerated",
+        "entries": [
+          "crypto_kzg_shift_vals"
+        ],
+        "statement_modules": {
+          "crypto_kzg_shift_vals": "lean/Proofs/KzgShiftVals/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_kzg_shift_vals": "Crypto.Kzg.ShiftVals.ARM64.kzg_shift_vals.equal"
+        }
+      },
+      "windows-x86_64-sha": {
+        "abi": "System V AMD64 accelerated",
+        "entries": [
+          "crypto_kzg_shift_vals"
+        ],
+        "statement_modules": {
+          "crypto_kzg_shift_vals": "lean/Proofs/KzgShiftVals/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_kzg_shift_vals": "Crypto.Kzg.ShiftVals.X86_64.kzg_shift_vals.equal"
+        }
+      },
+      "macos-arm64-sha": {
+        "abi": "AAPCS64 accelerated",
+        "entries": [
+          "crypto_kzg_shift_vals"
+        ],
+        "statement_modules": {
+          "crypto_kzg_shift_vals": "lean/Proofs/KzgShiftVals/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_kzg_shift_vals": "Crypto.Kzg.ShiftVals.ARM64.kzg_shift_vals.equal"
+        }
+      },
+      "macos-x86_64-sha": {
+        "abi": "System V AMD64 accelerated",
+        "entries": [
+          "crypto_kzg_shift_vals"
+        ],
+        "statement_modules": {
+          "crypto_kzg_shift_vals": "lean/Proofs/KzgShiftVals/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_kzg_shift_vals": "Crypto.Kzg.ShiftVals.X86_64.kzg_shift_vals.equal"
+        }
       }
     },
     "reference": {
-      "entry": "Crypto.Kzg.ShiftVals.referenceResidues",
+      "entry": "Crypto.Kzg.ShiftVals.reference",
+      "upstream_entry": "EthLib.Cryptography.Kzg.shiftVals",
+      "upstream_auxiliary": "EthLib.Cryptography.Kzg.shiftValsAux",
+      "upstream_file": "EthLib/Cryptography/Kzg/Fft.lean",
+      "ethlib_commit": "784bccaf1632af158cbe8fd7c056137cfd6c47b8",
+      "field": "EthLib.Cryptography.Bls.Fr",
       "modules": [
-        "lean/Reference/KzgShiftVals.lean"
+        "lean/Reference/KzgShiftVals.lean",
+        "lean/Reference/KzgFrInverse.lean"
       ],
-      "word_layout": "EthLib.Base.ByteOrder.ofLE/toLE"
+      "word_layout": "Canonical Fr Montgomery residues, 32 little-endian bytes via FrInverse.decode and FrInverse.encode"
     },
     "image": "lean/Models/KzgShiftValsImage.lean",
     "artifact_check": "tests/runner/check_kzg_shift_vals_linked_images.py",
-    "runtime_binding": "The local wrapper scales each 32-byte element by the corresponding power of the disjoint Montgomery factor. Both linked calls reach the checked FrMul image. The exclusive area covers all values and stack, including 128 ARM64, 136 x86-64, or 224 RV64 writable stack bytes. The incoming x86-64 return slot is separately shared.",
+    "runtime_binding": "Entry arguments are the in-place state pointer, an aligned shared little-endian u64 count pointer, and a shared canonical Montgomery factor pointer. The leaf returns full-width zero for all lengths. The forward and inverse coset FFT and cell interpolation set all three pointers at their actual linked call sites. Both FrMul calls have disjoint output in the stack. Writable stack below entry is 160 ARM64 bytes, 168 x86-64 bytes plus the readable incoming return slot, or 256 RV64 bytes.",
     "expected_manifest_variable": "KZG_SHIFT_VALS_EXPECTED_MANIFEST_B64",
     "expected_manifest_sha256_variable": "KZG_SHIFT_VALS_EXPECTED_MANIFEST_SHA256",
-    "checked_targets_evidence": "build/verification/checked-equal-kzg-shift-vals.json"
+    "checked_targets_evidence": "build/verification/checked-equal-kzg-shift-vals.json",
+    "expected_statement": "tests/runner/lean/ExpectedKzgShiftVals.lean",
+    "native_check": "tests/runner/test_kzg_shift_vals_native.py",
+    "linked_mutations": "tests/runner/test_kzg_shift_vals_linked_mutations.py",
+    "neighbor_check": "tests/runner/check_kzg_fr_mul_linked_images.py"
   },
   "kzg_fr_pow_equal": {
     "proof_id": "equal",

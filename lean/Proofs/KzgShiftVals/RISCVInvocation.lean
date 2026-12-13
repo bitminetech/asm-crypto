@@ -34,11 +34,15 @@ def Image.bytes : Image → List (Array UInt8)
 
 def imageArea (base : Addr) (i : Image) : Region := ⟨i.address base, byteLength i.bytes + 2⟩
 
-def stackArea (s : CPU) : Region := ⟨s.reg 2#5 - 224#64, 224⟩
+def stackArea (s : CPU) : Region := ⟨s.reg 2#5 - 256#64, 256⟩
 
-def localPower (s : CPU) : Region := ⟨s.reg 2#5 - 144#64, 32⟩
+def localPower (s : CPU) : Region := ⟨s.reg 2#5 - 176#64, 32⟩
 
 def savedArea (s : CPU) : Region := ⟨s.reg 2#5 - 112#64, 112⟩
+
+def temporaryArea (s : CPU) : Region := ⟨s.reg 2#5 - 144#64, 32⟩
+
+def countArea (s : CPU) : Region := ⟨s.reg 11#5, 8⟩
 
 def factorArea (s : CPU) : Region := ⟨s.reg 12#5, 32⟩
 
@@ -49,14 +53,14 @@ def oneArea (base : Addr) : Region := ⟨base + BitVec.ofNat 64 riscvOneOffset, 
 
 def scope (base : Addr) (s : CPU) (n : Nat) : BorrowScope where
   shared p := (∃ i, (imageArea base i).Contains p) ∨ (poolArea base).Contains p ∨
-    (oneArea base).Contains p ∨ (factorArea s).Contains p
+    (oneArea base).Contains p ∨ (factorArea s).Contains p ∨ (countArea s).Contains p
   exclusive p := (stackArea s).Contains p ∨ (valuesArea (s.reg 10#5) n).Contains p
 
 structure Invocation (base : Addr) where
   cpu : CPU
   n : Nat
   pc : cpu.pc = base
-  count : cpu.reg 11#5 = BitVec.ofNat 64 n
+  count : cpu.mem.read64 (countArea cpu).base = BitVec.ofNat 64 n
   images : ∀ i : Image, loaded i.bytes (i.address base) cpu
   imageValid : ∀ i : Image, (imageArea base i).Valid
   executable : ∀ i : Image, cpu.mem.canExec (i.address base) (imageArea base i).bytes = true
@@ -64,11 +68,13 @@ structure Invocation (base : Addr) where
   stackAlign : (cpu.reg 2#5).toNat % 16 = 0
   returnAlign : (cpu.reg 1#5).toNat % 2 = 0
   valuesAlign : (cpu.reg 10#5).toNat % 8 = 0
+  countAlign : (countArea cpu).base.toNat % 8 = 0
   factorAlign : (factorArea cpu).base.toNat % 8 = 0
   poolAlign : (poolArea base).base.toNat % 8 = 0
   oneAlign : (oneArea base).base.toNat % 8 = 0
-  stackRoom : 224 ≤ (cpu.reg 2#5).toNat
+  stackRoom : 256 ≤ (cpu.reg 2#5).toNat
   valuesValid : (valuesArea (cpu.reg 10#5) n).Valid
+  countValid : (countArea cpu).Valid
   factorValid : (factorArea cpu).Valid
   poolValid : (poolArea base).Valid
   oneValid : (oneArea base).Valid
@@ -78,6 +84,7 @@ structure Invocation (base : Addr) where
   stackWrite : ∀ p, (stackArea cpu).Contains p → cpu.mem.canWrite p 1 = true
   valuesRead : ∀ p, (valuesArea (cpu.reg 10#5) n).Contains p → cpu.mem.canRead p 1 = true
   valuesWrite : ∀ p, (valuesArea (cpu.reg 10#5) n).Contains p → cpu.mem.canWrite p 1 = true
+  countRead : ∀ p, (countArea cpu).Contains p → cpu.mem.canRead p 1 = true
   factorRead : ∀ p, (factorArea cpu).Contains p → cpu.mem.canRead p 1 = true
   poolRead : ∀ p, (poolArea base).Contains p → cpu.mem.canRead p 1 = true
   oneRead : ∀ p, (oneArea base).Contains p → cpu.mem.canRead p 1 = true
@@ -86,7 +93,6 @@ structure Invocation (base : Addr) where
   montgomeryOne : readLimbs cpu.mem (oneArea base).base = oneWords
   constants : readLimbs cpu.mem (poolArea base).base = modulusWords
   inverse : cpu.mem.read64 ((poolArea base).base + 32#64) = BitVec.ofNat 64 Crypto.Kzg.FrMul.negInverse
-  permissions : ScopedPermissions (scope base cpu n) cpu.mem
 
 structure Invocation.Environment {base : Addr} (c : Invocation base) where
   schedule : MemorySchedule (scope base c.cpu c.n).protected

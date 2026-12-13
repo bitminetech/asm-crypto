@@ -24,7 +24,9 @@ def imageAt (base : Word) : Image → Program
   | .shift => image base
   | .multiply => Crypto.Kzg.FrMul.ARM64.program (multiplyBase base)
 
-def frameArea (s : State) : Region := stackRegion s.sp 128
+def frameArea (s : State) : Region := stackRegion s.sp 160
+
+def countArea (s : State) : Region := ⟨s.readReg64 .x1, 8⟩
 
 def factorArea (s : State) : Region := ⟨s.readReg64 .x2, 32⟩
 
@@ -33,11 +35,11 @@ def localPower (s : State) : Region := ⟨(frameArea s).base, 32⟩
 def literalArea (base : Word) : Region := ⟨base + BitVec.ofNat 64 arm64OneOffset, 32⟩
 
 def fixedRegions (base : Word) : List Region :=
-  [⟨base, 156⟩, Crypto.Kzg.FrMul.ARM64.programRegion (multiplyBase base),
+  [⟨base, 192⟩, Crypto.Kzg.FrMul.ARM64.programRegion (multiplyBase base),
    Crypto.Kzg.FrMul.ARM64.modulusRegion (multiplyBase base), literalArea base]
 
 def scope (base : Word) (s : State) (n : Nat) : BorrowScope where
-  shared p := (factorArea s).Contains p ∨ ∃ r ∈ fixedRegions base, r.Contains p
+  shared p := ((factorArea s).Contains p ∨ (countArea s).Contains p) ∨ ∃ r ∈ fixedRegions base, r.Contains p
   exclusive p := (frameArea s).Contains p ∨ (valuesArea (s.readReg64 .x0) n).Contains p
 
 structure Invocation (base : Word) where
@@ -45,9 +47,9 @@ structure Invocation (base : Word) where
   n : Nat
   pc : cpu.pc = base
   live : cpu.status = .Running
-  count : cpu.readReg64 .x1 = BitVec.ofNat 64 n
+  count : cpu.mem.read64 (countArea cpu).base = BitVec.ofNat 64 n
   loaded : ∀ image, (imageAt base image).CodeLoaded cpu.mem
-  stackSpace : 128 ≤ cpu.sp.toNat
+  stackSpace : 160 ≤ cpu.sp.toNat
   stackAligned : cpu.sp.toNat % 16 = 0
   linkAligned : (cpu.readReg64 .lr).toNat % 4 = 0
   valuesAligned : (cpu.readReg64 .x0).toNat % 8 = 0
@@ -55,6 +57,11 @@ structure Invocation (base : Word) where
   modulusAligned : (Crypto.Kzg.FrMul.ARM64.modulusRegion (multiplyBase base)).base.toNat % 8 = 0
   literalAligned : (literalArea base).base.toNat % 8 = 0
   valuesValid : (valuesArea (cpu.readReg64 .x0) n).Valid
+  countAligned : (countArea cpu).base.toNat % 8 = 0
+  countValid : (countArea cpu).Valid
+  countReadable : ∀ p, (countArea cpu).Contains p → cpu.mem.canRead p 1 = true
+  stackCount : (frameArea cpu).Disjoint (countArea cpu)
+  valuesCount : (valuesArea (cpu.readReg64 .x0) n).Disjoint (countArea cpu)
   factorValid : (factorArea cpu).Valid
   fixedValid : ∀ r ∈ fixedRegions base, r.Valid
   stackValues : (frameArea cpu).Disjoint (valuesArea (cpu.readReg64 .x0) n)
@@ -74,7 +81,6 @@ structure Invocation (base : Word) where
   modulusMatch : readLimbs cpu.mem (Crypto.Kzg.FrMul.ARM64.modulusRegion (multiplyBase base)).base = modulusWords
   inverseMatch : cpu.mem.read64 ((Crypto.Kzg.FrMul.ARM64.modulusRegion (multiplyBase base)).base + 32#64) =
     BitVec.ofNat 64 negInverse
-  permissions : ScopedPermissions (scope base cpu n) cpu.mem
 
 theorem Invocation.frame_valid {base : Word} (c : Invocation base) : (frameArea c.cpu).Valid :=
   stackRegion_valid _ _ c.stackSpace

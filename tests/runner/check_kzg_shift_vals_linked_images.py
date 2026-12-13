@@ -4,6 +4,7 @@
 import argparse
 import json
 from pathlib import Path
+import struct
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
@@ -12,7 +13,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import check_kzg_fr_from_u64_linked_images as u64
 import check_kzg_fr_inverse_linked_images as pow_images
 import check_kzg_fr_mul_linked_images as mul
-from check_arm64_artifacts import archive_object, require
+from check_arm64_artifacts import require
 from check_kzg_roots_of_unity_linked_images import local_addresses
 from check_x25519_add_linked_images import archive_binding, object_text
 
@@ -20,16 +21,96 @@ ROOT = Path(__file__).resolve().parents[2]
 IMAGE = "lean/Models/KzgShiftValsImage.lean"
 ENTRY = "crypto_kzg_shift_vals"
 LAYOUT = {
-    "arm64": ("arm64", 0x9c, (0x60, 0x70), 0x2c),
-    "x86_64": ("x86", 0x84, (0x59, 0x6a), 0x17),
-    "riscv64": ("riscv", 0x84, (0x54, 0x5e), 0x22),
+    "arm64": ("arm64", 0xc0, (0x5c, 0x80), 0x2c),
+    "x86_64": ("x86", 0xbf, (0x5b, 0x8c), 0x17),
+    "riscv64": ("riscv", 0xbe, (0x52, 0x7c), 0x24),
 }
+
+
+COSET = "crypto_kzg_coset_fft"
+INTERPOLATE = "crypto_kzg_interpolate"
+
+# Bind the incoming count save, both uses of that stack slot, and the use of
+# the separate constant count in interpolation.
+COSET_COUNT = {
+    "arm64": (0x24, "f40301aa f50302aa f60303aa", 0x30, "f42300f9"),
+    "x86_64": (0x11, "4889f5 4989d4 4989cd", 0x1A, "48896c2440"),
+    "riscv64": (0x1E, "2e89 b289 368a", 0x24, "cae0"),
+}
+SITES = {
+    "arm64": (0x58, "e00313aa e1030191 e2030091", 0xBC, "e00313aa e1030191 e2830091", 0x480),
+    "x86_64": (0x40, "4889df 488d742440 488d1424", 0x85, "4889df 488d742440 488d542420", 0x85),
+    "riscv64": (0x3C, "2685 8c00 0a86", 0x84, "2685 8c00 1010", 0x8C),
+}
+
+
+def caller_bindings(path, os_name, isa, nm, entry):
+    read = lambda address, size: pow_images.code_at(path, os_name, isa, address, size, ENTRY)
+    coset = pow_images.find_local(path, COSET, nm)
+    interpolate = pow_images.find_local(path, INTERPOLATE, nm)
+    arg, source, store, saved = COSET_COUNT[isa]
+    source, saved = bytes.fromhex(source), bytes.fromhex(saved)
+    require(read(coset + arg, len(source)) == source and read(coset + store, len(saved)) == saved,
+            f"{path}: coset count initialization differs")
+    forward, got_forward, inverse, got_inverse, fixed = SITES[isa]
+    width = 5 if isa == "x86_64" else 4
+    results = {}
+    for branch, site, setup in (("forward", forward, got_forward), ("inverse", inverse, got_inverse)):
+        expected = bytes.fromhex(setup)
+        origin = coset + site - len(expected)
+        code = read(origin, len(expected) + width)
+        require(code[:-width] == expected, f"{path}: coset {branch} call registers differ")
+        require(pow_images.call_target(code, origin, len(expected), isa) == entry,
+                f"{path}: coset {branch} calls a different target")
+        results[f"coset_{branch}"] = {"offset": site, "setup_sha256": pow_images.digest(expected)}
+    pc = interpolate + fixed
+    if isa == "arm64":
+        window = read(pc - 12, 12)
+        require(window[:4] == bytes.fromhex("e00313aa") and window[8:] == bytes.fromhex("c2022091"),
+                f"{path}: interpolation state/factor registers differ")
+        adr, = struct.unpack_from("<I", window, 4)
+        require(adr & 0x9F00001F == 0x10000001, f"{path}: expected ADR x1, count")
+        count = pc - 8 + pow_images.fr.signed(((adr >> 5 & 0x7FFFF) << 2) | (adr >> 29 & 3), 21)
+    elif isa == "x86_64":
+        window = read(pc - 17, 17)
+        require(window[:6] == bytes.fromhex("4889df 488d35") and window[10:] == bytes.fromhex("498d9500080000"),
+                f"{path}: interpolation state/count/factor registers differ")
+        count = pc - 7 + int.from_bytes(window[6:10], "little", signed=True)
+    else:
+        window = read(pc - 12, 12)
+        require(window == bytes.fromhex("2685 d685 8542 ae02 33065a00"),
+                f"{path}: interpolation state/count/factor registers differ")
+        initializer = interpolate + 0x56
+        upper, lower, move = struct.unpack("<IIH", read(initializer, 10))
+        require(upper & 0xFFF == 0xA97 and lower & 0xFFFFF == 0xA8A93 and move == 0x8556,
+                f"{path}: interpolation count initialization differs")
+        count = initializer + pow_images.fr.signed(upper >> 12, 20) * 4096 + pow_images.fr.signed(lower >> 20, 12)
+    require(count % 8 == 0 and read(count, 8) == (64).to_bytes(8, "little"),
+            f"{path}: interpolation count is not an aligned LE64 64")
+    require(pow_images.call_target(read(pc, width), pc, 0, isa) == entry,
+            f"{path}: interpolation calls a different target")
+    results["interpolate"] = {"offset": fixed, "count_address": count, "setup_sha256": pow_images.digest(window)}
+    return results
+
+
+def one_pointer(code, base, site, isa):
+    if isa == "x86_64":
+        return pow_images.literal_pointer(code, base, site, isa, inverse=False)
+    word, = struct.unpack_from("<I", code, site)
+    if isa == "arm64":
+        require(word & 0x9F00001F == 0x1000000B, "expected ADR x11 for Montgomery one")
+        displacement = ((word >> 5 & 0x7FFFF) << 2) | (word >> 29 & 3)
+        return base + site + pow_images.fr.signed(displacement, 21)
+    lower, = struct.unpack_from("<I", code, site + 4)
+    require(word & 0xFFF == 0xE97 and lower & 0xFFFFF == 0xE8E93,
+            "expected AUIPC t4; ADDI t4, t4 for Montgomery one")
+    return base + site + pow_images.fr.signed(word >> 12, 20) * 4096 + pow_images.fr.signed(lower >> 20, 12)
 
 
 def riscv_provenance(obj, original, code, start, record, relocs, nm):
     _, _, calls, literal = LAYOUT["riscv64"]
     raw_calls = [site + 4 * i for i, site in enumerate(calls)]
-    branches = {0x46: "R_RISCV_BRANCH", 0x6c: "R_RISCV_RVC_JUMP"}
+    branches = {0x44: "R_RISCV_BRANCH", 0xA4: "R_RISCV_RVC_JUMP"}
     symbols = local_addresses(obj, nm)
     expected = {(literal, "R_RISCV_PCREL_HI20"), (literal + 4, "R_RISCV_PCREL_LO12_I")}
     expected |= {(off, "R_RISCV_RELAX") for off in (literal, literal + 4, *raw_calls)}
@@ -39,7 +120,8 @@ def riscv_provenance(obj, original, code, start, record, relocs, nm):
     require(len(relocs) == len(expected) and targets.keys() == expected, f"{obj}: unexpected relocations")
     require(all(dest == "*ABS*" for (_, kind), dest in targets.items() if kind == "R_RISCV_RELAX"),
             f"{obj}: unexpected relaxation marker")
-    require(symbols[targets[(literal, "R_RISCV_PCREL_HI20")]] == record and
+    require(symbols[targets[(literal, "R_RISCV_PCREL_HI20")].removesuffix("+0x28")] == record and
+            targets[(literal, "R_RISCV_PCREL_HI20")].endswith("+0x28") and
             symbols[targets[(literal + 4, "R_RISCV_PCREL_LO12_I")]] == start + literal,
             f"{obj}: unexpected literal relocation targets")
     load = bytes.fromhex("970e0000938e0e00")
@@ -78,6 +160,8 @@ def provenance(obj, os_name, isa, code, nm, objdump):
     original = text[entry:entry + raw_size]
     relocs = mul.relocs_at(obj, entry, raw_size, section, objdump)
     if isa == "riscv64":
+        require(text[entry + raw_size:entry + raw_size + 2] == bytes.fromhex("0100"),
+                f"{obj}: compressed-return fetch suffix differs")
         riscv_provenance(obj, original, code, entry, record, relocs, nm)
         return
     expected = []
@@ -98,7 +182,7 @@ def provenance(obj, os_name, isa, code, nm, objdump):
         expected.append((literal + 3, "X86_64_RELOC_SIGNED", "_" + pow_images.PUBLIC))
         restored[literal + 3:literal + 7] = original[literal + 3:literal + 7]
     else:
-        require(pow_images.literal_pointer(original, entry, literal, isa, inverse=False) == record + 40,
+        require(one_pointer(original, entry, literal, isa) == record + 40,
                 f"{obj}: incorrect resolved Montgomery-one address")
     require(sorted(expected) == sorted(relocs) and restored == original,
             f"{obj}: object differs outside checked relocations")
@@ -109,9 +193,12 @@ def linked(path, os_name, isa, nm, objdump, mul_model):
     entry = pow_images.find_local(path, ENTRY, nm, size if os_name == "linux" else None)
     target = pow_images.find_local(path, mul.LEAF, nm, mul.LAYOUT[isa][1] if os_name == "linux" else None)
     code = pow_images.code_at(path, os_name, isa, entry, size, ENTRY)
+    if isa == "riscv64":
+        require(pow_images.code_at(path, os_name, isa, entry + size, 2, ENTRY) == bytes.fromhex("0100"),
+                f"{path}: compressed-return fetch suffix differs")
     for site in calls:
         require(pow_images.call_target(code, entry, site, isa) == target, f"{path}: FrMul call target differs")
-    address = pow_images.literal_pointer(code, entry, literal, isa, inverse=False)
+    address = one_pointer(code, entry, literal, isa)
     require(address == target + mul_model[1] + 40 and u64.r2_bytes(path, os_name, isa, address) == pow_images.ONE,
             f"{path}: linked Montgomery-one region differs")
     return code, (mul.chunks(path, entry, code, isa, objdump), target - entry, address - entry)
@@ -135,13 +222,16 @@ def verify(build, root, nm, objdump, lld, lld_link, ld64):
     receipts, models = {}, {}
     with TemporaryDirectory(prefix="kzg-shift-linked-") as tmp:
         for target in callee:
-            os_name, isa = target.split("-", 1)
-            folder = build / target
-            archive, obj = folder / "libasm-crypto.a", folder / mul.MEMBER
+            variant = "-sha" if target.endswith("-sha") else ""
+            platform = target.removesuffix(variant) if variant else target
+            os_name, isa = platform.split("-", 1)
+            folder = build / platform
+            member_name = "bls12381x.o" if variant and isa == "x86_64" else mul.MEMBER
+            archive, obj = folder / f"libasm-crypto{variant}.a", folder / member_name
             raw, object_raw = archive.read_bytes(), obj.read_bytes()
-            require(archive_object(raw, mul.MEMBER) == object_raw, f"{target}: wrong archive member")
+            require(subprocess.check_output(["llvm-ar", "p", archive, member_name]) == object_raw, f"{target}: wrong archive member")
             exported = ("_" if os_name == "macos" else "") + pow_images.PUBLIC
-            member = archive_binding(os_name, raw, object_raw, exported.encode(), mul.MEMBER)
+            member = archive_binding(os_name, raw, object_raw, exported.encode(), member_name)
             tool = {"linux": lld, "windows": lld_link, "macos": ld64}[os_name]
             executable = Path(tmp) / target
             subprocess.run(pow_images.link_command(tool, os_name, isa, exported, executable, archive), check=True)
@@ -152,11 +242,15 @@ def verify(build, root, nm, objdump, lld, lld_link, ld64):
                         "object_sha256": pow_images.digest(object_raw),
                         "relink_sha256": pow_images.digest(executable.read_bytes()),
                         "instruction_sha256": pow_images.digest(code),
-                        "literal_sha256": pow_images.digest(pow_images.ONE), "callee": callee[target]}
+                        "literal_sha256": pow_images.digest(pow_images.ONE), "callee": callee[target],
+                        "callers": caller_bindings(executable, os_name, isa, nm,
+                            pow_images.find_local(executable, ENTRY, nm))}
             if os_name != "macos":
-                runner = folder / ("runner.exe" if os_name == "windows" else "runner")
+                runner = folder / (f"runner{variant}" + (".exe" if os_name == "windows" else ""))
                 require(linked(runner, os_name, isa, nm, objdump, mul_models[isa])[1] == model,
                         f"{target}: shipped runner differs from the linked proof image")
+                evidence["runner_callers"] = caller_bindings(runner, os_name, isa, nm,
+                    pow_images.find_local(runner, ENTRY, nm))
                 evidence["runner_sha256"] = pow_images.digest(runner.read_bytes())
             receipts[target] = evidence
     return receipts, models

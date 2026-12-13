@@ -18,9 +18,9 @@ open EthLib.Base.ByteOrder (ofLE toLE ofLE_toLE)
 def product (s : State) : State := runDecoded Crypto.Kzg.FrMul.ARM64.code s
 
 structure Product (s t : State) : Prop where
-  value : (readLimbs t.mem (s.readReg64 .x0)).value =
-    FrMul.referenceValue (readLimbs s.mem (s.readReg64 .x1)).value (readLimbs s.mem (s.readReg64 .x2)).value
-  writes : ∃ result : Words, t.mem = writeLimbs s.mem (s.readReg64 .x0) result
+  value : (readLimbs t.mem (s.readReg64 .x2)).value =
+    FrMul.referenceValue (readLimbs s.mem (s.readReg64 .x0)).value (readLimbs s.mem (s.readReg64 .x1)).value
+  writes : ∃ result : Words, t.mem = writeLimbs s.mem (s.readReg64 .x2) result
   returns : t.pc = s.readReg64 .lr
   live : t.status = s.status
   stack : t.sp = s.sp
@@ -38,14 +38,14 @@ private theorem byte_value (w : Words) : ofLE (toLE 32 w.value) = w.value := by
   rw [ofLE_toLE, Nat.mod_eq_of_lt (show w.value < 256 ^ 32 from w.value_lt)]
 
 theorem product_effect (s : State) (grants : Operands s) : Product s (product s) := by
-  obtain ⟨words, memory, math, site, status⟩ := serial_effect s grants
-  have reduced : FrMul.referenceValue (readLimbs s.mem (s.readReg64 .x1)).value
-      (readLimbs s.mem (s.readReg64 .x2)).value < 256 ^ 32 :=
+  obtain ⟨words, memory, math, site, status, _⟩ := serial_effect s grants
+  have reduced : FrMul.referenceValue (readLimbs s.mem (s.readReg64 .x0)).value
+      (readLimbs s.mem (s.readReg64 .x1)).value < 256 ^ 32 :=
     (Nat.mod_lt _ (by decide : 0 < FrSub.modulus)).trans (by decide +kernel : FrSub.modulus < 256 ^ 32)
   have numeric := congrArg ofLE math
-  rw [FrMul.referenceBytes, byte_value words, byte_value (readLimbs s.mem (s.readReg64 .x1)),
-    byte_value (readLimbs s.mem (s.readReg64 .x2)), ofLE_toLE, Nat.mod_eq_of_lt reduced] at numeric
-  have output : readLimbs (product s).mem (s.readReg64 .x0) = words := by
+  rw [FrMul.referenceBytes, byte_value words, byte_value (readLimbs s.mem (s.readReg64 .x0)),
+    byte_value (readLimbs s.mem (s.readReg64 .x1)), ofLE_toLE, Nat.mod_eq_of_lt reduced] at numeric
+  have output : readLimbs (product s).mem (s.readReg64 .x2) = words := by
     rw [show (product s).mem = _ from memory]
     exact read_written _ _ _
   refine ⟨(congrArg Words.value output).trans numeric, ⟨words, memory⟩, site, status, stack_preserved s, ?_⟩
@@ -53,8 +53,8 @@ theorem product_effect (s : State) (grants : Operands s) : Product s (product s)
   decide +kernel
 
 theorem Product.outside {s t : State} (r : Product s t)
-    (extent : (⟨s.readReg64 .x0, 32⟩ : Region).Valid) (p : Word)
-    (outside : ¬(⟨s.readReg64 .x0, 32⟩ : Region).Contains p) :
+    (extent : (⟨s.readReg64 .x2, 32⟩ : Region).Valid) (p : Word)
+    (outside : ¬(⟨s.readReg64 .x2, 32⟩ : Region).Contains p) :
     t.mem.cells p = s.mem.cells p := by
   obtain ⟨words, memory⟩ := r.writes
   rw [memory, writeLimbs]

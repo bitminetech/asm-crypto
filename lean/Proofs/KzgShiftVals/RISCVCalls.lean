@@ -17,8 +17,8 @@ def Site.operands : Site → List Op
   | .power => powerOperands
 
 def Site.start : Site → Nat
-  | .value => 0x4a
-  | .power => 0x58
+  | .value => 0x48
+  | .power => 0x76
 
 def Site.offset : Site → Nat
   | .value => riscvValueCall

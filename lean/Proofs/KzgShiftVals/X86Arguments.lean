@@ -26,9 +26,9 @@ theorem shift_effect (s : Cpu) (live : s.ms = none) :
 
 structure Arguments (s t : Cpu) (dst src rl : Val) (len : Nat) : Prop where
   rip : t.rip = s.rip + BitVec.ofNat 64 len
-  destination : t.regs.get .rdi = dst
-  left : t.regs.get .rsi = src
-  right : t.regs.get .rdx = rl
+  destination : t.regs.get .rdx = dst
+  left : t.regs.get .rdi = src
+  right : t.regs.get .rsi = rl
   stack : t.regs.get .rsp = s.regs.get .rsp
   keep : ∀ r ∈ ([.rbx, .rbp, .r12, .r13, .r14, .r15] : List GPR), t.regs.get r = s.regs.get r
   memory : t.mem = s.mem
@@ -38,7 +38,7 @@ private theorem arguments_fields (s t : Cpu) (a b c : Val) (width : Nat)
     (registers : t.regs = ((s.regs.set .rdi a).set .rsi b).set .rdx c)
     (pc : t.rip = s.rip + BitVec.ofNat 64 width)
     (mem : t.mem = s.mem) (live : t.ms = none) :
-    Arguments s t a b c width := by
+    Arguments s t c a b width := by
   refine ⟨pc, ?_, ?_, ?_, ?_, ?_, mem, live⟩
   · rw [registers]; simp
   · rw [registers]; simp
@@ -56,25 +56,31 @@ private theorem stack_lea (s : Cpu) (r : GPR) (live : s.ms = none) :
   simp [Ea.offset, Value.writeView_q]
 
 private theorem factor_lea (s : Cpu) (live : s.ms = none) :
-    step ⟨.lea .q .rdx {base := some .r12}, 4⟩ s =
-      {s with regs := s.regs.set .rdx (s.regs.get .r12), rip := s.rip + 4#64} := by
+    step ⟨.lea .q .rsi {base := some .r12}, 4⟩ s =
+      {s with regs := s.regs.set .rsi (s.regs.get .r12), rip := s.rip + 4#64} := by
+  rw [step_lea _ _ _ live rfl]
+  simp [Ea.offset, Value.writeView_q]
+
+private theorem scratch_lea (s : Cpu) (live : s.ms = none) :
+    step ⟨.lea .q .rdx {base := some .rsp, disp := 32}, 5⟩ s =
+      {s with regs := s.regs.set .rdx (s.regs.get .rsp + 32#64), rip := s.rip + 5#64} := by
   rw [step_lea _ _ _ live rfl]
   simp [Ea.offset, Value.writeView_q]
 
 theorem power_fields (s : Cpu) (live : s.ms = none) :
-    Arguments s (powerArguments s) (s.regs.get .rsp) (s.regs.get .rsp) (s.regs.get .r12) 12 := by
+    Arguments s (powerArguments s) (s.regs.get .rsp + 32#64) (s.regs.get .rsp) (s.regs.get .r12) 13 := by
   let a := step (stackTo .rdi) s
-  let b := step (stackTo .rsi) a
+  let b := step ⟨.lea .q .rsi {base := some .r12}, 4⟩ a
   have first := stack_lea s .rdi live
   have liveA : a.ms = none := (congrArg Cpu.ms first).trans live
-  have second := stack_lea a .rsi liveA
+  have second := factor_lea a liveA
   have liveB : b.ms = none := (congrArg Cpu.ms second).trans liveA
-  have third := factor_lea b liveB
+  have third := scratch_lea b liveB
   have exactState : powerArguments s =
       { s with
-        regs := ((s.regs.set .rdi (s.regs.get .rsp)).set .rsi (s.regs.get .rsp)).set .rdx (s.regs.get .r12)
-        rip := s.rip + 12#64} := by
-    change step ⟨.lea .q .rdx {base := some .r12}, 4⟩ b = _
+        regs := ((s.regs.set .rdi (s.regs.get .rsp)).set .rsi (s.regs.get .r12)).set .rdx (s.regs.get .rsp + 32#64)
+        rip := s.rip + 13#64} := by
+    change step ⟨.lea .q .rdx {base := some .rsp, disp := 32}, 5⟩ b = _
     rw [third, show b = _ from second, show a = _ from first]
     simp [BitVec.add_assoc]
   rw [exactState]
@@ -82,7 +88,7 @@ theorem power_fields (s : Cpu) (live : s.ms = none) :
 
 def addArray : Instr := ⟨.bin .add .q (.reg .rdi) (.reg .rbx), 3⟩
 
-private theorem add_array (s : Cpu) (live : s.ms = none) :
+theorem add_array (s : Cpu) (live : s.ms = none) :
     step addArray s = { s with
       regs := s.regs.set .rdi (s.regs.get .rdi + s.regs.get .rbx)
       rip := s.rip + 3#64
@@ -91,29 +97,24 @@ private theorem add_array (s : Cpu) (live : s.ms = none) :
   simp [Cpu.readOperand, Cpu.getReg, Cpu.setFlags, Cpu.setReg, Cpu.setRip, Value.trunc_q, Value.writeView_q,
     Crypto.Poly1305.addWord_add]
 
-private theorem power_ptr (s : Cpu) (live : s.ms = none) :
-    step ⟨.lea .q .rdx {base := some .rsp}, 4⟩ s =
-      {s with regs := s.regs.set .rdx (s.regs.get .rsp), rip := s.rip + 4#64} :=
-  stack_lea s .rdx live
-
 set_option maxRecDepth 12000 in
 theorem value_fields (s : Cpu) (live : s.ms = none) :
     let dst := (s.regs.get .r13 <<< 5) + s.regs.get .rbx
-    Arguments s (valueArguments s) dst dst (s.regs.get .rsp) 17 := by
+    Arguments s (valueArguments s) (s.regs.get .rsp + 32#64) dst (s.regs.get .rsp) 19 := by
   let a := step (move .rdi .r13) s
   let b := step scaleIndex a
   let c := step addArray b
-  let d := step (move .rsi .rdi) c
+  let d := step (stackTo .rsi) c
   have aFields := move_effect s .rdi .r13 live
   have aLive : a.ms = none := (congrArg Cpu.ms aFields).trans live
   have bFields := shift_effect a aLive
   have bLive : b.ms = none := (congrArg Cpu.ms bFields).trans aLive
   have cFields := add_array b bLive
   have cLive : c.ms = none := (congrArg Cpu.ms cFields).trans bLive
-  have dFields := move_effect c .rsi .rdi cLive
+  have dFields := stack_lea c .rsi cLive
   have dLive : d.ms = none := (congrArg Cpu.ms dFields).trans cLive
-  have terminal := power_ptr d dLive
-  have fold : valueArguments s = step ⟨.lea .q .rdx {base := some .rsp}, 4⟩ d := rfl
+  have terminal := scratch_lea d dLive
+  have fold : valueArguments s = step ⟨.lea .q .rdx {base := some .rsp, disp := 32}, 5⟩ d := rfl
   dsimp only
   apply arguments_fields
   all_goals

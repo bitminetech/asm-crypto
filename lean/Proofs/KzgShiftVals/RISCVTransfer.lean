@@ -24,7 +24,7 @@ def Site.operand (site : Site) (s : CPU) : Addr :=
   | .power => s.reg 19#5
 
 private theorem Site.setup (site : Site) (s : CPU) :
-    ∃ width, Setup s (execute site.operands s) (site.destination s) (site.destination s) (site.operand s) width := by
+    ∃ width, Setup s (execute site.operands s) (s.reg 2#5 + 32#64) (site.destination s) (site.operand s) width := by
   cases site
   · exact ⟨10, value_arguments s⟩
   · exact ⟨6, power_arguments s⟩
@@ -32,7 +32,7 @@ private theorem Site.setup (site : Site) (s : CPU) :
 theorem Site.arguments (site : Site) {base : Addr} {s : CPU}
     (pc : s.pc = base + BitVec.ofNat 64 site.start) :
     let t := site.called s
-    t.reg 10#5 = site.destination s ∧ t.reg 11#5 = site.destination s ∧ t.reg 12#5 = site.operand s ∧
+    t.reg 12#5 = s.reg 2#5 + 32#64 ∧ t.reg 10#5 = site.destination s ∧ t.reg 11#5 = site.operand s ∧
     t.mem = s.mem ∧ ∀ r ∈ ([2#5, 9#5, 18#5, 19#5, 20#5] : List Reg), t.reg r = s.reg r := by
   obtain ⟨width, prep⟩ := site.setup s
   dsimp only
@@ -44,8 +44,8 @@ theorem Site.arguments (site : Site) {base : Addr} {s : CPU}
     · subst r
       exact (Crypto.RISCV64.reg_zero _).symm
     · simp [zero]
-  refine ⟨(keep 10 (by decide)).trans prep.destination, (keep 11 (by decide)).trans prep.left,
-    (keep 12 (by decide)).trans prep.right, (congrArg CPU.mem effect).trans prep.memory, ?_⟩
+  refine ⟨(keep 12 (by decide)).trans prep.destination, (keep 10 (by decide)).trans prep.left,
+    (keep 11 (by decide)).trans prep.right, (congrArg CPU.mem effect).trans prep.memory, ?_⟩
   intro r member
   exact (keep r (by intro eq; subst r; exact (by decide : (1#5 : Reg) ∉ [2#5, 9#5, 18#5, 19#5, 20#5]) member)).trans
     (prep.saved r member)

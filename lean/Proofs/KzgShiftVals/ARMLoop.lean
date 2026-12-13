@@ -21,30 +21,32 @@ private theorem advanced_kept (s : State) (r : Reg) (different : r ≠ .x22) :
 
 theorem compose_iteration {base : Word} {c : Invocation base} {s u v : State} {i : Nat}
     {first second : List InstructionObservation} (loop : LoopAt c s i) (more : i < c.n)
-    (value : Phase (base := base) (tested s) u first 100#64 (scalarArea c i) (expectedResidue c i))
-    (power : Phase (base := base) u v second 116#64 (localPower c.cpu)
+    (value : Phase (base := base) (tested s) u first 116#64 (scalarArea c i) (localTemporary c.cpu) (expectedResidue c i))
+    (power : Phase (base := base) u v second 148#64 (localPower c.cpu) (localTemporary c.cpu)
       (Crypto.Kzg.FrInverse.encodeValue (EthLib.Cryptography.Bls.Fr.powNat (fieldFactor c) (i + 1))))
     (loaded : ∀ tag, (imageAt base tag).CodeLoaded (advanced v).mem) :
     LoopAt c (advanced v) (i + 1) := by
-  have afterValue : MemoryChange s.mem u.mem (scalarArea c i).Contains := tested_memory s ▸ value.memory
+  have afterValue : MemoryChange s.mem u.mem (fun p => (scalarArea c i).Contains p ∨ (localTemporary c.cpu).Contains p) := tested_memory s ▸ value.memory
   have correctReg (r : BitVec 5) (tracked : loopRegisters r.toNat = true) :
       v.readReg64 (.gpr r) = s.readReg64 (.gpr r) :=
     (power.registers.regs r tracked).trans ((value.registers.regs r tracked).trans (tested_register s _))
   have finalMemory : (advanced v).mem = v.mem := by rw [advance_effect]; rfl
   have finalStack : (advanced v).sp = v.sp := by rw [advance_effect]; rfl
   have finalStatus : (advanced v).status = v.status := by rw [advance_effect]; rfl
-  have affectedPower : MemoryChange u.mem (advanced v).mem (localPower c.cpu).Contains :=
+  have affectedPower : MemoryChange u.mem (advanced v).mem (fun p => (localPower c.cpu).Contains p ∨ (localTemporary c.cpu).Contains p) :=
     finalMemory.symm ▸ power.memory
-  have overall := (loop.memory.trans (afterValue.weaken (fun p h => Or.inr (scalar_inside c more p h)))).trans
-    (affectedPower.weaken (fun p h => Or.inl (local_inside c p h)))
+  have overall := (loop.memory.trans (afterValue.weaken (fun p h => h.elim (fun a => Or.inr (scalar_inside c more p a)) (fun b => Or.inl (temporary_inside c p b))))).trans
+    (affectedPower.weaken (fun p h => Or.inl (h.elim (local_inside c p) (temporary_inside c p))))
   have unchanged (j : Nat) (fits : j < c.n) :
       readLimbs (advanced v).mem (scalarArea c j).base = readLimbs u.mem (scalarArea c j).base :=
     affectedPower.read_scalar (scalar_valid c fits) (by change 32 ≤ 32; decide)
-      (fun p member powerByte => c.stackValues p ⟨local_inside c p powerByte, scalar_inside c fits p member⟩)
+      (fun p member effect => c.stackValues p
+        ⟨effect.elim (local_inside c p) (temporary_inside c p), scalar_inside c fits p member⟩)
   have old (j : Nat) (fits : j < c.n) (different : i ≠ j) :
       readLimbs u.mem (scalarArea c j).base = readLimbs s.mem (scalarArea c j).base :=
     afterValue.read_scalar (scalar_valid c fits) (by change 32 ≤ 32; decide)
-      (fun p member inWrite => off_value c more fits different p ⟨inWrite, member⟩)
+      (fun p member effect => effect.elim (fun inWrite => off_value c more fits different p ⟨inWrite, member⟩)
+        (fun inTemp => c.stackValues p ⟨temporary_inside c p inTemp, scalar_inside c fits p member⟩))
   refine ⟨advanced_site power.site, finalStatus.trans power.live,
     finalStack.trans (power.stack.trans (value.stack.trans ((tested_stack s).trans loop.stack))),
     ?_, ?_, ?_, ?_, by omega, ?_, ?_, ?_, overall, ?_, loaded⟩
@@ -68,11 +70,13 @@ theorem compose_iteration {base : Word} {c : Invocation base} {s u v : State} {i
   · intro p held
     have noPower := fun powerByte => locals_separate c p ⟨powerByte, held⟩
     have noValue := fun valueByte => c.stackValues p ⟨saved_inside c p held, scalar_inside c more p valueByte⟩
-    exact (affectedPower.untouched p noPower).trans ((afterValue.untouched p noValue).trans (loop.stackSaved p held))
+    have noTemp := fun inTemp => temporary_saves c p ⟨inTemp, held⟩
+    exact (affectedPower.untouched p (Or.elim · noPower noTemp)).trans
+      ((afterValue.untouched p (Or.elim · noValue noTemp)).trans (loop.stackSaved p held))
 
 theorem one_iteration {base : Word} {c : Invocation base} {s : State} {i : Nat}
     (loop : LoopAt c s i) (more : i < c.n) :
-    ∃ trace next, trace.length = 448 ∧ LinkedExecution (imageAt base) s trace next ∧ LoopAt c next (i + 1) := by
+    ∃ trace next, trace.length = 459 ∧ LinkedExecution (imageAt base) s trace next ∧ LoopAt c next (i + 1) := by
   obtain ⟨guard, guardSize, guardPath⟩ := test_linked loop
   obtain ⟨first, u, value⟩ := value_phase loop more
   have firstPath := guardPath.append value.path
@@ -82,9 +86,10 @@ theorem one_iteration {base : Word} {c : Invocation base} {s : State} {i : Nat}
   have path := secondPath.append latchPath
   refine ⟨_, advanced v, ?_, path, compose_iteration loop more value power (fun tag => path.keeps_code (loop.loaded tag))⟩
   simp only [List.length_append, guardSize, value.cost, power.cost, latchSize]
+  decide +kernel
 
 theorem run_loop {base : Word} {c : Invocation base} {s : State} {i : Nat} (loop : LoopAt c s i) :
-    ∃ trace out, trace.length = 448 * (c.n - i) ∧
+    ∃ trace out, trace.length = 459 * (c.n - i) ∧
       LinkedExecution (imageAt base) s trace out ∧ LoopAt c out c.n := by
   generalize hsteps : c.n - i = remaining
   induction remaining generalizing s i with

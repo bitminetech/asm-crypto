@@ -4049,14 +4049,14 @@ LOCAL_FUNCTION crypto_kzg_fft
 9:  LEAVE   (KF_SIZE + 16)
 END_FUNCTION crypto_kzg_fft
 
-/* crypto_kzg_shift_vals(vals, n, factor): vals[i] times factor^i, in place (shiftVals); n in rsi. */
+/* crypto_kzg_shift_vals(vals, count, factor): vals[i] *= factor^i. Count points to an aligned LE64. */
 .set SH_S, 0
 .set SH_TMP, 32
 .set SH_SIZE, 72
 LOCAL_FUNCTION crypto_kzg_shift_vals
     ENTER   SH_SIZE
     mov     %rdi, %rbx
-    mov     %rsi, %rbp
+    mov     (%rsi), %rbp
     mov     %rdx, %r12
     SET_FR_ONE %rsp, SH_S
     xor     %r13d, %r13d
@@ -4076,7 +4076,8 @@ LOCAL_FUNCTION crypto_kzg_shift_vals
     KZG_COPY_16 %rsp, SH_S, %rsp, SH_TMP, 32
     add     $1, %r13
     jmp     1b
-9:  LEAVE   SH_SIZE
+9:  xor     %eax, %eax
+    LEAVE   SH_SIZE
 END_FUNCTION crypto_kzg_shift_vals
 
 /*
@@ -4086,6 +4087,7 @@ END_FUNCTION crypto_kzg_shift_vals
  */
 .set CF_F, 0
 .set CF_INV, 32
+.set CF_N, 64
 .set CF_SIZE, 72
 LOCAL_FUNCTION crypto_kzg_coset_fft
     ENTER   CF_SIZE
@@ -4093,13 +4095,14 @@ LOCAL_FUNCTION crypto_kzg_coset_fft
     mov     %rsi, %rbp
     mov     %rdx, %r12
     mov     %rcx, %r13
+    mov     %rbp, CF_N(%rsp)
     lea     .Lkzg_u64_7(%rip), %rdi
     lea     CF_F(%rsp), %rsi
     call    crypto_kzg_fr_from_u64
     test    %r13, %r13
     jnz     1f
     mov     %rbx, %rdi
-    mov     %rbp, %rsi
+    lea     CF_N(%rsp), %rsi
     lea     CF_F(%rsp), %rdx
     call    crypto_kzg_shift_vals
     mov     %rbx, %rdi
@@ -4107,7 +4110,7 @@ LOCAL_FUNCTION crypto_kzg_coset_fft
     mov     %r12, %rdx
     xor     %ecx, %ecx
     call    crypto_kzg_fft
-    LEAVE   CF_SIZE
+    jmp     2f
 1:  mov     %rbx, %rdi
     mov     %rbp, %rsi
     mov     %r12, %rdx
@@ -4115,10 +4118,10 @@ LOCAL_FUNCTION crypto_kzg_coset_fft
     call    crypto_kzg_fft
     C2      crypto_kzg_fr_inverse, %rsp, CF_F, %rsp, CF_INV
     mov     %rbx, %rdi
-    mov     %rbp, %rsi
+    lea     CF_N(%rsp), %rsi
     lea     CF_INV(%rsp), %rdx
     call    crypto_kzg_shift_vals
-    LEAVE   CF_SIZE
+2:  LEAVE   CF_SIZE
 END_FUNCTION crypto_kzg_coset_fft
 
 /*
@@ -5884,7 +5887,7 @@ LOCAL_FUNCTION crypto_kzg_interpolate
     call    crypto_kzg_fft
     C2      crypto_kzg_fr_inverse, %rbp, 0, %r13, IP_H
     mov     %rbx, %rdi
-    mov     $64, %esi
+    lea     971f(%rip), %rsi
     lea     IP_H(%r13), %rdx
     call    crypto_kzg_shift_vals
     LEAVE   8

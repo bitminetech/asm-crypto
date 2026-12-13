@@ -66,12 +66,12 @@ private theorem pool_inverse {base : Word} {c : Invocation base} {m : Memory}
 
 theorem execute_product {base : Word} (c : Invocation base) (s : State) (out a b : Region)
     (site : s.pc = multiplyBase base) (active : s.status = .Running)
-    (dest : s.readReg64 .x0 = out.base) (left : s.readReg64 .x1 = a.base) (right : s.readReg64 .x2 = b.base)
+    (dest : s.readReg64 .x2 = out.base) (left : s.readReg64 .x0 = a.base) (right : s.readReg64 .x1 = b.base)
     (loaded : (imageAt base .multiply).CodeLoaded s.mem)
     (ambient : MemoryChange c.cpu.mem s.mem (scope base c.cpu c.n).exclusive)
     (write : Writable s.mem out) (readA : Readable s.mem a) (readB : Readable s.mem b)
     (bounded : (readLimbs s.mem b.base).value < modulus) :
-    ∃ trace, trace.length = 218 ∧
+    ∃ trace, trace.length = 219 ∧
       Crypto.Poly1305.ARM64.Replay (imageAt base .multiply) s Crypto.Kzg.FrMul.ARM64.code trace (product s) ∧
       LinkedExecution (imageAt base) s trace (product s) ∧ Product s (product s) ∧
       MemoryChange s.mem (product s).mem out.Contains := by

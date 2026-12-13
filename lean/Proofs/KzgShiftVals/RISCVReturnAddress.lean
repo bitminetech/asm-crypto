@@ -50,9 +50,9 @@ theorem child_keeps_loop {s t : CPU} {answer : Words} (footprint : Footprints s)
     t.reg r = s.reg r := by
   rcases member with rfl | rfl | rfl | rfl | rfl
   · exact effect.stack
-  · exact restore_saved s t answer footprint effect (9, 1) (by decide +kernel)
-  · exact restore_saved s t answer footprint effect (18, 2) (by decide +kernel)
-  · exact restore_saved s t answer footprint effect (19, 3) (by decide +kernel)
-  · exact restore_saved s t answer footprint effect (20, 4) (by decide +kernel)
+  · exact restore_saved s t answer footprint effect (9, 1) (by decide +kernel) (by decide)
+  · exact restore_saved s t answer footprint effect (18, 2) (by decide +kernel) (by decide)
+  · exact restore_saved s t answer footprint effect (19, 3) (by decide +kernel) (by decide)
+  · exact restore_saved s t answer footprint effect (20, 4) (by decide +kernel) (by decide)
 
 end Crypto.Kzg.ShiftVals.RISCV64

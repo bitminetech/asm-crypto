@@ -34,7 +34,7 @@ theorem next_iteration {base : Val} {c : Invocation base} {s : Cpu} {i : Nat}
   have rights : CodeAuthority x86Instructions base c.authority := ⟨c.code.code, c.code.separate⟩
   have mulRights : CodeAuthority Crypto.Kzg.FrMul.x86Instructions (multiplyBase base) c.authority :=
     ⟨c.multiplyCode.code, c.multiplyCode.separate⟩
-  have atLatch : u.rip = base + 0x6f#64 := power.pc
+  have atLatch : u.rip = base + 0xa8#64 := power.pc
   have path : LinkedReplay base c.authority s (iterationTrace s) out :=
     before.append (latch_path c atLatch power.live (before.keeps_code rights state.wrapper))
   obtain ⟨back, regs, mem, live⟩ := advance_effect atLatch power.live (test_target c)
@@ -56,23 +56,25 @@ theorem next_iteration {base : Val} {c : Invocation base} {s : Cpu} {i : Nat}
     exact move_memory_frame frame mem
   have ambient : MemoryFrame c.cpu.mem out.mem (scope base c.cpu c.n).exclusive :=
     state.memory.trans ((first.weaken (fun p h => h.elim (fun a => Or.inl (spill_inside c p a)) (fun rest =>
-      rest.elim (fun a => Or.inl (link_inside c p a)) (fun a => Or.inr (scalar_inside c fit p a))))).trans
+      rest.elim (fun a => Or.inl (link_inside c p a))
+        (fun h => h.elim (fun a => Or.inl (temporary_inside c p a)) (fun a => Or.inr (scalar_inside c fit p a)))))).trans
       (second.weaken (fun p h => Or.inl (h.elim (spill_inside c p) (fun rest =>
-        rest.elim (link_inside c p) (power_inside c p))))))
+        rest.elim (link_inside c p) (fun h => h.elim (temporary_inside c p) (power_inside c p)))))))
   have afterSecond {j : Nat} (defined : j < c.n) :
       readLimbs out.mem (scalarArea c j).base = readLimbs t.mem (scalarArea c j).base :=
     second.read_scalar (scalar_valid c defined) (by decide : 32 ≤ 32) (fun p h changed =>
       c.stackValues p ⟨changed.elim (spill_inside c p) (fun rest =>
-        rest.elim (link_inside c p) (power_inside c p)), scalar_inside c defined p h⟩)
+        rest.elim (link_inside c p) (fun h => h.elim (temporary_inside c p) (power_inside c p))), scalar_inside c defined p h⟩)
   have afterFirst {j : Nat} (defined : j < c.n) (different : j ≠ i) :
       readLimbs t.mem (scalarArea c j).base = readLimbs s.mem (scalarArea c j).base :=
     first.read_scalar (scalar_valid c defined) (by decide : 32 ≤ 32) (fun p inside h => h.elim
       (fun spill => c.stackValues p ⟨spill_inside c p spill, scalar_inside c defined p inside⟩)
       (fun rest => rest.elim (fun link => c.stackValues p ⟨link_inside c p link, scalar_inside c defined p inside⟩)
+      (fun last => last.elim (fun hit => c.stackValues p ⟨temporary_inside c p hit, scalar_inside c defined p inside⟩)
       (fun hit => by
         rcases lt_or_gt_of_ne different with earlier | later
         · exact values_separate c.valuesValid earlier fit p ⟨inside, hit⟩
-        · exact values_separate c.valuesValid later defined p ⟨hit, inside⟩)))
+        · exact values_separate c.valuesValid later defined p ⟨hit, inside⟩))))
   refine ⟨path, ⟨back, live, (kept .rsp (by decide) sp).trans state.stack,
     (kept .rbx (by decide) (register .rbx (by decide))).trans state.values,
     (kept .rbp (by decide) (register .rbp (by decide))).trans state.count,
@@ -96,15 +98,17 @@ theorem next_iteration {base : Val} {c : Invocation base} {s : Cpu} {i : Nat}
     exact state.valuesLeft j (by omega) bound
   · intro p atSaved
     have noSpill : ¬(spillArea c.cpu).Contains p := fun h => Crypto.HMACSHA256.regionSlices_disjoint _ _ _ _ _
-      c.stack_valid (by decide : 0 + 40 ≤ 88) (by decide : 88 + 48 ≤ 136) p ⟨h, atSaved⟩
+      c.stack_valid (by decide : 0 + 40 ≤ 120) (by decide : 120 + 48 ≤ 168) p ⟨h, atSaved⟩
     have noLink : ¬(innerLink c.cpu).Contains p := fun h => Crypto.HMACSHA256.regionSlices_disjoint _ _ _ _ _
-      c.stack_valid (by decide : 40 + 8 ≤ 88) (by decide : 88 + 48 ≤ 136) p ⟨h, atSaved⟩
+      c.stack_valid (by decide : 40 + 8 ≤ 120) (by decide : 120 + 48 ≤ 168) p ⟨h, atSaved⟩
     have noPower : ¬(powerArea c.cpu).Contains p := fun h => Crypto.HMACSHA256.regionSlices_disjoint _ _ _ _ _
-      c.stack_valid (by decide : 48 + 32 ≤ 88) (by decide : 88 + 48 ≤ 136) p
+      c.stack_valid (by decide : 48 + 32 ≤ 120) (by decide : 120 + 48 ≤ 168) p
       ⟨(power_slice c.cpu).symm ▸ h, atSaved⟩
+    have noTemporary : ¬(temporaryArea c.cpu).Contains p := fun h => Crypto.HMACSHA256.regionSlices_disjoint _ _ _ _ _
+      c.stack_valid (by decide : 80 + 32 ≤ 120) (by decide : 120 + 48 ≤ 168) p ⟨h, atSaved⟩
     have noValue : ¬(scalarArea c i).Contains p :=
       fun h => c.stackValues p ⟨saved_inside c p atSaved, scalar_inside c fit p h⟩
-    exact (second p (fun h => h.elim noSpill (fun r => r.elim noLink noPower))).trans
-      ((first p (fun h => h.elim noSpill (fun r => r.elim noLink noValue))).trans (state.saved p atSaved))
+    exact (second p (fun h => h.elim noSpill (fun r => r.elim noLink (fun h => h.elim noTemporary noPower)))).trans
+      ((first p (fun h => h.elim noSpill (fun r => r.elim noLink (fun h => h.elim noTemporary noValue)))).trans (state.saved p atSaved))
 
 end Crypto.Kzg.ShiftVals.X86_64

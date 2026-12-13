@@ -11,7 +11,7 @@ open Crypto.Poly1305.RISCV64 (Op execute observations PublicFlow publicPath publ
 open Crypto.X25519.Add.RISCV64 (execute_append scalar)
 open Crypto.BlsG1Neg.RISCV64 (copyIterations)
 open Crypto.Kzg.ShiftVals.RISCV64.Frame (restoreLoads)
-open Crypto.Kzg.FrFromU64.RISCV64 (epilogue saved)
+open Crypto.Kzg.FrFromU64.RISCV64 (saved)
 
 private theorem observations_append (a b : List Op) (s : CPU) :
     observations (a ++ b) s = observations a s ++ observations b (execute a s) := by
@@ -40,7 +40,7 @@ theorem start_public {base : Addr} {c d : Invocation base} (same : SamePublic c 
     · exact (Crypto.RISCV64.reg_zero _).trans (Crypto.RISCV64.reg_zero _).symm
     · exact same.stack
     · exact same.values
-    · exact c.count.trans ((congrArg (BitVec.ofNat 64) same.n).trans d.count.symm)
+    · exact same.countPointer
     · exact same.factor
   obtain ⟨endRegs, checked⟩ := Option.isSome_iff_exists.mp
     (show (publicPath preludeOps [0#5, 2#5, 10#5, 11#5, 12#5]).isSome = true by decide +kernel)
@@ -52,15 +52,15 @@ theorem start_public {base : Addr} {c d : Invocation base} (same : SamePublic c 
   have left := locate_fields (first.pc.trans (by rw [c.pc]))
   have right := locate_fields (second.pc.trans (by rw [d.pc]))
   have found : PublicFlow [0#5, 7#5, 29#5, 30#5] a b := by
-    refine ⟨(left.pc.trans (congrArg (· + 16#64) (first.pc.trans
-      ((congrArg (· + 34#64) flow.pc).trans second.pc.symm)))).trans right.pc.symm, ?_⟩
+    refine ⟨(left.pc.trans (congrArg (· + 12#64) (first.pc.trans
+      ((congrArg (· + 36#64) flow.pc).trans second.pc.symm)))).trans right.pc.symm, ?_⟩
     intro r member
     simp only [List.mem_cons, List.not_mem_nil, or_false] at member
     rcases member with rfl | rfl | rfl | rfl
     · exact (Crypto.RISCV64.reg_zero _).trans (Crypto.RISCV64.reg_zero _).symm
     · exact left.count.trans right.count.symm
     · exact left.source.trans right.source.symm
-    · exact left.destination.trans (first.stack.trans ((congrArg (· - 144#64) same.stack).trans
+    · exact left.destination.trans (first.stack.trans ((congrArg (· - 176#64) same.stack).trans
         (second.stack.symm.trans right.destination.symm)))
   obtain ⟨after, certificate⟩ := Option.isSome_iff_exists.mp
     (show (publicPath seedCode [0#5, 7#5, 29#5, 30#5]).isSome = true by decide +kernel)
@@ -68,11 +68,10 @@ theorem start_public {base : Addr} {c d : Invocation base} (same : SamePublic c 
   rw [seed_trace, seed_trace, steps, secondPart]
 
 private theorem return_public {s t : CPU} (pc : s.pc = t.pc) (stack : s.reg 2#5 = t.reg 2#5) :
-    observations epilogue s = observations epilogue t := by
-  let body := restoreLoads saved.zipIdx ++ [scalar (.addi 2 2 144) 2]
+    observations returnOps s = observations returnOps t := by
+  let body := clearStatus :: (restoreLoads saved.zipIdx ++ [scalar (.addi 2 2 176) 2])
   let ret := scalar .ret 2
-  have parts : epilogue = body ++ [ret] := by
-    simp only [body, ret, epilogue, restoreLoads, List.append_assoc, List.singleton_append]
+  have parts : returnOps = body ++ [ret] := by decide +kernel
   obtain ⟨out, certificate⟩ := Option.isSome_iff_exists.mp
     (show (publicPath body [2#5]).isSome = true by decide +kernel)
   have start : PublicFlow [2#5] s t := ⟨pc, fun r mem => List.mem_singleton.mp mem ▸ stack⟩

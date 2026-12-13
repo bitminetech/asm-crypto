@@ -26,7 +26,7 @@ def expectedResidue {base : Addr} (c : Invocation base) (i : Nat) : Nat :=
   encodeValue (decodeValue (inputResidue c i) * Fr.powNat (fieldFactor c) i)
 
 structure LoopAt {base : Addr} (c : Invocation base) (s : CPU) (i : Nat) : Prop where
-  pc : s.pc = base + 0x46#64
+  pc : s.pc = base + 0x44#64
   stack : s.reg 2#5 = (localPower c.cpu).base
   values : s.reg 9#5 = c.cpu.reg 10#5
   count : s.reg 18#5 = BitVec.ofNat 64 c.n
@@ -50,13 +50,13 @@ theorem scalar_inside {base : Addr} (c : Invocation base) {i : Nat} (fits : i < 
 
 theorem factor_untouched {base : Addr} (c : Invocation base) (p : Addr) (inside : (factorArea c.cpu).Contains p) :
     ¬(scope base c.cpu c.n).exclusive p :=
-  c.separated p (Or.inr (Or.inr (Or.inr inside)))
+  c.separated p (Or.inr (Or.inr (Or.inr (Or.inl inside))))
 
 theorem child_power_apart {base : Addr} (c : Invocation base) :
     (childArea c.cpu).Disjoint (localPower c.cpu) := by
   have child : regionSlice (stackArea c.cpu) 0 80 = childArea c.cpu := by simp [regionSlice, childArea]
   rw [← child, ← power_slice]
-  exact regionSlices_disjoint _ _ _ _ _ (stack_valid c) (by decide) (by change 112 ≤ 224; decide)
+  exact regionSlices_disjoint _ _ _ _ _ (stack_valid c) (by decide) (by change 112 ≤ 256; decide)
 
 theorem value_windows {base : Addr} (c : Invocation base) {s : CPU}
     (memory : MemoryChange c.cpu.mem s.mem (scope base c.cpu c.n).exclusive)

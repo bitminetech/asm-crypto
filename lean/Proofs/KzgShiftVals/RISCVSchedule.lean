@@ -1,4 +1,4 @@
-import Proofs.KzgShiftVals.RISCVLinked
+import Proofs.KzgShiftVals.RISCVBorrow
 
 set_option autoImplicit false
 
@@ -40,7 +40,7 @@ abbrev NativeExecution {P : Addr → Prop} (env : MemorySchedule P) (tick : Nat)
 
 theorem Path.scheduled {base : Addr} {start finish : CPU} {events : List (List Access)}
     (path : Path base start events finish) {borrows : BorrowScope}
-    (permissions : ScopedPermissions borrows start.mem) (env : MemorySchedule borrows.protected)
+    (allowed : ∀ step ∈ events, ∀ access ∈ step, CallAccess borrows (memoryEvent access)) (env : MemorySchedule borrows.protected)
     (ram : ∀ p, borrows.protected p → RAMWindow p 1)
     (tick : Nat) (initial : Machine) (board : ScalarBoard initial)
     (actual : CPU) (agrees : StateAgrees initial actual)
@@ -51,28 +51,30 @@ theorem Path.scheduled {base : Addr} {start finish : CPU} {events : List (List A
   induction path generalizing tick initial actual with
   | nil => exact ⟨initial, actual, .nil tick initial actual, agrees, fun _ _ => rfl, rel⟩
   | @cons s t out ops head tail i block rest ih =>
-    have allowed := block.borrowed_accesses permissions
+    have firstAllowed step seen access member := allowed step (List.mem_append_left tail seen) access member
+    have laterAllowed step seen access member := allowed step (List.mem_append_right head seen) access member
     obtain ⟨middle, first, middleRel⟩ := block.scheduled env tick rel
-      (fun e seen a here => within_scope (allowed e seen a here)) (code i).held
+      (fun e seen a here => within_scope (firstAllowed e seen a here)) (code i).held
     have site := code i
     have placement := first.placement site.image site.place site.held site.executable
-      (fun e seen a here kind => data_window_of_scope (allowed e seen a here) ram kind)
+      (fun e seen a here kind => data_window_of_scope (firstAllowed e seen a here) ram kind)
     obtain ⟨next, native, newAgrees, system⟩ := first.to_sail placement (image_supported i) (image_certificate i) board agrees
     have newCode (tag : Image) := (code_frame first).keep (code tag)
     obtain ⟨last, final, finalRun, finalAgrees, tailSystem, finishRel⟩ :=
-      ih (Replay.preserved_permissions block permissions) (tick + head.length) next (board.of_system system)
+      ih laterAllowed (tick + head.length) next (board.of_system system)
         middle newAgrees middleRel newCode
     exact ⟨last, final, native.append finalRun, finalAgrees, system.trans tailSystem, finishRel⟩
 
 theorem realize_path {base : Addr} (c : Invocation base) (env : c.Environment)
-    {out : CPU} {trace : List (List Access)} (path : Path base c.cpu trace out) :
+    {out : CPU} {trace : List (List Access)} (path : Path base c.cpu trace out)
+    (owned : ∀ step ∈ trace, ∀ access ∈ step, CallAccess (scope base c.cpu c.n) (memoryEvent access)) :
     ∃ last actual, NativeExecution env.schedule 0 env.machine c.cpu trace last actual ∧ StateAgrees last actual ∧
       SystemRegistersAgree env.machine last ∧ BorrowAgreement (scope base c.cpu c.n).protected out actual ∧
       ∀ step ∈ trace, ∀ access ∈ step, CallAccess (scope base c.cpu c.n) (memoryEvent access) := by
   have code (tag : Image) : ScheduledCode env.schedule tag.bytes (tag.address base) c.cpu :=
     ⟨c.images tag, env.placement tag, c.code_held tag, env.executable tag⟩
-  obtain ⟨last, actual, run, agrees, system, same⟩ := path.scheduled c.permissions env.schedule env.ram
+  obtain ⟨last, actual, run, agrees, system, same⟩ := path.scheduled owned env.schedule env.ram
     0 env.machine env.board c.cpu env.initial (BorrowAgreement.refl _ _) code
-  exact ⟨last, actual, run, agrees, system, same, path.allowed c.permissions⟩
+  exact ⟨last, actual, run, agrees, system, same, owned⟩
 
 end Crypto.Kzg.ShiftVals.RISCV64

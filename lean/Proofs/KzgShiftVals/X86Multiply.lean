@@ -13,22 +13,25 @@ open Crypto.Kzg.FrInverse (encodeValue encoded_canonical)
 open Crypto.P256.ModAdd.X86_64 (readLimbs)
 open EthLib.Cryptography.Bls (Fr)
 
-def Site.result (site : Site) (s : Cpu) : Cpu := productOutput (site.called s)
+def Site.childResult (site : Site) (s : Cpu) : Cpu := productOutput (site.called s)
 
-def Site.events (site : Site) (s : Cpu) : List Event :=
+def Site.childEvents (site : Site) (s : Cpu) : List Event :=
   site.callEvents s ++ observe Crypto.Kzg.FrMul.X86_64.program (site.called s)
 
-structure Effect (site : Site) (base : Val) (spill link : Region) (s t : Cpu) (a b : Fr) : Prop where
+structure ChildEffect (site : Site) (base : Val) (spill link output : Region) (s t : Cpu) (a b : Fr) : Prop where
   inputs : Crypto.Kzg.FrMul.X86_64.Inputs (site.called s) (multiplyBase base)
   pc : t.rip = base + BitVec.ofNat 64 (site.offset + 5)
   stack : t.regs.get .rsp = s.regs.get .rsp
   live : t.ms = none
   keep : ∀ r ∈ ([.rbx, .rbp, .r12, .r13, .r14, .r15] : List GPR), t.regs.get r = s.regs.get r
-  value : (readLimbs t.mem (site.dest s)).value = encodeValue (a * b)
+  value : (readLimbs t.mem output.base).value = encodeValue (a * b)
+  outputArea : resultRegion (site.called s) = output
+  outputLeft : output.Disjoint (leftRegion (site.called s))
+  outputRight : output.Disjoint (rightRegion (site.called s))
   memory : MemoryFrame s.mem t.mem
-    (fun p => spill.Contains p ∨ link.Contains p ∨ (⟨site.dest s, 32⟩ : Region).Contains p)
+    (fun p => spill.Contains p ∨ link.Contains p ∨ output.Contains p)
 
-theorem Site.multiply {base : Val} (site : Site) (c : Invocation base) (s : Cpu)
+theorem Site.multiply_child {base : Val} (site : Site) (c : Invocation base) (s : Cpu)
     (pc : s.rip = base + BitVec.ofNat 64 site.start) (live : s.ms = none)
     (sp : s.regs.get .rsp = (powerArea c.cpu).base)
     (wrapper : loaded x86Instructions base s)
@@ -37,12 +40,14 @@ theorem Site.multiply {base : Val} (site : Site) (c : Invocation base) (s : Cpu)
     (outValid : (⟨site.dest s, 32⟩ : Region).Valid) (rightValid : (⟨site.right s, 32⟩ : Region).Valid)
     (stackApart : (innerStack c.cpu).Disjoint ⟨site.dest s, 32⟩)
     (rightApart : (innerStack c.cpu).Disjoint ⟨site.right s, 32⟩)
+    (temporaryApartL : (temporaryArea c.cpu).Disjoint ⟨site.dest s, 32⟩)
+    (temporaryApartR : (temporaryArea c.cpu).Disjoint ⟨site.right s, 32⟩)
     (allowedL : ∀ p, (⟨site.dest s, 32⟩ : Region).Contains p → (scope base c.cpu c.n).exclusive p)
     (allowedR : ∀ p, (⟨site.right s, 32⟩ : Region).Contains p → (scope base c.cpu c.n).protected p)
     (a b : Fr) (aValue : (readLimbs s.mem (site.dest s)).value = encodeValue a)
     (bValue : (readLimbs s.mem (site.right s)).value = encodeValue b) :
-    LinkedReplay base c.authority s (site.events s) (site.result s) ∧
-      Effect site base (spillArea c.cpu) (innerLink c.cpu) s (site.result s) a b := by
+    LinkedReplay base c.authority s (site.childEvents s) (site.childResult s) ∧
+      ChildEffect site base (spillArea c.cpu) (innerLink c.cpu) (temporaryArea c.cpu) s (site.childResult s) a b := by
   let child := site.called s
   have target : canonical (multiplyBase base) = true := by
     have h := (c.multiplyCode.code 0 (by decide +kernel)).1
@@ -60,17 +65,16 @@ theorem Site.multiply {base : Val} (site : Site) (c : Invocation base) (s : Cpu)
     change (site.called s).ms = _
     rw [entry]
     exact args.live
-  have outAddr : child.regs.get .rdi = site.dest s := by
+  have outAddr : child.regs.get .rdx = (temporaryArea c.cpu).base := by
+    change (site.called s).regs.get .rdx = _
+    rw [entry, Regs.get_set_ne _ _ _ _ (by decide : GPR.rsp ≠ .rdx), args.destination, sp, temporary_base]
+  have leftAddr : child.regs.get .rdi = site.dest s := by
     change (site.called s).regs.get .rdi = _
     rw [entry, Regs.get_set_ne _ _ _ _ (by decide : GPR.rsp ≠ .rdi)]
-    exact args.destination
-  have leftAddr : child.regs.get .rsi = site.dest s := by
+    exact args.left
+  have rightAddr : child.regs.get .rsi = site.right s := by
     change (site.called s).regs.get .rsi = _
     rw [entry, Regs.get_set_ne _ _ _ _ (by decide : GPR.rsp ≠ .rsi)]
-    exact args.left
-  have rightAddr : child.regs.get .rdx = site.right s := by
-    change (site.called s).regs.get .rdx = _
-    rw [entry, Regs.get_set_ne _ _ _ _ (by decide : GPR.rsp ≠ .rdx)]
     exact args.right
   have childLink : child.mem.readSize .q (child.regs.get .rsp) = base + BitVec.ofNat 64 (site.offset + 5) := by
     change (site.called s).mem.readSize .q ((site.called s).regs.get .rsp) = _
@@ -85,9 +89,9 @@ theorem Site.multiply {base : Val} (site : Site) (c : Invocation base) (s : Cpu)
       change (site.called s).mem = _
       rw [entry, addrLink]
     rw [m]
-    exact call_frame _ _ (area_valid c (by decide : 40 + 8 ≤ 136)) rfl _
-  have stackValid := area_valid c (by decide : 0 + 48 ≤ 136)
-  have spillValid := area_valid c (by decide : 0 + 40 ≤ 136)
+    exact call_frame _ _ (area_valid c (by decide : 40 + 8 ≤ 168)) rfl _
+  have stackValid := area_valid c (by decide : 0 + 48 ≤ 168)
+  have spillValid := area_valid c (by decide : 0 + 40 ≤ 168)
   have liftRange (p : Val) :
       ((spillArea c.cpu).Contains p → (innerStack c.cpu).Contains p) ∧
       ((innerLink c.cpu).Contains p → (innerStack c.cpu).Contains p) := by
@@ -106,7 +110,7 @@ theorem Site.multiply {base : Val} (site : Site) (c : Invocation base) (s : Cpu)
       have slice : Crypto.HMACSHA256.regionSlice (innerStack c.cpu) 40 8 = innerLink c.cpu := by
         simp [innerStack, innerLink, Crypto.HMACSHA256.regionSlice]
       exact Crypto.HMACSHA256.regionSlice_inside _ _ _ stackValid (by decide : 40 + 8 ≤ 48) p (slice.symm ▸ h)
-  have outArea : resultRegion child = ⟨site.dest s, 32⟩ := congrArg (fun p => (⟨p, 32⟩ : Region)) outAddr
+  have outArea : resultRegion child = temporaryArea c.cpu := congrArg (fun p => (⟨p, 32⟩ : Region)) outAddr
   have leftArea : leftRegion child = ⟨site.dest s, 32⟩ := congrArg (fun p => (⟨p, 32⟩ : Region)) leftAddr
   have rightArea : rightRegion child = ⟨site.right s, 32⟩ := congrArg (fun p => (⟨p, 32⟩ : Region)) rightAddr
   have noLinkL (p : Val) (h : (⟨site.dest s, 32⟩ : Region).Contains p) : ¬(innerLink c.cpu).Contains p :=
@@ -121,28 +125,32 @@ theorem Site.multiply {base : Val} (site : Site) (c : Invocation base) (s : Cpu)
     exact bValue
   have areas : ProductAreas child := by
     refine ⟨(inner_spill childSP).symm ▸ spillValid, leftArea.symm ▸ outValid, rightArea.symm ▸ rightValid,
-      outArea.symm ▸ outValid, ?_, ?_⟩
+      outArea.symm ▸ area_valid c (by decide : 80 + 32 ≤ 168), ?_, ?_⟩
     · rw [inner_spill childSP, leftArea]
       exact fun p h => stackApart p ⟨(liftRange p).1 h.1, h.2⟩
     · rw [inner_spill childSP, rightArea]
       exact fun p h => rightApart p ⟨(liftRange p).1 h.1, h.2⟩
   have range : (readLimbs child.mem (rightRegion child).base).value < Crypto.Kzg.FrSub.modulus :=
     valueR.symm ▸ encoded_canonical b
-  have innerMemory := memory.trans (wroteLink.weaken (fun p h => Or.inl (area_inside c (by decide : 40 + 8 ≤ 136) p h)))
+  have innerMemory := memory.trans (wroteLink.weaken (fun p h => Or.inl (area_inside c (by decide : 40 + 8 ≤ 168) p h)))
   have inputs := child_inputs c child atPC active childSP innerMemory areas range
   have call := site.call_path c pc live sp wrapper
   have exec : CodeAuthority Crypto.Kzg.FrMul.x86Instructions (multiplyBase base) c.authority :=
     ⟨c.multiplyCode.code, c.multiplyCode.separate⟩
   have permissions := product_grants c child childSP areas.left areas.right areas.output
     (by rw [leftArea]; exact fun p h => Or.inr (allowedL p h))
-    (by rw [rightArea]; exact allowedR) (by rw [outArea]; exact allowedL)
+    (by rw [rightArea]; exact allowedR) (by rw [outArea]; exact fun p h => Or.inl (temporary_inside c p h))
+  have innerSeparate : (Crypto.Kzg.FrMul.X86_64.stackRegion child).Disjoint (resultRegion child) := by
+    rw [inner_stack childSP, outArea]
+    exact Crypto.HMACSHA256.regionSlices_disjoint _ _ _ _ _ c.stack_valid
+      (by decide : 0 + 48 ≤ 80) (by decide : 80 + 32 ≤ 168)
   have data : ProductData base c.authority child :=
-    ⟨areas, (inner_stack childSP).symm ▸ stackValid,
-      by rw [inner_stack childSP, outArea]; exact stackApart, inputs,
+    ⟨areas, (inner_stack childSP).symm ▸ stackValid, innerSeparate, inputs,
       call.keeps_code exec image, c.multiplyCode, permissions, childLink.symm ▸ linkTarget⟩
   have actual := data.execute a b valueL valueR
   refine ⟨call.append actual.path,
-    ⟨inputs, actual.pc.trans childLink, ?_, actual.live, ?_, ?_, ?_⟩⟩
+    ⟨inputs, actual.pc.trans childLink, ?_, actual.live, ?_, ?_, outArea,
+      leftArea.symm ▸ temporaryApartL, rightArea.symm ▸ temporaryApartR, ?_⟩⟩
   · change (productOutput child).regs.get .rsp = _
     rw [actual.stack, childSP, ← sp, BitVec.sub_add_cancel]
   · intro r member
@@ -153,7 +161,7 @@ theorem Site.multiply {base : Val} (site : Site) (c : Invocation base) (s : Cpu)
         exact (by decide : GPR.rsp ∉ [.rbx, .rbp, .r12, .r13, .r14, .r15]) member
       change (site.called s).regs.get r = _
       rw [entry, Regs.get_set_ne _ _ _ _ separate]
-    have native : (site.result s).regs.get r = child.regs.get r := by
+    have native : (site.childResult s).regs.get r = child.regs.get r := by
       simp only [List.mem_cons, List.not_mem_nil, or_false] at member
       rcases member with rfl | rfl | rfl | rfl | rfl | rfl
       · exact actual.rbx

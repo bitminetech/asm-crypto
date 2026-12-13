@@ -1,5 +1,5 @@
 import Proofs.KzgShiftVals.ARMLoop
-import Proofs.KzgFrInverse.ARMReturn
+import Proofs.KzgFrInverse.ARMRestoration
 
 set_option autoImplicit false
 
@@ -14,22 +14,24 @@ open Crypto.HMACSHA256.ARM64 (restoreCode savedRegister frameMem read64_eq_of_ce
 open Crypto.Kzg.FrInverse.ARM64 (Restoration restore_effect)
 open Crypto.Poly1305.ARM64 (run_append)
 open Crypto.P256.ModAdd.ARM64 (readLimbs)
+open Crypto.AES128CTR.ARM64 (decoded_register_frame)
 
-def deallocated (s : State) : State := (s.writeReg64 .sp (s.sp + 32#64)).setPC (s.pc + 4#64)
+def deallocated (s : State) : State :=
+  ((s.writeReg64 .x0 0).writeReg64 .sp (s.sp + 64#64)).setPC (s.pc + 8#64)
 
 theorem release_effect (s : State) :
-    runDecoded [.addSubImm .W64 .ADD .sp .sp 32 false] s = deallocated s := by
-  simp [deallocated, runDecoded, execInstWithSvc, execAddSubImm, evalAddSub, addWithCarry64_add,
+    runDecoded [.moveWide .W64 .MOVZ .x0 0 0, .addSubImm .W64 .ADD .sp .sp 64 false] s = deallocated s := by
+  simp [deallocated, runDecoded, execInstWithSvc, execAddSubImm, evalAddSub, addWithCarry64_add, execMoveWide, BitVec.add_assoc,
     State.readReg, State.writeReg, State.writeReg64, State.setPC, State.advancePC]
 
 private theorem released_stack {base : Word} {c : Invocation base} {s : State} (loop : LoopAt c s c.n) :
     (deallocated (tested s)).sp = (savedArea c.cpu).base := by
-  change (tested s).sp + 32#64 = c.cpu.sp - 96#64
+  change (tested s).sp + 64#64 = c.cpu.sp - 96#64
   rw [tested_stack, loop.stack]
-  change c.cpu.sp - 128#64 + 32#64 = _
-  have size : 96#64 + 32#64 = 128#64 := by decide +kernel
-  have parts := (BitVec.sub_sub c.cpu.sp 96#64 32#64).trans (congrArg (c.cpu.sp - ·) size)
-  exact (congrArg (· + 32#64) parts.symm).trans (BitVec.sub_add_cancel _ _)
+  change c.cpu.sp - 160#64 + 64#64 = _
+  have size : 96#64 + 64#64 = 160#64 := by decide +kernel
+  have parts := (BitVec.sub_sub c.cpu.sp 96#64 64#64).trans (congrArg (c.cpu.sp - ·) size)
+  exact (congrArg (· + 64#64) parts.symm).trans (BitVec.sub_add_cancel _ _)
 
 theorem return_grants {base : Word} {c : Invocation base} {s : State} (loop : LoopAt c s c.n) :
     Restoration c.cpu (deallocated (tested s)) := by
@@ -72,30 +74,34 @@ def returned (s : State) : State := runDecoded leave (tested s)
 structure Returned {base : Word} (c : Invocation base) (before after : State)
     (trace : List InstructionObservation) : Prop where
   path : LinkedExecution (imageAt base) before trace after
-  cost : trace.length = 10
+  cost : trace.length = 11
   pc : after.pc = c.cpu.readReg64 .lr
   stack : after.sp = c.cpu.sp
   memory : after.mem = before.mem
   live : after.status = .Running
+  zero : after.readReg64 .x0 = 0
   regs : ∀ i : Fin 12, after.readReg64 (savedRegister i.val) = c.cpu.readReg64 (savedRegister i.val)
 
 theorem finish_linked {base : Word} {c : Invocation base} {s : State} (loop : LoopAt c s c.n) :
     ∃ trace, Returned c s (returned s) trace := by
   have shape : returned s = runDecoded (restoreCode 96#64) (deallocated (tested s)) := by
-    change runDecoded ([.addSubImm .W64 .ADD .sp .sp 32 false] ++ restoreCode 96#64) (tested s) = _
+    change runDecoded ([.moveWide .W64 .MOVZ .x0 0 0, .addSubImm .W64 .ADD .sp .sp 64 false] ++ restoreCode 96#64) (tested s) = _
     rw [run_append, release_effect]
   obtain ⟨pc, stack, mem, status, saved⟩ := restore_effect (return_grants loop)
   have live : (returned s).status = .Running := by rw [shape, status]; exact (tested_live s).trans loop.live
   obtain ⟨head, headLength, test⟩ := test_linked loop
-  have location : (tested s).pc = base + BitVec.ofNat 64 124 := by
+  have location : (tested s).pc = base + BitVec.ofNat 64 156 := by
     rw [tested_site loop, if_neg (Nat.lt_irrefl _)]
   obtain ⟨tail, replay, leavePath⟩ :=
-    wrapper_fragment fragments_checked.2.2.2.2.2.2.2.2 location (test.keeps_code (loop.loaded .shift)) live
+    wrapper_fragment fragments_checked.2.2.2.2.2.2.2.2.2.2 location (test.keeps_code (loop.loaded .shift)) live
   refine ⟨head ++ tail, ⟨test.append leavePath, ?_, (congrArg State.pc shape).trans pc,
-    (congrArg State.sp shape).trans stack, ?_, live, ?_⟩⟩
+    (congrArg State.sp shape).trans stack, ?_, live, ?_, ?_⟩⟩
   · rw [List.length_append, headLength, replay.event_count]
     decide +kernel
   · exact (congrArg State.mem shape).trans (mem.trans (tested_memory s))
+  · rw [shape]
+    exact (decoded_register_frame (fun r => r == 0) (restoreCode 96#64)
+      (deallocated (tested s)) (by decide +kernel)).regs 0#5 (by decide)
   · intro i
     exact (congrArg (fun t : State => t.readReg64 (savedRegister i.val)) shape).trans (saved i)
 

@@ -11,21 +11,30 @@ open Crypto.ChaCha20.X86_64 (execute)
 open Crypto.Kzg.FrInverse (decodeValue)
 open EthLib.Cryptography.Bls (Fr)
 
-def stepLength : Nat := 14 + 2 * Crypto.Kzg.FrMul.X86_64.program.length
+def stepLength : Nat := 25 + 2 * Crypto.Kzg.FrMul.X86_64.program.length
 
 private theorem observe_length (ops : List Instr) (s : Cpu) : (observe ops s).length = ops.length := by
   induction ops generalizing s with
   | nil => rfl
   | cons i ops ih => simp only [observe, List.length_cons, ih]
 
+set_option maxRecDepth 16000 in
+set_option maxHeartbeats 2000000 in
 theorem iteration_length (s : Cpu) : (iterationTrace s).length = stepLength := by
-  simp only [iterationTrace, valueTrace, Site.events, Site.callEvents, Site.argEvents, valueEvents,
-    List.length_append, wrapperEvents_length, List.length_singleton, List.length_cons, List.length_nil,
-    observe_length, stepLength]
-  have a : testIndex.length = 2 := rfl
-  have b : valueTail.length = 3 := rfl
-  have c : powerOperands.length = 3 := rfl
-  have d : nextIndex.length = 2 := rfl
+  have scalar : (wrapperEvents testIndex s).length = 2 := wrapperEvents_length _ _
+  have value : (Site.value.childEvents (tested s)).length = 6 + Crypto.Kzg.FrMul.X86_64.program.length := by
+    simp only [Site.childEvents, Site.callEvents, Site.argEvents, valueEvents, List.length_append,
+      wrapperEvents_length, List.length_singleton, observe_length]
+    rfl
+  have power : (Site.power.childEvents (afterValue s)).length = 4 + Crypto.Kzg.FrMul.X86_64.program.length := by
+    simp only [Site.childEvents, Site.callEvents, Site.argEvents, List.length_append, wrapperEvents_length,
+      List.length_singleton, observe_length]
+    rfl
+  have copyV : (Site.value.copyEvents (Site.value.childResult (tested s))).length = 7 := rfl
+  have copyP : (Site.power.copyEvents (Site.power.childResult (afterValue s))).length = 4 := rfl
+  have tail : (wrapperEvents nextIndex (afterPower s)).length = 2 := wrapperEvents_length _ _
+  unfold iterationTrace valueTrace Site.events
+  simp only [List.length_append, scalar, value, power, copyV, copyP, tail, stepLength]
   omega
 
 private theorem multiply_target {base : Val} (c : Invocation base) : canonical (multiplyBase base) = true := by
@@ -49,8 +58,8 @@ theorem iteration_public {base : Val} {c d : Invocation base} {s t : Cpu} {i : N
     rw [destS, destT]
     change c.cpu.regs.get .rdi + BitVec.ofNat 64 (32 * i) = d.cpu.regs.get .rdi + BitVec.ofNat 64 (32 * i)
     rw [same.values]
-  have callOne := child_public Site.value addrS addrT liveS liveT (multiply_target c) stack dest stack
-    valS.inputs valT.inputs
+  have callOne := multiply_public Site.value addrS addrT liveS liveT (multiply_target c) stack dest stack
+    valS valT
   obtain ⟨_, powS, _⟩ := update_power left fit firstS valS destS
   obtain ⟨_, powT, _⟩ := update_power right fitT firstT valT destT
   have stack' : (afterValue s).regs.get .rsp = (afterValue t).regs.get .rsp :=
@@ -59,8 +68,8 @@ theorem iteration_public {base : Val} {c d : Invocation base} {s t : Cpu} {i : N
     change (afterValue s).regs.get .r12 = (afterValue t).regs.get .r12
     rw [valS.keep .r12 (by decide), valT.keep .r12 (by decide), regsS, regsT, left.factor, right.factor]
     exact same.factor
-  have callTwo := child_public Site.power valS.pc valT.pc valS.live valT.live (multiply_target c) stack' stack'
-    factor powS.inputs powT.inputs
+  have callTwo := multiply_public Site.power valS.pc valT.pc valS.live valT.live (multiply_target c) stack' stack'
+    factor powS powT
   have branch := test_public (left.pc.trans right.pc.symm) left.live right.live
   have latch := latch_public (powS.pc.trans powT.pc.symm) powS.live powT.live
   simp only [iterationTrace, valueTrace, branch, callOne, callTwo, latch]

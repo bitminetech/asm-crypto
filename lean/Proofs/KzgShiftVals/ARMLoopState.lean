@@ -26,7 +26,7 @@ def expectedResidue {base : Word} (c : Invocation base) (i : Nat) : Nat :=
   encodeValue (decodeValue (inputResidue c i) * Fr.powNat (fieldFactor c) i)
 
 structure LoopAt {base : Word} (c : Invocation base) (s : State) (i : Nat) : Prop where
-  pc : s.pc = base + 76#64
+  pc : s.pc = base + 72#64
   live : s.status = .Running
   stack : s.sp = (localPower c.cpu).base
   values : s.readReg64 .x19 = c.cpu.readReg64 .x0
@@ -63,7 +63,7 @@ theorem factor_untouched {base : Word} (c : Invocation base) (p : Word) (inside 
   · exact c.valuesFactor p ⟨values, inside⟩
 
 theorem starting_loop {base : Word} (c : Invocation base) :
-    ∃ trace, trace.length = 19 ∧
+    ∃ trace, trace.length = 18 ∧
       LinkedExecution (imageAt base) c.cpu trace (seeded (entered c.cpu)) ∧ LoopAt c (seeded (entered c.cpu)) 0 := by
   let s := entered c.cpu
   let t := seeded s

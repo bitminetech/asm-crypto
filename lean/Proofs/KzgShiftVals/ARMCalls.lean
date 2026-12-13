@@ -22,9 +22,9 @@ structure CallEntry (base : Word) (off : Nat) (before after : State) : Prop wher
   target : after.pc = multiplyBase base
   link : after.readReg64 .lr = base + BitVec.ofNat 64 (off + 4)
   stack : after.sp = before.sp
-  left : after.readReg64 .x1 = before.readReg64 .x1
-  right : after.readReg64 .x2 = before.readReg64 .x2
-  destination : after.readReg64 .x0 = before.readReg64 .x0
+  left : after.readReg64 .x0 = before.readReg64 .x0
+  right : after.readReg64 .x1 = before.readReg64 .x1
+  destination : after.readReg64 .x2 = before.readReg64 .x2
   memory : after.mem = before.mem
   live : after.status = before.status
 
@@ -62,7 +62,7 @@ theorem enter_power {base : Word} {s : State} (site : s.pc = base + BitVec.ofNat
     (loaded : (imageAt base .shift).CodeLoaded s.mem) (active : s.status = .Running) :
     CallEntry base arm64PowerCall s (callIntoProduct arm64PowerCall s) ∧
       LinkedExecution (imageAt base) s [instructionObservation powerCall s] (callIntoProduct arm64PowerCall s) :=
-  enter_product site (by decide) fragments_checked.2.2.2.2.2.2.1 loaded active
+  enter_product site (by decide) fragments_checked.2.2.2.2.2.2.2.1 loaded active
 
 private theorem block_read (m : Memory) (r : Region) (valid : r.Valid) (size : 32 ≤ r.bytes)
     (allows : ∀ p, r.Contains p → m.canRead p 1 = true) : ReadBlock m r.base := by
@@ -80,8 +80,8 @@ private theorem block_write (m : Memory) (r : Region) (valid : r.Valid) (size : 
 
 theorem operands_of_regions {base : Word} (s : State) (output a b : Region)
     (pc : s.pc = multiplyBase base)
-    (outAddress : s.readReg64 .x0 = output.base) (leftAddress : s.readReg64 .x1 = a.base)
-    (rightAddress : s.readReg64 .x2 = b.base)
+    (outAddress : s.readReg64 .x2 = output.base) (leftAddress : s.readReg64 .x0 = a.base)
+    (rightAddress : s.readReg64 .x1 = b.base)
     (outValid : output.Valid) (leftValid : a.Valid) (rightValid : b.Valid)
     (outSize : 32 ≤ output.bytes) (leftSize : 32 ≤ a.bytes) (rightSize : 32 ≤ b.bytes)
     (leftRead : ∀ p, a.Contains p → s.mem.canRead p 1 = true)

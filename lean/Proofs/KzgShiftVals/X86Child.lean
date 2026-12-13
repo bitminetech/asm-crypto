@@ -8,7 +8,7 @@ namespace Crypto.Kzg.ShiftVals.X86_64
 
 open X86 Crypto.Baseline
 open Crypto.X86_64 (byteView byteView_read64)
-open Crypto.Kzg.FrInverse.X86_64 (pushed_word ProductAreas)
+open Crypto.Kzg.FrInverse.X86_64 (ProductAreas)
 open Crypto.Kzg.FrMul.X86_64 (Inputs pushed poolRegion constantWord correctionConstants pushed_words
   rightRegion scratchRegion pack_words wordsAt)
 open Crypto.Kzg.FrMul (pack negInverse)
@@ -63,7 +63,7 @@ theorem child_inputs {base : Val} (c : Invocation base) (s : Cpu)
   have separate : (scratchRegion s).Disjoint pool := by
     rw [inner_spill sp]
     exact fun p h => fixed_untouched c present p h.2
-      (Or.inl (area_inside c (by decide : 0 + 40 ≤ 136) p h.1))
+      (Or.inl (area_inside c (by decide : 0 + 40 ≤ 168) p h.1))
   have word (off : Nat) (width : off + 8 ≤ 40) :
       constantWord (pushed s) (multiplyBase base) off = constantWord c.cpu (multiplyBase base) off := by
     have one := pushed_word pool (c.fixedValid _ present) footprint.scratch separate off width

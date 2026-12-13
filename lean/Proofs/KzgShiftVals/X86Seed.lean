@@ -1,7 +1,5 @@
 import Proofs.KzgShiftVals.X86Enter
-import Proofs.KzgFrInverse.X86OneGrants
-import Proofs.KzgFrInverse.X86MemoryBridge
-import Proofs.KzgFrInverse.X86OnePublic
+import Proofs.KzgShiftVals.X86SeedSupport
 
 set_option autoImplicit false
 
@@ -12,8 +10,7 @@ open Crypto.Baseline (Region)
 open Crypto.X86_64 (byteView)
 open Crypto.ChaCha20.X86_64 (execute)
 open Crypto.Poly1305.X86_64 (execute_append)
-open Crypto.Kzg.FrInverse.X86_64 (copyOne copy_one_grants insertedLiteral inserted_live inserted_pc inserted_regs
-  copies_one_effect initialized_words copy32_value)
+open Crypto.Kzg.FrInverse.X86_64 (copyOne insertedLiteral copies_one_effect)
 open Crypto.P256.ModAdd.X86_64 (readLimbs)
 open Crypto.HMACSHA256.ARM64 (writeWords)
 

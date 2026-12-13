@@ -17,7 +17,7 @@ open Crypto.Kzg.FrMul.RISCV64 (CallGrants Inputs SerialResult program serial_eff
   poolAddress savedMemory stackRegion call_grants load_limbs_outside read_outside_stack)
 
 theorem product_inputs (s : CPU) (pool right : Region)
-    (poolBase : poolAddress s = pool.base) (rightBase : s.reg 12 = right.base)
+    (poolBase : poolAddress s = pool.base) (rightBase : s.reg 11 = right.base)
     (stack : (stackRegion s).Valid)
     (poolValid : pool.Valid) (rightValid : right.Valid)
     (poolSeparate : (stackRegion s).Disjoint pool) (rightSeparate : (stackRegion s).Disjoint right)
@@ -72,7 +72,7 @@ theorem product_frame {s t : CPU} {answer : Words} (regions : Footprints s)
     exact ⟨cp.1, by omega⟩
   rw [result.memory]
   exact (spill.weaken (fun _ h => Or.inl h)).trans
-    ((write_scalar (savedMemory s) (s.reg 10) answer regions.result).weaken (fun _ h => Or.inr h))
+    ((write_scalar (savedMemory s) (s.reg 12) answer regions.result).weaken (fun _ h => Or.inr h))
 
 theorem product_result {s t : CPU} {answer : Words} (regions : Footprints s)
     (result : SerialResult s t answer) (a b : Fr)

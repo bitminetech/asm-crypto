@@ -11,7 +11,7 @@ open Crypto.ChaCha20.X86_64 (execute)
 open Crypto.Poly1305.X86_64 (execute_append)
 open Crypto.X86_64.FieldReplay (loaded)
 open Crypto.Kzg.FrMul.X86_64 (DataPermitted)
-open Crypto.Kzg.FrInverse.X86_64 (copyOne copy_one_grants OneAccess region_data)
+open Crypto.Kzg.FrInverse.X86_64 (copyOne)
 open Crypto.HMACSHA256.X86_64 (saveSlots saveRegister)
 
 theorem seed_power_grants {base : Val} (c : Invocation base) :
@@ -63,10 +63,10 @@ theorem seed_linked {base : Val} (c : Invocation base)
   have literal : literalArea base ∈ fixedRegions base c.cpu := by simp [fixedRegions]
   have valid : (powerArea c.cpu).Valid := by
     rw [← power_slice]
-    exact area_valid c (by decide : 48 + 32 ≤ 136)
+    exact area_valid c (by decide : 48 + 32 ≤ 168)
   have separate : (literalArea base).Disjoint (powerArea c.cpu) := fun p h =>
     c.stackFixed _ literal p
-      ⟨area_inside c (by decide : 48 + 32 ≤ 136) p ((power_slice c.cpu).symm ▸ h.2), h.1⟩
+      ⟨area_inside c (by decide : 48 + 32 ≤ 168) p ((power_slice c.cpu).symm ▸ h.2), h.1⟩
   have result := seed_fields pc live (c.fixedValid _ literal) (by rw [initial.stack]; exact valid)
     (by rw [initial.stack]; exact separate)
   have rights : CodeAuthority x86Instructions base c.authority := ⟨c.code.code, c.code.separate⟩

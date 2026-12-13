@@ -396,54 +396,68 @@ crypto_kzg_fft(vals, n, roots, inverse) -> nothing
 
 ## Function `crypto_kzg_shift_vals`
 
-Multiplies value i by factor^i, in place (`shiftVals`).
+Multiplies each value at index `i` by `factor^i` in place.
 
 ### Signature
 
 ```
-crypto_kzg_shift_vals(vals, n, factor) -> nothing
+crypto_kzg_shift_vals(vals, count, factor) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `vals` | state | n [`FrElement`](kzg.md#type-frelement) values |
-| `n` | input | u64 in a register |
-| `factor` | input | [`FrElement`](kzg.md#type-frelement) |
+| `vals` | state | `*mut FrElement` to `n` consecutive [scalar field elements](kzg.md#type-frelement) |
+| `count` | input | `*const u64` to the little-endian word containing `n` |
+| `factor` | input | `*const FrElement` to one [scalar field element](kzg.md#type-frelement) |
 
 ### Caller must
 
-- Keep `factor` out of `vals`.
+- Pass 8-byte-aligned pointers. Establish a nonwrapping, readable and writable `32 * n` byte state extent and readable, nonwrapping extents of 8 bytes for `count` and 32 bytes for `factor`. Pass canonical BLS12-381 scalar Montgomery residues for the state and factor.
+- Grant readable and writable stack space below the aligned entry stack pointer as specified under Limits. Keep the state and that stack space disjoint from one another and from the read-only input, code, and literal regions. The two read-only inputs may overlap. Keep the readable x86-64 saved return slot disjoint from the state and writable stack.
+- Provide the linked shift and FrMul instruction bytes with execute access, and with read access on ARM64 and x86-64. Provide the readable, 8-byte-aligned constant regions with Montgomery one, the scalar modulus, and the FrMul negative inverse. On RV64, the executable fetch region includes the linked two-byte `0100` suffix after each modeled instruction image, as separately checked for the shift and FrMul, and the modeled execution uses the scalar Sail board and RAM window.
+- Provide the core ABI entry state and return location. Entry SP is 16-byte aligned on ARM64 and RV64 and is 8 modulo 16 on x86-64. The return address is 4-byte aligned on ARM64, 2-byte aligned on RV64, and canonical on x86-64.
+- Treat `n`, the linked image and operand addresses, entry stack pointer, and return location as public. During the call, preserve the protected bytes against environmental writes and grant exclusive access to the state and writable stack. Concurrent reads of shared regions and changes outside the protected regions are permitted within the ABI model.
 
 ### Function does
 
-- Starts from 1, and multiplies the power by the factor after each value.
-- An empty array has no value accesses.
+- Loads the public count, starts at Montgomery one, and for each element updates the state and advances the power by multiplying by the factor.
+- Calls FrMul twice per element with each output scratch slot disjoint from both inputs, then copies the result to the state or the current power.
+- Returns 64-bit status `0` and preserves the core ABI. ARM64 preserves FPCR for every initial FPCR and preserves `x18`. RV64 preserves Sail system registers.
 
 ### Function never
 
-- Writes more than `vals` and its own stack.
+- Accesses the state when `n = 0`.
+- Writes outside the state extent and its granted stack space.
 - Makes an OS call.
+- Changes the modeled instruction and data-access trace based on the values, factor, or initial stack bytes. Paired executions may use independent permitted environmental schedules.
 
 ### Limits
 
-- Stack of its own: 96 bytes on x86-64 (return address included), 128 bytes on ARM64, 144 bytes on RISC-V. The writable stack footprint including its FrMul callees is 136 bytes on x86-64, 128 bytes on ARM64, and 224 bytes on RISC-V. The incoming x86-64 return slot is read separately.
+| ISA | Own stack below entry SP | Readable and writable stack including callees | Modeled instruction bound |
+|---|---:|---:|---|
+| x86-64 | 120 bytes | 168 bytes | `(25 + 2 * L) * n + 32` |
+| ARM64 | 160 bytes | 160 bytes | `459 * n + 29` |
+| RV64 | 176 bytes | 256 bytes | `(68 + 2 * L) * n + 63` |
+
+`L` is the qualified FrMul instruction count for the row's ISA and includes its return. The separate x86-64 saved return address is an 8-byte readable slot at entry SP.
 
 ### ABI
 
 - Role: L0.
 - Symbol: `crypto_kzg_shift_vals`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6). It returns no status.
-- Argument order: `vals`, `n`, `factor`.
+- Convention: [core ABI, §6](https://github.com/bitminetech/asm-standard/blob/0db3e07f58a9ba89c5b6a46925b179de265ee7e8/ARCHITECTURE.md#6-function-interface). The three pointers use the core integer argument registers in order.
+- Argument order: `vals`, `count`, `factor`.
+- The linked forward and inverse coset FFT paths and cell interpolation use this calling convention.
 
 ### Reference
 
-- [Pinned EthLib shiftVals and Montgomery layout](../../lean/Reference/KzgShiftVals.lean).
+- The [Lean reference](../../lean/Reference/KzgShiftVals.lean) decodes Montgomery bytes with `FrInverse.decode` and uses `shiftVals` and `shiftValsAux` from EthLib revision `784bccaf1632af158cbe8fd7c056137cfd6c47b8`.
 
 ### Proofs
 
-- `equal`: Establishes the in-place shift for every allowed length, preserves the core ABI, and compares traces with matching array length, operand addresses, stack, and return link. Statement: [ARM64](../../lean/Proofs/KzgShiftVals/ARMEqual.lean), [x86-64](../../lean/Proofs/KzgShiftVals/X86Equal.lean) and [RV64](../../lean/Proofs/KzgShiftVals/RISCVEqual.lean).
+- `equal`: [Typed statement](../../tests/runner/lean/ExpectedKzgShiftVals.lean). [ARM64](../../lean/Proofs/KzgShiftVals/ARMEqual.lean), [x86-64](../../lean/Proofs/KzgShiftVals/X86Equal.lean), and [RV64](../../lean/Proofs/KzgShiftVals/RISCVEqual.lean) prove the exact in-place bytes, zero status, ABI and memory frames, and paired public traces at every allowed length. Linked qualification covers the seven OS/ISA profiles below and their six accelerated `-sha` variants.
 
 ## Function `crypto_kzg_coset_fft`
 
@@ -1023,9 +1037,9 @@ More than 128 cells.
 
 | ISA | Linux | Windows | macOS | `equal` |
 |---|---|---|---|---|
-| x86-64 | ✅ | ✅ | ✅ |  |
-| ARM64 | ✅ | ✅ | ✅ |  |
-| RISC-V | ✅ |  |  |  |
+| x86-64 | ✅ | ✅ | ✅ | ✅ |
+| ARM64 | ✅ | ✅ | ✅ | ✅ |
+| RISC-V | ✅ |  |  | ✅ |
 
 ### `crypto_kzg_coset_fft`
 

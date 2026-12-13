@@ -5184,16 +5184,21 @@ LOCAL_FUNCTION crypto_kzg_fft
 9:  LEAVE   0, (KF_SIZE + 16)
 END_FUNCTION crypto_kzg_fft
 
-/* crypto_kzg_shift_vals(vals, n, factor): vals[i] times factor^i, in place (shiftVals); n in x1. */
+/* crypto_kzg_shift_vals(vals, count, factor): vals[i] *= factor^i. Count points to an aligned LE64. */
 .set SH_S, 0
 .set SH_TMP, 32
 .set SH_SIZE, 64
 LOCAL_FUNCTION crypto_kzg_shift_vals
     ENTER   0, SH_SIZE
     mov     x19, x0
-    mov     x20, x1
+    ldr     x20, [x1]
     mov     x21, x2
-    SET_FR_ONE sp, SH_S
+    adr     x11, 940f + KZG_FR_RECORD_ONE
+    add     x12, sp, #SH_S
+    ldp     x9, x10, [x11]
+    stp     x9, x10, [x12]
+    ldp     x9, x10, [x11, #16]
+    stp     x9, x10, [x12, #16]
     mov     x22, #0
 1:  cmp     x22, x20
     b.hs    9f
@@ -5213,7 +5218,8 @@ LOCAL_FUNCTION crypto_kzg_shift_vals
     stp     x11, x12, [sp, #(SH_S + 16)]
     add     x22, x22, #1
     b       1b
-9:  LEAVE   0, SH_SIZE
+9:  mov     x0, #0
+    LEAVE   0, SH_SIZE
 END_FUNCTION crypto_kzg_shift_vals
 
 /*
@@ -5224,19 +5230,21 @@ END_FUNCTION crypto_kzg_shift_vals
 .set CF_F, 0
 .set CF_U64, 32
 .set CF_INV, 32
-.set CF_SIZE, 64
+.set CF_N, 64
+.set CF_SIZE, 80
 LOCAL_FUNCTION crypto_kzg_coset_fft
     ENTER   0, CF_SIZE
     mov     x19, x0
     mov     x20, x1
     mov     x21, x2
     mov     x22, x3
+    str     x20, [sp, #CF_N]
     mov     x9, #7
     str     x9, [sp, #CF_U64]
     C2      crypto_kzg_fr_from_u64, sp, CF_U64, sp, CF_F
     cbnz    x22, 1f
     mov     x0, x19
-    mov     x1, x20
+    add     x1, sp, #CF_N
     add     x2, sp, #CF_F
     bl      crypto_kzg_shift_vals
     mov     x0, x19
@@ -5252,7 +5260,7 @@ LOCAL_FUNCTION crypto_kzg_coset_fft
     bl      crypto_kzg_fft
     C2      crypto_kzg_fr_inverse, sp, CF_F, sp, CF_INV
     mov     x0, x19
-    mov     x1, x20
+    add     x1, sp, #CF_N
     add     x2, sp, #CF_INV
     bl      crypto_kzg_shift_vals
     LEAVE   0, CF_SIZE
@@ -6908,7 +6916,7 @@ LOCAL_FUNCTION crypto_kzg_interpolate
     bl      crypto_kzg_fft
     C2      crypto_kzg_fr_inverse, x20, 0, x22, IP_H
     mov     x0, x19
-    mov     x1, #64
+    adr     x1, 971f
     add     x2, x22, #IP_H
     bl      crypto_kzg_shift_vals
     LEAVE   0

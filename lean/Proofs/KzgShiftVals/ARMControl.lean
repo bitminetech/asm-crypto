@@ -13,7 +13,7 @@ def tested (s : State) := runDecoded testIndex s
 theorem test_effect (s : State) :
     tested s =
       (s.setPState (AddWithCarry64 (s.readReg64 .x22) (~~~s.readReg64 .x20) true).2).setPC
-        (s.pc + if (s.readReg64 .x20).toNat ≤ (s.readReg64 .x22).toNat then 48#64 else 8#64) := by
+        (s.pc + if (s.readReg64 .x20).toNat ≤ (s.readReg64 .x22).toNat then 84#64 else 8#64) := by
   let flags := (AddWithCarry64 (s.readReg64 .x22) (~~~s.readReg64 .x20) true).2
   have carry : flags.c = decide ((s.readReg64 .x20).toNat ≤ (s.readReg64 .x22).toNat) := carry64_sub_ge _ _
   let cmp : Instr := .addSubShift .W64 .SUBS .xzr .x22 .x20 .LSL 0
@@ -23,9 +23,9 @@ theorem test_effect (s : State) :
       (AddWithCarry64 (s.readReg64 .x22) (~~~shiftVal .W64 (s.readReg64 .x20) .LSL 0) true).2).advancePC = _
     rw [show shiftVal .W64 (s.readReg64 .x20) .LSL 0 = s.readReg64 .x20 by simp [shiftVal, shift64]]
     rfl
-  change execute (.bCond .CS 44) (execute cmp s) = _
+  change execute (.bCond .CS 80) (execute cmp s) = _
   rw [compare]
-  change (if flags.c then (s.setPState flags).setPC (s.pc + 4#64 + 44#64) else
+  change (if flags.c then (s.setPState flags).setPC (s.pc + 4#64 + 80#64) else
     (s.setPState flags).setPC (s.pc + 4#64 + 4#64)) = _
   rw [carry]
   by_cases done : (s.readReg64 .x20).toNat ≤ (s.readReg64 .x22).toNat <;>
@@ -36,9 +36,9 @@ def valueArguments (s : State) := runDecoded valueOperands s
 def powerArguments (s : State) := runDecoded powerOperands s
 
 structure Setup (s t : State) (out a b : Word) : Prop where
-  destination : t.readReg64 .x0 = out
-  left : t.readReg64 .x1 = a
-  right : t.readReg64 .x2 = b
+  left : t.readReg64 .x0 = out
+  right : t.readReg64 .x1 = a
+  destination : t.readReg64 .x2 = b
   pc : t.pc = s.pc + 12#64
   memory : t.mem = s.mem
   stack : t.sp = s.sp
@@ -47,7 +47,7 @@ structure Setup (s t : State) (out a b : Word) : Prop where
 private theorem value_arguments_effect (s : State) :
     let addr := s.readReg64 .x19 + (s.readReg64 .x22 <<< 5)
     valueArguments s =
-      (((s.writeReg64 .x0 addr).writeReg64 .x1 addr).writeReg64 .x2 s.sp).setPC (s.pc + 12#64) := by
+      (((s.writeReg64 .x0 addr).writeReg64 .x1 s.sp).writeReg64 .x2 (s.sp + 32#64)).setPC (s.pc + 12#64) := by
   simp (config := {decide := true}) [valueArguments, valueOperands, move, runDecoded, execInstWithSvc,
     execAddSubShift, execAddSubImm, execLogicalShift, evalAddSub, evalLogical, shiftVal, shift64,
     addWithCarry64_add, State.readReg, State.writeReg, State.readReg64, State.writeReg64, State.setPC,
@@ -56,7 +56,7 @@ private theorem value_arguments_effect (s : State) :
 
 private theorem power_arguments_effect (s : State) :
     powerArguments s =
-      (((s.writeReg64 .x0 s.sp).writeReg64 .x1 s.sp).writeReg64 .x2 (s.readReg64 .x21)).setPC (s.pc + 12#64) := by
+      (((s.writeReg64 .x0 s.sp).writeReg64 .x1 (s.readReg64 .x21)).writeReg64 .x2 (s.sp + 32#64)).setPC (s.pc + 12#64) := by
   simp (config := {decide := true}) [powerArguments, powerOperands, runDecoded, execInstWithSvc,
     execAddSubImm, evalAddSub, addWithCarry64_add, State.readReg, State.writeReg, State.readReg64,
     State.writeReg64, State.setPC, State.advancePC, RegFile.read, RegFile.write, Reg.x0, Reg.x1,
@@ -69,13 +69,13 @@ private theorem setup_of_writes (s : State) (out a b : Word) :
 
 theorem value_arguments (s : State) :
     let addr := s.readReg64 .x19 + (s.readReg64 .x22 <<< 5)
-    Setup s (valueArguments s) addr addr s.sp := by
+    Setup s (valueArguments s) addr s.sp (s.sp + 32#64) := by
   dsimp only
   rw [value_arguments_effect]
   exact setup_of_writes _ _ _ _
 
 theorem power_arguments (s : State) :
-    Setup s (powerArguments s) s.sp s.sp (s.readReg64 .x21) := by
+    Setup s (powerArguments s) s.sp (s.readReg64 .x21) (s.sp + 32#64) := by
   rw [power_arguments_effect]
   exact setup_of_writes _ _ _ _
 
@@ -86,7 +86,7 @@ theorem index_shift (i : Nat) : BitVec.ofNat 64 i <<< 5 = BitVec.ofNat 64 (32 * 
 def advanced (s : State) := runDecoded nextIndex s
 
 theorem advance_effect (s : State) :
-    advanced s = (s.writeReg64 .x22 (s.readReg64 .x22 + 1#64)).setPC (s.pc - 40#64) := by
+    advanced s = (s.writeReg64 .x22 (s.readReg64 .x22 + 1#64)).setPC (s.pc - 76#64) := by
   simp (config := {decide := true}) [advanced, nextIndex, runDecoded, execInstWithSvc,
     execAddSubImm, evalAddSub, addWithCarry64_add, State.readReg64, State.readReg,
     State.writeReg64, State.writeReg, State.advancePC, State.setPC, RegFile.read, RegFile.write,

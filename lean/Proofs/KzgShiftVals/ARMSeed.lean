@@ -16,16 +16,14 @@ open Crypto.ARM64.Imported (caller_outside_delta caller_region_contains_offset)
 def seeded (s : State) : State := runDecoded seedPower s
 
 private def cursors (s : State) (source : Word) : State :=
-  ((s.writeReg64 .x11 source).writeReg64 .x12 s.sp).setPC (s.pc + 12#64)
+  ((s.writeReg64 .x11 source).writeReg64 .x12 s.sp).setPC (s.pc + 8#64)
 
 private theorem setup_cursors (s : State) (source : Word)
-    (address : s.pc + BitVec.ofNat 64 (arm64OneOffset - 40 - 0x2c) + 40#64 = source) :
-    runDecoded (seedPower.take 3) s = cursors s source := by
+    (address : s.pc + BitVec.ofNat 64 (arm64OneOffset - 0x2c) = source) :
+    runDecoded (seedPower.take 2) s = cursors s source := by
   simp [seedPower, cursors, runDecoded, execInstWithSvc, execAddSubImm, evalAddSub, addWithCarry64_add,
     State.readReg, State.writeReg, State.readReg64, State.writeReg64, State.setPC, State.advancePC,
     RegFile.read, RegFile.write, Reg.x11, Reg.x12, address, BitVec.add_assoc]
-  funext r
-  split <;> simp_all
 
 private def loadedPair (s : State) (off : Word) : State :=
   ((s.writeReg64 .x9 (s.mem.read64 (s.readReg64 .x11 + off))).writeReg64 .x10
@@ -81,15 +79,14 @@ structure SeedGrants (s : State) (source : Word) : Prop where
 def seedTrace (pc stack source : Word) : List InstructionObservation :=
   [⟨pc, pc + 4#64, stack, stack, []⟩,
    ⟨pc + 4#64, pc + 8#64, stack, stack, []⟩,
-   ⟨pc + 8#64, pc + 12#64, stack, stack, []⟩,
-   ⟨pc + 12#64, pc + 16#64, stack, stack, [⟨false, source, 8⟩, ⟨false, source + 8#64, 8⟩]⟩,
-   ⟨pc + 16#64, pc + 20#64, stack, stack, [⟨true, stack, 8⟩, ⟨true, stack + 8#64, 8⟩]⟩,
-   ⟨pc + 20#64, pc + 24#64, stack, stack, [⟨false, source + 16#64, 8⟩, ⟨false, source + 24#64, 8⟩]⟩,
-   ⟨pc + 24#64, pc + 28#64, stack, stack, [⟨true, stack + 16#64, 8⟩, ⟨true, stack + 24#64, 8⟩]⟩,
-   ⟨pc + 28#64, pc + 32#64, stack, stack, []⟩]
+   ⟨pc + 8#64, pc + 12#64, stack, stack, [⟨false, source, 8⟩, ⟨false, source + 8#64, 8⟩]⟩,
+   ⟨pc + 12#64, pc + 16#64, stack, stack, [⟨true, stack, 8⟩, ⟨true, stack + 8#64, 8⟩]⟩,
+   ⟨pc + 16#64, pc + 20#64, stack, stack, [⟨false, source + 16#64, 8⟩, ⟨false, source + 24#64, 8⟩]⟩,
+   ⟨pc + 20#64, pc + 24#64, stack, stack, [⟨true, stack + 16#64, 8⟩, ⟨true, stack + 24#64, 8⟩]⟩,
+   ⟨pc + 24#64, pc + 28#64, stack, stack, []⟩]
 
 private theorem seed_exec (s : State) (source : Word) (grants : SeedGrants s source)
-    (address : s.pc + BitVec.ofNat 64 (arm64OneOffset - 40 - 0x2c) + 40#64 = source) :
+    (address : s.pc + BitVec.ofNat 64 (arm64OneOffset - 0x2c) = source) :
     seeded s = seedState s source ∧ decodedEvents seedPower s = seedTrace s.pc s.sp source := by
   let a := cursors s source
   let l := loadedPair a 0
@@ -120,7 +117,7 @@ private theorem seed_exec (s : State) (source : Word) (grants : SeedGrants s sou
   have secondStore := store_pair l' 16
     (by rw [dst']; exact (canWrite_write64 _ _ _ _ _).trans ((canWrite_write64 _ _ _ _ _).trans (grants.write 2)))
     (by rw [dst']; exact (canWrite_write64 _ _ _ _ _).trans ((canWrite_write64 _ _ _ _ _).trans (by simpa only [BitVec.add_assoc] using writeThree)))
-  have split : seedPower = seedPower.take 3 ++ seedPower.drop 3 := (List.take_append_drop _ _).symm
+  have split : seedPower = seedPower.take 2 ++ seedPower.drop 2 := (List.take_append_drop _ _).symm
   constructor
   · unfold seeded
     conv_lhs => rw [split, run_append, setup_cursors s source address]
@@ -130,21 +127,21 @@ private theorem seed_exec (s : State) (source : Word) (grants : SeedGrants s sou
     rw [firstLoad, firstStore, secondLoad, secondStore]
     rfl
   · rw [split, decodedEvents_append, setup_cursors s source address]
-    have front : decodedEvents (seedPower.take 3) s = (seedTrace s.pc s.sp source).take 3 := by
+    have front : decodedEvents (seedPower.take 2) s = (seedTrace s.pc s.sp source).take 2 := by
       simp [seedPower, seedTrace, decodedEvents, instructionObservation, dataAccesses,
         execInstWithSvc, execAddSubImm, evalAddSub, State.readReg, State.writeReg,
         State.readReg64, State.writeReg64, State.setPC, State.advancePC, BitVec.add_assoc]
     rw [front]
-    change (seedTrace s.pc s.sp source).take 3 ++ decodedEvents
+    change (seedTrace s.pc s.sp source).take 2 ++ decodedEvents
       [.ldp .W64 false .x9 .x10 (.Offset .x11 0), .stp .W64 .x9 .x10 (.Offset .x12 0),
        .ldp .W64 false .x9 .x10 (.Offset .x11 16), .stp .W64 .x9 .x10 (.Offset .x12 16),
        .moveWide .W64 .MOVZ .x22 0 0] a = _
     simp only [execute] at firstLoad firstStore secondLoad secondStore
-    have aPC : a.pc = s.pc + 12#64 := rfl
-    have lPC : l.pc = s.pc + 16#64 := by change (s.pc + 12#64) + 4#64 = _; rw [BitVec.add_assoc]; rfl
-    have bPC : b.pc = s.pc + 20#64 := by change l.pc + 4#64 = _; rw [lPC, BitVec.add_assoc]; rfl
-    have l'PC : l'.pc = s.pc + 24#64 := by change b.pc + 4#64 = _; rw [bPC, BitVec.add_assoc]; rfl
-    have b'PC : b'.pc = s.pc + 28#64 := by change l'.pc + 4#64 = _; rw [l'PC, BitVec.add_assoc]; rfl
+    have aPC : a.pc = s.pc + 8#64 := rfl
+    have lPC : l.pc = s.pc + 12#64 := by change (s.pc + 8#64) + 4#64 = _; rw [BitVec.add_assoc]; rfl
+    have bPC : b.pc = s.pc + 16#64 := by change l.pc + 4#64 = _; rw [lPC, BitVec.add_assoc]; rfl
+    have l'PC : l'.pc = s.pc + 20#64 := by change b.pc + 4#64 = _; rw [bPC, BitVec.add_assoc]; rfl
+    have b'PC : b'.pc = s.pc + 24#64 := by change l'.pc + 4#64 = _; rw [l'PC, BitVec.add_assoc]; rfl
     have sa : a.sp = s.sp := rfl
     have sl : l.sp = s.sp := rfl
     have sb : b.sp = s.sp := rfl
@@ -156,12 +153,12 @@ private theorem seed_exec (s : State) (source : Word) (grants : SeedGrants s sou
     simp [seedTrace, aPC, lPC, bPC, l'PC, b'PC, sa, sl, sb, sl', sb', original, src, dst, dst',
       AddrMode.baseReg, evalAddrMode, BitVec.add_assoc, execInstWithSvc, State.writeReg,
       State.writeReg64, State.advancePC]
-    have last : b'.pc + 4#64 = s.pc + 32#64 := by rw [b'PC, BitVec.add_assoc]; rfl
+    have last : b'.pc + 4#64 = s.pc + 28#64 := by rw [b'PC, BitVec.add_assoc]; rfl
     exact ⟨⟨lPC, sl⟩, ⟨lPC, bPC, sl, sb, dst⟩, ⟨bPC, l'PC, sb, sl', src⟩,
       ⟨l'PC, b'PC, sl', sb', dst'⟩, ⟨b'PC, last, sb'⟩⟩
 
 theorem seed_events (s : State) (source : Word) (grants : SeedGrants s source)
-    (address : s.pc + BitVec.ofNat 64 (arm64OneOffset - 40 - 0x2c) + 40#64 = source) :
+    (address : s.pc + BitVec.ofNat 64 (arm64OneOffset - 0x2c) = source) :
     decodedEvents seedPower s = seedTrace s.pc s.sp source :=
   (seed_exec s source grants address).2
 
@@ -194,7 +191,7 @@ private theorem seed_memory (s : State) (source : Word)
   simp [before, writeLimbs, writeWords, wordAt, readLimbs, BitVec.add_assoc]
 
 structure Seeded (s t : State) (source : Word) : Prop where
-  pc : t.pc = s.pc + 32#64
+  pc : t.pc = s.pc + 28#64
   stack : t.sp = s.sp
   live : t.status = s.status
   index : t.readReg64 .x22 = 0#64
@@ -204,7 +201,7 @@ structure Seeded (s t : State) (source : Word) : Prop where
   memory : t.mem = writeLimbs s.mem s.sp (readLimbs s.mem source)
 
 theorem seed_fields (s : State) (source : Word) (grants : SeedGrants s source)
-    (address : s.pc + BitVec.ofNat 64 (arm64OneOffset - 40 - 0x2c) + 40#64 = source)
+    (address : s.pc + BitVec.ofNat 64 (arm64OneOffset - 0x2c) = source)
     (validSource : (⟨source, 32⟩ : Region).Valid) (validStack : (⟨s.sp, 32⟩ : Region).Valid)
     (separate : (⟨s.sp, 32⟩ : Region).Disjoint ⟨source, 32⟩) : Seeded s (seeded s) source := by
   rw [(seed_exec s source grants address).1]

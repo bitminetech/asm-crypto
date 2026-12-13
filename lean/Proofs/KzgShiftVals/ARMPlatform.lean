@@ -58,19 +58,19 @@ private theorem fetch_extent (program : Program) (pc : Word) (op : Instr)
 private theorem image_fetch (bytes : List (Array UInt8)) (base pc : Word) :
     (routineImage bytes base).fetch pc = decodeAt (routineImage bytes) (pc - base).toNat := rfl
 
-theorem wrapper_size : (image 0#64).code.length = 156 := by decide +kernel
+theorem wrapper_size : (image 0#64).code.length = 192 := by decide +kernel
 
 set_option maxRecDepth 20000 in
-theorem product_size : (Crypto.Kzg.FrMul.ARM64.program 0#64).code.length = 872 := by decide +kernel
+theorem product_size : (Crypto.Kzg.FrMul.ARM64.program 0#64).code.length = 876 := by decide +kernel
 
 set_option maxRecDepth 20000 in
 set_option maxHeartbeats 6000000 in
-private theorem wrapper_frames : ∀ i : Fin 39,
+private theorem wrapper_frames : ∀ i : Fin 48,
     ((decodeAt image (4 * i.val)).map keepsPlatform).getD true = true := by decide +kernel
 
 set_option maxRecDepth 20000 in
 set_option maxHeartbeats 10000000 in
-private theorem callee_frames : ∀ i : Fin 218,
+private theorem callee_frames : ∀ i : Fin 219,
     ((decodeAt Crypto.Kzg.FrMul.ARM64.program (4 * i.val)).map keepsPlatform).getD true = true := by decide +kernel
 
 private theorem fetched_checked (bytes : List (Array UInt8)) (base pc : Word) (op : Instr) (count : Nat)
@@ -91,9 +91,9 @@ private theorem fetched_checked (bytes : List (Array UInt8)) (base pc : Word) (o
 private theorem fetched_at {base : Word} {pc : Word} {op : Instr} {routine : Image}
     (fetched : (imageAt base routine).fetch pc = some op) : keepsPlatform op = true := by
   cases routine with
-  | shift => exact fetched_checked arm64Instructions base pc op 39 wrapper_size wrapper_frames fetched
+  | shift => exact fetched_checked arm64Instructions base pc op 48 wrapper_size wrapper_frames fetched
   | multiply =>
-    exact fetched_checked Crypto.Kzg.FrMul.arm64Instructions (multiplyBase base) pc op 218
+    exact fetched_checked Crypto.Kzg.FrMul.arm64Instructions (multiplyBase base) pc op 219
       product_size callee_frames fetched
 
 theorem path_platform {base : Word} {s t : State} {events : List InstructionObservation}

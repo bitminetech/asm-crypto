@@ -1,6 +1,6 @@
 import Proofs.KzgShiftVals.X86Child
 import Proofs.KzgShiftVals.X86ArgumentPath
-import Proofs.KzgFrInverse.X86ProductRun
+import Proofs.KzgFrInverse.X86ProductTrace
 
 set_option autoImplicit false
 
@@ -18,7 +18,7 @@ open EthLib.Cryptography.Bls (Fr)
 
 def Site.start : Site → Nat
   | .value => 0x48
-  | .power => 0x5e
+  | .power => 0x7f
 
 def Site.args : Site → Cpu → Cpu
   | .value => valueArguments
@@ -35,11 +35,11 @@ def Site.right (site : Site) (s : Cpu) : Val :=
   | .power => s.regs.get .r12
 
 theorem Site.arguments (site : Site) (s : Cpu) (live : s.ms = none) :
-    ∃ width, Arguments s (site.args s) (site.dest s) (site.dest s) (site.right s) width ∧
+    ∃ width, Arguments s (site.args s) (s.regs.get .rsp + 32#64) (site.dest s) (site.right s) width ∧
       site.start + width = site.offset := by
   cases site
-  · exact ⟨17, value_fields s live, rfl⟩
-  · exact ⟨12, power_fields s live, rfl⟩
+  · exact ⟨19, value_fields s live, rfl⟩
+  · exact ⟨13, power_fields s live, rfl⟩
 
 def Site.argEvents : Site → Cpu → List Event
   | .value => valueEvents
@@ -88,7 +88,7 @@ theorem Site.call_path (site : Site) {base : Val} (c : Invocation base) {s : Cpu
   have g : DataPermitted c.authority ⟨true, (site.args s).regs.get .rsp - 8#64, 8⟩ := by
     rw [ready.stack, sp]
     have p : (powerArea c.cpu).base - 8#64 = (stackArea c.cpu).base + BitVec.ofNat 64 40 := by
-      change c.cpu.regs.get .rsp - 88#64 - 8#64 = c.cpu.regs.get .rsp - 136#64 + 40#64
+      change c.cpu.regs.get .rsp - 120#64 - 8#64 = c.cpu.regs.get .rsp - 168#64 + 40#64
       rw [BitVec.sub_sub, BitVec.sub_eq_add_neg, BitVec.sub_eq_add_neg, BitVec.add_assoc]
       rfl
     rw [p]

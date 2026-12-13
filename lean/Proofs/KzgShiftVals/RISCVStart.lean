@@ -40,8 +40,7 @@ theorem locate_keeps (s : CPU) (r : Reg)
     (located s).reg r = s.reg r := by
   apply execute_keeps
   simp only [locateOne, move, scalar, List.mem_cons, List.not_mem_nil, or_false]
-  rintro op (rfl | rfl | rfl | rfl | rfl)
-  · exact fun eq => kept.1 (Option.some.inj eq).symm
+  rintro op (rfl | rfl | rfl | rfl)
   · exact fun eq => kept.1 (Option.some.inj eq).symm
   · exact fun eq => kept.1 (Option.some.inj eq).symm
   · exact fun eq => kept.2.1 (Option.some.inj eq).symm
@@ -91,16 +90,16 @@ def startTrace (s : CPU) : List (List Access) :=
 set_option maxRecDepth 20000 in
 set_option maxHeartbeats 6000000 in
 theorem starting_loop {base : Addr} (c : Invocation base) :
-    (startTrace c.cpu).length = 47 ∧
+    (startTrace c.cpu).length = 46 ∧
       Path base c.cpu (startTrace c.cpu) (indexZero (seeded (located (entered c.cpu)))) ∧
       LoopAt c (indexZero (seeded (located (entered c.cpu)))) 0 := by
   let enteredState := entered c.cpu
   let here := located enteredState
   let after := seeded here
   have before := enter_fields c.cpu
-  have beforePC : enteredState.pc = base + 34#64 := before.pc.trans (by rw [c.pc])
+  have beforePC : enteredState.pc = base + 36#64 := before.pc.trans (by rw [c.pc])
   have found := locate_fields beforePC
-  have startPC : here.pc = base + BitVec.ofNat 64 0x32 := by
+  have startPC : here.pc = base + BitVec.ofNat 64 0x30 := by
     rw [show here.pc = _ from found.pc, beforePC, BitVec.add_assoc]
     rfl
   have source : here.reg 29#5 = (oneArea base).base := found.source
@@ -124,7 +123,7 @@ theorem starting_loop {base : Addr} (c : Invocation base) :
   obtain ⟨body, copy⟩ := seed_replay 4 here found.count (by decide) startPC mid.2 mid.1 access
   have copyNative : Path base here body after := Path.single .shift copy
   have afterImage := copyNative.keeps_code mid.1 mid.2
-  have afterPC : after.pc = base + BitVec.ofNat 64 0x44 := by
+  have afterPC : after.pc = base + BitVec.ofNat 64 0x42 := by
     have stage := (copy_iterations 4 here (by decide) found.count).pc
     rw [if_neg (by decide : (4 : Nat) ≠ 0), startPC, BitVec.add_assoc] at stage
     exact stage
@@ -168,8 +167,18 @@ theorem starting_loop {base : Addr} (c : Invocation base) :
   refine ⟨?_, traceExact ▸ chain, ?_⟩
   · rw [← traceExact, List.length_append, List.length_append, replay.event_count, copy.event_count, start.event_count]
     decide
+  have countLoaded : enteredState.reg 18#5 = BitVec.ofNat 64 c.n := by
+    refine before.count.trans (Eq.trans ?_ c.count)
+    change enteredState.mem.read64 (countArea c.cpu).base = c.cpu.mem.read64 (countArea c.cpu).base
+    apply Crypto.HMACSHA256.ARM64.read64_eq_of_cells
+    intro offset
+    have here := Crypto.ARM64.Imported.caller_region_contains_offset
+      (countArea c.cpu) c.countValid offset.val offset.isLt
+    apply old.untouched
+    intro changed
+    exact c.separated _ (.inr (.inr (.inr (.inr here)))) (.inl (saved_member c _ changed))
   refine ⟨?_, (keep 2 (by decide)).trans before.stack, (keep 9 (by decide)).trans before.values,
-    (keep 18 (by decide)).trans (before.count.trans c.count), (keep 19 (by decide)).trans before.factor,
+    (keep 18 (by decide)).trans countLoaded, (keep 19 (by decide)).trans before.factor,
     index_reg after, Nat.zero_le _, ?_, fun _ h => (Nat.not_lt_zero _ h).elim, ?_, ambient, ?_,
     fun i => (execAt i).2, fun i => (execAt i).1⟩
   · exact (index_pc after).trans (by rw [afterPC, BitVec.add_assoc]; rfl)

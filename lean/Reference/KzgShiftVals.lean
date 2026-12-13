@@ -16,4 +16,11 @@ def reference (values : Array ScalarBytes) (factor : ScalarBytes) : Array Scalar
 def referenceResidues (values : Array Nat) (factor : Nat) : Array Nat :=
   (shiftVals (values.map FrInverse.decodeValue) (FrInverse.decodeValue factor)).map FrInverse.encodeValue
 
+theorem reference_from_residues (values : Array ScalarBytes) (factor : ScalarBytes) :
+    reference values factor =
+      (referenceResidues (values.map EthLib.Base.ByteOrder.ofLE)
+        (EthLib.Base.ByteOrder.ofLE factor)).map (EthLib.Base.ByteOrder.toLE 32) := by
+  rw [reference, referenceResidues, Array.map_map, Array.map_map]
+  rfl
+
 end Crypto.Kzg.ShiftVals

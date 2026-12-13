@@ -37,6 +37,7 @@ private theorem change_final {m p q : Arm64.Memory} {writable : Addr → Prop}
   rw [after]
   exact h
 
+attribute [local irreducible] Site.result Site.child Crypto.Poly1305.RISCV64.execute
 set_option maxRecDepth 16000 in
 set_option maxHeartbeats 3000000 in
 theorem next_iteration {base : Addr} {c : Invocation base} {s : CPU} {i : Nat}
@@ -58,32 +59,34 @@ theorem next_iteration {base : Addr} {c : Invocation base} {s : CPU} {i : Nat}
     rw [test_effect, reg_advance]
   have kept (r : Reg) (member : r ∈ ([2#5, 9#5, 18#5, 19#5] : List Reg)) :
       out.reg r = s.reg r := by
-    have h : r ≠ 20#5 := by intro eq; subst r; exact (by decide : (20#5 : Reg) ∉ _) member
+    have h : r ≠ 20#5 := by
+      intro eq
+      subst r
+      exact (by decide : (20#5 : Reg) ∉ [2#5, 9#5, 18#5, 19#5]) member
     have m : r ∈ ([2#5, 9#5, 18#5, 19#5, 20#5] : List Reg) := by
-      simpa only [List.mem_cons, List.not_mem_nil, or_false] using
-        (show r = 2#5 ∨ r = 9#5 ∨ r = 18#5 ∨ r = 19#5 ∨ r = 20#5 by
-          simp only [List.mem_cons, List.not_mem_nil, or_false] at member
-          rcases member with h | h | h | h
-          · exact Or.inl h
-          · exact Or.inr (Or.inl h)
-          · exact Or.inr (Or.inr (Or.inl h))
-          · exact Or.inr (Or.inr (Or.inr (Or.inl h))))
+      simp only [List.mem_cons, List.not_mem_nil, or_false] at member ⊢
+      rcases member with p | p | p | p
+      · exact .inl p
+      · exact .inr (.inl p)
+      · exact .inr (.inr (.inl p))
+      · exact .inr (.inr (.inr (.inl p)))
     exact (advance_keep u r h).trans (reg r m)
-  have first : MemoryChange s.mem t.mem (fun p => (childArea c.cpu).Contains p ∨ (scalarArea c i).Contains p) := by
+  have first : MemoryChange s.mem t.mem (fun p => ((childArea c.cpu).Contains p ∨ (temporaryArea c.cpu).Contains p) ∨ (scalarArea c i).Contains p) := by
     have h := value.memory
     rw [branch_memory, show (⟨Site.value.destination (tested s), 32⟩ : Region) = scalarArea c i
       from congrArg (fun p => (⟨p, 32⟩ : Region)) destValue] at h
     exact h
-  have second : MemoryChange t.mem out.mem (fun p => (childArea c.cpu).Contains p ∨ (localPower c.cpu).Contains p) := by
+  have second : MemoryChange t.mem out.mem (fun p => ((childArea c.cpu).Contains p ∨ (temporaryArea c.cpu).Contains p) ∨ (localPower c.cpu).Contains p) := by
     have h := power.memory
     rw [show (⟨Site.power.destination t, 32⟩ : Region) = localPower c.cpu
       from congrArg (fun p => (⟨p, 32⟩ : Region)) destPower] at h
     exact change_final h (advance_memory u)
   have combined := state.memory.trans ((first.weaken (fun p h => h.elim
-      (fun hp => Or.inl (child_member c p hp)) (fun hp => Or.inr (scalar_inside c fits p hp)))).trans
-    (second.weaken (fun p h => Or.inl (h.elim (child_member c p) (power_inside c p)))))
+      (fun hp => Or.inl (hp.elim (child_member c p) (temporary_inside c p))) (fun hp => Or.inr (scalar_inside c fits p hp)))).trans
+    (second.weaken (fun p h => Or.inl (h.elim (fun h => h.elim (child_member c p) (temporary_inside c p)) (power_inside c p)))))
   have separateValue {j : Nat} (defined : j < c.n) (p : Addr) (inside : (scalarArea c j).Contains p) :
-      ¬(childArea c.cpu).Contains p := fun h => c.stackValues p ⟨child_member c p h, scalar_inside c defined p inside⟩
+      ¬((childArea c.cpu).Contains p ∨ (temporaryArea c.cpu).Contains p) :=
+    fun h => c.stackValues p ⟨h.elim (child_member c p) (temporary_inside c p), scalar_inside c defined p inside⟩
   have afterSecond {j : Nat} (defined : j < c.n) :
       readLimbs out.mem (scalarArea c j).base = readLimbs t.mem (scalarArea c j).base :=
     second.read_scalar (scalar_valid c defined) (by decide : 32 ≤ 32) (fun p inside h => h.elim
@@ -101,7 +104,7 @@ theorem next_iteration {base : Addr} {c : Invocation base} {s : CPU} {i : Nat}
     ?_, ?_, combined, ?_, fun j => (finalCode j).2, fun j => (finalCode j).1⟩⟩
   · change (advanced u).pc = _
     rw [advance_effect]
-    change u.pc - 28#64 = _
+    change u.pc - 86#64 = _
     rw [show u.pc = _ from power.pc, BitVec.sub_eq_add_neg, BitVec.add_assoc]
     rfl
   · change (advanced u).reg 20#5 = _
@@ -122,9 +125,16 @@ theorem next_iteration {base : Addr} {c : Invocation base} {s : CPU} {i : Nat}
     exact state.valuesLeft j (by omega) bound
   · intro p whereSaved
     have a : ¬(childArea c.cpu).Contains p := fun h => saved_child_separate c p ⟨h, whereSaved⟩
+    have temporary : ¬(temporaryArea c.cpu).Contains p := fun h => saved_temporary_separate c p ⟨h, whereSaved⟩
     have b : ¬(localPower c.cpu).Contains p := fun h => saved_power_separate c p ⟨h, whereSaved⟩
     have d : ¬(scalarArea c i).Contains p := fun h => saved_values_separate c fits p ⟨whereSaved, h⟩
-    exact (second.untouched p (fun h => h.elim a b)).trans
-      ((first.untouched p (fun h => h.elim a d)).trans (state.stackSaved p whereSaved))
+    change out.mem.cells p = (entered c.cpu).mem.cells p
+    have untouchedSlots : ¬((childArea c.cpu).Contains p ∨ (temporaryArea c.cpu).Contains p) :=
+      fun h => h.elim a temporary
+    have afterPower : out.mem.cells p = t.mem.cells p :=
+      second.untouched p (fun h => h.elim untouchedSlots b)
+    have afterValue : t.mem.cells p = s.mem.cells p :=
+      first.untouched p (fun h => h.elim untouchedSlots d)
+    exact afterPower.trans (afterValue.trans (state.stackSaved p whereSaved))
 
 end Crypto.Kzg.ShiftVals.RISCV64

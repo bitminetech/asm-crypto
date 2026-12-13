@@ -4262,16 +4262,24 @@ LOCAL_FUNCTION crypto_kzg_fft
 9:  LEAVE   (KF_SIZE + 16)
 END_FUNCTION crypto_kzg_fft
 
-/* crypto_kzg_shift_vals(vals, n, factor): vals[i] times factor^i, in place (shiftVals); n in a1. */
+/* crypto_kzg_shift_vals(vals, count, factor): vals[i] *= factor^i. Count points to an aligned LE64. */
 .set SH_S, 0
 .set SH_TMP, 32
 .set SH_SIZE, 64
 LOCAL_FUNCTION crypto_kzg_shift_vals
     ENTER   SH_SIZE
     mv      s1, a0
-    mv      s2, a1
+    ld      s2, 0(a1)
     mv      s3, a2
-    SET_FR_ONE sp, SH_S
+    lla     t4, 940f + KZG_FR_RECORD_ONE
+    ADDR    t5, sp, SH_S
+    li      t2, 4
+2:  ld      t3, 0(t4)
+    sd      t3, 0(t5)
+    addi    t4, t4, 8
+    addi    t5, t5, 8
+    addi    t2, t2, -1
+    bnez    t2, 2b
     li      s4, 0
 1:  bgeu    s4, s2, 9f
     slli    a0, s4, 5
@@ -4286,7 +4294,8 @@ LOCAL_FUNCTION crypto_kzg_shift_vals
     COPY    sp, SH_S, sp, SH_TMP, 32
     addi    s4, s4, 1
     j       1b
-9:  LEAVE   SH_SIZE
+9:  li      a0, 0
+    LEAVE   SH_SIZE
 END_FUNCTION crypto_kzg_shift_vals
 
 /*
@@ -4297,19 +4306,21 @@ END_FUNCTION crypto_kzg_shift_vals
 .set CF_F, 0
 .set CF_U64, 32
 .set CF_INV, 32
-.set CF_SIZE, 64
+.set CF_N, 64
+.set CF_SIZE, 80
 LOCAL_FUNCTION crypto_kzg_coset_fft
     ENTER   CF_SIZE
     mv      s1, a0
     mv      s2, a1
     mv      s3, a2
     mv      s4, a3
+    sd      s2, CF_N(sp)
     li      t0, 7
     sd      t0, CF_U64(sp)
     C2      crypto_kzg_fr_from_u64, sp, CF_U64, sp, CF_F
     bnez    s4, 1f
     mv      a0, s1
-    mv      a1, s2
+    addi    a1, sp, CF_N
     addi    a2, sp, CF_F
     call    crypto_kzg_shift_vals
     mv      a0, s1
@@ -4325,7 +4336,7 @@ LOCAL_FUNCTION crypto_kzg_coset_fft
     call    crypto_kzg_fft
     C2      crypto_kzg_fr_inverse, sp, CF_F, sp, CF_INV
     mv      a0, s1
-    mv      a1, s2
+    addi    a1, sp, CF_N
     addi    a2, sp, CF_INV
     call    crypto_kzg_shift_vals
     LEAVE   CF_SIZE
@@ -6047,7 +6058,8 @@ LOCAL_FUNCTION crypto_kzg_interpolate
     call    crypto_kzg_bit_reversal
     mv      a0, s4
     mv      a1, a0
-    lla     a0, .Lkzg_order_64
+    lla     s5, .Lkzg_order_64
+    mv      a0, s5
     call    crypto_kzg_roots_of_unity
     mv      a0, s1
     li      a1, 64
@@ -6056,7 +6068,7 @@ LOCAL_FUNCTION crypto_kzg_interpolate
     call    crypto_kzg_fft
     C2      crypto_kzg_fr_inverse, s2, 0, s4, IP_H
     mv      a0, s1
-    li      a1, 64
+    mv      a1, s5
     li      t0, IP_H
     add     a2, s4, t0
     call    crypto_kzg_shift_vals
@@ -6468,7 +6480,7 @@ END_FUNCTION crypto_kzg_verify_cell_kzg_proof_batch
     .quad 8192
 
     /* Keep the linked constant pool fixed after call relaxation. */
-    .org    0xc510
+    .org    0xc518
 
 /* ---------------------------------------------------------------- Constants */
 

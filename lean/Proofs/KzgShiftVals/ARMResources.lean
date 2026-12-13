@@ -16,7 +16,7 @@ open Crypto.P256.ModAdd.ARM64 (readLimbs)
 
 def savedArea (s : State) : Region := ⟨s.sp - 96#64, 96⟩
 
-theorem saved_slice (s : State) : regionSlice (frameArea s) 32 96 = savedArea s :=
+theorem saved_slice (s : State) : regionSlice (frameArea s) 64 96 = savedArea s :=
   stackRegion_slice _ _ _ _ (by decide)
 
 theorem local_slice (s : State) : regionSlice (frameArea s) 0 32 = localPower s := by
@@ -24,26 +24,26 @@ theorem local_slice (s : State) : regionSlice (frameArea s) 0 32 = localPower s 
 
 theorem saved_valid {base : Word} (c : Invocation base) : (savedArea c.cpu).Valid := by
   rw [← saved_slice]
-  exact regionSlice_valid _ _ _ c.frame_valid (by change 32 + 96 ≤ 128; decide)
+  exact regionSlice_valid _ _ _ c.frame_valid (by change 64 + 96 ≤ 160; decide)
 
 theorem local_valid {base : Word} (c : Invocation base) : (localPower c.cpu).Valid := by
   rw [← local_slice]
-  exact regionSlice_valid _ _ _ c.frame_valid (by change 0 + 32 ≤ 128; decide)
+  exact regionSlice_valid _ _ _ c.frame_valid (by change 0 + 32 ≤ 160; decide)
 
 theorem local_inside {base : Word} (c : Invocation base) (p : Word) (member : (localPower c.cpu).Contains p) :
     (frameArea c.cpu).Contains p := by
   rw [← local_slice] at member
-  exact regionSlice_inside _ _ _ c.frame_valid (by change 0 + 32 ≤ 128; decide) p member
+  exact regionSlice_inside _ _ _ c.frame_valid (by change 0 + 32 ≤ 160; decide) p member
 
 theorem saved_inside {base : Word} (c : Invocation base) (p : Word) (member : (savedArea c.cpu).Contains p) :
     (frameArea c.cpu).Contains p := by
   rw [← saved_slice] at member
-  exact regionSlice_inside _ _ _ c.frame_valid (by change 32 + 96 ≤ 128; decide) p member
+  exact regionSlice_inside _ _ _ c.frame_valid (by change 64 + 96 ≤ 160; decide) p member
 
 theorem locals_separate {base : Word} (c : Invocation base) :
     (localPower c.cpu).Disjoint (savedArea c.cpu) := by
   rw [← local_slice, ← saved_slice]
-  exact regionSlices_disjoint _ 0 32 32 96 c.frame_valid (by decide) (by change 32 + 96 ≤ 128; decide)
+  exact regionSlices_disjoint _ 0 32 64 96 c.frame_valid (by decide) (by change 64 + 96 ≤ 160; decide)
 
 theorem saved_memory {base : Word} (c : Invocation base) :
     MemoryChange c.cpu.mem (entered c.cpu).mem (savedArea c.cpu).Contains := by
@@ -77,8 +77,8 @@ theorem seed_grants {base : Word} (c : Invocation base) : SeedGrants (entered c.
 theorem seed_model {base : Word} (c : Invocation base) :
     Seeded (entered c.cpu) (seeded (entered c.cpu)) (literalArea base).base := by
   have fields := enter_fields c
-  have address : (entered c.cpu).pc + BitVec.ofNat 64 (arm64OneOffset - 40 - 0x2c) + 40#64 = (literalArea base).base := by
-    rw [fields.pc, c.pc, BitVec.add_assoc, BitVec.add_assoc]
+  have address : (entered c.cpu).pc + BitVec.ofNat 64 (arm64OneOffset - 0x2c) = (literalArea base).base := by
+    rw [fields.pc, c.pc, BitVec.add_assoc]
     rfl
   have stack : (⟨(entered c.cpu).sp, 32⟩ : Region) = localPower c.cpu := by
     rw [fields.stack]
@@ -98,7 +98,7 @@ theorem seed_value {base : Word} (c : Invocation base) :
   exact source.trans c.literalOne
 
 theorem seed_linked {base : Word} (c : Invocation base) :
-    ∃ trace, trace.length = 19 ∧ LinkedExecution (imageAt base) c.cpu trace (seeded (entered c.cpu)) := by
+    ∃ trace, trace.length = 18 ∧ LinkedExecution (imageAt base) c.cpu trace (seeded (entered c.cpu)) := by
   obtain ⟨head, headSize, before⟩ := enter_linked c
   have fields := enter_fields c
   have seed := seed_model c

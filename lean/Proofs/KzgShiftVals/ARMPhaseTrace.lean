@@ -42,7 +42,7 @@ private theorem phase_setup_events (ret : Word) {s t : State} (pc : s.pc = t.pc)
     decodedEvents (phaseSetup ret) s = decodedEvents (phaseSetup ret) t := by
   apply linear_events pc stack
   intro op member u
-  by_cases value : ret = 100#64
+  by_cases value : ret = 116#64
   · simp only [phaseSetup, value, if_true, valueOperands, List.mem_cons, List.not_mem_nil, or_false] at member
     rcases member with eq | eq | eq <;> subst op <;> rfl
   · simp only [phaseSetup, value, if_false, powerOperands, List.mem_cons, List.not_mem_nil, or_false] at member
@@ -63,45 +63,48 @@ private theorem public_call {s t : State} (offset : Nat) (shared : SameSetup s t
   · exact congrArg (· + 4#64) shared.1
 
 theorem phase_public {base : Word} {s t u v : State} {one other : List InstructionObservation}
-    {ret : Word} {outS outT : Region} {a b : Nat}
-    (beforeS : Phase (base := base) s u one ret outS a) (beforeT : Phase (base := base) t v other ret outT b)
+    {ret : Word} {outS outT scratchS scratchT : Region} {a b : Nat}
+    (beforeS : Phase (base := base) s u one ret outS scratchS a) (beforeT : Phase (base := base) t v other ret outT scratchT b)
     (pc : s.pc = t.pc) (stack : s.sp = t.sp)
+    (destination : outS.base = outT.base)
     (ready : SameSetup (runDecoded (phaseSetup ret) s) (runDecoded (phaseSetup ret) t)) :
     one = other := by
-  obtain ⟨left, ranLeft, traceLeft⟩ := beforeS.observations
-  obtain ⟨right, ranRight, traceRight⟩ := beforeT.observations
+  obtain ⟨left, midS, spS, pcS, copyS, ranLeft, _, _, traceLeft⟩ := beforeS.observations
+  obtain ⟨right, midT, spT, pcT, copyT, ranRight, _, _, traceRight⟩ := beforeT.observations
   have precise := public_call (phaseOffset ret) ready
   have child := Crypto.Kzg.FrMul.ARM64.public_trace ranLeft ranRight precise
   have call := call_observation_public (BitVec.ofInt 64 (arm64MultiplyDelta - phaseOffset ret))
     ready.1 ready.2.1
-  rw [traceLeft, traceRight, phase_setup_events ret pc stack, call, child]
+  rw [traceLeft, traceRight, phase_setup_events ret pc stack, call, child, copyS, copyT,
+    spS, spT, pcS, pcT, stack, destination]
 
 theorem value_public {base : Word} {s t u v : State} {one other : List InstructionObservation}
-    {outS outT : Region} {a b : Nat}
-    (beforeS : Phase (base := base) s u one 100#64 outS a) (beforeT : Phase (base := base) t v other 100#64 outT b)
+    {outS outT scratchS scratchT : Region} {a b : Nat}
+    (beforeS : Phase (base := base) s u one 116#64 outS scratchS a) (beforeT : Phase (base := base) t v other 116#64 outT scratchT b)
     (pc : s.pc = t.pc) (stack : s.sp = t.sp) (address : s.readReg64 .x19 = t.readReg64 .x19)
-    (index : s.readReg64 .x22 = t.readReg64 .x22) : one = other := by
-  apply phase_public beforeS beforeT pc stack
+    (index : s.readReg64 .x22 = t.readReg64 .x22) (destination : outS.base = outT.base) : one = other := by
+  apply phase_public beforeS beforeT pc stack destination
   change SameSetup (valueArguments s) (valueArguments t)
   have left := value_arguments s
   have right := value_arguments t
   have dest : s.readReg64 .x19 + (s.readReg64 .x22 <<< 5) = t.readReg64 .x19 + (t.readReg64 .x22 <<< 5) := by
     rw [address, index]
   exact ⟨left.pc.trans ((congrArg (· + 12#64) pc).trans right.pc.symm), left.stack.trans (stack.trans right.stack.symm),
-    left.destination.trans (dest.trans right.destination.symm), left.left.trans (dest.trans right.left.symm),
-    left.right.trans (stack.trans right.right.symm)⟩
+    left.left.trans (dest.trans right.left.symm), left.right.trans (stack.trans right.right.symm),
+    left.destination.trans ((congrArg (· + 32#64) stack).trans right.destination.symm)⟩
 
 theorem power_public {base : Word} {s t u v : State} {one other : List InstructionObservation}
-    {outS outT : Region} {a b : Nat}
-    (beforeS : Phase (base := base) s u one 116#64 outS a) (beforeT : Phase (base := base) t v other 116#64 outT b)
-    (pc : s.pc = t.pc) (stack : s.sp = t.sp) (factor : s.readReg64 .x21 = t.readReg64 .x21) :
+    {outS outT scratchS scratchT : Region} {a b : Nat}
+    (beforeS : Phase (base := base) s u one 148#64 outS scratchS a) (beforeT : Phase (base := base) t v other 148#64 outT scratchT b)
+    (pc : s.pc = t.pc) (stack : s.sp = t.sp) (factor : s.readReg64 .x21 = t.readReg64 .x21)
+    (destination : outS.base = outT.base) :
     one = other := by
-  apply phase_public beforeS beforeT pc stack
+  apply phase_public beforeS beforeT pc stack destination
   change SameSetup (powerArguments s) (powerArguments t)
   have left := power_arguments s
   have right := power_arguments t
   exact ⟨left.pc.trans ((congrArg (· + 12#64) pc).trans right.pc.symm), left.stack.trans (stack.trans right.stack.symm),
-    left.destination.trans (stack.trans right.destination.symm), left.left.trans (stack.trans right.left.symm),
-    left.right.trans (factor.trans right.right.symm)⟩
+    left.left.trans (stack.trans right.left.symm), left.right.trans (factor.trans right.right.symm),
+    left.destination.trans ((congrArg (· + 32#64) stack).trans right.destination.symm)⟩
 
 end Crypto.Kzg.ShiftVals.ARM64
