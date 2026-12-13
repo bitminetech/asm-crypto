@@ -4421,9 +4421,11 @@ def manifest(root, proof=HMAC):
             raise ValueError("G2 affine registration differs")
         reference = scope["reference"]
         if (reference["upstream_entry"], reference["upstream_file"], reference["ethlib_commit"]) != (
-                "EthLib.Cryptography.Bls.G2.toAffine", "EthLib/Cryptography/Bls/G1.lean",
+                "EthLib.Cryptography.Bls.G1.toAffine", "EthLib/Cryptography/Bls/G1.lean",
                 "784bccaf1632af158cbe8fd7c056137cfd6c47b8"):
             raise ValueError("G2 affine pinned EthLib reference differs")
+        if reference["specialization"] != "G2 = G1 (Fp2 F)":
+            raise ValueError("G2 affine pinned EthLib specialization differs")
         if scope["targets"]["linux-riscv64"]["compressed_return_fetch_suffix_hex"] != "0000":
             raise ValueError("G2 affine pinned Sail fetch suffix differs")
     if proof.name == "ed25519-sign":

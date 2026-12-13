@@ -11314,7 +11314,8 @@
     },
     "expected_statement": "tests/runner/lean/ExpectedBlsG2AffineStandard.lean",
     "reference": {
-      "upstream_entry": "EthLib.Cryptography.Bls.G2.toAffine",
+      "upstream_entry": "EthLib.Cryptography.Bls.G1.toAffine",
+      "specialization": "G2 = G1 (Fp2 F)",
       "upstream_file": "EthLib/Cryptography/Bls/G1.lean",
       "ethlib_commit": "784bccaf1632af158cbe8fd7c056137cfd6c47b8",
       "adapter": "lean/Reference/BlsG2Affine.lean"

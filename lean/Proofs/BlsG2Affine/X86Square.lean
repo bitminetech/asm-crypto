@@ -225,4 +225,3 @@ theorem square_execution {base : Val} (c : Invocation base) {s : Cpu} (ctx : Con
   simpa only [operandA, read_coefficients] using arithmetic
 
 end Crypto.BlsG2Affine.X86_64
-

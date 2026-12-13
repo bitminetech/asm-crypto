@@ -24,6 +24,8 @@ class BlsG2AffineRegistrationTests(unittest.TestCase):
         selected = (ROOT / scope["expected_statement"]).read_text()
         self.assertEqual(selected, expected_statement(BLS_G2_AFFINE))
         self.assertEqual(selected.count("bls_g2_affine.equal"), 4)
+        self.assertEqual(scope["reference"]["upstream_entry"], "EthLib.Cryptography.Bls.G1.toAffine")
+        self.assertEqual(scope["reference"]["specialization"], "G2 = G1 (Fp2 F)")
         self.assertEqual(scope["reference"]["ethlib_commit"], "784bccaf1632af158cbe8fd7c056137cfd6c47b8")
 
     def test_protected_and_independent_paths_require_fresh_replay(self):

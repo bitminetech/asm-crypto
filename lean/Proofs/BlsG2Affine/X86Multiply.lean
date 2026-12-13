@@ -228,4 +228,3 @@ theorem multiply_execution {base : Val} (c : Invocation base) {s : Cpu} (ctx : C
   simpa only [operandA, operandB, read_coefficients] using arithmetic
 
 end Crypto.BlsG2Affine.X86_64
-

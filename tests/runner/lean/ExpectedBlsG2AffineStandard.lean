@@ -6,7 +6,7 @@ set_option maxHeartbeats 6000000
 open Crypto.BlsG2Affine
 open Crypto.BlsG2Neg (Point)
 open Crypto.BlsFp6Mul (fromFp2 toFp2 reduced)
-open EthLib.Cryptography.Bls (G2)
+open EthLib.Cryptography.Bls (G1 G2)
 open Crypto.Kzg.FrPow.ARM64 (FramedSchedule modelStep modelEnvironment)
 
 example (p : Point) :
@@ -15,7 +15,7 @@ example (p : Point) :
         ⟨toFp2 (Crypto.BlsFp6MulV.representative p.x),
          toFp2 (Crypto.BlsFp6MulV.representative p.y),
          toFp2 (Crypto.BlsFp6MulV.representative p.z)⟩
-      (fromFp2 q.toAffine.1, fromFp2 q.toAffine.2) := rfl
+      (fromFp2 (G1.toAffine q).1, fromFp2 (G1.toAffine q).2) := rfl
 
 example (p : Point) (infinity : (decode p).z = 0) :
     reference p = ((0, 0), (0, 0)) :=
@@ -32,9 +32,13 @@ example : Crypto.Baseline.Stateless.Equal X86_64.Accelerated.bls_g2_affine.requi
 
 namespace Crypto.BlsG2Affine.ARM64.Ambient
 
+example {base} (c : Invocation base) : specification.stepBound c = 237465 := rfl
+
 example {base} (c : Invocation base) :
-    (inputArea c.cpu).bytes = 288 ∧ (outputArea c.cpu).bytes = 192 ∧ (frame c.cpu).bytes = 1552 :=
-  ⟨rfl, rfl, rfl⟩
+    (inputArea c.cpu).base = c.cpu.readReg64 .x0 ∧ (inputArea c.cpu).bytes = 288 ∧
+    (outputArea c.cpu).base = c.cpu.readReg64 .x1 ∧ (outputArea c.cpu).bytes = 192 ∧
+    (frame c.cpu).bytes = 1552 :=
+  ⟨rfl, rfl, rfl, rfl, rfl⟩
 
 example {base} (c : Invocation base) (env : Environment c)
     (trace : List Crypto.ARM64.Imported.InstructionObservation) (out : Arm64.State)
@@ -69,9 +73,13 @@ open Crypto.BlsG2Affine.RISCV64
 open Crypto.RISCV64 (CPU Access)
 open Crypto.RISCV64.SailPort
 
+example {base} (c : Caller base) : specification.stepBound c = 515099 := rfl
+
 example {base} (c : Caller base) :
-    (inputArea c.cpu).bytes = 288 ∧ (outputArea c.cpu).bytes = 192 ∧ (frame c.cpu).bytes = 1648 :=
-  ⟨rfl, rfl, rfl⟩
+    (inputArea c.cpu).base = c.cpu.reg 10#5 ∧ (inputArea c.cpu).bytes = 288 ∧
+    (outputArea c.cpu).base = c.cpu.reg 11#5 ∧ (outputArea c.cpu).bytes = 192 ∧
+    (frame c.cpu).bytes = 1648 :=
+  ⟨rfl, rfl, rfl, rfl, rfl⟩
 
 example {base} (c : Caller base) (i : Fin 2) :
     c.cpu.mem.read8 (c.cpu.pc + BitVec.ofNat 64
@@ -114,9 +122,10 @@ example {base} (c : Caller base) (p : X86.Val) :
   ⟨Iff.rfl, Iff.rfl, Iff.rfl⟩
 
 example {base} (c : Caller base) :
-    (inputArea c.cpu).bytes = 288 ∧ (outputArea c.cpu).bytes = 192 ∧
+    (inputArea c.cpu).base = c.cpu.regs.get .rdi ∧ (inputArea c.cpu).bytes = 288 ∧
+    (outputArea c.cpu).base = c.cpu.regs.get .rsi ∧ (outputArea c.cpu).bytes = 192 ∧
     (frame c.cpu).bytes + (incoming c.cpu).bytes = 1520 :=
-  ⟨rfl, rfl, rfl⟩
+  ⟨rfl, rfl, rfl, rfl, rfl⟩
 
 example {base} (c : Caller base) (env : c.Environment)
     (trace : List Crypto.X86_64.Event) (out : X86.Cpu) (run : specification.scheduled c env trace out) :

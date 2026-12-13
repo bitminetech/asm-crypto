@@ -143,4 +143,3 @@ theorem loop_count (j : Fin 12) :
   fin_cases j <;> decide +kernel
 
 end Crypto.BlsG2Affine.X86_64
-
