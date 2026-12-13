@@ -3768,14 +3768,14 @@ LOCAL_FUNCTION crypto_bls_fp6_mul
     LEAVE   0, M6_SIZE
 END_FUNCTION crypto_bls_fp6_mul
 
-/* crypto_bls_fp6_mul_v(result, a): a v = (xi a2, a0, a1) (Fp6.mulByV). result may be a. */
+/* crypto_bls_fp6_mul_v(a, result): a v = (xi a2, a0, a1) (Fp6.mulByV). The buffers are disjoint. */
 .set MV_T, 0
 .set MV_SIZE, 96
 LOCAL_FUNCTION crypto_bls_fp6_mul_v
     ENTER   0, MV_SIZE
-    mov     x19, x0
-    mov     x20, x1
-    F2NR    sp, MV_T, x20, 192
+    mov     x19, x1
+    mov     x20, x0
+    C2      crypto_bls_fp2_mul_nr, x20, 192, sp, MV_T
     COPY    x19, 192, x20, 96, 96
     COPY    x19, 96, x20, 0, 96
     COPY    x19, 0, sp, MV_T, 96
@@ -3846,8 +3846,8 @@ LOCAL_FUNCTION crypto_bls_fp12_mul
     F6MUL   sp, M12_SA, sp, M12_SA, sp, M12_SB
     F6SUB   sp, M12_SB, sp, M12_SA, sp, M12_T0
     F6SUB   sp, M12_SA, sp, M12_SB, sp, M12_T1
-    C2      crypto_bls_fp6_mul_v, sp, M12_T1, sp, M12_T1
-    F6ADD   x19, 0, sp, M12_T0, sp, M12_T1
+    C2      crypto_bls_fp6_mul_v, sp, M12_T1, sp, M12_SB
+    F6ADD   x19, 0, sp, M12_T0, sp, M12_SB
     COPY    x19, 288, sp, M12_SA, 288
     LEAVE   0, M12_SIZE
 END_FUNCTION crypto_bls_fp12_mul
@@ -3874,8 +3874,8 @@ LOCAL_FUNCTION crypto_bls_fp12_inverse
     mov     x19, x1
     mov     x20, x0
     F6MUL   x19, 0, x20, 0, x20, 0
-    F6MUL   sp, N12_U, x20, 288, x20, 288
-    C2      crypto_bls_fp6_mul_v, sp, N12_U, sp, N12_U
+    F6MUL   x19, 288, x20, 288, x20, 288
+    C2      crypto_bls_fp6_mul_v, x19, 288, sp, N12_U
     F6SUB   sp, N12_N, x19, 0, sp, N12_U
     C2      crypto_bls_fp6_inverse, sp, N12_N, sp, N12_U
     F6MUL   sp, N12_N, x20, 288, sp, N12_U
@@ -4034,11 +4034,11 @@ LOCAL_FUNCTION crypto_bls_fp12_square
     mov     x20, x1
     F6MUL   sp, SQ_T, x20, 0, x20, 288      /* t = a0 a1 */
     F6ADD   sp, SQ_A, x20, 0, x20, 288      /* (a0 + a1)(a0 + a1 v) */
-    C2      crypto_bls_fp6_mul_v, sp, SQ_B, x20, 288
+    C2      crypto_bls_fp6_mul_v, x20, 288, sp, SQ_B
     F6ADD   x19, 288, sp, SQ_B, x20, 0
     F6MUL   sp, SQ_B, sp, SQ_A, x19, 288
     F6SUB   sp, SQ_A, sp, SQ_B, sp, SQ_T
-    C2      crypto_bls_fp6_mul_v, sp, SQ_B, sp, SQ_T
+    C2      crypto_bls_fp6_mul_v, sp, SQ_T, sp, SQ_B
     F6SUB   x19, 0, sp, SQ_A, sp, SQ_B      /* c0 */
     F6ADD   x19, 288, sp, SQ_T, sp, SQ_T    /* c1 = 2 t */
     LEAVE   0, SQ_SIZE
@@ -4089,8 +4089,8 @@ LOCAL_FUNCTION crypto_bls_fp12_mul_line
     MUL01   x19, 288, sp, LM_S, x20, 0, sp, LM_X
     F6SUB   sp, LM_S, x19, 288, sp, LM_T0
     F6SUB   x19, 288, sp, LM_S, sp, LM_T1
-    C2      crypto_bls_fp6_mul_v, sp, LM_T1, sp, LM_T1  /* c0 = t0 + t1 v */
-    F6ADD   x19, 0, sp, LM_T0, sp, LM_T1
+    C2      crypto_bls_fp6_mul_v, sp, LM_T1, sp, LM_S  /* c0 = t0 + t1 v */
+    F6ADD   x19, 0, sp, LM_T0, sp, LM_S
     LEAVE   0, LM_SIZE
 END_FUNCTION crypto_bls_fp12_mul_line
 

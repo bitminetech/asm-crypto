@@ -76,6 +76,7 @@
  *
  * Internal Fp6 subtraction, Fp6 negation and Fp12 conjugation helper requirements:
  * docs/reference/bls12-381.md#function-crypto_bls_fp6_sub
+ * docs/reference/bls12-381.md#function-crypto_bls_fp6_mul_v
  * docs/reference/bls12-381.md#function-crypto_bls_fp6_neg
  * docs/reference/bls12-381.md#function-crypto_bls_fp12_conjugate
  *

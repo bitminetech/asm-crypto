@@ -110,13 +110,13 @@
  * parameter, so the Mach-O assembler would read $0 to $9 in it.
  */
 
-/* Copy n bytes (a multiple of 8) from os(rs) to od(rd). Uses rax, rcx, rdx. */
-.macro COPY rd, od, rs, os, n
+/* Copy n bytes (a multiple of 8) from os(rs) to od(rd). Uses the selected word register, rcx, rdx. */
+.macro COPY rd, od, rs, os, n, word=%rax
     lea     \os(\rs), %rcx
     lea     \od(\rd), %rdx
     .rept   (\n) / 8
-    mov     (%rcx), %rax
-    mov     %rax, (%rdx)
+    mov     (%rcx), \word
+    mov     \word, (%rdx)
     lea     8(%rcx), %rcx
     lea     8(%rdx), %rdx
     .endr
@@ -2554,17 +2554,17 @@ LOCAL_FUNCTION crypto_bls_fp6_mul
     LEAVE   M6_SIZE
 END_FUNCTION crypto_bls_fp6_mul
 
-/* crypto_bls_fp6_mul_v(result, a): a v = (xi a2, a0, a1) (Fp6.mulByV). result may be a. */
+/* crypto_bls_fp6_mul_v(a, result): a v = (xi a2, a0, a1) (Fp6.mulByV). The buffers are disjoint. */
 .set MV_T, 0
 .set MV_SIZE, 104
 LOCAL_FUNCTION crypto_bls_fp6_mul_v
     ENTER   MV_SIZE
-    mov     %rdi, %rbx
-    mov     %rsi, %rbp
-    F2NR    %rsp, MV_T, %rbp, 192
-    COPY    %rbx, 192, %rbp, 96, 96
-    COPY    %rbx, 96, %rbp, 0, 96
-    COPY    %rbx, 0, %rsp, MV_T, 96
+    mov     %rsi, %rbx
+    mov     %rdi, %rbp
+    C2      crypto_bls_fp2_mul_nr, %rbp, 192, %rsp, MV_T
+    COPY    %rbx, 192, %rbp, 96, 96, %r8
+    COPY    %rbx, 96, %rbp, 0, 96, %r8
+    COPY    %rbx, 0, %rsp, MV_T, 96, %r8
     LEAVE   MV_SIZE
 END_FUNCTION crypto_bls_fp6_mul_v
 
@@ -2637,8 +2637,8 @@ LOCAL_FUNCTION crypto_bls_fp12_mul
     F6MUL   %rsp, M12_SA, %rsp, M12_SA, %rsp, M12_SB
     F6SUB   %rsp, M12_SB, %rsp, M12_SA, %rsp, M12_T0
     F6SUB   %rsp, M12_SA, %rsp, M12_SB, %rsp, M12_T1
-    C2      crypto_bls_fp6_mul_v, %rsp, M12_T1, %rsp, M12_T1
-    F6ADD   %rbx, 0, %rsp, M12_T0, %rsp, M12_T1
+    C2      crypto_bls_fp6_mul_v, %rsp, M12_T1, %rsp, M12_SB
+    F6ADD   %rbx, 0, %rsp, M12_T0, %rsp, M12_SB
     COPY    %rbx, 288, %rsp, M12_SA, 288
     LEAVE   M12_SIZE
 END_FUNCTION crypto_bls_fp12_mul
@@ -2658,8 +2658,9 @@ LOCAL_FUNCTION crypto_bls_fp12_inverse
     mov     %rsi, %rbx
     mov     %rdi, %rbp
     F6MUL   %rbx, 0, %rbp, 0, %rbp, 0
-    F6MUL   %rsp, N12_U, %rbp, 288, %rbp, 288
-    C2      crypto_bls_fp6_mul_v, %rsp, N12_U, %rsp, N12_U
+    F6MUL   %rbx, 288, %rbp, 288, %rbp, 288
+    C2      crypto_bls_fp6_mul_v, %rbx, 288, %rsp, N12_U
+    xchg    %ax, %ax                       /* Keep the linked subtraction site. */
     F6SUB   %rsp, N12_N, %rbx, 0, %rsp, N12_U
     C2      crypto_bls_fp6_inverse, %rsp, N12_N, %rsp, N12_U
     F6MUL   %rsp, N12_N, %rbp, 288, %rsp, N12_U
@@ -2814,11 +2815,11 @@ LOCAL_FUNCTION crypto_bls_fp12_square
     mov     %rsi, %rbp
     F6MUL   %rsp, SQ_T, %rbp, 0, %rbp, 288      /* t = a0 a1 */
     F6ADD   %rsp, SQ_A, %rbp, 0, %rbp, 288      /* (a0 + a1)(a0 + a1 v) */
-    C2      crypto_bls_fp6_mul_v, %rsp, SQ_B, %rbp, 288
+    C2      crypto_bls_fp6_mul_v, %rbp, 288, %rsp, SQ_B
     F6ADD   %rbx, 288, %rsp, SQ_B, %rbp, 0
     F6MUL   %rsp, SQ_B, %rsp, SQ_A, %rbx, 288
     F6SUB   %rsp, SQ_A, %rsp, SQ_B, %rsp, SQ_T
-    C2      crypto_bls_fp6_mul_v, %rsp, SQ_B, %rsp, SQ_T
+    C2      crypto_bls_fp6_mul_v, %rsp, SQ_T, %rsp, SQ_B
     F6SUB   %rbx, 0, %rsp, SQ_A, %rsp, SQ_B      /* c0 */
     F6ADD   %rbx, 288, %rsp, SQ_T, %rsp, SQ_T    /* c1 = 2 t */
     LEAVE   SQ_SIZE
@@ -2870,10 +2871,12 @@ LOCAL_FUNCTION crypto_bls_fp12_mul_line
     F6SUB   %rsp, LM_S, %rbx, 288, %rsp, LM_T0
     F6SUB   %rbx, 288, %rsp, LM_S, %rsp, LM_T1
     lea     LM_T1(%rsp), %rdi              /* c0 = t0 + t1 v */
-    mov     %rdi, %rsi
-    nopl    (%rax)                        /* Preserve the following linked call site. */
+    lea     LM_S - LM_T1(%rdi), %rsi
     call    crypto_bls_fp6_mul_v
-    F6ADD   %rbx, 0, %rsp, LM_T0, %rsp, LM_T1
+    mov     %rsp, %rdi                     /* LM_T0 is at offset zero. */
+    lea     LM_S(%rsp), %rsi
+    lea     (%rbx), %rdx
+    call    crypto_bls_fp6_add
     LEAVE   LM_SIZE
 END_FUNCTION crypto_bls_fp12_mul_line
 
