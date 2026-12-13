@@ -1,3 +1,4 @@
+import Proofs.Poly1305.BlocksPermissionView
 import Proofs.RISCV64.Generated.SailPoly1305InitDecode
 import Proofs.RISCV64.Generated.SailPoly1305BlocksDecode
 import Proofs.RISCV64.Generated.SailPoly1305EmitDecode
@@ -66,6 +67,68 @@ private theorem mac_replay_keeps {base : Word} {s t : CPU} {trace : List (List A
     obtain ⟨first, second⟩ := ih frozen (fun r hr => (grants r hr).keep op)
     exact ⟨first.trans (op.keeps_register _ _ (bne_iff_ne.mp gp)), second.trans (op.keeps_register _ _ (bne_iff_ne.mp tp))⟩
 
+
+private noncomputable def MacInvocation.proofView {base : Word} (call : MacInvocation base) :
+    MacInvocation base where
+  cpu := {call.cpu with mem := blocksPermissionView (macScope base call.cpu call.message) call.cpu.mem}
+  pc := call.pc
+  code r member i hi := by
+    change UInt8.ofBitVec ((blocksPermissionView _ _).read8 _) = _
+    rw [blocksView_read8]
+    exact call.code r member i hi
+  codeGrants r member :=
+    ⟨(call.codeGrants r member).align, blocksView_exec _ _ _ _ (fun i hi =>
+      .inl (.inr (.inr (.inr ⟨r, member,
+        caller_region_contains_offset _ (call.codeExtent r member) i (by
+          change i < Crypto.Keccak256.byteLength (routineInstructions r) + 2
+          omega)⟩)))) (call.codeGrants r member).executable⟩
+  codeExtent := call.codeExtent
+  stackAlign := call.stackAlign
+  returnAlign := call.returnAlign
+  messageAlign := call.messageAlign
+  tagAlign := call.tagAlign
+  key := call.key
+  message := call.message
+  keyEncoding := by
+    rw [← call.keyEncoding]
+    apply Vector.ext
+    intro i hi
+    simp only [readBytes, Vector.getElem_ofFn, blocksView_read8]
+    rfl
+  layout := call.layout
+  encoded :=
+    ⟨(blocksView_read64 _ _ _).trans call.encoded.size,
+      (blocksView_read64 _ _ _).trans call.encoded.offset,
+      (blocksView_read64 _ _ _).trans call.encoded.count,
+      fun i => (blocksView_read8 _ _ _).trans (call.encoded.bytes i)⟩
+  keyExtent := call.keyExtent
+  tagExtent := call.tagExtent
+  stackExtent := call.stackExtent
+  messageCapacity := call.messageCapacity
+  messageCapacityValid := call.messageCapacityValid
+  messageFits := call.messageFits
+  stackKey := call.stackKey
+  stackTag := call.stackTag
+  stackCapacity := call.stackCapacity
+  tagCapacity := call.tagCapacity
+  tagKey := call.tagKey
+  stackCode := call.stackCode
+  tagCode := call.tagCode
+  keyRead p h := blocksView_read _ _ p (.inl (.inl h)) (call.keyRead p h)
+  headerRead p h := blocksView_read _ _ p (.inl (.inr (.inl h))) (call.headerRead p h)
+  payloadRead p h := blocksView_read _ _ p (.inl (.inr (.inr (.inl h)))) (call.payloadRead p h)
+  stackRead p h := blocksView_read _ _ p (.inr (.inl h)) (call.stackRead p h)
+  stackWrite p h := blocksView_write _ _ p (.inl h) (call.stackWrite p h)
+  tagWrite p h := blocksView_write _ _ p (.inr h) (call.tagWrite p h)
+
+private theorem mac_owned {base : Word} (call : MacInvocation base) {events}
+    (model : MacTrace call events) :
+    ∀ e ∈ events, ∀ a ∈ e, CallAccess (macScope base call.cpu call.message) (memoryEvent a) := by
+  obtain ⟨_, other, run, _, _, trace⟩ := mac_serial call.proofView
+  have same : SameMacPublic call call.proofView := rfl
+  rw [model.public same trace]
+  exact run.borrowed_accesses blocksView_rv
+
 structure MacInvocation.Environment {base : Word} (call : MacInvocation base) where
   schedule : MemorySchedule (macScope base call.cpu call.message).protected
   event : Nat → CPU → AccessEvent
@@ -87,11 +150,11 @@ private theorem mac_scheduled {base : Word} (call : MacInvocation base) (env : c
       events.length ≤ 2877 + 160 * macFullLength call.message.bytes.size ∧ MacResult call out ∧
       MacTrace call events ∧ ∀ e ∈ events, ∀ a ∈ e, CallAccess (macScope base call.cpu call.message) (memoryEvent a) := by
   obtain ⟨serial, events, run, bound, result, observed⟩ := mac_serial call
-  have access := run.borrowed_accesses call.permissionScope
+  have access := mac_owned call observed
   have code (r : CallRoutine) (inImage : r ∈ macRoutines) (i : Nat)
       (inside : i < Crypto.Keccak256.byteLength (routineInstructions r)) :
       (macScope base call.cpu call.message).protected (routineAddress base r + BitVec.ofNat 64 i) :=
-    .inl (.inr (.inr (.inr ⟨r, inImage, caller_region_contains_offset _ (call.codeExtent r inImage) i inside⟩)))
+    .inl (.inr (.inr (.inr ⟨r, inImage, caller_region_contains_offset _ (call.codeExtent r inImage) i (by change i < Crypto.Keccak256.byteLength (routineInstructions r) + 2; omega)⟩)))
   obtain ⟨out, actual, preserved⟩ := run.scheduled env.schedule 0 (BorrowAgreement.refl _ _)
     (fun e he a ha => within_scope (access e he a ha)) code
   have reg (r : Reg) : out.reg r = serial.reg r := by
@@ -160,10 +223,9 @@ structure SailEnvironment {base : Word} (call : MacInvocation base) where
   board : ScalarBoard machine
   initial : StateAgrees machine call.cpu
   placement : ∀ r ∈ macRoutines, ChunkCodePlacement (routineInstructions r) (routineAddress base r) call.cpu.mem
-  codeExecutable : ∀ tick cpu r, r ∈ macRoutines →
-    cpu.mem.canExec (routineAddress base r) (Crypto.Keccak256.byteLength (routineInstructions r) + 2) = true →
-    (legacy.schedule.advance tick cpu).canExec (routineAddress base r)
-      (Crypto.Keccak256.byteLength (routineInstructions r) + 2) = true
+  suffix : ∀ r ∈ macRoutines,
+    let stop := routineAddress base r + BitVec.ofNat 64 (Crypto.Keccak256.byteLength (routineInstructions r))
+    call.cpu.mem.read8 stop = 0x13#8 ∧ call.cpu.mem.read8 (stop + 1#64) = 0x00#8
   ram : ∀ p, (macScope base call.cpu call.message).protected p → RAMWindow p 1
 
 
@@ -197,8 +259,20 @@ def sailTransfer : SailTransfer macSpecification where
       cases r <;> simp [macRoutines] at member <;> decide +kernel
     have facts := LinkedSchedule.placement path.1 call.code env.placement (by
       intro r member j hj
-      exact .inl (.inr (.inr (.inr ⟨r, member, caller_region_contains_offset _ (call.codeExtent r member) j hj⟩))))
-      env.codeExecutable (by
+      exact .inl (.inr (.inr (.inr ⟨r, member, caller_region_contains_offset _ (call.codeExtent r member) j (by change j < Crypto.Keccak256.byteLength (routineInstructions r) + 2; omega)⟩))))
+      (by
+        intro tick cpu r member grant
+        simp only [Arm64.Memory.canExec, Crypto.ARM64.Imported.allPerm_true_iff] at grant ⊢
+        intro i hi
+        have held := caller_region_contains_offset _ (call.codeExtent r member) i hi
+        have cells := env.legacy.schedule.preserves tick cpu _ (.inl (.inr (.inr (.inr ⟨r, member, held⟩))))
+        change ((env.legacy.schedule.advance tick cpu).perm _).x = true
+        rw [show (env.legacy.schedule.advance tick cpu).perm _ = cpu.mem.perm _ from ?_]
+        · exact grant i hi
+        · unfold Arm64.Memory.perm
+          change cpu.mem.cells (routineAddress base r + BitVec.ofNat 64 i) =
+            (env.legacy.schedule.advance tick cpu).cells (routineAddress base r + BitVec.ofNat 64 i) at cells
+          rw [cells]) (by
         intro e he a ha kind
         exact data_window_of_scope (path.2 e he a ha) env.ram kind)
     obtain ⟨actual, run, final, system⟩ :=

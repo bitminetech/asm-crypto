@@ -49,6 +49,26 @@ theorem LinkedReplay.platform {routines base authority s t events}
   | nil => rfl
   | step member live fetched form obs grants later ih => exact ih.trans (linked_platform form _ live)
 
+private theorem LinkedSchedule.hardwareGrants {routines base} {scope : BorrowScope} {env : Environment scope}
+    {restricted actual : Authority} {tick s events out}
+    (run : LinkedSchedule routines base restricted env tick s events out)
+    (read : ∀ p, restricted.readable p → actual.readable p)
+    (write : ∀ p, restricted.writable p → actual.writable p)
+    (fetch : ∀ p, restricted.executable p → actual.executable p) :
+    LinkedSchedule routines base actual env tick s events out := by
+  induction run with
+  | nil n start => exact .nil n start
+  | step member live fetched form observed grants _ ih =>
+    refine .step member live fetched form observed ⟨?_, ?_⟩ ih
+    · intro p hit
+      exact ⟨(grants.1 p hit).1, fetch p (grants.1 p hit).2⟩
+    · intro a ha p hp
+      obtain ⟨canonical, granted⟩ := grants.2 a ha p hp
+      refine ⟨canonical, ?_⟩
+      cases eq : a.write <;> simp only [eq, Bool.false_eq_true, if_false, if_true] at granted ⊢
+      · exact read p granted
+      · exact write p granted
+
 abbrev MacInvocation.Environment {base : Word} (call : MacInvocation base) :=
   Crypto.X86_64.Environment (macScope base call.cpu call.message)
 
@@ -64,7 +84,7 @@ structure MacResult {base : Word} (call : MacInvocation base) (out : Cpu) : Prop
     ¬(macTagRegion call.cpu).Contains p → out.mem.read p = call.cpu.mem.read p
 
 theorem mac_scheduled {base : Word} (call : MacInvocation base) (env : call.Environment) :
-    ∃ out events, LinkedSchedule macRoutines base call.authority env 0 call.cpu events out ∧
+    ∃ out events, LinkedSchedule macRoutines base call.grants env 0 call.cpu events out ∧
       events.length ≤ 2784 + 160 * macFullLength call.message.bytes.size ∧ MacResult call out ∧ MacTrace call events ∧
       ∀ e ∈ events, CallAccess (macScope base call.cpu call.message) (ReportedAccess e.1 e.2.1 e.2.2) := by
   obtain ⟨serial, events, run, bound, result, trace⟩ := mac_serial call
@@ -75,7 +95,7 @@ theorem mac_scheduled {base : Word} (call : MacInvocation base) (env : call.Envi
   have entry : {call.cpu with mem := call.cpu.mem} = call.cpu := by cases call.cpu; rfl
   rw [entry] at actual
   let out := {serial with mem := m}
-  refine ⟨out, events, actual, bound, ⟨result.status, result.returns, result.stack, result.live, result.saved,
+  refine ⟨out, events, actual.hardwareGrants (fun _ h => h.1) (fun _ h => h.1) (fun _ h => h.1), bound, ⟨result.status, result.returns, result.stack, result.live, result.saved,
     run.platform, ?_, ?_⟩, trace, run.borrowed_accesses call.permissionScope⟩
   · rw [← result.tag]
     apply Vector.ext
@@ -103,9 +123,9 @@ def macSpecification : BorrowedNative where
   permittedEnvironment := fun env => env.permitted
   result := MacResult
   stepBound := fun call => 2784 + 160 * macFullLength call.message.bytes.size
-  scheduled := fun {base} call env events out => LinkedSchedule macRoutines base call.authority env 0 call.cpu events out
+  scheduled := fun {base} call env events out => LinkedSchedule macRoutines base call.grants env 0 call.cpu events out
   costed := fun {base} call env _ events out cost =>
-    LinkedSchedule macRoutines base call.authority env 0 call.cpu events out ∧ cost = events.length
+    LinkedSchedule macRoutines base call.grants env 0 call.cpu events out ∧ cost = events.length
   samePublic := SameMacPublic
 
 namespace poly1305_mac
