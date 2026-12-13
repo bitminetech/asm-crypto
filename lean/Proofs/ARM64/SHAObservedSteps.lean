@@ -20,14 +20,19 @@ def observe (base : BitVec 64) (s : Arm64.State) (instruction : Arm64.Instr) : E
   let next := (program base).evalInst instruction s
   ⟨instruction, ⟨s.pc, next.pc, s.sp, next.sp, dataAccesses instruction s⟩⟩
 
+def isSimdPure : Arm64.Instr → Bool
+  | .simdThreeSame q u size _ opcode _ _ => q && !u && size == 2 && (opcode == 3 || opcode == 16)
+  | .simdTwoRegMisc q u size opcode _ _ => q && u && size == 0 && opcode == 0
+  | .cryptoSha2Reg .. | .cryptoSha3Reg .. => true
+  | _ => false
+
 /-- Plain instructions of the leaf call, with no extern hooks or system calls. -/
 def localInstruction : Arm64.Instr → Bool
   | .ret .x30 | .b .. | .bCond .. | .cbz .. | .adr .. |
     .addSubImm .. | .moveWide .. | .bitfield .. | .logicalImm .. |
     .logicalShift .. | .addSubShift .. | .addSubExt .. | .dataProc1 .. |
-    .ldr .. | .str .. | .stp .. | .simdLdSt1Multi .. | .simdThreeSame .. |
-    .simdTwoRegMisc .. | .cryptoSha2Reg .. | .cryptoSha3Reg .. => true
-  | _ => false
+    .ldr .. | .str .. | .stp .. | .simdLdSt1Multi .. => true
+  | i => isSimdPure i
 
 def isReturn : Arm64.Instr → Bool
   | .ret _ => true

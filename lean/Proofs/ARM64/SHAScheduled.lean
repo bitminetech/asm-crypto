@@ -1,0 +1,121 @@
+import Proofs.ARM64.SHALocality
+import Proofs.ARM64.ImportedCellFrame
+
+namespace Crypto.ARM64.SHA
+
+open Crypto.ARM64.Imported (CPUProjection CellsOnRange SameCellsOn canExec_cells_eq locality_state_of_projection)
+
+private theorem fetch_agrees (base pc : BitVec 64) (m n : Arm64.Memory) (cells : CellsOnRange m n pc 4) :
+    (program base).fetchMem m pc = (program base).fetchMem n pc := by
+  have bytes : m.read32 pc = n.read32 pc := Crypto.ARM64.Imported.read32_of_cells pc (fun i => cells i.val i.isLt)
+  rw [Arm64.Program.fetchMem, Arm64.Program.fetchMem, canExec_cells_eq m n pc 4 cells, bytes]
+
+private theorem projection_pc {s t : Arm64.State} (agree : CPUProjection s = CPUProjection t) :
+    s.pc = t.pc := by
+  have h := congrArg Arm64.State.pc agree
+  exact h
+
+private theorem projection_live {s t : Arm64.State} (agree : CPUProjection s = CPUProjection t) :
+    s.status = t.status := by
+  have h := congrArg Arm64.State.status agree
+  exact h
+
+private theorem dataAccesses_projected (i : Arm64.Instr) (s t : Arm64.State)
+    (agree : CPUProjection s = CPUProjection t) : dataAccesses i s = dataAccesses i t := by
+  rw [locality_state_of_projection s t agree]
+  cases i <;> rfl
+
+private theorem observation_agrees (base : BitVec 64) (s t : Arm64.State) (i : Arm64.Instr)
+    (before : CPUProjection s = CPUProjection t)
+    (after : CPUProjection ((program base).evalInst i s) = CPUProjection ((program base).evalInst i t)) :
+    observe base s i = observe base t i := by
+  simp only [observe, projection_pc before, projection_pc after, dataAccesses_projected i s t before]
+  have sp := congrArg Arm64.State.sp before
+  have nextSP := congrArg Arm64.State.sp after
+  change s.sp = t.sp at sp
+  change ((program base).evalInst i s).sp = ((program base).evalInst i t).sp at nextSP
+  rw [sp,nextSP]
+
+structure Environment (P : BitVec 64 → Prop) where
+  resume : Nat → Arm64.State → Arm64.State
+  registers : ∀ tick s, CPUProjection s = CPUProjection (resume tick s)
+  protectedCells : ∀ tick s, SameCellsOn P s.mem (resume tick s).mem
+
+def runScheduled (base : BitVec 64) {P : BitVec 64 → Prop} (env : Environment P) :
+    Nat → Nat → Arm64.State → Option (Arm64.State × List Event)
+  | 0, _, _ => none
+  | n + 1, tick, s => do
+    let current := env.resume tick s
+    if current.status ≠ .Running then none else do
+      let i ← (program base).fetchMem current.mem current.pc
+      let after := (program base).evalInst i current
+      if isReturn i then
+        return (after, [observe base current i])
+      else
+        let (out, trace) ← runScheduled base env n (tick+1) after
+        return (out, observe base current i :: trace)
+
+def Footprint (P : BitVec 64 → Prop) (events : List Event) : Prop :=
+  ∀ e ∈ events,
+    (∀ j < 4, P (e.observation.pc + BitVec.ofNat 64 j)) ∧
+    (∀ a ∈ e.observation.accesses, ∀ j < a.bytes, P (a.address + BitVec.ofNat 64 j))
+
+set_option maxRecDepth 16384 in
+private theorem local_eval (base : BitVec 64) (i : Arm64.Instr) (s : Arm64.State)
+    (local_ : localInstruction i = true) :
+    (program base).evalInst i s = Arm64.execInstWithSvc Arm64.noSyscalls i s := by
+  cases i <;> simp only [localInstruction, isSimdPure, Bool.false_eq_true] at local_
+  all_goals rfl
+
+private theorem replay_step {base : BitVec 64} {P : BitVec 64 → Prop} {i : Arm64.Instr}
+    {s t : Arm64.State} (running : s.status = .Running) (fetched : (program base).fetchMem s.mem s.pc = some i)
+    (local_ : localInstruction i = true) (env : Environment P) (tick : Nat)
+    (cpu : CPUProjection s = CPUProjection t) (same : SameCellsOn P s.mem t.mem)
+    (within : Footprint P [observe base s i]) :
+    let current := env.resume tick t
+    let a := (program base).evalInst i s
+    let b := (program base).evalInst i current
+    current.status = .Running ∧ (program base).fetchMem current.mem current.pc = some i ∧
+    observe base current i = observe base s i ∧
+    CPUProjection a = CPUProjection b ∧ SameCellsOn P a.mem b.mem := by
+  let current := env.resume tick t
+  have currentCPU : CPUProjection s = CPUProjection current := cpu.trans (env.registers tick t)
+  have currentMem : SameCellsOn P s.mem current.mem := fun p hp =>
+    (same p hp).trans (env.protectedCells tick t p hp)
+  have scope := within (observe base s i) (by simp)
+  have fetchRange : CellsOnRange s.mem current.mem s.pc 4 := fun j hj => currentMem _ (scope.1 j hj)
+  have fetchNow : (program base).fetchMem current.mem current.pc = some i := by
+    rw [← projection_pc currentCPU, ← fetch_agrees base s.pc s.mem current.mem fetchRange]
+    exact fetched
+  have localMem := instruction_projected_locality P i local_ s current currentCPU currentMem scope.2
+  have next : CPUProjection ((program base).evalInst i s) = CPUProjection ((program base).evalInst i current) ∧
+      SameCellsOn P ((program base).evalInst i s).mem ((program base).evalInst i current).mem := by
+    simpa only [local_eval base i _ local_] using localMem
+  exact ⟨(projection_live currentCPU).symm.trans running, fetchNow,
+    (observation_agrees base s current i currentCPU next.1).symm, next⟩
+
+/-- The actual resumed CPU executes the same events when the serial trace is
+inside the caller footprint. The environment may change all other cells
+and the non-CPU scheduling state before each instruction. -/
+theorem ObservedSteps.run_scheduled {base s out events} (ran : ObservedSteps base s out events true)
+    {P : BitVec 64 → Prop} (inside : Footprint P events) (env : Environment P) (tick : Nat)
+    (t : Arm64.State) (cpu : CPUProjection s = CPUProjection t) (same : SameCellsOn P s.mem t.mem) :
+    ∃ result, runScheduled base env events.length tick t = some (result, events) ∧
+      CPUProjection out = CPUProjection result ∧ SameCellsOn P out.mem result.mem := by
+  generalize h : true = stopped at ran
+  induction ran generalizing tick t with
+  | done => contradiction
+  | @step s out i trace returned running fetched local_ continue_ rest ih =>
+    have top : Footprint P [observe base s i] := by
+      intro e member; exact inside e (by simp [List.mem_singleton.mp member])
+    obtain ⟨live, fetch, obs, after, mem⟩ := replay_step running fetched local_ env tick cpu same top
+    obtain ⟨result,path,resultCPU,resultMem⟩ := ih (fun e he => inside e (List.mem_cons_of_mem _ he))
+      (tick+1) _ after mem h
+    refine ⟨result, ?_, resultCPU, resultMem⟩
+    rw [List.length_cons, runScheduled]
+    simp [live, fetch, obs, continue_, path]
+  | @ret s i running fetched local_ returned =>
+    obtain ⟨live, fetch, obs, after, mem⟩ := replay_step running fetched local_ env tick cpu same inside
+    exact ⟨_, by simp [runScheduled, live, fetch, obs, returned], after, mem⟩
+
+end Crypto.ARM64.SHA
