@@ -179,16 +179,46 @@ theorem decodedEvents_append (a b : List Arm64.Instr) (s : Arm64.State) :
     rw [ih]
     rfl
 
-private theorem known_range_fetched (base : Addr) (r : Routine) (off n : Nat)
+/-- Fetched local instructions of one routine, independent of its position
+relative to other linked functions. -/
+inductive RoutineLocalSteps (p : Arm64.Program) :
+    Arm64.State → List InstructionObservation → Arm64.State → Prop where
+  | nil (s : Arm64.State) : RoutineLocalSteps p s [] s
+  | step {i : Arm64.Instr} {s out : Arm64.State} {rest : List InstructionObservation}
+      (allowed : hmacLocal i = true) (running : s.status = .Running)
+      (fetched : p.fetchMem s.mem s.pc = some i)
+      (tail : RoutineLocalSteps p (Arm64.execInstWithSvc Arm64.noSyscalls i s) rest out) :
+      RoutineLocalSteps p s (instructionObservation i s :: rest) out
+
+theorem RoutineLocalSteps.append {p : Arm64.Program} {s mid out : Arm64.State} {left right}
+    (front : RoutineLocalSteps p s left mid) (tail : RoutineLocalSteps p mid right out) :
+    RoutineLocalSteps p s (left ++ right) out := by
+  induction front with
+  | nil => exact tail
+  | step allowed live fetched _ ih => exact .step allowed live fetched (ih tail)
+
+theorem RoutineLocalSteps.keeps_code {p q : Arm64.Program} {s out : Arm64.State} {events}
+    (run : RoutineLocalSteps p s events out) (loaded : q.CodeLoaded s.mem) : q.CodeLoaded out.mem := by
+  induction run with
+  | nil => exact loaded
+  | step allowed _ _ _ ih => exact ih (local_loaded _ _ allowed loaded)
+
+theorem RoutineLocalSteps.to_linked {base : Addr} {r : Routine} {s out : Arm64.State} {events}
+    (run : RoutineLocalSteps (programAt r (routineAddress base r)) s events out)
+    (body : r ∈ localBodies) : LinkedExecution base s events out := by
+  induction run with
+  | nil => exact .nil _
+  | step allowed live fetched _ ih => exact .localStep body allowed live fetched ih
+
+private theorem known_routine_range_fetched (base : Addr) (r : Routine) (off n : Nat)
     (s : Arm64.State) (instrs : List Arm64.Instr)
-    (body : r ∈ localBodies)
-    (pc : s.pc = routineAddress base r + BitVec.ofNat 64 off)
+    (pc : s.pc = base + BitVec.ofNat 64 off)
     (fits : off + 4 * n ≤ 2 ^ 64)
-    (loaded : (programAt r (routineAddress base r)).CodeLoaded s.mem)
+    (loaded : (programAt r (base)).CodeLoaded s.mem)
     (decoded : decodeRange r off n = some instrs)
     (supported : rangeVocabulary instrs = true)
     (running : (runDecoded instrs s).status = .Running) :
-    LinkedExecution base s (decodedEvents instrs s) (runDecoded instrs s) := by
+    RoutineLocalSteps (programAt r base) s (decodedEvents instrs s) (runDecoded instrs s) := by
   induction n generalizing off s instrs with
   | zero =>
     have empty : instrs = [] := Option.some.inj decoded.symm
@@ -203,34 +233,33 @@ private theorem known_range_fetched (base : Addr) (r : Routine) (off n : Nat)
         simp only [rangeVocabulary, Bool.and_eq_true] at supported
         exact supported.1.1
     have wasRunning := supported_running_before _ _ supported running
-    have actual := fetch_at r (routineAddress base r) s off i loaded pc (by omega) instruction
+    have actual := fetch_at r (base) s off i loaded pc (by omega) instruction
     cases rest with
     | nil =>
       have noneLeft := decoded_range_length tail
       change 0 = n at noneLeft
       subst n
-      exact .localStep body allowed wasRunning actual (.nil _)
+      exact .step allowed wasRunning actual (.nil _)
     | cons j rest =>
       let next := Arm64.execInstWithSvc Arm64.noSyscalls i s
       obtain ⟨⟨_, sequential⟩, tailSupported⟩ := (show (hmacLocal i = true ∧ hmacSequential i = true) ∧
         rangeVocabulary (j :: rest) = true from by simpa only [rangeVocabulary, Bool.and_eq_true] using supported)
       have alive := supported_running_before _ next tailSupported running
-      have nextPC : next.pc = routineAddress base r + BitVec.ofNat 64 (off + 4) := by
+      have nextPC : next.pc = base + BitVec.ofNat 64 (off + 4) := by
         rw [local_next i s sequential alive, pc, BitVec.ofNat_add, BitVec.add_assoc]
-      exact .localStep body allowed wasRunning actual
+      exact .step allowed wasRunning actual
         (ih _ next _ nextPC (by omega) (local_loaded i s allowed loaded) tail tailSupported running)
 
 /-- Fetch a decoded straight-line range, allowing a control transfer in its
 last instruction. Successful abstract execution establishes that every
 intermediate state is running, and code loading is preserved by the stores. -/
-theorem linked_range_observes {base : Addr} {r : Routine} {off n : Nat} {s out : Arm64.State}
-    (body : r ∈ localBodies)
-    (pc : s.pc = routineAddress base r + BitVec.ofNat 64 off)
+theorem routine_range_observes {base : Addr} {r : Routine} {off n : Nat} {s out : Arm64.State}
+    (pc : s.pc = base + BitVec.ofNat 64 off)
     (fits : off + 4 * n ≤ 2 ^ 64)
-    (loaded : (programAt r (routineAddress base r)).CodeLoaded s.mem)
+    (loaded : (programAt r (base)).CodeLoaded s.mem)
     (supported : rangeSupported r off n = true)
     (executed : runRange r off n s = some out) (running : out.status = .Running) :
-    LinkedExecution base s (rangeEvents r off n s) out ∧ (rangeEvents r off n s).length = n := by
+    RoutineLocalSteps (programAt r base) s (rangeEvents r off n s) out ∧ (rangeEvents r off n s).length = n := by
   cases decoded : decodeRange r off n with
   | none => simp [rangeSupported, decoded] at supported
   | some code =>
@@ -239,7 +268,18 @@ theorem linked_range_observes {base : Addr} {r : Routine} {off n : Nat} {s out :
     simp only [rangeEvents, decoded, Option.getD_some, decodedEvents_length]
     refine ⟨?_, decoded_range_length decoded⟩
     rw [← eq]
-    exact known_range_fetched base r off n s code body pc fits loaded decoded good (eq.symm ▸ running)
+    exact known_routine_range_fetched base r off n s code pc fits loaded decoded good (eq.symm ▸ running)
+
+theorem linked_range_observes {base : Addr} {r : Routine} {off n : Nat} {s out : Arm64.State}
+    (body : r ∈ localBodies)
+    (pc : s.pc = routineAddress base r + BitVec.ofNat 64 off)
+    (fits : off + 4 * n ≤ 2 ^ 64)
+    (loaded : (programAt r (routineAddress base r)).CodeLoaded s.mem)
+    (supported : rangeSupported r off n = true)
+    (executed : runRange r off n s = some out) (running : out.status = .Running) :
+    LinkedExecution base s (rangeEvents r off n s) out ∧ (rangeEvents r off n s).length = n := by
+  obtain ⟨run, length⟩ := routine_range_observes pc fits loaded supported executed running
+  exact ⟨run.to_linked body, length⟩
 
 theorem run_range_observes {base : Addr} {r : Routine} {off n : Nat} {s out : Arm64.State}
     (body : r = entry ∨ r = key ∨ r = finish)

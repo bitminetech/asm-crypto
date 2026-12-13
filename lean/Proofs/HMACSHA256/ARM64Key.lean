@@ -162,9 +162,14 @@ set_option maxRecDepth 8192 in
 set_option maxHeartbeats 3800000 in
 /-- The short key follows the decoded branch and copy, and reaches the
 native epilogue with the padded EthLib K0 and unchanged nonvolatile state. -/
-theorem short_key_after_clear (base : Addr) (s : Arm64.State) (input : ByteList)
+theorem short_key_after_clear_routine (base : Addr) (routine : Routine)
+    (compatible : CopyCompatible .key routine)
+    (guardDecode : decodeRange routine 0x2c 3 = decodeRange key 0x2c 3)
+    (setupDecode : decodeRange routine 0x38 2 = decodeRange key 0x38 2)
+    (jumpDecode : decodeRange routine 0x6c 2 = decodeRange key 0x6c 2)
+    (s : Arm64.State) (input : ByteList)
     (pc : s.pc = routineAddress base key + 0x2c#64)
-    (code : (programAt key (routineAddress base key)).CodeLoaded s.mem)
+    (code : (programAt routine (routineAddress base key)).CodeLoaded s.mem)
     (live : s.status = .Running) (short : input.bytes.size ≤ 64)
     (countAt : s.mem.read64 (s.readReg64 .x0 + 16#64) = BitVec.ofNat 64 input.bytes.size)
     (offsetAt : s.mem.read64 (s.readReg64 .x0 + 8#64) = BitVec.ofNat 64 input.offset)
@@ -181,7 +186,7 @@ theorem short_key_after_clear (base : Addr) (s : Arm64.State) (input : ByteList)
     (writable : ∀ w i, i + (copyWidth w).bytes ≤ input.bytes.size →
       s.mem.canWrite (s.readReg64 .x1 + BitVec.ofNat 64 i) (copyWidth w).bytes = true) :
     let events := keyShortEvents base s.sp (s.readReg64 .x0) (s.readReg64 .x1) input
-    ∃ out, LinkedExecution base s events out ∧
+    ∃ out, RoutineLocalSteps (programAt routine (routineAddress base key)) s events out ∧
       events.length = 10 + 6 * (input.bytes.size / 8) + 5 * (input.bytes.size % 8) ∧
       out.pc = routineAddress base key + 0x78#64 ∧ out.status = .Running ∧ out.readReg64 .x0 = 0 ∧
       (∀ i : Fin 64, out.mem.read8 (s.readReg64 .x1 + BitVec.ofNat 64 i.val) =
@@ -219,14 +224,18 @@ theorem short_key_after_clear (base : Addr) (s : Arm64.State) (input : ByteList)
   have n : prepared.readReg64 (copyCount .key) = count := by
     simp (config := {decide := true}) [prepared, tested, keyCopyStart, keyTestState, copyCount,
       reg_set_pstate, reg_set_pc, reg_write_gpr, Arm64.Reg.x2, Arm64.Reg.x3]
-  have belongs : key = entry ∨ key = key ∨ key = finish := .inr (.inl rfl)
-  obtain ⟨checked, na⟩ := run_range_observes belongs pc (by decide) code (by decide +kernel) test
+  have ranGuard : runRange routine 0x2c 3 s = some tested := by simpa only [runRange, guardDecode] using test
+  have ranSetup : runRange routine 0x38 2 tested = some prepared := by simpa only [runRange, setupDecode] using prepare
+  have guardSupported : rangeSupported routine 0x2c 3 = true := by rw [rangeSupported, guardDecode]; decide +kernel
+  have setupSupported : rangeSupported routine 0x38 2 = true := by rw [rangeSupported, setupDecode]; decide +kernel
+  obtain ⟨checked, na⟩ := routine_range_observes pc (by decide) code guardSupported ranGuard
     (show tested.status = .Running from live)
-  obtain ⟨setup, nb⟩ := run_range_observes belongs testedPC (by decide) (checked.keeps_code _ code)
-    (by decide +kernel) prepare (show prepared.status = .Running from live)
+  obtain ⟨setup, nb⟩ := routine_range_observes testedPC (by decide) (checked.keeps_code code)
+    setupSupported ranSetup (show prepared.status = .Running from live)
   have front := checked.append setup
   obtain ⟨copied, copy, ncopy, copiedPC, _, values, frames, nv, unchanged, _, _⟩ :=
-    copy_payload .key base prepared input.bytes.size prepPC (front.keeps_code _ code) live n countBound
+    copy_payload_routine .key routine (routineAddress base key) compatible prepared
+      input.bytes.size prepPC (front.keeps_code code) live n countBound
       (by intro i hi; rw [src, dst, BitVec.add_assoc, ← BitVec.ofNat_add]; exact apart i hi)
       (by intro w i hi; rw [src, BitVec.add_assoc, ← BitVec.ofNat_add]; exact readable w i hi)
       (by intro w i hi; rw [dst]; exact writable w i hi)
@@ -236,8 +245,11 @@ theorem short_key_after_clear (base : Addr) (s : Arm64.State) (input : ByteList)
   have running : copied.status = .Running := (congrArg Arm64.State.status unchanged).trans live
   let out := (copied.writeReg64 .x0 0).setPC (copied.pc + 12#64)
   have throughCopy := front.append copy
-  obtain ⟨jump, nc⟩ := run_range_observes belongs reach (by decide) (throughCopy.keeps_code _ code)
-    (by decide +kernel) (key_jump copied) (show out.status = .Running from running)
+  have ranJump : runRange routine 0x6c 2 copied = some out := by
+    simpa only [runRange, jumpDecode] using key_jump copied
+  have jumpSupported : rangeSupported routine 0x6c 2 = true := by rw [rangeSupported, jumpDecode]; decide +kernel
+  obtain ⟨jump, nc⟩ := routine_range_observes reach (by decide) (throughCopy.keeps_code code)
+    jumpSupported ranJump (show out.status = .Running from running)
   have shortTrace := key_test_events base s count pc countAt countRead
   have small : ¬64 < count.toNat := by
     change ¬64 < (BitVec.ofNat 64 input.bytes.size).toNat
@@ -257,9 +269,15 @@ theorem short_key_after_clear (base : Addr) (s : Arm64.State) (input : ByteList)
   rw [copiedSP] at jumpedTrace
   have copyPC : prepared.pc = routineAddress base key + 0x40#64 := prepPC
   rw [copyPC, preparedSP, src, dst] at copy ncopy
-  rw [shortTrace] at checked na
-  rw [preparedTrace] at setup nb
-  rw [jumpedTrace] at jump nc
+  have guardEvents : rangeEvents routine 0x2c 3 s = rangeEvents key 0x2c 3 s := by
+    simp only [rangeEvents, guardDecode]
+  have setupEvents : rangeEvents routine 0x38 2 tested = rangeEvents key 0x38 2 tested := by
+    simp only [rangeEvents, setupDecode]
+  have jumpEvents : rangeEvents routine 0x6c 2 copied = rangeEvents key 0x6c 2 copied := by
+    simp only [rangeEvents, jumpDecode]
+  rw [guardEvents, shortTrace] at checked na
+  rw [setupEvents, preparedTrace] at setup nb
+  rw [jumpEvents, jumpedTrace] at jump nc
   refine ⟨out, ((checked.append setup).append copy).append jump, ?_, ?_, running, ?_, ?_, ?_, ?_, ?_⟩
   · simp only [keyShortEvents, List.length_append, na, nb, ncopy, nc]
     omega
@@ -292,5 +310,37 @@ theorem short_key_after_clear (base : Addr) (s : Arm64.State) (input : ByteList)
     rw [nv_write_gpr _ _ _ (by decide), testedNV]
   · rw [nonMemory_pc, show nonMemory (copied.writeReg64 .x0 0) = nonMemory copied from by cases copied; rfl, unchanged]
     exact rfl
+
+
+theorem short_key_after_clear (base : Addr) (s : Arm64.State) (input : ByteList)
+    (pc : s.pc = routineAddress base key + 0x2c#64)
+    (code : (programAt key (routineAddress base key)).CodeLoaded s.mem)
+    (live : s.status = .Running) (short : input.bytes.size ≤ 64)
+    (countAt : s.mem.read64 (s.readReg64 .x0 + 16#64) = BitVec.ofNat 64 input.bytes.size)
+    (offsetAt : s.mem.read64 (s.readReg64 .x0 + 8#64) = BitVec.ofNat 64 input.offset)
+    (countRead : s.mem.canRead (s.readReg64 .x0 + 16#64) 8 = true)
+    (offsetRead : s.mem.canRead (s.readReg64 .x0 + 8#64) 8 = true)
+    (payload : ∀ i, i < input.bytes.size → s.mem.read8 (s.readReg64 .x0 + BitVec.ofNat 64 (input.offset + i)) =
+      input.bytes[i]!.toBitVec)
+    (zeroTail : ∀ i : Fin 64, input.bytes.size ≤ i.val →
+      s.mem.read8 (s.readReg64 .x1 + BitVec.ofNat 64 i.val) = 0#8)
+    (apart : ∀ i < input.bytes.size, input.bytes.size ≤
+      (s.readReg64 .x0 + BitVec.ofNat 64 (input.offset + i) - s.readReg64 .x1).toNat)
+    (readable : ∀ w i, i + (copyWidth w).bytes ≤ input.bytes.size →
+      s.mem.canRead (s.readReg64 .x0 + BitVec.ofNat 64 (input.offset + i)) (copyWidth w).bytes = true)
+    (writable : ∀ w i, i + (copyWidth w).bytes ≤ input.bytes.size →
+      s.mem.canWrite (s.readReg64 .x1 + BitVec.ofNat 64 i) (copyWidth w).bytes = true) :
+    let events := keyShortEvents base s.sp (s.readReg64 .x0) (s.readReg64 .x1) input
+    ∃ out, LinkedExecution base s events out ∧
+      events.length = 10 + 6 * (input.bytes.size / 8) + 5 * (input.bytes.size % 8) ∧
+      out.pc = routineAddress base key + 0x78#64 ∧ out.status = .Running ∧ out.readReg64 .x0 = 0 ∧
+      (∀ i : Fin 64, out.mem.read8 (s.readReg64 .x1 + BitVec.ofNat 64 i.val) =
+        (EthLib.Base.packBytes (hmacKey input))[i.val]!.toBitVec) ∧
+      (∀ p, input.bytes.size ≤ (p - s.readReg64 .x1).toNat → out.mem.cells p = s.mem.cells p) ∧
+      nonvolatile out = nonvolatile s ∧ nonMemory out = nonMemory s := by
+  obtain ⟨out, ran, rest⟩ := short_key_after_clear_routine base key (CopyCompatible.refl .key)
+    rfl rfl rfl s input pc code live short countAt offsetAt countRead offsetRead payload zeroTail
+    apart readable writable
+  exact ⟨out, ran.to_linked (hmac_body_local (.inr (.inl rfl))), rest⟩
 
 end Crypto.HMACSHA256.ARM64

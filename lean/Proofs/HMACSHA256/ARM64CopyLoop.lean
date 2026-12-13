@@ -176,10 +176,11 @@ set_option maxHeartbeats 2600000 in
 /-- Fetch every taken copy cycle. The source grant and destination grant
 used by the functional induction also establish that the final state of
 each fetched cycle is running. -/
-theorem copy_iterations_fetched (site : CopySite) (wide : Bool) (base : Addr) (s out : Arm64.State)
+private theorem copy_iterations_routine (site : CopySite) (wide : Bool) (routine : Routine)
+    (base : Addr) (compatible : CopyCompatible site routine) (s out : Arm64.State)
     (length n : Nat)
-    (pc : s.pc = routineAddress base (copyRoutine site) + BitVec.ofNat 64 (copyOffset site wide))
-    (loaded : (programAt (copyRoutine site) (routineAddress base (copyRoutine site))).CodeLoaded s.mem)
+    (pc : s.pc = base + BitVec.ofNat 64 (copyOffset site wide))
+    (loaded : (programAt routine base).CodeLoaded s.mem)
     (running : s.status = .Running)
     (count : s.readReg64 (copyCount site) = BitVec.ofNat 64 length)
     (lengthBound : length < 2 ^ 64) (fits : (copyWidth wide).bytes * n ≤ length)
@@ -192,7 +193,7 @@ theorem copy_iterations_fetched (site : CopySite) (wide : Bool) (base : Addr) (s
     (executed : copyIterations site wide s n = some out) :
     let observations := copyIterationEvents wide s.pc s.sp
       (s.readReg64 (copySource site)) (s.readReg64 (copyDestination site)) n
-    LinkedExecution base s observations out ∧ observations.length = (copyGuardCount wide + 4) * n := by
+    RoutineLocalSteps (programAt routine base) s observations out ∧ observations.length = (copyGuardCount wide + 4) * n := by
   induction n generalizing out with
   | zero =>
     have same : s = out := Option.some.inj executed
@@ -233,8 +234,8 @@ theorem copy_iterations_fetched (site : CopySite) (wide : Bool) (base : Addr) (s
         mid.mem.canWrite (mid.readReg64 (copyDestination site)) width = true := by
       rw [before.source, before.dest, before.writable]
       exact ⟨before.readable _ _ (readable first fits), writable first fits⟩
-    obtain ⟨throughBack, nback⟩ := copy_cycle_fetched site wide base mid out stage
-      (throughFront.keeps_code _ loaded) left outLive grants
+    obtain ⟨throughBack, nback⟩ := copy_cycle_routine site wide routine base compatible mid out stage
+      (throughFront.keeps_code loaded) left outLive grants
     have sp : mid.sp = s.sp := by
       change (nonMemory mid).sp = (nonMemory s).sp
       rw [before.nonMemory]
@@ -243,13 +244,37 @@ theorem copy_iterations_fetched (site : CopySite) (wide : Bool) (base : Addr) (s
     refine ⟨throughFront.append throughBack, ?_⟩
     simp only [copyIterationEvents, List.length_append, nfront, nback, Nat.mul_succ]
 
+
+theorem copy_iterations_fetched (site : CopySite) (wide : Bool) (base : Addr) (s out : Arm64.State)
+    (length n : Nat)
+    (pc : s.pc = routineAddress base (copyRoutine site) + BitVec.ofNat 64 (copyOffset site wide))
+    (loaded : (programAt (copyRoutine site) (routineAddress base (copyRoutine site))).CodeLoaded s.mem)
+    (running : s.status = .Running)
+    (count : s.readReg64 (copyCount site) = BitVec.ofNat 64 length)
+    (lengthBound : length < 2 ^ 64) (fits : (copyWidth wide).bytes * n ≤ length)
+    (apart : ∀ i < length, length ≤
+      (s.readReg64 (copySource site) + BitVec.ofNat 64 i - s.readReg64 (copyDestination site)).toNat)
+    (readable : ∀ i, i + (copyWidth wide).bytes ≤ length →
+      s.mem.canRead (s.readReg64 (copySource site) + BitVec.ofNat 64 i) (copyWidth wide).bytes = true)
+    (writable : ∀ i, i + (copyWidth wide).bytes ≤ length →
+      s.mem.canWrite (s.readReg64 (copyDestination site) + BitVec.ofNat 64 i) (copyWidth wide).bytes = true)
+    (executed : copyIterations site wide s n = some out) :
+    let observations := copyIterationEvents wide s.pc s.sp
+      (s.readReg64 (copySource site)) (s.readReg64 (copyDestination site)) n
+    LinkedExecution base s observations out ∧ observations.length = (copyGuardCount wide + 4) * n := by
+  obtain ⟨ran, steps⟩ := copy_iterations_routine site wide (copyRoutine site)
+    (routineAddress base (copyRoutine site)) (CopyCompatible.refl site) s out length n pc loaded running
+    count lengthBound fits apart readable writable executed
+  exact ⟨ran.to_linked (by cases site <;> simp [copyRoutine, localBodies]), steps⟩
+
 set_option maxRecDepth 8192 in
 set_option maxHeartbeats 5000000 in
 /-- Copy the word prefix and byte remainder, then fall through the final
 zero-count check. The two exit checks introduce no memory effects. -/
-theorem copy_payload (site : CopySite) (base : Addr) (s : Arm64.State) (length : Nat)
-    (pc : s.pc = routineAddress base (copyRoutine site) + BitVec.ofNat 64 (copyOffset site true))
-    (loaded : (programAt (copyRoutine site) (routineAddress base (copyRoutine site))).CodeLoaded s.mem)
+theorem copy_payload_routine (site : CopySite) (routine : Routine) (base : Addr)
+    (compatible : CopyCompatible site routine) (s : Arm64.State) (length : Nat)
+    (pc : s.pc = base + BitVec.ofNat 64 (copyOffset site true))
+    (loaded : (programAt routine base).CodeLoaded s.mem)
     (running : s.status = .Running)
     (count : s.readReg64 (copyCount site) = BitVec.ofNat 64 length)
     (lengthBound : length < 2 ^ 64)
@@ -260,7 +285,7 @@ theorem copy_payload (site : CopySite) (base : Addr) (s : Arm64.State) (length :
     (writable : ∀ w i, i + (copyWidth w).bytes ≤ length →
       s.mem.canWrite (s.readReg64 (copyDestination site) + BitVec.ofNat 64 i) (copyWidth w).bytes = true) :
     ∃ out,
-      LinkedExecution base s (copyPayloadEvents s.pc s.sp (s.readReg64 (copySource site))
+      RoutineLocalSteps (programAt routine base) s (copyPayloadEvents s.pc s.sp (s.readReg64 (copySource site))
         (s.readReg64 (copyDestination site)) length) out ∧
       (copyPayloadEvents s.pc s.sp (s.readReg64 (copySource site))
         (s.readReg64 (copyDestination site)) length).length = 3 + 6 * (length / 8) + 5 * (length % 8) ∧
@@ -336,7 +361,7 @@ theorem copy_payload (site : CopySite) (base : Addr) (s : Arm64.State) (length :
     rw [front.pc, BitVec.add_assoc]
     rfl
   obtain ⟨byWord, wordCount⟩ :=
-    copy_iterations_fetched site true base s wordEnd length (length / 8) pc loaded running
+    copy_iterations_routine site true routine base compatible s wordEnd length (length / 8) pc loaded running
       count lengthBound prefixFits apart (readable true) (writable true) words
   have wordHead := front.pc.trans pc
   have wordLive : wordEnd.status = .Running :=
@@ -344,8 +369,8 @@ theorem copy_payload (site : CopySite) (base : Addr) (s : Arm64.State) (length :
   have byteStartLive : byteStart.status = .Running := wordLive
   have wordLeaves : ¬(copyWidth true).bytes ≤ (wordEnd.readReg64 (copyCount site)).toNat :=
     Nat.not_le_of_gt small
-  obtain ⟨exitWords, wordExitCount⟩ := copy_cycle_fetched site true base wordEnd byteStart
-    wordHead (byWord.keeps_code _ loaded) leaveWords byteStartLive (fun h => (wordLeaves h).elim)
+  obtain ⟨exitWords, wordExitCount⟩ := copy_cycle_routine site true routine base compatible wordEnd byteStart
+    wordHead (byWord.keeps_code loaded) leaveWords byteStartLive (fun h => (wordLeaves h).elim)
   have wordSP : wordEnd.sp = s.sp := by
     change (nonMemory wordEnd).sp = (nonMemory s).sp
     rw [front.nonMemory]
@@ -353,13 +378,13 @@ theorem copy_payload (site : CopySite) (base : Addr) (s : Arm64.State) (length :
   simp only [copyCycleEvents, if_neg wordLeaves, wordDecision, Bool.false_eq_true, if_false,
     List.append_nil, front.pc, wordSP, Nat.add_zero] at exitWords wordExitCount
   have beforeBytes := byWord.append exitWords
-  have bytePC : byteStart.pc = routineAddress base (copyRoutine site) + BitVec.ofNat 64 (copyOffset site false) := by
+  have bytePC : byteStart.pc = base + BitVec.ofNat 64 (copyOffset site false) := by
     change wordEnd.pc + 24#64 = _
     rw [wordHead, BitVec.add_assoc]
     cases site <;> rfl
   obtain ⟨byByte, byteCount⟩ :=
-    copy_iterations_fetched site false base byteStart byteEnd tailBytes tailBytes
-      bytePC (beforeBytes.keeps_code _ loaded) byteStartLive tailLength (by omega)
+    copy_iterations_routine site false routine base compatible byteStart byteEnd tailBytes tailBytes
+      bytePC (beforeBytes.keeps_code loaded) byteStartLive tailLength (by omega)
       (by change 1 * tailBytes ≤ tailBytes; omega) tailApart readTail writeTail bytes
   have throughBytes := beforeBytes.append byByte
   have finalLive : out.status = .Running :=
@@ -367,8 +392,8 @@ theorem copy_payload (site : CopySite) (base : Addr) (s : Arm64.State) (length :
   have byteLeaves : ¬(copyWidth false).bytes ≤ (byteEnd.readReg64 (copyCount site)).toNat := by
     rw [empty]
     decide
-  obtain ⟨exitBytes, byteExitCount⟩ := copy_cycle_fetched site false base byteEnd out
-    (back.pc.trans bytePC) (throughBytes.keeps_code _ loaded) returned finalLive (fun h => (byteLeaves h).elim)
+  obtain ⟨exitBytes, byteExitCount⟩ := copy_cycle_routine site false routine base compatible byteEnd out
+    (back.pc.trans bytePC) (throughBytes.keeps_code loaded) returned finalLive (fun h => (byteLeaves h).elim)
   have byteStartPC : byteStart.pc = s.pc + 24#64 := by
     change wordEnd.pc + 24#64 = _
     rw [front.pc]
@@ -427,5 +452,40 @@ theorem copy_payload (site : CopySite) (base : Addr) (s : Arm64.State) (length :
     exact same.trans (front.frame p (prefixFits.trans away))
   · change nonMemory (byteEnd.setPC _) = _
     rw [nonMemory_pc, back.nonMemory, nonMemory_pc, nonMemory_pstate, front.nonMemory]
+
+
+set_option maxRecDepth 8192 in
+set_option maxHeartbeats 5000000 in
+/-- Copy the word prefix and byte remainder, then fall through the final
+zero-count check. The two exit checks introduce no memory effects. -/
+theorem copy_payload (site : CopySite) (base : Addr) (s : Arm64.State) (length : Nat)
+    (pc : s.pc = routineAddress base (copyRoutine site) + BitVec.ofNat 64 (copyOffset site true))
+    (loaded : (programAt (copyRoutine site) (routineAddress base (copyRoutine site))).CodeLoaded s.mem)
+    (running : s.status = .Running)
+    (count : s.readReg64 (copyCount site) = BitVec.ofNat 64 length)
+    (lengthBound : length < 2 ^ 64)
+    (apart : ∀ i < length, length ≤
+      (s.readReg64 (copySource site) + BitVec.ofNat 64 i - s.readReg64 (copyDestination site)).toNat)
+    (readable : ∀ w i, i + (copyWidth w).bytes ≤ length →
+      s.mem.canRead (s.readReg64 (copySource site) + BitVec.ofNat 64 i) (copyWidth w).bytes = true)
+    (writable : ∀ w i, i + (copyWidth w).bytes ≤ length →
+      s.mem.canWrite (s.readReg64 (copyDestination site) + BitVec.ofNat 64 i) (copyWidth w).bytes = true) :
+    ∃ out,
+      LinkedExecution base s (copyPayloadEvents s.pc s.sp (s.readReg64 (copySource site))
+        (s.readReg64 (copyDestination site)) length) out ∧
+      (copyPayloadEvents s.pc s.sp (s.readReg64 (copySource site))
+        (s.readReg64 (copyDestination site)) length).length = 3 + 6 * (length / 8) + 5 * (length % 8) ∧
+      out.pc = s.pc + 44#64 ∧ out.readReg64 (copyCount site) = 0#64 ∧
+      (∀ i < length, out.mem.read8 (s.readReg64 (copyDestination site) + BitVec.ofNat 64 i) =
+        s.mem.read8 (s.readReg64 (copySource site) + BitVec.ofNat 64 i)) ∧
+      (∀ p, length ≤ (p - s.readReg64 (copyDestination site)).toNat →
+        out.mem.cells p = s.mem.cells p) ∧
+      nonvolatile out = nonvolatile s ∧ nonMemory out = nonMemory s ∧
+      (∀ p n, s.mem.canRead p n = true → out.mem.canRead p n = true) ∧
+      (∀ p n, out.mem.canWrite p n = s.mem.canWrite p n) := by
+  obtain ⟨out, ran, rest⟩ := copy_payload_routine site (copyRoutine site)
+    (routineAddress base (copyRoutine site)) (CopyCompatible.refl site) s length pc loaded running
+    count lengthBound apart readable writable
+  exact ⟨out, ran.to_linked (by cases site <;> simp [copyRoutine, localBodies]), rest⟩
 
 end Crypto.HMACSHA256.ARM64

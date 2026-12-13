@@ -1,5 +1,6 @@
 import Proofs.HMACSHA256.X86CallSites
 import Proofs.HMACSHA256.KeyProfileCalls
+import Proofs.HMACSHA256.LinkedExecution
 import Proofs.X86_64.SHAConfidentiality
 
 namespace Crypto.HMACSHA256.X86_64
@@ -31,11 +32,35 @@ theorem relocated_key_call (os : System) (accelerated : Bool) (keyBase : Val) (s
   rw [direct_call s disp live (target.symm ▸ canonicalTarget), target]
   rfl
 
+theorem fetched_relocated_key_call (os : System) (accelerated : Bool) (keyBase : Val)
+    (s : Cpu) (pc : s.rip = keyBase + 0x3f#64) (live : s.ms = none)
+    (loaded : (x86Key os accelerated).Loaded keyBase s.mem.read)
+    (validAddress : canonical s.rip = true)
+    (canonicalTarget : canonical (relocatedKeyTarget os accelerated keyBase) = true) :
+    stepLoaded (x86Key os accelerated) keyBase s =
+      some (relocatedKeyCall os accelerated keyBase s) := by
+  let displacement := BitVec.ofInt 64 (x86SHAOffset os accelerated - 0x44)
+  let ins : Instr := ⟨.call (.rel displacement), 5⟩
+  have decoded : decodeAt (x86Key os accelerated) 0x3f = some ins := by
+    cases os <;> cases accelerated <;> decide +kernel
+  have within : 0x3f + ins.len ≤ (x86Key os accelerated).image.size := by
+    cases os <;> cases accelerated <;> decide +kernel
+  have fetched := step_at (x86Key os accelerated) keyBase s 0x3f ins loaded pc (by decide)
+    decoded (show 0 < ins.len from by change 0 < 5; decide) within live validAddress
+  have actual := relocated_key_call os accelerated keyBase s pc live canonicalTarget
+  have decodedRange : decodeRange (x86Key os accelerated) 0x3f 1 = some [ins] := by
+    cases os <;> cases accelerated <;> decide +kernel
+  unfold runRange at actual
+  rw [decodedRange] at actual
+  simp only [Option.map_some, X86.run, List.foldl_cons, List.foldl_nil] at actual
+  exact fetched.trans actual
+
 /-- The relocated CALL and checked SHA-NI callee complete the long-key block.
 The return-slot store is part of the modeled CALL. -/
 theorem accelerated_key_after_clear (os : System) (keyBase : Val)
     (s : Cpu) (input : ByteList) (extent : Nat) (authority : Authority)
     (pc : s.rip = keyBase + 0x3f#64) (live : s.ms = none)
+    (loaded : (x86Key os true).Loaded keyBase s.mem.read) (validAddress : canonical s.rip = true)
     (canonicalTarget : canonical (relocatedKeyTarget os true keyBase) = true)
     (shaEntry : Crypto.X86_64.SHA.CallerEntry (relocatedKeyTarget os true keyBase)
       (relocatedKeyCall os true keyBase s) input extent authority)
@@ -47,7 +72,7 @@ theorem accelerated_key_after_clear (os : System) (keyBase : Val)
     let target := relocatedKeyTarget os true keyBase
     let entered := relocatedKeyCall os true keyBase s
     ∃ out events,
-      runRange (x86Key os true) 0x3f 1 s = some entered ∧
+      stepLoaded (x86Key os true) keyBase s = some entered ∧
       Crypto.X86_64.SHA.runObserved target (Crypto.X86_64.SHA.nativeCallCode input.bytes).length entered =
         some (out, events) ∧
       events.map Crypto.X86_64.SHA.Event.instruction = Crypto.X86_64.SHA.nativeCallCode input.bytes ∧
@@ -66,7 +91,8 @@ theorem accelerated_key_after_clear (os : System) (keyBase : Val)
       ((s.regs.set .rsp (s.regs.get .rsp - 8#64)).get .rsp) = _
     rw [Regs.get_set_same, read64_write64, pc, BitVec.add_assoc]
     rfl
-  refine ⟨out, events, relocated_key_call os true keyBase s pc live canonicalTarget, run, instructions,
+  refine ⟨out, events, fetched_relocated_key_call os true keyBase s pc live loaded validAddress canonicalTarget,
+    run, instructions,
     result, result.pc.trans link, ?_, ?_⟩
   · rw [← destination]
     simpa only [sha256, digest, if_neg (Nat.not_le.mpr shaEntry.limit)] using result.digest
@@ -87,6 +113,9 @@ theorem accelerated_key_paired_after_clear (os : System) (keyBase : Val) (s t : 
     (a b : ByteList) (extentA extentB : Nat) (authA authB : Authority)
     (pcA : s.rip = keyBase + 0x3f#64) (pcB : t.rip = keyBase + 0x3f#64)
     (liveA : s.ms = none) (liveB : t.ms = none)
+    (loadedA : (x86Key os true).Loaded keyBase s.mem.read)
+    (loadedB : (x86Key os true).Loaded keyBase t.mem.read)
+    (validAddressA : canonical s.rip = true) (validAddressB : canonical t.rip = true)
     (canonicalTarget : canonical (relocatedKeyTarget os true keyBase) = true)
     (sp : s.regs.get .rsp = t.regs.get .rsp) (src : s.regs.get .rdi = t.regs.get .rdi)
     (dst : s.regs.get .rsi = t.regs.get .rsi) (offset : a.offset = b.offset)
@@ -104,8 +133,8 @@ theorem accelerated_key_paired_after_clear (os : System) (keyBase : Val) (s t : 
     let enterA := relocatedKeyCall os true keyBase s
     let enterB := relocatedKeyCall os true keyBase t
     ∃ outA outB events,
-      runRange (x86Key os true) 0x3f 1 s = some enterA ∧
-      runRange (x86Key os true) 0x3f 1 t = some enterB ∧
+      stepLoaded (x86Key os true) keyBase s = some enterA ∧
+      stepLoaded (x86Key os true) keyBase t = some enterB ∧
       Crypto.X86_64.SHA.runScheduled target envA (Crypto.X86_64.SHA.nativeCallCode a.bytes).length tickA
         enterA = some (outA, events) ∧
       Crypto.X86_64.SHA.runScheduled target envB (Crypto.X86_64.SHA.nativeCallCode b.bytes).length tickB
@@ -136,7 +165,7 @@ theorem accelerated_key_paired_after_clear (os : System) (keyBase : Val) (s t : 
   obtain ⟨outA, outB, traceA, traceB, runA, runB, sameTrace, _⟩ :=
     Crypto.X86_64.SHA.native_scheduled_noninterference entryA entryB same count envA envB tickA tickB cost
   subst traceB
-  exact ⟨outA, outB, traceA, relocated_key_call os true keyBase s pcA liveA canonicalTarget,
-    relocated_key_call os true keyBase t pcB liveB canonicalTarget, runA, runB⟩
+  exact ⟨outA, outB, traceA, fetched_relocated_key_call os true keyBase s pcA liveA loadedA validAddressA canonicalTarget,
+    fetched_relocated_key_call os true keyBase t pcB liveB loadedB validAddressB canonicalTarget, runA, runB⟩
 
 end Crypto.HMACSHA256.X86_64
