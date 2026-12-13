@@ -3300,7 +3300,7 @@ class ProofSources:
         documents = {root / HMAC.documentation, root / proof.documentation}
         _regular_sources(root, documents)
         extra = set()
-        if proof.name in {"poly1305-init", "poly1305-emit"}:
+        if proof.name in {"poly1305-init", "poly1305-emit", "bls-g2-affine"}:
             extra = {root / "tests/runner" / f"abi_{isa}.s" for isa in ("arm64", "riscv64", "x86_64")}
             _regular_sources(root, extra)
         return (self._shared | {path.relative_to(root).as_posix(): source_digest(root, path, proof)
