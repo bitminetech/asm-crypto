@@ -140,10 +140,15 @@ private theorem agrees_18 (s : RegisterMachine)
 
 private theorem agrees_19 (s : RegisterMachine)
     (profile : DecodeProfile s) : (ChunkImageDecodeAt polyInstruction Crypto.Poly1305.RISCV64.decodeChunk Crypto.Poly1305.RISCV64.emitInstructions) s 0x19 := by
-  sail_decode16 (0x8082#16) in s under profile as polyInstruction
+  sail_decode16 (0x4501#16) in s under profile as polyInstruction
     agrees ((fun idx => Crypto.Poly1305.RISCV64.decodeChunk Crypto.Poly1305.RISCV64.emitInstructions[idx]!) 0x19)
 
-def poly1305emitDecodeStarts0 : List Nat := [0x0, 0x1, 0x2, 0x3, 0x4, 0x5, 0x6, 0x7, 0x8, 0x9, 0xa, 0xb, 0xc, 0xd, 0xe, 0xf, 0x10, 0x11, 0x12, 0x13, 0x14, 0x15, 0x16, 0x17, 0x18, 0x19]
+private theorem agrees_1a (s : RegisterMachine)
+    (profile : DecodeProfile s) : (ChunkImageDecodeAt polyInstruction Crypto.Poly1305.RISCV64.decodeChunk Crypto.Poly1305.RISCV64.emitInstructions) s 0x1a := by
+  sail_decode16 (0x8082#16) in s under profile as polyInstruction
+    agrees ((fun idx => Crypto.Poly1305.RISCV64.decodeChunk Crypto.Poly1305.RISCV64.emitInstructions[idx]!) 0x1a)
+
+def poly1305emitDecodeStarts0 : List Nat := [0x0, 0x1, 0x2, 0x3, 0x4, 0x5, 0x6, 0x7, 0x8, 0x9, 0xa, 0xb, 0xc, 0xd, 0xe, 0xf, 0x10, 0x11, 0x12, 0x13, 0x14, 0x15, 0x16, 0x17, 0x18, 0x19, 0x1a]
 
 theorem poly1305emitDecodePart0 (s : RegisterMachine) (profile : DecodeProfile s)
     (off : Nat) (h : off ∈ poly1305emitDecodeStarts0) : (ChunkImageDecodeAt polyInstruction Crypto.Poly1305.RISCV64.decodeChunk Crypto.Poly1305.RISCV64.emitInstructions) s off :=
@@ -173,6 +178,7 @@ theorem poly1305emitDecodePart0 (s : RegisterMachine) (profile : DecodeProfile s
       agreeCons (P := (ChunkImageDecodeAt polyInstruction Crypto.Poly1305.RISCV64.decodeChunk Crypto.Poly1305.RISCV64.emitInstructions) s) (agrees_17 s profile) (
       agreeCons (P := (ChunkImageDecodeAt polyInstruction Crypto.Poly1305.RISCV64.decodeChunk Crypto.Poly1305.RISCV64.emitInstructions) s) (agrees_18 s profile) (
       agreeCons (P := (ChunkImageDecodeAt polyInstruction Crypto.Poly1305.RISCV64.decodeChunk Crypto.Poly1305.RISCV64.emitInstructions) s) (agrees_19 s profile) (
-      (by simp)))))))))))))))))))))))))))) off h
+      agreeCons (P := (ChunkImageDecodeAt polyInstruction Crypto.Poly1305.RISCV64.decodeChunk Crypto.Poly1305.RISCV64.emitInstructions) s) (agrees_1a s profile) (
+      (by simp))))))))))))))))))))))))))))) off h
 
 end Crypto.RISCV64.SailPort

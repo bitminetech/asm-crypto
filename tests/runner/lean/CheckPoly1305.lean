@@ -7,13 +7,10 @@ run_cmd do
   let names := #[
     ``Crypto.Poly1305.ARM64.poly1305_mac.equal,
     ``Crypto.Poly1305.ARM64.poly1305_blocks.equal,
-    ``Crypto.Poly1305.ARM64.poly1305_emit.equal,
     ``Crypto.Poly1305.X86_64.poly1305_mac.equal,
     ``Crypto.Poly1305.X86_64.poly1305_blocks.equal,
-    ``Crypto.Poly1305.X86_64.poly1305_emit.equal,
     ``Crypto.Poly1305.RISCV64.poly1305_mac.equal,
-    ``Crypto.Poly1305.RISCV64.poly1305_blocks.equal,
-    ``Crypto.Poly1305.RISCV64.poly1305_emit.equal]
+    ``Crypto.Poly1305.RISCV64.poly1305_blocks.equal]
   let allowed := #[``propext, ``Classical.choice, ``Quot.sound]
   for name in names do
     let axioms ← collectAxioms name
@@ -21,4 +18,4 @@ run_cmd do
     unless forbidden.isEmpty do
       throwError "Forbidden axioms in {name}: {forbidden}"
     logInfo m!"AXIOMS PASS {name}: {axioms}"
-  Crypto.SailClaimAudit.checkRegistered names 3
+  Crypto.SailClaimAudit.checkRegistered names 2

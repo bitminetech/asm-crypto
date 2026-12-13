@@ -1,3 +1,4 @@
+import Proofs.Poly1305.EmitReference
 import Proofs.Poly1305.X86EmitPath
 import Proofs.HMACSHA256.BorrowedNative
 
@@ -39,17 +40,16 @@ structure EmitInvocation (base : Val) where
   tagImage : (tagRegion cpu).Disjoint (emitImageRegion base)
   authority : Authority
   grants : LeafGrants emitImage base authority cpu
-  scopeRights : ScopedAuthority (emitScope base cpu) authority
-  executeImage : ∀ p, authority.executable p → (emitImageRegion base).Contains p
   reduced : stateAccumulator (byteView cpu.mem) (emitImage.source cpu) < 2 * modulus
 
 def EmitInvocation.Environment {base : Val} (call : EmitInvocation base) :=
   Crypto.X86_64.Environment (emitScope base call.cpu)
 
 structure EmitResult {base : Val} (call : EmitInvocation base) (out : Cpu) : Prop where
-  tag : readBytes (byteView out.mem) (emitImage.target call.cpu) 16 = EthLib.Base.ByteOrder.toLE 16
-    (stateAccumulator (byteView call.cpu.mem) (emitImage.source call.cpu) % modulus +
-      stateAddend (byteView call.cpu.mem) (emitImage.source call.cpu))
+  tag : EmitTagMatches (byteView call.cpu.mem) (emitImage.source call.cpu)
+    (readBytes (byteView out.mem) (emitImage.target call.cpu) 16)
+  status : out.regs.get .rax = 0#64
+  serialMemory : byteView (execute emitProgram call.cpu).mem = emitMemory call.cpu
   returns : out.rip = call.cpu.mem.readSize .q (linkPtr call.cpu)
   stack : out.regs.get .rsp = linkPtr call.cpu + 8#64
   live : out.ms = none
@@ -69,11 +69,8 @@ set_option maxHeartbeats 5700000 in
 private theorem scheduled_emit {base : Val} (call : EmitInvocation base) (env : call.Environment) :
     ∃ out obs, Replay emitInstructions base call.authority call.cpu emitProgram obs (execute emitProgram call.cpu) ∧
       ScheduledExecution emitInstructions base call.authority env 0 call.cpu obs out ∧
-      obs.length ≤ emitProgram.length ∧ EmitResult call out ∧
+      obs.length ≤ 17 ∧ EmitResult call out ∧
       ∀ e ∈ obs, CallAccess (emitScope base call.cpu) (ReportedAccess e.1 e.2.1 e.2.2) := by
-  have separate (p : Val) (exec : call.authority.executable p) (write : call.authority.writable p) : False :=
-    call.tagImage p ⟨call.scopeRights.write p write, call.executeImage p exec⟩
-  obtain ⟨obs, replay⟩ := emit_replay call.cpu call.pc call.image call.live call.grants separate
   have apart (j : Fin 8) : 16 ≤ (linkPtr call.cpu + BitVec.ofNat 64 j.val - emitImage.target call.cpu).toNat := by
     apply caller_outside_delta (tagRegion call.cpu) call.tagExtent
     intro inside
@@ -83,7 +80,13 @@ private theorem scheduled_emit {base : Val} (call : EmitInvocation base) (env : 
   have code (i : Nat) (inside : i < Crypto.Keccak256.byteLength emitInstructions) :
       (emitScope base call.cpu).protected (base + BitVec.ofNat 64 i) :=
     .inl (.inr (.inr (caller_region_contains_offset _ call.imageExtent i inside)))
-  obtain ⟨m, scheduled, same⟩ := replay.scheduled env call.scopeRights code 0 call.cpu.mem (KeepsBorrowed.refl _ _)
+  obtain ⟨obs, replay, footprint⟩ := emit_replay_with_accesses call.cpu call.pc call.image call.live call.grants
+    code
+    (fun j h => .inl (.inl (caller_region_contains_offset _ call.stateExtent j h)))
+    (fun j h => .inl (.inr (.inl (caller_region_contains_offset _ call.linkExtent j h))))
+    (fun j h => caller_region_contains_offset _ call.tagExtent j h)
+    (fun j h exclusive => call.tagImage _ ⟨exclusive, caller_region_contains_offset _ call.imageExtent j h⟩)
+  obtain ⟨m, scheduled, same⟩ := replay.scheduled_accesses env footprint code 0 call.cpu.mem (KeepsBorrowed.refl _ _)
   let final := execute emitProgram call.cpu
   let out : Cpu := {final with mem := m}
   let p := emitImage.target call.cpu
@@ -104,12 +107,13 @@ private theorem scheduled_emit {base : Val} (call : EmitInvocation base) (env : 
     · change (byteView (execute emitProgram call.cpu).mem).read64 _ = _
       rw [memory]
       exact writeWords_word _ _ _ 2 i hi (by decide)
-  refine ⟨out, obs, replay, ?_, replay.event_count.le,
-    ⟨?_, returns, stack, live, regs, xmm, fs, gs, mmx, mxcsr, ?_⟩, replay.borrowed_accesses call.scopeRights⟩
+  refine ⟨out, obs, replay, ?_, by rw [replay.event_count]; decide +kernel,
+    ⟨?_, emit_status call.cpu call.live call.returnCanonical apart, memory, returns, stack, live, regs, xmm, fs, gs, mmx, mxcsr, ?_⟩, footprint⟩
   · have sameStart : {call.cpu with mem := call.cpu.mem} = call.cpu := by cases call.cpu; rfl
     rw [sameStart] at scheduled
     exact scheduled
-  · apply tag_reference (byteView call.cpu.mem) (byteView out.mem) (emitImage.source call.cpu) p _ _ call.reduced
+  · apply emit_tag_matches
+    apply tag_reference (byteView call.cpu.mem) (byteView out.mem) (emitImage.source call.cpu) p _ _ call.reduced
     · simpa only [Nat.mul_zero, BitVec.ofNat_eq_ofNat, BitVec.add_zero, tagDigit, if_pos rfl] using readback 0 (by decide)
     · simpa only [Nat.mul_one, BitVec.ofNat_eq_ofNat, tagDigit, if_neg (by decide : ¬1 = 0)] using readback 1 (by decide)
   · intro a held outside
@@ -132,7 +136,7 @@ def emitSpecification : BorrowedNative where
   environmentAccess := fun env => env.event
   permittedEnvironment := fun env => env.permitted
   result := EmitResult
-  stepBound := fun _ => emitProgram.length
+  stepBound := fun _ => 17
   scheduled := fun {base} call env obs out => ScheduledExecution emitInstructions base call.authority env 0 call.cpu obs out
   costed := fun {base} call env _ obs out cost =>
     ScheduledExecution emitInstructions base call.authority env 0 call.cpu obs out ∧ cost = obs.length

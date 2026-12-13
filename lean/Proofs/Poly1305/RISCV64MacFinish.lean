@@ -113,7 +113,7 @@ theorem mac_emit_tag {base : Word} (call : MacInvocation base) :
     ⟨?_, run.stack.trans (sp.trans ready.sp), proof, ?_⟩, ?_⟩
   · have bodyLen := body.event_count
     rw [List.length_append, List.length_append, setupReplay.event_count]
-    have n : emitProgram.length ≤ 26 := by decide +kernel
+    have n : emitProgram.length ≤ 27 := by decide +kernel
     have m : macEmitArgs.length = 2 := by decide
     rw [m]
     cases events <;> simp only [List.tail_nil, List.tail_cons, List.length_nil, List.length_cons] at bodyLen ⊢ <;> omega

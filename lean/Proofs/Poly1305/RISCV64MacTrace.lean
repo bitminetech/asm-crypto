@@ -278,7 +278,7 @@ theorem MacEmitTrace.public {base a b left right} (same : @SameMacPublic base a 
   have args : SameLeafAddresses emitImage (enteredCall base .macEmit (execute macEmitArgs s))
       (enteredCall base .macEmit (execute macEmitArgs t)) :=
     ⟨rfl, link, stack, a1.trans ((congrArg MacTraceInput.output same).trans b1.symm), a0.trans (same.workspace.trans b0.symm)⟩
-  have eq := leaf_fragment_public emitImage replayS replayT args emitPath_checked
+  have eq := emit_public_trace replayS replayT args
   rw [obsS, obsT, firstS.public same firstT, mac_emit_args_public (hS.pc.trans hT.pc.symm),
     call_observation (pcS.trans pcT.symm), eq]
 

@@ -11,7 +11,7 @@ open Crypto.ChaCha20 (readBytes)
 open EthLib.Cryptography.ChaCha20Poly1305 (poly1305)
 
 def macStepBound {base : Word} (call : MacInvocation base) : Nat :=
-  1625 + 90 * macFullLength call.message.bytes.size
+  1626 + 90 * macFullLength call.message.bytes.size
 
 structure MacResult {base : Word} (call : MacInvocation base) (out : Arm64.State) : Prop where
   returns : out.pc = call.cpu.readReg64 .lr

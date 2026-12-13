@@ -23,12 +23,20 @@ def emitPrefix : List Instr :=
    ⟨.bin .add .q (.reg .rax) (stateOperand 48#64), 4⟩,
    ⟨.bin .adc .q (.reg .rdx) (stateOperand 56#64), 4⟩,
    ⟨.mov .q (keyOperand 0#64) (.reg .rax), 3⟩,
-   ⟨.mov .q (keyOperand 8#64) (.reg .rdx), 4⟩]
+   ⟨.mov .q (keyOperand 8#64) (.reg .rdx), 4⟩,
+   ⟨.bin .xor .q (.reg .rax) (.reg .rax), 3⟩]
 
 def emitProgram : List Instr := emitPrefix ++ [returnInstr]
 
 theorem emit_program_decoded : emitInstructions.mapM decodeChunk = some emitProgram := by
   decide +kernel
+
+theorem step_emit_status (s : Cpu) (live : s.ms = none) :
+    step ⟨.bin .xor .q (.reg .rax) (.reg .rax), 3⟩ s =
+      let (af, out) := s.undefBit
+      ((out.setFlags (Flags.logic .q 0#64 af s.flags)).setReg .q .rax 0#64).setRip (s.rip + 3#64) := by
+  simp [step, Cpu.stopped, live, Op.lockIllegal, wellFormed2, Operand.isMem, Cpu.readOperand,
+    Cpu.writeOperand, Cpu.getReg, Flags.logic]
 
 theorem adc_word (a b : Word) (c : Bool) : Flags.adcResult .q a b c = (addWord a b c).1 := by
   cases c <;> rw [addWord_result] <;> simp [Flags.adcResult, Flags.carryVal]
@@ -95,7 +103,7 @@ theorem emit_prefix (s : Cpu) (live : s.ms = none) :
   have high (a : Word) (c : Bool) : (addWord a 0#64 c).1 = a + BitVec.ofNat 64 c.toNat := by
     simp [addWord_result]
   simp (config := {decide := true}) [emitPrefix, execute, step_mov, step_add_operand, step_adc_operand, step_test,
-    step_cmov, live, Op.lockIllegal, wellFormed2,
+    step_cmov, step_emit_status, live, Op.lockIllegal, wellFormed2,
     Operand.isMem, Cpu.readOperand, Cpu.writeOperand, Cpu.setReg, Cpu.setFlags, Cpu.getReg, Cpu.setRip,
     Cpu.undefBit, Cpu.readMem, Cpu.writeMem, stateOperand, keyOperand, fromReg, Ea.addr, Ea.offset,
     Cc.eval, Value.readHigh8, Value.trunc, Value.writeView, X86.Size.mask, noMask, Regs.get_set_ne,
@@ -112,7 +120,7 @@ theorem emit_prefix_registers (s : Cpu) (live : s.ms = none) :
     out.ms = none ∧ (∀ r ∉ emitClobbered, out.regs.get r = s.regs.get r) ∧
       out.xmm = s.xmm ∧ out.fsBase = s.fsBase ∧ out.gsBase = s.gsBase ∧ out.mmx = s.mmx ∧ out.mxcsr = s.mxcsr := by
   simp (config := {decide := true}) [emitPrefix, execute, step_mov, step_add_operand, step_adc_operand, step_test,
-    step_cmov, live, Op.lockIllegal, wellFormed2, Operand.isMem, Cpu.readOperand, Cpu.writeOperand,
+    step_cmov, step_emit_status, live, Op.lockIllegal, wellFormed2, Operand.isMem, Cpu.readOperand, Cpu.writeOperand,
     Cpu.setReg, Cpu.setFlags, Cpu.getReg, Cpu.setRip, Cpu.undefBit, Cpu.readMem, Cpu.writeMem,
     stateOperand, keyOperand, fromReg, Ea.addr, Ea.offset, Value.trunc, Value.writeView,
     Regs.get_set_ne, Regs.get_set_same]
@@ -126,6 +134,16 @@ def tagDigit (result : Word × Word) (i : Nat) : Word := if i = 0 then result.1 
 def emitMemory (s : Cpu) : Arm64.Memory :=
   Crypto.HMACSHA256.ARM64.writeWords (byteView s.mem) (s.regs.get .rsi)
     (tagDigit (tagWords (byteView s.mem) (s.regs.get .rdi))) 2
+
+set_option maxRecDepth 16384 in
+set_option maxHeartbeats 5200000 in
+private theorem emit_prefix_status (s : Cpu) (live : s.ms = none) :
+    (execute emitPrefix s).regs.get .rax = 0#64 := by
+  simp (config := {decide := true}) [emitPrefix, execute, step_mov, step_add_operand, step_adc_operand, step_test,
+    step_cmov, step_emit_status, live, Op.lockIllegal, wellFormed2, Operand.isMem, Cpu.readOperand, Cpu.writeOperand,
+    Cpu.setReg, Cpu.setFlags, Cpu.getReg, Cpu.setRip, Cpu.undefBit, Cpu.readMem, Cpu.writeMem,
+    stateOperand, keyOperand, fromReg, Ea.addr, Ea.offset, Value.trunc, Value.writeView,
+    Regs.get_set_ne, Regs.get_set_same]
 
 attribute [local irreducible] emitPrefix
 
@@ -166,5 +184,27 @@ theorem emit_serial (s : Cpu) (live : s.ms = none)
   simp only [List.mem_cons, not_or] at outside
   obtain ⟨sp, scratch⟩ := outside
   simpa [Regs.get_set_ne, Ne.symm sp] using preserved r scratch
+
+set_option maxHeartbeats 3400000 in
+theorem emit_status (s : Cpu) (live : s.ms = none)
+    (targetCanonical : canonical (s.mem.readSize .q (s.regs.get .rsp)) = true)
+    (apart : ∀ j : Fin 8, 16 ≤ (s.regs.get .rsp + BitVec.ofNat 64 j.val - s.regs.get .rsi).toNat) :
+    (execute emitProgram s).regs.get .rax = 0#64 := by
+  let body := execute emitPrefix s
+  have entry := emit_prefix_registers s live
+  have active : body.ms = none := entry.1
+  have stack : body.regs.get .rsp = s.regs.get .rsp := entry.2.1 .rsp (by simp [emitClobbered])
+  have memory := emit_prefix_memory s live
+  have retWord : body.mem.readSize .q (body.regs.get .rsp) = s.mem.readSize .q (s.regs.get .rsp) := by
+    rw [stack, byteView_read64, byteView_read64, memory]
+    apply Crypto.HMACSHA256.ARM64.read64_eq_of_cells
+    intro j
+    exact Crypto.HMACSHA256.ARM64.writeWords_outside _ _ _ 2 _ (apart j)
+  have canonicalReturn : canonical (body.mem.readSize .q (body.regs.get .rsp)) = true := retWord ▸ targetCanonical
+  have effect := Crypto.ChaCha20.X86_64.return_effect body (by simp [Cpu.stopped, active]) canonicalReturn
+  have finish : execute emitProgram s = step returnInstr body := by
+    simp only [emitProgram, execute, List.foldl_append, List.foldl_cons, List.foldl_nil, body]
+  rw [finish, effect]
+  simpa (config := {decide := true}) only [Regs.get_set_ne] using emit_prefix_status s live
 
 end Crypto.Poly1305.X86_64

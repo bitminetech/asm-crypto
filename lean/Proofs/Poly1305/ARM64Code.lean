@@ -30,7 +30,7 @@ set_option maxHeartbeats 15000000 in
 theorem helper_layouts :
     layout initOffset initInstructions [] 0x4c = true ∧
     layout blocksOffset blocksInstructions [] 0xd8 = true ∧
-    layout emitOffset emitInstructions [] 0x30 = true := by decide +kernel
+    layout emitOffset emitInstructions [] 0x34 = true := by decide +kernel
 
 set_option maxRecDepth 16384 in
 set_option maxHeartbeats 16000000 in

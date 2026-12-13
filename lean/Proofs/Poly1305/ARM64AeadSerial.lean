@@ -6,7 +6,7 @@ open Crypto.ARM64.Imported
 open Crypto.Reference (sealedTag sealedCiphertext)
 
 def aeadStepBound {base mode} (call : AeadInvocation base mode) : Nat :=
-  2721 + 90 * call.aad.bytes.size + 90 * cipherLength call + 1512 * ((cipherLength call + 63) / 64)
+  2722 + 90 * call.aad.bytes.size + 90 * cipherLength call + 1512 * ((cipherLength call + 63) / 64)
 
 def acceptsTag {base mode} (call : AeadInvocation base mode) : Prop :=
   expectedTag call (sealedCiphertext call.text.bytes) = sealedTag call.text.bytes
@@ -62,7 +62,7 @@ theorem aead_serial {base mode} (call : AeadInvocation base mode) :
       aead_absorb_lengths call dataRun dataState dataPC accepted
     obtain ⟨y, tag, tagRun, tagBound, tagState, tagTrace⟩ := aead_emit_tag call lengthsRun lengthsState tagPC accepted
     let front := first ++ initialization ++ cipher ++ associated ++ data ++ lengths ++ tag
-    have total : front.length ≤ 2641 + 90 * call.aad.bytes.size + 90 * cipherLength call +
+    have total : front.length ≤ 2642 + 90 * call.aad.bytes.size + 90 * cipherLength call +
         (if mode = .seal then 1512 * ((cipherLength call + 63) / 64) else 0) := by
       dsimp only [front]
       simp only [List.length_append] at initialized ⊢
@@ -74,7 +74,7 @@ theorem aead_serial {base mode} (call : AeadInvocation base mode) :
       exact ⟨out, front ++ suffix ++ tail, execution, by
         rw [List.length_append, List.length_append, suffixCount, tailCount]
         unfold aeadStepBound
-        change front.length ≤ 2641 + 90 * call.aad.bytes.size + 90 * cipherLength call +
+        change front.length ≤ 2642 + 90 * call.aad.bytes.size + 90 * cipherLength call +
           1512 * ((cipherLength call + 63) / 64) at total
         omega, result, ⟨initialization ++ cipher ++ associated ++ data ++ lengths ++ tag ++ suffix, by
           simp only [front, gateTrace, retTrace, List.append_assoc], by
@@ -97,7 +97,7 @@ theorem aead_serial {base mode} (call : AeadInvocation base mode) :
         exact ⟨out, front ++ verify ++ suffix ++ tail, execution, by
           rw [List.length_append, List.length_append, List.length_append, verifyCount, tailCount]
           unfold aeadStepBound
-          change front.length ≤ 2641 + 90 * call.aad.bytes.size + 90 * cipherLength call + 0 at total
+          change front.length ≤ 2642 + 90 * call.aad.bytes.size + 90 * cipherLength call + 0 at total
           omega, result, ⟨initialization ++ cipher ++ associated ++ data ++ lengths ++ tag ++ (verify ++ suffix), by
             simp only [front, gateTrace, retTrace, List.append_assoc], by
             simp only [accepted, Option.isSome_none, Bool.false_eq_true, if_false]
@@ -110,7 +110,7 @@ theorem aead_serial {base mode} (call : AeadInvocation base mode) :
         exact ⟨out, front ++ verify ++ tail, execution, by
           rw [List.length_append, List.length_append, verifyCount, tailCount]
           unfold aeadStepBound
-          change front.length ≤ 2641 + 90 * call.aad.bytes.size + 90 * cipherLength call + 0 at total
+          change front.length ≤ 2642 + 90 * call.aad.bytes.size + 90 * cipherLength call + 0 at total
           omega, result, ⟨initialization ++ cipher ++ associated ++ data ++ lengths ++ tag ++ verify, by
             simp only [front, gateTrace, retTrace, List.append_assoc], by
             simp only [accepted, Option.isSome_none, Bool.false_eq_true, if_false]

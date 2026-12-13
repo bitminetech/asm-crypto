@@ -53,7 +53,7 @@ private theorem emit_context (i : Instr) (member : i ∈ emitPrefix) (s : Cpu) (
       emitImage.target (step i s) = emitImage.target s ∧ linkPtr (step i s) = linkPtr s := by
   simp only [emitPrefix, List.mem_cons, List.not_mem_nil, or_false] at member
   repeat' rcases member with rfl | member
-  all_goals simp (config := {decide := true}) [step_mov, step_add_operand, step_adc_operand, step_cmov, step_test,
+  all_goals simp (config := {decide := true}) [step_mov, step_add_operand, step_adc_operand, step_cmov, step_test, step_emit_status,
     live, Op.lockIllegal, wellFormed2, Operand.isMem, Cpu.readOperand, Cpu.writeOperand, fromReg, stateOperand,
     keyOperand, Cpu.setReg, Cpu.setRip, Cpu.writeMem, Cpu.setFlags, Cpu.undefBit, Regs.get_set_ne,
     emitImage, LeafImage.source, LeafImage.target, linkPtr]
@@ -83,6 +83,19 @@ theorem emit_replay {base : Val} {authority : Authority} (s : Cpu) (pc : s.rip =
     (separation : ∀ p, authority.executable p → ¬authority.writable p) :
     ∃ events, Replay emitInstructions base authority s emitProgram events (execute emitProgram s) :=
   leaf_fragment emit_rules emit_path_checked (fun _ hit => hit) (by simpa using pc) image live entry separation
+
+theorem emit_replay_with_accesses {base : Val} {authority : Authority} (s : Cpu) (pc : s.rip = base)
+    (image : loaded emitInstructions base s) (live : s.ms = none) (entry : LeafGrants emitImage base authority s)
+    {scope : BorrowScope}
+    (code : ∀ j < Crypto.Keccak256.byteLength emitInstructions, scope.protected (base + BitVec.ofNat 64 j))
+    (state : ∀ j < 64, scope.protected (emitImage.source s + BitVec.ofNat 64 j))
+    (link : ∀ j < 8, scope.protected (linkPtr s + BitVec.ofNat 64 j))
+    (tag : ∀ j < 16, scope.exclusive (emitImage.target s + BitVec.ofNat 64 j))
+    (separate : ∀ j < Crypto.Keccak256.byteLength emitInstructions, ¬scope.exclusive (base + BitVec.ofNat 64 j)) :
+    ∃ events, Replay emitInstructions base authority s emitProgram events (execute emitProgram s) ∧
+      ∀ e ∈ events, CallAccess scope (Crypto.X86_64.ReportedAccess e.1 e.2.1 e.2.2) :=
+  leaf_fragment_with_accesses emit_rules emit_path_checked (fun _ hit => hit) (by simpa using pc)
+    image live entry code state link tag separate
 
 theorem emit_public_trace {base : Val} {a b : Authority} {s t outS outT : Cpu} {left right : List Event}
     (one : Replay emitInstructions base a s emitProgram left outS)

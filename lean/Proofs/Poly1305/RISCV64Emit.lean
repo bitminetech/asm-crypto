@@ -5,7 +5,7 @@ namespace Crypto.Poly1305.RISCV64
 
 open Crypto.RISCV64 (Addr CPU)
 
-def emitProgram : List Op :=
+def emitBody : List Op :=
   [scalar (.load .double 12#5 10#5 0#64) 2,
    scalar (.load .double 13#5 10#5 8#64) 2,
    scalar (.load .double 14#5 10#5 16#64) 2,
@@ -30,8 +30,11 @@ def emitProgram : List Op :=
    scalar (.add 13#5 13#5 7#5) 2,
    scalar (.add 13#5 13#5 5#5) 2,
    scalar (.store .double 12#5 11#5 0#64) 2,
-   scalar (.store .double 13#5 11#5 8#64) 2,
-   scalar .ret 2]
+   scalar (.store .double 13#5 11#5 8#64) 2]
+
+def emitSuffix : List Op := [scalar (.addi 10#5 0#5 0#64) 2, scalar .ret 2]
+
+def emitProgram : List Op := emitBody ++ emitSuffix
 
 theorem emit_program_decoded : emitInstructions.mapM decodeChunk = some emitProgram := by
   decide +kernel
@@ -97,9 +100,17 @@ theorem emit_serial (s : CPU) :
   have low := congrArg Prod.fst alu
   have high := congrArg Prod.snd alu
   simp at low high
-  simp (config := {decide := true}) [emitProgram, execute, scalar, Op.step, Crypto.ChaCha20.RISCV64.Op.step,
+  simp (config := {decide := true}) [emitProgram, emitBody, emitSuffix, execute, scalar, Op.step, Crypto.ChaCha20.RISCV64.Op.step,
     Crypto.HMACSHA256.RISCV64.Op.step, Crypto.RISCV64.Instruction.step, Crypto.RISCV64.Width.load,
     Crypto.RISCV64.Width.store]
   rw [high, low]
+
+theorem emit_status (s : CPU) : (execute emitProgram s).reg 10#5 = 0#64 := by
+  rw [emitProgram, execute_append]
+  let before := execute emitBody s
+  change (execute emitSuffix before).reg 10#5 = 0#64
+  simp [emitSuffix, execute, scalar, Op.step, Crypto.ChaCha20.RISCV64.Op.step,
+    Crypto.HMACSHA256.RISCV64.Op.step, Crypto.RISCV64.Instruction.step,
+    Crypto.RISCV64.CPU.reg, Crypto.RISCV64.CPU.put]
 
 end Crypto.Poly1305.RISCV64
