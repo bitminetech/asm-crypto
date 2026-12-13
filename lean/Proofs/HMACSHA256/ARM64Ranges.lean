@@ -186,6 +186,7 @@ inductive RoutineLocalSteps (p : Arm64.Program) :
   | nil (s : Arm64.State) : RoutineLocalSteps p s [] s
   | step {i : Arm64.Instr} {s out : Arm64.State} {rest : List InstructionObservation}
       (allowed : hmacLocal i = true) (running : s.status = .Running)
+      (placement : ∃ off, off + 4 ≤ p.code.length ∧ s.pc = p.base + BitVec.ofNat 64 off)
       (fetched : p.fetchMem s.mem s.pc = some i)
       (tail : RoutineLocalSteps p (Arm64.execInstWithSvc Arm64.noSyscalls i s) rest out) :
       RoutineLocalSteps p s (instructionObservation i s :: rest) out
@@ -195,20 +196,49 @@ theorem RoutineLocalSteps.append {p : Arm64.Program} {s mid out : Arm64.State} {
     RoutineLocalSteps p s (left ++ right) out := by
   induction front with
   | nil => exact tail
-  | step allowed live fetched _ ih => exact .step allowed live fetched (ih tail)
+  | step allowed live placement fetched _ ih => exact .step allowed live placement fetched (ih tail)
 
 theorem RoutineLocalSteps.keeps_code {p q : Arm64.Program} {s out : Arm64.State} {events}
     (run : RoutineLocalSteps p s events out) (loaded : q.CodeLoaded s.mem) : q.CodeLoaded out.mem := by
   induction run with
   | nil => exact loaded
-  | step allowed _ _ _ ih => exact ih (local_loaded _ _ allowed loaded)
+  | step allowed _ _ _ _ ih => exact ih (local_loaded _ _ allowed loaded)
 
 theorem RoutineLocalSteps.to_linked {base : Addr} {r : Routine} {s out : Arm64.State} {events}
     (run : RoutineLocalSteps (programAt r (routineAddress base r)) s events out)
     (body : r ∈ localBodies) : LinkedExecution base s events out := by
   induction run with
   | nil => exact .nil _
-  | step allowed live fetched _ ih => exact .localStep body allowed live fetched ih
+  | step allowed live _ fetched _ ih => exact .localStep body allowed live fetched ih
+
+private theorem decoded_site_fits (r : Routine) (off : Nat) (i : Arm64.Instr)
+    (decoded : decodeAt r off = some i) : off + 4 ≤ (programAt r 0#64).code.length := by
+  obtain ⟨word, read, _⟩ := Option.bind_eq_some_iff.mp decoded
+  unfold Arm64.Program.readWordOff at read
+  split at read
+  · contradiction
+  split at read
+  rotate_left
+  · contradiction
+  rename_i a b c d rest bytes
+  have length := congrArg List.length bytes
+  simp at length
+  omega
+
+theorem RoutineLocalSteps.fetch_footprint {p : Arm64.Program} {s out : Arm64.State} {events}
+    (steps : RoutineLocalSteps p s events out) :
+    ∀ e ∈ events, ∀ byte < 4, ∃ off < p.code.length,
+      e.pc + BitVec.ofNat 64 byte = p.base + BitVec.ofNat 64 off := by
+  induction steps with
+  | nil => simp
+  | @step i before after rest _ _ placement _ _ ih =>
+    intro e member byte fits
+    rcases List.mem_cons.mp member with rfl | rest
+    · obtain ⟨off, inside, pc⟩ := placement
+      refine ⟨off + byte, by omega, ?_⟩
+      change before.pc + BitVec.ofNat 64 byte = _
+      rw [pc, BitVec.add_assoc, BitVec.ofNat_add]
+    · exact ih e rest byte fits
 
 private theorem known_routine_range_fetched (base : Addr) (r : Routine) (off n : Nat)
     (s : Arm64.State) (instrs : List Arm64.Instr)
@@ -234,12 +264,15 @@ private theorem known_routine_range_fetched (base : Addr) (r : Routine) (off n :
         exact supported.1.1
     have wasRunning := supported_running_before _ _ supported running
     have actual := fetch_at r (base) s off i loaded pc (by omega) instruction
+    have placement : ∃ delta, delta + 4 ≤ (programAt r base).code.length ∧
+        s.pc = (programAt r base).base + BitVec.ofNat 64 delta :=
+      ⟨off, decoded_site_fits r off i instruction, pc⟩
     cases rest with
     | nil =>
       have noneLeft := decoded_range_length tail
       change 0 = n at noneLeft
       subst n
-      exact .step allowed wasRunning actual (.nil _)
+      exact .step allowed wasRunning placement actual (.nil _)
     | cons j rest =>
       let next := Arm64.execInstWithSvc Arm64.noSyscalls i s
       obtain ⟨⟨_, sequential⟩, tailSupported⟩ := (show (hmacLocal i = true ∧ hmacSequential i = true) ∧
@@ -247,7 +280,7 @@ private theorem known_routine_range_fetched (base : Addr) (r : Routine) (off n :
       have alive := supported_running_before _ next tailSupported running
       have nextPC : next.pc = base + BitVec.ofNat 64 (off + 4) := by
         rw [local_next i s sequential alive, pc, BitVec.ofNat_add, BitVec.add_assoc]
-      exact .step allowed wasRunning actual
+      exact .step allowed wasRunning placement actual
         (ih _ next _ nextPC (by omega) (local_loaded i s allowed loaded) tail tailSupported running)
 
 /-- Fetch a decoded straight-line range, allowing a control transfer in its

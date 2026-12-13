@@ -25,6 +25,48 @@ def frameReturnEvents (pc sp frame link : Addr) : List InstructionObservation :=
     [⟨pc + 20#64, pc + 24#64, sp, sp + frame, pairAccesses false sp⟩,
      ⟨pc + 24#64, link, sp + frame, sp + frame, []⟩]
 
+set_option maxHeartbeats 900000 in
+theorem frame_enter_access (pc sp : Addr) {e : InstructionObservation} {a : DataAccess}
+    (member : e ∈ frameEnterEvents pc sp 96#64) (access : a ∈ e.accesses) :
+    ∃ off : Nat, off + a.bytes ≤ 96 ∧ a.address = sp - 96#64 + BitVec.ofNat 64 off ∧ a.write = true := by
+  simp only [frameEnterEvents, stackEvents, List.mem_cons, List.not_mem_nil, or_false] at member
+  rcases member with rfl | rfl | rfl | rfl | rfl | rfl | rfl
+  all_goals simp only [pairAccesses, List.mem_cons, List.not_mem_nil, or_false] at access
+  all_goals first | contradiction | rcases access with rfl | rfl
+  · exact ⟨0, (by change 0 + 8 ≤ 96; decide), (BitVec.add_zero _).symm, rfl⟩
+  · exact ⟨8, (by change 8 + 8 ≤ 96; decide), rfl, rfl⟩
+  · exact ⟨16, (by change 16 + 8 ≤ 96; decide), rfl, rfl⟩
+  · exact ⟨24, (by change 24 + 8 ≤ 96; decide), (by simp only [BitVec.add_assoc]; rfl), rfl⟩
+  · exact ⟨32, (by change 32 + 8 ≤ 96; decide), rfl, rfl⟩
+  · exact ⟨40, (by change 40 + 8 ≤ 96; decide), (by simp only [BitVec.add_assoc]; rfl), rfl⟩
+  · exact ⟨48, (by change 48 + 8 ≤ 96; decide), rfl, rfl⟩
+  · exact ⟨56, (by change 56 + 8 ≤ 96; decide), (by simp only [BitVec.add_assoc]; rfl), rfl⟩
+  · exact ⟨64, (by change 64 + 8 ≤ 96; decide), rfl, rfl⟩
+  · exact ⟨72, (by change 72 + 8 ≤ 96; decide), (by simp only [BitVec.add_assoc]; rfl), rfl⟩
+  · exact ⟨80, (by change 80 + 8 ≤ 96; decide), rfl, rfl⟩
+  · exact ⟨88, (by change 88 + 8 ≤ 96; decide), (by simp only [BitVec.add_assoc]; rfl), rfl⟩
+
+set_option maxHeartbeats 900000 in
+theorem frame_return_access (pc sp link : Addr) {e : InstructionObservation} {a : DataAccess}
+    (member : e ∈ frameReturnEvents pc sp 96#64 link) (access : a ∈ e.accesses) :
+    ∃ off : Nat, off + a.bytes ≤ 96 ∧ a.address = sp + BitVec.ofNat 64 off ∧ a.write = false := by
+  simp only [frameReturnEvents, stackEvents, List.mem_append, List.mem_cons, List.not_mem_nil, or_false] at member
+  rcases member with (rfl | rfl | rfl | rfl | rfl) | (rfl | rfl)
+  all_goals simp only [pairAccesses, List.mem_cons, List.not_mem_nil, or_false] at access
+  all_goals first | contradiction | rcases access with rfl | rfl
+  · exact ⟨80, (by change 80 + 8 ≤ 96; decide), rfl, rfl⟩
+  · exact ⟨88, (by change 88 + 8 ≤ 96; decide), (by simp only [BitVec.add_assoc]; rfl), rfl⟩
+  · exact ⟨64, (by change 64 + 8 ≤ 96; decide), rfl, rfl⟩
+  · exact ⟨72, (by change 72 + 8 ≤ 96; decide), (by simp only [BitVec.add_assoc]; rfl), rfl⟩
+  · exact ⟨48, (by change 48 + 8 ≤ 96; decide), rfl, rfl⟩
+  · exact ⟨56, (by change 56 + 8 ≤ 96; decide), (by simp only [BitVec.add_assoc]; rfl), rfl⟩
+  · exact ⟨32, (by change 32 + 8 ≤ 96; decide), rfl, rfl⟩
+  · exact ⟨40, (by change 40 + 8 ≤ 96; decide), (by simp only [BitVec.add_assoc]; rfl), rfl⟩
+  · exact ⟨16, (by change 16 + 8 ≤ 96; decide), rfl, rfl⟩
+  · exact ⟨24, (by change 24 + 8 ≤ 96; decide), (by simp only [BitVec.add_assoc]; rfl), rfl⟩
+  · exact ⟨0, (by change 0 + 8 ≤ 96; decide), (BitVec.add_zero _).symm, rfl⟩
+  · exact ⟨8, (by change 8 + 8 ≤ 96; decide), rfl, rfl⟩
+
 set_option maxRecDepth 8192 in
 set_option maxHeartbeats 2100000 in
 set_option linter.unusedSimpArgs false in

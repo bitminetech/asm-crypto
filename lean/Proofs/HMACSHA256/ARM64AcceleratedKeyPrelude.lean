@@ -63,6 +63,23 @@ private theorem guard_decode (os : System) :
     decodeRange (armKey os true) 0x2c 3 = decodeRange key 0x2c 3 := by
   cases os <;> decide +kernel
 
+def acceleratedKeyModelBase (keyBase : Addr) : Addr :=
+  keyBase - BitVec.ofInt 64 key.offset
+
+theorem accelerated_key_model_base (keyBase : Addr) :
+    routineAddress (acceleratedKeyModelBase keyBase) key = keyBase := BitVec.sub_add_cancel _ _
+
+def acceleratedKeyClearTrace (keyBase : Addr) (s : Arm64.State) : List InstructionObservation :=
+  frameEnterEvents keyBase s.sp 96#64 ++
+    keyZeroEvents (acceleratedKeyModelBase keyBase) (s.sp - 96#64) (s.readReg64 .x1)
+
+def acceleratedKeyLongPrefix (keyBase : Addr) (s : Arm64.State) : List InstructionObservation :=
+  acceleratedKeyClearTrace keyBase s ++
+    keyTestEvents (acceleratedKeyModelBase keyBase) (s.sp - 96#64) (s.readReg64 .x0) true
+
+def acceleratedKeyReturnTrace (keyBase : Addr) (s : Arm64.State) : List InstructionObservation :=
+  frameReturnEvents (keyBase + 0x78#64) (s.sp - 96#64) 96#64 (s.readReg64 .lr)
+
 structure ClearedAcceleratedKey (os : System) (keyBase : Addr) (s cleared : Arm64.State)
     (input : ByteList) : Prop where
   pc : cleared.pc = keyBase + 0x2c#64
@@ -86,7 +103,7 @@ theorem accelerated_key_clear (os : System) (keyBase : Addr) (s : Arm64.State)
     (input : ByteList) (extent : Nat) (authority : Authority)
     (caller : AcceleratedKeyCaller os keyBase s input extent authority) :
     ∃ cleared events, RoutineLocalSteps (programAt (armKey os true) keyBase) s events cleared ∧
-      events.length = 11 ∧ ClearedAcceleratedKey os keyBase s cleared input := by
+      events.length = 11 ∧ events = acceleratedKeyClearTrace keyBase s ∧ ClearedAcceleratedKey os keyBase s cleared input := by
   let work := acceleratedKeyFrame s
   let spill := regionSlice work 128 96
   let start := enteredState s 96#64
@@ -157,9 +174,22 @@ theorem accelerated_key_clear (os : System) (keyBase : Addr) (s : Arm64.State)
     intro p inside
     exact (clearElsewhere p (fun h => caller.outputInput p ⟨h, inside⟩)).trans
       (spillElsewhere p (fun h => caller.stackInput p ⟨h, inside⟩))
-  refine ⟨cleared, _, initial, ?_, ⟨clearedPC, caller.live, initial.keeps_code caller.keyLoaded,
+  refine ⟨cleared, _, initial, ?_, ?_, ⟨clearedPC, caller.live, initial.keeps_code caller.keyLoaded,
     startSP, clearedIn, clearedOut, inputHere, initialGrants, zeros, ?_, ?_, ?_⟩⟩
   · rw [List.length_append, prologueLength, zeroLength]
+  · have saveTrace := save_code_events s 96#64 aligned (stack_mask _ frameAligned) enterWrites
+    have first : rangeEvents (armKey os true) 0 7 s = frameEnterEvents keyBase s.sp 96#64 := by
+      rw [← caller.pc]
+      simpa only [rangeEvents, enter_decode, key_enter_decoded, Option.getD_some] using saveTrace
+    have modelPC : start.pc = routineAddress (acceleratedKeyModelBase keyBase) key + 0x1c#64 := by
+      rw [accelerated_key_model_base]
+      exact startPC
+    have copiedTrace := key_zero_events (acceleratedKeyModelBase keyBase) start modelPC clearWrite
+    rw [startSP, startOut] at copiedTrace
+    have second : rangeEvents (armKey os true) 0x1c 4 start =
+        keyZeroEvents (acceleratedKeyModelBase keyBase) (s.sp - 96#64) (s.readReg64 .x1) := by
+      simpa only [rangeEvents, zero_decode] using copiedTrace
+    exact congrArg₂ List.append first second
   · simp (config := {decide := true}) [keyPlatform, cleared, start, enteredState, Arm64.Reg.sp,
       Arm64.Reg.x29, Arm64.State.setMem, Arm64.State.setPC, Arm64.State.readReg64,
       Arm64.State.writeReg64, Arm64.RegFile.read, Arm64.RegFile.write]
@@ -179,7 +209,7 @@ theorem accelerated_key_prepare_long (os : System) (keyBase : Addr) (s : Arm64.S
     (caller : AcceleratedKeyCaller os keyBase s input extent authority) (long : 64 < input.bytes.size) :
     ∃ tested events,
       RoutineLocalSteps (programAt (armKey os true) keyBase) s events tested ∧
-      events.length = 14 ∧ tested.pc = keyBase + 0x74#64 ∧
+      events.length = 14 ∧ events = acceleratedKeyLongPrefix keyBase s ∧ tested.pc = keyBase + 0x74#64 ∧
       (programAt (armKey os true) keyBase).CodeLoaded tested.mem ∧
       tested.sp = s.sp - 96#64 ∧ tested.readReg64 .x0 = s.readReg64 .x0 ∧
       tested.readReg64 .x1 = s.readReg64 .x1 ∧
@@ -194,7 +224,7 @@ theorem accelerated_key_prepare_long (os : System) (keyBase : Addr) (s : Arm64.S
         (enteredState s 96#64).mem.cells (tested.sp + BitVec.ofNat 64 i.val)) ∧
       (∀ p, ¬ (acceleratedKeyFrame s).Contains p → ¬ (keyOutput s).Contains p →
         tested.mem.cells p = s.mem.cells p) := by
-  obtain ⟨cleared, _, initial, initialLength, ready⟩ := accelerated_key_clear os keyBase s input extent authority caller
+  obtain ⟨cleared, _, initial, initialLength, initialTrace, ready⟩ := accelerated_key_clear os keyBase s input extent authority caller
   let work := acceleratedKeyFrame s
   let nested := regionSlice work 0 128
   let tested := keyTestState cleared (BitVec.ofNat 64 input.bytes.size)
@@ -313,9 +343,24 @@ theorem accelerated_key_prepare_long (os : System) (keyBase : Addr) (s : Arm64.S
       · exact (caller.outputWrite p (outputInside p dst)).2
       · exact (caller.stackWrite p (inNested p (stk ▸ frame))).2
     execute := fun p hit => caller.shaExecute p (image ▸ hit) }
-  refine ⟨tested, _, beforeCall, ?_, branch, beforeCall.keeps_code caller.keyLoaded, ready.stack, testedIn,
+  refine ⟨tested, _, beforeCall, ?_, ?_, branch, beforeCall.keeps_code caller.keyLoaded, ready.stack, testedIn,
     testedOut, entry, ?_, ?_, grants, ?_, ?_, ?_⟩
   · rw [List.length_append, initialLength, testLength]
+  · have modelPC : cleared.pc = routineAddress (acceleratedKeyModelBase keyBase) key + 0x2c#64 := by
+      rw [accelerated_key_model_base]
+      exact ready.pc
+    have trace := key_test_events (acceleratedKeyModelBase keyBase) cleared (BitVec.ofNat 64 input.bytes.size)
+      modelPC ready.encoding.count countReadable
+    have lengthy : decide (64 < (BitVec.ofNat 64 input.bytes.size).toNat) = true := by
+      apply decide_eq_true
+      have := caller.lengthBound
+      rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega)]
+      exact long
+    rw [lengthy, ready.stack, ready.source] at trace
+    have same : rangeEvents (armKey os true) 0x2c 3 cleared =
+        keyTestEvents (acceleratedKeyModelBase keyBase) (s.sp - 96#64) (s.readReg64 .x0) true := by
+      simpa only [rangeEvents, guard_decode] using trace
+    exact congrArg₂ List.append initialTrace same
   · intro i
     change cleared.mem.read8 (tested.readReg64 .x1 + BitVec.ofNat 64 i.val) = _
     rw [testedOut, ← ready.dest]

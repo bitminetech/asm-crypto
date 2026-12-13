@@ -24,6 +24,12 @@ private theorem short_return_decode (os : System) :
     decodeRange (armKey os true) 0x78 7 = decodeRange key 0x78 7 := by
   cases os <;> decide +kernel
 
+def acceleratedKeyShortTrace (keyBase : Addr) (s : Arm64.State) (input : ByteList) :
+    List InstructionObservation :=
+  acceleratedKeyClearTrace keyBase s ++
+    keyShortEvents (acceleratedKeyModelBase keyBase) (s.sp - 96#64) (s.readReg64 .x0) (s.readReg64 .x1) input ++
+    acceleratedKeyReturnTrace keyBase s
+
 set_option maxRecDepth 8192 in
 set_option maxHeartbeats 4500000 in
 theorem accelerated_key_short_first_return (os : System) (keyBase : Addr)
@@ -32,6 +38,7 @@ theorem accelerated_key_short_first_return (os : System) (keyBase : Addr)
     ∃ out : Crypto.ARM64.CallFrame.State, ∃ events,
       RoutineLocalSteps (programAt (armKey os true) keyBase) s.cpu events out.cpu ∧
       events.length = 28 + 6 * (input.bytes.size / 8) + 5 * (input.bytes.size % 8) ∧
+      events = acceleratedKeyShortTrace keyBase s.cpu input ∧
       out.cpu.sp = s.cpu.sp ∧ out.cpu.pc = s.cpu.readReg64 .lr ∧ out.cpu.status = .Running ∧
       out.cpu.readReg64 .x0 = 0 ∧ out.fpcr = s.fpcr ∧ keyPlatform out.cpu = keyPlatform s.cpu ∧
       (∀ i : Fin 12, out.cpu.readReg64 (savedRegister i.val) = s.cpu.readReg64 (savedRegister i.val)) ∧
@@ -39,9 +46,9 @@ theorem accelerated_key_short_first_return (os : System) (keyBase : Addr)
         (hmacKey input)[i.val].toBitVec) ∧
       (∀ p, ¬ (acceleratedKeyFrame s.cpu).Contains p → ¬ (keyOutput s.cpu).Contains p →
         out.cpu.mem.cells p = s.cpu.mem.cells p) := by
-  obtain ⟨cleared, _, first, firstLength, ready⟩ := accelerated_key_clear os keyBase s.cpu input extent authority caller
-  let imageBase := keyBase - BitVec.ofInt 64 key.offset
-  have actualBase : routineAddress imageBase key = keyBase := BitVec.sub_add_cancel _ _
+  obtain ⟨cleared, _, first, firstLength, firstTrace, ready⟩ := accelerated_key_clear os keyBase s.cpu input extent authority caller
+  let imageBase := acceleratedKeyModelBase keyBase
+  have actualBase : routineAddress imageBase key = keyBase := accelerated_key_model_base keyBase
   have extentFits : input.offset + input.bytes.size ≤ extent := by
     have := caller.layout.2.2.1
     have := caller.layout.2.2.2
@@ -141,9 +148,18 @@ theorem accelerated_key_short_first_return (os : System) (keyBase : Addr)
   have platform : keyPlatform copied = keyPlatform s.cpu :=
     (Prod.ext x18 fp).trans ready.platform
   have ret : out.pc = s.cpu.readReg64 .lr := saved ⟨1, by decide⟩
-  refine ⟨⟨out, s.fpcr⟩, _, (first.append motion).append exit, ?_, ?_, ret, live, ?_, rfl, ?_, ?_, ?_, ?_⟩
+  refine ⟨⟨out, s.fpcr⟩, _, (first.append motion).append exit, ?_, ?_, ?_, ret, live, ?_, rfl, ?_, ?_, ?_, ?_⟩
   · rw [List.length_append, List.length_append, firstLength, bodyLength, exitLength]
     omega
+  · have observed := restore_code_events copied 96#64 aligned frameRead
+    have wordLink : copied.mem.read64 (copied.sp + 8#64) = s.cpu.readReg64 .lr := saved ⟨1, by decide⟩
+    rw [wordLink, pc, sp, ready.stack] at observed
+    have retTrace : rangeEvents (armKey os true) 0x78 7 copied = acceleratedKeyReturnTrace keyBase s.cpu := by
+      simpa only [rangeEvents, short_return_decode, key_return_decoded, Option.getD_some,
+        acceleratedKeyReturnTrace] using observed
+    change (_ ++ keyShortEvents imageBase cleared.sp (cleared.readReg64 .x0) (cleared.readReg64 .x1) input) ++ _ = _
+    rw [firstTrace, ready.stack, ready.source, ready.dest, retTrace]
+    rfl
   · change copied.sp + 96#64 = s.cpu.sp
     rw [sp, ready.stack, BitVec.sub_add_cancel]
   · simpa (config := { decide := true }) [out, restoreState, restoreRegs, Arm64.State.readReg64,

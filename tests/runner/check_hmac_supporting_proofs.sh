@@ -9,7 +9,8 @@ python3 -I tests/runner/check_lean_dependencies.py > "$output/hmac-sha256-depend
 lake build +Proofs.HMACSHA256:olean +Proofs.SailClaimAudit:olean \
   +Proofs.HMACSHA256.ARM64KeyFPCR:olean +Proofs.HMACSHA256.ARM64AcceleratedKeyCall:olean \
   +Proofs.HMACSHA256.X86AcceleratedKeyCall:olean \
-  +Proofs.HMACSHA256.ARM64AcceleratedKeyLong:olean +Proofs.HMACSHA256.ARM64AcceleratedKeyShort:olean
+  +Proofs.HMACSHA256.ARM64AcceleratedKeyLong:olean +Proofs.HMACSHA256.ARM64AcceleratedKeyShort:olean \
+  +Proofs.HMACSHA256.ARM64AcceleratedKeySchedule:olean
 lake env lean tests/runner/lean/CheckHmacSHA256.lean > "$output/hmac-sha256-axioms.log"
 python3 -I tests/runner/replay_audited_proofs.py Proofs.HMACSHA256 "$output/hmac-sha256-axioms.log" > "$output/hmac-sha256-kernel.log" 2>&1
 {
@@ -25,5 +26,7 @@ python3 -I tests/runner/replay_audited_proofs.py Proofs.HMACSHA256 "$output/hmac
     Crypto.HMACSHA256.ARM64.accelerated_key_long_first_return
   lake env lean --run tests/runner/lean/ReplayEqual.lean Proofs.HMACSHA256.ARM64AcceleratedKeyShort \
     Crypto.HMACSHA256.ARM64.accelerated_key_short_first_return
+  lake env lean --run tests/runner/lean/ReplayEqual.lean Proofs.HMACSHA256.ARM64AcceleratedKeySchedule \
+    Crypto.HMACSHA256.ARM64.accelerated_key_paired_first_return
 } > "$output/hmac-key-supporting-kernel.log" 2>&1
 python3 -I tests/runner/hmac_equal.py report

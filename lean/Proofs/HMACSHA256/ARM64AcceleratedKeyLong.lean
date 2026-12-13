@@ -17,10 +17,20 @@ theorem accelerated_key_long_first_return (os : System) (keyBase : Addr)
     ∃ (tested shaStart : Arm64.State) (after out : Crypto.ARM64.CallFrame.State)
         (front suffix : List InstructionObservation) (hashed : List Crypto.ARM64.SHA.Event),
       RoutineLocalSteps (programAt (armKey os true) keyBase) s.cpu front tested ∧ front.length = 14 ∧
+      front = acceleratedKeyLongPrefix keyBase s.cpu ∧
+      tested.pc = keyBase + 0x74#64 ∧
+      tested.sp = s.cpu.sp - 96#64 ∧ tested.readReg64 .x0 = s.cpu.readReg64 .x0 ∧
+      tested.readReg64 .x1 = s.cpu.readReg64 .x1 ∧
+      (programAt (armKey os true) keyBase).CodeLoaded tested.mem ∧
+      shaStart = relocatedKeyCall os true keyBase tested ∧
+      Crypto.ARM64.SHA.CallerEntry (relocatedKeyTarget os true keyBase) shaStart input extent authority ∧
       Arm64.Step (programAt (armKey os true) keyBase) tested shaStart ∧
+      Crypto.ARM64.SHA.ObservedSteps (relocatedKeyTarget os true keyBase) shaStart after.cpu hashed true ∧
+      after.cpu.status = .Running ∧
       Crypto.ARM64.SHA.runFramed (relocatedKeyTarget os true keyBase) hashed.length ⟨shaStart, s.fpcr⟩ =
         some (after, hashed) ∧
       RoutineLocalSteps (programAt (armKey os true) keyBase) after.cpu suffix out.cpu ∧ suffix.length = 7 ∧
+      suffix = acceleratedKeyReturnTrace keyBase s.cpu ∧
       out.cpu.sp = s.cpu.sp ∧ out.cpu.pc = s.cpu.readReg64 .lr ∧ out.cpu.status = .Running ∧
       out.cpu.readReg64 .x0 = 0 ∧ out.fpcr = s.fpcr ∧
       (∀ i : Fin 12, out.cpu.readReg64 (savedRegister i.val) = s.cpu.readReg64 (savedRegister i.val)) ∧
@@ -31,10 +41,10 @@ theorem accelerated_key_long_first_return (os : System) (keyBase : Addr)
         (hmacKey input)[i.val].toBitVec) ∧
       (∀ p, ¬ (acceleratedKeyFrame s.cpu).Contains p → ¬ (keyOutput s.cpu).Contains p →
         out.cpu.mem.cells p = s.cpu.mem.cells p) := by
-  obtain ⟨tested, front, pre, preLength, branch, loaded, stk, _, dst, entry, clear, clearSep,
+  obtain ⟨tested, front, pre, preLength, preTrace, branch, loaded, stk, src, dst, entry, clear, clearSep,
     grants, platform, spill, preFrame⟩ := accelerated_key_prepare_long os keyBase s.cpu input extent authority caller long
   let shaStart := relocatedKeyCall os true keyBase tested
-  obtain ⟨after, hashed, call, hashRun, _, result, fpcr, ret, bytes⟩ :=
+  obtain ⟨after, hashed, call, hashRun, observed, result, fpcr, ret, bytes⟩ :=
     accelerated_key_after_clear os keyBase ⟨tested, s.fpcr⟩ input extent authority branch long loaded
       entry (fun i _ => clear i) (fun i _ => clearSep i)
   let work := acceleratedKeyFrame s.cpu
@@ -143,8 +153,12 @@ theorem accelerated_key_long_first_return (os : System) (keyBase : Addr)
       Arm64.Reg.sp, Arm64.Reg.x19, Arm64.Reg.x20, Arm64.Reg.x21, Arm64.Reg.x22,
       Arm64.Reg.x23, Arm64.Reg.x24, Arm64.Reg.x25, Arm64.Reg.x26, Arm64.Reg.x27,
       Arm64.Reg.x28]
-  refine ⟨tested, shaStart, after, ⟨out, after.fpcr⟩, front, _, hashed, pre, preLength, call, hashRun,
-    restored, restLength, ?_, returnAddress, result.live, ?_, fpcr, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨tested, shaStart, after, ⟨out, after.fpcr⟩, front, _, hashed, pre, preLength, preTrace, branch, stk, src, dst, loaded, rfl, entry, call, observed, result.live, hashRun,
+    restored, restLength, ?_, ?_, returnAddress, result.live, ?_, fpcr, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  · have observe := restore_code_events after.cpu 96#64 aligned readable
+    have wordLink : after.cpu.mem.read64 (after.cpu.sp + 8#64) = s.cpu.readReg64 .lr := saved ⟨1, by decide⟩
+    rw [wordLink, ret, sp, stk] at observe
+    simpa only [rangeEvents, return_decode, key_return_decoded, Option.getD_some, acceleratedKeyReturnTrace] using observe
   · change after.cpu.sp + 96#64 = s.cpu.sp
     rw [sp, stk, BitVec.sub_add_cancel]
   · simpa (config := {decide := true}) [out, restoreState, restoreRegs, Arm64.State.readReg64,
