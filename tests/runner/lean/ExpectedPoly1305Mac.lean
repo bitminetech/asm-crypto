@@ -7,6 +7,7 @@ open EthLib.Cryptography.ChaCha20Poly1305 (poly1305)
 namespace Crypto.Poly1305.ARM64
 
 open Crypto.ARM64.Imported
+open Crypto.Poly1305.ARM64 (FramedState)
 
 example : Stateless.Equal poly1305_mac.requirements := poly1305_mac.equal
 
@@ -19,6 +20,29 @@ example {base} (c : MacInvocation base) :
     (macStackRegion c.cpu).bytes = 208 ∧
     macSpecification.stepBound c = 1626 + 90 * macFullLength c.message.bytes.size :=
   ⟨rfl, rfl, rfl, c.messageFits, rfl, rfl, rfl, rfl, rfl⟩
+
+example {base} (c : MacInvocation base) :
+    readBytes c.cpu.mem (c.cpu.readReg64 .x0) 32 = c.key ∧
+    c.cpu.mem.read64 (c.cpu.readReg64 .x1) = BitVec.ofNat 64 c.message.size ∧
+    c.cpu.mem.read64 (c.cpu.readReg64 .x1 + 8#64) = BitVec.ofNat 64 c.message.offset ∧
+    c.cpu.mem.read64 (c.cpu.readReg64 .x1 + 16#64) = BitVec.ofNat 64 c.message.bytes.size ∧
+    ∀ i : Fin c.message.bytes.size,
+      c.cpu.mem.read8 (c.cpu.readReg64 .x1 + BitVec.ofNat 64 (c.message.offset + i.val)) =
+        c.message.bytes[i.val]!.toBitVec :=
+  ⟨c.keyBytes, c.encoded.size, c.encoded.offset, c.encoded.count, c.encoded.bytes⟩
+
+example {base} (c : MacInvocation base) (env : c.Environment) events (out : FramedState)
+    (run : macSpecification.scheduled c env events out) :
+    FramedMacSchedule base env initFramedStep (initFramedAmbient env) 0 ⟨c.cpu, c.fpcr⟩ events out :=
+  run.2
+
+example {base scope} {env : BorrowEnvironment scope (fun _ => True)}
+    {hardware ambient tick before events out}
+    (run : FramedMacSchedule base env hardware ambient tick before events out)
+    (scalar : ∀ op s t, LinkedOperation op → hardware op s t → t.fpcr = s.fpcr)
+    (restored : ∀ n s, (ambient n s).fpcr = s.fpcr) :
+    out.fpcr = before.fpcr :=
+  mac_preservesFPCR run scalar restored
 
 example {base} (c : MacInvocation base) (out : FramedState) (r : macSpecification.result c out) :
     out.cpu.readReg64 .x0 = 0#64 ∧ out.cpu.pc = c.cpu.readReg64 .lr ∧ out.cpu.sp = c.cpu.sp ∧
@@ -47,6 +71,16 @@ example {base} (c : MacInvocation base) :
     (macStackRegion c.cpu).bytes = 232 ∧ (macLinkRegion c.cpu).bytes = 8 ∧
     macSpecification.stepBound c = 2784 + 160 * macFullLength c.message.bytes.size :=
   ⟨rfl, rfl, rfl, c.messageFits, rfl, rfl, rfl, rfl, rfl, rfl⟩
+
+example {base} (c : MacInvocation base) :
+    readBytes (byteView c.cpu.mem) (c.cpu.regs.get .rdi) 32 = c.key ∧
+    (byteView c.cpu.mem).read64 (c.cpu.regs.get .rsi) = BitVec.ofNat 64 c.message.size ∧
+    (byteView c.cpu.mem).read64 (c.cpu.regs.get .rsi + 8#64) = BitVec.ofNat 64 c.message.offset ∧
+    (byteView c.cpu.mem).read64 (c.cpu.regs.get .rsi + 16#64) = BitVec.ofNat 64 c.message.bytes.size ∧
+    ∀ i : Fin c.message.bytes.size,
+      (byteView c.cpu.mem).read8 (c.cpu.regs.get .rsi + BitVec.ofNat 64 (c.message.offset + i.val)) =
+        c.message.bytes[i.val]!.toBitVec :=
+  ⟨c.keyEncoding, c.encoded.size, c.encoded.offset, c.encoded.count, c.encoded.bytes⟩
 
 example {base} (c : MacInvocation base) (out : Cpu) (r : macSpecification.result c out) :
     out.regs.get .rax = 0#64 ∧ out.rip = c.cpu.mem.readSize .q (c.cpu.regs.get .rsp) ∧
@@ -77,6 +111,16 @@ example {base} (c : MacInvocation base) :
     (macStackRegion c.cpu).bytes = 240 ∧
     sailTransfer.specification.stepBound c = 2877 + 160 * macFullLength c.message.bytes.size :=
   ⟨rfl, rfl, rfl, c.messageFits, rfl, rfl, rfl, rfl, rfl⟩
+
+example {base} (c : MacInvocation base) :
+    readBytes c.cpu.mem (c.cpu.reg 10#5) 32 = c.key ∧
+    c.cpu.mem.read64 (c.cpu.reg 11#5) = BitVec.ofNat 64 c.message.size ∧
+    c.cpu.mem.read64 (c.cpu.reg 11#5 + 8#64) = BitVec.ofNat 64 c.message.offset ∧
+    c.cpu.mem.read64 (c.cpu.reg 11#5 + 16#64) = BitVec.ofNat 64 c.message.bytes.size ∧
+    ∀ i : Fin c.message.bytes.size,
+      c.cpu.mem.read8 (c.cpu.reg 11#5 + BitVec.ofNat 64 (c.message.offset + i.val)) =
+        c.message.bytes[i.val]!.toBitVec :=
+  ⟨c.keyEncoding, c.encoded.size, c.encoded.offset, c.encoded.count, c.encoded.bytes⟩
 
 example {base} (c : MacInvocation base) (out : CPU × Machine) (r : sailTransfer.specification.result c out) :
     out.1.reg 10#5 = 0#64 ∧ out.1.pc = c.cpu.reg 1#5 ∧
