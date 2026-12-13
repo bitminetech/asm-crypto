@@ -506,7 +506,7 @@ theorem compression_trace_noninterference {base : BitVec 64} {s t out other : Ar
   exact (public_trace_ignores_initial_key (publicState s) (t.readReg64 .x10)).symm
 
 set_option maxRecDepth 16384 in
-private theorem loaded_region_readable (m : Arm64.Memory) (base : BitVec 64)
+theorem loaded_region_readable (m : Arm64.Memory) (base : BitVec 64)
     (loaded : (program base).CodeLoaded m) (offset count : Nat) (bound : offset + count ≤ 960) :
     m.canRead (base + BitVec.ofNat 64 offset) count = true := by
   obtain ⟨_, _, fixed⟩ := Crypto.ARM64.Imported.codeLoaded_iff.mp loaded
