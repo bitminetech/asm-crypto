@@ -261,4 +261,47 @@ theorem instruction_projected_locality (P : BitVec 64 → Prop) (i : Arm64.Instr
     rw [next, Crypto.ARM64.Imported.locality_overlay_mem]
     exact hMem
 
+private theorem simd_store_perm (size : Arm64.SimdMemSize) (read : BitVec 5 → BitVec 128)
+    (n : Nat) (dest : BitVec 5) (addr p : BitVec 64) (m : Arm64.Memory) :
+    (Arm64.simdStoreRegs size read n dest addr m).perm p = m.perm p := by
+  induction n generalizing dest addr m with
+  | zero => rfl
+  | succ n ih =>
+    rw [Arm64.simdStoreRegs, ih]
+    cases size <;> simp [Arm64.Memory.writeSimdSized, Arm64.Memory.write128, Arm64.Memory.write64, Arm64.Memory.write16]
+
+set_option maxRecDepth 16384 in
+theorem instruction_preserves_permissions (i : Arm64.Instr) (local_ : localInstruction i = true)
+    (s : Arm64.State) (p : BitVec 64) :
+    (Arm64.execInstWithSvc Arm64.noSyscalls i s).mem.perm p = s.mem.perm p := by
+  by_cases pure_ : isSimdPure i = true
+  · rw [pure_simd_memory i pure_ s]
+  cases i <;> simp only [localInstruction, Bool.false_eq_true, isSimdPure, not_true_eq_false] at local_ pure_
+  case neg.simdLdSt1Multi load q sz n r post rm dest =>
+    simp only [Arm64.execInstWithSvc]
+    repeat' split
+    all_goals simp only [Arm64.State.advancePC, Arm64.State.setStatus, Arm64.State.setMem,
+      Arm64.State.writeReg64, simd_load_mem, simd_store_perm]
+  all_goals first
+    | exact Crypto.ARM64.Imported.permitted_preserves_permissions _ rfl s p
+    | exact False.elim (pure_ local_)
+
+set_option maxRecDepth 16384 in
+theorem instruction_accesses_allowed (i : Arm64.Instr) (local_ : localInstruction i = true)
+    (s : Arm64.State) (after : (Arm64.execInstWithSvc Arm64.noSyscalls i s).status = .Running) :
+    ∀ a ∈ dataAccesses i s, Crypto.ARM64.Imported.DataAccess.Allowed s.mem a := by
+  cases i <;> simp only [localInstruction, isSimdPure, Bool.false_eq_true] at local_
+  case simdLdSt1Multi load q sz n r post rm dest =>
+    intro a member
+    simp only [dataAccesses, List.mem_singleton] at member
+    subst a
+    cases load <;> simp only [Crypto.ARM64.Imported.DataAccess.Allowed, Bool.not_false, Bool.not_true,
+      Bool.false_eq_true, if_true, if_false]
+    all_goals simp only [Arm64.execInstWithSvc] at after
+    all_goals repeat' split at after
+    all_goals simp_all [Arm64.State.setStatus]
+  all_goals first
+    | exact Crypto.ARM64.Imported.permitted_accesses_allowed _ s rfl after
+    | simp [dataAccesses, Crypto.ARM64.Imported.dataAccesses]
+
 end Crypto.ARM64.SHA

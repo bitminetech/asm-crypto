@@ -1,5 +1,6 @@
 import Proofs.ARM64.SHALocality
 import Proofs.ARM64.ImportedCellFrame
+import Proofs.ARM64.ImportedStrictReadTrace
 
 namespace Crypto.ARM64.SHA
 
@@ -117,5 +118,57 @@ theorem ObservedSteps.run_scheduled {base s out events} (ran : ObservedSteps bas
   | @ret s i running fetched local_ returned =>
     obtain ⟨live, fetch, obs, after, mem⟩ := replay_step running fetched local_ env tick cpu same inside
     exact ⟨_, by simp [runScheduled, live, fetch, obs, returned], after, mem⟩
+
+theorem ObservedSteps.running_before_return {base s out events}
+    (ran : ObservedSteps base s out events true) : s.status = .Running := by
+  cases ran <;> assumption
+
+private theorem single_footprint {base s i} {P : BitVec 64 → Prop}
+    (fetched : (program base).fetchMem s.mem s.pc = some i)
+    (local_ : localInstruction i = true)
+    (after : ((program base).evalInst i s).status = .Running)
+    (missing : ∀ p, ¬ P p → s.mem.perm p = none) :
+    Footprint P [observe base s i] := by
+  intro e member
+  have same := List.mem_singleton.mp member
+  subst e
+  · constructor
+    · intro j hj
+      change P (s.pc + BitVec.ofNat 64 j)
+      have ok : s.mem.canExec s.pc 4 = true := by
+        unfold Arm64.Program.fetchMem at fetched
+        repeat' split at fetched
+        all_goals first | contradiction | simp_all
+      have guard : s.mem.allPerm (·.x) s.pc 4 = true := ok
+      have check := (Crypto.ARM64.Imported.allPerm_true_iff s.mem (·.x) s.pc 4).mp guard j hj
+      by_contra outside
+      rw [missing _ outside] at check
+      contradiction
+    · intro access belongs j hj
+      have allowed := instruction_accesses_allowed i local_ s (by simpa only [local_eval base i s local_] using after) access belongs
+      have bounded := Crypto.ARM64.Imported.allowed_within_footprint P P s.mem.perm s.mem (fun _ => rfl)
+        (fun p grant => by_contra fun outside => by rw [missing p outside] at grant; contradiction)
+        (fun p grant => by_contra fun outside => by rw [missing p outside] at grant; contradiction)
+        access allowed j hj
+      split at bounded <;> exact bounded
+
+theorem ObservedSteps.footprint_of_permissions {base s out events} {P : BitVec 64 → Prop}
+    (ran : ObservedSteps base s out events true) (running : out.status = .Running)
+    (missing : ∀ p, ¬ P p → s.mem.perm p = none) : Footprint P events := by
+  generalize h : true = returned at ran
+  induction ran with
+  | done => contradiction
+  | @step s out i trace returned live fetched local_ continue_ rest ih =>
+    subst returned
+    have top := single_footprint fetched local_ rest.running_before_return missing
+    have tail := ih running (fun p hp => by
+      rw [local_eval base i s local_, instruction_preserves_permissions i local_ s p]
+      exact missing p hp) rfl
+    intro e member
+    rcases List.mem_cons.mp member with h | h
+    · exact top e (List.mem_singleton.mpr h)
+    · exact tail e h
+  | @ret s i live fetched local_ returned =>
+    exact single_footprint fetched local_ running missing
 
 end Crypto.ARM64.SHA
