@@ -1,3 +1,5 @@
+import Proofs.SHA256.ARM64Equal
+import Proofs.SHA256.X86Equal
 import Proofs.ARM64.NativeEqual
 import Proofs.X86_64.NativeEqual
 import Proofs.RISCV64.ModeledBaseline
@@ -12,18 +14,11 @@ import Proofs.RISCV64.SailFullCall
 
 namespace Crypto.SHA256
 
-def arm64_sha_equal :=
-  And.intro @ARM64.SHA.native_typed_first_return
-    (And.intro @ARM64.SHA.native_serial_noninterference
-      (And.intro @ARM64.SHA.native_borrowed_scheduled_framed
-        (And.intro @ARM64.SHA.native_scheduled_noninterference
-          (And.intro @ARM64.SHA.native_schedule_authorized @ARM64.SHA.report_race_free))))
+theorem arm64_sha_equal : Crypto.Baseline.Stateless.Equal ARM64.SHA.requirements :=
+  ARM64.SHA.equal
 
-def x86_64_sha_equal :=
-  And.intro @X86_64.SHA.native_typed_first_return
-    (And.intro @X86_64.SHA.native_observed_trace_eq
-      (And.intro @X86_64.SHA.native_scheduled_first_return
-        (And.intro @X86_64.SHA.native_scheduled_noninterference @X86_64.SHA.report_race_free)))
+theorem x86_64_sha_equal : Crypto.Baseline.Stateless.Equal X86_64.SHA.requirements :=
+  X86_64.SHA.equal
 
 def riscv64_equal :=
   And.intro RISCV64.modeled_baseline

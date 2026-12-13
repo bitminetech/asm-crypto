@@ -7957,8 +7957,7 @@ jobs:
           sudo apt-get update && sudo apt-get install -y clang-18 llvm-18 lld-18 qemu-user gcc-aarch64-linux-gnu gcc-riscv64-linux-gnu libc6-dev-arm64-cross libc6-dev-riscv64-cross
           set -o pipefail
           ulimit -s 262144
-          python3 -I tests/runner/test_sha256_linked_images.py
-          tests/runner/check_sha256_native.sh
+          mkdir -p build/verification
           if [ -n "$EXPECTED_MANIFEST_B64$EXPECTED_MANIFEST_SHA256" ]; then
             python3 -I tests/runner/read_equal_manifest.py "$RUNNER_TEMP/sha256-expected.json"
             python3 -I tests/runner/sha256_equal.py check \

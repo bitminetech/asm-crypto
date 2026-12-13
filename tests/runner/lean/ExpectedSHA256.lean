@@ -19,7 +19,7 @@ example {base : Address} {s : Crypto.ARM64.CallFrame.State}
       ∃ digest : Vector UInt8 32,
         Crypto.ARM64.Imported.memoryBytes32 out.cpu.mem (s.cpu.readReg64 .x1) = digest.map UInt8.toBitVec ∧
         EthLib.Base.packBytes digest = EthLib.Cryptography.Hash.Sha256.Spec.hash message.bytes :=
-  Crypto.SHA256.arm64_sha_equal.1 entry
+  Crypto.SHA256.arm64_sha_equal.referenceAndSafety.1 entry
 
 example {base message extent authority}
     (s : Crypto.ARM64.CallFrame.State) (entry : CallerEntry base s.cpu message extent authority)
@@ -35,7 +35,7 @@ example {base message extent authority}
         (EthLib.Cryptography.Hash.Sha256.hash32 message.bytes).map UInt8.toBitVec ∧
       EthLib.Base.packBytes (EthLib.Cryptography.Hash.Sha256.hash32 message.bytes) =
         EthLib.Cryptography.Hash.Sha256.Spec.hash message.bytes :=
-  Crypto.SHA256.arm64_sha_equal.2.2.1 s entry env tick
+  Crypto.SHA256.arm64_sha_equal.concurrentExecution.1 s entry env tick
 
 example {base s t data data'}
     (entry : NativeEntry base s data) (entry' : NativeEntry base t data')
@@ -44,7 +44,7 @@ example {base s t data data'}
       runObserved base left.length s = some (out,left) ∧
       runObserved base right.length t = some (other,right) ∧
       left = right ∧ (left.map cost).sum = (right.map cost).sum :=
-  Crypto.SHA256.arm64_sha_equal.2.1 entry entry' same size cost
+  Crypto.SHA256.arm64_sha_equal.publicControlAndAddresses entry entry' same size cost
 
 example {base s t message message' extent extent' authority authority'}
     (entry : CallerEntry base s message extent authority) (entry' : CallerEntry base t message' extent' authority')
@@ -56,7 +56,7 @@ example {base s t message message' extent extent' authority authority'}
       runScheduled base env left.length tick s = some (out,left) ∧
       runScheduled base env' right.length tick' t = some (other,right) ∧
       left = right ∧ (left.map cost).sum = (right.map cost).sum :=
-  Crypto.SHA256.arm64_sha_equal.2.2.2.1 entry entry' same size env env' tick tick' cost
+  Crypto.SHA256.arm64_sha_equal.instructionTiming.1 entry entry' same size env env' tick tick' cost
 
 example {base s message extent authority}
     (entry : CallerEntry base s message extent authority)
@@ -68,13 +68,13 @@ example {base s message extent authority}
       (∀ e ∈ events, ∀ a ∈ e.observation.accesses,
         a.WithinFootprint authority.readable authority.writable) ∧
       (∀ e ∈ events, Crypto.Baseline.CallAccess (callMemory base s extent).scope e.report) :=
-  Crypto.SHA256.arm64_sha_equal.2.2.2.2.1 entry env tick
+  Crypto.SHA256.arm64_sha_equal.concurrentExecution.2 entry env tick
 
 example {base s extent e environment}
     (call : Crypto.Baseline.CallAccess (callMemory base s extent).scope (Event.report e))
     (outside : Crypto.Baseline.EnvironmentAccess (callMemory base s extent).scope environment) :
     ¬ Crypto.Baseline.DataRace (Event.report e) environment :=
-  Crypto.SHA256.arm64_sha_equal.2.2.2.2.2 (base := base) (s := s) (extent := extent) call outside
+  Crypto.SHA256.arm64_sha_equal.leafAndEffects.2 (base := base) (s := s) (extent := extent) call outside
 
 example (base : Address) (s : Arm64.State) (extent : Nat) :
     (callMemory base s extent).frame = ⟨s.sp - 128, 128⟩ ∧
@@ -89,6 +89,18 @@ example {base s message extent authority} (entry : CallerEntry base s message ex
       message.bytes[i.val]!.toBitVec :=
   ⟨entry.encoded.offset, entry.encoded.count, entry.encoded.bytes i⟩
 
+example {base s message extent authority} (entry : CallerEntry base s message extent authority) :
+    ∃ steps : Nat,
+      ∀ {t message' extent' authority'} (entry' : CallerEntry base t message' extent' authority'),
+        PublicInputs s t → message.bytes.size = message'.bytes.size →
+        ∀ (env : Environment (accessedBytes base t message' extent')) (tick : Nat),
+          ∃ out events, runScheduled base env steps tick t = some (out, events) ∧
+            events.length = steps :=
+  Crypto.SHA256.arm64_sha_equal.instructionTiming.2 entry
+
+example : Crypto.Baseline.Stateless.Equal Crypto.ARM64.SHA.requirements :=
+  Crypto.SHA256.arm64_sha_equal
+
 end Crypto.ARM64.SHA
 
 namespace Crypto.X86_64.SHA
@@ -102,7 +114,7 @@ example {base : Val} {s : Cpu} {message : ByteList} {extent : Nat}
       (∀ p, ¬ (callMemory base s extent).frame.Contains p →
         ¬ (callMemory base s extent).digest.Contains p → out.mem.read p = s.mem.read p) ∧
       outputBytes out.mem (s.regs.get .rsi) = EthLib.Cryptography.Hash.Sha256.Spec.hash message.bytes :=
-  Crypto.SHA256.x86_64_sha_equal.1 entry
+  Crypto.SHA256.x86_64_sha_equal.referenceAndSafety.1 entry
 
 example {base s t out other data data' left right}
     (entry : NativeEntry base s data) (entry' : NativeEntry base t data')
@@ -113,7 +125,7 @@ example {base s t out other data data' left right}
     (tape' : right.map Event.instruction = nativeCallCode data')
     (result : NativeResult s out data) (result' : NativeResult t other data') :
     left = right :=
-  Crypto.SHA256.x86_64_sha_equal.2.1 entry entry' sameInputs size l r tape tape' result result'
+  Crypto.SHA256.x86_64_sha_equal.publicControlAndAddresses entry entry' sameInputs size l r tape tape' result result'
 
 example {base s t message message' extent extent' authority authority'}
     (entry : CallerEntry base s message extent authority) (entry' : CallerEntry base t message' extent' authority')
@@ -124,7 +136,7 @@ example {base s t message message' extent extent' authority authority'}
       runScheduled base env (nativeCallCode message.bytes).length tick s = some (l,left) ∧
       runScheduled base env' (nativeCallCode message'.bytes).length tick' t = some (r,right) ∧
       left = right ∧ (left.map cost).sum = (right.map cost).sum :=
-  Crypto.SHA256.x86_64_sha_equal.2.2.2.1 entry entry' sameInputs size env env' tick tick' cost
+  Crypto.SHA256.x86_64_sha_equal.instructionTiming.1 entry entry' sameInputs size env env' tick tick' cost
 
 example {base s message extent authority}
     (entry : CallerEntry base s message extent authority)
@@ -143,13 +155,13 @@ example {base s message extent authority}
         X86.canonical (e.observation.pc + BitVec.ofNat 64 j) = true) ∧
       (∀ e ∈ events, Crypto.Baseline.CallAccess (borrowScope base s extent) e.report) ∧
       outputBytes out.mem (s.regs.get .rsi) = EthLib.Cryptography.Hash.Sha256.Spec.hash message.bytes :=
-  Crypto.SHA256.x86_64_sha_equal.2.2.1 entry env tick
+  Crypto.SHA256.x86_64_sha_equal.concurrentExecution entry env tick
 
 example {base s extent e environment}
     (call : Crypto.Baseline.CallAccess (borrowScope base s extent) (Event.report e))
     (outside : Crypto.Baseline.EnvironmentAccess (borrowScope base s extent) environment) :
     ¬ Crypto.Baseline.DataRace (Event.report e) environment :=
-  Crypto.SHA256.x86_64_sha_equal.2.2.2.2 (base := base) (s := s) (extent := extent) call outside
+  Crypto.SHA256.x86_64_sha_equal.leafAndEffects.2 (base := base) (s := s) (extent := extent) call outside
 
 example (base : Val) (s : Cpu) (extent : Nat) :
     (callMemory base s extent).frame = ⟨s.regs.get .rsp - 136, 136⟩ ∧
@@ -169,6 +181,9 @@ example {s out data} (result : NativeResult s out data) :
     outputBytes out.mem (s.regs.get .rsi) =
       EthLib.Base.packBytes (EthLib.Cryptography.Hash.Sha256.hash32 data) :=
   result.digest
+
+example : Crypto.Baseline.Stateless.Equal Crypto.X86_64.SHA.requirements :=
+  Crypto.SHA256.x86_64_sha_equal
 
 end Crypto.X86_64.SHA
 
@@ -219,3 +234,37 @@ example : Crypto.Baseline.Stateless.Equal Crypto.X86_64.NativeRequirements.requi
 
 example : Crypto.Baseline.Stateless.Equal Crypto.RISCV64.modeledRequirements :=
   Crypto.SHA256.riscv64_equal.1
+
+namespace Crypto.ARM64.Imported
+
+example {base s message extent authority} (entry : PermissionViewInputs base s message extent authority)
+    (fpcr : BitVec 32) :
+    ∃ out observations,
+      SerialCallResult base s message extent authority fpcr out observations ∧
+      Crypto.ARM64.CallFrame.FramedReturn base (512 + 4000 * ((message.bytes.size + 8) / 64 + 1))
+        ⟨logicalState base s message, fpcr⟩ ⟨out, fpcr⟩ ∧
+      out.readReg64 .x18 = s.readReg64 .x18 ∧ out.vregs = s.vregs ∧
+      out.fpsr = s.fpsr ∧ out.tpidrEl0 = s.tpidrEl0 := by
+  obtain ⟨out, events, result⟩ :=
+    Crypto.ARM64.sha256.equal.referenceAndSafety.2 base s message extent authority fpcr entry
+  exact ⟨out, events, result, result.framed, congrFun result.cpuABI.nonvolatile ⟨0, by decide⟩,
+    result.cpuABI.vectors, result.cpuABI.fpsr, result.cpuABI.threadPointer⟩
+
+end Crypto.ARM64.Imported
+
+namespace Crypto.X86_64
+open X86
+
+example {base s message extent authority} (entry : PermissionEntry base s message extent authority) :
+    ∃ out events, NativeSerial base s out message extent authority events ∧
+      returnAt base (callSteps message.bytes.size) s = some out ∧
+      events.length = callSteps message.bytes.size ∧
+      (∀ p, fetchByte events p → authority.executable p ∧ canonical p = true) ∧
+      (∀ e ∈ events, ∀ a ∈ e.2.2, ∀ p, DataByte a p → canonical p = true ∧
+        if a.write then authority.writable p else authority.readable p) ∧
+      platformState out = platformState s := by
+  obtain ⟨out, events, result⟩ :=
+    sha256.equal.referenceAndSafety.2 base s message extent authority entry
+  exact ⟨out, events, result, result.returned, result.steps, result.fetch, result.data, result.platform⟩
+
+end Crypto.X86_64

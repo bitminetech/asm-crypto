@@ -1100,9 +1100,7 @@ jobs:
           EXPECTED_MANIFEST_SHA256: ${{ vars.SHA256_EQUAL_EXPECTED_MANIFEST_SHA256 }}
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
-          if ! command -v llvm-nm || ! command -v llvm-objdump || ! command -v ld64.lld; then
-            sudo apt-get update && sudo apt-get install -y llvm-18 lld-18
-          fi
+          sudo apt-get update && sudo apt-get install -y clang-18 llvm-18 lld-18 qemu-user gcc-aarch64-linux-gnu gcc-riscv64-linux-gnu libc6-dev-arm64-cross libc6-dev-riscv64-cross
           curl -fsSL --retry 3 -o "$RUNNER_TEMP/sha256-equal-lean.tar.zst" https://github.com/leanprover/lean4/releases/download/v4.29.1/lean-4.29.1-linux.tar.zst
           echo "bf062d29556d655685fb287563c249ad6a8fde34352c18b5e32568a595c1aec1  $RUNNER_TEMP/sha256-equal-lean.tar.zst" | sha256sum -c -
           mkdir -p "$RUNNER_TEMP/sha256-equal-lean"
@@ -1112,7 +1110,7 @@ jobs:
           ulimit -s 262144
           python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/sha256-equal-expected.json"
           python3 -I trusted/tests/runner/sha256_equal.py verify \
-            --candidate candidate --evidence proof-downloads/sha256-equal-proof-checks/checked-equal-sha256.json --build build \
+            --candidate candidate --evidence proof-downloads/sha256-equal-proof-checks/checked-equal-sha256.json --build build --vectors current-vectors \
             --trusted-manifest "$RUNNER_TEMP/sha256-equal-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256" \
             --output checked/checked-equal-sha256.json

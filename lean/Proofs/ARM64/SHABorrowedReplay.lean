@@ -262,4 +262,27 @@ theorem native_scheduled_noninterference {base s t message message' extent exten
   obtain ⟨other,rrun,_,_⟩ := rs env' tick' t rfl (fun _ _ => rfl)
   exact ⟨out,other,left,right,lrun,rrun,eq,congrArg (fun trace => (trace.map cost).sum) eq⟩
 
+/-- One finite instruction budget suffices for every legal schedule and every
+secret input, scratch and digest state in the same public call class. -/
+theorem native_public_instruction_bound {base s message extent authority}
+    (entry : CallerEntry base s message extent authority) :
+    ∃ steps : Nat,
+      ∀ {t message' extent' authority'} (entry' : CallerEntry base t message' extent' authority'),
+        PublicInputs s t → message.bytes.size = message'.bytes.size →
+        ∀ (env : Environment (accessedBytes base t message' extent')) (tick : Nat),
+          ∃ out events, runScheduled base env steps tick t = some (out, events) ∧
+            events.length = steps := by
+  obtain ⟨left,_,_,lTrace,_,_⟩ := native_borrowed_all_schedules entry
+  refine ⟨left.length, ?_⟩
+  intro t message' extent' authority' entry' same size env tick
+  obtain ⟨right,_,_,rTrace,_,rs⟩ := native_borrowed_all_schedules entry'
+  have restricted : PublicInputs (s.setMem (restrictCells (accessedBytes base s message extent) s.mem))
+      (t.setMem (restrictCells (accessedBytes base t message' extent') t.mem)) :=
+    ⟨same.stack, same.source, same.destination,
+      (restricted_offset entry).trans (same.offset.trans (restricted_offset entry').symm), same.returns⟩
+  obtain ⟨a,b,⟨events,one,two⟩,_,_⟩ := native_paired entry.restrict entry'.restrict restricted size
+  have eq := (lTrace.first_return_unique one).2.trans (rTrace.first_return_unique two).2.symm
+  obtain ⟨out, ran, _, _⟩ := rs env tick t rfl (fun _ _ => rfl)
+  exact ⟨out, right, by rw [eq]; exact ran, congrArg List.length eq.symm⟩
+
 end Crypto.ARM64.SHA

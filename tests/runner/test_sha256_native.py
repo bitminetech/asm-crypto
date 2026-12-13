@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Exercise the linked one-shot ABI, stack and guard bytes on five Linux profiles."""
 
+import argparse
 from hashlib import sha256
 from pathlib import Path
 from random import Random
@@ -82,6 +83,9 @@ def write_vectors(path):
 
 
 def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--build", type=Path, default=ROOT / "build")
+    args = parser.parse_args()
     with TemporaryDirectory() as scratch:
         tmp = Path(scratch)
         source = tmp / "direct.c"
@@ -94,7 +98,7 @@ def main():
                 stack = {"x86_64": 144, "arm64": 128}[isa] if variant else scalar_stack
                 source.write_text(C_SOURCE.replace("STACK", str(stack)))
                 print(f"linux-{isa}{variant}", flush=True)
-                archive = ROOT / "build" / f"linux-{isa}" / f"libasm-crypto{variant}.a"
+                archive = args.build / f"linux-{isa}" / f"libasm-crypto{variant}.a"
                 run(["clang", f"--target={triple}", *flags, "-O2", "-Werror", "-static",
                      "-fuse-ld=lld", source, ROOT / "tests/runner" / f"abi_{isa}.s",
                      "-I" + str(ROOT / "platform/linux"), archive, "-o", binary], check=True)

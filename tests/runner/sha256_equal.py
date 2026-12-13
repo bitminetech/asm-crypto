@@ -16,6 +16,8 @@ sys.path.insert(0, str(RUNNER))
 
 from check_sha256_linked_images import MODELS, check
 from proof_replay_inputs import digest, source_identity
+from check_lean_dependencies import check as check_dependencies
+from test_reference_vectors import OFFICIAL, check_official
 
 MODULE = "Proofs.SHA256.AllEqual"
 EXPECTED = "tests/runner/lean/ExpectedSHA256.lean"
@@ -47,11 +49,20 @@ INPUTS = (
     "tests/runner/sha256_equal.py",
     "tests/runner/check_sha256_linked_images.py",
     "tests/runner/check_curve25519_sub_linked_images.py",
+    "tests/runner/check_hmac_linked_images.py",
+    "tests/runner/check_keccak_linked_images.py",
+    "tests/runner/check_riscv64_sha256_artifacts.py",
     "tests/runner/check_x86_sha256_artifacts.py",
     "tests/runner/check_arm64_artifacts.py",
     "tests/runner/test_sha256_native.py",
     "tests/runner/check_sha256_native.sh",
     "tests/runner/test_sha256_linked_images.py",
+    "tests/runner/test_reference_vectors.py",
+    "tests/runner/check_lean_dependencies.py",
+    "tests/runner/prepare_riscv64_sail_profile.py",
+    "tests/runner/abi_arm64.s",
+    "tests/runner/abi_x86_64.s",
+    "tests/runner/abi_riscv64.s",
 )
 
 
@@ -100,10 +111,10 @@ def load_pin(root, path, selected_hash):
         raise ValueError("SHA-256 manifest and current proof identity differ")
 
 
-def run(root, command):
+def run(root, command, extra_env=None):
     result = subprocess.run(
         command, cwd=root, text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-        env={**os.environ, "LEAN_NUM_THREADS": "2", "SOURCE_DATE_EPOCH": "0"},
+        env={**os.environ, "LEAN_NUM_THREADS": "2", "SOURCE_DATE_EPOCH": "0", **(extra_env or {})},
     )
     print(result.stdout, end="", flush=True)
     result.check_returncode()
@@ -116,6 +127,7 @@ def replay(root):
             run(root, ["git", "submodule", "update", "--init", "--recursive"])
         if not (root / ".lake/packages/mathlib").is_dir():
             run(root, ["lake", "exe", "cache", "get"])
+    check_dependencies(root)
     run(root, ["lake", "build", f"+{MODULE}:olean"])
     with TemporaryDirectory() as scratch:
         query = Path(scratch) / "ExpectedSHA256.lean"
@@ -133,7 +145,22 @@ def replay(root):
         raise ValueError("SHA-256 fresh kernel replay is incomplete")
 
 
-def receipt(root, build, selected_hash):
+def native(root, build, vectors):
+    check_official(vectors)
+    env = {"SHA256_CANDIDATE": str(root), "SHA256_BUILD": str(build)}
+    run(root, [sys.executable, "-I", str(RUNNER / "test_sha256_linked_images.py")], env)
+    with TemporaryDirectory() as scratch:
+        env.update(SHA256_NATIVE_OUTPUT=scratch, SHA256_PRODUCTION_VECTORS=str(vectors))
+        run(root, ["sh", str(RUNNER / "check_sha256_native.sh")], env)
+        logs = {}
+        for name in ("sha256-native.log", "sha256-production.log"):
+            raw = (Path(scratch) / name).read_bytes()
+            print(raw.decode(), end="", flush=True)
+            logs[name] = digest(raw)
+        return logs
+
+
+def receipt(root, build, selected_hash, native_logs, artifacts=None):
     if not re.fullmatch("[a-f0-9]{64}", selected_hash):
         raise ValueError("SHA-256 receipt lacks the external pin")
     m = manifest(root)
@@ -145,13 +172,19 @@ def receipt(root, build, selected_hash):
         "expected_statement_sha256": m["expected_statement_sha256"],
         "source_closure_sha256": m["source_closure_sha256"],
         "fresh_kernel": AUDIT,
+        "vector_sha256": OFFICIAL,
+        "native_log_sha256": native_logs,
         "profiles": PROFILES,
-        "artifacts": check(build, root),
+        "artifacts": check(build, root) if artifacts is None else artifacts,
     }
 
 
 def validate_receipt(root, build, current):
-    if current != receipt(root, build, current["expected_manifest_sha256"]):
+    native_logs = current["native_log_sha256"]
+    if set(native_logs) != {"sha256-native.log", "sha256-production.log"} or not all(
+            re.fullmatch("[a-f0-9]{64}", value) for value in native_logs.values()):
+        raise ValueError("SHA-256 receipt lacks native test evidence")
+    if current != receipt(root, build, current["expected_manifest_sha256"], native_logs):
         raise ValueError("SHA-256 receipt does not match this build")
 
 
@@ -160,6 +193,7 @@ def main():
     parser.add_argument("mode", choices=("manifest", "support", "check", "verify"))
     parser.add_argument("--candidate", type=Path, default=ROOT)
     parser.add_argument("--build", type=Path, default=Path("build"))
+    parser.add_argument("--vectors", type=Path, default=Path("vectors"))
     parser.add_argument("--trusted-manifest", type=Path)
     parser.add_argument("--trusted-sha256")
     parser.add_argument("--evidence", type=Path)
@@ -169,14 +203,19 @@ def main():
     if args.mode == "manifest":
         sys.stdout.buffer.write(encode(manifest(root)))
         return
+    build = args.build.resolve()
+    vectors = args.vectors.resolve()
     if args.mode == "support":
-        check(args.build.resolve(), root)
+        check(build, root)
+        native(root, build, vectors)
         replay(root)
         return
     if args.trusted_manifest is None or args.trusted_sha256 is None or args.output is None:
         parser.error("check and verify require an external manifest, SHA-256 and output")
     load_pin(root, args.trusted_manifest, args.trusted_sha256)
-    checked = receipt(root, args.build.resolve(), args.trusted_sha256)
+    artifacts = check(build, root)
+    logs = native(root, build, vectors)
+    checked = receipt(root, build, args.trusted_sha256, logs, artifacts)
     if args.mode == "verify":
         if args.evidence is None:
             parser.error("verify requires the candidate receipt")

@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Reject an altered SHA instruction, a changed round constant and a variant swap."""
+import os
 from pathlib import Path
-import sys
 import re
+import sys
 from shutil import copytree
 from tempfile import TemporaryDirectory
 import unittest
@@ -11,16 +12,19 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from check_sha256_linked_images import ROOT, check_target, expected_model
 
+CANDIDATE = Path(os.environ.get("SHA256_CANDIDATE", ROOT))
+BUILD = Path(os.environ.get("SHA256_BUILD", CANDIDATE / "build"))
+
 
 class ImageMutations(unittest.TestCase):
     def check_mutation(self, name, update, pattern):
         with TemporaryDirectory() as tmp:
             root = Path(tmp)
             models = root / "lean" / "Models"
-            copytree(ROOT / "lean" / "Models", models)
+            copytree(CANDIDATE / "lean" / "Models", models)
             source = models / (name + ".lean")
             source.write_text(update(source.read_text()))
-            directory = ROOT / "build" / "linux-arm64"
+            directory = BUILD / "linux-arm64"
             with self.assertRaisesRegex(ValueError, pattern):
                 check_target(directory, directory / "runner-sha", "linux", "arm64", "-sha", root, "llvm-nm")
 
@@ -37,13 +41,13 @@ class ImageMutations(unittest.TestCase):
             "instructions or constants differ")
 
     def test_swapped_binary(self):
-        directory = ROOT / "build" / "linux-x86_64"
+        directory = BUILD / "linux-x86_64"
         with self.assertRaisesRegex(ValueError, "wrong SHA-256 code symbol extent"):
-            check_target(directory, directory / "runner", "linux", "x86_64", "-sha", ROOT, "llvm-nm")
+            check_target(directory, directory / "runner", "linux", "x86_64", "-sha", CANDIDATE, "llvm-nm")
 
     def test_altered_linked_instruction(self):
-        directory = ROOT / "build" / "linux-x86_64"
-        model, _, _ = expected_model("x86_64", "-sha", ROOT)
+        directory = BUILD / "linux-x86_64"
+        model, _, _ = expected_model("x86_64", "-sha", CANDIDATE)
         with TemporaryDirectory() as tmp:
             binary = Path(tmp) / "runner-sha"
             data = bytearray((directory / binary.name).read_bytes())
@@ -54,7 +58,7 @@ class ImageMutations(unittest.TestCase):
             data[pos + instruction.start() + 2] ^= 1
             binary.write_bytes(data)
             with self.assertRaisesRegex(ValueError, "instructions or constants differ"):
-                check_target(directory, binary, "linux", "x86_64", "-sha", ROOT, "llvm-nm")
+                check_target(directory, binary, "linux", "x86_64", "-sha", CANDIDATE, "llvm-nm")
 
 
 if __name__ == "__main__":
