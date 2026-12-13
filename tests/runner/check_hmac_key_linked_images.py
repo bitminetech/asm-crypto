@@ -135,23 +135,28 @@ def profile(root, build, isa, os_name, variant, binary, nm, *, mutate_in=None):
         start = image.find(actual)
         require(start >= 0 and image.find(actual, start + 1) < 0,
                 "linked helper image must have one file occurrence")
+        caller_start = image.find(caller_code)
+        require(caller_start >= 0 and image.find(caller_code, caller_start + 1) < 0,
+                "linked HMAC caller image must have one file occurrence")
+        disp_byte = 1 if isa == "x86_64" else 2
         changes = [
-            (0, "HMAC key instruction or RV64 return fetch suffix differs from Lean"),
-            (CALL_AT[isa] + (1 if isa == "x86_64" else 2),
+            (start, "HMAC key instruction or RV64 return fetch suffix differs from Lean"),
+            (start + CALL_AT[isa] + disp_byte,
              "HMAC key call does not target the checked profile's SHA-256 entry"),
+            (caller_start + ENTRY_CALL_AT[isa] + disp_byte,
+             "linked HMAC caller does not enter the mapped key helper"),
         ]
         if suffix:
-            changes.append((len(code), "HMAC key instruction or RV64 return fetch suffix differs from Lean"))
-        for offset, reason in changes:
-            i = start + offset
-            changed = mutate_in / f"{binary.name}.mutation-{offset}"
+            changes.append((start + len(code), "HMAC key instruction or RV64 return fetch suffix differs from Lean"))
+        for i, reason in changes:
+            changed = mutate_in / f"{binary.name}.mutation-{i}"
             changed.write_bytes(image[:i] + bytes([image[i] ^ 1]) + image[i + 1:])
             try:
                 profile(root, build, isa, os_name, variant, changed, nm)
             except ValueError as error:
                 require(str(error) == reason, f"mutation rejected by the wrong gate: {error}")
             else:
-                raise ValueError(f"{binary}: HMAC key mutation at offset {offset} was accepted")
+                raise ValueError(f"{binary}: HMAC key mutation at offset {i} was accepted")
     return sha
 
 

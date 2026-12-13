@@ -126,7 +126,9 @@ int main(int argc, char **argv) {
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--build", type=Path, default=ROOT / "build")
+    parser.add_argument("--source-root", type=Path, default=ROOT)
     args = parser.parse_args()
+    root = args.source_root.resolve()
     with TemporaryDirectory() as scratch:
         tmp = Path(scratch)
         source = tmp / "direct.c"
@@ -136,13 +138,13 @@ def main():
         arm_probe.write_text(ARM64_PLATFORM_PROBE)
         binary = tmp / "direct"
         data = tmp / "cases.bin"
-        run([sys.executable, "-I", ROOT / "tests/generator/hmac_key_native_vectors.py", data], check=True)
+        run([sys.executable, "-I", root / "tests/generator/hmac_key_native_vectors.py", data], check=True)
         for isa, triple, flags, emulator, scalar_stack in TARGETS:
-            hmac = ROOT / "asm/core" / isa / "hmac.s"
+            hmac = root / "asm/core" / isa / "hmac.s"
             assembly.write_text(hmac.read_text() +
                                 "\n.global test_hmac_key\n.set test_hmac_key, crypto_hmac_key\n")
-            run(["clang", f"--target={triple}", *flags, "-I" + str(ROOT / "include"),
-                 "-I" + str(ROOT / "platform/linux"), "-c", assembly, "-o", obj], check=True)
+            run(["clang", f"--target={triple}", *flags, "-I" + str(root / "include"),
+                 "-I" + str(root / "platform/linux"), "-c", assembly, "-o", obj], check=True)
             variants = ("", "-sha") if isa != "riscv64" else ("",)
             for variant in variants:
                 callee_stack = {"x86_64": 144, "arm64": 128}[isa] if variant else scalar_stack
@@ -152,8 +154,8 @@ def main():
                 archive = args.build / f"linux-{isa}" / f"libasm-crypto{variant}.a"
                 platform_probe = [arm_probe] if isa == "arm64" else []
                 run(["clang", f"--target={triple}", *flags, "-O2", "-Werror", "-static",
-                     "-fuse-ld=lld", source, ROOT / "tests/runner" / f"abi_{isa}.s",
-                     *platform_probe, "-I" + str(ROOT / "platform/linux"), obj, archive, "-o", binary], check=True)
+                     "-fuse-ld=lld", source, root / "tests/runner" / f"abi_{isa}.s",
+                     *platform_probe, "-I" + str(root / "platform/linux"), obj, archive, "-o", binary], check=True)
                 run([*emulator, binary, data], check=True)
 
 

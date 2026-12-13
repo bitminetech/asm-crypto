@@ -1041,6 +1041,98 @@
     "trusted_default_branch_bootstrap": ".github/workflows/arm64-equal-pin.yml",
     "checked_targets_evidence": "build/verification/checked-equal-hmac-sha256.json"
   },
+  "hmac_key_equal": {
+    "function": "crypto_hmac_key",
+    "claim": "equal",
+    "module": "Proofs.HMACSHA256.KeyAllEqual",
+    "architecture_standard_commit": "0db3e07f58a9ba89c5b6a46925b179de265ee7e8",
+    "architecture_sections": [
+      6,
+      8,
+      10
+    ],
+    "expected_statement": "tests/runner/lean/ExpectedHMACKey.lean",
+    "reference": {
+      "ethlib_commit": "784bccaf1632af158cbe8fd7c056137cfd6c47b8",
+      "entry": "EthLib.Cryptography.Hash.Hmac.blockKey",
+      "upstream_file": "EthLib/Cryptography/Hash/Hmac.lean"
+    },
+    "profiles": {
+      "linux-arm64": {
+        "abi": "AAPCS64 core",
+        "theorem": "Crypto.HMACKey.arm64_scalar_equal",
+        "stack_bytes": 512
+      },
+      "linux-arm64-sha": {
+        "abi": "AAPCS64 core",
+        "theorem": "Crypto.HMACKey.arm64_sha_equal",
+        "stack_bytes": 224
+      },
+      "windows-arm64": {
+        "abi": "AAPCS64 core",
+        "theorem": "Crypto.HMACKey.arm64_scalar_equal",
+        "stack_bytes": 512
+      },
+      "windows-arm64-sha": {
+        "abi": "AAPCS64 core",
+        "theorem": "Crypto.HMACKey.arm64_sha_equal",
+        "stack_bytes": 224
+      },
+      "macos-arm64": {
+        "abi": "AAPCS64 core",
+        "theorem": "Crypto.HMACKey.arm64_scalar_equal",
+        "stack_bytes": 512
+      },
+      "macos-arm64-sha": {
+        "abi": "AAPCS64 core",
+        "theorem": "Crypto.HMACKey.arm64_sha_equal",
+        "stack_bytes": 224
+      },
+      "linux-riscv64": {
+        "abi": "RV64GC LP64D",
+        "theorem": "Crypto.HMACKey.riscv64_equal",
+        "stack_bytes": 592
+      },
+      "linux-x86_64": {
+        "abi": "System V AMD64 core",
+        "theorem": "Crypto.HMACKey.x86_64_scalar_equal",
+        "stack_bytes": 576
+      },
+      "linux-x86_64-sha": {
+        "abi": "System V AMD64 core",
+        "theorem": "Crypto.HMACKey.x86_64_sha_equal",
+        "stack_bytes": 208
+      },
+      "windows-x86_64": {
+        "abi": "System V AMD64 core",
+        "theorem": "Crypto.HMACKey.x86_64_scalar_equal",
+        "stack_bytes": 576
+      },
+      "windows-x86_64-sha": {
+        "abi": "System V AMD64 core",
+        "theorem": "Crypto.HMACKey.x86_64_sha_equal",
+        "stack_bytes": 208
+      },
+      "macos-x86_64": {
+        "abi": "System V AMD64 core",
+        "theorem": "Crypto.HMACKey.x86_64_scalar_equal",
+        "stack_bytes": 576
+      },
+      "macos-x86_64-sha": {
+        "abi": "System V AMD64 core",
+        "theorem": "Crypto.HMACKey.x86_64_sha_equal",
+        "stack_bytes": 208
+      }
+    },
+    "callee": "crypto_sha256 in the same linked profile",
+    "sail_placement": {
+      "board": "lean/Models/RISCV64SailBoard.lean",
+      "contract": "lean/Proofs/HMACSHA256/RISCV64KeySailPlacement.lean",
+      "ram_start": "0x80000000",
+      "ram_end_exclusive": "0x100000000",
+      "environment": "RV64GC scalar board, machine mode, bare translation, PMP disabled"
+    }
+  },
   "hkdf_sha256_equal": {
     "proof_id": "equal",
     "baseline": "Crypto.Baseline.Stateless.Equal",

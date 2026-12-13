@@ -398,12 +398,12 @@ class HmacReceiptTests(unittest.TestCase):
             vectors = root / "results-linux-riscv64.txt"
             vectors.write_text(f"FUNCTION {entry} PASS\n")
             table = tick.table(helper, "L0", root, graphs, roles, hmac_claims=claims)
-            self.assertIn("| RISC-V | ✅ |  |  | ✅ |", table)
-            table = tick.table(helper, "L0", root, graphs, roles)
             self.assertIn("| RISC-V | ✅ |  |  |  |", table)
+            table = tick.table(helper, "L0", root, graphs, roles, hmac_key_all_profiles=True)
+            self.assertIn("| RISC-V | ✅ |  |  | ✅ |", table)
 
             vectors.write_text(f"FUNCTION {entry} FAIL\n")
-            table = tick.table(helper, "L0", root, graphs, roles, hmac_claims=claims)
+            table = tick.table(helper, "L0", root, graphs, roles, hmac_key_all_profiles=True)
             self.assertIn("| RISC-V |  |  |  |  |", table)
 
 

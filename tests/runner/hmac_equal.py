@@ -5757,6 +5757,9 @@ def validate_receipt(root, build, result, proof=HMAC, *, sources=None):
 
 
 def main():
+    if "--hmac-key" in sys.argv[1:]:
+        from hmac_key_equal import main as hmac_key_main
+        return hmac_key_main([arg for arg in sys.argv[1:] if arg != "--hmac-key"])
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("action", choices=("prepare", "report", "check", "verify", "probe-replay"))
     selection = parser.add_mutually_exclusive_group()

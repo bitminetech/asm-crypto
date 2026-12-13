@@ -112,7 +112,7 @@ crypto_hmac_key(key, k0) -> status
 
 | Name | Role | Type |
 |---|---|---|
-| `key` | input | [`ByteList`](sha-256.md#type-bytelist) |
+| `key` | input | [`ByteList`](sha-256.md#type-bytelist), aligned to 8 bytes |
 | `k0` | output | 64 bytes, aligned to 8 bytes |
 
 ### Returns
@@ -122,12 +122,12 @@ crypto_hmac_key(key, k0) -> status
 ### Caller must
 
 - Grant read access to the complete extent of a valid `ByteList` at `key` with a count less than 2^61.
-- Grant write access to the complete 64-byte output at `k0`.
+- Grant write access to the entire 64-byte output at `k0` and read and write access to the stack frame below the incoming stack pointer.
 - Keep the output and writable stack disjoint from one another, the key extent, and linked code and constants.
-- Supply the stack alignment, return address and preserved runtime state required by the core ABI.
+- Supply the stack alignment, return address and runtime state required by the core ABI. On x86-64 the return address at the incoming `rsp` must also be readable and the direction flag must be clear.
 - Keep the borrowed input bytes and the call's return address, code and constants stable until return.
 - Keep exclusive ownership of the output and stack used by the call until return.
-- Use the public key layout and length for preparation and invocation timing. Keep key bytes, the output, and the call's stack contents confidential.
+- The key, output, stack, and code addresses and return address are public. The ByteList extent and its size, offset, and count words are public. The payload, incoming and outgoing output bytes, and stack bytes are secret.
 
 ### Function does
 
@@ -154,7 +154,9 @@ crypto_hmac_key(key, k0) -> status
 | ARM64 | 512 bytes | 224 bytes |
 | RISC-V | 592 bytes | |
 
-- Stack bounds include the linked SHA-256 call and the x86-64 return address.
+- Stack bounds include the linked SHA-256 call and the x86-64 return address. The return address is outside the writable frame.
+- For each profile the verified machine execution has a public instruction count and address trace. Counts up to 64 take the local copy and zero-fill path. Longer counts take the local call and zero-fill sequence plus the linked SHA-256 instruction trace.
+- The Linux RV64 proof uses the [Sail board](../../lean/Models/RISCV64SailBoard.lean) in machine mode with bare translation and PMP disabled. The linked text, its accessible instruction-fetch suffix, and the granted data and stack fit in board RAM from `0x80000000` through `0xffffffff`.
 
 ### ABI
 
@@ -169,7 +171,13 @@ crypto_hmac_key(key, k0) -> status
 | ARM64 | `x0` | `x1` | `x0` | `x30` |
 | RISC-V | `a0` | `a1` | `a0` | `ra` |
 
-The core ABI register assignments are the same across Linux, Windows and macOS.
+The core ABI register assignments are the same across Linux, Windows and macOS. The Windows x86-64 wrapper calls the System V AMD64 core convention.
+
+| ISA | Preserved core state |
+|---|---|
+| x86-64 | `rbx`, `rbp`, `r12`–`r15`, the caller's stack pointer after return, and the clear direction flag |
+| ARM64 | `x18`–`x29`, `x30`, `sp`, the preserved low halves of `v8`–`v15`, FPCR, FPSR, and TPIDR_EL0 |
+| RISC-V | `sp`, `gp`, `tp`, `s0`–`s11`, all floating-point registers, FCSR, and the [modeled system registers](../../lean/Proofs/HMACSHA256/RISCV64KeyEqual.lean) |
 
 ### Reference
 
@@ -183,7 +191,7 @@ The core ABI register assignments are the same across Linux, Windows and macOS.
 
 ### Proofs
 
-- The `equal` proof establishes the stateless baseline on Linux RV64. [Expected Lean statement](../../lean/Proofs/HMACSHA256/RISCV64Equal.lean#L20) · [`Crypto.HMACSHA256.RISCV64.hmac_key.equal`](../../lean/Proofs/HMACSHA256/RISCV64Equal.lean#L23)
+- The independently pinned `equal` claim covers the baseline and SHA-extension x86-64 and ARM64 images on Linux, Windows, and macOS, and the baseline Sail RV64 image on Linux. Each long-key case uses the checked SHA-256 callee from the same linked image. The proof covers the literal return status, all output bytes, the ABI and memory frame, and equal instruction and address traces under independent permitted schedules. [Expected Lean statement](../../tests/runner/lean/ExpectedHMACKey.lean) · [Proof entry points](../../lean/Proofs/HMACSHA256/KeyAllEqual.lean)
 
 ## Function `crypto_hmac_finish`
 

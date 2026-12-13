@@ -29,7 +29,7 @@ def KeySailInvocation.Result {base : Addr} (c : KeySailInvocation base) (out : C
   KeySailResult c.state out c.input (keySailBorrow base c.state c.extent) ∧
     StateAgrees machine out ∧ SystemRegistersAgree c.machine machine
 
-private def serialEnvironment {base : Addr} (c : KeySailInvocation base) : c.Environment where
+def keySerialEnvironment {base : Addr} (c : KeySailInvocation base) : c.Environment where
   schedule := ⟨fun _ s => s.mem, fun _ _ _ _ => rfl⟩
   effect _ _ := ⟨fun _ => False, fun _ => False, fun _ => False, fun _ => False⟩
   allowed _ _ := ⟨fun _ _ h => h, fun _ _ h => h, fun _ _ h => h, fun _ _ h => h⟩
@@ -41,7 +41,7 @@ def KeySailSamePublic {base : Addr} (c d : KeySailInvocation base) : Prop :=
 
 def KeySailReference : Prop :=
   ∀ {base} (c : KeySailInvocation base),
-    ∃ out machine trace, c.Execution (serialEnvironment c) 0 out machine trace ∧
+    ∃ out machine trace, c.Execution (keySerialEnvironment c) 0 out machine trace ∧
       c.Result out machine ∧ trace.length ≤ keyStepBound c.input.bytes.size ∧
       ∀ p, ¬ (keyWorkspace c.state).Contains p → ¬ (keyBlockRegion c.state).Contains p →
         out.mem.cells p = c.state.mem.cells p
@@ -126,7 +126,7 @@ private theorem full_reference : KeySailReference := by
       c.caller.sizeBound c.caller.lengthBound c.caller.encoded c.caller.resources c.caller.sha c.caller.code.loaded
       c.caller.code.aligned c.caller.code.executable c.caller.returnAligned
   have owned := key_trace_owned c.caller shape
-  have scheduled := serial_steps run (serialEnvironment c) (fun _ _ => rfl) 0
+  have scheduled := serial_steps run (keySerialEnvironment c) (fun _ _ => rfl) 0
   have placed := scheduled.key_placed c.board c.code c.placement (fun _ h => .inl (.inl h)) c.ram owned
   obtain ⟨machine, actual, view, system⟩ := placed.observed c.board (fun _ _ => rfl) c.original
   exact ⟨out, machine, trace, ⟨actual, owned⟩, ⟨⟨pc, sp, status, pointers, saved, bytes, fun p _ => frame p⟩,
@@ -145,7 +145,7 @@ theorem narrow_equal : Stateless.Equal narrowRequirements where
   instructionTiming := by
     refine ⟨public_pair, ?_⟩
     intro base c
-    obtain ⟨_, _, trace, _, _, shape, bound⟩ := real_run c (serialEnvironment c) 0
+    obtain ⟨_, _, trace, _, _, shape, bound⟩ := real_run c (keySerialEnvironment c) 0
     refine ⟨trace.length, bound, ?_⟩
     intro d same env tick
     obtain ⟨out, machine, otherTrace, run, _, otherShape, _⟩ := real_run d env tick
