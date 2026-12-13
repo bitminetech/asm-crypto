@@ -16,6 +16,10 @@ open EthLib.Cryptography.ChaCha20Poly1305 (Key)
 
 def macRoutines : List CallRoutine := [.authenticate, .initialize, .absorb, .emit]
 def linkedRegion (base : Word) (r : CallRoutine) : Region :=
+  ⟨routineAddress base r, byteLength (routineInstructions r)⟩
+
+/-- Sail can fetch four bytes even at a compressed return. -/
+def macLinkedRegion (base : Word) (r : CallRoutine) : Region :=
   ⟨routineAddress base r, byteLength (routineInstructions r) + 2⟩
 def macKeyRegion (s : CPU) : Region := ⟨s.reg 10#5, 32⟩
 def macMessageRegion (s : CPU) (m : ByteList) : Region := ⟨s.reg 11#5, m.size⟩
@@ -27,7 +31,7 @@ def macStackRegion (s : CPU) : Region := ⟨s.reg 2#5 - 240#64, 240⟩
 
 def macScope (base : Word) (s : CPU) (m : ByteList) : BorrowScope where
   shared p := (macKeyRegion s).Contains p ∨ (macHeaderRegion s).Contains p ∨
-    (macPayloadRegion s m).Contains p ∨ ∃ r ∈ macRoutines, (linkedRegion base r).Contains p
+    (macPayloadRegion s m).Contains p ∨ ∃ r ∈ macRoutines, (macLinkedRegion base r).Contains p
   exclusive p := (macStackRegion s).Contains p ∨ (macTagRegion s).Contains p
 
 structure MacInvocation (base : Word) where
@@ -35,7 +39,7 @@ structure MacInvocation (base : Word) where
   pc : cpu.pc = routineAddress base .authenticate
   code : ∀ r ∈ macRoutines, loaded (routineInstructions r) (routineAddress base r) cpu
   codeGrants : ∀ r ∈ macRoutines, CodeGrants (routineInstructions r) (routineAddress base r) cpu
-  codeExtent : ∀ r ∈ macRoutines, (linkedRegion base r).Valid
+  codeExtent : ∀ r ∈ macRoutines, (macLinkedRegion base r).Valid
   stackAlign : (cpu.reg 2#5).toNat % 16 = 0
   returnAlign : (cpu.reg 1#5).toNat % 2 = 0
   messageAlign : (cpu.reg 11#5).toNat % 8 = 0
@@ -56,8 +60,8 @@ structure MacInvocation (base : Word) where
   tagCapacity : (macTagRegion cpu).Disjoint ⟨cpu.reg 11#5, messageCapacity⟩
   stackTag : (macStackRegion cpu).Disjoint (macTagRegion cpu)
   tagKey : (macTagRegion cpu).Disjoint (macKeyRegion cpu)
-  stackCode : ∀ r ∈ macRoutines, (macStackRegion cpu).Disjoint (linkedRegion base r)
-  tagCode : ∀ r ∈ macRoutines, (macTagRegion cpu).Disjoint (linkedRegion base r)
+  stackCode : ∀ r ∈ macRoutines, (macStackRegion cpu).Disjoint (macLinkedRegion base r)
+  tagCode : ∀ r ∈ macRoutines, (macTagRegion cpu).Disjoint (macLinkedRegion base r)
   keyRead : ∀ p, (macKeyRegion cpu).Contains p → cpu.mem.canRead p 1 = true
   headerRead : ∀ p, (macHeaderRegion cpu).Contains p → cpu.mem.canRead p 1 = true
   payloadRead : ∀ p, (macPayloadRegion cpu message).Contains p → cpu.mem.canRead p 1 = true

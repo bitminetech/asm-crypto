@@ -130,6 +130,11 @@ example {base} (c : MacInvocation base) (out : CPU × Machine) (r : sailTransfer
       ¬(macTagRegion c.cpu).Contains p → out.1.mem.cells p = c.cpu.mem.cells p) :=
   ⟨r.status, r.returns, r.stack, r.gp, r.tp, r.tag, r.frame⟩
 
+example (base : BitVec 64) (r : CallRoutine) :
+    (macLinkedRegion base r).base = routineAddress base r ∧
+    (macLinkedRegion base r).bytes = Crypto.Keccak256.byteLength (routineInstructions r) + 2 :=
+  ⟨rfl, rfl⟩
+
 example {base} (c : MacInvocation base) (env : SailEnvironment c) events (out : CPU × Machine)
     (run : sailTransfer.specification.scheduled c env events out) :
     OpSchedule polyInstruction Op.width Op.step Op.accesses env.legacy.schedule 0 env.machine
