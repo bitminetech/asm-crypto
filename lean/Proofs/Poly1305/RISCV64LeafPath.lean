@@ -205,13 +205,19 @@ private theorem access_class (op : Op) {s : CPU}
     | addImmediateWord => exact .inl (List.mem_singleton.mp hit)
   | mul | sltu => exact .inl (List.mem_singleton.mp hit)
 
-theorem leaf_accesses {base : Addr} {s out : CPU} {code : List Op} {events : List (List Access)}
+def fetchMemoryEvent (width : Nat → Nat) : Access → Crypto.Baseline.AccessEvent
+  | .fetch address n => memoryEvent (.fetch address (width n))
+  | access => memoryEvent access
+
+theorem leaf_accesses_with_fetch {base : Addr} {s out : CPU} {code : List Op} {events : List (List Access)}
     (replay : Replay routine.instructions base s code events out) {scope : BorrowScope} {off : Nat}
     (checked : checkLeafPath routine off code = true) (pc : s.pc = base + BitVec.ofNat 64 off)
-    (codeScope : ∀ j < routine.size, scope.protected (base + BitVec.ofNat 64 j))
+    (fetchWidth : Nat → Nat) (extra : Nat)
+    (fetchKnown : ∀ op ∈ code, fetchWidth op.width ≤ op.width + extra)
+    (codeScope : ∀ j < routine.size + extra, scope.protected (base + BitVec.ofNat 64 j))
     (sourceScope : ∀ j < routine.sourceBytes, scope.protected (routine.source s + BitVec.ofNat 64 j))
     (targetScope : ∀ j < routine.targetBytes, scope.exclusive (routine.target s + BitVec.ofNat 64 j)) :
-    ∀ e ∈ events, ∀ a ∈ e, CallAccess scope (memoryEvent a) := by
+    ∀ e ∈ events, ∀ a ∈ e, CallAccess scope (fetchMemoryEvent fetchWidth a) := by
   induction replay generalizing off with
   | nil => simp
   | @step s out op tail events _ _ _ ih =>
@@ -222,7 +228,8 @@ theorem leaf_accesses {base : Addr} {s out : CPU} {code : List Op} {events : Lis
     · rcases access_class routine op fits member with rfl | ⟨k, w, bound, rfl⟩ | ⟨k, bound, rfl⟩
       · refine ⟨?_, fun _ h => h.elim, fun _ h => h.elim, fun _ h => h.elim⟩
         rintro p ⟨j, hj, rfl⟩
-        change j < op.width at hj
+        change j < fetchWidth op.width at hj
+        have width := fetchKnown op List.mem_cons_self
         change scope.protected (s.pc + BitVec.ofNat 64 j)
         rw [pc, BitVec.add_assoc, ← BitVec.ofNat_add]
         exact codeScope _ (by omega)
@@ -249,8 +256,21 @@ theorem leaf_accesses {base : Addr} {s out : CPU} {code : List Op} {events : Lis
           quiet_reg routine op s quietOp _ (by simp [visible])
         have target : routine.target (op.step s) = routine.target s :=
           quiet_reg routine op s quietOp _ (by simp [visible])
-        exact ih remaining moved (by rw [source]; exact sourceScope)
+        exact ih remaining moved (fun instruction occurs => fetchKnown instruction (List.mem_cons_of_mem _ occurs)) (by rw [source]; exact sourceScope)
           (by rw [target]; exact targetScope) e later a member
+
+theorem leaf_accesses {base : Addr} {s out : CPU} {code : List Op} {events : List (List Access)}
+    (replay : Replay routine.instructions base s code events out) {scope : BorrowScope} {off : Nat}
+    (checked : checkLeafPath routine off code = true) (pc : s.pc = base + BitVec.ofNat 64 off)
+    (codeScope : ∀ j < routine.size, scope.protected (base + BitVec.ofNat 64 j))
+    (sourceScope : ∀ j < routine.sourceBytes, scope.protected (routine.source s + BitVec.ofNat 64 j))
+    (targetScope : ∀ j < routine.targetBytes, scope.exclusive (routine.target s + BitVec.ofNat 64 j)) :
+    ∀ e ∈ events, ∀ a ∈ e, CallAccess scope (memoryEvent a) := by
+  intro e he a ha
+  have covered := leaf_accesses_with_fetch routine replay checked pc id 0
+    (fun _ _ => by simp) (fun j hj => codeScope j hj) sourceScope targetScope e he a ha
+  cases a <;> exact covered
+
 
 structure SameLeafAddresses (s t : CPU) : Prop where
   pc : s.pc = t.pc

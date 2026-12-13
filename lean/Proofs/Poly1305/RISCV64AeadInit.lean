@@ -89,7 +89,7 @@ theorem aead_initialize_poly1305 {base mode} (call : AeadInvocation base mode) {
       ∃ args tail, events = first ++ args ++ tail ∧
         FragmentTrace aeadInitArgs (routineAddress base (aeadRoutine mode) + BitVec.ofNat 64 (initArgsOffset mode)) [] args ∧
         LeafCallTrace initProgram base (initLabel mode) .initialize
-          [(2#5, aeadWorkspace call.cpu), (10#5, aeadStatePtr call.cpu), (11#5, aeadWorkspace call.cpu)] tail := by
+          [(2#5, aeadWorkspace call.cpu), (11#5, aeadStatePtr call.cpu), (10#5, aeadWorkspace call.cpu)] tail := by
   let label := initLabel mode
   let ready := execute aeadInitArgs s
   let entered := enteredCall base label ready

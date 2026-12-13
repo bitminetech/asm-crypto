@@ -128,7 +128,7 @@ set_option maxHeartbeats 17000000 in
 theorem aead_initialize_key {base : Word} {mode : AeadMode} (call : AeadInvocation base mode)
     {s : Arm64.State} {first : List InstructionObservation} (prior : AeadReplay base call.cpu first s)
     (gate : GateState base mode call s) (accepts : gatesRead mode call.text.bytes.size call.capacity = none) :
-    ∃ out events block, AeadReplay base call.cpu (first ++ events) out ∧ events.length ≤ 1077 ∧
+    ∃ out events block, AeadReplay base call.cpu (first ++ events) out ∧ events.length ≤ 1078 ∧
       AeadKeyState base mode call block out ∧ AeadKeyTrace call events := by
   let prog := aeadRoutine mode
   let keyLabel := keyCall mode

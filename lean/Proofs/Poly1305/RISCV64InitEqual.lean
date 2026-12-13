@@ -86,21 +86,26 @@ private theorem scheduled_init {base : Addr} (call : InitInvocation base) (env :
     ∃ out events, Replay initInstructions base call.cpu initProgram events (execute initProgram call.cpu) ∧
       ScheduledExecution initInstructions base env.schedule 0 call.cpu initProgram events out ∧
       events.length ≤ initProgram.length ∧ InitResult call out ∧
-      ∀ e ∈ events, ∀ a ∈ e, CallAccess (initScope base call.cpu) (memoryEvent a) := by
+      (∀ e ∈ events, ∀ a ∈ e, CallAccess (initScope base call.cpu) (memoryEvent a)) ∧
+      (∀ e ∈ events, ∀ a ∈ e, CallAccess (initScope base call.cpu) (fetchMemoryEvent (fun _ => 4) a)) := by
   obtain ⟨events, replay⟩ := init_replay call.cpu call.pc call.image call.grants
   have length : Crypto.Keccak256.byteLength initInstructions = initSize := by decide +kernel
-  have scopeCode (j : Nat) (hj : j < initSize) :
+  have scopeCode (j : Nat) (hj : j < initSize + 2) :
       (initScope base call.cpu).protected (base + BitVec.ofNat 64 j) :=
     .inl (.inr (caller_region_contains_offset _ call.imageExtent j (by
       change j < initSize + returnFetchSuffix.size
-      omega)))
+      simpa only [returnFetchSuffix] using hj)))
   have owned := init_accesses replay call.pc call.grants call.image
+    (scope := initScope base call.cpu) (fun j hj => scopeCode j (by omega))
+    (fun j hj => .inl (.inl (caller_region_contains_offset _ call.keyExtent j hj)))
+    (fun j hj => caller_region_contains_offset _ call.stateExtent j hj)
+  have physical := init_physical_accesses replay call.pc call.grants call.image
     (scope := initScope base call.cpu) scopeCode
     (fun j hj => .inl (.inl (caller_region_contains_offset _ call.keyExtent j hj)))
     (fun j hj => caller_region_contains_offset _ call.stateExtent j hj)
   have code (i : Nat) (inside : i < Crypto.Keccak256.byteLength initInstructions) :
       (initScope base call.cpu).protected (base + BitVec.ofNat 64 i) := by
-    exact scopeCode i (length ▸ inside)
+    exact scopeCode i (by rw [length] at inside; omega)
   obtain ⟨out, executed, same⟩ := replay.scheduled env.schedule 0 (BorrowAgreement.refl _ _)
     (fun e present a hit => within_scope (owned e present a hit)) code
   have serial := init_execution call.cpu
@@ -130,7 +135,7 @@ private theorem scheduled_init {base : Addr} (call : InitInvocation base) (env :
   have status : out.reg 10#5 = 0#64 :=
     (congrArg (fun regs => (CPU.mk out.pc regs out.mem).reg 10#5) same.registers).symm.trans (init_status _)
   refine ⟨out, events, replay, executed, replay.event_count.le,
-    ⟨limb, clamped, addend, initialized_ethlib _ _ _ clamped addend, status, serial.2, ?_, ?_, ?_⟩, owned⟩
+    ⟨limb, clamped, addend, initialized_ethlib _ _ _ clamped addend, status, serial.2, ?_, ?_, ?_⟩, owned, physical⟩
   · exact same.pc.symm.trans (serial.1.trans (align_link _ call.returnAligned))
   · rintro r ⟨nonzero, h5, h10, h12, h13, h14, h15, h31⟩
     have contents : final.regs = out.regs := same.registers
@@ -148,7 +153,7 @@ def initSpecification : BorrowedNative where
   Environment := InitInvocation.Environment
   Profile := fun _ => Unit
   scope := fun {base} c => initScope base c.cpu
-  accesses := List.map memoryEvent
+  accesses := List.map (fetchMemoryEvent (fun _ => 4))
   environmentAccess := fun env => env.event
   permittedEnvironment := fun env => env.permitted
   result := InitResult
@@ -170,7 +175,7 @@ theorem symbolicEqual : Stateless.Equal symbolicRequirements := by
     refine ⟨out, events, native, bound, result, ?_⟩
     intro e he access ha
     obtain ⟨a, member, rfl⟩ := List.mem_map.mp ha
-    exact allowed e he a member
+    exact allowed.2 e he a member
   · intro base a b envA envB same _
     obtain ⟨outA, obsA, serialA, actualA, _, _, _⟩ := scheduled_init a envA
     obtain ⟨outB, obsB, serialB, actualB, _, _, _⟩ := scheduled_init b envB
@@ -225,7 +230,7 @@ def sailTransfer : SailTransfer initSpecification where
       rw [← env.legacy.schedule.preserves tick cpu _ owned]
       exact executable j inside) (by
       intro e he a ha kind
-      exact data_window_of_scope (allowed e (observed ▸ he) a ha) env.ram kind)
+      exact data_window_of_scope (allowed.1 e (observed ▸ he) a ha) env.ram kind)
     obtain ⟨actual, run, final, system⟩ :=
       ScheduledExecution.to_sail path facts valid certify env.board env.initial
     exact ⟨actual, run, final, system⟩

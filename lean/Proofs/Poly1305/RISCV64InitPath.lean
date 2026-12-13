@@ -117,4 +117,34 @@ theorem init_accesses {base : Addr} {s out : CPU} {events : List (List Access)}
       (fun j hj => codeScope j (initImage_size ▸ hj)) (by simp [suffixImage])
       (by simp [suffixImage]) e hit a member
 
+theorem init_physical_accesses {base : Addr} {s out : CPU} {events : List (List Access)}
+    (run : Replay initInstructions base s initProgram events out) (pc : s.pc = base)
+    (entry : InitGrants base s) (loadedCode : loaded initInstructions base s)
+    {scope : Crypto.Baseline.BorrowScope}
+    (codeScope : ∀ j < initSize + 2, scope.protected (base + BitVec.ofNat 64 j))
+    (keyScope : ∀ j < 32, scope.protected (keyPtr s + BitVec.ofNat 64 j))
+    (stateScope : ∀ j < 64, scope.exclusive (statePtr s + BitVec.ofNat 64 j)) :
+    ∀ e ∈ events, ∀ a ∈ e, Crypto.Baseline.CallAccess scope (fetchMemoryEvent (fun _ => 4) a) := by
+  obtain ⟨first, last, rfl, body, suffix⟩ := replay_split (body := initBody) (suffix := initSuffix) run
+  have bodyWidths : initBody.all (fun op => decide (2 ≤ op.width)) = true := by decide +kernel
+  have suffixWidths : initSuffix.all (fun op => decide (2 ≤ op.width)) = true := by decide +kernel
+  intro e hit a member
+  rcases List.mem_append.mp hit with hit | hit
+  · exact leaf_accesses_with_fetch initImage body initBody_checked (by simpa using pc) (fun _ => 4) 2
+      (fun op present => by
+        have h := of_decide_eq_true (List.all_eq_true.mp bodyWidths op present)
+        change 4 ≤ op.width + 2
+        omega)
+      (fun j hj => codeScope j (by simpa only [initImage_size] using hj)) keyScope stateScope e hit a member
+  · obtain ⟨_, _, next, _, _⟩ :=
+      leaf_prefix initImage initBody_checked initBody_linear (by simpa using pc) loadedCode entry
+    exact leaf_accesses_with_fetch suffixImage suffix initSuffix_checked
+      (by simpa [initBody_length] using next) (fun _ => 4) 2
+      (fun op present => by
+        have h := of_decide_eq_true (List.all_eq_true.mp suffixWidths op present)
+        change 4 ≤ op.width + 2
+        omega)
+      (fun j hj => codeScope j (by change j < initImage.size + 2 at hj; simpa only [initImage_size] using hj)) (by simp [suffixImage])
+      (by simp [suffixImage]) e hit a member
+
 end Crypto.Poly1305.RISCV64

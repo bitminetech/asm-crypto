@@ -87,7 +87,7 @@ theorem aead_initialize_poly1305 {base mode} (call : AeadInvocation base mode) {
     rw [pc, startPC, BitVec.add_assoc]
     cases mode <;> rfl
   have sp : ready.regs.get .rsp = aeadWorkspace call.cpu := by
-    rw [regs, Regs.get_set_ne _ _ _ _ (by decide : GPR.rsi ≠ .rsp), Regs.get_set_ne _ _ _ _ (by decide : GPR.rdi ≠ .rsp)]
+    rw [regs, Regs.get_set_ne _ _ _ _ (by decide : GPR.rdi ≠ .rsp), Regs.get_set_ne _ _ _ _ (by decide : GPR.rsi ≠ .rsp)]
     exact state.stack
   have site := front.callReady call rfl label caller callee codePC live sp
   have dst : inside.regs.get .rsi = aeadStatePtr call.cpu := by
