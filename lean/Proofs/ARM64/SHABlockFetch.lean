@@ -325,47 +325,82 @@ private theorem CompressionTrace.public_trace {base : BitVec 64} {ops : List Com
     have nr := rest.before_running final
     simp only [publicTrace, observation_eq_public _ _ nr, ih final, compression_public_step _ _ nr]
 
+private def CompressionOp.destinations : CompressionOp → List (BitVec 5)
+  | .loadBlock => [4, 5, 6, 7]
+  | .loadKey => [18]
+  | .rev32 r => [r]
+  | .mov d _ | .add d _ _ | .su0 d _ | .su1 d _ _ => [d]
+  | .movKey => []
+  | .h => [0]
+  | .h2 => [1]
+
+private def CompressionOp.callerSaved (op : CompressionOp) : Prop :=
+  ∀ r ∈ op.destinations, r.toNat < 8 ∨ 16 ≤ r.toNat
+
+private instance (op : CompressionOp) : Decidable op.callerSaved :=
+  inferInstanceAs (Decidable (∀ r ∈ op.destinations, r.toNat < 8 ∨ 16 ≤ r.toNat))
+
+set_option maxRecDepth 16384 in
+private theorem compression_caller_saved : ∀ op ∈ compressionOps, op.callerSaved := by
+  decide +kernel
+
 private theorem CompressionTrace.preserves {α : Type} {base : BitVec 64}
     {ops : List CompressionOp} {s out : Arm64.State} {observations : List Crypto.ARM64.Imported.InstructionObservation}
     (ran : CompressionTrace base ops s out observations) (running : out.status = .Running)
     (project : Arm64.State → α)
     (advance : ∀ v, project v.advancePC = project v)
     (xwrite : ∀ v word, project (v.writeReg64 .x10 word) = project v)
-    (vwrite : ∀ v r word, project (v.writeVReg128 r word) = project v) :
+    (vwrite : ∀ v r word, r.toNat < 8 ∨ 16 ≤ r.toNat → project (v.writeVReg128 r word) = project v)
+    (scratch : ∀ op ∈ ops, op.callerSaved) :
     project out = project s := by
-  have loadRegs (mem : Arm64.Memory) (n : Nat) (rd : BitVec 5) (addr : BitVec 64) (v : Arm64.State) :
+  have loadRegs (mem : Arm64.Memory) (n : Nat) (rd : BitVec 5) (addr : BitVec 64) (v : Arm64.State)
+      (safe : ∀ j < n, (rd + BitVec.ofNat 5 j).toNat < 8 ∨ 16 ≤ (rd + BitVec.ofNat 5 j).toNat) :
       project (Arm64.simdLoadRegs .Q128 mem n rd addr v) = project v := by
     induction n generalizing rd addr v with
     | zero => rfl
-    | succ n ih => rw [Arm64.simdLoadRegs, ih, vwrite]
+    | succ n ih =>
+      rw [Arm64.simdLoadRegs, ih, vwrite]
+      · simpa using safe 0 (by omega)
+      · intro j hj
+        rw [BitVec.add_assoc, BitVec.add_comm (1#5), ← BitVec.ofNat_add]
+        exact safe (j+1) (by omega)
   have simdResult (v : Arm64.State) (rd : BitVec 5) (result : Except String (BitVec 128))
-      (valid : (Arm64.applySimdResult v rd result).status = .Running) :
+      (valid : (Arm64.applySimdResult v rd result).status = .Running)
+      (safe : rd.toNat < 8 ∨ 16 ≤ rd.toNat) :
       project (Arm64.applySimdResult v rd result) = project v := by
     cases result with
     | error => contradiction
     | ok value =>
       change project (v.writeVReg128 rd value).advancePC = _
-      rw [advance, vwrite]
+      rw [advance, vwrite _ _ _ safe]
   induction ran with
   | done => rfl
   | @step op ops v next out tail before fetched transition rest ih =>
     subst next
-    rw [ih running]
+    rw [ih running (fun p member => scratch p (List.mem_cons_of_mem _ member))]
     have after := rest.before_running running
+    have here := scratch op (by simp)
     cases op with
     | loadBlock =>
       have readable := loadBlock_requires_read v after
-      simp only [CompressionOp.exec, CompressionOp.instruction, step_block_load _ readable,
-        advance, loadRegs]
+      have safe (j : Nat) (hj : j < 4) : (4#5 + BitVec.ofNat 5 j).toNat < 8 ∨
+          16 ≤ (4#5 + BitVec.ofNat 5 j).toNat := by
+        left
+        simp only [BitVec.toNat_add, BitVec.toNat_ofNat]
+        change (4 + j % 32) % 32 < 8
+        omega
+      simp only [CompressionOp.exec, CompressionOp.instruction, step_block_load _ readable, advance]
+      exact loadRegs _ 4 4 _ _ safe
     | loadKey =>
       have readable := loadKey_requires_read v after
       simp only [CompressionOp.exec, CompressionOp.instruction, step_key_load _ readable,
-        advance, xwrite, vwrite]
-    | su0 d n => exact simdResult v d _ after
-    | su1 d n m => exact simdResult v d _ after
+        advance, xwrite, vwrite _ 18 _ (by decide)]
+    | su0 d n => exact simdResult v d _ after (here d (by simp [CompressionOp.destinations]))
+    | su1 d n m => exact simdResult v d _ after (here d (by simp [CompressionOp.destinations]))
     | _ =>
       simp only [CompressionOp.exec, CompressionOp.instruction, step_rev32, step_mov_vec, step_add,
-        step_mov_key, step_sha_h, step_sha_h2, advance, xwrite, vwrite]
+        step_mov_key, step_sha_h, step_sha_h2, advance, xwrite]
+      all_goals exact vwrite _ _ _ (here _ (by simp [CompressionOp.destinations]))
 
 private theorem execute_loaded (base : BitVec 64) (ops : List CompressionOp) (words : List (BitVec 32))
     (s : Arm64.State) (offset : Nat)
@@ -444,13 +479,48 @@ theorem ObservedCompression.keeps_gpr {base : BitVec 64} {s out : Arm64.State}
       simp [Arm64.State.readReg64, Arm64.State.writeReg64, Arm64.RegFile.read,
         Arm64.RegFile.write, different]
   · intros; rfl
+  · exact compression_caller_saved
 
 theorem ObservedCompression.keeps_fp_status {base : BitVec 64} {s out : Arm64.State}
     {trace : List Crypto.ARM64.Imported.InstructionObservation}
     (actual : ObservedCompression base s out trace) (running : out.status = .Running) :
     out.fpsr = s.fpsr := by
   exact CompressionTrace.preserves actual running Arm64.State.fpsr
-    (fun _ => rfl) (fun _ _ => rfl) (fun _ _ _ => rfl)
+    (fun _ => rfl) (fun _ _ => rfl) (fun _ _ _ _ => rfl) compression_caller_saved
+
+/-- All 128 bits of each AAPCS64 preserved vector register are unchanged. -/
+def PreservedVectors (s out : Arm64.State) : Prop :=
+  ∀ r : BitVec 5, 8 ≤ r.toNat → r.toNat < 16 → out.readVReg128 r = s.readVReg128 r
+
+theorem PreservedVectors.trans {s mid out : Arm64.State}
+    (after : PreservedVectors mid out) (before : PreservedVectors s mid) :
+    PreservedVectors s out := fun r lo hi => (after r lo hi).trans (before r lo hi)
+
+theorem keep_vectors_vwrite (s : Arm64.State) (r : BitVec 5) (v : BitVec 128)
+    (scratch : r.toNat < 8 ∨ 16 ≤ r.toNat) : PreservedVectors s (s.writeVReg128 r v) := by
+  intro p lo hi
+  have diff : p ≠ r := by
+    intro e
+    subst r
+    omega
+  simp [Arm64.State.readVReg128, Arm64.State.writeVReg128, Arm64.VRegFile.read,
+    Arm64.VRegFile.write, diff]
+
+theorem ObservedCompression.keeps_d8_d15 {base : BitVec 64} {s out : Arm64.State}
+    {trace : List Crypto.ARM64.Imported.InstructionObservation}
+    (actual : ObservedCompression base s out trace) (running : out.status = .Running)
+    : PreservedVectors s out := by
+  intro r lo hi
+  refine CompressionTrace.preserves actual running (fun v => v.readVReg128 r)
+    (fun _ => rfl) (fun _ _ => rfl) ?_ compression_caller_saved
+  exact fun v d word scratch => keep_vectors_vwrite v d word scratch r lo hi
+
+theorem ObservedCompression.keeps_thread_pointer {base : BitVec 64} {s out : Arm64.State}
+    {trace : List Crypto.ARM64.Imported.InstructionObservation}
+    (actual : ObservedCompression base s out trace) (running : out.status = .Running) :
+    out.tpidrEl0 = s.tpidrEl0 :=
+  CompressionTrace.preserves actual running Arm64.State.tpidrEl0
+    (fun _ => rfl) (fun _ _ => rfl) (fun _ _ _ _ => rfl) compression_caller_saved
 
 set_option maxRecDepth 16384 in
 theorem compression_fetched_trace (base : BitVec 64) (s out : Arm64.State)

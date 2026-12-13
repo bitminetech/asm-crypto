@@ -126,6 +126,8 @@ structure TailCopied (s out : Arm64.State) (n : Nat) : Prop where
   index : out.readReg64 .x6 = BitVec.ofNat 64 n
   gpr : ∀ r, r ≠ .x6 → r ≠ .x7 → out.readReg64 r = s.readReg64 r
   fpsr : out.fpsr = s.fpsr
+  vectors : PreservedVectors s out
+  threadPointer : out.tpidrEl0 = s.tpidrEl0
   frame : ∀ p, n ≤ (p - s.sp).toNat → out.mem.cells p = s.mem.cells p
   bytes : ∀ i, i < n → out.mem.read8 (s.sp + BitVec.ofNat 64 i) =
     s.mem.read8 (s.readReg64 .x5 + BitVec.ofNat 64 i)
@@ -153,7 +155,7 @@ private theorem copy_prefix (base : BitVec 64) (s : Arm64.State) (r n : Nat) (li
     (codeOutside : ∀ j, j < (program base).code.length → 128 ≤ (base + BitVec.ofNat 64 j - s.sp).toNat) :
     ∃ out, Arm64.Steps (program base) s out ∧ out.pc = base + 0x40 ∧ TailCopied s out n := by
   induction n with
-  | zero => exact ⟨s, .refl s, pc, ⟨rfl, rfl, index, fun _ _ _ => rfl, rfl, fun _ _ => rfl,
+  | zero => exact ⟨s, .refl s, pc, ⟨rfl, rfl, index, fun _ _ _ => rfl, rfl, (fun _ _ _ => rfl), rfl, fun _ _ => rfl,
       fun _ h => by omega, fun _ _ => rfl, fun _ _ h => h⟩⟩
   | succ n ih =>
     obtain ⟨a, before, ap, copied⟩ := ih (by omega)
@@ -186,7 +188,7 @@ private theorem copy_prefix (base : BitVec 64) (s : Arm64.State) (r n : Nat) (li
       (fun j hj => by
         rw [copied.sp, copied.index]
         exact Crypto.ARM64.Imported.byte128_outside s.sp _ ⟨n,by omega⟩ (codeOutside j hj))
-    refine ⟨_, chain before step, rfl, ⟨copied.live, copied.sp, ?_, ?_, copied.fpsr, ?_, ?_, ?_, ?_⟩⟩
+    refine ⟨_, chain before step, rfl, ⟨copied.live, copied.sp, ?_, ?_, copied.fpsr, copied.vectors, copied.threadPointer, ?_, ?_, ?_, ?_⟩⟩
     · change a.readReg64 .x6 + 1 = _
       rw [copied.index, BitVec.ofNat_add]
       rfl
@@ -240,7 +242,7 @@ theorem tail_copy_loaded (base : BitVec 64) (s : Arm64.State) (r : Nat) (small :
     rw [copied.gpr .x17 (by decide) (by decide), rem, copied.index, BitVec.toNat_ofNat,
       Nat.mod_eq_of_lt (by omega)]
     omega
-  refine ⟨_, chain run exit, ?_, ⟨copied.live, copied.sp, copied.index, copied.gpr, copied.fpsr, copied.frame, copied.bytes, copied.writable, copied.readable⟩⟩
+  refine ⟨_, chain run exit, ?_, ⟨copied.live, copied.sp, copied.index, copied.gpr, copied.fpsr, copied.vectors, copied.threadPointer, copied.frame, copied.bytes, copied.writable, copied.readable⟩⟩
   simpa [copyGate, stop]
 
 end Crypto.ARM64.SHA

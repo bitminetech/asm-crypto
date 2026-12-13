@@ -18,6 +18,8 @@ structure LoopDone (base : BitVec 64) (s out : Arm64.State) (n : Nat) (h : Spec.
   pool : out.readReg64 .x4 = s.readReg64 .x4
   stableGpr : ∀ r, r ≠ .x2 → r ≠ .x3 → r ≠ .x10 → out.readReg64 r = s.readReg64 r
   fpStatus : out.fpsr = s.fpsr
+  vectors : PreservedVectors s out
+  threadPointer : out.tpidrEl0 = s.tpidrEl0
   digest : (out.readVReg128 0, out.readVReg128 1) =
       pack (compressBlocks s.mem (s.readReg64 .x2) h n).words
 
@@ -38,7 +40,7 @@ theorem compression_loop (base : BitVec 64) (s : Arm64.State) (n : Nat) (h : Spe
           have gate := block_gate_loaded base s code live pc
           rw [count] at gate
           exact gate,
-          ⟨rfl, live, rfl, rfl, rfl, rfl, fun _ _ _ _ => rfl, rfl, working⟩⟩)
+          ⟨rfl, live, rfl, rfl, rfl, rfl, fun _ _ _ _ => rfl, rfl, fun _ _ _ => rfl, rfl, working⟩⟩)
   | succ n ih =>
     have nonzero : s.readReg64 .x3 ≠ 0#64 := by
       intro bad
@@ -79,7 +81,7 @@ theorem compression_loop (base : BitVec 64) (s : Arm64.State) (n : Nat) (h : Spe
     have cDigest : (c.readVReg128 0, c.readVReg128 1) = pack state.words := bd
     obtain ⟨out, rest, done_⟩ := ih c state (by omega) bCode rfl bl cN cK cReads cDigest
     refine ⟨out, chain gate (chain observed.steps (chain next rest)), ?_⟩
-    refine ⟨done_.pc, done_.live, done_.mem.trans bm, ?_, ?_, ?_, ?_, ?_, ?_⟩
+    refine ⟨done_.pc, done_.live, done_.mem.trans bm, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
     · exact done_.stack.trans bS
     · exact done_.phase.trans bPh
     · exact done_.pool.trans bK
@@ -94,6 +96,8 @@ theorem compression_loop (base : BitVec 64) (s : Arm64.State) (n : Nat) (h : Spe
         simpa [c, a, advanceState, Arm64.State.setPC, Arm64.State.readReg64, Arm64.State.writeReg64,
           Arm64.RegFile.read, Arm64.RegFile.write, h2, h3] using ns
     · exact done_.fpStatus.trans (observed.keeps_fp_status bl)
+    · exact done_.vectors.trans (observed.keeps_d8_d15 bl)
+    · exact done_.threadPointer.trans (observed.keeps_thread_pointer bl)
     · rw [done_.digest, cP, show c.mem = b.mem from rfl, bm]
       rfl
 

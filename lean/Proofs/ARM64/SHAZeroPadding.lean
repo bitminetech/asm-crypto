@@ -123,12 +123,13 @@ theorem zero_padding_loaded (base : BitVec 64) (s : Arm64.State) (code : (progra
     (outside : ∀ j, j < (program base).code.length → 128 ≤ (base + BitVec.ofNat 64 j - s.sp).toNat) :
     ∃ out, Arm64.Steps (program base) s out ∧ out.pc = base + 0x30 ∧ out.status = s.status ∧
       out.sp = s.sp ∧ out.regs = s.regs ∧ out.fpsr = s.fpsr ∧
+      PreservedVectors s out ∧ out.tpidrEl0 = s.tpidrEl0 ∧
       (∀ i : Fin 128, out.mem.read8 (s.sp + BitVec.ofNat 64 i.val) = 0) ∧
       (∀ p, 128 ≤ (p - s.sp).toNat → out.mem.cells p = s.mem.cells p) ∧
       (∀ p n, out.mem.canWrite p n = s.mem.canWrite p n) ∧
       (∀ p n, s.mem.canRead p n = true → out.mem.canRead p n = true) := by
   refine ⟨_, zero_pairs_run base s 8 (by decide) code live pc aligned writable outside,
-    rfl, rfl, rfl, rfl, rfl, ?_, zeroPairs_frame s 8 (by decide), write_frame s 8, zero_pairs_readable s 8⟩
+    rfl, rfl, rfl, rfl, rfl, (fun _ _ _ => rfl), rfl, ?_, zeroPairs_frame s 8 (by decide), write_frame s 8, zero_pairs_readable s 8⟩
   intro i
   change (zeroPairs s 8).read8 _ = _
   rw [zero_pairs_as_words]

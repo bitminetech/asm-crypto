@@ -41,6 +41,8 @@ structure Initialized (base : BitVec 64) (s out : Arm64.State) : Prop where
   key : out.readReg64 .x4 = base + 0x2a0
   gpr : ∀ r, r ≠ .x4 → r ≠ .x9 → out.readReg64 r = s.readReg64 r
   fpStatus : out.fpsr = s.fpsr
+  vectors : PreservedVectors s out
+  threadPointer : out.tpidrEl0 = s.tpidrEl0
   initial : (out.readVReg128 0, out.readVReg128 1) = pack Spec.initial.words
 
 set_option maxRecDepth 8192 in
@@ -81,7 +83,7 @@ theorem init_loaded (base : BitVec 64) (s : Arm64.State) (code : (program base).
     change Arm64.execInstWithSvc Arm64.noSyscalls constantAddress c = _
     simp [constantAddress, Arm64.execInstWithSvc, d, cPc, BitVec.add_assoc]
   rw [kEval] at k
-  refine ⟨d, chain adr (chain ld k), ⟨?_, rfl, rfl, rfl, rfl, ?_, rfl, ?_⟩⟩
+  refine ⟨d, chain adr (chain ld k), ⟨?_, rfl, rfl, rfl, rfl, ?_, rfl, ?_, rfl, ?_⟩⟩
   · change c.pc + 4 = _
     simp [cPc, BitVec.add_assoc]
   · intro r h4 h9
@@ -92,6 +94,7 @@ theorem init_loaded (base : BitVec 64) (s : Arm64.State) (code : (program base).
       have i9 : r ≠ 9#5 := fun h => h9 (congrArg Arm64.Reg.gpr h)
       simp [d, c, b, a, Arm64.State.advancePC, Arm64.State.readReg64, Arm64.State.writeReg64,
         Arm64.State.writeVReg128, Arm64.RegFile.read, Arm64.RegFile.write, i4, i9]
+  · exact (keep_vectors_vwrite _ 1 _ (by decide)).trans (keep_vectors_vwrite _ 0 _ (by decide))
   · exact initial_load_values base s.mem code
 
 end Crypto.ARM64.SHA

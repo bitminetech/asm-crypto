@@ -23,6 +23,8 @@ structure SetupReady (base : BitVec 64) (s out : Arm64.State) : Prop where
   index : out.readReg64 .x6 = 0#64
   dst : out.readReg64 .x1 = s.readReg64 .x1
   fpStatus : out.fpsr = s.fpsr
+  vectors : PreservedVectors s out
+  threadPointer : out.tpidrEl0 = s.tpidrEl0
   saved : nonvolatile out = nonvolatile s
 
 set_option maxRecDepth 8192 in
@@ -62,7 +64,7 @@ theorem setup_loaded (base : BitVec 64) (s : Arm64.State) (code : (program base)
     simp [d, clearIndex, Arm64.execInstWithSvc, Arm64.execMoveWide, Arm64.State.writeReg]
   rw [pEval] at p
   refine ⟨d, chain f (chain l1 (chain l2 p)),
-    ⟨?_, rfl, rfl, rfl, rfl, rfl, rfl, rfl, remainder_mask _, rfl, rfl, rfl, ?_⟩⟩
+    ⟨?_, rfl, rfl, rfl, rfl, rfl, rfl, rfl, remainder_mask _, rfl, rfl, rfl, (fun _ _ _ => rfl), rfl, ?_⟩⟩
   · change c.pc + 4 = _
     simp [cp, BitVec.add_assoc]
   · exact (Crypto.ARM64.Imported.nv_write_gpr c 6#5 0 (by decide)).trans

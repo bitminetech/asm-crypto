@@ -158,6 +158,8 @@ structure SuffixReady (base : BitVec 64) (s out : Arm64.State) (r : Nat) : Prop 
   phase : out.readReg64 .x6 = if r < 56 then 1#64 else 2#64
   mem : out.mem = suffixMemory (suffixView s) r
   fpsr : out.fpsr = s.fpsr
+  vectors : PreservedVectors s out
+  threadPointer : out.tpidrEl0 = s.tpidrEl0
   saved : nonvolatile out = nonvolatile s
 
 set_option maxRecDepth 8192 in
@@ -210,7 +212,7 @@ theorem suffix_loaded (base : BitVec 64) (s : Arm64.State) (r : Nat)
     rw [canWrite_write8]
     exact lengthWrite)
   refine ⟨d, chain first (chain second (chain phaseRun final)),
-    ⟨rfl, rfl, rfl, rfl, rfl, rfl, cPhase, ?_, rfl, ?_⟩⟩
+    ⟨rfl, rfl, rfl, rfl, rfl, rfl, cPhase, ?_, rfl, (fun _ _ _ => rfl), rfl, ?_⟩⟩
   · change c.mem.write64 (c.sp + (c.readReg64 .x6 <<< 6) - 8) (Arm64.rev64 (c.readReg64 .x15 <<< 3)) = _
     rw [addr]
     rfl

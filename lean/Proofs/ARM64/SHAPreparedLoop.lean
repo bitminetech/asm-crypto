@@ -87,6 +87,8 @@ structure PhasesDone (base : BitVec 64) (s out : Arm64.State) (data : ByteArray)
   stack : out.sp = s.sp
   stableGpr : ∀ r, r ≠ .x2 → r ≠ .x3 → r ≠ .x6 → r ≠ .x10 → out.readReg64 r = s.readReg64 r
   fpStatus : out.fpsr = s.fpsr
+  vectors : PreservedVectors s out
+  threadPointer : out.tpidrEl0 = s.tpidrEl0
   digest : (out.readVReg128 0, out.readVReg128 1) =
       pack (paddedSpecFold data ((implPaddedBytes data).size / 64))
 
@@ -132,7 +134,8 @@ theorem prepared_loops (base : BitVec 64) (s : Arm64.State) (data : ByteArray)
   rw [if_pos stop] at digest
   refine ⟨c.setPC (base + 0x27c), chain first (chain switch (chain second digest)),
     ⟨rfl, tail.live, tail.mem.trans full.mem, tail.stack.trans full.stack, ?_,
-      tail.fpStatus.trans full.fpStatus, ?_⟩⟩
+      tail.fpStatus.trans full.fpStatus, tail.vectors.trans full.vectors,
+      tail.threadPointer.trans full.threadPointer, ?_⟩⟩
   · intro r r2 r3 r6 r10
     refine (tail.stableGpr r r2 r3 r10).trans (?_ : b.readReg64 r = a.readReg64 r) |>.trans
       (full.stableGpr r r2 r3 r10)

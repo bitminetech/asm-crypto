@@ -21,6 +21,8 @@ structure HeaderReady (base : BitVec 64) (s out : Arm64.State) : Prop where
   count : out.readReg64 .x15 = s.mem.read64 (s.readReg64 .x0 + 16)
   dst : out.readReg64 .x1 = s.readReg64 .x1
   fpStatus : out.fpsr = s.fpsr
+  vectors : PreservedVectors s out
+  threadPointer : out.tpidrEl0 = s.tpidrEl0
   saved : nonvolatile out = nonvolatile s
 
 set_option maxRecDepth 8192 in
@@ -69,7 +71,7 @@ theorem header_loaded (base : BitVec 64) (s : Arm64.State) (code : (program base
       Arm64.shiftVal, Arm64.shift64, Arm64.State.readReg, Arm64.State.writeReg, addWithCarry64_add]
     rfl
   rw [pEval] at p
-  refine ⟨d, chain f (chain l1 (chain l2 p)), ⟨?_, rfl, rfl, rfl, rfl, rfl, rfl, rfl, ?_⟩⟩
+  refine ⟨d, chain f (chain l1 (chain l2 p)), ⟨?_, rfl, rfl, rfl, rfl, rfl, rfl, rfl, (fun _ _ _ => rfl), rfl, ?_⟩⟩
   · change c.pc + 4 = _
     simp [cp, BitVec.add_assoc]
   · have unchanged (st : Arm64.State) : nonvolatile (st.writeReg64 .sp (stackBuffer s)) = nonvolatile st := rfl

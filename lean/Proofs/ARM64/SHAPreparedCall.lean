@@ -14,6 +14,8 @@ structure PreparedResult (s out : Arm64.State) (data : ByteArray) : Prop where
   digest : memoryBytes32 out.mem (s.readReg64 .x1) = (hash32 data).map UInt8.toBitVec
   frame : ∀ p, 32 ≤ (p - s.readReg64 .x1).toNat → out.mem.cells p = s.mem.cells p
   fpStatus : out.fpsr = s.fpsr
+  vectors : PreservedVectors s out
+  threadPointer : out.tpidrEl0 = s.tpidrEl0
   saved : nonvolatile out = nonvolatile s
 
 set_option maxRecDepth 8192 in
@@ -51,7 +53,9 @@ theorem prepared_call (base : BitVec 64) (s : Arm64.State) (data : ByteArray)
     (by simpa only [loops.mem, init.mem, bOutput]) (by simpa only [loops.stack, init.stack])
     (by simpa only [bOutput])
   refine ⟨out, chain initRun (chain loopsRun tailRun), ⟨done_.pc.trans blr, done_.live, ?_, done_.status,
-    ?_, ?_, done_.fpStatus.trans (loops.fpStatus.trans init.fpStatus), ?_⟩⟩
+    ?_, ?_, done_.fpStatus.trans (loops.fpStatus.trans init.fpStatus),
+    done_.vectors.trans (loops.vectors.trans init.vectors),
+    done_.threadPointer.trans (loops.threadPointer.trans init.threadPointer), ?_⟩⟩
   · rw [done_.stack, loops.stack, init.stack]
   · rw [done_.mem, ← bOutput]
     exact output_bytes b data bound loops.digest

@@ -42,6 +42,8 @@ structure PaddingReady (base : BitVec 64) (s out : Arm64.State) (data : ByteArra
   readable : ∀ p w, s.mem.canRead p w = true → out.mem.canRead p w = true
   writable : ∀ p w, out.mem.canWrite p w = s.mem.canWrite p w
   fpsr : out.fpsr = s.fpsr
+  vectors : PreservedVectors s out
+  threadPointer : out.tpidrEl0 = s.tpidrEl0
   saved : nonvolatile out = nonvolatile s
 
 private theorem stack_aligned (s : Arm64.State) (h : s.sp.toNat % 16 = 0) : s.spAligned = true := by
@@ -80,7 +82,7 @@ theorem padding_loaded (base : BitVec 64) (s : Arm64.State) (data : ByteArray) (
   obtain ⟨h, hRun, header⟩ := header_loaded base s entry.code entry.live entry.pc entry.offsetRead entry.lengthRead
   have hCode : (program base).CodeLoaded h.mem := by rw [header.mem]; exact entry.code
   have hAlign : h.spAligned = true := stack_aligned h (by rw [header.stack]; exact entry.stackAligned)
-  obtain ⟨z, zRun, zPc, zLive, zSp, zRegs, zFp, zBytes, zFrame, zWrite, zRead⟩ :=
+  obtain ⟨z, zRun, zPc, zLive, zSp, zRegs, zFp, zVec, zTLS, zBytes, zFrame, zWrite, zRead⟩ :=
     zero_padding_loaded base h hCode (header.live.trans entry.live) header.pc hAlign
       (fun i => by rw [header.mem, header.stack]; exact entry.stackWrites (8*i.val) 8 (by have := i.isLt; omega))
       (fun j hj => by rw [header.stack]; exact entry.codeFrame j hj)
@@ -163,7 +165,10 @@ theorem padding_loaded (base : BitVec 64) (s : Arm64.State) (data : ByteArray) (
     ⟨frame_keeps_code base s out entry.code (fun j hj => frame _ (entry.codeFrame j hj)),
       suffix.pc, suffix.live.trans (copied.live.trans aLive), suffix.stack.trans cStack,
       suffix.dst.trans cDst, suffix.payload.trans cPayload, suffix.blocks.trans cBlock, ?_, frame,
-      ?_, ?_, ?_, suffix.fpsr.trans (copied.fpsr.trans (setup.fpStatus.trans (zFp.trans header.fpStatus))), ?_⟩⟩
+      ?_, ?_, ?_, suffix.fpsr.trans (copied.fpsr.trans (setup.fpStatus.trans (zFp.trans header.fpStatus))),
+      suffix.vectors.trans (copied.vectors.trans (setup.vectors.trans (zVec.trans header.vectors))),
+      suffix.threadPointer.trans (copied.threadPointer.trans
+        (setup.threadPointer.trans (zTLS.trans header.threadPointer))), ?_⟩⟩
   · rw [suffix.phase]
     unfold paddingBlockCount
     split <;> rfl
@@ -232,6 +237,8 @@ structure NativeResult (s out : Arm64.State) (data : ByteArray) : Prop where
   frame : ∀ p, 128 ≤ (p - stackBuffer s).toNat →
     32 ≤ (p - s.readReg64 .x1).toNat → out.mem.cells p = s.mem.cells p
   fpStatus : out.fpsr = s.fpsr
+  vectors : PreservedVectors s out
+  threadPointer : out.tpidrEl0 = s.tpidrEl0
   saved : nonvolatile out = nonvolatile s
 
 set_option maxRecDepth 8192 in
@@ -253,7 +260,9 @@ theorem native_call (base : BitVec 64) (s : Arm64.State) (data : ByteArray)
     (by rw [ready.stack]; exact entry.stackAligned)
     (fun j hj => by rw [ready.dst]; exact entry.codeOutput j hj)
   refine ⟨out, chain padRun run, ⟨result.pc.trans lr, result.live, ?_, result.status,
-    ?_, ?_, result.fpStatus.trans ready.fpsr, result.saved.trans ready.saved⟩⟩
+    ?_, ?_, result.fpStatus.trans ready.fpsr,
+      result.vectors.trans ready.vectors, result.threadPointer.trans ready.threadPointer,
+      result.saved.trans ready.saved⟩⟩
   · rw [result.stack, ready.stack]
     simp only [stackBuffer, BitVec.sub_add_cancel]
   · rw [← ready.dst]

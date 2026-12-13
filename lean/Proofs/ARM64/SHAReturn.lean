@@ -58,6 +58,8 @@ structure DigestResult (s out : Arm64.State) : Prop where
   status : out.readReg64 .x0 = 0
   mem : out.mem = digestMemory s
   fpStatus : out.fpsr = s.fpsr
+  vectors : PreservedVectors s out
+  threadPointer : out.tpidrEl0 = s.tpidrEl0
   nonvolatile : Crypto.ARM64.Imported.nonvolatile out = Crypto.ARM64.Imported.nonvolatile s
 
 set_option maxRecDepth 8192 in
@@ -120,12 +122,13 @@ theorem return_loaded (base : BitVec 64) (s : Arm64.State)
     rfl
   rw [evalRet] at r6
   refine ⟨out, chain r1 (chain r2 (chain r3 (chain r4 (chain r5 r6)))),
-    ⟨rfl, live, rfl, rfl, rfl, rfl, ?_⟩⟩
-  change Crypto.ARM64.Imported.nonvolatile (d.writeReg64 .sp (s.sp + 128)) =
+    ⟨rfl, live, rfl, rfl, rfl, rfl, ?_, rfl, ?_⟩⟩
+  · exact (keep_vectors_vwrite _ 1 _ (by decide)).trans (keep_vectors_vwrite _ 0 _ (by decide))
+  · change Crypto.ARM64.Imported.nonvolatile (d.writeReg64 .sp (s.sp + 128)) =
     Crypto.ARM64.Imported.nonvolatile s
-  have keepSp : Crypto.ARM64.Imported.nonvolatile (d.writeReg64 .sp (s.sp + 128)) =
-      Crypto.ARM64.Imported.nonvolatile d := rfl
-  rw [keepSp]
-  exact Crypto.ARM64.Imported.nv_write_gpr c 0 0 (by decide)
+    have keepSp : Crypto.ARM64.Imported.nonvolatile (d.writeReg64 .sp (s.sp + 128)) =
+        Crypto.ARM64.Imported.nonvolatile d := rfl
+    rw [keepSp]
+    exact Crypto.ARM64.Imported.nv_write_gpr c 0 0 (by decide)
 
 end Crypto.ARM64.SHA
