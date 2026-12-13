@@ -21,7 +21,7 @@ private def copyGate (base : BitVec 64) (s : Arm64.State) : Arm64.State :=
 
 private theorem copy_gate (base : BitVec 64) (s : Arm64.State) (code : (program base).CodeLoaded s.mem)
     (live : s.status = .Running) (pc : s.pc = base + 0x40) :
-    Arm64.Steps (program base) s (copyGate base s) := by
+    ObservedExecution base s (copyGate base s) := by
   let a := (compareState s).advancePC
   have head := loaded_instruction base s ⟨16, by decide⟩ compare code live pc (by decide +kernel)
   have evalHead : (program base).evalInst compare s = a := by
@@ -62,7 +62,7 @@ private theorem copy_cycle (base : BitVec 64) (s : Arm64.State) (code : (program
     (writable : s.mem.canWrite (s.sp + s.readReg64 .x6) 1 = true)
     (frame : ∀ j, j < (program base).code.length →
       base + BitVec.ofNat 64 j ≠ s.sp + s.readReg64 .x6) :
-    Arm64.Steps (program base) s (copyNext base s) := by
+    ObservedExecution base s (copyNext base s) := by
   let a := copyGate base s
   let b := (a.writeReg64 .x7 ((copiedByte s).zeroExtend 64)).advancePC
   let c := (b.setMem (s.mem.write8 (s.sp + s.readReg64 .x6) (copiedByte s))).advancePC
@@ -153,9 +153,9 @@ private theorem copy_prefix (base : BitVec 64) (s : Arm64.State) (r n : Nat) (li
     (inputOutside : ∀ i, i < r → 128 ≤ (s.readReg64 .x5 + BitVec.ofNat 64 i - s.sp).toNat)
     (writes : ∀ i, i < r → s.mem.canWrite (s.sp + BitVec.ofNat 64 i) 1 = true)
     (codeOutside : ∀ j, j < (program base).code.length → 128 ≤ (base + BitVec.ofNat 64 j - s.sp).toNat) :
-    ∃ out, Arm64.Steps (program base) s out ∧ out.pc = base + 0x40 ∧ TailCopied s out n := by
+    ∃ out, ObservedExecution base s out ∧ out.pc = base + 0x40 ∧ TailCopied s out n := by
   induction n with
-  | zero => exact ⟨s, .refl s, pc, ⟨rfl, rfl, index, fun _ _ _ => rfl, rfl, (fun _ _ _ => rfl), rfl, fun _ _ => rfl,
+  | zero => exact ⟨s, ObservedExecution.refl base s, pc, ⟨rfl, rfl, index, fun _ _ _ => rfl, rfl, (fun _ _ _ => rfl), rfl, fun _ _ => rfl,
       fun _ h => by omega, fun _ _ => rfl, fun _ _ h => h⟩⟩
   | succ n ih =>
     obtain ⟨a, before, ap, copied⟩ := ih (by omega)
@@ -225,7 +225,7 @@ theorem tail_copy_loaded (base : BitVec 64) (s : Arm64.State) (r : Nat) (small :
     (inputOutside : ∀ i, i < r → 128 ≤ (s.readReg64 .x5 + BitVec.ofNat 64 i - s.sp).toNat)
     (writes : ∀ i, i < r → s.mem.canWrite (s.sp + BitVec.ofNat 64 i) 1 = true)
     (codeOutside : ∀ j, j < (program base).code.length → 128 ≤ (base + BitVec.ofNat 64 j - s.sp).toNat) :
-    ∃ out, Arm64.Steps (program base) s out ∧ out.pc = base + 0x58 ∧ TailCopied s out r := by
+    ∃ out, ObservedExecution base s out ∧ out.pc = base + 0x58 ∧ TailCopied s out r := by
   obtain ⟨a, run, ap, copied⟩ := copy_prefix base s r r (by omega) small code live pc rem index
     align reads inputOutside writes codeOutside
   obtain ⟨ba,bl,bc⟩ := Crypto.ARM64.Imported.codeLoaded_iff.mp code

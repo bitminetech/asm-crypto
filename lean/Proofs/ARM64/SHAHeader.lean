@@ -30,7 +30,7 @@ set_option maxHeartbeats 550000 in
 theorem header_loaded (base : BitVec 64) (s : Arm64.State) (code : (program base).CodeLoaded s.mem)
     (live : s.status = .Running) (pc : s.pc = base)
     (off : s.mem.canRead (s.readReg64 .x0 + 8) 8 = true) (len : s.mem.canRead (s.readReg64 .x0 + 16) 8 = true) :
-    ∃ out, Arm64.Steps (program base) s out ∧ HeaderReady base s out := by
+    ∃ out, ObservedExecution base s out ∧ HeaderReady base s out := by
   let a := (s.writeReg64 .sp (stackBuffer s)).advancePC
   let b := (a.writeReg64 .x5 (s.mem.read64 (s.readReg64 .x0 + 8))).advancePC
   let c := (b.writeReg64 .x15 (s.mem.read64 (s.readReg64 .x0 + 16))).advancePC

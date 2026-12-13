@@ -107,7 +107,7 @@ theorem prepared_loops (base : BitVec 64) (s : Arm64.State) (data : ByteArray)
     (pad : ∀ i : Fin (64 * paddingBlockCount data),
       s.mem.read8 (s.sp + BitVec.ofNat 64 i.val) =
         ((implPaddedBytes data).get! (64 * (data.size / 64) + i.val)).toBitVec) :
-    ∃ out, Arm64.Steps (program base) s out ∧ PhasesDone base s out data := by
+    ∃ out, ObservedExecution base s out ∧ PhasesDone base s out data := by
   obtain ⟨a, first, full⟩ :=
     compression_loop base s (data.size / 64) Spec.initial (by omega) code pc live count key reads initial
   have codeA : (program base).CodeLoaded a.mem := by rw [full.mem]; exact code

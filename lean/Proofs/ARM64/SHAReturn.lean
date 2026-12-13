@@ -69,7 +69,7 @@ theorem return_loaded (base : BitVec 64) (s : Arm64.State)
     (output : s.mem.canWrite (s.readReg64 .x1) 32 = true) (aligned : s.sp.toNat % 16 = 0)
     (outside : ∀ j, j < (program base).code.length →
       32 ≤ (base + BitVec.ofNat 64 j - s.readReg64 .x1).toNat) :
-    ∃ out, Arm64.Steps (program base) s out ∧ DigestResult s out := by
+    ∃ out, ObservedExecution base s out true ∧ DigestResult s out := by
   let a := (s.writeVReg128 0 (swapBlockLanes (s.readVReg128 0))).advancePC
   let b := (a.writeVReg128 1 (swapBlockLanes (s.readVReg128 1))).advancePC
   let c := (b.setMem (digestMemory s)).advancePC

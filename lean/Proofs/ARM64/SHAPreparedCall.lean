@@ -34,7 +34,7 @@ theorem prepared_call (base : BitVec 64) (s : Arm64.State) (data : ByteArray)
     (output : s.mem.canWrite (s.readReg64 .x1) 32 = true) (aligned : s.sp.toNat % 16 = 0)
     (outside : ∀ j, j < (program base).code.length →
       32 ≤ (base + BitVec.ofNat 64 j - s.readReg64 .x1).toNat) :
-    ∃ out, Arm64.Steps (program base) s out ∧ PreparedResult s out data := by
+    ∃ out, ObservedExecution base s out true ∧ PreparedResult s out data := by
   obtain ⟨a, initRun, init⟩ := init_loaded base s code live pc
   have aCode : (program base).CodeLoaded a.mem := by rw [init.mem]; exact code
   have aCount := (init.gpr .x3 (by decide) (by decide)).trans count

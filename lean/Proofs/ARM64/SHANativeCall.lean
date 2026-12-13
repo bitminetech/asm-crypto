@@ -1,4 +1,5 @@
 import Proofs.ARM64.SHAPaddingSuffix
+import Models.ARM64CallFrame
 
 namespace Crypto.ARM64.SHA
 
@@ -75,7 +76,7 @@ private theorem read_frame (m m' : Arm64.Memory) (p : BitVec 64) (eq : m.cells p
 set_option maxRecDepth 10000 in
 set_option maxHeartbeats 1100000 in
 theorem padding_loaded (base : BitVec 64) (s : Arm64.State) (data : ByteArray) (entry : NativeEntry base s data) :
-    ∃ out, Arm64.Steps (program base) s out ∧ PaddingReady base s out data := by
+    ∃ out, ObservedExecution base s out ∧ PaddingReady base s out data := by
   let r := data.size % 64
   have hr : r < 64 := Nat.mod_lt _ (by decide)
   have big : data.size < 2^64 := by have := entry.bound; omega
@@ -242,9 +243,9 @@ structure NativeResult (s out : Arm64.State) (data : ByteArray) : Prop where
   saved : nonvolatile out = nonvolatile s
 
 set_option maxRecDepth 8192 in
-theorem native_call (base : BitVec 64) (s : Arm64.State) (data : ByteArray)
+theorem native_observed (base : BitVec 64) (s : Arm64.State) (data : ByteArray)
     (entry : NativeEntry base s data) :
-    ∃ out, Arm64.Steps (program base) s out ∧ NativeResult s out data := by
+    ∃ out, ObservedExecution base s out true ∧ NativeResult s out data := by
   obtain ⟨pad, padRun, ready⟩ := padding_loaded base s data entry
   have lr : pad.readReg64 .x30 = s.readReg64 .x30 :=
     congrFun ready.saved ⟨12, by decide⟩
@@ -269,5 +270,31 @@ theorem native_call (base : BitVec 64) (s : Arm64.State) (data : ByteArray)
     exact result.digest
   · intro p stackSep dstSep
     rw [result.frame p (by rw [ready.dst]; exact dstSep), ready.frame p stackSep]
+
+theorem native_call (base : BitVec 64) (s : Arm64.State) (data : ByteArray)
+    (entry : NativeEntry base s data) :
+    ∃ out, Arm64.Steps (program base) s out ∧ NativeResult s out data := by
+  obtain ⟨out, trace, result⟩ := native_observed base s data entry
+  exact ⟨out, trace.erase, result⟩
+
+/-- FPCR is carried separately because the pinned CPU model has no FPCR field. -/
+def runFramed (base : BitVec 64) (fuel : Nat) (s : Crypto.ARM64.CallFrame.State) :
+    Option (Crypto.ARM64.CallFrame.State × List Event) :=
+  (runObserved base fuel s.cpu).map fun (out, events) => (⟨out, s.fpcr⟩, events)
+
+theorem native_framed_first_return (base : BitVec 64) (s : Crypto.ARM64.CallFrame.State)
+    (data : ByteArray) (entry : NativeEntry base s.cpu data) :
+    ∃ out events,
+      runFramed base events.length s = some (out, events) ∧
+      ObservedSteps base s.cpu out.cpu events true ∧
+      NativeResult s.cpu out.cpu data ∧
+      out.fpcr = s.fpcr ∧
+      ∃ digest : Vector UInt8 32,
+        memoryBytes32 out.cpu.mem (s.cpu.readReg64 .x1) = digest.map UInt8.toBitVec ∧
+        EthLib.Base.packBytes digest = Spec.hash data := by
+  obtain ⟨cpu, ⟨events, traced⟩, result⟩ := native_observed base s.cpu data entry
+  refine ⟨⟨cpu, s.fpcr⟩, events, ?_, traced, result, rfl, ?_⟩
+  · simp only [runFramed, traced.run _ (Nat.le_refl _), Option.map_some]
+  · exact ⟨hash32 data, result.digest, EthLib.Cryptography.Hash.Sha256.hash32_eq_spec data entry.bound⟩
 
 end Crypto.ARM64.SHA

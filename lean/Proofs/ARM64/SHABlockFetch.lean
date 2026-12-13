@@ -3,7 +3,7 @@ import Proofs.ARM64.ImportedLoadedWords
 import Proofs.ARM64.ImportedFetchExecution
 import Proofs.ARM64.ImportedCallerEntry
 import Proofs.ARM64.ImportedAccess
-import Models.ARM64SHA256SHA
+import Proofs.ARM64.SHAObservedSteps
 
 namespace Crypto.ARM64.SHA
 
@@ -207,17 +207,17 @@ private inductive CompressionTrace (base : BitVec 64) :
       (rest : CompressionTrace base ops next out tail) :
       CompressionTrace base (op :: ops) s out (op.observation s next :: tail)
 
-private theorem CompressionTrace.steps {base : BitVec 64} {ops : List CompressionOp}
+private theorem CompressionTrace.execution {base : BitVec 64} {ops : List CompressionOp}
     {s out : Arm64.State} {trace : List Crypto.ARM64.Imported.InstructionObservation}
-    (each : CompressionTrace base ops s out trace) : Arm64.Steps (program base) s out := by
+    (each : CompressionTrace base ops s out trace) : ObservedExecution base s out := by
   induction each with
-  | done s => exact .refl s
+  | done s => exact ObservedExecution.refl base s
   | @step op _ s _ _ _ running fetched ran _ ih =>
-    rw [ran] at ih
-    have head : Arm64.Step (program base) s (op.exec s) := by
-      rw [← program_eval base op s]
-      exact .exec running fetched
-    exact .step head ih
+    rw [ran, ← program_eval base op s] at ih
+    obtain ⟨_, events⟩ := ih
+    have allowed : localInstruction op.instruction = true := by cases op <;> rfl
+    have noReturn : isReturn op.instruction = false := by cases op <;> rfl
+    exact ⟨_, .step running fetched allowed noReturn events⟩
 
 private structure PublicState where
   pc : BitVec 64
@@ -460,7 +460,12 @@ def ObservedCompression (base : BitVec 64) (s out : Arm64.State)
 theorem ObservedCompression.steps {base : BitVec 64} {s out : Arm64.State}
     {trace : List Crypto.ARM64.Imported.InstructionObservation}
     (observed : ObservedCompression base s out trace) : Arm64.Steps (program base) s out :=
-  CompressionTrace.steps observed
+  (CompressionTrace.execution observed).erase
+
+theorem ObservedCompression.execution {base : BitVec 64} {s out : Arm64.State}
+    {trace : List Crypto.ARM64.Imported.InstructionObservation}
+    (observed : ObservedCompression base s out trace) : ObservedExecution base s out :=
+  CompressionTrace.execution observed
 
 theorem ObservedCompression.keeps_gpr {base : BitVec 64} {s out : Arm64.State}
     {trace : List Crypto.ARM64.Imported.InstructionObservation}

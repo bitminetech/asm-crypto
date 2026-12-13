@@ -31,11 +31,11 @@ theorem compression_loop (base : BitVec 64) (s : Arm64.State) (n : Nat) (h : Spe
     (pool : s.readReg64 .x4 = base + 0x2a0)
     (reads : ∀ j, j < n → s.mem.canRead (s.readReg64 .x2 + BitVec.ofNat 64 (64 * j)) 64 = true)
     (working : (s.readVReg128 0, s.readVReg128 1) = pack h.words) :
-    ∃ out, Arm64.Steps (program base) s out ∧ LoopDone base s out n h := by
+    ∃ out, ObservedExecution base s out ∧ LoopDone base s out n h := by
   induction n generalizing s h with
   | zero =>
     simpa only [count, BitVec.ofNat_eq_ofNat, if_pos rfl] using
-      (show ∃ out, Arm64.Steps (program base) s out ∧ LoopDone base s out 0 h from
+      (show ∃ out, ObservedExecution base s out ∧ LoopDone base s out 0 h from
         ⟨s.setPC (base + 0x268), by
           have gate := block_gate_loaded base s code live pc
           rw [count] at gate
@@ -80,7 +80,7 @@ theorem compression_loop (base : BitVec 64) (s : Arm64.State) (n : Nat) (h : Spe
     let state := Spec.compression (memoryBlock s.mem (s.readReg64 .x2)) h
     have cDigest : (c.readVReg128 0, c.readVReg128 1) = pack state.words := bd
     obtain ⟨out, rest, done_⟩ := ih c state (by omega) bCode rfl bl cN cK cReads cDigest
-    refine ⟨out, chain gate (chain observed.steps (chain next rest)), ?_⟩
+    refine ⟨out, chain gate (chain observed.execution (chain next rest)), ?_⟩
     refine ⟨done_.pc, done_.live, done_.mem.trans bm, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
     · exact done_.stack.trans bS
     · exact done_.phase.trans bPh

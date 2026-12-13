@@ -41,7 +41,7 @@ private def selectState (base : BitVec 64) (s : Arm64.State) : Arm64.State :=
 set_option maxRecDepth 8192 in
 private theorem select_loaded (base : BitVec 64) (s : Arm64.State) (code : (program base).CodeLoaded s.mem)
     (live : s.status = .Running) (pc : s.pc = base + 0x60) :
-    Arm64.Steps (program base) s (selectState base s) := by
+    ObservedExecution base s (selectState base s) := by
   let a := (s.writeReg64 .x6 1).advancePC
   let b := (a.setPState (Arm64.AddWithCarry64 (s.readReg64 .x17) (~~~56#64) true).2).advancePC
   have s1 := loaded_instruction base s ⟨24, by decide⟩ (setPhase 1) code live pc (by decide +kernel)
@@ -94,7 +94,7 @@ set_option maxHeartbeats 650000 in
 private theorem length_loaded (base : BitVec 64) (s : Arm64.State) (code : (program base).CodeLoaded s.mem)
     (live : s.status = .Running) (pc : s.pc = base + 0x70)
     (writable : s.mem.canWrite (s.sp + (s.readReg64 .x6 <<< 6) - 8) 8 = true) :
-    Arm64.Steps (program base) s (lengthState base s) := by
+    ObservedExecution base s (lengthState base s) := by
   let a := (s.writeReg64 .x7 (s.readReg64 .x15 <<< 3)).advancePC
   let b := (a.writeReg64 .x7 (Arm64.rev64 (s.readReg64 .x15 <<< 3))).advancePC
   let c := (b.writeReg64 .x8 (s.readReg64 .x6 <<< 6)).advancePC
@@ -170,7 +170,7 @@ theorem suffix_loaded (base : BitVec 64) (s : Arm64.State) (r : Nat)
     (markWrite : s.mem.canWrite (s.sp + BitVec.ofNat 64 r) 1 = true)
     (lengthWrite : s.mem.canWrite (s.sp + BitVec.ofNat 64 (lengthOffset r)) 8 = true)
     (outside : ∀ j, j < (program base).code.length → 128 ≤ (base + BitVec.ofNat 64 j - s.sp).toNat) :
-    ∃ out, Arm64.Steps (program base) s out ∧ SuffixReady base s out r := by
+    ∃ out, ObservedExecution base s out ∧ SuffixReady base s out r := by
   let a := (s.writeReg64 .x7 128).advancePC
   let b := (a.setMem (s.mem.write8 (s.sp + BitVec.ofNat 64 r) 128)).advancePC
   let c := selectState base b

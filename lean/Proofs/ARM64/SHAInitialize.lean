@@ -49,7 +49,7 @@ set_option maxRecDepth 8192 in
 set_option maxHeartbeats 500000 in
 theorem init_loaded (base : BitVec 64) (s : Arm64.State) (code : (program base).CodeLoaded s.mem)
     (live : s.status = .Running) (pc : s.pc = base + 0x84) :
-    ∃ out, Arm64.Steps (program base) s out ∧ Initialized base s out := by
+    ∃ out, ObservedExecution base s out ∧ Initialized base s out := by
   let a := (s.writeReg64 .x9 (base + 0x3a0)).advancePC
   let b := (a.writeVReg128 0 (s.mem.readSimdSized .Q128 (base + 0x3a0))).writeVReg128 1
     (s.mem.readSimdSized .Q128 (base + 0x3b0))

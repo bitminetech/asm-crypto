@@ -5,21 +5,18 @@ namespace Crypto.ARM64.SHA
 
 open Crypto.ARM64.Imported (loaded_fetch_of_fetch addWithCarry64_add subtract_one)
 
-theorem chain {prog : Arm64.Program} {s mid out : Arm64.State}
-    (first : Arm64.Steps prog s mid) (last : Arm64.Steps prog mid out) :
-    Arm64.Steps prog s out := by
-  induction first with
-  | refl => exact last
-  | step step _ ih => exact .step step (ih last)
-
 theorem loaded_instruction (base : BitVec 64) (s : Arm64.State) (wordIndex : Fin 240)
     (i : Arm64.Instr) (loaded : (program base).CodeLoaded s.mem) (live : s.status = .Running)
     (pc : s.pc = base + BitVec.ofNat 64 (4 * wordIndex.val))
-    (decoded : Arm64.decode imageWords[wordIndex.val]! = some i) :
-    Arm64.Steps (program base) s ((program base).evalInst i s) := by
+    (decoded : Arm64.decode imageWords[wordIndex.val]! = some i)
+    (local_ : localInstruction i = true := by rfl) :
+    ObservedExecution base s ((program base).evalInst i s) (isReturn i) := by
   have fetch : (program base).fetch s.pc = some i := by
     rw [pc, image_fetch, decoded]
-  exact .step (.exec live (loaded_fetch_of_fetch loaded fetch)) (.refl _)
+  have fetched := loaded_fetch_of_fetch loaded fetch
+  cases returning : isReturn i
+  · exact ⟨_, .step live fetched local_ returning (.done _)⟩
+  · exact ⟨_, .ret live fetched local_ returning⟩
 
 private def blockGate : Arm64.Instr := .cbz .W64 false .x3 0x1d8
 private def advanceBlock : Arm64.Instr := .addSubImm .W64 .ADD .x2 .x2 64 false
@@ -28,7 +25,7 @@ private def again : Arm64.Instr := .b (-0x1d4)
 
 theorem block_gate_loaded (base : BitVec 64) (s : Arm64.State)
     (code : (program base).CodeLoaded s.mem) (live : s.status = .Running) (pc : s.pc = base + 0x90) :
-    Arm64.Steps (program base) s
+    ObservedExecution base s
       (s.setPC (if s.readReg64 .x3 = 0#64 then base + 0x268 else base + 0x94)) := by
   have one := loaded_instruction base s ⟨36, by decide⟩ blockGate code live pc (by decide +kernel)
   have target : (program base).evalInst blockGate s =
@@ -58,7 +55,7 @@ def advanceState (base : BitVec 64) (s : Arm64.State) : Arm64.State :=
 /-- ADD, SUB and the direct back-edge advance exactly one loaded block. -/
 theorem advance_loaded (base : BitVec 64) (s : Arm64.State)
     (code : (program base).CodeLoaded s.mem) (live : s.status = .Running) (pc : s.pc = base + 0x25c) :
-    Arm64.Steps (program base) s (advanceState base s) := by
+    ObservedExecution base s (advanceState base s) := by
   let a := (s.writeReg64 .x2 (s.readReg64 .x2 + 64)).advancePC
   let b := (a.writeReg64 .x3 (a.readReg64 .x3 - 1)).advancePC
   have aRun := loaded_instruction base s ⟨151, by decide⟩ advanceBlock code live pc (by decide +kernel)
@@ -88,7 +85,7 @@ private def paddingBack : Arm64.Instr := .b (-0x1e8)
 
 theorem phase_gate_loaded (base : BitVec 64) (s : Arm64.State)
     (code : (program base).CodeLoaded s.mem) (live : s.status = .Running) (pc : s.pc = base + 0x268) :
-    Arm64.Steps (program base) s
+    ObservedExecution base s
       (s.setPC (if s.readReg64 .x6 = 0#64 then base + 0x27c else base + 0x26c)) := by
   have one := loaded_instruction base s ⟨154, by decide⟩ phaseGate code live pc (by decide +kernel)
   have target : (program base).evalInst phaseGate s =
@@ -107,7 +104,7 @@ set_option maxRecDepth 8192 in
 theorem padding_phase_loaded (base : BitVec 64) (s : Arm64.State)
     (code : (program base).CodeLoaded s.mem) (live : s.status = .Running) (pc : s.pc = base + 0x268)
     (nonzero : s.readReg64 .x6 ≠ 0#64) :
-    Arm64.Steps (program base) s (paddingState base s) := by
+    ObservedExecution base s (paddingState base s) := by
   let a := s.setPC (base + 0x26c)
   let b := (a.writeReg64 .x2 s.sp).advancePC
   let c := (b.writeReg64 .x3 (s.readReg64 .x6)).advancePC

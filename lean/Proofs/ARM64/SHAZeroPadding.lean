@@ -61,7 +61,7 @@ private theorem zero_pairs_run (base : BitVec 64) (s : Arm64.State) (n : Nat) (h
     (aligned : s.spAligned = true)
     (writable : ∀ i : Fin 16, s.mem.canWrite (s.sp + BitVec.ofNat 64 (8*i.val)) 8 = true)
     (outside : ∀ j, j < (program base).code.length → 128 ≤ (base + BitVec.ofNat 64 j - s.sp).toNat) :
-    Arm64.Steps (program base) s ((s.setMem (zeroPairs s n)).setPC (base + BitVec.ofNat 64 (16+4*n))) := by
+    ObservedExecution base s ((s.setMem (zeroPairs s n)).setPC (base + BitVec.ofNat 64 (16+4*n))) := by
   induction n with
   | zero =>
     have same : (s.setMem (zeroPairs s 0)).setPC (base + BitVec.ofNat 64 (16 + 4*0)) = s := by
@@ -71,7 +71,7 @@ private theorem zero_pairs_run (base : BitVec 64) (s : Arm64.State) (n : Nat) (h
       cases s
       rfl
     rw [same]
-    exact .refl s
+    exact ObservedExecution.refl base s
   | succ n ih =>
     let a := (s.setMem (zeroPairs s n)).setPC (base + BitVec.ofNat 64 (16+4*n))
     have within : n < 8 := by omega
@@ -121,7 +121,7 @@ theorem zero_padding_loaded (base : BitVec 64) (s : Arm64.State) (code : (progra
     (live : s.status = .Running) (pc : s.pc = base + 0x10) (aligned : s.spAligned = true)
     (writable : ∀ i : Fin 16, s.mem.canWrite (s.sp + BitVec.ofNat 64 (8*i.val)) 8 = true)
     (outside : ∀ j, j < (program base).code.length → 128 ≤ (base + BitVec.ofNat 64 j - s.sp).toNat) :
-    ∃ out, Arm64.Steps (program base) s out ∧ out.pc = base + 0x30 ∧ out.status = s.status ∧
+    ∃ out, ObservedExecution base s out ∧ out.pc = base + 0x30 ∧ out.status = s.status ∧
       out.sp = s.sp ∧ out.regs = s.regs ∧ out.fpsr = s.fpsr ∧
       PreservedVectors s out ∧ out.tpidrEl0 = s.tpidrEl0 ∧
       (∀ i : Fin 128, out.mem.read8 (s.sp + BitVec.ofNat 64 i.val) = 0) ∧
