@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Test the linked private entry with guarded memory and the core ABI probe."""
+import argparse
 from pathlib import Path
 from subprocess import check_call, check_output
 import sys
@@ -96,7 +97,11 @@ int main(void) {
 
 
 def main():
-    if sys.argv[1:] == ["--reference-vectors"]:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--reference-vectors", action="store_true")
+    parser.add_argument("--build", type=Path, default=ROOT / "build")
+    args = parser.parse_args()
+    if args.reference_vectors:
         for key, point, status in cases():
             print(key.hex(), "error" if status else point.hex())
         return
@@ -112,7 +117,7 @@ def main():
             c.write_text(source(stack))
             for variant in ("", "-sha") if isa != "riscv64" else ("",):
                 print(f"linux-{isa}{variant}", flush=True)
-                archive = ROOT / "build" / f"linux-{isa}" / f"libasm-crypto{variant}.a"
+                archive = args.build.resolve() / f"linux-{isa}" / f"libasm-crypto{variant}.a"
                 member = "bls12381x.o" if isa == "x86_64" and variant else "bls12381.o"
                 obj.write_bytes(check_output(["llvm-ar", "p", archive, member]))
                 globalize_elf_symbol(obj, LEAF)

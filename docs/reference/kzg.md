@@ -1397,7 +1397,8 @@ crypto_kzg_blob_to_poly(bytes, count, poly) -> status
 
 ### Limits
 
-- Stack of its own: 64 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
+- The wrapper uses 64 stack bytes on x86-64 including the incoming return address, 96 on ARM64, and 112 on RISC-V.
+- The full nested footprint is 2576 bytes on x86-64 including the incoming return address, 2736 on ARM64, and 2880 on RISC-V.
 - Peak transitive writable stack: 200 bytes on x86-64, plus the shared incoming return slot, 224 bytes on ARM64, and 336 bytes on RV64.
 - Instruction bounds for count `n` are `276*n + 21` on ARM64, `512*n + 22` on x86-64, and `2048*n + 36` on RV64.
 
@@ -1432,7 +1433,7 @@ crypto_kzg_validate_g1(bytes, point) -> status
 
 | Name | Role | Type |
 |---|---|---|
-| `bytes` | input | 48 compressed commitment or proof bytes |
+| `bytes` | input | 48 raw bytes in the [`KzgCommitment` layout](#type-kzgcommitment), with no validity precondition |
 | `point` | output | [`G1Point`](bls12-381.md#type-g1point) |
 
 ### Returns
@@ -1442,7 +1443,7 @@ crypto_kzg_validate_g1(bytes, point) -> status
 
 ### Caller must
 
-- Provide 48 readable bytes and 144 writable point bytes with the alignment required by the core ABI and G1 layout.
+- Provide 48 readable input bytes and 144 writable point bytes. Both buffers start at multiples of 8.
 - Keep the point and writable stack regions disjoint from the input, linked code and linked constants.
 - Keep the point region disjoint from the writable stack and keep the input stable for the call.
 
@@ -1461,7 +1462,8 @@ crypto_kzg_validate_g1(bytes, point) -> status
 
 ### Limits
 
-- Stack of its own: 64 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
+- The wrapper uses 64 stack bytes on x86-64 including the incoming return address, 96 on ARM64, and 112 on RISC-V.
+- The full nested footprint is 2576 bytes on x86-64 including the incoming return address, 2736 on ARM64, and 2880 on RISC-V.
 
 ### ABI
 
@@ -1522,7 +1524,8 @@ crypto_kzg_challenge(result, blob, commitment, work) -> nothing
 
 ### Limits
 
-- Stack of its own: 64 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V. The writable stack including callees is 568 bytes on x86-64, 512 bytes on ARM64, and 592 bytes on RISC-V. The x86-64 return slot is shared for reading.
+- The wrapper uses 64 stack bytes on x86-64 including the incoming return address, 96 on ARM64, and 112 on RISC-V.
+- The full nested footprint is 2576 bytes on x86-64 including the incoming return address, 2736 on ARM64, and 2880 on RISC-V. The writable stack including callees is 568 bytes on x86-64, 512 bytes on ARM64, and 592 bytes on RISC-V. The x86-64 return slot is shared for reading.
 
 ### ABI
 
@@ -1784,7 +1787,8 @@ crypto_kzg_proof_impl(settings, poly, z, work, proof, y) -> nothing
 
 ### Limits
 
-- Stack of its own: 64 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
+- The wrapper uses 64 stack bytes on x86-64 including the incoming return address, 96 on ARM64, and 112 on RISC-V.
+- The full nested footprint is 2576 bytes on x86-64 including the incoming return address, 2736 on ARM64, and 2880 on RISC-V.
 
 ### ABI
 
@@ -1827,7 +1831,8 @@ crypto_kzg_verify_impl(s, area, valid) -> nothing
 
 ### Limits
 
-- Stack of its own: 64 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
+- The wrapper uses 64 stack bytes on x86-64 including the incoming return address, 96 on ARM64, and 112 on RISC-V.
+- The full nested footprint is 2576 bytes on x86-64 including the incoming return address, 2736 on ARM64, and 2880 on RISC-V.
 
 ### ABI
 

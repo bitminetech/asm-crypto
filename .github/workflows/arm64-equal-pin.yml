@@ -3452,6 +3452,34 @@ jobs:
           name: kzg-fr-neg-equal-checked
           path: checked/checked-equal-kzg-fr-neg.json
 
+      - name: Validate KZG G1 validation on the thirteen linked profiles
+        if: >-
+          matrix.shard == 0 &&
+          ((vars.KZG_VALIDATE_G1_EXPECTED_MANIFEST_B64 != '' || vars.KZG_VALIDATE_G1_EXPECTED_MANIFEST_SHA256 != '') && (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'kzg-validate-g1-proofs')))
+        env:
+          EXPECTED_MANIFEST_B64: ${{ vars.KZG_VALIDATE_G1_EXPECTED_MANIFEST_B64 }}
+          EXPECTED_MANIFEST_SHA256: ${{ vars.KZG_VALIDATE_G1_EXPECTED_MANIFEST_SHA256 }}
+        run: |
+          export PATH="/usr/lib/llvm-18/bin:$PATH"
+          sudo apt-get update && sudo apt-get install -y clang-18 llvm-18 lld-18 qemu-user gcc-aarch64-linux-gnu gcc-riscv64-linux-gnu libc6-dev-arm64-cross libc6-dev-riscv64-cross
+          chmod +x build/linux-*/runner*
+          python3 -I trusted/tests/runner/test_kzg_validate_g1_native.py --build build > "$RUNNER_TEMP/kzg-validate-g1-direct.log"
+          cmp "$RUNNER_TEMP/kzg-validate-g1-direct.log" proof-downloads/kzg-validate-g1-proof-checks/kzg-validate-g1-direct.log
+          ln -s "$PWD/build" candidate/build
+          python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/kzg-validate-g1-expected.json"
+          python3 -I trusted/tests/runner/hmac_equal.py verify --kzg-validate-g1 \
+            --candidate candidate --evidence proof-downloads/kzg-validate-g1-proof-checks --build build \
+            --trusted-manifest "$RUNNER_TEMP/kzg-validate-g1-expected.json" \
+            --trusted-sha256 "$EXPECTED_MANIFEST_SHA256" \
+            --output checked/checked-equal-kzg-validate-g1.json
+      - name: Publish KZG G1 validation technical receipt
+        if: >-
+          matrix.shard == 0 &&
+          ((vars.KZG_VALIDATE_G1_EXPECTED_MANIFEST_B64 != '' || vars.KZG_VALIDATE_G1_EXPECTED_MANIFEST_SHA256 != '') && (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'kzg-validate-g1-proofs')))
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: kzg-validate-g1-equal-checked
+          path: checked/checked-equal-kzg-validate-g1.json
       - name: Validate KZG domain on the thirteen linked profiles
         if: >-
           matrix.shard == 0 &&
