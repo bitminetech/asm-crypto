@@ -53,7 +53,7 @@ set_option maxRecDepth 8192 in
 set_option maxHeartbeats 9000000 in
 theorem mac_emit_tag {base : Word} (call : MacInvocation base) :
     ∃ out events, LinkedReplay macRoutines base call.cpu events out ∧
-      events.length ≤ 2860 + 160 * macFullLength call.message.bytes.size ∧ MacTagReady base call out ∧
+      events.length ≤ 2861 + 160 * macFullLength call.message.bytes.size ∧ MacTagReady base call out ∧
       MacEmitTrace call events := by
   obtain ⟨s, first, prior, bound, ready, firstTrace⟩ := mac_absorb_all call
   let label := CallLabel.macEmit
@@ -166,7 +166,7 @@ set_option maxRecDepth 8192 in
 set_option maxHeartbeats 11500000 in
 theorem mac_serial {base : Word} (call : MacInvocation base) :
     ∃ out events, LinkedReplay macRoutines base call.cpu events out ∧
-      events.length ≤ 2876 + 160 * macFullLength call.message.bytes.size ∧ MacSerial call out ∧ MacTrace call events := by
+      events.length ≤ 2877 + 160 * macFullLength call.message.bytes.size ∧ MacSerial call out ∧ MacTrace call events := by
   obtain ⟨s, first, prior, bound, shape, firstTrace⟩ := mac_emit_tag call
   let ready := execute macSuccess s
   have step : ready = (s.advance 2).put 10#5 0#64 := by

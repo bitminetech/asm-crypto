@@ -65,7 +65,7 @@ structure MacInitialized (base : Word) (call : MacInvocation base) (u : Arm64.St
 set_option maxRecDepth 8192 in
 set_option maxHeartbeats 6500000 in
 theorem mac_initialize {base : Word} (call : MacInvocation base) :
-    ∃ u events, LinkedExecution base call.cpu events u ∧ events.length = 35 ∧ MacInitialized base call u ∧
+    ∃ u events, LinkedExecution base call.cpu events u ∧ events.length = 36 ∧ MacInitialized base call u ∧
       ∃ init, HelperTrace base .macInit (initArgs base call.traceInput) init ∧ events = startEvents call.traceInput ++ init := by
   obtain ⟨header, first, begin, firstLength, shape, startTrace⟩ := mac_start call
   let id := CallId.macInit
@@ -76,11 +76,11 @@ theorem mac_initialize {base : Word} (call : MacInvocation base) :
   have argument : InitMemory (id.enter header) := by
     constructor
     · intro i hi
-      rw [id.memory, id.secondArgument, shape.initKey, shape.memory, frameMem]
+      rw [id.memory, id.statePointer, shape.initKey, shape.memory, frameMem]
       apply writeWords_canRead
       exact caller_region_read _ _ call.keyExtent call.keyRead (i * 8) 8 (by change i * 8 + 8 ≤ 32; omega)
     · intro i hi
-      rw [id.memory, id.statePointer, shape.initState, shape.memory, frameMem, writeWords_canWrite,
+      rw [id.memory, id.secondArgument, shape.initState, shape.memory, frameMem, writeWords_canWrite,
         workspace_base, BitVec.add_assoc, ← BitVec.ofNat_add]
       exact call.stack_canWrite (16 + i * 8) 8 (by omega)
   obtain ⟨out, next, run, nextLength, mem, body⟩ := init_call id header site rfl argument

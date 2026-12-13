@@ -56,7 +56,7 @@ private theorem call_init_image (base : Word) :
 theorem init_call {base : Word} (id : CallId) (s : Arm64.State) (caller : CallReady base id s)
     (kind : id.site.callee = .initialize) (entry : InitMemory (id.enter s)) :
     ∃ out events, ReturnedCall base id s out events ∧ events.length = 1 + initProgram.length ∧
-      out.mem = initStateMemory s.mem (s.readReg64 .x0) (readKeyWords s.mem (s.readReg64 .x1)) ∧
+      out.mem = initStateMemory s.mem (s.readReg64 .x1) (readKeyWords s.mem (s.readReg64 .x0)) ∧
       DecodedCallBody base id s initProgram out events := by
   let called := id.enter s
   obtain ⟨begin, pc, link, sp, mem⟩ := id.fetched s caller.pc caller.source caller.live

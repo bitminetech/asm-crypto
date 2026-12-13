@@ -80,8 +80,8 @@
     mov     %rbp, %rdx
     lea     A_BLOCK(%rsp), %rcx
     call    crypto_chacha20_block
-    lea     A_POLY(%rsp), %rdi
-    lea     A_BLOCK(%rsp), %rsi
+    lea     A_POLY(%rsp), %rsi
+    lea     A_BLOCK(%rsp), %rdi
     call    crypto_poly1305_init
 .endm
 
@@ -339,8 +339,8 @@ FUNCTION crypto_poly1305_mac
     add     %rsi, %rbp
     mov     CRYPTO_BYTES_COUNT(%rsi), %r13
     mov     %rdx, %r12
-    mov     %rsp, %rdi
-    mov     %rbx, %rsi
+    mov     %rsp, %rsi
+    mov     %rbx, %rdi
     call    crypto_poly1305_init
     mov     %rsp, %rdi
     mov     %rbp, %rsi
@@ -376,31 +376,32 @@ FUNCTION crypto_poly1305_mac
 END_FUNCTION crypto_poly1305_mac
 
 /*
- * crypto_poly1305_init(state, key): h = 0, r = the first 16 key bytes
+ * crypto_poly1305_init(key, state) -> status: h = 0, r = the first 16 key bytes
  * clamped (RFC 8439 section 2.5), s1 = r1 + r1 / 4, s = the last 16 bytes.
  * A leaf.
  */
 LOCAL_FUNCTION crypto_poly1305_init
     UNWIND_END_PROLOGUE
-    mov     (%rsi), %rax
+    mov     (%rdi), %rax
     movabs  $0x0FFFFFFC0FFFFFFF, %rcx
     and     %rcx, %rax
-    mov     %rax, CRYPTO_POLY1305_R0(%rdi)
-    mov     8(%rsi), %rax
+    mov     %rax, CRYPTO_POLY1305_R0(%rsi)
+    mov     8(%rdi), %rax
     movabs  $0x0FFFFFFC0FFFFFFC, %rcx
     and     %rcx, %rax
-    mov     %rax, CRYPTO_POLY1305_R1(%rdi)
+    mov     %rax, CRYPTO_POLY1305_R1(%rsi)
     mov     %rax, %rcx
     shr     $2, %rcx
     add     %rcx, %rax
-    mov     %rax, CRYPTO_POLY1305_S1(%rdi)
-    mov     16(%rsi), %rax
-    mov     %rax, CRYPTO_POLY1305_S(%rdi)
-    mov     24(%rsi), %rax
-    mov     %rax, CRYPTO_POLY1305_S+8(%rdi)
-    movq    $0, CRYPTO_POLY1305_H0(%rdi)
-    movq    $0, CRYPTO_POLY1305_H1(%rdi)
-    movq    $0, CRYPTO_POLY1305_H2(%rdi)
+    mov     %rax, CRYPTO_POLY1305_S1(%rsi)
+    mov     16(%rdi), %rax
+    mov     %rax, CRYPTO_POLY1305_S(%rsi)
+    mov     24(%rdi), %rax
+    mov     %rax, CRYPTO_POLY1305_S+8(%rsi)
+    mov     $CRYPTO_OK, %rax
+    mov     %rax, CRYPTO_POLY1305_H0(%rsi)
+    mov     %rax, CRYPTO_POLY1305_H1(%rsi)
+    mov     %rax, CRYPTO_POLY1305_H2(%rsi)
     ret
 END_FUNCTION crypto_poly1305_init
 

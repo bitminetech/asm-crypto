@@ -49,7 +49,7 @@ structure InitializedTrace {base mode} (call : AeadInvocation base mode) (events
     BlockCallTrace base (keyLabel mode) (aeadWorkspace call.cpu) (aeadKey call.cpu).base (aeadNonce call.cpu).base block ∧
     FragmentTrace aeadInitArgs (routineAddress base (aeadRoutine mode) + BitVec.ofNat 64 (initArgsOffset mode)) [] initArgs ∧
     LeafCallTrace initProgram base (initLabel mode) .initialize
-      [(2#5, aeadWorkspace call.cpu), (10#5, aeadStatePtr call.cpu), (11#5, aeadWorkspace call.cpu)] initCall
+      [(2#5, aeadWorkspace call.cpu), (11#5, aeadStatePtr call.cpu), (10#5, aeadWorkspace call.cpu)] initCall
 
 structure AeadInitializedPrefix {base mode} (call : AeadInvocation base mode) (block : Arm64.Memory) (s : CPU) : Prop where
   initialization : AeadInitialized call s block

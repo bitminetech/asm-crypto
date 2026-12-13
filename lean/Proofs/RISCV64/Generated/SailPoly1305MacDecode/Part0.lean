@@ -110,12 +110,12 @@ private theorem agrees_12 (s : RegisterMachine)
 
 private theorem agrees_13 (s : RegisterMachine)
     (profile : DecodeProfile s) : (ChunkImageDecodeAt polyInstruction Crypto.Poly1305.RISCV64.decodeChunk Crypto.Poly1305.RISCV64.macInstructions) s 0x13 := by
-  sail_decode16 (0x850a#16) in s under profile as polyInstruction
+  sail_decode16 (0x858a#16) in s under profile as polyInstruction
     agrees ((fun idx => Crypto.Poly1305.RISCV64.decodeChunk Crypto.Poly1305.RISCV64.macInstructions[idx]!) 0x13)
 
 private theorem agrees_14 (s : RegisterMachine)
     (profile : DecodeProfile s) : (ChunkImageDecodeAt polyInstruction Crypto.Poly1305.RISCV64.decodeChunk Crypto.Poly1305.RISCV64.macInstructions) s 0x14 := by
-  sail_decode16 (0x85a6#16) in s under profile as polyInstruction
+  sail_decode16 (0x8526#16) in s under profile as polyInstruction
     agrees ((fun idx => Crypto.Poly1305.RISCV64.decodeChunk Crypto.Poly1305.RISCV64.macInstructions[idx]!) 0x14)
 
 private theorem agrees_15 (s : RegisterMachine)

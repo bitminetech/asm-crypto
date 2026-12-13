@@ -18,7 +18,7 @@ def aeadBlockArgs : List Instr :=
   [move .rdi .rbx, ⟨.bin .xor .d (.reg .rsi) (.reg .rsi), 2⟩,
    move .rdx .rbp, leaWord .rcx .rsp 0#64 4]
 
-def aeadInitArgs : List Instr := [leaWord .rdi .rsp 64#64 5, leaWord .rsi .rsp 0#64 4]
+def aeadInitArgs : List Instr := [leaWord .rsi .rsp 64#64 5, leaWord .rdi .rsp 0#64 4]
 
 def sealCipherArgs : List Instr :=
   [move .rdi .rbx, move .rsi .rbp, immediate .rdx 1#64,
@@ -93,7 +93,7 @@ theorem lea_word_effect (s : Cpu) (dst base : GPR) (offset : Word) (len : Nat) (
 theorem aead_init_args_effect (s : Cpu) (live : s.ms = none) :
     let out := execute aeadInitArgs s
     out.rip = s.rip + 9#64 ∧ out.mem = s.mem ∧ out.ms = none ∧
-    out.regs = (s.regs.set .rdi (s.regs.get .rsp + 64#64)).set .rsi (s.regs.get .rsp) := by
+    out.regs = (s.regs.set .rsi (s.regs.get .rsp + 64#64)).set .rdi (s.regs.get .rsp) := by
   simp only [aeadInitArgs, execute, List.foldl_cons, List.foldl_nil]
   rw [lea_word_effect _ _ _ _ _ live, lea_word_effect _ _ _ _ _ (by exact live)]
   simp [Regs.get_set_ne, BitVec.add_assoc, live]

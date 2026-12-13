@@ -11,28 +11,33 @@ open Crypto.X86_64 (byteView byteView_read64 byteView_write64)
 open Crypto.ARM64.Imported (address_reconstruct write64_cells_outside)
 
 def keyOperand (off : Val) : Operand := .mem (fromReg .rsi off)
+
 def stateOperand (off : Val) : Operand := .mem (fromReg .rdi off)
 
+def initKeyOperand (off : Val) : Operand := .mem (fromReg .rdi off)
+def initStateOperand (off : Val) : Operand := .mem (fromReg .rsi off)
+
 def initPrefix : List Instr :=
-  [⟨.mov .q (.reg .rax) (keyOperand 0#64), 3⟩,
+  [⟨.mov .q (.reg .rax) (initKeyOperand 0#64), 3⟩,
    ⟨.mov .q (.reg .rcx) (.imm lowMask), 10⟩,
    ⟨.bin .and .q (.reg .rax) (.reg .rcx), 3⟩,
-   ⟨.mov .q (stateOperand 24#64) (.reg .rax), 4⟩,
-   ⟨.mov .q (.reg .rax) (keyOperand 8#64), 4⟩,
+   ⟨.mov .q (initStateOperand 24#64) (.reg .rax), 4⟩,
+   ⟨.mov .q (.reg .rax) (initKeyOperand 8#64), 4⟩,
    ⟨.mov .q (.reg .rcx) (.imm highMask), 10⟩,
    ⟨.bin .and .q (.reg .rax) (.reg .rcx), 3⟩,
-   ⟨.mov .q (stateOperand 32#64) (.reg .rax), 4⟩,
+   ⟨.mov .q (initStateOperand 32#64) (.reg .rax), 4⟩,
    ⟨.mov .q (.reg .rcx) (.reg .rax), 3⟩,
    ⟨.shift .shr .q (.reg .rcx) (.imm8 2#8), 4⟩,
    ⟨.bin .add .q (.reg .rax) (.reg .rcx), 3⟩,
-   ⟨.mov .q (stateOperand 40#64) (.reg .rax), 4⟩,
-   ⟨.mov .q (.reg .rax) (keyOperand 16#64), 4⟩,
-   ⟨.mov .q (stateOperand 48#64) (.reg .rax), 4⟩,
-   ⟨.mov .q (.reg .rax) (keyOperand 24#64), 4⟩,
-   ⟨.mov .q (stateOperand 56#64) (.reg .rax), 4⟩,
-   ⟨.mov .q (stateOperand 0#64) (.imm 0#64), 7⟩,
-   ⟨.mov .q (stateOperand 8#64) (.imm 0#64), 8⟩,
-   ⟨.mov .q (stateOperand 16#64) (.imm 0#64), 8⟩]
+   ⟨.mov .q (initStateOperand 40#64) (.reg .rax), 4⟩,
+   ⟨.mov .q (.reg .rax) (initKeyOperand 16#64), 4⟩,
+   ⟨.mov .q (initStateOperand 48#64) (.reg .rax), 4⟩,
+   ⟨.mov .q (.reg .rax) (initKeyOperand 24#64), 4⟩,
+   ⟨.mov .q (initStateOperand 56#64) (.reg .rax), 4⟩,
+   ⟨.mov .q (.reg .rax) (.imm 0#64), 7⟩,
+   ⟨.mov .q (initStateOperand 0#64) (.reg .rax), 3⟩,
+   ⟨.mov .q (initStateOperand 8#64) (.reg .rax), 4⟩,
+   ⟨.mov .q (initStateOperand 16#64) (.reg .rax), 4⟩]
 
 def initProgram : List Instr := initPrefix ++ [returnInstr]
 
@@ -142,14 +147,14 @@ set_option maxRecDepth 16384 in
 set_option maxHeartbeats 5000000 in
 theorem init_prefix_memory (s : Cpu) (live : s.ms = none)
     (apart : ∀ (i j : Nat) (a b : Fin 8), i < 4 → j < 8 →
-      s.regs.get .rsi + BitVec.ofNat 64 (8 * i) + BitVec.ofNat 64 a.val ≠
-        s.regs.get .rdi + BitVec.ofNat 64 (8 * j) + BitVec.ofNat 64 b.val) :
+      s.regs.get .rdi + BitVec.ofNat 64 (8 * i) + BitVec.ofNat 64 a.val ≠
+        s.regs.get .rsi + BitVec.ofNat 64 (8 * j) + BitVec.ofNat 64 b.val) :
     byteView (execute initPrefix s).mem =
-      initStores (byteView s.mem) (s.regs.get .rdi) (initWord (readKeyWords (byteView s.mem) (s.regs.get .rsi))) := by
+      initStores (byteView s.mem) (s.regs.get .rsi) (initWord (readKeyWords (byteView s.mem) (s.regs.get .rdi))) := by
   have away (m : Arm64.Memory) (i j : Nat) (hi : i < 4) (hj : j < 8) (v : Val) :
-      (m.write64 (BitVec.ofNat 64 (8 * j) + s.regs.get .rdi) v).read64
-        (BitVec.ofNat 64 (8 * i) + s.regs.get .rsi) =
-      m.read64 (BitVec.ofNat 64 (8 * i) + s.regs.get .rsi) := by
+      (m.write64 (BitVec.ofNat 64 (8 * j) + s.regs.get .rsi) v).read64
+        (BitVec.ofNat 64 (8 * i) + s.regs.get .rdi) =
+      m.read64 (BitVec.ofNat 64 (8 * i) + s.regs.get .rdi) := by
     apply Crypto.Keccak256.readWord_write_outside
     intro a b
     simpa only [BitVec.add_comm (BitVec.ofNat 64 (8 * i)), BitVec.add_comm (BitVec.ofNat 64 (8 * j))] using
@@ -165,7 +170,7 @@ theorem init_prefix_memory (s : Cpu) (live : s.ms = none)
   have a36 (m : Arm64.Memory) (v : Val) := away m 3 6 (by decide) (by decide) v
   simp only [Nat.reduceMul] at a13 a23 a24 a25 a33 a34 a35 a36
   simp (config := {decide := true}) [initPrefix, execute, step_mov, step_and, step_shr_two, step_add, live, Op.lockIllegal,
-    wellFormed2, Operand.isMem, Cpu.readOperand, Cpu.writeOperand, fromReg, stateOperand, keyOperand,
+    wellFormed2, Operand.isMem, Cpu.readOperand, Cpu.writeOperand, fromReg, initStateOperand, initKeyOperand,
     Ea.addr, Ea.offset, Cpu.getReg, Cpu.setReg, Cpu.setRip, Cpu.readMem, Cpu.writeMem, Cpu.setFlags,
     Cpu.undefBit, Value.trunc, Value.writeView, noMask,
     X86.Size.mask, Regs.get_set_ne, Regs.get_set_same, initStores, storeOrder, initWord,
@@ -174,34 +179,44 @@ theorem init_prefix_memory (s : Cpu) (live : s.ms = none)
 
 theorem init_memory (s : Cpu) (live : s.ms = none)
     (apart : ∀ (i j : Nat) (a b : Fin 8), i < 4 → j < 8 →
-      s.regs.get .rsi + BitVec.ofNat 64 (8 * i) + BitVec.ofNat 64 a.val ≠
-        s.regs.get .rdi + BitVec.ofNat 64 (8 * j) + BitVec.ofNat 64 b.val) :
+      s.regs.get .rdi + BitVec.ofNat 64 (8 * i) + BitVec.ofNat 64 a.val ≠
+        s.regs.get .rsi + BitVec.ofNat 64 (8 * j) + BitVec.ofNat 64 b.val) :
     byteView (execute initPrefix s).mem =
-      initStateMemory (byteView s.mem) (s.regs.get .rdi) (readKeyWords (byteView s.mem) (s.regs.get .rsi)) := by
+      initStateMemory (byteView s.mem) (s.regs.get .rsi) (readKeyWords (byteView s.mem) (s.regs.get .rdi)) := by
   rw [init_prefix_memory s live apart, initStores_state]
 
 set_option maxRecDepth 8192 in
 set_option maxHeartbeats 7200000 in
 theorem init_prefix_registers (s : Cpu) (live : s.ms = none) :
     let out := execute initPrefix s
-    out.rip = s.rip + 94#64 ∧ out.ms = none ∧
+    out.rip = s.rip + 89#64 ∧ out.ms = none ∧
       (∀ r, r ≠ .rax → r ≠ .rcx → out.regs.get r = s.regs.get r) ∧
       out.xmm = s.xmm ∧ out.fsBase = s.fsBase ∧ out.gsBase = s.gsBase ∧ out.mmx = s.mmx ∧ out.mxcsr = s.mxcsr := by
   simp (config := {decide := true}) [initPrefix, execute, step_mov, step_and, step_shr_two, step_add,
     live, Op.lockIllegal, wellFormed2, Operand.isMem, Cpu.readOperand, Cpu.writeOperand,
-    fromReg, stateOperand, keyOperand, Ea.addr, Ea.offset, Cpu.getReg, Cpu.setReg, Cpu.setRip,
+    fromReg, initStateOperand, initKeyOperand, Ea.addr, Ea.offset, Cpu.getReg, Cpu.setReg, Cpu.setRip,
     Cpu.readMem, Cpu.writeMem, Cpu.setFlags, Cpu.undefBit, Value.trunc, Value.writeView,
     Regs.get_set_ne, Regs.get_set_same, BitVec.add_assoc, BitVec.reduceAdd]
   intro r notA notC
   simp [Regs.get_set_ne, Ne.symm notA, Ne.symm notC]
 
+set_option maxRecDepth 8192 in
+set_option maxHeartbeats 5000000 in
+theorem init_prefix_status (s : Cpu) (live : s.ms = none) :
+    (execute initPrefix s).regs.get .rax = 0#64 := by
+  simp (config := {decide := true}) [initPrefix, execute, step_mov, step_and, step_shr_two, step_add,
+    live, Op.lockIllegal, wellFormed2, Operand.isMem, Cpu.readOperand, Cpu.writeOperand,
+    fromReg, initStateOperand, initKeyOperand, Ea.addr, Ea.offset, Cpu.getReg, Cpu.setReg, Cpu.setRip,
+    Cpu.readMem, Cpu.writeMem, Cpu.setFlags, Cpu.undefBit, Value.trunc, Value.writeView,
+    Regs.get_set_ne, Regs.get_set_same, BitVec.add_assoc, BitVec.reduceAdd]
+
 structure InitEntry (s : Cpu) : Prop where
   running : s.ms = none
   returnCanonical : canonical (s.mem.readSize .q (s.regs.get .rsp)) = true
   separateKey : ∀ (i j : Nat) (a b : Fin 8), i < 4 → j < 8 →
-    s.regs.get .rsi + BitVec.ofNat 64 (8 * i) + BitVec.ofNat 64 a.val ≠
-      s.regs.get .rdi + BitVec.ofNat 64 (8 * j) + BitVec.ofNat 64 b.val
-  separateReturn : ∀ i : Fin 8, 64 ≤ (s.regs.get .rsp + BitVec.ofNat 64 i.val - s.regs.get .rdi).toNat
+    s.regs.get .rdi + BitVec.ofNat 64 (8 * i) + BitVec.ofNat 64 a.val ≠
+      s.regs.get .rsi + BitVec.ofNat 64 (8 * j) + BitVec.ofNat 64 b.val
+  separateReturn : ∀ i : Fin 8, 64 ≤ (s.regs.get .rsp + BitVec.ofNat 64 i.val - s.regs.get .rsi).toNat
 
 attribute [local irreducible] initPrefix
 
@@ -209,8 +224,8 @@ set_option maxRecDepth 8192 in
 set_option maxHeartbeats 5400000 in
 theorem init_serial (s : Cpu) (entry : InitEntry s) :
     let out := execute initProgram s
-    byteView out.mem = initStateMemory (byteView s.mem) (s.regs.get .rdi)
-      (readKeyWords (byteView s.mem) (s.regs.get .rsi)) ∧
+    byteView out.mem = initStateMemory (byteView s.mem) (s.regs.get .rsi)
+      (readKeyWords (byteView s.mem) (s.regs.get .rdi)) ∧
     out.rip = s.mem.readSize .q (s.regs.get .rsp) ∧
     out.regs.get .rsp = s.regs.get .rsp + 8#64 ∧ out.ms = none ∧
     ∀ r, r ≠ .rax → r ≠ .rcx → r ≠ .rsp → out.regs.get r = s.regs.get r := by

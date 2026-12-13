@@ -106,10 +106,10 @@ theorem MacInitTrace.public {base a b events other} (same : @SameMacPublic base 
   have stack := startS.stack.trans (same.workspace.trans startT.stack.symm)
   have pc := startS.pc.trans startT.pc.symm
   have body := init_public_trace bodyS bodyT ⟨rfl, by
-    change (enteredCall base .macInit s).regs.get .rsi = (enteredCall base .macInit t).regs.get .rsi
+    change (enteredCall base .macInit s).regs.get .rdi = (enteredCall base .macInit t).regs.get .rdi
     rw [enteredCall_reg _ _ _ _ (by decide), enteredCall_reg _ _ _ _ (by decide), startS.key, startT.key]
     exact same.key, by
-    change (enteredCall base .macInit s).regs.get .rdi = (enteredCall base .macInit t).regs.get .rdi
+    change (enteredCall base .macInit s).regs.get .rsi = (enteredCall base .macInit t).regs.get .rsi
     rw [enteredCall_reg _ _ _ _ (by decide), enteredCall_reg _ _ _ _ (by decide), startS.state, startT.state, same.workspace],
     by simp only [linkPtr, enteredCall, Regs.get_set_same, stack]⟩
   rw [e, f, start_public same]

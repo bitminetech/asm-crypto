@@ -11,8 +11,8 @@ open Crypto.ChaCha20.ARM64 (execute)
 open Crypto.HMACSHA256.ARM64 (writeWords)
 
 def initLoad : List Arm64.Instr :=
-  [.ldp .W64 false .x2 .x3 (.Offset .x1 0),
-   .ldp .W64 false .x4 .x5 (.Offset .x1 16)]
+  [.ldp .W64 false .x2 .x3 (.Offset .x0 0),
+   .ldp .W64 false .x4 .x5 (.Offset .x0 16)]
 
 def initClamp : List Arm64.Instr :=
   [.moveWide .W64 .MOVZ .x6 0xffff 0,
@@ -28,11 +28,12 @@ def initClamp : List Arm64.Instr :=
    .addSubShift .W64 .ADD .x6 .x3 .x3 .LSR 2]
 
 def initStores : List Arm64.Instr :=
-  [.stp .W64 .xzr .xzr (.Offset .x0 0),
-   .str .X64 .xzr (.Offset .x0 16),
-   .stp .W64 .x2 .x3 (.Offset .x0 24),
-   .str .X64 .x6 (.Offset .x0 40),
-   .stp .W64 .x4 .x5 (.Offset .x0 48)]
+  [.stp .W64 .xzr .xzr (.Offset .x1 0),
+   .str .X64 .xzr (.Offset .x1 16),
+   .stp .W64 .x2 .x3 (.Offset .x1 24),
+   .str .X64 .x6 (.Offset .x1 40),
+   .stp .W64 .x4 .x5 (.Offset .x1 48),
+   .moveWide .W64 .MOVZ .x0 0 0]
 
 def initProgram : List Arm64.Instr := initLoad ++ initClamp ++ initStores ++ [.ret .lr]
 
@@ -41,11 +42,11 @@ theorem init_program_decoded :
   decide +kernel
 
 structure InitMemory (s : Arm64.State) : Prop where
-  key : ∀ i < 4, s.mem.canRead (s.readReg64 .x1 + BitVec.ofNat 64 (i * 8)) 8 = true
-  out : ∀ i < 8, s.mem.canWrite (s.readReg64 .x0 + BitVec.ofNat 64 (i * 8)) 8 = true
+  key : ∀ i < 4, s.mem.canRead (s.readReg64 .x0 + BitVec.ofNat 64 (i * 8)) 8 = true
+  out : ∀ i < 8, s.mem.canWrite (s.readReg64 .x1 + BitVec.ofNat 64 (i * 8)) 8 = true
 
 def loadedKey (s : Arm64.State) : Arm64.State :=
-  let key := readKeyWords s.mem (s.readReg64 .x1)
+  let key := readKeyWords s.mem (s.readReg64 .x0)
   let first := (s.writeReg64 .x2 key.low).writeReg64 .x3 key.high
   (((first.writeReg64 .x4 key.addLo).writeReg64 .x5 key.addHi).setPC (s.pc + 8))
 
@@ -61,13 +62,13 @@ theorem init_load (s : Arm64.State) (entry : InitMemory s) :
   simp (config := {decide := true}) [initLoad, runDecoded, Arm64.execInstWithSvc,
     Arm64.execLdp, Arm64.checkAddrSPAligned, Arm64.AddrMode.baseReg, Arm64.checkRegSPAligned,
     Arm64.evalAddrMode, Arm64.Memory.readSized, Arm64.State.writeReg, Arm64.State.readReg,
-    Arm64.Reg.x1, Arm64.Reg.x2, Arm64.Reg.x3, Arm64.Reg.x4, Arm64.Reg.x5,
+    Arm64.Reg.x0, Arm64.Reg.x2, Arm64.Reg.x3, Arm64.Reg.x4, Arm64.Reg.x5,
     loadedKey, readKeyWords, BitVec.truncate_eq_setWidth, BitVec.add_assoc, lo, hi, first, second]
   cases s
   simp [Arm64.State.advancePC, Arm64.State.setPC, Arm64.State.writeReg64, BitVec.add_assoc]
 
 def clampedKey (s : Arm64.State) : Arm64.State :=
-  let k := readKeyWords s.mem (s.readReg64 .x1)
+  let k := readKeyWords s.mem (s.readReg64 .x0)
   (((loadedKey s).writeReg64 .x2 (clampLow k.low)).writeReg64 .x3 (clampHigh k.high)
     |>.writeReg64 .x6 (initWord k 5)).setPC (s.pc + 52)
 
@@ -88,8 +89,8 @@ theorem init_clamp (s : Arm64.State) :
     simp_all [Arm64.RegFile.write]
 
 def initialized (s : Arm64.State) : Arm64.State :=
-  let mem := initStateMemory s.mem (s.readReg64 .x0) (readKeyWords s.mem (s.readReg64 .x1))
-  ((clampedKey s).setMem mem).setPC (s.pc + 72)
+  let mem := initStateMemory s.mem (s.readReg64 .x1) (readKeyWords s.mem (s.readReg64 .x0))
+  (((clampedKey s).setMem mem).writeReg64 .x0 0).setPC (s.pc + 76)
 
 set_option maxRecDepth 8192 in
 set_option maxHeartbeats 6800000 in
@@ -105,9 +106,9 @@ theorem init_store (s : Arm64.State) (entry : InitMemory s) :
   have w7 := entry.out 7 (by decide)
   simp only [Nat.reduceMul, BitVec.add_zero] at w0 w1 w2 w3 w4 w5 w6 w7
   simp (config := {decide := true}) [initStores, runDecoded, Arm64.execInstWithSvc,
-    Arm64.execStp, Arm64.execStr, Arm64.checkAddrSPAligned, Arm64.AddrMode.baseReg,
+    Arm64.State.writeReg, Arm64.execMoveWide, Arm64.execStp, Arm64.execStr, Arm64.checkAddrSPAligned, Arm64.AddrMode.baseReg,
     Arm64.checkRegSPAligned, Arm64.evalAddrMode, Arm64.Memory.writeSized,
-    Arm64.Reg.x0, Arm64.Reg.x1, Arm64.Reg.x2, Arm64.Reg.x3, Arm64.Reg.x4, Arm64.Reg.x5, Arm64.Reg.x6,
+    Arm64.Reg.x1, Arm64.Reg.x0, Arm64.Reg.x2, Arm64.Reg.x3, Arm64.Reg.x4, Arm64.Reg.x5, Arm64.Reg.x6,
     initialized, clampedKey, loadedKey, initStateMemory, writeWords, initWord, readKeyWords,
     BitVec.add_assoc, w0, w1, w2, w3, w4, w5, w6, w7]
   cases s
@@ -123,11 +124,11 @@ theorem init_execute (s : Arm64.State) (entry : InitMemory s) :
     runDecoded initProgram s = (initialized s).setPC (s.readReg64 .lr) := by
   simp only [initProgram, run_append, init_load s entry, init_clamp, init_store s entry, runDecoded]
   simp (config := {decide := true}) [Arm64.execInstWithSvc, initialized, clampedKey, loadedKey,
-    Arm64.Reg.lr, Arm64.Reg.x2, Arm64.Reg.x3, Arm64.Reg.x4, Arm64.Reg.x5, Arm64.Reg.x6]
+    Arm64.Reg.lr, Arm64.Reg.x0, Arm64.Reg.x2, Arm64.Reg.x3, Arm64.Reg.x4, Arm64.Reg.x5, Arm64.Reg.x6]
 
 theorem init_memory (s : Arm64.State) (entry : InitMemory s) :
     (runDecoded initProgram s).mem =
-      initStateMemory s.mem (s.readReg64 .x0) (readKeyWords s.mem (s.readReg64 .x1)) := by
+      initStateMemory s.mem (s.readReg64 .x1) (readKeyWords s.mem (s.readReg64 .x0)) := by
   rw [init_execute s entry]
   rfl
 

@@ -101,8 +101,8 @@
     mv      a2, s2
     addi    a3, sp, A_BLOCK
     call    crypto_chacha20_block
-    addi    a0, sp, A_POLY
-    addi    a1, sp, A_BLOCK
+    addi    a1, sp, A_POLY
+    addi    a0, sp, A_BLOCK
     call    crypto_poly1305_init
 .endm
 
@@ -468,8 +468,8 @@ FUNCTION crypto_poly1305_mac
     add     s2, a1, t0
     ld      s4, CRYPTO_BYTES_COUNT(a1)
     mv      s3, a2
-    mv      a0, sp
-    mv      a1, s1
+    mv      a1, sp
+    mv      a0, s1
     call    crypto_poly1305_init
     mv      a0, sp
     mv      a1, s2
@@ -515,30 +515,31 @@ END_FUNCTION crypto_poly1305_mac
 .endm
 
 /*
- * crypto_poly1305_init(state, key): h = 0, r = the first 16 key bytes
+ * crypto_poly1305_init(key, state) -> status: h = 0, r = the first 16 key bytes
  * clamped (RFC 8439 section 2.5), s1 = r1 + r1 / 4, s = the last 16 bytes.
  * A leaf.
  */
 LOCAL_FUNCTION crypto_poly1305_init
     UNWIND_END_PROLOGUE
-    LOAD_LE64 a2, a1, 0, t6
-    LOAD_LE64 a3, a1, 8, t6
-    LOAD_LE64 a4, a1, 16, t6
-    LOAD_LE64 a5, a1, 24, t6
+    LOAD_LE64 a2, a0, 0, t6
+    LOAD_LE64 a3, a0, 8, t6
+    LOAD_LE64 a4, a0, 16, t6
+    LOAD_LE64 a5, a0, 24, t6
     li      t0, 0x0FFFFFFC0FFFFFFF
     and     a2, a2, t0
     li      t0, 0x0FFFFFFC0FFFFFFC
     and     a3, a3, t0
     srli    t0, a3, 2
     add     t0, a3, t0
-    sd      zero, CRYPTO_POLY1305_H0(a0)
-    sd      zero, CRYPTO_POLY1305_H1(a0)
-    sd      zero, CRYPTO_POLY1305_H2(a0)
-    sd      a2, CRYPTO_POLY1305_R0(a0)
-    sd      a3, CRYPTO_POLY1305_R1(a0)
-    sd      t0, CRYPTO_POLY1305_S1(a0)
-    sd      a4, CRYPTO_POLY1305_S(a0)
-    sd      a5, CRYPTO_POLY1305_S+8(a0)
+    sd      zero, CRYPTO_POLY1305_H0(a1)
+    sd      zero, CRYPTO_POLY1305_H1(a1)
+    sd      zero, CRYPTO_POLY1305_H2(a1)
+    sd      a2, CRYPTO_POLY1305_R0(a1)
+    sd      a3, CRYPTO_POLY1305_R1(a1)
+    sd      t0, CRYPTO_POLY1305_S1(a1)
+    sd      a4, CRYPTO_POLY1305_S(a1)
+    sd      a5, CRYPTO_POLY1305_S+8(a1)
+    li      a0, CRYPTO_OK
     ret
 END_FUNCTION crypto_poly1305_init
 

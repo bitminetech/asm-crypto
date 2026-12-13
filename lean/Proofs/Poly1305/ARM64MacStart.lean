@@ -121,8 +121,8 @@ structure MacHeaderState (base : Word) (call : MacInvocation base) (u : Arm64.St
   pc : u.pc = LinkedRoutine.authenticate.address base + 60#64
   live : u.status = .Running
   sp : u.sp = macWorkspace call.cpu
-  initState : u.readReg64 .x0 = macWorkspace call.cpu
-  initKey : u.readReg64 .x1 = (macKeyRegion call.cpu).base
+  initState : u.readReg64 .x1 = macWorkspace call.cpu
+  initKey : u.readReg64 .x0 = (macKeyRegion call.cpu).base
   tag : u.readReg64 .x21 = (macTagRegion call.cpu).base
   source : u.readReg64 .x20 = (macPayloadRegion call.cpu call.message).base
   count : u.readReg64 .x22 = BitVec.ofNat 64 call.message.bytes.size

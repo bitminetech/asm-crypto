@@ -85,4 +85,23 @@ theorem readKeyWords_addend (m : Arm64.Memory) (p : Word) :
   rw [bytes, read128_le, append_value]
   simp [packWords, radix, readKeyWords, BitVec.add_assoc, Nat.add_comm]
 
+/-- The accumulator starts at zero. The clamped multiplier and the addend
+give the pinned Poly1305 tag for every possible continuation of this state. -/
+def InitializedEthLib (key : EthLib.Cryptography.ChaCha20Poly1305.Key) (r s : Nat) : Prop :=
+  r = clampR key ∧
+  s = ofLE (Vector.ofFn fun i : Fin 16 => key[16 + i.val]'(by omega)) ∧
+  ∀ message : ByteArray,
+    EthLib.Base.ByteOrder.toLE 16
+      (EthLib.Cryptography.ChaCha20Poly1305.poly1305Accumulator r message + s) =
+      EthLib.Cryptography.ChaCha20Poly1305.poly1305 key message
+
+theorem initialized_ethlib (key : EthLib.Cryptography.ChaCha20Poly1305.Key) (r s : Nat)
+    (clamp : r = clampR key)
+    (addend : s = ofLE (Vector.ofFn fun i : Fin 16 => key[16 + i.val]'(by omega))) :
+    InitializedEthLib key r s := by
+  refine ⟨clamp, addend, ?_⟩
+  intro message
+  rw [clamp, addend]
+  rfl
+
 end Crypto.Poly1305

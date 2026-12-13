@@ -56,11 +56,12 @@ inductive ScheduledExecution (image : Arm64.Program) {scope : BorrowScope}
         (Arm64.execInstWithSvc Arm64.noSyscalls i (env.advance tick s)) rest out) :
       ScheduledExecution image env tick s (instructionObservation i (env.advance tick s) :: rest) out
 
-theorem Replay.scheduled {image : Arm64.Program} {s out : Arm64.State} {code : List Arm64.Instr}
+theorem Replay.scheduled_accesses {image : Arm64.Program} {s out : Arm64.State} {code : List Arm64.Instr}
     {obs : List InstructionObservation} (run : Replay image s code obs out)
     (allowed : code.all localInstruction = true) {scope : BorrowScope}
     (env : BorrowEnvironment scope (fun _ => True))
-    (g : ScopedPermissions scope s.mem) (tick : Nat) (actual : Arm64.State)
+    (accesses : ∀ e ∈ obs, CallAccess scope (observedAccessEvent e))
+    (tick : Nat) (actual : Arm64.State)
     (cpu : CPUProjection s = CPUProjection actual)
     (cells : SameCellsOn scope.protected s.mem actual.mem) :
     ∃ actualOut, ScheduledExecution image env tick actual obs actualOut ∧
@@ -70,7 +71,7 @@ theorem Replay.scheduled {image : Arm64.Program} {s out : Arm64.State} {code : L
   | @step s out i tail obs running _ fetched rest ih =>
     simp only [List.all_cons, Bool.and_eq_true] at allowed
     let advanced := env.advance tick actual
-    have access := observation_permission g allowed.1 fetched rest.running
+    have access := accesses (instructionObservation i s) List.mem_cons_self
     have advancedCPU : CPUProjection s = CPUProjection advanced := cpu.trans (env.cpu tick actual).symm
     have advancedCells : SameCellsOn scope.protected s.mem advanced.mem := fun p h =>
       (cells p h).trans (env.cells tick actual trivial p h)
@@ -92,8 +93,19 @@ theorem Replay.scheduled {image : Arm64.Program} {s out : Arm64.State} {code : L
     have safe := borrow_accesses_race_free _ _ _ access (env.accesses tick actual trivial)
     rw [observations] at safe
     obtain ⟨result, later, regs, memory⟩ := ih allowed.2
-      (g.transport (local_permissions i allowed.1 s)) (tick + 1) _ afterCPU afterMem
+      (fun e he => accesses e (List.mem_cons_of_mem _ he)) (tick + 1) _ afterCPU afterMem
     rw [observations]
     exact ⟨result, .step allowed.1 nextRunning nextFetch globals safe later, regs, memory⟩
+
+theorem Replay.scheduled {image : Arm64.Program} {s out : Arm64.State} {code : List Arm64.Instr}
+    {obs : List InstructionObservation} (run : Replay image s code obs out)
+    (allowed : code.all localInstruction = true) {scope : BorrowScope}
+    (env : BorrowEnvironment scope (fun _ => True))
+    (g : ScopedPermissions scope s.mem) (tick : Nat) (actual : Arm64.State)
+    (cpu : CPUProjection s = CPUProjection actual)
+    (cells : SameCellsOn scope.protected s.mem actual.mem) :
+    ∃ actualOut, ScheduledExecution image env tick actual obs actualOut ∧
+      CPUProjection out = CPUProjection actualOut ∧ SameCellsOn scope.protected out.mem actualOut.mem :=
+  run.scheduled_accesses allowed env (run.borrowed_accesses allowed g) tick actual cpu cells
 
 end Crypto.Poly1305.ARM64
