@@ -17,7 +17,7 @@ structure MacTraceInput where
 
 def MacInvocation.traceInput {base : Word} (call : MacInvocation base) : MacTraceInput :=
   ⟨routineAddress base .authenticate, call.cpu.reg 2#5, call.cpu.reg 1#5,
-    (macKeyRegion call.cpu).base, (macHeaderRegion call.cpu).base, (macTagRegion call.cpu).base,
+    (macKeyRegion call.cpu).base, (macMessageRegion call.cpu call.message).base, (macTagRegion call.cpu).base,
     call.message.offset, call.message.bytes.size⟩
 
 def MacTraceInput.workspace (p : MacTraceInput) : Word := p.stack - 208#64

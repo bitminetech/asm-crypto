@@ -21,7 +21,7 @@ def linkedRegion (base : Word) (r : CallRoutine) : Region :=
   ⟨routineAddress base r, byteLength (routineInstructions r)⟩
 def macKeyRegion (s : Cpu) : Region := ⟨s.regs.get .rdi, 32⟩
 def macMessageRegion (s : Cpu) (m : ByteList) : Region := ⟨s.regs.get .rsi, m.size⟩
-def macHeaderRegion (s : Cpu) : Region := ⟨s.regs.get .rsi, 24⟩
+def macHeaderRegion (s : Cpu) : Region := ⟨s.regs.get .rsi + 8#64, 16⟩
 def macPayloadRegion (s : Cpu) (m : ByteList) : Region :=
   ⟨s.regs.get .rsi + BitVec.ofNat 64 m.offset, m.bytes.size⟩
 def macTagRegion (s : Cpu) : Region := ⟨s.regs.get .rdx, 16⟩
@@ -38,9 +38,10 @@ structure MacInvocation (base : Word) where
   cpu : Cpu
   pc : cpu.rip = routineAddress base .authenticate
   live : cpu.ms = none
-  authority : Authority
+  grants : Authority
   code : ∀ r ∈ macRoutines, loaded (routineInstructions r) (routineAddress base r) cpu
-  codeGrants : ∀ r ∈ macRoutines, CodeAuthority (routineInstructions r) (routineAddress base r) authority
+  codeFetch : ∀ r ∈ macRoutines, ∀ i < byteLength (routineInstructions r),
+    canonical (routineAddress base r + BitVec.ofNat 64 i) = true ∧ grants.executable (routineAddress base r + BitVec.ofNat 64 i)
   codeExtent : ∀ r ∈ macRoutines, (linkedRegion base r).Valid
   stackAlign : (cpu.regs.get .rsp).toNat % 16 = 8
   returnCanonical : canonical (cpu.mem.readSize .q (cpu.regs.get .rsp)) = true
@@ -50,27 +51,94 @@ structure MacInvocation (base : Word) where
   layout : message.WellFormed
   encoded : EncodedByteList (byteView cpu.mem) (macMessageRegion cpu message).base message
   keyExtent : (macKeyRegion cpu).Valid
-  messageExtent : (macMessageRegion cpu message).Valid
+  messageCapacity : Nat
+  messageCapacityValid : (⟨cpu.regs.get .rsi, messageCapacity⟩ : Region).Valid
+  messageFits : message.size ≤ messageCapacity
   stackExtent : (macStackRegion cpu).Valid
   tagExtent : (macTagRegion cpu).Valid
   linkExtent : (macLinkRegion cpu).Valid
   stackKey : (macStackRegion cpu).Disjoint (macKeyRegion cpu)
-  stackMessage : (macStackRegion cpu).Disjoint (macMessageRegion cpu message)
+  stackCapacity : (macStackRegion cpu).Disjoint ⟨cpu.regs.get .rsi, messageCapacity⟩
+  tagCapacity : (macTagRegion cpu).Disjoint ⟨cpu.regs.get .rsi, messageCapacity⟩
   stackTag : (macStackRegion cpu).Disjoint (macTagRegion cpu)
   stackLink : (macStackRegion cpu).Disjoint (macLinkRegion cpu)
   tagKey : (macTagRegion cpu).Disjoint (macKeyRegion cpu)
-  tagMessage : (macTagRegion cpu).Disjoint (macMessageRegion cpu message)
   tagLink : (macTagRegion cpu).Disjoint (macLinkRegion cpu)
   stackCode : ∀ r ∈ macRoutines, (macStackRegion cpu).Disjoint (linkedRegion base r)
   tagCode : ∀ r ∈ macRoutines, (macTagRegion cpu).Disjoint (linkedRegion base r)
-  keyRead : ∀ p, (macKeyRegion cpu).Contains p → canonical p = true ∧ authority.readable p
-  headerRead : ∀ p, (macHeaderRegion cpu).Contains p → canonical p = true ∧ authority.readable p
-  payloadRead : ∀ p, (macPayloadRegion cpu message).Contains p → canonical p = true ∧ authority.readable p
-  tagWrite : ∀ p, (macTagRegion cpu).Contains p → canonical p = true ∧ authority.writable p
-  stackRead : ∀ p, (macStackRegion cpu).Contains p → canonical p = true ∧ authority.readable p
-  stackWrite : ∀ p, (macStackRegion cpu).Contains p → canonical p = true ∧ authority.writable p
-  linkRead : ∀ p, (macLinkRegion cpu).Contains p → canonical p = true ∧ authority.readable p
-  permissionScope : ScopedAuthority (macScope base cpu message) authority
+  rawKeyRead : ∀ p, (macKeyRegion cpu).Contains p → canonical p = true ∧ grants.readable p
+  rawHeaderRead : ∀ p, (macHeaderRegion cpu).Contains p → canonical p = true ∧ grants.readable p
+  rawPayloadRead : ∀ p, (macPayloadRegion cpu message).Contains p → canonical p = true ∧ grants.readable p
+  rawTagWrite : ∀ p, (macTagRegion cpu).Contains p → canonical p = true ∧ grants.writable p
+  rawStackRead : ∀ p, (macStackRegion cpu).Contains p → canonical p = true ∧ grants.readable p
+  rawStackWrite : ∀ p, (macStackRegion cpu).Contains p → canonical p = true ∧ grants.writable p
+  rawLinkRead : ∀ p, (macLinkRegion cpu).Contains p → canonical p = true ∧ grants.readable p
+
+theorem MacInvocation.messageExtent {base : Word} (call : MacInvocation base) :
+    (macMessageRegion call.cpu call.message).Valid :=
+  Nat.le_trans (Nat.add_le_add_left call.messageFits _) call.messageCapacityValid
+
+private theorem MacInvocation.withinCapacity {base : Word} (call : MacInvocation base) (p : Word)
+    (used : (macMessageRegion call.cpu call.message).Contains p) :
+    (⟨call.cpu.regs.get .rsi, call.messageCapacity⟩ : Region).Contains p :=
+  ⟨used.1, Nat.lt_of_lt_of_le used.2 (Nat.add_le_add_left call.messageFits _)⟩
+
+theorem MacInvocation.stackMessage {base : Word} (call : MacInvocation base) :
+    (macStackRegion call.cpu).Disjoint (macMessageRegion call.cpu call.message) :=
+  fun p h => call.stackCapacity p ⟨h.1, call.withinCapacity p h.2⟩
+
+theorem MacInvocation.tagMessage {base : Word} (call : MacInvocation base) :
+    (macTagRegion call.cpu).Disjoint (macMessageRegion call.cpu call.message) :=
+  fun p h => call.tagCapacity p ⟨h.1, call.withinCapacity p h.2⟩
+
+/-- The serial replay uses only the permissions lent for this call. -/
+def MacInvocation.authority {base : Word} (call : MacInvocation base) : Authority where
+  readable p := call.grants.readable p ∧ (macScope base call.cpu call.message).protected p
+  writable p := call.grants.writable p ∧ (macScope base call.cpu call.message).exclusive p
+  executable p := call.grants.executable p ∧ ∃ r ∈ macRoutines, (linkedRegion base r).Contains p
+
+theorem MacInvocation.codeGrants {base : Word} (call : MacInvocation base)
+    (r : CallRoutine) (member : r ∈ macRoutines) :
+    CodeAuthority (routineInstructions r) (routineAddress base r) call.authority where
+  code i hi := ⟨(call.codeFetch r member i hi).1, (call.codeFetch r member i hi).2,
+    r, member, caller_region_contains_offset _ (call.codeExtent r member) i hi⟩
+  separate p fetch write := by
+    obtain ⟨r, hr, code⟩ := fetch.2
+    rcases write.2 with stack | tag
+    · exact call.stackCode r hr p ⟨stack, code⟩
+    · exact call.tagCode r hr p ⟨tag, code⟩
+
+theorem MacInvocation.permissionScope {base : Word} (call : MacInvocation base) :
+    ScopedAuthority (macScope base call.cpu call.message) call.authority :=
+  ⟨fun _ h => h.2, fun _ h => h.2, fun _ h => .inl (.inr (.inr (.inr (.inr h.2))))⟩
+
+theorem MacInvocation.keyRead {base : Word} (call : MacInvocation base) (p : Word)
+    (h : (macKeyRegion call.cpu).Contains p) : canonical p = true ∧ call.authority.readable p :=
+  ⟨(call.rawKeyRead p h).1, (call.rawKeyRead p h).2, .inl (.inl h)⟩
+
+theorem MacInvocation.headerRead {base : Word} (call : MacInvocation base) (p : Word)
+    (h : (macHeaderRegion call.cpu).Contains p) : canonical p = true ∧ call.authority.readable p :=
+  ⟨(call.rawHeaderRead p h).1, (call.rawHeaderRead p h).2, .inl (.inr (.inl h))⟩
+
+theorem MacInvocation.payloadRead {base : Word} (call : MacInvocation base) (p : Word)
+    (h : (macPayloadRegion call.cpu call.message).Contains p) : canonical p = true ∧ call.authority.readable p :=
+  ⟨(call.rawPayloadRead p h).1, (call.rawPayloadRead p h).2, .inl (.inr (.inr (.inl h)))⟩
+
+theorem MacInvocation.tagWrite {base : Word} (call : MacInvocation base) (p : Word)
+    (h : (macTagRegion call.cpu).Contains p) : canonical p = true ∧ call.authority.writable p :=
+  ⟨(call.rawTagWrite p h).1, (call.rawTagWrite p h).2, .inr h⟩
+
+theorem MacInvocation.stackRead {base : Word} (call : MacInvocation base) (p : Word)
+    (h : (macStackRegion call.cpu).Contains p) : canonical p = true ∧ call.authority.readable p :=
+  ⟨(call.rawStackRead p h).1, (call.rawStackRead p h).2, .inr (.inl h)⟩
+
+theorem MacInvocation.stackWrite {base : Word} (call : MacInvocation base) (p : Word)
+    (h : (macStackRegion call.cpu).Contains p) : canonical p = true ∧ call.authority.writable p :=
+  ⟨(call.rawStackWrite p h).1, (call.rawStackWrite p h).2, .inl h⟩
+
+theorem MacInvocation.linkRead {base : Word} (call : MacInvocation base) (p : Word)
+    (h : (macLinkRegion call.cpu).Contains p) : canonical p = true ∧ call.authority.readable p :=
+  ⟨(call.rawLinkRead p h).1, (call.rawLinkRead p h).2, .inl (.inr (.inr (.inr (.inl h))))⟩
 
 def macWorkspace (s : Cpu) : Word := callerStack s 104#64
 
@@ -166,10 +234,12 @@ private theorem mac_header_grants {base : Word} (call : MacInvocation base) (s :
   have extent : (macHeaderRegion call.cpu).Valid := by
     have valid := call.messageExtent
     change (call.cpu.regs.get .rsi).toNat + call.message.size ≤ 2 ^ 64 at valid
-    change (call.cpu.regs.get .rsi).toNat + 24 ≤ 2 ^ 64
+    change (call.cpu.regs.get .rsi + 8#64).toNat + 16 ≤ 2 ^ 64
+    rw [BitVec.toNat_add, BitVec.toNat_ofNat]
+    have reduced := Nat.mod_le ((call.cpu.regs.get .rsi).toNat + 8) (2 ^ 64)
     obtain ⟨_, _, _, _⟩ := call.layout
     omega
-  have read (i : Nat) (fit : i + 8 ≤ 24) (a : DataAccess)
+  have read (i : Nat) (low : 8 ≤ i) (fit : i + 8 ≤ 24) (a : DataAccess)
       (hit : a ∈ [⟨false, call.cpu.regs.get .rsi + BitVec.ofNat 64 i, 8⟩])
       (p : Word) (inside : DataByte a p) :
       canonical p = true ∧ (if a.write then call.authority.writable p else call.authority.readable p) := by
@@ -177,10 +247,15 @@ private theorem mac_header_grants {base : Word} (call : MacInvocation base) (s :
     obtain ⟨j, hj, rfl⟩ := inside
     change j < 8 at hj
     rw [BitVec.add_assoc, ← BitVec.ofNat_add]
-    exact call.headerRead _ (caller_region_contains_offset _ extent _ (by change i + j < 24; omega))
+    have granted := call.headerRead _ (caller_region_contains_offset _ extent (i + j - 8) (by change i + j - 8 < 16; omega))
+    change canonical (call.cpu.regs.get .rsi + 8#64 + BitVec.ofNat 64 (i + j - 8)) = true ∧ _ at granted
+    simp only [macHeaderRegion] at granted
+    rw [BitVec.add_assoc, ← show BitVec.ofNat 64 8 = 8#64 from rfl, ← BitVec.ofNat_add,
+      show 8 + (i + j - 8) = i + j by omega] at granted
+    exact granted
   simp only [macHeader, DataGrants]
-  refine ⟨⟨[], rfl, by simp⟩, ⟨_, ?_, read 8 (by decide)⟩, ⟨[], rfl, by simp⟩,
-    ⟨_, ?_, read 16 (by decide)⟩, ⟨[], rfl, by simp⟩, ⟨[], rfl, by simp⟩, ⟨[], rfl, by simp⟩, trivial⟩
+  refine ⟨⟨[], rfl, by simp⟩, ⟨_, ?_, read 8 (by decide) (by decide)⟩, ⟨[], rfl, by simp⟩,
+    ⟨_, ?_, read 16 (by decide) (by decide)⟩, ⟨[], rfl, by simp⟩, ⟨[], rfl, by simp⟩, ⟨[], rfl, by simp⟩, trivial⟩
   · rw [move_effect _ _ _ live]
     simp (config := {decide := true}) [localAccesses, Crypto.HMACSHA256.X86_64.localAccesses, Crypto.X86_64.dataAccesses, Crypto.X86_64.operandAccess,
       loadWord, fromReg, Ea.addr, Ea.offset, rsi, BitVec.add_comm]

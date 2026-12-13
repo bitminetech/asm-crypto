@@ -78,9 +78,9 @@ inductive LinkedSchedule (base : Word) {scope : BorrowScope} (env : BorrowEnviro
       (tail : LinkedSchedule base env (tick + 1) (execute op (env.advance tick s)) rest out) :
       LinkedSchedule base env tick s (instructionObservation op (env.advance tick s) :: rest) out
 
-theorem LinkedExecution.scheduled {base : Word} {s out : Arm64.State} {obs : List InstructionObservation}
+theorem LinkedExecution.scheduled_with_accesses {base : Word} {s out : Arm64.State} {obs : List InstructionObservation}
     (run : LinkedExecution base s obs out) {scope : BorrowScope} (env : BorrowEnvironment scope (fun _ => True))
-    (g : ScopedPermissions scope s.mem) (tick : Nat) (actual : Arm64.State)
+    (owned : ∀ e ∈ obs, CallAccess scope (observedAccessEvent e)) (tick : Nat) (actual : Arm64.State)
     (cpu : CPUProjection s = CPUProjection actual) (cells : SameCellsOn scope.protected s.mem actual.mem) :
     ∃ actualOut, LinkedSchedule base env tick actual obs actualOut ∧
       CPUProjection out = CPUProjection actualOut ∧ SameCellsOn scope.protected out.mem actualOut.mem := by
@@ -88,7 +88,7 @@ theorem LinkedExecution.scheduled {base : Word} {s out : Arm64.State} {obs : Lis
   | nil _ _ => exact ⟨actual, .nil tick actual, cpu, cells⟩
   | @step s out op routine obs allowed running site fetched rest ih =>
     let advanced := env.advance tick actual
-    have access := observation_permission g allowed fetched rest.first_running
+    have access := owned _ List.mem_cons_self
     have advancedCPU : CPUProjection s = CPUProjection advanced := cpu.trans (env.cpu tick actual).symm
     have advancedCells : SameCellsOn scope.protected s.mem advanced.mem := fun p h =>
       (cells p h).trans (env.cells tick actual trivial p h)
@@ -108,8 +108,16 @@ theorem LinkedExecution.scheduled {base : Word} {s out : Arm64.State} {obs : Lis
     have observations := observation_of_cpu_projections op s advanced advancedCPU afterCPU
     have safe := borrow_accesses_race_free _ _ _ access (env.accesses tick actual trivial)
     rw [observations] at safe
-    obtain ⟨result, later, regs, memory⟩ := ih (g.transport (allowed.permissions s)) (tick + 1) _ afterCPU afterMem
+    obtain ⟨result, later, regs, memory⟩ := ih (fun e he => owned e (List.mem_cons_of_mem _ he)) (tick + 1) _ afterCPU afterMem
     rw [observations]
     exact ⟨result, .step allowed nextRunning (by rwa [pc]) nextFetch globals safe later, regs, memory⟩
+
+theorem LinkedExecution.scheduled {base : Word} {s out : Arm64.State} {obs : List InstructionObservation}
+    (run : LinkedExecution base s obs out) {scope : BorrowScope} (env : BorrowEnvironment scope (fun _ => True))
+    (g : ScopedPermissions scope s.mem) (tick : Nat) (actual : Arm64.State)
+    (cpu : CPUProjection s = CPUProjection actual) (cells : SameCellsOn scope.protected s.mem actual.mem) :
+    ∃ actualOut, LinkedSchedule base env tick actual obs actualOut ∧
+      CPUProjection out = CPUProjection actualOut ∧ SameCellsOn scope.protected out.mem actualOut.mem :=
+  run.scheduled_with_accesses env (run.borrowed_accesses g) tick actual cpu cells
 
 end Crypto.Poly1305.ARM64

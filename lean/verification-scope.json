@@ -1349,6 +1349,11 @@
   },
   "poly1305_equal": {
     "proof_id": "equal",
+    "standard_sections": [
+      6,
+      8,
+      10
+    ],
     "baseline": "Crypto.Baseline.Stateless.Equal",
     "targets": {
       "linux-arm64": {
@@ -1434,23 +1439,103 @@
         "theorems": {
           "crypto_poly1305_mac": "Crypto.Poly1305.X86_64.poly1305_mac.equal"
         }
+      },
+      "linux-arm64-sha": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_poly1305_mac"
+        ],
+        "statement_modules": {
+          "crypto_poly1305_mac": "lean/Proofs/Poly1305/ARM64MacEqual.lean"
+        },
+        "theorems": {
+          "crypto_poly1305_mac": "Crypto.Poly1305.ARM64.poly1305_mac.equal"
+        }
+      },
+      "linux-x86_64-sha": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_poly1305_mac"
+        ],
+        "statement_modules": {
+          "crypto_poly1305_mac": "lean/Proofs/Poly1305/X86MacEqual.lean"
+        },
+        "theorems": {
+          "crypto_poly1305_mac": "Crypto.Poly1305.X86_64.poly1305_mac.equal"
+        }
+      },
+      "windows-arm64-sha": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_poly1305_mac"
+        ],
+        "statement_modules": {
+          "crypto_poly1305_mac": "lean/Proofs/Poly1305/ARM64MacEqual.lean"
+        },
+        "theorems": {
+          "crypto_poly1305_mac": "Crypto.Poly1305.ARM64.poly1305_mac.equal"
+        }
+      },
+      "windows-x86_64-sha": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_poly1305_mac"
+        ],
+        "statement_modules": {
+          "crypto_poly1305_mac": "lean/Proofs/Poly1305/X86MacEqual.lean"
+        },
+        "theorems": {
+          "crypto_poly1305_mac": "Crypto.Poly1305.X86_64.poly1305_mac.equal"
+        }
+      },
+      "macos-arm64-sha": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_poly1305_mac"
+        ],
+        "statement_modules": {
+          "crypto_poly1305_mac": "lean/Proofs/Poly1305/ARM64MacEqual.lean"
+        },
+        "theorems": {
+          "crypto_poly1305_mac": "Crypto.Poly1305.ARM64.poly1305_mac.equal"
+        }
+      },
+      "macos-x86_64-sha": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_poly1305_mac"
+        ],
+        "statement_modules": {
+          "crypto_poly1305_mac": "lean/Proofs/Poly1305/X86MacEqual.lean"
+        },
+        "theorems": {
+          "crypto_poly1305_mac": "Crypto.Poly1305.X86_64.poly1305_mac.equal"
+        }
       }
     },
     "reference": {
       "module": "lean/Reference/Poly1305.lean",
+      "ethlib_commit": "784bccaf1632af158cbe8fd7c056137cfd6c47b8",
+      "upstream_file": "EthLib/Cryptography/ChaCha20Poly1305.lean",
       "entries": [
         "EthLib.Cryptography.ChaCha20Poly1305.poly1305"
       ]
     },
     "image": "lean/Models/Poly1305Image.lean",
-    "artifact": "The three linked Poly1305 routines in the recorded ELF runners and ELF, COFF and Mach-O library archives.",
-    "artifact_check": "tests/runner/check_poly1305_linked_images.py",
-    "artifact_trust": "llvm-nm, ELF segment extraction, archive-member lookup, relocation application and byte comparison. Lean checks the decoder against the recorded instruction boundaries and bytes.",
-    "runtime_binding": "The loader maps the recorded code at the checked offsets with read-execute permissions and no writable physical aliases. The caller and scheduler establish the documented ABI, memory ownership and physical timing premises.",
+    "artifact": "Archive export, exact linked MAC and three local callee images, direct call targets and RV64 fetch suffixes in thirteen linked profiles.",
+    "artifact_check": "tests/runner/check_poly1305_mac_linked_images.py",
+    "artifact_trust": "Executable segment extraction, symbol extents, archive-member binding, relocations and exact byte and call-target comparison.",
+    "runtime_binding": "The loader supplies the recorded code and grants needed by each access. The caller and dynamic scheduler maintain the documented borrows, ABI and mapped board assumptions.",
     "expected_manifest_variable": "POLY1305_EXPECTED_MANIFEST_B64",
     "expected_manifest_sha256_variable": "POLY1305_EXPECTED_MANIFEST_SHA256",
     "trusted_default_branch_bootstrap": ".github/workflows/arm64-equal-pin.yml",
-    "checked_targets_evidence": "build/verification/checked-equal-poly1305.json"
+    "checked_targets_evidence": "build/verification/checked-equal-poly1305.json",
+    "expected_statement": "tests/runner/lean/ExpectedPoly1305Mac.lean",
+    "callee_receipts": [
+      "poly1305-init",
+      "poly1305-blocks",
+      "poly1305-emit"
+    ]
   },
   "poly1305_init_equal": {
     "proof_id": "equal",

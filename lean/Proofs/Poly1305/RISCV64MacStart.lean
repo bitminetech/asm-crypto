@@ -17,9 +17,13 @@ open EthLib.Cryptography.ChaCha20Poly1305 (Key)
 def macRoutines : List CallRoutine := [.authenticate, .initialize, .absorb, .emit]
 def linkedRegion (base : Word) (r : CallRoutine) : Region :=
   ⟨routineAddress base r, byteLength (routineInstructions r)⟩
+
+/-- Sail can fetch four bytes even at a compressed return. -/
+def macLinkedRegion (base : Word) (r : CallRoutine) : Region :=
+  ⟨routineAddress base r, byteLength (routineInstructions r) + 2⟩
 def macKeyRegion (s : CPU) : Region := ⟨s.reg 10#5, 32⟩
 def macMessageRegion (s : CPU) (m : ByteList) : Region := ⟨s.reg 11#5, m.size⟩
-def macHeaderRegion (s : CPU) : Region := ⟨s.reg 11#5, 24⟩
+def macHeaderRegion (s : CPU) : Region := ⟨s.reg 11#5 + 8#64, 16⟩
 def macPayloadRegion (s : CPU) (m : ByteList) : Region :=
   ⟨s.reg 11#5 + BitVec.ofNat 64 m.offset, m.bytes.size⟩
 def macTagRegion (s : CPU) : Region := ⟨s.reg 12#5, 16⟩
@@ -27,7 +31,7 @@ def macStackRegion (s : CPU) : Region := ⟨s.reg 2#5 - 240#64, 240⟩
 
 def macScope (base : Word) (s : CPU) (m : ByteList) : BorrowScope where
   shared p := (macKeyRegion s).Contains p ∨ (macHeaderRegion s).Contains p ∨
-    (macPayloadRegion s m).Contains p ∨ ∃ r ∈ macRoutines, (linkedRegion base r).Contains p
+    (macPayloadRegion s m).Contains p ∨ ∃ r ∈ macRoutines, (macLinkedRegion base r).Contains p
   exclusive p := (macStackRegion s).Contains p ∨ (macTagRegion s).Contains p
 
 structure MacInvocation (base : Word) where
@@ -35,7 +39,7 @@ structure MacInvocation (base : Word) where
   pc : cpu.pc = routineAddress base .authenticate
   code : ∀ r ∈ macRoutines, loaded (routineInstructions r) (routineAddress base r) cpu
   codeGrants : ∀ r ∈ macRoutines, CodeGrants (routineInstructions r) (routineAddress base r) cpu
-  codeExtent : ∀ r ∈ macRoutines, (linkedRegion base r).Valid
+  codeExtent : ∀ r ∈ macRoutines, (macLinkedRegion base r).Valid
   stackAlign : (cpu.reg 2#5).toNat % 16 = 0
   returnAlign : (cpu.reg 1#5).toNat % 2 = 0
   messageAlign : (cpu.reg 11#5).toNat % 8 = 0
@@ -46,23 +50,41 @@ structure MacInvocation (base : Word) where
   layout : message.WellFormed
   encoded : EncodedByteList cpu.mem (macMessageRegion cpu message).base message
   keyExtent : (macKeyRegion cpu).Valid
-  messageExtent : (macMessageRegion cpu message).Valid
+  messageCapacity : Nat
+  messageCapacityValid : (⟨cpu.reg 11#5, messageCapacity⟩ : Region).Valid
+  messageFits : message.size ≤ messageCapacity
   stackExtent : (macStackRegion cpu).Valid
   tagExtent : (macTagRegion cpu).Valid
   stackKey : (macStackRegion cpu).Disjoint (macKeyRegion cpu)
-  stackMessage : (macStackRegion cpu).Disjoint (macMessageRegion cpu message)
+  stackCapacity : (macStackRegion cpu).Disjoint ⟨cpu.reg 11#5, messageCapacity⟩
+  tagCapacity : (macTagRegion cpu).Disjoint ⟨cpu.reg 11#5, messageCapacity⟩
   stackTag : (macStackRegion cpu).Disjoint (macTagRegion cpu)
   tagKey : (macTagRegion cpu).Disjoint (macKeyRegion cpu)
-  tagMessage : (macTagRegion cpu).Disjoint (macMessageRegion cpu message)
-  stackCode : ∀ r ∈ macRoutines, (macStackRegion cpu).Disjoint (linkedRegion base r)
-  tagCode : ∀ r ∈ macRoutines, (macTagRegion cpu).Disjoint (linkedRegion base r)
+  stackCode : ∀ r ∈ macRoutines, (macStackRegion cpu).Disjoint (macLinkedRegion base r)
+  tagCode : ∀ r ∈ macRoutines, (macTagRegion cpu).Disjoint (macLinkedRegion base r)
   keyRead : ∀ p, (macKeyRegion cpu).Contains p → cpu.mem.canRead p 1 = true
   headerRead : ∀ p, (macHeaderRegion cpu).Contains p → cpu.mem.canRead p 1 = true
   payloadRead : ∀ p, (macPayloadRegion cpu message).Contains p → cpu.mem.canRead p 1 = true
   tagWrite : ∀ p, (macTagRegion cpu).Contains p → cpu.mem.canWrite p 1 = true
   stackRead : ∀ p, (macStackRegion cpu).Contains p → cpu.mem.canRead p 1 = true
   stackWrite : ∀ p, (macStackRegion cpu).Contains p → cpu.mem.canWrite p 1 = true
-  permissionScope : ScopedPermissions (macScope base cpu message) cpu.mem
+
+theorem MacInvocation.messageExtent {base : Word} (call : MacInvocation base) :
+    (macMessageRegion call.cpu call.message).Valid :=
+  Nat.le_trans (Nat.add_le_add_left call.messageFits _) call.messageCapacityValid
+
+private theorem MacInvocation.withinCapacity {base : Word} (call : MacInvocation base) (p : Word)
+    (used : (macMessageRegion call.cpu call.message).Contains p) :
+    (⟨call.cpu.reg 11#5, call.messageCapacity⟩ : Region).Contains p :=
+  ⟨used.1, Nat.lt_of_lt_of_le used.2 (Nat.add_le_add_left call.messageFits _)⟩
+
+theorem MacInvocation.stackMessage {base : Word} (call : MacInvocation base) :
+    (macStackRegion call.cpu).Disjoint (macMessageRegion call.cpu call.message) :=
+  fun p h => call.stackCapacity p ⟨h.1, call.withinCapacity p h.2⟩
+
+theorem MacInvocation.tagMessage {base : Word} (call : MacInvocation base) :
+    (macTagRegion call.cpu).Disjoint (macMessageRegion call.cpu call.message) :=
+  fun p h => call.tagCapacity p ⟨h.1, call.withinCapacity p h.2⟩
 
 def macWorkspace (s : CPU) : Word := reservedStack s 96
 def macFrame (s : CPU) : Arm64.Memory := writeWords s.mem (savedBase s) (fun i => s.reg (frameSlot i).register) 13
@@ -96,13 +118,20 @@ theorem MacInvocation.stack_canRead {base : Word} (call : MacInvocation base) (i
     call.cpu.mem.canRead ((macStackRegion call.cpu).base + BitVec.ofNat 64 i) w = true :=
   caller_region_read _ _ call.stackExtent call.stackRead i w fits
 
-theorem MacInvocation.header_canRead {base : Word} (call : MacInvocation base) (i : Nat) (fits : i + 8 ≤ 24) :
+theorem MacInvocation.header_canRead {base : Word} (call : MacInvocation base) (i : Nat) (low : 8 ≤ i) (fits : i + 8 ≤ 24) :
     call.cpu.mem.canRead (call.cpu.reg 11#5 + BitVec.ofNat 64 i) 8 = true := by
   have extent := call.messageExtent
   change (call.cpu.reg 11#5).toNat + call.message.size ≤ 2 ^ 64 at extent
   obtain ⟨_, _, _, limit⟩ := call.layout
-  exact caller_region_read _ _ (by change (call.cpu.reg 11#5).toNat + 24 ≤ 2 ^ 64; omega)
-    call.headerRead i 8 fits
+  have valid : (macHeaderRegion call.cpu).Valid := by
+    change (call.cpu.reg 11#5 + 8#64).toNat + 16 ≤ 2 ^ 64
+    rw [BitVec.toNat_add, BitVec.toNat_ofNat]
+    have reduced := Nat.mod_le ((call.cpu.reg 11#5).toNat + 8) (2 ^ 64)
+    omega
+  have grant := caller_region_read _ _ valid call.headerRead (i - 8) 8 (by change i - 8 + 8 ≤ 16; omega)
+  change call.cpu.mem.canRead (call.cpu.reg 11#5 + 8#64 + BitVec.ofNat 64 (i - 8)) 8 = true at grant
+  rw [BitVec.add_assoc, ← show BitVec.ofNat 64 8 = 8#64 from rfl, ← BitVec.ofNat_add, show 8 + (i - 8) = i by omega] at grant
+  exact grant
 
 theorem mac_workspace_aligned {base : Word} (call : MacInvocation base) :
     (macWorkspace call.cpu).toNat % 8 = 0 := by
@@ -230,15 +259,15 @@ theorem mac_start {base : Word} (call : MacInvocation base) :
   have hdr : DataGrants macHeader entered := by
     apply data_grants_of_events
     rw [mac_header_data, keeps 11#5 (by decide)]
-    have read (i : Nat) (hi : i + 8 ≤ 24) (aligned : (BitVec.ofNat 64 i).toNat % 8 = 0) :
+    have read (i : Nat) (low : 8 ≤ i) (hi : i + 8 ≤ 24) (aligned : (BitVec.ofNat 64 i).toNat % 8 = 0) :
         (Access.read (s.reg 11#5 + BitVec.ofNat 64 i) .double).permitted entered.mem = true := by
       simp only [Access.permitted, Width.bytes, beq_iff_eq, Bool.and_eq_true]
-      exact ⟨aligned_add _ _ call.messageAlign aligned, start.read_grant _ _ (call.header_canRead i hi)⟩
+      exact ⟨aligned_add _ _ call.messageAlign aligned, start.read_grant _ _ (call.header_canRead i low hi)⟩
     intro a ha
     simp only [List.mem_cons, List.not_mem_nil, or_false] at ha
     rcases ha with rfl | rfl
-    · exact read 8 (by decide) (by decide)
-    · exact read 16 (by decide) (by decide)
+    · exact read 8 (by decide) (by decide) (by decide)
+    · exact read 16 (by decide) (by decide) (by decide)
   have next : entered.pc = routineAddress base .authenticate + 28#64 := pc.trans (congrArg (· + 28#64) call.pc)
   obtain ⟨rear, full, header⟩ := start.fragment member mac_fragments_checked.1 next loaded code hdr
   obtain ⟨mem, moved, stack, src, size, tag, state, key⟩ := mac_header_effect entered
