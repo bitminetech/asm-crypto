@@ -8,8 +8,8 @@ from tempfile import TemporaryDirectory
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import check_bls_g2_affine_linked_images as affine
-import check_bls_fp_to_bytes_linked_images as encode
-import check_bls_fp2_sign_bit_linked_images as sign
+import check_bls_fp_to_bytes_standard_images as encode
+import check_bls_fp2_sign_bit_standard_images as sign
 from check_arm64_artifacts import require
 from check_bls_fp_inverse_linked_images import BINDER, ROOT, calls, chunks, region, relink
 from check_bls_fp_sub_linked_images import MEMBER, elf_executable_bytes, relocs_at
@@ -24,6 +24,7 @@ CHILDREN = (
     (encode, "ToBytes", encode.SIZES, encode.LEAF),
     (sign, "SignBit", sign.SIZES, sign.LEAF),
 )
+PROFILES = affine.PROFILES
 CALL_ORDER = (affine.ENTRY, encode.LEAF, encode.LEAF, sign.LEAF)
 
 
@@ -63,10 +64,9 @@ def inspect(path, platform, isa, child_reports, nm, objdump):
     edges = calls(instructions, entry, isa)
     require([destination for _, destination in edges] == [destinations[name] for name in CALL_ORDER],
             f"{path}: unexpected G2 compression call targets")
-    if isa == "riscv64":
-        elf_executable_bytes(path, entry + len(raw), 2)
+    suffix = elf_executable_bytes(path, entry + len(raw), 2) if isa == "riscv64" else b""
     return instructions, [offset for offset, _ in edges], [
-        destinations[name] - entry for _, _, _, name in CHILDREN]
+        destinations[name] - entry for _, _, _, name in CHILDREN], suffix
 
 
 def check_relocations(path, platform, isa, instructions, sites, nm, objdump):
@@ -95,8 +95,8 @@ def check_relocations(path, platform, isa, instructions, sites, nm, objdump):
 
 def image_source(models):
     source = ["namespace Crypto.BlsG2Compress"]
-    for isa, prefix in (("arm64", "arm64"), ("x86_64", "x86"), ("riscv64", "riscv")):
-        instructions, sites, deltas = models[isa]
+    for profile, prefix in PROFILES.items():
+        instructions, sites, deltas, _ = models[profile]
         source.extend(("", f"def {prefix}CallOffsets : List Nat := {sites}"))
         for (_, child, _, _), delta in zip(CHILDREN, deltas):
             source.append(f"def {prefix}{child}Delta : Int := {delta}")
@@ -104,7 +104,9 @@ def image_source(models):
                        ",\n".join("  #[" + ", ".join(f"0x{byte:02x}" for byte in row) + "]"
                                   for row in instructions),
                        "]"))
-    return "\n".join(source + ["", "end Crypto.BlsG2Compress", ""])
+    suffix = ", ".join(f"0x{byte:02x}" for byte in models["riscv64"][3])
+    return "\n".join(source + ["", f"def riscvReturnFetchSuffix : Array UInt8 := #[{suffix}]",
+                               "", "end Crypto.BlsG2Compress", ""])
 
 
 def check(build, nm, root, *, objdump="llvm-objdump", lld="ld.lld",
@@ -113,39 +115,54 @@ def check(build, nm, root, *, objdump="llvm-objdump", lld="ld.lld",
                                  lld_link=lld_link, ld64=ld64) for child, _, _, _ in CHILDREN}
     results, models = {}, {}
     with TemporaryDirectory(prefix="bls-g2-compress-linked-") as scratch:
-        for isa in SIZES:
-            platforms = ("linux",) if isa == "riscv64" else ("linux", "macos", "windows")
-            for platform in platforms:
-                target = f"{platform}-{isa}"
-                folder = build / target
-                obj = folder / MEMBER
-                archive = folder / "libasm-crypto.a"
-                member, library = obj.read_bytes(), archive.read_bytes()
-                export = ("_" if platform == "macos" else "") + ENTRY
-                require(BINDER.archive_object(library, MEMBER) == member, f"{target}: archive member differs")
-                index = BINDER.archive_binding(platform, library, member, export.encode(), MEMBER)
-                probe = Path(scratch) / target
-                relink(isa, platform, archive, probe, export, lld, lld_link, ld64)
-                children = {child: report[target] for child, report in reports.items()}
-                wrapper = inspect(probe, platform, isa, children, nm, objdump)
-                require(models.setdefault(isa, wrapper) == wrapper, f"{target}: different linked G2 compression code")
-                instructions, sites, deltas = wrapper
-                check_relocations(obj, platform, isa, instructions, sites, nm, objdump)
-                receipt = {
-                    "archive_member_entry": index,
-                    "archive_sha256": BINDER.sha256(library),
-                    "object_sha256": BINDER.sha256(member),
-                    "code_sha256": BINDER.sha256(b"".join(instructions)),
-                    "call_sites": sites,
-                    "callee_deltas": deltas,
-                    "callee_code_sha256": {name: children[child]["code_sha256"] for child, _, _, name in CHILDREN},
-                }
-                if platform != "macos":
-                    runner = folder / ("runner.exe" if platform == "windows" else "runner")
-                    require(inspect(runner, platform, isa, children, nm, objdump) == wrapper,
-                            f"{target}: runner differs from the checked code")
-                    receipt["runner_sha256"] = BINDER.sha256(runner.read_bytes())
-                results[target] = receipt
+        require(all(set(report) == set(reports[affine]) for report in reports.values()),
+                "G2 compression child profile sets differ")
+        for target in reports[affine]:
+            baseline = target.removesuffix("-sha")
+            platform, isa = baseline.split("-", 1)
+            accelerated = target != baseline
+            profile = "x86_64-sha" if accelerated and isa == "x86_64" else isa
+            folder = build / baseline
+            member_name = "bls12381x.o" if profile == "x86_64-sha" else MEMBER
+            obj = folder / member_name
+            archive = folder / ("libasm-crypto-sha.a" if accelerated else "libasm-crypto.a")
+            member, library = obj.read_bytes(), archive.read_bytes()
+            export = ("_" if platform == "macos" else "") + ENTRY
+            index = BINDER.archive_binding(platform, library, member, export.encode(), member_name)
+            probe = Path(scratch) / target
+            relink(isa, platform, archive, probe, export, lld, lld_link, ld64)
+            children = {child: report[target] for child, report in reports.items()}
+            for child, _, _, name in CHILDREN:
+                evidence = children[child]
+                require(evidence["archive_sha256"] == BINDER.sha256(library)
+                        and evidence["object_sha256"] == BINDER.sha256(member),
+                        f"{target}: {name} certifies a different archive member")
+            wrapper = inspect(probe, platform, isa, children, nm, objdump)
+            require(models.setdefault(profile, wrapper) == wrapper,
+                    f"{target}: different linked G2 compression code")
+            instructions, sites, deltas, suffix = wrapper
+            check_relocations(obj, platform, isa, instructions, sites, nm, objdump)
+            receipt = {
+                "archive_member_entry": index,
+                "archive_sha256": BINDER.sha256(library),
+                "object_sha256": BINDER.sha256(member),
+                "relink_sha256": BINDER.sha256(probe.read_bytes()),
+                "code_sha256": BINDER.sha256(b"".join(instructions)),
+                "call_sites": sites,
+                "callee_deltas": deltas,
+                "return_fetch_suffix": suffix.hex(),
+                **{name: children[child] for child, _, _, name in CHILDREN},
+            }
+            if platform != "macos":
+                runner = folder / (("runner-sha" if accelerated else "runner") +
+                                   (".exe" if platform == "windows" else ""))
+                require(inspect(runner, platform, isa, children, nm, objdump) == wrapper,
+                        f"{target}: runner differs from the checked code")
+                require(all(evidence["runner_sha256"] == BINDER.sha256(runner.read_bytes())
+                            for evidence in children.values()),
+                        f"{target}: child receipts bind different runners")
+                receipt["runner_sha256"] = BINDER.sha256(runner.read_bytes())
+            results[target] = receipt
     source = image_source(models)
     if generate is None:
         require((root / MODEL).read_text() == source, "G2 compression model differs from the linked targets")
