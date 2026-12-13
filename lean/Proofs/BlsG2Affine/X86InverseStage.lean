@@ -19,8 +19,9 @@ structure ChildResult {base : Val} (c : Invocation base) (s t : Cpu) (site : Sit
   context : Context c.cpu t
   step : Step (read (layout c.cpu)) site s.mem t.mem
   outside : ∀ p, ¬(layout c.cpu).child.Contains p →
-    ¬(site.output.area (layout c.cpu)).Contains p → (byteView t.mem).cells p = (byteView s.mem).cells p
-  returns : t.rip = s.mem.readSize .q (s.regs.get .rsp)
+    ¬(site.output.area (layout c.cpu)).Contains p →
+    ¬(site.destination.area (layout c.cpu)).Contains p → (byteView t.mem).cells p = (byteView s.mem).cells p
+  returns : t.rip = s.mem.readSize .q (s.regs.get .rsp) + BitVec.ofNat 64 (afterBytes site)
   stack : t.regs.get .rsp = s.regs.get .rsp + 8#64
   kept : ∀ i : Fin 6, t.regs.get (savedReg i) = s.regs.get (savedReg i)
   live : t.ms = none
@@ -121,7 +122,8 @@ private theorem inverse_result {base : Val} (c : Invocation base) {s t : Cpu} {o
       Crypto.BlsFp6Inverse.invert_agrees _ canonical
     rw [values, ← inversion, values] at numeric
     exact numeric
-  refine ⟨wrap, after, ⟨val, val, ?_⟩, outside, result.returns, result.stack, result.saved, result.live⟩
+  refine ⟨wrap, after, ⟨val, val, ?_⟩, (fun p nc no _ => outside p nc no),
+    (by simpa only [show afterBytes inverseSite = 0 by rfl, (show BitVec.ofNat 64 0 = 0#64 from rfl), BitVec.add_zero] using result.returns), result.stack, result.saved, result.live⟩
   intro op apart _
   exact preserved_read (valid_layout c) apart.symm outside
 

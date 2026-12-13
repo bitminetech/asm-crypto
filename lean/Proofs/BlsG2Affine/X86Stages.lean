@@ -58,7 +58,7 @@ structure StagesResult {base : Val} (c : Invocation base) (first last : Cpu)
     (sites : List (Site × Nat)) (events : List Event) : Prop where
   path : Path c.cpu c.authority first events last
   flow : Flow (read (layout c.cpu)) (sites.map Prod.fst) first.mem last.mem
-  cursor : Cursor c last 113
+  cursor : Cursor c last 179
   outside : ∀ p, ¬(layout c.cpu).child.Contains p → ¬((layout c.cpu).region .temporary).Contains p →
     ¬(outputArea c.cpu).Contains p → (byteView last.mem).cells p = (byteView first.mem).cells p
 
@@ -71,10 +71,10 @@ private theorem call_extents : stages.all (fun datum => decide (datum.2 + 5 ≤ 
 private theorem after_child {base : Val} {c : Invocation base} {s t : Cpu} {site : Site}
     {off : Nat} {events : List Event}
     (entry : Entered c.cpu s site off) (child : ChildResult c s t site events) :
-    Cursor c t (off + 5) := by
+    Cursor c t (off + 5 + afterBytes site) := by
   have stack : t.regs.get .rsp = (layout c.cpu).workBase := by
     rw [child.stack, entry.sp, BitVec.sub_add_cancel]
-  exact ⟨child.returns.trans entry.continuation, child.live,
+  exact ⟨by rw [child.returns, entry.continuation]; simp only [resume, BitVec.ofNat_add, BitVec.add_assoc], child.live,
     ⟨(child.kept 1).trans entry.input, (child.kept 0).trans entry.output, stack⟩, child.context⟩
 
 private theorem child_outside {base : Val} (c : Invocation base) {s t : Cpu} {site : Site}
@@ -82,13 +82,14 @@ private theorem child_outside {base : Val} (c : Invocation base) {s t : Cpu} {si
     (writable : site.output.buffer ≠ .input)
     (p : Val) (noChild : ¬(layout c.cpu).child.Contains p) (noWork : ¬((layout c.cpu).region .temporary).Contains p)
     (noOut : ¬(outputArea c.cpu).Contains p) : (byteView t.mem).cells p = (byteView s.mem).cells p := by
-  apply child.outside p noChild
-  intro hit
-  have owns := Operand.inside (valid_layout c) hit
-  cases order : site.output.buffer
-  · exact writable order
-  · exact noWork (order ▸ owns)
-  · exact noOut (by simpa only [outputArea, order] using owns)
+  have away (op : Operand) (notInput : op.buffer ≠ .input) : ¬(op.area (layout c.cpu)).Contains p := by
+    intro hit
+    have owns := Operand.inside (valid_layout c) hit
+    cases order : op.buffer
+    · exact notInput order
+    · exact noWork (order ▸ owns)
+    · exact noOut (by simpa only [outputArea, order] using owns)
+  exact child.outside p noChild (away _ writable) (away _ (site.destination_noninput writable))
 
 private theorem after_dispatch {base : Val} {c : Invocation base} {s : Cpu} {site : Site} {off : Nat}
     {events : List Event} (old : Context c.cpu s) (front : Dispatch c s site off events) :
@@ -112,7 +113,7 @@ theorem stages_pair (bound : Operation → Nat) (exactChild : ChildPair bound)
   have samePC := c.pc.trans d.pc.symm
   induction sites generalizing start s t written with
   | nil =>
-    have stop : start = 113 := beq_iff_eq.mp checked
+    have stop : start = 179 := beq_iff_eq.mp checked
     subst start
     exact ⟨s, t, [], Nat.zero_le _, ⟨.nil _, .nil _, left, fun _ _ _ _ => rfl⟩,
       ⟨.nil _, .nil _, right, fun _ _ _ _ => rfl⟩⟩
@@ -149,14 +150,15 @@ theorem stages_pair (bound : Operation → Nat) (exactChild : ChildPair bound)
         (front : Dispatch parent first site offset events)
         (step : ChildResult parent (entered parent.cpu first site offset) after site nested) :
         Step (read (layout parent.cpu)) site first.mem after.mem := by
-      refine ⟨?_, fun a apart => (step.step.keeps a apart).trans (callFrame parent front a)⟩
       have address : (fun a => read (layout parent.cpu) (entered parent.cpu first site offset).mem a) =
           fun a => read (layout parent.cpu) first.mem a := funext (callFrame parent front)
-      exact step.step.value.trans (congrArg (fun inputs => site.operation.evaluate inputs) address)
+      have evaluated := congrArg (fun inputs => site.operation.evaluate inputs) address
+      exact ⟨step.step.value.trans evaluated, step.step.scratch.trans evaluated,
+        fun a apart scratch => (step.step.keeps a apart scratch).trans (callFrame parent front a)⟩
     have writable := supported_writable legal.1
     have flowL := flow c enterL stepL
     have flowR := flow d enterR stepR
-    obtain ⟨x, y, suffix, sizeTail, restL, restR⟩ := ih (offset + 5) (site.output :: written)
+    obtain ⟨x, y, suffix, sizeTail, restL, restR⟩ := ih (offset + 5 + afterBytes site) (site.output :: written)
       (after_child enterL.child stepL) (after_child enterR.child stepR) (canL.next flowL writable) (canR.next flowR writable)
       (fun datum hit => included datum (List.mem_cons_of_mem _ hit)) afterCheck.2 init.2 legal.2
     have build (call : Invocation base) {first mid : Cpu} {enterEvents : List Event}

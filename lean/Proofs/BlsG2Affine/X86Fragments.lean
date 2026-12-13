@@ -11,6 +11,8 @@ open Crypto.HMACSHA256.X86_64 (returnCode)
 
 def argumentBytes (site : Site) : Nat := ((arguments site).map Instr.len).sum
 
+def afterBytes (site : Site) : Nat := ((afterCall site).map Instr.len).sum
+
 def stages := calls.zip x86CallOffsets
 
 def checkStages (start : Nat) : List (Site × Nat) → Bool
@@ -19,7 +21,7 @@ def checkStages (start : Nat) : List (Site × Nat) → Bool
     (start + argumentBytes site == offset) &&
       checkFragment x86Instructions start (arguments site) &&
       (decide (decodeAt Crypto.P256.ModAdd.X86_64.decodeChunk x86Instructions offset = some (call site offset))) &&
-      checkStages (offset + 5 + ((afterCall site).map Instr.len).sum) tail
+      checkStages (offset + 5 + afterBytes site) tail
 
 set_option maxRecDepth 18000 in
 theorem fragments :

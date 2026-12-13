@@ -18,12 +18,20 @@ theorem observed {s t : Cpu} {base : Val} {a : Authority} {ops : List Instr} {ev
     (shapes : ops.all wrapperShape = true) : events = observations ops s := by
   induction run with
   | nil => rfl
-  | @step s out i code events data _ _ _ seen _ more ih =>
+  | @step s out i code events data _ _ form seen _ more ih =>
     simp only [List.all_cons, Bool.and_eq_true] at shapes
     have same : Crypto.AES128CTR.X86_64.ctrAccesses s i = Crypto.BlsFpNeg.X86_64.localAccesses s i := by
+      have scalar : Crypto.X86_64.ScalarLeaf i := by
+        cases form with
+        | scalar proof => exact proof
+        | negate same => simp [same, wrapperShape] at shapes
+      rw [Crypto.AES128CTR.X86_64.ctr_scalar_accesses scalar]
       rcases i with ⟨op, width⟩
-      cases op <;> simp [wrapperShape] at shapes
-      all_goals rfl
+      obtain ⟨known, same⟩ := scalar
+      change op = known.op at same
+      subst op
+      cases known <;> try rfl
+      case count => simp only [Crypto.X86_64.ScalarForm.op]; split <;> rfl
     simp only [observations, same, seen, Option.getD_some, ih shapes.2]
 
 private theorem move_events (s : Cpu) (live : s.ms = none) :

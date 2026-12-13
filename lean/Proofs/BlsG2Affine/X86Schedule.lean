@@ -39,7 +39,7 @@ theorem Path.rights {start curr out : Cpu} {a : Authority} {events : List Event}
   | multiply _ head _ ih | square _ head _ ih =>
     intro e h
     rcases List.mem_append.mp h with h | h
-    · exact head.rights rights e h
+    · exact head.borrowed_accesses rights e h
     · exact ih e h
 
   | inverse head _ ih =>
@@ -62,7 +62,7 @@ theorem Path.platform {start curr out : Cpu} {a : Authority} {events : List Even
   | call _ _ _ _ _ _ _ _ ih => exact ih
   | localSegment head _ ih => exact ih.trans (local_platform head)
   | multiply _ head _ ih | square _ head _ ih =>
-    exact ih.trans head.platform
+    exact ih.trans head.keeps_platform
 
   | inverse head _ ih => exact ih.trans head.keeps_platform
 
@@ -85,12 +85,12 @@ inductive ScheduledPath (start : Cpu) (a : Authority) {scope : BorrowScope} (env
       ScheduledPath start a env tick curr (callEvent site off curr :: events) out
   | multiply {tick : Nat} {child curr mid out : Cpu} {head rest : List Event}
       (located : child.rip = (anchor start x86MultiplyDelta).rip)
-      (front : BlsFp2Mul.X86_64.ScheduledPath child a env tick curr head mid)
+      (front : LinkedSchedule (BlsFp2MulStandard.X86_64.family accelerated child.rip) a env tick curr head mid)
       (tail : ScheduledPath start a env (tick + head.length) mid rest out) :
       ScheduledPath start a env tick curr (head ++ rest) out
   | square {tick : Nat} {child curr mid out : Cpu} {head rest : List Event}
       (located : child.rip = (anchor start x86SquareDelta).rip)
-      (front : Crypto.BlsFp2Square.X86_64.ScheduledPath child a env tick curr head mid)
+      (front : LinkedSchedule (BlsFp2SquareStandard.X86_64.family accelerated child.rip) a env tick curr head mid)
       (tail : ScheduledPath start a env (tick + head.length) mid rest out) :
       ScheduledPath start a env tick curr (head ++ rest) out
   | inverse {tick : Nat} {curr mid out : Cpu} {head rest : List Event}
@@ -111,26 +111,21 @@ theorem Path.scheduled {start s t : Cpu} {a : Authority} {events : List Event} (
     obtain ⟨final, after, borrowed⟩ := ih (tick + head.length) mem keeps
     exact ⟨final, .localSegment scheduled after, borrowed⟩
   | @multiply child curr mid out head rest pc front _ ih =>
-    have borrowedChild : BlsFp2Mul.X86_64.ImageBorrow child scope := by
-      constructor
-      intro image i inside
-      have addr : image.address child = (Image.multiply image).address start := by
-        cases image <;> simp only [BlsFp2Mul.X86_64.Image.address, Image.address, pc]
-      rw [addr]
-      exact held.code (Image.multiply image) i inside
-    obtain ⟨mem, scheduled, keeps⟩ := front.scheduled env rights borrowedChild tick m same
+    have code (image : BlsFp2MulStandard.X86_64.ImageId) (i : Nat)
+        (fits : i < byteLength (BlsFp2MulStandard.X86_64.imageBytes accelerated image)) :
+        scope.protected (BlsFp2MulStandard.X86_64.imageAddress accelerated child.rip image + BitVec.ofNat 64 i) := by
+      rw [pc]
+      exact held.code (Image.multiply image) i fits
+    obtain ⟨mem, scheduled, keeps⟩ := front.scheduled env rights code tick m same
     obtain ⟨final, after, borrowed⟩ := ih (tick + head.length) mem keeps
     exact ⟨final, .multiply pc scheduled after, borrowed⟩
   | @square child curr mid out head rest pc front _ ih =>
-    have borrowedChild : Crypto.BlsFp2Square.X86_64.ImageBorrow child scope := by
-      constructor
-      intro image i inside
-      have addr : image.address child = (Image.square image).address start := by
-        cases image <;> simp only [Crypto.BlsFp2Square.X86_64.Image.address, Image.address, pc,
-          Crypto.BlsFp2Square.X86_64.x86Callee]
-      rw [addr]
-      exact held.code (Image.square image) i inside
-    obtain ⟨mem, scheduled, keeps⟩ := front.scheduled env rights borrowedChild tick m same
+    have code (image : BlsFp2SquareStandard.X86_64.ImageId) (i : Nat)
+        (fits : i < byteLength (BlsFp2SquareStandard.X86_64.imageBytes accelerated image)) :
+        scope.protected (BlsFp2SquareStandard.X86_64.imageAddress accelerated child.rip image + BitVec.ofNat 64 i) := by
+      rw [pc]
+      exact held.code (Image.square image) i fits
+    obtain ⟨mem, scheduled, keeps⟩ := front.scheduled env rights code tick m same
     obtain ⟨final, after, borrowed⟩ := ih (tick + head.length) mem keeps
     exact ⟨final, .square pc scheduled after, borrowed⟩
   | @inverse curr mid out head rest front _ ih =>

@@ -203,7 +203,7 @@ theorem paired {base : Val} (c d : Invocation base) (same : Public c.cpu d.cpu) 
     stages 23 [] left right valuesL valuesR (fun _ h => h) fragments.2.1 init confirmed_plan
   obtain ⟨tailL, lastL, endL, serialL⟩ := stage_exit c firstL capL middleL
   obtain ⟨tailR, lastR, endR, serialR⟩ := stage_exit d firstR capR middleR
-  have endPc := middleL.cursor.pc.trans ((congrArg (· + 113#64) samePC).trans middleR.cursor.pc.symm)
+  have endPc := middleL.cursor.pc.trans ((congrArg (· + 179#64) samePC).trans middleR.cursor.pc.symm)
   have endStack := middleL.cursor.pointers.work.trans
     ((congrArg Layout.workBase same.layout).trans middleR.cursor.pointers.work.symm)
   have endsMatch := endL.trans ((leave_public endPc endStack middleL.cursor.live middleR.cursor.live).trans endR.symm)

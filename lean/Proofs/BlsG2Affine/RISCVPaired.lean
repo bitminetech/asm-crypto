@@ -174,7 +174,7 @@ theorem paired {base : Addr} (c d : Invocation base) (same : Public c.cpu d.cpu)
   obtain ⟨s, t, events, bound, bodyL, bodyR⟩ := stages_pair childBound child_pair c d same.layout
     stages 32 [] left.1 right.1 left.2 right.2 (fun _ h => h) fragments.2.1 init confirmed_plan
   have endsMatch := leave_public
-    (bodyL.cursor.pc.trans ((congrArg (· + 84#64) (c.pc.trans d.pc.symm)).trans bodyR.cursor.pc.symm))
+    (bodyL.cursor.pc.trans ((congrArg (· + 132#64) (c.pc.trans d.pc.symm)).trans bodyR.cursor.pc.symm))
     (bodyL.cursor.pointers.work.trans ((congrArg Layout.workBase same.layout).trans bodyR.cursor.pointers.work.symm))
   have startL : Native c c.cpu (observations enter c.cpu) (prologueState c.cpu) :=
     .segment (i := .wrapper) (.initial c) (by intro _ h; cases h) (enter_path c)

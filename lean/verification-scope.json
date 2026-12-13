@@ -10984,6 +10984,180 @@
     "expected_manifest_sha256_variable": "BLS_FP6_NEG_EXPECTED_MANIFEST_SHA256",
     "checked_targets_evidence": "build/verification/checked-equal-bls-fp6-neg.json"
   },
+  "bls_g2_affine_equal": {
+    "proof_id": "equal",
+    "targets": {
+      "linux-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_bls_g2_affine"
+        ],
+        "statement_modules": {
+          "crypto_bls_g2_affine": "lean/Proofs/BlsG2Affine/ARMAmbient.lean"
+        },
+        "theorems": {
+          "crypto_bls_g2_affine": "Crypto.BlsG2Affine.ARM64.Ambient.bls_g2_affine.equal"
+        }
+      },
+      "linux-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_bls_g2_affine"
+        ],
+        "statement_modules": {
+          "crypto_bls_g2_affine": "lean/Proofs/BlsG2Affine/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_bls_g2_affine": "Crypto.BlsG2Affine.X86_64.Baseline.bls_g2_affine.equal"
+        }
+      },
+      "linux-riscv64": {
+        "abi": "RV64GC LP64D",
+        "compressed_return_fetch_suffix_hex": "0000",
+        "entries": [
+          "crypto_bls_g2_affine"
+        ],
+        "statement_modules": {
+          "crypto_bls_g2_affine": "lean/Proofs/BlsG2Affine/RISCVAmbient.lean"
+        },
+        "theorems": {
+          "crypto_bls_g2_affine": "Crypto.BlsG2Affine.RISCV64.Ambient.bls_g2_affine.equal"
+        }
+      },
+      "windows-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_bls_g2_affine"
+        ],
+        "statement_modules": {
+          "crypto_bls_g2_affine": "lean/Proofs/BlsG2Affine/ARMAmbient.lean"
+        },
+        "theorems": {
+          "crypto_bls_g2_affine": "Crypto.BlsG2Affine.ARM64.Ambient.bls_g2_affine.equal"
+        }
+      },
+      "windows-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_bls_g2_affine"
+        ],
+        "statement_modules": {
+          "crypto_bls_g2_affine": "lean/Proofs/BlsG2Affine/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_bls_g2_affine": "Crypto.BlsG2Affine.X86_64.Baseline.bls_g2_affine.equal"
+        }
+      },
+      "macos-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_bls_g2_affine"
+        ],
+        "statement_modules": {
+          "crypto_bls_g2_affine": "lean/Proofs/BlsG2Affine/ARMAmbient.lean"
+        },
+        "theorems": {
+          "crypto_bls_g2_affine": "Crypto.BlsG2Affine.ARM64.Ambient.bls_g2_affine.equal"
+        }
+      },
+      "macos-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_bls_g2_affine"
+        ],
+        "statement_modules": {
+          "crypto_bls_g2_affine": "lean/Proofs/BlsG2Affine/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_bls_g2_affine": "Crypto.BlsG2Affine.X86_64.Baseline.bls_g2_affine.equal"
+        }
+      },
+      "linux-arm64-sha": {
+        "abi": "AAPCS64 accelerated",
+        "entries": [
+          "crypto_bls_g2_affine"
+        ],
+        "statement_modules": {
+          "crypto_bls_g2_affine": "lean/Proofs/BlsG2Affine/ARMAmbient.lean"
+        },
+        "theorems": {
+          "crypto_bls_g2_affine": "Crypto.BlsG2Affine.ARM64.Ambient.bls_g2_affine.equal"
+        }
+      },
+      "linux-x86_64-sha": {
+        "abi": "System V AMD64 accelerated",
+        "entries": [
+          "crypto_bls_g2_affine"
+        ],
+        "statement_modules": {
+          "crypto_bls_g2_affine": "lean/Proofs/BlsG2Affine/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_bls_g2_affine": "Crypto.BlsG2Affine.X86_64.Accelerated.bls_g2_affine.equal"
+        }
+      },
+      "windows-arm64-sha": {
+        "abi": "AAPCS64 accelerated",
+        "entries": [
+          "crypto_bls_g2_affine"
+        ],
+        "statement_modules": {
+          "crypto_bls_g2_affine": "lean/Proofs/BlsG2Affine/ARMAmbient.lean"
+        },
+        "theorems": {
+          "crypto_bls_g2_affine": "Crypto.BlsG2Affine.ARM64.Ambient.bls_g2_affine.equal"
+        }
+      },
+      "windows-x86_64-sha": {
+        "abi": "System V AMD64 accelerated",
+        "entries": [
+          "crypto_bls_g2_affine"
+        ],
+        "statement_modules": {
+          "crypto_bls_g2_affine": "lean/Proofs/BlsG2Affine/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_bls_g2_affine": "Crypto.BlsG2Affine.X86_64.Accelerated.bls_g2_affine.equal"
+        }
+      },
+      "macos-arm64-sha": {
+        "abi": "AAPCS64 accelerated",
+        "entries": [
+          "crypto_bls_g2_affine"
+        ],
+        "statement_modules": {
+          "crypto_bls_g2_affine": "lean/Proofs/BlsG2Affine/ARMAmbient.lean"
+        },
+        "theorems": {
+          "crypto_bls_g2_affine": "Crypto.BlsG2Affine.ARM64.Ambient.bls_g2_affine.equal"
+        }
+      },
+      "macos-x86_64-sha": {
+        "abi": "System V AMD64 accelerated",
+        "entries": [
+          "crypto_bls_g2_affine"
+        ],
+        "statement_modules": {
+          "crypto_bls_g2_affine": "lean/Proofs/BlsG2Affine/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_bls_g2_affine": "Crypto.BlsG2Affine.X86_64.Accelerated.bls_g2_affine.equal"
+        }
+      }
+    },
+    "expected_statement": "tests/runner/lean/ExpectedBlsG2AffineStandard.lean",
+    "reference": {
+      "upstream_entry": "EthLib.Cryptography.Bls.G2.toAffine",
+      "upstream_file": "EthLib/Cryptography/Bls/G1.lean",
+      "ethlib_commit": "784bccaf1632af158cbe8fd7c056137cfd6c47b8",
+      "adapter": "lean/Reference/BlsG2Affine.lean"
+    },
+    "artifact_check": "tests/runner/check_bls_g2_affine_linked_images.py",
+    "runtime_binding": "The loader maps the registered wrapper, transitive direct field callees and constants at exact relative addresses. RV64 maps executable fetch windows with the trailing two-byte 0000 span in the pinned scalar Sail board. Native callers supply scoped borrows over the documented regions without restricting ambient authority.",
+    "expected_manifest_variable": "BLS_G1_AFFINE_EXPECTED_MANIFEST_B64",
+    "expected_manifest_sha256_variable": "BLS_G1_AFFINE_EXPECTED_MANIFEST_SHA256",
+    "checked_targets_evidence": "build/verification/checked-equal-bls-g2-affine.json"
+  },
   "bls_g1_affine_equal": {
     "proof_id": "equal",
     "targets": {

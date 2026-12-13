@@ -75,7 +75,7 @@ private theorem dispatch_keeps (site : Site) (off : Nat) (s : CPU) :
   intro instruction hit
   rcases site with ⟨i, op⟩
   cases op <;>
-    simp only [codes, arguments, Site.arguments, List.zip_cons_cons, List.zip_nil_right,
+    simp only [codes, arguments, Site.nativeArguments, List.zip_cons_cons, List.zip_nil_right,
       List.map_cons, List.map_nil, List.cons_append, List.nil_append, List.mem_cons, List.not_mem_nil,
       or_false] at hit
   all_goals
@@ -106,7 +106,7 @@ structure StagesResult {base : Addr} (c : Invocation base) (first last : CPU)
     (sites : List (Site × Nat)) (events : List (List Access)) : Prop where
   path : Native c first events last
   flow : Flow (read (layout c.cpu)) (sites.map Prod.fst) first.mem last.mem
-  cursor : Cursor c last 84
+  cursor : Cursor c last 132
   keeps : Kept first last
   outside : ∀ p, ¬(layout c.cpu).child.Contains p → ¬((layout c.cpu).region .temporary).Contains p →
     ¬(outputArea c.cpu).Contains p → last.mem.cells p = first.mem.cells p
@@ -118,8 +118,8 @@ theorem confirmed_plan :
 private theorem after_child {base : Addr} {c : Invocation base} {s t : CPU} {site : Site}
     {off : Nat} {events : List (List Access)}
     (entry : Entered c.cpu s site off) (child : ChildResult c s t site events) :
-    Cursor c t (off + 4) :=
-  ⟨child.returns.trans entry.link,
+    Cursor c t (off + 4 + afterBytes site) :=
+  ⟨by simp only [child.returns, entry.link, BitVec.ofNat_add, BitVec.add_assoc],
     ⟨(child.kept 18 (by decide)).trans entry.pointers.input,
       (child.kept 9 (by decide)).trans entry.pointers.output,
       child.stack.trans entry.pointers.work⟩, child.context⟩
@@ -129,13 +129,14 @@ private theorem child_outside {base : Addr} (c : Invocation base) {s t : CPU} {s
     (writable : site.output.buffer ≠ .input)
     (p : Addr) (noChild : ¬(layout c.cpu).child.Contains p) (noWork : ¬((layout c.cpu).region .temporary).Contains p)
     (noOutput : ¬(outputArea c.cpu).Contains p) : t.mem.cells p = s.mem.cells p := by
-  apply child.outside p noChild
-  intro hit
-  have owns := Operand.inside (valid_layout c) hit
-  cases order : site.output.buffer
-  · exact writable order
-  · exact noWork (order ▸ owns)
-  · exact noOutput (by simpa only [outputArea, order] using owns)
+  have away (op : Operand) (notInput : op.buffer ≠ .input) : ¬(op.area (layout c.cpu)).Contains p := by
+    intro hit
+    have owns := Operand.inside (valid_layout c) hit
+    cases order : op.buffer
+    · exact notInput order
+    · exact noWork (order ▸ owns)
+    · exact noOutput (by simpa only [outputArea, order] using owns)
+  exact child.outside p noChild (away _ writable) (away _ (site.destination_noninput writable))
 
 set_option maxRecDepth 16000 in
 set_option maxHeartbeats 7500000 in
@@ -154,7 +155,7 @@ theorem stages_pair (bound : Operation → Nat) (exactChild : ChildPair bound)
   have samePC := c.pc.trans d.pc.symm
   induction sites generalizing start s t written with
   | nil =>
-    have stop : start = 84 := beq_iff_eq.mp checked
+    have stop : start = 132 := beq_iff_eq.mp checked
     subst start
     exact ⟨s, t, [], Nat.zero_le _, ⟨.nil _, .nil _, left, fun _ _ => rfl, fun _ _ _ _ => rfl⟩,
       ⟨.nil _, .nil _, right, fun _ _ => rfl, fun _ _ _ _ => rfl⟩⟩
@@ -179,7 +180,7 @@ theorem stages_pair (bound : Operation → Nat) (exactChild : ChildPair bound)
     have writable := supported_writable legal.1.1
     have flowL : Step (read (layout c.cpu)) site s.mem u.mem := enterL.memory ▸ stepL.step
     have flowR : Step (read (layout d.cpu)) site t.mem v.mem := enterR.memory ▸ stepR.step
-    obtain ⟨x, y, suffix, sizeTail, restL, restR⟩ := ih (offset + 4) (site.output :: written)
+    obtain ⟨x, y, suffix, sizeTail, restL, restR⟩ := ih (offset + 4 + afterBytes site) (site.output :: written)
       (after_child enterL.args stepL) (after_child enterR.args stepR) (canL.next flowL writable) (canR.next flowR writable)
       (fun datum hit => included datum (List.mem_cons_of_mem _ hit)) afterCheck.2 init.2 legal.2
     have build (call : Invocation base) {first mid : CPU} {events : List (List Access)}

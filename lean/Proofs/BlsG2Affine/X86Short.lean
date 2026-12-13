@@ -23,9 +23,9 @@ structure ShortResult {base : Val} (c : Invocation base) (s t : Cpu) (site : Sit
   live : t.ms = none
 
 theorem ShortResult.direct {base : Val} {c : Invocation base} {s t : Cpu} {site : Site} {trace : List Event}
-    (child : ShortResult c s t site trace) (dst : site.destination = site.output) : ChildResult c s t site trace := by
-  refine ⟨child.path, child.context, ⟨dst ▸ child.value, child.value, ?_⟩, dst ▸ child.outside,
-    child.returns, child.stack, child.kept, child.live⟩
+    (child : ShortResult c s t site trace) (dst : site.destination = site.output) (span : afterBytes site = 0) : ChildResult c s t site trace := by
+  refine ⟨child.path, child.context, ⟨dst ▸ child.value, child.value, ?_⟩, (fun p nc no _ => child.outside p nc (dst ▸ no)),
+    (by simpa only [span, (show BitVec.ofNat 64 0 = 0#64 from rfl), BitVec.add_zero] using child.returns), child.stack, child.kept, child.live⟩
   intro op _ apart
   exact preserved_read (valid_layout c) apart.symm child.outside
 

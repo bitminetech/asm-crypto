@@ -62,15 +62,15 @@ def inverse_invocation {base : Addr} (c : Invocation base) {s : CPU} {off : Nat}
   have spEnd := frame_base_end (c.cpu.reg 2) 400 (by have := c.stackAvailable; change 1648 ≤ _ at this; omega)
   have nestedRAM : RAMWindow (layout c.cpu).child.base 1248 := c.stackRAM.prefix (by decide)
   have exp : ReadSame s.mem c.cpu.mem (Crypto.BlsFp2Inverse.RISCV64.exponentArea (inverseBase c.cpu)) :=
-    fun p h => ctx.constant p (.inl h)
+    fun p h => ctx.constant p (.inl (.inl h))
   have pool : ReadSame s.mem c.cpu.mem (Crypto.BlsFp2Inverse.RISCV64.poolArea (inverseBase c.cpu)) :=
-    fun p h => ctx.constant p (.inr (.inr (.inl h)))
+    fun p h => ctx.constant p (.inl (.inr (.inr (.inl h))))
   have one : ReadSame s.mem c.cpu.mem (Crypto.BlsFp2Inverse.RISCV64.oneArea (inverseBase c.cpu)) :=
-    fun p h => ctx.constant p (.inr (.inl h))
+    fun p h => ctx.constant p (.inl (.inr (.inl h)))
   have add : ReadSame s.mem c.cpu.mem (Crypto.BlsFp2Inverse.RISCV64.addArea (inverseBase c.cpu)) :=
-    fun p h => ctx.constant p (.inr (.inr (.inr (.inl h))))
+    fun p h => ctx.constant p (.inl (.inr (.inr (.inr (.inl h)))))
   have neg : ReadSame s.mem c.cpu.mem (Crypto.BlsFp2Inverse.RISCV64.negArea (inverseBase c.cpu)) :=
-    fun p h => ctx.constant p (.inr (.inr (.inr (.inr h))))
+    fun p h => ctx.constant p (.inl (.inr (.inr (.inr (.inr h)))))
   refine {
     cpu := s
     pc := entry.pc
@@ -101,7 +101,7 @@ def inverse_invocation {base : Addr} (c : Invocation base) {s : CPU} {off : Nat}
     writeOutput := fun p held => ctx.canWrite p (c.writeStack p (outputInside p (outputEq ▸ held)))
     readStack := fun p held => ctx.canRead p (c.readStack p (child_inside c p (stack ▸ held)))
     writeStack := fun p held => ctx.canWrite p (c.writeStack p (child_inside c p (stack ▸ held)))
-    readConstants := fun p held => ctx.canRead p (c.readConstants p held)
+    readConstants := fun p held => ctx.canRead p (c.readConstants p (.inl held))
     exponentMatch := (congrArg Crypto.BlsFpNeg.Words.value
       (exp.limbs c.exponent.extent (by change 48 ≤ 48; decide))).trans c.exponentMatch
     oneMatch := (congrArg Crypto.BlsFpNeg.Words.value
@@ -113,7 +113,7 @@ def inverse_invocation {base : Addr} (c : Invocation base) {s : CPU} {off : Nat}
     inputReduced := ?_
     ambient := c.ambient
     ambientIncludes := ?_
-    ambientConstantReadOnly := c.ambientConstantReadOnly
+    ambientConstantReadOnly := fun p held => c.ambientConstantReadOnly p (.inl held)
     permissions := c.permissions.preserved ctx.permissions }
   · change (s.reg 1#5).toNat % 2 = 0
     rw [entry.link]
@@ -135,7 +135,7 @@ def inverse_invocation {base : Addr} (c : Invocation base) {s : CPU} {off : Nat}
   · intro p outputOrStack shared
     rcases shared with ⟨im, present⟩ | heldConst | inSrc
     · exact c.separated p (exclusive p outputOrStack) (parentCode p im present)
-    · exact c.separated p (exclusive p outputOrStack) (.inr (.inl heldConst))
+    · exact c.separated p (exclusive p outputOrStack) (.inr (.inl (.inl heldConst)))
     · rw [inputEq] at inSrc
       rcases outputOrStack with inDst | onStack
       · rw [outputEq] at inDst
@@ -149,7 +149,7 @@ def inverse_invocation {base : Addr} (c : Invocation base) {s : CPU} {off : Nat}
     rcases held with shared | written
     · rcases shared with ⟨im, code⟩ | const | input
       · exact .inl (parentCode p im code)
-      · exact .inl (.inr (.inl const))
+      · exact .inl (.inr (.inl (.inl const)))
       · exact .inl (.inr (.inr (inputInside p (inputEq ▸ input))))
     · exact .inr (exclusive p written)
 

@@ -38,7 +38,7 @@ theorem copy_latch_checked (i : Fin 2) :
     Crypto.X86_64.FieldReplay.decodeAt decoder x86Instructions (copyHead i + 17) = some copyBranch := by
   fin_cases i <;> decide +kernel
 
-private theorem add_imm (s : Cpu) (reg : GPR) (live : s.ms = none) :
+theorem add_imm (s : Cpu) (reg : GPR) (live : s.ms = none) :
     step ⟨.bin .add .q (.reg reg) (.imm 8), 4⟩ s =
       ((s.setFlags (Flags.add .q (s.regs.get reg) 8#64 s.flags)).setReg .q reg
         (s.regs.get reg + 8#64)).setRip (s.rip + 4#64) := by

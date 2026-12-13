@@ -130,7 +130,7 @@ def multiply_resources {base : Val} (c : Invocation base) {s : Cpu} (ctx : Conte
     calleeCanonical := ?_
     modulusValue := ?_
     inverseValue := ?_ }
-  
+
   · intro site
     change canonical (s.rip + BitVec.ofNat 64 (site.x86Offset + 5)) = true
     have canon := ((c.codeRights (.multiply .wrapper)).code (site.x86Offset + 5)
@@ -167,7 +167,7 @@ theorem multiply_execution {base : Val} (c : Invocation base) {s : Cpu} (ctx : C
     (entry : Entered c.cpu s ⟨output, .multiply a b⟩ off)
     (member : (⟨output, .multiply a b⟩, off) ∈ stages)
     (dstAllowed : (⟨output, .multiply a b⟩ : Site).destination.buffer ≠ .input)
-    
+
     (readA : a.buffer ≠ .output)
     (apartA : (⟨output, .multiply a b⟩ : Site).destination ≠ a)
     (canonA : reduced (read (layout c.cpu) s.mem a))

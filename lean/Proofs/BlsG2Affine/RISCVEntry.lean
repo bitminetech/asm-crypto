@@ -155,7 +155,7 @@ theorem leave_grants {base : Addr} (c : Invocation base) {s : CPU}
     (by omega) (by change 1248 + off + 8 ≤ 1648; omega)
 
 theorem leave_path {base : Addr} (c : Invocation base) {s : CPU} (ctx : Context c s)
-    (pc : s.pc = c.cpu.pc + 84#64) (sp : s.reg 2 = (layout c.cpu).workBase) :
+    (pc : s.pc = c.cpu.pc + 132#64) (sp : s.reg 2 = (layout c.cpu).workBase) :
     Replay riscvInstructions c.cpu.pc s (observations leave s) (runDecoded leave s) :=
   fragment_replay fragments.2.2 pc (ctx.mapped.code .wrapper)
     (ctx.mapped.grants .wrapper) (leave_grants c ctx sp)

@@ -1,5 +1,7 @@
 import Proofs.BlsG2Affine.RISCVLinked
 import Proofs.BlsG2Affine.Canonical
+import Proofs.BlsFp2MulStandard.RISCVInvocation
+import Proofs.BlsFp2SquareStandard.RISCVInvocation
 
 namespace Crypto.BlsG2Affine.RISCV64
 
@@ -14,7 +16,16 @@ open Crypto.HMACSHA256 (regionSlice regionSlice_valid regionSlice_inside regionS
 open Crypto.HMACSHA256.RISCV64 (ScopedPermissions)
 open Crypto.P256.ModAdd.RISCV64.Linked (Replay)
 
-def constants (s : CPU) : Addr → Prop := Crypto.BlsFp2Inverse.RISCV64.constants (inverseBase s)
+def inverseConstants (s : CPU) : Addr → Prop := Crypto.BlsFp2Inverse.RISCV64.constants (inverseBase s)
+
+def multiplyPool (s : CPU) (op : Crypto.BlsFp2MulStandard.Operation) : Region :=
+  Crypto.BlsFp2MulStandard.RISCV64.constants (anchor s riscvMultiplyDelta) op
+
+def squarePool (s : CPU) (op : Crypto.BlsFp2SquareStandard.Operation) : Region :=
+  Crypto.BlsFp2SquareStandard.RISCV64.constants (anchor s riscvSquareDelta) op
+
+def constants (s : CPU) (p : Addr) : Prop :=
+  inverseConstants s p ∨ (∃ op, (multiplyPool s op).Contains p) ∨ (∃ op, (squarePool s op).Contains p)
 
 def scope (s : CPU) : BorrowScope where
   shared p := (∃ image : Image, (image.region s).Contains p) ∨ constants s p ∨ (inputArea s).Contains p
@@ -47,6 +58,14 @@ structure Invocation (base : Addr) where
   readStack : ∀ p, (frame cpu).Contains p → cpu.mem.canRead p 1 = true
   writeStack : ∀ p, (frame cpu).Contains p → cpu.mem.canWrite p 1 = true
   readConstants : ∀ p, constants cpu p → cpu.mem.canRead p 1 = true
+  multiplyPoolWindow : ∀ op, Window (multiplyPool cpu op)
+  multiplyModulus : ∀ op, readLimbs cpu.mem (multiplyPool cpu op).base = modulusWords
+  multiplyInverse : cpu.mem.read64 ((multiplyPool cpu .multiply).base + 48#64) =
+    BitVec.ofNat 64 Crypto.BlsFpMul.negInverse
+  squarePoolWindow : ∀ op, Window (squarePool cpu op)
+  squareModulus : ∀ op, readLimbs cpu.mem (squarePool cpu op).base = modulusWords
+  squareInverse : cpu.mem.read64 ((squarePool cpu .multiply).base + 48#64) =
+    BitVec.ofNat 64 Crypto.BlsFpMul.negInverse
   exponentMatch : (readLimbs cpu.mem (Crypto.BlsFp2Inverse.RISCV64.exponentArea (inverseBase cpu)).base).value =
     EthLib.Cryptography.Bls.Fp.modulus - 2
   oneMatch : (readLimbs cpu.mem (Crypto.BlsFp2Inverse.RISCV64.oneArea (inverseBase cpu)).base).value =

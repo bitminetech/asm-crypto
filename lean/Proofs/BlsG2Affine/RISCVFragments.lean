@@ -8,6 +8,8 @@ open Crypto.P256.ModAdd.RISCV64.Linked (checkFragment)
 
 def argumentBytes (site : Site) := ((arguments site).map Op.width).sum
 
+def afterBytes (site : Site) : Nat := ((afterCall site).map Op.width).sum
+
 def stages := calls.zip riscvCallOffsets
 
 def checkStages (start : Nat) : List (Site × Nat) → Bool
@@ -15,7 +17,7 @@ def checkStages (start : Nat) : List (Site × Nat) → Bool
   | (site, offset) :: tail =>
     (start + argumentBytes site == offset) &&
       checkFragment riscvInstructions start (arguments site ++ [call site offset]) &&
-      checkStages (offset + 4 + ((afterCall site).map Op.width).sum) tail
+      checkStages (offset + 4 + afterBytes site) tail
 
 set_option maxRecDepth 18000 in
 theorem fragments :

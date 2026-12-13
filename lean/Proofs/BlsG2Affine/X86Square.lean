@@ -44,7 +44,7 @@ def square_resources {base : Val} (c : Invocation base) {s : Cpu} (ctx : Context
   have inputAddr : Crypto.BlsFp2SquareStandard.X86_64.inputRegion s = a.area l := by
     simp only [Crypto.BlsFp2SquareStandard.X86_64.inputRegion, entry.arg0 a rfl]
     rfl
-  
+
   have stack : Crypto.BlsFp2SquareStandard.X86_64.stackRegion s = childFrame c.cpu 312 := child_frame_at entry (by decide)
   have link : Crypto.BlsFp2SquareStandard.X86_64.linkRegion s = regionSlice (frame c.cpu) 1160 8 := link_slice entry
   have childStack (p : Val) (held : (Crypto.BlsFp2SquareStandard.X86_64.stackRegion s).Contains p) :
@@ -79,7 +79,7 @@ def square_resources {base : Val} (c : Invocation base) {s : Cpu} (ctx : Context
       (BlsFpNeg.ARM64.readWords (byteView s.mem) (a.address l + 48#64)).value < _
     rw [← limbs_view, ← limbs_view]
     exact canonA
-  
+
   refine {
     cpu := s
     authority := c.authority
@@ -89,7 +89,7 @@ def square_resources {base : Val} (c : Invocation base) {s : Cpu} (ctx : Context
     executeCode := fun image => (code image).symm ▸ (c.codeRights (.square image)).code
     codeValid := fun image => (extent image).symm ▸ c.codeValid (.square image)
     inputValid := inputAddr.symm ▸ a.valid (valid_layout c)
-    
+
     outputValid := dst.symm ▸ dest.valid (valid_layout c)
     stackValid := stack.symm ▸ child_frame_valid c (by decide)
     linkValid := link.symm ▸ regionSlice_valid _ _ _ (frame_valid c) (by change 1160 + 8 ≤ 1512; decide)
@@ -97,7 +97,7 @@ def square_resources {base : Val} (c : Invocation base) {s : Cpu} (ctx : Context
     stackCode := fun im p both => c.separated p (.inr (underStack p both.1)) (.inl ⟨.square im, extent im ▸ both.2⟩)
     outputCode := fun im p both => c.separated p (underDest p both.1) (.inl ⟨.square im, extent im ▸ both.2⟩)
     stackInput := fun p both => a.outsideChild (valid_layout c) (inputAddr ▸ both.2) (childStack p both.1)
-    
+
     stackOutput := fun p both => dest.outsideChild (valid_layout c) (dst ▸ both.2) (childStack p both.1)
     stackLink := stack.symm ▸ child_frame_separate c entry (by decide)
     stackPool := fun op p both => c.separated p (.inr (underStack p both.1)) (.inr (.inl (allowsPool op p both.2)))
@@ -106,16 +106,16 @@ def square_resources {base : Val} (c : Invocation base) {s : Cpu} (ctx : Context
     aliases := dst.symm ▸ inputAddr.symm ▸ Operand.disjoint (valid_layout c) apartA
     reloadHigh := ?_
     readInput := inputAddr.symm ▸ read_operand c a readA
-    
+
     readStack := fun p held => c.readStack p (underStack p held)
     writeStack := fun p held => c.writeStack p (underStack p held)
     readPool := fun op p held => c.readConstants p (allowsPool op p held)
     readLink := fun p held => c.readStack p (underLink p held)
     writeOutput := dst.symm ▸ write_operand c dest dstAllowed
     inputCanonical := inputCan
-    
+
     inputAligned := inputAddr.symm ▸ operand_aligned c a
-    
+
     outputAligned := dst.symm ▸ operand_aligned c dest
     stackAligned := nested_stack_aligned c entry
     returnCanonical := continuation_canonical c entry member
@@ -186,7 +186,7 @@ theorem square_execution {base : Val} (c : Invocation base) {s : Cpu} (ctx : Con
   have stack : Crypto.BlsFp2SquareStandard.X86_64.stackRegion s = childFrame c.cpu 312 := child_frame_at entry (by decide)
   have dst := entry.arg1 dest rfl
   have xa := entry.arg0 a rfl
-  
+
   have unchanged (p : Val) (awayChild : ¬(layout c.cpu).child.Contains p)
       (awayDest : ¬(dest.area (layout c.cpu)).Contains p) :
       (byteView out.mem).cells p = (byteView s.mem).cells p := by
@@ -203,12 +203,12 @@ theorem square_execution {base : Val} (c : Invocation base) {s : Cpu} (ctx : Con
     (fun sub => offScope (output_exclusive c dest dstAllowed p sub)))
   refine ⟨events, ⟨outer, after, ?_, unchanged, result.returns, result.stack, result.saved, result.live⟩, observed⟩
   let operandA := BlsFp2Mul.coeffs (byteView s.mem) (a.address (layout c.cpu))
-  
+
   have canonicalA : operandA.canonical := by
     change reduced operandA.values
     rw [read_coefficients]
     exact canonA
-  
+
   have arithmetic := result.value
   change (BlsFp2Mul.coeffs (byteView out.mem) (s.regs.get .rsi)).values =
     Crypto.BlsFp2SquareStandard.ethlibReference
