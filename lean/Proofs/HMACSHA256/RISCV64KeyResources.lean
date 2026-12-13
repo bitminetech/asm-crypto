@@ -37,7 +37,7 @@ set_option maxHeartbeats 4400000 in
 /-- The same caller grants establish the short-copy and long-hash cases.
 The result is the EthLib K0 block and all bytes outside the output and
 the full stack footprint are preserved. -/
-theorem key_execution_from_caller (base : Addr) (s : CPU) (input : ByteList) (extent : Nat)
+theorem key_execution_from_caller_at (base : Addr) (s : CPU) (input : ByteList) (extent : Nat)
     (pc : s.pc = routineAddress base key)
     (layout : input.WellFormed) (accessible : input.size ≤ extent)
     (sizeBound : input.size < 2 ^ 64) (lengthBound : input.bytes.size < 2 ^ 61)
@@ -53,7 +53,7 @@ theorem key_execution_from_caller (base : Addr) (s : CPU) (input : ByteList) (ex
       (∀ i : Fin 64, out.mem.read8 (s.reg 11#5 + BitVec.ofNat 64 i.val) =
         (hmacKey input)[i.val].toBitVec) ∧
       (∀ p, ¬ (keyWorkspace s).Contains p → ¬ (keyBlockRegion s).Contains p →
-        out.mem.cells p = s.mem.cells p) ∧ KeyTrace base s input events := by
+        out.mem.cells p = s.mem.cells p) ∧ KeyTraceAt base s input extent events ∧ PreservesPointers s out := by
   let work := keyWorkspace s
   let frame := regionSlice work 480 112
   let alloc := keyInputRegion s extent
@@ -109,12 +109,12 @@ theorem key_execution_from_caller (base : Addr) (s : CPU) (input : ByteList) (ex
     rw [getElem!_pos (EthLib.Base.packBytes (hmacKey input)) i.val inside]
     rfl
   by_cases short : input.bytes.size ≤ 64
-  · obtain ⟨out, events, run, bound, link, sp, status, saved, value, frame, trace⟩ := short_key_return_fetched
+  · obtain ⟨out, events, run, bound, link, sp, status, saved, value, frame, trace, pointers⟩ := short_key_return_fetched
       base s input extent pc short layout accessible returnAligned (by have := grants.available; omega)
       encoded grants.inputValid grants.inputAligned readInput grants.blockValid grants.blockInput
       blockOffFrame inputOffFrame loaded codeAligned exec frame8 readStack writeStack grants.blockAligned writeBlock
     exact ⟨out, events, run, by rw [keyStepBound, if_pos short, bound], link, sp, status, saved, blockValue value,
-      fun p offStack offBlock => frame p offBlock (fun hit => offStack (frameInside p hit)), trace⟩
+      fun p offStack offBlock => frame p offBlock (fun hit => offStack (frameInside p hit)), trace, pointers⟩
   have hashSP : hashState.reg 2#5 = s.reg 2#5 - 112#64 := by
     change (s.put 2#5 _).reg 2#5 = _
     rw [reg_put]
@@ -176,12 +176,12 @@ theorem key_execution_from_caller (base : Addr) (s : CPU) (input : ByteList) (ex
       change _ = (⟨hashState.reg 2#5 - 480#64, 480⟩ : Region)
       rw [hashSP]
     exact fun p h => grants.stackBlock p ⟨insideShaStack p (same ▸ h.1), h.2⟩
-  obtain ⟨out, events, run, bound, link, sp, status, saved, value, frame, trace⟩ := long_key_return_fetched
+  obtain ⟨out, events, run, bound, link, sp, status, saved, value, frame, trace, pointers⟩ := long_key_return_fetched
     base s input extent pc (by omega) layout accessible sizeBound lengthBound returnAligned
     grants.available encoded sha resources grants.blockValid grants.blockInput grants.blockImage keyOffHash
     blockOffFrame inputOffFrame (fun p h => grants.stackImage p ⟨frameInside p h.1, h.2⟩)
     loaded codeAligned exec frame8 readStack writeStack grants.blockAligned writeBlock countRead
   exact ⟨out, events, run, by simpa only [keyStepBound, if_neg short] using bound,
-    link, sp, status, saved, blockValue value, frame, trace⟩
+    link, sp, status, saved, blockValue value, frame, trace, pointers⟩
 
 end Crypto.HMACSHA256.RISCV64

@@ -81,10 +81,10 @@ def keyPrefixEvents (base : Addr) (s : CPU) : List (List Access) :=
 def keyExitEvents (base : Addr) (s : CPU) : List (List Access) :=
   epilogueEvents .key (routineAddress base key + 0x8a#64) (s.reg 2#5 - 112#64)
 
-def KeyTrace (base : Addr) (s : CPU) (input : ByteList) (events : List (List Access)) : Prop :=
+def KeyTraceAt (base : Addr) (s : CPU) (input : ByteList) (extent : Nat) (events : List (List Access)) : Prop :=
   let text := routineAddress base key
   if 64 < input.bytes.size then
-    ∃ (called : CPU) (extent : Nat), CallerEntry (shaAddress base) called input extent ∧
+    ∃ (called : CPU), CallerEntry (shaAddress base) called input extent ∧
       called.reg 2#5 = s.reg 2#5 - 112#64 ∧ called.reg 10#5 = s.reg 10#5 ∧
       called.reg 11#5 = s.reg 11#5 ∧ called.reg 1#5 = text + 0x8a#64 ∧
       events = keyPrefixEvents base s ++ keyTestEvents (text + 0x40#64) (s.reg 10#5) ++
@@ -95,27 +95,32 @@ def KeyTrace (base : Addr) (s : CPU) (input : ByteList) (events : List (List Acc
       copyPayloadEvents (text + 0x54#64) (s.reg 10#5 + BitVec.ofNat 64 input.offset)
         (s.reg 11#5) input.bytes.size ++ [[.fetch (text + 0x7e#64) 2], [.fetch (text + 0x80#64) 2]] ++ keyExitEvents base s
 
+def KeyTrace (base : Addr) (s : CPU) (input : ByteList) (events : List (List Access)) : Prop :=
+  ∃ extent, KeyTraceAt base s input extent events
+
 theorem key_same_trace {base : Addr} {s t : CPU} {a b : ByteList} {xs ys : List (List Access)}
     (left : KeyTrace base s a xs) (right : KeyTrace base t b ys)
     (pc : s.pc = t.pc) (sp : s.reg 2#5 = t.reg 2#5) (input : s.reg 10#5 = t.reg 10#5)
     (output : s.reg 11#5 = t.reg 11#5) (offset : a.offset = b.offset) (count : a.bytes.size = b.bytes.size) :
     xs = ys := by
+  obtain ⟨leftExtent, left⟩ := left
+  obtain ⟨rightExtent, right⟩ := right
   have front : keyPrefixEvents base s = keyPrefixEvents base t := by unfold keyPrefixEvents; rw [pc, sp, output]
   have exit : keyExitEvents base s = keyExitEvents base t := by unfold keyExitEvents; rw [sp]
   by_cases long : 64 < a.bytes.size
   · have other : 64 < b.bytes.size := count ▸ long
-    simp only [KeyTrace, if_pos long] at left
-    simp only [KeyTrace, if_pos other] at right
-    obtain ⟨callA, n, specA, stackA, inA, outA, linkA, traceA⟩ := left
-    obtain ⟨callB, m, specB, stackB, inB, outB, linkB, traceB⟩ := right
+    simp only [KeyTraceAt, if_pos long] at left
+    simp only [KeyTraceAt, if_pos other] at right
+    obtain ⟨callA, specA, stackA, inA, outA, linkA, traceA⟩ := left
+    obtain ⟨callB, specB, stackB, inB, outB, linkB, traceB⟩ := right
     have call := sha_same_public_data specA specB
       (public_sha_registers (specA.pc.trans specB.pc.symm) (linkA.trans linkB.symm)
         (stackA.trans (congrArg (· - 112#64) sp) |>.trans stackB.symm)
         (inA.trans input |>.trans inB.symm) (outA.trans output |>.trans outB.symm)) offset count
     rw [traceA, traceB, front, exit, same_sha_instruction_events specA specB call, input]
   · have other : ¬64 < b.bytes.size := count ▸ long
-    simp only [KeyTrace, if_neg long] at left
-    simp only [KeyTrace, if_neg other] at right
+    simp only [KeyTraceAt, if_neg long] at left
+    simp only [KeyTraceAt, if_neg other] at right
     rw [left, right, front, exit, input, output, offset, count]
 
 end Crypto.HMACSHA256.RISCV64

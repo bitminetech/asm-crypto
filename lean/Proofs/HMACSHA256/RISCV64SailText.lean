@@ -76,6 +76,31 @@ def LinkedOtherDecoders (base : Addr) (config : Machine) : Prop :=
     r.fetch (decodeAt r) Op.width (routineAddress base r) s.pc s.mem.read8 = some op →
     LocalDecodeCertificate base config r s op
 
+theorem localSailStep_of_linked_fetch {base : Addr} {config : Machine} {scope : BorrowScope}
+    {current : CPU} {r : Routine} {op : Op}
+    (static : LocalDecodeCertificate base config r current op)
+    (executable : current.mem.canExec (routineAddress base r) (r.image.size + 2) = true)
+    (ordinary : RAMWindow (routineAddress base r) (r.image.size + 2))
+    (fetched : r.fetch (decodeAt r) Op.width (routineAddress base r) current.pc current.mem.read8 = some op)
+    (enabled : (op.accesses current).all (Access.permitted current.mem) = true)
+    (memory : ∀ p, scope.protected p → 0x80000000 ≤ p.toNat ∧ p.toNat < 0x100000000)
+    (owned : ∀ a ∈ op.accesses current, CallAccess scope (memoryEvent a)) :
+    LocalSailStep base config r current op := by
+  obtain ⟨_, _, width, minWidth, _, _, _⟩ := static.decode config (fun _ _ => rfl)
+  have fetchedWindow := padded_hmac_fetch_placement r base current op fetched
+    (width.symm ▸ minWidth) enabled ordinary executable
+  have exactWindow : ExactFetchPlacement current.mem current.pc := by
+    obtain ⟨even, inRAM, executable⟩ := fetchedWindow
+    have footprint : fetchFootprint current.mem current.pc ≤ 4 := by
+      unfold fetchFootprint
+      split <;> decide
+    refine ⟨even, inRAM.prefix footprint, ?_⟩
+    apply (allPerm_true_iff current.mem (·.x) current.pc _).mpr
+    intro j hj
+    exact (allPerm_true_iff current.mem (·.x) current.pc 4).mp executable j
+      (Nat.lt_of_lt_of_le hj footprint)
+  exact LocalSailStep.of_owned memory owned enabled exactWindow static
+
 private theorem placedLocalStep {base : Addr} {config : Machine} {scope : BorrowScope}
     {current : CPU} {r : Routine} {op : Op} (board : ScalarBoard config)
     (text : LinkedSailText base current) (placement : LinkedSailPlacement base)
@@ -89,20 +114,8 @@ private theorem placedLocalStep {base : Addr} {config : Machine} {scope : Borrow
     by_cases localBody : HMACBody r
     · exact LocalDecodeCertificate.hmac_body localBody board fetched
     · exact other routine localBody fetched
-  obtain ⟨_, _, width, minWidth, _, _, _⟩ := localStatic.decode config (fun _ _ => rfl)
-  have fetchedWindow := padded_hmac_fetch_placement r base current op fetched
-    (width.symm ▸ minWidth) enabled (placement.localImages r routine) (text.localExec r routine)
-  have exactWindow : ExactFetchPlacement current.mem current.pc := by
-    obtain ⟨even, inRAM, executable⟩ := fetchedWindow
-    have footprint : fetchFootprint current.mem current.pc ≤ 4 := by
-      unfold fetchFootprint
-      split <;> decide
-    refine ⟨even, inRAM.prefix footprint, ?_⟩
-    apply (allPerm_true_iff current.mem (·.x) current.pc _).mpr
-    intro j hj
-    exact (allPerm_true_iff current.mem (·.x) current.pc 4).mp executable j
-      (Nat.lt_of_lt_of_le hj footprint)
-  exact LocalSailStep.of_owned memory owned enabled exactWindow localStatic
+  exact localSailStep_of_linked_fetch localStatic (text.localExec r routine) (placement.localImages r routine)
+    fetched enabled memory owned
 
 private theorem checked_has_fetch {address : Addr} {current after : CPU}
     {events : List Access} {returned : Bool}
@@ -115,10 +128,11 @@ private theorem checked_has_fetch {address : Addr} {current after : CPU}
     contradiction
   | some i => exact ⟨i, rfl⟩
 
-private theorem placedSHAStep {base : Addr} {config : Machine} {scope : BorrowScope}
+theorem shaSailStep_of_linked_fetch {base : Addr} {config : Machine} {scope : BorrowScope}
     {current after : CPU} {events : List Access} {returned : Bool}
-    (board : ScalarBoard config) (text : LinkedSailText base current)
-    (placement : LinkedSailPlacement base)
+    (board : ScalarBoard config) (loaded : ImageLoaded (shaAddress base) current.mem)
+    (executable : current.mem.canExec (shaAddress base) (codeEnd + 2) = true)
+    (ordinary : RAMWindow (shaAddress base) image.size) (aligned : (shaAddress base).toNat % 8 = 0)
     (checked : checkedStep (shaAddress base) current = some (after, events, returned))
     (memory : ∀ p, scope.protected p → 0x80000000 ≤ p.toNat ∧ p.toNat < 0x100000000)
     (owned : ∀ a ∈ events, CallAccess scope (memoryEvent a))
@@ -129,18 +143,31 @@ private theorem placedSHAStep {base : Addr} {config : Machine} {scope : BorrowSc
   let address := shaAddress base
   let offset := (current.pc - address).toNat
   have same : fetched address current = Crypto.RISCV64.decodeAt offset :=
-    fetch_loaded address current text.shaLoaded
+    fetch_loaded address current loaded
   have legacy : Crypto.RISCV64.decodeAt offset = some i := same.symm.trans actual
   have certify (m : Machine) (equal : SystemRegistersAgree config m) : SHAImageDecodeAt m offset :=
     (shaCert m (board.of_system equal).decode (off := offset) (i := i) legacy).1
   have access : FetchPlacement current.mem current.pc :=
     decoded_fetch_placement (base := address) (pc := current.pc) (m := current.mem) (i := i)
-      legacy placement.sha placement.shaAligned text.shaExec
+      legacy ordinary aligned executable
   have valid (j : Instruction) (got : fetched address current = some j) : validOperands j.op = true :=
     (shaCert config board.decode (off := offset) (i := j) (same.symm.trans got)).2
   exact SHASailStep.of_owned (base := address) (config := config) (s := current)
     (after := after) (ev := events) (returned := returned) (scope := scope)
-    checked memory owned text.shaLoaded certify access valid
+    checked memory owned loaded certify access valid
+
+private theorem placedSHAStep {base : Addr} {config : Machine} {scope : BorrowScope}
+    {current after : CPU} {events : List Access} {returned : Bool}
+    (board : ScalarBoard config) (text : LinkedSailText base current)
+    (placement : LinkedSailPlacement base)
+    (checked : checkedStep (shaAddress base) current = some (after, events, returned))
+    (memory : ∀ p, scope.protected p → 0x80000000 ≤ p.toNat ∧ p.toNat < 0x100000000)
+    (owned : ∀ a ∈ events, CallAccess scope (memoryEvent a))
+    (shaCert : ∀ (m : Machine), DecodeProfile m → ∀ {off : Nat} {i : Instruction},
+      Crypto.RISCV64.decodeAt off = some i → SHAImageDecodeAt m off ∧ validOperands i.op = true) :
+    SHASailStep (shaAddress base) config current :=
+  shaSailStep_of_linked_fetch board text.shaLoaded text.shaExec placement.sha placement.shaAligned
+    checked memory owned shaCert
 
 /-- Lift a scheduled path using only ordinary placement and preserved code,
 the legacy borrow trace, and the compiled local-body family. Every local or

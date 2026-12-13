@@ -72,12 +72,12 @@ theorem key_execution_concurrent {base : Addr} {s : CPU} {input : ByteList} {ext
         ¬ (keyBlockRegion s).Contains p → actual.mem.cells p = s.mem.cells p) ∧
       AllowedTrace (keyBorrow base s extent) environment events := by
   let scope := keyBorrow base s extent
-  obtain ⟨serial, events, run, bound, pc, sp, status, saved, bytes, frame, trace⟩ := key_execution_from_caller
+  obtain ⟨serial, events, run, bound, pc, sp, status, saved, bytes, frame, trace, _⟩ := key_execution_from_caller_at
     base s input extent caller.pc caller.layout caller.accessible caller.sizeBound caller.lengthBound
     caller.encoded caller.resources caller.sha caller.code.loaded caller.code.aligned caller.code.executable caller.returnAligned
   obtain ⟨actual, schedule, same⟩ := run.scheduled_borrowed scope environment.permissions
     caller.sha.executable environment.schedule 0
-  refine ⟨actual, events, schedule, bound, trace, same.pc.symm.trans pc, (borrowed_register same _).trans sp,
+  refine ⟨actual, events, schedule, bound, ⟨extent, trace⟩, same.pc.symm.trans pc, (borrowed_register same _).trans sp,
     (borrowed_register same _).trans status,
     fun i => (borrowed_register same _).trans (saved i), ?_, ?_, allowed_trace run environment⟩
   · intro i

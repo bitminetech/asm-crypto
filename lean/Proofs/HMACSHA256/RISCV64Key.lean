@@ -1,3 +1,4 @@
+import Proofs.HMACSHA256.RISCV64KeyPointers
 import Proofs.HMACSHA256.RISCV64KeyTrace
 import Proofs.HMACSHA256.RISCV64FramePermissions
 import Proofs.HMACSHA256.RISCV64ShortKey
@@ -871,7 +872,7 @@ theorem long_key_return_fetched (base : Addr) (s : CPU) (input : ByteList) (exte
         (EthLib.Base.packBytes (hmacKey input))[i.val]!.toBitVec) ∧
       (∀ p, ¬ (⟨s.reg 2#5 - 592#64, 592⟩ : Region).Contains p →
         ¬ (⟨s.reg 11#5, 64⟩ : Region).Contains p → out.mem.cells p = s.mem.cells p) ∧
-      KeyTrace base s input events := by
+      KeyTraceAt base s input extent events ∧ PreservesPointers s out := by
   have nestedLink : (routineAddress base key + 0x8a#64).toNat % 2 = 0 := by
     rw [BitVec.toNat_add]
     change ((routineAddress base key).toNat + 138) % 2 ^ 64 % 2 = 0
@@ -900,9 +901,9 @@ theorem long_key_return_fetched (base : Addr) (s : CPU) (input : ByteList) (exte
   obtain ⟨imageD, roD⟩ := throughTest.keeps_routine loaded readonly
   obtain ⟨invoke, ne⟩ := run_range_observes belongs call imageD roD
     (key_call_allowed base tested testedPC codeAligned (keepsExec throughTest)) key_call_decoded
-  obtain ⟨hashOut, finished, sha, nf⟩ := sha_execution_observations base _ input extent callEntry
+  obtain ⟨hashOut, finished, sha, nf, shaPointers⟩ := sha_execution_observations_with_pointers base _ input extent callEntry
   have result := Option.some.inj (finished.symm.trans hash)
-  rw [result] at sha
+  rw [result] at sha shaPointers
   have throughHash := throughTest.append (invoke.append sha)
   obtain ⟨imageE, roE⟩ := throughHash.keeps_routine loaded readonly
   have savedRead : body.mem.canRead (body.reg 2#5) 112 = true := by
@@ -911,11 +912,17 @@ theorem long_key_return_fetched (base : Addr) (s : CPU) (input : ByteList) (exte
   obtain ⟨ret, ng⟩ := run_range_observes belongs leave imageE roE
     (frame_epilogue_allowed .key base body bodyPC codeAligned (keepsExec throughHash)
       (bodySP.symm ▸ stackAligned) savedRead) (returned_decoded .key)
-  refine ⟨out, _, throughHash.append ret, ?_, link, stack, status, registers, value, outside, ?_⟩
+  have pointers := (key_range_pointers (by decide +kernel) enter).trans
+    ((key_range_pointers (by decide +kernel) arguments).trans
+      ((key_range_pointers (by decide +kernel) clear).trans
+        ((key_range_pointers (by decide +kernel) test).trans
+          ((key_range_pointers (by decide +kernel) call).trans
+            (PreservesPointers.trans shaPointers (key_range_pointers (by decide +kernel) leave))))))
+  refine ⟨out, _, throughHash.append ret, ?_, link, stack, status, registers, value, outside, ?_, pointers⟩
   · simp only [List.length_append]
     omega
-  · simp only [KeyTrace, if_pos long]
-    refine ⟨longKeyCall tested, extent, callEntry, callSP, callInput, callOutput, ?_, ?_⟩
+  · simp only [KeyTraceAt, if_pos long]
+    refine ⟨longKeyCall tested, callEntry, callSP, callInput, callOutput, ?_, ?_⟩
     · rw [call_state_link, testedPC, BitVec.add_assoc]
       rfl
     · have traceA := key_test_events cleared
@@ -991,7 +998,7 @@ theorem short_key_return_fetched (base : Addr) (s : CPU) (input : ByteList) (ext
         (EthLib.Base.packBytes (hmacKey input))[i.val]!.toBitVec) ∧
       (∀ p, ¬(⟨s.reg 11#5, 64⟩ : Region).Contains p →
         ¬(⟨s.reg 2#5 - 112#64, 112⟩ : Region).Contains p → out.mem.cells p = s.mem.cells p) ∧
-      KeyTrace base s input events := by
+      KeyTraceAt base s input extent events ∧ PreservesPointers s out := by
   let frame : Region := ⟨s.reg 2#5 - 112#64, 112⟩
   let inputRegion : Region := ⟨s.reg 10#5, extent⟩
   let block : Region := ⟨s.reg 11#5, 64⟩
@@ -1078,13 +1085,19 @@ theorem short_key_return_fetched (base : Addr) (s : CPU) (input : ByteList) (ext
   obtain ⟨ret, nf⟩ := run_range_observes belongs leave loadedE roE
     (frame_epilogue_allowed .key base returning (by rw [atReturn, entryPC] <;> rfl) codeAligned
       (keepsExec throughJump) (returnSP.symm ▸ stackAligned) savedRead) (returned_decoded .key)
-  refine ⟨out, _, throughJump.append ret, ?_, link, stack, status, registers, value, ?_, ?_⟩
+  have pointers := (key_range_pointers (by decide +kernel) enter).trans
+    ((key_range_pointers (by decide +kernel) arguments).trans
+      ((key_range_pointers (by decide +kernel) clear).trans
+        ((key_range_pointers (by decide +kernel) setup).trans
+          ((key_copy_pointers words bytes).trans
+            ((key_range_pointers (by decide +kernel) jump).trans (key_range_pointers (by decide +kernel) leave))))))
+  refine ⟨out, _, throughJump.append ret, ?_, link, stack, status, registers, value, ?_, ?_, pointers⟩
   · simp only [List.length_append, na, nb, nc, ne, nf]
     omega
   · intro p outsideKey outsideFrame
     exact unchanged p (caller_outside_delta block keyValid p outsideKey)
       (Nat.le_trans (by decide : 104 ≤ 112) (caller_outside_delta frame frameValid p outsideFrame))
-  · simp only [KeyTrace, if_neg (Nat.not_lt.mpr short)]
+  · simp only [KeyTraceAt, if_neg (Nat.not_lt.mpr short)]
     have traceA := short_key_setup_events cleared selectsShort
     simp only [key_address_decoded, Option.getD_some] at traceA
     have jumpTrace : runOpsEvents [.scalar ⟨.addi 10#5 0#5 0, 2⟩, .scalar ⟨.jump 10#64, 2⟩] copied =
