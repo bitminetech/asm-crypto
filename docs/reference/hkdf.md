@@ -26,7 +26,7 @@ Key derivation.
 
 ## Reference
 
-The [Lean reference](../../lean/Reference/HKDFSHA256.lean) uses [EthLib HKDF](https://github.com/ethereum/EthLib/blob/784bccaf1632af158cbe8fd7c056137cfd6c47b8/EthLib/Cryptography/Hash/Hkdf.lean) for Extract and uses its block recurrence for Expand with every PRK length accepted by the assembly API.
+The [Lean reference](../../lean/Reference/HKDFSHA256.lean) follows [EthLib HKDF](https://github.com/ethereum/EthLib/blob/784bccaf1632af158cbe8fd7c056137cfd6c47b8/EthLib/Cryptography/Hash/Hkdf.lean). Expand agrees with the raw upstream call for PRKs of at least 32 bytes. For shorter PRKs, the assembly API accepts the original key and the Lean bridge supplies a zero-padded 32-byte key to EthLib. Padding preserves the 64-byte normalized HMAC key. The raw upstream call on a short key returns `keyTooShort` with the supplied PRK length, even if the requested length exceeds 8160. The assembly checks the requested length first. [Lean reference bridge](../../lean/Proofs/HKDFSHA256/ExpandReference.lean)
 
 ## Function `crypto_hkdf_extract`
 
@@ -108,62 +108,67 @@ Computes OKM, the first `length` bytes of T(1) || T(2) || ..., with T(i) = HMAC-
 ### Signature
 
 ```
-crypto_hkdf_expand(prk, info, length, scratch, okm) -> status
+crypto_hkdf_expand(prk, info, length, scratch, okm) -> u64
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `prk` | input | [`ByteList`](sha-256.md#type-bytelist) |
-| `info` | input | [`ByteList`](sha-256.md#type-bytelist) |
-| `length` | input | `Length` |
-| `scratch` | scratch | `HkdfScratch` |
-| `okm` | output | [`ByteList`](sha-256.md#type-bytelist) |
+| `prk` | input | Pointer to a read-only [ByteList](sha-256.md#type-bytelist) |
+| `info` | input | Pointer to a read-only [ByteList](sha-256.md#type-bytelist) |
+| `length` | input | Pointer to a read-only [Length](#type-length) |
+| `scratch` | scratch | Pointer to an exclusive [HkdfScratch](#type-hkdfscratch) |
+| `okm` | output | Pointer to an exclusive [ByteList](sha-256.md#type-bytelist) |
 
 ### Returns
 
-- `CRYPTO_OK`: `okm` holds `length` bytes.
-- `CRYPTO_HKDF_LENGTH`: `length` is above 255 * 32 = 8160. Nothing is written.
-- `CRYPTO_BUFFER_TOO_SMALL`: `scratch` holds fewer than 129 + `count` of `info` bytes, or `okm` fewer than 24 + `length` bytes. Nothing is written.
+- `CRYPTO_HKDF_LENGTH` (`2`) if `length > 8160`. Scratch and OKM retain every original byte, regardless of their capacities.
+- `CRYPTO_BUFFER_TOO_SMALL` (`1`) if `length ≤ 8160` and scratch capacity is below `129 + info.count` or OKM capacity is below `24 + length`. Scratch and OKM retain every original byte.
+- `CRYPTO_OK` (`0`) otherwise. OKM retains its size word, gains offset 24 and count `length`, and receives exactly `length` bytes starting at byte 24. Bytes at or beyond `24 + length` retain their original values. Scratch retains its size word and all bytes at or beyond `129 + info.count`.
 
 ### Caller must
 
-- Pass valid `ByteList` values in `prk` and `info`. They are not checked.
-- Set the `size` field of `scratch` and of `okm` to their buffer sizes.
-- Keep `scratch` and `okm` apart from each other and from the inputs.
+- Supply five 8-byte-aligned pointers. For each input ByteList, supply an independently readable, nonwrapping extent at least as large as its encoded size. Supply `24 ≤ offset ≤ size`, `offset % 8 = 0`, and `count ≤ size - offset`, with PRK count below `2^61` and info count below `2^61 - 97`. Shared input storage is permitted.
+- Provide readable and writable scratch and writable OKM with readable size words. Store the true capacities in those words and supply at least eight bytes per buffer. Keep scratch, OKM and the active stack mutually disjoint and away from inputs and linked code. On x86-64, provide a readable canonical incoming return slot disjoint from writable buffers and a canonical return target, and clear DF before entry.
+- Make the selected profile's linked expand and HMAC helper instructions executable, and the SHA-256 image and its literals readable and executable. Respect the linked placement and alignment. Borrowed cells and permissions stay stable between instructions. Independent threads may read shared buffers and use unrelated storage. They may not access exclusive buffers or write, release or change protection on borrowed storage.
+- Protect PRK and info bytes, temporary material, scratch, private stack contents and OKM. Addresses, offsets, counts, capacities, requested length, invocation and status are public. Prepare the buffers and time the invocation without disclosing secret values. Manage subsequent access to, publication of or erasure of secret material.
+- Select a profile with the required instruction features and the platform latency and memory behavior required for secret-independent timing. RV64 Sail uses an RV64GC scalar machine-mode board with bare translation, PMP disabled, ordinary RAM from `0x80000000` through `0xffffffff` for borrowed regions, and the recorded mapped suffix at compressed returns.
 
 ### Function does
 
-- Checks `length`, then `scratch`, then `okm`.
-- Uses any length of `prk` as the HMAC key. RFC 5869 asks for at least 32 bytes.
-- Copies `info` into `scratch` once, then builds each inner hash input around it.
-- Sets `offset` of `okm` to 24 and `count` to `length`.
-- Keeps the `size` field of `okm`.
+- Checks the requested length, scratch capacity and OKM capacity in that order. It normalizes the PRK once, copies info once and uses the linked HMAC finish helper for each block. PRKs longer than 64 bytes and both digest phases use the same-profile SHA-256 routine.
+- On success, writes the inner ByteList size at scratch byte 8 and copies info at scratch byte 128. For positive lengths, the inner ByteList after the final block contains K0 XOR ipad, the preceding digest when present, info, and the final counter byte. For length zero, the prepared size word and info are the only scratch writes.
+- Copies a partial final block when necessary. At length 8160, it uses exactly 255 blocks and the last counter is 255.
 
 ### Function never
 
-- Reads more than the two `ByteList` headers, their `count` bytes, `length` and the `size` fields.
-- Writes more than `scratch`, `okm` and its own stack.
-- Keeps a pointer after it returns.
-- Makes an OS call.
-- Branches or picks an address based on key bytes. Lengths may decide branches.
-
-### Effects
-
-- `scratch` holds key material after the call.
+- Writes outside the documented scratch and OKM ranges and its private stack.
+- Retains pointers or invokes the OS.
+- Selects branches or memory addresses using secret bytes.
 
 ### Limits
 
-- Stack: 864 bytes on x86-64 (return address included), 832 bytes on ARM64, 928 bytes on RISC-V, callees included.
-- HMAC blocks: `ceil(length / 32)`, each 2 SHA-256 calls.
+| ISA | Scalar stack bytes | SHA-extension stack bytes |
+|---|---:|---:|
+| x86-64 | 864 | 496 |
+| ARM64 | 832 | 544 |
+| RV64GC | 928 | |
+
+The stack bounds include nested calls and the x86-64 incoming return slot. It uses `ceil(length / 32)` HMAC finish calls with two SHA-256 calls each, and up to one additional SHA-256 call for PRK normalization.
 
 ### ABI
 
 - Role: L2.
 - Symbol: `crypto_hkdf_expand` (`_crypto_hkdf_expand` on macOS).
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
+- Convention: the core ABI for each ISA under ARCHITECTURE.md §6, including on Windows.
 - Argument order: `prk`, `info`, `length`, `scratch`, `okm`.
+
+| ISA | Arguments | u64 result | Preserved |
+|---|---|---|---|
+| x86-64 | RDI, RSI, RDX, RCX, R8 | RAX | RBX, RBP, R12–R15, stack discipline, FS/GS base, MXCSR, MMX and DF |
+| ARM64 | X0–X4 | X0 | X18–X29, LR, SP, V8–V15, FPCR, FPSR, TPIDR_EL0 |
+| RV64GC | A0–A4 | A0 | S0–S11, RA, SP, GP, TP and modeled Sail system registers |
 
 ### Proofs
 

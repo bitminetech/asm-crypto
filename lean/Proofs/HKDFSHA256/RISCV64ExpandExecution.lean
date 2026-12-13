@@ -76,7 +76,7 @@ theorem ExpandCall.leave_loop {base s b prk info length head events}
     simpa (config := {decide := true}) only [ready, successState, checked, loopState, reg_advance, reg_put, if_false] using inv.sp
   obtain ⟨back, sp, pc, mem, value, saved⟩ :=
     c.return_from (through.append result) atReturn stack (fun p h => inv.spills p h)
-  refine ⟨_, _, (branch.append result).append back, rfl, ⟨?_, sp, pc, saved, ?_, ?_, ?_⟩, ?_⟩
+  refine ⟨_, _, (branch.append result).append back, rfl, ⟨?_, sp, pc, saved, ?_, ?_, ?_, ?_, ?_, ?_⟩, ?_⟩
   · rw [value, success]
     simp (config := {decide := true}) only [ready, successState, reg_advance, reg_put, if_false, if_true]
   · intro failed
@@ -84,14 +84,31 @@ theorem ExpandCall.leave_loop {base s b prk info length head events}
   · intro _
     rw [mem]
     exact inv.finished_output rfl
+  · intro _
+    rw [mem]
+    exact inv.innerSize
+  · intro _ i
+    rw [mem]
+    exact inv.infoAt i
+  · intro _ prev index
+    rw [mem]
+    exact inv.scratchInner prev index
   · intro p _ stackOff scratchOff outputOff
     rw [mem]
     exact inv.frame p stackOff scratchOff outputOff
   · rw [return_events, atReturn, stack]
 
-theorem ExpandCall.execution {base s b prk info length} (c : ExpandCall base s b prk info length) :
+theorem expandReturnLast (base sp : Addr) :
+    (epilogueEvents .hkdfExpand (routineAddress base expand + 0x1cc#64) sp).getLast? =
+      some [.fetch (routineAddress base expand + 0x1e8#64) 2] := by
+  simp only [epilogueEvents, List.getLast?_append, List.getLast?_cons_cons,
+    List.getLast?_singleton, Option.some_or, BitVec.add_assoc]
+  rfl
+
+theorem ExpandCall.execution_with_return {base s b prk info length} (c : ExpandCall base s b prk info length) :
     ∃ out events, ProgramExecution base s events out ∧ events.length ≤ expandStepBound prk.bytes.size info.bytes.size ∧
-      ExpandResult b s out prk info length (fun _ => True) := by
+      ExpandResult b s out prk info length (fun _ => True) ∧
+      events.getLast? = some [.fetch (routineAddress base expand + 0x1e8#64) 2] := by
   by_cases success : expandStatus b prk info length = 0
   · let limit := hkdfBlockCount length
     let perBlock := expandBlockBound info.bytes.size
@@ -113,16 +130,24 @@ theorem ExpandCall.execution {base s b prk info length} (c : ExpandCall base s b
     obtain ⟨head, loopObs, loopRun, loopReady, loopCount⟩ :=
       repeat_verified (ProgramExecution base) (ProgramExecution.nil (base := base))
         (fun a b => a.append b) valid limit perBlock step 0 limit (Nat.zero_add _) start ⟨inv, _, throughSeed⟩
-    obtain ⟨out, endObs, back, endCount, result, _⟩ := c.leave_loop room (throughSeed.append loopRun) loopReady.1 success
+    obtain ⟨out, endObs, back, endCount, result, last⟩ := c.leave_loop room (throughSeed.append loopRun) loopReady.1 success
     have bound : limit ≤ 255 := hkdfBlockCount_bound length room.lengthBound
     have loopTotal := loopCount.trans (Nat.mul_le_mul_right perBlock bound)
-    refine ⟨out, _, (throughSeed.append loopRun).append back, ?_, result⟩
-    change (((first ++ keyObs) ++ infoObs ++ seedObs) ++ loopObs ++ endObs).length ≤ _
-    simp only [List.length_append, expandStepBound]
-    omega
-  · obtain ⟨out, obs, run, count, result⟩ := c.failure_execution success
-    refine ⟨out, obs, run, ?_, result⟩
-    unfold expandStepBound
-    omega
+    refine ⟨out, _, (throughSeed.append loopRun).append back, ?_, result, ?_⟩
+    · change (((first ++ keyObs) ++ infoObs ++ seedObs) ++ loopObs ++ endObs).length ≤ _
+      simp only [List.length_append, expandStepBound]
+      omega
+    · simp only [last, List.getLast?_append, expandReturnLast, Option.some_or]
+  · obtain ⟨out, obs, run, count, result, last⟩ := c.failure_with_events success
+    refine ⟨out, obs, run, ?_, result, ?_⟩
+    · unfold expandStepBound
+      omega
+    · simp only [last, List.getLast?_append, expandReturnLast, Option.some_or]
+
+theorem ExpandCall.execution {base s b prk info length} (c : ExpandCall base s b prk info length) :
+    ∃ out events, ProgramExecution base s events out ∧ events.length ≤ expandStepBound prk.bytes.size info.bytes.size ∧
+      ExpandResult b s out prk info length (fun _ => True) := by
+  obtain ⟨out, events, ran, budget, result, _⟩ := c.execution_with_return
+  exact ⟨out, events, ran, budget, result⟩
 
 end Crypto.HKDFSHA256.RISCV64

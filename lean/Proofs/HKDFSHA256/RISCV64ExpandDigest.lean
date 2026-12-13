@@ -6,7 +6,7 @@ namespace Crypto.HKDFSHA256.RISCV64
 
 open Crypto.RISCV64 Crypto.Baseline Crypto.Reference EthLib.Cryptography.Hash
 open Crypto.ARM64.Imported (caller_region_read caller_region_contains_offset)
-open Crypto.HMACSHA256 (regionSlice regionSlice_valid regionSlice_inside regionSlices_disjoint stackRegion_slice)
+open Crypto.HMACSHA256 (EncodedByteList regionSlice regionSlice_valid regionSlice_inside regionSlices_disjoint stackRegion_slice)
 open Crypto.HMACSHA256.RISCV64 (routineAddress finish shaAddress ProgramExecution runOpsEvents enteredFrame
   frameSlot finish_execution_from_caller FinishTrace setPC_reg)
 
@@ -24,6 +24,8 @@ structure DigestReady (base : Addr) (b : ExpandBuffers) (s head out : CPU) (prk 
   digest : ∀ i : Fin (Hkdf.block prk.bytes info.bytes (iteration + 1)).size,
     out.mem.read8 (localStack s + 64#64 + BitVec.ofNat 64 i.val) =
       (Hkdf.block prk.bytes info.bytes (iteration + 1))[i.val]!.toBitVec
+  scratchInner : EncodedByteList out.mem (b.scratch.base + 8#64)
+    (hkdfBlockInner prk info iteration b.scratch.bytes)
   innerSize : out.mem.read64 (b.scratch.base + 8#64) = BitVec.ofNat 64 (b.scratch.bytes - 8)
   outputStable : ∀ p, b.output.Contains p → out.mem.cells p = head.mem.cells p
   spills : ∀ p, (savedFrame s).Contains p → out.mem.cells p = (enteredFrame .hkdfExpand s).mem.cells p
@@ -126,7 +128,7 @@ theorem ExpandCall.finish_block {base s b prk info length iteration head ready e
   have keySlice : (regionSlice b.stack 720 64).base = localStack s := by
     simpa only [BitVec.add_zero] using congrArg Region.base (c.local_region 0 64)
   refine ⟨out, _, obs, stage.append ran, ?_, ⟨pc.trans args.link, sp.trans args.sp, keep, ?_, ?_, ?_,
-    ?_, ?_, ?_, ?_⟩, rfl, trace⟩
+    ?_, ?_, ?_, ?_, ?_⟩, rfl, trace⟩
   · have count : (runOpsEvents finishCallCode ready).length = 4 := rfl
     rw [List.length_append, count]
     dsimp only [inner] at bound
@@ -148,6 +150,11 @@ theorem ExpandCall.finish_block {base s b prk info length iteration head ready e
   · intro i
     rw [args.digest] at digest
     exact hkdf_digest_byte prk info iteration b.scratch.bytes _ _ digest i
+  · let source := regionSlice b.scratch 8 (b.scratch.bytes - 8)
+    have valid : source.Valid := regionSlice_valid _ _ _ c.valid.scratch (by omega)
+    have fit : 8 + (b.scratch.bytes - 8) ≤ b.scratch.bytes := by omega
+    exact body.encoded.preserved (hkdfBlockInner_layout _ _ _ _ room.scratch) (Nat.le_refl _) valid
+      (fun p on => finished p (scratchStable p (regionSlice_inside _ _ _ c.valid.scratch fit p on)))
   · have n := body.frame.read_word (regionSlice b.scratch 8 8)
       (regionSlice_valid _ _ _ c.valid.scratch (by omega)) (inner_writes_disjoint_size c.valid room iteration) 0
       (by change 8 ≤ 8; decide)

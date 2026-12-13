@@ -28,6 +28,14 @@ structure ExpandResult (b : ExpandBuffers) (s out : CPU) (prk info : ByteList) (
     ∀ p, protectedCells p → ¬ (savedFrame s).Contains p → out.mem.cells p = s.mem.cells p
   success : expandStatus b prk info length = 0 →
     EncodedByteList out.mem b.output.base ⟨b.output.bytes, 24, hkdfExpandBytes prk.bytes info.bytes length⟩
+  scratchSize : expandStatus b prk info length = 0 →
+    out.mem.read64 (b.scratch.base + 8#64) = BitVec.ofNat 64 (b.scratch.bytes - 8)
+  scratchInfo : expandStatus b prk info length = 0 →
+    ∀ i : Fin info.bytes.size, out.mem.read8 (b.scratch.base + 128#64 + BitVec.ofNat 64 i.val) =
+      info.bytes[i.val]!.toBitVec
+  scratchInner : expandStatus b prk info length = 0 →
+    ∀ prev, hkdfBlockCount length = prev + 1 →
+      EncodedByteList out.mem (b.scratch.base + 8#64) (hkdfBlockInner prk info prev b.scratch.bytes)
   frame : ∀ p, protectedCells p → ¬ b.stack.Contains p → ¬ (expandScratchWritten b info).Contains p →
     ¬ (expandOutputWritten b length).Contains p → out.mem.cells p = s.mem.cells p
 
@@ -71,7 +79,7 @@ theorem ExpandCall.failure_with_events {base s b prk info length} (c : ExpandCal
   obtain ⟨back, sp, pc, mem, value, saved⟩ :=
     c.return_from prefixRun path.1 result.sp (fun p _ => congrArg (·.cells p) result.memory)
   refine ⟨_, _, prefixRun.append back, ?_, ⟨value.trans (path.2.trans (congrArg (BitVec.ofNat 64) eq.symm)),
-    sp, pc, saved, ?_, ?_, ?_⟩, ?_⟩
+    sp, pc, saved, ?_, ?_, ?_, ?_, ?_, ?_⟩, ?_⟩
   · have count : (runOpsEvents (returnCode .hkdfExpand) checked).length = 15 := rfl
     rw [List.length_append, count]
     omega
@@ -80,6 +88,9 @@ theorem ExpandCall.failure_with_events {base s b prk info length} (c : ExpandCal
     exact c.spill_frame p outside
   · intro success
     exact (failure success).elim
+  · exact fun success => (failure success).elim
+  · exact fun success => (failure success).elim
+  · exact fun success => (failure success).elim
   · intro p _ offStack _ _
     rw [mem, result.memory]
     exact c.spill_frame p (fun h => offStack (c.saved_inside p h))

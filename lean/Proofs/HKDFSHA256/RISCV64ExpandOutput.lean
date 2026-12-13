@@ -140,7 +140,7 @@ theorem ExpandCall.copy_output {base s b prk info length iteration head ready ev
   have clean := append_output_bytes c.valid room more inv.outputAt d.outputStable after new
   have tailSteps : (runOpsEvents stepCode copied).length = 3 := rfl
   refine ⟨out, _, (setupRun.append copyRun).append counter, ?_, ⟨pc, ?_, ?_, ?_, ?_, stepCount, ?_, done, ?_,
-    ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, clean, ?_, ?_⟩, ⟨⟨args, copied, setup, position, copyPC, ?_⟩⟩⟩
+    ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, clean, ?_, ?_⟩, ⟨⟨args, copied, setup, position, copyPC, ?_⟩⟩⟩
   rotate_left 1
   · exact (reg 2#5 (by decide) (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)).trans d.sp
   · exact (reg 19#5 (by decide) (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)).trans
@@ -167,6 +167,14 @@ theorem ExpandCall.copy_output {base s b prk info length iteration head ready ev
     have size : (Hkdf.block prk.bytes info.bytes (iteration + 1)).size = 32 := Hmac.hmac_size _ _
     have hi : i.val < 32 := i.isLt.trans_le size.le
     exact c.local_contains _ (by omega)
+  · intro prev same
+    have eq : prev = iteration := by omega
+    subst prev
+    let source := regionSlice b.scratch 8 (b.scratch.bytes - 8)
+    have valid : source.Valid := regionSlice_valid _ _ _ c.valid.scratch (by omega)
+    have fit : 8 + (b.scratch.bytes - 8) ≤ b.scratch.bytes := by omega
+    exact d.scratchInner.preserved (hkdfBlockInner_layout _ _ _ _ room.scratch) (Nat.le_refl _) valid
+      (fun p on => after p (scratchStable p (regionSlice_inside _ _ _ c.valid.scratch fit p on)))
   · exact (after.read_word b.scratch c.valid.scratch scratchStable 8 (by omega)).trans d.innerSize
   · have same := header 0 (by decide)
     simp only [show BitVec.ofNat 64 0 = 0#64 from rfl, BitVec.add_zero] at same

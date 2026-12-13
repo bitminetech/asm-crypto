@@ -31,6 +31,8 @@ structure LoopInvariant (base : Addr) (b : ExpandBuffers) (s head : CPU)
   previousAt : ∀ i : Fin (Hkdf.block prk.bytes info.bytes iteration).size,
     head.mem.read8 (localStack s + 64#64 + BitVec.ofNat 64 i.val) =
       (Hkdf.block prk.bytes info.bytes iteration)[i.val]!.toBitVec
+  scratchInner : ∀ prev, iteration = prev + 1 →
+    EncodedByteList head.mem (b.scratch.base + 8#64) (hkdfBlockInner prk info prev b.scratch.bytes)
   innerSize : head.mem.read64 (b.scratch.base + 8#64) = BitVec.ofNat 64 (b.scratch.bytes - 8)
   outputSize : head.mem.read64 b.output.base = BitVec.ofNat 64 b.output.bytes
   outputOffset : head.mem.read64 (b.output.base + 8#64) = 24#64
@@ -99,7 +101,7 @@ theorem ExpandCall.seed_loop {base s b prk info length ready events} (c : Expand
       rw [reg_zero, reg_zero]
     · simp only [header, seedHeaderState, setPC_reg, reg_write, reg_put, if_neg ne, if_neg zero]
   refine ⟨out, _, front.append back, rfl, ⟨headPC, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_,
-    ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩, rfl⟩
+    ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩, rfl⟩
   · have eq := keep 2#5 (by decide)
     simpa (config := {decide := true}) only [out, seedRegisterState, reg_advance, reg_put, if_false, eq]
       using state.sp
@@ -132,6 +134,8 @@ theorem ExpandCall.seed_loop {base s b prk info length ready events} (c : Expand
     exact state.keyAt i
   · intro i
     exact Fin.elim0 i
+  · intro prev impossible
+    omega
   · rw [memory]
     exact seeded.scratchSize
   · rw [memory]
