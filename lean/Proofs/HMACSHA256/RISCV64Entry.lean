@@ -1,3 +1,4 @@
+import Proofs.HMACSHA256.RISCV64EntryPointers
 import Proofs.HMACSHA256.RISCV64FrameTrace
 import Proofs.HMACSHA256.RISCV64EntrySetup
 import Proofs.HMACSHA256.RISCV64FramePermissions
@@ -286,7 +287,7 @@ theorem entry_before_key_fetched (base : Addr) (s : CPU) (capacity count : Addr)
       called.reg 10#5 = s.reg 10#5 ∧ called.reg 11#5 = s.reg 2#5 - 176#64 ∧
       called.reg 2#5 = s.reg 2#5 - 176#64 ∧ called.mem = (enteredFrame .entry s).mem ∧
       called.reg 18#5 = s.reg 11#5 ∧ called.reg 19#5 = s.reg 12#5 ∧
-      called.reg 20#5 = s.reg 13#5 := by
+      called.reg 20#5 = s.reg 13#5 ∧ PreservesPointers s called := by
   let saved := enteredFrame .entry s
   have original (r : Reg) (other : r ≠ 2#5) : saved.reg r = s.reg r :=
     enteredFrame_reg .entry s r other
@@ -329,7 +330,7 @@ theorem entry_before_key_fetched (base : Addr) (s : CPU) (capacity count : Addr)
   have savedSP : saved.reg 2#5 = s.reg 2#5 - 176#64 := enteredFrame_sp .entry s
   refine ⟨called, throughTest.append throughCall, ?_, target, link,
     input.trans (original _ (by decide)), output.trans savedSP, stack.trans savedSP,
-    memory, ?_, ?_, ?_⟩
+    memory, ?_, ?_, ?_, ?_⟩
   · simp only [entryBeforeKeyEvents, List.length_append, List.length_cons, List.length_nil]
     omega
   · rw [calledEq]
@@ -341,6 +342,9 @@ theorem entry_before_key_fetched (base : Addr) (s : CPU) (capacity count : Addr)
   · rw [calledEq]
     simpa (config := { decide := true }) only [entryKeyCall, setPC_reg, reg_put, if_false] using
       mac.trans (original _ (by decide))
+  · exact (((range_pointers (by decide +kernel) (enter_frame .entry s)).trans
+        (range_pointers (by decide +kernel) setupRun)).trans (guard_pointers guard)).trans
+        (range_pointers (by decide +kernel) call)
 
 set_option maxRecDepth 8192 in
 set_option maxHeartbeats 2900000 in
@@ -368,7 +372,8 @@ theorem undersized_entry_fetched (base : Addr) (s : CPU) (capacity count : Addr)
       (entrySmallEvents base s capacity).length ≤ 40 ∧
       out.reg 10#5 = 1#64 ∧ out.reg 2#5 = s.reg 2#5 ∧ out.pc = s.reg 1#5 ∧
       (∀ i : Fin 13, out.reg (frameSlot i.val).register = s.reg (frameSlot i.val).register) ∧
-      (∀ p, ¬ (⟨s.reg 2#5 - 176#64, 176⟩ : Region).Contains p → out.mem.cells p = s.mem.cells p) := by
+      (∀ p, ¬ (⟨s.reg 2#5 - 176#64, 176⟩ : Region).Contains p → out.mem.cells p = s.mem.cells p) ∧
+      PreservesPointers s out := by
   let frame : Region := ⟨s.reg 2#5 - 176#64, 176⟩
   let slots := regionSlice frame 64 104
   have frameValid : frame.Valid := by
@@ -416,7 +421,9 @@ theorem undersized_entry_fetched (base : Addr) (s : CPU) (capacity count : Addr)
   have atPC : checked.pc = routineAddress base entry + 0x112#64 := by rw [atReturn, pc]
   rw [return_events, atPC, checkedSP] at ret nd
   refine ⟨out, throughGuard.append ret, ?_, status, restoredSP, link, regs,
-    fun p outside => frameOut p (away p outside)⟩
+    fun p outside => frameOut p (away p outside),
+    (((range_pointers (by decide +kernel) enter).trans (range_pointers (by decide +kernel) prepareEntry)).trans
+      (guard_pointers guard)).trans (range_pointers (by decide +kernel) leave)⟩
   simp only [entrySmallEvents, List.length_append, entryReturnEvents, nd]
   omega
 
@@ -438,7 +445,7 @@ theorem entry_success_return_fetched (base : Addr) (s finished : CPU)
       (entrySuccessReturnEvents base s).length = 16 ∧
       out.reg 10#5 = 0#64 ∧ out.reg 2#5 = s.reg 2#5 ∧ out.pc = s.reg 1#5 ∧
       (∀ i : Fin 13, out.reg (frameSlot i.val).register = s.reg (frameSlot i.val).register) ∧
-      out.mem = finished.mem := by
+      out.mem = finished.mem ∧ PreservesPointers finished out := by
   obtain ⟨status, out, setStatus, statusPC, statusSP, ret, ok, rsp, link, regs, memory⟩ :=
     entry_success_return s finished stack returnAligned saved
   have belongs : entry = entry ∨ entry = key ∨ entry = finish := .inl rfl
@@ -466,6 +473,7 @@ theorem entry_success_return_fetched (base : Addr) (s finished : CPU)
   have length : (entryReturnEvents base s).length = 15 := nb
   exact ⟨out, setOk.append returned, by
     simp only [entrySuccessReturnEvents, List.length_append, List.length_cons, List.length_nil, length],
-    ok, rsp, link, regs, memory⟩
+    ok, rsp, link, regs, memory,
+    (range_pointers (by decide +kernel) setStatus).trans (range_pointers (by decide +kernel) ret)⟩
 
 end Crypto.HMACSHA256.RISCV64

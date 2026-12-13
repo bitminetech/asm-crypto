@@ -19,17 +19,17 @@ noncomputable def finishRestrictedMemory (scope : BorrowScope) (m : Arm64.Memory
         w := q.w && decide (scope.exclusive p)
         x := q.x && decide (scope.protected p)}, byte)⟩
 
-private theorem finish_restricted_read8 (scope : BorrowScope) (m : Arm64.Memory) (p : Addr) :
+theorem finish_restricted_read8 (scope : BorrowScope) (m : Arm64.Memory) (p : Addr) :
     (finishRestrictedMemory scope m).read8 p = m.read8 p := by
   cases h : m.cells p with
   | none => simp [Arm64.Memory.read8, finishRestrictedMemory, h]
   | some cell => cases cell; simp [Arm64.Memory.read8, finishRestrictedMemory, h]
 
-private theorem finish_restricted_read64 (scope : BorrowScope) (m : Arm64.Memory) (p : Addr) :
+theorem finish_restricted_read64 (scope : BorrowScope) (m : Arm64.Memory) (p : Addr) :
     (finishRestrictedMemory scope m).read64 p = m.read64 p := by
   simp only [Arm64.Memory.read64, finish_restricted_read8]
 
-private theorem finish_restricted_scoped (scope : BorrowScope) (m : Arm64.Memory) :
+theorem finish_restricted_scoped (scope : BorrowScope) (m : Arm64.Memory) :
     ScopedPermissions scope (finishRestrictedMemory scope m) := by
   classical
   constructor
@@ -55,7 +55,7 @@ private theorem finish_restricted_scoped (scope : BorrowScope) (m : Arm64.Memory
       cases q <;> simp [Arm64.Memory.perm, finishRestrictedMemory, h, Arm64.Perm.rwx] at write
       exact write.1.2
 
-private theorem finish_restricted_canRead {scope : BorrowScope} {m : Arm64.Memory} {p : Addr}
+theorem finish_restricted_canRead {scope : BorrowScope} {m : Arm64.Memory} {p : Addr}
     (inside : scope.protected p) (read : m.canRead p 1 = true) :
     (finishRestrictedMemory scope m).canRead p 1 = true := by
   classical
@@ -79,7 +79,7 @@ private theorem finish_restricted_canRead {scope : BorrowScope} {m : Arm64.Memor
       obtain ⟨q, b⟩ := cell
       cases q <;> simpa [Arm64.Memory.allNoLazyFree, Arm64.Memory.isLazyFree, finishRestrictedMemory, h] using old
 
-private theorem finish_restricted_canWrite {scope : BorrowScope} {m : Arm64.Memory} {p : Addr}
+theorem finish_restricted_canWrite {scope : BorrowScope} {m : Arm64.Memory} {p : Addr}
     (inside : scope.exclusive p) (write : m.canWrite p 1 = true) :
     (finishRestrictedMemory scope m).canWrite p 1 = true := by
   classical
@@ -96,7 +96,7 @@ private theorem finish_restricted_canWrite {scope : BorrowScope} {m : Arm64.Memo
     have readableScope : scope.protected p := .inr inside
     cases q <;> simpa [Arm64.Memory.perm, finishRestrictedMemory, h, Arm64.Perm.rwx, inside, readableScope] using old
 
-private theorem finish_restricted_code {scope : BorrowScope} {m : Arm64.Memory} {p : Arm64.Program}
+theorem finish_restricted_code {scope : BorrowScope} {m : Arm64.Memory} {p : Arm64.Program}
     (loaded : p.CodeLoaded m)
     (inside : ∀ j < p.code.length, scope.protected (p.base + BitVec.ofNat 64 j)) :
     p.CodeLoaded (finishRestrictedMemory scope m) := by

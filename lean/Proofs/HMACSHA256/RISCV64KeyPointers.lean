@@ -16,12 +16,12 @@ private def destination : Op → Option Reg
   | .scalar i => i.op.destination
   | .sub d .. | .lui d .. | .jal d .. => some d
 
-private def pointer_safe (op : Op) : Bool := destination op != some 3#5 && destination op != some 4#5
+def key_pointer_safe (op : Op) : Bool := destination op != some 3#5 && destination op != some 4#5
 
-private theorem pointer_step (op : Op) (s : CPU) (safe : pointer_safe op = true) : PreservesPointers s (op.step s) := by
+theorem key_pointer_step (op : Op) (s : CPU) (safe : key_pointer_safe op = true) : PreservesPointers s (op.step s) := by
   intro r ptr
   have d : destination op ≠ some r := by
-    simp only [pointer_safe, Bool.and_eq_true, bne_iff_ne] at safe
+    simp only [key_pointer_safe, Bool.and_eq_true, bne_iff_ne] at safe
     rcases ptr with rfl | rfl
     · exact safe.1
     · exact safe.2
@@ -39,34 +39,39 @@ private theorem pointer_step (op : Op) (s : CPU) (safe : pointer_safe op = true)
     change (s.put dest (s.pc + 4#64)).reg r = _
     simp [reg_put, neq, nz]
 
-private theorem pointer_ops (ops : List Op) (s : CPU) (safe : ops.all pointer_safe = true) :
+theorem key_pointer_ops (ops : List Op) (s : CPU) (safe : ops.all key_pointer_safe = true) :
     PreservesPointers s (runOps ops s) := by
   induction ops generalizing s with
   | nil => exact fun _ _ => rfl
   | cons op tail ih =>
     simp only [List.all_cons, Bool.and_eq_true] at safe
-    exact (pointer_step op s safe.1).trans (ih (op.step s) safe.2)
+    exact (key_pointer_step op s safe.1).trans (ih (op.step s) safe.2)
 
-theorem key_range_pointers {start out : CPU} {off count : Nat}
-    (safe : ((decodeRange key off count).map fun code => code.all pointer_safe).getD false = true)
-    (ran : runRange key off count start = some out) : PreservesPointers start out := by
-  cases decode : decodeRange key off count with
+theorem range_pointers {routine : Routine} {start out : CPU} {off count : Nat}
+    (safe : ((decodeRange routine off count).map fun code => code.all key_pointer_safe).getD false = true)
+    (ran : runRange routine off count start = some out) : PreservesPointers start out := by
+  cases decode : decodeRange routine off count with
   | none => simp [runRange, decode] at ran
   | some ops =>
     simp only [decode, Option.map_some, Option.getD_some] at safe
     have finished : runOps ops start = out := by simpa only [runRange, decode, Option.map_some, Option.some.injEq] using ran
-    exact finished ▸ pointer_ops ops start safe
+    exact finished ▸ key_pointer_ops ops start safe
+
+theorem key_range_pointers {start out : CPU} {off count : Nat}
+    (safe : ((decodeRange key off count).map fun code => code.all key_pointer_safe).getD false = true)
+    (ran : runRange key off count start = some out) : PreservesPointers start out :=
+  range_pointers safe ran
 
 private theorem key_word_pointers {s out : CPU} (ran : runWordCycle key 0x54 s = some out) :
     PreservesPointers s out := by
   have first : ∃ ops, decodeRange key 0x54 2 = some ops := by
     exact ⟨_, rfl⟩
   obtain ⟨first, actual⟩ := first
-  have firstSafe : first.all pointer_safe = true := by
-    have h : ((decodeRange key 0x54 2).map fun code => code.all pointer_safe).getD false = true := by decide +kernel
+  have firstSafe : first.all key_pointer_safe = true := by
+    have h : ((decodeRange key 0x54 2).map fun code => code.all key_pointer_safe).getD false = true := by decide +kernel
     simpa only [actual, Option.map_some, Option.getD_some] using h
   let checked := runOps first s
-  have headFrame := pointer_ops first s firstSafe
+  have headFrame := key_pointer_ops first s firstSafe
   by_cases body : checked.pc = s.pc + 6#64
   · have suffix : runRange key 0x5a 6 checked = some out := by
       simpa only [runWordCycle, actual, Bind.bind, Option.bind, Option.bind_some, show (runOps first s).pc = s.pc + 6#64 from body,
@@ -82,11 +87,11 @@ private theorem key_byte_pointers {s out : CPU} (ran : runByteCycle key 0x6a s =
   have first : ∃ ops, decodeRange key 0x6a 1 = some ops := by
     exact ⟨_, rfl⟩
   obtain ⟨first, actual⟩ := first
-  have firstSafe : first.all pointer_safe = true := by
-    have h : ((decodeRange key 0x6a 1).map fun code => code.all pointer_safe).getD false = true := by decide +kernel
+  have firstSafe : first.all key_pointer_safe = true := by
+    have h : ((decodeRange key 0x6a 1).map fun code => code.all key_pointer_safe).getD false = true := by decide +kernel
     simpa only [actual, Option.map_some, Option.getD_some] using h
   let checked := runOps first s
-  have headFrame := pointer_ops first s firstSafe
+  have headFrame := key_pointer_ops first s firstSafe
   by_cases body : checked.pc = s.pc + 4#64
   · have suffix : runRange key 0x6e 6 checked = some out := by
       simpa only [runByteCycle, actual, Bind.bind, Option.bind, Option.bind_some, show (runOps first s).pc = s.pc + 4#64 from body,

@@ -55,6 +55,34 @@ def EntryTrace (base : Addr) (s : CPU) (keyValue message : ByteList) (capacity :
 /-- The RV64 public entry computes the EthLib reference or returns the
 capacity status. The execution checks every fetch and data access, including
 all three possible SHA-256 calls, through the native return. -/
+theorem entry_execution_with_pointers {base : Addr} {s : CPU} {keyValue message : ByteList}
+    {keyExtent messageExtent capacity : Nat}
+    (caller : EntryCall base s keyValue message keyExtent messageExtent capacity) :
+    ∃ out events, ProgramExecution base s events out ∧
+      events.length ≤ entryStepBound keyValue.bytes.size message.bytes.size capacity ∧
+      EntryResult s out capacity (hmacSha256 keyValue message capacity) ∧
+      EntryTrace base s keyValue message capacity events ∧ PreservesPointers s out := by
+  by_cases short : capacity < 96 + message.bytes.size
+  · have representable : message.bytes.size < 2 ^ 64 := by have := caller.messageLength; omega
+    obtain ⟨out, run, bound, status, sp, link, saved, keep, pointers⟩ :=
+      caller.resources.undersized_execution message caller.messageLayout caller.messageFits
+        caller.messageEncoded caller.capacityAt caller.capacityMin caller.capacitySize representable short
+        caller.pc caller.entryCode caller.returnsAligned
+    refine ⟨out, _, run, by simpa only [entryStepBound, if_pos short] using bound, ?_, ?_, pointers⟩
+    · simp only [hmacSha256, hmacScratchRequired, if_pos short, EntryResult, HmacResult.status]
+      exact ⟨status, sp, link, saved, keep⟩
+    · simp only [EntryTrace, if_pos short]
+  have room : 96 + message.bytes.size ≤ capacity := Nat.le_of_not_gt short
+  obtain ⟨out, events, run, bound, status, sp, link, saved, digest, inner, keep, trace, pointers⟩ :=
+    caller.resources.successful_execution keyValue message caller.keyLayout caller.messageLayout
+      caller.keyFits caller.messageFits caller.keySize caller.keyLength caller.messageLength caller.keyEncoded
+      caller.messageEncoded caller.capacityAt room caller.capacitySize caller.pc caller.entryCode caller.keyCode
+      caller.finishCode caller.shaCode caller.returnsAligned
+  refine ⟨out, events, run, by simpa only [entryStepBound, if_neg short] using bound, ?_, ?_, pointers⟩
+  · simp only [hmacSha256, hmacScratchRequired, if_neg short, EntryResult, HmacResult.status]
+    exact ⟨status, sp, link, saved, digest, inner, by simpa only [hmacInner_length] using keep⟩
+  · simpa only [EntryTrace, if_neg short] using trace
+
 theorem entry_execution_from_caller {base : Addr} {s : CPU} {keyValue message : ByteList}
     {keyExtent messageExtent capacity : Nat}
     (caller : EntryCall base s keyValue message keyExtent messageExtent capacity) :
@@ -62,25 +90,7 @@ theorem entry_execution_from_caller {base : Addr} {s : CPU} {keyValue message : 
       events.length ≤ entryStepBound keyValue.bytes.size message.bytes.size capacity ∧
       EntryResult s out capacity (hmacSha256 keyValue message capacity) ∧
       EntryTrace base s keyValue message capacity events := by
-  by_cases short : capacity < 96 + message.bytes.size
-  · have representable : message.bytes.size < 2 ^ 64 := by have := caller.messageLength; omega
-    obtain ⟨out, run, bound, status, sp, link, saved, keep⟩ :=
-      caller.resources.undersized_execution message caller.messageLayout caller.messageFits
-        caller.messageEncoded caller.capacityAt caller.capacityMin caller.capacitySize representable short
-        caller.pc caller.entryCode caller.returnsAligned
-    refine ⟨out, _, run, by simpa only [entryStepBound, if_pos short] using bound, ?_, ?_⟩
-    · simp only [hmacSha256, hmacScratchRequired, if_pos short, EntryResult, HmacResult.status]
-      exact ⟨status, sp, link, saved, keep⟩
-    · simp only [EntryTrace, if_pos short]
-  have room : 96 + message.bytes.size ≤ capacity := Nat.le_of_not_gt short
-  obtain ⟨out, events, run, bound, status, sp, link, saved, digest, inner, keep, trace⟩ :=
-    caller.resources.successful_execution keyValue message caller.keyLayout caller.messageLayout
-      caller.keyFits caller.messageFits caller.keySize caller.keyLength caller.messageLength caller.keyEncoded
-      caller.messageEncoded caller.capacityAt room caller.capacitySize caller.pc caller.entryCode caller.keyCode
-      caller.finishCode caller.shaCode caller.returnsAligned
-  refine ⟨out, events, run, by simpa only [entryStepBound, if_neg short] using bound, ?_, ?_⟩
-  · simp only [hmacSha256, hmacScratchRequired, if_neg short, EntryResult, HmacResult.status]
-    exact ⟨status, sp, link, saved, digest, inner, by simpa only [hmacInner_length] using keep⟩
-  · simpa only [EntryTrace, if_neg short] using trace
+  obtain ⟨out, events, ran, bound, result, shape, _⟩ := entry_execution_with_pointers caller
+  exact ⟨out, events, ran, bound, result, shape⟩
 
 end Crypto.HMACSHA256.RISCV64

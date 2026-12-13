@@ -10,7 +10,7 @@ open Crypto.ARM64.Imported (caller_region_contains_offset memoryBytes32)
 set_option maxRecDepth 8192
 set_option maxHeartbeats 5200000
 
-private def nestedFinishScope (fast : Bool) (base : Val) (s : Cpu) (extent : Nat) : BorrowScope :=
+def nestedFinishScope (fast : Bool) (base : Val) (s : Cpu) (extent : Nat) : BorrowScope :=
   if fast then Crypto.X86_64.SHA.borrowScope base s extent else callBorrow base s extent
 
 private theorem profile_finish_nested_scope {fast os base s inner key extent authority call length}
@@ -94,7 +94,7 @@ private theorem finish_scope_stack_slice {fast : Bool} {s : Cpu}
     congrArg (fun ptr => (⟨ptr, n⟩ : Region)) (base off).symm
   exact regionSlice_inside _ _ _ valid (by change lower + 8 + off + n ≤ lower + 192; omega) p (eq ▸ h)
 
-private theorem finish_nested_scopes {fast os base s after inner key extent authority}
+theorem finish_nested_scopes {fast os base s after inner key extent authority}
     (g : ProfileFinishCaller fast os base s inner key extent authority)
     (body : ProfileFinishBody fast os base (enteredFrame .finish s) after inner key extent authority) :
     let scope := profileFinishScope fast os base s extent
@@ -153,7 +153,7 @@ inductive FinishHashScheduled (fast : Bool) (base : Val) {scope : BorrowScope} (
       Crypto.X86_64.SHA.runScheduled base (acceleratedSHAEnvironment env) fuel tick s = some (out, events) →
       FinishHashScheduled fast base env tick s (events.map finishSHAEvent) out
 
-private theorem finish_hash_schedule {fast base s out message extent authority trace}
+theorem finish_hash_schedule {fast base s out message extent authority trace}
     (entry : FinishSHAEntry fast base s message extent authority)
     (execution : FinishSHAExecution fast base s out message extent authority trace)
     (scope : BorrowScope)
@@ -361,7 +361,7 @@ theorem profile_finish_instruction_count {fast os base s after inner key extent 
   simp only [List.length_append, front, middle, tail, finish_hash_length body.innerHash, finish_hash_length body.outerHash]
   omega
 
-private theorem finish_hash_same_trace {fast base s t out other a b extent extent' auth auth' l r}
+theorem finish_hash_same_trace {fast base s t out other a b extent extent' auth auth' l r}
     (leftEntry : FinishSHAEntry fast base s a extent auth)
     (rightEntry : FinishSHAEntry fast base t b extent' auth')
     (left : FinishSHAExecution fast base s out a extent auth l)

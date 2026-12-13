@@ -6112,6 +6112,9 @@ def main():
     if "--hmac-key" in sys.argv[1:]:
         from hmac_key_equal import main as hmac_key_main
         return hmac_key_main([arg for arg in sys.argv[1:] if arg != "--hmac-key"])
+    if "--hmac-entry" in sys.argv:
+        from hmac_entry_equal import main as hmac_entry_main
+        return hmac_entry_main([arg for arg in sys.argv[1:] if arg != "--hmac-entry"])
     if "--hmac-finish" in sys.argv:
         from hmac_finish_equal import main as hmac_finish_main
         return hmac_finish_main([arg for arg in sys.argv[1:] if arg != "--hmac-finish"])

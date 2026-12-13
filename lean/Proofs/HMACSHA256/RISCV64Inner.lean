@@ -1,3 +1,4 @@
+import Proofs.HMACSHA256.RISCV64EntryPointers
 import Proofs.HMACSHA256.RISCV64PadTrace
 import Proofs.HMACSHA256.RISCV64InnerSetup
 import Proofs.HMACSHA256.RISCV64CopyExecution
@@ -299,7 +300,7 @@ theorem entry_inner_list_fetched (base : Addr) (s : CPU) (message : ByteList)
       out.reg 19#5 = s.reg 19#5 ∧ out.reg 20#5 = s.reg 20#5 ∧
       EncodedByteList out.mem (s.reg 19#5 + 8#64) (hmacInner message k0 capacity) ∧
       (∀ p, ¬ (regionSlice ⟨s.reg 19#5, capacity⟩ 8 (88 + message.bytes.size)).Contains p →
-        out.mem.cells p = s.mem.cells p) := by
+        out.mem.cells p = s.mem.cells p) ∧ PreservesPointers s out := by
   obtain ⟨header, mask, padded, copier, tail, out, writeHeader, maskSetup, writePad,
     copySetup, words, bytes, outPC, outSP, scratch, mac, typed, outside, headerPC, maskPC,
     paddedPC, copierPC, maskSP, maskDst, paddedSrc, src, dst, len⟩ :=
@@ -393,12 +394,16 @@ theorem entry_inner_list_fetched (base : Addr) (s : CPU) (message : ByteList)
       src, dst, pc, BitVec.add_assoc, List.append_assoc]
     rfl
   have executed : ProgramExecution base s trace out := throughSetup.append copy
-  refine ⟨out, observations ▸ executed, ?_, ?_, outSP, scratch, mac, typed, outside⟩
+  refine ⟨out, observations ▸ executed, ?_, ?_, outSP, scratch, mac, typed, outside, ?_⟩
   · rw [← observations]
     simp only [trace, inner_header_decoded, inner_mask_decoded, copy_setup_decoded, Option.getD_some,
       List.length_append, na, nb, nc, nd, ne]
     omega
   · rw [outPC, pc, BitVec.add_assoc]
     rfl
+  · exact ((((range_pointers (by decide +kernel) writeHeader).trans
+        (range_pointers (by decide +kernel) maskSetup)).trans
+        (range_pointers (by decide +kernel) writePad)).trans
+        (range_pointers (by decide +kernel) copySetup)).trans (entry_copy_pointers words bytes)
 
 end Crypto.HMACSHA256.RISCV64

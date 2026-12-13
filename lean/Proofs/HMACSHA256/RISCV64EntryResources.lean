@@ -348,7 +348,8 @@ theorem EntryResources.prepare_inner {base : Addr} {s : CPU} {keyExtent messageE
       (∀ i : Fin 104, let p := prepared.reg 2#5 + BitVec.ofNat 64 (64 + i.val)
         prepared.mem.cells p = (enteredFrame .entry s).mem.cells p) ∧
       (∀ p, ¬ (entryWorkspace s).Contains p → ¬ (entryScratchWritten s (64 + message.bytes.size)).Contains p →
-        prepared.mem.cells p = s.mem.cells p) ∧ EntryPreparationTrace base s keyValue message capacity events := by
+        prepared.mem.cells p = s.mem.cells p) ∧ EntryPreparationTrace base s keyValue message capacity events ∧
+      PreservesPointers s prepared := by
   let whole := entryWorkspace s
   let scratch := entryScratch s capacity
   let msgRegion := entryMessageInput s messageExtent
@@ -409,7 +410,7 @@ theorem EntryResources.prepare_inner {base : Addr} {s : CPU} {keyExtent messageE
         omega)⟩
   have lenFits : message.bytes.size < 2 ^ 64 := by omega
   obtain ⟨called, beforeKey, prefixLen, keyPC, keyLink, keyInput, keyOutput, keySP, keyMem,
-    oldMessage, oldScratch, oldMac⟩ := entry_before_key_fetched base s
+    oldMessage, oldScratch, oldMac, beforePointers⟩ := entry_before_key_fetched base s
     (BitVec.ofNat 64 capacity) (BitVec.ofNat 64 message.bytes.size) pc entryCode.loaded entryCode.aligned
     entryCode.executable stackAlignment stackWrite capacityRead countRead capacityAt messageEncoded.count
     notSpill (by simpa only [BitVec.toNat_ofNat, Nat.mod_eq_of_lt capacitySize, Nat.mod_eq_of_lt lenFits] using room)
@@ -426,7 +427,7 @@ theorem EntryResources.prepare_inner {base : Addr} {s : CPU} {keyExtent messageE
     have := entryCode.aligned
     omega
   have keyGrant := keyCode.preserved beforeKey
-  obtain ⟨returnsKey, keyEvents, executeKey, keySteps, keyReturn, keyStack, _, regs, block, keyKeeps, keyTrace, _⟩ :=
+  obtain ⟨returnsKey, keyEvents, executeKey, keySteps, keyReturn, keyStack, _, regs, block, keyKeeps, keyTrace, keyPointers⟩ :=
     key_execution_from_caller_at base called keyValue keyExtent keyPC keyLayout keyFits keySize keyLength
       calledKey (g.key_call beforeKey keyInput keyOutput keySP) (sha.preserved_by_execution beforeKey)
       keyGrant.loaded keyGrant.aligned keyGrant.executable keyLinkEven
@@ -484,7 +485,7 @@ theorem EntryResources.prepare_inner {base : Addr} {s : CPU} {keyExtent messageE
       (caller_region_read s.mem whole valid g.stackRead 720 64 k0Fits)
   have entryNext := entryCode.preserved pathKey
   obtain ⟨prepared, executeInner, innerSteps, innerPC, innerStack, innerScratch, innerMac,
-    encoded, keepsScratch⟩ :=
+    encoded, keepsScratch, innerPointers⟩ :=
     entry_inner_list_fetched base returnsKey message (hmacKey keyValue) capacity messageExtent
       (keyReturn.trans keyLink) entryNext.loaded entryNext.aligned entryNext.executable
       messageLayout messageFits afterMsgEncoded afterCapacity room capacitySize
@@ -503,7 +504,7 @@ theorem EntryResources.prepare_inner {base : Addr} {s : CPU} {keyExtent messageE
     rw [afterScratch]
     exact regionSlice_inside (entryScratch s capacity) 8 _ g.scratchValid (by change _ ≤ capacity; omega) p
   refine ⟨prepared, _, pathKey.append executeInner, ?_, innerPC, innerStack.trans afterSP,
-    innerScratch.trans afterScratch, innerMac.trans afterMac, ?_, ?_, ?_, ?_, ?_⟩
+    innerScratch.trans afterScratch, innerMac.trans afterMac, ?_, ?_, ?_, ?_, ?_, (beforePointers.trans keyPointers).trans innerPointers⟩
   · simp only [List.length_append]
     omega
   · rw [← afterScratch]
@@ -570,7 +571,7 @@ theorem EntryResources.successful_execution {base : Addr} {s : CPU}
       EncodedByteList out.mem (s.reg 12#5 + 8#64) (hmacInner message (hmacKey keyValue) capacity) ∧
       (∀ p, ¬ (entryWorkspace s).Contains p → ¬ (entryScratchWritten s (64 + message.bytes.size)).Contains p →
         ¬ (entryMac s).Contains p → out.mem.cells p = s.mem.cells p) ∧
-      EntrySuccessTrace base s keyValue message capacity events := by
+      EntrySuccessTrace base s keyValue message capacity events ∧ PreservesPointers s out := by
   let whole := entryWorkspace s
   let inner := hmacInner message (hmacKey keyValue) capacity
   let alloc := entryInner s capacity
@@ -581,7 +582,7 @@ theorem EntryResources.successful_execution {base : Addr} {s : CPU}
   have innerValid : alloc.Valid := regionSlice_valid _ _ _ g.scratchValid
     (by change 8 + (capacity - 8) ≤ capacity; omega)
   obtain ⟨prepared, firstEvents, toInner, firstCount, innerPC, innerSP, scratch, mac, encoded, keyAt,
-    saveSlots, innerFrame, preparedTrace⟩ := g.prepare_inner keyValue message keyLayout messageLayout keyFits messageFits
+    saveSlots, innerFrame, preparedTrace, preparePointers⟩ := g.prepare_inner keyValue message keyLayout messageLayout keyFits messageFits
       keySize keyLength keyEncoded messageEncoded capacityAt room capacitySize pc entryCode keyCode sha
   let called := entryFinishCall prepared
   have stageCode := entryCode.preserved toInner
@@ -640,8 +641,8 @@ theorem EntryResources.successful_execution {base : Addr} {s : CPU}
     rw [mem, keyPtr]
     exact keyAt i
   have next := finishCode.preserved toCallee
-  obtain ⟨finished, doneEvents, finishRun, finishCount, finishSP, finishPC, _, digest, finishFrame, finishTrace⟩ :=
-    finish_execution_from_caller base called inner (hmacKey keyValue) (capacity - 8)
+  obtain ⟨finished, doneEvents, finishRun, finishCount, finishSP, finishPC, _, digest, finishFrame, finishTrace, _, finishPointers⟩ :=
+    finish_execution_from_caller_status base called inner (hmacKey keyValue) (capacity - 8)
       (entry_finish_target base prepared innerPC) layout accessible size length value correctK0
       (g.finish_call toCallee input k0 output sp (by omega)) (sha.preserved_by_execution toCallee)
       next.loaded next.aligned next.executable available stackRead stackWrite keyAlignment k0Read linkAligned
@@ -681,10 +682,12 @@ theorem EntryResources.successful_execution {base : Addr} {s : CPU}
     exact (throughFinish.permissions _ _).2
       (caller_region_read s.mem whole wholeValid g.stackRead 720 176 (by change 720 + 176 ≤ 896; decide))
   have restoredAlign : (finished.reg 2#5).toNat % 8 = 0 := by rw [finishedStack]; omega
-  obtain ⟨out, ret, retCount, ok, outSP, outPC, regs, outMem⟩ :=
+  obtain ⟨out, ret, retCount, ok, outSP, outPC, regs, outMem, returnPointers⟩ :=
     entry_success_return_fetched base s finished (finishPC.trans calleeLink) entryNext.loaded
       entryNext.aligned entryNext.executable finishedStack restoredAlign finalRead returnAligned saves
-  refine ⟨out, _, throughFinish.append ret, ?_, ok, outSP, outPC, regs, ?_, ?_, ?_, ?_⟩
+  have callPointers := range_pointers (by decide +kernel) (entry_finish_call prepared)
+  have pointers := ((preparePointers.trans callPointers).trans finishPointers).trans returnPointers
+  refine ⟨out, _, throughFinish.append ret, ?_, ok, outSP, outPC, regs, ?_, ?_, ?_, ?_, pointers⟩
   · change doneEvents.length ≤ 75 + callSteps
         (hmacInner message (hmacKey keyValue) capacity).bytes.size + callSteps 96 at finishCount
     rw [hmacInner_length] at finishCount
@@ -725,7 +728,7 @@ theorem EntryResources.undersized_execution {base : Addr} {s : CPU}
       (entrySmallEvents base s (BitVec.ofNat 64 capacity)).length ≤ 40 ∧
       out.reg 10#5 = 1#64 ∧ out.reg 2#5 = s.reg 2#5 ∧ out.pc = s.reg 1#5 ∧
       (∀ i : Fin 13, out.reg (frameSlot i.val).register = s.reg (frameSlot i.val).register) ∧
-      (∀ p, ¬ (entryFrame s).Contains p → out.mem.cells p = s.mem.cells p) := by
+      (∀ p, ¬ (entryFrame s).Contains p → out.mem.cells p = s.mem.cells p) ∧ PreservesPointers s out := by
   let whole := entryWorkspace s
   have valid : whole.Valid := stackRegion_valid _ _ g.stackAvailable
   have frame : entryFrame s = ⟨s.reg 2#5 - 176#64, 176⟩ := stackRegion_slice _ 896 720 176 (by decide)
@@ -752,12 +755,12 @@ theorem EntryResources.undersized_execution {base : Addr} {s : CPU}
           change 16 + i.val < messageExtent
           have := i.isLt
           omega)⟩
-  obtain ⟨out, run, bound, status, sp, link, regs, restored⟩ :=
+  obtain ⟨out, run, bound, status, sp, link, regs, restored, pointers⟩ :=
     undersized_entry_fetched base s (BitVec.ofNat 64 capacity) (BitVec.ofNat 64 message.bytes.size) pc
       entryCode.loaded entryCode.aligned entryCode.executable (by have := g.stackAvailable; omega)
       stackAligned stackRead stackWrite capacityRead countRead capacityAt messageEncoded.count separate
       returnAligned (by simpa only [BitVec.toNat_ofNat, Nat.mod_eq_of_lt capacitySize, Nat.mod_eq_of_lt messageSize]
         using short)
-  exact ⟨out, run, bound, status, sp, link, regs, by rw [frame]; exact restored⟩
+  exact ⟨out, run, bound, status, sp, link, regs, by rw [frame]; exact restored, pointers⟩
 
 end Crypto.HMACSHA256.RISCV64

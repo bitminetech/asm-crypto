@@ -30,7 +30,7 @@ inductive FinishScheduledSteps (fast : Bool) (os : System) (base : Addr) {scope 
       (b : FinishScheduledSteps fast os base env (tick + left.length) mid right out) :
       FinishScheduledSteps fast os base env tick s (left ++ right) out
 
-private theorem FinishSerialSteps.running_start {fast os base s out trace}
+theorem FinishSerialSteps.running_start {fast os base s out trace}
     (run : FinishSerialSteps fast os base s trace out) (live : out.cpu.status = .Running) :
     s.cpu.status = .Running := by
   induction run with
@@ -45,7 +45,7 @@ private theorem FinishSerialSteps.running_start {fast os base s out trace}
       exact observed.running_before_return
   | append a b ia ib => exact ia (ib live)
 
-private theorem FinishSerialSteps.schedule {fast os base s out trace}
+theorem FinishSerialSteps.schedule {fast os base s out trace}
     (run : FinishSerialSteps fast os base s trace out) {scope : BorrowScope}
     (env : BorrowEnvironment scope (fun _ => True))
     (owned : ∀ e ∈ trace, CallAccess scope (observedAccessEvent e)) (live : out.cpu.status = .Running)
@@ -128,7 +128,7 @@ private theorem FinishSHAExecution.finish_owned {fast target s out input extent 
     obtain ⟨actual, isMember, rfl⟩ := List.mem_map.mp member
     exact finish_accelerated_sha_owned entry observed grant actual isMember
 
-private theorem finish_scoped_trace {fast os base} {s out bodyOut : State} {inner key extent authority}
+theorem finish_scoped_trace {fast os base} {s out bodyOut : State} {inner key extent authority}
     (caller : ProfileFinishCaller fast os base s.cpu inner key extent authority)
     (body : ProfileFinishBody fast os base ⟨enteredState s.cpu 224#64, s.fpcr⟩ bodyOut inner key)
     (witness : FinishLocalWitness fast os base s out bodyOut inner key body)

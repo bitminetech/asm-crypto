@@ -40,63 +40,72 @@ crypto_hmac_sha256(key, message, scratch, mac) -> status
 
 | Name | Role | Type |
 |---|---|---|
-| `key` | input | [`ByteList`](sha-256.md#type-bytelist) |
-| `message` | input | [`ByteList`](sha-256.md#type-bytelist) |
-| `scratch` | scratch | `HmacScratch` |
-| `mac` | output | `Mac` |
+| `key` | input | [`ByteList`](sha-256.md#type-bytelist), aligned to 8 bytes |
+| `message` | input | [`ByteList`](sha-256.md#type-bytelist), aligned to 8 bytes |
+| `scratch` | scratch | [`HmacScratch`](#type-hmacscratch), aligned to 8 bytes |
+| `mac` | output | [`Mac`](#type-mac), 32 writable bytes aligned to 8 bytes |
 
 ### Returns
 
-- `CRYPTO_OK`: `mac` holds the result.
-- `CRYPTO_BUFFER_TOO_SMALL`: `scratch` holds fewer than 96 + `count` of `message` bytes. The scratch and MAC buffers stay unchanged.
+- `CRYPTO_OK` (unsigned 64-bit zero) when the scratch capacity is at least 96 plus the message count. The function writes the complete MAC.
+- `CRYPTO_BUFFER_TOO_SMALL` (unsigned 64-bit one) for smaller admitted capacities. Every scratch and MAC byte retains its entry value.
 
 ### Caller must
 
-- Pass valid `ByteList` values in `key` and `message`. They are not checked.
-- Keep the key length below 2^61 bytes and the message length below 2^61 − 64 bytes
-  so the SHA-256 inputs, including the 64-byte inner pad, stay below the FIPS limit.
-- Set the `size` field of `scratch` to its buffer size.
-- Keep `scratch` and `mac` apart from each other and from the inputs.
+- Supply two valid `ByteList` values. Each declared size must fit its independently accessible extent. Grant read access to both extents. Keep the key count below 2^61 and the message count below 2^61 − 64, so the 64-byte inner pad also fits the SHA-256 length limit.
+- Set the first scratch word to the independently accessible capacity, at least 8 bytes. Grant read and write access to scratch and the stack frame, and write access to the MAC. Keep scratch, MAC and the writable stack mutually disjoint, and disjoint from both input extents and the linked code and constants. The two read-only inputs may overlap.
+- Supply nonwrapping regions, the core ABI's stack alignment and the incoming return address. On x86-64 all accessed addresses and the return address must be canonical. The incoming return word must be readable and disjoint from scratch and MAC. Clear the direction flag before entry.
+- Load the entry, both helpers and SHA-256 at the linked profile's recorded relative placement and alignment. Grant execute access to their instructions and read access to the SHA-256 image, including its literals. On RV64 allow the adjacent halfword fetched at compressed returns, keep all borrowed regions within `[0x80000000, 0x100000000)`, and use the scalar machine-mode Sail board with bare address translation and PMP disabled.
+- Keep read-only borrowed bytes and any saved return slot stable until return. Keep exclusive use of the writable stack, scratch and MAC during the call.
+- Use only public values to select buffer layouts and invocation timing. Prepare the key and message and handle secret scratch without revealing their bytes through caller branches, addresses, timing or other outputs.
 
 ### Function does
 
-- Checks `scratch` first.
-- Hashes a key longer than 64 bytes with `crypto_sha256`.
-- Puts K0 ^ 0x36 and the message bytes in `scratch`, and hashes them with `crypto_sha256`.
-- Hashes K0 ^ 0x5c and the inner hash with `crypto_sha256`, on its own stack, into `mac`.
-
-### Function never
-
-- Reads outside the two `ByteList` headers and their `count` bytes in the input buffers. It reads the scratch capacity and uses the inner list it writes.
-- Writes more than `scratch`, `mac` and its own stack.
-- Keeps a pointer after it returns.
-- Makes an OS call.
-- Branches or picks an address based on key or message bytes. Key and message lengths may decide branches.
+- Reads scratch capacity before normalizing the key or writing scratch or MAC.
+- Normalizes the key with the linked `crypto_hmac_key`. Counts over 64 invoke the selected SHA-256 implementation once; shorter keys use copy and zero padding.
+- Initializes the scratch prefix with a `ByteList` containing K0 XOR 0x36 followed by the message. The linked `crypto_hmac_finish` hashes it, then uses the same linked SHA-256 entry to hash K0 XOR 0x5c followed by the inner digest.
+- Restores the calling stack and core ABI state. All caller-owned bytes outside the writable stack, initialized scratch prefix and MAC keep their entry values.
 
 ### Effects
 
-- On success the initialized scratch prefix contains a `ByteList` of K0 ^ ipad followed by the message. The size word and unused tail keep their entry values.
-- The successful MAC is the permitted output. Treat the initialized scratch prefix as secret.
-
-### Confidentiality
-
-Code and return addresses, buffer addresses and accessible extents, stack placement, `ByteList` headers, and scratch capacity are public. Key and message bytes are secret. The entry point and helpers keep the declared addresses and lengths public across calls. The caller is responsible for its buffer preparation, invocation timing, and use of the MAC and scratch.
+- On success the scratch capacity word and tail beginning at byte 96 plus the message count keep their entry values. The initialized scratch prefix is secret.
+- The status and complete MAC are the permitted outputs. Key and message bytes, old scratch and MAC payloads, and saved stack bytes do not select control flow, memory addresses or instruction count. The call makes no OS calls and retains no borrowed bytes after return.
+- The code and return addresses, buffer addresses and accessible extents, stack placement, input size, offset and count fields, and scratch capacity are public.
 
 ### Limits
 
-- Stack: 832 bytes on x86-64 (return address included), 800 bytes on ARM64, 896 bytes on RISC-V, `crypto_sha256` included.
-- SHA-256 calls: 2, and 1 more for a key longer than 64 bytes.
+| ISA | Baseline stack bound | SHA extension stack bound |
+|---|---:|---:|
+| x86-64 | 832 bytes | 464 bytes |
+| ARM64 | 800 bytes | 512 bytes |
+| RISC-V | 896 bytes | |
+
+- Bounds include nested SHA-256 and the x86-64 incoming return address. The return word is outside the writable stack.
+- A successful call makes two SHA-256 calls plus one for counts over 64. A short-buffer call makes none.
 
 ### ABI
 
-- Role: L2.
-- Symbol: `crypto_hmac_sha256` (`_crypto_hmac_sha256` on macOS).
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
-- Argument order: `key`, `message`, `scratch`, `mac`.
+- Role L2. The symbol is `crypto_hmac_sha256` (`_crypto_hmac_sha256` on macOS). Windows x86-64 calls the System V AMD64 core through its wrapper.
+
+| ISA | Key | Message | Scratch | MAC | Unsigned 64-bit status |
+|---|---|---|---|---|---|
+| x86-64 | `rdi` | `rsi` | `rdx` | `rcx` | `rax` |
+| ARM64 | `x0` | `x1` | `x2` | `x3` | `x0` |
+| RISC-V | `a0` | `a1` | `a2` | `a3` | `a0` |
+
+### Reference
+
+- [Pinned EthLib `Hmac.hmac32`](https://github.com/ethereum/EthLib/blob/784bccaf1632af158cbe8fd7c056137cfd6c47b8/EthLib/Cryptography/Hash/Hmac.lean) gives the successful output. The [Lean adapter](../../lean/Proofs/HMACSHA256/EntryReference.lean) also specifies the scratch result and both status values.
+
+### Test vectors
+
+- Each of five Linux profiles checks 6,150 direct ABI, guard, status, scratch and MAC cases using the [independent vector generator](../../tests/generator/hmac_entry_native_vectors.py). The production HMAC and HKDF entries run the pinned Wycheproof and generated vectors.
 
 ### Proofs
 
-- The `equal` proof establishes the stateless baseline on Linux RV64. [Expected Lean statement](../../lean/Proofs/HMACSHA256/RISCV64Equal.lean#L10) · [`Crypto.HMACSHA256.RISCV64.hmac_sha256.equal`](../../lean/Proofs/HMACSHA256/RISCV64Equal.lean#L13)
+- [`equal`](../../lean/Proofs/HMACSHA256/EntryAllEqual.lean) covers the 13 linked profiles. Linux, Windows and macOS each have ARM64 scalar and FEAT_SHA256 and x86-64 scalar and SHA-NI variants. Linux also has the RV64GC scalar variant. [Typed ARM64 and x86-64 statements](../../tests/runner/lean/ExpectedHMACEntry.lean), [typed RV64 statements](../../tests/runner/lean/ExpectedHMACEntryRV.lean)
+- Every successful schedule composes the actual same-profile key and finish helpers and their qualified SHA-256 calls. The contracts prove the returned MAC and literal statuses, preserved frames, paired decoded instruction and address traces with independent interfering schedules and ticks, and public retired instruction counts. ARM64 also preserves x18, full v8–v15, TLS, FPSR and arbitrary FPCR. The RV64 Sail contract preserves gp, tp and system registers. [RV64 board](../../lean/Models/RISCV64SailBoard.lean)
+- CI checks the source closure, externally pinned typed statements, linked instruction and relocation identities, artifact and receipt mutations, native tests and fresh kernels for the entry and transitive helpers. [Verification scope](../../lean/verification-scope.json)
 
 ## Function `crypto_hmac_key`
 

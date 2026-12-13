@@ -153,41 +153,39 @@ structure EntryPrefix (base : Addr) (s checked : Arm64.State) (capacity count : 
   mac : checked.readReg64 .x22 = s.readReg64 .x3
   frame : ∀ p, ¬ (entrySaved s).Contains p → checked.mem.cells p = s.mem.cells p
 
+structure EntryGuardResources (s : Arm64.State) (messageExtent capacity : Nat) : Prop where
+  available : 160 ≤ s.sp.toNat
+  aligned : s.sp.toNat % 16 = 0
+  messageValid : (entryMessage s messageExtent).Valid
+  scratchValid : (entryScratch s capacity).Valid
+  stackMessage : (entrySaved s).Disjoint (entryMessage s messageExtent)
+  stackScratch : (entrySaved s).Disjoint (entryScratch s capacity)
+  scratchRead : ∀ p, (entryScratch s capacity).Contains p → s.mem.canRead p 1 = true
+  messageRead : ∀ p, (entryMessage s messageExtent).Contains p → s.mem.canRead p 1 = true
+  spillWrite : ∀ p, (entrySaved s).Contains p → s.mem.canWrite p 1 = true
+
 set_option maxRecDepth 8192 in
 set_option maxHeartbeats 4000000 in
-theorem entry_prefix (base : Addr) (s : Arm64.State) (keyExtent messageExtent capacity count : Nat)
-    (g : EntryResources base s keyExtent messageExtent capacity) (capMin : 8 ≤ capacity)
+theorem entry_prefix_from_guard (base : Addr) (s : Arm64.State) (messageExtent capacity count : Nat)
+    (g : EntryGuardResources s messageExtent capacity) (capMin : 8 ≤ capacity)
     (msgMin : 24 ≤ messageExtent) (cap64 : capacity < 2 ^ 64) (count64 : count < 2 ^ 64)
     (capacityAt : s.mem.read64 (s.readReg64 .x2) = BitVec.ofNat 64 capacity)
     (countAt : s.mem.read64 (s.readReg64 .x1 + 16#64) = BitVec.ofNat 64 count)
     (pc : s.pc = routineAddress base entry) (running : s.status = .Running)
     (loaded : (programAt entry (routineAddress base entry)).CodeLoaded s.mem) :
     ∃ checked, Nonempty (EntryPrefix base s checked capacity count) := by
-  let work := entryWorkspace s
   let saved := enteredState s 160#64
   let setup := guardInputs saved
-  have valid := stackRegion_valid s.sp 800 g.available
-  have low : 160 ≤ s.sp.toNat := by have := g.available; omega
-  have mask := stack_mask _ (stackRegion_aligned s.sp 160 g.aligned (by decide) low)
+  have mask := stack_mask _ (stackRegion_aligned s.sp 160 g.aligned (by decide) g.available)
   have aligned : s.spAligned = true := by simp [Arm64.State.spAligned, stack_mask _ g.aligned]
-  have slot (off : Nat) : work.base + BitVec.ofNat 64 (640 + off) =
-      (s.sp - 160#64) + BitVec.ofNat 64 off := by
-    rw [BitVec.ofNat_add, ← BitVec.add_assoc]
-    exact congrArg (· + BitVec.ofNat 64 off)
-      (congrArg Region.base (stackRegion_slice s.sp 800 640 96 (by decide)))
-  have writes (i : Fin 12) : s.mem.canWrite (s.sp - 160#64 + BitVec.ofNat 64 (8 * i.val)) 8 = true := by
-    rw [← slot]
-    exact caller_region_write _ work valid g.stackWrite (640 + 8 * i.val) 8
-      (by change _ ≤ 800; have := i.isLt; omega)
   let spill := entrySaved s
-  have spillEq : spill = regionSlice work 640 96 := by
-    exact (stackRegion_slice s.sp 800 640 96 (by decide)).symm
   have spillValid : spill.Valid := by
-    rw [spillEq]
-    exact regionSlice_valid work 640 96 valid (by change _ ≤ 800; decide)
-  have spillInside (p : Addr) (h : spill.Contains p) : work.Contains p := by
-    rw [spillEq] at h
-    exact regionSlice_inside work 640 96 valid (by change _ ≤ 800; decide) p h
+    have eq : spill = regionSlice (stackRegion s.sp 160) 0 96 := by simp [spill, entrySaved, regionSlice, stackRegion]
+    rw [eq]
+    exact regionSlice_valid _ _ _ (stackRegion_valid s.sp 160 g.available) (by change 96 ≤ 160; decide)
+  have writes (i : Fin 12) : s.mem.canWrite (s.sp - 160#64 + BitVec.ofNat 64 (8 * i.val)) 8 = true := by
+    exact caller_region_write _ spill spillValid g.spillWrite (8 * i.val) 8
+      (by change _ ≤ 96; have := i.isLt; omega)
   have frame (p : Addr) (outside : ¬ spill.Contains p) : saved.mem.cells p = s.mem.cells p :=
     writeWords_outside _ _ _ 12 _ (caller_outside_delta spill spillValid p outside)
   have reg (r : BitVec 5) (other : r ≠ 29#5) : saved.readReg64 (.gpr r) = s.readReg64 (.gpr r) := by
@@ -199,14 +197,14 @@ theorem entry_prefix (base : Addr) (s : Arm64.State) (keyExtent messageExtent ca
   let msg := entryMessage s messageExtent
   have inputAt (reg : BitVec 5) (src : Region) (off : Nat)
       (pointer : src.base = s.readReg64 (.gpr reg)) (okay : src.Valid) (fit : off + 8 ≤ src.bytes)
-      (apart : work.Disjoint src) :
+      (apart : spill.Disjoint src) :
       saved.mem.read64 (s.readReg64 (.gpr reg) + BitVec.ofNat 64 off) =
         s.mem.read64 (s.readReg64 (.gpr reg) + BitVec.ofNat 64 off) := by
     rw [← pointer]
     apply read64_eq_of_cells
     intro i
     rw [BitVec.add_assoc, ← BitVec.ofNat_add]
-    exact frame _ (fun hit => apart _ ⟨spillInside _ hit,
+    exact frame _ (fun hit => apart _ ⟨hit,
       caller_region_contains_offset src okay _ (by have := i.isLt; omega)⟩)
   have cap : saved.mem.read64 (saved.readReg64 .x2) = BitVec.ofNat 64 capacity := by
     rw [reg 2#5 (by decide)]
@@ -290,5 +288,28 @@ theorem entry_prefix (base : Addr) (s : Arm64.State) (keyExtent messageExtent ca
   · intro p off
     rw [mem]
     exact frame p off
+
+set_option maxRecDepth 8192 in
+set_option maxHeartbeats 4000000 in
+theorem entry_prefix (base : Addr) (s : Arm64.State) (keyExtent messageExtent capacity count : Nat)
+    (g : EntryResources base s keyExtent messageExtent capacity) (capMin : 8 ≤ capacity)
+    (msgMin : 24 ≤ messageExtent) (cap64 : capacity < 2 ^ 64) (count64 : count < 2 ^ 64)
+    (capacityAt : s.mem.read64 (s.readReg64 .x2) = BitVec.ofNat 64 capacity)
+    (countAt : s.mem.read64 (s.readReg64 .x1 + 16#64) = BitVec.ofNat 64 count)
+    (pc : s.pc = routineAddress base entry) (running : s.status = .Running)
+    (loaded : (programAt entry (routineAddress base entry)).CodeLoaded s.mem) :
+    ∃ checked, Nonempty (EntryPrefix base s checked capacity count) := by
+  have stack := stackRegion_valid s.sp 800 g.available
+  have spillInside (p : Addr) (h : (entrySaved s).Contains p) : (entryWorkspace s).Contains p := by
+    have eq : entrySaved s = regionSlice (entryWorkspace s) 640 96 :=
+      (stackRegion_slice s.sp 800 640 96 (by decide)).symm
+    rw [eq] at h
+    exact regionSlice_inside (entryWorkspace s) 640 96 stack (by change 736 ≤ 800; decide) p h
+  exact entry_prefix_from_guard base s messageExtent capacity count
+    ⟨by have := g.available; omega, g.aligned, g.messageValid, g.scratchValid,
+      fun p h => g.stackMessage p ⟨spillInside p h.1, h.2⟩,
+      fun p h => g.stackScratch p ⟨spillInside p h.1, h.2⟩,
+      g.scratchRead, g.messageRead, fun p h => g.stackWrite p (spillInside p h)⟩
+    capMin msgMin cap64 count64 capacityAt countAt pc running loaded
 
 end Crypto.HMACSHA256.ARM64

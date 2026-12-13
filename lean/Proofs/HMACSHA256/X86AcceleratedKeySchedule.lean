@@ -59,7 +59,7 @@ def acceleratedSHAEnvironment {scope : BorrowScope} (env : Environment scope) :
   memory := env.memory
   protects := fun tick s p hp => (env.keeps tick s p hp).symm
 
-private theorem sha_scope (os : System) (base : Val) (s tested : Cpu) (input : ByteList) (extent : Nat)
+theorem sha_scope (os : System) (base : Val) (s tested : Cpu) (input : ByteList) (extent : Nat)
     (auth : Authority) (entry : AcceleratedKeyCaller os base s input extent auth)
     (stack : tested.regs.get .rsp = s.regs.get .rsp - 56#64)
     (src : tested.regs.get .rbx = s.regs.get .rdi) (dst : tested.regs.get .rbp = s.regs.get .rsi) :

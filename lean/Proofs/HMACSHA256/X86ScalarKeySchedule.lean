@@ -6,7 +6,7 @@ namespace Crypto.HMACSHA256.X86_64
 open X86 Crypto.X86_64 Crypto.Reference Crypto.Baseline
 open KeyProfile
 
-private theorem scalar_sha_scope (os : System) (base : Val) (s tested : Cpu) (input : ByteList) (extent : Nat)
+theorem scalar_sha_scope (os : System) (base : Val) (s tested : Cpu) (input : ByteList) (extent : Nat)
     (auth : Authority) (entry : ProfileKeyCaller false os base s input extent auth)
     (stack : tested.regs.get .rsp = s.regs.get .rsp - 56#64)
     (src : tested.regs.get .rbx = s.regs.get .rdi) (dst : tested.regs.get .rbp = s.regs.get .rsi) :

@@ -122,7 +122,7 @@ theorem accelerated_key_short_scheduled_pair (os : System) (base : Addr)
   rw [← accelerated_key_short_public base same] at otherOwned
   exact ⟨out, otherOut, _, path, owned, otherPath, otherOwned, steps, result, otherResult, frame, otherFrame⟩
 
-private theorem nested_scope (os : System) (base : Addr) (s tested : Arm64.State)
+theorem nested_scope (os : System) (base : Addr) (s tested : Arm64.State)
     (input : ByteList) (extent : Nat) (authority : Authority)
     (caller : AcceleratedKeyCaller os base s input extent authority)
     (stack : tested.sp = s.sp - 96#64) (src : tested.readReg64 .x0 = s.readReg64 .x0)
@@ -163,7 +163,7 @@ private theorem nested_scope (os : System) (base : Addr) (s tested : Arm64.State
   · exact .inl (.inr (.inr code))
   · exact .inr (exclusive p work)
 
-private theorem lift_sha_access {inner outer : BorrowScope} {event : AccessEvent}
+theorem lift_sha_access {inner outer : BorrowScope} {event : AccessEvent}
     (access : CallAccess inner event)
     (covered : ∀ p, inner.protected p → outer.protected p)
     (exclusive : ∀ p, inner.exclusive p → outer.exclusive p) : CallAccess outer event :=

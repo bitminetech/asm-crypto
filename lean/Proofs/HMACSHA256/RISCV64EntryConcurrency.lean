@@ -41,7 +41,7 @@ def ProtectedEntryResult (s out : CPU) (scope : BorrowScope) (capacity : Nat) (r
           ¬ (entryMac s).Contains p → out.mem.cells p = s.mem.cells p
 
 set_option maxHeartbeats 2600000 in
-private theorem entry_result_under_borrow {base : Addr} {s serial actual : CPU} {keyValue message : ByteList}
+theorem entry_result_under_borrow {base : Addr} {s serial actual : CPU} {keyValue message : ByteList}
     {keyExtent messageExtent capacity : Nat} (entry : EntryCall base s keyValue message keyExtent messageExtent capacity)
     (result : EntryResult s serial capacity (hmacSha256 keyValue message capacity))
     (same : BorrowAgreement (entryBorrow base s keyExtent messageExtent capacity).protected serial actual) :
