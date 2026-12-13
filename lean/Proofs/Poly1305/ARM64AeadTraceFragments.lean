@@ -25,10 +25,17 @@ macro "trace_aead" : tactic => `(tactic|
     Arm64.checkRegSPAligned, Arm64.Memory.readSized, Arm64.State.readReg, Arm64.State.writeReg,
     Arm64.shiftVal, Arm64.shift64, addWithCarry64_add, BitVec.add_assoc, BitVec.reduceAdd])
 
-theorem block_arg_events (s : Arm64.State) :
-    decodedEvents aeadBlockArgs s = stepEvents s.pc s.sp [[], [], [], []] := by
+theorem block_arg_events (s : Arm64.State) (aligned : s.spAligned = true)
+    (write : s.mem.canWrite (s.sp + 128#64) 4 = true) :
+    decodedEvents aeadBlockArgs s =
+      stepEvents s.pc s.sp [[], [⟨true, s.sp + 128#64, 4⟩], [], [], []] := by
   simp only [aeadBlockArgs]
-  trace_aead
+  simp (config := {decide := true}) [decodedEvents, stepEvents, nextEvent, instructionObservation,
+    dataAccesses, macMove, addImm, Arm64.execInstWithSvc, Arm64.evalLogical, Arm64.evalAddSub,
+    Arm64.execStr, Arm64.evalAddrMode, Arm64.checkAddrSPAligned, Arm64.AddrMode.baseReg,
+    Arm64.checkRegSPAligned, Arm64.MemWidth.bytes, Arm64.Memory.writeSized, Arm64.State.setMem,
+    Arm64.State.readReg, Arm64.State.writeReg, Arm64.shiftVal, Arm64.shift32, Arm64.shift64,
+    aligned, write, addWithCarry64_add, BitVec.add_assoc]
 
 theorem init_arg_events (s : Arm64.State) :
     decodedEvents aeadInitArgs s = stepEvents s.pc s.sp [[], []] := by
@@ -121,7 +128,7 @@ theorem seal_capacity_events (s : Arm64.State)
   have cap' : s.mem.canRead (s.regs.regs 23#5) 8 = true := cap
   have count' : s.mem.canRead (s.regs.regs 21#5 + 16#64) 8 = true := count
   let ops := [setReg .x0 1, readWord .x24 .x21 16, readWord .x9 .x23 0, subtractFlags .x9 40]
-  change decodedEvents (ops ++ [.bCond .CC 244#64]) s = _
+  change decodedEvents (ops ++ [.bCond .CC 248#64]) s = _
   apply final_condition_events
   · change decodedEvents ops s = _
     simp only [ops, decodedEvents, subtract_trace _ _ _ (by decide : (.x9 : Arm64.Reg) ≠ .sp)]
@@ -142,7 +149,7 @@ theorem open_tag_length_events (s : Arm64.State)
       stepEvents s.pc s.sp [[], traceReads (s.readReg64 .x21) [16#64], []] ++
       [branchEvent (s.pc + 12#64) s.sp (runDecoded openTagLength s).pc] := by
   let ops := [setReg .x0 6, readWord .x24 .x21 16, subtractFlags .x24 16]
-  change decodedEvents (ops ++ [.bCond .CC 276#64]) s = _
+  change decodedEvents (ops ++ [.bCond .CC 280#64]) s = _
   apply final_condition_events
   · change decodedEvents ops s = _
     simp only [ops, decodedEvents, subtract_trace _ _ _ (by decide : (.x24 : Arm64.Reg) ≠ .sp)]
@@ -161,7 +168,7 @@ theorem open_capacity_events (s : Arm64.State)
       stepEvents s.pc s.sp [[], traceReads (s.readReg64 .x23) [0#64], []] ++
       [branchEvent (s.pc + 12#64) s.sp (runDecoded openCapacity s).pc] := by
   let ops := [setReg .x0 1, readWord .x9 .x23 0, subtractFlags .x9 24]
-  change decodedEvents (ops ++ [.bCond .CC 260#64]) s = _
+  change decodedEvents (ops ++ [.bCond .CC 264#64]) s = _
   apply final_condition_events
   · change decodedEvents ops s = _
     simp only [ops, decodedEvents, subtract_trace _ _ _ (by decide : (.x9 : Arm64.Reg) ≠ .sp)]

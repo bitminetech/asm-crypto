@@ -66,7 +66,7 @@ theorem aead_cipher_resources {base mode s events} (call : AeadInvocation base m
   let called := id.enter s
   let source := aeadInputPayload call.cpu call.text n
   let target := aeadOutputPayload call.cpu call.capacity n
-  let frame := regionSlice (aeadStack call.cpu) 0 192
+  let frame := regionSlice (aeadStack call.cpu) 0 208
   let payload := aeadBytesRegion (call.cpu.readReg64 .x2) call.text
   have prepared := args.enter id
   have memory : called.mem = s.mem := id.memory s
@@ -100,13 +100,13 @@ theorem aead_cipher_resources {base mode s events} (call : AeadInvocation base m
   have subOutput : ∀ p, target.Contains p → (aeadOutputRegion call.cpu call.capacity).Contains p :=
     regionSlice_inside _ _ _ call.outputExtent (cipher_fit call accepted)
   have subStack : ∀ p, frame.Contains p → (aeadStack call.cpu).Contains p :=
-    regionSlice_inside _ 0 192 call.stackExtent (by change 0 + 192 ≤ 448; decide)
+    regionSlice_inside _ 0 208 call.stackExtent (by change 0 + 208 ≤ 464; decide)
   have fullStack := call.stackExtent
   refine ⟨prepared.live, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · rw [prepared.sp, aeadWorkspace]
     exact aead_frame_aligned _ call.stackAlign 256 (by decide)
   · rw [stack]
-    exact regionSlice_valid _ 0 192 fullStack (by change 0 + 192 ≤ 448; decide)
+    exact regionSlice_valid _ 0 208 fullStack (by change 0 + 208 ≤ 464; decide)
   · have one : called.readReg32 .x2 = 1#32 := by
       change (called.readReg64 .x2).setWidth 32 = _
       rw [prepared.counter]
@@ -149,19 +149,19 @@ theorem aead_cipher_resources {base mode s events} (call : AeadInvocation base m
     exact fun p hp => (prior.keeps_write p 1).trans (call.outputWrite p (subOutput p hp))
 
 theorem AeadInvocation.external_unchanged {base mode} (call : AeadInvocation base mode)
-    {s : Arm64.State} (frame : ∀ p, 448 ≤ (p - (aeadStack call.cpu).base).toNat → s.mem.cells p = call.cpu.mem.cells p)
+    {s : Arm64.State} (frame : ∀ p, 464 ≤ (p - (aeadStack call.cpu).base).toNat → s.mem.cells p = call.cpu.mem.cells p)
     (r : Region) (member : r ∈ aeadInputRegions call.cpu call.text call.aad) :
     ∀ p, r.Contains p → s.mem.cells p = call.cpu.mem.cells p :=
   fun p hp => frame p (caller_outside_delta _ call.stackExtent p (fun hs => call.stackInputs _ member p ⟨hs, hp⟩))
 
 theorem AeadInvocation.text_unchanged {base mode} (call : AeadInvocation base mode)
-    {s : Arm64.State} (frame : ∀ p, 448 ≤ (p - (aeadStack call.cpu).base).toNat → s.mem.cells p = call.cpu.mem.cells p) :
+    {s : Arm64.State} (frame : ∀ p, 464 ≤ (p - (aeadStack call.cpu).base).toNat → s.mem.cells p = call.cpu.mem.cells p) :
     EncodedByteList s.mem (call.cpu.readReg64 .x2) call.text :=
   call.textEncoding.preserved call.textLayout (Nat.le_refl _) call.text_extent
     (call.external_unchanged frame (aeadTextRegion call.cpu call.text) (by simp [aeadInputRegions]))
 
 theorem input_slice_bytes {base mode} {s : Arm64.State} (call : AeadInvocation base mode)
-    (frame : ∀ p, 448 ≤ (p - (aeadStack call.cpu).base).toNat → s.mem.cells p = call.cpu.mem.cells p) :
+    (frame : ∀ p, 464 ≤ (p - (aeadStack call.cpu).base).toNat → s.mem.cells p = call.cpu.mem.cells p) :
     let n := mode.ciphertextSize call.text.bytes
     memoryBuffer s.mem (aeadInputPayload call.cpu call.text n).base n = call.text.bytes.extract 0 n := by
   dsimp only
@@ -187,7 +187,7 @@ theorem input_slice_bytes {base mode} {s : Arm64.State} (call : AeadInvocation b
   rfl
 
 private theorem input_key_bytes {base mode} {s : Arm64.State} (call : AeadInvocation base mode)
-    (frame : ∀ p, 448 ≤ (p - (aeadStack call.cpu).base).toNat → s.mem.cells p = call.cpu.mem.cells p) :
+    (frame : ∀ p, 464 ≤ (p - (aeadStack call.cpu).base).toNat → s.mem.cells p = call.cpu.mem.cells p) :
     readBytes s.mem (aeadKey call.cpu).base 32 = call.key ∧ readBytes s.mem (aeadNonce call.cpu).base 12 = call.nonce := by
   constructor
   · rw [← call.keyEncoding]
@@ -210,7 +210,7 @@ structure AeadCipherResult (origin : Arm64.State) (mode : AeadMode) (text : Byte
     let n := mode.ciphertextSize text
     Crypto.Reference.chacha20Xor key 1 nonce (text.extract 0 n) =
       .ok (memoryBuffer out.mem (aeadOutputPayload origin 0 n).base n)
-  frame : ∀ p, 192 ≤ (p - (aeadStack origin).base).toNat →
+  frame : ∀ p, 208 ≤ (p - (aeadStack origin).base).toNat →
     mode.ciphertextSize text ≤ (p - (aeadOutputPayload origin 0 0).base).toNat →
     out.mem.cells p = s.mem.cells p
   stack : out.sp = aeadWorkspace origin
@@ -236,10 +236,10 @@ theorem aead_xor {base mode s first} (call : AeadInvocation base mode)
     (kind : id.site.callee = .chaCha20Xor)
     (accepted : gatesRead mode call.text.bytes.size call.capacity = none)
     (args : AeadCipherArgs call.cpu call.text (mode.ciphertextSize call.text.bytes) s)
-    (frame : ∀ p, 448 ≤ (p - (aeadStack call.cpu).base).toNat → s.mem.cells p = call.cpu.mem.cells p) :
+    (frame : ∀ p, 464 ≤ (p - (aeadStack call.cpu).base).toNat → s.mem.cells p = call.cpu.mem.cells p) :
     ∃ out events, AeadReplay base call.cpu (first ++ events) out ∧ out.pc = id.resume base ∧
       AeadCipherResult call.cpu mode call.text.bytes call.key call.nonce s out ∧
-      events.length ≤ 24 + 1512 * ((mode.ciphertextSize call.text.bytes + 63) / 64) ∧
+      events.length ≤ 24 + 1515 * ((mode.ciphertextSize call.text.bytes + 63) / 64) ∧
       AeadXorTrace call id events := by
   let entered := id.enter s
   have expanded := args.enter id
@@ -260,7 +260,7 @@ theorem aead_xor {base mode s first} (call : AeadInvocation base mode)
     mem, k, n, input_slice_bytes call frame] at cipher
   refine ⟨runXor entered, events, prior.append replay, returned, ⟨cipher, ?_, sp.trans args.sp, facts.status, ?_⟩, ?_, ?_⟩
   · intro p away written
-    have base : entered.sp - 192#64 = (aeadStack call.cpu).base := by
+    have base : entered.sp - 208#64 = (aeadStack call.cpu).base := by
       rw [expanded.sp, aead_workspace, BitVec.add_sub_cancel]
     have exterior := result.frame p (by rwa [base]) (by
       rw [expanded.count, expanded.output]

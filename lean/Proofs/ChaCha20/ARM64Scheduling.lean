@@ -1,4 +1,4 @@
-import Proofs.ChaCha20.ARM64XorCalls
+import Proofs.ChaCha20.ARM64Block
 import Proofs.HMACSHA256.ARM64Scheduling
 
 namespace Crypto.ChaCha20.ARM64
@@ -111,11 +111,12 @@ inductive ScheduledExecution (base : Address) {scope : BorrowScope}
         (Arm64.execInstWithSvc Arm64.noSyscalls i (env.advance tick s)) rest out) :
       ScheduledExecution base env tick s (instructionObservation i (env.advance tick s) :: rest) out
 
-theorem Replay.scheduled {base : Address} {s out : Arm64.State} {code : List Arm64.Instr}
+theorem Replay.scheduled_with_accesses {base : Address} {s out : Arm64.State} {code : List Arm64.Instr}
     {obs : List InstructionObservation} (run : Replay base s code obs out)
     (allowed : code.all localInstruction = true) {scope : BorrowScope}
     (env : BorrowEnvironment scope (fun _ => True))
-    (g : ScopedPermissions scope s.mem) (tick : Nat) (actual : Arm64.State)
+    (owned : ∀ e ∈ obs, CallAccess scope (observedAccessEvent e))
+    (tick : Nat) (actual : Arm64.State)
     (cpu : CPUProjection s = CPUProjection actual)
     (cells : SameCellsOn scope.protected s.mem actual.mem) :
     ∃ actualOut, ScheduledExecution base env tick actual obs actualOut ∧
@@ -125,7 +126,7 @@ theorem Replay.scheduled {base : Address} {s out : Arm64.State} {code : List Arm
   | @step s out i tail obs running fetched rest ih =>
     simp only [List.all_cons, Bool.and_eq_true] at allowed
     let advanced := env.advance tick actual
-    have access := observation_permission g allowed.1 fetched rest.initial_running
+    have access := owned _ List.mem_cons_self
     have advancedCPU : CPUProjection s = CPUProjection advanced := cpu.trans (env.cpu tick actual).symm
     have advancedCells : SameCellsOn scope.protected s.mem advanced.mem := fun p h =>
       (cells p h).trans (env.cells tick actual trivial p h)
@@ -147,9 +148,20 @@ theorem Replay.scheduled {base : Address} {s out : Arm64.State} {code : List Arm
     have safe := borrow_accesses_race_free _ _ _ access (env.accesses tick actual trivial)
     rw [observations] at safe
     obtain ⟨result, later, regs, memory⟩ := ih allowed.2
-      (g.transport (local_preserves_permissions i allowed.1 s)) (tick + 1) _ afterCPU afterMem
+      (fun e member => owned e (List.mem_cons_of_mem _ member)) (tick + 1) _ afterCPU afterMem
     rw [observations]
     exact ⟨result, .step allowed.1 nextRunning nextFetch globals safe later, regs, memory⟩
+
+theorem Replay.scheduled {base : Address} {s out : Arm64.State} {code : List Arm64.Instr}
+    {obs : List InstructionObservation} (run : Replay base s code obs out)
+    (allowed : code.all localInstruction = true) {scope : BorrowScope}
+    (env : BorrowEnvironment scope (fun _ => True))
+    (g : ScopedPermissions scope s.mem) (tick : Nat) (actual : Arm64.State)
+    (cpu : CPUProjection s = CPUProjection actual)
+    (cells : SameCellsOn scope.protected s.mem actual.mem) :
+    ∃ actualOut, ScheduledExecution base env tick actual obs actualOut ∧
+      CPUProjection out = CPUProjection actualOut ∧ SameCellsOn scope.protected out.mem actualOut.mem :=
+  run.scheduled_with_accesses allowed env (run.borrowed_accesses allowed g) tick actual cpu cells
 
 theorem Replay.event_count {base : Address} {s out : Arm64.State}
     {code : List Arm64.Instr} {obs : List InstructionObservation}
@@ -159,7 +171,7 @@ theorem Replay.event_count {base : Address} {s out : Arm64.State}
   | step _ _ _ ih => simp only [List.length_cons, ih]
 
 set_option maxRecDepth 32768 in
-set_option maxHeartbeats 10500000 in
+set_option maxHeartbeats 10520000 in
 theorem block_path_permitted : blockPath.all permittedInstruction = true := by decide +kernel
 
 theorem block_native {base : Address} (s : Arm64.State) (entry : BlockEntry s)
@@ -203,7 +215,7 @@ theorem block_concurrent {base : Address} {scope : BorrowScope}
     (s : Arm64.State) (entry : BlockEntry s) (pc : s.pc = base)
     (loaded : (program base).CodeLoaded s.mem) (grant : ScopedPermissions scope s.mem)
     (target : ∀ i < 64, scope.protected (destination s + BitVec.ofNat 64 i)) :
-    ∃ out obs, ScheduledExecution base env tick s obs out ∧ obs.length = 1050 ∧
+    ∃ out obs, ScheduledExecution base env tick s obs out ∧ obs.length = 1052 ∧
       (∀ e ∈ obs, CallAccess scope (observedAccessEvent e)) ∧
       readBytes out.mem (destination s) 64 =
         Crypto.Reference.chacha20Block (readBytes s.mem (key s) 32) (UInt32.ofBitVec (counter s))

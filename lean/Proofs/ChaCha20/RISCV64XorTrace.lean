@@ -117,24 +117,27 @@ structure SameStreamState (s t : CPU) : Prop where
 
 private theorem call_values (s : CPU) :
     let out := enterBlock s
-    out.pc = s.pc - 1004#64 ∧ out.reg 1#5 = s.pc + 12#64 ∧ out.reg 2#5 = s.reg 2#5 ∧
-      key out = streamKey s ∧ nonce out = streamNonce s ∧ destination out = s.reg 2#5 := by
-  simp (config := { decide := true }) [call_effect, callArguments, key, nonce, destination, keyReg, nonceReg,
-    outputReg, setPC_reg]
+    out.pc = s.pc - 1020#64 ∧ out.reg 1#5 = s.pc + 14#64 ∧ out.reg 2#5 = s.reg 2#5 ∧
+      key out = streamKey s ∧ nonce out = streamNonce s ∧ destination out = s.reg 2#5 ∧
+      out.reg counterReg = counterAddress s := by
+  simp (config := { decide := true }) [call_effect, callArguments, key, nonce, destination, keyReg, nonceReg, counterReg,
+    outputReg, setPC_reg, CPU.reg, CPU.put,
+    Crypto.HMACSHA256.RISCV64.setPC, Vector.getElem_set]
 
 private theorem SameStreamState.call {s t : CPU} (agree : SameStreamState s t) :
     SameBlockAddresses (enterBlock s) (enterBlock t) := by
-  obtain ⟨a, link, sp, k, n, out⟩ := call_values s
-  obtain ⟨b, link', sp', k', n', out'⟩ := call_values t
-  exact ⟨a.trans ((congrArg (· - 1004#64) agree.pc).trans b.symm),
-    link.trans ((congrArg (· + 12#64) agree.pc).trans link'.symm), sp.trans (agree.stack.trans sp'.symm),
-    k.trans (agree.key.trans k'.symm), n.trans (agree.nonce.trans n'.symm), out.trans (agree.stack.trans out'.symm)⟩
+  obtain ⟨a, link, sp, k, n, out, ctr⟩ := call_values s
+  obtain ⟨b, link', sp', k', n', out', ctr'⟩ := call_values t
+  exact ⟨a.trans ((congrArg (· - 1020#64) agree.pc).trans b.symm),
+    link.trans ((congrArg (· + 14#64) agree.pc).trans link'.symm), sp.trans (agree.stack.trans sp'.symm),
+    k.trans (agree.key.trans k'.symm),
+    ctr.trans ((congrArg (· + counterSlot) agree.stack).trans ctr'.symm), n.trans (agree.nonce.trans n'.symm), out.trans (agree.stack.trans out'.symm)⟩
 
 private theorem SameStreamState.block {s t : CPU} (agree : SameStreamState s t) (a : NestedEntry s) (b : NestedEntry t) :
     SameStreamState (nestedBlock s) (nestedBlock t) := by
   have x := nested_effect s a
   have y := nested_effect t b
-  refine ⟨x.pc.trans ((congrArg (· + 12#64) agree.pc).trans y.pc.symm),
+  refine ⟨x.pc.trans ((congrArg (· + 14#64) agree.pc).trans y.pc.symm),
     x.stack.trans (agree.stack.trans y.stack.symm), ?_, ?_, ?_, ?_, ?_⟩
   · exact (x.saves 1 (by decide)).trans (agree.key.trans (y.saves 1 (by decide)).symm)
   · exact (x.saves 2 (by decide)).trans (agree.nonce.trans (y.saves 2 (by decide)).symm)
@@ -188,9 +191,13 @@ set_option maxHeartbeats 7500000 in
 theorem iteration_public {s t : CPU} (same : SameStreamState s t) (a : NestedEntry s) (b : NestedEntry t) :
     observations (iterationPath s) s = observations (iterationPath t) t := by
   let args := blockArguments ++ [localBlockCall]
-  have empty (s : CPU) : dataObservations (blockArguments ++ [localBlockCall]) s = [] := rfl
+  have stores (s : CPU) : dataObservations args s = [.write (counterAddress s) .word] := by
+    simp (config := {decide := true}) [args, dataObservations, blockArguments, localBlockCall,
+      Op.accesses, xorScalar, xorMove, Op.step, Crypto.HMACSHA256.RISCV64.Op.step,
+      Crypto.RISCV64.Op.accesses, Crypto.RISCV64.Instruction.step, counterAddress,
+      Crypto.HMACSHA256.RISCV64.Op.accesses, Crypto.RISCV64.reg_put]
   have straight : linearPrefix (blockArguments ++ [localBlockCall]) = true := by decide +kernel
-  have header := linear_observations args s t straight same.pc ((empty s).trans (empty t).symm)
+  have header := linear_observations args s t straight same.pc (by rw [stores, stores, counterAddress, counterAddress, same.stack])
   have block := block_public_trace same.call
   have argsRun (s : CPU) : execute args s = enterBlock s := rfl
   have blockRun (s : CPU) : execute blockPath (enterBlock s) = nestedBlock s := executed_block (block_path _ rfl)
@@ -213,7 +220,7 @@ private theorem SameStreamState.after_guard {s t : CPU} (h : SameStreamState s t
   rw [input_guard, input_guard]
   have count : s.reg 22#5 = t.reg 22#5 := BitVec.eq_of_toNat_eq h.count
   refine ⟨?_, h.stack, h.key, h.nonce, h.source, h.target, h.count⟩
-  change s.pc + (if s.reg 22#5 = 0 then 98#64 else 4#64) = t.pc + _
+  change s.pc + (if s.reg 22#5 = 0 then 100#64 else 4#64) = t.pc + _
   rw [h.pc, count]
 
 private theorem SameStreamState.advance {s t x y : CPU} (h : SameStreamState s t)
@@ -231,16 +238,16 @@ private theorem SameStreamState.advance {s t x y : CPU} (h : SameStreamState s t
 private theorem guard_entry (s : CPU) (entry : StreamEntry s) : StreamEntry (execute [inputGuard] s) := by
   rw [input_guard]
   have even := entry.nested.aligned
-  have align : (s.pc + if s.reg 22#5 = 0 then 98#64 else 4#64).toNat % 2 = 0 := by
+  have align : (s.pc + if s.reg 22#5 = 0 then 100#64 else 4#64).toNat % 2 = 0 := by
     split
     · rw [BitVec.toNat_add]
-      change ((s.pc.toNat + 98) % 2 ^ 64) % 2 = 0
+      change ((s.pc.toNat + 100) % 2 ^ 64) % 2 = 0
       omega
     · rw [BitVec.toNat_add]
       change ((s.pc.toNat + 4) % 2 ^ 64) % 2 = 0
       omega
   exact ⟨⟨align, entry.nested.keyScratch, entry.nested.nonceScratch, entry.nested.keyFrame,
-    entry.nested.nonceFrame⟩, entry.sourceStable, entry.targetStable, entry.sourceTarget, entry.keyTarget, entry.nonceTarget⟩
+    entry.nested.nonceFrame, entry.nested.keyCounter, entry.nested.nonceCounter⟩, entry.sourceStable, entry.targetStable, entry.sourceTarget, entry.keyTarget, entry.nonceTarget⟩
 
 private theorem iteration_even (s : CPU) (entry : IterationEntry s) : (runIteration s).pc.toNat % 2 = 0 := by
   rw [(iteration_effect s entry).pc, BitVec.toNat_sub]
@@ -359,7 +366,7 @@ theorem xor_public_trace {base : Addr} {s t : CPU} (same : SameXorInputs s t)
   have exeA := (chunks_path aligned len u a.stream rfl ready).executed
   have exeB := (chunks_path aligned len v b.stream fuel (aux.pc.symm.trans ready)).executed
   have leaving := linear_observations xorReturn x y (by decide +kernel)
-    (serialA.pc.trans ((congrArg (· + 98#64) aux.pc).trans serialB.pc.symm))
+    (serialA.pc.trans ((congrArg (· + 100#64) aux.pc).trans serialB.pc.symm))
     (by rw [return_data, return_data, serialA.stack, serialB.stack, aux.stack])
   have shapeS : xorPath s = xorEnter ++ (chunksPath len u ++ xorReturn) := by rw [xorPath, List.append_assoc]
   have shapeT : xorPath t = xorEnter ++ (chunksPath len v ++ xorReturn) := by

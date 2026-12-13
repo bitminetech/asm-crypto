@@ -6,7 +6,7 @@ open Crypto.ARM64.Imported
 
 theorem guard_effect (cpu : Arm64.State) :
     runDecoded inputGuard cpu =
-      cpu.setPC (cpu.pc + (if remainingBytes cpu = 0 then 116#64 else 4#64)) := by
+      cpu.setPC (cpu.pc + (if remainingBytes cpu = 0 then 120#64 else 4#64)) := by
   have zero : (cpu.readReg64 .x24 == 0#64) = decide (remainingBytes cpu = 0) := by
     by_cases h : cpu.readReg64 .x24 = 0#64
     · simp [remainingBytes, h]
@@ -21,7 +21,7 @@ theorem guard_effect (cpu : Arm64.State) :
 
 def advanceChunk (s : Arm64.State) : Arm64.State :=
   let next := (s.writeReg64 .x22 (sourceBase s + 64#64)).writeReg64 .x23 (targetBase s + 64#64)
-  (next.writeReg64 .x24 (s.readReg64 .x24 - 64#64)).setPC (s.pc - 68#64)
+  (next.writeReg64 .x24 (s.readReg64 .x24 - 64#64)).setPC (s.pc - 72#64)
 
 theorem advance_effect (cpu : Arm64.State) :
     runDecoded backToInputGuard cpu = advanceChunk cpu := by

@@ -58,7 +58,7 @@ theorem payload_beyond_tag (p : Word) (n i : Nat) (fits : 40 + n < 2 ^ 64) (insi
 
 structure SealOutputTrace {base} (call : AeadInvocation base .seal) (events : List InstructionObservation) : Prop where
   trace : ∃ s,
-    events = Crypto.HMACSHA256.ARM64.decodedEvents sealOutput s ∧ s.pc = LinkedRoutine.seal.address base + 0x110#64 ∧
+    events = Crypto.HMACSHA256.ARM64.decodedEvents sealOutput s ∧ s.pc = LinkedRoutine.seal.address base + 0x114#64 ∧
     s.sp = aeadWorkspace call.cpu ∧ s.readReg64 .x23 = call.cpu.readReg64 .x4 ∧
     sealTagTarget s = call.cpu.readReg64 .x4 + 24#64 + BitVec.ofNat 64 call.text.bytes.size ∧
     s.mem.canRead (s.sp + 144#64) 8 = true ∧ s.mem.canRead (s.sp + 152#64) 8 = true ∧
@@ -97,10 +97,10 @@ theorem aead_finish_seal {base block ciphertext s first} (call : AeadInvocation 
   have tailArg : sealTagTarget s = tail := by rw [sealTagTarget, cipher, count]
   have lo : s.mem.canRead (s.sp + 144#64) 8 = true := by
     rw [ready.state.stack, ← aeadTagAddr, aead_tag_address]
-    exact prior.keeps_read _ _ (call.stack_canRead 336 8 (by decide))
+    exact prior.keeps_read _ _ (call.stack_canRead 352 8 (by decide))
   have hi : s.mem.canRead (s.sp + 152#64) 8 = true := by
     rw [ready.state.stack, aead_workspace, BitVec.add_assoc]
-    exact prior.keeps_read _ _ (call.stack_canRead 344 8 (by decide))
+    exact prior.keeps_read _ _ (call.stack_canRead 360 8 (by decide))
   have tailWrite (i : Nat) (h : i + 8 ≤ 16) :
       s.mem.canWrite (tail + BitVec.ofNat 64 i) 8 = true := by
     dsimp only [tail]
@@ -192,7 +192,7 @@ theorem aead_finish_seal {base block ciphertext s first} (call : AeadInvocation 
     rw [actual, header_frame, pre a h]
     rw [copy_offset_distance _ _ 8 (by omega)]
     omega
-  have returned : out.pc = LinkedRoutine.seal.address base + 312#64 := by
+  have returned : out.pc = LinkedRoutine.seal.address base + 316#64 := by
     rw [next, ready.pc, BitVec.add_assoc]
     rfl
   refine ⟨out, events, replay, body.event_count, ⟨returned, sp.trans ready.state.stack, running.trans ready.state.live,
@@ -217,7 +217,7 @@ theorem aead_finish_seal {base block ciphertext s first} (call : AeadInvocation 
   · apply aead_saved_word call
     intro i hi
     change out.mem.cells _ = _
-    rw [framed _ ((by omega : 40 + n ≤ call.capacity).trans (stack_exterior_output call (352 + i) (by omega)))]
+    rw [framed _ ((by omega : 40 + n ≤ call.capacity).trans (stack_exterior_output call (368 + i) (by omega)))]
     exact ready.state.saved i hi
 
   · exact ⟨s, body.decoded_events, ready.pc, ready.state.stack, target,

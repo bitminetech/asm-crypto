@@ -4,7 +4,6 @@ import argparse
 import hashlib
 import json
 import re
-import struct
 import sys
 from pathlib import Path
 
@@ -21,21 +20,21 @@ ROUTINES = {
     "xor": ("crypto_chacha20_xor", "t"),
 }
 TARGETS = {
-    "arm64": ("ARM64", 183, 0x2A0, 0xCC),
-    "x86_64": ("X86_64", 62, 0x17F, 0x8C),
-    "riscv64": ("RISCV64", 243, 0x3C0, 0xA8),
+    "arm64": ("ARM64", 183, 0x2A8, 0xD0),
+    "x86_64": ("X86_64", 62, 0x17F, 0x93),
+    "riscv64": ("RISCV64", 243, 0x3C8, 0xAA),
 }
 CONSTANTS_OFFSET = 0x480  # From the x86-64 block entry to the 16-byte constant.
 # Whole-object pins include text and metadata relocation records. The RV64
 # instruction bytes below come from the fully relaxed linked ELF.
 OBJECTS = {
-    "linux-arm64": (0x40, "8f3b6653a3e60724262a9532a97905e0046a8ca134d820b56810b10acb54aa8f"),
-    "linux-x86_64": (0x40, "333e06a5b3721352666b8888278c0b6d33361c136144bad2c231b35f5151da82"),
-    "linux-riscv64": (0x40, "fdb2c27aed461a05ea0aedbcb0bceabeb86bf45c6eb1417044518153e64a22d8"),
-    "windows-arm64": (0xDC, "a33d256c0d2e3ed53f732a95579c28c5c49934b4e4f4428ed362c33755499fd4"),
-    "windows-x86_64": (0xDC, "1e798426b231549a56fb1f57cd65f5c684429620e325089c12c834654e71181a"),
-    "macos-arm64": (472, "1a2ca7207d5550c97db4f4b974812abca31da296cb2746ec7d7e3cd3464f9080"),
-    "macos-x86_64": (472, "0765b7de000b70a502185f6cde6e7a9ac1e73cd524dac72ccee6906f106741c2"),
+    "linux-arm64": (0x40, "b207da106367e41878d11760f03d96690058b3f767d78b494b6d1339f515f103"),
+    "linux-x86_64": (0x40, "7f912cf9b6a90181914448f7d89d67a886709e8d73d04c89b9939c2e1ab835fc"),
+    "linux-riscv64": (0x40, "e136340c1692e693a24b1c060c67ebd5444c77d6cda435b80ce0ba41a8169dc6"),
+    "windows-arm64": (0xDC, "f40b3b08a1552854deb337c7b22f02d3707df727c83cc500a6812453158fb983"),
+    "windows-x86_64": (0xDC, "b251a77d67ff6cae52d5efee839a5e6160c20be42bb360415220f50798b3cfaa"),
+    "macos-arm64": (472, "90958918b6bfd0d58285a9dd77e20e2e267e3dc84e708be4c3cbe0768b76e428"),
+    "macos-x86_64": (472, "b2727db1fcb20a29044f016d6fb301ca2d26ab5445d355a5eafbfb5f2496fa0d"),
 }
 
 
@@ -94,30 +93,6 @@ def recorded_chunks(source):
     return chunks
 
 
-def resolved_object_text(target, obj, text_offset):
-    text = bytearray(obj[text_offset:])
-
-    def rel32(site, symbol):
-        addend, = struct.unpack_from("<i", text, site)
-        struct.pack_into("<i", text, site, symbol + addend - (site + 4))
-
-    if target == "windows-arm64":
-        # IMAGE_REL_ARM64_BRANCH26 from xor's BL to the local block symbol.
-        site, symbol = 0x5CC, 0x2E0
-        instruction, = struct.unpack_from("<I", text, site)
-        require(instruction == 0x94000000, "unexpected ARM64 BL addend")
-        displacement = (symbol - site) // 4
-        struct.pack_into("<I", text, site, instruction | (displacement & ((1 << 26) - 1)))
-    if target in ("windows-x86_64", "macos-x86_64"):
-        rel32(0x4B2, 0x300)
-    if target == "macos-x86_64":
-        # X86_64_RELOC_SIGNED uses the local Poly1305 blocks symbol plus 0x140.
-        # Both references land at the unchanged 16-byte ChaCha20 constant.
-        rel32(0x304, 0x640)
-        rel32(0x42F, 0x640)
-    return text
-
-
 def check(build, nm, root):
     linked = linked_images(build, nm)
     source = (root / IMAGE).read_text()
@@ -140,8 +115,10 @@ def check(build, nm, root):
         image = linked[isa]
         base = image["block"][0]
         if isa != "riscv64":
-            linked_text = resolved_object_text(target, obj, text_offset)
-            entry = 0x2E0 if isa == "arm64" else 0x300
+            # Use the same relocation checks as the enclosing AEAD binder.
+            from check_poly1305_linked_images import resolve_text
+            linked_text, symbols = resolve_text(target, directory / "chacha20.o", obj, text_offset, nm, "llvm-objdump")
+            entry = symbols[ROUTINES["block"][0]]
             for name, (address, data) in image.items():
                 offset = entry + address - base
                 require(chunk(linked_text, offset, len(data)) == data,

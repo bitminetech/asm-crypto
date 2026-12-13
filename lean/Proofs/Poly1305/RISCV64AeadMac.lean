@@ -25,12 +25,12 @@ def absorbLabel (mode : AeadMode) (part : AbsorbPart) : CallLabel :=
 
 def absorbArgsOffset (mode : AeadMode) (part : AbsorbPart) : Nat :=
   match mode, part with
-  | .seal, .associated => 0x6c
-  | .seal, .ciphertext => 0x84
-  | .seal, .lengths => 0x96
-  | .openPacket, .associated => 0x64
-  | .openPacket, .ciphertext => 0x7c
-  | .openPacket, .lengths => 0x8e
+  | .seal, .associated => 0x6e
+  | .seal, .ciphertext => 0x86
+  | .seal, .lengths => 0x98
+  | .openPacket, .associated => 0x66
+  | .openPacket, .ciphertext => 0x7e
+  | .openPacket, .lengths => 0x90
 
 def absorbArgs : AbsorbPart → List Op
   | .associated => aeadAadArgs

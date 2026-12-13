@@ -11,7 +11,7 @@ open Crypto.HMACSHA256.RISCV64 (frameSlot)
 def sealGate : List Op :=
   [scalar (.addi 10#5 0#5 1#64) 2, scalar (.load .double 22#5 19#5 16#64) 4,
    scalar (.load .double 5#5 21#5 0#64) 4, scalar (.addi 6#5 0#5 40#64) 4,
-   scalar (.branch .ltu 5#5 6#5 0xb2#64) 4]
+   scalar (.branch .ltu 5#5 6#5 0xb4#64) 4]
 
 theorem seal_gate_checked : checkFragment encryptInstructions 0x26 sealGate = true := by decide +kernel
 
@@ -84,7 +84,7 @@ set_option maxRecDepth 8192 in
 set_option maxHeartbeats 3200000 in
 theorem seal_gate_effect (s : CPU) :
     let out := execute sealGate s
-    out.pc = s.pc + (if (outputCapacity s).toNat < 40 then 192#64 else 18#64) ∧
+    out.pc = s.pc + (if (outputCapacity s).toNat < 40 then 194#64 else 18#64) ∧
     out.reg 10#5 = 1#64 ∧ out.reg 5#5 = outputCapacity s ∧ out.reg 6#5 = 40#64 ∧
     out.reg 22#5 = textLength s ∧ out.mem = s.mem := by
   simp (config := {decide := true}) [sealGate, textLength, outputCapacity, execute, scalar, Op.step,
@@ -146,25 +146,25 @@ private theorem gate_registers {ops : List Op} (s : CPU)
 structure SealGateTrace {base} (call : AeadInvocation base .seal) (events : List (List Access)) : Prop where
   parts : ∃ start check compare, events = start ++ check ++ compare ∧
     FragmentTrace (callerEnter 160 ++ aeadArguments) (routineAddress base .seal) [(2#5, call.cpu.reg 2#5)] start ∧
-    TerminalTrace sealGate.dropLast (scalar (.branch .ltu 5#5 6#5 0xb2#64) 4)
+    TerminalTrace sealGate.dropLast (scalar (.branch .ltu 5#5 6#5 0xb4#64) 4)
       (routineAddress base .seal + 0x26#64)
       [(19#5, (aeadText call.cpu call.text).base), (21#5, (aeadOutput call.cpu call.capacity).base)] check ∧
     (if call.capacity < 40 then compare = [] else
-      TerminalTrace (capacityAgainstCount 0xaa#64).dropLast (scalar (.branch .ltu 5#5 22#5 0xaa#64) 4)
+      TerminalTrace (capacityAgainstCount 0xac#64).dropLast (scalar (.branch .ltu 5#5 22#5 0xac#64) 4)
         (routineAddress base .seal + 0x38#64) [] compare)
 
 structure OpenGateTrace {base} (call : AeadInvocation base .openPacket) (events : List (List Access)) : Prop where
   parts : ∃ start check length capacity compare, events = start ++ check ++ length ++ capacity ++ compare ∧
     FragmentTrace (callerEnter 160 ++ aeadArguments) (routineAddress base .openPacket)
       [(2#5, call.cpu.reg 2#5)] start ∧
-    TerminalTrace openTagLength.dropLast (scalar (.branch .ltu 22#5 5#5 206#64) 4)
+    TerminalTrace openTagLength.dropLast (scalar (.branch .ltu 22#5 5#5 208#64) 4)
       (routineAddress base .openPacket + 0x26#64) [(19#5, (aeadText call.cpu call.text).base)] check ∧
     (if call.text.bytes.size < 16 then length = [] ∧ capacity = [] ∧ compare = [] else
       FragmentTrace openTextCount (routineAddress base .openPacket + 0x32#64) [] length ∧
-      TerminalTrace (aeadCapacity 24#64 0xbe#64 2).dropLast (scalar (.branch .ltu 5#5 6#5 0xbe#64) 4)
+      TerminalTrace (aeadCapacity 24#64 0xc0#64 2).dropLast (scalar (.branch .ltu 5#5 6#5 0xc0#64) 4)
         (routineAddress base .openPacket + 0x36#64) [(21#5, (aeadOutput call.cpu call.capacity).base)] capacity ∧
       (if call.capacity < 24 then compare = [] else
-        TerminalTrace (capacityAgainstCount 0xb6#64).dropLast (scalar (.branch .ltu 5#5 22#5 0xb6#64) 4)
+        TerminalTrace (capacityAgainstCount 0xb8#64).dropLast (scalar (.branch .ltu 5#5 22#5 0xb8#64) 4)
           (routineAddress base .openPacket + 0x42#64) [] compare))
 
 set_option maxRecDepth 8192 in
@@ -172,7 +172,7 @@ set_option maxHeartbeats 7000000 in
 theorem seal_gate_path {base} (call : AeadInvocation base .seal) :
     ∃ out events, LinkedReplay (aeadRoutines .seal) base call.cpu events out ∧ events.length ≤ 26 ∧
       out.pc = routineAddress base .seal +
-        (if call.capacity < 40 + call.text.bytes.size then 0xe6#64 else 0x40#64) ∧
+        (if call.capacity < 40 + call.text.bytes.size then 0xe8#64 else 0x40#64) ∧
       out.reg 10#5 = 1#64 ∧ out.reg 22#5 = BitVec.ofNat 64 call.text.bytes.size ∧
       out.mem = writeWords call.cpu.mem (savedBase call.cpu) (fun i => call.cpu.reg (frameSlot i).register) 13 ∧
       GateArguments call out ∧ SealGateTrace call events := by
@@ -182,7 +182,7 @@ theorem seal_gate_path {base} (call : AeadInvocation base .seal) :
   have code := call.codeGrants _ member
   obtain ⟨middle, pass, body⟩ := prior.fragment member seal_gate_checked ready.pc image code (seal_gate_grants call prior ready)
   let mid := execute sealGate s
-  have checked : TerminalTrace sealGate.dropLast (scalar (.branch .ltu 5#5 6#5 0xb2#64) 4)
+  have checked : TerminalTrace sealGate.dropLast (scalar (.branch .ltu 5#5 6#5 0xb4#64) 4)
       (routineAddress base .seal + 0x26#64)
       [(19#5, (aeadText call.cpu call.text).base), (21#5, (aeadOutput call.cpu call.capacity).base)] middle := by
     apply TerminalTrace.of_replay body ready.pc
@@ -215,10 +215,10 @@ theorem seal_gate_path {base} (call : AeadInvocation base .seal) :
   have comparePC : mid.pc = routineAddress base .seal + 0x38#64 := by
     rw [pc, if_neg fail, ready.pc, BitVec.add_assoc]
     rfl
-  have noData : DataGrants (capacityAgainstCount 0xaa#64) mid := by
+  have noData : DataGrants (capacityAgainstCount 0xac#64) mid := by
     repeat' first | exact True.intro | exact rfl | constructor
   obtain ⟨back, full, tail⟩ := pass.fragment member gates_checked.2.2.2.1 comparePC image code noData
-  obtain ⟨done, ret, count, memFinal⟩ := capacity_against_count_effect mid 0xaa#64
+  obtain ⟨done, ret, count, memFinal⟩ := capacity_against_count_effect mid 0xac#64
   have avail : (mid.reg 5#5 - mid.reg 6#5).toNat = call.capacity - 40 := by
     rw [show mid.reg 5#5 = _ from remaining, show mid.reg 6#5 = _ from min,
       word_difference_of_fit, cap]
@@ -258,14 +258,14 @@ private theorem tag_gate_data (s : CPU) :
     Crypto.HMACSHA256.RISCV64.Op.step, Crypto.RISCV64.Op.accesses, Crypto.RISCV64.Instruction.step]
 
 private theorem open_gate_capacity_data (s : CPU) :
-    dataEvents (aeadCapacity 24#64 0xbe#64 2) s = [.read (s.reg 21#5) .double] := by
+    dataEvents (aeadCapacity 24#64 0xc0#64 2) s = [.read (s.reg 21#5) .double] := by
   simp (config := {decide := true}) [aeadCapacity, dataEvents, scalar, Op.accesses, Op.step,
     Crypto.ChaCha20.RISCV64.Op.accesses, Crypto.ChaCha20.RISCV64.Op.step, Crypto.HMACSHA256.RISCV64.Op.accesses,
     Crypto.HMACSHA256.RISCV64.Op.step, Crypto.RISCV64.Op.accesses, Crypto.RISCV64.Instruction.step]
 
 structure OpenGateState {base} (call : AeadInvocation base .openPacket) (s : CPU) : Prop where
   pc : s.pc = routineAddress base .openPacket +
-    (if (openGateStatus call.text.bytes.size call.capacity).isSome then 0xfc#64 else 0x4a#64)
+    (if (openGateStatus call.text.bytes.size call.capacity).isSome then 0xfe#64 else 0x4a#64)
   failed : ∀ status, openGateStatus call.text.bytes.size call.capacity = some status →
     s.reg 10#5 = BitVec.ofNat 64 status
   count : openGateStatus call.text.bytes.size call.capacity = none →
@@ -291,7 +291,7 @@ theorem open_gate_path {base} (call : AeadInvocation base .openPacket) :
     · rw [ready.text]
       exact prior.read_grant _ _ (count_field_read call)
   obtain ⟨second, tested, phase⟩ := prior.fragment active gates_checked.2.2.2.2.1 ready.pc image code countGrants
-  have checked : TerminalTrace openTagLength.dropLast (scalar (.branch .ltu 22#5 5#5 206#64) 4)
+  have checked : TerminalTrace openTagLength.dropLast (scalar (.branch .ltu 22#5 5#5 208#64) 4)
       (routineAddress base .openPacket + 0x26#64) [(19#5, (aeadText call.cpu call.text).base)] second := by
     apply TerminalTrace.of_replay phase ready.pc
     intro pair member
@@ -342,16 +342,16 @@ theorem open_gate_path {base} (call : AeadInvocation base .openPacket) :
     (execute_keeps_register openTextCount measured _ (by decide)).trans
       ((execute_keeps_register openTagLength s _ (by decide)).trans ready.output)
   have stable : reduced.mem = s.mem := countMemory.trans unchanged
-  have roomGrants : DataGrants (aeadCapacity 24#64 0xbe#64 2) reduced := by
+  have roomGrants : DataGrants (aeadCapacity 24#64 0xc0#64 2) reduced := by
     apply read_double_grants _ _ _ (open_gate_capacity_data reduced)
     · rw [output]
       exact call.outputAlign
     · rw [output]
       exact counted.read_grant _ _ (capacity_field_read call)
   obtain ⟨third, compared, capacityRun⟩ := counted.fragment active gates_checked.2.2.2.2.2.2.1 atCapacity image code roomGrants
-  let room := execute (aeadCapacity 24#64 0xbe#64 2) reduced
+  let room := execute (aeadCapacity 24#64 0xc0#64 2) reduced
   have roomArgs : GateArguments call room := reducedArgs.preserved (gate_registers reduced (by decide))
-  obtain ⟨roomPC, codeOne, remaining, min, finalCount, roomMem⟩ := capacity_effect reduced 24#64 0xbe#64 2
+  obtain ⟨roomPC, codeOne, remaining, min, finalCount, roomMem⟩ := capacity_effect reduced 24#64 0xc0#64 2
   have available : outputCapacity reduced = BitVec.ofNat 64 call.capacity := by
     unfold outputCapacity at capacity ⊢
     rw [output, stable, ready.output] at *
@@ -364,10 +364,10 @@ theorem open_gate_path {base} (call : AeadInvocation base .openPacket) :
   change room.pc = _ at roomPC
   rw [cap, atCapacity, BitVec.add_assoc] at roomPC
   change room.pc = routineAddress base .openPacket +
-    (54#64 + (if call.capacity < 24 then 198#64 else 12#64)) at roomPC
+    (54#64 + (if call.capacity < 24 then 200#64 else 12#64)) at roomPC
   have lengthTrace := FragmentTrace.of_replay (inputs := []) countRun atCount (by simp)
-  have capacityTrace : TerminalTrace (aeadCapacity 24#64 0xbe#64 2).dropLast
-      (scalar (.branch .ltu 5#5 6#5 0xbe#64) 4) (routineAddress base .openPacket + 0x36#64)
+  have capacityTrace : TerminalTrace (aeadCapacity 24#64 0xc0#64 2).dropLast
+      (scalar (.branch .ltu 5#5 6#5 0xc0#64) 4) (routineAddress base .openPacket + 0x36#64)
       [(21#5, (aeadOutput call.cpu call.capacity).base)] third := by
     apply TerminalTrace.of_replay capacityRun atCapacity
     intro pair member
@@ -388,10 +388,10 @@ theorem open_gate_path {base} (call : AeadInvocation base .openPacket) :
   have atCompare : room.pc = routineAddress base .openPacket + 0x42#64 := by
     rw [if_neg small] at roomPC
     exact roomPC
-  have noData : DataGrants (capacityAgainstCount 0xb6#64) room := by
+  have noData : DataGrants (capacityAgainstCount 0xb8#64) room := by
     repeat' first | exact True.intro | exact rfl | constructor
   obtain ⟨tail, complete, comparison⟩ := compared.fragment active gates_checked.2.2.2.2.2.2.2 atCompare image code noData
-  obtain ⟨lastPC, result, count, memFinal⟩ := capacity_against_count_effect room 0xb6#64
+  obtain ⟨lastPC, result, count, memFinal⟩ := capacity_against_count_effect room 0xb8#64
   have roomCount : (room.reg 22#5).toNat = call.text.bytes.size - 16 := by
     rw [show room.reg 22#5 = _ from finalCount, payload, BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega)]
   have avail : (room.reg 5#5 - room.reg 6#5).toNat = call.capacity - 24 := by

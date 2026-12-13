@@ -75,8 +75,8 @@ theorem linked_fragment {base : Val} {off : Nat} {code : List Instr} {s : Cpu}
       exact ih checked.2 goes ok
 
 def CopyWidth.startOffset : CopyWidth → Nat
-  | .word => xorOffset + 0x41
-  | .byte => xorOffset + 0x68
+  | .word => xorOffset + 0x48
+  | .byte => xorOffset + 0x6f
 
 def CopyWidth.cycle (w : CopyWidth) : List Instr := w.copy ++ w.control
 

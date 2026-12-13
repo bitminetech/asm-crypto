@@ -150,8 +150,9 @@ private theorem AddressPath.block_data {base : Val} {s t : Cpu} {code : List Ins
         have allowedForms := Bool.and_eq_true_iff.mp forms
         have kept (r : GPR) (other : r ≠ .rax) := address_registers i s allowedForms.1 ret.1 live r other
         have next : BlockAuthority base (X86.step i s) authority := by
-          refine ⟨grants.code, ?_, ?_, ?_, grants.literal, ?_⟩
+          refine ⟨grants.code, ?_, ?_, ?_, ?_, grants.literal, ?_⟩
           · simpa only [keyAddress, kept .rdi (by decide)] using grants.key
+          · simpa only [counterAddress, kept .rsi (by decide)] using grants.counter
           · simpa only [nonceAddress, kept .rdx (by decide)] using grants.nonce
           · simpa only [outputAddress, kept .rcx (by decide)] using grants.output
           · simpa only [kept .rsp (by decide)] using grants.link
@@ -174,6 +175,8 @@ structure StreamAuthority (base : Val) (s : Cpu) (authority : Authority) : Prop 
   target : RegionGrants authority true (targetBase s) (streamLength s)
   padWrite : RegionGrants authority true (s.regs.get .rsp) 64
   padRead : RegionGrants authority false (s.regs.get .rsp) 64
+  counterWrite : RegionGrants authority true (counterStack s) 4
+  counterRead : RegionGrants authority false (counterStack s) 4
   linkWrite : RegionGrants authority true (callStack s) 8
   linkRead : RegionGrants authority false (callStack s) 8
 
@@ -181,22 +184,25 @@ private theorem StreamAuthority.after_guard {base : Val} {s : Cpu} {authority : 
     (grants : StreamAuthority base s authority) (entry : StreamEntry s) :
     StreamAuthority base (execute inputGuard s) authority := by
   have regs := (guard_effect s entry.live entry.code.exit).2.2.1
-  refine ⟨grants.code, grants.literal, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨grants.code, grants.literal, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   all_goals
-    simp only [streamKey, streamNonce, sourceBase, targetBase, streamLength, callStack, regs]
+    simp only [streamKey, streamNonce, sourceBase, targetBase, streamLength, callStack, counterStack, regs]
   all_goals first | exact grants.key | exact grants.nonce | exact grants.source | exact grants.target |
-    exact grants.padWrite | exact grants.padRead | exact grants.linkWrite | exact grants.linkRead
+    exact grants.padWrite | exact grants.padRead | exact grants.counterWrite | exact grants.counterRead |
+    exact grants.linkWrite | exact grants.linkRead
 
 private theorem StreamAuthority.after_advance {base : Val} {s : Cpu} {authority : Authority}
     (grants : StreamAuthority base s authority) (full : 64 ≤ streamLength s)
     (step : FullChunk s (advancedChunk s)) : StreamAuthority base (advancedChunk s) authority := by
-  refine ⟨grants.code, grants.literal, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨grants.code, grants.literal, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · rw [step.key]; exact grants.key
   · rw [step.nonce]; exact grants.nonce
   · rw [step.src, step.count]; exact grants.source.slice _ _ (by omega)
   · rw [step.dst, step.count]; exact grants.target.slice _ _ (by omega)
   · rw [step.stack]; exact grants.padWrite
   · rw [step.stack]; exact grants.padRead
+  · rw [counterStack, step.stack]; exact grants.counterWrite
+  · rw [counterStack, step.stack]; exact grants.counterRead
   · rw [callStack, step.stack]; exact grants.linkWrite
   · rw [callStack, step.stack]; exact grants.linkRead
 
@@ -218,9 +224,11 @@ theorem iteration_data {base : Val} {authority : Authority} (s : Cpu) (entry : I
     simp [atByte, xorOffset, BitVec.sub_eq_add_neg, BitVec.add_assoc]
   have callee : BlockAuthority base (enterBlock s) authority := by
     rw [args]
-    refine ⟨grants.code, ?_, ?_, ?_, grants.literal, ?_⟩
+    refine ⟨grants.code, ?_, ?_, ?_, ?_, grants.literal, ?_⟩
     · simpa (config := {decide := true}) only [keyAddress, blockEntry, callRegisters, Regs.get_set_ne,
         Regs.get_set_same] using grants.key
+    · simpa (config := {decide := true}) only [counterAddress, blockEntry, callRegisters, Regs.get_set_ne,
+        Regs.get_set_same] using grants.counterRead
     · simpa (config := {decide := true}) only [nonceAddress, blockEntry, callRegisters, Regs.get_set_ne,
         Regs.get_set_same] using grants.nonce
     · simpa (config := {decide := true}) only [outputAddress, blockEntry, callRegisters, Regs.get_set_ne,
@@ -235,7 +243,8 @@ theorem iteration_data {base : Val} {authority : Authority} (s : Cpu) (entry : I
   simp only [data_append]
   refine ⟨⟨⟨⟨?_, block⟩, ?_⟩, ?_⟩, ?_⟩
   · rw [call_events s (live_ms entry.block.live)]
-    exact data_append.mpr ⟨blank_data _ _ _, single_data grants.linkWrite⟩
+    exact data_append.mpr ⟨data_append.mpr ⟨data_append.mpr ⟨blank_data _ _ _,
+      single_data grants.counterWrite⟩, blank_data _ _ _⟩, single_data grants.linkWrite⟩
   · rw [observations_blank _ _ (by decide +kernel) (live_ms choose.live)]
     exact blank_data _ _ _
   · rw [observations_blank _ _ (by decide +kernel) (by rw [index_exec]; exact live_ms p.live)]

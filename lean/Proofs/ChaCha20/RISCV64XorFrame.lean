@@ -32,9 +32,9 @@ theorem setup_effect (s : CPU) :
     Crypto.RISCV64.CPU.put, Crypto.RISCV64.CPU.reg, setPC, Vector.getElem_set, BitVec.add_assoc]
 
 theorem input_guard (s : CPU) :
-    execute [inputGuard] s = setPC s (s.pc + if s.reg 22#5 = 0 then 98#64 else 4#64) := by
+    execute [inputGuard] s = setPC s (s.pc + if s.reg 22#5 = 0 then 100#64 else 4#64) := by
   change (if Crypto.RISCV64.Branch.eq.taken (s.reg 22#5) (s.reg 0#5)
-    then setPC s (s.pc + 98#64) else s.advance 4) = _
+    then setPC s (s.pc + 100#64) else s.advance 4) = _
   rw [show s.reg 0#5 = 0#64 from Crypto.RISCV64.reg_zero s]
   by_cases empty : s.reg 22#5 = 0#64 <;>
     simp [Crypto.RISCV64.Branch.taken, Crypto.RISCV64.CPU.advance, setPC, empty]
@@ -47,7 +47,7 @@ theorem return_effect (s : CPU) : execute xorReturn s = restoredFrame .entry s :
 def runEmptyXor (s : CPU) : CPU := execute xorReturn (execute [inputGuard] (execute xorEnter s))
 
 theorem empty_xor (s : CPU) (length : s.reg 15#5 = 0) (aligned : (s.reg 1#5).toNat % 2 = 0) :
-    (execute [inputGuard] (execute xorEnter s)).pc = s.pc + 0x8a#64 ∧
+    (execute [inputGuard] (execute xorEnter s)).pc = s.pc + 0x8c#64 ∧
     (runEmptyXor s).reg 2#5 = s.reg 2#5 ∧
     (runEmptyXor s).pc = s.reg 1#5 ∧
     (∀ i : Fin 13, let r := (Crypto.HMACSHA256.RISCV64.frameSlot i.val).register
@@ -61,7 +61,7 @@ theorem empty_xor (s : CPU) (length : s.reg 15#5 = 0) (aligned : (s.reg 1#5).toN
   have zero : (execute xorEnter s).reg 22#5 = 0 := by
     rw [enter_effect, setup_effect]
     simp (config := { decide := true }) [Crypto.HMACSHA256.RISCV64.enteredFrame_reg, length]
-  have atReturn : body.pc = s.pc + 0x8a#64 := by
+  have atReturn : body.pc = s.pc + 0x8c#64 := by
     unfold body
     rw [input_guard, if_pos zero, enter_effect, setup_effect]
     simp [Crypto.HMACSHA256.RISCV64.enteredFrame_pc, BitVec.add_assoc]

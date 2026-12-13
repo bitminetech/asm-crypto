@@ -31,12 +31,12 @@ theorem nested_replay {base : Address} (s : Arm64.State) (entry : IterationBlock
   let args := runDecoded blockArgs s
   have ready : args.status = .Running := by
     change (runDecoded blockArgs s).status = _
-    rw [block_args_effect]
+    rw [block_args_effect _ entry.aligned entry.counterWrite]
     exact entry.live
   have atCall : args.pc = base + BitVec.ofNat 64 blockCallSite := by
     change (runDecoded blockArgs s).pc = _
-    rw [block_args_effect]
-    change s.pc + 16#64 = _
+    rw [block_args_effect _ entry.aligned entry.counterWrite]
+    change s.pc + 20#64 = _
     rw [pc]
     simp [blockCallSite, xorOffset, BitVec.add_assoc]
   obtain ⟨argEvents, argumentPath, loadedArgs⟩ :=
@@ -82,7 +82,7 @@ theorem iteration_replay {base : Address} (s : Arm64.State) (entry : IterationEn
   change start.sp = _ ∧ start.mem = _ ∧ start.status = _ ∧ start.readReg64 .x9 = _ ∧
     start.pc = _ ∧ _ at choice
   have count : remainingBytes padded = remainingBytes s := xorNV_count block.saves
-  have after : padded.pc = base + BitVec.ofNat 64 (xorOffset + 0x50) := by
+  have after : padded.pc = base + BitVec.ofNat 64 (xorOffset + 0x54) := by
     rw [block.returns, pc]
     simp [xorOffset, BitVec.add_assoc]
   have setupEq : start = (select.writeReg64 .x9 0#64).advancePC := by
@@ -96,15 +96,15 @@ theorem iteration_replay {base : Address} (s : Arm64.State) (entry : IterationEn
   obtain ⟨_, route, keep2⟩ := fragment_replay xor_fragments.2.2.2.2.1 after keep readySelect
   have pos : start.pc = select.pc + 4#64 := by rw [setupEq]; rfl
   have selectPC : select.pc = base + BitVec.ofNat 64
-      (xorOffset + if 64 ≤ remainingBytes s then 0x5c else 0x8c) := by
+      (xorOffset + if 64 ≤ remainingBytes s then 0x60 else 0x90) := by
     have eq := choice.2.2.2.2.1
     rw [pos, after, count] at eq
     apply (BitVec.add_right_inj 4#64).mp
     rw [BitVec.add_comm 4#64 select.pc, eq]
     rw [BitVec.add_comm 4#64 (base + BitVec.ofNat 64
-      (xorOffset + if 64 ≤ remainingBytes s then 0x5c else 0x8c))]
+      (xorOffset + if 64 ≤ remainingBytes s then 0x60 else 0x90))]
     by_cases h : 64 ≤ remainingBytes s <;> simp [h, xorOffset, BitVec.add_assoc]
-  have initKnown : checkFragment (xorOffset + if 64 ≤ remainingBytes s then 0x5c else 0x8c) initIndex = true := by
+  have initKnown : checkFragment (xorOffset + if 64 ≤ remainingBytes s then 0x60 else 0x90) initIndex = true := by
     by_cases h : 64 ≤ remainingBytes s
     · simpa only [if_pos h] using init_index_decoded.1
     · simpa only [if_neg h] using init_index_decoded.2

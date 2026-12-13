@@ -25,8 +25,8 @@ def runIteration (cpu : Arm64.State) : Arm64.State :=
 
 set_option maxRecDepth 16384 in
 theorem init_index_decoded :
-    checkFragment (xorOffset + 0x5c) initIndex = true ∧
-    checkFragment (xorOffset + 0x8c) initIndex = true := by decide +kernel
+    checkFragment (xorOffset + 0x60) initIndex = true ∧
+    checkFragment (xorOffset + 0x90) initIndex = true := by decide +kernel
 
 theorem xorNV_read {a b : Arm64.State} (same : xorNonvolatile a = xorNonvolatile b) (i : Fin 12) :
     a.readReg64 (.gpr (BitVec.ofNat 5 (18 + i.val))) = b.readReg64 (.gpr (BitVec.ofNat 5 (18 + i.val))) :=
@@ -128,7 +128,7 @@ structure IterationEntry (cpu : Arm64.State) : Prop where
     atByte cpu.sp i ≠ atByte (targetBase cpu) j
   unchangedSource : ∀ i < sourceLength cpu,
     32 ≤ (atByte (sourceBase cpu) i - frameBase cpu).toNat ∧
-    64 ≤ (atByte (sourceBase cpu) i - cpu.sp).toNat
+    68 ≤ (atByte (sourceBase cpu) i - cpu.sp).toNat
 
 structure IterationResult (cpu out : Arm64.State) : Prop where
   output : ∀ i, ∀ hi : i < sourceLength cpu,
@@ -138,8 +138,8 @@ structure IterationResult (cpu out : Arm64.State) : Prop where
   stack : out.sp = cpu.sp
   status : out.status = cpu.status
   saves : xorNonvolatile out = xorNonvolatile (incrementCounterState cpu)
-  pc : out.pc = cpu.pc + (if 64 ≤ remainingBytes cpu then 64#64 else 112#64)
-  exterior : ∀ a, 32 ≤ (a - frameBase cpu).toNat → 64 ≤ (a - cpu.sp).toNat →
+  pc : out.pc = cpu.pc + (if 64 ≤ remainingBytes cpu then 68#64 else 116#64)
+  exterior : ∀ a, 32 ≤ (a - frameBase cpu).toNat → 68 ≤ (a - cpu.sp).toNat →
     sourceLength cpu ≤ (a - targetBase cpu).toNat → out.mem.cells a = cpu.mem.cells a
   readable : ∀ a n, cpu.mem.canRead a n = true → out.mem.canRead a n = true
   writable : ∀ a n, out.mem.canWrite a n = cpu.mem.canWrite a n

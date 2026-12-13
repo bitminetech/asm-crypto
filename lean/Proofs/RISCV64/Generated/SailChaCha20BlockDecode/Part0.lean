@@ -160,7 +160,7 @@ private theorem agrees_1c (s : RegisterMachine)
 
 private theorem agrees_1d (s : RegisterMachine)
     (profile : DecodeProfile s) : (ChunkImageDecodeAt chachaInstruction Crypto.ChaCha20.RISCV64.decodeChunk Crypto.ChaCha20.RISCV64.blockInstructions) s 0x1d := by
-  sail_decode16 (0x872e#16) in s under profile as chachaInstruction
+  sail_decode16 (0x4198#16) in s under profile as chachaInstruction
     agrees ((fun idx => Crypto.ChaCha20.RISCV64.decodeChunk Crypto.ChaCha20.RISCV64.blockInstructions[idx]!) 0x1d)
 
 private theorem agrees_1e (s : RegisterMachine)

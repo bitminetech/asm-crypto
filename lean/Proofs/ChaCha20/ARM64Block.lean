@@ -9,7 +9,8 @@ open Crypto.HMACSHA256.ARM64 (writeWords_word writeWords_canRead writeWords_canW
 open EthLib.Cryptography.ChaCha20Poly1305 (State initialState)
 
 def key (cpu : Arm64.State) := cpu.readReg64 .x0
-def counter (cpu : Arm64.State) := cpu.readReg32 .x1
+def counterPtr (cpu : Arm64.State) := cpu.readReg64 .x1
+def counter (cpu : Arm64.State) := cpu.mem.read32 (counterPtr cpu)
 def nonce (cpu : Arm64.State) := cpu.readReg64 .x2
 def destination (cpu : Arm64.State) := cpu.readReg64 .x3
 
@@ -19,8 +20,10 @@ structure BlockEntry (cpu : Arm64.State) : Prop where
   stackRead : ∀ i < 4, cpu.mem.canRead (frameBase cpu + BitVec.ofNat 64 (8 * i)) 8 = true
   stackWrite : ∀ i < 4, cpu.mem.canWrite (frameBase cpu + BitVec.ofNat 64 (8 * i)) 8 = true
   keyRead : ∀ i < 8, cpu.mem.canRead (wordAddress (key cpu) i) 4 = true
+  counterRead : cpu.mem.canRead (counterPtr cpu) 4 = true
   nonceRead : ∀ i < 3, cpu.mem.canRead (wordAddress (nonce cpu) i) 4 = true
   keySeparate : ∀ i < 32, 32 ≤ (key cpu + BitVec.ofNat 64 i - frameBase cpu).toNat
+  counterSeparate : ∀ i < 4, 32 ≤ (counterPtr cpu + BitVec.ofNat 64 i - frameBase cpu).toNat
   nonceSeparate : ∀ i < 12, 32 ≤ (nonce cpu + BitVec.ofNat 64 i - frameBase cpu).toNat
   outputWrite : ∀ i < 16, cpu.mem.canWrite (wordAddress (destination cpu) i) 4 = true
 
@@ -61,6 +64,7 @@ structure BlockResult (cpu out : Arm64.State) : Prop where
   output : readBytes out.mem (destination cpu) 64 =
     Crypto.Reference.chacha20Block (readBytes cpu.mem (key cpu) 32) (UInt32.ofBitVec (counter cpu))
       (readBytes cpu.mem (nonce cpu) 12)
+  status : out.readReg64 .x0 = 0#64
   returns : out.pc = cpu.readReg64 .lr
   stack : out.sp = cpu.sp
   running : out.status = .Running
@@ -107,13 +111,13 @@ def blockPath : List Arm64.Instr :=
   (saveCode ++ loadCode) ++ loopPath 10 ++ (feedCode ++ storesCode ++ returnCode)
 
 set_option maxRecDepth 32768 in
-theorem block_path_bound : blockPath.length = 1050 := by decide +kernel
+theorem block_path_bound : blockPath.length = 1052 := by decide +kernel
 
 set_option maxRecDepth 8192 in
 set_option maxHeartbeats 6500000 in
 private theorem block_effect (cpu : Arm64.State) (entry : BlockEntry cpu) :
     BlockResult cpu (runBlock cpu) ∧
-      (∀ base, cpu.pc = base → (program base).CodeLoaded cpu.mem →
+      (∀ base, cpu.pc = base → BlockLoaded base cpu.mem →
         ∃ events, Replay base cpu blockPath events (runBlock cpu)) := by
   let a := runDecoded saveCode cpu
   let b := runDecoded loadCode a
@@ -133,13 +137,24 @@ private theorem block_effect (cpu : Arm64.State) (entry : BlockEntry cpu) :
   have nvA : nonvolatile a = nonvolatile cpu := by funext i; exact regA _
   have keyA : a.readReg64 .x0 = key cpu := regA _
   have nonceA : a.readReg64 .x2 = nonce cpu := regA _
-  have ctrA : a.readReg32 .x1 = counter cpu := by
-    change (a.readReg64 (.gpr 1#5)).truncate 32 = _
-    rw [regA]
-    rfl
+  have ctrA : a.readReg64 .x1 = counterPtr cpu := regA _
+  have counterGrant := writeWords_canRead cpu.mem (frameBase cpu) (savedArgument cpu) 4
+    (counterPtr cpu) 4 entry.counterRead
+  have counterSaved : (savedMemory cpu).read32 (counterPtr cpu) = counter cpu := by
+    have stable (i : Nat) (hi : i < 4) :
+        (savedMemory cpu).cells (counterPtr cpu + BitVec.ofNat 64 i) =
+          cpu.mem.cells (counterPtr cpu + BitVec.ofNat 64 i) :=
+      writeWords_outside _ _ _ _ _ (entry.counterSeparate i hi)
+    have c0 : (savedMemory cpu).cells (counterPtr cpu) = cpu.mem.cells (counterPtr cpu) := by
+      simpa using stable 0 (by decide)
+    have c1 := stable 1 (by decide)
+    have c2 := stable 2 (by decide)
+    have c3 := stable 3 (by decide)
+    simp [counter, Arm64.Memory.read32, Arm64.Memory.read8, c0, c1, c2, c3]
   have keyGrants := saved_mem_read _ _ _ entry.keyRead
   have nonceGrants := saved_mem_read _ _ _ entry.nonceRead
   have load := load_effect a (by simpa only [memA, keyA, wordAddress] using keyGrants)
+    (by simpa only [memA, ctrA, savedMemory] using counterGrant)
     (by simpa only [memA, nonceA, wordAddress] using nonceGrants)
   change readWords b = _ ∧ stable b = _ ∧ nonvolatile b = _ ∧ b.readReg64 .x16 = _ ∧ b.pc = _ at load
   have spin := loop_effect 10 (by decide) b load.2.2.2.1
@@ -154,15 +169,17 @@ private theorem block_effect (cpu : Arm64.State) (entry : BlockEntry cpu) :
     simpa only [savedNonce, memC, spC, Nat.reduceMul] using save_slot cpu 2 (by decide)
   have aC : savedOutput c = destination cpu := by
     simpa only [savedOutput, memC, spC, Nat.reduceMul] using save_slot cpu 3 (by decide)
-  have ctrC : savedCounter c = counter cpu := by
-    simp only [savedCounter, counter, Arm64.State.readReg32, memC, spC]
-    exact congrArg (fun x : Address => x.truncate 32) (save_slot cpu 1 (by decide))
+  have ctrC : savedCounterAddress c = counterPtr cpu := by
+    simpa only [savedCounterAddress, memC, spC, Nat.reduceMul] using save_slot cpu 1 (by decide)
+  have counterC : savedCounter c = counter cpu := by
+    rw [savedCounter, ctrC, memC, counterSaved]
   have feed := feed_effect c
     (by simpa only [Arm64.State.spAligned, spC] using aligns_frame _ entry.aligned)
     (fun i hi => by
       rw [memC, spC]
       exact writeWords_canRead _ _ _ _ _ _ (entry.stackRead i hi))
-    (by simpa only [memC, kC] using keyGrants) (by simpa only [memC, nC] using nonceGrants)
+    (by simpa only [memC, kC] using keyGrants)
+    (by simpa only [memC, ctrC, savedMemory] using counterGrant) (by simpa only [memC, nC] using nonceGrants)
   change readWords d = _ ∧ stable d = _ ∧ nonvolatile d = _ ∧ d.readReg64 .x16 = _ ∧ d.pc = _ at feed
   have memD := (stableMem feed.2.1).trans memC
   have spD := (stableSp feed.2.1).trans spC
@@ -179,15 +196,18 @@ private theorem block_effect (cpu : Arm64.State) (entry : BlockEntry cpu) :
   have statusE : e.status = .Running := by simp [stores, statusD]
   have nvD := feed.2.2.1.trans (spin.2.2.2.2.trans (load.2.2.1.trans nvA))
   have nvE : nonvolatile e = nonvolatile cpu := by simp only [stores, nv_set_pc, nv_set_mem, nvD]
-  have outEq : out = (e.writeReg64 .sp (e.sp + 32#64)).setPC (e.readReg64 .lr) := return_effect _
+  have outEq : out = ((e.writeReg64 .x0 0#64).writeReg64 .sp (e.sp + 32#64)).setPC (e.readReg64 .lr) := return_effect _
   have memOut : out.mem = e.mem := by rw [outEq]; cases e; rfl
   have nvOut : nonvolatile out = nonvolatile cpu := by
     rw [outEq, nv_set_pc, ← nvE]
-    funext i
-    cases e
-    rfl
+    have spUnchanged : nonvolatile ((e.writeReg64 .x0 0#64).writeReg64 .sp (e.sp + 32#64)) =
+        nonvolatile (e.writeReg64 .x0 0#64) := by
+      funext i
+      rfl
+    rw [spUnchanged]
+    exact nv_write_gpr e 0#5 _ (by decide)
   change BlockResult cpu out ∧ _
-  refine ⟨⟨?_, by rw [outEq, pc_set_pc, keepsLink nvE], ?_, by simp [outEq, statusE], nvOut, ?_, ?_, ?_⟩, ?_⟩
+  refine ⟨⟨?_, ?_, by rw [outEq, pc_set_pc, keepsLink nvE], ?_, by simp [outEq, statusE], nvOut, ?_, ?_, ?_⟩, ?_⟩
   · rw [memOut, memE]
     have state : readWords d =
         Vector.zipWith (· + ·)
@@ -195,7 +215,7 @@ private theorem block_effect (cpu : Arm64.State) (entry : BlockEntry cpu) :
             (readBytes cpu.mem (nonce cpu) 12)))
           (initialState (readBytes cpu.mem (key cpu) 32) (UInt32.ofBitVec (counter cpu))
             (readBytes cpu.mem (nonce cpu) 12)) := by
-      rw [feed.1, spin.1, load.1, memA, keyA, nonceA, ctrA, memC, kC, nC, ctrC, read_initial]
+      rw [feed.1, spin.1, load.1, memA, keyA, nonceA, ctrA, counterSaved, counterC, memC, kC, nC, read_initial]
       rw [saved_key_bytes _ _ _ entry.keySeparate,
         saved_key_bytes _ _ _ entry.nonceSeparate]
     rw [block_from_rounds, ← state]
@@ -206,8 +226,11 @@ private theorem block_effect (cpu : Arm64.State) (entry : BlockEntry cpu) :
     rw [Vector.getElem_ofFn]
     rfl
   · rw [outEq]
-    have same : (e.writeReg64 .sp (e.sp + 32#64)).sp = e.sp + 32#64 := by cases e; rfl
-    simpa [Arm64.State.setPC, same, spE, frameBase] using BitVec.sub_add_cancel cpu.sp 32#64
+    rw [reg_set_pc]
+    change (e.writeReg64 .x0 0#64).readReg64 .x0 = _
+    simp [Arm64.State.readReg64, Arm64.State.writeReg64, Arm64.RegFile.read, Arm64.RegFile.write]
+  · rw [outEq]
+    simpa [Arm64.State.setPC, Arm64.State.writeReg64, spE, frameBase] using BitVec.sub_add_cancel cpu.sp 32#64
   · intro addr n canRead
     rw [memOut, memE]
     exact storeWords_canRead _ _ _ _ _ _
@@ -226,7 +249,7 @@ private theorem block_effect (cpu : Arm64.State) (entry : BlockEntry cpu) :
     have setup : (runDecoded (saveCode ++ loadCode) cpu).status = .Running := by
       rw [run_append]
       exact statusB
-    obtain ⟨beginning, beginningPath, loadedB⟩ := fragment_replay fragments_checked.1 startAt loaded setup
+    obtain ⟨beginning, beginningPath, loadedB⟩ := block_fragment_replay fragments_checked.1 startAt (by decide +kernel) loaded setup
     rw [run_append] at beginningPath loadedB
     have pcB : b.pc = base + BitVec.ofNat 64 roundStart := by
       rw [load.2.2.2.2, pcA, start]
@@ -243,16 +266,21 @@ private theorem block_effect (cpu : Arm64.State) (entry : BlockEntry cpu) :
       rw [run_append, run_append]
       change out.status = .Running
       simp [outEq, statusE]
-    obtain ⟨endEvents, endPath, _⟩ := fragment_replay fragments_checked.2.2 pcC loadedC endLive
+    obtain ⟨endEvents, endPath, _⟩ := block_fragment_replay fragments_checked.2.2 pcC (by decide +kernel) loadedC endLive
     rw [run_append, run_append] at endPath
     exact ⟨_, (beginningPath.append bodyPath).append endPath⟩
 
 theorem block_serial (cpu : Arm64.State) (entry : BlockEntry cpu) :
     BlockResult cpu (runBlock cpu) := (block_effect cpu entry).1
 
+theorem block_replay_prefix {base : Address} (cpu : Arm64.State) (entry : BlockEntry cpu)
+    (start : cpu.pc = base) (loaded : BlockLoaded base cpu.mem) :
+    ∃ events, Replay base cpu blockPath events (runBlock cpu) :=
+  (block_effect cpu entry).2 base start loaded
+
 theorem block_replay {base : Address} (cpu : Arm64.State) (entry : BlockEntry cpu)
     (start : cpu.pc = base) (loaded : (program base).CodeLoaded cpu.mem) :
     ∃ events, Replay base cpu blockPath events (runBlock cpu) :=
-  (block_effect cpu entry).2 base start loaded
+  block_replay_prefix cpu entry start (block_loaded_of_full loaded)
 
 end Crypto.ChaCha20.ARM64

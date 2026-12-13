@@ -18,8 +18,8 @@ def tagPayload {base mode} (call : AeadInvocation base mode) : Word :=
   ciphertextAddress call + BitVec.ofNat 64 (cipherCount call)
 
 def tagStartOffset : AeadMode → Nat
-  | .seal => 0xb8
-  | .openPacket => 0xb0
+  | .seal => 0xba
+  | .openPacket => 0xb2
 
 structure TagReady {base mode} (call : AeadInvocation base mode) (ciphertext : ByteArray) (s : CPU) : Prop where
   pc : s.pc = routineAddress base (aeadRoutine mode) + BitVec.ofNat 64 (tagStartOffset mode)
@@ -143,11 +143,11 @@ private theorem tag_registered (ops : List Op) (s : CPU)
 
 structure VerifyTrace {base} (call : AeadInvocation base .openPacket) (events : List (List Access)) : Prop where
   parts : ∃ start branch, events = start ++
-      tagLoopObservations (openTagObservations (routineAddress base .openPacket + 0xb8#64)
+      tagLoopObservations (openTagObservations (routineAddress base .openPacket + 0xba#64)
         (aeadTagAddress call.cpu) (tagPayload call)) 0 16 ++ branch ∧
-    FragmentTrace openTagStart (routineAddress base .openPacket + 0xb0#64) [] start ∧
+    FragmentTrace openTagStart (routineAddress base .openPacket + 0xb2#64) [] start ∧
     TerminalTrace openTagBranch.dropLast (scalar (.branch .ne 30#5 0#5 34#64) 4)
-      (routineAddress base .openPacket + 0xd8#64) [] branch
+      (routineAddress base .openPacket + 0xda#64) [] branch
 
 set_option maxRecDepth 8192 in
 set_option maxHeartbeats 13000000 in
@@ -156,10 +156,10 @@ theorem aead_verify_tag {base s first ciphertext} (call : AeadInvocation base .o
     (ok : aeadGate .openPacket call.text.bytes.size call.capacity = none) :
     ∃ out events, AeadReplay .openPacket base call.cpu (first ++ events) out ∧
       out.pc = routineAddress base .openPacket +
-        (if expectedTag call ciphertext = sealedTag call.text.bytes then 0xde#64 else 0xfc#64) ∧
+        (if expectedTag call ciphertext = sealedTag call.text.bytes then 0xe0#64 else 0xfe#64) ∧
       out.reg 10#5 = 6#64 ∧ out.mem = s.mem ∧ AuthenticationInputs call ciphertext out ∧ VerifyTrace call events := by
   let staged := execute openTagStart s
-  have startImage : checkFragment decryptInstructions 0xb0 openTagStart = true := by decide +kernel
+  have startImage : checkFragment decryptInstructions 0xb2 openTagStart = true := by decide +kernel
   have data : DataGrants openTagStart s := by repeat' first | exact True.intro | exact rfl | constructor
   obtain ⟨start, ran, headReplay⟩ := prior.fragment call startImage ready.pc data
   obtain ⟨pc, mem, ptr, zero, acc⟩ := open_tag_start_effect s
@@ -171,7 +171,7 @@ theorem aead_verify_tag {base s first ciphertext} (call : AeadInvocation base .o
   have held := tag_registered openTagStart s (by decide)
   have stack := (held 2#5 (by decide)).trans ready.inputs.arguments.stack
   have pointer : staged.reg 6#5 = tagPayload call := by rw [ptr, ready.inputs.pointer, ready.inputs.count, tagPayload]
-  have startPC : staged.pc = routineAddress base .openPacket + 0xb8#64 := by
+  have startPC : staged.pc = routineAddress base .openPacket + 0xba#64 := by
     rw [pc, ready.pc, BitVec.add_assoc]
     rfl
   have has := accepted_has_tag ok rfl
@@ -185,14 +185,14 @@ theorem aead_verify_tag {base s first ciphertext} (call : AeadInvocation base .o
   obtain ⟨v, middle, compared, _, comparePC, compareMem, _, _, matched, regs, tagTrace⟩ :=
     aead_compare_tag call ran (n := 0) (by decide) startPC zero empty reads
   rw [tag_match_bytes, stack, ← aeadTagAddress, pointer, mem, ready.tag, aead_input_tag call prior has] at matched
-  have branchImage : checkFragment decryptInstructions 0xd8 openTagBranch = true := by decide +kernel
+  have branchImage : checkFragment decryptInstructions 0xda openTagBranch = true := by decide +kernel
   have noData : DataGrants openTagBranch v := by repeat' first | exact True.intro | exact rfl | constructor
   obtain ⟨tail, replay, branchReplay⟩ := compared.fragment call branchImage comparePC noData
   let out := execute openTagBranch v
   obtain ⟨branch, memory, status⟩ := open_tag_branch_effect v
   have unchanged : out.mem = s.mem := memory.trans (compareMem.trans mem)
   have outPC : out.pc = routineAddress base .openPacket +
-      (if expectedTag call ciphertext = sealedTag call.text.bytes then 0xde#64 else 0xfc#64) := by
+      (if expectedTag call ciphertext = sealedTag call.text.bytes then 0xe0#64 else 0xfe#64) := by
     change (execute openTagBranch v).pc = _
     rw [branch, comparePC]
     split

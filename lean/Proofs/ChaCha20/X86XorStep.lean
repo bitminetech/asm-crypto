@@ -20,11 +20,16 @@ def xorEnter : List Instr := Crypto.HMACSHA256.X86_64.saveCode .entry ++ inputSe
 def xorReturn : List Instr := Crypto.HMACSHA256.X86_64.returnCode 72#64 4
 
 def inputGuard : List Instr :=
-  [⟨.bin .test .q (.reg .r15) (.reg .r15), 3⟩, ⟨.jcc .e 88#64, 2⟩]
+  [⟨.bin .test .q (.reg .r15) (.reg .r15), 3⟩, ⟨.jcc .e 95#64, 2⟩]
 
-def blockArguments : List Instr := [move .rdi .rbx, move .rsi .r12 .d, move .rdx .rbp, move .rcx .rsp]
+def counterSlot : Ea := {base := some .rsp, disp := 64#64}
+def saveCounter : Instr := ⟨.mov .d (.mem counterSlot) (.reg .r12), 5⟩
+def forwardCounter : Instr := ⟨.lea .q .rsi counterSlot, 5⟩
 
-def localBlockCall : Instr := ⟨.call (.rel (-438#64)), 5⟩
+def blockArguments : List Instr :=
+  [move .rdi .rbx, saveCounter, forwardCounter, move .rdx .rbp, move .rcx .rsp]
+
+def localBlockCall : Instr := ⟨.call (.rel (-445#64)), 5⟩
 
 def selectChunk : List Instr :=
   [⟨.un .inc .d (.reg .r12), 3⟩, ⟨.bin .cmp .q (.reg .r15) (.imm 64#64), 4⟩, ⟨.jcc .b 39#64, 2⟩]
@@ -69,7 +74,7 @@ def CopyWidth.control : CopyWidth → List Instr
 def advanceStream : List Instr :=
   [⟨.bin .add .q (.reg .r13) (.imm 64#64), 4⟩,
    ⟨.bin .add .q (.reg .r14) (.imm 64#64), 4⟩,
-   ⟨.bin .sub .q (.reg .r15) (.imm 64#64), 4⟩, ⟨.jmp (.rel (-70#64)), 2⟩]
+   ⟨.bin .sub .q (.reg .r15) (.imm 64#64), 4⟩, ⟨.jmp (.rel (-77#64)), 2⟩]
 
 private def bytesAt (start stop : Nat) (code : List Instr) : Prop :=
   (xorCode.map fun sites => (sites.filter fun (off, _) => start ≤ off && off < stop).map Prod.snd) = some code
@@ -78,10 +83,10 @@ set_option maxRecDepth 16384 in
 set_option maxHeartbeats 20000000 in
 theorem xor_fragments :
     bytesAt 0 0x20 xorEnter ∧ bytesAt 0x20 0x25 inputGuard ∧
-    bytesAt 0x25 0x36 (blockArguments ++ [localBlockCall]) ∧ bytesAt 0x36 0x3f selectChunk ∧
-    bytesAt 0x3f 0x41 [startIndex] ∧ bytesAt 0x41 0x58 (CopyWidth.word.copy ++ CopyWidth.word.control) ∧
-    bytesAt 0x58 0x66 advanceStream ∧ bytesAt 0x66 0x68 [startIndex] ∧
-    bytesAt 0x68 0x7d (CopyWidth.byte.copy ++ CopyWidth.byte.control) ∧ bytesAt 0x7d 0x8c xorReturn := by
+    bytesAt 0x25 0x3d (blockArguments ++ [localBlockCall]) ∧ bytesAt 0x3d 0x46 selectChunk ∧
+    bytesAt 0x46 0x48 [startIndex] ∧ bytesAt 0x48 0x5f (CopyWidth.word.copy ++ CopyWidth.word.control) ∧
+    bytesAt 0x5f 0x6d advanceStream ∧ bytesAt 0x6d 0x6f [startIndex] ∧
+    bytesAt 0x6f 0x84 (CopyWidth.byte.copy ++ CopyWidth.byte.control) ∧ bytesAt 0x84 0x93 xorReturn := by
   unfold bytesAt
   decide +kernel
 

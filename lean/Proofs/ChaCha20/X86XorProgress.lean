@@ -18,9 +18,9 @@ private theorem low_add (a b : Val) : (a + b).setWidth 32 = a.setWidth 32 + b.se
   simp [BitVec.toNat_setWidth, BitVec.toNat_add, Nat.mod_mod_of_dvd _ (by decide : 2 ^ 32 ∣ 2 ^ 64),
     Nat.add_mod]
 
-theorem guard_effect (s : Cpu) (live : s.stopped = false) (exit : canonical (s.rip + 93#64) = true) :
+theorem guard_effect (s : Cpu) (live : s.stopped = false) (exit : canonical (s.rip + 100#64) = true) :
     let t := execute inputGuard s
-    t.rip = s.rip + (if streamLength s = 0 then 93#64 else 5#64) ∧
+    t.rip = s.rip + (if streamLength s = 0 then 100#64 else 5#64) ∧
     t.mem = s.mem ∧ t.regs = s.regs ∧ t.stopped = false := by
   let test : Instr := ⟨.bin .test .q (.reg .r15) (.reg .r15), 3⟩
   let mid := step test s
@@ -39,10 +39,10 @@ theorem guard_effect (s : Cpu) (live : s.stopped = false) (exit : canonical (s.r
     · simp [zero]
     · have notZero : (s.regs.get .r15).toNat ≠ 0 := fun h => zero (BitVec.eq_of_toNat_eq h)
       simp [zero, notZero]
-  have arch : canonical (mid.rip + 2#64 + 88#64) = true := by
+  have arch : canonical (mid.rip + 2#64 + 95#64) = true := by
     rw [effect]
     simpa only [BitVec.add_assoc] using exit
-  have result : execute inputGuard s = step ⟨.jcc .e 88#64, 2⟩ mid := rfl
+  have result : execute inputGuard s = step ⟨.jcc .e 95#64, 2⟩ mid := rfl
   rw [result, step_jcc _ _ (by rw [effect]; exact ms) (fun _ => arch), taken, effect]
   by_cases empty : streamLength s = 0 <;> simp [empty, BitVec.add_assoc, live, Cpu.stopped, ms]
 
@@ -108,7 +108,7 @@ structure Advance (s t : Cpu) : Prop where
   source : t.regs.get .r13 = s.regs.get .r13 + 64#64
   target : t.regs.get .r14 = s.regs.get .r14 + 64#64
   count : streamLength t = streamLength s - 64
-  pc : t.rip = s.rip - 56#64
+  pc : t.rip = s.rip - 63#64
   kept : ∀ r, r ≠ .r13 → r ≠ .r14 → r ≠ .r15 → t.regs.get r = s.regs.get r
 
 private theorem advance_add (s : Cpu) (r : GPR) (live : s.ms = none) :
@@ -130,7 +130,7 @@ private theorem advance_sub (s : Cpu) (live : s.ms = none) :
 set_option maxRecDepth 8192 in
 set_option maxHeartbeats 2300000 in
 theorem advance_effect (s : Cpu) (live : s.stopped = false) (full : 64 ≤ streamLength s)
-    (back : canonical (s.rip - 56#64) = true) : Advance s (execute advanceStream s) := by
+    (back : canonical (s.rip - 63#64) = true) : Advance s (execute advanceStream s) := by
   let pre := execute (advanceStream.take 3) s
   have ms := live_ms live
   have effects : pre.regs =
@@ -144,10 +144,10 @@ theorem advance_effect (s : Cpu) (live : s.stopped = false) (full : 64 ≤ strea
     simp (disch := exact ms) only [advance_add, advance_sub]
     simp (config := { decide := true }) [BitVec.add_assoc, ms]
   obtain ⟨registers, prePC, preMS, preMem⟩ := effects
-  have addr : pre.rip + 2#64 + -70#64 = s.rip - 56#64 := by
+  have addr : pre.rip + 2#64 + -77#64 = s.rip - 63#64 := by
     rw [prePC, BitVec.sub_eq_add_neg]
     simp [BitVec.add_assoc]
-  change Advance s (step ⟨.jmp (.rel (-70#64)), 2⟩ pre)
+  change Advance s (step ⟨.jmp (.rel (-77#64)), 2⟩ pre)
   rw [step_jmp_rel _ preMS (by rw [addr]; exact back), addr]
   refine ⟨by simp [Cpu.stopped, preMS], preMem, ?_, ?_, ?_, rfl, ?_⟩
   · change pre.regs.get .r13 = _

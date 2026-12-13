@@ -52,8 +52,8 @@ def dataCall : AeadMode → CallId
   | .openPacket => .openData
 
 def dataOffset : AeadMode → Nat
-  | .seal => 0xb8
-  | .openPacket => 0xa8
+  | .seal => 0xbc
+  | .openPacket => 0xac
 
 theorem aead_aad_checked (mode : AeadMode) :
     checkStraightLine (routineImage (aeadRoutine mode).bytes) (aadOffset mode) aeadAadArgs = true := by
@@ -105,20 +105,20 @@ structure AeadAuthenticated (base : Word) (mode : AeadMode) (call : AeadInvocati
   sealReference : mode = .seal → Crypto.Reference.chacha20Xor call.key 1 call.nonce call.text.bytes = .ok ciphertext
   openReference : mode = .openPacket → ciphertext = call.text.bytes.extract 0 (cipherLength call)
   saved : AeadSavedFrame call.cpu out.mem
-  frame : ∀ p, 448 ≤ (p - (aeadStack call.cpu).base).toNat →
+  frame : ∀ p, 464 ≤ (p - (aeadStack call.cpu).base).toNat →
     (mode = .seal → cipherLength call ≤ (p - ciphertextAddr call.cpu call.text mode).toNat) →
     out.mem.cells p = call.cpu.mem.cells p
 
 theorem absorb_outside {base mode} (call : AeadInvocation base mode) (p : Word)
-    (outside : 352 ≤ (p - (aeadStack call.cpu).base).toNat) :
+    (outside : 368 ≤ (p - (aeadStack call.cpu).base).toNat) :
     16 ≤ (p - aeadAbsorbFloor call.cpu).toNat ∧ 24 ≤ (p - aeadStatePtr call.cpu).toNat := by
-  rw [aead_absorb_floor, aead_state_address, copy_offset_distance _ _ 176 (by omega),
-    copy_offset_distance _ _ 256 (by omega)]
+  rw [aead_absorb_floor, aead_state_address, copy_offset_distance _ _ 192 (by omega),
+    copy_offset_distance _ _ 272 (by omega)]
   omega
 
 theorem cipher_off_stack {base mode} (call : AeadInvocation base mode)
     (accepts : gatesRead mode call.text.bytes.size call.capacity = none) (i : Nat) (hi : i < cipherLength call) :
-    448 ≤ (ciphertextAddr call.cpu call.text mode + BitVec.ofNat 64 i - (aeadStack call.cpu).base).toNat := by
+    464 ≤ (ciphertextAddr call.cpu call.text mode + BitVec.ofNat 64 i - (aeadStack call.cpu).base).toNat := by
   apply caller_outside_delta _ call.stackExtent
   intro hs
   cases mode
@@ -201,7 +201,7 @@ theorem aead_absorb_aad {base mode block ciphertext s first} (call : AeadInvocat
     prep.keeps_read _ _ (caller_region_read _ _ fits
       (call.inputRead payload (by simp [payload, aeadReadRegions])) i w hi)
   have away (i : Nat) (hi : i < call.aad.bytes.size) :
-      448 ≤ (address + BitVec.ofNat 64 i - (aeadStack call.cpu).base).toNat := by
+      464 ≤ (address + BitVec.ofNat 64 i - (aeadStack call.cpu).base).toNat := by
     apply caller_outside_delta _ call.stackExtent
     intro overlap
     apply call.stackInputs metadata (by simp [metadata, aeadInputRegions]) _
@@ -214,7 +214,7 @@ theorem aead_absorb_aad {base mode block ciphertext s first} (call : AeadInvocat
       omega)
   have apart (i : Nat) (hi : i < call.aad.bytes.size) :
       16 ≤ (address + BitVec.ofNat 64 i - aeadAbsorbFloor call.cpu).toNat :=
-    (absorb_outside call _ ((by decide : 352 ≤ 448).trans (away i hi))).1
+    (absorb_outside call _ ((by decide : 368 ≤ 464).trans (away i hi))).1
   have sp : work.sp = aeadWorkspace call.cpu := stack.trans ready.stack
   have aPtr : work.readReg64 .x0 = aeadStatePtr call.cpu := a0.trans (congrArg (· + 64#64) ready.stack)
   obtain ⟨out, pass, run, returned, cost, post, keep, nested⟩ :=
@@ -228,9 +228,9 @@ theorem aead_absorb_aad {base mode block ciphertext s first} (call : AeadInvocat
       apply read8_of_cell
       apply aead_control_outside
       rw [ready.stack]
-      exact aead_control_away _ _ ((by decide : 208 ≤ 448).trans (away i hi))
+      exact aead_control_away _ _ ((by decide : 224 ≤ 464).trans (away i hi))
     · exact aead_encoded_message encoded
-  have unchanged (p : Word) (away : 352 ≤ (p - (aeadStack call.cpu).base).toNat) :
+  have unchanged (p : Word) (away : 368 ≤ (p - (aeadStack call.cpu).base).toNat) :
       out.mem.cells p = s.mem.cells p := by
     have clearance := absorb_outside call p away
     refine (keep p clearance.1 clearance.2).trans ?_
@@ -255,7 +255,7 @@ theorem aead_absorb_aad {base mode block ciphertext s first} (call : AeadInvocat
       change i < mode.ciphertextSize call.text.bytes
       rw [← ready.size]
       exact hi
-    exact read8_of_cell _ ((unchanged _ ((by decide : 352 ≤ 448).trans (cipher_off_stack call accepts i inside))).symm)
+    exact read8_of_cell _ ((unchanged _ ((by decide : 368 ≤ 464).trans (cipher_off_stack call accepts i inside))).symm)
   · intro i hi
     dsimp only
     rw [unchanged _ (by rw [saved_dist _ _ hi]; omega)]

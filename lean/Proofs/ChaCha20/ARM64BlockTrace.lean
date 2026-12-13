@@ -6,7 +6,7 @@ open Crypto.ARM64.Imported
 open Crypto.Keccak256.ARM64 (isReturn successors step_target)
 open Crypto.HMACSHA256.ARM64 (writeWords_word)
 
-private def readsSpills (off : Nat) : Bool := decide (12 ≤ off ∧ off ≤ 0x274)
+private def readsSpills (off : Nat) : Bool := decide (12 ≤ off ∧ off ≤ 0x278)
 
 private def readOnly : Arm64.Instr → Bool
   | .str .. | .stp .. => false
@@ -21,14 +21,14 @@ private def traceSite (off : Nat) (i : Arm64.Instr) : Bool :=
 
 set_option maxRecDepth 16384 in
 set_option maxHeartbeats 29000000 in
-private theorem decoded_trace_sites : ∀ idx : Fin 165,
+private theorem decoded_trace_sites : ∀ idx : Fin 167,
     ((decodeOffset (12 + 4 * idx.val)).map (traceSite (12 + 4 * idx.val))).getD false = true := by
   decide +kernel
 
 private theorem trace_site {off : Nat} (fit : off < blockSize) (start : 12 ≤ off) (aligned : off % 4 = 0) :
     ∃ i, decodeOffset off = some i ∧ traceSite off i = true := by
-  have range : off < 672 := fit
-  let idx : Fin 165 := ⟨(off - 12) / 4, by omega⟩
+  have range : off < 680 := fit
+  let idx : Fin 167 := ⟨(off - 12) / 4, by omega⟩
   have address : 12 + 4 * idx.val = off := by dsimp [idx]; omega
   have decoded := decoded_trace_sites idx
   rw [address] at decoded
@@ -72,7 +72,7 @@ private theorem suffix_public {base : Address} {s t sEnd tEnd : Arm64.State}
     (ordinary : code.all permittedInstruction = true) (returns : returnLast code = true)
     {off : Nat} (atPC : s.pc = base + BitVec.ofNat 64 off)
     (below : off < blockSize) (after : 12 ≤ off) (aligned : off % 4 = 0)
-    (loaded : (program base).CodeLoaded s.mem)
+    (loaded : BlockLoaded base s.mem)
     (same : BlockPublicAt off s t) (spilled : readsSpills off = true → PublicSpills s t) :
     left = right := by
   induction a generalizing t tEnd right off with
@@ -82,7 +82,8 @@ private theorem suffix_public {base : Address} {s t sEnd tEnd : Arm64.State}
     | step _ _ rest =>
       obtain ⟨decoded, parsed, policy⟩ := trace_site below after aligned
       have actual : i = decoded :=
-        Option.some.inj (fetched.symm.trans (fetch_loaded loaded atPC (by have : off < 672 := below; omega) parsed))
+        Option.some.inj (fetched.symm.trans (fetch_prefix_loaded loaded atPC (by have : off < 680 := below; omega)
+          (by have : off < 680 := below; change off + 4 ≤ 680; omega) parsed))
       subst decoded
       simp only [traceSite, Bool.and_eq_true, Bool.or_eq_true, blockPublicSite] at policy
       have obs := block_observation policy.1.1.1 same following.running rest.running
@@ -146,6 +147,7 @@ private theorem spill_frame_aligned (s : Arm64.State) (aligned : s.spAligned = t
 structure SameBlockAddresses (s t : Arm64.State) : Prop where
   stack : s.sp = t.sp
   key : key s = key t
+  counter : counterPtr s = counterPtr t
   nonce : nonce s = nonce t
   output : destination s = destination t
   link : s.readReg64 .lr = t.readReg64 .lr
@@ -159,13 +161,16 @@ private theorem saved_public (s t : Arm64.State) (same : SameBlockAddresses s t)
   have stack : frameBase s = frameBase t := congrArg (· - 32#64) same.stack
   refine ⟨⟨congrArg (· + 12#64) pc, stack, ?_, ?_⟩, ?_⟩
   · intro r visible
-    have view : r.toNat = 0 ∨ r.toNat = 2 ∨ r.toNat = 30 := by
+    have view : r.toNat = 0 ∨ r.toNat = 1 ∨ r.toNat = 2 ∨ r.toNat = 30 := by
       simp [blockPublicGPR] at visible
       tauto
-    rcases view with r0 | r2 | r30
+    rcases view with r0 | r1 | r2 | r30
     · have eq : r = 0#5 := BitVec.eq_of_toNat_eq r0
       subst r
       exact same.key
+    · have eq : r = 1#5 := BitVec.eq_of_toNat_eq r1
+      subst r
+      exact same.counter
     · have eq : r = 2#5 := BitVec.eq_of_toNat_eq r2
       subst r
       exact same.nonce
@@ -181,8 +186,9 @@ private theorem saved_public (s t : Arm64.State) (same : SameBlockAddresses s t)
     have slots' (k : Nat) (fit : k < 4) :
         (savedMemory t).read64 (frameBase t + BitVec.ofNat 64 (8 * k)) = savedArgument t k :=
       writeWords_word t.mem _ _ 4 k fit (by decide)
-    rcases needed with rfl | rfl | rfl
+    rcases needed with rfl | rfl | rfl | rfl
     · exact ((slots 0 (by decide)).trans same.key).trans (slots' 0 (by decide)).symm
+    · exact ((slots 1 (by decide)).trans same.counter).trans (slots' 1 (by decide)).symm
     · exact ((slots 2 (by decide)).trans same.nonce).trans (slots' 2 (by decide)).symm
     · exact ((slots 3 (by decide)).trans same.output).trans (slots' 3 (by decide)).symm
 
@@ -227,9 +233,9 @@ private theorem spill_observations {base : Address} {s t : Arm64.State} {xs ys :
 
 set_option maxRecDepth 8192 in
 set_option maxHeartbeats 6500000 in
-theorem block_public_trace {base : Address} (s t : Arm64.State) (sEntry : BlockEntry s)
+theorem block_public_trace_prefix {base : Address} (s t : Arm64.State) (sEntry : BlockEntry s)
     (tEntry : BlockEntry t) (same : SameBlockAddresses s t)
-    (sPC : s.pc = base) (tPC : t.pc = base) (loaded : (program base).CodeLoaded s.mem)
+    (sPC : s.pc = base) (tPC : t.pc = base) (loaded : BlockLoaded base s.mem)
     {left right : List InstructionObservation}
     (a : Replay base s blockPath left (runBlock s)) (b : Replay base t blockPath right (runBlock t)) :
     left = right := by
@@ -248,7 +254,15 @@ theorem block_public_trace {base : Address} (s t : Arm64.State) (sEntry : BlockE
     have all := block_path_permitted
     rwa [pieces, List.all_append, savesAllowed, Bool.true_and] at all
   have agree := suffix_public sSuffix tSuffix suffixAllowed returns_last atCode (by decide)
-    (by decide) (by decide) (sPrefix.loaded_after savesAllowed loaded) atResume (fun _ => spills)
+    (by decide) (by decide) (sPrefix.prefix_loaded_after savesAllowed loaded) atResume (fun _ => spills)
   rw [sEvents, tEvents, initial, agree]
+
+theorem block_public_trace {base : Address} (s t : Arm64.State) (sEntry : BlockEntry s)
+    (tEntry : BlockEntry t) (same : SameBlockAddresses s t)
+    (sPC : s.pc = base) (tPC : t.pc = base) (loaded : (program base).CodeLoaded s.mem)
+    {left right : List InstructionObservation}
+    (a : Replay base s blockPath left (runBlock s)) (b : Replay base t blockPath right (runBlock t)) :
+    left = right :=
+  block_public_trace_prefix s t sEntry tEntry same sPC tPC (block_loaded_of_full loaded) a b
 
 end Crypto.ChaCha20.ARM64

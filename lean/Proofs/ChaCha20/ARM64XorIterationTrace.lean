@@ -9,7 +9,7 @@ theorem SameStreamState.length {s t : Arm64.State} (same : SameStreamState s t) 
 
 theorem SameStreamState.block {s t left right : Arm64.State} (same : SameStreamState s t)
     (a : IterationBlockResult s left) (b : IterationBlockResult t right) : SameStreamState left right := by
-  refine ⟨a.returns.trans ((congrArg (· + 20#64) same.pc).trans b.returns.symm),
+  refine ⟨a.returns.trans ((congrArg (· + 24#64) same.pc).trans b.returns.symm),
     a.stack.trans (same.stack.trans b.stack.symm), ?_, ?_, ?_, ?_, ?_⟩
   · exact (xorNV_read a.saves 1).trans (same.key.trans (xorNV_read b.saves 1).symm)
   · exact (xorNV_read a.saves 2).trans (same.nonce.trans (xorNV_read b.saves 2).symm)

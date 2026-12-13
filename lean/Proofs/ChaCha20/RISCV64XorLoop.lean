@@ -11,7 +11,7 @@ def CopyWidth.guard : CopyWidth → List Op
 
 def CopyWidth.exitDistance : CopyWidth → Addr
   | .word => 32#64
-  | .byte => -68#64
+  | .byte => -70#64
 
 def CopyWidth.copyDistance : CopyWidth → Addr
   | .word => 6#64
@@ -57,9 +57,9 @@ theorem copy_guard (w : CopyWidth) (s : CPU) :
           simp [h]
       by_cases zero : r = 0#64 <;> simp [Crypto.RISCV64.Branch.taken, e, zero]
     have done : execute [guardCopyByte] s =
-        {s with pc := s.pc + if (leftInChunk s).toNat < 1 then -68#64 else 4#64} := by
+        {s with pc := s.pc + if (leftInChunk s).toNat < 1 then -70#64 else 4#64} := by
       change (if Crypto.RISCV64.Branch.eq.taken (leftInChunk s) (s.reg 0#5)
-        then {s with pc := s.pc + -68#64} else s.advance 4) = _
+        then {s with pc := s.pc + -70#64} else s.advance 4) = _
       rw [show s.reg 0#5 = 0#64 from Crypto.RISCV64.reg_zero s, eq]
       by_cases cut : (leftInChunk s).toNat < 1 <;> simp [cut, Crypto.RISCV64.CPU.advance]
     rw [show CopyWidth.byte.guard = [guardCopyByte] from rfl, done]

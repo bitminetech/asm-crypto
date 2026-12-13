@@ -21,7 +21,7 @@ def saveCode : List Arm64.Instr :=
 def loadCode : List Arm64.Instr :=
   [.logicalShift .W64 .ORR .x17 .xzr .x0 .LSL 0,
    .logicalShift .W64 .ORR .x16 .xzr .x2 .LSL 0,
-   .logicalShift .W32 .ORR .x12 .xzr .x1 .LSL 0,
+   .ldr .W32 .W32 false .x12 (.Offset .x1 0),
    .ldp .W32 false .x4 .x5 (.Offset .x17 0),
    .ldp .W32 false .x6 .x7 (.Offset .x17 8),
    .ldp .W32 false .x8 .x9 (.Offset .x17 16),
@@ -116,9 +116,10 @@ set_option maxRecDepth 12288 in
 set_option maxHeartbeats 12000000 in
 theorem load_effect (cpu : Arm64.State)
     (keyReads : ∀ i < 8, cpu.mem.canRead (cpu.readReg64 .x0 + BitVec.ofNat 64 (4 * i)) 4 = true)
+    (counterRead : cpu.mem.canRead (cpu.readReg64 .x1) 4 = true)
     (nonceReads : ∀ i < 3, cpu.mem.canRead (cpu.readReg64 .x2 + BitVec.ofNat 64 (4 * i)) 4 = true) :
     let out := runDecoded loadCode cpu
-    readWords out = readInitialWords cpu.mem (cpu.readReg64 .x0) (cpu.readReg64 .x2) (cpu.readReg32 .x1) ∧
+    readWords out = readInitialWords cpu.mem (cpu.readReg64 .x0) (cpu.readReg64 .x2) (cpu.mem.read32 (cpu.readReg64 .x1)) ∧
     stable out = stable cpu ∧ nonvolatile out = nonvolatile cpu ∧
     out.readReg64 .x16 = 10#64 ∧ out.pc = cpu.pc + 72#64 := by
   have k0 := keyReads 0 (by decide)
@@ -143,7 +144,7 @@ theorem load_effect (cpu : Arm64.State)
     Arm64.shift32, Arm64.Reg.x0, Arm64.Reg.x1, Arm64.Reg.x2, Arm64.Reg.x3, Arm64.Reg.x4, Arm64.Reg.x5,
     Arm64.Reg.x6, Arm64.Reg.x7, Arm64.Reg.x8, Arm64.Reg.x9, Arm64.Reg.x10, Arm64.Reg.x11, Arm64.Reg.x12,
     Arm64.Reg.x13, Arm64.Reg.x14, Arm64.Reg.x15, Arm64.Reg.x16, Arm64.Reg.x17,
-    BitVec.add_assoc, BitVec.truncate_eq_setWidth, k0, k1, k2, k3, k4, k5, k6, k7, n0, n1, n2]
+    BitVec.add_assoc, BitVec.truncate_eq_setWidth, k0, k1, k2, k3, k4, k5, k6, k7, counterRead, n0, n1, n2]
   all_goals
     first
     | rfl

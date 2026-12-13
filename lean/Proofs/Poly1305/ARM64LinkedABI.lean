@@ -15,7 +15,7 @@ private def safeWriteback : Arm64.AddrMode → Bool
   | .PreIndex r _ | .PostIndex r _ => outsidePlatform r
   | _ => true
 
-def keepsPlatform : Arm64.Instr → Bool
+private def keepsPlatformScalar : Arm64.Instr → Bool
   | .addSubImm _ _ d .. | .addSubShift _ _ d .. | .addSubExt _ _ d .. | .addSubCarry _ _ d ..
   | .logicalImm _ _ d .. | .logicalShift _ _ d .. | .moveWide _ _ d .. | .dataProc3 _ _ d ..
   | .condSelect _ _ d .. | .bitfield _ _ d .. | .dataProc1 _ _ d .. | .extr _ d .. | .adr _ d .. => outsidePlatform d
@@ -24,6 +24,11 @@ def keepsPlatform : Arm64.Instr → Bool
   | .str _ _ mode | .stp _ _ _ mode => safeWriteback mode
   | .b .. | .bCond .. | .cbz .. | .ret .. | .bl .. => true
   | _ => false
+
+def keepsPlatform (op : Arm64.Instr) : Bool :=
+  match op with
+  | .nop => true
+  | _ => keepsPlatformScalar op
 
 set_option maxRecDepth 32768 in
 set_option maxHeartbeats 35000000 in
@@ -95,11 +100,11 @@ private theorem NativeABIFields.flags {s t : Arm64.State} (one : NativeABIFields
 private theorem NativeABIFields.memory {s t : Arm64.State} (one : NativeABIFields s t) (m : Arm64.Memory) :
     NativeABIFields s (t.setMem m) := ⟨one.platform, one.vectors, one.fpsr, one.tls⟩
 
-set_option maxRecDepth 8192 in
-set_option maxHeartbeats 9000000 in
-private theorem keep_instruction (s : Arm64.State) (i : Arm64.Instr) (safe : keepsPlatform i = true) :
+set_option maxRecDepth 32768 in
+set_option maxHeartbeats 12000000 in
+private theorem keep_scalar_instruction (s : Arm64.State) (i : Arm64.Instr) (safe : keepsPlatformScalar i = true) :
     NativeABIFields s (execute i s) := by
-  cases i <;> simp only [keepsPlatform, Bool.false_eq_true, Bool.and_eq_true] at safe
+  cases i <;> simp only [keepsPlatformScalar, Bool.false_eq_true, Bool.and_eq_true] at safe
   all_goals try contradiction
   all_goals try
     rename_i mode
@@ -128,6 +133,15 @@ private theorem keep_instruction (s : Arm64.State) (i : Arm64.Instr) (safe : kee
     | exact (((NativeABIFields.refl _).memory _).trans (reg_field _ _ _ safe)).advance
     | skip
   all_goals done
+
+private theorem keep_instruction (s : Arm64.State) (i : Arm64.Instr) (safe : keepsPlatform i = true) :
+    NativeABIFields s (execute i s) := by
+  by_cases isNop : i = .nop
+  · subst i
+    exact ⟨rfl, rfl, rfl, rfl⟩
+  · apply keep_scalar_instruction
+    cases i
+    all_goals first | exact safe | exact (isNop rfl).elim
 
 theorem LinkedExecution.abi_fields {base : Word} {s t : Arm64.State} {events : List InstructionObservation}
     (run : LinkedExecution base s events t) : NativeABIFields s t := by

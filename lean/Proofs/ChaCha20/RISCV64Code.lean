@@ -28,6 +28,16 @@ All scalar forms already admitted by SHA/HMAC retain their decoder. -/
 def decodeChunk (bytes : Array UInt8) : Option Op := do
   let r : Routine := ⟨0, bytes⟩
   let low ← r.readLittle 0 2
+  if low % 4 = 2 ∧ field low 13 3 = 6 then
+    let rt := reg (field low 2 5)
+    let imm := BitVec.ofNat 64 (field low 7 2 * 64 + field low 9 4 * 4)
+    return .core (.scalar ⟨.store .word rt 2#5 imm, 2⟩)
+  if low % 4 = 0 ∧ field low 13 3 = 0 then
+    let rt := reg (8 + field low 2 3)
+    let imm := BitVec.ofNat 64 (field low 5 1 * 8 + field low 6 1 * 4 +
+      field low 7 4 * 64 + field low 11 2 * 16)
+    guard (imm ≠ 0#64)
+    return .core (.scalar ⟨.addi rt 2#5 imm, 2⟩)
   if low % 4 = 0 ∧ (field low 13 3 = 2 ∨ field low 13 3 = 6) then
     let base := reg (8 + field low 7 3)
     let rt := reg (8 + field low 2 3)
@@ -62,7 +72,7 @@ def instructionFlow (offset : Nat) (op : Op) : Option Flow := do
 
 set_option maxRecDepth 32768 in
 set_option maxHeartbeats 30000000 in
-theorem block_layout : Crypto.Keccak256.leafLayout blockCode instructionFlow 0x3be = true :=
+theorem block_layout : Crypto.Keccak256.leafLayout blockCode instructionFlow 0x3c6 = true :=
   by decide +kernel
 
 set_option maxRecDepth 8192 in
@@ -71,7 +81,7 @@ theorem xor_layout :
     let routine : Routine := ⟨xorOffset, xorInstructions.foldl (· ++ ·) #[]⟩
     checkedLayout routine (fun offset => do
       let i ← Crypto.Keccak256.instructionAt xorCode offset
-      return (i.width, ← instructionFlow (xorOffset + offset) i)) [(0x34, blockOffset)] 0xa6 = true :=
+      return (i.width, ← instructionFlow (xorOffset + offset) i)) [(0x36, blockOffset)] 0xa8 = true :=
   by decide +kernel
 
 end Crypto.ChaCha20.RISCV64

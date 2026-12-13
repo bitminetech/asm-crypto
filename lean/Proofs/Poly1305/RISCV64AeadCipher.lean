@@ -10,7 +10,7 @@ open Crypto.HMACSHA256.RISCV64 (enteredFrame enteredFrame_sp enteredFrame_pc set
 open Crypto.ChaCha20 (atByte)
 open Crypto.ChaCha20.RISCV64 (XorEntry StreamEntry NestedEntry StreamGrants WrapperStackGrants
   streamSetup stream_setup_registers wrapperReserve remainingBytes streamKey streamNonce streamCounter
-  frameBase loadedLinked runXor blockSize xorSize xorOffset)
+  frameBase counterAddress counterSlot loadedLinked runXor blockSize xorSize xorOffset)
 
 def cipherLabel : AeadMode → CallLabel
   | .seal => .sealCipher
@@ -158,10 +158,13 @@ theorem aead_cipher_call {base mode} (call : AeadInvocation base mode) {s first}
   have apart (r : Region) (member : r ∈ aeadInputs call.cpu call.text call.aad) (p : Word) (here : r.Contains p) :
       ¬(aeadStack call.cpu).Contains p := fun clash => call.stackInputs r member _ ⟨clash, here⟩
   have far (p : Word) (away : ¬(aeadStack call.cpu).Contains p) :
-      96 ≤ (p - frameBase setup).toNat ∧ 64 ≤ (p - setup.reg 2#5).toNat := by
-    rw [low, stack]
+      96 ≤ (p - frameBase setup).toNat ∧ 64 ≤ (p - setup.reg 2#5).toNat ∧
+      4 ≤ (p - counterAddress setup).toNat := by
+    rw [counterAddress, low, stack, BitVec.add_assoc]
+    change 96 ≤ _ ∧ 64 ≤ _ ∧ 4 ≤ (p - ((aeadStack call.cpu).base + BitVec.ofNat 64 264)).toNat
     exact ⟨(by decide : 96 ≤ 544 - 0).trans (by simpa only [BitVec.add_zero] using call.stack_distance p 0 (by decide) away),
-      (by decide : 64 ≤ 544 - 96).trans (call.stack_distance p 96 (by decide) away)⟩
+      (by decide : 64 ≤ 544 - 96).trans (call.stack_distance p 96 (by decide) away),
+      (by decide : 4 ≤ 544 - 264).trans (call.stack_distance p 264 (by decide) away)⟩
   have savedAway (p : Word) (away : ¬(aeadStack call.cpu).Contains p) :
       104 ≤ (p - Crypto.ChaCha20.RISCV64.savedBase inside).toNat := by
     rw [saved]
@@ -179,11 +182,13 @@ theorem aead_cipher_call {base mode} (call : AeadInvocation base mode) {s first}
       rw [← cl]
       exact covers i hi⟩
   have stream : StreamEntry setup := by
-    refine ⟨⟨even, ?_, ?_, ?_, ?_⟩, ?_, ?_, ?_, ?_, ?_⟩
-    · rw [key]; exact fun i hi => (far _ (apart _ keyMember _ (keyInside i hi))).2
-    · rw [nonce]; exact fun i hi => (far _ (apart _ nonceMember _ (nonceInside i hi))).2
+    refine ⟨⟨even, ?_, ?_, ?_, ?_, ?_, ?_⟩, ?_, ?_, ?_, ?_, ?_⟩
+    · rw [key]; exact fun i hi => (far _ (apart _ keyMember _ (keyInside i hi))).2.1
+    · rw [nonce]; exact fun i hi => (far _ (apart _ nonceMember _ (nonceInside i hi))).2.1
     · rw [key]; exact fun i hi => (far _ (apart _ keyMember _ (keyInside i hi))).1
     · rw [nonce]; exact fun i hi => (far _ (apart _ nonceMember _ (nonceInside i hi))).1
+    · rw [key]; exact fun i hi => (far _ (apart _ keyMember _ (keyInside i hi))).2.2
+    · rw [nonce]; exact fun i hi => (far _ (apart _ nonceMember _ (nonceInside i hi))).2.2
     · rw [source, length]; exact fun i hi => far _ (apart _ textMember _ (call.source_contains i hi))
     · rw [target, length]; exact fun i hi => far _ (fun cl => call.stackOutput _ ⟨cl, call.target_contains capacity i hi⟩)
     · rw [source, target, length]; exact sep _ textMember _ _ call.source_contains
@@ -243,7 +248,7 @@ theorem aead_cipher_call {base mode} (call : AeadInvocation base mode) {s first}
       rw [atByte, frame, BitVec.add_assoc, ← BitVec.ofNat_add, (grants _ _).1]
       exact call.stack_canWrite (96 + (64 + 8 * i)) 8 (by omega)
   have limits : StreamGrants setup s.mem := by
-    refine ⟨align16, key.symm ▸ call.keyAlign, nonce.symm ▸ call.nonceAlign, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+    refine ⟨align16, key.symm ▸ call.keyAlign, nonce.symm ▸ call.nonceAlign, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
     · intro _
       rw [source]
       exact aligned_add _ _ call.textAlign (by rw [BitVec.toNat_ofNat]; have := call.textLayout.2.1; omega)
@@ -269,6 +274,10 @@ theorem aead_cipher_call {base mode} (call : AeadInvocation base mode) {s first}
     · intro i hi
       rw [atByte, stack, BitVec.add_assoc, ← BitVec.ofNat_add, (grants _ _).1]
       exact call.stack_canWrite (96 + i) 1 (by omega)
+    · rw [counterAddress, stack, BitVec.add_assoc]
+      exact (grants _ _).2 (call.stack_canRead 264 4 (by decide))
+    · rw [counterAddress, stack, BitVec.add_assoc, (grants _ _).1]
+      exact call.stack_canWrite 264 4 (by decide)
     · rw [source, length]
       exact fun i hi => (grants _ _).2 (call.source_read i hi)
     · rw [target, length]

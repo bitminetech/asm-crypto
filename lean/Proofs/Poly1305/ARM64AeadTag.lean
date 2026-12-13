@@ -15,13 +15,13 @@ def emitCall : AeadMode → CallId
 def aeadTagAddr (s : Arm64.State) : Word := aeadWorkspace s + 144#64
 
 theorem aead_tag_address (s : Arm64.State) :
-    aeadTagAddr s = (aeadStack s).base + 336#64 := by
+    aeadTagAddr s = (aeadStack s).base + 352#64 := by
   rw [aeadTagAddr, aead_workspace, BitVec.add_assoc]
   rfl
 
 def tagResumeOffset : AeadMode → Nat
-  | .seal => 0x110
-  | .openPacket => 0x100
+  | .seal => 0x114
+  | .openPacket => 0x104
 
 theorem emit_checked (mode : AeadMode) :
     checkStraightLine (routineImage (aeadRoutine mode).bytes) (aeadEmitOffset mode) aeadEmitArgs = true := by
@@ -83,11 +83,11 @@ theorem aead_emit_tag {base mode block ciphertext s first} (call : AeadInvocatio
   have read (i : Nat) (hi : i + 8 ≤ 64) :
       inside.mem.canRead (inside.readReg64 .x0 + BitVec.ofNat 64 i) 8 = true := by
     rw [id.memory, id.statePointer, p0, aead_state_address, BitVec.add_assoc, ← BitVec.ofNat_add]
-    exact prep.keeps_read _ _ (call.stack_canRead (256 + i) 8 (by omega))
+    exact prep.keeps_read _ _ (call.stack_canRead (272 + i) 8 (by omega))
   have write (i : Nat) (hi : i + 8 ≤ 16) :
       inside.mem.canWrite (inside.readReg64 .x1 + BitVec.ofNat 64 i) 8 = true := by
     rw [id.memory, id.secondArgument, p1, aead_tag_address, BitVec.add_assoc, ← BitVec.ofNat_add, prep.keeps_write]
-    exact call.stack_canWrite (336 + i) 8 (by omega)
+    exact call.stack_canWrite (352 + i) 8 (by omega)
   have grants : EmitMemory inside := ⟨by simpa using read 0 (by decide), read 8 (by decide), read 16 (by decide),
     read 48 (by decide), read 56 (by decide), by simpa using write 0 (by decide), write 8 (by decide)⟩
   have bound : stateAccumulator work.mem (work.readReg64 .x0) < 2 * modulus := by
@@ -98,10 +98,10 @@ theorem aead_emit_tag {base mode block ciphertext s first} (call : AeadInvocatio
   have regs (i : Fin 7) := (checked_helper_reg returned i).trans (mac_args_keeps _ s i (.inr (.inr (.inr rfl))))
   have same (p : Word) (away : 16 ≤ (p - aeadTagAddr call.cpu).toNat) : out.mem.cells p = s.mem.cells p := by
     rw [exterior p (by rwa [p1]), mem]
-  have frame (p : Word) (away : 352 ≤ (p - (aeadStack call.cpu).base).toNat) :
+  have frame (p : Word) (away : 368 ≤ (p - (aeadStack call.cpu).base).toNat) :
       out.mem.cells p = s.mem.cells p := by
     apply same
-    rw [aead_tag_address, copy_offset_distance _ _ 336 (by omega)]
+    rw [aead_tag_address, copy_offset_distance _ _ 352 (by omega)]
     omega
   have stateSame (i : Nat) (hi : i < 8) :
       out.mem.read64 (aeadStatePtr call.cpu + BitVec.ofNat 64 (8 * i)) =

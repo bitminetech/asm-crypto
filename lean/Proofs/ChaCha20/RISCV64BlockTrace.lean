@@ -17,7 +17,7 @@ private def writeSources (op : Op) : Option (List Reg) :=
   | _ => none
 
 private def visibleRegs (timer : Bool) : List Reg :=
-  [0#5, 1#5, 2#5, keyReg, nonceReg, outputReg] ++ if timer then [6#5] else []
+  [0#5, 1#5, 2#5, keyReg, counterReg, nonceReg, outputReg] ++ if timer then [6#5] else []
 
 private def publicInstruction (timer : Bool) (op : Op) : Bool :=
   (observedRegisters op).all (fun r => decide (r ∈ visibleRegs timer)) &&
@@ -31,6 +31,7 @@ structure SameBlockAddresses (s t : CPU) : Prop where
   link : s.reg 1#5 = t.reg 1#5
   stack : s.reg 2#5 = t.reg 2#5
   key : key s = key t
+  counter : s.reg counterReg = t.reg counterReg
   nonce : nonce s = nonce t
   output : destination s = destination t
 
@@ -44,11 +45,12 @@ private theorem SameBlockAddresses.addresses {s t : CPU} (same : SameBlockAddres
   intro r hr
   simp only [visibleRegs, Bool.false_eq_true, if_false, List.append_nil,
     List.mem_cons, List.not_mem_nil, or_false] at hr
-  rcases hr with rfl | rfl | rfl | rfl | rfl | rfl
+  rcases hr with rfl | rfl | rfl | rfl | rfl | rfl | rfl
   · rfl
   · exact same.link
   · exact same.stack
   · exact same.key
+  · exact same.counter
   · exact same.nonce
   · exact same.output
 
@@ -170,7 +172,7 @@ theorem block_public_trace {s t : CPU} (same : SameBlockAddresses s t) :
   have ready : Addresses true a b := by
     refine ⟨publicAfter.pc, ?_⟩
     intro r seen
-    change r ∈ ([0#5, 1#5, 2#5, keyReg, nonceReg, outputReg] : List Reg) ++ [6#5] at seen
+    change r ∈ ([0#5, 1#5, 2#5, keyReg, counterReg, nonceReg, outputReg] : List Reg) ++ [6#5] at seen
     rcases List.mem_append.mp seen with regular | timer
     · exact publicAfter.equal r (by simpa only [visibleRegs, Bool.false_eq_true, if_false, List.append_nil])
     · obtain rfl := List.mem_singleton.mp timer

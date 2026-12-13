@@ -11,10 +11,10 @@ the block's architectural observations. The initial counter is secret. -/
 def blockPublicGPR (offset : Nat) (r : BitVec 5) : Bool :=
   let reg := r.toNat
   decide (reg = 30 ∨
-    (reg = 0 ∧ offset ≤ 0x0c) ∨ (reg = 2 ∧ offset ≤ 0x10) ∨
+    (reg = 0 ∧ offset ≤ 0x0c) ∨ (reg = 1 ∧ offset ≤ 0x14) ∨ (reg = 2 ∧ offset ≤ 0x10) ∨
     (reg = 17 ∧ 0x10 ≤ offset ∧ offset ≤ 0x24) ∨
     (reg = 16 ∧ ((0x14 ≤ offset ∧ offset ≤ 0x2c) ∨
-      (0x54 ≤ offset ∧ offset ≤ 0x294))))
+      (0x54 ≤ offset ∧ offset ≤ 0x298))))
 
 def blockPublicFlags (offset : Nat) : Bool := offset == 0x1d8
 
@@ -22,7 +22,7 @@ def blockPublicReg (offset : Nat) : Arm64.Reg → Bool
   | .sp | .xzr => true
   | .gpr r => (r == 31#5) || blockPublicGPR offset r
 
-def publicSpill (offset : Address) : Prop := offset = 0#64 ∨ offset = 16#64 ∨ offset = 24#64
+def publicSpill (offset : Address) : Prop := offset = 0#64 ∨ offset = 8#64 ∨ offset = 16#64 ∨ offset = 24#64
 instance (offset : Address) : Decidable (publicSpill offset) := by unfold publicSpill; infer_instance
 
 def spillingPointer (i : Arm64.Instr) : Option Address :=

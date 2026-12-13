@@ -9,7 +9,7 @@ open EthLib.Cryptography.ChaCha20Poly1305 (State)
 private def scalar (op : Crypto.RISCV64.Op) (n : Nat) : Op := .core (.scalar ⟨op, n⟩)
 
 def feedStart : Nat := 0x2e2
-def restoreStart : Nat := 0x3a4
+def restoreStart : Nat := 0x3aa
 
 def initialWordLoad (i : Slot) : Option Load :=
   match i.val with
@@ -17,12 +17,12 @@ def initialWordLoad (i : Slot) : Option Load :=
   | 1 => some (.constant 7#5 0x33206000#64 0x46e#64)
   | 2 => some (.constant 7#5 0x79623000#64 (-718#64))
   | 3 => some (.constant 7#5 0x6b206000#64 0x574#64)
-  | 12 => none
+  | 12 => some (.word 7#5 counterReg 0#64 4)
   | n =>
     if n < 12 then some (.word 7#5 keyReg (BitVec.ofNat 64 (4 * (n - 4))) 4)
     else some (.word 7#5 nonceReg (BitVec.ofNat 64 (4 * (n - 13))) 4)
 
-def feedSource (i : Slot) : Reg := if i.val = 12 then counterReg else 7#5
+def feedSource (_ : Slot) : Reg := 7#5
 
 def feedWordValue (cpu : CPU) (i : Slot) : BitVec 32 :=
   (cpu.reg (slotReg i)).setWidth 32 +
@@ -30,7 +30,7 @@ def feedWordValue (cpu : CPU) (i : Slot) : BitVec 32 :=
 
 def feedWrite (i : Slot) : List Op :=
   let dst := slotReg i
-  let addWidth := if i.val = 12 then 2 else 4
+  let addWidth := 4
   let storeWidth := if 8 ≤ dst.toNat ∧ dst.toNat < 16 then 2 else 4
   [scalar (.addw dst dst (feedSource i)) addWidth,
    scalar (.store .word dst outputReg (BitVec.ofNat 64 (4 * i.val))) storeWidth]
@@ -44,7 +44,7 @@ def restoreSlot (i : Nat) : Op :=
   scalar (.load .double (stackWord i) 2#5 (BitVec.ofNat 64 (8 * i))) 2
 
 def restoreCode : List Op :=
-  (List.range 12).map restoreSlot ++ [scalar (.addi 2#5 2#5 96#64) 2, scalar .ret 2]
+  (List.range 12).map restoreSlot ++ [scalar (.addi keyReg 0#5 0#64) 2, scalar (.addi 2#5 2#5 96#64) 2, scalar .ret 2]
 
 set_option maxRecDepth 32768 in
 set_option maxHeartbeats 18000000 in
@@ -57,9 +57,9 @@ private theorem tempDistinct :
     (7#5 : Reg) ≠ outputReg := by decide +kernel
 
 private theorem loads_seven : ∀ i : Slot, ((initialWordLoad i).map Load.destination) =
-    if i.val = 12 then none else some 7#5 := by decide +kernel
+    some 7#5 := by decide +kernel
 
-private theorem load_absent : ∀ i : Slot, (initialWordLoad i).isNone = (i.val == 12) :=
+private theorem load_absent : ∀ i : Slot, (initialWordLoad i).isNone = false :=
   by decide +kernel
 
 private theorem run_append (a b : List Op) (cpu : CPU) :
@@ -88,11 +88,9 @@ theorem feed_one_effect (cpu : CPU) (i : Slot) :
     have absent := load_absent i
     cases h : initialWordLoad i with
     | none =>
-      have counter : i.val = 12 := by simpa [h] using absent.symm
-      simp [a, h, execute, feedSource, counter]
+      simp [h] at absent
     | some op =>
-      have notCounter : i.val ≠ 12 := by simp [h] at absent; exact absent
-      have dst : op.destination = 7#5 := by simpa [h, notCounter] using eq
+      have dst : op.destination = 7#5 := by simpa [h] using eq
       have exec : a = (cpu.advance op.bytes).put 7#5 (op.value cpu) := by
         simp only [a, h, Option.map_some, Option.getD_some]
         exact (load_step op cpu (by rw [dst]; decide)).trans (by rw [dst])
@@ -103,12 +101,12 @@ theorem feed_one_effect (cpu : CPU) (i : Slot) :
           rw [h, Crypto.RISCV64.reg_zero]
         · rfl
       refine ⟨by rw [exec]; rfl, same _ r7, same _ (Ne.symm tempDistinct.2), ?_, same, ?_⟩
-      · simp (config := { decide := true }) [exec, h, feedSource, notCounter]
+      · simp (config := { decide := true }) [exec, h, feedSource]
       · rw [exec, Crypto.RISCV64.pc_put, Crypto.RISCV64.pc_advance]
         cases op <;> rfl
   rw [feedOne, run_append]
   change (execute (feedWrite i) a).mem = _ ∧ _
-  let addWidth := if i.val = 12 then 2 else 4
+  let addWidth := 4
   let storeWidth := if 8 ≤ (slotReg i).toNat ∧ (slotReg i).toNat < 16 then 2 else 4
   let sum := (a.reg (slotReg i)).setWidth 32 + (a.reg (feedSource i)).setWidth 32
   let b := (a.advance addWidth).put (slotReg i) (sum.signExtend 64)

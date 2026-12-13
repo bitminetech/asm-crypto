@@ -48,7 +48,8 @@ theorem stream_setup_registers (s : CPU) :
 
 private theorem saved_distances (s : CPU) (i : Nat) (fit : i < 104) :
     96 ≤ (atByte (savedBase s) i - frameBase (streamSetup s)).toNat ∧
-    64 ≤ (atByte (savedBase s) i - (streamSetup s).reg 2#5).toNat := by
+    64 ≤ (atByte (savedBase s) i - (streamSetup s).reg 2#5).toNat ∧
+    4 ≤ (atByte (savedBase s) i - counterAddress (streamSetup s)).toNat := by
   have stack := (stream_setup_registers s).1.trans (Crypto.HMACSHA256.RISCV64.enteredFrame_sp .entry s)
   change (streamSetup s).reg 2#5 = s.reg 2#5 - 176#64 at stack
   have near : atByte (savedBase s) i = atByte ((streamSetup s).reg 2#5) (64 + i) := by
@@ -58,10 +59,18 @@ private theorem saved_distances (s : CPU) (i : Nat) (fit : i < 104) :
     simp only [frameBase, atByte, BitVec.ofNat_add, BitVec.sub_eq_add_neg, BitVec.add_assoc]
     rw [← BitVec.add_assoc (-96#64) 160#64]
     rfl
-  constructor
+  refine ⟨?_, ?_, ?_⟩
   · rw [near, far, atByte_delta _ _ (by omega)]
     omega
   · rw [near, atByte_delta _ _ (by omega)]
+    omega
+  · rw [near, counterAddress]
+    change 4 ≤ (atByte ((streamSetup s).reg 2#5) (64 + i) - atByte ((streamSetup s).reg 2#5) 168).toNat
+    rw [show atByte ((streamSetup s).reg 2#5) (64 + i) - atByte ((streamSetup s).reg 2#5) 168 =
+        BitVec.ofNat 64 (64 + i) - 168#64 by simp [atByte, Crypto.ARM64.Imported.bv_add_sub_add_left]]
+    simp only [BitVec.toNat_sub, BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega : 64 + i < 2 ^ 64)]
+    change 4 ≤ (2 ^ 64 - 168 + (64 + i)) % 2 ^ 64
+    rw [Nat.mod_eq_of_lt (by omega)]
     omega
 
 private theorem prologue_input (s : CPU) (p : Addr) (n : Nat)
@@ -93,7 +102,7 @@ theorem xor_serial (s : CPU) (entry : XorEntry s) : XorResult s (runXor s) := by
       rfl
     rw [base, ← memory]
     have dist := saved_distances s i.val i.isLt
-    exact work.exterior _ dist.1 dist.2 (entry.savedOutside _ i.isLt)
+    exact work.exterior _ dist.1 dist.2.1 dist.2.2 (entry.savedOutside _ i.isLt)
   have ⟨stack, returns, keeps⟩ :=
     Crypto.HMACSHA256.RISCV64.epilogue_restores .entry s body (work.stack.trans sp) entry.link saved
   rw [runXor, initial]
@@ -124,7 +133,12 @@ theorem xor_serial (s : CPU) (entry : XorEntry s) : XorResult s (runXor s) := by
       rw [scratch, copy_offset_distance p low 96 (by exact Nat.le_trans (by decide) frame)]
       omega
     have far : 96 ≤ (p - frameBase start).toNat := by rw [block]; omega
-    have result := work.exterior p far outside (by rwa [target, count])
+    have counter : 4 ≤ (p - counterAddress start).toNat := by
+      rw [counterAddress, scratch, BitVec.add_assoc]
+      change 4 ≤ (p - (low + BitVec.ofNat 64 264)).toNat
+      rw [copy_offset_distance p low 264 (by omega)]
+      omega
+    have result := work.exterior p far outside counter (by rwa [target, count])
     rw [Crypto.HMACSHA256.RISCV64.restoredFrame_memory, result, memory]
     apply Crypto.HMACSHA256.RISCV64.enteredFrame_outside
     change 104 ≤ (p - savedBase s).toNat

@@ -16,6 +16,7 @@ private def blockAccessFits (off len : Nat) (a : AccessForm) : Bool :=
   ordinaryAddress a && match a.ea.ripRel, a.ea.base with
   | true, none => !a.write && decide (off + len + a.ea.disp.toNat = 0x480 ∧ a.bytes ≤ 16)
   | false, some .rdi => !a.write && decide (a.ea.disp.toNat + a.bytes ≤ 32)
+  | false, some .rsi => !a.write && decide (a.ea.disp.toNat + a.bytes ≤ 4)
   | false, some .rdx => !a.write && decide (a.ea.disp.toNat + a.bytes ≤ 12)
   | false, some .rcx => a.write && decide (a.ea.disp.toNat + a.bytes ≤ 64)
   | false, some .rsp => !a.write && decide (a.ea.disp.toNat + a.bytes ≤ 8)
@@ -45,6 +46,7 @@ theorem block_decoded_extent {off : Nat} {i : Instr} (decoded : decodeAt off = s
 structure BlockAuthority (base : Val) (s : Cpu) (authority : Authority) : Prop where
   code : ∀ i < blockSize, canonical (atByte base i) = true ∧ authority.executable (atByte base i)
   key : ∀ i < 32, canonical (atByte (keyAddress s) i) = true ∧ authority.readable (atByte (keyAddress s) i)
+  counter : ∀ i < 4, canonical (atByte (counterAddress s) i) = true ∧ authority.readable (atByte (counterAddress s) i)
   nonce : ∀ i < 12, canonical (atByte (nonceAddress s) i) = true ∧ authority.readable (atByte (nonceAddress s) i)
   output : ∀ i < 64, canonical (atByte (outputAddress s) i) = true ∧ authority.writable (atByte (outputAddress s) i)
   literal : ∀ i < 16, canonical (atByte (base + 0x480#64) i) = true ∧ authority.readable (atByte (base + 0x480#64) i)
@@ -91,6 +93,11 @@ private theorem block_access_grant (base : Val) (s : Cpu) (authority : Authority
       have writes : a.write = false := by simpa using readOnly
       rw [writes]
       exact limits.key (a.ea.disp.toNat + j) (by omega)
+    case rsi =>
+      obtain ⟨readOnly, bound⟩ := allowed
+      have writes : a.write = false := by simpa using readOnly
+      rw [writes]
+      exact limits.counter (a.ea.disp.toNat + j) (by omega)
     case rdx =>
       obtain ⟨readOnly, bound⟩ := allowed
       have writes : a.write = false := by simpa using readOnly

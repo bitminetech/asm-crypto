@@ -17,13 +17,15 @@ structure StreamGrants (s : CPU) (m : Arm64.Memory) : Prop where
   frameWrite : m.canWrite (frameBase s) 96 = true
   scratchRead : ∀ i < 64, m.canRead (atByte (s.reg 2#5) i) 1 = true
   scratchWrite : ∀ i < 64, m.canWrite (atByte (s.reg 2#5) i) 1 = true
+  counterRead : m.canRead (counterAddress s) 4 = true
+  counterWrite : m.canWrite (counterAddress s) 4 = true
   sourceRead : ∀ i < remainingBytes s, m.canRead (atByte (source s) i) 1 = true
   targetWrite : ∀ i < remainingBytes s, m.canWrite (atByte (target s) i) 1 = true
 
 private theorem at_block {s : CPU} {base : Addr} (pc : s.pc = atByte base (xorOffset + 0x2c)) :
     (enterBlock s).pc = base := by
   rw [call_effect, callArguments]
-  change s.pc - 1004#64 = base
+  change s.pc - 1020#64 = base
   rw [pc]
   simp [atByte, xorOffset, BitVec.sub_eq_add_neg, BitVec.add_assoc]
 
@@ -35,21 +37,27 @@ set_option maxRecDepth 8192 in
 private theorem prepared_registers (s : CPU) :
     let start := reserveBlock.step (enterBlock s)
     start.reg 2#5 = frameBase s ∧ key start = streamKey s ∧
-    nonce start = streamNonce s ∧ destination start = s.reg 2#5 := by
+    nonce start = streamNonce s ∧ destination start = s.reg 2#5 ∧
+    start.reg counterReg = counterAddress s := by
   dsimp only
   rw [reserve_shape, call_effect]
-  refine ⟨?_, ?_, ?_, ?_⟩ <;>
-    simp (config := { decide := true }) [callArguments, frameBase, key, keyReg, nonce, nonceReg,
-      destination, outputReg, Crypto.HMACSHA256.RISCV64.setPC_reg]
+  refine ⟨?_, ?_, ?_, ?_, ?_⟩ <;>
+    simp (config := { decide := true }) [callArguments, frameBase, key, keyReg, nonce, nonceReg, counterReg,
+      destination, outputReg, Crypto.HMACSHA256.RISCV64.setPC_reg, CPU.reg, CPU.put, CPU.advance, Crypto.HMACSHA256.RISCV64.setPC, Vector.getElem_set]
 
 private theorem nested_data_grants {s : CPU} {base : Addr} {m : Arm64.Memory}
     (grant : StreamGrants s m) (aligned : base.toNat % 2 = 0) (exec : m.canExec base blockSize = true) :
     BlockGrants base ((reserveBlock.step (enterBlock s)).write m) := by
-  obtain ⟨sp, key, nonce, target⟩ := prepared_registers s
-  refine ⟨aligned, exec, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  obtain ⟨sp, key, nonce, target, counter⟩ := prepared_registers s
+  refine ⟨aligned, exec, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · change (RISCV64.key (reserveBlock.step (enterBlock s))).toNat % 4 = 0
     rw [key]
     exact grant.keyAlign
+  · change ((reserveBlock.step (enterBlock s)).reg counterReg).toNat % 4 = 0
+    rw [counter, counterAddress, counterSlot, BitVec.toNat_add]
+    change (((s.reg 2#5).toNat + 168) % 2^64) % 4 = 0
+    have h := grant.stackAlign
+    omega
   · change (RISCV64.nonce (reserveBlock.step (enterBlock s))).toNat % 4 = 0
     rw [nonce]
     exact grant.nonceAlign
@@ -65,6 +73,9 @@ private theorem nested_data_grants {s : CPU} {base : Addr} {m : Arm64.Memory}
   · change m.canRead (RISCV64.key (reserveBlock.step (enterBlock s))) 32 = true
     rw [key]
     exact grant.keyRead
+  · change m.canRead ((reserveBlock.step (enterBlock s)).reg counterReg) 4 = true
+    rw [counter]
+    exact grant.counterRead
   · change m.canRead (RISCV64.nonce (reserveBlock.step (enterBlock s))) 12 = true
     rw [nonce]
     exact grant.nonceRead
@@ -125,7 +136,11 @@ theorem iteration_data_granted {base : Addr} {s : CPU} {m : Arm64.Memory} (entry
   let wordCode := copyPath .word (n / 8)
   let byteCode := copyPath .byte (n % 8)
   let mid := runCopy .word (n / 8) prep
-  have emptyArgs : dataObservations args s = [] := rfl
+  have stores : dataObservations args s = [.write (counterAddress s) .word] := by
+    simp (config := {decide := true}) [args, dataObservations, blockArguments, localBlockCall,
+      Op.accesses, xorScalar, xorMove, Op.step, Crypto.HMACSHA256.RISCV64.Op.step,
+      Crypto.RISCV64.Op.accesses, Crypto.RISCV64.Instruction.step, counterAddress,
+      Crypto.HMACSHA256.RISCV64.Op.accesses, Crypto.RISCV64.reg_put]
   have loadArgs : execute args s = b := rfl
   have blockRun {base s : _} {acts out} (trace : AddressPath base s acts out) : execute acts s = out := by
     induction trace with
@@ -188,15 +203,24 @@ theorem iteration_data_granted {base : Addr} {s : CPU} {m : Arm64.Memory} (entry
     shifted_grants decomposition result.nextSource result.nextScratch result.nextTarget reads stream writes
   have path : iterationPath s = args ++ (blockPath ++ (chunkChoice padded ++ (wordCode ++ byteCode))) := by
     simp only [iterationPath, args, padded, wordCode, byteCode, n, List.append_assoc]
-  rw [path, data_observations_append args, emptyArgs, loadArgs, List.nil_append,
+  rw [path, data_observations_append args, stores, loadArgs,
     data_observations_append blockPath, blockDone, data_observations_append (chunkChoice padded),
     choice_has_no_data, choice_run, List.nil_append, data_observations_append wordCode]
   have move : execute wordCode prep = mid := copy_run ..
-  change ∀ a ∈ dataObservations blockPath b ++ (dataObservations wordCode prep ++
-    dataObservations byteCode (execute wordCode prep)), _
+  change ∀ a ∈ [.write (counterAddress s) .word] ++ (dataObservations blockPath b ++ (dataObservations wordCode prep ++
+    dataObservations byteCode (execute wordCode prep))), _
   rw [move]
   intro a found
-  rcases List.mem_append.mp found with block | later
+  rcases List.mem_append.mp found with store | remaining
+  · obtain rfl := List.mem_singleton.mp store
+    change ((counterAddress s).toNat % 4 == 0 && m.canWrite (counterAddress s) 4) = true
+    have align : (counterAddress s).toNat % 4 = 0 := by
+      rw [counterAddress, counterSlot, BitVec.toNat_add]
+      change (((s.reg 2#5).toNat + 168) % 2^64) % 4 = 0
+      have h := grant.stackAlign
+      omega
+    simp [align, grant.counterWrite]
+  rcases List.mem_append.mp remaining with block | later
   · exact block_data_granted (at_block pc) m (nested_data_grants grant aligned exec) a block
   · rcases List.mem_append.mp later with word | byte
     · exact copy_data_granted .word (n / 8) prep m words a word
@@ -214,7 +238,7 @@ private theorem after_chunk {s t : CPU} {m : Arm64.Memory} (start : StreamGrants
     omega
   refine ⟨by rw [done.stack]; exact start.stackAlign, by rw [done.key]; exact start.keyAlign,
     by rw [done.nonce]; exact start.nonceAlign,
-    ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+    ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · intro h
     rw [done.nextSource, width h]
     exact align _ (start.sourceAlign (by have := done.remaining; omega))
@@ -231,6 +255,8 @@ private theorem after_chunk {s t : CPU} {m : Arm64.Memory} (start : StreamGrants
   · intro i hi
     rw [done.stack]
     exact start.scratchWrite i hi
+  · simpa only [counterAddress, done.stack] using start.counterRead
+  · simpa only [counterAddress, done.stack] using start.counterWrite
   · intro i hi
     rw [done.nextSource, atByte_add]
     have := done.remaining
@@ -242,14 +268,14 @@ private theorem after_chunk {s t : CPU} {m : Arm64.Memory} (start : StreamGrants
 
 private theorem stream_entry_pc (s : CPU) (p : Addr) (entry : StreamEntry s) (even : p.toNat % 2 = 0) :
     StreamEntry (Crypto.HMACSHA256.RISCV64.setPC s p) :=
-  ⟨⟨even, entry.nested.keyScratch, entry.nested.nonceScratch, entry.nested.keyFrame, entry.nested.nonceFrame⟩,
+  ⟨⟨even, entry.nested.keyScratch, entry.nested.nonceScratch, entry.nested.keyFrame, entry.nested.nonceFrame, entry.nested.keyCounter, entry.nested.nonceCounter⟩,
     entry.sourceStable, entry.targetStable, entry.sourceTarget, entry.keyTarget, entry.nonceTarget⟩
 
 private theorem stream_grants_pc {s : CPU} {m : Arm64.Memory} (entry : StreamGrants s m) (p : Addr) :
     StreamGrants (Crypto.HMACSHA256.RISCV64.setPC s p) m :=
   ⟨entry.stackAlign, entry.keyAlign, entry.nonceAlign, entry.sourceAlign, entry.targetAlign,
     entry.keyRead, entry.nonceRead, entry.frameRead, entry.frameWrite, entry.scratchRead,
-    entry.scratchWrite, entry.sourceRead, entry.targetWrite⟩
+    entry.scratchWrite, entry.counterRead, entry.counterWrite, entry.sourceRead, entry.targetWrite⟩
 
 private theorem at_aligned {base : Addr} {pos : Nat} (aligned : base.toNat % 2 = 0) (even : pos % 2 = 0) :
     (atByte base pos).toNat % 2 = 0 := by

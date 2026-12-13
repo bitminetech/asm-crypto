@@ -142,7 +142,7 @@ set_option maxHeartbeats 8200000 in
 private theorem scheduled_xor {base : Address} (call : XorInvocation base) (env : call.Environment) :
     ∃ out obs, Replay base call.cpu (xorPath call.cpu) obs (runXor call.cpu) ∧
       ScheduledExecution base env 0 call.cpu obs out ∧
-      obs.length ≤ 23 + 1512 * (((xorInputRegion call.cpu).bytes + 63) / 64) ∧
+      obs.length ≤ 23 + 1515 * (((xorInputRegion call.cpu).bytes + 63) / 64) ∧
       NativeXorResult call out ∧ ∀ e ∈ obs, CallAccess (xorScope base call.cpu) (observedAccessEvent e) := by
   obtain ⟨obs, replay⟩ := xor_replay call.cpu call.entry call.pc call.code
   obtain ⟨key, nonce, source⟩ := call.inputs_away
@@ -181,7 +181,7 @@ def xorSpecification : BorrowedNative where
   environmentAccess env := env.event
   permittedEnvironment env tick state := env.accesses tick state trivial
   result := NativeXorResult
-  stepBound := fun call => 23 + 1512 * (((xorInputRegion call.cpu).bytes + 63) / 64)
+  stepBound := fun call => 23 + 1515 * (((xorInputRegion call.cpu).bytes + 63) / 64)
   scheduled := fun {base} call env events out => ScheduledExecution base env 0 call.cpu events out
   costed := fun {base} call env _ events out cost =>
     ScheduledExecution base env 0 call.cpu events out ∧ cost = events.length

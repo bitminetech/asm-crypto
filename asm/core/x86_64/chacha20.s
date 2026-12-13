@@ -76,7 +76,8 @@
 .if \unused
 .endif
     mov     %rbx, %rdi
-    xor     %esi, %esi
+    movl    $0, A_LENGTHS(%rsp)
+    lea     A_LENGTHS(%rsp), %rsi
     mov     %rbp, %rdx
     lea     A_BLOCK(%rsp), %rcx
     call    crypto_chacha20_block
@@ -238,7 +239,7 @@ END_FUNCTION crypto_chacha20_aead_decrypt
 
 /* x = row 3: the counter (esi), then the 3 nonce words (at rdx). Uses xmm5. */
 .macro ROW3 x
-    movd    %esi, \x
+    movd    (%rsi), \x
     movq    (%rdx), %xmm5
     pslldq  $4, %xmm5
     por     %xmm5, \x
@@ -249,8 +250,8 @@ END_FUNCTION crypto_chacha20_aead_decrypt
 
 /*
  * crypto_chacha20_block(key, counter, nonce, block): the ChaCha20 block
- * function of RFC 8439 section 2.3, with the 32-bit block counter in a
- * register. A leaf: the rows in xmm0 to xmm3, eax the round count.
+ * function of RFC 8439 section 2.3. A leaf: the rows in xmm0 to xmm3,
+ * eax the round count, which reaches CRYPTO_OK at return.
  */
 LOCAL_FUNCTION crypto_chacha20_block
 .Lchacha20_block_entry:
@@ -302,7 +303,8 @@ LOCAL_FUNCTION crypto_chacha20_xor
 1:  test    %r15, %r15
     jz      9f
     mov     %rbx, %rdi
-    mov     %r12d, %esi
+    mov     %r12d, 64(%rsp)
+    lea     64(%rsp), %rsi
     mov     %rbp, %rdx
     mov     %rsp, %rcx
     call    crypto_chacha20_block

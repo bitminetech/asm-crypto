@@ -9,6 +9,7 @@ open Crypto.Keccak256.X86_64 (run_live_before step_live_before)
 structure SameBlockAddresses (s t : Cpu) : Prop where
   pc : s.rip = t.rip
   key : keyAddress s = keyAddress t
+  counter : counterAddress s = counterAddress t
   nonce : nonceAddress s = nonceAddress t
   output : outputAddress s = outputAddress t
   stack : s.regs.get .rsp = t.regs.get .rsp
@@ -17,9 +18,11 @@ private theorem SameBlockAddresses.after {s t a b : Cpu} (shared : SameBlockAddr
     (pc : a.rip = b.rip)
     (first : ∀ r : GPR, r ≠ .rax → a.regs.get r = s.regs.get r)
     (last : ∀ r : GPR, r ≠ .rax → b.regs.get r = t.regs.get r) : SameBlockAddresses a b := by
-  refine ⟨pc, ?_, ?_, ?_, ?_⟩
+  refine ⟨pc, ?_, ?_, ?_, ?_, ?_⟩
   · rw [keyAddress, keyAddress, first .rdi (by decide), last .rdi (by decide)]
     exact shared.key
+  · rw [counterAddress, counterAddress, first .rsi (by decide), last .rsi (by decide)]
+    exact shared.counter
   · rw [nonceAddress, nonceAddress, first .rdx (by decide), last .rdx (by decide)]
     exact shared.nonce
   · rw [outputAddress, outputAddress, first .rcx (by decide), last .rcx (by decide)]
@@ -142,7 +145,7 @@ private theorem public_events {base : Val} {s t a b : Cpu} {code : List Instr} {
   | @step s a off i tail pc fits decoded rest ih =>
     cases right with
     | @step _ _ _ _ _ _ _ _ next =>
-      have memory := block_public_operands decoded s t same.pc same.key same.nonce same.output same.stack
+      have memory := block_public_operands decoded s t same.pc same.key same.counter same.nonce same.output same.stack
       have first : (s.rip, i, (accessed i s).getD []) = (t.rip, i, (accessed i t).getD []) := by
         rw [same.pc, memory]
       cases tail with

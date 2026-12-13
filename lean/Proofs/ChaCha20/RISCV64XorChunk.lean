@@ -96,7 +96,7 @@ theorem chunk_copy (n : Nat) (s : CPU) (entry : ChunkCopyEntry n s) :
     let out := runChunkCopy n s
     XorWrites (source s) (scratch s) (target s) n s.mem out.mem ∧
     source out = atByte (source s) n ∧ target out = atByte (target s) n ∧
-    out.pc = s.pc - 36#64 ∧
+    out.pc = s.pc - 38#64 ∧
     (∀ r, r ≠ 5#5 → r ≠ 6#5 → r ≠ 7#5 → r ≠ 20#5 → r ≠ 21#5 → r ≠ 28#5 → r ≠ 29#5 →
       out.reg r = s.reg r) := by
   let middle := runCopy .word (n / 8) s

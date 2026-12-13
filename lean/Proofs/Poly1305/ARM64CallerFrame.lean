@@ -14,9 +14,9 @@ theorem caller_frames_decoded :
     (macInstructions.take 8).mapM Crypto.Keccak256.ARM64.decodeChunk = some (callerEnter 96) ∧
     (macInstructions.drop 49).mapM Crypto.Keccak256.ARM64.decodeChunk = some (callerLeave 96) ∧
     (encryptInstructions.take 8).mapM Crypto.Keccak256.ARM64.decodeChunk = some (callerEnter 160) ∧
-    (encryptInstructions.drop 78).mapM Crypto.Keccak256.ARM64.decodeChunk = some (callerLeave 160) ∧
+    (encryptInstructions.drop 79).mapM Crypto.Keccak256.ARM64.decodeChunk = some (callerLeave 160) ∧
     (decryptInstructions.take 8).mapM Crypto.Keccak256.ARM64.decodeChunk = some (callerEnter 160) ∧
-    (decryptInstructions.drop 85).mapM Crypto.Keccak256.ARM64.decodeChunk = some (callerLeave 160) := by
+    (decryptInstructions.drop 86).mapM Crypto.Keccak256.ARM64.decodeChunk = some (callerLeave 160) := by
   decide +kernel
 
 def reserveLocals (s : Arm64.State) (n : BitVec 12) : Arm64.State :=

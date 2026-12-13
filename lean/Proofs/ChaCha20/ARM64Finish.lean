@@ -21,14 +21,15 @@ def feedCode : List Arm64.Instr :=
   [.ldr .W64 .X64 false .x16 (.Offset .sp 0)] ++
   loadAdd .x16 .x4 0 ++ loadAdd .x16 .x5 4 ++ loadAdd .x16 .x6 8 ++ loadAdd .x16 .x7 12 ++
   loadAdd .x16 .x8 16 ++ loadAdd .x16 .x9 20 ++ loadAdd .x16 .x10 24 ++ loadAdd .x16 .x11 28 ++
-  [.ldr .W64 .X64 false .x17 (.Offset .sp 8), add32 .x12 .x17,
+  [.ldr .W64 .X64 false .x16 (.Offset .sp 8)] ++ loadAdd .x16 .x12 0 ++
+  [
    .ldr .W64 .X64 false .x16 (.Offset .sp 16)] ++
   loadAdd .x16 .x13 0 ++ loadAdd .x16 .x14 4 ++ loadAdd .x16 .x15 8 ++
   [.ldr .W64 .X64 false .x16 (.Offset .sp 24)]
 
 def feedStart : Nat := 0x1dc
 
-def storeStart : Nat := 0x278
+def storeStart : Nat := 0x27c
 
 def storePair (i : Fin 8) : Arm64.Instr :=
   .stp .W32 (.gpr (BitVec.ofNat 5 (2 * i.val))) (.gpr (BitVec.ofNat 5 (2 * i.val + 1)))
@@ -37,7 +38,7 @@ def storePair (i : Fin 8) : Arm64.Instr :=
 def storesCode : List Arm64.Instr := (List.finRange 8).map storePair
 
 def returnCode : List Arm64.Instr :=
-  [.addSubImm .W64 .ADD .sp .sp 32#12 false, .ret .lr]
+  [.moveWide .W64 .MOVZ .x0 0 0, .addSubImm .W64 .ADD .sp .sp 32#12 false, .ret .lr]
 
 set_option maxRecDepth 32768 in
 set_option maxHeartbeats 9000000 in
@@ -46,7 +47,8 @@ theorem finish_decoded :
       some (feedCode ++ storesCode ++ returnCode) := by decide +kernel
 
 def savedKey (cpu : Arm64.State) : Address := cpu.mem.read64 cpu.sp
-def savedCounter (cpu : Arm64.State) : BitVec 32 := (cpu.mem.read64 (cpu.sp + 8#64)).truncate 32
+def savedCounterAddress (cpu : Arm64.State) : Address := cpu.mem.read64 (cpu.sp + 8#64)
+def savedCounter (cpu : Arm64.State) : BitVec 32 := cpu.mem.read32 (savedCounterAddress cpu)
 def savedNonce (cpu : Arm64.State) : Address := cpu.mem.read64 (cpu.sp + 16#64)
 def savedOutput (cpu : Arm64.State) : Address := cpu.mem.read64 (cpu.sp + 24#64)
 
@@ -56,13 +58,14 @@ theorem feed_effect (cpu : Arm64.State)
     (aligned : cpu.spAligned = true)
     (stackReads : ∀ i < 4, cpu.mem.canRead (cpu.sp + BitVec.ofNat 64 (8 * i)) 8 = true)
     (keyReads : ∀ i < 8, cpu.mem.canRead (wordAddress (savedKey cpu) i) 4 = true)
+    (counterRead : cpu.mem.canRead (savedCounterAddress cpu) 4 = true)
     (nonceReads : ∀ i < 3, cpu.mem.canRead (wordAddress (savedNonce cpu) i) 4 = true) :
     let out := runDecoded feedCode cpu
     readWords out =
       Vector.zipWith (· + ·) (readWords cpu)
         (readInitialWords cpu.mem (savedKey cpu) (savedNonce cpu) (savedCounter cpu)) ∧
     stable out = stable cpu ∧ nonvolatile out = nonvolatile cpu ∧
-    out.readReg64 .x16 = savedOutput cpu ∧ out.pc = cpu.pc + 156#64 := by
+    out.readReg64 .x16 = savedOutput cpu ∧ out.pc = cpu.pc + 160#64 := by
   have s0 := stackReads 0 (by decide)
   have s1 := stackReads 1 (by decide)
   have s2 := stackReads 2 (by decide)
@@ -78,7 +81,7 @@ theorem feed_effect (cpu : Arm64.State)
   have n0 := nonceReads 0 (by decide)
   have n1 := nonceReads 1 (by decide)
   have n2 := nonceReads 2 (by decide)
-  simp only [savedKey, savedNonce, wordAddress, Nat.reduceMul, BitVec.add_zero] at s0 s1 s2 s3 k0 k1 k2 k3 k4 k5 k6 k7 n0 n1 n2
+  simp only [savedKey, savedCounterAddress, savedNonce, wordAddress, Nat.reduceMul, BitVec.add_zero] at s0 s1 s2 s3 k0 k1 k2 k3 k4 k5 k6 k7 counterRead n0 n1 n2
   simp (config := { decide := true }) [feedCode, runDecoded, constantAdd, loadAdd, add32,
     Arm64.execInstWithSvc, Arm64.execLdr, Arm64.evalAddSub, addWithCarry32_add,
     Arm64.checkAddrSPAligned, Arm64.AddrMode.baseReg, Arm64.checkRegSPAligned, Arm64.evalAddrMode,
@@ -87,7 +90,7 @@ theorem feed_effect (cpu : Arm64.State)
     Arm64.Reg.x4, Arm64.Reg.x5, Arm64.Reg.x6, Arm64.Reg.x7, Arm64.Reg.x8, Arm64.Reg.x9,
     Arm64.Reg.x10, Arm64.Reg.x11, Arm64.Reg.x12, Arm64.Reg.x13, Arm64.Reg.x14, Arm64.Reg.x15,
     Arm64.Reg.x16, Arm64.Reg.x17, savedOutput, BitVec.truncate_eq_setWidth, BitVec.add_assoc,
-    aligned, s0, s1, s2, s3, k0, k1, k2, k3, k4, k5, k6, k7, n0, n1, n2]
+    aligned, s0, s1, s2, s3, k0, k1, k2, k3, k4, k5, k6, k7, counterRead, n0, n1, n2]
   all_goals
     first
     | rfl
@@ -98,7 +101,7 @@ theorem feed_effect (cpu : Arm64.State)
       rcases indices with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
         rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
         simp (config := { decide := true }) [readWords, readInitialWords, slotReg, savedKey,
-          savedNonce, savedCounter, Arm64.State.readReg32, Vector.getElem_zipWith,
+          savedNonce, savedCounter, savedCounterAddress, Arm64.State.readReg32, Vector.getElem_zipWith,
           BitVec.truncate_eq_setWidth, Arm64.Reg.x16] <;> rfl
 
 def outputWord (cpu : Arm64.State) (i : Nat) : BitVec 32 :=
@@ -164,7 +167,7 @@ theorem stores_effect (cpu : Arm64.State)
   exact stores_effect_prefix cpu 8 (by decide) _ rfl grant
 
 theorem return_effect (cpu : Arm64.State) :
-    runDecoded returnCode cpu = (cpu.writeReg64 .sp (cpu.sp + 32#64)).setPC (cpu.readReg64 .lr) := by
+    runDecoded returnCode cpu = ((cpu.writeReg64 .x0 0#64).writeReg64 .sp (cpu.sp + 32#64)).setPC (cpu.readReg64 .lr) := by
   simp [returnCode, runDecoded, Arm64.execInstWithSvc, Arm64.evalAddSub, Arm64.State.readReg,
     Arm64.State.writeReg, addWithCarry64_add, Arm64.Reg.lr]
   cases cpu

@@ -18,8 +18,8 @@ def aadCall : AeadMode → CallId
   | .openPacket => .openAad
 
 def aadOffset : AeadMode → Nat
-  | .seal => 0x94
-  | .openPacket => 0x84
+  | .seal => 0x98
+  | .openPacket => 0x88
 
 theorem aead_saved_keeps {i : Nat} (lo : 19 ≤ i) (hi : i ≤ 28) :
     savedRegister (i - 17) = .gpr (BitVec.ofNat 5 i) := by
@@ -75,18 +75,18 @@ structure CiphertextReady (base : Word) (mode : AeadMode) (call : AeadInvocation
   sealReference : mode = .seal → Crypto.Reference.chacha20Xor call.key 1 call.nonce call.text.bytes = .ok ciphertext
   openPacket : mode = .openPacket → ciphertext = call.text.bytes.extract 0 (mode.ciphertextSize call.text.bytes)
   saved : AeadSavedFrame call.cpu out.mem
-  frame : ∀ p, 448 ≤ (p - (aeadStack call.cpu).base).toNat →
+  frame : ∀ p, 464 ≤ (p - (aeadStack call.cpu).base).toNat →
     (mode = .seal → mode.ciphertextSize call.text.bytes ≤ (p - ciphertextAddr call.cpu call.text mode).toNat) →
     out.mem.cells p = call.cpu.mem.cells p
 
 private theorem state_outside_xor (s : Arm64.State) (i : Nat) (hi : i < 64) :
-    192 ≤ (aeadStatePtr s + BitVec.ofNat 64 i - (aeadStack s).base).toNat := by
+    208 ≤ (aeadStatePtr s + BitVec.ofNat 64 i - (aeadStack s).base).toNat := by
   rw [aead_state_address, BitVec.add_assoc, address_delta]
   simp only [BitVec.toNat_add, BitVec.toNat_ofNat, Nat.reducePow, Nat.reduceMod]
   omega
 
 private theorem open_bytes {base} {s : Arm64.State} (call : AeadInvocation base .openPacket)
-    (unchanged : ∀ p, 448 ≤ (p - (aeadStack call.cpu).base).toNat → s.mem.cells p = call.cpu.mem.cells p) :
+    (unchanged : ∀ p, 464 ≤ (p - (aeadStack call.cpu).base).toNat → s.mem.cells p = call.cpu.mem.cells p) :
     messageAt s.mem (ciphertextAddr call.cpu call.text .openPacket) (AeadMode.openPacket.ciphertextSize call.text.bytes) =
       call.text.bytes.extract 0 ((.openPacket : AeadMode).ciphertextSize call.text.bytes) := by
   exact input_slice_bytes call unchanged
@@ -104,15 +104,15 @@ theorem xor_state_kept {base s out} (call : AeadInvocation base .seal)
   let output := aeadOutputPayload call.cpu call.capacity call.text.bytes.size
   have stack : (aeadStack call.cpu).Contains p := by
     rw [addr, aead_state_address, BitVec.add_assoc, ← BitVec.ofNat_add]
-    exact caller_region_contains_offset _ call.stackExtent (256 + i) (by change 256 + i < 448; omega)
+    exact caller_region_contains_offset _ call.stackExtent (272 + i) (by change 272 + i < 464; omega)
   exact caller_outside_delta output (regionSlice_valid _ 24 _ call.outputExtent fits) p fun h =>
     call.stackOutput _ ⟨stack, regionSlice_inside _ 24 _ call.outputExtent fits p h⟩
 
 def ciphertextSetupEvents {base mode} (call : AeadInvocation base mode) : List InstructionObservation :=
   match mode with
-  | .seal => stepEvents (LinkedRoutine.seal.address base + 0x70#64) (aeadWorkspace call.cpu)
+  | .seal => stepEvents (LinkedRoutine.seal.address base + 0x74#64) (aeadWorkspace call.cpu)
       [[], [], [], [], traceReads (call.cpu.readReg64 .x2) [8#64], [], [], []]
-  | .openPacket => stepEvents (LinkedRoutine.openPacket.address base + 0x7c#64) (aeadWorkspace call.cpu)
+  | .openPacket => stepEvents (LinkedRoutine.openPacket.address base + 0x80#64) (aeadWorkspace call.cpu)
       [traceReads (call.cpu.readReg64 .x2) [8#64], []]
 
 def CiphertextSetupTrace {base mode} (call : AeadInvocation base mode) (events : List InstructionObservation) : Prop :=
@@ -126,7 +126,7 @@ theorem aead_seal_cipher {base s first block} (call : AeadInvocation base .seal)
     (prior : AeadReplay base call.cpu first s) (ready : AeadKeyState base .seal call block s)
     (accepts : gatesRead .seal call.text.bytes.size call.capacity = none) :
     ∃ out events ciphertext, AeadReplay base call.cpu (first ++ events) out ∧
-      events.length ≤ 32 + 1512 * ((call.text.bytes.size + 63) / 64) ∧ CiphertextReady base .seal call block ciphertext out ∧ CiphertextSetupTrace call events := by
+      events.length ≤ 32 + 1515 * ((call.text.bytes.size + 63) / 64) ∧ CiphertextReady base .seal call block ciphertext out ∧ CiphertextSetupTrace call events := by
   have textPointer : s.readReg64 .x21 = call.cpu.readReg64 .x2 := ready.regs ⟨2, by decide⟩
   have p19 : s.readReg64 .x19 = (aeadKey call.cpu).base := ready.regs ⟨0, by decide⟩
   have p20 : s.readReg64 .x20 = (aeadNonce call.cpu).base := ready.regs ⟨1, by decide⟩
@@ -143,14 +143,14 @@ theorem aead_seal_cipher {base s first block} (call : AeadInvocation base .seal)
     · rw [target, p23]
       rfl
     · exact (congrArg BitVec.toNat count).trans ready.count
-  have pc : s.pc = LinkedRoutine.seal.address base + 0x70#64 := ready.pc
+  have pc : s.pc = LinkedRoutine.seal.address base + 0x74#64 := ready.pc
   have root : LinkedRoutine.seal ∈ aeadRoutines .seal := by simp [aeadRoutines, aeadRoutine]
   obtain ⟨prepEvents, prep, body⟩ := prior.fragment (r := .seal) aead_fragments_checked.2.2.2.2.1 pc (call.code .seal root) args.live
   have setup : work.pc = CallId.sealCipher.site.caller.address base + BitVec.ofNat 64 CallId.sealCipher.site.offset := by
     rw [next, pc, BitVec.add_assoc]
     rfl
   have before := prep.callReady call .sealCipher setup args.live root (by simp [CallId.site, aeadRoutines])
-  have remains (p : Word) (h : 448 ≤ (p - (aeadStack call.cpu).base).toNat) :
+  have remains (p : Word) (h : 464 ≤ (p - (aeadStack call.cpu).base).toNat) :
       work.mem.cells p = call.cpu.mem.cells p := by rw [memory]; exact ready.frame p h
   obtain ⟨out, cipherEvents, run, returned, actual, cost, trace⟩ :=
     aead_xor call prep .sealCipher before rfl accepts args remains
@@ -190,12 +190,12 @@ theorem aead_seal_cipher {base s first block} (call : AeadInvocation base .seal)
   · rw [List.length_append, body.event_count]
     have exactPrep : sealCipherArgs.length = 8 := by decide
     rw [exactPrep]
-    change cipherEvents.length ≤ 24 + 1512 * ((call.text.bytes.size + 63) / 64) at cost
+    change cipherEvents.length ≤ 24 + 1515 * ((call.text.bytes.size + 63) / 64) at cost
     omega
   · simp only [ciphertext, messageAt_size]
   · intro i hi
-    let p := (aeadStack call.cpu).base + BitVec.ofNat 64 (352 + i)
-    have belongs := caller_region_contains_offset (aeadStack call.cpu) call.stackExtent (352 + i) (by change 352 + i < 448; omega)
+    let p := (aeadStack call.cpu).base + BitVec.ofNat 64 (368 + i)
+    have belongs := caller_region_contains_offset (aeadStack call.cpu) call.stackExtent (368 + i) (by change 368 + i < 464; omega)
     have limit := (aead_accepted accepts).2
     have fits : 24 + call.text.bytes.size ≤ call.capacity := by
       change 40 + call.text.bytes.size ≤ call.capacity at limit
@@ -204,7 +204,7 @@ theorem aead_seal_cipher {base s first block} (call : AeadInvocation base .seal)
     have away : call.text.bytes.size ≤ (p - (aeadOutputPayload call.cpu 0 0).base).toNat :=
       caller_outside_delta target (regionSlice_valid _ 24 _ call.outputExtent fits) p (fun h =>
         call.stackOutput _ ⟨belongs, regionSlice_inside _ 24 _ call.outputExtent fits _ h⟩)
-    have d : 192 ≤ (p - (aeadStack call.cpu).base).toNat := by dsimp only [p]; rw [saved_dist _ _ hi]; omega
+    have d : 208 ≤ (p - (aeadStack call.cpu).base).toNat := by dsimp only [p]; rw [saved_dist _ _ hi]; omega
     change out.mem.cells p = _
     rw [actual.frame p d away, memory]
     exact ready.saved i hi
@@ -226,12 +226,12 @@ theorem aead_open_ciphertext {base s first block} (call : AeadInvocation base .o
     exact prior.keeps_read _ _ (call.text_canRead 8 8 (by decide))
   obtain ⟨pointer, mem, stack, pc, live⟩ := open_ciphertext_effect s read
   let work := runDecoded openCiphertext s
-  have readyPC : s.pc = LinkedRoutine.openPacket.address base + 0x7c#64 := ready.pc
+  have readyPC : s.pc = LinkedRoutine.openPacket.address base + 0x80#64 := ready.pc
   obtain ⟨events, run, path⟩ := prior.fragment (r := .openPacket) aead_fragments_checked.2.2.2.2.2.1 readyPC
     (call.code .openPacket (by simp [aeadRoutines, aeadRoutine])) (live.trans ready.live)
   let n := (AeadMode.openPacket).ciphertextSize call.text.bytes
   let ciphertext := messageAt work.mem (ciphertextAddr call.cpu call.text .openPacket) n
-  have frame (p : Word) (h : 448 ≤ (p - (aeadStack call.cpu).base).toNat) :
+  have frame (p : Word) (h : 464 ≤ (p - (aeadStack call.cpu).base).toNat) :
       work.mem.cells p = call.cpu.mem.cells p := by rw [mem]; exact ready.frame p h
   refine ⟨work, events, ciphertext, run, path.event_count, ⟨?_, stack.trans ready.sp, live.trans ready.live,
     fun i => (setup_keeps _ s ⟨i.val, by have := i.isLt; omega⟩ (Or.inr rfl)).trans (ready.regs i),

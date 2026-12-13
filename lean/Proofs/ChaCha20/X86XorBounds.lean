@@ -14,7 +14,7 @@ private theorem iteration_path_length (s : Cpu) :
     (iterationPath s).length ≤ blockPath.length + 393 := by
   unfold iterationPath
   simp only [List.length_append, copy_path_length]
-  have sizes : blockArguments.length = 4 ∧ selectChunk.length = 3 := ⟨rfl, rfl⟩
+  have sizes : blockArguments.length = 5 ∧ selectChunk.length = 3 := ⟨rfl, rfl⟩
   simp only [sizes.1, sizes.2, List.length_singleton]
   split
   · rw [copy_path_length]

@@ -73,7 +73,7 @@ theorem fragments_checked :
     checkFragment feedStart (feedCode ++ restoreCode) = true := by decide +kernel
 
 set_option maxRecDepth 32768 in
-theorem block_path_count : blockPath.length = 1719 := by decide +kernel
+theorem block_path_count : blockPath.length = 1721 := by decide +kernel
 
 private theorem execute_append (a b : List Op) (s : CPU) :
     execute (a ++ b) s = execute b (execute a s) := by

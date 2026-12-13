@@ -105,18 +105,17 @@ theorem return_events (s : Cpu) (live : s.ms = none) :
 
 theorem call_events (s : Cpu) (live : s.ms = none) :
     observations (blockArguments ++ [localBlockCall]) s =
-      blankEvents blockArguments s.rip ++ [(s.rip + 12#64, localBlockCall, [⟨true, callStack s, 8⟩])] := by
-  let pre := execute blockArguments s
-  have args : pre = {s with regs := callRegisters s, rip := s.rip + 12#64} := by
-    unfold pre
-    change step (move .rcx .rsp) (step (move .rdx .rbp) (step (move .rsi .r12 .d)
-      (step (move .rdi .rbx) s))) = _
-    simp (disch := exact live) only [move_q, move_d]
-    simp (config := { decide := true }) [callRegisters, streamKey, streamNonce, streamCounter, BitVec.add_assoc]
-  rw [observations_append, observations_blank _ s (by decide +kernel) (by change pre.ms = none; rw [args]; exact live)]
-  change _ ++ observations [localBlockCall] pre = _
-  rw [args]
-  simp (config := {decide := true}) [observations, accessed, localBlockCall, accessForms, callStack,
-    Crypto.X86_64.AccessForm.eval, Ea.addr, Ea.offset, callRegisters, BitVec.sub_eq_add_neg]
+      blankEvents [move .rdi .rbx] s.rip ++
+      [(s.rip + 3#64, saveCounter, [⟨true, counterStack s, 4⟩])] ++
+      blankEvents [forwardCounter, move .rdx .rbp, move .rcx .rsp] (s.rip + 8#64) ++
+      [(s.rip + 19#64, localBlockCall, [⟨true, callStack s, 8⟩])] := by
+  simp only [blockArguments, List.cons_append, List.nil_append, observations]
+  rw [move_q _ .rdi .rbx live, save_counter _ (by exact live),
+    forward_counter _ (by exact live), move_q _ .rdx .rbp (by exact live),
+    move_q _ .rcx .rsp (by exact live)]
+  simp (config := {decide := true}) [move, accessed, saveCounter, forwardCounter, localBlockCall,
+    accessForms, Crypto.X86_64.accessForms, Crypto.X86_64.AccessForm.eval, Ea.addr, Ea.offset, counterSlot, counterStack,
+    callStack, Crypto.X86_64.form, BitVec.add_assoc, BitVec.add_comm, BitVec.sub_eq_add_neg, blankEvents, atByte]
+  bv_kernel
 
 end Crypto.ChaCha20.X86_64

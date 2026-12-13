@@ -13,11 +13,11 @@ def aeadKeyWords (call : Arm64.State) (block : Arm64.Memory) : KeyWords :=
 def aeadAbsorbFloor (s : Arm64.State) : Word := aeadWorkspace s - 16#64
 
 theorem aead_absorb_floor (s : Arm64.State) :
-    aeadAbsorbFloor s = (aeadStack s).base + 176#64 := by
+    aeadAbsorbFloor s = (aeadStack s).base + 192#64 := by
   rw [aeadAbsorbFloor, aead_workspace, BitVec.sub_eq_add_neg, BitVec.add_assoc]
   rfl
 
-theorem aead_state_address (s : Arm64.State) : aeadStatePtr s = (aeadStack s).base + 256#64 := by
+theorem aead_state_address (s : Arm64.State) : aeadStatePtr s = (aeadStack s).base + 272#64 := by
   rw [aeadStatePtr, aead_workspace, BitVec.add_assoc]
   rfl
 
@@ -48,16 +48,16 @@ theorem aead_control_canWrite {base mode s events} (call : AeadInvocation base m
     (run : AeadReplay base call.cpu events s) (sp : s.sp = aeadWorkspace call.cpu) :
     s.mem.canWrite s.sp 8 = true ∧ s.mem.canWrite (s.sp + 8#64) 8 = true := by
   rw [sp, aead_workspace, BitVec.add_assoc]
-  exact ⟨(run.keeps_write _ _).trans (call.stack_canWrite 192 8 (by decide)),
-    (run.keeps_write _ _).trans (call.stack_canWrite 200 8 (by decide))⟩
+  exact ⟨(run.keeps_write _ _).trans (call.stack_canWrite 208 8 (by decide)),
+    (run.keeps_write _ _).trans (call.stack_canWrite 216 8 (by decide))⟩
 
 theorem aead_control_outside (m : Arm64.Memory) (sp count p : Word) (away : 16 ≤ (p - sp).toNat) :
     (aeadControlMemory m sp count).cells p = m.cells p :=
   writeWords_outside _ _ _ 2 _ away
 
 theorem aead_control_away (s : Arm64.State) (p : Word)
-    (outside : 208 ≤ (p - (aeadStack s).base).toNat) : 16 ≤ (p - aeadWorkspace s).toNat := by
-  rw [aead_workspace, copy_offset_distance _ _ 192 (by omega)]
+    (outside : 224 ≤ (p - (aeadStack s).base).toNat) : 16 ≤ (p - aeadWorkspace s).toNat := by
+  rw [aead_workspace, copy_offset_distance _ _ 208 (by omega)]
   omega
 
 theorem AeadAccumulator.keep_control {origin key acc s t count}
@@ -149,14 +149,14 @@ theorem aead_absorb_call {base mode s first key acc n source} (call : AeadInvoca
     refine ⟨⟨?_, ?_, ?_, ?_, sp⟩, pad, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
     · intro i hi
       rw [mem, p0, aead_state_address, BitVec.add_assoc, ← BitVec.ofNat_add]
-      exact prior.keeps_read _ _ (call.stack_canRead (256 + 8 * i) 8 (by omega))
+      exact prior.keeps_read _ _ (call.stack_canRead (272 + 8 * i) 8 (by omega))
     · intro i hi
       rw [mem, p0, aead_state_address, BitVec.add_assoc, ← BitVec.ofNat_add, prior.keeps_write]
-      exact call.stack_canWrite (256 + 8 * i) 8 (by omega)
+      exact call.stack_canWrite (272 + 8 * i) 8 (by omega)
     · rw [mem, ctrl, aead_workspace]
-      exact prior.keeps_read _ _ (call.stack_canRead 192 8 (by decide))
+      exact prior.keeps_read _ _ (call.stack_canRead 208 8 (by decide))
     · rw [mem, ctrl, aead_workspace, BitVec.add_assoc]
-      exact prior.keeps_read _ _ (call.stack_canRead 200 8 (by decide))
+      exact prior.keeps_read _ _ (call.stack_canRead 216 8 (by decide))
     · rw [mem, p0, state.exactValue]; exact state.reduced
     · rw [item 3 (by decide) (by decide)]; exact clampLow_lt _
     · rw [item 4 (by decide) (by decide)]; exact clampHigh_lt _
@@ -164,10 +164,10 @@ theorem aead_absorb_call {base mode s first key acc n source} (call : AeadInvoca
     · rw [item 5 (by decide) (by decide), item 4 (by decide) (by decide)]; exact clampHigh_scaled _
     · intro i w hi
       rw [mem, scratch, aead_absorb_floor, BitVec.add_assoc, ← BitVec.ofNat_add]
-      exact prior.keeps_read _ _ (call.stack_canRead (176 + i) w (by omega))
+      exact prior.keeps_read _ _ (call.stack_canRead (192 + i) w (by omega))
     · intro i w hi
       rw [mem, scratch, aead_absorb_floor, BitVec.add_assoc, ← BitVec.ofNat_add, prior.keeps_write]
-      exact call.stack_canWrite (176 + i) w (by omega)
+      exact call.stack_canWrite (192 + i) w (by omega)
     · intro i w hi
       rw [mem, p1, p2] at *
       exact sourceRead i w hi

@@ -81,7 +81,7 @@ theorem xor_layout :
       let flow ← match i.op with
         | .call (.rel d) => some (.call (target d))
         | _ => blockFlow (xorOffset + offset) i
-      return (i.len, flow)) [(0x31, blockOffset)] 0x8b = true :=
+      return (i.len, flow)) [(0x38, blockOffset)] 0x92 = true :=
   by decide +kernel
 
 end Crypto.ChaCha20.X86_64

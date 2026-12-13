@@ -46,9 +46,10 @@ theorem iteration_public_trace {s t : Cpu} (same : StreamCursor s t) (a : Iterat
   have argB := call_effect t b.block.live b.block.target
   have addresses : SameBlockAddresses (enterBlock s) (enterBlock t) := by
     rw [argA, argB]
-    refine ⟨?_, ?_, ?_, ?_, ?_⟩
+    refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
     · simp only [blockEntry, callTarget, same.pc]
     · simp (config := {decide := true}) [blockEntry, callRegisters, keyAddress, same.key]
+    · simp (config := {decide := true}) [blockEntry, callRegisters, counterAddress, counterStack, same.stack]
     · simp (config := {decide := true}) [blockEntry, callRegisters, nonceAddress, same.nonce]
     · simp (config := {decide := true}) [blockEntry, callRegisters, outputAddress, same.stack]
     · simp [blockEntry, callStack, same.stack]
@@ -78,7 +79,7 @@ theorem iteration_public_trace {s t : Cpu} (same : StreamCursor s t) (a : Iterat
     · rw [prepA.count, prepB.count]
       exact BitVec.eq_of_toNat_eq same.count
     · rw [prepA.index, prepB.index]
-  rw [call_events s (live_ms a.block.live), call_events t (live_ms b.block.live), same.pc, callStack, callStack,
+  rw [call_events s (live_ms a.block.live), call_events t (live_ms b.block.live), same.pc, callStack, callStack, counterStack, counterStack,
     same.stack, callee, observations_blank selectChunk _ (by decide +kernel) (live_ms selA.live),
     observations_blank selectChunk _ (by decide +kernel) (live_ms selB.live), after,
     observations_blank [startIndex] _ (by decide +kernel) (by rw [index_exec]; exact live_ms prepA.live),

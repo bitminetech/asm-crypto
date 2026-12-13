@@ -5,6 +5,7 @@ import Proofs.HMACSHA256.RISCV64Frame
 namespace Crypto.ChaCha20.RISCV64
 
 open Crypto.RISCV64 (Addr Reg CPU)
+open Crypto.ARM64.Imported (read32_of_cells)
 open Crypto.HMACSHA256.ARM64 (writeWords_outside writeWords_word read64_eq_of_cells)
 open Crypto.HMACSHA256.RISCV64 (aligned_link)
 
@@ -15,13 +16,14 @@ def runBlock (cpu : CPU) : CPU :=
 
 def key (s : CPU) := s.reg keyReg
 def nonce (s : CPU) := s.reg nonceReg
-def counter (s : CPU) : BitVec 32 := (s.reg counterReg).setWidth 32
+def counter (s : CPU) : BitVec 32 := s.mem.read32 (s.reg counterReg)
 def destination (s : CPU) := s.reg outputReg
 
 structure BlockEntry (cpu : CPU) : Prop where
   returnAligned : (cpu.reg 1#5).toNat % 2 = 0
   readsAwayFromOutput : initialReadsOutside cpu
   keyOutsideFrame : ∀ i < 32, 96 ≤ (key cpu + BitVec.ofNat 64 i - frameBase cpu).toNat
+  counterOutsideFrame : ∀ i < 4, 96 ≤ (cpu.reg counterReg + BitVec.ofNat 64 i - frameBase cpu).toNat
   nonceOutsideFrame : ∀ i < 12, 96 ≤ (nonce cpu + BitVec.ofNat 64 i - frameBase cpu).toNat
   frameOutsideOutput : ∀ i < 96, 64 ≤ (frameBase cpu + BitVec.ofNat 64 i - destination cpu).toNat
 
@@ -29,6 +31,7 @@ structure BlockResult (cpu out : CPU) : Prop where
   output : readBytes out.mem (destination cpu) 64 =
     Crypto.Reference.chacha20Block (readBytes cpu.mem (key cpu) 32) (UInt32.ofBitVec (counter cpu))
       (readBytes cpu.mem (nonce cpu) 12)
+  status : out.reg keyReg = 0#64
   returns : out.pc = cpu.reg 1#5
   stack : out.reg 2#5 = cpu.reg 2#5
   saved : ∀ i < 12, out.reg (stackWord i) = cpu.reg (stackWord i)
@@ -90,7 +93,7 @@ theorem block_serial (cpu : CPU) (entry : BlockEntry cpu) :
   have output := (keepMix outputReg (by simp)).trans (saveReg outputReg (by decide))
   have separate : initialReadsOutside mixed := by
     unfold initialReadsOutside
-    rw [aKey, aNonce, output]
+    rw [aKey, aNonce, aCounter, output]
     exact entry.readsAwayFromOutput
   have feed := feed_effect mixed separate
   change fed.mem = _ ∧ fed.pc = _ ∧ _ at feed
@@ -112,16 +115,20 @@ theorem block_serial (cpu : CPU) (entry : BlockEntry cpu) :
     apply byte_view
     intro i hi
     exact writeWords_outside _ _ _ _ _ (entry.nonceOutsideFrame i hi)
+  have counterRead : (savedMemory cpu).read32 (cpu.reg counterReg) = cpu.mem.read32 (cpu.reg counterReg) := by
+    apply read32_of_cells
+    intro i
+    exact writeWords_outside _ _ _ _ _ (entry.counterOutsideFrame i.val i.isLt)
   change BlockResult cpu out
-  refine ⟨?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨?_, restore.2.2.2.2, ?_, ?_, ?_, ?_⟩
   · simp only [key, nonce, counter, destination] at keyRead nonceRead ⊢
     rw [restore.1, ← output, serialized, loop.1, init.1, mixMem, aKey, aNonce, aCounter,
       sm, saveReg keyReg (by decide), saveReg nonceReg (by decide), saveReg counterReg (by decide),
-      read_initial, keyRead, nonceRead, ← block_from_rounds]
+      counterRead, read_initial, keyRead, nonceRead, ← block_from_rounds]
   · rw [restore.2.1, lrFed, aligned_link _ entry.returnAligned]
   · rw [restore.2.2.1, spFed, frameBase, BitVec.sub_add_cancel]
   · intro i hi
-    rw [restore.2.2.2 i hi, spFed]
+    rw [restore.2.2.2.1 i hi, spFed]
     trans (savedMemory cpu).read64 (frameBase cpu + BitVec.ofNat 64 (8 * i))
     · apply read64_eq_of_cells
       intro j

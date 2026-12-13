@@ -55,16 +55,17 @@ private theorem reload_prefix (cpu : CPU) (n : Nat) (bounded : n ≤ 12) :
         exact report.2.2.2 i (by omega)
 
 private def retireFrame (mid : CPU) : CPU :=
-  let released := mid.put 2#5 (mid.reg 2#5 + 96#64)
+  let status := mid.put keyReg 0#64
+  let released := status.put 2#5 (mid.reg 2#5 + 96#64)
   {released with pc := mid.reg 1#5 &&& ~~~(1 : Addr)}
 
 private theorem retire_effect (s : CPU) :
     execute (restoreCode.drop 12) s = retireFrame s := by
   have op :
       restoreCode.drop 12 =
-        [.core (.scalar ⟨.addi 2#5 2#5 96#64, 2⟩), .core (.scalar ⟨.ret, 2⟩)] := by decide +kernel
+        [.core (.scalar ⟨.addi keyReg 0#5 0#64, 2⟩), .core (.scalar ⟨.addi 2#5 2#5 96#64, 2⟩), .core (.scalar ⟨.ret, 2⟩)] := by decide +kernel
   rw [op]
-  simp [execute, retireFrame, Op.step, HMACSHA256.RISCV64.Op.step, Crypto.RISCV64.Instruction.step]
+  simp [execute, retireFrame, Op.step, HMACSHA256.RISCV64.Op.step, Crypto.RISCV64.Instruction.step, keyReg, Crypto.RISCV64.reg_zero]
   rfl
 
 private theorem retire_frame (cpu mid : CPU)
@@ -74,21 +75,29 @@ private theorem retire_frame (cpu mid : CPU)
     let out := retireFrame mid
     out.mem = cpu.mem ∧ out.pc = cpu.reg 1#5 &&& ~~~(1 : Addr) ∧
     out.reg 2#5 = cpu.reg 2#5 + 96#64 ∧
-    (∀ i < 12, out.reg (stackWord i) = cpu.mem.read64 (cpu.reg 2#5 + BitVec.ofNat 64 (8 * i))) := by
-  refine ⟨mem, by simp [retireFrame, link], ?_, ?_⟩
-  · change (mid.put 2#5 _).reg 2#5 = _
+    (∀ i < 12, out.reg (stackWord i) = cpu.mem.read64 (cpu.reg 2#5 + BitVec.ofNat 64 (8 * i))) ∧
+    out.reg keyReg = 0#64 := by
+  refine ⟨mem, by simp [retireFrame, link], ?_, ?_, ?_⟩
+  · change ((mid.put keyReg 0#64).put 2#5 _).reg 2#5 = _
     simp [frame]
   · intro i hi
-    change (mid.put 2#5 _).reg (stackWord i) = _
+    change ((mid.put keyReg 0#64).put 2#5 _).reg (stackWord i) = _
     have p := slot_registers ⟨i, hi⟩
     simp only [reg_put, if_neg p.1, if_neg p.2.2.1]
+    have diff : stackWord i ≠ keyReg := by
+      have check : ∀ j : Fin 12, stackWord j.val ≠ keyReg := by decide +kernel
+      exact check ⟨i, hi⟩
+    rw [if_neg diff]
     exact saved i hi
+  · change ((mid.put keyReg 0#64).put 2#5 _).reg keyReg = _
+    simp (config := { decide := true }) [keyReg]
 
 theorem restore_effect (cpu : CPU) :
     let out := execute restoreCode cpu
     out.mem = cpu.mem ∧ out.pc = cpu.reg 1#5 &&& ~~~(1 : Addr) ∧
     out.reg 2#5 = cpu.reg 2#5 + 96#64 ∧
-    (∀ i < 12, out.reg (stackWord i) = cpu.mem.read64 (cpu.reg 2#5 + BitVec.ofNat 64 (8 * i))) := by
+    (∀ i < 12, out.reg (stackWord i) = cpu.mem.read64 (cpu.reg 2#5 + BitVec.ofNat 64 (8 * i))) ∧
+    out.reg keyReg = 0#64 := by
   let mid := execute ((List.range 12).map restoreSlot) cpu
   have shape : execute restoreCode cpu = execute (restoreCode.drop 12) mid := by
     simp only [restoreCode, execute, List.foldl_append]

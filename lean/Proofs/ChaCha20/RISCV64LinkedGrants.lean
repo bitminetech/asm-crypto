@@ -51,7 +51,7 @@ private theorem step_fetch_permitted {base : Addr} {off : Nat} {cpu : CPU} {op :
       rw [pos, atByte_add, Nat.add_sub_of_le after]
     have start : (atByte base xorOffset).toNat % 2 = 0 := by
       rw [atByte, BitVec.toNat_add, BitVec.toNat_ofNat]
-      have off : xorOffset = 960 := rfl
+      have off : xorOffset = 976 := rfl
       rw [off]
       omega
     simp only [Access.permitted, Bool.and_eq_true, beq_iff_eq]

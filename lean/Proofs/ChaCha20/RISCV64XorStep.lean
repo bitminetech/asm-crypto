@@ -18,11 +18,15 @@ def xorEnter : List Op := (Crypto.HMACSHA256.RISCV64.enterCode .entry).map .core
 
 def xorReturn : List Op := (Crypto.HMACSHA256.RISCV64.returnCode .entry).map .core
 
-def inputGuard : Op := xorScalar (.branch .eq 22#5 0#5 98#64)
+def inputGuard : Op := xorScalar (.branch .eq 22#5 0#5 100#64)
 
-def localBlockCall : Op := .core (.jal 1#5 (-1012#64))
+def localBlockCall : Op := .core (.jal 1#5 (-1030#64))
 
-def blockArguments : List Op := [xorMove 10#5 9#5, xorMove 11#5 19#5, xorMove 12#5 18#5, xorMove 13#5 2#5]
+def counterSlot : Addr := 168#64
+
+def blockArguments : List Op :=
+  [xorMove 10#5 9#5, xorScalar (.store .word 19#5 2#5 counterSlot) 2,
+   xorScalar (.addi 11#5 2#5 counterSlot) 2, xorMove 12#5 18#5, xorMove 13#5 2#5]
 
 def chooseChunk : List Op := [
   .addImmediateWord 19#5 19#5 1#32 2, xorScalar (.addi 5#5 0#5 64#64),
@@ -31,7 +35,7 @@ def chooseChunk : List Op := [
 
 def guardCopyWord : List Op := [xorScalar (.addi 5#5 0#5 8#64) 2, xorScalar (.branch .ltu 6#5 5#5 30#64)]
 
-def guardCopyByte : Op := xorScalar (.branch .eq 6#5 0#5 (-68#64))
+def guardCopyByte : Op := xorScalar (.branch .eq 6#5 0#5 (-70#64))
 
 inductive CopyWidth where
   | word
@@ -61,10 +65,10 @@ set_option maxRecDepth 16384 in
 set_option maxHeartbeats 18000000 in
 theorem xor_fragments :
     bytesAt 0 0x28 xorEnter ∧ bytesAt 0x28 0x2c [inputGuard] ∧
-    bytesAt 0x2c 0x38 (blockArguments ++ [localBlockCall]) ∧
-    bytesAt 0x38 0x4c chooseChunk ∧ bytesAt 0x4c 0x52 guardCopyWord ∧
-    bytesAt 0x52 0x6c (CopyWidth.word.copy) ∧ bytesAt 0x6c 0x70 [guardCopyByte] ∧
-    bytesAt 0x70 0x8a (CopyWidth.byte.copy) ∧ bytesAt 0x8a 0xa8 xorReturn := by
+    bytesAt 0x2c 0x3a (blockArguments ++ [localBlockCall]) ∧
+    bytesAt 0x3a 0x4e chooseChunk ∧ bytesAt 0x4e 0x54 guardCopyWord ∧
+    bytesAt 0x54 0x6e (CopyWidth.word.copy) ∧ bytesAt 0x6e 0x72 [guardCopyByte] ∧
+    bytesAt 0x72 0x8c (CopyWidth.byte.copy) ∧ bytesAt 0x8c 0xaa xorReturn := by
   unfold bytesAt
   decide +kernel
 

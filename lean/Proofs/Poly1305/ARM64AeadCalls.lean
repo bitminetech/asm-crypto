@@ -11,6 +11,8 @@ open Crypto.ChaCha20.ARM64 (BlockEntry BlockResult blockPath block_replay block_
   runBlock XorEntry XorResult xorPath xor_replay xor_serial xor_path_allowed xor_reference xor_exterior
   runXor inputDisjoint memoryBuffer block_replay_abi xor_replay_abi)
 
+set_option maxRecDepth 8192 in
+set_option maxHeartbeats 8000000 in
 theorem block_call {base : Word} (id : CallId) (s : Arm64.State) (site : CallReady base id s)
     (kind : id.site.callee = .chaCha20) (entry : BlockEntry (id.enter s)) :
     let called := id.enter s
@@ -48,11 +50,11 @@ structure CipherEffect (s out : Arm64.State) : Prop where
       (UInt32.ofBitVec (s.readReg32 .x2)) (readBytes s.mem (s.readReg64 .x1) 12)
       (memoryBuffer s.mem (s.readReg64 .x3) (s.readReg64 .x5).toNat) =
     .ok (memoryBuffer out.mem (s.readReg64 .x4) (s.readReg64 .x5).toNat)
-  frame : ∀ p, 192 ≤ (p - (s.sp - 192#64)).toNat →
+  frame : ∀ p, 208 ≤ (p - (s.sp - 208#64)).toNat →
     (s.readReg64 .x5).toNat ≤ (p - s.readReg64 .x4).toNat → out.mem.cells p = s.mem.cells p
 
 set_option maxRecDepth 8192 in
-set_option maxHeartbeats 4700000 in
+set_option maxHeartbeats 9000000 in
 theorem cipher_call {base : Word} (id : CallId) (s : Arm64.State) (site : CallReady base id s)
     (kind : id.site.callee = .chaCha20Xor)
     (loaded : (LinkedRoutine.chaCha20.program base).CodeLoaded s.mem)

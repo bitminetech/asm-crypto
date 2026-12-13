@@ -11,12 +11,12 @@ structure StreamEntry (s : Arm64.State) : Prop where
   scratch : ∀ i n, i + n ≤ 64 → s.mem.canRead (atByte s.sp i) n = true
   inputOutput : ∀ i < remainingBytes s, ∀ j < remainingBytes s,
     atByte (sourceBase s) i ≠ atByte (targetBase s) j
-  workspaceOutput : ∀ i < 64, ∀ j < remainingBytes s, atByte s.sp i ≠ atByte (targetBase s) j
+  workspaceOutput : ∀ i < 68, ∀ j < remainingBytes s, atByte s.sp i ≠ atByte (targetBase s) j
   frameOutput : ∀ i < 32, ∀ j < remainingBytes s, atByte (frameBase s) i ≠ atByte (targetBase s) j
   sourceWorkspace : ∀ i < remainingBytes s,
-    32 ≤ (atByte (sourceBase s) i - frameBase s).toNat ∧ 64 ≤ (atByte (sourceBase s) i - s.sp).toNat
-  keyWorkspace : ∀ i < 32, 64 ≤ (atByte (streamKey s) i - s.sp).toNat
-  nonceWorkspace : ∀ i < 12, 64 ≤ (atByte (streamNonce s) i - s.sp).toNat
+    32 ≤ (atByte (sourceBase s) i - frameBase s).toNat ∧ 68 ≤ (atByte (sourceBase s) i - s.sp).toNat
+  keyWorkspace : ∀ i < 32, 68 ≤ (atByte (streamKey s) i - s.sp).toNat
+  nonceWorkspace : ∀ i < 12, 68 ≤ (atByte (streamNonce s) i - s.sp).toNat
   keyOutput : ∀ i < 32, ∀ j < remainingBytes s, atByte (streamKey s) i ≠ atByte (targetBase s) j
   nonceOutput : ∀ i < 12, ∀ j < remainingBytes s, atByte (streamNonce s) i ≠ atByte (targetBase s) j
 
@@ -27,14 +27,15 @@ theorem StreamEntry.iteration {s : Arm64.State} (entry : StreamEntry s) (h : 0 <
   · exact fun i n fit => entry.source i n (fit.trans shorter)
   · exact fun i n fit => entry.target i n (fit.trans shorter)
   · exact fun i hi j hj => entry.inputOutput i (hi.trans_le shorter) j (hj.trans_le shorter)
-  · exact fun i hi j hj => entry.workspaceOutput i (hi.trans_le (Nat.min_le_left _ _)) j (hj.trans_le shorter)
+  · exact fun i hi j hj => entry.workspaceOutput i ((hi.trans_le (Nat.min_le_left _ _)).trans (by decide : 64 < 68)) j (hj.trans_le shorter)
   · exact fun i hi => entry.sourceWorkspace i (hi.trans_le shorter)
 
 theorem guard_pc (s : Arm64.State) (pc : Address) (entry : StreamEntry s) :
     StreamEntry (s.setPC pc) := by
   have block := entry.block
   exact ⟨⟨block.live, block.aligned, block.stackRead, block.stackWrite, block.keyRead, block.nonceRead,
-    block.keySeparate, block.nonceSeparate, block.streamWrite⟩,
+    block.keySeparate, block.nonceSeparate, block.counterRead, block.counterWrite,
+    block.keyScratch, block.nonceScratch, block.streamWrite⟩,
     entry.source, entry.target, entry.scratch, entry.inputOutput, entry.workspaceOutput, entry.frameOutput,
     entry.sourceWorkspace, entry.keyWorkspace, entry.nonceWorkspace, entry.keyOutput, entry.nonceOutput⟩
 
@@ -115,7 +116,7 @@ theorem next_chunk (s : Arm64.State) (full : 64 ≤ remainingBytes s) (entry : S
   · exact next.2.2.2.2.2.2.1.trans (key_after effect)
   · exact next.2.2.2.2.2.2.2.1.trans (nonce_after effect)
   · exact next.2.2.2.2.2.2.2.2.trans ((xorNV_counter effect.saves).trans (increment_counter s))
-  · change work.pc - 68#64 = _
+  · change work.pc - 72#64 = _
     rw [effect.pc, if_pos full]
     simp [BitVec.sub_eq_add_neg, BitVec.add_assoc]
 
@@ -131,7 +132,7 @@ theorem StreamEntry.advance {s next : Arm64.State}
   have writable (a : Address) (n : Nat) : next.mem.canWrite a n = s.mem.canWrite a n := by
     rw [h.mem, effect.writable]
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-  · refine ⟨h.live.trans block.live, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  · refine ⟨h.live.trans block.live, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
     · simpa only [Arm64.State.spAligned, h.stack] using block.aligned
     · intro i hi
       rw [frame]
@@ -147,6 +148,12 @@ theorem StreamEntry.advance {s next : Arm64.State}
       exact readable _ _ (block.nonceRead i hi)
     · simpa only [h.key, frame] using block.keySeparate
     · simpa only [h.nonce, frame] using block.nonceSeparate
+    · rw [h.stack]
+      exact readable _ _ block.counterRead
+    · rw [h.stack, writable]
+      exact block.counterWrite
+    · simpa only [h.key, h.stack] using block.keyScratch
+    · simpa only [h.nonce, h.stack] using block.nonceScratch
     · simpa only [h.stack, writable] using block.streamWrite
   · intro i n inside
     rw [h.source, atByte_add]
@@ -214,8 +221,8 @@ structure StreamResult (s out : Arm64.State) : Prop where
         (streamCounter s + UInt32.ofNat (i / 64)) (readBytes s.mem (streamNonce s) 12))[i % 64]'(by omega)).toBitVec
   stack : out.sp = s.sp
   status : out.status = s.status
-  pc : out.pc = s.pc + 116#64
-  exterior : ∀ a, 32 ≤ (a - frameBase s).toNat → 64 ≤ (a - s.sp).toNat →
+  pc : out.pc = s.pc + 120#64
+  exterior : ∀ a, 32 ≤ (a - frameBase s).toNat → 68 ≤ (a - s.sp).toNat →
     remainingBytes s ≤ (a - targetBase s).toNat → out.mem.cells a = s.mem.cells a
   readable : ∀ a n, s.mem.canRead a n = true → out.mem.canRead a n = true
 

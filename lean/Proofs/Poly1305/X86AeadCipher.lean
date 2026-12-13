@@ -14,7 +14,7 @@ open Crypto.ChaCha20 (atByte atByte_add)
 open Crypto.ChaCha20.X86_64 (XorEntry StreamEntry StreamCode XorReplayResources StreamAuthority RegionGrants
   LinkedImage linkedImageByte blockSize xorSize xorOffset stream_setup_pc stream_setup_registers
   execute streamSetup streamLength streamKey streamNonce streamCounter sourceBase targetBase literals guardState
-  constantAddress callTarget callStack immutable outsideScratch runXor readMem128_reference)
+  constantAddress callTarget callStack counterStack immutable outsideScratch runXor readMem128_reference)
 
 def cipherLabel : AeadMode → CallLabel
   | .seal => .sealCipher
@@ -116,15 +116,15 @@ private theorem stream_code {base mode} (call : AeadInvocation base mode) {p : W
   · rw [pc, chacha_addresses, BitVec.add_assoc, BitVec.sub_eq_add_neg, BitVec.add_assoc]
     exact blk 53 (by decide)
   · rw [pc, BitVec.add_assoc]
-    exact wrapper 54 (by decide)
+    exact wrapper 61 (by decide)
   · rw [pc, BitVec.add_assoc]
-    exact wrapper 102 (by decide)
+    exact wrapper 109 (by decide)
   · rw [pc, BitVec.add_assoc]
-    exact wrapper 65 (by decide)
+    exact wrapper 72 (by decide)
   · rw [pc, BitVec.add_assoc]
-    exact wrapper 104 (by decide)
+    exact wrapper 111 (by decide)
   · rw [pc, BitVec.add_assoc]
-    exact wrapper 125 (by decide)
+    exact wrapper 132 (by decide)
   · rw [pc]
     exact wrapper 32 (by decide)
 
@@ -207,7 +207,7 @@ theorem aead_cipher_call {base mode} (call : AeadInvocation base mode) {s first}
     exact (by decide : 48 ≤ 352 - 80).trans (call.stack_distance p 80 (by decide) outside)
   have noScratch (p : Word) (outside : ¬(aeadStack call.cpu).Contains p) : outsideScratch setup p := by
     rw [outsideScratch, floor, linkAddr]
-    exact ⟨(by decide : 64 ≤ 352 - 8).trans (call.stack_distance p 8 (by decide) outside),
+    exact ⟨(by decide : 68 ≤ 352 - 8).trans (call.stack_distance p 8 (by decide) outside),
       (by decide : 8 ≤ 352 - 0).trans (by simpa only [BitVec.add_zero] using call.stack_distance p 0 (by decide) outside)⟩
   have literalStack (p : Word) (h : (aeadCipherLiteral base).Contains p) : ¬(aeadStack call.cpu).Contains p :=
     fun clash => call.literalReadonly p h (call.stackWrite p clash).2
@@ -326,7 +326,7 @@ theorem aead_cipher_call {base mode} (call : AeadInvocation base mode) {s first}
     rw [atByte, BitVec.add_assoc, ← BitVec.ofNat_add]
     exact call.stack_write (off + i) (by omega)
   have streamGrants : StreamAuthority (routineAddress base .chaCha20) setup call.authority := by
-    refine ⟨fun i hi => cipher_fetch call _ (.inl ⟨i, hi, rfl⟩), ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+    refine ⟨fun i hi => cipher_fetch call _ (.inl ⟨i, hi, rfl⟩), ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
     · intro i hi
       exact call.literalRead _ (caller_region_contains_offset _ call.literalExtent i hi)
     · rw [key]
@@ -343,6 +343,10 @@ theorem aead_cipher_call {base mode} (call : AeadInvocation base mode) {s first}
       exact writeStack 8 64 (by decide)
     · rw [floor]
       exact readStack 8 64 (by decide)
+    · rw [counterStack, floor, BitVec.add_assoc]
+      exact writeStack 72 4 (by decide)
+    · rw [counterStack, floor, BitVec.add_assoc]
+      exact readStack 72 4 (by decide)
     · rw [linkAddr]
       simpa only [BitVec.add_zero] using writeStack 0 8 (by decide)
     · rw [linkAddr]

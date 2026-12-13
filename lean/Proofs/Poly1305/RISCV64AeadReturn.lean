@@ -7,8 +7,8 @@ open Crypto.RISCV64 (CPU Reg Access Width)
 open Crypto.HMACSHA256.RISCV64 (FrameSlot frameSlot frameSlots frameSlot_mem frameSlot_index)
 
 def aeadExitOffset : AeadMode → Nat
-  | .seal => 0xe6
-  | .openPacket => 0xfc
+  | .seal => 0xe8
+  | .openPacket => 0xfe
 
 set_option maxRecDepth 8192 in
 private theorem exit_fragment (mode : AeadMode) :

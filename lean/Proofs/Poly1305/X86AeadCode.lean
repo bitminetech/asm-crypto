@@ -5,8 +5,10 @@ namespace Crypto.Poly1305.X86_64
 open X86
 open Crypto.ChaCha20.X86_64 (execute fromReg)
 
+def aeadSaveCounter : Instr := ⟨.mov .d (.mem (fromReg .rsp 128#64)) (.imm 0#64), 11⟩
+
 def aeadBlockArgs : List Instr :=
-  [move .rdi .rbx, ⟨.bin .xor .d (.reg .rsi) (.reg .rsi), 2⟩,
+  [move .rdi .rbx, aeadSaveCounter, leaWord .rsi .rsp 128#64 8,
    move .rdx .rbp, leaWord .rcx .rsp 0#64 4]
 
 def aeadInitArgs : List Instr := [leaWord .rsi .rsp 64#64 5, leaWord .rdi .rsp 0#64 4]
@@ -61,23 +63,23 @@ set_option maxHeartbeats 18000000 in
 theorem fragments_checked :
     checkFragment encryptInstructions 0x40 aeadBlockArgs = true ∧
     checkFragment decryptInstructions 0x4f aeadBlockArgs = true ∧
-    checkFragment encryptInstructions 0x51 aeadInitArgs = true ∧
-    checkFragment decryptInstructions 0x60 aeadInitArgs = true ∧
-    checkFragment encryptInstructions 0x5f sealCipherArgs = true ∧
-    checkFragment decryptInstructions 0x146 openCipherArgs = true ∧
-    checkFragment encryptInstructions 0x7e sealCipherRecord = true ∧
-    checkFragment decryptInstructions 0x6e openCipherRecord = true ∧
-    checkFragment encryptInstructions 0x8a aeadAadArgs = true ∧
-    checkFragment decryptInstructions 0x7e aeadAadArgs = true ∧
-    checkFragment encryptInstructions 0xb0 aeadDataArgs = true ∧
-    checkFragment decryptInstructions 0xa4 aeadDataArgs = true ∧
-    checkFragment encryptInstructions 0xd6 aeadLengthsArgs = true ∧
-    checkFragment decryptInstructions 0xca aeadLengthsArgs = true ∧
-    checkFragment encryptInstructions 0x114 aeadEmitArgs = true ∧
-    checkFragment decryptInstructions 0x108 aeadEmitArgs = true ∧
-    checkFragment encryptInstructions 0x126 sealOutput = true ∧
-    checkFragment decryptInstructions 0x165 openOutput = true ∧
-    checkFragment decryptInstructions 0x11a verifyTag = true := by decide +kernel
+    checkFragment encryptInstructions 0x62 aeadInitArgs = true ∧
+    checkFragment decryptInstructions 0x71 aeadInitArgs = true ∧
+    checkFragment encryptInstructions 0x70 sealCipherArgs = true ∧
+    checkFragment decryptInstructions 0x157 openCipherArgs = true ∧
+    checkFragment encryptInstructions 0x8f sealCipherRecord = true ∧
+    checkFragment decryptInstructions 0x7f openCipherRecord = true ∧
+    checkFragment encryptInstructions 0x9b aeadAadArgs = true ∧
+    checkFragment decryptInstructions 0x8f aeadAadArgs = true ∧
+    checkFragment encryptInstructions 0xc1 aeadDataArgs = true ∧
+    checkFragment decryptInstructions 0xb5 aeadDataArgs = true ∧
+    checkFragment encryptInstructions 0xe7 aeadLengthsArgs = true ∧
+    checkFragment decryptInstructions 0xdb aeadLengthsArgs = true ∧
+    checkFragment encryptInstructions 0x125 aeadEmitArgs = true ∧
+    checkFragment decryptInstructions 0x119 aeadEmitArgs = true ∧
+    checkFragment encryptInstructions 0x137 sealOutput = true ∧
+    checkFragment decryptInstructions 0x176 openOutput = true ∧
+    checkFragment decryptInstructions 0x12b verifyTag = true := by decide +kernel
 
 
 theorem aead_init_args_effect (s : Cpu) (live : s.ms = none) :
@@ -89,19 +91,19 @@ theorem aead_init_args_effect (s : Cpu) (live : s.ms = none) :
   simp [Regs.get_set_ne, BitVec.add_assoc, live]
 
 private theorem counter_zero (s : Cpu) (live : s.ms = none) :
-    step ⟨.bin .xor .d (.reg .rsi) (.reg .rsi), 2⟩ s = { s with
-      regs := s.regs.set .rsi 0#64
-      rip := s.rip + 2#64
-      flags := Flags.logic .d 0#64 (s.oracle.bits s.oracle.cursor) s.flags
-      oracle := {s.oracle with cursor := s.oracle.cursor + 1} } := by
-  rw [step_xor_reg_reg _ _ _ live]
-  simp [Value.trunc, Value.writeView, Size.mask]
+    step aeadSaveCounter s = {s with
+      mem := s.mem.writeSize .d (s.regs.get .rsp + 128#64) 0#64
+      rip := s.rip + 11#64} := by
+  have running : s.stopped = false := by simp [Cpu.stopped, live]
+  simp [aeadSaveCounter, step, running, wellFormed2, Operand.isMem, Cpu.readOperand, Cpu.writeOperand,
+    Cpu.writeMem, Cpu.setRip, Cpu.getReg, Ea.addr, Ea.offset, fromReg, Value.trunc, BitVec.add_comm]
 
 theorem aead_block_args_effect (s : Cpu) (live : s.ms = none) :
     let out := execute aeadBlockArgs s
-    out.rip = s.rip + 12#64 ∧ out.mem = s.mem ∧ out.ms = none ∧
-    out.regs = (((s.regs.set .rdi (s.regs.get .rbx)).set .rsi 0#64).set .rdx (s.regs.get .rbp)).set
-      .rcx (s.regs.get .rsp) := by
+    out.rip = s.rip + 29#64 ∧ out.mem = s.mem.writeSize .d (s.regs.get .rsp + 128#64) 0#64 ∧
+    out.ms = none ∧
+    out.regs = (((s.regs.set .rdi (s.regs.get .rbx)).set .rsi (s.regs.get .rsp + 128#64)).set
+      .rdx (s.regs.get .rbp)).set .rcx (s.regs.get .rsp) := by
   simp only [aeadBlockArgs, execute, List.foldl_cons, List.foldl_nil]
   simp (config := {decide := true}) [move_effect, counter_zero, lea_word_effect, live,
     Regs.get_set_ne, BitVec.add_assoc]

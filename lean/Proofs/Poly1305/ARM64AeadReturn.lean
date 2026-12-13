@@ -9,7 +9,7 @@ open Crypto.Reference (ChaCha20AeadResult ByteList)
 open Crypto.ChaCha20.ARM64 (execute)
 
 theorem aead_return_checked (mode : AeadMode) :
-    checkStraightLine (routineImage (aeadRoutine mode).bytes) (if mode = .seal then 312 else 340) (callerLeave 160) = true := by
+    checkStraightLine (routineImage (aeadRoutine mode).bytes) (if mode = .seal then 316 else 344) (callerLeave 160) = true := by
   cases mode <;> decide +kernel
 
 structure AeadSerial {base mode} (call : AeadInvocation base mode) (out : Arm64.State) : Prop where
@@ -20,7 +20,7 @@ structure AeadSerial {base mode} (call : AeadInvocation base mode) (out : Arm64.
   status : (aeadReference call).status = some (out.readReg64 .x0).toNat
   output : ∀ value, (aeadReference call).output = some value →
     value.WellFormed ∧ EncodedByteList out.mem (call.cpu.readReg64 .x4) value
-  frame : ∀ p, 448 ≤ (p - (aeadStack call.cpu).base).toNat →
+  frame : ∀ p, 464 ≤ (p - (aeadStack call.cpu).base).toNat →
     aeadResultExtent (aeadReference call) ≤ (p - call.cpu.readReg64 .x4).toNat →
     out.mem.cells p = call.cpu.mem.cells p
 
@@ -48,11 +48,11 @@ theorem aead_return {base mode s first} (call : AeadInvocation base mode)
       s.mem.canRead (s.sp + (160#12).zeroExtend 64 + BitVec.ofNat 64 (8 * i.val)) 8 = true := by
     change s.mem.canRead (released.sp + BitVec.ofNat 64 (8 * i.val)) 8 = true
     rw [address, aead_saved_base, BitVec.add_assoc, ← BitVec.ofNat_add]
-    exact prior.keeps_read _ _ (call.stack_canRead (352 + 8 * i.val) 8 (by have := i.isLt; omega))
+    exact prior.keeps_read _ _ (call.stack_canRead (368 + 8 * i.val) 8 (by have := i.isLt; omega))
   let out := runDecoded (callerLeave 160) s
   have result : out = restoreState released 96#64 := leave_caller _ _ frameAlign read
   have live : out.status = .Running := by rw [result]; exact ready.live
-  have pc : s.pc = (aeadRoutine mode).address base + BitVec.ofNat 64 (if mode = .seal then 312 else 340) := by
+  have pc : s.pc = (aeadRoutine mode).address base + BitVec.ofNat 64 (if mode = .seal then 316 else 344) := by
     cases mode <;> exact ready.pc
   obtain ⟨events, run, trace⟩ := prior.fragment (r := aeadRoutine mode) (aead_return_checked mode) pc
     (call.code _ (by simp [aeadRoutines])) live

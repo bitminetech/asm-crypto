@@ -7,8 +7,8 @@ open Crypto.HMACSHA256.ARM64 (frameMem)
 open Crypto.Keccak256.ARM64 (destinations scalar_preserves_gpr)
 
 def aeadFinishOffset : AeadMode → Word
-  | .seal => 312#64
-  | .openPacket => 340#64
+  | .seal => 316#64
+  | .openPacket => 344#64
 
 def aeadAcceptedOffset : AeadMode → Word
   | .seal => 80#64
@@ -20,7 +20,7 @@ def gatesRead (mode : AeadMode) (textCount capacity : Nat) : Option Nat :=
   else none
 
 def sealGateEvents (pc sp text out : Word) (length capacity : Nat) : List InstructionObservation :=
-  let fail := pc + 312#64
+  let fail := pc + 316#64
   let within := capacity < 40
   let count := if within then [] else
     [nextEvent (pc + 72#64) sp, branchEvent (pc + 76#64) sp
@@ -29,7 +29,7 @@ def sealGateEvents (pc sp text out : Word) (length capacity : Nat) : List Instru
     [branchEvent (pc + 68#64) sp (if within then fail else pc + 72#64)] ++ count
 
 def openGateEvents (pc sp text out : Word) (length capacity : Nat) : List InstructionObservation :=
-  let fail := pc + 340#64
+  let fail := pc + 344#64
   let short := length < 16
   let small := capacity < 24
   let count := if small then [] else
@@ -179,7 +179,7 @@ theorem seal_gate {base : Word} (call : AeadInvocation base .seal) :
     rw [pc, if_neg firstFailure, inputs.pc, BitVec.add_assoc]
     rfl
   let out := runDecoded sealCount checked
-  obtain ⟨next, memory, stack, active, kept⟩ := count_effect checked 236#64
+  obtain ⟨next, memory, stack, active, kept⟩ := count_effect checked 240#64
   have countNat : (checked.readReg64 .x24).toNat = call.text.bytes.size := by rw [len, count_value call.text_count_fits]
   have capNat : (checked.readReg64 .x9).toNat = call.capacity - 40 := by
     rw [cap, capValue, word_difference_of_fit]
@@ -207,7 +207,7 @@ theorem seal_gate {base : Word} (call : AeadInvocation base .seal) :
     exact (congrArg BitVec.toNat (kept .x24)).trans countNat
   · have observed := countReplay.decoded_events
     rw [show Crypto.HMACSHA256.ARM64.decodedEvents sealCount checked = _
-      from compare_events checked 236#64] at observed
+      from compare_events checked 240#64] at observed
     change third = [nextEvent checked.pc checked.sp,
       branchEvent (checked.pc + 4#64) checked.sp (runDecoded sealCount checked).pc] at observed
     rw [show (runDecoded sealCount checked).pc = _ from next, sp, inputs.sp, here,
@@ -245,7 +245,7 @@ theorem open_gate {base : Word} (call : AeadInvocation base .openPacket) :
   simp only [BitVec.add_assoc, BitVec.reduceAdd] at tagTrace
   by_cases short : call.text.bytes.size < 16
   · have result : gatesRead .openPacket call.text.bytes.size call.capacity = some 6 := by simp [gatesRead, short]
-    have dest : measured.pc = LinkedRoutine.openPacket.address base + 340#64 := by
+    have dest : measured.pc = LinkedRoutine.openPacket.address base + 344#64 := by
       rw [pc, if_pos short, input.pc, BitVec.add_assoc]
       rfl
     exact ⟨measured, _, tagRun, by omega,
@@ -286,7 +286,7 @@ theorem open_gate {base : Word} (call : AeadInvocation base .openPacket) :
   · have insuff : call.capacity < 24 + (call.text.bytes.size - 16) := by omega
     have result : gatesRead .openPacket call.text.bytes.size call.capacity = some 1 := by
       simp [gatesRead, AeadMode.minimumCapacity, short, insuff]
-    have dest : checked.pc = LinkedRoutine.openPacket.address base + 340#64 := by
+    have dest : checked.pc = LinkedRoutine.openPacket.address base + 344#64 := by
       rw [branch, if_pos tooSmall, here, BitVec.add_assoc]
       rfl
     exact ⟨checked, _, checkedRun, by omega,
@@ -303,7 +303,7 @@ theorem open_gate {base : Word} (call : AeadInvocation base .openPacket) :
     · rw [count_value call.capacityFits]; rfl
     · rw [count_value call.capacityFits]; exact Nat.le_of_not_lt tooSmall
   let out := runDecoded openCount checked
-  obtain ⟨next, sameMem, sameSP, endLive, kept⟩ := count_effect checked 252#64
+  obtain ⟨next, sameMem, sameSP, endLive, kept⟩ := count_effect checked 256#64
   have need : call.capacity - 24 < call.text.bytes.size - 16 ↔ call.capacity < 24 + (call.text.bytes.size - 16) := by omega
   simp only [capSafe, capLength, need] at next
   obtain ⟨last, replay, ended⟩ := checkedRun.fragment (r := .openPacket) open_count_checked comparePC static (endLive.trans alive)
@@ -328,7 +328,7 @@ theorem open_gate {base : Word} (call : AeadInvocation base .openPacket) :
     exact (congrArg BitVec.toNat (kept .x24)).trans capLength
   · have observed := ended.decoded_events
     rw [show Crypto.HMACSHA256.ARM64.decodedEvents openCount checked = _
-      from compare_events checked 252#64] at observed
+      from compare_events checked 256#64] at observed
     change last = [nextEvent checked.pc checked.sp,
       branchEvent (checked.pc + 4#64) checked.sp (runDecoded openCount checked).pc] at observed
     rw [show (runDecoded openCount checked).pc = _ from next, stack, sp, input.sp, comparePC,

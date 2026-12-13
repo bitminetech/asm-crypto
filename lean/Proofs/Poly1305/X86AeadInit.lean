@@ -14,8 +14,8 @@ def initLabel : AeadMode → CallLabel
   | .openPacket => .openInit
 
 def initArgsOffset : AeadMode → Nat
-  | .seal => 0x51
-  | .openPacket => 0x60
+  | .seal => 0x62
+  | .openPacket => 0x71
 
 def aeadStatePtr (s : Cpu) : Word := aeadWorkspace s + 64#64
 

@@ -59,7 +59,7 @@ private theorem copy_bound (w : CopyWidth) (n : Nat) : (copyPath w n).length ≤
   | succ n ih => simp only [copyPath, List.length_append, Nat.mul_succ]; omega
 
 private theorem iter_bound (s : CPU) : (iterationPath s).length ≤ 1900 := by
-  have args : (blockArguments ++ [localBlockCall]).length = 5 := by decide +kernel
+  have args : (blockArguments ++ [localBlockCall]).length = 6 := by decide +kernel
   have choose : (chunkChoice (nestedBlock s)).length ≤ 7 := by
     unfold chunkChoice
     cases decide (remainingBytes (nestedBlock s) < 64) <;> decide +kernel
@@ -169,7 +169,7 @@ private theorem scheduled_xor {base : Addr} (c : XorInvocation base) (env : c.En
   have result := xor_serial c.cpu c.entry
   generalize h : runXor c.cpu = done at serial result
   have block (i : Nat) (fit : i < blockSize) : (xorScope base c.cpu).protected (atByte base i) :=
-    .inl (.inr (.inr (.inr (.inl (caller_region_contains_offset _ c.blockExtent i fit)))))
+    .inl (.inr (.inr (.inr (.inl (caller_region_contains_offset _ c.blockExtent i (Nat.lt_of_lt_of_le fit (Nat.le_add_right _ _)))))))
   have wrapper (i : Nat) (fit : i < xorSize) :
       (xorScope base c.cpu).protected (atByte (atByte base xorOffset) i) :=
     .inl (.inr (.inr (.inr (.inr (caller_region_contains_offset _ c.imageExtent i fit)))))
@@ -276,7 +276,7 @@ def sailTransfer : SailTransfer xorSpecification where
     have xorLength : Crypto.Keccak256.byteLength xorInstructions = xorSize := by decide +kernel
     have block (i : Nat) (fit : i < Crypto.Keccak256.byteLength blockInstructions) :
         (xorScope base call.cpu).protected (atByte base i) :=
-      .inl (.inr (.inr (.inr (.inl (caller_region_contains_offset _ call.blockExtent i (by simpa [blockLength] using fit))))))
+      .inl (.inr (.inr (.inr (.inl (caller_region_contains_offset _ call.blockExtent i (by rw [blockLength] at fit; exact Nat.lt_of_lt_of_le fit (Nat.le_add_right _ _)))))))
     have wrapper (i : Nat) (fit : i < Crypto.Keccak256.byteLength xorInstructions) :
         (xorScope base call.cpu).protected (atByte (atByte base xorOffset) i) :=
       .inl (.inr (.inr (.inr (.inr (caller_region_contains_offset _ call.imageExtent i (by simpa [xorLength] using fit))))))

@@ -45,7 +45,7 @@ def GateTrace {base mode} (call : AeadInvocation base mode) (events : List Event
 structure InitializedTrace {base mode} (call : AeadInvocation base mode) (events : List Event) : Prop where
   parts : ∃ gates keyArgs block initArgs initCall,
     events = gates ++ keyArgs ++ block ++ initArgs ++ initCall ∧ gates.length ≤ 22 ∧ GateTrace call gates ∧
-    FragmentTrace aeadBlockArgs (routineAddress base (aeadRoutine mode) + BitVec.ofNat 64 (keyArgsOffset mode)) [] keyArgs ∧
+    FragmentTrace aeadBlockArgs (routineAddress base (aeadRoutine mode) + BitVec.ofNat 64 (keyArgsOffset mode)) [keyCounterWrite (aeadWorkspace call.cpu)] keyArgs ∧
     BlockCallTrace base (keyLabel mode) (aeadWorkspace call.cpu) (aeadKey call.cpu).base (aeadNonce call.cpu).base block ∧
     FragmentTrace aeadInitArgs (routineAddress base (aeadRoutine mode) + BitVec.ofNat 64 (initArgsOffset mode)) [] initArgs ∧
     LeafCallTrace initImage base (initLabel mode) .initialize (aeadWorkspace call.cpu) (aeadWorkspace call.cpu)
@@ -55,7 +55,7 @@ structure AeadInitializedPrefix {base mode} (call : AeadInvocation base mode)
     (block : Arm64.Memory) (s : Cpu) : Prop where
   initialization : AeadInitialized call s block
   registers : inputRegisters call s
-  frame : ∀ p, 264 ≤ (p - (aeadStack call.cpu).base).toNat → s.mem.read p = (pushedMemory call.cpu 6).read p
+  frame : ∀ p, 268 ≤ (p - (aeadStack call.cpu).base).toNat → s.mem.read p = (pushedMemory call.cpu 6).read p
 
 set_option maxRecDepth 8192 in
 set_option maxHeartbeats 10000000 in
@@ -84,7 +84,7 @@ theorem aead_success_prefix {base mode} (call : AeadInvocation base mode)
   obtain ⟨keyArgs, keyCall, eqKey, argsKey, keyBody⟩ := keyTrace
   obtain ⟨initArgs, initCall, eqInit, argsInit, initBody⟩ := initTrace
   exact ⟨u, events, block, run, ⟨initialized, (regs.preserved held).preserved saved,
-    fun p off => (exterior p off).trans ((frame p (by omega)).trans (congrArg (fun m : Mem => m.read p) memory))⟩,
+    fun p off => (exterior p (by omega)).trans ((frame p (by omega)).trans (congrArg (fun m : Mem => m.read p) memory))⟩,
     ⟨first, keyArgs, keyCall, initArgs, initCall, eqInit.trans (by rw [eqKey]), cost, gate, argsKey, keyBody,
       argsInit, initBody⟩⟩
 
@@ -112,8 +112,8 @@ theorem aead_cipher_output_distance {base mode} (call : AeadInvocation base mode
   exact away ((address_reconstruct (targetAddr call) p) ▸ call.target_contains capacity _ index)
 
 def cipherRecordOffset : AeadMode → Nat
-  | .seal => 0x7e
-  | .openPacket => 0x6e
+  | .seal => 0x8f
+  | .openPacket => 0x7f
 
 set_option maxRecDepth 8192 in
 theorem record_checked (mode : AeadMode) :
@@ -207,7 +207,7 @@ theorem aead_record_cipher {base mode} (call : AeadInvocation base mode) {s firs
 def CiphertextSetupTrace {base mode} (call : AeadInvocation base mode) (events : List Event) : Prop :=
   match mode with
   | .seal => ∃ args body, events = args ++ body ∧
-      FragmentTrace (cipherArgs .seal) (routineAddress base .seal + 0x5f#64) (cipherTraceData call) args ∧
+      FragmentTrace (cipherArgs .seal) (routineAddress base .seal + 0x70#64) (cipherTraceData call) args ∧
       CipherCallTrace base (cipherLabel .seal) (aeadWorkspace call.cpu) (aeadKey call.cpu).base
         (aeadNonce call.cpu).base (sourceAddr call) (targetAddr call) (cipherCount call) body
   | .openPacket => events = []
@@ -249,18 +249,18 @@ theorem aead_start_mac {base mode} (call : AeadInvocation base mode)
       (mode = .seal → chacha20Xor call.key 1 call.nonce call.text.bytes = .ok ciphertext) ∧
       (mode = .openPacket → ciphertext = sealedCiphertext call.text.bytes) ∧
       AeadPolyState (byteView t.mem) (aeadStatePtr call.cpu) (aeadKeyWords call.cpu block) 0 ∧
-      (∀ p, 264 ≤ (p - (aeadStack call.cpu).base).toNat →
+      (∀ p, 268 ≤ (p - (aeadStack call.cpu).base).toNat →
         (mode = .seal → cipherCount call ≤ (p - targetAddr call).toNat) →
         t.mem.read p = (pushedMemory call.cpu 6).read p) ∧
       ∃ middle, events = first ++ middle ∧ CiphertextSetupTrace call middle := by
     cases mode
-    · have atCipher : s.rip = routineAddress base .seal + 0x5f#64 := by
+    · have atCipher : s.rip = routineAddress base .seal + 0x70#64 := by
         rw [init.initialization.pc, resume, callPC, BitVec.add_assoc]
         rfl
       obtain ⟨t, args, body, ran, _, _, _, returned, running, stack, saved, encrypted, exterior, cipherArgsTrace, cipherTrace⟩ :=
         aead_run_cipher call prior atCipher init.initialization.live init.initialization.stack
           init.registers (by intro h; contradiction) capacity
-      have atRecord : t.rip = routineAddress base .seal + 0x7e#64 := by
+      have atRecord : t.rip = routineAddress base .seal + 0x8f#64 := by
         rw [returned, resume, callPC, BitVec.add_assoc]
         rfl
       let ciphertext := buffer (byteView t.mem) (targetAddr call) (cipherCount call)
@@ -279,7 +279,7 @@ theorem aead_start_mac {base mode} (call : AeadInvocation base mode)
           (exterior p off (aead_cipher_output_distance call capacity p (fun h => call.stackOutput _ ⟨owns, h⟩)))
       · intro p off away
         exact (exterior p (by omega) (away rfl)).trans (init.frame p off)
-    · have atRecord : s.rip = routineAddress base .openPacket + 0x6e#64 := by
+    · have atRecord : s.rip = routineAddress base .openPacket + 0x7f#64 := by
         rw [init.initialization.pc, resume, callPC, BitVec.add_assoc]
         rfl
       have length : (sealedCiphertext call.text.bytes).size = cipherCount call := by

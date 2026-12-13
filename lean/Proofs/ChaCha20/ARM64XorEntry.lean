@@ -10,7 +10,9 @@ def xorKeyRegion (s : Arm64.State) : Region := ⟨s.readReg64 .x0, 32⟩
 def xorNonceRegion (s : Arm64.State) : Region := ⟨s.readReg64 .x1, 12⟩
 def xorInputRegion (s : Arm64.State) : Region := ⟨s.readReg64 .x3, (s.readReg64 .x5).toNat⟩
 def xorOutputRegion (s : Arm64.State) : Region := ⟨s.readReg64 .x4, (s.readReg64 .x5).toNat⟩
-def xorFrameRegion (s : Arm64.State) : Region := ⟨s.sp - 192#64, 192⟩
+def xorFrameRegion (s : Arm64.State) : Region := ⟨s.sp - 208#64, 208⟩
+
+def linkedRegion (base : Address) : Region := ⟨base, xorOffset + xorSize⟩
 
 def xorScope (base : Address) (s : Arm64.State) : BorrowScope where
   shared p := (xorKeyRegion s).Contains p ∨ (xorNonceRegion s).Contains p ∨
@@ -23,7 +25,7 @@ structure XorInvocation (base : Address) where
   code : (program base).CodeLoaded cpu.mem
   running : cpu.status = .Running
   stackAligned : cpu.sp.toNat % 16 = 0
-  stackAvailable : 192 ≤ cpu.sp.toNat
+  stackAvailable : 208 ≤ cpu.sp.toNat
   keyAligned : (xorKeyRegion cpu).base.toNat % 8 = 0
   nonceAligned : (xorNonceRegion cpu).base.toNat % 8 = 0
   sourceAligned : (xorInputRegion cpu).base.toNat % 8 = 0
@@ -57,10 +59,10 @@ theorem XorInvocation.frameExtent {base : Address} (call : XorInvocation base) :
     (xorFrameRegion call.cpu).Valid := by
   have bounded := call.cpu.sp.isLt
   have available := call.stackAvailable
-  change (call.cpu.sp - 192#64).toNat + 192 ≤ 2 ^ 64
+  change (call.cpu.sp - 208#64).toNat + 208 ≤ 2 ^ 64
   rw [BitVec.toNat_sub]
-  change (2 ^ 64 - 192 + call.cpu.sp.toNat) % 2 ^ 64 + 192 ≤ 2 ^ 64
-  rw [show 2 ^ 64 - 192 + call.cpu.sp.toNat = call.cpu.sp.toNat - 192 + 2 ^ 64 by omega,
+  change (2 ^ 64 - 208 + call.cpu.sp.toNat) % 2 ^ 64 + 208 ≤ 2 ^ 64
+  rw [show 2 ^ 64 - 208 + call.cpu.sp.toNat = call.cpu.sp.toNat - 208 + 2 ^ 64 by omega,
     Nat.add_mod_right, Nat.mod_eq_of_lt (by omega)]
   omega
 
@@ -100,13 +102,13 @@ private theorem apart (x y : Region) (xValid : x.Valid) (yValid : y.Valid) (sep 
   caller_outside_delta y yValid _ fun h =>
     sep _ ⟨caller_region_contains_offset x xValid i bound, h⟩
 
-private theorem stack_slice (s : Arm64.State) (offset span : Nat) (fits : offset + span ≤ 192)
+private theorem stack_slice (s : Arm64.State) (offset span : Nat) (fits : offset + span ≤ 208)
     (positive : 0 < span) (valid : (xorFrameRegion s).Valid) :
     let slice : Region := ⟨atByte (xorFrameRegion s).base offset, span⟩
     slice.Valid ∧ ∀ p, slice.Contains p → (xorFrameRegion s).Contains p := by
-  have field : (xorFrameRegion s).base.toNat + 192 ≤ 2 ^ 64 := valid
+  have field : (xorFrameRegion s).base.toNat + 208 ≤ 2 ^ 64 := valid
   let p := (xorFrameRegion s).base.toNat
-  change (p + 192 ≤ 2 ^ 64) at field
+  change (p + 208 ≤ 2 ^ 64) at field
   have addr : (atByte (xorFrameRegion s).base offset).toNat = p + offset := by
     have small : offset < 2 ^ 64 := by omega
     have sum : p + offset < 2 ^ 64 := by omega
@@ -117,7 +119,7 @@ private theorem stack_slice (s : Arm64.State) (offset span : Nat) (fits : offset
   rw [addr]
   refine ⟨by omega, ?_⟩
   intro a ha
-  change p ≤ a.toNat ∧ a.toNat < p + 192
+  change p ≤ a.toNat ∧ a.toNat < p + 208
   omega
 
 private theorem aligned_sub {p : Address} (aligned : p.toNat % 16 = 0) (n : Nat)
@@ -141,8 +143,8 @@ theorem XorResources.inputs_away {cpu : Arm64.State} (call : XorResources cpu) :
     inputDisjoint cpu (cpu.readReg64 .x0) 32 ∧
     inputDisjoint cpu (cpu.readReg64 .x1) 12 ∧
     inputDisjoint cpu (cpu.readReg64 .x3) (cpu.readReg64 .x5).toNat := by
-  have frame := stack_slice cpu 96 96 (by decide) (by decide) call.frameExtent
-  have beginFrame : atByte (xorFrameRegion cpu).base 96 = wrapperFrame cpu := by
+  have frame := stack_slice cpu 112 96 (by decide) (by decide) call.frameExtent
+  have beginFrame : atByte (xorFrameRegion cpu).base 112 = wrapperFrame cpu := by
     simp [xorFrameRegion, wrapperFrame, atByte, BitVec.sub_eq_add_neg, BitVec.add_assoc]
   rw [beginFrame] at frame
   exact ⟨fun i hi => apart (xorKeyRegion cpu) _ call.keyExtent frame.1
@@ -158,13 +160,13 @@ theorem XorResources.entry {cpu : Arm64.State} (call : XorResources cpu) : XorEn
   let s := cpu
   let u := streamSetup s
   obtain ⟨_, stack, key, nonce, source, target, count⟩ := setup_values s
-  change u.sp = s.sp - 160#64 at stack
+  change u.sp = s.sp - 176#64 at stack
   have size : remainingBytes u = (xorInputRegion s).bytes := congrArg BitVec.toNat count
   have f : frameBase u = (xorFrameRegion s).base := by
     simp [frameBase, xorFrameRegion, stack, BitVec.sub_eq_add_neg, BitVec.add_assoc]
   have scratch : u.sp = atByte (xorFrameRegion s).base 32 := by
     simp [stack, xorFrameRegion, atByte, BitVec.sub_eq_add_neg, BitVec.add_assoc]
-  have saves : wrapperFrame s = atByte (xorFrameRegion s).base 96 := by
+  have saves : wrapperFrame s = atByte (xorFrameRegion s).base 112 := by
     simp [wrapperFrame, xorFrameRegion, atByte, BitVec.sub_eq_add_neg, BitVec.add_assoc]
   have st : s.spAligned = true := by
     unfold Arm64.State.spAligned
@@ -175,32 +177,32 @@ theorem XorResources.entry {cpu : Arm64.State} (call : XorResources cpu) : XorEn
   have aligned : u.spAligned = true := by
     unfold Arm64.State.spAligned
     rw [stack, beq_iff_eq]
-    exact aligned_sub call.stackAligned 160 (by decide) (by decide)
+    exact aligned_sub call.stackAligned 176 (by decide) (by decide)
   have read (p : Address) (n : Nat) (h : s.mem.canRead p n = true) : u.mem.canRead p n = true :=
     writeWords_canRead _ _ _ _ p n h
   have write (p : Address) (n : Nat) : u.mem.canWrite p n = s.mem.canWrite p n :=
     writeWords_canWrite _ _ _ _ p n
-  have frameRead (i n : Nat) (h : i + n ≤ 192) :
+  have frameRead (i n : Nat) (h : i + n ≤ 208) :
       u.mem.canRead (atByte (xorFrameRegion s).base i) n = true :=
     read _ _ (caller_region_read _ _ call.frameExtent call.frameRead i n h)
-  have frameWrite (i n : Nat) (h : i + n ≤ 192) :
+  have frameWrite (i n : Nat) (h : i + n ≤ 208) :
       s.mem.canWrite (atByte (xorFrameRegion s).base i) n = true :=
     caller_region_write _ _ call.frameExtent call.frameWrite i n h
   have block := stack_slice s 0 32 (by decide) (by decide) call.frameExtent
-  have tmp := stack_slice s 32 64 (by decide) (by decide) call.frameExtent
-  have saved := stack_slice s 96 96 (by decide) (by decide) call.frameExtent
+  have tmp := stack_slice s 32 68 (by decide) (by decide) call.frameExtent
+  have saved := stack_slice s 112 96 (by decide) (by decide) call.frameExtent
   simp only [atByte, show BitVec.ofNat 64 0 = 0#64 from rfl, BitVec.add_zero] at block
   rw [← scratch] at tmp
   rw [← saves] at saved
   let a : Region := ⟨frameBase u, 32⟩
-  let b : Region := ⟨u.sp, 64⟩
+  let b : Region := ⟨u.sp, 68⟩
   have subA : a.Valid ∧ ∀ p, a.Contains p → (xorFrameRegion s).Contains p := by
     dsimp only [a]
     rw [f]
     exact block
   have subB : b.Valid ∧ ∀ p, b.Contains p → (xorFrameRegion s).Contains p := tmp
   have away (r : Region) (rv : r.Valid) (sep : r.Disjoint (xorFrameRegion s)) (i : Nat) (hi : i < r.bytes) :
-      32 ≤ (atByte r.base i - frameBase u).toNat ∧ 64 ≤ (atByte r.base i - u.sp).toNat :=
+      32 ≤ (atByte r.base i - frameBase u).toNat ∧ 68 ≤ (atByte r.base i - u.sp).toNat :=
     ⟨apart r a rv subA.1 (fun p h => sep p ⟨h.1, subA.2 p h.2⟩) i hi,
       apart r b rv subB.1 (fun p h => sep p ⟨h.1, subB.2 p h.2⟩) i hi⟩
   have outApart (r : Region) (rv : r.Valid) (apart : (xorOutputRegion s).Disjoint r)
@@ -212,17 +214,17 @@ theorem XorResources.entry {cpu : Arm64.State} (call : XorResources cpu) : XorEn
   refine ⟨st, saveAlign, ?_, ?_, ?_, ?_, ?_⟩
   · intro i
     rw [saves]
-    change s.mem.canWrite (atByte (atByte (xorFrameRegion s).base 96) (8 * i.val)) 8 = true
+    change s.mem.canWrite (atByte (atByte (xorFrameRegion s).base 112) (8 * i.val)) 8 = true
     rw [atByte_add]
     have bound := i.isLt
-    exact frameWrite (96 + 8 * i.val) 8 (by omega)
+    exact frameWrite (112 + 8 * i.val) 8 (by omega)
   · intro i
     rw [saves]
-    change u.mem.canRead (atByte (atByte (xorFrameRegion s).base 96) (8 * i.val)) 8 = true
+    change u.mem.canRead (atByte (atByte (xorFrameRegion s).base 112) (8 * i.val)) 8 = true
     rw [atByte_add]
     have bound := i.isLt
     exact frameRead _ _ (by omega)
-  · refine ⟨⟨call.running, aligned, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩, ?_, ?_, ?_,
+  · refine ⟨⟨call.running, aligned, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩, ?_, ?_, ?_,
       ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
     · intro i hi
       rw [f]
@@ -242,6 +244,18 @@ theorem XorResources.entry {cpu : Arm64.State} (call : XorResources cpu) : XorEn
     · intro i hi
       rw [nonce]
       exact (away _ call.nonceExtent call.nonceFrame i hi).1
+    · change u.mem.canRead (atByte u.sp 64) 4 = true
+      rw [scratch, atByte_add]
+      exact frameRead _ _ (by decide)
+    · change u.mem.canWrite (atByte u.sp 64) 4 = true
+      rw [scratch, atByte_add, write]
+      exact frameWrite _ _ (by decide)
+    · intro i hi
+      rw [key]
+      exact (away _ call.keyExtent call.keyFrame i hi).2
+    · intro i hi
+      rw [nonce]
+      exact (away _ call.nonceExtent call.nonceFrame i hi).2
     · intro i hi
       change u.mem.canWrite (atByte u.sp (4 * i)) 4 = true
       rw [scratch, atByte_add, write]

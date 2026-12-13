@@ -27,7 +27,7 @@ private theorem guard_agrees {base : Address} {s t : Arm64.State} {x y : List In
     (same : SameStreamState s t)
     (a : Replay base s inputGuard x (runDecoded inputGuard s))
     (b : Replay base t inputGuard y (runDecoded inputGuard t)) : x = y := by
-  have eq := control_observation_eq (.cbz .W64 false .x24 116#64) s t
+  have eq := control_observation_eq (.cbz .W64 false .x24 120#64) s t
     (by decide +kernel) same.pc same.stack same.count
   change Replay base s [_] x _ at a
   change Replay base t [_] y _ at b
@@ -50,7 +50,7 @@ private theorem advance_agrees {base : Address} {s t : Arm64.State} {x y : List 
     (a : Replay base s backToInputGuard x (runDecoded backToInputGuard s))
     (b : Replay base t backToInputGuard y (runDecoded backToInputGuard t)) : x = y := by
   let head := backToInputGuard.take 3
-  let branch := Arm64.Instr.b (-80#64)
+  let branch := Arm64.Instr.b (-84#64)
   have list : backToInputGuard = head ++ [branch] := rfl
   rw [list] at a b
   obtain ⟨_, _, sa, first, last⟩ := a.split head
@@ -133,7 +133,7 @@ theorem chunks_public_replay {base : Address} (n : Nat) (s t : Arm64.State)
       have resultB := iteration_effect tb stepB
       have resultPC : (runIteration sa).pc = (runIteration tb).pc := by
         rw [resultA.pc, resultB.pc, agree.pc, agree.length]
-      have atAdvance : (runIteration sa).pc = base + BitVec.ofNat 64 (xorOffset + 0x7c) := by
+      have atAdvance : (runIteration sa).pc = base + BitVec.ofNat 64 (xorOffset + 0x80) := by
         rw [resultA.pc, posA, sizeS, if_pos full]
         simp [xorOffset, BitVec.add_assoc]
       have nextA := next_chunk sa (sizeS.symm ▸ full) entryA

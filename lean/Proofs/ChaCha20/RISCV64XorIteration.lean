@@ -13,7 +13,8 @@ structure IterationEntry (s : CPU) : Prop where
   sourceSeparate : ∀ i < chunkLength s, ∀ j < chunkLength s, atByte (source s) i ≠ atByte (target s) j
   streamSeparate : ∀ i < chunkLength s, ∀ j < chunkLength s, atByte (s.reg 2#5) i ≠ atByte (target s) j
   sourceStable : ∀ i < chunkLength s,
-    96 ≤ (atByte (source s) i - frameBase s).toNat ∧ 64 ≤ (atByte (source s) i - s.reg 2#5).toNat
+    96 ≤ (atByte (source s) i - frameBase s).toNat ∧ 64 ≤ (atByte (source s) i - s.reg 2#5).toNat ∧
+    4 ≤ (atByte (source s) i - counterAddress s).toNat
 
 structure IterationResult (s out : CPU) : Prop where
   output : ∀ i, ∀ h : i < chunkLength s,
@@ -29,7 +30,7 @@ structure IterationResult (s out : CPU) : Prop where
   stack : out.reg 2#5 = s.reg 2#5
   pc : out.pc = s.pc - 4#64
   exterior : ∀ a, 96 ≤ (a - frameBase s).toNat → 64 ≤ (a - s.reg 2#5).toNat →
-    chunkLength s ≤ (a - target s).toNat → out.mem.cells a = s.mem.cells a
+    4 ≤ (a - counterAddress s).toNat → chunkLength s ≤ (a - target s).toNat → out.mem.cells a = s.mem.cells a
 
 private theorem chunkByte {mem : Arm64.Memory} {base : Addr} {bytes : Vector UInt8 64}
     (h : readBytes mem base 64 = bytes) (i : Nat) (hi : i < 64) :
@@ -69,8 +70,8 @@ theorem iteration_effect (s : CPU) (entry : IterationEntry s) :
   refine ⟨?_, sourceNext.trans (congrArg (fun p => atByte p (chunkLength s)) src),
     targetNext.trans (congrArg (fun p => atByte p (chunkLength s)) dst), ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · intro i hi
-    have ⟨apartFrame, apartScratch⟩ := entry.sourceStable i hi
-    have sourceCell := block.exterior _ apartFrame apartScratch
+    have ⟨apartFrame, apartScratch, apartCounter⟩ := entry.sourceStable i hi
+    have sourceCell := block.exterior _ apartFrame apartScratch apartCounter
     rw [writes.1 i hi, chunkByte block.output i (hi.trans_le (Nat.min_le_left _ _))]
     simp only [Arm64.Memory.read8, sourceCell]
   · unfold remainingBytes
@@ -96,7 +97,7 @@ theorem iteration_effect (s : CPU) (entry : IterationEntry s) :
   · change out.pc = _ at atGuard
     rw [atGuard, selection.pc, block.pc]
     simp [BitVec.sub_eq_add_neg, BitVec.add_assoc]
-  · intro p callee scratch output
-    exact (writes.2 p output).trans (block.exterior p callee scratch)
+  · intro p callee scratch counter output
+    exact (writes.2 p output).trans (block.exterior p callee scratch counter)
 
 end Crypto.ChaCha20.RISCV64

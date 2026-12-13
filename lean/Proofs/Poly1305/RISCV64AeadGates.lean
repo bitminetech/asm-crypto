@@ -11,7 +11,7 @@ def sealCountSetup : List Op :=
 
 def openTagLength : List Op :=
   [scalar (.addi 10#5 0#5 6#64) 2, scalar (.load .double 22#5 19#5 16#64) 4,
-   scalar (.addi 5#5 0#5 16#64) 2, scalar (.branch .ltu 22#5 5#5 206#64) 4]
+   scalar (.addi 5#5 0#5 16#64) 2, scalar (.branch .ltu 22#5 5#5 208#64) 4]
 
 def openTextCount : List Op := [.core (.core (.sub 22#5 22#5 5#5))]
 
@@ -26,13 +26,13 @@ set_option maxRecDepth 8192 in
 set_option maxHeartbeats 12000000 in
 theorem gates_checked :
     checkFragment encryptInstructions 0x28 sealCountSetup = true ∧
-    checkFragment encryptInstructions 0x3c [scalar (.branch .ltu 5#5 22#5 0xaa#64) 4] = true ∧
-    checkFragment encryptInstructions 0x2c ((aeadCapacity 40#64 0xb2#64 4).drop 1) = true ∧
-    checkFragment encryptInstructions 0x38 (capacityAgainstCount 0xaa#64) = true ∧
+    checkFragment encryptInstructions 0x3c [scalar (.branch .ltu 5#5 22#5 0xac#64) 4] = true ∧
+    checkFragment encryptInstructions 0x2c ((aeadCapacity 40#64 0xb4#64 4).drop 1) = true ∧
+    checkFragment encryptInstructions 0x38 (capacityAgainstCount 0xac#64) = true ∧
     checkFragment decryptInstructions 0x26 openTagLength = true ∧
     checkFragment decryptInstructions 0x32 openTextCount = true ∧
-    checkFragment decryptInstructions 0x36 (aeadCapacity 24#64 0xbe#64 2) = true ∧
-    checkFragment decryptInstructions 0x42 (capacityAgainstCount 0xb6#64) = true := by
+    checkFragment decryptInstructions 0x36 (aeadCapacity 24#64 0xc0#64 2) = true ∧
+    checkFragment decryptInstructions 0x42 (capacityAgainstCount 0xb8#64) = true := by
   decide +kernel
 
 def textLength (s : CPU) : Word := s.mem.read64 (s.reg 19#5 + 16#64)
@@ -43,7 +43,7 @@ private theorem zero_reg (s : CPU) : s.reg 0#5 = 0#64 := Crypto.RISCV64.reg_zero
 set_option maxHeartbeats 2000000 in
 theorem open_tag_length_effect (s : CPU) :
     let out := execute openTagLength s
-    out.pc = s.pc + (if (textLength s).toNat < 16 then 214#64 else 12#64) ∧
+    out.pc = s.pc + (if (textLength s).toNat < 16 then 216#64 else 12#64) ∧
       out.reg 10#5 = 6#64 ∧ out.reg 22#5 = textLength s ∧ out.reg 5#5 = 16#64 ∧ out.mem = s.mem := by
   simp (config := {decide := true}) [openTagLength, textLength, execute, scalar, Op.step, Crypto.ChaCha20.RISCV64.Op.step,
     Crypto.HMACSHA256.RISCV64.Op.step, Crypto.RISCV64.Instruction.step, Crypto.RISCV64.Width.load,

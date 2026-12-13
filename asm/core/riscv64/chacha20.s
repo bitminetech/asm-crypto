@@ -97,7 +97,8 @@
 .if \unused
 .endif
     mv      a0, s1
-    li      a1, 0
+    sw      zero, A_LENGTHS(sp)
+    addi    a1, sp, A_LENGTHS
     mv      a2, s2
     addi    a3, sp, A_BLOCK
     call    crypto_chacha20_block
@@ -273,8 +274,8 @@ END_FUNCTION crypto_chacha20_aead_decrypt
 
 /*
  * crypto_chacha20_block(key, counter, nonce, block): the ChaCha20 block
- * function of RFC 8439 section 2.3, with the 32-bit block counter in a
- * register. A leaf: the state words 0 to 11 in s0 to s11 and 12 to 15 in
+ * function of RFC 8439 section 2.3. A leaf: the state words 0 to 11 in
+ * s0 to s11 and 12 to 15 in
  * a4 to a7, t1 the round count; s0 to s11 saved at sp.
  */
 LOCAL_FUNCTION crypto_chacha20_block
@@ -317,7 +318,7 @@ LOCAL_FUNCTION crypto_chacha20_block
     lw      s9, 20(a0)
     lw      s10, 24(a0)
     lw      s11, 28(a0)
-    mv      a4, a1
+    lw      a4, 0(a1)
     lw      a5, 0(a2)
     lw      a6, 4(a2)
     lw      a7, 8(a2)
@@ -368,7 +369,8 @@ LOCAL_FUNCTION crypto_chacha20_block
     lw      t2, 28(a0)
     addw    s11, s11, t2
     sw      s11, 44(a3)
-    addw    a4, a4, a1
+    lw      t2, 0(a1)
+    addw    a4, a4, t2
     sw      a4, 48(a3)
     lw      t2, 0(a2)
     addw    a5, a5, t2
@@ -404,6 +406,7 @@ LOCAL_FUNCTION crypto_chacha20_block
     UNWIND_RESTORE s10
     ld      s11, 88(sp)
     UNWIND_RESTORE s11
+    li      a0, CRYPTO_OK
     addi    sp, sp, 96
     UNWIND_FREE 96
     UNWIND_END_EPILOGUE
@@ -426,7 +429,8 @@ LOCAL_FUNCTION crypto_chacha20_xor
     mv      s6, a5
 1:  beqz    s6, 9f
     mv      a0, s1
-    mv      a1, s3
+    sw      s3, 168(sp)
+    addi    a1, sp, 168
     mv      a2, s2
     mv      a3, sp
     call    crypto_chacha20_block

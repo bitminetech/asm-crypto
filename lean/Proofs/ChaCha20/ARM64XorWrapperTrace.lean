@@ -16,7 +16,7 @@ structure SameXorInputs (s t : Arm64.State) : Prop where
 
 theorem setup_values (s : Arm64.State) :
     let out := streamSetup s
-    out.pc = s.pc + 56#64 ∧ out.sp = s.sp - 160#64 ∧
+    out.pc = s.pc + 56#64 ∧ out.sp = s.sp - 176#64 ∧
     streamKey out = s.readReg64 .x0 ∧ streamNonce out = s.readReg64 .x1 ∧
     sourceBase out = s.readReg64 .x3 ∧ targetBase out = s.readReg64 .x4 ∧
     out.readReg64 .x24 = s.readReg64 .x5 := by
@@ -32,7 +32,7 @@ theorem SameXorInputs.setup {s t : Arm64.State} (h : SameXorInputs s t) :
   obtain ⟨pc, sp, key, nonce, src, dst, count⟩ := setup_values s
   obtain ⟨pc', sp', key', nonce', src', dst', count'⟩ := setup_values t
   exact ⟨pc.trans ((congrArg (· + 56#64) h.pc).trans pc'.symm),
-    sp.trans ((congrArg (· - 160#64) h.stack).trans sp'.symm),
+    sp.trans ((congrArg (· - 176#64) h.stack).trans sp'.symm),
     key.trans (h.key.trans key'.symm), nonce.trans (h.nonce.trans nonce'.symm),
     src.trans (h.source.trans src'.symm), dst.trans (h.target.trans dst'.symm),
     count.trans (h.count.trans count'.symm)⟩
@@ -187,7 +187,7 @@ theorem xor_public_trace {base : Address} {s t : Arm64.State}
   have resultA := stream_body n u rfl a.stream
   have resultB := stream_body n v sameFuel.symm b.stream
   have finish := return_trace exitA exitB
-    (resultA.pc.trans ((congrArg (· + 116#64) shared.pc).trans resultB.pc.symm))
+    (resultA.pc.trans ((congrArg (· + 120#64) shared.pc).trans resultB.pc.symm))
     (resultA.stack.trans (shared.stack.trans resultB.stack.symm))
     ((xor_serial s a).returns.trans (input.link.trans (xor_serial t b).returns.symm))
   rw [sa, sb, front, ca, cb, loopA.same_events one, loopB.same_events two, finish]

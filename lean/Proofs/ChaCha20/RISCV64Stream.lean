@@ -14,9 +14,11 @@ def runChunks : Nat → CPU → CPU
 structure StreamEntry (s : CPU) : Prop where
   nested : NestedEntry s
   sourceStable : ∀ i < remainingBytes s,
-    96 ≤ (atByte (source s) i - frameBase s).toNat ∧ 64 ≤ (atByte (source s) i - s.reg 2#5).toNat
+    96 ≤ (atByte (source s) i - frameBase s).toNat ∧ 64 ≤ (atByte (source s) i - s.reg 2#5).toNat ∧
+    4 ≤ (atByte (source s) i - counterAddress s).toNat
   targetStable : ∀ i < remainingBytes s,
-    96 ≤ (atByte (target s) i - frameBase s).toNat ∧ 64 ≤ (atByte (target s) i - s.reg 2#5).toNat
+    96 ≤ (atByte (target s) i - frameBase s).toNat ∧ 64 ≤ (atByte (target s) i - s.reg 2#5).toNat ∧
+    4 ≤ (atByte (target s) i - counterAddress s).toNat
   sourceTarget : ∀ i < remainingBytes s, ∀ j < remainingBytes s,
     atByte (source s) i ≠ atByte (target s) j
   keyTarget : ∀ i < 32, ∀ j < remainingBytes s, atByte (streamKey s) i ≠ atByte (target s) j
@@ -33,26 +35,29 @@ theorem copy_entry {s : CPU} (entry : StreamEntry s) : IterationEntry s := by
   · intro i hi j hj
     exact entry.sourceTarget i (hi.trans_le fit) j (hj.trans_le fit)
   · intro i hi j hj e
-    have fits := (entry.targetStable j (hj.trans_le fit)).2
+    have fits := (entry.targetStable j (hj.trans_le fit)).2.1
     rw [← e, atByte_delta _ _ (by have : chunkLength s ≤ 64 := Nat.min_le_left _ _; omega)] at fits
     exact (Nat.not_lt_of_ge fits) (hi.trans_le (Nat.min_le_left _ _))
 
 theorem advance {s t : CPU} (entry : StreamEntry s) (move : IterationResult s t)
     (aligned : t.pc.toNat % 2 = 0) : StreamEntry t := by
   have frame : frameBase t = frameBase s := congrArg (· - 96#64) move.stack
+  have ctr : counterAddress t = counterAddress s := congrArg (· + counterSlot) move.stack
   have fit : chunkLength s ≤ remainingBytes s := Nat.min_le_right _ _
-  refine ⟨⟨aligned, ?_, ?_, ?_, ?_⟩, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨⟨aligned, ?_, ?_, ?_, ?_, ?_, ?_⟩, ?_, ?_, ?_, ?_, ?_⟩
   · simpa only [move.key, move.stack] using entry.nested.keyScratch
   · simpa only [move.nonce, move.stack] using entry.nested.nonceScratch
   · simpa only [move.key, frame] using entry.nested.keyFrame
   · simpa only [move.nonce, frame] using entry.nested.nonceFrame
+  · simpa only [move.key, ctr] using entry.nested.keyCounter
+  · simpa only [move.nonce, ctr] using entry.nested.nonceCounter
   · intro i hi
     rw [move.remaining] at hi
-    rw [move.nextSource, move.stack, frame, atByte_add]
+    rw [move.nextSource, move.stack, frame, ctr, atByte_add]
     exact entry.sourceStable _ (by omega)
   · intro i hi
     rw [move.remaining] at hi
-    rw [move.nextTarget, move.stack, frame, atByte_add]
+    rw [move.nextTarget, move.stack, frame, ctr, atByte_add]
     exact entry.targetStable _ (by omega)
   · intro i hi j hj
     rw [move.remaining] at hi hj
@@ -107,9 +112,9 @@ structure StreamResult (s out : CPU) : Prop where
       ((Crypto.Reference.chacha20Block (readBytes s.mem (streamKey s) 32)
         (streamCounter s + UInt32.ofNat (i / 64)) (readBytes s.mem (streamNonce s) 12))[i % 64]'(by omega)).toBitVec
   stack : out.reg 2#5 = s.reg 2#5
-  pc : out.pc = s.pc + 98#64
+  pc : out.pc = s.pc + 100#64
   exterior : ∀ a, 96 ≤ (a - frameBase s).toNat → 64 ≤ (a - s.reg 2#5).toNat →
-    remainingBytes s ≤ (a - target s).toNat → out.mem.cells a = s.mem.cells a
+    4 ≤ (a - counterAddress s).toNat → remainingBytes s ≤ (a - target s).toNat → out.mem.cells a = s.mem.cells a
 
 attribute [local irreducible] execute runIteration
 
@@ -121,7 +126,7 @@ theorem stream_body (fuel : Nat) (s : CPU) (count : fuel = (remainingBytes s + 6
     have empty : remainingBytes s = 0 := by omega
     have zero : s.reg 22#5 = 0 := BitVec.eq_of_toNat_eq empty
     rw [runChunks, input_guard, if_pos zero]
-    refine ⟨?_, rfl, rfl, fun _ _ _ _ => rfl⟩
+    refine ⟨?_, rfl, rfl, fun _ _ _ _ _ => rfl⟩
     intro i hi
     omega
   | succ fuel ih =>
@@ -131,7 +136,7 @@ theorem stream_body (fuel : Nat) (s : CPU) (count : fuel = (remainingBytes s + 6
     let next := runIteration ready
     have good : StreamEntry ready := by
       have ne := entry.nested
-      exact ⟨⟨aligned_add_four _ ne.aligned, ne.keyScratch, ne.nonceScratch, ne.keyFrame, ne.nonceFrame⟩,
+      exact ⟨⟨aligned_add_four _ ne.aligned, ne.keyScratch, ne.nonceScratch, ne.keyFrame, ne.nonceFrame, ne.keyCounter, ne.nonceCounter⟩,
         entry.sourceStable, entry.targetStable, entry.sourceTarget, entry.keyTarget, entry.nonceTarget⟩
     have head := iteration_effect ready (copy_entry good)
     have samePC : next.pc = s.pc := by
@@ -142,15 +147,17 @@ theorem stream_body (fuel : Nat) (s : CPU) (count : fuel = (remainingBytes s + 6
     have tail := ih next tailSize (advance good head (by rw [samePC]; exact entry.nested.aligned))
     have stack : next.reg 2#5 = s.reg 2#5 := head.stack
     have frame : frameBase next = frameBase s := congrArg (· - 96#64) stack
+    have counterSlotAddr : counterAddress next = counterAddress s := congrArg (· + counterSlot) stack
     have src : source next = atByte (source s) (chunkLength s) := head.nextSource
     have dst : target next = atByte (target s) (chunkLength s) := head.nextTarget
     rw [runChunks, input_guard, if_neg nz]
     change StreamResult s (runChunks fuel next)
-    refine ⟨?_, tail.stack.trans stack, tail.pc.trans (congrArg (· + 98#64) samePC), ?_⟩
+    refine ⟨?_, tail.stack.trans stack, tail.pc.trans (congrArg (· + 100#64) samePC), ?_⟩
     · intro i hi
       by_cases before : i < chunkLength s
       · have stable := entry.targetStable i hi
-        have keep := tail.exterior (atByte (target s) i) (by rw [frame]; exact stable.1) (by rw [stack]; exact stable.2)
+        have keep := tail.exterior (atByte (target s) i) (by rw [frame]; exact stable.1) (by rw [stack]; exact stable.2.1)
+          (by rw [counterSlotAddr]; exact stable.2.2)
           (by rw [dst, left]; exact earlier_byte _ _ _ _ (s.reg 22#5).isLt (Nat.min_le_right _ _) before)
         rw [read8_of_cell _ keep]
         have within : i < 64 := before.trans_le (Nat.min_le_left _ _)
@@ -167,16 +174,16 @@ theorem stream_body (fuel : Nat) (s : CPU) (count : fuel = (remainingBytes s + 6
           rw [head.key]
           apply same_read
           intro k hk
-          exact head.exterior _ (entry.nested.keyFrame k hk) (entry.nested.keyScratch k hk)
+          exact head.exterior _ (entry.nested.keyFrame k hk) (entry.nested.keyScratch k hk) (entry.nested.keyCounter k hk)
             (distance_of_disjoint _ _ _ fun a ha => entry.keyTarget k hk a (ha.trans_le (Nat.min_le_right _ _)))
         have nonce : readBytes next.mem (streamNonce next) 12 = readBytes s.mem (streamNonce s) 12 := by
           rw [head.nonce]
           apply same_read
           intro k hk
-          exact head.exterior _ (entry.nested.nonceFrame k hk) (entry.nested.nonceScratch k hk)
+          exact head.exterior _ (entry.nested.nonceFrame k hk) (entry.nested.nonceScratch k hk) (entry.nested.nonceCounter k hk)
             (distance_of_disjoint _ _ _ fun a ha => entry.nonceTarget k hk a (ha.trans_le (Nat.min_le_right _ _)))
         have stable := entry.sourceStable i hi
-        have keep := head.exterior (atByte (source s) i) stable.1 stable.2
+        have keep := head.exterior (atByte (source s) i) stable.1 stable.2.1 stable.2.2
           (distance_of_disjoint _ _ _ fun a ha => entry.sourceTarget i hi a (ha.trans_le (Nat.min_le_right _ _)))
         have ctr : streamCounter next + UInt32.ofNat (j / 64) = streamCounter s + UInt32.ofNat (i / 64) := by
           rw [head.counter]
@@ -185,11 +192,11 @@ theorem stream_body (fuel : Nat) (s : CPU) (count : fuel = (remainingBytes s + 6
           exact congrArg (streamCounter s + ·) (UInt32.add_comm _ _)
         rw [src, dst, full, atByte_add, atByte_add, sum, read8_of_cell _ keep, key, nonce, ctr] at tailByte
         simpa only [offset] using tailByte
-    · intro a aframe ascratch atarget
+    · intro a aframe ascratch acounter atarget
       have moved : remainingBytes next ≤ (a - target next).toNat := by
         rw [left, dst]
         exact advance_distance _ _ _ _ (Nat.min_le_right _ _) atarget
-      rw [tail.exterior a (by rwa [frame]) (by rwa [stack]) moved]
-      exact head.exterior a aframe ascratch ((Nat.min_le_right _ _).trans atarget)
+      rw [tail.exterior a (by rwa [frame]) (by rwa [stack]) (by rwa [counterSlotAddr]) moved]
+      exact head.exterior a aframe ascratch acounter ((Nat.min_le_right _ _).trans atarget)
 
 end Crypto.ChaCha20.RISCV64

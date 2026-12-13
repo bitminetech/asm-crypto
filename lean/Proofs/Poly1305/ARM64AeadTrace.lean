@@ -53,10 +53,11 @@ theorem SameAeadPublic.leaveEvents {base mode a b} (h : @SameAeadPublic base mod
 
 theorem AeadKeyTrace.public {base mode a b x y} (h : @SameAeadPublic base mode a b)
     (left : AeadKeyTrace a x) (right : AeadKeyTrace b y) : x = y := by
-  obtain ⟨s, one, initS, seqS, headS, entryS, codeS, pcS, spS, keyS, nonceS, dstS, linkS, runS, helperS⟩ := left.trace
-  obtain ⟨t, two, initT, seqT, headT, entryT, _, pcT, spT, keyT, nonceT, dstT, linkT, runT, helperT⟩ := right.trace
+  obtain ⟨s, one, initS, seqS, headS, entryS, codeS, pcS, spS, keyS, counterS, nonceS, dstS, linkS, runS, helperS⟩ := left.trace
+  obtain ⟨t, two, initT, seqT, headT, entryT, _, pcT, spT, keyT, counterT, nonceT, dstT, linkT, runT, helperT⟩ := right.trace
   have body := block_public_trace s t entryS entryT ⟨spS.trans (h.workspace.trans spT.symm),
-    keyS.trans (h.key.trans keyT.symm), nonceS.trans (h.nonce.trans nonceT.symm),
+    keyS.trans (h.key.trans keyT.symm),
+    counterS.trans ((congrArg (· + 128#64) h.workspace).trans counterT.symm), nonceS.trans (h.nonce.trans nonceT.symm),
     dstS.trans (h.workspace.trans dstT.symm), linkS.trans linkT.symm⟩ pcS pcT codeS runS runT
   have call : one = two := headS.trans ((congrArg₂ List.cons (by rw [h.workspace]) body).trans headT.symm)
   have helper : initS = initT := by

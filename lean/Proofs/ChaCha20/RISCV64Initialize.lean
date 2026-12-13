@@ -65,7 +65,7 @@ def setup : List Load :=
    .constant 18#5 0x79623000#64 (-718#64), .constant 19#5 0x6b206000#64 0x574#64] ++
   (List.range 8).map (fun i => .word (slotReg (Fin.ofNat 16 (i + 4))) keyReg
     (BitVec.ofNat 64 (4 * i)) 4) ++
-  [.move 14#5 counterReg, .word 15#5 nonceReg 0#64 2, .word 16#5 nonceReg 4#64 4,
+  [.word 14#5 counterReg 0#64 2, .word 15#5 nonceReg 0#64 2, .word 16#5 nonceReg 4#64 4,
    .word 17#5 nonceReg 8#64 4, .immediate 6#5 10#64]
 
 def loadCode : List Op := setup.flatMap Load.instructions
@@ -228,7 +228,7 @@ set_option maxHeartbeats 3600000 in
 theorem load_effect (cpu : CPU) :
     let out := execute loadCode cpu
     readWords out = readInitialWords cpu.mem (cpu.reg keyReg) (cpu.reg nonceReg)
-      ((cpu.reg counterReg).setWidth 32) ∧
+      (cpu.mem.read32 (cpu.reg counterReg)) ∧
     out.pc = cpu.pc + 78#64 ∧ out.mem = cpu.mem ∧ out.reg 6#5 = 10#64 ∧
     (∀ r, protectedRegister r → r ≠ 6#5 → out.reg r = cpu.reg r) := by
   let out := execute loadCode cpu

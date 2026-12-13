@@ -56,6 +56,7 @@ class Poly1305DependencyTests(unittest.TestCase):
         leaves = ("poly1305_init", "poly1305_blocks", "poly1305_emit")
         functions = {
             "chacha": "crypto_chacha20_xor",
+            "chacha_block": "crypto_chacha20_block",
             "poly1305": "crypto_poly1305_mac",
             "poly1305_init": "crypto_poly1305_init",
             "poly1305_blocks": "crypto_poly1305_blocks",
@@ -70,7 +71,7 @@ class Poly1305DependencyTests(unittest.TestCase):
             self.assertEqual(path, family)
             return {"linux-arm64": {functions[family]}}
 
-        for missing in (None, "poly1305", *leaves):
+        for missing in (None, "chacha_block", "chacha", "poly1305", *leaves):
             with self.subTest(missing=missing), tempfile.TemporaryDirectory() as directory:
                 doc = Path(directory) / "test.md"
                 doc.write_text("## Results\n")
@@ -81,9 +82,10 @@ class Poly1305DependencyTests(unittest.TestCase):
                       patch.object(tick, "table", return_value="results") as render):
                     tick.main(directory, directory, **paths)
                 claims = render.call_args.kwargs
-                for family in ("poly1305", "aead"):
-                    expected = {"linux-arm64": {functions[family]}} if missing is None else {}
-                    self.assertEqual(claims[f"{family}_claims"], expected)
+                expected = {family: {"linux-arm64": {function}} for family, function in functions.items()}
+                self.assertEqual(claims["poly1305_claims"], {} if missing in ("poly1305", *leaves) else expected["poly1305"])
+                self.assertEqual(claims["chacha_claims"], {} if missing in ("chacha", "chacha_block") else expected["chacha"])
+                self.assertEqual(claims["aead_claims"], expected["aead"] if missing is None else {})
                 for leaf in leaves:
                     expected = {} if missing == leaf else {"linux-arm64": {functions[leaf]}}
                     self.assertEqual(claims[f"{leaf}_claims"], expected)

@@ -33,20 +33,20 @@ def encoding : CallLabel → CallEncoding
   | .macFull => ⟨0x44, 492#64⟩
   | .macTail => ⟨0x88, 424#64⟩
   | .macEmit => ⟨0x90, 656#64⟩
-  | .sealKey => ⟨0x48, 488#64⟩
-  | .sealInit => ⟨0x50, 1808#64⟩
-  | .sealCipher => ⟨0x68, 1416#64⟩
-  | .sealAad => ⟨0x80, 2128#64⟩
-  | .sealData => ⟨0x92, 2110#64⟩
-  | .sealLengths => ⟨0xac, 2084#64⟩
-  | .sealEmit => ⟨0xb4, 2316#64⟩
-  | .openKey => ⟨0x52, 206#64⟩
-  | .openInit => ⟨0x5a, 1526#64⟩
-  | .openAad => ⟨0x78, 1864#64⟩
-  | .openData => ⟨0x8a, 1846#64⟩
-  | .openLengths => ⟨0xa4, 1820#64⟩
-  | .openEmit => ⟨0xac, 2052#64⟩
-  | .openCipher => ⟨0xec, 1012#64⟩
+  | .sealKey => ⟨0x4a, 486#64⟩
+  | .sealInit => ⟨0x52, 1822#64⟩
+  | .sealCipher => ⟨0x6a, 1430#64⟩
+  | .sealAad => ⟨0x82, 2142#64⟩
+  | .sealData => ⟨0x94, 2124#64⟩
+  | .sealLengths => ⟨0xae, 2098#64⟩
+  | .sealEmit => ⟨0xb6, 2330#64⟩
+  | .openKey => ⟨0x54, 204#64⟩
+  | .openInit => ⟨0x5c, 1540#64⟩
+  | .openAad => ⟨0x7a, 1878#64⟩
+  | .openData => ⟨0x8c, 1860#64⟩
+  | .openLengths => ⟨0xa6, 1834#64⟩
+  | .openEmit => ⟨0xae, 2066#64⟩
+  | .openCipher => ⟨0xee, 1026#64⟩
 
 def callInstruction (label : CallLabel) : Op :=
   .core (.core (.jal 1#5 (encoding label).displacement))

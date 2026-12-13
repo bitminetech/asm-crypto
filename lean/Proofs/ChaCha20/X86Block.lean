@@ -113,6 +113,7 @@ structure BlockResult (s out : Cpu) : Prop where
   reference : readBytes (byteView out.mem) (outputAddress s) 64 =
     Crypto.Reference.chacha20Block (readBytes (byteView s.mem) (keyAddress s) 32)
       (UInt32.ofBitVec (blockCounter s)) (readBytes (byteView s.mem) (nonceAddress s) 12)
+  status : out.regs.get .rax = 0#64
   returns : out.rip = s.mem.readSize .q (s.regs.get .rsp)
   stack : out.regs.get .rsp = s.regs.get .rsp + 8#64
   live : out.stopped = false
@@ -167,15 +168,20 @@ theorem block_serial (s : Cpu) (entry : BlockEntry s) :
   have finish := return_effect written finalLive (by rw [retWord]; exact entry.link)
   change BlockResult s (step returnInstr written)
   rw [finish]
-  refine ⟨?_, retWord, ?_, finalLive, ?_, ?_⟩
+  refine ⟨?_, ?_, retWord, ?_, finalLive, ?_, ?_⟩
   · change readBytes (byteView written.mem) _ _ = _
     rw [f]
     change readBytes (byteView (stored fed).mem) (outputAddress s) 64 = _
     rw [← target, stored_output, report.1, fed_words, loop.1, words, memory]
     have k : keyAddress work = keyAddress s := keep _ (by decide)
     have n : nonceAddress work = nonceAddress s := keep _ (by decide)
-    have c : blockCounter work = blockCounter s := congrArg (BitVec.setWidth 32) (keep _ (by decide))
+    have c : blockCounter work = blockCounter s := by
+      rw [blockCounter, blockCounter, counterAddress, counterAddress, keep _ (by decide), memory]
     rw [k, n, c, read_initial, ← block_from_rounds]
+  · change (written.regs.set .rsp _).get .rax = _
+    rw [Regs.get_set_ne _ _ _ _ (by decide), f]
+    change fed.regs.get .rax = _
+    rw [report.2.2.2.1, loop.2.2.1]
   · change (written.regs.set .rsp _).get .rsp = _
     rw [Regs.get_set_same, currentStack]
   · intro r h hsp

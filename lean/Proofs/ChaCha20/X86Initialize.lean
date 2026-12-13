@@ -12,7 +12,8 @@ open EthLib.Cryptography.ChaCha20Poly1305 (State)
 def keyAddress (s : Cpu) : Val := s.regs.get .rdi
 def nonceAddress (s : Cpu) : Val := s.regs.get .rdx
 def outputAddress (s : Cpu) : Val := s.regs.get .rcx
-def blockCounter (s : Cpu) : BitVec 32 := (s.regs.get .rsi).setWidth 32
+def counterAddress (s : Cpu) : Val := s.regs.get .rsi
+def blockCounter (s : Cpu) : BitVec 32 := (byteView s.mem).read32 (counterAddress s)
 
 def constantVector : BitVec 128 := 0x6b20657479622d323320646e61707865#128
 
@@ -21,7 +22,7 @@ def fromReg (reg : GPR) (disp : Val := 0#64) : Ea := { base := some reg, disp :=
 def relative (disp : Val) : Ea := { ripRel := true, disp := disp }
 
 def nonceCode (dst : XmmReg) : List Instr :=
-  [⟨.vmovg true .d dst .rsi, 4⟩,
+  [⟨.vmovgld .d dst (fromReg .rsi), 4⟩,
    ⟨.vmovgld .q .x5 (fromReg .rdx), 4⟩,
    ⟨.vshiftdq true .x5 4#8, 5⟩,
    ⟨.vbin .or dst .x5, 4⟩,
@@ -58,20 +59,16 @@ private theorem byteView_read32 (s : Cpu) (a : Val) :
     (s.readMem .d a).setWidth 32 = (byteView s.mem).read32 a := by
   exact Crypto.X86_64.byteView_read32 s.mem a
 
-private theorem nonce_pack (ctr : BitVec 64) (first : BitVec 64) (last : BitVec 32) :
-    (ctr.setWidth 128 &&& Size.d.mask.setWidth 128 ||| (first.setWidth 128 <<< (32 : Nat))) |||
-      (last.setWidth 128 <<< (96 : Nat)) = last ++ first ++ ctr.setWidth 32 := by
-  have low : ctr.setWidth 128 &&& Size.d.mask.setWidth 128 = (ctr.setWidth 32).setWidth 128 := by
-    simp only [Size.mask, Size.bits]
-    bv_kernel
-  rw [low]
-  have packed : (last ++ first ++ ctr.setWidth 32).setWidth 128 =
+private theorem nonce_pack (ctr : BitVec 32) (first : BitVec 64) (last : BitVec 32) :
+    (ctr.setWidth 128 ||| (first.setWidth 128 <<< (32 : Nat))) |||
+      (last.setWidth 128 <<< (96 : Nat)) = last ++ first ++ ctr := by
+  have packed : (last ++ first ++ ctr).setWidth 128 =
       (last.setWidth 128 <<< (96 : Nat)) ||| (first.setWidth 128 <<< (32 : Nat)) |||
-        (ctr.setWidth 32).setWidth 128 :=
+        (ctr).setWidth 128 :=
     BitVec.setWidth_append_append_eq_shiftLeft_setWidth_or
   rw [BitVec.setWidth_eq] at packed
   rw [packed]
-  generalize (ctr.setWidth 32).setWidth 128 = a
+  generalize (ctr).setWidth 128 = a
   generalize (first.setWidth 128 <<< (32 : Nat)) = b
   generalize (last.setWidth 128 <<< (96 : Nat)) = c
   rw [BitVec.or_comm (a ||| b) c, BitVec.or_comm a b, ← BitVec.or_assoc]
@@ -94,7 +91,7 @@ theorem nonce_effect (s : Cpu) (live : s.stopped = false) (d : XmmReg) (separate
       VMovKind.aligned, vshiftdqApply, vbinFlags, VBinKind.isMinMax, vbinApply,
       Value.trunc, Xmms.get_set_ne _ d .x5 _ separate,
       Xmms.get_set_ne _ .x5 d _ (Ne.symm separate), BitVec.add_assoc, nonceVector, blockCounter,
-      nonceAddress, ← byteView_read32 s, byteView_read64, nonce_pack]
+      counterAddress, nonceAddress, ← byteView_read32 s, byteView_read64, nonce_pack]
   refine ⟨computation.1, computation.2.1, computation.2.2.1,
     computation.2.2.2.1, computation.2.2.2.2, ?_⟩
   intro r h1 h2

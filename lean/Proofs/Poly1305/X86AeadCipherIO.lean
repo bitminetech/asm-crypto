@@ -13,8 +13,8 @@ open Crypto.ChaCha20.X86_64 (execute runXor XorResult XorEntry)
 open Crypto.Reference (sealedCiphertext)
 
 def cipherArgsOffset : AeadMode → Nat
-  | .seal => 0x5f
-  | .openPacket => 0x146
+  | .seal => 0x70
+  | .openPacket => 0x157
 
 def cipherTraceData {base mode} (call : AeadInvocation base mode) : List DataAccess :=
   [readWord (match mode with

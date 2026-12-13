@@ -11,6 +11,7 @@ open Crypto.HMACSHA256.X86_64 (LocalInstruction localAccesses local_memory_effec
 
 def wrapperOp : (i : Instr) → Option (PLift (LocalInstruction i))
   | ⟨.mov sz dst src, _⟩ => some ⟨.scalar ⟨.mov sz dst src, rfl⟩⟩
+  | ⟨.lea sz dst src, _⟩ => some ⟨.scalar ⟨.lea sz dst src, rfl⟩⟩
   | ⟨.movx .zero sz .b dst src, _⟩ => some ⟨.scalar ⟨.zeroExtendByte sz dst src, rfl⟩⟩
   | ⟨.push .q (.reg r), _⟩ => some ⟨.scalar ⟨.push r, rfl⟩⟩
   | ⟨.pop .q (.reg r), _⟩ => some ⟨.scalar ⟨.pop r, rfl⟩⟩

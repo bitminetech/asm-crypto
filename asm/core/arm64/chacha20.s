@@ -78,7 +78,8 @@
  */
 .macro POLY_KEY
     mov     x0, x19
-    mov     x1, #0
+    str     wzr, [sp, #A_LENGTHS]
+    add     x1, sp, #A_LENGTHS
     mov     x2, x20
     add     x3, sp, #A_BLOCK
     bl      crypto_chacha20_block
@@ -250,8 +251,8 @@ END_FUNCTION crypto_chacha20_aead_decrypt
 
 /*
  * crypto_chacha20_block(key, counter, nonce, block): the ChaCha20 block
- * function of RFC 8439 section 2.3, with the 32-bit block counter in a
- * register. A leaf: the state in w0 to w15, the round count in x16, the
+ * function of RFC 8439 section 2.3. A leaf: the state in w0 to w15, the
+ * round count in x16, the
  * arguments at sp (key, counter, nonce, block).
  */
 LOCAL_FUNCTION crypto_chacha20_block
@@ -262,7 +263,7 @@ LOCAL_FUNCTION crypto_chacha20_block
     stp     x2, x3, [sp, #16]
     mov     x17, x0
     mov     x16, x2
-    mov     w12, w1
+    ldr     w12, [x1]
     ldp     w4, w5, [x17]
     ldp     w6, w7, [x17, #8]
     ldp     w8, w9, [x17, #16]
@@ -309,7 +310,8 @@ LOCAL_FUNCTION crypto_chacha20_block
     add     w10, w10, w17
     ldr     w17, [x16, #28]
     add     w11, w11, w17
-    ldr     x17, [sp, #8]
+    ldr     x16, [sp, #8]
+    ldr     w17, [x16]
     add     w12, w12, w17
     ldr     x16, [sp, #16]
     ldr     w17, [x16]
@@ -327,6 +329,7 @@ LOCAL_FUNCTION crypto_chacha20_block
     stp     w10, w11, [x16, #40]
     stp     w12, w13, [x16, #48]
     stp     w14, w15, [x16, #56]
+    mov     x0, #CRYPTO_OK
     UNWIND_BEGIN_EPILOGUE
     add     sp, sp, #32
     UNWIND_FREE 32
@@ -341,7 +344,7 @@ END_FUNCTION crypto_chacha20_block
  * x24 bytes left. The key stream block at sp.
  */
 LOCAL_FUNCTION crypto_chacha20_xor
-    ENTER   0, 64
+    ENTER   0, 80
     mov     x19, x0
     mov     x20, x1
     mov     w21, w2
@@ -350,7 +353,8 @@ LOCAL_FUNCTION crypto_chacha20_xor
     mov     x24, x5
 1:  cbz     x24, 9f
     mov     x0, x19
-    mov     w1, w21
+    str     w21, [sp, #64]
+    add     x1, sp, #64
     mov     x2, x20
     mov     x3, sp
     bl      crypto_chacha20_block
@@ -377,7 +381,7 @@ LOCAL_FUNCTION crypto_chacha20_xor
     add     x9, x9, #1
     cmp     x9, x24
     b.lo    4b
-9:  LEAVE   0, 64
+9:  LEAVE   0, 80
 END_FUNCTION crypto_chacha20_xor
 
 /* ---------------------------------------------------------------- Poly1305 */

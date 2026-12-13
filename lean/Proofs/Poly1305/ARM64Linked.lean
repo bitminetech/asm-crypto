@@ -28,7 +28,7 @@ def LinkedRoutine.bytes : LinkedRoutine → List (Array UInt8)
   | .authenticate => macInstructions
   | .seal => encryptInstructions
   | .openPacket => decryptInstructions
-  | .chaCha20 => Crypto.ChaCha20.ARM64.blockInstructions ++ Crypto.ChaCha20.ARM64.xorInstructions
+  | .chaCha20 => Crypto.ChaCha20.ARM64.linkedInstructions
   | .chaCha20Xor => Crypto.ChaCha20.ARM64.xorInstructions
 
 def LinkedRoutine.address (r : LinkedRoutine) (base : Word) := base + BitVec.ofNat 64 r.offset

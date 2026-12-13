@@ -30,8 +30,9 @@ theorem InitializedTrace.public {base mode a b x y} (same : @SameAeadPublic base
   obtain ⟨ga, ka, ba, ia, la, ha, _, gateA, keyA, blockA, initA, leafA⟩ := left.parts
   obtain ⟨gb, kb, bb, ib, lb, hb, _, gateB, keyB, blockB, initB, leafB⟩ := right.parts
   rw [same.workspace, same.key, same.nonce] at blockA
+  rw [same.workspace] at keyA
   rw [same.workspace, same.state] at leafA
-  rw [ha, hb, gateA.public same gateB, keyA.public keyB (by decide +kernel), blockA.public blockB,
+  rw [ha, hb, gateA.public same gateB, keyA.public keyB (by change (publicPath aeadBlockArgs [2#5]).isSome = true; decide +kernel), blockA.public blockB,
     initA.public initB (by decide +kernel), leafA.public leafB (by change (publicPath _ [1#5, 2#5, 11#5, 10#5]).isSome = true; decide +kernel)]
 
 theorem InitializedTrace.cost {base mode} {call : AeadInvocation base mode} {events}

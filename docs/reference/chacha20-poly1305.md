@@ -71,7 +71,7 @@ crypto_chacha20_aead_encrypt(key, nonce, plaintext, aad, sealed) -> status
 
 ### Limits
 
-- Stack: 360 bytes on x86-64 (return address included), 448 bytes on ARM64, 544 bytes on RISC-V, callees included. The block control record reuses the first 16 bytes of the key stream block after Poly1305 initialization.
+- Stack: 360 bytes on x86-64 (return address included), 464 bytes on ARM64, 544 bytes on RISC-V, callees included. The block control record reuses the first 16 bytes of the key stream block after Poly1305 initialization.
 
 ### ABI
 
@@ -135,7 +135,7 @@ crypto_chacha20_aead_decrypt(key, nonce, sealed, aad, plaintext) -> status
 
 ### Limits
 
-- Stack: 360 bytes on x86-64 (return address included), 448 bytes on ARM64, 544 bytes on RISC-V, callees included. The block control record reuses the first 16 bytes of the key stream block after Poly1305 initialization.
+- Stack: 360 bytes on x86-64 (return address included), 464 bytes on ARM64, 544 bytes on RISC-V, callees included. The block control record reuses the first 16 bytes of the key stream block after Poly1305 initialization.
 
 ### ABI
 

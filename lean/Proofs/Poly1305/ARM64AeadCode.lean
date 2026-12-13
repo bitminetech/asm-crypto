@@ -11,7 +11,8 @@ def sealImage := routineImage encryptInstructions
 def openImage := routineImage decryptInstructions
 
 def aeadBlockArgs : List Arm64.Instr :=
-  [macMove .x0 .x19, setReg .x1 0, macMove .x2 .x20, addImm .x3 .sp 0]
+  [macMove .x0 .x19, .str .W32 .xzr (.Offset .sp 128#64),
+   addImm .x1 .sp 128, macMove .x2 .x20, addImm .x3 .sp 0]
 
 def aeadInitArgs : List Arm64.Instr := [addImm .x1 .sp 64, addImm .x0 .sp 0]
 
@@ -57,21 +58,21 @@ set_option maxHeartbeats 17000000 in
 theorem aead_fragments_checked :
     checkStraightLine sealImage 0x50 aeadBlockArgs = true ∧
     checkStraightLine openImage 0x5c aeadBlockArgs = true ∧
-    checkStraightLine sealImage 0x64 aeadInitArgs = true ∧
-    checkStraightLine openImage 0x70 aeadInitArgs = true ∧
-    checkStraightLine sealImage 0x70 sealCipherArgs = true ∧
-    checkStraightLine openImage 0x7c openCiphertext = true ∧
-    checkStraightLine sealImage 0x94 aeadAadArgs = true ∧
-    checkStraightLine openImage 0x84 aeadAadArgs = true ∧
-    checkStraightLine sealImage 0xb8 aeadDataArgs = true ∧
-    checkStraightLine openImage 0xa8 aeadDataArgs = true ∧
-    checkStraightLine sealImage 0xd8 aeadLengthsArgs = true ∧
-    checkStraightLine openImage 0xc8 aeadLengthsArgs = true ∧
-    checkStraightLine sealImage 0x104 aeadEmitArgs = true ∧
-    checkStraightLine openImage 0xf4 aeadEmitArgs = true ∧
-    checkStraightLine sealImage 0x110 sealOutput = true ∧
-    checkStraightLine openImage 0x128 openCipherArgs = true ∧
-    checkStraightLine openImage 0x144 openOutput = true := by decide +kernel
+    checkStraightLine sealImage 0x68 aeadInitArgs = true ∧
+    checkStraightLine openImage 0x74 aeadInitArgs = true ∧
+    checkStraightLine sealImage 0x74 sealCipherArgs = true ∧
+    checkStraightLine openImage 0x80 openCiphertext = true ∧
+    checkStraightLine sealImage 0x98 aeadAadArgs = true ∧
+    checkStraightLine openImage 0x88 aeadAadArgs = true ∧
+    checkStraightLine sealImage 0xbc aeadDataArgs = true ∧
+    checkStraightLine openImage 0xac aeadDataArgs = true ∧
+    checkStraightLine sealImage 0xdc aeadLengthsArgs = true ∧
+    checkStraightLine openImage 0xcc aeadLengthsArgs = true ∧
+    checkStraightLine sealImage 0x108 aeadEmitArgs = true ∧
+    checkStraightLine openImage 0xf8 aeadEmitArgs = true ∧
+    checkStraightLine sealImage 0x114 sealOutput = true ∧
+    checkStraightLine openImage 0x12c openCipherArgs = true ∧
+    checkStraightLine openImage 0x148 openOutput = true := by decide +kernel
 
 def cipherInputs (s : Arm64.State) (text : Word) : Word := s.mem.read64 (text + 8#64)
 def aeadAadCount (s : Arm64.State) : Word := s.mem.read64 (s.readReg64 .x22 + 16#64)
@@ -87,13 +88,22 @@ macro "aead_scalar" : tactic => `(tactic|
     Arm64.Reg.x19, Arm64.Reg.x20, Arm64.Reg.x21, Arm64.Reg.x22, Arm64.Reg.x23, Arm64.Reg.x24, Arm64.Reg.x25,
     addWithCarry64_add, BitVec.add_assoc])
 
-theorem aead_block_args_effect (s : Arm64.State) :
+theorem aead_block_args_effect (s : Arm64.State) (aligned : s.spAligned = true)
+    (write : s.mem.canWrite (s.sp + 128#64) 4 = true) :
     let out := runDecoded aeadBlockArgs s
-    out.readReg64 .x0 = s.readReg64 .x19 ∧ out.readReg64 .x1 = 0#64 ∧
-      out.readReg64 .x2 = s.readReg64 .x20 ∧ out.readReg64 .x3 = s.sp ∧ out.mem = s.mem ∧
-      out.sp = s.sp ∧ out.pc = s.pc + 16#64 ∧ out.status = s.status := by
-  simp only [aeadBlockArgs]
-  aead_scalar
+    out.readReg64 .x0 = s.readReg64 .x19 ∧ out.readReg64 .x1 = s.sp + 128#64 ∧
+      out.readReg64 .x2 = s.readReg64 .x20 ∧ out.readReg64 .x3 = s.sp ∧ out.mem = s.mem.write32 (s.sp + 128#64) 0#32 ∧
+      out.sp = s.sp ∧ out.pc = s.pc + 20#64 ∧ out.status = s.status := by
+  simp (config := {decide := true}) [aeadBlockArgs, runDecoded, macMove, addImm,
+    Arm64.execInstWithSvc, Arm64.evalLogical, Arm64.evalAddSub, Arm64.execStr,
+    Arm64.checkAddrSPAligned, Arm64.checkRegSPAligned, Arm64.AddrMode.baseReg, Arm64.evalAddrMode,
+    Arm64.MemWidth.bytes, Arm64.Memory.writeSized, Arm64.State.setMem, aligned, write,
+    Arm64.State.readReg, Arm64.State.writeReg, Arm64.shiftVal, Arm64.shift32, Arm64.shift64,
+    Arm64.Reg.x0, Arm64.Reg.x1, Arm64.Reg.x2, Arm64.Reg.x3, Arm64.Reg.x19, Arm64.Reg.x20,
+    addWithCarry64_add, BitVec.add_assoc]
+  cases s
+  simp [Arm64.State.setPC, Arm64.State.advancePC, Arm64.State.writeReg64, Arm64.State.readReg64,
+    Arm64.RegFile.read, Arm64.RegFile.write, BitVec.add_assoc]
 
 theorem aead_init_args_effect (s : Arm64.State) :
     let out := runDecoded aeadInitArgs s

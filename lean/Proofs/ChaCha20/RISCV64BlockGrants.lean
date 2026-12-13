@@ -35,7 +35,7 @@ private def doubleIn (off : Addr) (extent : Nat) : Bool :=
 private def blockMemoryFits (op : Op) : Bool :=
   match op with
   | .core (.scalar ⟨.load .word _ r off, _⟩) =>
-    if r = keyReg then wordIn off 32 else r == nonceReg && wordIn off 12
+    if r = keyReg then wordIn off 32 else if r = counterReg then wordIn off 4 else r == nonceReg && wordIn off 12
   | .core (.scalar ⟨.store .word _ r off, _⟩) => r == outputReg && wordIn off 64
   | .core (.scalar ⟨.load .double _ r off, _⟩) |
     .core (.scalar ⟨.store .double _ r off, _⟩) => r == 2#5 && doubleIn off 96
@@ -54,10 +54,12 @@ structure BlockGrants (base : Addr) (s : CPU) : Prop where
   baseAligned : base.toNat % 2 = 0
   executable : s.mem.canExec base blockSize = true
   keyAligned : (key s).toNat % 4 = 0
+  counterAligned : (s.reg counterReg).toNat % 4 = 0
   nonceAligned : (nonce s).toNat % 4 = 0
   targetAligned : (destination s).toNat % 4 = 0
   stackAligned : (s.reg 2#5).toNat % 8 = 0
   keyReadable : s.mem.canRead (key s) 32 = true
+  counterReadable : s.mem.canRead (s.reg counterReg) 4 = true
   nonceReadable : s.mem.canRead (nonce s) 12 = true
   targetWritable : s.mem.canWrite (destination s) 64 = true
   stackReadable : s.mem.canRead (s.reg 2#5) 96 = true
@@ -108,9 +110,14 @@ private theorem block_data_granted {base : Addr} {s : CPU} (grants : BlockGrants
         · subst b
           simp only [if_pos rfl] at known
           exact (inWord _ _ _ known).permitted_read grants.keyAligned grants.keyReadable
-        · rw [if_neg key, Bool.and_eq_true, beq_iff_eq] at known
-          obtain ⟨rfl, fit⟩ := known
-          exact (inWord _ _ _ fit).permitted_read grants.nonceAligned grants.nonceReadable
+        · rw [if_neg key] at known
+          by_cases counter : b = counterReg
+          · subst b
+            simp only [if_pos rfl] at known
+            exact (inWord _ _ _ known).permitted_read grants.counterAligned grants.counterReadable
+          · rw [if_neg counter, Bool.and_eq_true, beq_iff_eq] at known
+            obtain ⟨rfl, fit⟩ := known
+            exact (inWord _ _ _ fit).permitted_read grants.nonceAligned grants.nonceReadable
       · obtain ⟨rfl, fit⟩ := by simpa only [Bool.and_eq_true, beq_iff_eq] using known
         exact (inDouble _ _ _ fit).permitted_read grants.stackAligned grants.stackReadable
     case store w src b off =>

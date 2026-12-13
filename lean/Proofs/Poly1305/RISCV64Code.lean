@@ -92,10 +92,10 @@ set_option maxRecDepth 16384 in
 set_option maxHeartbeats 18000000 in
 theorem aead_layouts :
     layout encryptOffset encryptInstructions
-      [(0x48, chachaBlockOffset), (0x50, initOffset), (0x68, chachaXorOffset), (0x80, blocksOffset), (0x92, blocksOffset), (0xac, blocksOffset), (0xb4, emitOffset)]
+      [(0x4a, chachaBlockOffset), (0x52, initOffset), (0x6a, chachaXorOffset), (0x82, blocksOffset), (0x94, blocksOffset), (0xae, blocksOffset), (0xb6, emitOffset)]
       (encryptSize - 2) = true ∧
     layout decryptOffset decryptInstructions
-      [(0x52, chachaBlockOffset), (0x5a, initOffset), (0x78, blocksOffset), (0x8a, blocksOffset), (0xa4, blocksOffset), (0xac, emitOffset), (0xec, chachaXorOffset)]
+      [(0x54, chachaBlockOffset), (0x5c, initOffset), (0x7a, blocksOffset), (0x8c, blocksOffset), (0xa6, blocksOffset), (0xae, emitOffset), (0xee, chachaXorOffset)]
       (decryptSize - 2) = true := by decide +kernel
 
 end Crypto.Poly1305.RISCV64

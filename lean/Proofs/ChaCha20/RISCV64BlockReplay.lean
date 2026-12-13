@@ -85,16 +85,18 @@ def reserveBlock : Op := .core (.scalar ⟨.addi 2#5 2#5 (-96#64), 2⟩)
 def releaseBlock : Op := .core (.scalar ⟨.addi 2#5 2#5 96#64, 2⟩)
 def returnBlock : Op := .core (.scalar ⟨.ret, 2⟩)
 
+private def statusBlock : Op := .core (.scalar ⟨.addi keyReg 0#5 0#64, 2⟩)
+
 private def middleBlock : List Op :=
   saveCode.drop 1 ++ loadCode ++ loopPath 10 ++ feedCode ++ restoreCode.take 12
 
 set_option maxRecDepth 32768 in
 set_option maxHeartbeats 26000000 in
-private theorem block_pieces : blockPath = [reserveBlock] ++ middleBlock ++ [releaseBlock, returnBlock] := by
+private theorem block_pieces : blockPath = [reserveBlock] ++ middleBlock ++ [statusBlock, releaseBlock, returnBlock] := by
   decide +kernel
 
 private def keepsBases (i : Op) : Bool :=
-  !([2#5, keyReg, nonceReg, outputReg] : List Reg).any (fun r => i.destination == some r)
+  !([2#5, keyReg, counterReg, nonceReg, outputReg] : List Reg).any (fun r => i.destination == some r)
 
 set_option maxRecDepth 32768 in
 set_option maxHeartbeats 20000000 in
@@ -102,30 +104,33 @@ private theorem middle_keeps : middleBlock.all keepsBases = true := by decide +k
 
 private theorem preserves_base_register {s : CPU} {op : Op}
     (unchanged : keepsBases op = true) {r : Reg}
-    (inList : r ∈ ([2#5, keyReg, nonceReg, outputReg] : List Reg)) :
+    (inList : r ∈ ([2#5, keyReg, counterReg, nonceReg, outputReg] : List Reg)) :
     (op.step s).reg r = s.reg r := by
   apply op.keeps_register s
   intro changes
-  have found : ([2#5, keyReg, nonceReg, outputReg] : List Reg).any (fun r => op.destination == some r) = true :=
+  have found : ([2#5, keyReg, counterReg, nonceReg, outputReg] : List Reg).any (fun r => op.destination == some r) = true :=
     List.any_eq_true.mpr ⟨r, inList, by simp [changes]⟩
   simp [keepsBases, found] at unchanged
 
 private theorem step_grants {base : Addr} {s : CPU} {op : Op} (entry : BlockGrants base s)
     (unchanged : keepsBases op = true) : BlockGrants base (op.step s) := by
-  have preserved (r : Reg) (inList : r ∈ ([2#5, keyReg, nonceReg, outputReg] : List Reg)) :=
+  have preserved (r : Reg) (inList : r ∈ ([2#5, keyReg, counterReg, nonceReg, outputReg] : List Reg)) :=
     preserves_base_register (s := s) unchanged inList
   have sp := preserved 2#5 (by simp)
   have keyPtr : key (op.step s) = key s := preserved keyReg (by simp)
+  have counterPtr : (op.step s).reg counterReg = s.reg counterReg := preserved counterReg (by simp)
   have noncePtr : nonce (op.step s) = nonce s := preserved nonceReg (by simp)
   have destPtr : destination (op.step s) = destination s := preserved outputReg (by simp)
   have exec := Crypto.HMACSHA256.RISCV64.allPerm_eq_of_perm (op.perm s) (·.x) base blockSize
-  refine ⟨entry.baseAligned, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨entry.baseAligned, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · simpa only [Arm64.Memory.canExec, exec] using entry.executable
   · rw [keyPtr]; exact entry.keyAligned
+  · rw [counterPtr]; exact entry.counterAligned
   · rw [noncePtr]; exact entry.nonceAligned
   · rw [destPtr]; exact entry.targetAligned
   · rw [sp]; exact entry.stackAligned
   · rw [keyPtr]; exact (op.permissions s _ _).2 entry.keyReadable
+  · rw [counterPtr]; exact (op.permissions s _ _).2 entry.counterReadable
   · rw [noncePtr]; exact (op.permissions s _ _).2 entry.nonceReadable
   · rw [destPtr, (op.permissions s _ _).1]; exact entry.targetWritable
   · rw [sp]; exact (op.permissions s _ _).2 entry.stackReadable
@@ -224,14 +229,17 @@ private theorem frozen_grants {base : Addr} {s : CPU} {op : Op} {m : Arm64.Memor
     BlockGrants base ((op.step s).write m) := by
   have sp := preserves_base_register (s := s) unchanged (r := 2#5) (by simp)
   have k := preserves_base_register (s := s) unchanged (r := keyReg) (by simp)
+  have c := preserves_base_register (s := s) unchanged (r := counterReg) (by simp)
   have n := preserves_base_register (s := s) unchanged (r := nonceReg) (by simp)
   have d := preserves_base_register (s := s) unchanged (r := outputReg) (by simp)
   exact ⟨entry.baseAligned, entry.executable,
     by simpa only [key, Crypto.RISCV64.reg_write, k] using entry.keyAligned,
+    by simpa only [Crypto.RISCV64.reg_write, c] using entry.counterAligned,
     by simpa only [nonce, Crypto.RISCV64.reg_write, n] using entry.nonceAligned,
     by simpa only [destination, Crypto.RISCV64.reg_write, d] using entry.targetAligned,
     by simpa only [Crypto.RISCV64.reg_write, sp] using entry.stackAligned,
     by simpa only [key, Crypto.RISCV64.reg_write, Crypto.RISCV64.memory_write, k] using entry.keyReadable,
+    by simpa only [Crypto.RISCV64.reg_write, Crypto.RISCV64.memory_write, c] using entry.counterReadable,
     by simpa only [nonce, Crypto.RISCV64.reg_write, Crypto.RISCV64.memory_write, n] using entry.nonceReadable,
     by simpa only [destination, Crypto.RISCV64.reg_write, Crypto.RISCV64.memory_write, d] using entry.targetWritable,
     by simpa only [Crypto.RISCV64.reg_write, Crypto.RISCV64.memory_write, sp] using entry.stackReadable,
@@ -264,7 +272,7 @@ theorem block_data_granted {base : Addr} {s : CPU} (pc : s.pc = base) (m : Arm64
   rw [start] at rest
   obtain ⟨body, _⟩ := rest.split (a := middleBlock)
   have init : dataObservations [reserveBlock] s = [] := rfl
-  have last (s : CPU) : dataObservations [releaseBlock, returnBlock] s = [] := rfl
+  have last (s : CPU) : dataObservations [statusBlock, releaseBlock, returnBlock] s = [] := rfl
   rw [List.append_assoc, data_observations_append [reserveBlock], data_observations_append middleBlock, init, start, last,
     List.nil_append, List.append_nil]
   exact middle_data_granted body m middle_keeps entry

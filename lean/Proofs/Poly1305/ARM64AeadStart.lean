@@ -20,7 +20,7 @@ def aeadRoutine : AeadMode → LinkedRoutine
 def aeadRoutines (mode : AeadMode) : List LinkedRoutine :=
   [aeadRoutine mode, .initialize, .absorb, .emit, .chaCha20, .chaCha20Xor]
 
-def aeadStack (s : Arm64.State) : Region := ⟨s.sp - 448#64, 448⟩
+def aeadStack (s : Arm64.State) : Region := ⟨s.sp - 464#64, 464⟩
 def aeadWorkspace (s : Arm64.State) : Word := s.sp - 256#64
 def aeadKey (s : Arm64.State) : Region := ⟨s.readReg64 .x0, 32⟩
 def aeadNonce (s : Arm64.State) : Region := ⟨s.readReg64 .x1, 12⟩
@@ -91,30 +91,30 @@ structure AeadInvocation (base : Word) (mode : AeadMode) where
 def AeadInvocation.Environment {base : Word} {mode : AeadMode} (call : AeadInvocation base mode) :=
   BorrowEnvironment (aeadScope base mode call.cpu call.text call.aad call.capacity) (fun _ => True)
 
-theorem aead_workspace (s : Arm64.State) : aeadWorkspace s = (aeadStack s).base + 192#64 := by
+theorem aead_workspace (s : Arm64.State) : aeadWorkspace s = (aeadStack s).base + 208#64 := by
   simp only [aeadWorkspace, aeadStack, BitVec.sub_eq_add_neg, BitVec.add_assoc]
   rfl
 
-theorem aead_saved_base (s : Arm64.State) : s.sp - 96#64 = (aeadStack s).base + 352#64 := by
+theorem aead_saved_base (s : Arm64.State) : s.sp - 96#64 = (aeadStack s).base + 368#64 := by
   simp only [aeadStack, BitVec.sub_eq_add_neg, BitVec.add_assoc]
   rfl
 
 theorem AeadInvocation.stack_canWrite {base : Word} {mode : AeadMode} (call : AeadInvocation base mode)
-    (i n : Nat) (inside : i + n ≤ 448) :
+    (i n : Nat) (inside : i + n ≤ 464) :
     call.cpu.mem.canWrite ((aeadStack call.cpu).base + BitVec.ofNat 64 i) n = true :=
   caller_region_write _ _ call.stackExtent call.stackWrite i n inside
 
 theorem AeadInvocation.stack_canRead {base : Word} {mode : AeadMode} (call : AeadInvocation base mode)
-    (i n : Nat) (inside : i + n ≤ 448) :
+    (i n : Nat) (inside : i + n ≤ 464) :
     call.cpu.mem.canRead ((aeadStack call.cpu).base + BitVec.ofNat 64 i) n = true :=
   caller_region_read _ _ call.stackExtent call.stackRead i n inside
 
-theorem aead_frame_untouched (s : Arm64.State) (p : Word) (outside : 448 ≤ (p - (aeadStack s).base).toNat) :
+theorem aead_frame_untouched (s : Arm64.State) (p : Word) (outside : 464 ≤ (p - (aeadStack s).base).toNat) :
     (frameMem s 96#64).cells p = s.mem.cells p := by
   unfold frameMem
   rw [aead_saved_base]
   apply writeWords_outside
-  rw [copy_offset_distance _ _ 352 (by omega)]
+  rw [copy_offset_distance _ _ 368 (by omega)]
   omega
 
 theorem aead_frame_aligned (s : Arm64.State) (sp : s.spAligned = true) (n : Nat)
@@ -152,7 +152,7 @@ theorem aead_start {base : Word} {mode : AeadMode} (call : AeadInvocation base m
     stack_mask _ (aead_frame_aligned s call.stackAlign 96 (by decide))
   have write (i : Fin 12) : s.mem.canWrite (s.sp - 96#64 + BitVec.ofNat 64 (8 * i.val)) 8 = true := by
     rw [aead_saved_base, BitVec.add_assoc, ← BitVec.ofNat_add]
-    exact call.stack_canWrite (352 + 8 * i.val) 8 (by have := i.isLt; omega)
+    exact call.stack_canWrite (368 + 8 * i.val) 8 (by have := i.isLt; omega)
   have prologue : entered = reserveLocals (enteredState s 96#64) 160 := enter_caller _ _ call.stackAlign frameAligned write
   have savedSP : entered.sp = aeadWorkspace s := by
     rw [prologue]

@@ -9,7 +9,8 @@ def loadImmediate (dst : Reg) (value : Word) (width : Nat := 2) : Op :=
   scalar (.addi dst 0#5 value) width
 
 def aeadBlockArgs : List Op :=
-  [moveReg 10#5 9#5, loadImmediate 11#5 0#64, moveReg 12#5 18#5, moveReg 13#5 2#5]
+  [moveReg 10#5 9#5, scalar (.store .word 0#5 2#5 128#64) 2,
+   scalar (.addi 11#5 2#5 128#64) 2, moveReg 12#5 18#5, moveReg 13#5 2#5]
 
 def aeadInitArgs : List Op := [scalar (.addi 11#5 2#5 64#64) 2, moveReg 10#5 2#5]
 
@@ -76,36 +77,36 @@ set_option maxHeartbeats 14000000 in
 theorem fragments_checked :
     checkFragment encryptInstructions 0x40 aeadBlockArgs = true ∧
     checkFragment decryptInstructions 0x4a aeadBlockArgs = true ∧
-    checkFragment encryptInstructions 0x4c aeadInitArgs = true ∧
-    checkFragment decryptInstructions 0x56 aeadInitArgs = true ∧
-    checkFragment encryptInstructions 0x54 sealCipherArgs = true ∧
-    checkFragment decryptInstructions 0x5e openCipherRecord = true ∧
-    checkFragment decryptInstructions 0xde openCipherArgs = true ∧
-    checkFragment encryptInstructions 0x6c aeadAadArgs = true ∧
-    checkFragment decryptInstructions 0x64 aeadAadArgs = true ∧
-    checkFragment encryptInstructions 0x84 aeadDataArgs = true ∧
-    checkFragment decryptInstructions 0x7c aeadDataArgs = true ∧
-    checkFragment encryptInstructions 0x96 aeadLengthsArgs = true ∧
-    checkFragment decryptInstructions 0x8e aeadLengthsArgs = true ∧
-    checkFragment encryptInstructions 0xb0 aeadEmitArgs = true ∧
-    checkFragment decryptInstructions 0xa8 aeadEmitArgs = true ∧
-    checkFragment encryptInstructions 0xb8 sealTagStart = true ∧
-    checkFragment decryptInstructions 0xb0 openTagStart = true ∧
-    checkFragment encryptInstructions 0xbe sealTagByte = true ∧
-    checkFragment decryptInstructions 0xb8 openTagByte = true ∧
-    checkFragment decryptInstructions 0xd8 openTagBranch = true ∧
-    checkFragment encryptInstructions 0xd6 sealHeader = true ∧
-    checkFragment decryptInstructions 0xf0 openHeader = true := by decide +kernel
+    checkFragment encryptInstructions 0x4e aeadInitArgs = true ∧
+    checkFragment decryptInstructions 0x58 aeadInitArgs = true ∧
+    checkFragment encryptInstructions 0x56 sealCipherArgs = true ∧
+    checkFragment decryptInstructions 0x60 openCipherRecord = true ∧
+    checkFragment decryptInstructions 0xe0 openCipherArgs = true ∧
+    checkFragment encryptInstructions 0x6e aeadAadArgs = true ∧
+    checkFragment decryptInstructions 0x66 aeadAadArgs = true ∧
+    checkFragment encryptInstructions 0x86 aeadDataArgs = true ∧
+    checkFragment decryptInstructions 0x7e aeadDataArgs = true ∧
+    checkFragment encryptInstructions 0x98 aeadLengthsArgs = true ∧
+    checkFragment decryptInstructions 0x90 aeadLengthsArgs = true ∧
+    checkFragment encryptInstructions 0xb2 aeadEmitArgs = true ∧
+    checkFragment decryptInstructions 0xaa aeadEmitArgs = true ∧
+    checkFragment encryptInstructions 0xba sealTagStart = true ∧
+    checkFragment decryptInstructions 0xb2 openTagStart = true ∧
+    checkFragment encryptInstructions 0xc0 sealTagByte = true ∧
+    checkFragment decryptInstructions 0xba openTagByte = true ∧
+    checkFragment decryptInstructions 0xda openTagBranch = true ∧
+    checkFragment encryptInstructions 0xd8 sealHeader = true ∧
+    checkFragment decryptInstructions 0xf2 openHeader = true := by decide +kernel
 
 theorem aead_block_args_effect (s : CPU) :
     let out := execute aeadBlockArgs s
-    out.pc = s.pc + 8#64 ∧ out.mem = s.mem ∧ out.reg 2#5 = s.reg 2#5 ∧
-    out.reg 10#5 = s.reg 9#5 ∧ out.reg 11#5 = 0#64 ∧
+    out.pc = s.pc + 10#64 ∧ out.mem = s.mem.write32 (s.reg 2#5 + 128#64) 0#32 ∧
+    out.reg 2#5 = s.reg 2#5 ∧ out.reg 10#5 = s.reg 9#5 ∧ out.reg 11#5 = s.reg 2#5 + 128#64 ∧
     out.reg 12#5 = s.reg 18#5 ∧ out.reg 13#5 = s.reg 2#5 := by
+  have zero : s.reg 0#5 = 0#64 := rfl
   simp (config := {decide := true}) [aeadBlockArgs, moveReg, loadImmediate, execute, scalar, Op.step,
     Crypto.ChaCha20.RISCV64.Op.step, Crypto.HMACSHA256.RISCV64.Op.step, Crypto.RISCV64.Instruction.step,
-    BitVec.add_assoc]
-  exact Crypto.RISCV64.reg_zero s
+    Crypto.RISCV64.Width.store, zero, BitVec.add_assoc]
 
 theorem aead_init_args_effect (s : CPU) :
     let out := execute aeadInitArgs s

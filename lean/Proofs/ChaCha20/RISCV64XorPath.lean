@@ -64,12 +64,12 @@ def choiceTail (short : Bool) : List Op := if short then chooseChunk.drop 5 else
 def chunkChoice (s : CPU) : List Op := decisionPrefix ++ choiceTail (decide (remainingBytes s < 64))
 
 def CopyWidth.guardOffset : CopyWidth → Nat
-  | .word => xorOffset + 0x4c
-  | .byte => xorOffset + 0x6c
+  | .word => xorOffset + 0x4e
+  | .byte => xorOffset + 0x6e
 
 def CopyWidth.bodyOffset : CopyWidth → Nat
-  | .word => xorOffset + 0x52
-  | .byte => xorOffset + 0x70
+  | .word => xorOffset + 0x54
+  | .byte => xorOffset + 0x72
 
 set_option maxRecDepth 32768 in
 set_option maxHeartbeats 36000000 in
@@ -77,10 +77,10 @@ private theorem checked_fragments :
     linkedFragment xorOffset xorEnter = true ∧
     linkedFragment (xorOffset + 0x28) [inputGuard] = true ∧
     linkedFragment (xorOffset + 0x2c) (blockArguments ++ [localBlockCall]) = true ∧
-    linkedFragment (xorOffset + 0x38) decisionPrefix = true ∧
-    linkedFragment (xorOffset + 0x46) (choiceTail true) = true ∧
-    linkedFragment (xorOffset + 0x44) (choiceTail false) = true ∧
-    linkedFragment (xorOffset + 0x8a) xorReturn = true ∧
+    linkedFragment (xorOffset + 0x3a) decisionPrefix = true ∧
+    linkedFragment (xorOffset + 0x48) (choiceTail true) = true ∧
+    linkedFragment (xorOffset + 0x46) (choiceTail false) = true ∧
+    linkedFragment (xorOffset + 0x8c) xorReturn = true ∧
     (∀ w : CopyWidth,
       linkedFragment w.guardOffset w.guard = true ∧ linkedFragment w.bodyOffset w.copy = true) := by
   refine ⟨by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel,
@@ -119,7 +119,7 @@ theorem decision_pc (s : CPU) :
   split <;> rfl
 
 set_option maxRecDepth 8192 in
-private theorem selection_path {base : Addr} {s : CPU} (pc : s.pc = atByte base (xorOffset + 0x38)) :
+private theorem selection_path {base : Addr} {s : CPU} (pc : s.pc = atByte base (xorOffset + 0x3a)) :
     LinkedPath base s (chunkChoice s) (prepareCopy s) := by
   have first := linked_fragment checked_fragments.2.2.2.1 pc
   have other := decision_pc s
@@ -131,12 +131,12 @@ private theorem selection_path {base : Addr} {s : CPU} (pc : s.pc = atByte base 
     · rw [if_pos small] at other
       rw [show decide (remainingBytes s < 64) = true by simp [small]]
       exact linked_fragment checked_fragments.2.2.2.2.1
-        (show (execute decisionPrefix s).pc = atByte base (xorOffset + 0x46) by
+        (show (execute decisionPrefix s).pc = atByte base (xorOffset + 0x48) by
           rw [other]; simp [atByte, BitVec.add_assoc, xorOffset])
     · rw [if_neg small] at other
       rw [show decide (remainingBytes s < 64) = false by simp [small]]
       exact linked_fragment checked_fragments.2.2.2.2.2.1
-        (show (execute decisionPrefix s).pc = atByte base (xorOffset + 0x44) by
+        (show (execute decisionPrefix s).pc = atByte base (xorOffset + 0x46) by
           rw [other]; simp [atByte, BitVec.add_assoc, xorOffset])
   exact first.append tail
 
@@ -201,7 +201,7 @@ theorem iteration_path {base : Addr} {s : CPU} (entry : IterationEntry s)
   change LinkedPath base s (blockArguments ++ [localBlockCall]) (enterBlock s) at begin
   have before : (enterBlock s).pc = base := by
     rw [call_effect, callArguments]
-    change s.pc - 1004#64 = base
+    change s.pc - 1020#64 = base
     rw [pc]
     simp [atByte, xorOffset, BitVec.sub_eq_add_neg, BitVec.add_assoc]
   have block := (block_path _ before).linked
@@ -209,7 +209,7 @@ theorem iteration_path {base : Addr} {s : CPU} (entry : IterationEntry s)
   let prep := prepareCopy padded
   have proof := nested_effect s entry.block
   have selected := choice_effect padded
-  have atSelect : padded.pc = atByte base (xorOffset + 0x38) := by
+  have atSelect : padded.pc = atByte base (xorOffset + 0x3a) := by
     rw [proof.pc, pc]
     simp [atByte, xorOffset, BitVec.add_assoc]
   have select := selection_path atSelect
@@ -265,7 +265,7 @@ def chunksPath : Nat → CPU → List Op
 private theorem pc_only_entry (s : CPU) (address : Addr) (entry : StreamEntry s)
     (align : address.toNat % 2 = 0) : StreamEntry (setPC s address) :=
   ⟨⟨align, entry.nested.keyScratch, entry.nested.nonceScratch, entry.nested.keyFrame,
-    entry.nested.nonceFrame⟩, entry.sourceStable, entry.targetStable, entry.sourceTarget,
+    entry.nested.nonceFrame, entry.nested.keyCounter, entry.nested.nonceCounter⟩, entry.sourceStable, entry.targetStable, entry.sourceTarget,
     entry.keyTarget, entry.nonceTarget⟩
 
 private theorem even_site {base : Addr} (aligned : base.toNat % 2 = 0) {whereAt : Nat} (even : whereAt % 2 = 0) :
@@ -343,7 +343,7 @@ theorem xor_path {base : Addr} (s : CPU) (entry : XorEntry s) (aligned : base.to
     simp [atByte, xorOffset, BitVec.add_assoc]
   have work := chunks_path aligned fuel ready entry.stream rfl after
   have outcome := stream_body fuel ready rfl entry.stream
-  have closed : done.pc = atByte base (xorOffset + 0x8a) := by
+  have closed : done.pc = atByte base (xorOffset + 0x8c) := by
     rw [outcome.pc, after]
     simp [atByte, xorOffset, BitVec.add_assoc]
   have ending := linked_fragment checked_fragments.2.2.2.2.2.2.1 closed

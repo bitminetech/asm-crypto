@@ -30,6 +30,7 @@ theorem InitializedTrace.public {base mode a b x y} (same : @SameAeadPublic base
   obtain ⟨ga, ka, ba, ia, la, ha, _, gateA, keyA, blockA, initA, leafA⟩ := left.parts
   obtain ⟨gb, kb, bb, ib, lb, hb, _, gateB, keyB, blockB, initB, leafB⟩ := right.parts
   rw [same.workspace, same.key, same.nonce] at blockA
+  rw [same.workspace] at keyA
   rw [same.workspace, same.state] at leafA
   rw [ha, hb, gateA.public same gateB, keyA.public keyB (key_fragment mode), blockA.public blockB,
     initA.public initB (init_fragment mode), leafA.public leafB (fun a b same => init_public_trace a b same)]
@@ -161,7 +162,7 @@ theorem VerifyTrace.public {base a b x y} (same : @SameAeadPublic base .openPack
     (left : VerifyTrace a x) (right : VerifyTrace b y) : x = y := by
   unfold VerifyTrace at left right
   rw [same.workspace, same.tag, same.tagAddress] at left
-  exact left.public right (show checkFragment decryptInstructions 0x11a verifyTag = true by decide +kernel)
+  exact left.public right (show checkFragment decryptInstructions 0x12b verifyTag = true by decide +kernel)
 
 theorem VerifyTrace.cost {base} {call : AeadInvocation base .openPacket} {events}
     (trace : VerifyTrace call events) : events.length ≤ 40 := by
@@ -173,7 +174,7 @@ theorem SealFinishTrace.public {base a b x y} (same : @SameAeadPublic base .seal
   unfold SealFinishTrace at left right
   dsimp only at left right
   rw [same.output, same.tag, same.tagAddress] at left
-  exact left.public right (show checkFragment encryptInstructions 0x126 sealOutput = true by decide +kernel)
+  exact left.public right (show checkFragment encryptInstructions 0x137 sealOutput = true by decide +kernel)
 
 theorem SealFinishTrace.cost {base} {call : AeadInvocation base .seal} {events}
     (trace : SealFinishTrace call events) : events.length ≤ 40 := by
@@ -185,7 +186,7 @@ theorem OpenOutputTrace.public {base a b x y} (same : @SameAeadPublic base .open
   unfold OpenOutputTrace at left right
   dsimp only at left right
   rw [same.output] at left
-  exact left.public right (show checkFragment decryptInstructions 0x165 openOutput = true by decide +kernel)
+  exact left.public right (show checkFragment decryptInstructions 0x176 openOutput = true by decide +kernel)
 
 theorem OpenFinishTrace.public {base a b x y} (same : @SameAeadPublic base .openPacket a b)
     (gate : aeadGate .openPacket a.text.bytes.size a.capacity = none)

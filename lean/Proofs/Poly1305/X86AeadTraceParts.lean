@@ -20,16 +20,17 @@ structure BlockCallTrace (base : Word) (label : CallLabel) (frame key nonce : Wo
       Crypto.ChaCha20.X86_64.blockPath trace.tail out ∧
     trace = callerObservation label (callPC base label) frame ++ trace.tail ∧
     Crypto.ChaCha20.X86_64.BlockEntry s ∧ s.rip = routineAddress base .chaCha20 ∧ s.regs.get .rsp = frame - 8#64 ∧
-    Crypto.ChaCha20.X86_64.keyAddress s = key ∧ Crypto.ChaCha20.X86_64.nonceAddress s = nonce ∧
+    Crypto.ChaCha20.X86_64.keyAddress s = key ∧ Crypto.ChaCha20.X86_64.counterAddress s = frame + 128#64 ∧
+    Crypto.ChaCha20.X86_64.nonceAddress s = nonce ∧
     Crypto.ChaCha20.X86_64.outputAddress s = frame
 
 theorem BlockCallTrace.public {base label frame key nonce left right}
     (a : BlockCallTrace base label frame key nonce left) (b : BlockCallTrace base label frame key nonce right) :
     left = right := by
-  obtain ⟨_, s, outS, bodyS, headS, entryS, pcS, spS, keyS, nonceS, dstS⟩ := a.replay
-  obtain ⟨_, t, outT, bodyT, headT, entryT, pcT, spT, keyT, nonceT, dstT⟩ := b.replay
+  obtain ⟨_, s, outS, bodyS, headS, entryS, pcS, spS, keyS, ctrS, nonceS, dstS⟩ := a.replay
+  obtain ⟨_, t, outT, bodyT, headT, entryT, pcT, spT, keyT, ctrT, nonceT, dstT⟩ := b.replay
   have same : Crypto.ChaCha20.X86_64.SameBlockAddresses s t :=
-    ⟨pcS.trans pcT.symm, keyS.trans keyT.symm, nonceS.trans nonceT.symm, dstS.trans dstT.symm, spS.trans spT.symm⟩
+    ⟨pcS.trans pcT.symm, keyS.trans keyT.symm, ctrS.trans ctrT.symm, nonceS.trans nonceT.symm, dstS.trans dstT.symm, spS.trans spT.symm⟩
   have tail := bodyS.observed.symm.trans ((Crypto.ChaCha20.X86_64.block_public_trace same entryS entryT pcS).trans bodyT.observed)
   exact headS.trans ((congrArg (_ ++ ·) tail).trans headT.symm)
 

@@ -161,8 +161,9 @@ private theorem retire_path {base : Val} {authority : Authority} {s out : Cpu} {
       have kept (r : GPR) (other : r ≠ .rax) :=
         address_registers i s chosen noReturn live r other
       have next : BlockAuthority base (step i s) authority := by
-        refine ⟨limits.code, ?_, ?_, ?_, limits.literal, ?_⟩
+        refine ⟨limits.code, ?_, ?_, ?_, ?_, limits.literal, ?_⟩
         · simpa only [keyAddress, kept .rdi (by decide)] using limits.key
+        · simpa only [counterAddress, kept .rsi (by decide)] using limits.counter
         · simpa only [nonceAddress, kept .rdx (by decide)] using limits.nonce
         · simpa only [outputAddress, kept .rcx (by decide)] using limits.output
         · simpa only [kept .rsp (by decide)] using limits.link

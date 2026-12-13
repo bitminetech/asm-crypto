@@ -53,7 +53,7 @@ theorem chunks_replay {base : Address} (fuel : Nat) (s : Arm64.State)
     by_cases full : 64 ≤ remainingBytes s
     · rw [if_pos full, if_pos full]
       let next := runDecoded backToInputGuard done
-      have atAdvance : done.pc = base + BitVec.ofNat 64 (xorOffset + 0x7c) := by
+      have atAdvance : done.pc = base + BitVec.ofNat 64 (xorOffset + 0x80) := by
         rw [out.pc, atBody, size, if_pos full]
         simp [xorOffset, BitVec.add_assoc]
       have info : NextChunk started next := next_chunk started (by omega) facts
@@ -92,7 +92,7 @@ theorem xor_replay {base : Address} (s : Arm64.State) (entry : XorEntry s)
     simp [xorOffset, BitVec.add_assoc]
   obtain ⟨_, body, afterBody⟩ := chunks_replay n start rfl entry.stream guardPC afterPrefix
   have report : StreamResult start done := stream_body n start rfl entry.stream
-  have atExit : done.pc = base + BitVec.ofNat 64 (xorOffset + 0xac) := by
+  have atExit : done.pc = base + BitVec.ofNat 64 (xorOffset + 0xb0) := by
     rw [report.pc, guardPC]
     simp [xorOffset, BitVec.add_assoc]
   have finalLive : (runDecoded xorExit done).status = .Running := by
@@ -131,11 +131,11 @@ private theorem local_iteration (s : Arm64.State) : (iterationPath s).all localI
     permitted_list_is_local _ first, permitted_list_is_local _ block_path_permitted,
     permitted_list_is_local _ next, permitted_list_is_local _ init, local_only_copy]
 
-private theorem length_iteration (s : Arm64.State) : (iterationPath s).length ≤ 1507 := by
+private theorem length_iteration (s : Arm64.State) : (iterationPath s).length ≤ 1510 := by
   have bounded : transferCount s ≤ 64 := by
     unfold transferCount
     split <;> omega
-  have args : blockArgs.length = 4 := by decide +kernel
+  have args : blockArgs.length = 5 := by decide +kernel
   have control : nextSlice.length = 3 := by decide +kernel
   have ix : initIndex.length = 1 := by decide +kernel
   simp only [iterationPath, List.length_append, args, block_path_bound, control, ix, copy_length,
@@ -152,7 +152,7 @@ private theorem local_chunks (n : Nat) (s : Arm64.State) : (chunksPath n s).all 
     by_cases full : 64 ≤ remainingBytes s <;>
       simp [full, List.all_append, guard, local_iteration, advance, ih]
 
-private theorem length_chunks (n : Nat) (s : Arm64.State) : (chunksPath n s).length ≤ 1 + 1512 * n := by
+private theorem length_chunks (n : Nat) (s : Arm64.State) : (chunksPath n s).length ≤ 1 + 1515 * n := by
   have guard : inputGuard.length = 1 := by decide +kernel
   have advance : backToInputGuard.length = 4 := by decide +kernel
   induction n generalizing s with
@@ -173,7 +173,7 @@ theorem xor_path_allowed (s : Arm64.State) : (xorPath s).all localInstruction = 
   simp [xorPath, List.all_append, first, last, local_chunks]
 
 theorem xor_path_bound (s : Arm64.State) :
-    (xorPath s).length ≤ 23 + 1512 * ((remainingBytes (streamSetup s) + 63) / 64) := by
+    (xorPath s).length ≤ 23 + 1515 * ((remainingBytes (streamSetup s) + 63) / 64) := by
   have first : xorSetup.length = 14 := by decide +kernel
   have last : xorExit.length = 8 := by decide +kernel
   have body := length_chunks ((remainingBytes (streamSetup s) + 63) / 64) (streamSetup s)
@@ -209,7 +209,7 @@ theorem xor_concurrent {base : Address} {scope : BorrowScope}
     (loaded : (program base).CodeLoaded s.mem) (permissions : ScopedPermissions scope s.mem)
     (target : ∀ i < (s.readReg64 .x5).toNat, scope.protected (atByte (s.readReg64 .x4) i)) :
     ∃ out obs, ScheduledExecution base env tick s obs out ∧
-      obs.length ≤ 23 + 1512 * ((remainingBytes (streamSetup s) + 63) / 64) ∧
+      obs.length ≤ 23 + 1515 * ((remainingBytes (streamSetup s) + 63) / 64) ∧
       (∀ e ∈ obs, CallAccess scope (observedAccessEvent e)) ∧
       Crypto.Reference.chacha20Xor (readBytes s.mem (s.readReg64 .x0) 32)
         (UInt32.ofBitVec (s.readReg32 .x2)) (readBytes s.mem (s.readReg64 .x1) 12)

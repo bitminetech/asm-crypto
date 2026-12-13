@@ -45,7 +45,7 @@ def GateTrace {base mode} (call : AeadInvocation base mode) (events : List (List
 structure InitializedTrace {base mode} (call : AeadInvocation base mode) (events : List (List Access)) : Prop where
   parts : ∃ gates keyArgs block initArgs initCall,
     events = gates ++ keyArgs ++ block ++ initArgs ++ initCall ∧ gates.length ≤ 30 ∧ GateTrace call gates ∧
-    FragmentTrace aeadBlockArgs (routineAddress base (aeadRoutine mode) + BitVec.ofNat 64 (keyArgsOffset mode)) [] keyArgs ∧
+    FragmentTrace aeadBlockArgs (routineAddress base (aeadRoutine mode) + BitVec.ofNat 64 (keyArgsOffset mode)) [(2#5, aeadWorkspace call.cpu)] keyArgs ∧
     BlockCallTrace base (keyLabel mode) (aeadWorkspace call.cpu) (aeadKey call.cpu).base (aeadNonce call.cpu).base block ∧
     FragmentTrace aeadInitArgs (routineAddress base (aeadRoutine mode) + BitVec.ofNat 64 (initArgsOffset mode)) [] initArgs ∧
     LeafCallTrace initProgram base (initLabel mode) .initialize
@@ -54,7 +54,7 @@ structure InitializedTrace {base mode} (call : AeadInvocation base mode) (events
 structure AeadInitializedPrefix {base mode} (call : AeadInvocation base mode) (block : Arm64.Memory) (s : CPU) : Prop where
   initialization : AeadInitialized call s block
   count : s.reg 22#5 = BitVec.ofNat 64 (cipherCount call)
-  frame : ∀ p, 400 ≤ (p - (aeadStack call.cpu).base).toNat → s.mem.cells p = (savedFrame call.cpu).cells p
+  frame : ∀ p, 404 ≤ (p - (aeadStack call.cpu).base).toNat → s.mem.cells p = (savedFrame call.cpu).cells p
 
 set_option maxRecDepth 8192 in
 set_option maxHeartbeats 9000000 in
@@ -82,7 +82,7 @@ theorem aead_success_prefix {base mode} (call : AeadInvocation base mode)
   obtain ⟨keyArgs, block, keyEvents, argsTrace, blockTrace⟩ := keyTrace
   obtain ⟨initArgs, init, initEvents, initArgTrace, initCallTrace⟩ := initTrace
   exact ⟨u, events, t.mem, initialized, ⟨state, finalCount.trans (sameCount.trans count),
-    fun p hi => (finalFrame p hi).trans ((sameFrame p (by omega)).trans (congrArg (fun m : Arm64.Memory => m.cells p) memory))⟩,
+    fun p hi => (finalFrame p (by omega)).trans ((sameFrame p (by omega)).trans (congrArg (fun m : Arm64.Memory => m.cells p) memory))⟩,
     ⟨first, keyArgs, block, initArgs, init, initEvents.trans (by rw [keyEvents]), gateCost, gateTrace,
       argsTrace, blockTrace, initArgTrace, initCallTrace⟩⟩
 
@@ -93,7 +93,7 @@ private theorem open_record_accesses (s : CPU) :
     Crypto.HMACSHA256.RISCV64.Op.accesses, Crypto.HMACSHA256.RISCV64.Op.step, Crypto.RISCV64.Op.accesses,
     Crypto.RISCV64.Instruction.step]
 
-private theorem open_record_checked : checkFragment decryptInstructions 0x5e openCipherRecord = true := by
+private theorem open_record_checked : checkFragment decryptInstructions 0x60 openCipherRecord = true := by
   decide +kernel
 
 theorem aead_cipher_output_distance {base mode} (call : AeadInvocation base mode)
@@ -122,10 +122,10 @@ theorem aead_cipher_output_distance {base mode} (call : AeadInvocation base mode
 def CiphertextSetupTrace {base mode} (call : AeadInvocation base mode) (events : List (List Access)) : Prop :=
   match mode with
   | .seal => ∃ args body, events = args ++ body ∧
-      FragmentTrace sealCipherArgs (routineAddress base .seal + 0x54#64) (cipherTraceRegisters call) args ∧
+      FragmentTrace sealCipherArgs (routineAddress base .seal + 0x56#64) (cipherTraceRegisters call) args ∧
       CipherCallTrace base .sealCipher (aeadWorkspace call.cpu) (aeadKey call.cpu).base (aeadNonce call.cpu).base
         (sourceAddr call) (targetAddr call) (cipherCount call) body
-  | .openPacket => FragmentTrace openCipherRecord (routineAddress base .openPacket + 0x5e#64)
+  | .openPacket => FragmentTrace openCipherRecord (routineAddress base .openPacket + 0x60#64)
       [(19#5, (aeadText call.cpu call.text).base)] events
 
 structure AuthStartTrace {base mode} (call : AeadInvocation base mode) (events : List (List Access)) : Prop where
@@ -153,13 +153,13 @@ theorem aead_start_mac {base mode} (call : AeadInvocation base mode)
   have key := key_block_bytes _ _ call.key call.nonce init.initialization.derived
   have state := init.initialization.accumulator
   cases mode
-  · have atCipher : s.pc = routineAddress base .seal + 0x54#64 := by
+  · have atCipher : s.pc = routineAddress base .seal + 0x56#64 := by
       rw [init.initialization.pc, resume, callPC, BitVec.add_assoc]
       rfl
     obtain ⟨out, args, tail, ran, _, _, _, returned, saved, count, ptr, encrypted, frame, cipherArgsTrace, cipherTrace⟩ :=
       aead_run_cipher call prior atCipher init.initialization.arguments init.count (by intro h; contradiction) capacity
     let ciphertext := buffer out.mem (targetAddr call) (cipherCount call)
-    have authPC : out.pc = routineAddress base .seal + 0x6c#64 := by
+    have authPC : out.pc = routineAddress base .seal + 0x6e#64 := by
       rw [returned, resume, callPC, BitVec.add_assoc]
       rfl
     have intact : AeadPolyState out.mem (aeadStatePtr call.cpu) (aeadKeyWords call.cpu original) 0 := by
@@ -181,7 +181,7 @@ theorem aead_start_mac {base mode} (call : AeadInvocation base mode)
       exact (frame p (by omega) (disjoint rfl)).trans (init.frame p (by omega))
     · exact ⟨first, args ++ tail, List.append_assoc _ _ _, initTrace,
         ⟨args, tail, rfl, cipherArgsTrace, cipherTrace⟩⟩
-  · have atRecord : s.pc = routineAddress base .openPacket + 0x5e#64 := by
+  · have atRecord : s.pc = routineAddress base .openPacket + 0x60#64 := by
       rw [init.initialization.pc, resume, callPC, BitVec.add_assoc]
       rfl
     have data : DataGrants openCipherRecord s := by
@@ -198,7 +198,7 @@ theorem aead_start_mac {base mode} (call : AeadInvocation base mode)
         decide
       exact fun r h => execute_keeps_register _ _ _ (List.all_eq_true.mp static _ h)
     have saved := init.initialization.arguments.preserved kept
-    have authPC : out.pc = routineAddress base .openPacket + 0x64#64 := by
+    have authPC : out.pc = routineAddress base .openPacket + 0x66#64 := by
       rw [pc, atRecord, BitVec.add_assoc]
       rfl
     have length : (sealedCiphertext call.text.bytes).size = cipherCount call := by

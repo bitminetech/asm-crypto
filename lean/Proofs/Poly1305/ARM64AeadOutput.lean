@@ -25,19 +25,19 @@ structure AeadExitReady {base mode} (call : AeadInvocation base mode) (out : Arm
   status : (aeadReference call).status = some (out.readReg64 .x0).toNat
   output : ∀ value, (aeadReference call).output = some value →
     value.WellFormed ∧ EncodedByteList out.mem (call.cpu.readReg64 .x4) value
-  frame : ∀ p, 448 ≤ (p - (aeadStack call.cpu).base).toNat →
+  frame : ∀ p, 464 ≤ (p - (aeadStack call.cpu).base).toNat →
     aeadResultExtent (aeadReference call) ≤ (p - call.cpu.readReg64 .x4).toNat →
     out.mem.cells p = call.cpu.mem.cells p
   saved : ∀ i : Fin 12, out.mem.read64 (call.cpu.sp - 96#64 + BitVec.ofNat 64 (8 * i.val)) =
     call.cpu.readReg64 (Crypto.HMACSHA256.ARM64.savedRegister i.val)
 
 theorem capacity_untouched {base mode} (call : AeadInvocation base mode) (i : Nat) (hi : i < call.capacity) :
-    448 ≤ (call.cpu.readReg64 .x4 + BitVec.ofNat 64 i - (aeadStack call.cpu).base).toNat := by
+    464 ≤ (call.cpu.readReg64 .x4 + BitVec.ofNat 64 i - (aeadStack call.cpu).base).toNat := by
   apply caller_outside_delta _ call.stackExtent
   intro h
   exact call.stackOutput _ ⟨h, caller_region_contains_offset _ call.outputExtent i hi⟩
 
-theorem stack_exterior_output {base mode} (call : AeadInvocation base mode) (i : Nat) (hi : i < 448) :
+theorem stack_exterior_output {base mode} (call : AeadInvocation base mode) (i : Nat) (hi : i < 464) :
     call.capacity ≤ ((aeadStack call.cpu).base + BitVec.ofNat 64 i - call.cpu.readReg64 .x4).toNat := by
   apply caller_outside_delta _ call.outputExtent
   intro h

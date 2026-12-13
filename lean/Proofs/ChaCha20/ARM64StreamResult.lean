@@ -55,24 +55,24 @@ structure XorEntry (s : Arm64.State) : Prop where
   savedOutsideTarget : ∀ i < 96, remainingBytes (streamSetup s) ≤
     (atByte (wrapperFrame s) i - targetBase (streamSetup s)).toNat
 
-private theorem stream_setup_sp (s : Arm64.State) : (streamSetup s).sp + 64#64 = wrapperFrame s := by
-  change (s.sp - 96#64 - 64#64) + 64#64 = s.sp - 96#64
+private theorem stream_setup_sp (s : Arm64.State) : (streamSetup s).sp + 80#64 = wrapperFrame s := by
+  change (s.sp - 96#64 - 80#64) + 80#64 = s.sp - 96#64
   rw [BitVec.sub_add_cancel]
 
 private theorem frame_distance (s : Arm64.State) (i : Nat) (inside : i < 96) :
     32 ≤ (atByte (wrapperFrame s) i - frameBase (streamSetup s)).toNat ∧
-    64 ≤ (atByte (wrapperFrame s) i - (streamSetup s).sp).toNat := by
-  have base : wrapperFrame s = (streamSetup s).sp + 64#64 := (stream_setup_sp s).symm
-  have atStack : atByte (wrapperFrame s) i = atByte (streamSetup s).sp (64 + i) := by
+    68 ≤ (atByte (wrapperFrame s) i - (streamSetup s).sp).toNat := by
+  have base : wrapperFrame s = (streamSetup s).sp + 80#64 := (stream_setup_sp s).symm
+  have atStack : atByte (wrapperFrame s) i = atByte (streamSetup s).sp (80 + i) := by
     rw [base]
-    exact atByte_add _ 64 i
+    exact atByte_add _ 80 i
   rw [atStack, atByte_delta _ _ (by omega)]
-  have other : atByte (streamSetup s).sp (64 + i) = atByte (frameBase (streamSetup s)) (96 + i) := by
-    change (streamSetup s).sp + BitVec.ofNat 64 (64 + i) =
-      (streamSetup s).sp - 32#64 + BitVec.ofNat 64 (96 + i)
+  have other : atByte (streamSetup s).sp (80 + i) = atByte (frameBase (streamSetup s)) (112 + i) := by
+    change (streamSetup s).sp + BitVec.ofNat 64 (80 + i) =
+      (streamSetup s).sp - 32#64 + BitVec.ofNat 64 (112 + i)
     simp only [BitVec.ofNat_add, BitVec.sub_eq_add_neg]
-    rw [BitVec.add_assoc _ (-32#64), ← BitVec.add_assoc (-32#64) 96#64,
-      show (-32#64 + 96#64) = 64#64 by decide]
+    rw [BitVec.add_assoc _ (-32#64), ← BitVec.add_assoc (-32#64) 112#64,
+      show (-32#64 + 112#64) = 80#64 by decide]
   rw [other, atByte_delta _ _ (by omega)]
   omega
 
@@ -116,14 +116,14 @@ theorem xor_serial (s : Arm64.State) (entry : XorEntry s) :
   let start := streamSetup s
   let done := runChunks ((remainingBytes start + 63) / 64) start
   have report : StreamResult start done := stream_body _ start rfl entry.stream
-  have frame : done.sp + 64#64 = wrapperFrame s :=
-    (congrArg (· + 64#64) report.stack).trans (stream_setup_sp s)
-  have aligned : ((done.sp + 64#64) &&& 15#64 == 0#64) = true := by simp [frame, entry.frameAligned]
-  have read : ∀ i : Fin 12, done.mem.canRead (done.sp + 64#64 + BitVec.ofNat 64 (8 * i.val)) 8 = true := by
+  have frame : done.sp + 80#64 = wrapperFrame s :=
+    (congrArg (· + 80#64) report.stack).trans (stream_setup_sp s)
+  have aligned : ((done.sp + 80#64) &&& 15#64 == 0#64) = true := by simp [frame, entry.frameAligned]
+  have read : ∀ i : Fin 12, done.mem.canRead (done.sp + 80#64 + BitVec.ofNat 64 (8 * i.val)) 8 = true := by
     intro i
     rw [frame]
     exact report.readable _ _ (entry.savesReadable i)
-  let popped := (done.writeReg64 .sp (done.sp + 64#64)).advancePC
+  let popped := (done.writeReg64 .sp (done.sp + 80#64)).advancePC
   have poppedFrame : popped.sp = wrapperFrame s := frame
   have poppedMem : popped.mem = done.mem := rfl
   have returned := return_xor done aligned read
@@ -147,8 +147,8 @@ theorem xor_serial (s : Arm64.State) (entry : XorEntry s) :
     exact wrapper_frame_word s done report entry i
 
 private theorem past_offset (p base : Address) (offset : Nat)
-    (past : 192 ≤ (p - base).toNat) (small : offset ≤ 192) :
-    192 - offset ≤ (p - atByte base offset).toNat := by
+    (past : 208 ≤ (p - base).toNat) (small : offset ≤ 208) :
+    208 - offset ≤ (p - atByte base offset).toNat := by
   have count := (p - base).isLt
   have shift : p - atByte base offset = (p - base) - BitVec.ofNat 64 offset := by
     simp only [atByte, BitVec.sub_eq_add_neg, BitVec.neg_add, BitVec.add_assoc]
@@ -159,7 +159,7 @@ private theorem past_offset (p base : Address) (offset : Nat)
 
 /-- The wrapper's cumulative stack footprint includes the nested block frame. -/
 theorem xor_exterior (s : Arm64.State) (entry : XorEntry s)
-    (a : Address) (pastStack : 192 ≤ (a - (s.sp - 192#64)).toNat)
+    (a : Address) (pastStack : 208 ≤ (a - (s.sp - 208#64)).toNat)
     (pastOutput : remainingBytes (streamSetup s) ≤ (a - targetBase (streamSetup s)).toNat) :
     (runXor s).mem.cells a = s.mem.cells a := by
   let start := streamSetup s
@@ -167,10 +167,10 @@ theorem xor_exterior (s : Arm64.State) (entry : XorEntry s)
   have setup : runDecoded xorSetup s = start :=
     xor_setup_effect s entry.aligned entry.frameAligned entry.savesWritable
   have report : StreamResult start done := stream_body _ start rfl entry.stream
-  have frame : done.sp + 64#64 = wrapperFrame s :=
-    (congrArg (· + 64#64) report.stack).trans (stream_setup_sp s)
-  have aligned : ((done.sp + 64#64) &&& 15#64 == 0#64) = true := by simp [frame, entry.frameAligned]
-  have read : ∀ i : Fin 12, done.mem.canRead (done.sp + 64#64 + BitVec.ofNat 64 (8 * i.val)) 8 = true := by
+  have frame : done.sp + 80#64 = wrapperFrame s :=
+    (congrArg (· + 80#64) report.stack).trans (stream_setup_sp s)
+  have aligned : ((done.sp + 80#64) &&& 15#64 == 0#64) = true := by simp [frame, entry.frameAligned]
+  have read : ∀ i : Fin 12, done.mem.canRead (done.sp + 80#64 + BitVec.ofNat 64 (8 * i.val)) 8 = true := by
     intro i
     rw [frame]
     exact report.readable _ _ (entry.savesReadable i)
@@ -179,20 +179,20 @@ theorem xor_exterior (s : Arm64.State) (entry : XorEntry s)
     change (runDecoded xorExit done).mem = _
     rw [return_xor _ aligned read]
     rfl
-  have entrySP : start.sp = s.sp - 160#64 := by
-    change s.sp - 96#64 - 64#64 = _
+  have entrySP : start.sp = s.sp - 176#64 := by
+    change s.sp - 96#64 - 80#64 = _
     simp [BitVec.sub_eq_add_neg, BitVec.add_assoc]
-  have callee : frameBase start = s.sp - 192#64 := by
+  have callee : frameBase start = s.sp - 208#64 := by
     rw [frameBase, entrySP]
     simp [BitVec.sub_eq_add_neg, BitVec.add_assoc]
-  have localSP : start.sp = atByte (s.sp - 192#64) 32 := by
+  have localSP : start.sp = atByte (s.sp - 208#64) 32 := by
     rw [entrySP]
     simp [atByte, BitVec.sub_eq_add_neg, BitVec.add_assoc]
-  have saveBase : wrapperFrame s = atByte (s.sp - 192#64) 96 := by
+  have saveBase : wrapperFrame s = atByte (s.sp - 208#64) 112 := by
     simp [wrapperFrame, atByte, BitVec.sub_eq_add_neg, BitVec.add_assoc]
-  have pastScratch : 64 ≤ (a - start.sp).toNat := by
+  have pastScratch : 68 ≤ (a - start.sp).toNat := by
     rw [localSP]
-    have outside := past_offset a (s.sp - 192#64) 32 pastStack (by decide)
+    have outside := past_offset a (s.sp - 208#64) 32 pastStack (by decide)
     omega
   rw [memory]
   have unchanged := report.exterior a (by rw [callee]; omega) pastScratch pastOutput
@@ -201,6 +201,6 @@ theorem xor_exterior (s : Arm64.State) (entry : XorEntry s)
   apply writeWords_outside
   change 96 ≤ (a - wrapperFrame s).toNat
   rw [saveBase]
-  exact past_offset a (s.sp - 192#64) 96 pastStack (by decide)
+  exact past_offset a (s.sp - 208#64) 112 pastStack (by decide)
 
 end Crypto.ChaCha20.ARM64

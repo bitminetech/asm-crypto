@@ -13,7 +13,7 @@ set_option maxHeartbeats 4500000 in
 private theorem feedOne_initial (cpu : CPU) (i : Slot) :
     feedWordValue cpu i =
       ((readWords cpu)[i] +
-        (readInitialWords cpu.mem (cpu.reg keyReg) (cpu.reg nonceReg) ((cpu.reg counterReg).setWidth 32))[i]).toBitVec := by
+        (readInitialWords cpu.mem (cpu.reg keyReg) (cpu.reg nonceReg) (cpu.mem.read32 (cpu.reg counterReg)))[i]).toBitVec := by
   rcases i with ⟨i, hi⟩
   interval_cases i <;>
     simp [feedWordValue, initialWordLoad, Load.value, readWords, readInitialWords, low32,
@@ -21,7 +21,8 @@ private theorem feedOne_initial (cpu : CPU) (i : Slot) :
 
 def initialReadsOutside (cpu : CPU) : Prop :=
   (∀ i, i < 32 → 64 ≤ (cpu.reg keyReg + BitVec.ofNat 64 i - cpu.reg outputReg).toNat) ∧
-  (∀ i, i < 12 → 64 ≤ (cpu.reg nonceReg + BitVec.ofNat 64 i - cpu.reg outputReg).toNat)
+  (∀ i, i < 12 → 64 ≤ (cpu.reg nonceReg + BitVec.ofNat 64 i - cpu.reg outputReg).toNat) ∧
+  (∀ i, i < 4 → 64 ≤ (cpu.reg counterReg + BitVec.ofNat 64 i - cpu.reg outputReg).toNat)
 
 private theorem relevant_registers :
     ∀ i : Slot, (∀ j : Slot, j ≠ i → slotReg j ≠ slotReg i) ∧
@@ -58,7 +59,9 @@ private theorem loadWord_same (cpu mid : CPU) (i : Slot) (n : Nat) (hn : n ≤ 1
   have nonceWords (j : Nat) (hj : j < 3) :
       mid.mem.read32 (cpu.reg nonceReg + BitVec.ofNat 64 (4 * j)) =
         cpu.mem.read32 (cpu.reg nonceReg + BitVec.ofNat 64 (4 * j)) :=
-    loadSame nonceReg 12 j (by omega) nonce separate.2
+    loadSame nonceReg 12 j (by omega) nonce separate.2.1
+  have counterWord : mid.mem.read32 (cpu.reg counterReg) = cpu.mem.read32 (cpu.reg counterReg) := by
+    simpa using loadSame counterReg 4 0 (by decide) counter separate.2.2
   have k0 := keyWords 0 (by decide)
   have k1 := keyWords 1 (by decide)
   have k2 := keyWords 2 (by decide)
@@ -88,6 +91,7 @@ private theorem loadWord_same (cpu mid : CPU) (i : Slot) (n : Nat) (hn : n ≤ 1
     | exact n2
     | simpa using k0
     | simpa using n0
+    | exact counterWord
 
 set_option maxHeartbeats 3400000 in
 theorem feed_prefix (cpu : CPU) (n : Nat) (bounded : n ≤ 16)
@@ -136,10 +140,10 @@ theorem feed_prefix (cpu : CPU) (n : Nat) (bounded : n ≤ 16)
 theorem feed_effect (cpu : CPU) (separate : initialReadsOutside cpu) :
     let out := execute feedCode cpu
     out.mem = storeWords (cpu.reg outputReg) (writtenWord cpu) cpu.mem 16 ∧
-      out.pc = cpu.pc + 194#64 ∧
+      out.pc = cpu.pc + 200#64 ∧
       (∀ r, r ≠ 7#5 → (∀ j : Slot, r ≠ slotReg j) → out.reg r = cpu.reg r) := by
   have all : ((List.finRange 16).take 16).flatMap feedOne = feedCode := by decide +kernel
-  have width : BitVec.ofNat 64 (feedCode.map Op.width).sum = 194#64 := by decide +kernel
+  have width : BitVec.ofNat 64 (feedCode.map Op.width).sum = 200#64 := by decide +kernel
   have h := feed_prefix cpu 16 (by decide) separate
   rw [all, width] at h
   exact ⟨h.1, h.2.1, fun r tmp other => h.2.2 r tmp (fun j _ => other j)⟩
@@ -148,14 +152,14 @@ theorem feed_serialized (cpu : CPU) (separate : initialReadsOutside cpu) :
     readBytes (execute feedCode cpu).mem (cpu.reg outputReg) 64 =
       EthLib.Cryptography.ChaCha20Poly1305.serializeState
         (Vector.zipWith (· + ·) (readWords cpu)
-          (readInitialWords cpu.mem (cpu.reg keyReg) (cpu.reg nonceReg) ((cpu.reg counterReg).setWidth 32))) := by
+          (readInitialWords cpu.mem (cpu.reg keyReg) (cpu.reg nonceReg) (cpu.mem.read32 (cpu.reg counterReg)))) := by
   apply read_serialized
   intro i
   rw [(feed_effect cpu separate).1, storeWords_read _ _ _ _ (by decide) _ i.isLt]
   have eq : Fin.ofNat 16 i.val = i := Fin.ext (Nat.mod_eq_of_lt i.isLt)
   rw [writtenWord, eq]
   change _ = (Vector.zipWith (· + ·) (readWords cpu)
-    (readInitialWords cpu.mem (cpu.reg keyReg) (cpu.reg nonceReg) ((cpu.reg counterReg).setWidth 32)))[i.val].toBitVec
+    (readInitialWords cpu.mem (cpu.reg keyReg) (cpu.reg nonceReg) (cpu.mem.read32 (cpu.reg counterReg))))[i.val].toBitVec
   rw [Vector.getElem_zipWith]
   exact feedOne_initial cpu i
 

@@ -1,4 +1,5 @@
 import Proofs.ChaCha20.X86XorIteration
+import Proofs.HMACSHA256.EncodedByteList
 
 namespace Crypto.ChaCha20.X86_64
 
@@ -11,7 +12,7 @@ def guardState (s : Cpu) : Cpu := s.setRip (s.rip + 5#64)
 def literals (s : Cpu) : Val := constantAddress (guardState s)
 
 def outsideScratch (s : Cpu) (p : Val) : Prop :=
-  64 ≤ (p - s.regs.get .rsp).toNat ∧ 8 ≤ (p - callStack s).toNat
+  68 ≤ (p - s.regs.get .rsp).toNat ∧ 8 ≤ (p - callStack s).toNat
 
 def separateOutput (s : Cpu) (p : Val) (n : Nat) : Prop :=
   ∀ i < n, ∀ j < streamLength s, atByte p i ≠ atByte (targetBase s) j
@@ -22,11 +23,11 @@ def immutable (s : Cpu) (p : Val) (n : Nat) : Prop :=
 structure StreamCode (pc : Val) : Prop where
   block : canonical (pc - 416#64) = true
   round : canonical (pc - 363#64) = true
-  link : canonical (pc + 22#64) = true
-  tail : canonical (pc + 70#64) = true
-  words : canonical (pc + 33#64) = true
-  bytes : canonical (pc + 72#64) = true
-  exit : canonical (pc + 93#64) = true
+  link : canonical (pc + 29#64) = true
+  tail : canonical (pc + 77#64) = true
+  words : canonical (pc + 40#64) = true
+  bytes : canonical (pc + 79#64) = true
+  exit : canonical (pc + 100#64) = true
   loop : canonical pc = true
 
 structure StreamEntry (s : Cpu) : Prop where
@@ -39,6 +40,13 @@ structure StreamEntry (s : Cpu) : Prop where
   source : immutable s (sourceBase s) (streamLength s)
   target : ∀ i < streamLength s, outsideScratch s (atByte (targetBase s) i)
 
+private theorem outside_counter {s : Cpu} {p : Val} (outside : outsideScratch s p) :
+    4 ≤ (p - counterStack s).toNat := by
+  have bound := outside.1
+  change 68 ≤ (p - s.regs.get .rsp).toNat at bound
+  rw [counterStack, Crypto.HMACSHA256.copy_offset_distance p (s.regs.get .rsp) 64 (by omega)]
+  omega
+
 private theorem iteration_entry {s : Cpu} (entry : StreamEntry s) (positive : 0 < streamLength s) :
     IterationEntry (guardState s) := by
   have blockPC : callTarget (guardState s) = s.rip - 416#64 := by
@@ -49,7 +57,10 @@ private theorem iteration_entry {s : Cpu} (entry : StreamEntry s) (positive : 0 
   have extent : chunkLength (guardState s) ≤ streamLength s := Nat.min_le_right _ _
   refine ⟨⟨entry.live, by rw [blockPC]; exact entry.code.block, by rw [roundPC]; exact entry.code.round,
       ?_, entry.constant, fun i hi => (entry.key.1 i hi).2, fun i hi => (entry.nonce.1 i hi).2,
-      fun i hi => (entry.literals.1 i hi).2⟩, ?_, ?_, ?_, ?_, ?_,
+      fun i hi => (entry.literals.1 i hi).2,
+      fun i hi => outside_counter (entry.key.1 i hi),
+      fun i hi => outside_counter (entry.nonce.1 i hi),
+      fun i hi => outside_counter (entry.literals.1 i hi)⟩, ?_, ?_, ?_, ?_, ?_,
       fun i hi => entry.source.1 i (hi.trans_le extent), positive⟩
   · simpa only [callReturn, guardState, Cpu.setRip, BitVec.add_assoc] using entry.code.link
   · simpa only [guardState, Cpu.setRip, BitVec.add_assoc] using entry.code.tail
@@ -61,7 +72,7 @@ private theorem iteration_entry {s : Cpu} (entry : StreamEntry s) (positive : 0 
     have hs := (entry.target j (hj.trans_le extent)).1
     rw [← show atByte (s.regs.get .rsp) i = atByte (targetBase s) j from eq,
       atByte_delta _ _ (by have : chunkLength (guardState s) ≤ 64 := Nat.min_le_left _ _; omega)] at hs
-    exact (Nat.not_lt_of_ge hs) (hi.trans_le (Nat.min_le_left _ _))
+    have within := hi.trans_le (Nat.min_le_left _ _); omega
 
 def runChunks : Nat → Cpu → Cpu
   | 0, s => execute inputGuard s
@@ -96,12 +107,13 @@ theorem iteration_from_guard {s : Cpu} (entry : StreamEntry s) (positive : 0 < s
   have count : streamLength g = streamLength (guardState s) := congrArg BitVec.toNat (shape _)
   have size : chunkLength g = chunkLength (guardState s) := congrArg (min 64) count
   have call : callTarget g = callTarget (guardState s) := congrArg (· - 421#64) pc
-  have ret : callReturn g = callReturn (guardState s) := congrArg (· + 17#64) pc
+  have ret : callReturn g = callReturn (guardState s) := congrArg (· + 24#64) pc
   have read : constantAddress g = constantAddress (guardState s) := congrArg (· + 0x480#64) call
   have stack : callStack g = callStack (guardState s) := congrArg (· - 8#64) sp
+  have ctr : counterStack g = counterStack (guardState s) := congrArg (· + 64#64) sp
   change IterationEntry g
   refine ⟨⟨live, by rw [call]; exact canonical.block.target, by rw [call]; exact canonical.block.round,
-    by rw [ret]; exact canonical.block.link, ?_, ?_, ?_, ?_⟩,
+    by rw [ret]; exact canonical.block.link, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩,
     by rw [pc]; exact canonical.tail, by rw [pc]; exact canonical.wordLoop,
     by rw [pc]; exact canonical.byteLoop, ?_, ?_, ?_, by rw [count]; exact positive⟩
   · rw [read, readMem128_reference, mem, ← readMem128_reference]
@@ -109,6 +121,9 @@ theorem iteration_from_guard {s : Cpu} (entry : StreamEntry s) (positive : 0 < s
   · simpa only [k, stack] using canonical.block.keyStack
   · simpa only [n, stack] using canonical.block.nonceStack
   · simpa only [read, stack] using canonical.block.constantStack
+  · simpa only [k, ctr] using canonical.block.keyCounter
+  · simpa only [n, ctr] using canonical.block.nonceCounter
+  · simpa only [read, ctr] using canonical.block.constantCounter
   · simpa only [src, dst, size] using canonical.inputSeparate
   · simpa only [sp, dst, size] using canonical.scratchSeparate
   · simpa only [src, sp, stack, size] using canonical.inputStable
@@ -130,7 +145,7 @@ structure ChunkResult (s out : Cpu) : Prop where
   counter : streamCounter out = streamCounter s + 1
   stack : out.regs.get .rsp = s.regs.get .rsp
   live : out.stopped = false
-  pc : out.rip = s.rip + (if streamLength s < 64 then 93#64 else 56#64)
+  pc : out.rip = s.rip + (if streamLength s < 64 then 100#64 else 63#64)
   exterior : ∀ a, outsideScratch s a → chunkLength s ≤ (a - targetBase s).toNat →
     (byteView out.mem).cells a = (byteView s.mem).cells a
 
@@ -191,7 +206,7 @@ theorem advance_chunk (s : Cpu) (entry : StreamEntry s) (full : 64 ≤ streamLen
   let copied := copiedChunk s
   let out := advancedChunk s
   have run : ChunkResult s copied := copy_chunk s entry (by omega)
-  have back : copied.rip - 56#64 = s.rip := by
+  have back : copied.rip - 63#64 = s.rip := by
     rw [run.pc, if_neg (by omega), BitVec.add_sub_cancel]
   have step : Advance copied out := advance_effect copied run.live
     (by rw [run.count]; exact full) (by rw [back]; exact entry.code.loop)
@@ -314,7 +329,7 @@ structure StreamResult (s out : Cpu) : Prop where
           (streamCounter s + UInt32.ofNat (i / 64)) (readBytes (byteView s.mem) (streamNonce s) 12))[i % 64]'(by omega)).toBitVec
   stack : out.regs.get .rsp = s.regs.get .rsp
   live : out.stopped = false
-  pc : out.rip = s.rip + 93#64
+  pc : out.rip = s.rip + 100#64
   exterior : ∀ a, outsideScratch s a → streamLength s ≤ (a - targetBase s).toNat →
     (byteView out.mem).cells a = (byteView s.mem).cells a
 
@@ -359,7 +374,7 @@ theorem stream_body (fuel : Nat) (s : Cpu)
         simp only [outsideScratch, callStack, moved.stack]
       rw [runChunks, if_neg short]
       change StreamResult s (runChunks fuel next)
-      refine ⟨?_, tail.stack.trans moved.stack, tail.live, tail.pc.trans (congrArg (· + 93#64) moved.pc), ?_⟩
+      refine ⟨?_, tail.stack.trans moved.stack, tail.live, tail.pc.trans (congrArg (· + 100#64) moved.pc), ?_⟩
       · intro i hi
         by_cases first : i < 64
         · have saved := tail.exterior (atByte (targetBase s) i) ((away _).2 (entry.target i hi))

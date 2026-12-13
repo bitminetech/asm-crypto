@@ -20,7 +20,7 @@ structure CopyPreparation (s : Cpu) : Prop where
   input : (startChunk s).regs.get .r13 = sourceBase s
   output : (startChunk s).regs.get .r14 = targetBase s
   count : (startChunk s).regs.get .r15 = s.regs.get .r15
-  pc : (startChunk s).rip = s.rip + (if streamLength s < 64 then 67#64 else 28#64)
+  pc : (startChunk s).rip = s.rip + (if streamLength s < 64 then 74#64 else 35#64)
 
 attribute [local irreducible] execute nestedBlock startChunk
 

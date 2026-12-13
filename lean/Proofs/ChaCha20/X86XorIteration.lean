@@ -17,15 +17,15 @@ def runSlice (s : Cpu) : Cpu :=
 
 structure IterationEntry (s : Cpu) : Prop where
   block : NestedEntry s
-  tail : canonical (s.rip + 65#64) = true
-  wordLoop : canonical (s.rip + 28#64) = true
-  byteLoop : canonical (s.rip + 67#64) = true
+  tail : canonical (s.rip + 72#64) = true
+  wordLoop : canonical (s.rip + 35#64) = true
+  byteLoop : canonical (s.rip + 74#64) = true
   inputSeparate : ∀ i < chunkLength s, ∀ j < chunkLength s,
     atByte (sourceBase s) i ≠ atByte (targetBase s) j
   scratchSeparate : ∀ i < chunkLength s, ∀ j < chunkLength s,
     atByte (s.regs.get .rsp) i ≠ atByte (targetBase s) j
   inputStable : ∀ i < chunkLength s,
-    64 ≤ (atByte (sourceBase s) i - s.regs.get .rsp).toNat ∧
+    68 ≤ (atByte (sourceBase s) i - s.regs.get .rsp).toNat ∧
     8 ≤ (atByte (sourceBase s) i - callStack s).toNat
   nonempty : 0 < streamLength s
 
@@ -40,8 +40,8 @@ structure IterationResult (s out : Cpu) : Prop where
   stack : out.regs.get .rsp = s.regs.get .rsp
   counter : streamCounter out = streamCounter s + 1
   live : out.stopped = false
-  pc : out.rip = s.rip + (if streamLength s < 64 then 88#64 else 51#64)
-  exterior : ∀ a, 64 ≤ (a - s.regs.get .rsp).toNat → 8 ≤ (a - callStack s).toNat →
+  pc : out.rip = s.rip + (if streamLength s < 64 then 95#64 else 58#64)
+  exterior : ∀ a, 68 ≤ (a - s.regs.get .rsp).toNat → 8 ≤ (a - callStack s).toNat →
     chunkLength s ≤ (a - targetBase s).toNat → (byteView out.mem).cells a = (byteView s.mem).cells a
 
 private theorem chunkByte {mem : Arm64.Memory} {base : Val} {bytes : Vector UInt8 64}
@@ -80,7 +80,7 @@ theorem iteration_effect (s : Cpu) (entry : IterationEntry s) :
     by_cases sp : r = .rsp
     · subst r; exact stack
     · exact keep r a c d e f g sp
-  have atStart : start.rip = s.rip + (if streamLength s < 64 then 67#64 else 28#64) := by
+  have atStart : start.rip = s.rip + (if streamLength s < 64 then 74#64 else 35#64) := by
     change start.rip = _ at rip
     rw [rip, select.pc, countBlock, call.returns, callReturn]
     split <;> simp [BitVec.add_assoc, *]
@@ -102,7 +102,7 @@ theorem iteration_effect (s : Cpu) (entry : IterationEntry s) :
     rw [keepCounter, select.counter, counterBlock]
   have finish (w : CopyWidth) (n : Nat) (positive : n ≠ 0) (limit : (w.limit start).toNat = chunkLength s)
       (count : w.bytes * n = chunkLength s) (fetch : canonical start.rip = true)
-      (pc : start.rip + (13#64 + w.after) = s.rip + (if streamLength s < 64 then 88#64 else 51#64)) :
+      (pc : start.rip + (13#64 + w.after) = s.rip + (if streamLength s < 64 then 95#64 else 58#64)) :
       IterationResult s (runCopy w n start) := by
     have c : CopyEntry w n start := by
       refine ⟨live, fetch, ?_, ?_, ?_⟩

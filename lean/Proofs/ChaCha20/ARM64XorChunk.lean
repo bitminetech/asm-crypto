@@ -40,8 +40,8 @@ def xorByteControl : List Arm64.Instr :=
 set_option maxRecDepth 32768 in
 set_option maxHeartbeats 22000000 in
 theorem xor_slice_fragments :
-    checkFragment (xorOffset + 0x60) (xorSliceCode .word ++ xorWordControl) = true ∧
-    checkFragment (xorOffset + 0x90) (xorSliceCode .byte ++ xorByteControl) = true := by
+    checkFragment (xorOffset + 0x64) (xorSliceCode .word ++ xorWordControl) = true ∧
+    checkFragment (xorOffset + 0x94) (xorSliceCode .byte ++ xorByteControl) = true := by
   decide +kernel
 
 def CopyWidth.resultMemory (width : CopyWidth) (m : Arm64.Memory) (src stream dst : Address) :
