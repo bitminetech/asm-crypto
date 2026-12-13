@@ -18,6 +18,17 @@ theorem digestAt_eq (s out : CPU) (message : Crypto.Reference.ByteList)
   intro i hi
   simp
 
+/-- Functional SHA-256 in the symbolic memory model for every valid caller
+object. Board placement is the separate obligation in native_first_return. -/
+theorem symbolic_first_return {base s message extent} (entry : CallerEntry base s message extent) :
+    ∃ out, runUntilReturn base s (callSteps message.bytes.size) = some out ∧
+      CallResult s out message ∧ FrameResult s out ∧
+      digestAt s out = hash32 message.bytes ∧
+      EthLib.Base.packBytes (digestAt s out) = Spec.hash message.bytes := by
+  obtain ⟨out,ran,result,frame⟩ := caller_result base s message extent entry
+  have digest := digestAt_eq s out message entry.length result
+  exact ⟨out,ran,result,frame,digest,digest ▸ hash32_eq_spec message.bytes entry.length⟩
+
 theorem native_first_return {base s m message extent} (entry : SailEntry base s m message extent) :
     ∃ final out, (runToReturn (callSteps message.bytes.size)).run m = .ok true final ∧
       StateAgrees final out ∧ SystemRegistersAgree m final ∧
@@ -42,7 +53,9 @@ theorem native_scheduled_noninterference
       StateAgrees leftFinal leftOut ∧ StateAgrees rightFinal rightOut ∧
       SystemRegistersAgree left leftFinal ∧ SystemRegistersAgree right rightFinal ∧
       CallResult s leftOut a ∧ CallResult t rightOut b ∧
-      digestAt s leftOut = hash32 a.bytes ∧ digestAt t rightOut = hash32 b.bytes := by
+      digestAt s leftOut = hash32 a.bytes ∧ digestAt t rightOut = hash32 b.bytes ∧
+      EthLib.Base.packBytes (digestAt s leftOut) = Spec.hash a.bytes ∧
+      EthLib.Base.packBytes (digestAt t rightOut) = Spec.hash b.bytes := by
   obtain ⟨lf,lo,lr,lv,ls,la,_⟩ :=
     sha256_sail_scheduled_full leftEntry.caller leftEntry.placement leftEnv timing leftEntry.board leftEntry.state
   obtain ⟨rf,ro,rr,rv,rs,ra,_⟩ :=
@@ -51,8 +64,10 @@ theorem native_scheduled_noninterference
   have cost := call_public_cost timing base s t a.bytes b.bytes leftEntry.caller.decoded_layout.1
     rightEntry.caller.decoded_layout.1 publicData.regs publicData.count publicData.payload
   rw [← events, ← cost] at rr
-  exact ⟨lf,lo,rf,ro,_,_,lr,rr,lv,rv,ls,rs,la,ra,
-    digestAt_eq s lo a leftEntry.caller.length la,
-    digestAt_eq t ro b rightEntry.caller.length ra⟩
+  have dl := digestAt_eq s lo a leftEntry.caller.length la
+  have dr := digestAt_eq t ro b rightEntry.caller.length ra
+  exact ⟨lf,lo,rf,ro,_,_,lr,rr,lv,rv,ls,rs,la,ra,dl,dr,
+    dl ▸ hash32_eq_spec a.bytes leftEntry.caller.length,
+    dr ▸ hash32_eq_spec b.bytes rightEntry.caller.length⟩
 
 end Crypto.RISCV64.SailPort
