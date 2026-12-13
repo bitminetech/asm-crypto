@@ -2051,24 +2051,24 @@ def check_bls_g1_compress_artifacts(build, nm, root):
     return result
 
 
-class BlsG1CompressProof(Proof):
+class BlsCompressProof(Proof):
     @property
     def claims(self):
         suffix = {"ARM64": "ARM64", "X86_64": "X86_64", "RISCV64": "RISCV64"}
         claims = {}
         for target, (isa, profile) in self.targets.items():
-            theorem = f"Crypto.BlsG1Compress.{suffix[isa]}.bls_g1_compress.equal"
-            claims[target] = {"profile": profile, "theorems": {"crypto_bls_g1_compress": theorem}}
+            theorem = f"Crypto.{self.namespace}.{suffix[isa]}.{self.functions[0].removeprefix('crypto_')}.equal"
+            claims[target] = {"profile": profile, "theorems": {self.functions[0]: theorem}}
             if isa == "RISCV64":
                 continue
             if isa == "X86_64":
-                theorem = "Crypto.BlsG1Compress.X86_64.ADX.bls_g1_compress.equal"
+                theorem = f"Crypto.{self.namespace}.X86_64.ADX.{self.functions[0].removeprefix('crypto_')}.equal"
             claims[target + "-sha"] = {"profile": profile + " accelerated",
-                                      "theorems": {"crypto_bls_g1_compress": theorem}}
+                                      "theorems": {self.functions[0]: theorem}}
         return claims
 
 
-BLS_G1_COMPRESS = BlsG1CompressProof(
+BLS_G1_COMPRESS = BlsCompressProof(
     "bls-g1-compress", "BlsG1Compress", "docs/reference/bls12-381.md",
     ("crypto_bls_g1_compress",), check_bls_g1_compress_artifacts, KECCAK.targets,
     module="BlsG1CompressEqual", review_name="bls-g1-compress",
@@ -2077,10 +2077,16 @@ BLS_G1_COMPRESS = BlsG1CompressProof(
 
 
 def check_bls_g2_compress_artifacts(build, nm, root):
-    raise RuntimeError("G2 compression receipt retired: linked serialization ABI changed")
+    from check_bls_g2_compress_linked_images import check
+    result = check(build, nm, root)
+    baseline = set(KECCAK.targets)
+    accelerated = {target + "-sha" for target in baseline if target != "linux-riscv64"}
+    if set(result) != baseline | accelerated:
+        raise ValueError("BLS G2 compression requires seven baseline and six accelerated images")
+    return result
 
 
-BLS_G2_COMPRESS = Proof(
+BLS_G2_COMPRESS = BlsCompressProof(
     "bls-g2-compress", "BlsG2Compress", "docs/reference/bls12-381.md",
     ("crypto_bls_g2_compress",), check_bls_g2_compress_artifacts, KECCAK.targets,
     module="BlsG2CompressEqual", review_name="bls-g2-compress",
@@ -3070,6 +3076,8 @@ def expected_statement(proof=HMAC):
         return (ROOT / "tests/runner/lean/ExpectedBlsG2AffineStandard.lean").read_text()
     if proof.name == "bls-g1-compress":
         return (ROOT / "tests/runner/lean/ExpectedBlsG1CompressStandard.lean").read_text()
+    if proof.name == "bls-g2-compress":
+        return (ROOT / "tests/runner/lean/ExpectedBlsG2CompressStandard.lean").read_text()
     if proof.name == "bls-fp-sqrt":
         return (ROOT / "tests/runner/lean/ExpectedBlsFpSqrtStandard.lean").read_text()
     if proof.name == "bls-fp-from-bytes":
@@ -3317,8 +3325,17 @@ class ProofSources:
         documents = {root / HMAC.documentation, root / proof.documentation}
         _regular_sources(root, documents)
         extra = set()
-        if proof.name in {"poly1305-blocks", "poly1305-init", "poly1305-emit", "bls-g2-affine"}:
+        if proof.name in {"poly1305-blocks", "poly1305-init", "poly1305-emit", "bls-g2-affine", "bls-g2-compress"}:
             extra = {root / "tests/runner" / f"abi_{isa}.s" for isa in ("arm64", "riscv64", "x86_64")}
+            if proof.name == "bls-g2-compress":
+                extra.update(root / path for path in (
+                    "tests/generator/bls_g2_compress_vectors.py",
+                    "tests/runner/test_bls_g2_compress_native.py",
+                    "tests/runner/test_bls_g2_compress_linked_images.py",
+                    "tests/runner/check_bls_g2_compress_linked_images.py",
+                    "tests/runner/check_bls_g2_compress_native.sh",
+                    "tests/runner/check_bls_g2_compress_supporting_proofs.sh",
+                ))
             _regular_sources(root, extra)
         return (self._shared | {path.relative_to(root).as_posix(): source_digest(root, path, proof)
                                 for path in documents | extra})
@@ -3934,6 +3951,51 @@ def bls_g2_affine_test_evidence(output):
     return checks
 
 
+def bls_g2_compress_checks():
+    return {
+        "native_profiles": ["linux-" + p for p in ("x86_64", "x86_64-sha", "arm64", "arm64-sha", "riscv64")],
+        "linked_mutations": ["PASS rejected " + name for name in (
+            "replacement ELF call relocation", "first serialization call", "second serialization call",
+            "wrapper byte", "return fetch suffix", "accelerated sign constant", "serialization child", "affine child",
+        )],
+        "arm64_fpcr_replayed": [
+            "Crypto.BlsG2Compress.ARM64.scheduled_fpcr",
+            "Crypto.Kzg.FrPow.ARM64.FramedSchedule.preservesFPCR",
+        ],
+    }
+
+
+def bls_g2_compress_test_evidence(output):
+    checks = bls_g2_compress_checks()
+    stem = "bls-g2-compress"
+    if (output / f"{stem}-statement.log").read_bytes():
+        raise ValueError("G2 compression typed statement log differs")
+    if (output / f"{stem}-vectors.log").read_text().splitlines() != ["BLS G2 compression reference vectors passed"]:
+        raise ValueError("G2 compression Lean reference vector log differs")
+    audit = (output / f"{stem}-axioms.log").read_text()
+    frames = re.findall(r"^FPCR FRAME PASS ([\w.]+):", audit, re.M)
+    kernel = (output / f"{stem}-fpcr-kernel.log").read_text()
+    if frames != checks["arm64_fpcr_replayed"] or re.findall(r"^KERNEL PASS ([\w.]+)$", kernel, re.M) != frames:
+        raise ValueError("G2 compression FPCR audit or fresh replay differs")
+    direct = (output / f"{stem}-direct.log").read_text().splitlines()
+    if direct != [f"{p}: 81 direct ABI vectors passed" for p in checks["native_profiles"]]:
+        raise ValueError("G2 compression direct ABI evidence differs")
+    lines = (output / f"{stem}-production.log").read_text().splitlines()
+    headings = checks["native_profiles"]
+    if [line for line in lines if line.startswith("linux-")] != headings:
+        raise ValueError("G2 compression production profiles differ")
+    for index, heading in enumerate(headings):
+        end = lines.index(headings[index + 1]) if index + 1 < len(headings) else len(lines)
+        cases = lines[lines.index(heading) + 1:end]
+        if ("PASS bls-generated.bin: 391 cases" not in cases or "PASS bls-official.bin: 130 cases" not in cases
+                or "PASS abi crypto_bls_verify: kept registers, stack pointer and flags" not in cases
+                or any(line.startswith(("FAIL", "SKIP")) for line in cases)):
+            raise ValueError(f"G2 compression production evidence differs for {heading}")
+    if (output / f"{stem}-mutations.log").read_text().splitlines() != checks["linked_mutations"]:
+        raise ValueError("G2 compression linked mutation evidence differs")
+    return checks
+
+
 def bls_fp2_inverse_checks():
     profiles = ("x86_64", "x86_64-sha", "arm64", "arm64-sha", "riscv64")
     mutations = ("wrong-scalar-target", "wrong-return-fetch-suffix",
@@ -4433,6 +4495,17 @@ def manifest(root, proof=HMAC):
                 "EthLib.Cryptography.Bls.G1.toAffine", "EthLib/Cryptography/Bls/G1.lean",
                 "784bccaf1632af158cbe8fd7c056137cfd6c47b8"):
             raise ValueError("G1 affine pinned EthLib reference differs")
+    if proof.name == "bls-g2-compress":
+        scope = json.loads((root / "lean/verification-scope.json").read_text())["bls_g2_compress_equal"]
+        claims = {target: {"profile": detail["abi"], "theorems": detail["theorems"]}
+                  for target, detail in scope["targets"].items()}
+        if claims != proof.claims or scope["expected_statement"] != "tests/runner/lean/ExpectedBlsG2CompressStandard.lean":
+            raise ValueError("G2 compression registration differs")
+        reference = scope["reference"]
+        if (reference["upstream_entry"], reference["upstream_file"], reference["ethlib_commit"], reference["adapter"]) != (
+                "EthLib.Cryptography.Bls.G2.compress", "EthLib/Cryptography/Bls/Compress.lean",
+                "784bccaf1632af158cbe8fd7c056137cfd6c47b8", "lean/Reference/BlsG2Compress.lean"):
+            raise ValueError("G2 compression pinned EthLib reference differs")
     if proof.name == "bls-g2-affine":
         scope = json.loads((root / "lean/verification-scope.json").read_text())["bls_g2_affine_equal"]
         claims = {target: {"profile": detail["abi"], "theorems": detail["theorems"]}
@@ -4520,7 +4593,7 @@ def manifest(root, proof=HMAC):
         "lean_dependencies": json.loads((root / "lake-manifest.json").read_text()),
         "standard_commit": scope["standard"]["commit"],
         **({"ethlib": scope[proof.name.replace("-", "_") + "_equal"]["reference"]}
-           if proof.name in {"poly1305-blocks", "poly1305-emit", "poly1305-init", "kzg-cell-indices", "kzg-fr-to-bytes", "kzg-fr-from-bytes", "kzg-fr-from-u64", "kzg-fr-from-digest", "kzg-fr-pow", "kzg-fr-inverse", "kzg-roots-of-unity", "kzg-blob-to-poly", "kzg-domain", "sha512-update", "kzg-validate-g1", "bls-key-validate-point", "bls-key-validate", "bls-fp2-sub", "bls-fp2-mul-nr", "bls-fp2-mul-fp", "bls-fp6-add", "bls-fp6-sub", "bls-fp6-mul-v", "bls-fp2-square", "bls-fp2-mul", "bls-fp2-inverse", "bls-g1-affine", "bls-g2-affine", "kzg-shift-vals"} else {}),
+           if proof.name in {"poly1305-blocks", "poly1305-emit", "poly1305-init", "kzg-cell-indices", "kzg-fr-to-bytes", "kzg-fr-from-bytes", "kzg-fr-from-u64", "kzg-fr-from-digest", "kzg-fr-pow", "kzg-fr-inverse", "kzg-roots-of-unity", "kzg-blob-to-poly", "kzg-domain", "sha512-update", "kzg-validate-g1", "bls-key-validate-point", "bls-key-validate", "bls-fp2-sub", "bls-fp2-mul-nr", "bls-fp2-mul-fp", "bls-fp6-add", "bls-fp6-sub", "bls-fp6-mul-v", "bls-fp2-square", "bls-fp2-mul", "bls-fp2-inverse", "bls-g1-affine", "bls-g2-affine", "bls-g2-compress", "kzg-shift-vals"} else {}),
         **({"rfc8032": scope[proof.name.replace("-", "_") + "_equal"]["reference"]}
            if proof.name in {"ed25519-fe-mul", "ed25519-fe-pow", "ed25519-point-encode", "ed25519-point-double", "ed25519-point-add", "ed25519-point-mul", "ed25519-point-decode", "ed25519-expand", "ed25519-public-key", "ed25519-hash", "ed25519-sign", "ed25519-verify", "ed25519-scalar-reduce"} else {}),
     }
@@ -4771,6 +4844,63 @@ def fresh_bls_g2_affine_replay(root, build, selected_statement, evidence_dir, su
             name = f"{proof.name}-{kind}.log"
             if (scratch / name).read_bytes() != (evidence_dir / name).read_bytes():
                 raise ValueError(f"G2 affine fresh {kind} vector evidence differs")
+
+
+def fresh_bls_g2_compress_replay(root, build, selected_statement, evidence_dir, support):
+    """Re-elaborate the external claim and check the linked call on the exact build."""
+    proof = BLS_G2_COMPRESS
+    suite = ROOT / "tests/runner/lean"
+    if support.get("replay_origin") is not None:
+        raise ValueError("G2 compression requires fresh kernel replay")
+    if os.getenv("GITHUB_ACTIONS") and not (root / "lean/Imports/sail-riscv-lean/README.md").is_file():
+        subprocess.run(["git", "submodule", "update", "--init", "--recursive"], cwd=root, check=True)
+    if os.getenv("GITHUB_ACTIONS") and not (root / ".lake/packages/mathlib").is_dir():
+        subprocess.run(["lake", "exe", "cache", "get"], cwd=root, check=True)
+    subprocess.run(["lake", "build", "+Proofs.BlsG2CompressEqual:olean", "+Proofs.BlsG2Compress.SailClaimAudit:olean"],
+                   cwd=root, check=True)
+    lean = ["lake", "env", "lean", "--tstack=400000"]
+    allowed = {"propext", "Classical.choice", "Quot.sound"}
+    with TemporaryDirectory(prefix="bls-g2-compress-replay-") as scratch:
+        scratch = Path(scratch)
+        statement = scratch / "ExpectedBlsG2CompressStandard.lean"
+        statement.write_text(selected_statement, encoding="utf-8")
+        subprocess.run([*lean, statement], cwd=root, check=True)
+        vectors_log = subprocess.check_output([*lean, suite / "BlsG2CompressVectors.lean"], cwd=root)
+        if vectors_log != (evidence_dir / f"{proof.name}-vectors.log").read_bytes():
+            raise ValueError("G2 compression fresh Lean reference vector log differs")
+        audit = subprocess.check_output([*lean, suite / "CheckBlsG2Compress.lean"], cwd=root, text=True)
+        axioms = re.findall(r"^AXIOMS PASS ([\w.]+): \[(.*)\]$", audit, re.M)
+        if (len(axioms) != 4 or {decl for decl, _ in axioms} != proof.theorems
+                or any(set(names.split(", ")) != allowed for _, names in axioms)):
+            raise ValueError("G2 compression fresh axiom audit differs")
+        rv_claim, = (name for name in proof.theorems if ".RISCV64." in name)
+        if f"SAIL CLAIM PASS {rv_claim}" not in audit.splitlines():
+            raise ValueError("G2 compression fresh Sail audit differs")
+        checks = bls_g2_compress_checks()
+        frames = re.findall(r"^FPCR FRAME PASS ([\w.]+):", audit, re.M)
+        if frames != checks["arm64_fpcr_replayed"]:
+            raise ValueError("G2 compression fresh FPCR audit differs")
+        for isa, module in (("ARM64", "ARMEqual"), ("X86_64", "X86Equal"), ("RISCV64", "RISCVEqual")):
+            names = sorted(decl for decl in proof.theorems if isa in decl.split("."))
+            for name in names:
+                selected = "X86ADXEqual" if ".ADX." in name else module
+                subprocess.run([*lean, "--run", suite / "ReplayEqual.lean", f"Proofs.BlsG2Compress.{selected}", name],
+                               cwd=root, check=True)
+        for module, name in zip(("Proofs.BlsG2Compress.ARMEqual", "Proofs.KzgFrPow.ARMFPCR"),
+                                checks["arm64_fpcr_replayed"]):
+            subprocess.run([*lean, "--run", suite / "ReplayEqual.lean", module, name], cwd=root, check=True)
+        mutations = subprocess.check_output([sys.executable, "-I", ROOT / "tests/runner/test_bls_g2_compress_linked_images.py",
+                                             "--build", build.resolve(), "--source-root", root], cwd=root, text=True)
+        if mutations.splitlines() != checks["linked_mutations"]:
+            raise ValueError("G2 compression fresh mutation checks differ")
+        vectors = Path(os.environ.get("BLS_VECTORS", "vectors")).resolve()
+        env = dict(os.environ, ASM_CRYPTO_BUILD=str(build.resolve()), ASM_CRYPTO_VERIFICATION_OUTPUT=str(scratch),
+                   BLS_VECTORS=str(vectors))
+        subprocess.run([ROOT / "tests/runner/check_bls_g2_compress_native.sh"], env=env, check=True)
+        for kind in ("direct", "production"):
+            name = f"{proof.name}-{kind}.log"
+            if (scratch / name).read_bytes() != (evidence_dir / name).read_bytes():
+                raise ValueError(f"G2 compression fresh {kind} vector evidence differs")
 
 
 def fresh_bls_fp2_mul_replay(root, build, support):
@@ -5098,14 +5228,14 @@ def evidence(root, build, output, proof=HMAC):
         passed = [name for name in passed if name not in SUPPORTING]
     if len(passed) != len(proof.theorems) or set(passed) != proof.theorems:
         raise ValueError(f"{proof.name} axiom audit differs from the registered theorems")
-    if proof.name in {"poly1305-blocks", "poly1305-emit", "poly1305-init", "kzg-cell-indices", "bls-fp6-add", "bls-fp6-sub", "bls-fp6-mul-v", "bls-fp2-square", "bls-fp2-mul", "bls-fp2-inverse", "bls-g1-affine", "bls-g2-affine", "kzg-shift-vals", "bls-fp2-mul-fp", "sha512-init", "kzg-fr-add", "kzg-fr-sub", "kzg-fr-mul", "kzg-fr-canonical", "kzg-fr-to-bytes", "kzg-fr-from-bytes", "kzg-fr-from-u64", "kzg-fr-from-digest", "kzg-fr-pow", "kzg-fr-inverse", "kzg-roots-of-unity", "kzg-blob-to-poly", "kzg-bit-reversal", "kzg-domain", "sha512-blocks", "sha512-final", "sha512-update", "sha512-one-shot", "ed25519-expand", "x25519-add", "x25519-sub", "x25519-mul-a24", "x25519-mul", "x25519-invert", "x25519", "x25519-cswap", "ed25519-point-add", "ed25519-point-mul", "ed25519-point-decode"}:
+    if proof.name in {"poly1305-blocks", "poly1305-emit", "poly1305-init", "kzg-cell-indices", "bls-fp6-add", "bls-fp6-sub", "bls-fp6-mul-v", "bls-fp2-square", "bls-fp2-mul", "bls-fp2-inverse", "bls-g1-affine", "bls-g2-affine", "bls-g2-compress", "kzg-shift-vals", "bls-fp2-mul-fp", "sha512-init", "kzg-fr-add", "kzg-fr-sub", "kzg-fr-mul", "kzg-fr-canonical", "kzg-fr-to-bytes", "kzg-fr-from-bytes", "kzg-fr-from-u64", "kzg-fr-from-digest", "kzg-fr-pow", "kzg-fr-inverse", "kzg-roots-of-unity", "kzg-blob-to-poly", "kzg-bit-reversal", "kzg-domain", "sha512-blocks", "sha512-final", "sha512-update", "sha512-one-shot", "ed25519-expand", "x25519-add", "x25519-sub", "x25519-mul-a24", "x25519-mul", "x25519-invert", "x25519", "x25519-cswap", "ed25519-point-add", "ed25519-point-mul", "ed25519-point-decode"}:
         approved = {"propext", "Quot.sound", "Classical.choice"}
         for line in audit:
             if "AXIOMS PASS " in line:
                 match = re.fullmatch(r"AXIOMS PASS [\w.]+: \[(.*)\]", line)
                 if match is None or set(match[1].split(", ")) != approved:
                     raise ValueError(f"{proof.name} axiom audit lists an unapproved set")
-    if proof.name in {"poly1305-blocks", "poly1305-emit", "poly1305-init", "kzg-cell-indices", "bls-fp6-add", "bls-fp6-sub", "bls-fp6-mul-v", "bls-fp2-square", "bls-fp2-mul", "bls-fp2-inverse", "kzg-shift-vals", "bls-fp2-mul-fp", "sha512-init", "kzg-fr-add", "kzg-fr-sub", "kzg-fr-mul", "kzg-fr-canonical", "kzg-fr-to-bytes", "kzg-fr-from-bytes", "kzg-fr-from-u64", "kzg-fr-from-digest", "kzg-fr-pow", "kzg-fr-inverse", "kzg-roots-of-unity", "kzg-blob-to-poly", "kzg-bit-reversal", "kzg-domain", "sha512-blocks", "sha512-final", "sha512-update", "sha512-one-shot", "ed25519-expand", "x25519-add", "x25519-sub", "x25519-mul-a24", "x25519-mul", "x25519-invert", "x25519", "x25519-cswap", "keccak-256", "bls-fp2-sgn0", "ed25519-point-encode", "ed25519-point-double", "ed25519-point-add", "ed25519-point-mul", "ed25519-point-decode", "p256-public-key", "bls-fp6-neg", "bls-g1-mul", "bls-g1-add", "bls-g1-in-subgroup", "bls-g1-decode", "kzg-validate-g1", "bls-key-validate-point", "bls-key-validate", "bls-g1-uncompress", "bls-fp-mul-standard", "bls-fp-add-standard", "bls-fp-sub-standard", "bls-fp-inverse", "bls-g1-affine", "bls-g2-affine", "bls-g1-compress"}:
+    if proof.name in {"poly1305-blocks", "poly1305-emit", "poly1305-init", "kzg-cell-indices", "bls-fp6-add", "bls-fp6-sub", "bls-fp6-mul-v", "bls-fp2-square", "bls-fp2-mul", "bls-fp2-inverse", "kzg-shift-vals", "bls-fp2-mul-fp", "sha512-init", "kzg-fr-add", "kzg-fr-sub", "kzg-fr-mul", "kzg-fr-canonical", "kzg-fr-to-bytes", "kzg-fr-from-bytes", "kzg-fr-from-u64", "kzg-fr-from-digest", "kzg-fr-pow", "kzg-fr-inverse", "kzg-roots-of-unity", "kzg-blob-to-poly", "kzg-bit-reversal", "kzg-domain", "sha512-blocks", "sha512-final", "sha512-update", "sha512-one-shot", "ed25519-expand", "x25519-add", "x25519-sub", "x25519-mul-a24", "x25519-mul", "x25519-invert", "x25519", "x25519-cswap", "keccak-256", "bls-fp2-sgn0", "ed25519-point-encode", "ed25519-point-double", "ed25519-point-add", "ed25519-point-mul", "ed25519-point-decode", "p256-public-key", "bls-fp6-neg", "bls-g1-mul", "bls-g1-add", "bls-g1-in-subgroup", "bls-g1-decode", "kzg-validate-g1", "bls-key-validate-point", "bls-key-validate", "bls-g1-uncompress", "bls-fp-mul-standard", "bls-fp-add-standard", "bls-fp-sub-standard", "bls-fp-inverse", "bls-g1-affine", "bls-g2-affine", "bls-g2-compress", "bls-g1-compress"}:
         kernel_log = (output / f"{proof.name}-kernel.log").read_text()
         replayed = re.findall(r"^KERNEL PASS ([\w.]+)$", kernel_log, re.MULTILINE)
         if len(replayed) != len(proof.theorems) or set(replayed) != proof.theorems:
@@ -5115,7 +5245,7 @@ def evidence(root, build, output, proof=HMAC):
         header = "Replaying 1 audited declarations and their dependencies in a fresh kernel"
         if lines[::2] != [header] * len(proof.theorems) or lines[1::2] != [f"KERNEL PASS {name}" for name in replayed]:
             raise ValueError(f"{proof.name} fresh kernel replay must contain one run for each ISA")
-    if proof.name in {"poly1305-blocks", "poly1305-emit", "poly1305-init", "kzg-cell-indices", "bls-fp6-add", "bls-fp6-sub", "bls-fp6-mul-v", "bls-fp2-square", "bls-fp2-mul", "bls-fp2-inverse", "kzg-shift-vals", "bls-fp2-mul-fp", "sha512-init", "kzg-fr-add", "kzg-fr-sub", "kzg-fr-mul", "kzg-fr-canonical", "kzg-fr-to-bytes", "kzg-fr-from-bytes", "kzg-fr-from-u64", "kzg-fr-from-digest", "kzg-fr-pow", "kzg-fr-inverse", "kzg-roots-of-unity", "kzg-blob-to-poly", "kzg-bit-reversal", "kzg-domain", "sha512-blocks", "sha512-final", "sha512-update", "sha512-one-shot", "ed25519-expand", "x25519-add", "x25519-sub", "x25519-mul-a24", "x25519-mul", "x25519-invert", "x25519", "x25519-cswap", "keccak-256", "bls-fp2-sgn0", "ed25519-point-encode", "ed25519-point-double", "ed25519-point-add", "ed25519-point-mul", "ed25519-point-decode", "bls-fp6-neg", "bls-fp-mul-standard", "bls-fp-add-standard", "bls-fp-sub-standard", "bls-g1-in-subgroup", "bls-g1-decode", "kzg-validate-g1", "bls-key-validate-point", "bls-key-validate", "bls-g1-uncompress", "bls-fp-inverse", "bls-g1-affine", "bls-g2-affine", "bls-g1-compress"}:
+    if proof.name in {"poly1305-blocks", "poly1305-emit", "poly1305-init", "kzg-cell-indices", "bls-fp6-add", "bls-fp6-sub", "bls-fp6-mul-v", "bls-fp2-square", "bls-fp2-mul", "bls-fp2-inverse", "kzg-shift-vals", "bls-fp2-mul-fp", "sha512-init", "kzg-fr-add", "kzg-fr-sub", "kzg-fr-mul", "kzg-fr-canonical", "kzg-fr-to-bytes", "kzg-fr-from-bytes", "kzg-fr-from-u64", "kzg-fr-from-digest", "kzg-fr-pow", "kzg-fr-inverse", "kzg-roots-of-unity", "kzg-blob-to-poly", "kzg-bit-reversal", "kzg-domain", "sha512-blocks", "sha512-final", "sha512-update", "sha512-one-shot", "ed25519-expand", "x25519-add", "x25519-sub", "x25519-mul-a24", "x25519-mul", "x25519-invert", "x25519", "x25519-cswap", "keccak-256", "bls-fp2-sgn0", "ed25519-point-encode", "ed25519-point-double", "ed25519-point-add", "ed25519-point-mul", "ed25519-point-decode", "bls-fp6-neg", "bls-fp-mul-standard", "bls-fp-add-standard", "bls-fp-sub-standard", "bls-g1-in-subgroup", "bls-g1-decode", "kzg-validate-g1", "bls-key-validate-point", "bls-key-validate", "bls-g1-uncompress", "bls-fp-inverse", "bls-g1-affine", "bls-g2-affine", "bls-g2-compress", "bls-g1-compress"}:
         sail = [line.removeprefix("SAIL CLAIM PASS ") for line in audit if line.startswith("SAIL CLAIM PASS ")]
         rv64 = {name for name in proof.theorems if "RISCV64" in name.split(".")}
         if len(sail) != 1 or set(sail) != rv64:
@@ -5518,6 +5648,10 @@ def evidence(root, build, output, proof=HMAC):
         if json.loads((output / "bls-g2-affine-artifacts.json").read_text()) != json.loads(raw_json(artifacts)):
             raise ValueError("G2 affine artifacts differ from the linked build")
         bridge = bls_g2_affine_test_evidence(output)
+    if proof.name == "bls-g2-compress":
+        if json.loads((output / "bls-g2-compress-artifacts.json").read_text()) != json.loads(raw_json(artifacts)):
+            raise ValueError("G2 compression artifacts differ from the linked build")
+        bridge = bls_g2_compress_test_evidence(output)
     if proof.name == "bls-fp2-inverse":
         if json.loads((output / "bls-fp2-inverse-artifacts.json").read_text()) != artifacts:
             raise ValueError("BLS Fp2 inversion artifacts differ from the linked build")
@@ -5631,6 +5765,8 @@ def receipt_fields(root, build, selected_hash, proof=HMAC, replay=None, *, sourc
         receipt.update(bls_g1_affine_checks())
     if proof.name == "bls-g2-affine":
         receipt.update(bls_g2_affine_checks())
+    if proof.name == "bls-g2-compress":
+        receipt.update(bls_g2_compress_checks())
     if proof.name == "kzg-cell-indices":
         receipt.update(kzg_cell_indices_checks())
     if proof.name == "kzg-validate-g1":
@@ -5671,7 +5807,7 @@ def checked_receipt(root, build, selected, selected_hash, support, proof=HMAC, i
         raise ValueError(f"{proof.name} proof evidence is missing a theorem audit")
     replay = support.get("replay_origin")
     if replay is not None:
-        if proof.name in {"poly1305-blocks", "poly1305-emit", "poly1305-init", "kzg-cell-indices", "bls-fp2-mul-fp", "bls-fp6-add", "bls-fp6-sub", "bls-fp6-mul-v", "bls-fp2-square", "bls-fp2-mul", "bls-fp2-inverse", "bls-g1-affine", "bls-g2-affine", "kzg-shift-vals", "kzg-validate-g1", "bls-key-validate-point", "bls-key-validate", "keccak-256", "kzg-fr-add", "kzg-fr-sub", "kzg-fr-mul", "kzg-fr-canonical", "kzg-fr-to-bytes", "kzg-fr-from-bytes", "kzg-fr-from-u64", "kzg-fr-from-digest", "kzg-fr-pow", "kzg-fr-inverse", "kzg-roots-of-unity", "kzg-blob-to-poly", "kzg-bit-reversal", "kzg-domain", "sha512-blocks", "sha512-final", "sha512-update", "sha512-one-shot", "ed25519-expand", "x25519-sub", "x25519-mul-a24", "x25519-mul", "x25519-invert", "x25519", "x25519-cswap", "ed25519-point-mul", "ed25519-point-decode", "ed25519-public-key", "ed25519-hash", "ed25519-sign", "ed25519-verify"}:
+        if proof.name in {"poly1305-blocks", "poly1305-emit", "poly1305-init", "kzg-cell-indices", "bls-fp2-mul-fp", "bls-fp6-add", "bls-fp6-sub", "bls-fp6-mul-v", "bls-fp2-square", "bls-fp2-mul", "bls-fp2-inverse", "bls-g1-affine", "bls-g2-affine", "bls-g2-compress", "kzg-shift-vals", "kzg-validate-g1", "bls-key-validate-point", "bls-key-validate", "keccak-256", "kzg-fr-add", "kzg-fr-sub", "kzg-fr-mul", "kzg-fr-canonical", "kzg-fr-to-bytes", "kzg-fr-from-bytes", "kzg-fr-from-u64", "kzg-fr-from-digest", "kzg-fr-pow", "kzg-fr-inverse", "kzg-roots-of-unity", "kzg-blob-to-poly", "kzg-bit-reversal", "kzg-domain", "sha512-blocks", "sha512-final", "sha512-update", "sha512-one-shot", "ed25519-expand", "x25519-sub", "x25519-mul-a24", "x25519-mul", "x25519-invert", "x25519", "x25519-cswap", "ed25519-point-mul", "ed25519-point-decode", "ed25519-public-key", "ed25519-hash", "ed25519-sign", "ed25519-verify"}:
             raise ValueError(f"{proof.name} requires fresh kernel replay for this build")
         identity, scope, scope_v2 = replay_keys(root, proof, build)
         replay_evidence.verify(replay, proof.name, identity, index or {}, scope, scope_v2)
@@ -5707,6 +5843,7 @@ def checked_receipt(root, build, selected, selected_hash, support, proof=HMAC, i
                    tuple(bls_fp2_inverse_checks()) if proof.name == "bls-fp2-inverse" else
                    tuple(bls_g1_affine_checks()) if proof.name == "bls-g1-affine" else
                    tuple(bls_g2_affine_checks()) if proof.name == "bls-g2-affine" else
+                   tuple(bls_g2_compress_checks()) if proof.name == "bls-g2-compress" else
                    tuple(kzg_cell_indices_checks()) if proof.name == "kzg-cell-indices" else
                    tuple(kzg_validate_g1_checks(root)) if proof.name == "kzg-validate-g1" else
                    tuple(bls_key_validate_point_checks(root)) if proof.name == "bls-key-validate-point" else
@@ -5904,16 +6041,16 @@ def main():
         if not all((args.candidate, args.evidence, args.build, args.output, args.trusted_manifest, args.trusted_sha256)):
             parser.error("verify requires the candidate, external pin, CI evidence, build and receipt output")
         root = args.candidate.resolve()
-        if proof.name in {"poly1305-blocks", "poly1305-emit", "poly1305-init", "ed25519-sign", "ed25519-verify", "kzg-shift-vals", "bls-g1-affine", "bls-g2-affine"} and (
+        if proof.name in {"poly1305-blocks", "poly1305-emit", "poly1305-init", "ed25519-sign", "ed25519-verify", "kzg-shift-vals", "bls-g1-affine", "bls-g2-affine", "bls-g2-compress"} and (
                 root == ROOT or args.trusted_manifest.resolve().is_relative_to(root)):
             parser.error(f"{proof.name} verification requires a separate verifier and external manifest")
         selected = validate_manifest(root, args.trusted_manifest.read_bytes(), args.trusted_sha256, proof)
         support = json.loads((args.evidence / proof.support).read_text())
-        if proof.name in {"poly1305-blocks", "poly1305-emit", "poly1305-init", "kzg-cell-indices", "bls-fp6-add", "bls-fp6-sub", "bls-fp6-mul-v", "bls-fp2-square", "bls-fp2-mul", "bls-fp2-inverse", "bls-g1-affine", "bls-g2-affine", "kzg-shift-vals", "bls-fp2-mul-fp", "kzg-validate-g1", "bls-key-validate-point", "bls-key-validate"} and support != json.loads(raw_json(evidence(root, args.build, args.evidence, proof))):
+        if proof.name in {"poly1305-blocks", "poly1305-emit", "poly1305-init", "kzg-cell-indices", "bls-fp6-add", "bls-fp6-sub", "bls-fp6-mul-v", "bls-fp2-square", "bls-fp2-mul", "bls-fp2-inverse", "bls-g1-affine", "bls-g2-affine", "bls-g2-compress", "kzg-shift-vals", "bls-fp2-mul-fp", "kzg-validate-g1", "bls-key-validate-point", "bls-key-validate"} and support != json.loads(raw_json(evidence(root, args.build, args.evidence, proof))):
             raise ValueError(f"{proof.name} supporting evidence differs from its audit, kernel and native logs")
         index = None
         if isinstance(support, dict) and support.get("replay_origin") is not None:
-            if proof.name in {"poly1305-blocks", "poly1305-emit", "poly1305-init", "kzg-cell-indices", "bls-fp2-mul-fp", "bls-fp6-add", "bls-fp6-sub", "bls-fp6-mul-v", "bls-fp2-square", "bls-fp2-mul", "bls-fp2-inverse", "bls-g1-affine", "bls-g2-affine", "kzg-shift-vals", "kzg-validate-g1", "bls-key-validate-point", "bls-key-validate", "keccak-256", "kzg-fr-add", "kzg-fr-sub", "kzg-fr-mul", "kzg-fr-canonical", "kzg-fr-to-bytes", "kzg-fr-from-bytes", "kzg-fr-from-u64", "kzg-fr-from-digest", "kzg-fr-pow", "kzg-fr-inverse", "kzg-roots-of-unity", "kzg-blob-to-poly", "kzg-bit-reversal", "kzg-domain", "sha512-blocks", "sha512-final", "sha512-update", "sha512-one-shot", "ed25519-expand", "x25519-sub", "x25519-mul-a24", "x25519-mul", "x25519-invert", "x25519", "x25519-cswap", "ed25519-point-mul", "ed25519-point-decode", "ed25519-public-key", "ed25519-hash", "ed25519-sign", "ed25519-verify"}:
+            if proof.name in {"poly1305-blocks", "poly1305-emit", "poly1305-init", "kzg-cell-indices", "bls-fp2-mul-fp", "bls-fp6-add", "bls-fp6-sub", "bls-fp6-mul-v", "bls-fp2-square", "bls-fp2-mul", "bls-fp2-inverse", "bls-g1-affine", "bls-g2-affine", "bls-g2-compress", "kzg-shift-vals", "kzg-validate-g1", "bls-key-validate-point", "bls-key-validate", "keccak-256", "kzg-fr-add", "kzg-fr-sub", "kzg-fr-mul", "kzg-fr-canonical", "kzg-fr-to-bytes", "kzg-fr-from-bytes", "kzg-fr-from-u64", "kzg-fr-from-digest", "kzg-fr-pow", "kzg-fr-inverse", "kzg-roots-of-unity", "kzg-blob-to-poly", "kzg-bit-reversal", "kzg-domain", "sha512-blocks", "sha512-final", "sha512-update", "sha512-one-shot", "ed25519-expand", "x25519-sub", "x25519-mul-a24", "x25519-mul", "x25519-invert", "x25519", "x25519-cswap", "ed25519-point-mul", "ed25519-point-decode", "ed25519-public-key", "ed25519-hash", "ed25519-sign", "ed25519-verify"}:
                 raise ValueError(f"{proof.name} requires fresh kernel replay for this build")
             index = json.loads(Path(os.environ["VERIFIED_REPLAY_INDEX"]).read_bytes())
         elif proof.name in {"sha512-init", "kzg-fr-add", "kzg-fr-sub", "kzg-fr-mul", "kzg-fr-canonical", "kzg-fr-to-bytes", "kzg-fr-from-bytes", "kzg-fr-from-u64", "kzg-fr-from-digest", "kzg-fr-pow", "kzg-fr-inverse", "kzg-roots-of-unity", "kzg-blob-to-poly", "kzg-bit-reversal", "kzg-domain", "sha512-blocks", "sha512-final", "sha512-update", "sha512-one-shot", "ed25519-expand", "keccak-256", "x25519-add", "x25519-sub", "x25519-mul-a24", "x25519-mul", "x25519-invert", "x25519", "x25519-cswap", "ed25519-point-add", "ed25519-point-mul", "ed25519-point-decode", "ed25519-public-key", "ed25519-hash", "ed25519-sign", "ed25519-verify"} and support != evidence(root, args.build, args.evidence, proof):
@@ -5941,6 +6078,8 @@ def main():
             fresh_bls_g1_affine_replay(root, args.build, selected["expected_statement"], args.evidence, support)
         if proof.name == "bls-g2-affine":
             fresh_bls_g2_affine_replay(root, args.build, selected["expected_statement"], args.evidence, support)
+        if proof.name == "bls-g2-compress":
+            fresh_bls_g2_compress_replay(root, args.build, selected["expected_statement"], args.evidence, support)
         if proof.name in {"sha512-update", "sha512-one-shot"}:
             fresh_sha512_stream_audit(root, selected["expected_statement"], proof, replay=True)
         if proof.name == "ed25519-expand":
@@ -6004,7 +6143,7 @@ def main():
             # The approved replay identity includes the exact Lake package pins.
             # This runner reads only the vendored sources and current binaries.
             check_dependencies(ROOT, check_package_checkouts=False)
-            if proof.name in {"poly1305-blocks", "poly1305-emit", "poly1305-init", "kzg-cell-indices", "bls-fp2-mul-fp", "bls-fp6-add", "bls-fp6-sub", "bls-fp6-mul-v", "bls-fp2-square", "bls-fp2-mul", "bls-fp2-inverse", "bls-g1-affine", "bls-g2-affine", "kzg-shift-vals", "kzg-validate-g1", "bls-key-validate-point", "bls-key-validate", "keccak-256", "kzg-fr-add", "kzg-fr-sub", "kzg-fr-mul", "kzg-fr-canonical", "kzg-fr-to-bytes", "kzg-fr-from-bytes", "kzg-fr-from-u64", "kzg-fr-from-digest", "kzg-fr-pow", "kzg-fr-inverse", "kzg-roots-of-unity", "kzg-blob-to-poly", "kzg-bit-reversal", "kzg-domain", "sha512-blocks", "sha512-final", "sha512-update", "sha512-one-shot", "ed25519-expand", "x25519-sub", "x25519-mul-a24", "x25519-mul", "x25519-invert", "x25519", "x25519-cswap", "ed25519-point-mul", "ed25519-point-decode", "ed25519-public-key", "ed25519-hash", "ed25519-sign", "ed25519-verify"}:
+            if proof.name in {"poly1305-blocks", "poly1305-emit", "poly1305-init", "kzg-cell-indices", "bls-fp2-mul-fp", "bls-fp6-add", "bls-fp6-sub", "bls-fp6-mul-v", "bls-fp2-square", "bls-fp2-mul", "bls-fp2-inverse", "bls-g1-affine", "bls-g2-affine", "bls-g2-compress", "kzg-shift-vals", "kzg-validate-g1", "bls-key-validate-point", "bls-key-validate", "keccak-256", "kzg-fr-add", "kzg-fr-sub", "kzg-fr-mul", "kzg-fr-canonical", "kzg-fr-to-bytes", "kzg-fr-from-bytes", "kzg-fr-from-u64", "kzg-fr-from-digest", "kzg-fr-pow", "kzg-fr-inverse", "kzg-roots-of-unity", "kzg-blob-to-poly", "kzg-bit-reversal", "kzg-domain", "sha512-blocks", "sha512-final", "sha512-update", "sha512-one-shot", "ed25519-expand", "x25519-sub", "x25519-mul-a24", "x25519-mul", "x25519-invert", "x25519", "x25519-cswap", "ed25519-point-mul", "ed25519-point-decode", "ed25519-public-key", "ed25519-hash", "ed25519-sign", "ed25519-verify"}:
                 raise ValueError(f"{proof.name} requires fresh kernel replay for this build")
             replay = json.loads(replay_path.read_bytes())
             index = json.loads((build / replay_evidence.BASELINE).read_bytes())
@@ -6017,10 +6156,10 @@ def main():
             identity = proof.name.replace("-", "_") if proof.module == "Curve25519Sub" else proof.module or proof.namespace
             expected = output / f"ExternallyPinnedExpected{identity}.lean"
             expected.write_text(selected["expected_statement"])
-            lean_options = ["--tstack=400000"] if proof.name in {"kzg-cell-indices", "bls-g1-in-subgroup", "bls-g1-decode", "kzg-validate-g1", "bls-key-validate-point", "bls-key-validate", "bls-g1-uncompress", "bls-g1-affine", "bls-g2-affine", "bls-g1-compress", "bls-fp2-add", "bls-fp2-sub", "bls-fp2-mul-nr", "bls-fp2-mul-fp", "bls-fp6-add", "bls-fp6-sub", "bls-fp6-mul-v", "bls-fp2-square", "bls-fp2-mul", "bls-fp2-inverse", "kzg-shift-vals", "bls-fp2-neg", "ed25519-point-mul", "ed25519-point-decode", "ed25519-public-key", "ed25519-hash", "ed25519-sign", "ed25519-verify", "kzg-fr-to-bytes", "kzg-fr-from-bytes", "kzg-fr-from-u64", "kzg-fr-from-digest", "kzg-fr-pow", "kzg-fr-inverse", "kzg-roots-of-unity", "kzg-blob-to-poly", "kzg-bit-reversal", "kzg-domain"} else []
+            lean_options = ["--tstack=400000"] if proof.name in {"kzg-cell-indices", "bls-g1-in-subgroup", "bls-g1-decode", "kzg-validate-g1", "bls-key-validate-point", "bls-key-validate", "bls-g1-uncompress", "bls-g1-affine", "bls-g2-affine", "bls-g2-compress", "bls-g1-compress", "bls-fp2-add", "bls-fp2-sub", "bls-fp2-mul-nr", "bls-fp2-mul-fp", "bls-fp6-add", "bls-fp6-sub", "bls-fp6-mul-v", "bls-fp2-square", "bls-fp2-mul", "bls-fp2-inverse", "kzg-shift-vals", "bls-fp2-neg", "ed25519-point-mul", "ed25519-point-decode", "ed25519-public-key", "ed25519-hash", "ed25519-sign", "ed25519-verify", "kzg-fr-to-bytes", "kzg-fr-from-bytes", "kzg-fr-from-u64", "kzg-fr-from-digest", "kzg-fr-pow", "kzg-fr-inverse", "kzg-roots-of-unity", "kzg-blob-to-poly", "kzg-bit-reversal", "kzg-domain"} else []
             subprocess.run(["lake", "env", "lean", *lean_options, expected], cwd=ROOT, check=True)
             support = json.loads((output / proof.support).read_text())
-            if proof.name in {"poly1305-blocks", "poly1305-emit", "poly1305-init", "kzg-cell-indices", "bls-fp6-add", "bls-fp6-sub", "bls-fp6-mul-v", "bls-fp2-square", "bls-fp2-mul", "bls-fp2-inverse", "bls-g1-affine", "bls-g2-affine", "kzg-shift-vals", "bls-fp2-mul-fp", "kzg-validate-g1", "bls-key-validate-point", "bls-key-validate"} and support != json.loads(raw_json(evidence(ROOT, build, output, proof))):
+            if proof.name in {"poly1305-blocks", "poly1305-emit", "poly1305-init", "kzg-cell-indices", "bls-fp6-add", "bls-fp6-sub", "bls-fp6-mul-v", "bls-fp2-square", "bls-fp2-mul", "bls-fp2-inverse", "bls-g1-affine", "bls-g2-affine", "bls-g2-compress", "kzg-shift-vals", "bls-fp2-mul-fp", "kzg-validate-g1", "bls-key-validate-point", "bls-key-validate"} and support != json.loads(raw_json(evidence(ROOT, build, output, proof))):
                 raise ValueError(f"{proof.name} supporting evidence differs from its audit, kernel and native logs")
             if proof.name in {"keccak-256", "sha512-init", "kzg-fr-add", "kzg-fr-sub", "kzg-fr-mul", "kzg-fr-canonical", "kzg-fr-to-bytes", "kzg-fr-from-bytes", "kzg-fr-from-u64", "kzg-fr-from-digest", "kzg-fr-pow", "kzg-fr-inverse", "kzg-roots-of-unity", "kzg-blob-to-poly", "kzg-bit-reversal", "kzg-domain", "sha512-blocks", "sha512-final", "sha512-update", "sha512-one-shot", "ed25519-expand", "x25519-add", "x25519-sub", "x25519-mul-a24", "x25519-mul", "x25519-invert", "x25519", "x25519-cswap", "ed25519-point-add", "ed25519-point-mul", "ed25519-point-decode", "ed25519-public-key", "ed25519-hash", "ed25519-sign", "ed25519-verify"} and support != evidence(ROOT, build, output, proof):
                 raise ValueError(f"{proof.name} supporting evidence differs from the audit and replay logs")
@@ -6047,6 +6186,8 @@ def main():
                 fresh_bls_g1_affine_replay(ROOT, build, selected["expected_statement"], output, support)
             if proof.name == "bls-g2-affine":
                 fresh_bls_g2_affine_replay(ROOT, build, selected["expected_statement"], output, support)
+            if proof.name == "bls-g2-compress":
+                fresh_bls_g2_compress_replay(ROOT, build, selected["expected_statement"], output, support)
             if proof.name in {"sha512-update", "sha512-one-shot"}:
                 fresh_sha512_stream_audit(ROOT, selected["expected_statement"], proof, replay=False)
             if proof.name == "ed25519-expand":
