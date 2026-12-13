@@ -15,7 +15,7 @@ inductive Native {base : Addr} (c : Invocation base) : CPU → List (List Access
       (exec : Crypto.BlsG2Affine.RISCV64.Native (affineCall c) (affineCPU c.cpu) events s) :
       Native c (affineCPU c.cpu) events s
   | negate {s t : CPU} {events : List (List Access)}
-      (ctx : Context c s) (exec : Replay BlsFpNeg.riscvInstructions (Child.negX.base base) s events t) :
+      (ctx : Context c s) (exec : Replay BlsFpNeg.StandardImage.riscvInstructions (Child.negX.base base) s events t) :
       Native c s events t
   | multiply {s t : CPU} {events : List (List Access)}
       (exec : MultiplyPath c s events t) : Native c s events t

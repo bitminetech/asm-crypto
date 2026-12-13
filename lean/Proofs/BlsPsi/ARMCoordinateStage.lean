@@ -77,7 +77,7 @@ theorem coordinate_paired {base : Address} {c d : Invocation base} {s t : State}
     (l : CoordinateStart c y s) (r : CoordinateStart d y t)
     (validL : BlsFp6Mul.reduced (readCoordinate s.mem (s.sp+coordinateOffset y)))
     (validR : BlsFp6Mul.reduced (readCoordinate t.mem (t.sp+coordinateOffset y))) :
-    ∃ outL outR events, events.length ≤ 1227 ∧
+    ∃ outL outR events, events.length ≤ 1232 ∧
       LinkedExecution (imageAt base) s events outL ∧ LinkedExecution (imageAt base) t events outR ∧
       CoordinateDone c y s outL ∧ CoordinateDone d y t outR := by
   obtain ⟨localTrace,n,lc,rc,conjL,conjR⟩ := conjugation_paired pathL pathR same l r validL validR

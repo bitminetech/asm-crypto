@@ -1,4 +1,5 @@
 import Proofs.BlsPsi.RISCVCode
+import Proofs.BlsPsi2.RISCVScalar
 import Proofs.ModularAdd.RISCVReplay
 
 namespace Crypto.BlsPsi.RISCV64

@@ -28,7 +28,7 @@ theorem mul_windows {base : Addr} (c : Invocation base) (y : Bool) : MulWindows 
   have ml : (if y then 96 else 0)+96 ≤ 192 := by cases y <;> decide
   have tRoom : (1648 + if y then 96 else 0)+96 ≤ 2048 := by cases y <;> decide
   have rRoom : 1840+96 ≤ 2048 := by decide
-  have sRoom : 1264+384 ≤ 2048 := by decide
+  have sRoom : 1344+304 ≤ 2048 := by decide
   refine ⟨regionSlice_valid _ _ _ c.multipliersInput.extent ml,
     regionSlice_valid _ _ _ (frame_valid c) rRoom,
     regionSlice_valid _ _ _ (frame_valid c) tRoom,
@@ -51,7 +51,7 @@ theorem mul_windows {base : Addr} (c : Invocation base) (y : Bool) : MulWindows 
       omega
   · exact slice_aligned c 1840 (by decide) (by decide)
   · exact slice_aligned c (1648 + if y then 96 else 0) (by cases y <;> decide) (by cases y <;> decide)
-  · exact slice_aligned c 1264 (by decide) (by decide)
+  · exact slice_aligned c 1344 (by decide) (by decide)
   · have ends := frame_base_end (c.cpu.reg 2) 400 (by have h := c.stackAvailable; change 2048 ≤ _ at h; omega)
     change (c.cpu.reg 2-400#64).toNat+400 = (c.cpu.reg 2).toNat at ends
     have aligned := c.stackAligned

@@ -39,13 +39,18 @@ theorem multiply_result {base : Addr} {c : Invocation base} {s : CPU} {y : Bool}
     unfold BlsFp6MulV.representative BlsFp2Add.Coefficients.bytes BlsFp2Add.Coefficients.values
     rw [BlsFpNeg.ofLE_words,BlsFpNeg.ofLE_words]
   have value := result.value
-  rw [← BlsFp6Mul.product_reference,repr,repr] at value
-  have dst : s.reg 10 = (workCoordinate c.cpu y).base := congrArg Region.base g.target
-  have left : s.reg 11 = (multiplierSlice base y).base := congrArg Region.base g.left
-  have right : s.reg 12 = (temporary c.cpu).base := congrArg Region.base g.right
-  change readCoordinate (Mul.complete inner.cpu).mem (s.reg 10) =
-    BlsFp6Mul.product (readCoordinate (view (Mul.parameters s) s).mem (s.reg 11))
-      (readCoordinate (view (Mul.parameters s) s).mem (s.reg 12)) at value
+  rw [BlsFp2MulStandard.ethlib_agreement _ _
+    (by simpa only [BlsFp2Add.Coefficients.bytes, BlsFpNeg.ofLE_words] using inner.leftCanonical.1)
+    (by simpa only [BlsFp2Add.Coefficients.bytes, BlsFpNeg.ofLE_words] using inner.leftCanonical.2)
+    (by simpa only [BlsFp2Add.Coefficients.bytes, BlsFpNeg.ofLE_words] using inner.rightCanonical.1)
+    (by simpa only [BlsFp2Add.Coefficients.bytes, BlsFpNeg.ofLE_words] using inner.rightCanonical.2),
+    ← BlsFp6Mul.product_reference,repr,repr] at value
+  have dst : s.reg 12 = (workCoordinate c.cpu y).base := congrArg Region.base g.target
+  have left : s.reg 10 = (multiplierSlice base y).base := congrArg Region.base g.left
+  have right : s.reg 11 = (temporary c.cpu).base := congrArg Region.base g.right
+  change readCoordinate (Mul.complete inner.cpu).mem (s.reg 12) =
+    BlsFp6Mul.product (readCoordinate (view (Mul.parameters s) s).mem (s.reg 10))
+      (readCoordinate (view (Mul.parameters s) s).mem (s.reg 11)) at value
   rw [agrees,coordinate_view,coordinate_view,coordinate_view,dst,left,right] at value
   refine ⟨out,path,⟨pc.trans g.link,(reg 2).trans (result.stack.trans g.sp),value,
     fun i => (reg _).trans (result.saved i),⟨(reg 3).trans result.platform.1,(reg 4).trans result.platform.2⟩,

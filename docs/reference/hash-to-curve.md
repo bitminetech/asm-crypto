@@ -446,7 +446,9 @@ crypto_bls_iso_map_g2(point, xy) -> nothing
 
 ## Function `crypto_bls_psi`
 
-Applies the G2 endomorphism in RFC 9380 appendix G.3.
+- Role: L0. Local G2 helper.
+
+Applies the G2 endomorphism defined by EthLib and described in RFC 9380 appendix G.3.
 
 ### Signature
 
@@ -454,53 +456,49 @@ Applies the G2 endomorphism in RFC 9380 appendix G.3.
 crypto_bls_psi(point, result) -> status
 ```
 
-### Arguments
-
 | Name | Role | Type |
 |---|---|---|
-| `point` | input | [`G2Point`](bls12-381.md#type-g2point) |
-| `result` | output | [`G2Point`](bls12-381.md#type-g2point) |
-
-### Returns
-
-- `CRYPTO_OK`. A finite point becomes the affine representative `(c1Psi conj(x), c2Psi conj(y), 1)`. A point at infinity retains its original coordinates.
+| `point` | Shared input | 8-byte-aligned pointer to a 288-byte [G2Point](bls12-381.md#type-g2point) |
+| `result` | Exclusive output | 8-byte-aligned pointer to a 288-byte G2Point |
+| `status` | Return value | `u64` with value zero (`CRYPTO_OK`) |
 
 ### Caller must
 
-- Supply a readable 288-byte point containing six canonical Montgomery coefficients and a disjoint, exclusively writable 288-byte result. Align both pointers to 8 bytes and keep them separate from the callee stack, code and constants.
-- Provide the core ABI stack alignment and a valid public return continuation. Keep both pointers, the stack and code placement public. All six input coefficients, including whether Z is zero, may be secret.
-- Control when the function is invoked and how its result is disclosed. The sole core caller, `crypto_bls_clear_cofactor`, lends its disjoint `t2` scratch point as the output.
+- Grant read access to the complete input and initialize all six canonical Montgomery coefficients. Arbitrary canonical Jacobian coordinates are accepted, including nonzero X or Y at infinity. Curve membership is unnecessary.
+- Grant write access over the whole output. Keep the output and scratch disjoint from each other and from the shared input, linked code, constants, and incoming x86-64 return slot. Grant execution for the complete linked call tree and read access to its constants and the incoming x86-64 return slot. Keep the shared bytes stable throughout the call and allow concurrent accesses only as permitted by the corresponding borrow.
+- Establish the indicated core ABI with a valid public return continuation. Reserve the stack extent in the table and grant it read and write access. Keep the input and output addresses, stack address, linked placement, return continuation, and selected public CPU profile fixed when comparing observations.
+- Use a CPU that implements the linked profile. The accelerated x86-64 profile requires BMI2 and ADX for the nested field multiplications.
+- On RV64, use the [scalar Sail board](../../lean/Models/RISCV64SailBoard.lean) in machine mode with bare translation and PMP disabled. Place all borrowed input, output, stack, constants, code and fetch suffix bytes in the RAM window `[0x80000000, 0x100000000)`. Supply the two executable fetch bytes following each linked instruction image.
+- Keep the environment schedule and timing assumptions independent of secrets. The fixed instruction and address trace supports a timing claim on deployments whose instruction and memory timings do not depend on hidden operand values for that trace. The caller controls invocation timing and any disclosure of the resulting coordinates. The initial coefficients, infinity predicate, and prior output and scratch contents may be secret.
 
 ### Function does
 
-- Computes the affine candidate with a fixed sequence of field calls. Selects either the candidate or the original point over all 288 bytes using a fixed loop.
-- Leaves the input unchanged.
+- Writes `(c1 * conjugate(x), c2 * conjugate(y), 1)` from the affine coordinates of a finite point. At infinity it copies all 288 input bytes.
+- Calls the linked G2 affine conversion and performs two Fp negations and two Fp2 multiplications. Selects the final coordinates without branching on the infinity predicate.
+- Returns zero through the core ABI continuation and preserves the nonvolatile registers. The ARM64 proof includes X18, the modeled SIMD state and arbitrary FPCR. The RV64 proof includes GP, TP, and the modeled system registers.
+- Writes the disjoint `t2` scratch point supplied by its `crypto_bls_clear_cofactor` caller.
 
 ### Function never
 
-- Reads previous result bytes.
-- Writes outside the result and its stack borrow.
+- Reads the prior result or writes outside its output and stack borrows.
+- Branches on a coordinate or uses one to form a memory address.
 - Makes an OS call.
 
-### Limits
+### ABI and limits
 
-- Own stack is 352 bytes on x86-64 including the incoming return address, 384 bytes on ARM64 and 400 bytes on RV64.
-- Including callees, reserve 1872 bytes on x86-64 including the incoming return address, 1936 bytes on ARM64 and 2048 bytes on RV64.
+`crypto_bls_psi` is an object-local L0 symbol.
 
-### ABI
+| ISA and core ABI | Point | Result | Status | Stack and return | Maximum stack extent |
+|---|---|---|---|---|---|
+| System V AMD64 | RDI | RSI | RAX | RSP is 8 mod 16 at entry. The return consumes the incoming 8-byte return slot. | 1872 bytes including the slot |
+| AAPCS64 | X0 | X1 | X0 | SP is 16-byte aligned and restored. Control returns to the incoming X30. | 1936 bytes |
+| RV64GC LP64D | A0 | A1 | A0 | SP is 16-byte aligned and restored. Control returns to the incoming RA. | 2048 bytes |
 
-- Role: L0.
-- Symbol: `crypto_bls_psi`, local to its object.
-- Convention: core ABI for each ISA.
-- Argument order: `point`, `result`.
+The instruction bounds through return are 240,189 on ARM64, 522,151 on RV64, 515,691 on baseline x86-64 and 511,029 on accelerated x86-64.
 
-### Reference
+### Reference and proof
 
-The [Lean reference](../../lean/Reference/BlsPsi.lean) decodes the canonical Montgomery coordinates and applies the pinned EthLib `HashToCurve.psi`.
-
-### Proofs
-
-The three [`equal` claims](../../lean/Proofs/BlsPsiEqual.lean) cover the out-of-place native call, including zero status, the result and frame, and the public branch and memory trace. The RISC-V claim includes positive execution in the pinned Sail model.
+The [Lean reference](../../lean/Reference/BlsPsi.lean) applies `EthLib.Cryptography.Bls.HashToCurve.psi` at EthLib commit `784bccaf1632af158cbe8fd7c056137cfd6c47b8` to the decoded canonical Montgomery point. The [typed equal claims](../../tests/runner/lean/ExpectedBlsPsiStandard.lean) pin the input, output, status, frame, steps, and complete paired trace on all 13 linked profiles.
 
 ## Function `crypto_bls_psi2`
 

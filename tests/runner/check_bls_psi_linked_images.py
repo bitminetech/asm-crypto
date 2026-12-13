@@ -9,8 +9,8 @@ from tempfile import TemporaryDirectory
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from check_arm64_artifacts import require
-import check_bls_fp2_mul_linked_images as multiply
-import check_bls_fp_neg_linked_images as negate
+import check_bls_fp2_mul_standard_linked_images as multiply
+import check_bls_fp_neg_standard_linked_images as negate
 import check_bls_g2_affine_linked_images as affine
 import check_bls_fp_mul_linked_images as fp_mul
 import check_bls_fp_pow_linked_images as power
@@ -109,15 +109,14 @@ def inspect(path, os_name, isa, checked, nm, objdump):
     for i, ((_, at), (expected, name)) in enumerate(zip(constants, CONSTANTS, strict=True)):
         require(power.data_at(path, os_name, isa, at + constant_addend(isa, i), len(expected)) == expected,
                 f"{path}: {name} differs")
-    if isa == "riscv64":
-        elf_executable_bytes(path, address + SIZES[isa], 2)
+    suffix = elf_executable_bytes(path, address + SIZES[isa], 2) if isa == "riscv64" else b""
     parent, parent_raw = region(os_name, path, isa, CALLER, CALLER_SIZES[isa], nm)
     caller_code = chunks(path, parent, parent_raw, isa, objdump)
     incoming = [site for site, target in calls(caller_code, parent, isa) if target == address]
     require(len(incoming) == 1, f"{path}: clear-cofactor Psi call differs")
     return (code, [site for site, _ in outgoing], [addresses[child] - address for child, _, _ in CHILDREN],
             [(site, target - address) for site, target in constants],
-            (parent - address, incoming[0], BINDER.sha256(parent_raw)))
+            (parent - address, incoming[0], BINDER.sha256(parent_raw), suffix))
 
 
 
@@ -225,11 +224,15 @@ def image_source(models):
     lines = ["namespace Crypto.BlsPsi", ""]
     for raw, name in CONSTANTS:
         lines.append(f"def {name.lower()}Bytes : Array UInt8 := #[{', '.join(f'0x{b:02x}' for b in raw)}]")
-    for isa, prefix in (("arm64", "arm64"), ("x86_64", "x86"), ("riscv64", "riscv")):
-        code, sites, deltas, constants, (parent, incoming, _) = models[isa]
+    for isa, prefix in (("arm64", "arm64"), ("x86_64", "x86"), ("x86_64-sha", "x86ADX"), ("riscv64", "riscv")):
+        code, sites, deltas, constants, (parent, incoming, parent_hash, suffix) = models[isa]
         lines += ["", f"def {prefix}CallOffsets : List Nat := {sites}",
                   f"def {prefix}ClearCofactorDelta : Int := {parent}",
-                  f"def {prefix}ClearCofactorCall : Nat := {incoming}"]
+                  f"def {prefix}ClearCofactorCall : Nat := {incoming}",
+                  f'def {prefix}ClearCofactorSHA256 : String := "{parent_hash}"']
+        if suffix:
+            literal = ", ".join(f"0x{b:02x}" for b in suffix)
+            lines.append(f"def {prefix}ReturnFetchSuffix : Array UInt8 := #[{literal}]")
         for (_, name, _), delta in zip(CHILDREN, deltas, strict=True):
             lines.append(f"def {prefix}{name}Delta : Int := {delta}")
         for (site, delta), (_, name) in zip(constants, CONSTANTS, strict=True):
@@ -241,41 +244,60 @@ def image_source(models):
 
 def check(build, nm, root, *, objdump="llvm-objdump", lld="ld.lld",
           lld_link="lld-link", ld64="ld64.lld", generate=None):
-    child_reports = {child: child.check(build, nm, root, objdump=objdump, lld=lld,
-                                       lld_link=lld_link, ld64=ld64) for child, _, _ in CHILDREN}
+    options = dict(objdump=objdump, lld=lld, lld_link=lld_link, ld64=ld64)
+    original_members = negate.artifacts.CORE_OBJECTS
+    try:
+        neg_reports = negate.check(build, nm, root, **options)
+        neg_reports.update({target + "-sha": report for target, report in
+                            negate.check(build, nm, root, accelerated=True, **options).items()})
+    finally:
+        negate.artifacts.CORE_OBJECTS = original_members
+    child_reports = {affine: affine.check(build, nm, root, **options),
+                     multiply: multiply.check(build, nm, root, **options), negate: neg_reports}
+    require(all(set(report) == set(child_reports[affine]) for report in child_reports.values()),
+            "Psi child profile sets differ")
     reports, models = {}, {}
     with TemporaryDirectory(prefix="bls-psi-linked-") as scratch:
-        for isa in SIZES:
-            for os_name in (("linux",) if isa == "riscv64" else ("linux", "macos", "windows")):
-                target = f"{os_name}-{isa}"
-                folder = build / target
-                obj, archive = folder / fp_mul.MEMBER, folder / "libasm-crypto.a"
-                member, archived = obj.read_bytes(), archive.read_bytes()
-                export = ("_" if os_name == "macos" else "") + fp_mul.EXPORTED
-                require(BINDER.archive_object(archived, fp_mul.MEMBER) == member, f"{target}: wrong archive member")
-                index = BINDER.archive_binding(os_name, archived, member, export.encode(), fp_mul.MEMBER)
-                probe = Path(scratch) / target
-                relink(isa, os_name, archive, probe, export, lld, lld_link, ld64)
-                children = {child: receipt[target] for child, receipt in child_reports.items()}
-                model = inspect(probe, os_name, isa, children, nm, objdump)
-                previous = models.setdefault(isa, model)
-                different = [index for index, (left, right) in enumerate(zip(previous, model, strict=True)) if left != right]
-                require(not different, f"{target}: exact image differs across OS in fields {different}: "
-                        f"baseline {previous[1:]}; candidate {model[1:]}")
-                verify_object(obj, os_name, isa, model, nm, objdump)
-                code, sites, deltas, constants, parent = model
-                record = {
-                    "archive_member_entry": index, "archive_sha256": BINDER.sha256(archived),
-                    "object_sha256": BINDER.sha256(member), "relink_sha256": BINDER.sha256(probe.read_bytes()),
-                    "code_sha256": BINDER.sha256(b"".join(code)), "call_sites": sites,
-                    "callee_deltas": deltas, "constants": constants, "clear_cofactor": parent,
-                    **{NAMES[child]: receipt for child, receipt in children.items()},
-                }
-                if os_name != "macos":
-                    runner = folder / ("runner.exe" if os_name == "windows" else "runner")
-                    require(inspect(runner, os_name, isa, children, nm, objdump) == model, f"{target}: runner differs")
-                    record["runner_sha256"] = BINDER.sha256(runner.read_bytes())
-                reports[target] = record
+        for target in child_reports[affine]:
+            baseline = target.removesuffix("-sha")
+            os_name, isa = baseline.split("-", 1)
+            accelerated = target != baseline
+            profile = "x86_64-sha" if accelerated and isa == "x86_64" else isa
+            folder = build / baseline
+            member_name = "bls12381x.o" if profile == "x86_64-sha" else fp_mul.MEMBER
+            obj = folder / member_name
+            archive = folder / ("libasm-crypto-sha.a" if accelerated else "libasm-crypto.a")
+            member, archived = obj.read_bytes(), archive.read_bytes()
+            export = ("_" if os_name == "macos" else "") + fp_mul.EXPORTED
+            index = BINDER.archive_binding(os_name, archived, member, export.encode(), member_name)
+            probe = Path(scratch) / target
+            relink(isa, os_name, archive, probe, export, lld, lld_link, ld64)
+            children = {child: receipt[target] for child, receipt in child_reports.items()}
+            for child, evidence in children.items():
+                require(evidence["archive_sha256"] == BINDER.sha256(archived)
+                        and evidence["object_sha256"] == BINDER.sha256(member),
+                        f"{target}: {NAMES[child]} certifies a different archive member")
+            model = inspect(probe, os_name, isa, children, nm, objdump)
+            require(models.setdefault(profile, model) == model, f"{target}: linked Psi code differs")
+            verify_object(obj, os_name, isa, model, nm, objdump)
+            code, sites, deltas, constants, (parent, incoming, parent_hash, suffix) = model
+            record = {
+                "archive_member_entry": index, "archive_sha256": BINDER.sha256(archived),
+                "object_sha256": BINDER.sha256(member), "relink_sha256": BINDER.sha256(probe.read_bytes()),
+                "code_sha256": BINDER.sha256(b"".join(code)), "call_sites": sites,
+                "callee_deltas": deltas, "constants": constants,
+                "clear_cofactor": (parent, incoming, parent_hash), "return_fetch_suffix": suffix.hex(),
+                **{NAMES[child]: receipt for child, receipt in children.items()},
+            }
+            if os_name != "macos":
+                runner = folder / (("runner-sha" if accelerated else "runner")
+                                   + (".exe" if os_name == "windows" else ""))
+                require(inspect(runner, os_name, isa, children, nm, objdump) == model, f"{target}: runner differs")
+                runner_hash = BINDER.sha256(runner.read_bytes())
+                require(all(children[child]["runner_sha256"] == runner_hash for child in child_reports),
+                        f"{target}: child receipt binds a different runner")
+                record["runner_sha256"] = runner_hash
+            reports[target] = record
     source = image_source(models)
     if generate is not None:
         generate.write_text(source)

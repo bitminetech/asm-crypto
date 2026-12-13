@@ -71,7 +71,7 @@ structure ConjugateEntry {base : Val} (c : Invocation base) (y : Bool) (s : Cpu)
   admitted : NegCall (Child.negX.base base) c.authority (negChild base y s)
   real : readWords (byteView (negChild base y s).mem) (realTemporary c.cpu).base =
     readWords (byteView s.mem) (workCoordinate c.cpu y).base
-  imaginary : BlsFpNeg.X86_64.memoryWords (negChild base y s) (BlsFpNeg.X86_64.inputAddr (negChild base y s)) =
+  imaginary : BlsFpNeg.X86_64.memoryWords (negChild base y s) (Neg.inputAddr (negChild base y s)) =
     readWords (byteView s.mem) ((workCoordinate c.cpu y).base+48#64)
   outside : ∀ p, ¬(realTemporary c.cpu).Contains p → ¬(callSlot c.cpu).Contains p →
     (byteView (negChild base y s).mem).cells p = (byteView s.mem).cells p
@@ -138,9 +138,9 @@ theorem conjugate_entry {base : Val} {c : Invocation base} {s : Cpu} {y : Bool}
     regionSlice_inside _ _ _ (scratch_valid c) (by change (if y then 96 else 0)+48+48 ≤ 288; cases y <;> decide) p
   have same := read_field_agree (workImag c.cpu y).base (workImag_valid c y)
     (fun p h => kept p (fun clash => apart p ⟨h,clash⟩) (fun clash => callSlot_temporary c p ⟨clash,imagInside p h⟩))
-  have imag : BlsFpNeg.X86_64.memoryWords child (BlsFpNeg.X86_64.inputAddr child) =
+  have imag : BlsFpNeg.X86_64.memoryWords child (Neg.inputAddr child) =
       readWords (byteView s.mem) ((workCoordinate c.cpu y).base+48#64) := by
-    rw [limbs_view,show BlsFpNeg.X86_64.inputAddr child = _ from congrArg Region.base placed.source,same,imagBase]
+    rw [limbs_view,show Neg.inputAddr child = _ from congrArg Region.base placed.source,same,imagBase]
   have pool := read_field_agree (negatePool base).base c.negatePoolValid (fun p h => by
     have held : (scope base c.cpu).shared p := .inr (.inl (.inr (.inr (.inr (.inl h)))))
     exact kept p (fun clash => c.separated p (.inr (work_inside c (tmpInside p clash))) held)
@@ -172,8 +172,8 @@ theorem conjugation_result {base : Val} {c : Invocation base} {s : Cpu} {y : Boo
   have effect : NegEffect child out := neg_effect entry.admitted
   have result := negate_returned entry.placed entry.admitted
   have memory : byteView out.mem = writeWords (byteView child.mem) (imagTemporary c.cpu).base
-      (BlsFpNeg.X86_64.answer child) := by
-    have target : BlsFpNeg.X86_64.resultAddr child = (imagTemporary c.cpu).base :=
+      (Neg.answer child) := by
+    have target : Neg.resultAddr child = (imagTemporary c.cpu).base :=
       congrArg Region.base entry.placed.target
     rw [effect.mem,BlsFpNeg.X86_64.writeWords,target]
     rfl
@@ -189,7 +189,7 @@ theorem conjugation_result {base : Val} {c : Invocation base} {s : Cpu} {y : Boo
   have imag : (readWords (byteView out.mem) (imagTemporary c.cpu).base).value =
       coefficientNeg ((readWords (byteView s.mem) ((workCoordinate c.cpu y).base+48#64)).value) := by
     have answer := effect.value
-    have agreement : BlsFpNeg.X86_64.input child =
+    have agreement : Neg.input child =
         readWords (byteView s.mem) ((workCoordinate c.cpu y).base+48#64) := entry.imaginary
     unfold BlsFpNeg.Result at answer
     rw [← BlsFpNeg.neg_mask_eq_reference _ (by simpa only [BlsFpNeg.Valid,BlsFpNeg.ofLE_words] using entry.admitted.valid),

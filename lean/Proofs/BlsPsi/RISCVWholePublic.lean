@@ -1,5 +1,8 @@
 import Proofs.BlsPsi.RISCVCompleteTail
 
+set_option maxRecDepth 20000
+set_option maxHeartbeats 10000000
+
 namespace Crypto.BlsPsi.RISCV64
 
 open Crypto.RISCV64 (Addr CPU Reg Access)
@@ -32,7 +35,7 @@ theorem normalize_trace_public {base : Addr} {c d : Invocation base} {s t : CPU}
   have f := one_arguments t
   have prefixPublic := quiet_arguments (code := oneArguments) (by decide +kernel) (by decide +kernel) pc
   have prepPC : a.pc = b.pc := e.2.2.2.1.trans ((congrArg (·+18#64) pc).trans f.2.2.2.1.symm)
-  have src : source a = source b := e.1.trans ((congrArg (·+27012#64) pc).trans f.1.symm)
+  have src : source a = source b := e.1.trans ((congrArg (·+27044#64) pc).trans f.1.symm)
   have dst : target a = target b := e.2.1.trans ((congrArg (·+192#64) sp).trans f.2.1.symm)
   have copy := copy_public na.oneRights nb.oneRights e.2.2.1 f.2.2.1 prepPC src dst 6 (by decide)
   have left := copy_six a e.2.2.1 na.oneRights.targetValid na.oneRights.sourceValid (.inr na.oneRights.disjoint) 6 (by decide)

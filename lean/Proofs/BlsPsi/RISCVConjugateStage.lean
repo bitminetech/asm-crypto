@@ -59,7 +59,7 @@ structure ConjugateReady {base : Addr} (c : Invocation base) (y : Bool) (s : CPU
   reduced : BlsFp6Mul.reduced (readCoordinate s.mem (workCoordinate c.cpu y).base)
   ctx : Context c s
 
-def memoryWordsAt (t : CPU) := Crypto.BlsFpNeg.RISCV64.memoryWords t (t.reg 11)
+def memoryWordsAt (t : CPU) := Crypto.BlsFpNeg.RISCV64.memoryWords t (t.reg 10)
 
 structure ConjugateData {base : Addr} (c : Invocation base) (y : Bool) (s mid child : CPU) : Prop where
   copy : Replay riscvInstructions base s (realCopyTrace y s) mid
@@ -106,7 +106,7 @@ theorem copy_temp_valid {base : Addr} (c : Invocation base) : (copyTemporary c.c
   regionSlice_valid _ _ _ (frame_valid c) (by change 1840+48 ≤ 2048; decide)
 
 private theorem copied_values {base : Addr} (c : Invocation base) (y : Bool) (s child : CPU)
-    (sourceReg : child.reg 11 = (negInput c.cpu y).base)
+    (sourceReg : child.reg 10 = (negInput c.cpu y).base)
     (memory : child.mem = copyWords s.mem (copyTemporary c.cpu).base (workCoordinate c.cpu y).base 6) :
     (∀ p, ¬(copyTemporary c.cpu).Contains p → child.mem.cells p = s.mem.cells p) ∧
       readWords child.mem (copyTemporary c.cpu).base = readWords s.mem (workCoordinate c.cpu y).base ∧
@@ -122,7 +122,7 @@ private theorem copied_values {base : Addr} (c : Invocation base) (y : Bool) (s 
   have sameWords : readWords child.mem (negInput c.cpu y).base = readWords s.mem (negInput c.cpu y).base :=
     read_field_agree _ (imaginary_valid c y) (fun p h => kept p (fun clash => sep p ⟨h,clash⟩))
   have imag : memoryWordsAt child = readWords s.mem ((workCoordinate c.cpu y).base+48#64) := by
-    change readWords child.mem (child.reg 11) = _
+    change readWords child.mem (child.reg 10) = _
     rw [sourceReg,sameWords,imaginary_base]
   exact ⟨kept,real,imag⟩
 

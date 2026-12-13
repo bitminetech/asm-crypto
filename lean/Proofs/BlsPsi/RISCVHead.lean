@@ -9,7 +9,7 @@ open Crypto.AES128CTR.RISCV64 (Op runDecoded DataGrants observations data_grants
 open Crypto.P256.ModAdd.RISCV64 (SizedWindows sizedPhaseChecked sized_phase_grants)
 open Crypto.P256.ModAdd.RISCV64.Linked (Replay Loaded fragment_replay checkFragment)
 open Crypto.Poly1305.RISCV64 (CodeGrants)
-open Crypto.BlsFp2Sqrt.RISCV64 (addImmediate savedSlots savePacket step_addi)
+open Crypto.BlsPsi2.RISCVScalar (addImmediate savedSlots savePacket step_addi)
 open Crypto.HMACSHA256 (frame_base_end)
 open Crypto.BlsFp2Inverse.RISCV64 (range_write)
 

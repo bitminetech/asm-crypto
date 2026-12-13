@@ -2,8 +2,10 @@ import Proofs.BlsPsi.X86AffineConstants
 
 namespace Crypto.BlsPsi.X86_64
 
+local instance : Crypto.BlsG2Affine.X86_64.FeatureProfile := ⟨false⟩
+
 open X86 Crypto.Baseline
-open Crypto.BlsFp2SignBit.X86_64 (childAuthority child_scoped)
+open Crypto.BlsPsi2.X86_64 (childAuthority child_scoped)
 open Crypto.X86_64 (byteView)
 open Crypto.BlsFp2Inverse.X86_64 (limbs_view)
 open Crypto.HMACSHA256 (regionSlice_valid regionSlice_inside)
@@ -110,6 +112,13 @@ def affine_invocation {base : Val} {c : Invocation base} {s : Cpu} (e : AffineEn
     oneValid := by rw [inverse]; exact c.affineOneValid,
     poolAligned := by rw [inverse]; exact c.affinePoolAligned,
     exponentAligned := by rw [inverse]; exact c.exponentAligned,
+    inverseAddValid := by rw [inverse]; exact c.inverseAddValid,
+    inverseNegateValid := by rw [inverse]; exact c.inverseNegateValid,
+    inverseAddMatch := k.inverseAddMatch, inverseNegateMatch := k.inverseNegateMatch,
+    multiplyPoolValid := fun op => by rw [affine_multiply_agrees e]; exact c.multiplyPoolValid op,
+    squarePoolValid := fun op => by rw [affine_square_agrees e]; exact c.squarePoolValid op,
+    multiplyModulus := k.multiplyModulus, multiplyInverse := k.multiplyInverse,
+    squareModulus := k.squareModulus, squareInverse := k.squareInverse,
     inputOutput := ipOp, inputStack := ipSt, outputStack := opSt, separated := ?_,
     canonicalTarget := fun site _ => affine_targets e site.1,
     canonicalLink := affine_links e, returnCanonical := by rw [show (Crypto.BlsG2Affine.X86_64.incoming s).base = s.regs.get .rsp from rfl,e.link]; exact c.links .affine,

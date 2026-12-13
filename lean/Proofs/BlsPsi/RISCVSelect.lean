@@ -1,6 +1,5 @@
 import Proofs.BlsPsi.RISCVFragments
 import Proofs.BlsPsi2.Select
-import Proofs.BlsFp2Sqrt.RISCVSelect
 
 namespace Crypto.BlsPsi.RISCV64
 
@@ -10,7 +9,7 @@ open Crypto.RISCV64 (Addr CPU Reg reg_put reg_advance reg_write pc_put pc_advanc
 open Crypto.AES128CTR.RISCV64 (Op runDecoded)
 open Crypto.Poly1305.RISCV64 (scalar)
 open Crypto.P256.ModAdd.RISCV64.Linked (checkFragment)
-open Crypto.BlsFp2Sqrt.RISCV64 (xorWords loadWord saveWord addImmediate load_step store_step xor_step step_addi)
+open Crypto.BlsPsi2.RISCVScalar (xorWords loadWord saveWord addImmediate load_step store_step xor_step step_addi)
 
 def andMask : Op := .core (scalar (.and 11 11 16) 4)
 

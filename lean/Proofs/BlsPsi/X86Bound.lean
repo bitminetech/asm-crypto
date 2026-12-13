@@ -2,6 +2,8 @@ import Proofs.BlsPsi.X86WholePublic
 
 namespace Crypto.BlsPsi.X86_64
 
+local instance : Crypto.BlsG2Affine.X86_64.FeatureProfile := ⟨false⟩
+
 open X86
 open Crypto.X86_64 (Event)
 open Crypto.ChaCha20.X86_64 (execute)
@@ -22,12 +24,12 @@ theorem affine_prefix_bound (s : Cpu) : (affineTrace s).length ≤ 64 := by
 
 private theorem neg_length {base : Val} {a : Crypto.Baseline.Authority} {s t : Cpu}
     {code : List Instr} {events : List Event}
-    (path : Neg.Replay BlsFpNeg.x86Instructions base a s code events t) : events.length = code.length := by
+    (path : Neg.Replay BlsFpNeg.StandardImage.x86Instructions base a s code events t) : events.length = code.length := by
   induction path with
   | nil => rfl
   | step _ _ _ _ _ _ ih => simp only [List.length_cons,ih]
 
-def coordinateBound : Nat := 64+Neg.program.length+Crypto.BlsFp2Mul.X86_64.traceCount
+def coordinateBound : Nat := 64+Neg.program.length+Mul.traceCount
 
 theorem coordinate_bound {base : Val} {c : Invocation base} {s t : Cpu} {y : Bool} {neg mul}
     (execution : CoordinateExecution c y s t neg mul) :
@@ -36,7 +38,7 @@ theorem coordinate_bound {base : Val} {c : Invocation base} {s t : Cpu} {y : Boo
   have n := neg_length execution.negate
   have m := Mul.call_length seen
   simp only [coordinateTrace,negateTrace,multiplyTrace,List.length_append,List.length_cons,List.length_nil,
-    local_length,n,m,coordinateBound]
+    local_length,n,m,coordinateBound,Mul.traceCount]
   have wrapperSize : (realCode y).length+((negateSetup y).length+1)+((multiplySetup y).length+1) ≤ 64 := by
     cases y <;> decide
   omega

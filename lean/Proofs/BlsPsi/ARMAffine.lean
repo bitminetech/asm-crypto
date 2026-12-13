@@ -30,20 +30,31 @@ structure AffineEntry {base : Address} (c : Invocation base) (s : State) : Prop 
   write : ∀ p, c.cpu.mem.canWrite p 1 = true → s.mem.canWrite p 1 = true
   loaded : ∀ i, (imageAt base i).CodeLoaded s.mem
   point : Affine.inputPoint s = Crypto.BlsPsi2.readPoint c.cpu.mem (pointArea c.cpu).base
-  exponent : (readWords s.mem (BlsFpInverse.ARM64.exponentArea
+  exponent : (readWords s.mem (BlsFpInverse.ARM64.Standard.exponentArea
     (BlsFp2Inverse.ARM64.inverseAt (BlsG2Affine.ARM64.inverseBase (affineAt base)))).base).value =
       EthLib.Cryptography.Bls.Fp.modulus - 2
-  one : (readWords s.mem (BlsFpInverse.ARM64.oneArea
+  one : (readWords s.mem (BlsFpInverse.ARM64.Standard.oneArea
     (BlsFp2Inverse.ARM64.inverseAt (BlsG2Affine.ARM64.inverseBase (affineAt base)))).base).value =
       Crypto.BlsFpPow.montgomeryOne
-  modulus : readWords s.mem (BlsFpInverse.ARM64.modulusArea
+  modulus : readWords s.mem (BlsFpInverse.ARM64.Standard.modulusArea
     (BlsFp2Inverse.ARM64.inverseAt (BlsG2Affine.ARM64.inverseBase (affineAt base)))).base = modulusWords
-  inverse : s.mem.read64 ((BlsFpInverse.ARM64.modulusArea
+  inverse : s.mem.read64 ((BlsFpInverse.ARM64.Standard.modulusArea
     (BlsFp2Inverse.ARM64.inverseAt (BlsG2Affine.ARM64.inverseBase (affineAt base)))).base+48#64) =
       BitVec.ofNat 64 Crypto.BlsFpMul.negInverse
   square : Crypto.Kzg.FrMul.pack
     (BlsFp2Mul.ARM64.readWords s.mem (BlsG2Affine.ARM64.mulConstants (affineAt base)).base 12) =
       BlsFpNeg.modulus * BlsFpNeg.modulus
+
+  affineMulPoolValue : readWords s.mem (Crypto.BlsG2Affine.ARM64.mulPool (affineAt base)).base =
+    Crypto.BlsFpNeg.modulusWords
+  affineMulPoolInverse : s.mem.read64 ((Crypto.BlsG2Affine.ARM64.mulPool
+    (affineAt base)).base + 48#64) = BitVec.ofNat 64 Crypto.BlsFpMul.negInverse
+  affineInverseAddValue : readWords s.mem (Crypto.BlsFp2Inverse.ARM64.addConstants
+    (Crypto.BlsG2Affine.ARM64.inverseBase (affineAt base))).base = Crypto.BlsFpNeg.modulusWords
+  affineInverseNegateValue : readWords s.mem (Crypto.BlsFp2Inverse.ARM64.negateConstants
+    (Crypto.BlsG2Affine.ARM64.inverseBase (affineAt base))).base = Crypto.BlsFpNeg.modulusWords
+  affineSquarePoolValue : ∀ op, readWords s.mem (Crypto.BlsFp2SquareStandard.ARM64.constants
+    (Crypto.BlsG2Affine.ARM64.squareBase (affineAt base)) op).base = Crypto.BlsFpNeg.modulusWords
 
 private theorem affine_frame_inside {base : Address} (c : Invocation base) {p : Address} :
     (affineFrame c.cpu).Contains p → (frame c.cpu).Contains p :=
@@ -93,6 +104,15 @@ def affineInvocation {base : Address} {c : Invocation base} {s : State}
     validInput := input.symm ▸ c.pointValid, validOutput := output.symm ▸ affine_output_valid c,
     inputOutput := ?_, inputStack := ?_, outputStack := ?_,
     validCode := fun i => c.validCode (.affine i), loaded := fun i => ready.loaded (.affine i),
+    mulPoolValid := c.affineMulPoolValid,
+    inverseAddValid := c.affineInverseAddValid,
+    inverseNegateValid := c.affineInverseNegateValid,
+    squarePoolValid := c.affineSquarePoolValid,
+    mulPoolValue := ready.affineMulPoolValue,
+    mulPoolInverse := ready.affineMulPoolInverse,
+    inverseAddValue := ready.affineInverseAddValue,
+    inverseNegateValue := ready.affineInverseNegateValue,
+    squarePoolValue := ready.affineSquarePoolValue,
     validSquare := c.affineSquareValid, exponentValid := c.affineExponentValid,
     exponentAligned := c.affineExponentAligned, oneValid := c.affineOneValid,
     modulusValid := c.affineModulusValid, noCodeWrite := ?_, noConstantWrite := ?_,

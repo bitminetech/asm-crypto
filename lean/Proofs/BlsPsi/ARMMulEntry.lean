@@ -53,18 +53,18 @@ theorem mul_entered_pc {base : Address} {y : Bool} {s : State}
   exact (dispatch_pc atCall).trans (by cases y <;> rfl)
 
 structure MulPointers (y : Bool) (s t : State) : Prop where
-  result : t.readReg64 .x0 = s.sp+coordinateOffset y
-  constant : t.readReg64 .x1 = s.readReg64 .x21+coordinateOffset y
-  temporary : t.readReg64 .x2 = s.sp+192#64
+  result : t.readReg64 .x2 = s.sp+coordinateOffset y
+  constant : t.readReg64 .x0 = s.readReg64 .x21+coordinateOffset y
+  temporary : t.readReg64 .x1 = s.sp+192#64
   stack : t.sp = s.sp
   mem : t.mem = s.mem
   live : t.status = s.status
 
 theorem mul_pointers (y : Bool) (s : State) : MulPointers y s (mulEntered y s) := by
   have setup := mul_arguments s y
-  exact ⟨(entered_register _ _ .x0 (by decide)).trans setup.2.1,
-    (entered_register _ _ .x1 (by decide)).trans setup.2.2.1,
-    (entered_register _ _ .x2 (by decide)).trans setup.2.2.2,(entered_sp _ _).trans setup.1.sp,
+  exact ⟨(entered_register _ _ .x2 (by decide)).trans setup.2.1,
+    (entered_register _ _ .x0 (by decide)).trans setup.2.2.1,
+    (entered_register _ _ .x1 (by decide)).trans setup.2.2.2,(entered_sp _ _).trans setup.1.sp,
     (entered_mem _ _).trans setup.1.mem,(entered_active _ _).trans setup.1.active⟩
 
 def resultCoordinate (s : State) (y : Bool) : Region := regionSlice (scratch s) (if y then 96 else 0) 96

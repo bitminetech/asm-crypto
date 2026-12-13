@@ -7,7 +7,7 @@ open Crypto.RISCV64 (Addr CPU Reg reg_put reg_advance reg_write reg_zero pc_put 
   memory_put memory_write memory_advance)
 open Crypto.AES128CTR.RISCV64 (Op runDecoded run_append)
 open Crypto.P256.ModAdd.RISCV64.Linked (checkFragment)
-open Crypto.BlsFp2Sqrt.RISCV64 (addImmediate savedSlots savePacket writeSaves step_addi step_store storeSlot)
+open Crypto.BlsPsi2.RISCVScalar (addImmediate savedSlots savePacket writeSaves step_addi step_store storeSlot)
 open Crypto.BlsPsi2.RISCV64 (moveReg loadImmediate move_effect immediate_effect)
 
 def psiSavedSlots : List (Addr × Reg) := savedSlots.map fun (offset,reg) => (offset+96#64,reg)

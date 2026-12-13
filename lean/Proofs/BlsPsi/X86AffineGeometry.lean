@@ -4,6 +4,8 @@ import Proofs.BlsPsi2.ARMAffineStage
 
 namespace Crypto.BlsPsi.X86_64
 
+local instance : Crypto.BlsG2Affine.X86_64.FeatureProfile := ⟨false⟩
+
 open X86 Crypto.Baseline
 open Crypto.BlsPsi2 (stateArea xyArea)
 open Crypto.X86_64 (byteView byteView_read)

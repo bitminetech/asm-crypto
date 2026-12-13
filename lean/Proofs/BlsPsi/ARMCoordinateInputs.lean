@@ -4,6 +4,8 @@ import Proofs.BlsPsi.ARMThroughAffine
 
 namespace Crypto.BlsPsi.ARM64
 
+set_option maxRecDepth 16000
+
 open Arm64 Crypto.Baseline Crypto.ARM64.Imported
 open Crypto.BlsFpNeg (modulus)
 open Crypto.BlsFpNeg.ARM64 (readWords fieldRegion)
@@ -52,7 +54,7 @@ theorem coordinate_constant {base : Address} (c : Invocation base) (y : Bool) {m
 theorem known_mul_values {base : Address} (c : Invocation base) {y : Bool} {s : State}
     (preserved : ∀ p, constantMember base p → s.mem.cells p = c.cpu.mem.cells p)
     (conjugated : reduced (readCoordinate s.mem (s.sp+192#64))) : MulValues base y s := by
-  let pool := BlsFp2Mul.ARM64.constants (multiplyAt base)
+  let pool := BlsFp2MulStandard.ARM64.constants (multiplyAt base)
   have poolValid : (fieldRegion pool.base).Valid := by
     have valid : pool.base.toNat+56 ≤ 2^64 := c.mulPoolValid
     change pool.base.toNat+48 ≤ 2^64
@@ -82,7 +84,7 @@ theorem known_mul_values {base : Address} (c : Invocation base) {y : Bool} {s : 
 
 theorem neg_pool_match {base : Address} (c : Invocation base) {m : Arm64.Memory}
     (preserved : ∀ p, constantMember base p → m.cells p = c.cpu.mem.cells p) :
-    readWords m (BlsFpNeg.ARM64.modulusRegion (negateAt base)).base = BlsFpNeg.modulusWords :=
+    readWords m (BlsFpNeg.ARM64.Standard.Actual.modulusRegion (negateAt base)).base = BlsFpNeg.modulusWords :=
   (read_field_agree _ c.negPoolValid (fun p h => preserved p (.inr (.inr (.inr (.inr (.inr h))))))).trans c.negPool
 
 end Crypto.BlsPsi.ARM64

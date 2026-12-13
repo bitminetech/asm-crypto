@@ -36,7 +36,7 @@ private theorem conjugated_of_effect {base : Addr} {c : Invocation base} {s mid 
     (by change 1888+48 ≤ 2048; decide)
   have memory : out.mem = writeWords child.mem (negOutput c.cpu).base
       (BlsFpNeg.negateWords (memoryWordsAt child)) := by
-    have target : child.reg 10 = (negOutput c.cpu).base := g.target
+    have target : child.reg 11 = (negOutput c.cpu).base := g.target
     rw [effect.memory,target]
     rfl
   have nonTarget (p : Addr) (no : ¬(negOutput c.cpu).Contains p) :
@@ -81,7 +81,7 @@ private theorem conjugated_of_effect {base : Addr} {c : Invocation base} {s mid 
 
 theorem conjugation_result {base : Addr} {c : Invocation base} {s : CPU} {y : Bool} {events}
     (ready : ConjugateReady c y s) (entry : ConjugateEntry c y s)
-    (path : Replay BlsFpNeg.riscvInstructions (Child.negX.base base) (negChild y s) events (negated (negChild y s))) :
+    (path : Replay BlsFpNeg.StandardImage.riscvInstructions (Child.negX.base base) (negChild y s) events (negated (negChild y s))) :
     Conjugated c y s (negated (negChild y s)) := by
   have reg : CoordinateKept s (negated (negChild y s)) := fun r h =>
     (neg_body_keeps entry.admitted r h).trans (entry.registers r h)

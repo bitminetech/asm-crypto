@@ -1,7 +1,7 @@
+import Proofs.BlsPsi2.X86Memory
 import Proofs.BlsPsi2.X86Select
 import Proofs.BlsPsi.X86Fragments
 import Proofs.BlsPsi2.Select
-import Proofs.BlsFp2Sqrt.X86Select
 import Proofs.BlsG1Add.X86Scan
 
 namespace Crypto.BlsPsi.X86_64
@@ -9,8 +9,8 @@ namespace Crypto.BlsPsi.X86_64
 open X86
 open Crypto.BlsPsi2 (selectWord finiteMask select_word)
 open Crypto.ChaCha20.X86_64 (execute fromReg)
-open Crypto.BlsFp2Sqrt.X86_64 (load store read_step write_step)
-open Crypto.BlsFp2Neg.X86_64 (lea_reg)
+open Crypto.BlsPsi2.X86Memory (load store read_step write_step)
+open Crypto.BlsPsi2.X86Memory (lea_reg)
 open Crypto.BlsG1Add.X86_64 (logicState)
 
 open Crypto.BlsPsi2.X86_64 (xorReg andReg advanceReg xor_effect and_effect)

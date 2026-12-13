@@ -9,7 +9,7 @@ open Crypto.Baseline
 open Crypto.HMACSHA256 (regionSlice)
 open Crypto.HMACSHA256.RISCV64 (frameSlot)
 open Crypto.HMACSHA256.ARM64 (writeWords writeWords_word read64_eq_of_cells)
-open Crypto.BlsFp2Sqrt.RISCV64 (writeSaves)
+open Crypto.BlsPsi2.RISCVScalar (writeSaves)
 
 theorem saved_area_base (s : CPU) : (saved s).base = s.reg 2 - 112#64 := by
   change s.reg 2 - 2048#64 + 1936#64 = _

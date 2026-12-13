@@ -1,3 +1,4 @@
+import Proofs.BlsFp2Mul.X86Trace
 import Proofs.BlsPsi.X86CoordinateStage
 import Proofs.BlsPsi2.X86Public
 
@@ -9,7 +10,8 @@ open Crypto.ChaCha20.X86_64 (execute)
 open Crypto.BlsFp12Conjugate.X86_64 (copyWord)
 open Crypto.BlsPsi2.X86_64 (quiet quiet_public)
 open Crypto.Poly1305.X86_64 (operationChecked localAccesses)
-open Crypto.BlsFpNeg.X86_64 (inputAddr resultAddr stackAddr)
+open Neg (inputAddr resultAddr)
+open Crypto.BlsFpNeg.X86_64 (stackAddr)
 
 theorem local_projection (ops : List Instr) (s : Cpu) :
     localTrace ops s = Crypto.BlsPsi2.X86_64.localTrace ops s := by
@@ -107,17 +109,20 @@ theorem coordinates_same {base : Val} {c d : Invocation base} {s t u v : Cpu} {y
   have negSetup := negate_setup_public y u.live v.live copyPC copySP
   let left := l.conjugateEntry.placed
   let right := r.conjugateEntry.placed
-  have negPublic : BlsFpNeg.X86_64.SameAddress (negChild base y s) (negChild base y t) := by
+  have negPublic : Neg.EntryPublic (negChild base y s) (negChild base y t) := by
     refine ⟨left.pc.trans right.pc.symm,?_,?_,?_⟩
-    · rw [show inputAddr _ = _ from congrArg Crypto.Baseline.Region.base left.source,
+    · change inputAddr (negChild base y s) = inputAddr (negChild base y t)
+      rw [show inputAddr _ = _ from congrArg Crypto.Baseline.Region.base left.source,
           show inputAddr _ = _ from congrArg Crypto.Baseline.Region.base right.source,
           workImag_shape,workImag_shape,sp]
-    · rw [show resultAddr _ = _ from congrArg Crypto.Baseline.Region.base left.target,
+    · change resultAddr (negChild base y s) = resultAddr (negChild base y t)
+      rw [show resultAddr _ = _ from congrArg Crypto.Baseline.Region.base left.target,
           show resultAddr _ = _ from congrArg Crypto.Baseline.Region.base right.target,
           imagTemporary_shape,imagTemporary_shape,sp]
-    · rw [show stackAddr _ = _ from congrArg Crypto.Baseline.Region.base left.link,
+    · change stackAddr (negChild base y s) = stackAddr (negChild base y t)
+      rw [show stackAddr _ = _ from congrArg Crypto.Baseline.Region.base left.link,
           show stackAddr _ = _ from congrArg Crypto.Baseline.Region.base right.link,callSlot_start,callSlot_start,sp]
-  have sameNeg := Neg.public_trace l.negate r.negate negPublic left.pc
+  have sameNeg := Neg.public_trace l.negate r.negate left.live right.live negPublic left.pc
   have x := conjugation_result a l.conjugateEntry
   have z := conjugation_result b r.conjugateEntry
   have mulSetup := multiply_setup_public y x.live z.live (x.pc.trans z.pc.symm)
@@ -134,10 +139,10 @@ theorem coordinates_same {base : Val} {c d : Invocation base} {s t u v : Cpu} {y
     · exact (congrArg Crypto.Baseline.Region.base g.target).trans
         ((show (workCoordinate c.cpu y).base = (workCoordinate d.cpu y).base by rw [workCoordinate,workCoordinate,scratch_shape,scratch_shape,sp]).trans
           (congrArg Crypto.Baseline.Region.base h.target).symm)
-    · exact (congrArg Crypto.Baseline.Region.base g.left).trans (congrArg Crypto.Baseline.Region.base h.left).symm
     · exact (congrArg Crypto.Baseline.Region.base g.right).trans
         ((show (temporary c.cpu).base = (temporary d.cpu).base by rw [temporary,temporary,scratch_shape,scratch_shape,sp]).trans
           (congrArg Crypto.Baseline.Region.base h.right).symm)
+    · exact (congrArg Crypto.Baseline.Region.base g.left).trans (congrArg Crypto.Baseline.Region.base h.left).symm
     · exact g.returnAddress.trans h.returnAddress.symm
   rw [coordinateTrace,coordinateTrace,start,negSetup,sameNeg,mulSetup,Mul.public_trace la ra sameMul lo ro]
 

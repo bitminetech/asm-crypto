@@ -4,6 +4,8 @@ import Proofs.BlsFpNeg.X86ReplayCore
 
 namespace Crypto.BlsPsi.X86_64
 
+local instance : Crypto.BlsG2Affine.X86_64.FeatureProfile := ⟨false⟩
+
 open X86 Crypto.Baseline
 open Crypto.X86_64 (Event Environment ReportedAccess platformState)
 open Crypto.X86_64.Linked (LinkedReplay LinkedSchedule)
@@ -17,7 +19,7 @@ inductive Native {base : Val} (c : Invocation base) : Cpu → List Event → Cpu
       Crypto.BlsG2Affine.X86_64.Path (affineCall c).cpu (affineCall c).authority
         (affineCall c).cpu events t → Native c (affineCPU base c.cpu) events t
   | negate {s t : Cpu} {events : List Event} :
-      Neg.Replay BlsFpNeg.x86Instructions (Child.negX.base base) c.authority s Neg.program events t →
+      Neg.Replay BlsFpNeg.StandardImage.x86Instructions (Child.negX.base base) c.authority s Neg.program events t →
       Native c s events t
   | multiply {s t : Cpu} {events : List Event} {y : Bool} :
       MulPlaced c y s → Mul.Path s c.authority s events t → Native c s events t
@@ -33,26 +35,25 @@ inductive Scheduled {base : Val} (c : Invocation base) (env : Environment (scope
       Crypto.BlsG2Affine.X86_64.ScheduledPath (affineCall c).cpu (affineCall c).authority env tick s events t →
       Scheduled c env tick s events t
   | negate {tick s events t} :
-      BlsFpNeg.X86_64.ScheduledExecution BlsFpNeg.x86Instructions (Child.negX.base base) c.authority env tick s events t →
+      BlsFpNeg.X86_64.Standard.ActualRules.ScheduledExecution BlsFpNeg.StandardImage.x86Instructions (Child.negX.base base) c.authority env tick s events t →
       Scheduled c env tick s events t
-  | multiply {tick s events t origin} :
-      Crypto.BlsFp2Mul.X86_64.ScheduledPath origin c.authority env tick s events t →
+  | multiply {tick s events t} {origin : Cpu} :
+      LinkedSchedule (BlsFp2MulStandard.X86_64.family profileHasADX origin.rip)
+        c.authority env tick s events t →
       Scheduled c env tick s events t
   | append {tick s mid t front tail} :
       Scheduled c env tick s front mid → Scheduled c env (tick+front.length) mid tail t →
       Scheduled c env tick s (front ++ tail) t
 
 private theorem neg_inside {base : Val} (c : Invocation base) (i : Nat)
-    (fits : i < byteLength BlsFpNeg.x86Instructions) :
+    (fits : i < byteLength BlsFpNeg.StandardImage.x86Instructions) :
     (scope base c.cpu).protected (Child.negX.base base+BitVec.ofNat 64 i) :=
   .inl (.inl ⟨.negate,caller_region_contains_offset (Image.negate.extent c.cpu base) (c.valid .negate) i fits⟩)
 
-private theorem mul_inside {base : Val} {c : Invocation base} {s : Cpu} {y : Bool} (g : MulPlaced c y s) :
-    Crypto.BlsFp2Mul.X86_64.ImageBorrow s (scope base c.cpu) := by
-  refine ⟨fun j i fits => ?_⟩
-  have address : j.address s = (Image.multiply j).address c.cpu base := by
-    cases j <;> simp only [Crypto.BlsFp2Mul.X86_64.Image.address,Image.address,withCode,g.pc]
-  rw [address]
+private theorem mul_inside {base : Val} {c : Invocation base} {s : Cpu} {y : Bool}
+    (g : MulPlaced c y s) (j : Mul.ImageId) (i : Nat) (fits : i < byteLength (Mul.imageBytes j)) :
+    (scope base c.cpu).protected (Mul.imageAddress s.rip j+BitVec.ofNat 64 i) := by
+  rw [g.pc]
   exact .inl (.inl ⟨.multiply j,caller_region_contains_offset ((Image.multiply j).extent c.cpu base)
     (c.valid (.multiply j)) i fits⟩)
 
@@ -63,7 +64,7 @@ theorem Native.borrowed {base : Val} {c : Invocation base} {s t : Cpu} {events :
   | wrapper walk => exact walk.borrowed_accesses c.permissions
   | affine walk => exact walk.rights (affine_under_parent c)
   | negate walk => exact walk.borrowed_accesses c.permissions
-  | multiply _ walk => exact walk.rights c.permissions
+  | multiply _ walk => exact walk.borrowed_accesses c.permissions
   | append _ _ first last =>
     intro e h
     exact (List.mem_append.mp h).elim (first e) (last e)
@@ -102,7 +103,7 @@ theorem Native.platform {base : Val} {c : Invocation base} {s t : Cpu} {events :
   | wrapper run => exact run.keeps_platform
   | affine run => exact run.platform
   | negate run => exact run.keeps_platform
-  | multiply _ run => exact run.platform
+  | multiply _ run => exact run.keeps_platform
   | append _ _ left right => exact right.trans left
 
 end Crypto.BlsPsi.X86_64

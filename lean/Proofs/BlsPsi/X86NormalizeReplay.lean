@@ -10,7 +10,7 @@ open Crypto.X86_64 (Event DataByte)
 open Crypto.X86_64.FieldReplay (loaded)
 open Crypto.X86_64.Linked (LinkedReplay CodeAuthority)
 open Crypto.ChaCha20.X86_64 (execute fromReg)
-open Crypto.BlsFp2Sqrt.X86_64 (load store source read_step write_step)
+open Crypto.BlsPsi2.X86Memory (load store source read_step write_step)
 open Crypto.BlsFp12Conjugate (copiedRegion)
 open Crypto.Poly1305.X86_64 (DataGrants localAccesses)
 

@@ -2,6 +2,8 @@ import Proofs.BlsPsi.ARMCoordinateInputs
 import Proofs.BlsPsi.ARMMultiplierSetup
 
 namespace Crypto.BlsPsi.ARM64
+set_option maxHeartbeats 5000000
+set_option maxRecDepth 16000
 
 open Arm64 Crypto.Baseline Crypto.ARM64.Imported
 open Crypto.ARM64.Linked (LinkedExecution)
@@ -83,10 +85,10 @@ theorem coordinate_conjugated {base : Address} (c : Invocation base) {y : Bool} 
   have high : fieldRegion (s.sp+coordinateOffset y+48#64) = coefficientArea c.cpu y true := by
     rw [start.stack,imaginary_operand_shape]
   have low : copiedRegion (s.sp+192#64) 6 = temporaryReal c.cpu := by rw [start.stack,destination_shape]
-  have dst : fieldRegion (e.readReg64 .x0) = temporaryImaginary c.cpu := by
+  have dst : fieldRegion (e.readReg64 .x1) = temporaryImaginary c.cpu := by
     rw [prep.output,cop.sp,start.stack,imaginary_shape]
     rfl
-  have src : e.readReg64 .x1 = s.sp+coordinateOffset y+48#64 := by rw [prep.input,cop.sp]
+  have src : e.readReg64 .x0 = s.sp+coordinateOffset y+48#64 := by rw [prep.input,cop.sp]
   have imag := imaginary_kept access (high.symm ▸ coefficient_valid c y true)
     (high.symm ▸ low.symm ▸ real_disjoint c y true)
   have realPart := negate_preserves_real ready (dst.symm ▸ imaginary_valid c) access.output
@@ -95,8 +97,8 @@ theorem coordinate_conjugated {base : Address} (c : Invocation base) {y : Bool} 
       conjugate (readCoordinate s.mem (s.sp+coordinateOffset y)) := by
     unfold conjugate
     rw [coefficient_value,coefficient_value,realPart,prep.mem,real_copy_value access,BitVec.add_assoc]
-    have i : (readWords out.mem (e.readReg64 .x0)).value =
-        BlsPsi2.coefficientNeg (readWords e.mem (e.readReg64 .x1)).value := neg_value ready
+    have i : (readWords out.mem (e.readReg64 .x1)).value =
+        BlsPsi2.coefficientNeg (readWords e.mem (e.readReg64 .x0)).value := neg_value ready
     rw [prep.output,cop.sp,prep.mem,src,imag] at i
     exact Prod.ext rfl (by simpa only [BitVec.add_assoc] using i)
   have preservePrep := Crypto.AES128CTR.ARM64.decoded_register_frame keepNegPrep (negArgs y) copied
@@ -133,12 +135,12 @@ theorem coordinate_conjugated {base : Address} (c : Invocation base) {y : Bool} 
     rw [← highShape]
     exact Crypto.HMACSHA256.regionSlice_inside _ 48 48 (mul_temp_valid c)
       (by change 48+48 ≤ 96; decide) p
-  have now : ¬(fieldRegion (e.readReg64 .x0)).Contains p := fun h => outOfTemp (highInside (dst ▸ h))
+  have now : ¬(fieldRegion (e.readReg64 .x1)).Contains p := fun h => outOfTemp (highInside (dst ▸ h))
   have first : ¬(copiedRegion (s.sp+192#64) 6).Contains p := fun h => outOfTemp (lowInside (low ▸ h))
   change out.mem.cells p = s.mem.cells p
   rw [result.memory]
-  have unchanged := Crypto.HMACSHA256.ARM64.writeWords_outside e.mem (e.readReg64 .x0)
-    (BlsFpNeg.ARM64.nthWord (BlsFpNeg.negateWords (readWords e.mem (e.readReg64 .x1)))) 6 p
+  have unchanged := Crypto.HMACSHA256.ARM64.writeWords_outside e.mem (e.readReg64 .x1)
+    (BlsFpNeg.ARM64.nthWord (BlsFpNeg.negateWords (readWords e.mem (e.readReg64 .x0)))) 6 p
     (caller_outside_delta _ (dst.symm ▸ imaginary_valid c) p now)
   exact unchanged.trans ((congrArg (fun m => m.cells p) prep.mem).trans
     ((congrArg (fun m => m.cells p) cop.mem).trans (copied_outside _ _ _ _ access.output p first)))
@@ -165,7 +167,7 @@ theorem conjugation_paired {base : Address} {c d : Invocation base} {s t : State
     (left : CoordinateStart c y s) (right : CoordinateStart d y t)
     (validL : BlsFp6Mul.reduced (readCoordinate s.mem (s.sp+coordinateOffset y)))
     (validR : BlsFp6Mul.reduced (readCoordinate t.mem (t.sp+coordinateOffset y))) :
-    ∃ events, events.length ≤ 44 ∧
+    ∃ events, events.length ≤ 48 ∧
       LinkedExecution (imageAt base) s events (coordinateConjugated y s) ∧
       LinkedExecution (imageAt base) t events (coordinateConjugated y t) ∧
       Conjugated c y s (coordinateConjugated y s) ∧ Conjugated d y t (coordinateConjugated y t) := by
@@ -184,12 +186,12 @@ theorem conjugation_paired {base : Address} {c d : Invocation base} {s t : State
       (coordinateNegEntry y s) (coordinateNegEntry y t) := by
     refine ⟨l.pc.trans r.pc.symm,childStack,?_⟩
     intro i listed
-    simp [Crypto.BlsFpNeg.ARM64.publicArgs] at listed
+    simp [Neg.publicArgs, Crypto.BlsFpNeg.ARM64.StandardTrace.publicArgsFor] at listed
     rcases listed with rfl | rfl | rfl
     · change (negEntered y (realCopied y s)).readReg64 .x0 = (negEntered y (realCopied y t)).readReg64 .x0
-      rw [pointersL.output,pointersR.output,copyL.sp,copyR.sp,stack]
-    · change (negEntered y (realCopied y s)).readReg64 .x1 = (negEntered y (realCopied y t)).readReg64 .x1
       rw [pointersL.input,pointersR.input,copyL.sp,copyR.sp,stack]
+    · change (negEntered y (realCopied y s)).readReg64 .x1 = (negEntered y (realCopied y t)).readReg64 .x1
+      rw [pointersL.output,pointersR.output,copyL.sp,copyR.sp,stack]
     · change (negEntered y (realCopied y s)).readReg64 .lr = (negEntered y (realCopied y t)).readReg64 .lr
       rw [neg_sequence_lr (neg_sequence_pc left.pc copyL),neg_sequence_lr (neg_sequence_pc right.pc copyR)]
   obtain ⟨events,length,runL,runR⟩ := neg_paired l r sharedRegisters

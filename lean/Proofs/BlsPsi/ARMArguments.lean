@@ -36,10 +36,10 @@ def negReady (y : Bool) (s : State) := runDecoded (negArgs y) s
 
 theorem neg_arguments (s : State) (y : Bool) :
     PureArguments s (negReady y s) 8#64 ∧
-      (negReady y s).readReg64 .x0 = s.sp+240#64 ∧
-        (negReady y s).readReg64 .x1 = s.sp+(if y then 144#64 else 48#64) := by
+      (negReady y s).readReg64 .x1 = s.sp+240#64 ∧
+        (negReady y s).readReg64 .x0 = s.sp+(if y then 144#64 else 48#64) := by
   have step : negReady y s =
-      execute (addImm .x1 .sp (if y then 144 else 48)) (execute (addImm .x0 .sp 240) s) := rfl
+      execute (addImm .x1 .sp 240) (execute (addImm .x0 .sp (if y then 144 else 48)) s) := rfl
   rw [step,add_arg,add_arg]
   constructor
   · constructor <;> simp (config := {decide := true}) [State.advancePC,State.readReg64,State.writeReg64,RegFile.read,
@@ -51,11 +51,11 @@ def mulReady (y : Bool) (s : State) := runDecoded (mulArgs y) s
 
 theorem mul_arguments (s : State) (y : Bool) :
     PureArguments s (mulReady y s) 12#64 ∧
-      (mulReady y s).readReg64 .x0 = s.sp+(if y then 96#64 else 0#64) ∧
-      (mulReady y s).readReg64 .x1 = s.readReg64 .x21+(if y then 96#64 else 0#64) ∧
-      (mulReady y s).readReg64 .x2 = s.sp+192#64 := by
-  have step : mulReady y s = execute (addImm .x2 .sp 192)
-      (execute (addImm .x1 .x21 (if y then 96 else 0)) (execute (addImm .x0 .sp (if y then 96 else 0)) s)) := rfl
+      (mulReady y s).readReg64 .x2 = s.sp+(if y then 96#64 else 0#64) ∧
+      (mulReady y s).readReg64 .x0 = s.readReg64 .x21+(if y then 96#64 else 0#64) ∧
+      (mulReady y s).readReg64 .x1 = s.sp+192#64 := by
+  have step : mulReady y s = execute (addImm .x2 .sp (if y then 96 else 0))
+      (execute (addImm .x1 .sp 192) (execute (addImm .x0 .x21 (if y then 96 else 0)) s)) := rfl
   rw [step,add_arg,add_arg,add_arg]
   constructor
   · constructor <;> simp (config := {decide := true}) [State.advancePC,State.readReg64,State.writeReg64,RegFile.read,

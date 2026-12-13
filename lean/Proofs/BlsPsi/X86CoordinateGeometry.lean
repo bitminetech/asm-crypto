@@ -8,7 +8,8 @@ open X86 Crypto.Baseline
 open Crypto.Keccak256 (byteLength)
 open Crypto.HMACSHA256 (regionSlice regionSlice_valid regionSlice_inside regionSlices_disjoint)
 open Crypto.ARM64.Imported (caller_region_contains_offset caller_outside_delta)
-open Crypto.BlsFpNeg.X86_64 (resultAddr inputAddr stackAddr)
+open Neg (resultAddr inputAddr)
+open Crypto.BlsFpNeg.X86_64 (stackAddr)
 
 def workCoordinate (s : Cpu) (y : Bool) : Region := regionSlice (scratch s) (if y then 96 else 0) 96
 def workReal (s : Cpu) (y : Bool) : Region := regionSlice (scratch s) (if y then 96 else 0) 48

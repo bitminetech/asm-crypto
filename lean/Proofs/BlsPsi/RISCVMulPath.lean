@@ -9,7 +9,7 @@ open Crypto.BlsFp6Mul.RISCV64 (view restore_replay)
 open Crypto.P256.ModAdd.RISCV64.Linked (Replay)
 
 namespace Mul
-export Crypto.BlsFp2Mul.RISCV64 (Path SamePublic NativeResult full_execution public_trace complete trace)
+export Crypto.BlsFp2MulStandard.RISCV64 (Path SamePublic NativeResult full_execution public_trace complete trace)
 end Mul
 
 inductive MultiplyPath {base : Addr} (c : Invocation base) : CPU → List (List Access) → CPU → Prop where
@@ -21,7 +21,7 @@ inductive MultiplyPath {base : Addr} (c : Invocation base) : CPU → List (List 
 private theorem child_code_address {base : Addr} {c : Invocation base} {origin : CPU}
     (pc : origin.pc = Child.mulX.base base) (i : Mul.Image) :
     i.addr origin = (Image.multiply i).address c.cpu base := by
-  cases i <;> simp only [Crypto.BlsFp2Mul.RISCV64.Image.addr,Image.address,withCode,pc]
+  cases i <;> simp only [Crypto.BlsFp2MulStandard.RISCV64.Image.addr,Image.address,withCode,pc]
 
 theorem restore_multiply {base : Addr} (c : Invocation base) {child small output : CPU}
     {events : List (List Access)} {borrow : BorrowScope}
@@ -43,7 +43,7 @@ theorem multiply_path {base : Addr} {c : Invocation base} {s : CPU} {y : Bool}
     (g : MulCoordinates c y s) (ctx : Context c s) (values : MultiplyValues c s) :
     let inner := multiply_inputs c g ctx values
     ∃ out, MultiplyPath c s (Mul.trace inner.cpu) out ∧
-      Mul.NativeResult inner (Mul.complete inner.cpu) ∧
+      Mul.NativeResult inner.toResources (Mul.complete inner.cpu) ∧
       Mul.complete inner.cpu = view (Mul.parameters s) out ∧ Context c out ∧
       ∀ p, ¬(Mul.parameters s).exclusive p → out.mem.cells p = s.mem.cells p := by
   let inner := multiply_inputs c g ctx values

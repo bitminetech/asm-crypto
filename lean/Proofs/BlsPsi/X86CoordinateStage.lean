@@ -63,7 +63,7 @@ structure CoordinateResult {base : Val} (c : Invocation base) (y : Bool) (s t : 
 structure CoordinateExecution {base : Val} (c : Invocation base) (y : Bool) (s t : Cpu)
     (negEvents mulEvents : List Event) : Prop where
   conjugateEntry : ConjugateEntry c y s
-  negate : Neg.Replay BlsFpNeg.x86Instructions (Child.negX.base base) c.authority (negChild base y s)
+  negate : Neg.Replay BlsFpNeg.StandardImage.x86Instructions (Child.negX.base base) c.authority (negChild base y s)
     Neg.program negEvents (negated (negChild base y s))
   multiplyPrelude : LinkedReplay (wrapper base) c.authority (negated (negChild base y s))
     (multiplyTrace y (negated (negChild base y s))) (multiplyCPU base y (negated (negChild base y s)))
@@ -112,33 +112,34 @@ theorem coordinate_serial {base : Val} {c : Invocation base} {s : Cpu} {y : Bool
       exact coefficient_canonical _ _ (factor.symm ▸ constant_reduced y)
     · rw [show Mul.rightRegion child = _ from g.right]
       exact coefficient_canonical _ _ (right.symm ▸ conjugate_reduced _ ready.reduced)
-    · have agree : readWords (byteView child.mem) (mulPool base c.cpu).base =
-          readWords (byteView c.cpu.mem) (mulPool base c.cpu).base :=
-        read_field_agree (mulPool base c.cpu).base (by
-        have v := c.mulPoolValid
-        change (mulPool base c.cpu).base.toNat+56 ≤ 2^64 at v
-        change (mulPool base c.cpu).base.toNat+48 ≤ 2^64
-        omega) (fun p h => by
+    · intro op
+      have agree : readWords (byteView child.mem) (mulPool base c.cpu op).base =
+          readWords (byteView c.cpu.mem) (mulPool base c.cpu op).base := by
+        apply read_field_agree
+        · have valid := c.mulPoolValid op
+          have room : 48 ≤ (mulPool base c.cpu op).bytes := by cases op <;> first | exact Nat.le_refl 48 | exact (by decide : 48 ≤ 56)
+          change (mulPool base c.cpu op).base.toNat + (mulPool base c.cpu op).bytes ≤ 2^64 at valid
+          change (mulPool base c.cpu op).base.toNat + 48 ≤ 2^64
+          omega
+        · intro p h
           apply congrArg (fun b => some (none,b))
           apply childStable
           intro clash
-          have inPool : (mulPool base c.cpu).Contains p := ⟨h.1,by
-            have upper := h.2
-            change p.toNat < (mulPool base c.cpu).base.toNat+48 at upper
-            change p.toNat < (mulPool base c.cpu).base.toNat+56
-            omega⟩
-          exact c.separated p (.inr clash) (.inr (.inl (.inr (.inr (.inl inPool))))))
-      exact agree.trans ((Crypto.BlsFp2Inverse.X86_64.limbs_view _ _).symm.trans c.mulModulus)
+          have room : 48 ≤ (mulPool base c.cpu op).bytes := by cases op <;> first | exact Nat.le_refl 48 | exact (by decide : 48 ≤ 56)
+          have inPool : (mulPool base c.cpu op).Contains p :=
+            ⟨h.1, Nat.lt_of_lt_of_le h.2 (Nat.add_le_add_left room _)⟩
+          exact c.separated p (.inr clash) (.inr (.inl (.inr (.inr (.inl ⟨op,inPool⟩)))))
+      exact agree.trans ((Crypto.BlsFp2Inverse.X86_64.limbs_view _ _).symm.trans (c.mulModulus op))
     · rw [byteView_read64,← c.mulInverse,byteView_read64]
       apply read64_eq_of_cells _
       intro i
       apply congrArg (fun b => some (none,b))
       apply childStable
       intro clash
-      have constant : (mulPool base c.cpu).Contains ((mulPool base c.cpu).base+48#64+BitVec.ofNat 64 i.val) := by
+      have constant : (mulPool base c.cpu .multiply).Contains ((mulPool base c.cpu .multiply).base+48#64+BitVec.ofNat 64 i.val) := by
         rw [BitVec.add_assoc,← show BitVec.ofNat 64 48 = 48#64 from rfl,← BitVec.ofNat_add]
-        exact caller_region_contains_offset _ c.mulPoolValid _ (by change 48 + i.val < 56; have := i.isLt; omega)
-      exact c.separated _ (.inr clash) (.inr (.inl (.inr (.inr (.inl constant)))))
+        exact caller_region_contains_offset _ (c.mulPoolValid .multiply) _ (by change 48 + i.val < 56; have := i.isLt; omega)
+      exact c.separated _ (.inr clash) (.inr (.inl (.inr (.inr (.inl ⟨.multiply,constant⟩)))))
   let inner := multiply_inputs c g knownValues
   obtain ⟨mulEvents,mulPath,mulResult,observed⟩ := Mul.full_execution inner
   obtain ⟨underParent,m⟩ := multiply_result g knownValues mulPath mulResult

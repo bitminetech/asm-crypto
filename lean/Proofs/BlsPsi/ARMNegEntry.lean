@@ -53,8 +53,8 @@ theorem neg_entered_pc {base : Address} {y : Bool} {s : State}
   exact (dispatch_pc atCall).trans (by cases y <;> rfl)
 
 structure NegPointers (y : Bool) (s t : State) : Prop where
-  input : t.readReg64 .x1 = s.sp+coordinateOffset y+48#64
-  output : t.readReg64 .x0 = s.sp+240#64
+  input : t.readReg64 .x0 = s.sp+coordinateOffset y+48#64
+  output : t.readReg64 .x1 = s.sp+240#64
   stack : t.sp = s.sp
   mem : t.mem = s.mem
   live : t.status = s.status
@@ -62,10 +62,10 @@ structure NegPointers (y : Bool) (s t : State) : Prop where
 theorem neg_pointers (s : State) (y : Bool) : NegPointers y s (negEntered y s) := by
   have setup := neg_arguments s y
   refine ⟨?_,?_,?_,?_,?_⟩
-  · change (entered (negSite y) (negReady y s)).readReg64 .x1 = _
+  · change (entered (negSite y) (negReady y s)).readReg64 .x0 = _
     rw [entered_register _ _ _ (by decide),setup.2.2,BitVec.add_assoc]
     cases y <;> rfl
-  · exact (entered_register _ _ .x0 (by decide)).trans setup.2.1
+  · exact (entered_register _ _ .x1 (by decide)).trans setup.2.1
   · exact (entered_sp _ _).trans setup.1.sp
   · exact (entered_mem _ _).trans setup.1.mem
   · exact (entered_active _ _).trans setup.1.active
@@ -75,7 +75,7 @@ theorem neg_ready {base : Address} (c : Invocation base) {s : State} {y : Bool} 
     (pc : s.pc = base+BitVec.ofNat 64 (realSite y+32))
     (live : s.status = .Running) (stack : s.sp = c.cpu.sp-384#64)
     (canonical : (readWords s.mem (s.sp+coordinateOffset y+48#64)).value < modulus)
-    (constant : readWords s.mem (Crypto.BlsFpNeg.ARM64.modulusRegion (negateAt base)).base = Crypto.BlsFpNeg.modulusWords) :
+    (constant : readWords s.mem (Crypto.BlsFpNeg.ARM64.Standard.Actual.modulusRegion (negateAt base)).base = Crypto.BlsFpNeg.modulusWords) :
     NegEntry base (negEntered y s) := by
   let t := negEntered y s
   have pointers : NegPointers y s t := neg_pointers s y
@@ -83,10 +83,10 @@ theorem neg_ready {base : Address} (c : Invocation base) {s : State} {y : Bool} 
   have call := neg_entered pc live loaded
   have whole := path.append call
   have pcChild : t.pc = negateAt base := neg_entered_pc pc
-  have dst : fieldRegion (t.readReg64 .x0) = temporaryImaginary c.cpu := by
+  have dst : fieldRegion (t.readReg64 .x1) = temporaryImaginary c.cpu := by
     rw [pointers.output,stack,imaginary_shape]
     rfl
-  have src : fieldRegion (t.readReg64 .x1) = coefficientArea c.cpu y true := by
+  have src : fieldRegion (t.readReg64 .x0) = coefficientArea c.cpu y true := by
     rw [pointers.input,stack,imaginary_operand_shape]
   refine ⟨pcChild,pointers.live.trans live,whole.keeps_code (c.loaded .negate),?_,?_⟩
   · rw [pointers.mem,pointers.input]

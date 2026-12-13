@@ -26,9 +26,9 @@ structure MulPlaced {base : Val} (c : Invocation base) (y : Bool) (s : Cpu) : Pr
   pc : s.rip = Child.mulX.base base
   live : s.ms = none
   loaded : ∀ i : Image, loaded i.bytes (i.address c.cpu base) s
-  left : (⟨s.regs.get .rsi,96⟩ : Region) = multiplierSlice base y
-  right : (⟨s.regs.get .rdx,96⟩ : Region) = temporary c.cpu
-  target : (⟨s.regs.get .rdi,96⟩ : Region) = workCoordinate c.cpu y
+  left : (⟨s.regs.get .rdi,96⟩ : Region) = multiplierSlice base y
+  right : (⟨s.regs.get .rsi,96⟩ : Region) = temporary c.cpu
+  target : (⟨s.regs.get .rdx,96⟩ : Region) = workCoordinate c.cpu y
   link : (⟨s.regs.get .rsp,8⟩ : Region) = callSlot c.cpu
   stack : (⟨s.regs.get .rsp-312#64,312⟩ : Region) = multiplyStack c.cpu
   returnAddress : s.mem.readSize .q (s.regs.get .rsp) = (mulSite y).resume base
@@ -64,18 +64,18 @@ theorem multiply_dispatch {base : Val} {c : Invocation base} {s : Cpu} (y : Bool
   refine ⟨whole,⟨?_,(congrArg Cpu.ms shape).trans live,
     fun i => whole.keeps_code (c.rights i) (listed i),?_,?_,?_,?_,?_,?_⟩⟩
   · cases y <;> rfl
-  · change (⟨(prepared.regs.set .rsp (prepared.regs.get .rsp-8#64)).get .rsi,96⟩ : Region) = _
-    rw [Regs.get_set_ne _ _ _ _ (by decide : GPR.rsp ≠ .rsi),show prepared = _ from shape,
-      Regs.get_set_ne _ _ _ _ (by decide : GPR.rdx ≠ .rsi),Regs.get_set_same,multiplier,multiplierSlice]
-    cases y <;> rfl
-  · change (⟨(prepared.regs.set .rsp (prepared.regs.get .rsp-8#64)).get .rdx,96⟩ : Region) = _
-    rw [Regs.get_set_ne _ _ _ _ (by decide : GPR.rsp ≠ .rdx),show prepared = _ from shape,
-      Regs.get_set_same,sp,temporary,scratch_shape]
-    rfl
   · change (⟨(prepared.regs.set .rsp (prepared.regs.get .rsp-8#64)).get .rdi,96⟩ : Region) = _
     rw [Regs.get_set_ne _ _ _ _ (by decide : GPR.rsp ≠ .rdi),show prepared = _ from shape,
       Regs.get_set_ne _ _ _ _ (by decide : GPR.rdx ≠ .rdi),
-      Regs.get_set_ne _ _ _ _ (by decide : GPR.rsi ≠ .rdi),Regs.get_set_same,sp,workCoordinate,scratch_shape]
+      Regs.get_set_ne _ _ _ _ (by decide : GPR.rsi ≠ .rdi),Regs.get_set_same,multiplier,multiplierSlice]
+    cases y <;> rfl
+  · change (⟨(prepared.regs.set .rsp (prepared.regs.get .rsp-8#64)).get .rsi,96⟩ : Region) = _
+    rw [Regs.get_set_ne _ _ _ _ (by decide : GPR.rsp ≠ .rsi),show prepared = _ from shape,
+      Regs.get_set_ne _ _ _ _ (by decide : GPR.rdx ≠ .rsi),Regs.get_set_same,sp,temporary,scratch_shape]
+    rfl
+  · change (⟨(prepared.regs.set .rsp (prepared.regs.get .rsp-8#64)).get .rdx,96⟩ : Region) = _
+    rw [Regs.get_set_ne _ _ _ _ (by decide : GPR.rsp ≠ .rdx),show prepared = _ from shape,
+      Regs.get_set_same,sp,workCoordinate,scratch_shape]
     cases y <;> rfl
   · change (⟨(prepared.regs.set .rsp (prepared.regs.get .rsp-8#64)).get .rsp,8⟩ : Region) = _
     rw [Regs.get_set_same,slot]

@@ -1,5 +1,4 @@
 import Proofs.BlsPsi.X86MulAdmission
-import Proofs.BlsFp2Mul.X86OuterFrame
 
 namespace Crypto.BlsPsi.X86_64
 
@@ -7,7 +6,6 @@ open X86 Crypto.Baseline
 open Crypto.X86_64 (byteView Event savedReg platformState)
 open Crypto.X86_64.FieldReplay (loaded)
 open Crypto.BlsPsi2 (readCoordinate)
-open Crypto.BlsFp6Mul.X86_64 (multiply_weaken restriction_subset)
 open Crypto.ARM64.Imported (read8_of_cell caller_region_contains_offset)
 
 structure MultiplyReturned {base : Val} (c : Invocation base) (y : Bool) (s t : Cpu) : Prop where
@@ -27,10 +25,10 @@ set_option maxRecDepth 16000 in
 theorem multiply_result {base : Val} {c : Invocation base} {s t : Cpu} {y : Bool} {events : List Event}
     (g : MulPlaced c y s) (values : MultiplyValues c s)
     (path : Mul.Path s (multiply_inputs c g values).authority s events t)
-    (result : Mul.NativeResult (multiply_inputs c g values) t) :
+    (result : Mul.NativeResult (multiply_inputs c g values).toResources t) :
     Mul.Path s c.authority s events t ∧ MultiplyReturned c y s t := by
   let inner := multiply_inputs c g values
-  have root := multiply_weaken (restriction_subset c.authority (Mul.parameters s)) path
+  have root := BlsFp2MulStandard.X86_64.widen_serial (BlsFp2MulStandard.X86_64.clipped_subset (multiply_resources c g values)) path
   have rsp : s.regs.get .rsp = (callSlot c.cpu).base := congrArg Region.base g.link
   have sp : t.regs.get .rsp = c.cpu.regs.get .rsp-344#64 := by
     have held : t.regs.get .rsp = s.regs.get .rsp+8#64 := result.stack
@@ -39,7 +37,7 @@ theorem multiply_result {base : Val} {c : Invocation base} {s t : Cpu} {y : Bool
       (notStack : ¬(multiplyStack c.cpu).Contains p) : t.mem.read p = s.mem.read p := by
     change (byteView t.mem).read8 p = (byteView s.mem).read8 p
     apply read8_of_cell p
-    apply path.outer_frame inner.scopeAuthority p
+    apply BlsFp2MulStandard.X86_64.outer_frame path inner.scopeAuthority p
     intro held
     rcases held with target | stack
     · exact notTarget (g.target ▸ target)
@@ -55,13 +53,13 @@ theorem multiply_result {base : Val} {c : Invocation base} {s t : Cpu} {y : Bool
     have outsideStack : ¬(multiplyStack c.cpu).Contains address := fun h =>
       c.separated address (.inr (w.stackIn address h)) (.inl inCode)
     exact (congrArg UInt8.ofBitVec (preserve address outsideTarget outsideStack)).trans (g.loaded i j fits)
-  have value := mul_value result
-  have dst : s.regs.get .rdi = (workCoordinate c.cpu y).base := congrArg Region.base g.target
-  have left : s.regs.get .rsi = (multiplierSlice base y).base := congrArg Region.base g.left
-  have right : s.regs.get .rdx = (temporary c.cpu).base := congrArg Region.base g.right
-  change readCoordinate (byteView t.mem) (s.regs.get .rdi) =
-    BlsFp6Mul.product (readCoordinate (byteView s.mem) (s.regs.get .rsi))
-      (readCoordinate (byteView s.mem) (s.regs.get .rdx)) at value
+  have value := mul_value (a := inner) result
+  have dst : s.regs.get .rdx = (workCoordinate c.cpu y).base := congrArg Region.base g.target
+  have left : s.regs.get .rdi = (multiplierSlice base y).base := congrArg Region.base g.left
+  have right : s.regs.get .rsi = (temporary c.cpu).base := congrArg Region.base g.right
+  change readCoordinate (byteView t.mem) (s.regs.get .rdx) =
+    BlsFp6Mul.product (readCoordinate (byteView s.mem) (s.regs.get .rdi))
+      (readCoordinate (byteView s.mem) (s.regs.get .rsi)) at value
   rw [dst,left,right] at value
   exact ⟨root,⟨result.returns.trans g.returnAddress,sp,result.live,listed,value,result.saved,result.platform,preserve⟩⟩
 

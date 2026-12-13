@@ -1,5 +1,6 @@
 import Proofs.BlsPsi.RISCVFinite
 import Proofs.BlsFp2Inverse.RISCVInverseSchedule
+import Proofs.BlsFpInverse.RISCVStandardSchedule
 
 set_option maxRecDepth 17000
 set_option maxHeartbeats 7000000
@@ -14,55 +15,41 @@ open Crypto.HMACSHA256.RISCV64 (allPerm_eq_of_perm)
 open Crypto.P256.ModAdd.RISCV64.Linked (Replay)
 open Crypto.ARM64.Imported (caller_region_contains_offset read8_of_cell)
 
-private theorem replay_perm {bytes : List (Array UInt8)} {base : Addr} {s t : CPU} {events}
-    (path : Replay bytes base s events t) (p : Addr) : t.mem.perm p = s.mem.perm p := by
-  induction path with
-  | nil => rfl
-  | step _ _ _ ih => exact ih.trans (Crypto.AES128CTR.RISCV64.Op.permissions _ _ p)
-
-private theorem invert_perm {base : Addr} {c : Crypto.BlsFpInverse.RISCV64.Invocation base} {t : CPU} {events}
-    (path : Crypto.BlsFpInverse.RISCV64.Native c events t) (p : Addr) :
-    t.mem.perm p = c.cpu.mem.perm p := by
-  cases path with
-  | call _ power _ tail =>
-    exact (Crypto.BlsFpPow.RISCV64.Replay.keeps_perm tail p).trans
-      ((power.perm p).trans (Crypto.BlsFpInverse.RISCV64.prelude_permissions c.cpu p))
-
-private theorem quadratic_perm {base : Addr} {c : Crypto.BlsFp2Inverse.RISCV64.Invocation base} {s t : CPU} {events}
-    (path : Crypto.BlsFp2Inverse.RISCV64.Native c s events t) (p : Addr) :
+private theorem inverse_perm {base : Addr} {c : Crypto.BlsFp2Inverse.RISCV64.Invocation base}
+    {s t : CPU} {events} (path : Crypto.BlsFp2Inverse.RISCV64.Native c s events t) (p : Addr) :
     t.mem.perm p = s.mem.perm p := by
   induction path with
   | empty => rfl
-  | segment _ _ path => exact replay_perm path p
-  | inverse _ _ path => exact invert_perm path p
-  | append _ _ former latter => exact latter.trans former
+  | segment _ _ run => exact Crypto.BlsFp2Inverse.RISCV64.segment_permissions run p
+  | inverse _ _ run => exact Crypto.BlsFpInverse.RISCV64.Standard.native_permissions run p
+  | append _ _ first last => exact last.trans first
 
-private theorem affine_perm {base : Addr} {c : Crypto.BlsG2Affine.RISCV64.Invocation base} {s t : CPU} {events}
-    (path : Crypto.BlsG2Affine.RISCV64.Native c s events t) (p : Addr) :
+private theorem affine_perm {base : Addr} {c : Crypto.BlsG2Affine.RISCV64.Invocation base}
+    {s t : CPU} {events} (path : Crypto.BlsG2Affine.RISCV64.Native c s events t) (p : Addr) :
     t.mem.perm p = s.mem.perm p := by
   induction path with
   | nil => rfl
-  | segment _ _ path => exact replay_perm path p
-  | inverse _ _ _ _ path => exact quadratic_perm path p
-  | append _ _ former latter => exact latter.trans former
+  | segment _ _ run => exact Crypto.BlsFp2Inverse.RISCV64.segment_permissions run p
+  | inverse _ _ _ _ run => exact inverse_perm run p
+  | append _ _ first last => exact last.trans first
 
-private theorem quadratic_access {base : Addr} {c : Crypto.BlsFp2Inverse.RISCV64.Invocation base} {s t : CPU} {events}
-    (path : Crypto.BlsFp2Inverse.RISCV64.Native c s events t) (a : Access)
-    (allowed : a.permitted s.mem = true) : a.permitted t.mem = true := by
+private theorem inverse_access {base : Addr} {c : Crypto.BlsFp2Inverse.RISCV64.Invocation base}
+    {s t : CPU} {events} (path : Crypto.BlsFp2Inverse.RISCV64.Native c s events t)
+    (a : Access) (grant : a.permitted s.mem = true) : a.permitted t.mem = true := by
   induction path with
-  | empty => exact allowed
-  | segment _ _ path => exact Crypto.BlsFp2Inverse.RISCV64.permitted_after path a allowed
-  | inverse _ _ path => exact Crypto.BlsFpInverse.RISCV64.native_preserves_access path a allowed
-  | append _ _ first last => exact last (first allowed)
+  | empty => exact grant
+  | segment _ _ run => exact Crypto.BlsFp2Inverse.RISCV64.permitted_after run a grant
+  | inverse _ _ run => exact Crypto.BlsFpInverse.RISCV64.Standard.native_preserves_access run a grant
+  | append _ _ first last => exact last (first grant)
 
-private theorem affine_access {base : Addr} {c : Crypto.BlsG2Affine.RISCV64.Invocation base} {s t : CPU} {events}
-    (path : Crypto.BlsG2Affine.RISCV64.Native c s events t) (a : Access)
-    (allowed : a.permitted s.mem = true) : a.permitted t.mem = true := by
+private theorem affine_access {base : Addr} {c : Crypto.BlsG2Affine.RISCV64.Invocation base}
+    {s t : CPU} {events} (path : Crypto.BlsG2Affine.RISCV64.Native c s events t)
+    (a : Access) (grant : a.permitted s.mem = true) : a.permitted t.mem = true := by
   induction path with
-  | nil => exact allowed
-  | segment _ _ path => exact Crypto.BlsFp2Inverse.RISCV64.permitted_after path a allowed
-  | inverse _ _ _ _ path => exact quadratic_access path a allowed
-  | append _ _ first last => exact last (first allowed)
+  | nil => exact grant
+  | segment _ _ run => exact Crypto.BlsFp2Inverse.RISCV64.permitted_after run a grant
+  | inverse _ _ _ _ run => exact inverse_access run a grant
+  | append _ _ first last => exact last (first grant)
 
 theorem Context.restore {base : Addr} {c : Invocation base} {s t : CPU} (ctx : Context c s)
     (perm : ∀ p, t.mem.perm p = s.mem.perm p)

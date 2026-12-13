@@ -1,3 +1,4 @@
+import Proofs.BlsPsi2.X86Memory
 import Proofs.BlsPsi.X86Local
 import Proofs.BlsPsi.X86Capture
 
@@ -8,8 +9,8 @@ namespace Crypto.BlsPsi.X86_64
 open X86 Crypto.Baseline
 open Crypto.BlsPsi2.X86_64 (advanceReg)
 open Crypto.ChaCha20.X86_64 (execute)
-open Crypto.BlsFp2Sqrt.X86_64 (load store read_step write_step)
-open Crypto.BlsFp2Neg.X86_64 (lea_reg)
+open Crypto.BlsPsi2.X86Memory (load store read_step write_step)
+open Crypto.BlsPsi2.X86Memory (lea_reg)
 open Crypto.BlsG1Add.X86_64 (logicState)
 
 def normalizeWord (n : Nat) : List Instr :=

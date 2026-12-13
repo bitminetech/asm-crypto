@@ -10,7 +10,7 @@ open Crypto.Baseline
 open Crypto.RISCV64 (Addr CPU Access reg_advance reg_put pc_put pc_advance)
 open Crypto.BlsPsi2 (finiteMask)
 open Crypto.AES128CTR.RISCV64 (Op runDecoded observations)
-open Crypto.BlsFp2Sqrt.RISCV64 (addImmediate step_addi)
+open Crypto.BlsPsi2.RISCVScalar (addImmediate step_addi)
 open Crypto.BlsPsi2.RISCV64 (moveReg move_effect loadImmediate immediate_effect)
 open Crypto.P256.ModAdd.RISCV64 (SizedWindows sized_phase_grants)
 open Crypto.P256.ModAdd.RISCV64.Linked (Replay checkFragment fragment_replay)

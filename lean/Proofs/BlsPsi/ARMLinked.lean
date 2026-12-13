@@ -1,6 +1,7 @@
 import Proofs.BlsPsi.ARMCode
 import Proofs.BlsG2Affine.ARMEqual
-import Proofs.BlsFp2Mul.ARMClaim
+import Proofs.BlsFp2MulStandard.ARMEqual
+import Proofs.BlsFpNeg.ARM64StandardEqual
 import Proofs.BlsFpNeg.ARM64Equal
 
 namespace Crypto.BlsPsi.ARM64
@@ -28,14 +29,14 @@ inductive Image where
 def imageAt (base : Address) : Image → Program
   | .wrapper => routineImage arm64Instructions base
   | .affine tag => Crypto.BlsG2Affine.ARM64.imageAt (affineAt base) tag
-  | .multiply => Crypto.BlsFp2Mul.ARM64.image (multiplyAt base)
-  | .negate => Crypto.BlsFpNeg.ARM64.image (negateAt base)
+  | .multiply => Crypto.BlsFp2MulStandard.ARM64.image (multiplyAt base)
+  | .negate => Crypto.BlsFpNeg.ARM64.Standard.Actual.image (negateAt base)
 
 def codeArea (base : Address) : Image → Region
   | .wrapper => ⟨base, 4 * arm64Instructions.length⟩
   | .affine tag => Crypto.BlsG2Affine.ARM64.codeArea (affineAt base) tag
-  | .multiply => Crypto.BlsFp2Mul.ARM64.codeRegion (multiplyAt base)
-  | .negate => Crypto.BlsFpNeg.ARM64.imageRegion (negateAt base)
+  | .multiply => Crypto.BlsFp2MulStandard.ARM64.codeRegion (multiplyAt base)
+  | .negate => Crypto.BlsFpNeg.ARM64.Standard.Actual.imageRegion (negateAt base)
 
 theorem embed_affine {base : Address} {s t : State} {events}
     (run : LinkedExecution (Crypto.BlsG2Affine.ARM64.imageAt (affineAt base)) s events t) :
@@ -47,14 +48,14 @@ theorem embed_affine {base : Address} {s t : State} {events}
       form live declared fetched ih
 
 theorem embed_multiply {base : Address} {s t : State} {events}
-    (run : Replay (Crypto.BlsFp2Mul.ARM64.image (multiplyAt base)) s
-      Crypto.BlsFp2Mul.ARM64.code events t) : LinkedExecution (imageAt base) s events t :=
-  replay_linked (routine := Image.multiply) run Crypto.BlsFp2Mul.ARM64.allowedCode
+    (run : Replay (Crypto.BlsFp2MulStandard.ARM64.image (multiplyAt base)) s
+      Crypto.BlsFp2MulStandard.ARM64.code events t) : LinkedExecution (imageAt base) s events t :=
+  replay_linked (routine := Image.multiply) run Crypto.BlsFp2MulStandard.ARM64.allowedCode
 
 theorem embed_negation {base : Address} {s t : State} {events}
-    (run : Replay (Crypto.BlsFpNeg.ARM64.image (negateAt base)) s
-      Crypto.BlsFpNeg.ARM64.program events t) : LinkedExecution (imageAt base) s events t := by
-  have allowed : Crypto.BlsFpNeg.ARM64.program.all Crypto.Poly1305.ARM64.localInstruction = true := by
+    (run : Replay (Crypto.BlsFpNeg.ARM64.Standard.Actual.image (negateAt base)) s
+      Crypto.BlsFpNeg.ARM64.Standard.Actual.fullCode events t) : LinkedExecution (imageAt base) s events t := by
+  have allowed : Crypto.BlsFpNeg.ARM64.Standard.Actual.fullCode.all Crypto.Poly1305.ARM64.localInstruction = true := by
     decide +kernel
   exact replay_linked (routine := Image.negate) run allowed
 

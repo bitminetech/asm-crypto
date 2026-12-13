@@ -23,15 +23,15 @@ theorem affine_prefix_bound (s : CPU) : (affineTrace s).length ≤ 128 := by
   simp only [affineTrace,headMaskTrace,headTrace,List.length_append,observations_length,scan_length,List.length_cons,List.length_nil]
   decide
 
-def coordinateBound : Nat := 64+Neg.code.length+Crypto.BlsFp2Mul.RISCV64.traceCount
+def coordinateBound : Nat := 64+Neg.code.length+Crypto.BlsFp2MulStandard.RISCV64.traceCount
 
 theorem coordinate_bound {base : Addr} {c : Invocation base} {s t : CPU} {y : Bool} {neg mul}
     (execution : CoordinateExecution c y s t neg mul) :
     (coordinateTrace y s neg mul).length ≤ coordinateBound := by
   obtain ⟨inner,_,seen⟩ := execution.multiplyCall
   have n : neg.length = Neg.code.length := by rw [execution.negateTrace,observations_length]
-  have m : mul.length = Crypto.BlsFp2Mul.RISCV64.traceCount := by
-    rw [seen,Crypto.BlsFp2Mul.RISCV64.trace_count]
+  have m : mul.length = Crypto.BlsFp2MulStandard.RISCV64.traceCount := by
+    rw [seen,Crypto.BlsFp2MulStandard.RISCV64.trace_count]
   simp only [coordinateTrace,realCopyTrace,List.length_append,observations_length,loop_length,n,m,coordinateBound]
   have wrapperSize : (copyArgs y).length+36+(negPacket y).length+(mulPacket y).length ≤ 64 := by
     cases y <;> decide

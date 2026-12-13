@@ -32,10 +32,10 @@ def copyReal (y : Bool) : List Instr :=
   [addImm .x11 .sp (if y then 96 else 0),addImm .x12 .sp 192] ++ copyPair ++ copyPair ++ copyPair
 
 def negArgs (y : Bool) : List Instr :=
-  [addImm .x0 .sp 240,addImm .x1 .sp (if y then 144 else 48)]
+  [addImm .x0 .sp (if y then 144 else 48),addImm .x1 .sp 240]
 
 def mulArgs (y : Bool) : List Instr :=
-  [addImm .x0 .sp (if y then 96 else 0),addImm .x1 .x21 (if y then 96 else 0),addImm .x2 .sp 192]
+  [addImm .x0 .x21 (if y then 96 else 0),addImm .x1 .sp 192,addImm .x2 .sp (if y then 96 else 0)]
 
 def multiplierSetup : List Instr :=
   [.adr false .x21 (BitVec.ofInt 64 (arm64MultipliersDelta-140))]

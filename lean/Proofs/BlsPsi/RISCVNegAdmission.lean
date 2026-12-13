@@ -19,8 +19,8 @@ private theorem source_room (y : Bool) : (1696 + if y then 96 else 0) + 48 ≤ 2
 
 structure NegCoordinates {base : Addr} (c : Invocation base) (y : Bool) (t : CPU) : Prop where
   pc : t.pc = Child.negX.base base
-  source : t.reg 11 = (negInput c.cpu y).base
-  target : t.reg 10 = (negOutput c.cpu).base
+  source : t.reg 10 = (negInput c.cpu y).base
+  target : t.reg 11 = (negOutput c.cpu).base
   link : t.reg 1 = base + BitVec.ofNat 64 ((negSite y).site + 4)
   stack : t.reg 2 = c.cpu.reg 2-400#64
 
@@ -42,7 +42,7 @@ theorem neg_coordinates {base : Addr} {c : Invocation base} {s : CPU} (y : Bool)
 
 theorem neg_admission {base : Addr} {c : Invocation base} {t : CPU} {y : Bool}
     (g : NegCoordinates c y t) (ctx : Context c t)
-    (canonical : (memoryWords t (t.reg 11)).value < BlsFpNeg.modulus) :
+    (canonical : (memoryWords t (t.reg 10)).value < BlsFpNeg.modulus) :
     NegEntry (Child.negX.base base) t := by
   have srcValid : (negInput c.cpu y).Valid := regionSlice_valid _ _ _ (frame_valid c) (source_room y)
   have dstValid : (negOutput c.cpu).Valid :=
@@ -59,11 +59,13 @@ theorem neg_admission {base : Addr} {c : Invocation base} {t : CPU} {y : Bool}
   have poolSame : ReadSame t.mem c.cpu.mem (negatePool base) :=
     fun p h => ctx.constant p (.inr (.inr (.inr (.inl h))))
   refine ⟨g.pc,ctx.mapped.loaded .negate,ctx.mapped.grants .negate,⟨?_,?_,?_⟩,?_,canonical,?_,?_,?_,?_⟩
-  · rw [show t.reg 11#5 = _ from g.source]
+  · rw [show t.reg 10#5 = _ from g.source]
     exact range_read srcValid (slice_aligned c _ (by cases y <;> decide) (by cases y <;> decide)) sourceRead
-  · rw [poolBase]
+  · change ∀ off, off % 8 = 0 → off + 8 ≤ 48 →
+      (Crypto.RISCV64.Access.read (Neg.tableAddr t.pc + BitVec.ofNat 64 off) .double).permitted t.mem = true
+    rw [poolBase]
     exact range_read c.negatePoolWindow.extent c.negatePoolWindow.aligned poolRead
-  · rw [show t.reg 10#5 = _ from g.target]
+  · rw [show t.reg 11#5 = _ from g.target]
     exact range_write dstValid (slice_aligned c 1888 (by decide) (by decide)) targetWrite
   · rw [poolBase]
     exact (poolSame.limbs c.negatePoolWindow.extent (by change 48 ≤ 48; decide)).trans c.negateModulus

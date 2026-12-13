@@ -14,11 +14,11 @@ open Crypto.HMACSHA256.ARM64 (read64_eq_of_cells)
 structure MulValues (base : Address) (y : Bool) (s : State) : Prop where
   leftCanonical : reduced (BlsPsi2.readCoordinate s.mem (mulConstant base y).base)
   rightCanonical : reduced (BlsPsi2.readCoordinate s.mem (s.sp+192#64))
-  modulus : pack (BlsFp2Mul.ARM64.readWords s.mem (BlsFp2Mul.ARM64.constants (multiplyAt base)).base 6)
+  modulus : pack (BlsFp2Mul.ARM64.readWords s.mem (BlsFp2MulStandard.ARM64.constants (multiplyAt base)).base 6)
     = BlsFpNeg.modulus
-  inverse : s.mem.read64 ((BlsFp2Mul.ARM64.constants (multiplyAt base)).base+48#64)
+  inverse : s.mem.read64 ((BlsFp2MulStandard.ARM64.constants (multiplyAt base)).base+48#64)
     = BitVec.ofNat 64 Crypto.BlsFpMul.negInverse
-  squares : pack (BlsFp2Mul.ARM64.readWords s.mem (BlsFp2Mul.ARM64.squared (multiplyAt base)).base 12)
+  squares : pack (BlsFp2Mul.ARM64.readWords s.mem (BlsFp2MulStandard.ARM64.squared (multiplyAt base)).base 12)
     = BlsFpNeg.modulus * BlsFpNeg.modulus
 
 theorem mul_return {base : Address} {s : State} {y : Bool}
@@ -39,13 +39,13 @@ def mul_invocation {base : Address} (c : Invocation base) {s : State} {y : Bool}
   have pointers : MulPointers y s t := mul_pointers y s
   have linked := path.append (mul_entered pc live (path.keeps_code (c.loaded .wrapper)))
   have dst : Mul.result t = resultCoordinate c.cpu y := by
-    change (⟨t.readReg64 .x0,96⟩ : Region) = _
+    change (⟨t.readReg64 .x2,96⟩ : Region) = _
     rw [pointers.result,stack,mul_result_shape]
   have left : Mul.left t = mulConstant base y := by
-    change (⟨t.readReg64 .x1,96⟩ : Region) = _
+    change (⟨t.readReg64 .x0,96⟩ : Region) = _
     rw [pointers.constant,constant,mul_constant_shape]
   have right : Mul.right t = mulTemporary c.cpu := by
-    change (⟨t.readReg64 .x2,96⟩ : Region) = _
+    change (⟨t.readReg64 .x1,96⟩ : Region) = _
     rw [pointers.temporary,stack,mul_temp_shape]
   have work : Mul.stackRegion t = mulFrame c.cpu := by
     change (⟨t.sp-384#64,384⟩ : Region) = _
@@ -56,9 +56,9 @@ def mul_invocation {base : Address} (c : Invocation base) {s : State} {y : Bool}
     .inr (scratch_inside c (mul_result_inside c y (dst ▸ h)))
   have constantInside (p : Address) (h : (Mul.left t).Contains p) : constantMember base p :=
     .inl (mul_const_inside c y (left ▸ h))
-  have pool (p : Address) (h : (BlsFp2Mul.ARM64.constants (multiplyAt base)).Contains p) : constantMember base p :=
+  have pool (p : Address) (h : (BlsFp2MulStandard.ARM64.constants (multiplyAt base)).Contains p) : constantMember base p :=
     .inr (.inr (.inr (.inl h)))
-  have squares (p : Address) (h : (BlsFp2Mul.ARM64.squared (multiplyAt base)).Contains p) : constantMember base p :=
+  have squares (p : Address) (h : (BlsFp2MulStandard.ARM64.squared (multiplyAt base)).Contains p) : constantMember base p :=
     .inr (.inr (.inr (.inr (.inl h))))
   have aligned : s.sp &&& 15#64 = 0#64 := by
     rw [stack]
@@ -86,8 +86,8 @@ def mul_invocation {base : Address} (c : Invocation base) {s : State} {y : Bool}
     leftValid := left.symm ▸ mul_const_valid c y,
     rightValid := right.symm ▸ mul_temp_valid c, resultValid := dst.symm ▸ mul_result_valid c y,
     stackValid := work.symm ▸ mul_frame_valid c,
-    leftAlias := .inr (fun p both => c.noConstantWrite p (outInside p both.1) (constantInside p both.2)),
-    rightAlias := .inr (dst.symm ▸ right.symm ▸ mul_result_temp_separate c y),
+    leftAlias := fun p both => c.noConstantWrite p (outInside p both.1) (constantInside p both.2),
+    rightAlias := dst.symm ▸ right.symm ▸ mul_result_temp_separate c y,
     stackCode := fun p both => c.noCodeWrite p (inside p both.1) ⟨.multiply,both.2⟩,
     stackConstant := fun p both => c.noConstantWrite p (inside p both.1) (pool p both.2),
     stackSquared := fun p both => c.noConstantWrite p (inside p both.1) (squares p both.2),
@@ -110,13 +110,13 @@ def mul_invocation {base : Address} (c : Invocation base) {s : State} {y : Bool}
   · change (t.sp-384#64) &&& 15#64 = 0#64
     rw [pointers.stack]
     exact BlsFpToBytes.ARM64.stack_aligned_sub _ _ aligned (by decide)
-  · change (t.readReg64 .x0).toNat % 8 = 0
+  · change (t.readReg64 .x2).toNat % 8 = 0
     rw [pointers.result]
     exact addrAlign _ _ stackNat off8
-  · change (t.readReg64 .x1).toNat % 8 = 0
+  · change (t.readReg64 .x0).toNat % 8 = 0
     rw [pointers.constant,constant]
     exact addrAlign _ _ c.multipliersAligned off8
-  · change (t.readReg64 .x2).toNat % 8 = 0
+  · change (t.readReg64 .x1).toNat % 8 = 0
     rw [pointers.temporary]
     exact addrAlign _ _ stackNat (by decide)
   · change ((mulEntered y s).readReg64 .lr).toNat % 4 = 0

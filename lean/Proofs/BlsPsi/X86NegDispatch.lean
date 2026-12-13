@@ -1,6 +1,9 @@
 import Proofs.BlsPsi.X86CoordinateArgs
 import Proofs.BlsPsi.X86RealCopyAdmission
 
+set_option maxRecDepth 16000
+set_option maxHeartbeats 5000000
+
 namespace Crypto.BlsPsi.X86_64
 
 open X86 Crypto.Baseline
@@ -8,7 +11,8 @@ open Crypto.X86_64 (Event DataByte read64_write64)
 open Crypto.X86_64.FieldReplay (loaded)
 open Crypto.X86_64.Linked (LinkedReplay)
 open Crypto.ChaCha20.X86_64 (execute)
-open Crypto.BlsFpNeg.X86_64 (resultAddr inputAddr stackAddr)
+open Neg (resultAddr inputAddr)
+open Crypto.BlsFpNeg.X86_64 (stackAddr)
 
 def negateCPU (base : Val) (y : Bool) (s : Cpu) :=
   (negSite y).enter base (execute (negateSetup y) s)
@@ -57,12 +61,12 @@ theorem negate_dispatch {base : Val} {c : Invocation base} {s : Cpu} (y : Bool)
     fun i => whole.keeps_code (c.rights i) (listed i),?_,?_,?_,?_⟩⟩
   · cases y <;> rfl
   · rw [workImag_shape]
-    change (⟨(prepared.regs.set .rsp (prepared.regs.get .rsp-8#64)).get .rsi,48⟩ : Region) = _
-    rw [Regs.get_set_ne _ _ _ _ (by decide : GPR.rsp ≠ .rsi),show prepared = _ from shape,Regs.get_set_same,sp]
-  · rw [imagTemporary_shape]
     change (⟨(prepared.regs.set .rsp (prepared.regs.get .rsp-8#64)).get .rdi,48⟩ : Region) = _
     rw [Regs.get_set_ne _ _ _ _ (by decide : GPR.rsp ≠ .rdi),show prepared = _ from shape,
       Regs.get_set_ne _ _ _ _ (by decide : GPR.rsi ≠ .rdi),Regs.get_set_same,sp]
+  · rw [imagTemporary_shape]
+    change (⟨(prepared.regs.set .rsp (prepared.regs.get .rsp-8#64)).get .rsi,48⟩ : Region) = _
+    rw [Regs.get_set_ne _ _ _ _ (by decide : GPR.rsp ≠ .rsi),show prepared = _ from shape,Regs.get_set_same,sp]
   · change (⟨(prepared.regs.set .rsp (prepared.regs.get .rsp-8#64)).get .rsp,8⟩ : Region) = _
     rw [Regs.get_set_same,slot]
     rfl

@@ -2,6 +2,8 @@ import Proofs.BlsPsi.X86ThroughAffine
 
 namespace Crypto.BlsPsi.X86_64
 
+local instance : Crypto.BlsG2Affine.X86_64.FeatureProfile := ⟨false⟩
+
 open X86 Crypto.Baseline
 open Crypto.X86_64.FieldReplay (loaded)
 open Crypto.ARM64.Imported (caller_region_contains_offset)

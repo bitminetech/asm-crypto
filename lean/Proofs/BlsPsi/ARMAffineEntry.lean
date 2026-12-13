@@ -102,6 +102,9 @@ theorem affine_entry_permissions {base : Address} (c : Invocation base) : Affine
     exponent := (congrArg Words.value constants.exp).trans c.affineExponent,
     one := (congrArg Words.value constants.one).trans c.affineOne,
     modulus := constants.modulus.trans c.affineModulus, inverse := constants.inverse.trans c.affineInverse,
+    affineMulPoolValue := constants.affMul, affineMulPoolInverse := constants.affMulInv,
+    affineInverseAddValue := constants.affAdd, affineInverseNegateValue := constants.affNeg,
+    affineSquarePoolValue := constants.affSquare,
     square := (congrArg Crypto.Kzg.FrMul.pack constants.squares).trans c.affineSquare }
   · unfold affineAt childBase
     rw [BitVec.toNat_add,Nat.mod_mod_of_dvd _ (by decide : 4 ∣ 2^64),Nat.add_mod,c.alignedPC]

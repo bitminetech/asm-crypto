@@ -9,7 +9,7 @@ open Crypto.AES128CTR.RISCV64 (Op runDecoded observations run_append observation
 open Crypto.P256.ModAdd.RISCV64.Linked (Replay Loaded fragment_replay checkFragment)
 open Crypto.BlsPsi2.RISCV64 (scanPacket scanner scanPrefix scanBranch scanMany ScanFacts scan_many scanEvents scanSchedule)
 open Crypto.Poly1305.RISCV64 (CodeGrants scalar)
-open Crypto.BlsFp2Sqrt.RISCV64 (addImmediate)
+open Crypto.BlsPsi2.RISCVScalar (addImmediate)
 
 private theorem scan_packet_grants (s : CPU)
     (ok : (Access.read (s.reg 29) .double).permitted s.mem = true) : DataGrants scanPacket s := by

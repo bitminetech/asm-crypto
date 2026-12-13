@@ -61,7 +61,7 @@ structure CoordinateExecution {base : Addr} (c : Invocation base) (y : Bool) (s 
     (negEvents mulEvents : List (List Access)) : Prop where
   letEntry : ConjugateEntry c y s
   negateTrace : negEvents = observations Neg.code (negChild y s)
-  negate : Replay BlsFpNeg.riscvInstructions (Child.negX.base base) (negChild y s) negEvents (negated (negChild y s))
+  negate : Replay BlsFpNeg.StandardImage.riscvInstructions (Child.negX.base base) (negChild y s) negEvents (negated (negChild y s))
   multiplyPrelude : Replay riscvInstructions base (negated (negChild y s))
     (observations (mulPacket y) (negated (negChild y s))) (runDecoded (mulPacket y) (negated (negChild y s)))
   multiplyGeometry : MulCoordinates c y (runDecoded (mulPacket y) (negated (negChild y s)))
@@ -82,7 +82,7 @@ theorem coordinate_serial {base : Addr} {c : Invocation base} {s : CPU} {y : Boo
   let mid := negated n
   let child := runDecoded (mulPacket y) mid
   have a : NegEntry (Child.negX.base base) n := e.admitted
-  have negPath : Replay BlsFpNeg.riscvInstructions (Child.negX.base base) n (observations Neg.code n) mid :=
+  have negPath : Replay BlsFpNeg.StandardImage.riscvInstructions (Child.negX.base base) n (observations Neg.code n) mid :=
     fragment_replay Neg.checked_image (by simpa using a.pc) a.mapping a.text (Neg.call_grants a.grants)
   have conj : Conjugated c y s mid := conjugation_result ready e negPath
   have multiplier : mid.reg 19 = (multipliersArea base).base := (conj.registers 19 (by decide)).trans pool
@@ -92,10 +92,10 @@ theorem coordinate_serial {base : Addr} {c : Invocation base} {s : CPU} {y : Boo
   have before := multiply_arguments mid y
   have same : child.mem = mid.mem := enter.mem.trans before.2.2.2.2.1
   have current := conj.ctx.advance pre
-  have coeff : readCoordinate child.mem (Mul.right child).base =
+  have coeff : readCoordinate child.mem (Mul.rightInput child).base =
       conjugate (readCoordinate s.mem (workCoordinate c.cpu y).base) := by
     rw [g.right,same]; exact conj.value
-  have factor : readCoordinate child.mem (Mul.left child).base = constantValue y := by
+  have factor : readCoordinate child.mem (Mul.leftInput child).base = constantValue y := by
     rw [g.left]; exact constant_value current y
   have values : MultiplyValues c child := ⟨canonical_coordinate _ _ (factor.symm ▸ constant_reduced y),
     canonical_coordinate _ _ (coeff.symm ▸ conjugate_reduced _ ready.reduced)⟩

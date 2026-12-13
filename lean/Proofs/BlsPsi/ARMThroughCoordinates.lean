@@ -56,7 +56,7 @@ private theorem coordinates_done {base : Address} {c : Invocation base} {s m t :
   exact ⟨second.pc,second.stack,second.live,second.input,second.output,second.mask,second.platform,
     by simpa only [Bool.not_true,coordinateOffset,Bool.false_eq_true,if_false,BitVec.add_zero] using x,y,second.outside,second.savedFrame⟩
 
-def coordinatesBound := affineBound+1+2*1227
+def coordinatesBound := affineBound+1+2*1232
 
 set_option maxRecDepth 17000 in
 set_option maxHeartbeats 8000000 in

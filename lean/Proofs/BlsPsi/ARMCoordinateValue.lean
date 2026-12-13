@@ -41,7 +41,7 @@ theorem real_copy_value {y : Bool} {s : State} (access : RealCopyAccess y s) :
   rw [(real_effect access).mem,copy_fields,read_field_written]
 
 theorem neg_value {base : Address} {s : State} (ready : NegEntry base s) :
-    (readWords (negated s).mem (s.readReg64 .x0)).value = coefficientNeg ((readWords s.mem (s.readReg64 .x1)).value) := by
+    (readWords (negated s).mem (s.readReg64 .x1)).value = coefficientNeg ((readWords s.mem (s.readReg64 .x0)).value) := by
   have native := (neg_effect ready).value
   unfold BlsFpNeg.Result at native
   rw [← neg_mask_eq_reference _ (by simpa only [BlsFpNeg.Valid,ofLE_words] using ready.inputValid),
@@ -53,8 +53,8 @@ theorem coefficient_value (m : Arm64.Memory) (a : Address) :
     readCoordinate m a = ((readWords m a).value,(readWords m (a+48#64)).value) := rfl
 
 theorem negate_preserves_real {base : Address} {s : State} (ready : NegEntry base s) {p : Address}
-    (written : (fieldRegion (s.readReg64 .x0)).Valid) (kept : (fieldRegion p).Valid)
-    (separate : (fieldRegion p).Disjoint (fieldRegion (s.readReg64 .x0))) :
+    (written : (fieldRegion (s.readReg64 .x1)).Valid) (kept : (fieldRegion p).Valid)
+    (separate : (fieldRegion p).Disjoint (fieldRegion (s.readReg64 .x1))) :
     readWords (negated s).mem p = readWords s.mem p := by
   rw [(neg_effect ready).memory]
   apply read_field_agree _ kept

@@ -1,18 +1,20 @@
 import Proofs.BlsPsi.RISCVRealCopyReplay
 import Proofs.BlsPsi2.RISCVSetup
 
+set_option maxRecDepth 18000
+
 namespace Crypto.BlsPsi.RISCV64
 
 open Crypto.RISCV64 (Addr CPU Reg reg_put reg_zero reg_advance reg_write pc_put pc_advance pc_write memory_advance memory_put memory_write)
 open Crypto.AES128CTR.RISCV64 (Op runDecoded)
 open Crypto.P256.ModAdd.RISCV64.Linked (checkFragment)
 open Crypto.Poly1305.RISCV64 (scalar)
-open Crypto.BlsFp2Sqrt.RISCV64 (addImmediate step_addi)
+open Crypto.BlsPsi2.RISCVScalar (addImmediate step_addi)
 open Crypto.BlsPsi2.RISCV64 (addressUpper upper_effect loadImmediate immediate_effect)
 open Crypto.HMACSHA256.ARM64 (writeWords)
 
 def oneArguments : List Op :=
-  [addressUpper 29 28672#64,addImmediate 29 29 (-1716#64) 4,addImmediate 29 29 56#64 4,
+  [addressUpper 29 28672#64,addImmediate 29 29 (-1684#64) 4,addImmediate 29 29 56#64 4,
     addImmediate 30 2 192#64 4,loadImmediate 7 6]
 
 def zeroArguments : List Op := [addImmediate 30 2 240#64 4,loadImmediate 7 6]
@@ -28,7 +30,7 @@ theorem zero_loop_checked : checkFragment riscvInstructions 214 zeroLoop = true 
 
 theorem one_arguments (s : CPU) :
     let t := runDecoded oneArguments s
-    t.reg 29 = s.pc+27012#64 ∧ t.reg 30 = s.reg 2+192#64 ∧ t.reg 7 = 6#64 ∧
+    t.reg 29 = s.pc+27044#64 ∧ t.reg 30 = s.reg 2+192#64 ∧ t.reg 7 = 6#64 ∧
       t.pc = s.pc+18#64 ∧ t.mem = s.mem ∧ t.reg 2 = s.reg 2 := by
   simp (config := {decide := true}) only [oneArguments,runDecoded,List.foldl_cons,List.foldl_nil,
     upper_effect,step_addi,immediate_effect,reg_put,reg_advance,pc_put,pc_advance,if_pos,if_neg,BitVec.add_assoc]

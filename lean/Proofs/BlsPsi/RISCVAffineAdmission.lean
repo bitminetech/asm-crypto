@@ -33,6 +33,9 @@ theorem scratch_window {base : Addr} (c : Invocation base) : Window (affineScrat
     omega
   · exact c.stackRAM.offset (k := 1648) (size := 192) (by decide) (by decide)
 
+private theorem standardWindow {r : Region} (w : Window r) : Crypto.BlsFpPow.RISCV64.Standard.Window r :=
+  ⟨w.extent,w.aligned,w.ram⟩
+
 private theorem pair_values (m : Arm64.Memory) (addr : Addr) :
     ((readLimbs m addr).value, (readLimbs m (addr+48#64)).value) =
       Crypto.BlsFp6MulV.representative (Crypto.BlsFp6Neg.readFp2 m addr).bytes := by
@@ -86,8 +89,13 @@ def affine_invocation {base : Addr} {c : Invocation base} {s : CPU} (e : AffineE
     rw [geometry.output,geometry.frame] at held
     exact .inr (held.elim (affine_scratch_inside c p) (affine_frame_inside c p))
   have consts (p : Addr) (contained : Crypto.BlsG2Affine.RISCV64.constants s p) : constantMember base c.cpu p := by
-    unfold Crypto.BlsG2Affine.RISCV64.constants at contained
-    rw [anchors] at contained
+    have stable : Crypto.BlsG2Affine.RISCV64.constants s p =
+        Crypto.BlsG2Affine.RISCV64.constants (withCode c.cpu (Child.affine.base base)) p := by
+      unfold Crypto.BlsG2Affine.RISCV64.constants Crypto.BlsG2Affine.RISCV64.inverseConstants
+      rw [anchors]
+      simp only [affine_multiply_agrees e, affine_square_agrees e]
+      rfl
+    rw [stable] at contained
     exact .inr (.inr (.inr (.inr contained)))
   have codeMem (i : Crypto.BlsG2Affine.RISCV64.Image) (p : Addr) (held : (i.region s).Contains p) : codeMember base c.cpu p := by
     refine ⟨.affine i,?_⟩
@@ -98,10 +106,17 @@ def affine_invocation {base : Addr} {c : Invocation base} {s : CPU} (e : AffineE
     cpu := s, pc := e.pc, mapped := affine_mapping e, placement := ?_,
     returnAligned := geometry.continuation, stackAligned := geometry.stackAligned,
     stackAvailable := geometry.stackAvailable, stackRAM := ?_,
-    input := geometry.input.symm ▸ c.point, output := geometry.output.symm ▸ scratch_window c,
-    exponent := by rw [anchors]; exact c.exponent,
-    pool := by rw [anchors]; exact c.affinePool,
-    one := by rw [anchors]; exact c.affineOne,
+    input := geometry.input.symm ▸ standardWindow c.point, output := geometry.output.symm ▸ standardWindow (scratch_window c),
+    exponent := by rw [anchors]; exact standardWindow c.exponent,
+    pool := by rw [anchors]; exact standardWindow c.affinePool,
+    one := by rw [anchors]; exact standardWindow c.affineOne,
+    inverseAdd := by rw [anchors]; exact standardWindow c.inverseAdd,
+    inverseNegate := by rw [anchors]; exact standardWindow c.inverseNegate,
+    inverseAddMatch := constants.inverseAddMatch, inverseNegateMatch := constants.inverseNegateMatch,
+    multiplyPoolWindow := fun op => by rw [affine_multiply_agrees e]; exact standardWindow (c.multiplyPoolWindow op),
+    squarePoolWindow := fun op => by rw [affine_square_agrees e]; exact standardWindow (c.squarePoolWindow op),
+    multiplyModulus := constants.multiplyModulus, multiplyInverse := constants.multiplyInverse,
+    squareModulus := constants.squareModulus, squareInverse := constants.squareInverse,
     inputOutput := inputOutput, inputStack := inputStack, outputStack := outputStack,
     separated := ?_, readInput := ?_, writeOutput := ?_, readStack := ?_, writeStack := ?_,
     readConstants := fun p hp => e.ctx.canRead p (c.readConstants p (consts p hp)),

@@ -35,10 +35,10 @@ theorem coordinate_product {base : Address} (c : Invocation base) (y : Bool) (s 
   let t := coordinateProduct y s
   have pointers := mul_pointers y s
   have dst : Mul.result e = resultCoordinate c.cpu y := by
-    change (⟨e.readReg64 .x0,96⟩ : Region) = _
+    change (⟨e.readReg64 .x2,96⟩ : Region) = _
     rw [pointers.result,stack,mul_result_shape]
   have left : Mul.left e = mulConstant base y := by
-    change (⟨e.readReg64 .x1,96⟩ : Region) = _
+    change (⟨e.readReg64 .x0,96⟩ : Region) = _
     rw [pointers.constant,constant,mul_constant_shape]
   have work : Mul.stackRegion e = mulFrame c.cpu := by
     change (⟨e.sp-384#64,384⟩ : Region) = _
@@ -65,8 +65,8 @@ theorem coordinate_product {base : Address} (c : Invocation base) (y : Bool) (s 
   refine ⟨endPC,effect.abi.stack.trans pointers.stack,effect.live,x19,x20,x21,x22,stage,?_,?_⟩
   · have answer := effect.value
     rw [left,pointers.mem,coordinate_constant c y keeps] at answer
-    change readCoordinate t.mem (e.readReg64 .x0) =
-      BlsFp6Mul.product (constantValue y) (readCoordinate s.mem (e.readReg64 .x2)) at answer
+    change readCoordinate t.mem (e.readReg64 .x2) =
+      BlsFp6Mul.product (constantValue y) (readCoordinate s.mem (e.readReg64 .x1)) at answer
     rw [pointers.result,pointers.temporary] at answer
     exact answer
   · intro p output frame
@@ -86,7 +86,7 @@ theorem multiplication_paired {base : Address} {c d : Invocation base} {s t : St
     (keepsR : ∀ p, constantMember base p → t.mem.cells p = d.cpu.mem.cells p)
     (reducedL : BlsFp6Mul.reduced (BlsPsi2.readCoordinate s.mem (s.sp+192#64)))
     (reducedR : BlsFp6Mul.reduced (BlsPsi2.readCoordinate t.mem (t.sp+192#64))) :
-    ∃ events, events.length = 1183 ∧
+    ∃ events, events.length = 1184 ∧
       LinkedExecution (imageAt base) s events (coordinateProduct y s) ∧
       LinkedExecution (imageAt base) t events (coordinateProduct y t) ∧
       ProductAt c y s (coordinateProduct y s) ∧ ProductAt d y t (coordinateProduct y t) := by
@@ -103,11 +103,11 @@ theorem multiplication_paired {base : Address} {c d : Invocation base} {s t : St
       simp [Crypto.BlsFp2Mul.ARM64.publicEntry] at member
       rcases member with rfl | rfl | rfl | rfl
       · change (mulEntered y s).readReg64 .x0 = (mulEntered y t).readReg64 .x0
-        rw [ptrL.result,ptrR.result,sp]
-      · change (mulEntered y s).readReg64 .x1 = (mulEntered y t).readReg64 .x1
         rw [ptrL.constant,ptrR.constant,constL,constR]
-      · change (mulEntered y s).readReg64 .x2 = (mulEntered y t).readReg64 .x2
+      · change (mulEntered y s).readReg64 .x1 = (mulEntered y t).readReg64 .x1
         rw [ptrL.temporary,ptrR.temporary,sp]
+      · change (mulEntered y s).readReg64 .x2 = (mulEntered y t).readReg64 .x2
+        rw [ptrL.result,ptrR.result,sp]
       · change (mulEntered y s).readReg64 .lr = (mulEntered y t).readReg64 .lr
         rw [mul_return pcL,mul_return pcR]
   obtain ⟨trace,len,a,b⟩ := mul_paired left right regs

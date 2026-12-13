@@ -4,7 +4,7 @@ namespace Crypto.BlsPsi.RISCV64
 
 open Crypto.RISCV64 (Addr CPU Reg Access reg_put reg_advance pc_advance pc_put memory_advance)
 open Crypto.AES128CTR.RISCV64 (Op DataGrants runDecoded run_append observations)
-open Crypto.BlsFp2Sqrt.RISCV64 (addImmediate step_addi)
+open Crypto.BlsPsi2.RISCVScalar (addImmediate step_addi)
 open Crypto.BlsPsi2.RISCV64 (moveReg move_effect)
 open Crypto.P256.ModAdd.RISCV64 (sized_phase_grants sizedPhaseChecked)
 open Crypto.P256.ModAdd.RISCV64.Linked (Replay Loaded checkFragment fragment_replay)
@@ -14,10 +14,10 @@ def affineArgs : List Op := [moveReg 10 18,moveReg 11 2]
 
 def Child.args : Child → List Op
   | .affine => affineArgs
-  | .negX => [addImmediate 10 2 240 2,addImmediate 11 2 48 2]
-  | .mulX => [moveReg 10 2,moveReg 11 19,addImmediate 12 2 192 2]
-  | .negY => [addImmediate 10 2 240 2,addImmediate 11 2 144 2]
-  | .mulY => [addImmediate 10 2 96 2,addImmediate 11 19 96 4,addImmediate 12 2 192 2]
+  | .negX => [addImmediate 10 2 48 2,addImmediate 11 2 240 2]
+  | .mulX => [moveReg 10 19,addImmediate 11 2 192 2,moveReg 12 2]
+  | .negY => [addImmediate 10 2 144 2,addImmediate 11 2 240 2]
+  | .mulY => [addImmediate 10 19 96 4,addImmediate 11 2 192 2,addImmediate 12 2 96 2]
 
 def Child.preparation : Child → Nat
   | .affine => 64

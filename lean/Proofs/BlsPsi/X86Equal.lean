@@ -1,16 +1,16 @@
-import Proofs.BlsPsi.X86Bound
+import Proofs.BlsPsi.X86Ambient
 import Proofs.HMACSHA256.BorrowedNative
 
 namespace Crypto.BlsPsi.X86_64
+
+local instance : Crypto.BlsG2Affine.X86_64.FeatureProfile := ⟨false⟩
 
 open X86 Crypto.Baseline
 open Crypto.X86_64 (Event byteView Environment ReportedAccess platformState savedReg)
 open Crypto.HMACSHA256 (BorrowedNative)
 open Crypto.BlsPsi2 (readState)
 
-def Invocation.Environment {base : Val} (c : Invocation base) := Crypto.X86_64.Environment (scope base c.cpu)
-
-structure Result {base : Val} (c : Invocation base) (out : Cpu) : Prop where
+structure Result {base : Val} (c : Caller base) (out : Cpu) : Prop where
   value : readState (byteView out.mem) (resultArea c.cpu).base = reference (originalPoint c.cpu)
   status : out.regs.get .rax = 0#64
   returns : out.rip = c.cpu.mem.readSize .q (incoming c.cpu).base
@@ -26,17 +26,17 @@ def trace (s : Cpu) (affine coords : List Event) (last : Cpu) : List Event :=
 
 set_option maxRecDepth 18000 in
 set_option maxHeartbeats 6000000 in
-theorem realize {base : Val} (c : Invocation base) (env : c.Environment) {a u : Cpu}
+theorem realize {base : Val} (c : Caller base) (env : c.Environment) {a u : Cpu}
     {affineEvents coordinateEvents : List Event}
-    (affine : Crypto.BlsG2Affine.X86_64.Path (affineCPU base c.cpu) (affineCall c).authority
+    (affine : Crypto.BlsG2Affine.X86_64.Path (affineCPU base c.cpu) (affineCall (clip c)).authority
       (affineCPU base c.cpu) affineEvents a)
-    (coords : CoordinateRun c a u coordinateEvents) :
-    ∃ actual, Scheduled c env 0 c.cpu (trace c.cpu affineEvents coordinateEvents u) actual ∧
+    (coords : CoordinateRun (clip c) a u coordinateEvents) :
+    ∃ actual, AmbientScheduled c env (trace c.cpu affineEvents coordinateEvents u) actual ∧
       Result c actual ∧ ∀ e ∈ trace c.cpu affineEvents coordinateEvents u,
         CallAccess (scope base c.cpu) (ReportedAccess e.1 e.2.1 e.2.2) := by
   obtain ⟨tail,serial⟩ := complete_tail coords.result
-  have path : Native c c.cpu (trace c.cpu affineEvents coordinateEvents u) (finished u) := by
-    simpa only [trace,List.append_assoc] using Native.append (.wrapper (through_affine_setup c))
+  have path : Native (clip c) c.cpu (trace c.cpu affineEvents coordinateEvents u) (finished u) := by
+    simpa only [trace,List.append_assoc] using Native.append (.wrapper (through_affine_setup (clip c)))
       (.append (.affine affine) (.append coords.path tail))
   obtain ⟨memory,run,held⟩ := path.schedule env 0 c.cpu.mem (KeepsBorrowed.refl _ _)
   have init : ({c.cpu with mem := c.cpu.mem} : Cpu) = c.cpu := by cases c.cpu; rfl
@@ -46,7 +46,12 @@ theorem realize {base : Val} (c : Invocation base) (env : c.Environment) {a u : 
     apply point_agree c.resultValid
     intro p fit
     exact congrArg (fun b => some (none,b)) (held p (.inr (.inl fit)))
-  refine ⟨_,run,⟨point.trans serial.point,serial.status,serial.ret,serial.stack,serial.regs,?_,?_,serial.live⟩,
+  have observed : AmbientScheduled c env (trace c.cpu affineEvents coordinateEvents u) {(finished u) with mem := memory} := by
+    -- The scheduled memory accompanies the register state of the serial return.
+    change AmbientScheduled c env (trace c.cpu affineEvents coordinateEvents u) _
+    exact ⟨schedule_original c run,⟨_, serial_original c path, serial.point,
+      fun p away => serial.memory p (fun h => away (.inr h)) (fun h => away (.inl h))⟩⟩
+  refine ⟨_,observed,⟨point.trans serial.point,serial.status,serial.ret,serial.stack,serial.regs,?_,?_,serial.live⟩,
     path.borrowed⟩
   · exact path.platform
   · intro p inside outside result
@@ -55,8 +60,8 @@ theorem realize {base : Val} (c : Invocation base) (env : c.Environment) {a u : 
 def specification : BorrowedNative where
   State := Cpu
   Event := Event
-  Call := Invocation
-  Environment := Invocation.Environment
+  Call := Caller
+  Environment := Caller.Environment
   Profile := fun _ => Unit
   scope := fun {base} c => scope base c.cpu
   accesses event := [ReportedAccess event.1 event.2.1 event.2.2]
@@ -64,8 +69,8 @@ def specification : BorrowedNative where
   permittedEnvironment env tick s := env.permitted tick s
   result := Result
   stepBound := fun _ => instructionBound
-  scheduled := fun c env events out => Scheduled c env 0 c.cpu events out
-  costed := fun c env _ events out cost => Scheduled c env 0 c.cpu events out ∧ cost = events.length
+  scheduled := fun c env events out => AmbientScheduled c env events out
+  costed := fun c env _ events out cost => AmbientScheduled c env events out ∧ cost = events.length
   samePublic := fun c d => SamePublic c.cpu d.cpu
 
 namespace bls_psi
@@ -77,7 +82,7 @@ set_option maxHeartbeats 9000000 in
 theorem equal : Stateless.Equal requirements := by
   refine specification.equal ?_ ?_ (fun _ => ()) ?_
   · intro base c env
-    obtain ⟨s,_,affineEvents,bound,affine,_,serial,_⟩ := affine_pair c c ⟨rfl,rfl,rfl,rfl,rfl⟩
+    obtain ⟨s,_,affineEvents,bound,affine,_,serial,_⟩ := affine_pair (clip c) (clip c) ⟨rfl,rfl,rfl,rfl,rfl⟩
     obtain ⟨u,coords,done⟩ := through_coordinates serial
     obtain ⟨out,scheduled,result,allowed⟩ := realize c env affine done
     have number : (trace c.cpu affineEvents coords u).length ≤ instructionBound := by
@@ -89,7 +94,7 @@ theorem equal : Stateless.Equal requirements := by
     exact ⟨out,trace c.cpu affineEvents coords u,scheduled,number,result,
       fun event seen access member => (List.mem_singleton.mp member).symm ▸ allowed event seen⟩
   · intro base c d envC envD same _
-    obtain ⟨a,b,affineEvents,_,pc,pd,rc,rd⟩ := affine_pair c d same
+    obtain ⟨a,b,affineEvents,_,pc,pd,rc,rd⟩ := affine_pair (clip c) (clip d) same
     obtain ⟨u,coordsC,runC⟩ := through_coordinates rc
     obtain ⟨v,coordsD,runD⟩ := through_coordinates rd
     obtain ⟨left,hc,_,_⟩ := realize c envC pc runC
