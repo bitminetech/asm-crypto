@@ -12,7 +12,7 @@ open Crypto.Poly1305.X86_64 (CodeAuthority)
 open Crypto.HMACSHA256.X86_64 (ScopedAuthority PermittedAccesses direct_call)
 open Crypto.Ed25519.PublicKey.X86_64 (fragmentPlacement_fromText observedDataGrants)
 open Crypto.Ed25519.Sign.X86_64 (Replay)
-open Crypto.X86_64 (ReportedAccess)
+open Crypto.X86_64 (ReportedAccess Event)
 open private call_effects from Proofs.Ed25519Sign.X86Dispatch
 open private mov based mov_effect lea_based from Proofs.Ed25519Sign.X86Stages
 
@@ -63,6 +63,20 @@ theorem decoder_enter (base : Val) (s : Cpu) (live : s.ms = none)
   simp only [Cpu.push, Cpu.setRip, Cpu.setReg, Cpu.writeMem, sp, mem, here, BitVec.add_assoc]
   rfl
 
+def decoderTrace (base sp : Val) : List Event :=
+  Crypto.Ed25519.Sign.X86_64.setupTrace (base + 17#64) decoderSetup ++
+    [(base + 36#64, decoderBranch, [⟨true, sp - 8#64, 8⟩])]
+
+private theorem decode_setup_trace (base : Val) (s : Cpu) (pc : s.rip = base + 17#64)
+    (live : s.ms = none) :
+    Crypto.SHA512Block.X86_64.blockObservation decoderSetup s =
+      Crypto.Ed25519.Sign.X86_64.setupTrace (base + 17#64) decoderSetup := by
+  simp (config := {decide := true}) [decoderSetup,
+    Crypto.SHA512Block.X86_64.blockObservation, Crypto.Ed25519.Sign.X86_64.setupTrace,
+    Crypto.BlsFpNeg.X86_64.localAccesses, Crypto.Poly1305.X86_64.localAccesses,
+    Crypto.HMACSHA256.X86_64.localAccesses, Crypto.X86_64.dataAccesses, Crypto.X86_64.operandAccess,
+    mov, based, mov_effect, lea_based, live, pc, step, Cpu.stopped, wellFormed2, Operand.isMem, Operand.locked, Cpu.readOperand, Cpu.writeOperand, Cpu.setRip, Cpu.setReg]
+
 set_option maxRecDepth 12000 in
 theorem decoder_call_replay {scope : BorrowScope} {base : Val} {s : Cpu} {authority : Authority}
     (pc : s.rip = base + 17#64) (live : s.ms = none) (text : loaded image base s)
@@ -70,7 +84,7 @@ theorem decoder_call_replay {scope : BorrowScope} {base : Val} {s : Cpu} {author
     (owned : ∀ j < byteLength image, scope.protected (base + BitVec.ofNat 64 j))
     (slot : ∀ j < 8, scope.exclusive (s.regs.get .rsp - 8#64 + BitVec.ofNat 64 j))
     (canon : canonical (decoderBase base) = true) :
-    ∃ events, Replay scope s events (decodeEntry s) ∧ events.length = 7 := by
+    Replay scope s (decoderTrace base (s.regs.get .rsp)) (decodeEntry s) := by
   have setup := decoder_setup s live
   have sameMem : (decodeReady s).mem = s.mem := by rw [setup]
   have ready : (decodeReady s).ms = none := by rw [setup]; exact live
@@ -87,7 +101,7 @@ theorem decoder_call_replay {scope : BorrowScope} {base : Val} {s : Cpu} {author
   have path := fragmentPlacement_fromText (decoder := decode) (code := decoderSetup) (off := 17)
     (by decide +kernel) (by simpa using pc) text code grants (runShape.symm ▸ ready)
   obtain ⟨events, replay⟩ := path.replay
-  have count := replay.event_count
+  have observation := Crypto.Ed25519.Sign.X86_64.seed_events replay
   rw [runShape] at replay
   have stillText : loaded image base (decodeReady s) := by
     unfold loaded
@@ -117,6 +131,9 @@ theorem decoder_call_replay {scope : BorrowScope} {base : Val} {s : Cpu} {author
       [((decodeReady s).rip, decoderBranch, seedCallAccess (decodeReady s))] (decodeEntry s) :=
     .step ⟨decode, image, base, owned, fetched⟩ ready (call_effects _ _ ready (dest.symm ▸ canon))
       access (.nil _)
-  exact ⟨_, (Replay.ofSeed replay rights owned).append call, by simp [count, decoderSetup]⟩
+  have shape := observation.trans (decode_setup_trace base s pc live)
+  rw [shape] at replay
+  rw [site, seedCallAccess, sp] at call
+  exact (Replay.ofSeed replay rights owned).append call
 
 end Crypto.Ed25519.Verify.X86_64
