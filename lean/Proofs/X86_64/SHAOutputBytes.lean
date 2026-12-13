@@ -57,7 +57,7 @@ private theorem sameBase (a : Val) (i j : Nat) (hi : i < 32) (hj : j < 32) (neq 
   rw [BitVec.toNat_ofNat, BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega), Nat.mod_eq_of_lt (by omega)] at nu
   exact neq nu
 
-private theorem vectorWriteByte (m : Mem) (a : Val) (v : BitVec 128) (i : Nat) (hi : i < 16) :
+theorem vectorWriteByte (m : Mem) (a : Val) (v : BitVec 128) (i : Nat) (hi : i < 16) :
     (writeVector m a v).read (a + BitVec.ofNat 64 i) = v.extractLsb' (8 * i) 8 := by
   unfold writeVector Mem.writeSize
   change (((m.writeN a (v.setWidth 64) 8).writeN (a + 8) ((v >>> 64).setWidth 64) 8).read
