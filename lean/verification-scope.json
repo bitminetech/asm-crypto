@@ -1041,6 +1041,178 @@
     "trusted_default_branch_bootstrap": ".github/workflows/arm64-equal-pin.yml",
     "checked_targets_evidence": "build/verification/checked-equal-hmac-sha256.json"
   },
+  "hkdf_extract_equal": {
+    "architecture_sections": [
+      6,
+      8,
+      10
+    ],
+    "architecture_standard_commit": "0db3e07f58a9ba89c5b6a46925b179de265ee7e8",
+    "callees": {
+      "crypto_hmac_finish": {
+        "expected_rv_statement": "tests/runner/lean/ExpectedHMACFinishRV.lean",
+        "expected_statement": "tests/runner/lean/ExpectedHMACFinish.lean",
+        "module": "Proofs.HMACSHA256.FinishAllEqual",
+        "profiles": {
+          "linux-arm64": "Crypto.HMACFinish.arm64_scalar_equal",
+          "linux-arm64-sha": "Crypto.HMACFinish.arm64_sha_equal",
+          "linux-riscv64": "Crypto.HMACFinish.riscv64_equal",
+          "linux-x86_64": "Crypto.HMACFinish.x86_64_scalar_equal",
+          "linux-x86_64-sha": "Crypto.HMACFinish.x86_64_sha_equal",
+          "macos-arm64": "Crypto.HMACFinish.arm64_scalar_equal",
+          "macos-arm64-sha": "Crypto.HMACFinish.arm64_sha_equal",
+          "macos-x86_64": "Crypto.HMACFinish.x86_64_scalar_equal",
+          "macos-x86_64-sha": "Crypto.HMACFinish.x86_64_sha_equal",
+          "windows-arm64": "Crypto.HMACFinish.arm64_scalar_equal",
+          "windows-arm64-sha": "Crypto.HMACFinish.arm64_sha_equal",
+          "windows-x86_64": "Crypto.HMACFinish.x86_64_scalar_equal",
+          "windows-x86_64-sha": "Crypto.HMACFinish.x86_64_sha_equal"
+        }
+      },
+      "crypto_hmac_key": {
+        "expected_statement": "tests/runner/lean/ExpectedHMACKey.lean",
+        "module": "Proofs.HMACSHA256.KeyAllEqual",
+        "profiles": {
+          "linux-arm64": "Crypto.HMACKey.arm64_scalar_equal",
+          "linux-arm64-sha": "Crypto.HMACKey.arm64_sha_equal",
+          "linux-riscv64": "Crypto.HMACKey.riscv64_equal",
+          "linux-x86_64": "Crypto.HMACKey.x86_64_scalar_equal",
+          "linux-x86_64-sha": "Crypto.HMACKey.x86_64_sha_equal",
+          "macos-arm64": "Crypto.HMACKey.arm64_scalar_equal",
+          "macos-arm64-sha": "Crypto.HMACKey.arm64_sha_equal",
+          "macos-x86_64": "Crypto.HMACKey.x86_64_scalar_equal",
+          "macos-x86_64-sha": "Crypto.HMACKey.x86_64_sha_equal",
+          "windows-arm64": "Crypto.HMACKey.arm64_scalar_equal",
+          "windows-arm64-sha": "Crypto.HMACKey.arm64_sha_equal",
+          "windows-x86_64": "Crypto.HMACKey.x86_64_scalar_equal",
+          "windows-x86_64-sha": "Crypto.HMACKey.x86_64_sha_equal"
+        }
+      },
+      "crypto_hmac_sha256": {
+        "expected_rv_statement": "tests/runner/lean/ExpectedHMACEntryRV.lean",
+        "expected_statement": "tests/runner/lean/ExpectedHMACEntry.lean",
+        "module": "Proofs.HMACSHA256.EntryAllEqual",
+        "profiles": {
+          "linux-arm64": "Crypto.HMACEntry.arm64_scalar_equal",
+          "linux-arm64-sha": "Crypto.HMACEntry.arm64_sha_equal",
+          "linux-riscv64": "Crypto.HMACEntry.riscv64_equal",
+          "linux-x86_64": "Crypto.HMACEntry.x86_64_scalar_equal",
+          "linux-x86_64-sha": "Crypto.HMACEntry.x86_64_sha_equal",
+          "macos-arm64": "Crypto.HMACEntry.arm64_scalar_equal",
+          "macos-arm64-sha": "Crypto.HMACEntry.arm64_sha_equal",
+          "macos-x86_64": "Crypto.HMACEntry.x86_64_scalar_equal",
+          "macos-x86_64-sha": "Crypto.HMACEntry.x86_64_sha_equal",
+          "windows-arm64": "Crypto.HMACEntry.arm64_scalar_equal",
+          "windows-arm64-sha": "Crypto.HMACEntry.arm64_sha_equal",
+          "windows-x86_64": "Crypto.HMACEntry.x86_64_scalar_equal",
+          "windows-x86_64-sha": "Crypto.HMACEntry.x86_64_sha_equal"
+        }
+      },
+      "crypto_sha256": {
+        "expected_statement": "tests/runner/lean/ExpectedSHA256.lean",
+        "module": "Proofs.SHA256.AllEqual",
+        "profiles": {
+          "linux-arm64": "Crypto.ARM64.sha256.equal",
+          "linux-arm64-sha": "Crypto.SHA256.arm64_sha_equal",
+          "linux-riscv64": "Crypto.SHA256.riscv64_equal",
+          "linux-x86_64": "Crypto.X86_64.sha256.equal",
+          "linux-x86_64-sha": "Crypto.SHA256.x86_64_sha_equal",
+          "macos-arm64": "Crypto.ARM64.sha256.equal",
+          "macos-arm64-sha": "Crypto.SHA256.arm64_sha_equal",
+          "macos-x86_64": "Crypto.X86_64.sha256.equal",
+          "macos-x86_64-sha": "Crypto.SHA256.x86_64_sha_equal",
+          "windows-arm64": "Crypto.ARM64.sha256.equal",
+          "windows-arm64-sha": "Crypto.SHA256.arm64_sha_equal",
+          "windows-x86_64": "Crypto.X86_64.sha256.equal",
+          "windows-x86_64-sha": "Crypto.SHA256.x86_64_sha_equal"
+        }
+      }
+    },
+    "claim": "equal",
+    "expected_rv_statement": "tests/runner/lean/ExpectedHKDFExtractRV.lean",
+    "expected_statement": "tests/runner/lean/ExpectedHKDFExtract.lean",
+    "function": "crypto_hkdf_extract",
+    "module": "Proofs.HKDFSHA256.ExtractAllEqual",
+    "profiles": {
+      "linux-arm64": {
+        "abi": "AAPCS64 core",
+        "stack_bytes": 816,
+        "theorem": "Crypto.HKDFExtract.arm64_scalar_equal"
+      },
+      "linux-arm64-sha": {
+        "abi": "AAPCS64 core",
+        "stack_bytes": 528,
+        "theorem": "Crypto.HKDFExtract.arm64_sha_equal"
+      },
+      "linux-riscv64": {
+        "abi": "RV64GC LP64D",
+        "stack_bytes": 912,
+        "theorem": "Crypto.HKDFExtract.riscv64_equal"
+      },
+      "linux-x86_64": {
+        "abi": "System V AMD64 core",
+        "stack_bytes": 848,
+        "theorem": "Crypto.HKDFExtract.x86_64_scalar_equal"
+      },
+      "linux-x86_64-sha": {
+        "abi": "System V AMD64 core",
+        "stack_bytes": 480,
+        "theorem": "Crypto.HKDFExtract.x86_64_sha_equal"
+      },
+      "macos-arm64": {
+        "abi": "AAPCS64 core",
+        "stack_bytes": 816,
+        "theorem": "Crypto.HKDFExtract.arm64_scalar_equal"
+      },
+      "macos-arm64-sha": {
+        "abi": "AAPCS64 core",
+        "stack_bytes": 528,
+        "theorem": "Crypto.HKDFExtract.arm64_sha_equal"
+      },
+      "macos-x86_64": {
+        "abi": "System V AMD64 core",
+        "stack_bytes": 848,
+        "theorem": "Crypto.HKDFExtract.x86_64_scalar_equal"
+      },
+      "macos-x86_64-sha": {
+        "abi": "System V AMD64 core",
+        "stack_bytes": 480,
+        "theorem": "Crypto.HKDFExtract.x86_64_sha_equal"
+      },
+      "windows-arm64": {
+        "abi": "AAPCS64 core",
+        "stack_bytes": 816,
+        "theorem": "Crypto.HKDFExtract.arm64_scalar_equal"
+      },
+      "windows-arm64-sha": {
+        "abi": "AAPCS64 core",
+        "stack_bytes": 528,
+        "theorem": "Crypto.HKDFExtract.arm64_sha_equal"
+      },
+      "windows-x86_64": {
+        "abi": "System V AMD64 core",
+        "stack_bytes": 848,
+        "theorem": "Crypto.HKDFExtract.x86_64_scalar_equal"
+      },
+      "windows-x86_64-sha": {
+        "abi": "System V AMD64 core",
+        "stack_bytes": 480,
+        "theorem": "Crypto.HKDFExtract.x86_64_sha_equal"
+      }
+    },
+    "reference": {
+      "entry": "EthLib.Cryptography.Hash.Hkdf.extract",
+      "ethlib_commit": "784bccaf1632af158cbe8fd7c056137cfd6c47b8",
+      "upstream_file": "EthLib/Cryptography/Hash/Hkdf.lean"
+    },
+    "sail_placement": {
+      "board": "lean/Models/RISCV64SailBoard.lean",
+      "contract": "lean/Proofs/HKDFSHA256/RISCV64ExtractSailPlacement.lean",
+      "environment": "RV64GC scalar board, machine mode, bare translation, PMP disabled",
+      "ram_end_exclusive": "0x100000000",
+      "ram_start": "0x80000000"
+    }
+  },
   "hmac_entry_equal": {
     "architecture_sections": [
       6,

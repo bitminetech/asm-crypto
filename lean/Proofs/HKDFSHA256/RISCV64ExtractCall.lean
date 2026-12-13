@@ -7,7 +7,7 @@ open Crypto.RISCV64 Crypto.Reference Crypto.Baseline
 open Crypto.HMACSHA256 (EncodedByteList regionSlice_inside stackRegion_valid)
 open Crypto.HMACSHA256.RISCV64 (EntryCall EntryTrace routineAddress RoutineGrant ProgramExecution
   entryKeyInput entryMessageInput entryWorkspace entryFrame entryScratch entryScratchWritten entryMac
-  frameSlot runOpsEvents aligned_link entry_scratch_written_slice entryStepBound)
+  frameSlot runOpsEvents aligned_link entry_scratch_written_slice entryStepBound PreservesPointers)
 open Crypto.ARM64.Imported (caller_outside_delta caller_region_contains_offset memoryBytes32
   write64_cells_outside canRead_write64)
 open Crypto.HMACSHA256.ARM64 (read64_eq_of_cells writeWords writeWords_word)
@@ -61,7 +61,7 @@ private theorem saved_word {base : Addr} (s : CPU) :
   simpa [extractCallee, writeWords] using writeWords_word s.mem (extractStack s)
     (fun _ => s.reg 1#5) 1 0 (by decide) (by decide)
 
-private theorem extractSaved_frame {base : Addr} {s : CPU} (valid : (extractFrame s).Valid) {p : Addr}
+theorem extractSaved_frame {base : Addr} {s : CPU} (valid : (extractFrame s).Valid) {p : Addr}
     (off : ¬ (extractFrame s).Contains p) : (extractCallee base s).mem.cells p = s.mem.cells p :=
   write64_cells_outside _ _ _ _ ((by decide : 8 ≤ 16).trans (caller_outside_delta _ valid p off))
 
@@ -86,7 +86,7 @@ structure ExtractResult (base : Addr) (s out : CPU) (salt ikm : ByteList) (capac
 
 set_option maxRecDepth 8192 in
 set_option maxHeartbeats 3500000 in
-theorem extract_serial {base : Addr} {s : CPU} {salt ikm : ByteList} {saltExtent ikmExtent capacity : Nat}
+theorem extract_serial_with_pointers {base : Addr} {s : CPU} {salt ikm : ByteList} {saltExtent ikmExtent capacity : Nat}
     (call : ExtractCall base s salt ikm saltExtent ikmExtent capacity) :
     ∃ out middle callEvents,
       let entering := extractCallee base s
@@ -94,7 +94,7 @@ theorem extract_serial {base : Addr} {s : CPU} {salt ikm : ByteList} {saltExtent
       ProgramExecution base s events out ∧ ExtractResult base s out salt ikm capacity (fun _ => True) ∧
       EntryTrace base entering salt ikm capacity callEvents ∧
       middle.reg 2#5 = extractStack s ∧ middle.pc = routineAddress base extract + 8#64 ∧
-      callEvents.length ≤ entryStepBound salt.bytes.size ikm.bytes.size capacity := by
+      callEvents.length ≤ entryStepBound salt.bytes.size ikm.bytes.size capacity ∧ PreservesPointers s out := by
   let entering := extractCallee base s
   have stackAvailable : 16 ≤ (s.reg 2#5).toNat := by have := call.stackAvailable; omega
   have valid : (extractFrame s).Valid := stackRegion_valid _ _ stackAvailable
@@ -102,8 +102,8 @@ theorem extract_serial {base : Addr} {s : CPU} {salt ikm : ByteList} {saltExtent
     have h := Crypto.HMACSHA256.stackRegion_aligned (s.reg 2#5) 16 call.stackAligned (by decide) stackAvailable
     change (extractStack s).toNat % 16 = 0 at h
     omega
-  obtain ⟨middle, callEvents, hmacRun, bound, result, trace⟩ :=
-    Crypto.HMACSHA256.RISCV64.entry_execution_from_caller call.callee
+  obtain ⟨middle, callEvents, hmacRun, bound, result, trace, pointers⟩ :=
+    Crypto.HMACSHA256.RISCV64.entry_execution_with_pointers call.callee
   obtain ⟨status, stack, link, regs, output⟩ := result
   have stackAt : middle.reg 2#5 = extractStack s := stack.trans (extractCallee_sp base s)
   have linkAt : middle.pc = routineAddress base extract + 8#64 := link.trans (extractCallee_link base s)
@@ -157,7 +157,7 @@ theorem extract_serial {base : Addr} {s : CPU} {salt ikm : ByteList} {saltExtent
     change ((middle.put 1#5 (middle.mem.read64 (middle.reg 2#5))).put 2#5
       (middle.reg 2#5 + 16#64)).reg 1#5 = _
     simpa (config := {decide := true}) only [reg_put, if_true, if_false] using retAt
-  refine ⟨out, middle, callEvents, through.append after, ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩, trace, stackAt, linkAt, bound⟩
+  refine ⟨out, middle, callEvents, through.append after, ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩, trace, stackAt, linkAt, bound, ?_⟩
   · exact (extractReturn_reg middle 10#5 (by decide) (by decide) (by decide)).trans status
   · change ((middle.put 1#5 (middle.mem.read64 (middle.reg 2#5))).put 2#5
       (middle.reg 2#5 + 16#64)).reg 2#5 = _
@@ -193,5 +193,23 @@ theorem extract_serial {base : Addr} {s : CPU} {salt ikm : ByteList} {saltExtent
       simpa only [entryScratchWritten, count, extractCallee_reg base s 12#5 (by decide) (by decide) (by decide)] using noScratch) (by
       simpa only [entryMac, extractCallee_reg base s 13#5 (by decide) (by decide) (by decide)] using noMac)
     exact keep.trans (extractSaved_frame valid noFrame)
+
+  · intro r reserved
+    have legal : r ≠ 0#5 ∧ r ≠ 1#5 ∧ r ≠ 2#5 := by
+      rcases reserved with h | h <;> subst r <;> decide
+    exact (extractReturn_reg middle r legal.1 legal.2.1 legal.2.2).trans
+      ((pointers r reserved).trans (extractCallee_reg base s r legal.1 legal.2.1 legal.2.2))
+
+theorem extract_serial {base : Addr} {s : CPU} {salt ikm : ByteList} {saltExtent ikmExtent capacity : Nat}
+    (call : ExtractCall base s salt ikm saltExtent ikmExtent capacity) :
+    ∃ out middle callEvents,
+      let entering := extractCallee base s
+      let events := runOpsEvents extractEntryCode s ++ callEvents ++ runOpsEvents extractReturnCode middle
+      ProgramExecution base s events out ∧ ExtractResult base s out salt ikm capacity (fun _ => True) ∧
+      EntryTrace base entering salt ikm capacity callEvents ∧
+      middle.reg 2#5 = extractStack s ∧ middle.pc = routineAddress base extract + 8#64 ∧
+      callEvents.length ≤ entryStepBound salt.bytes.size ikm.bytes.size capacity := by
+  obtain ⟨out, middle, trace, ran, result, shape, sp, pc, bound, _⟩ := extract_serial_with_pointers call
+  exact ⟨out, middle, trace, ran, result, shape, sp, pc, bound⟩
 
 end Crypto.HKDFSHA256.RISCV64

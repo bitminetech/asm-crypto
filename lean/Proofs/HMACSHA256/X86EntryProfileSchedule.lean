@@ -27,14 +27,14 @@ def entryAfter (base : Val) (s : Cpu) : List Event :=
   entryStatusEvents base ++ entryShortTail base s
 
 def EntryScheduled (fast : Bool) (os : System) (base : Val) (s : Cpu) (kn mn capacity : Nat)
-    (authority : Authority) (env : Environment (profileEntryScope fast os base s kn mn capacity))
-    (tick : Nat) (trace : List Event) (out : Cpu) : Prop :=
+    (authority : Authority) {scope : BorrowScope} (env : Environment scope)
+    (tick : Nat) (actual : Cpu) (trace : List Event) (out : Cpu) : Prop :=
   let proof := profileEntryAuthority fast os base s kn mn capacity authority
-  LinkedSchedule base proof env tick s trace out ∨
-  ∃ called actual postKey invoke actualFinish afterFinish front normalize middle finishEvents tail,
-    LinkedSchedule base proof env tick s front actual ∧
+  LinkedSchedule base proof env tick actual trace out ∨
+  ∃ called start postKey invoke actualFinish afterFinish front normalize middle finishEvents tail,
+    LinkedSchedule base proof env tick actual front start ∧
     EntryKeyScheduled fast os (routineAddress base key) called kn proof env
-      (tick + front.length) actual normalize postKey ∧
+      (tick + front.length) start normalize postKey ∧
     LinkedSchedule base proof env (tick + front.length + normalize.length) postKey middle actualFinish ∧
     EntryFinishScheduled fast os (routineAddress base finish) invoke (capacity - 8) proof env
       (tick + front.length + normalize.length + middle.length) actualFinish finishEvents afterFinish ∧
@@ -130,42 +130,42 @@ theorem EntryTrace.last_return {fast os base s k m kn capacity a trace}
   cases path <;> simp only [List.getLast?_append, entryAfter, entryShortTail, frameReturnEvents, restoreEvents, returnSlots,
     List.getLast?_cons_cons, List.getLast?_singleton, Option.some_or]
 
-theorem profile_entry_scheduled {fast os base s input message kn mn capacity authority}
+theorem profile_entry_scheduled_in_scope {fast os base s input message kn mn capacity authority}
     (caller : ProfileEntryCaller fast os base s input message kn mn capacity authority)
-    (env : Environment (profileEntryScope fast os base s kn mn capacity)) (tick : Nat) :
+    {scope : BorrowScope} (covered : NestedScope (profileEntryScope fast os base s kn mn capacity) scope)
+    (env : Environment scope) (tick : Nat) (initial : Mem)
+    (keptInitial : KeepsBorrowed scope s.mem.read initial.read) :
     ∃ serial out trace,
-      EntryScheduled fast os base s kn mn capacity authority env tick trace out ∧
+      EntryScheduled fast os base s kn mn capacity authority env tick {s with mem := initial} trace out ∧
       EntryTrace fast os base s input message kn capacity (profileEntryAuthority fast os base s kn mn capacity authority) trace ∧
       ProfileEntryResult fast s serial input message capacity ∧
-      (∀ e ∈ trace, CallAccess (profileEntryScope fast os base s kn mn capacity) (ReportedAccess e.1 e.2.1 e.2.2)) ∧
+      (∀ e ∈ trace, CallAccess scope (ReportedAccess e.1 e.2.1 e.2.2)) ∧
       (∃ mem : Mem, out = {serial with mem := mem} ∧
-        KeepsBorrowed (profileEntryScope fast os base s kn mn capacity) serial.mem.read mem.read) ∧
+        KeepsBorrowed scope serial.mem.read mem.read) ∧
       FinishSHAPlatform serial = FinishSHAPlatform s := by
   let proof := profileEntryAuthority fast os base s kn mn capacity authority
-  let scope := profileEntryScope fast os base s kn mn capacity
   have rights := profile_entry_scoped fast os base s kn mn capacity authority
-  have initial := KeepsBorrowed.refl scope s.mem.read
   obtain ⟨serial, path, result⟩ := profile_entry_serial fast os base s input message kn mn capacity proof
     (profile_entry_narrowed caller) (profile_entry_no_code_write caller)
   cases path with
   | short small _ _ run =>
-    have owned := run.borrowed_accesses rights
-    obtain ⟨mem, steps, kept⟩ := run.schedule env owned tick s.mem initial
+    have owned e h := covered.widen (run.borrowed_accesses rights e h)
+    obtain ⟨mem, steps, kept⟩ := run.schedule env owned tick initial keptInitial
     exact ⟨_, _, _, .inl (steps), .short small, result, owned, ⟨mem, rfl, kept⟩, platformSame run.platform⟩
   | @full _ called _ _ _ _ _ invoke _ _ keyTrace room _ _ keyPath keyArgs keyScope _ _ _ _ _
       finishRan finishCaller finishArgs finishScope _ _ frontSteps innerSteps returnSteps =>
     obtain ⟨after, body, finishLocal, _⟩ := finishRan
-    have preOwned := frontSteps.borrowed_accesses rights
-    have copyOwned := innerSteps.borrowed_accesses rights
-    have retOwned := returnSteps.borrowed_accesses rights
+    have preOwned e h := covered.widen (frontSteps.borrowed_accesses rights e h)
+    have copyOwned e h := covered.widen (innerSteps.borrowed_accesses rights e h)
+    have retOwned e h := covered.widen (returnSteps.borrowed_accesses rights e h)
     let kTick := tick + (entryBefore base s capacity).length
     let cTick := kTick + keyTrace.length
     let fTick := cTick + (entryBetween base s message).length
-    obtain ⟨start, pre, keptPre⟩ := frontSteps.schedule env preOwned tick s.mem initial
-    obtain ⟨postKey, normalized, keptKey, keyOwned, keyStable⟩ := keyPath.schedule keyScope env kTick start keptPre
+    obtain ⟨start, pre, keptPre⟩ := frontSteps.schedule env preOwned tick initial keptInitial
+    obtain ⟨postKey, normalized, keptKey, keyOwned, keyStable⟩ := keyPath.schedule (keyScope.trans covered) env kTick start keptPre
     obtain ⟨prepared, copy, keptCopy⟩ := innerSteps.schedule env copyOwned cTick postKey keptKey
     obtain ⟨hashed, finishEvents, finished, keptFinish, finishOwned, description, finishStable⟩ :=
-      finishLocal.entry_schedule finishCaller finishScope env fTick prepared keptCopy
+      finishLocal.entry_schedule finishCaller (finishScope.trans covered) env fTick prepared keptCopy
     obtain ⟨mem, returned, keptReturn⟩ :=
       returnSteps.schedule env retOwned (fTick + finishEvents.length) hashed keptFinish
     refine ⟨_, _, _, .inr ⟨_, _, _, _, _, _, _, _, _, _, _, pre, normalized, copy, finished, returned, rfl⟩,
@@ -184,5 +184,19 @@ theorem profile_entry_scheduled {fast os base s input message kn mn capacity aut
           · exact copyOwned e copied
         · exact finishOwned e hashed
       · exact retOwned e last
+
+theorem profile_entry_scheduled {fast os base s input message kn mn capacity authority}
+    (caller : ProfileEntryCaller fast os base s input message kn mn capacity authority)
+    (env : Environment (profileEntryScope fast os base s kn mn capacity)) (tick : Nat) :
+    ∃ serial out trace,
+      EntryScheduled fast os base s kn mn capacity authority env tick s trace out ∧
+      EntryTrace fast os base s input message kn capacity (profileEntryAuthority fast os base s kn mn capacity authority) trace ∧
+      ProfileEntryResult fast s serial input message capacity ∧
+      (∀ e ∈ trace, CallAccess (profileEntryScope fast os base s kn mn capacity) (ReportedAccess e.1 e.2.1 e.2.2)) ∧
+      (∃ mem : Mem, out = {serial with mem := mem} ∧
+        KeepsBorrowed (profileEntryScope fast os base s kn mn capacity) serial.mem.read mem.read) ∧
+      FinishSHAPlatform serial = FinishSHAPlatform s := by
+  exact profile_entry_scheduled_in_scope caller ⟨fun _ h => h, fun _ h => h⟩ env tick s.mem
+    (KeepsBorrowed.refl _ _)
 
 end Crypto.HMACSHA256.X86_64

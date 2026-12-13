@@ -42,12 +42,12 @@ private theorem saved_as_words (s : Arm64.State) :
     extractSaved s = writeWords s.mem (extractStack s) (frameWords s) 2 := by
   simp [extractSaved, writeWords, frameWords]
 
-private theorem extractSaved_frame {s : Arm64.State} (valid : (extractFrame s).Valid) {p : Addr}
+theorem extractSaved_frame {s : Arm64.State} (valid : (extractFrame s).Valid) {p : Addr}
     (off : ¬ (extractFrame s).Contains p) : (extractSaved s).cells p = s.mem.cells p := by
   rw [saved_as_words]
   exact writeWords_outside _ _ _ 2 _ (caller_outside_delta _ valid p off)
 
-private theorem saved_words (s : Arm64.State) :
+theorem saved_words (s : Arm64.State) :
     (extractSaved s).read64 (extractStack s) = s.readReg64 .x29 ∧
       (extractSaved s).read64 (extractStack s + 8#64) = s.readReg64 .lr := by
   rw [saved_as_words]
@@ -55,14 +55,14 @@ private theorem saved_words (s : Arm64.State) :
   · simpa [frameWords] using (writeWords_word s.mem (extractStack s) (frameWords s) 2 0 (by decide) (by decide))
   · simpa [frameWords] using (writeWords_word s.mem (extractStack s) (frameWords s) 2 1 (by decide) (by decide))
 
-private theorem extractCallee_reg (base : Addr) (s : Arm64.State) (r : BitVec 5)
+theorem extractCallee_reg (base : Addr) (s : Arm64.State) (r : BitVec 5)
     (notFP : r ≠ 29#5) (notLR : r ≠ 30#5) :
     (extractCallee base s).readReg64 (.gpr r) = s.readReg64 (.gpr r) := by
   simp [extractCallee, Arm64.Reg.x29, Arm64.Reg.lr, reg_write_gpr, notFP, notLR, Ne.symm notFP, Ne.symm notLR,
     Arm64.State.readReg64, Arm64.State.writeReg64, Arm64.RegFile.read, Arm64.RegFile.write,
     Arm64.State.setPC, Arm64.State.setMem]
 
-private theorem extractReturn_reg (s : Arm64.State) (r : BitVec 5)
+theorem extractReturn_reg (s : Arm64.State) (r : BitVec 5)
     (notFP : r ≠ 29#5) (notLR : r ≠ 30#5) :
     (extractReturn s).readReg64 (.gpr r) = s.readReg64 (.gpr r) := by
   simp [extractReturn, Arm64.Reg.x29, Arm64.Reg.lr, reg_write_gpr, notFP, notLR, Ne.symm notFP, Ne.symm notLR,

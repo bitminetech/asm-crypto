@@ -38,14 +38,14 @@ def extractEntryEvents (pc sp : Addr) : List (List Access) :=
 def extractReturnEvents (pc sp : Addr) : List (List Access) :=
   [[.fetch pc 2, .read sp .double], [.fetch (pc + 2#64) 2], [.fetch (pc + 4#64) 2]]
 
-private theorem entry_events (s : CPU) :
+theorem entry_events (s : CPU) :
     runOpsEvents extractEntryCode s = extractEntryEvents s.pc (s.reg 2#5) := by
   simp (config := {decide := true}) [extractEntryCode, extractEntryEvents, runOpsEvents,
     Crypto.HMACSHA256.RISCV64.Op.step, Crypto.HMACSHA256.RISCV64.Op.accesses,
     Crypto.HMACSHA256.RISCV64.Op.width, Crypto.RISCV64.Op.accesses,
     Instruction.step, reg_put, BitVec.add_assoc, BitVec.sub_eq_add_neg]
 
-private theorem return_events (s : CPU) :
+theorem return_events (s : CPU) :
     runOpsEvents extractReturnCode s = extractReturnEvents s.pc (s.reg 2#5) := by
   simp (config := {decide := true}) [extractReturnCode, extractReturnEvents, runOpsEvents,
     Crypto.HMACSHA256.RISCV64.Op.step, Crypto.HMACSHA256.RISCV64.Op.accesses,
@@ -109,7 +109,7 @@ theorem extract_execution_concurrent {base : Addr} (c : ExtractInvocation base)
   · intro enough p owned offFrame offStack offScratch offMac
     exact (same.memory p owned).symm.trans (result.frame enough p trivial offFrame offStack offScratch offMac)
 
-private theorem callee_public (base : Addr) {s t : CPU} {saltA saltB ikmA ikmB : ByteList}
+theorem callee_public (base : Addr) {s t : CPU} {saltA saltB ikmA ikmB : ByteList}
     (same : EntryPublic s t saltA saltB ikmA ikmB) :
     EntryPublic (extractCallee base s) (extractCallee base t) saltA saltB ikmA ikmB := by
   refine ⟨rfl, ?_, ?_, ?_, ?_, ?_, ?_,

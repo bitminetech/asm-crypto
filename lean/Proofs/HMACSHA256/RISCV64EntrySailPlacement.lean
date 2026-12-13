@@ -66,13 +66,13 @@ private theorem sha_relative {base p : Addr} (hit : (callerImage (shaAddress bas
   rw [Nat.mod_eq_of_lt (by omega)]
   omega
 
-private theorem routine_relative (d off limit : Nat) (base : Addr) (fit : off < limit)
+theorem routine_relative (d off limit : Nat) (base : Addr) (fit : off < limit)
     (small : d + limit < 2^64) :
     ((base + BitVec.ofNat 64 d + BitVec.ofNat 64 off) - base).toNat = d + off := by
   rw [BitVec.add_assoc, BitVec.add_comm base, BitVec.add_sub_cancel, ← BitVec.ofNat_add, BitVec.toNat_ofNat]
   exact Nat.mod_eq_of_lt (by omega)
 
-private theorem linked_intervals {base p : Addr} (hit : linkedCode base p) :
+theorem linked_intervals {base p : Addr} (hit : linkedCode base p) :
     (p - base).toNat < 304 ∨ 816 ≤ (p - base).toNat := by
   rcases hit with sha | ⟨r, family, inside⟩
   · right
@@ -125,7 +125,7 @@ private theorem local_hmac_only {base : Addr} {s : CPU} {r : Routine} {op : Op}
     have bound : Crypto.HKDFSHA256.RISCV64.expand.image.size ≤ 496 := by decide +kernel
     omega
 
-private theorem EntrySailText.resume {base : Addr} {s : CPU} {P : Addr → Prop}
+theorem EntrySailText.resume {base : Addr} {s : CPU} {P : Addr → Prop}
     (h : EntrySailText base s) (p : EntrySailPlacement base) (env : MemorySchedule P)
     (sha : ∀ q, (callerImage (shaAddress base)).Contains q → P q)
     (locals : ∀ q, hmacSailPaddedText base q → P q) (tick : Nat) :
@@ -153,7 +153,7 @@ private theorem EntrySailText.resume {base : Addr} {s : CPU} {P : Addr → Prop}
       by have := j.isLt; omega, rfl⟩)
     exact (read8_of_cell _ keep.symm).trans (h.suffix r family j)
 
-private theorem EntrySailText.step {base : Addr} {s out : CPU} {e : List Access}
+theorem EntrySailText.step {base : Addr} {s out : CPU} {e : List Access}
     (h : EntrySailText base s) (step : ProgramStep base s e out) : EntrySailText base out := by
   refine ⟨?_, ?_, (allPerm_eq_of_perm step.perm _ _ _).trans h.shaExec,
     fun r family => (allPerm_eq_of_perm step.perm _ _ _).trans (h.localExec r family), ?_⟩
@@ -172,7 +172,7 @@ private theorem EntrySailText.step {base : Addr} {s out : CPU} {e : List Access}
       simp
     exact (read8_of_cell _ (step.protected _ readonly)).trans (h.suffix r family j)
 
-private theorem fetched_positive {r : Routine} {decoder : Nat → Option Op}
+theorem fetched_positive {r : Routine} {decoder : Nat → Option Op}
     {base pc : Addr} {read : Addr → BitVec 8} {op : Op}
     (fetched : r.fetch decoder Op.width base pc read = some op) : 0 < op.width := by
   let off := (pc - base).toNat

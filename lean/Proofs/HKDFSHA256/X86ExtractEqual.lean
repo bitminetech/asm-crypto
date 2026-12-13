@@ -35,32 +35,6 @@ structure ExtractInvocation (base : Val) where
 def ExtractInvocation.scope {base : Val} (c : ExtractInvocation base) : BorrowScope :=
   extractBorrow base c.state c.saltExtent c.ikmExtent c.capacity
 
-def extractEntryEvents (pc sp : Val) : List Event :=
-  staticEvents pc extractEntryCode [[], [⟨true, sp - 16#64, 8⟩]]
-
-def extractReturnEvents (pc sp : Val) : List Event :=
-  staticEvents pc extractReturnCode [[], [⟨false, sp + 8#64, 8⟩]]
-
-private theorem entry_events (s : Cpu) (live : s.ms = none) :
-    rangeEvents extractEntryCode s = extractEntryEvents s.rip (s.regs.get .rsp) := by
-  have address : (enterStack s).regs.get .rsp - 8#64 = s.regs.get .rsp - 16#64 := by
-    rw [enterStack_rsp s live, BitVec.sub_sub]
-    rfl
-  change [(s.rip, extractEntryCode[0]!, []),
-    ((enterStack s).rip, extractEntryCode[1]!, ([⟨true, (enterStack s).regs.get .rsp - 8#64, 8⟩] : List DataAccess))] = _
-  rw [address, enterStack_PC s live]
-  rfl
-
-private theorem return_events (s : Cpu) (live : s.ms = none) :
-    rangeEvents extractReturnCode s = extractReturnEvents s.rip (s.regs.get .rsp) := by
-  let middle := step ⟨.bin .add .q (.reg .rsp) (.imm 8#64), 4⟩ s
-  change [(s.rip, extractReturnCode[0]!, []),
-    (middle.rip, extractReturnCode[1]!, ([⟨false, middle.regs.get .rsp, 8⟩] : List DataAccess))] = _
-  dsimp only [middle]
-  rw [release_step _ _ _ live]
-  simp [extractReturnEvents, staticEvents, extractReturnCode, releaseFrame, Regs.get_set_same,
-    Crypto.HMACSHA256.X86_64.rangeAddresses]
-
 def ExtractInvocation.events {base : Val} (c : ExtractInvocation base) : List Event :=
   extractEntryEvents (routineAddress base extract) (c.state.regs.get .rsp) ++
     entryNativeEvents base (extractCallee base c.state) c.salt c.ikm c.capacity ++

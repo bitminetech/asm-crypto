@@ -7,8 +7,8 @@ open X86 Crypto.X86_64 Crypto.Reference Crypto.Baseline
 open Crypto.HMACSHA256 (EncodedByteList frame_base_end regionSlice_inside stackRegion_valid)
 open Crypto.HMACSHA256.X86_64 (EntryCall routineAddress entry LinkedExecution entryInputKey
   entryMessage entryWorkspace entryReturn entrySaved entryScratch entryMac entryNativeEvents
-  rangeEvents releaseFrame store64_outside entry_slice_inside entry_slice savedBase)
-open Crypto.ARM64.Imported (caller_outside_delta caller_region_contains_offset memoryBytes32)
+  staticEvents rangeEvents releaseFrame release_step store64_outside entry_slice_inside entry_slice savedBase)
+open Crypto.ARM64.Imported (DataAccess caller_outside_delta caller_region_contains_offset memoryBytes32)
 
 def extractFrame (s : Cpu) : Region := ⟨s.regs.get .rsp - 16#64, 16⟩
 
@@ -64,14 +64,14 @@ theorem extractCallee_stack (base : Val) (s : Cpu) (live : s.ms = none) :
   rw [enterStack_rsp s live, BitVec.sub_sub]
   rfl
 
-private theorem extractCallee_mem (base : Val) (s : Cpu) (live : s.ms = none) :
+theorem extractCallee_mem (base : Val) (s : Cpu) (live : s.ms = none) :
     (extractCallee base s).mem =
       s.mem.writeSize .q (s.regs.get .rsp - 16#64) (routineAddress base extract + 9#64) := by
   simp only [extractCallee, Cpu.push, Size.bytes, Cpu.setReg, Cpu.setRip, Cpu.writeMem,
     Value.writeView_q, enterStack_rsp s live, enterStack_memory s live, BitVec.sub_sub]
   rfl
 
-private theorem extractReturn_reg (s : Cpu) (r : GPR) (other : r ≠ .rsp) :
+theorem extractReturn_reg (s : Cpu) (r : GPR) (other : r ≠ .rsp) :
     (extractReturn s).regs.get r = s.regs.get r := by
   simp only [extractReturn, releaseFrame, Regs.get_set_ne _ _ _ _ (Ne.symm other)]
 
@@ -94,7 +94,7 @@ structure ExtractResult (base : Val) (s out : Cpu) (salt ikm : ByteList) (capaci
     ¬ (⟨s.regs.get .rdx + 8#64, 88 + ikm.bytes.size⟩ : Region).Contains p →
     ¬ (entryMac s).Contains p → out.mem.read p = s.mem.read p
 
-private theorem saved_ne_rsp : ∀ i : Fin 6, savedReg i ≠ .rsp := by decide +kernel
+theorem saved_ne_rsp : ∀ i : Fin 6, savedReg i ≠ .rsp := by decide +kernel
 
 set_option maxRecDepth 8192 in
 set_option maxHeartbeats 4800000 in
@@ -210,5 +210,31 @@ theorem extract_serial {base : Val} {s : Cpu} {salt ikm : ByteList} {saltExtent 
       rw [output]
       exact offMac
     exact (result.frame p offStack offWritten offMacInner).trans (outsideWrite p offFrame)
+
+def extractEntryEvents (pc sp : Val) : List Event :=
+  staticEvents pc extractEntryCode [[], [⟨true, sp - 16#64, 8⟩]]
+
+def extractReturnEvents (pc sp : Val) : List Event :=
+  staticEvents pc extractReturnCode [[], [⟨false, sp + 8#64, 8⟩]]
+
+theorem entry_events (s : Cpu) (live : s.ms = none) :
+    rangeEvents extractEntryCode s = extractEntryEvents s.rip (s.regs.get .rsp) := by
+  have address : (enterStack s).regs.get .rsp - 8#64 = s.regs.get .rsp - 16#64 := by
+    rw [enterStack_rsp s live, BitVec.sub_sub]
+    rfl
+  change [(s.rip, extractEntryCode[0]!, []),
+    ((enterStack s).rip, extractEntryCode[1]!, ([⟨true, (enterStack s).regs.get .rsp - 8#64, 8⟩] : List DataAccess))] = _
+  rw [address, enterStack_PC s live]
+  rfl
+
+theorem return_events (s : Cpu) (live : s.ms = none) :
+    rangeEvents extractReturnCode s = extractReturnEvents s.rip (s.regs.get .rsp) := by
+  let middle := step ⟨.bin .add .q (.reg .rsp) (.imm 8#64), 4⟩ s
+  change [(s.rip, extractReturnCode[0]!, []),
+    (middle.rip, extractReturnCode[1]!, ([⟨false, middle.regs.get .rsp, 8⟩] : List DataAccess))] = _
+  dsimp only [middle]
+  rw [release_step _ _ _ live]
+  simp [extractReturnEvents, staticEvents, extractReturnCode, releaseFrame, Regs.get_set_same,
+    Crypto.HMACSHA256.X86_64.rangeAddresses]
 
 end Crypto.HKDFSHA256.X86_64

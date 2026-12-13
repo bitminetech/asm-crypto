@@ -30,57 +30,76 @@ The [Lean reference](../../lean/Reference/HKDFSHA256.lean) uses [EthLib HKDF](ht
 
 ## Function `crypto_hkdf_extract`
 
-Computes PRK = HMAC-SHA-256(salt, IKM).
+Computes the 32-byte RFC 5869 PRK with HMAC-SHA-256 keyed by the salt.
+An empty ByteList salt gives the same zero-padded 64-byte HMAC K0 as a salt of 32 zero bytes.
+Long salts are hashed by the same profile's linked SHA-256 routine.
 
 ### Signature
 
 ```
-crypto_hkdf_extract(salt, ikm, scratch, prk) -> status
+crypto_hkdf_extract(salt, ikm, scratch, prk) -> u64
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `salt` | input | [`ByteList`](sha-256.md#type-bytelist) |
-| `ikm` | input | [`ByteList`](sha-256.md#type-bytelist) |
-| `scratch` | scratch | [`HmacScratch`](hmac.md#type-hmacscratch) |
-| `prk` | output | [`Mac`](hmac.md#type-mac) |
+| `salt` | input | Pointer to a read-only [ByteList](sha-256.md#type-bytelist) |
+| `ikm` | input | Pointer to a read-only [ByteList](sha-256.md#type-bytelist) |
+| `scratch` | scratch | Pointer to an exclusive [HmacScratch](hmac.md#type-hmacscratch) |
+| `prk` | output | Pointer to 32 exclusive bytes |
 
 ### Returns
 
-- `CRYPTO_OK`: `prk` holds the result.
-- `CRYPTO_BUFFER_TOO_SMALL`: `scratch` holds fewer than 96 + `count` of `ikm` bytes. Nothing is written.
+- `CRYPTO_OK` (`0`) with the PRK in `prk` and the prepared HMAC inner ByteList in the scratch prefix. Byte offsets 8, 16 and 24 hold its size `capacity - 8`, offset `24` and count `64 + ikm.count`. The data begins at scratch byte 32 with the 64-byte XOR of K0 and ipad, immediately followed by exactly `ikm.count` bytes. The original capacity word and every byte at or beyond scratch offset `96 + ikm.count` are preserved.
+- `CRYPTO_BUFFER_TOO_SMALL` (`1`) if `capacity < 96 + ikm.count`. All scratch bytes and all 32 PRK bytes retain their original values.
 
 ### Caller must
 
-- Follow the rules of `crypto_hmac_sha256`, with `salt` as the key and `ikm` as the message.
+- Supply four 8-byte-aligned buffers. Each salt and IKM ByteList has three little-endian u64 header words for size, offset and count. Supply an independently readable, nonwrapping extent at least as large as the encoded size. Require `24 ≤ offset ≤ size`, `offset % 8 = 0`, and `count ≤ size - offset`. Salt count is below `2^61`, and IKM count is below `2^61 - 64`.
+- Provide readable and writable scratch of the capacity stored in its first u64, with `8 ≤ capacity < 2^64`, and writable PRK storage. The inputs may share read-only storage. Keep scratch, PRK and the active stack mutually disjoint and away from inputs and linked code. On x86-64 provide a readable canonical incoming return slot and canonical return target, with the slot disjoint from scratch and PRK. Clear DF before entry.
+- Supply the profile's exact linked executable extract, HMAC entry, key and finish images and readable/executable SHA-256 image including literals. Follow the recorded relative placement and alignment. A borrowed region retains its cells and permissions between retired steps. An independent thread may read shared bytes and use unrelated storage. It cannot read exclusive bytes or write, release or change protection on borrowed bytes.
+- Treat input bytes, intermediate HMAC material, scratch contents and the PRK as secret. Addresses, offsets, counts, capacity, call occurrence, return target and status are public. Prepare secret buffers and choose invocation timing without disclosing secret values. Protect PRK, scratch and private stack contents during and after return, and manage any subsequent publication or erasure.
+- Select a profile with the required instruction features. The RV64 Sail statement uses an RV64GC scalar machine-mode board with bare translation, PMP disabled, and valid borrowed RAM at addresses from `0x80000000` through `0xffffffff`. It includes the actual two-byte mapped suffix following each compressed return. The instruction and address proofs assume the deployed instruction latency and memory system obey the platform timing contract.
 
 ### Function does
 
-- Calls `crypto_hmac_sha256(salt, ikm, scratch, prk)`.
-- Treats an empty salt as RFC 5869 says: HMAC pads it to 64 zero bytes, the same K0 as 32 zero bytes.
+- Saves its private return state and calls the exact same-profile `crypto_hmac_sha256(salt, ikm, scratch, prk)` with the original argument registers. It forwards the result status and restores the caller's return state.
+- Executes a public short-buffer check before preparing any inner bytes. For a successful call, the HMAC entry uses its linked key and finish helpers, including SHA-256 on long salts and both digest phases.
 
 ### Function never
 
-- Writes more than `scratch`, `prk` and its own stack.
-- Keeps a pointer after it returns.
-- Makes an OS call.
+- Writes outside the private stack, the exact scratch prefix and the PRK.
+- Keeps pointers after return or invokes the OS.
 
 ### Limits
 
-- Stack: 848 bytes on x86-64 (return address included), 816 bytes on ARM64, 912 bytes on RISC-V, callees included.
+| ISA | Scalar stack bytes | SHA-extension stack bytes | Local retired instructions |
+|---|---:|---:|---:|
+| x86-64 | 848 | 480 | 4 |
+| ARM64 | 816 | 528 | 5 |
+| RV64GC | 912 | | 6 |
+
+These bounds include the HMAC and nested callee frames. The x86-64 bounds include the incoming return address. The wrapper adds the local instruction count above to the same-profile HMAC trace.
 
 ### ABI
 
 - Role: L2.
 - Symbol: `crypto_hkdf_extract` (`_crypto_hkdf_extract` on macOS).
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
+- Convention: the core ABI for each ISA under ARCHITECTURE.md §6, including on Windows.
 - Argument order: `salt`, `ikm`, `scratch`, `prk`.
+
+| ISA | Arguments | u64 result | Preserved |
+|---|---|---|---|
+| x86-64 | RDI, RSI, RDX, RCX | RAX | RBX, RBP, R12–R15, stack discipline, FS/GS base, MXCSR, MMX and DF |
+| ARM64 | X0–X3 | X0 | X18–X29, LR, SP, V8–V15, FPCR, FPSR, TPIDR_EL0 |
+| RV64GC | A0–A3 | A0 | S0–S11, RA, SP, GP, TP and modeled Sail system registers |
 
 ### Proofs
 
-- The `equal` proof establishes the stateless baseline on Linux RV64. [Expected Lean statement](../../lean/Proofs/HKDFSHA256/RISCV64ExtractEqual.lean#L10) · [`Crypto.HKDFSHA256.RISCV64.hkdf_extract.equal`](../../lean/Proofs/HKDFSHA256/RISCV64ExtractEqual.lean#L13)
+- [`equal`](../../lean/Proofs/HKDFSHA256/ExtractAllEqual.lean) reaches the actual first wrapper return on all 13 profiles. Linux, Windows and macOS each cover ARM64 scalar and FEAT_SHA256 and x86-64 scalar and SHA-NI. Linux also covers RV64GC Sail execution. [Typed ARM64 and x86-64 statements](../../tests/runner/lean/ExpectedHKDFExtract.lean), [typed RV64 Sail statement](../../tests/runner/lean/ExpectedHKDFExtractRV.lean)
+- Independent schedules from two admitted states with equal public arguments produce equal retired instruction and memory-address traces and return destinations, independent of salt and IKM bytes. The proof checks the literal return status and every permitted output and scratch byte, the ABI and frame, and the absence of races over permitted borrows. The ARM64 replay separately checks arbitrary FPCR and preservation of platform registers.
+- The checker verifies the wrapper's exact relocation to the same-profile HMAC entry, the nested HMAC helper and SHA-256 images, the full typed closure, official and independently generated vectors on five Linux profiles, direct ABI and guard-byte cases, and fresh trust-0 kernel replay.
 
 ## Function `crypto_hkdf_expand`
 
@@ -203,17 +222,8 @@ The scratch size of `crypto_hkdf_expand` is this plus the info bytes: 8 for `siz
 
 ## Proofs
 
-- The `equal` statements apply the stateless baseline to each Linux entry point.
-- The Linux RV64 claims use Sail execution of the linked HKDF, HMAC and SHA-256 code for safety and modeled timing. [RISC-V model and caller assumptions](../models/riscv64.md)
-
-| ISA | Extract statement | Expand statement |
-|---|---|---|
-| ARM64 | [Lean](../../lean/Proofs/HKDFSHA256/ARM64ExtractEqual.lean) | [Lean](../../lean/Proofs/HKDFSHA256/ARM64ExpandEqual.lean) |
-| x86-64 | [Lean](../../lean/Proofs/HKDFSHA256/X86ExtractEqual.lean) | [Lean](../../lean/Proofs/HKDFSHA256/X86ExpandEqual.lean) |
-
-- Lengths, capacities, buffer locations and the return status are public. Key material and the contents of the encoded input byte arrays are secret. The caller owns invocation timing, aliasing and use of the result and scratch. The result and declared scratch footprint can contain key material.
-
-- The [verification registry](../../lean/verification-scope.json) records the exact Linux build scope and model. CI checks the external statement pin, axiom audit, fresh kernel replay and bytes of the entry points and their linked callees.
+- Extract is qualified on all 13 linked profiles. The existing Expand checks apply the stateless baseline to the Linux entry points, including linked Sail execution on RV64. [ARM64 Expand statement](../../lean/Proofs/HKDFSHA256/ARM64ExpandEqual.lean), [x86-64 Expand statement](../../lean/Proofs/HKDFSHA256/X86ExpandEqual.lean), [RISC-V model and caller assumptions](../models/riscv64.md)
+- The verification registry records the source and profile scope. CI checks the external statement pin, axiom audit, fresh kernel replay, linked bytes and call targets. [Verification registry](../../lean/verification-scope.json)
 
 ## Results
 

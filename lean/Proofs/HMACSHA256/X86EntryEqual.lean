@@ -31,7 +31,7 @@ def identityEnvironment {fast os base} (c : Invocation fast os base) : c.Environ
 
 def Invocation.Execution {fast os base} (c : Invocation fast os base) (env : c.Environment)
     (tick : Nat) (out : Cpu) (trace : List Event) : Prop :=
-  EntryScheduled fast os base c.state c.keyExtent c.messageExtent c.capacity c.authority env tick trace out ∧
+  EntryScheduled fast os base c.state c.keyExtent c.messageExtent c.capacity c.authority env tick c.state trace out ∧
   (∀ e ∈ trace, CallAccess c.Scope (ReportedAccess e.1 e.2.1 e.2.2)) ∧
   trace.getLast? = (entryShortTail base c.state).getLast?
 
