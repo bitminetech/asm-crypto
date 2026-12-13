@@ -7766,7 +7766,7 @@ jobs:
           LEAN_NUM_THREADS: '1'
         run: |
           sudo apt-get update
-          sudo apt-get install -y clang-18 llvm-18 lld-18 qemu-user python3-cryptography
+          sudo apt-get install -y clang-18 llvm-18 lld-18 qemu-user python3-cryptography gcc-aarch64-linux-gnu gcc-riscv64-linux-gnu libc6-dev-arm64-cross libc6-dev-riscv64-cross
           export PATH="/usr/lib/llvm-18/bin:$PATH" SOURCE_DATE_EPOCH=0
           echo /usr/lib/llvm-18/bin >> "$GITHUB_PATH"
           sh tests/runner/check_ed25519_verify_supporting_proofs.sh
@@ -7778,6 +7778,7 @@ jobs:
           EXPECTED_MANIFEST_B64: ${{ vars.ED25519_VERIFY_EXPECTED_MANIFEST_B64 }}
           EXPECTED_MANIFEST_SHA256: ${{ vars.ED25519_VERIFY_EXPECTED_MANIFEST_SHA256 }}
         run: |
+          ulimit -s 262144
           python3 -I tests/runner/read_equal_manifest.py "$RUNNER_TEMP/ed25519-verify-expected.json"
           python3 -I tests/runner/hmac_equal.py check --ed25519-verify \
             --trusted-manifest "$RUNNER_TEMP/ed25519-verify-expected.json" \
@@ -9392,12 +9393,12 @@ jobs:
             fi
             args+=(--ed25519-sign-equal-receipt proof-downloads/ed25519-sign-proof-checks/checked-equal-ed25519-sign.json)
           fi
-          if [ "$ED25519_VERIFY_PROOFS_RESULT" = success ] && [ -f proof-downloads/ed25519-verify-proof-checks/checked-equal-ed25519-sign.json ]; then
+          if [ "$ED25519_VERIFY_PROOFS_RESULT" = success ] && [ -f proof-downloads/ed25519-verify-proof-checks/checked-equal-ed25519-verify.json ]; then
             export PATH="/usr/lib/llvm-18/bin:$PATH"
             if ! command -v llvm-nm || ! command -v llvm-objdump || ! command -v ld64.lld; then
               sudo apt-get update && sudo apt-get install -y llvm-18 lld-18
             fi
-            args+=(--ed25519-verify-equal-receipt proof-downloads/ed25519-verify-proof-checks/checked-equal-ed25519-sign.json)
+            args+=(--ed25519-verify-equal-receipt proof-downloads/ed25519-verify-proof-checks/checked-equal-ed25519-verify.json)
           fi
           if [ "$ED25519_EXPAND_PROOFS_RESULT" = success ] && [ -f proof-downloads/ed25519-expand-proof-checks/checked-equal-ed25519-expand.json ]; then
             export PATH="/usr/lib/llvm-18/bin:$PATH"
