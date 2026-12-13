@@ -85,7 +85,9 @@ crypto_hmac_sha256(key, message, scratch, mac) -> status
 
 ### ABI
 
-- Role L2. The symbol is `crypto_hmac_sha256` (`_crypto_hmac_sha256` on macOS). Windows x86-64 calls the System V AMD64 core through its wrapper.
+- Role: L2.
+- Symbol: `crypto_hmac_sha256` (`_crypto_hmac_sha256` on macOS).
+- On Windows x86-64 the wrapper calls the System V AMD64 core.
 
 | ISA | Key | Message | Scratch | MAC | Unsigned 64-bit status |
 |---|---|---|---|---|---|
