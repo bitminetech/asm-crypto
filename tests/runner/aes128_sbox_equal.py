@@ -57,6 +57,7 @@ INPUTS = (
     "tests/runner/test_aes128_sbox_tick.py",
     "tests/runner/check_aes128_sbox_linked_images.py",
     "tests/runner/check_aes128_ctr_linked_images.py",
+    "tests/runner/check_bls_fp6_neg_linked_images.py",
     "tests/runner/check_curve25519_sub_linked_images.py",
     "tests/runner/check_hmac_key_linked_images.py",
     "tests/runner/check_hmac_linked_images.py",

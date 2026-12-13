@@ -198,10 +198,10 @@ crypto_aes128_sbox(planes) -> status
 ### Caller must
 
 - Supply a readable and writable 64-byte `Planes` buffer aligned to 8 bytes.
-- Give the call exclusive access to the buffer and its writable stack frame.
-- Keep the buffer, stack and linked code disjoint and accessible through return.
-- Supply the core ABI's stack alignment and valid return linkage.
-- Treat all 64 input lanes and their substituted values as secret. The address, extent, stack and return linkage are public.
+- Grant read and write access to the buffer and the writable stack, and keep both disjoint from the loaded AES image. Keep the image's instruction bytes readable and executable as required by the target, including the two-byte RISC-V fetch suffix at the end of each mapped routine.
+- Supply the core ABI's stack alignment and valid return linkage. On x86-64 the return word at entry RSP must be readable and contain a canonical address. ARM64 and RISC-V supply a four-byte-aligned LR and a two-byte-aligned RA respectively.
+- Prepare the secret planes in the existing buffer before invoking the substitution. Invocation timing, the entry and buffer addresses, the fixed extent, the stack and the return linkage are public.
+- Keep the input and substituted lanes secret. The function writes the result only to the borrowed buffer, and the caller decides whether to disclose it after return. The zero status is public.
 
 ### Function does
 

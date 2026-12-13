@@ -10,7 +10,8 @@ import sys
 from tempfile import TemporaryDirectory
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from check_aes128_ctr_linked_images import IMAGE, ROOT, ROUTINES, TARGETS, recorded_instructions
+from check_aes128_ctr_linked_images import IMAGE, LITERAL_ANCHOR, ROOT, ROUTINES, TARGETS, recorded_instructions
+from check_bls_fp6_neg_linked_images import relink
 from check_curve25519_sub_linked_images import symbol_bytes_macho, symbol_bytes_pe
 from check_hmac_key_linked_images import PE_MACHINES, call_target
 from check_hmac_linked_images import read_images
@@ -24,21 +25,26 @@ CALLS = {
     "x86_64": {"expand": 0xc9, "encrypt4": 0x39},
     "riscv64": {"expand": 0x76, "encrypt4": 0x50},
 }
-RV_FETCH_SUFFIX = bytes.fromhex("13 00")
+RV_FETCH_SUFFIXES = {
+    routine: bytes.fromhex(suffix) for routine, suffix in (
+        ("ctr", "1300"), ("expand", "0100"), ("ctrXor", "1300"),
+        ("encrypt4", "1300"), ("bitslice", "2971"), ("sbox", "1300"), ("mix", "1300")
+    )
+}
 RETURN = {"arm64": bytes.fromhex("c0 03 5f d6"), "x86_64": b"\xc3", "riscv64": bytes.fromhex("82 80")}
 STATUS = {"arm64": bytes.fromhex("00 00 80 d2"), "x86_64": bytes.fromhex("31 c0"), "riscv64": bytes.fromhex("01 45")}
 CALL_IMMEDIATE_BYTE = {"arm64": 0, "x86_64": 1, "riscv64": 3}
-MUTATIONS = 66
+MUTATIONS = 80
 
 
 def profile_text(binary, os, isa, nm, routine, size, suffix=b""):
-    symbol, kind = ROUTINES[routine]
+    symbol, kind = LITERAL_ANCHOR if routine == "anchor" else ROUTINES[routine]
     if os == "linux":
         return read_images(binary, nm, TARGETS[isa][1], 0, 0, {routine: (symbol, kind)},
                            extended={routine: (size, size + len(suffix))})[routine]
     if os == "windows":
-        return symbol_bytes_pe(binary, PE_MACHINES[isa], size, nm, symbol, symbol_kind=kind)
-    return symbol_bytes_macho(binary, isa, size, nm, ("_" if kind == "T" else "") + symbol, symbol_kind=kind)
+        return symbol_bytes_pe(binary, PE_MACHINES[isa], size + len(suffix), nm, symbol, symbol_kind=kind)
+    return symbol_bytes_macho(binary, isa, size + len(suffix), nm, ("_" if kind == "T" else "") + symbol, symbol_kind=kind)
 
 
 def validate_image(root, binary, os, isa, nm, instructions):
@@ -47,7 +53,7 @@ def validate_image(root, binary, os, isa, nm, instructions):
     section = re.search(rf"^namespace {namespace}\n(.*?)^end {namespace}$", model, re.M | re.S)
     require(section is not None, f"{isa}: no checked namespace")
     address, _ = profile_text(binary, os, isa, nm, "ctr", len(b"".join(instructions[isa, "ctr"])))
-    suffix = RV_FETCH_SUFFIX if isa == "riscv64" else b""
+    suffix = RV_FETCH_SUFFIXES["sbox"] if isa == "riscv64" else b""
     chunks = instructions[isa, "sbox"]
     require(chunks[-1] == RETURN[isa] and chunks.count(RETURN[isa]) == 1, "AES S-box return instruction differs")
     require(STATUS[isa] in chunks, "AES S-box zero-status instruction differs")
@@ -68,8 +74,42 @@ def validate_image(root, binary, os, isa, nm, instructions):
     return entry, text, callers
 
 
+
+def validate_required_image(source, binary, system, isa, nm, instructions):
+    """Bind every mapped routine required by CtrCodeLoaded, plus RV64 fetch tails."""
+    namespace, _, anchor_size, literal_start, literal_size = TARGETS[isa]
+    model = re.search(rf"^namespace {namespace}\n(.*?)^end {namespace}$", source, re.M | re.S)
+    require(model is not None, f"{isa}: no checked image namespace")
+
+    def offset(name):
+        value = re.search(rf"^def {name}Offset : Nat := 0x([0-9a-f]+)$", model[1], re.M)
+        require(value is not None, f"{isa}: missing {name} offset")
+        return int(value[1], 16)
+
+    base, _ = profile_text(binary, system, isa, nm, "ctr", sum(map(len, instructions[isa, "ctr"])))
+    ranges = {}
+    for name in ROUTINES:
+        expected = b"".join(instructions[isa, name])
+        suffix = RV_FETCH_SUFFIXES[name] if isa == "riscv64" else b""
+        address, actual = profile_text(binary, system, isa, nm, name, len(expected), suffix)
+        require(address - base == offset(name) and actual == expected + suffix,
+                f"{binary.name}: required AES {name} mapping or fetch suffix differs")
+        ranges[name] = {"offset": address - base, "size": len(actual), "sha256": sha256(actual)}
+    literal_line = re.search(r"^def literals : Array UInt8 := #\[([^\]]+)\]$", model[1], re.M)
+    require(literal_line is not None, f"{isa}: missing AES literals")
+    expected = bytes(int(value, 16) for value in re.findall(r"0x([0-9a-f]{2})", literal_line[1]))
+    anchor, tail = profile_text(binary, system, isa, nm, "anchor", anchor_size,
+                                bytes(literal_start + literal_size - anchor_size))
+    actual = tail[literal_start:literal_start + literal_size]
+    require(anchor + literal_start - base == offset("literals") and actual == expected,
+            f"{binary.name}: required AES literal mapping differs")
+    ranges["literals"] = {"offset": offset("literals"), "size": len(actual), "sha256": sha256(actual)}
+    return ranges
+
+
 def check(build, root=ROOT, nm="llvm-nm", linker="ld64.lld", mutations=False):
-    instructions = recorded_instructions((root / IMAGE).read_text())
+    source = (root / IMAGE).read_text()
+    instructions = recorded_instructions(source)
     reports = {}
     with TemporaryDirectory(prefix="aes-sbox-images-") as tmp:
         scratch = Path(tmp)
@@ -84,16 +124,29 @@ def check(build, root=ROOT, nm="llvm-nm", linker="ld64.lld", mutations=False):
                     archive_data = archive.read_bytes()
                     obj = (directory / "aes.o").read_bytes()
                     require(subprocess.check_output(["llvm-ar", "p", archive, "aes.o"]) == obj, f"{profile}: archive AES member differs")
-                    if os == "macos":
-                        binary = scratch / profile
-                        subprocess.run([linker, "-arch", isa, "-platform_version", "macos", "12.0", "12.0",
-                                        "-no_uuid", "-e", "_crypto_aes128_ctr", "-u", "_crypto_aes128_ctr",
-                                        "-o", binary, archive], check=True, capture_output=True)
-                    else:
-                        binary = directory / (f"runner{variant}" + (".exe" if os == "windows" else ""))
+                    probe = scratch / (profile + ".archive-linked")
+                    symbol = "_crypto_aes128_ctr" if os == "macos" else "crypto_aes128_ctr"
+                    relink(isa, os, archive.resolve(), probe, symbol, "ld.lld", "lld-link", linker)
+                    binary = probe if os == "macos" else (
+                        directory / (f"runner{variant}" + (".exe" if os == "windows" else ""))
+                    )
+                    mapped = validate_required_image(source, binary, os, isa, nm, instructions)
+                    if binary != probe:
+                        relinked = validate_required_image(source, probe, os, isa, nm, instructions)
+                        require(relinked == mapped, f"{profile}: runner AES image differs from the archive relink")
                     entry, text, callers = validate_image(root, binary, os, isa, nm, instructions)
                     content = binary.read_bytes()
                     if mutations:
+                        def reject(index, reason, validate):
+                            altered = scratch / f"{profile}.mutant"
+                            altered.write_bytes(content[:index] + bytes([content[index] ^ 1]) + content[index + 1:])
+                            try:
+                                validate(altered)
+                            except ValueError as error:
+                                require(str(error) == reason, f"mutation rejected by the wrong gate: {error}")
+                            else:
+                                raise ValueError(f"{profile}: AES image mutation at {index} accepted")
+
                         pos = content.find(text)
                         require(pos >= 0 and content.find(text, pos + 1) < 0, f"{profile}: ambiguous AES S-box text")
                         chunks = instructions[isa, "sbox"]
@@ -111,21 +164,22 @@ def check(build, root=ROOT, nm="llvm-nm", linker="ld64.lld", mutations=False):
                             tests.append((member + call_offset + CALL_IMMEDIATE_BYTE[isa],
                                           f"AES {parent} reaches a different S-box"))
                         for index, expected_error in tests:
-                            altered = scratch / f"{profile}.mutant"
-                            changed = index
-                            altered.write_bytes(content[:changed] + bytes([content[changed] ^ 1]) + content[changed + 1:])
-                            try:
-                                validate_image(root, altered, os, isa, nm, instructions)
-                            except ValueError as error:
-                                require(str(error) == expected_error, f"mutation rejected by the wrong gate: {error}")
-                            else:
-                                raise ValueError(f"{profile}: AES S-box mutation at {index} accepted")
-                    symbol = b"_crypto_aes128_ctr" if os == "macos" else b"crypto_aes128_ctr"
+                            reject(index, expected_error,
+                                   lambda path: validate_image(root, path, os, isa, nm, instructions))
+                        other = b"".join(instructions[isa, "bitslice"])
+                        if isa == "riscv64":
+                            other += RV_FETCH_SUFFIXES["bitslice"]
+                        start = content.find(other)
+                        require(start >= 0 and content.find(other, start + 1) < 0, f"{profile}: ambiguous bitslice bytes")
+                        offsets = [start, start + len(other) - 1] if isa == "riscv64" else [start]
+                        for index in offsets:
+                            reject(index, f"{profile}.mutant: required AES bitslice mapping or fetch suffix differs",
+                                   lambda path: validate_required_image(source, path, os, isa, nm, instructions))
                     reports[profile] = {
                         "address": entry, "image_sha256": sha256(text), "linked_sha256": sha256(content),
                         "archive_sha256": sha256(archive_data), "object_sha256": sha256(obj),
-                        "archive_entry": archive_binding(os, archive_data, obj, symbol, "aes.o"),
-                        "callers": callers,
+                        "archive_entry": archive_binding(os, archive_data, obj, symbol.encode(), "aes.o"),
+                        "callers": callers, "required_image": mapped, "archive_relink_sha256": sha256(probe.read_bytes()),
                     }
     require(len(reports) == 13, "AES S-box profile coverage differs")
     return reports

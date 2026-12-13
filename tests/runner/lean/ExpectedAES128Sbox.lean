@@ -8,6 +8,22 @@ open Crypto.ARM64.Imported
 
 example : Stateless.Equal aes128_sbox.requirements := aes128_sbox.equal
 
+example {base} (c : SboxInvocation base) :
+    sboxBuffer c.cpu = c.cpu.readReg64 .x0 ∧
+    sboxDataRegion c.cpu = ⟨c.cpu.readReg64 .x0, 64⟩ ∧
+    (c.cpu.readReg64 .x0).toNat % 8 = 0 ∧
+    sboxStackRegion c.cpu = ⟨c.cpu.sp - 288#64, 288⟩ ∧
+    c.cpu.sp.toNat % 16 = 0 ∧
+    (c.cpu.readReg64 .lr).toNat % 4 = 0 ∧
+    c.cpu.pc = base + 0x9e0#64 ∧
+    (∀ p, (⟨c.cpu.readReg64 .x0, 64⟩ : Region).Contains p →
+      c.cpu.mem.canRead p 1 = true ∧ c.cpu.mem.canWrite p 1 = true) ∧
+    ∀ p, (⟨c.cpu.sp - 288#64, 288⟩ : Region).Contains p →
+      c.cpu.mem.canRead p 1 = true ∧ c.cpu.mem.canWrite p 1 = true :=
+  ⟨rfl, rfl, c.dataAligned, rfl, c.regions.aligned, c.returnAligned, c.pc,
+    fun p h => ⟨c.regions.dataRead p h, c.regions.dataWrite p h⟩,
+    fun p h => ⟨c.regions.stackRead p h, c.regions.stackWrite p h⟩⟩
+
 example {base} (c : SboxInvocation base) (env : c.Environment) :
     ∃ out, CtrSchedule base env 0 c.cpu (sboxEvents c.cpu) out ∧
       SboxFramedSchedule base env 0 ⟨c.cpu, c.fpcr⟩ (sboxEvents c.cpu) ⟨out, c.fpcr⟩ ∧
@@ -49,6 +65,32 @@ open Crypto.RISCV64 (memoryEvent)
 
 example : Stateless.Equal aes128_sbox.requirements := aes128_sbox.equal
 
+example {base} (c : SboxInvocation base) :
+    (∀ i : Fin 8, laneAddress c.cpu i = c.cpu.reg 10#5 + BitVec.ofNat 64 (8 * i.val)) ∧
+    sboxDataRegion c.cpu = ⟨c.cpu.reg 10#5, 64⟩ ∧
+    (c.cpu.reg 10#5).toNat % 8 = 0 ∧
+    sboxStackRegion c.cpu = ⟨c.cpu.reg 2#5 - 320#64, 320⟩ ∧
+    (c.cpu.reg 2#5).toNat % 16 = 0 ∧
+    (c.cpu.reg 1#5).toNat % 2 = 0 ∧
+    c.cpu.pc = base + 0xe10#64 ∧
+    (∀ p, (⟨c.cpu.reg 10#5, 64⟩ : Region).Contains p →
+      c.cpu.mem.canRead p 1 = true ∧ c.cpu.mem.canWrite p 1 = true) ∧
+    ∀ p, (⟨c.cpu.reg 2#5 - 320#64, 320⟩ : Region).Contains p →
+      c.cpu.mem.canRead p 1 = true ∧ c.cpu.mem.canWrite p 1 = true :=
+  ⟨fun _ => rfl, rfl, c.dataAligned, rfl, c.stackAligned, c.link, c.pc,
+    fun p h => ⟨c.dataRead p h, c.dataWrite p h⟩, fun p h => ⟨c.stackRead p h, c.stackWrite p h⟩⟩
+
+open Crypto.RISCV64.SailPort in
+example {base} (c : SboxInvocation base) (env : c.Environment) {events out}
+    (ran : c.platform.SystemExecution env events out) :
+    ∃ final,
+      OpSchedule aesInstruction Op.width Op.step Op.accesses env.schedule
+        0 c.platform.machine c.cpu events final out ∧
+      RegistersAgree final out ∧ RAMAgrees out.mem final ∧
+      ∀ r, IsSystemRegister r → final.regs.get? r = c.platform.machine.regs.get? r := by
+  obtain ⟨final, steps, state, system⟩ := ran
+  exact ⟨final, steps, state.regs, state.ram, system⟩
+
 example {base} (c : SboxInvocation base) (env : c.Environment) :
     ∃ out, CtrScheduledRun base env.schedule 0 c.cpu (sboxEvents c.cpu) out ∧
       c.platform.SystemExecution env (sboxEvents c.cpu) out ∧
@@ -85,6 +127,41 @@ open X86
 open Crypto.X86_64 (ReportedAccess savedReg platformState)
 
 example : Stateless.Equal aes128_sbox.requirements := aes128_sbox.equal
+
+example {base} (c : SboxInvocation base) :
+    (∀ i : Fin 8, laneAddress (c.cpu.regs.get .rdi) i =
+      c.cpu.regs.get .rdi + BitVec.ofNat 64 (8 * i.val)) ∧
+    planeRegion (c.cpu.regs.get .rdi) = ⟨c.cpu.regs.get .rdi, 64⟩ ∧
+    (c.cpu.regs.get .rdi).toNat % 8 = 0 ∧
+    sboxFrameRegion c.cpu = ⟨c.cpu.regs.get .rsp - 352#64, 360⟩ ∧
+    (c.cpu.regs.get .rsp).toNat % 16 = 8 ∧
+    canonical (c.cpu.mem.readSize .q (c.cpu.regs.get .rsp)) = true ∧
+    c.cpu.rip = base + 0xd40#64 ∧
+    (∀ p, (⟨c.cpu.regs.get .rdi, 64⟩ : Region).Contains p →
+      canonical p = true ∧ c.authority.readable p ∧ c.authority.writable p) ∧
+    (∀ p, (⟨c.cpu.regs.get .rsp - 352#64, 360⟩ : Region).Contains p →
+      canonical p = true ∧ c.authority.readable p) ∧
+    ∀ p, (⟨c.cpu.regs.get .rsp - 352#64, 352⟩ : Region).Contains p →
+      canonical p = true ∧ c.authority.writable p := by
+  have stack : sboxStack c.cpu = c.cpu.regs.get .rsp - 352#64 := by
+    simp only [sboxStack, leafStack, BitVec.sub_sub]; rfl
+  have frame : sboxFrameRegion c.cpu = ⟨c.cpu.regs.get .rsp - 352#64, 360⟩ := by
+    simp only [sboxFrameRegion, stack]
+  refine ⟨fun _ => rfl, rfl, c.dataAligned, frame, c.stackAligned, c.link, c.pc, ?_, ?_, ?_⟩
+  · intro p h
+    exact ⟨(c.dataRead p h).1, (c.dataRead p h).2, (c.dataWrite p h).2⟩
+  · intro p h
+    exact c.stackRead p (frame.symm ▸ h)
+  · intro p h
+    rw [← stack] at h
+    change (sboxStack c.cpu).toNat ≤ p.toNat ∧ p.toNat < (sboxStack c.cpu).toNat + 352 at h
+    apply c.stackWrite p
+    · change (sboxStack c.cpu).toNat ≤ p.toNat ∧ p.toNat < (sboxStack c.cpu).toNat + 360
+      exact ⟨h.1, by have := h.2; omega⟩
+    · have lower : sboxStack c.cpu ≤ p := h.1
+      rw [BitVec.toNat_sub_of_le lower]
+      have high := h.2
+      omega
 
 example {base} (c : SboxInvocation base) (env : c.Environment) :
     ∃ out, CtrScheduledRun base c.authority env 0 c.cpu (sboxEvents c.cpu) out ∧
