@@ -43,7 +43,7 @@ theorem run_scheduled_image {base : Addr} {s out : CPU} {code : List Instruction
     {m : Machine} (board : ScalarBoard m) (view : StateAgrees m t) :
     ∃ final result, runScheduled env timing tick m t code.length =
       some (final,result,accessTrace code s,timing.runCost code s) ∧
-      StateAgrees final result ∧ BorrowAgreement P out result := by
+      StateAgrees final result ∧ SystemRegistersAgree m final ∧ BorrowAgreement P out result := by
   induction path generalizing tick t m with
   | nil => simp at hasReturn
   | @cons s out i tail decoded last rest ih =>
@@ -87,7 +87,7 @@ theorem run_scheduled_image {base : Addr} {s out : CPU} {code : List Instruction
       by_cases returning : i.op = .ret
       · obtain rfl := last returning
         cases rest
-        refine ⟨next,i.step current,?_,nextView,after⟩
+        refine ⟨next,i.step current,?_,nextView,sys,after⟩
         dsimp only [current] at obs cost
         have eta : (⟨.ret,i.bytes⟩ : Instruction) = i := by rw [← returning]
         simp [returning, accessTrace, TimingProfile.runCost, eta, ← obs, cost, current]
@@ -96,14 +96,36 @@ theorem run_scheduled_image {base : Addr} {s out : CPU} {code : List Instruction
           rcases List.mem_cons.mp member with eq | later
           · subst j; exact (returning ret).elim
           · exact ⟨j,later,ret⟩
-        obtain ⟨final,result,tailRun,finalView,lastAgree⟩ := ih later tailRet
+        obtain ⟨final,result,tailRun,finalView,lastSys,lastAgree⟩ := ih later tailRet
           ((permitted_step_exec i s _ _).trans executable)
           (fun a h => placed a (List.mem_append_right _ h)) (site.2 _ (step_offset returning))
           (fun a h => footprint a (List.mem_append_right _ h)) (tick+1) (i.step current)
           after (mboard.of_system sys) nextView
-        refine ⟨final,result,?_,finalView,lastAgree⟩
+        refine ⟨final,result,?_,finalView,sys.trans lastSys,lastAgree⟩
         dsimp only [current] at obs cost tailRun
         simp [returning, tailRun, accessTrace, TimingProfile.runCost, ← obs, cost]
+
+theorem sha256_sail_scheduled_full {base : Addr} {s : CPU} {message : Crypto.Reference.ByteList}
+    {extent : Nat} (entry : CallerEntry base s message extent) (place : CallerPlacement base s extent)
+    (env : BorrowedEnvironment base s extent) (timing : TimingProfile)
+    {m : Machine} (board : ScalarBoard m) (view : StateAgrees m s) :
+    ∃ final out, runScheduled env.schedule timing 0 m s (callSteps message.bytes.size) =
+      some (final,out,accessTrace (callCode message.bytes.size) s,timing.runCost (callCode message.bytes.size) s) ∧
+      StateAgrees final out ∧ SystemRegistersAgree m final ∧ CallResult s out message ∧
+      ∀ a ∈ accessTrace (callCode message.bytes.size) s,
+        Crypto.Baseline.CallAccess (callBorrow base s extent) (memoryEvent a) ∧
+        ∀ tick st, ¬ Crypto.Baseline.DataRace (memoryEvent a) (env.events tick st) := by
+  obtain ⟨serial,path,perms,answer,_⟩ := sha_call_path entry
+  have boundary : (s.pc-base).toNat ∈ shaStarts := by simpa [entry.pc] using sha_entry_boundary
+  have imageWithin (j : Nat) (hj : j < image.size) : (callBorrow base s extent).protected
+      (base + BitVec.ofNat 64 j) := .inl (.inr (caller_region_contains_offset (callerImage base) entry.imageValid j hj))
+  obtain ⟨final,out,ran,agree,system,borrow⟩ := run_scheduled_image path perms (call_has_return _)
+    place.imageWindow entry.imageAligned place.fetchExecutable (place.access_trace entry) boundary
+    env.schedule timing imageWithin (call_access_borrow entry path) 0 s (.refl _ _) board view
+  have budget : (callCode message.bytes.size).length = callSteps message.bytes.size := call_instruction_count _
+  rw [budget] at ran
+  exact ⟨final,out,ran,agree,system,CallResult.of_borrow_agreement entry answer borrow,fun a h =>
+    ⟨borrowed_access_safe entry path a h,fun tick st => borrowed_access_no_race entry path a h _ (env.allowed tick st)⟩⟩
 
 theorem sha256_sail_scheduled {base : Addr} {s : CPU} {message : Crypto.Reference.ByteList}
     {extent : Nat} (entry : CallerEntry base s message extent) (place : CallerPlacement base s extent)
@@ -115,16 +137,8 @@ theorem sha256_sail_scheduled {base : Addr} {s : CPU} {message : Crypto.Referenc
       ∀ a ∈ accessTrace (callCode message.bytes.size) s,
         Crypto.Baseline.CallAccess (callBorrow base s extent) (memoryEvent a) ∧
         ∀ tick st, ¬ Crypto.Baseline.DataRace (memoryEvent a) (env.events tick st) := by
-  obtain ⟨serial,path,perms,answer,_⟩ := sha_call_path entry
-  have boundary : (s.pc-base).toNat ∈ shaStarts := by simpa [entry.pc] using sha_entry_boundary
-  have imageWithin (j : Nat) (hj : j < image.size) : (callBorrow base s extent).protected
-      (base + BitVec.ofNat 64 j) := .inl (.inr (caller_region_contains_offset (callerImage base) entry.imageValid j hj))
-  obtain ⟨final,out,ran,agree,borrow⟩ := run_scheduled_image path perms (call_has_return _)
-    place.imageWindow entry.imageAligned place.fetchExecutable (place.access_trace entry) boundary
-    env.schedule timing imageWithin (call_access_borrow entry path) 0 s (.refl _ _) board view
-  have budget : (callCode message.bytes.size).length = callSteps message.bytes.size := call_instruction_count _
-  rw [budget] at ran
-  exact ⟨final,out,ran,agree,CallResult.of_borrow_agreement entry answer borrow,fun a h =>
-    ⟨borrowed_access_safe entry path a h,fun tick st => borrowed_access_no_race entry path a h _ (env.allowed tick st)⟩⟩
+  obtain ⟨final, out, ran, agree, _, result, effects⟩ :=
+    sha256_sail_scheduled_full entry place env timing board view
+  exact ⟨final, out, ran, agree, result, effects⟩
 
 end Crypto.RISCV64.SailPort
