@@ -1480,6 +1480,14 @@ crypto_kzg_validate_g1(bytes, point) -> status
 - The KZG and BLS official and generated production vectors exercise commitment and proof validation through their enclosing operations.
 - [Direct native vectors](../../tests/runner/test_kzg_validate_g1_native.py) cover accepted infinity, finite subgroup points of either sign, invalid encodings, rejection rollback and stack and ABI preservation.
 
+### Proofs
+
+| ID | Statement |
+|---|---|
+| `equal` | [Expected Lean statement](../../tests/runner/lean/ExpectedKzgValidateG1.lean) for the linked baseline and accelerated profiles across supported platforms. |
+
+The proof covers all 48-byte inputs, the full output and failure rollback, the core ABI, and paired cost and memory-access traces for equal public inputs under protected interleaving.
+
 ## Function `crypto_kzg_challenge`
 
 Computes the Fiat-Shamir challenge of a blob and its commitment (`computeChallenge`).

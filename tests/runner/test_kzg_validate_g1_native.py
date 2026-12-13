@@ -96,6 +96,10 @@ int main(void) {
 
 
 def main():
+    if sys.argv[1:] == ["--reference-vectors"]:
+        for key, point, status in cases():
+            print(key.hex(), "error" if status else point.hex())
+        return
     targets = (
         ("x86_64", "x86_64-linux-gnu", ("-march=x86-64",), (), 2576),
         ("arm64", "aarch64-linux-gnu", ("-march=armv8-a",), ("qemu-aarch64",), 2736),

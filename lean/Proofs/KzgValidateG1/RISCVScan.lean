@@ -38,16 +38,16 @@ theorem scan_shape :
   decide +kernel
 
 structure ScanFrame (s t : CPU) : Prop where
-  input : t.reg 9 = s.reg 9
-  output : t.reg 18 = s.reg 18
-  stack : t.reg 2 = s.reg 2
-  globalPointer : t.reg 3 = s.reg 3
-  threadPointer : t.reg 4 = s.reg 4
+  input : t.reg 9#5 = s.reg 9#5
+  output : t.reg 18#5 = s.reg 18#5
+  stack : t.reg 2#5 = s.reg 2#5
+  globalPointer : t.reg 3#5 = s.reg 3#5
+  threadPointer : t.reg 4#5 = s.reg 4#5
   memory : t.mem = s.mem
 
 theorem headerEffect (s : CPU) :
     ScanFrame s (run header s) ∧ (run header s).pc =
-      s.pc + (if s.mem.read8 (s.reg 9) = 192 then 12#64 else 196#64) := by
+      s.pc + (if s.mem.read8 (s.reg 9#5) = 192#8 then 12#64 else 196#64) := by
   have x0 (q : CPU) : q.reg 0 = 0 := reg_zero q
   simp (config := {decide := true}) only [header, run, List.foldl_cons, List.foldl_nil, scalar,
     Operation.step, Crypto.AES128CTR.RISCV64.Op.step, Crypto.Poly1305.RISCV64.Op.step,
@@ -70,7 +70,7 @@ theorem headerEffect (s : CPU) :
   · simp_all [BitVec.add_assoc, byte]
 
 theorem tailEffect (s : CPU) :
-    ScanFrame s (run tail s) ∧ (run tail s).reg 5 = tailValue s.mem (s.reg 9) ∧
+    ScanFrame s (run tail s) ∧ (run tail s).reg 5#5 = tailValue s.mem (s.reg 9#5) ∧
       (run tail s).pc = s.pc + 60#64 := by
   simp (config := {decide := true}) only [tail, run, List.flatMap_cons, List.flatMap_nil, List.cons_append,
     List.nil_append, List.foldl_cons, List.foldl_nil, scalar, orTail, Operation.step,
@@ -85,22 +85,22 @@ theorem tailEffect (s : CPU) :
 
 theorem tailBranchEffect (s : CPU) :
     ScanFrame s (tailBranch.step s) ∧ (tailBranch.step s).pc =
-      s.pc + (if s.reg 5 = 0 then 4#64 else 124#64) := by
+      s.pc + (if s.reg 5#5 = 0 then 4#64 else 124#64) := by
   simp only [tailBranch, scalar, Operation.step, Crypto.AES128CTR.RISCV64.Op.step,
     Crypto.Poly1305.RISCV64.Op.step, Crypto.ChaCha20.RISCV64.Op.step,
     Crypto.HMACSHA256.RISCV64.Op.step, Crypto.RISCV64.Instruction.step,
     Crypto.RISCV64.Branch.taken, reg_zero]
   split <;> rename_i h
-  · have hn : s.reg 5 ≠ 0 := by simpa [BEq.beq] using h
+  · have hn : s.reg 5#5 ≠ 0 := by simpa [BEq.beq] using h
     rw [if_neg hn]
     exact ⟨⟨rfl,rfl,rfl,rfl,rfl,rfl⟩, rfl⟩
-  · have hz : s.reg 5 = 0 := by simpa [BEq.beq] using h
+  · have hz : s.reg 5#5 = 0 := by simpa [BEq.beq] using h
     rw [if_pos hz]
     exact ⟨⟨rfl,rfl,rfl,rfl,rfl,rfl⟩, rfl⟩
 
 theorem isInfinity_memory (s : CPU) :
-    isInfinity (readMemoryBytes s.mem (s.reg 9)) ↔
-      s.mem.read8 (s.reg 9) = 192 ∧ tailValue s.mem (s.reg 9) = 0 := by
+    isInfinity (readMemoryBytes s.mem (s.reg 9#5)) ↔
+      s.mem.read8 (s.reg 9#5) = 192 ∧ tailValue s.mem (s.reg 9#5) = 0 := by
   rw [tail_value_eq]
   unfold isInfinity
   apply and_congr_left'

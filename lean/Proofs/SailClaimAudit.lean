@@ -138,6 +138,67 @@ def composedScheduleChecked (relation scalar : Name) : MetaM Bool :=
 def officialCompositionChecked (relation : Name) (segments : Nat) : MetaM Bool :=
   checkComposedSchedule relation none segments
 
+private def kzgWrapper := `Crypto.KzgValidateG1.RISCV64.WrapperRun
+private def kzgStep := `Crypto.KzgValidateG1.RISCV64.ScheduledStep
+private def kzgExecution := `Crypto.KzgValidateG1.RISCV64.Execution
+
+private def sameArguments (a b : Array Expr) : MetaM Bool := do
+  unless a.size == b.size do return false
+  for i in [:a.size] do
+    unless ← isDefEq a[i]! b[i]! do return false
+  return true
+
+private def kzgExecutionChecked : MetaM Bool := do
+  unless ← officialCompositionChecked keyValidatePointSailPath 1 do return false
+  let .inductInfo wrapper ← getConstInfo kzgWrapper | return false
+  let .inductInfo outer ← getConstInfo kzgExecution | return false
+  let [nil, cons] := wrapper.ctors | return false
+  let [plain, called] := outer.ctors | return false
+  unless ← forallTelescopeReducing (← getConstInfo nil).type (fun _ goal => do
+    let some args ← scheduleArguments kzgWrapper goal | return false
+    zeroSchedule args) do return false
+  unless ← forallTelescopeReducing (← getConstInfo cons).type (fun fields goal => do
+    let some args ← scheduleArguments kzgWrapper goal | return false
+    let #[tail] ← constructorFields fields kzgWrapper | return false
+    let inst := fields[fields.size - 2]!
+    let some step ← scheduleArguments kzgStep (← inferType inst) | return false
+    let stepApp ← whnf (← inferType inst)
+    let stepEnv := stepApp.getAppArgs[1]!
+    let next ← mkAppM `HAdd.hAdd #[args[1]!, mkNatLit 1]
+    let trace ← mkAppM `List.cons #[step[4]!, tail[4]!]
+    unless ← sameArguments args #[stepEnv, step[1]!, step[2]!, step[3]!, trace, tail[5]!, tail[6]!] do
+      return false
+    unless ← sameArguments tail #[stepEnv, next, step[5]!, step[6]!, tail[4]!, args[5]!, args[6]!] do
+      return false
+    let projected ← mkAppM `Crypto.KzgValidateG1.RISCV64.ScheduledStep.projected #[inst]
+    let projectedType ← whnf (← inferType projected)
+    unless projectedType.isAppOfArity `Exists 2 do return false
+    let packed := projectedType.getAppArgs
+    withLocalDeclD `ast packed[0]! fun ast => do
+      let conjunction ← whnf (mkApp packed[1]! ast)
+      unless conjunction.isAppOfArity `And 2 do return false
+      withLocalDeclD `retired conjunction.getAppArgs[1]! fun retired =>
+        retirementBetween retired args[2]! tail[2]!) do return false
+  unless ← forallTelescopeReducing (← getConstInfo plain).type (fun fields goal => do
+    let some args ← scheduleArguments kzgExecution goal | return false
+    let #[run] ← constructorFields fields kzgWrapper | return false
+    sameArguments args run) do return false
+  forallTelescopeReducing (← getConstInfo called).type fun fields goal => do
+    let some args ← scheduleArguments kzgExecution goal | return false
+    let #[first,last] ← constructorFields fields kzgWrapper | return false
+    let #[child] ← constructorFields fields keyValidatePointSailPath | return false
+    let before ← mkAppM `List.length #[first[4]!]
+    let childTick ← mkAppM `HAdd.hAdd #[args[1]!, before]
+    let inside ← mkAppM `List.length #[child[4]!]
+    let lastTick ← mkAppM `HAdd.hAdd #[childTick, inside]
+    let trace ← mkAppM `List.map #[mkConst `Crypto.KzgValidateG1.RISCV64.Event.baseline, child[4]!]
+    let joined ← mkAppM `List.append #[first[4]!, trace]
+    let whole ← mkAppM `List.append #[joined, last[4]!]
+    return (← sameArguments first #[args[0]!, args[1]!, args[2]!, args[3]!, first[4]!, child[2]!, child[3]!]) &&
+      (← sameArguments child #[args[0]!, childTick, first[5]!, first[6]!, child[4]!, last[2]!, last[3]!]) &&
+      (← sameArguments last #[args[0]!, lastTick, child[5]!, child[6]!, last[4]!, args[5]!, args[6]!]) &&
+      (← isDefEq args[4]! whole)
+
 private def publicKeySailStage := `Crypto.Ed25519.PublicKey.RISCV64.Qualified.Stage
 
 private def publicKeyStageChecked : MetaM Bool := do
@@ -180,6 +241,8 @@ private partial def executionConclusions (goal : Expr) (remaining : Nat) : MetaM
     return if ← officialCompositionChecked g1DecodeSailPath 1 then 1 else 0
   if goal.getAppFn.isConstOf keyValidatePointSailPath then
     return if ← officialCompositionChecked keyValidatePointSailPath 1 then 1 else 0
+  if goal.getAppFn.isConstOf kzgExecution then
+    return if ← kzgExecutionChecked then 1 else 0
   if goal.getAppFn.isConstOf cyclotomicPowSailPath then
     return if ← officialCompositionChecked cyclotomicPowSailPath 3 then 1 else 0
   if goal.isAppOfArity `Eq 3 then

@@ -2611,6 +2611,19 @@ BLS_SECRET_KEY = Proof(
 )
 
 
+def check_kzg_validate_g1_artifacts(build, nm, root):
+    from check_kzg_validate_g1_linked_images import check
+    return check(build, nm, root)
+
+
+KZG_VALIDATE_G1 = BlsNegProfilesProof(
+    "kzg-validate-g1", "KzgValidateG1", "docs/reference/kzg.md",
+    ("crypto_kzg_validate_g1",), check_kzg_validate_g1_artifacts, KECCAK.targets,
+    module="KzgValidateG1Equal", review_name="kzg-validate-g1",
+    result_functions=KZG_FR_SUB.result_functions,
+)
+
+
 def check_bls_key_validate_point_artifacts(build, nm, root):
     from check_bls_key_validate_point_linked_images import check
     return check(build, nm, root)
@@ -2833,6 +2846,8 @@ def expected_statement(proof=HMAC):
         return (ROOT / "tests/runner/lean/ExpectedBlsG1InSubgroup.lean").read_text()
     if proof.name == "bls-g1-decode":
         return (ROOT / "tests/runner/lean/ExpectedBlsG1Decode.lean").read_text()
+    if proof.name == "kzg-validate-g1":
+        return (ROOT / "tests/runner/lean/ExpectedKzgValidateG1.lean").read_text()
     if proof.name == "bls-key-validate-point":
         return (ROOT / "tests/runner/lean/ExpectedBlsKeyValidatePoint.lean").read_text()
     if proof.name == "bls-key-validate":
@@ -3547,6 +3562,73 @@ def blob_to_poly_test_evidence(output):
     return {"native_profiles": sorted(profiles), "linked_mutations": sorted(expected)}
 
 
+def validate_kzg_validate_g1_requirements(root, proof):
+    scope = json.loads((root / "lean/verification-scope.json").read_text())["kzg_validate_g1_equal"]
+    claims = {name: {"profile": target["abi"], "theorems": target["theorems"]}
+              for name, target in scope["targets"].items()}
+    if claims != proof.claims or scope["expected_statement"] != "tests/runner/lean/ExpectedKzgValidateG1.lean":
+        raise ValueError("KZG G1 validation proof scope differs")
+    ref = scope["reference"]
+    if (ref["upstream_entry"], ref["ethlib_commit"]) != (
+            "EthLib.Cryptography.Kzg.validateKzgG1Point", "784bccaf1632af158cbe8fd7c056137cfd6c47b8"):
+        raise ValueError("KZG G1 validation EthLib reference differs")
+    if scope["targets"]["linux-riscv64"]["compressed_return_fetch_suffix_hex"] != "1300":
+        raise ValueError("KZG G1 validation Sail fetch suffix differs")
+
+
+KZG_VALIDATE_G1_NATIVE_PROFILES = ("x86_64", "x86_64-sha", "arm64", "arm64-sha", "riscv64")
+
+
+def kzg_validate_g1_checks(root):
+    scope = json.loads((root / "lean/verification-scope.json").read_text())["kzg_validate_g1_equal"]
+    profiles = KZG_VALIDATE_G1_NATIVE_PROFILES
+    mutations = [f"PASS rejected {profile} {part} mutation" for profile in profiles
+                 for part in ("infinity dispatch", "Montgomery one", "point call")]
+    mutations.append("PASS rejected riscv64 Sail fetch suffix mutation")
+    return {"native_profiles": [f"linux-{profile}" for profile in profiles],
+            "linked_mutations": sorted(mutations), "arm64_fpcr_replayed": sorted(scope["arm64_fpcr"])}
+
+
+def kzg_validate_g1_test_evidence(root, output):
+    checks = kzg_validate_g1_checks(root)
+    stem = "kzg-validate-g1"
+    expected_fpcr = checks["arm64_fpcr_replayed"]
+    if (output / f"{stem}-statement.log").read_bytes():
+        raise ValueError("KZG G1 validation typed statement validation log differs")
+    if (output / f"{stem}-reference-vectors.log").read_text() != (
+            "PASS 132 independent KZG G1 validator reference vectors\n"):
+        raise ValueError("KZG G1 reference vector validation log differs")
+    audit = (output / f"{stem}-axioms.log").read_text()
+    frames = re.findall(r"FPCR FRAME PASS ([\w.]+):", audit)
+    fresh_frames = re.findall(r"^KERNEL PASS ([\w.]+)$",
+                              (output / f"{stem}-fpcr-kernel.log").read_text(), re.M)
+    if sorted(frames) != sorted(expected_fpcr) or sorted(fresh_frames) != sorted(expected_fpcr):
+        raise ValueError("KZG G1 validation requires arbitrary FPCR audits and fresh kernel checks")
+    profiles = KZG_VALIDATE_G1_NATIVE_PROFILES
+    direct = "PASS 264 direct cases, memory, ABI and stack bound"
+    expected_direct = [line for profile in profiles for line in (f"linux-{profile}", direct)]
+    if (output / f"{stem}-direct.log").read_text().splitlines() != expected_direct:
+        raise ValueError("KZG G1 validation direct profiles differ")
+    production = (output / f"{stem}-production.log").read_text().splitlines()
+    heads = checks["native_profiles"]
+    if [line for line in production if line.startswith("linux-")] != heads:
+        raise ValueError("KZG G1 validation production profiles differ")
+    for index, head in enumerate(heads):
+        next_head = production.index(heads[index+1]) if index+1 < len(heads) else len(production)
+        lines = production[production.index(head)+1:next_head]
+        if ("PASS bls-official.bin: 130 cases" not in lines or
+                "PASS bls-generated.bin: 391 cases" not in lines or
+                "PASS kzg-official.bin: 303 cases" not in lines or
+                "PASS kzg-generated.bin: 9 cases" not in lines or
+                "PASS abi crypto_kzg_verify_kzg_proof: kept registers, stack pointer and flags" not in lines or
+                not any(line.startswith("PASS stack crypto_kzg_verify_kzg_proof: ") for line in lines) or
+                any(line.startswith(("FAIL", "SKIP")) for line in lines)):
+            raise ValueError(f"invalid KZG G1 validation production receipt for {head}")
+    if sorted((output / f"{stem}-mutations.log").read_text().splitlines()) != checks["linked_mutations"]:
+        raise ValueError("KZG G1 validation linked mutations differ")
+    return checks
+
+
 def validate_bls_key_validate_point_requirements(root, proof):
     scope = json.loads((root / "lean/verification-scope.json").read_text())["bls_key_validate_point_equal"]
     claims = {name: {"profile": target["abi"], "theorems": target["theorems"]}
@@ -3787,6 +3869,8 @@ def manifest(root, proof=HMAC):
         validate_roots_requirements(root, proof)
     if proof.name == "kzg-blob-to-poly":
         validate_kzg_blob_to_poly_requirements(root, proof)
+    if proof.name == "kzg-validate-g1":
+        validate_kzg_validate_g1_requirements(root, proof)
     if proof.name == "bls-key-validate-point":
         validate_bls_key_validate_point_requirements(root, proof)
     if proof.name == "bls-key-validate":
@@ -3804,7 +3888,7 @@ def manifest(root, proof=HMAC):
         "lean_dependencies": json.loads((root / "lake-manifest.json").read_text()),
         "standard_commit": scope["standard"]["commit"],
         **({"ethlib": scope[proof.name.replace("-", "_") + "_equal"]["reference"]}
-           if proof.name in {"kzg-fr-to-bytes", "kzg-fr-from-bytes", "kzg-fr-from-u64", "kzg-fr-from-digest", "kzg-fr-pow", "kzg-fr-inverse", "kzg-roots-of-unity", "kzg-blob-to-poly", "kzg-domain", "sha512-update", "bls-key-validate-point", "bls-key-validate", "bls-fp2-sub", "bls-fp2-mul-nr", "bls-fp2-mul-fp", "bls-fp6-add", "bls-fp6-sub"} else {}),
+           if proof.name in {"kzg-fr-to-bytes", "kzg-fr-from-bytes", "kzg-fr-from-u64", "kzg-fr-from-digest", "kzg-fr-pow", "kzg-fr-inverse", "kzg-roots-of-unity", "kzg-blob-to-poly", "kzg-domain", "sha512-update", "kzg-validate-g1", "bls-key-validate-point", "bls-key-validate", "bls-fp2-sub", "bls-fp2-mul-nr", "bls-fp2-mul-fp", "bls-fp6-add", "bls-fp6-sub"} else {}),
         **({"rfc8032": scope[proof.name.replace("-", "_") + "_equal"]["reference"]}
            if proof.name in {"ed25519-fe-mul", "ed25519-fe-pow", "ed25519-point-encode", "ed25519-point-double", "ed25519-point-add", "ed25519-point-mul", "ed25519-point-decode", "ed25519-expand", "ed25519-public-key", "ed25519-hash", "ed25519-sign", "ed25519-scalar-reduce"} else {}),
     }
@@ -4149,7 +4233,7 @@ def evidence(root, build, output, proof=HMAC):
                 match = re.fullmatch(r"AXIOMS PASS [\w.]+: \[(.*)\]", line)
                 if match is None or set(match[1].split(", ")) != approved:
                     raise ValueError(f"{proof.name} axiom audit lists an unapproved set")
-    if proof.name in {"bls-fp6-add", "bls-fp6-sub", "bls-fp2-mul-fp", "sha512-init", "kzg-fr-add", "kzg-fr-sub", "kzg-fr-mul", "kzg-fr-canonical", "kzg-fr-to-bytes", "kzg-fr-from-bytes", "kzg-fr-from-u64", "kzg-fr-from-digest", "kzg-fr-pow", "kzg-fr-inverse", "kzg-roots-of-unity", "kzg-blob-to-poly", "kzg-bit-reversal", "kzg-domain", "sha512-blocks", "sha512-final", "sha512-update", "sha512-one-shot", "ed25519-expand", "x25519-add", "x25519-sub", "x25519-mul-a24", "x25519-mul", "x25519-invert", "x25519", "x25519-cswap", "keccak-256", "bls-fp2-sgn0", "ed25519-point-encode", "ed25519-point-double", "ed25519-point-add", "ed25519-point-mul", "ed25519-point-decode", "p256-public-key", "bls-fp6-neg", "bls-g1-mul", "bls-g1-add", "bls-g1-in-subgroup", "bls-g1-decode", "bls-key-validate-point", "bls-key-validate", "bls-g1-uncompress", "bls-fp-mul-standard", "bls-fp-add-standard", "bls-fp-sub-standard", "bls-fp-inverse", "bls-g1-affine", "bls-g1-compress"}:
+    if proof.name in {"bls-fp6-add", "bls-fp6-sub", "bls-fp2-mul-fp", "sha512-init", "kzg-fr-add", "kzg-fr-sub", "kzg-fr-mul", "kzg-fr-canonical", "kzg-fr-to-bytes", "kzg-fr-from-bytes", "kzg-fr-from-u64", "kzg-fr-from-digest", "kzg-fr-pow", "kzg-fr-inverse", "kzg-roots-of-unity", "kzg-blob-to-poly", "kzg-bit-reversal", "kzg-domain", "sha512-blocks", "sha512-final", "sha512-update", "sha512-one-shot", "ed25519-expand", "x25519-add", "x25519-sub", "x25519-mul-a24", "x25519-mul", "x25519-invert", "x25519", "x25519-cswap", "keccak-256", "bls-fp2-sgn0", "ed25519-point-encode", "ed25519-point-double", "ed25519-point-add", "ed25519-point-mul", "ed25519-point-decode", "p256-public-key", "bls-fp6-neg", "bls-g1-mul", "bls-g1-add", "bls-g1-in-subgroup", "bls-g1-decode", "kzg-validate-g1", "bls-key-validate-point", "bls-key-validate", "bls-g1-uncompress", "bls-fp-mul-standard", "bls-fp-add-standard", "bls-fp-sub-standard", "bls-fp-inverse", "bls-g1-affine", "bls-g1-compress"}:
         kernel_log = (output / f"{proof.name}-kernel.log").read_text()
         replayed = re.findall(r"^KERNEL PASS ([\w.]+)$", kernel_log, re.MULTILINE)
         if len(replayed) != len(proof.theorems) or set(replayed) != proof.theorems:
@@ -4159,7 +4243,7 @@ def evidence(root, build, output, proof=HMAC):
         header = "Replaying 1 audited declarations and their dependencies in a fresh kernel"
         if lines[::2] != [header] * len(proof.theorems) or lines[1::2] != [f"KERNEL PASS {name}" for name in replayed]:
             raise ValueError(f"{proof.name} fresh kernel replay must contain one run for each ISA")
-    if proof.name in {"bls-fp6-add", "bls-fp6-sub", "bls-fp2-mul-fp", "sha512-init", "kzg-fr-add", "kzg-fr-sub", "kzg-fr-mul", "kzg-fr-canonical", "kzg-fr-to-bytes", "kzg-fr-from-bytes", "kzg-fr-from-u64", "kzg-fr-from-digest", "kzg-fr-pow", "kzg-fr-inverse", "kzg-roots-of-unity", "kzg-blob-to-poly", "kzg-bit-reversal", "kzg-domain", "sha512-blocks", "sha512-final", "sha512-update", "sha512-one-shot", "ed25519-expand", "x25519-add", "x25519-sub", "x25519-mul-a24", "x25519-mul", "x25519-invert", "x25519", "x25519-cswap", "keccak-256", "bls-fp2-sgn0", "ed25519-point-encode", "ed25519-point-double", "ed25519-point-add", "ed25519-point-mul", "ed25519-point-decode", "bls-fp6-neg", "bls-fp-mul-standard", "bls-fp-add-standard", "bls-fp-sub-standard", "bls-g1-in-subgroup", "bls-g1-decode", "bls-key-validate-point", "bls-key-validate", "bls-g1-uncompress", "bls-fp-inverse", "bls-g1-affine", "bls-g1-compress"}:
+    if proof.name in {"bls-fp6-add", "bls-fp6-sub", "bls-fp2-mul-fp", "sha512-init", "kzg-fr-add", "kzg-fr-sub", "kzg-fr-mul", "kzg-fr-canonical", "kzg-fr-to-bytes", "kzg-fr-from-bytes", "kzg-fr-from-u64", "kzg-fr-from-digest", "kzg-fr-pow", "kzg-fr-inverse", "kzg-roots-of-unity", "kzg-blob-to-poly", "kzg-bit-reversal", "kzg-domain", "sha512-blocks", "sha512-final", "sha512-update", "sha512-one-shot", "ed25519-expand", "x25519-add", "x25519-sub", "x25519-mul-a24", "x25519-mul", "x25519-invert", "x25519", "x25519-cswap", "keccak-256", "bls-fp2-sgn0", "ed25519-point-encode", "ed25519-point-double", "ed25519-point-add", "ed25519-point-mul", "ed25519-point-decode", "bls-fp6-neg", "bls-fp-mul-standard", "bls-fp-add-standard", "bls-fp-sub-standard", "bls-g1-in-subgroup", "bls-g1-decode", "kzg-validate-g1", "bls-key-validate-point", "bls-key-validate", "bls-g1-uncompress", "bls-fp-inverse", "bls-g1-affine", "bls-g1-compress"}:
         sail = [line.removeprefix("SAIL CLAIM PASS ") for line in audit if line.startswith("SAIL CLAIM PASS ")]
         rv64 = {name for name in proof.theorems if "RISCV64" in name.split(".")}
         if len(sail) != 1 or set(sail) != rv64:
@@ -4526,6 +4610,8 @@ def evidence(root, build, output, proof=HMAC):
                 raise ValueError(f"Fr byte-codec {suffix} validation log differs")
     if proof.name == "kzg-blob-to-poly":
         bridge = blob_to_poly_test_evidence(output)
+    if proof.name == "kzg-validate-g1":
+        bridge = kzg_validate_g1_test_evidence(root, output)
     if proof.name == "bls-key-validate-point":
         bridge = bls_key_validate_point_test_evidence(root, output)
     if proof.name == "bls-key-validate":
@@ -4605,6 +4691,8 @@ def receipt_fields(root, build, selected_hash, proof=HMAC, replay=None, *, sourc
         receipt.update(ed25519_scalar_add_bridge_checks())
     if proof.name == "bls-g1-neg":
         receipt.update(bls_g1_neg_bridge_checks())
+    if proof.name == "kzg-validate-g1":
+        receipt.update(kzg_validate_g1_checks(root))
     if proof.name == "bls-key-validate-point":
         receipt.update(bls_key_validate_point_checks(root))
     if proof.name == "bls-key-validate":
@@ -4641,7 +4729,7 @@ def checked_receipt(root, build, selected, selected_hash, support, proof=HMAC, i
         raise ValueError(f"{proof.name} proof evidence is missing a theorem audit")
     replay = support.get("replay_origin")
     if replay is not None:
-        if proof.name in {"bls-fp2-mul-fp", "bls-fp6-add", "bls-fp6-sub", "bls-key-validate-point", "bls-key-validate", "keccak-256", "kzg-fr-add", "kzg-fr-sub", "kzg-fr-mul", "kzg-fr-canonical", "kzg-fr-to-bytes", "kzg-fr-from-bytes", "kzg-fr-from-u64", "kzg-fr-from-digest", "kzg-fr-pow", "kzg-fr-inverse", "kzg-roots-of-unity", "kzg-blob-to-poly", "kzg-bit-reversal", "kzg-domain", "sha512-blocks", "sha512-final", "sha512-update", "sha512-one-shot", "ed25519-expand", "x25519-sub", "x25519-mul-a24", "x25519-mul", "x25519-invert", "x25519", "x25519-cswap", "ed25519-point-mul", "ed25519-point-decode", "ed25519-public-key", "ed25519-hash", "ed25519-sign"}:
+        if proof.name in {"bls-fp2-mul-fp", "bls-fp6-add", "bls-fp6-sub", "kzg-validate-g1", "bls-key-validate-point", "bls-key-validate", "keccak-256", "kzg-fr-add", "kzg-fr-sub", "kzg-fr-mul", "kzg-fr-canonical", "kzg-fr-to-bytes", "kzg-fr-from-bytes", "kzg-fr-from-u64", "kzg-fr-from-digest", "kzg-fr-pow", "kzg-fr-inverse", "kzg-roots-of-unity", "kzg-blob-to-poly", "kzg-bit-reversal", "kzg-domain", "sha512-blocks", "sha512-final", "sha512-update", "sha512-one-shot", "ed25519-expand", "x25519-sub", "x25519-mul-a24", "x25519-mul", "x25519-invert", "x25519", "x25519-cswap", "ed25519-point-mul", "ed25519-point-decode", "ed25519-public-key", "ed25519-hash", "ed25519-sign"}:
             raise ValueError(f"{proof.name} requires fresh kernel replay for this build")
         identity, scope, scope_v2 = replay_keys(root, proof, build)
         replay_evidence.verify(replay, proof.name, identity, index or {}, scope, scope_v2)
@@ -4662,6 +4750,7 @@ def checked_receipt(root, build, selected, selected_hash, support, proof=HMAC, i
                    tuple(ed25519_scalar_reduce_bridge_checks()) if proof.name == "ed25519-scalar-reduce" else
                    tuple(ed25519_scalar_add_bridge_checks()) if proof.name == "ed25519-scalar-add" else
                    tuple(bls_g1_neg_bridge_checks()) if proof.name == "bls-g1-neg" else
+                   tuple(kzg_validate_g1_checks(root)) if proof.name == "kzg-validate-g1" else
                    tuple(bls_key_validate_point_checks(root)) if proof.name == "bls-key-validate-point" else
                    tuple(bls_key_validate_checks(root)) if proof.name == "bls-key-validate" else
                    tuple(bls_fp2_mul_fp_checks()) if proof.name == "bls-fp2-mul-fp" else
@@ -4719,6 +4808,8 @@ def main():
     selection.add_argument("--bls-g1-mul", dest="proof", action="store_const", const=BLS_G1_MUL)
     selection.add_argument("--bls-g1-in-subgroup", dest="proof", action="store_const", const=BLS_G1_IN_SUBGROUP)
     selection.add_argument("--bls-g1-decode", dest="proof", action="store_const", const=BLS_G1_DECODE)
+    selection.add_argument("--kzg-validate-g1", dest="proof", action="store_const",
+                           const=KZG_VALIDATE_G1)
     selection.add_argument("--bls-key-validate-point", dest="proof", action="store_const",
                            const=BLS_KEY_VALIDATE_POINT)
     selection.add_argument("--bls-key-validate", dest="proof", action="store_const",
@@ -4856,11 +4947,11 @@ def main():
             parser.error("signer verification requires a separate verifier and external manifest")
         selected = validate_manifest(root, args.trusted_manifest.read_bytes(), args.trusted_sha256, proof)
         support = json.loads((args.evidence / proof.support).read_text())
-        if proof.name in {"bls-fp6-add", "bls-fp6-sub", "bls-fp2-mul-fp", "bls-key-validate-point", "bls-key-validate"} and support != json.loads(raw_json(evidence(root, args.build, args.evidence, proof))):
+        if proof.name in {"bls-fp6-add", "bls-fp6-sub", "bls-fp2-mul-fp", "kzg-validate-g1", "bls-key-validate-point", "bls-key-validate"} and support != json.loads(raw_json(evidence(root, args.build, args.evidence, proof))):
             raise ValueError(f"{proof.name} supporting evidence differs from its audit, kernel and native logs")
         index = None
         if isinstance(support, dict) and support.get("replay_origin") is not None:
-            if proof.name in {"bls-fp2-mul-fp", "bls-fp6-add", "bls-fp6-sub", "bls-key-validate-point", "bls-key-validate", "keccak-256", "kzg-fr-add", "kzg-fr-sub", "kzg-fr-mul", "kzg-fr-canonical", "kzg-fr-to-bytes", "kzg-fr-from-bytes", "kzg-fr-from-u64", "kzg-fr-from-digest", "kzg-fr-pow", "kzg-fr-inverse", "kzg-roots-of-unity", "kzg-blob-to-poly", "kzg-bit-reversal", "kzg-domain", "sha512-blocks", "sha512-final", "sha512-update", "sha512-one-shot", "ed25519-expand", "x25519-sub", "x25519-mul-a24", "x25519-mul", "x25519-invert", "x25519", "x25519-cswap", "ed25519-point-mul", "ed25519-point-decode", "ed25519-public-key", "ed25519-hash", "ed25519-sign"}:
+            if proof.name in {"bls-fp2-mul-fp", "bls-fp6-add", "bls-fp6-sub", "kzg-validate-g1", "bls-key-validate-point", "bls-key-validate", "keccak-256", "kzg-fr-add", "kzg-fr-sub", "kzg-fr-mul", "kzg-fr-canonical", "kzg-fr-to-bytes", "kzg-fr-from-bytes", "kzg-fr-from-u64", "kzg-fr-from-digest", "kzg-fr-pow", "kzg-fr-inverse", "kzg-roots-of-unity", "kzg-blob-to-poly", "kzg-bit-reversal", "kzg-domain", "sha512-blocks", "sha512-final", "sha512-update", "sha512-one-shot", "ed25519-expand", "x25519-sub", "x25519-mul-a24", "x25519-mul", "x25519-invert", "x25519", "x25519-cswap", "ed25519-point-mul", "ed25519-point-decode", "ed25519-public-key", "ed25519-hash", "ed25519-sign"}:
                 raise ValueError(f"{proof.name} requires fresh kernel replay for this build")
             index = json.loads(Path(os.environ["VERIFIED_REPLAY_INDEX"]).read_bytes())
         elif proof.name in {"sha512-init", "kzg-fr-add", "kzg-fr-sub", "kzg-fr-mul", "kzg-fr-canonical", "kzg-fr-to-bytes", "kzg-fr-from-bytes", "kzg-fr-from-u64", "kzg-fr-from-digest", "kzg-fr-pow", "kzg-fr-inverse", "kzg-roots-of-unity", "kzg-blob-to-poly", "kzg-bit-reversal", "kzg-domain", "sha512-blocks", "sha512-final", "sha512-update", "sha512-one-shot", "ed25519-expand", "keccak-256", "x25519-add", "x25519-sub", "x25519-mul-a24", "x25519-mul", "x25519-invert", "x25519", "x25519-cswap", "ed25519-point-add", "ed25519-point-mul", "ed25519-point-decode", "ed25519-public-key", "ed25519-hash", "ed25519-sign"} and support != evidence(root, args.build, args.evidence, proof):
@@ -4924,7 +5015,7 @@ def main():
             # The approved replay identity includes the exact Lake package pins.
             # This runner reads only the vendored sources and current binaries.
             check_dependencies(ROOT, check_package_checkouts=False)
-            if proof.name in {"bls-fp2-mul-fp", "bls-fp6-add", "bls-fp6-sub", "bls-key-validate-point", "bls-key-validate", "keccak-256", "kzg-fr-add", "kzg-fr-sub", "kzg-fr-mul", "kzg-fr-canonical", "kzg-fr-to-bytes", "kzg-fr-from-bytes", "kzg-fr-from-u64", "kzg-fr-from-digest", "kzg-fr-pow", "kzg-fr-inverse", "kzg-roots-of-unity", "kzg-blob-to-poly", "kzg-bit-reversal", "kzg-domain", "sha512-blocks", "sha512-final", "sha512-update", "sha512-one-shot", "ed25519-expand", "x25519-sub", "x25519-mul-a24", "x25519-mul", "x25519-invert", "x25519", "x25519-cswap", "ed25519-point-mul", "ed25519-point-decode", "ed25519-public-key", "ed25519-hash", "ed25519-sign"}:
+            if proof.name in {"bls-fp2-mul-fp", "bls-fp6-add", "bls-fp6-sub", "kzg-validate-g1", "bls-key-validate-point", "bls-key-validate", "keccak-256", "kzg-fr-add", "kzg-fr-sub", "kzg-fr-mul", "kzg-fr-canonical", "kzg-fr-to-bytes", "kzg-fr-from-bytes", "kzg-fr-from-u64", "kzg-fr-from-digest", "kzg-fr-pow", "kzg-fr-inverse", "kzg-roots-of-unity", "kzg-blob-to-poly", "kzg-bit-reversal", "kzg-domain", "sha512-blocks", "sha512-final", "sha512-update", "sha512-one-shot", "ed25519-expand", "x25519-sub", "x25519-mul-a24", "x25519-mul", "x25519-invert", "x25519", "x25519-cswap", "ed25519-point-mul", "ed25519-point-decode", "ed25519-public-key", "ed25519-hash", "ed25519-sign"}:
                 raise ValueError(f"{proof.name} requires fresh kernel replay for this build")
             replay = json.loads(replay_path.read_bytes())
             index = json.loads((build / replay_evidence.BASELINE).read_bytes())
@@ -4937,10 +5028,10 @@ def main():
             identity = proof.name.replace("-", "_") if proof.module == "Curve25519Sub" else proof.module or proof.namespace
             expected = output / f"ExternallyPinnedExpected{identity}.lean"
             expected.write_text(selected["expected_statement"])
-            lean_options = ["--tstack=400000"] if proof.name in {"bls-g1-in-subgroup", "bls-g1-decode", "bls-key-validate-point", "bls-key-validate", "bls-g1-uncompress", "bls-g1-affine", "bls-g1-compress", "bls-fp2-add", "bls-fp2-sub", "bls-fp2-mul-nr", "bls-fp2-mul-fp", "bls-fp6-add", "bls-fp6-sub", "bls-fp2-neg", "ed25519-point-mul", "ed25519-point-decode", "ed25519-public-key", "ed25519-hash", "ed25519-sign", "kzg-fr-to-bytes", "kzg-fr-from-bytes", "kzg-fr-from-u64", "kzg-fr-from-digest", "kzg-fr-pow", "kzg-fr-inverse", "kzg-roots-of-unity", "kzg-blob-to-poly", "kzg-bit-reversal", "kzg-domain"} else []
+            lean_options = ["--tstack=400000"] if proof.name in {"bls-g1-in-subgroup", "bls-g1-decode", "kzg-validate-g1", "bls-key-validate-point", "bls-key-validate", "bls-g1-uncompress", "bls-g1-affine", "bls-g1-compress", "bls-fp2-add", "bls-fp2-sub", "bls-fp2-mul-nr", "bls-fp2-mul-fp", "bls-fp6-add", "bls-fp6-sub", "bls-fp2-neg", "ed25519-point-mul", "ed25519-point-decode", "ed25519-public-key", "ed25519-hash", "ed25519-sign", "kzg-fr-to-bytes", "kzg-fr-from-bytes", "kzg-fr-from-u64", "kzg-fr-from-digest", "kzg-fr-pow", "kzg-fr-inverse", "kzg-roots-of-unity", "kzg-blob-to-poly", "kzg-bit-reversal", "kzg-domain"} else []
             subprocess.run(["lake", "env", "lean", *lean_options, expected], cwd=ROOT, check=True)
             support = json.loads((output / proof.support).read_text())
-            if proof.name in {"bls-fp6-add", "bls-fp6-sub", "bls-fp2-mul-fp", "bls-key-validate-point", "bls-key-validate"} and support != json.loads(raw_json(evidence(ROOT, build, output, proof))):
+            if proof.name in {"bls-fp6-add", "bls-fp6-sub", "bls-fp2-mul-fp", "kzg-validate-g1", "bls-key-validate-point", "bls-key-validate"} and support != json.loads(raw_json(evidence(ROOT, build, output, proof))):
                 raise ValueError(f"{proof.name} supporting evidence differs from its audit, kernel and native logs")
             if proof.name in {"keccak-256", "sha512-init", "kzg-fr-add", "kzg-fr-sub", "kzg-fr-mul", "kzg-fr-canonical", "kzg-fr-to-bytes", "kzg-fr-from-bytes", "kzg-fr-from-u64", "kzg-fr-from-digest", "kzg-fr-pow", "kzg-fr-inverse", "kzg-roots-of-unity", "kzg-blob-to-poly", "kzg-bit-reversal", "kzg-domain", "sha512-blocks", "sha512-final", "sha512-update", "sha512-one-shot", "ed25519-expand", "x25519-add", "x25519-sub", "x25519-mul-a24", "x25519-mul", "x25519-invert", "x25519", "x25519-cswap", "ed25519-point-add", "ed25519-point-mul", "ed25519-point-decode", "ed25519-public-key", "ed25519-hash", "ed25519-sign"} and support != evidence(ROOT, build, output, proof):
                 raise ValueError(f"{proof.name} supporting evidence differs from the audit and replay logs")

@@ -8739,6 +8739,195 @@
     "expected_manifest_sha256_variable": "BLS_G1_DECODE_EXPECTED_MANIFEST_SHA256",
     "checked_targets_evidence": "build/verification/checked-equal-bls-g1-decode.json"
   },
+  "kzg_validate_g1_equal": {
+    "proof_id": "equal",
+    "targets": {
+      "linux-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_kzg_validate_g1"
+        ],
+        "statement_modules": {
+          "crypto_kzg_validate_g1": "lean/Proofs/KzgValidateG1/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_kzg_validate_g1": "Crypto.KzgValidateG1.ARM64.kzg_validate_g1.equal"
+        }
+      },
+      "linux-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_kzg_validate_g1"
+        ],
+        "statement_modules": {
+          "crypto_kzg_validate_g1": "lean/Proofs/KzgValidateG1/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_kzg_validate_g1": "Crypto.KzgValidateG1.X86_64.kzg_validate_g1.equal"
+        }
+      },
+      "linux-riscv64": {
+        "abi": "RV64GC LP64D",
+        "entries": [
+          "crypto_kzg_validate_g1"
+        ],
+        "statement_modules": {
+          "crypto_kzg_validate_g1": "lean/Proofs/KzgValidateG1/RISCVEqual.lean"
+        },
+        "theorems": {
+          "crypto_kzg_validate_g1": "Crypto.KzgValidateG1.RISCV64.kzg_validate_g1.equal"
+        },
+        "compressed_return_fetch_suffix_hex": "1300"
+      },
+      "windows-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_kzg_validate_g1"
+        ],
+        "statement_modules": {
+          "crypto_kzg_validate_g1": "lean/Proofs/KzgValidateG1/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_kzg_validate_g1": "Crypto.KzgValidateG1.ARM64.kzg_validate_g1.equal"
+        }
+      },
+      "windows-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_kzg_validate_g1"
+        ],
+        "statement_modules": {
+          "crypto_kzg_validate_g1": "lean/Proofs/KzgValidateG1/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_kzg_validate_g1": "Crypto.KzgValidateG1.X86_64.kzg_validate_g1.equal"
+        }
+      },
+      "macos-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_kzg_validate_g1"
+        ],
+        "statement_modules": {
+          "crypto_kzg_validate_g1": "lean/Proofs/KzgValidateG1/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_kzg_validate_g1": "Crypto.KzgValidateG1.ARM64.kzg_validate_g1.equal"
+        }
+      },
+      "macos-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_kzg_validate_g1"
+        ],
+        "statement_modules": {
+          "crypto_kzg_validate_g1": "lean/Proofs/KzgValidateG1/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_kzg_validate_g1": "Crypto.KzgValidateG1.X86_64.kzg_validate_g1.equal"
+        }
+      },
+      "linux-arm64-sha": {
+        "abi": "AAPCS64 accelerated",
+        "entries": [
+          "crypto_kzg_validate_g1"
+        ],
+        "statement_modules": {
+          "crypto_kzg_validate_g1": "lean/Proofs/KzgValidateG1/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_kzg_validate_g1": "Crypto.KzgValidateG1.ARM64.kzg_validate_g1.equal"
+        }
+      },
+      "linux-x86_64-sha": {
+        "abi": "System V AMD64 accelerated",
+        "entries": [
+          "crypto_kzg_validate_g1"
+        ],
+        "statement_modules": {
+          "crypto_kzg_validate_g1": "lean/Proofs/KzgValidateG1/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_kzg_validate_g1": "Crypto.KzgValidateG1.X86_64.kzg_validate_g1.equal"
+        }
+      },
+      "windows-arm64-sha": {
+        "abi": "AAPCS64 accelerated",
+        "entries": [
+          "crypto_kzg_validate_g1"
+        ],
+        "statement_modules": {
+          "crypto_kzg_validate_g1": "lean/Proofs/KzgValidateG1/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_kzg_validate_g1": "Crypto.KzgValidateG1.ARM64.kzg_validate_g1.equal"
+        }
+      },
+      "windows-x86_64-sha": {
+        "abi": "System V AMD64 accelerated",
+        "entries": [
+          "crypto_kzg_validate_g1"
+        ],
+        "statement_modules": {
+          "crypto_kzg_validate_g1": "lean/Proofs/KzgValidateG1/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_kzg_validate_g1": "Crypto.KzgValidateG1.X86_64.kzg_validate_g1.equal"
+        }
+      },
+      "macos-arm64-sha": {
+        "abi": "AAPCS64 accelerated",
+        "entries": [
+          "crypto_kzg_validate_g1"
+        ],
+        "statement_modules": {
+          "crypto_kzg_validate_g1": "lean/Proofs/KzgValidateG1/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_kzg_validate_g1": "Crypto.KzgValidateG1.ARM64.kzg_validate_g1.equal"
+        }
+      },
+      "macos-x86_64-sha": {
+        "abi": "System V AMD64 accelerated",
+        "entries": [
+          "crypto_kzg_validate_g1"
+        ],
+        "statement_modules": {
+          "crypto_kzg_validate_g1": "lean/Proofs/KzgValidateG1/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_kzg_validate_g1": "Crypto.KzgValidateG1.X86_64.kzg_validate_g1.equal"
+        }
+      }
+    },
+    "reference": {
+      "entry": "Crypto.KzgValidateG1.reference",
+      "modules": [
+        "lean/Reference/KzgValidateG1.lean",
+        "lean/Imports/ethlib/EthLib/Cryptography/Kzg/Core.lean",
+        "lean/Imports/ethlib/EthLib/Cryptography/Kzg/Types.lean",
+        "lean/Imports/ethlib/EthLib/Cryptography/Kzg/TrustedSetup.lean",
+        "lean/Imports/ethlib/EthLib/Cryptography/Kzg/TrustedSetupData.lean",
+        "lean/Imports/ethlib/EthLib/Base/Hex.lean"
+      ],
+      "upstream_entry": "EthLib.Cryptography.Kzg.validateKzgG1Point",
+      "ethlib_commit": "784bccaf1632af158cbe8fd7c056137cfd6c47b8",
+      "word_layout": "48 compressed input bytes and 144 native Montgomery Jacobian output bytes"
+    },
+    "image": "lean/Models/KzgValidateG1Image.lean",
+    "artifact_check": "tests/runner/check_kzg_validate_g1_linked_images.py",
+    "runtime_binding": "The linked wrapper scans all 48 public bytes. It stores the native Montgomery Jacobian infinity for C0 followed by 47 zero bytes and delegates the other cases to the linked point validator. Every rejection preserves all 144 output bytes. The call borrows public input and read-only images and literals and exclusively borrows its stack and output. RV64 retires the actual linked bytes in Sail, including the compressed return fetch suffix and the halfword loads. ARM64 frames x18, SIMD registers and arbitrary FPCR across instruction and environment steps.",
+    "expected_manifest_variable": "KZG_VALIDATE_G1_EXPECTED_MANIFEST_B64",
+    "expected_manifest_sha256_variable": "KZG_VALIDATE_G1_EXPECTED_MANIFEST_SHA256",
+    "checked_targets_evidence": "build/verification/checked-equal-kzg-validate-g1.json",
+    "expected_statement": "tests/runner/lean/ExpectedKzgValidateG1.lean",
+    "arm64_fpcr": [
+      "Crypto.BlsKeyValidate.ARM64.FramedSchedule.preservesFPCR",
+      "Crypto.KzgValidateG1.ARM64.referenceWithFPCR",
+      "Crypto.KzgValidateG1.ARM64.pairedWithFPCR"
+    ],
+    "riscv64_sail": "Crypto.KzgValidateG1.RISCV64.kzg_validate_g1.equal"
+  },
   "bls_key_validate_point_equal": {
     "proof_id": "equal",
     "targets": {
