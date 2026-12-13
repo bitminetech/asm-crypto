@@ -319,9 +319,17 @@ RECIPES = {
         "tests/runner/lean/CheckBlsFp2SignBit.lean",
     ),
     "bls-fp2-square": (
-        "Proofs.BlsFp2SquareEqual",
+        "Proofs.BlsFp2SquareStandardEqual",
         "tests/runner/lean/BlsFp2SquareVectors.lean",
         "tests/runner/lean/CheckBlsFp2Square.lean",
+        "tests/runner/lean/ExpectedBlsFp2SquareStandard.lean",
+        "tests/runner/generate_bls_fp2_square_standard_sail.py",
+        "tests/runner/generate_riscv64_sail_decode.py",
+        "tests/runner/check_bls_fp2_square_standard_native.sh",
+        "tests/runner/check_bls_fp2_square_standard_vectors.py",
+        "tests/generator/bls_fp2_square.py",
+        "tests/runner/test_bls_fp2_square_standard_linked_images.py",
+        "tests/runner/test_bls_fp2_square_registration.py",
     ),
     "bls-fp2-sub": (
         "Proofs.BlsFp2SubStandardEqual",

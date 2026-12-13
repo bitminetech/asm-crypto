@@ -1054,7 +1054,7 @@ END_FUNCTION crypto_bls_g1_compress
     C3      crypto_bls_fp2_mul, \ra, \oa, \rb, \ob, \rc, \oc
 .endm
 .macro F2SQR ra, oa, rb, ob
-    C2      crypto_bls_fp2_square, \ra, \oa, \rb, \ob
+    C2      crypto_bls_fp2_square, \rb, \ob, \ra, \oa
 .endm
 .macro F2ADD ra, oa, rb, ob, rc, oc
     C3      crypto_bls_fp2_add_compat, \ra, \oa, \rb, \ob, \rc, \oc
@@ -1125,18 +1125,18 @@ LOCAL_FUNCTION crypto_bls_fp2_mul
 END_FUNCTION crypto_bls_fp2_mul
 
 /*
- * crypto_bls_fp2_square(result, a): a^2 = ((a0 + a1)(a0 - a1), 2 a0 a1), with
- * two products in Fp. result may be a.
+ * crypto_bls_fp2_square(a, result) -> CRYPTO_OK: a^2 = ((a0 + a1)(a0 - a1), 2 a0 a1), with
+ * two products in Fp. Buffers are disjoint.
  */
 LOCAL_FUNCTION crypto_bls_fp2_square
     ENTER   M2_SIZE
-    mov     %rdi, %rbx
-    mov     %rsi, %rbp
-    FADD    %rsp, M2_T0, %rbp, 0, %rbp, 48
-    FSUB    %rsp, M2_T1, %rbp, 0, %rbp, 48
-    FMUL    %rsp, M2_T2, %rbp, 0, %rbp, 48
-    FMUL    %rbx, 0, %rsp, M2_T0, %rsp, M2_T1
-    FADD    %rbx, 48, %rsp, M2_T2, %rsp, M2_T2
+    mov     %rsi, %rbx
+    mov     %rdi, %rbp
+    C3      crypto_bls_fp_add_standard, %rbp, 0, %rbp, 48, %rsp, M2_T0
+    C3      crypto_bls_fp_sub_standard, %rbp, 0, %rbp, 48, %rsp, M2_T1
+    C3      crypto_bls_fp_mul_standard, %rbp, 0, %rbp, 48, %rsp, M2_T2
+    C3      crypto_bls_fp_mul_standard, %rsp, M2_T0, %rsp, M2_T1, %rbx, 0
+    C3      crypto_bls_fp_add_standard, %rsp, M2_T2, %rsp, M2_T2, %rbx, 48
     LEAVE   M2_SIZE
 END_FUNCTION crypto_bls_fp2_square
 
@@ -1285,8 +1285,8 @@ LOCAL_FUNCTION crypto_bls_g2_double
     F2SQR   %rsp, HD_Z, %rbp, 0
     F2SQR   %rsp, HD_Y, %rbp, 96
     F2SQR   %rsp, HD_C, %rsp, HD_Y
-    F2ADD   %rsp, HD_Y, %rbp, 0, %rsp, HD_Y
-    F2SQR   %rsp, HD_Y, %rsp, HD_Y
+    F2ADD   %rsp, HD_X, %rbp, 0, %rsp, HD_Y
+    F2SQR   %rsp, HD_Y, %rsp, HD_X
     F2SUB   %rsp, HD_Y, %rsp, HD_Y, %rsp, HD_Z
     F2SUB   %rsp, HD_Y, %rsp, HD_Y, %rsp, HD_C
     F2ADD   %rsp, HD_Y, %rsp, HD_Y, %rsp, HD_Y
@@ -1351,8 +1351,8 @@ LOCAL_FUNCTION crypto_bls_g2_add
     movzbq  %r15b, %r15
     neg     %r15
     F2SUB   %rsp, HA_U2, %rsp, HA_U2, %rsp, HA_U1
-    F2ADD   %rsp, HA_I, %rsp, HA_U2, %rsp, HA_U2
-    F2SQR   %rsp, HA_I, %rsp, HA_I
+    F2ADD   %rsp, HA_X, %rsp, HA_U2, %rsp, HA_U2
+    F2SQR   %rsp, HA_I, %rsp, HA_X
     F2MUL   %rsp, HA_J, %rsp, HA_U2, %rsp, HA_I
     F2SUB   %rsp, HA_S2, %rsp, HA_S2, %rsp, HA_S1
     F2ADD   %rsp, HA_S2, %rsp, HA_S2, %rsp, HA_S2
@@ -1366,8 +1366,8 @@ LOCAL_FUNCTION crypto_bls_g2_add
     F2ADD   %rsp, HA_S1, %rsp, HA_S1, %rsp, HA_S1
     F2MUL   %rsp, HA_S1, %rsp, HA_S1, %rsp, HA_J
     F2SUB   %rsp, HA_Y, %rsp, HA_Y, %rsp, HA_S1
-    F2ADD   %rsp, HA_I, %rbx, 192, %rbp, 192
-    F2SQR   %rsp, HA_I, %rsp, HA_I
+    F2ADD   %rsp, HA_J, %rbx, 192, %rbp, 192
+    F2SQR   %rsp, HA_I, %rsp, HA_J
     F2SUB   %rsp, HA_I, %rsp, HA_I, %rsp, HA_Z1Z1
     F2SUB   %rsp, HA_I, %rsp, HA_I, %rsp, HA_Z2Z2
     F2MUL   %rsp, HA_Z, %rsp, HA_I, %rsp, HA_U2
@@ -2583,8 +2583,8 @@ LOCAL_FUNCTION crypto_bls_fp6_inverse
     ENTER   N6_SIZE
     mov     %rsi, %rbx
     mov     %rdi, %rbp
-    lea     N6_T0(%rsp), %rdi             /* t0 */
-    mov     %rbp, %rsi
+    mov     %rbp, %rdi
+    lea     N6_T0(%rsp), %rsi             /* t0 */
     call    crypto_bls_fp2_square
     F2MUL   %rsp, N6_U, %rbp, 96, %rbp, 192
     F2NR    %rsp, N6_U, %rsp, N6_U
@@ -2922,8 +2922,8 @@ LOCAL_FUNCTION crypto_bls_miller_double
     IS_ZERO %rbp, 192, 96                    /* T = 2 T as crypto_bls_g2_double does: infinity stays */
     jz      9f
     F2SQR   %r13, MD_C, %r13, MD_B            /* C = b^2 */
-    F2ADD   %r13, MD_T, %rbp, 0, %r13, MD_B    /* D = 2 ((X + b)^2 - xx - C) */
-    F2SQR   %r13, MD_T, %r13, MD_T
+    F2ADD   %r13, MD_D, %rbp, 0, %r13, MD_B    /* D = 2 ((X + b)^2 - xx - C) */
+    F2SQR   %r13, MD_T, %r13, MD_D
     F2SUB   %r13, MD_T, %r13, MD_T, %r13, MD_XX
     F2SUB   %r13, MD_T, %r13, MD_T, %r13, MD_C
     F2ADD   %r13, MD_D, %r13, MD_T, %r13, MD_T

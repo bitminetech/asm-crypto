@@ -20,7 +20,7 @@ CALLER = "crypto_bls_sk_to_pk"
 class BlsFp2SquareRegistrationTests(unittest.TestCase):
     def test_ci_runs_the_registered_proof(self):
         ci = (ROOT / ".github/workflows/ci.yml").read_text()
-        job = ci.split("  bls-fp2-square-proofs:\n", 1)[1].split("\n  kzg-fr-sub-proofs:", 1)[0]
+        job = ci.split("  bls-fp2-square-proofs:\n", 1)[1].split("\n  bls-fp2-mul-fp-proofs:", 1)[0]
         self.assertIn("tests/runner/check_bls_fp2_square_supporting_proofs.sh", job)
         self.assertIn("hmac_equal.py check --bls-fp2-square", job)
         self.assertIn("vars.BLS_FP2_SQUARE_EXPECTED_MANIFEST_B64", job)
@@ -37,7 +37,7 @@ class BlsFp2SquareRegistrationTests(unittest.TestCase):
             target: {"profile": entry["abi"], "theorems": entry["theorems"]}
             for target, entry in scope["targets"].items()
         })
-        self.assertEqual(len(BLS_FP2_SQUARE.claims), 7)
+        self.assertEqual(len(BLS_FP2_SQUARE.claims), 13)
         for target in scope["targets"].values():
             self.assertEqual(target["entries"], [LEAF])
             self.assertTrue(all((ROOT / path).is_file() for path in target["statement_modules"].values()))
