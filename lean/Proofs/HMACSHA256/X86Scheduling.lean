@@ -5,10 +5,10 @@ namespace Crypto.HMACSHA256.X86_64
 open X86 Crypto.X86_64 Crypto.Baseline
 open Crypto.ARM64.Imported (DataAccess)
 
-private theorem routine_fetch_overlay {r : Routine} {base : Val} {s : Cpu} {i : Instr} {m : Mem}
-    (fetched : r.fetch (decodeAt r) Instr.len (routineAddress base r) s.rip s.mem.read = some i)
+theorem profile_fetch_overlay {r : Routine} {base : Val} {s : Cpu} {i : Instr} {m : Mem}
+    (fetched : r.fetch (decodeAt r) Instr.len (base) s.rip s.mem.read = some i)
     (same : ∀ p, DataByte ⟨false, s.rip, i.len⟩ p → m.read p = s.mem.read p) :
-    r.fetch (decodeAt r) Instr.len (routineAddress base r) s.rip m.read = some i := by
+    r.fetch (decodeAt r) Instr.len (base) s.rip m.read = some i := by
   unfold Routine.fetch at fetched ⊢
   obtain ⟨_, start, tail⟩ := Option.bind_eq_some_iff.mp fetched
   obtain ⟨op, decoded, tail⟩ := Option.bind_eq_some_iff.mp tail
@@ -17,7 +17,7 @@ private theorem routine_fetch_overlay {r : Routine} {base : Val} {s : Cpu} {i : 
   obtain rfl := Option.some.inj tail
   refine Option.bind_eq_some_iff.mpr ⟨_, start, Option.bind_eq_some_iff.mpr ⟨op, decoded,
     Option.bind_eq_some_iff.mpr ⟨_, complete, Option.bind_eq_some_iff.mpr ⟨(), ?_, rfl⟩⟩⟩⟩
-  let off := (s.rip - routineAddress base r).toNat
+  let off := (s.rip - base).toNat
   have agreed : (List.range op.len).all
       (fun j => s.mem.read (s.rip + BitVec.ofNat 64 j) == r.image[off + j]!.toBitVec) = true := by
     change guard ((List.range op.len).all
@@ -68,7 +68,7 @@ theorem LinkedExecution.schedule {base : Val} {authority : Authority} {s out : C
       have agreement : KeepsBorrowed scope s.mem.read incoming.read :=
         initial.trans (env.keeps tick currentCpu)
       have access := owned _ List.mem_cons_self
-      have ready := routine_fetch_overlay fetched (fun p h => agreement p (access.1 _ (Or.inl h)))
+      have ready := profile_fetch_overlay fetched (fun p h => agreement p (access.1 _ (Or.inl h)))
       have values : ReadsAgree accesses s.mem incoming := fun p h =>
         agreement p (access.1 _ (Or.inr h))
       obtain ⟨patch, _, memory, stepState⟩ :=

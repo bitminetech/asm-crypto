@@ -62,7 +62,7 @@ def copyData (src dst : Val) (count j : Nat) : List DataAccess :=
 def copyEvents (pc src dst : Val) (count : Nat) : List Event :=
   (List.range (count + 1)).map fun j => (pc, copyByte, copyData src dst count j)
 
-private theorem counter_eq_zero {v : Val} {count j : Nat}
+theorem counter_eq_zero {v : Val} {count j : Nat}
     (remaining : v = BitVec.ofNat 64 (count - j)) (bound : count < 2 ^ 64) (jBound : j ≤ count) :
     v = 0#64 ↔ ¬ j < count := by
   rw [remaining]
@@ -75,7 +75,7 @@ private theorem counter_eq_zero {v : Val} {count j : Nat}
   · intro done
     rw [show count - j = 0 by omega]
 
-private theorem data_byte_single {write : Bool} {addr p : Val} (seen : DataByte ⟨write, addr, 1⟩ p) :
+theorem data_byte_single {write : Bool} {addr p : Val} (seen : DataByte ⟨write, addr, 1⟩ p) :
     p = addr := by
   obtain ⟨i, hi, rfl⟩ := seen
   change i < 1 at hi
