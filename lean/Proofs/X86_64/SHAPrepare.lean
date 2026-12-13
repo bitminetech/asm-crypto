@@ -22,7 +22,7 @@ def groupPrepare (g : Fin 16) : List X86.Instr :=
   (if g.val < 4 then [loadMessage g, swapMessage g] else []) ++
     [loadConstant g, addMessage g]
 
-private def groupPrepareOffsets (g : Fin 16) : List Nat :=
+def groupPrepareOffsets (g : Fin 16) : List Nat :=
   let first := firstRoundOffsets.get g
   let constant := first - (loadConstant g).len - 4
   (if g.val < 4 then [constant - 6 - (loadMessage g).len, constant - 6] else []) ++

@@ -12,7 +12,7 @@ def groupMiddle (g : Fin 16) : List X86.Instr :=
     (if finish : 3 ≤ g.val ∧ g.val < 15 then finishInstructions ⟨g.val - 3, by omega⟩ else []) ++
     [unpackKeyHigh, secondRounds]
 
-private def groupMiddleOffsets (g : Fin 16) : List Nat :=
+def groupMiddleOffsets (g : Fin 16) : List Nat :=
   [firstRoundOffsets.get g] ++
     (if finish : 3 ≤ g.val ∧ g.val < 15 then scheduleFinishInstructionOffsets ⟨g.val - 3, by omega⟩ else []) ++
     [(secondRoundOffsets.get g) - 4, secondRoundOffsets.get g]
@@ -184,5 +184,31 @@ theorem group_middle_finishes_schedule (g : Fin 16) (s : X86.Cpu)
     rw [secondRounds, sha_register_step _ _ _ _ (by exact scheduleLive)]
     exact xmm_write_other _ _ _ _ slotNo1]
   exact (xmm_write_other _ _ _ _ slotNo0).trans finished.1
+
+/-- The round span leaves memory, GPRs and XMM registers outside its
+working registers and current schedule update intact. -/
+theorem group_middle_frame (g : Fin 16) (s : X86.Cpu) (running : s.stopped = false) :
+    let out := (groupMiddle g).foldl (fun cpu instr => X86.step instr cpu) s
+    out.stopped = false ∧ out.regs = s.regs ∧ out.mem = s.mem ∧
+      ∀ r, r ≠ .x0 → r ≠ .x1 → r ≠ .x2 → r ≠ .x7 →
+        (∀ _ : 3 ≤ g.val ∧ g.val < 15, r ≠ scheduleRegister (g.val - 3)) →
+        out.getXmm r = s.getXmm r := by
+  let afterFirst := (s.setXmm .x2 (X86.shaApply .rnds2
+    (s.getXmm .x2) (s.getXmm .x1) (s.getXmm .x0))).advance 4
+  let afterSchedule := (groupSchedule g).foldl (fun cpu instr => X86.step instr cpu) afterFirst
+  have firstLive : afterFirst.stopped = false := running
+  have h := group_schedule_frame g afterFirst firstLive
+  have scheduleLive : afterSchedule.stopped = false := h.1
+  have code : groupMiddle g = [firstRounds] ++ groupSchedule g ++ [unpackKeyHigh, secondRounds] := rfl
+  rw [code, List.foldl_append, List.foldl_append]
+  simp only [List.foldl_cons, List.foldl_nil, firstRounds, sha_register_step s _ _ _ running]
+  change let out := X86.step secondRounds (X86.step unpackKeyHigh afterSchedule)
+         out.stopped = false ∧ out.regs = s.regs ∧ out.mem = s.mem ∧ _
+  rw [unpack_key_step _ scheduleLive, secondRounds, sha_register_step _ _ _ _ (by exact scheduleLive)]
+  refine ⟨scheduleLive, h.2.1, h.2.2.1, ?_⟩
+  intro r key first second scratch slot
+  rw [xmm_after_advance, xmm_write_other _ _ _ _ first.symm, xmm_after_advance,
+    xmm_write_other _ _ _ _ key.symm, h.2.2.2 r scratch slot]
+  rw [xmm_after_advance, xmm_write_other _ _ _ _ second.symm]
 
 end Crypto.X86_64.SHA
