@@ -787,7 +787,7 @@ crypto_kzg_check_cell_indices(indices, count) -> status
 
 [equal](../../tests/runner/lean/ExpectedKzgCellIndices.lean) ties all three ISA statements to the pinned [EthLib reference](../../lean/Reference/KzgCellIndices.lean). The bridge connects the return status to the upstream cell-index guard used by batch verification, recovery, and challenge computation. The ISA proofs cover the full unsigned word domain and every valid count. They establish the return status, protected memory and ABI frame, and equal modeled traces and timing costs for equal public inputs.
 
-The linked-image check binds the leaf and argument setup at all three caller sites in thirteen Linux, Windows, and macOS profiles. At entry, the loader supplies the checked bytes and execution permissions. RV64 Sail requires the two mapped fetch bytes after the compressed return. Modeled timing assumes instruction costs determined by public observations.
+The linked-image check binds the leaf and argument setup at all three caller sites in thirteen Linux, Windows, and macOS profiles. At entry, the loader supplies the checked bytes and execution permissions. On x86-64, each byte of the leaf image needs a canonical address and an execute grant. The caller may grant writes at any address. RV64 Sail requires the two mapped fetch bytes after the compressed return. Modeled timing assumes instruction costs determined by public observations.
 
 - [ARM64](../../lean/Proofs/KzgCellIndices/ARM64Baseline.lean)
 - [x86-64](../../lean/Proofs/KzgCellIndices/X86Baseline.lean)

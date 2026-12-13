@@ -35,7 +35,8 @@ structure Invocation (base : Val) where
   pc : cpu.rip = base
   codeValid : (⟨base, 39⟩ : Region).Valid
   image : loaded instructions base cpu
-  executable : CodeAuthority instructions base authority
+  executable : ∀ j < Crypto.Keccak256.byteLength instructions,
+    canonical (base + BitVec.ofNat 64 j) = true ∧ authority.executable (base + BitVec.ofNat 64 j)
   stackAligned : (cpu.regs.get .rsp).toNat % 16 = 8
   aligned : inputCount cpu ≠ 0 → (cpu.regs.get .rdi).toNat % 8 = 0
   countAligned : (cpu.regs.get .rsi).toNat % 8 = 0
@@ -105,7 +106,28 @@ private theorem image_bytes : Crypto.Keccak256.byteLength instructions = 39 := b
 
 private theorem code_right {base : Val} (call : Invocation base) (j : Nat) (inside : j < 39) :
     canonical (base + BitVec.ofNat 64 j) = true :=
-  (call.executable.code j (by rwa [image_bytes])).1
+  (call.executable j (by rwa [image_bytes])).1
+
+/-- The call has no writable footprint. The fragment proof can therefore use
+a write-free authority while retaining the caller's read and execute grants. -/
+private def readOnly (authority : Authority) : Authority :=
+  { authority with writable := fun _ => False }
+
+private theorem replay_restore_authority {base : Val} {authority : Authority} {s out : Cpu}
+    {code : List Instr} {events : List Event}
+    (run : Replay instructions base (readOnly authority) s code events out) :
+    Replay instructions base authority s code events out := by
+  induction run with
+  | nil => exact .nil _
+  | step live fetched form observed grants _ ih =>
+    refine .step live fetched form observed ⟨grants.1, ?_⟩ ih
+    intro access member p byte
+    have allowed := grants.2 access member p byte
+    refine ⟨allowed.1, ?_⟩
+    split <;> rename_i writes
+    · have impossible : False := by simpa only [if_pos writes, readOnly] using allowed.2
+      exact impossible.elim
+    · simpa only [if_neg writes, readOnly] using allowed.2
 
 private theorem reads_all {base : Val} (call : Invocation base) (j : Nat) (inside : j < inputCount call.cpu) :
     DataPermitted call.authority ⟨false, call.cpu.regs.get .rdi + BitVec.ofNat 64 (8 * j), 8⟩ := by
@@ -247,10 +269,13 @@ theorem run_call {base : Val} (call : Invocation base) (env : call.Environment) 
       events.length ≤ 5 * inputCount call.cpu + 5 ∧ Result call out ∧
       ∀ e ∈ events, CallAccess (scope base call.cpu) (ReportedAccess e.1 e.2.1 e.2.2) := by
   let s := call.cpu
-  obtain ⟨events, replay, result, platform, saved⟩ := pointer_native s call.authority call.pc
-    call.live call.image call.executable
+  have code : CodeAuthority instructions base (readOnly call.authority) :=
+    ⟨call.executable, fun _ _ h => h⟩
+  obtain ⟨events, readOnlyReplay, result, platform, saved⟩ := pointer_native s (readOnly call.authority) call.pc
+    call.live call.image code
     (code_right call 8 (by decide)) (code_right call 27 (by decide)) (code_right call 33 (by decide))
     call.link call.retReadable call.countReadable (reads_all call)
+  have replay := replay_restore_authority readOnlyReplay
   have kept (j : Nat) (inside : j < Crypto.Keccak256.byteLength instructions) :
       (scope base s).protected (base + BitVec.ofNat 64 j) :=
     .inl (.inl (caller_region_contains_offset _ call.codeValid j (by rwa [image_bytes] at inside)))

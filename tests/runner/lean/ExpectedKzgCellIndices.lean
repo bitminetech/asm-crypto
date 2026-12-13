@@ -69,6 +69,13 @@ namespace X86_64
 
 open X86
 
+-- The caller may grant write and execute permission at the same address.
+example {base : Val} (c : Invocation base) (writable : Val → Prop) :
+    ∃ changed : Invocation base,
+      changed.cpu = c.cpu ∧ changed.authority.writable = writable ∧
+      changed.authority.executable = c.authority.executable :=
+  ⟨{ c with authority := { c.authority with writable } }, rfl, rfl, rfl⟩
+
 example {base : Val} (c : Invocation base) :
     let n := (c.cpu.mem.readSize .q (c.cpu.regs.get .rsi)).toNat
     publicInput c.cpu = inputs (c.cpu.mem.readSize .q) (c.cpu.regs.get .rdi) n ∧
