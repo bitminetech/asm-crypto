@@ -56,7 +56,7 @@ private def classify : (op : Op) → Option (PlatformOp op)
   | .vbin .unpcklq d s => some (.unpcklq d s)
   | _ => none
 
-private def platformForm (i : Instr) : Bool := (classify i.op).isSome
+def platformForm (i : Instr) : Bool := (classify i.op).isSome
 
 private theorem halt_stable (s : Cpu) (e : MsErr) : stablePlatform (s.halt e) = stablePlatform s := by
   cases h : s.ms <;> simp [Cpu.halt, h, stablePlatform]
@@ -117,12 +117,12 @@ private theorem suffix (n : Nat) : (suffixCode n).all platformForm = true := by
   rw [suffixCode_cases]
   split <;> decide +kernel
 
-private theorem tape (data : ByteArray) : (nativeCallCode data).all platformForm = true := by
+theorem native_tape_platform (data : ByteArray) : (nativeCallCode data).all platformForm = true := by
   simp only [nativeCallCode, preparedCallCode, paddingCode, preparedLoopsCode, List.all_append, Bool.and_eq_true,
     blocks, copy, suffix, true_and]
   all_goals decide +kernel
 
-private theorem LoadedSteps.platform {base code s out} (ran : LoadedSteps base code s out)
+theorem LoadedSteps.platform {base code s out} (ran : LoadedSteps base code s out)
     (forms : code.all platformForm = true) : stablePlatform out = stablePlatform s := by
   induction ran with
   | nil => rfl
@@ -139,6 +139,6 @@ theorem native_platform {base s data} (entry : NativeEntry base s data) :
     ∃ out, LoadedSteps base (nativeCallCode data) s out ∧ NativeResult s out data ∧
       stablePlatform out = stablePlatform s := by
   obtain ⟨out,ran,result⟩ := native_call base s data entry
-  exact ⟨out,ran,result,ran.platform (tape data)⟩
+  exact ⟨out,ran,result,ran.platform (native_tape_platform data)⟩
 
 end Crypto.X86_64.SHA

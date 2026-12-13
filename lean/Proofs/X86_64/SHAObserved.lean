@@ -139,17 +139,26 @@ private theorem LoadedSteps.runObserved {base s out earlier ret}
       rw [Crypto.X86_64.SHA.runObserved]
       simp [fetched, ran, aEq, stepNoReturn, tailEq]
 
-theorem native_observed_first_return (base : Val) (s : Cpu) (data : ByteArray)
+theorem native_observed_first_return_with_steps (base : Val) (s : Cpu) (data : ByteArray)
     (entry : NativeEntry base s data) :
     ∃ out events, runObserved base (nativeCallCode data).length s = some (out, events) ∧
       events.map Event.instruction = nativeCallCode data ∧ NativeResult s out data ∧
+      LoadedSteps base (nativeCallCode data) s out ∧
       outputBytes out.mem (s.regs.get .rsi) = EthLib.Cryptography.Hash.Sha256.Spec.hash data := by
   obtain ⟨out,run,result⟩ := native_call base s data entry
   obtain ⟨earlier,ret,shape,stays,returns⟩ := native_tape_first_return data
   have good := tape_observed data
   rw [shape] at run good ⊢
   obtain ⟨events,ran,encoding⟩ := run.runObserved stays returns good
-  refine ⟨out,events,by simpa using ran,encoding,result,?_⟩
+  refine ⟨out,events,by simpa using ran,encoding,result,run,?_⟩
   rw [result.digest, EthLib.Cryptography.Hash.Sha256.hash32_eq_spec data entry.limit]
+
+theorem native_observed_first_return (base : Val) (s : Cpu) (data : ByteArray)
+    (entry : NativeEntry base s data) :
+    ∃ out events, runObserved base (nativeCallCode data).length s = some (out, events) ∧
+      events.map Event.instruction = nativeCallCode data ∧ NativeResult s out data ∧
+      outputBytes out.mem (s.regs.get .rsi) = EthLib.Cryptography.Hash.Sha256.Spec.hash data := by
+  obtain ⟨out,events,ran,tape,result,_,digest⟩ := native_observed_first_return_with_steps base s data entry
+  exact ⟨out,events,ran,tape,result,digest⟩
 
 end Crypto.X86_64.SHA

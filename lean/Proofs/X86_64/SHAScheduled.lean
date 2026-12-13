@@ -1,4 +1,4 @@
-import Proofs.X86_64.SHACaller
+import Proofs.X86_64.SHAPlatform
 import Proofs.X86_64.SHAMemoryLocality
 
 namespace Crypto.X86_64.SHA
@@ -158,8 +158,9 @@ theorem native_scheduled_of_read_footprint {base s message extent authority}
       out.stopped = false ∧ out.rip = s.mem.readSize .q (s.regs.get .rsp) ∧
       out.regs.get .rsp = s.regs.get .rsp + 8 ∧ out.regs.get .rax = 0 ∧
       (∀ reg, ShouldPreserve reg → out.regs.get reg = s.regs.get reg) ∧
+      stablePlatform out = stablePlatform s ∧
       outputBytes out.mem (s.regs.get .rsi) = EthLib.Cryptography.Hash.Sha256.Spec.hash message.bytes := by
-  obtain ⟨serial,events,ran,tape,result,digest⟩ := native_observed_first_return base s message.bytes entry.native
+  obtain ⟨serial,events,ran,tape,result,steps,digest⟩ := native_observed_first_return_with_steps base s message.bytes entry.native
   have imageScope (j : Nat) (hj : j < functionBytes) : protectedBytes base s extent (base + BitVec.ofNat 64 j) :=
     .inl (.inl (.inr (Crypto.ARM64.Imported.caller_region_contains_offset _ entry.memory.imageValid j
       (Nat.lt_of_lt_of_le hj (show functionBytes ≤ image.size by decide +kernel)))))
@@ -192,6 +193,10 @@ theorem native_scheduled_of_read_footprint {base s message extent authority}
     by have eq := congrArg (fun c : Cpu => c.regs.get .rsp) cpu; exact eq.trans result.stack,
     by have eq := congrArg (fun c : Cpu => c.regs.get .rax) cpu; exact eq.trans result.status,
     fun reg saved => by have eq := congrArg (fun c : Cpu => c.regs.get reg) cpu; exact eq.trans (result.saved reg saved),
+    by
+      have h := congrArg stablePlatform cpu
+      have eq : stablePlatform out = stablePlatform serial := h
+      exact eq.trans (steps.platform (native_tape_platform message.bytes)),
     output.trans digest⟩
 
 end Crypto.X86_64.SHA

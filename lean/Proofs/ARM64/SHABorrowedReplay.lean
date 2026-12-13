@@ -153,6 +153,8 @@ theorem native_borrowed_scheduled_digest {base s message extent authority}
       Footprint (accessedBytes base s message extent) events ∧
       out.pc = s.readReg64 .x30 ∧ out.status = .Running ∧ out.sp = s.sp ∧
       out.readReg64 .x0 = 0 ∧ out.fpsr = s.fpsr ∧ out.tpidrEl0 = s.tpidrEl0 ∧
+      Crypto.ARM64.Imported.nonvolatile out = Crypto.ARM64.Imported.nonvolatile s ∧
+      PreservedVectors s out ∧
       Crypto.ARM64.Imported.memoryBytes32 out.mem (s.readReg64 .x1) =
         (EthLib.Cryptography.Hash.Sha256.hash32 message.bytes).map UInt8.toBitVec ∧
       EthLib.Base.packBytes (EthLib.Cryptography.Hash.Sha256.hash32 message.bytes) =
@@ -164,9 +166,17 @@ theorem native_borrowed_scheduled_digest {base s message extent authority}
   have ret : serial.readReg64 .x0 = out.readReg64 .x0 := congrArg (fun s => s.readReg64 .x0) cpu
   have fpsr : serial.fpsr = out.fpsr := by have h := congrArg Arm64.State.fpsr cpu; exact h
   have tls : serial.tpidrEl0 = out.tpidrEl0 := by have h := congrArg Arm64.State.tpidrEl0 cpu; exact h
+  have saved : Crypto.ARM64.Imported.nonvolatile serial = Crypto.ARM64.Imported.nonvolatile out := by
+    have h := congrArg Crypto.ARM64.Imported.nonvolatile cpu
+    exact h
+  have vectors : PreservedVectors s out := by
+    intro r low high
+    have h := congrArg (fun c : Arm64.State => c.readVReg128 r) cpu
+    have eq : serial.readVReg128 r = out.readVReg128 r := h
+    exact eq.symm.trans (result.vectors r low high)
   refine ⟨out,events,path,within,pc.symm.trans result.pc,live.symm.trans result.live,
     sp.symm.trans result.stack,ret.symm.trans result.status,fpsr.symm.trans result.fpStatus,
-    tls.symm.trans result.threadPointer,?_,EthLib.Cryptography.Hash.Sha256.hash32_eq_spec _ entry.length⟩
+    tls.symm.trans result.threadPointer,saved.symm.trans result.saved,vectors,?_,EthLib.Cryptography.Hash.Sha256.hash32_eq_spec _ entry.length⟩
   have eq : Crypto.ARM64.Imported.memoryBytes32 serial.mem (s.readReg64 .x1) =
       Crypto.ARM64.Imported.memoryBytes32 out.mem (s.readReg64 .x1) := by
     apply Vector.ext
@@ -176,6 +186,29 @@ theorem native_borrowed_scheduled_digest {base s message extent authority}
     change serial.mem.cells (s.readReg64 .x1 + BitVec.ofNat 64 i) = out.mem.cells (s.readReg64 .x1 + BitVec.ofNat 64 i) at same
     rw [same]
   exact eq.symm.trans result.digest
+
+def runScheduledFramed (base : Address) {P} (env : Environment P) (fuel tick : Nat)
+    (s : Crypto.ARM64.CallFrame.State) : Option (Crypto.ARM64.CallFrame.State × List Event) :=
+  (runScheduled base env fuel tick s.cpu).map fun (out, events) => (⟨out, s.fpcr⟩, events)
+
+theorem native_borrowed_scheduled_framed {base message extent authority}
+    (s : Crypto.ARM64.CallFrame.State) (entry : CallerEntry base s.cpu message extent authority)
+    (env : Environment (accessedBytes base s.cpu message extent)) (tick : Nat) :
+    ∃ out events, runScheduledFramed base env events.length tick s = some (out,events) ∧
+      Footprint (accessedBytes base s.cpu message extent) events ∧
+      out.fpcr = s.fpcr ∧ out.cpu.fpsr = s.cpu.fpsr ∧ out.cpu.tpidrEl0 = s.cpu.tpidrEl0 ∧
+      Crypto.ARM64.Imported.nonvolatile out.cpu = Crypto.ARM64.Imported.nonvolatile s.cpu ∧
+      PreservedVectors s.cpu out.cpu ∧
+      out.cpu.pc = s.cpu.readReg64 .x30 ∧ out.cpu.status = .Running ∧ out.cpu.sp = s.cpu.sp ∧
+      out.cpu.readReg64 .x0 = 0 ∧
+      Crypto.ARM64.Imported.memoryBytes32 out.cpu.mem (s.cpu.readReg64 .x1) =
+        (EthLib.Cryptography.Hash.Sha256.hash32 message.bytes).map UInt8.toBitVec ∧
+      EthLib.Base.packBytes (EthLib.Cryptography.Hash.Sha256.hash32 message.bytes) =
+        EthLib.Cryptography.Hash.Sha256.Spec.hash message.bytes := by
+  obtain ⟨out,events,run,within,pc,live,sp,status,fpsr,tls,saved,vectors,digest,spec⟩ :=
+    native_borrowed_scheduled_digest entry env tick
+  exact ⟨⟨out,s.fpcr⟩,events,by simp only [runScheduledFramed,run,Option.map_some],within,rfl,
+    fpsr,tls,saved,vectors,pc,live,sp,status,digest,spec⟩
 
 /-- The exact first-return observations ignore every initial byte outside
 the used header and payload, image, frame, and digest. -/
