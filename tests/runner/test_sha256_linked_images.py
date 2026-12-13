@@ -1,10 +1,13 @@
 #!/usr/bin/env python3
 """Reject an altered SHA instruction, a changed round constant and a variant swap."""
 from pathlib import Path
+import sys
 import re
 from shutil import copytree
 from tempfile import TemporaryDirectory
 import unittest
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from check_sha256_linked_images import ROOT, check_target, expected_model
 

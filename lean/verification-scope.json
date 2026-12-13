@@ -19496,5 +19496,123 @@
     "expected_manifest_sha256_variable": "ED25519_VERIFY_EXPECTED_MANIFEST_SHA256",
     "checked_targets_evidence": "build/verification/checked-equal-ed25519-verify.json",
     "expected_statement": "tests/runner/lean/ExpectedEd25519Verify.lean"
+  },
+  "sha256_equal": {
+    "function": "crypto_sha256",
+    "claim": "equal",
+    "module": "Proofs.SHA256.AllEqual",
+    "architecture_standard_commit": "0db3e07f58a9ba89c5b6a46925b179de265ee7e8",
+    "architecture_sections": [
+      6,
+      8,
+      10
+    ],
+    "expected_statement": "tests/runner/lean/ExpectedSHA256.lean",
+    "reference": {
+      "ethlib_commit": "784bccaf1632af158cbe8fd7c056137cfd6c47b8",
+      "byte_entry": "EthLib.Cryptography.Hash.Sha256.hash32",
+      "spec_entry": "EthLib.Cryptography.Hash.Sha256.Spec.hash"
+    },
+    "profiles": {
+      "linux-arm64": {
+        "abi": "arm64-core",
+        "theorem": "Crypto.ARM64.sha256.equal",
+        "stack_bytes": 416,
+        "symbol": "crypto_sha256",
+        "image": "lean/Models/ARM64SHA256Image.lean"
+      },
+      "linux-arm64-sha": {
+        "abi": "arm64-core",
+        "theorem": "Crypto.SHA256.arm64_sha_equal",
+        "stack_bytes": 128,
+        "symbol": "crypto_sha256",
+        "image": "lean/Models/ARM64SHA256SHAImage.lean"
+      },
+      "windows-arm64": {
+        "abi": "arm64-core",
+        "theorem": "Crypto.ARM64.sha256.equal",
+        "stack_bytes": 416,
+        "symbol": "crypto_sha256",
+        "image": "lean/Models/ARM64SHA256Image.lean"
+      },
+      "windows-arm64-sha": {
+        "abi": "arm64-core",
+        "theorem": "Crypto.SHA256.arm64_sha_equal",
+        "stack_bytes": 128,
+        "symbol": "crypto_sha256",
+        "image": "lean/Models/ARM64SHA256SHAImage.lean"
+      },
+      "macos-arm64": {
+        "abi": "arm64-core",
+        "theorem": "Crypto.ARM64.sha256.equal",
+        "stack_bytes": 416,
+        "symbol": "_crypto_sha256",
+        "image": "lean/Models/ARM64SHA256Image.lean"
+      },
+      "macos-arm64-sha": {
+        "abi": "arm64-core",
+        "theorem": "Crypto.SHA256.arm64_sha_equal",
+        "stack_bytes": 128,
+        "symbol": "_crypto_sha256",
+        "image": "lean/Models/ARM64SHA256SHAImage.lean"
+      },
+      "linux-x86_64": {
+        "abi": "x86_64-core",
+        "theorem": "Crypto.X86_64.sha256.equal",
+        "stack_bytes": 512,
+        "symbol": "crypto_sha256",
+        "image": "lean/Models/X86SHA256Image.lean"
+      },
+      "linux-x86_64-sha": {
+        "abi": "x86_64-core",
+        "theorem": "Crypto.SHA256.x86_64_sha_equal",
+        "stack_bytes": 144,
+        "symbol": "crypto_sha256",
+        "image": "lean/Models/X86SHA256SHAImage.lean"
+      },
+      "windows-x86_64": {
+        "abi": "x86_64-core",
+        "theorem": "Crypto.X86_64.sha256.equal",
+        "stack_bytes": 512,
+        "symbol": "crypto_sha256",
+        "image": "lean/Models/X86SHA256Image.lean"
+      },
+      "windows-x86_64-sha": {
+        "abi": "x86_64-core",
+        "theorem": "Crypto.SHA256.x86_64_sha_equal",
+        "stack_bytes": 144,
+        "symbol": "crypto_sha256",
+        "image": "lean/Models/X86SHA256SHAImage.lean"
+      },
+      "macos-x86_64": {
+        "abi": "x86_64-core",
+        "theorem": "Crypto.X86_64.sha256.equal",
+        "stack_bytes": 512,
+        "symbol": "_crypto_sha256",
+        "image": "lean/Models/X86SHA256Image.lean"
+      },
+      "macos-x86_64-sha": {
+        "abi": "x86_64-core",
+        "theorem": "Crypto.SHA256.x86_64_sha_equal",
+        "stack_bytes": 144,
+        "symbol": "_crypto_sha256",
+        "image": "lean/Models/X86SHA256SHAImage.lean"
+      },
+      "linux-riscv64": {
+        "abi": "riscv64-core",
+        "theorem": "Crypto.SHA256.riscv64_equal",
+        "stack_bytes": 480,
+        "symbol": "crypto_sha256",
+        "image": "lean/Models/RISCV64SHA256Image.lean"
+      }
+    },
+    "sail_placement": {
+      "board": "lean/Models/RISCV64SailBoard.lean",
+      "contract": "lean/Proofs/RISCV64/SailPlacement.lean",
+      "ram_start": "0x80000000",
+      "ram_end_exclusive": "0x100000000",
+      "environment": "RV64GC scalar board, machine mode, bare translation, PMP disabled",
+      "correspondence": "Trusted Linux deployment mapping to the Sail physical memory contract"
+    }
   }
 }
