@@ -4,6 +4,8 @@ import Proofs.BlsFp2Inverse.X86Return
 
 namespace Crypto.BlsG2Affine.X86_64
 
+variable [FeatureProfile]
+
 open X86 Crypto.Baseline
 open Crypto.X86_64 (Event savedReg)
 open Crypto.X86_64.Linked (LinkedReplay)
@@ -63,7 +65,7 @@ theorem return_run {base : Val} {c : Invocation base} {s : Cpu}
 
 theorem leave_replay {base : Val} (c : Invocation base) {s : Cpu}
     (ptrs : Pointers c.cpu s) (live : s.ms = none) (words : ReturnWords c.cpu s)
-    (pc : s.rip = c.cpu.rip + 113#64) (ctx : Context c.cpu s) :
+    (pc : s.rip = c.cpu.rip + 179#64) (ctx : Context c.cpu s) :
     ∃ events, Replay decoder x86Instructions c.cpu.rip c.authority s leave events (execute leave s) := by
   have sp : (cleared s).regs.get .rsp = (layout c.cpu).workBase := by
     simpa (config := {decide := true}) only [cleared, Regs.get_set_ne] using ptrs.work

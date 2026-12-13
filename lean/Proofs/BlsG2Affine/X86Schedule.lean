@@ -2,6 +2,8 @@ import Proofs.BlsG2Affine.X86Invocation
 
 namespace Crypto.BlsG2Affine.X86_64
 
+variable [FeatureProfile]
+
 open X86 Crypto.Baseline
 open Crypto.X86_64 (Event Environment ReportedAccess MemoryEffect platformState)
 open Crypto.X86_64.FieldReplay (Replay ScheduledExecution fetch fetch_agrees)
@@ -92,7 +94,7 @@ inductive ScheduledPath (start : Cpu) (a : Authority) {scope : BorrowScope} (env
       (tail : ScheduledPath start a env (tick + head.length) mid rest out) :
       ScheduledPath start a env tick curr (head ++ rest) out
   | inverse {tick : Nat} {curr mid out : Cpu} {head rest : List Event}
-      (front : LinkedSchedule (Crypto.BlsFp2Inverse.X86_64.family (inverseBase start)) a env tick curr head mid)
+      (front : LinkedSchedule (Crypto.BlsFp2Inverse.X86_64.family accelerated (inverseBase start)) a env tick curr head mid)
       (tail : ScheduledPath start a env (tick + head.length) mid rest out) :
       ScheduledPath start a env tick curr (head ++ rest) out
 
@@ -133,8 +135,8 @@ theorem Path.scheduled {start s t : Cpu} {a : Authority} {events : List Event} (
     exact ⟨final, .square pc scheduled after, borrowed⟩
   | @inverse curr mid out head rest front _ ih =>
     have code (r : Crypto.BlsFp2Inverse.X86_64.Image) (i : Nat)
-        (fits : i < byteLength (Crypto.BlsFp2Inverse.X86_64.codeBytes r)) :
-        scope.protected (Crypto.BlsFp2Inverse.X86_64.codeBase (inverseBase start) r + BitVec.ofNat 64 i) :=
+        (fits : i < byteLength (Crypto.BlsFp2Inverse.X86_64.codeBytes accelerated r)) :
+        scope.protected (Crypto.BlsFp2Inverse.X86_64.codeBase accelerated (inverseBase start) r + BitVec.ofNat 64 i) :=
       held.code (.inverse r) i fits
     obtain ⟨mem, scheduled, keeps⟩ := front.scheduled env rights code tick m same
     obtain ⟨final, after, borrowed⟩ := ih (tick + head.length) mem keeps

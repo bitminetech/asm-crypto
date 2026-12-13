@@ -3,6 +3,8 @@ import Proofs.BlsFp6Mul.X86Dispatch
 
 namespace Crypto.BlsG2Affine.X86_64
 
+variable [FeatureProfile]
+
 open X86 Crypto.Baseline
 open Crypto.X86_64 (Event)
 open Crypto.X86_64.FieldReplay (Replay fetch_loaded loaded)
@@ -26,7 +28,7 @@ private theorem arg_grants (a : Authority) (site : Site) (s : Cpu) :
 
 def wrapperShape (i : Instr) : Bool :=
   match i.op with
-  | .bin .. | .lea .. | .mov .. | .push .. | .pop .. | .ret => true
+  | .un .dec .. | .jcc .. | .bin .. | .lea .. | .mov .. | .push .. | .pop .. | .ret => true
   | _ => false
 
 theorem wrapper_replay {s t : Cpu} {ops : List Instr} {events : List Event}
@@ -37,17 +39,21 @@ theorem wrapper_replay {s t : Cpu} {ops : List Instr} {events : List Event}
   | nil => exact .nil _
   | @step s t i tail events data live fetch form observe grants _ ih =>
     simp only [List.all_cons, Bool.and_eq_true] at checked
-    have access : Crypto.BlsFpNeg.X86_64.localAccesses s i =
-        Crypto.P256.ModAdd.X86_64.dataAccesses s i := by
-      rcases i with ⟨op, len⟩
-      cases op <;> simp [wrapperShape] at checked
-      all_goals rfl
-    have localForm : Crypto.BlsFpNeg.X86_64.LocalForm i := by
+    have scalar : Crypto.X86_64.ScalarLeaf i := by
       cases form with
-      | scalar scalar => exact .scalar scalar
+      | scalar scalar => exact scalar
       | select _ _ _ _ _ same => simp [same, wrapperShape] at checked
       | selectRegister _ _ _ _ same => simp [same, wrapperShape] at checked
-    exact .step live fetch localForm (access.trans observe) grants (ih checked.2)
+    have access : Crypto.BlsFpNeg.X86_64.localAccesses s i =
+        Crypto.P256.ModAdd.X86_64.dataAccesses s i := by
+      rw [Crypto.P256.ModAdd.X86_64.scalar_accesses scalar]
+      rcases i with ⟨op, len⟩
+      obtain ⟨f, same⟩ := scalar
+      change op = f.op at same
+      subst op
+      cases f <;> try rfl
+      case count => simp only [Crypto.X86_64.ScalarForm.op]; split <;> rfl
+    exact .step live fetch (.scalar scalar) (access.trans observe) grants (ih checked.2)
 
 private theorem address_form (reg : GPR) (op : Operand) :
     wrapperShape (operandInstruction reg op) = true := by
@@ -70,9 +76,9 @@ structure Entered (origin child : Cpu) (site : Site) (off : Nat) : Prop where
   live : child.ms = none
   input : child.regs.get .rbp = (layout origin).inputBase
   output : child.regs.get .rbx = (layout origin).outputBase
-  arg0 : ∀ op, site.arguments[0]? = some op → child.regs.get .rdi = op.address (layout origin)
-  arg1 : ∀ op, site.arguments[1]? = some op → child.regs.get .rsi = op.address (layout origin)
-  arg2 : ∀ op, site.arguments[2]? = some op → child.regs.get .rdx = op.address (layout origin)
+  arg0 : ∀ op, site.nativeArguments[0]? = some op → child.regs.get .rdi = op.address (layout origin)
+  arg1 : ∀ op, site.nativeArguments[1]? = some op → child.regs.get .rsi = op.address (layout origin)
+  arg2 : ∀ op, site.nativeArguments[2]? = some op → child.regs.get .rdx = op.address (layout origin)
 
 structure Dispatch {base : Val} (c : Invocation base) (curr : Cpu) (site : Site) (off : Nat)
     (events : List Event) : Prop where
@@ -113,7 +119,7 @@ theorem dispatch {base : Val} (c : Invocation base) {curr : Cpu} {site : Site} {
     rw [ready.memory]
     exact mapped i h
   have limited : off < 2^64 := by
-    rw [show byteLength x86Instructions = 133 from by decide +kernel] at fits
+    rw [show byteLength x86Instructions = 199 from by decide +kernel] at fits
     omega
   have target : canonical (callee site c.cpu.rip) = true := by
     rw [c.pc]

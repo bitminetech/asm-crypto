@@ -1,7 +1,8 @@
 import Proofs.BlsG2Affine.X86Fragments
 import Proofs.BlsG2Affine.Layout
 import Proofs.BlsFp6Mul.X86Linked
-import Proofs.BlsFp2Square.X86Linked
+import Proofs.BlsFp2SquareStandard.X86Linked
+import Proofs.BlsFp2MulStandard.X86Invocation
 import Proofs.BlsFp2Inverse.X86Linked
 
 namespace Crypto.BlsG2Affine.X86_64
@@ -32,23 +33,30 @@ def anchor (s : Cpu) (delta : Int) : Cpu := {s with rip := s.rip + BitVec.ofInt 
 
 def inverseBase (s : Cpu) : Val := (anchor s x86InverseDelta).rip
 
+class FeatureProfile where
+  fast : Bool
+
+variable [profile : FeatureProfile]
+
+abbrev accelerated := profile.fast
+
 inductive Image where
   | wrapper
-  | multiply (which : Crypto.BlsFp2Mul.X86_64.Image)
-  | square (which : Crypto.BlsFp2Square.X86_64.Image)
+  | multiply (which : Crypto.BlsFp2MulStandard.X86_64.ImageId)
+  | square (which : Crypto.BlsFp2SquareStandard.X86_64.ImageId)
   | inverse (which : Crypto.BlsFp2Inverse.X86_64.Image)
 
 def Image.bytes : Image → List (Array UInt8)
   | .wrapper => x86Instructions
-  | .multiply r => r.bytes
-  | .square r => r.bytes
-  | .inverse r => Crypto.BlsFp2Inverse.X86_64.codeBytes r
+  | .multiply r => Crypto.BlsFp2MulStandard.X86_64.imageBytes accelerated r
+  | .square r => Crypto.BlsFp2SquareStandard.X86_64.imageBytes accelerated r
+  | .inverse r => Crypto.BlsFp2Inverse.X86_64.codeBytes accelerated r
 
 def Image.address (s : Cpu) : Image → Val
   | .wrapper => s.rip
-  | .multiply r => r.address (anchor s x86MultiplyDelta)
-  | .square r => r.address (anchor s x86SquareDelta)
-  | .inverse r => Crypto.BlsFp2Inverse.X86_64.codeBase (inverseBase s) r
+  | .multiply r => Crypto.BlsFp2MulStandard.X86_64.imageAddress accelerated (anchor s x86MultiplyDelta).rip r
+  | .square r => Crypto.BlsFp2SquareStandard.X86_64.imageAddress accelerated (anchor s x86SquareDelta).rip r
+  | .inverse r => Crypto.BlsFp2Inverse.X86_64.codeBase accelerated (inverseBase s) r
 
 def Image.region (s : Cpu) (image : Image) : Region :=
   ⟨image.address s, byteLength image.bytes⟩
@@ -73,14 +81,14 @@ inductive Path (start : Cpu) (a : Authority) : Cpu → List Event → Cpu → Pr
     Path start a curr (callEvent site off curr :: events) out
   | multiply {child curr next out : Cpu} {head rest : List Event}
       (located : child.rip = (anchor start x86MultiplyDelta).rip)
-      (first : Crypto.BlsFp2Mul.X86_64.Path child a curr head next)
+      (first : Crypto.BlsFp2MulStandard.X86_64.Path accelerated child a curr head next)
       (last : Path start a next rest out) : Path start a curr (head ++ rest) out
   | square {child curr next out : Cpu} {head rest : List Event}
       (located : child.rip = (anchor start x86SquareDelta).rip)
-      (first : Crypto.BlsFp2Square.X86_64.Path child a curr head next)
+      (first : LinkedReplay (Crypto.BlsFp2SquareStandard.X86_64.family accelerated child.rip) a curr head next)
       (last : Path start a next rest out) : Path start a curr (head ++ rest) out
   | inverse {curr next out : Cpu} {head rest : List Event}
-      (first : LinkedReplay (Crypto.BlsFp2Inverse.X86_64.family (inverseBase start)) a curr head next)
+      (first : LinkedReplay (Crypto.BlsFp2Inverse.X86_64.family accelerated (inverseBase start)) a curr head next)
       (last : Path start a next rest out) : Path start a curr (head ++ rest) out
 
 theorem Path.append {start curr next out : Cpu} {a : Authority} {head rest : List Event}

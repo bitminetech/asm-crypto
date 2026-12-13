@@ -45,9 +45,9 @@ structure Entered (origin child : CPU) (site : Site) (off : Nat) : Prop where
   pc : child.pc = (anchor origin site.operation.riscvDelta).pc
   link : child.reg 1#5 = origin.pc + BitVec.ofNat 64 (off + 4)
   pointers : Pointers origin child
-  argument0 : ∀ op, site.arguments[0]? = some op → child.reg 10#5 = op.address (layout origin)
-  argument1 : ∀ op, site.arguments[1]? = some op → child.reg 11#5 = op.address (layout origin)
-  argument2 : ∀ op, site.arguments[2]? = some op → child.reg 12#5 = op.address (layout origin)
+  argument0 : ∀ op, site.nativeArguments[0]? = some op → child.reg 10#5 = op.address (layout origin)
+  argument1 : ∀ op, site.nativeArguments[1]? = some op → child.reg 11#5 = op.address (layout origin)
+  argument2 : ∀ op, site.nativeArguments[2]? = some op → child.reg 12#5 = op.address (layout origin)
 
 structure Dispatch (origin s : CPU) (site : Site) (off : Nat) : Prop where
   trace : Replay riscvInstructions origin.pc s (observations (codes site off) s) (entered site off s)

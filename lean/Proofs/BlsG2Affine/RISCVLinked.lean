@@ -1,8 +1,9 @@
 import Proofs.BlsG2Affine.RISCVFragments
 import Proofs.BlsG2Affine.Layout
-import Proofs.BlsFp2Mul.RISCVSchedule
-import Proofs.BlsFp2Square.RISCVSchedule
+import Proofs.BlsFp2MulStandard.RISCVLinked
+import Proofs.BlsFp2SquareStandard.RISCVLinked
 import Proofs.BlsFp2Inverse.RISCVNative
+import Proofs.BlsFpPow.RISCVStandardCopyValue
 
 namespace Crypto.BlsG2Affine.RISCV64
 
@@ -10,7 +11,7 @@ open Crypto.Baseline (Region)
 open Crypto.RISCV64 (CPU Addr)
 open Crypto.Keccak256 (byteLength)
 open Crypto.P256.ModAdd.RISCV64.Linked (CheckedSailImage Loaded)
-open Crypto.BlsFpPow.RISCV64 (ReadSame)
+open Crypto.BlsFpPow.RISCV64.Standard (ReadSame)
 open Crypto.BlsFpMul.RISCV64 (readLimbs)
 
 def stackBytes : Nat := 1648
@@ -33,8 +34,8 @@ def inverseBase (s : CPU) : Addr := (anchor s riscvInverseDelta).pc
 
 inductive Image where
   | wrapper
-  | multiply (which : Crypto.BlsFp2Mul.RISCV64.Image)
-  | square (which : Crypto.BlsFp2Square.RISCV64.Image)
+  | multiply (which : Crypto.BlsFp2MulStandard.RISCV64.Image)
+  | square (which : Crypto.BlsFp2SquareStandard.RISCV64.Image)
   | inverse (which : Crypto.BlsFp2Inverse.RISCV64.Image)
 
 def Image.bytes : Image → List (Array UInt8)

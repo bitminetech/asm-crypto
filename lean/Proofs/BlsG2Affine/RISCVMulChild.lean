@@ -12,7 +12,7 @@ open Crypto.BlsFp6Mul.RISCV64 (view restrictMem restricted_read8 restricted_read
   view_register view_mem)
 open Crypto.BlsFp2Square.RISCV64 (ReadWindow)
 open Crypto.BlsFp2Inverse.RISCV64 (range_read poolArea)
-open Crypto.BlsFpPow.RISCV64 (ReadSame)
+open Crypto.BlsFpPow.RISCV64.Standard (ReadSame)
 open Crypto.BlsFpNeg (ofLE_words)
 open Crypto.HMACSHA256.RISCV64 (frameSlot)
 open Crypto.Keccak256 (byteLength)

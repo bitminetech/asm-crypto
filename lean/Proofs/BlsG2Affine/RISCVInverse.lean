@@ -7,7 +7,7 @@ open Crypto.Baseline
 open Crypto.RISCV64 (CPU Addr)
 open Crypto.RISCV64.SailPort (RAMWindow)
 open Crypto.BlsFp6Mul (reduced)
-open Crypto.BlsFpPow.RISCV64 (ReadSame)
+open Crypto.BlsFpPow.RISCV64.Standard (ReadSame)
 open Crypto.BlsFpMul.RISCV64 (readLimbs)
 open Crypto.HMACSHA256 (frame_base_end)
 
@@ -64,9 +64,13 @@ def inverse_invocation {base : Addr} (c : Invocation base) {s : CPU} {off : Nat}
   have exp : ReadSame s.mem c.cpu.mem (Crypto.BlsFp2Inverse.RISCV64.exponentArea (inverseBase c.cpu)) :=
     fun p h => ctx.constant p (.inl h)
   have pool : ReadSame s.mem c.cpu.mem (Crypto.BlsFp2Inverse.RISCV64.poolArea (inverseBase c.cpu)) :=
-    fun p h => ctx.constant p (.inr (.inr h))
+    fun p h => ctx.constant p (.inr (.inr (.inl h)))
   have one : ReadSame s.mem c.cpu.mem (Crypto.BlsFp2Inverse.RISCV64.oneArea (inverseBase c.cpu)) :=
     fun p h => ctx.constant p (.inr (.inl h))
+  have add : ReadSame s.mem c.cpu.mem (Crypto.BlsFp2Inverse.RISCV64.addArea (inverseBase c.cpu)) :=
+    fun p h => ctx.constant p (.inr (.inr (.inr (.inl h))))
+  have neg : ReadSame s.mem c.cpu.mem (Crypto.BlsFp2Inverse.RISCV64.negArea (inverseBase c.cpu)) :=
+    fun p h => ctx.constant p (.inr (.inr (.inr (.inr h))))
   refine {
     cpu := s
     pc := entry.pc
@@ -81,6 +85,8 @@ def inverse_invocation {base : Addr} (c : Invocation base) {s : CPU} {off : Nat}
     output := outputEq.symm ▸ operand_window c target
     exponent := c.exponent
     pool := c.pool
+    addPool := c.inverseAdd
+    negPool := c.inverseNegate
     one := c.one
     inputOutput := by rw [inputEq, outputEq]; exact Operand.disjoint valid (by decide)
     inputStack := by
@@ -101,6 +107,8 @@ def inverse_invocation {base : Addr} (c : Invocation base) {s : CPU} {off : Nat}
     oneMatch := (congrArg Crypto.BlsFpNeg.Words.value
       (one.limbs c.one.extent (by change 48 ≤ 48; decide))).trans c.oneMatch
     poolMatch := (pool.limbs c.pool.extent (by change 48 ≤ 56; decide)).trans c.poolMatch
+    addMatch := (add.limbs c.inverseAdd.extent (Nat.le_refl 48)).trans c.inverseAddMatch
+    negMatch := (neg.limbs c.inverseNegate.extent (Nat.le_refl 48)).trans c.inverseNegateMatch
     inverseMatch := (pool.word c.pool.extent 48 (by change 48 + 8 ≤ 56; decide)).trans c.inverseMatch
     inputReduced := ?_
     ambient := c.ambient

@@ -6,7 +6,7 @@ namespace Crypto.BlsG2Affine.RISCV64
 open Crypto.Baseline
 open Crypto.RISCV64 (CPU Addr Access)
 open Crypto.RISCV64.SailPort (RAMWindow ChunkCodePlacement)
-open Crypto.BlsFpPow.RISCV64 (Window ReadSame)
+open Crypto.BlsFpPow.RISCV64.Standard (Window ReadSame)
 open Crypto.BlsFpMul.RISCV64 (readLimbs)
 open Crypto.BlsFpNeg (modulus modulusWords)
 open Crypto.HMACSHA256 (regionSlice regionSlice_valid regionSlice_inside regionSlices_disjoint
@@ -33,6 +33,10 @@ structure Invocation (base : Addr) where
   output : Window (outputArea cpu)
   exponent : Window (Crypto.BlsFp2Inverse.RISCV64.exponentArea (inverseBase cpu))
   pool : Window (Crypto.BlsFp2Inverse.RISCV64.poolArea (inverseBase cpu))
+  inverseAdd : Window (Crypto.BlsFp2Inverse.RISCV64.addArea (inverseBase cpu))
+  inverseNegate : Window (Crypto.BlsFp2Inverse.RISCV64.negArea (inverseBase cpu))
+  inverseAddMatch : readLimbs cpu.mem (Crypto.BlsFp2Inverse.RISCV64.addArea (inverseBase cpu)).base = modulusWords
+  inverseNegateMatch : readLimbs cpu.mem (Crypto.BlsFp2Inverse.RISCV64.negArea (inverseBase cpu)).base = modulusWords
   one : Window (Crypto.BlsFp2Inverse.RISCV64.oneArea (inverseBase cpu))
   inputOutput : (inputArea cpu).Disjoint (outputArea cpu)
   inputStack : (inputArea cpu).Disjoint (frame cpu)

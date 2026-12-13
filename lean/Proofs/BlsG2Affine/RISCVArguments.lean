@@ -121,7 +121,7 @@ private theorem prepared_ternary (a b c : Operand) (s : CPU) :
     simp only [argumentCodes, List.zip_cons_cons, List.zip_nil_right, List.zip_nil_left,
       List.map_cons, List.map_nil, List.sum_cons, List.sum_nil, Nat.add_zero, BitVec.ofNat_add, BitVec.add_assoc]
 
-theorem prepared (site : Site) (s : CPU) : Prepared site.arguments s (runDecoded (arguments site) s) := by
+theorem prepared (site : Site) (s : CPU) : Prepared site.nativeArguments s (runDecoded (arguments site) s) := by
   rcases site with ⟨i, op⟩
   cases op
   · exact prepared_binary _ _ _
@@ -129,11 +129,11 @@ theorem prepared (site : Site) (s : CPU) : Prepared site.arguments s (runDecoded
   · exact prepared_ternary _ _ _ _
 
 theorem argument_grants (site : Site) (s : CPU) : DataGrants (arguments site) s := by
-  have shape : arguments site = argumentCodes site.arguments := rfl
+  have shape : arguments site = argumentCodes site.nativeArguments := rfl
   rw [shape]
   rcases site with ⟨i, op⟩
   cases op <;>
-    simp only [argumentCodes, Site.arguments, List.zip_cons_cons, List.zip_nil_right, List.zip_nil_left,
+    simp only [argumentCodes, Site.nativeArguments, List.zip_cons_cons, List.zip_nil_right, List.zip_nil_left,
       List.map_cons, List.map_nil, DataGrants, pure_argument, List.all_nil, true_and]
 
 theorem call_step (site : Site) (off : Nat) (s : CPU) :

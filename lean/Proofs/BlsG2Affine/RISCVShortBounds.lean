@@ -10,7 +10,7 @@ open Crypto.ARM64.Imported (caller_region_contains_offset)
 open Crypto.BlsFp2Square.RISCV64 (ReadWindow)
 open Crypto.BlsFp2Inverse.RISCV64 (range_read poolArea)
 open Crypto.BlsFpMul.RISCV64 (readLimbs)
-open Crypto.BlsFpPow.RISCV64 (ReadSame)
+open Crypto.BlsFpPow.RISCV64.Standard (ReadSame)
 open Crypto.BlsFp6Mul.RISCV64 (view restrictMem restricted_read8 restricted_exec)
 
 def shortPool (s : CPU) : Region := regionSlice (poolArea (inverseBase s)) 0 48

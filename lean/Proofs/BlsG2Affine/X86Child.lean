@@ -6,6 +6,8 @@ import Proofs.BlsFp2Mul.X86Equal
 
 namespace Crypto.BlsG2Affine.X86_64
 
+variable [FeatureProfile]
+
 open X86 Crypto.Baseline
 open Crypto.X86_64 (Event)
 

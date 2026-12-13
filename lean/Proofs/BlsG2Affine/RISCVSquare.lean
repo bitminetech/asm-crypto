@@ -9,7 +9,7 @@ open Crypto.RISCV64 (CPU Addr)
 open Crypto.Keccak256 (byteLength)
 open Crypto.ARM64.Imported (caller_region_contains_offset)
 open Crypto.HMACSHA256 (frame_base_end)
-open Crypto.BlsFpPow.RISCV64 (ReadSame)
+open Crypto.BlsFpPow.RISCV64.Standard (ReadSame)
 open Crypto.BlsFp6Mul (reduced)
 open Crypto.BlsFp6Mul.RISCV64 (view restrictMem restrict_reads restrict_writes restricted_exec
   restricted_scope default_view_read_words view_read_coefficients)

@@ -5,10 +5,66 @@ namespace Crypto.BlsG2Affine.RISCV64
 open Crypto.Baseline
 open Crypto.RISCV64 (CPU Addr Access Reg)
 open Crypto.BlsFp6Mul (reduced)
-open Crypto.BlsFpPow.RISCV64 (ReadSame)
+open Crypto.BlsFpPow.RISCV64.Standard (ReadSame)
 open Crypto.BlsFpMul.RISCV64 (readLimbs)
 open Crypto.Keccak256 (byteLength)
 open Crypto.ARM64.Imported (caller_region_contains_offset read8_of_cell canExec_cells_eq)
+
+private theorem replay_read {bytes address ops s t events}
+    (run : Crypto.Poly1305.RISCV64.Replay bytes address s ops events t)
+    (p : Addr) (n : Nat) (allowed : s.mem.canRead p n = true) : t.mem.canRead p n = true := by
+  induction run with
+  | nil => exact allowed
+  | @step cpu _ op _ _ _ _ _ ih => exact ih ((op.memory_grants cpu p n).2 allowed)
+
+private theorem power_read {base : Addr} {s t : CPU} {events}
+    (run : Crypto.BlsFpPow.RISCV64.Standard.Native base s events t)
+    (p : Addr) (n : Nat) (allowed : s.mem.canRead p n = true) : t.mem.canRead p n = true := by
+  induction run with
+  | done => exact allowed
+  | wrapper path _ ih => exact ih (path.keeps_read p n allowed)
+  | product _ _ path _ ih => exact ih (replay_read path p n allowed)
+
+private theorem inverse_perm {base : Addr} {c : Crypto.BlsFpInverse.RISCV64.Standard.Invocation base}
+    {events out} (run : Crypto.BlsFpInverse.RISCV64.Standard.Native c events out) (p : Addr) :
+    out.mem.perm p = c.cpu.mem.perm p := by
+  cases run with
+  | call _ _ powered tail =>
+    exact (Crypto.BlsFpPow.RISCV64.Standard.Replay.keeps_perm tail p).trans (powered.permission p)
+
+private theorem jump_mem (s : CPU) (link target : Addr) :
+    ({s.put 1 link with pc := target} : CPU).mem = s.mem := rfl
+
+private theorem power_mem (s : CPU) :
+    (Crypto.BlsFpInverse.RISCV64.Standard.powerEntry s).mem =
+      (Crypto.BlsFpInverse.RISCV64.Standard.entered s).mem := by
+  unfold Crypto.BlsFpInverse.RISCV64.Standard.powerEntry
+  exact jump_mem _ _ _
+
+attribute [local irreducible] Crypto.BlsFpInverse.RISCV64.Standard.powerEntry
+  Crypto.BlsFpInverse.RISCV64.Standard.entered Crypto.BlsFpInverse.RISCV64.Standard.finished
+
+set_option maxHeartbeats 2500000 in
+private theorem inverse_access {base : Addr} {c : Crypto.BlsFpInverse.RISCV64.Standard.Invocation base}
+    {events out} (run : Crypto.BlsFpInverse.RISCV64.Standard.Native c events out) (a : Access)
+    (grant : a.permitted c.cpu.mem = true) : a.permitted out.mem = true := by
+  have perms := inverse_perm run
+  open Crypto.HMACSHA256.RISCV64 (allPerm_eq_of_perm) in
+  cases a with
+  | fetch p n =>
+    simpa only [Access.permitted, Arm64.Memory.canExec, allPerm_eq_of_perm perms] using grant
+  | write p n =>
+    simpa only [Access.permitted, Crypto.BlsFpPow.RISCV64.Standard.mem_write_stable perms] using grant
+  | read p n =>
+    simp only [Access.permitted, Bool.and_eq_true] at grant ⊢
+    refine ⟨grant.1, ?_⟩
+    cases run with
+    | call prelude power _ tail =>
+      have front := replay_read prelude p n.bytes grant.2
+      have start : (Crypto.BlsFpInverse.RISCV64.Standard.powerEntry c.cpu).mem.canRead p n.bytes = true := by
+        rw [power_mem]
+        exact front
+      exact replay_read tail p n.bytes (power_read power p n.bytes start)
 
 private theorem quadratic_permissions {base : Addr} {c : Crypto.BlsFp2Inverse.RISCV64.Invocation base}
     {s t : CPU} {events : List (List Access)}
@@ -17,7 +73,7 @@ private theorem quadratic_permissions {base : Addr} {c : Crypto.BlsFp2Inverse.RI
   induction path with
   | empty => rfl
   | segment _ _ replay => exact Crypto.BlsFp2Inverse.RISCV64.segment_permissions replay p
-  | inverse _ _ native => exact Crypto.BlsFpInverse.RISCV64.native_permissions native p
+  | inverse _ _ native => exact inverse_perm native p
   | append _ _ first last => exact last.trans first
 
 private theorem quadratic_access {base : Addr} {c : Crypto.BlsFp2Inverse.RISCV64.Invocation base}
@@ -27,7 +83,7 @@ private theorem quadratic_access {base : Addr} {c : Crypto.BlsFp2Inverse.RISCV64
   induction path with
   | empty => exact grant
   | segment _ _ replay => exact Crypto.BlsFp2Inverse.RISCV64.permitted_after replay a grant
-  | inverse _ _ native => exact Crypto.BlsFpInverse.RISCV64.native_preserves_access native a grant
+  | inverse _ _ native => exact inverse_access native a grant
   | append _ _ first last => exact last (first grant)
 
 def AbiRegs : List Reg :=
@@ -106,8 +162,8 @@ private theorem inverse_result {base : Addr} (c : Invocation base) {s t : CPU} {
       exact (canExec_cells_eq _ _ _ _ (code i)).trans (ctx.mapped.exec i)
     · intro p held
       exact (unaltered p (fun w => c.separated p w (.inr (.inl held)))).trans (ctx.constant p held)
-  refine ⟨.inverse entry ctx even canonical path, after, ⟨?_, ?_⟩, frame, result.returns, result.stack, ?_⟩
-  · have numeric := result.value
+  have value : read l t.mem output = inverseSite.operation.evaluate (read l s.mem) := by
+    have numeric := result.value
     change
       (Crypto.BlsFp2Inverse.RISCV64.coefficients t.mem (s.reg 11#5)).values =
       Crypto.BlsFp2Inverse.reference
@@ -117,9 +173,9 @@ private theorem inverse_result {base : Addr} (c : Invocation base) {s t : CPU} {
     change (Crypto.BlsFp2Inverse.RISCV64.coefficients t.mem (output.address l)).values = invert a.values
     rw [show invert a.values = Crypto.BlsFp2Inverse.reference a.bytes from Crypto.BlsFp6Inverse.invert_agrees a canonical]
     exact numeric
-  · intro op apart
-    exact preserved_read (valid_layout c) apart.symm frame
-  · exact result.kept
+  refine ⟨.inverse entry ctx even canonical path, after, ⟨value, value, ?_⟩, frame, result.returns, result.stack, result.kept⟩
+  intro op apart _
+  exact preserved_read (valid_layout c) apart.symm frame
 
 private theorem paired_bases {a b : Addr} (h : a = b)
     (c : Crypto.BlsFp2Inverse.RISCV64.Invocation a)

@@ -3,6 +3,8 @@ import Proofs.BlsFp2Neg.X86Entry
 
 namespace Crypto.BlsG2Affine.X86_64
 
+variable [FeatureProfile]
+
 open X86
 open Crypto.ChaCha20.X86_64 (execute)
 open Crypto.BlsFp2Neg.X86_64 (lea_reg)
@@ -100,7 +102,7 @@ private theorem prepared_ternary (a b c : Operand) (s : Cpu) (live : s.ms = none
       BitVec.ofNat_add, BitVec.add_assoc]
 
 theorem prepared (site : Site) (s : Cpu) (live : s.ms = none) :
-    Prepared site.arguments s (execute (arguments site) s) := by
+    Prepared site.nativeArguments s (execute (arguments site) s) := by
   rcases site with ⟨i, op⟩
   cases op
   · exact prepared_binary _ _ _ live
