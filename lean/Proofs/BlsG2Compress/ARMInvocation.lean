@@ -1,7 +1,7 @@
 import Proofs.BlsG2Compress.ARMLinked
 import Proofs.BlsG2Affine.ARMInvocation
 import Proofs.BlsFp2Inverse.ARMStage
-import Proofs.BlsFp2SignBit.ARMGeometry
+import Proofs.BlsFp2SignBit.ARMStandardResources
 
 namespace Crypto.BlsG2Compress.ARM64
 
@@ -18,24 +18,27 @@ open Crypto.BlsG2Affine.ARM64 (constantMember)
 def Image.area (base : Address) : Image → Region
   | .wrapper => ⟨base, 236⟩
   | .affine i => Crypto.BlsG2Affine.ARM64.codeArea (Callee.affine.base base) i
-  | .toBytes .wrapper => Crypto.BlsFpToBytes.ARM64.codeRegion (Callee.toHigh.base base)
-  | .toBytes .canonical => Crypto.BlsFpToBytes.ARM64.canonicalRegion (Callee.toHigh.base base)
-  | .toBytes .multiply => Crypto.BlsFpToBytes.ARM64.multiplyRegion (Callee.toHigh.base base)
-  | .signBit .wrapper => Crypto.BlsFp2SignBit.ARM64.codeRegion (Callee.signBit.base base)
-  | .signBit (.sign .wrapper) => Crypto.BlsFpSignBit.ARM64.codeRegion
-      (Crypto.BlsFp2SignBit.ARM64.signBase (Callee.signBit.base base))
-  | .signBit (.sign .canonical) => Crypto.BlsFpSignBit.ARM64.canonicalRegion
-      (Crypto.BlsFp2SignBit.ARM64.signBase (Callee.signBit.base base))
-  | .signBit (.sign .multiply) => Crypto.BlsFpSignBit.ARM64.multiplyRegion
-      (Crypto.BlsFp2SignBit.ARM64.signBase (Callee.signBit.base base))
+  | .toBytes .wrapper => Crypto.BlsFpToBytes.ARM64.StandardCall.codeRegion (Callee.toHigh.base base)
+  | .toBytes .canonical => Crypto.BlsFpToBytes.ARM64.StandardCall.canonicalRegion (Callee.toHigh.base base)
+  | .toBytes .multiply => Crypto.BlsFpToBytes.ARM64.StandardCall.multiplyRegion (Callee.toHigh.base base)
+  | .signBit .wrapper => Crypto.BlsFp2SignBit.ARM64.StandardCall.codeRegion (Callee.signBit.base base)
+  | .signBit (.sign .wrapper) => Crypto.BlsFpSignBit.ARM64.StandardCall.codeRegion
+      (Crypto.BlsFp2SignBit.ARM64.StandardCall.signBase (Callee.signBit.base base))
+  | .signBit (.sign .canonical) => Crypto.BlsFpSignBit.ARM64.StandardCall.canonicalRegion
+      (Crypto.BlsFp2SignBit.ARM64.StandardCall.signBase (Callee.signBit.base base))
+  | .signBit (.sign .multiply) => Crypto.BlsFpSignBit.ARM64.StandardCall.multiplyRegion
+      (Crypto.BlsFp2SignBit.ARM64.StandardCall.signBase (Callee.signBit.base base))
 
 def codeMember (base p : Address) : Prop := ∃ i, (Image.area base i).Contains p
 
+def signConstantArea (base : Address) : Region :=
+  Crypto.BlsFp2SignBit.ARM64.StandardCall.constantPool (Callee.signBit.base base)
+
 def poolMember (base p : Address) : Prop :=
   constantMember (Callee.affine.base base) p ∨
-  (Crypto.BlsFpToBytes.ARM64.constantsRegion (Callee.toHigh.base base)).Contains p ∨
-  (Crypto.BlsFpSignBit.ARM64.constantsRegion
-    (Crypto.BlsFp2SignBit.ARM64.signBase (Callee.signBit.base base))).Contains p
+  (Crypto.BlsFpToBytes.ARM64.StandardCall.constantsRegion (Callee.toHigh.base base)).Contains p ∨
+  (Crypto.BlsFp2SignBit.ARM64.StandardCall.childPool (Callee.signBit.base base)).Contains p ∨
+  (signConstantArea base).Contains p
 
 def input (s : State) : Region := ⟨s.readReg64 .x0, 288⟩
 def output (s : State) : Region := ⟨s.readReg64 .x1, 96⟩
@@ -53,9 +56,9 @@ def inverseAddress (base : Address) : Address :=
   Crypto.BlsFp2Inverse.ARM64.inverseAt
     (Crypto.BlsG2Affine.ARM64.inverseBase (Callee.affine.base base))
 
-def exponentArea (base : Address) : Region := Crypto.BlsFpInverse.ARM64.exponentArea (inverseAddress base)
-def oneArea (base : Address) : Region := Crypto.BlsFpInverse.ARM64.oneArea (inverseAddress base)
-def modulusArea (base : Address) : Region := Crypto.BlsFpInverse.ARM64.modulusArea (inverseAddress base)
+def exponentArea (base : Address) : Region := Crypto.BlsFpInverse.ARM64.Standard.exponentArea (inverseAddress base)
+def oneArea (base : Address) : Region := Crypto.BlsFpInverse.ARM64.Standard.oneArea (inverseAddress base)
+def modulusArea (base : Address) : Region := Crypto.BlsFpInverse.ARM64.Standard.modulusArea (inverseAddress base)
 
 def squaredArea (base : Address) : Region := Crypto.BlsG2Affine.ARM64.mulConstants (Callee.affine.base base)
 
@@ -72,8 +75,30 @@ structure AffineConstants (base : Address) (s : State) : Prop where
   oneValue : (readWords s.mem (oneArea base).base).value = Crypto.BlsFpPow.montgomeryOne
   modulusValue : readWords s.mem (modulusArea base).base = Crypto.BlsFpNeg.modulusWords
   inverseValue : s.mem.read64 ((modulusArea base).base + 48#64) = BitVec.ofNat 64 Crypto.BlsFpMul.negInverse
+  mulPoolValid : (Crypto.BlsG2Affine.ARM64.mulPool (Callee.affine.base base)).Valid
+  inverseAddValid : (Crypto.BlsFp2Inverse.ARM64.addConstants
+    (Crypto.BlsG2Affine.ARM64.inverseBase (Callee.affine.base base))).Valid
+  inverseNegateValid : (Crypto.BlsFp2Inverse.ARM64.negateConstants
+    (Crypto.BlsG2Affine.ARM64.inverseBase (Callee.affine.base base))).Valid
+  squarePoolValid : ∀ op, (Crypto.BlsFp2SquareStandard.ARM64.constants
+    (Crypto.BlsG2Affine.ARM64.squareBase (Callee.affine.base base)) op).Valid
+  mulPoolValue : readWords s.mem (Crypto.BlsG2Affine.ARM64.mulPool (Callee.affine.base base)).base =
+    Crypto.BlsFpNeg.modulusWords
+  mulPoolInverse : s.mem.read64 ((Crypto.BlsG2Affine.ARM64.mulPool
+    (Callee.affine.base base)).base + 48#64) = BitVec.ofNat 64 Crypto.BlsFpMul.negInverse
+  inverseAddValue : readWords s.mem (Crypto.BlsFp2Inverse.ARM64.addConstants
+    (Crypto.BlsG2Affine.ARM64.inverseBase (Callee.affine.base base))).base = Crypto.BlsFpNeg.modulusWords
+  inverseNegateValue : readWords s.mem (Crypto.BlsFp2Inverse.ARM64.negateConstants
+    (Crypto.BlsG2Affine.ARM64.inverseBase (Callee.affine.base base))).base = Crypto.BlsFpNeg.modulusWords
+  squarePoolValue : ∀ op, readWords s.mem (Crypto.BlsFp2SquareStandard.ARM64.constants
+    (Crypto.BlsG2Affine.ARM64.squareBase (Callee.affine.base base)) op).base = Crypto.BlsFpNeg.modulusWords
+  signPoolValid : (signConstantArea base).Valid
+  signPoolAligned : (signConstantArea base).base.toNat % 8 = 0
+  signPoolValue : readWords s.mem (signConstantArea base).base = Crypto.BlsFpNeg.modulusWords
+  signPoolInverse : s.mem.read64 ((signConstantArea base).base + 48#64) =
+    BitVec.ofNat 64 Crypto.BlsFpMul.negInverse
 
-structure Invocation (base : Address) where
+structure Caller (base : Address) where
   cpu : State
   atEntry : cpu.pc = base
   live : cpu.status = .Running
@@ -100,6 +125,8 @@ structure Invocation (base : Address) where
   readConstants : ∀ p, poolMember base p → cpu.mem.canRead p 1 = true
   canonical : Crypto.BlsG2Neg.Valid (point cpu)
   affineConstants : AffineConstants base cpu
+
+structure Invocation (base : Address) extends Caller base where
   permissions : ScopedPermissions (scope base cpu) cpu.mem
 
 structure Cursor (base : Address) (origin current : State) (offset : Nat) : Prop where

@@ -1,5 +1,5 @@
 import Proofs.BlsG2Compress.ARMFieldMemory
-import Proofs.BlsG1Compress.ARMFieldCalls
+import Proofs.BlsG1Compress.ARMStandardFieldCalls
 
 namespace Crypto.BlsG2Compress.ARM64
 
@@ -55,24 +55,24 @@ theorem Coefficient.work_source {base : Address} (c : Invocation base) (i : Coef
     (by cases i <;> first | change 1600 + 48 ≤ 1856; decide | change 1552 + 48 ≤ 1856; decide)
 
 structure BytesGeometry (i : Coefficient) (origin entry : State) : Prop where
-  source : Crypto.BlsFpToBytes.ARM64.inputRegion entry = i.source origin
-  destination : Crypto.BlsFpToBytes.ARM64.outputRegion entry = i.destination origin
-  stack : Crypto.BlsFpToBytes.ARM64.stackRegion entry = bytesWork origin
+  source : Crypto.BlsFpToBytes.ARM64.StandardCall.inputRegion entry = i.source origin
+  destination : Crypto.BlsFpToBytes.ARM64.StandardCall.outputRegion entry = i.destination origin
+  stack : Crypto.BlsFpToBytes.ARM64.StandardCall.stackRegion entry = bytesWork origin
 
 theorem bytes_geometry {base : Address} {origin s : State} (i : Coefficient)
     (here : Cursor base origin s (i.child.offset - 8)) :
     BytesGeometry i origin (entered i.child s) := by
   have call := entered_effect i.child base s here.pc
   constructor
-  · change (⟨(entered i.child s).readReg64 .x1, 48⟩ : Region) = _
-    rw [call.second]
+  · change (⟨(entered i.child s).readReg64 .x0, 48⟩ : Region) = _
+    rw [call.first]
     cases i
     · change (⟨s.sp + 48#64, 48⟩ : Region) = affineHigh origin
       rw [here.stack, affine_high_eq]
     · change (⟨s.sp, 48⟩ : Region) = affineLow origin
       rw [here.stack, affine_low_eq]
-  · change (⟨(entered i.child s).readReg64 .x0, 48⟩ : Region) = _
-    rw [call.first]
+  · change (⟨(entered i.child s).readReg64 .x1, 48⟩ : Region) = _
+    rw [call.second]
     cases i
     · change (⟨s.readReg64 .x20, 48⟩ : Region) = ⟨(output origin).base + 0#64, 48⟩
       rw [here.output, BitVec.add_zero]

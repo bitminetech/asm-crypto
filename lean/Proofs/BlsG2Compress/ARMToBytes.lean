@@ -9,11 +9,11 @@ open Crypto.BlsFp6Mul.RISCV64 (restricted_read64)
 open Crypto.BlsFpNeg.ARM64 (readWords)
 open Crypto.HMACSHA256 (regionSlice regionSlice_valid regionSlice_inside)
 
-local notation "BytesInv" => Crypto.BlsFpToBytes.ARM64.Invocation
-local notation "bytesScope" => Crypto.BlsFpToBytes.ARM64.scope
-local notation "bytesIn" => Crypto.BlsFpToBytes.ARM64.inputRegion
-local notation "bytesOut" => Crypto.BlsFpToBytes.ARM64.outputRegion
-local notation "bytesFrame" => Crypto.BlsFpToBytes.ARM64.stackRegion
+local notation "BytesInv" => Crypto.BlsFpToBytes.ARM64.StandardCall.Invocation
+local notation "bytesScope" => Crypto.BlsFpToBytes.ARM64.StandardCall.scope
+local notation "bytesIn" => Crypto.BlsFpToBytes.ARM64.StandardCall.inputRegion
+local notation "bytesOut" => Crypto.BlsFpToBytes.ARM64.StandardCall.outputRegion
+local notation "bytesFrame" => Crypto.BlsFpToBytes.ARM64.StandardCall.stackRegion
 
 noncomputable def toBytesView (base : Address) (coefficient : Coefficient) (s : State) : State :=
   let entry := entered coefficient.child s
@@ -48,20 +48,15 @@ noncomputable def toBytesInvocation {base : Address} (coefficient : Coefficient)
   have extra : bytesFrame entry = bytesWork c.cpu := geometry.stack
   have cpuSrc : bytesIn (toBytesView base coefficient s) = bytesIn entry := by
     as_aux_lemma =>
-      change (⟨(toBytesView base coefficient s).readReg64 .x1, 48⟩ : Region) = _
-      rw [show (toBytesView base coefficient s).readReg64 .x1 = entry.readReg64 .x1 from view_reg _ _ _]
-      rfl
-  have cpuDst : bytesOut (toBytesView base coefficient s) = bytesOut entry := by
-    as_aux_lemma =>
       change (⟨(toBytesView base coefficient s).readReg64 .x0, 48⟩ : Region) = _
       rw [show (toBytesView base coefficient s).readReg64 .x0 = entry.readReg64 .x0 from view_reg _ _ _]
       rfl
-  have cpuFrame : bytesFrame (toBytesView base coefficient s) = bytesFrame entry := rfl
-  have scopeEq : bytesScope addr (toBytesView base coefficient s) = narrowed := by
+  have cpuDst : bytesOut (toBytesView base coefficient s) = bytesOut entry := by
     as_aux_lemma =>
-      change bytesScope addr (toBytesView base coefficient s) = bytesScope addr entry
-      unfold Crypto.BlsFpToBytes.ARM64.scope
-      rw [cpuSrc, cpuDst, cpuFrame]
+      change (⟨(toBytesView base coefficient s).readReg64 .x1, 48⟩ : Region) = _
+      rw [show (toBytesView base coefficient s).readReg64 .x1 = entry.readReg64 .x1 from view_reg _ _ _]
+      rfl
+  have cpuFrame : bytesFrame (toBytesView base coefficient s) = bytesFrame entry := rfl
   have stackInside (p : Address) (held : (bytesFrame (toBytesView base coefficient s)).Contains p) : (frame c.cpu).Contains p := by
     as_aux_lemma =>
       rw [cpuFrame, extra] at held
@@ -73,7 +68,7 @@ noncomputable def toBytesInvocation {base : Address} (coefficient : Coefficient)
   have outputInside (p : Address) (held : (bytesOut (toBytesView base coefficient s)).Contains p) :
       (output c.cpu).Contains p :=
     coefficient.destination_inside c p ((cpuDst.trans dst) ▸ held)
-  have pool : Crypto.BlsFpToBytes.ARM64.constantsRegion addr = modulusArea base := bytes_pool_eq base
+  have pool : Crypto.BlsFpToBytes.ARM64.StandardCall.constantsRegion addr = modulusArea base := bytes_pool_eq base
   have constants := affine_constants_stable ctx c.affineConstants
   have noStackCode (i : BytesImage) : (bytesFrame (toBytesView base coefficient s)).Disjoint (Image.area base (.toBytes i)) := by
     as_aux_lemma =>
@@ -83,7 +78,7 @@ noncomputable def toBytesInvocation {base : Address} (coefficient : Coefficient)
     as_aux_lemma =>
       intro p ⟨inOut, inCode⟩
       exact c.noCodeWrite p (.inl (outputInside p inOut)) ⟨.toBytes i, inCode⟩
-  have alignedWork := Crypto.BlsFpToBytes.ARM64.stack_aligned_sub c.cpu.sp 304#64 (eq_of_beq c.alignedSP) (by decide)
+  have alignedWork := Crypto.BlsFpToBytes.ARM64.StandardCall.stack_aligned_sub c.cpu.sp 304#64 (eq_of_beq c.alignedSP) (by decide)
   refine {
     cpu := (toBytesView base coefficient s)
     live := dispatch.live.trans cur.live
@@ -122,8 +117,7 @@ noncomputable def toBytesInvocation {base : Address} (coefficient : Coefficient)
     outputInput := fun p both => c.stackOutput p ⟨outputInside p both.1, inputInside p both.2⟩
     inputCanonical := ?_
     constantsMatch := ?_
-    inverseMatch := ?_
-    permissions := scopeEq.symm ▸ view_scoped _ _ }
+    inverseMatch := ?_ }
   · as_aux_lemma =>
       change ((toBytesView base coefficient s).readReg64 .lr).toNat % 4 = 0
       rw [toBytesView, view_reg, dispatch.link]
@@ -171,11 +165,11 @@ noncomputable def toBytesInvocation {base : Address} (coefficient : Coefficient)
       rw [cpuSrc, src, toBytesView, view_mem, field_words_view, dispatch.memory]
       exact canonical
   · as_aux_lemma =>
-      change readWords (toBytesView base coefficient s).mem (Crypto.BlsFpToBytes.ARM64.constantsRegion addr).base = _
+      change readWords (toBytesView base coefficient s).mem (Crypto.BlsFpToBytes.ARM64.StandardCall.constantsRegion addr).base = _
       rw [toBytesView, view_mem, field_words_view, pool]
       exact constants.modulusValue
   · as_aux_lemma =>
-      change (toBytesView base coefficient s).mem.read64 ((Crypto.BlsFpToBytes.ARM64.constantsRegion addr).base + 48#64) = _
+      change (toBytesView base coefficient s).mem.read64 ((Crypto.BlsFpToBytes.ARM64.StandardCall.constantsRegion addr).base + 48#64) = _
       rw [toBytesView, view_mem, restricted_read64, pool]
       exact constants.inverseValue
 
@@ -205,9 +199,9 @@ private theorem bytes_restore {base : Address} (coefficient : Coefficient) (c : 
     (canonical : (readWords s.mem (coefficient.source c.cpu).base).value < Crypto.BlsFpNeg.modulus)
     (matching : Crypto.BlsFpToBytes.reference (readWords s.mem (coefficient.source c.cpu).base).bytes =
       coefficient.encoding c.cpu)
-    (walk : Crypto.ARM64.Linked.LinkedExecution (Crypto.BlsFpToBytes.ARM64.imageAt (Callee.toHigh.base base))
+    (walk : Crypto.ARM64.Linked.LinkedExecution (Crypto.BlsFpToBytes.ARM64.StandardCall.imageAt (Callee.toHigh.base base))
       (toBytesInvocation coefficient c before ctx canonical).cpu events t)
-    (verdict : Crypto.BlsFpToBytes.ARM64.Result (toBytesInvocation coefficient c before ctx canonical) t) :
+    (verdict : Crypto.BlsFpToBytes.ARM64.StandardCall.Result (toBytesInvocation coefficient c before ctx canonical) t) :
     ∃ out, Crypto.ARM64.Linked.LinkedExecution (imageAt base) (entered coefficient.child s) events out ∧
       AfterBytes coefficient base c.cpu s out := by
   let entry := entered coefficient.child s
@@ -228,11 +222,11 @@ private theorem bytes_restore {base : Address} (coefficient : Coefficient) (c : 
     exact h
   have geometry := bytes_geometry coefficient before
   have smallDst : (bytesOut invoked.cpu).base = (coefficient.destination c.cpu).base := by
-    change invoked.cpu.readReg64 .x0 = _
+    change invoked.cpu.readReg64 .x1 = _
     rw [same, toBytesView, view_reg]
     exact congrArg Region.base geometry.destination
   have smallSrc : (bytesIn invoked.cpu).base = (coefficient.source c.cpu).base := by
-    change invoked.cpu.readReg64 .x1 = _
+    change invoked.cpu.readReg64 .x0 = _
     rw [same, toBytesView, view_reg]
     exact congrArg Region.base geometry.source
   have answer := verdict.bytes
@@ -277,7 +271,7 @@ theorem bytes_pair {base : Address} (coefficient : Coefficient) (a b : Invocatio
       coefficient.encoding a.cpu)
     (matchedB : Crypto.BlsFpToBytes.reference (readWords t.mem (coefficient.source b.cpu).base).bytes =
       coefficient.encoding b.cpu) :
-    ∃ outA outB events, events.length ≤ 504 ∧
+    ∃ outA outB events, events.length ≤ 520 ∧
       Crypto.ARM64.Linked.LinkedExecution (imageAt base) s (invokeEvents coefficient.child s ++ events) outA ∧
       Crypto.ARM64.Linked.LinkedExecution (imageAt base) t (invokeEvents coefficient.child t ++ events) outB ∧
       AfterBytes coefficient base a.cpu s outA ∧ AfterBytes coefficient base b.cpu t outB := by
@@ -290,21 +284,21 @@ theorem bytes_pair {base : Address} (coefficient : Coefficient) (a b : Invocatio
   have sp : s.sp = t.sp := by rw [curA.stack, curB.stack, same.stack]
   have outputRegister : s.readReg64 .x20 = t.readReg64 .x20 :=
     curA.output.trans (same.output.trans curB.output.symm)
-  have publicInputs : Crypto.BlsFpToBytes.ARM64.SamePublic left right := by
-    unfold Crypto.BlsFpToBytes.ARM64.SamePublic
+  have publicInputs : Crypto.BlsFpToBytes.ARM64.StandardCall.SamePublic left right := by
+    unfold Crypto.BlsFpToBytes.ARM64.StandardCall.SamePublic
     rw [show left.cpu = toBytesView base coefficient s from bytes_cpu _ _ _ _ _,
       show right.cpu = toBytesView base coefficient t from bytes_cpu _ _ _ _ _, toBytesView, toBytesView]
     refine ⟨?_, ?_, ?_, ?_⟩
     · rw [view_sp, view_sp, startedA.stack, startedB.stack, sp]
-    · simp only [Crypto.BlsFpToBytes.ARM64.inputRegion, view_reg]
-      rw [startedA.second, startedB.second]
-      cases coefficient <;> simp [Coefficient.child, Callee.second, sp]
-    · simp only [Crypto.BlsFpToBytes.ARM64.outputRegion, view_reg]
+    · simp only [Crypto.BlsFpToBytes.ARM64.StandardCall.inputRegion, view_reg]
       rw [startedA.first, startedB.first]
-      cases coefficient <;> simp [Coefficient.child, Callee.first, outputRegister]
+      cases coefficient <;> simp [Coefficient.child, Callee.first, sp]
+    · simp only [Crypto.BlsFpToBytes.ARM64.StandardCall.outputRegion, view_reg]
+      rw [startedA.second, startedB.second]
+      cases coefficient <;> simp [Coefficient.child, Callee.second, outputRegister]
     · rw [view_reg, view_reg, startedA.link, startedB.link]
   obtain ⟨events, limit, leftPath, rightPath, leftResult, rightResult⟩ :=
-    Crypto.BlsFpToBytes.ARM64.compress_pair left right publicInputs
+    Crypto.BlsFpToBytes.ARM64.StandardCall.compress_pair left right publicInputs
   obtain ⟨outA, traceA, outcomeA⟩ := bytes_restore coefficient a curA enrichedA validA matchedA leftPath leftResult
   obtain ⟨outB, traceB, outcomeB⟩ := bytes_restore coefficient b curB enrichedB validB matchedB rightPath rightResult
   have edgeA := invoke_segment coefficient.child curA.pc (ctxA.loaded .wrapper) curA.live

@@ -33,7 +33,7 @@ private theorem saved_writes {base : Address} (c : Invocation base) (i : Fin 12)
 
 theorem capture_facts {base : Address} (c : Invocation base) : CaptureFacts c.cpu (captured c.cpu) :=
   capture_effect c.cpu c.alignedSP
-    (Crypto.BlsFpToBytes.ARM64.stack_aligned_sub c.cpu.sp 96#64 (eq_of_beq c.alignedSP) (by decide)) (saved_writes c)
+    (Crypto.BlsFpToBytes.ARM64.StandardCall.stack_aligned_sub c.cpu.sp 96#64 (eq_of_beq c.alignedSP) (by decide)) (saved_writes c)
 
 theorem captured_outside {base : Address} (c : Invocation base) {p : Address}
     (outside : ¬(savedArea c.cpu).Contains p) : (captured c.cpu).mem.cells p = c.cpu.mem.cells p := by
@@ -122,7 +122,7 @@ private def captureEvents (pc sp : Address) : List InstructionObservation :=
 
 private theorem capture_trace {base : Address} (c : Invocation base) :
     decodedEvents capture c.cpu = captureEvents base c.cpu.sp := by
-  have aligned := Crypto.BlsFpToBytes.ARM64.stack_aligned_sub c.cpu.sp 96#64
+  have aligned := Crypto.BlsFpToBytes.ARM64.StandardCall.stack_aligned_sub c.cpu.sp 96#64
     (eq_of_beq c.alignedSP) (by decide)
   rw [capture, callerEnter, List.append_assoc, decodedEvents_append,
     save_code_events _ _ c.alignedSP aligned (saved_writes c),

@@ -30,7 +30,7 @@ structure ScanFacts (s t : State) : Prop where
   live : t.status = s.status
 
 theorem scan_effect (s : State) (read : ∀ i : Fin 12, s.mem.canRead
-      (s.readReg64 .x19 + 192#64 + BitVec.ofNat 64 (8*i.val)) 8 = true) :
+      (s.readReg64 .x19 + 192#64 + BitVec.ofNat 64 (8 * Fin.val i)) 8 = true) :
     ScanFacts s (scanned s) ∧ decodedEvents scan s =
       [observation s.pc s.sp [], observation (s.pc + 4#64) s.sp []] ++
       pairEvents (s.pc + 8#64) s.sp (s.readReg64 .x19 + 192#64) 6 := by
@@ -75,7 +75,7 @@ theorem flag_effect (s : State) :
 
 set_option maxRecDepth 18000 in
 theorem scan_flag (s : State) (read : ∀ i : Fin 12, s.mem.canRead
-    (s.readReg64 .x19 + 192#64 + BitVec.ofNat 64 (8*i.val)) 8 = true) :
+    (s.readReg64 .x19 + 192#64 + BitVec.ofNat 64 (8 * Fin.val i)) 8 = true) :
     (marked s).readReg64 .x21 = BitVec.ofNat 64
       (((readWords s.mem (s.readReg64 .x19 + 192#64)).orReduce |||
         (readWords s.mem (s.readReg64 .x19 + 240#64)).orReduce) == 0#64).toNat := by

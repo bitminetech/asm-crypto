@@ -1,5 +1,5 @@
 import Proofs.BlsG2Compress.ARMBytesMemory
-import Proofs.BlsFp2SignBit.ARMTrace
+import Proofs.BlsFp2SignBit.ARMStandardTrace
 
 namespace Crypto.BlsG2Compress.ARM64
 
@@ -7,10 +7,10 @@ open Arm64 (State)
 open Crypto.Baseline Crypto.ARM64.Imported
 open Crypto.HMACSHA256 (regionSlice regionSlice_valid regionSlice_inside regionSlices_disjoint)
 
-abbrev signSource := Crypto.BlsFp2SignBit.ARM64.inputRegion
-abbrev signDestination := Crypto.BlsFp2SignBit.ARM64.outputRegion
-abbrev signStack := Crypto.BlsFp2SignBit.ARM64.stackRegion
-abbrev signScope := Crypto.BlsFp2SignBit.ARM64.scope
+abbrev signSource := Crypto.BlsFp2SignBit.ARM64.StandardCall.inputRegion
+abbrev signDestination := Crypto.BlsFp2SignBit.ARM64.StandardCall.outputRegion
+abbrev signStack := Crypto.BlsFp2SignBit.ARM64.StandardCall.stackRegion
+abbrev signScope := Crypto.BlsFp2SignBit.ARM64.StandardCall.scope
 
 def signWork (s : State) : Region := regionSlice (frame s) 1120 432
 
@@ -44,12 +44,12 @@ theorem sign_geometry {base : Address} {origin s : State} (cur : Cursor base ori
     SignGeometry origin (entered .signBit s) := by
   have edge := entered_effect .signBit base s cur.pc
   constructor
-  · change (⟨(entered .signBit s).readReg64 .x1, 96⟩ : Region) = _
-    rw [edge.second]
+  · change (⟨(entered .signBit s).readReg64 .x0, 96⟩ : Region) = _
+    rw [edge.first]
     change (⟨s.sp + 96#64, 96⟩ : Region) = _
     rw [cur.stack, affine_y_eq]
-  · change (⟨(entered .signBit s).readReg64 .x0, 8⟩ : Region) = _
-    rw [edge.first]
+  · change (⟨(entered .signBit s).readReg64 .x1, 8⟩ : Region) = _
+    rw [edge.second]
     change (⟨s.sp + 192#64, 8⟩ : Region) = _
     rw [cur.stack, sign_area_eq]
   · change (⟨(entered .signBit s).sp - 432#64, 432⟩ : Region) = _

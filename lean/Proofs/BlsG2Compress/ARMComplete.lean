@@ -1,5 +1,4 @@
 import Proofs.BlsG2Compress.ARMOutput
-import Proofs.BlsFp6Inverse.ARMContext
 
 namespace Crypto.BlsG2Compress.ARM64
 
@@ -35,7 +34,7 @@ private theorem emit_access {base : Address} (c : Invocation base) {s : State} (
       s.mem.canRead (s.readReg64 .x20) 1 = true ∧ s.mem.canWrite (s.readReg64 .x20) 1 = true := by
   have align : s.spAligned = true := by
     rw [State.spAligned, body.cursor.stack,
-      Crypto.BlsFpToBytes.ARM64.stack_aligned_sub _ _ (eq_of_beq c.alignedSP) (by decide)]
+      Crypto.BlsFpToBytes.ARM64.StandardCall.stack_aligned_sub _ _ (eq_of_beq c.alignedSP) (by decide)]
     decide
   have valid : (signArea c.cpu).Valid := regionSlice_valid _ _ _ (frame_valid c) (by change 1744+8 ≤ 1856; decide)
   have signInside (p : Address) (held : (signArea c.cpu).Contains p) : (frame c.cpu).Contains p :=
@@ -138,7 +137,7 @@ theorem tail_result {base : Address} (c : Invocation base) {s : State} (body : B
 set_option maxRecDepth 18000 in
 set_option maxHeartbeats 6000000 in
 theorem completed_pair {base : Address} (a b : Invocation base) (same : SamePublic a.cpu b.cpu) :
-    ∃ outA outB observed, observed.length ≤ 2131 + Crypto.BlsG2Affine.ARM64.instructionBound ∧
+    ∃ outA outB observed, observed.length ≤ 2179 + Crypto.BlsG2Affine.ARM64.instructionBound ∧
       LinkedExecution (imageAt base) a.cpu observed outA ∧ LinkedExecution (imageAt base) b.cpu observed outB ∧
       SerialResult base a.cpu outA ∧ SerialResult base b.cpu outB := by
   obtain ⟨s, t, start, bound, pathA, pathB, bodyA, bodyB⟩ := body_pair a b same

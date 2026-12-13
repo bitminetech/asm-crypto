@@ -27,9 +27,9 @@ theorem field_image_base (base : Address) (i : BytesImage) :
 theorem field_image_size (base : Address) (i : BytesImage) :
     (imageAt base (.toBytes i)).code.length = (Image.area base (.toBytes i)).bytes := by
   cases i
-  · exact (routine_size _ _).trans (by change _ = 124; decide +kernel)
-  · exact (routine_size _ _).trans (by change _ = 88; decide +kernel)
-  · exact (routine_size _ _).trans (by change _ = 1804; decide +kernel)
+  · exact (routine_size _ _).trans (by change _ = 128; decide +kernel)
+  · exact (routine_size _ _).trans (by change _ = 92; decide +kernel)
+  · exact (routine_size _ _).trans (by change _ = 1824; decide +kernel)
 
 theorem sign_image_base (base : Address) (i : SignImage) :
     (imageAt base (.signBit i)).base = (Image.area base (.signBit i)).base := by
@@ -43,49 +43,49 @@ theorem sign_image_size (base : Address) (i : SignImage) :
   | wrapper => exact (routine_size _ _).trans (by change _ = 168; decide +kernel)
   | sign r =>
     cases r
-    · exact (routine_size _ _).trans (by change _ = 160; decide +kernel)
-    · exact (routine_size _ _).trans (by change _ = 88; decide +kernel)
-    · exact (routine_size _ _).trans (by change _ = 1804; decide +kernel)
+    · exact (routine_size _ _).trans (by change _ = 164; decide +kernel)
+    · exact (routine_size _ _).trans (by change _ = 92; decide +kernel)
+    · exact (routine_size _ _).trans (by change _ = 1824; decide +kernel)
 
 set_option maxRecDepth 14000 in
 theorem bytes_pool_eq (base : Address) :
-    Crypto.BlsFpToBytes.ARM64.constantsRegion (Callee.toHigh.base base) = modulusArea base := by
-  unfold Crypto.BlsFpToBytes.ARM64.constantsRegion Crypto.BlsFpCanonical.ARM64.constantsRegion
-    Crypto.BlsFpCanonical.ARM64.multiplyBase
-    Crypto.BlsFpToBytes.ARM64.canonicalBase Crypto.BlsFpMul.ARM64.modulusRegion modulusArea
-    Crypto.BlsFpInverse.ARM64.modulusArea Crypto.BlsFpInverse.ARM64.mulAt Crypto.BlsFpInverse.ARM64.powAt
-    Crypto.BlsFpPow.ARM64.productBase inverseAddress Crypto.BlsG2Affine.ARM64.inverseBase
+    Crypto.BlsFpToBytes.ARM64.StandardCall.constantsRegion (Callee.toHigh.base base) = modulusArea base := by
+  unfold Crypto.BlsFpToBytes.ARM64.StandardCall.constantsRegion Crypto.BlsFpCanonical.ARM64.StandardCall.constantsRegion
+    Crypto.BlsFpCanonical.ARM64.StandardCall.multiplyBase
+    Crypto.BlsFpToBytes.ARM64.StandardCall.canonicalBase Crypto.BlsFpMul.ARM64.StandardCall.modulusRegion modulusArea
+    Crypto.BlsFpInverse.ARM64.Standard.modulusArea Crypto.BlsFpInverse.ARM64.Standard.mulAt Crypto.BlsFpInverse.ARM64.Standard.powAt
+    Crypto.BlsFpPow.ARM64.Standard.productBase inverseAddress Crypto.BlsG2Affine.ARM64.inverseBase
     Crypto.BlsG2Affine.ARM64.childBase Crypto.BlsFp2Inverse.ARM64.inverseAt
     Crypto.BlsFp2Inverse.ARM64.operationAt Crypto.BlsFp2Inverse.Operation.armDelta Callee.base
   simp only [BitVec.add_assoc]
-  have same : BitVec.ofInt 64 Callee.toHigh.delta + (BitVec.ofInt 64 Crypto.BlsFpToBytes.arm64CanonicalDelta +
-      (BitVec.ofInt 64 Crypto.BlsFpCanonical.arm64MulDelta + BitVec.ofNat 64 Crypto.BlsFpMul.arm64ModulusOffset)) =
+  have same : BitVec.ofInt 64 Callee.toHigh.delta + (BitVec.ofInt 64 Crypto.BlsFpToBytes.Standard.arm64CanonicalDelta +
+      (BitVec.ofInt 64 Crypto.BlsFpCanonical.Standard.arm64MulDelta + BitVec.ofNat 64 Crypto.BlsFpMul.Standard.arm64ModulusOffset)) =
       BitVec.ofInt 64 Callee.affine.delta + (BitVec.ofInt 64 Crypto.BlsG2Affine.arm64InverseDelta +
-        (BitVec.ofInt 64 Crypto.BlsFp2Inverse.arm64InverseDelta + (BitVec.ofInt 64 Crypto.BlsFpInverse.arm64PowDelta + (BitVec.ofInt 64 Crypto.BlsFpPow.arm64MulDelta +
-          BitVec.ofNat 64 Crypto.BlsFpMul.arm64ModulusOffset)))) := by decide +kernel
+        (BitVec.ofInt 64 Crypto.BlsFp2Inverse.arm64InverseDelta + (BitVec.ofInt 64 Crypto.BlsFpInverse.Standard.arm64PowDelta + (BitVec.ofInt 64 Crypto.BlsFpPow.Standard.arm64MulDelta +
+          BitVec.ofNat 64 Crypto.BlsFpMul.Standard.arm64ModulusOffset)))) := by decide +kernel
   rw [same]
-  simp only [Crypto.BlsFpMul.ARM64.modulusRegion, BitVec.add_assoc]
+  simp only [Crypto.BlsFpMul.ARM64.StandardCall.modulusRegion, BitVec.add_assoc]
 
 set_option maxRecDepth 14000 in
 theorem sign_pool_eq (base : Address) :
-    Crypto.BlsFpSignBit.ARM64.constantsRegion
-      (Crypto.BlsFp2SignBit.ARM64.signBase (Callee.signBit.base base)) = modulusArea base := by
-  unfold Crypto.BlsFpSignBit.ARM64.constantsRegion Crypto.BlsFpCanonical.ARM64.constantsRegion
-    Crypto.BlsFpCanonical.ARM64.multiplyBase
-    Crypto.BlsFpSignBit.ARM64.canonicalBase Crypto.BlsFp2SignBit.ARM64.signBase
-    Crypto.BlsFpMul.ARM64.modulusRegion modulusArea
-    Crypto.BlsFpInverse.ARM64.modulusArea Crypto.BlsFpInverse.ARM64.mulAt Crypto.BlsFpInverse.ARM64.powAt
-    Crypto.BlsFpPow.ARM64.productBase inverseAddress Crypto.BlsG2Affine.ARM64.inverseBase
+    Crypto.BlsFpSignBit.ARM64.StandardCall.childConstantsRegion
+      (Crypto.BlsFp2SignBit.ARM64.StandardCall.signBase (Callee.signBit.base base)) = modulusArea base := by
+  unfold Crypto.BlsFpSignBit.ARM64.StandardCall.childConstantsRegion Crypto.BlsFpCanonical.ARM64.StandardCall.constantsRegion
+    Crypto.BlsFpCanonical.ARM64.StandardCall.multiplyBase
+    Crypto.BlsFpSignBit.ARM64.StandardCall.canonicalBase Crypto.BlsFp2SignBit.ARM64.StandardCall.signBase
+    Crypto.BlsFpMul.ARM64.StandardCall.modulusRegion modulusArea
+    Crypto.BlsFpInverse.ARM64.Standard.modulusArea Crypto.BlsFpInverse.ARM64.Standard.mulAt Crypto.BlsFpInverse.ARM64.Standard.powAt
+    Crypto.BlsFpPow.ARM64.Standard.productBase inverseAddress Crypto.BlsG2Affine.ARM64.inverseBase
     Crypto.BlsG2Affine.ARM64.childBase Crypto.BlsFp2Inverse.ARM64.inverseAt
     Crypto.BlsFp2Inverse.ARM64.operationAt Crypto.BlsFp2Inverse.Operation.armDelta Callee.base
   simp only [BitVec.add_assoc]
   have same : BitVec.ofInt 64 Callee.signBit.delta + (BitVec.ofInt 64 Crypto.BlsFp2SignBit.arm64SignDelta +
-      (BitVec.ofInt 64 Crypto.BlsFpSignBit.arm64CanonicalDelta +
-        (BitVec.ofInt 64 Crypto.BlsFpCanonical.arm64MulDelta + BitVec.ofNat 64 Crypto.BlsFpMul.arm64ModulusOffset))) =
+      (BitVec.ofInt 64 Crypto.BlsFpSignBit.Standard.arm64CanonicalDelta +
+        (BitVec.ofInt 64 Crypto.BlsFpCanonical.Standard.arm64MulDelta + BitVec.ofNat 64 Crypto.BlsFpMul.Standard.arm64ModulusOffset))) =
       BitVec.ofInt 64 Callee.affine.delta + (BitVec.ofInt 64 Crypto.BlsG2Affine.arm64InverseDelta +
-        (BitVec.ofInt 64 Crypto.BlsFp2Inverse.arm64InverseDelta + (BitVec.ofInt 64 Crypto.BlsFpInverse.arm64PowDelta + (BitVec.ofInt 64 Crypto.BlsFpPow.arm64MulDelta +
-          BitVec.ofNat 64 Crypto.BlsFpMul.arm64ModulusOffset)))) := by decide +kernel
+        (BitVec.ofInt 64 Crypto.BlsFp2Inverse.arm64InverseDelta + (BitVec.ofInt 64 Crypto.BlsFpInverse.Standard.arm64PowDelta + (BitVec.ofInt 64 Crypto.BlsFpPow.Standard.arm64MulDelta +
+          BitVec.ofNat 64 Crypto.BlsFpMul.Standard.arm64ModulusOffset)))) := by decide +kernel
   rw [same]
-  simp only [Crypto.BlsFpMul.ARM64.modulusRegion, BitVec.add_assoc]
+  simp only [Crypto.BlsFpMul.ARM64.StandardCall.modulusRegion, BitVec.add_assoc]
 
 end Crypto.BlsG2Compress.ARM64

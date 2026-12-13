@@ -97,7 +97,7 @@ private theorem body_result {base : Address} (c : Invocation base) {s t : State}
 set_option maxRecDepth 23000 in
 set_option maxHeartbeats 9500000 in
 theorem body_pair {base : Address} (a b : Invocation base) (same : SamePublic a.cpu b.cpu) :
-    ∃ outA outB events, events.length ≤ 2116 + Crypto.BlsG2Affine.ARM64.instructionBound ∧
+    ∃ outA outB events, events.length ≤ 2164 + Crypto.BlsG2Affine.ARM64.instructionBound ∧
       LinkedExecution (imageAt base) a.cpu events outA ∧ LinkedExecution (imageAt base) b.cpu events outB ∧
       BodyResult base a.cpu outA ∧ BodyResult base b.cpu outB := by
   obtain ⟨s, t, front, beforeBound, pathA, pathB, readyA, readyB⟩ := through_bytes a b same
@@ -109,7 +109,7 @@ theorem body_pair {base : Address} (a b : Invocation base) (same : SamePublic a.
   refine ⟨outA, outB, _, ?_, pathA.append runA, matching,
     body_result a readyA resultA runA, body_result b readyB resultB runB⟩
   simp only [List.length_append, invokeEvents, List.length_singleton, decodedEvents_length,
-    Crypto.BlsFp2SignBit.ARM64.stepBound] at *
+    Crypto.BlsFp2SignBit.ARM64.StandardCall.stepBound] at *
   have setup : Callee.signBit.arguments.length = 2 := rfl
   rw [setup]
   omega

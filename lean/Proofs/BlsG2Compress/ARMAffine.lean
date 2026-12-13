@@ -47,7 +47,7 @@ private theorem squared_stable {base : Address} {s origin : State}
   intro j hj
   apply read64_eq_of_cells
   intro i
-  apply ctx.literals _ ∘ Or.inl ∘ Or.inr
+  apply ctx.literals _ ∘ Or.inl ∘ Or.inr ∘ Or.inl
   rw [BitVec.add_assoc, ← BitVec.ofNat_add]
   have small := List.mem_range.mp hj
   have bound := i.isLt
@@ -56,34 +56,80 @@ private theorem squared_stable {base : Address} {s origin : State}
 theorem affine_constants_stable {base : Address} {s origin : State}
     (ctx : Context base origin s) (constants : AffineConstants base origin) : AffineConstants base s := by
   have ex := read_field_agree (exponentArea base).base constants.exponentValid
-    (fun p h => ctx.literals p (.inl (.inl (.inl h))))
+    (fun p h => ctx.literals p (.inl (.inl (.inl (.inl h)))))
   have one := read_field_agree (oneArea base).base constants.oneValid
-    (fun p h => ctx.literals p (.inl (.inl (.inr (.inl h)))))
+    (fun p h => ctx.literals p (.inl (.inl (.inl (.inr (.inl h))))))
   have modValid : (⟨(modulusArea base).base, 48⟩ : Region).Valid := by
     have h := constants.modulusValid
     change (modulusArea base).base.toNat + 56 ≤ 2^64 at h
     change (modulusArea base).base.toNat + 48 ≤ 2^64
     omega
   have mod := read_field_agree (modulusArea base).base modValid
-    (fun p h => ctx.literals p (.inl (.inl (.inr (.inr ⟨h.1, by
+    (fun p h => ctx.literals p (.inl (.inl (.inl (.inr (.inr ⟨h.1, by
       have upper := h.2
       change p.toNat < (modulusArea base).base.toNat + 48 at upper
       change p.toNat < (modulusArea base).base.toNat + 56
-      omega⟩)))))
+      omega⟩))))))
   have inv : s.mem.read64 ((modulusArea base).base + 48#64) =
       origin.mem.read64 ((modulusArea base).base + 48#64) := by
     apply read64_eq_of_cells
     intro i
-    apply ctx.literals _ ∘ Or.inl ∘ Or.inl ∘ Or.inr ∘ Or.inr
+    apply ctx.literals _ ∘ Or.inl ∘ Or.inl ∘ Or.inl ∘ Or.inr ∘ Or.inr
     rw [BitVec.add_assoc, ← show BitVec.ofNat 64 48 = 48#64 from rfl, ← BitVec.ofNat_add]
     exact caller_region_contains_offset _ constants.modulusValid _ (by
       change 48 + i.val < 56
       have := i.isLt
       omega)
-  refine ⟨constants.squaredValid, ?_, constants.exponentValid, constants.exponentAligned, constants.oneValid, constants.modulusValid, constants.modulusAligned,
-    (congrArg Crypto.BlsFpNeg.Words.value ex).trans constants.exponentValue,
-    (congrArg Crypto.BlsFpNeg.Words.value one).trans constants.oneValue,
-    mod.trans constants.modulusValue, inv.trans constants.inverseValue⟩
+  have words (r : Region) (extent : 48 ≤ r.bytes) (valid : r.Valid)
+      (heldPool : ∀ p, r.Contains p → poolMember base p) :
+      readWords s.mem r.base = readWords origin.mem r.base := by
+    have small : (⟨r.base, 48⟩ : Region).Valid := by
+      change r.base.toNat + r.bytes ≤ 2^64 at valid
+      change r.base.toNat + 48 ≤ 2^64
+      omega
+    apply read_field_agree r.base small
+    intro p h
+    apply ctx.literals p (heldPool p ?_)
+    exact ⟨h.1, Nat.lt_of_lt_of_le h.2 (Nat.add_le_add_left extent _)⟩
+  let mulPool := Crypto.BlsG2Affine.ARM64.mulPool (Callee.affine.base base)
+  have mulInverse : s.mem.read64 (mulPool.base + 48#64) =
+      origin.mem.read64 (mulPool.base + 48#64) := by
+    apply read64_eq_of_cells
+    intro i
+    apply ctx.literals _ ∘ Or.inl ∘ Or.inr ∘ Or.inr ∘ Or.inl
+    rw [BitVec.add_assoc, ← show BitVec.ofNat 64 48 = 48#64 from rfl, ← BitVec.ofNat_add]
+    exact caller_region_contains_offset _ constants.mulPoolValid _ (by
+      change 48 + i.val < 56
+      have := i.isLt
+      omega)
+  have signInverse : s.mem.read64 ((signConstantArea base).base + 48#64) =
+      origin.mem.read64 ((signConstantArea base).base + 48#64) := by
+    apply read64_eq_of_cells
+    intro i
+    apply ctx.literals _ ∘ Or.inr ∘ Or.inr ∘ Or.inr
+    rw [BitVec.add_assoc, ← show BitVec.ofNat 64 48 = 48#64 from rfl, ← BitVec.ofNat_add]
+    exact caller_region_contains_offset _ constants.signPoolValid _ (by
+      change 48 + i.val < 56
+      have := i.isLt
+      omega)
+  refine { constants with
+    squaredValue := ?_
+    exponentValue := (congrArg Crypto.BlsFpNeg.Words.value ex).trans constants.exponentValue
+    oneValue := (congrArg Crypto.BlsFpNeg.Words.value one).trans constants.oneValue
+    modulusValue := mod.trans constants.modulusValue
+    inverseValue := inv.trans constants.inverseValue
+    mulPoolValue := (words mulPool (by first | change 48 ≤ 48; decide | change 48 ≤ 56; decide) constants.mulPoolValid fun _ h =>
+      .inl (.inr (.inr (.inl h)))).trans constants.mulPoolValue
+    mulPoolInverse := mulInverse.trans constants.mulPoolInverse
+    signPoolValue := (words _ (by first | change 48 ≤ 48; decide | change 48 ≤ 56; decide) constants.signPoolValid fun _ h =>
+      .inr (.inr (.inr h))).trans constants.signPoolValue
+    signPoolInverse := signInverse.trans constants.signPoolInverse
+    inverseAddValue := (words _ (by first | change 48 ≤ 48; decide | change 48 ≤ 56; decide) constants.inverseAddValid fun _ h =>
+      .inl (.inl (.inr (.inl h)))).trans constants.inverseAddValue
+    inverseNegateValue := (words _ (by first | change 48 ≤ 48; decide | change 48 ≤ 56; decide) constants.inverseNegateValid fun _ h =>
+      .inl (.inl (.inr (.inr h)))).trans constants.inverseNegateValue
+    squarePoolValue := fun op => (words _ (by cases op <;> first | change 48 ≤ 48; decide | change 48 ≤ 56; decide) (constants.squarePoolValid op)
+      fun _ h => .inl (.inr (.inr (.inr ⟨op, h⟩)))).trans (constants.squarePoolValue op) }
   rw [squared_stable ctx constants.squaredValid]
   exact constants.squaredValue
 
@@ -135,14 +181,14 @@ noncomputable def affineInvocation {base : Address} (c : Invocation base) {s : S
     omega
   have spAligned : t.spAligned = true := by
     rw [State.spAligned, stack,
-      Crypto.BlsFpToBytes.ARM64.stack_aligned_sub _ _ (eq_of_beq c.alignedSP) (by decide)]
+      Crypto.BlsFpToBytes.ARM64.StandardCall.stack_aligned_sub _ _ (eq_of_beq c.alignedSP) (by decide)]
     decide
   have alignedOutput : (affLayout t).outputBase.toNat % 8 = 0 := by
     change (t.readReg64 .x1).toNat % 8 = 0
     rw [call.second]
     change s.sp.toNat % 8 = 0
     rw [cur.stack]
-    have h := Crypto.BlsFpToBytes.ARM64.stack_aligned_sub c.cpu.sp 304#64 (eq_of_beq c.alignedSP) (by decide)
+    have h := Crypto.BlsFpToBytes.ARM64.StandardCall.stack_aligned_sub c.cpu.sp 304#64 (eq_of_beq c.alignedSP) (by decide)
     have nat := congrArg BitVec.toNat h
     change (c.cpu.sp - 304#64).toNat &&& (2^4-1) = 0 at nat
     rw [Nat.and_two_pow_sub_one_eq_mod] at nat
@@ -165,7 +211,16 @@ noncomputable def affineInvocation {base : Address} (c : Invocation base) {s : S
     outputStack := ?_
     validCode := fun i => c.validCode (.affine i)
     loaded := fun i => ctx.loaded (.affine i)
+    mulPoolValid := constants.mulPoolValid
     validSquare := constants.squaredValid
+    inverseAddValid := constants.inverseAddValid
+    inverseNegateValid := constants.inverseNegateValid
+    squarePoolValid := constants.squarePoolValid
+    inverseAddValue := constants.inverseAddValue
+    inverseNegateValue := constants.inverseNegateValue
+    squarePoolValue := constants.squarePoolValue
+    mulPoolValue := constants.mulPoolValue
+    mulPoolInverse := constants.mulPoolInverse
     exponentValid := constants.exponentValid
     exponentAligned := constants.exponentAligned
     oneValid := constants.oneValid

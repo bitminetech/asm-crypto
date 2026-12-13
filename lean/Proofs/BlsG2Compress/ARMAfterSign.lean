@@ -9,7 +9,7 @@ open Crypto.BlsFp12Mul.ARM64 (view view_reg view_mem view_pc view_sp view_live)
 open Crypto.BlsFp6Mul.RISCV64 (restricted_read64)
 open Crypto.BlsFpNeg.ARM64 (readWords)
 
-local notation "Sign" => Crypto.BlsFp2SignBit.ARM64.Invocation
+local notation "Sign" => Crypto.BlsFp2SignBit.ARM64.StandardCall.Invocation
 
 structure AfterSign (base : Address) (origin before out : State) : Prop where
   cursor : Cursor base origin out 176
@@ -28,9 +28,9 @@ set_option maxHeartbeats 8500000 in
 private theorem sign_restore {base : Address} (c : Invocation base) {s t : State} {events}
     (before : ThroughBytes base c.cpu s)
     (ctx : Context base c.cpu (entered .signBit s))
-    (walk : LinkedExecution (Crypto.BlsFp2SignBit.ARM64.imageAt (signAddress base))
+    (walk : LinkedExecution (Crypto.BlsFp2SignBit.ARM64.StandardCall.imageAt (signAddress base))
       (signInvocation c before.cursor ctx before.yCanonical).cpu events t)
-    (verdict : Crypto.BlsFp2SignBit.ARM64.Result (signInvocation c before.cursor ctx before.yCanonical) t) :
+    (verdict : Crypto.BlsFp2SignBit.ARM64.StandardCall.Result (signInvocation c before.cursor ctx before.yCanonical) t) :
     ∃ out, LinkedExecution (imageAt base) (entered .signBit s) events out ∧ AfterSign base c.cpu s out := by
   let entry := entered .signBit s
   let narrowed := signScope (signAddress base) entry
@@ -50,17 +50,17 @@ private theorem sign_restore {base : Address} (c : Invocation base) {s t : State
     exact h
   have dst : (signDestination inv.cpu).base = (signArea c.cpu).base := congrArg Region.base geo.output
   have src : (signSource inv.cpu).base = (affineY c.cpu).base := congrArg Region.base geo.input
-  have low : (Crypto.BlsFp2SignBit.ARM64.coefficient inv.cpu false).base = (affineY c.cpu).base := by
+  have low : (Crypto.BlsFp2SignBit.ARM64.StandardCall.coefficient inv.cpu false).base = (affineY c.cpu).base := by
     change (signSource inv.cpu).base + 0#64 = _
     rw [BitVec.add_zero, src]
-  have high : (Crypto.BlsFp2SignBit.ARM64.coefficient inv.cpu true).base = (affineY c.cpu).base + 48#64 := by
+  have high : (Crypto.BlsFp2SignBit.ARM64.StandardCall.coefficient inv.cpu true).base = (affineY c.cpu).base + 48#64 := by
     change (signSource inv.cpu).base + 48#64 = _
     rw [src]
   have signed := verdict.value
   change t.mem.read64 (signDestination inv.cpu).base =
     Crypto.BlsFp2SignBit.reference
-      (readWords inv.cpu.mem (Crypto.BlsFp2SignBit.ARM64.coefficient inv.cpu false).base).bytes
-      (readWords inv.cpu.mem (Crypto.BlsFp2SignBit.ARM64.coefficient inv.cpu true).base).bytes at signed
+      (readWords inv.cpu.mem (Crypto.BlsFp2SignBit.ARM64.StandardCall.coefficient inv.cpu false).base).bytes
+      (readWords inv.cpu.mem (Crypto.BlsFp2SignBit.ARM64.StandardCall.coefficient inv.cpu true).base).bytes at signed
   rw [dst, low, high, projection, view_mem, restricted_read64, same, signView, view_mem,
     field_words_view, field_words_view, edge.memory] at signed
   have kept : Platform entry out := by
@@ -91,7 +91,7 @@ set_option maxRecDepth 25000 in
 set_option maxHeartbeats 9500000 in
 theorem sign_pair {base : Address} (a b : Invocation base) {s t : State}
     (one : ThroughBytes base a.cpu s) (two : ThroughBytes base b.cpu t) (same : SamePublic a.cpu b.cpu) :
-    ∃ outA outB events, events.length ≤ Crypto.BlsFp2SignBit.ARM64.stepBound ∧
+    ∃ outA outB events, events.length ≤ Crypto.BlsFp2SignBit.ARM64.StandardCall.stepBound ∧
       LinkedExecution (imageAt base) s (invokeEvents .signBit s ++ events) outA ∧
       LinkedExecution (imageAt base) t (invokeEvents .signBit t ++ events) outB ∧
       AfterSign base a.cpu s outA ∧ AfterSign base b.cpu t outB := by
@@ -102,26 +102,26 @@ theorem sign_pair {base : Address} (a b : Invocation base) {s t : State}
   have aEdge := entered_effect .signBit base s one.cursor.pc
   have bEdge := entered_effect .signBit base t two.cursor.pc
   have stack : s.sp = t.sp := by rw [one.cursor.stack, two.cursor.stack, same.stack]
-  have publicInputs : Crypto.BlsFp2SignBit.ARM64.SamePublic left right := by
-    unfold Crypto.BlsFp2SignBit.ARM64.SamePublic
+  have publicInputs : Crypto.BlsFp2SignBit.ARM64.StandardCall.SamePublic left right := by
+    unfold Crypto.BlsFp2SignBit.ARM64.StandardCall.SamePublic
     rw [show left.cpu = signView base s from sign_cpu _ _ _ _,
       show right.cpu = signView base t from sign_cpu _ _ _ _, signView, signView]
     refine ⟨?_, ?_, ?_, ?_⟩
     · rw [view_sp, view_sp, aEdge.stack, bEdge.stack, stack]
     · simp only [view_reg]
-      rw [aEdge.second, bEdge.second]
+      rw [aEdge.first, bEdge.first]
       exact congrArg (· + 96#64) stack
     · simp only [view_reg]
-      rw [aEdge.first, bEdge.first]
+      rw [aEdge.second, bEdge.second]
       exact congrArg (· + 192#64) stack
     · rw [view_reg, view_reg, aEdge.link, bEdge.link]
-  obtain ⟨a₁, b₁, d₁, e₁, f₁, h₁, _, _, pathA⟩ := Crypto.BlsFp2SignBit.ARM64.full_path left
-  obtain ⟨a₂, b₂, d₂, e₂, f₂, h₂, _, _, pathB⟩ := Crypto.BlsFp2SignBit.ARM64.full_path right
-  have equal := Crypto.BlsFp2SignBit.ARM64.traces_equal publicInputs pathA pathB
+  obtain ⟨a₁, b₁, d₁, e₁, f₁, h₁, _, _, pathA⟩ := Crypto.BlsFp2SignBit.ARM64.StandardCall.full_path left
+  obtain ⟨a₂, b₂, d₂, e₂, f₂, h₂, _, _, pathB⟩ := Crypto.BlsFp2SignBit.ARM64.StandardCall.full_path right
+  have equal := Crypto.BlsFp2SignBit.ARM64.StandardCall.traces_equal publicInputs pathA pathB
   have nativeB := pathB.linked
   rw [← equal] at nativeB
-  obtain ⟨outA, runA, resultA⟩ := sign_restore a one ctxA pathA.linked (pathA.route.result pathA.grants pathA.original pathA.linked)
-  obtain ⟨outB, runB, resultB⟩ := sign_restore b two ctxB nativeB (pathB.route.result pathB.grants pathB.original pathB.linked)
+  obtain ⟨outA, runA, resultA⟩ := sign_restore a one ctxA pathA.linked (pathA.route.result pathA.grants pathA.original (Crypto.BlsFp2SignBit.ARM64.StandardCall.return_status pathA.route.linked pathA.grants pathA.route.stack) pathA.linked)
+  obtain ⟨outB, runB, resultB⟩ := sign_restore b two ctxB nativeB (pathB.route.result pathB.grants pathB.original (Crypto.BlsFp2SignBit.ARM64.StandardCall.return_status pathB.route.linked pathB.grants pathB.route.stack) pathB.linked)
   exact ⟨outA, outB, _, pathA.bounded,
     (invoke_segment .signBit one.cursor.pc (one.context.loaded .wrapper) one.cursor.live).append runA,
     (invoke_segment .signBit two.cursor.pc (two.context.loaded .wrapper) two.cursor.live).append runB, resultA, resultB⟩

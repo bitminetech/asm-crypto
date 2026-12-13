@@ -32,14 +32,15 @@ def Callee.arguments : Callee → List Instr
 
 def Callee.first : Callee → State → Word
   | .affine => fun s => s.readReg64 .x19
+  | .toHigh => fun s => s.sp + 48#64
+  | .toLow => fun s => s.sp
+  | .signBit => fun s => s.sp + 96#64
+
+def Callee.second : Callee → State → Word
+  | .affine => fun s => s.sp
   | .toHigh => fun s => s.readReg64 .x20
   | .toLow => fun s => s.readReg64 .x20 + 48#64
   | .signBit => fun s => s.sp + 192#64
-
-def Callee.second : Callee → State → Word
-  | .affine | .toLow => fun s => s.sp
-  | .toHigh => fun s => s.sp + 48#64
-  | .signBit => fun s => s.sp + 96#64
 
 def call (child : Callee) : Instr :=
   .bl (BitVec.ofInt 64 (child.delta - child.offset))

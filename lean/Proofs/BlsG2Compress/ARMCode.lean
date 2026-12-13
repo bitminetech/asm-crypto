@@ -18,9 +18,9 @@ def infinityFlag : Instr := .condSelect .W64 .CSINC .x21 .xzr .xzr .NE
 def entry : List Instr := capture ++ scan ++ [compare, infinityFlag]
 
 def prepareAffine : List Instr := [addImm .x0 .x19 0, addImm .x1 .sp 0]
-def prepareHigh : List Instr := [addImm .x0 .x20 0, addImm .x1 .sp 48]
-def prepareLow : List Instr := [addImm .x0 .x20 48, addImm .x1 .sp 0]
-def prepareSign : List Instr := [addImm .x0 .sp 192, addImm .x1 .sp 96]
+def prepareHigh : List Instr := [addImm .x0 .sp 48, addImm .x1 .x20 0]
+def prepareLow : List Instr := [addImm .x0 .sp 0, addImm .x1 .x20 48]
+def prepareSign : List Instr := [addImm .x0 .sp 96, addImm .x1 .sp 192]
 
 def calls : List Instr :=
   prepareAffine ++ [.bl (BitVec.ofInt 64 (arm64AffineDelta - 136))] ++

@@ -75,7 +75,7 @@ private theorem high_source (s : State) :
 set_option maxRecDepth 23000 in
 set_option maxHeartbeats 9500000 in
 theorem through_bytes {base : Address} (a b : Invocation base) (same : SamePublic a.cpu b.cpu) :
-    ∃ outA outB events, events.length ≤ 1049 + Crypto.BlsG2Affine.ARM64.instructionBound ∧
+    ∃ outA outB events, events.length ≤ 1081 + Crypto.BlsG2Affine.ARM64.instructionBound ∧
       LinkedExecution (imageAt base) a.cpu events outA ∧ LinkedExecution (imageAt base) b.cpu events outB ∧
       ThroughBytes base a.cpu outA ∧ ThroughBytes base b.cpu outB := by
   obtain ⟨s, t, first, limFirst, pathA, pathB, prefixA, prefixB⟩ := prefix_pair a b same
