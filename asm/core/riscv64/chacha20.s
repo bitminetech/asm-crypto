@@ -635,7 +635,7 @@ LOCAL_FUNCTION crypto_poly1305_blocks
 END_FUNCTION crypto_poly1305_blocks
 
 /*
- * crypto_poly1305_emit(state, tag): tag = (h mod 2^130 - 5) + s mod 2^128,
+ * crypto_poly1305_emit(state, tag) -> status: tag = (h mod 2^130 - 5) + s mod 2^128,
  * 16 bytes little endian. h - p is taken when h + 5 reaches 2^130. A leaf:
  * tag is 8-byte aligned.
  */
@@ -666,5 +666,9 @@ LOCAL_FUNCTION crypto_poly1305_emit
     add     a3, a3, t0
     sd      a2, 0(a1)
     sd      a3, 8(a1)
+    li      a0, CRYPTO_OK
     ret
 END_FUNCTION crypto_poly1305_emit
+
+/* The Sail model fetches a 32-bit window for the compressed return. */
+    .2byte  0x0013

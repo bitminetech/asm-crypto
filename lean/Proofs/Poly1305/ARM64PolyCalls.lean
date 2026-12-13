@@ -102,7 +102,7 @@ theorem blocks_call {base : Word} (id : CallId) (s : Arm64.State) (caller : Call
 theorem emit_call {base : Word} (id : CallId) (s : Arm64.State) (caller : CallReady base id s)
     (kind : id.site.callee = .emit) (entry : EmitMemory (id.enter s))
     (reduced : stateAccumulator s.mem (s.readReg64 .x0) < 2 * modulus) :
-    ∃ out events, ReturnedCall base id s out events ∧ events.length = 14 ∧
+    ∃ out events, ReturnedCall base id s out events ∧ events.length = 15 ∧
       readBytes out.mem (s.readReg64 .x1) 16 =
         EthLib.Base.ByteOrder.toLE 16 (stateAccumulator s.mem (s.readReg64 .x0) % modulus +
           stateAddend s.mem (s.readReg64 .x0)) ∧

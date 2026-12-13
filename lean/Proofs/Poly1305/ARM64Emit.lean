@@ -33,7 +33,9 @@ def emitStores : List Arm64.Instr :=
    .addSubCarry .W64 .ADD .x3 .x3 .x6,
    .stp .W64 .x2 .x3 (.Offset .x1 0)]
 
-def emitWrite : List Arm64.Instr := emitStores ++ [.ret .lr]
+def emitStatus : Arm64.Instr := .moveWide .W64 .MOVZ .x0 0 0
+
+def emitWrite : List Arm64.Instr := emitStores ++ [emitStatus, .ret .lr]
 
 def emitProgram : List Arm64.Instr := emitLoad ++ emitReduce ++ emitWrite
 
@@ -154,7 +156,7 @@ theorem emit_write (s : Arm64.State)
       out.pc = s.readReg64 .lr ∧ out.status = s.status := by
   have result (a b : Word) (c : Bool) := (addWithCarry64_word a b c).1
   have carry (a b : Word) (c : Bool) := (addWithCarry64_word a b c).2
-  simp (config := {decide := true}) [emitWrite, emitStores, runDecoded, Arm64.execInstWithSvc, Arm64.execLdp, Arm64.execStp,
+  simp (config := {decide := true}) [emitWrite, emitStores, emitStatus, Arm64.execMoveWide, runDecoded, Arm64.execInstWithSvc, Arm64.execLdp, Arm64.execStp,
     Arm64.checkAddrSPAligned, Arm64.AddrMode.baseReg, Arm64.checkRegSPAligned, Arm64.evalAddrMode,
     Arm64.Memory.readSized, Arm64.Memory.writeSized, Arm64.State.readReg, Arm64.State.writeReg, Arm64.shiftVal,
     Arm64.shift64, Arm64.evalAddSub, Arm64.Reg.x0, Arm64.Reg.x1, Arm64.Reg.x2, Arm64.Reg.x3, Arm64.Reg.x5,
@@ -193,5 +195,11 @@ theorem emit_execute (s : Arm64.State) (entry : EmitMemory s) :
   rw [m, p, t, ret, live, r0, r1, h0, h1, h2] at effect
   simp only [emitProgram, run_append]
   simpa [emitTag, emitLimbs, reducedLimbs, Prod.eta] using effect
+
+theorem emit_status (s : Arm64.State) : (runDecoded emitProgram s).readReg64 .x0 = 0#64 := by
+  rw [emitProgram, emitWrite, run_append, run_append, run_append]
+  let before := runDecoded emitStores (runDecoded emitReduce (runDecoded emitLoad s))
+  change (runDecoded [emitStatus, .ret .lr] before).readReg64 .x0 = 0#64
+  simp [emitStatus, runDecoded, Arm64.execInstWithSvc, Arm64.execMoveWide, Arm64.State.writeReg, Arm64.Reg.x0, Arm64.Reg.lr]
 
 end Crypto.Poly1305.ARM64

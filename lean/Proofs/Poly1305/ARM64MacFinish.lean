@@ -53,7 +53,7 @@ set_option maxRecDepth 8192 in
 set_option maxHeartbeats 14000000 in
 theorem mac_emit_tag {base : Word} (call : MacInvocation base) :
     ∃ out events, LinkedExecution base call.cpu events out ∧
-      events.length ≤ 1616 + 90 * macFullLength call.message.bytes.size ∧ MacTagReady base call out ∧
+      events.length ≤ 1617 + 90 * macFullLength call.message.bytes.size ∧ MacTagReady base call out ∧
       ∃ init full tail emit, HelperTrace base .macInit (initArgs base call.traceInput) init ∧
         HelperTrace base .macFull (fullArgs base call.traceInput) full ∧ MacTailTrace base call.traceInput tail ∧
         HelperTrace base .macEmit (emitArgs base call.traceInput) emit ∧
@@ -177,7 +177,7 @@ set_option maxRecDepth 8192 in
 set_option maxHeartbeats 17000000 in
 theorem run_mac {base : Word} (call : MacInvocation base) :
     ∃ out events, LinkedExecution base call.cpu events out ∧
-      events.length ≤ 1625 + 90 * macFullLength call.message.bytes.size ∧ MacSerial base call out ∧
+      events.length ≤ 1626 + 90 * macFullLength call.message.bytes.size ∧ MacSerial base call out ∧
       MacTrace base call.traceInput events := by
   obtain ⟨tagged, first, run, bound, facts, initEvents, fullEvents, finalTail, emitEvents, initTrace, fullTrace,
     tailTrace, emitTrace, headTrace⟩ := mac_emit_tag call

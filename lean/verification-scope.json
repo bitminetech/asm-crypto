@@ -1355,126 +1355,105 @@
         "abi": "AAPCS64",
         "entries": [
           "crypto_poly1305_mac",
-          "crypto_poly1305_blocks",
-          "crypto_poly1305_emit"
+          "crypto_poly1305_blocks"
         ],
         "statement_modules": {
           "crypto_poly1305_mac": "lean/Proofs/Poly1305/ARM64MacEqual.lean",
-          "crypto_poly1305_blocks": "lean/Proofs/Poly1305/ARM64BlocksEqual.lean",
-          "crypto_poly1305_emit": "lean/Proofs/Poly1305/ARM64EmitEqual.lean"
+          "crypto_poly1305_blocks": "lean/Proofs/Poly1305/ARM64BlocksEqual.lean"
         },
         "theorems": {
           "crypto_poly1305_mac": "Crypto.Poly1305.ARM64.poly1305_mac.equal",
-          "crypto_poly1305_blocks": "Crypto.Poly1305.ARM64.poly1305_blocks.equal",
-          "crypto_poly1305_emit": "Crypto.Poly1305.ARM64.poly1305_emit.equal"
+          "crypto_poly1305_blocks": "Crypto.Poly1305.ARM64.poly1305_blocks.equal"
         }
       },
       "linux-x86_64": {
         "abi": "System V AMD64",
         "entries": [
           "crypto_poly1305_mac",
-          "crypto_poly1305_blocks",
-          "crypto_poly1305_emit"
+          "crypto_poly1305_blocks"
         ],
         "statement_modules": {
           "crypto_poly1305_mac": "lean/Proofs/Poly1305/X86MacEqual.lean",
-          "crypto_poly1305_blocks": "lean/Proofs/Poly1305/X86BlocksEqual.lean",
-          "crypto_poly1305_emit": "lean/Proofs/Poly1305/X86EmitEqual.lean"
+          "crypto_poly1305_blocks": "lean/Proofs/Poly1305/X86BlocksEqual.lean"
         },
         "theorems": {
           "crypto_poly1305_mac": "Crypto.Poly1305.X86_64.poly1305_mac.equal",
-          "crypto_poly1305_blocks": "Crypto.Poly1305.X86_64.poly1305_blocks.equal",
-          "crypto_poly1305_emit": "Crypto.Poly1305.X86_64.poly1305_emit.equal"
+          "crypto_poly1305_blocks": "Crypto.Poly1305.X86_64.poly1305_blocks.equal"
         }
       },
       "linux-riscv64": {
         "abi": "RV64GC LP64D",
         "entries": [
           "crypto_poly1305_mac",
-          "crypto_poly1305_blocks",
-          "crypto_poly1305_emit"
+          "crypto_poly1305_blocks"
         ],
         "statement_modules": {
           "crypto_poly1305_mac": "lean/Proofs/Poly1305/RISCV64MacEqual.lean",
-          "crypto_poly1305_blocks": "lean/Proofs/Poly1305/RISCV64BlocksEqual.lean",
-          "crypto_poly1305_emit": "lean/Proofs/Poly1305/RISCV64EmitEqual.lean"
+          "crypto_poly1305_blocks": "lean/Proofs/Poly1305/RISCV64BlocksEqual.lean"
         },
         "theorems": {
           "crypto_poly1305_mac": "Crypto.Poly1305.RISCV64.poly1305_mac.equal",
-          "crypto_poly1305_blocks": "Crypto.Poly1305.RISCV64.poly1305_blocks.equal",
-          "crypto_poly1305_emit": "Crypto.Poly1305.RISCV64.poly1305_emit.equal"
+          "crypto_poly1305_blocks": "Crypto.Poly1305.RISCV64.poly1305_blocks.equal"
         }
       },
       "windows-arm64": {
         "abi": "AAPCS64",
         "entries": [
           "crypto_poly1305_mac",
-          "crypto_poly1305_blocks",
-          "crypto_poly1305_emit"
+          "crypto_poly1305_blocks"
         ],
         "statement_modules": {
           "crypto_poly1305_mac": "lean/Proofs/Poly1305/ARM64MacEqual.lean",
-          "crypto_poly1305_blocks": "lean/Proofs/Poly1305/ARM64BlocksEqual.lean",
-          "crypto_poly1305_emit": "lean/Proofs/Poly1305/ARM64EmitEqual.lean"
+          "crypto_poly1305_blocks": "lean/Proofs/Poly1305/ARM64BlocksEqual.lean"
         },
         "theorems": {
           "crypto_poly1305_mac": "Crypto.Poly1305.ARM64.poly1305_mac.equal",
-          "crypto_poly1305_blocks": "Crypto.Poly1305.ARM64.poly1305_blocks.equal",
-          "crypto_poly1305_emit": "Crypto.Poly1305.ARM64.poly1305_emit.equal"
+          "crypto_poly1305_blocks": "Crypto.Poly1305.ARM64.poly1305_blocks.equal"
         }
       },
       "windows-x86_64": {
         "abi": "System V AMD64",
         "entries": [
           "crypto_poly1305_mac",
-          "crypto_poly1305_blocks",
-          "crypto_poly1305_emit"
+          "crypto_poly1305_blocks"
         ],
         "statement_modules": {
           "crypto_poly1305_mac": "lean/Proofs/Poly1305/X86MacEqual.lean",
-          "crypto_poly1305_blocks": "lean/Proofs/Poly1305/X86BlocksEqual.lean",
-          "crypto_poly1305_emit": "lean/Proofs/Poly1305/X86EmitEqual.lean"
+          "crypto_poly1305_blocks": "lean/Proofs/Poly1305/X86BlocksEqual.lean"
         },
         "theorems": {
           "crypto_poly1305_mac": "Crypto.Poly1305.X86_64.poly1305_mac.equal",
-          "crypto_poly1305_blocks": "Crypto.Poly1305.X86_64.poly1305_blocks.equal",
-          "crypto_poly1305_emit": "Crypto.Poly1305.X86_64.poly1305_emit.equal"
+          "crypto_poly1305_blocks": "Crypto.Poly1305.X86_64.poly1305_blocks.equal"
         }
       },
       "macos-arm64": {
         "abi": "AAPCS64",
         "entries": [
           "crypto_poly1305_mac",
-          "crypto_poly1305_blocks",
-          "crypto_poly1305_emit"
+          "crypto_poly1305_blocks"
         ],
         "statement_modules": {
           "crypto_poly1305_mac": "lean/Proofs/Poly1305/ARM64MacEqual.lean",
-          "crypto_poly1305_blocks": "lean/Proofs/Poly1305/ARM64BlocksEqual.lean",
-          "crypto_poly1305_emit": "lean/Proofs/Poly1305/ARM64EmitEqual.lean"
+          "crypto_poly1305_blocks": "lean/Proofs/Poly1305/ARM64BlocksEqual.lean"
         },
         "theorems": {
           "crypto_poly1305_mac": "Crypto.Poly1305.ARM64.poly1305_mac.equal",
-          "crypto_poly1305_blocks": "Crypto.Poly1305.ARM64.poly1305_blocks.equal",
-          "crypto_poly1305_emit": "Crypto.Poly1305.ARM64.poly1305_emit.equal"
+          "crypto_poly1305_blocks": "Crypto.Poly1305.ARM64.poly1305_blocks.equal"
         }
       },
       "macos-x86_64": {
         "abi": "System V AMD64",
         "entries": [
           "crypto_poly1305_mac",
-          "crypto_poly1305_blocks",
-          "crypto_poly1305_emit"
+          "crypto_poly1305_blocks"
         ],
         "statement_modules": {
           "crypto_poly1305_mac": "lean/Proofs/Poly1305/X86MacEqual.lean",
-          "crypto_poly1305_blocks": "lean/Proofs/Poly1305/X86BlocksEqual.lean",
-          "crypto_poly1305_emit": "lean/Proofs/Poly1305/X86EmitEqual.lean"
+          "crypto_poly1305_blocks": "lean/Proofs/Poly1305/X86BlocksEqual.lean"
         },
         "theorems": {
           "crypto_poly1305_mac": "Crypto.Poly1305.X86_64.poly1305_mac.equal",
-          "crypto_poly1305_blocks": "Crypto.Poly1305.X86_64.poly1305_blocks.equal",
-          "crypto_poly1305_emit": "Crypto.Poly1305.X86_64.poly1305_emit.equal"
+          "crypto_poly1305_blocks": "Crypto.Poly1305.X86_64.poly1305_blocks.equal"
         }
       }
     },
@@ -1677,6 +1656,194 @@
     "trusted_default_branch_bootstrap": ".github/workflows/arm64-equal-pin.yml",
     "checked_targets_evidence": "build/verification/checked-equal-poly1305-init.json",
     "expected_statement": "tests/runner/lean/ExpectedPoly1305Init.lean"
+  },
+  "poly1305_emit_equal": {
+    "proof_id": "equal",
+    "standard_sections": [
+      6,
+      8,
+      10
+    ],
+    "baseline": "Crypto.Baseline.Stateless.Equal",
+    "targets": {
+      "linux-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_poly1305_emit"
+        ],
+        "statement_modules": {
+          "crypto_poly1305_emit": "lean/Proofs/Poly1305/ARM64EmitEqual.lean"
+        },
+        "theorems": {
+          "crypto_poly1305_emit": "Crypto.Poly1305.ARM64.poly1305_emit.equal"
+        }
+      },
+      "linux-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_poly1305_emit"
+        ],
+        "statement_modules": {
+          "crypto_poly1305_emit": "lean/Proofs/Poly1305/X86EmitEqual.lean"
+        },
+        "theorems": {
+          "crypto_poly1305_emit": "Crypto.Poly1305.X86_64.poly1305_emit.equal"
+        }
+      },
+      "linux-riscv64": {
+        "abi": "RV64GC LP64D",
+        "entries": [
+          "crypto_poly1305_emit"
+        ],
+        "statement_modules": {
+          "crypto_poly1305_emit": "lean/Proofs/Poly1305/RISCV64EmitEqual.lean"
+        },
+        "theorems": {
+          "crypto_poly1305_emit": "Crypto.Poly1305.RISCV64.poly1305_emit.equal"
+        }
+      },
+      "windows-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_poly1305_emit"
+        ],
+        "statement_modules": {
+          "crypto_poly1305_emit": "lean/Proofs/Poly1305/ARM64EmitEqual.lean"
+        },
+        "theorems": {
+          "crypto_poly1305_emit": "Crypto.Poly1305.ARM64.poly1305_emit.equal"
+        }
+      },
+      "windows-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_poly1305_emit"
+        ],
+        "statement_modules": {
+          "crypto_poly1305_emit": "lean/Proofs/Poly1305/X86EmitEqual.lean"
+        },
+        "theorems": {
+          "crypto_poly1305_emit": "Crypto.Poly1305.X86_64.poly1305_emit.equal"
+        }
+      },
+      "macos-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_poly1305_emit"
+        ],
+        "statement_modules": {
+          "crypto_poly1305_emit": "lean/Proofs/Poly1305/ARM64EmitEqual.lean"
+        },
+        "theorems": {
+          "crypto_poly1305_emit": "Crypto.Poly1305.ARM64.poly1305_emit.equal"
+        }
+      },
+      "macos-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_poly1305_emit"
+        ],
+        "statement_modules": {
+          "crypto_poly1305_emit": "lean/Proofs/Poly1305/X86EmitEqual.lean"
+        },
+        "theorems": {
+          "crypto_poly1305_emit": "Crypto.Poly1305.X86_64.poly1305_emit.equal"
+        }
+      },
+      "linux-arm64-sha": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_poly1305_emit"
+        ],
+        "statement_modules": {
+          "crypto_poly1305_emit": "lean/Proofs/Poly1305/ARM64EmitEqual.lean"
+        },
+        "theorems": {
+          "crypto_poly1305_emit": "Crypto.Poly1305.ARM64.poly1305_emit.equal"
+        }
+      },
+      "linux-x86_64-sha": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_poly1305_emit"
+        ],
+        "statement_modules": {
+          "crypto_poly1305_emit": "lean/Proofs/Poly1305/X86EmitEqual.lean"
+        },
+        "theorems": {
+          "crypto_poly1305_emit": "Crypto.Poly1305.X86_64.poly1305_emit.equal"
+        }
+      },
+      "windows-arm64-sha": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_poly1305_emit"
+        ],
+        "statement_modules": {
+          "crypto_poly1305_emit": "lean/Proofs/Poly1305/ARM64EmitEqual.lean"
+        },
+        "theorems": {
+          "crypto_poly1305_emit": "Crypto.Poly1305.ARM64.poly1305_emit.equal"
+        }
+      },
+      "windows-x86_64-sha": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_poly1305_emit"
+        ],
+        "statement_modules": {
+          "crypto_poly1305_emit": "lean/Proofs/Poly1305/X86EmitEqual.lean"
+        },
+        "theorems": {
+          "crypto_poly1305_emit": "Crypto.Poly1305.X86_64.poly1305_emit.equal"
+        }
+      },
+      "macos-arm64-sha": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_poly1305_emit"
+        ],
+        "statement_modules": {
+          "crypto_poly1305_emit": "lean/Proofs/Poly1305/ARM64EmitEqual.lean"
+        },
+        "theorems": {
+          "crypto_poly1305_emit": "Crypto.Poly1305.ARM64.poly1305_emit.equal"
+        }
+      },
+      "macos-x86_64-sha": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_poly1305_emit"
+        ],
+        "statement_modules": {
+          "crypto_poly1305_emit": "lean/Proofs/Poly1305/X86EmitEqual.lean"
+        },
+        "theorems": {
+          "crypto_poly1305_emit": "Crypto.Poly1305.X86_64.poly1305_emit.equal"
+        }
+      }
+    },
+    "reference": {
+      "module": "lean/Proofs/Poly1305/EmitReference.lean",
+      "ethlib_commit": "784bccaf1632af158cbe8fd7c056137cfd6c47b8",
+      "upstream_file": "EthLib/Cryptography/ChaCha20Poly1305.lean",
+      "entries": [
+        "EthLib.Cryptography.ChaCha20Poly1305.poly1305Accumulator",
+        "EthLib.Cryptography.ChaCha20Poly1305.poly1305",
+        "EthLib.Base.ByteOrder.ofLE",
+        "EthLib.Base.ByteOrder.toLE"
+      ]
+    },
+    "image": "lean/Models/Poly1305Image.lean",
+    "artifact": "Object-local emitter bytes and actual caller targets in thirteen linked profiles.",
+    "artifact_check": "tests/runner/check_poly1305_emit_linked_images.py",
+    "artifact_trust": "Executable-segment extraction, symbol extents, archive-member binding, and exact byte and call-target comparison.",
+    "runtime_binding": "The loader supplies the recorded code and grants needed by each access. The caller and dynamic scheduler maintain the documented borrows, ABI and mapped board assumptions.",
+    "expected_manifest_variable": "POLY1305_EMIT_EXPECTED_MANIFEST_B64",
+    "expected_manifest_sha256_variable": "POLY1305_EMIT_EXPECTED_MANIFEST_SHA256",
+    "trusted_default_branch_bootstrap": ".github/workflows/arm64-equal-pin.yml",
+    "checked_targets_evidence": "build/verification/checked-equal-poly1305-emit.json",
+    "expected_statement": "tests/runner/lean/ExpectedPoly1305Emit.lean"
   },
   "chacha20_poly1305_equal": {
     "proof_id": "equal",

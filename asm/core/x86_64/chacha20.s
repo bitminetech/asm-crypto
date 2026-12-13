@@ -484,7 +484,7 @@ LOCAL_FUNCTION crypto_poly1305_blocks
 END_FUNCTION crypto_poly1305_blocks
 
 /*
- * crypto_poly1305_emit(state, tag): tag = (h mod 2^130 - 5) + s mod 2^128,
+ * crypto_poly1305_emit(state, tag) -> status: tag = (h mod 2^130 - 5) + s mod 2^128,
  * 16 bytes little endian. h - p is taken when h + 5 reaches 2^130. A leaf.
  */
 LOCAL_FUNCTION crypto_poly1305_emit
@@ -504,6 +504,7 @@ LOCAL_FUNCTION crypto_poly1305_emit
     adc     CRYPTO_POLY1305_S+8(%rdi), %rdx
     mov     %rax, (%rsi)
     mov     %rdx, 8(%rsi)
+    xor     %rax, %rax                     /* CRYPTO_OK */
     ret
 END_FUNCTION crypto_poly1305_emit
 

@@ -39,5 +39,5 @@
  * | crypto_chacha20_xor          | L0   | key, nonce, counter, source, target, count | docs/reference/chacha20.md        | crypto_chacha20_block |
  * | crypto_poly1305_init         | L0   | key, state                               | docs/reference/poly1305.md          | none          |
  * | crypto_poly1305_blocks       | L0   | state, data, count, pad                  | docs/reference/poly1305.md          | none          |
- * | crypto_poly1305_emit         | L0   | state, tag                               | docs/reference/poly1305.md          | none          |
+ * | crypto_poly1305_emit         | L0   | state, tag -> u64 status                 | docs/reference/poly1305.md          | none          |
  */

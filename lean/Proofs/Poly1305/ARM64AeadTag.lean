@@ -64,7 +64,7 @@ theorem aead_emit_tag {base mode block ciphertext s first} (call : AeadInvocatio
     (ready : AeadAuthenticated base mode call block ciphertext (authenticatedValue call block ciphertext) s)
     (pc : s.pc = (aeadRoutine mode).address base + BitVec.ofNat 64 (aeadEmitOffset mode))
     (accepts : gatesRead mode call.text.bytes.size call.capacity = none) :
-    ∃ out events, AeadReplay base call.cpu (first ++ events) out ∧ events.length = 16 ∧
+    ∃ out events, AeadReplay base call.cpu (first ++ events) out ∧ events.length = 17 ∧
       AeadTagState call block ciphertext out ∧ AeadEmitTrace call events := by
   let id := emitCall mode
   let program := aeadRoutine mode

@@ -127,7 +127,7 @@ theorem emit_call {routines : List CallRoutine} {base : Word} (label : CallLabel
   have pc : called.pc = routineAddress base .emit := by simp [called, enteredCall, kind]
   have loadedCode : loaded emitInstructions (routineAddress base .emit) called := by
     simpa only [kind, routineInstructions] using ready.calleeCode
-  obtain ⟨events, body⟩ := leaf_fragment emitImage emitPath_checked (by simpa using pc) loadedCode entry
+  obtain ⟨events, body⟩ := emit_replay called pc loadedCode entry
   have start := ready.start caller
   have full := start.append (body.linked (r := .emit) callee)
   let out := execute emitProgram called
