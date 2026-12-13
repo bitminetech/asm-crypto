@@ -159,7 +159,7 @@ theorem aead_start_mac {base mode} (call : AeadInvocation base mode)
     obtain ⟨out, args, tail, ran, _, _, _, returned, saved, count, ptr, encrypted, frame, cipherArgsTrace, cipherTrace⟩ :=
       aead_run_cipher call prior atCipher init.initialization.arguments init.count (by intro h; contradiction) capacity
     let ciphertext := buffer out.mem (targetAddr call) (cipherCount call)
-    have authPC : out.pc = routineAddress base .seal + 0x6e#64 := by
+    have authPC : out.pc = routineAddress base .seal + 0x74#64 := by
       rw [returned, resume, callPC, BitVec.add_assoc]
       rfl
     have intact : AeadPolyState out.mem (aeadStatePtr call.cpu) (aeadKeyWords call.cpu original) 0 := by
@@ -172,13 +172,13 @@ theorem aead_start_mac {base mode} (call : AeadInvocation base mode)
       have owns : (aeadStack call.cpu).Contains p := by
         rw [show p = aeadStatePtr call.cpu + BitVec.ofNat 64 i from rfl, aead_state_address, BitVec.add_assoc, ← BitVec.ofNat_add]
         exact caller_region_contains_offset _ call.stackExtent (336 + i) (by change 336 + i < 544; omega)
-      apply frame p off
+      apply frame p off (.inl (by rw [show p = aeadStatePtr call.cpu + BitVec.ofNat 64 i from rfl, aead_state_address, BitVec.add_assoc, address_delta, ← BitVec.ofNat_add, BitVec.toNat_ofNat]; omega))
       exact aead_cipher_output_distance call capacity p (fun h => call.stackOutput _ ⟨owns, h⟩)
     refine ⟨out, _, original, ciphertext, ran, ⟨⟨authPC, saved.stack⟩,
       ⟨saved, count.trans init.count, ptr, buffer_size _ _ _, rfl⟩, intact, key, fun _ => encrypted,
       fun h => by contradiction, ?_⟩, ?_⟩
     · intro p off disjoint
-      exact (frame p (by omega) (disjoint rfl)).trans (init.frame p (by omega))
+      exact (frame p (by omega) (.inr (by omega)) (disjoint rfl)).trans (init.frame p (by omega))
     · exact ⟨first, args ++ tail, List.append_assoc _ _ _, initTrace,
         ⟨args, tail, rfl, cipherArgsTrace, cipherTrace⟩⟩
   · have atRecord : s.pc = routineAddress base .openPacket + 0x60#64 := by

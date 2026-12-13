@@ -2,7 +2,7 @@ import Proofs.Poly1305.RISCV64AeadCode
 import Proofs.Poly1305.RISCV64BlocksEqual
 import Proofs.Poly1305.RISCV64EmitEqual
 import Proofs.Poly1305.RISCV64AeadTraceFragment
-import Proofs.ChaCha20.RISCV64XorEqual
+import Proofs.ChaCha20.RISCV64XorStandard
 
 namespace Crypto.Poly1305.RISCV64
 
@@ -37,14 +37,18 @@ theorem BlockCallTrace.cost {base label frame key nonce trace}
     trace.length = 1 + trace.tail.length := by simpa only [List.length_cons, Nat.add_comm] using congrArg List.length head
     _ ≤ 2000 := by rw [body.event_count]; decide +kernel
 
+open Crypto.ChaCha20.RISCV64
+  (xorBufferState xorCounterAddress xorCountAddress xorWholePath xor_whole_trace xorPrefix xorOffset XorEntry)
+
 structure CipherCallTrace (base : Word) (label : CallLabel) (frame key nonce src dst : Word)
     (n : Nat) (trace : List (List Access)) : Prop where
-  replay : ∃ s out,
-    Crypto.ChaCha20.RISCV64.LinkedExecution (routineAddress base .chaCha20) s
-      (Crypto.ChaCha20.RISCV64.xorPath s) trace.tail out ∧
-    trace = [.fetch (callPC base label) 4] :: trace.tail ∧
-    Crypto.ChaCha20.RISCV64.XorEntry s ∧
-    s.pc = routineAddress base .chaCha20 + BitVec.ofNat 64 Crypto.ChaCha20.RISCV64.xorOffset ∧
+  replay : ∃ raw out,
+    let s := xorBufferState raw
+    Crypto.ChaCha20.RISCV64.LinkedExecution (routineAddress base .chaCha20) raw
+      (xorWholePath raw) trace.tail out ∧
+    trace = [.fetch (callPC base label) 4] :: trace.tail ∧ XorEntry s ∧
+    raw.pc = routineAddress base .chaCha20 + BitVec.ofNat 64 xorOffset ∧
+    xorCounterAddress raw = frame + 128#64 ∧ xorCountAddress raw = frame + 136#64 ∧
     (routineAddress base .chaCha20).toNat % 2 = 0 ∧
     s.reg 1#5 = resume base label ∧ s.reg 2#5 = frame ∧
     s.reg 10#5 = key ∧ s.reg 11#5 = nonce ∧ s.reg 13#5 = src ∧
@@ -60,23 +64,30 @@ private theorem linked_observed {base s t ops events}
 theorem CipherCallTrace.public {base label frame key nonce src dst n left right}
     (a : CipherCallTrace base label frame key nonce src dst n left)
     (b : CipherCallTrace base label frame key nonce src dst n right) : left = right := by
-  obtain ⟨s, outS, bodyS, headS, entryS, pcS, align, linkS, spS, keyS, nonceS, srcS, dstS, nS, _⟩ := a.replay
-  obtain ⟨t, outT, bodyT, headT, entryT, pcT, _, linkT, spT, keyT, nonceT, srcT, dstT, nT, _⟩ := b.replay
-  have same : Crypto.ChaCha20.RISCV64.SameXorInputs s t :=
-    ⟨pcS.trans pcT.symm, spS.trans spT.symm, keyS.trans keyT.symm,
-      nonceS.trans nonceT.symm, srcS.trans srcT.symm, dstS.trans dstT.symm, nS.trans nT.symm, linkS.trans linkT.symm⟩
+  obtain ⟨s, outS, bodyS, headS, entryS, pcS, ctrS, countS, align, linkS, spS, keyS, nonceS, srcS, dstS, nS, _⟩ := a.replay
+  obtain ⟨t, outT, bodyT, headT, entryT, pcT, ctrT, countT, _, linkT, spT, keyT, nonceT, srcT, dstT, nT, _⟩ := b.replay
+  have pc := pcS.trans pcT.symm
+  have same : Crypto.ChaCha20.RISCV64.SameXorBuffers s t :=
+    ⟨pc, ctrS.trans ctrT.symm, countS.trans countT.symm,
+     ⟨congrArg (· + 10#64) pc, spS.trans spT.symm, keyS.trans keyT.symm,
+      nonceS.trans nonceT.symm, srcS.trans srcT.symm, dstS.trans dstT.symm, nS.trans nT.symm, linkS.trans linkT.symm⟩⟩
+  have atBody : (xorBufferState s).pc = Crypto.ChaCha20.atByte (routineAddress base .chaCha20) (xorOffset + 10) := by
+    change s.pc + 10#64 = _
+    rw [pcS]
+    exact Crypto.ChaCha20.atByte_add _ _ _
+  have agree := xor_whole_trace same entryS entryT atBody align
   exact headS.trans ((congrArg (List.cons _) ((linked_observed bodyS).trans
-    ((Crypto.ChaCha20.RISCV64.xor_public_trace same entryS entryT pcS align).trans (linked_observed bodyT).symm))).trans headT.symm)
+    (agree.trans (linked_observed bodyT).symm))).trans headT.symm)
 
 theorem CipherCallTrace.cost {base label frame key nonce src dst n trace}
     (a : CipherCallTrace base label frame key nonce src dst n trace) :
-    trace.length ≤ 41 + 1901 * ((n + 63) / 64) := by
-  obtain ⟨s, out, body, head, entry, pc, align, link, sp, keyEq, nonceEq, srcEq, dstEq, count, fits⟩ := a.replay
-  have bound := Crypto.ChaCha20.RISCV64.xor_path_bound s
+    trace.length ≤ 46 + 1901 * ((n + 63) / 64) := by
+  obtain ⟨raw, out, body, head, entry, pc, ctr, countAddr, align, link, sp, keyEq, nonceEq, srcEq, dstEq, count, fits⟩ := a.replay
+  have bound := Crypto.ChaCha20.RISCV64.xor_path_bound (xorBufferState raw)
   rw [count, BitVec.toNat_ofNat, Nat.mod_eq_of_lt fits] at bound
   calc
     trace.length = 1 + trace.tail.length := by simpa only [List.length_cons, Nat.add_comm] using congrArg List.length head
-    _ ≤ _ := by rw [body.event_count]; omega
+    _ ≤ _ := by rw [body.event_count, xorWholePath, List.length_append]; change 1 + (4 + _) ≤ _; omega
 
 structure AbsorbCallTrace (base : Word) (label : CallLabel) (frame state source : Word)
     (n : Nat) (trace : List (List Access)) : Prop where

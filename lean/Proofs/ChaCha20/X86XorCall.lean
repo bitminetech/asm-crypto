@@ -14,7 +14,7 @@ def streamNonce (s : Cpu) : Val := s.regs.get .rbp
 def streamCounter (s : Cpu) : UInt32 := UInt32.ofBitVec ((s.regs.get .r12).setWidth 32)
 
 def callStack (s : Cpu) : Val := s.regs.get .rsp - 8#64
-def callTarget (s : Cpu) : Val := s.rip - 421#64
+def callTarget (s : Cpu) : Val := s.rip - 432#64
 def callReturn (s : Cpu) : Val := s.rip + 24#64
 def constantAddress (s : Cpu) : Val := callTarget s + 0x480#64
 
@@ -74,12 +74,12 @@ theorem call_effect (s : Cpu) (live : s.stopped = false) (target : canonical (ca
       move_q _ .rdx .rbp (by exact ms), move_q _ .rcx .rsp (by exact ms)]
     simp (config := { decide := true }) [callRegisters, streamKey, streamNonce, counterMemory,
       counterStack, BitVec.add_assoc]
-  have address : pre.rip + 5#64 + -445#64 = callTarget s := by
+  have address : pre.rip + 5#64 + -456#64 = callTarget s := by
     rw [regs]
     simp [callTarget, BitVec.sub_eq_add_neg, BitVec.add_assoc]
   change step localBlockCall pre = _
   have preMS : pre.ms = none := by rw [regs]; exact ms
-  have targetPC : canonical (pre.rip + 5#64 + -445#64) = true := by rw [address]; exact target
+  have targetPC : canonical (pre.rip + 5#64 + -456#64) = true := by rw [address]; exact target
   rw [localBlockCall, step_call_rel _ preMS targetPC, address, regs]
   simp (config := { decide := true }) [blockEntry, callStack, callReturn, callRegisters, BitVec.add_assoc]
 

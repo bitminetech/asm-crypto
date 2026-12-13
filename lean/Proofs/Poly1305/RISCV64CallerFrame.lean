@@ -27,9 +27,9 @@ theorem caller_frames_checked :
     checkFragment macInstructions 0 (callerEnter 96) = true ∧
     checkFragment macInstructions 0x96 (callerLeave 96) = true ∧
     checkFragment encryptInstructions 0 (callerEnter 160) = true ∧
-    checkFragment encryptInstructions 0xe8 (callerLeave 160) = true ∧
+    checkFragment encryptInstructions 0xee (callerLeave 160) = true ∧
     checkFragment decryptInstructions 0 (callerEnter 160) = true ∧
-    checkFragment decryptInstructions 0xfe (callerLeave 160) = true := by decide +kernel
+    checkFragment decryptInstructions 0x104 (callerLeave 160) = true := by decide +kernel
 
 def reservedStack (s : CPU) (localBytes : Nat) : Word := s.reg 2#5 - BitVec.ofNat 64 (localBytes + 112)
 def savedBase (s : CPU) : Word := s.reg 2#5 - 112#64

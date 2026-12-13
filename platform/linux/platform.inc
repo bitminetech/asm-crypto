@@ -48,6 +48,9 @@
     .cfi_restore \reg
 .endm
 
+.macro UNWIND_NOP
+.endm
+
 .macro UNWIND_END_PROLOGUE
 .endm
 

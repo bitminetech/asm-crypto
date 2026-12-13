@@ -21,8 +21,8 @@ def immutable (s : Cpu) (p : Val) (n : Nat) : Prop :=
   (∀ i < n, outsideScratch s (atByte p i)) ∧ separateOutput s p n
 
 structure StreamCode (pc : Val) : Prop where
-  block : canonical (pc - 416#64) = true
-  round : canonical (pc - 363#64) = true
+  block : canonical (pc - 427#64) = true
+  round : canonical (pc - 374#64) = true
   link : canonical (pc + 29#64) = true
   tail : canonical (pc + 77#64) = true
   words : canonical (pc + 40#64) = true
@@ -49,9 +49,9 @@ private theorem outside_counter {s : Cpu} {p : Val} (outside : outsideScratch s 
 
 private theorem iteration_entry {s : Cpu} (entry : StreamEntry s) (positive : 0 < streamLength s) :
     IterationEntry (guardState s) := by
-  have blockPC : callTarget (guardState s) = s.rip - 416#64 := by
+  have blockPC : callTarget (guardState s) = s.rip - 427#64 := by
     simp [guardState, callTarget, Cpu.setRip, BitVec.sub_eq_add_neg, BitVec.add_assoc]
-  have roundPC : callTarget (guardState s) + 53#64 = s.rip - 363#64 := by
+  have roundPC : callTarget (guardState s) + 53#64 = s.rip - 374#64 := by
     rw [blockPC]
     simp [BitVec.sub_eq_add_neg, BitVec.add_assoc]
   have extent : chunkLength (guardState s) ≤ streamLength s := Nat.min_le_right _ _
@@ -106,7 +106,7 @@ theorem iteration_from_guard {s : Cpu} (entry : StreamEntry s) (positive : 0 < s
   have dst : targetBase g = targetBase (guardState s) := shape _
   have count : streamLength g = streamLength (guardState s) := congrArg BitVec.toNat (shape _)
   have size : chunkLength g = chunkLength (guardState s) := congrArg (min 64) count
-  have call : callTarget g = callTarget (guardState s) := congrArg (· - 421#64) pc
+  have call : callTarget g = callTarget (guardState s) := congrArg (· - 432#64) pc
   have ret : callReturn g = callReturn (guardState s) := congrArg (· + 24#64) pc
   have read : constantAddress g = constantAddress (guardState s) := congrArg (· + 0x480#64) call
   have stack : callStack g = callStack (guardState s) := congrArg (· - 8#64) sp
@@ -247,7 +247,7 @@ theorem FullChunk.entry {s t : Cpu} (moved : FullChunk s t) (run : ChunkResult s
     (entry : StreamEntry s) : StreamEntry t := by
   have layout : literals t = literals s := by
     unfold literals constantAddress callTarget guardState
-    change (t.rip + 5#64 - 421#64) + 0x480#64 = _
+    change (t.rip + 5#64 - 432#64) + 0x480#64 = _
     rw [moved.pc]
     rfl
   have stack (a : Val) : outsideScratch t a ↔ outsideScratch s a := by

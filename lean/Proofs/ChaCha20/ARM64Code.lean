@@ -5,11 +5,13 @@ namespace Crypto.ChaCha20.ARM64
 
 open Crypto.HMACSHA256
 
+def xorBodyOffset : Nat := xorOffset + 16
+
 def blockCode : Option (List (Nat × Arm64.Instr)) :=
   Crypto.Keccak256.decodeSequence Crypto.Keccak256.ARM64.decodeChunk (fun _ => 4)
     blockSize 0 blockInstructions
 
-def callBlock : Arm64.Instr := .bl (-768#64)
+def callBlock : Arm64.Instr := .bl (-784#64)
 
 def xorCode : Option (List (Nat × Arm64.Instr)) :=
   Crypto.Keccak256.decodeSequence Crypto.Keccak256.ARM64.decodeChunk (fun _ => 4)
@@ -30,7 +32,7 @@ theorem xor_layout :
       let flow ← match i with
         | .bl d => some (.call ((xorOffset + offset : Nat) + d.toInt))
         | _ => Crypto.Keccak256.ARM64.instructionFlow (xorOffset + offset) i
-      return (4, flow)) [(0x50, blockOffset)] 0xcc = true :=
+      return (4, flow)) [(0x60, blockOffset)] 0xe0 = true :=
   by decide +kernel
 
 end Crypto.ChaCha20.ARM64

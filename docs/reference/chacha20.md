@@ -74,62 +74,64 @@ crypto_chacha20_block(key, counter, nonce, block) -> u64 status
 ### Proofs
 
 - The result is specified by EthLib’s pinned ChaCha20 block function at commit `784bccaf1632af158cbe8fd7c056137cfd6c47b8`.
-- The [typed expected statements](../../tests/runner/lean/ExpectedChaCha20Block.lean) hold for scheduled execution on x86-64, ARM64 and RV64. [x86-64](../../lean/Proofs/ChaCha20/X86BlockEqual.lean) · [ARM64](../../lean/Proofs/ChaCha20/ARM64BlockEqual.lean) · [RV64 Sail](../../lean/Proofs/ChaCha20/RISCV64BlockEqual.lean)
+- The [typed expected statements for proof ID `equal`](../../tests/runner/lean/ExpectedChaCha20Block.lean) hold for scheduled execution on x86-64, ARM64 and RV64. [x86-64](../../lean/Proofs/ChaCha20/X86BlockEqual.lean) · [ARM64](../../lean/Proofs/ChaCha20/ARM64BlockEqual.lean) · [RV64 Sail](../../lean/Proofs/ChaCha20/RISCV64BlockEqual.lean)
 
 ## Function `crypto_chacha20_xor`
 
-XORs the key stream from a block counter on into count bytes, as the RFC 8439 encryption algorithm does.
+XORs the source with the ChaCha20 key stream beginning at the supplied block counter.
 
 ### Signature
 
 ```
-crypto_chacha20_xor(key, nonce, counter, source, target, count) -> nothing
+crypto_chacha20_xor(key, nonce, counter, source, count, target) -> u64 status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `key` | input | `ChaCha20Key` |
-| `nonce` | input | `ChaCha20Nonce` |
-| `counter` | input | u32 in a register, the first block counter |
-| `source` | input | `count` bytes |
-| `target` | output | `count` bytes |
-| `count` | input | u64 in a register |
+| `key` | input | pointer to 32 readable key bytes |
+| `nonce` | input | pointer to 12 readable nonce bytes |
+| `counter` | input | pointer to 4 readable bytes encoding the first unsigned little-endian block counter |
+| `source` | input | pointer to `count` readable bytes |
+| `count` | input | pointer to 8 readable bytes encoding the unsigned little-endian byte count |
+| `target` | output | pointer to `count` writable bytes |
 
 ### Caller must
 
-- Keep `target` apart from the inputs.
-- Start `source` and `target` at multiples of 8.
-- Keep the block counters below 2^32: at most (2^32 - `counter`) * 64 bytes.
+- Align all six pointers to 8 bytes and provide non-wrapping extents. Keep the target separate from all inputs and the writable stack. Read-only inputs may overlap one another.
+- Supply an initial counter and length for which `counter + ceil(count / 64) ≤ 2^32`. The maximum length is `(2^32 - counter) * 64` bytes. A zero-length call is valid for every counter.
+- Supply executable linked XOR and ChaCha20 block bytes and the platform return link. Keep the writable stack and output separate from borrowed code, input, literal and return-link bytes.
+- Preserve borrowed bytes and permissions throughout the call. Keep ambient scheduled accesses outside the writable stack and output. Supply the x86-64 read grant for the nested block's 16-byte constant pool at the block entry plus `0x480`.
+- Treat the byte count, buffer addresses, code placement, stack pointer, return link, and the decision and timing of the call as public. Protect secret material during preparation and output handling. Disclose target bytes only as permitted by the calling protocol.
+- On RV64 use the scalar Sail deployment profile with code, stack and buffers in ordinary RAM from `0x80000000` through `0xffffffff`. Include the two-byte executable fetch suffix following each linked routine in the Sail placement. See the [RV64 deployment assumptions](../models/riscv64.md).
 
 ### Function does
 
-- Uses block counter `counter` for bytes 0 to 63, `counter` + 1 for bytes 64 to 127, and so on.
-- Writes `source` XOR the key stream to `target`.
-- Uses only the first `count` mod 64 bytes of the last block.
+- Generates each needed 64-byte key stream block using the supplied counter and successive counter values. Uses the first `count mod 64` bytes if the final block is partial.
+- Writes all `count` output bytes and returns unsigned 64-bit `CRYPTO_OK` (zero).
+- Restores the entry stack and the platform's callee-saved state. On x86-64 the hardware return also consumes the 8-byte return link.
 
 ### Function never
 
-- Branches or picks an address based on key, nonce or data bytes.
-- Writes more than `target` and its own stack.
-- Makes an OS call.
+- Branches or chooses data addresses based on the key, nonce, counter, source bytes, initial output contents or initial stack contents.
+- Writes outside the target and the call's own stack.
+- Makes a system call.
 
 ### Limits
 
-- The complete call uses up to 128 bytes below the entry stack pointer on x86-64, with an additional 8-byte caller return address above that space.
-- The complete call uses up to 208 bytes on ARM64 and 272 bytes on RV64, including the nested block call.
+- The complete call uses at most 128 bytes below the entry stack pointer on x86-64, 208 bytes on ARM64 and 272 bytes on RV64. These bounds include the nested block call. x86-64 also reads the 8-byte return link at the entry stack pointer.
+- The architectural instruction and address trace depends only on the public call geometry and byte count.
 
 ### ABI
 
-- Role: L0.
-- Symbol: `crypto_chacha20_xor`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6). It returns no status.
-- Argument order: `key`, `nonce`, `counter`, `source`, `target`, `count`.
+- Role: L0. The object-local symbol is `crypto_chacha20_xor`, declared in [chacha20.inc](../../include/chacha20.inc). It calls `crypto_chacha20_block`.
+- In argument order x86-64 uses `rdi`, `rsi`, `rdx`, `rcx`, `r8`, `r9` and returns the status in `rax`. ARM64 uses `x0` through `x5` and returns the status in `x0`. RV64 uses `a0` through `a5` and returns the status in `a0`.
 
 ### Proofs
 
-- The `equal` proof establishes the stateless baseline on Linux RV64. [Expected Lean statement](../../lean/Proofs/ChaCha20/RISCV64XorEqual.lean#L290) · [`Crypto.ChaCha20.RISCV64.chacha20_xor.equal`](../../lean/Proofs/ChaCha20/RISCV64XorEqual.lean#L292)
+- [EthLib’s ChaCha20 encryption](https://github.com/ethereum/EthLib/blob/784bccaf1632af158cbe8fd7c056137cfd6c47b8/EthLib/Cryptography/ChaCha20Poly1305.lean) specifies the output at commit `784bccaf1632af158cbe8fd7c056137cfd6c47b8`.
+- The [typed expected statements for proof ID `equal`](../../tests/runner/lean/ExpectedChaCha20Xor.lean) cover the linked buffer entry through the first return, the output bytes and status, the platform ABI and paired schedules with arbitrary confidential inputs. The RV64 statement includes Sail execution for the entire call. [x86-64](../../lean/Proofs/ChaCha20/X86XorStandard.lean) · [ARM64](../../lean/Proofs/ChaCha20/ARM64XorStandard.lean) · [RV64 Sail](../../lean/Proofs/ChaCha20/RISCV64XorStandard.lean)
 
 ## Type `ChaCha20Key`
 
@@ -180,20 +182,23 @@ One block of key stream.
 
 ## Test vectors
 
+- The direct XOR runner checks RFC 8439 §2.4.2 and generated cases across full and partial blocks, zero lengths and the final counter. [XOR vector generator](../../tests/generator/chacha20_xor.py)
+
 - The ChaCha20-Poly1305 vectors in [chacha20-poly1305.md](chacha20-poly1305.md): each one checks the key stream through the ciphertext and the Poly1305 key.
 
 ## Proofs
 
+- Proof ID [`equal` for ChaCha20 XOR](../../tests/runner/lean/ExpectedChaCha20Xor.lean) and proof ID [`equal` for ChaCha20 block](../../tests/runner/lean/ExpectedChaCha20Block.lean) state the expected machine conditions and results.
 - The `equal` statements apply the shared [stateless baseline](../../lean/Proofs/StatelessBaseline.lean) to both common-ABI assembly routines. The [Lean reference](../../lean/Reference/ChaCha20.lean) uses EthLib's [ChaCha20 `block` and `crypt`](https://github.com/ethereum/EthLib/blob/784bccaf1632af158cbe8fd7c056137cfd6c47b8/EthLib/Cryptography/ChaCha20Poly1305.lean).
 - The Linux RV64 claims use Sail execution of both routines for safety and modeled timing, including the linked block call from the XOR routine. [RISC-V model and caller assumptions](../models/riscv64.md)
 
 | ISA | Block statement and theorem | XOR statement and theorem | Targets |
 |---|---|---|---|
-| ARM64 | [`chacha20_block.equal`](../../lean/Proofs/ChaCha20/ARM64BlockEqual.lean) | [`chacha20_xor.equal`](../../lean/Proofs/ChaCha20/ARM64XorEqual.lean) | Linux, Windows and macOS |
-| x86-64 | [`chacha20_block.equal`](../../lean/Proofs/ChaCha20/X86BlockEqual.lean) | [`chacha20_xor.equal`](../../lean/Proofs/ChaCha20/X86XorEqual.lean) | Linux, Windows and macOS |
-| RV64 | [`chacha20_block.equal`](../../lean/Proofs/ChaCha20/RISCV64BlockEqual.lean) | [`chacha20_xor.equal`](../../lean/Proofs/ChaCha20/RISCV64XorEqual.lean) | Linux |
+| ARM64 | [`chacha20_block.equal`](../../lean/Proofs/ChaCha20/ARM64BlockEqual.lean) | [`chacha20_xor.equal`](../../lean/Proofs/ChaCha20/ARM64XorStandard.lean) | Linux, Windows and macOS |
+| x86-64 | [`chacha20_block.equal`](../../lean/Proofs/ChaCha20/X86BlockEqual.lean) | [`chacha20_xor.equal`](../../lean/Proofs/ChaCha20/X86XorStandard.lean) | Linux, Windows and macOS |
+| RV64 | [`chacha20_block.equal`](../../lean/Proofs/ChaCha20/RISCV64BlockEqual.lean) | [`chacha20_xor.equal`](../../lean/Proofs/ChaCha20/RISCV64XorStandard.lean) | Linux |
 
-- The caller establishes the accessible spans, alignment, separation and ownership for each argument and the full stack footprint. The loader maps the recorded entry points, instruction bytes and constants at the checked offsets, with read-only mappings for instructions and constants. The scheduler preserves all borrowed regions at instruction boundaries. Both routines return normally without OS calls or retained buffers.
+- The caller establishes the accessible spans, alignment, separation and ownership for each argument and the full stack footprint. The loader maps the recorded entry points, instruction bytes and constants at the checked offsets and supplies their required execution and read grants. The scheduler preserves all borrowed regions at instruction boundaries. Both routines return normally without OS calls or retained buffers.
 
 - Argument and return addresses, the stack pointer, code mapping and byte count are public. The key, nonce, counter and input bytes are secret. The caller controls disclosure of the block or XOR output and protects secret-dependent preparation, invocation timing and use of the result. The timing proof uses the architectural observation and modeled instruction count under a target timing model in which the selected instructions have no additional secret-dependent latency.
 

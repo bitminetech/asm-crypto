@@ -86,7 +86,7 @@ set_option maxRecDepth 8192 in
 set_option maxHeartbeats 5200000 in
 theorem iteration_public_trace {base : Address} {s t : Arm64.State}
     (same : SameStreamState s t) (entryS : IterationEntry s) (entryT : IterationEntry t)
-    (pc : s.pc = base + BitVec.ofNat 64 (xorOffset + 0x3c))
+    (pc : s.pc = base + BitVec.ofNat 64 (xorBodyOffset + 0x3c))
     (loaded : (program base).CodeLoaded s.mem) (loadedT : (program base).CodeLoaded t.mem)
     {obsS obsT : List InstructionObservation}
     (a : Replay base s (iterationPath s) obsS (runIteration s))

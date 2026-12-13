@@ -33,9 +33,20 @@ theorem stream_setup_effect (s : Cpu) (live : s.ms = none) :
   simp (disch := exact live) only [move_q, move_d]
   simp (config := { decide := true }) [installedArgs, BitVec.add_assoc]
 
+theorem xor_success_projections (s : Cpu) (live : s.ms = none) :
+    let t := step xorSuccess s
+    t.ms = none ∧ t.mem = s.mem ∧ t.regs.get .rsp = s.regs.get .rsp ∧ t.regs.get .rax = 0#64 := by
+  simp (config := { decide := true }) [xorSuccess, step, Cpu.stopped, live, Cpu.readOperand,
+    Cpu.getReg, Cpu.setReg, Cpu.setRip, Cpu.writeOperand, Value.trunc, Value.writeView,
+    Regs.get_set_ne, Size.mask, Cpu.undefBit, Cpu.setFlags]
+
 theorem epilogue_effect (s : Cpu) (live : s.ms = none)
     (link : canonical (s.mem.readSize .q (s.regs.get .rsp + 120#64)) = true) :
-    execute xorReturn s = restoredState s 72#64 4 := by
-  exact Crypto.HMACSHA256.X86_64.return_run s _ _ live (by simpa only [BitVec.add_assoc] using link)
+    execute xorReturn s = restoredState (step xorSuccess s) 72#64 4 := by
+  have ⟨running, memory, sp, _⟩ := xor_success_projections s live
+  change X86.run (Crypto.HMACSHA256.X86_64.returnCode 72#64 4) (step xorSuccess s) = _
+  apply Crypto.HMACSHA256.X86_64.return_run _ _ _ running
+  rw [memory, sp, BitVec.add_assoc]
+  exact link
 
 end Crypto.ChaCha20.X86_64

@@ -99,9 +99,18 @@ theorem enter_events (s : Cpu) (live : s.ms = none) :
   rfl
 
 theorem return_events (s : Cpu) (live : s.ms = none) :
-    observations xorReturn s = frameReturnEvents .entry s.rip (s.regs.get .rsp) := by
-  rw [scalar_events _ (fun i hi t => frameAccess i (.inr hi) t)]
-  exact frame_return_events .entry s live
+    observations xorReturn s =
+      blankEvents [xorSuccess] s.rip ++ frameReturnEvents .entry (s.rip + 2#64) (s.regs.get .rsp) := by
+  have ⟨running, _, sp, _⟩ := xor_success_projections s live
+  have pc : (step xorSuccess s).rip = s.rip + 2#64 := by
+    simp [xorSuccess, step, Cpu.stopped, live, Cpu.readOperand, Cpu.getReg, Cpu.setReg,
+      Cpu.setRip, Cpu.writeOperand, Cpu.undefBit, Cpu.setFlags, wellFormed2, Operand.isMem]
+  change observations ([xorSuccess] ++ Crypto.HMACSHA256.X86_64.returnCode 72#64 4) s = _
+  rw [observations_append, observations_blank [xorSuccess] s (by decide +kernel) (by simpa using running)]
+  change _ ++ observations _ (step xorSuccess s) = _
+  rw [scalar_events _ (fun i hi t => frameAccess i (.inr (List.mem_cons_of_mem _ hi)) t)]
+  change _ ++ rangeEvents (Crypto.HMACSHA256.X86_64.returnCode (.entry : Crypto.HMACSHA256.X86_64.HmacRoutine).locals (.entry : Crypto.HMACSHA256.X86_64.HmacRoutine).allocLength) (step xorSuccess s) = _
+  rw [frame_return_events .entry _ running, pc, sp]
 
 theorem call_events (s : Cpu) (live : s.ms = none) :
     observations (blockArguments ++ [localBlockCall]) s =

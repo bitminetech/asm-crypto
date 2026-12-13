@@ -20,7 +20,7 @@ theorem aead_tag_address (s : Arm64.State) :
   rfl
 
 def tagResumeOffset : AeadMode → Nat
-  | .seal => 0x114
+  | .seal => 0x120
   | .openPacket => 0x104
 
 theorem emit_checked (mode : AeadMode) :

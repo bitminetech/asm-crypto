@@ -167,11 +167,14 @@ FUNCTION crypto_chacha20_aead_encrypt
     addi    s7, s5, CRYPTO_BYTES_FIXED
     mv      a0, s1                          # C = P ^ the key stream from block 1
     mv      a1, s2
-    li      a2, 1
+    li      t0, 1
+    sw      t0, A_LENGTHS(sp)
+    addi    a2, sp, A_LENGTHS
     ld      a3, CRYPTO_BYTES_OFFSET(s3)
     add     a3, s3, a3
-    mv      a4, s7
-    mv      a5, s6
+    sd      s6, A_LENGTHS+8(sp)
+    addi    a4, sp, A_LENGTHS+8
+    mv      a5, s7
     call    crypto_chacha20_xor
     POLY_TAG
     add     t1, s7, s6                      # the tag, a byte at a time
@@ -235,10 +238,13 @@ FUNCTION crypto_chacha20_aead_decrypt
     bnez    t5, 9f
     mv      a0, s1
     mv      a1, s2
-    li      a2, 1
+    li      t0, 1
+    sw      t0, A_LENGTHS(sp)
+    addi    a2, sp, A_LENGTHS
     mv      a3, s7
-    addi    a4, s5, CRYPTO_BYTES_FIXED
-    mv      a5, s6
+    sd      s6, A_LENGTHS+8(sp)
+    addi    a4, sp, A_LENGTHS+8
+    addi    a5, s5, CRYPTO_BYTES_FIXED
     call    crypto_chacha20_xor
     li      t0, CRYPTO_BYTES_FIXED
     sd      t0, CRYPTO_BYTES_OFFSET(s5)
@@ -414,12 +420,16 @@ LOCAL_FUNCTION crypto_chacha20_block
 END_FUNCTION crypto_chacha20_block
 
 /*
- * crypto_chacha20_xor(key, nonce, counter, source, target, count): target =
+ * crypto_chacha20_xor(key, nonce, counter, source, count, target): target =
  * source ^ the key stream from block counter on (RFC 8439 section 2.4), for
  * count bytes. s1 key, s2 nonce, s3 counter, s4 source, s5 target, s6 bytes
  * left. The key stream block at sp.
  */
 LOCAL_FUNCTION crypto_chacha20_xor
+    lw      a2, 0(a2)
+    ld      t0, 0(a4)
+    mv      a4, a5
+    mv      a5, t0
     ENTER   64
     mv      s1, a0
     mv      s2, a1
@@ -462,7 +472,8 @@ LOCAL_FUNCTION crypto_chacha20_xor
     addi    s5, s5, 1
     addi    t1, t1, -1
     j       4b
-9:  LEAVE   64
+9:  li      a0, CRYPTO_OK
+    LEAVE   64
 END_FUNCTION crypto_chacha20_xor
 
 /* ---------------------------------------------------------------- Poly1305 */

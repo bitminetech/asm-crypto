@@ -25,8 +25,8 @@ def runIteration (cpu : Arm64.State) : Arm64.State :=
 
 set_option maxRecDepth 16384 in
 theorem init_index_decoded :
-    checkFragment (xorOffset + 0x60) initIndex = true ∧
-    checkFragment (xorOffset + 0x90) initIndex = true := by decide +kernel
+    checkFragment (xorBodyOffset + 0x60) initIndex = true ∧
+    checkFragment (xorBodyOffset + 0x90) initIndex = true := by decide +kernel
 
 theorem xorNV_read {a b : Arm64.State} (same : xorNonvolatile a = xorNonvolatile b) (i : Fin 12) :
     a.readReg64 (.gpr (BitVec.ofNat 5 (18 + i.val))) = b.readReg64 (.gpr (BitVec.ofNat 5 (18 + i.val))) :=

@@ -100,6 +100,7 @@ structure XorResult (s out : Arm64.State) : Prop where
   returns : out.pc = s.readReg64 .lr
   stack : out.sp = s.sp
   status : out.status = .Running
+  abiStatus : out.readReg64 .x0 = 0#64
   saved : ∀ i : Fin 12, out.readReg64 (savedRegister i.val) = s.readReg64 (savedRegister i.val)
 
 attribute [local irreducible] runDecoded runChunks
@@ -123,7 +124,7 @@ theorem xor_serial (s : Arm64.State) (entry : XorEntry s) :
     intro i
     rw [frame]
     exact report.readable _ _ (entry.savesReadable i)
-  let popped := (done.writeReg64 .sp (done.sp + 80#64)).advancePC
+  let popped := ((done.writeReg64 .x0 0#64).advancePC.writeReg64 .sp (done.sp + 80#64)).advancePC
   have poppedFrame : popped.sp = wrapperFrame s := frame
   have poppedMem : popped.mem = done.mem := rfl
   have returned := return_xor done aligned read
@@ -131,7 +132,7 @@ theorem xor_serial (s : Arm64.State) (entry : XorEntry s) :
   change XorResult s (runDecoded xorExit done)
   rw [returned]
   have storage : (restoreState popped 96#64).mem = done.mem := rfl
-  refine ⟨?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
   · show Crypto.Reference.chacha20Xor _ _ _ _ = .ok (memoryBuffer (restoreState popped 96#64).mem _ _)
     rw [storage]
     exact stream_reference start done report entry.counterBound
@@ -142,6 +143,9 @@ theorem xor_serial (s : Arm64.State) (entry : XorEntry s) :
     rw [poppedFrame, wrapperFrame, BitVec.sub_add_cancel]
   · change done.status = _
     exact report.status.trans entry.stream.block.live
+  · simp (config := {decide := true}) [restoreState, restoreRegs, popped,
+      Arm64.State.readReg64, Arm64.State.writeReg64, Arm64.State.setPC, Arm64.State.advancePC,
+      Arm64.RegFile.read, Arm64.RegFile.write, Arm64.Reg.x0]
   · intro i
     rw [restored_register, poppedMem, poppedFrame]
     exact wrapper_frame_word s done report entry i

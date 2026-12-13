@@ -214,14 +214,14 @@ attribute [local irreducible] execute runCopy runBlock startChunk enterBlock nes
 set_option maxRecDepth 8192 in
 set_option maxHeartbeats 5400000 in
 theorem iteration_data {base : Val} {authority : Authority} (s : Cpu) (entry : IterationEntry s)
-    (pc : s.rip = atByte base (xorOffset + 0x25)) (grants : StreamAuthority base s authority) :
+    (pc : s.rip = atByte base (xorBodyOffset + 0x25)) (grants : StreamAuthority base s authority) :
     permittedData authority (observations (iterationPath s) s) := by
   have args := call_effect s entry.block.live entry.block.target
   have blockPC : (enterBlock s).rip = base := by
     rw [args]
-    change s.rip - 421#64 = base
+    change s.rip - 432#64 = base
     rw [pc]
-    simp [atByte, xorOffset, BitVec.sub_eq_add_neg, BitVec.add_assoc]
+    simp [atByte, xorBodyOffset, xorOffset, BitVec.sub_eq_add_neg, BitVec.add_assoc]
   have callee : BlockAuthority base (enterBlock s) authority := by
     rw [args]
     refine ⟨grants.code, ?_, ?_, ?_, ?_, grants.literal, ?_⟩
@@ -272,7 +272,7 @@ set_option maxRecDepth 8192 in
 set_option maxHeartbeats 5000000 in
 theorem chunks_data {base : Val} {authority : Authority} (n : Nat) (s : Cpu) (entry : StreamEntry s)
     (grants : StreamAuthority base s authority) (count : n = (streamLength s + 63) / 64)
-    (pc : s.rip = atByte base (xorOffset + 0x20)) : permittedData authority (observations (chunksPath n s) s) := by
+    (pc : s.rip = atByte base (xorBodyOffset + 0x20)) : permittedData authority (observations (chunksPath n s) s) := by
   have guard (s : Cpu) (e : StreamEntry s) : permittedData authority (observations inputGuard s) := by
     rw [observations_blank _ _ (by decide +kernel) (live_ms (guard_effect s e.live e.code.exit).2.2.2)]
     exact blank_data _ _ _
@@ -370,8 +370,12 @@ theorem exit_data {authority : Authority} (s : Cpu) (live : s.ms = none) (sp : V
     (stack : RegionGrants authority false (sp - 128#64) 128)
     (link : RegionGrants authority false sp 8) : permittedData authority (observations xorReturn s) := by
   rw [return_events s live]
-  unfold frameReturnEvents
   intro e member
+  rcases List.mem_append.mp member with prelude | member
+  · simp [blankEvents, xorSuccess] at prelude
+    subst e
+    simp
+  unfold frameReturnEvents at member
   rcases List.mem_cons.mp member with rfl | rest
   · simp
   refine restore_data _ _ _ ?_ e rest

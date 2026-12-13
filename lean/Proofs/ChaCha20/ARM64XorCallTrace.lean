@@ -73,12 +73,12 @@ private theorem prepared_addresses (s t : Arm64.State) (a : IterationBlockEntry 
     lr.trans ((congrArg (· + 24#64) same.pc).trans lr'.symm)⟩
 
 private theorem block_position {base : Address} {s : Arm64.State}
-    (entry : IterationBlockEntry s) (pc : s.pc = base + BitVec.ofNat 64 (xorOffset + 0x3c)) : (prepareBlock s).pc = base := by
+    (entry : IterationBlockEntry s) (pc : s.pc = base + BitVec.ofNat 64 (xorBodyOffset + 0x3c)) : (prepareBlock s).pc = base := by
   apply (block_target (runDecoded blockArgs s) ?_).1
   rw [block_args_effect _ entry.aligned entry.counterWrite]
   change s.pc + 20#64 = _
   rw [pc]
-  simp [xorOffset, blockCallSite, BitVec.add_assoc]
+  simp [xorBodyOffset, xorOffset, blockCallSite, BitVec.add_assoc]
 
 private theorem bl_memory (s : Arm64.State) : (execute callBlock s).mem = s.mem := by
   rw [enter_block]
@@ -89,7 +89,7 @@ set_option maxRecDepth 8192 in
 set_option maxHeartbeats 3800000 in
 theorem nested_public_trace {base : Address} {s t : Arm64.State} {obsS obsT : List InstructionObservation}
     (same : SameStreamState s t) (left : IterationBlockEntry s) (right : IterationBlockEntry t)
-    (pc : s.pc = base + BitVec.ofNat 64 (xorOffset + 0x3c))
+    (pc : s.pc = base + BitVec.ofNat 64 (xorBodyOffset + 0x3c))
     (loaded : (program base).CodeLoaded s.mem)
     (one : Replay base s (blockArgs ++ [callBlock] ++ blockPath) obsS (runIterationBlock s))
     (two : Replay base t (blockArgs ++ [callBlock] ++ blockPath) obsT (runIterationBlock t)) :

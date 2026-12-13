@@ -37,7 +37,7 @@ theorem SameXorInputs.setup {s t : Arm64.State} (h : SameXorInputs s t) :
     src.trans (h.source.trans src'.symm), dst.trans (h.target.trans dst'.symm),
     count.trans (h.count.trans count'.symm)⟩
 
-private def frameObservation (i : Arm64.Instr) : Bool :=
+def frameObservation (i : Arm64.Instr) : Bool :=
   (ordinaryObservationForm i && sequentialInstruction i &&
     (accessRegisters i).all (fun r => decide (r = .sp))) ||
   (match i with
@@ -85,7 +85,7 @@ private theorem stack_access_obs {i : Arm64.Instr} {s t : Arm64.State}
 
 set_option maxRecDepth 8192 in
 set_option maxHeartbeats 7500000 in
-private theorem frame_observations {base : Address} {s t u v : Arm64.State}
+theorem frame_observations {base : Address} {s t u v : Arm64.State}
     {path : List Arm64.Instr} {a b : List InstructionObservation}
     (x : Replay base s path a u) (y : Replay base t path b v)
     (safe : path.all frameObservation = true) (pc : s.pc = t.pc) (sp : s.sp = t.sp) :
@@ -118,7 +118,7 @@ private theorem frame_observations {base : Address} {s t u v : Arm64.State}
         (congrArg InstructionObservation.nextPC same) (congrArg InstructionObservation.nextSP same)
       exact ⟨congrArg₂ List.cons same trace, lastPC, lastSP⟩
 
-private def restores := xorExit.take 7
+private def restores := xorExit.take 8
 private def returns := Arm64.Instr.ret .lr
 
 private theorem return_trace {base : Address} {s t a b : Arm64.State} {x y : List InstructionObservation}
@@ -143,39 +143,24 @@ attribute [local irreducible] runDecoded runChunks runXor
 
 set_option maxRecDepth 8192 in
 set_option maxHeartbeats 7600000 in
-theorem xor_public_trace {base : Address} {s t : Arm64.State}
+theorem xor_tail_public_trace {base : Address} {s t : Arm64.State}
     (a : XorEntry s) (b : XorEntry t) (input : SameXorInputs s t)
-    (atEntry : s.pc = base + BitVec.ofNat 64 xorOffset)
-    (imageA : (program base).CodeLoaded s.mem) (imageB : (program base).CodeLoaded t.mem)
+    (bodyPC : (streamSetup s).pc = base + BitVec.ofNat 64 (xorBodyOffset + 0x38))
+    (codeA : (program base).CodeLoaded (streamSetup s).mem)
+    (codeB : (program base).CodeLoaded (streamSetup t).mem)
     {obsA obsB : List InstructionObservation}
-    (actualA : Replay base s (xorPath s) obsA (runXor s))
-    (actualB : Replay base t (xorPath t) obsB (runXor t)) : obsA = obsB := by
+    (actualA : Replay base (streamSetup s) (xorTailPath s) obsA (runXor s))
+    (actualB : Replay base (streamSetup t) (xorTailPath t) obsB (runXor t)) : obsA = obsB := by
   let u := streamSetup s
   let v := streamSetup t
   let n := (remainingBytes u + 63) / 64
-  have setupA : runDecoded xorSetup s = u := xor_setup_effect s a.aligned a.frameAligned a.savesWritable
-  have setupB : runDecoded xorSetup t = v := xor_setup_effect t b.aligned b.frameAligned b.savesWritable
   have shared : SameStreamState u v := input.setup
   have sameFuel : (remainingBytes v + 63) / 64 = n := by rw [← shared.length]
-  have pathA : xorPath s = xorSetup ++ (chunksPath n u ++ xorExit) := by rw [xorPath, List.append_assoc]
-  have pathB : xorPath t = xorSetup ++ (chunksPath n v ++ xorExit) := by
-    change xorSetup ++ chunksPath ((remainingBytes v + 63) / 64) v ++ xorExit = _
-    rw [List.append_assoc, sameFuel]
-  rw [pathA] at actualA
-  rw [pathB] at actualB
-  obtain ⟨_, _, sa, topA, restA⟩ := actualA.split xorSetup
-  obtain ⟨_, _, sb, topB, restB⟩ := actualB.split xorSetup
-  obtain ⟨front, _, _⟩ := frame_observations topA topB (by decide +kernel) input.pc input.stack
-  obtain ⟨_, _, ca, loopA, exitA⟩ := restA.split (chunksPath n u)
-  obtain ⟨_, _, cb, loopB, exitB⟩ := restB.split (chunksPath n v)
-  have codeA := topA.loaded_after (fragment_permitted xor_fragments.1) imageA
-  have codeB := topB.loaded_after (fragment_permitted xor_fragments.1) imageB
-  rw [setupA] at loopA exitA codeA
-  rw [setupB] at loopB exitB codeB
-  have bodyPC : u.pc = base + BitVec.ofNat 64 (xorOffset + 0x38) := by
-    change (streamSetup s).pc = _
-    rw [(setup_values s).1, atEntry]
-    simp [xorOffset, BitVec.add_assoc]
+  change Replay base u (chunksPath n u ++ xorExit) obsA (runXor s) at actualA
+  change Replay base v (chunksPath ((remainingBytes v + 63) / 64) v ++ xorExit) obsB (runXor t) at actualB
+  rw [sameFuel] at actualB
+  obtain ⟨_, _, ca, loopA, exitA⟩ := actualA.split (chunksPath n u)
+  obtain ⟨_, _, cb, loopB, exitB⟩ := actualB.split (chunksPath n v)
   obtain ⟨_, one, two⟩ := chunks_public_replay n u v shared rfl a.stream b.stream bodyPC codeA codeB
   have splitRun {p q : Arm64.State} {code : List Arm64.Instr} {events : List InstructionObservation}
       (trace : Replay base p code events q) : runDecoded code p = q := by
@@ -190,6 +175,6 @@ theorem xor_public_trace {base : Address} {s t : Arm64.State}
     (resultA.pc.trans ((congrArg (· + 120#64) shared.pc).trans resultB.pc.symm))
     (resultA.stack.trans (shared.stack.trans resultB.stack.symm))
     ((xor_serial s a).returns.trans (input.link.trans (xor_serial t b).returns.symm))
-  rw [sa, sb, front, ca, cb, loopA.same_events one, loopB.same_events two, finish]
+  rw [ca, cb, loopA.same_events one, loopB.same_events two, finish]
 
 end Crypto.ChaCha20.ARM64

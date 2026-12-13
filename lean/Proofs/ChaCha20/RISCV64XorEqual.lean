@@ -31,7 +31,7 @@ def xorScope (base : Addr) (s : CPU) : BorrowScope where
 RV64 wrapper. The stack extent includes the nested block's frame. -/
 structure XorInvocation (base : Addr) where
   cpu : CPU
-  pc : cpu.pc = atByte base xorOffset
+  pc : cpu.pc = atByte base xorBodyOffset
   aligned : base.toNat % 2 = 0
   code : loadedLinked base cpu
   blockExec : cpu.mem.canExec base blockSize = true
@@ -81,9 +81,9 @@ private theorem chunks_bound (n : Nat) (s : CPU) : (chunksPath n s).length ≤ 1
 private theorem entry_size (s : CPU) : remainingBytes (streamSetup s) = (s.reg 15#5).toNat := by
   simp (config := { decide := true }) [streamSetup, setup_effect, remainingBytes, Crypto.HMACSHA256.RISCV64.enteredFrame_reg]
 
-theorem xor_path_bound (s : CPU) : (xorPath s).length ≤ 40 + 1901 * (((s.reg 15#5).toNat + 63) / 64) := by
+theorem xor_path_bound (s : CPU) : (xorPath s).length ≤ 41 + 1901 * (((s.reg 15#5).toNat + 63) / 64) := by
   have pre : xorEnter.length = 20 := by decide +kernel
-  have close : xorReturn.length = 15 := by decide +kernel
+  have close : xorReturn.length = 16 := by decide +kernel
   have body := chunks_bound ((remainingBytes (streamSetup s) + 63) / 64) (streamSetup s)
   simp only [xorPath, List.length_append, pre, close, entry_size] at body ⊢
   omega
@@ -205,13 +205,13 @@ def xorSpecification : BorrowedNative where
   environmentAccess := fun env => env.event
   permittedEnvironment := fun env => env.permitted
   result := NativeXorResult
-  stepBound := fun c => 40 + 1901 * (((c.cpu.reg 15#5).toNat + 63) / 64)
+  stepBound := fun c => 41 + 1901 * (((c.cpu.reg 15#5).toNat + 63) / 64)
   scheduled := fun {base} c env events out => ScheduledLinkedExecution base env.schedule 0 c.cpu (xorPath c.cpu) events out
   costed := fun {base} c env _ events out cost =>
     ScheduledLinkedExecution base env.schedule 0 c.cpu (xorPath c.cpu) events out ∧ cost = events.length
   samePublic a b := SameXorInputs a.cpu b.cpu
 
-namespace chacha20_xor
+namespace chacha20_xor_body
 
 def symbolicRequirements : Stateless.Requirements := xorSpecification.requirements
 
@@ -294,5 +294,5 @@ theorem equal : Stateless.Equal requirements :=
 
 #print axioms equal
 
-end chacha20_xor
+end chacha20_xor_body
 end Crypto.ChaCha20.RISCV64

@@ -117,7 +117,7 @@ structure SameStreamState (s t : CPU) : Prop where
 
 private theorem call_values (s : CPU) :
     let out := enterBlock s
-    out.pc = s.pc - 1020#64 ∧ out.reg 1#5 = s.pc + 14#64 ∧ out.reg 2#5 = s.reg 2#5 ∧
+    out.pc = s.pc - 1030#64 ∧ out.reg 1#5 = s.pc + 14#64 ∧ out.reg 2#5 = s.reg 2#5 ∧
       key out = streamKey s ∧ nonce out = streamNonce s ∧ destination out = s.reg 2#5 ∧
       out.reg counterReg = counterAddress s := by
   simp (config := { decide := true }) [call_effect, callArguments, key, nonce, destination, keyReg, nonceReg, counterReg,
@@ -128,7 +128,7 @@ private theorem SameStreamState.call {s t : CPU} (agree : SameStreamState s t) :
     SameBlockAddresses (enterBlock s) (enterBlock t) := by
   obtain ⟨a, link, sp, k, n, out, ctr⟩ := call_values s
   obtain ⟨b, link', sp', k', n', out', ctr'⟩ := call_values t
-  exact ⟨a.trans ((congrArg (· - 1020#64) agree.pc).trans b.symm),
+  exact ⟨a.trans ((congrArg (· - 1030#64) agree.pc).trans b.symm),
     link.trans ((congrArg (· + 14#64) agree.pc).trans link'.symm), sp.trans (agree.stack.trans sp'.symm),
     k.trans (agree.key.trans k'.symm),
     ctr.trans ((congrArg (· + counterSlot) agree.stack).trans ctr'.symm), n.trans (agree.nonce.trans n'.symm), out.trans (agree.stack.trans out'.symm)⟩
@@ -260,7 +260,7 @@ set_option maxHeartbeats 6900000 in
 private theorem chunks_public (n : Nat) (s t : CPU)
     (entryA : StreamEntry s) (entryB : StreamEntry t) (same : SameStreamState s t)
     (count : n = (remainingBytes s + 63) / 64)
-    {base : Addr} (pc : s.pc = atByte base (xorOffset + 0x28)) :
+    {base : Addr} (pc : s.pc = atByte base (xorBodyOffset + 0x28)) :
     observations (chunksPath n s) s = observations (chunksPath n t) t := by
   have head (s t : CPU) (same : s.pc = t.pc) : observations [inputGuard] s = observations [inputGuard] t :=
     linear_observations [inputGuard] s t (by decide +kernel) same rfl
@@ -280,7 +280,7 @@ private theorem chunks_public (n : Nat) (s t : CPU)
     have body := iteration_public atStart bodyS.block bodyT.block
     have a := iteration_effect x bodyS
     have b := iteration_effect y bodyT
-    have ready : x.pc = atByte base (xorOffset + 0x2c) := by
+    have ready : x.pc = atByte base (xorBodyOffset + 0x2c) := by
       have nonempty : 0 < remainingBytes s := by omega
       have nz : s.reg 22#5 ≠ 0 := by
         intro zero
@@ -289,10 +289,10 @@ private theorem chunks_public (n : Nat) (s t : CPU)
       rw [input_guard, if_neg nz]
       change s.pc + 4#64 = _
       rw [pc]
-      simp [atByte, xorOffset, BitVec.add_assoc]
-    have geometry : u.pc = atByte base (xorOffset + 0x28) := by
+      simp [atByte, xorBodyOffset, xorOffset, BitVec.add_assoc]
+    have geometry : u.pc = atByte base (xorBodyOffset + 0x28) := by
       rw [a.pc, ready]
-      simp [atByte, xorOffset, BitVec.sub_eq_add_neg, BitVec.add_assoc]
+      simp [atByte, xorBodyOffset, xorOffset, BitVec.sub_eq_add_neg, BitVec.add_assoc]
     have rest : n = (remainingBytes u + 63) / 64 := by
       have size : remainingBytes x = remainingBytes s := by
         change remainingBytes (execute [inputGuard] s) = _
@@ -344,7 +344,7 @@ private theorem SameXorInputs.setup {s t : CPU} (h : SameXorInputs s t) : SameSt
 set_option maxRecDepth 8192 in
 set_option maxHeartbeats 7400000 in
 theorem xor_public_trace {base : Addr} {s t : CPU} (same : SameXorInputs s t)
-    (a : XorEntry s) (b : XorEntry t) (pc : s.pc = atByte base xorOffset) (aligned : base.toNat % 2 = 0) :
+    (a : XorEntry s) (b : XorEntry t) (pc : s.pc = atByte base xorBodyOffset) (aligned : base.toNat % 2 = 0) :
     observations (xorPath s) s = observations (xorPath t) t := by
   let u := streamSetup s
   let v := streamSetup t
@@ -356,10 +356,10 @@ theorem xor_public_trace {base : Addr} {s t : CPU} (same : SameXorInputs s t)
     simp only [wrapperReserve, same.stack])
   have aux : SameStreamState u v := same.setup
   have fuel : len = (remainingBytes v + 63) / 64 := by rw [← aux.count]
-  have ready : u.pc = atByte base (xorOffset + 0x28) := by
+  have ready : u.pc = atByte base (xorBodyOffset + 0x28) := by
     change (streamSetup s).pc = _
     rw [(setup_addresses s).1, pc]
-    simp [atByte, xorOffset, BitVec.add_assoc]
+    simp [atByte, xorBodyOffset, xorOffset, BitVec.add_assoc]
   have body := chunks_public len u v a.stream b.stream aux rfl ready
   have serialA : StreamResult u x := stream_body len u rfl a.stream
   have serialB : StreamResult v y := stream_body len v fuel b.stream

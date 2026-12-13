@@ -9,7 +9,7 @@ open Crypto.Reference (ChaCha20AeadResult ByteList)
 open Crypto.ChaCha20.ARM64 (execute)
 
 theorem aead_return_checked (mode : AeadMode) :
-    checkStraightLine (routineImage (aeadRoutine mode).bytes) (if mode = .seal then 316 else 344) (callerLeave 160) = true := by
+    checkStraightLine (routineImage (aeadRoutine mode).bytes) (if mode = .seal then 328 else 356) (callerLeave 160) = true := by
   cases mode <;> decide +kernel
 
 structure AeadSerial {base mode} (call : AeadInvocation base mode) (out : Arm64.State) : Prop where
@@ -52,7 +52,7 @@ theorem aead_return {base mode s first} (call : AeadInvocation base mode)
   let out := runDecoded (callerLeave 160) s
   have result : out = restoreState released 96#64 := leave_caller _ _ frameAlign read
   have live : out.status = .Running := by rw [result]; exact ready.live
-  have pc : s.pc = (aeadRoutine mode).address base + BitVec.ofNat 64 (if mode = .seal then 316 else 344) := by
+  have pc : s.pc = (aeadRoutine mode).address base + BitVec.ofNat 64 (if mode = .seal then 328 else 356) := by
     cases mode <;> exact ready.pc
   obtain ⟨events, run, trace⟩ := prior.fragment (r := aeadRoutine mode) (aead_return_checked mode) pc
     (call.code _ (by simp [aeadRoutines])) live

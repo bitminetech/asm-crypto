@@ -35,25 +35,25 @@ def encoding : CallLabel → CallEncoding
   | .macFull => ⟨0x4a, 225#64⟩
   | .macTail => ⟨0xac, 127#64⟩
   | .macEmit => ⟨0xb7, 436#64⟩
-  | .sealKey => ⟨0x5d, 702#64⟩
-  | .sealInit => ⟨0x6b, 1440#64⟩
-  | .sealCipher => ⟨0x8a, 1041#64⟩
-  | .sealAad => ⟨0xbc, 1455#64⟩
-  | .sealData => ⟨0xe2, 1417#64⟩
-  | .sealLengths => ⟨0x120, 1355#64⟩
-  | .sealEmit => ⟨0x132, 1657#64⟩
-  | .openKey => ⟨0x6c, 303#64⟩
-  | .openInit => ⟨0x7a, 1041#64⟩
-  | .openAad => ⟨0xb0, 1083#64⟩
-  | .openData => ⟨0xd6, 1045#64⟩
-  | .openLengths => ⟨0x114, 983#64⟩
-  | .openEmit => ⟨0x126, 1285#64⟩
-  | .openCipher => ⟨0x171, 426#64⟩
+  | .sealKey => ⟨0x5d, 766#64⟩
+  | .sealInit => ⟨0x6b, 1504#64⟩
+  | .sealCipher => ⟨0xa5, 1078#64⟩
+  | .sealAad => ⟨0xd7, 1492#64⟩
+  | .sealData => ⟨0xfd, 1454#64⟩
+  | .sealLengths => ⟨0x13b, 1392#64⟩
+  | .sealEmit => ⟨0x14d, 1694#64⟩
+  | .openKey => ⟨0x6c, 335#64⟩
+  | .openInit => ⟨0x7a, 1073#64⟩
+  | .openAad => ⟨0xb0, 1115#64⟩
+  | .openData => ⟨0xd6, 1077#64⟩
+  | .openLengths => ⟨0x114, 1015#64⟩
+  | .openEmit => ⟨0x126, 1317#64⟩
+  | .openCipher => ⟨0x18c, 431#64⟩
 
 def callInstruction (label : CallLabel) : Instr :=
   ⟨.call (.rel (encoding label).displacement), 5⟩
 
-set_option maxRecDepth 16384 in
+set_option maxRecDepth 32768 in
 set_option maxHeartbeats 18000000 in
 theorem binding (label : CallLabel) :
     (encoding label).offset < 2 ^ 64 ∧

@@ -21,7 +21,7 @@ def xorScope (base : Address) (s : Arm64.State) : BorrowScope where
 
 structure XorInvocation (base : Address) where
   cpu : Arm64.State
-  pc : cpu.pc = atByte base xorOffset
+  pc : cpu.pc = atByte base xorBodyOffset
   code : (program base).CodeLoaded cpu.mem
   running : cpu.status = .Running
   stackAligned : cpu.sp.toNat % 16 = 0

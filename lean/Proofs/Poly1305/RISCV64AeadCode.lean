@@ -15,16 +15,19 @@ def aeadBlockArgs : List Op :=
 def aeadInitArgs : List Op := [scalar (.addi 11#5 2#5 64#64) 2, moveReg 10#5 2#5]
 
 def sealCipherArgs : List Op :=
-  [scalar (.addi 23#5 21#5 24#64) 4, moveReg 10#5 9#5, moveReg 11#5 18#5, loadImmediate 12#5 1#64,
+  [scalar (.addi 23#5 21#5 24#64) 4, moveReg 10#5 9#5, moveReg 11#5 18#5, loadImmediate 5#5 1#64,
+   scalar (.store .word 5#5 2#5 128#64) 2, scalar (.addi 12#5 2#5 128#64) 2,
    scalar (.load .double 13#5 19#5 8#64) 4, scalar (.add 13#5 13#5 19#5) 2,
-   moveReg 14#5 23#5, moveReg 15#5 22#5]
+   scalar (.store .double 22#5 2#5 136#64) 2, scalar (.addi 14#5 2#5 136#64) 2, moveReg 15#5 23#5]
 
 def openCipherRecord : List Op :=
   [scalar (.load .double 23#5 19#5 8#64) 4, scalar (.add 23#5 23#5 19#5) 2]
 
 def openCipherArgs : List Op :=
-  [moveReg 10#5 9#5, moveReg 11#5 18#5, loadImmediate 12#5 1#64,
-   moveReg 13#5 23#5, scalar (.addi 14#5 21#5 24#64) 4, moveReg 15#5 22#5]
+  [moveReg 10#5 9#5, moveReg 11#5 18#5, loadImmediate 5#5 1#64,
+   scalar (.store .word 5#5 2#5 128#64) 2, scalar (.addi 12#5 2#5 128#64) 2,
+   moveReg 13#5 23#5, scalar (.store .double 22#5 2#5 136#64) 2,
+   scalar (.addi 14#5 2#5 136#64) 2, scalar (.addi 15#5 21#5 24#64) 4]
 
 def aeadControlArgs : List Op :=
   [scalar (.store .double 12#5 2#5 0#64) 2, scalar (.store .double 13#5 2#5 8#64) 2, moveReg 12#5 2#5]
@@ -61,7 +64,7 @@ def openTagByte : List Op :=
    scalar (.branch .ltu 7#5 28#5 (-28#64)) 4]
 
 def openTagBranch : List Op :=
-  [loadImmediate 10#5 6#64, scalar (.branch .ne 30#5 0#5 34#64) 4]
+  [loadImmediate 10#5 6#64, scalar (.branch .ne 30#5 0#5 40#64) 4]
 
 def sealHeader : List Op :=
   [loadImmediate 5#5 24#64, scalar (.store .double 5#5 21#5 8#64) 4,
@@ -82,21 +85,21 @@ theorem fragments_checked :
     checkFragment encryptInstructions 0x56 sealCipherArgs = true ∧
     checkFragment decryptInstructions 0x60 openCipherRecord = true ∧
     checkFragment decryptInstructions 0xe0 openCipherArgs = true ∧
-    checkFragment encryptInstructions 0x6e aeadAadArgs = true ∧
+    checkFragment encryptInstructions 0x74 aeadAadArgs = true ∧
     checkFragment decryptInstructions 0x66 aeadAadArgs = true ∧
-    checkFragment encryptInstructions 0x86 aeadDataArgs = true ∧
+    checkFragment encryptInstructions 0x8c aeadDataArgs = true ∧
     checkFragment decryptInstructions 0x7e aeadDataArgs = true ∧
-    checkFragment encryptInstructions 0x98 aeadLengthsArgs = true ∧
+    checkFragment encryptInstructions 0x9e aeadLengthsArgs = true ∧
     checkFragment decryptInstructions 0x90 aeadLengthsArgs = true ∧
-    checkFragment encryptInstructions 0xb2 aeadEmitArgs = true ∧
+    checkFragment encryptInstructions 0xb8 aeadEmitArgs = true ∧
     checkFragment decryptInstructions 0xaa aeadEmitArgs = true ∧
-    checkFragment encryptInstructions 0xba sealTagStart = true ∧
+    checkFragment encryptInstructions 0xc0 sealTagStart = true ∧
     checkFragment decryptInstructions 0xb2 openTagStart = true ∧
-    checkFragment encryptInstructions 0xc0 sealTagByte = true ∧
+    checkFragment encryptInstructions 0xc6 sealTagByte = true ∧
     checkFragment decryptInstructions 0xba openTagByte = true ∧
     checkFragment decryptInstructions 0xda openTagBranch = true ∧
-    checkFragment encryptInstructions 0xd8 sealHeader = true ∧
-    checkFragment decryptInstructions 0xf2 openHeader = true := by decide +kernel
+    checkFragment encryptInstructions 0xde sealHeader = true ∧
+    checkFragment decryptInstructions 0xf8 openHeader = true := by decide +kernel
 
 theorem aead_block_args_effect (s : CPU) :
     let out := execute aeadBlockArgs s

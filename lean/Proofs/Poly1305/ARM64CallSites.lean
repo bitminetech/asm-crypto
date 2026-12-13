@@ -21,26 +21,27 @@ def CallId.site : CallId → CallSite
   | .macFull => ⟨.authenticate, 0x5c, .absorb, 228#64⟩
   | .macTail => ⟨.authenticate, 0xb0, .absorb, 144#64⟩
   | .macEmit => ⟨.authenticate, 0xbc, .emit, 356#64⟩
-  | .sealKey => ⟨.seal, 0x64, .chaCha20, 636#64⟩
-  | .sealInit => ⟨.seal, 0x70, .initialize, 1760#64⟩
-  | .sealCipher => ⟨.seal, 0x94, .chaCha20Xor, 1276#64⟩
-  | .sealAad => ⟨.seal, 0xb8, .absorb, 1768#64⟩
-  | .sealData => ⟨.seal, 0xd8, .absorb, 1736#64⟩
-  | .sealLengths => ⟨.seal, 0x104, .absorb, 1692#64⟩
-  | .sealEmit => ⟨.seal, 0x110, .emit, 1904#64⟩
-  | .openKey => ⟨.openPacket, 0x70, .chaCha20, 272#64⟩
-  | .openInit => ⟨.openPacket, 0x7c, .initialize, 1396#64⟩
-  | .openAad => ⟨.openPacket, 0xa8, .absorb, 1432#64⟩
-  | .openData => ⟨.openPacket, 0xc8, .absorb, 1400#64⟩
-  | .openLengths => ⟨.openPacket, 0xf4, .absorb, 1356#64⟩
-  | .openEmit => ⟨.openPacket, 0x100, .emit, 1568#64⟩
-  | .openCipher => ⟨.openPacket, 0x144, .chaCha20Xor, 748#64⟩
+  | .sealKey => ⟨.seal, 0x64, .chaCha20, 668#64⟩
+  | .sealInit => ⟨.seal, 0x70, .initialize, 1824#64⟩
+  | .sealCipher => ⟨.seal, 0xa0, .chaCha20Xor, 1296#64⟩
+  | .sealAad => ⟨.seal, 0xc4, .absorb, 1820#64⟩
+  | .sealData => ⟨.seal, 0xe4, .absorb, 1788#64⟩
+  | .sealLengths => ⟨.seal, 0x110, .absorb, 1744#64⟩
+  | .sealEmit => ⟨.seal, 0x11c, .emit, 1956#64⟩
+  | .openKey => ⟨.openPacket, 0x70, .chaCha20, 288#64⟩
+  | .openInit => ⟨.openPacket, 0x7c, .initialize, 1444#64⟩
+  | .openAad => ⟨.openPacket, 0xa8, .absorb, 1480#64⟩
+  | .openData => ⟨.openPacket, 0xc8, .absorb, 1448#64⟩
+  | .openLengths => ⟨.openPacket, 0xf4, .absorb, 1404#64⟩
+  | .openEmit => ⟨.openPacket, 0x100, .emit, 1616#64⟩
+  | .openCipher => ⟨.openPacket, 0x150, .chaCha20Xor, 752#64⟩
 
 def CallSite.Valid (p : CallSite) : Prop :=
   p.offset < 2 ^ 64 ∧ p.caller.decode p.offset = some (.bl p.displacement) ∧
     BitVec.ofNat 64 p.caller.offset + (BitVec.ofNat 64 p.offset + p.displacement) = BitVec.ofNat 64 p.callee.offset
 
-set_option maxHeartbeats 12000000 in
+set_option maxRecDepth 32768 in
+set_option maxHeartbeats 24000000 in
 theorem CallId.valid (id : CallId) : id.site.Valid := by
   cases id <;> unfold CallSite.Valid <;> decide +kernel
 

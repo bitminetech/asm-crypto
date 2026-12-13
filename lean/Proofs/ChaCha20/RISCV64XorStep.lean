@@ -16,11 +16,13 @@ def inputSetup : List Op :=
 
 def xorEnter : List Op := (Crypto.HMACSHA256.RISCV64.enterCode .entry).map .core ++ inputSetup
 
-def xorReturn : List Op := (Crypto.HMACSHA256.RISCV64.returnCode .entry).map .core
+def xorSuccess : Op := xorScalar (.addi 10#5 0#5 0#64) 2
+
+def xorReturn : List Op := xorSuccess :: (Crypto.HMACSHA256.RISCV64.returnCode .entry).map .core
 
 def inputGuard : Op := xorScalar (.branch .eq 22#5 0#5 100#64)
 
-def localBlockCall : Op := .core (.jal 1#5 (-1030#64))
+def localBlockCall : Op := .core (.jal 1#5 (-1040#64))
 
 def counterSlot : Addr := 168#64
 
@@ -59,7 +61,7 @@ def CopyWidth.copy (w : CopyWidth) : List Op :=
    xorScalar (.jump (if w = .word then -30#64 else -28#64)) 2]
 
 private def bytesAt (start stop : Nat) (code : List Op) : Prop :=
-  (xorCode.map fun sites => (sites.filter fun (off, _) => start ≤ off && off < stop).map Prod.snd) = some code
+  (xorCode.map fun sites => (sites.filter fun (off, _) => start + 10 ≤ off && off < stop + 10).map Prod.snd) = some code
 
 set_option maxRecDepth 16384 in
 set_option maxHeartbeats 18000000 in
@@ -68,7 +70,7 @@ theorem xor_fragments :
     bytesAt 0x2c 0x3a (blockArguments ++ [localBlockCall]) ∧
     bytesAt 0x3a 0x4e chooseChunk ∧ bytesAt 0x4e 0x54 guardCopyWord ∧
     bytesAt 0x54 0x6e (CopyWidth.word.copy) ∧ bytesAt 0x6e 0x72 [guardCopyByte] ∧
-    bytesAt 0x72 0x8c (CopyWidth.byte.copy) ∧ bytesAt 0x8c 0xaa xorReturn := by
+    bytesAt 0x72 0x8c (CopyWidth.byte.copy) ∧ bytesAt 0x8c 0xac xorReturn := by
   unfold bytesAt
   decide +kernel
 

@@ -112,7 +112,7 @@ theorem aead_cipher_output_distance {base mode} (call : AeadInvocation base mode
   exact away ((address_reconstruct (targetAddr call) p) ▸ call.target_contains capacity _ index)
 
 def cipherRecordOffset : AeadMode → Nat
-  | .seal => 0x8f
+  | .seal => 0xaa
   | .openPacket => 0x7f
 
 set_option maxRecDepth 8192 in
@@ -249,7 +249,7 @@ theorem aead_start_mac {base mode} (call : AeadInvocation base mode)
       (mode = .seal → chacha20Xor call.key 1 call.nonce call.text.bytes = .ok ciphertext) ∧
       (mode = .openPacket → ciphertext = sealedCiphertext call.text.bytes) ∧
       AeadPolyState (byteView t.mem) (aeadStatePtr call.cpu) (aeadKeyWords call.cpu block) 0 ∧
-      (∀ p, 268 ≤ (p - (aeadStack call.cpu).base).toNat →
+      (∀ p, 280 ≤ (p - (aeadStack call.cpu).base).toNat →
         (mode = .seal → cipherCount call ≤ (p - targetAddr call).toNat) →
         t.mem.read p = (pushedMemory call.cpu 6).read p) ∧
       ∃ middle, events = first ++ middle ∧ CiphertextSetupTrace call middle := by
@@ -260,7 +260,7 @@ theorem aead_start_mac {base mode} (call : AeadInvocation base mode)
       obtain ⟨t, args, body, ran, _, _, _, returned, running, stack, saved, encrypted, exterior, cipherArgsTrace, cipherTrace⟩ :=
         aead_run_cipher call prior atCipher init.initialization.live init.initialization.stack
           init.registers (by intro h; contradiction) capacity
-      have atRecord : t.rip = routineAddress base .seal + 0x8f#64 := by
+      have atRecord : t.rip = routineAddress base .seal + 0xaa#64 := by
         rw [returned, resume, callPC, BitVec.add_assoc]
         rfl
       let ciphertext := buffer (byteView t.mem) (targetAddr call) (cipherCount call)
@@ -276,9 +276,9 @@ theorem aead_start_mac {base mode} (call : AeadInvocation base mode)
           rw [show p = aeadStatePtr call.cpu + BitVec.ofNat 64 i from rfl, aead_state_address, BitVec.add_assoc, ← BitVec.ofNat_add]
           exact caller_region_contains_offset _ call.stackExtent (200 + i) (by change 200 + i < 352; omega)
         exact congrArg (fun b => some (none, b))
-          (exterior p off (aead_cipher_output_distance call capacity p (fun h => call.stackOutput _ ⟨owns, h⟩)))
+          (exterior p off (.inl (by rw [show p = aeadStatePtr call.cpu + BitVec.ofNat 64 i from rfl, aead_state_address, BitVec.add_assoc, address_delta, ← BitVec.ofNat_add, BitVec.toNat_ofNat]; omega)) (aead_cipher_output_distance call capacity p (fun h => call.stackOutput _ ⟨owns, h⟩)))
       · intro p off away
-        exact (exterior p (by omega) (away rfl)).trans (init.frame p off)
+        exact (exterior p (by omega) (.inr off) (away rfl)).trans (init.frame p (by omega))
     · have atRecord : s.rip = routineAddress base .openPacket + 0x7f#64 := by
         rw [init.initialization.pc, resume, callPC, BitVec.add_assoc]
         rfl
@@ -287,7 +287,7 @@ theorem aead_start_mac {base mode} (call : AeadInvocation base mode)
         rfl
       exact ⟨s, first, sealedCiphertext call.text.bytes, prior, atRecord, init.initialization.live, init.initialization.stack,
         init.registers, length, prior.cipher_bytes call, fun h => by contradiction, fun _ => rfl, initial,
-        fun p off _ => init.frame p off, ⟨[], by simp, rfl⟩⟩
+        fun p off _ => init.frame p (by omega), ⟨[], by simp, rfl⟩⟩
   obtain ⟨t, events, ciphertext, path, pc, live, stack, regs, size, bytes, encrypted, opening, poly, exterior, middle, midEq, mid⟩ := midpoint
   obtain ⟨out, sequence, run, ready, held, pointer, kept, ptr, eq, recTrace⟩ := aead_record_cipher call path pc live stack regs
   refine ⟨out, sequence, block, ciphertext, run, ⟨ready, ⟨held, ready.stack, ready.live, pointer, size, ?_⟩,

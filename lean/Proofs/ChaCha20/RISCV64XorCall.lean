@@ -16,7 +16,7 @@ def counterMemory (s : CPU) : Arm64.Memory := s.mem.write32 (counterAddress s) (
 def callArguments (s : CPU) : CPU :=
   let a := (s.put 10#5 (streamKey s)).put 11#5 (counterAddress s)
   let b := (a.put 12#5 (streamNonce s)).put 13#5 (s.reg 2#5)
-  setPC ({ b with mem := counterMemory s }.put 1#5 (s.pc + 14#64)) (s.pc - 1020#64)
+  setPC ({ b with mem := counterMemory s }.put 1#5 (s.pc + 14#64)) (s.pc - 1030#64)
 
 def enterBlock (s : CPU) : CPU := execute (blockArguments ++ [localBlockCall]) s
 

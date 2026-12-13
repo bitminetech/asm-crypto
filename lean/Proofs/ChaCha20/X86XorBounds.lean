@@ -40,9 +40,9 @@ private theorem chunks_path_length (n : Nat) (s : Cpu) :
       omega
 
 theorem xor_path_bound (s : Cpu) :
-    (xorPath s).length ≤ 23 + (blockPath.length + 399) * ((streamLength (streamSetup s) + 63) / 64) := by
+    (xorPath s).length ≤ 24 + (blockPath.length + 399) * ((streamLength (streamSetup s) + 63) / 64) := by
   have first : xorEnter.length = 13 := rfl
-  have last : xorReturn.length = 8 := rfl
+  have last : xorReturn.length = 9 := rfl
   unfold xorPath
   simp only [first, last, List.length_append]
   have body := chunks_path_length ((streamLength (streamSetup s) + 63) / 64) (streamSetup s)

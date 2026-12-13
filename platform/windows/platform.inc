@@ -33,6 +33,10 @@
 .macro UNWIND_POP reg
 .endm
 
+.macro UNWIND_NOP
+    .seh_nop
+.endm
+
 .macro UNWIND_END_PROLOGUE
     .seh_endprologue
 .endm

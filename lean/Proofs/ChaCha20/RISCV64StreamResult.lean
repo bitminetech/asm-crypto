@@ -34,6 +34,7 @@ structure XorResult (s out : CPU) : Prop where
   returns : out.pc = s.reg 1#5
   stack : out.reg 2#5 = s.reg 2#5
   saved : ∀ i : Fin 13, out.reg (frameSlot i.val).register = s.reg (frameSlot i.val).register
+  status : out.reg 10#5 = 0#64
   exterior : ∀ p, 272 ≤ (p - (s.reg 2#5 - 272#64)).toNat →
     (s.reg 15#5).toNat ≤ (p - s.reg 14#5).toNat → out.mem.cells p = s.mem.cells p
 
@@ -104,12 +105,13 @@ theorem xor_serial (s : CPU) (entry : XorEntry s) : XorResult s (runXor s) := by
     have dist := saved_distances s i.val i.isLt
     exact work.exterior _ dist.1 dist.2.1 dist.2.2 (entry.savedOutside _ i.isLt)
   have ⟨stack, returns, keeps⟩ :=
-    Crypto.HMACSHA256.RISCV64.epilogue_restores .entry s body (work.stack.trans sp) entry.link saved
+    Crypto.HMACSHA256.RISCV64.epilogue_restores .entry s (successState body) (by rw [success_sp]; exact work.stack.trans sp) entry.link
+      (by intro i; simpa only [success_sp, success_memory] using saved i)
   rw [runXor, initial]
   change XorResult s (execute xorReturn body)
   rw [return_effect]
-  refine ⟨?_, returns, stack, keeps, ?_⟩
-  · rw [Crypto.HMACSHA256.RISCV64.restoredFrame_memory]
+  refine ⟨?_, returns, stack, keeps, ?_, ?_⟩
+  · rw [Crypto.HMACSHA256.RISCV64.restoredFrame_memory, success_memory]
     have reference := buffer_reference start.mem body.mem (streamKey start) (streamNonce start)
       (RISCV64.source start) (RISCV64.target start) (streamCounter start) (remainingBytes start)
       entry.counterBound work.bytes
@@ -118,6 +120,9 @@ theorem xor_serial (s : CPU) (entry : XorEntry s) : XorResult s (runXor s) := by
     have original : readBytes start.mem (s.reg 13#5) (s.reg 15#5).toNat =
         readBytes s.mem (s.reg 13#5) (s.reg 15#5).toNat := prologue_input _ _ _ entry.stacksSource
     simpa only [buffer, original] using reference
+  · simp (config := {decide := true}) [restoredFrame, Crypto.HMACSHA256.RISCV64.readyReturn,
+      Crypto.HMACSHA256.RISCV64.reloadSlot, Crypto.HMACSHA256.RISCV64.frameSlots, successState,
+      CPU.reg, CPU.put, Crypto.RISCV64.CPU.advance, Crypto.HMACSHA256.RISCV64.setPC, Vector.getElem_set]
   · intro p frame output
     let low := s.reg 2#5 - 272#64
     change 272 ≤ (p - low).toNat at frame
@@ -139,7 +144,7 @@ theorem xor_serial (s : CPU) (entry : XorEntry s) : XorResult s (runXor s) := by
       rw [copy_offset_distance p low 264 (by omega)]
       omega
     have result := work.exterior p far outside counter (by rwa [target, count])
-    rw [Crypto.HMACSHA256.RISCV64.restoredFrame_memory, result, memory]
+    rw [Crypto.HMACSHA256.RISCV64.restoredFrame_memory, success_memory, result, memory]
     apply Crypto.HMACSHA256.RISCV64.enteredFrame_outside
     change 104 ≤ (p - savedBase s).toNat
     rw [slots, copy_offset_distance p low 160 (by exact Nat.le_trans (by decide) frame)]

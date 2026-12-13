@@ -7,8 +7,9 @@ open Crypto.ARM64.Imported Crypto.Baseline
 open Crypto.HMACSHA256 (copy_offset_distance regionSlice regionSlice_valid regionSlice_inside regionSlice_subset disjoint_subsets EncodedByteList)
 open Crypto.HMACSHA256.ARM64 (read64_eq_of_cells)
 open Crypto.ChaCha20 (readBytes)
-open Crypto.ChaCha20.ARM64 (XorResources XorResult memoryBuffer xorKeyRegion xorNonceRegion xorFrameRegion
-  xorInputRegion xorOutputRegion xorPath runXor)
+open Crypto.ChaCha20.ARM64 (XorResources XorResult inputDisjoint memoryBuffer xorKeyRegion xorNonceRegion xorFrameRegion
+  xorInputRegion xorOutputRegion xorPath runXor xorBufferState xorWholePath xorCounterAddress xorCountAddress
+  xor_buffer_registers xor_buffer_input_abi xorOffset xorBodyOffset XorLinkedEntry xor_whole_bound wrapperFrame)
 
 def aeadInputPayload (s : Arm64.State) (text : Crypto.Reference.ByteList) (n : Nat) : Region :=
   regionSlice (aeadTextRegion s text) text.offset n
@@ -55,20 +56,57 @@ theorem AeadCipherArgs.enter {origin text n s} (args : AeadCipherArgs origin tex
   · rw [CallId.enter, call_state]
     exact args.live
 
+structure AeadBufferArgs (origin : Arm64.State) (text : Crypto.Reference.ByteList) (n : Nat)
+    (s : Arm64.State) : Prop where
+  sp : s.sp = aeadWorkspace origin
+  key : s.readReg64 .x0 = (aeadKey origin).base
+  nonce : s.readReg64 .x1 = (aeadNonce origin).base
+  counter : xorCounterAddress s = s.sp + 128#64
+  input : s.readReg64 .x3 = (aeadInputPayload origin text n).base
+  count : xorCountAddress s = s.sp + 136#64
+  output : s.readReg64 .x5 = (aeadOutputPayload origin 0 n).base
+  counterWord : s.mem.read32 (xorCounterAddress s) = 1#32
+  countWord : (s.mem.read64 (xorCountAddress s)).toNat = n
+  live : s.status = .Running
+
+theorem AeadBufferArgs.enter {origin text n s} (args : AeadBufferArgs origin text n s) (id : CallId) :
+    AeadBufferArgs origin text n (id.enter s) := by
+  have c : xorCounterAddress (id.enter s) = xorCounterAddress s := id.gpr s 2#5 (by decide)
+  have n : xorCountAddress (id.enter s) = xorCountAddress s := id.gpr s 4#5 (by decide)
+  refine ⟨(id.stack s).trans args.sp, (id.statePointer s).trans args.key, (id.secondArgument s).trans args.nonce,
+    c.trans (args.counter.trans (congrArg (· + 128#64) (id.stack s).symm)),
+    (id.gpr s 3#5 (by decide)).trans args.input,
+    n.trans (args.count.trans (congrArg (· + 136#64) (id.stack s).symm)),
+    (id.gpr s 5#5 (by decide)).trans args.output, ?_, ?_, ?_⟩
+  · rw [c, id.memory]; exact args.counterWord
+  · rw [n, id.memory]; exact args.countWord
+  · rw [CallId.enter, call_state]; exact args.live
+
+theorem AeadBufferArgs.normalized {origin text n s} (args : AeadBufferArgs origin text n s) :
+    AeadCipherArgs origin text n (xorBufferState s) := by
+  obtain ⟨key, nonce, ctr, src, out, count, _⟩ := xor_buffer_registers s
+  have counter : (xorBufferState s).readReg64 .x2 = 1#64 := by
+    have h := ctr.trans args.counterWord
+    change (s.mem.read32 (xorCounterAddress s)).setWidth 64 = _
+    rw [args.counterWord]
+    rfl
+  exact ⟨args.sp, key.trans args.key, nonce.trans args.nonce, counter, src.trans args.input, out.trans args.output,
+    (congrArg BitVec.toNat count).trans args.countWord, args.live⟩
+
 set_option maxRecDepth 8192 in
 set_option maxHeartbeats 5500000 in
 theorem aead_cipher_resources {base mode s events} (call : AeadInvocation base mode)
     (prior : AeadReplay base call.cpu events s) (id : CallId)
     (accepted : gatesRead mode call.text.bytes.size call.capacity = none)
-    (args : AeadCipherArgs call.cpu call.text (mode.ciphertextSize call.text.bytes) s) :
-    XorResources (id.enter s) := by
+    (args : AeadBufferArgs call.cpu call.text (mode.ciphertextSize call.text.bytes) s) :
+    XorResources (xorBufferState (id.enter s)) := by
   let n := mode.ciphertextSize call.text.bytes
-  let called := id.enter s
+  let called := xorBufferState (id.enter s)
   let source := aeadInputPayload call.cpu call.text n
   let target := aeadOutputPayload call.cpu call.capacity n
   let frame := regionSlice (aeadStack call.cpu) 0 208
   let payload := aeadBytesRegion (call.cpu.readReg64 .x2) call.text
-  have prepared := args.enter id
+  have prepared := (args.enter id).normalized
   have memory : called.mem = s.mem := id.memory s
   have key : xorKeyRegion called = aeadKey call.cpu := by unfold xorKeyRegion; rw [prepared.key]; rfl
   have nonce : xorNonceRegion called = aeadNonce call.cpu := by unfold xorNonceRegion; rw [prepared.nonce]; rfl
@@ -224,10 +262,11 @@ structure AeadXorTrace {base mode} (call : AeadInvocation base mode) (id : CallI
     events = callEvent base id (aeadWorkspace call.cpu) :: events.tail ∧
     entered.pc = start + BitVec.ofNat 64 Crypto.ChaCha20.ARM64.xorOffset ∧
     entered.readReg64 .lr = id.resume base ∧
-    AeadCipherArgs call.cpu call.text (mode.ciphertextSize call.text.bytes) entered ∧
-    Crypto.ChaCha20.ARM64.XorEntry entered ∧
+    AeadBufferArgs call.cpu call.text (mode.ciphertextSize call.text.bytes) entered ∧
+    XorLinkedEntry entered ∧
     (Crypto.ChaCha20.ARM64.program start).CodeLoaded entered.mem ∧
-    Crypto.ChaCha20.ARM64.Replay start entered (xorPath entered) events.tail (runXor entered)
+    Crypto.ChaCha20.ARM64.Replay start entered (xorWholePath entered) events.tail
+      (runXor (xorBufferState entered))
 
 set_option maxRecDepth 8192 in
 set_option maxHeartbeats 7800000 in
@@ -235,19 +274,45 @@ theorem aead_xor {base mode s first} (call : AeadInvocation base mode)
     (prior : AeadReplay base call.cpu first s) (id : CallId) (site : CallReady base id s)
     (kind : id.site.callee = .chaCha20Xor)
     (accepted : gatesRead mode call.text.bytes.size call.capacity = none)
-    (args : AeadCipherArgs call.cpu call.text (mode.ciphertextSize call.text.bytes) s)
+    (args : AeadBufferArgs call.cpu call.text (mode.ciphertextSize call.text.bytes) s)
     (frame : ∀ p, 464 ≤ (p - (aeadStack call.cpu).base).toNat → s.mem.cells p = call.cpu.mem.cells p) :
     ∃ out events, AeadReplay base call.cpu (first ++ events) out ∧ out.pc = id.resume base ∧
       AeadCipherResult call.cpu mode call.text.bytes call.key call.nonce s out ∧
-      events.length ≤ 24 + 1515 * ((mode.ciphertextSize call.text.bytes + 63) / 64) ∧
+      events.length ≤ 29 + 1515 * ((mode.ciphertextSize call.text.bytes + 63) / 64) ∧
       AeadXorTrace call id events := by
-  let entered := id.enter s
-  have expanded := args.enter id
+  let called := id.enter s
+  let entered := xorBufferState called
+  have raw := args.enter id
+  have expanded := raw.normalized
   have resources := aead_cipher_resources call prior id accepted args
   obtain ⟨keyAway, nonceAway, sourceAway⟩ := resources.inputs_away
   have image := prior.keeps_code _ (call.code .chaCha20 (by simp [aeadRoutines]))
+  have counterGrant : called.mem.canRead (xorCounterAddress called) 4 = true := by
+    rw [raw.counter, raw.sp, id.memory, aead_workspace, BitVec.add_assoc]
+    exact prior.keeps_read _ _ (call.stack_canRead 336 4 (by decide))
+  have countGrant : called.mem.canRead (xorCountAddress called) 8 = true := by
+    rw [raw.count, raw.sp, id.memory, aead_workspace, BitVec.add_assoc]
+    exact prior.keeps_read _ _ (call.stack_canRead 344 8 (by decide))
+  have distance (off j : Word) : called.sp + off + j - (called.sp - 96#64) = (off + 96#64) + j := by
+    rw [BitVec.sub_eq_add_neg called.sp, ← BitVec.sub_sub, BitVec.add_assoc, BitVec.add_comm called.sp,
+      BitVec.add_sub_cancel, BitVec.sub_neg, BitVec.add_assoc, BitVec.add_comm j, ← BitVec.add_assoc]
+  have counterAway : inputDisjoint called (xorCounterAddress called) 4 := by
+    intro j hj
+    unfold Crypto.ChaCha20.atByte
+    rw [raw.counter, wrapperFrame, distance]
+    change 96 ≤ (BitVec.ofNat 64 224 + BitVec.ofNat 64 j).toNat
+    rw [← BitVec.ofNat_add, BitVec.toNat_ofNat]
+    omega
+  have countAway : inputDisjoint called (xorCountAddress called) 8 := by
+    intro j hj
+    unfold Crypto.ChaCha20.atByte
+    rw [raw.count, wrapperFrame, distance]
+    change 96 ≤ (BitVec.ofNat 64 232 + BitVec.ofNat 64 j).toNat
+    rw [← BitVec.ofNat_add, BitVec.toNat_ofNat]
+    omega
+  let entry : XorLinkedEntry called := ⟨resources.entry, counterGrant, countGrant, counterAway, countAway⟩
   obtain ⟨events, replay, work, result, facts, returned, sp, observed⟩ :=
-    cipher_call id s site kind image resources.entry keyAway nonceAway sourceAway
+    cipher_call id s site kind image entry keyAway nonceAway sourceAway
   have mem : entered.mem = s.mem := id.memory s
   have cipher := result.reference
   change Crypto.Reference.chacha20Xor _ _ _ _ = _ at cipher
@@ -281,20 +346,26 @@ theorem aead_xor {base mode s first} (call : AeadInvocation base mode)
       split
       · exact id.gpr s 29#5 (by decide)
       · rename_i neZero
-        exact id.gpr s _ (z neZero)
-  · have bound := work.event_count.trans_le (Crypto.ChaCha20.ARM64.xor_path_bound entered)
+        let index : Fin 31 := ⟨17 + i.val, by have := i.isLt; omega⟩
+        have lo : 18 ≤ index.val := by dsimp [index]; omega
+        exact ((xor_buffer_input_abi called).x18_to_x30 index lo).trans (id.gpr s _ (z neZero))
+  · have bound := work.event_count.trans_le (xor_whole_bound called)
     have size := congrArg BitVec.toNat (Crypto.ChaCha20.ARM64.setup_values entered).2.2.2.2.2.2
     change Crypto.ChaCha20.ARM64.remainingBytes (Crypto.ChaCha20.ARM64.streamSetup entered) = _ at size
     rw [size, expanded.count] at bound
-    cases events <;> simp only [List.tail_nil, List.tail_cons, List.length_nil, List.length_cons] at bound ⊢ <;> omega
+    have total : events.length = 1 + events.tail.length := by
+      conv_lhs => rw [observed]
+      simp [Nat.add_comm]
+    rw [total]
+    omega
 
   · have fetched := id.fetched s site.pc site.source site.live
-    have start : entered.pc = LinkedRoutine.chaCha20.address base + BitVec.ofNat 64 Crypto.ChaCha20.ARM64.xorOffset := by
+    have start : called.pc = LinkedRoutine.chaCha20.address base + BitVec.ofNat 64 Crypto.ChaCha20.ARM64.xorOffset := by
       calc
-        entered.pc = id.site.callee.address base := fetched.2.1
+        called.pc = id.site.callee.address base := fetched.2.1
         _ = LinkedRoutine.chaCha20Xor.address base := congrArg (fun r : LinkedRoutine => r.address base) kind
         _ = _ := xor_address base
-    exact ⟨entered, by conv_lhs => rw [observed, args.sp], start, fetched.2.2.1, expanded,
-      resources.entry, by rw [mem]; exact image, work⟩
+    exact ⟨called, by conv_lhs => rw [observed, args.sp], start, fetched.2.2.1, raw,
+      entry, by rw [id.memory]; exact image, work⟩
 
 end Crypto.Poly1305.ARM64

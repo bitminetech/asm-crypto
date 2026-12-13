@@ -58,7 +58,7 @@ theorem payload_beyond_tag (p : Word) (n i : Nat) (fits : 40 + n < 2 ^ 64) (insi
 
 structure SealOutputTrace {base} (call : AeadInvocation base .seal) (events : List InstructionObservation) : Prop where
   trace : ∃ s,
-    events = Crypto.HMACSHA256.ARM64.decodedEvents sealOutput s ∧ s.pc = LinkedRoutine.seal.address base + 0x114#64 ∧
+    events = Crypto.HMACSHA256.ARM64.decodedEvents sealOutput s ∧ s.pc = LinkedRoutine.seal.address base + 0x120#64 ∧
     s.sp = aeadWorkspace call.cpu ∧ s.readReg64 .x23 = call.cpu.readReg64 .x4 ∧
     sealTagTarget s = call.cpu.readReg64 .x4 + 24#64 + BitVec.ofNat 64 call.text.bytes.size ∧
     s.mem.canRead (s.sp + 144#64) 8 = true ∧ s.mem.canRead (s.sp + 152#64) 8 = true ∧
@@ -192,7 +192,7 @@ theorem aead_finish_seal {base block ciphertext s first} (call : AeadInvocation 
     rw [actual, header_frame, pre a h]
     rw [copy_offset_distance _ _ 8 (by omega)]
     omega
-  have returned : out.pc = LinkedRoutine.seal.address base + 316#64 := by
+  have returned : out.pc = LinkedRoutine.seal.address base + 328#64 := by
     rw [next, ready.pc, BitVec.add_assoc]
     rfl
   refine ⟨out, events, replay, body.event_count, ⟨returned, sp.trans ready.state.stack, running.trans ready.state.live,

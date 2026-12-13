@@ -20,7 +20,7 @@
  * Frame of a non-leaf function: x29, x30, x19-x28 at sp + extra, then
  * locals at sp + 96. extra bytes of locals sit below at sp.
  */
-.macro ENTER locals, extra=0
+.macro ENTER locals, extra=0, xor_buffers=0
     stp     x29, x30, [sp, #-(96 + \locals)]!
     UNWIND_SAVE_FPLR_X (96 + \locals)
     mov     x29, sp
@@ -35,6 +35,16 @@
     UNWIND_SAVE_REGP x25, x26, 64, (96 + \locals)
     stp     x27, x28, [sp, #80]
     UNWIND_SAVE_REGP x27, x28, 80, (96 + \locals)
+    .if \xor_buffers
+    ldr     w2, [x2]
+    UNWIND_NOP
+    ldr     x9, [x4]
+    UNWIND_NOP
+    mov     x4, x5
+    UNWIND_NOP
+    mov     x5, x9
+    UNWIND_NOP
+    .endif
     .if \extra
     sub     sp, sp, #\extra
     UNWIND_ALLOC \extra
@@ -146,11 +156,14 @@ FUNCTION crypto_chacha20_aead_encrypt
     add     x25, x23, #CRYPTO_BYTES_FIXED
     mov     x0, x19                         /* C = P ^ the key stream from block 1 */
     mov     x1, x20
-    mov     x2, #1
+    mov     w9, #1
+    str     w9, [sp, #A_LENGTHS]
+    add     x2, sp, #A_LENGTHS
     ldr     x3, [x21, #CRYPTO_BYTES_OFFSET]
     add     x3, x21, x3
-    mov     x4, x25
-    mov     x5, x24
+    str     x24, [sp, #A_LENGTHS+8]
+    add     x4, sp, #A_LENGTHS+8
+    mov     x5, x25
     bl      crypto_chacha20_xor
     POLY_TAG x25, x24
     add     x9, sp, #A_TAG
@@ -205,10 +218,13 @@ FUNCTION crypto_chacha20_aead_decrypt
     cbnz    x9, 9f
     mov     x0, x19
     mov     x1, x20
-    mov     x2, #1
+    mov     w9, #1
+    str     w9, [sp, #A_LENGTHS]
+    add     x2, sp, #A_LENGTHS
     mov     x3, x25
-    add     x4, x23, #CRYPTO_BYTES_FIXED
-    mov     x5, x24
+    str     x24, [sp, #A_LENGTHS+8]
+    add     x4, sp, #A_LENGTHS+8
+    add     x5, x23, #CRYPTO_BYTES_FIXED
     bl      crypto_chacha20_xor
     mov     x9, #CRYPTO_BYTES_FIXED
     str     x9, [x23, #CRYPTO_BYTES_OFFSET]
@@ -338,13 +354,13 @@ LOCAL_FUNCTION crypto_chacha20_block
 END_FUNCTION crypto_chacha20_block
 
 /*
- * crypto_chacha20_xor(key, nonce, counter, source, target, count): target =
+ * crypto_chacha20_xor(key, nonce, counter, source, count, target): target =
  * source ^ the key stream from block counter on (RFC 8439 section 2.4), for
  * count bytes. x19 key, x20 nonce, w21 counter, x22 source, x23 target,
  * x24 bytes left. The key stream block at sp.
  */
 LOCAL_FUNCTION crypto_chacha20_xor
-    ENTER   0, 80
+    ENTER   0, 80, 1
     mov     x19, x0
     mov     x20, x1
     mov     w21, w2
@@ -381,7 +397,8 @@ LOCAL_FUNCTION crypto_chacha20_xor
     add     x9, x9, #1
     cmp     x9, x24
     b.lo    4b
-9:  LEAVE   0, 80
+9:  mov     x0, #CRYPTO_OK
+    LEAVE   0, 80
 END_FUNCTION crypto_chacha20_xor
 
 /* ---------------------------------------------------------------- Poly1305 */

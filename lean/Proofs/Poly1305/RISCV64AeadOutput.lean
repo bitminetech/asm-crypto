@@ -24,8 +24,8 @@ def outHeader (mode : AeadMode) : List Op :=
   | .openPacket => openHeader
 
 def outHeaderOffset : AeadMode → Nat
-  | .seal => 0xd8
-  | .openPacket => 0xf2
+  | .seal => 0xde
+  | .openPacket => 0xf8
 
 def outputBytes {base mode} (call : AeadInvocation base mode) : Nat :=
   cipherCount call + (if mode = .seal then 16 else 0)

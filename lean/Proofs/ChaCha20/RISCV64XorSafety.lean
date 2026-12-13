@@ -78,10 +78,13 @@ theorem return_data (s : CPU) :
   have safe : frameSlots.all (fun slot => decide (slot.register ≠ 2#5)) = true := by decide +kernel
   let loads : List Op := frameSlots.map (fun slot => .core (loadOne .entry slot))
   let finish := [Op.core (.scalar ⟨.addi 2#5 2#5 176#64, 2⟩), Op.core (.scalar ⟨.ret, 2⟩)]
-  have shape : xorReturn = loads ++ finish := rfl
+  have shape : xorReturn = xorSuccess :: (loads ++ finish) := rfl
   have empty (cpu : CPU) : dataObservations finish cpu = [] := rfl
-  rw [shape, data_observations_append loads, empty, List.append_nil]
-  exact all_loads s _ (fun slot h => of_decide_eq_true (List.all_eq_true.mp safe slot h))
+  rw [shape]
+  change dataObservations (loads ++ finish) (xorSuccess.step s) = _
+  rw [xor_success_step, data_observations_append loads, empty, List.append_nil]
+  simpa only [success_sp] using
+    all_loads (successState s) _ (fun slot h => of_decide_eq_true (List.all_eq_true.mp safe slot h))
 
 private theorem enters_granted (s : CPU) (m : Arm64.Memory) (grant : WrapperStackGrants (wrapperReserve s) m) :
     ∀ a ∈ dataObservations xorEnter s, a.permitted m = true := by
@@ -115,18 +118,18 @@ set_option maxRecDepth 8192 in
 set_option maxHeartbeats 7000000 in
 theorem xor_data_granted {base : Addr} (s : CPU) (entry : XorEntry s)
     (slots : WrapperStackGrants (wrapperReserve s) s.mem) (grants : StreamGrants (streamSetup s) s.mem)
-    (baseAligned : base.toNat % 2 = 0) (pc : s.pc = atByte base xorOffset) (executable : s.mem.canExec base blockSize = true) :
+    (baseAligned : base.toNat % 2 = 0) (pc : s.pc = atByte base xorBodyOffset) (executable : s.mem.canExec base blockSize = true) :
     ∀ a ∈ dataObservations (xorPath s) s, a.permitted s.mem = true := by
   let start := streamSetup s
   let n := (remainingBytes start + 63) / 64
   let body := chunksPath n start
   let done := runChunks n start
-  have ready : start.pc = atByte base (xorOffset + 0x28) := by
+  have ready : start.pc = atByte base (xorBodyOffset + 0x28) := by
     change (execute inputSetup (Crypto.HMACSHA256.RISCV64.enteredFrame .entry s)).pc = _
     rw [setup_effect]
     change (Crypto.HMACSHA256.RISCV64.enteredFrame .entry s).pc + 12#64 = _
     rw [enteredFrame_pc, pc]
-    simp [atByte, xorOffset, BitVec.add_assoc]
+    simp [atByte, xorBodyOffset, xorOffset, BitVec.add_assoc]
   have bodyDone : execute body start = done := (chunks_path baseAligned n start entry.stream rfl ready).executed
   have exitGrants : WrapperStackGrants (done.reg 2#5) s.mem := by
     rw [(stream_body n start rfl entry.stream).stack, after_enter]
@@ -143,7 +146,7 @@ theorem xor_data_granted {base : Addr} (s : CPU) (entry : XorEntry s)
 
 theorem xor_replay {base : Addr} (s : CPU) (entry : XorEntry s)
     (slots : WrapperStackGrants (wrapperReserve s) s.mem) (grants : StreamGrants (streamSetup s) s.mem)
-    (baseAligned : base.toNat % 2 = 0) (pc : s.pc = atByte base xorOffset)
+    (baseAligned : base.toNat % 2 = 0) (pc : s.pc = atByte base xorBodyOffset)
     (image : loadedLinked base s) (block : s.mem.canExec base blockSize = true)
     (xor : s.mem.canExec (atByte base xorOffset) xorSize = true) :
     LinkedExecution base s (xorPath s) (observations (xorPath s) s) (runXor s) :=

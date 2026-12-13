@@ -4,9 +4,9 @@ namespace Crypto.Poly1305.ARM64
 
 open Crypto.ARM64.Imported Crypto.Baseline
 open Crypto.HMACSHA256 (copy_offset_distance regionSlice regionSlice_valid regionSlice_inside)
-open Crypto.HMACSHA256.ARM64 (read64_eq_of_cells savedRegister)
+open Crypto.HMACSHA256.ARM64 (read64_eq_of_cells savedRegister stack_mask)
 open Crypto.ChaCha20 (readBytes)
-open Crypto.ChaCha20.ARM64 (memoryBuffer)
+open Crypto.ChaCha20.ARM64 (memoryBuffer xorCounterAddress xorCountAddress)
 
 def ciphertextAddr (s : Arm64.State) (text : Crypto.Reference.ByteList) (mode : AeadMode) : Word :=
   match mode with
@@ -18,7 +18,7 @@ def aadCall : AeadMode → CallId
   | .openPacket => .openAad
 
 def aadOffset : AeadMode → Nat
-  | .seal => 0x98
+  | .seal => 0xa4
   | .openPacket => 0x88
 
 theorem aead_saved_keeps {i : Nat} (lo : 19 ≤ i) (hi : i ≤ 28) :
@@ -111,7 +111,9 @@ theorem xor_state_kept {base s out} (call : AeadInvocation base .seal)
 def ciphertextSetupEvents {base mode} (call : AeadInvocation base mode) : List InstructionObservation :=
   match mode with
   | .seal => stepEvents (LinkedRoutine.seal.address base + 0x74#64) (aeadWorkspace call.cpu)
-      [[], [], [], [], traceReads (call.cpu.readReg64 .x2) [8#64], [], [], []]
+      [[], [], [], [], [⟨true, aeadWorkspace call.cpu + 128#64, 4⟩], [],
+        traceReads (call.cpu.readReg64 .x2) [8#64], [],
+        traceWrites (aeadWorkspace call.cpu) [136#64], [], []]
   | .openPacket => stepEvents (LinkedRoutine.openPacket.address base + 0x80#64) (aeadWorkspace call.cpu)
       [traceReads (call.cpu.readReg64 .x2) [8#64], []]
 
@@ -126,7 +128,7 @@ theorem aead_seal_cipher {base s first block} (call : AeadInvocation base .seal)
     (prior : AeadReplay base call.cpu first s) (ready : AeadKeyState base .seal call block s)
     (accepts : gatesRead .seal call.text.bytes.size call.capacity = none) :
     ∃ out events ciphertext, AeadReplay base call.cpu (first ++ events) out ∧
-      events.length ≤ 32 + 1515 * ((call.text.bytes.size + 63) / 64) ∧ CiphertextReady base .seal call block ciphertext out ∧ CiphertextSetupTrace call events := by
+      events.length ≤ 40 + 1515 * ((call.text.bytes.size + 63) / 64) ∧ CiphertextReady base .seal call block ciphertext out ∧ CiphertextSetupTrace call events := by
   have textPointer : s.readReg64 .x21 = call.cpu.readReg64 .x2 := ready.regs ⟨2, by decide⟩
   have p19 : s.readReg64 .x19 = (aeadKey call.cpu).base := ready.regs ⟨0, by decide⟩
   have p20 : s.readReg64 .x20 = (aeadNonce call.cpu).base := ready.regs ⟨1, by decide⟩
@@ -134,15 +136,52 @@ theorem aead_seal_cipher {base s first block} (call : AeadInvocation base .seal)
   have offsetRead : s.mem.canRead (s.readReg64 .x21 + 8#64) 8 = true := by
     rw [textPointer]
     exact prior.keeps_read _ _ (call.text_canRead 8 8 (by decide))
-  obtain ⟨key, nonce, one, src, target, count, p25, memory, stack, next, live⟩ := seal_cipher_args_effect s offsetRead
+  have align : s.spAligned = true := by
+    unfold Arm64.State.spAligned
+    rw [ready.sp, aeadWorkspace, stack_mask _ (aead_frame_aligned _ call.stackAlign 256 (by decide))]
+    rfl
+  have counter : s.mem.canWrite (s.sp + 128#64) 4 = true := by
+    rw [ready.sp, aead_workspace, BitVec.add_assoc]
+    exact (prior.keeps_write _ _).trans (call.stack_canWrite 336 4 (by decide))
+  have countGrant : s.mem.canWrite (s.sp + 136#64) 8 = true := by
+    rw [ready.sp, aead_workspace, BitVec.add_assoc]
+    exact (prior.keeps_write _ _).trans (call.stack_canWrite 344 8 (by decide))
+  have offsetStable : (s.mem.write32 (s.sp + 128#64) 1#32).read64 (s.readReg64 .x21 + 8#64) =
+      s.mem.read64 (s.readReg64 .x21 + 8#64) := by
+    apply read64_eq_of_cells
+    intro i
+    rw [ready.sp, textPointer, aead_workspace, BitVec.add_assoc, BitVec.add_assoc, ← BitVec.ofNat_add]
+    apply write32_cells_outside
+    have member : aeadTextRegion call.cpu call.text ∈ aeadInputRegions call.cpu call.text call.aad := by
+      simp [aeadInputRegions]
+    have inside := caller_region_contains_offset _ (call.extent _ member) (8 + i.val) (by
+      have header := call.textLayout.1
+      have full := call.textLayout.2.2.1
+      have fit := i.isLt
+      change 8 + i.val < call.text.size
+      omega)
+    rw [BitVec.ofNat_add] at inside
+    have apart : ¬(aeadStack call.cpu).Contains _ := fun clash => call.stackInputs _ member _ ⟨clash, inside⟩
+    have far := caller_outside_delta _ call.stackExtent _ apart
+    change 464 ≤ (call.cpu.readReg64 .x2 + (8#64 + BitVec.ofNat 64 i.val) - (aeadStack call.cpu).base).toNat at far
+    rw [copy_offset_distance _ _ 336 (by omega)]
+    omega
+  obtain ⟨key, nonce, one, src, count, target, p25, memory, stack, next, live⟩ :=
+    seal_cipher_args_effect s align counter countGrant offsetRead offsetStable
   let work := runDecoded sealCipherArgs s
-  have args : AeadCipherArgs call.cpu call.text call.text.bytes.size work := by
-    refine ⟨stack.trans ready.sp, key.trans p19, nonce.trans p20, one, ?_, ?_, ?_, live.trans ready.live⟩
+  have args : AeadBufferArgs call.cpu call.text call.text.bytes.size work := by
+    refine ⟨stack.trans ready.sp, key.trans p19, nonce.trans p20, ?_, ?_, ?_, ?_, ?_, ?_, live.trans ready.live⟩
+    · change work.readReg64 .x2 = _
+      rw [one, stack]
     · rw [src, textPointer, cipherInputs, (call.text_unchanged ready.frame).offset]
       rfl
+    · change work.readReg64 .x4 = _
+      rw [count, stack]
     · rw [target, p23]
       rfl
-    · exact (congrArg BitVec.toNat count).trans ready.count
+    · rw [xorCounterAddress, one, memory, xorArgsMemory_counter]
+    · rw [xorCountAddress, count, memory, xorArgsMemory_count]
+      exact ready.count
   have pc : s.pc = LinkedRoutine.seal.address base + 0x74#64 := ready.pc
   have root : LinkedRoutine.seal ∈ aeadRoutines .seal := by simp [aeadRoutines, aeadRoutine]
   obtain ⟨prepEvents, prep, body⟩ := prior.fragment (r := .seal) aead_fragments_checked.2.2.2.2.1 pc (call.code .seal root) args.live
@@ -150,8 +189,16 @@ theorem aead_seal_cipher {base s first block} (call : AeadInvocation base .seal)
     rw [next, pc, BitVec.add_assoc]
     rfl
   have before := prep.callReady call .sealCipher setup args.live root (by simp [CallId.site, aeadRoutines])
+  have marshal_frame (p : Word) (before : (p - s.sp).toNat < 128 ∨ 144 ≤ (p - s.sp).toNat) :
+      work.mem.cells p = s.mem.cells p := by rw [memory]; exact xorArgsMemory_frame s p before
+  have beyond (p : Word) (h : 368 ≤ (p - (aeadStack call.cpu).base).toNat) :
+      work.mem.cells p = s.mem.cells p := by
+    apply marshal_frame
+    apply Or.inr
+    rw [ready.sp, aead_workspace, copy_offset_distance _ _ 208 (by omega)]
+    omega
   have remains (p : Word) (h : 464 ≤ (p - (aeadStack call.cpu).base).toNat) :
-      work.mem.cells p = call.cpu.mem.cells p := by rw [memory]; exact ready.frame p h
+      work.mem.cells p = call.cpu.mem.cells p := (beyond p (by omega)).trans (ready.frame p h)
   obtain ⟨out, cipherEvents, run, returned, actual, cost, trace⟩ :=
     aead_xor call prep .sealCipher before rfl accepts args remains
   let ciphertext := messageAt out.mem (ciphertextAddr call.cpu call.text .seal) call.text.bytes.size
@@ -162,7 +209,23 @@ theorem aead_seal_cipher {base s first block} (call : AeadInvocation base .seal)
   have keep (i : Fin 6) : out.readReg64 (.gpr (BitVec.ofNat 5 (19 + i.val))) =
       s.readReg64 (.gpr (BitVec.ofNat 5 (19 + i.val))) :=
     (actual.gpr ⟨i.val, by have := i.isLt; omega⟩).trans (setup_keeps _ s i (Or.inl rfl))
-  have acc : AeadAccumulator call.cpu (aeadKeyWords call.cpu block) 0 work := ready.accumulator.keep_memory memory
+  have acc : AeadAccumulator call.cpu (aeadKeyWords call.cpu block) 0 work := by
+    have word (i : Nat) (hi : i < 8) :
+        work.mem.read64 (aeadStatePtr call.cpu + BitVec.ofNat 64 (8 * i)) =
+          s.mem.read64 (aeadStatePtr call.cpu + BitVec.ofNat 64 (8 * i)) := by
+      apply read64_eq_of_cells
+      intro j
+      apply marshal_frame
+      apply Or.inl
+      rw [ready.sp, aeadStatePtr, BitVec.add_assoc, BitVec.add_assoc, ← BitVec.ofNat_add]
+      rw [BitVec.add_comm (aeadWorkspace call.cpu), BitVec.add_sub_cancel, ← BitVec.ofNat_add, BitVec.toNat_ofNat]
+      have fit := j.isLt
+      omega
+    refine ⟨fun i lo hi => (word i hi).trans (ready.accumulator.initialKey i lo hi), ?_, ready.accumulator.reduced⟩
+    have first := word 0 (by decide)
+    rw [show (BitVec.ofNat 64 (8 * 0)) = 0#64 from rfl, BitVec.add_zero] at first
+    rw [stateAccumulator, first, word 1 (by decide), word 2 (by decide)]
+    exact ready.accumulator.exactValue
   have carries : AeadAccumulator call.cpu (aeadKeyWords call.cpu block) 0 out := by
     have same (i : Nat) (hi : i < 8) :
         out.mem.read64 (aeadStatePtr call.cpu + BitVec.ofNat 64 (8 * i)) =
@@ -188,9 +251,9 @@ theorem aead_seal_cipher {base s first block} (call : AeadInvocation base .seal)
       (congrArg BitVec.toNat (keep ⟨5, by decide⟩)).trans ready.count, x25, ready.key, carries,
       messageAt_size _ _ _, ?_, (fun _ => result), (fun h => by cases h), ?_, ?_⟩, ?_⟩
   · rw [List.length_append, body.event_count]
-    have exactPrep : sealCipherArgs.length = 8 := by decide
+    have exactPrep : sealCipherArgs.length = 11 := by decide
     rw [exactPrep]
-    change cipherEvents.length ≤ 24 + 1515 * ((call.text.bytes.size + 63) / 64) at cost
+    change cipherEvents.length ≤ 29 + 1515 * ((call.text.bytes.size + 63) / 64) at cost
     omega
   · simp only [ciphertext, messageAt_size]
   · intro i hi
@@ -206,12 +269,12 @@ theorem aead_seal_cipher {base s first block} (call : AeadInvocation base .seal)
         call.stackOutput _ ⟨belongs, regionSlice_inside _ 24 _ call.outputExtent fits _ h⟩)
     have d : 208 ≤ (p - (aeadStack call.cpu).base).toNat := by dsimp only [p]; rw [saved_dist _ _ hi]; omega
     change out.mem.cells p = _
-    rw [actual.frame p d away, memory]
+    rw [actual.frame p d away, beyond p (by dsimp only [p]; rw [saved_dist _ _ hi]; omega)]
     exact ready.saved i hi
   · intro p away unused
     exact (actual.frame p (by omega) (unused rfl)).trans (remains p away)
 
-  · exact ⟨cipherEvents, by rw [body.decoded_events, seal_cipher_arg_events s offsetRead, pc, ready.sp, textPointer]; rfl,
+  · exact ⟨cipherEvents, by rw [body.decoded_events, seal_cipher_arg_events s align counter countGrant offsetRead, pc, ready.sp, textPointer]; rfl,
       trace⟩
 
 set_option maxRecDepth 8192 in

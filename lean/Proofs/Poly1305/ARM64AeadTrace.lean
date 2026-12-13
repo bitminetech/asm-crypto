@@ -7,7 +7,7 @@ namespace Crypto.Poly1305.ARM64
 
 open Crypto.ARM64.Imported
 open Crypto.HMACSHA256 (regionSlice)
-open Crypto.ChaCha20.ARM64 (block_public_trace xor_public_trace)
+open Crypto.ChaCha20.ARM64 (block_public_trace xor_whole_public_trace xorBufferState)
 
 structure SameAeadPublic {base mode} (a b : AeadInvocation base mode) : Prop where
   stack : a.cpu.sp = b.cpu.sp
@@ -67,20 +67,27 @@ theorem AeadKeyTrace.public {base mode a b x y} (h : @SameAeadPublic base mode a
 
 theorem AeadXorTrace.public {base mode a b id x y} (h : @SameAeadPublic base mode a b)
     (left : AeadXorTrace a id x) (right : AeadXorTrace b id y) : x = y := by
-  obtain ⟨s, headS, pcS, linkS, argS, entryS, codeS, runS⟩ := left.trace
-  obtain ⟨t, headT, pcT, linkT, argT, entryT, codeT, runT⟩ := right.trace
+  obtain ⟨s, headS, pcS, linkS, rawS, entryS, codeS, runS⟩ := left.trace
+  obtain ⟨t, headT, pcT, linkT, rawT, entryT, codeT, runT⟩ := right.trace
+  have argS := rawS.normalized
+  have argT := rawT.normalized
+  have stack := rawS.sp.trans (h.workspace.trans rawT.sp.symm)
+  have pc := pcS.trans pcT.symm
+  have counter := rawS.counter.trans ((congrArg (· + 128#64) stack).trans rawT.counter.symm)
+  have count := rawS.count.trans ((congrArg (· + 136#64) stack).trans rawT.count.symm)
   have src : (aeadInputPayload a.cpu a.text (mode.ciphertextSize a.text.bytes)).base =
       (aeadInputPayload b.cpu b.text (mode.ciphertextSize b.text.bytes)).base := by
     simp only [aeadInputPayload, aeadTextRegion, regionSlice, h.text, h.textOffset]
   have dst : (aeadOutputPayload a.cpu 0 (mode.ciphertextSize a.text.bytes)).base =
       (aeadOutputPayload b.cpu 0 (mode.ciphertextSize b.text.bytes)).base := by
     simp only [aeadOutputPayload, aeadOutputRegion, regionSlice, h.output]
-  have body := xor_public_trace entryS entryT
-    ⟨pcS.trans pcT.symm, argS.sp.trans (h.workspace.trans argT.sp.symm), argS.key.trans (h.key.trans argT.key.symm),
-      argS.nonce.trans (h.nonce.trans argT.nonce.symm), argS.input.trans (src.trans argT.input.symm),
-      argS.output.trans (dst.trans argT.output.symm), BitVec.eq_of_toNat_eq (argS.count.trans (h.cipherLength.trans argT.count.symm)),
-      linkS.trans linkT.symm⟩ pcS codeS codeT runS runT
-  exact headS.trans ((congrArg₂ List.cons (by rw [h.workspace]) body).trans headT.symm)
+  have tails := xor_whole_public_trace
+    ⟨pc, counter, count, ⟨congrArg (· + 16#64) pc, argS.sp.trans (h.workspace.trans argT.sp.symm),
+      argS.key.trans (h.key.trans argT.key.symm), argS.nonce.trans (h.nonce.trans argT.nonce.symm),
+      argS.input.trans (src.trans argT.input.symm), argS.output.trans (dst.trans argT.output.symm),
+      BitVec.eq_of_toNat_eq (argS.count.trans (h.cipherLength.trans argT.count.symm)), linkS.trans linkT.symm⟩⟩
+    pcS codeS codeT entryS entryT runS runT
+  exact headS.trans ((congrArg₂ List.cons (by rw [h.workspace]) tails).trans headT.symm)
 
 theorem CiphertextSetupTrace.public {base mode a b x y} (h : @SameAeadPublic base mode a b)
     (one : CiphertextSetupTrace a x) (two : CiphertextSetupTrace b y) : x = y := by

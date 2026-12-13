@@ -15,7 +15,7 @@ theorem Replay.same_events {base : Address} {s a b : Arm64.State} {code : List A
     | step _ _ later => exact congrArg (List.cons _) (ih later)
 
 private theorem guard_ready {base : Address} {s : Arm64.State} (entry : StreamEntry s)
-    (pc : s.pc = base + BitVec.ofNat 64 (xorOffset + 0x38))
+    (pc : s.pc = base + BitVec.ofNat 64 (xorBodyOffset + 0x38))
     (image : (program base).CodeLoaded s.mem) :
     ∃ observations, Replay base s inputGuard observations (runDecoded inputGuard s) ∧
       (program base).CodeLoaded (runDecoded inputGuard s).mem := by
@@ -86,7 +86,7 @@ set_option maxHeartbeats 8600000 in
 theorem chunks_public_replay {base : Address} (n : Nat) (s t : Arm64.State)
     (same : SameStreamState s t) (fuel : n = (remainingBytes s + 63) / 64)
     (left : StreamEntry s) (right : StreamEntry t)
-    (pc : s.pc = base + BitVec.ofNat 64 (xorOffset + 0x38))
+    (pc : s.pc = base + BitVec.ofNat 64 (xorBodyOffset + 0x38))
     (imageS : (program base).CodeLoaded s.mem) (imageT : (program base).CodeLoaded t.mem) :
     ∃ observations, Replay base s (chunksPath n s) observations (runChunks n s) ∧
       Replay base t (chunksPath n t) observations (runChunks n t) := by
@@ -116,9 +116,9 @@ theorem chunks_public_replay {base : Address} (n : Nat) (s t : Arm64.State)
     have sizeS : remainingBytes sa = remainingBytes s := by rw [shapeS]; rfl
     have entryA : StreamEntry sa := by rw [shapeS]; exact guard_pc s _ left
     have entryB : StreamEntry tb := by rw [shapeT]; exact guard_pc t _ right
-    have posA : sa.pc = base + BitVec.ofNat 64 (xorOffset + 0x3c) := by
+    have posA : sa.pc = base + BitVec.ofNat 64 (xorBodyOffset + 0x3c) := by
       rw [shapeS, pc_set_pc, pc]
-      simp [xorOffset, BitVec.add_assoc]
+      simp [xorBodyOffset, xorOffset, BitVec.add_assoc]
     have stepA := entryA.iteration (by omega)
     have stepB := entryB.iteration (by rwa [← agree.length, sizeS])
     obtain ⟨_, iterA, loadedA⟩ := iteration_replay sa stepA posA codeA
@@ -133,9 +133,9 @@ theorem chunks_public_replay {base : Address} (n : Nat) (s t : Arm64.State)
       have resultB := iteration_effect tb stepB
       have resultPC : (runIteration sa).pc = (runIteration tb).pc := by
         rw [resultA.pc, resultB.pc, agree.pc, agree.length]
-      have atAdvance : (runIteration sa).pc = base + BitVec.ofNat 64 (xorOffset + 0x80) := by
+      have atAdvance : (runIteration sa).pc = base + BitVec.ofNat 64 (xorBodyOffset + 0x80) := by
         rw [resultA.pc, posA, sizeS, if_pos full]
-        simp [xorOffset, BitVec.add_assoc]
+        simp [xorBodyOffset, xorOffset, BitVec.add_assoc]
       have nextA := next_chunk sa (sizeS.symm ▸ full) entryA
       have nextB := next_chunk tb (agree.length ▸ (sizeS.symm ▸ full)) entryB
       obtain ⟨_, joinA, imageA⟩ := fragment_replay xor_fragments.2.2.2.2.2.1 atAdvance loadedA
@@ -145,9 +145,9 @@ theorem chunks_public_replay {base : Address} (n : Nat) (s t : Arm64.State)
       have shared := advance_agrees resultPC (resultA.stack.trans (agree.stack.trans resultB.stack.symm)) joinA joinB
       rw [← shared] at joinB
       have nextPC : (runDecoded backToInputGuard (runIteration sa)).pc =
-          base + BitVec.ofNat 64 (xorOffset + 0x38) := by
+          base + BitVec.ofNat 64 (xorBodyOffset + 0x38) := by
         rw [nextA.pc, posA]
-        simp [xorOffset, BitVec.sub_eq_add_neg, BitVec.add_assoc]
+        simp [xorBodyOffset, xorOffset, BitVec.sub_eq_add_neg, BitVec.add_assoc]
       have less : n = (remainingBytes (runDecoded backToInputGuard (runIteration sa)) + 63) / 64 := by
         rw [nextA.count, sizeS]
         omega

@@ -55,18 +55,34 @@ theorem emit_arg_events (s : Arm64.State) :
   simp only [aeadEmitArgs]
   trace_aead
 
-theorem open_cipher_arg_events (s : Arm64.State) :
-    decodedEvents openCipherArgs s = stepEvents s.pc s.sp [[], [], [], [], [], []] := by
-  simp only [openCipherArgs]
-  trace_aead
-
 set_option maxRecDepth 8192 in
 set_option maxHeartbeats 7200000 in
-theorem seal_cipher_arg_events (s : Arm64.State) (read : s.mem.canRead (s.readReg64 .x21 + 8#64) 8 = true) :
-    decodedEvents sealCipherArgs s = stepEvents s.pc s.sp [[], [], [], [], traceReads (s.readReg64 .x21) [8#64], [], [], []] := by
-  simp only [sealCipherArgs]
+theorem open_cipher_arg_events (s : Arm64.State) (aligned : s.spAligned = true)
+    (counter : s.mem.canWrite (s.sp + 128#64) 4 = true) (count : s.mem.canWrite (s.sp + 136#64) 8 = true) :
+    decodedEvents openCipherArgs s = stepEvents s.pc s.sp
+      [[], [], [], [⟨true, s.sp + 128#64, 4⟩], [], [], traceWrites s.sp [136#64], [], []] := by
+  simp only [openCipherArgs, aeadXorCounter]
   trace_aead
-  all_goals simp_all [BitVec.add_assoc]
+  all_goals simp_all (config := {decide := true, maxSteps := 250000}) [Arm64.MemWidth.bytes, Arm64.Memory.writeSized,
+    Arm64.State.setMem, Arm64.State.advancePC, Arm64.State.setPC, Arm64.State.readReg64, Arm64.State.writeReg64,
+    Arm64.RegFile.read, Arm64.RegFile.write, Arm64.Reg.x21, Arm64.checkAddrSPAligned,
+    Arm64.checkRegSPAligned, Arm64.State.spAligned, BitVec.add_assoc]
+
+set_option maxRecDepth 8192 in
+set_option maxHeartbeats 11000000 in
+theorem seal_cipher_arg_events (s : Arm64.State) (aligned : s.spAligned = true)
+    (counter : s.mem.canWrite (s.sp + 128#64) 4 = true) (count : s.mem.canWrite (s.sp + 136#64) 8 = true)
+    (read : s.mem.canRead (s.readReg64 .x21 + 8#64) 8 = true) :
+    decodedEvents sealCipherArgs s = stepEvents s.pc s.sp
+      [[], [], [], [], [⟨true, s.sp + 128#64, 4⟩], [], traceReads (s.readReg64 .x21) [8#64],
+        [], traceWrites s.sp [136#64], [], []] := by
+  have readable := canRead_write32 s.mem (s.sp + 128#64) 1#32 _ _ read
+  simp only [sealCipherArgs, aeadXorCounter]
+  trace_aead
+  all_goals simp_all (config := {decide := true, maxSteps := 250000}) [Arm64.MemWidth.bytes, Arm64.Memory.writeSized,
+    Arm64.State.setMem, Arm64.State.advancePC, Arm64.State.setPC, Arm64.State.readReg64, Arm64.State.writeReg64,
+    Arm64.RegFile.read, Arm64.RegFile.write, Arm64.Reg.x21, Arm64.checkAddrSPAligned,
+    Arm64.checkRegSPAligned, Arm64.State.spAligned, BitVec.add_assoc]
 
 theorem open_ciphertext_events (s : Arm64.State) (read : s.mem.canRead (s.readReg64 .x21 + 8#64) 8 = true) :
     decodedEvents openCiphertext s = stepEvents s.pc s.sp [traceReads (s.readReg64 .x21) [8#64], []] := by
@@ -128,7 +144,7 @@ theorem seal_capacity_events (s : Arm64.State)
   have cap' : s.mem.canRead (s.regs.regs 23#5) 8 = true := cap
   have count' : s.mem.canRead (s.regs.regs 21#5 + 16#64) 8 = true := count
   let ops := [setReg .x0 1, readWord .x24 .x21 16, readWord .x9 .x23 0, subtractFlags .x9 40]
-  change decodedEvents (ops ++ [.bCond .CC 248#64]) s = _
+  change decodedEvents (ops ++ [.bCond .CC 260#64]) s = _
   apply final_condition_events
   · change decodedEvents ops s = _
     simp only [ops, decodedEvents, subtract_trace _ _ _ (by decide : (.x9 : Arm64.Reg) ≠ .sp)]
@@ -149,7 +165,7 @@ theorem open_tag_length_events (s : Arm64.State)
       stepEvents s.pc s.sp [[], traceReads (s.readReg64 .x21) [16#64], []] ++
       [branchEvent (s.pc + 12#64) s.sp (runDecoded openTagLength s).pc] := by
   let ops := [setReg .x0 6, readWord .x24 .x21 16, subtractFlags .x24 16]
-  change decodedEvents (ops ++ [.bCond .CC 280#64]) s = _
+  change decodedEvents (ops ++ [.bCond .CC 292#64]) s = _
   apply final_condition_events
   · change decodedEvents ops s = _
     simp only [ops, decodedEvents, subtract_trace _ _ _ (by decide : (.x24 : Arm64.Reg) ≠ .sp)]
@@ -168,7 +184,7 @@ theorem open_capacity_events (s : Arm64.State)
       stepEvents s.pc s.sp [[], traceReads (s.readReg64 .x23) [0#64], []] ++
       [branchEvent (s.pc + 12#64) s.sp (runDecoded openCapacity s).pc] := by
   let ops := [setReg .x0 1, readWord .x9 .x23 0, subtractFlags .x9 24]
-  change decodedEvents (ops ++ [.bCond .CC 264#64]) s = _
+  change decodedEvents (ops ++ [.bCond .CC 276#64]) s = _
   apply final_condition_events
   · change decodedEvents ops s = _
     simp only [ops, decodedEvents, subtract_trace _ _ _ (by decide : (.x9 : Arm64.Reg) ≠ .sp)]

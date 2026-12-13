@@ -11,6 +11,8 @@ inductive Op where
   | addImmediateWord (dst src : Reg) (imm : BitVec 32) (width : Nat)
   deriving DecidableEq
 
+def xorBodyOffset : Nat := xorOffset + 10
+
 def Op.width : Op → Nat
   | .core op => op.width
   | .addImmediateWord _ _ _ width => width
@@ -81,7 +83,7 @@ theorem xor_layout :
     let routine : Routine := ⟨xorOffset, xorInstructions.foldl (· ++ ·) #[]⟩
     checkedLayout routine (fun offset => do
       let i ← Crypto.Keccak256.instructionAt xorCode offset
-      return (i.width, ← instructionFlow (xorOffset + offset) i)) [(0x36, blockOffset)] 0xa8 = true :=
+      return (i.width, ← instructionFlow (xorOffset + offset) i)) [(0x40, blockOffset)] 0xb4 = true :=
   by decide +kernel
 
 end Crypto.ChaCha20.RISCV64

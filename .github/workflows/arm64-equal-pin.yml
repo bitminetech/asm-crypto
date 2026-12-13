@@ -288,32 +288,43 @@ jobs:
         with:
           name: keccak-256-equal-checked
           path: checked/checked-equal-keccak-256.json
-      - name: Validate both ChaCha20 routines on the seven targets
+      - name: Validate ChaCha20 XOR on thirteen profiles
         if: >-
           matrix.shard == 2 &&
-          ((vars.CHACHA20_EXPECTED_MANIFEST_B64 != '' || vars.CHACHA20_EXPECTED_MANIFEST_SHA256 != '') && (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'chacha-proofs')))
+          ((vars.CHACHA20_XOR_EXPECTED_MANIFEST_B64 != '' || vars.CHACHA20_XOR_EXPECTED_MANIFEST_SHA256 != '') &&
+           (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'chacha-proofs')))
         env:
-          EXPECTED_MANIFEST_B64: ${{ vars.CHACHA20_EXPECTED_MANIFEST_B64 }}
-          EXPECTED_MANIFEST_SHA256: ${{ vars.CHACHA20_EXPECTED_MANIFEST_SHA256 }}
+          SOURCE_DATE_EPOCH: "0"
+          LEAN_NUM_THREADS: "2"
+          EXPECTED_MANIFEST_B64: ${{ vars.CHACHA20_XOR_EXPECTED_MANIFEST_B64 }}
+          EXPECTED_MANIFEST_SHA256: ${{ vars.CHACHA20_XOR_EXPECTED_MANIFEST_SHA256 }}
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
-          if ! command -v llvm-nm; then
-            sudo apt-get update && sudo apt-get install -y llvm-18
-          fi
-          python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/chacha20-expected.json"
-          python3 -I trusted/tests/runner/hmac_equal.py verify --chacha \
+          sudo apt-get update
+          sudo apt-get install -y clang-18 llvm-18 lld-18 qemu-user gcc-aarch64-linux-gnu gcc-riscv64-linux-gnu libc6-dev-arm64-cross libc6-dev-riscv64-cross
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/chacha20-xor-lean.tar.zst" https://github.com/leanprover/lean4/releases/download/v4.29.1/lean-4.29.1-linux.tar.zst
+          echo "bf062d29556d655685fb287563c249ad6a8fde34352c18b5e32568a595c1aec1  $RUNNER_TEMP/chacha20-xor-lean.tar.zst" | sha256sum -c -
+          mkdir -p "$RUNNER_TEMP/chacha20-xor-lean"
+          tar --zstd -xf "$RUNNER_TEMP/chacha20-xor-lean.tar.zst" -C "$RUNNER_TEMP/chacha20-xor-lean" --strip-components=1
+          export PATH="/usr/lib/llvm-18/bin:$RUNNER_TEMP/chacha20-xor-lean/bin:$PATH"
+          export CHACHA20_VECTORS="$PWD/current-vectors"
+          chmod +x build/linux-x86_64/runner{,-sha} build/linux-arm64/runner{,-sha} build/linux-riscv64/runner
+          ulimit -s 524288
+          python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/chacha20-xor-expected.json"
+          python3 -I trusted/tests/runner/hmac_equal.py verify --chacha-xor \
             --candidate candidate --evidence proof-downloads/chacha-proof-checks --build build \
-            --trusted-manifest "$RUNNER_TEMP/chacha20-expected.json" \
+            --trusted-manifest "$RUNNER_TEMP/chacha20-xor-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256" \
-            --output checked/checked-equal-chacha20.json
-      - name: Publish ChaCha20 technical receipt
+            --output checked/checked-equal-chacha20-xor.json
+      - name: Publish ChaCha20 XOR technical receipt
         if: >-
           matrix.shard == 2 &&
-          ((vars.CHACHA20_EXPECTED_MANIFEST_B64 != '' || vars.CHACHA20_EXPECTED_MANIFEST_SHA256 != '') && (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'chacha-proofs')))
+          ((vars.CHACHA20_XOR_EXPECTED_MANIFEST_B64 != '' || vars.CHACHA20_XOR_EXPECTED_MANIFEST_SHA256 != '') &&
+           (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'chacha-proofs')))
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
-          name: chacha20-equal-checked
-          path: checked/checked-equal-chacha20.json
+          name: chacha20-xor-equal-checked
+          path: checked/checked-equal-chacha20-xor.json
       - name: Validate Poly1305 MAC on thirteen profiles
         if: >-
           matrix.shard == 1 &&

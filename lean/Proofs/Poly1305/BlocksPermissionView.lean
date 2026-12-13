@@ -60,6 +60,32 @@ theorem blocksView_write (scope : BorrowScope) (m : Arm64.Memory) (p : Address)
   have same := (blocksView_grants scope m p).2.1 owned
   simpa [Arm64.Memory.canWrite, Arm64.Memory.allPerm, Arm64.Memory.perm, same] using grant
 
+theorem blocksView_canRead (scope : BorrowScope) (m : Arm64.Memory) (p : Address) (n : Nat)
+    (inside : ∀ i < n, scope.protected (p + BitVec.ofNat 64 i)) (grant : m.canRead p n = true) :
+    (blocksPermissionView scope m).canRead p n = true := by
+  induction n generalizing p with
+  | zero => rfl
+  | succ n ih =>
+    have cell := (blocksView_grants scope m p).1 (by simpa using inside 0 (by omega))
+    simp only [Arm64.Memory.canRead, Arm64.Memory.allPerm, Arm64.Memory.allNoLazyFree,
+      Bool.and_eq_true] at grant ⊢
+    rw [cell.1, cell.2.2]
+    have rest := ih (p + 1#64) (by
+      intro i hi
+      rw [BitVec.add_assoc, ← BitVec.ofNat_add]
+      exact inside (1 + i) (by omega)) (by
+      simpa only [Arm64.Memory.canRead, Bool.and_eq_true] using And.intro grant.1.2 grant.2.2)
+    simp only [Arm64.Memory.canRead, Bool.and_eq_true] at rest
+    exact ⟨⟨grant.1.1, rest.1⟩, grant.2.1, rest.2⟩
+
+theorem blocksView_canWrite (scope : BorrowScope) (m : Arm64.Memory) (p : Address) (n : Nat)
+    (inside : ∀ i < n, scope.exclusive (p + BitVec.ofNat 64 i)) (grant : m.canWrite p n = true) :
+    (blocksPermissionView scope m).canWrite p n = true := by
+  simp only [Arm64.Memory.canWrite, allPerm_true_iff] at grant ⊢
+  intro i hi
+  have same := (blocksView_grants scope m _).2.1 (inside i hi)
+  simpa only [Arm64.Memory.perm, same] using grant i hi
+
 theorem blocksView_exec (scope : BorrowScope) (m : Arm64.Memory) (p : Address) (n : Nat)
     (inside : ∀ i < n, scope.protected (p + BitVec.ofNat 64 i)) (grant : m.canExec p n = true) :
     (blocksPermissionView scope m).canExec p n = true := by

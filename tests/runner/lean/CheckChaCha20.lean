@@ -6,8 +6,8 @@ open Lean Elab Command in
 run_cmd do
   let names := #[
     ``Crypto.ChaCha20.ARM64.chacha20_xor.equal,
-    ``Crypto.ChaCha20.X86_64.chacha20_xor.equal,
-    ``Crypto.ChaCha20.RISCV64.chacha20_xor.equal]
+    ``Crypto.ChaCha20.X86_64.chacha20_xor_body.equal,
+    ``Crypto.ChaCha20.RISCV64.chacha20_xor_body.equal]
   let allowed := #[``propext, ``Classical.choice, ``Quot.sound]
   for name in names do
     let axioms ← collectAxioms name

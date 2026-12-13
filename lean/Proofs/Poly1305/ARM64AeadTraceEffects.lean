@@ -69,7 +69,7 @@ macro "verify_eval" : tactic => `(tactic|
     Arm64.Reg.x25, BitVec.add_assoc, BitVec.reduceAdd, *])
 
 private theorem tag_branch_stack (s : Arm64.State) :
-    (runDecoded [.cbz .W64 true .x9 48#64] s).sp = s.sp := by
+    (runDecoded [.cbz .W64 true .x9 60#64] s).sp = s.sp := by
   simp only [runDecoded, Arm64.execInstWithSvc]
   repeat' split
   all_goals rfl
@@ -87,7 +87,7 @@ theorem verify_tag_events (s : Arm64.State)
       [branchEvent (s.pc + 36#64) s.sp (runDecoded verifyTag s).pc] := by
   rw [BitVec.add_assoc] at tagHi
   let body := runDecoded verifyPrefix s
-  let j : Arm64.Instr := .cbz .W64 true .x9 48#64
+  let j : Arm64.Instr := .cbz .W64 true .x9 60#64
   have head : decodedEvents verifyPrefix s = stepEvents s.pc s.sp [[], traceReads s.sp [144#64, 152#64], [],
       traceReads (s.readReg64 .x25 + s.readReg64 .x24) [0#64],
       traceReads (s.readReg64 .x25 + s.readReg64 .x24) [8#64], [], [], [], []] := by verify_eval

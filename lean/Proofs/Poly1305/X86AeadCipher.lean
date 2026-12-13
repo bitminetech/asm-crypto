@@ -76,16 +76,18 @@ structure AeadCipherOperands {base mode} (call : AeadInvocation base mode) (s : 
   stack : s.regs.get .rsp = aeadWorkspace call.cpu
   key : s.regs.get .rdi = (aeadKey call.cpu).base
   nonce : s.regs.get .rsi = (aeadNonce call.cpu).base
-  counter : s.regs.get .rdx = 1#64
+  counter : s.regs.get .rdx = aeadWorkspace call.cpu + 128#64
+  countPtr : s.regs.get .r8 = aeadWorkspace call.cpu + 136#64
   input : s.regs.get .rcx = sourceAddr call
-  output : s.regs.get .r8 = targetAddr call
-  count : (s.regs.get .r9).toNat = cipherCount call
+  output : s.regs.get .r9 = targetAddr call
 
 private theorem cipher_caller (mode : AeadMode) : (cipherLabel mode).caller = aeadRoutine mode := by
   cases mode <;> rfl
 
 private theorem cipher_callee (mode : AeadMode) : (cipherLabel mode).callee = .chaCha20Xor := by
   cases mode <;> rfl
+
+open Crypto.ChaCha20.X86_64 (xorBufferState xorCounterAddress xorCountAddress xorOffset)
 
 set_option maxRecDepth 8192 in
 set_option maxHeartbeats 3500000 in
@@ -100,8 +102,9 @@ private theorem cipher_fetch {base mode} (call : AeadInvocation base mode) :
     exact (call.codeGrants .chaCha20Xor (by simp [aeadRoutines])).code i (size ▸ hi)
 
 set_option maxRecDepth 8192 in
+set_option maxHeartbeats 8000000 in
 private theorem stream_code {base mode} (call : AeadInvocation base mode) {p : Word}
-    (pc : p = routineAddress base .chaCha20Xor + 32#64) : StreamCode p := by
+    (pc : p = routineAddress base .chaCha20Xor + 43#64) : StreamCode p := by
   have blk (i : Nat) (hi : i < blockSize) :=
     (cipher_fetch call (atByte (routineAddress base .chaCha20) i) (.inl ⟨i, hi, rfl⟩)).1
   have wrapper (i : Nat) (hi : i < xorSize) :=
@@ -110,23 +113,23 @@ private theorem stream_code {base mode} (call : AeadInvocation base mode) {p : W
   constructor
   · rw [pc, chacha_addresses, BitVec.add_assoc, BitVec.sub_eq_add_neg, BitVec.add_assoc]
     have h := blk 0 (by decide)
-    have offset : BitVec.ofNat 64 xorOffset + 32#64 + -416#64 = 0#64 := by decide
+    have offset : BitVec.ofNat 64 xorOffset + 43#64 + -427#64 = 0#64 := by decide
     rw [offset]
     exact h
   · rw [pc, chacha_addresses, BitVec.add_assoc, BitVec.sub_eq_add_neg, BitVec.add_assoc]
     exact blk 53 (by decide)
   · rw [pc, BitVec.add_assoc]
-    exact wrapper 61 (by decide)
-  · rw [pc, BitVec.add_assoc]
-    exact wrapper 109 (by decide)
-  · rw [pc, BitVec.add_assoc]
     exact wrapper 72 (by decide)
   · rw [pc, BitVec.add_assoc]
-    exact wrapper 111 (by decide)
+    exact wrapper 120 (by decide)
   · rw [pc, BitVec.add_assoc]
-    exact wrapper 132 (by decide)
+    exact wrapper 83 (by decide)
+  · rw [pc, BitVec.add_assoc]
+    exact wrapper 122 (by decide)
+  · rw [pc, BitVec.add_assoc]
+    exact wrapper 143 (by decide)
   · rw [pc]
-    exact wrapper 32 (by decide)
+    exact wrapper 43 (by decide)
 
 theorem AeadInvocation.stack_distance {base mode} (call : AeadInvocation base mode)
     (p : Word) (off : Nat) (within : off ≤ 352) (apart : ¬(aeadStack call.cpu).Contains p) :
@@ -142,18 +145,23 @@ set_option maxRecDepth 8192 in
 set_option maxHeartbeats 19000000 in
 theorem aead_cipher_call {base mode} (call : AeadInvocation base mode) {s first}
     (prior : AeadReplay mode base call.authority call.cpu first s)
-    (args : AeadCipherOperands call s) (capacity : mode.required call.text.bytes ≤ call.capacity) :
-    let inside := enteredCall base (cipherLabel mode) s
+    (args : AeadCipherOperands call s)
+    (counter : ((enteredCall base (cipherLabel mode) s).mem.readSize .d (s.regs.get .rdx)).setWidth 32 = 1#32)
+    (size : ((enteredCall base (cipherLabel mode) s).mem.readSize .q (s.regs.get .r8)).toNat = cipherCount call)
+    (capacity : mode.required call.text.bytes ≤ call.capacity) :
+    let called := enteredCall base (cipherLabel mode) s
+    let inside := xorBufferState called
     let out := runXor inside
     ∃ events, AeadReplay mode base call.authority call.cpu (first ++ events) out ∧
-      Crypto.ChaCha20.X86_64.LinkedReplay (routineAddress base .chaCha20) call.authority inside
-        (Crypto.ChaCha20.X86_64.xorPath inside) events.tail out ∧
+      Crypto.ChaCha20.X86_64.LinkedReplay (routineAddress base .chaCha20) call.authority called
+        (Crypto.ChaCha20.X86_64.xorWholePath called) events.tail out ∧
       XorEntry inside ∧ Crypto.ChaCha20.X86_64.XorResult inside out ∧ out.rip = resume base (cipherLabel mode) ∧
       out.regs.get .rsp = aeadWorkspace call.cpu ∧
       (∀ i : Fin 6, out.regs.get (savedReg i) = s.regs.get (savedReg i)) ∧
       events = callTrace (cipherLabel mode) s ++ events.tail := by
   let label := cipherLabel mode
-  let inside := enteredCall base label s
+  let called := enteredCall base label s
+  let inside := xorBufferState called
   let setup := streamSetup inside
   have active : aeadRoutine mode ∈ aeadRoutines mode := by simp [aeadRoutines]
   have caller : label.caller ∈ aeadRoutines mode := cipher_caller mode ▸ active
@@ -161,7 +169,7 @@ theorem aead_cipher_call {base mode} (call : AeadInvocation base mode) {s first}
   have xor : CallRoutine.chaCha20Xor ∈ aeadRoutines mode := by simp [aeadRoutines]
   have callee : label.callee ∈ aeadRoutines mode := cipher_callee mode ▸ xor
   have site := prior.callReady call rfl label caller callee args.pc args.live args.stack
-  have exec : AeadReplay mode base call.authority call.cpu (first ++ callTrace label s) inside :=
+  have exec : AeadReplay mode base call.authority call.cpu (first ++ callTrace label s) called :=
     prior.append (.poly (site.start caller))
   have alive : inside.ms = none := args.live
   have sp : inside.regs.get .rsp = (aeadStack call.cpu).base + 128#64 := by
@@ -177,18 +185,38 @@ theorem aead_cipher_call {base mode} (call : AeadInvocation base mode) {s first}
     rfl
   have linkAddr : callStack setup = (aeadStack call.cpu).base := by
     rw [callStack, floor, BitVec.add_sub_cancel]
-  have entryPC : inside.rip = routineAddress base .chaCha20Xor := cipher_callee mode ▸ rfl
-  have pc : setup.rip = routineAddress base .chaCha20Xor + 32#64 :=
-    (stream_setup_pc inside alive).trans (congrArg (· + 32#64) entryPC)
-  have get (r : GPR) (other : r ≠ .rsp) : inside.regs.get r = s.regs.get r := enteredCall_reg _ _ _ _ other
-  have key : streamKey setup = (aeadKey call.cpu).base := sk.trans ((get _ (by decide)).trans args.key)
-  have nonce : streamNonce setup = (aeadNonce call.cpu).base := sn.trans ((get _ (by decide)).trans args.nonce)
-  have source : sourceBase setup = sourceAddr call := ss.trans ((get _ (by decide)).trans args.input)
-  have target : targetBase setup = targetAddr call := st.trans ((get _ (by decide)).trans args.output)
-  have n : (inside.regs.get .r9).toNat = cipherCount call := (congrArg BitVec.toNat (get _ (by decide))).trans args.count
+  have actualEntry : called.rip = routineAddress base .chaCha20Xor := cipher_callee mode ▸ rfl
+  have entryPC : inside.rip = routineAddress base .chaCha20Xor + 11#64 :=
+    congrArg (· + 11#64) actualEntry
+  have pc : setup.rip = routineAddress base .chaCha20Xor + 43#64 := by
+    rw [stream_setup_pc inside alive, entryPC, BitVec.add_assoc]
+    rfl
+  have raw (r : GPR) (other : r ≠ .rsp) : called.regs.get r = s.regs.get r := enteredCall_reg _ _ _ _ other
+  have get (r : GPR) (a : r ≠ .rsp) (b : .rdx ≠ r) (c : .r10 ≠ r) (d : .r8 ≠ r) (e : .r9 ≠ r) :
+      inside.regs.get r = s.regs.get r := by
+    simp only [inside, xorBufferState]
+    rw [Regs.get_set_ne _ _ _ _ e, Regs.get_set_ne _ _ _ _ d,
+      Regs.get_set_ne _ _ _ _ c, Regs.get_set_ne _ _ _ _ b]
+    exact raw r a
+  have keyArg : inside.regs.get .rdi = (aeadKey call.cpu).base := (get _ (by decide) (by decide) (by decide) (by decide) (by decide)).trans args.key
+  have nonceArg : inside.regs.get .rsi = (aeadNonce call.cpu).base := (get _ (by decide) (by decide) (by decide) (by decide) (by decide)).trans args.nonce
+  have sourceArg : inside.regs.get .rcx = sourceAddr call := (get _ (by decide) (by decide) (by decide) (by decide) (by decide)).trans args.input
+  have targetArg : inside.regs.get .r8 = targetAddr call := by
+    simp (config := {decide := true}) only [inside, xorBufferState, Regs.get_set_ne, Regs.get_set_same]
+    exact (raw .r9 (by decide)).trans args.output
+  have key := sk.trans keyArg
+  have nonce := sn.trans nonceArg
+  have source := ss.trans sourceArg
+  have target := st.trans targetArg
+  have n : (inside.regs.get .r9).toNat = cipherCount call := by
+    simp only [inside, xorBufferState, Regs.get_set_same, xorCountAddress, raw .r8 (by decide)]
+    exact size
   have length : streamLength setup = cipherCount call := sl.trans n
   have ctr : streamCounter setup = 1 := by
-    rw [sc, get _ (by decide), args.counter]
+    rw [sc]
+    simp (config := {decide := true}) only [inside, xorBufferState, Regs.get_set_ne, Regs.get_set_same,
+      xorCounterAddress, raw .rdx (by decide), BitVec.setWidth_setWidth_of_le _ (by decide : 32 ≤ 64), BitVec.setWidth_eq]
+    rw [counter]
     rfl
   have literal : literals setup = (aeadCipherLiteral base).base := by
     unfold literals guardState constantAddress callTarget Cpu.setRip aeadCipherLiteral
@@ -229,7 +257,7 @@ theorem aead_cipher_call {base mode} (call : AeadInvocation base mode) {s first}
       intro j
       rw [BitVec.add_assoc, ← BitVec.ofNat_add]
       exact literalCell (8 + j.val) (by have := j.isLt; omega)
-    have same : setup.readMem128 p = inside.readMem128 p := by
+    have same : setup.readMem128 p = called.readMem128 p := by
       rw [readMem128_reference, readMem128_reference]
       exact congrArg₂ Crypto.ChaCha20.X86_64.lanePair high low
     exact (congrArg (fun a => setup.readMem128 a) literal).trans
@@ -276,17 +304,17 @@ theorem aead_cipher_call {base mode} (call : AeadInvocation base mode) {s first}
       exact noScratch _ (fun clash => call.stackOutput _ ⟨clash, call.target_contains capacity i hi⟩)
   have entry : XorEntry inside := by
     refine ⟨alive, ?_, stream, ?_, ?_, ?_, ?_, ?_⟩
-    · rw [enteredCall_return]
+    · rw [show inside.mem = called.mem from rfl, show inside.regs.get .rsp = called.regs.get .rsp by simp (config := {decide := true}) [inside, xorBufferState, Regs.get_set_ne], enteredCall_return]
       exact site.canonicalResume
     · rw [ctr, length]
       exact cipher_chunks_count (cipherCount call) call.counter
-    · rw [get _ (by decide), args.key]
+    · rw [keyArg]
       exact fun i hi => stored _ (apart _ keyMember _
         (caller_region_contains_offset _ (call.extent _ keyMember) i hi))
-    · rw [get _ (by decide), args.nonce]
+    · rw [nonceArg]
       exact fun i hi => stored _ (apart _ nonceMember _
         (caller_region_contains_offset _ (call.extent _ nonceMember) i hi))
-    · rw [get .rcx (by decide), args.input, n]
+    · rw [sourceArg, n]
       exact fun i hi => stored _ (apart _ textMember _ (call.source_contains i hi))
     · rw [length, target]
       intro i hi
@@ -352,22 +380,37 @@ theorem aead_cipher_call {base mode} (call : AeadInvocation base mode) {s first}
     · rw [linkAddr]
       simpa only [BitVec.add_zero] using readStack 0 8 (by decide)
   have resources : XorReplayResources (routineAddress base .chaCha20) inside call.authority := by
-    refine ⟨entryPC.trans (chacha_addresses base), entry, ?_, ?_, ?_, streamGrants⟩
+    refine ⟨?_, entry, ?_, ?_, ?_, streamGrants⟩
+    · rw [entryPC, chacha_addresses base]
+      exact Crypto.ChaCha20.atByte_add _ xorOffset 11
     · rw [sp, BitVec.add_sub_cancel]
       simpa only [BitVec.add_zero] using readStack 0 128 (by decide)
     · rw [sp, BitVec.add_sub_cancel]
       simpa only [BitVec.add_zero] using writeStack 0 128 (by decide)
     · rw [sp]
       exact readStack 128 8 (by decide)
-  have image : LinkedImage (routineAddress base .chaCha20) inside := by
+  have image : LinkedImage (routineAddress base .chaCha20) called := by
     refine ⟨exec.keeps_code (call.codeGrants _ block) (call.code _ block), ?_⟩
     change Crypto.Keccak256.CodeLoaded _ (routineAddress base .chaCha20 + BitVec.ofNat 64 xorOffset) _
     rw [← chacha_addresses]
     exact exec.keeps_code (call.codeGrants _ xor) (call.code _ xor)
+  have ctrGrant : RegionGrants call.authority false (xorCounterAddress called) 4 := by
+    rw [xorCounterAddress, raw .rdx (by decide), args.counter, aead_workspace, BitVec.add_assoc]
+    exact readStack 264 4 (by decide)
+  have lenGrant : RegionGrants call.authority false (xorCountAddress called) 8 := by
+    rw [xorCountAddress, raw .r8 (by decide), args.countPtr, aead_workspace, BitVec.add_assoc]
+    exact readStack 272 8 (by decide)
   obtain ⟨tail, replay, body, output, returned, stacked, observed⟩ :=
-    aead_xor_call label s site caller resources image (cipher_fetch call)
+    aead_xor_call label s site caller resources image (actualEntry.trans (chacha_addresses base))
+      ctrGrant lenGrant (cipher_fetch call)
   have savedCheck : ∀ i : Fin 6, savedReg i ≠ .rsp := by decide +kernel
+  have savedRegs : ∀ i : Fin 6, inside.regs.get (savedReg i) = s.regs.get (savedReg i) := by
+    intro i
+    have safe : ∀ i : Fin 6, .rdx ≠ savedReg i ∧ .r10 ≠ savedReg i ∧
+        .r8 ≠ savedReg i ∧ .r9 ≠ savedReg i := by decide +kernel
+    obtain ⟨a,b,c,d⟩ := safe i
+    exact get _ (savedCheck i) a b c d
   exact ⟨tail, prior.append replay, body, entry, output, returned, stacked.trans args.stack,
-    fun i => (output.saves i).trans (get _ (savedCheck i)), observed⟩
+    fun i => (output.saves i).trans (savedRegs i), observed⟩
 
 end Crypto.Poly1305.X86_64

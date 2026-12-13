@@ -19,9 +19,9 @@ theorem caller_frames_checked :
     checkFragment macInstructions 0 (callerEnter 104#64 4) = true ∧
     checkFragment macInstructions 0xc1 (returnCode 104#64 4) = true ∧
     checkFragment encryptInstructions 0 (callerEnter 168#64 7) = true ∧
-    checkFragment encryptInstructions 0x168 (returnCode 168#64 7) = true ∧
+    checkFragment encryptInstructions 0x183 (returnCode 168#64 7) = true ∧
     checkFragment decryptInstructions 0 (callerEnter 168#64 7) = true ∧
-    checkFragment decryptInstructions 0x187 (returnCode 168#64 7) = true := by decide +kernel
+    checkFragment decryptInstructions 0x1a2 (returnCode 168#64 7) = true := by decide +kernel
 
 def callerStack (s : Cpu) (bytes : Word) : Word := s.regs.get .rsp - 48#64 - bytes
 

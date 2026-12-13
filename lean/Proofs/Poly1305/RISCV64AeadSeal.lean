@@ -11,10 +11,10 @@ open EthLib.Base (packBytes)
 
 structure SealFinishTrace {base} (call : AeadInvocation base .seal) (events : List (List Access)) : Prop where
   parts : ∃ start header, events = start ++
-      tagLoopObservations (sealTagObservations (routineAddress base .seal + 0xc0#64)
+      tagLoopObservations (sealTagObservations (routineAddress base .seal + 0xc6#64)
         (aeadTagAddress call.cpu) (tagPayload call)) 0 16 ++ header ∧
-    FragmentTrace sealTagStart (routineAddress base .seal + 0xba#64) [] start ∧
-    FragmentTrace sealHeader (routineAddress base .seal + 0xd8#64) [(21#5, (aeadOutput call.cpu call.capacity).base)] header
+    FragmentTrace sealTagStart (routineAddress base .seal + 0xc0#64) [] start ∧
+    FragmentTrace sealHeader (routineAddress base .seal + 0xde#64) [(21#5, (aeadOutput call.cpu call.capacity).base)] header
 
 set_option maxRecDepth 8192 in
 set_option maxHeartbeats 15000000 in
@@ -38,7 +38,7 @@ theorem aead_finish_seal {base s first ciphertext} (call : AeadInvocation base .
   have within (i : Nat) (hi : i < 16) : (aeadOutput call.cpu call.capacity).Contains (atByte tail i) := by
     rw [atByte, tailAddress, BitVec.add_assoc, BitVec.add_assoc, ← BitVec.ofNat_add, ← BitVec.ofNat_add]
     exact caller_region_contains_offset _ call.outputExtent _ (by change 24 + (n + i) < call.capacity; omega)
-  have checked : checkFragment encryptInstructions 0xba sealTagStart = true := by decide +kernel
+  have checked : checkFragment encryptInstructions 0xc0 sealTagStart = true := by decide +kernel
   have noData : DataGrants sealTagStart s := by repeat' first | exact True.intro | exact rfl | constructor
   obtain ⟨start, ran, stagedReplay⟩ := prior.fragment call checked ready.pc noData
   obtain ⟨whereTo, mem, dst, zero⟩ := seal_tag_start_effect s
@@ -49,7 +49,7 @@ theorem aead_finish_seal {base s first ciphertext} (call : AeadInvocation base .
   have stack : staged.reg 2#5 = aeadWorkspace call.cpu :=
     (execute_keeps_register _ _ _ (by decide)).trans ready.inputs.arguments.stack
   have pointer : staged.reg 6#5 = tail := by rw [dst, ready.inputs.pointer, ready.inputs.count]; rfl
-  have atLoop : staged.pc = routineAddress base .seal + 0xc0#64 := by
+  have atLoop : staged.pc = routineAddress base .seal + 0xc6#64 := by
     rw [whereTo, ready.pc, BitVec.add_assoc]
     rfl
   have readable (i : Nat) (hi : i < 16) : staged.mem.canRead (atByte (staged.reg 2#5 + 144#64) i) 1 = true := by

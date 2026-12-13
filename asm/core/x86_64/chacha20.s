@@ -139,11 +139,13 @@ FUNCTION crypto_chacha20_aead_encrypt
     POLY_KEY
     mov     %rbx, %rdi                      /* C = P ^ the key stream from block 1 */
     mov     %rbp, %rsi
-    mov     $1, %edx
+    movl    $1, A_LENGTHS(%rsp)
+    lea     A_LENGTHS(%rsp), %rdx
     mov     CRYPTO_BYTES_OFFSET(%r12), %rcx
     add     %r12, %rcx
-    lea     CRYPTO_BYTES_FIXED(%r14), %r8
-    mov     %r15, %r9
+    mov     %r15, A_LENGTHS+8(%rsp)
+    lea     A_LENGTHS+8(%rsp), %r8
+    lea     CRYPTO_BYTES_FIXED(%r14), %r9
     call    crypto_chacha20_xor
     lea     CRYPTO_BYTES_FIXED(%r14), %rax
     mov     %rax, A_CT(%rsp)
@@ -198,10 +200,12 @@ FUNCTION crypto_chacha20_aead_decrypt
     jnz     9f
     mov     %rbx, %rdi
     mov     %rbp, %rsi
-    mov     $1, %edx
+    movl    $1, A_LENGTHS(%rsp)
+    lea     A_LENGTHS(%rsp), %rdx
     mov     A_CT(%rsp), %rcx
-    lea     CRYPTO_BYTES_FIXED(%r14), %r8
-    mov     %r15, %r9
+    mov     %r15, A_LENGTHS+8(%rsp)
+    lea     A_LENGTHS+8(%rsp), %r8
+    lea     CRYPTO_BYTES_FIXED(%r14), %r9
     call    crypto_chacha20_xor
     movq    $CRYPTO_BYTES_FIXED, CRYPTO_BYTES_OFFSET(%r14)
     mov     %r15, CRYPTO_BYTES_COUNT(%r14)
@@ -287,12 +291,16 @@ LOCAL_FUNCTION crypto_chacha20_block
 END_FUNCTION crypto_chacha20_block
 
 /*
- * crypto_chacha20_xor(key, nonce, counter, source, target, count): target =
+ * crypto_chacha20_xor(key, nonce, counter, source, count, target): target =
  * source ^ the key stream from block counter on (RFC 8439 section 2.4), for
  * count bytes. rbx key, rbp nonce, r12d counter, r13 source, r14 target,
  * r15 bytes left. The key stream block at rsp.
  */
 LOCAL_FUNCTION crypto_chacha20_xor
+    mov     (%rdx), %edx
+    mov     (%r8), %r10
+    mov     %r9, %r8
+    mov     %r10, %r9
     ENTER   72
     mov     %rdi, %rbx
     mov     %rsi, %rbp
@@ -329,7 +337,8 @@ LOCAL_FUNCTION crypto_chacha20_xor
     inc     %rcx
     cmp     %r15, %rcx
     jb      4b
-9:  LEAVE   72
+9:  xor     %eax, %eax
+    LEAVE   72
 END_FUNCTION crypto_chacha20_xor
 
 /* ---------------------------------------------------------------- Poly1305 */

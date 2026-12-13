@@ -49,7 +49,7 @@ theorem CiphertextSetupTrace.public {base mode a b x y} (same : @SameAeadPublic 
   cases mode
   · obtain ⟨argsA, runA, eqA, setupA, bodyA⟩ := left
     obtain ⟨argsB, runB, eqB, setupB, bodyB⟩ := right
-    simp only [cipherTraceRegisters, same.text] at setupA
+    simp only [cipherTraceRegisters, same.text, same.workspace] at setupA
     rw [same.workspace, same.key, same.nonce, same.source, same.target, same.count] at bodyA
     rw [eqA, eqB, setupA.public setupB (by rfl), bodyA.public bodyB]
   · change FragmentTrace openCipherRecord _ [(19#5, (aeadText a.cpu a.text).base)] x at left
@@ -63,7 +63,7 @@ theorem CiphertextSetupTrace.cost {base mode} {call : AeadInvocation base mode} 
   · obtain ⟨a, b, eq, setup, body⟩ := trace
     have huge := body.cost
     simp only [eq, List.length_append, setup.cost]
-    change 8 + b.length ≤ 60 + 1901 * ((cipherCount call + 63) / 64)
+    change 11 + b.length ≤ 60 + 1901 * ((cipherCount call + 63) / 64)
     omega
   · have ready : FragmentTrace openCipherRecord _ _ events := trace
     rw [ready.cost]
@@ -191,6 +191,7 @@ theorem OpenFinishTrace.public {base a b x y} (same : @SameAeadPublic base .open
   · obtain ⟨setupA, xorA, endA⟩ := if_pos authentic ▸ tailA
     obtain ⟨setupB, xorB, endB⟩ := if_pos (route.mp authentic) ▸ tailB
     rw [same.workspace, same.key, same.nonce, same.source, same.target, same.count] at xorA
+    simp only [cipherTraceRegisters, same.workspace] at setupA
     rw [same.output] at endA
     rw [setupA.public setupB (by rfl), xorA.public xorB, endA.public endB (by rfl)]
   · obtain ⟨eq1, eq2, eq3⟩ := if_neg authentic ▸ tailA
@@ -207,7 +208,7 @@ theorem OpenFinishTrace.cost {base} {call : AeadInvocation base .openPacket} {ev
   · obtain ⟨setup, xor, finish⟩ := if_pos authentic ▸ tail
     have bound := xor.cost
     rw [setup.cost, finish.cost]
-    change 149 + 6 + cipher.length + 4 ≤ _
+    change 149 + 9 + cipher.length + 4 ≤ _
     omega
   · obtain ⟨args, cipher, header⟩ := if_neg authentic ▸ tail
     simp only [args, cipher, header, List.length_nil, Nat.add_zero]

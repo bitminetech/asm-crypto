@@ -49,7 +49,7 @@ theorem CiphertextSetupTrace.public {base mode a b x y} (same : @SameAeadPublic 
   cases mode
   · obtain ⟨argsA, runA, eqA, setupA, bodyA⟩ := left
     obtain ⟨argsB, runB, eqB, setupB, bodyB⟩ := right
-    simp only [cipherTraceData, same.text] at setupA
+    simp only [cipherTraceData, same.text, same.workspace] at setupA
     rw [same.workspace, same.key, same.nonce, same.source, same.target, same.count] at bodyA
     rw [eqA, eqB, setupA.public setupB (cipher_args_checked .seal), bodyA.public bodyB]
   · exact left.trans right.symm
@@ -61,7 +61,7 @@ theorem CiphertextSetupTrace.cost {base mode} {call : AeadInvocation base mode} 
   · obtain ⟨a, b, eq, setup, body⟩ := trace
     have limit := body.cost
     simp only [eq, List.length_append, setup.cost]
-    have setupLength : (cipherArgs .seal).length ≤ 36 := by decide +kernel
+    have setupLength : (cipherArgs .seal).length ≤ 31 := by decide +kernel
     change (cipherArgs .seal).length + b.length ≤ 60 + 2000 * ((cipherCount call + 63) / 64)
     omega
   · have nil : events = [] := trace
@@ -174,7 +174,7 @@ theorem SealFinishTrace.public {base a b x y} (same : @SameAeadPublic base .seal
   unfold SealFinishTrace at left right
   dsimp only at left right
   rw [same.output, same.tag, same.tagAddress] at left
-  exact left.public right (show checkFragment encryptInstructions 0x137 sealOutput = true by decide +kernel)
+  exact left.public right (show checkFragment encryptInstructions 0x152 sealOutput = true by decide +kernel)
 
 theorem SealFinishTrace.cost {base} {call : AeadInvocation base .seal} {events}
     (trace : SealFinishTrace call events) : events.length ≤ 40 := by
@@ -186,7 +186,7 @@ theorem OpenOutputTrace.public {base a b x y} (same : @SameAeadPublic base .open
   unfold OpenOutputTrace at left right
   dsimp only at left right
   rw [same.output] at left
-  exact left.public right (show checkFragment decryptInstructions 0x176 openOutput = true by decide +kernel)
+  exact left.public right (show checkFragment decryptInstructions 0x191 openOutput = true by decide +kernel)
 
 theorem OpenFinishTrace.public {base a b x y} (same : @SameAeadPublic base .openPacket a b)
     (gate : aeadGate .openPacket a.text.bytes.size a.capacity = none)

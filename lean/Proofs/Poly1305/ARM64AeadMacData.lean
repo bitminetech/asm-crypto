@@ -15,11 +15,11 @@ def lengthsCall : AeadMode → CallId
   | .openPacket => .openLengths
 
 def lengthsOffset : AeadMode → Nat
-  | .seal => 0xdc
+  | .seal => 0xe8
   | .openPacket => 0xcc
 
 def aeadEmitOffset : AeadMode → Nat
-  | .seal => 0x108
+  | .seal => 0x114
   | .openPacket => 0xf8
 
 theorem aead_data_checked (mode : AeadMode) :

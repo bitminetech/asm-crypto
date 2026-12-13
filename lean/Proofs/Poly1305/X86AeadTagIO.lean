@@ -67,18 +67,18 @@ theorem verify_tag_prefix_effect (s : Cpu) (live : s.ms = none) :
   exact tag_mismatch_decide _ _ _ _
 
 set_option maxHeartbeats 4800000 in
-theorem verify_tag_effect (s : Cpu) (live : s.ms = none) (destination : canonical (s.rip + 92#64) = true) :
+theorem verify_tag_effect (s : Cpu) (live : s.ms = none) (destination : canonical (s.rip + 119#64) = true) :
     let out := execute verifyTag s
-    out.rip = s.rip + (if tagMismatch s = 0#64 then 44#64 else 92#64) ∧
+    out.rip = s.rip + (if tagMismatch s = 0#64 then 44#64 else 119#64) ∧
     out.ms = none ∧ out.mem = s.mem ∧ out.regs.get .rax = 6#64 ∧
     out.regs.get .rsp = s.regs.get .rsp := by
-  have folded : verifyTag = verifyTagPrefix ++ [⟨.jcc .ne 48#64, 2⟩] := by decide
+  have folded : verifyTag = verifyTagPrefix ++ [⟨.jcc .ne 75#64, 2⟩] := by decide
   rw [folded, execute_append]
   let tested := execute verifyTagPrefix s
   obtain ⟨pc, ready, memory, status, stack, c⟩ := verify_tag_prefix_effect s live
   change tested.rip = _ at pc
-  change let out := X86.step ⟨.jcc .ne 48#64, 2⟩ tested
-    out.rip = s.rip + (if tagMismatch s = 0#64 then 44#64 else 92#64) ∧
+  change let out := X86.step ⟨.jcc .ne 75#64, 2⟩ tested
+    out.rip = s.rip + (if tagMismatch s = 0#64 then 44#64 else 119#64) ∧
       out.ms = none ∧ out.mem = s.mem ∧ out.regs.get .rax = 6#64 ∧ out.regs.get .rsp = s.regs.get .rsp
   rw [step_jcc _ _ ready (by intro _; rw [pc, BitVec.add_assoc, BitVec.add_assoc]; exact destination)]
   change tested.ms = none at ready
@@ -136,7 +136,7 @@ theorem verify_tag_accesses (s : Cpu) (live : s.ms = none) :
     dataEvents verifyTag s = some [readWord (s.regs.get .rsp + 160#64), readWord (localTag s),
       readWord (tagAddress s), readWord (localTag s + 8#64), readWord (tagAddress s + 8#64)] := by
   have noOr : ∀ x : Cpu, localAccesses x ⟨.bin .or .q (.reg .rax) (.reg .rdx), 3⟩ = some [] := by intro; rfl
-  have noBranch : ∀ x : Cpu, localAccesses x ⟨.jcc .ne 48#64, 2⟩ = some [] := by intro; rfl
+  have noBranch : ∀ x : Cpu, localAccesses x ⟨.jcc .ne 75#64, 2⟩ = some [] := by intro; rfl
   simp only [verifyTag, dataEvents, load_word_accesses, add_reg_accesses, xor_memory_accesses, noOr, noBranch,
     immediate_accesses, Option.bind_some, Option.map_some, List.nil_append, List.append_nil, List.cons_append]
   simp (config := {decide := true}) [load_word_effect, add_reg_effect, xor_memory_effect, or_word_effect,
@@ -144,9 +144,9 @@ theorem verify_tag_accesses (s : Cpu) (live : s.ms = none) :
 
 set_option maxRecDepth 8192 in
 set_option maxHeartbeats 8000000 in
-theorem verify_tag_saved (s : Cpu) (live : s.ms = none) (destination : canonical (s.rip + 92#64) = true)
+theorem verify_tag_saved (s : Cpu) (live : s.ms = none) (destination : canonical (s.rip + 119#64) = true)
     (i : Fin 6) : (execute verifyTag s).regs.get (savedReg i) = s.regs.get (savedReg i) := by
-  have folded : verifyTag = verifyTagPrefix ++ [⟨.jcc .ne 48#64, 2⟩] := by decide
+  have folded : verifyTag = verifyTagPrefix ++ [⟨.jcc .ne 75#64, 2⟩] := by decide
   rw [folded, execute_append]
   let tested := execute verifyTagPrefix s
   obtain ⟨pc, wake, _, _, _, _⟩ := verify_tag_prefix_effect s live
@@ -157,7 +157,7 @@ theorem verify_tag_saved (s : Cpu) (live : s.ms = none) (destination : canonical
     simp only [verifyTagPrefix, verifyTag, List.take_succ_cons, List.take_zero, execute, List.foldl_cons, List.foldl_nil]
     simp (config := {decide := true}) [load_word_effect, add_reg_effect, xor_memory_effect, or_word_effect,
       immediate_effect, live, Regs.get_set_ne, a, c, d]
-  change (X86.step ⟨.jcc .ne 48#64, 2⟩ tested).regs.get _ = _
+  change (X86.step ⟨.jcc .ne 75#64, 2⟩ tested).regs.get _ = _
   rw [step_jcc _ _ wake (by intro _; rw [pc, BitVec.add_assoc, BitVec.add_assoc]; exact destination)]
   exact keep
 

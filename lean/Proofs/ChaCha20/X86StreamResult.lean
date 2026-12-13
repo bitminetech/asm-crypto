@@ -35,6 +35,7 @@ structure XorResult (s out : Cpu) : Prop where
   returns : out.rip = s.mem.readSize .q (s.regs.get .rsp)
   stack : out.regs.get .rsp = s.regs.get .rsp + 8#64
   live : out.ms = none
+  status : out.regs.get .rax = 0#64
   saves : ∀ i : Fin 6, out.regs.get (savedReg i) = s.regs.get (savedReg i)
   exterior : ∀ p, 128 ≤ (p - (s.regs.get .rsp - 128#64)).toNat →
     (s.regs.get .r9).toNat ≤ (p - s.regs.get .r8).toNat → out.mem.read p = s.mem.read p
@@ -123,14 +124,24 @@ theorem xor_serial (s : Cpu) (entry : XorEntry s) : XorResult s (runXor s) := by
       s.mem.read (atByte (atByte (savedBase s) 48) j)
     rw [atByte_add]
     exact frame_saved_outside .entry s _ (by rw [atByte_delta _ _ (by omega)]; omega)
+  let returning := step xorSuccess done
+  have ⟨running, memoryEq, spEq, status⟩ := xor_success_projections done doneMS
+  change returning.ms = none at running
+  change returning.mem = done.mem at memoryEq
+  change returning.regs.get .rsp = done.regs.get .rsp at spEq
+  change returning.regs.get .rax = 0#64 at status
   have ⟨restoredSP, restoredPC, restoredMem⟩ :=
-    Crypto.HMACSHA256.X86_64.restored_stack_and_link done 72#64 4
-  have actual : execute xorReturn done = restoredState done 72#64 4 :=
+    Crypto.HMACSHA256.X86_64.restored_stack_and_link returning 72#64 4
+  rw [spEq] at restoredSP
+  rw [memoryEq, spEq] at restoredPC
+  rw [memoryEq] at restoredMem
+  have actual : execute xorReturn done = restoredState returning 72#64 4 :=
     epilogue_effect done doneMS (by rw [link]; exact entry.link)
   rw [runXor, prologue_effect _ entry.live]
   change XorResult s (execute xorReturn done)
   rw [actual]
-  refine ⟨?_, ?_, ?_, (Crypto.HMACSHA256.X86_64.restored_live _ _ _).trans doneMS, ?_, ?_⟩
+  refine ⟨?_, ?_, ?_, (Crypto.HMACSHA256.X86_64.restored_live _ _ _).trans running,
+    (Crypto.HMACSHA256.X86_64.restored_status _ _ _).trans status, ?_, ?_⟩
   · rw [restoredMem]
     have proof := buffer_reference (byteView start.mem) (byteView done.mem) (streamKey start) (streamNonce start)
       (sourceBase start) (targetBase start) (streamCounter start) (streamLength start) entry.counter report.bytes
@@ -145,7 +156,7 @@ theorem xor_serial (s : Cpu) (entry : XorEntry s) : XorResult s (runXor s) := by
     simp only [BitVec.add_assoc, BitVec.sub_eq_add_neg]
     rfl
   · intro i
-    rw [Crypto.HMACSHA256.X86_64.restored_register]
+    rw [Crypto.HMACSHA256.X86_64.restored_register, memoryEq, spEq]
     have address : done.regs.get .rsp + 72#64 = savedBase s := by
       rw [doneSP]
       simp [savedBase, BitVec.sub_eq_add_neg, BitVec.add_assoc]

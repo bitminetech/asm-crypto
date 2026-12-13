@@ -16,8 +16,8 @@ def CopyWidth.limit (w : CopyWidth) (cpu : Arm64.State) : Nat :=
   | .byte => (cpu.readReg64 .x24).toNat
 
 def CopyWidth.start : CopyWidth → Nat
-  | .word => xorOffset + 0x64
-  | .byte => xorOffset + 0x94
+  | .word => xorBodyOffset + 0x64
+  | .byte => xorBodyOffset + 0x94
 
 def CopyWidth.code (w : CopyWidth) : List Arm64.Instr := xorSliceCode w ++ w.control
 

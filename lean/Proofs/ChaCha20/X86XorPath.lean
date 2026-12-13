@@ -12,14 +12,14 @@ private theorem live_ms {s : Cpu} (h : s.stopped = false) : s.ms = none :=
 set_option maxRecDepth 16384 in
 set_option maxHeartbeats 24000000 in
 private theorem wrapper_fragments :
-    linkedFragment xorOffset xorEnter = true ∧
-    linkedFragment (xorOffset + 0x20) inputGuard = true ∧
-    linkedFragment (xorOffset + 0x25) (blockArguments ++ [localBlockCall]) = true ∧
-    linkedFragment (xorOffset + 0x3d) selectChunk = true ∧
-    linkedFragment (xorOffset + 0x46) [startIndex] = true ∧
-    linkedFragment (xorOffset + 0x5f) advanceStream = true ∧
-    linkedFragment (xorOffset + 0x6d) [startIndex] = true ∧
-    linkedFragment (xorOffset + 0x84) xorReturn = true := by
+    linkedFragment xorBodyOffset xorEnter = true ∧
+    linkedFragment (xorBodyOffset + 0x20) inputGuard = true ∧
+    linkedFragment (xorBodyOffset + 0x25) (blockArguments ++ [localBlockCall]) = true ∧
+    linkedFragment (xorBodyOffset + 0x3d) selectChunk = true ∧
+    linkedFragment (xorBodyOffset + 0x46) [startIndex] = true ∧
+    linkedFragment (xorBodyOffset + 0x5f) advanceStream = true ∧
+    linkedFragment (xorBodyOffset + 0x6d) [startIndex] = true ∧
+    linkedFragment (xorBodyOffset + 0x84) xorReturn = true := by
   refine ⟨by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel,
     by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel⟩
 
@@ -32,7 +32,7 @@ attribute [local irreducible] execute runSlice runCopy runBlock enterBlock
 set_option maxRecDepth 8192 in
 set_option maxHeartbeats 6600000 in
 theorem iteration_path {base : Val} {s : Cpu} (entry : IterationEntry s)
-    (pc : s.rip = atByte base (xorOffset + 0x25)) :
+    (pc : s.rip = atByte base (xorBodyOffset + 0x25)) :
     LinkedPath base s (iterationPath s) (runSlice s) := by
   let args := enterBlock s
   let padded := nestedBlock s
@@ -50,14 +50,14 @@ theorem iteration_path {base : Val} {s : Cpu} (entry : IterationEntry s)
   have target : args.rip = base := by
     change (enterBlock s).rip = base
     rw [call]
-    change s.rip - 421#64 = base
+    change s.rip - 432#64 = base
     rw [pc]
-    simp [atByte, xorOffset, BitVec.sub_eq_add_neg, BitVec.add_assoc]
+    simp [atByte, xorBodyOffset, xorOffset, BitVec.sub_eq_add_neg, BitVec.add_assoc]
   have callee := (block_path args target (nested_admitted s entry.block).1).linked
   have returned : NestedResult s padded := nested_effect s entry.block
-  have selectPC : padded.rip = atByte base (xorOffset + 0x3d) := by
+  have selectPC : padded.rip = atByte base (xorBodyOffset + 0x3d) := by
     rw [returned.returns, callReturn, pc]
-    simp [atByte, xorOffset, BitVec.add_assoc]
+    simp [atByte, xorBodyOffset, xorOffset, BitVec.add_assoc]
   have canonicalTail : canonical (padded.rip + 48#64) = true := by
     rw [returned.returns]
     simpa only [callReturn, BitVec.add_assoc] using entry.tail
@@ -104,15 +104,15 @@ theorem iteration_path {base : Val} {s : Cpu} (entry : IterationEntry s)
   rw [iterationPath, runSlice]
   by_cases small : streamLength s < 64
   · rw [if_pos small, if_pos small]
-    have indexPC : selected.rip = atByte base (xorOffset + 0x6d) := by
+    have indexPC : selected.rip = atByte base (xorBodyOffset + 0x6d) := by
       rw [lastPC, if_pos small, pc]
-      simp [atByte, xorOffset, BitVec.add_assoc]
+      simp [atByte, xorBodyOffset, xorOffset, BitVec.add_assoc]
     have idx := linked_fragment wrapper_fragments.2.2.2.2.2.2.1 indexPC
       (show (execute [startIndex] selected).ms = none by rw [init]; exact live_ms live)
     rw [init] at idx
     have copyPC : start.rip = atByte base CopyWidth.byte.startOffset := by
       rw [after, indexPC]
-      simp [atByte, xorOffset, CopyWidth.startOffset, BitVec.add_assoc]
+      simp [atByte, xorBodyOffset, xorOffset, CopyWidth.startOffset, BitVec.add_assoc]
     have cap : chunkLength s = streamLength s := Nat.min_eq_right (by omega)
     have size : (CopyWidth.byte.limit start).toNat = chunkLength s := by
       change (start.regs.get .r15).toNat = _
@@ -122,15 +122,15 @@ theorem iteration_path {base : Val} {s : Cpu} (entry : IterationEntry s)
       (by rw [startPC, if_pos small]; exact entry.byteLoop)
     exact (shaped.append idx).append (copy_path .byte (streamLength s) start copyPC safe)
   · rw [if_neg small, if_neg small]
-    have indexPC : selected.rip = atByte base (xorOffset + 0x46) := by
+    have indexPC : selected.rip = atByte base (xorBodyOffset + 0x46) := by
       rw [lastPC, if_neg small, pc]
-      simp [atByte, xorOffset, BitVec.add_assoc]
+      simp [atByte, xorBodyOffset, xorOffset, BitVec.add_assoc]
     have idx := linked_fragment wrapper_fragments.2.2.2.2.1 indexPC
       (show (execute [startIndex] selected).ms = none by rw [init]; exact live_ms live)
     rw [init] at idx
     have copyPC : start.rip = atByte base CopyWidth.word.startOffset := by
       rw [after, indexPC]
-      simp [atByte, xorOffset, CopyWidth.startOffset, BitVec.add_assoc]
+      simp [atByte, xorBodyOffset, xorOffset, CopyWidth.startOffset, BitVec.add_assoc]
     have cap : chunkLength s = 64 := Nat.min_eq_left (by omega)
     have safe := permits .word 8 (by rw [cap]; rfl) (by rw [cap]; rfl)
       (by rw [startPC, if_neg small]; exact entry.wordLoop)
@@ -146,9 +146,9 @@ def chunksPath : Nat → Cpu → List Instr
 set_option maxRecDepth 8192 in
 set_option maxHeartbeats 7200000 in
 theorem chunks_path {base : Val} (n : Nat) (s : Cpu) (entry : StreamEntry s)
-    (count : n = (streamLength s + 63) / 64) (pc : s.rip = atByte base (xorOffset + 0x20)) :
+    (count : n = (streamLength s + 63) / 64) (pc : s.rip = atByte base (xorBodyOffset + 0x20)) :
     LinkedPath base s (chunksPath n s) (runChunks n s) := by
-  have guardPart (p : Cpu) (h : StreamEntry p) (atPC : p.rip = atByte base (xorOffset + 0x20)) :
+  have guardPart (p : Cpu) (h : StreamEntry p) (atPC : p.rip = atByte base (xorBodyOffset + 0x20)) :
       LinkedPath base p inputGuard (execute inputGuard p) :=
     linked_fragment wrapper_fragments.2.1 atPC (live_ms (guard_effect p h.live h.code.exit).2.2.2)
   induction n generalizing s with
@@ -160,9 +160,9 @@ theorem chunks_path {base : Val} (n : Nat) (s : Cpu) (entry : StreamEntry s)
     let ready := execute inputGuard s
     let body := copiedChunk s
     let next := advancedChunk s
-    have atBody : ready.rip = atByte base (xorOffset + 0x25) := by
+    have atBody : ready.rip = atByte base (xorBodyOffset + 0x25) := by
       rw [guard.1, if_neg (by omega), pc]
-      simp [atByte, xorOffset, BitVec.add_assoc]
+      simp [atByte, xorBodyOffset, xorOffset, BitVec.add_assoc]
     have acc := iteration_from_guard entry npos
     have middle := iteration_path acc atBody
     rw [chunksPath, runChunks]
@@ -171,13 +171,13 @@ theorem chunks_path {base : Val} (n : Nat) (s : Cpu) (entry : StreamEntry s)
       exact first.append middle
     · rw [if_neg short, if_neg short]
       have outcome : ChunkResult s body := copy_chunk s entry npos
-      have after : body.rip = atByte base (xorOffset + 0x5f) := by
+      have after : body.rip = atByte base (xorBodyOffset + 0x5f) := by
         rw [outcome.pc, if_neg short, pc]
-        simp [atByte, xorOffset, BitVec.add_assoc]
+        simp [atByte, xorBodyOffset, xorOffset, BitVec.add_assoc]
       have step := advance_chunk s entry (by omega)
       have jump := linked_fragment wrapper_fragments.2.2.2.2.2.1 after (live_ms step.live)
       have remaining : n = (streamLength next + 63) / 64 := by rw [step.count]; omega
-      have resume : next.rip = atByte base (xorOffset + 0x20) := step.pc.trans pc
+      have resume : next.rip = atByte base (xorBodyOffset + 0x20) := step.pc.trans pc
       exact (first.append middle).append (jump.append (ih next (step.entry outcome entry) remaining resume))
 
 def xorPath (s : Cpu) : List Instr :=
@@ -186,7 +186,7 @@ def xorPath (s : Cpu) : List Instr :=
 
 set_option maxRecDepth 8192 in
 set_option maxHeartbeats 6300000 in
-theorem xor_path {base : Val} (s : Cpu) (entry : XorEntry s) (pc : s.rip = atByte base xorOffset) :
+theorem xor_path {base : Val} (s : Cpu) (entry : XorEntry s) (pc : s.rip = atByte base xorBodyOffset) :
     LinkedPath base s (xorPath s) (runXor s) := by
   let ready := streamSetup s
   let n := (streamLength ready + 63) / 64
@@ -195,17 +195,17 @@ theorem xor_path {base : Val} (s : Cpu) (entry : XorEntry s) (pc : s.rip = atByt
   have first := linked_fragment wrapper_fragments.1 pc
     (show (execute xorEnter s).ms = none by rw [enter]; exact live_ms entry.stream.live)
   rw [enter] at first
-  have start : ready.rip = atByte base (xorOffset + 0x20) := by
+  have start : ready.rip = atByte base (xorBodyOffset + 0x20) := by
     change (execute inputSetup (enteredFrame .entry s)).rip = _
     rw [stream_setup_effect _ ((entered_frame_live _ _).trans entry.live)]
     change (enteredFrame .entry s).rip + 18#64 = _
     rw [entered_frame_pc, pc]
-    simp [atByte, xorOffset, BitVec.add_assoc, HmacRoutine.allocLength]
+    simp [atByte, xorBodyOffset, xorOffset, BitVec.add_assoc, HmacRoutine.allocLength]
   have body := chunks_path n ready entry.stream rfl start
   have work := stream_body n ready rfl entry.stream
-  have finish : done.rip = atByte base (xorOffset + 0x84) := by
+  have finish : done.rip = atByte base (xorBodyOffset + 0x84) := by
     rw [work.pc, start]
-    simp [atByte, xorOffset, BitVec.add_assoc]
+    simp [atByte, xorBodyOffset, xorOffset, BitVec.add_assoc]
   have final := (xor_serial s entry).live
   have path : runXor s = execute xorReturn done := by rw [runXor, enter]
   rw [path] at final ⊢

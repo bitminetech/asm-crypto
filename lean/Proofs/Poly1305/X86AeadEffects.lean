@@ -28,21 +28,37 @@ def cipherSource (mode : AeadMode) (s : Cpu) : Word :=
   | .openPacket => s.mem.readSize .q (s.regs.get .rsp + 160#64)
 
 def cipherArgsBytes : AeadMode → Word
-  | .seal => 26#64
-  | .openPacket => 26#64
+  | .seal => 53#64
+  | .openPacket => 53#64
+
+theorem xor_counter_one (s : Cpu) (live : s.ms = none) :
+    step aeadXorCounter s = {s with
+      mem := s.mem.writeSize .d (s.regs.get .rsp + 128#64) 1#64
+      rip := s.rip + 11#64} := by
+  have running : s.stopped = false := by simp [Cpu.stopped, live]
+  simp [aeadXorCounter, step, running, wellFormed2, Operand.isMem, Cpu.readOperand, Cpu.writeOperand,
+    Cpu.writeMem, Cpu.setRip, Cpu.getReg, Ea.addr, Ea.offset, fromReg, Value.trunc, Size.mask, BitVec.add_comm]
+
+def cipherArgMemory (s : Cpu) :=
+  (s.mem.writeSize .d (s.regs.get .rsp + 128#64) 1#64).writeSize .q
+    (s.regs.get .rsp + 136#64) (s.regs.get .r15)
 
 set_option maxRecDepth 8192 in
-set_option maxHeartbeats 3200000 in
-theorem cipher_args_effect (mode : AeadMode) (s : Cpu) (live : s.ms = none) :
+set_option maxHeartbeats 7500000 in
+theorem cipher_args_effect (mode : AeadMode) (s : Cpu) (live : s.ms = none)
+    (source : cipherSource mode {s with mem := s.mem.writeSize .d (s.regs.get .rsp + 128#64) 1#64}
+      = cipherSource mode s) :
     let out := execute (cipherArgs mode) s
-    out.rip = s.rip + cipherArgsBytes mode ∧ out.ms = none ∧ out.mem = s.mem ∧
-    out.regs = ((((((s.regs.set .rdi (s.regs.get .rbx)).set .rsi (s.regs.get .rbp)).set .rdx 1#64).set
-      .rcx (cipherSource mode s)).set .r8 (s.regs.get .r14 + 24#64)).set .r9 (s.regs.get .r15)) := by
+    out.rip = s.rip + cipherArgsBytes mode ∧ out.ms = none ∧ out.mem = cipherArgMemory s ∧
+    out.regs = ((((((s.regs.set .rdi (s.regs.get .rbx)).set .rsi (s.regs.get .rbp)).set
+      .rdx (s.regs.get .rsp + 128#64)).set .rcx (cipherSource mode s)).set
+      .r8 (s.regs.get .rsp + 136#64)).set .r9 (s.regs.get .r14 + 24#64)) := by
   cases mode <;> simp only [cipherArgs, sealCipherArgs, openCipherArgs, execute, List.foldl_cons, List.foldl_nil]
   all_goals
-    simp (config := {decide := true}) [move_effect, immediate_effect, load_word_effect, add_reg_effect,
+    simp (config := {decide := true}) [move_effect, xor_counter_one, load_word_effect, add_reg_effect, save_word_effect,
       lea_word_effect, live, Value.trunc, Size.mask, Regs.get_set_ne, Regs.get_set_same, Regs.set_set_same,
-      BitVec.add_assoc, cipherSource, cipherArgsBytes]
+      BitVec.add_assoc, cipherArgMemory, cipherArgsBytes, cipherSource] at source ⊢
+    rw [source]
 
 def recordCipher (mode : AeadMode) : List Instr :=
   match mode with

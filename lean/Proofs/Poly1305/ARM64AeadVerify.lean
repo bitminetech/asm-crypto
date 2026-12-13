@@ -46,7 +46,7 @@ theorem open_input_tag {base} (call : AeadInvocation base .openPacket) {s : Arm6
 structure OpenTagChecked {base} (call : AeadInvocation base .openPacket)
     (block : Arm64.Memory) (ciphertext : ByteArray) (out : Arm64.State) : Prop where
   pc : out.pc = LinkedRoutine.openPacket.address base +
-    (if expectedTag call ciphertext = sealedTag call.text.bytes then 300#64 else 344#64)
+    (if expectedTag call ciphertext = sealedTag call.text.bytes then 300#64 else 356#64)
   state : AeadAuthenticated base .openPacket call block ciphertext (authenticatedValue call block ciphertext) out
   status : out.readReg64 .x0 = 6#64
 
@@ -59,7 +59,7 @@ structure VerifyTagTrace {base} (call : AeadInvocation base .openPacket) (events
     s.mem.canRead (s.sp + 144#64) 8 = true ∧ s.mem.canRead (s.sp + 152#64) 8 = true ∧
     s.mem.canRead (s.readReg64 .x25 + s.readReg64 .x24) 8 = true ∧
     s.mem.canRead (s.readReg64 .x25 + s.readReg64 .x24 + 8#64) 8 = true ∧
-    (runDecoded verifyTag s).pc = LinkedRoutine.openPacket.address base + (if matchesTag then 300#64 else 344#64)
+    (runDecoded verifyTag s).pc = LinkedRoutine.openPacket.address base + (if matchesTag then 300#64 else 356#64)
 
 set_option maxRecDepth 8192 in
 set_option maxHeartbeats 10000000 in
@@ -102,7 +102,7 @@ theorem aead_verify_tag {base block ciphertext s first} (call : AeadInvocation b
   obtain ⟨events, run, replay⟩ := prior.fragment (r := .openPacket) open_tag_checked atCompare
     (call.code _ (by simp [aeadRoutines, aeadRoutine])) (awake.trans ready.state.live)
   have stopped : out.pc = LinkedRoutine.openPacket.address base +
-      (if expectedTag call ciphertext = sealedTag call.text.bytes then 300#64 else 344#64) := by
+      (if expectedTag call ciphertext = sealedTag call.text.bytes then 300#64 else 356#64) := by
     rw [pc, atCompare, atTag, tag, ready.tag, open_input_tag call encoding hasTag]
     split <;> rw [BitVec.add_assoc] <;> rfl
   have keeps := ready.state.advance accepts stack (awake.trans ready.state.live) (verify_keeps s)

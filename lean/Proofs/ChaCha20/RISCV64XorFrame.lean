@@ -39,13 +39,32 @@ theorem input_guard (s : CPU) :
   by_cases empty : s.reg 22#5 = 0#64 <;>
     simp [Crypto.RISCV64.Branch.taken, Crypto.RISCV64.CPU.advance, setPC, empty]
 
-theorem return_effect (s : CPU) : execute xorReturn s = restoredFrame .entry s := by
-  have frame := Crypto.HMACSHA256.RISCV64.return_frame .entry s
+def successState (s : CPU) : CPU := (s.advance 2).put 10#5 0#64
+
+theorem xor_success_step (s : CPU) : xorSuccess.step s = successState s := by
+  simp [xorSuccess, xorScalar, Op.step, Crypto.HMACSHA256.RISCV64.Op.step, Instruction.step,
+    successState]
+  exact congrArg (fun v => (s.advance 2).put 10#5 v) (Crypto.RISCV64.reg_zero s)
+
+set_option maxHeartbeats 3000000 in
+theorem return_effect (s : CPU) : execute xorReturn s = restoredFrame .entry (successState s) := by
+  have frame := Crypto.HMACSHA256.RISCV64.return_frame .entry (successState s)
   simp only [runRange, Crypto.HMACSHA256.RISCV64.returned_decoded, Option.map_some, Option.some.injEq] at frame
-  rw [xorReturn, execute_core, frame]
+  simp only [xorReturn, execute, List.foldl_cons, xor_success_step]
+  change execute ((returnCode .entry).map Op.core) (successState s) = _
+  rw [execute_core, frame]
+
+@[simp] theorem success_memory (s : CPU) : (successState s).mem = s.mem := rfl
+
+@[simp] theorem success_sp (s : CPU) : (successState s).reg 2#5 = s.reg 2#5 := by
+  simp (config := {decide := true}) [successState, Crypto.RISCV64.CPU.advance,
+    Crypto.RISCV64.CPU.put, Crypto.RISCV64.CPU.reg, Vector.getElem_set]
 
 def runEmptyXor (s : CPU) : CPU := execute xorReturn (execute [inputGuard] (execute xorEnter s))
 
+attribute [local irreducible] restoredFrame successState in
+set_option maxRecDepth 8192 in
+set_option maxHeartbeats 3000000 in
 theorem empty_xor (s : CPU) (length : s.reg 15#5 = 0) (aligned : (s.reg 1#5).toNat % 2 = 0) :
     (execute [inputGuard] (execute xorEnter s)).pc = s.pc + 0x8c#64 ∧
     (runEmptyXor s).reg 2#5 = s.reg 2#5 ∧
@@ -68,8 +87,13 @@ theorem empty_xor (s : CPU) (length : s.reg 15#5 = 0) (aligned : (s.reg 1#5).toN
   unfold runEmptyXor
   change body.pc = _ ∧ (execute xorReturn body).reg 2#5 = _ ∧ _
   rw [return_effect]
+  let ready := successState body
+  have rSP : ready.reg 2#5 = (enteredFrame .entry s).reg 2#5 := (success_sp body).trans sp
+  have rMem : ready.mem = (enteredFrame .entry s).mem := (success_memory body).trans unchanged
   have ⟨stack, link, slots⟩ := Crypto.HMACSHA256.RISCV64.epilogue_restores
-    .entry s body sp aligned (by intros; rw [unchanged])
-  exact ⟨atReturn, stack, link, slots, (Crypto.HMACSHA256.RISCV64.restoredFrame_memory _ _).trans unchanged⟩
+    .entry s ready rSP aligned (fun _ => congrArg (fun m : Arm64.Memory => m.cells _) rMem)
+  refine ⟨atReturn, stack, link, slots, ?_⟩
+  rw [Crypto.HMACSHA256.RISCV64.restoredFrame_memory, success_memory]
+  exact unchanged
 
 end Crypto.ChaCha20.RISCV64

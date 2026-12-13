@@ -25,9 +25,9 @@ def absorbLabel (mode : AeadMode) (part : AbsorbPart) : CallLabel :=
 
 def absorbArgsOffset (mode : AeadMode) (part : AbsorbPart) : Nat :=
   match mode, part with
-  | .seal, .associated => 0x9b
-  | .seal, .ciphertext => 0xc1
-  | .seal, .lengths => 0xe7
+  | .seal, .associated => 0xb6
+  | .seal, .ciphertext => 0xdc
+  | .seal, .lengths => 0x102
   | .openPacket, .associated => 0x8f
   | .openPacket, .ciphertext => 0xb5
   | .openPacket, .lengths => 0xdb

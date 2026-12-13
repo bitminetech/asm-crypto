@@ -22,12 +22,12 @@ structure StreamGrants (s : CPU) (m : Arm64.Memory) : Prop where
   sourceRead : ∀ i < remainingBytes s, m.canRead (atByte (source s) i) 1 = true
   targetWrite : ∀ i < remainingBytes s, m.canWrite (atByte (target s) i) 1 = true
 
-private theorem at_block {s : CPU} {base : Addr} (pc : s.pc = atByte base (xorOffset + 0x2c)) :
+private theorem at_block {s : CPU} {base : Addr} (pc : s.pc = atByte base (xorBodyOffset + 0x2c)) :
     (enterBlock s).pc = base := by
   rw [call_effect, callArguments]
-  change s.pc - 1020#64 = base
+  change s.pc - 1030#64 = base
   rw [pc]
-  simp [atByte, xorOffset, BitVec.sub_eq_add_neg, BitVec.add_assoc]
+  simp [atByte, xorBodyOffset, xorOffset, BitVec.sub_eq_add_neg, BitVec.add_assoc]
 
 private theorem reserve_shape (s : CPU) : reserveBlock.step s = (s.advance 2).put 2#5 (frameBase s) := by
   simp only [reserveBlock, Op.step, Crypto.HMACSHA256.RISCV64.Op.step, Crypto.RISCV64.Instruction.step,
@@ -125,7 +125,7 @@ attribute [local irreducible] execute runCopy runIteration runBlock
 set_option maxRecDepth 8192 in
 set_option maxHeartbeats 8000000 in
 theorem iteration_data_granted {base : Addr} {s : CPU} {m : Arm64.Memory} (entry : IterationEntry s)
-    (grant : StreamGrants s m) (positive : 0 < remainingBytes s) (pc : s.pc = atByte base (xorOffset + 0x2c))
+    (grant : StreamGrants s m) (positive : 0 < remainingBytes s) (pc : s.pc = atByte base (xorBodyOffset + 0x2c))
     (aligned : base.toNat % 2 = 0) (exec : m.canExec base blockSize = true) :
     ∀ a ∈ dataObservations (iterationPath s) s, a.permitted m = true := by
   let args := blockArguments ++ [localBlockCall]
@@ -286,7 +286,7 @@ set_option maxRecDepth 8192 in
 set_option maxHeartbeats 8500000 in
 theorem chunks_data_granted {base : Addr} (n : Nat) (s : CPU) (m : Arm64.Memory)
     (entry : StreamEntry s) (grant : StreamGrants s m) (count : n = (remainingBytes s + 63) / 64)
-    (pc : s.pc = atByte base (xorOffset + 0x28)) (aligned : base.toNat % 2 = 0)
+    (pc : s.pc = atByte base (xorBodyOffset + 0x28)) (aligned : base.toNat % 2 = 0)
     (exec : m.canExec base blockSize = true) :
     ∀ a ∈ dataObservations (chunksPath n s) s, a.permitted m = true := by
   induction n generalizing s with
@@ -303,11 +303,11 @@ theorem chunks_data_granted {base : Addr} (n : Nat) (s : CPU) (m : Arm64.Memory)
       intro zero
       simp [remainingBytes, zero] at live
     have sameCount : remainingBytes started = remainingBytes s := by rw [shape]; rfl
-    have inBody : started.pc = atByte base (xorOffset + 0x2c) := by
+    have inBody : started.pc = atByte base (xorBodyOffset + 0x2c) := by
       rw [shape]
       change s.pc + 4#64 = _
       rw [pc]
-      simp [atByte, xorOffset, BitVec.add_assoc]
+      simp [atByte, xorBodyOffset, xorOffset, BitVec.add_assoc]
     have bodyEntry : StreamEntry started := by
       have evenAt : started.pc.toNat % 2 = 0 := by rw [inBody]; exact at_aligned aligned (by decide)
       rw [shape] at evenAt ⊢
@@ -318,9 +318,9 @@ theorem chunks_data_granted {base : Addr} (n : Nat) (s : CPU) (m : Arm64.Memory)
     have iter := copy_entry bodyEntry
     have covered := iteration_data_granted iter bodyGrant (sameCount.symm ▸ live) inBody aligned exec
     have outcome := iteration_effect started iter
-    have nextPC : done.pc = atByte base (xorOffset + 0x28) := by
+    have nextPC : done.pc = atByte base (xorBodyOffset + 0x28) := by
       rw [outcome.pc, inBody]
-      simp [atByte, xorOffset, BitVec.sub_eq_add_neg, BitVec.add_assoc]
+      simp [atByte, xorBodyOffset, xorOffset, BitVec.sub_eq_add_neg, BitVec.add_assoc]
     have nextAligned : done.pc.toNat % 2 = 0 := by rw [nextPC]; exact at_aligned aligned (by decide)
     have tailEntry := advance bodyEntry outcome nextAligned
     have tailGrant := after_chunk bodyGrant outcome

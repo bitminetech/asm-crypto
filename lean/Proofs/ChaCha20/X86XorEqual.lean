@@ -27,7 +27,7 @@ def xorScope (base : Val) (s : Cpu) : BorrowScope where
 
 structure XorInvocation (base : Val) where
   cpu : Cpu
-  pc : cpu.rip = atByte base xorOffset
+  pc : cpu.rip = atByte base xorBodyOffset
   code : LinkedImage base cpu
   entry : XorEntry cpu
   inputExtent : (xorInputRegion cpu).Valid
@@ -79,7 +79,7 @@ structure NativeXorResult {base : Val} (c : XorInvocation base) (out : Cpu) : Pr
 attribute [local irreducible] execute runXor runChunks xorPath
 
 structure XorReplayResources (base : Val) (s : Cpu) (authority : Authority) : Prop where
-  pc : s.rip = atByte base xorOffset
+  pc : s.rip = atByte base xorBodyOffset
   entry : XorEntry s
   readFrame : RegionGrants authority false (s.regs.get .rsp - 128#64) 128
   writeFrame : RegionGrants authority true (s.regs.get .rsp - 128#64) 128
@@ -97,10 +97,10 @@ theorem xor_data {base : Val} {s : Cpu} {authority : Authority} (c : XorReplayRe
   let setup := streamSetup s
   let count := (streamLength setup + 63) / 64
   let done := runChunks count setup
-  have prepared : setup.rip = atByte base (xorOffset + 0x20) := by
+  have prepared : setup.rip = atByte base (xorBodyOffset + 0x20) := by
     change (streamSetup s).rip = _
     rw [stream_setup_pc _ c.entry.live, c.pc]
-    exact atByte_add base xorOffset 32
+    exact atByte_add base xorBodyOffset 32
   have body := chunks_path count setup c.entry.stream rfl prepared
   have retired := stream_body count setup rfl c.entry.stream
   have stack : setup.regs.get .rsp = s.regs.get .rsp - 120#64 := by
@@ -170,16 +170,17 @@ def xorSpecification : BorrowedNative where
   environmentAccess := fun env => env.event
   permittedEnvironment := fun env => env.permitted
   result := NativeXorResult
-  stepBound := fun c => 23 + (blockPath.length + 399) * ((streamLength (streamSetup c.cpu) + 63) / 64)
+  stepBound := fun c => 24 + (blockPath.length + 399) * ((streamLength (streamSetup c.cpu) + 63) / 64)
   scheduled := fun {base} c env events out => ScheduledLinkedExecution base c.authority env 0 c.cpu events out
   costed := fun {base} c env _ events out cost =>
     ScheduledLinkedExecution base c.authority env 0 c.cpu events out ∧ cost = events.length
   samePublic a b := SameXorInputs a.cpu b.cpu
 
-namespace chacha20_xor
+namespace chacha20_xor_body
 
 def requirements : Stateless.Requirements := xorSpecification.requirements
 
+set_option maxRecDepth 8192 in
 theorem equal : Stateless.Equal requirements := by
   refine xorSpecification.equal ?_ ?_ (fun _ => ()) ?_
   · intro base c env
@@ -196,5 +197,5 @@ theorem equal : Stateless.Equal requirements := by
   · intro base c env profile events out cost execution
     exact execution.1
 
-end chacha20_xor
+end chacha20_xor_body
 end Crypto.ChaCha20.X86_64

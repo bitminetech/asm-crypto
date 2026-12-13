@@ -52,7 +52,7 @@ def dataCall : AeadMode → CallId
   | .openPacket => .openData
 
 def dataOffset : AeadMode → Nat
-  | .seal => 0xbc
+  | .seal => 0xc8
   | .openPacket => 0xac
 
 theorem aead_aad_checked (mode : AeadMode) :

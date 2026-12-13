@@ -1,11 +1,13 @@
 import Proofs.Poly1305.X86AeadLinked
+import Proofs.ChaCha20.X86XorStandard
 
 namespace Crypto.Poly1305.X86_64
 
 open X86 Crypto.Baseline
 open Crypto.X86_64 (Event)
 open Crypto.ChaCha20.X86_64 (BlockEntry BlockAuthority BlockResult runBlock block_serial block_replay blockPath
-  XorReplayResources LinkedImage XorResult xorPath runXor xor_path xor_serial xor_data linkedImageByte)
+  XorReplayResources LinkedImage XorResult xorPath runXor xor_path xor_serial xor_data linkedImageByte xorBufferState xorWholePath xorPrefix xor_prefix_path xor_prefix_events
+  xorPrefixEvents xor_prefix_effect xorCounterAddress xorCountAddress xorOffset permittedData observations_append data_append)
 
 theorem chacha_addresses (base : Word) :
     routineAddress base .chaCha20Xor =
@@ -81,28 +83,55 @@ theorem aead_block_call {base mode a} (label : CallLabel) (s : Cpu) (site : Call
   rw [result.stack]
   simp only [inside, enteredCall, Regs.get_set_same, BitVec.sub_add_cancel]
 
+set_option maxRecDepth 8192 in
+set_option maxHeartbeats 9000000 in
 theorem aead_xor_call {base mode a} (label : CallLabel) (s : Cpu) (site : CallReady base label a s)
     (member : label.caller ∈ aeadRoutines mode)
-    (resources : XorReplayResources (routineAddress base .chaCha20) (enteredCall base label s) a)
+    (resources : XorReplayResources (routineAddress base .chaCha20) (xorBufferState (enteredCall base label s)) a)
     (image : LinkedImage (routineAddress base .chaCha20) (enteredCall base label s))
+    (pc : (enteredCall base label s).rip = Crypto.ChaCha20.atByte (routineAddress base .chaCha20) xorOffset)
+    (counter : Crypto.ChaCha20.X86_64.RegionGrants a false (xorCounterAddress (enteredCall base label s)) 4)
+    (count : Crypto.ChaCha20.X86_64.RegionGrants a false (xorCountAddress (enteredCall base label s)) 8)
     (fetchGrants : ∀ p, linkedImageByte (routineAddress base .chaCha20) p → canonical p = true ∧ a.executable p) :
-    let inside := enteredCall base label s
+    let called := enteredCall base label s
+    let inside := xorBufferState called
     let out := runXor inside
     ∃ events : List Event, AeadReplay mode base a s events out ∧
-      Crypto.ChaCha20.X86_64.LinkedReplay (routineAddress base .chaCha20) a inside (xorPath inside) events.tail out ∧
+      Crypto.ChaCha20.X86_64.LinkedReplay (routineAddress base .chaCha20) a called (xorWholePath called) events.tail out ∧
       XorResult inside out ∧ out.rip = resume base label ∧ out.regs.get .rsp = s.regs.get .rsp ∧
       events = callTrace label s ++ events.tail := by
-  let inside := enteredCall base label s
-  have path := xor_path inside resources.entry resources.pc
+  let called := enteredCall base label s
+  let inside := xorBufferState called
+  have live : called.ms = none := resources.entry.live
+  have front := xor_prefix_path (routineAddress base .chaCha20) called pc live
+  have path := front.append (xor_path inside resources.entry resources.pc)
   have result := xor_serial inside resources.entry
-  have data := xor_data resources
+  have input : permittedData a (Crypto.ChaCha20.X86_64.observations xorPrefix called) := by
+    rw [xor_prefix_events called live]
+    intro e event access seen p byte
+    simp only [xorPrefixEvents, List.mem_cons, List.not_mem_nil, or_false] at event
+    rcases event with rfl | rfl | rfl | rfl
+    · simp only [List.mem_singleton] at seen
+      subst access
+      obtain ⟨i, hi, rfl⟩ := byte
+      exact counter i hi
+    · simp only [List.mem_singleton] at seen
+      subst access
+      obtain ⟨i, hi, rfl⟩ := byte
+      exact count i hi
+    · contradiction
+    · contradiction
+  have data : permittedData a (Crypto.ChaCha20.X86_64.observations (xorWholePath called) called) := by
+    rw [xorWholePath, Crypto.ChaCha20.X86_64.observations_append, xor_prefix_effect called live, data_append]
+    exact ⟨input, xor_data resources⟩
   have body := path.replay image result.live
     (fun e member => ⟨path.fetch_grants fetchGrants e member, data e member⟩)
     (fun p hit => site.separation p (fetchGrants p hit).2)
-  refine ⟨callTrace label s ++ Crypto.ChaCha20.X86_64.observations (xorPath inside) inside,
+  refine ⟨callTrace label s ++ Crypto.ChaCha20.X86_64.observations (xorWholePath called) called,
     .append (.poly (site.start member)) (.cipher body result.live), body, result,
     result.returns.trans (enteredCall_return base label s), ?_, rfl⟩
   rw [result.stack]
-  simp only [inside, enteredCall, Regs.get_set_same, BitVec.sub_add_cancel]
+  simp (config := {decide := true}) only [inside, xorBufferState, called, enteredCall, Regs.get_set_ne,
+    Regs.get_set_same, BitVec.sub_add_cancel]
 
 end Crypto.Poly1305.X86_64

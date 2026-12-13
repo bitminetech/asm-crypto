@@ -18,7 +18,7 @@ instance {base} (call : AeadInvocation base .openPacket) : Decidable (opensAuthe
 
 def OpenOutputTrace {base} (call : AeadInvocation base .openPacket) (events : List Event) : Prop :=
   let p := (aeadOutput call.cpu call.capacity).base
-  FragmentTrace openOutput (routineAddress base .openPacket + 0x176#64)
+  FragmentTrace openOutput (routineAddress base .openPacket + 0x191#64)
     [writeWord (p + 8#64), writeWord (p + 16#64)] events
 
 structure OpenFinishTrace {base} (call : AeadInvocation base .openPacket) (events : List Event) : Prop where
@@ -53,7 +53,7 @@ theorem aead_finish_open {base s first ciphertext} (call : AeadInvocation base .
     obtain ⟨u, args, cipher, decrypted, _, _, _, returned, running, stack, held, plain, exterior, cipherArgsTrace, cipherTrace⟩ :=
       aead_run_cipher call verified branch live inputs.stack inputs.registers (fun _ => inputs.pointer) room
     let plaintext := buffer (byteView u.mem) (targetAddr call) (cipherCount call)
-    have pc : u.rip = routineAddress base .openPacket + 0x176#64 := by
+    have pc : u.rip = routineAddress base .openPacket + 0x191#64 := by
       rw [returned, resume, callPC, BitVec.add_assoc]
       rfl
     have reference : aeadReference call = .ok ⟨call.capacity, 24, plaintext⟩ :=
@@ -65,7 +65,7 @@ theorem aead_finish_open {base s first ciphertext} (call : AeadInvocation base .
         (away : plaintext.size ≤ (p - targetAddr call).toNat) :
         u.mem.read p = (pushedMemory call.cpu 6).read p := by
       rw [size] at away
-      exact (exterior p (by omega) away).trans (frame p outside)
+      exact (exterior p (by omega) (.inr (by omega)) away).trans (frame p outside)
     have cap : (byteView u.mem).read64 (aeadOutput call.cpu call.capacity).base = BitVec.ofNat 64 call.capacity := by
       apply initial_capacity_word call
       intro i hi
@@ -91,10 +91,10 @@ theorem aead_finish_open {base s first ciphertext} (call : AeadInvocation base .
       · rw [held.2.2.2.2.1]
         exact aead_output_write call 16 (by omega)
     obtain ⟨whereTo, alive, rsp, code, written⟩ := open_output_effect u running
-    have checked : checkFragment decryptInstructions 0x176 openOutput = true := by decide +kernel
+    have checked : checkFragment decryptInstructions 0x191 openOutput = true := by decide +kernel
     obtain ⟨finish, run, fragment⟩ := decrypted.fragment call checked pc grants alive
     let out := execute openOutput u
-    have after : out.rip = routineAddress base .openPacket + 0x187#64 := by
+    have after : out.rip = routineAddress base .openPacket + 0x1a2#64 := by
       change (execute openOutput u).rip = _
       rw [whereTo, pc, BitVec.add_assoc]
       rfl

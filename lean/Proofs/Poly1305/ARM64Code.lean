@@ -22,7 +22,7 @@ def decoded (bytes : List (Array UInt8)) : Option (List (Nat × Arm64.Instr)) :=
 
 private def layout := linkedLayout decodeChunk (fun _ => 4) flow
 
-def chachaBlockOffset : Nat := 0x2e0
+def chachaBlockOffset : Nat := 0x300
 def chachaXorOffset : Nat := chachaBlockOffset + Crypto.ChaCha20.ARM64.xorOffset
 
 set_option maxRecDepth 16384 in
@@ -43,12 +43,10 @@ set_option maxRecDepth 16384 in
 set_option maxHeartbeats 18000000 in
 theorem aead_layouts :
     layout encryptOffset encryptInstructions
-      [(0x64, chachaBlockOffset), (0x70, initOffset), (0x94, chachaXorOffset),
-        (0xb8, blocksOffset), (0xd8, blocksOffset), (0x104, blocksOffset), (0x110, emitOffset)]
+      [(0x64, chachaBlockOffset), (0x70, initOffset), (0xa0, chachaXorOffset), (0xc4, blocksOffset), (0xe4, blocksOffset), (0x110, blocksOffset), (0x11c, emitOffset)]
       (encryptSize - 4) = true ∧
     layout decryptOffset decryptInstructions
-      [(0x70, chachaBlockOffset), (0x7c, initOffset), (0xa8, blocksOffset),
-        (0xc8, blocksOffset), (0xf4, blocksOffset), (0x100, emitOffset), (0x144, chachaXorOffset)]
+      [(0x70, chachaBlockOffset), (0x7c, initOffset), (0xa8, blocksOffset), (0xc8, blocksOffset), (0xf4, blocksOffset), (0x100, emitOffset), (0x150, chachaXorOffset)]
       (decryptSize - 4) = true := by decide +kernel
 
 end Crypto.Poly1305.ARM64

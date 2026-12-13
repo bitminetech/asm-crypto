@@ -18,7 +18,7 @@ def tagPayload {base mode} (call : AeadInvocation base mode) : Word :=
   ciphertextAddress call + BitVec.ofNat 64 (cipherCount call)
 
 def tagStartOffset : AeadMode → Nat
-  | .seal => 0xba
+  | .seal => 0xc0
   | .openPacket => 0xb2
 
 structure TagReady {base mode} (call : AeadInvocation base mode) (ciphertext : ByteArray) (s : CPU) : Prop where
@@ -146,7 +146,7 @@ structure VerifyTrace {base} (call : AeadInvocation base .openPacket) (events : 
       tagLoopObservations (openTagObservations (routineAddress base .openPacket + 0xba#64)
         (aeadTagAddress call.cpu) (tagPayload call)) 0 16 ++ branch ∧
     FragmentTrace openTagStart (routineAddress base .openPacket + 0xb2#64) [] start ∧
-    TerminalTrace openTagBranch.dropLast (scalar (.branch .ne 30#5 0#5 34#64) 4)
+    TerminalTrace openTagBranch.dropLast (scalar (.branch .ne 30#5 0#5 40#64) 4)
       (routineAddress base .openPacket + 0xda#64) [] branch
 
 set_option maxRecDepth 8192 in
@@ -156,7 +156,7 @@ theorem aead_verify_tag {base s first ciphertext} (call : AeadInvocation base .o
     (ok : aeadGate .openPacket call.text.bytes.size call.capacity = none) :
     ∃ out events, AeadReplay .openPacket base call.cpu (first ++ events) out ∧
       out.pc = routineAddress base .openPacket +
-        (if expectedTag call ciphertext = sealedTag call.text.bytes then 0xe0#64 else 0xfe#64) ∧
+        (if expectedTag call ciphertext = sealedTag call.text.bytes then 0xe0#64 else 0x104#64) ∧
       out.reg 10#5 = 6#64 ∧ out.mem = s.mem ∧ AuthenticationInputs call ciphertext out ∧ VerifyTrace call events := by
   let staged := execute openTagStart s
   have startImage : checkFragment decryptInstructions 0xb2 openTagStart = true := by decide +kernel
@@ -192,7 +192,7 @@ theorem aead_verify_tag {base s first ciphertext} (call : AeadInvocation base .o
   obtain ⟨branch, memory, status⟩ := open_tag_branch_effect v
   have unchanged : out.mem = s.mem := memory.trans (compareMem.trans mem)
   have outPC : out.pc = routineAddress base .openPacket +
-      (if expectedTag call ciphertext = sealedTag call.text.bytes then 0xe0#64 else 0xfe#64) := by
+      (if expectedTag call ciphertext = sealedTag call.text.bytes then 0xe0#64 else 0x104#64) := by
     change (execute openTagBranch v).pc = _
     rw [branch, comparePC]
     split

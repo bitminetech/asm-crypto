@@ -29,10 +29,10 @@ instance {base} (call : AeadInvocation base .openPacket) : Decidable (opensAuthe
 structure OpenFinishTrace {base} (call : AeadInvocation base .openPacket) (events : List (List Access)) : Prop where
   parts : ∃ verify args cipher header, events = verify ++ args ++ cipher ++ header ∧ VerifyTrace call verify ∧
     if opensAuthenticated call then
-      FragmentTrace openCipherArgs (routineAddress base .openPacket + 0xe0#64) [] args ∧
+      FragmentTrace openCipherArgs (routineAddress base .openPacket + 0xe0#64) (cipherTraceRegisters call) args ∧
       CipherCallTrace base .openCipher (aeadWorkspace call.cpu) (aeadKey call.cpu).base (aeadNonce call.cpu).base
         (sourceAddr call) (targetAddr call) (cipherCount call) cipher ∧
-      FragmentTrace openHeader (routineAddress base .openPacket + 0xf2#64) [(21#5, (aeadOutput call.cpu call.capacity).base)] header
+      FragmentTrace openHeader (routineAddress base .openPacket + 0xf8#64) [(21#5, (aeadOutput call.cpu call.capacity).base)] header
     else args = [] ∧ cipher = [] ∧ header = []
 
 set_option maxRecDepth 8192 in
@@ -58,7 +58,7 @@ theorem aead_finish_open {base s first ciphertext} (call : AeadInvocation base .
     obtain ⟨u, args, cipher, decrypted, _, _, _, returned, held, count, _, plain, exterior, cipherArgsTrace, cipherTrace⟩ :=
       aead_run_cipher call verified branch inputs.arguments inputs.count (fun _ => inputs.pointer) room
     let plaintext := buffer u.mem (targetAddr call) (cipherCount call)
-    have pc : u.pc = routineAddress base .openPacket + 0xf2#64 := by
+    have pc : u.pc = routineAddress base .openPacket + 0xf8#64 := by
       rw [returned, resume, callPC, BitVec.add_assoc]
       rfl
     have reference : aeadReference call = .ok ⟨call.capacity, 24, plaintext⟩ :=
@@ -67,7 +67,7 @@ theorem aead_finish_open {base s first ciphertext} (call : AeadInvocation base .
     have before (p : Word) (outside : 432 ≤ (p - (aeadStack call.cpu).base).toNat)
         (away : outputBytes call ≤ (p - targetAddr call).toNat) :
         u.mem.cells p = (savedFrame call.cpu).cells p :=
-      (exterior p (by omega) away).trans (frame p outside)
+      (exterior p (by omega) (.inr (by omega)) away).trans (frame p outside)
     have preservedCap := call.capacityHeader
     have cap : u.mem.read64 (aeadOutput call.cpu call.capacity).base = BitVec.ofNat 64 call.capacity := by
       apply initial_capacity_word call

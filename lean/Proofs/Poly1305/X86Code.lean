@@ -62,7 +62,7 @@ def flow (offset : Nat) (i : Instr) : Option Flow :=
 
 private def layout := linkedLayout decodeChunk Instr.len flow
 
-def chachaBlockOffset : Nat := 0x320
+def chachaBlockOffset : Nat := 0x360
 def chachaXorOffset : Nat := chachaBlockOffset + Crypto.ChaCha20.X86_64.xorOffset
 
 set_option maxRecDepth 16384 in
@@ -82,10 +82,10 @@ set_option maxRecDepth 16384 in
 set_option maxHeartbeats 18000000 in
 theorem aead_layouts :
     layout encryptOffset encryptInstructions
-      [(0x5d, chachaBlockOffset), (0x6b, initOffset), (0x8a, chachaXorOffset), (0xbc, blocksOffset), (0xe2, blocksOffset), (0x120, blocksOffset), (0x132, emitOffset)]
+      [(0x5d, chachaBlockOffset), (0x6b, initOffset), (0xa5, chachaXorOffset), (0xd7, blocksOffset), (0xfd, blocksOffset), (0x13b, blocksOffset), (0x14d, emitOffset)]
       (encryptSize - 1) = true ∧
     layout decryptOffset decryptInstructions
-      [(0x6c, chachaBlockOffset), (0x7a, initOffset), (0xb0, blocksOffset), (0xd6, blocksOffset), (0x114, blocksOffset), (0x126, emitOffset), (0x171, chachaXorOffset)]
+      [(0x6c, chachaBlockOffset), (0x7a, initOffset), (0xb0, blocksOffset), (0xd6, blocksOffset), (0x114, blocksOffset), (0x126, emitOffset), (0x18c, chachaXorOffset)]
       (decryptSize - 1) = true := by decide +kernel
 
 end Crypto.Poly1305.X86_64

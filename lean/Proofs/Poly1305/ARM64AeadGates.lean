@@ -16,12 +16,12 @@ def aeadFrame : List Arm64.Instr := saveCode 96#64 ++ [subImm .sp .sp 160]
 def aeadArguments : List Arm64.Instr := [mov .x19 .x0, mov .x20 .x1, mov .x21 .x2, mov .x22 .x3, mov .x23 .x4]
 
 def sealCapacity : List Arm64.Instr :=
-  [setReg .x0 1, readWord .x24 .x21 16, readWord .x9 .x23 0, subtract .x9 40, .bCond .CC 248#64]
-def sealCount : List Arm64.Instr := [compare .x9 .x24, .bCond .CC 240#64]
+  [setReg .x0 1, readWord .x24 .x21 16, readWord .x9 .x23 0, subtract .x9 40, .bCond .CC 260#64]
+def sealCount : List Arm64.Instr := [compare .x9 .x24, .bCond .CC 252#64]
 
-def openTagLength : List Arm64.Instr := [setReg .x0 6, readWord .x24 .x21 16, subtract .x24 16, .bCond .CC 280#64]
-def openCapacity : List Arm64.Instr := [setReg .x0 1, readWord .x9 .x23 0, subtract .x9 24, .bCond .CC 264#64]
-def openCount : List Arm64.Instr := [compare .x9 .x24, .bCond .CC 256#64]
+def openTagLength : List Arm64.Instr := [setReg .x0 6, readWord .x24 .x21 16, subtract .x24 16, .bCond .CC 292#64]
+def openCapacity : List Arm64.Instr := [setReg .x0 1, readWord .x9 .x23 0, subtract .x9 24, .bCond .CC 276#64]
+def openCount : List Arm64.Instr := [compare .x9 .x24, .bCond .CC 268#64]
 
 private def xor (dst lhs rhs : Arm64.Reg) := Arm64.Instr.logicalShift .W64 .EOR dst lhs rhs .LSL 0
 
@@ -30,7 +30,7 @@ def verifyTag : List Arm64.Instr :=
    .addSubShift .W64 .ADD .x11 .x25 .x24 .LSL 0,
    readWord .x12 .x11 0, readWord .x13 .x11 8,
    xor .x9 .x9 .x12, xor .x10 .x10 .x13, .logicalShift .W64 .ORR .x9 .x9 .x10 .LSL 0,
-   setReg .x0 6, .cbz .W64 true .x9 48#64]
+   setReg .x0 6, .cbz .W64 true .x9 60#64]
 
 theorem gates_decoded :
     (encryptInstructions.take 20).mapM Crypto.Keccak256.ARM64.decodeChunk =
@@ -64,7 +64,7 @@ theorem seal_capacity_effect (s : Arm64.State)
     (size : s.mem.canRead (s.readReg64 .x23) 8 = true) :
     let cap := outputCapacity s
     let out := runDecoded sealCapacity s
-    out.pc = s.pc + (if cap.toNat < 40 then 264#64 else 20#64) ∧
+    out.pc = s.pc + (if cap.toNat < 40 then 276#64 else 20#64) ∧
     out.readReg64 .x0 = 1#64 ∧ out.readReg64 .x9 = cap - 40#64 ∧
     out.readReg64 .x24 = sealTextCount s ∧ out.mem = s.mem ∧ out.sp = s.sp ∧ out.status = s.status := by
   let cap := outputCapacity s
@@ -83,7 +83,7 @@ set_option maxHeartbeats 5700000 in
 theorem open_tag_length_effect (s : Arm64.State) (count : s.mem.canRead (s.readReg64 .x21 + 16#64) 8 = true) :
     let length := sealTextCount s
     let out := runDecoded openTagLength s
-    out.pc = s.pc + (if length.toNat < 16 then 292#64 else 16#64) ∧
+    out.pc = s.pc + (if length.toNat < 16 then 304#64 else 16#64) ∧
     out.readReg64 .x0 = 6#64 ∧ out.readReg64 .x24 = length - 16#64 ∧
     out.mem = s.mem ∧ out.sp = s.sp ∧ out.status = s.status := by
   let length := sealTextCount s
@@ -102,7 +102,7 @@ set_option maxHeartbeats 5700000 in
 theorem open_capacity_effect (s : Arm64.State) (size : s.mem.canRead (s.readReg64 .x23) 8 = true) :
     let cap := outputCapacity s
     let out := runDecoded openCapacity s
-    out.pc = s.pc + (if cap.toNat < 24 then 276#64 else 16#64) ∧
+    out.pc = s.pc + (if cap.toNat < 24 then 288#64 else 16#64) ∧
     out.readReg64 .x0 = 1#64 ∧ out.readReg64 .x9 = cap - 24#64 ∧ out.readReg64 .x24 = s.readReg64 .x24 ∧
     out.mem = s.mem ∧ out.sp = s.sp ∧ out.status = s.status := by
   let cap := outputCapacity s
@@ -137,7 +137,7 @@ theorem verify_tag_effect (s : Arm64.State)
     let tag := s.readReg64 .x25 + s.readReg64 .x24
     let out := runDecoded verifyTag s
     out.pc = s.pc + (if Crypto.ChaCha20.readBytes s.mem (s.sp + 144#64) 16 =
-      Crypto.ChaCha20.readBytes s.mem tag 16 then 40#64 else 84#64) ∧
+      Crypto.ChaCha20.readBytes s.mem tag 16 then 40#64 else 96#64) ∧
       out.readReg64 .x0 = 6#64 ∧ out.mem = s.mem ∧ out.sp = s.sp ∧ out.status = s.status := by
   rw [BitVec.add_assoc] at tagHi
   let body := runDecoded verifyTag.dropLast s
@@ -159,8 +159,8 @@ theorem verify_tag_effect (s : Arm64.State)
       Crypto.ChaCha20.readBytes s.mem (s.sp + 144#64) 16 = Crypto.ChaCha20.readBytes s.mem tag 16 := by
     rw [test]
     simpa [BitVec.add_assoc] using tag_compare_bytes s.mem s.mem (s.sp + 144#64) tag
-  have done : runDecoded verifyTag s = execute (.cbz .W64 true .x9 48#64) body := by
-    have cut : verifyTag = verifyTag.dropLast ++ [Arm64.Instr.cbz .W64 true .x9 48#64] := by decide +kernel
+  have done : runDecoded verifyTag s = execute (.cbz .W64 true .x9 60#64) body := by
+    have cut : verifyTag = verifyTag.dropLast ++ [Arm64.Instr.cbz .W64 true .x9 60#64] := by decide +kernel
     conv_lhs => rw [cut, run_append]
     rfl
   dsimp only

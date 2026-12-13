@@ -102,8 +102,8 @@ private theorem guard_observations {s t : Cpu} (same : StreamCursor s t) (a : St
     observations_blank inputGuard _ (by decide +kernel) (live_ms (guard_effect t b.live b.code.exit).2.2.2), same.pc]
 
 theorem body_at_guard {base : Val} {s : Cpu} (entry : StreamEntry s) (positive : 0 < streamLength s)
-    (pc : s.rip = atByte base (xorOffset + 0x20)) :
-    (execute inputGuard s).rip = atByte base (xorOffset + 0x25) := by
+    (pc : s.rip = atByte base (xorBodyOffset + 0x20)) :
+    (execute inputGuard s).rip = atByte base (xorBodyOffset + 0x25) := by
   rw [(guard_effect s entry.live entry.code.exit).1, if_neg (Nat.ne_of_gt positive), pc]
   exact atByte_add _ _ 5
 
@@ -114,7 +114,7 @@ theorem chunk_events_tail (n : Nat) (s : Cpu) (short : streamLength s < 64) :
 
 set_option maxRecDepth 16384 in
 theorem chunk_events_full {base : Val} (n : Nat) (s : Cpu) (entry : StreamEntry s)
-    (full : 64 ≤ streamLength s) (pc : s.rip = atByte base (xorOffset + 0x20)) :
+    (full : 64 ≤ streamLength s) (pc : s.rip = atByte base (xorBodyOffset + 0x20)) :
     observations (chunksPath (n + 1) s) s = observations inputGuard s ++
       observations (iterationPath (execute inputGuard s)) (execute inputGuard s) ++
       blankEvents advanceStream (copiedChunk s).rip ++
@@ -135,7 +135,7 @@ set_option maxRecDepth 16384 in
 set_option maxHeartbeats 5200000 in
 theorem chunks_public_trace {base : Val} (n : Nat) (s t : Cpu) (same : StreamCursor s t)
     (a : StreamEntry s) (b : StreamEntry t) (size : n = (streamLength s + 63) / 64)
-    (pc : s.rip = atByte base (xorOffset + 0x20)) :
+    (pc : s.rip = atByte base (xorBodyOffset + 0x20)) :
     observations (chunksPath n s) s = observations (chunksPath n t) t := by
   induction n generalizing s t with
   | zero =>
@@ -199,17 +199,17 @@ theorem SameXorInputs.entered {s t : Cpu} (same : SameXorInputs s t) (a : XorEnt
 set_option maxRecDepth 8192 in
 set_option maxHeartbeats 5900000 in
 theorem xor_public_trace {base : Val} {s t : Cpu} (same : SameXorInputs s t)
-    (a : XorEntry s) (b : XorEntry t) (atEntry : s.rip = atByte base xorOffset) :
+    (a : XorEntry s) (b : XorEntry t) (atEntry : s.rip = atByte base xorBodyOffset) :
     observations (xorPath s) s = observations (xorPath t) t := by
   let startA := streamSetup s
   let startB := streamSetup t
   let n := (streamLength startA + 63) / 64
   have cursor := same.entered a b
   have sizeB : (streamLength startB + 63) / 64 = n := by rw [← cursor.count]
-  have startPC : startA.rip = atByte base (xorOffset + 0x20) := by
+  have startPC : startA.rip = atByte base (xorBodyOffset + 0x20) := by
     rw [stream_setup_pc s a.live, atEntry]
-    exact atByte_add base xorOffset 32
-  have startPCB : startB.rip = atByte base (xorOffset + 0x20) := cursor.pc.symm.trans startPC
+    exact atByte_add base xorBodyOffset 32
+  have startPCB : startB.rip = atByte base (xorBodyOffset + 0x20) := cursor.pc.symm.trans startPC
   have pathA := (chunks_path n startA a.stream rfl startPC).executes
   have pathB := (chunks_path n startB b.stream sizeB.symm startPCB).executes
   have runA := stream_body n startA rfl a.stream

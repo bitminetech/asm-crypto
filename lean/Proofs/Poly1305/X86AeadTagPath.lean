@@ -19,7 +19,7 @@ def tagPayload {base mode} (call : AeadInvocation base mode) : Word :=
   ciphertextAddress call + BitVec.ofNat 64 (cipherCount call)
 
 def tagStartOffset : AeadMode → Nat
-  | .seal => 0x137
+  | .seal => 0x152
   | .openPacket => 0x12b
 
 structure TagReady {base mode} (call : AeadInvocation base mode) (ciphertext : ByteArray) (s : Cpu) : Prop where
@@ -137,11 +137,11 @@ theorem aead_verify_tag {base s first ciphertext} (call : AeadInvocation base .o
     (ok : aeadGate .openPacket call.text.bytes.size call.capacity = none) :
     ∃ out events, AeadReplay .openPacket base call.authority call.cpu (first ++ events) out ∧
       out.rip = routineAddress base .openPacket +
-        (if expectedTag call ciphertext = sealedTag call.text.bytes then 0x157#64 else 0x187#64) ∧
+        (if expectedTag call ciphertext = sealedTag call.text.bytes then 0x157#64 else 0x1a2#64) ∧
       out.ms = none ∧ out.regs.get .rax = 6#64 ∧ out.mem = s.mem ∧ AuthenticationInputs call ciphertext out ∧ VerifyTrace call events := by
-  have destination : canonical (s.rip + 92#64) = true := by
+  have destination : canonical (s.rip + 119#64) = true := by
     rw [ready.pc, BitVec.add_assoc]
-    exact gate_destination call 0x187 (by decide +kernel)
+    exact gate_destination call 0x1a2 (by decide +kernel)
   have localAddr : localTag s = aeadTagAddress call.cpu := by rw [localTag, ready.inputs.stack]; rfl
   have tagAddr : tagAddress s = tagPayload call := by
     change cipherSource .openPacket s + s.regs.get .r15 = _
@@ -171,7 +171,7 @@ theorem aead_verify_tag {base s first ciphertext} (call : AeadInvocation base .o
   have branch : tagMismatch s = 0#64 ↔ expectedTag call ciphertext = sealedTag call.text.bytes := by
     rw [tag_mismatch_zero, localAddr, tagAddr, ready.tag, aead_input_tag call prior has]
   have outPC : out.rip = routineAddress base .openPacket +
-      (if expectedTag call ciphertext = sealedTag call.text.bytes then 0x157#64 else 0x187#64) := by
+      (if expectedTag call ciphertext = sealedTag call.text.bytes then 0x157#64 else 0x1a2#64) := by
     change (execute verifyTag s).rip = _
     simp only [pc, ready.pc, branch]
     split <;> rw [BitVec.add_assoc] <;> rfl

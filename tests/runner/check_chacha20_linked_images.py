@@ -20,21 +20,21 @@ ROUTINES = {
     "xor": ("crypto_chacha20_xor", "t"),
 }
 TARGETS = {
-    "arm64": ("ARM64", 183, 0x2A8, 0xD0),
-    "x86_64": ("X86_64", 62, 0x17F, 0x93),
-    "riscv64": ("RISCV64", 243, 0x3C8, 0xAA),
+    "arm64": ("ARM64", 183, 0x2A8, 0xE4),
+    "x86_64": ("X86_64", 62, 0x17F, 0xA0),
+    "riscv64": ("RISCV64", 243, 0x3C8, 0xB6),
 }
 CONSTANTS_OFFSET = 0x480  # From the x86-64 block entry to the 16-byte constant.
 # Whole-object pins include text and metadata relocation records. The RV64
 # instruction bytes below come from the fully relaxed linked ELF.
 OBJECTS = {
-    "linux-arm64": (0x40, "b207da106367e41878d11760f03d96690058b3f767d78b494b6d1339f515f103"),
-    "linux-x86_64": (0x40, "7f912cf9b6a90181914448f7d89d67a886709e8d73d04c89b9939c2e1ab835fc"),
-    "linux-riscv64": (0x40, "e136340c1692e693a24b1c060c67ebd5444c77d6cda435b80ce0ba41a8169dc6"),
-    "windows-arm64": (0xDC, "f40b3b08a1552854deb337c7b22f02d3707df727c83cc500a6812453158fb983"),
-    "windows-x86_64": (0xDC, "b251a77d67ff6cae52d5efee839a5e6160c20be42bb360415220f50798b3cfaa"),
-    "macos-arm64": (472, "90958918b6bfd0d58285a9dd77e20e2e267e3dc84e708be4c3cbe0768b76e428"),
-    "macos-x86_64": (472, "b2727db1fcb20a29044f016d6fb301ca2d26ab5445d355a5eafbfb5f2496fa0d"),
+    "linux-arm64": (0x40, "7633777f42c52c630291dce2d1086d7524d02b60a1901764be8c085ea74ea409"),
+    "linux-x86_64": (0x40, "8f8f3736e8a390a08582bcfca3ed3bc9c7dab03b5248e0cb4c44304bc2894f0c"),
+    "linux-riscv64": (0x40, "3a51bffbd900488f24eaaaabc9f803d21d0eae45edda25c3abebee4a266d517b"),
+    "windows-arm64": (0xDC, "70bc76c8ccdfe83b5cb2a3db72ddeaa193d55a4f654a683a76b47e9b6d97617f"),
+    "windows-x86_64": (0xDC, "2745c955113a84f35dbcac3ced762cfb1940c0e24aa9822325751e49951c5bb8"),
+    "macos-arm64": (472, "54c3f460195926c8c101974fcad5116ea84be99873eaafa72398b9da0b09535c"),
+    "macos-x86_64": (472, "bec5fd2fd7542f78df0fa0269210f9a618b9684cff7d301ddcc42dc8173ec399"),
 }
 
 

@@ -38,7 +38,7 @@ theorem open_tag_byte_effect (s : CPU) :
 
 theorem open_tag_branch_effect (s : CPU) :
     let out := execute openTagBranch s
-    out.pc = (if s.reg 30#5 = 0#64 then s.pc + 6#64 else s.pc + 36#64) ∧
+    out.pc = (if s.reg 30#5 = 0#64 then s.pc + 6#64 else s.pc + 42#64) ∧
       out.mem = s.mem ∧ out.reg 10#5 = 6#64 := by
   simp (config := {decide := true}) [openTagBranch, loadImmediate, execute, scalar, Op.step,
     Crypto.ChaCha20.RISCV64.Op.step, Crypto.HMACSHA256.RISCV64.Op.step, Crypto.RISCV64.Instruction.step,
@@ -214,13 +214,13 @@ set_option maxHeartbeats 12500000 in
 theorem aead_copy_tag {base} (call : AeadInvocation base .seal)
     {s first} (prior : AeadReplay .seal base call.cpu first s)
     {n : Nat} (inside : n < 16)
-    (pc : s.pc = routineAddress base .seal + 0xc0#64)
+    (pc : s.pc = routineAddress base .seal + 0xc6#64)
     (index : s.reg 7#5 = BitVec.ofNat 64 n)
     (read : ∀ i < 16, s.mem.canRead (atByte (s.reg 2#5 + 144#64) i) 1 = true)
     (write : ∀ i < 16, s.mem.canWrite (atByte (s.reg 6#5) i) 1 = true)
     (apart : ∀ i < 16, ∀ j < 16, atByte (s.reg 2#5 + 144#64) i ≠ atByte (s.reg 6#5) j) :
     ∃ out events, AeadReplay .seal base call.cpu (first ++ events) out ∧
-      events.length = 7 * (16 - n) ∧ out.pc = routineAddress base .seal + 0xd8#64 ∧
+      events.length = 7 * (16 - n) ∧ out.pc = routineAddress base .seal + 0xde#64 ∧
       out.reg 2#5 = s.reg 2#5 ∧ out.reg 6#5 = s.reg 6#5 ∧
       (∀ i, n ≤ i → i < 16 → out.mem.read8 (atByte (s.reg 6#5) i) =
         s.mem.read8 (atByte (s.reg 2#5 + 144#64) i)) ∧
@@ -261,14 +261,14 @@ theorem aead_copy_tag {base} (call : AeadInvocation base .seal)
       exact ⟨Nat.mod_one _, read n inside⟩
     · simp only [Access.permitted, Width.bytes, beq_iff_eq, Bool.and_eq_true]
       exact ⟨Nat.mod_one _, write n inside⟩
-  have image : checkFragment encryptInstructions 0xc0 sealTagByte = true := by decide +kernel
+  have image : checkFragment encryptInstructions 0xc6 sealTagByte = true := by decide +kernel
   obtain ⟨head, ran, replay⟩ := prior.fragment call image pc grants
   have eventCount : head.length = 7 := replay.event_count
   have seen := replay.observations_eq.trans (seal_tag_observations s)
   have branch : next.pc = (if n + 1 < 16 then s.pc else s.pc + 24#64) := by
     rw [headPC, index, ← BitVec.ofNat_add, BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega : n + 1 < 2 ^ 64)]
   by_cases middle : n + 1 < 16
-  · have again : next.pc = routineAddress base .seal + 0xc0#64 := by rw [branch, if_pos middle, pc]
+  · have again : next.pc = routineAddress base .seal + 0xc6#64 := by rw [branch, if_pos middle, pc]
     have rights : AeadReplay .seal base s head next := .poly (replay.linked (by simp [aeadRoutines, aeadRoutine]))
     have readAgain (i : Nat) (hi : i < 16) : next.mem.canRead (atByte (next.reg 2#5 + 144#64) i) 1 = true := by
       rw [sp]

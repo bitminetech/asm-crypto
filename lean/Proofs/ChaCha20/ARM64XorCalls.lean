@@ -16,14 +16,24 @@ def xorArgs : List Arm64.Instr :=
 
 def xorSetup : List Arm64.Instr := Crypto.HMACSHA256.ARM64.saveCode 96#64 ++ xorArgs
 
-def xorExit : List Arm64.Instr := .addSubImm .W64 .ADD .sp .sp 80#12 false :: restoreCode 96#64
+def xorPrefix : List Arm64.Instr :=
+  [.ldr .W32 .W32 false .x2 (.Offset .x2 0#64), .ldr .W64 .W64 false .x9 (.Offset .x4 0#64),
+   .logicalShift .W64 .ORR .x4 .xzr .x5 .LSL 0,
+   .logicalShift .W64 .ORR .x5 .xzr .x9 .LSL 0]
+
+def xorLinkedSetup : List Arm64.Instr :=
+  Crypto.HMACSHA256.ARM64.saveCode 96#64 ++ xorPrefix ++ xorArgs
+
+def xorSuccess : Arm64.Instr := .moveWide .W64 .MOVZ .x0 0 0
+
+def xorExit : List Arm64.Instr := xorSuccess :: .addSubImm .W64 .ADD .sp .sp 80#12 false :: restoreCode 96#64
 
 def blockArgs : List Arm64.Instr :=
   [move .W64 .x0 .x19, .str .W32 .x21 (.Offset .sp 64#64),
    .addSubImm .W64 .ADD .x1 .sp 64#12 false, move .W64 .x2 .x20,
    .addSubImm .W64 .ADD .x3 .sp 0#12 false]
 
-def blockCallSite : Nat := xorOffset + 0x50
+def blockCallSite : Nat := xorBodyOffset + 0x50
 
 def inputGuard : List Arm64.Instr := [.cbz .W64 false .x24 120#64]
 
@@ -41,13 +51,13 @@ def backToInputGuard : List Arm64.Instr :=
 set_option maxRecDepth 32768 in
 set_option maxHeartbeats 25000000 in
 theorem xor_fragments :
-    checkFragment xorOffset xorSetup = true ∧
-    checkFragment (xorOffset + 0x38) inputGuard = true ∧
-    checkFragment (xorOffset + 0x3c) blockArgs = true ∧
+    checkFragment xorOffset xorLinkedSetup = true ∧
+    checkFragment (xorBodyOffset + 0x38) inputGuard = true ∧
+    checkFragment (xorBodyOffset + 0x3c) blockArgs = true ∧
     decodeOffset blockCallSite = some callBlock ∧
-    checkFragment (xorOffset + 0x54) nextSlice = true ∧
-    checkFragment (xorOffset + 0x80) backToInputGuard = true ∧
-    checkFragment (xorOffset + 0xb0) xorExit = true := by
+    checkFragment (xorBodyOffset + 0x54) nextSlice = true ∧
+    checkFragment (xorBodyOffset + 0x80) backToInputGuard = true ∧
+    checkFragment (xorBodyOffset + 0xb0) xorExit = true := by
   decide +kernel
 
 private theorem sub_80 (x : Address) :
@@ -100,7 +110,7 @@ theorem block_args_effect (cpu : Arm64.State) (aligned : cpu.spAligned = true)
     Arm64.RegFile.read, Arm64.RegFile.write, BitVec.add_assoc]
 
 theorem enter_block (cpu : Arm64.State) :
-    execute callBlock cpu = (cpu.writeReg64 .lr (cpu.pc + 4#64)).setPC (cpu.pc - 768#64) := by
+    execute callBlock cpu = (cpu.writeReg64 .lr (cpu.pc + 4#64)).setPC (cpu.pc - 784#64) := by
   rw [BitVec.sub_eq_add_neg]
   rfl
 
@@ -109,20 +119,20 @@ theorem block_target {base : Address} (cpu : Arm64.State)
     (execute callBlock cpu).pc = base ∧
     (execute callBlock cpu).readReg64 .lr = base + BitVec.ofNat 64 (blockCallSite + 4) := by
   rw [enter_block, pc_set_pc, reg_set_pc, Arm64.Reg.lr, reg_write_gpr]
-  simp (config := { decide := true }) [atCall, blockCallSite, xorOffset, BitVec.sub_eq_add_neg, BitVec.add_assoc]
+  simp (config := { decide := true }) [atCall, blockCallSite, xorBodyOffset, xorOffset, BitVec.sub_eq_add_neg, BitVec.add_assoc]
 
 theorem return_xor (cpu : Arm64.State)
     (aligned : ((cpu.sp + 80#64) &&& 15#64 == 0#64) = true)
     (grants : ∀ i : Fin 12, cpu.mem.canRead (cpu.sp + 80#64 + BitVec.ofNat 64 (8 * i.val)) 8 = true) :
     runDecoded xorExit cpu =
-      restoreState ((cpu.writeReg64 .sp (cpu.sp + 80#64)).advancePC) 96#64 := by
-  let mid := (cpu.writeReg64 .sp (cpu.sp + 80#64)).advancePC
-  have shape : execute (.addSubImm .W64 .ADD .sp .sp 80#12 false) cpu = mid := by
-    simp [execute, Arm64.execInstWithSvc, Arm64.evalAddSub, Arm64.State.readReg,
+      restoreState (((cpu.writeReg64 .x0 0#64).advancePC.writeReg64 .sp (cpu.sp + 80#64)).advancePC) 96#64 := by
+  let mid := ((cpu.writeReg64 .x0 0#64).advancePC.writeReg64 .sp (cpu.sp + 80#64)).advancePC
+  have shape : execute (.addSubImm .W64 .ADD .sp .sp 80#12 false) (execute xorSuccess cpu) = mid := by
+    simp [xorSuccess, execute, Arm64.execInstWithSvc, Arm64.evalAddSub, Arm64.State.readReg,
       Arm64.State.writeReg, addWithCarry64_add, mid]
   have midSP : mid.sp = cpu.sp + 80#64 := by cases cpu; rfl
   have midMem : mid.mem = cpu.mem := by cases cpu; rfl
-  change runDecoded (restoreCode 96#64) (execute (.addSubImm .W64 .ADD .sp .sp 80#12 false) cpu) = _
+  change runDecoded (restoreCode 96#64) (execute (.addSubImm .W64 .ADD .sp .sp 80#12 false) (execute xorSuccess cpu)) = _
   rw [shape]
   apply return_code
   · simpa only [Arm64.State.spAligned, midSP] using aligned

@@ -29,19 +29,24 @@ theorem aead_control_memory_outside (m : Arm64.Memory) (sp count p : Word) (apar
     (aeadControlMemory m sp count).cells p = m.cells p :=
   writeWords_outside _ _ _ 2 _ apart
 
+def xorArgsMemory (s : CPU) : Arm64.Memory :=
+  (s.mem.write32 (s.reg 2#5 + 128#64) 1#32).write64 (s.reg 2#5 + 136#64) (s.reg 22#5)
+
 private theorem zero_reg (s : CPU) : s.reg 0#5 = 0#64 := Crypto.RISCV64.reg_zero s
 
 set_option maxRecDepth 8192 in
 set_option maxHeartbeats 2500000 in
-theorem seal_cipher_args_effect (s : CPU) :
+theorem seal_cipher_args_effect (s : CPU)
+    (source : (s.mem.write32 (s.reg 2#5 + 128#64) 1#32).read64 (s.reg 19#5 + 8#64) =
+      s.mem.read64 (s.reg 19#5 + 8#64)) :
     let out := execute sealCipherArgs s
-    out.pc = s.pc + 20#64 ∧ out.mem = s.mem ∧
-    out.reg 10#5 = s.reg 9#5 ∧ out.reg 11#5 = s.reg 18#5 ∧ out.reg 12#5 = 1#64 ∧
-    out.reg 13#5 = textSource s ∧ out.reg 14#5 = cipherOutput s ∧ out.reg 15#5 = s.reg 22#5 ∧
+    out.pc = s.pc + 26#64 ∧ out.mem = xorArgsMemory s ∧
+    out.reg 10#5 = s.reg 9#5 ∧ out.reg 11#5 = s.reg 18#5 ∧ out.reg 12#5 = s.reg 2#5 + 128#64 ∧
+    out.reg 13#5 = textSource s ∧ out.reg 14#5 = s.reg 2#5 + 136#64 ∧ out.reg 15#5 = cipherOutput s ∧
     out.reg 23#5 = cipherOutput s := by
   simp (config := {decide := true}) [sealCipherArgs, execute, scalar, moveReg, loadImmediate, Op.step,
     Crypto.ChaCha20.RISCV64.Op.step, Crypto.HMACSHA256.RISCV64.Op.step, Crypto.RISCV64.Instruction.step,
-    Crypto.RISCV64.Width.load, zero_reg, textSource, cipherOutput, BitVec.add_assoc]
+    Crypto.RISCV64.Width.load, Crypto.RISCV64.Width.store, xorArgsMemory, zero_reg, source, textSource, cipherOutput, BitVec.add_assoc]
 
 theorem open_cipher_record_effect (s : CPU) :
     let out := execute openCipherRecord s
@@ -54,12 +59,12 @@ set_option maxRecDepth 8192 in
 set_option maxHeartbeats 2500000 in
 theorem open_cipher_args_effect (s : CPU) :
     let out := execute openCipherArgs s
-    out.pc = s.pc + 14#64 ∧ out.mem = s.mem ∧
-    out.reg 10#5 = s.reg 9#5 ∧ out.reg 11#5 = s.reg 18#5 ∧ out.reg 12#5 = 1#64 ∧
-    out.reg 13#5 = s.reg 23#5 ∧ out.reg 14#5 = cipherOutput s ∧ out.reg 15#5 = s.reg 22#5 := by
+    out.pc = s.pc + 20#64 ∧ out.mem = xorArgsMemory s ∧
+    out.reg 10#5 = s.reg 9#5 ∧ out.reg 11#5 = s.reg 18#5 ∧ out.reg 12#5 = s.reg 2#5 + 128#64 ∧
+    out.reg 13#5 = s.reg 23#5 ∧ out.reg 14#5 = s.reg 2#5 + 136#64 ∧ out.reg 15#5 = cipherOutput s := by
   simp (config := {decide := true}) [openCipherArgs, execute, scalar, moveReg, loadImmediate, Op.step,
     Crypto.ChaCha20.RISCV64.Op.step, Crypto.HMACSHA256.RISCV64.Op.step, Crypto.RISCV64.Instruction.step,
-    zero_reg, cipherOutput, BitVec.add_assoc]
+    Crypto.RISCV64.Width.store, xorArgsMemory, zero_reg, cipherOutput, BitVec.add_assoc]
 
 set_option maxRecDepth 8192 in
 set_option maxHeartbeats 2500000 in

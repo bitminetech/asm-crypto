@@ -13,13 +13,17 @@ def aeadBlockArgs : List Instr :=
 
 def aeadInitArgs : List Instr := [leaWord .rsi .rsp 64#64 5, leaWord .rdi .rsp 0#64 4]
 
+def aeadXorCounter : Instr := ⟨.mov .d (.mem (fromReg .rsp 128#64)) (.imm 1#64), 11⟩
+
 def sealCipherArgs : List Instr :=
-  [move .rdi .rbx, move .rsi .rbp, immediate .rdx 1#64,
-   loadWord .rcx .r12 8#64 5, addReg .rcx .r12, leaWord .r8 .r14 24#64 4, move .r9 .r15]
+  [move .rdi .rbx, move .rsi .rbp, aeadXorCounter, leaWord .rdx .rsp 128#64 8,
+   loadWord .rcx .r12 8#64 5, addReg .rcx .r12, saveWord .rsp 136#64 .r15 8, leaWord .r8 .rsp 136#64 8,
+   leaWord .r9 .r14 24#64 4]
 
 def openCipherArgs : List Instr :=
-  [move .rdi .rbx, move .rsi .rbp, immediate .rdx 1#64,
-   loadWord .rcx .rsp 160#64 8, leaWord .r8 .r14 24#64 4, move .r9 .r15]
+  [move .rdi .rbx, move .rsi .rbp, aeadXorCounter, leaWord .rdx .rsp 128#64 8,
+   loadWord .rcx .rsp 160#64 8, saveWord .rsp 136#64 .r15 8, leaWord .r8 .rsp 136#64 8,
+   leaWord .r9 .r14 24#64 4]
 
 def sealCipherRecord : List Instr := [leaWord .rax .r14 24#64 4, saveWord .rsp 160#64 .rax 8]
 def openCipherRecord : List Instr := [loadWord .rax .r12 8#64 5, addReg .rax .r12, saveWord .rsp 160#64 .rax 8]
@@ -56,7 +60,7 @@ def verifyTag : List Instr :=
   [loadWord .rcx .rsp 160#64 8, addReg .rcx .r15, loadWord .rax .rsp 144#64 8,
    ⟨.bin .xor .q (.reg .rax) (.mem (fromReg .rcx 0#64)), 3⟩, loadWord .rdx .rsp 152#64 8,
    ⟨.bin .xor .q (.reg .rdx) (.mem (fromReg .rcx 8#64)), 4⟩, ⟨.bin .or .q (.reg .rax) (.reg .rdx), 3⟩,
-   immediate .rax 6#64, ⟨.jcc .ne 48#64, 2⟩]
+   immediate .rax 6#64, ⟨.jcc .ne 75#64, 2⟩]
 
 set_option maxRecDepth 8192 in
 set_option maxHeartbeats 18000000 in
@@ -67,18 +71,18 @@ theorem fragments_checked :
     checkFragment decryptInstructions 0x71 aeadInitArgs = true ∧
     checkFragment encryptInstructions 0x70 sealCipherArgs = true ∧
     checkFragment decryptInstructions 0x157 openCipherArgs = true ∧
-    checkFragment encryptInstructions 0x8f sealCipherRecord = true ∧
+    checkFragment encryptInstructions 0xaa sealCipherRecord = true ∧
     checkFragment decryptInstructions 0x7f openCipherRecord = true ∧
-    checkFragment encryptInstructions 0x9b aeadAadArgs = true ∧
+    checkFragment encryptInstructions 0xb6 aeadAadArgs = true ∧
     checkFragment decryptInstructions 0x8f aeadAadArgs = true ∧
-    checkFragment encryptInstructions 0xc1 aeadDataArgs = true ∧
+    checkFragment encryptInstructions 0xdc aeadDataArgs = true ∧
     checkFragment decryptInstructions 0xb5 aeadDataArgs = true ∧
-    checkFragment encryptInstructions 0xe7 aeadLengthsArgs = true ∧
+    checkFragment encryptInstructions 0x102 aeadLengthsArgs = true ∧
     checkFragment decryptInstructions 0xdb aeadLengthsArgs = true ∧
-    checkFragment encryptInstructions 0x125 aeadEmitArgs = true ∧
+    checkFragment encryptInstructions 0x140 aeadEmitArgs = true ∧
     checkFragment decryptInstructions 0x119 aeadEmitArgs = true ∧
-    checkFragment encryptInstructions 0x137 sealOutput = true ∧
-    checkFragment decryptInstructions 0x176 openOutput = true ∧
+    checkFragment encryptInstructions 0x152 sealOutput = true ∧
+    checkFragment decryptInstructions 0x191 openOutput = true ∧
     checkFragment decryptInstructions 0x12b verifyTag = true := by decide +kernel
 
 

@@ -5,7 +5,8 @@ namespace Crypto.Poly1305.ARM64
 
 open Crypto.ARM64.Imported Crypto.Baseline
 open Crypto.HMACSHA256 (EncodedByteList copy_offset_distance)
-open Crypto.ChaCha20.ARM64 (memoryBuffer)
+open Crypto.HMACSHA256.ARM64 (stack_mask)
+open Crypto.ChaCha20.ARM64 (memoryBuffer xorCounterAddress xorCountAddress)
 open Crypto.Reference (sealedCiphertext sealedTag)
 open EthLib.Cryptography.ChaCha20Poly1305 (crypt_size)
 
@@ -44,14 +45,15 @@ theorem rejected_tag {base block ciphertext s} (call : AeadInvocation base .open
 private theorem open_entry_code : checkStraightLine openImage 0x12c openCipherArgs = true :=
   aead_fragments_checked.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
 
-private theorem open_exit_code : checkStraightLine openImage 0x148 openOutput = true :=
+private theorem open_exit_code : checkStraightLine openImage 0x154 openOutput = true :=
   aead_fragments_checked.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2
 
 structure OpenOutputTrace {base} (call : AeadInvocation base .openPacket) (events : List InstructionObservation) : Prop where
   trace : ∃ cipher s,
     events = stepEvents (LinkedRoutine.openPacket.address base + 0x12c#64) (aeadWorkspace call.cpu)
-      [[], [], [], [], [], []] ++ cipher ++ Crypto.HMACSHA256.ARM64.decodedEvents openOutput s ∧
-    AeadXorTrace call .openCipher cipher ∧ s.pc = LinkedRoutine.openPacket.address base + 0x148#64 ∧
+      [[], [], [], [⟨true, aeadWorkspace call.cpu + 128#64, 4⟩], [], [],
+        traceWrites (aeadWorkspace call.cpu) [136#64], [], []] ++ cipher ++ Crypto.HMACSHA256.ARM64.decodedEvents openOutput s ∧
+    AeadXorTrace call .openCipher cipher ∧ s.pc = LinkedRoutine.openPacket.address base + 0x154#64 ∧
     s.sp = aeadWorkspace call.cpu ∧ s.readReg64 .x23 = call.cpu.readReg64 .x4 ∧
     s.mem.canWrite (s.readReg64 .x23 + 8#64) 8 = true ∧ s.mem.canWrite (s.readReg64 .x23 + 16#64) 8 = true
 
@@ -64,7 +66,7 @@ theorem aead_finish_open {base block ciphertext s first} (call : AeadInvocation 
     (accepts : gatesRead .openPacket call.text.bytes.size call.capacity = none)
     (sameTag : expectedTag call ciphertext = sealedTag call.text.bytes) :
     ∃ out events, AeadReplay base call.cpu (first ++ events) out ∧
-      events.length ≤ 34 + 1515 * ((cipherLength call + 63) / 64) ∧ AeadExitReady call out ∧ OpenOutputTrace call events := by
+      events.length ≤ 42 + 1515 * ((cipherLength call + 63) / 64) ∧ AeadExitReady call out ∧ OpenOutputTrace call events := by
   let n := cipherLength call
   let p := call.cpu.readReg64 .x4
   let id := CallId.openCipher
@@ -75,10 +77,25 @@ theorem aead_finish_open {base block ciphertext s first} (call : AeadInvocation 
   have pc : s.pc = LinkedRoutine.openPacket.address base + 0x12c#64 := by
     have eq := ready.pc
     rwa [if_pos sameTag] at eq
-  obtain ⟨a0, a1, a2, a3, a4, a5, memory, sp, moved, live⟩ := open_cipher_args_effect s
-  have args : AeadCipherArgs call.cpu call.text n prepared := ⟨sp.trans ready.state.stack, a0.trans k,
-    a1.trans nonce, a2, a3.trans ready.state.pointer, a4.trans (congrArg (· + 24#64) output),
-    (congrArg BitVec.toNat a5).trans ready.state.count, live.trans ready.state.live⟩
+  have align : s.spAligned = true := by
+    unfold Arm64.State.spAligned
+    rw [ready.state.stack, aeadWorkspace, stack_mask _ (aead_frame_aligned _ call.stackAlign 256 (by decide))]
+    rfl
+  have counter : s.mem.canWrite (s.sp + 128#64) 4 = true := by
+    rw [ready.state.stack, aead_workspace, BitVec.add_assoc]
+    exact (prior.keeps_write _ _).trans (call.stack_canWrite 336 4 (by decide))
+  have countGrant : s.mem.canWrite (s.sp + 136#64) 8 = true := by
+    rw [ready.state.stack, aead_workspace, BitVec.add_assoc]
+    exact (prior.keeps_write _ _).trans (call.stack_canWrite 344 8 (by decide))
+  obtain ⟨a0, a1, a2, a3, a4, a5, memory, sp, moved, live⟩ := open_cipher_args_effect s align counter countGrant
+  have args : AeadBufferArgs call.cpu call.text n prepared := by
+    refine ⟨sp.trans ready.state.stack, a0.trans k, a1.trans nonce, ?_, a3.trans ready.state.pointer, ?_,
+      a5.trans (congrArg (· + 24#64) output), ?_, ?_, live.trans ready.state.live⟩
+    · rw [xorCounterAddress, a2, sp]
+    · rw [xorCountAddress, a4, sp]
+    · rw [xorCounterAddress, a2, memory, xorArgsMemory_counter]
+    · rw [xorCountAddress, a4, memory, xorArgsMemory_count]
+      exact ready.state.count
   have member : LinkedRoutine.openPacket ∈ aeadRoutines .openPacket := by simp [aeadRoutines, aeadRoutine]
   obtain ⟨setup, prep, setupReplay⟩ := prior.fragment (r := .openPacket) open_entry_code pc
     (call.code .openPacket member) args.live
@@ -86,9 +103,16 @@ theorem aead_finish_open {base block ciphertext s first} (call : AeadInvocation 
     rw [moved, pc, BitVec.add_assoc]
     rfl
   have site := prep.callReady call id atCall args.live member (by simp [id, CallId.site, aeadRoutines])
+  have marshal_frame (a : Word) (out : 368 ≤ (a - (aeadStack call.cpu).base).toNat) :
+      prepared.mem.cells a = s.mem.cells a := by
+    rw [memory]
+    apply xorArgsMemory_frame
+    apply Or.inr
+    rw [ready.state.stack, aead_workspace, copy_offset_distance _ _ 208 (by omega)]
+    omega
   have frame (a : Word) (out : 464 ≤ (a - (aeadStack call.cpu).base).toNat) :
       prepared.mem.cells a = call.cpu.mem.cells a := by
-    rw [memory]
+    rw [marshal_frame a (by omega)]
     exact ready.state.frame a out (fun h => by cases h)
   obtain ⟨decrypted, work, cipherRun, returned, effects, cost, xorTrace⟩ :=
     aead_xor call prep id site rfl accepts args frame
@@ -122,7 +146,7 @@ theorem aead_finish_open {base block ciphertext s first} (call : AeadInvocation 
     exact aead_output_canWrite call cipherRun 16 8 (by omega)
   obtain ⟨mem, zero, stack, next, running⟩ := open_output_effect decrypted offset count
   let out := runDecoded openOutput decrypted
-  have exitPC : decrypted.pc = LinkedRoutine.openPacket.address base + 0x148#64 := returned
+  have exitPC : decrypted.pc = LinkedRoutine.openPacket.address base + 0x154#64 := returned
   obtain ⟨suffix, run, last⟩ := cipherRun.fragment (r := .openPacket) open_exit_code exitPC
     (call.code _ member) (running.trans effects.live)
   have actual : out.mem = aeadOutputHeader decrypted.mem p (BitVec.ofNat 64 bytes.size) := by
@@ -132,10 +156,11 @@ theorem aead_finish_open {base block ciphertext s first} (call : AeadInvocation 
     have outside : n ≤ (a - (p + 24#64)).toNat := by
       rw [copy_offset_distance _ _ 24 (by omega)]
       omega
-    rw [actual, header_frame,
-      effects.frame a (by omega) outside, memory]
-    rw [copy_offset_distance _ _ 8 (by omega)]
-    omega
+    have headerAway : 16 ≤ (a - (p + 8#64)).toNat := by
+      rw [copy_offset_distance _ _ 8 (by omega)]
+      omega
+    rw [actual, header_frame _ _ _ _ headerAway, effects.frame a (by omega) outside]
+    exact marshal_frame a away
   have size : decrypted.mem.read64 p = BitVec.ofNat 64 call.capacity := by
     apply frame_header_capacity call
     intro i hi
@@ -166,8 +191,8 @@ theorem aead_finish_open {base block ciphertext s first} (call : AeadInvocation 
   refine ⟨out, setup ++ work ++ suffix, by simpa only [List.append_assoc] using run, ?_,
     ⟨?_, stack.trans effects.stack, running.trans effects.live, by rw [ref, zero]; rfl, ?_, ?_, ?_⟩, ?_⟩
   · rw [List.length_append, List.length_append, setupReplay.event_count, last.event_count]
-    change 6 + work.length + 4 ≤ _
-    change work.length ≤ 24 + 1515 * ((cipherLength call + 63) / 64) at cost
+    change 9 + work.length + 4 ≤ _
+    change work.length ≤ 29 + 1515 * ((cipherLength call + 63) / 64) at cost
     omega
   · rw [next, exitPC, BitVec.add_assoc]
     rfl
@@ -187,7 +212,7 @@ theorem aead_finish_open {base block ciphertext s first} (call : AeadInvocation 
       (capacity.trans (stack_exterior_output call (368 + i) (by omega)))]
     exact ready.state.saved i hi
 
-  · exact ⟨work, decrypted, by rw [setupReplay.decoded_events, open_cipher_arg_events, pc, ready.state.stack,
+  · exact ⟨work, decrypted, by rw [setupReplay.decoded_events, open_cipher_arg_events s align counter countGrant, pc, ready.state.stack,
       last.decoded_events], xorTrace, exitPC, effects.stack, stableOutput, offset, count⟩
 
 end Crypto.Poly1305.ARM64
