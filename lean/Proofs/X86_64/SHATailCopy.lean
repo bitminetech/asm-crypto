@@ -205,4 +205,99 @@ theorem tail_copy_loaded (base : Val) (s : Cpu) (live : s.stopped = false) (pc :
       fun p h => (congrArg (fun m : Mem => m.read p) mem).trans (copy.frame p h),
       fun j h => (congrArg (fun m : Mem => m.read _) mem).trans (copy.bytes j h)⟩⟩
 
+theorem copy_test_no_data (i : Instr) (member : i ∈ copyTestCode) (s : Cpu) :
+    accessTrace i s = some [] := by
+  simp only [copyTestCode, List.mem_cons, List.not_mem_nil, or_false] at member
+  rcases member with rfl | rfl <;> rfl
+
+private theorem copy_body_footprint {base s out events}
+    (run : ObservedSteps base copyBodyCode s out events) :
+    BoundedAccesses (Span (s.regs.get .r10 + s.regs.get .rax) 1)
+      (Span (s.regs.get .rsp + s.regs.get .rax) 1) events := by
+  change ObservedSteps base ([loadByte] ++ [storeByte] ++ [increment] ++ [jumpTail]) s out events at run
+  simp only [List.append_assoc] at run
+  obtain ⟨a,sa,more,rfl,step1,more1⟩ := run.splitAt
+  obtain ⟨b,sb,more,rfl,step2,more2⟩ := more1.splitAt
+  obtain ⟨c,sc,sd,rfl,step3,step4⟩ := more2.splitAt
+  have regs : a.regs.get .rsp = s.regs.get .rsp ∧ a.regs.get .rax = s.regs.get .rax := by
+    cases step1 with
+    | step f t _ terminal =>
+      cases terminal
+      obtain ⟨live,ran⟩ := ObservedSteps.exec_of_loaded f t
+      rw [← ran, load_byte_step _ (noError _ live)]
+      exact ⟨Regs.get_set_ne _ _ _ _ (by decide : GPR.r11 ≠ .rsp),
+        Regs.get_set_ne _ _ _ _ (by decide : GPR.r11 ≠ .rax)⟩
+  refine BoundedAccesses.append (step1.bounded_single ?_) ?_
+  · intro v h p hp
+    obtain rfl := List.mem_singleton.mp h
+    obtain ⟨j,hj,rfl⟩ := hp
+    refine ⟨j,hj,?_⟩
+    change s.regs.get .r10 + s.regs.get .rax * 1#64 + 0#64 + BitVec.ofNat 64 j = _
+    rw [BitVec.mul_one, BitVec.add_zero]
+  refine BoundedAccesses.append (step2.bounded_single ?_)
+    (BoundedAccesses.append (step3.bounded_single (by intro v h; cases h))
+      (step4.bounded_single (by intro v h; cases h)))
+  intro v h p hp
+  obtain rfl := List.mem_singleton.mp h
+  obtain ⟨j,hj,rfl⟩ := hp
+  refine ⟨j,hj,?_⟩
+  change a.regs.get .rsp + a.regs.get .rax * 1#64 + 0#64 + BitVec.ofNat 64 j = _
+  rw [BitVec.mul_one, BitVec.add_zero, regs.1, regs.2]
+
+theorem copy_prefix_footprint {base s out events n}
+    (run : ObservedSteps base (copyPrefixCode n) s out events)
+    (live : s.stopped = false) (pc : s.rip = base+0x60)
+    (loaded : ImageLoaded base s) (index : s.regs.get .rax = 0)
+    (sites : canonical (base+0x73) = true ∧ canonical (base+0x60) = true)
+    (rem : Nat) (length : (s.regs.get .r9).toNat = rem) (small : rem < 64)
+    (sep : ∀ j, j < image.size → 64 ≤ (base+BitVec.ofNat 64 j-padBase s).toNat)
+    (src : ∀ j, j < rem → 64 ≤ (s.regs.get .r10+BitVec.ofNat 64 j-padBase s).toNat)
+    (bound : n ≤ rem) :
+    BoundedAccesses (Span (s.regs.get .r10) n) (Span (s.regs.get .rsp) n) events := by
+  induction n generalizing out events with
+  | zero =>
+    cases run
+    intro e h
+    cases h
+  | succ n ih =>
+    have tape : copyPrefixCode (n+1) = copyPrefixCode n ++ copyTestCode ++ copyBodyCode := by
+      unfold copyPrefixCode
+      rw [List.replicate_succ', List.flatten_append]
+      simp only [List.flatten_cons, List.flatten_nil, List.append_nil, List.append_assoc]
+    rw [tape, List.append_assoc] at run
+    obtain ⟨mid,left,more,rfl,front,rest⟩ := run.splitAt
+    obtain ⟨gate,center,right,rfl,test,body⟩ := rest.splitAt
+    obtain ⟨computed, steps, midPC, state⟩ :=
+      copy_prefix base s live pc loaded index sites rem length small sep src n (by omega)
+    obtain rfl := front.toLoaded.unique steps
+    have midLoaded : ImageLoaded base mid := fun j hj =>
+      (state.frame _ (Nat.le_trans (by omega : n ≤ 64) (sep j hj))).trans (loaded j hj)
+    obtain ⟨tested, testedSteps, _, _, gateRegs,_⟩ := copy_test base mid state.live midPC midLoaded sites.1
+    obtain rfl := test.toLoaded.unique testedSteps
+    have source : gate.regs.get .r10 = s.regs.get .r10 :=
+      (congrArg (fun r : Regs => r.get .r10) gateRegs).trans (state.regs .r10 (by decide) (by decide))
+    have stack : gate.regs.get .rsp = s.regs.get .rsp :=
+      (congrArg (fun r : Regs => r.get .rsp) gateRegs).trans (state.regs .rsp (by decide) (by decide))
+    have offset : gate.regs.get .rax = BitVec.ofNat 64 n :=
+      (congrArg (fun r : Regs => r.get .rax) gateRegs).trans state.index
+    have earlier := ih front (by omega : n ≤ rem)
+    refine BoundedAccesses.append (earlier.weaken ?_ ?_) (BoundedAccesses.append
+      (test.noData_bounded copy_test_no_data) ((copy_body_footprint body).weaken ?_ ?_))
+    · intro p dp
+      obtain ⟨j,jh,jp⟩ := dp
+      exact ⟨j,by omega,jp⟩
+    · intro p dp
+      obtain ⟨j,jh,jp⟩ := dp
+      exact ⟨j,by omega,jp⟩
+    · intro p dp
+      obtain ⟨j,jh,jp⟩ := dp
+      obtain rfl : j = 0 := by omega
+      refine ⟨n,by omega,?_⟩
+      simpa only [source,offset,BitVec.add_zero] using jp
+    · intro p dp
+      obtain ⟨j,jh,jp⟩ := dp
+      obtain rfl : j = 0 := by omega
+      refine ⟨n,by omega,?_⟩
+      simpa only [stack,offset,BitVec.add_zero] using jp
+
 end Crypto.X86_64.SHA

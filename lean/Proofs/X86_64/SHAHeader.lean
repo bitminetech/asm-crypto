@@ -1,4 +1,5 @@
 import Proofs.X86_64.SHAInitialize
+import Proofs.X86_64.SHAOperandTrace
 
 namespace Crypto.X86_64.SHA
 
@@ -73,5 +74,46 @@ theorem header_loaded (base : Val) (s : Cpu) (code : ImageLoaded base s)
   · change s.rip + 7 + 4 + 4 + 4 = _
     simp [pc, BitVec.add_assoc]
   · simp [d, c, b, a, Regs.get_set_ne, Regs.get_set_same]
+
+theorem header_data_footprint {base s out events}
+    (run : ObservedSteps base entryInstructions s out events) :
+    BoundedAccesses (Span (s.regs.get .rdi + 8) 16) (fun _ => False) events := by
+  change ObservedSteps base ([subtractStack] ++ [loadHeader .rax 8] ++ [loadHeader .rcx 16] ++ [resolvePayload]) s out events at run
+  simp only [List.append_assoc] at run
+  obtain ⟨a,sa,more,rfl,step1,more1⟩ := run.splitAt
+  obtain ⟨b,sb,more,rfl,step2,more2⟩ := more1.splitAt
+  obtain ⟨c,sc,sd,rfl,step3,step4⟩ := more2.splitAt
+  have aRDI : a.regs.get .rdi = s.regs.get .rdi := by
+    cases step1 with
+    | step f t _ terminal =>
+      cases terminal
+      obtain ⟨live,ran⟩ := ObservedSteps.exec_of_loaded f t
+      rw [← ran, stack_step _ live]
+      exact Regs.get_set_ne _ _ _ _ (by decide : GPR.rsp ≠ .rdi)
+  have bRDI : b.regs.get .rdi = s.regs.get .rdi := by
+    cases step2 with
+    | step f t _ terminal =>
+      cases terminal
+      obtain ⟨live,ran⟩ := ObservedSteps.exec_of_loaded f t
+      rw [← ran, header_step _ _ _ live]
+      exact (Regs.get_set_ne _ _ _ _ (by decide : GPR.rax ≠ .rdi)).trans aRDI
+  refine BoundedAccesses.append (step1.bounded_single (by intro v h; cases h)) ?_
+  refine BoundedAccesses.append (step2.bounded_single ?_) ?_
+  · intro v h p hp
+    obtain rfl := List.mem_singleton.mp h
+    obtain ⟨j,hj,rfl⟩ := hp
+    exact ⟨j, by change j < 8 at hj; omega, by
+      change a.regs.get .rdi + 0#64 + 8#64 + BitVec.ofNat 64 j = _
+      rw [BitVec.add_zero, aRDI]
+      rfl⟩
+  refine BoundedAccesses.append (step3.bounded_single ?_) (step4.bounded_single (by intro v h; cases h))
+  intro v h p hp
+  obtain rfl := List.mem_singleton.mp h
+  obtain ⟨j,hj,rfl⟩ := hp
+  refine ⟨8+j, by change j < 8 at hj; omega,?_⟩
+  change b.regs.get .rdi + 0#64 + 16#64 + BitVec.ofNat 64 j = _
+  rw [BitVec.add_zero, bRDI, BitVec.ofNat_add, ← BitVec.add_assoc]
+  rw [BitVec.add_assoc (s.regs.get .rdi) (8 : Val) 8#64]
+  rfl
 
 end Crypto.X86_64.SHA

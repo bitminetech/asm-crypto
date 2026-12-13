@@ -1,4 +1,5 @@
 import Proofs.X86_64.SHADigest
+import Proofs.X86_64.SHAOperandTrace
 
 namespace Crypto.X86_64.SHA
 
@@ -203,5 +204,70 @@ theorem init_loaded (base : Val) (s : Cpu) (loaded : ImageLoaded base s) (live :
   · exact (congrArg (fun x : Xmms => x.get .x1) lastXmm).trans d1
   · exact (congrArg (fun x : Xmms => x.get .x2) lastXmm).trans d2
   · exact (congrArg (fun x : Xmms => x.get .x8) lastXmm).trans d8
+
+private theorem rip_load_info {base s out events dst disp len off target}
+    (run : ObservedSteps base [ripLoad dst disp len] s out events)
+    (rip : s.rip = base + BitVec.ofNat 64 off)
+    (delta : BitVec.ofNat 64 off + (BitVec.ofNat 64 len + disp) = BitVec.ofNat 64 target)
+    (align : base.toNat % 16 = 0) (offAligned : target % 16 = 0)
+    (bound : target + 16 ≤ image.size) :
+    BoundedAccesses (Span base image.size) (fun _ => False) events ∧
+    out.rip = base + BitVec.ofNat 64 (off + len) ∧
+    out.stopped = false ∧ out.mem = s.mem ∧ out.regs = s.regs := by
+  have addr := pc_bias base s.rip off len target disp rip delta
+  have loadAligned : aligned16 (s.rip + BitVec.ofNat 64 len + disp) = true := by
+    rw [addr]
+    exact ripAlignedAt base target align offAligned
+  refine ⟨run.bounded_single ?_,?_⟩
+  · intro access member p inside
+    obtain rfl := List.mem_singleton.mp member
+    obtain ⟨j,hj,rfl⟩ := inside
+    refine ⟨target+j,by change j < 16 at hj; omega,?_⟩
+    change s.rip + BitVec.ofNat 64 len + disp + BitVec.ofNat 64 j = _
+    rw [addr, BitVec.ofNat_add, BitVec.add_assoc]
+  · cases run with
+    | step f t _ terminal =>
+      cases terminal
+      obtain ⟨live,ran⟩ := ObservedSteps.exec_of_loaded f t
+      rw [← ran, rip_load_step s dst disp len live loadAligned]
+      refine ⟨?_,live,rfl,rfl⟩
+      change s.rip + BitVec.ofNat 64 len = _
+      rw [rip, BitVec.ofNat_add, BitVec.add_assoc]
+
+theorem initial_state_data_footprint {base s out events}
+    (run : ObservedSteps base readInitialState s out events)
+    (loaded : ImageLoaded base s) (rip : s.rip = base + 0x9b) (aligned : base.toNat % 16 = 0)
+    (raxAligned : (s.regs.get .rax).toNat % 16 = 0) :
+    BoundedAccesses (Span base image.size) (fun _ => False) events := by
+  change ObservedSteps base
+    ([ripLoad .x1 0x43d 8] ++ [ripLoad .x2 0x445 8] ++ ivPacked ++ [ripLoad .x8 0x306 9] ++ [constantAddress]) s out events at run
+  simp only [List.append_assoc] at run
+  obtain ⟨a,sa,more,rfl,left,rest⟩ := run.splitAt
+  obtain ⟨b,sb,more,rfl,right,rest⟩ := rest.splitAt
+  obtain ⟨c,sc,more,rfl,pack,rest⟩ := rest.splitAt
+  obtain ⟨d,sd,se,rfl,shuffle,finish⟩ := rest.splitAt
+  obtain ⟨leftRead,aPC,_,aMem,aRegs⟩ :=
+    rip_load_info (off := 0x9b) (target := 0x4e0) left rip (by decide +kernel) aligned (by decide) (by decide +kernel)
+  obtain ⟨rightRead,bPC,bLive,bMem,bRegs⟩ :=
+    rip_load_info (off := 0xa3) (target := 0x4f0) right aPC (by decide +kernel) aligned (by decide) (by decide +kernel)
+  have bAligned : (b.regs.get .rax).toNat % 16 = 0 := by rw [bRegs, aRegs]; exact raxAligned
+  have bLoaded := image_same loaded (bMem.trans aMem)
+  have lengths : ∀ i ∈ ivPacked, 0 < i.len := by
+    intro i member
+    exact of_decide_eq_true (List.all_eq_true.mp
+      (show ivPacked.all (fun i => decide (0 < i.len)) = true by decide +kernel) i member)
+  obtain ⟨steps,pcEnd⟩ := runLoaded base ivPacked 0xab b bLoaded bLive bAligned bPC
+    (by decide +kernel) lengths (by decide +kernel) iv_steps_decode.2.2.1
+  have cPC : c.rip = base + 0xc1 := by rw [pack.toLoaded.unique steps]; exact pcEnd
+  have shuffleRead := (rip_load_info (off := 0xc1) (target := 0x3d0) shuffle cPC
+    (by decide +kernel) aligned (by decide) (by decide +kernel)).1
+  refine leftRead.append (rightRead.append ((pack.noData_bounded ?_).append
+    (shuffleRead.append (finish.noData_bounded ?_))))
+  · intro i member state
+    simp only [ivPacked, List.mem_cons, List.not_mem_nil, or_false] at member
+    rcases member with rfl | rfl | rfl | rfl | rfl <;> rfl
+  · intro i member state
+    obtain rfl := List.mem_singleton.mp member
+    rfl
 
 end Crypto.X86_64.SHA

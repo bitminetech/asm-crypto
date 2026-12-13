@@ -5,13 +5,6 @@ namespace Crypto.X86_64.SHA
 open X86
 open Crypto.ARM64.Imported (DataAccess InstructionObservation)
 
-inductive ObservedSteps (base : Val) : List Instr → Cpu → Cpu → List Event → Prop where
-  | done (s : Cpu) : ObservedSteps base [] s s []
-  | step {i code s mid out a events}
-      (fetched : fetch base s = some i) (executed : stepLoaded base s = some mid)
-      (accesses : accessTrace i s = some a) (rest : ObservedSteps base code mid out events) :
-      ObservedSteps base (i :: code) s out (Event.of i s mid a :: events)
-
 theorem LoadedSteps.observeCompression {base code s out} (run : LoadedSteps base code s out)
     (allowed : code.all (fun i => blockOp i.op) = true) :
     ∃ events, ObservedSteps base code s out events := by

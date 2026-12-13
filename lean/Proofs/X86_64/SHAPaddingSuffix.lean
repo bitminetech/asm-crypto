@@ -212,4 +212,86 @@ theorem suffix_byte (s : Cpu) (r : Nat) (small : r < 64) (i : Fin 128) :
       · rw [if_neg e,Mem.read_write_ne]
         exact fun eq => e ((Crypto.ARM64.Imported.byte128_address_inj _ i ⟨r,by omega⟩).mp eq)
 
+theorem suffix_data_footprint {base s out events r}
+    (run : ObservedSteps base (suffixCode r) s out events)
+    (pc : s.rip = base + 0x73) (loaded : ImageLoaded base s) (length : (s.regs.get .r9).toNat = r)
+    (small : r < 64) (valid : canonical (base + 0x88) = true)
+    (sep : ∀ j, j < image.size → 128 ≤ (base + BitVec.ofNat 64 j - s.regs.get .rsp).toNat) :
+    BoundedAccesses (fun _ => False) (Span (s.regs.get .rsp) 128) events := by
+  simp only [suffixCode, List.append_assoc] at run
+  obtain ⟨a,sa,more,rfl,mark,rest⟩ := run.splitAt
+  obtain ⟨b,sb,more,rfl,choose,rest⟩ := rest.splitAt
+  obtain ⟨c,sc,sd,rfl,counting,save⟩ := rest.splitAt
+  have av : s.regs.get .r9 = BitVec.ofNat 64 r := by rw [← length]; simp
+  have aStep : a = {s with mem := markedMemory s r, rip := s.rip + 5} := by
+    cases mark with
+    | step fetched loaded _ terminal =>
+      cases terminal
+      obtain ⟨live,ran⟩ := ObservedSteps.exec_of_loaded fetched loaded
+      rw [← ran, marker_step s (noError s live), av]
+      rfl
+  have aLive : a.stopped = false := by
+    cases mark with
+    | step fetched loaded _ terminal =>
+      cases terminal
+      obtain ⟨live,_⟩ := ObservedSteps.exec_of_loaded fetched loaded
+      rw [aStep]
+      exact live
+  have aPC : a.rip = base + 0x78 := by simp [aStep, pc, BitVec.add_assoc]
+  have codeA : ImageLoaded base a := by
+    intro j hj
+    rw [aStep]
+    change (markedMemory s r).read _ = _
+    rw [markedMemory, Mem.read_write_ne, loaded _ hj]
+    intro eq
+    have h := sep j hj
+    rw [eq, padBase, Crypto.ARM64.Imported.address_delta, BitVec.toNat_ofNat,
+      Nat.mod_eq_of_lt (by omega)] at h
+    omega
+  obtain ⟨computed, route, bLive, bPC, bMem, bRegs⟩ := select_count base a aLive aPC codeA valid
+  have aLength : (a.regs.get .r9).toNat = r := by rw [aStep]; exact length
+  rw [aLength] at route bRegs
+  obtain rfl := choose.toLoaded.unique route
+  have codeB : ImageLoaded base b := fun j hj => by rw [bMem]; exact codeA j hj
+  have lengths : ∀ p ∈ bitLength, 0 < p.2 := by
+    intro p member
+    exact of_decide_eq_true (List.all_eq_true.mp
+      (show bitLength.all (fun p => decide (0 < p.2)) = true by decide) p member)
+  obtain ⟨computed, calcRun, _, _, _, cRegs⟩ := length_fragment base bitLength 0x88 b bLive codeB bPC
+    lengths (by decide) suffix_bytes.2.2.2.2.2.1
+  obtain rfl := counting.toLoaded.unique calcRun
+  have count : c.regs.get .rax = BitVec.ofNat 64 (padBlocks r) <<< 6 := by
+    simp [cRegs, lengthRegs, bitLength, LengthOp.eval, bRegs, Regs.get_set_ne]
+  have cStack : c.regs.get .rsp = s.regs.get .rsp := by
+    simp [cRegs, lengthRegs, bitLength, LengthOp.eval, bRegs, aStep, Regs.get_set_ne]
+  have stored : s.regs.get .rsp + (BitVec.ofNat 64 (padBlocks r) <<< 6) - 8 =
+      s.regs.get .rsp + BitVec.ofNat 64 (lengthOffset r) := by
+    by_cases h : r < 56 <;> simp [padBlocks, lengthOffset, h, BitVec.sub_eq_add_neg, BitVec.add_assoc]
+  refine BoundedAccesses.append (mark.bounded_single ?_) (BoundedAccesses.append
+    (choose.noData_bounded ?_) (BoundedAccesses.append (counting.noData_bounded ?_) (save.bounded_single ?_)))
+  · intro v h p hp
+    obtain rfl := List.mem_singleton.mp h
+    obtain ⟨j,hj,rfl⟩ := hp
+    refine ⟨r+j,by change j < 1 at hj; omega,?_⟩
+    change s.regs.get .rsp + s.regs.get .r9 * 1#64 + 0#64 + BitVec.ofNat 64 j = _
+    rw [BitVec.mul_one, BitVec.add_zero, av, BitVec.ofNat_add, BitVec.add_assoc]
+  · intro i h st
+    unfold chooseCode at h
+    split at h <;> simp only [List.append_nil, List.cons_append, List.nil_append,
+      List.mem_cons, List.not_mem_nil, or_false] at h
+    · rcases h with rfl | rfl | rfl <;> rfl
+    · rcases h with rfl | rfl | rfl | rfl <;> rfl
+  · intro i h st
+    simp only [bitLength, lengthInstrs, List.map_cons, List.map_nil, List.mem_cons, List.not_mem_nil, or_false] at h
+    rcases h with rfl | rfl | rfl | rfl <;> rfl
+  · intro v h p hp
+    obtain rfl := List.mem_singleton.mp h
+    obtain ⟨j,hj,rfl⟩ := hp
+    refine ⟨lengthOffset r + j,by
+      have bounds := Crypto.ARM64.Imported.lengthOffset_bounds r small
+      change j < 8 at hj
+      omega,?_⟩
+    change c.regs.get .rsp + c.regs.get .rax * 1#64 + (-8 : Val) + BitVec.ofNat 64 j = _
+    rw [BitVec.mul_one, cStack, count, ← BitVec.sub_eq_add_neg, stored, BitVec.ofNat_add, BitVec.add_assoc]
+
 end Crypto.X86_64.SHA

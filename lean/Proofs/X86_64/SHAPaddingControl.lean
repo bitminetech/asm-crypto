@@ -93,4 +93,9 @@ theorem padding_length_loaded (base : Val) (s : Cpu) (code : ImageLoaded base s)
     Regs.set_set_same, BitVec.add_comm]
   rw [show (s.regs.get .rcx &&& 63#64) = _ from modulo64 _, blockOffset, divide64]
 
+theorem prepare_length_no_data (i : Instr) (h : i ∈ lengthInstrs prepareLength) (s : Cpu) :
+    accessTrace i s = some [] := by
+  simp only [prepareLength, lengthInstrs, List.map_cons, List.map_nil, List.mem_cons, List.not_mem_nil, or_false] at h
+  rcases h with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> rfl
+
 end Crypto.X86_64.SHA

@@ -1,4 +1,5 @@
 import Proofs.X86_64.SHADigest
+import Proofs.X86_64.SHAOperandTrace
 
 namespace Crypto.X86_64.SHA
 
@@ -148,5 +149,51 @@ theorem digest_return (base : Val) (s : Cpu) (loaded : ImageLoaded base s) (runn
   change d.regs.set .rsp (d.regs.get .rsp + 8) = _
   rw [rs, dStep, cStep, bStep, aStep, Regs.set_set_same]
   simp [BitVec.add_assoc]
+
+private theorem ObservedSteps.single_step {base i s out events}
+    (run : ObservedSteps base [i] s out events) : s.stopped = false ∧ X86.step i s = out := by
+  cases run with
+  | step fetched loaded _ terminal =>
+    cases terminal
+    exact ObservedSteps.exec_of_loaded fetched loaded
+
+theorem digest_return_data_footprint {base s out events}
+    (run : ObservedSteps base digestReturn s out events) :
+    BoundedAccesses (Span (s.regs.get .rsp + 0x88) 8) (Span (s.regs.get .rsi) 32) events := by
+  change ObservedSteps base ([store16 .x2 0 4] ++ [store16 .x1 16 5] ++
+    [zeroStatus] ++ [restoreSP] ++ [returnInstr]) s out events at run
+  simp only [List.append_assoc] at run
+  obtain ⟨a,sa,more,rfl,first,rest⟩ := run.splitAt
+  obtain ⟨b,sb,more,rfl,second,rest⟩ := rest.splitAt
+  obtain ⟨c,sc,more,rfl,status,rest⟩ := rest.splitAt
+  obtain ⟨d,sd,se,rfl,restore,ret⟩ := rest.splitAt
+  obtain ⟨live0,step0⟩ := first.single_step
+  obtain ⟨live1,step1⟩ := second.single_step
+  obtain ⟨live2,step2⟩ := status.single_step
+  obtain ⟨live3,step3⟩ := restore.single_step
+  have aReg : a.regs = s.regs := by rw [← step0, store_step _ _ _ _ live0]
+  have bReg : b.regs = s.regs := by rw [← step1, store_step _ _ _ _ live1]; exact aReg
+  have retSP : d.regs.get .rsp = s.regs.get .rsp + 0x88 := by
+    rw [← step3, restore_sp_step _ live3, Regs.get_set_same, ← step2, zero_status_step _ live2,
+      Regs.get_set_ne _ _ _ _ (by decide : GPR.rax ≠ .rsp), bReg]
+  refine BoundedAccesses.append (first.bounded_single ?_) (BoundedAccesses.append
+    (second.bounded_single ?_) (BoundedAccesses.append (status.bounded_single (by intro v h; cases h))
+      (BoundedAccesses.append (restore.bounded_single (by intro v h; cases h)) (ret.bounded_single ?_))))
+  · intro access member p hit
+    obtain rfl := List.mem_singleton.mp member
+    obtain ⟨j,hj,rfl⟩ := hit
+    refine ⟨j,by change j < 16 at hj; omega,?_⟩
+    change s.regs.get .rsi + 0#64 + 0#64 + BitVec.ofNat 64 j = _
+    simp only [BitVec.add_zero]
+  · intro access member p hit
+    obtain rfl := List.mem_singleton.mp member
+    obtain ⟨j,hj,rfl⟩ := hit
+    refine ⟨16+j,by change j < 16 at hj; omega,?_⟩
+    change a.regs.get .rsi + 0#64 + 16#64 + BitVec.ofNat 64 j = _
+    rw [aReg,BitVec.add_zero,BitVec.ofNat_add,BitVec.add_assoc]
+  · intro access member p hit
+    obtain rfl := List.mem_singleton.mp member
+    obtain ⟨j,hj,rfl⟩ := hit
+    exact ⟨j,hj,by change d.regs.get .rsp + BitVec.ofNat 64 j = _; rw [retSP]⟩
 
 end Crypto.X86_64.SHA

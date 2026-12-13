@@ -197,4 +197,57 @@ theorem zero_padding_loaded (base : Val) (s : Cpu) (code : ImageLoaded base s)
     intro pair member j hj
     exact outside _ (by have := (positions pair member).1; omega)
 
+private theorem store_trace_footprint {base stores s out events}
+    (run : ObservedSteps base (storeInstructions stores) s out events)
+    (valid : ∀ pair ∈ stores, pair.1 % 16 = 0 ∧ pair.1 + 16 ≤ 128)
+    (aligned : (s.regs.get .rsp).toNat % 16 = 0)
+    (zero : s.getXmm .x0 = 0) :
+    BoundedAccesses (fun _ => False) (Span (s.regs.get .rsp) 128) events := by
+  induction stores generalizing s events with
+  | nil =>
+    cases run
+    intro e h
+    cases h
+  | cons pair stores ih =>
+    cases run with
+    | @step i code s mid out a events fetched ran accessed rest =>
+      obtain ⟨live,step⟩ := ObservedSteps.exec_of_loaded fetched ran
+      have first := valid pair List.mem_cons_self
+      have step := (stack_store_step s pair.1 pair.2 live (alignedStore _ _ aligned first.1) zero).symm.trans step
+      have sameSP : mid.regs.get .rsp = s.regs.get .rsp := by rw [← step]
+      have sameX : mid.getXmm .x0 = 0 := by rw [← step]; exact zero
+      have tail := ih rest (fun p h => valid p (List.mem_cons_of_mem _ h))
+        (by rw [sameSP]; exact aligned) sameX
+      rw [sameSP] at tail
+      refine BoundedAccesses.cons ?_ tail
+      intro access member p hit
+      change some [⟨true, s.regs.get .rsp + 0#64 + BitVec.ofNat 64 pair.1, 16⟩] = some a at accessed
+      rw [← Option.some.inj accessed] at member
+      obtain rfl := List.mem_singleton.mp member
+      obtain ⟨j,hj,rfl⟩ := hit
+      refine ⟨pair.1+j, by change j < 16 at hj; omega,?_⟩
+      rw [BitVec.add_zero, BitVec.ofNat_add, BitVec.add_assoc]
+
+theorem zero_padding_data_footprint {base s out events}
+    (run : ObservedSteps base zeroPaddingInstructions s out events)
+    (aligned : (s.regs.get .rsp).toNat % 16 = 0) :
+    BoundedAccesses (fun _ => False) (Span (s.regs.get .rsp) 128) events := by
+  cases run with
+  | @step i code s mid out accesses events fetched ran observed more =>
+    obtain ⟨live,step⟩ := ObservedSteps.exec_of_loaded fetched ran
+    have step := (clear_vector_step s live).symm.trans step
+    have sp : mid.regs.get .rsp = s.regs.get .rsp := by rw [← step]; rfl
+    have zero : mid.getXmm .x0 = 0 := by rw [← step, xmm_after_advance, Cpu.getXmm_setXmm_same]
+    have valid : ∀ pair ∈ zeroStores, pair.1 % 16 = 0 ∧ pair.1 + 16 ≤ 128 := by
+      intro pair h
+      exact of_decide_eq_true (List.all_eq_true.mp
+        (show zeroStores.all (fun p => decide (p.1 % 16 = 0 ∧ p.1 + 16 ≤ 128)) = true by decide +kernel) _ h)
+    have tail := store_trace_footprint more valid (by rw [sp]; exact aligned) zero
+    rw [sp] at tail
+    refine BoundedAccesses.cons ?_ tail
+    intro access member
+    change some [] = some accesses at observed
+    rw [← Option.some.inj observed] at member
+    cases member
+
 end Crypto.X86_64.SHA

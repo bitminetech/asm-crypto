@@ -1,5 +1,4 @@
 import Proofs.X86_64.SHABlockTrace
-import Proofs.X86_64.SHAScheduled
 
 namespace Crypto.X86_64.SHA
 

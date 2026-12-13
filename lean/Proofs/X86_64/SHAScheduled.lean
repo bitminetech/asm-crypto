@@ -1,5 +1,6 @@
 import Proofs.X86_64.SHAPlatform
 import Proofs.X86_64.SHAMemoryLocality
+import Proofs.X86_64.SHANativeFootprint
 
 namespace Crypto.X86_64.SHA
 
@@ -199,20 +200,96 @@ theorem runObserved.replay {base : Val} {P : Val → Prop} (env : Environment P)
 def protectedBytes (base : Val) (s : Cpu) (extent : Nat) (p : Val) : Prop :=
   (callMemory base s extent).scope.protected p ∨ (returnSlot s).Contains p
 
-theorem native_scheduled_of_read_footprint {base s message extent authority}
+def borrowScope (base : Val) (s : Cpu) (extent : Nat) : Crypto.Baseline.BorrowScope where
+  shared p := (callMemory base s extent).scope.shared p ∨ (returnSlot s).Contains p
+  exclusive := (callMemory base s extent).scope.exclusive
+
+structure AuthorizedTrace (base : Val) (s : Cpu) (extent : Nat) (authority : Crypto.Baseline.Authority)
+    (events : List Event) : Prop where
+  reads : ∀ e ∈ events, ∀ p, ObservedByte e.observation.accesses false p →
+    protectedBytes base s extent p ∧ authority.readable p ∧ X86.canonical p = true
+  writes : ∀ e ∈ events, ∀ p, ObservedByte e.observation.accesses true p →
+    (borrowScope base s extent).exclusive p ∧ authority.writable p ∧ X86.canonical p = true
+
+private theorem span_in_region (r : Crypto.Baseline.Region) (valid : r.Valid) {p : Val}
+    (inSpan : Span r.base r.bytes p) : r.Contains p := by
+  obtain ⟨j,hj,rfl⟩ := inSpan
+  exact Crypto.ARM64.Imported.caller_region_contains_offset _ valid j hj
+
+theorem CallerEntry.trace_authority {base s message extent authority}
+    (entry : CallerEntry base s message extent authority) {events}
+    (bounds : BoundedAccesses (NativeReads base s message.bytes) (NativeWrites s) events) :
+    AuthorizedTrace base s extent authority events := by
+  let mem := callMemory base s extent
+  let valid := entry.memory
+  have payload : (mem.payload message).base = payloadAddress s := by
+    change s.regs.get .rdi + BitVec.ofNat 64 message.offset = _
+    rw [payloadAddress, entry.offset]
+  have frame (p : Val) (hit : Span (stackBuffer s) 128 p) : mem.frame.Contains p := by
+    obtain ⟨j,hj,rfl⟩ := hit
+    exact Crypto.ARM64.Imported.caller_region_contains_offset _ valid.frameValid j (by change j < 136; omega)
+  constructor
+  · intro e member p observed
+    obtain ⟨a,ha,read,hit⟩ := observed
+    have presence := bounds e member a ha p hit
+    simp only [read, Bool.false_eq_true, if_false] at presence
+    rcases presence with header | input | stack | code | slot
+    · have h := valid.header_inside (span_in_region mem.header valid.header_valid header)
+      exact ⟨.inl (.inl (.inl h)),valid.inputRead _ h,entry.canonical _ (.inl (.inl h))⟩
+    · rw [← payload] at input
+      have h := valid.payload_inside (span_in_region (mem.payload message) valid.payload_valid input)
+      exact ⟨.inl (.inl (.inl h)),valid.inputRead _ h,entry.canonical _ (.inl (.inl h))⟩
+    · have h := frame p stack
+      exact ⟨.inl (.inr (.inr h)),valid.frameRead _ h,entry.canonical _ (.inr (.inr h))⟩
+    · have h := span_in_region mem.image valid.imageValid code
+      exact ⟨.inl (.inl (.inr h)),valid.imageRead _ h,entry.canonical _ (.inl (.inr h))⟩
+    · have h := span_in_region (returnSlot s) entry.slotValid slot
+      exact ⟨.inr h,(entry.slotRead p h).1,(entry.slotRead p h).2⟩
+  · intro e member p observed
+    obtain ⟨a,ha,write,hit⟩ := observed
+    have presence := bounds e member a ha p hit
+    simp only [write, if_true] at presence
+    rcases presence with stack | digest
+    · have h := frame p stack
+      exact ⟨.inr h,valid.frameWrite _ h,entry.canonical _ (.inr (.inr h))⟩
+    · have h := span_in_region mem.digest valid.digestValid digest
+      exact ⟨.inl h,valid.digestWrite _ h,entry.canonical _ (.inr (.inl h))⟩
+
+def Event.report (e : Event) : Crypto.Baseline.AccessEvent where
+  reads p := Span e.observation.pc e.instruction.len p ∨ ObservedByte e.observation.accesses false p
+  writes p := ObservedByte e.observation.accesses true p
+  releases _ := False
+  changesProtection _ := False
+
+theorem AuthorizedTrace.call_access {base s extent authority events} (grants : AuthorizedTrace base s extent authority events)
+    (fetchScope : ∀ e ∈ events, ∀ j < e.instruction.len,
+      protectedBytes base s extent (e.observation.pc + BitVec.ofNat 64 j))
+    {e : Event} (member : e ∈ events) : Crypto.Baseline.CallAccess (borrowScope base s extent) e.report := by
+  refine ⟨?_,fun p hp => (grants.writes e member p hp).1,fun _ h => h,fun _ h => h⟩
+  intro p hit
+  have protects : protectedBytes base s extent p := by
+    rcases hit with ⟨j,hj,rfl⟩ | read
+    · exact fetchScope e member j hj
+    · exact (grants.reads e member p read).1
+  rcases protects with (shared | exclusive) | slot
+  · exact .inl (.inl shared)
+  · exact .inr exclusive
+  · exact .inl (.inr slot)
+
+theorem native_scheduled_first_return {base s message extent authority}
     (entry : CallerEntry base s message extent authority)
-    (env : Environment (protectedBytes base s extent)) (tick : Nat)
-    (footprint : ∀ out events,
-      runObserved base (nativeCallCode message.bytes).length s = some (out,events) →
-      TraceReads (protectedBytes base s extent) events) :
+    (env : Environment (protectedBytes base s extent)) (tick : Nat) :
     ∃ out events, runScheduled base env (nativeCallCode message.bytes).length tick s = some (out,events) ∧
       out.stopped = false ∧ out.rip = s.mem.readSize .q (s.regs.get .rsp) ∧
       out.regs.get .rsp = s.regs.get .rsp + 8 ∧ out.regs.get .rax = 0 ∧
       (∀ reg, ShouldPreserve reg → out.regs.get reg = s.regs.get reg) ∧
       stablePlatform out = stablePlatform s ∧
+      AuthorizedTrace base s extent authority events ∧
       (∀ e ∈ events, ∀ j < e.instruction.len,
+        protectedBytes base s extent (e.observation.pc + BitVec.ofNat 64 j) ∧
         authority.executable (e.observation.pc + BitVec.ofNat 64 j) ∧
         X86.canonical (e.observation.pc + BitVec.ofNat 64 j) = true) ∧
+      (∀ e ∈ events, Crypto.Baseline.CallAccess (borrowScope base s extent) e.report) ∧
       outputBytes out.mem (s.regs.get .rsi) = EthLib.Cryptography.Hash.Sha256.Spec.hash message.bytes := by
   obtain ⟨serial,events,ran,tape,result,steps,digest⟩ := native_observed_first_return_with_steps base s message.bytes entry.native
   have imageScope (j : Nat) (hj : j < functionBytes) : protectedBytes base s extent (base + BitVec.ofNat 64 j) :=
@@ -224,7 +301,10 @@ theorem native_scheduled_of_read_footprint {base s message extent authority}
       rw [← tape]
       exact List.mem_map_of_mem he
     exact List.all_eq_true.mp (native_tape_local message.bytes) _ listed
-  obtain ⟨out,walk,cpu,cells⟩ := runObserved.replay env imageScope ran local_ (footprint serial events ran) tick s.mem
+  have grants := entry.trace_authority (native_observed_data_footprint entry.native ran tape)
+  have footprint : TraceReads (protectedBytes base s extent) events := fun e he p hp =>
+    (grants.reads e he p hp).1
+  obtain ⟨out,walk,cpu,cells⟩ := runObserved.replay env imageScope ran local_ footprint tick s.mem
     (fun _ _ => rfl)
   have actual : runScheduled base env (nativeCallCode message.bytes).length tick s = some (out,events) :=
     (congrArg (runScheduled base env (nativeCallCode message.bytes).length tick) (replace_self s)).symm.trans walk
@@ -241,6 +321,15 @@ theorem native_scheduled_of_read_footprint {base s message extent authority}
     change UInt8.ofNat (out.mem.read (s.regs.get .rsi + BitVec.ofNat 64 i)).toNat =
       UInt8.ofNat (serial.mem.read (s.regs.get .rsi + BitVec.ofNat 64 i)).toNat
     rw [same]
+  have fetchAuthorized (e : Event) (member : e ∈ events) (j : Nat) (fits : j < e.instruction.len) :
+      let p := e.observation.pc + BitVec.ofNat 64 j
+      protectedBytes base s extent p ∧ authority.executable p ∧ X86.canonical p = true := by
+    obtain ⟨off, within, address⟩ := runObserved.fetch_footprint ran e member j fits
+    dsimp only
+    rw [address]
+    have inside := Crypto.ARM64.Imported.caller_region_contains_offset _ entry.memory.imageValid off
+      (Nat.lt_of_lt_of_le within (show functionBytes ≤ image.size by decide +kernel))
+    exact ⟨.inl (.inl (.inr inside)),entry.execute off within, entry.canonical _ (.inl (.inr inside))⟩
   refine ⟨out,events,actual,
     by have eq := congrArg Cpu.stopped cpu; exact eq.trans result.live,
     by have eq := congrArg Cpu.rip cpu; exact eq.trans result.pc,
@@ -251,12 +340,13 @@ theorem native_scheduled_of_read_footprint {base s message extent authority}
       have h := congrArg stablePlatform cpu
       have eq : stablePlatform out = stablePlatform serial := h
       exact eq.trans (steps.platform (native_tape_platform message.bytes)),
-    ?_,output.trans digest⟩
-  intro e member j fits
-  obtain ⟨off, within, address⟩ := runObserved.fetch_footprint ran e member j fits
-  rw [address]
-  have inside := Crypto.ARM64.Imported.caller_region_contains_offset _ entry.memory.imageValid off
-    (Nat.lt_of_lt_of_le within (show functionBytes ≤ image.size by decide +kernel))
-  exact ⟨entry.execute off within, entry.canonical _ (.inl (.inr inside))⟩
+    grants,fetchAuthorized,fun e he => grants.call_access (fun f hf j hj => (fetchAuthorized f hf j hj).1) he,
+    output.trans digest⟩
+
+theorem report_race_free {base s extent e environment}
+    (call : Crypto.Baseline.CallAccess (borrowScope base s extent) (Event.report e))
+    (outside : Crypto.Baseline.EnvironmentAccess (borrowScope base s extent) environment) :
+    ¬ Crypto.Baseline.DataRace (Event.report e) environment :=
+  Crypto.Baseline.borrow_accesses_race_free _ _ _ call outside
 
 end Crypto.X86_64.SHA

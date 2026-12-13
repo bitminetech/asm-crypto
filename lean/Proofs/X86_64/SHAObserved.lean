@@ -1,38 +1,9 @@
 import Proofs.X86_64.SHANativeCall
-import Proofs.X86_64.Observations
+import Proofs.X86_64.SHAOperandTrace
 
 namespace Crypto.X86_64.SHA
 
 open X86
-open Crypto.ARM64.Imported (InstructionObservation)
-
-def accessTrace (i : Instr) (s : Cpu) : Option (List Crypto.ARM64.Imported.DataAccess) :=
-  let nr := s.rip + BitVec.ofNat 64 i.len
-  match i.op with
-  | .vload _ _ ea => some [⟨false, ea.addr s nr, 16⟩]
-  | .vstore _ ea _ => some [⟨true, ea.addr s nr, 16⟩]
-  | .vmov .. | .vbin .. | .vshuf .. | .vshufb .. | .valignr .. | .vsha .. => some []
-  | _ => Crypto.X86_64.dataAccesses i s
-
-structure Event where
-  instruction : Instr
-  observation : InstructionObservation
-
-def Event.of (i : Instr) (s after : Cpu)
-    (accesses : List Crypto.ARM64.Imported.DataAccess) : Event :=
-  ⟨i, ⟨s.rip, after.rip, s.regs.get .rsp, after.regs.get .rsp, accesses⟩⟩
-
-def runObserved (base : Val) : Nat → Cpu → Option (Cpu × List Event)
-  | 0, _ => none
-  | fuel+1, s => do
-    let i ← fetch base s
-    let after ← stepLoaded base s
-    let accesses ← accessTrace i s
-    let event := Event.of i s after accesses
-    if i.op = .ret then return (after, [event])
-    let (out, events) ← runObserved base fuel after
-    return (out, event :: events)
-
 private def notReturn (i : Instr) : Bool := decide (i.op ≠ .ret)
 
 private theorem block_no_return (n : Nat) : (blockLoopCode n).all notReturn = true := by

@@ -158,6 +158,97 @@ theorem padding_loaded (base : Val) (s : Cpu) (data : ByteArray) (entry : Native
     exact padding_byte_reference c data cSize tailBytes i
 
 
+theorem padding_data_footprint {base s out events data}
+    (run : ObservedSteps base (paddingCode data) s out events)
+    (entry : NativeEntry base s data) :
+    BoundedAccesses
+      (fun p => Span (s.regs.get .rdi + 8) 16 p ∨ Span (payloadAddress s) data.size p)
+      (Span (stackBuffer s) 128) events := by
+  let r := data.size % 64
+  have small : r < 64 := Nat.mod_lt _ (by decide)
+  change ObservedSteps base (entryInstructions ++ zeroPaddingInstructions ++ lengthInstrs prepareLength ++
+    copyPrefixCode r ++ copyTestCode ++ suffixCode r) s out events at run
+  simp only [List.append_assoc] at run
+  obtain ⟨h,x1,more,rfl,headRun,rest⟩ := run.splitAt
+  obtain ⟨z,x2,more,rfl,zeroRun,rest⟩ := rest.splitAt
+  obtain ⟨a,x3,more,rfl,lenRun,rest⟩ := rest.splitAt
+  obtain ⟨w,x4,more,rfl,copyRun,rest⟩ := rest.splitAt
+  obtain ⟨c,x5,x6,rfl,gateRun,suffixRun⟩ := rest.splitAt
+  obtain ⟨computed, head, hLive, hPc, hMem, _, hRegs⟩ :=
+    header_loaded base s entry.code entry.live entry.pc
+  obtain rfl := headRun.toLoaded.unique head
+  have hCode : ImageLoaded base h := fun j hj => by rw [hMem]; exact entry.code j hj
+  have hStack : h.regs.get .rsp = stackBuffer s := by simp [hRegs, stackBuffer, Regs.get_set_ne]
+  have hAligned : (h.regs.get .rsp).toNat % 16 = 0 := by rw [hStack]; exact entry.stackAligned
+  obtain ⟨computed, zero, zLive, zPc, zRegs, _, zFrame⟩ :=
+    zero_padding_loaded base h hCode hLive hPc hAligned
+      (fun k hk j hj => by rw [hStack]; exact distinctFromFrame _ _ j hj (entry.codeFrame k hk))
+  obtain rfl := zeroRun.toLoaded.unique zero
+  have zStack : z.regs.get .rsp = stackBuffer s := by rw [zRegs, hStack]
+  have zOutside (p : Val) (outside : 128 ≤ (p - stackBuffer s).toNat) :
+      z.mem.read p = s.mem.read p := by
+    rw [zFrame p (fun j hj => by rw [hStack]; exact distinctFromFrame p _ j hj outside), hMem]
+  have zCode : ImageLoaded base z := fun j hj => (zOutside _ (entry.codeFrame j hj)).trans (entry.code j hj)
+  obtain ⟨computed, len, aLive, aPc, aMem, aRegs⟩ := padding_length_loaded base z zCode zLive zPc
+  obtain rfl := lenRun.toLoaded.unique len
+  have aStack : a.regs.get .rsp = stackBuffer s := by simp [aRegs, Regs.get_set_ne, zStack]
+  have size : (z.regs.get .rcx).toNat = data.size := by
+    rw [zRegs, hRegs]
+    simpa [Regs.get_set_ne] using entry.size
+  have aRem : (a.regs.get .r9).toNat = r := by
+    simp [aRegs, Regs.get_set_ne, size, r]
+    omega
+  have aTail : a.regs.get .r10 = payloadAddress s + BitVec.ofNat 64 (data.size / 64 * 64) := by
+    simp [aRegs, zRegs, hRegs, payloadAddress, Regs.get_set_ne, size]
+    exact congrArg (fun n : Nat => BitVec.ofNat 64 (n / 64 * 64)) entry.size
+  have aCode : ImageLoaded base a := fun j hj => by rw [aMem]; exact zCode j hj
+  have aIndex : a.regs.get .rax = 0 := by simp [aRegs]
+  have validTail (j : Nat) (hj : j < r) : data.size / 64 * 64 + j < data.size := by dsimp [r] at hj; omega
+  have tailAddress (j : Nat) :
+      a.regs.get .r10 + BitVec.ofNat 64 j =
+        payloadAddress s + BitVec.ofNat 64 (data.size / 64 * 64 + j) := by
+    rw [aTail, BitVec.add_assoc, ← BitVec.ofNat_add]
+  have tailSep (j : Nat) (hj : j < image.size) :
+      64 ≤ (base + BitVec.ofNat 64 j - padBase a).toNat := by
+    unfold padBase
+    rw [aStack]
+    exact Nat.le_trans (by decide) (entry.codeFrame j hj)
+  have tailSrc (j : Nat) (hj : j < r) :
+      64 ≤ (a.regs.get .r10 + BitVec.ofNat 64 j - padBase a).toNat := by
+    unfold padBase
+    rw [aStack, tailAddress]
+    exact Nat.le_trans (by decide) (entry.payloadFrame ⟨_, validTail j hj⟩)
+  obtain ⟨computed, copied, cPC, copy⟩ := tail_copy_loaded base a aLive aPc aCode aIndex
+    ⟨entry.copyExit, entry.copyBack⟩ r aRem small tailSep tailSrc
+  have complete := copyRun.toLoaded.append gateRun.toLoaded
+  obtain rfl := complete.unique copied
+  have cStack : c.regs.get .rsp = stackBuffer s := (copy.regs _ (by decide) (by decide)).trans aStack
+  have cRem : (c.regs.get .r9).toNat = r := by rw [copy.regs _ (by decide) (by decide), aRem]
+  have cOutside (p : Val) (outside : 128 ≤ (p - stackBuffer s).toNat) :
+      c.mem.read p = s.mem.read p := by
+    rw [copy.frame p (by unfold padBase; rw [aStack]; omega), aMem]
+    exact zOutside p outside
+  have cCode : ImageLoaded base c := fun j hj => (cOutside _ (entry.codeFrame j hj)).trans (entry.code j hj)
+  refine ((header_data_footprint headRun).weaken (fun _ h => .inl h) (fun _ h => h.elim)).append
+    (((zero_padding_data_footprint zeroRun hAligned).weaken (fun _ h => h.elim) ?_).append
+      ((lenRun.noData_bounded prepare_length_no_data).append
+        (((copy_prefix_footprint copyRun aLive aPc aCode aIndex ⟨entry.copyExit, entry.copyBack⟩
+          r aRem small tailSep tailSrc (Nat.le_refl r)).weaken ?_ ?_).append
+          ((gateRun.noData_bounded copy_test_no_data).append
+            ((suffix_data_footprint suffixRun cPC cCode cRem small entry.shortPadding
+              (fun j hj => by rw [cStack]; exact entry.codeFrame j hj)).weaken (fun _ h => h.elim) ?_)))))
+  · intro p hit
+    simpa only [hStack] using hit
+  · intro p hit
+    obtain ⟨j,hj,eq⟩ := hit
+    exact .inr ⟨_, validTail j hj, eq.trans (tailAddress j)⟩
+  · intro p hit
+    obtain ⟨j,hj,eq⟩ := hit
+    exact ⟨j,by omega, by simpa only [aStack] using eq⟩
+  · intro p hit
+    simpa only [cStack] using hit
+
+
 def nativeCallCode (data : ByteArray) : List Instr :=
   paddingCode data ++ readInitialState ++ preparedCallCode data
 
