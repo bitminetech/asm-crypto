@@ -562,9 +562,15 @@ jobs:
           EXPECTED_MANIFEST_SHA256: ${{ vars.KZG_CELL_INDICES_EXPECTED_MANIFEST_SHA256 }}
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
-          if ! command -v llvm-nm || ! command -v llvm-objdump || ! command -v ld.lld; then
+          if ! command -v llvm-nm || ! command -v llvm-objdump || ! command -v ld64.lld || ! command -v ld.lld || ! command -v lld-link; then
             sudo apt-get update && sudo apt-get install -y llvm-18 lld-18
           fi
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/kzg-cell-indices-lean.tar.zst" https://github.com/leanprover/lean4/releases/download/v4.29.1/lean-4.29.1-linux.tar.zst
+          echo "bf062d29556d655685fb287563c249ad6a8fde34352c18b5e32568a595c1aec1  $RUNNER_TEMP/kzg-cell-indices-lean.tar.zst" | sha256sum -c -
+          mkdir -p "$RUNNER_TEMP/kzg-cell-indices-lean"
+          tar --zstd -xf "$RUNNER_TEMP/kzg-cell-indices-lean.tar.zst" -C "$RUNNER_TEMP/kzg-cell-indices-lean" --strip-components=1
+          export PATH="$RUNNER_TEMP/kzg-cell-indices-lean/bin:$PATH"
+          ulimit -s 524288
           python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/kzg-cell-indices-expected.json"
           python3 -I trusted/tests/runner/hmac_equal.py verify --kzg-cell-indices \
             --candidate candidate --evidence proof-downloads/kzg-cell-indices-proof-checks --build build \

@@ -288,30 +288,10 @@ X25519_CSWAP = KeccakProof(
 
 def check_kzg_cell_indices_artifacts(build, nm, root):
     from check_kzg_cell_indices_linked_images import check
-    return check(build, nm, root)
-
-
-KZG_CELL_INDICES = Proof(
-    "kzg-cell-indices", "KzgCellIndices", "docs/reference/kzg-cells.md", ("crypto_kzg_check_cell_indices",),
-    check_kzg_cell_indices_artifacts, KECCAK.targets, module="KzgCellIndices", review_name="kzg-cell-indices",
-    result_functions=(
-        "crypto_kzg_compute_cells",
-        "crypto_kzg_compute_cells_and_kzg_proofs",
-        "crypto_kzg_verify_cell_kzg_proof_batch",
-        "crypto_kzg_recover_cells_and_kzg_proofs",
-        "crypto_kzg_compute_verify_cell_kzg_proof_batch_challenge",
-        "crypto_kzg_fft",
-        "crypto_kzg_shift_vals",
-        "crypto_kzg_coset_fft",
-        "crypto_kzg_eval_to_coeff",
-        "crypto_kzg_extended_cells",
-        "crypto_kzg_g1_fft",
-        "crypto_kzg_fk20",
-        "crypto_kzg_cell_challenge",
-        "crypto_kzg_check_cell_indices",
-        "crypto_kzg_interpolate",
-    ),
-)
+    artifacts = check(build, nm, root)
+    if set(artifacts) != set(KZG_CELL_INDICES.claims):
+        raise ValueError("KZG cell-index proof requires seven baseline and six accelerated images")
+    return artifacts
 
 
 def check_x25519_add_artifacts(build, nm, root):
@@ -1271,6 +1251,29 @@ class BlsNegProfilesProof(Proof):
                     "theorems": claims[target]["theorems"],
                 }
         return claims
+
+
+KZG_CELL_INDICES = BlsNegProfilesProof(
+    "kzg-cell-indices", "KzgCellIndices", "docs/reference/kzg-cells.md", ("crypto_kzg_check_cell_indices",),
+    check_kzg_cell_indices_artifacts, KECCAK.targets, module="KzgCellIndices", review_name="kzg-cell-indices",
+    result_functions=(
+        "crypto_kzg_compute_cells",
+        "crypto_kzg_compute_cells_and_kzg_proofs",
+        "crypto_kzg_verify_cell_kzg_proof_batch",
+        "crypto_kzg_recover_cells_and_kzg_proofs",
+        "crypto_kzg_compute_verify_cell_kzg_proof_batch_challenge",
+        "crypto_kzg_fft",
+        "crypto_kzg_shift_vals",
+        "crypto_kzg_coset_fft",
+        "crypto_kzg_eval_to_coeff",
+        "crypto_kzg_extended_cells",
+        "crypto_kzg_g1_fft",
+        "crypto_kzg_fk20",
+        "crypto_kzg_cell_challenge",
+        "crypto_kzg_check_cell_indices",
+        "crypto_kzg_interpolate",
+    ),
+)
 
 
 def check_bls_g1_in_subgroup_artifacts(build, nm, root):
@@ -2864,6 +2867,8 @@ def expected_statement(proof=HMAC):
         return (ROOT / "tests/runner/lean/ExpectedBlsG1Decode.lean").read_text()
     if proof.name == "bls-fp6-mul-v":
         return (ROOT / "tests/runner/lean/ExpectedBlsFp6MulVStandard.lean").read_text()
+    if proof.name == "kzg-cell-indices":
+        return (ROOT / "tests/runner/lean/ExpectedKzgCellIndices.lean").read_text()
     if proof.name == "kzg-validate-g1":
         return (ROOT / "tests/runner/lean/ExpectedKzgValidateG1.lean").read_text()
     if proof.name == "bls-key-validate-point":
@@ -3635,6 +3640,83 @@ def bls_fp6_mul_v_test_evidence(output):
     return checks
 
 
+KZG_CELL_INDICES_BRIDGE = tuple(
+    f"Crypto.Reference.KzgCellIndices.{name}" for name in
+    ("check_number_upstream", "upstream_batch_rejects", "upstream_challenge_rejects",
+     "upstream_recovery_rejects")
+)
+KZG_CELL_INDICES_PROFILES = ("x86_64", "x86_64-sha", "arm64", "arm64-sha", "riscv64")
+KZG_CELL_INDICES_MUTATIONS = ("count load", "index scan", "caller pointer setup", "caller target")
+
+
+def validate_kzg_cell_indices_requirements(root, proof):
+    scope = json.loads((root / "lean/verification-scope.json").read_text())["kzg_cell_indices_equal"]
+    claims = {name: {"profile": target["abi"], "theorems": target["theorems"]}
+              for name, target in scope["targets"].items()}
+    if claims != proof.claims or scope["expected_statement"] != "tests/runner/lean/ExpectedKzgCellIndices.lean":
+        raise ValueError("KZG cell-index proof scope differs")
+    ref = scope["reference"]
+    if (ref["upstream_entry"], ref["ethlib_commit"]) != (
+            "EthLib.Cryptography.Kzg.verifyCellKzgProofBatch", "784bccaf1632af158cbe8fd7c056137cfd6c47b8"):
+        raise ValueError("KZG cell-index EthLib reference differs")
+    if scope["targets"]["linux-riscv64"]["compressed_return_fetch_suffix_hex"] != "0100":
+        raise ValueError("KZG cell-index Sail fetch suffix differs")
+
+
+def kzg_cell_indices_checks():
+    mutations = [f"PASS rejected {profile} {part} mutation"
+                 for profile in KZG_CELL_INDICES_PROFILES for part in KZG_CELL_INDICES_MUTATIONS]
+    mutations.append("PASS rejected riscv64 Sail fetch suffix mutation")
+    return {"native_profiles": [f"linux-{profile}" for profile in KZG_CELL_INDICES_PROFILES],
+            "linked_mutations": sorted(mutations), "ethlib_bridge_theorems": list(KZG_CELL_INDICES_BRIDGE),
+            "ethlib_bridge_kernel_replay": "fresh kernel; successful exit"}
+
+
+def kzg_cell_indices_test_evidence(output, artifacts):
+    stem = "kzg-cell-indices"
+    checks = kzg_cell_indices_checks()
+    if (output / f"{stem}-typed.log").read_bytes():
+        raise ValueError("KZG cell-index typed statement validation log differs")
+    if (output / f"{stem}-vectors.log").read_text() != "KZG cell-index reference vectors passed\n":
+        raise ValueError("KZG cell-index reference vectors differ")
+    if json.loads((output / f"{stem}-artifacts.json").read_bytes()) != json.loads(raw_json(artifacts)):
+        raise ValueError("KZG cell-index artifact report differs from the linked build")
+    audit = (output / f"{stem}-bridge-axioms.log").read_text().splitlines()
+    names = []
+    for line in audit:
+        match = re.fullmatch(r"AXIOMS PASS ([\w.]+): \[(.*)\]", line)
+        if match is None or not set(match[2].split(", ")) <= {"propext", "Quot.sound", "Classical.choice"}:
+            raise ValueError("KZG cell-index EthLib bridge axiom audit differs")
+        names.append(match[1])
+    if sorted(names) != list(KZG_CELL_INDICES_BRIDGE):
+        raise ValueError("KZG cell-index EthLib bridge theorem set differs")
+    kernel = (output / f"{stem}-bridge-kernel.log").read_text().splitlines()
+    if kernel != ["Replaying 4 audited declarations and their dependencies in a fresh kernel",
+                  *(f"KERNEL PASS {name}" for name in KZG_CELL_INDICES_BRIDGE)]:
+        raise ValueError("KZG cell-index EthLib bridge fresh kernel differs")
+    if sorted((output / f"{stem}-mutations.log").read_text().splitlines()) != checks["linked_mutations"]:
+        raise ValueError("KZG cell-index linked mutations differ")
+    direct = "PASS 2067 direct KZG cell-index vectors, page guards and ABI"
+    heads = checks["native_profiles"]
+    if (output / f"{stem}-direct.log").read_text().splitlines() != [
+            line for profile in heads for line in (profile, direct)]:
+        raise ValueError("KZG cell-index direct profiles differ")
+    production = (output / f"{stem}-production.log").read_text().splitlines()
+    if [line for line in production if line.startswith("linux-")] != heads:
+        raise ValueError("KZG cell-index production profiles differ")
+    for index, head in enumerate(heads):
+        next_head = production.index(heads[index + 1]) if index + 1 < len(heads) else len(production)
+        lines = production[production.index(head) + 1:next_head]
+        callers = ("crypto_kzg_verify_cell_kzg_proof_batch", "crypto_kzg_recover_cells_and_kzg_proofs",
+                   "crypto_kzg_compute_verify_cell_kzg_proof_batch_challenge")
+        if ("PASS kzg-official.bin: 303 cases" not in lines or "PASS kzg-generated.bin: 9 cases" not in lines or
+                any(f"PASS abi {name}: kept registers, stack pointer and flags" not in lines for name in callers) or
+                any(not any(line.startswith(f"PASS stack {name}: ") for line in lines) for name in callers) or
+                any(line.startswith(("FAIL", "SKIP")) for line in lines)):
+            raise ValueError(f"invalid KZG cell-index production receipt for {head}")
+    return checks
+
+
 def validate_kzg_validate_g1_requirements(root, proof):
     scope = json.loads((root / "lean/verification-scope.json").read_text())["kzg_validate_g1_equal"]
     claims = {name: {"profile": target["abi"], "theorems": target["theorems"]}
@@ -3944,6 +4026,8 @@ def manifest(root, proof=HMAC):
         validate_kzg_blob_to_poly_requirements(root, proof)
     if proof.name == "bls-fp6-mul-v":
         validate_bls_fp6_mul_v_requirements(root, proof)
+    if proof.name == "kzg-cell-indices":
+        validate_kzg_cell_indices_requirements(root, proof)
     if proof.name == "kzg-validate-g1":
         validate_kzg_validate_g1_requirements(root, proof)
     if proof.name == "bls-key-validate-point":
@@ -3963,7 +4047,7 @@ def manifest(root, proof=HMAC):
         "lean_dependencies": json.loads((root / "lake-manifest.json").read_text()),
         "standard_commit": scope["standard"]["commit"],
         **({"ethlib": scope[proof.name.replace("-", "_") + "_equal"]["reference"]}
-           if proof.name in {"kzg-fr-to-bytes", "kzg-fr-from-bytes", "kzg-fr-from-u64", "kzg-fr-from-digest", "kzg-fr-pow", "kzg-fr-inverse", "kzg-roots-of-unity", "kzg-blob-to-poly", "kzg-domain", "sha512-update", "kzg-validate-g1", "bls-key-validate-point", "bls-key-validate", "bls-fp2-sub", "bls-fp2-mul-nr", "bls-fp2-mul-fp", "bls-fp6-add", "bls-fp6-sub", "bls-fp6-mul-v"} else {}),
+           if proof.name in {"kzg-cell-indices", "kzg-fr-to-bytes", "kzg-fr-from-bytes", "kzg-fr-from-u64", "kzg-fr-from-digest", "kzg-fr-pow", "kzg-fr-inverse", "kzg-roots-of-unity", "kzg-blob-to-poly", "kzg-domain", "sha512-update", "kzg-validate-g1", "bls-key-validate-point", "bls-key-validate", "bls-fp2-sub", "bls-fp2-mul-nr", "bls-fp2-mul-fp", "bls-fp6-add", "bls-fp6-sub", "bls-fp6-mul-v"} else {}),
         **({"rfc8032": scope[proof.name.replace("-", "_") + "_equal"]["reference"]}
            if proof.name in {"ed25519-fe-mul", "ed25519-fe-pow", "ed25519-point-encode", "ed25519-point-double", "ed25519-point-add", "ed25519-point-mul", "ed25519-point-decode", "ed25519-expand", "ed25519-public-key", "ed25519-hash", "ed25519-sign", "ed25519-scalar-reduce"} else {}),
     }
@@ -4127,16 +4211,19 @@ def fresh_kzg_scalar_replay(root, build, selected_statement, reported, proof, na
                    if proof.name in {"kzg-fr-pow", "kzg-fr-inverse", "kzg-roots-of-unity", "kzg-blob-to-poly"} else suite / f"{stem}Vectors.lean")
         checks = (("typed", statement),) if proof.name == "kzg-domain" else (("typed", statement), ("vectors", vectors))
         for label, source in checks:
+            args = ["--run"] if label == "vectors" and proof.name == "kzg-cell-indices" else []
             with (output / f"{proof.name}-{label}.log").open("w", encoding="utf-8") as log:
-                subprocess.run([*lean, source], cwd=root, stdout=log, check=True)
-        if proof.name in {"kzg-fr-to-bytes", "kzg-fr-from-bytes", "kzg-fr-from-u64", "kzg-fr-from-digest", "kzg-fr-pow", "kzg-fr-inverse", "kzg-roots-of-unity", "kzg-blob-to-poly", "kzg-bit-reversal", "kzg-domain"}:
+                subprocess.run([*lean, *args, source], cwd=root, stdout=log, check=True)
+        if proof.name in {"kzg-cell-indices", "kzg-fr-to-bytes", "kzg-fr-from-bytes", "kzg-fr-from-u64", "kzg-fr-from-digest", "kzg-fr-pow", "kzg-fr-inverse", "kzg-roots-of-unity", "kzg-blob-to-poly", "kzg-bit-reversal", "kzg-domain"}:
             artifacts = proof.check_artifacts(build, "llvm-nm", root)
             (output / f"{proof.name}-artifacts.json").write_bytes(raw_json(artifacts))
         audit = output / f"{proof.name}-axioms.log"
         with audit.open("w", encoding="utf-8") as log:
             subprocess.run([*lean, suite / f"Check{stem}.lean"], cwd=root, stdout=log, check=True)
         with (output / f"{proof.name}-kernel.log").open("w", encoding="utf-8") as log:
-            if proof.name == "kzg-fr-inverse":
+            if proof.name == "kzg-cell-indices":
+                modules = (("ARM64", "ARM64Baseline"), ("X86_64", "X86Baseline"), ("RISCV64", "RISCV64Baseline"))
+            elif proof.name == "kzg-fr-inverse":
                 modules = (("ARM64", "ARMQualified"), ("X86_64", "X86Qualified"),
                            ("RISCV64", "RISCVQualified"))
             elif proof.name == "kzg-bit-reversal":
@@ -4151,6 +4238,20 @@ def fresh_kzg_scalar_replay(root, build, selected_statement, reported, proof, na
                 claim, = (name for name in proof.theorems if isa in name.split("."))
                 subprocess.run([*lean, "--run", suite / "ReplayEqual.lean",
                                 f"Proofs.{stem}.{module}", claim],
+                               cwd=root, stdout=log, stderr=subprocess.STDOUT, check=True)
+        if proof.name == "kzg-cell-indices":
+            prefix = "kzg-cell-indices"
+            for label in ("direct", "production"):
+                log = f"{prefix}-{label}.log"
+                (output / log).write_bytes((native_evidence / log).read_bytes())
+            with (output / f"{prefix}-mutations.log").open("w", encoding="utf-8") as log:
+                subprocess.run([sys.executable, "-I", ROOT / "tests/runner/test_kzg_cell_indices_linked_mutations.py",
+                                "--build", build.resolve()], cwd=root, stdout=log, check=True)
+            with (output / f"{prefix}-bridge-axioms.log").open("w", encoding="utf-8") as log:
+                subprocess.run([*lean, suite / "CheckKzgCellIndicesBridge.lean"], cwd=root, stdout=log, check=True)
+            with (output / f"{prefix}-bridge-kernel.log").open("w", encoding="utf-8") as log:
+                subprocess.run([*lean, "--run", suite / "ReplayEqual.lean", "Reference.KzgCellIndices",
+                                *KZG_CELL_INDICES_BRIDGE],
                                cwd=root, stdout=log, stderr=subprocess.STDOUT, check=True)
         if proof.name == "kzg-blob-to-poly":
             prefix = "kzg-blob-to-poly"
@@ -4301,24 +4402,24 @@ def evidence(root, build, output, proof=HMAC):
         passed = [name for name in passed if name not in BRIDGE]
     if len(passed) != len(proof.theorems) or set(passed) != proof.theorems:
         raise ValueError(f"{proof.name} axiom audit differs from the registered theorems")
-    if proof.name in {"bls-fp6-add", "bls-fp6-sub", "bls-fp6-mul-v", "bls-fp2-mul-fp", "sha512-init", "kzg-fr-add", "kzg-fr-sub", "kzg-fr-mul", "kzg-fr-canonical", "kzg-fr-to-bytes", "kzg-fr-from-bytes", "kzg-fr-from-u64", "kzg-fr-from-digest", "kzg-fr-pow", "kzg-fr-inverse", "kzg-roots-of-unity", "kzg-blob-to-poly", "kzg-bit-reversal", "kzg-domain", "sha512-blocks", "sha512-final", "sha512-update", "sha512-one-shot", "ed25519-expand", "x25519-add", "x25519-sub", "x25519-mul-a24", "x25519-mul", "x25519-invert", "x25519", "x25519-cswap", "ed25519-point-add", "ed25519-point-mul", "ed25519-point-decode"}:
+    if proof.name in {"kzg-cell-indices", "bls-fp6-add", "bls-fp6-sub", "bls-fp6-mul-v", "bls-fp2-mul-fp", "sha512-init", "kzg-fr-add", "kzg-fr-sub", "kzg-fr-mul", "kzg-fr-canonical", "kzg-fr-to-bytes", "kzg-fr-from-bytes", "kzg-fr-from-u64", "kzg-fr-from-digest", "kzg-fr-pow", "kzg-fr-inverse", "kzg-roots-of-unity", "kzg-blob-to-poly", "kzg-bit-reversal", "kzg-domain", "sha512-blocks", "sha512-final", "sha512-update", "sha512-one-shot", "ed25519-expand", "x25519-add", "x25519-sub", "x25519-mul-a24", "x25519-mul", "x25519-invert", "x25519", "x25519-cswap", "ed25519-point-add", "ed25519-point-mul", "ed25519-point-decode"}:
         approved = {"propext", "Quot.sound", "Classical.choice"}
         for line in audit:
             if "AXIOMS PASS " in line:
                 match = re.fullmatch(r"AXIOMS PASS [\w.]+: \[(.*)\]", line)
                 if match is None or set(match[1].split(", ")) != approved:
                     raise ValueError(f"{proof.name} axiom audit lists an unapproved set")
-    if proof.name in {"bls-fp6-add", "bls-fp6-sub", "bls-fp6-mul-v", "bls-fp2-mul-fp", "sha512-init", "kzg-fr-add", "kzg-fr-sub", "kzg-fr-mul", "kzg-fr-canonical", "kzg-fr-to-bytes", "kzg-fr-from-bytes", "kzg-fr-from-u64", "kzg-fr-from-digest", "kzg-fr-pow", "kzg-fr-inverse", "kzg-roots-of-unity", "kzg-blob-to-poly", "kzg-bit-reversal", "kzg-domain", "sha512-blocks", "sha512-final", "sha512-update", "sha512-one-shot", "ed25519-expand", "x25519-add", "x25519-sub", "x25519-mul-a24", "x25519-mul", "x25519-invert", "x25519", "x25519-cswap", "keccak-256", "bls-fp2-sgn0", "ed25519-point-encode", "ed25519-point-double", "ed25519-point-add", "ed25519-point-mul", "ed25519-point-decode", "p256-public-key", "bls-fp6-neg", "bls-g1-mul", "bls-g1-add", "bls-g1-in-subgroup", "bls-g1-decode", "kzg-validate-g1", "bls-key-validate-point", "bls-key-validate", "bls-g1-uncompress", "bls-fp-mul-standard", "bls-fp-add-standard", "bls-fp-sub-standard", "bls-fp-inverse", "bls-g1-affine", "bls-g1-compress"}:
+    if proof.name in {"kzg-cell-indices", "bls-fp6-add", "bls-fp6-sub", "bls-fp6-mul-v", "bls-fp2-mul-fp", "sha512-init", "kzg-fr-add", "kzg-fr-sub", "kzg-fr-mul", "kzg-fr-canonical", "kzg-fr-to-bytes", "kzg-fr-from-bytes", "kzg-fr-from-u64", "kzg-fr-from-digest", "kzg-fr-pow", "kzg-fr-inverse", "kzg-roots-of-unity", "kzg-blob-to-poly", "kzg-bit-reversal", "kzg-domain", "sha512-blocks", "sha512-final", "sha512-update", "sha512-one-shot", "ed25519-expand", "x25519-add", "x25519-sub", "x25519-mul-a24", "x25519-mul", "x25519-invert", "x25519", "x25519-cswap", "keccak-256", "bls-fp2-sgn0", "ed25519-point-encode", "ed25519-point-double", "ed25519-point-add", "ed25519-point-mul", "ed25519-point-decode", "p256-public-key", "bls-fp6-neg", "bls-g1-mul", "bls-g1-add", "bls-g1-in-subgroup", "bls-g1-decode", "kzg-validate-g1", "bls-key-validate-point", "bls-key-validate", "bls-g1-uncompress", "bls-fp-mul-standard", "bls-fp-add-standard", "bls-fp-sub-standard", "bls-fp-inverse", "bls-g1-affine", "bls-g1-compress"}:
         kernel_log = (output / f"{proof.name}-kernel.log").read_text()
         replayed = re.findall(r"^KERNEL PASS ([\w.]+)$", kernel_log, re.MULTILINE)
         if len(replayed) != len(proof.theorems) or set(replayed) != proof.theorems:
             raise ValueError(f"{proof.name} fresh kernel replay differs")
-    if proof.name in {"sha512-init", "kzg-fr-add", "kzg-fr-sub", "kzg-fr-mul", "kzg-fr-canonical", "kzg-fr-to-bytes", "kzg-fr-from-bytes", "kzg-fr-from-u64", "kzg-fr-from-digest", "kzg-fr-pow", "kzg-fr-inverse", "kzg-roots-of-unity", "kzg-blob-to-poly", "kzg-bit-reversal", "kzg-domain", "sha512-blocks", "sha512-final", "sha512-update", "sha512-one-shot", "ed25519-expand", "x25519-sub", "x25519-mul-a24", "x25519-mul", "x25519-invert", "x25519", "x25519-cswap", "ed25519-point-mul", "ed25519-point-decode"}:
+    if proof.name in {"kzg-cell-indices", "sha512-init", "kzg-fr-add", "kzg-fr-sub", "kzg-fr-mul", "kzg-fr-canonical", "kzg-fr-to-bytes", "kzg-fr-from-bytes", "kzg-fr-from-u64", "kzg-fr-from-digest", "kzg-fr-pow", "kzg-fr-inverse", "kzg-roots-of-unity", "kzg-blob-to-poly", "kzg-bit-reversal", "kzg-domain", "sha512-blocks", "sha512-final", "sha512-update", "sha512-one-shot", "ed25519-expand", "x25519-sub", "x25519-mul-a24", "x25519-mul", "x25519-invert", "x25519", "x25519-cswap", "ed25519-point-mul", "ed25519-point-decode"}:
         lines = kernel_log.splitlines()
         header = "Replaying 1 audited declarations and their dependencies in a fresh kernel"
         if lines[::2] != [header] * len(proof.theorems) or lines[1::2] != [f"KERNEL PASS {name}" for name in replayed]:
             raise ValueError(f"{proof.name} fresh kernel replay must contain one run for each ISA")
-    if proof.name in {"bls-fp6-add", "bls-fp6-sub", "bls-fp6-mul-v", "bls-fp2-mul-fp", "sha512-init", "kzg-fr-add", "kzg-fr-sub", "kzg-fr-mul", "kzg-fr-canonical", "kzg-fr-to-bytes", "kzg-fr-from-bytes", "kzg-fr-from-u64", "kzg-fr-from-digest", "kzg-fr-pow", "kzg-fr-inverse", "kzg-roots-of-unity", "kzg-blob-to-poly", "kzg-bit-reversal", "kzg-domain", "sha512-blocks", "sha512-final", "sha512-update", "sha512-one-shot", "ed25519-expand", "x25519-add", "x25519-sub", "x25519-mul-a24", "x25519-mul", "x25519-invert", "x25519", "x25519-cswap", "keccak-256", "bls-fp2-sgn0", "ed25519-point-encode", "ed25519-point-double", "ed25519-point-add", "ed25519-point-mul", "ed25519-point-decode", "bls-fp6-neg", "bls-fp-mul-standard", "bls-fp-add-standard", "bls-fp-sub-standard", "bls-g1-in-subgroup", "bls-g1-decode", "kzg-validate-g1", "bls-key-validate-point", "bls-key-validate", "bls-g1-uncompress", "bls-fp-inverse", "bls-g1-affine", "bls-g1-compress"}:
+    if proof.name in {"kzg-cell-indices", "bls-fp6-add", "bls-fp6-sub", "bls-fp6-mul-v", "bls-fp2-mul-fp", "sha512-init", "kzg-fr-add", "kzg-fr-sub", "kzg-fr-mul", "kzg-fr-canonical", "kzg-fr-to-bytes", "kzg-fr-from-bytes", "kzg-fr-from-u64", "kzg-fr-from-digest", "kzg-fr-pow", "kzg-fr-inverse", "kzg-roots-of-unity", "kzg-blob-to-poly", "kzg-bit-reversal", "kzg-domain", "sha512-blocks", "sha512-final", "sha512-update", "sha512-one-shot", "ed25519-expand", "x25519-add", "x25519-sub", "x25519-mul-a24", "x25519-mul", "x25519-invert", "x25519", "x25519-cswap", "keccak-256", "bls-fp2-sgn0", "ed25519-point-encode", "ed25519-point-double", "ed25519-point-add", "ed25519-point-mul", "ed25519-point-decode", "bls-fp6-neg", "bls-fp-mul-standard", "bls-fp-add-standard", "bls-fp-sub-standard", "bls-g1-in-subgroup", "bls-g1-decode", "kzg-validate-g1", "bls-key-validate-point", "bls-key-validate", "bls-g1-uncompress", "bls-fp-inverse", "bls-g1-affine", "bls-g1-compress"}:
         sail = [line.removeprefix("SAIL CLAIM PASS ") for line in audit if line.startswith("SAIL CLAIM PASS ")]
         rv64 = {name for name in proof.theorems if "RISCV64" in name.split(".")}
         if len(sail) != 1 or set(sail) != rv64:
@@ -4689,6 +4790,8 @@ def evidence(root, build, output, proof=HMAC):
         if json.loads((output / "bls-fp6-mul-v-artifacts.json").read_text()) != artifacts:
             raise ValueError("BLS Fp6 multiplication by v artifacts differ from the linked build")
         bridge = bls_fp6_mul_v_test_evidence(output)
+    if proof.name == "kzg-cell-indices":
+        bridge = kzg_cell_indices_test_evidence(output, artifacts)
     if proof.name == "kzg-validate-g1":
         bridge = kzg_validate_g1_test_evidence(root, output)
     if proof.name == "bls-key-validate-point":
@@ -4772,6 +4875,8 @@ def receipt_fields(root, build, selected_hash, proof=HMAC, replay=None, *, sourc
         receipt.update(bls_g1_neg_bridge_checks())
     if proof.name == "bls-fp6-mul-v":
         receipt.update(bls_fp6_mul_v_checks())
+    if proof.name == "kzg-cell-indices":
+        receipt.update(kzg_cell_indices_checks())
     if proof.name == "kzg-validate-g1":
         receipt.update(kzg_validate_g1_checks(root))
     if proof.name == "bls-key-validate-point":
@@ -4810,7 +4915,7 @@ def checked_receipt(root, build, selected, selected_hash, support, proof=HMAC, i
         raise ValueError(f"{proof.name} proof evidence is missing a theorem audit")
     replay = support.get("replay_origin")
     if replay is not None:
-        if proof.name in {"bls-fp2-mul-fp", "bls-fp6-add", "bls-fp6-sub", "bls-fp6-mul-v", "kzg-validate-g1", "bls-key-validate-point", "bls-key-validate", "keccak-256", "kzg-fr-add", "kzg-fr-sub", "kzg-fr-mul", "kzg-fr-canonical", "kzg-fr-to-bytes", "kzg-fr-from-bytes", "kzg-fr-from-u64", "kzg-fr-from-digest", "kzg-fr-pow", "kzg-fr-inverse", "kzg-roots-of-unity", "kzg-blob-to-poly", "kzg-bit-reversal", "kzg-domain", "sha512-blocks", "sha512-final", "sha512-update", "sha512-one-shot", "ed25519-expand", "x25519-sub", "x25519-mul-a24", "x25519-mul", "x25519-invert", "x25519", "x25519-cswap", "ed25519-point-mul", "ed25519-point-decode", "ed25519-public-key", "ed25519-hash", "ed25519-sign"}:
+        if proof.name in {"kzg-cell-indices", "bls-fp2-mul-fp", "bls-fp6-add", "bls-fp6-sub", "bls-fp6-mul-v", "kzg-validate-g1", "bls-key-validate-point", "bls-key-validate", "keccak-256", "kzg-fr-add", "kzg-fr-sub", "kzg-fr-mul", "kzg-fr-canonical", "kzg-fr-to-bytes", "kzg-fr-from-bytes", "kzg-fr-from-u64", "kzg-fr-from-digest", "kzg-fr-pow", "kzg-fr-inverse", "kzg-roots-of-unity", "kzg-blob-to-poly", "kzg-bit-reversal", "kzg-domain", "sha512-blocks", "sha512-final", "sha512-update", "sha512-one-shot", "ed25519-expand", "x25519-sub", "x25519-mul-a24", "x25519-mul", "x25519-invert", "x25519", "x25519-cswap", "ed25519-point-mul", "ed25519-point-decode", "ed25519-public-key", "ed25519-hash", "ed25519-sign"}:
             raise ValueError(f"{proof.name} requires fresh kernel replay for this build")
         identity, scope, scope_v2 = replay_keys(root, proof, build)
         replay_evidence.verify(replay, proof.name, identity, index or {}, scope, scope_v2)
@@ -4832,6 +4937,7 @@ def checked_receipt(root, build, selected, selected_hash, support, proof=HMAC, i
                    tuple(ed25519_scalar_add_bridge_checks()) if proof.name == "ed25519-scalar-add" else
                    tuple(bls_g1_neg_bridge_checks()) if proof.name == "bls-g1-neg" else
                    tuple(bls_fp6_mul_v_checks()) if proof.name == "bls-fp6-mul-v" else
+                   tuple(kzg_cell_indices_checks()) if proof.name == "kzg-cell-indices" else
                    tuple(kzg_validate_g1_checks(root)) if proof.name == "kzg-validate-g1" else
                    tuple(bls_key_validate_point_checks(root)) if proof.name == "bls-key-validate-point" else
                    tuple(bls_key_validate_checks(root)) if proof.name == "bls-key-validate" else
@@ -4856,7 +4962,7 @@ def validate_receipt(root, build, result, proof=HMAC, *, sources=None):
     pin = result.get("expected_manifest_sha256")
     if not isinstance(pin, str) or re.fullmatch(r"[a-f0-9]{64}", pin) is None:
         raise ValueError(f"{proof.name} proof receipt lacks the external pin")
-    if proof.name in {"keccak-256", "ed25519-sign"} and "replay_origin" in result:
+    if proof.name in {"keccak-256", "ed25519-sign", "kzg-cell-indices"} and "replay_origin" in result:
         raise ValueError(f"{proof.name} requires fresh kernel replay for this build")
     if result != receipt_fields(root, build, pin, proof, result.get("replay_origin"), sources=sources):
         raise ValueError(f"{proof.name} proof receipt does not match this build")
@@ -5029,16 +5135,16 @@ def main():
             parser.error("signer verification requires a separate verifier and external manifest")
         selected = validate_manifest(root, args.trusted_manifest.read_bytes(), args.trusted_sha256, proof)
         support = json.loads((args.evidence / proof.support).read_text())
-        if proof.name in {"bls-fp6-add", "bls-fp6-sub", "bls-fp6-mul-v", "bls-fp2-mul-fp", "kzg-validate-g1", "bls-key-validate-point", "bls-key-validate"} and support != json.loads(raw_json(evidence(root, args.build, args.evidence, proof))):
+        if proof.name in {"kzg-cell-indices", "bls-fp6-add", "bls-fp6-sub", "bls-fp6-mul-v", "bls-fp2-mul-fp", "kzg-validate-g1", "bls-key-validate-point", "bls-key-validate"} and support != json.loads(raw_json(evidence(root, args.build, args.evidence, proof))):
             raise ValueError(f"{proof.name} supporting evidence differs from its audit, kernel and native logs")
         index = None
         if isinstance(support, dict) and support.get("replay_origin") is not None:
-            if proof.name in {"bls-fp2-mul-fp", "bls-fp6-add", "bls-fp6-sub", "bls-fp6-mul-v", "kzg-validate-g1", "bls-key-validate-point", "bls-key-validate", "keccak-256", "kzg-fr-add", "kzg-fr-sub", "kzg-fr-mul", "kzg-fr-canonical", "kzg-fr-to-bytes", "kzg-fr-from-bytes", "kzg-fr-from-u64", "kzg-fr-from-digest", "kzg-fr-pow", "kzg-fr-inverse", "kzg-roots-of-unity", "kzg-blob-to-poly", "kzg-bit-reversal", "kzg-domain", "sha512-blocks", "sha512-final", "sha512-update", "sha512-one-shot", "ed25519-expand", "x25519-sub", "x25519-mul-a24", "x25519-mul", "x25519-invert", "x25519", "x25519-cswap", "ed25519-point-mul", "ed25519-point-decode", "ed25519-public-key", "ed25519-hash", "ed25519-sign"}:
+            if proof.name in {"kzg-cell-indices", "bls-fp2-mul-fp", "bls-fp6-add", "bls-fp6-sub", "bls-fp6-mul-v", "kzg-validate-g1", "bls-key-validate-point", "bls-key-validate", "keccak-256", "kzg-fr-add", "kzg-fr-sub", "kzg-fr-mul", "kzg-fr-canonical", "kzg-fr-to-bytes", "kzg-fr-from-bytes", "kzg-fr-from-u64", "kzg-fr-from-digest", "kzg-fr-pow", "kzg-fr-inverse", "kzg-roots-of-unity", "kzg-blob-to-poly", "kzg-bit-reversal", "kzg-domain", "sha512-blocks", "sha512-final", "sha512-update", "sha512-one-shot", "ed25519-expand", "x25519-sub", "x25519-mul-a24", "x25519-mul", "x25519-invert", "x25519", "x25519-cswap", "ed25519-point-mul", "ed25519-point-decode", "ed25519-public-key", "ed25519-hash", "ed25519-sign"}:
                 raise ValueError(f"{proof.name} requires fresh kernel replay for this build")
             index = json.loads(Path(os.environ["VERIFIED_REPLAY_INDEX"]).read_bytes())
         elif proof.name in {"sha512-init", "kzg-fr-add", "kzg-fr-sub", "kzg-fr-mul", "kzg-fr-canonical", "kzg-fr-to-bytes", "kzg-fr-from-bytes", "kzg-fr-from-u64", "kzg-fr-from-digest", "kzg-fr-pow", "kzg-fr-inverse", "kzg-roots-of-unity", "kzg-blob-to-poly", "kzg-bit-reversal", "kzg-domain", "sha512-blocks", "sha512-final", "sha512-update", "sha512-one-shot", "ed25519-expand", "keccak-256", "x25519-add", "x25519-sub", "x25519-mul-a24", "x25519-mul", "x25519-invert", "x25519", "x25519-cswap", "ed25519-point-add", "ed25519-point-mul", "ed25519-point-decode", "ed25519-public-key", "ed25519-hash", "ed25519-sign"} and support != evidence(root, args.build, args.evidence, proof):
             raise ValueError(f"{proof.name} supporting evidence differs from the audit and replay logs")
-        if proof.name in {"kzg-fr-canonical", "kzg-fr-to-bytes", "kzg-fr-from-bytes", "kzg-fr-from-u64", "kzg-fr-from-digest", "kzg-fr-pow", "kzg-fr-inverse", "kzg-roots-of-unity", "kzg-blob-to-poly", "kzg-bit-reversal", "kzg-domain"}:
+        if proof.name in {"kzg-cell-indices", "kzg-fr-canonical", "kzg-fr-to-bytes", "kzg-fr-from-bytes", "kzg-fr-from-u64", "kzg-fr-from-digest", "kzg-fr-pow", "kzg-fr-inverse", "kzg-roots-of-unity", "kzg-blob-to-poly", "kzg-bit-reversal", "kzg-domain"}:
             fresh_kzg_scalar_replay(root, args.build, selected["expected_statement"], support, proof, args.evidence)
         if proof.name in {"sha512-update", "sha512-one-shot"}:
             fresh_sha512_stream_audit(root, selected["expected_statement"], proof, replay=True)
@@ -5097,7 +5203,7 @@ def main():
             # The approved replay identity includes the exact Lake package pins.
             # This runner reads only the vendored sources and current binaries.
             check_dependencies(ROOT, check_package_checkouts=False)
-            if proof.name in {"bls-fp2-mul-fp", "bls-fp6-add", "bls-fp6-sub", "bls-fp6-mul-v", "kzg-validate-g1", "bls-key-validate-point", "bls-key-validate", "keccak-256", "kzg-fr-add", "kzg-fr-sub", "kzg-fr-mul", "kzg-fr-canonical", "kzg-fr-to-bytes", "kzg-fr-from-bytes", "kzg-fr-from-u64", "kzg-fr-from-digest", "kzg-fr-pow", "kzg-fr-inverse", "kzg-roots-of-unity", "kzg-blob-to-poly", "kzg-bit-reversal", "kzg-domain", "sha512-blocks", "sha512-final", "sha512-update", "sha512-one-shot", "ed25519-expand", "x25519-sub", "x25519-mul-a24", "x25519-mul", "x25519-invert", "x25519", "x25519-cswap", "ed25519-point-mul", "ed25519-point-decode", "ed25519-public-key", "ed25519-hash", "ed25519-sign"}:
+            if proof.name in {"kzg-cell-indices", "bls-fp2-mul-fp", "bls-fp6-add", "bls-fp6-sub", "bls-fp6-mul-v", "kzg-validate-g1", "bls-key-validate-point", "bls-key-validate", "keccak-256", "kzg-fr-add", "kzg-fr-sub", "kzg-fr-mul", "kzg-fr-canonical", "kzg-fr-to-bytes", "kzg-fr-from-bytes", "kzg-fr-from-u64", "kzg-fr-from-digest", "kzg-fr-pow", "kzg-fr-inverse", "kzg-roots-of-unity", "kzg-blob-to-poly", "kzg-bit-reversal", "kzg-domain", "sha512-blocks", "sha512-final", "sha512-update", "sha512-one-shot", "ed25519-expand", "x25519-sub", "x25519-mul-a24", "x25519-mul", "x25519-invert", "x25519", "x25519-cswap", "ed25519-point-mul", "ed25519-point-decode", "ed25519-public-key", "ed25519-hash", "ed25519-sign"}:
                 raise ValueError(f"{proof.name} requires fresh kernel replay for this build")
             replay = json.loads(replay_path.read_bytes())
             index = json.loads((build / replay_evidence.BASELINE).read_bytes())
@@ -5110,14 +5216,14 @@ def main():
             identity = proof.name.replace("-", "_") if proof.module == "Curve25519Sub" else proof.module or proof.namespace
             expected = output / f"ExternallyPinnedExpected{identity}.lean"
             expected.write_text(selected["expected_statement"])
-            lean_options = ["--tstack=400000"] if proof.name in {"bls-g1-in-subgroup", "bls-g1-decode", "kzg-validate-g1", "bls-key-validate-point", "bls-key-validate", "bls-g1-uncompress", "bls-g1-affine", "bls-g1-compress", "bls-fp2-add", "bls-fp2-sub", "bls-fp2-mul-nr", "bls-fp2-mul-fp", "bls-fp6-add", "bls-fp6-sub", "bls-fp6-mul-v", "bls-fp2-neg", "ed25519-point-mul", "ed25519-point-decode", "ed25519-public-key", "ed25519-hash", "ed25519-sign", "kzg-fr-to-bytes", "kzg-fr-from-bytes", "kzg-fr-from-u64", "kzg-fr-from-digest", "kzg-fr-pow", "kzg-fr-inverse", "kzg-roots-of-unity", "kzg-blob-to-poly", "kzg-bit-reversal", "kzg-domain"} else []
+            lean_options = ["--tstack=400000"] if proof.name in {"kzg-cell-indices", "bls-g1-in-subgroup", "bls-g1-decode", "kzg-validate-g1", "bls-key-validate-point", "bls-key-validate", "bls-g1-uncompress", "bls-g1-affine", "bls-g1-compress", "bls-fp2-add", "bls-fp2-sub", "bls-fp2-mul-nr", "bls-fp2-mul-fp", "bls-fp6-add", "bls-fp6-sub", "bls-fp6-mul-v", "bls-fp2-neg", "ed25519-point-mul", "ed25519-point-decode", "ed25519-public-key", "ed25519-hash", "ed25519-sign", "kzg-fr-to-bytes", "kzg-fr-from-bytes", "kzg-fr-from-u64", "kzg-fr-from-digest", "kzg-fr-pow", "kzg-fr-inverse", "kzg-roots-of-unity", "kzg-blob-to-poly", "kzg-bit-reversal", "kzg-domain"} else []
             subprocess.run(["lake", "env", "lean", *lean_options, expected], cwd=ROOT, check=True)
             support = json.loads((output / proof.support).read_text())
-            if proof.name in {"bls-fp6-add", "bls-fp6-sub", "bls-fp6-mul-v", "bls-fp2-mul-fp", "kzg-validate-g1", "bls-key-validate-point", "bls-key-validate"} and support != json.loads(raw_json(evidence(ROOT, build, output, proof))):
+            if proof.name in {"kzg-cell-indices", "bls-fp6-add", "bls-fp6-sub", "bls-fp6-mul-v", "bls-fp2-mul-fp", "kzg-validate-g1", "bls-key-validate-point", "bls-key-validate"} and support != json.loads(raw_json(evidence(ROOT, build, output, proof))):
                 raise ValueError(f"{proof.name} supporting evidence differs from its audit, kernel and native logs")
             if proof.name in {"keccak-256", "sha512-init", "kzg-fr-add", "kzg-fr-sub", "kzg-fr-mul", "kzg-fr-canonical", "kzg-fr-to-bytes", "kzg-fr-from-bytes", "kzg-fr-from-u64", "kzg-fr-from-digest", "kzg-fr-pow", "kzg-fr-inverse", "kzg-roots-of-unity", "kzg-blob-to-poly", "kzg-bit-reversal", "kzg-domain", "sha512-blocks", "sha512-final", "sha512-update", "sha512-one-shot", "ed25519-expand", "x25519-add", "x25519-sub", "x25519-mul-a24", "x25519-mul", "x25519-invert", "x25519", "x25519-cswap", "ed25519-point-add", "ed25519-point-mul", "ed25519-point-decode", "ed25519-public-key", "ed25519-hash", "ed25519-sign"} and support != evidence(ROOT, build, output, proof):
                 raise ValueError(f"{proof.name} supporting evidence differs from the audit and replay logs")
-            if proof.name in {"kzg-fr-canonical", "kzg-fr-to-bytes", "kzg-fr-from-bytes", "kzg-fr-from-u64", "kzg-fr-from-digest", "kzg-fr-pow", "kzg-fr-inverse", "kzg-roots-of-unity", "kzg-blob-to-poly", "kzg-bit-reversal", "kzg-domain"}:
+            if proof.name in {"kzg-cell-indices", "kzg-fr-canonical", "kzg-fr-to-bytes", "kzg-fr-from-bytes", "kzg-fr-from-u64", "kzg-fr-from-digest", "kzg-fr-pow", "kzg-fr-inverse", "kzg-roots-of-unity", "kzg-blob-to-poly", "kzg-bit-reversal", "kzg-domain"}:
                 fresh_kzg_scalar_replay(ROOT, build, selected["expected_statement"], support, proof, output)
             if proof.name in {"sha512-update", "sha512-one-shot"}:
                 fresh_sha512_stream_audit(ROOT, selected["expected_statement"], proof, replay=False)

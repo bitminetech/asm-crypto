@@ -5892,10 +5892,11 @@ END_FUNCTION crypto_kzg_cell_challenge
 
 /*
  * crypto_kzg_check_cell_indices(indices, n) -> status: CRYPTO_KZG_CELL_INDEX
- * when one of the n u64 values is 128 or more. A leaf.
+ * when one of the n u64 values is 128 or more. Both arguments are pointers.
  */
 LOCAL_FUNCTION crypto_kzg_check_cell_indices
     UNWIND_END_PROLOGUE
+    ld      a1, 0(a1)
     beqz    a1, 2f
     li      t1, CRYPTO_KZG_CELLS_PER_EXT_BLOB
 1:  ld      t0, 0(a0)
@@ -5976,7 +5977,7 @@ FUNCTION crypto_kzg_compute_verify_cell_kzg_proof_batch_challenge
     addi    t1, t1, 1
     j       21b
 22: mv      a0, s3                          # the cell indices
-    mv      a1, s9
+    addi    a1, s6, VQ_REQ+CQ_N
     call    crypto_kzg_check_cell_indices
     bnez    a0, 9f
     li      s10, 0                          # each proof
@@ -6117,12 +6118,12 @@ FUNCTION crypto_kzg_verify_cell_kzg_proof_batch
     bne     t0, s8, 4f
     ld      t0, CRYPTO_KZG_LIST_COUNT(s3)
     bne     t0, s8, 4f
+    addi    a1, s3, CRYPTO_KZG_LIST_COUNT
     .irp r, s2, s3, s4, s5
     ld      t0, CRYPTO_KZG_LIST_OFFSET(\r)
     add     \r, \r, t0
     .endr
     mv      a0, s3
-    mv      a1, s8
     call    crypto_kzg_check_cell_indices
     bnez    a0, 9f
     li      t0, VC_ARR                      # the arrays
@@ -6467,7 +6468,7 @@ END_FUNCTION crypto_kzg_verify_cell_kzg_proof_batch
     .quad 8192
 
     /* Keep the linked constant pool fixed after call relaxation. */
-    .org    0xc518
+    .org    0xc510
 
 /* ---------------------------------------------------------------- Constants */
 
@@ -7311,12 +7312,12 @@ FUNCTION crypto_kzg_recover_cells_and_kzg_proofs
     bltu    s7, t0, 5f
     li      t0, CRYPTO_KZG_CELLS_PER_EXT_BLOB
     bgtu    s7, t0, 6f
+    addi    a1, s2, CRYPTO_KZG_LIST_COUNT
     ld      t0, CRYPTO_KZG_LIST_OFFSET(s2)
     add     s2, s2, t0
     ld      t0, CRYPTO_KZG_LIST_OFFSET(s3)
     add     s3, s3, t0
     mv      a0, s2
-    mv      a1, s7
     call    crypto_kzg_check_cell_indices
     bnez    a0, 9f
     li      t0, 1                           # strictly ascending

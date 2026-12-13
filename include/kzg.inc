@@ -7,6 +7,7 @@
  * Local scalar serialization contract: docs/reference/kzg.md#function-crypto_kzg_fr_to_bytes.
  * Local domain contract: docs/reference/kzg.md#function-crypto_kzg_domain.
  * Local bit-reversal contract: docs/reference/kzg.md#function-crypto_kzg_bit_reversal.
+ * Local cell-index contract: docs/reference/kzg-cells.md#function-crypto_kzg_check_cell_indices.
  * Local canonicalization contract: docs/reference/kzg.md#function-crypto_kzg_fr_canonical.
  */
 

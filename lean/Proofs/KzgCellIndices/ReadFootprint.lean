@@ -32,4 +32,24 @@ theorem allowed_index_read (mem : Arm64.Memory) (ptr : Address) (n i : Nat)
     mem.canRead (indexAddress ptr i) 8 = true :=
   caller_region_read mem _ extent readable _ _ (by change 8 * i + 8 ≤ 8 * n; omega)
 
+/-- The bytes in a fixed window are available to this call. -/
+def Window (P : Address → Prop) (start : Address) (bytes : Nat) : Prop :=
+  ∀ i < bytes, P (start + BitVec.ofNat 64 i)
+
+theorem Window.sub {P : Address → Prop} {start : Address} {size : Nat}
+    (window : Window P start size) (offset width : Nat) (fits : offset + width ≤ size) :
+    Window P (start + BitVec.ofNat 64 offset) width := by
+  intro j inside
+  rw [BitVec.add_assoc, ← BitVec.ofNat_add]
+  exact window _ (by omega)
+
+theorem Window.head {P : Address → Prop} {start : Address} {n : Nat}
+    (window : Window P start (8 * (n + 1))) : Window P start 8 := by
+  intro j inside
+  exact window j (by omega)
+
+theorem Window.tail {P : Address → Prop} {start : Address} {n : Nat}
+    (window : Window P start (8 * (n + 1))) : Window P (start + 8) (8 * n) :=
+  window.sub 8 (8 * n) (by omega)
+
 end Crypto.KzgCellIndices

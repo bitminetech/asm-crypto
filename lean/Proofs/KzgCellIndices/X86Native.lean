@@ -29,7 +29,7 @@ private theorem loopData (s : Cpu) (a : Authority) :
   exact ⟨⟨[], rfl, by simp⟩, ⟨[], rfl, by simp⟩, ⟨[], rfl, by simp⟩, trivial⟩
 
 private theorem exitReplay {base : Val} (s : Cpu) (a : Authority) (status : Status)
-    (pc : s.rip = base + (if status = .ok then 24 else 30))
+    (pc : s.rip = base + (if status = .ok then 27 else 33))
     (loadedImage : loaded instructions base s) (codeRights : CodeAuthority instructions base a)
     (live : s.ms = none) (returnTarget : canonical (s.mem.readSize .q (s.regs.get .rsp)) = true)
     (returnRead : DataPermitted a ⟨false, s.regs.get .rsp, 8⟩) :
@@ -52,10 +52,10 @@ attribute [local irreducible] execute
 set_option maxRecDepth 8192 in
 set_option maxHeartbeats 2500000 in
 theorem scan_replay {base : Val} (s : Cpu) (a : Authority) (n : Nat)
-    (start : s.rip = base + (if n = 0 then 24 else 5))
+    (start : s.rip = base + (if n = 0 then 27 else 8))
     (fits : n < 2 ^ 64) (count : s.regs.get .rsi = BitVec.ofNat 64 n) (live : s.ms = none)
     (imageLoaded : loaded instructions base s) (codeRights : CodeAuthority instructions base a)
-    (loopTarget : canonical (base + 5#64) = true) (errorTarget : canonical (base + 30#64) = true)
+    (loopTarget : canonical (base + 8#64) = true) (errorTarget : canonical (base + 33#64) = true)
     (returnTarget : canonical (s.mem.readSize .q (s.regs.get .rsp)) = true)
     (returnRead : DataPermitted a ⟨false, s.regs.get .rsp, 8⟩)
     (reads : ∀ j < n, DataPermitted a ⟨false, s.regs.get .rdi + BitVec.ofNat 64 (8 * j), 8⟩) :
@@ -72,7 +72,7 @@ theorem scan_replay {base : Val} (s : Cpu) (a : Authority) (n : Nat)
       let tested := execute [compareIndex, invalidJump] s
       change ∃ events, Replay instructions base a s (scanCode (index :: indices))
         events (execute (scanCode (index :: indices)) s)
-      have atTest : s.rip = base + 5#64 := by simpa using start
+      have atTest : s.rip = base + 8#64 := by simpa using start
       have testedState : tested = {s with
           flags := Flags.sub .q word 128#64 s.flags
           rip := s.rip + if word.toNat < 128 then 9 else 25} :=
@@ -87,19 +87,19 @@ theorem scan_replay {base : Val} (s : Cpu) (a : Authority) (n : Nat)
         have atZero := reads 0 (by omega)
         change DataPermitted a ⟨false, s.regs.get .rdi + 0#64, 8⟩ at atZero
         simpa only [BitVec.add_zero] using atZero
-      have checkTest : checkFragment instructions 5 [compareIndex, invalidJump] = true :=
+      have checkTest : checkFragment instructions 8 [compareIndex, invalidJump] = true :=
         fragments_checked.2.1
       obtain ⟨_, first⟩ := fragment_replay checkTest (by exact atTest) imageLoaded codeRights
         (branchData s a firstRead) testedLive
       by_cases valid : indexValue index < cellsPerExtendedBlob
       · have condition : word.toNat < 128 := by simpa [index, cellsPerExtendedBlob] using valid
-        have testedPC : tested.rip = base + 14#64 := by
+        have testedPC : tested.rip = base + 17#64 := by
           rw [testedState, atTest, if_pos condition, BitVec.add_assoc]
           rfl
         let next := execute [advanceInput, decrement, repeatJump] tested
         obtain ⟨nextPC, regs, mem, nextLive⟩ := advance_and_loop tested testedLive
           (by rw [testedPC, BitVec.add_assoc]; exact loopTarget)
-        have checkedLoop : checkFragment instructions 14 [advanceInput, decrement, repeatJump] = true :=
+        have checkedLoop : checkFragment instructions 17 [advanceInput, decrement, repeatJump] = true :=
           fragments_checked.2.2.1
         obtain ⟨_, advance⟩ := fragment_replay checkedLoop (by exact testedPC) testedImage codeRights
           (loopData tested a) nextLive
@@ -114,7 +114,7 @@ theorem scan_replay {base : Val} (s : Cpu) (a : Authority) (n : Nat)
           exact (count_successor n fits).1
         have nextCount : next.regs.get .rsi = BitVec.ofNat 64 n := by
           rw [regs, Regs.get_set_same, dec]
-        have nextEntry : next.rip = base + (if n = 0 then 24 else 5) := by
+        have nextEntry : next.rip = base + (if n = 0 then 27 else 8) := by
           rw [nextPC, testedPC, dec]
           by_cases last : n = 0
           · simp [last, BitVec.add_assoc]
@@ -140,7 +140,7 @@ theorem scan_replay {base : Val} (s : Cpu) (a : Authority) (n : Nat)
         simp only [scanCode, if_pos valid, execute_append]
         exact ⟨_, first.append (advance.append replay)⟩
       · have condition : ¬word.toNat < 128 := by simpa [index, cellsPerExtendedBlob] using valid
-        have testedPC : tested.rip = base + 30#64 := by
+        have testedPC : tested.rip = base + 33#64 := by
           rw [testedState, atTest, if_neg condition, BitVec.add_assoc]
           rfl
         obtain ⟨_, replay⟩ := exitReplay tested a .cellIndex testedPC testedImage codeRights

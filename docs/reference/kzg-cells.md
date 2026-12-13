@@ -720,68 +720,61 @@ The requirements cover the linked SHA-256 and field conversion, the exclusive wo
 
 ## Function `crypto_kzg_check_cell_indices`
 
-Checks that each of n cell indices is below 128.
+Checks that each unsigned cell index is below 128.
 
 ### Signature
 
 ```
-crypto_kzg_check_cell_indices(indices, n) -> status
+crypto_kzg_check_cell_indices(indices, count) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `indices` | input | n u64 values |
-| `n` | input | u64 in a register |
+| `indices` | input | Pointer to `n` little-endian unsigned 64-bit indices |
+| `count` | input | Pointer to the little-endian unsigned 64-bit count `n` |
 
 ### Returns
 
-- `CRYPTO_OK`: each index is below 128.
-- `CRYPTO_KZG_CELL_INDEX`: an index is 128 or more.
+- `CRYPTO_OK` (0) when every index is below 128, including an empty array.
+- `CRYPTO_KZG_CELL_INDEX` (16) when an index is 128 or more.
 
 ### Caller must
 
-- For nonzero `n`, provide a readable, 8-byte-aligned array of `n` unsigned 64-bit indices.
-- Treat the count and every supplied index as public. The caller controls preparation, invocation timing, and use of the status.
+- Supply a readable, 8-byte-aligned count word in a nonwrapping address range.
+- For nonzero `n`, supply a readable, 8-byte-aligned region of `8 * n` bytes in a nonwrapping address range. The count word and index array may overlap. For `n = 0`, the index pointer may designate inaccessible memory.
+- Keep the count and indices available for the call and treat both pointers, the count, and every index as public.
 
 ### Function does
 
-- Reads the indices in order and returns at the first index at or above 128.
-- For zero `n`, returns `CRYPTO_OK` without reading the array.
+- Reads the count word once.
+- Reads indices in order and returns at the first index at or above 128.
+- Returns `CRYPTO_OK` immediately after reading a zero count.
 
 ### Function never
 
-- Writes anything.
-- Makes an OS call.
+- Writes memory, allocates a stack frame, or makes an OS call.
+- Reads an index after the first rejection or beyond the supplied extent.
 
 ### Limits
 
-- Stack of its own: 8 bytes on x86-64 (the return address), 0 bytes on ARM64 and RISC-V.
-- Modeled instruction bounds are `5 * n + 3` on ARM64 and `5 * n + 4` on x86-64 and RV64.
+- The x86-64 return reads the ABI return address and advances the stack pointer by 8 bytes. ARM64 and RV64 use the link register and leave the stack pointer unchanged.
+- The instruction bound is `5 * n + 4` on ARM64 and `5 * n + 5` on x86-64 and RV64.
 
 ### ABI
 
 - Role: L0.
 - Symbol: `crypto_kzg_check_cell_indices`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
-- Argument order: `indices`, `n`.
+- Core ABI from ARCHITECTURE.md §6.
+- The first argument is `indices` and the second is `count`. The return register holds the status.
 
-### Equivalence proof
+### Proofs
 
-The Lean reference uses EthLib's little-endian decoder for each index.
-The proof links the return status, memory frame and core ABI to the
-recorded instructions. Control flow and read addresses depend on the
-public parameter values. Timing uses costs determined by each modeled
-public event.
+[equal](../../tests/runner/lean/ExpectedKzgCellIndices.lean) ties all three ISA statements to the pinned [EthLib reference](../../lean/Reference/KzgCellIndices.lean). The bridge connects the return status to the upstream cell-index guard used by batch verification, recovery, and challenge computation. The ISA proofs cover the full unsigned word domain and every valid count. They establish the return status, protected memory and ABI frame, and equal modeled traces and timing costs for equal public inputs.
 
-The linked-image check uses `llvm-nm` to identify the local symbol and
-checks its bytes through executable load mappings. It links each
-Darwin archive with `ld64.lld`. On RV64 the final compressed return
-requires two additional mapped bytes that its four-byte Sail fetch
-ignores. The runtime loader establishes the checked image at entry.
+The linked-image check binds the leaf and argument setup at all three caller sites in thirteen Linux, Windows, and macOS profiles. At entry, the loader supplies the checked bytes and execution permissions. RV64 Sail requires the two mapped fetch bytes after the compressed return. Modeled timing assumes instruction costs determined by public observations.
 
-- [Reference](../../lean/Reference/KzgCellIndices.lean)
 - [ARM64](../../lean/Proofs/KzgCellIndices/ARM64Baseline.lean)
 - [x86-64](../../lean/Proofs/KzgCellIndices/X86Baseline.lean)
 - [RV64 Sail](../../lean/Proofs/KzgCellIndices/RISCV64Baseline.lean)

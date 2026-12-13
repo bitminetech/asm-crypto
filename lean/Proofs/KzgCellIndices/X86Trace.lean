@@ -156,4 +156,28 @@ theorem invocation_observes (base : Val) (n : Nat) (s : Cpu) (entry : s.rip = ba
   have afterRegs : after.regs = s.regs := regs
   rw [tail, afterPC, afterRegs]
 
+
+theorem pointer_observes (base : Val) (s : Cpu) (entry : s.rip = base) (live : s.ms = none)
+    (loopTarget : canonical (base + 8#64) = true) (successTarget : canonical (base + 27#64) = true)
+    (errorTarget : canonical (base + 33#64) = true) :
+    let indices := inputs (s.mem.readSize .q) (s.regs.get .rdi) (loadedCount s).toNat
+    observations (pointerCode indices) s =
+      (s.rip, loadCount, [⟨false, s.regs.get .rsi, 8⟩]) ::
+        invocationTrace (s.rip + 3) (s.regs.get .rdi) (s.regs.get .rsp) indices := by
+  let next := afterCount s
+  have nextPtr : next.regs.get .rdi = s.regs.get .rdi := by simp [next, afterCount, Regs.get_set_ne]
+  have nextRsp : next.regs.get .rsp = s.regs.get .rsp := by simp [next, afterCount, Regs.get_set_ne]
+  have nextMem : next.mem = s.mem := rfl
+  have nextPC : next.rip = base + 3#64 := by change s.rip + 3#64 = _; rw [entry]
+  have nextCount : next.regs.get .rsi = BitVec.ofNat 64 (loadedCount s).toNat := by
+    simp [next, afterCount]
+  have tail := invocation_observes (base + 3#64) _ next nextPC (loadedCount s).isLt nextCount live
+    (by rw [BitVec.add_assoc]; exact loopTarget) (by rw [BitVec.add_assoc]; exact successTarget)
+    (by rw [BitVec.add_assoc]; exact errorTarget)
+  simp only [nextMem, nextPtr, nextRsp, show next.rip = s.rip + 3 from rfl] at tail
+  change (s.rip, loadCount, (localAccesses s loadCount).getD []) ::
+    observations (invocationCode _) (X86.step loadCount s) = _
+  rw [count_accesses, count_effect s live, show afterCount s = next from rfl, tail]
+  rfl
+
 end Crypto.KzgCellIndices.X86_64

@@ -212,4 +212,44 @@ theorem invocation_observes (n : Nat) (s : Arm64.State) (fits : n < 2 ^ 64)
   rw [next, stack]
   rfl
 
+
+theorem pointer_observes (s : Arm64.State)
+    (readCount : s.mem.canRead (s.readReg64 .x1) 8 = true)
+    (reads : ∀ j < (loadedCount s).toNat,
+      s.mem.canRead (s.readReg64 .x0 + BitVec.ofNat 64 (8 * j)) 8 = true) :
+    let indices := inputs s.mem.read64 (s.readReg64 .x0) (loadedCount s).toNat
+    observations (pointerCode indices) s =
+      observation s.pc (s.pc + 4) s.sp [⟨false, s.readReg64 .x1, 8⟩] ::
+        invocationTrace (s.pc + 4) s.sp (s.readReg64 .x0) (s.readReg64 .lr) indices := by
+  let mid := execute loadCount s
+  have shape : mid = _ := count_effect s readCount
+  have midMem : mid.mem = s.mem := by rw [shape]; rfl
+  have midPtr : mid.readReg64 .x0 = s.readReg64 .x0 := by
+    rw [shape]
+    simp (config := {decide := true}) [Arm64.State.advancePC, Arm64.Reg.x0,
+      Arm64.Reg.x1, Arm64.State.readReg64, Arm64.State.writeReg64, Arm64.RegFile.read, Arm64.RegFile.write]
+  have midLink : mid.readReg64 .lr = s.readReg64 .lr := by
+    rw [shape]
+    simp (config := {decide := true}) [Arm64.State.advancePC, Arm64.Reg.lr,
+      Arm64.Reg.x1, Arm64.State.readReg64, Arm64.State.writeReg64, Arm64.RegFile.read, Arm64.RegFile.write]
+  have midCount : mid.readReg64 .x1 = BitVec.ofNat 64 (loadedCount s).toNat := by
+    rw [shape]
+    simp [Arm64.State.advancePC, loadedCount, Arm64.Reg.x1, Arm64.State.readReg64,
+      Arm64.State.writeReg64, Arm64.RegFile.read, Arm64.RegFile.write]
+  have midReads : ∀ j < (loadedCount s).toNat,
+      mid.mem.canRead (mid.readReg64 .x0 + BitVec.ofNat 64 (8 * j)) 8 = true := by
+    simpa only [midMem, midPtr] using reads
+  have tail := invocation_observes _ mid (loadedCount s).isLt midCount midReads
+  have first : instructionObservation loadCount s =
+      observation s.pc (s.pc + 4) s.sp [⟨false, s.readReg64 .x1, 8⟩] := by
+    change InstructionObservation.mk s.pc mid.pc s.sp mid.sp (dataAccesses loadCount s) = _
+    rw [shape]
+    simp [observation, dataAccesses, loadCount, Arm64.evalAddrMode,
+      Arm64.MemWidth.bytes, Arm64.State.advancePC]
+  have midPC : mid.pc = s.pc + 4 := by rw [shape]; rfl
+  have midSP : mid.sp = s.sp := by rw [shape]; rfl
+  simp only [midMem, midPtr, midLink, midPC, midSP] at tail
+  change instructionObservation loadCount s :: observations (invocationCode _) mid = _
+  rw [first, tail]
+
 end Crypto.KzgCellIndices.ARM64

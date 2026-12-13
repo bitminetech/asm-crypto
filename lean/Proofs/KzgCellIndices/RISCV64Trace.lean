@@ -1,4 +1,4 @@
-import Proofs.KzgCellIndices.RISCV64Native
+import Proofs.KzgCellIndices.RISCV64Entry
 import Proofs.Poly1305.RISCV64BlocksTrace
 
 namespace Crypto.KzgCellIndices.RISCV64
@@ -140,5 +140,25 @@ theorem invocation_observations (s : CPU) (n : Nat) (fits : n < 2 ^ 64)
       simp only [sameInputs] at tail
       rw [front, tail, show prepared = _ from after]
       simp [fetchEvent, BitVec.add_assoc]
+
+
+theorem pointer_observations (s : CPU) :
+    let indices := inputs s.mem.read64 (s.reg 10) (loadedCount s).toNat
+    observations ((pointerCode indices).map wrap) s =
+      [.fetch s.pc 2, .read (s.reg 11) .double] :: invocationTrace (s.pc + 2) (s.reg 10) indices := by
+  let next := afterCount s
+  have nextMem : next.mem = s.mem := rfl
+  have nextPtr : next.reg 10 = s.reg 10 := by simp [next, afterCount]
+  have nextPC : next.pc = s.pc + 2 := rfl
+  have nextCount : next.reg 11 = BitVec.ofNat 64 (loadedCount s).toNat := by simp [next, afterCount]
+  have tail := invocation_observations next _ (loadedCount s).isLt nextCount
+  simp only [nextMem, nextPtr, nextPC] at tail
+  let indices := inputs s.mem.read64 (s.reg 10) (loadedCount s).toNat
+  change observations (([loadCount] ++ invocationCode indices).map wrap) s = _
+  rw [List.map_append, observations_append, wrap_execute, count_effect]
+  rw [show afterCount s = next from rfl, tail]
+  simp [observations, loadCount, wrap, Crypto.Poly1305.RISCV64.Op.accesses,
+    Crypto.ChaCha20.RISCV64.Op.accesses, Crypto.HMACSHA256.RISCV64.Op.accesses,
+    Crypto.HMACSHA256.RISCV64.Op.width, Instruction.observations, Op.accesses]
 
 end Crypto.KzgCellIndices.RISCV64

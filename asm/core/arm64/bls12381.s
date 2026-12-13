@@ -6748,10 +6748,11 @@ END_FUNCTION crypto_kzg_cell_challenge
 
 /*
  * crypto_kzg_check_cell_indices(indices, n) -> status: CRYPTO_KZG_CELL_INDEX
- * when one of the n u64 values is 128 or more. A leaf.
+ * when one of the n u64 values is 128 or more. Both arguments are pointers.
  */
 LOCAL_FUNCTION crypto_kzg_check_cell_indices
     UNWIND_END_PROLOGUE
+    ldr     x1, [x1]
     cbz     x1, 2f
 1:  ldr     x9, [x0], #8
     cmp     x9, #CRYPTO_KZG_CELLS_PER_EXT_BLOB
@@ -6833,7 +6834,7 @@ FUNCTION crypto_kzg_compute_verify_cell_kzg_proof_batch_challenge
     add     x28, x28, #1
     b       21b
 22: mov     x0, x21                         /* the cell indices */
-    mov     x1, x27
+    add     x1, x24, #VQ_REQ+CQ_N
     bl      crypto_kzg_check_cell_indices
     cbnz    x0, 9f
     mov     x28, #0                         /* each proof */
@@ -6973,6 +6974,7 @@ FUNCTION crypto_kzg_verify_cell_kzg_proof_batch
     b.ne    4f
     ldr     x9, [x20, #CRYPTO_KZG_LIST_OFFSET]
     add     x20, x20, x9
+    add     x1, x21, #CRYPTO_KZG_LIST_COUNT
     ldr     x9, [x21, #CRYPTO_KZG_LIST_OFFSET]
     add     x21, x21, x9
     ldr     x9, [x22, #CRYPTO_KZG_LIST_OFFSET]
@@ -6980,7 +6982,6 @@ FUNCTION crypto_kzg_verify_cell_kzg_proof_batch
     ldr     x9, [x23, #CRYPTO_KZG_LIST_OFFSET]
     add     x23, x23, x9
     mov     x0, x21
-    mov     x1, x26
     bl      crypto_kzg_check_cell_indices
     cbnz    x0, 9f
     add     x9, x24, #(VC_ARR >> 12), lsl #12       /* the arrays */
@@ -7306,12 +7307,12 @@ FUNCTION crypto_kzg_recover_cells_and_kzg_proofs
     b.lo    5f
     cmp     x25, #CRYPTO_KZG_CELLS_PER_EXT_BLOB
     b.hi    6f
+    add     x1, x20, #CRYPTO_KZG_LIST_COUNT
     ldr     x9, [x20, #CRYPTO_KZG_LIST_OFFSET]
     add     x20, x20, x9
     ldr     x9, [x21, #CRYPTO_KZG_LIST_OFFSET]
     add     x21, x21, x9
     mov     x0, x20
-    mov     x1, x25
     bl      crypto_kzg_check_cell_indices
     cbnz    x0, 9f
     mov     x26, #1                         /* strictly ascending */

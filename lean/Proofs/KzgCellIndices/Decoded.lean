@@ -18,7 +18,7 @@ def code : List Arm64.Instr :=
    .ret .lr]
 
 theorem exact_decode :
-    instructions.mapM Crypto.Keccak256.ARM64.decodeChunk = some code := by
+    instructions.tail.mapM Crypto.Keccak256.ARM64.decodeChunk = some code := by
   decide +kernel
 
 end Crypto.KzgCellIndices.ARM64
@@ -41,7 +41,7 @@ def code : List Instr :=
    ⟨.ret, 1⟩]
 
 theorem exact_decode :
-    instructions.mapM Crypto.ChaCha20.X86_64.decodeChunk = some code := by
+    instructions.tail.mapM Crypto.ChaCha20.X86_64.decodeChunk = some code := by
   decide +kernel
 
 end Crypto.KzgCellIndices.X86_64
@@ -66,7 +66,7 @@ def code : List Instruction :=
 def decodeChunk (bytes : Array UInt8) : Option Instruction :=
   decodeBytes (fun i => bytes[i]!.toBitVec) 0 bytes.size
 
-theorem exact_decode : instructions.mapM decodeChunk = some code := by
+theorem exact_decode : instructions.tail.mapM decodeChunk = some code := by
   decide +kernel
 
 end Crypto.KzgCellIndices.RISCV64

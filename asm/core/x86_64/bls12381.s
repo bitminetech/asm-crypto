@@ -5707,10 +5707,11 @@ END_FUNCTION crypto_kzg_cell_challenge
 
 /*
  * crypto_kzg_check_cell_indices(indices, n) -> status: CRYPTO_KZG_CELL_INDEX
- * when one of the n u64 values is 128 or more. A leaf.
+ * when one of the n u64 values is 128 or more. Both arguments are pointers.
  */
 LOCAL_FUNCTION crypto_kzg_check_cell_indices
     UNWIND_END_PROLOGUE
+    mov     (%rsi), %rsi
     test    %rsi, %rsi
     jz      2f
 1:  cmpq    $CRYPTO_KZG_CELLS_PER_EXT_BLOB, (%rdi)
@@ -5797,7 +5798,7 @@ FUNCTION crypto_kzg_compute_verify_cell_kzg_proof_batch_challenge
     add     $1, %rax
     jmp     21b
 22: mov     %r12, %rdi                      /* the cell indices */
-    mov     VQS_N(%rsp), %rsi
+    lea     VQS_N(%rsp), %rsi
     call    crypto_kzg_check_cell_indices
     test    %rax, %rax
     jnz     9f
@@ -5953,7 +5954,7 @@ FUNCTION crypto_kzg_verify_cell_kzg_proof_batch
     add     %rax, \r
     .endr
     mov     %r12, %rdi
-    mov     VCS_N(%rsp), %rsi
+    lea     VCS_N(%rsp), %rsi
     call    crypto_kzg_check_cell_indices
     test    %rax, %rax
     jnz     9f
@@ -6293,7 +6294,7 @@ FUNCTION crypto_kzg_recover_cells_and_kzg_proofs
     mov     CRYPTO_KZG_LIST_OFFSET(%r12), %rax
     add     %rax, %r12
     mov     %rbp, %rdi
-    mov     RCS_N(%rsp), %rsi
+    lea     RCS_N(%rsp), %rsi
     call    crypto_kzg_check_cell_indices
     test    %rax, %rax
     jnz     9f

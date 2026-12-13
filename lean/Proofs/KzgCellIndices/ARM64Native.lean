@@ -9,7 +9,7 @@ open Crypto.Reference.KzgCellIndices
 open Crypto.Poly1305.ARM64 (Replay fragment_replay)
 
 private theorem exitReplay {base : Address} (s : Arm64.State) (status : Status)
-    (pc : s.pc = base + (if status = .ok then 24 else 32))
+    (pc : s.pc = base + (if status = .ok then 28 else 36))
     (loaded : (image base).CodeLoaded s.mem) (running : s.status = .Running) :
     ∃ events, Replay (image base) s (finish status) events (runDecoded (finish status) s) := by
   have done := (finish_outcome s status).running.trans running
@@ -18,7 +18,7 @@ private theorem exitReplay {base : Address} (s : Arm64.State) (status : Status)
   | cellIndex => exact fragment_replay fragments_checked.2.2.2.2 (by exact pc) loaded done
 
 theorem scan_replay {base : Address} (n : Nat) (s : Arm64.State)
-    (start : s.pc = base + (if n = 0 then 24 else 4))
+    (start : s.pc = base + (if n = 0 then 28 else 8))
     (fits : n < 2 ^ 64) (count : s.readReg64 .x1 = BitVec.ofNat 64 n)
     (loaded : (image base).CodeLoaded s.mem) (running : s.status = .Running)
     (reads : ∀ j < n, s.mem.canRead (s.readReg64 .x0 + BitVec.ofNat 64 (8 * j)) 8 = true) :
@@ -45,7 +45,7 @@ theorem scan_replay {base : Address} (n : Nat) (s : Arm64.State)
       by_cases valid : indexValue index < cellsPerExtendedBlob
       · have word : (s.mem.read64 (s.readReg64 .x0)).toNat < 128 := by
           simpa only [index, indexValue_encode, cellsPerExtendedBlob] using valid
-        have pc : checked.pc = base + 16#64 := by
+        have pc : checked.pc = base + 20#64 := by
           rw [checkedPC, start, if_neg (by omega : n + 1 ≠ 0), if_pos word, BitVec.add_assoc]
           rfl
         let next := runDecoded [decrement, branchRemaining] checked
@@ -57,7 +57,7 @@ theorem scan_replay {base : Address} (n : Nat) (s : Arm64.State)
         have dec : next.readReg64 .x1 = BitVec.ofNat 64 n := by
           rw [nextCount, checkedCount, count]
           exact (count_successor n fits).1
-        have nextPC : next.pc = base + (if n = 0 then 24 else 4) := by
+        have nextPC : next.pc = base + (if n = 0 then 28 else 8) := by
           dsimp only [next]
           rw [decrement_effect]
           change checked.pc + (if checked.readReg64 .x1 - 1#64 = 0#64 then 8 else -12) = _
@@ -81,7 +81,7 @@ theorem scan_replay {base : Address} (n : Nat) (s : Arm64.State)
         exact ⟨_, first.append (advance.append replay)⟩
       · have word : ¬(s.mem.read64 (s.readReg64 .x0)).toNat < 128 := by
           simpa only [index, indexValue_encode, cellsPerExtendedBlob] using valid
-        have pc : checked.pc = base + 32#64 := by
+        have pc : checked.pc = base + 36#64 := by
           rw [checkedPC, start, if_neg (by omega : n + 1 ≠ 0), if_neg word, BitVec.add_assoc]
           rfl
         obtain ⟨_, replay⟩ := exitReplay checked .cellIndex pc checkedCode checkedLive

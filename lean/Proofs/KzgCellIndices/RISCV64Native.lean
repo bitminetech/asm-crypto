@@ -21,7 +21,7 @@ private theorem branchData (s : CPU) (aligned : (s.reg 10).toNat % 8 = 0)
   simpa [Access.permitted, Width.bytes] using And.intro aligned canRead
 
 private theorem exitReplay {base : Addr} (s : CPU) (status : Status)
-    (pc : s.pc = base + (if status = .ok then 20 else 24))
+    (pc : s.pc = base + (if status = .ok then 22 else 26))
     (image : loaded instructions base s) (exec : CodeGrants instructions base s) :
     ∃ events, Replay instructions base s ((returnCode status).map wrap) events
       (run (returnCode status) s) := by
@@ -33,7 +33,7 @@ private theorem exitReplay {base : Addr} (s : CPU) (status : Status)
       exact fragment_replay fragments_checked.2.2.2.2.2 (by exact pc) image exec (by exact ⟨rfl, rfl, trivial⟩)
 
 theorem scan_replay {base : Addr} (n : Nat) (s : CPU)
-    (start : s.pc = base + (if n = 0 then 20 else 6))
+    (start : s.pc = base + (if n = 0 then 22 else 8))
     (fits : n < 2 ^ 64) (count : s.reg 11 = BitVec.ofNat 64 n) (bound : s.reg 6 = 128)
     (image : loaded instructions base s) (exec : CodeGrants instructions base s)
     (reads : ∀ j < n, let address := s.reg 10 + BitVec.ofNat 64 (8 * j)
@@ -55,7 +55,7 @@ theorem scan_replay {base : Addr} (n : Nat) (s : CPU)
       change (s.reg 10 + 0#64).toNat % 8 = 0 ∧ s.mem.canRead (s.reg 10 + 0#64) 8 = true at source
       rw [BitVec.add_zero] at source
       have data := branchData s source.1 source.2
-      have testCode : checkFragment instructions 6 ([readIndex, branchInvalid].map wrap) = true :=
+      have testCode : checkFragment instructions 8 ([readIndex, branchInvalid].map wrap) = true :=
         fragments_checked.2.2.1
       obtain ⟨frontEvents, front⟩ := fragment_replay testCode
         (by exact start) image exec data
@@ -75,10 +75,10 @@ theorem scan_replay {base : Addr} (n : Nat) (s : CPU)
       by_cases valid : indexValue index < cellsPerExtendedBlob
       · have word : (s.mem.read64 (s.reg 10)).toNat < 128 := by
           simpa only [index, indexValue_encode, cellsPerExtendedBlob] using valid
-        have pc : checked.pc = base + 14#64 := by
+        have pc : checked.pc = base + 16#64 := by
           rw [checkedPC, start, if_neg (by omega : n + 1 ≠ 0), if_pos word, BitVec.add_assoc]
           rfl
-        have loopCode : checkFragment instructions 14 ([advanceInput, decrement, branchRemaining].map wrap) = true :=
+        have loopCode : checkFragment instructions 16 ([advanceInput, decrement, branchRemaining].map wrap) = true :=
           fragments_checked.2.2.2.1
         obtain ⟨nextEvents, advance⟩ := fragment_replay loopCode
           pc checkedLoaded checkedExec (by exact ⟨rfl, rfl, rfl, trivial⟩)
@@ -90,9 +90,9 @@ theorem scan_replay {base : Addr} (n : Nat) (s : CPU)
         have dec : next.reg 11 = BitVec.ofNat 64 n := by
           rw [nextCount, checkedCount, count]
           exact (count_successor n fits).1
-        have newPC : next.pc = base + (if n = 0 then 20 else 6) := by
+        have newPC : next.pc = base + (if n = 0 then 22 else 8) := by
           rw [nextPC, pc, checkedCount, count]
-          change base + 14#64 + (if BitVec.ofNat 64 (n + 1) - 1#64 = 0#64 then 6 else -8) = _
+          change base + 16#64 + (if BitVec.ofNat 64 (n + 1) - 1#64 = 0#64 then 6 else -8) = _
           rw [(count_successor n fits).1]
           by_cases last : n = 0
           · simp [last, BitVec.add_assoc]
@@ -119,7 +119,7 @@ theorem scan_replay {base : Addr} (n : Nat) (s : CPU)
         exact ⟨_, front.append (advance.append replay)⟩
       · have word : ¬(s.mem.read64 (s.reg 10)).toNat < 128 := by
           simpa only [index, indexValue_encode, cellsPerExtendedBlob] using valid
-        have pc : checked.pc = base + 24#64 := by
+        have pc : checked.pc = base + 26#64 := by
           rw [checkedPC, start, if_neg (by omega : n + 1 ≠ 0), if_neg word, BitVec.add_assoc]
           rfl
         obtain ⟨events, replay⟩ := exitReplay checked .cellIndex pc checkedLoaded checkedExec

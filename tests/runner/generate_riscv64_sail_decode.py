@@ -127,7 +127,7 @@ IMAGE_GROUPS = (
     "kzg-fr-inverse-qualified",
     "kzg-roots-of-unity-qualified",
     "kzg-bit-reversal",
-    "kzg-domain-qualified",
+    "kzg-domain-qualified", "kzg-cell-indices",
     "bls-fp-pow-standard",
     "ed25519-scalar-add", "ed25519-fe-mul", "ed25519-public-key-abi", "ed25519-sign-entry",
     "bls-fp-from-bytes-standard", "bls-fp-add-standard", "bls-fp-sub-standard", "bls-fp-mul-standard", "bls-fp-neg-standard", "bls-fp2-neg", "bls-fp2-add-standard", "bls-fp2-sub-standard", "bls-fp2-mul-nr-standard", "bls-fp2-mul-fp-standard", "bls-fp6-add-standard", "bls-fp6-sub-standard", "bls-fp6-mul-v-standard", "sha256", "hmac-sha256", "hkdf-sha256", "p256-mod-mul", "bls-g1-double", "bls-g1-double-standard", "bls-g1-add", "bls-g1-decode", "bls-key-validate-point", "bls-key-validate", "kzg-validate-g1", "bls-g1-in-subgroup", "bls-g2-double", "bls-g2-add", "bls-g2-neg",
@@ -324,6 +324,16 @@ def images(family):
                     f"(ChunkImageDecodeAt aesInstruction {legacy} {chunks})",
                     f"(fun idx => {legacy} {chunks}[idx]!)",
                     "aesInstruction", f"some (List.range {chunks}.length)", indexed=True, batch_size=20)
+        return
+    if family == "kzg-cell-indices":
+        chunks = "Crypto.KzgCellIndices.RISCV64.instructions"
+        legacy = "Crypto.Poly1305.RISCV64.decodeChunk"
+        yield Image("KzgCellIndicesWrapped",
+                    ("Models.KzgCellIndicesImage", "Proofs.RISCV64.SailOperandProof"),
+                    instruction_chunks("KzgCellIndices", "instructions"),
+                    f"(ChunkImageDecodeAt polyInstruction {legacy} {chunks})",
+                    f"(fun idx => {legacy} {chunks}[idx]!)",
+                    "polyInstruction", f"some (List.range {chunks}.length)", indexed=True, batch_size=20)
         return
     if family == "kzg-validate-g1":
         chunks = "Crypto.KzgValidateG1.Image.riscvInstructions"

@@ -90,9 +90,9 @@ attribute [local irreducible] execute
 
 theorem scan_outcome (base : Val) (n : Nat) (s : Cpu) (fits : n < 2 ^ 64)
     (count : s.regs.get .rsi = BitVec.ofNat 64 n) (live : s.ms = none)
-    (pc : s.rip = base + (if n = 0 then 24 else 5))
-    (loopTarget : canonical (base + 5#64) = true)
-    (errorTarget : canonical (base + 30#64) = true)
+    (pc : s.rip = base + (if n = 0 then 27 else 8))
+    (loopTarget : canonical (base + 8#64) = true)
+    (errorTarget : canonical (base + 33#64) = true)
     (returnTarget : canonical (s.mem.readSize .q (s.regs.get .rsp)) = true) :
     let indices := inputs (s.mem.readSize .q) (s.regs.get .rdi) n
     Outcome s (execute (scanCode indices) s) (check indices) := by
@@ -119,7 +119,7 @@ theorem scan_outcome (base : Val) (n : Nat) (s : Cpu) (fits : n < 2 ^ 64)
       · rw [check_cons_valid indices valid]
         simp only [scanCode, if_pos valid, execute_append]
         have word : regIndex.toNat < 128 := by simpa [index, cellsPerExtendedBlob] using valid
-        have midPC : mid.rip = base + 14#64 := by
+        have midPC : mid.rip = base + 17#64 := by
           rw [midShape, pc, if_pos word, if_neg (by omega : n + 1 ≠ 0), BitVec.add_assoc]
           rfl
         let next := execute [advanceInput, decrement, repeatJump] mid
@@ -137,7 +137,7 @@ theorem scan_outcome (base : Val) (n : Nat) (s : Cpu) (fits : n < 2 ^ 64)
           exact (count_successor n fits).1
         have nextCount : next.regs.get .rsi = BitVec.ofNat 64 n := by
           rw [regs, Regs.get_set_same, dec]
-        have nextEntry : next.rip = base + (if n = 0 then 24 else 5) := by
+        have nextEntry : next.rip = base + (if n = 0 then 27 else 8) := by
           rw [nextPC, midPC, dec]
           by_cases last : n = 0
           · simp [last, BitVec.add_assoc]

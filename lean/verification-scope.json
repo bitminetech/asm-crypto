@@ -15,8 +15,16 @@
     "lean": "leanprover/lean4:v4.29.1",
     "license": "CC0-1.0",
     "path": "lean/Imports/ethlib",
-    "compatibility": "In EthLib/Base/Bytes.lean, dite_eq_left and dite_eq_right are spelled dif_pos and dif_neg on Lean 4.29.1. In EthLib/Cryptography/Proofs/Hash/Hmac.lean, ite_eq_left and ite_eq_right are spelled if_pos and if_neg. The same renamings are applied in EthLib/Base/Proofs/Bytes.lean and EthLib/Cryptography/Proofs/ChaCha20Poly1305.lean. EthLib/Base/Proofs/Bytes.lean proves size_set! from Array.size_setIfInBounds and uses Array.getElem_set explicitly for Lean 4.29.1. The AES ByteOrder proof uses the definition of ofLE and an explicit empty-vector lemma. The CTR proof includes the single Nat.repeat lemma it needs, so it can omit the upstream Nat proof module. The cyclotomic square proof uses a kernel-checked Nat.powMod backport and ite lemma aliases in the proof-only PowMod, Inverse and generic Fp2 modules. Its BLS Fp2 proof omits the unused compression import and square-root and sign results. The operational BLS Fp12 reference is byte-identical to the pinned upstream source. The P-256 point-double bridge ports the pinned Secp256r1 Montgomery proof into Proofs/P256PointDouble/PortMontgomery.lean, omitting only its unused Jacobian embedding and import; its upstream source SHA-256 is 71842bdddc0047aa2448c5288ecd7d9fdf2fbd5fe33096a49d0a20e5b80ef3e9. The six additional upstream files for this bridge are byte-identical to the pinned revision. The four upstream files added for decodeG1Export are byte-identical to the pinned revision.",
+    "compatibility": "In EthLib/Base/Bytes.lean, dite_eq_left and dite_eq_right are spelled dif_pos and dif_neg on Lean 4.29.1. In EthLib/Cryptography/Proofs/Hash/Hmac.lean, ite_eq_left and ite_eq_right are spelled if_pos and if_neg. The same renamings are applied in EthLib/Base/Proofs/Bytes.lean and EthLib/Cryptography/Proofs/ChaCha20Poly1305.lean. EthLib/Base/Proofs/Bytes.lean proves size_set! from Array.size_setIfInBounds and uses Array.getElem_set explicitly for Lean 4.29.1. The AES ByteOrder proof uses the definition of ofLE and an explicit empty-vector lemma. The CTR proof includes the single Nat.repeat lemma it needs, so it can omit the upstream Nat proof module. The cyclotomic square proof uses a kernel-checked Nat.powMod backport and ite lemma aliases in the proof-only PowMod, Inverse and generic Fp2 modules. Its BLS Fp2 proof omits the unused compression import and square-root and sign results. The operational BLS Fp12 reference is byte-identical to the pinned upstream source. The P-256 point-double bridge ports the pinned Secp256r1 Montgomery proof into Proofs/P256PointDouble/PortMontgomery.lean, omitting only its unused Jacobian embedding and import; its upstream source SHA-256 is 71842bdddc0047aa2448c5288ecd7d9fdf2fbd5fe33096a49d0a20e5b80ef3e9. The six additional upstream files for this bridge are byte-identical to the pinned revision. The four upstream files added for decodeG1Export are byte-identical to the pinned revision. For the cell-index guard, the proof-only PyValue module proves hexDigit_digitChar by finite kernel reduction on Lean 4.29.1. The seven other added upstream modules are byte-identical to the pinned revision.",
     "files_sha256": {
+      "EthLib/Base/Exports/PyValue.lean": "c60d9cdc558b9f2cac79475baaa5603362a93ce5e5c210c47a6056d5c096960f",
+      "EthLib/Base/Exports/PyValueCore.lean": "480db993b58a088dc121031d68c6e9f5fe4c07e323474a6f92859efa732c4ae2",
+      "EthLib/Base/Exports/PyValueJson.lean": "de046f25ef7cf1a3adda04a2b1ea5432c83579432e3404c40885215e38eb615f",
+      "EthLib/Base/List.lean": "f204d24ac18e0bf19513171c652fdf080d5ef90dadaa71043e626348076e1878",
+      "EthLib/Base/Proofs/Exports/PyValue.lean": "070fe8e97ae47b98c258cfdc03e0b007e9bf8b294b3874dcdc71fe718f4e66ee",
+      "EthLib/Cryptography/Exports/Kzg.lean": "ff02f40dfcbd8b6fc49defcb417083d9afba46b331c707abd37ad61ac33cf445",
+      "EthLib/Cryptography/Kzg/Cells.lean": "6eae7cf067f0f0a2e333086bab2873007ed7a10dd6a36c41ac706581fd08e3b8",
+      "EthLib/Cryptography/Kzg/Recovery.lean": "329af198f91be93d789d58366593a0948178436e128e6959df7d13f0c12fd470",
       "EthLib/Cryptography/X25519.lean": "1731d58c86f6077d87386f6c1310bd191e94de00b908eff2ac5a010875dd55a8",
       "EthLib/Base/Exports.lean": "e493c5eb8b159ce0861ccf1ce3ef8d1b4dde9039664b1b2340f0835f267f0935",
       "EthLib/Base/Exports/Result.lean": "7e6290718e5397f6184e81b46962fb7ba1c422c3b377dd9a5710a64a849e0384",
@@ -2664,7 +2672,8 @@
         },
         "theorems": {
           "crypto_kzg_check_cell_indices": "Crypto.KzgCellIndices.RISCV64.kzg_check_cell_indices.equal"
-        }
+        },
+        "compressed_return_fetch_suffix_hex": "0100"
       },
       "windows-arm64": {
         "abi": "AAPCS64",
@@ -2713,6 +2722,78 @@
         "theorems": {
           "crypto_kzg_check_cell_indices": "Crypto.KzgCellIndices.X86_64.kzg_check_cell_indices.equal"
         }
+      },
+      "linux-arm64-sha": {
+        "abi": "AAPCS64 accelerated",
+        "entries": [
+          "crypto_kzg_check_cell_indices"
+        ],
+        "statement_modules": {
+          "crypto_kzg_check_cell_indices": "lean/Proofs/KzgCellIndices/ARM64Baseline.lean"
+        },
+        "theorems": {
+          "crypto_kzg_check_cell_indices": "Crypto.KzgCellIndices.ARM64.kzg_check_cell_indices.equal"
+        }
+      },
+      "linux-x86_64-sha": {
+        "abi": "System V AMD64 accelerated",
+        "entries": [
+          "crypto_kzg_check_cell_indices"
+        ],
+        "statement_modules": {
+          "crypto_kzg_check_cell_indices": "lean/Proofs/KzgCellIndices/X86Baseline.lean"
+        },
+        "theorems": {
+          "crypto_kzg_check_cell_indices": "Crypto.KzgCellIndices.X86_64.kzg_check_cell_indices.equal"
+        }
+      },
+      "windows-arm64-sha": {
+        "abi": "AAPCS64 accelerated",
+        "entries": [
+          "crypto_kzg_check_cell_indices"
+        ],
+        "statement_modules": {
+          "crypto_kzg_check_cell_indices": "lean/Proofs/KzgCellIndices/ARM64Baseline.lean"
+        },
+        "theorems": {
+          "crypto_kzg_check_cell_indices": "Crypto.KzgCellIndices.ARM64.kzg_check_cell_indices.equal"
+        }
+      },
+      "windows-x86_64-sha": {
+        "abi": "System V AMD64 accelerated",
+        "entries": [
+          "crypto_kzg_check_cell_indices"
+        ],
+        "statement_modules": {
+          "crypto_kzg_check_cell_indices": "lean/Proofs/KzgCellIndices/X86Baseline.lean"
+        },
+        "theorems": {
+          "crypto_kzg_check_cell_indices": "Crypto.KzgCellIndices.X86_64.kzg_check_cell_indices.equal"
+        }
+      },
+      "macos-arm64-sha": {
+        "abi": "AAPCS64 accelerated",
+        "entries": [
+          "crypto_kzg_check_cell_indices"
+        ],
+        "statement_modules": {
+          "crypto_kzg_check_cell_indices": "lean/Proofs/KzgCellIndices/ARM64Baseline.lean"
+        },
+        "theorems": {
+          "crypto_kzg_check_cell_indices": "Crypto.KzgCellIndices.ARM64.kzg_check_cell_indices.equal"
+        }
+      },
+      "macos-x86_64-sha": {
+        "abi": "System V AMD64 accelerated",
+        "entries": [
+          "crypto_kzg_check_cell_indices"
+        ],
+        "statement_modules": {
+          "crypto_kzg_check_cell_indices": "lean/Proofs/KzgCellIndices/X86Baseline.lean"
+        },
+        "theorems": {
+          "crypto_kzg_check_cell_indices": "Crypto.KzgCellIndices.X86_64.kzg_check_cell_indices.equal"
+        }
       }
     },
     "reference": {
@@ -2721,14 +2802,17 @@
       "modules": [
         "lean/Reference/KzgCellIndices.lean"
       ],
-      "word_layout": "Unsigned 64-bit indices decoded with pinned EthLib Base.ByteOrder.ofLE"
+      "word_layout": "Two read-only aligned pointers; count and every index use unsigned little-endian 64-bit encoding.",
+      "upstream_entry": "EthLib.Cryptography.Kzg.verifyCellKzgProofBatch",
+      "ethlib_commit": "784bccaf1632af158cbe8fd7c056137cfd6c47b8"
     },
     "image": "lean/Models/KzgCellIndicesImage.lean",
     "artifact_check": "tests/runner/check_kzg_cell_indices_linked_images.py",
-    "runtime_binding": "The loader establishes the checked positional code bytes at the core ABI entry. The caller supplies the public count and a readable array of that many aligned 64-bit indices for a nonempty invocation. The RV64 Sail scalar RAM profile also grants the two bytes ignored past the last compressed return.",
+    "runtime_binding": "The loader establishes the checked code and RV64 Sail fetch suffix at the core ABI entry. All three production call sites bind the pointer setup and leaf target in every linked profile. The caller grants readable count and array regions, which may overlap. An empty array needs no readable bytes.",
     "expected_manifest_variable": "KZG_CELL_INDICES_EXPECTED_MANIFEST_B64",
     "expected_manifest_sha256_variable": "KZG_CELL_INDICES_EXPECTED_MANIFEST_SHA256",
-    "checked_targets_evidence": "build/verification/checked-equal-kzg-cell-indices.json"
+    "checked_targets_evidence": "build/verification/checked-equal-kzg-cell-indices.json",
+    "expected_statement": "tests/runner/lean/ExpectedKzgCellIndices.lean"
   },
   "ed25519_fe_add_equal": {
     "proof_id": "equal",
