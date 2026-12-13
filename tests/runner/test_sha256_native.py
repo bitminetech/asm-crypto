@@ -2,11 +2,9 @@
 """Exercise the linked one-shot ABI, stack and guard bytes on five Linux profiles."""
 
 import argparse
-from hashlib import sha256
 from pathlib import Path
-from random import Random
-from struct import pack
 from subprocess import run
+import sys
 from tempfile import TemporaryDirectory
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -70,18 +68,6 @@ int main(int argc, char **argv) {
 """
 
 
-def write_vectors(path):
-    rng = Random(0x256)
-    with path.open("wb") as stream:
-        for offset in (24, 32, 40, 56, 72, 96):
-            for count in range(1025):
-                data = rng.randbytes(count)
-                slack = (count % 3) * 8
-                stream.write(pack("<QQQ", offset + count + slack, offset, count))
-                stream.write(data)
-                stream.write(sha256(data).digest())
-
-
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--build", type=Path, default=ROOT / "build")
@@ -91,7 +77,7 @@ def main():
         source = tmp / "direct.c"
         binary = tmp / "direct"
         data = tmp / "cases.bin"
-        write_vectors(data)
+        run([sys.executable, "-I", ROOT / "tests/generator/sha256_native_vectors.py", data], check=True)
         for isa, triple, flags, emulator, scalar_stack in TARGETS:
             variants = ("", "-sha") if isa != "riscv64" else ("",)
             for variant in variants:

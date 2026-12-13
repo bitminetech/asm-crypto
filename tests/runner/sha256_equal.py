@@ -55,6 +55,8 @@ INPUTS = (
     "tests/runner/check_x86_sha256_artifacts.py",
     "tests/runner/check_arm64_artifacts.py",
     "tests/runner/test_sha256_native.py",
+    "tests/generator/sha256_native_vectors.py",
+    "platform/linux/platform.inc",
     "tests/runner/check_sha256_native.sh",
     "tests/runner/test_sha256_linked_images.py",
     "tests/runner/test_reference_vectors.py",
