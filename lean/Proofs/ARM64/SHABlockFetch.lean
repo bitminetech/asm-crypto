@@ -2,6 +2,7 @@ import Proofs.ARM64.SHABlockBytes
 import Proofs.ARM64.ImportedLoadedWords
 import Proofs.ARM64.ImportedFetchExecution
 import Proofs.ARM64.ImportedCallerEntry
+import Proofs.ARM64.ImportedAccess
 import Models.ARM64SHA256SHA
 
 namespace Crypto.ARM64.SHA
@@ -182,6 +183,190 @@ private theorem program_eval (base : BitVec 64) (op : CompressionOp) (s : Arm64.
     (program base).evalInst op.instruction s = op.exec s := by
   cases op <;> rfl
 
+private def CompressionOp.dataAccesses (op : CompressionOp) (s : Arm64.State) :
+    List Crypto.ARM64.Imported.DataAccess :=
+  match op with
+  | .loadBlock => [⟨false, s.readReg64 .x2, 64⟩]
+  | .loadKey => [⟨false, s.readReg64 .x10, 16⟩]
+  | _ => []
+
+private def CompressionOp.observation (op : CompressionOp) (s out : Arm64.State) :
+    Crypto.ARM64.Imported.InstructionObservation :=
+  ⟨s.pc, out.pc, s.sp, out.sp, op.dataAccesses s⟩
+
+/-- Observed Steps in the compression vocabulary, with each opcode fetched
+from the reference image and each data event derived from the actual state. -/
+private inductive CompressionTrace (base : BitVec 64) :
+    List CompressionOp → Arm64.State → Arm64.State →
+      List Crypto.ARM64.Imported.InstructionObservation → Prop where
+  | done (s : Arm64.State) : CompressionTrace base [] s s []
+  | step {op : CompressionOp} {ops : List CompressionOp} {s next out : Arm64.State} {tail : List _}
+      (running : s.status = .Running)
+      (fetched : (program base).fetchMem s.mem s.pc = some op.instruction)
+      (ran : next = op.exec s)
+      (rest : CompressionTrace base ops next out tail) :
+      CompressionTrace base (op :: ops) s out (op.observation s next :: tail)
+
+private theorem CompressionTrace.steps {base : BitVec 64} {ops : List CompressionOp}
+    {s out : Arm64.State} {trace : List Crypto.ARM64.Imported.InstructionObservation}
+    (each : CompressionTrace base ops s out trace) : Arm64.Steps (program base) s out := by
+  induction each with
+  | done s => exact .refl s
+  | @step op _ s _ _ _ running fetched ran _ ih =>
+    rw [ran] at ih
+    have head : Arm64.Step (program base) s (op.exec s) := by
+      rw [← program_eval base op s]
+      exact .exec running fetched
+    exact .step head ih
+
+private structure PublicState where
+  pc : BitVec 64
+  sp : BitVec 64
+  block : BitVec 64
+  pool : BitVec 64
+  key : BitVec 64
+  deriving DecidableEq
+
+private def publicState (s : Arm64.State) : PublicState :=
+  ⟨s.pc, s.sp, s.readReg64 .x2, s.readReg64 .x4, s.readReg64 .x10⟩
+
+private def publicAdvance (s : PublicState) : PublicState := { s with pc := s.pc + 4 }
+
+private def publicStep (op : CompressionOp) (s : PublicState) : PublicState :=
+  match op with
+  | .movKey => { publicAdvance s with key := s.pool }
+  | .loadKey => { publicAdvance s with key := s.key + 16 }
+  | _ => publicAdvance s
+
+private theorem public_state_advance (s : Arm64.State) : publicState s.advancePC = publicAdvance (publicState s) := rfl
+
+private theorem public_state_vwrite (s : Arm64.State) (r : BitVec 5) (v : BitVec 128) :
+    publicState (s.writeVReg128 r v) = publicState s := rfl
+
+private theorem public_state_key (s : Arm64.State) (k : BitVec 64) :
+    publicState (s.writeReg64 .x10 k) = { publicState s with key := k } := rfl
+
+private theorem public_state_loadRegs (m : Arm64.Memory) (n : Nat) (r : BitVec 5) (a : BitVec 64)
+    (s : Arm64.State) : publicState (Arm64.simdLoadRegs .Q128 m n r a s) = publicState s := by
+  induction n generalizing r a s with
+  | zero => rfl
+  | succ n ih => rw [Arm64.simdLoadRegs, ih, public_state_vwrite]
+
+private theorem simd_public_state (s : Arm64.State) (r : BitVec 5) (result : Except String (BitVec 128))
+    (running : (Arm64.applySimdResult s r result).status = .Running) :
+    publicState (Arm64.applySimdResult s r result) = publicAdvance (publicState s) := by
+  cases result with
+  | error => contradiction
+  | ok value =>
+    change publicState (s.writeVReg128 r value).advancePC = _
+    rw [public_state_advance, public_state_vwrite]
+
+private theorem compression_public_step (op : CompressionOp) (s : Arm64.State)
+    (running : (op.exec s).status = .Running) :
+    publicState (op.exec s) = publicStep op (publicState s) := by
+  cases op with
+  | loadBlock =>
+    have readable := loadBlock_requires_read s running
+    simp only [CompressionOp.exec, CompressionOp.instruction, step_block_load _ readable,
+      public_state_advance, public_state_loadRegs, publicStep]
+  | loadKey =>
+    have readable := loadKey_requires_read s running
+    simp only [CompressionOp.exec, CompressionOp.instruction, step_key_load _ readable,
+      public_state_advance, public_state_key, public_state_vwrite, publicStep]
+    rfl
+  | movKey =>
+    simp only [CompressionOp.exec, CompressionOp.instruction, step_mov_key,
+      public_state_advance, public_state_key, publicStep]
+    rfl
+  | su0 d n => exact simd_public_state s d _ running
+  | su1 d n m => exact simd_public_state s d _ running
+  | _ =>
+    simp only [CompressionOp.exec, CompressionOp.instruction, step_rev32, step_mov_vec, step_add,
+      step_sha_h, step_sha_h2, public_state_advance, public_state_vwrite, publicStep]
+
+private def publicObservation (op : CompressionOp) (s : PublicState) :
+    Crypto.ARM64.Imported.InstructionObservation :=
+  let out := publicStep op s
+  ⟨s.pc, out.pc, s.sp, out.sp, match op with
+    | .loadBlock => [⟨false, s.block, 64⟩]
+    | .loadKey => [⟨false, s.key, 16⟩]
+    | _ => []⟩
+
+private theorem observation_eq_public (op : CompressionOp) (s : Arm64.State)
+    (running : (op.exec s).status = .Running) :
+    op.observation s (op.exec s) = publicObservation op (publicState s) := by
+  have pc := congrArg PublicState.pc (compression_public_step op s running)
+  have sp := congrArg PublicState.sp (compression_public_step op s running)
+  change (op.exec s).pc = _ at pc
+  change (op.exec s).sp = _ at sp
+  unfold CompressionOp.observation publicObservation
+  rw [pc, sp]
+  cases op <;> rfl
+
+private def publicTrace : List CompressionOp → PublicState → List Crypto.ARM64.Imported.InstructionObservation
+  | [], _ => []
+  | op :: rest, state => publicObservation op state :: publicTrace rest (publicStep op state)
+
+private theorem CompressionTrace.before_running {base : BitVec 64} {ops : List CompressionOp}
+    {s out : Arm64.State} {trace : List Crypto.ARM64.Imported.InstructionObservation}
+    (each : CompressionTrace base ops s out trace) (final : out.status = .Running) : s.status = .Running := by
+  cases each with
+  | done => exact final
+  | step running => exact running
+
+private theorem CompressionTrace.public_trace {base : BitVec 64} {ops : List CompressionOp}
+    {s out : Arm64.State} {trace : List Crypto.ARM64.Imported.InstructionObservation}
+    (each : CompressionTrace base ops s out trace) (final : out.status = .Running) :
+    trace = publicTrace ops (publicState s) := by
+  induction each with
+  | done => rfl
+  | @step op ops s next out tail running fetched ran rest ih =>
+    subst next
+    have nr := rest.before_running final
+    simp only [publicTrace, observation_eq_public _ _ nr, ih final, compression_public_step _ _ nr]
+
+private theorem CompressionTrace.preserves {α : Type} {base : BitVec 64}
+    {ops : List CompressionOp} {s out : Arm64.State} {observations : List Crypto.ARM64.Imported.InstructionObservation}
+    (ran : CompressionTrace base ops s out observations) (running : out.status = .Running)
+    (project : Arm64.State → α)
+    (advance : ∀ v, project v.advancePC = project v)
+    (xwrite : ∀ v word, project (v.writeReg64 .x10 word) = project v)
+    (vwrite : ∀ v r word, project (v.writeVReg128 r word) = project v) :
+    project out = project s := by
+  have loadRegs (mem : Arm64.Memory) (n : Nat) (rd : BitVec 5) (addr : BitVec 64) (v : Arm64.State) :
+      project (Arm64.simdLoadRegs .Q128 mem n rd addr v) = project v := by
+    induction n generalizing rd addr v with
+    | zero => rfl
+    | succ n ih => rw [Arm64.simdLoadRegs, ih, vwrite]
+  have simdResult (v : Arm64.State) (rd : BitVec 5) (result : Except String (BitVec 128))
+      (valid : (Arm64.applySimdResult v rd result).status = .Running) :
+      project (Arm64.applySimdResult v rd result) = project v := by
+    cases result with
+    | error => contradiction
+    | ok value =>
+      change project (v.writeVReg128 rd value).advancePC = _
+      rw [advance, vwrite]
+  induction ran with
+  | done => rfl
+  | @step op ops v next out tail before fetched transition rest ih =>
+    subst next
+    rw [ih running]
+    have after := rest.before_running running
+    cases op with
+    | loadBlock =>
+      have readable := loadBlock_requires_read v after
+      simp only [CompressionOp.exec, CompressionOp.instruction, step_block_load _ readable,
+        advance, loadRegs]
+    | loadKey =>
+      have readable := loadKey_requires_read v after
+      simp only [CompressionOp.exec, CompressionOp.instruction, step_key_load _ readable,
+        advance, xwrite, vwrite]
+    | su0 d n => exact simdResult v d _ after
+    | su1 d n m => exact simdResult v d _ after
+    | _ =>
+      simp only [CompressionOp.exec, CompressionOp.instruction, step_rev32, step_mov_vec, step_add,
+        step_mov_key, step_sha_h, step_sha_h2, advance, xwrite, vwrite]
+
 private theorem execute_loaded (base : BitVec 64) (ops : List CompressionOp) (words : List (BitVec 32))
     (s : Arm64.State) (offset : Nat)
     (loaded : (program base).CodeLoaded s.mem)
@@ -190,12 +375,12 @@ private theorem execute_loaded (base : BitVec 64) (ops : List CompressionOp) (wo
     (identity : ∀ (i : Nat) (valid : i < words.length), words[i] = imageWords[offset + i]!)
     (decoded : words.mapM Arm64.decode = some (ops.map CompressionOp.instruction))
     (running : (execute ops s).status = .Running) :
-    Arm64.Steps (program base) s (execute ops s) ∧
+    ∃ trace, CompressionTrace base ops s (execute ops s) trace ∧
       (execute ops s).pc = base + BitVec.ofNat 64 (4 * (offset + words.length)) := by
   induction words generalizing s offset ops with
   | nil =>
     cases ops with
-    | nil => exact ⟨Arm64.Steps.refl s, by simpa using location⟩
+    | nil => exact ⟨[], .done s, by simpa using location⟩
     | cons op rest => simp at decoded
   | cons word rest ih =>
     cases h : Arm64.decode word with
@@ -223,25 +408,57 @@ private theorem execute_loaded (base : BitVec 64) (ops : List CompressionOp) (wo
             rw [location, image_fetch base ⟨offset, by simp only [List.length_cons] at bound; omega⟩,
               ← headIdent]
             exact h
-          have step : Arm64.Step (program base) s next := by
-            rw [show next = _ from (program_eval base op s).symm]
-            exact Arm64.Step.exec frame.1 (loaded_fetch_of_fetch loaded fetch)
           have nextIdentity (i : Nat) (valid : i < rest.length) :
               rest[i] = imageWords[offset + 1 + i]! := by
             simpa only [List.getElem_cons_succ, Nat.add_assoc, Nat.add_comm 1 i] using
               identity (i + 1) (by simp only [List.length_cons]; omega)
-          obtain ⟨steps, exitPC⟩ := ih ops next (offset + 1) nextLoaded nextPC
+          obtain ⟨trace, steps, exitPC⟩ := ih ops next (offset + 1) nextLoaded nextPC
             (by simp only [List.length_cons] at bound; omega) nextIdentity tail running
-          refine ⟨.step step steps, ?_⟩
+          refine ⟨op.observation s next :: trace, .step frame.1 (loaded_fetch_of_fetch loaded fetch)
+            rfl steps, ?_⟩
           simpa only [List.length_cons, Nat.add_assoc, Nat.add_comm 1 rest.length] using exitPC
 
+def ObservedCompression (base : BitVec 64) (s out : Arm64.State)
+    (trace : List Crypto.ARM64.Imported.InstructionObservation) : Prop :=
+  CompressionTrace base compressionOps s out trace
+
+theorem ObservedCompression.steps {base : BitVec 64} {s out : Arm64.State}
+    {trace : List Crypto.ARM64.Imported.InstructionObservation}
+    (observed : ObservedCompression base s out trace) : Arm64.Steps (program base) s out :=
+  CompressionTrace.steps observed
+
+theorem ObservedCompression.keeps_gpr {base : BitVec 64} {s out : Arm64.State}
+    {trace : List Crypto.ARM64.Imported.InstructionObservation}
+    (actual : ObservedCompression base s out trace) (running : out.status = .Running)
+    (r : Arm64.Reg) (nonScratch : r ≠ .x10) :
+    out.readReg64 r = s.readReg64 r := by
+  apply CompressionTrace.preserves (project := fun v => v.readReg64 r) actual running
+  · intro v; rfl
+  · intro v word
+    cases r with
+    | sp | xzr => rfl
+    | gpr index =>
+      have different : index ≠ 10#5 := by
+        intro fail
+        exact nonScratch (congrArg Arm64.Reg.gpr fail)
+      simp [Arm64.State.readReg64, Arm64.State.writeReg64, Arm64.RegFile.read,
+        Arm64.RegFile.write, different]
+  · intros; rfl
+
+theorem ObservedCompression.keeps_fp_status {base : BitVec 64} {s out : Arm64.State}
+    {trace : List Crypto.ARM64.Imported.InstructionObservation}
+    (actual : ObservedCompression base s out trace) (running : out.status = .Running) :
+    out.fpsr = s.fpsr := by
+  exact CompressionTrace.preserves actual running Arm64.State.fpsr
+    (fun _ => rfl) (fun _ _ => rfl) (fun _ _ _ => rfl)
+
 set_option maxRecDepth 16384 in
-theorem compression_fetched_steps (base : BitVec 64) (s out : Arm64.State)
+theorem compression_fetched_trace (base : BitVec 64) (s out : Arm64.State)
     (loaded : (program base).CodeLoaded s.mem)
     (location : s.pc = base + 0x94)
     (ran : runWords compressionCode s = some out)
     (running : out.status = .Running) :
-    Arm64.Steps (program base) s out ∧ out.pc = base + 0x25c := by
+    ∃ trace, ObservedCompression base s out trace ∧ out.pc = base + 0x25c := by
   have wordRun := run_words_operations compressionCode compressionOps compression_decode s
   have result : out = execute compressionOps s := Option.some.inj (ran.symm.trans wordRun)
   subst out
@@ -253,9 +470,40 @@ theorem compression_fetched_steps (base : BitVec 64) (s out : Arm64.State)
       omega
     simp only [compressionCode, List.getElem_take, List.getElem_drop, Array.getElem_toList]
     exact (getElem!_pos imageWords (37 + i) inside).symm
-  have fetched := execute_loaded base compressionOps compressionCode s 37 loaded location
+  obtain ⟨trace, fetched, pc⟩ := execute_loaded base compressionOps compressionCode s 37 loaded location
     (by rw [compression_code_length]; decide) identity compression_decode running
-  simpa only [compression_code_length] using fetched
+  refine ⟨trace, fetched, ?_⟩
+  simpa only [compression_code_length] using pc
+
+theorem compression_fetched_steps (base : BitVec 64) (s out : Arm64.State)
+    (loaded : (program base).CodeLoaded s.mem)
+    (location : s.pc = base + 0x94)
+    (ran : runWords compressionCode s = some out)
+    (running : out.status = .Running) :
+    Arm64.Steps (program base) s out ∧ out.pc = base + 0x25c := by
+  obtain ⟨trace, actual, pc⟩ := compression_fetched_trace base s out loaded location ran running
+  exact ⟨actual.steps, pc⟩
+
+private theorem public_trace_ignores_initial_key (s : PublicState) (k : BitVec 64) :
+    publicTrace compressionOps { s with key := k } = publicTrace compressionOps s := by
+  simp only [compressionOps, List.cons_append, publicTrace, publicObservation, publicStep, publicAdvance]
+
+/-- Reads, instruction pointers, and stack pointers agree for completed
+compression runs when their code, block, pool, and stack locations agree.
+The initial contents of memory, flags, and registers can differ. -/
+theorem compression_trace_noninterference {base : BitVec 64} {s t out other : Arm64.State}
+    {trace otherTrace : List Crypto.ARM64.Imported.InstructionObservation}
+    (executed : ObservedCompression base s out trace)
+    (executedOther : ObservedCompression base t other otherTrace)
+    (running : out.status = .Running) (runningOther : other.status = .Running)
+    (pc : s.pc = t.pc) (sp : s.sp = t.sp)
+    (block : s.readReg64 .x2 = t.readReg64 .x2)
+    (pool : s.readReg64 .x4 = t.readReg64 .x4) : trace = otherTrace := by
+  rw [CompressionTrace.public_trace executed running, CompressionTrace.public_trace executedOther runningOther]
+  have keyOnly : publicState t = { publicState s with key := t.readReg64 .x10 } := by
+    simp only [publicState, pc, sp, block, pool]
+  rw [keyOnly]
+  exact (public_trace_ignores_initial_key (publicState s) (t.readReg64 .x10)).symm
 
 set_option maxRecDepth 16384 in
 private theorem loaded_region_readable (m : Arm64.Memory) (base : BitVec 64)
@@ -309,14 +557,14 @@ private theorem loaded_key (base : BitVec 64) (m : Arm64.Memory)
 
 /-- The loaded SHA instructions compress the 64 bytes at X2. The constants
 come from the read-only image, with X4 addressing the pool at offset 0x2a0. -/
-theorem compression_steps (base : BitVec 64) (s : Arm64.State) (initial : Spec.State)
+theorem compression_steps_observed (base : BitVec 64) (s : Arm64.State) (initial : Spec.State)
     (loaded : (program base).CodeLoaded s.mem)
     (location : s.pc = base + 0x94)
     (status : s.status = .Running)
     (key : s.readReg64 .x4 = base + 0x2a0)
     (readable : s.mem.canRead (s.readReg64 .x2) 64 = true)
     (working : (s.readVReg128 0, s.readVReg128 1) = pack initial.words) :
-    ∃ out, Arm64.Steps (program base) s out ∧ out.pc = base + 0x25c ∧
+    ∃ out trace, ObservedCompression base s out trace ∧ out.pc = base + 0x25c ∧
       out.status = .Running ∧ out.mem = s.mem ∧
       (out.readVReg128 0, out.readVReg128 1) =
         pack (Spec.compression (memoryBlock s.mem (s.readReg64 .x2)) initial).words := by
@@ -336,7 +584,22 @@ theorem compression_steps (base : BitVec 64) (s : Arm64.State) (initial : Spec.S
   obtain ⟨out, ran, mem, finalStatus, digest⟩ := compression_words s _ initial working readable
     (memory_block_group s.mem (s.readReg64 .x2)) kr kc
   have running := finalStatus.trans status
-  obtain ⟨steps, pc⟩ := compression_fetched_steps base s out loaded location ran running
-  exact ⟨out, steps, pc, running, mem, digest⟩
+  obtain ⟨trace, observed, pc⟩ := compression_fetched_trace base s out loaded location ran running
+  exact ⟨out, trace, observed, pc, running, mem, digest⟩
+
+theorem compression_steps (base : BitVec 64) (s : Arm64.State) (initial : Spec.State)
+    (loaded : (program base).CodeLoaded s.mem)
+    (location : s.pc = base + 0x94)
+    (status : s.status = .Running)
+    (key : s.readReg64 .x4 = base + 0x2a0)
+    (readable : s.mem.canRead (s.readReg64 .x2) 64 = true)
+    (working : (s.readVReg128 0, s.readVReg128 1) = pack initial.words) :
+    ∃ out, Arm64.Steps (program base) s out ∧ out.pc = base + 0x25c ∧
+      out.status = .Running ∧ out.mem = s.mem ∧
+      (out.readVReg128 0, out.readVReg128 1) =
+        pack (Spec.compression (memoryBlock s.mem (s.readReg64 .x2)) initial).words := by
+  obtain ⟨out, trace, observed, pc, running, mem, digest⟩ :=
+    compression_steps_observed base s initial loaded location status key readable working
+  exact ⟨out, observed.steps, pc, running, mem, digest⟩
 
 end Crypto.ARM64.SHA
