@@ -4,12 +4,15 @@
 import argparse
 from hashlib import sha256
 import json
+import re
+import subprocess
 from pathlib import Path
 import sys
 from tempfile import TemporaryDirectory
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import check_kzg_challenge_linked_images as old
+from check_kzg_fr_mul_linked_images import elf_executable_bytes, relocs_at, signed
+from check_x25519_add_linked_images import archive_binding, macho_code_at, object_text, pe_code_at
 import check_kzg_fr_from_digest_linked_images as fr
 import check_sha256_linked_images as sha
 from check_arm64_artifacts import require
@@ -24,6 +27,45 @@ SITES = {
 }
 
 
+WRAPPER = "crypto_kzg_challenge"
+PUBLIC = "crypto_kzg_compute_challenge"
+SHA = "crypto_sha256"
+FR = "crypto_kzg_fr_from_digest"
+SYSTEMS = {
+    "arm64": ("linux", "windows", "macos"),
+    "x86_64": ("linux", "windows", "macos"),
+    "riscv64": ("linux",),
+}
+
+
+def nm(path):
+    rows = subprocess.check_output(["llvm-nm", "-n", path], text=True).splitlines()
+    match = (re.fullmatch(r"([0-9a-fA-F]+) ([tT]) _?(crypto_\w+)", r) for r in rows)
+    return {m[3]: (int(m[1], 16), m[2]) for m in match if m}
+
+
+def relink(output, archive, isa, os_name):
+    if os_name == "linux":
+        command = ["ld.lld", f"--entry={PUBLIC}", "-Ttext=0x220000", "-o", output, archive]
+    elif os_name == "windows":
+        machine = "arm64" if isa == "arm64" else "x64"
+        command = ["lld-link", f"/machine:{machine}", f"/entry:{PUBLIC}",
+                   "/subsystem:console", "/nodefaultlib", "/timestamp:0",
+                   "/debug:dwarf", f"/out:{output}", archive]
+    else:
+        command = ["ld64.lld", "-arch", isa, "-platform_version", "macos", "12.0", "12.0",
+                   "-no_uuid", "-e", "_" + PUBLIC, "-u", "_" + PUBLIC, "-o", output, archive]
+    subprocess.run(command, check=True)
+
+
+def executable_bytes(exe, os_name, isa, address, width):
+    if os_name == "linux":
+        return elf_executable_bytes(exe, address, width)
+    if os_name == "windows":
+        return pe_code_at(exe, isa, address, width, leaf=WRAPPER)
+    return macho_code_at(exe, isa, address, width, leaf=WRAPPER)
+
+
 def domain_address(isa, code, entry, site):
     def word(offset):
         return int.from_bytes(code[offset:offset + 4], "little")
@@ -31,33 +73,33 @@ def domain_address(isa, code, entry, site):
     if isa == "arm64":
         op = word(site)
         require(op & 0x9f00001f == 0x10000009, "challenge domain ADR differs")
-        return entry + site + old.signed(((op >> 5) & 0x7ffff) * 4 + ((op >> 29) & 3), 21)
+        return entry + site + signed(((op >> 5) & 0x7ffff) * 4 + ((op >> 29) & 3), 21)
     if isa == "x86_64":
         for offset in (site, site + 11):
             require(code[offset:offset + 3] == bytes.fromhex("488b05"),
                     "challenge domain load differs")
-        first = entry + site + 7 + old.signed(word(site + 3), 32)
-        second = entry + site + 18 + old.signed(word(site + 14), 32)
+        first = entry + site + 7 + signed(word(site + 3), 32)
+        second = entry + site + 18 + signed(word(site + 14), 32)
         require(second == first + 8, "challenge domain loads are not consecutive")
         return first
     up, down = word(site), word(site + 4)
     require(up & 0xfff == 0x317 and down & 0xfffff == 0x30313,
             "challenge domain AUIPC/ADDI differs")
-    return entry + site + (old.signed(up >> 12, 20) << 12) + old.signed(down >> 20, 12)
+    return entry + site + (signed(up >> 12, 20) << 12) + signed(down >> 20, 12)
 
 
 def capture(directory, binary, system, isa, variant, root, fr_models):
     size, sha_site, fr_site, domain_site, suffix = SITES[isa]
-    symbols = old.nm(binary)
-    entry, visibility = symbols[old.WRAPPER]
+    symbols = nm(binary)
+    entry, visibility = symbols[WRAPPER]
     require(visibility == "t" and entry % 16 == 0, "challenge entry linkage or alignment differs")
-    actual = old.executable_bytes(binary, system, isa, entry, size + suffix)
-    hash_address = symbols[old.SHA][0]
-    fr_address = symbols[old.FR][0]
+    actual = executable_bytes(binary, system, isa, entry, size + suffix)
+    hash_address = symbols[SHA][0]
+    fr_address = symbols[FR][0]
     require(call_target(isa, actual, sha_site, entry) == hash_address, "challenge SHA call target differs")
     require(call_target(isa, actual, fr_site, entry) == fr_address, "challenge Fr call target differs")
     domain = domain_address(isa, actual, entry, domain_site)
-    require(old.executable_bytes(binary, system, isa, domain, 16) == b"FSBLOBVERIFY_V1_",
+    require(executable_bytes(binary, system, isa, domain, 16) == b"FSBLOBVERIFY_V1_",
             "challenge domain bytes differ")
     sha_record = sha.check_target(directory, binary, system, isa, variant, root, "llvm-nm")
     digest_entry, digest_code, mul_delta = fr.check_linked(binary, system, isa, "llvm-nm")
@@ -82,12 +124,12 @@ def capture(directory, binary, system, isa, variant, root, fr_models):
 
 def object_provenance(path, system, isa, linked):
     size, sha_site, fr_site, domain_site, _ = SITES[isa]
-    address, visibility = old.nm(path)[old.WRAPPER]
+    address, visibility = nm(path)[WRAPPER]
     require(visibility == "t", "object challenge entry is not local")
     section = "__text" if system == "macos" else ".text"
     extent = size + (8 if isa == "riscv64" else 0)
-    raw = bytes(old.object_text("llvm-objdump", path, section))[address:address + extent]
-    rows = old.relocs_at(path, address, extent, section, "llvm-objdump")
+    raw = bytes(object_text("llvm-objdump", path, section))[address:address + extent]
+    rows = relocs_at(path, address, extent, section, "llvm-objdump")
     compare = bytearray.fromhex(linked)
     if isa == "riscv64":
         expected = [
@@ -100,7 +142,7 @@ def object_provenance(path, system, isa, linked):
         ]
         require([(off, kind) for off, kind, _ in rows] == expected,
                 "challenge RV64 relocation layout differs")
-        require(rows[5][2] == old.SHA and rows[7][2] == old.FR,
+        require(rows[5][2] == SHA and rows[7][2] == FR,
                 "challenge RV64 object call target differs")
         require(all(rows[i][2] == "*ABS*" for i in (2, 4, 6, 8)),
                 "challenge RV64 relaxation operand differs")
@@ -114,18 +156,18 @@ def object_provenance(path, system, isa, linked):
             compare[offset:offset + length] = raw[offset:offset + length]
     else:
         expected = {
-            ("linux", "arm64"): [(sha_site, "R_AARCH64_CALL26", old.SHA)],
-            ("windows", "arm64"): [(sha_site, "IMAGE_REL_ARM64_BRANCH26", old.SHA),
-                                   (fr_site, "IMAGE_REL_ARM64_BRANCH26", old.FR)],
-            ("macos", "arm64"): [(sha_site, "ARM64_RELOC_BRANCH26", "_" + old.SHA)],
-            ("linux", "x86_64"): [(sha_site + 1, "R_X86_64_PLT32", old.SHA + "-0x4")],
-            ("windows", "x86_64"): [(sha_site + 1, "IMAGE_REL_AMD64_REL32", old.SHA),
-                                    (fr_site + 1, "IMAGE_REL_AMD64_REL32", old.FR)],
+            ("linux", "arm64"): [(sha_site, "R_AARCH64_CALL26", SHA)],
+            ("windows", "arm64"): [(sha_site, "IMAGE_REL_ARM64_BRANCH26", SHA),
+                                   (fr_site, "IMAGE_REL_ARM64_BRANCH26", FR)],
+            ("macos", "arm64"): [(sha_site, "ARM64_RELOC_BRANCH26", "_" + SHA)],
+            ("linux", "x86_64"): [(sha_site + 1, "R_X86_64_PLT32", SHA + "-0x4")],
+            ("windows", "x86_64"): [(sha_site + 1, "IMAGE_REL_AMD64_REL32", SHA),
+                                    (fr_site + 1, "IMAGE_REL_AMD64_REL32", FR)],
             ("macos", "x86_64"): [
                 (domain_site + 3, "X86_64_RELOC_SIGNED", "_crypto_kzg_recover_cells_and_kzg_proofs"),
                 (domain_site + 14, "X86_64_RELOC_SIGNED", "_crypto_kzg_recover_cells_and_kzg_proofs"),
-                (sha_site + 1, "X86_64_RELOC_BRANCH", "_" + old.SHA),
-                (fr_site + 1, "X86_64_RELOC_BRANCH", old.FR),
+                (sha_site + 1, "X86_64_RELOC_BRANCH", "_" + SHA),
+                (fr_site + 1, "X86_64_RELOC_BRANCH", FR),
             ],
         }
         require(sorted(rows) == expected[system, isa], "challenge object relocations differ")
@@ -136,12 +178,14 @@ def object_provenance(path, system, isa, linked):
 
 
 def collect(build, root, *, mutations=False):
-    _, fr_models = fr.fr.verify(build, "llvm-nm", "llvm-objdump", "ld.lld", "lld-link", "ld64.lld")
+    children, digests, fr_models = fr.verify(build, "llvm-nm", "llvm-objdump", "ld.lld", "lld-link", "ld64.lld")
+    require((root / fr.IMAGE).read_text() == fr.image_source(digests),
+            "Fr-from-digest fixture differs")
     require((root / fr.fr.IMAGE).read_text() == fr.fr.image_source(fr_models),
             "Fr multiply fixture differs")
     records = {}
     with TemporaryDirectory(prefix="challenge-images-") as temporary:
-        for isa, (_, systems) in old.TARGETS.items():
+        for isa, systems in SYSTEMS.items():
             for system in systems:
                 directory = build / f"{system}-{isa}"
                 for variant in (("",) if isa == "riscv64" else ("", "-sha")):
@@ -150,10 +194,10 @@ def collect(build, root, *, mutations=False):
                     library = archive.read_bytes()
                     member = "bls12381x.o" if isa == "x86_64" and variant else "bls12381.o"
                     obj = (directory / member).read_bytes()
-                    symbol = ("_" if system == "macos" else "") + old.PUBLIC
-                    old.archive_binding(system, library, obj, symbol.encode(), member)
+                    symbol = ("_" if system == "macos" else "") + PUBLIC
+                    binding = archive_binding(system, library, obj, symbol.encode(), member)
                     linked = Path(temporary) / profile
-                    old.relink(linked, archive, isa, system)
+                    relink(linked, archive, isa, system)
                     record = {"archive_sha256": sha256(library).hexdigest(),
                               "object_sha256": sha256(obj).hexdigest(),
                               "probe": capture(directory, linked, system, isa, variant, root, fr_models)}
@@ -163,6 +207,18 @@ def collect(build, root, *, mutations=False):
                         ext = ".exe" if system == "windows" else ""
                         runner = directory / f"runner{variant}{ext}"
                         record["runner"] = capture(directory, runner, system, isa, variant, root, fr_models)
+                    child = children[profile]
+                    require(child["archive_sha256"] == record["archive_sha256"] and
+                            child["object_sha256"] == record["object_sha256"],
+                            f"{profile}: digest and challenge archive member differ")
+                    record["archive_member_entry"] = binding
+                    record["digest_receipt"] = child
+                    instructions, mul_delta, radix_delta = digests[isa]
+                    for label in ("probe", "runner") if system != "macos" else ("probe",):
+                        image = record[label]
+                        require(image["digest_code"] == b"".join(instructions).hex() and
+                                (image["multiply_delta"], image["r2_delta"]) == (mul_delta, radix_delta),
+                                f"{profile} {label}: digest implementation or placement differs")
                     if mutations:
                         mutate(directory, linked, system, isa, variant, root, fr_models, record["probe"])
                     records[profile] = record

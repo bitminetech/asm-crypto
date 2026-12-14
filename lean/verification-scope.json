@@ -19895,19 +19895,22 @@
       }
     },
     "reference": {
-      "entry": "Crypto.Kzg.Challenge.reference",
+      "repository": "https://github.com/ethereum/EthLib",
+      "commit": "784bccaf1632af158cbe8fd7c056137cfd6c47b8",
+      "entry": "EthLib.Cryptography.Kzg.computeChallenge",
       "modules": [
         "lean/Reference/KzgChallenge.lean",
         "lean/Proofs/KzgChallenge/HashDigest.lean"
       ],
-      "word_layout": "EthLib.Cryptography.Kzg.computeChallenge and Fr.hashToBlsField"
+      "word_layout": "32 little-endian bytes encoding computeChallenge times 2^256 modulo the BLS scalar modulus"
     },
-    "image": "lean/Models/KzgChallengeImage.lean",
+    "image": "lean/Models/KzgChallengeProfiles.lean",
     "artifact_check": "tests/runner/check_kzg_challenge_linked_images.py",
-    "runtime_binding": "The loader supplies the exact linked local wrapper, SHA-256, Fr-from-digest and Montgomery multiply, including the transcript-domain and field literals. The ordinary entry borrows 131072 blob and 48 commitment bytes, an exclusive 32-byte result and 131232-byte work buffer, and the transitive stack. Writable stack is 96+416 bytes on ARM64, 568 bytes plus the shared incoming return slot on x86-64, and 112+480 bytes on RV64. The result matches computeChallenge in the Montgomery layout and the paired traces match for equal public entry addresses and return linkage.",
+    "runtime_binding": "The loader preserves the linked local wrapper, its domain bytes, SHA-256, digest conversion, Montgomery multiplication and literal pools. The caller provides aligned blob, commitment, workspace and result pointers in core ABI order, a truthful readable u64 capacity of at least 8, nonwrapping accessible regions, separation of writable buffers and the transitive stack, and valid return linkage. Capacity below 131240 returns 1 and leaves workspace and result unchanged. With sufficient capacity, the operation returns 0 and writes the Montgomery encoding of EthLib computeChallenge. Buffer addresses, capacity, code profile and return linkage are public.",
     "expected_manifest_variable": "KZG_CHALLENGE_EXPECTED_MANIFEST_B64",
     "expected_manifest_sha256_variable": "KZG_CHALLENGE_EXPECTED_MANIFEST_SHA256",
-    "checked_targets_evidence": "build/verification/checked-equal-kzg-challenge.json"
+    "checked_targets_evidence": "build/verification/checked-equal-kzg-challenge.json",
+    "expected_statement": "tests/runner/lean/ExpectedKzgChallenge.lean"
   },
   "kzg_cell_challenge_equal": {
     "proof_id": "equal",

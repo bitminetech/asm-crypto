@@ -2993,6 +2993,8 @@ KZG_DOMAIN = KeccakProof(
 
 
 def expected_statement(proof=HMAC):
+    if proof.name == "kzg-challenge":
+        return (ROOT / "tests/runner/lean/ExpectedKzgChallenge.lean").read_text()
     if proof.name == "kzg-domain":
         return (ROOT / "tests/runner/lean/ExpectedKzgDomain.lean").read_text()
     if proof.name == "kzg-bit-reversal":
@@ -3412,6 +3414,18 @@ class ProofSources:
         documents = {root / HMAC.documentation, root / proof.documentation}
         _regular_sources(root, documents)
         extra = set()
+        if proof.name == "kzg-challenge":
+            extra.update(root / path for path in (
+                "include/kzg.inc", "tests/runner/check_kzg_challenge_linked_images.py",
+                "tests/runner/check_kzg_challenge_profiles.py", "tests/runner/check_kzg_challenge_native.sh",
+                "tests/runner/kzg_challenge_native.c", "tests/generator/kzg_challenge_native_vectors.py",
+                "tests/runner/check_sha256_linked_images.py", "tests/runner/check_kzg_fr_from_digest_linked_images.py",
+                "tests/runner/check_kzg_fr_mul_linked_images.py", "tests/runner/generate_riscv64_sail_decode.py",
+                "tests/runner/lean/ExpectedKzgChallenge.lean", "tests/runner/lean/CheckKzgChallenge.lean",
+                "tests/runner/lean/KzgChallengeVectors.lean",
+            ))
+            extra.update(root / "tests/runner" / f"abi_{isa}.s" for isa in ("arm64", "riscv64", "x86_64"))
+            _regular_sources(root, extra)
         if proof.name in {"chacha20-aead-decrypt", "chacha20-aead-encrypt", "chacha20-xor", "chacha20-block", "poly1305-blocks", "poly1305", "poly1305-init", "poly1305-emit", "bls-g2-affine", "bls-g2-compress", "bls-psi2", "bls-psi", "bls-g2-double"}:
             extra = {root / "tests/runner" / f"abi_{isa}.s" for isa in ("arm64", "riscv64", "x86_64")}
             if proof.name == "chacha20-aead-encrypt":
@@ -4974,6 +4988,21 @@ def manifest(root, proof=HMAC):
         validate_fr_inverse_requirements(root, proof)
     if proof.name == "kzg-bit-reversal":
         validate_bit_reversal_requirements(root, proof)
+    if proof.name == "kzg-challenge":
+        item = json.loads((root / "lean/verification-scope.json").read_text())["kzg_challenge_equal"]
+        claims = {target: {"profile": record["abi"], "theorems": record["theorems"]}
+                  for target, record in item["targets"].items()}
+        if claims != proof.claims or item["expected_statement"] != "tests/runner/lean/ExpectedKzgChallenge.lean":
+            raise ValueError("KZG challenge registration differs")
+        if (item["reference"]["commit"] != "784bccaf1632af158cbe8fd7c056137cfd6c47b8" or
+                item["reference"]["entry"] != "EthLib.Cryptography.Kzg.computeChallenge"):
+            raise ValueError("KZG challenge EthLib reference differs")
+        contract = (root / proof.documentation).read_text().split("## Function `crypto_kzg_challenge`\n", 1)[-1]
+        contract = contract.split("\n## ", 1)[0]
+        if ("crypto_kzg_challenge(blob, commitment, work, result) -> u64" not in contract or
+                any(contract.count(f"### {name}\n") != 1 for name in
+                    ("Caller must", "Function does", "Function never", "ABI", "Proofs"))):
+            raise ValueError("KZG challenge ABI or proof requirements differ")
     if proof.name == "kzg-domain":
         validate_domain_requirements(root, proof)
     if proof.name == "kzg-roots-of-unity":
@@ -5011,7 +5040,7 @@ def manifest(root, proof=HMAC):
         "lean_dependencies": json.loads((root / "lake-manifest.json").read_text()),
         "standard_commit": scope["standard"]["commit"],
         **({"ethlib": scope[proof.name.replace("-", "_") + "_equal"]["reference"]}
-           if proof.name in {"chacha20-aead-decrypt", "chacha20-aead-encrypt", "chacha20-xor", "chacha20-block", "poly1305-blocks", "poly1305", "poly1305-emit", "poly1305-init", "kzg-cell-indices", "kzg-fr-to-bytes", "kzg-fr-from-bytes", "kzg-fr-from-u64", "kzg-fr-from-digest", "kzg-fr-pow", "kzg-fr-inverse", "kzg-roots-of-unity", "kzg-blob-to-poly", "kzg-domain", "sha512-update", "kzg-validate-g1", "bls-key-validate-point", "bls-key-validate", "bls-fp2-sub", "bls-fp2-mul-nr", "bls-fp2-mul-fp", "bls-fp6-add", "bls-fp6-sub", "bls-fp6-mul-v", "bls-fp2-square", "bls-fp2-mul", "bls-fp2-inverse", "bls-g1-affine", "bls-g2-affine", "bls-g2-compress", "bls-psi2", "bls-psi", "bls-g2-double", "kzg-shift-vals"} else {}),
+           if proof.name in {"kzg-challenge", "chacha20-aead-decrypt", "chacha20-aead-encrypt", "chacha20-xor", "chacha20-block", "poly1305-blocks", "poly1305", "poly1305-emit", "poly1305-init", "kzg-cell-indices", "kzg-fr-to-bytes", "kzg-fr-from-bytes", "kzg-fr-from-u64", "kzg-fr-from-digest", "kzg-fr-pow", "kzg-fr-inverse", "kzg-roots-of-unity", "kzg-blob-to-poly", "kzg-domain", "sha512-update", "kzg-validate-g1", "bls-key-validate-point", "bls-key-validate", "bls-fp2-sub", "bls-fp2-mul-nr", "bls-fp2-mul-fp", "bls-fp6-add", "bls-fp6-sub", "bls-fp6-mul-v", "bls-fp2-square", "bls-fp2-mul", "bls-fp2-inverse", "bls-g1-affine", "bls-g2-affine", "bls-g2-compress", "bls-psi2", "bls-psi", "bls-g2-double", "kzg-shift-vals"} else {}),
         **({"rfc8032": scope[proof.name.replace("-", "_") + "_equal"]["reference"]}
            if proof.name in {"ed25519-fe-mul", "ed25519-fe-pow", "ed25519-point-encode", "ed25519-point-double", "ed25519-point-add", "ed25519-point-mul", "ed25519-point-decode", "ed25519-expand", "ed25519-public-key", "ed25519-hash", "ed25519-sign", "ed25519-verify", "ed25519-scalar-reduce"} else {}),
     }
@@ -6192,7 +6221,7 @@ def evidence(root, build, output, proof=HMAC):
             raise ValueError("p256-public-key EthLib bridge kernel replay differs")
         bridge = public_key_bridge_checks()
     artifacts = (proof.check_artifacts or check_artifacts)(build, "llvm-nm", root)
-    if proof.name in {"kzg-bit-reversal", "kzg-domain"} and json.loads(
+    if proof.name in {"kzg-bit-reversal", "kzg-domain", "kzg-challenge"} and json.loads(
             (output / f"{proof.name}-artifacts.json").read_text()) != artifacts:
         raise ValueError(f"{proof.name} artifact evidence differs from the linked build")
     if proof.name in {"kzg-fr-inverse", "kzg-roots-of-unity"}:

@@ -1500,6 +1500,8 @@ Computes EthLib's Fiat–Shamir challenge for a blob and commitment and encodes 
 crypto_kzg_challenge(blob, commitment, work, result) -> u64
 ```
 
+### Arguments
+
 | Name | Role | Type |
 |---|---|---|
 | `blob` | input | 131072 readable bytes of `Blob` |
@@ -1545,6 +1547,10 @@ On RV64, place the linked image and the caller's regions in regular RAM accessib
 ### Reference
 
 - [Pinned EthLib challenge and Montgomery encoding](../../lean/Reference/KzgChallenge.lean).
+
+### Proofs
+
+The `equal` claim covers both status codes, the result location, return linkage, preserved registers, allowed memory accesses and public execution traces. The [expected statement](../../tests/runner/lean/ExpectedKzgChallenge.lean) checks the challenge against pinned EthLib and requires the result to remain unchanged on a short call. The [linked profiles](../../lean/Models/KzgChallengeProfiles.lean) describe the exact wrapper and callee locations. Each accelerated profile requires the matching SHA-256 proof before it qualifies.
 
 ## Function `crypto_kzg_g1_lincomb`
 
