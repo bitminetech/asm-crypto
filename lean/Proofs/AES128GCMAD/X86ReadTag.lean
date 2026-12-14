@@ -31,8 +31,8 @@ theorem tag_at {base : Val} (call : Invocation base) {s : Cpu} {prior : List Cry
 theorem tag_matches {base : Val} (call : Invocation base) {s : Cpu} {prior : List Crypto.X86_64.Event}
     (start : LinkedReplay (family base) call.authority call.cpu prior s)
     (state : HashState call s (authenticationValue call)) (hasTag : 16 ≤ call.sealed.bytes.size)
-    (expected : Arm64.rev64 (s.regs.get .rax) ++ Arm64.rev64 (s.regs.get .rdx) =
-      gcmBlockValue (gcmTag (aes128Expand call.key) call.iv call.associated.bytes (gcmEncryptedPayload call.sealed.bytes))) :
+    (expected : @Eq (BitVec 128) (Arm64.rev64 (s.regs.get .rax) ++ Arm64.rev64 (s.regs.get .rdx))
+      (gcmBlockValue (gcmTag (aes128Expand call.key) call.iv call.associated.bytes (gcmEncryptedPayload call.sealed.bytes)))) :
     gcmTagMatches (aes128Expand call.key) call.iv call.sealed.bytes call.associated.bytes ↔
       tagDifferenceValue s = 0#64 := by
   let p := ciphertextAddress s + s.regs.get .r15
@@ -40,8 +40,8 @@ theorem tag_matches {base : Val} (call : Invocation base) {s : Cpu} {prior : Lis
     change Crypto.AES128GCMAE.ARM64.blockAt (byteView s.mem) p = _
     rw [show p = _ from tag_at call start state.work]
     exact supplied_tag_block (input_encoding_kept call start) hasTag
-  have actual : Arm64.rev64 (s.mem.readSize .q p) ++ Arm64.rev64 (s.mem.readSize .q (p + 8#64)) =
-      gcmBlockValue (suppliedTag call.sealed.bytes hasTag) := by
+  have actual : @Eq (BitVec 128) (Arm64.rev64 (s.mem.readSize .q p) ++ Arm64.rev64 (s.mem.readSize .q (p + 8#64)))
+      (gcmBlockValue (suppliedTag call.sealed.bytes hasTag)) := by
     rw [← value, ← limbs_block_value]
     simp only [limbsAt, AES128GHASH.Limbs.pack, reverseWord]
   exact tagMatches_iff_native_words _ _ _ _ hasTag _ _ _ _ expected actual
