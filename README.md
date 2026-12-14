@@ -12,8 +12,6 @@ Standard: [asm-standard@0db3e07](https://github.com/bitminetech/asm-standard/blo
 </td></tr></table>
 <!-- End of the supported platforms panel. -->
 
-[**Verified snapshots**](docs/verification-snapshots.md) cover **111 of 217 functions** with `equal` receipts across all 13 profiles at their recorded commits. The heatmap below shows the last results published by CI.
-
 <!-- CI generates the verification heatmap here. -->
 <table><tr><td>
 
