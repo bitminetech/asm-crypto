@@ -1,6 +1,6 @@
 import Proofs.Reference
 import Reference.KzgFrFromDigest
-import EthLib.Cryptography.Kzg.Polynomials
+import EthLib.Cryptography.Kzg.Core
 import EthLib.Cryptography.Proofs.Bls.Fr
 
 namespace Crypto.Kzg.Challenge
@@ -24,9 +24,23 @@ def transcript (blob : Blob) (commitment : Bytes48) : ByteArray :=
 def reference (blob : Blob) (commitment : Bytes48) : Fr :=
   Fr.hashToBlsField (transcript blob commitment)
 
+/-- The wrapper agrees with the operational EthLib challenge, including all
+commitments admitted by the typed upstream interface. -/
+theorem reference_eq_computeChallenge (blob : Blob)
+    (commitment : EthLib.Cryptography.Kzg.KZGCommitment) :
+    reference blob commitment.bytes = EthLib.Cryptography.Kzg.computeChallenge blob commitment := rfl
+
 /-- The same challenge in the little-endian Montgomery layout of FrElement. -/
 def referenceBytes (blob : Blob) (commitment : Bytes48) : ScalarBytes :=
   toLE 32 ((reference blob commitment).val * 2 ^ 256 % modulus)
+
+/-- The assembly result is the operational upstream challenge encoded as an FrElement. -/
+theorem referenceBytes_eq_computeChallenge (blob : Blob) (commitment : Bytes48) :
+    referenceBytes blob commitment =
+      toLE 32 ((EthLib.Cryptography.Kzg.computeChallenge blob ⟨commitment⟩).val *
+        2 ^ 256 % modulus) := by
+  exact congrArg (fun challenge : Fr => toLE 32 (challenge.val * 2 ^ 256 % modulus))
+    (reference_eq_computeChallenge blob ⟨commitment⟩)
 
 def message (blob : Blob) (commitment : Bytes48) : Crypto.Reference.ByteList :=
   ⟨131200, 24, transcript blob commitment⟩

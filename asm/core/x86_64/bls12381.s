@@ -4381,18 +4381,19 @@ LOCAL_FUNCTION crypto_kzg_validate_g1
 END_FUNCTION crypto_kzg_validate_g1
 
 /*
- * crypto_kzg_challenge(result, blob, commitment, work): computeChallenge:
+ * crypto_kzg_challenge(blob, commitment, scratch, result): computeChallenge.
  * SHA-256 of "FSBLOBVERIFY_V1_" || I2OSP(4096, 16) || blob || commitment, as
- * a number mod r. work holds 131232 bytes: the data as a ByteList, then the
- * digest.
+ * a number mod r. The size word precedes the transcript ByteList and digest.
  */
 .set CH_DIGEST, 131200
 LOCAL_FUNCTION crypto_kzg_challenge
     ENTER   8
-    mov     %rdi, %rbx
-    mov     %rsi, %rbp
-    mov     %rdx, %r12
-    mov     %rcx, %r13
+    cmpq    $CRYPTO_KZG_CHALLENGE_SCRATCH, (%rdx)
+    jb      2f
+    mov     %rcx, %rbx
+    mov     %rdi, %rbp
+    mov     %rsi, %r12
+    lea     8(%rdx), %r13
     movq    $CH_DIGEST, (%r13)              /* size, offset 24, count 131152 */
     movq    $24, 8(%r13)
     movq    $131152, 16(%r13)
@@ -4416,7 +4417,9 @@ LOCAL_FUNCTION crypto_kzg_challenge
     mov     %rbx, %rsi
     lea     CH_DIGEST(%r13), %rdi
     call    crypto_kzg_fr_from_digest
-    LEAVE   8
+    jmp     3f
+2:  mov     $CRYPTO_BUFFER_TOO_SMALL, %eax
+3:  LEAVE   8
 END_FUNCTION crypto_kzg_challenge
 
 /*
@@ -4446,10 +4449,11 @@ FUNCTION crypto_kzg_compute_challenge
     call    crypto_kzg_validate_g1
     test    %rax, %rax
     jnz     8f
-    lea     CC_FR(%r14), %rdi
-    mov     %rbx, %rsi
-    mov     %rbp, %rdx
-    lea     CC_WORK(%r14), %rcx
+    lea     CC_FR(%r14), %rcx
+    mov     %rbx, %rdi
+    mov     %rbp, %rsi
+    lea     CC_WORK(%r14), %rdx
+    movq    $CRYPTO_KZG_CHALLENGE_SCRATCH, (%rdx)
     call    crypto_kzg_challenge
     C2      crypto_kzg_fr_to_bytes, %r14, CC_FR, %r13, 0
     mov     $CRYPTO_OK, %eax
@@ -5119,10 +5123,11 @@ FUNCTION crypto_kzg_compute_blob_kzg_proof
     call    crypto_kzg_blob_to_poly
     test    %eax, %eax
     jnz     9f
-    lea     KP_Z(%r13), %rdi                /* z = the challenge */
-    mov     %rbp, %rsi
-    mov     %r12, %rdx
-    lea     KP_WORK(%r13), %rcx
+    lea     KP_Z(%r13), %rcx                /* z = the challenge */
+    mov     %rbp, %rdi
+    mov     %r12, %rsi
+    lea     KP_WORK(%r13), %rdx
+    movq    $CRYPTO_KZG_CHALLENGE_SCRATCH, (%rdx)
     call    crypto_kzg_challenge
     mov     %rbx, %rdi
     mov     %r13, %rsi
@@ -5162,10 +5167,11 @@ FUNCTION crypto_kzg_verify_blob_kzg_proof
     call    crypto_kzg_blob_to_poly
     test    %eax, %eax
     jnz     9f
-    lea     VB_AREA+VI_Z(%r14), %rdi        /* z = the challenge, y = p(z) */
-    mov     %rbp, %rsi
-    mov     %r12, %rdx
-    lea     VB_WORK(%r14), %rcx
+    lea     VB_AREA+VI_Z(%r14), %rcx        /* z = the challenge, y = p(z) */
+    mov     %rbp, %rdi
+    mov     %r12, %rsi
+    lea     VB_WORK(%r14), %rdx
+    movq    $CRYPTO_KZG_CHALLENGE_SCRATCH, (%rdx)
     call    crypto_kzg_challenge
     lea     VB_AREA+VI_Y(%r14), %rdi
     mov     %r14, %rsi
@@ -5280,15 +5286,16 @@ FUNCTION crypto_kzg_verify_blob_kzg_proof_batch
     test    %eax, %eax
     jnz     9f
     mov     VBS_I(%rsp), %rax            /* z_i = the challenge */
+    mov     %rax, %rcx
+    shl     $5, %rcx
+    add     VBS_ZS(%rsp), %rcx
     mov     %rax, %rdi
-    shl     $5, %rdi
-    add     VBS_ZS(%rsp), %rdi
-    mov     %rax, %rsi
-    shl     $17, %rsi
-    add     %rbp, %rsi
-    imul    $48, %rax, %rdx
-    add     %r12, %rdx
-    lea     VBB_EVAL(%r14), %rcx
+    shl     $17, %rdi
+    add     %rbp, %rdi
+    imul    $48, %rax, %rsi
+    add     %r12, %rsi
+    lea     VBB_EVAL(%r14), %rdx
+    movq    $CRYPTO_KZG_CHALLENGE_SCRATCH, (%rdx)
     call    crypto_kzg_challenge
     mov     VBS_I(%rsp), %rax            /* y_i = p_i(z_i) */
     shl     $5, %rax

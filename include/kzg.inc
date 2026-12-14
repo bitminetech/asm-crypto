@@ -62,6 +62,16 @@
  * CRYPTO_KZG_SCRATCH + CRYPTO_KZG_SCRATCH_PER_ENTRY * entries, with entries
  * as each function states.
  */
+/* crypto_kzg_challenge(blob, commitment, scratch, result) is a local L0
+   entry. All pointers align to 8 bytes. The fixed read extents are 131072
+   and 48 bytes, and the disjoint FrElement output is 32 bytes. Scratch
+   begins with its actual accessible byte count and is disjoint from all
+   other arguments, code and stack. A capacity below the constant returns
+   CRYPTO_BUFFER_TOO_SMALL without writing either buffer. On success the
+   output is Montgomery Fr, scratch bytes 8 through 131239 are reserved
+   for the transcript and digest, and the return is CRYPTO_OK.
+   Full authority and deployment contract: docs/reference/kzg.md. */
+.set CRYPTO_KZG_CHALLENGE_SCRATCH, 131240
 .set CRYPTO_KZG_SCRATCH, 2097152
 .set CRYPTO_KZG_SCRATCH_PER_ENTRY, 8192
 

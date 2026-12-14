@@ -1,5 +1,5 @@
 import Proofs.KzgChallenge.ARMFrEntry
-import Proofs.KzgFrInverse.ARMReturn
+import Proofs.KzgFrInverse.ARMRestoration
 
 set_option autoImplicit false
 set_option maxRecDepth 16000

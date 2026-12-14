@@ -5539,19 +5539,23 @@ LOCAL_FUNCTION crypto_kzg_validate_g1
 END_FUNCTION crypto_kzg_validate_g1
 
 /*
- * crypto_kzg_challenge(result, blob, commitment, work): computeChallenge:
+ * crypto_kzg_challenge(blob, commitment, scratch, result): computeChallenge.
  * SHA-256 of "FSBLOBVERIFY_V1_" || I2OSP(4096, 16) || blob || commitment, as
- * a number mod r. work holds 131232 bytes: the data as a ByteList, then the
- * digest.
+ * a number mod r. The size word precedes the transcript ByteList and digest.
  */
 .set CH_DATA, 0
 .set CH_DIGEST, 131200
 LOCAL_FUNCTION crypto_kzg_challenge
     ENTER   0
-    mov     x19, x0
-    mov     x20, x1
-    mov     x21, x2
-    mov     x22, x3
+    ldr     x9, [x2]
+    movz    x10, #(CRYPTO_KZG_CHALLENGE_SCRATCH & 0xffff)
+    movk    x10, #(CRYPTO_KZG_CHALLENGE_SCRATCH >> 16), lsl #16
+    cmp     x9, x10
+    b.lo    2f
+    mov     x19, x3
+    mov     x20, x0
+    mov     x21, x1
+    add     x22, x2, #8
     mov     x9, #(CH_DIGEST & 0xFFFF)       /* size, offset 24, count 131152 */
     movk    x9, #(CH_DIGEST >> 16), lsl #16
     mov     x10, #24
@@ -5585,7 +5589,9 @@ LOCAL_FUNCTION crypto_kzg_challenge
     add     x0, x22, #(CH_DIGEST >> 12), lsl #12
     add     x0, x0, #(CH_DIGEST & 0xFFF)
     bl      crypto_kzg_fr_from_digest
-    LEAVE   0
+    b       3f
+2:  mov     x0, #CRYPTO_BUFFER_TOO_SMALL
+3:  LEAVE   0
 END_FUNCTION crypto_kzg_challenge
 
 /*
@@ -5615,11 +5621,13 @@ FUNCTION crypto_kzg_compute_challenge
     mov     x1, x24
     bl      crypto_kzg_validate_g1
     cbnz    x0, 8f
-    mov     x0, x24                         /* the result, at CC_FR */
-    add     x0, x0, #(CC_FR - CC_POINT)
-    mov     x1, x19
-    mov     x2, x20
-    add     x3, x24, #(CC_WORK - CC_POINT)
+    mov     x3, x24                         /* the result, at CC_FR */
+    add     x3, x3, #(CC_FR - CC_POINT)
+    mov     x0, x19
+    mov     x1, x20
+    add     x2, x24, #(CC_WORK - CC_POINT)
+    ldr     x9, .Lkzg_challenge_capacity
+    str     x9, [x2]
     bl      crypto_kzg_challenge
     mov     x1, x22
     add     x0, x24, #(CC_FR - CC_POINT)
@@ -6201,10 +6209,12 @@ FUNCTION crypto_kzg_compute_blob_kzg_proof
     adr     x1, 973f
     bl      crypto_kzg_blob_to_poly
     cbnz    x0, 9f
-    mov     x0, x25                         /* z = the challenge */
-    mov     x1, x20
-    mov     x2, x21
-    add     x3, x25, #(KP_WORK - KP_Z)
+    mov     x3, x25                         /* z = the challenge */
+    mov     x0, x20
+    mov     x1, x21
+    add     x2, x25, #(KP_WORK - KP_Z)
+    ldr     x9, .Lkzg_challenge_capacity
+    str     x9, [x2]
     bl      crypto_kzg_challenge
     mov     x0, x19
     mov     x1, x24
@@ -6244,11 +6254,13 @@ FUNCTION crypto_kzg_verify_blob_kzg_proof
     adr     x1, 973f
     bl      crypto_kzg_blob_to_poly
     cbnz    x0, 9f
-    add     x0, x26, #VI_Z                  /* z = the challenge, y = p(z) */
-    mov     x1, x20
-    mov     x2, x21
-    add     x3, x25, #(VB_WORK >> 12), lsl #12
-    add     x3, x3, #(VB_WORK & 0xFFF)
+    add     x3, x26, #VI_Z                  /* z = the challenge, y = p(z) */
+    mov     x0, x20
+    mov     x1, x21
+    add     x2, x25, #(VB_WORK >> 12), lsl #12
+    add     x2, x2, #(VB_WORK & 0xFFF)
+    ldr     x9, .Lkzg_challenge_capacity
+    str     x9, [x2]
     bl      crypto_kzg_challenge
     add     x0, x26, #VI_Y
     mov     x1, x25
@@ -6360,11 +6372,13 @@ FUNCTION crypto_kzg_verify_blob_kzg_proof_batch
     bl      crypto_kzg_blob_to_poly
     cbnz    x0, 9f
     ldr     x9, [sp, #VBS_ZS]               /* z_i = the challenge */
-    add     x0, x9, x26, lsl #5
-    add     x1, x20, x26, lsl #17
+    add     x3, x9, x26, lsl #5
+    add     x0, x20, x26, lsl #17
     mov     x9, #48
-    madd    x2, x26, x9, x21
-    add     x3, x23, #(VBB_EVAL >> 12), lsl #12
+    madd    x1, x26, x9, x21
+    add     x2, x23, #(VBB_EVAL >> 12), lsl #12
+    ldr     x9, .Lkzg_challenge_capacity
+    str     x9, [x2]
     bl      crypto_kzg_challenge
     ldr     x9, [sp, #VBS_YS]               /* y_i = p_i(z_i) */
     add     x0, x9, x26, lsl #5
@@ -8558,3 +8572,7 @@ LOCAL_FUNCTION crypto_bls_fp6_sub
     UNWIND_END_EPILOGUE
     ret
 END_FUNCTION crypto_bls_fp6_sub
+
+.p2align 3
+.Lkzg_challenge_capacity:
+    .quad   CRYPTO_KZG_CHALLENGE_SCRATCH

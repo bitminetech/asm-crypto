@@ -4658,18 +4658,20 @@ LOCAL_FUNCTION crypto_kzg_validate_g1
 END_FUNCTION crypto_kzg_validate_g1
 
 /*
- * crypto_kzg_challenge(result, blob, commitment, work): computeChallenge:
+ * crypto_kzg_challenge(blob, commitment, scratch, result): computeChallenge.
  * SHA-256 of "FSBLOBVERIFY_V1_" || I2OSP(4096, 16) || blob || commitment, as
- * a number mod r. work holds 131232 bytes: the data as a ByteList, then the
- * digest.
+ * a number mod r. The size word precedes the transcript ByteList and digest.
  */
 .set CH_DIGEST, 131200
 LOCAL_FUNCTION crypto_kzg_challenge
     ENTER   0
-    mv      s1, a0
-    mv      s2, a1
-    mv      s3, a2
-    mv      s4, a3
+    ld      t0, 0(a2)
+    li      t1, CRYPTO_KZG_CHALLENGE_SCRATCH
+    bltu    t0, t1, 2f
+    mv      s1, a3
+    mv      s2, a0
+    mv      s3, a1
+    addi    s4, a2, 8
     li      t0, CH_DIGEST                   # size, offset 24, count 131152
     sd      t0, 0(s4)
     li      t0, 24
@@ -4700,7 +4702,9 @@ LOCAL_FUNCTION crypto_kzg_challenge
     li      t0, CH_DIGEST
     add     a0, s4, t0
     call    crypto_kzg_fr_from_digest
-    LEAVE   0
+    j       3f
+2:  li      a0, CRYPTO_BUFFER_TOO_SMALL
+3:  LEAVE   0
 END_FUNCTION crypto_kzg_challenge
 
 /*
@@ -4732,11 +4736,13 @@ FUNCTION crypto_kzg_compute_challenge
     call    crypto_kzg_validate_g1
     bnez    a0, 8f
     li      t0, CC_FR
-    add     a0, s5, t0
-    mv      a1, s1
-    mv      a2, s2
-    li      t0, CC_WORK
     add     a3, s5, t0
+    mv      a0, s1
+    mv      a1, s2
+    li      t0, CC_WORK
+    add     a2, s5, t0
+    li      t0, CRYPTO_KZG_CHALLENGE_SCRATCH
+    sd      t0, 0(a2)
     call    crypto_kzg_challenge
     C2      crypto_kzg_fr_to_bytes, s5, CC_FR, s4, 0
     li      a0, CRYPTO_OK
@@ -5360,10 +5366,12 @@ FUNCTION crypto_kzg_compute_blob_kzg_proof
     lla     a1, .Lkzg_order_4096
     call    crypto_kzg_blob_to_poly
     bnez    a0, 9f
-    mv      a0, s7                          # z = the challenge
-    mv      a1, s2
-    mv      a2, s3
-    addi    a3, s7, (KP_WORK - KP_Z)
+    mv      a3, s7                          # z = the challenge
+    mv      a0, s2
+    mv      a1, s3
+    addi    a2, s7, (KP_WORK - KP_Z)
+    li      t0, CRYPTO_KZG_CHALLENGE_SCRATCH
+    sd      t0, 0(a2)
     call    crypto_kzg_challenge
     mv      a0, s1
     mv      a1, s6
@@ -5405,11 +5413,13 @@ FUNCTION crypto_kzg_verify_blob_kzg_proof
     lla     a1, .Lkzg_order_4096
     call    crypto_kzg_blob_to_poly
     bnez    a0, 9f
-    addi    a0, s8, VI_Z                    # z = the challenge, y = p(z)
-    mv      a1, s2
-    mv      a2, s3
+    addi    a3, s8, VI_Z                    # z = the challenge, y = p(z)
+    mv      a0, s2
+    mv      a1, s3
     li      t0, VB_WORK
-    add     a3, s7, t0
+    add     a2, s7, t0
+    li      t0, CRYPTO_KZG_CHALLENGE_SCRATCH
+    sd      t0, 0(a2)
     call    crypto_kzg_challenge
     addi    a0, s8, VI_Y
     mv      a1, s7
@@ -5513,15 +5523,17 @@ FUNCTION crypto_kzg_verify_blob_kzg_proof_batch
     lla     a1, .Lkzg_order_4096
     call    crypto_kzg_blob_to_poly
     bnez    a0, 9f
-    slli    a0, s8, 5                       # z_i = the challenge
-    add     a0, s11, a0
-    slli    a1, s8, 17
-    add     a1, s2, a1
+    slli    a3, s8, 5                       # z_i = the challenge
+    add     a3, s11, a3
+    slli    a0, s8, 17
+    add     a0, s2, a0
     li      t0, 48
-    mul     a2, s8, t0
-    add     a2, s3, a2
+    mul     a1, s8, t0
+    add     a1, s3, a1
     li      t0, VBB_EVAL
-    add     a3, s5, t0
+    add     a2, s5, t0
+    li      t0, CRYPTO_KZG_CHALLENGE_SCRATCH
+    sd      t0, 0(a2)
     call    crypto_kzg_challenge
     slli    a0, s8, 5                       # y_i = p_i(z_i)
     add     a0, s0, a0
@@ -6549,7 +6561,7 @@ END_FUNCTION crypto_kzg_verify_cell_kzg_proof_batch
     .quad 8192
 
     /* Keep the linked constant pool fixed after call relaxation. */
-    .org    crypto_kzg_fr_mul + 0x431e
+    .org    crypto_kzg_fr_mul + 0x430e
 
 /* ---------------------------------------------------------------- Constants */
 

@@ -1492,55 +1492,59 @@ The proof covers all 48-byte inputs, the full output and failure rollback, the c
 
 ## Function `crypto_kzg_challenge`
 
-Computes the Fiat-Shamir challenge of a blob and its commitment (`computeChallenge`).
+Computes EthLib's Fiat–Shamir challenge for a blob and commitment and encodes it as a little-endian Montgomery field element.
 
 ### Signature
 
 ```
-crypto_kzg_challenge(result, blob, commitment, work) -> nothing
+crypto_kzg_challenge(blob, commitment, work, result) -> u64
 ```
-
-### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `result` | output | `FrElement` |
-| `blob` | input | `Blob` |
-| `commitment` | input | `KzgCommitment` |
-| `work` | scratch | 131232 bytes |
+| `blob` | input | 131072 readable bytes of `Blob` |
+| `commitment` | input | 48 readable bytes of `KzgCommitment` |
+| `work` | scratch | u64 accessible capacity followed by workspace |
+| `result` | output | 32 writable bytes of `FrElement` |
 
 ### Caller must
 
-- Lend `result`, `work`, and the writable stack as disjoint regions, separate from both inputs. The read-only blob and commitment may overlap. Align all four data pointers to 8 bytes.
+- Align all four pointers to 8 bytes and provide nonwrapping accessible regions for both inputs, the result, and the full workspace. The capacity word is little-endian, gives the accessible bytes starting at `work`, and is at least 8. The read-only inputs may overlap.
+- Keep the workspace, result, and writable stack mutually disjoint and apart from both input regions and the linked code and literals. Keep the x86-64 incoming return slot readable and disjoint from writable buffers.
+- Provide readable linked literals and executable helper instructions at their linked addresses, including the SHA-256 implementation selected by the profile and the digest-to-field helper.
+- Use secret-safe preparation and consumption when the invocation processes confidential data. The buffer addresses, capacity, stack address, return linkage and status are public. Treat copied input bytes and the intermediate digest in the workspace as confidential wherever the inputs are confidential, and manage its lifetime accordingly.
 
 ### Function does
 
-- Writes "FSBLOBVERIFY_V1_" || I2OSP(4096, 16) || blob || commitment in `work` as a `ByteList`, hashes it with `crypto_sha256`, and reads the digest with `crypto_kzg_fr_from_digest`.
+- Returns 1 when the capacity is below 131240. The workspace and result retain their incoming bytes.
+- Otherwise writes an internal ByteList header at `work + 8` with capacity 131200, offset 24, and length 131152. Writes the transcript at `work + 32`, using the fixed domain `FSBLOBVERIFY_V1_`, the 16-byte big-endian encoding of 4096, the blob, and the commitment, in that order.
+- Writes the linked SHA-256 digest at `work + 131208`. Writes the 32-byte Montgomery encoding of EthLib's `computeChallenge` to `result` and returns 0.
 
 ### Function never
 
-- Writes more than `result` and `work` and its own stack.
+- Modifies the workspace capacity, the 24 bytes between the transcript and digest, or workspace bytes at offsets 131240 and above.
+- Modifies the input buffers or writes outside the declared output, workspace and writable stack.
 - Makes an OS call.
-
-### Limits
-
-- The wrapper uses 64 stack bytes on x86-64 including the incoming return address, 96 on ARM64, and 112 on RISC-V.
-- The full nested footprint is 2576 bytes on x86-64 including the incoming return address, 2736 on ARM64, and 2880 on RISC-V. The writable stack including callees is 568 bytes on x86-64, 512 bytes on ARM64, and 592 bytes on RISC-V. The x86-64 return slot is shared for reading.
 
 ### ABI
 
 - Role: L0.
 - Symbol: `crypto_kzg_challenge`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6). It returns no status.
-- Argument order: `result`, `blob`, `commitment`, `work`.
+- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6). Pointer arguments follow signature order and the status occupies the full integer result register.
+
+| Core ABI | Blob | Commitment | Workspace | Result | Status |
+|---|---|---|---|---|---|
+| ARM64 | `x0` | `x1` | `x2` | `x3` | `x0` |
+| x86-64 | `rdi` | `rsi` | `rdx` | `rcx` | `rax` |
+| RV64 | `a0` | `a1` | `a2` | `a3` | `a0` |
+
+Provide a writable stack below the incoming stack pointer, with a separate readable incoming return address on x86-64. The challenge uses 512 writable bytes on ARM64, 224 with FEAT_SHA256, 568 on x86-64, 200 with SHA-NI, and 592 on RV64. ARM64 and RV64 require 16-byte stack alignment. The incoming x86-64 stack pointer is 8 modulo 16 after the call pushes its return address.
+
+On RV64, place the linked image and the caller's regions in regular RAM accessible in the modeled machine configuration, with executable instruction-fetch bytes present through the linked fetch suffix. Use the SHA-accelerated profile only on hardware with its required instruction extensions.
 
 ### Reference
 
 - [Pinned EthLib challenge and Montgomery encoding](../../lean/Reference/KzgChallenge.lean).
-
-### Proofs
-
-- Linked machine statements for [ARM64](../../lean/Proofs/KzgChallenge/ARMEqual.lean), [x86-64](../../lean/Proofs/KzgChallenge/X86Equal.lean), and [RV64](../../lean/Proofs/KzgChallenge/RISCVEqual.lean). They cover the ordinary return and ABI, both linked calls, the workspace borrow, and matching control and address observations at equal public addresses and return linkage.
 
 ## Function `crypto_kzg_g1_lincomb`
 
