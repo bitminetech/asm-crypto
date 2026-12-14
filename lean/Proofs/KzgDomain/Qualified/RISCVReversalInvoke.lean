@@ -179,7 +179,7 @@ noncomputable def SecondCall.native_reversal :
   }
   · rw [reversalBase, inputAddress, BitVec.toNat_add]
     have := c.wrapperAlign
-    change (base.toNat + 20160) % 2 ^ 64 % 2 = 0
+    have even : (BitVec.ofInt 64 riscvReversalDelta).toNat % 2 = 0 := by decide +kernel
     omega
   · have exec := c.reversalExec
     rw [Arm64.Memory.canExec] at exec ⊢

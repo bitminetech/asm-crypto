@@ -20,12 +20,12 @@ private theorem agrees_10 (s : RegisterMachine)
 
 private theorem agrees_11 (s : RegisterMachine)
     (profile : DecodeProfile s) : (ChunkImageDecodeAt Crypto.Kzg.RootsOfUnity.Qualified.RISCV64.projection Crypto.Kzg.RootsOfUnity.Qualified.RISCV64.decodeChunk Crypto.Kzg.Domain.Qualified.riscvInstructions) s 0x11 := by
-  sail_decode32 (0xd6050513#32) in s under profile as Crypto.Kzg.RootsOfUnity.Qualified.RISCV64.projection
+  sail_decode32 (0xe2850513#32) in s under profile as Crypto.Kzg.RootsOfUnity.Qualified.RISCV64.projection
     agrees ((fun idx => Crypto.Kzg.RootsOfUnity.Qualified.RISCV64.decodeChunk Crypto.Kzg.Domain.Qualified.riscvInstructions[idx]!) 0x11)
 
 private theorem agrees_12 (s : RegisterMachine)
     (profile : DecodeProfile s) : (ChunkImageDecodeAt Crypto.Kzg.RootsOfUnity.Qualified.RISCV64.projection Crypto.Kzg.RootsOfUnity.Qualified.RISCV64.decodeChunk Crypto.Kzg.Domain.Qualified.riscvInstructions) s 0x12 := by
-  sail_decode32 (0x978ff0ef#32) in s under profile as Crypto.Kzg.RootsOfUnity.Qualified.RISCV64.projection
+  sail_decode32 (0x958ff0ef#32) in s under profile as Crypto.Kzg.RootsOfUnity.Qualified.RISCV64.projection
     agrees ((fun idx => Crypto.Kzg.RootsOfUnity.Qualified.RISCV64.decodeChunk Crypto.Kzg.Domain.Qualified.riscvInstructions[idx]!) 0x12)
 
 private theorem agrees_13 (s : RegisterMachine)
@@ -40,7 +40,7 @@ private theorem agrees_14 (s : RegisterMachine)
 
 private theorem agrees_15 (s : RegisterMachine)
     (profile : DecodeProfile s) : (ChunkImageDecodeAt Crypto.Kzg.RootsOfUnity.Qualified.RISCV64.projection Crypto.Kzg.RootsOfUnity.Qualified.RISCV64.decodeChunk Crypto.Kzg.Domain.Qualified.riscvInstructions) s 0x15 := by
-  sail_decode32 (0xf1258593#32) in s under profile as Crypto.Kzg.RootsOfUnity.Qualified.RISCV64.projection
+  sail_decode32 (0xef258593#32) in s under profile as Crypto.Kzg.RootsOfUnity.Qualified.RISCV64.projection
     agrees ((fun idx => Crypto.Kzg.RootsOfUnity.Qualified.RISCV64.decodeChunk Crypto.Kzg.Domain.Qualified.riscvInstructions[idx]!) 0x15)
 
 private theorem agrees_16 (s : RegisterMachine)
@@ -50,12 +50,12 @@ private theorem agrees_16 (s : RegisterMachine)
 
 private theorem agrees_17 (s : RegisterMachine)
     (profile : DecodeProfile s) : (ChunkImageDecodeAt Crypto.Kzg.RootsOfUnity.Qualified.RISCV64.projection Crypto.Kzg.RootsOfUnity.Qualified.RISCV64.decodeChunk Crypto.Kzg.Domain.Qualified.riscvInstructions) s 0x17 := by
-  sail_decode32 (0xf1a60613#32) in s under profile as Crypto.Kzg.RootsOfUnity.Qualified.RISCV64.projection
+  sail_decode32 (0xefa60613#32) in s under profile as Crypto.Kzg.RootsOfUnity.Qualified.RISCV64.projection
     agrees ((fun idx => Crypto.Kzg.RootsOfUnity.Qualified.RISCV64.decodeChunk Crypto.Kzg.Domain.Qualified.riscvInstructions[idx]!) 0x17)
 
 private theorem agrees_18 (s : RegisterMachine)
     (profile : DecodeProfile s) : (ChunkImageDecodeAt Crypto.Kzg.RootsOfUnity.Qualified.RISCV64.projection Crypto.Kzg.RootsOfUnity.Qualified.RISCV64.decodeChunk Crypto.Kzg.Domain.Qualified.riscvInstructions) s 0x18 := by
-  sail_decode32 (0x683040ef#32) in s under profile as Crypto.Kzg.RootsOfUnity.Qualified.RISCV64.projection
+  sail_decode32 (0x663040ef#32) in s under profile as Crypto.Kzg.RootsOfUnity.Qualified.RISCV64.projection
     agrees ((fun idx => Crypto.Kzg.RootsOfUnity.Qualified.RISCV64.decodeChunk Crypto.Kzg.Domain.Qualified.riscvInstructions[idx]!) 0x18)
 
 private theorem agrees_19 (s : RegisterMachine)

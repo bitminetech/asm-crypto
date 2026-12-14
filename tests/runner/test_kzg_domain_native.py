@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Check the complete 4096-element domain and its local core ABI on Linux."""
 import argparse
+from concurrent.futures import ThreadPoolExecutor
 import hashlib
 from pathlib import Path
 import subprocess
@@ -91,9 +92,12 @@ def main():
     parser.add_argument("--vectors", type=Path, help="also run the production KZG vectors")
     args = parser.parse_args()
     check_expected(args.expected)
-    for isa, (target, flags, emulator, _) in TARGETS.items():
+
+    def check_isa(isa):
+        target, flags, emulator, _ = TARGETS[isa]
+        output = bytearray()
         for variant in ("",) if isa == "riscv64" else ("", "-sha"):
-            print(f"linux-{isa}{variant}", flush=True)
+            output.extend(f"linux-{isa}{variant}\n".encode())
             directory = args.build / f"linux-{isa}"
             archive = directory / f"libasm-crypto{variant}.a"
             member = "bls12381x.o" if isa == "x86_64" and variant else "bls12381.o"
@@ -111,10 +115,17 @@ def main():
                 subprocess.run(["clang", f"--target={target}", *flags, "-O2", "-Wall", "-Wextra", "-Werror",
                                 "-static", "-fuse-ld=lld", c, ROOT / "tests/runner" / f"abi_{isa}.s",
                                 "-I" + str(ROOT / "platform/linux"), obj, archive, "-o", binary], check=True)
-                subprocess.run([*emulator, binary, args.expected], check=True)
+                output.extend(subprocess.check_output([*emulator, binary, args.expected]))
             if args.vectors:
-                subprocess.run([*emulator, directory / f"runner{variant}", args.vectors,
-                                "kzg-generated.bin", "kzg-official.bin"], check=True)
+                output.extend(subprocess.check_output([
+                    *emulator, directory / f"runner{variant}", args.vectors,
+                    "kzg-generated.bin", "kzg-official.bin",
+                ]))
+        return output
+
+    with ThreadPoolExecutor(max_workers=3) as pool:
+        for results in pool.map(check_isa, TARGETS):
+            sys.stdout.buffer.write(results)
 
 
 if __name__ == "__main__":

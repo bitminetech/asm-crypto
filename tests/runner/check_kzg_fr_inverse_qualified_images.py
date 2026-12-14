@@ -45,7 +45,7 @@ def locations(code, entry, isa):
     return entry + literal + fr.signed(hi >> 12, 20) * 4096 + fr.signed(lo >> 20, 12), entry + target
 
 
-# In address order. Each byte string sets the input and result registers just
+# In caller-name order. Each byte string sets the input and result registers just
 # before the call. The interpolation shift and work area are distinct caller
 # regions; the other four call sites use distinct 32-byte frame slots.
 CALLERS = ("fft", "coset_fft", "evaluate", "interpolate", "batch_inverse")
@@ -81,15 +81,18 @@ def caller_provenance(obj, os_name, isa, text, nm, objdump):
         if len(fields) == 3 and fields[1].lower() == "t" and fields[2].lstrip("_").startswith("crypto_"):
             symbols.append((int(fields[0], 16), fields[2].lstrip("_")))
     receipts = {}
-    for caller, setup, address in zip(CALLERS, CALL_ARGUMENTS[isa], calls, strict=True):
+    expected = {"crypto_kzg_" + name: setup for name, setup in zip(CALLERS, CALL_ARGUMENTS[isa], strict=True)}
+    for address in calls:
         entry, name = max((entry, name) for entry, name in symbols if entry <= address)
-        require(name == "crypto_kzg_" + caller, f"{obj}: unexpected inverse caller {name}")
+        require(name in expected and name not in receipts, f"{obj}: unexpected inverse caller {name}")
+        setup = expected[name]
         arguments = bytes.fromhex(setup)
         require(text[address - len(arguments):address] == arguments,
                 f"{obj}: {name} inverse arguments differ")
         if isa == "x86_64":
             require(text[address] == 0xe8, f"{obj}: {name} lacks a direct call")
         receipts[name] = {"call_offset": address - entry, "argument_bytes": setup}
+    require(receipts.keys() == expected.keys(), f"{obj}: inverse caller set differs")
     return receipts
 
 
