@@ -6737,7 +6737,7 @@ jobs:
         run: |
           mkdir -p build
           docker build -t asm-crypto-build -f platform/linux/Dockerfile platform/linux
-          docker run --rm -v "$PWD:/src" asm-crypto-build platform/build-all.sh
+          docker run --rm --env SOURCE_DATE_EPOCH=0 -v "$PWD:/src" asm-crypto-build platform/build-all.sh
       - name: Check proof registration, receipt consumption and trusted bootstrap guards
         run: |
           # The linked-image mutation tests need the same LLVM as the build.
