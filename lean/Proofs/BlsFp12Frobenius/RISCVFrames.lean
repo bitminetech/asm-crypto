@@ -19,8 +19,8 @@ def reserve : Op := scalarOp (.addi 2#5 2#5 (-208#64)) 2
 def release : Op := scalarOp (.addi 2#5 2#5 208#64) 2
 
 def captureArgs : List Op :=
-  [scalarOp (.add 9 0 10) 2, scalarOp (.add 18 0 11) 2, scalarOp (.auipc 19 0x6000) 4,
-   scalarOp (.addi 19 19 144) 4, scalarOp (.addi 20 0 0) 2]
+  [scalarOp (.add 9 0 11) 2, scalarOp (.add 18 0 10) 2, scalarOp (.auipc 19 0x6000) 4,
+   scalarOp (.addi 19 19 176) 4, scalarOp (.addi 20 0 0) 2]
 
 private theorem slot_offset (slot : FrameSlot) (h : slot ∈ frameSlots) : slot.index < 13 := by
   have candidates : frameSlots.all (fun s => decide (s.index < 13)) = true := by decide +kernel

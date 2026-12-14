@@ -4,6 +4,8 @@ import Proofs.Poly1305.X86Fragments
 
 namespace Crypto.BlsFp12Frobenius.X86_64
 
+variable [FeatureProfile]
+
 open X86 Crypto.Baseline
 open Crypto.ARM64.Imported (DataAccess)
 open Crypto.X86_64 (DataByte Event)
@@ -135,7 +137,7 @@ def Fragment.offset : Fragment → Nat
   | .leave => 193
 
 set_option maxRecDepth 18000 in
-theorem fragment_image (f : Fragment) : checkFragment x86Instructions f.offset f.ops = true := by
-  cases f <;> decide +kernel
+theorem fragment_image (f : Fragment) : checkFragment selectedInstructions f.offset f.ops = true := by
+  cases ‹FeatureProfile› with | mk fast => cases fast <;> cases f <;> decide +kernel
 
 end Crypto.BlsFp12Frobenius.X86_64

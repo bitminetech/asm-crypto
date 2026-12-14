@@ -58,8 +58,8 @@ theorem copy_pairs : copy = pairs 3 := rfl
 theorem copy_frames (s : Arm64.State)
     (sourceFit : (copiedRegion (source s) 6).Valid) (targetFit : (copiedRegion (target s) 6).Valid)
     (separate : (copiedRegion (target s) 6).Disjoint (copiedRegion (source s) 6))
-    (readable : ∀ i : Fin 6, s.mem.canRead (source s + BitVec.ofNat 64 (8*i.val)) 8 = true)
-    (writable : ∀ i : Fin 6, s.mem.canWrite (target s + BitVec.ofNat 64 (8*i.val)) 8 = true)
+    (readable : ∀ i : Fin 6, s.mem.canRead (source s + BitVec.ofNat 64 (8 * i.val)) 8 = true)
+    (writable : ∀ i : Fin 6, s.mem.canWrite (target s + BitVec.ofNat 64 (8 * i.val)) 8 = true)
     (n : Nat) (fits : n ≤ 3) : Copied s (runDecoded (pairs n) s) (2*n) := by
   induction n with
   | zero => exact ⟨rfl, rfl, rfl, (BitVec.add_zero _).symm, rfl, rfl⟩
@@ -70,18 +70,18 @@ theorem copy_frames (s : Arm64.State)
     have high : 2*n+1 < 6 := by omega
     have loOff : 8*(2*n) = 16*n := by omega
     have hiOff : 8*(2*n+1) = 16*n+8 := by omega
-    have read (i : Fin 6) : m.mem.canRead (source s + BitVec.ofNat 64 (8*i.val)) 8 = true := by
+    have read (i : Fin 6) : m.mem.canRead (source s + BitVec.ofNat 64 (8 * i.val)) 8 = true := by
       rw [before.memory]
       exact writeWords_canRead _ _ _ _ _ _ (readable i)
-    have write (i : Fin 6) : m.mem.canWrite (target s + BitVec.ofNat 64 (8*i.val)) 8 = true := by
+    have write (i : Fin 6) : m.mem.canWrite (target s + BitVec.ofNat 64 (8 * i.val)) 8 = true := by
       rw [before.memory, writeWords_canWrite]
       exact writable i
-    have same (i : Fin 6) : m.mem.read64 (source s + BitVec.ofNat 64 (8*i.val)) = copyWord s i.val := by
+    have same (i : Fin 6) : m.mem.read64 (source s + BitVec.ofNat 64 (8 * i.val)) = copyWord s i.val := by
       apply read64_eq_of_cells
       intro j
       rw [before.memory, BitVec.add_assoc, ← BitVec.ofNat_add]
       apply writeWords_outside
-      have sourceByte := caller_region_contains_offset _ sourceFit (8*i.val+j.val)
+      have sourceByte := caller_region_contains_offset _ sourceFit (8 * i.val+j.val)
         (by change _ < 48; have := i.isLt; have := j.isLt; omega)
       have away : ¬(copiedRegion (target s) 6).Contains (source s + BitVec.ofNat 64 (8 * i.val + j.val)) :=
         fun overlaps => separate _ ⟨overlaps, sourceByte⟩

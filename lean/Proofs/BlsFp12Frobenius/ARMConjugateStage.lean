@@ -6,21 +6,22 @@ open Crypto.ARM64.Imported Crypto.Baseline
 open Crypto.Poly1305 (Word)
 open Crypto.BlsFp6Neg (readFp2 fp2Region)
 open Crypto.BlsFpNeg (Words negateWords)
-open Crypto.BlsFpNeg.ARM64 (Operands readWords nthWord writeWords)
+open Crypto.BlsFpNeg.ARM64 (readWords nthWord writeWords)
+open Crypto.BlsFpNeg.ARM64.Standard.Actual (Operands)
 open Crypto.BlsFp2Add.ARM64 (original_words)
 open Crypto.HMACSHA256.ARM64 (writeWords_outside read64_eq_of_cells)
 open Crypto.BlsFp12Conjugate (copiedRegion slice slice_inside)
 
 private theorem nth_read (mem : Arm64.Memory) (ptr : Word) (i : Fin 6) :
-    nthWord (readWords mem ptr) i.val = mem.read64 (ptr + BitVec.ofNat 64 (8*i.val)) := by
+    nthWord (readWords mem ptr) i.val = mem.read64 (ptr + BitVec.ofNat 64 (8 * i.val)) := by
   fin_cases i <;> simp [nthWord, readWords]
 
 theorem copied_memory (s : Arm64.State) (p : Word) (state : s.readReg64 .x11 = s.sp)
     (sourceAt : s.readReg64 .x10 = p)
     (sourceFit : (copiedRegion p 6).Valid) (targetFit : (copiedRegion s.sp 6).Valid)
     (apart : (copiedRegion s.sp 6).Disjoint (copiedRegion p 6))
-    (readable : ∀ i : Fin 6, s.mem.canRead (p + BitVec.ofNat 64 (8*i.val)) 8 = true)
-    (writable : ∀ i : Fin 6, s.mem.canWrite (s.sp + BitVec.ofNat 64 (8*i.val)) 8 = true) :
+    (readable : ∀ i : Fin 6, s.mem.canRead (p + BitVec.ofNat 64 (8 * i.val)) 8 = true)
+    (writable : ∀ i : Fin 6, s.mem.canWrite (s.sp + BitVec.ofNat 64 (8 * i.val)) 8 = true) :
     let t := runDecoded copy s
     t.mem = writeWords s.mem s.sp (readWords s.mem p) ∧ source t = p ∧
       t.pc = s.pc + 24#64 ∧ t.sp = s.sp ∧ t.status = s.status := by

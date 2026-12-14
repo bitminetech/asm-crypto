@@ -4,6 +4,8 @@ import Proofs.BlsFp2Mul.X86Equal
 
 namespace Crypto.BlsFp12Frobenius.X86_64
 
+variable [FeatureProfile]
+
 open X86 Crypto.Baseline
 open Crypto.X86_64 (byteView Event savedReg)
 open Crypto.ChaCha20.X86_64 (execute fromReg)
@@ -14,13 +16,14 @@ structure CompletedLane (base : Val) (initial before out : Cpu) (i : Fin 6) : Pr
   pointers : Pointers base initial out i.val
   pc : out.rip = base + 179#64
   live : out.ms = none
+  status : out.regs.get .rax = 0#64
   flow : LaneFlow (input initial) (output initial) (stack initial) i (byteView before.mem) (byteView out.mem)
   spilled : ∀ p, (spill initial).Contains p → (byteView out.mem).cells p = (byteView before.mem).cells p
 
 def multiplyPrepared (s : Cpu) := execute readyMultiply s
 def multiplyCalled (base : Val) (s : Cpu) := callState (multiplyPrepared s) (multiplySite base) (base + 179#64)
 
-def productSteps : Nat := 5 + BlsFp2Mul.X86_64.traceCount
+def productSteps : Nat := 5 + BlsFp2MulStandard.X86_64.traceCount hasADX
 
 structure ProductTrace (base : Val) (c : Invocation base) (start : Cpu) (i : Fin 6) (events : List Event) : Prop where
   applied : MultiplyReady base c.cpu (multiplyCalled base start) i
@@ -28,19 +31,19 @@ structure ProductTrace (base : Val) (c : Invocation base) (start : Cpu) (i : Fin
   prepSp : (multiplyPrepared start).regs.get .rsp = scratch c.cpu
   link : (multiplyCalled base start).mem.readSize .q ((multiplyCalled base start).regs.get .rsp) = base + 179#64
   replay : ∃ mulEvents,
-    BlsFp2Mul.X86_64.CallObservation (multiplyCalled base start)
-      (BlsFp6Mul.X86_64.restrict c.authority (BlsFp2Mul.X86_64.parameters (multiplyCalled base start))) mulEvents ∧
+    BlsFp2MulStandard.X86_64.CallObservation hasADX (multiplyCalled base start)
+      (childAuthority c.authority (multiplyCalled base start)) mulEvents ∧
     events = observeOps readyMultiply start ++ (Callee.multiply.event (multiplyPrepared start) :: mulEvents)
 
 set_option maxRecDepth 3600 in
 private theorem prepare_mul_keeps (s : Cpu) (live : s.ms = none) (r : GPR)
-    (other : r ≠ .rdx ∧ r ≠ .rdi ∧ r ≠ .rsi) : (execute readyMultiply s).regs.get r = s.regs.get r := by
+    (other : r ≠ .rsi ∧ r ≠ .rdx ∧ r ≠ .rdi) : (execute readyMultiply s).regs.get r = s.regs.get r := by
   simp only [readyMultiply, execute, List.foldl_cons, List.foldl_nil, scale]
-  rw [step_imulr .q .rdx (.reg .r15) (some 96) live (by decide) rfl]
+  rw [step_imulr .q .rsi (.reg .r15) (some 96) live (by decide) rfl]
   dsimp only
-  rw [step_add_reg_reg .q .rdx .r12 (by exact live)]
-  rw [step_lea .q .rdi {base := some .rbx, index := some .r14} (by exact live) rfl]
-  rw [step_lea .q .rsi (fromReg .rsp) (by exact live) rfl]
+  rw [step_add_reg_reg .q .rsi .r12 (by exact live)]
+  rw [step_lea .q .rdx {base := some .rbx, index := some .r14} (by exact live) rfl]
+  rw [step_lea .q .rdi (fromReg .rsp) (by exact live) rfl]
   rw [Regs.get_set_ne _ _ _ _ (Ne.symm other.2.2), Regs.get_set_ne _ _ _ _ (Ne.symm other.2.1),
     Regs.get_set_ne _ _ _ _ (Ne.symm other.1), Regs.get_set_ne _ _ _ _ (Ne.symm other.1)]
 
@@ -69,11 +72,11 @@ private theorem completed_product {base : Val} (c : Invocation base) {before s c
   have memHere (p : Val) (outside : ¬(child c.cpu).Contains p)
       (dest : ¬(fp2Region (laneAddr (output c.cpu) i)).Contains p) :
       (byteView out.mem).cells p = (byteView s.mem).cells p := by
-    have noStack : ¬(BlsFp2Mul.X86_64.stackRegion called).Contains p := by
+    have noStack : ¬(BlsFp2MulStandard.X86_64.stackRegion called).Contains p := by
       rw [callee_stack sp]
       exact fun h => outside (slice_inside _ 0 312 (child_valid c) (by change 312 ≤ 320; decide) (by decide) _ h)
-    have noDest : ¬(BlsFp2Mul.X86_64.outputRegion called).Contains p := by
-      simpa only [BlsFp2Mul.X86_64.outputRegion, fp2Region, applied.dst] using dest
+    have noDest : ¬(BlsFp2MulStandard.X86_64.outputRegion called).Contains p := by
+      simpa only [BlsFp2MulStandard.X86_64.outputRegion, fp2Region, applied.dst] using dest
     exact (mul.frame p noDest noStack).trans (calledFrame p outside)
   have keep (j : Fin 6) : out.regs.get (savedReg j) = s.regs.get (savedReg j) :=
     (mul.saved j).trans (calledSaved j)
@@ -81,7 +84,7 @@ private theorem completed_product {base : Val} (c : Invocation base) {before s c
   have outSp := mul.stack.trans (congrArg (· + 8#64) sp)
   change out.regs.get .rsp = scratch c.cpu - 8#64 + 8#64 at outSp
   rw [BitVec.sub_add_cancel] at outSp
-  refine ⟨⟨?_, ?_, ?_, ?_, outSp⟩, outPc, mul.live, ?_, ?_⟩
+  refine ⟨⟨?_, ?_, ?_, ?_, outSp⟩, outPc, mul.live, mul.status, ?_, ?_⟩
   · exact (keep 0).trans ready.pointers.dst
   · exact (keep 1).trans ready.pointers.src
   · exact (keep 2).trans ready.pointers.factor
@@ -104,8 +107,8 @@ private theorem completed_product {base : Val} (c : Invocation base) {before s c
 private theorem multiply_with_endpoint {base : Val} (c : Invocation base) {s : Cpu} (i : Fin 6)
     (ready : MultiplyReady base c.cpu s i) :
     ∃ out events, Path base c.authority s events out ∧ MultiplyEffect s out ∧
-      BlsFp2Mul.X86_64.CallObservation s
-        (BlsFp6Mul.X86_64.restrict c.authority (BlsFp2Mul.X86_64.parameters s)) events := by
+      BlsFp2MulStandard.X86_64.CallObservation hasADX s
+        (childAuthority c.authority s) events := by
   obtain ⟨events, run, effect, trace⟩ := multiply_effect c i ready
   exact ⟨_, events, run, effect, trace⟩
 
@@ -150,13 +153,13 @@ theorem product_stage {base : Val} (c : Invocation base) {before s : Cpu} (i : F
     pc := rfl
     live := prepLive
     src := by
-      change (prepared.regs.set .rsp (prepared.regs.get .rsp - 8#64)).get .rsi = _
+      change (prepared.regs.set .rsp (prepared.regs.get .rsp - 8#64)).get .rdi = _
       rw [Regs.get_set_ne _ _ _ _ (by decide), prep.2.1, ready.pointers.stack]
     dst := by
-      change (prepared.regs.set .rsp (prepared.regs.get .rsp - 8#64)).get .rdi = _
+      change (prepared.regs.set .rsp (prepared.regs.get .rsp - 8#64)).get .rdx = _
       rw [Regs.get_set_ne _ _ _ _ (by decide), prep.1, ready.pointers.dst]
     factor := by
-      change (prepared.regs.set .rsp (prepared.regs.get .rsp - 8#64)).get .rdx = _
+      change (prepared.regs.set .rsp (prepared.regs.get .rsp - 8#64)).get .rsi = _
       rw [Regs.get_set_ne _ _ _ _ (by decide), prep.2.2.1, ready.pointers.factor]
     stack := sp
     stackAligned := aligned_child c sp
@@ -176,7 +179,7 @@ theorem product_stage {base : Val} (c : Invocation base) {before s : Cpu} (i : F
   refine ⟨out, _, prepPath.append (callPath.append mulPath),
     completed_product c i ready applied mul sp returnSlot calledFrame calledSaved conj, ?_, ?_⟩
   · have args : Fragment.prepareMultiply.ops.length = 4 := rfl
-    simp only [List.length_append, List.length_singleton, prepCount, BlsFp2Mul.X86_64.call_length mulTrace,
+    simp only [List.length_append, List.length_singleton, prepCount, BlsFp2MulStandard.X86_64.call_length mulTrace,
       args, productSteps]
     omega
   · refine ⟨applied, prepPc, prepSp, returnSlot, mulObs, mulTrace, ?_⟩

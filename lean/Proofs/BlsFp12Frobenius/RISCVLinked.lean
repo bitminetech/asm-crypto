@@ -1,5 +1,5 @@
 import Proofs.BlsFp12Frobenius.RISCVGeometry
-import Proofs.BlsFp2Mul.RISCVSchedule
+import Proofs.BlsFp2MulStandard.RISCVSchedule
 
 namespace Crypto.BlsFp12Frobenius.RISCV64
 
@@ -10,8 +10,7 @@ open Crypto.ARM64.Imported (allPerm_true_iff read8_of_cell)
 open Crypto.Keccak256 (byteLength)
 
 abbrev NegateReplay (base : Addr) (s : CPU) (events : List (List Access)) (out : CPU) :=
-  Crypto.Poly1305.RISCV64.Replay BlsFpNeg.riscvInstructions (negateSite base) s
-    BlsFpNeg.RISCV64.program events out
+  Crypto.P256.ModAdd.RISCV64.Linked.Replay BlsFpNeg.StandardImage.riscvInstructions (negateSite base) s events out
 
 def nativeEvents (events : List (List Access)) : List (List Observation) :=
   events.map (List.map Observation.native)
@@ -25,7 +24,7 @@ inductive Path (base : Addr) : CPU → List (List Observation) → CPU → Prop 
       (front : NegateReplay base s one mid) (tail : Path base mid rest out) :
       Path base s (nativeEvents one ++ rest) out
   | multiply {s mid out : CPU} {one : List (List Access)} {rest : List (List Observation)}
-      (target : s.pc = multiplySite base) (front : BlsFp2Mul.RISCV64.Path s s one mid)
+      (target : s.pc = multiplySite base) (front : BlsFp2MulStandard.RISCV64.Path s s one mid)
       (tail : Path base mid rest out) : Path base s (nativeEvents one ++ rest) out
 
 theorem Path.append {base : Addr} {s mid out : CPU} {first last : List (List Observation)}
@@ -75,16 +74,19 @@ theorem Replay.frame {bytes : List (Array UInt8)} {base : Addr} {s t : CPU} {eve
     refine ⟨late, fun p out => (unchanged p out).trans (op.protected_cell s p allowed ?_)⟩
     exact Bool.eq_false_iff.mpr (fun h => out (grant.write p h))
 
-theorem negate_frame {s t : CPU} {base : Addr} {code : List Crypto.Poly1305.RISCV64.Op} {events : List (List Access)}
-    (run : Crypto.Poly1305.RISCV64.Replay BlsFpNeg.riscvInstructions base s code events t)
-    {scope : BorrowScope} (grant : ScopedPermissions scope s.mem) :
+theorem replay_frames {bytes : List (Array UInt8)} {base : Addr} {s t : CPU}
+    {events : List (List Access)} {scope : BorrowScope} (segment : Crypto.P256.ModAdd.RISCV64.Linked.Replay bytes base s events t)
+    (authority : ScopedPermissions scope s.mem) :
     ScopedPermissions scope t.mem ∧ ∀ p, ¬ scope.exclusive p → t.mem.cells p = s.mem.cells p := by
-  induction run with
-  | nil => exact ⟨grant, fun _ _ => rfl⟩
-  | @step s t op ops observations _ allowed _ ih =>
-    obtain ⟨late, unchanged⟩ := ih (grant.preserved (op.permissions s))
-    refine ⟨late, fun p out => (unchanged p out).trans (op.protected_cell s p allowed ?_)⟩
-    exact Bool.eq_false_iff.mpr (fun h => out (grant.write p h))
+  induction segment with
+  | nil => exact ⟨authority, fun _ _ => rfl⟩
+  | @step s _ op _ _ allowed _ ih =>
+    obtain ⟨kept, frame⟩ := ih (authority.preserved (op.permissions s))
+    refine ⟨kept, fun p outside => (frame p outside).trans ?_⟩
+    apply op.protected_cell s p allowed
+    cases h : ((s.mem.perm p).w && !(s.mem.perm p).x)
+    · rfl
+    · exact False.elim (outside (authority.write p h))
 
 theorem Path.frame {base : Addr} {s t : CPU} {events : List (List Observation)}
     (run : Path base s events t) {scope : BorrowScope} (grant : ScopedPermissions scope s.mem) :
@@ -96,7 +98,7 @@ theorem Path.frame {base : Addr} {s t : CPU} {events : List (List Observation)}
     obtain ⟨final, last⟩ := ih middle
     exact ⟨final, fun p out => (last p out).trans (first p out)⟩
   | negate front _ ih =>
-    obtain ⟨middle, first⟩ := negate_frame front grant
+    obtain ⟨middle, first⟩ := replay_frames front grant
     obtain ⟨final, last⟩ := ih middle
     exact ⟨final, fun p out => (last p out).trans (first p out)⟩
   | multiply _ front _ ih =>
@@ -126,7 +128,7 @@ theorem Path.rights {base : Addr} {s t : CPU} {events : List (List Observation)}
     intro e he
     rcases List.mem_append.mp he with hit | hit
     · exact nativeRights (front.borrowed_accesses grant) e hit
-    · exact ih (negate_frame front grant).1 e hit
+    · exact ih (replay_frames front grant).1 e hit
   | multiply _ front _ ih =>
     intro e he
     rcases List.mem_append.mp he with hit | hit

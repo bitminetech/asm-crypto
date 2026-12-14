@@ -1,6 +1,17 @@
 import Proofs.BlsFp12Frobenius.ARMNegateInputs
 import Proofs.Poly1305.ARM64LinkedPermissions
-import Proofs.BlsFp6Mul.ARMTrace
+import Proofs.HMACSHA256.ARM64FrameTrace
+import Proofs.BlsG1Neg.ARM64CopyTrace
+
+namespace Crypto.BlsFp12Frobenius.ARM64
+open Crypto.ARM64.Imported Crypto.Poly1305.ARM64 Crypto.HMACSHA256.ARM64
+theorem observed {image : Arm64.Program} {code : List Arm64.Instr} {s out : Arm64.State}
+    {seen : List InstructionObservation} (run : Replay image s code seen out) : seen = decodedEvents code s := by
+  induction run with
+  | nil => rfl
+  | step _ _ _ _ ih => rw [decodedEvents, ih]; rfl
+
+end Crypto.BlsFp12Frobenius.ARM64
 
 namespace Crypto.BlsFp12Frobenius.ARM64
 
@@ -53,7 +64,7 @@ theorem fragment_execution {base : Word} {s : Arm64.State} (f : Fragment)
     ∃ events, LinkedExecution base s events (runDecoded f.ops s) ∧ events.length = f.ops.length ∧
       events = decodedEvents f.ops s := by
   obtain ⟨events, replay⟩ := fragment_replay (fragment_image f) pc placed running
-  exact ⟨events, replay_linked (routine := .wrapper) replay (fragment_local f) (fragment_platform f), replay.event_count, BlsFp6Mul.ARM64.observed replay⟩
+  exact ⟨events, replay_linked (routine := .wrapper) replay (fragment_local f) (fragment_platform f), replay.event_count, observed replay⟩
 
 set_option maxRecDepth 15000 in
 theorem prepare_negate_frame (s : Arm64.State) :

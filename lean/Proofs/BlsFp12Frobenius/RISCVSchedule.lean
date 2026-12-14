@@ -11,8 +11,8 @@ open Crypto.RISCV64.SailPort
 
 abbrev NegateScheduled (base : Addr) {scope : BorrowScope} (env : MemorySchedule scope.protected)
     (tick : Nat) (s : CPU) (events : List (List Access)) (out : CPU) :=
-  Crypto.Poly1305.RISCV64.ScheduledExecution BlsFpNeg.riscvInstructions (negateSite base) env tick s
-    BlsFpNeg.RISCV64.program events out
+  Crypto.P256.ModAdd.RISCV64.Linked.Scheduled BlsFpNeg.StandardImage.riscvInstructions
+    (negateSite base) env tick s events out
 
 inductive ScheduledPath (base : Addr) {scope : BorrowScope} (env : MemorySchedule scope.protected) :
     Nat → CPU → List (List Observation) → CPU → Prop where
@@ -26,13 +26,13 @@ inductive ScheduledPath (base : Addr) {scope : BorrowScope} (env : MemorySchedul
       (tail : ScheduledPath base env (tick + front.length) mid rest out) :
       ScheduledPath base env tick s (nativeEvents front ++ rest) out
   | multiply {tick : Nat} {start s mid out : CPU} {front : List (List Access)} {rest : List (List Observation)}
-      (target : start.pc = multiplySite base) (head : BlsFp2Mul.RISCV64.ScheduledPath start env tick s front mid)
+      (target : start.pc = multiplySite base) (head : BlsFp2MulStandard.RISCV64.ScheduledPath start env tick s front mid)
       (tail : ScheduledPath base env (tick + front.length) mid rest out) :
       ScheduledPath base env tick s (nativeEvents front ++ rest) out
 
 private theorem multiply_addr {base : Addr} {start : CPU} (target : start.pc = multiplySite base)
-    (j : BlsFp2Mul.RISCV64.Image) : j.addr start = (Image.multiply j).base base := by
-  cases j <;> simp only [BlsFp2Mul.RISCV64.Image.addr, Image.base, target]
+    (j : BlsFp2MulStandard.RISCV64.Image) : j.addr start = (Image.multiply j).base base := by
+  cases j <;> simp only [BlsFp2MulStandard.RISCV64.Image.addr, Image.base, target]
 
 theorem Images.agreement {base : Addr} (c : Invocation base) {s t : CPU} (ready : Images base s.mem)
     (h : BorrowAgreement (parameters base c.cpu).protected s t) : Images base t.mem := by
@@ -44,7 +44,7 @@ theorem Images.agreement {base : Addr} (c : Invocation base) {s t : CPU} (ready 
     exact (canExec_cells_eq _ _ _ _ (fun i hi => h.memory _ (code_held c j i hi))).symm.trans (ready.execute j)
 
 private theorem multiply_placed {base : Addr} (c : Invocation base) {start s : CPU}
-    (target : start.pc = multiplySite base) (images : Images base s.mem) : BlsFp2Mul.RISCV64.Placed start s := by
+    (target : start.pc = multiplySite base) (images : Images base s.mem) : BlsFp2MulStandard.RISCV64.Placed start s := by
   constructor <;> intro j <;> rw [multiply_addr target j]
   · exact images.loaded (.multiply j)
   · exact images.execute (.multiply j)
@@ -84,13 +84,13 @@ theorem Path.scheduled {base : Addr} (c : Invocation base) {s t u : CPU} {events
   | @negate s mid out front rest head tail ih =>
     obtain ⟨next, first, agrees⟩ := head.scheduled env tick agreement
       (fun e he a ha => within_scope (head.borrowed_accesses permission e he a ha))
-      (fun i hi => code_held c .negate i (by change i < byteLength BlsFpNeg.riscvInstructions + 2; omega))
+      (fun i hi => code_held c .negate i (by change i < byteLength BlsFpNeg.StandardImage.riscvInstructions + 2; omega))
     have headPath : Path base s (nativeEvents front) mid := by simpa only [List.append_nil] using Path.negate head (.nil mid)
     have midImage := headPath.keeps_images c mapping permission
-    obtain ⟨final, later, same⟩ := ih (tick + front.length) midImage (negate_frame head permission).1 agrees
+    obtain ⟨final, later, same⟩ := ih (tick + front.length) midImage (replay_frames head permission).1 agrees
     exact ⟨final, .negate (mapping.agreement c agreement) first later, same⟩
   | @multiply s mid out front rest target head tail ih =>
-    have held : BlsFp2Mul.RISCV64.HoldsImage s (parameters base c.cpu) := by
+    have held : BlsFp2MulStandard.RISCV64.HoldsImage s (parameters base c.cpu) := by
       constructor
       intro j n fits
       rw [multiply_addr target j]

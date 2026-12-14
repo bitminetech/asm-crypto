@@ -263,6 +263,7 @@ RECIPES = {
     ),
     "bls-fp12-frobenius": (
         "Proofs.BlsFp12FrobeniusEqual",
+        "tests/runner/lean/ExpectedBlsFp12Frobenius.lean",
         "tests/runner/lean/BlsFp12FrobeniusVectors.lean",
         "tests/runner/lean/CheckBlsFp12Frobenius.lean",
     ),

@@ -37,10 +37,9 @@ structure ScratchLane (base : Addr) (initial before current : CPU) (i : Fin 6) :
   platform : ∀ r, r = 3#5 ∨ r = 4#5 → current.reg r = before.reg r
 
 def PrepareTrace {base : Addr} (c : Invocation base) (s : CPU) (i : Fin 6) (events : List (List Observation)) : Prop :=
-  ∃ a b d, BlsFpNeg.RISCV64.Path (negateSite base) (negationCall s) a b d ∧
     NegateReady base c.cpu (negationCall s) i ∧ Addressed base c.cpu s (indexed s) i ∧
     events = ((((observations addresses s ++ observations copySetup (indexed s)) ++ copyTrace (copyBegin s) 6) ++
-      observations readyNegate (copyDone s)) ++ observations [callNegate] (negationArgs s)) ++ nativeEvents ((a ++ b) ++ d)
+      observations readyNegate (copyDone s)) ++ observations [callNegate] (negationArgs s)) ++ nativeEvents (negTrace (negationCall s))
 
 attribute [local irreducible] run runCopy
 
@@ -110,14 +109,14 @@ theorem prepare_lane {base : Addr} (c : Invocation base) {s : CPU} {earlier}
     exact frameCopy p (fun h => c.stackInput p ⟨temporary_inside c p h, lane_inside c.inputValid i p belongs⟩)
   have upper : readWords called.mem (lane + 48#64) = (readFp2 s.mem lane).c1 :=
     congrArg BlsFp2Add.Coefficients.c1 originalInput
-  have canonical : (readWords called.mem (called.reg 11#5)).value < BlsFpNeg.modulus := by
-    have argSrc : called.reg 11#5 = lane + 48#64 := locatedNeg.2.2.2.2.1
+  have canonical : (readWords called.mem (called.reg 10#5)).value < BlsFpNeg.modulus := by
+    have argSrc : called.reg 10#5 = lane + 48#64 := locatedNeg.2.2.2.2.1
     rw [argSrc, upper]
     exact orig.2
   let invocation : NegateReady base c.cpu called i :=
     ⟨locatedNeg.1, locatedNeg.2.2.2.1, locatedNeg.2.2.2.2.1, locatedNeg.2.2.1, locatedNeg.2.2.2.2.2.2.1,
       locatedNeg.2.2.2.2.2.2.2, locatedNeg.2.2.2.2.2.1, canonical⟩
-  obtain ⟨out, a, b, d, childRoute, child, result⟩ := negate_stage c (prior.append way) i invocation
+  obtain ⟨out, child, result⟩ := negate_stage c (prior.append way) i invocation
   have value : readFp2 out.mem (scratch c.cpu) =
       ⟨(readFp2 s.mem lane).c0, negateWords (readFp2 s.mem lane).c1⟩ := by
     have mem : out.mem = writeWords called.mem (scratch c.cpu + 48#64)
@@ -152,6 +151,6 @@ theorem prepare_lane {base : Addr} (c : Invocation base) {s : CPU} {earlier}
     exact (result.registers r h).trans (steps.trans (stored.trans
       (((fragments_keep located r h).2.2.1).trans ((fragments_keep s r h).2.1))))
   exact ⟨out, _, way.append child, ⟨result.pointers, result.pc, result.offset, result.power, value, orig, frame, platform⟩,
-    a, b, d, childRoute, invocation, locate, rfl⟩
+    invocation, locate, rfl⟩
 
 end Crypto.BlsFp12Frobenius.RISCV64

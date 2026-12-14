@@ -1,5 +1,5 @@
 import Proofs.BlsFp12Frobenius.RISCVPublicTrace
-import Proofs.BlsFp2Mul.RISCVEqual
+import Proofs.BlsFp2MulStandard.RISCVEqual
 
 namespace Crypto.BlsFp12Frobenius.RISCV64
 
@@ -12,12 +12,13 @@ theorem observations_length (ops : List Op) (s : CPU) : (observations ops s).len
     change (observations tail (i.step s)).length + 1 = tail.length + 1
     rw [ih]
 
-private theorem negate_count {base : Addr} {s t : CPU} {ops : List Crypto.Poly1305.RISCV64.Op}
-    {events : List (List Access)} (p : Crypto.Poly1305.RISCV64.Replay BlsFpNeg.riscvInstructions base s ops events t) :
-    events.length = ops.length := by
-  induction p with
-  | nil => rfl
-  | step _ _ _ ih => simp only [List.length_cons, ih]
+private theorem negate_count (s : CPU) : (negTrace s).length = Crypto.BlsPsi.RISCV64.Neg.code.length := by
+  suffices ∀ ops : List Crypto.AES128CTR.RISCV64.Op, ∀ t,
+      (Crypto.AES128CTR.RISCV64.observations ops t).length = ops.length from this _ _
+  intro ops
+  induction ops with
+  | nil => exact fun _ => rfl
+  | cons op ops ih => intro t; simp [Crypto.AES128CTR.RISCV64.observations, ih]
 
 private theorem copy_length (s : CPU) (n : Nat) : (copyTrace s n).length = n * copy.length := by
   induction n with
@@ -26,21 +27,21 @@ private theorem copy_length (s : CPU) (n : Nat) : (copyTrace s n).length = n * c
     rw [copyTrace, List.length_append, ih, observations_length, Nat.succ_mul]
 
 def prepareSteps : Nat := addresses.length + copySetup.length + 6 * copy.length + readyNegate.length + 1 +
-  BlsFpNeg.RISCV64.program.length
+  Crypto.BlsPsi.RISCV64.Neg.code.length
 
-def productSteps : Nat := readyMultiply.length + 1 + BlsFp2Mul.RISCV64.traceCount
+def productSteps : Nat := readyMultiply.length + 1 + BlsFp2MulStandard.RISCV64.traceCount
 
 theorem prepare_count {base : Addr} {c : Invocation base} {s : CPU} {i : Fin 6} {events}
     (recorded : PrepareTrace c s i events) : events.length = prepareSteps := by
-  obtain ⟨a, b, d, child, _, _, rfl⟩ := recorded
+  obtain ⟨_, _, rfl⟩ := recorded
   simp only [prepareSteps, List.length_append, observations_length, copy_length, nativeEvents, List.length_map,
-    List.length_singleton, negate_count child.full]
+    List.length_singleton, negate_count]
 
 theorem product_count {base : Addr} {c : Invocation base} {s : CPU} {i : Fin 6} {events}
     (recorded : ProductTrace c s i events) : events.length = productSteps := by
   obtain ⟨_, inner, _, _, rfl⟩ := recorded
   simp only [productSteps, List.length_append, observations_length, List.length_singleton, nativeEvents, List.length_map,
-    BlsFp2Mul.RISCV64.trace_count inner.cpu]
+    BlsFp2MulStandard.RISCV64.trace_count inner.cpu]
 
 theorem loop_count {base : Addr} {c : Invocation base} {n : Nat} {s : CPU} {events}
     (recorded : LoopTrace c n s events) :

@@ -18730,10 +18730,10 @@
           "crypto_bls_fp12_frobenius"
         ],
         "statement_modules": {
-          "crypto_bls_fp12_frobenius": "lean/Proofs/BlsFp12Frobenius/ARMEqual.lean"
+          "crypto_bls_fp12_frobenius": "lean/Proofs/BlsFp12Frobenius/ARMAmbient.lean"
         },
         "theorems": {
-          "crypto_bls_fp12_frobenius": "Crypto.BlsFp12Frobenius.ARM64.bls_fp12_frobenius.equal"
+          "crypto_bls_fp12_frobenius": "Crypto.BlsFp12Frobenius.ARM64.Ambient.bls_fp12_frobenius.equal"
         }
       },
       "linux-x86_64": {
@@ -18742,10 +18742,10 @@
           "crypto_bls_fp12_frobenius"
         ],
         "statement_modules": {
-          "crypto_bls_fp12_frobenius": "lean/Proofs/BlsFp12Frobenius/X86Equal.lean"
+          "crypto_bls_fp12_frobenius": "lean/Proofs/BlsFp12Frobenius/X86Ambient.lean"
         },
         "theorems": {
-          "crypto_bls_fp12_frobenius": "Crypto.BlsFp12Frobenius.X86_64.bls_fp12_frobenius.equal"
+          "crypto_bls_fp12_frobenius": "Crypto.BlsFp12Frobenius.X86_64.Ambient.bls_fp12_frobenius.equal"
         }
       },
       "linux-riscv64": {
@@ -18754,11 +18754,12 @@
           "crypto_bls_fp12_frobenius"
         ],
         "statement_modules": {
-          "crypto_bls_fp12_frobenius": "lean/Proofs/BlsFp12Frobenius/RISCVEqual.lean"
+          "crypto_bls_fp12_frobenius": "lean/Proofs/BlsFp12Frobenius/RISCVAmbient.lean"
         },
         "theorems": {
-          "crypto_bls_fp12_frobenius": "Crypto.BlsFp12Frobenius.RISCV64.bls_fp12_frobenius.equal"
-        }
+          "crypto_bls_fp12_frobenius": "Crypto.BlsFp12Frobenius.RISCV64.Ambient.bls_fp12_frobenius.equal"
+        },
+        "compressed_return_fetch_suffix_hex": "1301"
       },
       "windows-arm64": {
         "abi": "AAPCS64",
@@ -18766,10 +18767,10 @@
           "crypto_bls_fp12_frobenius"
         ],
         "statement_modules": {
-          "crypto_bls_fp12_frobenius": "lean/Proofs/BlsFp12Frobenius/ARMEqual.lean"
+          "crypto_bls_fp12_frobenius": "lean/Proofs/BlsFp12Frobenius/ARMAmbient.lean"
         },
         "theorems": {
-          "crypto_bls_fp12_frobenius": "Crypto.BlsFp12Frobenius.ARM64.bls_fp12_frobenius.equal"
+          "crypto_bls_fp12_frobenius": "Crypto.BlsFp12Frobenius.ARM64.Ambient.bls_fp12_frobenius.equal"
         }
       },
       "windows-x86_64": {
@@ -18778,10 +18779,10 @@
           "crypto_bls_fp12_frobenius"
         ],
         "statement_modules": {
-          "crypto_bls_fp12_frobenius": "lean/Proofs/BlsFp12Frobenius/X86Equal.lean"
+          "crypto_bls_fp12_frobenius": "lean/Proofs/BlsFp12Frobenius/X86Ambient.lean"
         },
         "theorems": {
-          "crypto_bls_fp12_frobenius": "Crypto.BlsFp12Frobenius.X86_64.bls_fp12_frobenius.equal"
+          "crypto_bls_fp12_frobenius": "Crypto.BlsFp12Frobenius.X86_64.Ambient.bls_fp12_frobenius.equal"
         }
       },
       "macos-arm64": {
@@ -18790,10 +18791,10 @@
           "crypto_bls_fp12_frobenius"
         ],
         "statement_modules": {
-          "crypto_bls_fp12_frobenius": "lean/Proofs/BlsFp12Frobenius/ARMEqual.lean"
+          "crypto_bls_fp12_frobenius": "lean/Proofs/BlsFp12Frobenius/ARMAmbient.lean"
         },
         "theorems": {
-          "crypto_bls_fp12_frobenius": "Crypto.BlsFp12Frobenius.ARM64.bls_fp12_frobenius.equal"
+          "crypto_bls_fp12_frobenius": "Crypto.BlsFp12Frobenius.ARM64.Ambient.bls_fp12_frobenius.equal"
         }
       },
       "macos-x86_64": {
@@ -18802,26 +18803,108 @@
           "crypto_bls_fp12_frobenius"
         ],
         "statement_modules": {
-          "crypto_bls_fp12_frobenius": "lean/Proofs/BlsFp12Frobenius/X86Equal.lean"
+          "crypto_bls_fp12_frobenius": "lean/Proofs/BlsFp12Frobenius/X86Ambient.lean"
         },
         "theorems": {
-          "crypto_bls_fp12_frobenius": "Crypto.BlsFp12Frobenius.X86_64.bls_fp12_frobenius.equal"
+          "crypto_bls_fp12_frobenius": "Crypto.BlsFp12Frobenius.X86_64.Ambient.bls_fp12_frobenius.equal"
+        }
+      },
+      "linux-arm64-sha": {
+        "abi": "AAPCS64 accelerated",
+        "entries": [
+          "crypto_bls_fp12_frobenius"
+        ],
+        "statement_modules": {
+          "crypto_bls_fp12_frobenius": "lean/Proofs/BlsFp12Frobenius/ARMAmbient.lean"
+        },
+        "theorems": {
+          "crypto_bls_fp12_frobenius": "Crypto.BlsFp12Frobenius.ARM64.Ambient.bls_fp12_frobenius.equal"
+        }
+      },
+      "linux-x86_64-sha": {
+        "abi": "System V AMD64 accelerated",
+        "entries": [
+          "crypto_bls_fp12_frobenius"
+        ],
+        "statement_modules": {
+          "crypto_bls_fp12_frobenius": "lean/Proofs/BlsFp12Frobenius/X86Ambient.lean"
+        },
+        "theorems": {
+          "crypto_bls_fp12_frobenius": "Crypto.BlsFp12Frobenius.X86_64.ADX.Ambient.bls_fp12_frobenius.equal"
+        }
+      },
+      "windows-arm64-sha": {
+        "abi": "AAPCS64 accelerated",
+        "entries": [
+          "crypto_bls_fp12_frobenius"
+        ],
+        "statement_modules": {
+          "crypto_bls_fp12_frobenius": "lean/Proofs/BlsFp12Frobenius/ARMAmbient.lean"
+        },
+        "theorems": {
+          "crypto_bls_fp12_frobenius": "Crypto.BlsFp12Frobenius.ARM64.Ambient.bls_fp12_frobenius.equal"
+        }
+      },
+      "windows-x86_64-sha": {
+        "abi": "System V AMD64 accelerated",
+        "entries": [
+          "crypto_bls_fp12_frobenius"
+        ],
+        "statement_modules": {
+          "crypto_bls_fp12_frobenius": "lean/Proofs/BlsFp12Frobenius/X86Ambient.lean"
+        },
+        "theorems": {
+          "crypto_bls_fp12_frobenius": "Crypto.BlsFp12Frobenius.X86_64.ADX.Ambient.bls_fp12_frobenius.equal"
+        }
+      },
+      "macos-arm64-sha": {
+        "abi": "AAPCS64 accelerated",
+        "entries": [
+          "crypto_bls_fp12_frobenius"
+        ],
+        "statement_modules": {
+          "crypto_bls_fp12_frobenius": "lean/Proofs/BlsFp12Frobenius/ARMAmbient.lean"
+        },
+        "theorems": {
+          "crypto_bls_fp12_frobenius": "Crypto.BlsFp12Frobenius.ARM64.Ambient.bls_fp12_frobenius.equal"
+        }
+      },
+      "macos-x86_64-sha": {
+        "abi": "System V AMD64 accelerated",
+        "entries": [
+          "crypto_bls_fp12_frobenius"
+        ],
+        "statement_modules": {
+          "crypto_bls_fp12_frobenius": "lean/Proofs/BlsFp12Frobenius/X86Ambient.lean"
+        },
+        "theorems": {
+          "crypto_bls_fp12_frobenius": "Crypto.BlsFp12Frobenius.X86_64.ADX.Ambient.bls_fp12_frobenius.equal"
         }
       }
     },
     "reference": {
       "entry": "Crypto.BlsFp12Frobenius.reference",
       "modules": [
-        "lean/Reference/BlsFp12Frobenius.lean"
+        "lean/Reference/BlsFp12Frobenius.lean",
+        "lean/Proofs/BlsFp12Frobenius/Table.lean",
+        "lean/Imports/ethlib/EthLib/Cryptography/Bls/Fp12.lean"
       ],
-      "word_layout": "EthLib.Base.ByteOrder.ofLE"
+      "upstream_entry": "EthLib.Cryptography.Bls.Fp12.frobenius",
+      "ethlib_commit": "784bccaf1632af158cbe8fd7c056137cfd6c47b8",
+      "word_layout": "Two Fp6 halves in order, each comprising three Fp2 pairs of canonical little-endian 48-byte Montgomery coefficients"
     },
     "image": "lean/Models/BlsFp12FrobeniusImage.lean",
     "artifact_check": "tests/runner/check_bls_fp12_frobenius_linked_images.py",
-    "runtime_binding": "The caller lends an eight-byte-aligned readable 576-byte canonical Montgomery Fp12 input and an aligned writable 576-byte result. The regions may coincide or be disjoint. The stack borrows extend 472, 576, or 592 bytes below entry SP on x86-64, ARM64, or RV64, respectively. x86-64 also borrows the readable eight-byte incoming return slot. The loader binds six repetitions of Fp negation and Fp2 multiplication, their descendant images and constants, and both linked public tables. RV64 requires Sail RAM placement and executable fetch suffixes.",
+    "vector_generator": "tests/runner/lean/GenerateBlsFp12Frobenius.lean",
+    "runtime_binding": "The loader preserves the linked field negation and Fp2 multiplication, nested scalar calls, relative branch targets, coefficient powers and position table. The caller provides aligned canonical input, disjoint output and ABI stack. The environment respects borrow permissions and the pinned timing model. Accelerated x86-64 requires BMI2 and ADX.",
     "expected_manifest_variable": "BLS_FP12_FROBENIUS_EXPECTED_MANIFEST_B64",
     "expected_manifest_sha256_variable": "BLS_FP12_FROBENIUS_EXPECTED_MANIFEST_SHA256",
-    "checked_targets_evidence": "build/verification/checked-equal-bls-fp12-frobenius.json"
+    "checked_targets_evidence": "build/verification/checked-equal-bls-fp12-frobenius.json",
+    "expected_statement": "tests/runner/lean/ExpectedBlsFp12Frobenius.lean",
+    "arm64_fpcr": [
+      "Crypto.BlsFp12Frobenius.ARM64.FramedSchedule.preservesFPCR"
+    ],
+    "riscv64_sail": "Crypto.BlsFp12Frobenius.RISCV64.Ambient.bls_fp12_frobenius.equal"
   },
   "kzg_fr_sub_equal": {
     "proof_id": "equal",

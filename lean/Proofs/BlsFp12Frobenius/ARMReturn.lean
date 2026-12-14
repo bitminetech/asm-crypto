@@ -15,6 +15,7 @@ structure Return (initial out : Arm64.State) : Prop where
   pc : out.pc = initial.readReg64 .lr
   stack : out.sp = initial.sp
   live : out.status = .Running
+  zero : out.readReg64 .x0 = 0#64
   restored : ∀ i : Fin 12, out.readReg64 (savedRegister i.val) = initial.readReg64 (savedRegister i.val)
   frame : ∀ p, ¬(ARM64.stack initial).Contains p → ¬(whole (output initial)).Contains p →
     out.mem.cells p = initial.mem.cells p
@@ -52,8 +53,8 @@ theorem return_from_loop {base : Word} (c : Invocation base) {s : Arm64.State} {
     change (s.sp + 96#64 &&& 15#64 == 0#64) = true
     rw [atSpill, c.saveAligned]
     rfl
-  have readable (i : Fin 12) : s.mem.canRead (s.sp + (96#12).zeroExtend 64 + BitVec.ofNat 64 (8*i.val)) 8 = true := by
-    change s.mem.canRead (s.sp + 96#64 + BitVec.ofNat 64 (8*i.val)) 8 = true
+  have readable (i : Fin 12) : s.mem.canRead (s.sp + (96#12).zeroExtend 64 + BitVec.ofNat 64 (8 * i.val)) 8 = true := by
+    change s.mem.canRead (s.sp + 96#64 + BitVec.ofNat 64 (8 * i.val)) 8 = true
     rw [atSpill, ← spill_base]
     apply prior.keeps_read
     apply caller_region_read _ _ (spill_valid c)
@@ -66,14 +67,14 @@ theorem return_from_loop {base : Word} (c : Invocation base) {s : Arm64.State} {
   have result : out = restoreState released 96#64 := leave_caller s 96 aligned readable
   have initialSpill := (capture_effect c).memory
   have savedWords (i : Fin 12) :
-      released.mem.read64 (released.sp + BitVec.ofNat 64 (8*i.val)) = c.cpu.readReg64 (savedRegister i.val) := by
+      released.mem.read64 (released.sp + BitVec.ofNat 64 (8 * i.val)) = c.cpu.readReg64 (savedRegister i.val) := by
     rw [releaseMemory, releaseStack]
-    have readSaved : s.mem.read64 (c.cpu.sp - 96#64 + BitVec.ofNat 64 (8*i.val)) =
-        (captured c.cpu).mem.read64 (c.cpu.sp - 96#64 + BitVec.ofNat 64 (8*i.val)) := by
+    have readSaved : s.mem.read64 (c.cpu.sp - 96#64 + BitVec.ofNat 64 (8 * i.val)) =
+        (captured c.cpu).mem.read64 (c.cpu.sp - 96#64 + BitVec.ofNat 64 (8 * i.val)) := by
       apply read64_eq_of_cells
       intro j
       rw [← spill_base, BitVec.add_assoc, ← BitVec.ofNat_add]
-      have bound : 8*i.val + j.val < (spill c.cpu).bytes := by change _ < 96; have := i.isLt; have := j.isLt; omega
+      have bound : 8 * i.val + j.val < (spill c.cpu).bytes := by change _ < 96; have := i.isLt; have := j.isLt; omega
       exact ready.saved _ (caller_region_contains_offset _ (spill_valid c) _ bound)
     rw [readSaved, initialSpill, frameMem]
     exact writeWords_word _ _ _ 12 _ i.isLt (by decide)
@@ -91,7 +92,10 @@ theorem return_from_loop {base : Word} (c : Invocation base) {s : Arm64.State} {
     exact (restored_register released 96#64 i).trans (savedWords i)
   have site : s.pc = base + BitVec.ofNat 64 Fragment.leave.offset := by simpa [Fragment.offset] using ready.pc
   obtain ⟨events, trace, exitLength, exitEventsExact⟩ := fragment_execution (f := .leave) site (prior.loaded c.placed .wrapper) outLive
-  refine ⟨out, _, prior.append trace, ⟨?_, outPC, outStack, outLive, outSaved, ?_⟩, ?_, ?_⟩
+  have zero : out.readReg64 .x0 = 0#64 :=
+    ((Crypto.AES128CTR.ARM64.decoded_register_frame (fun n => decide (n = 0)) (callerLeave 96) s
+      (by decide +kernel)).regs 0 rfl).trans (ready.zero (by decide))
+  refine ⟨out, _, prior.append trace, ⟨?_, outPC, outStack, outLive, zero, outSaved, ?_⟩, ?_, ?_⟩
   · rw [outMemory]
     exact ready.pref.reference c.canonical
   · rw [outMemory]
@@ -99,7 +103,7 @@ theorem return_from_loop {base : Word} (c : Invocation base) {s : Arm64.State} {
   · have exitCount : events.length = 8 := exitLength
     rw [List.length_append, length, exitCount, stepsBound]
   · have alignRelease : released.spAligned = true := aligned
-    have readRelease (i : Fin 12) : released.mem.canRead (released.sp + BitVec.ofNat 64 (8*i.val)) 8 = true := readable i
+    have readRelease (i : Fin 12) : released.mem.canRead (released.sp + BitVec.ofNat 64 (8 * i.val)) 8 = true := readable i
     have restoration := restore_code_events released 96#64 alignRelease readRelease
     have returnedPC : released.pc = base + 144#64 := by
       change s.pc + 4#64 = _

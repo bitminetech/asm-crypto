@@ -15,6 +15,7 @@ def savedMem (s : CPU) := writeWords s.mem (savedBase s) (fun j => s.reg (frameS
 structure LoopPosition (base : Addr) (initial current : CPU) (n : Nat) : Prop where
   pointers : Pointers base initial current n
   pc : current.pc = (if n = 6 then base + 130#64 else base + 42#64)
+  status : n ≠ 0 → current.reg 10#5 = 0#64
   pref : Prefix (input initial) (output initial) (stack initial) initial.mem current.mem n
   saved : ∀ p, (spill initial).Contains p → current.mem.cells p = (savedMem initial).cells p
   platform : ∀ r, r = 3#5 ∨ r = 4#5 → current.reg r = initial.reg r
@@ -45,7 +46,7 @@ theorem loop_start {base : Addr} (c : Invocation base) :
   have ptr : Pointers base c.cpu (run capture c.cpu) 0 :=
     ⟨save.pointers.result, save.pointers.input, save.pointers.table.trans (congrArg powers c.pc),
       save.pointers.count, save.pointers.work⟩
-  refine ⟨captureRun, ⟨ptr, save.pc.trans (congrArg (· + 42#64) c.pc), ⟨?_, ?_, ?_⟩, ?_, ?_⟩⟩
+  refine ⟨captureRun, ⟨ptr, save.pc.trans (congrArg (· + 42#64) c.pc), fun h => False.elim (h rfl), ⟨?_, ?_, ?_⟩, ?_, ?_⟩⟩
   · intro i h; exact (Nat.not_lt_zero _ h).elim
   · intro i _
     apply fp2_bytes_agree _ _ (lane_valid c.inputValid i)
@@ -69,8 +70,8 @@ theorem loop_next {base : Addr} (c : Invocation base) {s : CPU} {events : List (
   have worked := copied.append after
   have step := count_effect i result.pointers result.pc
   have countStep := local_fragment c worked fragments_checked.2.2.2.2.2.2.2.2.1 result.pc (pure_grants product).2.2.2.2.2
-  have next := Prefix.advance position.pref result.result c.inputValid c.outputValid c.placement c.stackInput c.stackOutput
-  refine ⟨_, _, worked.append countStep, ⟨step.2.2, step.1, ?_, ?_, ?_⟩, ?_⟩
+  have next := Prefix.advance position.pref result.result c.inputValid c.outputValid (.inr c.placement) c.stackInput c.stackOutput
+  refine ⟨_, _, worked.append countStep, ⟨step.2.2, step.1, fun _ => (run_keeps_register count product 10#5 (by decide +kernel)).trans result.status, ?_, ?_, ?_⟩, ?_⟩
   · rw [step.2.1]; exact next
   · intro p hit
     rw [step.2.1]

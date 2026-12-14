@@ -23,6 +23,7 @@ structure ScheduledResult {base : Addr} (c : Invocation base) (out : CPU) : Prop
   sp : out.reg 2#5 = c.cpu.reg 2#5
   saved : ∀ i : Fin 13, out.reg (frameSlot i.val).register = c.cpu.reg (frameSlot i.val).register
   platform : ∀ r, r = 3#5 ∨ r = 4#5 → out.reg r = c.cpu.reg r
+  status : out.reg 10#5 = 0#64
   frame : ∀ p, (parameters base c.cpu).protected p → ¬ (parameters base c.cpu).exclusive p →
     out.mem.cells p = c.cpu.mem.cells p
 
@@ -40,6 +41,7 @@ private theorem transported {base : Addr} (c : Invocation base) {serial out : CP
   have regs (r : Reg) : out.reg r = serial.reg r := by simp only [CPU.reg, agree.registers]
   exact ⟨valuesEq.symm.trans result.value, agree.pc.symm.trans result.pc, (regs _).trans result.sp,
     fun i => (regs _).trans (result.saved i), fun r h => (regs _).trans (result.platform r h),
+    (regs _).trans result.status,
     fun p held away => (agree.memory p held).symm.trans (result.frame p (fun h => away (.inr h)) (fun h => away (.inl h)))⟩
 
 private theorem complete_call {base : Addr} (c : Invocation base) (env : c.Environment) :

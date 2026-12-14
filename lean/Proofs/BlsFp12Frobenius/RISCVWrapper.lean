@@ -9,11 +9,11 @@ open Crypto.Poly1305.RISCV64 (callerEnter callerLeave scalar)
 def scalarOp (instr : Crypto.RISCV64.Op) (width : Nat) : Op := .ordinary (.core (scalar instr width))
 
 def capture : List Op := ((callerEnter 96).map (fun op => .ordinary (.core op))) ++
-  [scalarOp (.add 9 0 10) 2, scalarOp (.add 18 0 11) 2, scalarOp (.auipc 19 0x6000) 4,
-   scalarOp (.addi 19 19 144) 4, scalarOp (.addi 20 0 0) 2]
+  [scalarOp (.add 9 0 11) 2, scalarOp (.add 18 0 10) 2, scalarOp (.auipc 19 0x6000) 4,
+   scalarOp (.addi 19 19 176) 4, scalarOp (.addi 20 0 0) 2]
 
 def addresses : List Op :=
-  [scalarOp (.auipc 5 0x6000) 4, scalarOp (.addi 5 5 950) 4,
+  [scalarOp (.auipc 5 0x6000) 4, scalarOp (.addi 5 5 982) 4,
    scalarOp (.slli 6 20 2) 4, scalarOp (.add 5 5 6) 2, .unsignedHalfword 21 5 0, .unsignedHalfword 22 5 2,
    scalarOp (.add 6 18 21) 4]
 
@@ -22,14 +22,14 @@ def copySetup : List Op :=
 
 def copy : List Op := Crypto.BlsFp12Conjugate.RISCV64.copyLoop.map .ordinary
 
-def readyNegate : List Op := [scalarOp (.addi 10 2 48) 2, scalarOp (.addi 11 6 48) 4]
+def readyNegate : List Op := [scalarOp (.addi 10 6 48) 4, scalarOp (.addi 11 2 48) 2]
 
 def callNegate : Op :=
   .ordinary (.core (.core (.core (.jal 1#5 (BitVec.ofInt 64 (riscvNegateDelta - riscvNegateOffset))))))
 
 def readyMultiply : List Op :=
-  [scalarOp (.addi 5 0 96) 4, .ordinary (.core (.mul false 12 22 5)),
-    scalarOp (.add 12 12 19) 2, scalarOp (.add 10 9 21) 4, scalarOp (.add 11 0 2) 2]
+  [scalarOp (.addi 5 0 96) 4, .ordinary (.core (.mul false 11 22 5)),
+    scalarOp (.add 11 11 19) 2, scalarOp (.add 12 9 21) 4, scalarOp (.add 10 0 2) 2]
 
 def callMultiply : Op :=
   .ordinary (.core (.core (.core (.jal 1#5 (BitVec.ofInt 64 (riscvMultiplyDelta - riscvMultiplyOffset))))))

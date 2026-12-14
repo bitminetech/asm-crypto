@@ -5,6 +5,8 @@ import Proofs.Poly1305.X86BlockTail
 
 namespace Crypto.BlsFp12Frobenius.X86_64
 
+variable [FeatureProfile]
+
 open X86
 open Crypto.ChaCha20.X86_64 (execute relative)
 open Crypto.Poly1305.X86_64 (caller_enter_execution entered_caller_state callerStack execute_append)
@@ -12,8 +14,8 @@ open Crypto.BlsFp2Neg.X86_64 (lea_reg)
 open Crypto.HMACSHA256.X86_64 (pushedMemory)
 open Crypto.BlsFpMul.X86_64 (mov)
 
-def output (s : Cpu) := s.regs.get .rdi
-def input (s : Cpu) := s.regs.get .rsi
+def output (s : Cpu) := s.regs.get .rsi
+def input (s : Cpu) := s.regs.get .rdi
 def scratch (s : Cpu) := s.regs.get .rsp - 152#64
 def powers (base : Val) := base + BitVec.ofInt 64 x86PowersDelta
 def positions (base : Val) := base + BitVec.ofInt 64 x86PositionsDelta
@@ -48,9 +50,9 @@ theorem capture_effect (s : Cpu) (running : s.ms = none) : Captured s (captureSt
   have delta : 27#64 + BitVec.ofInt 64 (x86PowersDelta - 27) = BitVec.ofInt 64 x86PowersDelta := by decide +kernel
   change Captured s (step ⟨.bin .xor .d (.reg .r13) (.reg .r13), 3⟩
     (step ⟨.lea .q .r12 (relative (BitVec.ofInt 64 (x86PowersDelta - 27))), 7⟩
-      (step (mov .rbp .rsi) (step (mov .rbx .rdi) q))))
-  rw [move q .rbx .rdi liveQ, move (moveState q .rbx .rdi) .rbp .rsi liveQ]
-  let moved := moveState (moveState q .rbx .rdi) .rbp .rsi
+      (step (mov .rbp .rdi) (step (mov .rbx .rsi) q))))
+  rw [move q .rbx .rsi liveQ, move (moveState q .rbx .rsi) .rbp .rdi liveQ]
+  let moved := moveState (moveState q .rbx .rsi) .rbp .rdi
   have factorPc : moved.rip + 7#64 = s.rip + 27#64 := by
     change q.rip + 3#64 + 3#64 + 7#64 = _
     rw [pc]

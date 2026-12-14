@@ -38,7 +38,7 @@ structure PrepareTrace (base : Word) (initial start out : Arm64.State) (i : Fin 
   callStack : (negatePrepared start).sp = scratch initial
   childStack : (negateCalled start).sp = scratch initial
   childLink : (negateCalled start).readReg64 .lr = base + 108#64
-  replay : ∃ childEvents, Replay (Image.negate.program base) (negateCalled start) BlsFpNeg.ARM64.program childEvents out ∧
+  replay : ∃ childEvents, Replay (Image.negate.program base) (negateCalled start) BlsFpNeg.ARM64.Standard.Actual.fullCode childEvents out ∧
     events = decodedEvents addresses start ++
     (decodedEvents copy (addressedLane start) ++
     (decodedEvents readyNegate (copiedLane start) ++
@@ -63,13 +63,13 @@ theorem prepare_lane {base : Word} (c : Invocation base) {s : Arm64.State} (i : 
     {earlier : List InstructionObservation}
     (prior : LinkedExecution base c.cpu earlier s) :
     ∃ out events, LinkedExecution base s events out ∧ ScratchLane base c.cpu s out i ∧
-      events.length = 15 + BlsFpNeg.ARM64.program.length ∧ PrepareTrace base c.cpu s out i events := by
+      events.length = 15 + BlsFpNeg.ARM64.Standard.Actual.fullCode.length ∧ PrepareTrace base c.cpu s out i events := by
   let lane := laneAddr (input c.cpu) i
   let addressed := runDecoded addresses s
   let copied := runDecoded copy addressed
   let prepared := runDecoded readyNegate copied
   let called := execute callNegate prepared
-  let out := runDecoded BlsFpNeg.ARM64.program called
+  let out := runDecoded BlsFpNeg.ARM64.Standard.Actual.fullCode called
   have tables := Prefix.tables c ready.pref
   have indexReads := TablesStable.index_reads c tables prior.keeps_read i
   have indexed := addresses_effect ready.pointers ready.pc indexReads (ready_stack c ready.pointers.stack)
@@ -148,7 +148,7 @@ theorem prepare_lane {base : Word} (c : Invocation base) {s : Arm64.State} (i : 
     src := callFacts.2.1.trans (congrArg (· + 48#64) copySource)
     read := fun p => seen.keeps_read p 1
     write := fun p => seen.keeps_write p 1
-    modulus := by rw [show called.mem = copied.mem from callFacts.2.2.1]; exact TablesStable.modulus c copyStable
+    modulus := by rw [show called.mem = copied.mem from callFacts.2.2.1]; exact TablesStable.negValue c copyStable
   }
   have sameLane : readFp2 copied.mem lane = readFp2 s.mem lane := by
     apply BlsFp6Neg.fp2_bytes_agree _ _ srcValid
@@ -166,7 +166,7 @@ theorem prepare_lane {base : Word} (c : Invocation base) {s : Arm64.State} (i : 
   have conjugatedFacts := conjugated copied s.mem (readWords s.mem lane) (readWords s.mem (lane+48#64))
     (by rw [copyMem, copySp]) sourceHigh negOps highValid
   have beforeNegLive : called.status = .Running := callFacts.2.2.2.2.trans copyLive
-  have negValid : (readWords called.mem (called.readReg64 .x1)).value < BlsFpNeg.modulus := by
+  have negValid : (readWords called.mem (called.readReg64 .x0)).value < BlsFpNeg.modulus := by
     rw [show called.mem = copied.mem from callFacts.2.2.1, readyNeg.src]
     have high := congrArg BlsFp2Add.Coefficients.c1 sameLane
     change readWords copied.mem (lane + 48#64) = _ at high
@@ -181,7 +181,7 @@ theorem prepare_lane {base : Word} (c : Invocation base) {s : Arm64.State} (i : 
         addressed.readReg64 (.gpr (BitVec.ofNat 5 (19+r.val))) := by
     let id := BitVec.ofNat 5 (19+r.val)
     have saved : Crypto.AES128CTR.ARM64.nativeSaved id.toNat = true := by fin_cases r <;> decide +kernel
-    have child := (BlsFpNeg.ARM64.frame called).regs id saved
+    have child := (BlsFpNeg.ARM64.Standard.Actual.frame called).regs id saved
     have copiedR := (copy_frame addressed).regs id (by simp [saved])
     have prepR := (prepare_negate_frame copied).regs id saved
     have call : called.readReg64 (.gpr id) = prepared.readReg64 (.gpr id) := by

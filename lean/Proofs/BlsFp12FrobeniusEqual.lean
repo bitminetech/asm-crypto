@@ -1,3 +1,3 @@
-import Proofs.BlsFp12Frobenius.ARMEqual
-import Proofs.BlsFp12Frobenius.X86Equal
-import Proofs.BlsFp12Frobenius.RISCVEqual
+import Proofs.BlsFp12Frobenius.ARMAmbient
+import Proofs.BlsFp12Frobenius.X86Ambient
+import Proofs.BlsFp12Frobenius.RISCVAmbient

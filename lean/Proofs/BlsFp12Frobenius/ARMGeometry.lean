@@ -15,7 +15,7 @@ theorem work_base (s : Arm64.State) : (work s).base = scratch s := by
   bv_omega
 
 theorem child_allocated {initial curr : Arm64.State} (sp : curr.sp = scratch initial) :
-    BlsFp2Mul.ARM64.stackRegion curr = child initial := by
+    BlsFp2MulStandard.ARM64.stackRegion curr = child initial := by
   change (⟨curr.sp - 384#64, 384⟩ : Region) = ⟨initial.sp - 576#64 + 0#64, 384⟩
   rw [sp, scratch, BitVec.add_zero]
   congr 1

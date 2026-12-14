@@ -1,8 +1,13 @@
+import Proofs.BlsFp2MulStandard.X86Equal
+import Models.BlsFpNegStandardImage
 import Proofs.BlsFp12Frobenius.X86Addresses
 import Proofs.BlsFp6Mul.X86Multiply
 import Proofs.BlsFpNeg.X86Equal
+import Proofs.BlsPsi.X86NegChild
 
 namespace Crypto.BlsFp12Frobenius.X86_64
+
+variable [FeatureProfile]
 
 open X86 Crypto.Baseline
 open Crypto.X86_64 (byteView)
@@ -22,32 +27,33 @@ def child (s : Cpu) : Region := slice (stack s) 0 320
 def temporary (s : Cpu) : Region := slice (stack s) 320 96
 def spill (s : Cpu) : Region := slice (stack s) 424 48
 
-def negateSite (base : Val) := base + BitVec.ofInt 64 x86NegateDelta
+def negateSite (base : Val) := base + BitVec.ofInt 64 negDelta
 def multiplySite (base : Val) := base + BitVec.ofInt 64 x86MultiplyDelta
 
 inductive Image where
-  | wrapper | negate | multiply (image : BlsFp2Mul.X86_64.Image)
+  | wrapper | negate | multiply (image : BlsFp2MulStandard.X86_64.ImageId)
 
 def Image.bytes : Image → List (Array UInt8)
-  | .wrapper => x86Instructions
-  | .negate => BlsFpNeg.x86Instructions
-  | .multiply image => image.bytes
+  | .wrapper => selectedInstructions
+  | .negate => BlsFpNeg.StandardImage.x86Instructions
+  | .multiply image => BlsFp2MulStandard.X86_64.imageBytes hasADX image
 
 def Image.base (base : Val) : Image → Val
   | .wrapper => base
   | .negate => negateSite base
-  | .multiply image => image.address { (default : Cpu) with rip := multiplySite base }
+  | .multiply image => BlsFp2MulStandard.X86_64.imageAddress hasADX (multiplySite base) image
 
 def Image.region (base : Val) (i : Image) : Region := ⟨i.base base, byteLength i.bytes⟩
 
 inductive Table where
-  | powers | positions | pool
+  | powers | positions | pool (op : BlsFp2MulStandard.Operation) | negPool
   deriving DecidableEq
 
 def Table.region (base : Val) : Table → Region
   | .powers => ⟨X86_64.powers base, 576⟩
   | .positions => ⟨X86_64.positions base, 24⟩
-  | .pool => ⟨multiplySite base + 59440#64, 56⟩
+  | .negPool => ⟨negateSite base + 152#64, 48⟩
+  | .pool op => BlsFp2MulStandard.X86_64.poolRegion hasADX { (default : Cpu) with rip := multiplySite base } op
 
 def parameters (base : Val) (s : Cpu) : BorrowScope where
   shared p := (∃ image : Image, (image.region base).Contains p) ∨
@@ -81,7 +87,7 @@ structure Invocation (base : Val) where
   outputCode : ∀ image : Image, (whole (output cpu)).Disjoint (image.region base)
   outputLink : (whole (output cpu)).Disjoint (link cpu)
   outputTable : ∀ t : Table, (whole (output cpu)).Disjoint (t.region base)
-  placement : output cpu = input cpu ∨ (whole (output cpu)).Disjoint (whole (input cpu))
+  placement : (whole (output cpu)).Disjoint (whole (input cpu))
   inputRead : Read (whole (input cpu)) authority
   stackRead : Read (stack cpu) authority
   stackWrite : Write (stack cpu) authority
@@ -91,8 +97,9 @@ structure Invocation (base : Val) where
   reduced : ∀ i : Fin 6, (readFp2 (byteView cpu.mem) (laneAddr (input cpu) i)).canonical
   powersValue : ∀ i : Fin 6, readFp2 (byteView cpu.mem) (laneAddr (powers base) i) = table i
   offsets : ∀ i : Fin 6, IndexContents base cpu i
-  modulus : readWords (byteView cpu.mem) (Table.region base .pool).base = modulusWords
-  inverse : cpu.mem.readSize .q ((Table.region base .pool).base + 48#64) = BitVec.ofNat 64 BlsFpMul.negInverse
+  negModulus : readWords (byteView cpu.mem) (Table.region base .negPool).base = modulusWords
+  modulus : ∀ op, readWords (byteView cpu.mem) (Table.region base (.pool op)).base = modulusWords
+  inverse : cpu.mem.readSize .q ((Table.region base (.pool .multiply)).base + 48#64) = BitVec.ofNat 64 BlsFpMul.negInverse
   stackAligned : (cpu.regs.get .rsp).toNat % 16 = 8
   inputAligned : (input cpu).toNat % 8 = 0
   outputAligned : (output cpu).toNat % 8 = 0

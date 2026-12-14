@@ -48,10 +48,10 @@ theorem neg_child_public {base : Word} {s t outS outT : Arm64.State} {one two}
     (pc : s.pc = t.pc) (stack : s.sp = t.sp)
     (dest : s.readReg64 .x0 = t.readReg64 .x0) (src : s.readReg64 .x1 = t.readReg64 .x1)
     (lr : s.readReg64 .lr = t.readReg64 .lr)
-    (a : Crypto.Poly1305.ARM64.Replay (BlsFpNeg.ARM64.image base) s BlsFpNeg.ARM64.program one outS)
-    (b : Crypto.Poly1305.ARM64.Replay (BlsFpNeg.ARM64.image base) t BlsFpNeg.ARM64.program two outT) :
+    (a : Crypto.Poly1305.ARM64.Replay (BlsFpNeg.ARM64.Standard.Actual.image base) s BlsFpNeg.ARM64.Standard.Actual.fullCode one outS)
+    (b : Crypto.Poly1305.ARM64.Replay (BlsFpNeg.ARM64.Standard.Actual.image base) t BlsFpNeg.ARM64.Standard.Actual.fullCode two outT) :
     one = two := by
-  apply BlsFpNeg.ARM64.public_trace a b
+  apply BlsFpNeg.ARM64.Standard.Actual.public_trace a b
   refine ⟨pc, stack, ?_⟩
   intro r hit
   change r ∈ ([0, 1, 30] : List (BitVec 5)) at hit
@@ -65,10 +65,10 @@ theorem mul_child_public {base : Word} {s t outS outT : Arm64.State} {one two}
     (pc : s.pc = t.pc) (stack : s.sp = t.sp)
     (dest : s.readReg64 .x0 = t.readReg64 .x0) (src : s.readReg64 .x1 = t.readReg64 .x1)
     (factor : s.readReg64 .x2 = t.readReg64 .x2) (lr : s.readReg64 .lr = t.readReg64 .lr)
-    (a : Crypto.Poly1305.ARM64.Replay (BlsFp2Mul.ARM64.image base) s BlsFp2Mul.ARM64.code one outS)
-    (b : Crypto.Poly1305.ARM64.Replay (BlsFp2Mul.ARM64.image base) t BlsFp2Mul.ARM64.code two outT) :
+    (a : Crypto.Poly1305.ARM64.Replay (BlsFp2MulStandard.ARM64.image base) s BlsFp2MulStandard.ARM64.code one outS)
+    (b : Crypto.Poly1305.ARM64.Replay (BlsFp2MulStandard.ARM64.image base) t BlsFp2MulStandard.ARM64.code two outT) :
     one = two := by
-  apply BlsFp2Mul.ARM64.public_trace a b
+  apply BlsFp2MulStandard.ARM64.public_trace a b
   refine ⟨pc, stack, ?_⟩
   intro r hit
   change r ∈ ([0, 1, 2, 30] : List (BitVec 5)) at hit
@@ -111,9 +111,9 @@ theorem product_public {base : Word} {initialS initialT beforeS beforeT s t outS
     apply mul_child_public _ _ _ _ _ _ replayS replayT
     · rw [left.operandsReady.pc, right.operandsReady.pc]
     · rw [left.operandsReady.stack, right.operandsReady.stack, same.scratch]
-    · rw [left.operandsReady.dst, right.operandsReady.dst, same.output]
     · rw [left.operandsReady.src, right.operandsReady.src, same.scratch]
     · rw [left.operandsReady.factor, right.operandsReady.factor]
+    · rw [left.operandsReady.dst, right.operandsReady.dst, same.output]
     · rw [left.childLink, right.childLink]
   rw [exactS, exactT, prepare_multiply_public pc sp, child]
   exact congrArg (fun call => decodedEvents readyMultiply t ++ (call :: v))

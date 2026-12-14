@@ -34,7 +34,7 @@ set_option maxHeartbeats 5000000 in
 theorem addressing {base : Addr} {initial s : CPU} (i : Fin 6) (p : Pointers base initial s i.val)
     (pc : s.pc = base + 42#64) (contents : IndexContents base s i) :
     Addressed base initial s (run addresses s) i := by
-  have t : 42#64 + (0x6000#64 + 950#64) = BitVec.ofInt 64 riscvPositionsDelta := by decide +kernel
+  have t : 42#64 + (0x6000#64 + 982#64) = BitVec.ofInt 64 riscvPositionsDelta := by decide +kernel
   have left := contents.offset
   have right := contents.degree
   simp [positionAddr, positions, riscvPositionsDelta, BitVec.add_assoc] at left right

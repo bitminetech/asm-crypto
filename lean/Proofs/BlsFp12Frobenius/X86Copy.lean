@@ -5,6 +5,8 @@ import Proofs.X86_64.Memory64
 
 namespace Crypto.BlsFp12Frobenius.X86_64
 
+variable [FeatureProfile]
+
 open X86
 open Crypto.ChaCha20.X86_64 (execute fromReg)
 open Crypto.BlsFp12Conjugate (copiedRegion copyWords source_word)

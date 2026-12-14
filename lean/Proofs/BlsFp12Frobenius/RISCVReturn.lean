@@ -16,6 +16,7 @@ structure Return (initial out : CPU) : Prop where
   sp : out.reg 2#5 = initial.reg 2#5
   saved : ∀ i : Fin 13, out.reg (frameSlot i.val).register = initial.reg (frameSlot i.val).register
   platform : ∀ r, r = 3#5 ∨ r = 4#5 → out.reg r = initial.reg r
+  status : out.reg 10#5 = 0#64
   frame : ∀ p, ¬(stack initial).Contains p → ¬(whole (output initial)).Contains p → out.mem.cells p = initial.mem.cells p
 
 def Transcript {base : Addr} (c : Invocation base) (events : List (List Observation)) : Prop :=
@@ -45,7 +46,7 @@ theorem linked_return {base : Addr} (c : Invocation base) :
     exact caller_region_contains_offset _ (spill_valid c) _ (by
       change 8 * i.val + j.val < 104; have := i.isLt; have := j.isLt; omega)
   have finalMem : out.mem = s.mem := by rw [finish, caller_return_memory]
-  refine ⟨out, _, linked.append leaveExec, ⟨?_, ?_, ?_, ?_, ?_, ?_⟩, s, body, before, trace, rfl⟩
+  refine ⟨out, _, linked.append leaveExec, ⟨?_, ?_, ?_, ?_, ?_, (run_keeps_register leave s 10#5 (by decide +kernel)).trans (before.status (by decide)), ?_⟩, s, body, before, trace, rfl⟩
   · rw [finalMem]
     exact before.pref.reference c.reduced
   · rw [finish, caller_return_pc, frameAddress]

@@ -26,6 +26,7 @@ structure CompletedLane (base : Word) (initial before s : Arm64.State) (i : Fin 
   pointers : Pointers base initial s i.val
   pc : s.pc = base + 128#64
   live : s.status = .Running
+  zero : s.readReg64 .x0 = 0#64
   memory : LaneFlow (input initial) (output initial) (stack initial) i before.mem s.mem
   saved : ∀ p, (spill initial).Contains p → s.mem.cells p = before.mem.cells p
 
@@ -38,7 +39,7 @@ structure ProductTrace (base : Word) (initial start out : Arm64.State) (i : Fin 
   callSite : (multiplyPrepared start).pc = base + 124#64
   callStack : (multiplyPrepared start).sp = scratch initial
   childLink : (multiplyCalled start).readReg64 .lr = base + 128#64
-  replay : ∃ childEvents, Replay (Image.multiply.program base) (multiplyCalled start) BlsFp2Mul.ARM64.code childEvents out ∧
+  replay : ∃ childEvents, Replay (Image.multiply.program base) (multiplyCalled start) BlsFp2MulStandard.ARM64.code childEvents out ∧
     events = decodedEvents readyMultiply start ++
     (instructionObservation callMultiply (multiplyPrepared start) :: childEvents)
 
@@ -58,7 +59,7 @@ theorem product_stage {base : Word} (c : Invocation base) {before s : Arm64.Stat
     (prior : LinkedExecution base c.cpu earlier s)
     (stable : TablesStable base c.cpu.mem s.mem) :
     ∃ out events, LinkedExecution base s events out ∧ CompletedLane base c.cpu before out i ∧
-      events.length = 5 + BlsFp2Mul.ARM64.code.length ∧ ProductTrace base c.cpu s out i events := by
+      events.length = 5 + BlsFp2MulStandard.ARM64.code.length ∧ ProductTrace base c.cpu s out i events := by
   let prepared := runDecoded readyMultiply s
   let called := execute callMultiply prepared
   have p := prepareMultiply_effect s i ready.power ready.offset
@@ -95,7 +96,7 @@ theorem product_stage {base : Word} (c : Invocation base) {before s : Arm64.Stat
   }
   let child := multiply_args c i inCall
   obtain ⟨childEvents, mulPath, mul, childLength, childReplay⟩ := product_effect child
-  let out := runDecoded BlsFp2Mul.ARM64.code called
+  let out := runDecoded BlsFp2MulStandard.ARM64.code called
   have actual : ProductEffect called out := mul
   have kept : Pointers base c.cpu out i.val := by
     have keep (r : Fin 4) :
@@ -115,25 +116,25 @@ theorem product_stage {base : Word} (c : Invocation base) {before s : Arm64.Stat
     exact ⟨(keep 0).trans ready.pointers.result, (keep 1).trans ready.pointers.operand,
       (keep 2).trans ready.pointers.gamma, (keep 3).trans ready.pointers.counter,
       actual.abi.stack.trans inCall.stack⟩
-  refine ⟨out, _, toCall.append (callPath.append mulPath), ⟨kept, actual.ret.trans callPC.2, actual.live, ?_, ?_⟩, ?_, ?_⟩
+  refine ⟨out, _, toCall.append (callPath.append mulPath), ⟨kept, actual.ret.trans callPC.2, actual.live, (BlsFp2MulStandard.ARM64.full_serial child).status, ?_, ?_⟩, ?_, ?_⟩
   · refine ⟨?_, ?_⟩
     · have answer := actual.value
       rw [inCall.dst, inCall.src, inCall.factor, inCall.factorValue, callMem, ready.value,
         conjugate_words _ ready.canonical] at answer
       exact answer
     · intro p outsideStack outsideOutput
-      have childAway : ¬(BlsFp2Mul.ARM64.stackRegion called).Contains p := by
+      have childAway : ¬(BlsFp2MulStandard.ARM64.stackRegion called).Contains p := by
         rw [child_allocated inCall.stack]
         exact fun hit => outsideStack (child_inside c p hit)
-      have dstAway : ¬(fp2Region (called.readReg64 .x0)).Contains p := by rwa [inCall.dst]
+      have dstAway : ¬(fp2Region (called.readReg64 .x2)).Contains p := by rwa [inCall.dst]
       have scratchAway : ¬(work c.cpu).Contains p := fun hit => outsideStack (work_inside c p hit)
       exact (actual.frame p dstAway childAway).trans
         ((congrArg (fun m : Arm64.Memory => m.cells p) callMem).trans (ready.frame p scratchAway))
   · intro p saved
-    have childAway : ¬(BlsFp2Mul.ARM64.stackRegion called).Contains p := by
+    have childAway : ¬(BlsFp2MulStandard.ARM64.stackRegion called).Contains p := by
       rw [child_allocated inCall.stack]
       exact fun hit => child_spill c p ⟨hit, saved⟩
-    have dstAway : ¬(fp2Region (called.readReg64 .x0)).Contains p := by
+    have dstAway : ¬(fp2Region (called.readReg64 .x2)).Contains p := by
       rw [inCall.dst]
       exact fun hit => c.stackOutput p ⟨spill_inside c p saved, lane_inside c.outputValid i p hit⟩
     have workAway : ¬(work c.cpu).Contains p := fun hit => work_spill c p ⟨hit, saved⟩

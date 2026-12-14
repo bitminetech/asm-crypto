@@ -3,6 +3,8 @@ import Proofs.X86_64.PlatformFrame
 
 namespace Crypto.BlsFp12Frobenius.X86_64
 
+variable [FeatureProfile]
+
 open X86 Crypto.Baseline
 open Crypto.X86_64 (platformState scalar_platform_frame Event)
 
@@ -47,7 +49,7 @@ theorem Path.platform {base : Val} {a : Authority} {s out : Cpu} {events : List 
   | nil => rfl
   | localSegment front _ ih => exact ih.trans front.platform
   | call _ _ _ _ _ _ _ ih => exact ih
-  | negate front _ ih => exact ih.trans (BlsFpNeg.X86_64.Replay.keeps_platform front)
-  | multiply _ front _ ih => exact ih.trans front.platform
+  | negate front _ ih => exact ih.trans (BlsFpNeg.X86_64.Standard.ActualRules.Replay.keeps_platform front)
+  | multiply _ front _ ih => exact ih.trans front.keeps_platform
 
 end Crypto.BlsFp12Frobenius.X86_64

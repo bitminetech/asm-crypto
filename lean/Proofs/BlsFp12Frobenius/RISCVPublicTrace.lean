@@ -33,16 +33,15 @@ theorem prepare_public {base : Addr} (c d : Invocation base) (same : SamePublic 
     {s t : CPU} (i : Fin 6) (a : ReadyLane base c.cpu s i) (b : ReadyLane base d.cpu t i)
     {events other : List (List Observation)} (one : PrepareTrace c s i events) (two : PrepareTrace d t i other) :
     events = other := by
-  obtain ⟨sa, sb, sc, left, negA, locatedA, rfl⟩ := one
-  obtain ⟨ta, tb, tc, right, negB, locatedB, rfl⟩ := two
-  have equalNeg : Crypto.Poly1305.RISCV64.SameLeafAddresses BlsFpNeg.RISCV64.leaf (negationCall s) (negationCall t) := by
-    refine ⟨negA.pc.trans negB.pc.symm, negA.link.trans negB.link.symm, ?_, ?_, ?_⟩
+  obtain ⟨negA, locatedA, rfl⟩ := one
+  obtain ⟨negB, locatedB, rfl⟩ := two
+  have equalNeg : Crypto.BlsPsi.RISCV64.Neg.SamePublic (negationCall s) (negationCall t) := by
+    refine ⟨negA.pc.trans negB.pc.symm, ?_, ?_, negA.link.trans negB.link.symm, ?_⟩
+    · rw [negA.src, negB.src, same.input]
+    · rw [negA.dst, negB.dst, same.temp]
     · rw [negA.pointers.work, negB.pointers.work, same.temp]
-    · change (negationCall s).reg 10#5 = (negationCall t).reg 10#5
-      rw [negA.dst, negB.dst, same.temp]
-    · change (negationCall s).reg 11#5 = (negationCall t).reg 11#5
-      rw [negA.src, negB.src, same.input]
-  have child := BlsFpNeg.RISCV64.path_public left right equalNeg
+  have child : negTrace (negationCall s) = negTrace (negationCall t) :=
+    Crypto.BlsFpNeg.RISCV64.Standard.Actual.entry_public equalNeg
   have f := copy_controls c i locatedA
   have g := copy_controls d i locatedB
   rw [index_observed i a.pointers a.pc, index_observed i b.pointers b.pc,
@@ -63,16 +62,20 @@ theorem product_public {base : Addr} (c d : Invocation base) (same : SamePublic 
   obtain ⟨argB, innerB, regsB, pcB, rfl⟩ := two
   have regA (r : Crypto.RISCV64.Reg) : innerA.cpu.reg r = (multiplyCall s).reg r := by simp only [Crypto.RISCV64.CPU.reg, regsA]
   have regB (r : Crypto.RISCV64.Reg) : innerB.cpu.reg r = (multiplyCall t).reg r := by simp only [Crypto.RISCV64.CPU.reg, regsB]
-  have equalMul : BlsFp2Mul.RISCV64.SamePublic innerA.cpu innerB.cpu := by
+  have equalMul : BlsFp2MulStandard.RISCV64.SamePublic innerA.cpu innerB.cpu := by
     refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
     · rw [pcA, pcB, argA.pc, argB.pc]
-    · rw [regA, regB, argA.sp, argB.sp, same.temp]
-    · rw [regA, regB, argA.dst, argB.dst, same.output]
-    · rw [regA, regB, argA.temp, argB.temp, same.temp]
-    · rw [regA, regB, argA.factor, argB.factor]
+    · change innerA.cpu.reg 2#5 = innerB.cpu.reg 2#5
+      rw [regA, regB, argA.sp, argB.sp, same.temp]
+    · change innerA.cpu.reg 12#5 = innerB.cpu.reg 12#5
+      rw [regA, regB, argA.dst, argB.dst, same.output]
+    · change innerA.cpu.reg 10#5 = innerB.cpu.reg 10#5
+      rw [regA, regB, argA.temp, argB.temp, same.temp]
+    · change innerA.cpu.reg 11#5 = innerB.cpu.reg 11#5
+      rw [regA, regB, argA.factor, argB.factor]
     · change innerA.cpu.reg 1#5 = innerB.cpu.reg 1#5
       rw [regA, regB, argA.link, argB.link]
-  have child := BlsFp2Mul.RISCV64.public_trace innerA innerB equalMul
+  have child := BlsFp2MulStandard.RISCV64.public_trace innerA innerB equalMul
   have args (p : CPU) (pc : p.pc = base + 102#64) : (multiplyArgs p).pc = base + 118#64 := by
     unfold multiplyArgs
     rw [linear_run _ _ (by decide +kernel), pc, BitVec.add_assoc]

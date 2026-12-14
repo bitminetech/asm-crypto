@@ -19,6 +19,7 @@ structure ScheduledResult {base : Word} (c : Invocation base) (out : Arm64.State
   returns : out.pc = c.cpu.readReg64 .lr
   abi : ModeledCPUABI c.cpu out
   live : out.status = .Running
+  zero : out.readReg64 .x0 = 0#64
   frame : ∀ p, (parameters base c.cpu).protected p → ¬(parameters base c.cpu).exclusive p →
     out.mem.cells p = c.cpu.mem.cells p
 
@@ -60,6 +61,7 @@ theorem transport_result {base : Word} (c : Invocation base) {serial out : Arm64
       (congrArg Arm64.State.fpsr cpu).symm.trans frame.fpsr,
       (congrArg Arm64.State.tpidrEl0 cpu).symm.trans frame.threadPointer⟩,
     (congrArg Arm64.State.status cpu).symm.trans result.live,
+    (congrArg (fun s => s.readReg64 .x0) cpu).symm.trans result.zero,
     fun p held away => (cells p held).symm.trans (result.frame p (fun h => away (.inr h)) (fun h => away (.inl h)))⟩
 
 theorem scheduled_equal {base : Word} (c : Call base) (env : c.Environment) :

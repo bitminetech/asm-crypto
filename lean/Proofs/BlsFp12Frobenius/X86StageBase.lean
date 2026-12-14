@@ -7,6 +7,8 @@ import Proofs.BlsFp12Frobenius.ARMNegate
 
 namespace Crypto.BlsFp12Frobenius.X86_64
 
+variable [FeatureProfile]
+
 open X86 Crypto.Baseline
 open Crypto.X86_64 (byteView byteView_write64 Event)
 open Crypto.X86_64.FieldReplay (loaded)
@@ -19,10 +21,10 @@ open Crypto.ARM64.Imported (caller_outside_delta)
 open Crypto.HMACSHA256.ARM64 (writeWords_outside)
 
 theorem local_fragment {base : Val} (c : Invocation base) {s : Cpu} (f : Fragment)
-    (pc : s.rip = base + BitVec.ofNat 64 f.offset) (placed : loaded x86Instructions base s)
+    (pc : s.rip = base + BitVec.ofNat 64 f.offset) (placed : loaded selectedInstructions base s)
     (data : DataGrants c.authority f.ops s) (live : (execute f.ops s).ms = none) :
     ∃ events, Path base c.authority s events (execute f.ops s) ∧
-      Replay decodeChunk x86Instructions base c.authority s f.ops events (execute f.ops s) ∧
+      Replay decodeChunk selectedInstructions base c.authority s f.ops events (execute f.ops s) ∧
       events.length = f.ops.length ∧ events = observeOps f.ops s := by
   obtain ⟨events, replay⟩ := fragment_replay (fragment_image f) pc placed (c.executeImage .wrapper) data live
   exact ⟨events, by simpa only [List.append_nil] using Path.localSegment replay (.nil _), replay, replay.event_count, replay.observed⟩
@@ -45,10 +47,10 @@ theorem call_outside {base : Val} (c : Invocation base) {s : Cpu} (callee : Call
   let called := callState s (callee.address base) (callee.resume base)
   have rsp : called.regs.get .rsp = scratch c.cpu - 8#64 := call_sp.trans (congrArg (· - 8#64) sp)
   have linkEq := callee_link rsp
-  have valid : (BlsFp2Mul.X86_64.linkRegion called).Valid := by
+  have valid : (BlsFp2MulStandard.X86_64.linkRegion called).Valid := by
     rw [linkEq]
     exact slice_valid _ 312 8 (child_valid c) (by change 320 ≤ 320; decide) (by decide)
-  have away : ¬(BlsFp2Mul.X86_64.linkRegion called).Contains p := by
+  have away : ¬(BlsFp2MulStandard.X86_64.linkRegion called).Contains p := by
     rw [linkEq]
     exact fun h => outside (slice_inside _ 312 8 (child_valid c) (by change 320 ≤ 320; decide) (by decide) _ h)
   have far := caller_outside_delta _ valid p away

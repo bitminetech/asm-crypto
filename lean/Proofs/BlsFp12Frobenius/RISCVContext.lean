@@ -29,15 +29,8 @@ private theorem ordinary_read {bytes : List (Array UInt8)} {base : Addr} {s t : 
   | nil => exact ready
   | @step s t op events _ _ _ ih => exact ih (op.keeps_read s p n ready)
 
-private theorem negate_read {base : Addr} {s t : CPU} {code : List Crypto.Poly1305.RISCV64.Op}
-    {events : List (List Access)} (run : Crypto.Poly1305.RISCV64.Replay BlsFpNeg.riscvInstructions base s code events t)
-    (p : Addr) (n : Nat) (ready : s.mem.canRead p n = true) : t.mem.canRead p n = true := by
-  induction run with
-  | nil => exact ready
-  | @step s t op code events _ _ _ ih => exact ih ((op.memory_grants s p n).2 ready)
-
 private theorem multiply_read {start s t : CPU} {events : List (List Access)}
-    (run : BlsFp2Mul.RISCV64.Path start s events t)
+    (run : BlsFp2MulStandard.RISCV64.Path start s events t)
     (p : Addr) (n : Nat) (ready : s.mem.canRead p n = true) : t.mem.canRead p n = true := by
   induction run with
   | nil => exact ready
@@ -56,7 +49,7 @@ theorem Path.keeps_read {base : Addr} {s t : CPU} {events : List (List Observati
   induction run with
   | nil => exact ready
   | localStep front _ ih => exact ih (replay_read front p n ready)
-  | negate front _ ih => exact ih (negate_read front p n ready)
+  | negate front _ ih => exact ih (ordinary_read front p n ready)
   | multiply _ front _ ih => exact ih (multiply_read front p n ready)
 
 private theorem ordinary_perm {bytes : List (Array UInt8)} {base : Addr} {s t : CPU} {events : List (List Access)}
@@ -66,15 +59,8 @@ private theorem ordinary_perm {bytes : List (Array UInt8)} {base : Addr} {s t : 
   | nil => rfl
   | @step s t op events _ _ _ ih => exact ih.trans (op.permissions s p)
 
-private theorem negate_perm {base : Addr} {s t : CPU} {code : List Crypto.Poly1305.RISCV64.Op}
-    {events : List (List Access)} (run : Crypto.Poly1305.RISCV64.Replay BlsFpNeg.riscvInstructions base s code events t)
-    (p : Addr) : t.mem.perm p = s.mem.perm p := by
-  induction run with
-  | nil => rfl
-  | @step s t op code events _ _ _ ih => exact ih.trans (op.permissions s p)
-
 private theorem multiply_perm {start s t : CPU} {events : List (List Access)}
-    (run : BlsFp2Mul.RISCV64.Path start s events t) (p : Addr) :
+    (run : BlsFp2MulStandard.RISCV64.Path start s events t) (p : Addr) :
     t.mem.perm p = s.mem.perm p := by
   induction run with
   | nil => rfl
@@ -92,7 +78,7 @@ theorem Path.permissions {base : Addr} {s t : CPU} {events : List (List Observat
   induction run with
   | nil => rfl
   | localStep front _ ih => exact ih.trans (replay_perm front p)
-  | negate front _ ih => exact ih.trans (negate_perm front p)
+  | negate front _ ih => exact ih.trans (ordinary_perm front p)
   | multiply _ front _ ih => exact ih.trans (multiply_perm front p)
 
 theorem Path.keeps_write {base : Addr} {s t : CPU} {events : List (List Observation)}
@@ -125,27 +111,38 @@ theorem Path.table_cells {base : Addr} (c : Invocation base) {t : CPU} {events :
   · exact c.outputTable table p ⟨h, belongs⟩
   · exact c.stackTable table p ⟨h, belongs⟩
 
-theorem Path.modulus {base : Addr} (c : Invocation base) {t : CPU} {events : List (List Observation)}
-    (run : Path base c.cpu events t) : readWords t.mem (Table.region base .pool).base = modulusWords := by
-  rw [← c.modulus]
+theorem Path.negModulus {base : Addr} (c : Invocation base) {t : CPU} {events : List (List Observation)}
+    (run : Path base c.cpu events t) : readWords t.mem (Table.region base .negPool).base = modulusWords := by
+  rw [← c.negModulus]
   apply words_agree _ _
-  · have h := c.tableValid .pool
-    change (Table.region base .pool).base.toNat + 56 ≤ 2^64 at h
-    change (Table.region base .pool).base.toNat + 48 ≤ 2^64
+  · have h := c.tableValid .negPool
+    change (Table.region base .negPool).base.toNat + 48 ≤ 2^64 at h
+    change (Table.region base .negPool).base.toNat + 48 ≤ 2^64
     omega
   · intro p belongs
-    apply run.table_cells c .pool
-    change (Table.region base .pool).base.toNat ≤ p.toNat ∧ p.toNat < (Table.region base .pool).base.toNat + 48 at belongs
-    exact ⟨belongs.1, by have := belongs.2; change _ < (Table.region base .pool).base.toNat + 56; omega⟩
+    apply run.table_cells c .negPool
+    change (Table.region base .negPool).base.toNat ≤ p.toNat ∧ p.toNat < (Table.region base .negPool).base.toNat + 48 at belongs
+    exact ⟨belongs.1, by have := belongs.2; change _ < (Table.region base .negPool).base.toNat + 48; omega⟩
+
+theorem Path.modulus {base : Addr} (c : Invocation base) {t : CPU} {events : List (List Observation)}
+    (run : Path base c.cpu events t) (op : BlsFp2MulStandard.Operation) : readWords t.mem (Table.region base (.pool op)).base = modulusWords := by
+  rw [← c.modulus op]
+  apply words_agree _ _
+  · have h := c.tableValid (.pool op)
+    cases op <;> simp only [Table.region, BlsFp2MulStandard.RISCV64.constants, Region.Valid] at h ⊢ <;> omega
+  · intro p belongs
+    apply run.table_cells c (.pool op)
+    refine ⟨belongs.1, lt_of_lt_of_le belongs.2 (Nat.add_le_add_left ?_ _)⟩
+    cases op <;> simp [Table.region, BlsFp2MulStandard.RISCV64.constants]
 
 theorem Path.inverse {base : Addr} (c : Invocation base) {t : CPU} {events : List (List Observation)}
     (run : Path base c.cpu events t) :
-    t.mem.read64 ((Table.region base .pool).base + 48#64) = BitVec.ofNat 64 BlsFpMul.negInverse := by
+    t.mem.read64 ((Table.region base (.pool .multiply)).base + 48#64) = BitVec.ofNat 64 BlsFpMul.negInverse := by
   rw [← c.inverse]
   apply read64_eq_of_cells
   intro j
   rw [BitVec.add_assoc, ← BitVec.ofNat_add]
-  exact run.table_cells c .pool _ (caller_region_contains_offset _ (c.tableValid .pool) _
+  exact run.table_cells c (.pool .multiply) _ (caller_region_contains_offset _ (c.tableValid (.pool .multiply)) _
     (by change 48+j.val < 56; have := j.isLt; omega))
 
 theorem Path.powers {base : Addr} (c : Invocation base) {t : CPU} {events : List (List Observation)}
@@ -177,7 +174,7 @@ theorem scratch_aligned8 {base : Addr} (c : Invocation base) : (scratch c.cpu).t
 theorem Path.read_window {base : Addr} (c : Invocation base) {t : CPU} {events : List (List Observation)}
     (run : Path base c.cpu events t) {r : Region}
     (valid : r.Valid) (read : Read r c.cpu.mem) (aligned : r.base.toNat % 8 = 0) :
-    BlsFp2Mul.RISCV64.ReadWindow r t.mem := by
+    BlsFp2MulStandard.RISCV64.ReadWindow r t.mem := by
   intro off offAligned fit
   exact Bool.and_eq_true_iff.mpr
     ⟨beq_iff_eq.mpr (aligned_offset (by decide : 8 ∣ 2^64) aligned offAligned),
@@ -186,7 +183,7 @@ theorem Path.read_window {base : Addr} (c : Invocation base) {t : CPU} {events :
 theorem Path.write_window {base : Addr} (c : Invocation base) {t : CPU} {events : List (List Observation)}
     (run : Path base c.cpu events t) {r : Region}
     (valid : r.Valid) (write : Write r c.cpu.mem) (aligned : r.base.toNat % 8 = 0) :
-    BlsFp2Mul.RISCV64.WriteWindow r t.mem := by
+    BlsFp2MulStandard.RISCV64.WriteWindow r t.mem := by
   intro off offAligned fit
   exact Bool.and_eq_true_iff.mpr
     ⟨beq_iff_eq.mpr (aligned_offset (by decide : 8 ∣ 2^64) aligned offAligned),

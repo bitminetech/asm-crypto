@@ -2,6 +2,8 @@ import Proofs.BlsFp12Frobenius.X86PublicLane
 
 namespace Crypto.BlsFp12Frobenius.X86_64
 
+variable [FeatureProfile]
+
 open X86 Crypto.Baseline
 open Crypto.X86_64 (byteView Event)
 open Crypto.ChaCha20.X86_64 (execute)
@@ -13,6 +15,7 @@ structure LoopPosition (base : Val) (initial current : Cpu) (n : Nat) : Prop whe
   pointers : Pointers base initial current n
   pc : current.rip = (if n = 6 then base + 193#64 else base + 30#64)
   live : current.ms = none
+  status : n ≠ 0 → current.regs.get .rax = 0#64
   pref : Prefix (input initial) (output initial) (stack initial) (byteView initial.mem) (byteView current.mem) n
   saved : ∀ p, (spill initial).Contains p → (byteView current.mem).cells p = (byteView (pushedMemory initial 6)).cells p
 
@@ -44,7 +47,7 @@ theorem loop_next {base : Val} (c : Invocation base) {s : Cpu} {early : List Eve
   obtain ⟨product, _, productPath, complete, productCount, mulTrace⟩ := product_stage c i scratchLane path
   have beforeCount := path.append productPath
   have target : canonical (base + 30#64) = true := by
-    have exec := ((c.executeImage .wrapper).code 30 (by decide +kernel)).1
+    have exec := ((c.executeImage .wrapper).code 30 (by cases ‹FeatureProfile› with | mk fast => cases fast <;> decide +kernel)).1
     exact exec
   obtain ⟨pc, registers, memory, live⟩ := counted base product i complete.pc complete.live complete.pointers.index target
   let out := execute count product
@@ -65,8 +68,11 @@ theorem loop_next {base : Val} (c : Invocation base) {s : Cpu} {early : List Eve
     · rw [same, Regs.get_set_same]
     · rw [same, Regs.get_set_ne _ _ _ _ (by decide)]; exact complete.pointers.stack
   have memoryEq : out.mem = product.mem := memory
-  have next := Prefix.advance ready.pref complete.flow c.inputValid c.outputValid c.placement c.stackInput c.stackOutput
-  refine ⟨out, _, beforeCount.append countPath, ⟨kept, finishPc, live, ?_, ?_⟩, ?_⟩
+  have next := Prefix.advance ready.pref complete.flow c.inputValid c.outputValid (.inr c.placement) c.stackInput c.stackOutput
+  have zero : out.regs.get .rax = 0#64 := by
+    have same : out.regs = _ := registers
+    rw [same, Regs.get_set_ne _ _ _ _ (by decide)]; exact complete.status
+  refine ⟨out, _, beforeCount.append countPath, ⟨kept, finishPc, live, fun _ => zero, ?_, ?_⟩, ?_⟩
   · rw [memoryEq]
     exact next
   · intro p held
@@ -96,7 +102,7 @@ theorem loop_start {base : Val} (c : Invocation base) :
     have same := frame_saved_outside .entry c.cpu p far
     rw [frame_saved_memory] at same
     simp only [byteView, Arm64.Memory.ofFn, same]
-  refine ⟨events, path, ⟨capPtrs, capPc, cap.live, ⟨?_, ?_, ?_⟩, ?_⟩, ?_⟩
+  refine ⟨events, path, ⟨capPtrs, capPc, cap.live, fun h => False.elim (h rfl), ⟨?_, ?_, ?_⟩, ?_⟩, ?_⟩
   · intro i h
     exact (Nat.not_lt_zero i.val h).elim
   · intro i _

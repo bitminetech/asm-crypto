@@ -47,8 +47,8 @@ theorem negate_arguments {base : Addr} {initial s : CPU} (i : Fin 6)
     (off : s.reg 21#5 = BitVec.ofNat 64 (96*i.val)) (power : s.reg 22#5 = BitVec.ofNat 64 (degree i).val) :
     let out := run (readyNegate ++ [callNegate]) s
     out.pc = base + BitVec.ofInt 64 riscvNegateDelta ∧ out.mem = s.mem ∧
-      out.reg 1#5 = base + 102#64 ∧ out.reg 10#5 = scratch initial + 48#64 ∧
-      out.reg 11#5 = laneAddr (input initial) i + 48#64 ∧ Pointers base initial out i.val ∧
+      out.reg 1#5 = base + 102#64 ∧ out.reg 11#5 = scratch initial + 48#64 ∧
+      out.reg 10#5 = laneAddr (input initial) i + 48#64 ∧ Pointers base initial out i.val ∧
       out.reg 21#5 = BitVec.ofNat 64 (96*i.val) ∧ out.reg 22#5 = BitVec.ofNat 64 (degree i).val := by
   let prep := run readyNegate s
   have advance : prep.pc = base + 98#64 := by
@@ -62,12 +62,12 @@ theorem negate_arguments {base : Addr} {initial s : CPU} (i : Fin 6)
       Crypto.ChaCha20.RISCV64.Op.step, Crypto.HMACSHA256.RISCV64.Op.step, Crypto.RISCV64.Instruction.step,
       reg_put, reg_advance, different.1, different.2]
     split <;> simp_all <;> rfl
-  have dst : prep.reg 10#5 = scratch initial + 48#64 := by
+  have dst : prep.reg 11#5 = scratch initial + 48#64 := by
     simp (config := {decide := true}) [prep, run, readyNegate, scalarOp, Op.step,
       Crypto.AES128CTR.RISCV64.Op.step, Crypto.Poly1305.RISCV64.scalar, Crypto.Poly1305.RISCV64.Op.step,
       Crypto.ChaCha20.RISCV64.Op.step, Crypto.HMACSHA256.RISCV64.Op.step, Crypto.RISCV64.Instruction.step,
       reg_put, reg_advance, p.work]
-  have src : prep.reg 11#5 = laneAddr (input initial) i + 48#64 := by
+  have src : prep.reg 10#5 = laneAddr (input initial) i + 48#64 := by
     simp (config := {decide := true}) [prep, run, readyNegate, scalarOp, Op.step,
       Crypto.AES128CTR.RISCV64.Op.step, Crypto.Poly1305.RISCV64.scalar, Crypto.Poly1305.RISCV64.Op.step,
       Crypto.ChaCha20.RISCV64.Op.step, Crypto.HMACSHA256.RISCV64.Op.step, Crypto.RISCV64.Instruction.step,
@@ -101,8 +101,8 @@ theorem multiply_arguments {base : Addr} {initial s : CPU} (i : Fin 6)
     (off : s.reg 21#5 = BitVec.ofNat 64 (96*i.val)) (power : s.reg 22#5 = BitVec.ofNat 64 (degree i).val) :
     let out := run (readyMultiply ++ [callMultiply]) s
     out.pc = base + BitVec.ofInt 64 riscvMultiplyDelta ∧ out.mem = s.mem ∧
-      out.reg 1#5 = base + 122#64 ∧ out.reg 10#5 = laneAddr (output initial) i ∧
-      out.reg 11#5 = scratch initial ∧ out.reg 12#5 = laneAddr (powers base) (degree i) ∧
+      out.reg 1#5 = base + 122#64 ∧ out.reg 12#5 = laneAddr (output initial) i ∧
+      out.reg 10#5 = scratch initial ∧ out.reg 11#5 = laneAddr (powers base) (degree i) ∧
       Pointers base initial out i.val := by
   let prep := run readyMultiply s
   have pc : prep.pc = base + 118#64 := by
@@ -121,17 +121,17 @@ theorem multiply_arguments {base : Addr} {initial s : CPU} (i : Fin 6)
     ⟨(kept _ (by decide)).trans p.result, (kept _ (by decide)).trans p.input, (kept _ (by decide)).trans p.table,
       (kept _ (by decide)).trans p.count, (kept _ (by decide)).trans p.work⟩
   have zero : s.reg 0#5 = 0#64 := rfl
-  have dst : prep.reg 10#5 = laneAddr (output initial) i := by
+  have dst : prep.reg 12#5 = laneAddr (output initial) i := by
     simp (config := {decide := true}) [prep, run, readyMultiply, scalarOp, Op.step,
       Crypto.AES128CTR.RISCV64.Op.step, Crypto.Poly1305.RISCV64.scalar, Crypto.Poly1305.RISCV64.Op.step,
       Crypto.ChaCha20.RISCV64.Op.step, Crypto.HMACSHA256.RISCV64.Op.step, Crypto.RISCV64.Instruction.step,
       reg_put, reg_advance, p.result, off, laneAddr]
-  have src : prep.reg 11#5 = scratch initial := by
+  have src : prep.reg 10#5 = scratch initial := by
     simp (config := {decide := true}) [prep, run, readyMultiply, scalarOp, Op.step,
       Crypto.AES128CTR.RISCV64.Op.step, Crypto.Poly1305.RISCV64.scalar, Crypto.Poly1305.RISCV64.Op.step,
       Crypto.ChaCha20.RISCV64.Op.step, Crypto.HMACSHA256.RISCV64.Op.step, Crypto.RISCV64.Instruction.step,
       reg_put, reg_advance, p.work, zero]
-  have factor : prep.reg 12#5 = laneAddr (powers base) (degree i) := by
+  have factor : prep.reg 11#5 = laneAddr (powers base) (degree i) := by
     fin_cases i <;>
       simp (config := {decide := true}) [prep, run, readyMultiply, scalarOp, Op.step,
         Crypto.AES128CTR.RISCV64.Op.step, Crypto.Poly1305.RISCV64.scalar, Crypto.Poly1305.RISCV64.Op.step,

@@ -2,6 +2,8 @@ import Proofs.BlsFp12Frobenius.X86DataGrants
 
 namespace Crypto.BlsFp12Frobenius.X86_64
 
+variable [FeatureProfile]
+
 open X86
 open Crypto.X86_64 (DataByte)
 open Crypto.ARM64.Imported (DataAccess caller_region_contains_offset)

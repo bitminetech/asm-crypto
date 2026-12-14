@@ -46,16 +46,16 @@ theorem TableSnapshot.words {m n : Arm64.Memory} {r : Region} (valid : r.Valid)
   apply List.map_congr_left
   intro i hit
   have bound := List.mem_range.mp hit
-  exact TableSnapshot.read64 valid stable (8*i) (by omega)
+  exact TableSnapshot.read64 valid stable (8 * i) (by omega)
 
 theorem TablesStable.index_reads {base : Word} (c : Invocation base) {s : Arm64.State}
     (stable : TablesStable base c.cpu.mem s.mem)
     (read : ∀ p n, c.cpu.mem.canRead p n = true → s.mem.canRead p n = true) (i : Fin 6) :
     IndexReads base s i := by
   have fit : (positions base).Valid := c.tablesValid .positions
-  have validLow : 4*i.val + 2 ≤ (positions base).bytes := by change _ ≤ 24; have := i.isLt; omega
-  have validHigh : 4*i.val + 2 + 2 ≤ (positions base).bytes := by change _ ≤ 24; have := i.isLt; omega
-  have equals : (positions base).base + BitVec.ofNat 64 (4*i.val + 2) = positionAddr base i + 2#64 := by
+  have validLow : 4 * i.val + 2 ≤ (positions base).bytes := by change _ ≤ 24; have := i.isLt; omega
+  have validHigh : 4 * i.val + 2 + 2 ≤ (positions base).bytes := by change _ ≤ 24; have := i.isLt; omega
+  have equals : (positions base).base + BitVec.ofNat 64 (4 * i.val + 2) = positionAddr base i + 2#64 := by
     simp only [positionAddr, BitVec.ofNat_add, BitVec.add_assoc]
   refine ⟨read _ _ (caller_region_read _ _ fit (c.readTable .positions) _ _ validLow), ?_, ?_, ?_⟩
   · rw [← equals]
@@ -70,6 +70,12 @@ theorem TablesStable.factor {base : Word} (c : Invocation base) {s : Arm64.State
     (stable : TablesStable base c.cpu.mem s.mem) (i : Fin 6) :
     readFp2 s.mem (laneAddr (powers base).base i) = table i :=
   (fp2_bytes_agree _ _ (powers_valid c i) (fun p held => stable .powers p (powers_inside c i p held))).trans (c.tableWords i)
+
+theorem TablesStable.negValue {base : Word} (c : Invocation base) {s : Arm64.State}
+    (stable : TablesStable base c.cpu.mem s.mem) :
+    pack (BlsFp2Mul.ARM64.readWords s.mem (negPool base).base 6) = BlsFpNeg.modulus := by
+  rw [TableSnapshot.words (r := negPool base) (c.tablesValid .negPool) (stable .negPool) 6 (by change 48 ≤ 48; decide)]
+  exact c.negValue
 
 theorem TablesStable.modulus {base : Word} (c : Invocation base) {s : Arm64.State}
     (stable : TablesStable base c.cpu.mem s.mem) :

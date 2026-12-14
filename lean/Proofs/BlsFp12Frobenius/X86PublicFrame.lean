@@ -3,6 +3,8 @@ import Proofs.HMACSHA256.X86FrameTrace
 
 namespace Crypto.BlsFp12Frobenius.X86_64
 
+variable [FeatureProfile]
+
 open X86
 open Crypto.X86_64 (Event)
 open Crypto.ChaCha20.X86_64 (execute relative)
@@ -12,7 +14,7 @@ open Crypto.HMACSHA256.X86_64 (saveSlots saveRegister saveEvents run_save_regist
 open Crypto.BlsFpMul.X86_64 (mov)
 
 private def captureArgs : List Instr :=
-  [mov .rbx .rdi, mov .rbp .rsi,
+  [mov .rbx .rsi, mov .rbp .rdi,
    ⟨.lea .q .r12 (relative (BitVec.ofInt 64 (x86PowersDelta - 27))), 7⟩,
    ⟨.bin .xor .d (.reg .r13) (.reg .r13), 3⟩]
 

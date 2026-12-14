@@ -2,6 +2,8 @@ import Proofs.BlsFp12Frobenius.X86Control
 
 namespace Crypto.BlsFp12Frobenius.X86_64
 
+variable [FeatureProfile]
+
 open X86 Crypto.Baseline
 open Crypto.X86_64 (Event Environment ReportedAccess MemoryEffect)
 open Crypto.X86_64.FieldReplay (fetch fetch_agrees)
@@ -43,22 +45,22 @@ structure ImageBorrow (base : Val) (scope : BorrowScope) : Prop where
 inductive Path (base : Val) (a : Authority) : Cpu → List Event → Cpu → Prop where
   | nil (s : Cpu) : Path base a s [] s
   | localSegment {curr mid out : Cpu} {ops : List Instr} {head rest : List Event}
-      (front : Replay decodeChunk x86Instructions base a curr ops head mid)
+      (front : Replay decodeChunk selectedInstructions base a curr ops head mid)
       (tail : Path base a mid rest out) : Path base a curr (head ++ rest) out
   | call {curr out : Cpu} {events : List Event} (callee : Callee)
       (live : curr.ms = none)
-      (fetched : fetch decodeChunk x86Instructions base curr = some callee.op)
+      (fetched : fetch decodeChunk selectedInstructions base curr = some callee.op)
       (atSite : curr.rip = base + BitVec.ofNat 64 callee.offset)
       (target : canonical (callee.address base) = true)
       (grants : PermittedAccesses a curr callee.op (callee.event curr).2.2)
       (tail : Path base a (callState curr (callee.address base) (callee.resume base)) events out) :
       Path base a curr (callee.event curr :: events) out
   | negate {curr mid out : Cpu} {head rest : List Event}
-      (front : BlsFpNeg.X86_64.Replay BlsFpNeg.x86Instructions (negateSite base) a curr BlsFpNeg.X86_64.program head mid)
+      (front : BlsFpNeg.X86_64.Standard.ActualRules.Replay BlsFpNeg.StandardImage.x86Instructions (negateSite base) a curr BlsFpNeg.X86_64.Standard.fullCode head mid)
       (tail : Path base a mid rest out) : Path base a curr (head ++ rest) out
   | multiply {child curr mid out : Cpu} {head rest : List Event}
       (located : child.rip = multiplySite base)
-      (front : BlsFp2Mul.X86_64.Path child a curr head mid)
+      (front : BlsFp2MulStandard.X86_64.Path hasADX child a curr head mid)
       (tail : Path base a mid rest out) : Path base a curr (head ++ rest) out
 
 theorem Path.append {base : Val} {curr mid out : Cpu} {a : Authority} {x y : List Event}
@@ -88,30 +90,30 @@ theorem Path.rights {base : Val} {curr out : Cpu} {a : Authority} {events : List
     exact (List.mem_append.mp h).elim (head.borrowed_accesses rights e) (ih e)
   | multiply _ head _ ih =>
     intro e h
-    exact (List.mem_append.mp h).elim (head.rights rights e) (ih e)
+    exact (List.mem_append.mp h).elim (head.borrowed_accesses rights e) (ih e)
 
 inductive ScheduledPath (base : Val) (a : Authority) {scope : BorrowScope} (env : Environment scope) :
     Nat → Cpu → List Event → Cpu → Prop where
   | nil (tick : Nat) (s : Cpu) : ScheduledPath base a env tick s [] s
   | localSegment {tick : Nat} {curr mid out : Cpu} {head rest : List Event}
-      (front : ScheduledExecution decodeChunk x86Instructions base a env tick curr head mid)
+      (front : ScheduledExecution decodeChunk selectedInstructions base a env tick curr head mid)
       (tail : ScheduledPath base a env (tick + head.length) mid rest out) :
       ScheduledPath base a env tick curr (head ++ rest) out
   | call {tick : Nat} {curr out : Cpu} {events : List Event} (callee : Callee)
       (live : curr.ms = none)
-      (fetched : fetch decodeChunk x86Instructions base {curr with mem := env.memory tick curr} = some callee.op)
+      (fetched : fetch decodeChunk selectedInstructions base {curr with mem := env.memory tick curr} = some callee.op)
       (atSite : curr.rip = base + BitVec.ofNat 64 callee.offset)
       (target : canonical (callee.address base) = true)
       (grants : PermittedAccesses a curr callee.op (callee.event curr).2.2)
       (tail : ScheduledPath base a env (tick + 1) (step callee.op {curr with mem := env.memory tick curr}) events out) :
       ScheduledPath base a env tick curr (callee.event curr :: events) out
   | negate {tick : Nat} {curr mid out : Cpu} {head rest : List Event}
-      (front : BlsFpNeg.X86_64.ScheduledExecution BlsFpNeg.x86Instructions (negateSite base) a env tick curr head mid)
+      (front : BlsFpNeg.X86_64.Standard.ActualRules.ScheduledExecution BlsFpNeg.StandardImage.x86Instructions (negateSite base) a env tick curr head mid)
       (tail : ScheduledPath base a env (tick + head.length) mid rest out) :
       ScheduledPath base a env tick curr (head ++ rest) out
   | multiply {tick : Nat} {child curr mid out : Cpu} {head rest : List Event}
       (located : child.rip = multiplySite base)
-      (front : BlsFp2Mul.X86_64.ScheduledPath child a env tick curr head mid)
+      (front : Crypto.X86_64.Linked.LinkedSchedule (BlsFp2MulStandard.X86_64.family hasADX child.rip) a env tick curr head mid)
       (tail : ScheduledPath base a env (tick + head.length) mid rest out) :
       ScheduledPath base a env tick curr (head ++ rest) out
 
@@ -131,12 +133,10 @@ theorem Path.scheduled {base : Val} {s t : Cpu} {a : Authority} {events : List E
     obtain ⟨final, after, borrowed⟩ := ih (tick + head.length) mem keeps
     exact ⟨final, .negate current after, borrowed⟩
   | @multiply child curr mid out head rest pc front _ ih =>
-    have borrowedChild : BlsFp2Mul.X86_64.ImageBorrow child scope := by
-      constructor
-      intro image i inside
-      have addr : image.address child = (Image.multiply image).base base := by
-        cases image <;> simp only [BlsFp2Mul.X86_64.Image.address, Image.base, pc]
-      rw [addr]
+    have borrowedChild (image : BlsFp2MulStandard.X86_64.ImageId) (i : Nat)
+        (inside : i < Crypto.Keccak256.byteLength (BlsFp2MulStandard.X86_64.imageBytes hasADX image)) :
+        scope.protected (BlsFp2MulStandard.X86_64.imageAddress hasADX child.rip image + BitVec.ofNat 64 i) := by
+      rw [pc]
       exact held.code (Image.multiply image) i inside
     obtain ⟨mem, current, keeps⟩ := front.scheduled env rights borrowedChild tick m same
     obtain ⟨final, after, borrowed⟩ := ih (tick + head.length) mem keeps

@@ -17,14 +17,14 @@ structure Addressed (base : Word) (initial before curr : Arm64.State) (i : Fin 6
   pointers : Pointers base initial curr i.val
   inputLane : curr.readReg64 .x10 = laneAddr (input initial) i
   temporary : curr.readReg64 .x11 = curr.sp
-  laneOffset : curr.readReg64 .x23 = BitVec.ofNat 64 (96*i.val)
+  laneOffset : curr.readReg64 .x23 = BitVec.ofNat 64 (96 * i.val)
   powerIndex : curr.readReg64 .x24 = BitVec.ofNat 64 (degree i).val
   pc : curr.pc = base + 72#64
   memory : curr.mem = before.mem
   live : curr.status = before.status
 
 private theorem index_shift (i : Fin 6) :
-    BitVec.ofNat 64 i.val <<< 2 = BitVec.ofNat 64 (4*i.val) := by
+    BitVec.ofNat 64 i.val <<< 2 = BitVec.ofNat 64 (4 * i.val) := by
   fin_cases i <;> decide +kernel
 
 private theorem positions_pc (base : Word) :

@@ -6,7 +6,9 @@ open Crypto.ARM64.Imported Crypto.Baseline
 open Crypto.Poly1305 (Word)
 open Crypto.Kzg.FrMul (pack)
 open Crypto.BlsFpNeg (Words modulusWords)
-open Crypto.BlsFpNeg.ARM64 (readWords Operands)
+open Crypto.BlsFpNeg.ARM64 (readWords)
+open Crypto.BlsFpNeg.ARM64.Standard.Actual (Operands)
+open Crypto.BlsFpNeg.ARM64.Standard (entryMoves prefix_effect)
 open Crypto.BlsFp6Mul.ARM64 (packed_words)
 open Crypto.BlsFp6Neg (fp2Region)
 open Crypto.BlsFp12Conjugate (slice slice_valid slice_inside)
@@ -33,14 +35,15 @@ theorem words_eq_of_value_eq (a b : Words) (values : a.value = b.value) : a = b 
 
 structure NegateReady (base : Word) (initial s : Arm64.State) (i : Fin 6) : Prop where
   pc : s.pc = negateBase base
-  dst : s.readReg64 .x0 = scratch initial + 48#64
-  src : s.readReg64 .x1 = laneAddr (input initial) i + 48#64
+  dst : s.readReg64 .x1 = scratch initial + 48#64
+  src : s.readReg64 .x0 = laneAddr (input initial) i + 48#64
   read : ∀ p, initial.mem.canRead p 1 = true → s.mem.canRead p 1 = true
   write : ∀ p, initial.mem.canWrite p 1 = true → s.mem.canWrite p 1 = true
-  modulus : pack (BlsFp2Mul.ARM64.readWords s.mem (constants base).base 6) = BlsFpNeg.modulus
+  modulus : pack (BlsFp2Mul.ARM64.readWords s.mem (negPool base).base 6) = BlsFpNeg.modulus
 
 theorem negate_args {base : Word} (c : Invocation base) {s : Arm64.State} (i : Fin 6)
-    (ready : NegateReady base c.cpu s i) : Operands s := by
+    (ready : NegateReady base c.cpu s i) : Operands (Crypto.ARM64.Imported.runDecoded entryMoves s) := by
+  obtain ⟨dst, src, _, mem, _, _, _⟩ := prefix_effect s
   have pool := negate_pool base s ready.pc
   let sourceLane := fp2Region (laneAddr (input c.cpu) i)
   have sourceFit : sourceLane.Valid := lane_valid c.inputValid i
@@ -48,13 +51,13 @@ theorem negate_args {base : Word} (c : Invocation base) {s : Arm64.State} (i : F
     slice_valid sourceLane 48 48 sourceFit (by change 48 + 48 ≤ 96; decide) (by decide)
   have workHigh : (slice (work c.cpu) 48 48).Valid :=
     slice_valid _ _ _ (work_valid c) (by change 48 + 48 ≤ 96; decide) (by decide)
-  have sourceBase : (slice sourceLane 48 48).base = s.readReg64 .x1 := ready.src.symm
-  have workBase : (slice (work c.cpu) 48 48).base = s.readReg64 .x0 := by
+  have sourceBase : (slice sourceLane 48 48).base = s.readReg64 .x0 := ready.src.symm
+  have workBase : (slice (work c.cpu) 48 48).base = s.readReg64 .x1 := by
     change (work c.cpu).base + 48#64 = _
     rw [work_base, ready.dst]
   refine ⟨?_, ?_, ?_, ?_⟩
   · intro limb
-    rw [← sourceBase]
+    rw [mem, src, ← sourceBase]
     apply caller_region_read _ _ sourceHigh
     · intro p held
       apply ready.read
@@ -65,17 +68,18 @@ theorem negate_args {base : Word} (c : Invocation base) {s : Arm64.State} (i : F
       have := limb.isLt
       omega
   · intro limb
-    rw [pool]
-    apply caller_region_read _ _ (c.tablesValid .modulus)
-    · exact fun p held => ready.read p (c.readTable .modulus p held)
-    · change limb.val * 8 + 8 ≤ 56
+    rw [mem, pool]
+    apply caller_region_read _ _ (c.tablesValid .negPool)
+    · exact fun p held => ready.read p (c.readTable .negPool p held)
+    · change limb.val * 8 + 8 ≤ 48
       have := limb.isLt
       omega
-  · rw [pool]
+  · rw [mem, pool]
     apply words_eq_of_value_eq
+    change (readWords s.mem (negPool base).base).value = modulusWords.value
     rw [← packed_words, BlsFpNeg.modulusWords_value, ready.modulus]
   · intro limb
-    rw [← workBase]
+    rw [mem, dst, ← workBase]
     apply caller_region_write _ _ workHigh
     · intro p held
       apply ready.write

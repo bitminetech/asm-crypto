@@ -3386,18 +3386,23 @@ jobs:
           name: bls-fp12-cyclotomic-pow-equal-checked
           path: checked/checked-equal-bls-fp12-cyclotomic-pow.json
 
-      - name: Validate BLS Fp12 Montgomery Frobenius on the seven targets
+      - name: Validate BLS degree-twelve field Frobenius on all thirteen profiles
         if: >-
           matrix.shard == 0 &&
           (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'bls-fp12-frobenius-proofs'))
         env:
+          SOURCE_DATE_EPOCH: "0"
+          LEAN_NUM_THREADS: "2"
           EXPECTED_MANIFEST_B64: ${{ vars.BLS_FP12_FROBENIUS_EXPECTED_MANIFEST_B64 }}
           EXPECTED_MANIFEST_SHA256: ${{ vars.BLS_FP12_FROBENIUS_EXPECTED_MANIFEST_SHA256 }}
         run: |
+          ulimit -s 524288
           export PATH="/usr/lib/llvm-18/bin:$PATH"
-          if ! command -v llvm-nm || ! command -v llvm-objdump || ! command -v ld64.lld || ! command -v ld.lld || ! command -v lld-link; then
-            sudo apt-get update && sudo apt-get install -y llvm-18 lld-18
-          fi
+          sudo apt-get update
+          sudo apt-get install -y clang-18 llvm-18 lld-18 qemu-user
+          python3 -I trusted/tests/runner/check_bls_fp12_frobenius_vectors.py --build build --inputs proof-downloads/bls-fp12-frobenius-proof-checks/bls-fp12-frobenius-inputs.txt > "$RUNNER_TEMP/bls-fp12-frobenius-direct.log"
+          cmp "$RUNNER_TEMP/bls-fp12-frobenius-direct.log" proof-downloads/bls-fp12-frobenius-proof-checks/bls-fp12-frobenius-direct.log
+          export PATH="$RUNNER_TEMP/pinned-lean/bin:$PATH"
           python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/bls-fp12-frobenius-expected.json"
           python3 -I trusted/tests/runner/hmac_equal.py verify --bls-fp12-frobenius \
             --candidate candidate --evidence proof-downloads/bls-fp12-frobenius-proof-checks --build build \

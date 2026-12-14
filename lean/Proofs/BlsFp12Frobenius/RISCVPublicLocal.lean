@@ -79,7 +79,7 @@ set_option maxHeartbeats 6000000 in
 theorem index_observed {base : Addr} {initial s : CPU} (i : Fin 6)
     (ready : Pointers base initial s i.val) (pc : s.pc = base + 42#64) :
     observations addresses s = indexTrace base i := by
-  have delta : 42#64 + (0x6000#64 + 950#64) = BitVec.ofInt 64 riscvPositionsDelta := by decide +kernel
+  have delta : 42#64 + (0x6000#64 + 982#64) = BitVec.ofInt 64 riscvPositionsDelta := by decide +kernel
   simp (config := {decide := true}) [observations, indexTrace, addresses, fetchEvent, positionAddr, positions,
     scalarOp, Op.width, Op.accesses, Op.step, Crypto.AES128CTR.RISCV64.Op.width, Crypto.AES128CTR.RISCV64.Op.accesses, Crypto.AES128CTR.RISCV64.Op.step,
     Crypto.Poly1305.RISCV64.scalar, Crypto.Poly1305.RISCV64.Op.width, Crypto.Poly1305.RISCV64.Op.accesses, Crypto.Poly1305.RISCV64.Op.step,

@@ -59,8 +59,8 @@ theorem prepare_public {base : Word} (c d : Invocation base) {s t outS outT : Ar
     apply neg_child_public _ _ _ _ _ replayS replayT
     · rw [left.operandsReady.pc, right.operandsReady.pc]
     · rw [left.childStack, right.childStack, same.scratch]
-    · rw [left.operandsReady.dst, right.operandsReady.dst, same.scratch]
     · rw [left.operandsReady.src, right.operandsReady.src, same.input]
+    · rw [left.operandsReady.dst, right.operandsReady.dst, same.scratch]
     · rw [left.childLink, right.childLink]
   have prep : decodedEvents readyNegate (copiedLane s) = decodedEvents readyNegate (copiedLane t) := by
     apply prepare_negate_public (left.copyPc.trans right.copyPc.symm)

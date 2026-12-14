@@ -1,9 +1,12 @@
+import Proofs.BlsFp2MulStandard.RISCVClipped
+import Proofs.BlsPsi.RISCVNegChild
+import Models.BlsFpNegStandardImage
 import Proofs.BlsFp12Frobenius.RISCVAddresses
 import Proofs.BlsFp12Frobenius.RISCVRetirement
 import Proofs.BlsFp12Frobenius.RISCVFragments
 import Proofs.BlsFpNeg.RISCV64Result
 import Proofs.BlsFpNeg.RISCV64Replay
-import Proofs.BlsFp2Mul.RISCVComplete
+import Proofs.BlsFp2MulStandard.RISCVComplete
 
 namespace Crypto.BlsFp12Frobenius.RISCV64
 
@@ -17,20 +20,20 @@ open Crypto.BlsFpNeg (modulusWords)
 open Crypto.BlsFpNeg.ARM64 (readWords)
 open Crypto.Keccak256 (byteLength)
 
-def stack (s : CPU) : Region := ⟨s.reg 2#5 - 592#64, 592⟩
-def child (s : CPU) : Region := slice (stack s) 0 384
-def temporary (s : CPU) : Region := slice (stack s) 384 96
-def spill (s : CPU) : Region := slice (stack s) 480 104
+def stack (s : CPU) : Region := ⟨s.reg 2#5 - 512#64, 512⟩
+def child (s : CPU) : Region := slice (stack s) 0 304
+def temporary (s : CPU) : Region := slice (stack s) 304 96
+def spill (s : CPU) : Region := slice (stack s) 400 104
 
 def negateSite (base : Addr) := base + BitVec.ofInt 64 riscvNegateDelta
 def multiplySite (base : Addr) := base + BitVec.ofInt 64 riscvMultiplyDelta
 
 inductive Image where
-  | wrapper | negate | multiply (image : BlsFp2Mul.RISCV64.Image)
+  | wrapper | negate | multiply (image : BlsFp2MulStandard.RISCV64.Image)
 
 def Image.bytes : Image → List (Array UInt8)
   | .wrapper => riscvInstructions
-  | .negate => BlsFpNeg.riscvInstructions
+  | .negate => BlsFpNeg.StandardImage.riscvInstructions
   | .multiply image => image.bytes
 
 def Image.base (base : Addr) : Image → Addr
@@ -41,13 +44,14 @@ def Image.base (base : Addr) : Image → Addr
 def Image.region (base : Addr) (i : Image) : Region := ⟨i.base base, byteLength i.bytes + 2⟩
 
 inductive Table where
-  | powers | positions | pool
+  | powers | positions | pool (op : BlsFp2MulStandard.Operation) | negPool
   deriving DecidableEq
 
 def Table.region (base : Addr) : Table → Region
   | .powers => ⟨RISCV64.powers base, 576⟩
   | .positions => ⟨RISCV64.positions base, 24⟩
-  | .pool => ⟨multiplySite base + 34664#64, 56⟩
+  | .negPool => ⟨negateSite base + 264#64, 48⟩
+  | .pool op => BlsFp2MulStandard.RISCV64.constants (CPU.mk (multiplySite base) (Vector.replicate 32 0) ⟨fun _ => none⟩) op
 
 def parameters (base : Addr) (s : CPU) : BorrowScope where
   shared p := (∃ image : Image, (image.region base).Contains p) ∨
@@ -80,7 +84,7 @@ structure Invocation (base : Addr) where
   stackTable : ∀ t : Table, (stack cpu).Disjoint (t.region base)
   outputCode : ∀ image : Image, (whole (output cpu)).Disjoint (image.region base)
   outputTable : ∀ t : Table, (whole (output cpu)).Disjoint (t.region base)
-  placement : output cpu = input cpu ∨ (whole (output cpu)).Disjoint (whole (input cpu))
+  placement : (whole (output cpu)).Disjoint (whole (input cpu))
   inputRead : Read (whole (input cpu)) cpu.mem
   stackRead : Read (stack cpu) cpu.mem
   stackWrite : Write (stack cpu) cpu.mem
@@ -89,8 +93,10 @@ structure Invocation (base : Addr) where
   reduced : ∀ i : Fin 6, (readFp2 cpu.mem (laneAddr (input cpu) i)).canonical
   powersValue : ∀ i : Fin 6, readFp2 cpu.mem (laneAddr (powers base) i) = table i
   offsets : ∀ i : Fin 6, IndexContents base cpu i
-  modulus : readWords cpu.mem (Table.region base .pool).base = modulusWords
-  inverse : cpu.mem.read64 ((Table.region base .pool).base + 48#64) = BitVec.ofNat 64 BlsFpMul.negInverse
+  negModulus : readWords cpu.mem (Table.region base .negPool).base = modulusWords
+  poolAlign : ∀ op, (Table.region base (.pool op)).base.toNat % 8 = 0
+  modulus : ∀ op, readWords cpu.mem (Table.region base (.pool op)).base = modulusWords
+  inverse : cpu.mem.read64 ((Table.region base (.pool .multiply)).base + 48#64) = BitVec.ofNat 64 BlsFpMul.negInverse
   stackAligned : (cpu.reg 2#5).toNat % 16 = 0
   inputAligned : (input cpu).toNat % 8 = 0
   outputAligned : (output cpu).toNat % 8 = 0

@@ -2,6 +2,8 @@ import Proofs.BlsFp12Frobenius.X86Linked
 
 namespace Crypto.BlsFp12Frobenius.X86_64
 
+variable [FeatureProfile]
+
 open X86 Crypto.Baseline
 open Crypto.BlsFp12Conjugate (slice slice_valid slice_inside slices_disjoint)
 open Crypto.BlsFp6Neg (fp2Region)
@@ -51,14 +53,14 @@ theorem child_spill {base : Val} (c : Invocation base) : (child c.cpu).Disjoint 
   slices_disjoint _ 0 320 424 48 c.stackValid (by decide) (by change 472 ≤ 472; decide) (by decide) (by decide)
 
 theorem callee_link {initial s : Cpu} (sp : s.regs.get .rsp = scratch initial - 8#64) :
-    BlsFp2Mul.X86_64.linkRegion s = slice (child initial) 312 8 := by
+    BlsFp2MulStandard.X86_64.linkRegion s = slice (child initial) 312 8 := by
   change (⟨s.regs.get .rsp, 8⟩ : Region) = ⟨initial.regs.get .rsp - 472#64 + 0#64 + 312#64, 8⟩
   rw [sp, scratch]
   congr 1
   bv_omega
 
 theorem callee_stack {initial s : Cpu} (sp : s.regs.get .rsp = scratch initial - 8#64) :
-    BlsFp2Mul.X86_64.stackRegion s = slice (child initial) 0 312 := by
+    BlsFp2MulStandard.X86_64.stackRegion s = slice (child initial) 0 312 := by
   change (⟨s.regs.get .rsp - 312#64, 312⟩ : Region) = ⟨initial.regs.get .rsp - 472#64 + 0#64 + 0#64, 312⟩
   rw [sp, scratch]
   congr 1
@@ -69,9 +71,9 @@ theorem code_held {base : Val} (c : Invocation base) : ImageBorrow base (paramet
   intro i j fit
   exact .inl (.inl ⟨i, caller_region_contains_offset _ (c.codeValid i) _ fit⟩)
 
-theorem pool_matches (base : Val) : (Table.region base .pool).base =
-    negateSite base + BitVec.ofNat 64 BlsFpNeg.x86ModulusOffset := by
-  simp [Table.region, multiplySite, negateSite, x86MultiplyDelta, x86NegateDelta, BlsFpNeg.x86ModulusOffset,
+theorem pool_matches (base : Val) : (Table.region base .negPool).base =
+    negateSite base + BitVec.ofNat 64 BlsFpNeg.StandardImage.x86ModulusOffset := by
+  simp [Table.region, multiplySite, negateSite, x86MultiplyDelta, negDelta, BlsFpNeg.StandardImage.x86ModulusOffset,
     BitVec.add_assoc]
 
 end Crypto.BlsFp12Frobenius.X86_64

@@ -8,8 +8,8 @@ open Crypto.Poly1305.RISCV64 (callerEnter reservedStack savedBase)
 open Crypto.HMACSHA256.RISCV64 (frameSlot)
 open Crypto.HMACSHA256.ARM64 (writeWords)
 
-def output (s : CPU) := s.reg 10#5
-def input (s : CPU) := s.reg 11#5
+def output (s : CPU) := s.reg 11#5
+def input (s : CPU) := s.reg 10#5
 def scratch (s : CPU) := s.reg 2#5 - 208#64
 def powers (base : Addr) := base + BitVec.ofInt 64 riscvPowersDelta
 def positions (base : Addr) := base + BitVec.ofInt 64 riscvPositionsDelta
@@ -34,7 +34,7 @@ theorem run_caller (ops : List Crypto.Poly1305.RISCV64.Op) (s : CPU) :
 
 private theorem frame_captured (s : CPU) :
     let saved := Crypto.Poly1305.RISCV64.execute (callerEnter 96) s
-    saved.reg 2#5 = scratch s ∧ saved.reg 10#5 = output s ∧ saved.reg 11#5 = input s := by
+    saved.reg 2#5 = scratch s ∧ saved.reg 10#5 = input s ∧ saved.reg 11#5 = output s := by
   let saved := Crypto.Poly1305.RISCV64.execute (callerEnter 96) s
   obtain ⟨regs, _, _⟩ := Crypto.Poly1305.RISCV64.caller_enter_execution s 96
   change saved.regs = _ at regs

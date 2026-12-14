@@ -5,6 +5,16 @@ import X86.Theorems
 
 namespace Crypto.BlsFp12Frobenius.X86_64
 
+class FeatureProfile where
+  accelerated : Bool
+
+abbrev hasADX [FeatureProfile] := FeatureProfile.accelerated
+
+def selectedInstructions [FeatureProfile] := if hasADX then x86ShaInstructions else x86Instructions
+def negDelta [FeatureProfile] := if hasADX then x86ShaNegateDelta else x86NegateDelta
+
+variable [FeatureProfile]
+
 open X86
 open Crypto.X86_64 (ByteReader byte fields dataAccesses)
 open Crypto.ARM64.Imported (DataAccess)
@@ -37,7 +47,8 @@ theorem position_decodes : decodeChunk #[0x46, 0x0f, 0xb7, 0x34, 0xa8] = some po
 theorem degree_decodes : decodeChunk #[0x46, 0x0f, 0xb7, 0x7c, 0xa8, 2] = some degreeLoad := by
   decide +kernel
 
-theorem linked_decodes : (x86Instructions.mapM decodeChunk).isSome = true := by decide +kernel
+theorem linked_decodes : (selectedInstructions.mapM decodeChunk).isSome = true := by
+  cases ‹FeatureProfile› with | mk fast => cases fast <;> decide +kernel
 
 theorem table_load_access (s : Cpu) :
     dataAccesses positionLoad s = some [⟨false, (indexOperand 0).addr s (s.rip + 5#64), 2⟩] ∧

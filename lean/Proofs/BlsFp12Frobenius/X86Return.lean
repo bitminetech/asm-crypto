@@ -3,6 +3,8 @@ import Proofs.BlsFp12Frobenius.X86Platform
 
 namespace Crypto.BlsFp12Frobenius.X86_64
 
+variable [FeatureProfile]
+
 open X86 Crypto.Baseline
 open Crypto.X86_64 (byteView byteView_read64 savedReg Event platformState)
 open Crypto.ChaCha20.X86_64 (execute)
@@ -18,6 +20,7 @@ structure Return (initial out : Cpu) : Prop where
   pc : out.rip = initial.mem.readSize .q (initial.regs.get .rsp)
   stack : out.regs.get .rsp = initial.regs.get .rsp + 8#64
   live : out.ms = none
+  status : out.regs.get .rax = 0#64
   saved : ∀ i : Fin 6, out.regs.get (savedReg i) = initial.regs.get (savedReg i)
   platform : platformState out = platformState initial
   frame : ∀ p, ¬(X86_64.stack initial).Contains p → ¬(whole (output initial)).Contains p →
@@ -68,14 +71,17 @@ theorem return_from_loop {base : Val} (c : Invocation base) {s : Cpu} {earlier :
     intro j
     rw [BitVec.add_assoc, ← BitVec.ofNat_add]
     exact ready.saved _ (caller_region_contains_offset _ (spill_valid c) _ (by
-      change 8 * (5-i.val) + j.val < 48
+      change 8 * (5 - i.val) + j.val < 48
       have := i.isLt; have := j.isLt
       omega))
   have point : s.rip = base + BitVec.ofNat 64 Fragment.leave.offset := by simpa [Fragment.offset] using ready.pc
   obtain ⟨suffix, path, _, _, exactObs⟩ := local_fragment c .leave point (prior.loaded c c.placed .wrapper)
     (leave_grants c ready.live ready.pointers.stack) live
   have finishing := prior.append path
-  refine ⟨out, _, finishing, ⟨?_, outPC, outSP, live, valuesSaved, finishing.platform, ?_⟩, ⟨s, earlier, ready, trace, ?_⟩⟩
+  have zero : out.regs.get .rax = 0#64 := by
+    rw [restored, Crypto.HMACSHA256.X86_64.restored_status]
+    exact ready.status (by decide)
+  refine ⟨out, _, finishing, ⟨?_, outPC, outSP, live, zero, valuesSaved, finishing.platform, ?_⟩, ⟨s, earlier, ready, trace, ?_⟩⟩
   · rw [outMem]
     exact ready.pref.reference c.reduced
   · rw [outMem]

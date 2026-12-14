@@ -25,10 +25,10 @@ theorem multiply_jump (base : Word) (s : Arm64.State) (pc : s.pc = base + 124#64
   decide +kernel
 
 theorem negate_pool (base : Word) (s : Arm64.State) (pc : s.pc = negateBase base) :
-    BlsFpNeg.ARM64.constantAddr s = (constants base).base := by
-  simp [BlsFpNeg.ARM64.constantAddr, pc, negateBase, constants, multiplyBase, BlsFp2Mul.ARM64.constants, BlsFp2Mul.ARM64.wordRegion,
-    arm64NegateDelta, arm64MultiplyDelta, BlsFpNeg.arm64ModulusOffset, BlsFp2Mul.arm64ModulusOffset,
-    BitVec.add_assoc]
+    BlsFpNeg.ARM64.Standard.Actual.constantAddr (runDecoded BlsFpNeg.ARM64.Standard.entryMoves s) = (negPool base).base := by
+  obtain ⟨_, _, _, _, _, _, pos⟩ := BlsFpNeg.ARM64.Standard.prefix_effect s
+  simp [BlsFpNeg.ARM64.Standard.Actual.constantAddr, pos, pc, negPool,
+    BlsFpNeg.ARM64.Standard.arm64ModulusOffset, BlsFpNeg.StandardImage.arm64ModulusOffset, BitVec.add_assoc]
 
 set_option maxRecDepth 10000 in
 set_option maxHeartbeats 5000000 in
@@ -52,7 +52,7 @@ theorem count_effect {base : Word} {initial s : Arm64.State} (i : Fin 6)
 set_option maxRecDepth 10000 in
 theorem prepareNegate_effect (s : Arm64.State) :
     let out := runDecoded readyNegate s
-    out.readReg64 .x0 = s.sp + 48#64 ∧ out.readReg64 .x1 = s.readReg64 .x10 + 48#64 ∧
+    out.readReg64 .x1 = s.sp + 48#64 ∧ out.readReg64 .x0 = s.readReg64 .x10 + 48#64 ∧
       out.mem = s.mem ∧ out.pc = s.pc + 8#64 ∧ out.status = s.status ∧ out.sp = s.sp := by
   simp (config := {decide := true}) [readyNegate, addImm, runDecoded, Arm64.execInstWithSvc,
     Arm64.execAddSubImm, Arm64.evalAddSub, addWithCarry64_add, Arm64.State.readReg, Arm64.State.writeReg,
@@ -65,8 +65,8 @@ theorem prepareMultiply_effect (s : Arm64.State) (i : Fin 6)
     (powerIndex : s.readReg64 .x24 = BitVec.ofNat 64 (degree i).val)
     (laneOffset : s.readReg64 .x23 = BitVec.ofNat 64 (96 * i.val)) :
     let out := runDecoded readyMultiply s
-    out.readReg64 .x0 = laneAddr (s.readReg64 .x19) i ∧ out.readReg64 .x1 = s.sp ∧
-      out.readReg64 .x2 = laneAddr (s.readReg64 .x21) (degree i) ∧
+    out.readReg64 .x2 = laneAddr (s.readReg64 .x19) i ∧ out.readReg64 .x0 = s.sp ∧
+      out.readReg64 .x1 = laneAddr (s.readReg64 .x21) (degree i) ∧
       out.mem = s.mem ∧ out.pc = s.pc + 16#64 ∧ out.status = s.status ∧ out.sp = s.sp := by
   simp (config := {decide := true}) [Arm64.State.readReg64, Arm64.RegFile.read] at powerIndex laneOffset
   have scale : BitVec.ofNat 64 (degree i).val * 96#64 = BitVec.ofNat 64 (96 * (degree i).val) := by

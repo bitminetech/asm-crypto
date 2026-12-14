@@ -75,7 +75,7 @@ theorem address_grants {base : Addr} (c : Invocation base) {s : CPU} {prior}
     exact caller_region_read _ _ (c.tableValid .positions) (c.tableRead .positions) _ _ (by
       change 4 * (i : Nat) + 2 + 2 ≤ 24; have := i.isLt; omega)
   unfold positionAddr positions at h1 h2 left right
-  have location : 42#64 + (0x6000#64 + 950#64) = BitVec.ofInt 64 riscvPositionsDelta := by decide +kernel
+  have location : 42#64 + (0x6000#64 + 982#64) = BitVec.ofInt 64 riscvPositionsDelta := by decide +kernel
   simp only [BitVec.add_assoc] at left right h1 h2
   have even : base.toNat % 2 = 0 := c.even .wrapper
   simp (config := {decide := true}) [addresses, scalarOp, DataGrants, Op.accesses, Op.step,

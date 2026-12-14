@@ -86,12 +86,12 @@ private theorem agrees_d (s : RegisterMachine)
 
 private theorem agrees_e (s : RegisterMachine)
     (profile : DecodeProfile s) : (ChunkImageDecodeAt frobeniusInstruction Crypto.BlsFp12Frobenius.RISCV64.decodeChunk Crypto.BlsFp12Frobenius.riscvInstructions) s 0xe := by
-  sail_decode16 (0x84aa#16) in s under profile as frobeniusInstruction
+  sail_decode16 (0x84ae#16) in s under profile as frobeniusInstruction
     agrees ((fun idx => Crypto.BlsFp12Frobenius.RISCV64.decodeChunk Crypto.BlsFp12Frobenius.riscvInstructions[idx]!) 0xe)
 
 private theorem agrees_f (s : RegisterMachine)
     (profile : DecodeProfile s) : (ChunkImageDecodeAt frobeniusInstruction Crypto.BlsFp12Frobenius.RISCV64.decodeChunk Crypto.BlsFp12Frobenius.riscvInstructions) s 0xf := by
-  sail_decode16 (0x892e#16) in s under profile as frobeniusInstruction
+  sail_decode16 (0x892a#16) in s under profile as frobeniusInstruction
     agrees ((fun idx => Crypto.BlsFp12Frobenius.RISCV64.decodeChunk Crypto.BlsFp12Frobenius.riscvInstructions[idx]!) 0xf)
 
 private theorem agrees_10 (s : RegisterMachine)
@@ -101,7 +101,7 @@ private theorem agrees_10 (s : RegisterMachine)
 
 private theorem agrees_11 (s : RegisterMachine)
     (profile : DecodeProfile s) : (ChunkImageDecodeAt frobeniusInstruction Crypto.BlsFp12Frobenius.RISCV64.decodeChunk Crypto.BlsFp12Frobenius.riscvInstructions) s 0x11 := by
-  sail_decode32 (0x9098993#32) in s under profile as frobeniusInstruction
+  sail_decode32 (0xb098993#32) in s under profile as frobeniusInstruction
     agrees ((fun idx => Crypto.BlsFp12Frobenius.RISCV64.decodeChunk Crypto.BlsFp12Frobenius.riscvInstructions[idx]!) 0x11)
 
 private theorem agrees_12 (s : RegisterMachine)

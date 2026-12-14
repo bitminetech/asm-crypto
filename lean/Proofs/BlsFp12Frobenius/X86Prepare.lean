@@ -2,6 +2,8 @@ import Proofs.BlsFp12Frobenius.X86StageBase
 
 namespace Crypto.BlsFp12Frobenius.X86_64
 
+variable [FeatureProfile]
+
 open X86 Crypto.Baseline
 open Crypto.X86_64 (byteView Event)
 open Crypto.ChaCha20.X86_64 (execute fromReg)
@@ -36,7 +38,7 @@ def lowCopied (s : Cpu) := execute copy (addressedState s)
 def negatePrepared (s : Cpu) := execute readyNegate (lowCopied s)
 def negateCalled (base : Val) (s : Cpu) := callState (negatePrepared s) (negateSite base) (base + 159#64)
 
-def prepareSteps : Nat := 33 + BlsFpNeg.X86_64.program.length
+def prepareSteps : Nat := 33 + BlsFpNeg.X86_64.Standard.fullCode.length
 
 structure PrepareTrace (base : Val) (c : Invocation base) (start out : Cpu) (i : Fin 6) (events : List Event) : Prop where
   located : Addressed base c.cpu start (addressedState start) i
@@ -49,8 +51,8 @@ structure PrepareTrace (base : Val) (c : Invocation base) (start out : Cpu) (i :
   prepPc : (negatePrepared start).rip = base + 154#64
   prepSp : (negatePrepared start).regs.get .rsp = scratch c.cpu
   replay : ∃ negEvents,
-    BlsFpNeg.X86_64.Replay BlsFpNeg.x86Instructions (negateSite base) c.authority
-      (negateCalled base start) BlsFpNeg.X86_64.program negEvents out ∧
+    BlsFpNeg.X86_64.Standard.ActualRules.Replay BlsFpNeg.StandardImage.x86Instructions (negateSite base) c.authority
+      (negateCalled base start) BlsFpNeg.X86_64.Standard.fullCode negEvents out ∧
     events = observeOps addresses start ++ (observeOps copy (addressedState start) ++
       (observeOps readyNegate (lowCopied start) ++ (Callee.negate.event (negatePrepared start) :: negEvents)))
 
@@ -73,7 +75,7 @@ theorem prepare_lane {base : Val} (c : Invocation base) {s : Cpu} (i : Fin 6) (r
   let copied := execute copy indexed
   let prepared := execute readyNegate copied
   let called := callState prepared (negateSite base) (base + 159#64)
-  let out := execute BlsFpNeg.X86_64.program called
+  let out := execute BlsFpNeg.X86_64.Standard.fullCode called
   have tables := prior.tables c (fun _ _ _ => rfl)
   have indexedFacts := addressing i ready.pointers ready.pc ready.live (TablesStable.index c tables i)
   obtain ⟨indexObs, addrPath, _, indexCount, indexExact⟩ := local_fragment c .addresses ready.pc
@@ -129,15 +131,15 @@ theorem prepare_lane {base : Val} (c : Invocation base) {s : Cpu} (i : Fin 6) (r
   have seen := seen.append enters
   have callSP : called.regs.get .rsp = scratch c.cpu - 8#64 := call_sp (base := base) (callee := .negate) |>.trans
     (congrArg (· - 8#64) prepSP)
-  have callInput : called.regs.get .rsi = lane + 48#64 := by
-    change ((prepared.regs.set .rsp (prepared.regs.get .rsp - 8#64)).get .rsi) = _
+  have callInput : called.regs.get .rdi = lane + 48#64 := by
+    change ((prepared.regs.set .rsp (prepared.regs.get .rsp - 8#64)).get .rdi) = _
     have copiedBP : copied.regs.get .rbp = input c.cpu := copyFacts.srcSaved.trans indexedFacts.pointers.src
     have copiedOff : copied.regs.get .r14 = BitVec.ofNat 64 (96*i.val) :=
       (copyFacts.loopSaved .r14 (by simp)).trans indexedFacts.offset
     rw [Regs.get_set_ne _ _ _ _ (by decide), prep.2.1, copiedBP, copiedOff]
     rfl
-  have callOutput : called.regs.get .rdi = scratch c.cpu + 48#64 := by
-    change ((prepared.regs.set .rsp (prepared.regs.get .rsp - 8#64)).get .rdi) = _
+  have callOutput : called.regs.get .rsi = scratch c.cpu + 48#64 := by
+    change ((prepared.regs.set .rsp (prepared.regs.get .rsp - 8#64)).get .rsi) = _
     rw [Regs.get_set_ne _ _ _ _ (by decide), prep.1, copySP]
   have canonical : (readFp2 (byteView s.mem) lane).canonical := by
     rw [ready.pref.future i (Nat.le_refl _)]
@@ -158,7 +160,7 @@ theorem prepare_lane {base : Val} (c : Invocation base) {s : Cpu} (i : Fin 6) (r
     have inInput := lane_inside c.inputValid i p held
     exact preFrame p (fun h => c.stackInput p ⟨temporary_inside c p h, inInput⟩)
       (fun h => c.stackInput p ⟨child_inside c p h, inInput⟩)
-  have hi : BlsFpNeg.X86_64.memoryWords called (called.regs.get .rsi) = (readFp2 (byteView s.mem) lane).c1 := by
+  have hi : BlsFpNeg.X86_64.memoryWords called (called.regs.get .rdi) = (readFp2 (byteView s.mem) lane).c1 := by
     rw [native_words, callInput]
     exact congrArg BlsFp2Add.Coefficients.c1 beforeInput
   have neg : NegateReady base c.cpu called i c.authority :=
@@ -194,25 +196,27 @@ theorem prepare_lane {base : Val} (c : Invocation base) {s : Cpu} (i : Fin 6) (r
     · apply words_from_read
       intro j
       exact writeWords_word _ _ _ 6 _ j.isLt (by decide)
-  have keep (r : GPR) (a : r ∉ clobbers) (b : r ≠ .rsp) (d : r ≠ .rdi) (e : r ≠ .rsi) :
+  have keep (j : Fin 6) (r : GPR) (a : Crypto.X86_64.savedReg j = r) (b : r ≠ .rsp) (d : r ≠ .rdi) (e : r ≠ .rsi) :
       out.regs.get r = copied.regs.get r := by
     have prepReg := prepare_register copied copyFacts.live r ⟨d,e⟩
     have callReg : called.regs.get r = prepared.regs.get r := by
       unfold called callState
       exact Regs.get_set_ne _ _ _ _ (Ne.symm b)
-    exact (result.saved r a b).trans (callReg.trans prepReg)
+    have saved := result.saved j
+    rw [a] at saved
+    exact saved.trans (callReg.trans prepReg)
   refine ⟨out, _, addrPath.append (copyPath.append (prepPath.append (enters.append negPath))),
      ⟨⟨?_, ?_, ?_, ?_, ?_⟩, ?_, ?_, result.pc.trans neg.returnSlot, result.live, value, canonical, ?_⟩, ?_, ?_⟩
-  · exact (keep .rbx (by decide) (by decide) (by decide) (by decide)).trans (copyFacts.dstSaved.trans indexedFacts.pointers.dst)
-  · exact (keep .rbp (by decide) (by decide) (by decide) (by decide)).trans (copyFacts.srcSaved.trans indexedFacts.pointers.src)
-  · exact (keep .r12 (by decide) (by decide) (by decide) (by decide)).trans
+  · exact (keep 0 .rbx (by decide) (by decide) (by decide) (by decide)).trans (copyFacts.dstSaved.trans indexedFacts.pointers.dst)
+  · exact (keep 1 .rbp (by decide) (by decide) (by decide) (by decide)).trans (copyFacts.srcSaved.trans indexedFacts.pointers.src)
+  · exact (keep 2 .r12 (by decide) (by decide) (by decide) (by decide)).trans
       ((copyFacts.loopSaved .r12 (by simp)).trans indexedFacts.pointers.factor)
-  · exact (keep .r13 (by decide) (by decide) (by decide) (by decide)).trans
+  · exact (keep 3 .r13 (by decide) (by decide) (by decide) (by decide)).trans
       ((copyFacts.loopSaved .r13 (by simp)).trans indexedFacts.pointers.index)
   · rw [result.stack, callSP, BitVec.sub_add_cancel]
-  · exact (keep .r14 (by decide) (by decide) (by decide) (by decide)).trans
+  · exact (keep 4 .r14 (by decide) (by decide) (by decide) (by decide)).trans
       ((copyFacts.loopSaved .r14 (by simp)).trans indexedFacts.offset)
-  · exact (keep .r15 (by decide) (by decide) (by decide) (by decide)).trans
+  · exact (keep 5 .r15 (by decide) (by decide) (by decide) (by decide)).trans
       ((copyFacts.loopSaved .r15 (by simp)).trans indexedFacts.degree)
   · intro p awayTemp awayChild
     rw [resultMem]

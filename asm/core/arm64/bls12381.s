@@ -3933,17 +3933,16 @@ LOCAL_FUNCTION crypto_bls_fp12_inverse
 END_FUNCTION crypto_bls_fp12_inverse
 
 /*
- * crypto_bls_fp12_frobenius(result, a): a^p (Fp12.frobenius): conj(a_k)
- * g^k, with a_k the coefficient of w^k and g the frobeniusCoeff. The result is
- * separate from the input. Each of three quartic squares uses the same five
- * temporary Fp2 slots, then emits two final coefficients.
+ * crypto_bls_fp12_frobenius(a, result) -> status. Multiply the conjugate
+ * of each coefficient of w^k by g^k in a separate result buffer. The final
+ * Fp2 product returns zero, which the loop test and epilogue preserve.
  */
 .set FR_T, 0
 .set FR_SIZE, 96
 LOCAL_FUNCTION crypto_bls_fp12_frobenius
     ENTER   0, FR_SIZE
-    mov     x19, x0
-    mov     x20, x1
+    mov     x19, x1
+    mov     x20, x0
     adr     x21, 909f                       /* g^0, ..., g^5 */
     mov     x22, #0                         /* component: offset in a, then power of g */
 1:  adr     x9, 932f
@@ -4375,20 +4374,20 @@ LOCAL_FUNCTION crypto_bls_final_exponentiation
     C2      crypto_bls_fp12_inverse, x20, 0, x21, FE_U          /* t = conj(f) / f */
     C2      crypto_bls_fp12_conjugate, x20, 0, x21, FE_A
     F12MUL  x21, FE_T, x21, FE_A, x21, FE_U
-    C2      crypto_bls_fp12_frobenius, x21, FE_A, x21, FE_T     /* m = frob(frob(t)) t */
-    C2      crypto_bls_fp12_frobenius, x21, FE_C, x21, FE_A
+    C2      crypto_bls_fp12_frobenius, x21, FE_T, x21, FE_A     /* m = frob(frob(t)) t */
+    C2      crypto_bls_fp12_frobenius, x21, FE_A, x21, FE_C
     F12MUL  x21, FE_M, x21, FE_C, x21, FE_T
     C3      crypto_bls_fp12_cyclotomic_pow, x21, FE_M, x22, 16, x21, FE_U  /* a = (m^((|x| + 1) / 3))^(|x| + 1) */
     C3      crypto_bls_fp12_cyclotomic_pow, x21, FE_U, x22, 8, x21, FE_A
     C3      crypto_bls_fp12_cyclotomic_pow, x21, FE_A, x22, 0, x21, FE_U   /* b = frob(a) conj(a^|x|) */
     /* FE_C is available until the next cyclotomic power. */
     C2      crypto_bls_fp12_conjugate, x21, FE_U, x21, FE_C
-    C2      crypto_bls_fp12_frobenius, x21, FE_T, x21, FE_A
+    C2      crypto_bls_fp12_frobenius, x21, FE_A, x21, FE_T
     F12MUL  x21, FE_B, x21, FE_T, x21, FE_C
     C3      crypto_bls_fp12_cyclotomic_pow, x21, FE_B, x22, 0, x21, FE_U   /* c = (b^|x|)^|x| frob(frob(b)) conj(b) */
     C3      crypto_bls_fp12_cyclotomic_pow, x21, FE_U, x22, 0, x21, FE_C
-    C2      crypto_bls_fp12_frobenius, x21, FE_U, x21, FE_B
-    C2      crypto_bls_fp12_frobenius, x21, FE_T, x21, FE_U
+    C2      crypto_bls_fp12_frobenius, x21, FE_B, x21, FE_U
+    C2      crypto_bls_fp12_frobenius, x21, FE_U, x21, FE_T
     F12MUL  x21, FE_A, x21, FE_C, x21, FE_T
     C2      crypto_bls_fp12_conjugate, x21, FE_B, x21, FE_U
     F12MUL  x21, FE_C, x21, FE_A, x21, FE_U

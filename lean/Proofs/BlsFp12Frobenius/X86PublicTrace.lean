@@ -2,6 +2,8 @@ import Proofs.BlsFp12Frobenius.X86PublicFrame
 
 namespace Crypto.BlsFp12Frobenius.X86_64
 
+variable [FeatureProfile]
+
 open X86
 open Crypto.X86_64 (Event)
 open Crypto.ChaCha20.X86_64 (execute)
@@ -46,7 +48,7 @@ theorem loop_length {base : Val} {c : Invocation base} {n : Nat} {s : Cpu} {even
   induction a with
   | capture =>
     rw [observation_length]
-    rfl
+    rw [Nat.zero_mul, Nat.add_zero]; rfl
   | iteration _ _ _ _ _ _ _ _ prepCount productCount ih =>
     simp only [List.length_append, observation_length, prepCount, productCount, ih]
     have size : count.length = 3 := rfl

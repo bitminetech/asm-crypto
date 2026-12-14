@@ -10,6 +10,7 @@ structure LoopPosition (base : Word) (initial curr : Arm64.State) (n : Nat) : Pr
   pointers : Pointers base initial curr n
   pc : curr.pc = (if n = 6 then base + 140#64 else base + 48#64)
   live : curr.status = .Running
+  zero : n ≠ 0 → curr.readReg64 .x0 = 0#64
   pref : Prefix (input initial) (output initial) (stack initial) initial.mem curr.mem n
   saved : ∀ p, (spill initial).Contains p → curr.mem.cells p = (captured initial).mem.cells p
 
@@ -25,7 +26,7 @@ inductive LoopTrace (base : Word) (initial : Arm64.State) : Nat → Arm64.State 
       LoopTrace base initial (n + 1) (runDecoded count product)
         (((seen ++ prep) ++ mul) ++ decodedEvents count product)
 
-def laneSteps : Nat := 23 + BlsFpNeg.ARM64.program.length + BlsFp2Mul.ARM64.code.length
+def laneSteps : Nat := 23 + BlsFpNeg.ARM64.Standard.Actual.fullCode.length + BlsFp2MulStandard.ARM64.code.length
 
 def loopSteps (n : Nat) : Nat := 12 + n * laneSteps
 
@@ -54,7 +55,7 @@ theorem loop_next {base : Word} (c : Invocation base) (baseAligned : base.toNat 
   have liveOut : out.status = .Running := live.trans complete.live
   obtain ⟨controlObs, controlled, controlLength, controlEventsExact⟩ := fragment_execution (f := .count) complete.pc
     (beforeFold.loaded c.placed .wrapper) liveOut
-  have next := Prefix.advance ready.pref complete.memory c.inputValid c.outputValid c.placement c.stackInput c.stackOutput
+  have next := Prefix.advance ready.pref complete.memory c.inputValid c.outputValid (.inr c.placement) c.stackInput c.stackOutput
   have pref : Prefix (input c.cpu) (output c.cpu) (stack c.cpu) c.cpu.mem out.mem (i.val + 1) :=
     memory.symm ▸ next
   have finishPc : out.pc = (if i.val + 1 = 6 then base + 140#64 else base + 48#64) := by
@@ -63,7 +64,10 @@ theorem loop_next {base : Word} (c : Invocation base) (baseAligned : base.toNat 
       simpa only [if_pos endOfLoop, if_pos countEnd] using pc
     · have countMore : i.val + 1 ≠ 6 := by omega
       simpa only [if_neg endOfLoop, if_neg countMore] using pc
-  refine ⟨out, _, beforeFold.append controlled, ⟨pointers, finishPc, liveOut, pref, ?_⟩, ?_, ?_⟩
+  have zero : out.readReg64 .x0 = 0#64 :=
+    ((Crypto.AES128CTR.ARM64.decoded_register_frame (fun n => decide (n = 0)) count product
+      (by decide +kernel)).regs 0 rfl).trans complete.zero
+  refine ⟨out, _, beforeFold.append controlled, ⟨pointers, finishPc, liveOut, fun _ => zero, pref, ?_⟩, ?_, ?_⟩
   swap
   · simp only [List.length_append, prepLength, productLength, controlLength, length, loopSteps, Nat.add_mul, Nat.one_mul]
     change _ + _ + _ + 3 = _
@@ -91,7 +95,7 @@ theorem loop_start {base : Word} (c : Invocation base) :
     exact bound
   have len : obs.length = 12 := length
   have count : obs.length = loopSteps 0 := by simpa only [loopSteps, Nat.zero_mul, Nat.add_zero] using len
-  refine ⟨obs, trace, ⟨entry.pointers, entry.pc, live, ⟨?_, ?_, ?_⟩, fun _ _ => rfl⟩, count, ?_⟩
+  refine ⟨obs, trace, ⟨entry.pointers, entry.pc, live, fun h => False.elim (h rfl), ⟨?_, ?_, ?_⟩, fun _ _ => rfl⟩, count, ?_⟩
   · intro i impossible
     exact (Nat.not_lt_zero i.val impossible).elim
   · intro i _

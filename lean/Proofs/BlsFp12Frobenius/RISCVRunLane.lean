@@ -12,6 +12,7 @@ open Crypto.BlsFpNeg (negateWords)
 structure CompletedLane (base : Addr) (initial before current : CPU) (i : Fin 6) : Prop where
   pc : current.pc = base + 122#64
   pointers : Pointers base initial current i.val
+  status : current.reg 10#5 = 0#64
   result : LaneFlow (input initial) (output initial) (stack initial) i before.mem current.mem
   spill : ∀ p, (RISCV64.spill initial).Contains p → current.mem.cells p = before.mem.cells p
   platform : ∀ r, r = 3#5 ∨ r = 4#5 → current.reg r = before.reg r
@@ -20,10 +21,10 @@ def multiplyArgs (s : CPU) := run readyMultiply s
 def multiplyCall (s : CPU) := run [callMultiply] (multiplyArgs s)
 
 def ProductTrace {base : Addr} (c : Invocation base) (s : CPU) (i : Fin 6) (events : List (List Observation)) : Prop :=
-  ∃ (ready : MultiplyReady base c.cpu (multiplyCall s) i) (inner : BlsFp2Mul.RISCV64.Invocation (multiplySite base)),
+  ∃ (ready : MultiplyReady base c.cpu (multiplyCall s) i) (inner : BlsFp2MulStandard.RISCV64.Invocation (multiplySite base)),
     inner.cpu.regs = (multiplyCall s).regs ∧ inner.cpu.pc = (multiplyCall s).pc ∧
     events = (observations readyMultiply s ++ observations [callMultiply] (multiplyArgs s)) ++
-      nativeEvents (BlsFp2Mul.RISCV64.trace inner.cpu)
+      nativeEvents (BlsFp2MulStandard.RISCV64.trace inner.cpu)
 
 set_option maxRecDepth 19000 in
 set_option maxHeartbeats 7200000 in
@@ -70,7 +71,7 @@ theorem run_lane {base : Addr} (c : Invocation base) {before s : CPU} {past} (pr
     exact (result.registers r h).trans (((fragments_keep args r h).2.2.2.2.2.2.1).trans
       (((fragments_keep s r h).2.2.2.2.2.1).trans (ready.platform r h)))
   refine ⟨out, _, (prepared.append call).append path,
-    ⟨result.pc, result.pointers, ⟨laneValue, laneFrame⟩, spillFrame, registers⟩, ?_⟩
+    ⟨result.pc, result.pointers, result.status, ⟨laneValue, laneFrame⟩, spillFrame, registers⟩, ?_⟩
   exact ⟨chosen, multiply_inputs c beforeChild i chosen, rfl, rfl, rfl⟩
 
 end Crypto.BlsFp12Frobenius.RISCV64

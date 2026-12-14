@@ -39,8 +39,8 @@ set_option maxHeartbeats 5500000 in
 theorem copy_footprint (s : Arm64.State)
     (sourceFit : (copiedRegion (source s) 6).Valid) (targetFit : (copiedRegion (target s) 6).Valid)
     (apart : (copiedRegion (target s) 6).Disjoint (copiedRegion (source s) 6))
-    (readable : ∀ i : Fin 6, s.mem.canRead (source s + BitVec.ofNat 64 (8*i.val)) 8 = true)
-    (writable : ∀ i : Fin 6, s.mem.canWrite (target s + BitVec.ofNat 64 (8*i.val)) 8 = true)
+    (readable : ∀ i : Fin 6, s.mem.canRead (source s + BitVec.ofNat 64 (8 * i.val)) 8 = true)
+    (writable : ∀ i : Fin 6, s.mem.canWrite (target s + BitVec.ofNat 64 (8 * i.val)) 8 = true)
     (n : Nat) (fits : n ≤ 3) :
     decodedEvents (pairs n) s = copyEvents s.pc s.sp (source s) (target s) n := by
   induction n with
@@ -48,10 +48,10 @@ theorem copy_footprint (s : Arm64.State)
   | succ n ih =>
     let mid := runDecoded (pairs n) s
     have before := copy_frames s sourceFit targetFit apart readable writable n (by omega)
-    have read (i : Fin 6) : mid.mem.canRead (source s + BitVec.ofNat 64 (8*i.val)) 8 = true := by
+    have read (i : Fin 6) : mid.mem.canRead (source s + BitVec.ofNat 64 (8 * i.val)) 8 = true := by
       rw [before.memory]
       exact writeWords_canRead _ _ _ _ _ _ (readable i)
-    have write (i : Fin 6) : mid.mem.canWrite (target s + BitVec.ofNat 64 (8*i.val)) 8 = true := by
+    have write (i : Fin 6) : mid.mem.canWrite (target s + BitVec.ofNat 64 (8 * i.val)) 8 = true := by
       rw [before.memory, writeWords_canWrite]
       exact writable i
     have lowOff : 8*(2*n) = 16*n := by omega

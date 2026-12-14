@@ -3,6 +3,8 @@ import Proofs.HMACSHA256.BorrowedNative
 
 namespace Crypto.BlsFp12Frobenius.X86_64
 
+variable [FeatureProfile]
+
 open X86 Crypto.Baseline
 open Crypto.X86_64 (Environment Event byteView ReportedAccess platformState savedReg)
 open Crypto.HMACSHA256 (BorrowedNative)
@@ -17,6 +19,7 @@ structure ScheduledResult {base : Val} (c : Invocation base) (out : Cpu) : Prop 
   pc : out.rip = c.cpu.mem.readSize .q (c.cpu.regs.get .rsp)
   sp : out.regs.get .rsp = c.cpu.regs.get .rsp + 8#64
   live : out.ms = none
+  status : out.regs.get .rax = 0#64
   saved : ∀ i : Fin 6, out.regs.get (savedReg i) = c.cpu.regs.get (savedReg i)
   platform : platformState out = platformState c.cpu
   frame : ∀ p, (parameters base c.cpu).protected p → ¬ (parameters base c.cpu).exclusive p →
@@ -36,7 +39,7 @@ private theorem transport {base : Val} (c : Invocation base) {out : Cpu} {m : Me
     simp only [byteView, Arm64.Memory.ofFn]
     exact congrArg (fun value => some (none, value))
       (agree p (.inr (.inl (lane_inside c.outputValid i p inside))))
-  refine ⟨sameValues.trans bare.value, bare.pc, bare.stack, bare.live, bare.saved, bare.platform, ?_⟩
+  refine ⟨sameValues.trans bare.value, bare.pc, bare.stack, bare.live, bare.status, bare.saved, bare.platform, ?_⟩
   intro p held away
   have same : (byteView m).cells p = (byteView out.mem).cells p := congrArg (fun value => some (none, value)) (agree p held)
   exact same.trans (bare.frame p (fun h => away (.inr h)) (fun h => away (.inl h)))

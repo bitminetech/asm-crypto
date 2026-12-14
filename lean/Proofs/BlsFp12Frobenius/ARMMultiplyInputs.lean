@@ -12,9 +12,9 @@ structure MultiplyReady (base : Word) (initial curr : Arm64.State) (i : Fin 6) :
   pc : curr.pc = multiplyBase base
   live : curr.status = .Running
   placed : (Image.multiply.program base).CodeLoaded curr.mem
-  dst : curr.readReg64 .x0 = laneAddr (output initial) i
-  src : curr.readReg64 .x1 = scratch initial
-  factor : curr.readReg64 .x2 = laneAddr (powers base).base (degree i)
+  dst : curr.readReg64 .x2 = laneAddr (output initial) i
+  src : curr.readReg64 .x0 = scratch initial
+  factor : curr.readReg64 .x1 = laneAddr (powers base).base (degree i)
   stack : curr.sp = scratch initial
   link : (curr.readReg64 .lr).toNat % 4 = 0
   read : ∀ p, initial.mem.canRead p 1 = true → curr.mem.canRead p 1 = true
@@ -27,15 +27,15 @@ structure MultiplyReady (base : Word) (initial curr : Arm64.State) (i : Fin 6) :
     BlsFpNeg.modulus * BlsFpNeg.modulus
 
 def multiply_args {base : Word} (c : Invocation base) {s : Arm64.State} (i : Fin 6)
-    (ready : MultiplyReady base c.cpu s i) : BlsFp6Mul.ARM64.LeafMul.Invocation (multiplyBase base) := by
-  have areaD : BlsFp2Mul.ARM64.result s = fp2Region (laneAddr (output c.cpu) i) := by
-    change (⟨s.readReg64 .x0, 96⟩ : Region) = _
-    rw [ready.dst]; rfl
-  have areaA : BlsFp2Mul.ARM64.left s = work c.cpu := by
-    change (⟨s.readReg64 .x1, 96⟩ : Region) = _
-    rw [ready.src, work_region]; rfl
-  have areaB : BlsFp2Mul.ARM64.right s = fp2Region (laneAddr (powers base).base (degree i)) := by
+    (ready : MultiplyReady base c.cpu s i) : BlsFp2MulStandard.ARM64.Invocation (multiplyBase base) := by
+  have areaD : BlsFp2MulStandard.ARM64.result s = fp2Region (laneAddr (output c.cpu) i) := by
     change (⟨s.readReg64 .x2, 96⟩ : Region) = _
+    rw [ready.dst]; rfl
+  have areaA : BlsFp2MulStandard.ARM64.left s = work c.cpu := by
+    change (⟨s.readReg64 .x0, 96⟩ : Region) = _
+    rw [ready.src, work_region]; rfl
+  have areaB : BlsFp2MulStandard.ARM64.right s = fp2Region (laneAddr (powers base).base (degree i)) := by
+    change (⟨s.readReg64 .x1, 96⟩ : Region) = _
     rw [ready.factor]; rfl
   have below := child_allocated ready.stack
   have outputHeld := lane_inside c.outputValid i
@@ -63,8 +63,8 @@ def multiply_args {base : Word} (c : Invocation base) {s : Arm64.State} (i : Fin
     rightValid := by rw [areaB]; exact powers_valid c _
     resultValid := by rw [areaD]; exact lane_valid c.outputValid _
     stackValid := by rw [below]; exact child_valid c
-    leftAlias := Or.inr (by rw [areaD, areaA]; exact fun p h => c.stackOutput p ⟨work_inside c p h.2, outputHeld p h.1⟩)
-    rightAlias := Or.inr (by rw [areaD, areaB]; exact fun p h => c.outputTable .powers p ⟨outputHeld p h.1, factorHeld p h.2⟩)
+    leftAlias := (by rw [areaD, areaA]; exact fun p h => c.stackOutput p ⟨work_inside c p h.2, outputHeld p h.1⟩)
+    rightAlias := (by rw [areaD, areaB]; exact fun p h => c.outputTable .powers p ⟨outputHeld p h.1, factorHeld p h.2⟩)
     stackCode := by rw [below]; exact fun p h => c.stackCode .multiply p ⟨child_inside c p h.1, h.2⟩
     stackConstant := by rw [below]; exact fun p h => c.stackTable .modulus p ⟨child_inside c p h.1, h.2⟩
     stackSquared := by rw [below]; exact fun p h => c.stackTable .squared p ⟨child_inside c p h.1, h.2⟩

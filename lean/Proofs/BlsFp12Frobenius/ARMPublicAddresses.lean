@@ -13,7 +13,7 @@ def indexEvents (base sp : Word) (i : Fin 6) : List InstructionObservation :=
    quiet (base + 64#64) sp, quiet (base + 68#64) sp]
 
 private theorem index_shift_raw (i : Fin 6) :
-    BitVec.ofNat 64 i.val <<< 2 = BitVec.ofNat 64 (4*i.val) := by
+    BitVec.ofNat 64 i.val <<< 2 = BitVec.ofNat 64 (4 * i.val) := by
   fin_cases i <;> decide +kernel
 
 set_option maxRecDepth 16000 in

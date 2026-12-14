@@ -3,6 +3,8 @@ import Proofs.BlsFp12Frobenius.X86ProductStage
 
 namespace Crypto.BlsFp12Frobenius.X86_64
 
+variable [FeatureProfile]
+
 open X86
 open Crypto.X86_64 (Event)
 open Crypto.ChaCha20.X86_64 (execute)
@@ -24,13 +26,13 @@ theorem prepare_public {base : Val} (c d : Invocation base) (same : SamePublic c
     events = other := by
   obtain ⟨negLeft, replayLeft, rfl⟩ := one.replay
   obtain ⟨negRight, replayRight, rfl⟩ := two.replay
-  have borrowed : BlsFpNeg.X86_64.SameAddress (negateCalled base s) (negateCalled base t) := by
+  have borrowed : BlsFpNeg.X86_64.Standard.ActualRules.EntryPublic (negateCalled base s) (negateCalled base t) := by
     constructor
     · rw [one.negation.pc, two.negation.pc]
     · simp only [BlsFpNeg.X86_64.inputAddr, one.negation.src, two.negation.src, same.source]
     · simp only [BlsFpNeg.X86_64.resultAddr, one.negation.dst, two.negation.dst, same.temp]
     · simp only [BlsFpNeg.X86_64.stackAddr, one.negation.stack, two.negation.stack, same.temp]
-  have child := BlsFpNeg.X86_64.public_trace replayLeft replayRight borrowed one.negation.pc
+  have child := BlsFpNeg.X86_64.Standard.ActualRules.entry_public replayLeft replayRight one.negation.live two.negation.live borrowed one.negation.pc
   have indexed1 := addressing_public i a.pointers a.pc a.live one.located.live
   have indexed2 := addressing_public i b.pointers b.pc b.live two.located.live
   have copied1 := observed_copy _ one.located.live one.outputFit one.inputFit one.copyApart 6 (by decide)
@@ -53,16 +55,16 @@ theorem product_public {base : Val} (c d : Invocation base) (same : SamePublic c
     events = other := by
   obtain ⟨mulLeft, replayLeft, rfl⟩ := one.replay
   obtain ⟨mulRight, replayRight, rfl⟩ := two.replay
-  have borrowed : BlsFp2Mul.X86_64.SamePublic (multiplyCalled base s) (multiplyCalled base t) := by
+  have borrowed : BlsFp2MulStandard.X86_64.SamePublic (multiplyCalled base s) (multiplyCalled base t) := by
     constructor
     · rw [one.applied.pc, two.applied.pc]
     · rw [one.applied.stack, two.applied.stack, same.temp]
     · rw [one.applied.dst, two.applied.dst, same.result]
-    · rw [one.applied.src, two.applied.src, same.temp]
     · rw [one.applied.factor, two.applied.factor]
+    · rw [one.applied.src, two.applied.src, same.temp]
     · exact one.link.trans two.link.symm
-  have child := BlsFp2Mul.X86_64.public_trace (multiply_inputs c i one.applied)
-    (multiply_inputs d i two.applied) borrowed replayLeft replayRight
+  have child := BlsFp2MulStandard.X86_64.public_trace (BlsFp2MulStandard.X86_64.clipped (multiply_inputs c i one.applied))
+    (BlsFp2MulStandard.X86_64.clipped (multiply_inputs d i two.applied)) borrowed replayLeft replayRight
   have mul1 := multiply_pure s (show (multiplyPrepared s).ms = none from one.applied.live)
   have mul2 := multiply_pure t (show (multiplyPrepared t).ms = none from two.applied.live)
   rw [mul1, mul2, child, pcS, pcT]

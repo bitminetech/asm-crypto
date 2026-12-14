@@ -2,6 +2,8 @@ import Proofs.BlsFp12Frobenius.X86Entry
 
 namespace Crypto.BlsFp12Frobenius.X86_64
 
+variable [FeatureProfile]
+
 open X86
 open Crypto.ChaCha20.X86_64 (execute relative fromReg)
 

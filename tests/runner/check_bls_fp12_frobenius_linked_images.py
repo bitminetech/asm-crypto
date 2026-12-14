@@ -1,6 +1,8 @@
 """Bind Fp12 Frobenius, its fixed tables, and its scalar and quadratic callees."""
 
 import argparse
+from concurrent.futures import ThreadPoolExecutor
+import importlib.util
 import json
 from pathlib import Path
 import re
@@ -11,7 +13,10 @@ from tempfile import TemporaryDirectory
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import check_bls_fp2_mul_linked_images as multiply
+import check_bls_fp2_mul_standard_linked_images as multiply
+import check_bls_fp_neg_standard_linked_images as negative
+from check_bls_fp_sub_linked_images import EXPORTED, MEMBER
+from check_bls_fp_inverse_linked_images import relink
 import check_bls_fp_neg_linked_images as negate
 import check_bls_fp6_neg_linked_images as linked
 from check_arm64_artifacts import require
@@ -21,9 +26,37 @@ LEAF = "crypto_bls_fp12_frobenius"
 MODEL = "lean/Models/BlsFp12FrobeniusImage.lean"
 TABLE_MODEL = "lean/Models/BlsFp12FrobeniusTable.lean"
 SIZES = {"arm64": 172, "x86_64": 208, "riscv64": 160}
-CALLEES = (negate, multiply)
+CALLEES = (negative, multiply)
 DEGREES = (0, 2, 4, 1, 3, 5)
 INDEX_BYTES = b"".join(struct.pack("<HH", 96 * i, degree) for i, degree in enumerate(DEGREES))
+
+
+# The final exponentiation passes T→A, A→C, A→T, B→U, then U→T.
+PARENT = "crypto_bls_final_exponentiation"
+PARENT_SIZE = {"arm64": 0x164, "x86_64": 0x1ec, "riscv64": 0x1b2}
+SETUPS = {
+    "arm64": (
+        (0x5c, "a0020091a1021291"),
+        (0x68, "a0021291a1022491"),
+        (0xc0, "a0021291a1020091"),
+        (0xfc, "a0021b91a1022d91"),
+        (0x108, "a0022d91a1020091"),
+    ),
+    "x86_64": (
+        (0x65, "498d3c24498db42480040000"),
+        (0x7a, "498dbc2480040000498db42400090000"),
+        (0x104, "498dbc2480040000498d3424"),
+        (0x164, "498dbc24c0060000498db424400b0000"),
+        (0x175, "498dbc24400b0000498d3424"),
+    ),
+    "riscv64": (
+        (0x5e, "4e8593850948"),
+        (0x6e, "13850948a54fa20fb385f901"),
+        (0xe0, "13850948ce85"),
+        (0x130, "1385096c856f938f0fb4b385f901"),
+        (0x140, "856f938f0fb43385f901ce85"),
+    ),
+}
 
 
 def adr(word, pc):
@@ -82,17 +115,26 @@ def inspect(path, os_name, isa, parents, nm, objdump):
     constants = table_reader(path, os_name, isa, base + references[0][1], 576)
     indices = table_reader(path, os_name, isa, base + references[1][1], 24)
     require(indices == INDEX_BYTES, f"{path}: unexpected Frobenius coefficient permutation")
-    spans = (negate.LAYOUT[isa][1], multiply.SIZES[isa])
+    spans = (negative.LAYOUT[isa][1], multiply.SIZES[isa])
     targets = []
-    for callee, model, size in zip(CALLEES, parents, spans):
+    for callee, size in zip(CALLEES, spans, strict=True):
         address, data = linked.region(os_name, path, isa, callee.LEAF, size, nm)
-        require(data == b"".join(model[isa][0]), f"{path}: linked {callee.LEAF} mismatch")
+        require(BINDER.sha256(data) == parents[callee]["code_sha256"], f"{path}: linked {callee.LEAF} mismatch")
         targets.append(address)
     branches = call_targets(code, base, isa)
     require([target for _, target in branches] == targets, f"{path}: unexpected Frobenius callees")
     if isa == "riscv64":
-        for start, length in zip([base, *targets], [SIZES[isa], *spans]):
+        require(negate.elf_executable_bytes(path, base + SIZES[isa], 2) == bytes.fromhex("1301"),
+                f"{path}: Frobenius return fetch suffix differs")
+        for start, length in zip(targets, spans, strict=True):
             negate.elf_executable_bytes(path, start + length, 2)
+    parent, body = linked.region(os_name, path, isa, PARENT, PARENT_SIZE[isa], nm)
+    parent_code = negate.chunks(path, parent, body, isa, objdump)
+    sites = [i for i, target in call_targets(parent_code, parent, isa) if target == base]
+    require(sites == [i for i, _ in SETUPS[isa]], f"{path}: wrong Frobenius calls")
+    for site, args in SETUPS[isa]:
+        require(body[site - len(args) // 2:site].hex() == args,
+                f"{path}: wrong Frobenius arguments at {site:#x}")
     return code, tuple(offset for offset, _ in branches), tuple(target - base for target in targets), references, constants
 
 
@@ -156,7 +198,7 @@ def object_provenance(obj, os_name, isa, model, nm, objdump):
 
 def image_source(models):
     output = ["namespace Crypto.BlsFp12Frobenius"]
-    for isa, prefix in (("arm64", "arm64"), ("x86_64", "x86"), ("riscv64", "riscv")):
+    for isa, prefix in (("arm64", "arm64"), ("x86_64", "x86"), ("x86_64-sha", "x86Sha"), ("riscv64", "riscv")):
         code, calls, targets, references, _ = models[isa]
         output.extend(("", f"def {prefix}NegateOffset : Nat := {calls[0]}",
                        f"def {prefix}MultiplyOffset : Nat := {calls[1]}",
@@ -184,50 +226,89 @@ def table_source(constants):
     return "\n".join(result + ["", "end Crypto.BlsFp12Frobenius", ""])
 
 
-def check(build, nm, root, *, objdump="llvm-objdump", lld="ld.lld", lld_link="lld-link", ld64="ld64.lld", generate=None):
-    parent_reports = [callee.verify(build, nm, objdump, lld, lld_link, ld64) for callee in CALLEES]
-    parents = [item[1] for item in parent_reports]
-    reports = {}
-    models = {}
-    with TemporaryDirectory() as scratch:
-        for isa in SIZES:
-            for os_name in ("linux",) if isa == "riscv64" else ("linux", "macos", "windows"):
-                target = f"{os_name}-{isa}"
-                directory = build / target
-                obj, archive = directory / negate.MEMBER, directory / "libasm-crypto.a"
-                contents, archive_bytes = obj.read_bytes(), archive.read_bytes()
-                export = ("_" if os_name == "macos" else "") + negate.EXPORTED
-                require(BINDER.archive_object(archive_bytes, negate.MEMBER) == contents, f"{target}: archive mismatch")
-                index = BINDER.archive_binding(os_name, archive_bytes, contents, export.encode(), negate.MEMBER)
+def check(build, nm, root, *, objdump="llvm-objdump", lld="ld.lld",
+          lld_link="lld-link", ld64="ld64.lld", generate=None):
+    reports = {child: child.check(build, nm, root, objdump=objdump, lld=lld,
+                                 lld_link=lld_link, ld64=ld64) for child in CALLEES}
+
+    accelerated = negative.check(build, nm, root, objdump=objdump, lld=lld,
+                                 lld_link=lld_link, ld64=ld64, accelerated=True)
+    reports[negative].update({target + "-sha": entry for target, entry in accelerated.items()})
+    require(len(reports[multiply]) == 13 and all(set(r) == set(reports[multiply]) for r in reports.values()),
+            "Fp12 Frobenius requires the same thirteen profiles for every child")
+
+    def inspect_isa(isa):
+        # Use an independent member inventory per ISA. SHA profiles replace
+        # sha256.o, and the x86 ADX profile also replaces bls12381.o.
+        spec = importlib.util.spec_from_file_location("archive_inventory",
+                                                      Path(__file__).with_name("check_arm64_artifacts.py"))
+        inventory = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(inventory)
+        baseline = inventory.CORE_OBJECTS
+        results, wrappers = {}, {}
+        with TemporaryDirectory(prefix="bls-fp12-frobenius-") as scratch:
+            for target in reports[multiply]:
+                normal = target.removesuffix("-sha")
+                os_name, arch = normal.split("-", 1)
+                if arch != isa:
+                    continue
+                suffix = target[len(normal):]
+                adx = bool(suffix) and isa == "x86_64"
+                key = "x86_64-sha" if adx else isa
+                member_name = "bls12381x.o" if adx else MEMBER
+                folder = build / normal
+                obj, archive = folder / member_name, folder / f"libasm-crypto{suffix}.a"
+                member, raw_archive = obj.read_bytes(), archive.read_bytes()
+                export = ("_" if os_name == "macos" else "") + EXPORTED
+                inventory.CORE_OBJECTS = tuple(
+                    member_name if name == "bls12381.o" else
+                    "sha256x.o" if suffix and name == "sha256.o" else name for name in baseline)
+                require(inventory.archive_object(raw_archive, member_name) == member,
+                        f"{target}: archive member differs from the object")
+                index = BINDER.archive_binding(os_name, raw_archive, member, export.encode(), member_name)
                 probe = Path(scratch) / target
-                linked.relink(isa, os_name, archive, probe, export, lld, lld_link, ld64)
-                model = inspect(probe, os_name, isa, parents, nm, objdump)
-                require(models.setdefault(isa, model) == model, f"{target}: linked Frobenius image mismatch")
-                object_provenance(obj, os_name, isa, model, nm, objdump)
-                runner_hash = {}
-                if os_name != "macos":
-                    runner = directory / ("runner.exe" if os_name == "windows" else "runner")
-                    require(inspect(runner, os_name, isa, parents, nm, objdump) == model,
-                            f"{target}: runner Frobenius image mismatch")
-                    runner_hash = {"runner_sha256": BINDER.sha256(runner.read_bytes())}
-                reports[target] = {
-                    "archive_member_entry": index, "archive_sha256": BINDER.sha256(archive_bytes),
-                    "object_sha256": BINDER.sha256(contents), "relink_sha256": BINDER.sha256(probe.read_bytes()),
-                    "code_sha256": BINDER.sha256(b"".join(model[0])), "call_offsets": model[1],
-                    "callee_deltas": model[2], "table_references": model[3], "table_sha256": BINDER.sha256(model[4]),
-                    "callees": {callee.LEAF: report[0][target] for callee, report in zip(CALLEES, parent_reports)},
-                    **runner_hash,
+                relink(isa, os_name, archive, probe, export, lld, lld_link, ld64)
+                children = {child: report[target] for child, report in reports.items()}
+                wrapper = inspect(probe, os_name, isa, children, nm, objdump)
+                require(wrappers.setdefault(key, wrapper) == wrapper, f"{target}: different linked wrapper")
+                code, sites, deltas, references, constants = wrapper
+                object_provenance(obj, os_name, isa, wrapper, nm, objdump)
+                result = {
+                    "archive_member_entry": index,
+                    "archive_sha256": BINDER.sha256(raw_archive),
+                    "object_sha256": BINDER.sha256(member),
+                    "relink_sha256": BINDER.sha256(probe.read_bytes()),
+                    "code_sha256": BINDER.sha256(b"".join(code)),
+                    "call_sites": sites, "callee_deltas": deltas,
+                    "table_offsets": references,
+                    "powers_sha256": BINDER.sha256(constants),
+                    "positions_sha256": BINDER.sha256(INDEX_BYTES),
+                    "caller_setups": SETUPS[isa],
+                    **{child.LEAF: report for child, report in children.items()},
                 }
-    constants = models["arm64"][4]
-    require(all(model[4] == constants for model in models.values()), "Frobenius powers differ by ISA")
-    if generate:
-        generate.write_text(image_source(models))
+                if os_name != "macos":
+                    runner = folder / ("runner" + suffix + (".exe" if os_name == "windows" else ""))
+                    require(inspect(runner, os_name, isa, children, nm, objdump) == wrapper,
+                            f"{target}: runner differs from relink")
+                    result["runner_sha256"] = BINDER.sha256(runner.read_bytes())
+                results[target] = result
+        return results, wrappers
+
+    results, wrappers = {}, {}
+    with ThreadPoolExecutor(max_workers=3) as pool:
+        for entries, models in pool.map(inspect_isa, SIZES):
+            results.update(entries)
+            wrappers.update(models)
+    require(len(results) == 13 and len(wrappers) == 4, "missing Fp12 Frobenius profiles")
+    for wrapper in wrappers.values():
+        require((root / TABLE_MODEL).read_text() == table_source(wrapper[4]),
+                "Frobenius coefficient table differs")
+    source = image_source(wrappers)
+    if generate is not None:
+        generate.write_text(source)
     else:
-        require((root / MODEL).read_text() == image_source(models), "Native Frobenius byte model differs")
-        require((root / TABLE_MODEL).read_text() == table_source(constants), "Native Frobenius tables differ")
-        for callee in CALLEES:
-            callee.check(build, nm, root, objdump=objdump, lld=lld, lld_link=lld_link, ld64=ld64)
-    return reports
+        require((root / MODEL).read_text() == source, "Fp12 Frobenius model differs from checked targets")
+    return results
 
 
 if __name__ == "__main__":
