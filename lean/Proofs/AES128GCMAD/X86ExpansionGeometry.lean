@@ -10,7 +10,7 @@ open Crypto.HMACSHA256.X86_64 (pushedMemory)
 open Crypto.X86_64 (Event savedReg)
 open Crypto.X86_64.Linked (LinkedReplay)
 open Crypto.Poly1305.X86_64 (callerStack)
-open Crypto.AES128CTR.X86_64 (ExpandLayout ExpandRegions CtrCodeLoaded CtrCodeAuthority expandStack
+open Crypto.AES128CTR.X86_64 (ExpandLayout ExpandRegions expand_scratch_inside CtrCodeLoaded CtrCodeAuthority expandStack
   expandStackRegion expandScheduleRegion expandKeyRegion literalRegion)
 
 structure WorkRegisters {base : Val} (call : Invocation base) (s : Cpu) : Prop where
@@ -53,7 +53,7 @@ theorem expansion_geometry {base : Val} (call : Invocation base) {s : Cpu} (plac
   have st (p : Val) (hit : (expandStackRegion s).Contains p) : (callStack call.cpu).Contains p := work.2 p (stack ▸ hit)
   have dst (p : Val) (hit : (expandScheduleRegion s).Contains p) : (callStack call.cpu).Contains p := dest.2 p (schedule ▸ hit)
   have rights : ExpandRegions call.authority s := ⟨stack ▸ work.1, key ▸ call.keyAccess.valid, schedule ▸ dest.1,
-    fun p hit => call.stackAccess.read p (st p hit), fun p hit => call.stackAccess.write p (st p hit),
+    fun p hit => call.stackAccess.read p (st p hit), fun p hit => call.stackAccess.write p (st p (expand_scratch_inside s p hit)),
     fun p hit => call.keyAccess.read p (key ▸ hit), fun p hit => call.stackAccess.read p (dst p hit),
     fun p hit => call.stackAccess.write p (dst p hit)⟩
   refine ⟨rights, ⟨rights.stackValid, rights.keyValid, rights.outputValid, call.literalsAllowed.valid, ?_, ?_, ?_, ?_⟩⟩

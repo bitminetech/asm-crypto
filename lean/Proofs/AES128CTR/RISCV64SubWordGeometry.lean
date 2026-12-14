@@ -21,7 +21,7 @@ theorem subword_access_of_regions (base : BitVec 64) (s : CPU)
     (literalValid : (constantRegion base).Valid)
     (stackLiterals : (stackRegion (s.reg 2#5) 320).Disjoint (constantRegion base))
     (dataLiterals : (planeRegion (subWordBuffer s)).Disjoint (constantRegion base))
-    (loaded : CtrLiteralsLoaded base s.mem) :
+    (loaded : CtrLiteralBytes base s.mem) :
     SubWordAccess s := by
   let forward := subWordForward s
   let middle := subWordMiddle s
@@ -47,7 +47,7 @@ theorem subword_access_of_regions (base : BitVec 64) (s : CPU)
   obtain ⟨first, firstMode, _, _⟩ := subword_transpose_entry base s false pc
   have head : SubWordTransposeAccess s false := by
     have props := transpose _ first.sp first.data false firstMode
-      (by rw [first.memory]; exact loaded_bitslice_direction base s.mem loaded false)
+      (by rw [first.memory]; exact loaded_bitslice_direction_of_bytes base s.mem loaded false)
     exact ⟨props.1, props.2⟩
   have packed := subword_transpose_effect base s false pc aligned head
   have packedSP : forward.reg 2#5 = s.reg 2#5 := packed.sp
@@ -63,7 +63,7 @@ theorem subword_access_of_regions (base : BitVec 64) (s : CPU)
   obtain ⟨third, thirdMode, _, _⟩ := subword_transpose_entry base middle true substituted.cursor
   have value : (subWordTransposeEntry middle true).mem.read64 (bitsliceDirectionAddress base true) = 1#64 := by
     rw [third.memory]
-    refine (read64_eq_of_cells _ (fun j => ?_)).trans (loaded_bitslice_direction base s.mem loaded true)
+    refine (read64_eq_of_cells _ (fun j => ?_)).trans (loaded_bitslice_direction_of_bytes base s.mem loaded true)
     let p := bitsliceDirectionAddress base true + BitVec.ofNat 64 j.val
     have here : (constantRegion base).Contains p := bitslice_direction_byte base true literalValid j
     have away := caller_outside_delta _ data p (fun h => dataLiterals p ⟨h, here⟩)

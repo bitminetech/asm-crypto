@@ -37,11 +37,14 @@ theorem expand_call_entry_effect (s : Arm64.State) (access : ExpandCallAccess s)
   rw [enter_caller s expandCallLocals access.aligned access.frameAligned access.frameWrite]
   exact ⟨rfl, rfl, rfl, rfl, rfl⟩
 
+private theorem body_schedule (s : Arm64.State) : runKeyExpansion s = runScheduleRounds (expandScheduleEntry s) 11 := rfl
+
 attribute [local irreducible] expandCallEntry runKeyExpansion
 
-theorem expand_call_ref (s : Arm64.State) (key : AES128Key) (access : ExpandCallAccess s)
+theorem expand_call_ref_with_status (s : Arm64.State) (key : AES128Key) (access : ExpandCallAccess s)
     (encoded : ∀ i : Fin 16, s.mem.read8 (atByte (s.readReg64 .x0) i.val) = key[i].toBitVec) :
     let out := executeExpandCall s
+    out.readReg64 .x0 = 0#64 ∧
     (∀ (r : Fin 11) (b : Fin 4), blockInPlanes (subWordPlanes out (expandCallSlot s r)) b =
       EthLib.Cryptography.Aes.roundKey (Nr := 10) (aes128Expand key) r.val (by omega)) ∧
     out.pc = s.readReg64 .lr ∧ out.sp = s.sp ∧ out.status = s.status ∧
@@ -71,9 +74,13 @@ theorem expand_call_ref (s : Arm64.State) (key : AES128Key) (access : ExpandCall
   have values (i : Fin 12) : ready.mem.read64 (atByte (savedFrame s) (8 * i.val)) = s.readReg64 (savedRegister i.val) := by
     rw [read64_eq_of_cells _ (saved i)]
     exact writeWords_word _ _ _ _ _ i.isLt (by decide)
-  obtain ⟨pc, outSP, running, mem, regs⟩ := caller_restores s ready expandCallLocals access.frameAligned readable values
+  obtain ⟨result, pc, outSP, running, mem, regs⟩ := caller_restores_with_status s ready expandCallLocals access.frameAligned readable values
     (sp.trans stack) (status.trans live)
-  refine ⟨?_, pc, outSP, running, regs, ?_⟩
+  have zero : ready.readReg64 .x0 = 0#64 := by
+    unfold ready expandCallBody
+    rw [body_schedule]
+    exact schedule_round_status (runScheduleRounds (expandScheduleEntry start) 10)
+  refine ⟨result.trans zero, ?_, pc, outSP, running, regs, ?_⟩
   · intro r b
     have keys' := keys r b
     change blockInPlanes (subWordPlanes ready _) b = _ at keys'
@@ -87,5 +94,16 @@ theorem expand_call_ref (s : Arm64.State) (key : AES128Key) (access : ExpandCall
     change (runDecoded (callerLeave expandCallLocals) ready).mem.cells p = _
     rw [mem, frame p raw slot]
     exact writeWords_outside _ _ _ _ _ save
+
+theorem expand_call_ref (s : Arm64.State) (key : AES128Key) (access : ExpandCallAccess s)
+    (encoded : ∀ i : Fin 16, s.mem.read8 (atByte (s.readReg64 .x0) i.val) = key[i].toBitVec) :
+    let out := executeExpandCall s
+    (∀ (r : Fin 11) (b : Fin 4), blockInPlanes (subWordPlanes out (expandCallSlot s r)) b =
+      EthLib.Cryptography.Aes.roundKey (Nr := 10) (aes128Expand key) r.val (by omega)) ∧
+    out.pc = s.readReg64 .lr ∧ out.sp = s.sp ∧ out.status = s.status ∧
+    (∀ i : Fin 12, out.readReg64 (savedRegister i.val) = s.readReg64 (savedRegister i.val)) ∧
+    (∀ p, 96 ≤ (p - savedFrame s).toNat → OutsideRawExpansion (expandCallEntry s) p →
+      (∀ i : Fin 11, 64 ≤ (p - expandCallSlot s i).toNat) → out.mem.cells p = s.mem.cells p) :=
+  (expand_call_ref_with_status s key access encoded).2
 
 end Crypto.AES128CTR.ARM64

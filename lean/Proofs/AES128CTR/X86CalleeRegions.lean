@@ -17,6 +17,20 @@ theorem expansion_constants_of_image (base : Val) (s : Cpu) (loaded : CtrLiteral
   · exact outside i
 
 def expandStackRegion (s : Cpu) : Region := ⟨expandStack s - 360#64, 664⟩
+def expandScratchRegion (s : Cpu) : Region := ⟨(expandStackRegion s).base, 656⟩
+
+theorem expand_scratch_valid (s : Cpu) (valid : (expandStackRegion s).Valid) :
+    (expandScratchRegion s).Valid := by
+  change (expandStackRegion s).base.toNat + 664 ≤ 2 ^ 64 at valid
+  change (expandStackRegion s).base.toNat + 656 ≤ 2 ^ 64
+  omega
+
+theorem expand_scratch_inside (s : Cpu) (p : Val) (inside : (expandScratchRegion s).Contains p) :
+    (expandStackRegion s).Contains p := by
+  change (expandStackRegion s).base.toNat ≤ p.toNat ∧ p.toNat < (expandStackRegion s).base.toNat + 656 at inside
+  change (expandStackRegion s).base.toNat ≤ p.toNat ∧ p.toNat < (expandStackRegion s).base.toNat + 664
+  omega
+
 def expandKeyRegion (s : Cpu) : Region := ⟨s.regs.get .rdi, 16⟩
 def expandScheduleRegion (s : Cpu) : Region := ⟨s.regs.get .rsi, 704⟩
 
@@ -25,7 +39,7 @@ structure ExpandRegions (a : Authority) (s : Cpu) : Prop where
   keyValid : (expandKeyRegion s).Valid
   outputValid : (expandScheduleRegion s).Valid
   stackRead : ∀ p, (expandStackRegion s).Contains p → Readable a p
-  stackWrite : ∀ p, (expandStackRegion s).Contains p → Writable a p
+  stackWrite : ∀ p, (expandScratchRegion s).Contains p → Writable a p
   keyRead : ∀ p, (expandKeyRegion s).Contains p → Readable a p
   outputRead : ∀ p, (expandScheduleRegion s).Contains p → Readable a p
   outputWrite : ∀ p, (expandScheduleRegion s).Contains p → Writable a p
@@ -37,7 +51,7 @@ theorem expand_permissions_of_regions (base : Val) (a : Authority) (s : Cpu) (r 
   · intro n width inside
     exact data_read_of_region a _ r.stackValid r.stackRead n width inside
   · intro n width inside
-    exact data_write_of_region a _ r.stackValid r.stackWrite n width (by change _ ≤ 664; omega)
+    exact data_write_of_region a _ (expand_scratch_valid s r.stackValid) r.stackWrite n width inside
   · intro n inside
     exact data_read_of_region a _ r.keyValid r.keyRead n 8 inside
   · intro n inside

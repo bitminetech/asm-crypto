@@ -115,6 +115,7 @@ structure ScheduleRoundProgress (base : Val) (s out : Cpu) (n : Fin 11) : Prop w
   schedule : out.regs.get .rbp = s.regs.get .rbp
   cursor : out.rip = expandPC base (if n.val + 1 < 11 then 0x113 else 0x161)
   live : out.ms = none
+  status : out.regs.get .rax = 0#64
   frame : ∀ p, EncryptTransposeFootprint s (scheduleSlot s) p → out.mem.read p = s.mem.read p
 
 attribute [local irreducible] execute executeBitslice
@@ -133,7 +134,7 @@ theorem schedule_round_effect (base : Val) (s : Cpu) (n : Fin 11) (live : s.ms =
     encrypt_bitslice_call base staged called (scheduleSlot s) (expandPC base 0x158) false call data
       access.transpose access.afterCall access.slotOutsideCall
   have valid : canonical (called.mem.readSize .q (called.regs.get .rsp)) = true := by rw [call.link]; exact access.afterCall
-  obtain ⟨_, _, _, r12, _, _, _, _, _, _⟩ := bitslice_leaf_effect called base call.live call.pc
+  obtain ⟨_, _, _, r12, _, _, _, _, _, packedStatus⟩ := bitslice_leaf_effect called base call.live call.pc
     access.transpose.branches access.transpose.literals access.transpose.workspace valid
   have old (r : GPR) (a : r ≠ .rax) (b : r ≠ .rcx) (c : r ≠ .rdx) (d : r ≠ .rdi) :
       staged.regs.get r = s.regs.get r := stageRegs r a b c d
@@ -147,7 +148,7 @@ theorem schedule_round_effect (base : Val) (s : Cpu) (n : Fin 11) (live : s.ms =
   have finalRegs : out.regs = packed.regs.set .r12 (BitVec.ofNat 64 (n.val + 1)) := regs
   have finalMem : out.mem = packed.mem := body
   have enteredSP := old .rsp (by decide) (by decide) (by decide) (by decide)
-  refine ⟨?_, ?_, ?_, ?_, cursor, running, ?_⟩
+  refine ⟨?_, ?_, ?_, ?_, cursor, running, ?_, ?_⟩
   · have same : encryptReadPlanes out (scheduleSlot s) = encryptReadPlanes packed (scheduleSlot s) := by
       unfold encryptReadPlanes
       rw [finalMem]
@@ -159,6 +160,8 @@ theorem schedule_round_effect (base : Val) (s : Cpu) (n : Fin 11) (live : s.ms =
   · rw [finalRegs, Regs.get_set_ne _ _ _ _ (by decide : GPR.r12 ≠ GPR.rbp)]
     exact (nonvolatile .rbp (Or.inr rfl)).trans ((kept _ (by decide) (by decide)).trans
       (old _ (by decide) (by decide) (by decide) (by decide)))
+  · rw [finalRegs, Regs.get_set_ne _ _ _ _ (by decide : GPR.r12 ≠ GPR.rax)]
+    exact packedStatus
   · intro p outside
     have prefixFrame : staged.mem.read p = s.mem.read p := by
       rw [show staged.mem = _ from memory]

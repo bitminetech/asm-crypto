@@ -88,8 +88,10 @@ private theorem expand_regions_of_wrapper (base : Val) (a : Authority) (s : Cpu)
   · rw [scheduleRegion]; exact regionSlice_valid _ _ _ r.stackValid (by simp [wrapperAllocation])
   · intro p inside; rw [stackRegion] at inside
     exact r.stackRead p (regionSlice_inside _ _ _ r.stackValid (by simp [wrapperAllocation]) p inside)
-  · intro p inside; rw [stackRegion] at inside
-    exact r.stackWrite p (regionSlice_inside _ _ _ r.stackValid (by simp [wrapperAllocation]) p inside)
+  · intro p inside
+    have within := expand_scratch_inside ready p inside
+    rw [stackRegion] at within
+    exact r.stackWrite p (regionSlice_inside _ _ _ r.stackValid (by simp [wrapperAllocation]) p within)
   · intro p inside; rw [keyRegion] at inside
     exact r.keyRead p inside
   · intro p inside; rw [scheduleRegion] at inside

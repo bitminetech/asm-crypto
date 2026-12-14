@@ -50,6 +50,16 @@ def runScheduleRounds (s : Arm64.State) : Nat → Arm64.State
   | 0 => s
   | n + 1 => writeScheduleRound (runScheduleRounds s n)
 
+theorem schedule_round_status (s : Arm64.State) : (writeScheduleRound s).readReg64 .x0 = 0#64 := by
+  have retained (u : Arm64.State) : (runDecoded scheduleControl u).readReg64 .x0 = u.readReg64 .x0 := by
+    simp (config := {decide := true}) [scheduleControl, runDecoded, Arm64.execInstWithSvc,
+      Arm64.execAddSubImm, Arm64.evalAddSub, Arm64.State.readReg, Arm64.State.writeReg,
+      Arm64.State.readReg64, Arm64.State.writeReg64, Arm64.RegFile.read, Arm64.RegFile.write,
+      Arm64.State.setPC, Arm64.State.advancePC, Arm64.Reg.x0]
+    split <;> rfl
+  rw [writeScheduleRound, retained, expandRound, executeBitslice]
+  exact bitslice_output_status_zero _
+
 set_option maxRecDepth 4096 in
 theorem write_schedule_round_effect (s : Arm64.State) (i : Fin 11)
     (index : s.readReg64 .x21 = BitVec.ofNat 64 i.val) (access : ExpandRoundAccess s) :

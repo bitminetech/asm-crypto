@@ -39,6 +39,10 @@ MUTATIONS = 80
 
 def profile_text(binary, os, isa, nm, routine, size, suffix=b""):
     symbol, kind = LITERAL_ANCHOR if routine == "anchor" else ROUTINES[routine]
+    return profile_symbol_text(binary, os, isa, nm, routine, symbol, kind, size, suffix)
+
+
+def profile_symbol_text(binary, os, isa, nm, routine, symbol, kind, size, suffix=b""):
     if os == "linux":
         return read_images(binary, nm, TARGETS[isa][1], 0, 0, {routine: (symbol, kind)},
                            extended={routine: (size, size + len(suffix))})[routine]
@@ -108,7 +112,7 @@ def validate_required_image(source, binary, system, isa, nm, instructions):
 
 
 def check(build, root=ROOT, nm="llvm-nm", linker="ld64.lld", mutations=False, *,
-          validate_entry=validate_image, extra_mutations=None):
+          validate_entry=validate_image, extra_mutations=None, verify_relinked_entries=False):
     source = (root / IMAGE).read_text()
     instructions = recorded_instructions(source)
     reports = {}
@@ -136,6 +140,16 @@ def check(build, root=ROOT, nm="llvm-nm", linker="ld64.lld", mutations=False, *,
                         relinked = validate_required_image(source, probe, os, isa, nm, instructions)
                         require(relinked == mapped, f"{profile}: runner AES image differs from the archive relink")
                     entry, text, callers = validate_entry(root, binary, os, isa, nm, instructions)
+                    if verify_relinked_entries and binary != probe:
+                        linked_entry, linked_text, linked_callers = validate_entry(root, probe, os, isa, nm, instructions)
+                        def normalized(records, anchor):
+                            return {name: {"offset": record["address"] - anchor,
+                                           "call_sites": [pc - anchor for pc in record["call_sites"]],
+                                           "sha256": record["sha256"]}
+                                    for name, record in records.items()}
+                        require(linked_text == text and
+                                normalized(linked_callers, linked_entry) == normalized(callers, entry),
+                                f"{profile}: runner entry or caller differs from archive relink")
                     content = binary.read_bytes()
                     if mutations and extra_mutations is not None:
                         def validate_altered(path):

@@ -7,7 +7,7 @@ open Crypto.Reference (AES128Key aes128Expand)
 open Crypto.ChaCha20.X86_64 (execute)
 open Crypto.Poly1305.X86_64 (callerStack caller_leave_execution)
 open Crypto.HMACSHA256.X86_64 (returnCode pushedMemory savedBase savedOffset frame_saved_memory frame_saved_word
-  restored_register restored_live restored_stack_and_link)
+  restored_register restored_live restored_stack_and_link restored_status)
 open Crypto.X86_64 (savedReg)
 open Crypto.ARM64.Imported (region_store_delta address_delta)
 
@@ -37,11 +37,12 @@ private theorem expand_save_outside_work (s : Cpu) (i : Fin 7) (j : Fin 8) :
 attribute [local irreducible] execute executeExpandBody
 
 set_option maxRecDepth 8192 in
-theorem expand_leaf_effect (base : Val) (s : Cpu) (key : AES128Key) (live : s.ms = none)
+theorem expand_leaf_effect_with_status (base : Val) (s : Cpu) (key : AES128Key) (live : s.ms = none)
     (pc : s.rip = expandPC base 0) (ret : canonical (s.mem.readSize .q (s.regs.get .rsp)) = true)
     (access : ExpandLeafAccess base s)
     (encoded : ∀ i : Fin 16, s.mem.read (s.regs.get .rdi + BitVec.ofNat 64 i.val) = key[i].toBitVec) :
     let out := executeExpand s
+    out.regs.get .rax = 0#64 ∧
     (∀ r : Fin 11, encryptReadPlanes out (expandOutputSlot s r) = schedulePlanes key r) ∧
     out.regs.get .rsp = s.regs.get .rsp + 8#64 ∧ out.rip = s.mem.readSize .q (s.regs.get .rsp) ∧ out.ms = none ∧
     (∀ i : Fin 6, out.regs.get (savedReg i) = s.regs.get (savedReg i)) ∧
@@ -74,7 +75,7 @@ theorem expand_leaf_effect (base : Val) (s : Cpu) (key : AES128Key) (live : s.ms
   have result := caller_leave_execution ready 248#64 7 body.live good
   obtain ⟨stack, target, memory⟩ := restored_stack_and_link ready 248#64 7
   rw [result]
-  refine ⟨?_, ?_, ?_, (restored_live ready 248#64 7).trans body.live, ?_, ?_⟩
+  refine ⟨(restored_status ready 248#64 7).trans body.status, ?_, ?_, ?_, (restored_live ready 248#64 7).trans body.live, ?_, ?_⟩
   · intro r
     unfold encryptReadPlanes
     rw [memory]
@@ -96,6 +97,17 @@ theorem expand_leaf_effect (base : Val) (s : Cpu) (key : AES128Key) (live : s.ms
     rw [memory]
     exact (body.outside p ⟨schedule, Nat.le_trans (by decide) stack⟩).trans
       (encrypt4_pushes_outside s p outsideSaved)
+
+theorem expand_leaf_effect (base : Val) (s : Cpu) (key : AES128Key) (live : s.ms = none)
+    (pc : s.rip = expandPC base 0) (ret : canonical (s.mem.readSize .q (s.regs.get .rsp)) = true)
+    (access : ExpandLeafAccess base s)
+    (encoded : ∀ i : Fin 16, s.mem.read (s.regs.get .rdi + BitVec.ofNat 64 i.val) = key[i].toBitVec) :
+    let out := executeExpand s
+    (∀ r : Fin 11, encryptReadPlanes out (expandOutputSlot s r) = schedulePlanes key r) ∧
+    out.regs.get .rsp = s.regs.get .rsp + 8#64 ∧ out.rip = s.mem.readSize .q (s.regs.get .rsp) ∧ out.ms = none ∧
+    (∀ i : Fin 6, out.regs.get (savedReg i) = s.regs.get (savedReg i)) ∧
+    (∀ p, 704 ≤ (p - s.regs.get .rsi).toNat → 656 ≤ (p - (expandStack s - 360#64)).toNat → out.mem.read p = s.mem.read p) :=
+  (expand_leaf_effect_with_status base s key live pc ret access encoded).2
 
 theorem expand_leaf_ref (base : Val) (s : Cpu) (key : AES128Key) (live : s.ms = none)
     (pc : s.rip = expandPC base 0) (ret : canonical (s.mem.readSize .q (s.regs.get .rsp)) = true)

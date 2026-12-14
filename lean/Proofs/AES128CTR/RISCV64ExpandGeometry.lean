@@ -87,7 +87,7 @@ private theorem expand_literal_exterior {base s} (regions : ExpandLayout base s)
 
 private theorem expand_prepared_literals (base : BitVec 64) (s : CPU) (pc : s.pc = expandPC base 0)
     (regions : ExpandLayout base s) (apart : ExpandSeparation base s) (entry : ExpandKeyInput s)
-    (loaded : CtrLiteralsLoaded base s.mem) : CtrLiteralsLoaded base (expandPrepare s).mem := by
+    (loaded : CtrLiteralBytes base s.mem) : CtrLiteralBytes base (expandPrepare s).mem := by
   apply loaded.transfer
   intro i
   let p := literalAddress base i
@@ -117,9 +117,9 @@ private theorem expand_raw_literal_exterior {base s} (regions : ExpandLayout bas
 
 private theorem expand_constants_of_regions (base : BitVec 64) (s : CPU) (pc : s.pc = expandPC base 0)
     (regions : ExpandLayout base s) (apart : ExpandSeparation base s)
-    (loaded : CtrLiteralsLoaded base (expandPrepare s).mem) : ExpansionConstants (expandPrepare s) := by
+    (loaded : CtrLiteralBytes base (expandPrepare s).mem) : ExpansionConstants (expandPrepare s) := by
   obtain ⟨_, _, _, table, sp, _, _⟩ := expand_prepare_effect base s pc
-  exact expansion_constants_of_image base (expandPrepare s) loaded table
+  exact expansion_constants_of_bytes base (expandPrepare s) loaded table
     (fun i => expand_raw_literal_exterior regions apart _ sp ⟨i.val, lt_trans i.isLt (by decide)⟩)
 
 attribute [local irreducible] runDecoded expandPrepare runRawExpansion
@@ -128,7 +128,7 @@ set_option maxRecDepth 8192 in
 private theorem expand_raw_word_of_regions (base : BitVec 64) (s current : CPU) (n : Fin 40)
     (pc : current.pc = expandPC base 0x36) (index : current.reg 19#5 = BitVec.ofNat 64 (n.val + 4))
     (aligned : base.toNat % 2 = 0) (regions : ExpandLayout base s) (separate : ExpandSeparation base s)
-    (sp : current.reg 2#5 = expandStack s) (image : CtrLiteralsLoaded base current.mem)
+    (sp : current.reg 2#5 = expandStack s) (image : CtrLiteralBytes base current.mem)
     (constantOff : n.val % 4 = 0 → ¬(expandStackRegion s).Contains (current.reg 20#5)) :
     ExpandWordAccess current n := by
   have stack : (expandStackRegion s).Valid := stackRegion_valid _ _ regions.available
@@ -158,7 +158,7 @@ private theorem expand_raw_word_of_regions (base : BitVec 64) (s current : CPU) 
     rw [slice]
     exact disjoint_subsets separate.stackConstants
       (regionSlice_inside _ _ _ stack (by change _ ≤ 672; decide)) (fun _ h => h)
-  have imageReady : CtrLiteralsLoaded base ready.mem := by
+  have imageReady : CtrLiteralBytes base ready.mem := by
     apply image.transfer
     intro i
     have here := caller_region_contains_offset _ regions.constValid i.val i.isLt
@@ -181,7 +181,7 @@ set_option maxRecDepth 8192 in
 private theorem expand_raw_access (base : BitVec 64) (s : CPU) (key : AES128Key)
     (pc : s.pc = expandPC base 0) (aligned : base.toNat % 2 = 0) (regions : ExpandLayout base s)
     (apart : ExpandSeparation base s) (entry : ExpandKeyInput s) (constants : ExpansionConstants (expandPrepare s))
-    (image : CtrLiteralsLoaded base (expandPrepare s).mem)
+    (image : CtrLiteralBytes base (expandPrepare s).mem)
     (encoded : ∀ i : Fin 16, s.mem.read8 (s.reg 10#5 + BitVec.ofNat 64 i.val) = key[i].toBitVec) :
     RawExpansionAccess (expandPrepare s) 40 := by
   let opened := expandPrepare s
@@ -207,7 +207,7 @@ private theorem expand_raw_access (base : BitVec 64) (s : CPU) (key : AES128Key)
           apply fun h => apart.stackConstants _ ⟨h, ?_⟩
           exact caller_region_contains_offset _ regions.constValid ((n + 3) / 4)
             (by change _ < 30; have := i.isLt; omega)
-        have literals : CtrLiteralsLoaded base now.mem := image.transfer (fun j => by
+        have literals : CtrLiteralBytes base now.mem := image.transfer (fun j => by
           rw [same]
           exact current.exterior _ (expand_raw_literal_exterior regions apart opened sp j))
         exact expand_raw_word_of_regions base s now i here nowIndex aligned regions apart onStack literals constOff
@@ -270,7 +270,7 @@ private theorem expand_schedule_slot (base : BitVec 64) (s current : CPU) (r : F
     (regions : ExpandLayout base s) (apart : ExpandSeparation base s)
     (sp : current.reg 2#5 = expandStack s) (output : current.reg 18#5 = s.reg 11#5)
     (pc : current.pc = expandPC base 0xba) (index : current.reg 19#5 = BitVec.ofNat 64 r.val)
-    (loaded : CtrLiteralsLoaded base current.mem) : ScheduleBitsliceAccess current := by
+    (loaded : CtrLiteralBytes base current.mem) : ScheduleBitsliceAccess current := by
   let ready := enterScheduleSlot current
   obtain ⟨arg, direction, _, _, mem, kept⟩ := schedule_call_effect base current pc
   have stack := (kept 2#5 (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)).trans sp
@@ -294,7 +294,7 @@ private theorem expand_schedule_slot (base : BitVec 64) (s current : CPU) (r : F
   have literalFits : 14 + 8 ≤ (constantRegion base).bytes := by change _ ≤ 30; decide
   have value : ready.mem.read64 (ready.reg 11#5) = 0#64 := by
     rw [direction, mem]
-    refine (read64_eq_of_cells _ (fun j => ?_)).trans (loaded_bitslice_direction base current.mem loaded false)
+    refine (read64_eq_of_cells _ (fun j => ?_)).trans (loaded_bitslice_direction_of_bytes base current.mem loaded false)
     have here := bitslice_direction_byte base false regions.constValid j
     have off := caller_outside_delta (regionSlice (expandScheduleRegion s) (64 * r.val) 64) slotValid _
       (fun h => apart.scheduleConstants _ ⟨regionSlice_inside _ _ _ regions.scheduleValid fits _ h, here⟩)
@@ -321,7 +321,7 @@ set_option maxRecDepth 8192 in
 set_option maxHeartbeats 1300000 in
 theorem expand_access_of_regions (base : BitVec 64) (s : CPU) (key : AES128Key)
     (pc : s.pc = expandPC base 0) (aligned : base.toNat % 2 = 0) (regions : ExpandLayout base s)
-    (apart : ExpandSeparation base s) (loaded : CtrLiteralsLoaded base s.mem)
+    (apart : ExpandSeparation base s) (loaded : CtrLiteralBytes base s.mem)
     (encoded : ∀ i : Fin 16, s.mem.read8 (s.reg 10#5 + BitVec.ofNat 64 i.val) = key[i].toBitVec) :
     ExpandLeafAccess s := by
   let opened := expandPrepare s
@@ -350,7 +350,7 @@ theorem expand_access_of_regions (base : BitVec 64) (s : CPU) (key : AES128Key)
     rw [reset, Crypto.RISCV64.pc_put, Crypto.RISCV64.pc_advance, show words.pc = expandPC base 0xb8 from raw.pc]
     exact expand_pc_plus base 0xb8 2
   have separate := expand_schedule_separation base s ready regions apart readySP output
-  have readyImage : CtrLiteralsLoaded base ready.mem := initialImage.transfer (fun j => by
+  have readyImage : CtrLiteralBytes base ready.mem := initialImage.transfer (fun j => by
     rw [reset]
     exact raw.exterior _ (expand_raw_literal_exterior regions apart opened sp j))
   have prefixes (n : Nat) :
@@ -366,7 +366,7 @@ theorem expand_access_of_regions (base : BitVec 64) (s : CPU) (key : AES128Key)
         have past := schedule_prefix_effect base ready i.val i.isLt.le readyPC aligned count separate
           (fun j h => ih j (by omega))
         have atLoop : current.pc = expandPC base 0xba := by rw [show current.pc = _ from past.pc, if_pos i.isLt]
-        have currentImage : CtrLiteralsLoaded base current.mem := readyImage.transfer (fun j => by
+        have currentImage : CtrLiteralBytes base current.mem := readyImage.transfer (fun j => by
           let p := literalAddress base j
           have here := caller_region_contains_offset _ regions.constValid j.val j.isLt
           have away : OutsideSchedule ready p := by

@@ -25,12 +25,12 @@ Block cipher.
 
 ## Function `crypto_aes128_expand`
 
-Expands a key with KeyExpansion and writes the 11 round keys as planes.
+Expands a 16-byte AES-128 key into the eleven round keys used by Encrypt4.
 
 ### Signature
 
 ```
-crypto_aes128_expand(key, schedule) -> nothing
+crypto_aes128_expand(key, schedule) -> u64
 ```
 
 ### Arguments
@@ -42,37 +42,47 @@ crypto_aes128_expand(key, schedule) -> nothing
 
 ### Caller must
 
-- Keep `schedule` apart from `key`.
+- Supply an 8-byte-aligned, readable 16-byte key and an 8-byte-aligned, readable and writable 704-byte schedule. Keep them disjoint and separate from the writable scratch stack. The output may be uninitialized.
+- Use the core ABI stack alignment and return linkage. Provide exclusive scratch through all callees, and on x86-64 a readable return word at the incoming stack pointer. Keep the return target outside the expansion body and meet the ISA's address and alignment rules.
+- Provide the checked executable AES image and readable literals at their linked addresses. Relative to the linked CTR entry, expansion starts at `0x4e0` on x86-64, `0x3f0` on ARM64, and `0x600` on RV64. Grant execution over the full checked instruction fetch ranges, including the RV64 suffix bytes. The ARM64 fetch model maps the bound image and literal bytes RX. Keep schedule and scratch writes disjoint from the borrowed image and literals.
+- On RV64, deploy on the pinned Sail scalar board in machine mode with bare translation and PMP disabled. Place the loaded image, literals, buffers, stack and return target in board RAM at `0x80000000..0xffffffff`. The linked literal table has address 2 modulo 8 and the direction words at offsets 14 and 22 are 8-byte-aligned.
+- Prepare the secret key before invocation. Treat the invocation timing, entry point, argument addresses, lengths, stack and return linkage as public. Keep the result schedule and residual secrets in the caller's stack and call-clobbered registers within the caller's disclosure policy.
 
 ### Function does
 
-- Computes w[0] to w[43] of FIPS 197 section 5.2, with SubWord through `crypto_aes128_sbox`.
-- Repeats each round key 4 times and turns the 64 bytes into planes with `crypto_aes128_bitslice`.
+- Computes w[0] through w[43] of FIPS 197 section 5.2. The optimized SubWord path calls the linked Bitslice and S-box routines.
+- Writes eleven consecutive 64-byte round slots. Each slot encodes four identical copies of its round key across eight bit planes, filling all 64 lane positions.
+- Returns status zero at the first return to the caller. Preserves the core ABI state under the applicable model.
 
 ### Function never
 
-- Writes more than `schedule` and its own stack.
-- Branches or picks an address based on key bytes.
+- Writes outside the 704-byte output and scratch stack. Leaves the input key unchanged.
+- Uses key bytes to select a branch, operand address or instruction count within the modeled execution.
 - Makes an OS call.
 
 ### Limits
 
-- Stack of its own: 304 bytes on x86-64 (return address included), 336 bytes on ARM64, 352 bytes on RISC-V.
+- Maximum stack borrow including callees is 664 bytes on x86-64 including the 8-byte incoming return slot, 624 bytes on ARM64, and 672 bytes on RV64.
+- Certified instruction bounds through the first return are 346521 on x86-64, 62835 on ARM64, and 277810 on RV64.
 
 ### ABI
 
 - Role: L0.
 - Symbol: `crypto_aes128_expand`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6). It returns no status.
-- Argument order: `key`, `schedule`.
+- Convention: core ABI for each ISA (ARCHITECTURE.md section 6).
+- Argument order: `key`, `schedule`. The arguments are buffer pointers.
+- Return: zero in the u64 status register. The final forward Bitslice call sets this register, and the expansion loop latch and epilogue preserve it.
 
 ### Reference
 
-[`aes128Expand`](../../lean/Reference/AES128CTR.lean) instantiates EthLib KeyExpansion for AES-128.
+[`aes128Expand`](../../lean/Reference/AES128CTR.lean) instantiates `EthLib.Cryptography.Aes.keyExpansion 4 10` from Ethereum EthLib commit `784bccaf1632af158cbe8fd7c056137cfd6c47b8`.
 
 ### Proofs
 
-- [`equal` statements for `crypto_aes128_expand`](#equal-proof-profiles)
+- [typed statement for `equal`](../../tests/runner/lean/ExpectedAES128Expand.lean)
+- [ISA-specific `equal` statements and artifact profiles](#equal-proof-profiles)
+
+The proof pairs complete first-return executions even when secret keys and output contents differ. The instruction timing claim assumes cost is determined by public architectural observations. The loader provides the checked image without writable physical aliases. The scheduler respects the call's borrowed regions throughout execution. ARM64 replay preserves arbitrary FPCR, and RV64 replay executes the pinned Sail steps and preserves the modeled system state. Test vectors exercise the direct ABI with FIPS 197 Appendix A.1 and independent schedules, and the linked CTR and GCM callers with their established production vectors.
 
 ## Function `crypto_aes128_encrypt4`
 

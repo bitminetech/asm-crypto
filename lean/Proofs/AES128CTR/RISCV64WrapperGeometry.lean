@@ -136,7 +136,7 @@ private theorem wrapper_expand_access_of_regions (base : BitVec 64) (s : CPU)
       unfold wrapperSavedMemory
       rw [writeWords_perm]
       exact literals.immutable i
-  exact ⟨header, expand_access_of_regions base call key ready.pc aligned readyLayout apart table
+  exact ⟨header, expand_access_of_regions base call key ready.pc aligned readyLayout apart table.literalBytes
     (wrapper_expand_key_bytes base s call key ready keySaved encoded), keySaved⟩
 
 private theorem wrapper_io_access_of_regions {base : BitVec 64} {s : CPU} {m n : Nat}

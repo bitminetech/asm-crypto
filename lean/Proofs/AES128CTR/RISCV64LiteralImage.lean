@@ -13,9 +13,21 @@ def literalAddress (base : BitVec 64) (i : Fin 30) : BitVec 64 :=
 
 def constantRegion (base : BitVec 64) : Region := ⟨base + BitVec.ofNat 64 literalsOffset, 30⟩
 
+structure CtrLiteralBytes (base : BitVec 64) (mem : Arm64.Memory) : Prop where
+  bytes : ∀ i : Fin 30, mem.read8 (literalAddress base i) = literals[i.val].toBitVec
+
+theorem CtrLiteralBytes.transfer {base : BitVec 64} {m n : Arm64.Memory}
+    (loaded : CtrLiteralBytes base m)
+    (same : ∀ i : Fin 30, n.cells (literalAddress base i) = m.cells (literalAddress base i)) :
+    CtrLiteralBytes base n :=
+  ⟨fun i => (Crypto.ARM64.Imported.read8_of_cell _ (same i)).trans (loaded.bytes i)⟩
+
 structure CtrLiteralsLoaded (base : BitVec 64) (mem : Arm64.Memory) : Prop where
   bytes : ∀ i : Fin 30, mem.read8 (literalAddress base i) = literals[i.val].toBitVec
   immutable : ∀ i : Fin 30, ((mem.perm (literalAddress base i)).w && !(mem.perm (literalAddress base i)).x) = false
+
+theorem CtrLiteralsLoaded.literalBytes {base : BitVec 64} {mem : Arm64.Memory}
+    (loaded : CtrLiteralsLoaded base mem) : CtrLiteralBytes base mem := ⟨loaded.bytes⟩
 
 theorem CtrLiteralsLoaded.transfer {base : BitVec 64} {m n : Arm64.Memory}
     (loaded : CtrLiteralsLoaded base m)
@@ -64,8 +76,8 @@ private theorem direction_octets (inverse : Bool) (i : Fin 8) :
   revert inverse i
   decide +kernel
 
-theorem loaded_bitslice_direction (base : BitVec 64) (mem : Arm64.Memory)
-    (loaded : CtrLiteralsLoaded base mem) (inverse : Bool) :
+theorem loaded_bitslice_direction_of_bytes (base : BitVec 64) (mem : Arm64.Memory)
+    (loaded : CtrLiteralBytes base mem) (inverse : Bool) :
     mem.read64 (bitsliceDirectionAddress base inverse) = if inverse then 1#64 else 0#64 := by
   apply BitVec.eq_of_getLsbD_eq
   intro j hj
@@ -81,5 +93,10 @@ theorem loaded_bitslice_direction (base : BitVec 64) (mem : Arm64.Memory)
     Bool.true_and] at bit
   have position : 8 * i.val + j % 8 = j := by dsimp [i]; omega
   rwa [position] at bit
+
+theorem loaded_bitslice_direction (base : BitVec 64) (mem : Arm64.Memory)
+    (loaded : CtrLiteralsLoaded base mem) (inverse : Bool) :
+    mem.read64 (bitsliceDirectionAddress base inverse) = if inverse then 1#64 else 0#64 :=
+  loaded_bitslice_direction_of_bytes base mem loaded.literalBytes inverse
 
 end Crypto.AES128CTR.RISCV64

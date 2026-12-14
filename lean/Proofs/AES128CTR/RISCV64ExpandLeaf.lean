@@ -1,3 +1,4 @@
+import Proofs.AES128CTR.RISCV64RegisterFrame
 import Proofs.AES128CTR.RISCV64ExpandBody
 
 namespace Crypto.AES128CTR.RISCV64
@@ -33,6 +34,10 @@ private theorem saved_outside_work (s : CPU) (i : Fin 13) (j : Fin 8) :
   rw [saved_base_floor, BitVec.add_assoc, BitVec.add_assoc, ← BitVec.ofNat_add, ← BitVec.ofNat_add,
     address_delta, BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega)]
   omega
+
+set_option maxRecDepth 8192 in
+private theorem final_schedule_round (s : CPU) :
+    executeExpandBody s = executeScheduleRound (runScheduleRounds (expandScheduleStart s) 10) := rfl
 
 attribute [local irreducible] executeExpandBody Crypto.Poly1305.RISCV64.execute
 
@@ -84,6 +89,25 @@ theorem expand_leaf_effect (base : BitVec 64) (s : CPU) (key : AES128Key) (pc : 
       exact region_store_delta _ _ _ _ _ (by decide) stack
     rw [memory]
     exact (body.outside p ⟨data, Nat.le_trans (by decide) stack⟩).trans (writeWords_outside _ _ _ _ _ noSaves)
+
+private theorem expand_leave_preserves_return_word (s : CPU) :
+    (Crypto.Poly1305.RISCV64.execute (callerLeave 240) s).reg 10#5 = s.reg 10#5 := by
+  rw [← run_core]
+  exact run_keeps_register _ _ _ (by decide +kernel)
+
+attribute [local irreducible] runScheduleRounds executeBitslice
+
+theorem expand_status_zero (s : CPU) : (executeExpand s).reg 10#5 = 0#64 := by
+  have zero (u : CPU) : (executeBitslice u).reg 10#5 = 0#64 := by
+    unfold executeBitslice
+    rw [run_keeps_register leafLeaveCode _ 10#5 (by decide +kernel)]
+    exact (bitslice_core_effect (runDecoded leafEnterCode u)).2.2.2.2
+  unfold executeExpand
+  rw [expand_leave_preserves_return_word]
+  rw [final_schedule_round]
+  unfold executeScheduleRound
+  rw [run_keeps_register scheduleLatch _ 10#5 (by decide +kernel)]
+  exact zero _
 
 theorem expand_leaf_ref (base : BitVec 64) (s : CPU) (key : AES128Key) (pc : s.pc = expandPC base 0)
     (aligned : base.toNat % 2 = 0) (ret : (s.reg 1#5).toNat % 2 = 0) (access : ExpandLeafAccess s)

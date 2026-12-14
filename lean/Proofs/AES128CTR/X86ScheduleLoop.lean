@@ -35,6 +35,7 @@ structure ScheduleProgress (base : Val) (s out : Cpu) (n : Nat) : Prop where
   index : out.regs.get .r12 = BitVec.ofNat 64 n
   live : out.ms = none
   pc : out.rip = expandPC base (if n < 11 then 0x113 else 0x161)
+  status : n ≠ 0 → out.regs.get .rax = 0#64
   outside : ∀ p, OutsideSchedule s p → out.mem.read p = s.mem.read p
 
 theorem schedule_shift (r : Fin 11) :
@@ -77,7 +78,7 @@ theorem schedule_prefix_effect (base : Val) (s : Cpu) (n : Nat) (limit : n ≤ 1
     (apart : ScheduleDisjoint s)
     (access : ∀ i : Fin 11, i.val < n → ScheduleRoundAccess base (runScheduleRounds s i.val)) : ScheduleProgress base s (runScheduleRounds s n) n := by
   induction n with
-  | zero => exact ⟨fun _ => rfl, rfl, rfl, count, live, pc, fun _ _ => rfl⟩
+  | zero => exact ⟨fun _ => rfl, rfl, rfl, count, live, pc, fun no => (no rfl).elim, fun _ _ => rfl⟩
   | succ n ih =>
     let i : Fin 11 := ⟨n, by omega⟩
     let prior := runScheduleRounds s n
@@ -95,7 +96,7 @@ theorem schedule_prefix_effect (base : Val) (s : Cpu) (n : Nat) (limit : n ≤ 1
       apply Mem.readN_congr _ _ _ 8
       intro j bound
       exact prev.outside _ (apart.source i lane ⟨j, bound⟩)
-    refine ⟨?_, effect.schedule.trans prev.baseKey, effect.stack.trans prev.stack, effect.index, effect.live, effect.cursor, ?_⟩
+    refine ⟨?_, effect.schedule.trans prev.baseKey, effect.stack.trans prev.stack, effect.index, effect.live, effect.cursor, fun _ => effect.status, ?_⟩
     · intro r
       change encryptReadPlanes out (scheduleAddress s r) = _
       by_cases same : r = i

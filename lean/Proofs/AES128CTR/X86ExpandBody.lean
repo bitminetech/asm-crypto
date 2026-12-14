@@ -29,6 +29,7 @@ structure ExpandBodyProgress (base : Val) (s out : Cpu) (key : AES128Key) : Prop
   stack : out.regs.get .rsp = expandStack s
   pc : out.rip = expandPC base 0x161
   live : out.ms = none
+  status : out.regs.get .rax = 0#64
   outside : ∀ p, OutsideExpandWork s p → out.mem.read p = (pushedMemory s 6).read p
 
 private theorem expand_relative_address (s : Cpu) (offset : Nat) :
@@ -98,7 +99,7 @@ private theorem expand_after_raw (base : Val) (s prepared raw : Cpu) (key : AES1
     exact stable.trans (expansion.words i i.isLt)
   have loop := schedule_loop_effect base start 11 (by decide) placement resetLive startCount rounds packing
   generalize shape : runScheduleRounds start 11 = out at loop ⊢
-  refine ⟨?_, loop.stack.trans startStack, loop.pc, loop.live, ?_⟩
+  refine ⟨?_, loop.stack.trans startStack, loop.pc, loop.live, loop.status (by decide), ?_⟩
   · intro r
     have address : scheduleAddress start r = expandOutputSlot s r := by
       unfold scheduleAddress expandOutputSlot
