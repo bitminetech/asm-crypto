@@ -121,12 +121,12 @@ theorem domain_ready {image : Image} {base : Word} (c : Invocation image base) :
     change c.cpu.pc + 28#64 + 56#64 = _
     rw [c.pc, BitVec.add_assoc]
     rfl
-  have lo : s.pc + 9212#64 = (domainRegion base).base := by
+  have lo : s.pc + 9260#64 = (domainRegion base).base := by
     rw [phasePC, BitVec.add_assoc]
     rfl
-  have hi : s.pc + 9220#64 = (domainRegion base).base + 8#64 := by
+  have hi : s.pc + 9268#64 = (domainRegion base).base + 8#64 := by
     rw [phasePC]
-    change base + 84#64 + 9220#64 = base + 9296#64 + 8#64
+    change base + 84#64 + 9268#64 = base + 9344#64 + 8#64
     bv_omega
   have pool : domainRegion base ∈ shared c.request (codeRegions image base) := by simp [shared, codeRegions]
   have canLoad (off : Nat) (fits : off + 8 ≤ 16) :

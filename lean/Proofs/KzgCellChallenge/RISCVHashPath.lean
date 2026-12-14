@@ -24,8 +24,8 @@ structure TranscriptReady {image : Image} {base : Addr} (c : Invocation image ba
 
 theorem call_arguments (s : CPU) (hash : Bool) :
     let t := execute (callArgs hash) s
-    t.pc = s.pc + 4#64 ∧ t.reg 10#5 = s.reg (if hash then 19#5 else 9#5) ∧
-      t.reg 11#5 = s.reg 22#5 ∧ t.reg 2#5 = s.reg 2#5 ∧ t.mem = s.mem := by
+    t.pc = s.pc + 4#64 ∧ t.reg (if hash then 10#5 else 11#5) = s.reg (if hash then 19#5 else 9#5) ∧
+      t.reg (if hash then 11#5 else 10#5) = s.reg 22#5 ∧ t.reg 2#5 = s.reg 2#5 ∧ t.mem = s.mem := by
   cases hash <;>
     simp (config := {decide := true}) [callArgs, execute, scalar, liftInstruction, Op.step,
       Crypto.ChaCha20.RISCV64.Op.step, Crypto.HMACSHA256.RISCV64.Op.step, Crypto.RISCV64.Instruction.step,
@@ -55,15 +55,15 @@ theorem prepared_edge {image : Image} {base : Addr} {s : CPU} (hash : Bool)
 theorem call_entry {image : Image} {base : Addr} (hash : Bool) (s : CPU) :
     let out := called image base hash (execute (callArgs hash) s)
     out.pc = callTarget image base hash ∧ out.reg 1#5 = base + BitVec.ofNat 64 (callOffset hash + 4) ∧
-      out.reg 10#5 = s.reg (if hash then 19#5 else 9#5) ∧ out.reg 11#5 = s.reg 22#5 ∧
+      out.reg (if hash then 10#5 else 11#5) = s.reg (if hash then 19#5 else 9#5) ∧ out.reg (if hash then 11#5 else 10#5) = s.reg 22#5 ∧
       out.reg 2#5 = s.reg 2#5 ∧ out.mem = s.mem := by
   have args := call_arguments s hash
   refine ⟨rfl, ?_, ?_, ?_, ?_, args.2.2.2.2⟩
   · cases hash <;>
       simp (config := {decide := true}) [called, Crypto.RISCV64.CPU.reg, Crypto.RISCV64.CPU.put, callOffset]
-  · simpa (config := {decide := true}) [called, Crypto.RISCV64.CPU.reg,
+  · cases hash <;> simpa (config := {decide := true}) [called, Crypto.RISCV64.CPU.reg,
       Crypto.RISCV64.CPU.put, Vector.getElem_set] using args.2.1
-  · simpa (config := {decide := true}) [called, Crypto.RISCV64.CPU.reg,
+  · cases hash <;> simpa (config := {decide := true}) [called, Crypto.RISCV64.CPU.reg,
       Crypto.RISCV64.CPU.put, Vector.getElem_set] using args.2.2.1
   · simpa (config := {decide := true}) [called, Crypto.RISCV64.CPU.reg,
       Crypto.RISCV64.CPU.put, Vector.getElem_set] using args.2.2.2.1

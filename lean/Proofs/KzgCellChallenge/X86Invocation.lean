@@ -15,7 +15,7 @@ def shaBase (image : Image) (base : Val) : Val := base + BitVec.ofInt 64 image.l
 def digestBase (image : Image) (base : Val) : Val := base + BitVec.ofInt 64 image.linked.digestOffset
 def returnSlot (s : Cpu) : Region := ⟨s.regs.get .rsp, 8⟩
 def frame (s : Cpu) : Region := ⟨s.regs.get .rsp - 568#64, 568⟩
-def domainRegion (base : Val) : Region := ⟨base + 8536#64, 16⟩
+def domainRegion (base : Val) : Region := ⟨base + 8600#64, 16⟩
 def codeRegion (image : Image) (base : Val) : Region := ⟨base, byteLength (chunks image)⟩
 def hashRegion (image : Image) (base : Val) : Region := Crypto.X86_64.imageRegion (shaBase image base)
 

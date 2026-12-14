@@ -114,7 +114,7 @@ theorem compose_schedule {image : Image} {base : Val} {c : FullInvocation image 
     (head.length + sha.length + edge.length + body.length) afterChild childEq
   have initial : ({c.cpu with mem := c.cpu.mem} : Cpu) = c.cpu := by cases c.cpu; rfl
   rw [initial] at headRun
-  refine ⟨_, ⟨_, _, _, _, callee.authority, headRun, shaRun, edgeRun, childRun, tailRun⟩, transferred tailEq f.result, ?_⟩
+  refine ⟨_, ⟨_, _, _, _, callee.serialAuthority, headRun, shaRun, edgeRun, childRun, tailRun⟩, transferred tailEq f.result, ?_⟩
   intro e seen
   simp only [List.mem_append] at seen
   rcases seen with ((((h | h) | h) | h) | h)

@@ -85,7 +85,7 @@ theorem whole_public {image : Image} {base : Addr} {a b : FullInvocation image b
   obtain ⟨cb, prB, db⟩ := d'.child
   have data : Crypto.Kzg.FrFromDigest.RISCV64.SamePublic ca cb := by
     rw [Crypto.Kzg.FrFromDigest.RISCV64.SamePublic, prA, prB]
-    change ea.reg 2#5 = eb.reg 2#5 ∧ ea.reg 11#5 = eb.reg 11#5 ∧ ea.reg 10#5 = eb.reg 10#5 ∧ ea.reg 1#5 = eb.reg 1#5
+    change ea.reg 2#5 = eb.reg 2#5 ∧ ea.reg 10#5 = eb.reg 10#5 ∧ ea.reg 11#5 = eb.reg 11#5 ∧ ea.reg 1#5 = eb.reg 1#5
     have linkA : ea.reg 1#5 = base + 546#64 := by
       rw [← replay_out d.edgePath, Crypto.Poly1305.RISCV64.execute_append]
       have path := call_entry (image := image) (base := base) false ha

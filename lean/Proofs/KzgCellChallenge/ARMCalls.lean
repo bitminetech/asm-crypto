@@ -30,10 +30,18 @@ def CallSite.first : CallSite → Reg
   | .hash => .x21
   | .digest => .x19
 
-def CallSite.arguments (site : CallSite) : List Instr := [move .x0 site.first, move .x1 .x24]
+def CallSite.firstDst : CallSite → Reg
+  | .hash => .x0
+  | .digest => .x1
+
+def CallSite.secondDst : CallSite → Reg
+  | .hash => .x1
+  | .digest => .x0
+
+def CallSite.arguments (site : CallSite) : List Instr := [move site.firstDst site.first, move site.secondDst .x24]
 
 def CallSite.argState (site : CallSite) (s : State) : State :=
-  ((s.writeReg64 .x0 (s.readReg64 site.first)).writeReg64 .x1 (s.readReg64 .x24)).setPC (s.pc + 8#64)
+  ((s.writeReg64 site.firstDst (s.readReg64 site.first)).writeReg64 site.secondDst (s.readReg64 .x24)).setPC (s.pc + 8#64)
 
 def CallSite.entry (site : CallSite) (image : Image) (base : Word) (s : State) : State :=
   let args := site.argState s
@@ -52,7 +60,7 @@ set_option maxRecDepth 8192 in
 theorem argument_effect (site : CallSite) (s : State) :
     runDecoded site.arguments s = site.argState s := by
   cases site <;>
-    simp (config := {decide := true}) [CallSite.arguments, CallSite.argState, CallSite.first, move, runDecoded,
+    simp (config := {decide := true}) [CallSite.arguments, CallSite.argState, CallSite.first, CallSite.firstDst, CallSite.secondDst, move, runDecoded,
       Arm64.execInstWithSvc, Arm64.execLogicalShift, Arm64.evalLogical, Arm64.shiftVal, Arm64.shift64,
       Arm64.State.readReg, Arm64.State.writeReg, Arm64.State.readReg64, Arm64.State.writeReg64,
       Arm64.State.setPC, Arm64.State.advancePC, Arm64.RegFile.read, Arm64.RegFile.write, BitVec.add_assoc]

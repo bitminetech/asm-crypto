@@ -10,8 +10,8 @@ open Crypto.X86_64.FieldReplay (loaded)
 
 def callMoves (hash : Bool) : List Instr :=
   (if hash then [⟨.mov .q (.reg .r13) (.reg .rdi), 3⟩] else []) ++
-    [⟨.mov .q (.reg .rdi) (.reg (if hash then .r12 else .rbx)), 3⟩,
-     ⟨.mov .q (.reg .rsi) (.reg .r13), 3⟩]
+    [⟨.mov .q (.reg (if hash then .rdi else .rsi)) (.reg (if hash then .r12 else .rbx)), 3⟩,
+     ⟨.mov .q (.reg (if hash then .rsi else .rdi)) (.reg .r13), 3⟩]
 
 def callSetupOffset (hash : Bool) : Nat := if hash then 259 else 273
 
@@ -20,7 +20,7 @@ def callPrepared (hash : Bool) (s : Cpu) : Cpu := run (callMoves hash) s
 def callBank (hash : Bool) (s : Cpu) : Regs :=
   let p := s.regs.get (if hash then .rdi else .r13)
   let original := if hash then s.regs.set .r13 p else s.regs
-  (original.set .rdi (s.regs.get (if hash then .r12 else .rbx))).set .rsi p
+  (original.set (if hash then .rdi else .rsi) (s.regs.get (if hash then .r12 else .rbx))).set (if hash then .rsi else .rdi) p
 
 theorem call_prepared_effect (hash : Bool) (s : Cpu) (live : s.ms = none) :
     callPrepared hash s = {s with regs := callBank hash s, rip := s.rip + (if hash then 9#64 else 6#64)} := by
@@ -44,10 +44,10 @@ theorem moves_ready {image : Image} {base : Val} (c : Invocation image base) (ha
     {s : Cpu} (pc : s.rip = base + BitVec.ofNat 64 (callSetupOffset hash)) (live : s.ms = none) :
     Ready c.authority s (callMoves hash) := by
   cases hash
-  · change Ready c.authority s [⟨.mov .q (.reg .rdi) (.reg .rbx), 3⟩, ⟨.mov .q (.reg .rsi) (.reg .r13), 3⟩]
-    refine move_right c (off := 273) pc live .rdi .rbx (by decide) ?_
+  · change Ready c.authority s [⟨.mov .q (.reg .rsi) (.reg .rbx), 3⟩, ⟨.mov .q (.reg .rdi) (.reg .r13), 3⟩]
+    refine move_right c (off := 273) pc live .rsi .rbx (by decide) ?_
     intro _ next active
-    exact move_right c next active .rsi .r13 (by decide) (fun _ _ => trivial)
+    exact move_right c next active .rdi .r13 (by decide) (fun _ _ => trivial)
   · change Ready c.authority s [⟨.mov .q (.reg .r13) (.reg .rdi), 3⟩,
       ⟨.mov .q (.reg .rdi) (.reg .r12), 3⟩, ⟨.mov .q (.reg .rsi) (.reg .r13), 3⟩]
     refine move_right c (off := 259) pc live .r13 .rdi (by decide) ?_

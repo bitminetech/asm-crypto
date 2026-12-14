@@ -80,7 +80,7 @@ def proofArgs : List Op := [
   .mul false 6 23 5, scalar ⟨.add 14 14 6, 2⟩, scalar ⟨.addi 15 0 48, 4⟩]
 
 def callArgs (hash : Bool) : List Op :=
-  [scalar ⟨.add 10 0 (if hash then 19 else 9), 2⟩, scalar ⟨.add 11 0 22, 2⟩]
+  [scalar ⟨.add (if hash then 10 else 11) 0 (if hash then 19 else 9), 2⟩, scalar ⟨.add (if hash then 11 else 10) 0 22, 2⟩]
 
 theorem exact_arguments (image : Image) :
     checkFragment image.chunks 264 commitmentArgs = true ∧

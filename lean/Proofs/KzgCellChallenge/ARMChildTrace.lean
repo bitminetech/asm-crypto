@@ -44,7 +44,7 @@ theorem call_events_public (site : CallSite) (image : Image) (s t : State)
   exact congrArg (fun observation => [⟨t.pc, t.pc + 4#64, t.sp, t.sp, []⟩,
     ⟨t.pc + 4#64, t.pc + 4#64 + 4#64, t.sp, t.sp, []⟩] ++ [observation])
     (Crypto.AES128CTR.ARM64.call_observation_public (s := site.argState s) (t := site.argState t) _
-      (congrArg (· + 8#64) pc) sp)
+      (congrArg (· + 8#64) pc) (by cases site <;> exact sp))
 
 theorem hash_public {image : Image} {base : Word} {a b : Invocation image base}
     (same : SamePublic a b) {outA outB hashedA hashedB : State}
@@ -72,8 +72,8 @@ theorem hash_public {image : Image} {base : Word} {a b : Invocation image base}
 private theorem digest_child_public {base : Word} {s t outA outB : State}
     {hA : Passing base s} {hB : Passing base t} {traceA traceB : List InstructionObservation}
     (left : Execution hA traceA outA) (right : Execution hB traceB outB)
-    (sp : s.sp = t.sp) (input : s.readReg64 .x1 = t.readReg64 .x1)
-    (output : s.readReg64 .x0 = t.readReg64 .x0) (link : s.readReg64 .lr = t.readReg64 .lr) :
+    (sp : s.sp = t.sp) (input : s.readReg64 .x0 = t.readReg64 .x0)
+    (output : s.readReg64 .x1 = t.readReg64 .x1) (link : s.readReg64 .lr = t.readReg64 .lr) :
     traceA = traceB := by
   obtain ⟨a₀, a₁, a₂, pathA, eqA⟩ := left.trace
   obtain ⟨b₀, b₁, b₂, pathB, eqB⟩ := right.trace

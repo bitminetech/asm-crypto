@@ -51,8 +51,8 @@ theorem HashPath.digest_arguments {image : Image} {base : Word} {c : Invocation 
     {transcript hashed : State} {front trace : List InstructionObservation}
     (path : HashPath c transcript hashed front trace) :
     let entry := CallSite.digest.entry image base hashed
-    entry.readReg64 .x0 = c.cpu.readReg64 .x0 ∧
-      entry.readReg64 .x1 = (c.args.digest (c.cpu.readReg64 .x2)).base ∧
+    entry.readReg64 .x1 = c.cpu.readReg64 .x0 ∧
+      entry.readReg64 .x0 = (c.args.digest (c.cpu.readReg64 .x2)).base ∧
       entry.sp = c.cpu.sp - 96#64 ∧ entry.status = .Running := by
   have r := hash_regs path.ready
   have result : hashed.readReg64 .x19 = (CallSite.hash.entry image base transcript).readReg64 .x19 :=

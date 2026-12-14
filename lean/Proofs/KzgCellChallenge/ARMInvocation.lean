@@ -27,7 +27,7 @@ def text (image : Image) (base : Word) : Routine → Arm64.Program
   | .digest => Crypto.Kzg.FrFromDigest.ARM64.codeImage (digestBase image base)
   | .multiply => Crypto.Kzg.FrMul.ARM64.program (multiplyBase image base)
 
-def domainRegion (base : Word) : Region := ⟨base + 9296#64, 16⟩
+def domainRegion (base : Word) : Region := ⟨base + 9344#64, 16⟩
 
 def codeRegions (image : Image) (base : Word) : List Region :=
   let fr := digestBase image base

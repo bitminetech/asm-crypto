@@ -7,7 +7,7 @@ open Crypto.RISCV64 (CPU Addr Reg Instruction Width CPU.advance CPU.put CPU.writ
 open Crypto.Poly1305.RISCV64 (Op execute checkFragment)
 
 def domainCode : List Op := [
-  scalar ⟨.auipc 6 8192, 4⟩, scalar ⟨.addi 6 6 (-900#64), 4⟩,
+  scalar ⟨.auipc 6 8192, 4⟩, scalar ⟨.addi 6 6 (-996#64), 4⟩,
   scalar ⟨.load .double 5 6 0, 4⟩, scalar ⟨.store .double 5 19 24, 4⟩,
   scalar ⟨.load .double 5 6 8, 4⟩, scalar ⟨.store .double 5 19 32, 4⟩,
   scalar ⟨.addi 5 0 16, 2⟩, scalar ⟨.slli 5 5 48, 2⟩, scalar ⟨.store .double 5 19 40, 4⟩,
@@ -19,7 +19,7 @@ theorem prefix_decode (image : Image) :
     checkFragment image.chunks 84 domainCode = true ∧ checkFragment image.chunks 254 seedCode = true := by
   cases image <;> decide +kernel
 
-def domainPtr (s : CPU) : Addr := s.pc + 7292#64
+def domainPtr (s : CPU) : Addr := s.pc + 7196#64
 
 def domainMemory (s : CPU) : Arm64.Memory :=
   let work := s.reg 19#5
@@ -81,7 +81,7 @@ theorem seed_effect (s : CPU) :
   simp [CPU.advance, CPU.put, BitVec.add_assoc, Crypto.RISCV64.reg_zero]
 
 theorem domain_linked (s : CPU) (base : Addr) (pc : s.pc = base + 84#64) :
-    domainPtr s = base + 7376#64 := by
+    domainPtr s = base + 7280#64 := by
   rw [domainPtr, pc]
   bv_omega
 

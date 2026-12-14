@@ -198,8 +198,8 @@ theorem linked_digest {image : Image} {base : Addr} (c : FullInvocation image ba
   have projected : child.cpu = Crypto.BlsFp6Mul.RISCV64.view (childScope (digestBase image base) entry) entry := rfl
   obtain ⟨start, body, finish, mid, middle, out, ran⟩ := Crypto.Kzg.Challenge.RISCV64.Digest.execute child projected
   have value := Crypto.Kzg.Challenge.RISCV64.Digest.real_bytes ran projected
-  change encode (readLimbs out.mem (entry.reg 10#5)) =
-    Crypto.Kzg.FrFromDigest.referenceBytes (digestAt entry.mem (entry.reg 11#5)) at value
+  change encode (readLimbs out.mem (entry.reg 11#5)) =
+    Crypto.Kzg.FrFromDigest.referenceBytes (digestAt entry.mem (entry.reg 10#5)) at value
   rw [abi.output, abi.input, memory, ← hash.abi.output, hash.result.result] at value
   change _ = Crypto.Kzg.FrFromDigest.referenceBytes (Crypto.Reference.sha256 (message c.args.commitments c.args.entries)).2 at value
   rw [digest_call_result _ _ c.geometry.shaLength] at value

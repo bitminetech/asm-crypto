@@ -68,11 +68,11 @@ theorem ready_reverse {image : Image} {base : Val} (c : Invocation image base) {
 
 theorem fixed_ready {image : Image} {base : Val} (c : Invocation image base) {s : Cpu}
     (state : PrefixStep c.cpu s base 69) : Ready c.authority s (domainCode.take 8) := by
-  change Ready c.authority s [domainLoad 0x210c#64, storeQ .r12 .rax 24#64 5,
-    domainLoad 0x2108#64, storeQ .r12 .rax 32#64 5,
+  change Ready c.authority s [domainLoad 0x214c#64, storeQ .r12 .rax 24#64 5,
+    domainLoad 0x2148#64, storeQ .r12 .rax 32#64 5,
     ⟨.mov .q (.reg .rax) (.imm 0x0010000000000000#64), 10⟩, storeQ .r12 .rax 40#64 5,
     ⟨.mov .q (.reg .rax) (.imm 0x4000000000000000#64), 10⟩, storeQ .r12 .rax 48#64 5]
-  have lo : s.rip + 7#64 + 0x210c#64 = (domainRegion base).base + BitVec.ofNat 64 0 := by
+  have lo : s.rip + 7#64 + 0x214c#64 = (domainRegion base).base + BitVec.ofNat 64 0 := by
     rw [state.1, domainRegion, BitVec.add_assoc, BitVec.add_assoc]
     bv_omega
   refine ready_domain_load c state 0 _ (by decide) (by decide) lo ?_
@@ -80,7 +80,7 @@ theorem fixed_ready {image : Image} {base : Val} (c : Invocation image base) {s 
   refine ready_store c a 24 5 .rax (by decide) (by decide) ?_
   intro b
   have hiAddress (t : Cpu) (pc : t.rip = base + 81#64) :
-      t.rip + 7#64 + 0x2108#64 = (domainRegion base).base + BitVec.ofNat 64 8 := by
+      t.rip + 7#64 + 0x2148#64 = (domainRegion base).base + BitVec.ofNat 64 8 := by
     rw [pc, domainRegion, BitVec.add_assoc, BitVec.add_assoc]
     bv_omega
   have hi := hiAddress _ b.1

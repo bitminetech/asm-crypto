@@ -65,9 +65,9 @@ theorem whole_public {image : Image} {base : Val} {a b : FullInvocation image ba
     refine ⟨?_, ?_, ?_, d.returnSlot.trans d'.returnSlot.symm⟩
     · change ca.cpu.regs.get .rsp = cb.cpu.regs.get .rsp
       rw [d.abi.stack, d'.abi.stack, same.stack]
-    · change ca.cpu.regs.get .rsi = cb.cpu.regs.get .rsi
-      exact d.abi.input.trans ((common_digest same).trans d'.abi.input.symm)
     · change ca.cpu.regs.get .rdi = cb.cpu.regs.get .rdi
+      exact d.abi.input.trans ((common_digest same).trans d'.abi.input.symm)
+    · change ca.cpu.regs.get .rsi = cb.cpu.regs.get .rsi
       exact d.abi.output.trans (same.result.trans d'.abi.output.symm)
   have sp : returned.regs.get .rsp = returned'.regs.get .rsp := by rw [d.stack, d'.stack, same.stack]
   have tail : leave = leave' := by

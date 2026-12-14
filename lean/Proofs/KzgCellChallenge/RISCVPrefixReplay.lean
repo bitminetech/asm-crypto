@@ -87,7 +87,7 @@ theorem domain_rights {image : Image} {base : Addr} {c : Invocation image base} 
     DataGrants domainCode s := by
   let r := domainRegion base
   have listed : r ∈ shared c.request (codeRegions image base) := by simp [r, shared, codeRegions]
-  have aligned : r.base.toNat % 8 = 0 := aligned_address _ 7376 c.baseAligned (by decide)
+  have aligned : r.base.toNat % 8 = 0 := aligned_address _ 7280 c.baseAligned (by decide)
   have source : domainPtr s = r.base := domain_linked s base pc
   have read (off : Nat) (alignedOffset : off % 8 = 0) (fits : off + 8 ≤ 16) :
       (Access.read (r.base + BitVec.ofNat 64 off) .double).permitted s.mem = true := by

@@ -15,7 +15,7 @@ open Crypto.Keccak256 (byteLength)
 def shaBase (image : Image) (base : Addr) : Addr := base + BitVec.ofInt 64 image.linked.shaOffset
 def digestBase (image : Image) (base : Addr) : Addr := base + BitVec.ofInt 64 image.linked.digestOffset
 def frame (s : CPU) : Region := ⟨s.reg 2#5 - 592#64, 592⟩
-def domainRegion (base : Addr) : Region := ⟨base + 7376#64, 16⟩
+def domainRegion (base : Addr) : Region := ⟨base + 7280#64, 16⟩
 def codeRegion (image : Image) (base : Addr) : Region := ⟨base, byteLength image.chunks + 2⟩
 
 def codeRegions (image : Image) (base : Addr) : List Region :=

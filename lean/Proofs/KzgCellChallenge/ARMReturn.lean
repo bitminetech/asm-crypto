@@ -1,5 +1,5 @@
 import Proofs.KzgCellChallenge.ARMFrEntry
-import Proofs.KzgFrInverse.ARMReturn
+import Proofs.KzgFrInverse.ARMRestoration
 
 namespace Crypto.Kzg.CellChallenge.ARM64
 
@@ -40,11 +40,11 @@ theorem wrapper_runs_digest {image : Image} {base : Word} {c : Invocation image 
   refine ⟨final, setup, operations, invoked, measured, digest_in_linked_image image base ran.path, ran, ?_,
     control.1, control.2.1⟩
   change Crypto.Kzg.FrFromDigest.ARM64.encode
-      (Crypto.P256.ModAdd.ARM64.readLimbs final.mem ((frEntry image base hashed).readReg64 .x0)) =
+      (Crypto.P256.ModAdd.ARM64.readLimbs final.mem ((frEntry image base hashed).readReg64 .x1)) =
     Crypto.Kzg.FrFromDigest.referenceBytes (Crypto.Kzg.FrFromDigest.digestAt
-      hashed.mem ((frEntry image base hashed).readReg64 .x1)) at output
-  rw [show (frEntry image base hashed).readReg64 .x0 = _ from p.1,
-    show (frEntry image base hashed).readReg64 .x1 = _ from p.2.1, h.value] at output
+      hashed.mem ((frEntry image base hashed).readReg64 .x0)) at output
+  rw [show (frEntry image base hashed).readReg64 .x1 = _ from p.1,
+    show (frEntry image base hashed).readReg64 .x0 = _ from p.2.1, h.value] at output
   exact output.trans (digest_call_result c.args.commitments c.args.entries c.geometry.shaLength)
 
 set_option maxRecDepth 8192 in

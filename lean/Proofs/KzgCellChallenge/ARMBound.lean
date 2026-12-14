@@ -48,7 +48,7 @@ theorem call_events_count (site : CallSite) (image : Image) (s : State) :
 def instructionBound (args : Inputs) : Nat :=
   let length := (message args.commitments args.entries).bytes.size
   37 + 13 * args.commitments.size + 536 * args.entries.size + 3 +
-    (512 + 4000 * ((length + 8) / 64 + 1)) + 3 + 246 + 7
+    (512 + 4000 * ((length + 8) / 64 + 1)) + 3 + 247 + 7
 
 set_option maxRecDepth 12000 in
 set_option maxHeartbeats 1800000 in
@@ -70,7 +70,7 @@ theorem whole_trace_count {image : Image} {base : Word} {c : Invocation image ba
   unfold instructionBound
   change 37 + 13 * c.args.commitments.size + 536 * c.args.entries.size + 3 +
     sha.length + 3 + digest.length + 7 ≤ 37 + 13 * c.args.commitments.size + 536 * c.args.entries.size + 3 +
-    (512 + 4000 * ((c.args.sha.bytes.size + 8) / 64 + 1)) + 3 + 246 + 7
+    (512 + 4000 * ((c.args.sha.bytes.size + 8) / 64 + 1)) + 3 + 247 + 7
   omega
 
 end Crypto.Kzg.CellChallenge.ARM64
