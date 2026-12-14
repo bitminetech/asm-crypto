@@ -17,7 +17,7 @@ def entry : List Op :=
   [scalar (.load .double 13 11 0) 2, scalar (.load .double 14 11 8) 2,
    scalar (.load .double 15 11 16) 2, scalar (.load .double 16 11 24) 4,
    scalar (.load .double 17 11 32) 4, scalar (.load .double 8 11 40) 2,
-   scalar (.auipc 23 45056) 4, scalar (.addi 23 23 1140) 4] ++
+   scalar (.auipc 23 45056) 4, scalar (.addi 23 23 1284) 4] ++
   (accumulatorLanes ++ [9]).map (fun reg => scalar (.addi reg 0 0) 2)
 
 def accumulateTail (dst : Reg) : List Op :=

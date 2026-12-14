@@ -863,7 +863,7 @@ def expand : List (Array UInt8) := [
 ]
 
 def expand_windowsSha512CallOffset : Nat := 92
-def expand_windowsSha512Call : Array UInt8 := #[0xad, 0x17, 0x00, 0x94]
+def expand_windowsSha512Call : Array UInt8 := #[0xb1, 0x17, 0x00, 0x94]
 
 def point_mul : List (Array UInt8) := [
   #[0xfd, 0x7b, 0xba, 0xa9], -- 0x000

@@ -29,8 +29,8 @@ SHA_CALL_DELTAS = {
     ("x86_64", "windows"): 30768,
     ("x86_64", "windows-sha"): 30848,
     ("arm64", "unix"): -3184,
-    ("arm64", "windows"): 24336,
-    ("arm64", "windows-sha"): 24400,
+    ("arm64", "windows"): 24352,
+    ("arm64", "windows-sha"): 24416,
     ("riscv64", "unix"): -3920,
 }
 PREFIX = {

@@ -19,8 +19,8 @@ def image : LinkProfile → Array (Array UInt8)
 
 def shaBaseOffset : LinkProfile → BitVec 64
   | .unix => -3344#64
-  | .windowsBaseline => 24176#64
-  | .windowsSha => 24240#64
+  | .windowsBaseline => 24192#64
+  | .windowsSha => 24256#64
 
 def linkedProgram (profile : LinkProfile) := routineImage (image profile).toList
 

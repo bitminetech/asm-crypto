@@ -111,7 +111,7 @@ def inspect(path, system, isa, nm, expected, suffix, modulus, base_point, sha_va
 
     if isa == "arm64":
         sha_addr, _ = read_symbol(path, isa, system, nm, "crypto_sha512", 108, "T")
-        sha_delta = (24240 if sha_variant else 24176) if system == "windows" else -3344
+        sha_delta = (24256 if sha_variant else 24192) if system == "windows" else -3344
         if qualified_layout:
             require(sha_addr == callees["hash"] + sha_delta,
                     f"{path}: signing SHA-512 displacement differs from Lean")

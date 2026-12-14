@@ -23,6 +23,17 @@ CALLER = "crypto_kzg_domain"
 
 
 class KzgRootsOfUnityRegistrationTests(unittest.TestCase):
+    def test_rv_interpolation_preserves_the_order_pointer(self):
+        from check_kzg_roots_of_unity_linked_images import rv_order_address
+        caller = "crypto_kzg_interpolate"
+        setup = bytes.fromhex("aa85 970a0000 938aaa59 5685")
+        self.assertEqual(rv_order_address(caller, 0x63980, setup), 0x63f10)
+        for index in (0, 2, 3, 6, 7, 8, 10):
+            bad = bytearray(setup)
+            bad[index] ^= 1
+            with self.assertRaises(ValueError):
+                rv_order_address(caller, 0x63980, bad)
+
     def test_ci_runs_the_registered_proof(self):
         ci = (ROOT / ".github/workflows/ci.yml").read_text()
         job = ci.split("  kzg-roots-of-unity-proofs:\n", 1)[1].split("\n  kzg-fr-to-bytes-proofs:", 1)[0]

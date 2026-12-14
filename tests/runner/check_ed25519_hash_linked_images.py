@@ -30,8 +30,8 @@ SHA_OFFSETS = {
     ("x86_64", "windows"): 30640,
     ("x86_64", "windows-sha"): 30720,
     ("arm64", "unix"): -3344,
-    ("arm64", "windows"): 24176,
-    ("arm64", "windows-sha"): 24240,
+    ("arm64", "windows"): 24192,
+    ("arm64", "windows-sha"): 24256,
     ("riscv64", "unix"): -4064,
 }
 

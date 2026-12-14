@@ -54,7 +54,7 @@ def difference : List Op :=
 def locate : List Op :=
   [.core (.core (.sub 7 0 7)),
    scalar (.auipc 11 45056) 4,
-   scalar (.addi 11 11 (-1936)) 4,
+   scalar (.addi 11 11 (-1792)) 4,
    scalar (.addi 29 0 0) 2]
 
 def correction : List Op :=
