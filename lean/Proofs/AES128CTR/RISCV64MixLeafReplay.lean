@@ -30,9 +30,9 @@ structure MixPermissions (s : CPU) : Prop where
 
 set_option maxRecDepth 8192 in
 theorem mix_leaf_fragments_checked :
-    checkFragment .mix 0 mixSaveCode = true ∧
-      checkFragment .mix 14 (mixMasksCode ++ [mixClearIndex]) = true ∧
-      checkFragment .mix 0x22a mixRestoreCode = true := by
+    checkFragment .mix 2 mixSaveCode = true ∧
+      checkFragment .mix 16 (mixMasksCode ++ [mixClearIndex]) = true ∧
+      checkFragment .mix 0x22c mixRestoreCode = true := by
   decide +kernel
 
 private theorem saved_words_data (s : CPU) (ops : List Op) (write : Bool)
@@ -87,23 +87,23 @@ def mixEvents (s : CPU) : List (List Access) :=
 attribute [local irreducible] runDecoded runMixRows selectMixColumns runMixKey
 
 set_option maxRecDepth 8192 in
-private theorem mix_enter_native (base : BitVec 64) (s : CPU) (pc : s.pc = CtrRoutine.mix.address base)
+private theorem mix_enter_native (base : BitVec 64) (s : CPU) (pc : s.pc = CtrRoutine.mix.address base + 2#64)
     (perms : MixPermissions s) (code : CtrCodeLoaded base s.mem) (entry : CodeExecutable base s) :
     CtrNativeRun base s (mixEnterEvents s) (mixEnter s) ∧ (mixEnterEvents s).length = 85 ∧
-      (mixEnter s).pc = address base 0xf6 ∧ MixMasks (mixEnter s) ∧ (mixEnter s).reg 5#5 = 0#64 ∧
+      (mixEnter s).pc = address base 0xf8 ∧ MixMasks (mixEnter s) ∧ (mixEnter s).reg 5#5 = 0#64 ∧
       (mixEnter s).reg 2#5 = mixStack s ∧
       (mixEnter s).reg 10#5 = s.reg 10#5 ∧ (mixEnter s).reg 11#5 = s.reg 11#5 ∧ (mixEnter s).reg 12#5 = s.reg 12#5 := by
   let saved := runDecoded mixSaveCode s
-  have start : s.pc = address base 0 := by simp only [address, pc, BitVec.add_zero]
+  have start : s.pc = address base 2 := pc
   have front := fragment_observed mix_leaf_fragments_checked.1 start code entry (save_data s perms)
   obtain ⟨_, cursor, stack, regs⟩ := mix_save_effect s
-  have next : saved.pc = address base 14 := by rw [show saved.pc = _ from cursor, start, address_plus base 0 14]
+  have next : saved.pc = address base 16 := by rw [show saved.pc = _ from cursor, start, address_plus base 2 14]
   have setup := fragment_observed mix_leaf_fragments_checked.2.1 next
     (front.keeps_code code) (front.keeps_exec entry) (DataGrants.no_memory _ _ (by decide +kernel))
   obtain ⟨masks, _, pos, index, data, key, mode, _, sp⟩ := mix_mask_setup_effect saved
-  have finalPC : (mixEnter s).pc = address base 0xf6 := by
+  have finalPC : (mixEnter s).pc = address base 0xf8 := by
     change (runMixMaskSetup saved).pc = _
-    rw [pos, next, address_plus base 14 232]
+    rw [pos, next, address_plus base 16 232]
   have length : (mixEnterEvents s).length = 85 := by simp only [mixEnterEvents, List.length_append, observations_length]; decide +kernel
   exact ⟨front.append setup, length, finalPC, masks, index, sp.trans stack,
     data.trans (regs _ (by decide)), key.trans (regs _ (by decide)), mode.trans (regs _ (by decide))⟩
@@ -114,7 +114,8 @@ structure MixBodyPermissions (s : CPU) : Prop where
   keyRead : ∀ i : Fin 8, (Access.read (mixLaneAddress (s.reg 11#5) i) .double).permitted s.mem = true
 
 set_option maxRecDepth 8192 in
-private theorem before_key_native (base : BitVec 64) (s : CPU) (pc : s.pc = address base 0xf6)
+set_option maxHeartbeats 2000000 in
+private theorem before_key_native (base : BitVec 64) (s : CPU) (pc : s.pc = address base 0xf8)
     (index : s.reg 5#5 = 0#64) (masks : MixMasks s)
     (apart : mixColumnsEnabled s = true → MixPlaneSeparation (s.reg 10#5) (s.reg 2#5))
     (perms : MixBodyPermissions s) (code : CtrCodeLoaded base s.mem) (entry : CodeExecutable base s) :
@@ -123,8 +124,8 @@ private theorem before_key_native (base : BitVec 64) (s : CPU) (pc : s.pc = addr
   let columns := selectMixColumns rows
   obtain ⟨front, rowCount⟩ := mix_rows_observed base s pc index masks apart perms.rows code entry 8 (by decide)
   have effect := mix_rows_effect s 8 (by decide) index masks apart
-  have atColumns : rows.pc = address base 0x196 := by
-    rw [effect.pc, pc, if_neg (by decide : ¬ 8 < 8), address_plus base 0xf6 0xa0]
+  have atColumns : rows.pc = address base 0x198 := by
+    rw [effect.pc, pc, if_neg (by decide : ¬ 8 < 8), address_plus base 0xf8 0xa0]
   have data : rows.reg 10#5 = s.reg 10#5 := effect.regs _ (by unfold RVRowRegister keptShiftRegister keptRotateRegister; decide) (by decide)
   have stack : rows.reg 2#5 = s.reg 2#5 := effect.regs _ (by unfold RVRowRegister keptShiftRegister keptRotateRegister; decide) (by decide)
   have permissions : MixColumnPermissions rows := by
@@ -136,8 +137,8 @@ private theorem before_key_native (base : BitVec 64) (s : CPU) (pc : s.pc = addr
     (fun _ => permissions) (front.keeps_code code) (front.keeps_exec entry)
   have before := front.append ranColumns
   have cursor := (mix_column_selection_effect rows).2.2.1
-  have atReset : columns.pc = address base 0x206 := by
-    rw [show columns.pc = _ from cursor, atColumns, address_plus base 0x196 112]
+  have atReset : columns.pc = address base 0x208 := by
+    rw [show columns.pc = _ from cursor, atColumns, address_plus base 0x198 112]
   have reset := fragment_observed mix_column_fragments_checked.2.2 atReset
     (before.keeps_code code) (before.keeps_exec entry) (DataGrants.no_memory _ _ (by decide +kernel))
   rw [run_reset] at reset
@@ -148,18 +149,18 @@ private theorem before_key_native (base : BitVec 64) (s : CPU) (pc : s.pc = addr
   omega
 
 set_option maxRecDepth 8192 in
-private theorem mix_body_native (base : BitVec 64) (s : CPU) (pc : s.pc = address base 0xf6)
+private theorem mix_body_native (base : BitVec 64) (s : CPU) (pc : s.pc = address base 0xf8)
     (index : s.reg 5#5 = 0#64) (masks : MixMasks s)
     (apart : mixColumnsEnabled s = true → MixPlaneSeparation (s.reg 10#5) (s.reg 2#5))
     (keyApart : MixKeySeparation s)
     (perms : MixBodyPermissions s) (code : CtrCodeLoaded base s.mem) (entry : CodeExecutable base s) :
     CtrNativeRun base s (mixBodyEvents s) (runMixKey (mixBeforeKey s) 8) ∧ (mixBodyEvents s).length ≤ 437 ∧
-      (runMixKey (mixBeforeKey s) 8).pc = address base 0x22a ∧ (runMixKey (mixBeforeKey s) 8).reg 2#5 = s.reg 2#5 := by
+      (runMixKey (mixBeforeKey s) 8).pc = address base 0x22c ∧ (runMixKey (mixBeforeKey s) 8).reg 2#5 = s.reg 2#5 := by
   let ready := mixBeforeKey s
   obtain ⟨front, headSize⟩ := before_key_native base s pc index masks apart perms code entry
   have effect := mix_before_key_effect s index masks apart
   have atKey : ready.pc = keyLoopPC base false := by
-    rw [effect.pc, pc, address_plus base 0xf6 0x112]
+    rw [effect.pc, pc, address_plus base 0xf8 0x112]
     rfl
   have data : ready.reg 10#5 = s.reg 10#5 := effect.regs _ (by unfold MixArgument; decide)
   have key : ready.reg 11#5 = s.reg 11#5 := effect.regs _ (by unfold MixArgument; decide)
@@ -178,9 +179,9 @@ private theorem mix_body_native (base : BitVec 64) (s : CPU) (pc : s.pc = addres
   obtain ⟨back, tailSize⟩ := key_loop_observed base ready false atKey effect.count apart' rights
     (front.keeps_code code) (front.keeps_exec entry) 8 (by decide)
   have fin := mix_key_effect ready 8 (by decide) effect.count apart'
-  have cursor : (runMixKey ready 8).pc = address base 0x22a := by
-    have readyPC : ready.pc = address base 0x208 := atKey
-    rw [fin.pc, readyPC, if_neg (by decide : ¬ 8 < 8), address_plus base 0x208 34]
+  have cursor : (runMixKey ready 8).pc = address base 0x22c := by
+    have readyPC : ready.pc = address base 0x20a := atKey
+    rw [fin.pc, readyPC, if_neg (by decide : ¬ 8 < 8), address_plus base 0x20a 34]
   have stack : (runMixKey ready 8).reg 2#5 = s.reg 2#5 :=
     (fin.regs _ (by unfold mixKeyRegisters; decide)).trans (effect.regs _ (by unfold MixArgument; decide))
   have length : (mixBodyEvents s).length ≤ 437 := by
@@ -195,9 +196,9 @@ private theorem mix_body_native (base : BitVec 64) (s : CPU) (pc : s.pc = addres
 attribute [local irreducible] mixEnter mixBeforeKey
 
 set_option maxRecDepth 8192 in
-theorem mix_leaf_observed (base : BitVec 64) (s : CPU) (pc : s.pc = CtrRoutine.mix.address base)
+theorem mix_leaf_observed (base : BitVec 64) (s : CPU) (pc : s.pc = CtrRoutine.mix.address base + 2#64)
     (access : MixLeafAccess s) (perms : MixPermissions s) (code : CtrCodeLoaded base s.mem) (entry : CodeExecutable base s) :
-    CtrNativeRun base s (mixEvents s) (executeMix s) ∧ (mixEvents s).length ≤ 530 := by
+    CtrNativeRun base s (mixEvents s) (executeMix s) ∧ (mixEvents s).length ≤ 531 := by
   have initialized := mix_enter_native base s pc perms code entry
   unfold executeMix mixEvents mixBody
   generalize mixEnter s = ready at initialized ⊢
@@ -229,12 +230,12 @@ theorem mix_leaf_observed (base : BitVec 64) (s : CPU) (pc : s.pc = CtrRoutine.m
   have returned := fragment_observed mix_leaf_fragments_checked.2.2 cursor
     (through.keeps_code code) (through.keeps_exec entry) (restore_data _ saved)
   refine ⟨through.append returned, ?_⟩
-  simp only [List.length_append, observations_length, headSize, show mixRestoreCode.length = 8 by decide +kernel]
+  simp only [List.length_append, observations_length, headSize, show mixRestoreCode.length = 9 by decide +kernel]
   omega
 
-theorem mix_leaf_native (base : BitVec 64) (s : CPU) (pc : s.pc = CtrRoutine.mix.address base)
+theorem mix_leaf_native (base : BitVec 64) (s : CPU) (pc : s.pc = CtrRoutine.mix.address base + 2#64)
     (access : MixLeafAccess s) (perms : MixPermissions s) (code : CtrCodeLoaded base s.mem) (entry : CodeExecutable base s) :
-    ∃ events, CtrNativeRun base s events (executeMix s) ∧ events.length ≤ 530 :=
+    ∃ events, CtrNativeRun base s events (executeMix s) ∧ events.length ≤ 531 :=
   ⟨_, mix_leaf_observed base s pc access perms code entry⟩
 
 set_option maxRecDepth 8192 in

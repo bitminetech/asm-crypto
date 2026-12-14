@@ -12,14 +12,14 @@ open Crypto.X86_64 (read64_write64)
 def mixRowCycle (s : Cpu) : Cpu := execute (mixLatch (-0xcf#64) 6) (runMixRow s)
 
 theorem mix_row_cycle_effect (s : Cpu) (base : Val) (i : Fin 8) (live : s.ms = none)
-    (pc : s.rip = mixPC base 6) (count : s.regs.get .rcx = BitVec.ofNat 64 i.val)
+    (pc : s.rip = mixPC base 9) (count : s.regs.get .rcx = BitVec.ofNat 64 i.val)
     (rows : ShiftRowsLiterals base s.mem) (rotations : RotationLiterals base s.mem)
-    (skip : canonical (mixPC base 0xc6) = true) (loop : canonical (mixPC base 6) = true) :
+    (skip : canonical (mixPC base 0xc9) = true) (loop : canonical (mixPC base 9) = true) :
     let out := mixRowCycle s
     out.mem = mixRowMemory s ∧ out.ms = none ∧
     out.regs.get .rcx = BitVec.ofNat 64 (i.val + 1) ∧
     (∀ r, keepRowRegister r → r ≠ .rcx → out.regs.get r = s.regs.get r) ∧
-    out.rip = mixPC base (if i.val + 1 < 8 then 6 else 0xd5) := by
+    out.rip = mixPC base (if i.val + 1 < 8 then 9 else 0xd8) := by
   let row := runMixRow s
   obtain ⟨mem, regs, running, next⟩ := mix_row_effect s base live pc rows rotations skip
   have canonicalTarget : canonical (row.rip + (5#64 + BitVec.ofNat 64 6 + (-0xcf#64))) = true := by
@@ -42,7 +42,7 @@ theorem mix_row_cycle_effect (s : Cpu) (base : Val) (i : Fin 8) (live : s.ms = n
     · rw [if_pos more, if_pos more, mixPC, BitVec.add_assoc]
       rfl
     · rw [if_neg more, if_neg more]
-      exact mix_pc_add base 0xca 11
+      exact mix_pc_add base 0xcd 11
 
 theorem indexed_lane_address (s : Cpu) (r : GPR) (i : Fin 8)
     (index : s.regs.get .rcx = BitVec.ofNat 64 i.val) :

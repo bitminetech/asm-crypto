@@ -22,7 +22,7 @@ structure MixPermissions (base : Val) (a : Authority) (s : Cpu) : Prop where
 
 set_option maxRecDepth 8192 in
 theorem mix_leaf_fragments_checked :
-    checkFragment .mix 0 mixEnterCode = true ∧ checkFragment .mix 0x151 mixLeaveCode = true := by
+    checkFragment .mix 3 mixEnterCode = true ∧ checkFragment .mix 0x154 mixLeaveCode = true := by
   decide +kernel
 
 private theorem reset_data (a : Authority) (s : Cpu) : DataGrants a [mixResetIndex] s := ⟨⟨[], rfl, by simp⟩, True.intro⟩
@@ -46,17 +46,17 @@ def mixLeafEvents (s : Cpu) : List Event :=
     observations mixLeaveCode (mixRoundBody s)
 
 set_option maxRecDepth 8192 in
-private theorem copy_columns_native (base : Val) (a : Authority) (s : Cpu) (live : s.ms = none) (pc : s.rip = mixPC base 0xda)
+private theorem copy_columns_native (base : Val) (a : Authority) (s : Cpu) (live : s.ms = none) (pc : s.rip = mixPC base 0xdd)
     (apart : MixPlaneSeparation (s.regs.get .rdi) (s.regs.get .rsp)) (targets : MixTargets base)
     (columns : MixColumnPermissions a s) (output : ∀ i : Fin 8, DataPermitted a ⟨true, laneAddress (s.regs.get .rdi) i, 8⟩)
     (code : CtrCodeLoaded base s) (entry : CtrCodeAuthority base a) :
     CtrNativeRun base a s (copyColumnsEvents s) (copyMixedColumns s) ∧
-      (copyMixedColumns s).rip = mixPC base 0x140 ∧ (copyMixedColumns s).ms = none ∧ (copyColumnsEvents s).length = 60 := by
+      (copyMixedColumns s).rip = mixPC base 0x143 ∧ (copyMixedColumns s).ms = none ∧ (copyColumnsEvents s).length = 60 := by
   let finished := finishMixColumns s
   let ready := step mixResetIndex finished
   have front := finish_columns_observed base a s live pc apart columns code entry
   obtain ⟨_, _, kept, active, cursor, _⟩ := finish_mix_columns_effect s live apart
-  have atReset : finished.rip = mixPC base 0x12f := by rw [show finished.rip = _ from cursor, pc, mix_pc_add]
+  have atReset : finished.rip = mixPC base 0x132 := by rw [show finished.rip = _ from cursor, pc, mix_pc_add]
   obtain ⟨regs, _, running, resetPC⟩ := mix_reset_effect finished active
   have reset := fragment_observed mix_column_fragments_checked.2.2.1 (atReset.trans (mix_at base _))
     (front.keeps_code entry code) entry (reset_data a finished) running
@@ -98,17 +98,17 @@ attribute [local irreducible] mixRowsEnd mixColumnsGuard mixColumnsEnd runMixRow
 
 set_option maxRecDepth 8192 in
 private theorem columns_taken_native (base : Val) (a : Authority) (s tested : Cpu)
-    (active : tested.ms = none) (pc : tested.rip = mixPC base (if mixColumnsEnabled s then 0xda else 0x140))
+    (active : tested.ms = none) (pc : tested.rip = mixPC base (if mixColumnsEnabled s then 0xdd else 0x143))
     (preserved : ∀ r, keepRowRegister r → r ≠ .rcx → tested.regs.get r = s.regs.get r)
     (targets : MixTargets base) (geometry : MixRowsMemory base s) (perms : MixRoundPermissions base a s)
     (code : CtrCodeLoaded base tested) (entry : CtrCodeAuthority base a) :
     let out := if mixColumnsEnabled s then copyMixedColumns tested else tested
     let events := if mixColumnsEnabled s then copyColumnsEvents tested else []
-    CtrNativeRun base a tested events out ∧ out.rip = mixPC base 0x140 ∧ out.ms = none ∧ events.length ≤ 60 := by
+    CtrNativeRun base a tested events out ∧ out.rip = mixPC base 0x143 ∧ out.ms = none ∧ events.length ≤ 60 := by
   dsimp only
   by_cases columns : mixColumnsEnabled s = true
   · simp only [if_pos columns]
-    have location : tested.rip = mixPC base 0xda := by simpa only [if_pos columns] using pc
+    have location : tested.rip = mixPC base 0xdd := by simpa only [if_pos columns] using pc
     have data := preserved .rdi (by decide) (by decide)
     have temp := preserved .rsp (by decide) (by decide)
     have apart : MixPlaneSeparation (tested.regs.get .rdi) (tested.regs.get .rsp) := by
@@ -126,11 +126,11 @@ private theorem columns_taken_native (base : Val) (a : Authority) (s tested : Cp
 
 set_option maxRecDepth 8192 in
 private theorem columns_gate_native (base : Val) (a : Authority) (s tested : Cpu) (live : tested.ms = none)
-    (pc : tested.rip = mixPC base 0xd5) (mode : tested.regs.get .rdx = s.regs.get .rdx) (targets : MixTargets base)
+    (pc : tested.rip = mixPC base 0xd8) (mode : tested.regs.get .rdx = s.regs.get .rdx) (targets : MixTargets base)
     (code : CtrCodeLoaded base tested) (entry : CtrCodeAuthority base a) :
     let out := execute (mixColumnGate 0x66#64) tested
     CtrNativeRun base a tested (observations (mixColumnGate 0x66#64) tested) out ∧ out.ms = none ∧ out.regs = tested.regs ∧
-      out.rip = mixPC base (if mixColumnsEnabled s then 0xda else 0x140) := by
+      out.rip = mixPC base (if mixColumnsEnabled s then 0xdd else 0x143) := by
   have canJump : canonical (tested.rip + (5#64 + 0x66#64)) = true := by
     rw [pc, show 5#64 + 0x66#64 = BitVec.ofNat 64 107 from rfl, mix_pc_add]
     exact targets.afterColumns
@@ -142,18 +142,18 @@ private theorem columns_gate_native (base : Val) (a : Authority) (s tested : Cpu
   by_cases last : s.regs.get .rdx = 0#64
   · have disabled : ¬ mixColumnsEnabled s = true := by simp [mixColumnsEnabled, last]
     rw [if_pos last, if_neg disabled]
-    exact mix_pc_add base 0xd5 107
+    exact mix_pc_add base 0xd8 107
   · have enabled : mixColumnsEnabled s = true := by simp [mixColumnsEnabled, last]
     rw [if_neg last, if_pos enabled]
-    exact mix_pc_add base 0xd5 5
+    exact mix_pc_add base 0xd8 5
 
 set_option maxRecDepth 8192 in
 private theorem mix_columns_path (base : Val) (a : Authority) (s : Cpu) (live : s.ms = none)
-    (pc : s.rip = mixPC base 6) (index : s.regs.get .rcx = 0#64)
+    (pc : s.rip = mixPC base 9) (index : s.regs.get .rcx = 0#64)
     (rows : ShiftRowsLiterals base s.mem) (rotations : RotationLiterals base s.mem)
     (targets : MixTargets base) (geometry : MixRowsMemory base s) (perms : MixRoundPermissions base a s)
     (code : CtrCodeLoaded base s) (entry : CtrCodeAuthority base a) :
-    CtrNativeRun base a s (mixColumnsEvents s) (mixColumnsEnd s) ∧ (mixColumnsEnd s).rip = mixPC base 0x140 ∧
+    CtrNativeRun base a s (mixColumnsEvents s) (mixColumnsEnd s) ∧ (mixColumnsEnd s).rip = mixPC base 0x143 ∧
       (mixColumnsEnd s).ms = none ∧ (mixColumnsEvents s).length ≤ 462 := by
   obtain ⟨front, headSize⟩ := mix_rows_observed base a s 8 (by decide) live pc index rows rotations
     targets.rowStore targets.rowLoop geometry perms.rows perms.masks code entry
@@ -164,7 +164,7 @@ private theorem mix_columns_path (base : Val) (a : Authority) (s : Cpu) (live : 
   rw [shape]
   unfold mixColumnsEvents mixColumnsGuard mixRowsEnd
   generalize runMixRows s 8 = afterRows at front effect ⊢
-  have rowPC : afterRows.rip = mixPC base 0xd5 := effect.pc
+  have rowPC : afterRows.rip = mixPC base 0xd8 := effect.pc
   obtain ⟨guarded, running, regs, cursor⟩ := columns_gate_native base a s afterRows effect.live rowPC
     (effect.regs .rdx (by decide) (by decide)) targets (front.keeps_code entry code) entry
   generalize execute (mixColumnGate 0x66#64) afterRows = tested at guarded running regs cursor ⊢
@@ -178,14 +178,14 @@ private theorem mix_columns_path (base : Val) (a : Authority) (s : Cpu) (live : 
     omega⟩
 
 set_option maxRecDepth 8192 in
-private theorem mix_body_native (base : Val) (a : Authority) (s : Cpu) (live : s.ms = none) (pc : s.rip = mixPC base 6)
+private theorem mix_body_native (base : Val) (a : Authority) (s : Cpu) (live : s.ms = none) (pc : s.rip = mixPC base 9)
     (index : s.regs.get .rcx = 0#64) (rows : ShiftRowsLiterals base s.mem) (rotations : RotationLiterals base s.mem)
     (targets : MixTargets base) (geometry : MixRowsMemory base s) (perms : MixRoundPermissions base a s)
     (key : ∀ i : Fin 8, DataPermitted a ⟨false, laneAddress (s.regs.get .rsi) i, 8⟩)
     (keyOutside : ∀ i j : Fin 8, 64 ≤ (laneAddress (s.regs.get .rsi) i + BitVec.ofNat 64 j.val - s.regs.get .rdi).toNat)
     (code : CtrCodeLoaded base s) (entry : CtrCodeAuthority base a) :
     CtrNativeRun base a s (mixRoundEvents s) (runTransfers (mixBeforeKey s) true 8) ∧
-      (runTransfers (mixBeforeKey s) true 8).rip = mixPC base 0x151 ∧
+      (runTransfers (mixBeforeKey s) true 8).rip = mixPC base 0x154 ∧
       (runTransfers (mixBeforeKey s) true 8).regs.get .rsp = s.regs.get .rsp ∧
       (runTransfers (mixBeforeKey s) true 8).ms = none ∧ (mixRoundEvents s).length ≤ 503 := by
   let columns := mixColumnsEnd s
@@ -220,17 +220,17 @@ private theorem mix_body_native (base : Val) (a : Authority) (s : Cpu) (live : s
 attribute [local irreducible] mixRoundBody
 
 set_option maxRecDepth 8192 in
-theorem mix_leaf_observed (base : Val) (a : Authority) (s : Cpu) (pc : s.rip = mixPC base 0) (live : s.ms = none)
+theorem mix_leaf_observed (base : Val) (a : Authority) (s : Cpu) (pc : s.rip = mixPC base 3) (live : s.ms = none)
     (returnTarget : canonical (s.mem.readSize .q (s.regs.get .rsp)) = true)
     (access : MixLeafAccess base s) (perms : MixPermissions base a s)
     (code : CtrCodeLoaded base s) (entry : CtrCodeAuthority base a) :
-    CtrNativeRun base a s (mixLeafEvents s) (executeMix s) ∧ (mixLeafEvents s).length ≤ 507 := by
+    CtrNativeRun base a s (mixLeafEvents s) (executeMix s) ∧ (mixLeafEvents s).length ≤ 508 := by
   let ready := mixEntry s
   let finished := mixRoundBody s
   obtain ⟨regs, mem, active, cursor⟩ := mix_enter_effect s live
   have data : DataGrants a mixEnterCode s := ⟨⟨[], rfl, by simp⟩, ⟨[], rfl, by simp⟩, True.intro⟩
   have front := fragment_observed mix_leaf_fragments_checked.1 (pc.trans (mix_at base _)) code entry data active
-  have next : ready.rip = mixPC base 6 := by rw [show ready.rip = _ from cursor, pc, mix_pc_add]
+  have next : ready.rip = mixPC base 9 := by rw [show ready.rip = _ from cursor, pc, mix_pc_add]
   have index : ready.regs.get .rcx = 0#64 := by rw [show ready.regs = _ from regs, Regs.get_set_same]
   have stack : ready.regs.get .rsp = mixStack s := by
     rw [show ready.regs = _ from regs, Regs.get_set_ne _ _ _ _ (by decide : GPR.rcx ≠ .rsp), Regs.get_set_same]
@@ -259,31 +259,37 @@ theorem mix_leaf_observed (base : Val) (a : Authority) (s : Cpu) (pc : s.rip = m
   have leaving : finished.ms = none := by simpa only [finished, mixRoundBody, ready] using running
   have priorStack : finished.regs.get .rsp = mixStack s := by
     simpa only [finished, mixRoundBody, ready] using bodyStack.trans stack
-  have release := release_step finished 72#64 4 leaving
+  let zeroed := step mixStatus finished
+  obtain ⟨zeroRegs, zeroMem, zeroLive, _⟩ := mix_status_effect finished leaving
+  have zeroStack : zeroed.regs.get .rsp = finished.regs.get .rsp := by
+    change (step mixStatus finished).regs.get .rsp = _
+    rw [zeroRegs]
+    exact Regs.get_set_ne _ _ _ _ (by decide)
+  have release := release_step zeroed 72#64 4 zeroLive
   have rest : DataGrants a mixLeaveCode finished := by
-    refine ⟨⟨[], rfl, by simp⟩, ⟨[⟨false, s.regs.get .rsp, 8⟩], ?_, ?_⟩, True.intro⟩
-    · change ctrAccesses (step mixRelease finished) ⟨.ret, 1⟩ = _
-      rw [show step mixRelease finished = _ from release]
+    refine ⟨⟨[], rfl, by simp⟩, ⟨[], rfl, by simp⟩, ⟨[⟨false, s.regs.get .rsp, 8⟩], ?_, ?_⟩, True.intro⟩
+    · change ctrAccesses (step mixRelease zeroed) ⟨.ret, 1⟩ = _
+      rw [show step mixRelease zeroed = _ from release]
       simp [ctrAccesses, Crypto.HMACSHA256.X86_64.localAccesses, Crypto.X86_64.dataAccesses, releaseFrame,
-        Regs.get_set_same, priorStack, mixStack, BitVec.sub_add_cancel]
+        Regs.get_set_same, zeroStack, priorStack, mixStack, BitVec.sub_add_cancel]
     · intro event hit
       obtain rfl := List.mem_singleton.mp hit
       exact perms.link
   have state := (mix_leaf_effect base s access pc live returnTarget).2.2.2.2.1
   have returned := fragment_observed mix_leaf_fragments_checked.2
-    ((show finished.rip = mixPC base 0x151 by simpa only [finished, mixRoundBody, ready] using atReturn).trans (mix_at base _))
+    ((show finished.rip = mixPC base 0x154 by simpa only [finished, mixRoundBody, ready] using atReturn).trans (mix_at base _))
     (through.keeps_code entry code) entry rest (show (execute mixLeaveCode finished).ms = none from state)
   change (mixRoundEvents (mixEntry s)).length ≤ 503 at midSize
   exact ⟨through.append returned, by
     simp only [mixLeafEvents, List.length_append, observations_length, show mixEnterCode.length = 2 from rfl,
-      show mixLeaveCode.length = 2 from rfl]
+      show mixLeaveCode.length = 3 from rfl]
     omega⟩
 
-theorem mix_leaf_native (base : Val) (a : Authority) (s : Cpu) (pc : s.rip = mixPC base 0) (live : s.ms = none)
+theorem mix_leaf_native (base : Val) (a : Authority) (s : Cpu) (pc : s.rip = mixPC base 3) (live : s.ms = none)
     (returnTarget : canonical (s.mem.readSize .q (s.regs.get .rsp)) = true)
     (access : MixLeafAccess base s) (perms : MixPermissions base a s)
     (code : CtrCodeLoaded base s) (entry : CtrCodeAuthority base a) :
-    ∃ events, CtrNativeRun base a s events (executeMix s) ∧ events.length ≤ 507 :=
+    ∃ events, CtrNativeRun base a s events (executeMix s) ∧ events.length ≤ 508 :=
   ⟨_, mix_leaf_observed base a s pc live returnTarget access perms code entry⟩
 
 attribute [local semireducible] mixRowsEnd mixColumnsGuard
@@ -295,7 +301,7 @@ private theorem reset_public {s t : Cpu} (pc : s.rip = t.rip) :
 
 set_option maxRecDepth 8192 in
 private theorem copy_columns_public (base : Val) {s t : Cpu} (same : PublicRegisters [.rdi, .rsp] s t)
-    (pc : s.rip = mixPC base 0xda) (liveS : s.ms = none) (liveT : t.ms = none)
+    (pc : s.rip = mixPC base 0xdd) (liveS : s.ms = none) (liveT : t.ms = none)
     (apartS : MixPlaneSeparation (s.regs.get .rdi) (s.regs.get .rsp))
     (apartT : MixPlaneSeparation (t.regs.get .rdi) (t.regs.get .rsp))
     (loop : canonical (mixPC base (transferPC false)) = true) : copyColumnsEvents s = copyColumnsEvents t := by
@@ -343,7 +349,7 @@ private theorem copy_columns_public (base : Val) {s t : Cpu} (same : PublicRegis
 set_option maxRecDepth 8192 in
 private theorem columns_path_public (base : Val) {s t : Cpu}
     (same : PublicRegisters [.rdi, .rsp, .rcx, .rdx] s t)
-    (pc : s.rip = mixPC base 6) (zero : s.regs.get .rcx = 0#64) (liveS : s.ms = none) (liveT : t.ms = none)
+    (pc : s.rip = mixPC base 9) (zero : s.regs.get .rcx = 0#64) (liveS : s.ms = none) (liveT : t.ms = none)
     (rowsS : ShiftRowsLiterals base s.mem) (rowsT : ShiftRowsLiterals base t.mem)
     (rotS : RotationLiterals base s.mem) (rotT : RotationLiterals base t.mem)
     (targets : MixTargets base) (geometryS : MixRowsMemory base s) (geometryT : MixRowsMemory base t) :
@@ -354,9 +360,9 @@ private theorem columns_path_public (base : Val) {s t : Cpu}
     targets.rowStore targets.rowLoop geometryS geometryT
   have left := mix_rows_effect base s 8 (by decide) liveS pc zero rowsS rotS targets.rowStore targets.rowLoop geometryS
   have right := mix_rows_effect base t 8 (by decide) liveT pcT zeroT rowsT rotT targets.rowStore targets.rowLoop geometryT
-  have leftPC : (mixRowsEnd s).rip = mixPC base 0xd5 := by
+  have leftPC : (mixRowsEnd s).rip = mixPC base 0xd8 := by
     simpa only [mixRowsEnd, if_neg (Nat.lt_irrefl 8)] using left.pc
-  have rightPC : (mixRowsEnd t).rip = mixPC base 0xd5 := by
+  have rightPC : (mixRowsEnd t).rip = mixPC base 0xd8 := by
     simpa only [mixRowsEnd, if_neg (Nat.lt_irrefl 8)] using right.pc
   have gate := mix_gate_public 0x66#64 (leftPC.trans rightPC.symm) left.live right.live
   have modeReg := same.values .rdx (by simp)
@@ -374,10 +380,10 @@ private theorem columns_path_public (base : Val) {s t : Cpu}
       intro last
       simp [mixColumnsEnabled, last] at enabled
     have takenS : s.regs.get .rdx ≠ 0#64 := by rwa [modeReg]
-    have guardPCs : (mixColumnsGuard s).rip = mixPC base 0xda := by
+    have guardPCs : (mixColumnsGuard s).rip = mixPC base 0xdd := by
       change (execute (mixColumnGate 0x66#64) (mixRowsEnd s)).rip = _
       rw [cursorS, show (mixRowsEnd s).regs.get .rdx = _ from left.regs .rdx (by decide) (by decide), if_neg takenS, leftPC, mix_pc_add]
-    have guardPCt : (mixColumnsGuard t).rip = mixPC base 0xda := by
+    have guardPCt : (mixColumnsGuard t).rip = mixPC base 0xdd := by
       change (execute (mixColumnGate 0x66#64) (mixRowsEnd t)).rip = _
       rw [cursorT, show (mixRowsEnd t).regs.get .rdx = _ from right.regs .rdx (by decide) (by decide), if_neg takenT, rightPC, mix_pc_add]
     have keepS (r : GPR) (kept : keepRowRegister r) (other : r ≠ .rcx) : (mixColumnsGuard s).regs.get r = s.regs.get r :=
@@ -409,7 +415,7 @@ private theorem reset_input_pc (s : Cpu) (live : (step mixResetIndex s).ms = non
 set_option maxRecDepth 8192 in
 private theorem mix_body_public (base : Val) {s t : Cpu}
     (same : PublicRegisters [.rdi, .rsp, .rcx, .rdx, .rsi] s t)
-    (pc : s.rip = mixPC base 6) (zero : s.regs.get .rcx = 0#64) (liveS : s.ms = none) (liveT : t.ms = none)
+    (pc : s.rip = mixPC base 9) (zero : s.regs.get .rcx = 0#64) (liveS : s.ms = none) (liveT : t.ms = none)
     (rowsS : ShiftRowsLiterals base s.mem) (rowsT : ShiftRowsLiterals base t.mem)
     (rotS : RotationLiterals base s.mem) (rotT : RotationLiterals base t.mem)
     (targets : MixTargets base) (geometryS : MixRowsMemory base s) (geometryT : MixRowsMemory base t)
@@ -428,8 +434,8 @@ private theorem mix_body_public (base : Val) {s t : Cpu}
   have countT := (same.values .rcx (by simp)).symm.trans zero
   obtain ⟨_, prepS, indexS, keyPCs⟩ := mix_before_key_effect base s liveS pc zero rowsS rotS targets geometryS
   obtain ⟨_, prepT, indexT, keyPCt⟩ := mix_before_key_effect base t liveT entryT countT rowsT rotT targets geometryT
-  have startS : (mixColumnsEnd s).rip = mixPC base 0x140 := reset_input_pc (mixColumnsEnd s) prepS.live (by rw [show (step mixResetIndex (mixColumnsEnd s)).rip = _ from keyPCs, mix_pc_add]; rfl)
-  have startT : (mixColumnsEnd t).rip = mixPC base 0x140 := reset_input_pc (mixColumnsEnd t) prepT.live (by rw [show (step mixResetIndex (mixColumnsEnd t)).rip = _ from keyPCt, mix_pc_add]; rfl)
+  have startS : (mixColumnsEnd s).rip = mixPC base 0x143 := reset_input_pc (mixColumnsEnd s) prepS.live (by rw [show (step mixResetIndex (mixColumnsEnd s)).rip = _ from keyPCs, mix_pc_add]; rfl)
+  have startT : (mixColumnsEnd t).rip = mixPC base 0x143 := reset_input_pc (mixColumnsEnd t) prepT.live (by rw [show (step mixResetIndex (mixColumnsEnd t)).rip = _ from keyPCt, mix_pc_add]; rfl)
   have reset := reset_public (startS.trans startT.symm)
   have state : PublicRegisters (transferPublicRegisters true) (mixBeforeKey s) (mixBeforeKey t) := by
     refine ⟨keyPCs.trans keyPCt.symm, ?_⟩
@@ -461,13 +467,13 @@ private theorem mix_body_public (base : Val) {s t : Cpu}
 
 set_option maxRecDepth 8192 in
 theorem mix_leaf_public_trace (base : Val) {s t : Cpu} (same : PublicRegisters [.rdi, .rsp, .rdx, .rsi] s t)
-    (pc : s.rip = mixPC base 0) (liveS : s.ms = none) (liveT : t.ms = none)
+    (pc : s.rip = mixPC base 3) (liveS : s.ms = none) (liveT : t.ms = none)
     (a : MixLeafAccess base s) (b : MixLeafAccess base t) : mixLeafEvents s = mixLeafEvents t := by
   obtain ⟨regsS, memS, activeS, nextS⟩ := mix_enter_effect s liveS
   obtain ⟨regsT, memT, activeT, nextT⟩ := mix_enter_effect t liveT
   have init := (public_fragment (ops := mixEnterCode) (known := []) ⟨same.pc, by simp⟩
     (by decide +kernel) activeS activeT).1
-  have pcEntry : (mixEntry s).rip = mixPC base 6 := by
+  have pcEntry : (mixEntry s).rip = mixPC base 9 := by
     change (execute mixEnterCode s).rip = _
     rw [nextS, pc, mix_pc_add]
   have index : (mixEntry s).regs.get .rcx = 0#64 := by
@@ -502,23 +508,34 @@ theorem mix_leaf_public_trace (base : Val) {s t : Cpu} (same : PublicRegisters [
     simpa only [mixRoundBody] using exit
   have left : (mixRoundBody s).ms = none := by simpa only [mixRoundBody] using readyS
   have right : (mixRoundBody t).ms = none := by simpa only [mixRoundBody] using readyT
-  have released := (public_fragment (known := []) (ops := [mixRelease]) ⟨after.pc, by simp⟩ (by decide +kernel)
-    ((congrArg Cpu.ms (mix_release_effect (mixRoundBody s) left)).trans left)
-    ((congrArg Cpu.ms (mix_release_effect (mixRoundBody t) right)).trans right))
-  have tail : observations [⟨.ret, 1⟩] (step mixRelease (mixRoundBody s)) =
-      observations [⟨.ret, 1⟩] (step mixRelease (mixRoundBody t)) := by
-    have stack : (step mixRelease (mixRoundBody s)).regs.get .rsp = (step mixRelease (mixRoundBody t)).regs.get .rsp := by
-      rw [mix_release_effect _ left, mix_release_effect _ right]
-      change ((mixRoundBody s).regs.set .rsp ((mixRoundBody s).regs.get .rsp + 72#64)).get .rsp =
-        ((mixRoundBody t).regs.set .rsp ((mixRoundBody t).regs.get .rsp + 72#64)).get .rsp
-      rw [Regs.get_set_same, Regs.get_set_same, after.values .rsp (by simp)]
-    have cursor : (step mixRelease (mixRoundBody s)).rip = (step mixRelease (mixRoundBody t)).rip := released.2.pc
+  let zs := step mixStatus (mixRoundBody s)
+  let zt := step mixStatus (mixRoundBody t)
+  obtain ⟨regsS, _, liveZS, pcS⟩ := mix_status_effect (mixRoundBody s) left
+  obtain ⟨regsT, _, liveZT, pcT⟩ := mix_status_effect (mixRoundBody t) right
+  have stackZ : zs.regs.get .rsp = zt.regs.get .rsp := by
+    change (step mixStatus (mixRoundBody s)).regs.get .rsp = (step mixStatus (mixRoundBody t)).regs.get .rsp
+    rw [regsS, regsT, Regs.get_set_ne _ _ _ _ (by decide : GPR.rax ≠ .rsp),
+      Regs.get_set_ne _ _ _ _ (by decide : GPR.rax ≠ .rsp)]
+    exact after.values .rsp (by simp)
+  have pcZ : zs.rip = zt.rip := pcS.trans ((congrArg (· + 2#64) after.pc).trans pcT.symm)
+  have zeroed : observations [mixStatus] (mixRoundBody s) = observations [mixStatus] (mixRoundBody t) :=
+    (public_fragment (known := []) (ops := [mixStatus]) ⟨after.pc, by simp⟩ (by decide +kernel) liveZS liveZT).1
+  have released := (public_fragment (known := []) (ops := [mixRelease]) ⟨pcZ, by simp⟩ (by decide +kernel)
+    ((congrArg Cpu.ms (mix_release_effect zs liveZS)).trans liveZS)
+    ((congrArg Cpu.ms (mix_release_effect zt liveZT)).trans liveZT))
+  have tail : observations [⟨.ret, 1⟩] (step mixRelease zs) = observations [⟨.ret, 1⟩] (step mixRelease zt) := by
+    have stack : (step mixRelease zs).regs.get .rsp = (step mixRelease zt).regs.get .rsp := by
+      rw [mix_release_effect _ liveZS, mix_release_effect _ liveZT]
+      change (zs.regs.set .rsp (zs.regs.get .rsp + 72#64)).get .rsp =
+        (zt.regs.set .rsp (zt.regs.get .rsp + 72#64)).get .rsp
+      rw [Regs.get_set_same, Regs.get_set_same, stackZ]
+    have cursor : (step mixRelease zs).rip = (step mixRelease zt).rip := released.2.pc
     simp [observations, ctrAccesses, Crypto.HMACSHA256.X86_64.localAccesses, Crypto.X86_64.dataAccesses, stack, cursor]
   have finish : observations mixLeaveCode (mixRoundBody s) = observations mixLeaveCode (mixRoundBody t) := by
-    change observations ([mixRelease] ++ [⟨.ret, 1⟩]) (mixRoundBody s) =
-      observations ([mixRelease] ++ [⟨.ret, 1⟩]) (mixRoundBody t)
-    rw [observations_append, observations_append]
-    exact congrArg₂ List.append released.1 tail
+    change observations ([mixStatus] ++ ([mixRelease] ++ [⟨.ret, 1⟩])) (mixRoundBody s) =
+      observations ([mixStatus] ++ ([mixRelease] ++ [⟨.ret, 1⟩])) (mixRoundBody t)
+    simp only [observations_append]
+    exact congrArg₂ List.append zeroed (congrArg₂ List.append released.1 tail)
   exact congrArg₂ List.append (congrArg₂ List.append init body) finish
 
 end Crypto.AES128CTR.X86_64

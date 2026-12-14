@@ -69,6 +69,99 @@ private theorem encrypt_key_slot_inside {base} (s : CPU) (r : Encrypt4Separation
   have fits : 64 * i.val + 64 ≤ (encryptKeyRegion s).bytes := by have := i.isLt; change _ ≤ 704; omega
   exact ⟨regionSlice_valid _ _ _ r.keyValid fits, regionSlice_inside _ _ _ r.keyValid fits⟩
 
+private theorem selector_cell (base : BitVec 64) (mode : Bool) (j : Fin 8)
+    (literalsValid : (constantRegion base).Valid) :
+    (constantRegion base).Contains (bitsliceDirectionAddress base mode + BitVec.ofNat 64 j.val) := by
+  have fit : (if mode then 22 else 14) + j.val < (constantRegion base).bytes := by
+    change _ < 30
+    split <;> have := j.isLt <;> omega
+  simpa only [constantRegion, bitsliceDirectionAddress, BitVec.ofNat_add, BitVec.add_assoc] using
+    caller_region_contains_offset (constantRegion base) literalsValid _ fit
+
+attribute [local irreducible] executeSbox mixSelected
+
+set_option maxRecDepth 8192 in
+set_option maxHeartbeats 1800000 in
+theorem encrypt_round_access_of_regions (base : BitVec 64) (s : CPU) (n : Fin 10)
+    (pc : s.pc = encryptPC base 0x54) (aligned : base.toNat % 2 = 0)
+    (index : encryptRoundRegister s = BitVec.ofNat 64 (n.val + 1))
+    (available : 320 ≤ (s.reg 2#5).toNat)
+    (dataValid : (planeRegion (encryptDataRegister s)).Valid) (keyValid : (planeRegion (encryptRoundKey s n)).Valid)
+    (stackData : (stackRegion (s.reg 2#5) 320).Disjoint (planeRegion (encryptDataRegister s)))
+    (stackKey : (stackRegion (s.reg 2#5) 320).Disjoint (planeRegion (encryptRoundKey s n)))
+    (literalFrame : (stackRegion (s.reg 2#5) 320).Disjoint (constantRegion base))
+    (literalData : (planeRegion (encryptDataRegister s)).Disjoint (constantRegion base))
+    (loaded : ∀ inverse, s.mem.read64 (bitsliceDirectionAddress base inverse) = if inverse then 1#64 else 0#64)
+    (literalsValid : (constantRegion base).Valid)
+    (keyData : (planeRegion (encryptRoundKey s n)).Disjoint (planeRegion (encryptDataRegister s))) :
+    EncryptRoundAccess s n := by
+  let entry := encryptSboxEntry s
+  let sub := encryptSubstituted s
+  let raw := encryptMixEntry sub
+  let ready := mixSelected raw
+  have first := encrypt_sbox_call_effect base s pc
+  have firstStack := first.registers 2#5 (Or.inl rfl)
+  have subBytes := sbox_separation_of_regions entry (by rw [firstStack]; exact available)
+    (by rw [first.data]; exact dataValid) (by rw [firstStack, first.data]; exact stackData)
+  obtain ⟨_, _, subPC, subSP, subSaves, _⟩ := sbox_leaf_effect entry subBytes
+  have afterSub : sub.pc = encryptPC base 0x5a := by
+    change (executeSbox entry).pc = _
+    rw [subPC, first.link, encrypt_sbox_return base aligned]
+  have subStack : sub.reg 2#5 = s.reg 2#5 := subSP.trans firstStack
+  have subSchedule : encryptScheduleRegister sub = encryptScheduleRegister s :=
+    (subSaves 1).trans (first.registers _ (Or.inr (Or.inl rfl)))
+  have subData : encryptDataRegister sub = encryptDataRegister s :=
+    (subSaves 2).trans (first.registers _ (Or.inr (Or.inr (Or.inl rfl))))
+  have subIndex : encryptRoundRegister sub = encryptRoundRegister s :=
+    (subSaves 3).trans (first.registers _ (Or.inr (Or.inr (Or.inr rfl))))
+  obtain ⟨second, key, selectorPtr⟩ := encrypt_mix_call_effect base sub n afterSub (subIndex.trans index)
+  have mixSP : ready.reg 2#5 = s.reg 2#5 := (mix_selected_reg _ _ (by decide)).trans ((second.registers 2#5 (Or.inl rfl)).trans subStack)
+  have mixData : ready.reg 10#5 = encryptDataRegister s := (mix_selected_reg _ _ (by decide)).trans (second.data.trans subData)
+  have mixKey : ready.reg 11#5 = encryptRoundKey s n := by
+    rw [mix_selected_reg _ 11#5 (by decide), show raw.reg 11#5 = _ from key, encryptRoundKey, encryptRoundKey, show sub.reg 9#5 = s.reg 9#5 from subSchedule]
+  have stackValid : (stackRegion (s.reg 2#5) 320).Valid := stackRegion_valid _ _ available
+  have mixRegion : stackRegion (s.reg 2#5) 112 = regionSlice (stackRegion (s.reg 2#5) 320) 208 112 := by
+    symm
+    exact Crypto.HMACSHA256.stackRegion_slice _ 320 208 112 (by decide)
+  have smaller : ∀ p, (stackRegion (s.reg 2#5) 112).Contains p → (stackRegion (s.reg 2#5) 320).Contains p := by
+    rw [mixRegion]
+    exact regionSlice_inside _ _ _ stackValid (by change _ ≤ 320; decide)
+  have mix := mix_separation_of_regions ready (by rw [mixSP]; omega)
+    (by rw [mixData]; exact dataValid) (by rw [mixKey]; exact keyValid)
+    (by rw [mixSP, mixData]; exact disjoint_subsets stackData smaller (fun _ h => h))
+    (by rw [mixSP, mixKey]; exact disjoint_subsets stackKey smaller (fun _ h => h))
+    (by rw [mixKey, mixData]; exact keyData)
+  let mode := n.val != 9
+  have read : sub.mem.read64 (bitsliceDirectionAddress base mode) = s.mem.read64 (bitsliceDirectionAddress base mode) := by
+    apply read64_eq_of_cells
+    intro j
+    let p := bitsliceDirectionAddress base mode + BitVec.ofNat 64 j.val
+    change (executeSbox entry).mem.cells p = s.mem.cells p
+    have here : (constantRegion base).Contains p := selector_cell base mode j literalsValid
+    have awayStack := caller_outside_delta _ stackValid p (fun hit => literalFrame p ⟨hit, here⟩)
+    have awayData := caller_outside_delta _ dataValid p (fun hit => literalData p ⟨hit, here⟩)
+    have stack : 320 ≤ (p - sboxStack entry).toNat := by
+      rw [sboxStack, firstStack]
+      exact awayStack
+    have buffer : 64 ≤ (p - entry.reg 10#5).toNat := by
+      rw [first.data]
+      exact awayData
+    exact (sbox_leaf_frame entry subBytes p stack buffer).trans
+      (congrArg (fun m : Crypto.RISCV64.Memory => m.cells p) first.mem)
+  have word : (if mode then 1#64 else 0#64) = encryptColumnMode n := by
+    by_cases final : n.val = 9 <;> simp [mode, bne, final, encryptColumnMode]
+  have selector : mixSelector raw = encryptColumnMode n := by
+    have memRaw : raw.mem = sub.mem := second.mem
+    have ptr : raw.reg 12#5 = bitsliceDirectionAddress base mode := selectorPtr
+    calc
+      mixSelector raw = sub.mem.read64 (bitsliceDirectionAddress base mode) :=
+        congrArg₂ (fun (m : Crypto.RISCV64.Memory) address => m.read64 address) memRaw ptr
+      _ = s.mem.read64 (bitsliceDirectionAddress base mode) := read
+      _ = if mode then 1#64 else 0#64 := loaded mode
+      _ = encryptColumnMode n := word
+  exact ⟨subBytes, mix, selector, fun i j => ⟨plane_region_outside keyValid dataValid keyData i j,
+    plane_region_outside keyValid stackValid (regions_disjoint_swap stackKey) i j⟩⟩
+
 set_option maxRecDepth 8192 in
 private theorem encrypt_prepare_access_of_regions (base : BitVec 64) (s : CPU) (pc : s.pc = encryptPC base 0)
     (aligned : base.toNat % 2 = 0) (r : Encrypt4Separation base s) : Encrypt4PrepareAccess s := by
@@ -180,7 +273,7 @@ theorem encrypt4_access_of_regions (base : BitVec 64) (s : CPU)
         let now := runEncryptRounds start k.val
         have progress := encrypt_round_prefix_effect base start first atLoop aligned around k.val k.isLt.le
           (fun j hj => ih j (by omega))
-        obtain ⟨_, key, data, count, stack, cursor, _⟩ := progress
+        obtain ⟨_, key, data, count, stack, cursor, progressFrame⟩ := progress
         have workSP : now.reg 2#5 = savedBase s := stack.trans sp
         have bufferReg : encryptDataRegister now = encrypt4Buffer s := data.trans buffer
         have loc : now.pc = encryptPC base 0x54 := by rw [show now.pc = _ from cursor, if_pos k.isLt]
@@ -193,6 +286,26 @@ theorem encrypt4_access_of_regions (base : BitVec 64) (s : CPU)
           (by rw [workSP]; exact available) (by rw [bufferReg]; exact r.dataValid) (by rw [ptr]; exact valid)
           (by rw [workSP, bufferReg]; exact disjoint_subsets r.stackData workInside (fun _ h => h))
           (by rw [workSP, ptr]; exact disjoint_subsets r.stackKey workInside inside)
+          (by rw [workSP]; exact disjoint_subsets r.stackLiterals workInside (fun _ h => h))
+          (by rw [bufferReg]; exact r.dataLiterals)
+          (fun direction => by
+            refine (read64_eq_of_cells _ (fun j => ?_)).trans (loaded_bitslice_direction base s.mem r.loaded direction)
+            let p := bitsliceDirectionAddress base direction + BitVec.ofNat 64 j.val
+            have here := encrypt_direction_byte r direction j
+            have dataApart := caller_outside_delta _ r.dataValid p (fun h => r.dataLiterals _ ⟨h, here⟩)
+            have stackApart := caller_outside_delta _ (stackRegion_valid _ _ available) p
+              (fun h => r.stackLiterals _ ⟨workInside p h, here⟩)
+            have saveFits : 320 + 104 ≤ (encryptStackRegion s).bytes := by change _ ≤ 432; decide
+            have saveApart := caller_outside_delta (regionSlice (encryptStackRegion s) 320 104) (regionSlice_valid _ _ _ full saveFits) p
+              (fun h => r.stackLiterals _ ⟨regionSlice_inside _ _ _ full saveFits _ h, here⟩)
+            rw [encrypt_saved_slice s] at saveApart
+            have away : OutsideRound start p := by
+              constructor
+              · rw [show encryptDataRegister start = _ from buffer]; exact dataApart
+              · rw [show start.reg 2#5 = _ from sp]; exact stackApart
+            exact (progressFrame p away).trans ((initialFrame p ⟨dataApart, stackApart⟩).trans
+              (encrypt_saved_outside s p saveApart)))
+          r.literalsValid
           (by rw [ptr, bufferReg]; exact disjoint_subsets r.keyData inside (fun _ h => h))
   have access (k : Fin 10) := rounds 10 k k.isLt
   obtain ⟨_, _, finalData, _, finalSP, finalPC, finalFrame⟩ :=

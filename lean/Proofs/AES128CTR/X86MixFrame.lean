@@ -10,14 +10,15 @@ def mixReserve : Instr := ⟨.bin .sub .q (.reg .rsp) (.imm 72#64), 4⟩
 def mixRelease : Instr := ⟨.bin .add .q (.reg .rsp) (.imm 72#64), 4⟩
 def mixResetIndex : Instr := ⟨.bin .xor .d (.reg .rcx) (.reg .rcx), 2⟩
 def mixEnterCode : List Instr := [mixReserve, mixResetIndex]
-def mixLeaveCode : List Instr := [mixRelease, ⟨.ret, 1⟩]
+def mixStatus : Instr := ⟨.bin .xor .d (.reg .rax) (.reg .rax), 2⟩
+def mixLeaveCode : List Instr := [mixStatus, mixRelease, ⟨.ret, 1⟩]
 def mixStack (s : Cpu) : Val := s.regs.get .rsp - 72#64
 
 theorem mix_frame_bound :
-    (mixInstructions.take 2).mapM decodeChunk = some mixEnterCode ∧
-    mixInstructions[73]?.bind decodeChunk = some mixResetIndex ∧
-    mixInstructions[79]?.bind decodeChunk = some mixResetIndex ∧
-    (mixInstructions.drop 85).mapM decodeChunk = some mixLeaveCode := by
+    ((mixInstructions.drop 1).take 2).mapM decodeChunk = some mixEnterCode ∧
+    (mixInstructions.drop 1)[73]?.bind decodeChunk = some mixResetIndex ∧
+    (mixInstructions.drop 1)[79]?.bind decodeChunk = some mixResetIndex ∧
+    ((mixInstructions.drop 1).drop 85).mapM decodeChunk = some mixLeaveCode := by
   decide +kernel
 
 private theorem mix_reserve_effect (s : Cpu) (live : s.ms = none) :
@@ -56,9 +57,16 @@ theorem mix_enter_effect (s : Cpu) (live : s.ms = none) :
   rw [shape, regs, mem, running, pc]
   simp [before, reserved, BitVec.add_assoc]
 
-theorem mix_leave_effect (s : Cpu) (live : s.ms = none)
+theorem mix_status_effect (s : Cpu) (live : s.ms = none) :
+    let out := step mixStatus s
+    out.regs = s.regs.set .rax 0#64 ∧ out.mem = s.mem ∧ out.ms = none ∧ out.rip = s.rip + 2#64 := by
+  dsimp only
+  rw [mixStatus, step_xor_reg_reg _ _ _ live]
+  simp [Cpu.getReg, Value.writeView, Value.trunc, Size.mask, live]
+
+private theorem mix_release_return_effect (s : Cpu) (live : s.ms = none)
     (target : canonical (s.mem.readSize .q (s.regs.get .rsp + 72#64)) = true) :
-    let out := execute mixLeaveCode s
+    let out := execute [mixRelease, ⟨.ret, 1⟩] s
     out.regs.get .rsp = s.regs.get .rsp + 80#64 ∧
     (∀ r, r ≠ .rsp → out.regs.get r = s.regs.get r) ∧
     out.rip = s.mem.readSize .q (s.regs.get .rsp + 72#64) ∧ out.mem = s.mem ∧ out.ms = none := by
@@ -72,7 +80,7 @@ theorem mix_leave_effect (s : Cpu) (live : s.ms = none)
   have mem : before.mem = s.mem := by rw [released]
   have link : canonical (before.mem.readSize .q (before.regs.get .rsp)) = true := by rwa [stack, mem]
   obtain ⟨sp, regs, pc, contents, running⟩ := leaf_ret_values before wake link
-  have shape : execute mixLeaveCode s = step ⟨.ret, 1⟩ before := rfl
+  have shape : execute [mixRelease, ⟨.ret, 1⟩] s = step ⟨.ret, 1⟩ before := rfl
   dsimp only
   rw [shape]
   refine ⟨?_, ?_, ?_, contents.trans mem, running⟩
@@ -83,5 +91,30 @@ theorem mix_leave_effect (s : Cpu) (live : s.ms = none)
     change (s.regs.set .rsp _).get r = _
     exact Regs.get_set_ne _ _ _ _ keep.symm
   · rw [pc, mem, stack]
+
+theorem mix_leave_effect (s : Cpu) (live : s.ms = none)
+    (target : canonical (s.mem.readSize .q (s.regs.get .rsp + 72#64)) = true) :
+    let out := execute mixLeaveCode s
+    out.regs.get .rsp = s.regs.get .rsp + 80#64 ∧
+    (∀ r, r ≠ .rsp → r ≠ .rax → out.regs.get r = s.regs.get r) ∧
+    out.rip = s.mem.readSize .q (s.regs.get .rsp + 72#64) ∧ out.mem = s.mem ∧ out.ms = none ∧
+    out.regs.get .rax = 0#64 := by
+  let z := step mixStatus s
+  obtain ⟨regs, memory, active, _⟩ := mix_status_effect s live
+  have kept (r : GPR) (h : r ≠ .rax) : z.regs.get r = s.regs.get r := by
+    change (step mixStatus s).regs.get r = _
+    rw [regs]
+    exact Regs.get_set_ne _ _ _ _ h.symm
+  have stack := kept .rsp (by decide)
+  have target' : canonical (z.mem.readSize .q (z.regs.get .rsp + 72#64)) = true := by
+    rw [stack, show z.mem = _ from memory]
+    exact target
+  obtain ⟨sp, saved, ret, mem, status⟩ := mix_release_return_effect z active target'
+  refine ⟨sp.trans (congrArg (· + 80#64) stack), fun r rsp rax => (saved r rsp).trans (kept r rax),
+    ?_, mem.trans memory, status, ?_⟩
+  · change (execute [mixRelease, ⟨.ret, 1⟩] z).rip = _
+    rw [ret, stack, show z.mem = _ from memory]
+  · rw [show (execute mixLeaveCode s).regs.get .rax = _ from saved .rax (by decide), regs]
+    exact Regs.get_set_same _ _ _
 
 end Crypto.AES128CTR.X86_64

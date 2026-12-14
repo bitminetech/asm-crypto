@@ -10,8 +10,8 @@ def clearMixIndex : Arm64.Instr := .moveWide .W64 .MOVZ .x10 0#16 0
 
 set_option maxRecDepth 4096 in
 theorem clear_mix_index_bound :
-    mixInstructions[0x14 / 4]?.bind decodeChunk = some clearMixIndex ∧
-    mixInstructions[0x128 / 4]?.bind decodeChunk = some clearMixIndex := by
+    mixInstructions[0x18 / 4]?.bind decodeChunk = some clearMixIndex ∧
+    mixInstructions[0x12c / 4]?.bind decodeChunk = some clearMixIndex := by
   decide +kernel
 
 def clearIndex (s : Arm64.State) : Arm64.State := runDecoded [clearMixIndex] s

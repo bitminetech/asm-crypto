@@ -8,7 +8,7 @@ open Crypto.HMACSHA256.ARM64 (writeWords)
 open Crypto.Poly1305.ARM64 (checkStraightLine routineImage)
 
 def bitsliceInputCode : List Arm64.Instr :=
-  [.adr false .x10 0xbb8#64, .ldp .W64 false .x11 .x12 (.Offset .x10 0),
+  [.adr false .x10 0xbc8#64, .ldp .W64 false .x11 .x12 (.Offset .x10 0),
    .ldr .W64 .X64 false .x13 (.Offset .x10 16),
    .ldp .W64 false .x2 .x3 (.Offset .x0 0), .ldp .W64 false .x4 .x5 (.Offset .x0 16),
    .ldp .W64 false .x6 .x7 (.Offset .x0 32), .ldp .W64 false .x8 .x9 (.Offset .x0 48),
@@ -27,7 +27,7 @@ theorem bitslice_io_bound :
 
 theorem bitslice_mask_literals :
     let pool : Crypto.HMACSHA256.Routine := ⟨literalsOffset, literals⟩
-    bitsliceOffset + 0xbb8 = literalsOffset + 48 ∧
+    bitsliceOffset + 0xbc8 = literalsOffset + 48 ∧
       pool.readLittle 48 8 = some 0x00AA00AA00AA00AA ∧
       pool.readLittle 56 8 = some 0x0000CCCC0000CCCC ∧
       pool.readLittle 64 8 = some 0x00000000F0F0F0F0 := by
@@ -35,7 +35,7 @@ theorem bitslice_mask_literals :
 
 def bitsliceBuffer (s : Arm64.State) : BitVec 64 := s.readReg64 .x0
 
-def bitslicePool (s : Arm64.State) : BitVec 64 := s.pc + 0xbb8#64
+def bitslicePool (s : Arm64.State) : BitVec 64 := s.pc + 0xbc8#64
 
 structure BitsliceReads (s : Arm64.State) : Prop where
   data : ∀ i : Fin 8, s.mem.canRead (bitsliceBuffer s + BitVec.ofNat 64 (8 * i.val)) 8 = true

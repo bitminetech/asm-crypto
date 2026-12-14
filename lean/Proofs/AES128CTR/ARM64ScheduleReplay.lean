@@ -9,7 +9,7 @@ open Crypto.ARM64.Imported (InstructionObservation runDecoded)
 open Crypto.HMACSHA256.ARM64 (decodedEvents decodedEvents_append decodedEvents_length)
 open Crypto.Poly1305.ARM64 (routineImage checkStraightLine run_append stepEvents)
 
-def scheduleSetup : List Arm64.Instr := [.adr false .x1 0xdc8#64]
+def scheduleSetup : List Arm64.Instr := [.adr false .x1 0xdd8#64]
 
 set_option maxRecDepth 8192 in
 theorem schedule_replay_bound :
@@ -239,7 +239,7 @@ private theorem schedule_round_public {base : BitVec 64} {s t : Arm64.State} (i 
       simp only [List.mem_cons, List.not_mem_nil, or_false] at member
       rcases member with rfl | rfl | rfl
       · exact addressS.trans ((ready.values 0#5 (by decide)).trans addressT.symm)
-      · exact modeS.trans ((congrArg (· + 0xdc8#64) ready.pc).trans modeT.symm)
+      · exact modeS.trans ((congrArg (· + 0xdd8#64) ready.pc).trans modeT.symm)
       · exact linkS.trans ((congrArg (· + 8#64) ready.pc).trans linkT.symm)
   have bitCodeS := pathS.keeps_code codeS
   have bitCodeT := pathT.keeps_code codeT

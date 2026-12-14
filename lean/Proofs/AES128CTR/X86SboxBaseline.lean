@@ -1,4 +1,6 @@
+import Proofs.AES128CTR.X86EncryptRoundGeometry
 import Proofs.AES128CTR.X86LeafGeometry
+import Proofs.AES128CTR.X86SboxLeafReplay
 import Proofs.AES128CTR.X86Schedule
 import Proofs.AES128CTR.X86PlatformFrame
 import Proofs.AES128CTR.SboxReference

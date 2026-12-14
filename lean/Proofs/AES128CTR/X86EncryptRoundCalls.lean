@@ -71,29 +71,32 @@ theorem encrypt_sbox_call_effect (base : Val) (s : Cpu) (live : s.ms = none) (pc
 theorem encrypt_mix_call_effect (base : Val) (s : Cpu) (live : s.ms = none) (pc : s.rip = encryptPC base 0x43)
     (target : canonical (mixPC base 0) = true) :
     let out := encryptMixEntry s
-    EncryptCallEffect s out (encryptPC base 0x5e) (mixPC base 0) ∧
+    EncryptCallEffect s out (encryptPC base 0x69) (mixPC base 0) ∧
       out.regs.get .rdi = s.regs.get .rbp ∧ out.regs.get .rsi = encryptMixKey s ∧
-      out.regs.get .rdx = (if s.regs.get .r12 = 10#64 then 0#64 else 1#64) ∧
-      (∀ r, r ≠ .rdi → r ≠ .rsi → r ≠ .rdx → r ≠ .rsp → out.regs.get r = s.regs.get r) := by
+      out.regs.get .rdx = bitsliceDirectionAddress base (s.regs.get .r12 != 10#64) ∧
+      (∀ r, r ≠ .rdi → r ≠ .rsi → r ≠ .rdx → r ≠ .rax → r ≠ .rsp → out.regs.get r = s.regs.get r) := by
   let args := execute encryptMixArgs s
   obtain ⟨data, key, columns, regs, memory, running, cursor⟩ := encrypt_mix_arguments s live
-  have next : args.rip = encryptPC base 0x59 := by rw [cursor, pc]; exact encrypt_pc_add base 0x43 22
-  have ret : args.rip + 5#64 = encryptPC base 0x5e := by rw [next]; exact encrypt_pc_add base 0x59 5
-  have dest : args.rip + 5#64 + 0xeb2#64 = mixPC base 0 := by
+  have next : args.rip = encryptPC base 0x64 := by rw [cursor, pc]; exact encrypt_pc_add base 0x43 33
+  have ret : args.rip + 5#64 = encryptPC base 0x69 := by rw [next]; exact encrypt_pc_add base 0x64 5
+  have dest : args.rip + 5#64 + 0xea7#64 = mixPC base 0 := by
     rw [next]
     unfold encryptPC mixPC
     rw [BitVec.add_assoc, BitVec.add_assoc]
     exact congrArg (base + ·) encrypt_call_targets.2.2.1
-  obtain ⟨entry, stack, mem, active, keep⟩ := aes_direct_call_effect args 0xeb2#64 running (by rwa [dest])
-  have oldStack := regs .rsp (by decide) (by decide) (by decide)
+  obtain ⟨entry, stack, mem, active, keep⟩ := aes_direct_call_effect args 0xea7#64 running (by rwa [dest])
+  have oldStack := regs .rsp (by decide) (by decide) (by decide) (by decide)
   dsimp only [encryptMixEntry, encryptMixCall]
   refine ⟨⟨entry.trans dest, ?_, ?_, active⟩, (keep _ (by decide)).trans data,
-    (keep _ (by decide)).trans key, (keep _ (by decide)).trans columns, ?_⟩
+    (keep _ (by decide)).trans key, ?_, ?_⟩
   · rw [stack, oldStack]
     rfl
   · rw [mem, ret, oldStack, memory]
     rfl
-  · intro r first second third fourth
-    exact (keep r fourth).trans (regs r first second third)
+  · rw [keep _ (by decide), columns, pc]
+    by_cases last : s.regs.get .r12 = 10#64 <;>
+      simp [last, encryptPC, bitsliceDirectionAddress, BitVec.add_assoc] <;> rfl
+  · intro r first second third fourth fifth
+    exact (keep r fifth).trans (regs r first second third fourth)
 
 end Crypto.AES128CTR.X86_64

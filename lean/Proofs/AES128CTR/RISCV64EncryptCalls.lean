@@ -35,7 +35,7 @@ theorem encrypt_sbox_return (base : BitVec 64) (aligned : base.toNat % 2 = 0) :
   aligned_link _ (encrypt_return_even _ _ aligned (by decide))
 
 theorem encrypt_mix_return (base : BitVec 64) (aligned : base.toNat % 2 = 0) :
-    encryptPC base 0x6e &&& 0xfffffffffffffffe#64 = encryptPC base 0x6e :=
+    encryptPC base 0x7a &&& 0xfffffffffffffffe#64 = encryptPC base 0x7a :=
   aligned_link _ (encrypt_return_even _ _ aligned (by decide))
 
 set_option maxRecDepth 8192 in
@@ -58,25 +58,28 @@ theorem encrypt_sbox_call_effect (base : BitVec 64) (s : CPU) (pc : s.pc = encry
     simp (config := {decide := true}) [Crypto.RISCV64.reg_put, encryptDataRegister]
 
 set_option maxRecDepth 8192 in
+set_option maxHeartbeats 1500000 in
 theorem encrypt_mix_call_effect (base : BitVec 64) (s : CPU) (round : Fin 10) (pc : s.pc = encryptPC base 0x5a)
     (index : encryptRoundRegister s = BitVec.ofNat 64 (round.val + 1)) :
     let out := encryptMixEntry s
-    EncryptCallEffect s out (encryptPC base 0x6e) (base + BitVec.ofNat 64 mixOffset) ∧
-    out.reg 11#5 = encryptRoundKey s round ∧ out.reg 12#5 = encryptColumnMode round := by
-  have next : s.pc + 16#64 = encryptPC base 0x6a := by rw [pc]; exact encrypt_pc_plus base 0x5a 16
+    EncryptCallEffect s out (encryptPC base 0x7a) (base + BitVec.ofNat 64 mixOffset) ∧
+    out.reg 11#5 = encryptRoundKey s round ∧ out.reg 12#5 = bitsliceDirectionAddress base (round.val != 9) := by
+  have next : s.pc + 28#64 = encryptPC base 0x76 := by rw [pc]; exact encrypt_pc_plus base 0x5a 28
   dsimp only [encryptMixEntry, encryptMixCall]
   rw [encrypt_mix_arguments_effect s round index, aes_call_effect]
-  let args := (((s.advance 16).put 10#5 (encryptDataRegister s)).put 11#5 (encryptRoundKey s round)).put 12#5 (encryptColumnMode round)
+  let literal := s.pc + 18#64 + 0x1000#64 + (-0xf4#64)
+  let args := ((((s.advance 28).put 10#5 (encryptDataRegister s)).put 11#5 (encryptRoundKey s round)).put
+    5#5 literal).put 12#5 ((encryptColumnMode round <<< 3) + literal)
   let ready := args.put 1#5 (args.pc + 4#64)
   have stable (r : Reg) (value : BitVec 64) (h : ready.reg r = value) :
-      ({ ready with pc := args.pc + 0x9e6#64 } : CPU).reg r = value := h
+      ({ ready with pc := args.pc + 0x9da#64 } : CPU).reg r = value := h
   refine ⟨⟨?_, ?_, rfl, ?_, ?_⟩, ?_, ?_⟩
-  · change (s.pc + 16#64) + 0x9e6#64 = _
+  · change (s.pc + 28#64) + 0x9da#64 = _
     rw [next, encryptPC, BitVec.add_assoc]
     exact congrArg (base + ·) encrypt_call_targets.2.2.1
   · apply stable
-    have cursor : args.pc = encryptPC base 0x6a := next
-    have resume : args.pc + 4#64 = encryptPC base 0x6e := by rw [cursor]; exact encrypt_pc_plus base 0x6a 4
+    have cursor : args.pc = encryptPC base 0x76 := next
+    have resume : args.pc + 4#64 = encryptPC base 0x7a := by rw [cursor]; exact encrypt_pc_plus base 0x76 4
     simp (config := {decide := true}) [ready, Crypto.RISCV64.reg_put, resume]
   · intro r use
     apply stable
@@ -87,6 +90,20 @@ theorem encrypt_mix_call_effect (base : BitVec 64) (s : CPU) (round : Fin 10) (p
   · apply stable
     simp (config := {decide := true}) [ready, args, Crypto.RISCV64.reg_put]
   · apply stable
-    simp (config := {decide := true}) [ready, args, Crypto.RISCV64.reg_put]
+    simp only [ready, args]
+    rw [Crypto.RISCV64.reg_put, if_neg (by decide), if_neg (by decide),
+      Crypto.RISCV64.reg_put, if_neg (by decide), if_pos rfl]
+    dsimp only [literal]
+    rw [pc]
+    by_cases final : round.val = 9
+    · simp only [encryptColumnMode, final, if_pos, bne_self_eq_false, bitsliceDirectionAddress, if_false]
+      rw [show (0#64 <<< 3) = 0#64 by decide, BitVec.zero_add, encryptPC, BitVec.add_assoc,
+        BitVec.add_assoc, BitVec.add_assoc]
+      rfl
+    · have enabled : (round.val != 9) = true := by simp [bne, final]
+      simp only [encryptColumnMode, if_neg final, enabled, bitsliceDirectionAddress, if_true]
+      rw [show (1#64 <<< 3) = 8#64 by decide, BitVec.add_comm 8#64, encryptPC, BitVec.add_assoc,
+        BitVec.add_assoc, BitVec.add_assoc, BitVec.add_assoc]
+      rfl
 
 end Crypto.AES128CTR.RISCV64

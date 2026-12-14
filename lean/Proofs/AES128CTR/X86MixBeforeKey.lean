@@ -7,9 +7,9 @@ open X86
 open Crypto.ChaCha20.X86_64 (execute)
 
 structure MixTargets (base : Val) : Prop where
-  rowStore : canonical (mixPC base 0xc6) = true
-  rowLoop : canonical (mixPC base 6) = true
-  afterColumns : canonical (mixPC base 0x140) = true
+  rowStore : canonical (mixPC base 0xc9) = true
+  rowLoop : canonical (mixPC base 9) = true
+  afterColumns : canonical (mixPC base 0x143) = true
   copyLoop : canonical (mixPC base (transferPC false)) = true
   keyLoop : canonical (mixPC base (transferPC true)) = true
 
@@ -38,12 +38,12 @@ def mixColumnsEnd (s : Cpu) : Cpu :=
 def mixBeforeKey (s : Cpu) : Cpu := step mixResetIndex (mixColumnsEnd s)
 
 private theorem copy_mixed_columns_effect (s : Cpu) (base : Val) (live : s.ms = none)
-    (pc : s.rip = mixPC base 0xda) (active : mixColumnsEnabled s = true)
+    (pc : s.rip = mixPC base 0xdd) (active : mixColumnsEnabled s = true)
     (apart : MixPlaneSeparation (s.regs.get .rdi) (s.regs.get .rsp))
     (loop : canonical (mixPC base (transferPC false)) = true) :
     let out := copyMixedColumns s
     readMixPlanes out .rdi = xorPlanes (readMixPlanes s .rsp) (timesX (readMixPlanes s .rdi)) ∧
-    MixStageFrame s out ∧ out.rip = mixPC base 0x140 := by
+    MixStageFrame s out ∧ out.rip = mixPC base 0x143 := by
   let done := finishMixColumns s
   let ready := step mixResetIndex done
   obtain ⟨_, scratch, regs, running, cursor, localFrame⟩ := finish_mix_columns_effect s live apart
@@ -57,7 +57,7 @@ private theorem copy_mixed_columns_effect (s : Cpu) (base : Val) (live : s.ms = 
     rw [index, Regs.get_set_same]
   have atCopy : ready.rip = mixPC base (transferPC false) := by
     rw [readyPC, cursor, pc, BitVec.add_assoc]
-    exact mix_pc_add base 0xda 87
+    exact mix_pc_add base 0xdd 87
   have separate : TransferSeparation ready false := by
     unfold TransferSeparation
     change ∀ i j k : Fin 8, 8 ≤ (laneAddress (ready.regs.get .rsp) i + BitVec.ofNat 64 k.val -
@@ -92,7 +92,7 @@ private theorem combine_columns (data : Planes 64) :
   ac_rfl
 
 set_option maxRecDepth 8192 in
-theorem mix_before_key_effect (base : Val) (s : Cpu) (live : s.ms = none) (pc : s.rip = mixPC base 6)
+theorem mix_before_key_effect (base : Val) (s : Cpu) (live : s.ms = none) (pc : s.rip = mixPC base 9)
     (count : s.regs.get .rcx = 0#64) (rows : ShiftRowsLiterals base s.mem) (rotations : RotationLiterals base s.mem)
     (targets : MixTargets base) (access : MixRowsMemory base s) :
     let out := mixBeforeKey s
@@ -102,7 +102,7 @@ theorem mix_before_key_effect (base : Val) (s : Cpu) (live : s.ms = none) (pc : 
   let endRows := mixRowsEnd s
   let guard := mixColumnsGuard s
   have ran := mix_rows_effect base s 8 (by decide) live pc count rows rotations targets.rowStore targets.rowLoop access
-  have rowCursor : endRows.rip = mixPC base 0xd5 := ran.pc
+  have rowCursor : endRows.rip = mixPC base 0xd8 := ran.pc
   have gatePC : canonical (endRows.rip + (5#64 + 0x66#64)) = true := by
     rw [rowCursor, show 5#64 + 0x66#64 = BitVec.ofNat 64 107 from rfl, mix_pc_add]
     exact targets.afterColumns
@@ -117,28 +117,28 @@ theorem mix_before_key_effect (base : Val) (s : Cpu) (live : s.ms = none) (pc : 
   have planes (r : GPR) : readMixPlanes guard r = readMixPlanes endRows r := by
     unfold readMixPlanes
     rw [show guard.regs = endRows.regs from guardRegs, show guard.mem = endRows.mem from guardMem]
-  have gateCursor : guard.rip = mixPC base (if mixColumnsEnabled s then 0xda else 0x140) := by
+  have gateCursor : guard.rip = mixPC base (if mixColumnsEnabled s then 0xdd else 0x143) := by
     change (execute (mixColumnGate 0x66#64) endRows).rip = _
     rw [afterPC, modeReg, rowCursor]
     by_cases last : s.regs.get .rdx = 0#64
     · have disabled : ¬ mixColumnsEnabled s = true := by simp [mixColumnsEnabled, last]
       rw [if_pos last, if_neg disabled]
-      exact mix_pc_add base 0xd5 107
+      exact mix_pc_add base 0xd8 107
     · rw [if_neg last]
       have active : mixColumnsEnabled s = true := by simp [mixColumnsEnabled, last]
       rw [if_pos active]
-      exact mix_pc_add base 0xd5 5
+      exact mix_pc_add base 0xd8 5
   have staged : let out := mixColumnsEnd s
       readMixPlanes out .rdi = (if mixColumnsEnabled s then mixColumns (fun i => shiftRowsPlane (readMixPlanes s .rdi i))
         else fun i => shiftRowsPlane (readMixPlanes s .rdi i)) ∧
-      MixStageFrame s out ∧ out.rip = mixPC base 0x140 := by
+      MixStageFrame s out ∧ out.rip = mixPC base 0x143 := by
     unfold mixColumnsEnd
     by_cases active : mixColumnsEnabled s = true
     · simp only [if_pos active]
       have valid : MixPlaneSeparation (guard.regs.get .rdi) (guard.regs.get .rsp) := by
         rw [guardFrame.regs .rdi (by decide) (by decide), guardFrame.regs .rsp (by decide) (by decide)]
         exact access.separate active
-      have start : guard.rip = mixPC base 0xda := by rw [gateCursor, if_pos active]
+      have start : guard.rip = mixPC base 0xdd := by rw [gateCursor, if_pos active]
       obtain ⟨data, frame, cursor⟩ := copy_mixed_columns_effect guard base guardFrame.live start (guardMode.trans active) valid targets.copyLoop
       have words : readMixPlanes endRows .rdi = fun i => rowDataValue true (readMixPlanes s .rdi i) := by
         funext i
@@ -176,6 +176,6 @@ theorem mix_before_key_effect (base : Val) (s : Cpu) (live : s.ms = none) (pc : 
     rw [regs, Regs.get_set_same]
   · change (step mixResetIndex done).rip = _
     rw [after, cursor]
-    exact mix_pc_add base 0x140 2
+    exact mix_pc_add base 0x143 2
 
 end Crypto.AES128CTR.X86_64

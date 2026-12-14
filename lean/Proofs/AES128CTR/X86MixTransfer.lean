@@ -6,8 +6,8 @@ open X86
 open Crypto.ChaCha20.X86_64 (execute)
 
 def transferSourceRegister (addKey : Bool) : GPR := if addKey then .rsi else .rsp
-def transferPC (addKey : Bool) : Nat := if addKey then 0x142 else 0x131
-def transferEnd (addKey : Bool) : Nat := if addKey then 0x151 else 0x140
+def transferPC (addKey : Bool) : Nat := if addKey then 0x145 else 0x134
+def transferEnd (addKey : Bool) : Nat := if addKey then 0x154 else 0x143
 
 def transferCode (addKey : Bool) : List Instr :=
   [mixReadIndexed .rax (transferSourceRegister addKey),

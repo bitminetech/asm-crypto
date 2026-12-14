@@ -90,14 +90,14 @@ theorem mix_latch_effect (s : Cpu) (n : Fin 8) (displacement : Val) (branchLengt
 
 set_option maxRecDepth 8192 in
 theorem mix_memory_bound :
-    mixInstructions[2]?.bind decodeChunk = some (mixReadIndexed .r8 .rdi) ∧
-    ((mixInstructions.drop 29).take 2).mapM decodeChunk = some (mixColumnGate 0x47#64) ∧
-    ((mixInstructions.drop 47).take 2).mapM decodeChunk = some [mixWriteIndexed .rsp .r10, mixWriteIndexed .rdi .r9] ∧
-    ((mixInstructions.drop 49).take 3).mapM decodeChunk = some (mixLatch (-0xcf#64) 6) ∧
-    ((mixInstructions.drop 52).take 2).mapM decodeChunk = some (mixColumnGate 0x66#64) ∧
-    ((mixInstructions.drop 74).take 5).mapM decodeChunk =
+    (mixInstructions.drop 1)[2]?.bind decodeChunk = some (mixReadIndexed .r8 .rdi) ∧
+    (((mixInstructions.drop 1).drop 29).take 2).mapM decodeChunk = some (mixColumnGate 0x47#64) ∧
+    (((mixInstructions.drop 1).drop 47).take 2).mapM decodeChunk = some [mixWriteIndexed .rsp .r10, mixWriteIndexed .rdi .r9] ∧
+    (((mixInstructions.drop 1).drop 49).take 3).mapM decodeChunk = some (mixLatch (-0xcf#64) 6) ∧
+    (((mixInstructions.drop 1).drop 52).take 2).mapM decodeChunk = some (mixColumnGate 0x66#64) ∧
+    (((mixInstructions.drop 1).drop 74).take 5).mapM decodeChunk =
       some ([mixReadIndexed .rax .rsp, mixWriteIndexed .rdi .rax] ++ mixLatch (-15#64) 2) ∧
-    ((mixInstructions.drop 80).take 5).mapM decodeChunk =
+    (((mixInstructions.drop 1).drop 80).take 5).mapM decodeChunk =
       some ([mixReadIndexed .rax .rsi, mixXorIndexed .rdi .rax] ++ mixLatch (-15#64) 2) := by
   decide +kernel
 

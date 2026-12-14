@@ -19,11 +19,11 @@ def mixRowLatch : List Op :=
 
 set_option maxRecDepth 8192 in
 theorem mix_row_control_bound :
-    mixInstructions[106]?.bind decodeChunk = some (mixColumnGate 0x3a#64) ∧
-    ((mixInstructions.drop 119).take 2).mapM decodeChunk = some (mixRowStore true) ∧
-    ((mixInstructions.drop 121).take 2).mapM decodeChunk = some (mixRowStore false) ∧
-    ((mixInstructions.drop 123).take 3).mapM decodeChunk = some mixRowLatch ∧
-    byteLength (mixInstructions.take 126) = 0x196 := by
+    (mixInstructions.drop 1)[106]?.bind decodeChunk = some (mixColumnGate 0x3a#64) ∧
+    (((mixInstructions.drop 1).drop 119).take 2).mapM decodeChunk = some (mixRowStore true) ∧
+    (((mixInstructions.drop 1).drop 121).take 2).mapM decodeChunk = some (mixRowStore false) ∧
+    (((mixInstructions.drop 1).drop 123).take 3).mapM decodeChunk = some mixRowLatch ∧
+    byteLength ((mixInstructions.drop 1).take 126) = 0x196 := by
   decide +kernel
 
 theorem mix_column_gate_effect (s : CPU) (skip : BitVec 64) :

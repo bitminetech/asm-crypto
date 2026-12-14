@@ -25,8 +25,8 @@ def mixKeyLatch (first : Bool := false) : List Op :=
 
 set_option maxRecDepth 8192 in
 theorem mix_key_code_bound :
-    mixInstructions[162]?.bind decodeChunk = some mixKeyReset ∧
-    ((mixInstructions.drop 163).take 9).mapM decodeChunk = some (mixKeyBody ++ mixKeyLatch) ∧
+    (mixInstructions.drop 1)[162]?.bind decodeChunk = some mixKeyReset ∧
+    (((mixInstructions.drop 1).drop 163).take 9).mapM decodeChunk = some (mixKeyBody ++ mixKeyLatch) ∧
     encrypt4Instructions[20]?.bind decodeChunk = some mixKeyReset ∧
     ((encrypt4Instructions.drop 21).take 9).mapM decodeChunk = some (mixKeyBody true ++ mixKeyLatch true) := by
   decide +kernel

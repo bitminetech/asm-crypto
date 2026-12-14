@@ -12,7 +12,7 @@ def mixRowControl : List Arm64.Instr :=
 
 set_option maxRecDepth 4096 in
 theorem mix_row_control_bound :
-    ((mixInstructions.drop (0x8c / 4)).take 3).mapM decodeChunk = some mixRowControl := by
+    ((mixInstructions.drop (0x90 / 4)).take 3).mapM decodeChunk = some mixRowControl := by
   decide +kernel
 
 def mixLoopRegisters (s : Arm64.State) (i : Fin 10) : BitVec 64 := mixRowRegisters s i.castSucc
@@ -272,7 +272,7 @@ def skipFinalColumns : Arm64.Instr := .cbz .W64 false .x2 144#64
 
 set_option maxRecDepth 4096 in
 theorem skip_final_columns_bound :
-    mixInstructions[0x98 / 4]?.bind decodeChunk = some skipFinalColumns := by
+    mixInstructions[0x9c / 4]?.bind decodeChunk = some skipFinalColumns := by
   decide +kernel
 
 theorem skip_final_columns_effect (s : Arm64.State) :

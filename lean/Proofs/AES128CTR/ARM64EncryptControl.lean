@@ -15,7 +15,7 @@ private def constant (dst : Arm64.Reg) (value : BitVec 16) : Arm64.Instr := .mov
 
 def encryptSetup : List Arm64.Instr := [move .x19 .x0, move .x20 .x1]
 def encryptDirectionDisplacement (mode : BitVec 16) : BitVec 64 :=
-  if mode = 0#16 then 0xc68#64 else 0xc18#64
+  if mode = 0#16 then 0xc78#64 else 0xc20#64
 
 def bitsliceCallSetup (mode : BitVec 16) : List Arm64.Instr :=
   [move .x0 .x20, .adr false .x1 (encryptDirectionDisplacement mode)]
@@ -25,15 +25,16 @@ def sboxCallSetup : Arm64.Instr := move .x0 .x20
 
 def mixCallSetup : List Arm64.Instr :=
   [move .x0 .x20, .addSubShift .W64 .ADD .x1 .x19 .x21 .LSL 6,
-    .addSubImm .W64 .SUBS .xzr .x21 10#12 false, .condSelect .W64 .CSINC .x2 .xzr .xzr .EQ]
+    .addSubImm .W64 .SUBS .xzr .x21 10#12 false, .condSelect .W64 .CSINC .x2 .xzr .xzr .EQ,
+    .adr false .x3 0xc34#64, .addSubShift .W64 .ADD .x2 .x3 .x2 .LSL 3]
 
 def encryptRoundControl : List Arm64.Instr :=
-  [.addSubImm .W64 .ADD .x21 .x21 1#12 false, .addSubImm .W64 .SUBS .xzr .x21 10#12 false, .bCond .LS (-36#64)]
+  [.addSubImm .W64 .ADD .x21 .x21 1#12 false, .addSubImm .W64 .SUBS .xzr .x21 10#12 false, .bCond .LS (-44#64)]
 
 def encryptBitsliceCall : Arm64.Instr := .bl 0x84#64
 def encryptSboxCall : Arm64.Instr := .bl 0x398#64
-def encryptMixCall : Arm64.Instr := .bl 0x9a4#64
-def encryptUnbitsliceCall : Arm64.Instr := .bl 0x2c#64
+def encryptMixCall : Arm64.Instr := .bl 0x99c#64
+def encryptUnbitsliceCall : Arm64.Instr := .bl 0x24#64
 
 set_option maxRecDepth 4096 in
 theorem encrypt_bound :
@@ -41,10 +42,10 @@ theorem encrypt_bound :
     ((encrypt4Instructions.drop 7).take 5).mapM decodeChunk =
       some (encryptSetup ++ bitsliceCallSetup 0#16 ++ [encryptBitsliceCall]) ∧
     encrypt4Instructions[0x30 / 4]?.bind decodeChunk = some initializeKeyIndex ∧
-    ((encrypt4Instructions.drop (0x50 / 4)).take 11).mapM decodeChunk =
+    ((encrypt4Instructions.drop (0x50 / 4)).take 13).mapM decodeChunk =
       some ([initializeRound, sboxCallSetup, encryptSboxCall] ++ mixCallSetup ++ [encryptMixCall] ++ encryptRoundControl) ∧
-    ((encrypt4Instructions.drop (0x7c / 4)).take 3).mapM decodeChunk = some (bitsliceCallSetup 1#16 ++ [encryptUnbitsliceCall]) ∧
-    (encrypt4Instructions.drop (0x88 / 4)).mapM decodeChunk = some (restoreCode 96#64) := by
+    ((encrypt4Instructions.drop (0x84 / 4)).take 3).mapM decodeChunk = some (bitsliceCallSetup 1#16 ++ [encryptUnbitsliceCall]) ∧
+    (encrypt4Instructions.drop (0x90 / 4)).mapM decodeChunk = some (restoreCode 96#64) := by
   decide +kernel
 
 def scheduleRegister (s : Arm64.State) : BitVec 64 := s.readReg64 .x19
@@ -85,10 +86,10 @@ theorem mix_prepare (s : Arm64.State) (round : Fin 10)
     let out := runDecoded mixCallSetup s
     out.readReg64 .x0 = blocksRegister s ∧
       out.readReg64 .x1 = scheduleRegister s + BitVec.ofNat 64 (64 * (round.val + 1)) ∧
-      out.readReg64 .x2 = (if round.val = 9 then 0#64 else 1#64) ∧
+      out.readReg64 .x2 = s.pc + 0xc44#64 + (if round.val = 9 then 0#64 else 8#64) ∧
       scheduleRegister out = scheduleRegister s ∧ blocksRegister out = blocksRegister s ∧
       roundRegister out = roundRegister s ∧ out.mem = s.mem ∧ out.sp = s.sp ∧
-      out.status = s.status ∧ out.pc = s.pc + 16#64 := by
+      out.status = s.status ∧ out.pc = s.pc + 24#64 := by
   fin_cases round <;> simp [roundRegister, Arm64.State.readReg64, Arm64.RegFile.read] at index
   all_goals
     simp (config := {decide := true}) [mixCallSetup, move, runDecoded, blocksRegister, scheduleRegister,
@@ -105,7 +106,7 @@ theorem encrypt_round_control_effect (s : Arm64.State) (round : Fin 10)
     let out := runDecoded encryptRoundControl s
     roundRegister out = BitVec.ofNat 64 (round.val + 2) ∧ scheduleRegister out = scheduleRegister s ∧
       blocksRegister out = blocksRegister s ∧ out.mem = s.mem ∧ out.sp = s.sp ∧ out.status = s.status ∧
-      out.pc = (if round.val = 9 then s.pc + 12#64 else s.pc - 28#64) := by
+      out.pc = (if round.val = 9 then s.pc + 12#64 else s.pc - 36#64) := by
   fin_cases round <;> simp [roundRegister, Arm64.State.readReg64, Arm64.RegFile.read] at index
   all_goals
     simp (config := {decide := true}) [encryptRoundControl, runDecoded, blocksRegister, scheduleRegister, roundRegister,

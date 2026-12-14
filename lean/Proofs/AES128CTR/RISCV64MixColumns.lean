@@ -44,9 +44,9 @@ def mixColumnCode : List Op := mixColumnArithmetic ++ mixColumnStores
 
 set_option maxRecDepth 8192 in
 theorem mix_columns_code_bound :
-    mixInstructions[126]?.bind decodeChunk = some (mixColumnGate 0x70#64) ∧
-    ((mixInstructions.drop 127).take 27).mapM decodeChunk = some mixColumnArithmetic ∧
-    ((mixInstructions.drop 154).take 8).mapM decodeChunk = some mixColumnStores := by
+    (mixInstructions.drop 1)[126]?.bind decodeChunk = some (mixColumnGate 0x70#64) ∧
+    (((mixInstructions.drop 1).drop 127).take 27).mapM decodeChunk = some mixColumnArithmetic ∧
+    (((mixInstructions.drop 1).drop 154).take 8).mapM decodeChunk = some mixColumnStores := by
   decide +kernel
 
 def keepsMixColumnRegister (r : Reg) : Prop :=

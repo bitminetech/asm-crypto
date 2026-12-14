@@ -39,7 +39,7 @@ structure Encrypt4PrepareAccess (s : CPU) : Prop where
 set_option maxRecDepth 8192 in
 theorem encrypt4_frame_code_bound :
     (encrypt4Instructions.take 14).mapM decodeChunk = some ((callerEnter 0).map Op.core) ∧
-    (encrypt4Instructions.drop 46).mapM decodeChunk = some ((callerLeave 0).map Op.core) := by
+    (encrypt4Instructions.drop 50).mapM decodeChunk = some ((callerLeave 0).map Op.core) := by
   decide +kernel
 
 theorem encrypt_saved_outside (s : CPU) (p : BitVec 64) (away : 104 ≤ (p - savedBase s).toNat) :

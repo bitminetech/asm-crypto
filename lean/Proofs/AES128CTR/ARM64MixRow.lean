@@ -19,7 +19,7 @@ def saveMixRow : Arm64.Instr := .str .X64 .x12 (.RegOffset .x0 .x10 .UXTX 0)
 
 set_option maxRecDepth 4096 in
 theorem row_steps_bound :
-    ((mixInstructions.drop (0x18 / 4)).take 29).mapM decodeChunk =
+    ((mixInstructions.drop (0x1c / 4)).take 29).mapM decodeChunk =
       some ([loadMixRow] ++ shiftRowsCode ++ [skipMixColumns] ++ middleColumnsCode ++ [saveMixScratch, saveMixRow]) := by
   decide +kernel
 

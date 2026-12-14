@@ -54,9 +54,9 @@ set_option maxRecDepth 8192 in
 set_option maxHeartbeats 1200000 in
 theorem mix_leaf_effect (s : CPU) (access : MixLeafAccess s) :
     let out := executeMix s
-    mixPlanes out 10#5 = mixRound (mixPlanes s 10#5) (mixPlanes s 11#5) (mixColumnsEnabled s) ∧
+    (fun i => out.mem.read64 (mixLaneAddress (s.reg 10#5) i)) = mixRound (mixPlanes s 10#5) (mixPlanes s 11#5) (mixColumnsEnabled s) ∧
     out.reg 2#5 = s.reg 2#5 ∧ out.pc = s.reg 1#5 &&& 0xfffffffffffffffe#64 ∧
-    out.reg 1#5 = s.reg 1#5 ∧ out.reg 10#5 = s.reg 10#5 ∧
+    out.reg 1#5 = s.reg 1#5 ∧ out.reg 10#5 = 0#64 ∧
     (∀ i, out.reg (mixSavedRegister i) = s.reg (mixSavedRegister i)) ∧
     (∀ p, 64 ≤ (p - s.reg 10#5).toNat → 112 ≤ (p - mixStack s).toNat → out.mem.cells p = s.mem.cells p) := by
   let start := mixEnter s
@@ -96,9 +96,8 @@ theorem mix_leaf_effect (s : CPU) (access : MixLeafAccess s) :
   have bodyLink : body.reg 1#5 = s.reg 1#5 :=
     (keyRun.regs _ (arguments_survive_key _ (Or.inl rfl))).trans
       ((prep.regs _ (Or.inl rfl)).trans (kept _ (Or.inl rfl) (by decide)))
-  obtain ⟨finalMem, finalPC, finalSP, finalReg, restored⟩ := mix_restore_effect body
-  have retData : (executeMix s).reg 10#5 = body.reg 10#5 := finalReg _ (by decide) (by decide +kernel)
-  refine ⟨?_, ?_, ?_, ?_, retData.trans bodyData, ?_, ?_⟩
+  obtain ⟨finalMem, finalPC, finalSP, finalReg, status, restored⟩ := mix_restore_effect body
+  refine ⟨?_, ?_, ?_, ?_, status, ?_, ?_⟩
   · have input : mixPlanes start 10#5 = mixPlanes s 10#5 := by
       funext i
       unfold mixPlanes
@@ -118,9 +117,9 @@ theorem mix_leaf_effect (s : CPU) (access : MixLeafAccess s) :
           fun _ => by rw [stack]; exact Nat.le_trans (by decide) keyStack⟩
       exact (prep.outside _ safe).trans
         ((congrArg (fun m : Crypto.RISCV64.Memory => m.cells _) memory).trans (mix_save_byte_outside s _ keyStack))
-    have result : mixPlanes (executeMix s) 10#5 = mixPlanes body 10#5 := by
+    have result : (fun i => (executeMix s).mem.read64 (mixLaneAddress (s.reg 10#5) i)) = mixPlanes body 10#5 := by
       unfold mixPlanes
-      rw [retData, show (executeMix s).mem = body.mem from finalMem]
+      rw [bodyData, show (executeMix s).mem = body.mem from finalMem]
     rw [result]
     funext i
     rw [show mixPlanes body 10#5 i = _ from keyRun.data i, if_pos i.isLt]
@@ -130,7 +129,7 @@ theorem mix_leaf_effect (s : CPU) (access : MixLeafAccess s) :
     rfl
   · rw [show (executeMix s).reg 2#5 = _ from finalSP, bodySP, mixStack, BitVec.sub_add_cancel]
   · rw [show (executeMix s).pc = _ from finalPC, bodyLink]
-  · exact (finalReg _ (by decide) (by decide +kernel)).trans bodyLink
+  · exact (finalReg _ (by decide) (by decide) (by decide +kernel)).trans bodyLink
   · intro i
     have read : body.mem.read64 (mixStack s + BitVec.ofNat 64 (64 + 8 * i.val)) =
         (mixSaveMemory s).read64 (mixStack s + BitVec.ofNat 64 (64 + 8 * i.val)) := by

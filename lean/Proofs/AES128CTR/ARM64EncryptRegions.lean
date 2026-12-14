@@ -1,3 +1,4 @@
+import Proofs.AES128CTR.ARM64MixRegions
 import Proofs.AES128CTR.ARM64EncryptReplay
 import Proofs.AES128CTR.ARM64Literals
 import Proofs.HMACSHA256.RegionSlice
@@ -29,11 +30,6 @@ structure Encrypt4Regions (s : Arm64.State) : Prop where
   scheduleRead : ∀ p, (encryptScheduleRegion s).Contains p → s.mem.canRead p 1 = true
 
 private def encryptSaveRegion (s : Arm64.State) : Region := stackRegion s.sp 96
-
-theorem alignment_mask {p : BitVec 64} (aligned : p.toNat % 16 = 0) : p &&& 15#64 = 0#64 := by
-  apply BitVec.eq_of_toNat_eq
-  rw [BitVec.toNat_and]
-  exact (Nat.and_two_pow_sub_one_eq_mod p.toNat 4).trans aligned
 
 private theorem encrypt_save_inside (s : Arm64.State) (r : Encrypt4Regions s) (p : BitVec 64)
     (inside : (encryptSaveRegion s).Contains p) : (encryptStackRegion s).Contains p := by
@@ -93,11 +89,6 @@ structure SboxRegions (s : Arm64.State) : Prop where
   dataRead : ∀ p, (sboxDataRegion s).Contains p → s.mem.canRead p 1 = true
   dataWrite : ∀ p, (sboxDataRegion s).Contains p → s.mem.canWrite p 1 = true
 
-private theorem region_word_byte {region : Region} (valid : region.Valid) (i j offset : Nat)
-    (inside : offset + 8 * i + j < region.bytes) :
-    region.Contains (region.base + BitVec.ofNat 64 offset + BitVec.ofNat 64 (8 * i) + BitVec.ofNat 64 j) := by
-  simpa only [BitVec.ofNat_add, BitVec.add_assoc] using caller_region_contains_offset region valid _ inside
-
 theorem sbox_access_of_regions (s : Arm64.State) (r : SboxRegions s) : SboxAccess s := by
   let stack := sboxStackRegion s
   let data := sboxDataRegion s
@@ -141,81 +132,6 @@ theorem sbox_access_of_regions (s : Arm64.State) (r : SboxRegions s) : SboxAcces
     have inSave := region_word_byte savedValid i.val j.val 0 bytes
     apply r.apart _ ⟨regionSlice_inside stack 256 32 valid fits _ ?_, payload⟩
     simpa only [saved, stack, sboxStackRegion, stackRegion, regionSlice, sboxSavedBase, sboxStack, show BitVec.ofNat 64 0 = 0#64 by rfl, BitVec.add_zero] using inSave
-
-def mixScratchRegion (s : Arm64.State) : Region := stackRegion s.sp 64
-def mixDataRegion (s : Arm64.State) : Region := ⟨mixBuffer s, 64⟩
-def mixKeyRegion (s : Arm64.State) : Region := ⟨mixKeyBuffer s, 64⟩
-
-structure MixRegions (s : Arm64.State) : Prop where
-  available : 64 ≤ s.sp.toNat
-  aligned : s.sp.toNat % 16 = 0
-  dataValid : (mixDataRegion s).Valid
-  keyValid : (mixKeyRegion s).Valid
-  scratchApartFromData : (mixScratchRegion s).Disjoint (mixDataRegion s)
-  keyApartFromData : (mixKeyRegion s).Disjoint (mixDataRegion s)
-  keyApartFromScratch : (mixKeyRegion s).Disjoint (mixScratchRegion s)
-  scratchRead : ∀ p, (mixScratchRegion s).Contains p → s.mem.canRead p 1 = true
-  scratchWrite : ∀ p, (mixScratchRegion s).Contains p → s.mem.canWrite p 1 = true
-  dataRead : ∀ p, (mixDataRegion s).Contains p → s.mem.canRead p 1 = true
-  dataWrite : ∀ p, (mixDataRegion s).Contains p → s.mem.canWrite p 1 = true
-  keyRead : ∀ p, (mixKeyRegion s).Contains p → s.mem.canRead p 1 = true
-
-private theorem region_word_fits (r : Region) (words : r.bytes = 64) (i : Fin 8) : 8 * i.val + 8 ≤ r.bytes := by
-  have := i.isLt
-  omega
-
-private theorem region_plane_byte (r : Region) (valid : r.Valid) (length : r.bytes = 64) (i j : Fin 8) :
-    r.Contains (planeAddress r.base i + BitVec.ofNat 64 j.val) := by
-  have size := region_word_fits r length i
-  have := j.isLt
-  simpa only [planeAddress, show BitVec.ofNat 64 0 = 0#64 by rfl, BitVec.add_zero] using region_word_byte valid i.val j.val 0 (by omega)
-
-private theorem mix_plane_separation_of_regions (s : Arm64.State) (r : MixRegions s) : MixPlaneSeparation (mixBuffer s) (mixStack s) := by
-  let scratch := mixScratchRegion s
-  let data := mixDataRegion s
-  have stackValid : scratch.Valid := stackRegion_valid _ _ r.available
-  have scratchSize : scratch.bytes = 64 := rfl
-  have dataSize : data.bytes = 64 := rfl
-  constructor
-  · intro i j k
-    have valid := regionSlice_valid scratch (8 * j.val) 8 stackValid (region_word_fits scratch scratchSize j)
-    apply caller_outside_delta _ valid
-    intro overlap
-    exact r.scratchApartFromData _ ⟨regionSlice_inside scratch _ _ stackValid (region_word_fits scratch scratchSize j) _ overlap,
-      region_plane_byte data r.dataValid dataSize i k⟩
-  · intro i j k
-    have valid := regionSlice_valid data (8 * j.val) 8 r.dataValid (region_word_fits data dataSize j)
-    apply caller_outside_delta _ valid
-    intro overlap
-    exact r.scratchApartFromData _ ⟨region_plane_byte scratch stackValid scratchSize i k,
-      regionSlice_inside data _ _ r.dataValid (region_word_fits data dataSize j) _ overlap⟩
-
-theorem mix_access_of_regions (base : BitVec 64) (s : Arm64.State) (r : MixRegions s)
-    (loaded : CtrLiteralsLoaded base s.mem) (pc : s.pc = CtrRoutine.mix.address base) : MixAccess s := by
-  let scratch := mixScratchRegion s
-  let data := mixDataRegion s
-  let key := mixKeyRegion s
-  have reserved : (Crypto.Poly1305.ARM64.reserveLocals s 64#12).pc = CtrRoutine.mix.address base + 4#64 :=
-    congrArg (· + 4#64) pc
-  have mask := loaded_row_masks base (Crypto.Poly1305.ARM64.reserveLocals s 64#12) loaded reserved
-  have stackValid : scratch.Valid := stackRegion_valid _ _ r.available
-  refine ⟨mask, alignment_mask (stackRegion_aligned _ _ r.aligned (by decide) r.available), ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-  · intro i
-    exact caller_region_read s.mem data r.dataValid r.dataRead (8 * i.val) 8 (region_word_fits data rfl i)
-  · intro i
-    exact caller_region_write s.mem data r.dataValid r.dataWrite (8 * i.val) 8 (region_word_fits data rfl i)
-  · intro _ i
-    exact caller_region_read s.mem scratch stackValid r.scratchRead (8 * i.val) 8 (region_word_fits scratch rfl i)
-  · intro _ i
-    exact caller_region_write s.mem scratch stackValid r.scratchWrite (8 * i.val) 8 (region_word_fits scratch rfl i)
-  · intro _
-    exact mix_plane_separation_of_regions s r
-  · intro i
-    exact caller_region_read s.mem key r.keyValid r.keyRead (8 * i.val) 8 (region_word_fits key rfl i)
-  · intro i j
-    exact caller_outside_delta data r.dataValid _ (fun overlap => r.keyApartFromData _ ⟨region_plane_byte key r.keyValid rfl i j, overlap⟩)
-  · intro _ i j
-    exact caller_outside_delta scratch stackValid _ (fun overlap => r.keyApartFromScratch _ ⟨region_plane_byte key r.keyValid rfl i j, overlap⟩)
 
 def encryptBodyStackRegion (s : Arm64.State) : Region := stackRegion s.sp 288
 def encryptBodyDataRegion (s : Arm64.State) : Region := ⟨blocksRegister s, 64⟩
@@ -305,7 +221,7 @@ theorem encrypt_round_access_of_regions (base : BitVec 64) (s : Arm64.State) (ro
   obtain ⟨setup, arrived, ready⟩ := encrypt_sbox_entry_observed base s pc live code
   have substitute := sbox_native_observed base entry sub arrived ready (setup.keeps_code code)
   have front := setup.append substitute
-  obtain ⟨data, key, _, _, _, _, memory, sp, _, _, cursor⟩ := encrypt_mix_call_from_sbox s round index sub
+  obtain ⟨data, key, pointer, _, _, _, memory, sp, _, _, cursor⟩ := encrypt_mix_call_from_sbox s round index sub
   have loadedMix : CtrLiteralsLoaded base mixed.mem := by rw [memory]; exact front.keeps_literals literal
   have atMix : mixed.pc = CtrRoutine.mix.address base := by rw [cursor, pc, CtrRoutine.address, CtrRoutine.address, BitVec.add_assoc, BitVec.add_assoc]; rfl
   let body := encryptBodyStackRegion s
@@ -341,7 +257,16 @@ theorem encrypt_round_access_of_regions (base : BitVec 64) (s : Arm64.State) (ro
     · rw [payload, memory]; exact fun p h => front.keeps_read p 1 (r.dataRead p h)
     · rw [payload, memory]; exact fun p h => (front.keeps_write p 1).trans (r.dataWrite p h)
     · rw [memory]; exact fun p h => front.keeps_read p 1 (r.keysRead p (insideKeys p h))
-  refine ⟨sub, mix_access_of_regions base mixed mixRegions loadedMix atMix, ?_⟩
+  have selectorAddress : mixed.readReg64 .x2 = directionLiteralAddress base (round.val != 9) := by
+    rw [pointer, pc]
+    by_cases last : round.val = 9 <;>
+      simp [last, CtrRoutine.address, directionLiteralAddress, literalAddress, BitVec.add_assoc] <;> rfl
+  have selector := loaded_bitslice_direction base mixed.mem loadedMix (round.val != 9)
+  refine ⟨sub, mix_call_access_of_regions base mixed mixRegions loadedMix atMix
+    (selectorAddress ▸ selector.1), ?_, ?_⟩
+  · unfold mixSelector
+    rw [selectorAddress, selector.2]
+    by_cases last : round.val = 9 <;> simp [last]
   intro i j
   have shared := encrypt_schedule_outside_of_regions s r ⟨round.val + 1, by have := round.isLt; omega⟩ i j
   have stack := (encrypt_sbox_call_effect s).2.2.2.2.2.1
@@ -382,7 +307,7 @@ private structure EncryptRoundsRegions (base : BitVec 64) (s : Arm64.State) (n :
   access : ∀ r : Fin 10, r.val < n → EncryptRoundAccess (encryptRounds s r.val) r
   current : EncryptBodyRegions (encryptRounds s n)
   index : roundRegister (encryptRounds s n) = BitVec.ofNat 64 (n + 1)
-  cursor : (encryptRounds s n).pc = CtrRoutine.encrypt.address base + (if n = 10 then 0x7c#64 else 0x54#64)
+  cursor : (encryptRounds s n).pc = CtrRoutine.encrypt.address base + (if n = 10 then 0x84#64 else 0x54#64)
   live : (encryptRounds s n).status = .Running
   code : CtrCodeLoaded base (encryptRounds s n).mem
   literals : CtrLiteralsLoaded base (encryptRounds s n).mem
@@ -403,7 +328,7 @@ private theorem encrypt_rounds_regions (base : BitVec 64) (s : Arm64.State) (n :
     have grants := encrypt_round_access_of_regions base current j before.index before.current atLoop before.live before.code before.literals
     have path := encrypt_round_observed base current j before.index grants atLoop before.live before.code
     obtain ⟨_, keys, data, count, sp, status, addr, frame⟩ := encrypt_round_effect current j before.index grants
-    have location : (encryptRounds s (n + 1)).pc = CtrRoutine.encrypt.address base + (if n + 1 = 10 then 0x7c#64 else 0x54#64) := by
+    have location : (encryptRounds s (n + 1)).pc = CtrRoutine.encrypt.address base + (if n + 1 = 10 then 0x84#64 else 0x54#64) := by
       change (executeEncryptRound current).pc = _
       rw [addr, atLoop]
       by_cases last : n = 9
@@ -421,10 +346,10 @@ private theorem encrypt_rounds_regions (base : BitVec 64) (s : Arm64.State) (n :
 
 set_option maxRecDepth 8192 in
 private theorem encrypt_final_reads_of_regions (base : BitVec 64) (s : Arm64.State) (r : EncryptBodyRegions s)
-    (pc : s.pc = CtrRoutine.encrypt.address base + 0x7c#64) (literals : CtrLiteralsLoaded base s.mem) :
-    FixedBitsliceReads (encryptBitsliceEntry s 1#16 0x2c#64) 1#64 := by
-  let inverse := encryptBitsliceEntry s 1#16 0x2c#64
-  obtain ⟨buffer, direction, _, _, memory, _, _, _, address⟩ := encrypt_bitslice_entry s 1#16 0x2c#64
+    (pc : s.pc = CtrRoutine.encrypt.address base + 0x84#64) (literals : CtrLiteralsLoaded base s.mem) :
+    FixedBitsliceReads (encryptBitsliceEntry s 1#16 0x24#64) 1#64 := by
+  let inverse := encryptBitsliceEntry s 1#16 0x24#64
+  obtain ⟨buffer, direction, _, _, memory, _, _, _, address⟩ := encrypt_bitslice_entry s 1#16 0x24#64
   have returned : inverse.pc = CtrRoutine.bitslice.address base := by
     rw [address, pc, CtrRoutine.address, CtrRoutine.address, BitVec.add_assoc, BitVec.add_assoc, BitVec.add_assoc]
     rfl
@@ -455,7 +380,7 @@ theorem encrypt_body_access_of_regions (base : BitVec 64) (s : Arm64.State) (r :
   have prepared := encrypt_body_region_advance r stack data keys read write
   have last := encrypt_rounds_regions base ready 10 (by decide) prepared index atRound prep.done_running
     (prep.keeps_code code) (prep.keeps_literals literals)
-  have returned : out.pc = CtrRoutine.encrypt.address base + 0x7c#64 := last.cursor
+  have returned : out.pc = CtrRoutine.encrypt.address base + 0x84#64 := last.cursor
   exact ⟨initial, fun r => last.access r r.isLt, encrypt_schedule_outside_of_regions s r,
     encrypt_final_reads_of_regions base out last.current returned last.literals⟩
 

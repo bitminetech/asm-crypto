@@ -1,6 +1,5 @@
 import Proofs.AES128CTR.X86BitsliceCoreReplay
 import Proofs.AES128CTR.X86MixRowReplay
-import Proofs.AES128CTR.X86ExpandEntry
 import Proofs.HMACSHA256.RegionSlice
 
 namespace Crypto.AES128CTR.X86_64

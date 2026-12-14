@@ -1,4 +1,5 @@
-import Proofs.AES128CTR.RISCV64EncryptRound
+import Proofs.AES128CTR.RISCV64MixLeaf
+import Proofs.AES128CTR.RISCV64SboxLeaf
 import Proofs.AES128CTR.RISCV64BitsliceLeaf
 import Proofs.AES128CTR.RegionGeometry
 
@@ -74,53 +75,5 @@ theorem mix_separation_of_regions (s : CPU) (available : 112 ≤ (s.reg 2#5).toN
   · exact plane_region_outside keyValid stackValid (regions_disjoint_swap stackKey)
   · intro i j
     exact plane_region_outside keyValid dataValid keyData i j
-
-set_option maxRecDepth 8192 in
-theorem encrypt_round_access_of_regions (base : BitVec 64) (s : CPU) (n : Fin 10)
-    (pc : s.pc = encryptPC base 0x54) (aligned : base.toNat % 2 = 0)
-    (index : encryptRoundRegister s = BitVec.ofNat 64 (n.val + 1))
-    (available : 320 ≤ (s.reg 2#5).toNat)
-    (dataValid : (planeRegion (encryptDataRegister s)).Valid) (keyValid : (planeRegion (encryptRoundKey s n)).Valid)
-    (stackData : (stackRegion (s.reg 2#5) 320).Disjoint (planeRegion (encryptDataRegister s)))
-    (stackKey : (stackRegion (s.reg 2#5) 320).Disjoint (planeRegion (encryptRoundKey s n)))
-    (keyData : (planeRegion (encryptRoundKey s n)).Disjoint (planeRegion (encryptDataRegister s))) :
-    EncryptRoundAccess s n := by
-  let entry := encryptSboxEntry s
-  let sub := encryptSubstituted s
-  let ready := encryptMixEntry sub
-  have first := encrypt_sbox_call_effect base s pc
-  have firstStack := first.registers 2#5 (Or.inl rfl)
-  have subBytes := sbox_separation_of_regions entry (by rw [firstStack]; exact available)
-    (by rw [first.data]; exact dataValid) (by rw [firstStack, first.data]; exact stackData)
-  obtain ⟨_, _, subPC, subSP, subSaves, _⟩ := sbox_leaf_effect entry subBytes
-  have afterSub : sub.pc = encryptPC base 0x5a := by
-    change (executeSbox entry).pc = _
-    rw [subPC, first.link, encrypt_sbox_return base aligned]
-  have subStack : sub.reg 2#5 = s.reg 2#5 := subSP.trans firstStack
-  have subSchedule : encryptScheduleRegister sub = encryptScheduleRegister s :=
-    (subSaves 1).trans (first.registers _ (Or.inr (Or.inl rfl)))
-  have subData : encryptDataRegister sub = encryptDataRegister s :=
-    (subSaves 2).trans (first.registers _ (Or.inr (Or.inr (Or.inl rfl))))
-  have subIndex : encryptRoundRegister sub = encryptRoundRegister s :=
-    (subSaves 3).trans (first.registers _ (Or.inr (Or.inr (Or.inr rfl))))
-  obtain ⟨second, key, _⟩ := encrypt_mix_call_effect base sub n afterSub (subIndex.trans index)
-  have mixSP : ready.reg 2#5 = s.reg 2#5 := (second.registers 2#5 (Or.inl rfl)).trans subStack
-  have mixData : ready.reg 10#5 = encryptDataRegister s := second.data.trans subData
-  have mixKey : ready.reg 11#5 = encryptRoundKey s n := by
-    rw [show ready.reg 11#5 = _ from key, encryptRoundKey, encryptRoundKey, show sub.reg 9#5 = s.reg 9#5 from subSchedule]
-  have stackValid : (stackRegion (s.reg 2#5) 320).Valid := stackRegion_valid _ _ available
-  have mixRegion : stackRegion (s.reg 2#5) 112 = regionSlice (stackRegion (s.reg 2#5) 320) 208 112 := by
-    symm
-    exact Crypto.HMACSHA256.stackRegion_slice _ 320 208 112 (by decide)
-  have smaller : ∀ p, (stackRegion (s.reg 2#5) 112).Contains p → (stackRegion (s.reg 2#5) 320).Contains p := by
-    rw [mixRegion]
-    exact regionSlice_inside _ _ _ stackValid (by change _ ≤ 320; decide)
-  have mix := mix_separation_of_regions ready (by rw [mixSP]; omega)
-    (by rw [mixData]; exact dataValid) (by rw [mixKey]; exact keyValid)
-    (by rw [mixSP, mixData]; exact disjoint_subsets stackData smaller (fun _ h => h))
-    (by rw [mixSP, mixKey]; exact disjoint_subsets stackKey smaller (fun _ h => h))
-    (by rw [mixKey, mixData]; exact keyData)
-  exact ⟨subBytes, mix, fun i j => ⟨plane_region_outside keyValid dataValid keyData i j,
-    plane_region_outside keyValid stackValid (regions_disjoint_swap stackKey) i j⟩⟩
 
 end Crypto.AES128CTR.RISCV64

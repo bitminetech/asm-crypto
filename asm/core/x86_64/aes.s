@@ -452,6 +452,8 @@ LOCAL_FUNCTION crypto_aes128_encrypt4
     xor     %edx, %edx
     cmp     $10, %r12
     setne   %dl
+    lea     314f(%rip), %rax
+    lea     (%rax,%rdx,8), %rdx
     call    crypto_aes128_mix
     inc     %r12
     cmp     $10, %r12
@@ -718,13 +720,14 @@ END_FUNCTION crypto_aes128_sbox
 
 /*
  * crypto_aes128_mix(planes, round_key, columns): ShiftRows, then MixColumns
- * when columns is 1, then AddRoundKey with the 8 planes at round_key.
+ * when the u64 at columns is nonzero, then AddRoundKey. Returns u64 zero.
  * ShiftRows moves row r of each block 4r bits down in its 16-bit lane.
  * MixColumns: with u = rot1(a) and t = a ^ u, out = xtime(t) ^ u ^ rot2(t),
  * where rotk takes row r + k of the column to row r.
  * The planes of u ^ rot2(t), then the output planes, at rsp.
  */
 LOCAL_FUNCTION crypto_aes128_mix
+    mov     (%rdx), %rdx
     sub     $72, %rsp
     UNWIND_ALLOC 72
     UNWIND_END_PROLOGUE
@@ -787,6 +790,7 @@ LOCAL_FUNCTION crypto_aes128_mix
     inc     %ecx
     cmp     $8, %ecx
     jb      5b
+    xor     %eax, %eax
     UNWIND_BEGIN_EPILOGUE
     add     $72, %rsp
     UNWIND_FREE 72
@@ -884,7 +888,7 @@ END_FUNCTION crypto_aes128_ghash
 312:
     .byte   0x01, 0x02, 0x04, 0x08, 0x10, 0x20, 0x40, 0x80, 0x1B, 0x36
 
-/* Read-only little-endian bitslice directions. */
+/* Read-only little-endian bitslice directions and MixColumns selectors. */
     .p2align 3
 314:
     .quad   0

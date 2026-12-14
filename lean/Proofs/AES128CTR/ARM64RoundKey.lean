@@ -33,7 +33,7 @@ set_option maxRecDepth 4096 in
 theorem round_key_bound :
     ((encrypt4Instructions.drop (0x34 / 4)).take 7).mapM decodeChunk =
       some (roundKeyBody .initial ++ roundKeyControl .initial) ∧
-    ((mixInstructions.drop (0x12c / 4)).take 7).mapM decodeChunk =
+    ((mixInstructions.drop (0x130 / 4)).take 7).mapM decodeChunk =
       some (roundKeyBody .round ++ roundKeyControl .round) := by
   decide +kernel
 

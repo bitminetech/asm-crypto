@@ -13,8 +13,8 @@ def mixMaskRegister (i : Fin 11) : Reg :=
   (#v[13#5, 14#5, 15#5, 16#5, 17#5, 8#5, 9#5, 18#5, 19#5, 20#5, 21#5]).get i
 
 def mixMaskValue (i : Fin 11) : BitVec 64 :=
-  (#v[0x0222022202220222#64, 0x2000200020002000#64, 0x0044004400440044#64,
-    0x4400440044004400#64, 0x0008000800080008#64, 0x8880888088808880#64,
+  (#v[0x222022202220222#64, 0x2000200020002000#64, 0x44004400440044#64,
+    0x4400440044004400#64, 0x8000800080008#64, 0x8880888088808880#64,
     0x1111111111111111#64, 0x7777777777777777#64, 0x8888888888888888#64,
     0x3333333333333333#64, 0xcccccccccccccccc#64]).get i
 
@@ -53,12 +53,12 @@ def mixClearIndex : Op := .core (Crypto.Poly1305.RISCV64.scalar (.addi 5 0 0) 2)
 
 set_option maxRecDepth 8192 in
 theorem mix_masks_bound (i : Fin 11) :
-    ((mixInstructions.drop (mixMaskStart i)).take (mixMaskGroup i).length).mapM decodeChunk = some (mixMaskGroup i) := by
+    (((mixInstructions.drop 1).drop (mixMaskStart i)).take (mixMaskGroup i).length).mapM decodeChunk = some (mixMaskGroup i) := by
   fin_cases i <;> decide +kernel
 
 theorem mix_masks_setup_bound :
-    byteLength (mixInstructions.take 7) = 14 ∧
-    ((mixInstructions.drop 7).take 78).mapM decodeChunk = some (mixMasksCode ++ [mixClearIndex]) := by
+    byteLength ((mixInstructions.drop 1).take 7) = 14 ∧
+    (((mixInstructions.drop 1).drop 7).take 78).mapM decodeChunk = some (mixMasksCode ++ [mixClearIndex]) := by
   decide +kernel
 
 private theorem same_put (s : CPU) (r : Reg) (first last : BitVec 64) : (s.put r first).put r last = s.put r last := by

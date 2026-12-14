@@ -25,8 +25,8 @@ def shiftRowsCode : List Op := shiftRowsStart ++ (List.finRange 6).flatMap shift
 
 set_option maxRecDepth 8192 in
 theorem shift_rows_code_bound :
-    byteLength (mixInstructions.take 85) = 0xf6 ∧
-    ((mixInstructions.drop 85).take 21).mapM decodeChunk = some shiftRowsCode := by
+    byteLength ((mixInstructions.drop 1).take 85) = 0xf6 ∧
+    (((mixInstructions.drop 1).drop 85).take 21).mapM decodeChunk = some shiftRowsCode := by
   decide +kernel
 
 def rowTermValue (input : BitVec 64) (i : Fin 6) : BitVec 64 :=

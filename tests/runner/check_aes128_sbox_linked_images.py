@@ -28,7 +28,7 @@ CALLS = {
 RV_FETCH_SUFFIXES = {
     routine: bytes.fromhex(suffix) for routine, suffix in (
         ("ctr", "1300"), ("expand", "7171"), ("ctrXor", "1300"),
-        ("encrypt4", "0100"), ("bitslice", "1300"), ("sbox", "1300"), ("mix", "1300")
+        ("encrypt4", "0100"), ("bitslice", "1300"), ("sbox", "1300"), ("mix", "0100")
     )
 }
 RETURN = {"arm64": bytes.fromhex("c0 03 5f d6"), "x86_64": b"\xc3", "riscv64": bytes.fromhex("82 80")}

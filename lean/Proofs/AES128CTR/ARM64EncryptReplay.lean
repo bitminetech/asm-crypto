@@ -17,7 +17,7 @@ theorem encrypt_replay_bound :
     checkStraightLine (routineImage encrypt4Instructions) 0 encryptEnterCode = true ∧
     checkStraightLine (routineImage encrypt4Instructions) 0x30 [initializeKeyIndex] = true ∧
     checkStraightLine (routineImage encrypt4Instructions) 0x50 [initializeRound] = true ∧
-    checkStraightLine (routineImage encrypt4Instructions) 0x88 (restoreCode 96#64) = true := by
+    checkStraightLine (routineImage encrypt4Instructions) 0x90 (restoreCode 96#64) = true := by
   decide +kernel
 
 private theorem encrypt_entry_decoded (s : Arm64.State) : runDecoded encryptEnterCode s = encrypt4BodyEntry s := by
@@ -179,7 +179,7 @@ theorem encrypt_body_observed (base : BitVec 64) (s : Arm64.State) (access : Enc
   obtain ⟨_, _, roundBlocks, _, _, roundStatus, roundPC, _⟩ :=
     encrypt_rounds_effect ready index access.rounds apart 10 (by decide)
   have before := prep.append processed
-  have atExit : rounds.pc = CtrRoutine.encrypt.address base + 0x7c#64 := by
+  have atExit : rounds.pc = CtrRoutine.encrypt.address base + 0x84#64 := by
     rw [roundPC, if_pos rfl, atRounds, BitVec.add_assoc]
     rfl
   have writes (i : Fin 8) : rounds.mem.canWrite (blocksRegister rounds + BitVec.ofNat 64 (8 * i.val)) 8 = true := by
@@ -204,7 +204,7 @@ theorem encrypt4_native_observed (base : BitVec 64) (s : Arm64.State) (entry : E
   have atBody : ready.pc = CtrRoutine.encrypt.address base + 0x24#64 := cursor.trans (congrArg (· + 0x24#64) pc)
   have body := encrypt_body_observed base ready calls atBody active (prep.keeps_code loaded)
   have path := prep.append body
-  have atReturn : out.pc = CtrRoutine.encrypt.address base + 0x88#64 := by
+  have atReturn : out.pc = CtrRoutine.encrypt.address base + 0x90#64 := by
     rw [(encrypt_body_effect ready calls).2.2.2.2.2.1, atBody, BitVec.add_assoc]
     rfl
   have done : (runDecoded (restoreCode 96#64) out).status = .Running :=
@@ -389,7 +389,7 @@ theorem encrypt4_public_trace {base : BitVec 64} {s t : Arm64.State}
   have tailT := encrypt_return_trace t frameT accessT (frontT.append bodyT)
   have samePC : (executeEncryptBody (encrypt4BodyEntry s)).pc = (executeEncryptBody (encrypt4BodyEntry t)).pc :=
     (encrypt_body_effect _ accessS).2.2.2.2.2.1.trans
-      ((congrArg (· + 100#64) entryPublic.pc).trans (encrypt_body_effect _ accessT).2.2.2.2.2.1.symm)
+      ((congrArg (· + 108#64) entryPublic.pc).trans (encrypt_body_effect _ accessT).2.2.2.2.2.1.symm)
   have sameSP : encrypt4Frame s = encrypt4Frame t := topS.symm.trans (entryPublic.stack.trans topT)
   have tail := tailS.trans ((by rw [samePC, sameSP, show s.readReg64 .lr = t.readReg64 .lr from same.values 30#5 (by decide)] :
     frameReturnEvents (executeEncryptBody (encrypt4BodyEntry s)).pc (encrypt4Frame s) 96#64 (s.readReg64 .lr) =

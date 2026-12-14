@@ -184,7 +184,7 @@ private theorem bitslice_input_public {base : BitVec 64} {s t : Arm64.State}
   have checked : checkStraightLine (routineImage bitsliceInstructions) 0 frontCode = true := by decide +kernel
   have first := replay_observed_fragment (routine := .bitslice) checked atS codeS (prefixLive s liveS)
   have second := replay_observed_fragment (routine := .bitslice) checked atT codeT (prefixLive t liveT)
-  have lead : frontCode = .adr false .x10 0xbb8#64 :: frontCode.drop 1 := rfl
+  have lead : frontCode = .adr false .x10 0xbc8#64 :: frontCode.drop 1 := rfl
   rw [lead] at first second
   obtain ⟨observed, publicPrefix⟩ := replay_public_after_transfer (outputs := 10#5 :: publicBitsliceRegisters)
     first second same (by decide +kernel) (by decide +kernel) (by decide +kernel)

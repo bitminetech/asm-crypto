@@ -17,8 +17,8 @@ def rotateTwoCode : List Op :=
 
 set_option maxRecDepth 8192 in
 theorem mix_rotation_code_bound :
-    byteLength (mixInstructions.take 107) = 0x14c ∧
-    ((mixInstructions.drop 107).take 12).mapM decodeChunk = some (rotateOneCode ++ rotateTwoCode) := by
+    byteLength ((mixInstructions.drop 1).take 107) = 0x14c ∧
+    (((mixInstructions.drop 1).drop 107).take 12).mapM decodeChunk = some (rotateOneCode ++ rotateTwoCode) := by
   decide +kernel
 
 def keptRotateRegister (r : Reg) : Prop := r ≠ 7#5 ∧ r ≠ 28#5 ∧ r ≠ 29#5 ∧ r ≠ 30#5

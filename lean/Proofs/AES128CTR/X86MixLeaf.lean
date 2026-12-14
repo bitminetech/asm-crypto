@@ -22,13 +22,13 @@ structure MixLeafAccess (base : Val) (s : Cpu) : Prop where
 
 set_option maxRecDepth 8192 in
 theorem mix_leaf_effect (base : Val) (s : Cpu) (access : MixLeafAccess base s)
-    (pc : s.rip = mixPC base 0) (live : s.ms = none)
+    (pc : s.rip = mixPC base 3) (live : s.ms = none)
     (returnTarget : canonical (s.mem.readSize .q (s.regs.get .rsp)) = true) :
     let out := executeMix s
     readMixPlanes out .rdi = mixRound (readMixPlanes s .rdi) (readMixPlanes s .rsi) (mixColumnsEnabled s) ∧
     (∀ r, keepRowRegister r → r ≠ .rcx → r ≠ .rsp → out.regs.get r = s.regs.get r) ∧
     out.rip = s.mem.readSize .q (s.regs.get .rsp) ∧ out.regs.get .rsp = s.regs.get .rsp + 8#64 ∧
-    out.ms = none ∧ (∀ p, OutsideMixWrites (mixEntry s) p → out.mem.read p = s.mem.read p) := by
+    out.ms = none ∧ (∀ p, OutsideMixWrites (mixEntry s) p → out.mem.read p = s.mem.read p) ∧ out.regs.get .rax = 0#64 := by
   let start := mixEntry s
   let ready := mixBeforeKey start
   let body := mixRoundBody s
@@ -42,10 +42,10 @@ theorem mix_leaf_effect (base : Val) (s : Cpu) (access : MixLeafAccess base s)
   have count : start.regs.get .rcx = 0#64 := by
     change (execute mixEnterCode s).regs.get .rcx = _
     rw [entryRegs, Regs.get_set_same]
-  have atRows : start.rip = mixPC base 6 := by
+  have atRows : start.rip = mixPC base 9 := by
     change (execute mixEnterCode s).rip = _
     rw [entryPC, pc]
-    exact mix_pc_add base 0 6
+    exact mix_pc_add base 3 6
   have rows : ShiftRowsLiterals base start.mem := by
     rw [show start.mem = s.mem from entryMem]
     exact access.rows
@@ -94,10 +94,10 @@ theorem mix_leaf_effect (base : Val) (s : Cpu) (access : MixLeafAccess base s)
     intro i bound
     exact bodyFrame _ (access.linkOutside ⟨i, bound⟩)
   have ok : canonical (body.mem.readSize .q (body.regs.get .rsp + 72#64)) = true := by rwa [saved]
-  obtain ⟨afterStack, afterRegs, afterPC, afterMem, afterLive⟩ := mix_leave_effect body round.live ok
-  have afterArg : (execute mixLeaveCode body).regs.get .rdi = body.regs.get .rdi := afterRegs .rdi (by decide)
+  obtain ⟨afterStack, afterRegs, afterPC, afterMem, afterLive, zeroStatus⟩ := mix_leave_effect body round.live ok
+  have afterArg : (execute mixLeaveCode body).regs.get .rdi = body.regs.get .rdi := afterRegs .rdi (by decide) (by decide)
   unfold executeMix
-  refine ⟨?_, ?_, afterPC.trans saved, ?_, afterLive, ?_⟩
+  refine ⟨?_, ?_, afterPC.trans saved, ?_, afterLive, ?_, zeroStatus⟩
   · have dataPreserved : readMixPlanes (execute mixLeaveCode body) .rdi = readMixPlanes body .rdi := by
       unfold readMixPlanes
       rw [afterArg, afterMem]
@@ -109,7 +109,7 @@ theorem mix_leaf_effect (base : Val) (s : Cpu) (access : MixLeafAccess base s)
     rw [words, startData, mode]
     rfl
   · intro r stable cl sp
-    exact (afterRegs r sp).trans ((round.regs r stable.1 cl).trans (keep r stable cl sp))
+    exact (afterRegs r sp stable.1).trans ((round.regs r stable.1 cl).trans (keep r stable cl sp))
   · change (execute mixLeaveCode body).regs.get .rsp = _
     rw [afterStack, bodyStack, mixStack, BitVec.sub_eq_add_neg, BitVec.add_assoc]
     rfl

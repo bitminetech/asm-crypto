@@ -6374,6 +6374,9 @@ def main():
     if "--aes128-bitslice" in sys.argv[1:]:
         from aes128_bitslice_equal import main as aes128_bitslice_main
         return aes128_bitslice_main([arg for arg in sys.argv[1:] if arg != "--aes128-bitslice"])
+    if "--aes128-mix" in sys.argv[1:]:
+        from aes128_mix_equal import main as aes128_mix_main
+        return aes128_mix_main([arg for arg in sys.argv[1:] if arg != "--aes128-mix"])
     if "--hkdf-extract" in sys.argv[1:]:
         from hkdf_extract_equal import main as hkdf_extract_main
         return hkdf_extract_main([arg for arg in sys.argv[1:] if arg != "--hkdf-extract"])

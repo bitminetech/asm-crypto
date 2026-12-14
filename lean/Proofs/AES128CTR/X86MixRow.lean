@@ -37,16 +37,16 @@ theorem mix_pc_add (base : Val) (offset span : Nat) :
   simp only [mixPC, BitVec.ofNat_add, BitVec.add_assoc]
 
 theorem mix_row_inputs_effect (s : Cpu) (base : Val) (live : s.ms = none)
-    (pc : s.rip = mixPC base 6) (literals : ShiftRowsLiterals base s.mem) :
+    (pc : s.rip = mixPC base 9) (literals : ShiftRowsLiterals base s.mem) :
     let out := mixRowInputs s
     out.regs.get .r9 = rowPlane s ∧ (∀ r, keepRowRegister r → out.regs.get r = s.regs.get r) ∧
-    out.mem = s.mem ∧ out.ms = none ∧ out.rip = mixPC base 0x7a := by
+    out.mem = s.mem ∧ out.ms = none ∧ out.rip = mixPC base 0x7d := by
   let loaded := step (mixReadIndexed .r8 .rdi) s
   have load := mix_read_indexed_effect s .r8 .rdi live
   have mem : loaded.mem = s.mem := by dsimp only [loaded]; rw [load]
-  have atShift : loaded.rip = mixPC base 0xa := by
+  have atShift : loaded.rip = mixPC base 0xd := by
     rw [show loaded.rip = s.rip + 4#64 from congrArg Cpu.rip load, pc]
-    exact mix_pc_add base 6 4
+    exact mix_pc_add base 9 4
   have loading : loaded.ms = none := by dsimp only [loaded]; rwa [load]
   have masks : ShiftRowsLiterals base loaded.mem := by rw [mem]; exact literals
   rw [mixRowInputs]
@@ -68,11 +68,11 @@ theorem mix_row_inputs_effect (s : Cpu) (base : Val) (live : s.ms = none)
     exact (frame.regs r kept.1 kept.2.2.1).trans unchanged
 
 theorem mix_row_gate_effect (s : Cpu) (base : Val) (live : s.ms = none)
-    (pc : s.rip = mixPC base 6) (literals : ShiftRowsLiterals base s.mem)
-    (skip : canonical (mixPC base 0xc6) = true) :
+    (pc : s.rip = mixPC base 9) (literals : ShiftRowsLiterals base s.mem)
+    (skip : canonical (mixPC base 0xc9) = true) :
     let out := mixRowGate s
     out.regs.get .r9 = rowPlane s ∧ (∀ r, keepRowRegister r → out.regs.get r = s.regs.get r) ∧
-    out.mem = s.mem ∧ out.ms = none ∧ out.rip = mixPC base (if s.regs.get .rdx = 0#64 then 0xc6 else 0x7f) := by
+    out.mem = s.mem ∧ out.ms = none ∧ out.rip = mixPC base (if s.regs.get .rdx = 0#64 then 0xc9 else 0x82) := by
   let rows := mixRowInputs s
   obtain ⟨plane, regs, mem, ready, cursor⟩ := mix_row_inputs_effect s base live pc literals
   have target : canonical (rows.rip + (5#64 + 0x47#64)) = true := by
@@ -85,27 +85,27 @@ theorem mix_row_gate_effect (s : Cpu) (base : Val) (live : s.ms = none)
   rw [gate, cursor, regs .rdx (by decide)]
   by_cases finalRound : s.regs.get .rdx = 0#64
   · rw [if_pos finalRound, if_pos finalRound]
-    exact mix_pc_add base 0x7a 0x4c
+    exact mix_pc_add base 0x7d 0x4c
   · rw [if_neg finalRound, if_neg finalRound]
-    exact mix_pc_add base 0x7a 5
+    exact mix_pc_add base 0x7d 5
 
 private theorem row_address_eq {s t : Cpu} (r : GPR)
     (base : t.regs.get r = s.regs.get r) (index : t.regs.get .rcx = s.regs.get .rcx) :
     mixIndexedAddress t r = mixIndexedAddress s r := by simp only [mixIndexedAddress, base, index]
 
 set_option maxRecDepth 8192 in
-theorem mix_row_effect (s : Cpu) (base : Val) (live : s.ms = none) (pc : s.rip = mixPC base 6)
+theorem mix_row_effect (s : Cpu) (base : Val) (live : s.ms = none) (pc : s.rip = mixPC base 9)
     (rows : ShiftRowsLiterals base s.mem) (rotations : RotationLiterals base s.mem)
-    (skip : canonical (mixPC base 0xc6) = true) :
+    (skip : canonical (mixPC base 0xc9) = true) :
     let out := runMixRow s
     out.mem = mixRowMemory s ∧ (∀ r, keepRowRegister r → out.regs.get r = s.regs.get r) ∧
-    out.ms = none ∧ out.rip = mixPC base 0xca := by
+    out.ms = none ∧ out.rip = mixPC base 0xcd := by
   let gate := mixRowGate s
   obtain ⟨value, gateRegs, gateMem, active, cursor⟩ := mix_row_gate_effect s base live pc rows skip
   have stage : let out := mixRowStage s
       out.mem = (if s.regs.get .rdx = 0#64 then s.mem else s.mem.writeSize .q (mixIndexedAddress s .rsp) (rowPartial s)) ∧
       out.regs.get .r9 = (if s.regs.get .rdx = 0#64 then rowPlane s else rowDifference s) ∧
-      (∀ r, keepRowRegister r → out.regs.get r = s.regs.get r) ∧ out.ms = none ∧ out.rip = mixPC base 0xc6 := by
+      (∀ r, keepRowRegister r → out.regs.get r = s.regs.get r) ∧ out.ms = none ∧ out.rip = mixPC base 0xc9 := by
     dsimp only
     rw [mixRowStage]
     by_cases finalRound : s.regs.get .rdx = 0#64
@@ -113,7 +113,7 @@ theorem mix_row_effect (s : Cpu) (base : Val) (live : s.ms = none) (pc : s.rip =
       exact ⟨gateMem, value, gateRegs, active, by simpa only [if_pos finalRound] using cursor⟩
     · simp only [if_neg finalRound]
       let rotated := rotateColumns gate
-      have atRotate : gate.rip = mixPC base 0x7f := by simpa only [if_neg finalRound] using cursor
+      have atRotate : gate.rip = mixPC base 0x82 := by simpa only [if_neg finalRound] using cursor
       have literals : RotationLiterals base gate.mem := by rw [gateMem]; exact rotations
       obtain ⟨difference, combined, frame, nextPC⟩ := mix_rotate_effect gate base active atRotate literals
       have regs (r : GPR) (keep : keepRowRegister r) : rotated.regs.get r = s.regs.get r :=
@@ -129,7 +129,7 @@ theorem mix_row_effect (s : Cpu) (base : Val) (live : s.ms = none) (pc : s.rip =
         rfl
       · change rotated.rip + 4#64 = _
         rw [nextPC]
-        exact mix_pc_add base 0xc2 4
+        exact mix_pc_add base 0xc5 4
   obtain ⟨scratch, plane, regs, running, beginStore⟩ := stage
   rw [runMixRow, mix_write_indexed_effect _ .rdi .r9 running]
   refine ⟨?_, regs, running, ?_⟩
@@ -138,6 +138,6 @@ theorem mix_row_effect (s : Cpu) (base : Val) (live : s.ms = none) (pc : s.rip =
     rfl
   · change (mixRowStage s).rip + 4#64 = _
     rw [beginStore]
-    exact mix_pc_add base 0xc6 4
+    exact mix_pc_add base 0xc9 4
 
 end Crypto.AES128CTR.X86_64

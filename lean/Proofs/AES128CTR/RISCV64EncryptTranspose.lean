@@ -42,19 +42,19 @@ theorem encrypt_forward_call_effect (base : BitVec 64) (s : CPU) (pc : s.pc = en
   congr 1
 
 set_option maxRecDepth 8192 in
-theorem encrypt_inverse_call_effect (base : BitVec 64) (s : CPU) (pc : s.pc = encryptPC base 0x76) :
-    EncryptTransposeCall s (encryptInverseEntry s) (s.reg 18#5) (s.reg 9#5) (encryptPC base 0x84)
+theorem encrypt_inverse_call_effect (base : BitVec 64) (s : CPU) (pc : s.pc = encryptPC base 0x82) :
+    EncryptTransposeCall s (encryptInverseEntry s) (s.reg 18#5) (s.reg 9#5) (encryptPC base 0x90)
       (base + BitVec.ofNat 64 bitsliceOffset) (bitsliceDirectionAddress base true) true := by
-  have next : s.pc + 10#64 = encryptPC base 0x80 := by rw [pc]; exact encrypt_pc_plus base 0x76 10
-  have resume : s.pc + 10#64 + 4#64 = encryptPC base 0x84 := by rw [next]; exact encrypt_pc_plus base 0x80 4
+  have next : s.pc + 10#64 = encryptPC base 0x8c := by rw [pc]; exact encrypt_pc_plus base 0x82 10
+  have resume : s.pc + 10#64 + 4#64 = encryptPC base 0x90 := by rw [next]; exact encrypt_pc_plus base 0x8c 4
   unfold encryptInverseEntry encryptInverseCall
   rw [encrypt_inverse_arguments_effect, aes_call_effect]
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, rfl⟩
-  · change s.pc + 10#64 + 0x30#64 = _
+  · change s.pc + 10#64 + 0x24#64 = _
     rw [next, encryptPC, BitVec.add_assoc]
     exact congrArg (base + ·) encrypt_call_targets.2.2.2
   all_goals
-    change (((s.advance 10).put 10#5 (s.reg 18#5)).put 11#5 (s.pc + 2#64 + 0x1000#64 + (-0xf8#64))
+    change (((s.advance 10).put 10#5 (s.reg 18#5)).put 11#5 (s.pc + 2#64 + 0x1000#64 + (-0x104#64))
       |>.put 1#5 (s.pc + 10#64 + 4#64)).reg _ = _
     simp (config := {decide := true}) [Crypto.RISCV64.reg_put, resume]
   rw [pc, encryptPC, bitsliceDirectionAddress]

@@ -19,11 +19,11 @@ def EncryptTransposeSite.mode : EncryptTransposeSite → BitVec 16
 
 def EncryptTransposeSite.displacement : EncryptTransposeSite → BitVec 64
   | .forward => 0x84#64
-  | .inverse => 0x2c#64
+  | .inverse => 0x24#64
 
 def EncryptTransposeSite.offset : EncryptTransposeSite → Nat
   | .forward => 0x24
-  | .inverse => 0x7c
+  | .inverse => 0x84
 
 theorem encrypt_transpose_bound (site : EncryptTransposeSite) :
     checkStraightLine (routineImage encrypt4Instructions) site.offset (bitsliceCallSetup site.mode) = true ∧

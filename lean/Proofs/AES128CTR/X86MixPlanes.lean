@@ -133,7 +133,7 @@ def runMixRows (s : Cpu) : Nat → Cpu
   | n + 1 => mixRowCycle (runMixRows s n)
 
 structure MixRowsProgress (base : Val) (initial out : Cpu) (n : Nat) : Prop where
-  pc : out.rip = mixPC base (if n < 8 then 6 else 0xd5)
+  pc : out.rip = mixPC base (if n < 8 then 9 else 0xd8)
   index : out.regs.get .rcx = BitVec.ofNat 64 n
   live : out.ms = none
   regs : ∀ r, keepRowRegister r → r ≠ .rcx → out.regs.get r = initial.regs.get r
@@ -148,9 +148,9 @@ attribute [local irreducible] mixRowCycle
 
 set_option maxRecDepth 8192 in
 theorem mix_rows_effect (base : Val) (s : Cpu) (n : Nat) (bound : n ≤ 8) (live : s.ms = none)
-    (pc : s.rip = mixPC base 6) (count : s.regs.get .rcx = 0#64)
+    (pc : s.rip = mixPC base 9) (count : s.regs.get .rcx = 0#64)
     (rows : ShiftRowsLiterals base s.mem) (rotations : RotationLiterals base s.mem)
-    (skip : canonical (mixPC base 0xc6) = true) (loop : canonical (mixPC base 6) = true)
+    (skip : canonical (mixPC base 0xc9) = true) (loop : canonical (mixPC base 9) = true)
     (access : MixRowsMemory base s) : MixRowsProgress base s (runMixRows s n) n := by
   induction n with
   | zero =>
@@ -160,7 +160,7 @@ theorem mix_rows_effect (base : Val) (s : Cpu) (n : Nat) (bound : n ≤ 8) (live
     let before := runMixRows s n
     let i : Fin 8 := ⟨n, by omega⟩
     have prior := ih (by omega)
-    have start : before.rip = mixPC base 6 := by simpa only [if_pos (show n < 8 by omega)] using prior.pc
+    have start : before.rip = mixPC base 9 := by simpa only [if_pos (show n < 8 by omega)] using prior.pc
     have data : before.regs.get .rdi = s.regs.get .rdi := prior.regs _ (by decide) (by decide)
     have scratch : before.regs.get .rsp = s.regs.get .rsp := prior.regs _ (by decide) (by decide)
     have mode : mixColumnsEnabled before = mixColumnsEnabled s := by

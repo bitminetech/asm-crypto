@@ -8,10 +8,10 @@ structure EncryptBodyAccess (s : Arm64.State) : Prop where
   initial : EncryptInitialAccess s
   rounds : ∀ r : Fin 10, EncryptRoundAccess (encryptRounds (prepareEncryptRounds s) r.val) r
   disjoint : EncryptScheduleOutside s
-  finalRead : FixedBitsliceReads (encryptBitsliceEntry (encryptRounds (prepareEncryptRounds s) 10) 1#16 0x2c#64) 1#64
+  finalRead : FixedBitsliceReads (encryptBitsliceEntry (encryptRounds (prepareEncryptRounds s) 10) 1#16 0x24#64) 1#64
 
 def executeEncryptBody (s : Arm64.State) : Arm64.State :=
-  encryptBitslice (encryptRounds (prepareEncryptRounds s) 10) 1#16 0x2c#64
+  encryptBitslice (encryptRounds (prepareEncryptRounds s) 10) 1#16 0x24#64
 
 attribute [local irreducible] encryptRounds prepareEncryptRounds encryptBitslice
 
@@ -21,7 +21,7 @@ theorem encrypt_body_effect (s : Arm64.State) (access : EncryptBodyAccess s) :
     let out := executeEncryptBody s
     planeFrom out (blocksRegister s) = encryptWords (readSchedule s) (planeFrom s (blocksRegister s)) ∧
       scheduleRegister out = scheduleRegister s ∧ blocksRegister out = blocksRegister s ∧
-      out.sp = s.sp ∧ out.status = s.status ∧ out.pc = s.pc + 100#64 ∧ EncryptRoundMemory s out := by
+      out.sp = s.sp ∧ out.status = s.status ∧ out.pc = s.pc + 108#64 ∧ EncryptRoundMemory s out := by
   let ready := prepareEncryptRounds s
   obtain ⟨prepared, keys, schedule, blocks, index, sp, live, pc, cells, readable, writable⟩ :=
     prepare_encrypt_rounds s access.initial
@@ -48,7 +48,7 @@ theorem encrypt_body_effect (s : Arm64.State) (access : EncryptBodyAccess s) :
     exact frame.writable _ _ (writable _ _ (access.initial.dataWrite i))
   let out := executeEncryptBody s
   obtain ⟨result, value, outSchedule, outBlocks, outSP, outLive, outPC⟩ :=
-    encrypt_bitslice_effect rounds 1#16 0x2c#64 access.finalRead space
+    encrypt_bitslice_effect rounds 1#16 0x24#64 access.finalRead space
   change out.mem = _ at result
   change planeFrom out (blocksRegister rounds) = _ at value
   change out.pc = _ at outPC

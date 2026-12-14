@@ -127,7 +127,7 @@ theorem loaded_bitslice_reads (base : BitVec 64) (s : Arm64.State) (loaded : Ctr
     exact literal_word_loaded base s.mem loaded 8
 
 theorem loaded_row_masks (base : BitVec 64) (s : Arm64.State) (loaded : CtrLiteralsLoaded base s.mem)
-    (pc : s.pc = CtrRoutine.mix.address base + 4#64) : RowMaskAccess s := by
+    (pc : s.pc = CtrRoutine.mix.address base + 8#64) : RowMaskAccess s := by
   have pool : rowMaskAddress s = literalAddress base := by
     rw [rowMaskAddress, pc, CtrRoutine.address, literalAddress]
     simp only [BitVec.add_assoc]

@@ -38,7 +38,7 @@ def xtimeLaneCode (i : Fin 8) : List Instr :=
 
 set_option maxRecDepth 8192 in
 theorem mix_xtime_bound :
-    ((mixInstructions.drop 54).take 19).mapM decodeChunk =
+    (((mixInstructions.drop 1).drop 54).take 19).mapM decodeChunk =
       some (mixTopLoad :: (List.finRange 8).flatMap xtimeLaneCode) := by
   decide +kernel
 

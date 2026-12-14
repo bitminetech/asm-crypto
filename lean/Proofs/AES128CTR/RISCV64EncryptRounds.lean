@@ -38,7 +38,7 @@ theorem encrypt_round_prefix_effect (base : BitVec 64) (s : CPU) (first : encryp
       encryptRoundPrefix (readSchedule s) (readPlanesAt s (encryptDataRegister s)) count ∧
     encryptScheduleRegister out = encryptScheduleRegister s ∧ encryptDataRegister out = encryptDataRegister s ∧
     encryptRoundRegister out = BitVec.ofNat 64 (count + 1) ∧ out.reg 2#5 = s.reg 2#5 ∧
-    out.pc = encryptPC base (if count < 10 then 0x54 else 0x76) ∧
+    out.pc = encryptPC base (if count < 10 then 0x54 else 0x82) ∧
     (∀ p, OutsideRound s p → out.mem.cells p = s.mem.cells p) := by
   induction count with
   | zero => exact ⟨rfl, rfl, rfl, first, rfl, pc, fun _ _ => rfl⟩
@@ -78,7 +78,7 @@ theorem encrypt_rounds_effect (base : BitVec 64) (s : CPU) (first : encryptRound
       encryptRoundPrefix (readSchedule s) (readPlanesAt s (encryptDataRegister s)) count ∧
     encryptScheduleRegister out = encryptScheduleRegister s ∧ encryptDataRegister out = encryptDataRegister s ∧
     encryptRoundRegister out = BitVec.ofNat 64 (count + 1) ∧ out.reg 2#5 = s.reg 2#5 ∧
-    out.pc = encryptPC base (if count < 10 then 0x54 else 0x76) ∧
+    out.pc = encryptPC base (if count < 10 then 0x54 else 0x82) ∧
     (∀ p, OutsideRound s p → out.mem.cells p = s.mem.cells p) :=
   encrypt_round_prefix_effect base s first pc aligned apart count bound (fun r _ => access r)
 

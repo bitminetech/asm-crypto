@@ -27,12 +27,12 @@ def mixSaveCode : List Op := mixReserve :: mixSavedRegisters.map mixPush
 def mixRestoreCode : List Op :=
   mixSavedRegisters.map (fun i =>
     scalar (.load .double (mixSavedRegister i) 2 (BitVec.ofNat 64 (64 + 8 * i.val)))) ++
-  [scalar (.addi 2 2 112#64), scalar .ret]
+  [scalar (.addi 10 0 0), scalar (.addi 2 2 112#64), scalar .ret]
 
 set_option maxRecDepth 8192 in
 theorem mix_frame_code_bound :
-    (mixInstructions.take 7).mapM decodeChunk = some mixSaveCode ∧
-    (mixInstructions.drop 172).mapM decodeChunk = some mixRestoreCode := by
+    ((mixInstructions.drop 1).take 7).mapM decodeChunk = some mixSaveCode ∧
+    ((mixInstructions.drop 1).drop 172).mapM decodeChunk = some mixRestoreCode := by
   decide +kernel
 
 private def mixPushMemory (s : CPU) (m : Crypto.RISCV64.Memory) (i : Fin 6) : Crypto.RISCV64.Memory :=
@@ -113,15 +113,17 @@ theorem mix_save_effect (s : CPU) :
   rfl
 
 set_option maxRecDepth 8192 in
+set_option maxHeartbeats 1500000 in
 theorem mix_restore_effect (s : CPU) :
     let out := runDecoded mixRestoreCode s
     out.mem = s.mem ∧ out.pc = s.reg 1#5 &&& 0xfffffffffffffffe#64 ∧
     out.reg 2#5 = s.reg 2#5 + 112#64 ∧
-    (∀ r, r ≠ 2#5 → (∀ i, r ≠ mixSavedRegister i) → out.reg r = s.reg r) ∧
+    (∀ r, r ≠ 2#5 → r ≠ 10#5 → (∀ i, r ≠ mixSavedRegister i) → out.reg r = s.reg r) ∧
+    out.reg 10#5 = 0#64 ∧
     (∀ i, out.reg (mixSavedRegister i) = s.mem.read64 (s.reg 2#5 + BitVec.ofNat 64 (64 + 8 * i.val))) := by
-  refine ⟨?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
   case refine_4 =>
-    intro r sp files
+    intro r sp result files
     by_cases zero : r = 0#5
     · subst r
       rfl
@@ -141,7 +143,7 @@ theorem mix_restore_effect (s : CPU) :
         Crypto.Poly1305.RISCV64.scalar, Crypto.Poly1305.RISCV64.Op.step, Crypto.ChaCha20.RISCV64.Op.step,
         Crypto.HMACSHA256.RISCV64.Op.step, Crypto.RISCV64.Instruction.step, Crypto.RISCV64.CPU.advance,
         Crypto.RISCV64.CPU.reg, Crypto.RISCV64.CPU.put, zero,
-        away 2 (by decide) sp, away 8 (by decide) s0, away 9 (by decide) s1, away 18 (by decide) s2,
+        away 2 (by decide) sp, away 10 (by decide) result, away 8 (by decide) s0, away 9 (by decide) s1, away 18 (by decide) s2,
         away 19 (by decide) s3, away 20 (by decide) s4, away 21 (by decide) s5]
   all_goals try (intro i; fin_cases i)
   all_goals

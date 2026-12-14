@@ -13,7 +13,6 @@ open Crypto.Poly1305.X86_64 (callerEnter callerStack caller_enter_execution ente
   DataPermitted loadWord load_word_effect move move_effect immediate_effect)
 
 def expandPC (base : Val) (offset : Nat) : Val := base + BitVec.ofNat 64 (expandOffset + offset)
-def roundConstantOffset : Nat := expandOffset + 0x34 + 0x142c
 
 def expandMoveArgs : List Instr := [move .rbx .rdi, move .rbp .rsi]
 

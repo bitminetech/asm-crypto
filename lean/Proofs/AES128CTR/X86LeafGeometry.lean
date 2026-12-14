@@ -1,4 +1,6 @@
-import Proofs.AES128CTR.X86CalleeRegions
+import Proofs.AES128CTR.X86Literals
+import Proofs.AES128CTR.X86SboxLeaf
+import Proofs.AES128CTR.X86MixLeaf
 import Proofs.AES128CTR.RegionGeometry
 
 namespace Crypto.AES128CTR.X86_64
@@ -38,16 +40,6 @@ theorem bitslice_branches_of_image {base : Val} (image : canonicalSpan base (lit
 theorem mix_targets_of_image {base : Val} (image : canonicalSpan base (literalsOffset + literals.size)) :
     MixTargets base :=
   ⟨image _ (by decide), image _ (by decide), image _ (by decide), image _ (by decide), image _ (by decide)⟩
-
-theorem encrypt_round_targets_of_image {base : Val} (image : canonicalSpan base (literalsOffset + literals.size)) :
-    EncryptRoundTargets base := by
-  refine ⟨image _ (by decide), ?_, image _ (by decide), image _ (by decide), image _ (by decide), image _ (by decide)⟩
-  intro off fit
-  rw [← show BitVec.ofNat 64 125 = 125#64 from rfl, BitVec.add_assoc, ← BitVec.ofNat_add,
-    BitVec.add_assoc, ← BitVec.ofNat_add]
-  have within : sboxOffset + (125 + ((sboxOperations.map sboxSpan).sum + 29)) ≤ literalsOffset + literals.size :=
-    by decide +kernel
-  exact image _ (by omega)
 
 set_option maxRecDepth 8192 in
 theorem bitslice_separation_of_regions (base : Val) (s : Cpu)

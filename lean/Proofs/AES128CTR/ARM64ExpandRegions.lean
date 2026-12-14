@@ -77,7 +77,7 @@ private theorem subword_transpose_access_of_workspace (base : BitVec 64) (s : Ar
     change called.pc = CtrRoutine.bitslice.address base at arrival
     calc
       s.pc + 4#64 + subWordDirectionDisplacement (subWordTransposeMode inverse) =
-          called.pc + (if inverse then 0xbe8#64 else 0xbe0#64) := by
+          called.pc + (if inverse then 0xbf8#64 else 0xbf0#64) := by
         rw [calledPC, BitVec.add_assoc, BitVec.add_assoc, BitVec.add_assoc]
         cases inverse <;> rfl
       _ = directionLiteralAddress base inverse := by
@@ -349,7 +349,7 @@ private theorem expand_round_access_of_regions (base : BitVec 64) (s : Arm64.Sta
     have entryPC : (expandRoundEntry s).pc = (expandRoundStaged s).pc + 4#64 + 0x1e4#64 := rfl
     rw [direction]
     calc
-      (expandRoundStaged s).pc + 0xdc8#64 = (expandRoundEntry s).pc + 0xbe0#64 := by
+      (expandRoundStaged s).pc + 0xdd8#64 = (expandRoundEntry s).pc + 0xbf0#64 := by
         rw [entryPC, BitVec.add_assoc, BitVec.add_assoc]
         rfl
       _ = directionLiteralAddress base false := by

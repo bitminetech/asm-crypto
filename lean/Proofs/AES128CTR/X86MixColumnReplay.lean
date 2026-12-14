@@ -14,10 +14,10 @@ def columnCode : List Instr := mixTopLoad :: (List.finRange 8).flatMap xtimeLane
 
 set_option maxRecDepth 8192 in
 theorem mix_column_fragments_checked :
-    checkFragment .mix 0xd5 (mixColumnGate 0x66#64) = true ∧
-      checkFragment .mix 0xda columnCode = true ∧
-      checkFragment .mix 0x12f [mixResetIndex] = true ∧
-      checkFragment .mix 0x140 [mixResetIndex] = true := by
+    checkFragment .mix 0xd8 (mixColumnGate 0x66#64) = true ∧
+      checkFragment .mix 0xdd columnCode = true ∧
+      checkFragment .mix 0x132 [mixResetIndex] = true ∧
+      checkFragment .mix 0x143 [mixResetIndex] = true := by
   decide +kernel
 
 theorem column_execution (s : Cpu) : execute columnCode s = finishMixColumns s := by
@@ -49,7 +49,7 @@ private theorem column_data (a : Authority) (s : Cpu) (perms : MixColumnPermissi
   · exact word_window_grant a s .rsp 64 true f write perms.scratchWrite
 
 set_option maxRecDepth 8192 in
-theorem finish_columns_observed (base : Val) (a : Authority) (s : Cpu) (live : s.ms = none) (pc : s.rip = mixPC base 0xda)
+theorem finish_columns_observed (base : Val) (a : Authority) (s : Cpu) (live : s.ms = none) (pc : s.rip = mixPC base 0xdd)
     (apart : MixPlaneSeparation (s.regs.get .rdi) (s.regs.get .rsp))
     (perms : MixColumnPermissions a s) (code : CtrCodeLoaded base s) (entry : CtrCodeAuthority base a) :
     CtrNativeRun base a s (observations columnCode s) (finishMixColumns s) := by

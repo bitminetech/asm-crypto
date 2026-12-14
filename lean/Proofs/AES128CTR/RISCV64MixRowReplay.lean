@@ -16,10 +16,10 @@ private theorem address_plus (base : BitVec 64) (off width : Nat) :
 
 set_option maxRecDepth 8192 in
 theorem mix_row_fragments_checked :
-    checkFragment .mix 0xf6 (shiftRowsCode ++ [mixColumnGate 0x3a#64]) = true ∧
-    checkFragment .mix 0x14c (rotateOneCode ++ rotateTwoCode) = true ∧
-    checkFragment .mix 0x17c (mixRowStore true) = true ∧
-    checkFragment .mix 0x184 (mixRowStore false ++ mixRowLatch) = true := by
+    checkFragment .mix 0xf8 (shiftRowsCode ++ [mixColumnGate 0x3a#64]) = true ∧
+    checkFragment .mix 0x14e (rotateOneCode ++ rotateTwoCode) = true ∧
+    checkFragment .mix 0x17e (mixRowStore true) = true ∧
+    checkFragment .mix 0x186 (mixRowStore false ++ mixRowLatch) = true := by
   decide +kernel
 
 private theorem shift_rows_data (s : CPU) (read : (Access.read (mixPlaneAddress s) .double).permitted s.mem = true) :
@@ -63,12 +63,12 @@ def mixRowsEvents (s : CPU) : Nat → List (List Access)
 attribute [local irreducible] runDecoded mixRowSelect mixRowStage
 
 set_option maxRecDepth 8192 in
-private theorem mix_row_stage_native (base : BitVec 64) (s : CPU) (pc : s.pc = address base 0xf6) (masks : MixMasks s)
+private theorem mix_row_stage_native (base : BitVec 64) (s : CPU) (pc : s.pc = address base 0xf8) (masks : MixMasks s)
     (read : (Access.read (mixPlaneAddress s) .double).permitted s.mem = true)
     (scratch : s.reg 12#5 ≠ 0#64 → (Access.write (mixStoreAddress s true) .double).permitted s.mem = true)
     (code : CtrCodeLoaded base s.mem) (entry : CodeExecutable base s) :
     CtrNativeRun base s (rowStageEvents s) (mixRowStage s) ∧
-      (mixRowStage s).pc = address base 0x184 ∧
+      (mixRowStage s).pc = address base 0x186 ∧
       (mixRowStage s).reg 10#5 = s.reg 10#5 ∧ (mixRowStage s).reg 5#5 = s.reg 5#5 ∧ (rowStageEvents s).length ≤ 36 := by
   let selected := mixRowSelect s
   have ran := fragment_observed mix_row_fragments_checked.1 pc code entry (shift_rows_data s read)
@@ -86,19 +86,19 @@ private theorem mix_row_stage_native (base : BitVec 64) (s : CPU) (pc : s.pc = a
   by_cases last : s.reg 12#5 = 0#64
   · rw [if_pos last, rowStageEvents, if_pos last, List.append_nil]
     refine ⟨guard, ?_, data, index, by rw [observations_length, headSize]; decide⟩
-    rw [selectedPC, if_pos last, address_plus base 0xf6 0x8e]
+    rw [selectedPC, if_pos last, address_plus base 0xf8 0x8e]
   · rw [if_neg last]
     let rotated := rotateColumns selected
-    have atRotate : selected.pc = address base 0x14c := by
-      rw [selectedPC, if_neg last, address_plus base 0xf6 0x56]
+    have atRotate : selected.pc = address base 0x14e := by
+      rw [selectedPC, if_neg last, address_plus base 0xf8 0x56]
     have ops : DataGrants (rotateOneCode ++ rotateTwoCode) selected := DataGrants.no_memory _ _ (by decide +kernel)
     have rotation := fragment_observed mix_row_fragments_checked.2.1 atRotate
       (guard.keeps_code code) (guard.keeps_exec entry) ops
     have front := guard.append rotation
-    have atStore : rotated.pc = address base 0x17c := by
+    have atStore : rotated.pc = address base 0x17e := by
       have pos := linear_run_pc (rotateOneCode ++ rotateTwoCode) selected (by decide +kernel)
       rw [show rotated.pc = _ from pos, atRotate,
-        show ((rotateOneCode ++ rotateTwoCode).map Op.width).sum = 48 by decide +kernel, address_plus base 0x14c 48]
+        show ((rotateOneCode ++ rotateTwoCode).map Op.width).sum = 48 by decide +kernel, address_plus base 0x14e 48]
     have keep (r : Reg) (member : r ∈ ([2#5, 5#5, 10#5] : List Reg)) :
         rotated.reg r = selected.reg r :=
       (FixedOperands.of_check (by decide +kernel : checkFixedOperands [2#5, 5#5, 10#5] (rotateOneCode ++ rotateTwoCode) = true)).keeps _ _ member
@@ -111,8 +111,8 @@ private theorem mix_row_stage_native (base : BitVec 64) (s : CPU) (pc : s.pc = a
     have wrote := fragment_observed mix_row_fragments_checked.2.2.1 atStore
       (front.keeps_code code) (front.keeps_exec entry) (mix_row_store_data rotated true store)
     obtain ⟨_, regs, afterStore⟩ := mix_row_store_effect rotated true
-    have finalPC : (runDecoded (mixRowStore true) rotated).pc = address base 0x184 := by
-      rw [afterStore, atStore, address_plus base 0x17c 8]
+    have finalPC : (runDecoded (mixRowStore true) rotated).pc = address base 0x186 := by
+      rw [afterStore, atStore, address_plus base 0x17e 8]
     rw [rowStageEvents, if_neg last, ← List.append_assoc]
     refine ⟨front.append wrote, finalPC, ?_, ?_, ?_⟩
     · exact (regs 10#5 (by decide)).trans ((keep 10#5 (by decide)).trans data)
@@ -122,7 +122,7 @@ private theorem mix_row_stage_native (base : BitVec 64) (s : CPU) (pc : s.pc = a
       decide
 
 set_option maxRecDepth 8192 in
-private theorem mix_row_cycle_native (base : BitVec 64) (s : CPU) (pc : s.pc = address base 0xf6) (masks : MixMasks s)
+private theorem mix_row_cycle_native (base : BitVec 64) (s : CPU) (pc : s.pc = address base 0xf8) (masks : MixMasks s)
     (read : (Access.read (mixPlaneAddress s) .double).permitted s.mem = true)
     (write : (Access.write (mixPlaneAddress s) .double).permitted s.mem = true)
     (scratch : s.reg 12#5 ≠ 0#64 → (Access.write (mixStoreAddress s true) .double).permitted s.mem = true)
@@ -153,7 +153,7 @@ structure MixRowPermissions (s : CPU) : Prop where
 attribute [local irreducible] runMixRowCycle
 
 set_option maxRecDepth 8192 in
-theorem mix_rows_observed (base : BitVec 64) (s : CPU) (pc : s.pc = address base 0xf6)
+theorem mix_rows_observed (base : BitVec 64) (s : CPU) (pc : s.pc = address base 0xf8)
     (initial : s.reg 5#5 = 0#64) (masks : MixMasks s)
     (apart : mixColumnsEnabled s = true → MixPlaneSeparation (s.reg 10#5) (s.reg 2#5))
     (grants : MixRowPermissions s) (code : CtrCodeLoaded base s.mem) (entry : CodeExecutable base s)
@@ -166,7 +166,7 @@ theorem mix_rows_observed (base : BitVec 64) (s : CPU) (pc : s.pc = address base
     let i : Fin 8 := ⟨n, by omega⟩
     obtain ⟨front, headSize⟩ := ih (by omega)
     have phase := mix_rows_effect s n (by omega) initial masks apart
-    have cursor : before.pc = address base 0xf6 := by
+    have cursor : before.pc = address base 0xf8 := by
       rw [phase.pc, pc, if_pos (by omega : n < 8), BitVec.add_zero]
     have data := phase.regs 10#5 (by unfold RVRowRegister keptShiftRegister keptRotateRegister; decide) (by decide)
     have stack := phase.regs 2#5 (by unfold RVRowRegister keptShiftRegister keptRotateRegister; decide) (by decide)
@@ -188,7 +188,7 @@ theorem mix_rows_observed (base : BitVec 64) (s : CPU) (pc : s.pc = address base
     change (mixRowsEvents s n).length + (rowCycleEvents before).length ≤ _
     omega
 
-theorem mix_rows_native (base : BitVec 64) (s : CPU) (pc : s.pc = address base 0xf6)
+theorem mix_rows_native (base : BitVec 64) (s : CPU) (pc : s.pc = address base 0xf8)
     (initial : s.reg 5#5 = 0#64) (masks : MixMasks s)
     (apart : mixColumnsEnabled s = true → MixPlaneSeparation (s.reg 10#5) (s.reg 2#5))
     (grants : MixRowPermissions s) (code : CtrCodeLoaded base s.mem) (entry : CodeExecutable base s)

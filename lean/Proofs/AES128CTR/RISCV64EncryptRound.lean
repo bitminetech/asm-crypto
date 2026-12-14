@@ -1,4 +1,5 @@
 import Proofs.AES128CTR.RISCV64EncryptCalls
+import Proofs.AES128CTR.RISCV64MixCall
 
 namespace Crypto.AES128CTR.RISCV64
 
@@ -7,7 +8,7 @@ open Crypto.HMACSHA256.ARM64 (read64_eq_of_cells)
 open Crypto.ARM64.Imported (region_store_delta)
 
 def encryptSubstituted (s : CPU) : CPU := executeSbox (encryptSboxEntry s)
-def encryptMixed (s : CPU) : CPU := executeMix (encryptMixEntry (encryptSubstituted s))
+def encryptMixed (s : CPU) : CPU := executeMixCall (encryptMixEntry (encryptSubstituted s))
 def executeEncryptRound (s : CPU) : CPU := runDecoded encryptRoundLatch (encryptMixed s)
 
 def readPlanesAt (s : CPU) (base : BitVec 64) : Planes 64 :=
@@ -19,7 +20,8 @@ structure OutsideRound (s : CPU) (p : BitVec 64) : Prop where
 
 structure EncryptRoundAccess (s : CPU) (n : Fin 10) : Prop where
   subBytes : SboxLeafSeparation (encryptSboxEntry s)
-  mix : MixLeafAccess (encryptMixEntry (encryptSubstituted s))
+  mix : MixLeafAccess (mixSelected (encryptMixEntry (encryptSubstituted s)))
+  selector : mixSelector (encryptMixEntry (encryptSubstituted s)) = encryptColumnMode n
   key : ∀ (i j : Fin 8),
     OutsideRound s (mixLaneAddress (encryptRoundKey s n) i + BitVec.ofNat 64 j.val)
 
@@ -38,9 +40,14 @@ theorem sbox_leaf_frame (s : CPU) (apart : SboxLeafSeparation s) (p : BitVec 64)
     exact region_store_delta _ _ _ _ _ (by unfold sboxSlot; omega) stack
   · exact data
 
-attribute [local irreducible] executeSbox executeMix runDecoded
+private theorem selected_mem (s : CPU) : (mixSelected s).mem = s.mem := rfl
 
-set_option maxRecDepth 8192 in
+private theorem mixed_eq (s : CPU) :
+    encryptMixed s = executeMix (mixSelected (encryptMixEntry (encryptSubstituted s))) := rfl
+
+attribute [local irreducible] executeSbox executeMix runDecoded mixSelected encryptMixed
+
+set_option maxRecDepth 32768 in
 set_option maxHeartbeats 1100000 in
 theorem encrypt_round_effect (base : BitVec 64) (s : CPU) (n : Fin 10)
     (atLoop : s.pc = encryptPC base 0x54) (aligned : base.toNat % 2 = 0)
@@ -50,11 +57,12 @@ theorem encrypt_round_effect (base : BitVec 64) (s : CPU) (n : Fin 10)
       mixRound (substitute (readPlanesAt s (encryptDataRegister s))) (readPlanesAt s (encryptRoundKey s n)) (n.val != 9) ∧
     encryptScheduleRegister out = encryptScheduleRegister s ∧ encryptDataRegister out = encryptDataRegister s ∧
     encryptRoundRegister out = BitVec.ofNat 64 (n.val + 2) ∧ out.reg 2#5 = s.reg 2#5 ∧
-    out.pc = encryptPC base (if n.val + 1 < 10 then 0x54 else 0x76) ∧
+    out.pc = encryptPC base (if n.val + 1 < 10 then 0x54 else 0x82) ∧
     (∀ p, OutsideRound s p → out.mem.cells p = s.mem.cells p) := by
   let entry := encryptSboxEntry s
   let sub := encryptSubstituted s
-  let ready := encryptMixEntry sub
+  let call := encryptMixEntry sub
+  let ready := mixSelected call
   let mixed := encryptMixed s
   have first := encrypt_sbox_call_effect base s atLoop
   obtain ⟨value, _, subPC, subSP, subSaves, _⟩ := sbox_leaf_effect entry access.subBytes
@@ -76,20 +84,23 @@ theorem encrypt_round_effect (base : BitVec 64) (s : CPU) (n : Fin 10)
     exact (sbox_leaf_frame entry access.subBytes p stack data).trans
       (congrArg (fun m : Crypto.RISCV64.Memory => m.cells p) first.mem)
   obtain ⟨mixCall, mixKey, flag⟩ := encrypt_mix_call_effect base sub n afterSub (subIndex.trans index)
-  obtain ⟨mixValue, mixSP, mixPC, _, mixData, mixSaves, mixMask⟩ := mix_leaf_effect ready access.mix
-  have ptr : ready.reg 10#5 = encryptDataRegister s := mixCall.data.trans subBlock
+  obtain ⟨mixValue, mixSP, mixPC, _, _, mixSaves, mixMask⟩ := mix_leaf_effect ready access.mix
+  have reg (r : Reg) (h : r ≠ 12#5) : ready.reg r = call.reg r := mix_selected_reg _ _ h
+  have ptr : ready.reg 10#5 = encryptDataRegister s := (reg _ (by decide)).trans (mixCall.data.trans subBlock)
   have mixKeyPtr : ready.reg 11#5 = encryptRoundKey s n := by
-    rw [show ready.reg 11#5 = _ from mixKey, encryptRoundKey, encryptRoundKey, show sub.reg 9#5 = s.reg 9#5 from subSchedule]
-  have mixResume : mixed.pc = encryptPC base 0x6e := by
-    change (executeMix ready).pc = _
-    rw [mixPC, mixCall.link, encrypt_mix_return base aligned]
-  have mixStackReg : mixed.reg 2#5 = s.reg 2#5 := mixSP.trans ((mixCall.registers _ (Or.inl rfl)).trans subStack)
+    rw [reg _ (by decide), show call.reg 11#5 = _ from mixKey, encryptRoundKey, encryptRoundKey, show sub.reg 9#5 = s.reg 9#5 from subSchedule]
+  have mixedBody : mixed = executeMix ready := mixed_eq s
+  have mixResume : mixed.pc = encryptPC base 0x7a := by
+    rw [mixedBody]
+    rw [mixPC, reg _ (by decide), mixCall.link, encrypt_mix_return base aligned]
+  have readyMem : ready.mem = sub.mem := (selected_mem call).trans mixCall.mem
+  have mixStackReg : mixed.reg 2#5 = s.reg 2#5 := (congrArg (fun st : CPU => st.reg 2#5) mixedBody).trans (mixSP.trans ((reg _ (by decide)).trans ((mixCall.registers _ (Or.inl rfl)).trans subStack)))
   have schedule : encryptScheduleRegister mixed = encryptScheduleRegister s :=
-    (mixSaves 1).trans ((mixCall.registers _ (Or.inr (Or.inl rfl))).trans subSchedule)
+    (congrArg encryptScheduleRegister mixedBody).trans ((mixSaves 1).trans ((reg _ (by decide)).trans ((mixCall.registers _ (Or.inr (Or.inl rfl))).trans subSchedule)))
   have data : encryptDataRegister mixed = encryptDataRegister s :=
-    (mixSaves 2).trans ((mixCall.registers _ (Or.inr (Or.inr (Or.inl rfl)))).trans subBlock)
+    (congrArg encryptDataRegister mixedBody).trans ((mixSaves 2).trans ((reg _ (by decide)).trans ((mixCall.registers _ (Or.inr (Or.inr (Or.inl rfl)))).trans subBlock)))
   have current : encryptRoundRegister mixed = BitVec.ofNat 64 (n.val + 1) :=
-    (mixSaves 3).trans ((mixCall.registers _ (Or.inr (Or.inr (Or.inr rfl)))).trans (subIndex.trans index))
+    (congrArg encryptRoundRegister mixedBody).trans ((mixSaves 3).trans ((reg _ (by decide)).trans ((mixCall.registers _ (Or.inr (Or.inr (Or.inr rfl)))).trans (subIndex.trans index))))
   have latch := encrypt_round_latch_effect mixed n current
   unfold executeEncryptRound
   change let out := runDecoded encryptRoundLatch mixed; _
@@ -102,26 +113,26 @@ theorem encrypt_round_effect (base : BitVec 64) (s : CPU) (n : Fin 10)
     have after : mixPlanes ready 10#5 = substitute (readPlanesAt s (encryptDataRegister s)) := by
       have visible : mixPlanes ready 10#5 = fun i => sub.mem.read64 (laneAddress entry i) := by
         unfold mixPlanes laneAddress mixLaneAddress
-        rw [mixCall.mem, ptr, first.data]
+        rw [readyMem, ptr, first.data]
       rw [visible]
       change (fun i => (executeSbox entry).mem.read64 (laneAddress entry i)) = _
       rw [value, input]
     have key : mixPlanes ready 11#5 = readPlanesAt s (encryptRoundKey s n) := by
       unfold mixPlanes readPlanesAt
-      rw [mixCall.mem, mixKeyPtr]
+      rw [readyMem, mixKeyPtr]
       funext i
       apply read64_eq_of_cells
       intro j
       exact subFrame _ (access.key i j)
     have columns : mixColumnsEnabled ready = (n.val != 9) := by
-      unfold mixColumnsEnabled
-      rw [show ready.reg 12#5 = _ from flag]
+      rw [show mixColumnsEnabled ready = _ from mix_selected_mode call, access.selector]
       by_cases last : n.val = 9 <;> simp [last, encryptColumnMode]
     change readPlanesAt mixed (encryptDataRegister s) = _
-    have got : readPlanesAt mixed (encryptDataRegister s) = mixPlanes mixed 10#5 := by
-      unfold readPlanesAt mixPlanes
-      rw [show mixed.reg 10#5 = _ from mixData, ptr]
-    rw [got, show mixPlanes mixed 10#5 = _ from mixValue, after, key, columns]
+    rw [mixedBody]
+    calc
+      _ = readPlanesAt (executeMix ready) (ready.reg 10#5) := congrArg (readPlanesAt (executeMix ready)) ptr.symm
+      _ = mixRound (mixPlanes ready 10#5) (mixPlanes ready 11#5) (mixColumnsEnabled ready) := mixValue
+      _ = _ := by rw [after, key, columns]
   · change (((mixed.put 19#5 _).put 5#5 10#64).reg 9#5) = _
     simp (config := {decide := true}) only [Crypto.RISCV64.reg_put, if_neg]
     exact schedule
@@ -140,16 +151,17 @@ theorem encrypt_round_effect (base : BitVec 64) (s : CPU) (n : Fin 10)
       rw [BitVec.add_assoc]
       rfl
     · rw [if_neg more, if_neg more]
-      exact encrypt_pc_plus base 0x6e 8
+      exact encrypt_pc_plus base 0x7a 8
   · intro p away
     change mixed.mem.cells p = s.mem.cells p
     have floor : mixStack ready = (s.reg 2#5 - 320#64) + BitVec.ofNat 64 208 := by
-      rw [mixStack, mixCall.registers 2#5 (Or.inl rfl), subStack]
+      rw [mixStack, reg _ (by decide), mixCall.registers 2#5 (Or.inl rfl), subStack]
       simp [BitVec.sub_eq_add_neg, BitVec.add_assoc]
     have stack : 112 ≤ (p - mixStack ready).toNat := by
       rw [floor]
       exact region_store_delta _ _ _ _ _ (by decide) away.stack
+    rw [mixedBody]
     exact (mixMask p (by rw [ptr]; exact away.buffer) stack).trans
-      ((congrArg (fun m : Crypto.RISCV64.Memory => m.cells p) mixCall.mem).trans (subFrame p away))
+      ((congrArg (fun m : Crypto.RISCV64.Memory => m.cells p) readyMem).trans (subFrame p away))
 
 end Crypto.AES128CTR.RISCV64

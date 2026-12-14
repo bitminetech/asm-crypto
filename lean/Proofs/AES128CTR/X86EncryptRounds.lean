@@ -41,7 +41,7 @@ theorem encrypt_round_prefix_effect (base : Val) (s : Cpu) (first : s.regs.get .
       encryptRoundPrefix (encryptSchedule s) (encryptReadPlanes s (s.regs.get .rbp)) count ∧
     (∀ r, EncryptSavedRegister r → out.regs.get r = s.regs.get r) ∧ out.regs.get .rsp = s.regs.get .rsp ∧
     out.regs.get .r12 = BitVec.ofNat 64 (count + 1) ∧ out.ms = none ∧
-    out.rip = encryptPC base (if count < 10 then 0x3b else 0x67) ∧
+    out.rip = encryptPC base (if count < 10 then 0x3b else 0x72) ∧
     (∀ p, OutsideEncryptRound s p → out.mem.read p = s.mem.read p) := by
   induction count with
   | zero => exact ⟨rfl, fun _ _ => rfl, rfl, first, live, pc, fun _ _ => rfl⟩
@@ -86,7 +86,7 @@ theorem encrypt_rounds_effect (base : Val) (s : Cpu) (first : s.regs.get .r12 = 
       encryptRoundPrefix (encryptSchedule s) (encryptReadPlanes s (s.regs.get .rbp)) count ∧
     (∀ r, EncryptSavedRegister r → out.regs.get r = s.regs.get r) ∧ out.regs.get .rsp = s.regs.get .rsp ∧
     out.regs.get .r12 = BitVec.ofNat 64 (count + 1) ∧ out.ms = none ∧
-    out.rip = encryptPC base (if count < 10 then 0x3b else 0x67) ∧
+    out.rip = encryptPC base (if count < 10 then 0x3b else 0x72) ∧
     (∀ p, OutsideEncryptRound s p → out.mem.read p = s.mem.read p) :=
   encrypt_round_prefix_effect base s first pc live targets apart count bound (fun r _ => access r)
 

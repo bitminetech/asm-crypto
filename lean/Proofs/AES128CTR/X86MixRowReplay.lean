@@ -38,12 +38,12 @@ theorem mix_rip_data (base : Val) (a : Authority) (s : Cpu) (off : Nat) (ops : L
 
 set_option maxRecDepth 8192 in
 theorem mix_row_fragments_checked :
-    checkFragment .mix 6 [mixReadIndexed .r8 .rdi] = true ∧
-    checkFragment .mix 0xa shiftRowsCode = true ∧
-    checkFragment .mix 0x7a (mixColumnGate 0x47#64) = true ∧
-    checkFragment .mix 0x7f (rotateOneCode ++ rotateTwoCode) = true ∧
-    checkFragment .mix 0xc2 [mixWriteIndexed .rsp .r10] = true ∧
-    checkFragment .mix 0xc6 ([mixWriteIndexed .rdi .r9] ++ mixLatch (-0xcf#64) 6) = true := by
+    checkFragment .mix 9 [mixReadIndexed .r8 .rdi] = true ∧
+    checkFragment .mix 0xd shiftRowsCode = true ∧
+    checkFragment .mix 0x7d (mixColumnGate 0x47#64) = true ∧
+    checkFragment .mix 0x82 (rotateOneCode ++ rotateTwoCode) = true ∧
+    checkFragment .mix 0xc5 [mixWriteIndexed .rsp .r10] = true ∧
+    checkFragment .mix 0xc9 ([mixWriteIndexed .rdi .r9] ++ mixLatch (-0xcf#64) 6) = true := by
   decide +kernel
 
 private theorem indexed_read_data (a : Authority) (s : Cpu) (dst reg : GPR)
@@ -81,8 +81,9 @@ def mixRowsEvents (s : Cpu) : Nat → List Event
 attribute [local irreducible] mixRowGate mixRowStage
 
 set_option maxRecDepth 8192 in
-private theorem row_gate_native (base : Val) (a : Authority) (s : Cpu) (live : s.ms = none) (pc : s.rip = mixPC base 6)
-    (rows : ShiftRowsLiterals base s.mem) (skip : canonical (mixPC base 0xc6) = true)
+set_option maxHeartbeats 2000000 in
+private theorem row_gate_native (base : Val) (a : Authority) (s : Cpu) (live : s.ms = none) (pc : s.rip = mixPC base 9)
+    (rows : ShiftRowsLiterals base s.mem) (skip : canonical (mixPC base 0xc9) = true)
     (input : DataPermitted a ⟨false, mixIndexedAddress s .rdi, 8⟩)
     (rights : MixLiteralPermissions base a) (code : CtrCodeLoaded base s) (entry : CtrCodeAuthority base a) :
     CtrNativeRun base a s (mixRowGateEvents s) (mixRowGate s) ∧ (mixRowGateEvents s).length ≤ 29 := by
@@ -90,18 +91,18 @@ private theorem row_gate_native (base : Val) (a : Authority) (s : Cpu) (live : s
   let shifted := mixRowInputs s
   have load := mix_read_indexed_effect s .r8 .rdi live
   have active : loaded.ms = none := (congrArg Cpu.ms load).trans live
-  have afterRead : loaded.rip = mixPC base 0xa := by rw [show loaded.rip = _ from congrArg Cpu.rip load, pc, mix_pc_add]
+  have afterRead : loaded.rip = mixPC base 0xd := by rw [show loaded.rip = _ from congrArg Cpu.rip load, pc, mix_pc_add]
   have data : ShiftRowsLiterals base loaded.mem := by rw [show loaded.mem = s.mem by rw [show loaded = _ from load]]; exact rows
   have read := fragment_observed mix_row_fragments_checked.1 (pc.trans (mix_at base _))
     code entry (indexed_read_data a s _ _ input) active
   obtain ⟨_, frame, next⟩ := shift_rows_effect loaded base active afterRead data
-  let accesses := (ripOperands shiftRowsCode (mixOffset + 0xa)).getD []
-  have operands : ripOperands shiftRowsCode (mixOffset + 0xa) = some accesses := by decide +kernel
+  let accesses := (ripOperands shiftRowsCode (mixOffset + 0xd)).getD []
+  have operands : ripOperands shiftRowsCode (mixOffset + 0xd) = some accesses := by decide +kernel
   have body := fragment_observed mix_row_fragments_checked.2.1 (afterRead.trans (mix_at base _))
-    (read.keeps_code entry code) entry (mix_rip_data base a loaded 0xa shiftRowsCode afterRead frame.active
+    (read.keeps_code entry code) entry (mix_rip_data base a loaded 0xd shiftRowsCode afterRead frame.active
       (by decide +kernel) accesses operands (by decide +kernel) rights) frame.active
   have front := read.append body
-  have atGate : shifted.rip = mixPC base 0x7a := next
+  have atGate : shifted.rip = mixPC base 0x7d := next
   have running : shifted.ms = none := frame.active
   have gate := mix_row_gate_effect s base live pc rows skip
   have guarded := fragment_observed mix_row_fragments_checked.2.2.1 (atGate.trans (mix_at base _))
@@ -114,12 +115,12 @@ private theorem row_gate_native (base : Val) (a : Authority) (s : Cpu) (live : s
   decide +kernel
 
 set_option maxRecDepth 8192 in
-private theorem row_stage_native (base : Val) (a : Authority) (s : Cpu) (live : s.ms = none) (pc : s.rip = mixPC base 6)
-    (rows : ShiftRowsLiterals base s.mem) (rotations : RotationLiterals base s.mem) (skip : canonical (mixPC base 0xc6) = true)
+private theorem row_stage_native (base : Val) (a : Authority) (s : Cpu) (live : s.ms = none) (pc : s.rip = mixPC base 9)
+    (rows : ShiftRowsLiterals base s.mem) (rotations : RotationLiterals base s.mem) (skip : canonical (mixPC base 0xc9) = true)
     (input : DataPermitted a ⟨false, mixIndexedAddress s .rdi, 8⟩)
     (scratch : s.regs.get .rdx ≠ 0#64 → DataPermitted a ⟨true, mixIndexedAddress s .rsp, 8⟩)
     (rights : MixLiteralPermissions base a) (code : CtrCodeLoaded base s) (entry : CtrCodeAuthority base a) :
-    CtrNativeRun base a s (mixRowStageEvents s) (mixRowStage s) ∧ (mixRowStage s).rip = mixPC base 0xc6 ∧
+    CtrNativeRun base a s (mixRowStageEvents s) (mixRowStage s) ∧ (mixRowStage s).rip = mixPC base 0xc9 ∧
       (mixRowStage s).ms = none ∧
       (∀ r, keepRowRegister r → (mixRowStage s).regs.get r = s.regs.get r) ∧ (mixRowStageEvents s).length ≤ 46 := by
   let tested := mixRowGate s
@@ -133,14 +134,14 @@ private theorem row_stage_native (base : Val) (a : Authority) (s : Cpu) (live : 
   · simp only [if_neg last]
     let out := rotateColumns tested
     let ops := rotateOneCode ++ rotateTwoCode
-    have next : tested.rip = mixPC base 0x7f := by rw [show tested.rip = _ from cursor, if_neg last]
+    have next : tested.rip = mixPC base 0x82 := by rw [show tested.rip = _ from cursor, if_neg last]
     have masks : RotationLiterals base tested.mem := by rw [mem]; exact rotations
     obtain ⟨_, _, frame, position⟩ := mix_rotate_effect tested base active next masks
     have formula : execute ops tested = out := by simp only [out, ops, rotateColumns, execute, List.foldl_append]
     have running : (execute ops tested).ms = none := by rw [formula]; exact frame.active
-    let accesses := (ripOperands ops (mixOffset + 0x7f)).getD []
+    let accesses := (ripOperands ops (mixOffset + 0x82)).getD []
     have rotated := fragment_observed mix_row_fragments_checked.2.2.2.1 (next.trans (mix_at base _))
-      (front.keeps_code entry code) entry (mix_rip_data base a tested 0x7f ops next running (by decide +kernel)
+      (front.keeps_code entry code) entry (mix_rip_data base a tested 0x82 ops next running (by decide +kernel)
         accesses (by decide +kernel) (by decide +kernel) rights) running
     rw [formula] at rotated
     have before := front.append rotated
@@ -151,12 +152,12 @@ private theorem row_stage_native (base : Val) (a : Authority) (s : Cpu) (live : 
       exact scratch last
     have store := mix_write_indexed_effect out .rsp .r10 frame.active
     have back := fragment_observed mix_row_fragments_checked.2.2.2.2.1
-      ((show out.rip = mixPC base 0xc2 from position).trans (mix_at base _)) (before.keeps_code entry code) entry
+      ((show out.rip = mixPC base 0xc5 from position).trans (mix_at base _)) (before.keeps_code entry code) entry
       (indexed_write_data a out _ _ granted) ((congrArg Cpu.ms store).trans frame.active)
-    have finish : (step (mixWriteIndexed .rsp .r10) out).rip = mixPC base 0xc6 := by
+    have finish : (step (mixWriteIndexed .rsp .r10) out).rip = mixPC base 0xc9 := by
       rw [store]
       change out.rip + 4#64 = _
-      rw [show out.rip = mixPC base 0xc2 from position, mix_pc_add base 0xc2 4]
+      rw [show out.rip = mixPC base 0xc5 from position, mix_pc_add base 0xc5 4]
     have stabilize (r : GPR) (safe : keepRowRegister r) : (step (mixWriteIndexed .rsp .r10) out).regs.get r = s.regs.get r := by
       rw [store]
       exact kept _ safe
@@ -167,9 +168,9 @@ private theorem row_stage_native (base : Val) (a : Authority) (s : Cpu) (live : 
 
 set_option maxRecDepth 8192 in
 private theorem row_cycle_native (base : Val) (a : Authority) (s : Cpu) (i : Fin 8) (live : s.ms = none)
-    (pc : s.rip = mixPC base 6) (index : s.regs.get .rcx = BitVec.ofNat 64 i.val)
+    (pc : s.rip = mixPC base 9) (index : s.regs.get .rcx = BitVec.ofNat 64 i.val)
     (rows : ShiftRowsLiterals base s.mem) (rotations : RotationLiterals base s.mem)
-    (skip : canonical (mixPC base 0xc6) = true) (loop : canonical (mixPC base 6) = true)
+    (skip : canonical (mixPC base 0xc9) = true) (loop : canonical (mixPC base 9) = true)
     (input : DataPermitted a ⟨false, mixIndexedAddress s .rdi, 8⟩)
     (scratch : s.regs.get .rdx ≠ 0#64 → DataPermitted a ⟨true, mixIndexedAddress s .rsp, 8⟩)
     (output : DataPermitted a ⟨true, mixIndexedAddress s .rdi, 8⟩)
@@ -203,9 +204,9 @@ attribute [local irreducible] mixRowCycle
 
 set_option maxRecDepth 8192 in
 theorem mix_rows_observed (base : Val) (a : Authority) (s : Cpu) (n : Nat) (bound : n ≤ 8) (live : s.ms = none)
-    (pc : s.rip = mixPC base 6) (count : s.regs.get .rcx = 0#64)
+    (pc : s.rip = mixPC base 9) (count : s.regs.get .rcx = 0#64)
     (rows : ShiftRowsLiterals base s.mem) (rotations : RotationLiterals base s.mem)
-    (skip : canonical (mixPC base 0xc6) = true) (loop : canonical (mixPC base 6) = true)
+    (skip : canonical (mixPC base 0xc9) = true) (loop : canonical (mixPC base 9) = true)
     (geometry : MixRowsMemory base s) (perms : MixRowPermissions a s) (rights : MixLiteralPermissions base a)
     (code : CtrCodeLoaded base s) (entry : CtrCodeAuthority base a) :
     CtrNativeRun base a s (mixRowsEvents s n) (runMixRows s n) ∧ (mixRowsEvents s n).length ≤ 50 * n := by
@@ -216,7 +217,7 @@ theorem mix_rows_observed (base : Val) (a : Authority) (s : Cpu) (n : Nat) (boun
     let i : Fin 8 := ⟨n, by omega⟩
     obtain ⟨front, headSize⟩ := ih (by omega)
     have progress := mix_rows_effect base s n (by omega) live pc count rows rotations skip loop geometry
-    have atLoop : before.rip = mixPC base 6 := by rw [progress.pc, if_pos (by omega : n < 8)]
+    have atLoop : before.rip = mixPC base 9 := by rw [progress.pc, if_pos (by omega : n < 8)]
     have data : mixIndexedAddress before .rdi = laneAddress (s.regs.get .rdi) i := by
       rw [indexed_lane_address _ _ i progress.index, progress.regs _ (by decide) (by decide)]
     have temp : mixIndexedAddress before .rsp = laneAddress (s.regs.get .rsp) i := by
@@ -232,9 +233,9 @@ theorem mix_rows_observed (base : Val) (a : Authority) (s : Cpu) (n : Nat) (boun
       omega⟩
 
 theorem mix_rows_native (base : Val) (a : Authority) (s : Cpu) (n : Nat) (bound : n ≤ 8) (live : s.ms = none)
-    (pc : s.rip = mixPC base 6) (count : s.regs.get .rcx = 0#64)
+    (pc : s.rip = mixPC base 9) (count : s.regs.get .rcx = 0#64)
     (rows : ShiftRowsLiterals base s.mem) (rotations : RotationLiterals base s.mem)
-    (skip : canonical (mixPC base 0xc6) = true) (loop : canonical (mixPC base 6) = true)
+    (skip : canonical (mixPC base 0xc9) = true) (loop : canonical (mixPC base 9) = true)
     (geometry : MixRowsMemory base s) (perms : MixRowPermissions a s) (rights : MixLiteralPermissions base a)
     (code : CtrCodeLoaded base s) (entry : CtrCodeAuthority base a) :
     ∃ events, CtrNativeRun base a s events (runMixRows s n) ∧ events.length ≤ 50 * n :=
@@ -244,7 +245,7 @@ private def rowRegisters : List GPR := [.rdi, .rsp, .rcx, .rdx]
 
 set_option maxRecDepth 8192 in
 private theorem row_gate_public (base : Val) {s t : Cpu} (same : PublicRegisters rowRegisters s t)
-    (pc : s.rip = mixPC base 6) (liveS : s.ms = none) (liveT : t.ms = none)
+    (pc : s.rip = mixPC base 9) (liveS : s.ms = none) (liveT : t.ms = none)
     (rowsS : ShiftRowsLiterals base s.mem) (rowsT : ShiftRowsLiterals base t.mem) :
     mixRowGateEvents s = mixRowGateEvents t := by
   have live (u : Cpu) (active : u.ms = none) :
@@ -266,10 +267,10 @@ private theorem row_gate_public (base : Val) {s t : Cpu} (same : PublicRegisters
 
 set_option maxRecDepth 8192 in
 private theorem row_stage_public (base : Val) {s t : Cpu} (same : PublicRegisters rowRegisters s t)
-    (pc : s.rip = mixPC base 6) (liveS : s.ms = none) (liveT : t.ms = none)
+    (pc : s.rip = mixPC base 9) (liveS : s.ms = none) (liveT : t.ms = none)
     (rowsS : ShiftRowsLiterals base s.mem) (rowsT : ShiftRowsLiterals base t.mem)
     (rotS : RotationLiterals base s.mem) (rotT : RotationLiterals base t.mem)
-    (skip : canonical (mixPC base 0xc6) = true) :
+    (skip : canonical (mixPC base 0xc9) = true) :
     mixRowStageEvents s = mixRowStageEvents t := by
   have pcT := same.pc.symm.trans pc
   have front := row_gate_public base same pc liveS liveT rowsS rowsT
@@ -281,8 +282,8 @@ private theorem row_stage_public (base : Val) {s t : Cpu} (same : PublicRegister
   · rw [if_neg last, if_neg last]
     obtain ⟨_, rs, ms, as, cs⟩ := mix_row_gate_effect s base liveS pc rowsS skip
     obtain ⟨_, rt, mt, activeT, ct⟩ := mix_row_gate_effect t base liveT pcT rowsT skip
-    have cursorS : (mixRowGate s).rip = mixPC base 0x7f := by rw [cs, mode, if_neg last]
-    have cursorT : (mixRowGate t).rip = mixPC base 0x7f := by rw [ct, if_neg last]
+    have cursorS : (mixRowGate s).rip = mixPC base 0x82 := by rw [cs, mode, if_neg last]
+    have cursorT : (mixRowGate t).rip = mixPC base 0x82 := by rw [ct, if_neg last]
     obtain ⟨_, _, fs, ps⟩ := mix_rotate_effect (mixRowGate s) base as cursorS (by rw [ms]; exact rotS)
     obtain ⟨_, _, ft, pt⟩ := mix_rotate_effect (mixRowGate t) base activeT cursorT (by rw [mt]; exact rotT)
     have execution (u : Cpu) : execute (rotateOneCode ++ rotateTwoCode) u = rotateColumns u := by
@@ -308,20 +309,20 @@ private theorem row_stage_public (base : Val) {s t : Cpu} (same : PublicRegister
 
 set_option maxRecDepth 8192 in
 private theorem row_cycle_public (base : Val) {s t : Cpu} (same : PublicRegisters rowRegisters s t)
-    (pc : s.rip = mixPC base 6) (liveS : s.ms = none) (liveT : t.ms = none)
+    (pc : s.rip = mixPC base 9) (liveS : s.ms = none) (liveT : t.ms = none)
     (rowsS : ShiftRowsLiterals base s.mem) (rowsT : ShiftRowsLiterals base t.mem)
     (rotS : RotationLiterals base s.mem) (rotT : RotationLiterals base t.mem)
-    (skip : canonical (mixPC base 0xc6) = true) :
+    (skip : canonical (mixPC base 0xc9) = true) :
     mixRowCycleEvents s = mixRowCycleEvents t := by
   have front := row_stage_public base same pc liveS liveT rowsS rowsT rotS rotT skip
   obtain ⟨_, keptS, activeS, nextS⟩ := mix_row_effect s base liveS pc rowsS rotS skip
   obtain ⟨_, keptT, activeT, nextT⟩ := mix_row_effect t base liveT (same.pc.symm.trans pc) rowsT rotT skip
-  have storePC (u : Cpu) (next : (runMixRow u).rip = mixPC base 0xca) (active : (runMixRow u).ms = none) :
-      (mixRowStage u).rip = mixPC base 0xc6 := by
+  have storePC (u : Cpu) (next : (runMixRow u).rip = mixPC base 0xcd) (active : (runMixRow u).ms = none) :
+      (mixRowStage u).rip = mixPC base 0xc9 := by
     have live : (mixRowStage u).ms = none := Crypto.Poly1305.X86_64.execute_live_before [mixWriteIndexed .rdi .r9] _ active
     have written := congrArg Cpu.rip (mix_write_indexed_effect (mixRowStage u) .rdi .r9 live)
     change (runMixRow u).rip = (mixRowStage u).rip + 4#64 at written
-    rw [next, ← mix_pc_add base 0xc6 4] at written
+    rw [next, ← mix_pc_add base 0xc9 4] at written
     exact (BitVec.add_left_inj 4#64).mp written.symm
   have storeState (u : Cpu) (active : (runMixRow u).ms = none) (r : GPR) :
       (runMixRow u).regs.get r = (mixRowStage u).regs.get r := by
@@ -350,10 +351,10 @@ private theorem row_cycle_public (base : Val) {s t : Cpu} (same : PublicRegister
 set_option maxRecDepth 8192 in
 theorem mix_rows_public (base : Val) {s t : Cpu}
     (same : PublicRegisters [.rdi, .rsp, .rcx, .rdx] s t) (n : Nat) (bound : n ≤ 8)
-    (pc : s.rip = mixPC base 6) (count : s.regs.get .rcx = 0#64) (liveS : s.ms = none) (liveT : t.ms = none)
+    (pc : s.rip = mixPC base 9) (count : s.regs.get .rcx = 0#64) (liveS : s.ms = none) (liveT : t.ms = none)
     (rowsS : ShiftRowsLiterals base s.mem) (rowsT : ShiftRowsLiterals base t.mem)
     (rotS : RotationLiterals base s.mem) (rotT : RotationLiterals base t.mem)
-    (skip : canonical (mixPC base 0xc6) = true) (loop : canonical (mixPC base 6) = true)
+    (skip : canonical (mixPC base 0xc9) = true) (loop : canonical (mixPC base 9) = true)
     (geometryS : MixRowsMemory base s) (geometryT : MixRowsMemory base t) :
     mixRowsEvents s n = mixRowsEvents t n := by
   have pcT := same.pc.symm.trans pc

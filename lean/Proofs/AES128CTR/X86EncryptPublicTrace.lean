@@ -167,14 +167,14 @@ private theorem encrypt_rounds_public (base : Val) {s t : Cpu}
       (encrypt_round_public_trace base paired cursor activeS activeT targets (accessS round) (accessT round))
 
 private theorem encrypt_inverse_public (base : Val) {s t : Cpu} (same : PublicRegisters [.rsp, .rbp] s t)
-    (pc : s.rip = encryptPC base 0x67) (liveS : s.ms = none) (liveT : t.ms = none)
+    (pc : s.rip = encryptPC base 0x72) (liveS : s.ms = none) (liveT : t.ms = none)
     (a : EncryptBitsliceAccess base (encryptInverseEntry s) true) (b : EncryptBitsliceAccess base (encryptInverseEntry t) true)
     (target : canonical (encryptBitslicePC base) = true) :
     encryptInverseEvents s = encryptInverseEvents t := by
   obtain ⟨_, _, stackS, _, goS, _⟩ := inverse_bitslice_arguments s liveS
   obtain ⟨_, _, stackT, _, goT, _⟩ := inverse_bitslice_arguments t liveT
   have stack := same.values .rsp (by simp)
-  have front := direct_call_public (args := inverseBitsliceArgs) 0x1a#64 same.pc (by decide +kernel) goS goT
+  have front := direct_call_public (args := inverseBitsliceArgs) 0x0f#64 same.pc (by decide +kernel) goS goT
     (stackS.trans (stack.trans stackT.symm))
   obtain ⟨callS, ptrS, modeS⟩ := encrypt_inverse_call_effect base s pc liveS target
   obtain ⟨callT, ptrT, modeT⟩ := encrypt_inverse_call_effect base t (same.pc.symm.trans pc) liveT target
@@ -188,11 +188,11 @@ private theorem encrypt_inverse_public (base : Val) {s t : Cpu} (same : PublicRe
     · exact modeS.trans modeT.symm
   exact congrArg₂ List.append front (encrypt_public_bitslice base ready callS.live callT.live callS.pc a b)
 
-private theorem inverse_return_layout (base : Val) (s : Cpu) (pc : s.rip = encryptPC base 0x67) (live : s.ms = none)
+private theorem inverse_return_layout (base : Val) (s : Cpu) (pc : s.rip = encryptPC base 0x72) (live : s.ms = none)
     (a : EncryptBitsliceAccess base (encryptInverseEntry s) true)
-    (target : canonical (encryptBitslicePC base) = true) (ret : canonical (encryptPC base 0x76) = true) :
+    (target : canonical (encryptBitslicePC base) = true) (ret : canonical (encryptPC base 0x81) = true) :
     let out := executeBitslice (encryptInverseEntry s)
-    out.rip = encryptPC base 0x76 ∧ out.regs.get .rsp = s.regs.get .rsp ∧ out.ms = none := by
+    out.rip = encryptPC base 0x81 ∧ out.regs.get .rsp = s.regs.get .rsp ∧ out.ms = none := by
   obtain ⟨call, _, _⟩ := encrypt_inverse_call_effect base s pc live target
   have back : canonical ((encryptInverseEntry s).mem.readSize .q ((encryptInverseEntry s).regs.get .rsp)) = true := by
     rw [call.link]; exact ret

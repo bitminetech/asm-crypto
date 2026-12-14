@@ -1,5 +1,6 @@
 import Proofs.AES128CTR.X86EncryptRoundGeometry
 import Proofs.AES128CTR.X86EncryptLeaf
+import Proofs.AES128CTR.X86CalleeRegions
 
 namespace Crypto.AES128CTR.X86_64
 
@@ -275,7 +276,7 @@ theorem encrypt4_access_of_regions (base : Val) (s : Cpu) (live : s.ms = none)
   rw [doneEq] at finished
   generalize doneEq' : encrypt4Rounds s = done at finished
   obtain ⟨_, regs, stack, _, running, next, kept⟩ := finished
-  have donePC : done.rip = encryptPC base 0x67 := next
+  have donePC : done.rip = encryptPC base 0x72 := next
   have doneSP : done.regs.get .rsp = encrypt4WorkTop s := stack.trans sp
   have doneData : done.regs.get .rbp = encrypt4Buffer s := (regs .rbp (Or.inr (Or.inl rfl))).trans data
   have doneLiterals : CtrLiteralsLoaded base done.mem := fun i =>

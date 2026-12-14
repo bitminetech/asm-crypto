@@ -21,7 +21,7 @@ def copyRoundWords : List Arm64.Instr :=
   [.stp .W64 .x10 .x11 (.Offset .x0 0), .stp .W64 .x10 .x11 (.Offset .x0 16),
     .stp .W64 .x10 .x11 (.Offset .x0 32), .stp .W64 .x10 .x11 (.Offset .x0 48)]
 
-def roundBitsliceCall : List Arm64.Instr := [.adr false .x1 0xdc8#64, .bl 0x1e4#64]
+def roundBitsliceCall : List Arm64.Instr := [.adr false .x1 0xdd8#64, .bl 0x1e4#64]
 
 set_option maxRecDepth 4096 in
 theorem schedule_copy_bound :
@@ -97,7 +97,7 @@ structure ExpandRoundAccess (s : Arm64.State) : Prop where
 
 theorem round_call_effect (s : Arm64.State) :
     let out := runDecoded roundBitsliceCall s
-    bitsliceBuffer out = s.readReg64 .x0 ∧ out.readReg64 .x1 = s.pc + 0xdc8#64 ∧
+    bitsliceBuffer out = s.readReg64 .x0 ∧ out.readReg64 .x1 = s.pc + 0xdd8#64 ∧
       out.mem = s.mem ∧ out.sp = s.sp ∧ out.status = s.status ∧ out.readReg64 .lr = s.pc + 8#64 ∧
       out.readReg64 .x20 = s.readReg64 .x20 ∧ out.readReg64 .x21 = s.readReg64 .x21 := by
   simp (config := {decide := true}) [roundBitsliceCall, runDecoded, bitsliceBuffer, Arm64.execInstWithSvc,

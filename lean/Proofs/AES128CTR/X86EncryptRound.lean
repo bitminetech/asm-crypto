@@ -1,5 +1,6 @@
 import Proofs.AES128CTR.X86EncryptRoundCalls
 import Proofs.AES128CTR.X86SboxLeaf
+import Proofs.AES128CTR.X86MixCall
 
 namespace Crypto.AES128CTR.X86_64
 
@@ -7,7 +8,7 @@ open X86
 open Crypto.ChaCha20.X86_64 (execute)
 
 def encryptSubstituted (s : Cpu) : Cpu := executeSbox (encryptSboxEntry s)
-def encryptMixed (s : Cpu) : Cpu := executeMix (encryptMixEntry (encryptSubstituted s))
+def encryptMixed (s : Cpu) : Cpu := executeMixCall (encryptMixEntry (encryptSubstituted s))
 def executeEncryptRound (s : Cpu) : Cpu := execute encryptRoundLatch (encryptMixed s)
 
 def encryptReadPlanes (s : Cpu) (data : Val) : Planes 64 :=
@@ -18,12 +19,13 @@ structure EncryptRoundTargets (base : Val) : Prop where
   sboxCode : canonicalSpan (base + BitVec.ofNat 64 sboxOffset + 125#64) ((sboxOperations.map sboxSpan).sum + 29)
   mix : canonical (mixPC base 0) = true
   afterSbox : canonical (encryptPC base 0x43) = true
-  afterMix : canonical (encryptPC base 0x5e) = true
+  afterMix : canonical (encryptPC base 0x69) = true
   loop : canonical (encryptPC base 0x3b) = true
 
 structure EncryptRoundAccess (base : Val) (s : Cpu) : Prop where
   sbox : SboxLeafSeparation (encryptSboxEntry s)
-  mix : MixLeafAccess base (encryptMixEntry (encryptSubstituted s))
+  mix : MixLeafAccess base (mixSelected (encryptMixEntry (encryptSubstituted s)))
+  selector : mixSelector (encryptMixEntry (encryptSubstituted s)) = if s.regs.get .r12 = 10#64 then 0#64 else 1#64
   dataOutsideCall : ∀ i j : Fin 8,
     8 ≤ (laneAddress (s.regs.get .rbp) i + BitVec.ofNat 64 j.val - encryptCallStack s).toNat
   keyOutside : ∀ i j : Fin 8,
@@ -55,11 +57,12 @@ theorem encrypt_round_effect (base : Val) (s : Cpu) (round : Fin 10)
       mixRound (substitute (encryptReadPlanes s (s.regs.get .rbp))) (encryptReadPlanes s (encryptMixKey s)) (round.val != 9) ∧
     (∀ r, EncryptSavedRegister r → out.regs.get r = s.regs.get r) ∧
     out.regs.get .r12 = BitVec.ofNat 64 (round.val + 2) ∧ out.regs.get .rsp = s.regs.get .rsp ∧ out.ms = none ∧
-    out.rip = encryptPC base (if round.val + 1 < 10 then 0x3b else 0x67) ∧
+    out.rip = encryptPC base (if round.val + 1 < 10 then 0x3b else 0x72) ∧
     (∀ p, OutsideEncryptRound s p → out.mem.read p = s.mem.read p) := by
   let entry := encryptSboxEntry s
   let sub := encryptSubstituted s
-  let ready := encryptMixEntry sub
+  let raw := encryptMixEntry sub
+  let ready := mixSelected raw
   let mixed := encryptMixed s
   obtain ⟨sboxCall, sboxArg, sboxRegs⟩ := encrypt_sbox_call_effect base s live pc targets.sbox
   have sboxCode : canonicalSpan (entry.rip + 125#64) ((sboxOperations.map sboxSpan).sum + 29) := by
@@ -89,19 +92,26 @@ theorem encrypt_round_effect (base : Val) (s : Cpu) (round : Fin 10)
   have schedule := still .rbx (Or.inl (Or.inl rfl))
   have data := still .rbp (Or.inl (Or.inr (Or.inl rfl)))
   have n := still .r12 (Or.inr rfl)
-  obtain ⟨mixCall, mixArg, mixKey, mixMode, mixRegs⟩ := encrypt_mix_call_effect base sub subLive back targets.mix
+  obtain ⟨mixCall, mixArgRaw, mixKeyRaw, mixMode, mixRegs⟩ := encrypt_mix_call_effect base sub subLive back targets.mix
+  have selected (r : GPR) (other : r ≠ .rdx) : ready.regs.get r = raw.regs.get r :=
+    mix_selected_reg _ _ other
+  have mixArg := (selected .rdi (by decide)).trans mixArgRaw
+  have mixKey := (selected .rsi (by decide)).trans mixKeyRaw
+  have stackRaw := selected .rsp (by decide)
+  have linkRaw : ready.mem.readSize .q (ready.regs.get .rsp) = raw.mem.readSize .q (raw.regs.get .rsp) := by
+    rw [stackRaw]; rfl
   have mixLink : canonical (ready.mem.readSize .q (ready.regs.get .rsp)) = true := by
-    rw [mixCall.link]
+    rw [linkRaw, mixCall.link]
     exact targets.afterMix
-  obtain ⟨mixValue, mixKept, mixPC', mixSP, mixLive, mixMem⟩ :=
-    mix_leaf_effect base ready access.mix mixCall.pc mixCall.live mixLink
+  obtain ⟨mixValue, mixKept, mixPC', mixSP, mixLive, mixMem, _⟩ :=
+    mix_leaf_effect base ready access.mix (mix_selected_pc base raw mixCall.pc) mixCall.live mixLink
   have restoredStack : mixed.regs.get .rsp = s.regs.get .rsp := by
     change (executeMix ready).regs.get .rsp = _
-    rw [mixSP, mixCall.stack, subSlot, encryptCallStack, BitVec.sub_add_cancel]
-  have mixBack : mixed.rip = encryptPC base 0x5e := mixPC'.trans mixCall.link
+    rw [mixSP, stackRaw, mixCall.stack, subSlot, encryptCallStack, BitVec.sub_add_cancel]
+  have mixBack : mixed.rip = encryptPC base 0x69 := mixPC'.trans (linkRaw.trans mixCall.link)
   have mixIndex : mixed.regs.get .r12 = BitVec.ofNat 64 (round.val + 1) :=
     (mixKept .r12 (by decide) (by decide) (by decide)).trans
-      ((mixRegs _ (by decide) (by decide) (by decide) (by decide)).trans (n.trans index))
+      ((selected _ (by decide)).trans ((mixRegs _ (by decide) (by decide) (by decide) (by decide) (by decide)).trans (n.trans index)))
   obtain ⟨registers, memory, active, cursor⟩ :=
     encrypt_round_latch_effect base mixed round mixLive mixIndex mixBack targets.loop
   unfold executeEncryptRound
@@ -138,10 +148,8 @@ theorem encrypt_round_effect (base : Val) (s : Cpu) (round : Fin 10)
       exact (mixCall.outside _ (by rwa [subSlot])).trans
         ((subMem _ frame (by rwa [sboxArg])).trans (sboxCall.outside _ slot))
     have mode : mixColumnsEnabled ready = (round.val != 9) := by
-      unfold mixColumnsEnabled
-      have flag : ready.regs.get .rdx = (if sub.regs.get .r12 = 10#64 then 0#64 else 1#64) := mixMode
-      rw [flag]
-      simp only [n, index, last_round]
+      rw [show mixColumnsEnabled ready = _ from mix_selected_mode raw, access.selector]
+      simp only [index, last_round]
       by_cases final : round.val = 9 <;> simp [final]
     have mixedArg : mixed.regs.get .rdi = s.regs.get .rbp :=
       (mixKept .rdi (by decide) (by decide) (by decide)).trans (mixArg.trans data)
@@ -160,7 +168,7 @@ theorem encrypt_round_effect (base : Val) (s : Cpu) (round : Fin 10)
       rcases kept with rfl | rfl | rfl | rfl | rfl <;> unfold keepRowRegister <;> decide
     obtain ⟨count, row, rcx, rdi, rsi, rdx, rsp⟩ := stable
     rw [registers, Regs.get_set_ne _ _ _ _ count.symm]
-    exact (mixKept r row rcx rsp).trans ((mixRegs r rdi rsi rdx rsp).trans (still r (Or.inl kept)))
+    exact (mixKept r row rcx rsp).trans ((selected r rdx).trans ((mixRegs r rdi rsi rdx row.1 rsp).trans (still r (Or.inl kept))))
   · rw [registers, Regs.get_set_same]
   · rw [registers, Regs.get_set_ne _ _ _ _ (by decide : GPR.r12 ≠ GPR.rsp)]
     exact restoredStack
@@ -183,7 +191,7 @@ theorem encrypt_round_effect (base : Val) (s : Cpu) (round : Fin 10)
     have mixFrame : (mixEntry ready).regs.get .rsp = (s.regs.get .rsp - 360#64) + BitVec.ofNat 64 280 := by
       change (execute mixEnterCode ready).regs.get .rsp = _
       rw [prologue, Regs.get_set_ne _ _ _ _ (by decide : GPR.rcx ≠ GPR.rsp), Regs.get_set_same,
-        mixStack, mixCall.stack, subSlot]
+        mixStack, stackRaw, mixCall.stack, subSlot]
       simp [encryptCallStack, BitVec.sub_eq_add_neg, BitVec.add_assoc]
     have mixSafe : OutsideMixWrites (mixEntry ready) p := by
       constructor

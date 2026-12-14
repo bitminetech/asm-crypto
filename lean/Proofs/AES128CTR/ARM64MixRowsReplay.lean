@@ -12,10 +12,10 @@ def mixRowColumnsCode : List Arm64.Instr := (middleColumnsCode ++ [saveMixScratc
 
 set_option maxRecDepth 8192 in
 theorem mix_rows_replay_bound :
-    checkStraightLine (routineImage mixInstructions) 0x18 mixRowStartCode = true ∧
-    checkStraightLine (routineImage mixInstructions) 0x54 mixRowColumnsCode = true ∧
-    checkStraightLine (routineImage mixInstructions) 0x88 [saveMixRow] = true ∧
-    checkStraightLine (routineImage mixInstructions) 0x8c mixRowControl = true := by
+    checkStraightLine (routineImage mixInstructions) 0x1c mixRowStartCode = true ∧
+    checkStraightLine (routineImage mixInstructions) 0x58 mixRowColumnsCode = true ∧
+    checkStraightLine (routineImage mixInstructions) 0x8c [saveMixRow] = true ∧
+    checkStraightLine (routineImage mixInstructions) 0x90 mixRowControl = true := by
   decide +kernel
 
 private def rowSelected (s : Arm64.State) : Arm64.State :=
@@ -47,11 +47,11 @@ theorem mix_rows_event_bound (s : Arm64.State) (n : Nat) : (mixRowsEvents s n).l
 attribute [local irreducible] runDecoded shiftRowsCode middleColumnsCode runMixRow mixIteration
 
 private theorem row_select_native (base : BitVec 64) (s : Arm64.State) (access : MixRowAccess s)
-    (pc : s.pc = CtrRoutine.mix.address base + 0x18#64) (live : s.status = .Running)
+    (pc : s.pc = CtrRoutine.mix.address base + 0x1c#64) (live : s.status = .Running)
     (loaded : CtrCodeLoaded base s.mem) :
     let out := rowSelected s
     CtrNativeRun base s (decodedEvents mixRowStartCode s) out ∧
-      out.pc = CtrRoutine.mix.address base + (if mixColumnMode s then 0x54#64 else 0x88#64) := by
+      out.pc = CtrRoutine.mix.address base + (if mixColumnMode s then 0x58#64 else 0x8c#64) := by
   let first := runDecoded [loadMixRow] s
   let shifted := runDecoded shiftRowsCode first
   obtain ⟨_, loadFrame, _, loadPC⟩ := load_row_effect s access.read
@@ -79,19 +79,19 @@ private theorem row_without_columns (s : Arm64.State) (mode : mixColumnMode s �
   simp only [if_neg mode, rowSelected]
 
 private theorem mix_row_observed (base : BitVec 64) (s : Arm64.State) (access : MixRowAccess s)
-    (pc : s.pc = CtrRoutine.mix.address base + 0x18#64) (live : s.status = .Running)
+    (pc : s.pc = CtrRoutine.mix.address base + 0x1c#64) (live : s.status = .Running)
     (loaded : CtrCodeLoaded base s.mem) :
     CtrNativeRun base s (mixRowEvents s) (runMixRow s) := by
   let selected := rowSelected s
   obtain ⟨front, cursor⟩ := row_select_native base s access pc live loaded
   have done : (runMixRow s).status = .Running := (mix_row_effect s access).2.1.status.trans live
   by_cases mode : mixColumnMode s = true
-  · have atTail : selected.pc = CtrRoutine.mix.address base + 0x54#64 := by simpa only [mode, if_true] using cursor
+  · have atTail : selected.pc = CtrRoutine.mix.address base + 0x58#64 := by simpa only [mode, if_true] using cursor
     have path := row_with_columns s mode
     rw [path] at done ⊢
     have after := native_observed_fragment (routine := .mix) mix_rows_replay_bound.2.1 atTail (front.keeps_code loaded) done
     simpa only [mixRowEvents, if_pos mode] using front.append after
-  · have atTail : selected.pc = CtrRoutine.mix.address base + 0x88#64 := by simpa only [if_neg mode] using cursor
+  · have atTail : selected.pc = CtrRoutine.mix.address base + 0x8c#64 := by simpa only [if_neg mode] using cursor
     have path := row_without_columns s mode
     rw [path] at done ⊢
     have after := native_observed_fragment (routine := .mix) mix_rows_replay_bound.2.2.1 atTail (front.keeps_code loaded) done
@@ -99,12 +99,12 @@ private theorem mix_row_observed (base : BitVec 64) (s : Arm64.State) (access : 
 
 private theorem mix_iteration_observed (base : BitVec 64) (s : Arm64.State) (i : Fin 8)
     (access : MixRowAccess s) (index : mixRowIndex s = BitVec.ofNat 64 (8 * i.val))
-    (pc : s.pc = CtrRoutine.mix.address base + 0x18#64) (live : s.status = .Running)
+    (pc : s.pc = CtrRoutine.mix.address base + 0x1c#64) (live : s.status = .Running)
     (loaded : CtrCodeLoaded base s.mem) :
     CtrNativeRun base s (mixIterationEvents s) (mixIteration s) := by
   have row := mix_row_observed base s access pc live loaded
   obtain ⟨_, _, cursor⟩ := mix_row_effect s access
-  have atControl : (runMixRow s).pc = CtrRoutine.mix.address base + 0x8c#64 := by
+  have atControl : (runMixRow s).pc = CtrRoutine.mix.address base + 0x90#64 := by
     rw [cursor, pc, BitVec.add_assoc]
     rfl
   have done : (mixIteration s).status = .Running := (mix_iteration_effect s i index access).2.2.1.status.trans live
@@ -130,7 +130,7 @@ private theorem mix_row_grants {base : BitVec 64} {s prior : Arm64.State} {event
     exact access.scratchWrite (frame.mode.symm.trans mode) i
 
 theorem run_mix_rows_observed (base : BitVec 64) (s : Arm64.State) (access : MixLoopAccess s) (zero : mixRowIndex s = 0#64)
-    (count : Nat) (bound : count ≤ 8) (pc : s.pc = CtrRoutine.mix.address base + 0x18#64)
+    (count : Nat) (bound : count ≤ 8) (pc : s.pc = CtrRoutine.mix.address base + 0x1c#64)
     (live : s.status = .Running) (loaded : CtrCodeLoaded base s.mem) :
     CtrNativeRun base s (mixRowsEvents s count) (runMixRows s count) := by
   induction count with
@@ -140,7 +140,7 @@ theorem run_mix_rows_observed (base : BitVec 64) (s : Arm64.State) (access : Mix
     let prior := runMixRows s n
     have front := ih (by omega)
     obtain ⟨_, index, frame, cursor⟩ := run_mix_rows_effect s access zero n (by omega)
-    have location : prior.pc = CtrRoutine.mix.address base + 0x18#64 := by
+    have location : prior.pc = CtrRoutine.mix.address base + 0x1c#64 := by
       rw [cursor, if_neg (by omega : n ≠ 8)]
       exact pc
     have grants := mix_row_grants front access i index frame
@@ -149,14 +149,14 @@ theorem run_mix_rows_observed (base : BitVec 64) (s : Arm64.State) (access : Mix
     exact front.append replay
 
 theorem run_mix_rows_replay (base : BitVec 64) (s : Arm64.State) (access : MixLoopAccess s) (zero : mixRowIndex s = 0#64)
-    (count : Nat) (bound : count ≤ 8) (pc : s.pc = CtrRoutine.mix.address base + 0x18#64)
+    (count : Nat) (bound : count ≤ 8) (pc : s.pc = CtrRoutine.mix.address base + 0x1c#64)
     (live : s.status = .Running) (loaded : CtrCodeLoaded base s.mem) :
     ∃ events : List InstructionObservation, CtrNativeRun base s events (runMixRows s count) :=
   ⟨mixRowsEvents s count, run_mix_rows_observed base s access zero count bound pc live loaded⟩
 
 set_option maxRecDepth 8192 in
 private theorem mix_row_public {base : BitVec 64} {s t : Arm64.State}
-    (same : PublicRegisters mixRowPublicRegisters s t) (pc : s.pc = CtrRoutine.mix.address base + 0x18#64)
+    (same : PublicRegisters mixRowPublicRegisters s t) (pc : s.pc = CtrRoutine.mix.address base + 0x1c#64)
     (accessS : MixRowAccess s) (accessT : MixRowAccess t)
     (liveS : s.status = .Running) (liveT : t.status = .Running)
     (codeS : CtrCodeLoaded base s.mem) (codeT : CtrCodeLoaded base t.mem) :
@@ -180,14 +180,14 @@ private theorem mix_row_public {base : BitVec 64} {s t : Arm64.State}
   have completedT := (mix_row_effect t accessT).2.1.status.trans liveT
   by_cases columns : mixColumnMode s = true
   · have active := mode.symm.trans columns
-    have atTail : (rowSelected s).pc = CtrRoutine.mix.address base + 0x54#64 := by simpa only [columns, if_true] using branchPC
+    have atTail : (rowSelected s).pc = CtrRoutine.mix.address base + 0x58#64 := by simpa only [columns, if_true] using branchPC
     rw [row_with_columns s columns] at completedS ⊢
     rw [row_with_columns t active] at completedT ⊢
     obtain ⟨tail, done⟩ := observed_fragment_public (routine := .mix) mix_rows_replay_bound.2.1
       (by decide +kernel) (by decide +kernel) prepared atTail nextS nextT completedS completedT
     exact ⟨by simpa only [mixRowEvents, if_pos columns, if_pos active] using congrArg₂ List.append head tail, done⟩
   · have inactive : mixColumnMode t ≠ true := mode ▸ columns
-    have atTail : (rowSelected s).pc = CtrRoutine.mix.address base + 0x88#64 := by simpa only [if_neg columns] using branchPC
+    have atTail : (rowSelected s).pc = CtrRoutine.mix.address base + 0x8c#64 := by simpa only [if_neg columns] using branchPC
     rw [row_without_columns s columns] at completedS ⊢
     rw [row_without_columns t inactive] at completedT ⊢
     obtain ⟨tail, done⟩ := observed_fragment_public (routine := .mix) mix_rows_replay_bound.2.2.1
@@ -196,7 +196,7 @@ private theorem mix_row_public {base : BitVec 64} {s t : Arm64.State}
 
 set_option maxRecDepth 8192 in
 private theorem mix_iteration_public {base : BitVec 64} {s t : Arm64.State} (i : Fin 8)
-    (same : PublicRegisters mixRowPublicRegisters s t) (pc : s.pc = CtrRoutine.mix.address base + 0x18#64)
+    (same : PublicRegisters mixRowPublicRegisters s t) (pc : s.pc = CtrRoutine.mix.address base + 0x1c#64)
     (accessS : MixRowAccess s) (accessT : MixRowAccess t)
     (indexS : mixRowIndex s = BitVec.ofNat 64 (8 * i.val)) (indexT : mixRowIndex t = BitVec.ofNat 64 (8 * i.val))
     (liveS : s.status = .Running) (liveT : t.status = .Running)
@@ -206,7 +206,7 @@ private theorem mix_iteration_public {base : BitVec 64} {s t : Arm64.State} (i :
   have rowS := mix_row_observed base s accessS pc liveS codeS
   have rowT := mix_row_observed base t accessT (same.pc.symm.trans pc) liveT codeT
   have cursor := (mix_row_effect s accessS).2.2
-  have atControl : (runMixRow s).pc = CtrRoutine.mix.address base + 0x8c#64 := by rw [cursor, pc, BitVec.add_assoc]; rfl
+  have atControl : (runMixRow s).pc = CtrRoutine.mix.address base + 0x90#64 := by rw [cursor, pc, BitVec.add_assoc]; rfl
   have doneS : (mixIteration s).status = .Running := (mix_iteration_effect s i indexS accessS).2.2.1.status.trans liveS
   have doneT : (mixIteration t).status = .Running := (mix_iteration_effect t i indexT accessT).2.2.1.status.trans liveT
   unfold mixIteration at doneS doneT ⊢
@@ -216,7 +216,7 @@ private theorem mix_iteration_public {base : BitVec 64} {s t : Arm64.State} (i :
 
 set_option maxRecDepth 8192 in
 theorem mix_rows_public_trace {base : BitVec 64} {s t : Arm64.State} (count : Nat) (bound : count ≤ 8)
-    (same : PublicRegisters mixRowPublicRegisters s t) (pc : s.pc = CtrRoutine.mix.address base + 0x18#64)
+    (same : PublicRegisters mixRowPublicRegisters s t) (pc : s.pc = CtrRoutine.mix.address base + 0x1c#64)
     (accessS : MixLoopAccess s) (accessT : MixLoopAccess t) (zeroS : mixRowIndex s = 0#64) (zeroT : mixRowIndex t = 0#64)
     (liveS : s.status = .Running) (liveT : t.status = .Running)
     (codeS : CtrCodeLoaded base s.mem) (codeT : CtrCodeLoaded base t.mem) :
@@ -231,7 +231,7 @@ theorem mix_rows_public_trace {base : BitVec 64} {s t : Arm64.State} (count : Na
     have frontT := run_mix_rows_observed base t accessT zeroT n (by omega) (same.pc.symm.trans pc) liveT codeT
     obtain ⟨_, indexS, frameS, cursorS⟩ := run_mix_rows_effect s accessS zeroS n (by omega)
     obtain ⟨_, indexT, frameT, _⟩ := run_mix_rows_effect t accessT zeroT n (by omega)
-    have atRow : (runMixRows s n).pc = CtrRoutine.mix.address base + 0x18#64 := by
+    have atRow : (runMixRows s n).pc = CtrRoutine.mix.address base + 0x1c#64 := by
       rw [cursorS, if_neg (by omega : n ≠ 8)]; exact pc
     obtain ⟨tail, out⟩ := mix_iteration_public i next atRow (mix_row_grants frontS accessS i indexS frameS)
       (mix_row_grants frontT accessT i indexT frameT) indexS indexT (frameS.status.trans liveS)

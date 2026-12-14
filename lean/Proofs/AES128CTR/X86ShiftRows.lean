@@ -17,10 +17,10 @@ def shiftRowLiteral (i : Fin 6) : Val :=
 private def shiftAmount (i : Fin 6) : BitVec 8 := (#v[4#8, 12#8, 8#8, 8#8, 12#8, 4#8]).get i
 private def shiftLeft (i : Fin 6) : Bool := i.val % 2 = 1
 private def shiftDisplacement (i : Fin 6) : Val :=
-  BitVec.ofNat 64 (literalsOffset + 8 * i.val - (mixOffset + 0x14 + 17 * i.val + 14))
+  BitVec.ofNat 64 (literalsOffset + 8 * i.val - (mixOffset + 0x17 + 17 * i.val + 14))
 
 def rowZeroCode : List Instr :=
-  [⟨.mov .q (.reg .r9) (ripLiteral 0x2a7#64), 7⟩, ⟨.bin .and .q (.reg .r9) (.reg .r8), 3⟩]
+  [⟨.mov .q (.reg .r9) (ripLiteral 0x2a4#64), 7⟩, ⟨.bin .and .q (.reg .r9) (.reg .r8), 3⟩]
 
 def rowTermCode (i : Fin 6) : List Instr :=
   [move .rax .r8,
@@ -29,13 +29,13 @@ def rowTermCode (i : Fin 6) : List Instr :=
     ⟨.bin .or .q (.reg .r9) (.reg .rax), 3⟩]
 
 theorem row_zero_bound :
-    ((mixInstructions.drop 3).take 2).mapM decodeChunk = some rowZeroCode ∧
-    BitVec.ofNat 64 (mixOffset + 0xa + 7) + 0x2a7#64 = BitVec.ofNat 64 (literalsOffset + 96) := by
+    (((mixInstructions.drop 1).drop 3).take 2).mapM decodeChunk = some rowZeroCode ∧
+    BitVec.ofNat 64 (mixOffset + 0xd + 7) + 0x2a4#64 = BitVec.ofNat 64 (literalsOffset + 96) := by
   decide +kernel
 
 theorem row_term_bound (i : Fin 6) :
-    ((mixInstructions.drop (5 + 4 * i.val)).take 4).mapM decodeChunk = some (rowTermCode i) ∧
-    BitVec.ofNat 64 (mixOffset + 0x14 + 17 * i.val + 14) + shiftDisplacement i =
+    (((mixInstructions.drop 1).drop (5 + 4 * i.val)).take 4).mapM decodeChunk = some (rowTermCode i) ∧
+    BitVec.ofNat 64 (mixOffset + 0x17 + 17 * i.val + 14) + shiftDisplacement i =
       BitVec.ofNat 64 (literalsOffset + 8 * i.val) := by
   fin_cases i <;> decide +kernel
 
@@ -56,11 +56,11 @@ theorem ShiftRowsFrame.trans {a b c : Cpu} (ab : ShiftRowsFrame a b) (bc : Shift
       bc.mem.trans ab.mem, bc.active⟩
 
 theorem row_zero_effect (s : Cpu) (base : Val) (live : s.ms = none)
-    (pc : s.rip = base + BitVec.ofNat 64 (mixOffset + 0xa)) (literals : ShiftRowsLiterals base s.mem) :
+    (pc : s.rip = base + BitVec.ofNat 64 (mixOffset + 0xd)) (literals : ShiftRowsLiterals base s.mem) :
     let out := execute rowZeroCode s
     out.regs.get .r9 = s.regs.get .r8 &&& 0x1111111111111111#64 ∧
-      ShiftRowsFrame s out ∧ out.rip = base + BitVec.ofNat 64 (mixOffset + 0x14) := by
-  have addr : s.rip + 7#64 + 0x2a7#64 = base + BitVec.ofNat 64 (literalsOffset + 96) := by
+      ShiftRowsFrame s out ∧ out.rip = base + BitVec.ofNat 64 (mixOffset + 0x17) := by
+  have addr : s.rip + 7#64 + 0x2a4#64 = base + BitVec.ofNat 64 (literalsOffset + 96) := by
     simpa only [pc, BitVec.ofNat_add, BitVec.add_assoc] using congrArg (base + ·) row_zero_bound.2
   simp only [execute, rowZeroCode, ripLiteral, List.foldl_cons, List.foldl_nil]
   rw [step_mov_reg_mem .q .r9 _ live rfl]
@@ -75,7 +75,7 @@ theorem row_zero_effect (s : Cpu) (base : Val) (live : s.ms = none)
 
 set_option maxRecDepth 4096 in
 theorem row_term_effect (s : Cpu) (base : Val) (i : Fin 6) (live : s.ms = none)
-    (pc : s.rip = base + BitVec.ofNat 64 (mixOffset + 0x14 + 17 * i.val))
+    (pc : s.rip = base + BitVec.ofNat 64 (mixOffset + 0x17 + 17 * i.val))
     (literals : ShiftRowsLiterals base s.mem) :
     let out := execute (rowTermCode i) s
     out.regs.get .r9 = s.regs.get .r9 ||| rowTerm i (s.regs.get .r8) ∧
@@ -111,10 +111,10 @@ def rowTermsValue (word : Val) : Nat → Val → Val
   | n + 1, acc => rowTermsValue word n acc ||| (if h : n < 6 then rowTerm ⟨n, h⟩ word else 0#64)
 
 private theorem rows_effect (s : Cpu) (base : Val) (n : Nat) (fit : n ≤ 6) (live : s.ms = none)
-    (pc : s.rip = base + BitVec.ofNat 64 (mixOffset + 0x14)) (literals : ShiftRowsLiterals base s.mem) :
+    (pc : s.rip = base + BitVec.ofNat 64 (mixOffset + 0x17)) (literals : ShiftRowsLiterals base s.mem) :
     let out := execute (rowTerms n) s
     out.regs.get .r9 = rowTermsValue (s.regs.get .r8) n (s.regs.get .r9) ∧
-      ShiftRowsFrame s out ∧ out.rip = base + BitVec.ofNat 64 (mixOffset + 0x14 + 17 * n) := by
+      ShiftRowsFrame s out ∧ out.rip = base + BitVec.ofNat 64 (mixOffset + 0x17 + 17 * n) := by
   induction n with
   | zero => exact ⟨rfl, ⟨fun _ _ _ => rfl, rfl, live⟩, pc⟩
   | succ n ih =>
@@ -136,10 +136,10 @@ private theorem rows_effect (s : Cpu) (base : Val) (n : Nat) (fit : n ≤ 6) (li
 def shiftRowsCode : List Instr := rowZeroCode ++ rowTerms 6
 
 theorem shift_rows_effect (s : Cpu) (base : Val) (live : s.ms = none)
-    (pc : s.rip = base + BitVec.ofNat 64 (mixOffset + 0xa)) (literals : ShiftRowsLiterals base s.mem) :
+    (pc : s.rip = base + BitVec.ofNat 64 (mixOffset + 0xd)) (literals : ShiftRowsLiterals base s.mem) :
     let out := execute shiftRowsCode s
     out.regs.get .r9 = shiftRowsPlane (s.regs.get .r8) ∧ ShiftRowsFrame s out ∧
-      out.rip = base + BitVec.ofNat 64 (mixOffset + 0x7a) := by
+      out.rip = base + BitVec.ofNat 64 (mixOffset + 0x7d) := by
   let first := execute rowZeroCode s
   obtain ⟨val, frame, next⟩ := row_zero_effect s base live pc literals
   have masks : ShiftRowsLiterals base first.mem := by rw [frame.mem]; exact literals

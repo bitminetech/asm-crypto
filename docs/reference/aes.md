@@ -270,54 +270,62 @@ ISA and SHA build profiles.
 
 ## Function `crypto_aes128_mix`
 
-Applies ShiftRows, then MixColumns when asked, then AddRoundKey, to the 64 bytes in `Planes`, in place.
+Applies ShiftRows, optional MixColumns, and AddRoundKey in place to four AES blocks held in eight 64-bit bit planes.
 
 ### Signature
 
 ```
-crypto_aes128_mix(planes, round_key, columns) -> nothing
+crypto_aes128_mix(planes, round_key, columns) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `planes` | state | `Planes` |
-| `round_key` | input | `Planes`, one round key of a `Schedule` |
-| `columns` | input | u64 by value: 1 for MixColumns, 0 for the last round |
+| `planes` | state | Pointer to 64 readable and writable bytes in `Planes` format |
+| `round_key` | input | Pointer to 64 readable bytes holding one round key from a `Schedule` |
+| `columns` | input | Pointer to a readable little-endian u64. Zero skips MixColumns. Every nonzero value applies it. |
 
 ### Caller must
 
-- Keep the writable `planes` buffer apart from the read-only `round_key` and pass `columns` as 0 or 1.
+- Pass all three buffer pointers aligned to eight bytes. Keep the writable planes and stack ranges disjoint from each other and from the shared key, selector, return link and image bytes.
+- Keep the linked AES routine image and literals in the placement used to resolve their linked addresses. Grant execution on the image and read access to the referenced literals and return slot. Supply an aligned, valid return link outside this routine. On RISC-V, place the image, return target and borrowed ranges in the pinned Sail scalar RAM mapping from `0x80000000` through `0xffffffff`, including the bytes needed for instruction fetch past compressed instruction boundaries.
+- Publish when a call occurs, its buffer and stack addresses, return location and selector. Prepare the data and key under the caller's secret-data rules and disclose the resulting planes only when the caller authorizes that disclosure. A caller sharing the result buffer with a concurrent observer must wait until the call returns.
 
 ### Function does
 
-- ShiftRows: moves row r of each block 4r bits down in its 16-bit lane, wrapping inside the lane.
-- MixColumns: with u = rot1(a) and t = a ^ u, writes xtime(t) ^ u ^ rot2(t), where rotk takes row r + k of the same column to row r.
-- AddRoundKey: XORs `round_key`.
+- Apply EthLib ShiftRows in each of the four blocks, apply EthLib MixColumns when the selector is nonzero, and XOR the bitsliced round key.
+- Return a u64 status of zero.
 
 ### Function never
 
-- Writes more than `planes` and its own stack.
-- Makes an OS call.
+- Write outside the planes and its private stack.
+- Make an OS call.
+- Use the key or input plane values to select instructions or memory addresses. The paired first-return traces compare calls with the same public placement and selector under the modeled instruction costs.
 
 ### Limits
 
-- Stack of its own: 80 bytes on x86-64 (return address included), 64 bytes on ARM64, 112 bytes on RISC-V.
+| ISA | Stack bytes | Step bound |
+|---|---:|---:|
+| x86-64 | 80 including the return address | 509 |
+| ARM64 | 64 | 359 |
+| RISC-V | 112 | 532 |
 
 ### ABI
 
 - Role: L0.
 - Symbol: `crypto_aes128_mix`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6). It returns no status.
+- Convention: core ABI for each ISA (ARCHITECTURE.md section 6).
 - Argument order: `planes`, `round_key`, `columns`.
+- Return: zero in the u64 status register.
 
 ### Reference
 
-[`aes128Mix`](../../lean/Reference/AES128Mix.lean) composes EthLib ShiftRows, optional MixColumns, and AddRoundKey.
+[`aes128Mix`](../../lean/Reference/AES128Mix.lean) composes ShiftRows, optional MixColumns, and AddRoundKey from Ethereum EthLib at commit `784bccaf1632af158cbe8fd7c056137cfd6c47b8`.
 
 ### Proofs
 
+- [typed statement for `equal`](../../tests/runner/lean/ExpectedAES128Mix.lean)
 - [`equal` statements for `crypto_aes128_mix`](#equal-proof-profiles)
 
 ## Type `Aes128Key`

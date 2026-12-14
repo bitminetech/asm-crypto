@@ -18,8 +18,8 @@ theorem encrypt4_fragments_checked :
     checkFragment .encrypt 0xe (forwardBitsliceArgs ++ [forwardBitsliceCall]) = true ∧
     checkFragment .encrypt 0x23 [mixResetIndex] = true ∧
     checkFragment .encrypt 0x35 [startRound] = true ∧
-    checkFragment .encrypt 0x67 (inverseBitsliceArgs ++ [inverseBitsliceCall]) = true ∧
-    checkFragment .encrypt 0x76 (returnCode 8#64 4) = true := by
+    checkFragment .encrypt 0x72 (inverseBitsliceArgs ++ [inverseBitsliceCall]) = true ∧
+    checkFragment .encrypt 0x81 (returnCode 8#64 4) = true := by
   decide +kernel
 
 structure Encrypt4Permissions (base : Val) (a : Authority) (s : Cpu) : Prop where
@@ -253,14 +253,14 @@ private theorem encrypt_rounds_native (base : Val) (a : Authority) (s : Cpu)
 
 set_option maxRecDepth 8192 in
 private theorem encrypt_inverse_native (base : Val) (a : Authority) (s prior : Cpu)
-    (live : prior.ms = none) (pc : prior.rip = encryptPC base 0x67)
+    (live : prior.ms = none) (pc : prior.rip = encryptPC base 0x72)
     (sp : prior.regs.get .rsp = encrypt4WorkTop s) (data : prior.regs.get .rbp = encrypt4Buffer s)
     (access : EncryptBitsliceAccess base (encryptInverseEntry prior) true)
-    (transpose : canonical (encryptBitslicePC base) = true) (next : canonical (encryptPC base 0x76) = true)
+    (transpose : canonical (encryptBitslicePC base) = true) (next : canonical (encryptPC base 0x81) = true)
     (perms : Encrypt4Permissions base a s) (code : CtrCodeLoaded base prior) (entry : CtrCodeAuthority base a) :
     CtrNativeRun base a prior (encryptInverseEvents prior) (executeBitslice (encryptInverseEntry prior)) ∧
       (encryptInverseEvents prior).length ≤ 370 ∧
-      (executeBitslice (encryptInverseEntry prior)).rip = encryptPC base 0x76 ∧
+      (executeBitslice (encryptInverseEntry prior)).rip = encryptPC base 0x81 ∧
       (executeBitslice (encryptInverseEntry prior)).ms = none ∧
       (executeBitslice (encryptInverseEntry prior)).regs.get .rsp = encrypt4WorkTop s := by
   let ready := encryptInverseEntry prior
@@ -302,12 +302,12 @@ private theorem encrypt4_body_native (base : Val) (a : Authority) (s started : C
     (apart : ∀ (r : Fin 11) (i j : Fin 8),
       OutsideEncrypt4Work s (laneAddress (s.regs.get .rdi + BitVec.ofNat 64 (64 * r.val)) i + BitVec.ofNat 64 j.val))
     (inverse : EncryptBitsliceAccess base (encryptInverseEntry (runEncryptRounds started 10)) true)
-    (transpose : canonical (encryptBitslicePC base) = true) (afterInverse : canonical (encryptPC base 0x76) = true)
+    (transpose : canonical (encryptBitslicePC base) = true) (afterInverse : canonical (encryptPC base 0x81) = true)
     (perms : Encrypt4Permissions base a s) (code : CtrCodeLoaded base started) (entry : CtrCodeAuthority base a) :
     let closing := executeBitslice (encryptInverseEntry (runEncryptRounds started 10))
     let events := encryptRoundsEvents started 10 ++ encryptInverseEvents (runEncryptRounds started 10)
     CtrNativeRun base a started events closing ∧ events.length ≤ 370 + 10 * encryptRoundBudget ∧
-      closing.rip = encryptPC base 0x76 ∧ closing.ms = none ∧ closing.regs.get .rsp = encrypt4WorkTop s := by
+      closing.rip = encryptPC base 0x81 ∧ closing.ms = none ∧ closing.regs.get .rsp = encrypt4WorkTop s := by
   have outside : EncryptScheduleOutside started := by
     intro r i j
     have limits := apart r i j
@@ -327,7 +327,7 @@ private theorem encrypt4_body_native (base : Val) (a : Authority) (s started : C
     have priorData : prior.regs.get .rbp = encrypt4Buffer s :=
       (saved .rbp (Or.inr (Or.inl rfl))).trans ptr
     have priorSP : prior.regs.get .rsp = encrypt4WorkTop s := stack.trans sp
-    refine ⟨?_, ?_, ?_, ?_, ?_, perms.mix⟩
+    refine ⟨?_, ?_, ?_, ?_, ?_, perms.mix, perms.direction⟩
     · intro n size
       rw [priorSP]
       exact perms.stackRead n (by omega)
@@ -348,7 +348,7 @@ private theorem encrypt4_body_native (base : Val) (a : Authority) (s started : C
     outside roundPerms code entry 10 (by decide)
   obtain ⟨_, kept, roundsSP, _, roundsLive, roundsPC, _⟩ :=
     encrypt_rounds_effect base started first cursor active targets roundAccess outside 10 (by decide)
-  have atInverse : (runEncryptRounds started 10).rip = encryptPC base 0x67 := roundsPC
+  have atInverse : (runEncryptRounds started 10).rip = encryptPC base 0x72 := roundsPC
   have stack : (runEncryptRounds started 10).regs.get .rsp = encrypt4WorkTop s := roundsSP.trans sp
   have data : (runEncryptRounds started 10).regs.get .rbp = encrypt4Buffer s :=
     (kept .rbp (Or.inr (Or.inl rfl))).trans ptr
@@ -360,7 +360,7 @@ private theorem encrypt4_body_native (base : Val) (a : Authority) (s started : C
   exact ⟨computed.append transposed, by rw [List.length_append]; omega, closePC, closeLive, closeSP⟩
 
 private theorem encrypt4_return_native (base : Val) (a : Authority) (s closing : Cpu)
-    (pc : closing.rip = encryptPC base 0x76) (live : closing.ms = none) (sp : closing.regs.get .rsp = encrypt4WorkTop s)
+    (pc : closing.rip = encryptPC base 0x81) (live : closing.ms = none) (sp : closing.regs.get .rsp = encrypt4WorkTop s)
     (finalLive : (execute (returnCode 8#64 4) closing).ms = none)
     (perms : Encrypt4Permissions base a s) (code : CtrCodeLoaded base closing) (entry : CtrCodeAuthority base a) :
     CtrNativeRun base a closing (observations (returnCode 8#64 4) closing) (execute (returnCode 8#64 4) closing) :=

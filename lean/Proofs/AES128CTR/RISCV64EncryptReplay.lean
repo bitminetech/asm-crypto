@@ -10,7 +10,7 @@ open Crypto.Poly1305.RISCV64 (PublicFlow)
 open Crypto.Poly1305.RISCV64 (callerEnter callerLeave caller_enter_execution savedBase savedOffset)
 open Crypto.HMACSHA256.RISCV64 (frameSlots FrameSlot)
 
-private def roundBudget : Nat := 613 + 242 * sboxOperations.length
+private def roundBudget : Nat := 619 + 242 * sboxOperations.length
 
 def encrypt4Budget : Nat := 113 + 2 * bitsliceInstructions.length + 10 * roundBudget
 
@@ -20,8 +20,8 @@ theorem encrypt_leaf_fragments_checked :
     checkFragment .encrypt 0x1c (encryptForwardArguments ++ [encryptForwardCall]) = true ∧
     checkFragment .encrypt 0x2e [mixKeyReset] = true ∧
     checkFragment .encrypt 0x52 [encryptRoundStart] = true ∧
-    checkFragment .encrypt 0x76 (encryptInverseArguments ++ [encryptInverseCall]) = true ∧
-    checkFragment .encrypt 0x84 ((callerLeave 0).map Op.core) = true := by
+    checkFragment .encrypt 0x82 (encryptInverseArguments ++ [encryptInverseCall]) = true ∧
+    checkFragment .encrypt 0x90 ((callerLeave 0).map Op.core) = true := by
   decide +kernel
 
 private theorem forward_code (s : CPU) :
@@ -205,6 +205,7 @@ private theorem encrypt_rounds_native (base : BitVec 64) (s : CPU) (first : encr
     (dataRead : ∀ i : Fin 8, (Access.read (mixLaneAddress (encryptDataRegister s) i) .double).permitted s.mem = true)
     (dataWrite : ∀ i : Fin 8, (Access.write (mixLaneAddress (encryptDataRegister s) i) .double).permitted s.mem = true)
     (keyRead : ∀ (r : Fin 10) (i : Fin 8), (Access.read (mixLaneAddress (encryptRoundKey s r) i) .double).permitted s.mem = true)
+    (selectorRead : ∀ mode, (Access.read (bitsliceDirectionAddress base mode) .double).permitted s.mem = true)
     (code : CtrCodeLoaded base s.mem) (entry : CodeExecutable base s) (count : Nat) (bound : count ≤ 10) :
     CtrNativeRun base s (encryptRoundsEvents s count) (runEncryptRounds s count) ∧
       (encryptRoundsEvents s count).length ≤ roundBudget * count := by
@@ -226,6 +227,7 @@ private theorem encrypt_rounds_native (base : BitVec 64) (s : CPU) (first : encr
       · rw [show encryptDataRegister prior = _ from data]; exact front.permitted_after _ (dataWrite i)
       · rw [schedule]; exact front.permitted_after _ (keyRead round i)
     obtain ⟨ran, tailSize⟩ := encrypt_round_observed base prior round next aligned index (access round) permissions
+      (fun mode => front.permitted_after _ (selectorRead mode))
       (front.keeps_code code) (front.keeps_exec entry)
     refine ⟨front.append ran, ?_⟩
     have tailBound : (encryptRoundEvents prior).length ≤ roundBudget := tailSize
@@ -237,12 +239,12 @@ attribute [local irreducible] runEncryptRounds encrypt4AtRounds
 
 set_option maxRecDepth 8192 in
 private theorem inverse_native (base : BitVec 64) (s rounds : CPU) (aligned : base.toNat % 2 = 0)
-    (pc : rounds.pc = encryptPC base 0x76) (stack : rounds.reg 2#5 = savedBase s)
+    (pc : rounds.pc = encryptPC base 0x82) (stack : rounds.reg 2#5 = savedBase s)
     (data : encryptDataRegister rounds = encrypt4Buffer s) (inverse : BitsliceLeafSeparation (encryptInverseEntry rounds))
     (code : CtrCodeLoaded base rounds.mem) (entry : CodeExecutable base rounds)
     {head : List (List Access)} (front : CtrNativeRun base s head rounds) (perms : Encrypt4Permissions base s) :
     CtrNativeRun base rounds (inverseEvents rounds) (executeBitslice (encryptInverseEntry rounds)) ∧
-      (executeBitslice (encryptInverseEntry rounds)).pc = encryptPC base 0x84 ∧
+      (executeBitslice (encryptInverseEntry rounds)).pc = encryptPC base 0x90 ∧
       (inverseEvents rounds).length ≤ 4 + bitsliceInstructions.length := by
   let ready := encryptInverseEntry rounds
   have called := fragment_observed encrypt_leaf_fragments_checked.2.2.2.2.1
@@ -254,8 +256,8 @@ private theorem inverse_native (base : BitVec 64) (s rounds : CPU) (aligned : ba
     (call.sp.trans stack) (call.buffer.trans data) call.mode perms
   obtain ⟨transposed, bodySize⟩ := bitslice_native_observed base ready call.cursor rights (called.keeps_code code) (called.keeps_exec entry)
   have ret := (bitslice_leaf_effect ready inverse).2.1
-  have even := encrypt_return_even base 0x84 aligned (by decide)
-  have afterInverse : (executeBitslice ready).pc = encryptPC base 0x84 := by
+  have even := encrypt_return_even base 0x90 aligned (by decide)
+  have afterInverse : (executeBitslice ready).pc = encryptPC base 0x90 := by
     rw [ret, call.returnAddress]
     exact Crypto.HMACSHA256.RISCV64.aligned_link _ even
   refine ⟨called.append transposed, afterInverse, ?_⟩
@@ -275,7 +277,7 @@ private theorem encrypt_body_native (base : BitVec 64) (s started : CPU)
     (code : CtrCodeLoaded base started.mem) (entry : CodeExecutable base started)
     {head : List (List Access)} (front : CtrNativeRun base s head started) (perms : Encrypt4Permissions base s) :
     CtrNativeRun base started (encryptBodyEvents started) (executeBitslice (encryptInverseEntry (runEncryptRounds started 10))) ∧
-      (executeBitslice (encryptInverseEntry (runEncryptRounds started 10))).pc = encryptPC base 0x84 ∧
+      (executeBitslice (encryptInverseEntry (runEncryptRounds started 10))).pc = encryptPC base 0x90 ∧
       (encryptBodyEvents started).length ≤ 10 * roundBudget + 4 + bitsliceInstructions.length := by
   let rounds := runEncryptRounds started 10
   have frame : EncryptScheduleOutside started := by
@@ -294,9 +296,9 @@ private theorem encrypt_body_native (base : BitVec 64) (s started : CPU)
     (fun i => by rw [sp]; exact front.permitted_after _ (perms.stackWrite i))
     (fun i => by rw [buffer]; exact front.permitted_after _ (perms.dataRead i))
     (fun i => by rw [buffer]; exact front.permitted_after _ (perms.dataWrite i))
-    readKey code entry 10 (by decide)
+    readKey (fun mode => front.permitted_after _ (perms.direction mode)) code entry 10 (by decide)
   obtain ⟨_, _, data, _, stack, cursor, _⟩ := encrypt_rounds_effect base started first pc aligned access frame 10 (by decide)
-  have atInverse : rounds.pc = encryptPC base 0x76 := cursor
+  have atInverse : rounds.pc = encryptPC base 0x82 := cursor
 
   obtain ⟨back, finished, tailSize⟩ := inverse_native base s rounds aligned atInverse (stack.trans sp) (data.trans buffer)
     inverse (ran.keeps_code code) (ran.keeps_exec entry) (front.append ran) perms
@@ -314,7 +316,7 @@ theorem encrypt4_observed (base : BitVec 64) (s : CPU) (pc : s.pc = encryptPC ba
     access.inverse (front.keeps_code code) (front.keeps_exec entry) front perms
   have done : CtrNativeRun base s (encryptPrepareEvents s ++ encryptBodyEvents (encrypt4AtRounds s)) (encrypt4Inverse s) := by
     simpa only [encrypt4Inverse, encrypt4Rounds] using front.append body
-  have atReturn : (encrypt4Inverse s).pc = encryptPC base 0x84 := by
+  have atReturn : (encrypt4Inverse s).pc = encryptPC base 0x90 := by
     simpa only [encrypt4Inverse, encrypt4Rounds] using inversePC
   have afterSP : (encrypt4Inverse s).reg 2#5 = savedBase s := (encrypt4_body_effect base s pc aligned access).2.1
   have canRead (slot : FrameSlot) (hit : slot ∈ frameSlots) :
@@ -418,7 +420,7 @@ private theorem encrypt_rounds_public (base : BitVec 64) {s t : CPU} (same : Pub
     exact ⟨congrArg₂ List.append flow.1 phase.1, by simpa only [runEncryptRounds] using phase.2⟩
 
 private theorem encrypt_inverse_public (base : BitVec 64) {s t : CPU} (same : PublicFlow encryptRoundPublicRegisters s t)
-    (pc : s.pc = encryptPC base 0x76)
+    (pc : s.pc = encryptPC base 0x82)
     (apartS : BitsliceLeafSeparation (encryptInverseEntry s)) (apartT : BitsliceLeafSeparation (encryptInverseEntry t))
     (modeS : let ready := encryptInverseEntry s; ready.mem.read64 (ready.reg 11#5) = 1#64)
     (modeT : let ready := encryptInverseEntry t; ready.mem.read64 (ready.reg 11#5) = 1#64) :
@@ -436,7 +438,7 @@ private theorem encrypt_inverse_public (base : BitVec 64) {s t : CPU} (same : Pu
 set_option maxRecDepth 8192 in
 private theorem encrypt_epilogue_public (base : BitVec 64) {s t : CPU} (same : PublicFlow encryptPublicRegisters s t)
     (pc : s.pc = encryptPC base 0) (aligned : base.toNat % 2 = 0) (a : Encrypt4Access s) (b : Encrypt4Access t)
-    (pcS : (encrypt4Inverse s).pc = encryptPC base 0x84) (pcT : (encrypt4Inverse t).pc = encryptPC base 0x84) :
+    (pcS : (encrypt4Inverse s).pc = encryptPC base 0x90) (pcT : (encrypt4Inverse t).pc = encryptPC base 0x90) :
     observations ((callerLeave 0).map Op.core) (encrypt4Inverse s) =
       observations ((callerLeave 0).map Op.core) (encrypt4Inverse t) := by
   let restore := ((callerLeave 0).map Op.core).take 14
@@ -473,15 +475,15 @@ theorem encrypt4_public_trace (base : BitVec 64) {s t : CPU} (same : PublicFlow 
     · rw [data]; exact (a.prepare.scheduleOutside r i j).1.buffer
     · rw [sp]; exact (a.prepare.scheduleOutside r i j).1.stack
   have rounds := encrypt_rounds_public base ready index start aligned a.round b.round apart 10 (by decide)
-  have endRounds : (runEncryptRounds (encrypt4AtRounds s) 10).pc = encryptPC base 0x76 :=
+  have endRounds : (runEncryptRounds (encrypt4AtRounds s) 10).pc = encryptPC base 0x82 :=
     (encrypt_rounds_effect base _ index start aligned a.round apart 10 (by decide)).2.2.2.2.2.1
   have inverse := encrypt_inverse_public base rounds.2 endRounds a.inverse b.inverse a.inverseDirection b.inverseDirection
-  have after {u : CPU} (position : (runEncryptRounds (encrypt4AtRounds u) 10).pc = encryptPC base 0x76)
-      (access : Encrypt4Access u) : (encrypt4Inverse u).pc = encryptPC base 0x84 := by
+  have after {u : CPU} (position : (runEncryptRounds (encrypt4AtRounds u) 10).pc = encryptPC base 0x82)
+      (access : Encrypt4Access u) : (encrypt4Inverse u).pc = encryptPC base 0x90 := by
     unfold encrypt4Inverse encrypt4Rounds
     rw [(bitslice_leaf_effect (encryptInverseEntry (runEncryptRounds (encrypt4AtRounds u) 10)) access.inverse).2.1,
       (encrypt_inverse_call_effect base _ position).returnAddress]
-    exact Crypto.HMACSHA256.RISCV64.aligned_link _ (encrypt_return_even base 0x84 aligned (by decide))
+    exact Crypto.HMACSHA256.RISCV64.aligned_link _ (encrypt_return_even base 0x90 aligned (by decide))
   have finish := encrypt_epilogue_public base same pc aligned a b (after endRounds a)
     (after (rounds.2.pc.symm.trans endRounds) b)
   exact congrArg₂ List.append (congrArg₂ List.append (congrArg₂ List.append front.1 first.1) (congrArg₂ List.append rounds.1 inverse)) finish

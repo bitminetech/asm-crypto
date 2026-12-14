@@ -1,5 +1,5 @@
 import Proofs.AES128CTR.ARM64EncryptControl
-import Proofs.AES128CTR.ARM64MixABI
+import Proofs.AES128CTR.ARM64MixCall
 import Proofs.AES128CTR.ARM64SboxABI
 
 namespace Crypto.AES128CTR.ARM64
@@ -14,7 +14,7 @@ def encryptRoundMixEntry (s : Arm64.State) : Arm64.State :=
   runDecoded (mixCallSetup ++ [encryptMixCall]) (executeSbox (encryptRoundSboxEntry s))
 
 def executeEncryptRound (s : Arm64.State) : Arm64.State :=
-  runDecoded encryptRoundControl (executeMix (encryptRoundMixEntry s))
+  runDecoded encryptRoundControl (executeMixCall (encryptRoundMixEntry s))
 
 def encryptRoundKey (s : Arm64.State) (round : Fin 10) : BitVec 64 :=
   scheduleRegister s + BitVec.ofNat 64 (64 * (round.val + 1))
@@ -28,7 +28,8 @@ def encryptSboxKeyOutside (s : Arm64.State) (round : Fin 10) : Prop :=
 
 structure EncryptRoundAccess (s : Arm64.State) (round : Fin 10) : Prop where
   subBytes : SboxAccess (encryptRoundSboxEntry s)
-  mix : MixAccess (encryptRoundMixEntry s)
+  mix : MixCallAccess (encryptRoundMixEntry s)
+  selector : mixSelector (encryptRoundMixEntry s) = (if round.val = 9 then 0#64 else 1#64)
   sboxKey : encryptSboxKeyOutside s round
 
 structure OutsideRoundFootprint (s : Arm64.State) (p : BitVec 64) : Prop where
@@ -67,10 +68,10 @@ theorem encrypt_mix_call_from_sbox (s : Arm64.State) (round : Fin 10)
     let ready := encryptRoundMixEntry s
     let sub := executeSbox (encryptRoundSboxEntry s)
     mixBuffer ready = blocksRegister s ∧ mixKeyBuffer ready = encryptRoundKey s round ∧
-      mixColumnMode ready = (round.val != 9) ∧ scheduleRegister ready = scheduleRegister s ∧
+      ready.readReg64 .x2 = s.pc + 0xc4c#64 + (if round.val = 9 then 0#64 else 8#64) ∧ scheduleRegister ready = scheduleRegister s ∧
       blocksRegister ready = blocksRegister s ∧ roundRegister ready = roundRegister s ∧
       ready.mem = sub.mem ∧ ready.sp = s.sp ∧ ready.status = s.status ∧
-      ready.readReg64 .lr = s.pc + 28#64 ∧ ready.pc = s.pc + 0x9bc#64 := by
+      ready.readReg64 .lr = s.pc + 36#64 ∧ ready.pc = s.pc + 0x9bc#64 := by
   let entry := encryptRoundSboxEntry s
   let sub := executeSbox entry
   obtain ⟨_, schedule, blocks, oldIndex, _, stack, status, link, _⟩ := encrypt_sbox_call_effect s
@@ -87,13 +88,13 @@ theorem encrypt_mix_call_from_sbox (s : Arm64.State) (round : Fin 10)
     mem, sp.trans (subSP.trans stack), live.trans (subStatus.trans status), ?_, ?_⟩
   · change setup.readReg64 .x1 = _
     rw [keyReg, afterSchedule, encryptRoundKey]
-  · change (setup.readReg64 .x2 != 0#64) = _
-    rw [flag]
-    by_cases last : round.val = 9 <;> simp [last]
+  · change setup.readReg64 .x2 = _
+    rw [flag, subPC, link]
+    simp [BitVec.add_assoc]
   · change setup.pc + 4#64 = _
     rw [pc, subPC, link]
     simp [BitVec.add_assoc]
-  · change setup.pc + 0x9a4#64 = _
+  · change setup.pc + 0x99c#64 = _
     rw [pc, subPC, link]
     simp [BitVec.add_assoc]
 
@@ -102,13 +103,13 @@ theorem encrypt_mix_call_effect (s : Arm64.State) (round : Fin 10)
     let ready := encryptRoundMixEntry s
     let sub := executeSbox (encryptRoundSboxEntry s)
     mixBuffer ready = blocksRegister s ∧ mixKeyBuffer ready = encryptRoundKey s round ∧
-      mixColumnMode ready = (round.val != 9) ∧ scheduleRegister ready = scheduleRegister s ∧
+      ready.readReg64 .x2 = s.pc + 0xc4c#64 + (if round.val = 9 then 0#64 else 8#64) ∧ scheduleRegister ready = scheduleRegister s ∧
       blocksRegister ready = blocksRegister s ∧ roundRegister ready = roundRegister s ∧
       ready.mem = sub.mem ∧ ready.sp = s.sp ∧ ready.status = s.status ∧
-      ready.readReg64 .lr = s.pc + 28#64 ∧ ready.pc = s.pc + 0x9bc#64 :=
+      ready.readReg64 .lr = s.pc + 36#64 ∧ ready.pc = s.pc + 0x9bc#64 :=
   encrypt_mix_call_from_sbox s round index access.subBytes
 
-attribute [local irreducible] executeSbox executeMix encryptRoundMixEntry encryptRoundSboxEntry
+attribute [local irreducible] executeSbox executeMixCall encryptRoundMixEntry encryptRoundSboxEntry
 
 set_option maxRecDepth 4096 in
 set_option maxHeartbeats 1800000 in
@@ -119,17 +120,17 @@ theorem encrypt_round_effect (s : Arm64.State) (round : Fin 10)
       (planeFrom s (encryptRoundKey s round)) (round.val != 9) ∧
       scheduleRegister out = scheduleRegister s ∧ blocksRegister out = blocksRegister s ∧
       roundRegister out = BitVec.ofNat 64 (round.val + 2) ∧ out.sp = s.sp ∧ out.status = s.status ∧
-      out.pc = (if round.val = 9 then s.pc + 40#64 else s.pc) ∧ EncryptRoundMemory s out := by
+      out.pc = (if round.val = 9 then s.pc + 48#64 else s.pc) ∧ EncryptRoundMemory s out := by
   let entry := encryptRoundSboxEntry s
   let sub := executeSbox entry
   let ready := encryptRoundMixEntry s
-  let mixed := executeMix ready
+  let mixed := executeMixCall ready
   obtain ⟨buffer, _, _, _, subMem, subStack, _, _, _⟩ := encrypt_sbox_call_effect s
   obtain ⟨sboxValue, _, _, _, _, keep, keepRead, keepWrite⟩ := sbox_execution_effect entry access.subBytes
   obtain ⟨dataReg, keyReg, mode, schedule, blocks, oldRound, readyMem, sp, status, link, _⟩ :=
     encrypt_mix_call_effect s round index access
-  obtain ⟨mixedValue, mixedSP, mixedStatus, mixedPC, mixKeep, mixRead, mixWrite⟩ := mix_execution_effect ready access.mix
-  let frame := mix_register_frame ready
+  obtain ⟨mixedValue, mixedSP, mixedStatus, mixedPC, mixKeep, mixRead, mixWrite⟩ := mix_call_effect ready access.mix
+  let frame := mix_call_register_frame ready
   have indexStill : roundRegister mixed = BitVec.ofNat 64 (round.val + 1) :=
     (frame.regs 21 (by decide)).trans (oldRound.trans index)
   obtain ⟨next, keptSchedule, keptBlocks, mem, stack, live, pc⟩ := encrypt_round_control_effect mixed round indexStill
@@ -155,8 +156,11 @@ theorem encrypt_round_effect (s : Arm64.State) (round : Fin 10)
       intro j
       obtain ⟨scratch, saved, data⟩ := access.sboxKey i j
       exact keep _ scratch saved (by rwa [buffer])
-    rw [congrArg (planeFrom mixed) dataReg.symm, mixedValue, sboxData, keyData, mode]
-    rfl
+    rw [congrArg (planeFrom mixed) dataReg.symm, mixedValue, sboxData, keyData, access.selector]
+    change mixRound _ _ ((if round.val = 9 then (0#64) else 1#64) != 0#64) = mixRound _ _ (!(round.val == 9))
+    by_cases last : round.val = 9
+    · rw [if_pos last, last]; rfl
+    · rw [if_neg last, show (round.val == 9) = false from beq_eq_false_iff_ne.mpr last]; rfl
   · change (runDecoded encryptRoundControl mixed).pc = _
     rw [pc, mixedPC, link]
     by_cases last : round.val = 9 <;> simp [last, BitVec.sub_eq_add_neg, BitVec.add_assoc]

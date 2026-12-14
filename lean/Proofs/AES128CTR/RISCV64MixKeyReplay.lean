@@ -8,7 +8,7 @@ open Crypto.RISCV64 (CPU Access)
 open Crypto.Poly1305.RISCV64 (PublicFlow)
 
 def keyLoopRoutine (first : Bool) : CtrRoutine := if first then .encrypt else .mix
-def keyLoopOffset (first : Bool) : Nat := if first then Crypto.Keccak256.byteLength (encrypt4Instructions.take 21) else 0x208
+def keyLoopOffset (first : Bool) : Nat := if first then Crypto.Keccak256.byteLength (encrypt4Instructions.take 21) else 0x20a
 def keyLoopPC (base : BitVec 64) (first : Bool) : BitVec 64 :=
   (keyLoopRoutine first).address base + BitVec.ofNat 64 (keyLoopOffset first)
 

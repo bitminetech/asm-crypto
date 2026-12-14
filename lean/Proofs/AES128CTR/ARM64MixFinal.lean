@@ -33,8 +33,8 @@ def storeColumnsCode : List Arm64.Instr :=
 
 set_option maxRecDepth 4096 in
 theorem finish_columns_bound :
-    ((mixInstructions.drop (0x9c / 4)).take 27).mapM decodeChunk = some finishColumnsCode ∧
-    ((mixInstructions.drop (0x108 / 4)).take 8).mapM decodeChunk = some storeColumnsCode := by
+    ((mixInstructions.drop (0xa0 / 4)).take 27).mapM decodeChunk = some finishColumnsCode ∧
+    ((mixInstructions.drop (0x10c / 4)).take 8).mapM decodeChunk = some storeColumnsCode := by
   decide +kernel
 
 def mixBuffer (s : Arm64.State) : BitVec 64 := s.readReg64 .x0

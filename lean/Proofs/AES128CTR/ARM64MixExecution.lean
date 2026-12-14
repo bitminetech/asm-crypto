@@ -12,12 +12,14 @@ def mixStack (s : Arm64.State) : BitVec 64 := s.sp - 64#64
 def mixEntry (s : Arm64.State) : Arm64.State :=
   clearIndex (runDecoded loadRowMasksCode (runDecoded [subImm .sp .sp 64#12] s))
 
-def mixReturnCode : List Arm64.Instr := [addImm .sp .sp 64#12, .ret .lr]
+def mixSuccess : Arm64.Instr := .moveWide .W64 .MOVZ .x0 0#16 0
+
+def mixReturnCode : List Arm64.Instr := [mixSuccess, addImm .sp .sp 64#12, .ret .lr]
 
 set_option maxRecDepth 4096 in
 theorem mix_frame_bound :
-    mixInstructions[0]?.bind decodeChunk = some (subImm .sp .sp 64#12) ∧
-      ((mixInstructions.drop (0x148 / 4)).take 2).mapM decodeChunk = some mixReturnCode := by
+    mixInstructions[1]?.bind decodeChunk = some (subImm .sp .sp 64#12) ∧
+      ((mixInstructions.drop (0x14c / 4)).take 3).mapM decodeChunk = some mixReturnCode := by
   decide +kernel
 
 set_option maxRecDepth 4096 in
@@ -43,10 +45,16 @@ theorem mix_entry_effect (s : Arm64.State) (reads : RowMaskAccess (reserveLocals
     change (masked.readReg64 .x2 != 0#64) = (s.readReg64 .x2 != 0#64)
     rw [flag]
 
+theorem mix_success_effect (s : Arm64.State) :
+    runDecoded [mixSuccess] s = (s.writeReg64 .x0 0#64).advancePC := by
+  simp [mixSuccess, runDecoded, Arm64.execInstWithSvc, Arm64.execMoveWide, Arm64.State.writeReg]
+
 theorem mix_return_effect (s : Arm64.State) :
-    runDecoded mixReturnCode s = (releaseLocals s 64#12).setPC (s.readReg64 .lr) := by
-  change runDecoded [.ret .lr] (Crypto.ChaCha20.ARM64.execute (addImm .sp .sp 64#12) s) = _
-  rw [release_locals]
+    runDecoded mixReturnCode s =
+      (releaseLocals ((s.writeReg64 .x0 0#64).advancePC) 64#12).setPC (s.readReg64 .lr) := by
+  change runDecoded [.ret .lr]
+    (Crypto.ChaCha20.ARM64.execute (addImm .sp .sp 64#12) (runDecoded [mixSuccess] s)) = _
+  rw [mix_success_effect, release_locals]
   rfl
 
 structure MixAccess (s : Arm64.State) : Prop where
@@ -116,7 +124,7 @@ theorem mix_execution_effect (s : Arm64.State) (access : MixAccess s) :
   have grants := mix_entry_grants s access
   let done := runMixRound prepared
   obtain ⟨value, doneSP, doneStatus, _, doneLR, kept, readable, writable⟩ := mix_round_effect prepared grants zero
-  have ret : executeMix s = (releaseLocals done 64#12).setPC (done.readReg64 .lr) := mix_return_effect done
+  have ret : executeMix s = (releaseLocals ((done.writeReg64 .x0 0#64).advancePC) 64#12).setPC (done.readReg64 .lr) := mix_return_effect done
   rw [ret]
   refine ⟨?_, ?_, doneStatus.trans status, doneLR.trans lr, ?_, ?_, ?_⟩
   · change planeFrom done (mixBuffer s) = _

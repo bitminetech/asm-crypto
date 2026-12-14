@@ -17,9 +17,9 @@ private theorem address_plus (base : BitVec 64) (off width : Nat) :
 
 set_option maxRecDepth 8192 in
 theorem mix_column_fragments_checked :
-    checkFragment .mix 0x196 [mixColumnGate 0x70#64] = true ∧
-    checkFragment .mix 0x198 mixColumnCode = true ∧
-    checkFragment .mix 0x206 [mixKeyReset] = true := by
+    checkFragment .mix 0x198 [mixColumnGate 0x70#64] = true ∧
+    checkFragment .mix 0x19a mixColumnCode = true ∧
+    checkFragment .mix 0x208 [mixKeyReset] = true := by
   decide +kernel
 
 structure MixColumnPermissions (s : CPU) : Prop where
@@ -55,7 +55,7 @@ def mixColumnsEvents (s : CPU) : List (List Access) :=
 attribute [local irreducible] runDecoded selectMixColumns
 
 set_option maxRecDepth 8192 in
-theorem mix_columns_observed (base : BitVec 64) (s : CPU) (pc : s.pc = address base 0x196)
+theorem mix_columns_observed (base : BitVec 64) (s : CPU) (pc : s.pc = address base 0x198)
     (access : mixColumnsEnabled s = true → MixColumnPermissions s)
     (code : CtrCodeLoaded base s.mem) (entry : CodeExecutable base s) :
     CtrNativeRun base s (mixColumnsEvents s) (selectMixColumns s) ∧ (mixColumnsEvents s).length ≤ 36 := by
@@ -68,8 +68,8 @@ theorem mix_columns_observed (base : BitVec 64) (s : CPU) (pc : s.pc = address b
   · rw [if_pos take]
     have enabled : s.reg 12#5 ≠ 0#64 := by intro h; simp [mixColumnsEnabled, h] at take
     have shape := mix_column_gate_effect s 0x70#64
-    have cursor : gated.pc = address base 0x198 := by
-      rw [congrArg CPU.pc shape, if_neg enabled, pc, address_plus base 0x196 2]
+    have cursor : gated.pc = address base 0x19a := by
+      rw [congrArg CPU.pc shape, if_neg enabled, pc, address_plus base 0x198 2]
     have mem : gated.mem = s.mem := by rw [show gated = _ from shape]
     have regs (r : Crypto.RISCV64.Reg) : gated.reg r = s.reg r := by rw [show gated = _ from shape]; rfl
     have grants : MixColumnPermissions gated := by
@@ -87,7 +87,7 @@ theorem mix_columns_observed (base : BitVec 64) (s : CPU) (pc : s.pc = address b
   · rw [if_neg take, mixColumnsEvents, if_neg take, List.append_nil]
     exact ⟨front, by rw [observations_length]; decide⟩
 
-theorem mix_columns_native (base : BitVec 64) (s : CPU) (pc : s.pc = address base 0x196)
+theorem mix_columns_native (base : BitVec 64) (s : CPU) (pc : s.pc = address base 0x198)
     (access : mixColumnsEnabled s = true → MixColumnPermissions s)
     (code : CtrCodeLoaded base s.mem) (entry : CodeExecutable base s) :
     ∃ events, CtrNativeRun base s events (selectMixColumns s) ∧ events.length ≤ 36 :=

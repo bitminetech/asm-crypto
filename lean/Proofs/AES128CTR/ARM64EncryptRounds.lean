@@ -35,7 +35,7 @@ theorem encrypt_rounds_effect (s : Arm64.State) (init : roundRegister s = 1#64)
     planeFrom out (blocksRegister s) = roundValues (readSchedule s) (planeFrom s (blocksRegister s)) count ∧
       scheduleRegister out = scheduleRegister s ∧ blocksRegister out = blocksRegister s ∧
       roundRegister out = BitVec.ofNat 64 (count + 1) ∧ out.sp = s.sp ∧ out.status = s.status ∧
-      out.pc = (if count = 10 then s.pc + 40#64 else s.pc) ∧ EncryptRoundMemory s out := by
+      out.pc = (if count = 10 then s.pc + 48#64 else s.pc) ∧ EncryptRoundMemory s out := by
   induction count with
   | zero => exact ⟨rfl, rfl, rfl, init, rfl, rfl, rfl, ⟨fun _ _ => rfl, fun _ _ h => h, fun _ _ h => h⟩⟩
   | succ n ih =>
@@ -67,7 +67,7 @@ theorem encrypt_rounds_effect (s : Arm64.State) (init : roundRegister s = 1#64)
       rfl
     · change (executeEncryptRound prior).pc = _
       rw [pcAfter, pc, if_neg (by omega : n ≠ 10)]
-      change (if n = 9 then s.pc + 40#64 else s.pc) = _
+      change (if n = 9 then s.pc + 48#64 else s.pc) = _
       by_cases last : n = 9
       · subst n
         rfl

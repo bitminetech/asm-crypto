@@ -182,7 +182,7 @@ private theorem key_expansion_body_public {base : BitVec 64} {s t : Arm64.State}
     simp only [List.mem_cons, List.not_mem_nil, or_false] at member
     rcases member with rfl | rfl
     · exact countS.trans countT.symm
-    · exact ptrS.trans ((congrArg (· + 0xe60#64) same.pc).trans ptrT.symm)
+    · exact ptrS.trans ((congrArg (· + 0xe70#64) same.pc).trans ptrT.symm)
   have initialS := expansion_initial_words s keyS accessS.aligned accessS.sourceLow accessS.sourceHigh accessS.stackLow accessS.stackHigh bytesS
   have initialT := expansion_initial_words t keyT accessT.aligned accessT.sourceLow accessT.sourceHigh accessT.stackLow accessT.stackHigh bytesT
   have entryCodeS := pS.entry.keeps_code codeS

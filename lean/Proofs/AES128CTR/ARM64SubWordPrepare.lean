@@ -19,7 +19,7 @@ def clearSubWordCode : List Arm64.Instr :=
 def storeSubWord : Arm64.Instr := .str .W32 .x23 (.Offset .sp 176#64)
 
 def subWordDirectionDisplacement (mode : BitVec 16) : BitVec 64 :=
-  if mode = 0#16 then 0xe2c#64 else 0xe20#64
+  if mode = 0#16 then 0xe3c#64 else 0xe30#64
 
 def subWordArguments (mode : BitVec 16) : List Arm64.Instr :=
   [.addSubImm .W64 .ADD .x0 .sp 176#12 false, .adr false .x1 (subWordDirectionDisplacement mode)]

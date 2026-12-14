@@ -47,32 +47,32 @@ theorem encrypt_forward_call_effect (base : Val) (s : Cpu) (pc : s.rip = encrypt
 
 theorem inverse_bitslice_arguments (s : Cpu) (live : s.ms = none) :
     let out := execute inverseBitsliceArgs s
-    out.regs.get .rdi = s.regs.get .rbp ∧ out.regs.get .rsi = s.rip + 10#64 + 0x1197#64 ∧ out.regs.get .rsp = s.regs.get .rsp ∧
+    out.regs.get .rdi = s.regs.get .rbp ∧ out.regs.get .rsi = s.rip + 10#64 + 0x118c#64 ∧ out.regs.get .rsp = s.regs.get .rsp ∧
     out.mem = s.mem ∧ out.ms = none ∧ out.rip = s.rip + 10#64 := by
   simp only [inverseBitsliceArgs, execute, List.foldl_cons, List.foldl_nil]
   rw [move_effect _ .rdi .rbp live, bitslice_direction_argument_effect _ _ (by exact live)]
   simp (config := {decide := true}) [Regs.get_set_ne, Regs.get_set_same, BitVec.add_assoc, live]
 
-theorem encrypt_inverse_call_effect (base : Val) (s : Cpu) (pc : s.rip = encryptPC base 0x67) (live : s.ms = none)
+theorem encrypt_inverse_call_effect (base : Val) (s : Cpu) (pc : s.rip = encryptPC base 0x72) (live : s.ms = none)
     (target : canonical (encryptBitslicePC base) = true) :
     let out := encryptInverseEntry s
-    EncryptCallEffect s out (encryptPC base 0x76) (encryptBitslicePC base) ∧
+    EncryptCallEffect s out (encryptPC base 0x81) (encryptBitslicePC base) ∧
       out.regs.get .rdi = s.regs.get .rbp ∧ out.regs.get .rsi = bitsliceDirectionAddress base true := by
   let args := execute inverseBitsliceArgs s
   obtain ⟨data, mode, rsp, mem, active, cursor⟩ := inverse_bitslice_arguments s live
-  have callPC : args.rip = encryptPC base 0x71 := by
+  have callPC : args.rip = encryptPC base 0x7c := by
     rw [cursor, pc, encryptPC, encryptPC, BitVec.add_assoc]
     rfl
-  have ret : args.rip + 5#64 = encryptPC base 0x76 := by
+  have ret : args.rip + 5#64 = encryptPC base 0x81 := by
     rw [callPC, encryptPC, encryptPC, BitVec.add_assoc]
     rfl
-  have dest : args.rip + 5#64 + 0x1a#64 = encryptBitslicePC base := by
+  have dest : args.rip + 5#64 + 0x0f#64 = encryptBitslicePC base := by
     rw [callPC]
     unfold encryptPC encryptBitslicePC
     rw [BitVec.add_assoc, BitVec.add_assoc]
     exact congrArg (base + ·) encrypt_call_targets.2.2.2
-  obtain ⟨atLeaf, stack, memory, running, reg⟩ := aes_direct_call_effect args 0x1a#64 active (by rwa [dest])
-  have placed : s.rip + 10#64 + 0x1197#64 = bitsliceDirectionAddress base true := by
+  obtain ⟨atLeaf, stack, memory, running, reg⟩ := aes_direct_call_effect args 0x0f#64 active (by rwa [dest])
+  have placed : s.rip + 10#64 + 0x118c#64 = bitsliceDirectionAddress base true := by
     rw [pc]
     simp only [encryptPC, bitsliceDirectionAddress, BitVec.add_assoc]
     exact congrArg (base + ·) (by decide +kernel)

@@ -34,33 +34,33 @@ def middleColumnsCode : List Arm64.Instr :=
    binary .ORR 14 14 15, binary .EOR 13 13 14]
 
 theorem mix_fragments_bound :
-    checkStraightLine (routineImage mixInstructions) 0x1c shiftRowsCode = true ∧
-    checkStraightLine (routineImage mixInstructions) 0x54 middleColumnsCode = true := by
+    checkStraightLine (routineImage mixInstructions) 0x20 shiftRowsCode = true ∧
+    checkStraightLine (routineImage mixInstructions) 0x58 middleColumnsCode = true := by
   decide +kernel
 
 structure RowMasks (s : Arm64.State) : Prop where
-  right4 : s.readReg64 .x3 = 0x0222022202220222#64
+  right4 : s.readReg64 .x3 = 0x222022202220222#64
   left12 : s.readReg64 .x4 = 0x2000200020002000#64
-  right8 : s.readReg64 .x5 = 0x0044004400440044#64
+  right8 : s.readReg64 .x5 = 0x44004400440044#64
   left8 : s.readReg64 .x6 = 0x4400440044004400#64
-  right12 : s.readReg64 .x7 = 0x0008000800080008#64
+  right12 : s.readReg64 .x7 = 0x8000800080008#64
   left4 : s.readReg64 .x8 = 0x8880888088808880#64
 
 def loadRowMasksCode : List Arm64.Instr :=
-  [.adr false .x9 0x224#64, .ldp .W64 false .x3 .x4 (.Offset .x9 0),
+  [.adr false .x9 0x230#64, .ldp .W64 false .x3 .x4 (.Offset .x9 0),
    .ldp .W64 false .x5 .x6 (.Offset .x9 16), .ldp .W64 false .x7 .x8 (.Offset .x9 32)]
 
-def rowMaskAddress (s : Arm64.State) : BitVec 64 := s.pc + 0x224#64
+def rowMaskAddress (s : Arm64.State) : BitVec 64 := s.pc + 0x230#64
 
 def rowMaskWords : Vector (BitVec 64) 6 :=
-  #v[0x0222022202220222#64, 0x2000200020002000#64, 0x0044004400440044#64,
-     0x4400440044004400#64, 0x0008000800080008#64, 0x8880888088808880#64]
+  #v[0x222022202220222#64, 0x2000200020002000#64, 0x44004400440044#64,
+     0x4400440044004400#64, 0x8000800080008#64, 0x8880888088808880#64]
 
 set_option maxRecDepth 4096 in
 theorem row_masks_bound :
     let pool : Crypto.HMACSHA256.Routine := ⟨literalsOffset, literals⟩
-    ((mixInstructions.drop 1).take 4).mapM Crypto.Keccak256.ARM64.decodeChunk = some loadRowMasksCode ∧
-      mixOffset + 0x228 = literalsOffset ∧
+    ((mixInstructions.drop 2).take 4).mapM Crypto.Keccak256.ARM64.decodeChunk = some loadRowMasksCode ∧
+      mixOffset + 0x238 = literalsOffset ∧
       ∀ i : Fin 6, pool.readLittle (8 * i.val) 8 = some (rowMaskWords.get i).toNat := by
   decide +kernel
 

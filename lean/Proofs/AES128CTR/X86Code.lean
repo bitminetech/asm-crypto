@@ -81,7 +81,7 @@ set_option maxRecDepth 16384 in
 set_option maxHeartbeats 26000000 in
 theorem encrypt4_layout :
     layout encrypt4Offset encrypt4Instructions
-      [(0x1e, bitsliceOffset), (0x3e, sboxOffset), (0x59, mixOffset), (0x71, bitsliceOffset)]
+      [(0x1e, bitsliceOffset), (0x3e, sboxOffset), (0x64, mixOffset), (0x7c, bitsliceOffset)]
       (encrypt4Size - 1) = true := by
   decide +kernel
 
@@ -92,5 +92,10 @@ theorem helper_layouts :
     layout sboxOffset sboxInstructions [] (sboxSize - 1) = true ∧
     layout mixOffset mixInstructions [] (mixSize - 1) = true := by
   decide +kernel
+
+def roundConstantOffset : Nat := expandOffset + 0x34 + 0x142c
+
+def bitsliceDirectionAddress (base : Val) (inverse : Bool) : Val :=
+  base + BitVec.ofNat 64 (literalsOffset + (if inverse then 160 else 152))
 
 end Crypto.AES128CTR.X86_64
