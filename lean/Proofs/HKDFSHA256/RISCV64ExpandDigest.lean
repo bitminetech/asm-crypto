@@ -8,10 +8,12 @@ open Crypto.RISCV64 Crypto.Baseline Crypto.Reference EthLib.Cryptography.Hash
 open Crypto.ARM64.Imported (caller_region_read caller_region_contains_offset)
 open Crypto.HMACSHA256 (EncodedByteList regionSlice regionSlice_valid regionSlice_inside regionSlices_disjoint stackRegion_slice)
 open Crypto.HMACSHA256.RISCV64 (routineAddress finish shaAddress ProgramExecution runOpsEvents enteredFrame
-  frameSlot finish_execution_from_caller FinishTrace setPC_reg)
+  frameSlot finish_execution_from_caller_status FinishTrace setPC_reg)
 
 set_option maxRecDepth 8192
 set_option maxHeartbeats 5400000
+
+open Crypto.HMACSHA256.RISCV64 (PreservesPointers)
 
 structure DigestReady (base : Addr) (b : ExpandBuffers) (s head out : CPU) (prk info : ByteList)
     (length iteration : Nat) : Prop where
@@ -31,6 +33,7 @@ structure DigestReady (base : Addr) (b : ExpandBuffers) (s head out : CPU) (prk 
   spills : ∀ p, (savedFrame s).Contains p → out.mem.cells p = (enteredFrame .hkdfExpand s).mem.cells p
   frame : ∀ p, ¬ b.stack.Contains p → ¬ (expandScratchWritten b info).Contains p →
     ¬ (expandOutputWritten b length).Contains p → out.mem.cells p = s.mem.cells p
+  platform : PreservesPointers s out
 
 theorem ExpandCall.finish_block {base s b prk info length iteration head ready events}
     (c : ExpandCall base s b prk info length) (room : ExpandRoom b info length)
@@ -70,8 +73,8 @@ theorem ExpandCall.finish_block {base s b prk info length iteration head ready e
     rfl
   have keyRead := (c.local_grants 0 64 (by decide)).1
   have code := c.finishCode.preserved through
-  obtain ⟨out, obs, ran, bound, sp, pc, regs, digest, outside, trace⟩ :=
-    finish_execution_from_caller base called inner (hmacKey prk) (b.scratch.bytes - 8) rfl
+  obtain ⟨out, obs, ran, bound, sp, pc, regs, digest, outside, trace, _, pointers⟩ :=
+    finish_execution_from_caller_status base called inner (hmacKey prk) (b.scratch.bytes - 8) rfl
       (hkdfBlockInner_layout _ _ _ _ room.scratch) (le_refl _)
       (Nat.lt_of_le_of_lt (Nat.sub_le _ _) c.data.scratchSize)
       (hkdfBlockInner_hash_length _ _ _ _ c.data.infoLength)
@@ -128,7 +131,7 @@ theorem ExpandCall.finish_block {base s b prk info length iteration head ready e
   have keySlice : (regionSlice b.stack 720 64).base = localStack s := by
     simpa only [BitVec.add_zero] using congrArg Region.base (c.local_region 0 64)
   refine ⟨out, _, obs, stage.append ran, ?_, ⟨pc.trans args.link, sp.trans args.sp, keep, ?_, ?_, ?_,
-    ?_, ?_, ?_, ?_, ?_⟩, rfl, trace⟩
+    ?_, ?_, ?_, ?_, ?_, ?_⟩, rfl, trace⟩
   · have count : (runOpsEvents finishCallCode ready).length = 4 := rfl
     rw [List.length_append, count]
     dsimp only [inner] at bound
@@ -174,5 +177,11 @@ theorem ExpandCall.finish_block {base s b prk info length iteration head ready e
     exact (finished p (fun h => stack (modifiedInside p h))).trans
       ((body.frame p (fun h => scratchOff (inner_writes_subset c.valid room iteration p h))).trans
         (inv.frame p stack scratchOff output))
+
+  · refine (inv.platform.trans ?_).trans pointers
+    intro r hr
+    rcases hr with rfl | rfl <;>
+      simpa (config := {decide := true}) only [called, finishCallState, setPC_reg, reg_put, if_false]
+        using body.kept _ (by decide) (by decide) (by decide) (by decide)
 
 end Crypto.HKDFSHA256.RISCV64

@@ -1,13 +1,13 @@
 import Models.HKDFExpandProfiles
 import Proofs.HKDFSHA256.RISCV64ExpandEqual
-import Proofs.HKDFSHA256.RISCV64ExpandGrants
+import Proofs.HKDFSHA256.RISCV64ExpandSailPlacement
 import Proofs.HKDFSHA256.ExpandReference
 
 namespace Crypto.HKDFSHA256.RISCV64.hkdf_expand
 
 open Crypto.Baseline Crypto.RISCV64 Crypto.RISCV64.SailPort Crypto.Reference
 open Crypto.HMACSHA256.RISCV64
-  (LinkedSailRun ProgramExecution routineAddress LinkedSailText key finish shaAddress)
+  (LinkedSailRun ProgramExecution routineAddress key finish shaAddress)
 open Crypto.ARM64.Imported (caller_region_contains_offset)
 open Crypto.BlsFp6Mul.RISCV64 (view)
 
@@ -19,26 +19,30 @@ structure Invocation (base : Addr) where
   machine : Machine
   board : ScalarBoard machine
   original : StateAgrees machine call.state
-  text : LinkedSailText base call.state
-  placement : Crypto.HMACSHA256.RISCV64.LinkedSailPlacement base
-  expandRAM : RAMWindow (routineAddress base expand) expand.image.size
-  keyRAM : RAMWindow (routineAddress base key) key.image.size
-  finishRAM : RAMWindow (routineAddress base finish) finish.image.size
-  suffix : ∀ j : Fin 2, call.state.mem.read8
-    (routineAddress base expand + BitVec.ofNat 64 (expand.image.size + j.val)) =
-      ExpandProfile.riscvReturnFetchSuffix[j.val]!.toBitVec
+  text : ExpandSailText base call.state
+  placement : ExpandSailPlacement base
   ram : ∀ p, call.scope.protected p → 0x80000000 ≤ p.toNat ∧ p.toNat < 0x100000000
+
+def Invocation.sailScope {base : Addr} (c : Invocation base) : BorrowScope where
+  shared p := c.call.scope.shared p ∨ expandPaddedText base p
+  exclusive := c.call.scope.exclusive
+
+private theorem Invocation.liftAccess {base : Addr} (c : Invocation base) {event : AccessEvent}
+    (h : CallAccess c.call.scope event) : CallAccess c.sailScope event :=
+  ⟨fun p found => (h.1 p found).imp Or.inl id, h.2⟩
 
 structure Environment {base : Addr} (c : Invocation base) where
   schedule : MemorySchedule c.call.scope.protected
   effect : Nat → CPU → AccessEvent
-  allowed : ∀ tick state, EnvironmentAccess c.call.scope (effect tick state)
-  stable : Crypto.HMACSHA256.RISCV64.KeepsLinkedText base schedule
+  allowed : ∀ tick state, EnvironmentAccess c.sailScope (effect tick state)
+  stable : ∀ tick state p, expandPaddedText base p → (schedule.advance tick state).cells p = state.mem.cells p
 
 def Invocation.Execution {base : Addr} (c : Invocation base) (env : Environment c)
     (tick : Nat) (out : CPU) (machine : Machine) (trace : List (List Access)) : Prop :=
   LinkedSailRun base env.schedule tick c.machine c.call.state trace machine out ∧
     (∀ event ∈ trace, ∀ a ∈ event, CallAccess c.call.scope (memoryEvent a)) ∧
+    (∀ event ∈ trace, ∀ p n, .fetch p n ∈ event →
+      ∀ j < n, expandCode base (p + BitVec.ofNat 64 j)) ∧
     trace.getLast? = some [.fetch (routineAddress base expand + 0x1e8#64) 2]
 
 def Invocation.Result {base : Addr} (c : Invocation base) (out : CPU) (machine : Machine) : Prop :=
@@ -46,9 +50,12 @@ def Invocation.Result {base : Addr} (c : Invocation base) (out : CPU) (machine :
     StateAgrees machine out ∧ SystemRegistersAgree c.machine machine
 
 private noncomputable def Invocation.clipped {base : Addr} (c : Invocation base) : ExpandInvocation base :=
+  let expandRAM := (c.placement.localImage expand (.inl rfl)).prefix (show expand.image.size ≤ _ by omega)
+  let keyRAM := (c.placement.localImage key (.inr (.inl rfl))).prefix (show key.image.size ≤ _ by omega)
+  let finishRAM := (c.placement.localImage finish (.inr (.inr rfl))).prefix (show finish.image.size ≤ _ by omega)
   { c.call with
-    state := view c.call.scope c.call.state
-    caller := c.call.caller.clipped c.expandRAM c.keyRAM c.finishRAM }
+    state := (expandReplayView base c.call.scope).cpu c.call.state
+    caller := (c.call.caller.clipped expandRAM keyRAM finishRAM).fetchView expandRAM keyRAM finishRAM }
 
 private theorem realize {base : Addr} (c : Invocation base) (env : Environment c) (tick : Nat)
     {serial : CPU} {trace : List (List Access)}
@@ -56,20 +63,22 @@ private theorem realize {base : Addr} (c : Invocation base) (env : Environment c
     (res : ExpandResult c.call.buffers c.clipped.state serial c.call.prk c.call.info c.call.length (fun _ => True))
     (last : trace.getLast? = some [.fetch (routineAddress base expand + 0x1e8#64) 2]) :
     ∃ out machine, c.Execution env tick out machine trace ∧ c.Result out machine := by
+  have fetches := filtered_fetches (s := view c.call.scope c.call.state) run
   obtain ⟨actualSerial, actualSteps, original, frame, grants⟩ :=
-    restoreExpandExecution run c.call.state rfl
+    (expandReplayView base c.call.scope).restore run c.call.state rfl
   subst serial
-  have shaInScope (i : Nat) (hi : i < codeEnd) :
-      c.call.scope.protected (shaAddress base + BitVec.ofNat 64 i) := by
-    have codeFits : codeEnd ≤ image.size := by decide +kernel
-    exact .inl (.inl (.inr (.inr (.inr
-      (caller_region_contains_offset _ c.call.caller.shaCode.valid i (hi.trans_le codeFits))))))
+  have shaInScope (p : Addr) (hit : (callerImage (shaAddress base)).Contains p) :
+      c.call.scope.protected p := .inl (.inl (.inr (.inr (.inr hit))))
+  have originalResult := res.restore_with (expandReplayView base c.call.scope) frame
+    (fun p h => expandReplayView_exclusive h (c.call.caller.exclusive_nx p h))
+    (fun p h => expandReplayView_exclusive h (by rw [actualSteps.perm]; exact c.call.caller.exclusive_nx p h))
   obtain ⟨out, observed, result, owned⟩ :=
-    c.call.scheduled_result_from_scope env.schedule tick actualSteps (res.restore frame) grants shaInScope
-  have path := observed.placed_from_text c.board c.text c.placement env.stable c.call.scope c.ram owned
-    (certified_hkdf_decode c.board) sha_certificate_at_accepted
+    c.call.scheduled_result_from_scope env.schedule tick actualSteps originalResult grants
+      (fun i hi => shaInScope _ (caller_region_contains_offset _ c.call.caller.shaCode.valid i
+        (hi.trans_le (show codeEnd ≤ image.size by decide +kernel))))
+  have path := expand_placed observed c.board c.text c.placement env.stable shaInScope c.ram owned fetches
   obtain ⟨machine, actual, view, system⟩ := path.observed c.board (fun _ _ => rfl) c.original
-  exact ⟨out, machine, ⟨actual, owned, last⟩, result, view, system⟩
+  exact ⟨out, machine, ⟨actual, owned, fetches, last⟩, result, view, system⟩
 
 theorem scheduled {base : Addr} (c : Invocation base) (env : Environment c) (tick : Nat) :
     ∃ out machine trace, c.Execution env tick out machine trace ∧ c.Result out machine ∧
@@ -139,7 +148,7 @@ theorem scheduled_equal : Stateless.Equal scheduledRequirements where
   leafAndEffects := by
     intro base c env tick out machine trace run event member a present
     have owned := run.2.1 event member a present
-    exact ⟨fun s i => borrow_accesses_race_free _ _ _ owned (env.allowed i s),
+    exact ⟨fun s i => borrow_accesses_race_free _ _ _ (c.liftAccess owned) (env.allowed i s),
       fun p => ⟨owned.2.2.1 p, owned.2.2.2 p⟩⟩
 
 end Crypto.HKDFSHA256.RISCV64.hkdf_expand

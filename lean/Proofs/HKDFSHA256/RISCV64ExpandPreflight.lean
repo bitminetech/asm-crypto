@@ -1,6 +1,7 @@
 import Proofs.HKDFSHA256.RISCV64ExpandGuard
 import Proofs.HKDFSHA256.MemoryFrame
 import Proofs.HMACSHA256.RISCV64FrameTrace
+import Proofs.HMACSHA256.RISCV64KeyPointers
 
 namespace Crypto.HKDFSHA256.RISCV64
 
@@ -10,7 +11,7 @@ open Crypto.HMACSHA256 (stackRegion stackRegion_aligned stackRegion_slice stackR
   regionSlice regionSlice_valid regionSlice_inside EncodedByteList)
 open Crypto.HMACSHA256.RISCV64 (routineAddress RoutineGrant ProgramExecution ShaCode shaAddress
   key finish HmacRoutine enteredFrame enteredFrame_reg enteredFrame_pc enteredFrame_memory
-  enteredFrame_sp reserveFrame frameSlot frameSlots runOpsEvents enterCode read_of_grant)
+  enteredFrame_sp PreservesPointers reserveFrame frameSlot frameSlots runOpsEvents enterCode read_of_grant)
 open Crypto.HMACSHA256.ARM64 (writeWords_outside read64_eq_of_cells)
 
 set_option maxRecDepth 8192
@@ -122,6 +123,7 @@ structure Preflight (base : Addr) (b : ExpandBuffers) (s out : CPU) (prk info : 
         out.reg 23 = BitVec.ofNat 64 info.bytes.size
     | result + 1 => out.pc = routineAddress base expand + 0x1cc#64 ∧
         out.reg 10 = BitVec.ofNat 64 (result + 1)
+  platform : PreservesPointers s out
 
 private theorem sub_room (a : Addr) (capacity : Nat) (lo : capacity ≤ a.toNat) :
     (a - BitVec.ofNat 64 capacity).toNat = a.toNat - capacity := by
@@ -211,6 +213,34 @@ theorem ExpandCall.preflight_with_events {base s b prk info length} (c : ExpandC
   let space := checkedState scratch 23 392
   let output := outputState space
   let out := checkedState output 21 374
+  have pointerFrame : PreservesPointers s frame := by
+    intro r p
+    rcases p with rfl | rfl <;> exact enteredFrame_reg _ _ _ (by decide)
+  have pointerLength : PreservesPointers s checked := by
+    intro r p
+    rcases p with rfl | rfl <;>
+      simpa (config := {decide := true}) only [checked, lengthState, reg_advance, reg_put, if_false]
+        using pointerFrame _ (by simp)
+  have pointerScratch : PreservesPointers s scratch := by
+    intro r p
+    rcases p with rfl | rfl <;>
+      simpa (config := {decide := true}) only [scratch, scratchState, reg_advance, reg_put, if_false]
+        using pointerLength _ (by simp)
+  have pointerSpace : PreservesPointers s space := by
+    intro r p
+    rcases p with rfl | rfl <;>
+      simpa (config := {decide := true}) only [space, checkedState, reg_advance, reg_put, if_false]
+        using pointerScratch _ (by simp)
+  have pointerOutput : PreservesPointers s output := by
+    intro r p
+    rcases p with rfl | rfl <;>
+      simpa (config := {decide := true}) only [output, outputState, reg_advance, reg_put, if_false]
+        using pointerSpace _ (by simp)
+  have pointerEnd : PreservesPointers s out := by
+    intro r p
+    rcases p with rfl | rfl <;>
+      simpa (config := {decide := true}) only [out, checkedState, reg_advance, reg_put, if_false]
+        using pointerOutput _ (by simp)
   have localWrite := (c.local_grants 0 208 (by decide)).2
   have prologue := expand_prologue_fetched base s c.pc c.code c.local_alignment
     (by simpa only [BitVec.add_zero] using localWrite)
@@ -268,7 +298,7 @@ theorem ExpandCall.preflight_with_events {base s b prk info length} (c : ExpandC
         lengthEvents (routineAddress base expand + 0x1c#64) b.length := by
     rw [enter_events, c.pc, length_events, framePC, addr12]
   by_cases large : hkdfMaxLength < length
-  · refine ⟨checked, _, lenRun, ?_, ⟨spAt, rfl, ?_⟩, ?_⟩
+  · refine ⟨checked, _, lenRun, ?_, ⟨spAt, rfl, ?_, pointerLength⟩, ?_⟩
     · simp only [List.length_append, prologueCount, lenCount]
       decide
     · simp only [expandStatus, hkdfExpand, if_pos large, HkdfExpandResult.status, lenPC]
@@ -316,7 +346,7 @@ theorem ExpandCall.preflight_with_events {base s b prk info length} (c : ExpandC
   · have short : b.scratch.bytes < hkdfExpandScratchRequired info := by
       unfold hkdfExpandScratchRequired
       omega
-    refine ⟨scratch, _, scratchRun, ?_, ⟨scratchSP, rfl, ?_⟩, ?_⟩
+    refine ⟨scratch, _, scratchRun, ?_, ⟨scratchSP, rfl, ?_, pointerScratch⟩, ?_⟩
     · simp only [List.length_append, prologueCount, lenCount, scratchCount]
       decide
     · simp only [expandStatus, hkdfExpand, if_neg large, if_pos (Or.inl short), HkdfExpandResult.status,
@@ -346,7 +376,7 @@ theorem ExpandCall.preflight_with_events {base s b prk info length} (c : ExpandC
   have spaceStatus : space.reg 10 = 1#64 := by
     simpa (config := {decide := true}) only [space, checkedState, reg_advance, reg_put, if_false] using scratchStatus
   by_cases shortScratch : b.scratch.bytes < hkdfExpandScratchRequired info
-  · refine ⟨space, _, spaceRun, ?_, ⟨spaceSP, rfl, ?_⟩, ?_⟩
+  · refine ⟨space, _, spaceRun, ?_, ⟨spaceSP, rfl, ?_, pointerSpace⟩, ?_⟩
     · simp only [List.length_append, prologueCount, lenCount, scratchCount, spaceCount]
       decide
     · simp only [expandStatus, hkdfExpand, if_neg large, if_pos (Or.inl shortScratch), HkdfExpandResult.status,
@@ -383,7 +413,7 @@ theorem ExpandCall.preflight_with_events {base s b prk info length} (c : ExpandC
   · have short : b.output.bytes < hkdfExpandOutputRequired length := by
       unfold hkdfExpandOutputRequired
       omega
-    refine ⟨output, _, outputRun, ?_, ⟨outputSP, rfl, ?_⟩, ?_⟩
+    refine ⟨output, _, outputRun, ?_, ⟨outputSP, rfl, ?_, pointerOutput⟩, ?_⟩
     · simp only [List.length_append, prologueCount, lenCount, scratchCount, spaceCount, outputCount]
       decide
     · simp only [expandStatus, hkdfExpand, if_neg large, if_pos (Or.inr short), HkdfExpandResult.status,
@@ -414,7 +444,7 @@ theorem ExpandCall.preflight_with_events {base s b prk info length} (c : ExpandC
     split <;> rfl
   have outSP : out.reg 2 = localStack s := by
     simpa (config := {decide := true}) only [out, checkedState, reg_advance, reg_put, if_false] using outputSP
-  refine ⟨out, _, all, ?_, ⟨outSP, rfl, ?_⟩, ?_⟩
+  refine ⟨out, _, all, ?_, ⟨outSP, rfl, ?_, pointerEnd⟩, ?_⟩
   · simp only [List.length_append, prologueCount, lenCount, scratchCount, spaceCount, outputCount, count]
     decide
   · by_cases short : b.output.bytes < hkdfExpandOutputRequired length

@@ -135,6 +135,8 @@ theorem ExpandCall.key_grants {base s b prk info length} (c : ExpandCall base s 
       rw [work] at hp
       exact ((through.permissions _ _).1).trans (c.stackWrite p (workInside p hp)) }
 
+open Crypto.HMACSHA256.RISCV64 (PreservesPointers)
+
 structure KeyResult (base : Addr) (b : ExpandBuffers) (s out : CPU) (prk info : ByteList) (length : Nat) : Prop where
   pc : out.pc = routineAddress base expand + 0x66#64
   sp : out.reg 2#5 = localStack s
@@ -146,6 +148,7 @@ structure KeyResult (base : Addr) (b : ExpandBuffers) (s out : CPU) (prk info : 
   bytes : ∀ i : Fin 64, out.mem.read8 (localStack s + BitVec.ofNat 64 i.val) = (hmacKey prk)[i.val].toBitVec
   spills : ∀ p, (savedFrame s).Contains p → out.mem.cells p = (enteredFrame .hkdfExpand s).mem.cells p
   frame : ∀ p, ¬ b.stack.Contains p → out.mem.cells p = s.mem.cells p
+  platform : PreservesPointers s out
 
 theorem ExpandCall.normalize_key {base s b prk info length ready events} (c : ExpandCall base s b prk info length)
     (prior : ProgramExecution base s events ready) (preflight : Preflight base b s ready prk info length)
@@ -177,7 +180,7 @@ theorem ExpandCall.normalize_key {base s b prk info length ready events} (c : Ex
     rw [c.code.aligned]
     decide
   let grants := c.keyCode.preserved through
-  obtain ⟨out, trace, inside, bound, returnPC, backSP, _, regs, block, frame, traceProof, _⟩ :=
+  obtain ⟨out, trace, inside, bound, returnPC, backSP, _, regs, block, frame, traceProof, pointers⟩ :=
     key_execution_from_caller_at base called prk b.prk.bytes rfl c.data.prkLayout c.data.prkFits c.data.prkSize
       c.data.prkLength typed (c.key_grants through stack src dst) (c.shaCode.preserved_by_execution through)
       grants.loaded grants.aligned grants.executable aligned
@@ -202,7 +205,7 @@ theorem ExpandCall.normalize_key {base s b prk info length ready events} (c : Ex
       (keep ⟨4, by decide⟩ (by decide) (by decide) (by decide) (by decide)).trans params.scratch,
       (keep ⟨5, by decide⟩ (by decide) (by decide) (by decide) (by decide)).trans params.output,
       (keep ⟨6, by decide⟩ (by decide) (by decide) (by decide) (by decide)).trans params.length,
-      (keep ⟨8, by decide⟩ (by decide) (by decide) (by decide) (by decide)).trans count, ?_, ?_, ?_⟩⟩
+      (keep ⟨8, by decide⟩ (by decide) (by decide) (by decide) (by decide)).trans count, ?_, ?_, ?_, ?_⟩⟩
   · have len : (runOpsEvents expandKeyCode ready).length = 3 := rfl
     rw [List.length_append, len]
     omega
@@ -221,5 +224,11 @@ theorem ExpandCall.normalize_key {base s b prk info length ready events} (c : Ex
     change out.mem.cells p = ready.mem.cells p at changed
     rw [changed, preflight.memory]
     exact c.spill_frame p (fun h => off (c.saved_inside p h))
+
+  · apply preflight.platform.trans
+    refine (show PreservesPointers ready called from ?_).trans pointers
+    intro r hr
+    rcases hr with rfl | rfl <;>
+      simp (config := {decide := true}) only [called, expandKeyState, setPC_reg, reg_put, if_false]
 
 end Crypto.HKDFSHA256.RISCV64

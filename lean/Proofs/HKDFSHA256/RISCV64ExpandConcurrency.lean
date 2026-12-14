@@ -38,7 +38,7 @@ theorem ExpandInvocation.scheduled_result_from_scope {base : Addr} (c : ExpandIn
     (fun e he a ha => within_scope (owns e he a ha)) shaInScope
   have reg (r : Reg) : out.reg r = serial.reg r := by simp only [CPU.reg, ← same.registers]
   refine ⟨out, actual, ⟨(reg _).trans result.status, (reg _).trans result.sp,
-    same.pc.symm.trans result.pc, fun i => (reg _).trans (result.saved i), ?_, ?_, ?_, ?_, ?_, ?_⟩,
+    same.pc.symm.trans result.pc, fun i => (reg _).trans (result.saved i), ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩,
     owns⟩
   · intro fail p held off
     exact (same.memory p held).symm.trans (result.failure fail p trivial off)
@@ -75,6 +75,8 @@ theorem ExpandInvocation.scheduled_result_from_scope {base : Addr} (c : ExpandIn
     exact (same.memory p (.inr (.inl (regionSlice_inside _ _ _ c.caller.valid.scratch fit p inside)))).symm
   · intro p held stack scratch output
     exact (same.memory p held).symm.trans (result.frame p trivial stack scratch output)
+
+  · exact fun r hr => (reg r).trans (result.platform r hr)
 
 theorem ExpandInvocation.scheduled_result_at {base : Addr} (c : ExpandInvocation base)
     (env : NativeEnvironment c.scope c.state) (tick : Nat) {serial : CPU} {events : List (List Access)}

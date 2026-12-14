@@ -47,6 +47,8 @@ theorem expand_info_fetched (base : Addr) (s : CPU) (pc : s.pc = routineAddress 
   exact linked_ready_range_executes expand base 0x66 s infoCode (by simp [localBodies]) code.loaded
     (routine_readonly_of_exec exec) ready
 
+open Crypto.HMACSHA256.RISCV64 (PreservesPointers)
+
 structure InfoResult (base : Addr) (b : ExpandBuffers) (s out : CPU) (prk info : ByteList) (length : Nat) : Prop where
   pc : out.pc = routineAddress base expand + 0x9c#64
   sp : out.reg 2#5 = localStack s
@@ -60,6 +62,7 @@ structure InfoResult (base : Addr) (b : ExpandBuffers) (s out : CPU) (prk info :
   spills : ∀ p, (savedFrame s).Contains p → out.mem.cells p = (enteredFrame .hkdfExpand s).mem.cells p
   frame : ∀ p, ¬ b.stack.Contains p → ¬ (regionSlice b.scratch 128 info.bytes.size).Contains p →
     out.mem.cells p = s.mem.cells p
+  platform : PreservesPointers s out
 
 theorem ExpandCall.copy_info {base s b prk info length ready events} (c : ExpandCall base s b prk info length)
     (space : 129 + info.bytes.size ≤ b.scratch.bytes)
@@ -166,7 +169,7 @@ theorem ExpandCall.copy_info {base s b prk info length ready events} (c : Expand
     (keep 20 (by decide) (by decide) (by decide) (by decide) (by decide)).trans keyed.output,
     (keep 21 (by decide) (by decide) (by decide) (by decide) (by decide)).trans keyed.length,
     (keep 23 (by decide) (by decide) (by decide) (by decide) (by decide)).trans keyed.count,
-    ?_, ?_, ?_, ?_⟩⟩
+    ?_, ?_, ?_, ?_, ?_⟩⟩
   · rw [observations, atCopy, src, dst]
     rfl
   · rw [List.length_append, countSetup, steps]
@@ -191,5 +194,10 @@ theorem ExpandCall.copy_info {base s b prk info length ready events} (c : Expand
     exact (unchanged p (fun h => c.valid.stackScratch p ⟨c.saved_inside _ on, destInside _ h⟩)).trans (keyed.spills p on)
   · intro p stack off
     exact (unchanged p off).trans (keyed.frame p stack)
+
+  · apply keyed.platform.trans
+    intro r hr
+    rcases hr with rfl | rfl <;>
+      exact keep _ (by decide) (by decide) (by decide) (by decide) (by decide)
 
 end Crypto.HKDFSHA256.RISCV64

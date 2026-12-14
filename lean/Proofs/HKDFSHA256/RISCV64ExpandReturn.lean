@@ -18,6 +18,8 @@ def expandScratchWritten (b : ExpandBuffers) (info : ByteList) : Region :=
 def expandOutputWritten (b : ExpandBuffers) (length : Nat) : Region :=
   regionSlice b.output 8 (16 + length)
 
+open Crypto.HMACSHA256.RISCV64 (PreservesPointers)
+
 structure ExpandResult (b : ExpandBuffers) (s out : CPU) (prk info : ByteList) (length : Nat)
     (protectedCells : Addr → Prop) : Prop where
   status : out.reg 10 = BitVec.ofNat 64 (expandStatus b prk info length)
@@ -38,6 +40,7 @@ structure ExpandResult (b : ExpandBuffers) (s out : CPU) (prk info : ByteList) (
       EncodedByteList out.mem (b.scratch.base + 8#64) (hkdfBlockInner prk info prev b.scratch.bytes)
   frame : ∀ p, protectedCells p → ¬ b.stack.Contains p → ¬ (expandScratchWritten b info).Contains p →
     ¬ (expandOutputWritten b length).Contains p → out.mem.cells p = s.mem.cells p
+  platform : PreservesPointers s out
 
 theorem ExpandCall.saved_inside {base s b prk info length} (c : ExpandCall base s b prk info length)
     (p : Addr) (within : (savedFrame s).Contains p) : b.stack.Contains p := by
@@ -79,7 +82,7 @@ theorem ExpandCall.failure_with_events {base s b prk info length} (c : ExpandCal
   obtain ⟨back, sp, pc, mem, value, saved⟩ :=
     c.return_from prefixRun path.1 result.sp (fun p _ => congrArg (·.cells p) result.memory)
   refine ⟨_, _, prefixRun.append back, ?_, ⟨value.trans (path.2.trans (congrArg (BitVec.ofNat 64) eq.symm)),
-    sp, pc, saved, ?_, ?_, ?_, ?_, ?_, ?_⟩, ?_⟩
+    sp, pc, saved, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩, ?_⟩
   · have count : (runOpsEvents (returnCode .hkdfExpand) checked).length = 15 := rfl
     rw [List.length_append, count]
     omega
@@ -94,6 +97,10 @@ theorem ExpandCall.failure_with_events {base s b prk info length} (c : ExpandCal
   · intro p _ offStack _ _
     rw [mem, result.memory]
     exact c.spill_frame p (fun h => offStack (c.saved_inside p h))
+  · apply result.platform.trans
+    intro r hr
+    rcases hr with rfl | rfl <;>
+      exact returned_other_register .hkdfExpand checked _ (by decide) (by decide +kernel)
   · rw [shape, return_events, path.1, show checked.reg 2#5 = localStack s from result.sp]
 
 theorem ExpandCall.failure_execution {base s b prk info length} (c : ExpandCall base s b prk info length)
