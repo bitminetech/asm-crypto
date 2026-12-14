@@ -25,7 +25,7 @@ theorem zero_test_split : zeroTest = scanCode ++ [compare] := rfl
 def scanned (s : State) := runDecoded scanCode s
 
 def ZeroReads (s : State) : Prop :=
-  ∀ i : Fin 12, s.mem.canRead (s.readReg64 .x20 + 192#64 + BitVec.ofNat 64 (8 * i.val)) 8 = true
+  ∀ i : Fin 12, s.mem.canRead (s.readReg64 .x20 + 192#64 + BitVec.ofNat 64 ((8 : Nat) * i.val)) 8 = true
 
 def zeroOr (s : State) : Word :=
   let z := readFp2 s.mem (s.readReg64 .x20 + 192#64)

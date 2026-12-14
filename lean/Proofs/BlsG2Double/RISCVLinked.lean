@@ -1,8 +1,8 @@
 import Proofs.BlsG2Double.RISCVDecode
-import Proofs.BlsFp2Mul.RISCVSchedule
-import Proofs.BlsFp2Add.RISCVReplay
-import Proofs.BlsFp2Sub.RISCVReplay
-import Proofs.BlsFp2Square.RISCVLinked
+import Proofs.BlsFp2MulStandard.RISCVLinked
+import Proofs.BlsFp2AddStandard.RISCVReplay
+import Proofs.BlsFp2SubStandard.RISCVReplay
+import Proofs.BlsFp2SquareStandard.RISCVLinked
 import Proofs.BlsG2Double.MemoryPlan
 
 namespace Crypto.BlsG2Double.RISCV64
@@ -17,19 +17,23 @@ open Crypto.HMACSHA256.RISCV64 (allPerm_eq_of_perm)
 open Crypto.Baseline (Region)
 
 def layout (s : CPU) : Layout :=
-  ⟨s.reg 11, s.reg 10, s.reg 2 - 416#64, ⟨s.reg 2 - 800#64, 384⟩⟩
+  ⟨s.reg 10, s.reg 11, s.reg 2 - 512#64, ⟨s.reg 2 - 896#64, 384⟩⟩
 
-def stack (s : CPU) : Region := ⟨s.reg 2 - 800#64, 800⟩
-def constants (s : CPU) : Region := ⟨s.pc + BitVec.ofInt 64 riscvMulDelta + 34520#64, 56⟩
-
+def stack (s : CPU) : Region := ⟨s.reg 2 - 896#64, 896⟩
 def anchor (s : CPU) (c : Callee) : CPU := { s with pc := s.pc + BitVec.ofInt 64 (Callee.delta c) }
+
+def arithmeticPool (s : CPU) (op : BlsFp2MulStandard.Operation) : Region :=
+  BlsFp2MulStandard.RISCV64.constants (anchor s .mul) op
+
+def constants (s : CPU) : Region := arithmeticPool s .multiply
+
 
 inductive Image where
   | wrapper
-  | multiply (which : BlsFp2Mul.RISCV64.Image)
-  | addition (which : BlsFp2Add.RISCV64.Image)
-  | subtract (which : BlsFp2Sub.RISCV64.Image)
-  | square (which : BlsFp2Square.RISCV64.Image)
+  | multiply (which : BlsFp2MulStandard.RISCV64.Image)
+  | addition (which : BlsFp2AddStandard.RISCV64.ImageId)
+  | subtract (which : BlsFp2SubStandard.RISCV64.ImageId)
+  | square (which : BlsFp2SquareStandard.RISCV64.Image)
 
 def Image.bytes : Image → List (Array UInt8)
   | .wrapper => riscvInstructions
@@ -123,56 +127,48 @@ theorem Path.permission {s curr out : CPU} {events : List (List Access)} (run : 
 set_option maxRecDepth 12000 in
 theorem lift_multiply {s child curr out : CPU} {events : List (List Access)}
     (located : child.pc = (anchor s .mul).pc)
-    (path : BlsFp2Mul.RISCV64.Path child curr events out) : Path s curr events out := by
+    (path : BlsFp2MulStandard.RISCV64.Path child curr events out) : Path s curr events out := by
   induction path with
   | nil => exact .nil _
   | segment image one _ ih =>
     apply Path.segment (Image.multiply image) _ ih
     cases image <;>
-      simpa only [Image.addr, BlsFp2Mul.RISCV64.Image.addr, located] using one
+      simpa only [Image.addr, BlsFp2MulStandard.RISCV64.Image.addr, located] using one
 
 set_option maxRecDepth 12000 in
 theorem lift_addition {s child curr out : CPU} {events : List (List Access)}
     (located : child.pc = (anchor s .add).pc)
-    (path : BlsFp2Add.RISCV64.Path child curr events out) : Path s curr events out := by
+    (path : BlsFp2AddStandard.RISCV64.Path child curr events out) : Path s curr events out := by
   induction path with
   | nil => exact .nil _
   | segment image one _ ih =>
     apply Path.segment (Image.addition image) _ ih
-    cases image
-    · change Replay BlsFp2Add.riscvInstructions child.pc _ _ _ at one
-      rw [located] at one
-      exact one
-    · change Replay BlsFpAdd.riscvInstructions (child.pc + _) _ _ _ at one
-      rw [located] at one
-      exact one
+    cases image <;>
+      simpa only [Image.addr, BlsFp2AddStandard.RISCV64.ImageId.addr, located] using one
+
 
 set_option maxRecDepth 12000 in
 theorem lift_subtract {s child curr out : CPU} {events : List (List Access)}
     (located : child.pc = (anchor s .sub).pc)
-    (path : BlsFp2Sub.RISCV64.Path child curr events out) : Path s curr events out := by
+    (path : BlsFp2SubStandard.RISCV64.Path child curr events out) : Path s curr events out := by
   induction path with
   | nil => exact .nil _
   | segment image one _ ih =>
     apply Path.segment (Image.subtract image) _ ih
-    cases image
-    · change Replay BlsFp2Sub.riscvInstructions child.pc _ _ _ at one
-      rw [located] at one
-      exact one
-    · change Replay BlsFpSub.riscvInstructions (child.pc + _) _ _ _ at one
-      rw [located] at one
-      exact one
+    cases image <;>
+      simpa only [Image.addr, BlsFp2SubStandard.RISCV64.ImageId.addr, located] using one
+
 
 set_option maxRecDepth 12000 in
 theorem lift_square {s child curr out : CPU} {events : List (List Access)}
     (located : child.pc = (anchor s .square).pc)
-    (path : BlsFp2Square.RISCV64.Path child curr events out) : Path s curr events out := by
+    (path : BlsFp2SquareStandard.RISCV64.Path child curr events out) : Path s curr events out := by
   induction path with
   | nil => exact .nil _
   | segment image one _ ih =>
     apply Path.segment (Image.square image) _ ih
     cases image <;>
-      simpa only [Image.addr, BlsFp2Square.RISCV64.Image.addr, located] using one
+      simpa only [Image.addr, BlsFp2SquareStandard.RISCV64.Image.addr, located] using one
 
 theorem Path.one {start curr : CPU} (places : Placed start curr) (image : Image)
     {off : Nat} {ops : List Op} (checked : Crypto.P256.ModAdd.RISCV64.Linked.checkFragment image.bytes off ops = true)

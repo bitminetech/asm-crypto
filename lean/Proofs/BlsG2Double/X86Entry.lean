@@ -8,6 +8,8 @@ set_option maxHeartbeats 4500000
 
 namespace Crypto.BlsG2Double.X86_64
 
+variable [FeatureProfile]
+
 open X86
 open Crypto.ChaCha20.X86_64 (execute)
 open Crypto.BlsFp2Neg.X86_64 (lea_reg)
@@ -23,9 +25,9 @@ def argumentBytes (stage : Stage) : Nat := ((arguments stage).map Instr.len).sum
 def prepared (stage : Stage) (s : Cpu) := execute (arguments stage) s
 
 structure Arguments (stage : Stage) (s t : Cpu) : Prop where
-  out : t.regs.get .rdi = operandAddress s (.temporary stage.output)
-  left : t.regs.get .rsi = operandAddress s stage.left
-  right : callee stage ≠ .square → t.regs.get .rdx = operandAddress s stage.right
+  out : t.regs.get (if callee stage = .square then .rsi else .rdx) = operandAddress s (.temporary stage.output)
+  left : t.regs.get .rdi = operandAddress s stage.left
+  right : callee stage ≠ .square → t.regs.get .rsi = operandAddress s stage.right
   resultPointer : t.regs.get .rbx = s.regs.get .rbx
   inputPointer : t.regs.get .rbp = s.regs.get .rbp
   workspace : t.regs.get .rsp = s.regs.get .rsp
@@ -41,7 +43,7 @@ theorem argument_effect (stage : Stage) (s : Cpu) (live : s.ms = none) :
     simp (config := {decide := true}) [argumentBytes, prepared, arguments, operandAddress, address, execute,
       lea_reg, Regs.get_set_ne, Regs.get_set_same, live, unary, BitVec.ofNat_add, BitVec.add_assoc]
 
-def calleeAddress (base : Val) (stage : Stage) := base + BitVec.ofInt 64 (Callee.delta (callee stage))
+def calleeAddress (base : Val) (stage : Stage) := base + BitVec.ofInt 64 (Callee.delta hasADX (callee stage))
 def resume (base : Val) (offset : Nat) := base + BitVec.ofNat 64 (offset+5)
 
 def entered (base : Val) (stage : Stage) (offset : Nat) (s : Cpu) : Cpu :=
@@ -53,8 +55,8 @@ def entered (base : Val) (stage : Stage) (offset : Nat) (s : Cpu) : Cpu :=
 theorem call_effect (base : Val) (stage : Stage) (offset : Nat) (s : Cpu)
     (pc : s.rip = base + BitVec.ofNat 64 offset)
     (live : s.ms = none) (receiver : canonical (calleeAddress base stage) = true) :
-    step (call stage offset) s = entered base stage offset s := by
-  have address : s.rip + 5#64 + BitVec.ofInt 64 (Callee.delta (callee stage) - offset - 5) = calleeAddress base stage := by
+    step (call stage offset hasADX) s = entered base stage offset s := by
+  have address : s.rip + 5#64 + BitVec.ofInt 64 (Callee.delta hasADX (callee stage) - offset - 5) = calleeAddress base stage := by
     rw [pc, calleeAddress, BitVec.add_assoc, BitVec.add_assoc, ← BitVec.ofInt_natCast]
     rw [show 5#64 = BitVec.ofInt 64 5 from rfl]
     rw [← BitVec.ofInt_add, ← BitVec.ofInt_add]
@@ -62,13 +64,13 @@ theorem call_effect (base : Val) (stage : Stage) (offset : Nat) (s : Cpu)
     omega
   have back : s.rip + 5#64 = resume base offset := by
     rw [pc, resume, BitVec.ofNat_add, BitVec.add_assoc]
-  have safe : canonical (s.rip + 5#64 + BitVec.ofInt 64 (Callee.delta (callee stage)-offset-5)) = true :=
+  have safe : canonical (s.rip + 5#64 + BitVec.ofInt 64 (Callee.delta hasADX (callee stage)-offset-5)) = true :=
     address ▸ receiver
   rw [call, step_call_rel _ live safe, entered, address, back]
   rfl
 
 def layout (s : Cpu) : Layout :=
-  ⟨s.regs.get .rsi, s.regs.get .rdi, s.regs.get .rsp-440#64, ⟨s.regs.get .rsp-760#64, 320⟩⟩
+  ⟨s.regs.get .rdi, s.regs.get .rsi, s.regs.get .rsp-536#64, ⟨s.regs.get .rsp-856#64, 320⟩⟩
 
 structure Pointers (l : Layout) (s : Cpu) : Prop where
   source : s.regs.get .rbp = l.source
@@ -83,8 +85,8 @@ structure Captured (s t : Cpu) : Prop where
 
 theorem capture_effect (s : Cpu) (live : s.ms = none) : Captured s (execute capture s) := by
   rw [capture, Crypto.Poly1305.X86_64.execute_append, caller_enter_execution _ _ _ live]
-  let entered := enteredCaller s 392#64 7
-  obtain ⟨running, enteredPc, regs, mem⟩ := entered_caller_state s 392#64 7
+  let entered := enteredCaller s 488#64 7
+  obtain ⟨running, enteredPc, regs, mem⟩ := entered_caller_state s 488#64 7
   have ready : entered.ms = none := running.trans live
   have asPoly (d r : GPR) : move d r = Crypto.Poly1305.X86_64.move d r := rfl
   simp (config := {decide := true}) [asPoly, execute, Crypto.Poly1305.X86_64.move_effect, ready, live,

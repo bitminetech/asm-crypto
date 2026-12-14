@@ -21,13 +21,13 @@ def compactSaved (i : Nat) : Reg :=
   if i = 0 then 1 else if i = 1 then 9 else 18
 
 def enter : List Op :=
-  [scalar (.addi 2 2 (-416#64)) 2,
-   scalar (.store .double 1 2 384) 2,
-   scalar (.store .double 9 2 392) 2,
-   scalar (.store .double 18 2 400) 2]
+  [scalar (.addi 2 2 (-512#64)) 2,
+   scalar (.store .double 1 2 480) 2,
+   scalar (.store .double 9 2 488) 2,
+   scalar (.store .double 18 2 496) 2]
 
 def capture : List Op := enter ++
-  [scalar (.add 9 0 10) 2, scalar (.add 18 0 11) 2]
+  [scalar (.add 9 0 11) 2, scalar (.add 18 0 10) 2]
 
 def address (reg : Reg) : Operand → Op
   | .input i =>
@@ -38,8 +38,9 @@ def address (reg : Reg) : Operand → Op
     else scalar (.addi reg 2 (BitVec.ofNat 64 (96 * i.val))) 2
 
 def arguments (stage : Stage) : List Op :=
-  [address 10 (.temporary stage.output), address 11 stage.left] ++
-    if callee stage = .square then [] else [address 12 stage.right]
+  [address 10 stage.left] ++
+    if callee stage = .square then [address 11 (.temporary stage.output)]
+    else [address 11 stage.right, address 12 (.temporary stage.output)]
 
 def Callee.delta : Callee → Int
   | .add => riscvAddDelta
@@ -73,10 +74,10 @@ def selectCycle : List Op :=
    scalar (.addi 7 7 (-1#64)) 2, scalar (.branch .ne 7 0 (-32#64)) 4]
 
 def release : List Op :=
-  [scalar (.load .double 18 2 400) 2,
-   scalar (.load .double 9 2 392) 2,
-   scalar (.load .double 1 2 384) 2,
-   scalar (.addi 2 2 416#64) 2, scalar .ret 2]
+  [scalar (.addi 10 0 0#64) 2, scalar (.load .double 18 2 496) 2,
+   scalar (.load .double 9 2 488) 2,
+   scalar (.load .double 1 2 480) 2,
+   scalar (.addi 2 2 512#64) 4, scalar .ret 2]
 def code : List Op := capture ++ operations ++ testArgs ++ testCycle ++ selectArgs ++ selectCycle ++ release
 
 theorem exact_code :

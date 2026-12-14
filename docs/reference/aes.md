@@ -91,7 +91,7 @@ Encrypts 4 blocks of 16 bytes with the Cipher of FIPS 197 section 5.1, in place.
 ### Signature
 
 ```
-crypto_aes128_encrypt4(schedule, blocks) -> nothing
+crypto_aes128_encrypt4(schedule, blocks) -> u64
 ```
 
 ### Arguments
@@ -103,37 +103,46 @@ crypto_aes128_encrypt4(schedule, blocks) -> nothing
 
 ### Caller must
 
-- Keep `blocks` apart from `schedule`.
+- Supply a readable 704-byte `schedule` with eleven round keys. Each 64-byte group of planes must decode to four copies of its round key. The eleven keys may be arbitrary.
+- Supply 64 readable and writable bytes at `blocks`. Align both pointers to 8 bytes and keep both regions disjoint from one another, the code and the stack.
+- Reserve the stack space below and supply a valid return address. Keep the code immutable and grant exclusive use of the data and stack for the call.
+- On RV64, place code and data inside the scalar Sail board RAM range `[0x80000000, 0x100000000)`. The proof assumes machine mode, bare translation and disabled PMP. Mapping a Linux deployment to that board remains a deployment assumption.
 
 ### Function does
 
-- Turns the blocks into planes, adds round key 0, then runs 9 rounds of SubBytes, ShiftRows, MixColumns and AddRoundKey, and a last round without MixColumns.
-- Turns the planes back into bytes.
+- Encrypts the four consecutive 16-byte blocks independently in place. After the initial key addition, it runs nine full rounds and a final round without MixColumns.
+- Returns zero on the first return. The last conversion from planes to bytes supplies that value.
 
 ### Function never
 
-- Writes more than `blocks` and its own stack.
-- Branches or picks an address based on key or block bytes.
+- Writes outside the 64-byte buffer and its writable stack space.
+- Chooses a branch or a memory address using secret block or key bytes. The trace comparison fixes public placement, pointers and return context.
 - Makes an OS call.
 
 ### Limits
 
-- Stack of its own: 64 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
+| ISA | Stack including nested calls | Instruction bound | Entry relative to CTR |
+|---|---:|---:|---:|
+| ARM64 | 384 bytes | 15,860 | `0x5f0` |
+| RISC-V 64 | 432 bytes | 67,485 | `0x910` |
+| x86-64 | 424 bytes | 83,959 | `0x750` |
 
 ### ABI
 
 - Role: L0.
 - Symbol: `crypto_aes128_encrypt4`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6). It returns no status.
-- Argument order: `schedule`, `blocks`.
+- The core ABI in ARCHITECTURE.md section 6 passes `schedule` first and `blocks` second. The result is in `x0`, `a0` or `rax`.
+- ARM64 and RV64 require 16-byte stack alignment and a link aligned to four or two bytes respectively. ARM64 preserves FPCR.
+- On x86-64 the incoming stack pointer is 8 modulo 16. The 424 bytes comprise 416 writable bytes below the stack pointer and the readable 8-byte canonical return address. Return advances the stack pointer by 8.
 
 ### Reference
 
-The proof applies EthLib `cipher` to each of the four blocks using the encoded schedule. [EthLib AES block cipher](https://github.com/ethereum/EthLib/blob/784bccaf1632af158cbe8fd7c056137cfd6c47b8/EthLib/Cryptography/Aes/Block.lean)
+Each output block equals [EthLib AES `cipher 10`](https://github.com/ethereum/EthLib/blob/784bccaf1632af158cbe8fd7c056137cfd6c47b8/EthLib/Cryptography/Aes/Block.lean) applied to the supplied schedule and that block's original bytes.
 
 ### Proofs
 
-- [`equal` statements for `crypto_aes128_encrypt4`](#equal-proof-profiles)
+- The [typed statement for `equal`](../../tests/runner/lean/ExpectedAES128Encrypt4.lean) specifies all three ISAs. See the [profile table](#equal-proof-profiles).
+- The linked-image check covers all 13 profiles, including nested and incoming call targets and the RV64 fetch suffix `01 00`. The five Linux profiles also exercise two NIST cases, 770 independent four-block cases and the production AES and GCM vectors.
 
 ## Function `crypto_aes128_bitslice`
 

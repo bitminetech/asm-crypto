@@ -47,6 +47,7 @@ theorem Path.frame {start s t : CPU} {events : List (List Access)} {scope : Borr
 
 structure Pool (start s : CPU) : Prop where
   words : BlsFpNeg.ARM64.readWords s.mem (poolRegion start).base = BlsFpNeg.modulusWords
+  arithmetic : ∀ op, BlsFpNeg.ARM64.readWords s.mem (arithmeticPool start op).base = BlsFpNeg.modulusWords
   inverse : s.mem.read64 ((poolRegion start).base + 48#64) = BitVec.ofNat 64 BlsFpMul.negInverse
 
 theorem pool_kept {base : Addr} (c : Invocation base) {s t : CPU} {events : List (List Access)}
@@ -71,6 +72,25 @@ theorem pool_kept {base : Addr} (c : Invocation base) {s t : CPU} {events : List
     apply cells
     change (poolRegion c.cpu).base.toNat ≤ p.toNat ∧ p.toNat < (poolRegion c.cpu).base.toNat+48 at inside
     exact ⟨inside.1,by change p.toNat < (poolRegion c.cpu).base.toNat+56; omega⟩
+  · intro op
+    rw [← current.arithmetic op]
+    have width : 48 ≤ (arithmeticPool c.cpu op).bytes := by
+      cases op
+      · change 48 ≤ 48; decide
+      · change 48 ≤ 48; decide
+      · change 48 ≤ 56; decide
+    have valid := c.arithmeticValid op
+    apply read_field_agree _ (by
+      change (arithmeticPool c.cpu op).base.toNat + 48 ≤ 2^64
+      exact Nat.le_trans (Nat.add_le_add_left width _) valid)
+    intro p inside
+    apply saved
+    have h : (arithmeticPool c.cpu op).Contains p := ⟨inside.1, by
+      have hit : p.toNat < (arithmeticPool c.cpu op).base.toNat + 48 := inside.2
+      change p.toNat < (arithmeticPool c.cpu op).base.toNat + (arithmeticPool c.cpu op).bytes
+      omega⟩
+    exact fun exclusive => exclusive.elim (fun out => c.outArithmetic op p ⟨out, h⟩)
+      (fun stack => c.stackArithmetic op p ⟨stack, h⟩)
   · rw [← current.inverse]
     apply read64_eq_of_cells
     intro (i : Fin 8)

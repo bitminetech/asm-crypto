@@ -10,9 +10,9 @@ open Crypto.RISCV64 (CPU Addr Access)
 open Crypto.BlsFp6Mul (reduced)
 open Crypto.RISCV64.SailPort (evenAddress_add)
 
-def WorkCanonical (work : Fin 4 → Option Pair) : Prop := ∀ i x, work i = some x → reduced x
+def WorkCanonical (work : Fin 5 → Option Pair) : Prop := ∀ i x, work i = some x → reduced x
 
-private theorem read_canonical {input : Fin 3 → Pair} {work : Fin 4 → Option Pair}
+private theorem read_canonical {input : Fin 3 → Pair} {work : Fin 5 → Option Pair}
     (ip : ∀ i, reduced (input i)) (tmp : WorkCanonical work)
     {operand : Operand} {x : Pair} (read : operand.read input work = some x) : reduced x := by
   cases operand with
@@ -33,8 +33,9 @@ inductive StagesWalk {base : Addr} (c : Invocation base) :
 
 theorem run_plan {base : Addr} (c : Invocation base) {plan : List (Stage × Nat)}
     {s : CPU} {offset : Nat} {input : Fin 3 → Pair}
-    {work result : Fin 4 → Option Pair}
-    (code : checkedSites plan offset = true) (atStart : AtWrapper c.cpu s offset)
+    {work result : Fin 5 → Option Pair}
+    (code : checkedSites plan offset = true)
+    (subset : ∀ p ∈ plan, p ∈ sites) (atStart : AtWrapper c.cpu s offset)
     (view : View (layout c.cpu) s.mem input work)
     (canonical : ∀ i, reduced (input i)) (temps : WorkCanonical work)
     (calculated : runPlan residue input work (plan.map Prod.fst) = some result) :
@@ -67,7 +68,10 @@ theorem run_plan {base : Addr} (c : Invocation base) {plan : List (Stage × Nat)
           rw [view.read a]; exact read_canonical canonical temps a
         have rv : reduced (operandValue (layout c.cpu) s.mem stage.right) := by
           rw [view.read b]; exact read_canonical canonical temps b
-        obtain ⟨_,_,linked,stageTrace,next,effect⟩ := stage_run c stage atStart address fragment even lv rv
+        have fresh : stage.fresh := plan_fresh stage (by
+          rw [← exact_plan]
+          exact List.mem_map.mpr ⟨(stage, site), subset _ List.mem_cons_self, rfl⟩)
+        obtain ⟨_,_,linked,stageTrace,next,effect⟩ := stage_run c stage atStart address fragment even fresh lv rv
         have visible := effect.updates_view view (layout_valid c) a b
         have newTemps : WorkCanonical (fun i => if i = stage.output then some (residue stage.operation x y) else work i) := by
           intro i n seen
@@ -79,7 +83,7 @@ theorem run_plan {base : Addr} (c : Invocation base) {plan : List (Stage × Nat)
           · rw [if_neg here] at seen
             exact temps i n seen
         obtain ⟨out,rest,tailPath,traced,final,output,writes⟩ :=
-          ih tailCode next visible newTemps (by simpa [runPlan,a,b] using calculated)
+          ih tailCode (fun p h => subset p (List.mem_cons_of_mem _ h)) next visible newTemps (by simpa [runPlan,a,b] using calculated)
         have before : AtWrapper c.cpu s (site-argumentBytes stage) :=
           (show offset = site-argumentBytes stage by omega) ▸ atStart
         exact ⟨out,_,linked.append tailPath,.cons before stageTrace traced,final,output,.cons effect writes⟩

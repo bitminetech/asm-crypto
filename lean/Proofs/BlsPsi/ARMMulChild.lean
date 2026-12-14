@@ -121,7 +121,7 @@ private theorem mul_memory_frame {base : Address} (c : Mul.Invocation base) (p :
   exact prepared.outside p awayStack
 
 set_option maxRecDepth 18000 in
-theorem mul_effect {base : Address} (c : Mul.Invocation (multiplyAt base)) :
+theorem mul_effect_at {base : Address} (c : Mul.Invocation base) :
     MulEffect c.cpu (multiplied c.cpu) := by
   have full := Mul.full_serial c
   have answer := full.answer
@@ -131,6 +131,9 @@ theorem mul_effect {base : Address} (c : Mul.Invocation (multiplyAt base)) :
     (by simpa only [BlsFp2MulStandard.ARM64.encoded, BlsFp2MulStandard.ARM64.decode_coefficient] using c.rightLow)
     (by simpa only [BlsFp2MulStandard.ARM64.encoded, BlsFp2MulStandard.ARM64.decode_coefficient] using c.rightHigh)] at answer
   exact ⟨mul_representation _ _ answer, full.returns, full.running, full.abi, mul_memory_frame c⟩
+
+theorem mul_effect {base : Address} (c : Mul.Invocation (multiplyAt base)) :
+    MulEffect c.cpu (multiplied c.cpu) := mul_effect_at c
 
 set_option maxRecDepth 18000 in
 theorem mul_paired {base : Address} (a b : Mul.Invocation (multiplyAt base))

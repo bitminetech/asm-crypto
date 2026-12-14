@@ -607,6 +607,31 @@ class KeccakReceiptTests(unittest.TestCase):
             self.assertIn("| x86-64 | ✅ |  | ✅ |  |", incomplete)
 
 
+class BlsG2DoubleReceiptTests(unittest.TestCase):
+    def test_receipt_rejects_missing_accelerated_profile_and_stale_binding(self):
+        from hmac_equal import BLS_G2_DOUBLE, receipt_fields
+
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            path = root / BLS_G2_DOUBLE.receipt
+            artifacts = {profile: {"image_sha256": "2" * 64} for profile in BLS_G2_DOUBLE.claims}
+            with (patch("hmac_equal.commit", return_value="4" * 40),
+                  patch("hmac_equal.source_hashes", return_value={"proof.lean": "3" * 64}),
+                  patch("check_bls_g2_double_linked_images.check", return_value=artifacts),
+                  patch.object(tick, "print")):
+                receipt = receipt_fields(root, root, "5" * 64, BLS_G2_DOUBLE)
+                path.write_text(json.dumps(receipt))
+                self.assertEqual(set(tick.checked_hmac_equal(path, root, root, bls_g2_double=True)),
+                                 set(BLS_G2_DOUBLE.claims))
+                incomplete = copy.deepcopy(receipt)
+                incomplete["claims"].pop("linux-x86_64-sha")
+                path.write_text(json.dumps(incomplete))
+                self.assertFalse(tick.checked_hmac_equal(path, root, root, bls_g2_double=True))
+                path.write_text(json.dumps(receipt))
+                artifacts["linux-x86_64-sha"]["image_sha256"] = "6" * 64
+                self.assertFalse(tick.checked_hmac_equal(path, root, root, bls_g2_double=True))
+
+
 class AesCoreReceiptTests(unittest.TestCase):
     def test_aes_leaf_requires_complete_target_receipt_and_caller_vectors(self):
         from hmac_equal import AES_CORE, receipt_fields
@@ -636,6 +661,14 @@ class AesCoreReceiptTests(unittest.TestCase):
             legacy = tick.table(helper, "L0", root, graphs, roles, aes_core_claims=claims)
             self.assertIn("| ARM64 | ✅ | ✅ | ✅ |  |", legacy)
             self.assertIn("| RISC-V | ✅ |  |  |  |", legacy)
+            from aes128_mix_equal import LOGS, PROFILES, digest as hash_mix, encode, receipt, validate_receipt
+            manifest = {"expected_statement_sha256": "7" * 64, "source_closure_sha256": "8" * 64}
+            mix_artifacts = {profile: {"image_sha256": "9" * 64} for profile in PROFILES}
+            with (patch("aes128_mix_equal.manifest", return_value=manifest),
+                  patch("aes128_mix_equal.subprocess.check_output", return_value="4" * 40),
+                  patch("aes128_mix_equal.check", return_value=mix_artifacts)):
+                mix_receipt = receipt(root, root, hash_mix(encode(manifest)), {log: "a" * 64 for log in LOGS})
+                validate_receipt(root, root, mix_receipt)
             ready = tick.table(helper, "L0", root, graphs, roles, aes128_mix_all_profiles=True)
             self.assertIn("| ARM64 | ✅ | ✅ | ✅ | ✅ |", ready)
             self.assertIn("| RISC-V | ✅ |  |  | ✅ |", ready)

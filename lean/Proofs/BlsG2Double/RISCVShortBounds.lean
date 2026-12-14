@@ -23,8 +23,8 @@ theorem short_frame {start curr : CPU} (sp : curr.reg 2#5 = (layout start).work)
     (n : Nat) (small : n ≤ 384) :
     (⟨curr.reg 2#5 - BitVec.ofNat 64 n, n⟩ : Region) = shortFrame start n := by
   rw [sp]
-  change (⟨start.reg 2 - 416#64 - BitVec.ofNat 64 n, n⟩ : Region) =
-    ⟨start.reg 2 - 800#64 + BitVec.ofNat 64 (384 - n), n⟩
+  change (⟨start.reg 2 - 512#64 - BitVec.ofNat 64 n, n⟩ : Region) =
+    ⟨start.reg 2 - 896#64 + BitVec.ofNat 64 (384 - n), n⟩
   congr 1
   have terms := congrArg (BitVec.ofNat 64) (show 384 - n + n = 384 by omega)
   rw [BitVec.ofNat_add] at terms
@@ -32,7 +32,7 @@ theorem short_frame {start curr : CPU} (sp : curr.reg 2#5 = (layout start).work)
 
 theorem child_valid {base : Addr} (c : Invocation base) : (layout c.cpu).spill.Valid := by
   rw [spill_slice]
-  exact slice_valid _ _ _ c.stackValid (by change 384 ≤ 800; decide) (by decide)
+  exact slice_valid _ _ _ c.stackValid (by change 384 ≤ 896; decide) (by decide)
 
 theorem short_valid {base : Addr} (c : Invocation base) (n : Nat) (small : n ≤ 384) (positive : 0 < n) :
     (shortFrame c.cpu n).Valid :=
@@ -51,9 +51,9 @@ structure Context (initial curr : CPU) extends Pool initial curr : Prop where
 
 structure Located (initial s : CPU) (stage : Stage) : Prop where
   pc : s.pc = (anchor initial (callee stage)).pc
-  output : s.reg 10#5 = (workSlot (layout initial) stage.output).base
-  first : s.reg 11#5 = (operandRegion (layout initial) stage.left).base
-  second : callee stage ≠ .square → s.reg 12#5 = (operandRegion (layout initial) stage.right).base
+  output : s.reg (if callee stage = .square then 11#5 else 12#5) = (workSlot (layout initial) stage.output).base
+  first : s.reg 10#5 = (operandRegion (layout initial) stage.left).base
+  second : callee stage ≠ .square → s.reg 11#5 = (operandRegion (layout initial) stage.right).base
   stack : s.reg 2#5 = (layout initial).work
   link : (s.reg 1#5).toNat % 2 = 0
 
@@ -75,14 +75,93 @@ theorem operand_read {base : Addr} (c : Invocation base) {s : CPU} (ctx : Contex
     ReadWindow (operandRegion (layout c.cpu) a) s.mem :=
   operand_reads ((entry_windows c).transport ctx.grants) a
 
-theorem operand_write {base : Addr} (c : Invocation base) {s : CPU} (ctx : Context c.cpu s) (i : Fin 4) :
+theorem operand_write {base : Addr} (c : Invocation base) {s : CPU} (ctx : Context c.cpu s) (i : Fin 5) :
     WriteWindow (workSlot (layout c.cpu) i) s.mem :=
   result_writes ((entry_windows c).transport ctx.grants) i
+
+theorem byte_of_words (r : Region) (valid : r.Valid) (width : r.bytes % 8 = 0) (p : Addr)
+    (inside : r.Contains p) :
+    ∃ off lane : Nat, off % 8 = 0 ∧ off + 8 ≤ r.bytes ∧ lane < 8 ∧
+      r.base + BitVec.ofNat 64 off + BitVec.ofNat 64 lane = p := by
+  obtain ⟨offset, equality⟩ := Crypto.ARM64.Imported.disclosure_region_offset r p inside
+  let off := 8 * (offset.val / 8)
+  let lane := offset.val % 8
+  have fit := offset.isLt
+  have split : off + lane = offset.val := by dsimp [off, lane]; omega
+  refine ⟨off, lane, ?_, ?_, Nat.mod_lt _ (by decide), ?_⟩
+  · simp [off]
+  · dsimp [off]; omega
+  · rw [BitVec.add_assoc, ← BitVec.ofNat_add, split, ← equality]
+
+theorem read_bytes {r : Region} {m : Memory} (valid : r.Valid) (width : r.bytes % 8 = 0)
+    (reads : ReadWindow r m) (p : Addr) (inside : r.Contains p) : m.canRead p 1 = true := by
+  obtain ⟨off, lane, align, fit, laneFit, address⟩ := byte_of_words r valid width p inside
+  have allowed := reads off align fit
+  simp only [Access.permitted, Crypto.RISCV64.Width.bytes, Bool.and_eq_true] at allowed
+  have within : Crypto.RISCV64.InRegion (r.base + BitVec.ofNat 64 off) 8 p .byte :=
+    ⟨lane, by change lane + 1 ≤ 8; omega, Nat.mod_one _, address.symm⟩
+  exact within.readable allowed.2
+
+theorem write_bytes {r : Region} {m : Memory} (valid : r.Valid) (width : r.bytes % 8 = 0)
+    (writes : WriteWindow r m) (p : Addr) (inside : r.Contains p) : m.canWrite p 1 = true := by
+  obtain ⟨off, lane, align, fit, laneFit, address⟩ := byte_of_words r valid width p inside
+  have allowed := writes off align fit
+  simp only [Access.permitted, Crypto.RISCV64.Width.bytes, Bool.and_eq_true] at allowed
+  apply (Crypto.ARM64.Imported.allPerm_true_iff _ _ _ _).mpr
+  intro k hk
+  have z : k = 0 := by omega
+  rw [z, show BitVec.ofNat 64 0 = 0#64 by rfl, BitVec.add_zero, ← address]
+  exact (Crypto.ARM64.Imported.allPerm_true_iff _ _ _ _).mp allowed.2 lane laneFit
+
+theorem operand_disjoint {base : Addr} (c : Invocation base) (i : Fin 5) (a : Operand)
+    (fresh : a ≠ .temporary i) : (workSlot (layout c.cpu) i).Disjoint (operandRegion (layout c.cpu) a) := by
+  cases a with
+  | input j =>
+    exact fun p h => (layout_valid c).inputWork p
+      ⟨inputSlot_inside (layout_valid c) j p h.2, workSlot_inside (layout_valid c) i p h.1⟩
+  | temporary j =>
+    exact workSlots_disjoint (layout_valid c) i j
+      (fun same => fresh (congrArg Operand.temporary same.symm))
+
+theorem work_valid_nat {base : Addr} (c : Invocation base) :
+    (layout c.cpu).work.toNat = ((layout c.cpu).spill.base).toNat + 384 := by
+  have valid := c.stackValid
+  change (c.cpu.reg 2 - 896#64).toNat + 896 ≤ 2^64 at valid
+  have room : (c.cpu.reg 2 - 896#64).toNat + 384 < 2^64 := by omega
+  change (c.cpu.reg 2 - 512#64).toNat = (c.cpu.reg 2 - 896#64).toNat + 384
+  rw [show c.cpu.reg 2 - 512#64 = c.cpu.reg 2 - 896#64 + 384#64 by bv_omega, BitVec.toNat_add]
+  change ((c.cpu.reg 2 - 896#64).toNat + 384) % 2^64 = _
+  exact Nat.mod_eq_of_lt room
+
+theorem work_aligned {base : Addr} (c : Invocation base) : (layout c.cpu).work.toNat % 16 = 0 := by
+  change (c.cpu.reg 2 - 512#64).toNat % 16 = 0
+  rw [BitVec.toNat_sub, Nat.mod_mod_of_dvd _ (by decide : 16 ∣ 2^64), Nat.add_mod, c.stackAligned]
+  decide
+
+theorem operand_width (l : Layout) (a : Operand) : (operandRegion l a).bytes = 96 := by
+  cases a <;> rfl
+
+theorem operand_aligned {base : Addr} (c : Invocation base) (a : Operand) :
+    (operandRegion (layout c.cpu) a).base.toNat % 8 = 0 := by
+  have work := work_aligned c
+  have source := c.sourceAligned
+  cases a with
+  | input idx =>
+    change ((layout c.cpu).source + BitVec.ofNat 64 (96 * idx.val)).toNat % 8 = 0
+    rw [BitVec.toNat_add, BitVec.toNat_ofNat, Nat.mod_mod_of_dvd _ (by decide : 8 ∣ 2^64),
+      Nat.add_mod, source, Nat.mod_mod_of_dvd _ (by decide : 8 ∣ 2^64)]
+    omega
+  | temporary idx =>
+    change ((layout c.cpu).work + BitVec.ofNat 64 (96 * idx.val)).toNat % 8 = 0
+    rw [BitVec.toNat_add, BitVec.toNat_ofNat, Nat.mod_mod_of_dvd _ (by decide : 8 ∣ 2^64),
+      Nat.add_mod, ← Nat.mod_mod_of_dvd (layout c.cpu).work.toNat (by decide : 8 ∣ 16), work,
+      Nat.mod_mod_of_dvd _ (by decide : 8 ∣ 2^64)]
+    omega
 
 theorem operand_pair (l : Layout) (a : Operand) : fp2Region (operandRegion l a).base = operandRegion l a := by
   cases a <;> rfl
 
-theorem operand_alias {base : Addr} (c : Invocation base) (i : Fin 4) (a : Operand) :
+theorem operand_alias {base : Addr} (c : Invocation base) (i : Fin 5) (a : Operand) :
     (workSlot (layout c.cpu) i).base = (operandRegion (layout c.cpu) a).base ∨
       (workSlot (layout c.cpu) i).Disjoint (operandRegion (layout c.cpu) a) := by
   cases a with
@@ -109,9 +188,7 @@ theorem held_operand {base : Addr} (c : Invocation base) (stage : Stage) (a : Op
   | temporary i =>
     exact .inr (.inr (work_inside c p (workSlot_inside (layout_valid c) i p hit)))
   | input i =>
-    by_cases output : (pointRegion (layout c.cpu).destination).Contains p
-    · exact .inr (.inl output)
-    · exact .inl (.inr (.inr ⟨inputSlot_inside (layout_valid c) i p hit, output⟩))
+    exact .inl (.inr (.inr (inputSlot_inside (layout_valid c) i p hit)))
 
 theorem child_code {scope : BorrowScope} {s : CPU} {base : Addr} {bytes : List (Array UInt8)}
     (image : Crypto.P256.ModAdd.RISCV64.Linked.Loaded bytes base s.mem) :

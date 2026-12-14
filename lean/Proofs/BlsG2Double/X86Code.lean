@@ -16,7 +16,18 @@ open Crypto.HMACSHA256.X86_64 (returnCode)
 open Crypto.KzgBitReversal.X86_64 (move)
 open Crypto.X86_64 (ByteReader byte fields)
 
-def capture : List Instr := callerEnter 392#64 7 ++ [move .rbx .rdi, move .rbp .rsi]
+class FeatureProfile where
+  accelerated : Bool
+
+abbrev hasADX [FeatureProfile] : Bool := FeatureProfile.accelerated
+
+variable [FeatureProfile]
+
+def selectedInstructions : List (Array UInt8) := if hasADX then x86ADXInstructions else x86Instructions
+
+def selectedCalls : List Nat := if hasADX then x86ADXCalls else x86Calls
+
+def capture : List Instr := callerEnter 488#64 7 ++ [move .rbx .rsi, move .rbp .rdi]
 
 def address (reg : GPR) : Crypto.BlsG2Double.Operand → Instr
   | .input i => ⟨.lea .q reg (fromReg .rbp (BitVec.ofNat 64 (96 * i.val))), if i.val < 2 then 4 else 7⟩
@@ -26,20 +37,22 @@ def address (reg : GPR) : Crypto.BlsG2Double.Operand → Instr
       if off = 0 then 4 else if off < 128 then 5 else 8⟩
 
 def arguments (stage : Stage) : List Instr :=
-  [address .rdi (.temporary stage.output), address .rsi stage.left] ++
-    if callee stage = .square then [] else [address .rdx stage.right]
+  [address .rdi stage.left] ++
+    if callee stage = .square then [address .rsi (.temporary stage.output)]
+    else [address .rsi stage.right, address .rdx (.temporary stage.output)]
 
-def Callee.delta : Callee → Int
-  | .add => x86AddDelta
-  | .sub => x86SubDelta
-  | .square => x86SquareDelta
-  | .mul => x86MulDelta
+def Callee.delta (accelerated : Bool := false) : Callee → Int
+  | .add => if accelerated then x86ADXAddDelta else x86AddDelta
+  | .sub => if accelerated then x86ADXSubDelta else x86SubDelta
+  | .square => if accelerated then x86ADXSquareDelta else x86SquareDelta
+  | .mul => if accelerated then x86ADXMulDelta else x86MulDelta
 
-def call (stage : Stage) (offset : Nat) : Instr :=
-  ⟨.call (.rel (BitVec.ofInt 64 (Callee.delta (callee stage) - offset - 5))), 5⟩
+def call (stage : Stage) (offset : Nat) (accelerated : Bool := false) : Instr :=
+  ⟨.call (.rel (BitVec.ofInt 64 (Callee.delta accelerated (callee stage) - offset - 5))), 5⟩
 
-def operations : List Instr :=
-  (List.zipWith (fun stage offset => arguments stage ++ [call stage offset]) stages x86Calls).flatten
+def operations (accelerated : Bool := false) : List Instr :=
+  let sites := if accelerated then x86ADXCalls else x86Calls
+  (List.zipWith (fun stage offset => arguments stage ++ [call stage offset accelerated]) stages sites).flatten
 
 def testWord : List Instr :=
   [⟨.bin .or .q (.reg .rax) (.mem (fromReg .rcx 0)), 3⟩,
@@ -57,8 +70,11 @@ def selectWord (i : Nat) : List Instr :=
    saveWord .rbx (BitVec.ofNat 64 off) .rax (if off = 0 then 3 else if off < 128 then 4 else 7)]
 
 def select : List Instr := ((List.range 36).map selectWord).flatten
-def release : List Instr := returnCode 392#64 7
-def code : List Instr := capture ++ operations ++ zeroTest ++ select ++ release
+def release : List Instr := ⟨.bin .xor .d (.reg .rax) (.reg .rax), 2⟩ :: returnCode 488#64 7
+def codeFor (accelerated : Bool) : List Instr :=
+  capture ++ operations accelerated ++ zeroTest ++ select ++ release
+
+def code : List Instr := codeFor hasADX
 
 private def decodeSelect (bytes : Array UInt8) : ByteReader Op := do
   let rex ← byte bytes
@@ -81,7 +97,11 @@ def decodeChunk (bytes : Array UInt8) : Option Instr :=
     return ⟨op, len⟩
 
 theorem exact_code :
-    (x86Instructions.take code.length).mapM decodeChunk = some code := by
+    (x86Instructions.take (codeFor false).length).mapM decodeChunk = some (codeFor false) := by
+  decide +kernel
+
+theorem exact_accelerated_code :
+    (x86ADXInstructions.take (codeFor true).length).mapM decodeChunk = some (codeFor true) := by
   decide +kernel
 
 end Crypto.BlsG2Double.X86_64

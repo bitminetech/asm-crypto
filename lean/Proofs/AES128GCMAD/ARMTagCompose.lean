@@ -84,16 +84,16 @@ private theorem rev_xor (a b : BitVec 64) : rev64 (a ^^^ b) = rev64 a ^^^ rev64 
 theorem combine_tag_reference {base : Addr} (call : Invocation base) {s : State} (auth : HashPrefix call s (authValue call))
     (access : TagMaterial s) :
     let out := runDecoded combineTag s
-    rev64 (out.readReg64 .x9) ++ rev64 (out.readReg64 .x10) =
-      gcmBlockValue (gcmTag (aes128Expand call.key) call.iv call.associated.bytes (gcmEncryptedPayload call.sealed.bytes)) := by
+    @Eq (BitVec 128) (rev64 (out.readReg64 .x9) ++ rev64 (out.readReg64 .x10))
+      (gcmBlockValue (gcmTag (aes128Expand call.key) call.iv call.associated.bytes (gcmEncryptedPayload call.sealed.bytes))) := by
   obtain ⟨first, second, _, _, _, _⟩ := combine_tag_effect s access
   dsimp only
   rw [first, second, auth.stack, rev_xor, rev_xor, ← BitVec.xor_append]
-  have shape :
+  have shape : @Eq (BitVec 128)
       ((rev64 (s.mem.read64 (workspaceBase call.cpu + 768#64)) ++ rev64 (s.mem.read64 (workspaceBase call.cpu + 776#64))) ^^^
-        (rev64 (s.mem.read64 (workspaceBase call.cpu + 720#64)) ++ rev64 (s.mem.read64 (workspaceBase call.cpu + 728#64)))) =
-      (limbsAt s.mem (workspaceBase call.cpu + 768#64)).pack ^^^
-        (limbsAt s.mem (workspaceBase call.cpu + 720#64)).pack := by
+        (rev64 (s.mem.read64 (workspaceBase call.cpu + 720#64)) ++ rev64 (s.mem.read64 (workspaceBase call.cpu + 728#64))))
+      ((limbsAt s.mem (workspaceBase call.cpu + 768#64)).pack ^^^
+        (limbsAt s.mem (workspaceBase call.cpu + 720#64)).pack) := by
     simp [limbsAt, AES128GHASH.Limbs.pack, BitVec.add_assoc]
   rw [shape, auth.accumulator, limbs_block_value, auth.mask]
   simp only [gcmTag, block_value_encode, authValue, hashKeyValue, maskValue, gcmEncryptedPayload_size]

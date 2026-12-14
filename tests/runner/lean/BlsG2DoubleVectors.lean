@@ -36,3 +36,5 @@ example : reference (encoded ((0xff94e0be2af8785106e1e01a13d5660aec8fd56b34c607e
 
 -- Both coordinates are retained at infinity, including the nonzero imaginary coefficients.
 example : reference (encoded ((7, 13), (19, 23), (0, 0))) = ((7, 13), (19, 23), (0, 0)) := by decide +kernel
+
+#eval IO.println "BLS G2 doubling reference vectors passed"

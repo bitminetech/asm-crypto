@@ -23,15 +23,15 @@ theorem enter_effect (s : CPU) :
     t.regs = (s.put 2 (layout s).work).regs ∧
     t.mem = writeWords s.mem (s.reg 2 - 32#64) (fun i => s.reg (compactSaved i)) 3 ∧
     t.pc = s.pc + 8#64 := by
-  let start := (s.advance 2).put 2 (s.reg 2 + (-416#64))
-  let first := (start.advance 2).write (start.mem.write64 (start.reg 2 + 384#64) (start.reg 1))
-  let second := (first.advance 2).write (first.mem.write64 (first.reg 2 + 392#64) (first.reg 9))
-  let third := (second.advance 2).write (second.mem.write64 (second.reg 2 + 400#64) (second.reg 18))
+  let start := (s.advance 2).put 2 (s.reg 2 + (-512#64))
+  let first := (start.advance 2).write (start.mem.write64 (start.reg 2 + 480#64) (start.reg 1))
+  let second := (first.advance 2).write (first.mem.write64 (first.reg 2 + 488#64) (first.reg 9))
+  let third := (second.advance 2).write (second.mem.write64 (second.reg 2 + 496#64) (second.reg 18))
   have steps : execute enter s = third := by
     simp only [enter, execute, List.foldl_cons, List.foldl_nil, store_effect]
     rfl
   rw [steps]
-  have startWork : s.reg 2 + (-416#64) = (layout s).work := by
+  have startWork : s.reg 2 + (-512#64) = (layout s).work := by
     rw [← BitVec.sub_eq_add_neg]
     rfl
   have startRegs : start.regs = (s.put 2 (layout s).work).regs := by
@@ -41,7 +41,7 @@ theorem enter_effect (s : CPU) :
   · simp only [third, second, first, memory_write, reg_write, reg_advance, memory_advance]
     have initialMemory : start.mem = s.mem := by simp only [start, memory_put, memory_advance]
     rw [initialMemory]
-    have sp : start.reg 2 = s.reg 2 + (-416#64) := by
+    have sp : start.reg 2 = s.reg 2 + (-512#64) := by
       simp (config := {decide := true}) only [start, reg_put, if_true, if_false]
     have ra : start.reg 1 = s.reg 1 := by
       simp (config := {decide := true}) only [start, reg_put, reg_advance, if_true, if_false]
@@ -49,9 +49,9 @@ theorem enter_effect (s : CPU) :
       simp (config := {decide := true}) only [start, reg_put, reg_advance, if_true, if_false]
     have s2 : start.reg 18 = s.reg 18 := by
       simp (config := {decide := true}) only [start, reg_put, reg_advance, if_true, if_false]
-    have at0 : start.reg 2 + 384#64 = s.reg 2 - 32#64 + 0#64 := by rw [sp]; bv_omega
-    have at1 : start.reg 2 + 392#64 = s.reg 2 - 32#64 + 8#64 := by rw [sp]; bv_omega
-    have at2 : start.reg 2 + 400#64 = s.reg 2 - 32#64 + 16#64 := by rw [sp]; bv_omega
+    have at0 : start.reg 2 + 480#64 = s.reg 2 - 32#64 + 0#64 := by rw [sp]; bv_omega
+    have at1 : start.reg 2 + 488#64 = s.reg 2 - 32#64 + 8#64 := by rw [sp]; bv_omega
+    have at2 : start.reg 2 + 496#64 = s.reg 2 - 32#64 + 16#64 := by rw [sp]; bv_omega
     rw [at0,at1,at2,ra,s1,s2]
     rfl
   · simp only [third, second, first, start, CPU.write, pc_put, pc_advance]

@@ -1,5 +1,7 @@
 import Proofs.BlsG2Double.ARMWindows
 import Proofs.BlsFp6Mul.ARMLeafMul
+import Proofs.BlsFp2MulStandard.ARMFinish
+import Proofs.BlsPsi.ARMMulChild
 
 set_option autoImplicit false
 
@@ -10,34 +12,40 @@ open Crypto.Poly1305 (Word)
 open Crypto.BlsFp6Neg (readFp2)
 open Crypto.BlsFp6Mul (reduced product_reference)
 open Crypto.BlsFp6Mul.ARM64 (packed_words packed_coefficients encoded_representation)
-open Crypto.BlsFp6Mul.ARM64.LeafMul (full_serial)
+namespace Mul
+export Crypto.BlsFp2MulStandard.ARM64 (Invocation result left right stackRegion code full_serial path_of_running allowedCode)
+export Crypto.BlsFp2Mul.ARM64 (values)
+end Mul
 open Crypto.Kzg.FrMul (pack)
 open Crypto.Poly1305.ARM64 (Replay)
 
 def multiply_inputs {base : Word} (c : Invocation base) {s : Arm64.State}
-    (i : Fin 4) (a b : Operand) (different : a ≠ b)
+    (i : Fin 5) (a b : Operand) (different : a ≠ b) (fresh : (⟨.mul, i, a, b⟩ : Stage).fresh)
     (placed : ImagesLoaded base s) (ctx : Context base c.cpu s)
     (go : AtChild base (layout c.cpu) ⟨.mul, i, a, b⟩ s)
     (canA : reduced (operandValue (layout c.cpu) s.mem a)) (canB : reduced (operandValue (layout c.cpu) s.mem b)) :
-    Crypto.BlsFp6Mul.ARM64.LeafMul.Invocation (base + BitVec.ofInt 64 arm64MulDelta) := by
+    Mul.Invocation (base + BitVec.ofInt 64 arm64MulDelta) := by
   let address := base + BitVec.ofInt 64 arm64MulDelta
   have operation : callee ⟨.mul, i, a, b⟩ = .mul := by
     simp [BlsG2Double.callee, different]
   have pc : s.pc = address := by simpa only [operation, Callee.delta] using go.pc
-  have d : s.readReg64 .x0 = (workSlot (layout c.cpu) i).base := go.output
-  have x : s.readReg64 .x1 = (operandRegion (layout c.cpu) a).base := go.left
-  have y : s.readReg64 .x2 = (operandRegion (layout c.cpu) b).base := go.right (by rw [operation]; decide)
-  have child := child_allocated c go.pointers.work
-  have areaD : BlsFp2Mul.ARM64.result s = workSlot (layout c.cpu) i := by
-    change (⟨s.readReg64 .x0, 96⟩ : Region) = _
+  have d : s.readReg64 .x2 = (workSlot (layout c.cpu) i).base := by
+    have h := go.output
+    rwa [operation, if_neg (by decide : Callee.mul ≠ .square)] at h
+  have x : s.readReg64 .x0 = (operandRegion (layout c.cpu) a).base := go.left
+  have y : s.readReg64 .x1 = (operandRegion (layout c.cpu) b).base := go.right (by rw [operation]; decide)
+  have child : Mul.stackRegion s = (layout c.cpu).spill :=
+    child_allocated c go.pointers.work
+  have areaD : Mul.result s = workSlot (layout c.cpu) i := by
+    change (⟨s.readReg64 .x2, 96⟩ : Region) = _
     rw [d]
     rfl
-  have areaA : BlsFp2Mul.ARM64.left s = operandRegion (layout c.cpu) a := by
-    change (⟨s.readReg64 .x1, 96⟩ : Region) = _
+  have areaA : Mul.left s = operandRegion (layout c.cpu) a := by
+    change (⟨s.readReg64 .x0, 96⟩ : Region) = _
     rw [x]
     cases a <;> rfl
-  have areaB : BlsFp2Mul.ARM64.right s = operandRegion (layout c.cpu) b := by
-    change (⟨s.readReg64 .x2, 96⟩ : Region) = _
+  have areaB : Mul.right s = operandRegion (layout c.cpu) b := by
+    change (⟨s.readReg64 .x1, 96⟩ : Region) = _
     rw [y]
     cases b <;> rfl
   have aBounds : BlsFp2Mul.ARM64.values s.mem ((operandRegion (layout c.cpu) a).base) = operandValue (layout c.cpu) s.mem a :=
@@ -89,8 +97,8 @@ def multiply_inputs {base : Word} (c : Invocation base) {s : Arm64.State}
     inverseValue := ctx.inverse
     squareValue := ctx.squared
   }
-  · rw [areaD, areaA]; exact area_alias c i a
-  · rw [areaD, areaB]; exact area_alias c i b
+  · rw [areaD, areaA]; exact area_separate c i a fresh.1
+  · rw [areaD, areaB]; exact area_separate c i b fresh.2
   · rw [child]; exact fun p both => c.stackCode .mul p ⟨spill_inside c p both.1, both.2⟩
   · rw [child]; exact fun p both => c.stackPool p ⟨spill_inside c p both.1, both.2⟩
   · rw [child]; exact fun p both => c.stackSquared p ⟨spill_inside c p both.1, both.2⟩
@@ -108,34 +116,35 @@ attribute [local irreducible] runDecoded
 set_option maxRecDepth 20000 in
 set_option maxHeartbeats 7000000 in
 theorem multiply_execution {base : Word} (c : Invocation base) {s : Arm64.State}
-    (i : Fin 4) (a b : Operand) (different : a ≠ b) (placed : ImagesLoaded base s) (ctx : Context base c.cpu s)
+    (i : Fin 5) (a b : Operand) (different : a ≠ b) (fresh : (⟨.mul, i, a, b⟩ : Stage).fresh) (placed : ImagesLoaded base s) (ctx : Context base c.cpu s)
     (go : AtChild base (layout c.cpu) ⟨.mul, i, a, b⟩ s)
     (canA : reduced (operandValue (layout c.cpu) s.mem a)) (canB : reduced (operandValue (layout c.cpu) s.mem b)) :
-    let out := runDecoded BlsFp2Mul.ARM64.code s
+    let out := runDecoded Mul.code s
     ∃ events, LinkedExecution base s events out ∧
       StageEffect (layout c.cpu) ⟨.mul, i, a, b⟩ s.mem out.mem ∧
       out.pc = s.readReg64 .lr ∧ out.status = .Running ∧ ModeledCPUABI s out ∧
-      Replay (Image.mul.program base) s BlsFp2Mul.ARM64.code events out := by
-  let child := multiply_inputs c i a b different placed ctx go canA canB
-  have operation : callee ⟨.mul, i, a, b⟩ = .mul := by
-    simp [BlsG2Double.callee, different]
+      Replay (Image.mul.program base) s Mul.code events out := by
+  let child := multiply_inputs c i a b different fresh placed ctx go canA canB
   have cpu : child.cpu = s := rfl
-  obtain ⟨answer, ret, live, abi, frame⟩ := full_serial child
-  change BlsFp2Mul.ARM64.values (runDecoded BlsFp2Mul.ARM64.code s).mem (s.readReg64 .x0) =
-    BlsFp2Mul.reference (BlsFp2Mul.ARM64.encoded s.mem (s.readReg64 .x1))
-      (BlsFp2Mul.ARM64.encoded s.mem (s.readReg64 .x2)) at answer
-  rw [packed_coefficients, ← product_reference, encoded_representation, encoded_representation,
-    go.output, go.left, go.right (by rw [operation]; decide)] at answer
-  obtain ⟨events, replay⟩ :=
-    BlsFp2Mul.ARM64.path_of_running child.pc (placed .mul) live
-  have trace : Replay (Image.mul.program base) s BlsFp2Mul.ARM64.code events
-      (runDecoded BlsFp2Mul.ARM64.code s) := replay
-  refine ⟨events, replay_linked trace BlsFp2Mul.ARM64.allowedCode, ⟨answer, ?_⟩, ret, live, abi, trace⟩
-  intro p spill written
-  apply frame p
-  · change ¬(⟨s.readReg64 .x0, 96⟩ : Region).Contains p
-    exact go.output.symm ▸ written
-  · change ¬(BlsFp2Mul.ARM64.stackRegion s).Contains p
-    rwa [child_allocated c go.pointers.work]
+  have effect := Crypto.BlsPsi.ARM64.mul_effect_at child
+  rw [cpu] at effect
+  have operation : callee ⟨.mul, i, a, b⟩ = .mul := by simp [callee, different]
+  have dest : s.readReg64 .x2 = (workSlot (layout c.cpu) i).base := by
+    have h := go.output
+    rwa [operation, if_neg (by decide : Callee.mul ≠ .square)] at h
+  obtain ⟨events, replay⟩ := Mul.path_of_running (by simpa only [cpu] using child.pc) (placed .mul) effect.live
+  refine ⟨events, replay_linked (routine := .mul) replay Mul.allowedCode, ⟨?_, ?_⟩, effect.ret, effect.live, effect.abi, replay⟩
+  · have answer := effect.value
+    change (readFp2 (runDecoded Mul.code s).mem (s.readReg64 .x2)).values =
+      Crypto.BlsFp6Mul.product (readFp2 s.mem (s.readReg64 .x0)).values (readFp2 s.mem (s.readReg64 .x1)).values at answer
+    rwa [dest, go.left, go.right (by rw [operation]; decide)] at answer
+  · intro p spill written
+    apply effect.outside p
+    · change ¬(⟨s.readReg64 .x2, 96⟩ : Region).Contains p
+      simpa only [dest] using written
+    · change ¬(Mul.stackRegion s).Contains p
+      have region : Mul.stackRegion s = (layout c.cpu).spill := child_allocated c go.pointers.work
+      rw [region]
+      exact spill
 
 end Crypto.BlsG2Double.ARM64

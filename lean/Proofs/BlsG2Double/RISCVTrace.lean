@@ -1,5 +1,6 @@
 import Proofs.BlsG2Double.RISCVSerial
-import Proofs.BlsFpMul.RISCVTrace
+import Proofs.BlsFp2AddStandard.RISCVTrace
+import Proofs.BlsFp2SubStandard.RISCVTrace
 import Proofs.ModularAdd.RISCVAccess
 
 set_option autoImplicit false
@@ -18,13 +19,13 @@ open Crypto.HMACSHA256.RISCV64 (frameSlots)
 structure SamePublic (s t : CPU) : Prop where
   pc : s.pc = t.pc
   sp : s.reg 2#5 = t.reg 2#5
-  input : s.reg 11#5 = t.reg 11#5
-  result : s.reg 10#5 = t.reg 10#5
+  input : s.reg 10#5 = t.reg 10#5
+  result : s.reg 11#5 = t.reg 11#5
   link : s.reg 1#5 = t.reg 1#5
 
 theorem SamePublic.layout {s t : CPU} (same : SamePublic s t) : layout s = layout t := by
   unfold Crypto.BlsG2Double.RISCV64.layout
-  rw [show s.reg 11 = t.reg 11 from same.input, show s.reg 10 = t.reg 10 from same.result,
+  rw [show s.reg 11 = t.reg 11 from same.result, show s.reg 10 = t.reg 10 from same.input,
     show s.reg 2 = t.reg 2 from same.sp]
 
 private theorem core_observations (ops : List Op) (s : CPU) :
@@ -50,21 +51,21 @@ private theorem linear_end (ops : List Op) {s t : CPU} (linear : (aesOps ops).al
 
 private theorem capture_public {s t : CPU} (same : SamePublic s t) :
     observations (aesOps capture) s = observations (aesOps capture) t := by
-  let allocate : List Op := [scalar (.addi 2 2 (-416#64)) 2]
+  let allocate : List Op := [scalar (.addi 2 2 (-512#64)) 2]
   let rest := capture.drop 1
   have split : aesOps capture = aesOps allocate ++ aesOps rest := rfl
   have head : observations (aesOps allocate) s = observations (aesOps allocate) t := by
     exact sized_phase_public (extent := 0) (read := []) (write := []) (by decide +kernel)
       (by decide +kernel) same.pc (empty_regs _ _)
   have afterPC := linear_end allocate (by decide +kernel) same.pc
-  have allocated_sp (q : CPU) : (execute allocate q).reg 2#5 = q.reg 2#5 + (-416#64) := by
-    change ((q.advance 2).put 2#5 (q.reg 2+(-416#64))).reg 2#5 = _
+  have allocated_sp (q : CPU) : (execute allocate q).reg 2#5 = q.reg 2#5 + (-512#64) := by
+    change ((q.advance 2).put 2#5 (q.reg 2+(-512#64))).reg 2#5 = _
     rw [Crypto.RISCV64.reg_put,if_neg (by decide : (2#5 : Reg) ≠ 0),if_pos rfl]
     rfl
   have sp : (execute allocate s).reg 2#5 = (execute allocate t).reg 2#5 := by
     rw [allocated_sp,allocated_sp,same.sp]
   have tail : observations (aesOps rest) (execute allocate s) = observations (aesOps rest) (execute allocate t) := by
-    exact sized_phase_public (extent := 416) (read := []) (write := [2#5]) (by decide +kernel)
+    exact sized_phase_public (extent := 512) (read := []) (write := [2#5]) (by decide +kernel)
       (by decide +kernel) afterPC (single_reg sp)
   rw [split,observations_append,observations_append]
   exact congrArg₂ List.append head (by
@@ -87,19 +88,33 @@ private theorem transfer_public (stage : Stage) (site : Nat) {s t : CPU} (pc : s
       repeat' first | rfl | split
   exact sized_phase_public code straight pc (empty_regs _ _)
 
-private theorem square_public {a b : Addr} (one : BlsFp2Square.RISCV64.Invocation a)
-    (two : BlsFp2Square.RISCV64.Invocation b) (same : BlsFp2Square.RISCV64.SamePublic one.cpu two.cpu) :
-    BlsFp2Square.RISCV64.trace one.cpu = BlsFp2Square.RISCV64.trace two.cpu := by
+private theorem add_public {a b : Addr} (one : BlsFp2AddStandard.RISCV64.Resources a)
+    (two : BlsFp2AddStandard.RISCV64.Resources b) (same : BlsFp2AddStandard.RISCV64.SamePublic one.cpu two.cpu) :
+    BlsFp2AddStandard.RISCV64.trace one.cpu = BlsFp2AddStandard.RISCV64.trace two.cpu := by
   have eq := one.pc.symm.trans (same.pc.trans two.pc)
   cases eq
-  exact BlsFp2Square.RISCV64.public_trace one two same
+  exact BlsFp2AddStandard.RISCV64.public_trace one two same
 
-private theorem multiply_public {a b : Addr} (one : BlsFp2Mul.RISCV64.Invocation a)
-    (two : BlsFp2Mul.RISCV64.Invocation b) (same : BlsFp2Mul.RISCV64.SamePublic one.cpu two.cpu) :
-    BlsFp2Mul.RISCV64.trace one.cpu = BlsFp2Mul.RISCV64.trace two.cpu := by
+private theorem sub_public {a b : Addr} (one : BlsFp2SubStandard.RISCV64.Resources a)
+    (two : BlsFp2SubStandard.RISCV64.Resources b) (same : BlsFp2SubStandard.RISCV64.SamePublic one.cpu two.cpu) :
+    BlsFp2SubStandard.RISCV64.trace one.cpu = BlsFp2SubStandard.RISCV64.trace two.cpu := by
   have eq := one.pc.symm.trans (same.pc.trans two.pc)
   cases eq
-  exact BlsFp2Mul.RISCV64.public_trace one two same
+  exact BlsFp2SubStandard.RISCV64.public_trace one two same
+
+private theorem square_public {a b : Addr} (one : BlsFp2SquareStandard.RISCV64.Invocation a)
+    (two : BlsFp2SquareStandard.RISCV64.Invocation b) (same : BlsFp2SquareStandard.RISCV64.SamePublic one.cpu two.cpu) :
+    BlsFp2SquareStandard.RISCV64.trace one.cpu = BlsFp2SquareStandard.RISCV64.trace two.cpu := by
+  have eq := one.pc.symm.trans (same.pc.trans two.pc)
+  cases eq
+  exact BlsFp2SquareStandard.RISCV64.public_trace one two same
+
+private theorem multiply_public {a b : Addr} (one : BlsFp2MulStandard.RISCV64.Invocation a)
+    (two : BlsFp2MulStandard.RISCV64.Invocation b) (same : BlsFp2MulStandard.RISCV64.SamePublic one.cpu two.cpu) :
+    BlsFp2MulStandard.RISCV64.trace one.cpu = BlsFp2MulStandard.RISCV64.trace two.cpu := by
+  have eq := one.pc.symm.trans (same.pc.trans two.pc)
+  cases eq
+  exact BlsFp2MulStandard.RISCV64.public_trace one two same
 
 private theorem site_public {base : Addr} {a b : Invocation base} {s t : CPU} (same : SamePublic a.cpu b.cpu)
     (stage : Stage) (site : Nat) {es fs : List (List Access)}
@@ -113,11 +128,12 @@ private theorem site_public {base : Addr} {a b : Invocation base} {s t : CPU} (s
   have link : e.reg 1 = f.reg 1 := by rw [sa.link, sb.link, same.pc]
   have sp : e.reg 2 = f.reg 2 :=
     sa.located.stack.trans ((congrArg Layout.work same.layout).trans sb.located.stack.symm)
-  have dst : e.reg 10 = f.reg 10 :=
+  have dst : e.reg (if callee stage = .square then 11#5 else 12#5) =
+      f.reg (if callee stage = .square then 11#5 else 12#5) :=
     sa.located.output.trans ((congrArg (fun l => (workSlot l stage.output).base) same.layout).trans sb.located.output.symm)
-  have lhs : e.reg 11 = f.reg 11 :=
+  have lhs : e.reg 10 = f.reg 10 :=
     sa.located.first.trans ((congrArg (fun l => (operandRegion l stage.left).base) same.layout).trans sb.located.first.symm)
-  have rhs (h : callee stage ≠ .square) : e.reg 12 = f.reg 12 :=
+  have rhs (h : callee stage ≠ .square) : e.reg 11 = f.reg 11 :=
     (sa.located.second h).trans ((congrArg (fun l => (operandRegion l stage.right).base) same.layout).trans
       (sb.located.second h).symm)
   rw [sa.trace,sb.trace, transfer_public stage site sPc]
@@ -125,23 +141,26 @@ private theorem site_public {base : Addr} {a b : Invocation base} {s t : CPU} (s
   obtain ⟨op, i, l, r⟩ := stage
   cases op with
   | add =>
-    have ta := Add.inputs a sa.places sa.context i l r sa.located sa.left sa.right
-    have tb := Add.inputs b sb.places sb.context i l r sb.located sb.left sb.right
-    exact BlsFp2Add.RISCV64.public_trace ta.1 tb.1 ⟨pc,sp,link,dst,lhs,rhs (by simp [callee])⟩
+    let ta := Add.invocation a sa.places sa.context i l r sa.located sa.fresh sa.left sa.right
+    let tb := Add.invocation b sb.places sb.context i l r sb.located sb.fresh sb.left sb.right
+    exact add_public ta tb ⟨pc, sp, link, lhs, rhs (by simp [callee]), dst⟩
   | sub =>
-    have ta := Sub.inputs a sa.places sa.context i l r sa.located sa.left sa.right
-    have tb := Sub.inputs b sb.places sb.context i l r sb.located sb.left sb.right
-    exact BlsFp2Sub.RISCV64.public_trace ta.1 tb.1 ⟨pc,sp,link,dst,lhs,rhs (by simp [callee])⟩
+    let ta := Sub.invocation a sa.places sa.context i l r sa.located sa.fresh sa.left sa.right
+    let tb := Sub.invocation b sb.places sb.context i l r sb.located sb.fresh sb.left sb.right
+    exact sub_public ta tb ⟨pc, sp, link, lhs, rhs (by simp [callee]), dst⟩
   | mul =>
     by_cases h : l = r
     · subst r
-      let ta := nested_square_inputs a sa.places sa.context i l sa.located sa.left
-      let tb := nested_square_inputs b sb.places sb.context i l sb.located sb.left
-      have trace := square_public ta tb ⟨pc,sp,dst,lhs,link⟩
-      simpa only [leafEvents, callee, if_pos rfl] using trace
-    · let ta := nested_multiply_inputs a sa.places sa.context i l r h sa.located sa.left sa.right
-      let tb := nested_multiply_inputs b sb.places sb.context i l r h sb.located sb.left sb.right
-      have trace := multiply_public ta tb ⟨pc,sp,dst,lhs,rhs (by simp [callee,h]),link⟩
+      let ta := BlsFp2SquareStandard.RISCV64.clipped (Square.resources a sa.places sa.context i l sa.located sa.fresh sa.left)
+      let tb := BlsFp2SquareStandard.RISCV64.clipped (Square.resources b sb.places sb.context i l sb.located sb.fresh sb.left)
+      have dest : e.reg 11 = f.reg 11 := by
+        simpa only [callee, if_pos rfl] using dst
+      simpa only [leafEvents, callee, if_pos rfl] using square_public ta tb ⟨pc, sp, dest, lhs, link⟩
+    · let ta := BlsFp2MulStandard.RISCV64.clipped (Mul.resources a sa.places sa.context i l r h sa.located sa.fresh sa.left sa.right)
+      let tb := BlsFp2MulStandard.RISCV64.clipped (Mul.resources b sb.places sb.context i l r h sb.located sb.fresh sb.left sb.right)
+      have dest : e.reg 12 = f.reg 12 := by
+        simpa only [callee, if_neg h, if_neg (by decide : Callee.mul ≠ .square)] using dst
+      have trace := multiply_public ta tb ⟨pc, sp, dest, lhs, rhs (by simp [callee, h]), link⟩
       simpa only [leafEvents, callee, if_neg h] using trace
 
 private theorem stages_public {base : Addr} {a b : Invocation base} {s t outA outB : CPU}
@@ -255,10 +274,10 @@ private theorem select_loop_public {base : Addr} (a b : Invocation base) {s t : 
 
 private theorem return_public {s t : CPU} (pc : s.pc = t.pc) (sp : s.reg 2#5 = t.reg 2#5) :
     observations (aesOps release) s = observations (aesOps release) t := by
-  let reload := release.take 3
-  let finish := release.drop 3
+  let reload := release.take 4
+  let finish := release.drop 4
   have front : observations (aesOps reload) s = observations (aesOps reload) t := by
-    exact sized_phase_public (extent := 416) (read := [2#5]) (write := []) (by decide +kernel)
+    exact sized_phase_public (extent := 512) (read := [2#5]) (write := []) (by decide +kernel)
       (by decide +kernel) pc (single_reg sp)
   have tail := access_free_public (ops := finish) (by decide +kernel) (by decide +kernel)
     (linear_end reload (by decide +kernel) pc)

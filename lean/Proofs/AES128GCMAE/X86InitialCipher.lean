@@ -36,7 +36,7 @@ theorem initial_cipher_geometry {base : Val} (call : Invocation base) {before s 
   have buffer (p : Val) (hit : (encryptBufferRegion s).Contains p) : (callStack call.cpu).Contains p := blocks.2 p (data ▸ hit)
   have key (p : Val) (hit : (encryptScheduleRegion s).Contains p) : (callStack call.cpu).Contains p := keys.2 p (schedule ▸ hit)
   have rights : Encrypt4Regions call.authority s := ⟨stack ▸ work.1, data ▸ blocks.1, schedule ▸ keys.1,
-    fun p h => call.stackAccess.read _ (st p h), fun p h => call.stackAccess.write _ (st p h),
+    fun p h => call.stackAccess.read _ (st p h), fun p h => call.stackAccess.write _ (st p (Crypto.AES128CTR.X86_64.encrypt_scratch_inside s p h)),
     fun p h => call.stackAccess.read _ (buffer p h), fun p h => call.stackAccess.write _ (buffer p h),
     fun p h => call.stackAccess.read _ (key p h)⟩
   refine ⟨rights, ⟨rights.stackValid, rights.bufferValid, rights.scheduleValid, call.literalsAllowed.valid, ?_, ?_, ?_, ?_, ?_⟩⟩

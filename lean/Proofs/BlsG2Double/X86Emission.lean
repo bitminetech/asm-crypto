@@ -8,6 +8,8 @@ set_option maxHeartbeats 6000000
 
 namespace Crypto.BlsG2Double.X86_64
 
+variable [FeatureProfile]
+
 open X86 Crypto.Baseline
 open Crypto.X86_64 (Event DataByte byteView byteView_read64)
 open Crypto.X86_64.Linked (LinkedReplay)
@@ -41,7 +43,9 @@ theorem tested_effect {base : Val} {c : Invocation base} {s : Cpu} (atTail : AtW
   refine ⟨⟨(scan.kept .rbp (by decide) (by decide)).trans atTail.ready.pointers.source,
     (scan.kept .rbx (by decide) (by decide)).trans atTail.ready.pointers.destination,
     (scan.kept .rsp (by decide) (by decide)).trans atTail.ready.pointers.workspace⟩,scan.live,?_,scan.memory⟩
-  rw [scan.pc,atTail.ready.pc,BitVec.add_assoc,BitVec.add_assoc]
+  rw [scan.pc, atTail.ready.pc, BitVec.add_assoc, BitVec.add_assoc]
+  change base + (BitVec.ofNat 64 zeroOffset + BitVec.ofNat 64 96) = _
+  rw [← BitVec.ofNat_add]
   rfl
 
 private theorem one_grant (auth : Authority) (write : Bool) (addr : Val)
@@ -120,7 +124,7 @@ private theorem per_word_grants {base : Val} (c : Invocation base) {s : Cpu} (pt
     intro j range
     rw [newAddr,BitVec.add_assoc,← BitVec.ofNat_add]
     exact c.readStack _ (work_inside c _ (caller_region_contains_offset _ (layout_valid c).work _ (by
-      change 96+8*i+j < 384; omega)))
+      change 96+8*i+j < 480; omega)))
   · simp [Crypto.P256.ModAdd.X86_64.dataAccesses, Crypto.X86_64.dataAccesses, Crypto.X86_64.operandAccess, Crypto.Poly1305.X86_64.loadWord, fromReg, Ea.addr, Ea.offset, Size.bytes, a, b, t, off, cmove, readOld, readNew]
   · apply one_grant
     intro j range
@@ -139,18 +143,18 @@ theorem selection_slots {base : Val} (c : Invocation base) {s : Cpu} (ptr : Poin
   have space := (layout_valid c).work
   have good : (pointRegion (computedBase (layout c.cpu))).Valid := by
     rw [subregion]
-    exact slice_valid _ 96 288 space (by change 384 ≤ 384; decide) (by decide)
+    exact slice_valid _ 96 288 space (by change 384 ≤ 480; decide) (by decide)
   have apart : (pointRegion (layout c.cpu).destination).Disjoint (pointRegion (computedBase (layout c.cpu))) := by
     intro p both
     have small := both.2
     rw [subregion] at small
     exact c.stackOutput p ⟨work_inside c p (slice_inside _ 96 288 space
-      (by change 384 ≤ 384; decide) (by decide) p small),both.1⟩
+      (by change 384 ≤ 480; decide) (by decide) p small),both.1⟩
   refine ⟨?_,?_,?_,?_,?_⟩
   · rw [ptr.destination]; exact c.outputValid
   · rw [ptr.source]; exact c.sourceValid
   · rw [computedEq]; exact good
-  · rw [ptr.destination,ptr.source]; exact c.aliases
+  · rw [ptr.destination,ptr.source]; exact .inr c.aliases
   · rw [ptr.destination,computedEq]; exact apart
 
 theorem output_grants {base : Val} (c : Invocation base) {s : Cpu} (ptr : Pointers (layout c.cpu) s)

@@ -6,6 +6,8 @@ set_option autoImplicit false
 
 namespace Crypto.BlsG2Double.X86_64
 
+variable [FeatureProfile]
+
 open X86
 open Crypto.ChaCha20.X86_64 (execute fromReg)
 open Crypto.BlsFpMul.X86_64 (readLimbs)

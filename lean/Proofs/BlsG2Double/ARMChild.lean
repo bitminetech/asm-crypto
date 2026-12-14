@@ -15,37 +15,60 @@ open Crypto.BlsFp6Mul.ARM64 (keepPlatform)
 open Crypto.AES128CTR.ARM64 (RegisterFrame)
 
 inductive ChildTrace (base : Word) (s t : Arm64.State) : Callee → List InstructionObservation → Prop where
-  | add {events} : Replay (Image.add.program base) s BlsFp2Add.ARM64.code events t →
-      ChildTrace base s t .add events
-  | sub {events} : Replay (Image.sub.program base) s BlsFp2Sub.ARM64.code events t →
-      ChildTrace base s t .sub events
-  | mul {events} : Replay (Image.mul.program base) s BlsFp2Mul.ARM64.code events t →
+  | add (call : BlsFp2AddStandard.ARM64.Call (addBase base))
+      (entry : call.cpu = s) (routes : BlsFp2AddStandard.ARM64.Routes call) :
+      ChildTrace base s t .add routes.observations
+  | sub (call : BlsFp2SubStandard.ARM64.Call (subBase base))
+      (entry : call.cpu = s) (routes : BlsFp2SubStandard.ARM64.Routes call) :
+      ChildTrace base s t .sub routes.observations
+  | mul {events} : Replay (Image.mul.program base) s Mul.code events t →
       ChildTrace base s t .mul events
-  | square {events} (localCall : BlsFp2Square.ARM64.LocalInvocation (squareBase base))
-      (entry : localCall.cpu = s) (run : BlsFp2Square.ARM64.CallRun (squareBase base) s events) :
+  | square {events} (localCall : BlsFp2SquareStandard.ARM64.LocalInvocation (squareBase base))
+      (entry : localCall.cpu = s) (run : BlsFp2SquareStandard.ARM64.CallRun (squareBase base) s events) :
       ChildTrace base s t .square events
 
-def protectedRegister (r : Nat) : Bool := r == 18
+def protectedRegister (r : Nat) : Bool := decide (r = 18 ∨ 21 ≤ r ∧ r ≤ 28)
 
-private theorem keep_x18 {s t : Arm64.State} (h : RegisterFrame keepPlatform s t) :
+private theorem keep_wrapper {s t : Arm64.State} (h : RegisterFrame keepPlatform s t) :
     RegisterFrame protectedRegister s t := by
   refine ⟨?_, h.vectors, h.fpsr, h.threadPointer⟩
   intro r held
-  have eq : r = 18#5 := BitVec.eq_of_toNat_eq (by simpa [protectedRegister] using held)
-  rw [eq]
-  exact h.regs _ (by decide)
+  apply h.regs r
+  have bounds : r.toNat = 18 ∨ 21 ≤ r.toNat ∧ r.toNat ≤ 28 := of_decide_eq_true held
+  exact decide_eq_true (show 18 ≤ r.toNat ∧ r.toNat ≤ 29 by omega)
+
+private theorem square_preserved {base : Word}
+    {c : BlsFp2SquareStandard.ARM64.LocalInvocation base} {out : Arm64.State}
+    (facts : BlsFp2SquareStandard.ARM64.NativeResult c out) :
+    RegisterFrame protectedRegister c.cpu out := by
+  refine ⟨?_, facts.platform.vectors, facts.platform.fpsr, facts.platform.threadPointer⟩
+  intro r held
+  have bounds : r.toNat = 18 ∨ 21 ≤ r.toNat ∧ r.toNat ≤ 28 := of_decide_eq_true held
+  rcases bounds with first | other
+  · exact facts.platform.regs r (by simpa [BlsFp2SquareStandard.ARM64.keepPlatform] using first)
+  · let i : Fin 12 := ⟨r.toNat - 17, by omega⟩
+    have eq : Crypto.HMACSHA256.ARM64.savedRegister i.val = .gpr r := by
+      unfold Crypto.HMACSHA256.ARM64.savedRegister
+      have nz : i.val ≠ 0 := by dsimp [i]; omega
+      have no : i.val ≠ 1 := by dsimp [i]; omega
+      rw [if_neg nz, if_neg no]
+      congr 1
+      have same : 17 + i.val = r.toNat := by dsimp [i]; omega
+      rw [same, BitVec.ofNat_toNat]
+      simp
+    simpa only [eq] using facts.saved i
 
 private theorem kept_pointers {l : Layout} {s t : Arm64.State} (same : Pointers l s)
     (frame : RegisterFrame keepPlatform s t) (stack : t.sp = s.sp) : Pointers l t :=
   ⟨(frame.regs 20#5 (by decide)).trans same.src, (frame.regs 19#5 (by decide)).trans same.dst,
     stack.trans same.work⟩
 
-def childOutput (stage : Stage) (s : Arm64.State) : Arm64.State :=
+def childOutput (base : Word) (stage : Stage) (s : Arm64.State) : Arm64.State :=
   match callee stage with
-  | .add => BlsFp2Add.ARM64.execute s
-  | .sub => BlsFp2Sub.ARM64.execute s
-  | .mul => runDecoded BlsFp2Mul.ARM64.code s
-  | .square => BlsFp2Square.ARM64.complete s
+  | .add => BlsFp2AddStandard.ARM64.finish (addBase base) s
+  | .sub => BlsFp2SubStandard.ARM64.finish (subBase base) s
+  | .mul => runDecoded Mul.code s
+  | .square => BlsFp2SquareStandard.ARM64.complete s
 
 structure ChildResult (base : Word) (l : Layout) (stage : Stage) (start finish : Arm64.State)
     (events : List InstructionObservation) : Prop where
@@ -60,30 +83,31 @@ structure ChildResult (base : Word) (l : Layout) (stage : Stage) (start finish :
 theorem run_child {base : Word} (c : Invocation base) {s : Arm64.State} (stage : Stage)
     (placed : ImagesLoaded base s) (ctx : Context base c.cpu s)
     (go : AtChild base (layout c.cpu) stage s)
+    (fresh : stage.fresh)
     (left : reduced (operandValue (layout c.cpu) s.mem stage.left))
     (right : reduced (operandValue (layout c.cpu) s.mem stage.right)) :
-    ∃ events, ChildResult base (layout c.cpu) stage s (childOutput stage s) events := by
+    ∃ events, ChildResult base (layout c.cpu) stage s (childOutput base stage s) events := by
   rcases stage with ⟨op, i, a, b⟩
   cases op
-  · obtain ⟨events, path, effect, ret, live, sp, regs, replay⟩ := addition_execution c i a b placed ctx go left right
-    exact ⟨events, path, effect, .add replay, kept_pointers go.pointers regs sp, ret, live, keep_x18 regs⟩
-  · obtain ⟨events, path, effect, ret, live, sp, regs, replay⟩ := subtraction_execution c i a b placed ctx go left right
-    exact ⟨events, path, effect, .sub replay, kept_pointers go.pointers regs sp, ret, live, keep_x18 regs⟩
+  · obtain ⟨routes, path, effect, ret, live, sp, regs⟩ := add.execution c i a b placed ctx go fresh left right
+    exact ⟨_, path, effect, .add _ rfl routes, kept_pointers go.pointers regs sp, ret, live, keep_wrapper regs⟩
+  · obtain ⟨routes, path, effect, ret, live, sp, regs⟩ := sub.execution c i a b placed ctx go fresh left right
+    exact ⟨_, path, effect, .sub _ rfl routes, kept_pointers go.pointers regs sp, ret, live, keep_wrapper regs⟩
   · by_cases repeated : a = b
     · subst b
-      obtain ⟨events, path, effect, ret, live, pointers, replay⟩ := square_execution c i a placed ctx go left
-      let localCall := square_inputs c i a placed ctx go left
-      have result : ChildResult base (layout c.cpu) ⟨.mul, i, a, a⟩ s (BlsFp2Square.ARM64.complete s) events := by
-        refine ⟨path, effect, ?_, pointers, ret, live, BlsFp2Square.ARM64.complete_platform s⟩
-        have route : ChildTrace base s (BlsFp2Square.ARM64.complete s) .square events :=
+      obtain ⟨events, path, effect, ret, live, pointers, replay, facts⟩ := square_execution c i a placed ctx go fresh left
+      let localCall := square_inputs c i a placed ctx go fresh left
+      have result : ChildResult base (layout c.cpu) ⟨.mul, i, a, a⟩ s (BlsFp2SquareStandard.ARM64.complete s) events := by
+        refine ⟨path, effect, ?_, pointers, ret, live, square_preserved facts⟩
+        have route : ChildTrace base s (BlsFp2SquareStandard.ARM64.complete s) .square events :=
           .square localCall rfl replay
         simpa only [callee, if_pos rfl] using route
       exact ⟨events, by simpa only [childOutput, callee, if_pos rfl] using result⟩
-    · obtain ⟨events, path, effect, ret, live, abi, replay⟩ := multiply_execution c i a b repeated placed ctx go left right
+    · obtain ⟨events, path, effect, ret, live, abi, replay⟩ := multiply_execution c i a b repeated fresh placed ctx go left right
       have regs := Crypto.BlsFp6Mul.ARM64.ModeledCPUABI.register_frame abi
       have result : ChildResult base (layout c.cpu) ⟨.mul, i, a, b⟩ s
-          (runDecoded BlsFp2Mul.ARM64.code s) events := by
-        refine ⟨path, effect, ?_, kept_pointers go.pointers regs abi.stack, ret, live, keep_x18 regs⟩
+          (runDecoded Mul.code s) events := by
+        refine ⟨path, effect, ?_, kept_pointers go.pointers regs abi.stack, ret, live, keep_wrapper regs⟩
         simp only [callee, if_neg repeated]
         exact .mul replay
       exact ⟨events, by simpa only [childOutput, callee, if_neg repeated] using result⟩

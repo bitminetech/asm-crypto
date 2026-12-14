@@ -4,23 +4,26 @@ import Proofs.BlsFpMul.X86Access
 
 set_option autoImplicit false
 set_option maxRecDepth 24000
-set_option maxHeartbeats 7000000
+set_option maxHeartbeats 400000
 
 namespace Crypto.BlsG2Double.X86_64
+
+variable [FeatureProfile]
 
 open X86 Crypto.Baseline
 open Crypto.X86_64 (Event)
 open Crypto.ChaCha20.X86_64 (execute fromReg)
 open Crypto.Poly1305.X86_64 (callerEnter enteredCaller caller_enter_execution entered_caller_state
   execute_append loadWord load_word_effect saveWord)
+open Crypto.BlsFpPow.X86_64.Standard (zeroStatus cleared clear_effect)
 open Crypto.HMACSHA256.X86_64 (returnCode returnSlots popInstruction)
 open Crypto.AES128CTR.X86_64 (observations ctrAccesses caller_enter_public caller_return_public)
 
 structure SamePublic (s t : Cpu) : Prop where
   pc : s.rip = t.rip
   sp : s.regs.get .rsp = t.regs.get .rsp
-  src : s.regs.get .rsi = t.regs.get .rsi
-  dst : s.regs.get .rdi = t.regs.get .rdi
+  src : s.regs.get .rdi = t.regs.get .rdi
+  dst : s.regs.get .rsi = t.regs.get .rsi
   link : s.mem.readSize .q (linkRegion s).base = t.mem.readSize .q (linkRegion t).base
 
 theorem SamePublic.layout {s t : Cpu} (same : SamePublic s t) : layout s = layout t := by
@@ -41,33 +44,33 @@ private theorem capture_agrees (s : Cpu) : wrapperEvents capture s = observation
   intro i h q
   have kind : i ∈ [⟨.push .q (.reg .rbx),1⟩,⟨.push .q (.reg .rbp),1⟩,⟨.push .q (.reg .r12),2⟩,
       ⟨.push .q (.reg .r13),2⟩,⟨.push .q (.reg .r14),2⟩,⟨.push .q (.reg .r15),2⟩,
-      ⟨.bin .sub .q (.reg .rsp) (.imm 392#64),7⟩,
-      Crypto.KzgBitReversal.X86_64.move .rbx .rdi,Crypto.KzgBitReversal.X86_64.move .rbp .rsi] := h
+      ⟨.bin .sub .q (.reg .rsp) (.imm 488#64),7⟩,
+      Crypto.KzgBitReversal.X86_64.move .rbx .rsi,Crypto.KzgBitReversal.X86_64.move .rbp .rdi] := h
   simp only [List.mem_cons,List.not_mem_nil,or_false] at kind
   rcases kind with rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl <;> rfl
 
 private theorem release_agrees (s : Cpu) : wrapperEvents release s = observations release s := by
   apply observe_agrees
   intro i h q
-  have kind : i ∈ [⟨.bin .add .q (.reg .rsp) (.imm 392#64),7⟩,popInstruction (.r15,2),
+  have kind : i ∈ [zeroStatus,⟨.bin .add .q (.reg .rsp) (.imm 488#64),7⟩,popInstruction (.r15,2),
       popInstruction (.r14,2),popInstruction (.r13,2),popInstruction (.r12,2),
       popInstruction (.rbp,1),popInstruction (.rbx,1),⟨.ret,1⟩] := h
   simp only [List.mem_cons,List.not_mem_nil,or_false] at kind
-  rcases kind with rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl <;> rfl
+  rcases kind with rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl <;> rfl
 
 private theorem capture_public {s t : Cpu} (same : SamePublic s t) (ls : s.ms = none) (lt : t.ms = none) :
     wrapperEvents capture s = wrapperEvents capture t := by
   rw [capture_agrees,capture_agrees,capture,Crypto.AES128CTR.X86_64.observations_append,
-    Crypto.AES128CTR.X86_64.observations_append, caller_enter_public 392#64 7 same.pc same.sp ls lt,
+    Crypto.AES128CTR.X86_64.observations_append, caller_enter_public 488#64 7 same.pc same.sp ls lt,
     caller_enter_execution _ _ _ ls, caller_enter_execution _ _ _ lt]
-  have left := entered_caller_state s 392#64 7
-  have right := entered_caller_state t 392#64 7
-  have now : (enteredCaller s 392#64 7).rip = (enteredCaller t 392#64 7).rip := by rw [left.2.1,right.2.1,same.pc]
+  have left := entered_caller_state s 488#64 7
+  have right := entered_caller_state t 488#64 7
+  have now : (enteredCaller s 488#64 7).rip = (enteredCaller t 488#64 7).rip := by rw [left.2.1,right.2.1,same.pc]
   have moves (q : Cpu) (live : q.ms = none) :
-      observations [Crypto.KzgBitReversal.X86_64.move .rbx .rdi,Crypto.KzgBitReversal.X86_64.move .rbp .rsi] q =
-        [(q.rip,Crypto.KzgBitReversal.X86_64.move .rbx .rdi,[]),
-         (q.rip+3#64,Crypto.KzgBitReversal.X86_64.move .rbp .rsi,[])] := by
-    change observations [Crypto.Poly1305.X86_64.move .rbx .rdi,Crypto.Poly1305.X86_64.move .rbp .rsi] q = _
+      observations [Crypto.KzgBitReversal.X86_64.move .rbx .rsi,Crypto.KzgBitReversal.X86_64.move .rbp .rdi] q =
+        [(q.rip,Crypto.KzgBitReversal.X86_64.move .rbx .rsi,[]),
+         (q.rip+3#64,Crypto.KzgBitReversal.X86_64.move .rbp .rdi,[])] := by
+    change observations [Crypto.Poly1305.X86_64.move .rbx .rsi,Crypto.Poly1305.X86_64.move .rbp .rdi] q = _
     simp only [observations,Crypto.Poly1305.X86_64.move_effect _ _ _ live]
     rfl
   rw [moves _ (left.1.trans ls),moves _ (right.1.trans lt),now]
@@ -82,35 +85,47 @@ private theorem args_public (stage : Stage) {s t : Cpu} (pc : s.rip = t.rip)
 
 private theorem body_public {s t : Cpu} {a b : Authority} {e f : List Event} {which : Callee}
     (pc : s.rip = t.rip) (stack : s.regs.get .rsp = t.regs.get .rsp)
-    (destination : s.regs.get .rdi = t.regs.get .rdi) (left : s.regs.get .rsi = t.regs.get .rsi)
-    (right : which ≠ .square → s.regs.get .rdx = t.regs.get .rdx)
+    (destination : s.regs.get (if which = .square then .rsi else .rdx) =
+      t.regs.get (if which = .square then .rsi else .rdx))
+    (left : s.regs.get .rdi = t.regs.get .rdi)
+    (right : which ≠ .square → s.regs.get .rsi = t.regs.get .rsi)
     (link : s.mem.readSize .q (s.regs.get .rsp) = t.mem.readSize .q (t.regs.get .rsp))
     (one : LeafTrace s a which e) (two : LeafTrace t b which f) : e = f := by
   cases one with
-  | add bound walk => cases two with
-    | add bound' walk' =>
-      exact BlsFp2Add.X86_64.public_trace walk walk' bound bound'
-        ⟨pc, stack, destination, left, right (by decide), link⟩
-  | sub bound walk => cases two with
-    | sub bound' walk' =>
-      exact BlsFp2Sub.X86_64.public_trace walk walk' bound bound'
-        ⟨pc, stack, destination, left, right (by decide), link⟩
+  | add inv hs run => cases two with
+    | add other ht trace =>
+      have sameBase := inv.pc.symm.trans ((congrArg Cpu.rip hs).trans (pc.trans
+        ((congrArg Cpu.rip ht).symm.trans other.pc)))
+      cases sameBase
+      apply BlsFp2AddStandard.X86_64.paired run trace
+      rw [hs, ht]
+      exact ⟨stack, left, right (by decide), destination, link⟩
+  | sub inv hs run => cases two with
+    | sub other ht trace =>
+      have sameBase := inv.pc.symm.trans ((congrArg Cpu.rip hs).trans (pc.trans
+        ((congrArg Cpu.rip ht).symm.trans other.pc)))
+      cases sameBase
+      apply BlsFp2SubStandard.X86_64.paired run trace
+      rw [hs, ht]
+      exact ⟨stack, left, right (by decide), destination, link⟩
   | mul inv hs run => cases two with
     | mul other ht trace =>
       have sameBase := inv.pc.symm.trans ((congrArg Cpu.rip hs).trans (pc.trans
         ((congrArg Cpu.rip ht).symm.trans other.pc)))
       cases sameBase
-      apply BlsFp2Mul.X86_64.public_trace inv other _ run trace
-      rw [hs, ht]
-      exact ⟨pc, stack, destination, left, right (by decide), link⟩
+      have same : BlsFp2MulStandard.X86_64.SamePublic inv.cpu other.cpu := by
+        rw [hs, ht]
+        exact ⟨pc, stack, destination, right (by decide), left, link⟩
+      exact BlsFp2MulStandard.X86_64.public_trace inv other same (hs.symm ▸ run) (ht.symm ▸ trace)
   | square inv hs run => cases two with
     | square other ht trace =>
       have sameBase := inv.pc.symm.trans ((congrArg Cpu.rip hs).trans (pc.trans
         ((congrArg Cpu.rip ht).symm.trans other.pc)))
       cases sameBase
-      apply BlsFp2Square.X86_64.public_trace inv other _ run trace
-      rw [hs, ht]
-      exact ⟨pc, stack, destination, left, link⟩
+      have same : BlsFp2SquareStandard.X86_64.SamePublic inv.cpu other.cpu := by
+        rw [hs, ht]
+        exact ⟨pc, stack, destination, left, link⟩
+      exact BlsFp2SquareStandard.X86_64.public_trace inv other same (hs.symm ▸ run) (ht.symm ▸ trace)
 
 private theorem site_public {base : Val} {a b : Invocation base} (same : SamePublic a.cpu b.cpu)
     {stage : Stage} {off : Nat} {s t : Cpu} {e f : List Event}
@@ -191,7 +206,8 @@ private theorem zero_public {s t : Cpu} (pc : s.rip = t.rip) (address : s.regs.g
   rw [endPC]
 
 private theorem selected_word_events (i : Nat) (s : Cpu) (live : s.ms = none) :
-    let off := 8*i
+    (
+    let off : Nat := 8 * i
     let src := loadWord .r9 .rbp (BitVec.ofNat 64 off) (if off < 128 then 4 else 7)
     let prep := loadWord .rax .rsp (BitVec.ofNat 64 (96+off)) (if 96 + off < 128 then 5 else 8)
     let cmove : Instr := ⟨.cmov .e .q .rax (.reg .r9),4⟩
@@ -201,9 +217,10 @@ private theorem selected_word_events (i : Nat) (s : Cpu) (live : s.ms = none) :
     wrapperEvents (selectWord i) s =
       [(s.rip,prep,[⟨false,s.regs.get .rsp+BitVec.ofNat 64 (96+off),8⟩]),
        (p,src,[⟨false,s.regs.get .rbp+BitVec.ofNat 64 off,8⟩]),
-       (q,cmove,[]),(q+4#64,dst,[⟨true,s.regs.get .rbx+BitVec.ofNat 64 off,8⟩])] := by
+       (q,cmove,[]),(q+4#64,dst,[⟨true,s.regs.get .rbx+BitVec.ofNat 64 off,8⟩])]
+    ) := by
   dsimp only
-  let off := 8*i
+  let off : Nat := 8 * i
   let prep := loadWord .rax .rsp (BitVec.ofNat 64 (96+off)) (if 96 + off < 128 then 5 else 8)
   let src := loadWord .r9 .rbp (BitVec.ofNat 64 off) (if off < 128 then 4 else 7)
   let cmove : Instr := ⟨.cmov .e .q .rax (.reg .r9),4⟩
@@ -254,6 +271,19 @@ private theorem selection_public {base : Val} (a b : Invocation base) (same : Sa
     rw [words_succ,wrapper_events_append,wrapper_events_append,ih (by omega),
       selected_word_events _ _ x.live,selected_word_events _ _ y.live,nextPC,stack,input,output]
 
+private theorem release_public {s t : Cpu} (pc : s.rip = t.rip)
+    (sp : s.regs.get .rsp = t.regs.get .rsp) (ls : s.ms = none) (lt : t.ms = none) :
+    wrapperEvents release s = wrapperEvents release t := by
+  rw [release_agrees, release_agrees]
+  have rPC : (cleared s).rip = (cleared t).rip := congrArg (· + 2#64) pc
+  have rSP : (cleared s).regs.get .rsp = (cleared t).regs.get .rsp := by
+    simpa only [cleared, Regs.get_set_ne _ _ _ _ (by decide : GPR.rax ≠ .rsp)] using sp
+  have rest := caller_return_public 488#64 7 rPC rSP
+    (show (cleared s).ms = none from ls) (show (cleared t).ms = none from lt)
+  change (s.rip, zeroStatus, []) :: observations (returnCode 488#64 7) (step zeroStatus s) =
+    (t.rip, zeroStatus, []) :: observations (returnCode 488#64 7) (step zeroStatus t)
+  rw [clear_effect _ ls, clear_effect _ lt, rest, pc]
+
 theorem transcript_public {base : Val} (a b : Invocation base) (same : SamePublic a.cpu b.cpu)
     {allA allB : Cpu} {eventsA eventsB : List Event} (one : Transcript a allA eventsA) (two : Transcript b allB eventsB) :
     eventsA = eventsB := by
@@ -265,9 +295,7 @@ theorem transcript_public {base : Val} (a b : Invocation base) (same : SamePubli
   have source : s.regs.get .rbp = t.regs.get .rbp := by rw [atS.ready.pointers.source,atT.ready.pointers.source,same.layout]
   have stack : (emitted s).regs.get .rsp = (emitted t).regs.get .rsp := by
     rw [emittedA.sp,emittedB.sp,same.layout]
-  have leave : wrapperEvents release (emitted s) = wrapperEvents release (emitted t) := by
-    rw [release_agrees,release_agrees]
-    exact caller_return_public 392#64 7 (emittedA.pc.trans emittedB.pc.symm) stack emittedA.live emittedB.live
+  have leave := release_public (emittedA.pc.trans emittedB.pc.symm) stack emittedA.live emittedB.live
   rw [capture_public same a.live b.live, stages_public same stepsA stepsB,
     zero_public pc source atS.ready.live atT.ready.live,show select = words 36 from rfl,
     selection_public a b same ptrA ptrB (pcA.trans pcB.symm) liveA liveB 36 (by decide),leave]

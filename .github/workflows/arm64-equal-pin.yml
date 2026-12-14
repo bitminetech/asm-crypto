@@ -1699,18 +1699,22 @@ jobs:
           name: bls-g2-add-equal-checked
           path: checked/checked-equal-bls-g2-add.json
 
-      - name: Validate BLS G2 doubling on the seven targets
+      - name: Validate BLS G2 doubling on all thirteen profiles
         if: >-
           matrix.shard == 3 &&
           (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'bls-g2-double-proofs'))
         env:
+          SOURCE_DATE_EPOCH: "0"
+          LEAN_NUM_THREADS: "2"
+          BLS_VECTORS: current-vectors
           EXPECTED_MANIFEST_B64: ${{ vars.BLS_G2_DOUBLE_EXPECTED_MANIFEST_B64 }}
           EXPECTED_MANIFEST_SHA256: ${{ vars.BLS_G2_DOUBLE_EXPECTED_MANIFEST_SHA256 }}
         run: |
-          export PATH="/usr/lib/llvm-18/bin:$PATH"
-          if ! command -v llvm-nm || ! command -v llvm-objdump || ! command -v ld64.lld || ! command -v ld.lld || ! command -v lld-link; then
-            sudo apt-get update && sudo apt-get install -y llvm-18 lld-18
-          fi
+          ulimit -s 524288
+          sudo apt-get update
+          sudo apt-get install -y clang-18 llvm-18 lld-18 qemu-user
+          chmod +x build/linux-x86_64/runner{,-sha} build/linux-arm64/runner{,-sha} build/linux-riscv64/runner
+          export PATH="/usr/lib/llvm-18/bin:$RUNNER_TEMP/pinned-lean/bin:$PATH"
           python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/bls-g2-double-expected.json"
           python3 -I trusted/tests/runner/hmac_equal.py verify --bls-g2-double \
             --candidate candidate --evidence proof-downloads/bls-g2-double-proof-checks --build build \
@@ -1725,7 +1729,6 @@ jobs:
         with:
           name: bls-g2-double-equal-checked
           path: checked/checked-equal-bls-g2-double.json
-
       - name: Validate BLS G2 negation on all thirteen profiles
         if: >-
           matrix.shard == 2 &&
@@ -4000,6 +4003,36 @@ jobs:
         with:
           name: aes128-mix-equal-checked
           path: checked/checked-equal-aes128-mix.json
+          if-no-files-found: error
+      - name: Validate aes128-encrypt4 against the external pin
+        if: >-
+          matrix.shard == 6 &&
+          ((vars.AES128_ENCRYPT4_EQUAL_EXPECTED_MANIFEST_B64 != '' || vars.AES128_ENCRYPT4_EQUAL_EXPECTED_MANIFEST_SHA256 != '') &&
+           (steps.candidate.outputs.partial != 'true' ||
+            contains(fromJSON(steps.candidate.outputs.successful_jobs), 'aes128-encrypt4-equal-proofs')))
+        env:
+          EXPECTED_MANIFEST_B64: ${{ vars.AES128_ENCRYPT4_EQUAL_EXPECTED_MANIFEST_B64 }}
+          EXPECTED_MANIFEST_SHA256: ${{ vars.AES128_ENCRYPT4_EQUAL_EXPECTED_MANIFEST_SHA256 }}
+          SOURCE_DATE_EPOCH: "0"
+          LEAN_NUM_THREADS: "2"
+        run: |
+          ulimit -s 524288
+          python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/aes128-encrypt4-expected.json"
+          python3 -I trusted/tests/runner/hmac_equal.py verify --aes128-encrypt4 \
+            --candidate candidate --evidence proof-downloads/aes128-encrypt4-equal-proof-checks/checked-equal-aes128-encrypt4.json --build build --vectors current-vectors \
+            --trusted-manifest "$RUNNER_TEMP/aes128-encrypt4-expected.json" \
+            --trusted-sha256 "$EXPECTED_MANIFEST_SHA256" \
+            --output checked/checked-equal-aes128-encrypt4.json
+      - name: Publish aes128-encrypt4 technical receipt
+        if: >-
+          matrix.shard == 6 &&
+          ((vars.AES128_ENCRYPT4_EQUAL_EXPECTED_MANIFEST_B64 != '' || vars.AES128_ENCRYPT4_EQUAL_EXPECTED_MANIFEST_SHA256 != '') &&
+           (steps.candidate.outputs.partial != 'true' ||
+            contains(fromJSON(steps.candidate.outputs.successful_jobs), 'aes128-encrypt4-equal-proofs')))
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: aes128-encrypt4-equal-checked
+          path: checked/checked-equal-aes128-encrypt4.json
           if-no-files-found: error
       - name: Validate bls-g1-decode against the external pin
         if: >-

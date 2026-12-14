@@ -1,6 +1,6 @@
 import Proofs.BlsG2Double.RISCVTrace
 import Proofs.BlsG2Double.RISCVPlatform
-import Proofs.BlsG2Double.RISCVSchedule
+import Proofs.BlsG2Double.RISCVOriginal
 import Proofs.HMACSHA256.BorrowedNative
 
 set_option autoImplicit false
@@ -17,32 +17,41 @@ open Crypto.HMACSHA256 (BorrowedNative)
 open Crypto.HMACSHA256.RISCV64 (frameSlot)
 open Crypto.BlsFp12Conjugate (slice slice_valid slice_inside)
 open Crypto.BlsFp6Neg (readFp2 fp2_bytes_agree)
+open Crypto.BlsFpNeg.ARM64 (readWords)
+open Crypto.BlsFp6Mul.RISCV64 (view view_mem restricted_read64)
 
-structure Call (base : Addr) where
-  invocation : Invocation base
-  curve : onCurve (decode (readPoint invocation.cpu.mem (layout invocation.cpu).source))
-
-structure Call.Environment {base : Addr} (c : Call base) where
-  schedule : MemorySchedule (scopeAt c.invocation.cpu).protected
+structure Caller.Environment {base : Addr} (c : Caller base) where
+  schedule : MemorySchedule (scopeAt c.cpu).protected
   event : Nat → CPU → AccessEvent
-  permitted : ∀ tick state, EnvironmentAccess (scopeAt c.invocation.cpu) (event tick state)
+  permitted : ∀ tick state, EnvironmentAccess (scopeAt c.cpu) (event tick state)
   machine : Machine
   board : ScalarBoard machine
-  initial : StateAgrees machine c.invocation.cpu
-  placement : SailPlacement c.invocation.cpu (scopeAt c.invocation.cpu)
+  initial : StateAgrees machine c.cpu
+  placement : SailPlacement c.cpu (scopeAt c.cpu)
 
-def Execution {base : Addr} (c : Call base) (env : c.Environment)
+def SailExecution {base : Addr} (c : Caller base) (env : c.Environment)
     (events : List (List Access)) (out : CPU) : Prop :=
-  ∃ machine, SailRun env.schedule 0 env.machine c.invocation.cpu events machine out ∧
+  ∃ machine, SailRun env.schedule 0 env.machine c.cpu events machine out ∧
     StateAgrees machine out ∧ SystemRegistersAgree env.machine machine
 
-structure Result {base : Addr} (c : Invocation base) (out : CPU) : Prop where
+def SerialFrame {base : Addr} (c : Caller base) (events : List (List Access)) : Prop :=
+  ∃ serial, Path c.cpu c.cpu events serial ∧
+    pointValue serial.mem (layout c.cpu).destination = reference (readPoint c.cpu.mem (layout c.cpu).source) ∧
+    ReturnFacts c.cpu serial ∧
+    (serial.reg 3 = c.cpu.reg 3 ∧ serial.reg 4 = c.cpu.reg 4) ∧
+    ∀ p, ¬(scopeAt c.cpu).exclusive p → serial.mem.cells p = c.cpu.mem.cells p
+
+def Execution {base : Addr} (c : Caller base) (env : c.Environment)
+    (events : List (List Access)) (out : CPU) : Prop :=
+  SailExecution c env events out ∧ SerialFrame c events
+
+structure Result {base : Addr} (c : Resources base) (out : CPU) : Prop where
   value : pointValue out.mem (layout c.cpu).destination = reference (readPoint c.cpu.mem (layout c.cpu).source)
   caller : ReturnFacts c.cpu out
   platform : out.reg 3#5 = c.cpu.reg 3#5 ∧ out.reg 4#5 = c.cpu.reg 4#5
   frame : ∀ p, (scopeAt c.cpu).protected p → ¬(scopeAt c.cpu).exclusive p → out.mem.cells p = c.cpu.mem.cells p
 
-private theorem output_agrees {base : Addr} (c : Invocation base) {s t : CPU}
+private theorem output_agrees {base : Addr} (c : Resources base) {s t : CPU}
     (holds : BorrowAgreement (scopeAt c.cpu).protected s t) :
     pointValue t.mem (layout c.cpu).destination = pointValue s.mem (layout c.cpu).destination := by
   let p := (layout c.cpu).destination
@@ -60,60 +69,81 @@ private theorem output_agrees {base : Addr} (c : Invocation base) {s t : CPU}
   rw [BitVec.add_zero] at zero
   exact Prod.ext zero (Prod.ext (read 1) (read 2))
 
-private theorem schedule {base : Addr} (c : Call base) (env : c.Environment)
-    {out : CPU} {events : List (List Access)} (path : Path c.invocation.cpu c.invocation.cpu events out)
-    (serial : SerialResult c.invocation out) :
-    ∃ final, Execution c env events final ∧ Result c.invocation final ∧
-      ∀ e ∈ events, ∀ a ∈ e, CallAccess (scopeAt c.invocation.cpu) (memoryEvent a) := by
-  have rights := path.borrowed_accesses c.invocation.permissions
-  obtain ⟨actual,walk,agreement⟩ := path.scheduled env.schedule 0 c.invocation.placed env.placement.held
+private theorem view_point (scope : BorrowScope) (s : CPU) (p : Addr) :
+    pointValue (view scope s).mem p = pointValue s.mem p := by
+  simp only [pointValue, readFp2, readWords, view_mem, restricted_read64]
+
+private theorem view_input (scope : BorrowScope) (s : CPU) (p : Addr) :
+    readPoint (view scope s).mem p = readPoint s.mem p := by
+  simp only [readPoint, readFp2, readWords, view_mem, restricted_read64]
+
+private theorem execute {base : Addr} (c : Caller base) (env : c.Environment) :
+    ∃ final events localResult, Execution c env events final ∧ Result c.toResources final ∧
+      Transcript (clip c) localResult events ∧
+      ∀ e ∈ events, ∀ a ∈ e, CallAccess (scopeAt c.cpu) (memoryEvent a) := by
+  let localCall := clip c
+  obtain ⟨localOut, events, path, transcript, serialResult⟩ := serial localCall
+  have rights := path.borrowed_accesses localCall.permissions
+  have initial : localCall.cpu = view (scopeAt c.cpu) c.cpu := rfl
+  obtain ⟨physical, raw, viewed, unchanged⟩ := path.restore initial
+  have placed : ∀ id : Image, id.addr localCall.cpu = id.addr c.cpu := by intro id; cases id <;> rfl
+  have physicalPath : Path c.cpu c.cpu events physical := raw.rebase placed
+  have localValue := serialResult.value
+  change pointValue localOut.mem (layout c.cpu).destination =
+    reference (readPoint localCall.cpu.mem (layout c.cpu).source) at localValue
+  rw [viewed, view_point, initial, view_input] at localValue
+  have localABI := serialResult.caller
+  rw [viewed] at localABI
+  have serialABI : ReturnFacts c.cpu physical := ⟨localABI.pc, localABI.sp, localABI.status, localABI.saved⟩
+  have physicalPlatform : physical.reg 3 = c.cpu.reg 3 ∧ physical.reg 4 = c.cpu.reg 4 :=
+    ⟨physicalPath.platform c.placed _ (.inl rfl), physicalPath.platform c.placed _ (.inr rfl)⟩
+  obtain ⟨actual, walk, agreement⟩ := physicalPath.scheduled env.schedule 0 c.placed env.placement.held
     (BorrowAgreement.refl _ _) rights
-  obtain ⟨machine,sail,view,system⟩ := walk.to_sail env.placement rights env.board env.initial
-  have reg (r : Reg) : actual.reg r = out.reg r := by simp only [CPU.reg,agreement.registers]
-  exact ⟨actual,⟨machine,sail,view,system⟩,⟨(output_agrees c.invocation agreement).trans serial.value,
-    ⟨agreement.pc.symm.trans serial.caller.pc,(reg _).trans serial.caller.sp,
-      fun i => (reg _).trans (serial.caller.saved i)⟩,
-    ⟨(reg _).trans (path.platform c.invocation.placed _ (.inl rfl)),
-      (reg _).trans (path.platform c.invocation.placed _ (.inr rfl))⟩,
-    fun p grant away => (agreement.memory p grant).symm.trans
-      (serial.frame p (fun h => away (.inr h)) (fun h => away (.inl h)))⟩,rights⟩
+  obtain ⟨machine, sail, stateAgreement, system⟩ := walk.to_sail env.placement rights env.board env.initial
+  have reg (r : Reg) : actual.reg r = physical.reg r := by simp only [CPU.reg, agreement.registers]
+  refine ⟨actual, events, localOut, ⟨⟨machine, sail, stateAgreement, system⟩, physical, physicalPath,
+    localValue, serialABI, physicalPlatform, unchanged⟩, ?_, transcript, rights⟩
+  exact ⟨(output_agrees c.toResources agreement).trans localValue,
+    ⟨agreement.pc.symm.trans serialABI.pc, (reg _).trans serialABI.sp, (reg _).trans serialABI.status,
+      fun i => (reg _).trans (serialABI.saved i)⟩,
+    ⟨(reg _).trans physicalPlatform.1, (reg _).trans physicalPlatform.2⟩,
+    fun p grant away => (agreement.memory p grant).symm.trans (unchanged p away)⟩
 
 def specification : BorrowedNative where
   State := CPU
   Event := List Access
-  Call := Call
-  Environment := Call.Environment
+  Call := Caller
+  Environment := Caller.Environment
   Profile := fun _ => Unit
-  scope := fun c => scopeAt c.invocation.cpu
+  scope := fun c => scopeAt c.cpu
   accesses e := e.map memoryEvent
   environmentAccess env := env.event
   permittedEnvironment env tick state := env.permitted tick state
-  result := fun c => Result c.invocation
+  result := fun c => Result c.toResources
   stepBound := fun _ => traceBound
   scheduled := fun c env events out => Execution c env events out
   costed := fun c env _ events out cost => Execution c env events out ∧ cost = events.length
-  samePublic a b := SamePublic a.invocation.cpu b.invocation.cpu
+  samePublic a b := SamePublic a.cpu b.cpu
 
 namespace bls_g2_double
-
 def requirements : Stateless.Requirements := specification.requirements
 
 theorem equal : Stateless.Equal requirements := by
   refine specification.equal ?_ ?_ (fun _ => ()) (fun h => h.1)
   · intro base c env
-    obtain ⟨_,events,path,trace,serialResult⟩ := serial c.invocation
-    obtain ⟨out,walk,result,rights⟩ := schedule c env path serialResult
-    refine ⟨out,events,walk,(transcript_count trace).le,result,?_⟩
+    obtain ⟨out, events, _, walk, result, trace, rights⟩ := execute c env
+    refine ⟨out, events, walk, (transcript_count trace).le, result, ?_⟩
     intro e place a seen
-    obtain ⟨access,mem,rfl⟩ := List.mem_map.mp seen
-    exact rights e place access mem
+    obtain ⟨access, member, rfl⟩ := List.mem_map.mp seen
+    exact rights e place access member
   · intro base a b envA envB same _
-    obtain ⟨_,e,pa,ta,ra⟩ := serial a.invocation
-    obtain ⟨_,f,pb,tb,rb⟩ := serial b.invocation
-    obtain ⟨outA,sa,_,_⟩ := schedule a envA pa ra
-    obtain ⟨outB,sb,_,_⟩ := schedule b envB pb rb
-    rw [← transcript_public a.invocation b.invocation same ta tb] at sb
-    exact ⟨outA,outB,e,e.length,⟨sa,rfl⟩,⟨sb,rfl⟩⟩
+    obtain ⟨outA, e, _, walkA, _, ta, _⟩ := execute a envA
+    obtain ⟨outB, f, _, walkB, _, tb, _⟩ := execute b envB
+    change SamePublic a.cpu b.cpu at same
+    have localPublic : SamePublic (clip a).cpu (clip b).cpu :=
+      ⟨same.pc, same.sp, same.input, same.result, same.link⟩
+    rw [← transcript_public (clip a) (clip b) localPublic ta tb] at walkB
+    exact ⟨outA, outB, e, e.length, ⟨walkA, rfl⟩, ⟨walkB, rfl⟩⟩
 
 #print axioms equal
 

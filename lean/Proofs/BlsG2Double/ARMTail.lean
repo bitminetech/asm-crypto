@@ -21,7 +21,7 @@ def atSelect (s : Arm64.State) := runDecoded selectArgs (tested s)
 def emitted (s : Arm64.State) := runDecoded (pairs 18) (atSelect s)
 
 theorem scan_rights {base : Word} (c : Invocation base) {s : Arm64.State}
-    (atTail : AtWrapper base c.cpu s 356) :
+    (atTail : AtWrapper base c.cpu s 340) :
     ZeroReads s := by
   have reads := read_operand c atTail.context (.input 2)
   have address : (operandRegion (layout c.cpu) (.input 2)).base = s.readReg64 .x20+192#64 := by
@@ -34,7 +34,7 @@ private theorem computed_slice (s : Arm64.State) :
     (copiedRegion (computedBase (layout s)) 36) = slice (workRegion (layout s)) 96 288 := rfl
 
 theorem selection_rights {base : Word} (c : Invocation base) {s : Arm64.State}
-    (atTail : AtWrapper base c.cpu s 356) :
+    (atTail : AtWrapper base c.cpu s 340) :
     SelectionRights (atSelect s) := by
   have zero : Zeroed s (tested s) := zero_effect s (scan_rights c atTail)
   have ready : PreparedSelection (tested s) (atSelect s) := select_addresses (tested s)
@@ -48,16 +48,16 @@ theorem selection_rights {base : Word} (c : Invocation base) {s : Arm64.State}
   have mem : (atSelect s).mem = s.mem := ready.memory.trans zero.memory
   have cmpValid : (copiedRegion (computedBase (layout c.cpu)) 36).Valid := by
     rw [computed_slice]
-    exact slice_valid _ _ _ (layout_valid c).work (by change 384 ≤ 384; decide) (by decide)
+    exact slice_valid _ _ _ (layout_valid c).work (by change 384 ≤ 480; decide) (by decide)
   have cmpInside (a : Word) (inCmp : (copiedRegion (computedBase (layout c.cpu)) 36).Contains a) :
       (stackRegion c.cpu).Contains a := by
     rw [computed_slice] at inCmp
-    exact work_inside c a (slice_inside _ _ _ (layout_valid c).work (by change 384 ≤ 384; decide)
+    exact work_inside c a (slice_inside _ _ _ (layout_valid c).work (by change 384 ≤ 480; decide)
       (by decide) a inCmp)
   refine ⟨src.symm ▸ c.sourceValid, cmp.symm ▸ cmpValid, dst.symm ▸ c.outputValid,
     ?_, ?_, ?_, ?_, ?_⟩
   · rw [src, dst]
-    exact c.aliases
+    exact (.inr c.aliases)
   · rw [cmp, dst]
     exact fun p hit => c.stackOutput p ⟨cmpInside p hit.2, hit.1⟩
   · intro i
@@ -81,7 +81,7 @@ structure Emission (l : Layout) (s t : Arm64.State) : Prop where
   pc : t.pc = s.pc + 128#64
 
 theorem emission {base : Word} (c : Invocation base) {s : Arm64.State}
-    (atTail : AtWrapper base c.cpu s 356) :
+    (atTail : AtWrapper base c.cpu s 340) :
     Emission (layout c.cpu) s (emitted s) := by
   have zero : Zeroed s (tested s) := zero_effect s (scan_rights c atTail)
   have ready : PreparedSelection (tested s) (atSelect s) := select_addresses (tested s)
@@ -100,7 +100,7 @@ theorem emission {base : Word} (c : Invocation base) {s : Arm64.State}
     rfl
 
 theorem emission_path {base : Word} (c : Invocation base) {s : Arm64.State}
-    (atTail : AtWrapper base c.cpu s 356) :
+    (atTail : AtWrapper base c.cpu s 340) :
     ∃ events, LinkedExecution base s events (emitted s) ∧ ImagesLoaded base (emitted s) ∧
       ∃ before middle after,
         Replay (Image.wrapper.program base) s zeroTest before (tested s) ∧
@@ -115,14 +115,14 @@ theorem emission_path {base : Word} (c : Invocation base) {s : Arm64.State}
   have firstAllowed := checkStraightLine_permitted scalar_fragments.2.1
   have testPath := replay_linked (routine := .wrapper) first firstAllowed
   have testCode := testPath.keeps_code atTail.code
-  have testPC : (tested s).pc = base + BitVec.ofNat 64 440 := by
+  have testPC : (tested s).pc = base + BitVec.ofNat 64 424 := by
     rw [zero.pc, atTail.pc, BitVec.add_assoc]; rfl
   obtain ⟨middle, second⟩ := fragment_replay scalar_fragments.2.2.1 testPC (testCode .wrapper)
     (prep.live.trans (zero.status.trans atTail.live))
   have secondAllowed := checkStraightLine_permitted scalar_fragments.2.2.1
   have setupPath := replay_linked (routine := .wrapper) second secondAllowed
   have prepCode := setupPath.keeps_code testCode
-  have prepPC : (atSelect s).pc = base + BitVec.ofNat 64 456 := by
+  have prepPC : (atSelect s).pc = base + BitVec.ofNat 64 440 := by
     rw [prep.pc, testPC, BitVec.add_assoc]; rfl
   obtain ⟨after, path, route⟩ := selection_path (atSelect s) (selection_rights c atTail) prep.counter
     prepPC (prep.live.trans (zero.status.trans atTail.live)) prepCode 18 (by decide)

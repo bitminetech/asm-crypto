@@ -29,7 +29,7 @@ private theorem argument_frames (stage : Stage) :
 
 theorem stage_frames {base : Word} {s : Arm64.State} {stage : Stage} {offset : Nat}
     {events : List InstructionObservation} (r : StageReplay base stage offset s events) :
-    RegisterFrame protectedRegister s (operationOutput stage offset s) := by
+    RegisterFrame protectedRegister s (operationOutput base stage offset s) := by
   obtain ⟨_, _, prepare, _, _⟩ := r.fragments
   have before := replay_frames prepare (argument_frames stage)
   have call : RegisterFrame protectedRegister (stateArgs stage s) (entered stage offset s) := by
@@ -37,10 +37,10 @@ theorem stage_frames {base : Word} {s : Arm64.State} {stage : Stage} {offset : N
     rw [call_state]
     refine ⟨?_,rfl,rfl,rfl⟩
     intro reg known
-    have r : reg = 18#5 := BitVec.eq_of_toNat_eq (by simpa [protectedRegister] using known)
-    subst reg
+    have kept : reg.toNat = 18 ∨ 21 ≤ reg.toNat ∧ reg.toNat ≤ 28 := of_decide_eq_true known
+    have notLink : reg ≠ 30#5 := by intro h; rw [h] at kept; simp at kept
     simp (config := {decide := true}) [Arm64.State.writeReg64, Arm64.State.readReg64,
-      Arm64.RegFile.read, Arm64.RegFile.write, Arm64.State.setPC]
+      Arm64.RegFile.read, Arm64.RegFile.write, Arm64.State.setPC, notLink]
   exact before.trans (call.trans r.frame)
 
 theorem stages_frames {base : Word} {origin s t : Arm64.State} {plan : List (Stage × Nat)}
@@ -80,5 +80,19 @@ theorem transcript_frame {base : Word} {s t : Arm64.State} {events : List Instru
   exact (replay_frames head (by decide +kernel)).trans ((stages_frames work).trans
     ((replay_frames zero (by decide +kernel)).trans ((replay_frames setup (by decide +kernel)).trans
       ((selection_frames store).trans (replay_frames leave (by decide +kernel))))))
+
+theorem full_abi {base : Word} {s t : Arm64.State} {events : List InstructionObservation}
+    (facts : ReturnFacts s t) (r : Transcript base s t events) : ModeledCPUABI s t := by
+  have kept := transcript_frame r
+  refine ⟨?_, facts.stack, kept.vectors, kept.fpsr, kept.threadPointer⟩
+  funext i
+  change t.readReg64 (.gpr (BitVec.ofNat 5 (18 + i.val))) =
+    s.readReg64 (.gpr (BitVec.ofNat 5 (18 + i.val)))
+  fin_cases i <;> first
+    | exact facts.saved 0
+    | exact facts.saved 1
+    | exact facts.saved 2
+    | exact facts.saved 3
+    | apply kept.regs; decide
 
 end Crypto.BlsG2Double.ARM64

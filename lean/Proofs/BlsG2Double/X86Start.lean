@@ -5,6 +5,8 @@ set_option autoImplicit false
 
 namespace Crypto.BlsG2Double.X86_64
 
+variable [FeatureProfile]
+
 open X86 Crypto.Baseline
 open Crypto.X86_64 (byteView Event)
 open Crypto.X86_64.Linked (LinkedReplay)
@@ -14,30 +16,30 @@ open Crypto.HMACSHA256.X86_64 (savedBase savedOffset pushedMemory frame_saved_ou
 open Crypto.ARM64.Imported (caller_outside_delta)
 open Crypto.BlsFp6Neg (fp2_bytes_agree)
 
-def savedArea (s : Cpu) : Region := slice (stackRegion s) 712 48
+def savedArea (s : Cpu) : Region := slice (stackRegion s) 808 48
 
 theorem saved_area_base (s : Cpu) : (savedArea s).base = savedBase s := by
-  change s.regs.get .rsp-760#64+712#64 = s.regs.get .rsp-48#64
+  change s.regs.get .rsp-856#64+808#64 = s.regs.get .rsp-48#64
   bv_omega
 
 theorem saved_valid {base : Val} (c : Invocation base) : (savedArea c.cpu).Valid :=
-  slice_valid _ 712 48 c.stackValid (by change 760 ≤ 760; decide) (by decide)
+  slice_valid _ 808 48 c.stackValid (by change 856 ≤ 856; decide) (by decide)
 
 theorem saved_inside {base : Val} (c : Invocation base) (p : Val) :
     (savedArea c.cpu).Contains p → (stackRegion c.cpu).Contains p :=
-  slice_inside _ 712 48 c.stackValid (by change 760 ≤ 760; decide) (by decide) p
+  slice_inside _ 808 48 c.stackValid (by change 856 ≤ 856; decide) (by decide) p
 
 theorem saved_work {base : Val} (c : Invocation base) :
     (workRegion (layout c.cpu)).Disjoint (savedArea c.cpu) := by
   rw [work_slice]
-  exact slices_disjoint _ 320 384 712 48 c.stackValid (by decide)
-    (by change 760 ≤ 760; decide) (by decide) (by decide)
+  exact slices_disjoint _ 320 480 808 48 c.stackValid (by decide)
+    (by change 856 ≤ 856; decide) (by decide) (by decide)
 
 theorem saved_spill {base : Val} (c : Invocation base) :
     (layout c.cpu).spill.Disjoint (savedArea c.cpu) := by
   rw [spill_slice]
-  exact slices_disjoint _ 0 320 712 48 c.stackValid (by decide)
-    (by change 760 ≤ 760; decide) (by decide) (by decide)
+  exact slices_disjoint _ 0 320 808 48 c.stackValid (by decide)
+    (by change 856 ≤ 856; decide) (by decide) (by decide)
 
 def captured (s : Cpu) := execute capture s
 
@@ -57,11 +59,11 @@ theorem start {base : Val} (c : Invocation base) :
   have initial := capture_effect c.cpu c.live
   have here : (captured c.cpu).rip = base+BitVec.ofNat 64 23 := by
     rw [show (captured c.cpu).rip = c.cpu.rip+23#64 from initial.pc,c.pc]
-  have context : Context base c.cpu := ⟨c.modulusMatches, c.inverseMatches⟩
+  have context : Context base c.cpu := ⟨c.modulusMatches, c.arithmeticModulus, c.inverseMatches⟩
   have kept : Context base (captured c.cpu) := by
     apply context.frame c
-    intro p held
-    have same := capture_outside c p (fun h => c.stackPool p ⟨saved_inside c p h, held⟩)
+    intro op p held
+    have same := capture_outside c p (fun h => c.stackArithmetic op p ⟨saved_inside c p h, held⟩)
     simp only [byteView, Arm64.Memory.ofFn, same]
   have ready : AtWrapper c (captured c.cpu) 23 :=
     ⟨⟨here, initial.pointers,

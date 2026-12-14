@@ -6,6 +6,8 @@ set_option maxRecDepth 18000
 
 namespace Crypto.BlsG2Double.X86_64
 
+variable [FeatureProfile]
+
 open X86 Crypto.Baseline
 open Crypto.X86_64 (DataByte Event)
 open Crypto.ARM64.Imported (DataAccess caller_region_contains_offset)
@@ -72,12 +74,12 @@ theorem prepare_grants {base : Val} (c : Invocation base) : DataGrants c.authori
   · intro i fits j byte _
     have offset : i < 48 := fits
     have address : c.cpu.regs.get .rsp - BitVec.ofNat 64 (i + 8) + BitVec.ofNat 64 j =
-        (stackRegion c.cpu).base + BitVec.ofNat 64 (752 - i + j) := by
+        (stackRegion c.cpu).base + BitVec.ofNat 64 (848 - i + j) := by
       apply BitVec.eq_of_toNat_eq
       simp only [stackRegion, BitVec.toNat_sub, BitVec.toNat_add, BitVec.toNat_ofNat, Nat.reducePow, Nat.reduceMod]
       omega
     rw [address]
-    exact c.writeStack _ (caller_region_contains_offset _ c.stackValid _ (by change _ < 760; omega))
+    exact c.writeStack _ (caller_region_contains_offset _ c.stackValid _ (by change _ < 856; omega))
   · exact ⟨⟨[], rfl, by simp⟩, ⟨⟨[], rfl, by simp⟩, trivial⟩⟩
 
 theorem capture_path {base : Val} (c : Invocation base) :
@@ -92,21 +94,21 @@ theorem capture_path {base : Val} (c : Invocation base) :
 
 theorem leave_grants {base : Val} (c : Invocation base) {q : Cpu} (live : q.ms = none)
     (stack : q.regs.get .rsp = (layout c.cpu).work) :
-    DataGrants c.authority (returnCode 392#64 7) q := by
+    DataGrants c.authority (returnCode 488#64 7) q := by
   unfold returnCode
   refine ⟨⟨[], rfl, by simp⟩, ?_⟩
   rw [release_step _ _ _ live]
   apply pop_grants c.authority _ returnSlots (by exact live) (by decide +kernel)
   intro i fits
   have limit : i < 56 := fits
-  have sp : (releaseFrame q 392#64 7).regs.get .rsp = (stackRegion c.cpu).base + 712#64 := by
+  have sp : (releaseFrame q 488#64 7).regs.get .rsp = (stackRegion c.cpu).base + 808#64 := by
     rw [releaseFrame, Regs.get_set_same, stack]
-    change c.cpu.regs.get .rsp - 440#64 + 392#64 = c.cpu.regs.get .rsp - 760#64 + 712#64
+    change c.cpu.regs.get .rsp - 536#64 + 488#64 = c.cpu.regs.get .rsp - 856#64 + 808#64
     bv_omega
-  rw [sp, BitVec.add_assoc, ← show BitVec.ofNat 64 712 = 712#64 from rfl, ← BitVec.ofNat_add]
+  rw [sp, BitVec.add_assoc, ← show BitVec.ofNat 64 808 = 808#64 from rfl, ← BitVec.ofNat_add]
   by_cases spill : i < 48
-  · exact c.readStack _ (caller_region_contains_offset _ c.stackValid _ (by change 712 + i < 760; omega))
-  · have link : (stackRegion c.cpu).base + BitVec.ofNat 64 (712 + i) =
+  · exact c.readStack _ (caller_region_contains_offset _ c.stackValid _ (by change 808 + i < 856; omega))
+  · have link : (stackRegion c.cpu).base + BitVec.ofNat 64 (808 + i) =
         (linkRegion c.cpu).base + BitVec.ofNat 64 (i - 48) := by
       apply BitVec.eq_of_toNat_eq
       simp only [stackRegion, linkRegion, BitVec.toNat_sub, BitVec.toNat_add, BitVec.toNat_ofNat, Nat.reducePow, Nat.reduceMod]
