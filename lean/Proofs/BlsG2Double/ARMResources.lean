@@ -52,7 +52,7 @@ def scopeAt (base : Word) (s : Arm64.State) : BorrowScope where
 def ImagesLoaded (base : Word) (s : Arm64.State) : Prop :=
   ∀ image : Image, (image.program base).CodeLoaded s.mem
 
-structure Invocation (base : Word) where
+structure Resources (base : Word) where
   cpu : Arm64.State
   pc : cpu.pc = base
   live : cpu.status = .Running
@@ -93,6 +93,8 @@ structure Invocation (base : Word) where
   squaredMatches : pack (BlsFp2Mul.ARM64.readWords cpu.mem (squaredPool base).base 12) = BlsFpNeg.modulus * BlsFpNeg.modulus
   squareModuli : ∀ operation, readWords cpu.mem (squarePool base operation).base = modulusWords
   squareInverse : cpu.mem.read64 ((squarePool base .multiply).base + 48#64) = BitVec.ofNat 64 Crypto.BlsFpMul.negInverse
+
+structure Invocation (base : Word) extends Resources base where
   permissions : ScopedPermissions (scopeAt base cpu) cpu.mem
 
 theorem spill_slice (s : Arm64.State) : (layout s).spill = slice (stackRegion s) 0 384 := by

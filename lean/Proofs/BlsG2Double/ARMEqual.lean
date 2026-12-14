@@ -24,20 +24,20 @@ open Crypto.BlsFp12Conjugate (slice slice_valid slice_inside)
 open Crypto.BlsFp6Neg (readFp2 fp2_bytes_agree)
 
 structure Call (base : Word) where
-  invocation : Invocation base
+  invocation : Resources base
   alignedCode : base.toNat % 4 = 0
 
 def Call.Environment {base : Word} (c : Call base) :=
   BorrowEnvironment (scopeAt base c.invocation.cpu) (fun _ => True)
 
-structure Result {base : Word} (c : Invocation base) (out : Arm64.State) : Prop where
+structure Result {base : Word} (c : Resources base) (out : Arm64.State) : Prop where
   value : pointValue out.mem (layout c.cpu).destination = reference (readPoint c.cpu.mem (layout c.cpu).source)
   caller : ReturnFacts c.cpu out
   abi : ModeledCPUABI c.cpu out
   frame : ∀ p, (scopeAt base c.cpu).protected p → ¬(scopeAt base c.cpu).exclusive p →
     out.mem.cells p = c.cpu.mem.cells p
 
-private theorem output_agrees {base : Word} (c : Invocation base) {a b : Arm64.Memory}
+private theorem output_agrees {base : Word} (c : Resources base) {a b : Arm64.Memory}
     (holds : SameCellsOn (scopeAt base c.cpu).protected a b) :
     pointValue a (layout c.cpu).destination = pointValue b (layout c.cpu).destination := by
   let p := (layout c.cpu).destination
@@ -67,7 +67,7 @@ private theorem image_extent (base : Word) (i : Image) :
     (imageAt base i).code.length = (imageRegion base i).bytes := by
   cases i <;> refine ⟨rfl, ?_⟩ <;> rfl
 
-private noncomputable def clipped {base : Word} (c : Invocation base) : Invocation base := by
+private noncomputable def clipped {base : Word} (c : Resources base) : Invocation base := by
   let sc := scopeAt base c.cpu
   refine { c with
     cpu := view sc c.cpu

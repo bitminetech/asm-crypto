@@ -23,11 +23,12 @@ open Crypto.Kzg.FrPow.ARM64 (FramedSchedule modelStep modelEnvironment)
 
 example {base} (c : Call base) :
     let s := c.invocation.cpu
+    s.pc = base ∧ s.pc = (imageAt base .wrapper).base ∧
     pointRegion (layout s).source = ⟨s.readReg64 .x0, 288⟩ ∧ (s.readReg64 .x0).toNat % 8 = 0 ∧
     pointRegion (layout s).destination = ⟨s.readReg64 .x1, 288⟩ ∧ (s.readReg64 .x1).toNat % 8 = 0 ∧
     (pointRegion (layout s).destination).Disjoint (pointRegion (layout s).source) ∧
     stackRegion s = ⟨s.sp - 896#64, 896⟩ ∧ specification.stepBound c = 9235 :=
-  ⟨rfl, c.invocation.alignedSource, rfl, c.invocation.alignedOutput, c.invocation.aliases, rfl, rfl⟩
+  ⟨c.invocation.pc, c.invocation.pc, rfl, c.invocation.alignedSource, rfl, c.invocation.alignedOutput, c.invocation.aliases, rfl, rfl⟩
 
 example {base} (c : Call base) (out : Arm64.State) (result : specification.result c out) :
     let s := c.invocation.cpu
@@ -60,11 +61,12 @@ open Crypto.Keccak256 (byteLength)
 open Crypto.HMACSHA256.RISCV64 (frameSlot)
 
 example {base} (c : Caller base) :
+    c.cpu.pc = base ∧ Image.wrapper.addr c.cpu = base ∧
     pointRegion (layout c.cpu).source = ⟨c.cpu.reg 10#5, 288⟩ ∧ (c.cpu.reg 10#5).toNat % 8 = 0 ∧
     pointRegion (layout c.cpu).destination = ⟨c.cpu.reg 11#5, 288⟩ ∧ (c.cpu.reg 11#5).toNat % 8 = 0 ∧
     (pointRegion (layout c.cpu).destination).Disjoint (pointRegion (layout c.cpu).source) ∧
     stackRegion c.cpu = ⟨c.cpu.reg 2#5 - 896#64, 896⟩ ∧ specification.stepBound c = 20602 :=
-  ⟨rfl, c.sourceAligned, rfl, c.outputAligned, c.aliases, rfl, rfl⟩
+  ⟨c.pc, c.pc, rfl, c.sourceAligned, rfl, c.outputAligned, c.aliases, rfl, rfl⟩
 
 example {base} (c : Caller base) :
     UInt8.ofBitVec (c.cpu.mem.read8 (base + 310#64)) = 0x82 ∧
@@ -116,11 +118,12 @@ example (c : @Call ⟨true⟩ base) : (@specification ⟨true⟩).stepBound c = 
 variable [FeatureProfile]
 
 example {base} (c : Call base) :
+    c.cpu.rip = base ∧ Image.wrapper.addr c.cpu = base ∧
     pointRegion (layout c.cpu).source = ⟨c.cpu.regs.get .rdi, 288⟩ ∧ (c.cpu.regs.get .rdi).toNat % 8 = 0 ∧
     pointRegion (layout c.cpu).destination = ⟨c.cpu.regs.get .rsi, 288⟩ ∧ (c.cpu.regs.get .rsi).toNat % 8 = 0 ∧
     (pointRegion (layout c.cpu).destination).Disjoint (pointRegion (layout c.cpu).source) ∧
     stackRegion c.cpu = ⟨c.cpu.regs.get .rsp - 856#64, 856⟩ ∧ linkRegion c.cpu = ⟨c.cpu.regs.get .rsp, 8⟩ :=
-  ⟨rfl, c.alignedSource, rfl, c.alignedOutput, c.aliases, rfl, rfl⟩
+  ⟨c.pc, c.pc, rfl, c.alignedSource, rfl, c.alignedOutput, c.aliases, rfl, rfl⟩
 
 example {base} (c : Call base) (out : Cpu) (result : specification.result c out) :
     pointValue (byteView out.mem) (c.cpu.regs.get .rsi) =
