@@ -9,8 +9,8 @@ open Crypto.BlsFp6Mul (fromFp toFp)
 open Crypto.BlsG1Add.ARM64 (boolWord)
 open EthLib.Cryptography.Bls (Fp)
 
-private def twiceCandidate : CallSite := ⟨364, .addition, .work 1, .work 2, some (.work 2), false⟩
-private def mulImag : CallSite := ⟨392, .multiply, .work 3, .input 1, some (.work 0), false⟩
+private def twiceCandidate : CallSite := ⟨364, .addition, .work 2, .work 2, some (.work 1), false⟩
+private def mulImag : CallSite := ⟨392, .multiply, .input 1, .work 0, some (.work 3), false⟩
 
 def imaginaryCandidate (s : State) : Fp := inputFp s 1 * (realCandidate s + realCandidate s).inverse
 def rootExists (s : State) : Bool := (sqrtNorm s * sqrtNorm s).beq (norm s)
@@ -30,7 +30,7 @@ theorem imaginary_pair {base : Address} (c d : Invocation base) {s t : State}
     ∃ s' t' events, events.length ≤ 232000 ∧ LinkedExecution (imageAt base) s events s' ∧ LinkedExecution (imageAt base) t events t' ∧
       Candidates c s' ∧ Candidates d t' := by
   obtain ⟨s₁, t₁, a, aCount, sumPathS, sumPathT, sumS, sumT⟩ := addition_stage_pair c d twiceCandidate
-    (by decide +kernel) rfl 1 rfl (.inr rfl) left.next right.next layout
+    (by decide +kernel) rfl 1 rfl rfl left.next right.next layout
     (reduced_eq _ _ left.root) (reduced_eq _ _ left.root) (reduced_eq _ _ right.root) (reduced_eq _ _ right.root)
   have value_one (k : Invocation base) {u v : State} (root : workValue k.cpu u 2 = fromFp (realCandidate k.cpu))
       (update : Updated base k.cpu u v twiceCandidate.offset 1
@@ -51,7 +51,7 @@ theorem imaginary_pair {base : Address} (c d : Invocation base) {s t : State}
   have denominatorS := value_inverse c doubledS invS
   have denominatorT := value_inverse d doubledT invT
   obtain ⟨s₃, t₃, m, mCount, mulS, mulT, prodS, prodT⟩ := product_stage_pair c d mulImag
-    (by decide +kernel) rfl 3 rfl (.inr rfl) invS.atNext invT.atNext layout
+    (by decide +kernel) rfl 3 rfl rfl invS.atNext invT.atNext layout
     (reduced_eq _ _ denominatorS) (reduced_eq _ _ denominatorT)
   have component (k : Invocation base) {u v : State}
       (read : Context base k.cpu u)

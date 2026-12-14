@@ -3,6 +3,8 @@ import Proofs.BlsFp2Sqrt.X86Flow
 
 namespace Crypto.BlsFp2Sqrt.X86_64
 
+variable [build : SqrtBuild]
+
 open X86 Crypto.Baseline
 open Crypto.ARM64.Imported (DataAccess)
 open Crypto.X86_64 (Event DataByte)
@@ -114,14 +116,14 @@ theorem compare_allowed {base : Val} (c : Invocation base) {s : Cpu} (off : Nat)
   exact load1
 
 theorem compare_linked {base : Val} (c : Invocation base) {s : Cpu} (ctx : Context c s)
-    (off : Nat) (site : off = 137 ∨ off = 393) (pc : s.rip = base+BitVec.ofNat 64 off)
+    (off : Nat) (site : off = 137 ∨ off = 395) (pc : s.rip = base+BitVec.ofNat 64 off)
     (live : s.ms = none) (rights : CompareGrants c.authority s) :
     LinkedReplay (family base) c.authority s (compareEvents s.rip (s.regs.get .rcx) (s.regs.get .rdx)) (comparisonIteration s) := by
   have code : CodePacket off comparePacket := by
     rcases site with rfl|rfl
     · exact compare_image.1
     · exact compare_image.2
-  have endAt : off+22 ≤ byteLength instructionBytes := by rcases site with rfl|rfl <;> decide +kernel
+  have endAt : off+22 ≤ byteLength instructionBytes := by rcases site with rfl|rfl <;> first | decide +kernel | cases build with | mk adx => cases adx <;> decide +kernel
   exact wrapper_run c code (loaded_wrapper_view (ctx.loaded .wrapper)) (compare_allowed c off pc live rights endAt)
 
 end Crypto.BlsFp2Sqrt.X86_64

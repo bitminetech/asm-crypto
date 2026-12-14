@@ -2,6 +2,8 @@ import Proofs.BlsFp2Sqrt.X86CompareLoop
 
 namespace Crypto.BlsFp2Sqrt.X86_64
 
+variable [build : SqrtBuild]
+
 open X86
 open Crypto.ChaCha20.X86_64 (execute)
 
@@ -24,7 +26,7 @@ def deltaPacket : List Instr := (List.range 6).flatMap selectDeltaWord
 
 set_option maxRecDepth 22000 in
 set_option maxHeartbeats 4500000 in
-theorem delta_image : CodePacket 231 deltaPacket := checked_packet (by decide +kernel)
+theorem delta_image : CodePacket 233 deltaPacket := checked_packet (by first | decide +kernel | cases build with | mk adx => cases adx <;> decide +kernel)
 
 theorem read_step (s : Cpu) (dst src : GPR) (offset : Val) (n : Nat) (live : s.ms = none) :
     step (load dst src offset n) s = {s with

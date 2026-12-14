@@ -9,7 +9,7 @@ open Crypto.AES128CTR.RISCV64 (Op observations observations_append observations_
 open Crypto.P256.ModAdd.RISCV64 (sized_phase_public sizedPhaseChecked)
 open Crypto.Poly1305.RISCV64 (callerLeave scalar savedOffset)
 open Crypto.HMACSHA256.RISCV64 (FrameSlot frameSlot frameSlots)
-open Crypto.BlsFpPow.RISCV64 (ReadSame)
+open Crypto.BlsFpPow.RISCV64.Standard (ReadSame)
 
 private theorem status_trace (ok : Bool) {s t : CPU} (pc : s.pc = t.pc) :
     observations (statusInstructions ok) s = observations (statusInstructions ok) t :=
@@ -108,7 +108,7 @@ theorem finish_pair {base : Addr} {c d : Invocation base} (pub : SamePublic c d)
   have endSize : restoreBody.length = 15 := rfl
   omega
 
-def instructionBound : Nat := 1300000
+def instructionBound : Nat := 1600000
 
 theorem whole_pair {base : Addr} {c d : Invocation base} (same : SamePublic c d) :
     ∃ x y trace, trace.length ≤ instructionBound ∧

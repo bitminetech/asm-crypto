@@ -1297,7 +1297,7 @@ END_FUNCTION crypto_bls_fp2_inverse
  * crypto_bls_fp2_sqrt(a, result) -> status: exact EthLib complex-method root.
  * Only the final returned status controls whether the result is written.
  * Real-input selection and the root orientation use value selection.
- * result may be a.
+ * The input and output are disjoint.
  */
 .macro Q2_EQUAL lo, hi
     ADDR    a1, sp, \lo
@@ -1324,18 +1324,18 @@ LOCAL_FUNCTION crypto_bls_fp2_sqrt
     mv      s1, a1                          # pending output
     mv      s2, a0                          # input
     lla     s5, 918f
-    FMUL    sp, Q2_T, s2, 0, s2, 0          # norm
-    FMUL    sp, Q2_S, s2, 48, s2, 48
-    FADD    sp, Q2_T, sp, Q2_T, sp, Q2_S
+    C3      crypto_bls_fp_mul_standard, s2, 0, s2, 0, sp, Q2_C0          # norm
+    C3      crypto_bls_fp_mul_standard, s2, 48, s2, 48, sp, Q2_S
+    C3      crypto_bls_fp_add_standard, sp, Q2_C0, sp, Q2_S, sp, Q2_T
     C3      crypto_bls_fp_pow, sp, Q2_T, s5, 0, sp, Q2_S
-    FMUL    sp, Q2_C0, sp, Q2_S, sp, Q2_S
+    C3      crypto_bls_fp_mul_standard, sp, Q2_S, sp, Q2_S, sp, Q2_C0
     Q2_EQUAL Q2_C0, Q2_T
     seqz    s3, a5                          # norm is a square
-    FADD    sp, Q2_T, s2, 0, sp, Q2_S
-    lla     a2, 903f
-    ADDR    a0, sp, Q2_T
-    mv      a1, a0
-    call    crypto_bls_fp_mul
+    C3      crypto_bls_fp_add_standard, s2, 0, sp, Q2_S, sp, Q2_C0
+    lla     a1, 903f
+    ADDR    a0, sp, Q2_C0
+    ADDR    a2, sp, Q2_T
+    call    crypto_bls_fp_mul_standard
     IS_ZERO s2, 48, 48
     seqz    a5, t0
     neg     a5, a5                          # mask for real inputs
@@ -1353,13 +1353,13 @@ LOCAL_FUNCTION crypto_bls_fp2_sqrt
     addi    a3, a3, -1
     bnez    a3, 5b
     C3      crypto_bls_fp_pow, sp, Q2_T, s5, 0, sp, Q2_C0
-    FMUL    sp, Q2_S, sp, Q2_C0, sp, Q2_C0
+    C3      crypto_bls_fp_mul_standard, sp, Q2_C0, sp, Q2_C0, sp, Q2_S
     Q2_EQUAL Q2_S, Q2_T
     snez    s0, a5                          # swap if c² != delta
     neg     s0, s0
-    FADD    sp, Q2_T, sp, Q2_C0, sp, Q2_C0
+    C3      crypto_bls_fp_add_standard, sp, Q2_C0, sp, Q2_C0, sp, Q2_T
     C2      crypto_bls_fp_inverse, sp, Q2_T, sp, Q2_S
-    FMUL    sp, Q2_C1, s2, 48, sp, Q2_S
+    C3      crypto_bls_fp_mul_standard, s2, 48, sp, Q2_S, sp, Q2_C1
     beqz    s3, 8f                          # public return status
     addi    a1, sp, Q2_C0
     mv      a2, s1

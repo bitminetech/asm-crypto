@@ -7,7 +7,6 @@ open Crypto.ARM64.Linked (LinkedExecution)
 open Crypto.Poly1305.ARM64 (Replay call_state)
 open Crypto.BlsFp2Mul (fieldRegion fieldValue)
 open Crypto.BlsFpNeg (modulus)
-open Crypto.BlsFp2Inverse.ARM64 (ScalarResult)
 open Crypto.BlsFp12Conjugate.ARM64 (move)
 
 structure Cursor (base : Address) (origin now : State) (off : Nat) : Prop where
@@ -49,13 +48,13 @@ theorem complete_scalar {base : Address} (c : Invocation base) {s t : State} {si
     {front inner : List InstructionObservation}
     (entry : Dispatch base c.cpu s site front)
     (body : LinkedExecution (imageAt base) (called site s) inner t)
-    (dest : Fin 4) (writes : site.firstArg = .work dest)
-    {memory : Arm64.Memory} {value : Nat} (result : ScalarResult (called site s) t memory value)
+    (dest : Fin 4) (writes : site.thirdArg = some (.work dest))
+    {memory : Arm64.Memory} {value : Nat} (result : ScalarResult (called site s) t memory ((called site s).readReg64 .x2) value)
     (frame : ∀ p, ¬(childArea c.cpu).Contains p → memory.cells p = (called site s).mem.cells p) :
     LinkedExecution (imageAt base) s (front ++ inner) t ∧
       Updated base c.cpu s t site.offset dest value := by
-  have target : (called site s).readReg64 .x0 = (slot c.cpu dest).base := by
-    rw [entry.entry.arg0, writes]
+  have target : (called site s).readReg64 .x2 = (slot c.cpu dest).base := by
+    rw [entry.entry.arg2 _ writes]
     rfl
   have direction := result.realized_value
   rw [target] at direction

@@ -2,6 +2,8 @@ import Proofs.BlsFp2Sqrt.X86DeltaStage
 
 namespace Crypto.BlsFp2Sqrt.X86_64
 
+variable [build : SqrtBuild]
+
 open X86 Crypto.Baseline
 open Crypto.X86_64 (Event)
 open Crypto.X86_64.Linked (LinkedReplay)
@@ -12,7 +14,7 @@ def candidate (s : Cpu) : Fp := BlsFp2Sqrt.power (deltaInput s)
 def swapRoot (s : Cpu) : Bool := !((candidate s * candidate s).beq (deltaInput s))
 
 structure CandidateComputed {base : Val} (c : Invocation base) (s : Cpu) : Prop where
-  pc : s.rip = base+376#64
+  pc : s.rip = base+378#64
   live : s.ms = none
   context : Context c s
   pointers : Pointers c s
@@ -25,7 +27,7 @@ structure CandidateComputed {base : Val} (c : Invocation base) (s : Cpu) : Prop 
 set_option maxRecDepth 18000 in
 theorem candidate_pair {base : Val} {c d : Invocation base} (pub : SamePublic c d) {s t : Cpu}
     (a : DeltaReady c s) (b : DeltaReady d t) :
-    ∃ x y events, events.length ≤ 308000 ∧ LinkedReplay (family base) c.authority s events x ∧ LinkedReplay (family base) d.authority t events y ∧
+    ∃ x y events, events.length ≤ 503000 ∧ LinkedReplay (family base) c.authority s events x ∧ LinkedReplay (family base) d.authority t events y ∧
       CandidateComputed c x ∧ CandidateComputed d y := by
   obtain ⟨s1,t1,pow,count1,pathS,pathT,vS,vT⟩ :=
     power_stage pub (.inr ⟨rfl,rfl⟩) a.ready b.ready (reduced a.numeric) (reduced b.numeric)
@@ -53,7 +55,7 @@ theorem candidate_pair {base : Val} {c d : Invocation base} (pub : SamePublic c 
     exact ⟨z.pc,z.live,z.context,z.pointers,z.input (f.input h.input),tag,
       (z.slot 1 (by decide)).trans ((f.slot 1 (by decide)).trans h.numeric),
       (z.slot 2 (by decide)).trans root, square⟩
-  have small : (pow++sq).length ≤ 308000 := by
+  have small : (pow++sq).length ≤ 503000 := by
     rw [List.length_append]
     omega
   exact ⟨x,y,_,small,pathS.append sqS,pathT.append sqT,finish a vS zS,finish b vT zT⟩
@@ -71,8 +73,8 @@ theorem orient_pair {base : Val} {c d : Invocation base} (pub : SamePublic c d) 
       Oriented c x ∧ Oriented d y := by
   obtain ⟨u,v,head,counts,first,second,resU,resV⟩ :=
     compare_stage pub false a.pc b.pc a.live b.live a.pointers b.pointers a.context b.context
-  have pcU : u.rip = base+415#64 := resU.pc
-  have pcV : v.rip = base+415#64 := resV.pc
+  have pcU : u.rip = base+417#64 := resU.pc
+  have pcV : v.rip = base+417#64 := resV.pc
   have runU := latch_run false resU.context pcU resU.live
   have runV := latch_run false resV.context pcV resV.live
   have finish {k : Invocation base} {before cmp : Cpu} (premise : CandidateComputed k before)

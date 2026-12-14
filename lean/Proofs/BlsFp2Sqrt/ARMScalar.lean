@@ -1,72 +1,91 @@
 import Proofs.BlsFp2Sqrt.ARMDispatch
-import Proofs.BlsFp2Inverse.ARMScalar
+import Proofs.BlsFp2Inverse.ARMStable
+import Proofs.BlsFp2SquareStandard.ARMLeaf
 
 namespace Crypto.BlsFp2Sqrt.ARM64
+
+open Crypto.BlsFp2Inverse.ARM64 (keptRegister Kept)
 
 open Arm64 Crypto.Baseline Crypto.ARM64.Imported
 open Crypto.ARM64.Linked (LinkedExecution replay_linked)
 open Crypto.Poly1305.ARM64 (Replay checkStraightLine_permitted)
-open Crypto.BlsFpNeg (modulus)
-open Crypto.BlsFp2Mul (fieldRegion fieldValue)
-open Crypto.BlsFp2Inverse.ARM64 (ScalarResult)
+open Crypto.BlsFpNeg (Words modulus ofLE_words)
+open Crypto.BlsFpNeg.ARM64 (readWords)
+open Crypto.BlsFp2Mul (fieldRegion fieldValue FieldWrite)
 
-private def scalarAnchor (base : Address) : Address := base - 176#64
+structure ScalarResult (s out : State) (backing : Arm64.Memory) (destination : Address) (value : Nat) where
+  words : Words
+  stored : FieldWrite backing out.mem destination words
+  numeric : words.value = value
+  pc : out.pc = s.readReg64 .lr
+  sp : out.sp = s.sp
+  live : out.status = s.status
+  output : out.readReg64 .x19 = s.readReg64 .x19
+  input : out.readReg64 .x20 = s.readReg64 .x20
+  kept : Kept s out
 
-private theorem product_at (base : Address) :
-    BlsFp2Inverse.ARM64.operationAt .multiply (scalarAnchor base) = mulAt base := by
-  unfold scalarAnchor BlsFp2Inverse.ARM64.operationAt mulAt atDelta
-  rw [BitVec.sub_eq_add_neg, BitVec.add_assoc]
-  rfl
+theorem ScalarResult.realized_value {s out : State} {backing : Arm64.Memory} {destination : Address} {value : Nat}
+    (h : ScalarResult s out backing destination value) : fieldValue out.mem destination = value :=
+  (congrArg Words.value h.stored.result).trans h.numeric
 
-private theorem addition_at (base : Address) :
-    BlsFp2Inverse.ARM64.operationAt .add (scalarAnchor base) = addAt base := by
-  unfold scalarAnchor BlsFp2Inverse.ARM64.operationAt addAt atDelta
-  rw [BitVec.sub_eq_add_neg, BitVec.add_assoc]
-  rfl
-
-private theorem product_image (base : Address) :
-    BlsFp2Inverse.ARM64.imageAt (scalarAnchor base) .multiply = imageAt base .multiply := by
-  change BlsFpMul.ARM64.image (BlsFp2Inverse.ARM64.operationAt .multiply (scalarAnchor base)) =
-    BlsFpMul.ARM64.image (mulAt base)
-  rw [product_at]
-
-private theorem addition_image (base : Address) :
-    BlsFp2Inverse.ARM64.imageAt (scalarAnchor base) .add = imageAt base .addition := by
-  change BlsFpAdd.ARM64.program (BlsFp2Inverse.ARM64.operationAt .add (scalarAnchor base)) =
-    BlsFpAdd.ARM64.program (addAt base)
-  rw [addition_at]
-
-theorem product_run {base : Address} {s : State} (pc : s.pc = mulAt base)
-    (loaded : (imageAt base .multiply).CodeLoaded s.mem) (live : s.status = .Running)
-    (ops : BlsFpMul.ARM64.Operands s) (valid : (fieldRegion (s.readReg64 .x0)).Valid) :
-    let out := runDecoded BlsFpMul.ARM64.code s
-    ∃ events, Replay (imageAt base .multiply) s BlsFpMul.ARM64.code events out ∧
-      LinkedExecution (imageAt base) s events out ∧
-      Nonempty (ScalarResult s out (BlsFpMul.ARM64.frameMemory s)
-        (BlsFpMul.referenceValue (fieldValue s.mem (s.readReg64 .x1))
-          (fieldValue s.mem (s.readReg64 .x2)))) := by
-  obtain ⟨events, walk, _, result⟩ := BlsFp2Inverse.ARM64.mul_run
-    (base := scalarAnchor base) ((product_at base).symm ▸ pc)
-    ((product_image base).symm ▸ loaded) live ops valid
-  rw [product_image] at walk
-  exact ⟨events, walk, replay_linked (routine := Image.multiply) walk
-    (checkStraightLine_permitted BlsFpMul.ARM64.image_decodes), result⟩
-
+open Crypto.BlsFpAdd.ARM64.Standard in
+set_option maxRecDepth 18000 in
+set_option maxHeartbeats 7000000 in
 theorem addition_run {base : Address} {s : State} (pc : s.pc = addAt base)
     (loaded : (imageAt base .addition).CodeLoaded s.mem) (live : s.status = .Running)
-    (ops : BlsFpAdd.ARM64.Operands s) (valid : (fieldRegion (s.readReg64 .x0)).Valid) :
-    let out := runDecoded BlsFpAdd.ARM64.code s
-    ∃ events, Replay (imageAt base .addition) s BlsFpAdd.ARM64.code events out ∧
+    (ops : Operands (runDecoded entryMoves s))
+    (left : fieldValue s.mem (s.readReg64 .x0) < modulus)
+    (right : fieldValue s.mem (s.readReg64 .x1) < modulus)
+    (valid : (Crypto.BlsFp2Mul.fieldRegion (s.readReg64 .x2)).Valid) :
+    let out := runDecoded fullCode s
+    ∃ events, Replay (imageAt base .addition) s fullCode events out ∧
       LinkedExecution (imageAt base) s events out ∧
-      Nonempty (ScalarResult s out s.mem
-        ((fieldValue s.mem (s.readReg64 .x1) + fieldValue s.mem (s.readReg64 .x2)) % modulus)) := by
-  obtain ⟨events, walk, _, result⟩ := BlsFp2Inverse.ARM64.add_run
-    (base := scalarAnchor base) ((addition_at base).symm ▸ pc)
-    ((addition_image base).symm ▸ loaded) live ops valid
-  rw [addition_image] at walk
-  have code : Crypto.Poly1305.ARM64.checkStraightLine BlsFpAdd.ARM64.program 0
-      BlsFpAdd.ARM64.code = true := by decide +kernel
-  exact ⟨events, walk, replay_linked (routine := Image.addition) walk
-    (checkStraightLine_permitted code), result⟩
+      Nonempty (ScalarResult s out s.mem (s.readReg64 .x2)
+        ((fieldValue s.mem (s.readReg64 .x0) + fieldValue s.mem (s.readReg64 .x1)) % modulus)) := by
+  obtain ⟨⟨word, _, stored, numeric, link, stack, running, _, ptr, src⟩⟩ :=
+    Crypto.BlsFp2SquareStandard.ARM64.add_native s ops left right valid
+  have checked : Crypto.Poly1305.ARM64.checkStraightLine Crypto.BlsFpAdd.ARM64.Standard.program 0 fullCode = true := by decide +kernel
+  have pc' : s.pc = addAt base + BitVec.ofNat 64 0 := by simpa using pc
+  obtain ⟨events, walk⟩ := Crypto.Poly1305.ARM64.fragment_replay checked pc' loaded (running.trans live)
+  have kept : Kept s (runDecoded fullCode s) := by
+    apply Crypto.AES128CTR.ARM64.decoded_register_frame
+    decide +kernel
+  exact ⟨events, walk, replay_linked (routine := Image.addition) walk (checkStraightLine_permitted checked),
+    ⟨⟨word, stored, numeric, link, stack, running, ptr, src, kept⟩⟩⟩
+
+open Crypto.BlsFpMul.ARM64 in
+set_option maxRecDepth 18000 in
+set_option maxHeartbeats 7000000 in
+theorem product_run {base : Address} {s : State} (pc : s.pc = mulAt base)
+    (loaded : (imageAt base .multiply).CodeLoaded s.mem) (live : s.status = .Running)
+    (ops : StagedOperands s) (valid : (Crypto.BlsFp2Mul.fieldRegion (s.readReg64 .x2)).Valid) :
+    let out := runDecoded stagedCode s
+    ∃ events, Replay (imageAt base .multiply) s stagedCode events out ∧
+      LinkedExecution (imageAt base) s events out ∧
+      Nonempty (ScalarResult s out (frameMemory s) (s.readReg64 .x2)
+        (Crypto.BlsFpMul.referenceValue (fieldValue s.mem (s.readReg64 .x0))
+          (fieldValue s.mem (s.readReg64 .x1)))) := by
+  obtain ⟨⟨word, _, stored, numeric, link, stack, running, _, ptr, src⟩⟩ :=
+    Crypto.BlsFp2SquareStandard.ARM64.mul_native s ops valid
+  have pc' : s.pc = mulAt base + BitVec.ofNat 64 0 := by simpa using pc
+  have checked := Crypto.BlsFp2SquareStandard.ARM64.checked_leaf .multiply
+  obtain ⟨events, walk⟩ := Crypto.Poly1305.ARM64.fragment_replay checked pc' loaded (running.trans live)
+  obtain ⟨_, _, _, _, _, _, _, _, _, saved21, saved22⟩ := staged_serial s ops
+  let keep := fun n => keptRegister n && n != 21 && n != 22
+  have untouched := Crypto.AES128CTR.ARM64.decoded_register_frame keep stagedCode s (by decide +kernel)
+  have kept : Kept s (runDecoded stagedCode s) := by
+    refine ⟨?_, untouched.vectors, untouched.fpsr, untouched.threadPointer⟩
+    intro r holds
+    by_cases eq21 : r = 21#5
+    · subst r; exact saved21
+    by_cases eq22 : r = 22#5
+    · subst r; exact saved22
+    exact untouched.regs r (by
+      have ne21 : r.toNat ≠ 21 := fun h => eq21 (BitVec.eq_of_toNat_eq h)
+      have ne22 : r.toNat ≠ 22 := fun h => eq22 (BitVec.eq_of_toNat_eq h)
+      simp [keep, holds, ne21, ne22])
+  exact ⟨events, walk, replay_linked (routine := Image.multiply) walk (checkStraightLine_permitted checked),
+    ⟨⟨word, stored, numeric, link, stack, running, ptr, src, kept⟩⟩⟩
+
 
 end Crypto.BlsFp2Sqrt.ARM64

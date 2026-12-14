@@ -7,11 +7,11 @@ open Crypto.Baseline
 open Crypto.RISCV64 (Addr CPU Access BorrowAgreement MemorySchedule memoryEvent)
 open Crypto.RISCV64.SailPort
 open Crypto.P256.ModAdd.RISCV64.Linked (Replay CheckedSailImage SailRun)
-open Crypto.BlsFpInverse.RISCV64 (EnclosingSail)
+open Crypto.BlsFpInverse.RISCV64.Standard (EnclosingSail)
 open Crypto.HMACSHA256.RISCV64 (ScopedPermissions)
 
 private theorem power_held {base : Addr} (c : Invocation base) :
-    BlsFpPow.RISCV64.CodeHeld (powerAt base) (scope base c.cpu).protected :=
+    BlsFpPow.RISCV64.Standard.CodeHeld (powerAt base) (scope base c.cpu).protected :=
   ⟨image_held c .power, fun i fits => by
     rw [power_product] at *
     exact image_held c .multiply i fits⟩
@@ -27,12 +27,12 @@ inductive Native {base : Addr} (c : Invocation base) : CPU → List (List Access
       (replayed : Replay (codeBytes i) (codeBase base i) s events t) :
       Native c s events t
   | power {s t : CPU} {events : List (List Access)} (permissions : UnderScope c s)
-      (replayed : BlsFpPow.RISCV64.Native (powerAt base) s events t) : Native c s events t
-  | inverse {t : CPU} {events : List (List Access)} (child : BlsFpInverse.RISCV64.Invocation (inverseAt base))
+      (replayed : BlsFpPow.RISCV64.Standard.Native (powerAt base) s events t) : Native c s events t
+  | inverse {t : CPU} {events : List (List Access)} (child : BlsFpInverse.RISCV64.Standard.Invocation (inverseAt base))
       (permissions : UnderScope c child.cpu)
-      (included : ∀ p, (BlsFpInverse.RISCV64.scope (inverseAt base) child.cpu).protected p →
+      (included : ∀ p, (BlsFpInverse.RISCV64.Standard.scope (inverseAt base) child.cpu).protected p →
         (scope base c.cpu).protected p)
-      (replayed : BlsFpInverse.RISCV64.Native child events t) : Native c child.cpu events t
+      (replayed : BlsFpInverse.RISCV64.Standard.Native child events t) : Native c child.cpu events t
   | append {s middle t : CPU} {before after : List (List Access)}
       (head : Native c s before middle) (tail : Native c middle after t) : Native c s (before ++ after) t
 
@@ -42,7 +42,7 @@ inductive SailPath {authority : BorrowScope} (env : MemorySchedule authority.pro
   | segment {tick : Nat} {start final : Machine} {s t : CPU} {trace : List (List Access)}
       (actual : SailRun env tick start s trace final t) : SailPath env base tick start s trace final t
   | power {tick : Nat} {start final : Machine} {s t : CPU} {trace : List (List Access)}
-      (actual : BlsFpPow.RISCV64.SailPath env tick start s trace final t) : SailPath env base tick start s trace final t
+      (actual : BlsFpPow.RISCV64.Standard.SailPath env tick start s trace final t) : SailPath env base tick start s trace final t
   | inverse {tick : Nat} {start final : Machine} {s t : CPU} {trace : List (List Access)}
       (actual : EnclosingSail env (inverseAt base) tick start s trace final t) : SailPath env base tick start s trace final t
   | append {tick : Nat} {start middle final : Machine} {s m t : CPU} {a b : List (List Access)}
@@ -58,7 +58,7 @@ theorem Native.borrowed {base : Addr} {c : Invocation base} {s t : CPU} {trace :
   | segment _ permission _ serial => exact serial.borrowed_accesses permission
   | power permission serial => exact serial.borrowed permission
   | inverse _ permission included serial =>
-    exact BlsFpInverse.RISCV64.native_borrowed_enclosing included permission serial
+    exact BlsFpInverse.RISCV64.Standard.native_borrowed_enclosing included permission serial
   | append _ _ first last =>
     intro e belongs a access
     exact (List.mem_append.mp belongs).elim
@@ -86,7 +86,7 @@ theorem Native.scheduled {base : Addr} {c : Invocation base} {s t : CPU} {trace 
     exact ⟨final, out, .power positive, related, stable, borrowed⟩
   | inverse child permission included serial =>
     obtain ⟨final, out, path, related, stable, borrowed⟩ :=
-      BlsFpInverse.RISCV64.enclosing_sail child included permission serial env tick agreement ram board view
+      BlsFpInverse.RISCV64.Standard.enclosing_sail child included permission serial env tick agreement ram board view
     exact ⟨final, out, .inverse path, related, stable, borrowed⟩
   | @append s middle out head tail _ _ ihFirst ihLast =>
     obtain ⟨mMid, actual, first, midState, midStable, midRelated⟩ := ihFirst tick board view agreement

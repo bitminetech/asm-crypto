@@ -2,6 +2,8 @@ import Proofs.BlsFp2Sqrt.X86InverseStage
 
 namespace Crypto.BlsFp2Sqrt.X86_64
 
+variable [build : SqrtBuild]
+
 open X86 Crypto.Baseline
 open Crypto.X86_64.Linked (LinkedReplay)
 open Crypto.BlsFp6Mul (fromFp toFp)
@@ -10,7 +12,7 @@ open EthLib.Cryptography.Bls (Fp)
 def imaginary (s : Cpu) : Fp := inputFp s 1 * (candidate s + candidate s).inverse
 
 structure RootComputed {base : Val} (c : Invocation base) (s : Cpu) : Prop where
-  pc : s.rip = base+477#64
+  pc : s.rip = base+479#64
   live : s.ms = none
   context : Context c s
   pointers : Pointers c s
@@ -30,7 +32,7 @@ private theorem doubled {base : Val} {c : Invocation base} {s out : Cpu} (atRoot
 set_option maxRecDepth 18000 in
 theorem imaginary_pair {base : Val} {c d : Invocation base} (pub : SamePublic c d) {s t : Cpu}
     (left : Oriented c s) (right : Oriented d t) :
-    ∃ x y events, events.length ≤ 310000 ∧ LinkedReplay (family base) c.authority s events x ∧ LinkedReplay (family base) d.authority t events y ∧
+    ∃ x y events, events.length ≤ 505000 ∧ LinkedReplay (family base) c.authority s events x ∧ LinkedReplay (family base) d.authority t events y ∧
       RootComputed c x ∧ RootComputed d y := by
   have rootS : scalarLeft c 9 s = fromFp (candidate c.cpu) := left.root
   have rootT : scalarLeft d 9 t = fromFp (candidate d.cpu) := right.root
@@ -64,7 +66,7 @@ theorem imaginary_pair {base : Val} {c d : Invocation base} (pub : SamePublic c 
     have tag := (congrArg (Value.trunc .b) (product.firstFlag.trans (inverse.firstFlag.trans twice.firstFlag))).trans root.tag
     have msk := (congrArg (Value.trunc .b) (product.secondFlag.trans (inverse.secondFlag.trans twice.secondFlag))).trans root.swap
     exact ⟨product.pc,product.live,product.context,product.pointers,product.input (inverse.input (twice.input root.input)),tag,msk,retained,value⟩
-  have small : ((first++mid)++last).length ≤ 310000 := by
+  have small : ((first++mid)++last).length ≤ 505000 := by
     simp only [List.length_append]
     omega
   exact ⟨x,y,_,small,(a.append i).append mS,(b.append j).append mT,

@@ -1,7 +1,7 @@
 import Proofs.BlsFp2Sqrt.RISCVCalls
 import Proofs.BlsFp2Sqrt.RISCVSail
-import Proofs.BlsFpInverse.RISCVEqual
-import Proofs.BlsFpAdd.RISCVPath
+import Proofs.BlsFpInverse.RISCVStandardEqual
+import Proofs.BlsFpAdd.RISCVStandardPath
 import Proofs.BlsFp2Sqrt.Montgomery
 
 namespace Crypto.BlsFp2Sqrt.RISCV64
@@ -12,7 +12,7 @@ open Crypto.RISCV64.SailPort (RAMWindow ChunkCodePlacement)
 open Crypto.P256.ModAdd.RISCV64.Linked (Loaded CheckedSailImage)
 open Crypto.HMACSHA256 (stackRegion stackRegion_valid regionSlice regionSlice_inside)
 open Crypto.HMACSHA256.RISCV64 (ScopedPermissions)
-open Crypto.BlsFpPow.RISCV64 (Window)
+open Crypto.BlsFpPow.RISCV64.Standard (Window)
 open Crypto.BlsFpMul.RISCV64 (readLimbs)
 open Crypto.BlsFpNeg (modulus modulusWords)
 open Crypto.Keccak256 (byteLength)
@@ -30,19 +30,22 @@ def multiplyAt (base : Addr) : Addr := base + BitVec.ofInt 64 riscvMulDelta
 def additionAt (base : Addr) : Addr := base + BitVec.ofInt 64 riscvAddDelta
 def exponentArea (base : Addr) : Region := ⟨base + BitVec.ofInt 64 riscvExponentDelta, 48⟩
 def halfArea (base : Addr) : Region := ⟨base + BitVec.ofInt 64 riscvHalfDelta, 48⟩
-def inverseExponent (base : Addr) := BlsFpInverse.RISCV64.exponentArea (inverseAt base)
-def oneArea (base : Addr) := BlsFpPow.RISCV64.oneArea (powerAt base)
-def poolArea (base : Addr) := BlsFpPow.RISCV64.poolArea (powerAt base)
+def inverseExponent (base : Addr) := BlsFpInverse.RISCV64.Standard.exponentArea (inverseAt base)
+def oneArea (base : Addr) := BlsFpPow.RISCV64.Standard.oneArea (powerAt base)
+def poolArea (base : Addr) := BlsFpPow.RISCV64.Standard.poolArea (powerAt base)
+
+abbrev nestedMulAt := multiplyAt
+def directPool (base : Addr) : Region := ⟨additionAt base + BitVec.ofNat 64 BlsFpAdd.StandardImage.riscvModulusOffset, 48⟩
 
 inductive Image where
   | wrapper | multiply | addition | power | inverse
 
 def codeBytes : Image → List (Array UInt8)
   | .wrapper => riscvInstructions
-  | .multiply => BlsFpMul.riscvInstructions
-  | .addition => BlsFpAdd.riscvInstructions
-  | .power => BlsFpPow.riscvInstructions
-  | .inverse => BlsFpInverse.riscvInstructions
+  | .multiply => BlsFpMul.Standard.riscvInstructions
+  | .addition => BlsFpAdd.StandardImage.riscvInstructions
+  | .power => BlsFpPow.Standard.riscvInstructions
+  | .inverse => BlsFpInverse.Standard.riscvInstructions
 
 def codeBase (base : Addr) : Image → Addr
   | .wrapper => base
@@ -55,7 +58,7 @@ def codeArea (base : Addr) (i : Image) : Region := ⟨codeBase base i, byteLengt
 
 def constants (base p : Addr) : Prop :=
   (exponentArea base).Contains p ∨ (halfArea base).Contains p ∨ (inverseExponent base).Contains p ∨
-    (oneArea base).Contains p ∨ (poolArea base).Contains p
+    (oneArea base).Contains p ∨ (poolArea base).Contains p ∨ (directPool base).Contains p
 
 def scope (base : Addr) (s : CPU) : BorrowScope where
   shared p := (∃ i, (codeArea base i).Contains p) ∨ constants base p ∨
@@ -67,7 +70,7 @@ def inputValue (s : CPU) : BlsFp2Add.Element :=
 
 def accepted (s : CPU) : Bool := (reference (inputValue s)).isSome
 
-structure Invocation (base : Addr) where
+structure Resources (base : Addr) where
   cpu : CPU
   pc : cpu.pc = base
   encoded : ∀ i, Loaded (codeBytes i) (codeBase base i) cpu.mem
@@ -83,8 +86,9 @@ structure Invocation (base : Addr) where
   half : Window (halfArea base)
   inverseLiteral : Window (inverseExponent base)
   one : Window (oneArea base)
+  direct : Window (directPool base)
   pool : Window (poolArea base)
-  aliases : (outputArea cpu).base = (inputArea cpu).base ∨ (outputArea cpu).Disjoint (inputArea cpu)
+  outputInput : (outputArea cpu).Disjoint (inputArea cpu)
   stackInput : (frame cpu).Disjoint (inputArea cpu)
   stackOutput : (frame cpu).Disjoint (outputArea cpu)
   separated : ∀ p, (scope base cpu).exclusive p → ¬(scope base cpu).shared p
@@ -99,8 +103,11 @@ structure Invocation (base : Addr) where
   halfValue : (readLimbs cpu.mem (halfArea base).base).value = BlsFp6Mul.fromFp ((EthLib.Cryptography.Bls.Fp.ofNat 2).inverse)
   inversePower : (readLimbs cpu.mem (inverseExponent base).base).value = modulus - 2
   oneValue : (readLimbs cpu.mem (oneArea base).base).value = BlsFpPow.montgomeryOne
+  directModulus : readLimbs cpu.mem (directPool base).base = modulusWords
   modulusValue : readLimbs cpu.mem (poolArea base).base = modulusWords
   inverseValue : cpu.mem.read64 ((poolArea base).base + 48#64) = BitVec.ofNat 64 BlsFpMul.negInverse
+
+structure Invocation (base : Addr) extends Resources base where
   permissions : ScopedPermissions (scope base cpu) cpu.mem
 
 theorem frame_valid {base : Addr} (c : Invocation base) : (frame c.cpu).Valid :=
@@ -110,13 +117,13 @@ theorem work_address (s : CPU) : (workArea s).base = s.reg 2 - 304#64 := by
   change s.reg 2 - 1424#64 + 1120#64 = s.reg 2 - 304#64
   bv_omega
 
-theorem power_product (base : Addr) : BlsFpPow.RISCV64.calleeBase (powerAt base) = multiplyAt base := by
-  unfold BlsFpPow.RISCV64.calleeBase powerAt multiplyAt
+theorem power_product (base : Addr) : BlsFpPow.RISCV64.Standard.calleeBase (powerAt base) = nestedMulAt base := by
+  unfold BlsFpPow.RISCV64.Standard.calleeBase powerAt nestedMulAt multiplyAt
   rw [BitVec.add_assoc]
   rfl
 
-theorem inverse_power (base : Addr) : BlsFpInverse.RISCV64.powAt (inverseAt base) = powerAt base := by
-  unfold BlsFpInverse.RISCV64.powAt inverseAt powerAt
+theorem inverse_power (base : Addr) : BlsFpInverse.RISCV64.Standard.powAt (inverseAt base) = powerAt base := by
+  unfold BlsFpInverse.RISCV64.Standard.powAt inverseAt powerAt
   rw [BitVec.add_assoc]
   rfl
 

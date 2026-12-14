@@ -3,10 +3,13 @@ import Proofs.BlsFp2Sqrt.Montgomery
 
 namespace Crypto.BlsFp2Sqrt.X86_64
 
+variable [build : SqrtBuild]
+
 open X86 Crypto.Baseline
 open Crypto.BlsFpNeg (Words modulus)
-open Crypto.BlsFpMul.X86_64 (readLimbs pushed pack_words scratchRegion NativeResult)
-open Crypto.BlsFpInverse.X86_64 (limbs_kept)
+open Crypto.BlsFpMul.X86_64 (readLimbs)
+open Crypto.BlsFpMul.X86_64.StandardCall (afterSave scratchRegion)
+open Crypto.BlsFpInverse.X86_64.Standard (limbs_kept)
 open Crypto.BlsFp2Inverse.X86_64 (spill_keeps spill_within)
 open Crypto.BlsFp2Mul (FieldWrite fieldRegion)
 open Crypto.BlsFp2Mul.X86_64 (CapturedRegisters)
@@ -45,24 +48,24 @@ structure ScalarEffect {base : Val} (c : Invocation base) (i : Site) (entry out 
 
 theorem multiplication_effect {base : Val} {c : Invocation base} {i : Site} {s entry out : Cpu}
     {answer : Words} (kind : (site i).routine = .multiply) (r : Entered c i s entry)
-    (effect : NativeResult entry out answer) :
+    (effect : ProductResult entry out answer) :
     ScalarEffect c i entry out (BlsFpMul.referenceValue
-      (readLimbs entry.mem (entry.regs.get .rsi)).value (readLimbs entry.mem (entry.regs.get .rdx)).value) := by
+      (readLimbs entry.mem (entry.regs.get .rdi)).value (readLimbs entry.mem (entry.regs.get .rsi)).value) := by
   have op := scalar_at r (.inl kind)
-  have valid : (fieldRegion (entry.regs.get .rdi)).Valid := by
+  have valid : (fieldRegion (entry.regs.get .rdx)).Valid := by
     rw [op.dst]
     exact slot_valid c _
-  have field : FieldWrite (byteView (pushed entry).mem) (byteView out.mem) (entry.regs.get .rdi) answer := by
+  have field : FieldWrite (byteView (afterSave entry).mem) (byteView out.mem) (entry.regs.get .rdx) answer := by
     rw [effect.memory]
     exact FieldWrite.of_store _ _ _ valid
-  have eq1 := limbs_kept _ _ _ (operand_readable c (site i).secondArg).extent (by rw [operand_size])
-    (spill_keeps entry (scratch_room r) _ (scratch_operand r (site i).secondArg))
+  have eq1 := limbs_kept _ _ _ (operand_readable c (site i).firstArg).extent (by rw [operand_size])
+    (spill_keeps entry (scratch_room r) _ (scratch_operand r (site i).firstArg))
   have eq2 := limbs_kept _ _ _ (scalar_right_readable c i).extent (by rw [right_size])
     (spill_keeps entry (scratch_room r) _ (scratch_right r))
   have value := effect.value
-  rw [pack_words, pack_words, op.lhs, op.rhs, eq1, eq2] at value
-  have numerical : (readLimbs out.mem (entry.regs.get .rdi)).value = answer.value := by
-    exact congrArg Words.value ((words_view out (entry.regs.get .rdi)).trans field.result)
+  rw [op.lhs, op.rhs, eq1, eq2] at value
+  have numerical : (readLimbs out.mem (entry.regs.get .rdx)).value = answer.value := by
+    exact congrArg Words.value ((words_view out (entry.regs.get .rdx)).trans field.result)
   rw [op.dst] at numerical
   have stack : out.regs.get .rsp = (workArea c.cpu).base := by
     rw [effect.stack, r.stack, BitVec.sub_add_cancel]
@@ -70,49 +73,25 @@ theorem multiplication_effect {base : Val} {c : Invocation base} {i : Site} {s e
     effect.returns.trans (scalar_return r),
     ⟨stack, effect.rbp.trans r.input, effect.rbx.trans r.output, effect.r14.trans r.exponent⟩, effect.r12, effect.r13, ?_⟩
   · intro p away dst
-    have apart : ¬(fieldRegion (entry.regs.get .rdi)).Contains p := by
+    have apart : ¬(fieldRegion (entry.regs.get .rdx)).Contains p := by
       unfold fieldRegion
       rw [op.dst]
       exact dst
     exact (field.outside p apart).trans
-      (BlsFpMul.X86_64.pushed_byte entry p (caller_outside_delta _ (scratch_room r) p away))
-
-theorem add_preserved {r : GPR} (untouched : r ∉ BlsFpAdd.X86_64.clobbers)
-    (notStack : r ≠ .rsp) (s : Cpu) (live : s.ms = none) :
-    (execute BlsFpAdd.X86_64.code s).regs.get r = s.regs.get r := by
-  have tail (before : Cpu) : (step Crypto.ChaCha20.X86_64.returnInstr before).regs.get r = before.regs.get r := by
-    change (step ⟨.ret, 1⟩ before).regs.get r = _
-    cases stopped : before.stopped <;>
-      cases target : canonical (before.readMem .q (before.regs.get .rsp)) <;> cases machineError : before.ms <;>
-      simp [step, stopped, Op.lockIllegal, target, machineError, Cpu.halt, Cpu.setReg, Value.writeView,
-        Regs.get_set_ne, notStack.symm]
-  change (execute BlsFpAdd.X86_64.program s).regs.get r = _
-  rw [BlsFpAdd.X86_64.program_end, tail]
-  have aux (code : List Instr) (incl : ∀ j ∈ code, j ∈ BlsFpAdd.X86_64.body) (u : Cpu) (active : u.ms = none) :
-      (execute code u).regs.get r = u.regs.get r := by
-    induction code generalizing u with
-    | nil => rfl
-    | cons op more ih =>
-      have member := incl op List.mem_cons_self
-      obtain ⟨next, value⟩ := BlsFpAdd.X86_64.body_context op member u active
-      exact (ih (fun j h => incl j (List.mem_cons_of_mem _ h)) (step op u) next).trans
-        (value r (BlsFpAdd.X86_64.keeps_unclobbered op member r untouched))
-  exact aux _ (fun _ h => h) s live
+      (BlsFpMul.X86_64.StandardCall.pushed_byte entry p (caller_outside_delta _ (scratch_room r) p away))
 
 theorem addition_effect {base : Val} {c : Invocation base} {i : Site} {s entry out : Cpu}
     (kind : (site i).routine = .addition) (r : Entered c i s entry)
-    (effect : BlsFp2Square.X86_64.ScalarResult .add entry out) (kept : CapturedRegisters entry out)
-    (keepSecond : out.regs.get .r13 = entry.regs.get .r13)
-    (keepExp : out.regs.get .r14 = entry.regs.get .r14) :
+    (effect : BlsFp2Inverse.X86_64.AdditionResult entry out) (kept : AdditionRegisters entry out) :
     ScalarEffect c i entry out
-      (((readLimbs entry.mem (entry.regs.get .rsi)).value + (readLimbs entry.mem (entry.regs.get .rdx)).value) % modulus) := by
+      (((readLimbs entry.mem (entry.regs.get .rdi)).value + (readLimbs entry.mem (entry.regs.get .rsi)).value) % modulus) := by
   have op := scalar_at r (.inr kind)
-  have numerical : (readLimbs out.mem (entry.regs.get .rdi)).value = effect.words.value := by
-    exact congrArg Words.value ((words_view out (entry.regs.get .rdi)).trans effect.effect.result)
+  have numerical : (readLimbs out.mem (entry.regs.get .rdx)).value = effect.answer.value := by
+    exact congrArg Words.value ((words_view out (entry.regs.get .rdx)).trans effect.effect.result)
   rw [op.dst] at numerical
   have stack : out.regs.get .rsp = (workArea c.cpu).base := by rw [effect.stack, r.stack, BitVec.sub_add_cancel]
-  refine ⟨numerical.trans effect.value, effect.live, effect.returns.trans (scalar_return r), ?_, kept.right, keepSecond, ?_⟩
-  · exact ⟨stack, kept.left.trans r.input, kept.out.trans r.output, keepExp.trans r.exponent⟩
+  refine ⟨numerical.trans effect.value, effect.live, effect.returns.trans (scalar_return r), ?_, kept.right, kept.r13, ?_⟩
+  · exact ⟨stack, kept.left.trans r.input, kept.out.trans r.output, kept.r14.trans r.exponent⟩
   · intro p _ dst
     apply effect.effect.outside
     unfold fieldRegion

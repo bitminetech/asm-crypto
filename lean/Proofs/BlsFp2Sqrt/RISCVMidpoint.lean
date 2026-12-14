@@ -5,7 +5,7 @@ namespace Crypto.BlsFp2Sqrt.RISCV64
 open Crypto.RISCV64 (Addr CPU Access)
 open Crypto.BlsFpNeg (modulus)
 open Crypto.BlsFpMul.RISCV64 (readLimbs)
-open Crypto.BlsFpPow.RISCV64 (ReadSame)
+open Crypto.BlsFpPow.RISCV64.Standard (ReadSame)
 open Crypto.BlsFp6Mul (fromFp)
 open EthLib.Cryptography.Bls (Fp)
 

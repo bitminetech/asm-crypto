@@ -16,7 +16,7 @@ open Crypto.Poly1305.RISCV64 (scalar callerEnter callerLeave caller_enter_saved 
   caller_return_stack caller_return_pc caller_return_memory frameSlotAddress savedOffset)
 open Crypto.HMACSHA256.RISCV64 (frameSlot frameSlots frameSlot_mem frameSlot_index aligned_link)
 open Crypto.HMACSHA256 (regionSlice regionSlice_valid regionSlice_inside)
-open Crypto.BlsFpPow.RISCV64 (ReadSame)
+open Crypto.BlsFpPow.RISCV64.Standard (ReadSame)
 open Crypto.BlsFp2Inverse.RISCV64 (range_read)
 
 def statusInstructions (success : Bool) : List Op :=
@@ -89,7 +89,7 @@ theorem save_address (s : CPU) : (saveArea s).base = (workArea s).base+192#64 :=
   change (frame s).base+1312#64 = (frame s).base+1120#64+192#64
   rw [BitVec.add_assoc]; rfl
 
-private theorem save_window {base : Addr} (c : Invocation base) : BlsFpPow.RISCV64.Window (saveArea c.cpu) := by
+private theorem save_window {base : Addr} (c : Invocation base) : BlsFpPow.RISCV64.Standard.Window (saveArea c.cpu) := by
   have stack := slot_window c 0
   have aligned : (saveArea c.cpu).base.toNat % 8 = 0 := by
     rw [save_address, BitVec.toNat_add, Nat.mod_mod_of_dvd _ (by decide : 8 ∣ 2^64), Nat.add_mod]

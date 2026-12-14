@@ -2,19 +2,21 @@ import Proofs.BlsFp2Sqrt.X86Latch
 
 namespace Crypto.BlsFp2Sqrt.X86_64
 
+variable [build : SqrtBuild]
+
 open X86 Crypto.Baseline
 open Crypto.X86_64 (Event)
 open Crypto.X86_64.Linked (LinkedReplay)
 open Crypto.BlsFpNeg (modulus)
 open Crypto.BlsFpMul.X86_64 (readLimbs)
-open Crypto.BlsFpInverse.X86_64 (limbs_kept)
+open Crypto.BlsFpInverse.X86_64.Standard (limbs_kept)
 open Crypto.BlsFp6Mul (fromFp)
 open EthLib.Cryptography.Bls (Fp)
 
 def halfSum (s : Cpu) : Fp := (inputFp s 0 + normRoot s) * (Fp.ofNat 2).inverse
 
 structure Midpoint {base : Val} (c : Invocation base) (s : Cpu) : Prop where
-  pc : s.rip = base+204#64
+  pc : s.rip = base+206#64
   live : s.ms = none
   context : Context c s
   pointers : Pointers c s

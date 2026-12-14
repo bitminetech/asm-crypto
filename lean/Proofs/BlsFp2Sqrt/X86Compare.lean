@@ -3,6 +3,8 @@ import Proofs.BlsFpSqrt.X86Code
 
 namespace Crypto.BlsFp2Sqrt.X86_64
 
+variable [build : SqrtBuild]
+
 open X86
 open Crypto.ChaCha20.X86_64 (execute)
 
@@ -17,8 +19,8 @@ def comparePacket : List Instr := compareBody ++ [decrement, repeatBranch]
 
 set_option maxRecDepth 16000 in
 theorem compare_image :
-    CodePacket 137 comparePacket ∧ CodePacket 393 comparePacket := by
-  exact ⟨checked_packet (by decide +kernel), checked_packet (by decide +kernel)⟩
+    CodePacket 137 comparePacket ∧ CodePacket 395 comparePacket := by
+  exact ⟨checked_packet (by first | decide +kernel | cases build with | mk adx => cases adx <;> decide +kernel), checked_packet (by first | decide +kernel | cases build with | mk adx => cases adx <;> decide +kernel)⟩
 
 theorem compare_load_effect (s : Cpu) (live : s.ms = none) :
     step compareLoad s = {s with

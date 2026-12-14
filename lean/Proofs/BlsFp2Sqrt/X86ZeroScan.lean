@@ -3,6 +3,8 @@ import Proofs.BlsFp2Sqrt.ARMZeroLoop
 
 namespace Crypto.BlsFp2Sqrt.X86_64
 
+variable [build : SqrtBuild]
+
 open X86 Crypto.Baseline
 open Crypto.X86_64 (Event byteView byteView_read64)
 open Crypto.X86_64.Linked (LinkedReplay)
@@ -20,7 +22,7 @@ def zeroCode : List Instr :=
 
 def scan (s : Cpu) := execute zeroCode s
 
-theorem zero_checked : CodePacket 204 zeroCode := checked_packet (by decide +kernel)
+theorem zero_checked : CodePacket 206 zeroCode := checked_packet (by first | decide +kernel | cases build with | mk adx => cases adx <;> decide +kernel)
 
 private theorem zero_or_step (s : Cpu) (off : Nat) (live : s.ms = none) :
     let w := s.regs.get .rax ||| s.mem.readSize .q (s.regs.get .rbp+BitVec.ofNat 64 off)
@@ -41,7 +43,7 @@ def zeroFront (offset : Nat) (ops : List Nat) : List Instr := ops.map (fun delta
 
 def orTrace (pc ptr : Val) (offset : Nat) : List Nat → List Event
   | [] => []
-  | i::rest => (pc,zeroOr (offset+i),[⟨false,ptr+BitVec.ofNat 64 (offset+i),8⟩]) ::
+  | i::rest => (pc,zeroOr (offset + i),[⟨false,ptr+BitVec.ofNat 64 (offset + i),8⟩]) ::
       orTrace (pc+4#64) ptr offset rest
 
 private theorem or_packet {base : Val} (c : Invocation base) {s : Cpu} (offset off : Nat) (ops : List Nat)
@@ -126,11 +128,11 @@ theorem scan_linked {base : Val} {c : Invocation base} {s : Cpu} (r : Midpoint c
     rw [r.pointers.input]
     exact region_access _ c.input.extent false c.input.read _ _ fits
   have pcA : a.rip = s.rip+4#64 := congrArg Cpu.rip effect
-  have atA : a.rip = base+208#64 := by rw [pcA,r.pc,BitVec.add_assoc]; rfl
-  have initial := permitted_step c (off := 204) r.pc r.live (load_observes s .rax .rbp 48#64 4)
+  have atA : a.rip = base+210#64 := by rw [pcA,r.pc,BitVec.add_assoc]; rfl
+  have initial := permitted_step c (off := 206) r.pc r.live (load_observes s .rax .rbp 48#64 4)
     (fun _ h => (List.mem_singleton.mp h).symm ▸ field 48 (by decide))
-    (by decide +kernel) (show AllowedPacket base c.authority 208 [] a [] a from ⟨rfl,rfl⟩)
-  have inner := or_packet c (s := a) 0 208 [56,64,72,80,88] atA liveA (by decide +kernel)
+    (by first | decide +kernel | cases build with | mk adx => cases adx <;> decide +kernel) (show AllowedPacket base c.authority 210 [] a [] a from ⟨rfl,rfl⟩)
+  have inner := or_packet c (s := a) 0 210 [56,64,72,80,88] atA liveA (by first | decide +kernel | cases build with | mk adx => cases adx <;> decide +kernel)
     (fun i h => by
       rw [ptr]
       simp only [List.mem_cons, List.not_mem_nil, or_false] at h
@@ -142,8 +144,8 @@ theorem scan_linked {base : Val} {c : Invocation base} {s : Cpu} (r : Midpoint c
     induction l generalizing t with
     | nil => exact ⟨(BitVec.add_zero _).symm, alive⟩
     | cons i rest ih =>
-      let next := step (zeroOr (off+i)) t
-      have eq := zero_or_step t (off+i) alive
+      let next := step (zeroOr (off + i)) t
+      have eq := zero_or_step t (off + i) alive
       have pc : next.rip = t.rip+4#64 := congrArg Cpu.rip eq
       have active : next.ms = none := (congrArg Cpu.ms eq).trans alive
       obtain ⟨later,still⟩ := ih next active
@@ -154,9 +156,9 @@ theorem scan_linked {base : Val} {c : Invocation base} {s : Cpu} (r : Midpoint c
     have linear : b.rip = a.rip+20#64 := facts.1
     rw [linear,pcA,BitVec.add_assoc]
     rfl
-  have loc : b.rip = base+228#64 := by rw [pcB,r.pc,BitVec.add_assoc]; rfl
-  have last := permitted_step c (off := 228) loc facts.2 (i := squareTest) (data := []) rfl (by simp)
-    (by decide +kernel) (show AllowedPacket base c.authority 231 [] (step squareTest b) [] (step squareTest b) from ⟨rfl,rfl⟩)
+  have loc : b.rip = base+230#64 := by rw [pcB,r.pc,BitVec.add_assoc]; rfl
+  have last := permitted_step c (off := 230) loc facts.2 (i := squareTest) (data := []) rfl (by simp)
+    (by first | decide +kernel | cases build with | mk adx => cases adx <;> decide +kernel) (show AllowedPacket base c.authority 233 [] (step squareTest b) [] (step squareTest b) from ⟨rfl,rfl⟩)
   have entire := append_allowed group last
   rw [pcA,ptr,pcB] at entire
   exact wrapper_run c zero_checked (loaded_wrapper_view (r.context.loaded .wrapper)) entire

@@ -2,6 +2,8 @@ import Proofs.BlsFp2Sqrt.RISCVNormFlag
 
 namespace Crypto.BlsFp2Sqrt.RISCV64
 
+open Crypto.BlsFp2Inverse.RISCV64 (mulCode multiply_kept)
+
 open Crypto.RISCV64 (Addr CPU Access)
 open Crypto.BlsFpNeg (modulus)
 open Crypto.BlsFp2Inverse.RISCV64 (Kept abiRegs keeping_run)
@@ -32,7 +34,7 @@ theorem full_update {base : Addr} {c : Invocation base} {i : Site} {s out : CPU}
 theorem multiply_wrapper {base : Addr} {c d : Invocation base} (same : SamePublic c d)
     {i : Site} (kind : (site i).routine = .multiply) {s t : CPU} (a : AtCall c i s) (b : AtCall d i t)
     (rightS : scalarRight c i s < modulus) (rightT : scalarRight d i t < modulus) :
-    ∃ x y events, events.length = (invokeCode i).length + BlsFp2Inverse.RISCV64.mulCode.length ∧
+    ∃ x y events, events.length = (invokeCode i).length + mulCode.length ∧
       Native c s events x ∧ Native d t events y ∧
       ScalarUpdated c i s x (BlsFpMul.referenceValue (scalarLeft c i s) (scalarRight c i s)) ∧
       ScalarUpdated d i t y (BlsFpMul.referenceValue (scalarLeft d i t) (scalarRight d i t)) := by
@@ -43,7 +45,7 @@ theorem addition_wrapper {base : Addr} {c d : Invocation base} (same : SamePubli
     {i : Site} (kind : (site i).routine = .addition) {s t : CPU} (a : AtCall c i s) (b : AtCall d i t)
     (ls : scalarLeft c i s < modulus) (rs : scalarRight c i s < modulus)
     (lt : scalarLeft d i t < modulus) (rt : scalarRight d i t < modulus) :
-    ∃ x y events, events.length = (invokeCode i).length + BlsFpAdd.RISCV64.code.length ∧
+    ∃ x y events, events.length = (invokeCode i).length + BlsFpAdd.RISCV64.Standard.fullCode.length ∧
       Native c s events x ∧ Native d t events y ∧
       ScalarUpdated c i s x ((scalarLeft c i s + scalarRight c i s) % modulus) ∧
       ScalarUpdated d i t y ((scalarLeft d i t + scalarRight d i t) % modulus) := by

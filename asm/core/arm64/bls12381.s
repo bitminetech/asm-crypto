@@ -2381,7 +2381,7 @@ END_FUNCTION crypto_bls_fp2_inverse
  * crypto_bls_fp2_sqrt(a, result) -> status: exact EthLib complex-method root.
  * Only the final returned status controls whether the result is written.
  * Real-input selection and the root orientation use value selection.
- * result may be a.
+ * The input and output are disjoint.
  */
 .macro Q2_EQUAL lo, hi
     add     x13, sp, #\lo
@@ -2407,18 +2407,18 @@ LOCAL_FUNCTION crypto_bls_fp2_sqrt
     mov     x19, x1                         /* pending output */
     mov     x20, x0                         /* input */
     adr     x23, 918f                       /* fixed (p + 1) / 4 */
-    FMUL    sp, Q2_T, x20, 0, x20, 0         /* norm */
-    FMUL    sp, Q2_S, x20, 48, x20, 48
-    FADD    sp, Q2_T, sp, Q2_T, sp, Q2_S
+    C3      crypto_bls_fp_mul_standard, x20, 0, x20, 0, sp, Q2_C0         /* norm */
+    C3      crypto_bls_fp_mul_standard, x20, 48, x20, 48, sp, Q2_S
+    C3      crypto_bls_fp_add_standard, sp, Q2_C0, sp, Q2_S, sp, Q2_T
     C3      crypto_bls_fp_pow, sp, Q2_T, x23, 0, sp, Q2_S
-    FMUL    sp, Q2_C0, sp, Q2_S, sp, Q2_S
+    C3      crypto_bls_fp_mul_standard, sp, Q2_S, sp, Q2_S, sp, Q2_C0
     Q2_EQUAL Q2_C0, Q2_T
     cset    x21, eq                         /* norm is a square */
-    FADD    sp, Q2_T, x20, 0, sp, Q2_S
-    adr     x2, 903f
-    add     x0, sp, #Q2_T
-    mov     x1, x0
-    bl      crypto_bls_fp_mul
+    C3      crypto_bls_fp_add_standard, x20, 0, sp, Q2_S, sp, Q2_C0
+    adr     x1, 903f
+    add     x0, sp, #Q2_C0
+    add     x2, sp, #Q2_T
+    bl      crypto_bls_fp_mul_standard
     add     x13, x20, #48                  /* reduce a1 for real-input selection */
     mov     x15, #0
     mov     x16, #6
@@ -2437,12 +2437,12 @@ LOCAL_FUNCTION crypto_bls_fp2_sqrt
     sub     x16, x16, #1
     cbnz    x16, 6b
     C3      crypto_bls_fp_pow, sp, Q2_T, x23, 0, sp, Q2_C0
-    FMUL    sp, Q2_S, sp, Q2_C0, sp, Q2_C0
+    C3      crypto_bls_fp_mul_standard, sp, Q2_C0, sp, Q2_C0, sp, Q2_S
     Q2_EQUAL Q2_S, Q2_T
     cset    x22, eq                         /* candidate squares to delta */
-    FADD    sp, Q2_T, sp, Q2_C0, sp, Q2_C0
+    C3      crypto_bls_fp_add_standard, sp, Q2_C0, sp, Q2_C0, sp, Q2_T
     C2      crypto_bls_fp_inverse, sp, Q2_T, sp, Q2_S
-    FMUL    sp, Q2_C1, x20, 48, sp, Q2_S
+    C3      crypto_bls_fp_mul_standard, x20, 48, sp, Q2_S, sp, Q2_C1
     cbz     x21, 8f                         /* public return status */
     cmp     x22, #0
     add     x13, sp, #Q2_C0

@@ -10,20 +10,15 @@ open Crypto.Poly1305.ARM64 (Replay)
 
 def rightAddress (base : Address) (s : State) (site : CallSite) : Address :=
   if site.half then (halfArea base).base
-  else ((site.thirdArg.getD (.work 0)).address base s)
+  else site.secondArg.address base s
 
 private theorem right_argument {base : Address} {origin e : State} {site : CallSite}
-    (entry : Entered base origin e site) (third : site.half = true ∨ site.thirdArg.isSome = true) :
-    e.readReg64 .x2 = rightAddress base origin site := by
+    (entry : Entered base origin e site) (third : site.thirdArg.isSome = true) :
+    e.readReg64 .x1 = rightAddress base origin site := by
   unfold rightAddress
   split
   · exact entry.half (by assumption)
-  · rcases third with half | present
-    · contradiction
-    · cases available : site.thirdArg with
-      | none => simp [available] at present
-      | some operand =>
-        exact entry.arg2 operand available
+  · exact entry.arg1 (by simp_all)
 
 private theorem readable_right {base : Address} (c : Invocation base) {s : State} {site : CallSite}
     (ctx : Context base c.cpu s) : Readable base c.cpu s (rightAddress base c.cpu site) := by
@@ -42,19 +37,19 @@ private theorem mul_memory {base : Address} (c : Invocation base) {s : State}
   exact Crypto.HMACSHA256.ARM64.writeWords_outside _ _ _ _ _ delta
 
 def leftValue (base : Address) (origin s : State) (site : CallSite) : Nat :=
-  fieldValue s.mem (site.secondArg.address base origin)
+  fieldValue s.mem (site.firstArg.address base origin)
 
 def rightValue (base : Address) (origin s : State) (site : CallSite) : Nat :=
   fieldValue s.mem (rightAddress base origin site)
 
 theorem product_stage {base : Address} (c : Invocation base) {s : State} (site : CallSite)
     (member : site ∈ callSites) (operation : site.routine = .multiply)
-    (before : Cursor base c.cpu s site.start) (target : Fin 4) (writes : site.firstArg = .work target)
-    (third : site.half = true ∨ site.thirdArg.isSome = true)
+    (before : Cursor base c.cpu s site.start) (target : Fin 4) (writes : site.thirdArg = some (.work target))
+    (third : site.thirdArg.isSome = true)
     (canonical : rightValue base c.cpu s site < modulus) :
     ∃ out first child, LinkedExecution (imageAt base) s (first ++ child) out ∧
       Dispatch base c.cpu s site first ∧
-      Replay (imageAt base .multiply) (called site s) BlsFpMul.ARM64.code child out ∧
+      Replay (imageAt base .multiply) (called site s) BlsFpMul.ARM64.stagedCode child out ∧
       Updated base c.cpu s out site.offset target
         (BlsFpMul.referenceValue (leftValue base c.cpu s site) (rightValue base c.cpu s site)) := by
   obtain ⟨front, entered⟩ := dispatch before.pointers before.pc before.live
@@ -62,14 +57,14 @@ theorem product_stage {base : Address} (c : Invocation base) {s : State} (site :
   let e := called site s
   have ctx := call_context c before.context entered
   have pc : e.pc = mulAt base := by rw [entered.entry.pc, operation]; rfl
-  have dst : e.readReg64 .x0 = (slot c.cpu target).base := by rw [entered.entry.arg0, writes]; rfl
+  have dst : e.readReg64 .x2 = (slot c.cpu target).base := by rw [entered.entry.arg2 _ writes]; rfl
   have right := right_argument entered.entry third
-  have leftReadable := (entered.entry.arg1).symm ▸ operand_readable c ctx site.secondArg
+  have leftReadable := (entered.entry.arg0).symm ▸ operand_readable c ctx site.firstArg
   have rightReadable := right.symm ▸ readable_right (site := site) c ctx
-  have leftNumber : fieldValue e.mem (e.readReg64 .x1) = leftValue base c.cpu s site := by
-    rw [entered.entry.arg1, entered.memory]
+  have leftNumber : fieldValue e.mem (e.readReg64 .x0) = leftValue base c.cpu s site := by
+    rw [entered.entry.arg0, entered.memory]
     rfl
-  have rightNumber : fieldValue e.mem (e.readReg64 .x2) = rightValue base c.cpu s site := by
+  have rightNumber : fieldValue e.mem (e.readReg64 .x1) = rightValue base c.cpu s site := by
     rw [right, entered.memory]
     rfl
   have operands := multiply_operands c ctx pc target entered.entry.pointers dst leftReadable
@@ -83,13 +78,13 @@ theorem product_stage {base : Address} (c : Invocation base) {s : State} (site :
 
 theorem addition_stage {base : Address} (c : Invocation base) {s : State} (site : CallSite)
     (member : site ∈ callSites) (operation : site.routine = .addition)
-    (before : Cursor base c.cpu s site.start) (target : Fin 4) (writes : site.firstArg = .work target)
-    (third : site.half = true ∨ site.thirdArg.isSome = true)
+    (before : Cursor base c.cpu s site.start) (target : Fin 4) (writes : site.thirdArg = some (.work target))
+    (third : site.thirdArg.isSome = true)
     (canonicalLeft : leftValue base c.cpu s site < modulus)
     (canonicalRight : rightValue base c.cpu s site < modulus) :
     ∃ out first child, LinkedExecution (imageAt base) s (first ++ child) out ∧
       Dispatch base c.cpu s site first ∧
-      Replay (imageAt base .addition) (called site s) BlsFpAdd.ARM64.code child out ∧
+      Replay (imageAt base .addition) (called site s) BlsFpAdd.ARM64.Standard.fullCode child out ∧
       Updated base c.cpu s out site.offset target
         ((leftValue base c.cpu s site + rightValue base c.cpu s site) % modulus) := by
   obtain ⟨front, entered⟩ := dispatch before.pointers before.pc before.live
@@ -97,20 +92,21 @@ theorem addition_stage {base : Address} (c : Invocation base) {s : State} (site 
   let e := called site s
   have ctx := call_context c before.context entered
   have pc : e.pc = addAt base := by rw [entered.entry.pc, operation]; rfl
-  have dst : e.readReg64 .x0 = (slot c.cpu target).base := by rw [entered.entry.arg0, writes]; rfl
+  have dst : e.readReg64 .x2 = (slot c.cpu target).base := by rw [entered.entry.arg2 _ writes]; rfl
   have right := right_argument entered.entry third
-  have leftReadable := (entered.entry.arg1).symm ▸ operand_readable c ctx site.secondArg
+  have leftReadable := (entered.entry.arg0).symm ▸ operand_readable c ctx site.firstArg
   have rightReadable := right.symm ▸ readable_right (site := site) c ctx
-  have leftNumber : fieldValue e.mem (e.readReg64 .x1) = leftValue base c.cpu s site := by
-    rw [entered.entry.arg1, entered.memory]
+  have leftNumber : fieldValue e.mem (e.readReg64 .x0) = leftValue base c.cpu s site := by
+    rw [entered.entry.arg0, entered.memory]
     rfl
-  have rightNumber : fieldValue e.mem (e.readReg64 .x2) = rightValue base c.cpu s site := by
+  have rightNumber : fieldValue e.mem (e.readReg64 .x1) = rightValue base c.cpu s site := by
     rw [right, entered.memory]
     rfl
   have operands := addition_operands c ctx pc target dst leftReadable rightReadable
     (leftNumber.symm ▸ canonicalLeft) (rightNumber.symm ▸ canonicalRight)
   obtain ⟨inner, replay, body, ⟨result⟩⟩ := addition_run pc (ctx.loaded .addition)
-    entered.entry.live operands (dst.symm ▸ slot_valid c target)
+    entered.entry.live operands (leftNumber.symm ▸ canonicalLeft) (rightNumber.symm ▸ canonicalRight)
+      (dst.symm ▸ slot_valid c target)
   obtain ⟨path, updated⟩ := complete_scalar c before member entered body target writes result (fun _ _ => rfl)
   rw [leftNumber, rightNumber] at updated
   exact ⟨_, _, _, path, entered, replay, updated⟩

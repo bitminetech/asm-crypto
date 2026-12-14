@@ -3,6 +3,8 @@ import Proofs.X86_64.FieldReplay
 
 namespace Crypto.BlsFp2Sqrt.X86_64
 
+variable [build : SqrtBuild]
+
 open X86 Crypto.Baseline
 open Crypto.ARM64.Imported (DataAccess)
 open Crypto.HMACSHA256.X86_64 (PermittedAccesses)
@@ -34,13 +36,13 @@ theorem checked_packet {off : Nat} {ops : List Instr} (checked : checkPacket off
 
 set_option maxRecDepth 20000 in
 set_option maxHeartbeats 5000000 in
-theorem capture_packet : CodePacket 0 capture := checked_packet (by decide +kernel)
+theorem capture_packet : CodePacket 0 capture := checked_packet (by first | decide +kernel | cases build with | mk adx => cases adx <;> decide +kernel)
 
 set_option maxRecDepth 20000 in
 set_option maxHeartbeats 5500000 in
 theorem call_packet (i : Site) :
     CodePacket (site i).start ((site i).prepare ++ [(site i).call]) := by
-  fin_cases i <;> apply checked_packet <;> decide +kernel
+  fin_cases i <;> apply checked_packet <;> first | decide +kernel | cases build with | mk adx => cases adx <;> decide +kernel
 
 def AllowedPacket (base : Val) (authority : Authority) :
     Nat → List Instr → Cpu → List Event → Cpu → Prop

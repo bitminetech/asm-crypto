@@ -9,10 +9,10 @@ open Crypto.ARM64.Imported (caller_region_contains_offset)
 open Crypto.BlsFp6Mul.RISCV64 (view_mem restricted_scope restricted_exec restricted_read restricted_write)
 open Crypto.BlsFpMul.RISCV64 (readLimbs)
 open Crypto.BlsFpNeg (modulus)
-open Crypto.BlsFpPow.RISCV64 (Window)
+open Crypto.BlsFpPow.RISCV64.Standard (Window)
 open Crypto.Keccak256 (byteLength)
 
-private abbrev powerScope (base : Addr) (s : CPU) := BlsFpPow.RISCV64.scope (powerAt base) s
+private abbrev powerScope (base : Addr) (s : CPU) := BlsFpPow.RISCV64.Standard.scope (powerAt base) s
 
 private theorem power_exec {base : Addr} (s : CPU) {bytes : List (Array UInt8)} {addr : Addr}
     (place : ChunkCodePlacement bytes addr s.mem)
@@ -45,7 +45,7 @@ set_option maxRecDepth 20000 in
 set_option maxHeartbeats 4500000 in
 noncomputable def powerInvocation {base : Addr} {c : Invocation base} {s : CPU} {d : Fin 4}
     (atChild : PowerAt c s d) (ctx : Context c s) :
-    BlsFpPow.RISCV64.Invocation (powerAt base) := by
+    BlsFpPow.RISCV64.Standard.Invocation (powerAt base) := by
   have stack := power_frame atChild
   have inp := atChild.source
   have out := atChild.result
@@ -61,11 +61,11 @@ noncomputable def powerInvocation {base : Addr} {c : Invocation base} {s : CPU} 
       (fun stackPoint => pow_frame_inside c p (stack ▸ stackPoint))
     rcases h with code | child | pool | one | literal | input
     · exact c.separated p (.inl owns) (.inl ⟨.power, code⟩)
-    · have area : BlsFpPow.RISCV64.childArea (powerAt base) = codeArea base .multiply := by
-        change (⟨BlsFpPow.RISCV64.calleeBase (powerAt base), _⟩ : Region) = _
+    · have area : BlsFpPow.RISCV64.Standard.childArea (powerAt base) = codeArea base .multiply := by
+        change (⟨BlsFpPow.RISCV64.Standard.calleeBase (powerAt base), _⟩ : Region) = _
         rw [product]; rfl
       exact c.separated p (.inl owns) (.inl ⟨.multiply, area ▸ child⟩)
-    · exact c.separated p (.inl owns) (.inr (.inl (.inr (.inr (.inr (.inr pool))))))
+    · exact c.separated p (.inl owns) (.inr (.inl (.inr (.inr (.inr (.inr (.inl pool)))))))
     · exact c.separated p (.inl owns) (.inr (.inl (.inr (.inr (.inr (.inl one))))))
     · exact c.separated p (.inl owns) (.inr (.inl (.inl (expo ▸ literal))))
     · rcases w with res | stackPart
@@ -89,7 +89,7 @@ noncomputable def powerInvocation {base : Addr} {c : Invocation base} {s : CPU} 
     exponent := expo.symm ▸ c.exponent
     pool := c.pool
     one := c.one
-    aliases := .inr (out.symm ▸ inp.symm ▸ aliasApart)
+    aliases := out.symm ▸ inp.symm ▸ aliasApart
     stackInput := stack.symm ▸ inp.symm ▸ pow_stack_separate c 1
     stackOutput := stack.symm ▸ out.symm ▸ pow_stack_separate c d
     stackExponent := fun p h => separate p (.inr h.1) (.inr (.inr (.inr (.inr (.inl h.2)))))
@@ -121,7 +121,7 @@ noncomputable def powerInvocation {base : Addr} {c : Invocation base} {s : CPU} 
     simp only [powerView, view_mem, BlsFp6Mul.RISCV64.restricted_read8]
     exact ctx.mapped.encoded .multiply i fits
   · have intended := ctx.placement .multiply
-    change ChunkCodePlacement BlsFpMul.riscvInstructions (multiplyAt base) s.mem at intended
+    change ChunkCodePlacement BlsFpMul.Standard.riscvInstructions (nestedMulAt base) s.mem at intended
     rw [← product] at intended
     exact power_exec s intended (fun _ h => .inl (.inr (.inl h)))
   · change (s.reg 2#5).toNat % 16 = 0
@@ -132,7 +132,7 @@ noncomputable def powerInvocation {base : Addr} {c : Invocation base} {s : CPU} 
     have := stack_end c
     have := c.stackAvailable
     omega
-  · change RAMWindow (BlsFpPow.RISCV64.fullStack s).base 1008
+  · change RAMWindow (BlsFpPow.RISCV64.Standard.fullStack s).base 1008
     rw [stack]
     exact c.stackRAM.offset (k := 112) (size := 1008) (by decide) (by decide)
   · intro p h
@@ -142,7 +142,7 @@ noncomputable def powerInvocation {base : Addr} {c : Invocation base} {s : CPU} 
     exact can_read (ctx.canRead p (c.readConstants p (.inl (expo ▸ h))))
       (.inl (.inr (.inr (.inr (.inr (.inl h))))))
   · intro p h
-    exact can_read (ctx.canRead p (c.readConstants p (.inr (.inr (.inr (.inr h))))))
+    exact can_read (ctx.canRead p (c.readConstants p (.inr (.inr (.inr (.inr (.inl h)))))))
       (.inl (.inr (.inr (.inl h))))
   · intro p h
     exact can_read (ctx.canRead p (c.readConstants p (.inr (.inr (.inr (.inl h))))))
@@ -150,10 +150,10 @@ noncomputable def powerInvocation {base : Addr} {c : Invocation base} {s : CPU} 
   · exact fun p h => can_read (readable p (pow_frame_inside c p (stack ▸ h))) (.inr (.inr h))
   · exact fun p h => can_write (writable p (pow_frame_inside c p (stack ▸ h))) (.inr h)
   · exact fun p h => can_write (writable p (slot_inside c d (out ▸ h))) (.inl h)
-  · simp only [powerView, view_mem, BlsFpInverse.RISCV64.keeps_values]; exact ctx.pool
+  · simp only [powerView, view_mem, BlsFpInverse.RISCV64.Standard.keeps_values]; exact ctx.pool
   · simp only [powerView, view_mem, BlsFp6Mul.RISCV64.restricted_read64]; exact ctx.inverse
-  · simp only [powerView, view_mem, BlsFpInverse.RISCV64.keeps_values]; exact ctx.one
-  · change (readLimbs (powerView base s).mem (BlsFpPow.RISCV64.inputArea s).base).value < modulus
-    rw [powerView, view_mem, BlsFpInverse.RISCV64.keeps_values, inp]; exact atChild.canonical
+  · simp only [powerView, view_mem, BlsFpInverse.RISCV64.Standard.keeps_values]; exact ctx.one
+  · change (readLimbs (powerView base s).mem (BlsFpPow.RISCV64.Standard.inputArea s).base).value < modulus
+    rw [powerView, view_mem, BlsFpInverse.RISCV64.Standard.keeps_values, inp]; exact atChild.canonical
 
 end Crypto.BlsFp2Sqrt.RISCV64

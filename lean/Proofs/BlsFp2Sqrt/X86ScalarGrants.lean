@@ -1,7 +1,10 @@
+import Proofs.BlsFp2Inverse.X86MulStage
 import Proofs.BlsFp2Sqrt.X86ScalarOperands
 import Proofs.BlsFp2Inverse.X86FieldGrants
 
 namespace Crypto.BlsFp2Sqrt.X86_64
+
+variable [build : SqrtBuild]
 
 open X86 Crypto.Baseline
 open Crypto.ARM64.Imported (caller_region_contains_offset)
@@ -38,8 +41,8 @@ theorem nested_stack_base {base : Val} {c : Invocation base} {i : Site} {s entry
   bv_omega
 
 theorem multiply_grants {base : Val} {c : Invocation base} {i : Site} {s entry : Cpu}
-    (reg : Entered c i s entry) (atChild : ScalarAt c i entry) : CallGrants c.authority (multiplyAt base) entry := by
-  have left := operand_readable c (site i).secondArg
+    (reg : Entered c i s entry) (atChild : ScalarAt c i entry) : BlsFp2Inverse.X86_64.MulGrants build.adx c.authority (multiplyAt base) entry := by
+  have left := operand_readable c (site i).firstArg
   have right := scalar_right_readable c i
   have stack := multiply_stack reg
   have scratchBase : savedBase entry = (multiplyStack c.cpu).base := congrArg Region.base stack
@@ -49,69 +52,102 @@ theorem multiply_grants {base : Val} {c : Invocation base} {i : Site} {s entry :
     regionSlice_inside _ _ _ (frame_valid c) (by change 952 + 64 ≤ 1264; decide) p h
   have retValid : (nestedReturn c.cpu).Valid :=
     regionSlice_valid _ _ _ (frame_valid c) (by change 1008 + 8 ≤ 1264; decide)
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-  · intro off width fit
-    rw [atChild.lhs]
-    exact region_access _ left.extent false left.read off width (by rwa [operand_size])
-  · intro off width fit
-    rw [atChild.rhs]
-    exact region_access _ right.extent false right.read off width (by rwa [right_size])
-  · intro off width fit
-    rw [atChild.dst]
-    exact region_access _ (slot_valid c _) true (fun p h => c.stackWrite p (slot_inside c _ p h)) off width fit
-  · intro off fit
-    rw [scratchBase]
-    exact region_access _ stackValid false (fun p h => c.stackRead p (spillInside p h)) off 8
-      (by change off + 8 ≤ 64; omega)
-  · intro off fit
-    rw [scratchBase]
-    exact region_access _ stackValid true (fun p h => c.stackWrite p (spillInside p h)) off 8
-      (by change off + 8 ≤ 64; omega)
-  · rw [nested_stack_base reg]
-    have grant := region_access _ retValid false (fun p h => c.stackRead p
-      (regionSlice_inside _ _ _ (frame_valid c) (by change 1008 + 8 ≤ 1264; decide) p h))
-      0 8 (by change 0 + 8 ≤ 8; decide)
-    simpa only [show BitVec.ofNat 64 0 = 0#64 from rfl, BitVec.add_zero] using grant
-  · intro off width smaller larger
-    have address : multiplyAt base + BitVec.ofNat 64 off =
-        (poolArea base).base + BitVec.ofNat 64 (off - BlsFpMul.x86ModulusOffset) := by
-      change _ = multiplyAt base + BitVec.ofNat 64 BlsFpMul.x86ModulusOffset + _
-      rw [BitVec.add_assoc, ← BitVec.ofNat_add, Nat.add_sub_of_le smaller]
-    rw [address]
-    exact region_access _ c.pool.extent false c.pool.read _ _
-      (by change off - BlsFpMul.x86ModulusOffset + width ≤ 56; omega)
+  cases build with
+  | mk fast =>
+    letI : SqrtBuild := ⟨fast⟩
+    cases fast <;> refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+    · intro off width fit
+      rw [atChild.lhs]
+      exact region_access _ left.extent false left.read off width (by rwa [operand_size])
+    · intro off width fit
+      rw [atChild.rhs]
+      exact region_access _ right.extent false right.read off width (by rwa [right_size])
+    · intro off width fit
+      rw [atChild.dst]
+      exact region_access _ (slot_valid c _) true (fun p h => c.stackWrite p (slot_inside c _ p h)) off width fit
+    · intro off fit
+      change BlsFpMul.X86_64.StandardCall.DataPermitted c.authority { write := false, address := savedBase entry + BitVec.ofNat 64 off, bytes := 8 }
+      rw [scratchBase]
+      exact region_access _ stackValid false (fun p h => c.stackRead p (spillInside p h)) off 8
+        (by change off + 8 ≤ 64; omega)
+    · intro off fit
+      change BlsFpMul.X86_64.StandardCall.DataPermitted c.authority { write := true, address := savedBase entry + BitVec.ofNat 64 off, bytes := 8 }
+      rw [scratchBase]
+      exact region_access _ stackValid true (fun p h => c.stackWrite p (spillInside p h)) off 8
+        (by change off + 8 ≤ 64; omega)
+    · rw [nested_stack_base reg]
+      have grant := region_access _ retValid false (fun p h => c.stackRead p
+        (regionSlice_inside _ _ _ (frame_valid c) (by change 1008 + 8 ≤ 1264; decide) p h))
+        0 8 (by change 0 + 8 ≤ 8; decide)
+      simpa only [show BitVec.ofNat 64 0 = 0#64 from rfl, BitVec.add_zero] using grant
+    · intro off width smaller larger
+      have address : multiplyAt base + BitVec.ofNat 64 off =
+          (poolArea base).base + BitVec.ofNat 64 (off - BlsFpMul.Standard.x86ModulusOffset) := by
+        change _ = BlsFpPow.X86_64.Standard.calleeBase false (powerAt base) + BitVec.ofNat 64 BlsFpMul.Standard.x86ModulusOffset + _
+        rw [show BlsFpPow.X86_64.Standard.calleeBase false (powerAt base) = multiplyAt base from power_product base]
+        rw [BitVec.add_assoc, ← BitVec.ofNat_add, Nat.add_sub_of_le smaller]
+      rw [address]
+      exact region_access _ c.pool.extent false c.pool.read _ _
+        (by change off - BlsFpMul.Standard.x86ModulusOffset + width ≤ 56; omega)
 
-theorem add_pool (base : Val) :
-    additionAt base + BitVec.ofNat 64 BlsFpAdd.x86ModulusOffset = (poolArea base).base := by
-  unfold additionAt poolArea BlsFpMul.X86_64.poolRegion multiplyAt
-  simp only [BitVec.add_assoc]
-  rfl
+    · intro off width fit
+      rw [atChild.lhs]
+      exact region_access _ left.extent false left.read off width (by rwa [operand_size])
+    · intro off width fit
+      rw [atChild.rhs]
+      exact region_access _ right.extent false right.read off width (by rwa [right_size])
+    · intro off width fit
+      rw [atChild.dst]
+      exact region_access _ (slot_valid c _) true (fun p h => c.stackWrite p (slot_inside c _ p h)) off width fit
+    · intro off fit
+      change BlsFpMul.X86_64.ADX.DataPermitted c.authority { write := false, address := savedBase entry + BitVec.ofNat 64 off, bytes := 8 }
+      rw [scratchBase]
+      exact region_access _ stackValid false (fun p h => c.stackRead p (spillInside p h)) off 8
+        (by change off + 8 ≤ 64; omega)
+    · intro off fit
+      change BlsFpMul.X86_64.ADX.DataPermitted c.authority { write := true, address := savedBase entry + BitVec.ofNat 64 off, bytes := 8 }
+      rw [scratchBase]
+      exact region_access _ stackValid true (fun p h => c.stackWrite p (spillInside p h)) off 8
+        (by change off + 8 ≤ 64; omega)
+    · rw [nested_stack_base reg]
+      have grant := region_access _ retValid false (fun p h => c.stackRead p
+        (regionSlice_inside _ _ _ (frame_valid c) (by change 1008 + 8 ≤ 1264; decide) p h))
+        0 8 (by change 0 + 8 ≤ 8; decide)
+      simpa only [show BitVec.ofNat 64 0 = 0#64 from rfl, BitVec.add_zero] using grant
+    · intro off width smaller larger
+      have address : multiplyAt base + BitVec.ofNat 64 off =
+          (poolArea base).base + BitVec.ofNat 64 (off - BlsFpMul.Standard.x86ADXModulusOffset) := by
+        change _ = BlsFpPow.X86_64.Standard.calleeBase true (powerAt base) + BitVec.ofNat 64 BlsFpMul.Standard.x86ADXModulusOffset + _
+        rw [show BlsFpPow.X86_64.Standard.calleeBase true (powerAt base) = multiplyAt base from power_product base]
+        rw [BitVec.add_assoc, ← BitVec.ofNat_add, Nat.add_sub_of_le smaller]
+      rw [address]
+      exact region_access _ c.pool.extent false c.pool.read _ _
+        (by change off - BlsFpMul.Standard.x86ADXModulusOffset + width ≤ 56; omega)
 
 theorem addition_grants {base : Val} {c : Invocation base} {i : Site} {s entry : Cpu}
     (reg : Entered c i s entry) (atChild : ScalarAt c i entry) :
-    BlsFpAdd.X86_64.Grants (additionAt base) c.authority 0 entry := by
-  have left := operand_readable c (site i).secondArg
+    BlsFpAdd.X86_64.Standard.EntryGrants (additionAt base) c.authority entry := by
+  have left := operand_readable c (site i).firstArg
   have right := scalar_right_readable c i
   have retValid : (nestedReturn c.cpu).Valid :=
     regionSlice_valid _ _ _ (frame_valid c) (by change 1008 + 8 ≤ 1264; decide)
   refine ⟨(c.codeRights .addition).code, ?_, ?_, ?_, ?_, ?_, ?_⟩
-  · intro _ j fits
-    simp only [BlsFpAdd.X86_64.inputAddr, atChild.lhs]
+  · intro j fits
+    simp only [atChild.lhs]
     exact left.read _ (caller_region_contains_offset _ left.extent j (by rwa [operand_size]))
-  · intro _ j fits
-    simp only [BlsFpAdd.X86_64.rightAddr, atChild.rhs]
+  · intro j fits
+    simp only [atChild.rhs]
     exact right.read _ (caller_region_contains_offset _ right.extent j (by rwa [right_size]))
   · intro j fits
-    rw [add_pool]
-    exact c.pool.read _ (caller_region_contains_offset _ c.pool.extent j (by change j < 56; omega))
+    exact c.addLiteral.read _ (caller_region_contains_offset _ c.addLiteral.extent j fits)
   · intro j fits
-    simp only [BlsFpAdd.X86_64.resultAddr, atChild.dst]
+    simp only [atChild.dst]
     exact c.stackWrite _ (slot_inside c _ _ (caller_region_contains_offset _ (slot_valid c _) j fits))
   · intro j fits
-    simp only [BlsFpAdd.X86_64.resultAddr, atChild.dst]
+    simp only [atChild.dst]
     exact c.stackRead _ (slot_inside c _ _ (caller_region_contains_offset _ (slot_valid c _) j fits))
   · intro j fits
-    simp only [BlsFpAdd.X86_64.stackAddr, nested_stack_base reg]
+    simp only [nested_stack_base reg]
     exact c.stackRead _ (regionSlice_inside _ _ _ (frame_valid c) (by change 1008 + 8 ≤ 1264; decide) _
       (caller_region_contains_offset _ retValid j fits))
 

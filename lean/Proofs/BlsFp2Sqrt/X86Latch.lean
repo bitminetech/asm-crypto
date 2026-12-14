@@ -2,6 +2,8 @@ import Proofs.BlsFp2Sqrt.X86CompareStage
 
 namespace Crypto.BlsFp2Sqrt.X86_64
 
+variable [build : SqrtBuild]
+
 open X86 Crypto.Baseline
 open Crypto.X86_64 (Event)
 open Crypto.X86_64.Linked (LinkedReplay)
@@ -9,7 +11,7 @@ open Crypto.ChaCha20.X86_64 (execute)
 open Crypto.BlsFp6Mul (fromFp)
 
 def latchRegister (norm : Bool) : GPR := if norm then .r12 else .r13
-def latchPC (norm : Bool) : Nat := if norm then 159 else 415
+def latchPC (norm : Bool) : Nat := if norm then 159 else 417
 def latchCode (norm : Bool) : List Instr := [squareTest, setSquare (latchRegister norm)]
 def latch (norm : Bool) (s : Cpu) := execute (latchCode norm) s
 
@@ -59,7 +61,7 @@ theorem latch_run {base : Val} {c : Invocation base} {s : Cpu} (norm : Bool) (ct
     · intro s active
       rw [setSquare, step_setcc_reg .e _ active]
       exact ⟨rfl,active,rfl⟩
-  exact plain_run ctx code plain (by cases norm <;> decide +kernel) pc live
+  exact plain_run ctx code plain (by cases norm <;> first | decide +kernel | cases build with | mk adx => cases adx <;> decide +kernel) pc live
 
 def normTag (s : Cpu) : Val := if (normRoot s*normRoot s).beq (normInput s) then 1#64 else 0#64
 

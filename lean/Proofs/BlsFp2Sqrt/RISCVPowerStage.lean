@@ -15,7 +15,7 @@ theorem power_stage {base : Addr} {c d : Invocation base} (same : SamePublic c d
     {i : Site} {j : Fin 4} (point : PowerSite i j) {s t : CPU}
     (a : AtCall c i s) (b : AtCall d i t)
     (reducedS : workspace c.cpu s 1 < modulus) (reducedT : workspace d.cpu t 1 < modulus) :
-    ∃ x y events, events.length ≤ (invokeCode i).length + BlsFpPow.RISCV64.instructionBound ∧
+    ∃ x y events, events.length ≤ (invokeCode i).length + BlsFpPow.RISCV64.Standard.instructionBound ∧
       Native c s events x ∧ Native d t events y ∧
       x.pc = resume i base ∧ y.pc = resume i base ∧
       SqrtPowerResult c j (entered i s) x ∧ SqrtPowerResult d j (entered i t) y := by

@@ -2,13 +2,15 @@ import Proofs.BlsFp2Sqrt.X86ScalarWrapper
 
 namespace Crypto.BlsFp2Sqrt.X86_64
 
+variable [build : SqrtBuild]
+
 open X86 Crypto.Baseline
 open Crypto.ChaCha20.X86_64 (execute)
 open Crypto.BlsFp6Mul (fromFp toFp)
 open Crypto.BlsFpMul.X86_64 (readLimbs)
 open Crypto.BlsFpNeg (modulus)
 open Crypto.BlsFpSqrt (from_toFp)
-open Crypto.BlsFpInverse.X86_64 (limbs_kept)
+open Crypto.BlsFpInverse.X86_64.Standard (limbs_kept)
 open Crypto.HMACSHA256 (regionSlices_disjoint regionSlice_inside)
 
 def inputFp (s : Cpu) (j : Fin 2) :=

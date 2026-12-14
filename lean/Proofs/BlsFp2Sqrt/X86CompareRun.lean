@@ -2,6 +2,8 @@ import Proofs.BlsFp2Sqrt.X86ComparePath
 
 namespace Crypto.BlsFp2Sqrt.X86_64
 
+variable [build : SqrtBuild]
+
 open X86 Crypto.Baseline
 open Crypto.X86_64 (Event)
 open Crypto.X86_64.Linked (LinkedReplay)
@@ -18,7 +20,7 @@ structure CompareReads (authority : Authority) (s : Cpu) (n : Nat) : Prop where
 
 set_option maxRecDepth 18000 in
 theorem compare_loop {base : Val} {c : Invocation base} {s : Cpu} (ctx : Context c s)
-    (off : Nat) (site : off = 137 ∨ off = 393) (pc : s.rip = base + BitVec.ofNat 64 off)
+    (off : Nat) (site : off = 137 ∨ off = 395) (pc : s.rip = base + BitVec.ofNat 64 off)
     (canonicalPC : canonical s.rip = true) (live : s.ms = none) (n : Nat)
     (count : s.regs.get .r9 = BitVec.ofNat 64 n) (small : n ≤ 6) (rights : CompareReads c.authority s n) :
     LinkedReplay (family base) c.authority s (compareTrace s.rip (s.regs.get .rcx) (s.regs.get .rdx) n) (compareMany n s) := by

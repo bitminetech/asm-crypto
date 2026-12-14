@@ -2,6 +2,8 @@ import Proofs.BlsFp2Sqrt.X86CallState
 
 namespace Crypto.BlsFp2Sqrt.X86_64
 
+variable [build : SqrtBuild]
+
 open X86 Crypto.Baseline
 open Crypto.ARM64.Imported (DataAccess caller_region_contains_offset)
 open Crypto.X86_64 (Event DataByte)
@@ -48,7 +50,7 @@ set_option maxRecDepth 18000 in
 theorem call_decode (i : Site) :
     decodeAt decodeChunk instructionBytes (site i).offset = some (site i).call ∧
       (site i).offset + (site i).call.len ≤ byteLength instructionBytes ∧ (site i).offset < 2 ^ 64 := by
-  fin_cases i <;> decide +kernel
+  fin_cases i <;> first | decide +kernel | cases build with | mk adx => cases adx <;> decide +kernel
 
 theorem direct_call {base : Val} (c : Invocation base) (i : Site) {s : Cpu}
     (image : loaded instructionBytes base s) (live : s.ms = none)

@@ -2,14 +2,17 @@ import Proofs.BlsFp2Sqrt.X86PowerStage
 
 namespace Crypto.BlsFp2Sqrt.X86_64
 
+variable [build : SqrtBuild]
+
 open X86 Crypto.Baseline
 open Crypto.X86_64 (Event byteView byteView_read)
 open Crypto.X86_64.Linked (LinkedReplay)
 open Crypto.ARM64.Imported (read8_of_cell)
-open Crypto.BlsFpMul.X86_64 (readLimbs scratchRegion)
+open Crypto.BlsFpMul.X86_64 (readLimbs)
+open Crypto.BlsFpMul.X86_64.StandardCall (scratchRegion)
 open Crypto.BlsFpNeg (modulus)
 open Crypto.BlsFpNeg.X86_64 (memoryWords)
-open Crypto.BlsFpInverse.X86_64 (limbs_kept)
+open Crypto.BlsFpInverse.X86_64.Standard (limbs_kept)
 open Crypto.BlsFp2Inverse.X86_64 (spill_within)
 open Crypto.ChaCha20.X86_64 (execute)
 open Crypto.HMACSHA256 (regionSlices_disjoint regionSlice_inside)
@@ -17,7 +20,7 @@ open Crypto.HMACSHA256 (regionSlices_disjoint regionSlice_inside)
 set_option maxRecDepth 18000
 
 def scalarLeft {base : Val} (c : Invocation base) (i : Site) (s : Cpu) :=
-  (readLimbs s.mem (operandArea base c.cpu (site i).secondArg).base).value
+  (readLimbs s.mem (operandArea base c.cpu (site i).firstArg).base).value
 
 def scalarRight {base : Val} (c : Invocation base) (i : Site) (s : Cpu) :=
   (readLimbs s.mem (rightArea base c.cpu i).base).value
@@ -38,8 +41,8 @@ private theorem right_not_link {base : Val} (c : Invocation base) (i : Site) :
 
 theorem relative_operands {base : Val} {c : Invocation base} {i : Site} {s entry : Cpu}
     (reg : Entered c i s entry) (kind : scalarSites i) :
-    (readLimbs entry.mem (entry.regs.get .rsi)).value = scalarLeft c i s ∧
-      (readLimbs entry.mem (entry.regs.get .rdx)).value = scalarRight c i s := by
+    (readLimbs entry.mem (entry.regs.get .rdi)).value = scalarLeft c i s ∧
+      (readLimbs entry.mem (entry.regs.get .rsi)).value = scalarRight c i s := by
   have args := scalar_at reg kind
   have same (r : Region) (good : r.Valid) (wide : 48 ≤ r.bytes) (apart : (nestedReturn c.cpu).Disjoint r) :
       readLimbs entry.mem r.base = readLimbs s.mem r.base := by
@@ -50,7 +53,7 @@ theorem relative_operands {base : Val} {c : Invocation base} {i : Site} {s entry
   constructor
   · rw [args.lhs]
     exact congrArg Crypto.BlsFpNeg.Words.value
-      (same _ (operand_readable c (site i).secondArg).extent (by rw [operand_size]) (operand_not_link c _))
+      (same _ (operand_readable c (site i).firstArg).extent (by rw [operand_size]) (operand_not_link c _))
   · rw [args.rhs]
     exact congrArg Crypto.BlsFpNeg.Words.value
       (same _ (scalar_right_readable c i).extent (by rw [right_size]) (right_not_link c i))
@@ -122,8 +125,8 @@ theorem addition_wrapper {base : Val} {c d : Invocation base} (pub : SamePublic 
   have bb := relative_operands bReg (.inr kind)
   obtain ⟨events, small, runS, runT, ctxS, ctxT, ⟨resS⟩, ⟨resT⟩, keptS, keptT⟩ :=
     paired_addition pub kind a b (aa.1.symm ▸ ls) (aa.2.symm ▸ rs) (bb.1.symm ▸ lt) (bb.2.symm ▸ rt)
-  have valS := addition_effect kind aReg resS keptS (add_preserved (by decide) (by decide) _ aReg.live) (add_preserved (by decide) (by decide) _ aReg.live)
-  have valT := addition_effect kind bReg resT keptT (add_preserved (by decide) (by decide) _ bReg.live) (add_preserved (by decide) (by decide) _ bReg.live)
+  have valS := addition_effect kind aReg resS keptS
+  have valT := addition_effect kind bReg resT keptT
   rw [aa.1, aa.2] at valS
   rw [bb.1, bb.2] at valT
   exact ⟨_, _, events, small, runS, runT, finish aReg valS ctxS, finish bReg valT ctxT⟩

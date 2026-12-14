@@ -43,8 +43,8 @@ structure CallSite where
 
 def CallSite.prepare (site : CallSite) : List Instr :=
   if site.half then
-    [.adr false .x2 (BitVec.ofInt 64 (arm64HalfDelta - (site.offset - 12 : Nat))),
-      site.firstArg.arg .x0, move .x1 .x0]
+    [.adr false .x1 (BitVec.ofInt 64 (arm64HalfDelta - (site.offset - 12 : Nat))),
+      site.firstArg.arg .x0, (Pointer.work 1).arg .x2]
   else
     [site.firstArg.arg .x0, site.secondArg.arg .x1] ++
       site.thirdArg.toList.map (Pointer.arg .x2)
@@ -55,19 +55,24 @@ def CallSite.call (site : CallSite) : Instr :=
 def CallSite.start (site : CallSite) : Nat := site.offset - 4 * site.prepare.length
 
 def callSites : List CallSite := [
-  ⟨56,  .multiply, .work 1, .input 0, some (.input 0), false⟩,
-  ⟨72,  .multiply, .work 0, .input 1, some (.input 1), false⟩,
-  ⟨88,  .addition, .work 1, .work 1, some (.work 0), false⟩,
-  ⟨104, .power,    .work 0, .work 1, some .sqrtExponent, false⟩,
-  ⟨120, .multiply, .work 2, .work 0, some (.work 0), false⟩,
-  ⟨184, .addition, .work 1, .input 0, some (.work 0), false⟩,
-  ⟨200, .multiply, .work 1, .work 1, none, true⟩,
-  ⟨284, .power,    .work 2, .work 1, some .sqrtExponent, false⟩,
-  ⟨300, .multiply, .work 0, .work 2, some (.work 2), false⟩,
-  ⟨364, .addition, .work 1, .work 2, some (.work 2), false⟩,
-  ⟨376, .inverse,  .work 1, .work 0, none, false⟩,
-  ⟨392, .multiply, .work 3, .input 1, some (.work 0), false⟩
+  ⟨56, .multiply, .input 0, .input 0, some (.work 2), false⟩,
+  ⟨72, .multiply, .input 1, .input 1, some (.work 0), false⟩,
+  ⟨88, .addition, .work 2, .work 0, some (.work 1), false⟩,
+  ⟨104, .power,    .work 1, .sqrtExponent, some (.work 0), false⟩,
+  ⟨120, .multiply, .work 0, .work 0, some (.work 2), false⟩,
+  ⟨184, .addition, .input 0, .work 0, some (.work 2), false⟩,
+  ⟨200, .multiply, .work 2, .work 2, some (.work 1), true⟩,
+  ⟨284, .power,    .work 1, .sqrtExponent, some (.work 2), false⟩,
+  ⟨300, .multiply, .work 2, .work 2, some (.work 0), false⟩,
+  ⟨364, .addition, .work 2, .work 2, some (.work 1), false⟩,
+  ⟨376, .inverse, .work 1, .work 0, none, false⟩,
+  ⟨392, .multiply, .input 1, .work 0, some (.work 3), false⟩
 ]
+
+theorem power_normal {site : CallSite} (mem : site ∈ callSites) (op : site.routine = .power) :
+    site.half = false := by
+  have all : ∀ x ∈ callSites, x.routine = .power → x.half = false := by decide +kernel
+  exact all site mem op
 
 theorem offsets_exact : callSites.map CallSite.offset = arm64CallOffsets := by decide +kernel
 

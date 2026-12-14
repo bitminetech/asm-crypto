@@ -28,7 +28,7 @@ private theorem doubled {base : Addr} {c : Invocation base} {s out : CPU} (atRoo
 set_option maxRecDepth 18000 in
 theorem imaginary_pair {base : Addr} {c d : Invocation base} (pub : SamePublic c d) {s t : CPU}
     (left : Oriented c s) (right : Oriented d t) :
-    ∃ x y events, events.length ≤ 414000 ∧ Native c s events x ∧ Native d t events y ∧ RootComputed c x ∧ RootComputed d y := by
+    ∃ x y events, events.length ≤ 508000 ∧ Native c s events x ∧ Native d t events y ∧ RootComputed c x ∧ RootComputed d y := by
   have rootS : scalarLeft c 9 s = fromFp (candidate c.cpu) := left.root
   have rootT : scalarLeft d 9 t = fromFp (candidate d.cpu) := right.root
   have rightS : scalarRight c 9 s = fromFp (candidate c.cpu) := left.root
@@ -66,7 +66,7 @@ theorem imaginary_pair {base : Addr} {c d : Invocation base} (pub : SamePublic c
   refine ⟨x,y,_,?_,.append (.append a i) mS,.append (.append b j) mT,
     finish left v invS valS inverseS, finish right w invT valT inverseT⟩
   rw [List.length_append,List.length_append,na,m]
-  have simple : (invokeCode 9).length + BlsFpAdd.RISCV64.code.length +
+  have simple : (invokeCode 9).length + BlsFpAdd.RISCV64.Standard.fullCode.length +
       ((invokeCode 11).length + BlsFp2Inverse.RISCV64.mulCode.length) ≤ 7000 := by decide +kernel
   omega
 

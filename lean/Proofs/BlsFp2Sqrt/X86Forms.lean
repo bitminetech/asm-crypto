@@ -3,6 +3,8 @@ import Proofs.Poly1305.X86Fragments
 
 namespace Crypto.BlsFp2Sqrt.X86_64
 
+variable [build : SqrtBuild]
+
 open X86
 open Crypto.Poly1305.X86_64 (scalarShape)
 
@@ -17,7 +19,7 @@ private def formChecked (i : Instr) : Bool :=
 
 set_option maxRecDepth 20000 in
 private theorem wrapper_forms_checked : code.all formChecked = true := by
-  decide +kernel
+  cases build with | mk adx => cases adx <;> decide +kernel
 
 theorem wrapper_form {i : Instr} (member : i ∈ code) : Form .wrapper i := by
   have checked := List.all_eq_true.mp wrapper_forms_checked i member

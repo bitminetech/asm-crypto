@@ -3,6 +3,8 @@ import Proofs.HMACSHA256.X86Ranges
 
 namespace Crypto.BlsFp2Sqrt.X86_64
 
+variable [build : SqrtBuild]
+
 open X86 Crypto.Baseline
 open Crypto.ARM64.Imported (DataAccess)
 open Crypto.X86_64 (Event)
@@ -83,7 +85,7 @@ set_option maxRecDepth 18000 in
 private theorem checked_setup (i : Site) :
     (site i).prepare.all setupShape = true ∧
       (site i).start + ((site i).prepare.map Instr.len).sum ≤ byteLength instructionBytes := by
-  fin_cases i <;> decide +kernel
+  fin_cases i <;> first | decide +kernel | cases build with | mk adx => cases adx <;> decide +kernel
 
 def callTrace (i : Site) (s : Cpu) : List Event :=
   setupTrace s.rip (site i).prepare ++
@@ -92,7 +94,7 @@ def callTrace (i : Site) (s : Cpu) : List Event :=
 theorem call_trace_bound (i : Site) (s : Cpu) : (callTrace i s).length ≤ 10 := by
   rw [callTrace,List.length_append,setup_trace_length]
   change (site i).prepare.length+1 ≤ 10
-  fin_cases i <;> decide +kernel
+  fin_cases i <;> first | decide +kernel | cases build with | mk adx => cases adx <;> decide +kernel
 
 theorem call_trace_public {base : Val} {c d : Invocation base} (pub : SamePublic c d) (i : Site)
     {s t : Cpu} (liveS : s.ms = none) (liveT : t.ms = none)

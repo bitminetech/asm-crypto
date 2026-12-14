@@ -6,7 +6,7 @@ open Crypto.Baseline
 open Crypto.RISCV64 (Addr CPU)
 open Crypto.RISCV64.SailPort (RAMWindow)
 open Crypto.HMACSHA256 (regionSlice frame_base_end regionSlice_valid regionSlice_inside regionSlices_disjoint)
-open Crypto.BlsFpPow.RISCV64 (Window)
+open Crypto.BlsFpPow.RISCV64.Standard (Window)
 
 def coefficient (s : CPU) (i : Fin 2) : Region :=
   regionSlice (inputArea s) (48 * Fin.val i) 48

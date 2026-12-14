@@ -3,6 +3,8 @@ import Proofs.Poly1305.X86CallerFrame
 
 namespace Crypto.BlsFp2Sqrt.X86_64
 
+variable [build : SqrtBuild]
+
 open X86
 open Crypto.ChaCha20.X86_64 (execute)
 open Crypto.Poly1305.X86_64
@@ -17,7 +19,7 @@ def capture : List Instr :=
   callerEnter 200#64 7 ++ [move .rbx .rsi, move .rbp .rdi, exponentLea]
 
 set_option maxRecDepth 18000 in
-theorem capture_code : code.take capture.length = capture := by decide +kernel
+theorem capture_code : code.take capture.length = capture := by first | decide +kernel | cases build with | mk adx => cases adx <;> decide +kernel
 
 structure Captured (s t : Cpu) : Prop where
   live : t.ms = none

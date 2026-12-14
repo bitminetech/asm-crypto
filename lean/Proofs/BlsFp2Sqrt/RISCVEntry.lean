@@ -21,7 +21,7 @@ def savedSlots : List (Addr × Reg) :=
 
 def captureTail : List Op :=
   [move 9 11, move 18 10, .core (scalar (.auipc 21 32768#64) 4),
-    addImmediate 21 21 1680#64 4]
+    addImmediate 21 21 1712#64 4]
 
 def savePacket (slots : List (Addr × Reg)) : List Op :=
   slots.map (fun (off, r) => storeSlot r off)
@@ -91,7 +91,7 @@ private theorem save_packet_effect (s : CPU) (slots : List (Addr × Reg)) :
 private theorem tail_effect (s : CPU) :
     let out := runDecoded captureTail s
     out.reg 2 = s.reg 2 ∧ out.reg 18 = s.reg 10 ∧ out.reg 9 = s.reg 11 ∧
-      out.reg 21 = s.pc + (4#64 + 32768#64 + 1680#64) ∧
+      out.reg 21 = s.pc + (4#64 + 32768#64 + 1712#64) ∧
       out.pc = s.pc + 12#64 ∧ out.mem = s.mem := by
   simp (config := {decide := true}) only [captureTail, runDecoded, List.foldl_cons, List.foldl_nil,
     step_add, step_addi, step_auipc, reg_put, reg_advance, pc_put, pc_advance, memory_put, memory_advance,

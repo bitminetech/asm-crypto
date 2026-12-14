@@ -2,6 +2,8 @@ import Proofs.BlsFp2Sqrt.X86Replay
 
 namespace Crypto.BlsFp2Sqrt.X86_64
 
+variable [build : SqrtBuild]
+
 open X86 Crypto.Baseline
 open Crypto.ARM64.Imported (caller_region_contains_offset)
 open Crypto.X86_64 (Event DataByte)
@@ -16,11 +18,11 @@ private theorem prefix_bound (before after : List (Array UInt8)) :
   simp only [byteLength, List.flatMap_append, List.length_append]
   omega
 
-private theorem partition : x86Instructions = instructionBytes ++ x86Instructions.drop 170 :=
-  (List.take_append_drop 170 x86Instructions).symm
+private theorem partition : wrapperBytes = instructionBytes ++ wrapperBytes.drop 170 :=
+  (List.take_append_drop 170 wrapperBytes).symm
 
 private theorem wrapper_prefix {p : Nat} (fits : p < byteLength instructionBytes) :
-    p < byteLength x86Instructions := by
+    p < byteLength wrapperBytes := by
   rw [partition]
   exact Nat.lt_of_lt_of_le fits (prefix_bound _ _)
 
@@ -35,7 +37,7 @@ private theorem loaded_prefix {base : Val} {s : Cpu} {before after : List (Array
   rw [getElem!_pos ((before.flatMap Array.toList) ++ (after.flatMap Array.toList)) j bound,
     getElem!_pos (before.flatMap Array.toList) j fits, List.getElem_append_left fits]
 
-theorem loaded_wrapper_view {base : Val} {s : Cpu} (full : loaded x86Instructions base s) :
+theorem loaded_wrapper_view {base : Val} {s : Cpu} (full : loaded wrapperBytes base s) :
     loaded instructionBytes base s := by
   rw [partition] at full
   exact loaded_prefix full

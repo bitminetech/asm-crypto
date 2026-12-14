@@ -40,7 +40,7 @@ theorem trace_prefix_public {base : Address} {site : CallSite} {originS originT 
 
 theorem trace_call_public {base : Address} {site : CallSite} {left right s t : State}
     (same : SameLayout left right) (es : Entered base left s site) (et : Entered base right t site)
-    (third : site.half = true ∨ site.thirdArg.isSome = true) :
+    (third : site.thirdArg.isSome = true) :
     PublicRegisters ([0, 1, 2, 30] : List (BitVec 5)) s t := by
   refine ⟨es.pc.trans et.pc.symm, ?_, ?_⟩
   · rw [es.pointers.work, et.pointers.work, work_base, work_base, same.stack]
@@ -48,45 +48,45 @@ theorem trace_call_public {base : Address} {site : CallSite} {left right s t : S
     simp only [List.mem_cons, List.not_mem_nil, or_false] at allowed
     rcases allowed with rfl | rfl | rfl | rfl
     · exact es.arg0.trans ((same_arg same base _).trans et.arg0.symm)
-    · exact es.arg1.trans ((same_arg same base _).trans et.arg1.symm)
-    · rcases third with half | present
-      · exact (es.half half).trans (et.half half).symm
-      · cases h : site.thirdArg with
-        | none => simp [h] at present
-        | some ptr => exact (es.arg2 ptr h).trans ((same_arg same base _).trans (et.arg2 ptr h).symm)
+    · cases h : site.half with
+      | true => exact (es.half h).trans (et.half h).symm
+      | false => exact (es.arg1 h).trans ((same_arg same base _).trans (et.arg1 h).symm)
+    · cases h : site.thirdArg with
+      | none => simp [h] at third
+      | some ptr => exact (es.arg2 ptr h).trans ((same_arg same base _).trans (et.arg2 ptr h).symm)
     · exact es.link.trans et.link.symm
 
 theorem product_observations {base : Address} {site : CallSite} {originS originT s t u v : State}
-    (member : site ∈ callSites) (third : site.half = true ∨ site.thirdArg.isSome = true)
+    (member : site ∈ callSites) (third : site.thirdArg.isSome = true)
     (same : SameLayout originS originT) (left : Cursor base originS s site.start)
     (right : Cursor base originT t site.start)
     (alignS : s.spAligned = true) (alignT : t.spAligned = true)
     {ds dt bs bt : List InstructionObservation}
     (callS : Dispatch base originS s site ds) (callT : Dispatch base originT t site dt)
-    (runS : Replay (imageAt base .multiply) (called site s) BlsFpMul.ARM64.code bs u)
-    (runT : Replay (imageAt base .multiply) (called site t) BlsFpMul.ARM64.code bt v) :
+    (runS : Replay (imageAt base .multiply) (called site s) BlsFpMul.ARM64.stagedCode bs u)
+    (runT : Replay (imageAt base .multiply) (called site t) BlsFpMul.ARM64.stagedCode bt v) :
     ds ++ bs = dt ++ bt := by
   rw [callS.observations, callT.observations,
     trace_prefix_public member same left.pointers right.pointers (left.pc.trans right.pc.symm) alignS alignT,
-    BlsFpMul.ARM64.public_trace runS runT (trace_call_public same callS.entry callT.entry third)]
+    BlsFpMul.ARM64.StandardPublic.public_trace runS runT (trace_call_public same callS.entry callT.entry third)]
 
 theorem addition_observations {base : Address} {site : CallSite} {originS originT s t u v : State}
-    (member : site ∈ callSites) (third : site.half = true ∨ site.thirdArg.isSome = true)
+    (member : site ∈ callSites) (third : site.thirdArg.isSome = true)
     (same : SameLayout originS originT) (left : Cursor base originS s site.start)
     (right : Cursor base originT t site.start)
     (alignS : s.spAligned = true) (alignT : t.spAligned = true)
     {ds dt bs bt : List InstructionObservation}
     (callS : Dispatch base originS s site ds) (callT : Dispatch base originT t site dt)
-    (runS : Replay (imageAt base .addition) (called site s) BlsFpAdd.ARM64.code bs u)
-    (runT : Replay (imageAt base .addition) (called site t) BlsFpAdd.ARM64.code bt v) :
+    (runS : Replay (imageAt base .addition) (called site s) BlsFpAdd.ARM64.Standard.fullCode bs u)
+    (runT : Replay (imageAt base .addition) (called site t) BlsFpAdd.ARM64.Standard.fullCode bt v) :
     ds ++ bs = dt ++ bt := by
   rw [callS.observations, callT.observations,
     trace_prefix_public member same left.pointers right.pointers (left.pc.trans right.pc.symm) alignS alignT,
-    BlsFpAdd.ARM64.public_trace runS runT (trace_call_public same callS.entry callT.entry third)]
+    BlsFpAdd.ARM64.Standard.public_trace runS runT (trace_call_public same callS.entry callT.entry third)]
 
 theorem product_stage_pair {base : Address} (c d : Invocation base) (site : CallSite) {s t : State}
     (member : site ∈ callSites) (operation : site.routine = .multiply) (target : Fin 4)
-    (writes : site.firstArg = .work target) (third : site.half = true ∨ site.thirdArg.isSome = true)
+    (writes : site.thirdArg = some (.work target)) (third : site.thirdArg.isSome = true)
     (left : Cursor base c.cpu s site.start) (right : Cursor base d.cpu t site.start)
     (shared : SameLayout c.cpu d.cpu)
     (canonicalS : rightValue base c.cpu s site < BlsFpNeg.modulus)
@@ -112,7 +112,7 @@ theorem product_stage_pair {base : Address} (c d : Invocation base) (site : Call
 
 theorem addition_stage_pair {base : Address} (c d : Invocation base) (site : CallSite) {s t : State}
     (member : site ∈ callSites) (operation : site.routine = .addition) (target : Fin 4)
-    (writes : site.firstArg = .work target) (third : site.half = true ∨ site.thirdArg.isSome = true)
+    (writes : site.thirdArg = some (.work target)) (third : site.thirdArg.isSome = true)
     (left : Cursor base c.cpu s site.start) (right : Cursor base d.cpu t site.start)
     (shared : SameLayout c.cpu d.cpu)
     (leftS : leftValue base c.cpu s site < BlsFpNeg.modulus)

@@ -2,6 +2,8 @@ import Proofs.BlsFp2Sqrt.X86ScalarPair
 
 namespace Crypto.BlsFp2Sqrt.X86_64
 
+variable [build : SqrtBuild]
+
 open X86 Crypto.Baseline
 open Crypto.ARM64.Imported (DataAccess caller_region_contains_offset)
 open Crypto.X86_64 (Event)
@@ -105,7 +107,7 @@ theorem capture_path {base : Val} (c : Invocation base) :
   let afterPush := saveSlots.foldl saveRegister c.cpu
   let afterShrink := step shrink afterPush
   have pc₀ : c.cpu.rip = base+BitVec.ofNat 64 0 := by simpa using c.pc
-  have push := push_packet c saveSlots c.cpu 0 c.active pc₀ (by decide +kernel) (capture_safe c)
+  have push := push_packet c saveSlots c.cpu 0 c.active pc₀ (by first | decide +kernel | cases build with | mk adx => cases adx <;> decide +kernel) (capture_safe c)
   have before : afterPush.rip = base+10#64 := by
     change (saveSlots.foldl saveRegister c.cpu).rip = _
     simp [saveSlots, saveRegister, c.pc, BitVec.add_assoc]
@@ -118,8 +120,8 @@ theorem capture_path {base : Val} (c : Invocation base) :
       wellFormed2, Operand.isMem, Operand.locked, Cpu.readOperand, Cpu.writeOperand, Cpu.setReg, Cpu.setRip,
       Cpu.setFlags, before, BitVec.add_assoc]
   have mid : AllowedPacket base c.authority 10 [shrink] afterPush [(base+10#64, shrink, [])] afterShrink := by
-    exact ⟨[], [], before, active, larger.2.2, ⟨fetch_rights c before (by decide +kernel), by simp⟩, by rw [before], rfl, rfl⟩
-  have tail := setup_allowed c (off := 17) (ops := captureArgs) (by decide +kernel) (by decide +kernel) larger.1 larger.2.1
+    exact ⟨[], [], before, active, larger.2.2, ⟨fetch_rights c before (by first | decide +kernel | cases build with | mk adx => cases adx <;> decide +kernel), by simp⟩, by rw [before], rfl, rfl⟩
+  have tail := setup_allowed c (off := 17) (ops := captureArgs) (by first | decide +kernel | cases build with | mk adx => cases adx <;> decide +kernel) (by first | decide +kernel | cases build with | mk adx => cases adx <;> decide +kernel) larger.1 larger.2.1
   rw [larger.1] at tail
   have first : AllowedPacket base c.authority 0 ((saveSlots.map pushReg) ++ [shrink]) c.cpu
       (pushTrace base (c.cpu.regs.get .rsp) saveSlots ++ [(base+10#64, shrink, [])]) afterShrink := by

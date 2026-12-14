@@ -2,6 +2,8 @@ import Proofs.BlsFp2Sqrt.X86Children
 
 namespace Crypto.BlsFp2Sqrt.X86_64
 
+variable [build : SqrtBuild]
+
 open X86 Crypto.Baseline
 open Crypto.HMACSHA256 (regionSlice)
 
@@ -55,9 +57,9 @@ structure Entered {base : Val} (c : Invocation base) (i : Site) (s out : Cpu) : 
   output : out.regs.get .rbx = (outputArea c.cpu).base
   exponent : out.regs.get .r14 = (exponentArea base).base
   arg0 : out.regs.get .rdi = (operandArea base c.cpu (site i).firstArg).base
-  arg1 : out.regs.get .rsi = (operandArea base c.cpu (site i).secondArg).base
+  arg1 : (site i).half = false → out.regs.get .rsi = (operandArea base c.cpu (site i).secondArg).base
   arg2 : ∀ ptr, (site i).thirdArg = some ptr → out.regs.get .rdx = (operandArea base c.cpu ptr).base
-  half : (site i).half = true → out.regs.get .rdx = (halfArea base).base
+  half : (site i).half = true → out.regs.get .rsi = (halfArea base).base
   memory : out.mem = s.mem.writeSize .q ((workArea c.cpu).base - 8#64) (resume i base)
   live : out.ms = none
   firstFlag : out.regs.get .r12 = s.regs.get .r12
@@ -91,12 +93,11 @@ theorem enter_effect {base : Val} (c : Invocation base) (i : Site) (s : Cpu) (li
   · simp (config := {decide := true}) only [prep.registers, Regs.get_set_same, Regs.get_set_ne]
     exact pointer_address layout _
   · simp (config := {decide := true}) only [prep.registers, Regs.get_set_same, Regs.get_set_ne]
-    exact pointer_address layout _
+    intro ordinary
+    simpa only [second, ordinary, Bool.false_eq_true, if_false] using pointer_address layout (site i).secondArg
   · intro ptr found
-    have ordinary : (site i).half = false := by
-      fin_cases i <;> (first | rfl | cases found)
     simp (config := {decide := true}) only [prep.registers, Regs.get_set_same, Regs.get_set_ne]
-    simpa only [third, ordinary, Bool.false_eq_true, if_false, found, Option.map_some, Option.getD_some] using
+    simpa only [third, found, Option.map_some, Option.getD_some] using
       pointer_address layout ptr
   · intro h
     simp (config := {decide := true}) only [prep.registers, Regs.get_set_same, Regs.get_set_ne]

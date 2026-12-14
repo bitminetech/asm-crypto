@@ -8,7 +8,7 @@ open Crypto.RISCV64.SailPort (ChunkCodePlacement)
 open Crypto.P256.ModAdd.RISCV64.Linked (Replay)
 open Crypto.HMACSHA256.RISCV64 (ScopedPermissions)
 open Crypto.HMACSHA256 (regionSlice regionSlice_valid regionSlice_inside frame_base_end)
-open Crypto.BlsFpPow.RISCV64 (ReadSame)
+open Crypto.BlsFpPow.RISCV64.Standard (ReadSame)
 open Crypto.BlsFpMul.RISCV64 (readLimbs)
 
 structure Context {base : Addr} (c : Invocation base) (s : CPU) : Prop where
@@ -69,13 +69,18 @@ theorem Context.one {base : Addr} {c : Invocation base} {s : CPU} (ctx : Context
 
 theorem Context.pool {base : Addr} {c : Invocation base} {s : CPU} (ctx : Context c s) :
     readLimbs s.mem (poolArea base).base = Crypto.BlsFpNeg.modulusWords := by
-  have same : ReadSame s.mem c.cpu.mem (poolArea base) := fun p h => ctx.constants p (.inr (.inr (.inr (.inr h))))
+  have same : ReadSame s.mem c.cpu.mem (poolArea base) := fun p h => ctx.constants p (.inr (.inr (.inr (.inr (.inl h)))))
   exact (same.limbs c.pool.extent (by change 48 ≤ 56; decide)).trans c.modulusValue
 
 theorem Context.inverse {base : Addr} {c : Invocation base} {s : CPU} (ctx : Context c s) :
     s.mem.read64 ((poolArea base).base + 48#64) = BitVec.ofNat 64 BlsFpMul.negInverse := by
-  have same : ReadSame s.mem c.cpu.mem (poolArea base) := fun p h => ctx.constants p (.inr (.inr (.inr (.inr h))))
+  have same : ReadSame s.mem c.cpu.mem (poolArea base) := fun p h => ctx.constants p (.inr (.inr (.inr (.inr (.inl h)))))
   exact (same.word c.pool.extent 48 (by change 48 + 8 ≤ 56; decide)).trans c.inverseValue
+
+theorem Context.direct_modulus {base : Addr} {c : Invocation base} {s : CPU} (ctx : Context c s) :
+    readLimbs s.mem (directPool base).base = Crypto.BlsFpNeg.modulusWords := by
+  have same : ReadSame s.mem c.cpu.mem (directPool base) := fun p h => ctx.constants p (.inr (.inr (.inr (.inr (.inr h)))))
+  exact (same.limbs c.direct.extent (by change 48 ≤ 48; decide)).trans c.directModulus
 
 theorem stack_end {base : Addr} (c : Invocation base) :
     (workArea c.cpu).base.toNat + 304 = (c.cpu.reg 2).toNat := by

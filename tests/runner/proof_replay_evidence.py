@@ -218,6 +218,7 @@ RECIPES = {
     ),
     "bls-fp2-sqrt": (
         "Proofs.BlsFp2SqrtEqual",
+        "tests/runner/lean/ExpectedBlsFp2Sqrt.lean",
         "tests/runner/lean/BlsFp2SqrtVectors.lean",
         "tests/runner/lean/CheckBlsFp2Sqrt.lean",
     ),

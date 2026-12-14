@@ -37,7 +37,7 @@ private theorem pair_next (s : CPU) : (pairArea s).base+48#64 = (slot s 3).base 
   rfl
 
 private theorem pair_window {base : Addr} (c : Invocation base) :
-    BlsFpPow.RISCV64.Window (pairArea c.cpu) := by
+    BlsFpPow.RISCV64.Standard.Window (pairArea c.cpu) := by
   have length : (pairArea c.cpu).Valid := regionSlice_valid _ _ _ (frame_valid c)
     (by change 1216+96 ≤ 1424; decide)
   have stack := slot_window c 2

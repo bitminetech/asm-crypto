@@ -35,7 +35,7 @@ private theorem power_preserve {base : Addr} {c : Invocation base} {s out : CPU}
 set_option maxRecDepth 18000 in
 theorem candidate_pair {base : Addr} {c d : Invocation base} (pub : SamePublic c d) {s t : CPU}
     (a : DeltaReady c s) (b : DeltaReady d t) :
-    ∃ x y events, events.length ≤ 410000 ∧ Native c s events x ∧ Native d t events y ∧ CandidateComputed c x ∧ CandidateComputed d y := by
+    ∃ x y events, events.length ≤ 504000 ∧ Native c s events x ∧ Native d t events y ∧ CandidateComputed c x ∧ CandidateComputed d y := by
   obtain ⟨s1,t1,pow,powCount,pathS,pathT,pcS,pcT,vS,vT⟩ :=
     power_stage pub ⟨.inr ⟨rfl,rfl⟩⟩ a.ready b.ready (reduced a.numeric) (reduced b.numeric)
   have pow_value {k : Invocation base} {before after : CPU} (delta : DeltaReady k before)
@@ -77,7 +77,7 @@ theorem candidate_pair {base : Addr} {c d : Invocation base} (pub : SamePublic c
       (z.slot 1 (by decide)).trans (unmoved.trans h.numeric), (z.slot 2 (by decide)).trans root, square⟩
   refine ⟨x,y,_,?_,.append pathS sqS,.append pathT sqT,finish a vS zS,finish b vT zT⟩
   rw [List.length_append, sqCount]
-  have aCount : (invokeCode 7).length + BlsFpPow.RISCV64.instructionBound ≤ 407000 := by decide +kernel
+  have aCount : (invokeCode 7).length + BlsFpPow.RISCV64.Standard.instructionBound ≤ 501000 := by decide +kernel
   have bCount : (invokeCode 8).length + BlsFp2Inverse.RISCV64.mulCode.length ≤ 3000 := by decide +kernel
   omega
 

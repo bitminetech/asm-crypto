@@ -2,6 +2,8 @@ import Proofs.BlsFp2Sqrt.X86Select
 
 namespace Crypto.BlsFp2Sqrt.X86_64
 
+variable [build : SqrtBuild]
+
 open X86
 open Crypto.ChaCha20.X86_64 (execute)
 open Crypto.BlsFp2Neg.X86_64 (move move_effect)
@@ -16,7 +18,7 @@ def rootPacket : List Instr := (List.range 6).flatMap rootWord
 
 set_option maxRecDepth 26000 in
 set_option maxHeartbeats 9000000 in
-theorem root_image : CodePacket 489 rootPacket := checked_packet (by decide +kernel)
+theorem root_image : CodePacket 491 rootPacket := checked_packet (by first | decide +kernel | cases build with | mk adx => cases adx <;> decide +kernel)
 
 def lowValue (s : Cpu) (i : Nat) := s.mem.readSize .q (s.regs.get .rsp + BitVec.ofNat 64 (96+8*i))
 def highValue (s : Cpu) (i : Nat) := s.mem.readSize .q (s.regs.get .rsp + BitVec.ofNat 64 (144+8*i))

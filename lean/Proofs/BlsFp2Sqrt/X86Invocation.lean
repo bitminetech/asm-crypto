@@ -4,6 +4,8 @@ import Proofs.BlsFp2Sqrt.Montgomery
 
 namespace Crypto.BlsFp2Sqrt.X86_64
 
+variable [build : SqrtBuild]
+
 open X86 Crypto.Baseline
 open Crypto.Keccak256 (byteLength)
 open Crypto.HMACSHA256 (regionSlice stackRegion stackRegion_valid regionSlice_valid regionSlice_inside)
@@ -21,24 +23,25 @@ def slot (s : Cpu) (i : Fin 4) : Region := regionSlice (frame s) (1016 + 48 * Fi
 def savedArea (s : Cpu) : Region := regionSlice (frame s) 1216 48
 
 def inverseAt (base : Val) : Val := base + BitVec.ofInt 64 x86InverseDelta
-def powerAt (base : Val) : Val := base + BitVec.ofInt 64 x86PowerDelta
+def powerAt (base : Val) : Val := base + BitVec.ofInt 64 powerDelta
 def multiplyAt (base : Val) : Val := base + BitVec.ofInt 64 x86MulDelta
 def additionAt (base : Val) : Val := base + BitVec.ofInt 64 x86AddDelta
 def exponentArea (base : Val) : Region := ⟨base + BitVec.ofInt 64 x86ExponentDelta, 48⟩
 def halfArea (base : Val) : Region := ⟨base + BitVec.ofInt 64 x86HalfDelta, 48⟩
-def inverseExponent (base : Val) := BlsFpInverse.X86_64.exponentArea (inverseAt base)
-def oneArea (base : Val) := BlsFpPow.X86_64.oneArea (powerAt base)
-def poolArea (base : Val) := BlsFpMul.X86_64.poolRegion (multiplyAt base)
+def inverseExponent (base : Val) := BlsFpInverse.X86_64.Standard.exponentArea (inverseAt base)
+def oneArea (base : Val) := BlsFpPow.X86_64.Standard.oneArea build.adx (powerAt base)
+def poolArea (base : Val) := BlsFpPow.X86_64.Standard.poolArea build.adx (powerAt base)
+def addPool (base : Val) : Region := ⟨additionAt base + BitVec.ofNat 64 BlsFpAdd.StandardImage.x86ModulusOffset, 48⟩
 
 inductive Image where
   | wrapper | multiply | addition | power | inverse
 
 def codeBytes : Image → List (Array UInt8)
-  | .wrapper => x86Instructions
-  | .multiply => BlsFpMul.x86Instructions
-  | .addition => BlsFpAdd.x86Instructions
-  | .power => BlsFpPow.x86Instructions
-  | .inverse => BlsFpInverse.x86Instructions
+  | .wrapper => wrapperBytes
+  | .multiply => if build.adx then BlsFpMul.Standard.x86ADXInstructions else BlsFpMul.Standard.x86Instructions
+  | .addition => BlsFpAdd.StandardImage.x86Instructions
+  | .power => BlsFpPow.X86_64.Standard.instructions build.adx
+  | .inverse => BlsFpInverse.X86_64.Standard.instructions build.adx
 
 def codeBase (base : Val) : Image → Val
   | .wrapper => base
@@ -51,7 +54,7 @@ def codeArea (base : Val) (i : Image) : Region := ⟨codeBase base i, byteLength
 
 def constants (base p : Val) : Prop :=
   (exponentArea base).Contains p ∨ (halfArea base).Contains p ∨ (inverseExponent base).Contains p ∨
-    (oneArea base).Contains p ∨ (poolArea base).Contains p
+    (oneArea base).Contains p ∨ (poolArea base).Contains p ∨ (addPool base).Contains p
 
 def scope (base : Val) (s : Cpu) : BorrowScope where
   shared p := (∃ i, (codeArea base i).Contains p) ∨ constants base p ∨ (returnArea s).Contains p ∨
@@ -63,13 +66,13 @@ def inputValue (s : Cpu) : BlsFp2Add.Element :=
 
 def accepted (s : Cpu) : Bool := (reference (inputValue s)).isSome
 
-structure Invocation (base : Val) where
+structure Resources (base : Val) where
   cpu : Cpu
   authority : Authority
   pc : cpu.rip = base
   active : cpu.ms = none
   loaded : ∀ i, Crypto.X86_64.FieldReplay.loaded (codeBytes i) (codeBase base i) cpu
-  codeRights : ∀ i, CodeAuthority (codeBytes i) (codeBase base i) authority
+  executeCode : ∀ i j, j < byteLength (codeBytes i) → canonical (codeBase base i + BitVec.ofNat 64 j) = true ∧ authority.executable (codeBase base i + BitVec.ofNat 64 j)
   codeValid : ∀ i, (codeArea base i).Valid
   childPC : ∀ i, canonical (codeBase base i) = true
   returnPC : canonical (cpu.mem.readSize .q (cpu.regs.get .rsp)) = true
@@ -81,12 +84,13 @@ structure Invocation (base : Val) where
   half : Readable (halfArea base) authority
   inverseLiteral : Readable (inverseExponent base) authority
   one : Readable (oneArea base) authority
+  addLiteral : Readable (addPool base) authority
   pool : Readable (poolArea base) authority
   outputValid : (outputArea cpu).Valid
   stackRead : ∀ p, (frame cpu).Contains p → canonical p = true ∧ authority.readable p
   stackWrite : ∀ p, (frame cpu).Contains p → canonical p = true ∧ authority.writable p
   outputWrite : accepted cpu = true → ∀ p, (outputArea cpu).Contains p → canonical p = true ∧ authority.writable p
-  aliases : (outputArea cpu).base = (inputArea cpu).base ∨ (outputArea cpu).Disjoint (inputArea cpu)
+  outputInput : (outputArea cpu).Disjoint (inputArea cpu)
   stackInput : (frame cpu).Disjoint (inputArea cpu)
   stackOutput : (frame cpu).Disjoint (outputArea cpu)
   exclusiveShared : ∀ p, (scope base cpu).exclusive p → ¬
@@ -96,6 +100,7 @@ structure Invocation (base : Val) where
   alignedExponent : (exponentArea base).base.toNat % 8 = 0
   alignedHalf : (halfArea base).base.toNat % 8 = 0
   alignedInverse : (inverseExponent base).base.toNat % 8 = 0
+  alignedAdd : (addPool base).base.toNat % 8 = 0
   alignedPool : (poolArea base).base.toNat % 8 = 0
   canonicalInput : (readLimbs cpu.mem (inputArea cpu).base).value < modulus ∧
     (readLimbs cpu.mem ((inputArea cpu).base + 48#64)).value < modulus
@@ -103,8 +108,12 @@ structure Invocation (base : Val) where
   halfValue : (readLimbs cpu.mem (halfArea base).base).value = BlsFp6Mul.fromFp ((EthLib.Cryptography.Bls.Fp.ofNat 2).inverse)
   inversePower : (readLimbs cpu.mem (inverseExponent base).base).value = modulus - 2
   oneValue : (readLimbs cpu.mem (oneArea base).base).value = BlsFpPow.montgomeryOne
-  modulusValue : BlsFpMul.X86_64.modulusWords cpu (multiplyAt base) = modulusWords
-  inverseValue : BlsFpMul.X86_64.constantWord cpu (multiplyAt base) 48 = BitVec.ofNat 64 BlsFpMul.negInverse
+  addValue : readLimbs cpu.mem (addPool base).base = modulusWords
+  modulusValue : readLimbs cpu.mem (poolArea base).base = modulusWords
+  inverseValue : cpu.mem.readSize .q ((poolArea base).base + 48#64) = BitVec.ofNat 64 BlsFpMul.negInverse
+
+structure Invocation (base : Val) extends Resources base where
+  codeRights : ∀ i, CodeAuthority (codeBytes i) (codeBase base i) authority
   permissions : ScopedAuthority (scope base cpu) authority
 
 theorem frame_valid {base : Val} (c : Invocation base) : (frame c.cpu).Valid :=
@@ -114,14 +123,16 @@ theorem work_address (s : Cpu) : (workArea s).base = s.regs.get .rsp - 248#64 :=
   change s.regs.get .rsp - 1264#64 + 1016#64 = s.regs.get .rsp - 248#64
   bv_omega
 
-theorem power_product (base : Val) : BlsFpPow.X86_64.calleeBase (powerAt base) = multiplyAt base := by
-  unfold BlsFpPow.X86_64.calleeBase powerAt multiplyAt
+theorem power_product (base : Val) : BlsFpPow.X86_64.Standard.calleeBase build.adx (powerAt base) = multiplyAt base := by
+  unfold BlsFpPow.X86_64.Standard.calleeBase powerAt multiplyAt
   rw [BitVec.add_assoc]
-  rfl
+  unfold powerDelta
+  cases build.adx <;> rfl
 
-theorem inverse_power (base : Val) : BlsFpInverse.X86_64.powAt (inverseAt base) = powerAt base := by
-  unfold BlsFpInverse.X86_64.powAt inverseAt powerAt
+theorem inverse_power (base : Val) : BlsFpInverse.X86_64.Standard.powAt build.adx (inverseAt base) = powerAt base := by
+  unfold BlsFpInverse.X86_64.Standard.powAt inverseAt powerAt
   rw [BitVec.add_assoc]
-  rfl
+  unfold powerDelta
+  cases build.adx <;> rfl
 
 end Crypto.BlsFp2Sqrt.X86_64

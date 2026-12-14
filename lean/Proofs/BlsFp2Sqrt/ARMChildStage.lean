@@ -70,13 +70,16 @@ private theorem complete_child {base : Address} (c : Invocation base) {s t : Sta
     unchanged, (result.kept.regs 21#5 (by decide)).trans flags.1,
     (result.kept.regs 22#5 (by decide)).trans flags.2⟩⟩
 
+def powerInput (base : Address) (origin s : State) (site : CallSite) : Nat :=
+  fieldValue s.mem (site.firstArg.address base origin)
+
 theorem power_exponent_value {base : Address} {s : State} (c : Invocation base)
-    (ctx : Context base c.cpu s) (log : s.readReg64 .x2 = (exponentArea base).base)
-    (child : BlsFpPow.ARM64.Invocation (powerAt base)) (cpu : child.cpu = powerView base s) :
+    (ctx : Context base c.cpu s) (log : s.readReg64 .x1 = (exponentArea base).base)
+    (child : BlsFpPow.ARM64.Standard.Invocation (powerAt base)) (cpu : child.cpu = powerView base s) :
     child.exponentWords.value = BlsFpSqrt.exponent := by
-  change (readWords child.cpu.mem (BlsFpPow.ARM64.exponentArea child.cpu).base).value = _
+  change (readWords child.cpu.mem (BlsFpPow.ARM64.Standard.exponentArea child.cpu).base).value = _
   rw [cpu, power_exponent, power_read_words]
-  change (readWords s.mem (s.readReg64 .x2)).value = _
+  change (readWords s.mem (s.readReg64 .x1)).value = _
   rw [log, ← c.exponentValue]
   congr 1
   apply read_field_agree _ c.constantsValid.1
@@ -84,36 +87,35 @@ theorem power_exponent_value {base : Address} {s : State} (c : Invocation base)
 
 private theorem power_complete {base : Address} (c : Invocation base) {s t : State} {site : CallSite}
     (member : site ∈ callSites) (before : Cursor base c.cpu s site.start)
-    (target : Fin 4) (writes : site.firstArg = .work target)
+    (target : Fin 4) (writes : site.thirdArg = some (.work target))
     {front inner : List InstructionObservation}
     (entry : Dispatch base c.cpu s site front)
     (body : LinkedExecution (imageAt base) (called site s) inner t)
     (result : PowerResult (called site s) t BlsFpSqrt.exponent) :
     LinkedExecution (imageAt base) s (front ++ inner) t ∧
-      Updated base c.cpu s t site.offset target (fromFp (power (toFp (leftValue base c.cpu s site)))) := by
-  have outArg := entry.entry.arg0
-  rw [writes] at outArg
+      Updated base c.cpu s t site.offset target (fromFp (power (toFp (powerInput base c.cpu s site)))) := by
+  have outArg := entry.entry.arg2 (.work target) writes
   have exactValue := result.value
-  rw [outArg, entry.entry.arg1, entry.memory] at exactValue
+  rw [outArg, entry.entry.arg0, entry.memory] at exactValue
   have whole : StackedResult (called site s) t 944 (slot c.cpu target).base
-      (fromFp (power (toFp (leftValue base c.cpu s site)))) := by
+      (fromFp (power (toFp (powerInput base c.cpu s site)))) := by
     refine ⟨result.returns, result.stack, result.live, result.input, result.output, result.kept,
       exactValue, ?_⟩
     intro p stack output
-    exact result.frame p stack (fun hit => output (by simpa only [BlsFpPow.ARM64.outputArea, outArg] using hit))
+    exact result.frame p stack (fun hit => output (by simpa only [BlsFpPow.ARM64.Standard.outputArea, outArg] using hit))
   exact complete_child c before member entry body target (by decide) whole
 
 theorem power_stage_pair {base : Address} (c d : Invocation base) {s t : State} (site : CallSite)
     (member : site ∈ callSites) (routine : site.routine = .power)
     (left : Cursor base c.cpu s site.start) (right : Cursor base d.cpu t site.start)
     (layout : SameLayout c.cpu d.cpu) (target source : Fin 4)
-    (writes : site.firstArg = .work target) (reads : site.secondArg = .work source)
-    (exponent : site.thirdArg = some .sqrtExponent) (apart : target ≠ source)
-    (reducedS : leftValue base c.cpu s site < modulus)
-    (reducedT : leftValue base d.cpu t site < modulus) :
+    (writes : site.thirdArg = some (.work target)) (reads : site.firstArg = .work source)
+    (exponent : site.secondArg = .sqrtExponent) (apart : target ≠ source)
+    (reducedS : powerInput base c.cpu s site < modulus)
+    (reducedT : powerInput base d.cpu t site < modulus) :
     ∃ s' t' events, events.length ≤ 230032 ∧ LinkedExecution (imageAt base) s events s' ∧ LinkedExecution (imageAt base) t events t' ∧
-      Updated base c.cpu s s' site.offset target (fromFp (power (toFp (leftValue base c.cpu s site)))) ∧
-      Updated base d.cpu t t' site.offset target (fromFp (power (toFp (leftValue base d.cpu t site)))) := by
+      Updated base c.cpu s s' site.offset target (fromFp (power (toFp (powerInput base c.cpu s site)))) ∧
+      Updated base d.cpu t t' site.offset target (fromFp (power (toFp (powerInput base d.cpu t site)))) := by
   have aS := work_aligned c left.pointers
   have aT := work_aligned d right.pointers
   obtain ⟨frontS, callS⟩ := dispatch left.pointers left.pc left.live aS c.alignedPC left.context member
@@ -122,29 +124,29 @@ theorem power_stage_pair {base : Address} (c d : Invocation base) {s t : State} 
   let et := called site t
   have ctxS := call_context c left.context callS
   have ctxT := call_context d right.context callT
-  have preS : fieldValue es.mem (es.readReg64 .x1) < modulus := by
-    rw [callS.entry.arg1, callS.memory]
+  have preS : fieldValue es.mem (es.readReg64 .x0) < modulus := by
+    rw [callS.entry.arg0, callS.memory]
     exact reducedS
-  have preT : fieldValue et.mem (et.readReg64 .x1) < modulus := by
-    rw [callT.entry.arg1, callT.memory]
+  have preT : fieldValue et.mem (et.readReg64 .x0) < modulus := by
+    rw [callT.entry.arg0, callT.memory]
     exact reducedT
-  let cs := power_invocation c site callS.entry ctxS routine source target reads writes exponent apart preS
-  let ct := power_invocation d site callT.entry ctxT routine source target reads writes exponent apart preT
+  let cs := power_invocation c site callS.entry ctxS routine (power_normal member routine) source target reads writes exponent apart preS
+  let ct := power_invocation d site callT.entry ctxT routine (power_normal member routine) source target reads writes exponent apart preT
   have viewS : cs.cpu = powerView base es := rfl
   have viewT : ct.cpu = powerView base et := rfl
-  have exS := power_exponent_value c ctxS (callS.entry.arg2 .sqrtExponent exponent) cs viewS
-  have exT := power_exponent_value d ctxT (callT.entry.arg2 .sqrtExponent exponent) ct viewT
-  have regs := trace_call_public layout callS.entry callT.entry (.inr (by rw [exponent]; rfl))
-  have shared : BlsFpPow.ARM64.SamePublic cs ct := by
-    refine ⟨⟨?_, ?_, exS.trans exT.symm⟩, ?_, ?_, ?_⟩
+  have exS := power_exponent_value c ctxS ((callS.entry.arg1 (power_normal member routine)).trans (by rw [exponent]; rfl)) cs viewS
+  have exT := power_exponent_value d ctxT ((callT.entry.arg1 (power_normal member routine)).trans (by rw [exponent]; rfl)) ct viewT
+  have regs := trace_call_public layout callS.entry callT.entry (by rw [writes]; rfl)
+  have shared : BlsFpPow.ARM64.Standard.SamePublic cs ct := by
+    refine ⟨?_, ?_, ?_, exS.trans exT.symm, ?_, ?_⟩
     · rw [viewS, viewT]
       exact regs.stack
-    · rw [viewS, viewT, power_exponent, power_exponent]
-      exact regs.values 2#5 (by decide)
     · rw [viewS, viewT, power_input, power_input]
+      exact regs.values 0#5 (by decide)
+    · rw [viewS, viewT, power_exponent, power_exponent]
       exact regs.values 1#5 (by decide)
     · rw [viewS, viewT, power_output, power_output]
-      exact regs.values 0#5 (by decide)
+      exact regs.values 2#5 (by decide)
     · rw [viewS, viewT]
       exact regs.values 30#5 (by decide)
   obtain ⟨s', t', trace, count, childS, childT, resultS, resultT⟩ := power_pair viewS viewT shared
@@ -174,7 +176,7 @@ private theorem inverse_complete {base : Address} (c : Invocation base) {s t : S
       Updated base c.cpu s t inverted.offset 0
         (fromFp (toFp (fieldValue s.mem (slot c.cpu 1).base)).inverse) := by
   have input : (called inverted s).readReg64 .x0 = (slot c.cpu 1).base := entry.entry.arg0
-  have output : (called inverted s).readReg64 .x1 = (slot c.cpu 0).base := entry.entry.arg1
+  have output : (called inverted s).readReg64 .x1 = (slot c.cpu 0).base := entry.entry.arg1 rfl
   have stored := result.value
   change fieldValue t.mem ((called inverted s).readReg64 .x1) =
     fromFp (toFp (fieldValue (called inverted s).mem ((called inverted s).readReg64 .x0))).inverse at stored
@@ -185,7 +187,7 @@ private theorem inverse_complete {base : Address} (c : Invocation base) {s t : S
       stored, ?_⟩
     intro p stack unchanged
     apply result.frame p stack
-    simpa only [BlsFpInverse.ARM64.outputArea, output] using unchanged
+    simpa only [BlsFpInverse.ARM64.Standard.outputArea, output] using unchanged
   exact complete_child c before (by decide +kernel) entry body 0 (by decide) inner
 
 theorem inverse_stage_pair {base : Address} (c d : Invocation base) {s t : State}
@@ -207,19 +209,19 @@ theorem inverse_stage_pair {base : Address} (c d : Invocation base) {s t : State
   have ctxT := call_context d right.context callT
   have inputS : es.readReg64 .x0 = (slot c.cpu 1).base := callS.entry.arg0
   have inputT : et.readReg64 .x0 = (slot d.cpu 1).base := callT.entry.arg0
-  have outputS : es.readReg64 .x1 = (slot c.cpu 0).base := callS.entry.arg1
-  have outputT : et.readReg64 .x1 = (slot d.cpu 0).base := callT.entry.arg1
-  have validS : BlsFpInverse.ARM64.inputValue es < modulus := by
+  have outputS : es.readReg64 .x1 = (slot c.cpu 0).base := callS.entry.arg1 rfl
+  have outputT : et.readReg64 .x1 = (slot d.cpu 0).base := callT.entry.arg1 rfl
+  have validS : BlsFpInverse.ARM64.Standard.inputValue es < modulus := by
     change fieldValue es.mem (es.readReg64 .x0) < modulus
     rw [inputS, callS.memory]
     exact reducedS
-  have validT : BlsFpInverse.ARM64.inputValue et < modulus := by
+  have validT : BlsFpInverse.ARM64.Standard.inputValue et < modulus := by
     change fieldValue et.mem (et.readReg64 .x0) < modulus
     rw [inputT, callT.memory]
     exact reducedT
   let readyS := inverse_ready c callS.entry ctxS validS
   let readyT := inverse_ready d callT.entry ctxT validT
-  have shared : BlsFpInverse.ARM64.SamePublic (inverseInvocation readyS) (inverseInvocation readyT) := by
+  have shared : BlsFpInverse.ARM64.Standard.SamePublic (inverseInvocation readyS) (inverseInvocation readyT) := by
     refine ⟨?_, ?_, ?_, ?_⟩
     · change es.sp = et.sp
       rw [callS.entry.pointers.work, callT.entry.pointers.work, work_base, work_base, layout.stack]

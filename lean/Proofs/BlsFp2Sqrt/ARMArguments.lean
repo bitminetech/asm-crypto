@@ -13,9 +13,9 @@ def address (s : State) : Pointer → Address
 
 structure Prepared (base : Address) (site : CallSite) (s t : State) : Prop where
   arg0 : t.readReg64 .x0 = address s site.firstArg
-  arg1 : t.readReg64 .x1 = address s site.secondArg
+  arg1 : site.half = false → t.readReg64 .x1 = address s site.secondArg
   arg2 : ∀ operand, site.thirdArg = some operand → t.readReg64 .x2 = address s operand
-  half : site.half = true → t.readReg64 .x2 = (halfArea base).base
+  half : site.half = true → t.readReg64 .x1 = (halfArea base).base
   input : t.readReg64 .x20 = s.readReg64 .x20
   output : t.readReg64 .x19 = s.readReg64 .x19
   exponent : t.readReg64 .x23 = s.readReg64 .x23
@@ -75,7 +75,7 @@ private theorem step_third (s : State) (operand : Pointer) (aligned : s.spAligne
     execute (operand.arg .x2) s = put s .x2 (address s operand) := pointer_effect s 2 operand aligned
 
 private theorem step_literal (s : State) (d : Address) :
-    execute (.adr false .x2 d) s = put s .x2 (s.pc + d) := rfl
+    execute (.adr false .x1 d) s = put s .x1 (s.pc + d) := rfl
 
 private theorem step_copy (s : State) :
     execute (move .x1 .x0) s = put s .x1 (s.readReg64 .x0) := by

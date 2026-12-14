@@ -4,7 +4,7 @@ namespace Crypto.BlsFp2Sqrt.RISCV64
 
 open Crypto.Baseline
 open Crypto.RISCV64 (Addr CPU)
-open Crypto.BlsFpPow.RISCV64 (Window)
+open Crypto.BlsFpPow.RISCV64.Standard (Window)
 open Crypto.HMACSHA256 (regionSlice regionSlice_inside regionSlice_valid regionSlices_disjoint)
 open Crypto.BlsFp2Inverse.RISCV64 (range_read range_write)
 open Crypto.BlsFp2Square.RISCV64 (ReadWindow WriteWindow)
@@ -12,39 +12,31 @@ open Crypto.BlsFp2Square.RISCV64 (ReadWindow WriteWindow)
 def scalarSites (i : Site) : Prop := (site i).routine = .multiply ∨ (site i).routine = .addition
 
 def destination (i : Site) : Fin 4 :=
-  match (site i).firstArg with
-  | .work j => j
+  match (site i).thirdArg with
+  | some (.work j) => j
   | _ => 0
 
-def rightPointer (i : Site) : Pointer := (site i).thirdArg.getD (.work 0)
+def rightPointer (i : Site) : Pointer := (site i).secondArg
 
 def rightArea (base : Addr) (s : CPU) (i : Site) : Region :=
   if (site i).half then halfArea base else operandArea base s (rightPointer i)
 
-theorem destination_exact (i : Site) (kind : scalarSites i) : (site i).firstArg = .work (destination i) := by
-  fin_cases i <;> rfl
-
-theorem right_present (i : Site) (kind : scalarSites i) (ordinary : (site i).half = false) :
-    (site i).thirdArg = some (rightPointer i) := by
-  fin_cases i <;> first | rfl | exact False.elim (by simpa [scalarSites, site, sites] using kind) | cases ordinary
+theorem destination_exact (i : Site) (kind : scalarSites i) :
+    (site i).thirdArg = some (.work (destination i)) := by
+  fin_cases i <;> first | rfl | cases kind <;> contradiction
 
 structure ScalarAt {base : Addr} (c : Invocation base) (i : Site) (s : CPU) : Prop where
-  dst : s.reg 10 = (slot c.cpu (destination i)).base
-  lhs : s.reg 11 = (operandArea base c.cpu (site i).secondArg).base
-  rhs : s.reg 12 = (rightArea base c.cpu i).base
+  dst : s.reg 12 = (slot c.cpu (destination i)).base
+  lhs : s.reg 10 = (operandArea base c.cpu (site i).firstArg).base
+  rhs : s.reg 11 = (rightArea base c.cpu i).base
 
 theorem scalar_at {base : Addr} {c : Invocation base} {s t : CPU} {i : Site} (entered : Entered c i s t)
     (kind : scalarSites i) : ScalarAt c i t := by
-  refine ⟨?_, entered.arg1, ?_⟩
-  · have wrote := entered.arg0
-    rw [destination_exact i kind] at wrote
-    exact wrote
-  · unfold rightArea
-    cases h : (site i).half
-    · simp only [h, Bool.false_eq_true, if_false]
-      exact entered.arg2 _ (right_present i kind h)
-    · simp only [h, if_true]
-      exact entered.half h
+  refine ⟨entered.arg2 _ (destination_exact i kind), entered.arg0, ?_⟩
+  unfold rightArea
+  cases h : (site i).half
+  · exact entered.arg1 h
+  · exact entered.half h
 
 theorem right_window {base : Addr} (c : Invocation base) (i : Site) : Window (rightArea base c.cpu i) := by
   unfold rightArea
@@ -76,17 +68,14 @@ theorem operand_separate {base : Addr} (c : Invocation base) (ptr : Pointer) :
   | sqrtExponent =>
     exact fun p h => c.separated p (.inl (child_inside c p h.1)) (.inr (.inl (.inl h.2)))
 
-theorem operand_alias {base : Addr} (c : Invocation base) (i : Fin 4) (ptr : Pointer) :
-    (slot c.cpu i).base = (operandArea base c.cpu ptr).base ∨
-      (slot c.cpu i).Disjoint (operandArea base c.cpu ptr) := by
+theorem operand_disjoint {base : Addr} (c : Invocation base) (i : Fin 4) (ptr : Pointer)
+    (distinct : ptr ≠ .work i) : (slot c.cpu i).Disjoint (operandArea base c.cpu ptr) := by
   cases ptr with
   | input lane =>
-    exact .inr (fun p h => c.stackInput p ⟨slot_inside c i h.1, coefficient_inside c lane h.2⟩)
+    exact fun p h => c.stackInput p ⟨slot_inside c i h.1, coefficient_inside c lane h.2⟩
   | work lane =>
-    by_cases equal : i = lane
-    · exact .inl (congrArg (fun n => (slot c.cpu n).base) equal)
-    · exact .inr (distinct_slots c equal)
+    exact distinct_slots c (fun h => distinct (congrArg Pointer.work h.symm))
   | sqrtExponent =>
-    exact .inr (fun p h => c.separated p (.inl (slot_inside c i h.1)) (.inr (.inl (.inl h.2))))
+    exact fun p h => c.separated p (.inl (slot_inside c i h.1)) (.inr (.inl (.inl h.2)))
 
 end Crypto.BlsFp2Sqrt.RISCV64

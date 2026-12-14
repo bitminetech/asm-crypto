@@ -2,6 +2,8 @@ import Proofs.BlsFp2Sqrt.X86Context
 
 namespace Crypto.BlsFp2Sqrt.X86_64
 
+variable [build : SqrtBuild]
+
 open Crypto.Baseline
 open X86
 open Crypto.HMACSHA256 (regionSlice regionSlice_inside regionSlice_valid regionSlices_disjoint)
@@ -10,39 +12,31 @@ open Crypto.BlsFpMul.X86_64 (Readable)
 def scalarSites (i : Site) : Prop := (site i).routine = .multiply ∨ (site i).routine = .addition
 
 def destination (i : Site) : Fin 4 :=
-  match (site i).firstArg with
-  | .work j => j
+  match (site i).thirdArg with
+  | some (.work j) => j
   | _ => 0
 
-def rightPointer (i : Site) : Pointer := (site i).thirdArg.getD (.work 0)
+def rightPointer (i : Site) : Pointer := (site i).secondArg
 
 def rightArea (base : Val) (s : Cpu) (i : Site) : Region :=
   if (site i).half then halfArea base else operandArea base s (rightPointer i)
 
-theorem destination_exact (i : Site) (kind : scalarSites i) : (site i).firstArg = .work (destination i) := by
-  fin_cases i <;> rfl
-
-theorem right_present (i : Site) (kind : scalarSites i) (ordinary : (site i).half = false) :
-    (site i).thirdArg = some (rightPointer i) := by
-  fin_cases i <;> first | rfl | exact False.elim (by simpa [scalarSites, site, sites] using kind) | cases ordinary
+theorem destination_exact (i : Site) (kind : scalarSites i) :
+    (site i).thirdArg = some (.work (destination i)) := by
+  fin_cases i <;> first | rfl | cases kind <;> contradiction
 
 structure ScalarAt {base : Val} (c : Invocation base) (i : Site) (s : Cpu) : Prop where
-  dst : s.regs.get .rdi = (slot c.cpu (destination i)).base
-  lhs : s.regs.get .rsi = (operandArea base c.cpu (site i).secondArg).base
-  rhs : s.regs.get .rdx = (rightArea base c.cpu i).base
+  dst : s.regs.get .rdx = (slot c.cpu (destination i)).base
+  lhs : s.regs.get .rdi = (operandArea base c.cpu (site i).firstArg).base
+  rhs : s.regs.get .rsi = (rightArea base c.cpu i).base
 
 theorem scalar_at {base : Val} {c : Invocation base} {s t : Cpu} {i : Site} (entered : Entered c i s t)
     (kind : scalarSites i) : ScalarAt c i t := by
-  refine ⟨?_, entered.arg1, ?_⟩
-  · have wrote := entered.arg0
-    rw [destination_exact i kind] at wrote
-    exact wrote
-  · unfold rightArea
-    cases h : (site i).half
-    · simp only [h, Bool.false_eq_true, if_false]
-      exact entered.arg2 _ (right_present i kind h)
-    · simp only [h, if_true]
-      exact entered.half h
+  refine ⟨entered.arg2 _ (destination_exact i kind), entered.arg0, ?_⟩
+  unfold rightArea
+  cases h : (site i).half
+  · exact entered.arg1 h
+  · exact entered.half h
 
 theorem coefficient_valid {base : Val} (c : Invocation base) (i : Fin 2) : (coefficient c.cpu i).Valid :=
   regionSlice_valid _ _ _ c.input.extent (by have := i.isLt; change 48 * Fin.val i + 48 ≤ 96; omega)

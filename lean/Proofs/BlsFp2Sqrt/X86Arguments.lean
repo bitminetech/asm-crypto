@@ -2,6 +2,8 @@ import Proofs.BlsFp2Sqrt.X86Entry
 
 namespace Crypto.BlsFp2Sqrt.X86_64
 
+variable [build : SqrtBuild]
+
 open X86
 open Crypto.ChaCha20.X86_64 (execute)
 open Crypto.BlsFp2Neg.X86_64 (lea_reg move_effect)
@@ -15,9 +17,11 @@ def Pointer.address (s : Cpu) : Pointer → Val
   | .work k => s.regs.get .rsp + BitVec.ofNat 64 (48 * k.val)
   | .sqrtExponent => s.regs.get .r14
 
-def third (i : Site) (s : Cpu) (base : Val) : Val :=
-  if (site i).half then (halfArea base).base
-  else ((site i).thirdArg.map (Pointer.address s)).getD (s.regs.get .rdx)
+def second (i : Site) (s : Cpu) (base : Val) : Val :=
+  if (site i).half then (halfArea base).base else (site i).secondArg.address s
+
+def third (i : Site) (s : Cpu) : Val :=
+  ((site i).thirdArg.map (Pointer.address s)).getD (s.regs.get .rdx)
 
 def target (i : Site) (base : Val) : Val := base + BitVec.ofInt 64 (site i).routine.delta
 def resume (i : Site) (base : Val) : Val := base + BitVec.ofNat 64 ((site i).offset + 5)
@@ -25,7 +29,7 @@ def resume (i : Site) (base : Val) : Val := base + BitVec.ofNat 64 ((site i).off
 def arguments (i : Site) (s : Cpu) : Cpu := execute (site i).prepare s
 
 structure Prepared (i : Site) (base : Val) (s out : Cpu) : Prop where
-  registers : out.regs = ((s.regs.set .rdi ((site i).firstArg.address s)).set .rsi ((site i).secondArg.address s)).set .rdx (third i s base)
+  registers : out.regs = ((s.regs.set .rdi ((site i).firstArg.address s)).set .rsi (second i s base)).set .rdx (third i s)
   pc : out.rip = base + BitVec.ofNat 64 (site i).offset
   live : out.ms = none
   memory : out.mem = s.mem
@@ -61,7 +65,7 @@ theorem prepare_effect (i : Site) (s : Cpu) (base : Val) (live : s.ms = none)
     Prepared i base s (arguments i s) := by
   fin_cases i <;> constructor <;>
     simp (config := {decide := true}) [arguments, site, sites, CallSite.start, CallSite.prepare,
-      Pointer.arg, Pointer.address, third, execute, step_lea_pointer, step_move, step_lea_relative, live,
+      Pointer.arg, Pointer.address, second, third, execute, step_lea_pointer, step_move, step_lea_relative, live,
       Regs.get_set_ne, Regs.get_set_same, pc, BitVec.add_assoc, halfArea]
   all_goals first | rfl | symm; exact set_current .rdx _
 
@@ -78,7 +82,7 @@ theorem call_effect (i : Site) (s : Cpu) (base : Val) (live : s.ms = none)
   have dest : s.rip + 5#64 + BitVec.ofInt 64 ((site i).routine.delta - (site i).offset - 5) =
       target i base := by
     rw [pc, target, BitVec.add_assoc, BitVec.add_assoc]
-    fin_cases i <;> rfl
+    cases build with | mk adx => cases adx <;> fin_cases i <;> rfl
   rw [CallSite.call, step_call_rel _ live (dest.symm ▸ canonicalTarget), dest, next]
   rfl
 

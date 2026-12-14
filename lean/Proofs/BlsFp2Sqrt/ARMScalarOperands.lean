@@ -17,7 +17,12 @@ def modulusGrant {base : Address} (c : Invocation base) {s : State} (ctx : Conte
     (off bytes : Nat) (fits : off + bytes ≤ 56) :
     s.mem.canRead ((modulusArea base).base + BitVec.ofNat 64 off) bytes = true :=
   caller_region_read _ _ c.constantsValid.2.2.2.2 (fun p hit =>
-    ctx.read p (c.readConstants p (.inr (.inr (.inr (.inr hit)))))) _ _ fits
+    ctx.read p (c.readConstants p (.inr (.inr (.inr (.inr (.inl hit))))))) _ _ fits
+
+theorem direct_modulus {base : Address} (c : Invocation base) {s : State} (ctx : Context base c.cpu s) :
+    readWords s.mem (directPool base).base = modulusWords := by
+  rw [← c.directModulus]
+  exact read_field_agree _ c.directValid (fun p hit => ctx.constants p (.inr (.inr (.inr (.inr (.inr hit))))))
 
 theorem modulus_value {base : Address} (c : Invocation base) {s : State} (ctx : Context base c.cpu s) :
     readWords s.mem (modulusArea base).base = modulusWords := by
@@ -29,7 +34,7 @@ theorem modulus_value {base : Address} (c : Invocation base) {s : State} (ctx : 
     omega
   · intro p hit
     apply ctx.constants p
-    refine .inr (.inr (.inr (.inr ?_)))
+    refine .inr (.inr (.inr (.inr (.inl ?_))))
     change (modulusArea base).base.toNat ≤ p.toNat ∧ p.toNat < (modulusArea base).base.toNat + 48 at hit
     change (modulusArea base).base.toNat ≤ p.toNat ∧ p.toNat < (modulusArea base).base.toNat + 56
     exact ⟨hit.1, by have := hit.2; omega⟩
@@ -40,7 +45,7 @@ theorem modulus_inverse {base : Address} (c : Invocation base) {s : State} (ctx 
   apply read64_eq_of_cells
   intro i
   apply ctx.constants _
-  refine .inr (.inr (.inr (.inr ?_)))
+  refine .inr (.inr (.inr (.inr (.inl ?_))))
   rw [BitVec.add_assoc, ← show BitVec.ofNat 64 48 = 48#64 by rfl, ← BitVec.ofNat_add]
   exact caller_region_contains_offset _ c.constantsValid.2.2.2.2 _ (by have := i.isLt; change 48 + i.val < 56; omega)
 
@@ -98,29 +103,37 @@ private theorem table_reads {m : Arm64.Memory} {p : Address} (r : Reads m p) : T
 
 theorem addition_operands {base : Address} (c : Invocation base) {s : State}
     (ctx : Context base c.cpu s) (pc : s.pc = addAt base) (i : Fin 4)
-    (dest : s.readReg64 .x0 = (slot c.cpu i).base)
-    (left : Readable base c.cpu s (s.readReg64 .x1)) (right : Readable base c.cpu s (s.readReg64 .x2))
-    (leftReduced : fieldValue s.mem (s.readReg64 .x1) < modulus)
-    (rightReduced : fieldValue s.mem (s.readReg64 .x2) < modulus) : BlsFpAdd.ARM64.Operands s := by
-  have table : BlsFpAdd.ARM64.constantAddr s = (modulusArea base).base := by
-    unfold BlsFpAdd.ARM64.constantAddr modulusArea BlsFpMul.ARM64.modulusRegion
-    rw [pc]
-    simp only [mulAt, addAt, atDelta, BitVec.add_assoc]
+    (dest : s.readReg64 .x2 = (slot c.cpu i).base)
+    (left : Readable base c.cpu s (s.readReg64 .x0)) (right : Readable base c.cpu s (s.readReg64 .x1))
+    (leftReduced : fieldValue s.mem (s.readReg64 .x0) < modulus)
+    (rightReduced : fieldValue s.mem (s.readReg64 .x1) < modulus) :
+    BlsFpAdd.ARM64.Standard.Operands (runDecoded BlsFpAdd.ARM64.Standard.entryMoves s) := by
+  obtain ⟨dst, lhs, rhs, _, mem, _, _, shifted⟩ := BlsFpAdd.ARM64.Standard.prefix_effect s
+  have poolEq : BlsFpAdd.ARM64.Standard.constantAddr (runDecoded BlsFpAdd.ARM64.Standard.entryMoves s) = (directPool base).base := by
+    rw [BlsFpAdd.ARM64.Standard.constantAddr, shifted, pc]
+    unfold directPool BlsFpAdd.ARM64.Standard.modulusRegion
+    simp only [BitVec.add_assoc]
     rfl
-  refine ⟨left.read, right.read, ?_, ?_, dest.symm ▸ slot_writes c ctx i, leftReduced, rightReduced⟩
-  · intro j
-    rw [table]
-    exact modulusGrant c ctx _ _ (by have := j.isLt; change j.val * 8 + 8 ≤ 56; omega)
-  · rw [table]
-    exact modulus_value c ctx
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  · rw [mem, lhs]; exact left.read
+  · rw [mem, rhs]; exact right.read
+  · rw [mem, poolEq]
+    intro j
+    exact caller_region_read _ _ c.directValid
+      (fun p hit => ctx.read p (c.readConstants p (.inr (.inr (.inr (.inr (.inr hit))))))) _ _
+      (by have := j.isLt; change j.val * 8 + 8 ≤ 48; omega)
+  · rw [mem, poolEq]; exact direct_modulus c ctx
+  · rw [mem, dst, dest]; exact slot_writes c ctx i
+  · rw [mem, lhs]; exact leftReduced
+  · rw [mem, rhs]; exact rightReduced
 
 theorem multiply_operands {base : Address} (c : Invocation base) {s : State}
     (ctx : Context base c.cpu s) (pc : s.pc = mulAt base) (i : Fin 4)
-    (held : Pointers base c.cpu s) (dest : s.readReg64 .x0 = (slot c.cpu i).base)
-    (left : Readable base c.cpu s (s.readReg64 .x1)) (right : Readable base c.cpu s (s.readReg64 .x2))
-    (canonical : fieldValue s.mem (s.readReg64 .x2) < modulus) : BlsFpMul.ARM64.Operands s := by
-  have table : BlsFpMul.ARM64.tableAddress s = (modulusArea base).base := by
-    unfold BlsFpMul.ARM64.tableAddress modulusArea BlsFpMul.ARM64.modulusRegion
+    (held : Pointers base c.cpu s) (dest : s.readReg64 .x2 = (slot c.cpu i).base)
+    (left : Readable base c.cpu s (s.readReg64 .x0)) (right : Readable base c.cpu s (s.readReg64 .x1))
+    (canonical : fieldValue s.mem (s.readReg64 .x1) < modulus) : BlsFpMul.ARM64.StagedOperands s := by
+  have table : BlsFpMul.ARM64.stagedTableAddress s = (modulusArea base).base := by
+    unfold BlsFpMul.ARM64.stagedTableAddress modulusArea BlsFpMul.ARM64.StandardCall.modulusRegion
     rw [pc]
   have spill : (nestedFrame s 32).Valid := nested_frame_valid c held 32 (by decide)
   have inside (p : Address) (member : (nestedFrame s 32).Contains p) : (childArea c.cpu).Contains p :=
@@ -158,7 +171,7 @@ theorem multiply_operands {base : Address} (c : Invocation base) {s : State}
   · exact BlsFp2Square.ARM64.local_apart _ _ spill right.valid (sep _ right)
   · rw [table]
     exact BlsFp2Square.ARM64.local_apart _ (modulusArea base) spill c.constantsValid.2.2.2.2
-      (fun p hit => c.constantsDisjoint p (.inr (frameGrant p hit.1)) (.inr (.inr (.inr (.inr hit.2)))))
+      (fun p hit => c.constantsDisjoint p (.inr (frameGrant p hit.1)) (.inr (.inr (.inr (.inr (.inl hit.2))))))
   · rw [dest]
     exact BlsFp2Square.ARM64.local_apart _ _ (slot_valid c i) spill
       (fun p hit => child_slot_disjoint c i p ⟨inside p hit.2, hit.1⟩)

@@ -2,6 +2,9 @@
 """Replay the declarations named by a successful Lean axiom audit."""
 
 import argparse
+from concurrent.futures import ThreadPoolExecutor
+import os
+import sys
 from pathlib import Path
 import re
 import subprocess
@@ -35,11 +38,21 @@ def main():
     lean_options = []
     if args.lean_thread_stack_kb is not None:
         lean_options.append(f"--tstack={args.lean_thread_stack_kb}")
-    for module, claims in runs:
-        subprocess.run(
+    def replay(run):
+        module, claims = run
+        return subprocess.run(
             ["lake", "env", "lean", *lean_options, "--run", "tests/runner/lean/ReplayEqual.lean", module, *sorted(claims)],
-            check=True,
-        )
+            check=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+        ).stdout
+
+    workers = max(1, min(3, len(runs), int(os.getenv("ASM_CRYPTO_REPLAY_JOBS", "1"))))
+    with ThreadPoolExecutor(max_workers=workers) as pool:
+        try:
+            for data in pool.map(replay, runs):
+                sys.stdout.buffer.write(data)
+        except subprocess.CalledProcessError as error:
+            sys.stderr.buffer.write(error.stdout)
+            raise
 
 
 if __name__ == "__main__":

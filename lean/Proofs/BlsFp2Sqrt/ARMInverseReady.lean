@@ -22,50 +22,53 @@ theorem inverse_address (base : Address) :
 def inverted : CallSite := ⟨376, .inverse, .work 1, .work 0, none, false⟩
 
 private theorem parent_constants (base : Address) (p : Address)
-    (inside : BlsFpInverse.ARM64.constantsMember (inverseAt base) p) :
+    (inside : BlsFpInverse.ARM64.Standard.constantsMember (inverseAt base) p) :
     constantsMember base p := by
-  unfold BlsFpInverse.ARM64.constantsMember BlsFpInverse.ARM64.oneArea BlsFpInverse.ARM64.modulusArea BlsFpInverse.ARM64.mulAt at inside
+  unfold BlsFpInverse.ARM64.Standard.constantsMember BlsFpInverse.ARM64.Standard.oneArea BlsFpInverse.ARM64.Standard.modulusArea BlsFpInverse.ARM64.Standard.mulAt at inside
   rw [inverse_power, power_product] at inside
-  exact .inr (.inr inside)
+  rcases inside with exp | one | prime
+  · exact .inr (.inr (.inl exp))
+  · exact .inr (.inr (.inr (.inl one)))
+  · exact .inr (.inr (.inr (.inr (.inl prime))))
 
-private theorem parent_code (base : Address) (i : BlsFpInverse.ARM64.Image) :
-    ∃ j, codeArea base j = BlsFpInverse.ARM64.codeArea (inverseAt base) i ∧
-      imageAt base j = BlsFpInverse.ARM64.imageAt (inverseAt base) i := by
+private theorem parent_code (base : Address) (i : BlsFpInverse.ARM64.Standard.Image) :
+    ∃ j, codeArea base j = BlsFpInverse.ARM64.Standard.codeArea (inverseAt base) i ∧
+      imageAt base j = BlsFpInverse.ARM64.Standard.imageAt (inverseAt base) i := by
   cases i
   · exact ⟨.inverse, rfl, rfl⟩
   · refine ⟨.power, ?_, ?_⟩
-    · change BlsFpPow.ARM64.wrapperArea (powerAt base) =
-        BlsFpPow.ARM64.wrapperArea (BlsFpInverse.ARM64.powAt (inverseAt base))
+    · change BlsFpPow.ARM64.Standard.wrapperArea (powerAt base) =
+        BlsFpPow.ARM64.Standard.wrapperArea (BlsFpInverse.ARM64.Standard.powAt (inverseAt base))
       rw [inverse_power]
     · exact inverse_image base .power
   · refine ⟨.multiply, ?_, ?_⟩
-    · change BlsFpMul.ARM64.imageRegion (mulAt base) =
-        BlsFpMul.ARM64.imageRegion (BlsFpInverse.ARM64.mulAt (inverseAt base))
-      unfold BlsFpInverse.ARM64.mulAt
+    · change BlsFpMul.ARM64.StandardCall.imageRegion (nestedMulAt base) =
+        BlsFpMul.ARM64.StandardCall.imageRegion (BlsFpInverse.ARM64.Standard.mulAt (inverseAt base))
+      unfold BlsFpInverse.ARM64.Standard.mulAt
       rw [inverse_power, power_product]
     · exact inverse_image base .multiply
 
 theorem inverse_ready {base : Address} (c : Invocation base) {s : State}
     (atChild : Entered base c.cpu s inverted) (ctx : Context base c.cpu s)
-    (reduced : BlsFpInverse.ARM64.inputValue s < modulus) :
+    (reduced : BlsFpInverse.ARM64.Standard.inputValue s < modulus) :
     InverseReady (inverseAnchor base) s := by
-  have hi : BlsFpInverse.ARM64.inputArea s = slot c.cpu 1 := by
+  have hi : BlsFpInverse.ARM64.Standard.inputArea s = slot c.cpu 1 := by
     change (⟨s.readReg64 .x0, 48⟩ : Region) = _
     rw [atChild.arg0]
     rfl
-  have ho : BlsFpInverse.ARM64.outputArea s = slot c.cpu 0 := by
+  have ho : BlsFpInverse.ARM64.Standard.outputArea s = slot c.cpu 0 := by
     change (⟨s.readReg64 .x1, 48⟩ : Region) = _
-    rw [atChild.arg1]
+    rw [atChild.arg1 rfl]
     rfl
-  have frameEq : BlsFpInverse.ARM64.frame s = nestedFrame s 1040 := rfl
-  have inner (p : Address) (member : (BlsFpInverse.ARM64.frame s).Contains p) :
+  have frameEq : BlsFpInverse.ARM64.Standard.frame s = nestedFrame s 1040 := rfl
+  have inner (p : Address) (member : (BlsFpInverse.ARM64.Standard.frame s).Contains p) :
       (childArea c.cpu).Contains p :=
     nested_frame_inside c atChild.pointers 1040 (by decide) p (frameEq ▸ member)
-  have childInFrame (p : Address) (member : (BlsFpInverse.ARM64.frame s).Contains p) :
+  have childInFrame (p : Address) (member : (BlsFpInverse.ARM64.Standard.frame s).Contains p) :
       (frame c.cpu).Contains p :=
     regionSlice_inside _ _ _ (frame_valid c) (by change 0 + 1040 ≤ 1328; decide) p (inner p member)
   have exclusive (p : Address)
-      (member : (BlsFpInverse.ARM64.scope (inverseAt base) s).exclusive p) :
+      (member : (BlsFpInverse.ARM64.Standard.scope (inverseAt base) s).exclusive p) :
       (scope base c.cpu).exclusive p := by
     rcases member with result | spill
     · exact .inr (slot_inside c 0 p (ho ▸ result))
@@ -99,14 +102,14 @@ theorem inverse_ready {base : Address} (c : Invocation base) {s : State}
       change r.base.toNat ≤ p.toNat ∧ p.toNat < r.base.toNat + r.bytes
       rw [size]
       exact hit
-  have modBase : (BlsFpInverse.ARM64.modulusArea (inverseAt base)).base = (modulusArea base).base := by
-    unfold BlsFpInverse.ARM64.modulusArea modulusArea BlsFpInverse.ARM64.mulAt
+  have modBase : (BlsFpInverse.ARM64.Standard.modulusArea (inverseAt base)).base = (modulusArea base).base := by
+    unfold BlsFpInverse.ARM64.Standard.modulusArea modulusArea BlsFpInverse.ARM64.Standard.mulAt
     rw [inverse_power, power_product]
-  have oneBase : BlsFpInverse.ARM64.oneArea (inverseAt base) = oneArea base := by
-    unfold BlsFpInverse.ARM64.oneArea oneArea
+  have oneBase : BlsFpInverse.ARM64.Standard.oneArea (inverseAt base) = oneArea base := by
+    unfold BlsFpInverse.ARM64.Standard.oneArea oneArea
     rw [inverse_power]
-  have modArea : BlsFpInverse.ARM64.modulusArea (inverseAt base) = modulusArea base := by
-    unfold BlsFpInverse.ARM64.modulusArea modulusArea BlsFpInverse.ARM64.mulAt
+  have modArea : BlsFpInverse.ARM64.Standard.modulusArea (inverseAt base) = modulusArea base := by
+    unfold BlsFpInverse.ARM64.Standard.modulusArea modulusArea BlsFpInverse.ARM64.Standard.mulAt
     rw [inverse_power, power_product]
   refine {
     live := atChild.live

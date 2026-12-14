@@ -20,14 +20,13 @@ def target (i : Site) (base : Addr) : Addr := base + BitVec.ofInt 64 (site i).ro
 def resume (i : Site) (base : Addr) : Addr := base + BitVec.ofNat 64 ((site i).offset + 4)
 
 def third (i : Site) (base : Addr) (s : CPU) : Addr :=
-  if (site i).half then (halfArea base).base
-  else ((site i).thirdArg.map (Pointer.address s)).getD (s.reg 12)
+  ((site i).thirdArg.map (Pointer.address s)).getD (s.reg 12)
 
 def arguments (i : Site) (s : CPU) : CPU := runDecoded (site i).prepare s
 
 structure Prepared (i : Site) (base : Addr) (s out : CPU) : Prop where
   arg0 : out.reg 10 = (site i).firstArg.address s
-  arg1 : out.reg 11 = (site i).secondArg.address s
+  arg1 : out.reg 11 = if (site i).half then (halfArea base).base else (site i).secondArg.address s
   arg2 : out.reg 12 = third i base s
   remains : ∀ r, r ≠ 10#5 → r ≠ 11#5 → r ≠ 12#5 → out.reg r = s.reg r
   pc : out.pc = base + BitVec.ofNat 64 (site i).offset

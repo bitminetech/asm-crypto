@@ -10,10 +10,10 @@ open Crypto.BlsFp6Mul (fromFp toFp)
 open Crypto.BlsG1Add.ARM64 (boolWord)
 open EthLib.Cryptography.Bls (Fp)
 
-private def preDelta : CallSite := ⟨184, .addition, .work 1, .input 0, some (.work 0), false⟩
-private def halfDelta : CallSite := ⟨200, .multiply, .work 1, .work 1, none, true⟩
-private def powDelta : CallSite := ⟨284, .power, .work 2, .work 1, some .sqrtExponent, false⟩
-private def sqrDelta : CallSite := ⟨300, .multiply, .work 0, .work 2, some (.work 2), false⟩
+private def preDelta : CallSite := ⟨184, .addition, .input 0, .work 0, some (.work 2), false⟩
+private def halfDelta : CallSite := ⟨200, .multiply, .work 2, .work 2, some (.work 1), true⟩
+private def powDelta : CallSite := ⟨284, .power, .work 1, .sqrtExponent, some (.work 2), false⟩
+private def sqrDelta : CallSite := ⟨300, .multiply, .work 2, .work 2, some (.work 0), false⟩
 
 def delta (s : State) : Fp := realOrDelta (inputPair s) (sqrtNorm s)
 def realCandidate (s : State) : Fp := power (delta s)
@@ -33,15 +33,15 @@ theorem root_pair {base : Address} (c d : Invocation base) {s t : State}
   have aS : leftValue base c.cpu s preDelta = fromFp (inputFp c.cpu 0) := operand_eq c left.next.context 0
   have aT : leftValue base d.cpu t preDelta = fromFp (inputFp d.cpu 0) := operand_eq d right.next.context 0
   obtain ⟨s₁, t₁, a, aCount, pathS, pathT, sumS, sumT⟩ := addition_stage_pair c d preDelta
-    (by decide +kernel) rfl 1 rfl (.inr rfl) left.next right.next layout
+    (by decide +kernel) rfl 2 rfl rfl left.next right.next layout
     (reduced_eq _ _ aS) (reduced_eq _ _ left.squareRoot) (reduced_eq _ _ aT) (reduced_eq _ _ right.squareRoot)
   have sum_one (k : Invocation base) {u v : State}
       (arg : leftValue base k.cpu u preDelta = fromFp (inputFp k.cpu 0))
       (root : workValue k.cpu u 0 = fromFp (sqrtNorm k.cpu))
-      (update : Updated base k.cpu u v preDelta.offset 1
+      (update : Updated base k.cpu u v preDelta.offset 2
         ((leftValue base k.cpu u preDelta + rightValue base k.cpu u preDelta) % modulus)) :
-      workValue k.cpu v 1 = fromFp (inputFp k.cpu 0 + sqrtNorm k.cpu) := by
-    have eq : workValue k.cpu v 1 = (leftValue base k.cpu u preDelta + workValue k.cpu u 0) % modulus :=
+      workValue k.cpu v 2 = fromFp (inputFp k.cpu 0 + sqrtNorm k.cpu) := by
+    have eq : workValue k.cpu v 2 = (leftValue base k.cpu u preDelta + workValue k.cpu u 0) % modulus :=
       update.valueStored
     rw [eq, arg, root, add_value]
   have sumValueS := sum_one c aS left.squareRoot sumS
@@ -49,16 +49,16 @@ theorem root_pair {base : Address} (c d : Invocation base) {s t : State}
   have hS : rightValue base c.cpu s₁ halfDelta = fromFp ((Fp.ofNat 2).inverse) := half_value c sumS.atNext.context
   have hT : rightValue base d.cpu t₁ halfDelta = fromFp ((Fp.ofNat 2).inverse) := half_value d sumT.atNext.context
   obtain ⟨s₂, t₂, h, hCount, halfS, halfT, mulS, mulT⟩ := product_stage_pair c d halfDelta
-    (by decide +kernel) rfl 1 rfl (.inl rfl) sumS.atNext sumT.atNext layout
+    (by decide +kernel) rfl 1 rfl rfl sumS.atNext sumT.atNext layout
     (reduced_eq _ _ hS) (reduced_eq _ _ hT)
   have half_one (k : Invocation base) {u v : State}
-      (summed : workValue k.cpu u 1 = fromFp (inputFp k.cpu 0 + sqrtNorm k.cpu))
+      (summed : workValue k.cpu u 2 = fromFp (inputFp k.cpu 0 + sqrtNorm k.cpu))
       (arg : rightValue base k.cpu u halfDelta = fromFp ((Fp.ofNat 2).inverse))
       (update : Updated base k.cpu u v halfDelta.offset 1
         (BlsFpMul.referenceValue (leftValue base k.cpu u halfDelta) (rightValue base k.cpu u halfDelta))) :
       workValue k.cpu v 1 = fromFp ((inputFp k.cpu 0 + sqrtNorm k.cpu) * (Fp.ofNat 2).inverse) := by
     have eq : workValue k.cpu v 1 = BlsFpMul.referenceValue
-        (workValue k.cpu u 1) (rightValue base k.cpu u halfDelta) := update.valueStored
+        (workValue k.cpu u 2) (rightValue base k.cpu u halfDelta) := update.valueStored
     rw [eq, summed, arg, mul_value]
   have halfValueS := half_one c sumValueS hS mulS
   have halfValueT := half_one d sumValueT hT mulT
@@ -77,7 +77,7 @@ theorem root_pair {base : Address} (c d : Invocation base) {s t : State}
     (reduced_eq _ _ uS) (reduced_eq _ _ uT)
   have cand_one (k : Invocation base) {u v : State}
       (actual : workValue k.cpu u 1 = fromFp (delta k.cpu))
-      (update : Updated base k.cpu u v powDelta.offset 2 (fromFp (power (toFp (leftValue base k.cpu u powDelta))))) :
+      (update : Updated base k.cpu u v powDelta.offset 2 (fromFp (power (toFp (powerInput base k.cpu u powDelta))))) :
       workValue k.cpu v 2 = fromFp (realCandidate k.cpu) := by
     have eq : workValue k.cpu v 2 = fromFp (power (toFp (workValue k.cpu u 1))) := update.valueStored
     rw [eq, actual, roundtrip]
@@ -85,7 +85,7 @@ theorem root_pair {base : Address} (c d : Invocation base) {s t : State}
   have actualS := cand_one c uS candS
   have actualT := cand_one d uT candT
   obtain ⟨s₄, t₄, k, kCount, squareS, squareT, cmpS, cmpT⟩ := product_stage_pair c d sqrDelta
-    (by decide +kernel) rfl 0 rfl (.inr rfl) candS.atNext candT.atNext layout
+    (by decide +kernel) rfl 0 rfl rfl candS.atNext candT.atNext layout
     (reduced_eq _ _ actualS) (reduced_eq _ _ actualT)
   have square_one (k : Invocation base) {u v : State}
       (actual : workValue k.cpu u 2 = fromFp (realCandidate k.cpu))

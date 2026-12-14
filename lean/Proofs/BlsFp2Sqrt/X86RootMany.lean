@@ -4,6 +4,8 @@ import Proofs.X86_64.Memory64
 
 namespace Crypto.BlsFp2Sqrt.X86_64
 
+variable [build : SqrtBuild]
+
 open X86 Crypto.Baseline
 open Crypto.X86_64 (Event byteView byteView_read64 byteView_write64)
 open Crypto.ChaCha20.X86_64 (execute)
@@ -128,10 +130,10 @@ theorem root_many {s : Cpu} (live : s.ms = none) (rights : OutputRights (outputV
     · rw [step.pc, prev.pc, root_length_succ, BitVec.ofNat_add, BitVec.add_assoc]
 
 theorem root_packet {base : Val} {c : Invocation base} {s : Cpu}
-    (pc : s.rip = base+489#64) (live : s.ms = none) (rights : OutputRights (outputView s))
+    (pc : s.rip = base+491#64) (live : s.ms = none) (rights : OutputRights (outputView s))
     (grants : ∀ i, i < 6 → RootGrants c.authority s i)
     (n : Nat) (short : n ≤ 6) :
-    AllowedPacket base c.authority 489 (rootPrefix n) s
+    AllowedPacket base c.authority 491 (rootPrefix n) s
       (rootTrace s.rip (s.regs.get .rsp) (s.regs.get .rbx) n) (execute (rootPrefix n) s) := by
   induction n with
   | zero => exact ⟨rfl,rfl⟩
@@ -145,12 +147,12 @@ theorem root_packet {base : Val} {c : Invocation base} {s : Cpu}
       have g := grants n (by omega)
       exact ⟨by simpa only [sp] using g.read0, by simpa only [sp] using g.read1,
         by simpa only [dst] using g.write0, by simpa only [dst] using g.write1⟩
-    have address : t.rip = base+BitVec.ofNat 64 (489+rootLength n) := by
+    have address : t.rip = base+BitVec.ofNat 64 (491+rootLength n) := by
       rw [computed.pc, pc, BitVec.ofNat_add, BitVec.add_assoc]
-    have fits : 489+rootLength n+((rootWord n).map Instr.len).sum ≤ byteLength instructionBytes := by
+    have fits : 491+rootLength n+((rootWord n).map Instr.len).sum ≤ byteLength instructionBytes := by
       have lt : n < 6 := by omega
-      interval_cases n <;> decide +kernel
-    have rear := root_allowed c n (489+rootLength n) address computed.live next fits
+      interval_cases n <;> first | decide +kernel | cases build with | mk adx => cases adx <;> decide +kernel
+    have rear := root_allowed c n (491+rootLength n) address computed.live next fits
     rw [computed.pc, sp, dst] at rear
     rw [root_prefix_succ, execute_append, rootTrace]
     exact append_allowed before rear
@@ -173,21 +175,21 @@ theorem root_rights_at {base : Val} {c : Invocation base} {s : Cpu} (ptr : Point
   have apart : (outputArea c.cpu).Disjoint src := fun p h => c.stackOutput p ⟨srcInside p h.2,h.1⟩
   refine ⟨output_rights (srcShape ▸ srcValid) (dstShape ▸ c.outputValid) (srcShape ▸ dstShape ▸ apart), ?_⟩
   intro i short
-  have addrLo : s.regs.get .rsp+BitVec.ofNat 64 (96+8*i) = src.base+BitVec.ofNat 64 (8*i) := by
+  have addrLo : s.regs.get .rsp+BitVec.ofNat 64 (96+8 * i) = src.base+BitVec.ofNat 64 (8 * i) := by
     rw [BitVec.ofNat_add, ← BitVec.add_assoc, source]
-  have addrHi : s.regs.get .rsp+BitVec.ofNat 64 (144+8*i) = src.base+BitVec.ofNat 64 (48+8*i) := by
+  have addrHi : s.regs.get .rsp+BitVec.ofNat 64 (144+8 * i) = src.base+BitVec.ofNat 64 (48+8 * i) := by
     rw [BitVec.ofNat_add, BitVec.ofNat_add, show 144#64 = 96#64+48#64 by rfl,
-      ← BitVec.add_assoc _ _ (BitVec.ofNat 64 (8*i)),
+      ← BitVec.add_assoc _ _ (BitVec.ofNat 64 (8 * i)),
       ← BitVec.add_assoc (s.regs.get .rsp) 96#64 48#64, source]
     rw [BitVec.add_assoc]
   constructor
   · rw [addrLo]
-    exact region_access src srcValid false (fun p h => c.stackRead p (srcInside p h)) (8*i) 8 (by change 8*i+8 ≤ 96; omega)
+    exact region_access src srcValid false (fun p h => c.stackRead p (srcInside p h)) (8 * i) 8 (by change 8 * i+8 ≤ 96; omega)
   · rw [addrHi]
-    exact region_access src srcValid false (fun p h => c.stackRead p (srcInside p h)) (48+8*i) 8 (by change 48+8*i+8 ≤ 96; omega)
+    exact region_access src srcValid false (fun p h => c.stackRead p (srcInside p h)) (48+8 * i) 8 (by change 48+8 * i+8 ≤ 96; omega)
   · rw [output]
-    exact region_access _ c.outputValid true (c.outputWrite acceptedCall) _ _ (by change 8*i+8 ≤ 96; omega)
+    exact region_access _ c.outputValid true (c.outputWrite acceptedCall) _ _ (by change 8 * i+8 ≤ 96; omega)
   · rw [output]
-    exact region_access _ c.outputValid true (c.outputWrite acceptedCall) _ _ (by change 48+8*i+8 ≤ 96; omega)
+    exact region_access _ c.outputValid true (c.outputWrite acceptedCall) _ _ (by change 48+8 * i+8 ≤ 96; omega)
 
 end Crypto.BlsFp2Sqrt.X86_64

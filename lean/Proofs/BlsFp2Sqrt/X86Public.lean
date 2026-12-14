@@ -2,6 +2,8 @@ import Proofs.BlsFp2Sqrt.X86Schedule
 
 namespace Crypto.BlsFp2Sqrt.X86_64
 
+variable [build : SqrtBuild]
+
 open X86
 
 /-- The implementation may disclose whether the input admits a root.

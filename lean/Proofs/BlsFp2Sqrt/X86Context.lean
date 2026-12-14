@@ -3,12 +3,14 @@ import Proofs.BlsFp2Inverse.X86InverseCall
 
 namespace Crypto.BlsFp2Sqrt.X86_64
 
+variable [build : SqrtBuild]
+
 open X86 Crypto.Baseline
 open Crypto.X86_64 (Event)
 open Crypto.X86_64.FieldReplay (loaded)
 open Crypto.X86_64.Linked (LinkedReplay)
 open Crypto.HMACSHA256 (regionSlice regionSlice_valid regionSlice_inside regionSlices_disjoint)
-open Crypto.BlsFpInverse.X86_64 (limbs_kept)
+open Crypto.BlsFpInverse.X86_64.Standard (limbs_kept)
 open Crypto.BlsFpMul.X86_64 (Readable readLimbs)
 
 set_option maxRecDepth 16000
@@ -43,20 +45,27 @@ theorem Context.one {base : Val} {c : Invocation base} {s : Cpu} (ctx : Context 
   rw [equal]
   exact c.oneValue
 
+theorem pool_size (base : Val) : (poolArea base).bytes = 56 := by
+  unfold poolArea BlsFpPow.X86_64.Standard.poolArea
+  cases build.adx <;> rfl
+
 theorem Context.pool {base : Val} {c : Invocation base} {s : Cpu} (ctx : Context c s) :
-    BlsFpMul.X86_64.modulusWords s (multiplyAt base) = Crypto.BlsFpNeg.modulusWords := by
-  have eq := limbs_kept c.cpu.mem s.mem (poolArea base) c.pool.extent (by change 48 ≤ 56; decide)
-    (fun p h => ctx.constants p (.inr (.inr (.inr (.inr h)))))
+    readLimbs s.mem (poolArea base).base = Crypto.BlsFpNeg.modulusWords := by
+  have eq := limbs_kept c.cpu.mem s.mem (poolArea base) c.pool.extent (by rw [pool_size]; decide)
+    (fun p h => ctx.constants p (.inr (.inr (.inr (.inr (.inl h))))))
   exact eq.trans c.modulusValue
 
 theorem Context.inverse {base : Val} {c : Invocation base} {s : Cpu} (ctx : Context c s) :
-    BlsFpMul.X86_64.constantWord s (multiplyAt base) 48 = BitVec.ofNat 64 BlsFpMul.negInverse := by
+    s.mem.readSize .q ((poolArea base).base + 48#64) = BitVec.ofNat 64 BlsFpMul.negInverse := by
   have eq := Crypto.P256.ModPow.X86_64.read_word_of_agreement c.cpu.mem s.mem (poolArea base)
-    c.pool.extent (fun p h => ctx.constants p (.inr (.inr (.inr (.inr h))))) 48 (by change 48 + 8 ≤ 56; decide)
-  change s.mem.readSize .q (multiplyAt base + BitVec.ofNat 64 BlsFpMul.x86ModulusOffset + BitVec.ofNat 64 48) =
-    c.cpu.mem.readSize .q (multiplyAt base + BitVec.ofNat 64 BlsFpMul.x86ModulusOffset + BitVec.ofNat 64 48) at eq
-  rw [BitVec.add_assoc, ← BitVec.ofNat_add] at eq
+    c.pool.extent (fun p h => ctx.constants p (.inr (.inr (.inr (.inr (.inl h)))))) 48 (by rw [pool_size])
   exact eq.trans c.inverseValue
+
+theorem Context.add_modulus {base : Val} {c : Invocation base} {s : Cpu} (ctx : Context c s) :
+    readLimbs s.mem (addPool base).base = Crypto.BlsFpNeg.modulusWords := by
+  have eq := limbs_kept c.cpu.mem s.mem (addPool base) c.addLiteral.extent (by change 48 ≤ 48; decide)
+    (fun p h => ctx.constants p (.inr (.inr (.inr (.inr (.inr h))))))
+  exact eq.trans c.addValue
 
 theorem slot_valid {base : Val} (c : Invocation base) (i : Fin 4) : (slot c.cpu i).Valid :=
   regionSlice_valid _ _ _ (frame_valid c) (by have := i.isLt; change 1016 + 48 * Fin.val i + 48 ≤ 1264; omega)

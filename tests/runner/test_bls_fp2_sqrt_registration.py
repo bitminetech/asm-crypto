@@ -2,6 +2,10 @@ import json
 import unittest
 from pathlib import Path
 
+import sys
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
 from hmac_equal import BLS_FP2_SQRT, expected_statement
 from proof_replay_evidence import RECIPES
 
@@ -16,7 +20,8 @@ class BlsFp2SqrtRegistrationTests(unittest.TestCase):
         dependencies = [line for line in producer.splitlines() if "needs: [supporting-proofs," in line]
         self.assertEqual(len(dependencies), 1)
         self.assertEqual(dependencies[0].count("bls-fp2-sqrt-proofs"), 1)
-        self.assertIn("proofs: --bls-fp2-sqrt", job)
+        self.assertIn("check_bls_fp2_sqrt_supporting_proofs.sh", job)
+        self.assertIn("*download-vectors", job)
         self.assertIn("hmac_equal.py check --bls-fp2-sqrt", job)
         self.assertIn("BLS_FP2_SQRT_EXPECTED_MANIFEST_SHA256", job)
         receipts = producer.split('if [ "$BLS_FP2_SQRT_PROOFS_RESULT"', 1)[1].split(
@@ -30,7 +35,9 @@ class BlsFp2SqrtRegistrationTests(unittest.TestCase):
 
     def test_only_fp2_square_root_is_in_scope(self):
         statement = expected_statement(BLS_FP2_SQRT)
-        self.assertEqual(statement.count(".bls_fp2_sqrt.equal"), 3)
+        self.assertEqual(statement.count("bls_fp2_sqrt.equal"), 4)
+        self.assertIn("Fp2.sqrt (toFp2 a.values)", statement)
+        self.assertEqual(len(BLS_FP2_SQRT.claims), 13)
         self.assertEqual(len(BLS_FP2_SQRT.targets), 7)
         self.assertEqual(BLS_FP2_SQRT.functions, ("crypto_bls_fp2_sqrt",))
         self.assertEqual(RECIPES["bls-fp2-sqrt"][0], "Proofs.BlsFp2SqrtEqual")

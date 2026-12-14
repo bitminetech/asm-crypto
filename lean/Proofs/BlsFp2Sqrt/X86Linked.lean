@@ -2,13 +2,15 @@ import Proofs.BlsFp2Sqrt.X86Invocation
 
 namespace Crypto.BlsFp2Sqrt.X86_64
 
+variable [build : SqrtBuild]
+
 open X86 Crypto.Baseline
 open Crypto.ARM64.Imported (DataAccess)
 open Crypto.X86_64 (Event MemoryEffect ObservedByte ReadsAgree platformState)
 open Crypto.X86_64.Linked (Family LinkedReplay)
 open Crypto.Poly1305.X86_64 (localAccesses localAccesses_overlay)
 
-private abbrev inherited := BlsFp2Inverse.X86_64.family 0#64
+private abbrev inherited := BlsFp2Inverse.X86_64.family build.adx 0#64
 
 def childImage : Image → BlsFp2Inverse.X86_64.Image
   | .wrapper => .wrapper

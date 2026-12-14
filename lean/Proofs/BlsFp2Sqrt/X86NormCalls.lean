@@ -2,6 +2,8 @@ import Proofs.BlsFp2Sqrt.X86Flow
 
 namespace Crypto.BlsFp2Sqrt.X86_64
 
+variable [build : SqrtBuild]
+
 open X86 Crypto.Baseline
 open Crypto.X86_64 (Event)
 open Crypto.X86_64.Linked (LinkedReplay)
@@ -32,7 +34,7 @@ set_option maxRecDepth 18000 in
 set_option maxHeartbeats 10000000 in
 theorem norm_calls {base : Val} {c d : Invocation base} (same : SamePublic c d) {s t : Cpu}
     (left : AtCall c 0 s) (right : AtCall d 0 t) (inputS : BodyMemory c s) (inputT : BodyMemory d t) :
-    ∃ x y events, events.length ≤ 314000 ∧ LinkedReplay (family base) c.authority s events x ∧
+    ∃ x y events, events.length ≤ 509000 ∧ LinkedReplay (family base) c.authority s events x ∧
       LinkedReplay (family base) d.authority t events y ∧ NormCalls c x ∧ NormCalls d y := by
   have realS : scalarRight c 0 s = fromFp (inputFp c.cpu 0) := input_at inputS 0
   have realT : scalarRight d 0 t = fromFp (inputFp d.cpu 0) := input_at inputT 0
@@ -40,8 +42,8 @@ theorem norm_calls {base : Val} {c d : Invocation base} (same : SamePublic c d) 
     multiply_wrapper same rfl left right (reduced realS) (reduced realT)
   have square_real {k : Invocation base} {v o : Cpu} (input : BodyMemory k v)
       (result : ScalarUpdated k 0 v o (BlsFpMul.referenceValue (scalarLeft k 0 v) (scalarRight k 0 v))) :
-      workspace k.cpu o 1 = fromFp (inputFp k.cpu 0 * inputFp k.cpu 0) := by
-    have eq : workspace k.cpu o 1 = BlsFpMul.referenceValue
+      workspace k.cpu o 2 = fromFp (inputFp k.cpu 0 * inputFp k.cpu 0) := by
+    have eq : workspace k.cpu o 2 = BlsFpMul.referenceValue
         (readLimbs v.mem (coefficient k.cpu 0).base).value (readLimbs v.mem (coefficient k.cpu 0).base).value :=
       result.result
     rw [eq, input_at input 0, mul_value]
@@ -64,8 +66,8 @@ theorem norm_calls {base : Val} {c d : Invocation base} (same : SamePublic c d) 
     rw [eq, input_at input 1, mul_value]
   have sqImagS := square_imag i1S rs2
   have sqImagT := square_imag i1T rt2
-  have sqRealS := (rs2.slot 1 (by decide)).trans squareS
-  have sqRealT := (rt2.slot 1 (by decide)).trans squareT
+  have sqRealS := (rs2.slot 2 (by decide)).trans squareS
+  have sqRealT := (rt2.slot 2 (by decide)).trans squareT
   have i2S := rs2.input i1S
   have i2T := rt2.input i1T
   have a2 : AtCall c 2 s2 := rs2.next rfl
@@ -73,11 +75,11 @@ theorem norm_calls {base : Val} {c d : Invocation base} (same : SamePublic c d) 
   obtain ⟨s3, t3, e3, count3, ps3, pt3, rs3, rt3⟩ :=
     addition_wrapper same rfl a2 b2 (reduced sqRealS) (reduced sqImagS) (reduced sqRealT) (reduced sqImagT)
   have added {k : Invocation base} {v o : Cpu}
-      (r : workspace k.cpu v 1 = fromFp (inputFp k.cpu 0 * inputFp k.cpu 0))
+      (r : workspace k.cpu v 2 = fromFp (inputFp k.cpu 0 * inputFp k.cpu 0))
       (i : workspace k.cpu v 0 = fromFp (inputFp k.cpu 1 * inputFp k.cpu 1))
       (result : ScalarUpdated k 2 v o ((scalarLeft k 2 v + scalarRight k 2 v) % modulus)) :
       workspace k.cpu o 1 = fromFp (normInput k.cpu) := by
-    have eq : workspace k.cpu o 1 = (workspace k.cpu v 1 + workspace k.cpu v 0) % modulus := result.result
+    have eq : workspace k.cpu o 1 = (workspace k.cpu v 2 + workspace k.cpu v 0) % modulus := result.result
     rw [eq, r, i, add_value]
     rfl
   have normS := added sqRealS sqImagS rs3
@@ -106,7 +108,7 @@ theorem norm_calls {base : Val} {c d : Invocation base} (same : SamePublic c d) 
     rw [eq, r, mul_value]
   have leftPath := (((ps1.append ps2).append ps3).append ps4).append ps5
   have rightPath := (((pt1.append pt2).append pt3).append pt4).append pt5
-  have small : ((((e1++e2)++e3)++e4)++e5).length ≤ 314000 := by
+  have small : ((((e1++e2)++e3)++e4)++e5).length ≤ 509000 := by
     simp only [List.length_append]
     omega
   exact ⟨s5, t5, _, small, leftPath, rightPath,

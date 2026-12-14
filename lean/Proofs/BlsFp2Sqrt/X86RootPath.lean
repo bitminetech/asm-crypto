@@ -3,6 +3,8 @@ import Proofs.BlsFp2Sqrt.X86RootStore
 
 namespace Crypto.BlsFp2Sqrt.X86_64
 
+variable [build : SqrtBuild]
+
 open X86 Crypto.Baseline
 open Crypto.X86_64 (Event)
 open Crypto.ARM64.Imported (DataAccess)

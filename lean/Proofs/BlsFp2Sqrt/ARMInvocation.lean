@@ -1,6 +1,6 @@
 import Proofs.BlsFp2Sqrt.ARMLinked
 import Proofs.BlsFp2Sqrt.Formula
-import Proofs.BlsFpInverse.ARMInvocation
+import Proofs.BlsFpInverse.ARMStandardInvocation
 import Proofs.HMACSHA256.RegionSlice
 import Proofs.BlsFp12Conjugate.Fp6Memory
 
@@ -29,22 +29,23 @@ def savedArea (s : State) : Region := regionSlice (frame s) 1232 96
 
 def exponentArea (base : Address) : Region := ⟨atDelta base arm64ExponentDelta, 48⟩
 def halfArea (base : Address) : Region := ⟨atDelta base arm64HalfDelta, 48⟩
-def inverseExponent (base : Address) : Region := BlsFpInverse.ARM64.exponentArea (inverseAt base)
-def oneArea (base : Address) : Region := BlsFpPow.ARM64.oneArea (powerAt base)
-def modulusArea (base : Address) : Region := BlsFpMul.ARM64.modulusRegion (mulAt base)
+def inverseExponent (base : Address) : Region := BlsFpInverse.ARM64.Standard.exponentArea (inverseAt base)
+def oneArea (base : Address) : Region := BlsFpPow.ARM64.Standard.oneArea (powerAt base)
+def directPool (base : Address) : Region := BlsFpAdd.ARM64.Standard.modulusRegion (addAt base)
+def modulusArea (base : Address) : Region := BlsFpMul.ARM64.StandardCall.modulusRegion (nestedMulAt base)
 
 def codeArea (base : Address) : Image → Region
   | .wrapper => ⟨base, 508⟩
-  | .power => BlsFpPow.ARM64.wrapperArea (powerAt base)
-  | .inverse => BlsFpInverse.ARM64.codeArea (inverseAt base) .inverse
-  | .multiply => BlsFpMul.ARM64.imageRegion (mulAt base)
-  | .addition => BlsFpAdd.ARM64.imageRegion (addAt base)
+  | .power => BlsFpPow.ARM64.Standard.wrapperArea (powerAt base)
+  | .inverse => BlsFpInverse.ARM64.Standard.codeArea (inverseAt base) .inverse
+  | .multiply => BlsFpMul.ARM64.StandardCall.imageRegion (mulAt base)
+  | .addition => BlsFpAdd.ARM64.Standard.imageRegion (addAt base)
 
 def codeMember (base p : Address) : Prop := ∃ i, (codeArea base i).Contains p
 
 def constantsMember (base p : Address) : Prop :=
   (exponentArea base).Contains p ∨ (halfArea base).Contains p ∨ (inverseExponent base).Contains p ∨
-    (oneArea base).Contains p ∨ (modulusArea base).Contains p
+    (oneArea base).Contains p ∨ (modulusArea base).Contains p ∨ (directPool base).Contains p
 
 def scope (base : Address) (s : State) : BorrowScope where
   shared p := codeMember base p ∨ constantsMember base p ∨
@@ -69,13 +70,12 @@ structure Invocation (base : Address) where
   exponentAligned : (exponentArea base).base.toNat % 8 = 0
   halfAligned : (halfArea base).base.toNat % 8 = 0
   inverseExponentAligned : (inverseExponent base).base.toNat % 8 = 0
-  aliases : (outputArea cpu).base = (inputArea cpu).base ∨ (outputArea cpu).Disjoint (inputArea cpu)
+  outputInput : (outputArea cpu).Disjoint (inputArea cpu)
   stackInput : (frame cpu).Disjoint (inputArea cpu)
   stackOutput : (frame cpu).Disjoint (outputArea cpu)
   codeDisjoint : ∀ p, (scope base cpu).exclusive p → ¬codeMember base p
   constantsDisjoint : ∀ p, (scope base cpu).exclusive p → ¬constantsMember base p
   loaded : ∀ i, (imageAt base i).CodeLoaded cpu.mem
-  permissions : ScopedPermissions (scope base cpu) cpu.mem
   readInput : ∀ p, (inputArea cpu).Contains p → cpu.mem.canRead p 1 = true
   writeOutput : accepted cpu = true → ∀ p, (outputArea cpu).Contains p → cpu.mem.canWrite p 1 = true
   readStack : ∀ p, (frame cpu).Contains p → cpu.mem.canRead p 1 = true
@@ -86,6 +86,8 @@ structure Invocation (base : Address) where
   halfValue : (readWords cpu.mem (halfArea base).base).value = fromFp ((EthLib.Cryptography.Bls.Fp.ofNat 2).inverse)
   oneValue : (readWords cpu.mem (oneArea base).base).value = BlsFpPow.montgomeryOne
   inverseExponentValue : (readWords cpu.mem (inverseExponent base).base).value = modulus - 2
+  directValid : (directPool base).Valid
+  directModulus : readWords cpu.mem (directPool base).base = modulusWords
   modulusValue : readWords cpu.mem (modulusArea base).base = modulusWords
   inverseValue : cpu.mem.read64 ((modulusArea base).base + 48#64) = BitVec.ofNat 64 BlsFpMul.negInverse
 

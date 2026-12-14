@@ -2,6 +2,8 @@ import Proofs.BlsFp2Sqrt.X86DeltaMany
 
 namespace Crypto.BlsFp2Sqrt.X86_64
 
+variable [build : SqrtBuild]
+
 open X86 Crypto.Baseline
 open Crypto.X86_64 (Event byteView byteView_read)
 open Crypto.X86_64.Linked (LinkedReplay)
@@ -54,8 +56,8 @@ theorem delta_stage {base : Val} {c : Invocation base} {s : Cpu} (before : Midpo
     ∃ trace, let p := scan s
       LinkedReplay (family base) c.authority s trace (execute (deltaRun 6) p) ∧
       DeltaReady c (execute (deltaRun 6) p) ∧
-      trace = scanTrace (base+204#64) (inputArea c.cpu).base ++
-        deltaTrace (base+231#64) (workArea c.cpu).base (inputArea c.cpu).base 6 := by
+      trace = scanTrace (base+206#64) (inputArea c.cpu).base ++
+        deltaTrace (base+233#64) (workArea c.cpu).base (inputArea c.cpu).base 6 := by
   let p := scan s
   let out := execute (deltaRun 6) p
   have head := scan_linked before
@@ -63,7 +65,7 @@ theorem delta_stage {base : Val} {c : Invocation base} {s : Cpu} (before : Midpo
   have ptr : Pointers c p :=
     ⟨(scanned.saved _ (by decide)).trans before.pointers.work, (scanned.saved _ (by decide)).trans before.pointers.input,
       (scanned.saved _ (by decide)).trans before.pointers.output, (scanned.saved _ (by decide)).trans before.pointers.exponent⟩
-  have pc : p.rip = base+231#64 := by
+  have pc : p.rip = base+233#64 := by
     rw [show p.rip = _ from scanned.pc,before.pc,BitVec.add_assoc]
     rfl
   have rights := rights_at ptr

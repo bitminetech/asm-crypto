@@ -74,15 +74,15 @@ set_option maxRecDepth 18000 in
 set_option maxHeartbeats 10000000 in
 theorem norm_calls {base : Addr} {c d : Invocation base} (same : SamePublic c d) {s t : CPU}
     (left : AtCall c 0 s) (right : AtCall d 0 t) (inputS : BodyMemory c s) (inputT : BodyMemory d t) :
-    ∃ x y events, events.length ≤ 417000 ∧ Native c s events x ∧ Native d t events y ∧ NormCalls c x ∧ NormCalls d y := by
+    ∃ x y events, events.length ≤ 511000 ∧ Native c s events x ∧ Native d t events y ∧ NormCalls c x ∧ NormCalls d y := by
   have realS : scalarRight c 0 s = fromFp (inputFp c.cpu 0) := input_at inputS 0
   have realT : scalarRight d 0 t = fromFp (inputFp d.cpu 0) := input_at inputT 0
   obtain ⟨s1, t1, e1, n1, ps1, pt1, cs1, ct1, rs1, rt1⟩ :=
     paired_multiply same rfl left right (reduced realS) (reduced realT)
   have square_real {k : Invocation base} {v o : CPU} (input : BodyMemory k v)
       (result : ScalarResult k 0 (entered 0 v) o (BlsFpMul.referenceValue (scalarLeft k 0 v) (scalarRight k 0 v))) :
-      workspace k.cpu o 1 = fromFp (inputFp k.cpu 0 * inputFp k.cpu 0) := by
-    have eq : workspace k.cpu o 1 = BlsFpMul.referenceValue
+      workspace k.cpu o 2 = fromFp (inputFp k.cpu 0 * inputFp k.cpu 0) := by
+    have eq : workspace k.cpu o 2 = BlsFpMul.referenceValue
         (readLimbs v.mem (coefficient k.cpu 0).base).value (readLimbs v.mem (coefficient k.cpu 0).base).value :=
       result.numerical
     rw [eq, input_at input 0, mul_value]
@@ -105,8 +105,8 @@ theorem norm_calls {base : Addr} {c d : Invocation base} (same : SamePublic c d)
     rw [eq, input_at input 1, mul_value]
   have sqImagS := square_imag i1S rs2
   have sqImagT := square_imag i1T rt2
-  have sqRealS := (scalar_saved (enter_effect c 1 s1 a1.pc a1.pointers) rs2 1 (by decide)).trans squareS
-  have sqRealT := (scalar_saved (enter_effect d 1 t1 b1.pc b1.pointers) rt2 1 (by decide)).trans squareT
+  have sqRealS := (scalar_saved (enter_effect c 1 s1 a1.pc a1.pointers) rs2 2 (by decide)).trans squareS
+  have sqRealT := (scalar_saved (enter_effect d 1 t1 b1.pc b1.pointers) rt2 2 (by decide)).trans squareT
   have i2S := carry_input a1 rs2 i1S
   have i2T := carry_input b1 rt2 i1T
   have a2 : AtCall c 2 s2 := next_scalar rs2 cs2 rfl
@@ -114,11 +114,11 @@ theorem norm_calls {base : Addr} {c d : Invocation base} (same : SamePublic c d)
   obtain ⟨s3, t3, e3, n3, ps3, pt3, cs3, ct3, rs3, rt3⟩ :=
     paired_addition same rfl a2 b2 (reduced sqRealS) (reduced sqImagS) (reduced sqRealT) (reduced sqImagT)
   have added {k : Invocation base} {v o : CPU}
-      (r : workspace k.cpu v 1 = fromFp (inputFp k.cpu 0 * inputFp k.cpu 0))
+      (r : workspace k.cpu v 2 = fromFp (inputFp k.cpu 0 * inputFp k.cpu 0))
       (i : workspace k.cpu v 0 = fromFp (inputFp k.cpu 1 * inputFp k.cpu 1))
       (result : ScalarResult k 2 (entered 2 v) o ((scalarLeft k 2 v + scalarRight k 2 v) % modulus)) :
       workspace k.cpu o 1 = fromFp (normInput k.cpu) := by
-    have eq : workspace k.cpu o 1 = (workspace k.cpu v 1 + workspace k.cpu v 0) % modulus := result.numerical
+    have eq : workspace k.cpu o 1 = (workspace k.cpu v 2 + workspace k.cpu v 0) % modulus := result.numerical
     rw [eq, r, i, add_value]
     rfl
   have normS := added sqRealS sqImagS rs3
@@ -195,8 +195,8 @@ theorem norm_calls {base : Addr} {c d : Invocation base} (same : SamePublic c d)
   simp only [List.length_append]
   have bound1 : (invokeCode 0).length + BlsFp2Inverse.RISCV64.mulCode.length ≤ 3000 := by decide +kernel
   have bound2 : (invokeCode 1).length + BlsFp2Inverse.RISCV64.mulCode.length ≤ 3000 := by decide +kernel
-  have bound3 : (invokeCode 2).length + BlsFpAdd.RISCV64.code.length ≤ 1000 := by decide +kernel
-  have bound4 : (invokeCode 3).length + BlsFpPow.RISCV64.instructionBound ≤ 407000 := by decide +kernel
+  have bound3 : (invokeCode 2).length + BlsFpAdd.RISCV64.Standard.fullCode.length ≤ 1000 := by decide +kernel
+  have bound4 : (invokeCode 3).length + BlsFpPow.RISCV64.Standard.instructionBound ≤ 501000 := by decide +kernel
   have bound5 : (invokeCode 4).length + BlsFp2Inverse.RISCV64.mulCode.length ≤ 3000 := by decide +kernel
   omega
 

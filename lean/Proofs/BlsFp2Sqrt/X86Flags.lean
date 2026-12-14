@@ -2,6 +2,8 @@ import Proofs.BlsFp2Sqrt.X86RootStore
 
 namespace Crypto.BlsFp2Sqrt.X86_64
 
+variable [build : SqrtBuild]
+
 open X86
 open Crypto.ChaCha20.X86_64 (execute)
 
@@ -12,11 +14,11 @@ def testResult (r : GPR) : Instr := ⟨.bin .test .b (.reg r) (.reg r), 3⟩
 set_option maxRecDepth 16000 in
 theorem flag_code :
     CodePacket 159 [squareTest, setSquare .r12] ∧
-    CodePacket 415 [squareTest, setSquare .r13] ∧
-    CodePacket 477 [testResult .r12, ⟨.jcc .e 204#64, 6⟩] ∧
-    CodePacket 486 [testResult .r13] :=
-  ⟨checked_packet (by decide +kernel), checked_packet (by decide +kernel),
-    checked_packet (by decide +kernel), checked_packet (by decide +kernel)⟩
+    CodePacket 417 [squareTest, setSquare .r13] ∧
+    CodePacket 479 [testResult .r12, ⟨.jcc .e 204#64, 6⟩] ∧
+    CodePacket 488 [testResult .r13] :=
+  ⟨checked_packet (by first | decide +kernel | cases build with | mk adx => cases adx <;> decide +kernel), checked_packet (by first | decide +kernel | cases build with | mk adx => cases adx <;> decide +kernel),
+    checked_packet (by first | decide +kernel | cases build with | mk adx => cases adx <;> decide +kernel), checked_packet (by first | decide +kernel | cases build with | mk adx => cases adx <;> decide +kernel)⟩
 
 theorem square_test (s : Cpu) (live : s.ms = none) :
     step squareTest s = { s with

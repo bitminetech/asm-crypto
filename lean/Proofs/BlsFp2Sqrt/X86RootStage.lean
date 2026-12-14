@@ -2,6 +2,8 @@ import Proofs.BlsFp2Sqrt.X86Guard
 
 namespace Crypto.BlsFp2Sqrt.X86_64
 
+variable [build : SqrtBuild]
+
 open X86 Crypto.Baseline
 open Crypto.X86_64 (Event byteView)
 open Crypto.X86_64.Linked (LinkedReplay)
@@ -14,7 +16,7 @@ open ARM64 (written_coefficients written_frame selectedValue sourceArea destinat
 def resultValues (m : Mem) (addr : Val) : Nat × Nat := (readFp2 (byteView m) addr).values
 
 structure BeforeExit {base : Val} (c : Invocation base) (s out : Cpu) : Prop where
-  pc : out.rip = if accepted c.cpu then base+686#64 else base+690#64
+  pc : out.rip = if accepted c.cpu then base+688#64 else base+692#64
   live : out.ms = none
   ctx : Context c out
   stack : out.regs.get .rsp = (workArea c.cpu).base
@@ -54,17 +56,17 @@ set_option maxHeartbeats 8500000 in
 theorem store_success {base : Val} {c : Invocation base} {s t : Cpu} (before : RootComputed c s)
     (guard : Guarded c s t) (yes : accepted c.cpu = true) :
     ∃ trace out, LinkedReplay (family base) c.authority t trace out ∧ BeforeExit c s out ∧
-      trace = setupTrace (base+486#64) [testResult .r13] ++
-        rootTrace (base+489#64) (workArea c.cpu).base (outputArea c.cpu).base 6 := by
+      trace = setupTrace (base+488#64) [testResult .r13] ++
+        rootTrace (base+491#64) (workArea c.cpu).base (outputArea c.cpu).base 6 := by
   let u := step (testResult .r13) t
   let out := execute (rootPrefix 6) u
-  have atTest : t.rip = base+486#64 := guard.pc.trans (if_pos yes)
+  have atTest : t.rip = base+488#64 := guard.pc.trans (if_pos yes)
   have tests := test_result t .r13 guard.live
   have test := plain_run guard.ctx flag_code.2.2.2 (fun i h => List.mem_singleton.mp h ▸ plain_test .r13)
-    (by decide +kernel) (show t.rip = base+BitVec.ofNat 64 486 from atTest) guard.live
+    (by first | decide +kernel | cases build with | mk adx => cases adx <;> decide +kernel) (show t.rip = base+BitVec.ofNat 64 488 from atTest) guard.live
   change LinkedReplay (family base) c.authority t (setupTrace t.rip [testResult .r13]) u at test
   have context := guard.ctx.advance test
-  have pc : u.rip = base+489#64 := by
+  have pc : u.rip = base+491#64 := by
     rw [show u.rip = t.rip+3#64 from congrArg Cpu.rip tests,atTest,BitVec.add_assoc]; rfl
   have live : u.ms = none := (congrArg Cpu.ms tests).trans guard.live
   have mem : u.mem = s.mem := (congrArg Cpu.mem tests).trans guard.mem
@@ -114,7 +116,7 @@ theorem store_success {base : Val} {c : Invocation base} {s t : Cpu} (before : R
     have cell := written_frame rights 6 (by decide) p (atDestination.symm ▸ outside)
     rw [← computed.memory] at cell
     exact (projected_cell p cell).trans (congrArg (fun m : Mem => m.read p) mem)
-  have last : out.rip = if accepted c.cpu then base+686#64 else base+690#64 := by
+  have last : out.rip = if accepted c.cpu then base+688#64 else base+692#64 := by
     rw [computed.pc,pc,if_pos yes,BitVec.add_assoc]; rfl
   refine ⟨_,out,test.append write,⟨last,computed.live,context.advance write,
     (computed.other .rsp (by decide) (by decide) (by decide)).trans ptr.work,frame,?_,?_⟩,?_⟩

@@ -3,6 +3,8 @@ import Proofs.BlsG1Double.SelectMemory
 
 namespace Crypto.BlsFp2Sqrt.X86_64
 
+variable [build : SqrtBuild]
+
 open X86 Crypto.Baseline
 open Crypto.X86_64 (Event byteView byteView_read64 byteView_write64 byteView_read)
 open Crypto.X86_64.Linked (LinkedReplay)
@@ -79,9 +81,9 @@ private theorem delta_lengths (n : Nat) : ((deltaRun n).map Instr.len).sum = 18 
   | zero => rfl
   | succ n ih => rw [delta_append,List.map_append,List.sum_append,ih,Nat.mul_succ]; rfl
 
-theorem delta_packet {base : Val} {c : Invocation base} {s : Cpu} (pc : s.rip = base+231#64) (live : s.ms = none)
+theorem delta_packet {base : Val} {c : Invocation base} {s : Cpu} (pc : s.rip = base+233#64) (live : s.ms = none)
     (rights : DeltaRights c.authority s) (n : Nat) (bound : n ≤ 6) :
-    AllowedPacket base c.authority 231 (deltaRun n) s (deltaTrace s.rip (s.regs.get .rsp) (s.regs.get .rbp) n)
+    AllowedPacket base c.authority 233 (deltaRun n) s (deltaTrace s.rip (s.regs.get .rsp) (s.regs.get .rbp) n)
       (execute (deltaRun n) s) := by
   induction n with
   | zero => exact ⟨rfl,rfl⟩
@@ -91,16 +93,16 @@ theorem delta_packet {base : Val} {c : Invocation base} {s : Cpu} (pc : s.rip = 
     have effect := delta_many s live rights n (by omega)
     have stack : u.regs.get .rsp = s.regs.get .rsp := effect.registers _ (by decide) (by decide)
     have input : u.regs.get .rbp = s.regs.get .rbp := effect.registers _ (by decide) (by decide)
-    have atPC : u.rip = base+BitVec.ofNat 64 (231+18 * n) := by
+    have atPC : u.rip = base+BitVec.ofNat 64 (233+18 * n) := by
       rw [show u.rip = _ from effect.pc,pc,BitVec.ofNat_add,BitVec.add_assoc]
     have permitted : DeltaGrants c.authority u n := by
       have p := rights.grants n (by omega)
       exact ⟨by rw [input]; exact p.readInput, by rw [stack]; exact p.readWork, by rw [stack]; exact p.writeWork⟩
-    have span : 231+18 * n+18 ≤ Crypto.Keccak256.byteLength instructionBytes := by
-      have imageSize : Crypto.Keccak256.byteLength instructionBytes = 713 := by decide +kernel
+    have span : 233+18 * n+18 ≤ Crypto.Keccak256.byteLength instructionBytes := by
+      have imageSize : Crypto.Keccak256.byteLength instructionBytes = 715 := by first | decide +kernel | cases build with | mk adx => cases adx <;> decide +kernel
       rw [imageSize]
       omega
-    have tail := delta_allowed c n (231+18 * n) atPC effect.live permitted span
+    have tail := delta_allowed c n (233+18 * n) atPC effect.live permitted span
     rw [show u.rip = _ from effect.pc,stack,input] at tail
     rw [delta_append,execute_append]
     exact append_allowed front ((delta_lengths n).symm ▸ tail)

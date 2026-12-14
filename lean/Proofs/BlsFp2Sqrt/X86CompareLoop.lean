@@ -4,6 +4,8 @@ import Proofs.X86_64.Memory64
 
 namespace Crypto.BlsFp2Sqrt.X86_64
 
+variable [build : SqrtBuild]
+
 open X86
 open Crypto.X86_64 (byteView byteView_read64)
 open Crypto.BlsFp2Sqrt.ARM64 (diffFold read_differences)

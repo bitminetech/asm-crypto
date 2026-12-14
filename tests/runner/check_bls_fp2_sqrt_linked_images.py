@@ -5,13 +5,14 @@ import json
 from pathlib import Path
 import struct
 import sys
+import subprocess
 from tempfile import TemporaryDirectory
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from check_arm64_artifacts import require
-import check_bls_fp_add_linked_images as addition
+import check_bls_fp_add_standard_linked_images as addition
 import check_bls_fp_inverse_linked_images as inverse
-import check_bls_fp_mul_linked_images as multiply
+import check_bls_fp_mul_standard_images as multiply
 import check_bls_fp_pow_linked_images as power
 from check_bls_fp2_mul_nr_linked_images import calls
 from check_bls_fp6_neg_linked_images import BINDER, region, relink
@@ -25,16 +26,56 @@ SIZES = {"arm64": 0x1FC, "x86_64": 0x2D7, "riscv64": 0x16E}
 CHILDREN = (
     (multiply, "Mul", {isa: length for isa, (_, length) in multiply.LAYOUT.items()}),
     (addition, "Add", {isa: length for isa, (_, length) in addition.LAYOUT.items()}),
-    (power, "Power", power.SIZES),
+    (power, "Power", {"arm64": 0x1F8, "x86_64": 0x2FA, "riscv64": 0x1E0}),
     (inverse, "Inverse", inverse.SIZES),
 )
 CALLS = (multiply, multiply, addition, power, multiply, addition,
          multiply, power, multiply, addition, inverse, multiply)
 CONSTANTS = (
-    (((multiply.P + 1) // 4).to_bytes(48, "little"), "Exponent"),
-    ((((multiply.P + 1) // 2) * 2**384 % multiply.P).to_bytes(48, "little"), "Half"),
+    (((multiply.binder.P + 1) // 4).to_bytes(48, "little"), "Exponent"),
+    ((((multiply.binder.P + 1) // 2) * 2**384 % multiply.binder.P).to_bytes(48, "little"), "Half"),
 )
-REGISTERS = {"arm64": (23, 2), "x86_64": (14, 2), "riscv64": (21, 12)}
+REGISTERS = {"arm64": (23, 1), "x86_64": (14, 6), "riscv64": (21, 11)}
+
+
+CALLERS = {
+    "crypto_bls_g2_uncompress": (1, {"arm64": 0x314, "x86_64": 0x5DA, "riscv64": 0x230}),
+    "crypto_bls_simple_swu": (2, {"arm64": 0x2AC, "x86_64": 0x4B5, "riscv64": 0x1EA}),
+}
+# Two argument moves and the linked call. HU_Z and HU_Y are at stack offsets
+# 192 and 96. SW_GX and SW_Y are at 384 and 576, each with a 96-byte extent.
+CALLER_SETUP = {
+    "arm64": {
+        "crypto_bls_g2_uncompress": [(464, "e0030391e183019164faff97")],
+        "crypto_bls_simple_swu": [(404, "e0030691e103099123f8ff97"), (448, "e0030691e103099118f8ff97")],
+    },
+    "riscv64": {
+        "crypto_bls_g2_uncompress": [(376, "88018c10eff08faa")],
+        "crypto_bls_simple_swu": [(274, "08038c04efe0ff9d"), (302, "08038c04efe03f9c")],
+    },
+    "x86_64": {
+        "crypto_bls_g2_uncompress": [(761, "488dbc24c0000000488d742460e8d2d5ffff")],
+        "crypto_bls_simple_swu": [(648, "488dbc2480010000488db42440020000e8b3c8ffff"),
+                                  (721, "488dbc2480010000488db42440020000e86ac8ffff")],
+    },
+}
+
+
+def public_call_sites(path, os_name, isa, entry, nm, objdump):
+    result = {}
+    for name, (expected_count, sizes) in CALLERS.items():
+        caller, raw = region(os_name, path, isa, name, sizes[isa], nm)
+        code = chunks(path, caller, raw, isa, objdump)
+        actual_calls = {offset for offset, dest in calls(code, caller, isa) if dest == entry}
+        require(len(actual_calls) == expected_count, f"{path}: unexpected number of {name} calls to {LEAF}")
+        result[name] = []
+        offset = 0
+        for index, instruction in enumerate(code):
+            if offset in actual_calls:
+                require(index >= 2, f"{path}: incomplete {name} argument setup")
+                result[name].append((offset, b"".join(code[index - 2:index + 1]).hex()))
+            offset += len(instruction)
+    return result
 
 
 def literal_positions(code, entry, isa):
@@ -49,8 +90,8 @@ def literal_positions(code, entry, isa):
             register = word & 31
             immed = ((word >> 5 & 0x7FFFF) << 2) | (word >> 29 & 3)
             address = entry + offset + signed(immed, 21)
-        elif isa == "x86_64" and instruction[:3] in (b"\x4c\x8d\x35", b"\x48\x8d\x15"):
-            register = 14 if instruction[0] == 0x4C else 2
+        elif isa == "x86_64" and instruction[:3] in (b"\x4c\x8d\x35", b"\x48\x8d\x35"):
+            register = 14 if instruction[0] == 0x4C else 6
             address = entry + offset + len(instruction) + struct.unpack_from("<i", instruction, 3)[0]
         elif isa == "riscv64" and len(instruction) == 4 and word & 0x7F == 0x17:
             register = (word >> 7) & 31
@@ -67,12 +108,13 @@ def literal_positions(code, entry, isa):
     return [(site, address) for _, site, address in result]
 
 
-def inspect(path, os_name, isa, checked, nm, objdump):
+def inspect(path, os_name, isa, checked, nm, objdump, adx=False):
     address, raw = region(os_name, path, isa, LEAF, SIZES[isa], nm)
     code = chunks(path, address, raw, isa, objdump)
     addresses = {}
     for child, _, lengths in CHILDREN:
-        entry, data = region(os_name, path, isa, child.LEAF, lengths[isa], nm)
+        width = multiply.ACCELERATED_LAYOUT[isa][1] if adx and child == multiply else lengths[isa]
+        entry, data = region(os_name, path, isa, child.LEAF, width, nm)
         require(BINDER.sha256(data) == checked[child]["code_sha256"], f"{path}: {child.LEAF} differs")
         addresses[child] = entry
     outgoing = calls(code, address, isa)
@@ -82,7 +124,10 @@ def inspect(path, os_name, isa, checked, nm, objdump):
     for (_, at), (expected, name) in zip(constants, CONSTANTS, strict=True):
         require(power.data_at(path, os_name, isa, at, len(expected)) == expected, f"{path}: {name} differs")
     if isa == "riscv64":
-        elf_executable_bytes(path, address + SIZES[isa], 2)
+        require(elf_executable_bytes(path, address + SIZES[isa], 2) == b"\x01\x00",
+                f"{path}: unexpected return fetch suffix")
+    require(public_call_sites(path, os_name, isa, address, nm, objdump) == CALLER_SETUP[isa],
+            f"{path}: production Fp2 square root caller setup differs")
     return (code, [site for site, _ in outgoing], [addresses[child] - address for child, _, _ in CHILDREN],
             [(site, target - address) for site, target in constants])
 
@@ -169,7 +214,7 @@ def verify_object(obj, os_name, isa, model, nm, objdump):
             require(calls([raw[offset:offset + (5 if isa == "x86_64" else 4)]], start + offset, isa)
                     == [(0, child_address)], f"{obj}: wrong child address")
     if os_name == "macos" and isa == "x86_64":
-        symbol = "_" + multiply.EXPORTED
+        symbol = "_" + multiply.binder.EXPORTED
         origin = power.local_symbols(obj, nm)[symbol]
         for (site, _), (constant, _) in zip(literals, CONSTANTS, strict=True):
             offset = data.find(constant)
@@ -187,7 +232,7 @@ def image_source(models):
     lines = ["namespace Crypto.BlsFp2Sqrt", ""]
     for raw, name in CONSTANTS:
         lines.append(f"def {name.lower()}Bytes : Array UInt8 := #[{', '.join(f'0x{b:02x}' for b in raw)}]")
-    for isa, prefix in (("arm64", "arm64"), ("x86_64", "x86"), ("riscv64", "riscv")):
+    for isa, prefix in (("arm64", "arm64"), ("x86_64", "x86"), ("x86_64-sha", "x86ADX"), ("riscv64", "riscv")):
         code, sites, deltas, constants = models[isa]
         lines += ["", f"def {prefix}CallOffsets : List Nat := {sites}"]
         for (_, name, _), delta in zip(CHILDREN, deltas, strict=True):
@@ -201,44 +246,65 @@ def image_source(models):
 
 def check(build, nm, root, *, objdump="llvm-objdump", lld="ld.lld",
           lld_link="lld-link", ld64="ld64.lld", generate=None):
-    child_reports = {child: child.check(build, nm, root, objdump=objdump, lld=lld,
-                                       lld_link=lld_link, ld64=ld64) for child, _, _ in CHILDREN}
+    # The standard inverse checker configures its own multiplication binder.
+    # Isolate that state and restore the archive member list after checking addition.
+    require(nm == "llvm-nm", "the standard exponentiation verifier uses llvm-nm")
+    verifier = Path(__file__).with_name("check_bls_fp_inverse_standard_linked_images.py")
+    inversions = json.loads(subprocess.check_output(
+        [sys.executable, "-I", verifier, "--build", build], cwd=root))
+    members = addition.artifacts.CORE_OBJECTS
+    try:
+        additions = addition.check_all_profiles(build, nm, root, objdump=objdump, lld=lld, lld_link=lld_link, ld64=ld64)
+    finally:
+        addition.artifacts.CORE_OBJECTS = members
+    child_reports = {
+        inverse: inversions,
+        power: {target: data["fp_pow"] for target, data in inversions.items()},
+        multiply: multiply.check(build, nm, root),
+        addition: additions,
+    }
     reports, models = {}, {}
     with TemporaryDirectory(prefix="bls-fp2-sqrt-linked-") as scratch:
-        for isa in SIZES:
-            for os_name in (("linux",) if isa == "riscv64" else ("linux", "macos", "windows")):
-                target = f"{os_name}-{isa}"
-                folder = build / target
-                obj, archive = folder / multiply.MEMBER, folder / "libasm-crypto.a"
-                member, archived = obj.read_bytes(), archive.read_bytes()
-                export = ("_" if os_name == "macos" else "") + multiply.EXPORTED
-                require(BINDER.archive_object(archived, multiply.MEMBER) == member, f"{target}: wrong archive member")
-                index = BINDER.archive_binding(os_name, archived, member, export.encode(), multiply.MEMBER)
-                probe = Path(scratch) / target
-                relink(isa, os_name, archive, probe, export, lld, lld_link, ld64)
-                children = {child: receipt[target] for child, receipt in child_reports.items()}
-                model = inspect(probe, os_name, isa, children, nm, objdump)
-                require(models.setdefault(isa, model) == model, f"{target}: exact image differs across OS")
-                verify_object(obj, os_name, isa, model, nm, objdump)
-                code, sites, deltas, constants = model
-                record = {
-                    "archive_member_entry": index, "archive_sha256": BINDER.sha256(archived),
-                    "object_sha256": BINDER.sha256(member), "relink_sha256": BINDER.sha256(probe.read_bytes()),
-                    "code_sha256": BINDER.sha256(b"".join(code)), "call_sites": sites,
-                    "callee_deltas": deltas, "constants": constants,
-                    **{child.LEAF: receipt for child, receipt in children.items()},
-                }
-                if os_name != "macos":
-                    runner = folder / ("runner.exe" if os_name == "windows" else "runner")
-                    require(inspect(runner, os_name, isa, children, nm, objdump) == model, f"{target}: runner differs")
-                    record["runner_sha256"] = BINDER.sha256(runner.read_bytes())
-                reports[target] = record
+        for target in inversions:
+            folder_name = target.removesuffix("-sha")
+            os_name, isa = folder_name.split("-", 1)
+            suffix = target[len(folder_name):]
+            adx = isa == "x86_64" and bool(suffix)
+            member_name = "bls12381x.o" if adx else multiply.binder.MEMBER
+            folder = build / folder_name
+            obj, archive = folder / member_name, folder / f"libasm-crypto{suffix}.a"
+            member, archived = obj.read_bytes(), archive.read_bytes()
+            export = ("_" if os_name == "macos" else "") + multiply.binder.EXPORTED
+            extracted = (multiply.binder.accelerated_object(archived, member_name, isa) if suffix else
+                         BINDER.archive_object(archived, member_name))
+            require(extracted == member, f"{target}: wrong archive member")
+            index = BINDER.archive_binding(os_name, archived, member, export.encode(), member_name)
+            probe = Path(scratch) / target
+            relink(isa, os_name, archive, probe, export, lld, lld_link, ld64)
+            children = {child: receipt[target] for child, receipt in child_reports.items()}
+            model = inspect(probe, os_name, isa, children, nm, objdump, adx)
+            require(models.setdefault("x86_64-sha" if adx else isa, model) == model, f"{target}: exact image differs across OS")
+            verify_object(obj, os_name, isa, model, nm, objdump)
+            code, sites, deltas, constants = model
+            record = {
+                "archive_member_entry": index, "archive_sha256": BINDER.sha256(archived),
+                "object_sha256": BINDER.sha256(member), "relink_sha256": BINDER.sha256(probe.read_bytes()),
+                "code_sha256": BINDER.sha256(b"".join(code)), "call_sites": sites,
+                "callee_deltas": deltas, "constants": constants, "callers": CALLER_SETUP[isa],
+                **({"compressed_return_fetch_suffix_hex": "0100"} if isa == "riscv64" else {}),
+                **{child.LEAF: receipt for child, receipt in children.items()},
+            }
+            if os_name != "macos":
+                runner = folder / ("runner" + suffix + (".exe" if os_name == "windows" else ""))
+                require(inspect(runner, os_name, isa, children, nm, objdump, adx) == model, f"{target}: runner differs")
+                record["runner_sha256"] = BINDER.sha256(runner.read_bytes())
+            reports[target] = record
     source = image_source(models)
     if generate is not None:
         generate.write_text(source)
     else:
         require((root / IMAGE).read_text() == source, "Fp2-sqrt checked model differs")
-    return reports
+    return json.loads(json.dumps(reports))
 
 
 if __name__ == "__main__":

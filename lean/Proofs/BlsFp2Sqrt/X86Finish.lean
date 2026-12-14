@@ -2,6 +2,8 @@ import Proofs.BlsFp2Sqrt.X86Leave
 
 namespace Crypto.BlsFp2Sqrt.X86_64
 
+variable [build : SqrtBuild]
+
 open X86 Crypto.Baseline
 open Crypto.X86_64 (Event platformState savedReg)
 open Crypto.X86_64.Linked (LinkedReplay)

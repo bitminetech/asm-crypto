@@ -47,9 +47,9 @@ structure Entered {base : Addr} (c : Invocation base) (i : Site) (s out : CPU) :
   target : out.pc = codeBase base (routineImage (site i).routine)
   link : out.reg 1#5 = resume i base
   arg0 : out.reg 10#5 = (operandArea base c.cpu (site i).firstArg).base
-  arg1 : out.reg 11#5 = (operandArea base c.cpu (site i).secondArg).base
+  arg1 : (site i).half = false → out.reg 11#5 = (operandArea base c.cpu (site i).secondArg).base
   arg2 : ∀ ptr, (site i).thirdArg = some ptr → out.reg 12#5 = (operandArea base c.cpu ptr).base
-  half : (site i).half = true → out.reg 12#5 = (halfArea base).base
+  half : (site i).half = true → out.reg 11#5 = (halfArea base).base
   pointers : Pointers c out
   memory : out.mem = s.mem
 
@@ -72,14 +72,14 @@ theorem enter_effect {base : Addr} (c : Invocation base) (i : Site) (s : CPU)
   · change ((arguments i s).put 1 (resume i base)).reg 1 = _
     simp [reg_put]
   · exact (different _ (by decide)).trans (prep.arg0.trans (prepareAddr _))
-  · exact (different _ (by decide)).trans (prep.arg1.trans (prepareAddr _))
+  · intro ordinary
+    exact (different _ (by decide)).trans (prep.arg1.trans (by
+      simpa only [ordinary, Bool.false_eq_true, if_false] using prepareAddr (site i).secondArg))
   · intro ptr found
-    have ordinary : (site i).half = false := by
-      fin_cases i <;> (first | rfl | cases found)
     exact (different _ (by decide)).trans (prep.arg2.trans (by
-      simpa only [third, ordinary, Bool.false_eq_true, if_false, found, Option.map_some, Option.getD_some] using prepareAddr ptr))
+      simpa only [third, found, Option.map_some, Option.getD_some] using prepareAddr ptr))
   · intro h
-    exact (different _ (by decide)).trans (prep.arg2.trans (if_pos h))
+    exact (different _ (by decide)).trans (prep.arg1.trans (if_pos h))
   · refine ⟨?_, ?_, ?_, ?_⟩
     · exact (different _ (by decide)).trans ((prep.remains _ (by decide) (by decide) (by decide)).trans layout.work)
     · exact (different _ (by decide)).trans ((prep.remains _ (by decide) (by decide) (by decide)).trans layout.input)

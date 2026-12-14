@@ -14117,7 +14117,7 @@
           "crypto_bls_fp2_sqrt": "lean/Proofs/BlsFp2Sqrt/X86_64Equal.lean"
         },
         "theorems": {
-          "crypto_bls_fp2_sqrt": "Crypto.BlsFp2Sqrt.X86_64.bls_fp2_sqrt.equal"
+          "crypto_bls_fp2_sqrt": "Crypto.BlsFp2Sqrt.X86_64.Baseline.bls_fp2_sqrt.equal"
         }
       },
       "linux-riscv64": {
@@ -14130,7 +14130,8 @@
         },
         "theorems": {
           "crypto_bls_fp2_sqrt": "Crypto.BlsFp2Sqrt.RISCV64.bls_fp2_sqrt.equal"
-        }
+        },
+        "compressed_return_fetch_suffix_hex": "0100"
       },
       "windows-arm64": {
         "abi": "AAPCS64",
@@ -14153,7 +14154,7 @@
           "crypto_bls_fp2_sqrt": "lean/Proofs/BlsFp2Sqrt/X86_64Equal.lean"
         },
         "theorems": {
-          "crypto_bls_fp2_sqrt": "Crypto.BlsFp2Sqrt.X86_64.bls_fp2_sqrt.equal"
+          "crypto_bls_fp2_sqrt": "Crypto.BlsFp2Sqrt.X86_64.Baseline.bls_fp2_sqrt.equal"
         }
       },
       "macos-arm64": {
@@ -14177,10 +14178,106 @@
           "crypto_bls_fp2_sqrt": "lean/Proofs/BlsFp2Sqrt/X86_64Equal.lean"
         },
         "theorems": {
-          "crypto_bls_fp2_sqrt": "Crypto.BlsFp2Sqrt.X86_64.bls_fp2_sqrt.equal"
+          "crypto_bls_fp2_sqrt": "Crypto.BlsFp2Sqrt.X86_64.Baseline.bls_fp2_sqrt.equal"
+        }
+      },
+      "linux-arm64-sha": {
+        "abi": "AAPCS64 accelerated",
+        "entries": [
+          "crypto_bls_fp2_sqrt"
+        ],
+        "statement_modules": {
+          "crypto_bls_fp2_sqrt": "lean/Proofs/BlsFp2Sqrt/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_fp2_sqrt": "Crypto.BlsFp2Sqrt.ARM64.bls_fp2_sqrt.equal"
+        }
+      },
+      "linux-x86_64-sha": {
+        "abi": "System V AMD64 accelerated",
+        "entries": [
+          "crypto_bls_fp2_sqrt"
+        ],
+        "statement_modules": {
+          "crypto_bls_fp2_sqrt": "lean/Proofs/BlsFp2Sqrt/X86_64Equal.lean"
+        },
+        "theorems": {
+          "crypto_bls_fp2_sqrt": "Crypto.BlsFp2Sqrt.X86_64.Accelerated.bls_fp2_sqrt.equal"
+        }
+      },
+      "windows-arm64-sha": {
+        "abi": "AAPCS64 accelerated",
+        "entries": [
+          "crypto_bls_fp2_sqrt"
+        ],
+        "statement_modules": {
+          "crypto_bls_fp2_sqrt": "lean/Proofs/BlsFp2Sqrt/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_fp2_sqrt": "Crypto.BlsFp2Sqrt.ARM64.bls_fp2_sqrt.equal"
+        }
+      },
+      "windows-x86_64-sha": {
+        "abi": "System V AMD64 accelerated",
+        "entries": [
+          "crypto_bls_fp2_sqrt"
+        ],
+        "statement_modules": {
+          "crypto_bls_fp2_sqrt": "lean/Proofs/BlsFp2Sqrt/X86_64Equal.lean"
+        },
+        "theorems": {
+          "crypto_bls_fp2_sqrt": "Crypto.BlsFp2Sqrt.X86_64.Accelerated.bls_fp2_sqrt.equal"
+        }
+      },
+      "macos-arm64-sha": {
+        "abi": "AAPCS64 accelerated",
+        "entries": [
+          "crypto_bls_fp2_sqrt"
+        ],
+        "statement_modules": {
+          "crypto_bls_fp2_sqrt": "lean/Proofs/BlsFp2Sqrt/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_fp2_sqrt": "Crypto.BlsFp2Sqrt.ARM64.bls_fp2_sqrt.equal"
+        }
+      },
+      "macos-x86_64-sha": {
+        "abi": "System V AMD64 accelerated",
+        "entries": [
+          "crypto_bls_fp2_sqrt"
+        ],
+        "statement_modules": {
+          "crypto_bls_fp2_sqrt": "lean/Proofs/BlsFp2Sqrt/X86_64Equal.lean"
+        },
+        "theorems": {
+          "crypto_bls_fp2_sqrt": "Crypto.BlsFp2Sqrt.X86_64.Accelerated.bls_fp2_sqrt.equal"
         }
       }
-    }
+    },
+    "reference": {
+      "entry": "Crypto.BlsFp2Sqrt.reference",
+      "modules": [
+        "lean/Reference/BlsFp2Sqrt.lean",
+        "lean/Proofs/BlsFp2Sqrt/Formula.lean",
+        "lean/Imports/ethlib/EthLib/Cryptography/Fp2.lean",
+        "lean/Imports/ethlib/EthLib/Cryptography/Bls/Fp2.lean"
+      ],
+      "upstream_entry": "EthLib.Cryptography.Fp2.sqrt",
+      "ethlib_commit": "784bccaf1632af158cbe8fd7c056137cfd6c47b8",
+      "word_layout": "Two canonical Montgomery Fp coefficients in 96 input and 96 output bytes"
+    },
+    "image": "lean/Models/BlsFp2SqrtImage.lean",
+    "artifact_check": "tests/runner/check_bls_fp2_sqrt_linked_images.py",
+    "vector_generator": "tests/runner/lean/GenerateBlsFp2Sqrt.lean",
+    "runtime_binding": "The local wrapper uses the pinned standard Fp multiplication, addition, power and inverse images. Input and output are disjoint. The loader must preserve placement, call targets, executable bytes and read-only literals. x86-64 accelerated builds require BMI2 and ADX. The caller establishes the ABI, grants, canonical Montgomery input, access separation and public disclosure of root existence. The environment respects the borrow and the pinned target timing assumptions.",
+    "expected_manifest_variable": "BLS_FP2_SQRT_EXPECTED_MANIFEST_B64",
+    "expected_manifest_sha256_variable": "BLS_FP2_SQRT_EXPECTED_MANIFEST_SHA256",
+    "checked_targets_evidence": "build/verification/checked-equal-bls-fp2-sqrt.json",
+    "expected_statement": "tests/runner/lean/ExpectedBlsFp2Sqrt.lean",
+    "arm64_fpcr": [
+      "Crypto.BlsFp2Sqrt.ARM64.FramedSchedule.preservesFPCR"
+    ],
+    "riscv64_sail": "Crypto.BlsFp2Sqrt.RISCV64.bls_fp2_sqrt.equal"
   },
   "bls_psi2_equal": {
     "proof_id": "equal",

@@ -2,6 +2,8 @@ import Proofs.BlsFp2Sqrt.X86Imaginary
 
 namespace Crypto.BlsFp2Sqrt.X86_64
 
+variable [build : SqrtBuild]
+
 open X86
 open Crypto.BlsFp6Mul (toFp toFp2 fromFp fromFp2)
 open Crypto.BlsFpNeg (ofLE_words)

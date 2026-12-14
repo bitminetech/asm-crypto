@@ -1,5 +1,5 @@
 import Proofs.BlsFp2Sqrt.RISCVNative
-import Proofs.BlsFpPow.RISCVPlatform
+import Proofs.BlsFpPow.RISCVStandardPlatform
 
 namespace Crypto.BlsFp2Sqrt.RISCV64
 

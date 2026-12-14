@@ -1,6 +1,6 @@
 import Proofs.BlsFp2Sqrt.ARMBranch
 import Proofs.BlsFp2Sqrt.ARMReturn
-import Proofs.BlsFpPow.ARMABI
+import Proofs.BlsFpPow.ARMStandardABI
 
 namespace Crypto.BlsFp2Sqrt.ARM64
 
@@ -97,27 +97,27 @@ private theorem wrapper_platform_certificate :
   decide +kernel
 
 private theorem inverse_platform_certificate :
-    (routineImage BlsFpInverse.arm64Instructions 0#64).code.length = 4 * 20 ∧
+    (routineImage BlsFpInverse.Standard.arm64Instructions 0#64).code.length = 4 * 20 ∧
     ∀ j : Fin 20,
-      ((decodeAt (routineImage BlsFpInverse.arm64Instructions) (4 * j.val)).map keepsPlatform).getD true = true := by
+      ((decodeAt (routineImage BlsFpInverse.Standard.arm64Instructions) (4 * j.val)).map keepsPlatform).getD true = true := by
   decide +kernel
 
 private theorem addition_platform_certificate :
-    (routineImage BlsFpAdd.arm64Instructions 0#64).code.length = 4 * 34 ∧
-    ∀ j : Fin 34,
-      ((decodeAt (routineImage BlsFpAdd.arm64Instructions) (4 * j.val)).map keepsPlatform).getD true = true := by
+    (routineImage BlsFpAdd.StandardImage.arm64Instructions 0#64).code.length = 4 * 39 ∧
+    ∀ j : Fin 39,
+      ((decodeAt (routineImage BlsFpAdd.StandardImage.arm64Instructions) (4 * j.val)).map keepsPlatform).getD true = true := by
   decide +kernel
 
 private theorem nested_platform {base : Address} {s : State} {op : Instr}
-    (part : BlsFpPow.ARM64.Image) (allowed : Crypto.ARM64.Linked.Operation op)
+    (part : BlsFpPow.ARM64.Standard.Image) (allowed : Crypto.ARM64.Linked.Operation op)
     (running : s.status = .Running) (next : (execute op s).status = .Running)
-    (declared : (BlsFpPow.ARM64.imageAt (powerAt base) part).fetch s.pc = some op)
-    (loaded : (BlsFpPow.ARM64.imageAt (powerAt base) part).fetchMem s.mem s.pc = some op) :
+    (declared : (BlsFpPow.ARM64.Standard.imageAt (powerAt base) part).fetch s.pc = some op)
+    (loaded : (BlsFpPow.ARM64.Standard.imageAt (powerAt base) part).fetchMem s.mem s.pc = some op) :
     RegisterFrame keepPlatformRegister s (execute op s) := by
-  have step : LinkedExecution (BlsFpPow.ARM64.imageAt (powerAt base)) s
+  have step : LinkedExecution (BlsFpPow.ARM64.Standard.imageAt (powerAt base)) s
       [instructionObservation op s] (execute op s) :=
     .step (routine := part) allowed running declared loaded (.nil _ next)
-  exact BlsFpPow.ARM64.path_platform step
+  exact BlsFpPow.ARM64.Standard.path_platform step
 
 theorem path_platform {base : Address} {s t : State} {events : List InstructionObservation}
     (walk : LinkedExecution (imageAt base) s events t) : RegisterFrame keepPlatformRegister s t := by
@@ -129,14 +129,14 @@ theorem path_platform {base : Address} {s t : State} {events : List InstructionO
     · exact frame_of_checked _ _ (fetched_checked arm64Instructions base state.pc op 127
         wrapper_platform_certificate.1 wrapper_platform_certificate.2 declared)
     · exact nested_platform .wrapper allowed running rest.first_running declared loaded
-    · exact frame_of_checked _ _ (fetched_checked BlsFpInverse.arm64Instructions (inverseAt base) state.pc op 20
+    · exact frame_of_checked _ _ (fetched_checked BlsFpInverse.Standard.arm64Instructions (inverseAt base) state.pc op 20
         inverse_platform_certificate.1 inverse_platform_certificate.2 declared)
     · apply nested_platform .product allowed running rest.first_running
       · rw [← power_image]
         exact declared
       · rw [← power_image]
         exact loaded
-    · exact frame_of_checked _ _ (fetched_checked BlsFpAdd.arm64Instructions (addAt base) state.pc op 34
+    · exact frame_of_checked _ _ (fetched_checked BlsFpAdd.StandardImage.arm64Instructions (addAt base) state.pc op 39
         addition_platform_certificate.1 addition_platform_certificate.2 declared)
 
 private theorem saved_number : ∀ i : Fin 13, i.val ≠ 0 →

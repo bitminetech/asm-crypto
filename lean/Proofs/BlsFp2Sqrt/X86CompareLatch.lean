@@ -2,6 +2,8 @@ import Proofs.BlsFp2Sqrt.X86Compare
 
 namespace Crypto.BlsFp2Sqrt.X86_64
 
+variable [build : SqrtBuild]
+
 open X86
 open Crypto.ChaCha20.X86_64 (execute)
 
@@ -29,14 +31,14 @@ private theorem count_value (i : Fin 6) :
       BitVec.ofNat 64 i.val := by
   have all : ∀ j : Fin 6,
       Value.trunc .d (Flags.subResult .d (Value.trunc .d (BitVec.ofNat 64 (j.val+1))) 1) =
-        BitVec.ofNat 64 j.val := by decide +kernel
+        BitVec.ofNat 64 j.val := by first | decide +kernel | cases build with | mk adx => cases adx <;> decide +kernel
   exact all i
 
 private theorem zero_count (i : Fin 6) (f : Flags) :
     (Flags.dec .d (Value.trunc .d (BitVec.ofNat 64 (i.val+1))) f).zf = decide (i.val = 0) := by
   have all : ∀ j : Fin 6,
       (Flags.dec .d (Value.trunc .d (BitVec.ofNat 64 (j.val+1))) default).zf =
-        decide (j.val = 0) := by decide +kernel
+        decide (j.val = 0) := by first | decide +kernel | cases build with | mk adx => cases adx <;> decide +kernel
   exact all i
 
 def comparisonIteration (s : Cpu) : Cpu := step repeatBranch (decreased (execute compareBody s))

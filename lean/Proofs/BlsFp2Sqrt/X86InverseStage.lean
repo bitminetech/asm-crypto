@@ -3,6 +3,8 @@ import Proofs.BlsFp2Sqrt.X86InversePair
 
 namespace Crypto.BlsFp2Sqrt.X86_64
 
+variable [build : SqrtBuild]
+
 open X86 Crypto.Baseline
 open Crypto.X86_64 (Event byteView byteView_read)
 open Crypto.X86_64.Linked (LinkedReplay)
@@ -20,7 +22,7 @@ structure InverseUpdated {base : Val} (c : Invocation base) (s out : Cpu) : Prop
 set_option maxRecDepth 18000 in
 theorem run_inverse {base : Val} {c d : Invocation base} (pub : SamePublic c d) {s t : Cpu}
     (a : AtCall c 10 s) (b : AtCall d 10 t) (u : workspace c.cpu s 1 < modulus) (v : workspace d.cpu t 1 < modulus) :
-    ∃ x y events, events.length ≤ 306000 ∧ LinkedReplay (family base) c.authority s events x ∧ LinkedReplay (family base) d.authority t events y ∧
+    ∃ x y events, events.length ≤ 501000 ∧ LinkedReplay (family base) c.authority s events x ∧ LinkedReplay (family base) d.authority t events y ∧
       InverseUpdated c s x ∧ InverseUpdated d t y := by
   obtain ⟨headS,ctxS,regsS⟩ := invoke_run a
   obtain ⟨headT,ctxT,regsT⟩ := invoke_run b
@@ -44,10 +46,10 @@ theorem run_inverse {base : Val} {c d : Invocation base} (pub : SamePublic c d) 
       rw [← byteView_read (entered 10 before).mem p,← byteView_read before.mem p]
       exact read8_of_cell p next
     exact step.trans previous
-  have small : (callTrace 10 s ++ trace).length ≤ 306000 := by
+  have small : (callTrace 10 s ++ trace).length ≤ 501000 := by
     rw [List.length_append]
     have lead := call_trace_bound 10 s
-    change trace.length ≤ 305021 at child
+    change trace.length ≤ 500025 at child
     omega
   exact ⟨x,y,_, small,headS.append pathS,headT.append pathT,finish regsS valS (ctxS.advance pathS),
     finish regsT valT (ctxT.advance pathT)⟩

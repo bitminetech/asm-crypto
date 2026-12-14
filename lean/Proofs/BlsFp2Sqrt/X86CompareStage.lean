@@ -4,6 +4,8 @@ import Proofs.BlsFp2Sqrt.X86NormCalls
 
 namespace Crypto.BlsFp2Sqrt.X86_64
 
+variable [build : SqrtBuild]
+
 open X86 Crypto.Baseline
 open Crypto.X86_64 (Event)
 open Crypto.X86_64.Linked (LinkedReplay)
@@ -17,12 +19,12 @@ def comparePrepare (norm : Bool) : List Instr :=
     ⟨.lea .q .rdx {base := some .rsp, disp := 48#64}, 5⟩,
     ⟨.bin .xor .d (.reg .rax) (.reg .rax), 2⟩, ⟨.mov .d (.reg .r9) (.imm 6#64), 6⟩]
 
-def compareStart (norm : Bool) : Nat := if norm then 119 else 376
-def compareOffset (norm : Bool) : Nat := if norm then 137 else 393
+def compareStart (norm : Bool) : Nat := if norm then 119 else 378
+def compareOffset (norm : Bool) : Nat := if norm then 137 else 395
 def compareLeft (norm : Bool) : Fin 4 := if norm then 2 else 0
 
 private theorem prepare_checked (norm : Bool) : CodePacket (compareStart norm) (comparePrepare norm) := by
-  cases norm <;> exact checked_packet (by decide +kernel)
+  cases norm <;> exact checked_packet (by first | decide +kernel | cases build with | mk adx => cases adx <;> decide +kernel)
 
 private theorem compare_zero_rax (s : Cpu) (live : s.ms = none) :
     step ⟨.bin .xor .d (.reg .rax) (.reg .rax), 2⟩ s =
@@ -125,14 +127,14 @@ private theorem compare_stage_one {base : Val} {c : Invocation base} (k : Bool) 
     ComparedStage c k s out := by
   let t := execute (comparePrepare k) s
   let out := compareMany 6 t
-  have setup := plain_run ctx (prepare_checked k) (compare_prepare_plain k) (by cases k <;> decide +kernel) pc live
+  have setup := plain_run ctx (prepare_checked k) (compare_prepare_plain k) (by cases k <;> first | decide +kernel | cases build with | mk adx => cases adx <;> decide +kernel) pc live
   obtain ⟨tp, left, right⟩ := compare_ready k p pc live
   have canonicalPC : canonical t.rip = true := by
     rw [tp]
-    exact ((wrapper_rights c).code _ (by cases k <;> decide +kernel)).1
+    exact ((wrapper_rights c).code _ (by cases k <;> first | decide +kernel | cases build with | mk adx => cases adx <;> decide +kernel)).1
   have prep := prepare_compare k s live
   have next := ctx.advance setup
-  have site : compareOffset k = 137 ∨ compareOffset k = 393 := by cases k <;> decide
+  have site : compareOffset k = 137 ∨ compareOffset k = 395 := by cases k <;> decide
   have loop := compare_loop next _ site tp canonicalPC prep.live 6 prep.size (by decide) (compare_rights c left right)
   have kept {r : GPR} (a : r ≠ .rcx) (b : r ≠ .rdx) (cc : r ≠ .rax) (d : r ≠ .r8) (e : r ≠ .r9) :
       out.regs.get r = s.regs.get r :=

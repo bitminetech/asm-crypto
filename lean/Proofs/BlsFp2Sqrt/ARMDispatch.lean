@@ -31,9 +31,9 @@ structure Entered (base : Address) (origin entry : State) (site : CallSite) : Pr
   live : entry.status = .Running
   pointers : Pointers base origin entry
   arg0 : entry.readReg64 .x0 = site.firstArg.address base origin
-  arg1 : entry.readReg64 .x1 = site.secondArg.address base origin
+  arg1 : site.half = false → entry.readReg64 .x1 = site.secondArg.address base origin
   arg2 : ∀ op, site.thirdArg = some op → entry.readReg64 .x2 = op.address base origin
-  half : site.half = true → entry.readReg64 .x2 = (halfArea base).base
+  half : site.half = true → entry.readReg64 .x1 = (halfArea base).base
 
 structure Dispatch (base : Address) (origin before : State) (site : CallSite)
     (events : List InstructionObservation) : Prop where
@@ -104,11 +104,12 @@ theorem dispatch {base : Address} {origin before : State} {site : CallSite}
         (reg 19#5 (by decide)).trans (prep.output.trans held.output),
         (reg 23#5 (by decide)).trans (prep.exponent.trans held.exponent), prep.stack.trans held.work⟩
     · exact (reg 0#5 (by decide)).trans (prep.arg0.trans (held.address _))
-    · exact (reg 1#5 (by decide)).trans (prep.arg1.trans (held.address _))
+    · intro normal
+      exact (reg 1#5 (by decide)).trans ((prep.arg1 normal).trans (held.address _))
     · intro op present
       exact (reg 2#5 (by decide)).trans ((prep.arg2 op present).trans (held.address _))
     · intro half
-      exact (reg 2#5 (by decide)).trans (prep.half half)
+      exact (reg 1#5 (by decide)).trans (prep.half half)
   exact ⟨_, walk.append jump, entry, prep.memory, by rw [replay.decoded_events]; rfl⟩
 
 end Crypto.BlsFp2Sqrt.ARM64

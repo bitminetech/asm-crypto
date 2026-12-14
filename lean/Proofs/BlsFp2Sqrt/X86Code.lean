@@ -3,6 +3,17 @@ import Proofs.AES128CTR.X86Code
 
 namespace Crypto.BlsFp2Sqrt.X86_64
 
+/-- The linker chooses the scalar or ADX field implementation for the entire call tree. -/
+class SqrtBuild where
+  adx : Bool
+
+
+variable [build : SqrtBuild]
+
+def wrapperBytes := if build.adx then x86ADXInstructions else x86Instructions
+
+def powerDelta := if build.adx then x86ADXPowerDelta else x86PowerDelta
+
 open X86
 open Crypto.X86_64 (ByteReader byte fields)
 
@@ -41,17 +52,17 @@ def decodeChunk (bytes : Array UInt8) : Option Instr := do
   guard (len = bytes.size)
   return ⟨op, len⟩
 
-/-- The linked symbol has fourteen one-byte NOPs after its return. -/
-def instructionBytes := x86Instructions.take 170
+/-- The linked symbol has twelve one-byte NOPs after its return. -/
+def instructionBytes := wrapperBytes.take 170
 
-theorem unreachable_padding : x86Instructions.drop 170 = List.replicate 14 #[0x90] := by
-  decide +kernel
+theorem unreachable_padding : wrapperBytes.drop 170 = List.replicate 12 #[0x90] := by
+  cases build with | mk adx => cases adx <;> decide +kernel
 
 def code : List Instr := (instructionBytes.mapM decodeChunk).getD []
 
 set_option maxRecDepth 16000 in
 theorem decodes : (instructionBytes.mapM decodeChunk).isSome = true := by
-  decide +kernel
+  cases build with | mk adx => cases adx <;> decide +kernel
 
 theorem exact_code : instructionBytes.mapM decodeChunk = some code := by
   unfold code
@@ -68,9 +79,9 @@ def branchOffsets : List (Nat × Instr) :=
 
 theorem branches_exact : branchOffsets =
     [(157, ⟨.jcc .ne (-22#64), 2⟩),
-     (413, ⟨.jcc .ne (-22#64), 2⟩),
-     (480, ⟨.jcc .e 204#64, 6⟩),
-     (688, ⟨.jmp (.rel 5#64), 2⟩)] := by
-  decide +kernel
+     (415, ⟨.jcc .ne (-22#64), 2⟩),
+     (482, ⟨.jcc .e 204#64, 6⟩),
+     (690, ⟨.jmp (.rel 5#64), 2⟩)] := by
+  cases build with | mk adx => cases adx <;> decide +kernel
 
 end Crypto.BlsFp2Sqrt.X86_64

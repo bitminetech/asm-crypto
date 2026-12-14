@@ -4,7 +4,7 @@ namespace Crypto.BlsFp2Sqrt.SailClaimAudit
 
 open Lean Meta Elab Command
 
-private def fpPowSailPath := `Crypto.BlsFpPow.RISCV64.SailPath
+private def fpPowSailPath := `Crypto.BlsFpPow.RISCV64.Standard.SailPath
 private def officialSchedule := `Crypto.RISCV64.SailPort.OpSchedule
 
 private def scheduleArguments (relation : Name) (goal : Expr) : MetaM (Option (Array Expr)) := do
@@ -32,7 +32,7 @@ private def retirementBetween (field : Expr) (before after : Expr) : MetaM Bool 
   return (← isDefEq resumed.getAppArgs[0]! before) && (← isDefEq right.getAppArgs.back! after)
 
 private def fp2SqrtSailPath := `Crypto.BlsFp2Sqrt.RISCV64.SailPath
-private def fpInverseEnclosing := `Crypto.BlsFpInverse.RISCV64.EnclosingSail
+private def fpInverseEnclosing := `Crypto.BlsFpInverse.RISCV64.Standard.EnclosingSail
 
 private partial def withRetirementPremises {α : Type} (goal : Expr) (premises : Array Expr)
     (check : Array Expr → MetaM α) : MetaM α := do
@@ -78,7 +78,7 @@ private def inverseRetirementChecked (nested : Expr) : MetaM Bool := do
     unless (← isDefEq childTick power[1]!) && (← isDefEq tailTick tail[1]!) do return false
     let mut retires := false
     let mut traceAgrees := false
-    let linked := mkApp (mkConst `Crypto.BlsFpInverse.RISCV64.callEvents) args[2]!
+    let linked := mkApp (mkConst `Crypto.BlsFpInverse.RISCV64.Standard.callEvents) args[2]!
     let suffix ← mkAppM `List.append #[power[4]!, tail[4]!]
     let suffix ← mkAppM `List.append #[linked, suffix]
     let whole ← mkAppM `List.append #[prelude[4]!, suffix]

@@ -7,7 +7,7 @@ namespace Crypto.BlsFp2Sqrt.RISCV64
 open Crypto.RISCV64 (Addr CPU Access)
 open Crypto.Baseline (Region)
 open Crypto.BlsFpMul.RISCV64 (readLimbs)
-open Crypto.BlsFpPow.RISCV64 (ReadSame)
+open Crypto.BlsFpPow.RISCV64.Standard (ReadSame)
 open Crypto.BlsFp6Mul (fromFp toFp)
 open Crypto.BlsFpNeg (modulus)
 open Crypto.BlsFpSqrt (from_toFp fromFp_canonical)

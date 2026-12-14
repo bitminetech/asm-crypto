@@ -11,11 +11,11 @@ open Crypto.BlsFpSqrt (fromFp_canonical)
 open Crypto.BlsG1Add.ARM64 (boolWord)
 open EthLib.Cryptography.Bls (Fp)
 
-private def squareReal : CallSite := ⟨56, .multiply, .work 1, .input 0, some (.input 0), false⟩
-private def squareImag : CallSite := ⟨72, .multiply, .work 0, .input 1, some (.input 1), false⟩
-private def sumNorm : CallSite := ⟨88, .addition, .work 1, .work 1, some (.work 0), false⟩
-private def powNorm : CallSite := ⟨104, .power, .work 0, .work 1, some .sqrtExponent, false⟩
-private def sqrNorm : CallSite := ⟨120, .multiply, .work 2, .work 0, some (.work 0), false⟩
+private def squareReal : CallSite := ⟨56, .multiply, .input 0, .input 0, some (.work 2), false⟩
+private def squareImag : CallSite := ⟨72, .multiply, .input 1, .input 1, some (.work 0), false⟩
+private def sumNorm : CallSite := ⟨88, .addition, .work 2, .work 0, some (.work 1), false⟩
+private def powNorm : CallSite := ⟨104, .power, .work 1, .sqrtExponent, some (.work 0), false⟩
+private def sqrNorm : CallSite := ⟨120, .multiply, .work 0, .work 0, some (.work 2), false⟩
 
 theorem reduced_eq (v : Nat) (x : Fp) (value : v = fromFp x) : v < modulus :=
   value.symm ▸ fromFp_canonical x
@@ -47,34 +47,34 @@ theorem norm_pair {base : Address} (c d : Invocation base) {s t : State}
   have realS : rightValue base c.cpu s squareReal = fromFp (inputFp c.cpu 0) := operand_eq c left.context 0
   have realT : rightValue base d.cpu t squareReal = fromFp (inputFp d.cpu 0) := operand_eq d right.context 0
   obtain ⟨s₁, t₁, a, aCount, aS, aT, vS, vT⟩ := product_stage_pair c d squareReal
-    (by decide +kernel) rfl 1 rfl (.inr rfl) left right layout
+    (by decide +kernel) rfl 2 rfl rfl left right layout
     (reduced_eq _ _ realS) (reduced_eq _ _ realT)
-  have sqRealS : workValue c.cpu s₁ 1 = fromFp (inputFp c.cpu 0 * inputFp c.cpu 0) :=
+  have sqRealS : workValue c.cpu s₁ 2 = fromFp (inputFp c.cpu 0 * inputFp c.cpu 0) :=
     vS.valueStored.trans (squares_coefficient c left.context 0)
-  have sqRealT : workValue d.cpu t₁ 1 = fromFp (inputFp d.cpu 0 * inputFp d.cpu 0) :=
+  have sqRealT : workValue d.cpu t₁ 2 = fromFp (inputFp d.cpu 0 * inputFp d.cpu 0) :=
     vT.valueStored.trans (squares_coefficient d right.context 0)
   have imagS : rightValue base c.cpu s₁ squareImag = fromFp (inputFp c.cpu 1) := operand_eq c vS.atNext.context 1
   have imagT : rightValue base d.cpu t₁ squareImag = fromFp (inputFp d.cpu 1) := operand_eq d vT.atNext.context 1
   obtain ⟨s₂, t₂, b, bCount, bS, bT, wS, wT⟩ := product_stage_pair c d squareImag
-    (by decide +kernel) rfl 0 rfl (.inr rfl) vS.atNext vT.atNext layout
+    (by decide +kernel) rfl 0 rfl rfl vS.atNext vT.atNext layout
     (reduced_eq _ _ imagS) (reduced_eq _ _ imagT)
   have sqImagS : workValue c.cpu s₂ 0 = fromFp (inputFp c.cpu 1 * inputFp c.cpu 1) :=
     wS.valueStored.trans (squares_coefficient c vS.atNext.context 1)
   have sqImagT : workValue d.cpu t₂ 0 = fromFp (inputFp d.cpu 1 * inputFp d.cpu 1) :=
     wT.valueStored.trans (squares_coefficient d vT.atNext.context 1)
-  have sqRealS' := (work_saved c wS (other := 1) (by decide)).trans sqRealS
-  have sqRealT' := (work_saved d wT (other := 1) (by decide)).trans sqRealT
+  have sqRealS' := (work_saved c wS (other := 2) (by decide)).trans sqRealS
+  have sqRealT' := (work_saved d wT (other := 2) (by decide)).trans sqRealT
   obtain ⟨s₃, t₃, h, hCount, hS, hT, nS, nT⟩ := addition_stage_pair c d sumNorm
-    (by decide +kernel) rfl 1 rfl (.inr rfl) wS.atNext wT.atNext layout
+    (by decide +kernel) rfl 1 rfl rfl wS.atNext wT.atNext layout
     (reduced_eq _ _ sqRealS') (reduced_eq _ _ sqImagS) (reduced_eq _ _ sqRealT') (reduced_eq _ _ sqImagT)
   have norm_one (k : Invocation base) {x y : State}
-      (a : workValue k.cpu x 1 = fromFp (inputFp k.cpu 0 * inputFp k.cpu 0))
+      (a : workValue k.cpu x 2 = fromFp (inputFp k.cpu 0 * inputFp k.cpu 0))
       (b : workValue k.cpu x 0 = fromFp (inputFp k.cpu 1 * inputFp k.cpu 1))
       (result : Updated base k.cpu x y sumNorm.offset 1
         ((leftValue base k.cpu x sumNorm + rightValue base k.cpu x sumNorm) % modulus)) :
       workValue k.cpu y 1 = fromFp (norm k.cpu) := by
     change _ = _
-    have eq : workValue k.cpu y 1 = (workValue k.cpu x 1 + workValue k.cpu x 0) % modulus :=
+    have eq : workValue k.cpu y 1 = (workValue k.cpu x 2 + workValue k.cpu x 0) % modulus :=
       result.valueStored
     rw [eq, a, b, add_value]
     rfl
@@ -85,7 +85,7 @@ theorem norm_pair {base : Address} (c d : Invocation base) {s t : State}
     (reduced_eq _ _ normS) (reduced_eq _ _ normT)
   have root_one (k : Invocation base) {x y : State}
       (a : workValue k.cpu x 1 = fromFp (norm k.cpu))
-      (result : Updated base k.cpu x y powNorm.offset 0 (fromFp (power (toFp (leftValue base k.cpu x powNorm))))) :
+      (result : Updated base k.cpu x y powNorm.offset 0 (fromFp (power (toFp (powerInput base k.cpu x powNorm))))) :
       workValue k.cpu y 0 = fromFp (sqrtNorm k.cpu) := by
     have eq : workValue k.cpu y 0 = fromFp (power (toFp (workValue k.cpu x 1))) := result.valueStored
     rw [eq, a, roundtrip]
@@ -93,7 +93,7 @@ theorem norm_pair {base : Address} (c d : Invocation base) {s t : State}
   have rootS := root_one c normS rS
   have rootT := root_one d normT rT
   obtain ⟨s₅, t₅, q, qCount, qS, qT, kS, kT⟩ := product_stage_pair c d sqrNorm
-    (by decide +kernel) rfl 2 rfl (.inr rfl) rS.atNext rT.atNext layout
+    (by decide +kernel) rfl 2 rfl rfl rS.atNext rT.atNext layout
     (reduced_eq _ _ rootS) (reduced_eq _ _ rootT)
   have squared_one (k : Invocation base) {x y : State}
       (root : workValue k.cpu x 0 = fromFp (sqrtNorm k.cpu))

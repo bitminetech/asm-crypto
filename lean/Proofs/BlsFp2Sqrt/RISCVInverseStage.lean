@@ -16,7 +16,7 @@ structure InverseUpdated {base : Addr} (c : Invocation base) (s out : CPU) : Pro
 
 theorem run_inverse {base : Addr} {c d : Invocation base} (pub : SamePublic c d) {s t : CPU}
     (a : AtCall c 10 s) (b : AtCall d 10 t) (u : workspace c.cpu s 1 < modulus) (v : workspace d.cpu t 1 < modulus) :
-    ∃ x y events, events.length ≤ 407000 ∧ Native c s events x ∧ Native d t events y ∧ InverseUpdated c s x ∧ InverseUpdated d t y := by
+    ∃ x y events, events.length ≤ 501000 ∧ Native c s events x ∧ Native d t events y ∧ InverseUpdated c s x ∧ InverseUpdated d t y := by
   obtain ⟨headS, ctxS, regsS⟩ := invoke_run 10 a.pc a.pointers a.context
   obtain ⟨headT, ctxT, regsT⟩ := invoke_run 10 b.pc b.pointers b.context
   have safeS : workspace c.cpu (entered 10 s) 1 < modulus := by

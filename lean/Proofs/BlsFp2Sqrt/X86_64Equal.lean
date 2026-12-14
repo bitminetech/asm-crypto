@@ -1,7 +1,10 @@
+import Proofs.BlsFp2Sqrt.X86Clipped
 import Proofs.BlsFp2Sqrt.X86Finish
 import Proofs.HMACSHA256.BorrowedNative
 
 namespace Crypto.BlsFp2Sqrt.X86_64
+
+variable [build : SqrtBuild]
 
 open X86 Crypto.Baseline
 open Crypto.X86_64 (Event ReportedAccess savedReg platformState byteView)
@@ -9,10 +12,10 @@ open Crypto.X86_64.Linked (LinkedReplay LinkedSchedule)
 open Crypto.HMACSHA256 (BorrowedNative regionSlice regionSlice_valid regionSlice_inside)
 open Crypto.ChaCha20.X86_64 (execute)
 open Crypto.ARM64.Imported (caller_region_contains_offset)
-open Crypto.BlsFpInverse.X86_64 (limbs_kept)
+open Crypto.BlsFpInverse.X86_64.Standard (limbs_kept)
 open Crypto.BlsFp6Neg (readFp2)
 
-def instructionBound : Nat := 940000
+def instructionBound : Nat := 1550000
 
 set_option maxRecDepth 16000 in
 theorem whole_pair {base : Val} {c d : Invocation base} (pub : SamePublic c d) :
@@ -35,19 +38,39 @@ theorem whole_pair {base : Val} {c d : Invocation base} (pub : SamePublic c d) :
   simp only [List.length_append,instructionBound]
   omega
 
-def Invocation.Environment {base : Val} (c : Invocation base) := Crypto.X86_64.Environment (scope base c.cpu)
+structure Result {base : Val} (c : Resources base) (out : Cpu) : Prop where
+  status : out.regs.get .rax = if accepted c.cpu then 0#64 else 10#64
+  value : ∀ a, reference (inputValue c.cpu) = some a → resultValues out.mem (outputArea c.cpu).base = a
+  failure : accepted c.cpu = false → ∀ p, (outputArea c.cpu).Contains p → out.mem.read p = c.cpu.mem.read p
+  frame : ∀ p, (scope base c.cpu).protected p → ¬(frame c.cpu).Contains p →
+    ¬(outputArea c.cpu).Contains p → out.mem.read p = c.cpu.mem.read p
+  pc : out.rip = c.cpu.mem.readSize .q (c.cpu.regs.get .rsp)
+  stack : out.regs.get .rsp = c.cpu.regs.get .rsp+8#64
+  saved : ∀ i : Fin 6, out.regs.get (savedReg i) = c.cpu.regs.get (savedReg i)
+  platform : platformState out = platformState c.cpu
+  live : out.ms = none
 
-private theorem output_agreement {base : Val} (c : Invocation base) {s : Cpu} {m : Mem}
+structure Shared {base : Val} (left right : Resources base) : Prop where
+  input : (inputArea left.cpu).base = (inputArea right.cpu).base
+  output : (outputArea left.cpu).base = (outputArea right.cpu).base
+  stack : left.cpu.regs.get .rsp = right.cpu.regs.get .rsp
+  link : left.cpu.mem.readSize .q (returnArea left.cpu).base =
+    right.cpu.mem.readSize .q (returnArea right.cpu).base
+  status : accepted left.cpu = accepted right.cpu
+
+def Resources.Environment {base : Val} (c : Resources base) := Crypto.X86_64.Environment (scope base c.cpu)
+
+private theorem output_agreement {base : Val} (c : Resources base) {s : Cpu} {m : Mem}
     (held : KeepsBorrowed (scope base c.cpu) s.mem.read m.read) :
     resultValues m (outputArea c.cpu).base = resultValues s.mem (outputArea c.cpu).base := by
   have coefficient (i : Fin 2) :
-      BlsFpMul.X86_64.readLimbs m ((outputArea c.cpu).base+BitVec.ofNat 64 (48*i.val)) =
-      BlsFpMul.X86_64.readLimbs s.mem ((outputArea c.cpu).base+BitVec.ofNat 64 (48*i.val)) := by
-    have room : 48*i.val+48 ≤ (outputArea c.cpu).bytes := by
+      BlsFpMul.X86_64.readLimbs m ((outputArea c.cpu).base+BitVec.ofNat 64 (48 * i.val)) =
+      BlsFpMul.X86_64.readLimbs s.mem ((outputArea c.cpu).base+BitVec.ofNat 64 (48 * i.val)) := by
+    have room : 48 * i.val+48 ≤ (outputArea c.cpu).bytes := by
       have := i.isLt
-      change 48*i.val+48 ≤ 96
+      change 48 * i.val+48 ≤ 96
       omega
-    exact limbs_kept _ _ (regionSlice (outputArea c.cpu) (48*i.val) 48)
+    exact limbs_kept _ _ (regionSlice (outputArea c.cpu) (48 * i.val) 48)
       (regionSlice_valid _ _ _ c.outputValid room) (by change 48 ≤ 48; decide)
       (fun p h => held p (.inr (.inr (regionSlice_inside _ _ _ c.outputValid room p h))))
   have first := coefficient 0
@@ -58,16 +81,27 @@ private theorem output_agreement {base : Val} (c : Invocation base) {s : Cpu} {m
   unfold resultValues readFp2
   rw [first,second]
 
-theorem realize {base : Val} (c : Invocation base) (env : c.Environment)
-    {out : Cpu} {events : List Event} (path : LinkedReplay (family base) c.authority c.cpu events out)
-    (serial : CallResult c out) :
-    ∃ actual, LinkedSchedule (family base) c.authority env 0 c.cpu events actual ∧ CallResult c actual ∧
+def Executed {base : Val} (c : Resources base) (env : c.Environment) (events : List Event) (out : Cpu) : Prop :=
+  LinkedSchedule (family base) c.authority env 0 c.cpu events out ∧
+    ∃ serial, LinkedReplay (family base) c.authority c.cpu events serial ∧
+      ∀ p, ¬(scope base c.cpu).exclusive p → serial.mem.read p = c.cpu.mem.read p
+
+theorem realize {base : Val} (c : Resources base) (env : c.Environment)
+    {out : Cpu} {events : List Event}
+    (path : LinkedReplay (family base) (clipped c).authority c.cpu events out)
+    (serial : CallResult (clipped c) out) :
+    ∃ actual, Executed c env events actual ∧ Result c actual ∧
       ∀ e ∈ events, CallAccess (scope base c.cpu) (ReportedAccess e.1 e.2.1 e.2.2) := by
-  obtain ⟨m,run,held⟩ := path.scheduled env c.permissions (image_held c) 0 c.cpu.mem (fun _ _ => rfl)
+  obtain ⟨m, run, held⟩ := path.scheduled env (clipped c).permissions (image_held (clipped c)) 0 c.cpu.mem (fun _ _ => rfl)
   have init : ({c.cpu with mem := c.cpu.mem} : Cpu) = c.cpu := by cases c.cpu; rfl
   rw [init] at run
-  refine ⟨_,run,⟨serial.status,?_,?_,?_,serial.pc,serial.stack,serial.saved,serial.platform,serial.live⟩,
-    path.borrowed_accesses c.permissions⟩
+  have full := widen_serial (clipped_subset c) path
+  have dynamic := widen_schedule (clipped_subset c) run
+  have unchanged p (away : ¬(scope base c.cpu).exclusive p) :=
+    path.keeps_unwritable p (fun h => away ((clipped c).permissions.write p h))
+  refine ⟨_, ⟨dynamic, out, full, unchanged⟩,
+    ⟨serial.status, ?_, ?_, ?_, serial.pc, serial.stack, serial.saved, serial.platform, serial.live⟩,
+    path.borrowed_accesses (clipped c).permissions⟩
   · intro value eq
     exact (output_agreement c held).trans (serial.value value eq)
   · intro no p owns
@@ -78,40 +112,51 @@ theorem realize {base : Val} (c : Invocation base) (env : c.Environment)
 def specification : BorrowedNative where
   State := Cpu
   Event := Event
-  Call := Invocation
-  Environment := Invocation.Environment
+  Call := Resources
+  Environment := Resources.Environment
   Profile := fun _ => Unit
   scope := fun {base} c => scope base c.cpu
   accesses event := [ReportedAccess event.1 event.2.1 event.2.2]
   environmentAccess env := env.event
   permittedEnvironment env tick s := env.permitted tick s
-  result := CallResult
+  result := Result
   stepBound := fun _ => instructionBound
-  scheduled := fun {base} c env events out => LinkedSchedule (family base) c.authority env 0 c.cpu events out
-  costed := fun {base} c env _ events out cost =>
-    LinkedSchedule (family base) c.authority env 0 c.cpu events out ∧ cost = events.length
-  samePublic := SamePublic
+  scheduled := fun c env events out => Executed c env events out
+  costed := fun c env _ events out cost =>
+    Executed c env events out ∧ cost = events.length
+  samePublic := Shared
 
-namespace bls_fp2_sqrt
-
-def requirements : Stateless.Requirements := specification.requirements
-
-theorem equal : Stateless.Equal requirements := by
+private theorem equal_for : Stateless.Equal specification.requirements := by
   refine specification.equal ?_ ?_ (fun _ => ()) ?_
   · intro base c env
-    obtain ⟨_,_,events,limit,native,_,value,_⟩ := whole_pair (.refl c)
+    obtain ⟨_,_,events,limit,native,_,value,_⟩ := whole_pair (.refl (clipped c))
     obtain ⟨out,schedule,result,accesses⟩ := realize c env native value
     exact ⟨out,events,schedule,limit,result,
       fun event present access member => (List.mem_singleton.mp member).symm ▸ accesses event present⟩
   · intro base c d envC envD same _
-    obtain ⟨_,_,events,_,nativeC,nativeD,valueC,valueD⟩ := whole_pair same
+    obtain ⟨_,_,events,_,nativeC,nativeD,valueC,valueD⟩ := whole_pair (c := clipped c) (d := clipped d) ⟨same.input, same.output, same.stack, same.link, same.status⟩
     obtain ⟨outC,scheduleC,_,_⟩ := realize c envC nativeC valueC
     obtain ⟨outD,scheduleD,_,_⟩ := realize d envD nativeD valueD
     exact ⟨outC,outD,events,events.length,⟨scheduleC,rfl⟩,⟨scheduleD,rfl⟩⟩
   · intro base c env profile events out cost proof
     exact proof.1
 
+namespace Baseline.bls_fp2_sqrt
+
+def requirements : Stateless.Requirements := (@specification ⟨false⟩).requirements
+omit build in
+theorem equal : Stateless.Equal requirements := @equal_for ⟨false⟩
 #print axioms equal
 
-end bls_fp2_sqrt
+end Baseline.bls_fp2_sqrt
+
+namespace Accelerated.bls_fp2_sqrt
+
+def requirements : Stateless.Requirements := (@specification ⟨true⟩).requirements
+omit build in
+theorem equal : Stateless.Equal requirements := @equal_for ⟨true⟩
+#print axioms equal
+
+end Accelerated.bls_fp2_sqrt
+
 end Crypto.BlsFp2Sqrt.X86_64
