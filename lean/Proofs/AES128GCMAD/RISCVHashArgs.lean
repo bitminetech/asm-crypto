@@ -8,11 +8,11 @@ open Crypto.AES128CTR.RISCV64 (Op runDecoded)
 def associatedArgs : List Op :=
   [scalar (.load .double 29 20 8) 4, scalar (.add 29 29 20) 2, scalar (.load .double 30 20 16) 4,
     scalar (.add 12 0 29) 2, scalar (.add 13 0 30) 2, scalar (.addi 10 2 768) 2,
-    scalar (.addi 11 2 704) 2, jal 0x1146]
+    scalar (.addi 11 2 704) 2, jal 0x1176]
 
 def authenticationArgs : List Op :=
   [scalar (.add 12 0 23) 2, scalar (.add 13 0 22) 2,
-    scalar (.addi 10 2 768) 2, scalar (.addi 11 2 704) 2, jal 0x113a]
+    scalar (.addi 10 2 768) 2, scalar (.addi 11 2 704) 2, jal 0x116a]
 
 set_option maxRecDepth 11000 in
 theorem rv_hash_args : checkFragment 0xd8 associatedArgs = true ∧ checkFragment 0xee authenticationArgs = true := by
@@ -35,7 +35,7 @@ set_option maxRecDepth 11000 in
 set_option maxHeartbeats 2700000 in
 theorem associated_args_effect (s : CPU) :
     HashArguments s (runDecoded associatedArgs s) (s.reg 20#5 + s.mem.read64 (s.reg 20#5 + 8#64))
-      (s.mem.read64 (s.reg 20#5 + 16#64)) 0x1158 22 := by
+      (s.mem.read64 (s.reg 20#5 + 16#64)) 0x1188 22 := by
   simp only [associatedArgs, runDecoded, List.foldl_cons, List.foldl_nil]
   simp (config := {decide := true}) only [scalar, jal, Op.step, Crypto.Poly1305.RISCV64.scalar,
     Crypto.Poly1305.RISCV64.Op.step, Crypto.ChaCha20.RISCV64.Op.step, Crypto.HMACSHA256.RISCV64.Op.step,
@@ -50,7 +50,7 @@ theorem associated_args_effect (s : CPU) :
 set_option maxRecDepth 10000 in
 set_option maxHeartbeats 2400000 in
 theorem authentication_args_effect (s : CPU) :
-    HashArguments s (runDecoded authenticationArgs s) (s.reg 23#5) (s.reg 22#5) 0x1142 12 := by
+    HashArguments s (runDecoded authenticationArgs s) (s.reg 23#5) (s.reg 22#5) 0x1172 12 := by
   simp only [authenticationArgs, runDecoded, List.foldl_cons, List.foldl_nil]
   simp (config := {decide := true}) only [scalar, jal, Op.step, Crypto.Poly1305.RISCV64.scalar,
     Crypto.Poly1305.RISCV64.Op.step, Crypto.ChaCha20.RISCV64.Op.step, Crypto.HMACSHA256.RISCV64.Op.step,

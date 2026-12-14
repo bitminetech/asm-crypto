@@ -54,7 +54,7 @@ theorem associated_entry {base : Addr} (call : Invocation base) {s : CPU} {prior
   refine ⟨wrapper_segment call path rv_hash_args.1 pc (associated_grants call path work),
     place_hash call args ?_ ?_ stack work payload ?_ ?_⟩
   · rw [pc]
-    exact wrapper_pc_plus base 0xd8 0x1158
+    exact wrapper_pc_plus base 0xd8 0x1188
   · rw [pc]
     exact wrapper_pc_plus base 0xd8 22
   · rw [work.arguments.associated]
@@ -84,7 +84,7 @@ theorem authentication_entry {base : Addr} (call : Invocation base) {s : CPU} {p
   refine ⟨wrapper_segment call path rv_hash_args.2 pc (by exact ⟨rfl, rfl, rfl, rfl, rfl, trivial⟩),
     place_hash call args ?_ ?_ stack work payload payload work.count⟩
   · rw [pc]
-    exact wrapper_pc_plus base 0xee 0x1142
+    exact wrapper_pc_plus base 0xee 0x1172
   · rw [pc]
     exact wrapper_pc_plus base 0xee 12
 

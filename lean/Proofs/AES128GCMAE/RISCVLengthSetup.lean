@@ -94,7 +94,7 @@ theorem lengths_entry {base : Addr} (call : Invocation base) {s : CPU} {prior : 
     ((live 2#5 (by decide) (by decide)).trans sp) ⟨?_, ?_, ?_, ?_, ?_⟩ ((live 23#5 (by decide) (by decide)).trans payload)
     (last.pointer.trans firstPtr) rfl⟩
   · rw [endPC]
-    exact wrapper_pc_plus base 0x192 0x131e
+    exact wrapper_pc_plus base 0x192 0x134e
   · rw [endPC]
     exact wrapper_pc_plus base 0x192 14
   · exact (live 18#5 (by decide) (by decide)).trans work.iv

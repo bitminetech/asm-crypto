@@ -25,7 +25,7 @@ def setCounter : List Op :=
 
 def setAccumulator : List Op := [scalar (.addi 29 2 768) 4, scalar (.store .double 0 29 0) 4, scalar (.store .double 0 29 8) 4]
 
-def encryptArguments : List Op := [scalar (.add 10 0 2) 2, scalar (.addi 11 2 704) 2, jal 0x77c]
+def encryptArguments : List Op := [scalar (.add 10 0 2) 2, scalar (.addi 11 2 704) 2, jal 0x78c]
 
 def initialArgs : List Op := (((clearInitial ++ loadIv) ++ setJ0) ++ setCounter) ++ setAccumulator ++ encryptArguments
 
@@ -89,7 +89,7 @@ def initialMemory (s : CPU) : Arm64.Memory :=
   (nonceCounter.write64 (sp + 768#64) 0).write64 (sp + 776#64) 0
 
 structure InitialPlacement (s out : CPU) : Prop where
-  pc : out.pc = s.pc + 0x7dc#64
+  pc : out.pc = s.pc + 0x7ec#64
   link : out.reg 1#5 = s.pc + 100#64
   schedule : out.reg 10#5 = s.reg 2#5
   blocks : out.reg 11#5 = s.reg 2#5 + 704#64
@@ -128,7 +128,7 @@ private theorem init_values_effect (s : CPU) (scratch : s.reg 5#5 = s.reg 2#5 + 
   rfl
 
 private theorem initial_call_shape (s : CPU) : runDecoded encryptArguments s =
-    (((s.advance 0x780).put 10 (s.reg 2#5)).put 11 (s.reg 2#5 + 704#64)).put 1 (s.pc + 8#64) := by
+    (((s.advance 0x790).put 10 (s.reg 2#5)).put 11 (s.reg 2#5 + 704#64)).put 1 (s.pc + 8#64) := by
   simp (config := {decide := true}) [encryptArguments, runDecoded, scalar, jal, Op.step, Crypto.Poly1305.RISCV64.scalar,
     Crypto.Poly1305.RISCV64.Op.step, Crypto.ChaCha20.RISCV64.Op.step, Crypto.HMACSHA256.RISCV64.Op.step,
     Crypto.RISCV64.Instruction.step, CPU.advance, CPU.put, CPU.reg, BitVec.add_assoc]

@@ -6,6 +6,7 @@ namespace Crypto.AES128GCMAD.RISCV64
 
 open Crypto.AES128GCMAE.RISCV64 (wrapperPC wrapper_pc_plus wrapperStack wrapperSavedMemory)
 open Crypto.Baseline
+open Crypto.ARM64.Imported (read8_of_cell)
 open Crypto.RISCV64 (Addr CPU Access)
 open Crypto.AES128CTR.RISCV64 (runDecoded encryptPC encrypt4Buffer Encrypt4Regions Encrypt4Separation
   encryptStackRegion encryptDataRegion encryptKeyRegion)
@@ -46,9 +47,10 @@ theorem first_cipher_regions {base : Addr} (call : Invocation base) {s : CPU} (p
     rfl
 
 set_option maxRecDepth 11000 in
+set_option maxHeartbeats 1500000 in
 theorem initial_cipher_geometry {base : Addr} (call : Invocation base) {s : CPU} {events : List (List Access)}
     (incoming : NativePath call call.cpu events s) (placed : PlacedInitialCipher call s) :
-    Encrypt4Regions s ∧ Encrypt4Separation s := by
+    Encrypt4Regions (aesBase base) s ∧ Encrypt4Separation (aesBase base) s := by
   obtain ⟨stack, blocks, keys⟩ := first_cipher_regions call placed
   have st := stack_slot call 240 432 (by decide)
   have data := stack_slot call 1376 64 (by decide)
@@ -66,14 +68,28 @@ theorem initial_cipher_geometry {base : Addr} (call : Invocation base) {s : CPU}
     incoming.keeps_read p (call.stackAccess.bytes p (inside p here))
   have write (r : Region) (inside : ∀ p, r.Contains p → (callStack call.cpu).Contains p) (p : Addr) (here : r.Contains p) :=
     incoming.keeps_write p (call.stackAccess.writes p (inside p here))
+  have constant : Crypto.AES128CTR.RISCV64.constantRegion (aesBase base) = constantRegion (aesBase base) := by
+    simp [Crypto.AES128CTR.RISCV64.constantRegion, constantRegion, Crypto.AES128CTR.RISCV64.literalAddress]
   refine ⟨⟨available, aligned, read _ (stack ▸ st.2), write _ (stack ▸ st.2), blocks ▸ data.1, dataAligned,
-    read _ (blocks ▸ data.2), write _ (blocks ▸ data.2), keys ▸ key.1, keyAligned, read _ (keys ▸ key.2)⟩, ?_⟩
-  refine ⟨available, blocks ▸ data.1, keys ▸ key.1, ?_, ?_, ?_⟩
+    read _ (blocks ▸ data.2), write _ (blocks ▸ data.2), keys ▸ key.1, keyAligned, read _ (keys ▸ key.2),
+    Crypto.AES128CTR.RISCV64.bitslice_direction_permitted (aesBase base) s
+      (constant ▸ call.constantAccess.valid) (constant ▸ call.constantAligned)
+      (fun p h => incoming.keeps_read p (call.constantAccess.bytes p (constant ▸ h)))⟩, ?_⟩
+  refine ⟨available, blocks ▸ data.1, keys ▸ key.1, ?_, ?_, ?_, constant ▸ call.constantAccess.valid, ?_, ?_, ?_⟩
   · rw [stack, blocks]
     exact regionSlices_disjoint _ 240 432 1376 64 call.stackAccess.valid (by decide) (by change 1376 + 64 ≤ 1600; decide)
   · rw [stack, keys]
     exact regionSlices_disjoint _ 240 432 672 704 call.stackAccess.valid (by decide) (by change 672 + 704 ≤ 1600; decide)
   · rw [keys, blocks]
     exact regionSlices_disjoint _ 672 704 1376 64 call.stackAccess.valid (by decide) (by change 1376 + 64 ≤ 1600; decide)
+
+  · intro p both
+    exact call.separate p (.inl (st.2 p (stack ▸ both.1)))
+      (.inr (.inr (.inr (.inr (.inr (.inr (.inl (constant ▸ both.2))))))))
+  · intro p both
+    exact call.separate p (.inl (data.2 p (blocks ▸ both.1)))
+      (.inr (.inr (.inr (.inr (.inr (.inr (.inl (constant ▸ both.2))))))))
+  · exact ⟨fun i => (read8_of_cell _ (incoming.keeps_unwritable _ (call.constants.immutable i))).trans
+      (call.constants.bytes i), fun i => by rw [incoming.keeps_permission]; exact call.constants.immutable i⟩
 
 end Crypto.AES128GCMAD.RISCV64

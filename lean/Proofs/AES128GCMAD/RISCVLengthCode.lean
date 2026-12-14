@@ -16,7 +16,7 @@ def ciphertextLengthCode : List Op := storeOctets 6 7 31 8 8
 
 def lengthArgs : List Op :=
   [scalar (.addi 28 0 16) 2, scalar (.add 12 0 7) 2, scalar (.add 13 0 28) 2,
-    scalar (.addi 10 2 768) 2, scalar (.addi 11 2 704) 2, jal 0x109c]
+    scalar (.addi 10 2 768) 2, scalar (.addi 11 2 704) 2, jal 0x10cc]
 
 set_option maxRecDepth 11000 in
 theorem rv_length_code : checkFragment 0xfa lengthValues = true ∧
@@ -44,7 +44,7 @@ theorem length_values_effect (s : CPU) : LengthValues s (runDecoded lengthValues
     simp (config := {decide := true}) [CPU.reg, CPU.put, CPU.advance, BitVec.add_assoc]
 
 set_option maxRecDepth 11000 in
-theorem length_args_effect (s : CPU) : HashArguments s (runDecoded lengthArgs s) (s.reg 7#5) 16#64 0x10a6 14 := by
+theorem length_args_effect (s : CPU) : HashArguments s (runDecoded lengthArgs s) (s.reg 7#5) 16#64 0x10d6 14 := by
   simp only [lengthArgs, runDecoded, List.foldl_cons, List.foldl_nil]
   simp (config := {decide := true}) only [scalar, jal, Op.step, Crypto.Poly1305.RISCV64.scalar,
     Crypto.Poly1305.RISCV64.Op.step, Crypto.ChaCha20.RISCV64.Op.step, Crypto.HMACSHA256.RISCV64.Op.step,

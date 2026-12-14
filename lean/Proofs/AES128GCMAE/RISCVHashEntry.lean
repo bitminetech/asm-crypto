@@ -51,7 +51,7 @@ theorem associated_entry {base : Addr} (call : Invocation base) {entry s : CPU} 
   refine ⟨wrapper_segment call path rv_hash_args.1 encrypted.returns (associated_grants call path encrypted.work),
     place_hash call args ?_ ?_ encrypted.stack encrypted.work encrypted.payload ?_ ?_⟩
   · rw [encrypted.returns]
-    exact wrapper_pc_plus base 0xe0 0x13d0
+    exact wrapper_pc_plus base 0xe0 0x1400
   · rw [encrypted.returns]
     exact wrapper_pc_plus base 0xe0 22
   · rw [encrypted.work.associated]
@@ -81,7 +81,7 @@ theorem authentication_entry {base : Addr} (call : Invocation base) {s : CPU} {p
   refine ⟨wrapper_segment call path rv_hash_args.2 pc (by exact ⟨rfl, rfl, rfl, rfl, rfl, trivial⟩),
     place_hash call args ?_ ?_ stack work payload payload work.count_nat⟩
   · rw [pc]
-    exact wrapper_pc_plus base 0xf6 0x13ba
+    exact wrapper_pc_plus base 0xf6 0x13ea
   · rw [pc]
     exact wrapper_pc_plus base 0xf6 12
 

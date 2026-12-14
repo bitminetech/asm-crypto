@@ -9,13 +9,13 @@ open Crypto.AES128CTR.RISCV64 (Op runDecoded ctrXorPC)
 
 def decipherArgs : List Op :=
   [scalar (.add 10 0 2) 2, scalar (.addi 11 2 800) 2, scalar (.add 12 0 23) 2,
-    scalar (.addi 13 21 24) 4, scalar (.add 14 0 22) 2, scalar (.addi 15 0 1) 2, jal 0x168]
+    scalar (.addi 13 21 24) 4, scalar (.add 14 0 22) 2, scalar (.addi 15 0 1) 2, jal 0x178]
 
 set_option maxRecDepth 11000 in
 theorem rv_decipher_args : checkFragment 0x25a decipherArgs = true := by decide +kernel
 
 structure DecipherArguments (s out : CPU) : Prop where
-  pc : out.pc = s.pc + 0x176#64
+  pc : out.pc = s.pc + 0x186#64
   link : out.reg 1#5 = s.pc + 18#64
   stack : out.reg 2#5 = s.reg 2#5
   keys : out.reg 10#5 = s.reg 2#5

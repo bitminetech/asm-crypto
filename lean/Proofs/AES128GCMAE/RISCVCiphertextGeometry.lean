@@ -66,7 +66,7 @@ set_option maxRecDepth 11000 in
 theorem ciphertext_geometry {base : Addr} (call : Invocation base) {s : CPU} {prior : List (List Access)}
     (start : NativePath call call.cpu prior s) (placed : PlacedCiphertext call s)
     (room : gcmRequired call.plaintext ≤ (wrapperOutputCapacity call.cpu).toNat) :
-    CtrXorRegions s ∧ CtrXorSeparation s := by
+    CtrXorRegions (aesBase base) s ∧ CtrXorSeparation (aesBase base) s := by
   have stack := ciphertext_stack call placed
   have key : ctrKeyRegion s = regionSlice (callStack call.cpu) 672 704 := by
     rw [ctrKeyRegion, placed.keys, workspace_address]; rfl
@@ -91,7 +91,8 @@ theorem ciphertext_geometry {base : Addr} (call : Invocation base) {s : CPU} {pr
   have keyAligned : (s.reg 10#5).toNat % 8 = 0 := by rw [placed.keys]; have := workspace_aligned call; omega
   have read (p : Addr) (hit : (callStack call.cpu).Contains p) := start.keeps_read p (call.stackAccess.bytes p hit)
   have write (p : Addr) (hit : (callStack call.cpu).Contains p) := start.keeps_write p (call.stackAccess.writes p hit)
-  have constant : Crypto.AES128CTR.RISCV64.constantRegion (aesBase base) = constantRegion (aesBase base) := rfl
+  have constant : Crypto.AES128CTR.RISCV64.constantRegion (aesBase base) = constantRegion (aesBase base) := by
+    simp [Crypto.AES128CTR.RISCV64.constantRegion, constantRegion, Crypto.AES128CTR.RISCV64.literalAddress]
   refine ⟨⟨fit, placed.stack ▸ workspace_aligned call, fun p h => read p (st.2 p (stack ▸ h)),
     fun p h => write p (st.2 p (stack ▸ h)), key ▸ k.1, keyAligned, fun p h => read p (k.2 p (key ▸ h)),
     counter ▸ n.1, fun p h => read p (n.2 p (counter ▸ h)), input ▸ src.1, srcAligned,
