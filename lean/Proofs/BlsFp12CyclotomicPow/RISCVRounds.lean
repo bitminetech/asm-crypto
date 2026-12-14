@@ -9,7 +9,6 @@ namespace Crypto.BlsFp12CyclotomicPow.RISCV64
 
 open Crypto.RISCV64 (CPU Addr Access)
 open Crypto.BlsFp12Mul (values fromFp12)
-open Crypto.BlsFp12CyclotomicSquare (InSubgroup)
 
 structure LoopHead (start now : CPU) (i : Nat) : Prop where
   state : Running start now

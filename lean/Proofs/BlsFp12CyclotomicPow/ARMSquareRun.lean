@@ -11,7 +11,6 @@ open Crypto.BlsFp12Conjugate (Word)
 open Crypto.BlsFp12Mul (values element toFp12 fromFp12)
 open Crypto.BlsFp12Mul.ARM64 (view view_mem view_reg readFp6_view)
 open Crypto.HMACSHA256.ARM64 (savedRegister)
-open Crypto.BlsFp12CyclotomicSquare (InSubgroup)
 open EthLib.Cryptography.Bls (Fp12)
 
 theorem element_view (scope : BorrowScope) (s : Arm64.State) (p : Word) :
@@ -164,7 +163,7 @@ open Crypto.BlsFp12CyclotomicSquareStandard.ARM64 (inputValue outputValue output
 
 theorem run_square {base : Word} (c : Invocation base) {s : Arm64.State}
     (ctx : Context c s) (ready : SquareReady c s) (a : Fp12)
-    (acc : values s.mem (resultRegion c.cpu).base = fromFp12 a) (subgroup : InSubgroup a) :
+    (acc : values s.mem (resultRegion c.cpu).base = fromFp12 a) (_subgroup : ValidBase a) :
     ∃ out events, LinkedExecution base s events out ∧ CallReturn s out ∧ SavesFrame c s out ∧
       values out.mem (scratch c.cpu).base = fromFp12 a.cyclotomicSquare ∧
       (∀ p, (resultRegion c.cpu).Contains p → out.mem.cells p = s.mem.cells p) ∧

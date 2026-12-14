@@ -4905,7 +4905,7 @@ BLS_FP12_CYCLOTOMIC_SQUARE_VECTOR_DIGEST = "dd916a444c7c5158f3b7850333ab52bdacf2
 
 BLS_FP12_MUL_LINE_VECTOR_DIGEST = "114d8734f917b32f41248c39a9f011d9bd289bd27c67e7cebb1449d8af82872f"
 
-BLS_FP12_CYCLOTOMIC_POW_VECTOR_DIGEST = "6f78dcc7bfe3b0fb2753fd86e3272ea663f1b2a116465b258725727781942227"
+BLS_FP12_CYCLOTOMIC_POW_VECTOR_DIGEST = "b3f4b2f562dc11a2f19d81095d683efb24943363e3f747481036e1d25c852128"
 
 BLS_FP12_FROBENIUS_VECTOR_DIGEST = "8d38542c1b151cd42ffd92fc5bea71c5d525fd0ef51fc69ab2e00e7631075750"
 
@@ -7277,7 +7277,7 @@ def evidence(root, build, output, proof=HMAC):
             raise ValueError("BLS degree-twelve field cyclotomic exponentiation artifacts differ from the linked build")
         if hashlib.sha256((output / "bls-fp12-cyclotomic-pow-inputs.txt").read_bytes()).hexdigest() != BLS_FP12_CYCLOTOMIC_POW_VECTOR_DIGEST:
             raise ValueError("EthLib Fp12 cyclotomic exponentiation vector digest differs")
-        bridge = profile_test_evidence(output, proof.name, bls_fp12_cyclotomic_pow_checks(), direct_count=100)
+        bridge = profile_test_evidence(output, proof.name, bls_fp12_cyclotomic_pow_checks(), direct_count=120)
     if proof.name == "bls-fp12-frobenius":
         if json.loads((output / "bls-fp12-frobenius-artifacts.json").read_text()) != artifacts:
             raise ValueError("BLS degree-twelve field Frobenius artifacts differ from the linked build")

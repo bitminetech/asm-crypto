@@ -44,7 +44,8 @@ def main : IO Unit := do
     0xfa5c0e51efbb1ede0f863d8a6c7f8d272eb6e9715bc59e4f5aa3cd6420034e320ece30f9dea90835e9a8aff8803f5d7,
     0x6c9c417ecc3d916874b79f41b034822c3fdfe42bf7ea10e574b455f789eaa1347945954088c839ee6b5dcf9fafb60dd]
   let mut x := one
-  for _ in [:5] do
+  for i in [:6] do
+    if i == 5 then x := decode (Array.replicate 12 0)
     for e in [0, 1, 2, 3, 5, 7, 8, 15, 17, 31, 2^32-1, 2^32, 2^32+1,
               0x5555555555555555, 0xaaaaaaaaaaaaaaaa, 2^63-1, 2^63, 2^63+1,
               0xd201000000010000, 2^64-1] do

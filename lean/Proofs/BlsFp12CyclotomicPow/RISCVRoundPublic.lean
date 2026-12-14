@@ -6,7 +6,6 @@ namespace Crypto.BlsFp12CyclotomicPow.RISCV64
 
 open Crypto.RISCV64 (CPU Addr Access)
 open Crypto.BlsFp12Mul (values fromFp12)
-open Crypto.BlsFp12CyclotomicSquare (InSubgroup)
 
 def productBound := 4 + Child.multiply.limit + 1 + 435
 def roundBound := (4 + Child.square.limit) + (3 + (productBound + 2))

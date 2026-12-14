@@ -55,7 +55,7 @@ structure Call (base : Word) where
   exponentAligned : (exponentRegion cpu).base.toNat % 8 = 0
   resultBase : (resultRegion cpu).Disjoint (baseRegion cpu)
   baseCanonical : isCanonical cpu.mem (baseRegion cpu).base
-  subgroup : BlsFp12CyclotomicSquare.InSubgroup (toFp12 (element cpu.mem (baseRegion cpu).base))
+  subgroup : ValidBase (toFp12 (element cpu.mem (baseRegion cpu).base))
   scalarAligned : ∀ i, (constantRegion base (.scalar i)).base.toNat % 8 = 0
   productAligned : ∀ i, (constantRegion base (.product i)).base.toNat % 8 = 0
   scalarMatch : ∀ i, BlsFpNeg.ARM64.readWords cpu.mem (constantRegion base (.scalar i)).base = BlsFpNeg.modulusWords

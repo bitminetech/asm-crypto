@@ -1,3 +1,4 @@
+import Proofs.BlsFp12CyclotomicPow.Exponent
 import Proofs.X86_64.LinkedExecution
 import Proofs.BlsFp12CyclotomicPow.X86Control
 import Proofs.BlsFp12CyclotomicSquareStandard.X86Equal
@@ -129,7 +130,7 @@ structure Invocation (base : Val) where
   baseAligned : (baseRegion cpu).base.toNat % 8 = 0
   resultAligned : (resultRegion cpu).base.toNat % 8 = 0
   baseCanonical : isCanonical (byteView cpu.mem) (baseRegion cpu).base
-  subgroup : BlsFp12CyclotomicSquare.InSubgroup (toFp12 (element (byteView cpu.mem) (baseRegion cpu).base))
+  subgroup : ValidBase (toFp12 (element (byteView cpu.mem) (baseRegion cpu).base))
   identity : (BlsFpNeg.ARM64.readWords (byteView cpu.mem) (constantRegion cpu .one).base).value =
     2 ^ 384 % BlsFpNeg.modulus
   modulus : ∀ square : Bool, ∀ op, BlsFpMul.X86_64.readLimbs cpu.mem

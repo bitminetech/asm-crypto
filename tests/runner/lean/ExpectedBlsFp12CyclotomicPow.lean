@@ -20,7 +20,7 @@ example : Stateless.Equal bls_fp12_cyclotomic_pow.requirements :=
 example {base : BitVec 64} (c : Call base) :
     Region.Disjoint ⟨c.cpu.readReg64 .x2, 576⟩ ⟨c.cpu.readReg64 .x0, 576⟩ ∧
     Region.Disjoint ⟨c.cpu.readReg64 .x2, 576⟩ ⟨c.cpu.readReg64 .x1, 8⟩ ∧
-    BlsFp12CyclotomicSquare.InSubgroup (toFp12 (element c.cpu.mem (c.cpu.readReg64 .x0))) ∧
+    ((toFp12 (element c.cpu.mem (c.cpu.readReg64 .x0))) = 0 ∨ BlsFp12CyclotomicSquare.InSubgroup (toFp12 (element c.cpu.mem (c.cpu.readReg64 .x0)))) ∧
     stack c.cpu = ⟨c.cpu.sp - 3664#64, 3664⟩ ∧ specification.stepBound c = stepBound :=
   ⟨c.resultBase,c.resultExponent,c.subgroup,rfl,rfl⟩
 
@@ -54,7 +54,7 @@ example : Stateless.Equal bls_fp12_cyclotomic_pow.requirements :=
 example {base : BitVec 64} (c : Call base) :
     Region.Disjoint ⟨c.cpu.reg 12, 576⟩ ⟨c.cpu.reg 10, 576⟩ ∧
     Region.Disjoint ⟨c.cpu.reg 12, 576⟩ ⟨c.cpu.reg 11, 8⟩ ∧
-    BlsFp12CyclotomicSquare.InSubgroup (toFp12 (element c.cpu.mem (c.cpu.reg 10))) ∧
+    ((toFp12 (element c.cpu.mem (c.cpu.reg 10))) = 0 ∨ BlsFp12CyclotomicSquare.InSubgroup (toFp12 (element c.cpu.mem (c.cpu.reg 10)))) ∧
     stack c.cpu = ⟨c.cpu.reg 2 - 3728#64, 3728⟩ ∧ specification.stepBound c = traceBound :=
   ⟨c.resultBase,c.resultExponent,c.subgroup,rfl,rfl⟩
 
@@ -91,7 +91,7 @@ variable [FeatureProfile]
 example {base : Val} (c : Call base) :
     Region.Disjoint ⟨c.cpu.regs.get .rdx, 576⟩ ⟨c.cpu.regs.get .rdi, 576⟩ ∧
     Region.Disjoint ⟨c.cpu.regs.get .rdx, 576⟩ ⟨c.cpu.regs.get .rsi, 8⟩ ∧
-    BlsFp12CyclotomicSquare.InSubgroup (toFp12 (element (byteView c.cpu.mem) (c.cpu.regs.get .rdi))) ∧
+    ((toFp12 (element (byteView c.cpu.mem) (c.cpu.regs.get .rdi))) = 0 ∨ BlsFp12CyclotomicSquare.InSubgroup (toFp12 (element (byteView c.cpu.mem) (c.cpu.regs.get .rdi)))) ∧
     stack c.cpu = ⟨c.cpu.regs.get .rsp - 3560#64, 3560⟩ ∧ specification.stepBound c = traceBound :=
   ⟨c.resultBase,c.resultExponent,c.subgroup,rfl,rfl⟩
 

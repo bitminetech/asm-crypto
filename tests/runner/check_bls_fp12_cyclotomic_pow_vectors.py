@@ -99,7 +99,7 @@ def main():
     build = args.build
     path = args.inputs or build / "verification/bls-fp12-cyclotomic-pow-inputs.txt"
     cases = [tuple(map(int, line.split())) for line in path.read_text().splitlines()]
-    if len(cases) != 100 or any(len(row) != 25 or not 0 <= row[12] < 2**64 for row in cases) or len({r[:13] for r in cases}) != 100:
+    if len(cases) != 120 or any(len(row) != 25 or not 0 <= row[12] < 2**64 for row in cases) or len({r[:13] for r in cases}) != 120:
         raise ValueError("Unexpected EthLib Fp12 cyclotomic exponentiation cases")
 
     def check(target):

@@ -52,7 +52,7 @@ structure Call (base : Addr) where
   alignedBase : (baseRegion cpu).base.toNat % 8 = 0
   alignedResult : (resultRegion cpu).base.toNat % 8 = 0
   baseCanonical : BlsFp12Mul.isCanonical cpu.mem (baseRegion cpu).base
-  subgroup : BlsFp12CyclotomicSquare.InSubgroup (BlsFp12Mul.toFp12 (BlsFp12Mul.element cpu.mem (baseRegion cpu).base))
+  subgroup : ValidBase (BlsFp12Mul.toFp12 (BlsFp12Mul.element cpu.mem (baseRegion cpu).base))
   identity : (BlsFpNeg.ARM64.readWords cpu.mem (constantRegion cpu .one).base).value =
     2 ^ 384 % BlsFpNeg.modulus
   modulus : ∀ square : Bool, ∀ op, BlsFpMul.RISCV64.readLimbs cpu.mem

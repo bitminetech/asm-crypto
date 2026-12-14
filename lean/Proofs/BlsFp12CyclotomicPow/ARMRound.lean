@@ -98,7 +98,7 @@ theorem low_round {base : Word} {c : Invocation base} {s : Arm64.State} {n : Nat
     unfold resultValue
     rw [dispatch.memory]
     exact h.accumulator
-  have member : BlsFp12CyclotomicSquare.InSubgroup acc := subgroup_powers _ c.subgroup _
+  have member : ValidBase acc := subgroup_powers _ c.subgroup _
   obtain ⟨squared, squareEvents, squareRun, squareRet, squareFrame, squareAcc, _, squareChild, squareCpu, squareTrace⟩ :=
     run_square c (ctx.advance dispatch.run) dispatch.ready acc readyAcc member
   have sqPath := dispatch.run.append squareRun

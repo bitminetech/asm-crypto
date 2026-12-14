@@ -17,7 +17,6 @@ open Crypto.ChaCha20.X86_64 (execute)
 open Crypto.Poly1305.X86_64 (execute_live_before)
 open Crypto.BlsFp2Add.X86_64 (lea_reg)
 open Crypto.BlsFp12Mul (values fromFp12)
-open Crypto.BlsFp12CyclotomicSquare (InSubgroup)
 
 private theorem args_public (k : Child) {u v : Cpu} (pc : u.rip = v.rip)
     (liveU : u.ms = none) (liveV : v.ms = none) :

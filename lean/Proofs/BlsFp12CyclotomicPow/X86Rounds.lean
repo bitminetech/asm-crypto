@@ -14,7 +14,6 @@ variable [FeatureProfile]
 open X86
 open Crypto.X86_64 (Event byteView savedReg)
 open Crypto.BlsFp12Mul (values fromFp12)
-open Crypto.BlsFp12CyclotomicSquare (InSubgroup)
 
 structure LoopHead (start now : Cpu) (i : Nat) : Prop where
   state : Running start now
