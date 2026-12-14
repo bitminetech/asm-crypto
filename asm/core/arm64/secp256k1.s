@@ -445,10 +445,10 @@ FUNCTION crypto_secp256k1_sign
     FMUL    S_T2, S_Z, S_R2, x26
     FADD    S_S, S_T3, S_T2, x26
     FMUL    S_T2, S_K, S_R2, x26
-    add     x0, sp, #S_T3
-    add     x1, sp, #S_T2
-    adr     x2, 327f
-    mov     x3, x26
+    add     x0, sp, #S_T2
+    adr     x1, 327f
+    mov     x2, x26
+    add     x3, sp, #S_T3
     bl      crypto_secp256k1_mod_pow
     FMUL    S_T1, S_T3, S_S, x26
     FMUL    S_S, S_T1, S_ONE, x26
@@ -548,10 +548,10 @@ FUNCTION crypto_secp256k1_verify
     COPY    x16, V_R2, x26, CRYPTO_SECP256K1_MOD_R2
     LOAD_G  V_G
     FMUL    V_T, V_S, V_R2, x26
-    add     x0, sp, #V_W
-    add     x1, sp, #V_T
-    adr     x2, 327f
-    mov     x3, x26
+    add     x0, sp, #V_T
+    adr     x1, 327f
+    mov     x2, x26
+    add     x3, sp, #V_W
     bl      crypto_secp256k1_mod_pow
     FMUL    V_T, V_Z, V_R2, x26
     FMUL    V_S, V_T, V_W, x26
@@ -645,10 +645,10 @@ LOCAL_FUNCTION crypto_secp256k1_lift_x
     mov     x2, x28
     add     x3, sp, #L_RHS
     bl      crypto_secp256k1_mod_add
-    add     x0, sp, #L_Y                    /* y = (x^3 + 7)^((p + 1) / 4) */
-    add     x1, sp, #L_RHS
-    adr     x2, 326f
-    mov     x3, x28
+    add     x0, sp, #L_RHS
+    adr     x1, 326f
+    mov     x2, x28
+    add     x3, sp, #L_Y                    /* y = (x^3 + 7)^((p + 1) / 4) */
     bl      crypto_secp256k1_mod_pow
     FMUL    L_T, L_Y, L_Y
     add     x15, sp, #L_T
@@ -858,51 +858,53 @@ END_FUNCTION crypto_secp256k1_point_double
 /*
  * crypto_secp256k1_point_affine(xy, point): x = X / Z and y = Y / Z as plain
  * limbs at xy and xy + 32. The point at infinity gives 0, 0.
- * x19 xy, x20 point, x28 p record. 1 / Z at sp, 1 at sp + 32, decoded inverse at sp + 64.
+ * x19 xy, x20 point, x21 p record. 1 / Z at sp, 1 at sp + 32, decoded inverse at sp + 64.
  */
 LOCAL_FUNCTION crypto_secp256k1_point_affine
-    ENTER   0, 96
+    ENTER   0, 96, 1
     mov     x19, x0
     mov     x20, x1
-    adr     x28, 320f
-    SET_ONE 32
-    mov     x0, sp
-    add     x1, x20, #64
-    adr     x2, 325f
-    mov     x3, x28
+    adr     x21, 320f
+    mov     x9, #1
+    stp     x9, xzr, [sp, #32]
+    stp     xzr, xzr, [sp, #48]
+    add     x0, x20, #64
+    adr     x1, 325f
+    mov     x2, x21
+    mov     x3, sp
     bl      crypto_secp256k1_mod_pow
     mov     x0, sp
     add     x1, sp, #32
-    mov     x2, x28
+    mov     x2, x21
     add     x3, sp, #64
     bl      crypto_secp256k1_mod_mul
     mov     x0, x20
     add     x1, sp, #64
-    mov     x2, x28
+    mov     x2, x21
     mov     x3, x19
     bl      crypto_secp256k1_mod_mul
     add     x0, x20, #32
     add     x1, sp, #64
-    mov     x2, x28
+    mov     x2, x21
     add     x3, x19, #32
     bl      crypto_secp256k1_mod_mul
-    LEAVE   0, 96
+    LEAVE   0, 96, 1
 END_FUNCTION crypto_secp256k1_point_affine
 
 /* ---------------------------------------------------------------- Modular arithmetic */
 
 /*
- * crypto_secp256k1_mod_pow(result, base, exponent, modulus): base^exponent
+ * crypto_secp256k1_mod_pow(base, exponent, modulus, result) -> 0: base^exponent
  * in Montgomery form, by squaring and multiplying from bit 255 down. The
  * exponent is public. x19 result, x20 exponent, x21 modulus, x22 bit.
  * base at sp, running value at sp + 32, square at sp + 64.
  */
 LOCAL_FUNCTION crypto_secp256k1_mod_pow
-    ENTER   0, 96, 1
-    mov     x19, x0
-    mov     x20, x2
-    mov     x21, x3
-    COPY    sp, 0, x1, 0
+    ENTER   0, 96
+    mov     x19, x3
+    mov     x20, x1
+    mov     x21, x2
+    COPY    sp, 0, x0, 0
     COPY    sp, 32, x21, CRYPTO_SECP256K1_MOD_ONE
     mov     x22, #255
 1:  add     x0, sp, #32
@@ -910,21 +912,21 @@ LOCAL_FUNCTION crypto_secp256k1_mod_pow
     mov     x2, x21
     add     x3, sp, #64
     bl      crypto_secp256k1_mod_mul
+    COPY    sp, 32, sp, 64
     lsr     x9, x22, #6
     ldr     x10, [x20, x9, lsl #3]
     lsr     x10, x10, x22
-    tbz     x10, #0, 3f
+    tbz     x10, #0, 2f
     add     x0, sp, #64
     mov     x1, sp
     mov     x2, x21
     add     x3, sp, #32
     bl      crypto_secp256k1_mod_mul
-    b       2f
-3:  COPY    sp, 32, sp, 64
 2:  subs    x22, x22, #1
     b.ge    1b
     COPY    x19, 0, sp, 32
-    LEAVE   0, 96, 1
+    mov     x0, #CRYPTO_OK
+    LEAVE   0, 96
 END_FUNCTION crypto_secp256k1_mod_pow
 
 /*

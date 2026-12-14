@@ -593,6 +593,11 @@ RECIPES = {
         "Proofs.P256ModPowEqual",
         "tests/runner/lean/P256ModPowVectors.lean",
         "tests/runner/lean/CheckP256ModPow.lean",
+    ),
+    "secp256k1-mod-pow": (
+        "Proofs.Secp256k1ModPow",
+        "tests/runner/lean/ExpectedSecp256k1ModPow.lean",
+        "tests/runner/lean/P256ModPowVectors.lean",
         "tests/runner/lean/CheckSecp256k1ModPow.lean",
     ),
     "p256-point-load": (
@@ -676,7 +681,6 @@ PROOF_JOBS = {
     "p256-mod-add": "modular-add",
     "p256-mod-sub": "modular-sub",
     "secp256k1-mod-add": "modular-add",
-    "secp256k1-mod-pow": "p256-mod-pow",
     "secp256k1-mod-sub": "modular-sub",
 }
 RUNNER_NAMES = {

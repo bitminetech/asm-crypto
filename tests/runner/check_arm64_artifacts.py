@@ -256,9 +256,10 @@ def text_bytes(data):
 CORE_OBJECTS = ("sha256.o", "keccak.o", "hmac.o", "aes.o", "secp256k1.o", "chacha20.o", "x25519.o", "p256.o", "sha512.o", "ed25519.o", "bls12381.o")
 
 
-def archive_object(data, selected="sha256.o"):
+def archive_object(data, selected="sha256.o", *, expected_members=None):
     """Extract a core object after checking the complete archive member list."""
     require(data.startswith(b"!<arch>\n"), "expected static archive")
+    expected = CORE_OBJECTS if expected_members is None else expected_members
     offset, members = 8, {}
     while offset < len(data):
         header = chunk(data, offset, 60)
@@ -272,10 +273,10 @@ def archive_object(data, selected="sha256.o"):
             member = member[name_bytes:]
         if name not in ("/", "//", "/SYM64/", "__.SYMDEF", "__.SYMDEF SORTED"):
             name = name.rstrip("/")
-            require(name in CORE_OBJECTS and name not in members, "unexpected archive member")
+            require(name in expected and name not in members, "unexpected archive member")
             members[name] = member
         offset += 60 + size + size % 2
-    require(offset == len(data) and set(members) == set(CORE_OBJECTS), "expected each core object once")
+    require(offset == len(data) and set(members) == set(expected), "expected each core object once")
     return members[selected]
 
 

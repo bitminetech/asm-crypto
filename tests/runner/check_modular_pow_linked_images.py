@@ -14,15 +14,25 @@ from check_bls_fp6_neg_linked_images import BINDER, region, relink
 from check_bls_fp_sub_linked_images import chunks, elf_executable_bytes, relocs_at, signed
 from check_modular_add_linked_images import TARGETS, source_bytes
 from check_x86_sha256_artifacts import archive_binding
+from check_secp256k1_mod_pow_callers import check as check_callers
 
 ROOT = Path(__file__).resolve().parents[2]
 SIZES = {"arm64": 216, "x86_64": 224, "riscv64": 194}
+SECP_SIZES = {"arm64": 244, "x86_64": 266, "riscv64": 212}
 MODEL = "lean/Models/P256ModPowImage.lean"
+SECP_MODEL = "lean/Models/Secp256k1ModPowImage.lean"
+SECP_MULTIPLICATION = "lean/Models/Ed25519ScalarMulImage.lean"
+
+
+def width(isa, caller):
+    return (SECP_SIZES if caller == "crypto_secp256k1_mod_pow" else SIZES)[isa]
+
+
 MULTIPLICATION = "lean/Models/P256ModMulImage.lean"
 
 
 def image_at(binary, os_name, isa, caller, callee, mul_bytes, nm, objdump):
-    entry, raw = region(os_name, binary, isa, caller, SIZES[isa], nm)
+    entry, raw = region(os_name, binary, isa, caller, width(isa, caller), nm)
     code = chunks(binary, entry, raw, isa, objdump)
     target, actual = region(os_name, binary, isa, callee, len(mul_bytes), nm)
     require(actual == mul_bytes, f"{binary}: {callee} differs from the checked image")
@@ -32,6 +42,8 @@ def image_at(binary, os_name, isa, caller, callee, mul_bytes, nm, objdump):
     if isa == "riscv64":
         elf_executable_bytes(binary, entry + len(raw), 2)
         elf_executable_bytes(binary, target + len(actual), 2)
+    if caller == "crypto_secp256k1_mod_pow":
+        require(check_callers(binary, os_name, isa, entry) == 4, f"{binary}: missing exponentiation callers")
     return code, tuple(offset for offset, _ in branches), target - entry
 
 
@@ -71,7 +83,7 @@ def riscv_local_branches(obj, nm, code, entry, sites, relocs):
 def verify_object(obj, os_name, isa, caller, callee, code, sites, nm, objdump):
     section = "__text" if os_name == "macos" else ".text"
     entry, _ = BINDER.symbol(obj, nm, leaf=caller)
-    extent = SIZES[isa] + (8 if isa == "riscv64" else 0)
+    extent = width(isa, caller) + (8 if isa == "riscv64" else 0)
     raw = bytes(BINDER.object_text(objdump, obj, section))[entry:entry + extent]
     relocs = relocs_at(obj, entry, extent, section, objdump)
     expected_relocs = []
@@ -94,10 +106,10 @@ def verify_object(obj, os_name, isa, caller, callee, code, sites, nm, objdump):
     require(raw == expected, f"{obj}: exponentiation bytes differ outside approved relocations")
 
 
-def model_source(models):
+def model_source(models, curve):
     output = []
     for isa, (namespace, _) in TARGETS.items():
-        name = f"Crypto.P256.ModPow.{namespace}"
+        name = f"Crypto.{curve}.ModPow.{namespace}"
         instructions, sites, delta = models[isa]
         output.extend([f"namespace {name}", "", f"def multiplierOffset : Nat := {delta}",
                        f"def callSites : List Nat := [{sites[0]}, {sites[1]}]",
@@ -108,49 +120,65 @@ def model_source(models):
 
 
 def check(build, nm, root, *, generate=None, objdump="llvm-objdump"):
-    multiplier = (root / MULTIPLICATION).read_text()
+    multipliers = {family: (root / path).read_text() for family, path in
+                   (("p256", MULTIPLICATION), ("secp256k1", SECP_MULTIPLICATION))}
     reports, models = {}, {}
     with TemporaryDirectory() as scratch:
         for isa, (namespace, _) in TARGETS.items():
-            mul_bytes = source_bytes(multiplier, namespace)
             for os_name in ("linux",) if isa == "riscv64" else ("linux", "macos", "windows"):
-                target = f"{os_name}-{isa}"
-                directory = build / target
-                archive = directory / "libasm-crypto.a"
-                archive_bytes = archive.read_bytes()
-                for family in ("p256", "secp256k1"):
-                    caller, callee = (f"crypto_{family}_mod_{op}" for op in ("pow", "mul"))
-                    member = f"{family}.o"
-                    obj = directory / member
-                    member_bytes = obj.read_bytes()
-                    require(archive_object(archive_bytes, member) == member_bytes, f"{target}: {member} differs")
-                    prefix = "_" if os_name == "macos" else ""
-                    export = f"{prefix}crypto_{family}_public_key"
-                    binding = archive_binding(os_name, archive_bytes, member_bytes, export.encode(), member)
-                    binary = Path(scratch) / f"{target}-{family}"
-                    relink(isa, os_name, archive, binary, export, "ld.lld", "lld-link", "ld64.lld")
-                    actual = image_at(binary, os_name, isa, caller, callee, mul_bytes, nm, objdump)
-                    require(models.setdefault(isa, actual) == actual, f"{target}: incompatible {caller} image")
-                    verify_object(obj, os_name, isa, caller, callee, actual[0], actual[1], nm, objdump)
-                    result = {
-                        "archive_member_entry": binding, "archive_sha256": BINDER.sha256(archive_bytes),
-                        "object_sha256": BINDER.sha256(member_bytes),
-                        "relink_sha256": BINDER.sha256(binary.read_bytes()),
-                        "caller_sha256": BINDER.sha256(b"".join(actual[0])),
-                        "callee_sha256": BINDER.sha256(mul_bytes),
-                        "call_sites": actual[1], "callee_delta": actual[2],
-                    }
-                    if os_name != "macos":
-                        runner = directory / ("runner.exe" if os_name == "windows" else "runner")
-                        require(image_at(runner, os_name, isa, caller, callee, mul_bytes, nm, objdump) == actual,
-                                f"{target}: {caller} runner differs")
-                        result["runner_sha256"] = BINDER.sha256(runner.read_bytes())
-                    reports.setdefault(target, {})[caller] = result
-    expected = model_source(models)
+                for accelerated in ((False,) if isa == "riscv64" else (False, True)):
+                    target = f"{os_name}-{isa}"
+                    directory = build / target
+                    if accelerated:
+                        target += "-sha"
+                    archive = directory / ("libasm-crypto-sha.a" if accelerated else "libasm-crypto.a")
+                    archive_bytes = archive.read_bytes()
+                    expected = (
+                        "sha256x.o" if accelerated else "sha256.o",
+                        "keccak.o", "hmac.o", "aes.o", "secp256k1.o", "chacha20.o",
+                        "x25519.o", "p256.o", "sha512.o", "ed25519.o",
+                        "bls12381x.o" if accelerated and isa == "x86_64" else "bls12381.o",
+                    )
+                    for family in (("secp256k1",) if accelerated else ("p256", "secp256k1")):
+                        mul_bytes = source_bytes(multipliers[family], namespace)
+                        caller, callee = (f"crypto_{family}_mod_{op}" for op in ("pow", "mul"))
+                        member = f"{family}.o"
+                        obj = directory / member
+                        member_bytes = obj.read_bytes()
+                        require(archive_object(archive_bytes, member, expected_members=expected) == member_bytes, f"{target}: {member} differs")
+                        prefix = "_" if os_name == "macos" else ""
+                        export = f"{prefix}crypto_{family}_public_key"
+                        binding = archive_binding(os_name, archive_bytes, member_bytes, export.encode(), member)
+                        binary = Path(scratch) / f"{target}-{family}"
+                        relink(isa, os_name, archive, binary, export, "ld.lld", "lld-link", "ld64.lld")
+                        actual = image_at(binary, os_name, isa, caller, callee, mul_bytes, nm, objdump)
+                        require(models.setdefault(family, {}).setdefault(isa, actual) == actual, f"{target}: incompatible {caller} image")
+                        verify_object(obj, os_name, isa, caller, callee, actual[0], actual[1], nm, objdump)
+                        result = {
+                            "archive_member_entry": binding, "archive_sha256": BINDER.sha256(archive_bytes),
+                            "object_sha256": BINDER.sha256(member_bytes),
+                            "relink_sha256": BINDER.sha256(binary.read_bytes()),
+                            "caller_sha256": BINDER.sha256(b"".join(actual[0])),
+                            "callee_sha256": BINDER.sha256(mul_bytes),
+                            "call_sites": actual[1], "callee_delta": actual[2],
+                        }
+                        if os_name != "macos":
+                            runner = directory / (("runner-sha" if accelerated else "runner") + (".exe" if os_name == "windows" else ""))
+                            require(image_at(runner, os_name, isa, caller, callee, mul_bytes, nm, objdump) == actual,
+                                    f"{target}: {caller} runner differs")
+                            result["runner_sha256"] = BINDER.sha256(runner.read_bytes())
+                        if family == "secp256k1":
+                            result["relink_calls"] = 4
+                            if os_name != "macos":
+                                result["runner_calls"] = 4
+                        reports.setdefault(target, {})[caller] = result
+    require((root / MODEL).read_text() == model_source(models["p256"], "P256"),
+            "P-256 exponentiation image differs from Lean")
+    expected = model_source(models["secp256k1"], "Secp256k1")
     if generate is not None:
         generate.write_text(expected, encoding="utf-8")
     else:
-        require((root / MODEL).read_text() == expected, "linked exponentiation image differs from Lean")
+        require((root / SECP_MODEL).read_text() == expected, "secp256k1 exponentiation image differs from Lean")
     return reports
 
 

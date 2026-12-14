@@ -124,15 +124,6 @@ theorem equal : Stateless.Equal requirements := equal_of_extent
 
 end p256_mod_pow
 
-namespace secp256k1_mod_pow
-
-def requirements : Stateless.Requirements := specification.requirements
-
-theorem equal : Stateless.Equal requirements := equal_of_extent
-
-end secp256k1_mod_pow
-
 end Crypto.P256.ModPow.ARM64
 
 #print axioms Crypto.P256.ModPow.ARM64.p256_mod_pow.equal
-#print axioms Crypto.P256.ModPow.ARM64.secp256k1_mod_pow.equal

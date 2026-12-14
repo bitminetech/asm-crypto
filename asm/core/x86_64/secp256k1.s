@@ -432,10 +432,10 @@ FUNCTION crypto_secp256k1_sign
     FMUL    S_T2, S_Z, S_R2
     FADD    S_S, S_T3, S_T2
     FMUL    S_T2, S_K, S_R2
-    lea     S_T3(%rsp), %rdi
-    lea     S_T2(%rsp), %rsi
-    lea     327f(%rip), %rdx
-    mov     %r15, %rcx
+    lea     S_T2(%rsp), %rdi
+    lea     327f(%rip), %rsi
+    mov     %r15, %rdx
+    lea     S_T3(%rsp), %rcx
     call    crypto_secp256k1_mod_pow
     FMUL    S_T1, S_T3, S_S
     FMUL    S_S, S_T1, S_ONE
@@ -538,10 +538,10 @@ FUNCTION crypto_secp256k1_verify
     COPY    %rsp, V_R2, %r15, CRYPTO_SECP256K1_MOD_R2
     LOAD_G  V_G
     FMUL    V_T, V_S, V_R2
-    lea     V_W(%rsp), %rdi
-    lea     V_T(%rsp), %rsi
-    lea     327f(%rip), %rdx
-    mov     %r15, %rcx
+    lea     V_T(%rsp), %rdi
+    lea     327f(%rip), %rsi
+    mov     %r15, %rdx
+    lea     V_W(%rsp), %rcx
     call    crypto_secp256k1_mod_pow
     FMUL    V_T, V_Z, V_R2
     FMUL    V_S, V_T, V_W
@@ -629,10 +629,10 @@ LOCAL_FUNCTION crypto_secp256k1_lift_x
     mov     %r15, %rdx
     lea     L_RHS(%rsp), %rcx
     call    crypto_secp256k1_mod_add
-    lea     L_Y(%rsp), %rdi                 /* y = (x^3 + 7)^((p + 1) / 4) */
-    lea     L_RHS(%rsp), %rsi
-    lea     326f(%rip), %rdx
-    mov     %r15, %rcx
+    lea     L_RHS(%rsp), %rdi
+    lea     326f(%rip), %rsi
+    mov     %r15, %rdx
+    lea     L_Y(%rsp), %rcx                 /* y = (x^3 + 7)^((p + 1) / 4) */
     call    crypto_secp256k1_mod_pow
     FMUL    L_T, L_Y, L_Y
     LOAD_LIMBS %rsp, L_T
@@ -847,10 +847,10 @@ LOCAL_FUNCTION crypto_secp256k1_point_affine
     mov     %rsi, %rbp
     lea     320f(%rip), %r15
     SET_ONE 32
-    mov     %rsp, %rdi
-    lea     64(%rbp), %rsi
-    lea     325f(%rip), %rdx
-    mov     %r15, %rcx
+    lea     64(%rbp), %rdi
+    lea     325f(%rip), %rsi
+    mov     %r15, %rdx
+    mov     %rsp, %rcx
     call    crypto_secp256k1_mod_pow
     mov     %rsp, %rdi
     lea     32(%rsp), %rsi
@@ -873,17 +873,17 @@ END_FUNCTION crypto_secp256k1_point_affine
 /* ---------------------------------------------------------------- Modular arithmetic */
 
 /*
- * crypto_secp256k1_mod_pow(result, base, exponent, modulus): base^exponent
+ * crypto_secp256k1_mod_pow(base, exponent, modulus, result) -> 0: base^exponent
  * in Montgomery form, by squaring and multiplying from bit 255 down. The
  * exponent is public. rbx result, rbp exponent, r12 modulus, r13 bit.
  * base at rsp, running value at rsp + 32, square at rsp + 64.
  */
 LOCAL_FUNCTION crypto_secp256k1_mod_pow
     ENTER   104
-    mov     %rdi, %rbx
-    mov     %rdx, %rbp
-    mov     %rcx, %r12
-    COPY    %rsp, 0, %rsi, 0
+    mov     %rcx, %rbx
+    mov     %rsi, %rbp
+    mov     %rdx, %r12
+    COPY    %rsp, 0, %rdi, 0
     COPY    %rsp, 32, %r12, CRYPTO_SECP256K1_MOD_ONE
     mov     $255, %r13d
 1:  lea     32(%rsp), %rdi
@@ -891,23 +891,23 @@ LOCAL_FUNCTION crypto_secp256k1_mod_pow
     mov     %r12, %rdx
     lea     64(%rsp), %rcx
     call    crypto_secp256k1_mod_mul
+    COPY    %rsp, 32, %rsp, 64
     mov     %r13, %rax
     shr     $6, %rax
     mov     (%rbp,%rax,8), %rax
     mov     %r13d, %ecx
     shr     %cl, %rax
     test    $1, %al
-    jz      3f
+    jz      2f
     lea     64(%rsp), %rdi
     mov     %rsp, %rsi
     mov     %r12, %rdx
     lea     32(%rsp), %rcx
     call    crypto_secp256k1_mod_mul
-    jmp     2f
-3:  COPY    %rsp, 32, %rsp, 64
 2:  dec     %r13
     jns     1b
     COPY    %rbx, 0, %rsp, 32
+    xor     %eax, %eax
     LEAVE   104
 END_FUNCTION crypto_secp256k1_mod_pow
 

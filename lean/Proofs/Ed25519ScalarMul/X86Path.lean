@@ -39,37 +39,42 @@ variable [layout : ModulusLayout]
 
 set_option maxRecDepth 12000 in
 set_option maxHeartbeats 2800000 in
-theorem nativeGrants {base : Val} (c : Invocation base) : DataGrants c.authority code c.cpu := by
-  let norm := reordered c.cpu
+theorem reorderedGrants (cpu : Cpu) (a : Authority) (running : cpu.ms = none)
+    (inputs : InputValues (reordered cpu)) (rights : CallGrants a (reordered cpu)) :
+    DataGrants a code cpu := by
+  let norm := reordered cpu
   let written := writtenState norm
   let cleared := X86.step returnCode written
-  have original := call_grants (base := norm.rip) rfl c.inputs c.dataRights
-  change DataGrants c.authority Crypto.P256.ModMul.X86_64.code norm at original
+  have original := call_grants (base := norm.rip) rfl inputs rights
+  change DataGrants a Crypto.P256.ModMul.X86_64.code norm at original
   rw [oldShape, data_grants_append, data_grants_append] at original
-  have saves : DataGrants c.authority pushCode c.cpu :=
-    push_grants saveSlots (savedBase c.cpu) c.cpu c.live (by simp [savedBase, saveSlots, BitVec.sub_add_cancel])
-      c.dataRights.scratchWrite
-  have arranged : execute reorder (execute pushCode c.cpu) = execute pushCode norm := by
-    rw [reorder_effect _ (savedLiveAndPC c.cpu c.live).1, reorder_push c.cpu c.live]
-  obtain ⟨_, _, sp, live, _⟩ := computed_output norm c.inputs
+  have saves : DataGrants a pushCode cpu :=
+    push_grants saveSlots (savedBase cpu) cpu running (by simp [savedBase, saveSlots, BitVec.sub_add_cancel])
+      rights.scratchWrite
+  have arranged : execute reorder (execute pushCode cpu) = execute pushCode norm := by
+    rw [reorder_effect _ (savedLiveAndPC cpu running).1, reorder_push cpu running]
+  obtain ⟨_, _, sp, live, _⟩ := computed_output norm inputs
   obtain ⟨_, clearedStack, active, _⟩ := successFrame written live
   have stack : cleared.regs.get .rsp = savedBase norm + BitVec.ofNat 64 0 := by
     rw [clearedStack]
     simpa [savedBase] using sp
-  have back : DataGrants c.authority restore cleared := by
+  have back : DataGrants a restore cleared := by
     apply restore_grants returnSlots (savedBase norm) 0 cleared active stack noStackPop (by decide)
     intro off _ alignment extent
     by_cases privateSlot : off + 8 ≤ 48
-    · exact c.dataRights.scratchRead off privateSlot
+    · exact rights.scratchRead off privateSlot
     · have layout : off = 48 := by change off + 8 ≤ 56 at extent; omega
       rw [layout, show savedBase norm + BitVec.ofNat 64 48 = norm.regs.get .rsp from BitVec.sub_add_cancel ..]
-      exact c.dataRights.link
-  have put : execute [returnCode] (execute writeResult c.cpu) = cleared := by
-    rw [write_eq _ c.live, executeReturnCode]
+      exact rights.link
+  have put : execute [returnCode] (execute writeResult cpu) = cleared := by
+    rw [write_eq _ running, executeReturnCode]
   simp only [code, data_grants_append]
   rw [run_append, put]
   refine ⟨⟨?_, successData _ _⟩, back⟩
   simp only [writeResult, data_grants_append, run_append, arranged]
   exact ⟨⟨saves, moveData _ _⟩, original.1.2⟩
+
+theorem nativeGrants {base : Val} (c : Invocation base) : DataGrants c.authority code c.cpu := by
+  exact reorderedGrants c.cpu c.authority c.live c.inputs c.dataRights
 
 end Crypto.Ed25519.ScalarMul.X86_64

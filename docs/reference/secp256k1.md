@@ -488,7 +488,7 @@ crypto_secp256k1_point_affine(xy, point) -> nothing
 
 ### Limits
 
-- Stack of its own: 128 bytes on x86-64 (return address included), 192 bytes on ARM64, 160 bytes on RISC-V.
+- Stack of its own: 128 bytes on x86-64 (return address included), 144 bytes on ARM64, 160 bytes on RISC-V.
 
 ### ABI
 
@@ -504,29 +504,29 @@ Computes base^exponent in Montgomery form.
 ### Signature
 
 ```
-crypto_secp256k1_mod_pow(result, base, exponent, modulus) -> nothing
+crypto_secp256k1_mod_pow(base, exponent, modulus, result) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `result` | output | `Number`, Montgomery form |
 | `base` | input | `Number`, Montgomery form |
 | `exponent` | input | `Number`, plain, public |
 | `modulus` | input | `Modulus` |
+| `result` | output | `Number`, Montgomery form |
 
 ### Caller must
 
 - Pass a base below the positive odd modulus. Provide the modulus, its negative inverse modulo 2^64 and Montgomery one, 2^256 mod the modulus.
-- Provide readable inputs and a writable result at 8-byte-aligned addresses. Keep the private stack separate from the inputs, result and code. The result may alias an input.
+- Provide readable inputs and a writable result at 8-byte-aligned addresses. Keep the private stack separate from the inputs, result and code. Keep the 32-byte result disjoint from all inputs, including the full 104-byte modulus record, from code and from return linkage.
 - Supply the linked exponentiation and multiplication images. RV64 also requires Sail RAM placement and a two-byte executable suffix for instruction fetch at each image.
 
 ### Function does
 
-- Computes the Montgomery encoding of the decoded base raised to the public exponent. An exponent of zero returns Montgomery one.
-- Squares and multiplies at set bits of the exponent from bit 255 down. The address and control-flow trace is determined by public arguments and the exponent.
-- Uses the [Lean reference](../../lean/Reference/P256ModPow.lean), with EthLib little-endian byte conversion.
+- Computes the Montgomery encoding of the decoded base raised to the public exponent. An exponent of zero yields Montgomery one. Returns status zero.
+- Squares and multiplies at set bits of the exponent from bit 255 down. Each square writes to a separate temporary before the wrapper copies the result back to the accumulator. The address and control-flow trace is determined by public arguments and the exponent.
+- Uses the [Lean reference](../../lean/Reference/P256ModPow.lean), with EthLib little-endian byte conversion. The [linked-image check](../../tests/runner/check_modular_pow_linked_images.py) binds both multiplication calls and the four argument sequences in signing, verification, point recovery and affine conversion.
 
 ### Function never
 
@@ -535,14 +535,14 @@ crypto_secp256k1_mod_pow(result, base, exponent, modulus) -> nothing
 
 ### Limits
 
-- Stack of its own: 160 bytes on x86-64 (return address included), 144 bytes on ARM64, 208 bytes on RISC-V. Including the nested multiplier, the stack reserve below the incoming pointer is 208 bytes on x86-64, 144 bytes on ARM64 and 240 bytes on RISC-V.
+- Stack of its own: 160 bytes on x86-64 (return address included), 192 bytes on ARM64, 208 bytes on RISC-V. Including the nested multiplier, the stack reserve below the incoming pointer is 208 bytes on x86-64, 192 bytes on ARM64 and 240 bytes on RISC-V.
 
 ### ABI
 
 - Role: L0.
 - Symbol: `crypto_secp256k1_mod_pow`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6). It returns no status.
-- Argument order: `result`, `base`, `exponent`, `modulus`.
+- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6). It returns zero.
+- Argument order: `base`, `exponent`, `modulus`, `result`.
 
 ## Function `crypto_secp256k1_mod_mul`
 

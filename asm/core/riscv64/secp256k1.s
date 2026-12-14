@@ -531,10 +531,10 @@ FUNCTION crypto_secp256k1_sign
     FMUL    S_T2, S_Z, S_R2, s9
     FADD    S_S, S_T3, S_T2, s9
     FMUL    S_T2, S_K, S_R2, s9
-    addi    a0, sp, S_T3
-    addi    a1, sp, S_T2
-    lla     a2, 327f
-    mv      a3, s9
+    addi    a0, sp, S_T2
+    lla     a1, 327f
+    mv      a2, s9
+    addi    a3, sp, S_T3
     call    crypto_secp256k1_mod_pow
     FMUL    S_T1, S_T3, S_S, s9
     FMUL    S_S, S_T1, S_ONE, s9
@@ -616,10 +616,10 @@ FUNCTION crypto_secp256k1_verify
     COPY    sp, V_R2, s9, CRYPTO_SECP256K1_MOD_R2
     LOAD_G  V_G
     FMUL    V_T, V_S, V_R2, s9
-    addi    a0, sp, V_W
-    addi    a1, sp, V_T
-    lla     a2, 327f
-    mv      a3, s9
+    addi    a0, sp, V_T
+    lla     a1, 327f
+    mv      a2, s9
+    addi    a3, sp, V_W
     call    crypto_secp256k1_mod_pow
     FMUL    V_T, V_Z, V_R2, s9
     FMUL    V_S, V_T, V_W, s9
@@ -711,10 +711,10 @@ LOCAL_FUNCTION crypto_secp256k1_lift_x
     mv      a2, s11
     addi    a3, sp, L_RHS
     call    crypto_secp256k1_mod_add
-    addi    a0, sp, L_Y                     # y = (x^3 + 7)^((p + 1) / 4)
-    addi    a1, sp, L_RHS
-    lla     a2, 326f
-    mv      a3, s11
+    addi    a0, sp, L_RHS
+    lla     a1, 326f
+    mv      a2, s11
+    addi    a3, sp, L_Y                     # y = (x^3 + 7)^((p + 1) / 4)
     call    crypto_secp256k1_mod_pow
     FMUL    L_T, L_Y, L_Y
     LOAD_LIMBS sp, L_T
@@ -933,10 +933,10 @@ LOCAL_FUNCTION crypto_secp256k1_point_affine
     mv      s2, a1
     lla     s5, 320f
     SET_ONE 32
-    mv      a0, sp
-    addi    a1, s2, 64
-    lla     a2, 325f
-    mv      a3, s5
+    addi    a0, s2, 64
+    lla     a1, 325f
+    mv      a2, s5
+    mv      a3, sp
     call    crypto_secp256k1_mod_pow
     mv      a0, sp
     addi    a1, sp, 32
@@ -959,17 +959,17 @@ END_FUNCTION crypto_secp256k1_point_affine
 /* ---------------------------------------------------------------- Modular arithmetic */
 
 /*
- * crypto_secp256k1_mod_pow(result, base, exponent, modulus): base^exponent
+ * crypto_secp256k1_mod_pow(base, exponent, modulus, result) -> 0: base^exponent
  * in Montgomery form, by squaring and multiplying from bit 255 down. The
  * exponent is public. s1 result, s2 exponent, s3 modulus, s4 bit.
  * base at sp, running value at sp + 32, square at sp + 64.
  */
 LOCAL_FUNCTION crypto_secp256k1_mod_pow
     ENTER   96
-    mv      s1, a0
-    mv      s2, a2
-    mv      s3, a3
-    COPY    sp, 0, a1, 0
+    mv      s1, a3
+    mv      s2, a1
+    mv      s3, a2
+    COPY    sp, 0, a0, 0
     COPY    sp, 32, s3, CRYPTO_SECP256K1_MOD_ONE
     li      s4, 255
 1:  addi    a0, sp, 32
@@ -977,23 +977,23 @@ LOCAL_FUNCTION crypto_secp256k1_mod_pow
     mv      a2, s3
     addi    a3, sp, 64
     call    crypto_secp256k1_mod_mul
+    COPY    sp, 32, sp, 64
     srli    t0, s4, 6
     slli    t0, t0, 3
     add     t0, s2, t0
     ld      t0, 0(t0)
     srl     t0, t0, s4
     andi    t0, t0, 1
-    beqz    t0, 3f
+    beqz    t0, 2f
     addi    a0, sp, 64
     mv      a1, sp
     mv      a2, s3
     addi    a3, sp, 32
     call    crypto_secp256k1_mod_mul
-    j       2f
-3:  COPY    sp, 32, sp, 64
 2:  addi    s4, s4, -1
     bgez    s4, 1b
     COPY    s1, 0, sp, 32
+    li      a0, CRYPTO_OK
     LEAVE   96
 END_FUNCTION crypto_secp256k1_mod_pow
 

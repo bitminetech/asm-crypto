@@ -1,3 +1,4 @@
+import Proofs.X25519Mul.X86Public
 import Proofs.P256ModPow.X86LinkedFamily
 
 namespace Crypto.P256.ModPow.X86_64

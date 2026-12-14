@@ -166,16 +166,6 @@ theorem equal : Stateless.Equal requirements :=
 
 end p256_mod_pow
 
-namespace secp256k1_mod_pow
-
-def requirements : Stateless.Requirements := sailTransfer.specification.requirements
-
-theorem equal : Stateless.Equal requirements :=
-  sailTransfer.equal complete paired (fun _ _ => 1) (fun timed => timed.1)
-
-end secp256k1_mod_pow
-
 #print axioms p256_mod_pow.equal
-#print axioms secp256k1_mod_pow.equal
 
 end Crypto.P256.ModPow.RISCV64

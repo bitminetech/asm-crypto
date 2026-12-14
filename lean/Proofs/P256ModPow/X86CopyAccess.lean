@@ -80,7 +80,7 @@ theorem copy_control (s : Cpu) (src dst : GPR) (fromOff toOff : Nat) (loads stor
   | succ n ih =>
     let before := execute (copyPrefix src dst fromOff toOff loads stores n) s
     have done := transfer_control before src dst (fromOff + 8 * n) (toOff + 8 * n) (loads n) (stores n) ih.live dstKept
-    simp only [copyPrefix, execute_append, copyWidth]
+    simp only [copyPrefix, Crypto.X25519.Invert.X86_64.copyPrefixWith, execute_append, copyWidth]
     refine ⟨done.live, ?_, fun r h => (done.regs r h).trans (ih.regs r h)⟩
     rw [done.pc, ih.pc, BitVec.add_assoc]
 
@@ -94,7 +94,7 @@ theorem copy_grants {a : Authority} (s : Cpu) (src dst : GPR) (fromOff toOff : N
     let prior := copyPrefix src dst fromOff toOff loads stores n
     let before := execute prior s
     have unchanged := copy_control s src dst fromOff toOff loads stores n live dstKept
-    rw [copyPrefix, data_grants_append]
+    rw [copyPrefix, Crypto.X25519.Invert.X86_64.copyPrefixWith, data_grants_append]
     refine ⟨ih ⟨fun i hit => rights.read i (by omega), fun i hit => rights.write i (by omega)⟩, ?_⟩
     refine transfer_grants before src dst _ _ _ _ unchanged.live dstKept ?_ ?_
     · rw [unchanged.regs src srcKept]
@@ -134,7 +134,7 @@ theorem copy_public {s t : Cpu} (src dst : GPR) (fromOff toOff : Nat) (loads sto
   | succ n ih =>
     have a := copy_control s src dst fromOff toOff loads stores n live dstKept
     have b := copy_control t src dst fromOff toOff loads stores n live' dstKept
-    rw [copyPrefix, publicEvents_append, publicEvents_append, ih]
+    rw [copyPrefix, Crypto.X25519.Invert.X86_64.copyPrefixWith, publicEvents_append, publicEvents_append, ih]
     rw [transfer_public src dst _ _ _ _ dstKept a.live b.live
       (a.pc.trans ((congrArg (fun p => p + copyWidth loads stores n) pc).trans b.pc.symm))
       ((a.regs src srcKept).trans (source.trans (b.regs src srcKept).symm))
