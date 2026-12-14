@@ -5,3 +5,4 @@ import Proofs.Ed25519ScalarAdd.ARM64Ambient
 import Proofs.Ed25519ScalarAdd.X86Ambient
 import Proofs.Ed25519ScalarAdd.RISCV64Ambient
 import Proofs.Ed25519ScalarAdd.RFCRecord
+import Proofs.Secp256k1ModAdd

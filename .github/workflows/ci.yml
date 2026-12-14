@@ -4865,40 +4865,28 @@ jobs:
   modular-add-proofs:
     needs: [build, lean-dependencies]
     runs-on: ubuntu-24.04
-    timeout-minutes: 120
+    timeout-minutes: 240
+    env:
+      SOURCE_DATE_EPOCH: "0"
+      LEAN_NUM_THREADS: "2"
     steps:
       - *checkout-source
       - *clean-source
       - *download-build
-      - uses: ./.github/actions/select-lean-replay
-        id: replay
-        with:
-          proofs: --p256-mod-add --secp256k1-mod-add --ed25519-scalar-add
-      - name: Install pinned Lean
-        if: steps.replay.outputs.matched != 'true'
-        run: |
-          curl -fsSL --retry 3 -o "$RUNNER_TEMP/lean.tar.zst" https://github.com/leanprover/lean4/releases/download/v4.29.1/lean-4.29.1-linux.tar.zst
-          echo "bf062d29556d655685fb287563c249ad6a8fde34352c18b5e32568a595c1aec1  $RUNNER_TEMP/lean.tar.zst" | sha256sum -c -
-          mkdir -p "$RUNNER_TEMP/lean"
-          tar --zstd -xf "$RUNNER_TEMP/lean.tar.zst" -C "$RUNNER_TEMP/lean" --strip-components=1
-          echo "$RUNNER_TEMP/lean/bin" >> "$GITHUB_PATH"
+      - *download-vectors
+      - *install-lean
       - name: Fetch pinned proof dependencies
-        if: steps.replay.outputs.matched != 'true'
         run: |
-          lake exe cache get Mathlib.Data.List.Induction Mathlib.Data.List.Range Mathlib.Data.Nat.Find Mathlib.Data.Nat.ModEq Mathlib.Logic.Basic Mathlib.Tactic.IntervalCases Mathlib.Tactic.Linarith Mathlib.Tactic.NormNum Mathlib.Tactic.Ring
-      - uses: ./.github/actions/restore-lean-dependencies
-        if: steps.replay.outputs.matched != 'true'
-      - name: Check modular addition axioms, fresh kernel replay and artifacts
+          lake exe cache get Mathlib.Data.List.Induction Mathlib.Data.List.Range Mathlib.Data.Nat.Find Mathlib.Data.Nat.Sqrt Mathlib.Data.Nat.ModEq Mathlib.Logic.Basic Mathlib.Data.Fintype.Fin Mathlib.Tactic.FinCases Mathlib.Tactic.IntervalCases Mathlib.Tactic.Linarith Mathlib.Tactic.NormNum Mathlib.Tactic.Ring Mathlib.Algebra.QuadraticAlgebra.Basic Mathlib.AlgebraicGeometry.EllipticCurve.Jacobian.Point Mathlib.NumberTheory.LucasPrimality Mathlib.FieldTheory.Finite.Basic Mathlib.Tactic.LinearCombination Mathlib.Tactic.Module
+      - *restore-models
+      - name: Check modular addition statements, native vectors and fresh kernel replay
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
-          if ! command -v llvm-nm || ! command -v llvm-objdump || ! command -v ld.lld ||
-            ! command -v ld64.lld || ! command -v lld-link; then
-            sudo apt-get update && sudo apt-get install -y llvm-18 lld-18
-          fi
+          sudo apt-get update
+          sudo apt-get install -y clang-18 llvm-18 lld-18 qemu-user
           echo /usr/lib/llvm-18/bin >> "$GITHUB_PATH"
-          if [ -z "${ASM_CRYPTO_REPLAY_DIR:-}" ]; then
-            tests/runner/check_modular_add_supporting_proofs.sh
-          fi
+          chmod +x build/linux-x86_64/runner{,-sha} build/linux-arm64/runner{,-sha} build/linux-riscv64/runner
+          tests/runner/check_modular_add_supporting_proofs.sh
       - name: Check externally pinned P-256 modular addition
         if: vars.P256_MOD_ADD_EXPECTED_MANIFEST_B64 != '' || vars.P256_MOD_ADD_EXPECTED_MANIFEST_SHA256 != ''
         env:

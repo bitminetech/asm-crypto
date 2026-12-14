@@ -76,8 +76,13 @@
     OP      crypto_secp256k1_mod_mul, \d, \a, \b, \m
 .endm
 
+/* Use dead input slots for intermediate results so both operands stay read-only. */
 .macro FADD d, a, b, m=%r15
-    OP      crypto_secp256k1_mod_add, \d, \a, \b, \m
+    lea     \a(%rsp), %rdi
+    lea     \b(%rsp), %rsi
+    mov     \m, %rdx
+    lea     \d(%rsp), %rcx
+    call    crypto_secp256k1_mod_add
 .endm
 
 .macro FSUB d, a, b, m=%r15
@@ -416,14 +421,14 @@ FUNCTION crypto_secp256k1_sign
     FMUL    S_T2, S_D, S_R2
     FMUL    S_T1, S_T1, S_T2
     FMUL    S_T2, S_Z, S_R2
-    FADD    S_T1, S_T1, S_T2
+    FADD    S_S, S_T1, S_T2
     FMUL    S_T2, S_K, S_R2
     lea     S_T3(%rsp), %rdi
     lea     S_T2(%rsp), %rsi
     lea     327f(%rip), %rdx
     mov     %r15, %rcx
     call    crypto_secp256k1_mod_pow
-    FMUL    S_T1, S_T3, S_T1
+    FMUL    S_T1, S_T3, S_S
     FMUL    S_S, S_T1, S_ONE
     LOAD_LIMBS %rsp, S_S
     IF_ZERO 8f
@@ -605,15 +610,15 @@ LOCAL_FUNCTION crypto_secp256k1_lift_x
     mov     %rbx, %rdx
     mov     %r15, %rcx
     call    crypto_secp256k1_mod_mul
-    lea     L_RHS(%rsp), %rdi
+    lea     L_T(%rsp), %rdi
     lea     L_RHS(%rsp), %rsi
     mov     %rbx, %rdx
     mov     %r15, %rcx
     call    crypto_secp256k1_mod_mul
-    lea     L_RHS(%rsp), %rdi
-    lea     L_RHS(%rsp), %rsi
-    lea     324f(%rip), %rdx
-    mov     %r15, %rcx
+    lea     L_T(%rsp), %rdi
+    lea     324f(%rip), %rsi
+    mov     %r15, %rdx
+    lea     L_RHS(%rsp), %rcx
     call    crypto_secp256k1_mod_add
     lea     L_Y(%rsp), %rdi                 /* y = (x^3 + 7)^((p + 1) / 4) */
     lea     L_RHS(%rsp), %rsi
@@ -750,7 +755,7 @@ LOCAL_FUNCTION crypto_secp256k1_point_add
     FADD    A_Y3, A_T0, A_T2                /* 17 */
     FSUB    A_Y3, A_X3, A_Y3                /* 18 */
     FADD    A_X3, A_T0, A_T0                /* 19 */
-    FADD    A_T0, A_X3, A_T0                /* 20 */
+    FADD    A_Y2, A_X3, A_T0                /* 20 */
     FMULB3  A_T2, A_T2                      /* 21 */
     FADD    A_Z3, A_T1, A_T2                /* 22 */
     FSUB    A_T1, A_T1, A_T2                /* 23 */
@@ -758,15 +763,15 @@ LOCAL_FUNCTION crypto_secp256k1_point_add
     FMUL    A_X3, A_T4, A_Y3                /* 25 */
     FMUL    A_T2, A_T3, A_T1                /* 26 */
     FSUB    A_X3, A_T2, A_X3                /* 27 */
-    FMUL    A_Y3, A_Y3, A_T0                /* 28 */
+    FMUL    A_Y3, A_Y3, A_Y2                /* 28 */
     FMUL    A_T1, A_T1, A_Z3                /* 29 */
-    FADD    A_Y3, A_T1, A_Y3                /* 30 */
-    FMUL    A_T0, A_T0, A_T3                /* 31 */
+    FADD    A_Z2, A_T1, A_Y3                /* 30 */
+    FMUL    A_T0, A_Y2, A_T3                /* 31 */
     FMUL    A_Z3, A_Z3, A_T4                /* 32 */
-    FADD    A_Z3, A_Z3, A_T0                /* 33 */
+    FADD    A_T1, A_Z3, A_T0                /* 33 */
     COPY    %rbx, 0, %rsp, A_X3
-    COPY    %rbx, 32, %rsp, A_Y3
-    COPY    %rbx, 64, %rsp, A_Z3
+    COPY    %rbx, 32, %rsp, A_Z2
+    COPY    %rbx, 64, %rsp, A_T1
     LEAVE   A_FRAME
 END_FUNCTION crypto_secp256k1_point_add
 
@@ -796,8 +801,8 @@ LOCAL_FUNCTION crypto_secp256k1_point_double
     COPY    %rsp, D_Z, %rsi, 64
     FMUL    D_T0, D_Y, D_Y                  /* 1 */
     FADD    D_Z3, D_T0, D_T0                /* 2 */
-    FADD    D_Z3, D_Z3, D_Z3                /* 3 */
-    FADD    D_Z3, D_Z3, D_Z3                /* 4 */
+    FADD    D_T1, D_Z3, D_Z3                /* 3 */
+    FADD    D_Z3, D_T1, D_T1                /* 4 */
     FMUL    D_T1, D_Y, D_Z                  /* 5 */
     FMUL    D_T2, D_Z, D_Z                  /* 6 */
     FMULB3  D_T2, D_T2                      /* 7 */
@@ -805,15 +810,15 @@ LOCAL_FUNCTION crypto_secp256k1_point_double
     FADD    D_Y3, D_T0, D_T2                /* 9 */
     FMUL    D_Z3, D_T1, D_Z3                /* 10 */
     FADD    D_T1, D_T2, D_T2                /* 11 */
-    FADD    D_T2, D_T1, D_T2                /* 12 */
-    FSUB    D_T0, D_T0, D_T2                /* 13 */
+    FADD    D_Z, D_T1, D_T2                /* 12 */
+    FSUB    D_T0, D_T0, D_Z                /* 13 */
     FMUL    D_Y3, D_T0, D_Y3                /* 14 */
-    FADD    D_Y3, D_X3, D_Y3                /* 15 */
+    FADD    D_T2, D_X3, D_Y3                /* 15 */
     FMUL    D_T1, D_X, D_Y                  /* 16 */
     FMUL    D_X3, D_T0, D_T1                /* 17 */
-    FADD    D_X3, D_X3, D_X3                /* 18 */
-    COPY    %rbx, 0, %rsp, D_X3
-    COPY    %rbx, 32, %rsp, D_Y3
+    FADD    D_T1, D_X3, D_X3                /* 18 */
+    COPY    %rbx, 0, %rsp, D_T1
+    COPY    %rbx, 32, %rsp, D_T2
     COPY    %rbx, 64, %rsp, D_Z3
     LEAVE   D_FRAME
 END_FUNCTION crypto_secp256k1_point_double
@@ -1020,36 +1025,37 @@ LOCAL_FUNCTION crypto_secp256k1_mod_mul
     ret
 END_FUNCTION crypto_secp256k1_mod_mul
 
-/* crypto_secp256k1_mod_add(result, a, b, modulus): a + b mod m, for a, b < m. */
+/* crypto_secp256k1_mod_add(a, b, modulus, result) -> 0: a + b mod m, for a, b < m. */
 LOCAL_FUNCTION crypto_secp256k1_mod_add
     UNWIND_END_PROLOGUE
-    mov     (%rsi), %r8
-    mov     8(%rsi), %r9
-    mov     16(%rsi), %r10
-    mov     24(%rsi), %r11
-    add     (%rdx), %r8
-    adc     8(%rdx), %r9
-    adc     16(%rdx), %r10
-    adc     24(%rdx), %r11
+    mov     (%rdi), %r8
+    mov     8(%rdi), %r9
+    mov     16(%rdi), %r10
+    mov     24(%rdi), %r11
+    add     (%rsi), %r8
+    adc     8(%rsi), %r9
+    adc     16(%rsi), %r10
+    adc     24(%rsi), %r11
     mov     $0, %eax
     adc     $0, %rax
-    mov     %r8, (%rdi)                     /* the sum, then the sum - m when that does not borrow */
-    mov     %r9, 8(%rdi)
-    mov     %r10, 16(%rdi)
-    mov     %r11, 24(%rdi)
-    sub     (%rcx), %r8
-    sbb     8(%rcx), %r9
-    sbb     16(%rcx), %r10
-    sbb     24(%rcx), %r11
+    mov     %r8, (%rcx)                     /* the sum, then the sum - m when that does not borrow */
+    mov     %r9, 8(%rcx)
+    mov     %r10, 16(%rcx)
+    mov     %r11, 24(%rcx)
+    sub     (%rdx), %r8
+    sbb     8(%rdx), %r9
+    sbb     16(%rdx), %r10
+    sbb     24(%rdx), %r11
     sbb     $0, %rax
-    cmovc   (%rdi), %r8
-    cmovc   8(%rdi), %r9
-    cmovc   16(%rdi), %r10
-    cmovc   24(%rdi), %r11
-    mov     %r8, (%rdi)
-    mov     %r9, 8(%rdi)
-    mov     %r10, 16(%rdi)
-    mov     %r11, 24(%rdi)
+    cmovc   (%rcx), %r8
+    cmovc   8(%rcx), %r9
+    cmovc   16(%rcx), %r10
+    cmovc   24(%rcx), %r11
+    mov     %r8, (%rcx)
+    mov     %r9, 8(%rcx)
+    mov     %r10, 16(%rcx)
+    mov     %r11, 24(%rcx)
+    xor     %eax, %eax
     ret
 END_FUNCTION crypto_secp256k1_mod_add
 

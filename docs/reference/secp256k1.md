@@ -596,46 +596,58 @@ The [registered Lean statements](../../lean/Proofs/P256ModMulEqual.lean) connect
 
 ## Function `crypto_secp256k1_mod_add`
 
-Computes a + b mod m.
+Adds two reduced numbers modulo m.
 
 ### Signature
 
 ```
-crypto_secp256k1_mod_add(result, a, b, modulus) -> nothing
+crypto_secp256k1_mod_add(a, b, modulus, result) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `result` | output | `Number` |
 | `a` | input | `Number` |
 | `b` | input | `Number` |
 | `modulus` | input | `Modulus` |
+| `result` | output | `Number` |
+
+### Returns
+
+Returns the unsigned 64-bit status `CRYPTO_OK` (0).
 
 ### Caller must
 
-- Pass a and b below m.
+- Supply two readable 32-byte little-endian operands below m and a readable 104-byte modulus record. Inputs may overlap. Align number and record pointers to eight bytes.
+- Provide a writable 32-byte result disjoint from all inputs, code and return linkage. Keep the input and code borrows stable and the result exclusive through return.
+- Establish the core ABI, valid extents, mapped code and valid return linkage. Provide canonical x86-64 addresses and the pinned scalar RV64 Sail placement, including the two-byte fetch suffix.
+- Treat pointers, linkage, placement and invocation timing as public. Keep operands and results confidential except for the permitted sum. Protect downstream use and the caller’s temporary storage.
 
 ### Function does
 
-- Subtracts m with a mask when the sum is m or more. `result` may be `a` or `b`.
+- Writes the canonical 32-byte encoding of (a + b) mod m. Selects the reduced sum with arithmetic flags or masks.
+- Preserves the core ABI and returns on every valid call. The scalar trace uses public addresses and fixed control under the target timing model.
 
 ### Function never
 
-- Branches or picks an address based on a or b.
-- Writes more than `result` and its own stack.
+- Changes any input, writes outside the result or retains a pointer.
+- Selects addresses or branches using the operands or modulus.
+
+### Effects
+
+No OS calls, allocation, callbacks or other external effects.
 
 ### Limits
 
-- Stack of its own: 8 bytes on x86-64 (the return address), 0 bytes on ARM64 and RISC-V.
+- At most 24 ARM64, 29 x86-64 or 66 RV64 instructions. The only stack access is the x86-64 return address (8 bytes).
 
 ### ABI
 
 - Role: L0.
 - Symbol: `crypto_secp256k1_mod_add`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6). It returns no status.
-- Argument order: `result`, `a`, `b`, `modulus`.
+- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
+- Pass pointers in the order `a`, `b`, `modulus`, `result`. Return zero in x0, rax or a0.
 
 ### Reference
 
@@ -643,7 +655,7 @@ The [modular addition reference](../../lean/Reference/ModularAdd.lean) computes 
 
 ### Proofs
 
-The [equal statements](../../lean/Proofs/ModularAdd.lean) cover ARM64, x86-64, and RV64 Sail. The [linked artifact check](../../tests/runner/check_modular_add_linked_images.py) verifies `crypto_secp256k1_mod_add` on all seven targets.
+The [equal declarations](../../lean/Proofs/Secp256k1ModAdd.lean) and [expected statements](../../tests/runner/lean/ExpectedSecp256k1ModAdd.lean) cover all seven targets and six accelerated profiles. The [image check](../../tests/runner/check_modular_add_linked_images.py) binds the shared modular-add instruction image and [all 24 call sites](../../tests/runner/check_secp256k1_mod_add_callers.py). The proof instantiates the common arithmetic at the 104-byte record extent and includes ARM64 FPCR framing and RV64 Sail execution.
 
 ## Function `crypto_secp256k1_mod_sub`
 

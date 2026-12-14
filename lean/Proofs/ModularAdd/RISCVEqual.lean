@@ -274,12 +274,3 @@ def requirements := (Crypto.P256.ModAdd.RISCV64.sailTransfer 104).specification.
 theorem equal : Crypto.Baseline.Stateless.Equal requirements := Crypto.P256.ModAdd.RISCV64.equal_for 104
 
 end Crypto.P256.ModAdd.RISCV64.p256_mod_add
-
-namespace Crypto.Secp256k1.ModAdd.RISCV64.secp256k1_mod_add
-
-def requirements := (Crypto.P256.ModAdd.RISCV64.sailTransfer 104).specification.requirements
-theorem equal : Crypto.Baseline.Stateless.Equal requirements := Crypto.P256.ModAdd.RISCV64.equal_for 104
-
-end Crypto.Secp256k1.ModAdd.RISCV64.secp256k1_mod_add
-
--- ScalarAdd: retired ABI proof disabled until the replacement image is proved.

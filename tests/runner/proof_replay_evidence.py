@@ -567,6 +567,8 @@ RECIPES = {
     ),
     "modular-add": (
         "Proofs.ModularAdd",
+        "tests/runner/lean/ExpectedSecp256k1ModAdd.lean",
+        "tests/runner/lean/CheckEd25519ScalarAddReference.lean",
         "tests/runner/lean/ModularAddVectors.lean",
         "tests/runner/lean/CheckModularAdd.lean",
     ),

@@ -100,8 +100,13 @@
     OP      crypto_secp256k1_mod_mul, \d, \a, \b, \m
 .endm
 
+/* Use dead input slots for intermediate results so both operands stay read-only. */
 .macro FADD d, a, b, m=s11
-    OP      crypto_secp256k1_mod_add, \d, \a, \b, \m
+    addi    a0, sp, \a
+    addi    a1, sp, \b
+    mv      a2, \m
+    addi    a3, sp, \d
+    call    crypto_secp256k1_mod_add
 .endm
 
 .macro FSUB d, a, b, m=s11
@@ -515,14 +520,14 @@ FUNCTION crypto_secp256k1_sign
     FMUL    S_T2, S_D, S_R2, s9
     FMUL    S_T1, S_T1, S_T2, s9
     FMUL    S_T2, S_Z, S_R2, s9
-    FADD    S_T1, S_T1, S_T2, s9
+    FADD    S_S, S_T1, S_T2, s9
     FMUL    S_T2, S_K, S_R2, s9
     addi    a0, sp, S_T3
     addi    a1, sp, S_T2
     lla     a2, 327f
     mv      a3, s9
     call    crypto_secp256k1_mod_pow
-    FMUL    S_T1, S_T3, S_T1, s9
+    FMUL    S_T1, S_T3, S_S, s9
     FMUL    S_S, S_T1, S_ONE, s9
     LOAD_LIMBS sp, S_S
     IF_ZERO 8f
@@ -687,15 +692,15 @@ LOCAL_FUNCTION crypto_secp256k1_lift_x
     mv      a2, s1
     mv      a3, s11
     call    crypto_secp256k1_mod_mul
-    addi    a0, sp, L_RHS
+    addi    a0, sp, L_T
     addi    a1, sp, L_RHS
     mv      a2, s1
     mv      a3, s11
     call    crypto_secp256k1_mod_mul
-    addi    a0, sp, L_RHS
-    addi    a1, sp, L_RHS
-    lla     a2, 324f
-    mv      a3, s11
+    addi    a0, sp, L_T
+    lla     a1, 324f
+    mv      a2, s11
+    addi    a3, sp, L_RHS
     call    crypto_secp256k1_mod_add
     addi    a0, sp, L_Y                     # y = (x^3 + 7)^((p + 1) / 4)
     addi    a1, sp, L_RHS
@@ -836,7 +841,7 @@ LOCAL_FUNCTION crypto_secp256k1_point_add
     FADD    A_Y3, A_T0, A_T2                # 17
     FSUB    A_Y3, A_X3, A_Y3                # 18
     FADD    A_X3, A_T0, A_T0                # 19
-    FADD    A_T0, A_X3, A_T0                # 20
+    FADD    A_X1, A_X3, A_T0                # 20
     FMULB3  A_T2, A_T2                      # 21
     FADD    A_Z3, A_T1, A_T2                # 22
     FSUB    A_T1, A_T1, A_T2                # 23
@@ -844,15 +849,15 @@ LOCAL_FUNCTION crypto_secp256k1_point_add
     FMUL    A_X3, A_T4, A_Y3                # 25
     FMUL    A_T2, A_T3, A_T1                # 26
     FSUB    A_X3, A_T2, A_X3                # 27
-    FMUL    A_Y3, A_Y3, A_T0                # 28
+    FMUL    A_Y3, A_Y3, A_X1                # 28
     FMUL    A_T1, A_T1, A_Z3                # 29
-    FADD    A_Y3, A_T1, A_Y3                # 30
-    FMUL    A_T0, A_T0, A_T3                # 31
+    FADD    A_Y1, A_T1, A_Y3                # 30
+    FMUL    A_T0, A_X1, A_T3                # 31
     FMUL    A_Z3, A_Z3, A_T4                # 32
-    FADD    A_Z3, A_Z3, A_T0                # 33
+    FADD    A_Z1, A_Z3, A_T0                # 33
     COPY    s1, 0, sp, A_X3
-    COPY    s1, 32, sp, A_Y3
-    COPY    s1, 64, sp, A_Z3
+    COPY    s1, 32, sp, A_Y1
+    COPY    s1, 64, sp, A_Z1
     LEAVE   A_FRAME
 END_FUNCTION crypto_secp256k1_point_add
 
@@ -882,8 +887,8 @@ LOCAL_FUNCTION crypto_secp256k1_point_double
     COPY    sp, D_Z, a1, 64
     FMUL    D_T0, D_Y, D_Y                  # 1
     FADD    D_Z3, D_T0, D_T0                # 2
-    FADD    D_Z3, D_Z3, D_Z3                # 3
-    FADD    D_Z3, D_Z3, D_Z3                # 4
+    FADD    D_T1, D_Z3, D_Z3                # 3
+    FADD    D_Z3, D_T1, D_T1                # 4
     FMUL    D_T1, D_Y, D_Z                  # 5
     FMUL    D_T2, D_Z, D_Z                  # 6
     FMULB3  D_T2, D_T2                      # 7
@@ -891,15 +896,15 @@ LOCAL_FUNCTION crypto_secp256k1_point_double
     FADD    D_Y3, D_T0, D_T2                # 9
     FMUL    D_Z3, D_T1, D_Z3                # 10
     FADD    D_T1, D_T2, D_T2                # 11
-    FADD    D_T2, D_T1, D_T2                # 12
-    FSUB    D_T0, D_T0, D_T2                # 13
+    FADD    D_Z, D_T1, D_T2                # 12
+    FSUB    D_T0, D_T0, D_Z                # 13
     FMUL    D_Y3, D_T0, D_Y3                # 14
-    FADD    D_Y3, D_X3, D_Y3                # 15
+    FADD    D_T2, D_X3, D_Y3                # 15
     FMUL    D_T1, D_X, D_Y                  # 16
     FMUL    D_X3, D_T0, D_T1                # 17
-    FADD    D_X3, D_X3, D_X3                # 18
-    COPY    s1, 0, sp, D_X3
-    COPY    s1, 32, sp, D_Y3
+    FADD    D_T0, D_X3, D_X3                # 18
+    COPY    s1, 0, sp, D_T0
+    COPY    s1, 32, sp, D_T2
     COPY    s1, 64, sp, D_Z3
     LEAVE   D_FRAME
 END_FUNCTION crypto_secp256k1_point_double
@@ -1105,73 +1110,74 @@ LOCAL_FUNCTION crypto_secp256k1_mod_mul
     ret
 END_FUNCTION crypto_secp256k1_mod_mul
 
-/* crypto_secp256k1_mod_add(result, a, b, modulus): a + b mod m, for a, b < m. */
+/* crypto_secp256k1_mod_add(a, b, modulus, result) -> 0: a + b mod m, for a, b < m. */
 LOCAL_FUNCTION crypto_secp256k1_mod_add
     UNWIND_END_PROLOGUE
-    ld      t0, 0(a1)                       # the sum in t0 to t3, carry t5
-    ld      t4, 0(a2)
+    ld      t0, 0(a0)                       # the sum in t0 to t3, carry t5
+    ld      t4, 0(a1)
     add     t0, t0, t4
     sltu    t5, t0, t4
-    ld      t1, 8(a1)
-    ld      t4, 8(a2)
+    ld      t1, 8(a0)
+    ld      t4, 8(a1)
     add     t1, t1, t4
     sltu    t6, t1, t4
     add     t1, t1, t5
     sltu    t5, t1, t5
     or      t5, t5, t6
-    ld      t2, 16(a1)
-    ld      t4, 16(a2)
+    ld      t2, 16(a0)
+    ld      t4, 16(a1)
     add     t2, t2, t4
     sltu    t6, t2, t4
     add     t2, t2, t5
     sltu    t5, t2, t5
     or      t5, t5, t6
-    ld      t3, 24(a1)
-    ld      t4, 24(a2)
+    ld      t3, 24(a0)
+    ld      t4, 24(a1)
     add     t3, t3, t4
     sltu    t6, t3, t4
     add     t3, t3, t5
     sltu    t5, t3, t5
     or      t5, t5, t6
-    ld      t4, 0(a3)                       # the sum - m in a4 to a7, borrow t6
+    ld      t4, 0(a2)                       # the sum - m in a4 to a7, borrow t6
     sltu    t6, t0, t4
     sub     a4, t0, t4
-    ld      t4, 8(a3)
-    sltu    a1, t1, t4
+    ld      t4, 8(a2)
+    sltu    a0, t1, t4
     sub     a5, t1, t4
-    sltu    a2, a5, t6
+    sltu    a1, a5, t6
     sub     a5, a5, t6
-    or      t6, a1, a2
-    ld      t4, 16(a3)
-    sltu    a1, t2, t4
+    or      t6, a0, a1
+    ld      t4, 16(a2)
+    sltu    a0, t2, t4
     sub     a6, t2, t4
-    sltu    a2, a6, t6
+    sltu    a1, a6, t6
     sub     a6, a6, t6
-    or      t6, a1, a2
-    ld      t4, 24(a3)
-    sltu    a1, t3, t4
+    or      t6, a0, a1
+    ld      t4, 24(a2)
+    sltu    a0, t3, t4
     sub     a7, t3, t4
-    sltu    a2, a7, t6
+    sltu    a1, a7, t6
     sub     a7, a7, t6
-    or      t6, a1, a2
-    sltu    a1, t5, t6                      # 1 when the sum is below m
-    addi    a1, a1, -1
-    xor     a2, a4, t0
-    and     a2, a2, a1
-    xor     t0, t0, a2
-    xor     a2, a5, t1
-    and     a2, a2, a1
-    xor     t1, t1, a2
-    xor     a2, a6, t2
-    and     a2, a2, a1
-    xor     t2, t2, a2
-    xor     a2, a7, t3
-    and     a2, a2, a1
-    xor     t3, t3, a2
-    sd      t0, 0(a0)
-    sd      t1, 8(a0)
-    sd      t2, 16(a0)
-    sd      t3, 24(a0)
+    or      t6, a0, a1
+    sltu    a0, t5, t6                      # 1 when the sum is below m
+    addi    a0, a0, -1
+    xor     a1, a4, t0
+    and     a1, a1, a0
+    xor     t0, t0, a1
+    xor     a1, a5, t1
+    and     a1, a1, a0
+    xor     t1, t1, a1
+    xor     a1, a6, t2
+    and     a1, a1, a0
+    xor     t2, t2, a1
+    xor     a1, a7, t3
+    and     a1, a1, a0
+    xor     t3, t3, a1
+    sd      t0, 0(a3)
+    sd      t1, 8(a3)
+    sd      t2, 16(a3)
+    sd      t3, 24(a3)
+    li      a0, CRYPTO_OK
     ret
 END_FUNCTION crypto_secp256k1_mod_add
 

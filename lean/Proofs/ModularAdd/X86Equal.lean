@@ -95,13 +95,3 @@ def requirements := (Crypto.P256.ModAdd.X86_64.specification 104).requirements
 theorem equal : Crypto.Baseline.Stateless.Equal requirements := Crypto.P256.ModAdd.X86_64.equal_for 104
 
 end Crypto.P256.ModAdd.X86_64.p256_mod_add
-
-
-namespace Crypto.Secp256k1.ModAdd.X86_64.secp256k1_mod_add
-
-def requirements := (Crypto.P256.ModAdd.X86_64.specification 104).requirements
-theorem equal : Crypto.Baseline.Stateless.Equal requirements := Crypto.P256.ModAdd.X86_64.equal_for 104
-
-end Crypto.Secp256k1.ModAdd.X86_64.secp256k1_mod_add
-
--- ScalarAdd: retired ABI proof disabled until the replacement image is proved.
