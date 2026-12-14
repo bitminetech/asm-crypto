@@ -20,7 +20,7 @@ CALLER = "crypto_bls_pairing_check"
 class BlsFp12CyclotomicSquareRegistrationTests(unittest.TestCase):
     def test_ci_runs_the_registered_proof(self):
         ci = (ROOT / ".github/workflows/ci.yml").read_text()
-        job = ci.split("  bls-fp12-cyclotomic-square-proofs:\n", 1)[1].split("\n  kzg-fr-canonical-proofs:", 1)[0]
+        job = ci.split("  bls-fp12-cyclotomic-square-proofs:\n", 1)[1].split("\n  bls-fp12-cyclotomic-pow-proofs:", 1)[0]
         self.assertIn("tests/runner/check_bls_fp12_cyclotomic_square_supporting_proofs.sh", job)
         results_needs = next(line for line in ci.splitlines() if line.startswith("    needs: [supporting-proofs,"))
         self.assertEqual(results_needs.count("bls-fp12-cyclotomic-square-proofs"), 1)
@@ -39,10 +39,16 @@ class BlsFp12CyclotomicSquareRegistrationTests(unittest.TestCase):
             target: {"profile": entry["abi"], "theorems": entry["theorems"]}
             for target, entry in scope["targets"].items()
         })
-        self.assertEqual(len(BLS_FP12_CYCLOTOMIC_SQUARE.claims), 7)
+        self.assertEqual(len(BLS_FP12_CYCLOTOMIC_SQUARE.claims), 13)
         for target in scope["targets"].values():
             self.assertEqual(target["entries"], [LEAF])
             self.assertTrue(all((ROOT / path).is_file() for path in target["statement_modules"].values()))
+        statement = expected_statement(BLS_FP12_CYCLOTOMIC_SQUARE)
+        self.assertEqual(statement.count(".bls_fp12_cyclotomic_square.equal"), 4)
+        self.assertIn("Fp12.cyclotomicSquare", statement)
+        self.assertIn("SailRun env.schedule", statement)
+        self.assertEqual(len(BLS_FP12_CYCLOTOMIC_SQUARE.targets), 7)
+        self.assertEqual(BLS_FP12_CYCLOTOMIC_SQUARE.functions, (LEAF,))
         self.assertNotIn(SIBLING.removeprefix("crypto_"), expected_statement(BLS_FP12_CYCLOTOMIC_SQUARE))
 
     def test_only_the_leaf_with_all_native_results_gets_a_tick(self):

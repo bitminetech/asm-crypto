@@ -2971,8 +2971,9 @@ END_FUNCTION crypto_bls_fp12_inverse
 
 /*
  * crypto_bls_fp12_frobenius(result, a): a^p (Fp12.frobenius): conj(a_k)
- * g^k, with a_k the coefficient of w^k and g the frobeniusCoeff. result may
- * be a.
+ * g^k, with a_k the coefficient of w^k and g the frobeniusCoeff. The result is
+ * separate from the input. Each of three quartic squares uses the same five
+ * temporary Fp2 slots, then emits two final coefficients.
  */
 .set FR_T, 0
 .set FR_SIZE, 96
@@ -3005,62 +3006,77 @@ LOCAL_FUNCTION crypto_bls_fp12_frobenius
 END_FUNCTION crypto_bls_fp12_frobenius
 
 /*
- * crypto_bls_fp12_cyclotomic_square(result, a): a^2 for a in the cyclotomic
+ * crypto_bls_fp12_cyclotomic_square(a, result) -> status: a^2 for a in the cyclotomic
  * subgroup (Granger and Scott). With a = (r0, r4, r3) + (r2, r1, r5) w:
  * (t0, t1), (t2, t3), (t4, t5) are the squares of r0 + r1 y, r2 + r3 y and
  * r4 + r5 y with y^2 = xi: t = a0 b, a0^2 + xi b^2 = (a0 + b)(xi b + a0) - t
  * - xi t, 2 t. Then r0' = 3 t0 - 2 r0, r1' = 3 t1 + 2 r1, r2' = 3 xi t5 +
- * 2 r2, r3' = 3 t4 - 2 r3, r4' = 3 t2 - 2 r4, r5' = 3 t3 + 2 r5. result may
- * be a.
+ * 2 r2, r3' = 3 t4 - 2 r3, r4' = 3 t2 - 2 r4, r5' = 3 t3 + 2 r5. The result is
+ * separate from the input. Each of three quartic squares uses the same five
+ * temporary Fp2 slots, then emits two final coefficients.
  */
-.set CS_T0, 0
-.set CS_T1, 96
-.set CS_T2, 192
-.set CS_T3, 288
-.set CS_T4, 384
-.set CS_T5, 480
-.set CS_A, 576
-.set CS_B, 672
-.set CS_SIZE, 768
-# (t0, t1) = (a0^2 + xi b^2, 2 a0 b) for a0 at s2 + a, b at s2 + b.
-.macro CYC_SQ4 a, b, t0, t1
-    F2MUL   sp, \t1, s2, \a, s2, \b
-    F2ADD   sp, CS_A, s2, \a, s2, \b
-    F2NR    sp, CS_B, s2, \b
-    F2ADD   sp, CS_B, sp, CS_B, s2, \a
-    F2MUL   sp, \t0, sp, CS_A, sp, CS_B
-    F2SUB   sp, CS_A, sp, \t0, sp, \t1
-    F2NR    sp, CS_B, sp, \t1
-    F2SUB   sp, \t0, sp, CS_A, sp, CS_B
-    F2ADD   sp, \t1, sp, \t1, sp, \t1
-.endm
-# s1 + z = 3 t - 2 z (CYC_MINUS) or 3 t + 2 z (CYC_PLUS), t at sp + t, z at s2 + z.
-.macro CYC_MINUS z, t
-    F2SUB   sp, CS_A, sp, \t, s2, \z
-    F2ADD   sp, CS_A, sp, CS_A, sp, CS_A
-    F2ADD   s1, \z, sp, CS_A, sp, \t
-.endm
-.macro CYC_PLUS z, t
-    F2ADD   sp, CS_A, sp, \t, s2, \z
-    F2ADD   sp, CS_A, sp, CS_A, sp, CS_A
-    F2ADD   s1, \z, sp, CS_A, sp, \t
-.endm
+.set CS_SIZE, 480
 LOCAL_FUNCTION crypto_bls_fp12_cyclotomic_square
-    ENTER   CS_SIZE
-    mv      s1, a0
-    mv      s2, a1
-    CYC_SQ4 0, 384, CS_T0, CS_T1            # r0 + r1 y
-    CYC_SQ4 288, 192, CS_T2, CS_T3          # r2 + r3 y
-    CYC_SQ4 96, 480, CS_T4, CS_T5           # r4 + r5 y
-    CYC_MINUS 0, CS_T0
-    CYC_PLUS 384, CS_T1
-    F2NR    sp, CS_B, sp, CS_T5             # r2' = 3 xi t5 + 2 r2
-    CYC_PLUS 288, CS_B
-    CYC_MINUS 192, CS_T4
-    CYC_MINUS 96, CS_T2
-    CYC_PLUS 480, CS_T3
-    LEAVE   CS_SIZE
+    ENTER   CS_SIZE, 0
+    mv      s1, a1
+    mv      s2, a0
+    addi    s3, a0, 288
+    /* r0, r1 quartic square and recombination. */
+    C3      crypto_bls_fp2_mul, s2, 0, s3, 96, sp, 0
+    C3      crypto_bls_fp2_add, s2, 0, s3, 96, sp, 96
+    C2      crypto_bls_fp2_mul_nr, s3, 96, sp, 192
+    C3      crypto_bls_fp2_add, sp, 192, s2, 0, sp, 288
+    C3      crypto_bls_fp2_mul, sp, 96, sp, 288, sp, 384
+    C3      crypto_bls_fp2_sub, sp, 384, sp, 0, sp, 96
+    C2      crypto_bls_fp2_mul_nr, sp, 0, sp, 192
+    C3      crypto_bls_fp2_sub, sp, 96, sp, 192, sp, 288
+    C3      crypto_bls_fp2_add, sp, 0, sp, 0, sp, 96
+    C3      crypto_bls_fp2_sub, sp, 288, s2, 0, sp, 192
+    C3      crypto_bls_fp2_add, sp, 192, sp, 192, sp, 384
+    C3      crypto_bls_fp2_add, sp, 384, sp, 288, s1, 0
+    C3      crypto_bls_fp2_add, sp, 96, s3, 96, sp, 192
+    C3      crypto_bls_fp2_add, sp, 192, sp, 192, sp, 384
+    C3      crypto_bls_fp2_add, sp, 384, sp, 96, s1, 384
+    /* r2, r3 quartic square and recombination. */
+    C3      crypto_bls_fp2_mul, s3, 0, s2, 192, sp, 0
+    C3      crypto_bls_fp2_add, s3, 0, s2, 192, sp, 96
+    C2      crypto_bls_fp2_mul_nr, s2, 192, sp, 192
+    C3      crypto_bls_fp2_add, sp, 192, s3, 0, sp, 288
+    C3      crypto_bls_fp2_mul, sp, 96, sp, 288, sp, 384
+    C3      crypto_bls_fp2_sub, sp, 384, sp, 0, sp, 96
+    C2      crypto_bls_fp2_mul_nr, sp, 0, sp, 192
+    C3      crypto_bls_fp2_sub, sp, 96, sp, 192, sp, 288
+    C3      crypto_bls_fp2_add, sp, 0, sp, 0, sp, 96
+    C3      crypto_bls_fp2_sub, sp, 288, s2, 96, sp, 192
+    C3      crypto_bls_fp2_add, sp, 192, sp, 192, sp, 384
+    C3      crypto_bls_fp2_add, sp, 384, sp, 288, s1, 96
+    C3      crypto_bls_fp2_add, sp, 96, s3, 192, sp, 192
+    C3      crypto_bls_fp2_add, sp, 192, sp, 192, sp, 384
+    C3      crypto_bls_fp2_add, sp, 384, sp, 96, s1, 480
+    /* r4, r5 quartic square and recombination. */
+    C3      crypto_bls_fp2_mul, s2, 96, s3, 192, sp, 0
+    C3      crypto_bls_fp2_add, s2, 96, s3, 192, sp, 96
+    C2      crypto_bls_fp2_mul_nr, s3, 192, sp, 192
+    C3      crypto_bls_fp2_add, sp, 192, s2, 96, sp, 288
+    C3      crypto_bls_fp2_mul, sp, 96, sp, 288, sp, 384
+    C3      crypto_bls_fp2_sub, sp, 384, sp, 0, sp, 96
+    C2      crypto_bls_fp2_mul_nr, sp, 0, sp, 192
+    C3      crypto_bls_fp2_sub, sp, 96, sp, 192, sp, 288
+    C3      crypto_bls_fp2_add, sp, 0, sp, 0, sp, 96
+    C3      crypto_bls_fp2_sub, sp, 288, s2, 192, sp, 192
+    C3      crypto_bls_fp2_add, sp, 192, sp, 192, sp, 384
+    C3      crypto_bls_fp2_add, sp, 384, sp, 288, s1, 192
+    C2      crypto_bls_fp2_mul_nr, sp, 96, sp, 288
+    C3      crypto_bls_fp2_add, sp, 288, s3, 0, sp, 192
+    C3      crypto_bls_fp2_add, sp, 192, sp, 192, sp, 384
+    C3      crypto_bls_fp2_add, sp, 384, sp, 288, s1, 288
+    .option push
+    .option norvc
+    addi    a0, zero, 0
+    .option pop
+    LEAVE   CS_SIZE, 0
 END_FUNCTION crypto_bls_fp12_cyclotomic_square
+    .space 16  /* Preserve subsequent linked addresses. */
 
 /*
  * crypto_bls_fp12_cyclotomic_pow(base, exponent, result): base^e
@@ -3098,7 +3114,7 @@ LOCAL_FUNCTION crypto_bls_fp12_cyclotomic_pow
     j       6b
 7:  addi    s4, s4, -1                      # the bit below it
     bltz    s4, 9f
-2:  C2      crypto_bls_fp12_cyclotomic_square, sp, 0, s1, 0
+2:  C2      crypto_bls_fp12_cyclotomic_square, s1, 0, sp, 0
     srl     t0, s3, s4
     andi    t0, t0, 1
     beqz    t0, 8f

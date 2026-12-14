@@ -256,7 +256,8 @@ RECIPES = {
         "tests/runner/lean/CheckBlsFp12CyclotomicPow.lean",
     ),
     "bls-fp12-cyclotomic-square": (
-        "Proofs.BlsFp12CyclotomicSquareEqual",
+        "Proofs.BlsFp12CyclotomicSquareStandardEqual",
+        "tests/runner/lean/ExpectedBlsFp12CyclotomicSquareStandard.lean",
         "tests/runner/lean/BlsFp12CyclotomicSquareVectors.lean",
         "tests/runner/lean/CheckBlsFp12CyclotomicSquare.lean",
     ),
