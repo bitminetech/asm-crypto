@@ -22,7 +22,7 @@ structure Encrypt4Separation (base : BitVec 64) (s : CPU) : Prop where
   literalsValid : (constantRegion base).Valid
   stackLiterals : (encryptStackRegion s).Disjoint (constantRegion base)
   dataLiterals : (encryptDataRegion s).Disjoint (constantRegion base)
-  loaded : CtrLiteralsLoaded base s.mem
+  loaded : CtrLiteralBytes base s.mem
 
 private theorem encrypt_saved_slice (s : CPU) :
     regionSlice (encryptStackRegion s) 320 104 = ⟨savedBase s, 104⟩ :=
@@ -187,7 +187,7 @@ private theorem encrypt_prepare_access_of_regions (base : BitVec 64) (s : CPU) (
   have direction : ready.mem.read64 (ready.reg 11#5) = 0#64 := by
     rw [args.mode, args.memory, show opened.mem = _ from enterMem]
     refine (read64_eq_of_cells _ (fun j => encrypt_saved_outside s _ ?_)).trans
-      (loaded_bitslice_direction base s.mem r.loaded false)
+      (loaded_bitslice_direction_of_bytes base s.mem r.loaded false)
     have full := stackRegion_valid (s.reg 2#5) 432 r.available
     have fits : 320 + 104 ≤ (encryptStackRegion s).bytes := by change _ ≤ 432; decide
     have here := encrypt_direction_byte r false j
@@ -289,7 +289,7 @@ theorem encrypt4_access_of_regions (base : BitVec 64) (s : CPU)
           (by rw [workSP]; exact disjoint_subsets r.stackLiterals workInside (fun _ h => h))
           (by rw [bufferReg]; exact r.dataLiterals)
           (fun direction => by
-            refine (read64_eq_of_cells _ (fun j => ?_)).trans (loaded_bitslice_direction base s.mem r.loaded direction)
+            refine (read64_eq_of_cells _ (fun j => ?_)).trans (loaded_bitslice_direction_of_bytes base s.mem r.loaded direction)
             let p := bitsliceDirectionAddress base direction + BitVec.ofNat 64 j.val
             have here := encrypt_direction_byte r direction j
             have dataApart := caller_outside_delta _ r.dataValid p (fun h => r.dataLiterals _ ⟨h, here⟩)
@@ -316,7 +316,7 @@ theorem encrypt4_access_of_regions (base : BitVec 64) (s : CPU)
     (inverse.buffer.trans (finalData.trans buffer)) true inverse.mode
   have direction : (encryptInverseEntry finish).mem.read64 ((encryptInverseEntry finish).reg 11#5) = 1#64 := by
     rw [inverse.mode, inverse.memory]
-    refine (read64_eq_of_cells _ (fun j => ?_)).trans (loaded_bitslice_direction base s.mem r.loaded true)
+    refine (read64_eq_of_cells _ (fun j => ?_)).trans (loaded_bitslice_direction_of_bytes base s.mem r.loaded true)
     let p := bitsliceDirectionAddress base true + BitVec.ofNat 64 j.val
     have here := encrypt_direction_byte r true j
     have dataApart := caller_outside_delta _ r.dataValid p (fun h => r.dataLiterals _ ⟨h, here⟩)

@@ -1,3 +1,5 @@
+import Proofs.BlsFp12Mul.ARMBorrowView
+import Proofs.AES128CTR.RISCV64RegisterFrame
 import Proofs.AES128CTR.RISCV64EncryptGeometry
 import Proofs.AES128CTR.RISCV64Schedule
 import Proofs.AES128CTR.RISCV64SailImages
@@ -6,17 +8,20 @@ import Proofs.HMACSHA256.BorrowedNative
 namespace Crypto.AES128CTR.RISCV64
 
 open Crypto.Baseline
-open Crypto.RISCV64 (CPU Access Reg memoryEvent)
+open Crypto.RISCV64 (CPU Access Reg BorrowAgreement memoryEvent)
 open Crypto.Reference (AES128Schedule)
 open Crypto.HMACSHA256 (BorrowedNative stackRegion_valid)
 open Crypto.HMACSHA256.ARM64 (read64_eq_of_cells)
-open Crypto.HMACSHA256.RISCV64 (ScopedPermissions frameSlot)
-open Crypto.Poly1305.RISCV64 (PublicFlow savedBase)
+open Crypto.HMACSHA256.RISCV64 (ScopedPermissions frameSlot within_scope)
+open Crypto.BlsFp6Mul.RISCV64 (restrictMem restricted_scope restricted_exec restricted_read8)
+open Crypto.BlsFp12Mul.ARM64 (restrict_byte_read restrict_byte_write)
+open Crypto.Keccak256 (byteLength)
+open Crypto.Poly1305.RISCV64 (PublicFlow savedBase callerLeave)
 open Crypto.ARM64.Imported (caller_outside_delta caller_region_contains_offset)
 open EthLib.Cryptography.Aes (cipher roundKey)
 
 def encrypt4Scope (base : BitVec 64) (s : CPU) : BorrowScope where
-  shared p := (encryptKeyRegion s).Contains p ∨ (constantRegion base).Contains p ∨ codeBytes base p
+  shared p := (encryptKeyRegion s).Contains p ∨ codeBytes base p ∨ (constantRegion base).Contains p
   exclusive p := (encryptStackRegion s).Contains p ∨ (encryptDataRegion s).Contains p
 
 structure Encrypt4Invocation (base : BitVec 64) where
@@ -29,12 +34,14 @@ structure Encrypt4Invocation (base : BitVec 64) where
   link : (cpu.reg 1#5).toNat % 2 = 0
   code : CtrCodeLoaded base cpu.mem
   executable : CodeExecutable base cpu
-  permissions : ScopedPermissions (encrypt4Scope base cpu) cpu.mem
+  returnOutside : ¬(⟨CtrRoutine.encrypt.address base, byteLength encrypt4Instructions⟩ : Region).Contains (cpu.reg 1#5)
+  ownership : ∀ p, (encrypt4Scope base cpu).exclusive p → ¬(encrypt4Scope base cpu).shared p
   platform : CtrBoard base cpu (encrypt4Scope base cpu)
   represented : ∀ (r : Fin 11) (b : Fin 4),
     blockInPlanes (encrypt4Keys cpu r) b = roundKey (Nr := 10) schedule r.val (by omega)
 
 structure Encrypt4Result {base : BitVec 64} (call : Encrypt4Invocation base) (out : CPU) : Prop where
+  status : out.reg 10#5 = 0#64
   link : out.pc = call.cpu.reg 1#5
   stack : out.reg 2#5 = call.cpu.reg 2#5
   saved : ∀ i : Fin 13, out.reg (frameSlot i.val).register = call.cpu.reg (frameSlot i.val).register
@@ -49,6 +56,70 @@ private theorem encrypt4_invocation_access {base : BitVec 64} (call : Encrypt4In
 
 def Encrypt4Invocation.Environment {base : BitVec 64} (call : Encrypt4Invocation base) := CtrEnvironment (encrypt4Scope base call.cpu)
 
+private theorem encrypt4_owned {base : BitVec 64} (c : Encrypt4Invocation base) :
+    ∀ e ∈ encryptEvents c.cpu, ∀ a ∈ e, CallAccess (encrypt4Scope base c.cpu) (memoryEvent a) := by
+  let scope := encrypt4Scope base c.cpu
+  let v := c.cpu.write (restrictMem scope c.cpu.mem)
+  have executable : CodeExecutable base v := by
+    intro r
+    refine ⟨(c.executable r).align, ?_⟩
+    change (restrictMem scope c.cpu.mem).canExec (r.address base) (byteLength r.bytes) = true
+    have held (i : Nat) (hi : i < byteLength r.bytes) :
+        scope.protected (r.address base + BitVec.ofNat 64 i) := .inl (.inr (.inl ⟨r, i, by omega, rfl⟩))
+    rw [restricted_exec held]
+    exact (c.executable r).executable
+  have code : CtrCodeLoaded base v.mem := by
+    refine ⟨?_, ?_⟩
+    · intro r i hi
+      exact (congrArg UInt8.ofBitVec (restricted_read8 scope c.cpu.mem _)).trans (c.code.bytes r i hi)
+    · intro r i hi
+      have ex := Crypto.ARM64.Imported.allPerm_true_iff _ _ _ _ |>.mp (executable r).executable i hi
+      change (v.mem.perm _).x = true at ex
+      simp [ex]
+  have direction (inv : Bool) :
+      (Access.read (bitsliceDirectionAddress base inv) .double).permitted v.mem = true := by
+    have held (i : Nat) (hi : i < 8) : scope.protected (bitsliceDirectionAddress base inv + BitVec.ofNat 64 i) :=
+      .inl (.inr (.inr (bitslice_direction_byte base inv c.apart.literalsValid ⟨i, hi⟩)))
+    have h := c.regions.direction inv
+    simp only [Access.permitted, Crypto.RISCV64.Width.bytes] at h ⊢
+    unfold v
+    change (_ && (restrictMem scope c.cpu.mem).canRead _ 8) = true
+    rw [Crypto.BlsFp6Mul.RISCV64.restricted_read held]
+    exact h
+  let regions : Encrypt4Regions base v :=
+    { c.regions with
+      stackRead := fun p h => restrict_byte_read (.inr (.inl h)) (c.regions.stackRead p h)
+      stackWrite := fun p h => restrict_byte_write (.inl h) (c.regions.stackWrite p h)
+      keyRead := fun p h => restrict_byte_read (.inl (.inl h)) (c.regions.keyRead p h)
+      dataRead := fun p h => restrict_byte_read (.inr (.inr h)) (c.regions.dataRead p h)
+      dataWrite := fun p h => restrict_byte_write (.inr h) (c.regions.dataWrite p h)
+      direction := direction }
+  have apart : Encrypt4Separation base v :=
+    { c.apart with loaded := ⟨fun i => (restricted_read8 scope _ _).trans (c.apart.loaded.bytes i)⟩ }
+  have access := encrypt4_access_of_regions base v c.pc c.aligned apart
+  have observed := (encrypt4_observed base v c.pc c.aligned access
+    (encrypt_permissions_of_regions v regions) code executable).1
+  have rights := observed.borrowed_accesses (restricted_scope scope c.cpu.mem)
+  have same := encrypt4_public_trace base (s := v) (t := c.cpu) ⟨rfl, fun _ _ => rfl⟩
+    c.pc c.aligned access (encrypt4_invocation_access c)
+  rwa [same] at rights
+
+private theorem encrypt4_leave_preserves_return_word (s : CPU) :
+    (Crypto.Poly1305.RISCV64.execute (callerLeave 0) s).reg 10#5 = s.reg 10#5 := by
+  rw [← run_core]
+  exact run_keeps_register _ _ _ (by decide +kernel)
+
+attribute [local irreducible] encrypt4Rounds executeBitslice
+
+theorem encrypt4_status_zero (s : CPU) : (executeEncrypt4 s).reg 10#5 = 0#64 := by
+  have zero (u : CPU) : (executeBitslice u).reg 10#5 = 0#64 := by
+    unfold executeBitslice
+    rw [run_keeps_register leafLeaveCode _ 10#5 (by decide +kernel)]
+    exact (bitslice_core_effect (runDecoded leafEnterCode u)).2.2.2.2
+  unfold executeEncrypt4
+  rw [encrypt4_leave_preserves_return_word]
+  exact zero (encryptInverseEntry (encrypt4Rounds s))
+
 attribute [local irreducible] executeEncrypt4 encryptEvents
 
 set_option maxRecDepth 8192 in
@@ -61,12 +132,15 @@ theorem encrypt4_scheduled {base : BitVec 64} (call : Encrypt4Invocation base) (
   obtain ⟨native, bound⟩ := encrypt4_observed base s call.pc call.aligned access
     (encrypt_permissions_of_regions s call.regions) call.code call.executable
   have effect := encrypt4_leaf_effect base s call.pc call.aligned call.link access
-  generalize executeEncrypt4 s = serial at native effect
+  have status := encrypt4_status_zero s
+  have rights := encrypt4_owned call
+  generalize executeEncrypt4 s = serial at native effect status
   obtain ⟨value, ret, sp, saved, frame⟩ := effect
-  obtain ⟨out, run, same, rights⟩ := native.scheduled_borrowed call.permissions env
-    (fun _ h => .inl (.inr (.inr h)))
+  obtain ⟨out, run, same⟩ := native.scheduled env.schedule 0 (BorrowAgreement.refl _ _)
+    (fun e he a ha => within_scope (rights e he a ha))
+    (fun r i fit => .inl (.inr (.inl ⟨r, i, by omega, rfl⟩)))
   have reg (r : Reg) : out.reg r = serial.reg r := by unfold CPU.reg; rw [same.registers]
-  refine ⟨out, run, bound, ⟨same.pc.symm.trans ret, (reg _).trans sp, fun i => (reg _).trans (saved i),
+  refine ⟨out, run, bound, ⟨(reg _).trans status, same.pc.symm.trans ret, (reg _).trans sp, fun i => (reg _).trans (saved i),
     fun r platform => (reg r).trans (native.keeps_platform_register call.code r platform), ?_, ?_⟩, rights⟩
   · intro b
     have planes : readPlanesAt out (encrypt4Buffer s) = readPlanesAt serial (encrypt4Buffer s) := by
@@ -92,12 +166,12 @@ theorem encrypt4_scheduled {base : BitVec 64} (call : Encrypt4Invocation base) (
     rw [floor] at off
     exact (same.memory p owned).symm.trans (frame p (caller_outside_delta _ call.regions.dataValid p output) off)
 
-private theorem encrypt4_sail_execution {base : BitVec 64} (call : Encrypt4Invocation base)
+theorem encrypt4_sail_execution {base : BitVec 64} (call : Encrypt4Invocation base)
     (env : call.Environment) {events : List (List Access)} {out : CPU}
     (run : CtrScheduledRun base env.schedule 0 call.cpu events out)
     (rights : ∀ e ∈ events, ∀ a ∈ e, CallAccess (encrypt4Scope base call.cpu) (memoryEvent a)) :
     call.platform.SystemExecution env events out :=
-  call.platform.execute_preserves_system call.code run (fun _ h => .inl (.inr (.inr h))) rights
+  call.platform.execute_preserves_system call.code run (fun _ h => .inl (.inr (.inl h))) rights
 
 def encrypt4Specification : BorrowedNative where
   State := CPU

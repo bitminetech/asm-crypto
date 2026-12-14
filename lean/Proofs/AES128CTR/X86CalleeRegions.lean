@@ -65,6 +65,20 @@ theorem expand_permissions_of_regions (base : Val) (a : Authority) (s : Cpu) (r 
       (by have := i.isLt; change literalsOffset + 136 + i.val + 1 ≤ literalsOffset + 168; omega)
 
 def encryptStackRegion (s : Cpu) : Region := ⟨encrypt4WorkTop s - 360#64, 424⟩
+def encryptScratchRegion (s : Cpu) : Region := ⟨(encryptStackRegion s).base, 416⟩
+
+theorem encrypt_scratch_valid (s : Cpu) (valid : (encryptStackRegion s).Valid) :
+    (encryptScratchRegion s).Valid := by
+  change (encryptStackRegion s).base.toNat + 424 ≤ 2 ^ 64 at valid
+  change (encryptStackRegion s).base.toNat + 416 ≤ 2 ^ 64
+  omega
+
+theorem encrypt_scratch_inside (s : Cpu) (p : Val) (inside : (encryptScratchRegion s).Contains p) :
+    (encryptStackRegion s).Contains p := by
+  change (encryptStackRegion s).base.toNat ≤ p.toNat ∧ p.toNat < (encryptStackRegion s).base.toNat + 416 at inside
+  change (encryptStackRegion s).base.toNat ≤ p.toNat ∧ p.toNat < (encryptStackRegion s).base.toNat + 424
+  omega
+
 def encryptBufferRegion (s : Cpu) : Region := ⟨encrypt4Buffer s, 64⟩
 def encryptScheduleRegion (s : Cpu) : Region := ⟨s.regs.get .rdi, 704⟩
 
@@ -73,7 +87,7 @@ structure Encrypt4Regions (a : Authority) (s : Cpu) : Prop where
   bufferValid : (encryptBufferRegion s).Valid
   scheduleValid : (encryptScheduleRegion s).Valid
   stackRead : ∀ p, (encryptStackRegion s).Contains p → Readable a p
-  stackWrite : ∀ p, (encryptStackRegion s).Contains p → Writable a p
+  stackWrite : ∀ p, (encryptScratchRegion s).Contains p → Writable a p
   bufferRead : ∀ p, (encryptBufferRegion s).Contains p → Readable a p
   bufferWrite : ∀ p, (encryptBufferRegion s).Contains p → Writable a p
   scheduleRead : ∀ p, (encryptScheduleRegion s).Contains p → Readable a p
@@ -84,7 +98,7 @@ theorem encrypt_permissions_of_regions (base : Val) (a : Authority) (s : Cpu) (r
   · intro n inside
     exact data_read_of_region a _ r.stackValid r.stackRead n 8 inside
   · intro n inside
-    exact data_write_of_region a _ r.stackValid r.stackWrite n 8 (by change _ ≤ 424; omega)
+    exact data_write_of_region a _ (encrypt_scratch_valid s r.stackValid) r.stackWrite n 8 inside
   · intro n inside
     exact data_read_of_region a _ r.bufferValid r.bufferRead n 8 inside
   · intro n inside

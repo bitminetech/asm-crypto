@@ -204,7 +204,9 @@ private theorem ctr_batch_regions (base : Val) (a : Authority) (s current : Cpu)
     · rw [cipherKeys]; exact r.scheduleValid
     · intro p h; rw [cipherStack] at h
       exact r.stackRead p (regionSlice_inside _ _ _ r.stackValid (by simp [ctrStackAllocation]) p h)
-    · intro p h; rw [cipherStack] at h
+    · intro p h
+      have h := encrypt_scratch_inside ready p h
+      rw [cipherStack] at h
       exact r.stackWrite p (regionSlice_inside _ _ _ r.stackValid (by simp [ctrStackAllocation]) p h)
     · intro p h; rw [cipherBuffer] at h
       exact r.stackRead p (regionSlice_inside _ _ _ r.stackValid (by simp [ctrStackAllocation]) p h)

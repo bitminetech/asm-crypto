@@ -6,7 +6,7 @@ open X86
 open Crypto.ChaCha20.X86_64 (execute)
 open Crypto.Poly1305.X86_64 (callerStack caller_enter_execution entered_caller_state caller_leave_execution)
 open Crypto.HMACSHA256.X86_64 (returnCode pushedMemory savedBase savedOffset frame_saved_memory
-  frame_saved_word restoredState restored_stack_and_link restored_register restored_live)
+  frame_saved_word restoredState restored_stack_and_link restored_register restored_live restored_status)
 open Crypto.X86_64 (savedReg)
 open Crypto.ARM64.Imported (region_store_delta address_delta)
 
@@ -117,7 +117,7 @@ private theorem encrypt4_body_from_rounds (base : Val) (s rounds : Cpu)
       8 ≤ (laneAddress (encrypt4Buffer s) i + BitVec.ofNat 64 j.val - encryptCallStack rounds).toNat) :
     let out := executeBitslice (encryptInverseEntry rounds)
     encryptReadPlanes out (encrypt4Buffer s) = encryptWords (encrypt4Keys s) (encryptReadPlanes s (encrypt4Buffer s)) ∧
-    out.regs.get .rsp = encrypt4WorkTop s ∧ out.ms = none ∧
+    out.regs.get .rax = 0#64 ∧ out.regs.get .rsp = encrypt4WorkTop s ∧ out.ms = none ∧
     (∀ p, OutsideEncrypt4Work s p → out.mem.read p = (pushedMemory s 6).read p) := by
   obtain ⟨call, data, _⟩ := encrypt_inverse_call_effect base rounds sboxFinished afterLive transpose
   have ptr : (encryptInverseEntry rounds).regs.get .rdi = encrypt4Buffer s := data.trans rhs
@@ -125,7 +125,12 @@ private theorem encrypt4_body_from_rounds (base : Val) (s rounds : Cpu)
     encrypt_bitslice_call base rounds (encryptInverseEntry rounds) (encrypt4Buffer s) (encryptPC base 0x81) true call ptr
       inverse afterInverse outsideLink
   have atReturn : (executeBitslice (encryptInverseEntry rounds)).regs.get .rsp = encrypt4WorkTop s := stackRestored.trans frameTop
-  refine ⟨?_, atReturn, active', ?_⟩
+  have target : canonical ((encryptInverseEntry rounds).mem.readSize .q ((encryptInverseEntry rounds).regs.get .rsp)) = true := by
+    rw [call.link]
+    exact afterInverse
+  obtain ⟨_, _, _, _, _, _, _, _, _, status⟩ := bitslice_leaf_effect (encryptInverseEntry rounds) base
+    call.live call.pc inverse.branches inverse.literals inverse.workspace target
+  refine ⟨?_, status, atReturn, active', ?_⟩
   · have undo : encryptReadPlanes (executeBitslice (encryptInverseEntry rounds)) (encrypt4Buffer s) =
         unbitslice (encryptReadPlanes rounds (encrypt4Buffer s)) := unpacked
     rw [undo, result, encryptWords]
@@ -138,7 +143,7 @@ private theorem encrypt4_body_effect (base : Val) (s : Cpu) (live : s.ms = none)
     (access : Encrypt4Access base s) :
     let out := encrypt4Inverse s
     encryptReadPlanes out (encrypt4Buffer s) = encryptWords (encrypt4Keys s) (encryptReadPlanes s (encrypt4Buffer s)) ∧
-    out.regs.get .rsp = encrypt4WorkTop s ∧ out.ms = none ∧
+    out.regs.get .rax = 0#64 ∧ out.regs.get .rsp = encrypt4WorkTop s ∧ out.ms = none ∧
     (∀ p, OutsideEncrypt4Work s p → out.mem.read p = (pushedMemory s 6).read p) := by
   let rounds := encrypt4Rounds s
   obtain ⟨result, rhs, frameTop, sboxFinished, afterLive, roundsFrame⟩ := encrypt4_rounds_effect base s live pc access
@@ -156,12 +161,12 @@ private theorem encrypt4_restore_effect (s inverse : Cpu)
       64 ≤ (savedBase s + BitVec.ofNat 64 (savedOffset i) + BitVec.ofNat 64 j.val - encrypt4Buffer s).toNat)
     (linkOutsideData : ∀ j : Fin 8, 64 ≤ (s.regs.get .rsp + BitVec.ofNat 64 j.val - encrypt4Buffer s).toNat)
     (value : encryptReadPlanes inverse (encrypt4Buffer s) = encryptWords (encrypt4Keys s) (encryptReadPlanes s (encrypt4Buffer s)))
-    (atReturn : inverse.regs.get .rsp = encrypt4WorkTop s) (active : inverse.ms = none)
+    (status : inverse.regs.get .rax = 0#64) (atReturn : inverse.regs.get .rsp = encrypt4WorkTop s) (active : inverse.ms = none)
     (bodyFrame : ∀ p, OutsideEncrypt4Work s p → inverse.mem.read p = (pushedMemory s 6).read p)
     (ret : canonical (s.mem.readSize .q (s.regs.get .rsp)) = true) :
     let out := execute (returnCode 8#64 4) inverse
     encryptReadPlanes out (encrypt4Buffer s) = encryptWords (encrypt4Keys s) (encryptReadPlanes s (encrypt4Buffer s)) ∧
-    out.regs.get .rsp = s.regs.get .rsp + 8#64 ∧ out.rip = s.mem.readSize .q (s.regs.get .rsp) ∧ out.ms = none ∧
+    out.regs.get .rax = 0#64 ∧ out.regs.get .rsp = s.regs.get .rsp + 8#64 ∧ out.rip = s.mem.readSize .q (s.regs.get .rsp) ∧ out.ms = none ∧
     (∀ i : Fin 6, out.regs.get (savedReg i) = s.regs.get (savedReg i)) ∧
     (∀ p, 64 ≤ (p - encrypt4Buffer s).toNat → 416 ≤ (p - (encrypt4WorkTop s - 360#64)).toNat →
       out.mem.read p = s.mem.read p) := by
@@ -186,7 +191,7 @@ private theorem encrypt4_restore_effect (s inverse : Cpu)
   obtain ⟨outSP, outPC, outMem⟩ := restored_stack_and_link inverse 8#64 4
   dsimp only
   rw [rtr]
-  refine ⟨?_, ?_, ?_, (restored_live _ _ _).trans active, ?_, ?_⟩
+  refine ⟨?_, (restored_status inverse 8#64 4).trans status, ?_, ?_, (restored_live _ _ _).trans active, ?_, ?_⟩
   · unfold encryptReadPlanes
     rw [outMem]
     exact value
@@ -219,6 +224,17 @@ private theorem encrypt4_restore_effect (s inverse : Cpu)
     rw [outMem]
     exact (bodyFrame p ⟨dataAway, Nat.le_trans (by decide) stackAway⟩).trans (encrypt4_pushes_outside s p pushAway)
 
+theorem encrypt4_leaf_effect_with_status (base : Val) (s : Cpu) (live : s.ms = none) (pc : s.rip = encryptPC base 0)
+    (access : Encrypt4Access base s) (ret : canonical (s.mem.readSize .q (s.regs.get .rsp)) = true) :
+    let out := executeEncrypt4 s
+    encryptReadPlanes out (encrypt4Buffer s) = encryptWords (encrypt4Keys s) (encryptReadPlanes s (encrypt4Buffer s)) ∧
+    out.regs.get .rax = 0#64 ∧ out.regs.get .rsp = s.regs.get .rsp + 8#64 ∧ out.rip = s.mem.readSize .q (s.regs.get .rsp) ∧ out.ms = none ∧
+    (∀ i : Fin 6, out.regs.get (savedReg i) = s.regs.get (savedReg i)) ∧
+    (∀ p, 64 ≤ (p - encrypt4Buffer s).toNat → 416 ≤ (p - (encrypt4WorkTop s - 360#64)).toNat →
+      out.mem.read p = s.mem.read p) := by
+  obtain ⟨value, status, stack, active, frame⟩ := encrypt4_body_effect base s live pc access
+  exact encrypt4_restore_effect s (encrypt4Inverse s) access.savedOutsideData access.linkOutsideData value status stack active frame ret
+
 theorem encrypt4_leaf_effect (base : Val) (s : Cpu) (live : s.ms = none) (pc : s.rip = encryptPC base 0)
     (access : Encrypt4Access base s) (ret : canonical (s.mem.readSize .q (s.regs.get .rsp)) = true) :
     let out := executeEncrypt4 s
@@ -227,7 +243,7 @@ theorem encrypt4_leaf_effect (base : Val) (s : Cpu) (live : s.ms = none) (pc : s
     (∀ i : Fin 6, out.regs.get (savedReg i) = s.regs.get (savedReg i)) ∧
     (∀ p, 64 ≤ (p - encrypt4Buffer s).toNat → 416 ≤ (p - (encrypt4WorkTop s - 360#64)).toNat →
       out.mem.read p = s.mem.read p) := by
-  obtain ⟨value, stack, active, frame⟩ := encrypt4_body_effect base s live pc access
-  exact encrypt4_restore_effect s (encrypt4Inverse s) access.savedOutsideData access.linkOutsideData value stack active frame ret
+  have checked := encrypt4_leaf_effect_with_status base s live pc access ret
+  exact ⟨checked.1, checked.2.2⟩
 
 end Crypto.AES128CTR.X86_64

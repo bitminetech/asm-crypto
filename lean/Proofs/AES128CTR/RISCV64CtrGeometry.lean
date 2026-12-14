@@ -127,11 +127,7 @@ private theorem iteration_access_of_regions (base : BitVec 64) (s current : CPU)
         (regionSlice_inside _ _ _ valid (by change _ ≤ 608; decide)) (fun _ h => h)
     · rw [stream]; exact disjoint_subsets apart.stackLiterals
         (regionSlice_inside _ _ _ valid (by change _ ≤ 608; decide)) (fun _ h => h)
-    · refine ⟨fun j => (read8_of_cell _ (literalCell j)).trans (apart.loaded.bytes j), ?_⟩
-      intro j
-      unfold Arm64.Memory.perm
-      rw [literalCell]
-      exact apart.loaded.immutable j
+    · exact ⟨fun j => (read8_of_cell _ (literalCell j)).trans (apart.loaded.bytes j)⟩
   have encrypt := encrypt4_access_of_regions base ready (congrArg CPU.pc (ctr_encrypt_entry_effect base _ atCall))
     aligned layout
   obtain ⟨src, dst, staged, size⟩ := ctr_copy_addresses base current pc aligned active encrypt

@@ -81,6 +81,10 @@ private theorem saved_above_scratch (sp : BitVec 64) (i : Fin 12) (j : Fin 8) :
 def executeEncrypt4 (s : Arm64.State) : Arm64.State :=
   runDecoded (restoreCode 96#64) (executeEncryptBody (encrypt4BodyEntry s))
 
+private theorem encrypt_body_status (s : Arm64.State) : (executeEncryptBody s).readReg64 .x0 = 0#64 :=
+  bitslice_output_status_zero (bitsliceBody (runDecoded bitsliceInputCode
+    (encryptBitsliceEntry (encryptRounds (prepareEncryptRounds s) 10) 1#16 0x24#64)))
+
 attribute [local irreducible] encrypt4BodyEntry executeEncryptBody
 
 set_option maxRecDepth 8192 in
@@ -91,10 +95,10 @@ private theorem complete_encrypt4_frame (s prepared body : Arm64.State) (entry :
     (blocks : blocksRegister prepared = encrypt4Input s)
     (value : planeFrom body (blocksRegister prepared) =
       encryptWords (readSchedule prepared) (planeFrom prepared (blocksRegister prepared)))
-    (bodySP : body.sp = prepared.sp) (live : body.status = prepared.status)
+    (zero : body.readReg64 .x0 = 0#64) (bodySP : body.sp = prepared.sp) (live : body.status = prepared.status)
     (frame : EncryptRoundMemory prepared body) :
     let out := runDecoded (restoreCode 96#64) body
-    planeFrom out (encrypt4Input s) = encryptWords (encrypt4Schedule s) (planeFrom s (encrypt4Input s)) ∧
+    out.readReg64 .x0 = 0#64 ∧ planeFrom out (encrypt4Input s) = encryptWords (encrypt4Schedule s) (planeFrom s (encrypt4Input s)) ∧
       out.sp = s.sp ∧ out.status = s.status ∧ out.pc = s.readReg64 .lr ∧
       (∀ i : Fin 12, out.readReg64 (savedRegister i.val) = s.readReg64 (savedRegister i.val)) ∧
       (∀ p, OutsideRoundFootprint prepared p → 96 ≤ (p - encrypt4Frame s).toNat →
@@ -129,7 +133,11 @@ private theorem complete_encrypt4_frame (s prepared body : Arm64.State) (entry :
   change let out := runDecoded (restoreCode 96#64) body; _
   dsimp only
   rw [return_code body 96#64 ready allowed]
-  refine ⟨?_, ?_, live.trans status, saved 1, ?_, ?_⟩
+  refine ⟨?_, ?_, ?_, live.trans status, saved 1, ?_, ?_⟩
+  · refine Eq.trans ?_ zero
+    simp (config := {decide := true}) [restoreState, Crypto.HMACSHA256.ARM64.restoreRegs,
+      Arm64.State.readReg64, Arm64.State.writeReg64, Arm64.State.setPC, Arm64.State.advancePC,
+      Arm64.RegFile.read, Arm64.RegFile.write, Arm64.Reg.x0]
   · change planeFrom body (encrypt4Input s) = _
     have originalInput : planeFrom prepared (blocksRegister prepared) = planeFrom s (encrypt4Input s) := by
       funext i
@@ -157,10 +165,10 @@ private theorem complete_encrypt4_frame (s prepared body : Arm64.State) (entry :
     exact writeWords_outside _ _ _ _ _ outside
 
 set_option maxRecDepth 8192 in
-theorem encrypt4_execution_effect (s : Arm64.State) (entry : EncryptFrameAccess s)
+theorem encrypt4_execution_effect_with_status (s : Arm64.State) (entry : EncryptFrameAccess s)
     (calls : EncryptBodyAccess (encrypt4BodyEntry s)) :
     let out := executeEncrypt4 s
-    planeFrom out (encrypt4Input s) = encryptWords (encrypt4Schedule s) (planeFrom s (encrypt4Input s)) ∧
+    out.readReg64 .x0 = 0#64 ∧ planeFrom out (encrypt4Input s) = encryptWords (encrypt4Schedule s) (planeFrom s (encrypt4Input s)) ∧
       out.sp = s.sp ∧ out.status = s.status ∧ out.pc = s.readReg64 .lr ∧
       (∀ i : Fin 12, out.readReg64 (savedRegister i.val) = s.readReg64 (savedRegister i.val)) ∧
       (∀ p, OutsideRoundFootprint (encrypt4BodyEntry s) p → 96 ≤ (p - encrypt4Frame s).toNat →
@@ -169,7 +177,17 @@ theorem encrypt4_execution_effect (s : Arm64.State) (entry : EncryptFrameAccess 
   obtain ⟨mem, stack, status, schedule, blocks, _⟩ := encrypt4_entry_effect s entry
   obtain ⟨value, _, _, bodySP, live, _, frame⟩ := encrypt_body_effect prepared calls
   exact complete_encrypt4_frame s prepared (executeEncryptBody prepared) entry
-    mem stack status schedule blocks value bodySP live frame
+    mem stack status schedule blocks value (encrypt_body_status prepared) bodySP live frame
+
+theorem encrypt4_execution_effect (s : Arm64.State) (entry : EncryptFrameAccess s)
+    (calls : EncryptBodyAccess (encrypt4BodyEntry s)) :
+    let out := executeEncrypt4 s
+    planeFrom out (encrypt4Input s) = encryptWords (encrypt4Schedule s) (planeFrom s (encrypt4Input s)) ∧
+      out.sp = s.sp ∧ out.status = s.status ∧ out.pc = s.readReg64 .lr ∧
+      (∀ i : Fin 12, out.readReg64 (savedRegister i.val) = s.readReg64 (savedRegister i.val)) ∧
+      (∀ p, OutsideRoundFootprint (encrypt4BodyEntry s) p → 96 ≤ (p - encrypt4Frame s).toNat →
+        out.mem.cells p = s.mem.cells p) := by
+  exact (encrypt4_execution_effect_with_status s entry calls).2
 
 theorem encrypt4_cells (s : Arm64.State) (entry : EncryptFrameAccess s)
     (calls : EncryptBodyAccess (encrypt4BodyEntry s)) {p : BitVec 64}
