@@ -10,7 +10,7 @@ open Crypto.ARM64.Imported (runDecoded)
 
 theorem positive_effect (s : Arm64.State) :
     runDecoded [positive] s =
-      if s.readReg64 .x21 = 0#64 then s.advancePC else s.setPC (s.pc + 204#64) := by
+      if s.readReg64 .x21 = 0#64 then s.advancePC else s.setPC (s.pc + 180#64) := by
   by_cases nonzero : s.readReg64 .x21 = 0#64 <;>
     simp [runDecoded, positive, Arm64.execInstWithSvc, Arm64.State.readReg, nonzero]
 
@@ -20,11 +20,11 @@ theorem shift_effect (s : Arm64.State) :
   simp [runDecoded, testBit, Arm64.execInstWithSvc, Arm64.execDataProc2,
     Arm64.State.readReg, Arm64.State.writeReg, Arm64.shift64]
 
-def skipMultiply : Arm64.Instr := .tbz .W32 false .x9 0 20#64
+def skipMultiply : Arm64.Instr := .tbz .W32 false .x9 0 24#64
 
 theorem multiply_guard (s : Arm64.State) (bounded : (s.readReg64 .x22).toNat < 64) :
     (runDecoded [testBit, skipMultiply] s).pc =
-      s.pc + if (s.readReg64 .x21).getLsbD (s.readReg64 .x22).toNat then 8#64 else 24#64 := by
+      s.pc + if (s.readReg64 .x21).getLsbD (s.readReg64 .x22).toNat then 8#64 else 28#64 := by
   change (runDecoded [skipMultiply] (runDecoded [testBit] s)).pc = _
   rw [shift_effect, Nat.mod_eq_of_lt bounded]
   simp (config := {decide := true}) [runDecoded, skipMultiply, Arm64.execInstWithSvc,
@@ -38,12 +38,12 @@ private theorem latch_flags : ∀ counter : Fin 64,
       decide (BitVec.ofNat 64 counter.val ≠ 0#64) := by
   decide +kernel
 
-def latch : List Arm64.Instr := [decrement, .bCond .GE (-40#64)]
+def latch : List Arm64.Instr := [decrement, .bCond .GE (-72#64)]
 
 theorem latch_control (s : Arm64.State) (bounded : (s.readReg64 .x22).toNat < 64) :
     let next := runDecoded latch s
     next.readReg64 .x22 = s.readReg64 .x22 - 1#64 ∧
-    next.pc = s.pc + if s.readReg64 .x22 = 0#64 then 8#64 else -36#64 := by
+    next.pc = s.pc + if s.readReg64 .x22 = 0#64 then 8#64 else -68#64 := by
   let n := s.readReg64 .x22
   let flags := (Arm64.AddWithCarry64 n (~~~(1#64)) true).2
   let after := ((s.writeReg64 .x22 (n - 1#64)).setPState flags).advancePC
@@ -52,18 +52,18 @@ theorem latch_control (s : Arm64.State) (bounded : (s.readReg64 .x22).toNat < 64
     rw [Crypto.ARM64.Imported.addWithCarry64_sub]
   have condition : Arm64.ConditionHolds .GE after.pstate = decide (n ≠ 0#64) := by
     simpa only [BitVec.ofNat_toNat] using latch_flags ⟨n.toNat, bounded⟩
-  have run : runDecoded latch s = Arm64.execInstWithSvc Arm64.noSyscalls (.bCond .GE (-40#64)) after := by
-    change Arm64.execInstWithSvc Arm64.noSyscalls (.bCond .GE (-40#64))
+  have run : runDecoded latch s = Arm64.execInstWithSvc Arm64.noSyscalls (.bCond .GE (-72#64)) after := by
+    change Arm64.execInstWithSvc Arm64.noSyscalls (.bCond .GE (-72#64))
       (Arm64.execInstWithSvc Arm64.noSyscalls decrement s) = _
     rw [step]
   dsimp only
   rw [run]
-  change ((if Arm64.ConditionHolds .GE after.pstate then after.setPC (after.pc + (-40#64))
+  change ((if Arm64.ConditionHolds .GE after.pstate then after.setPC (after.pc + (-72#64))
       else after.advancePC).readReg64 .x22 = _) ∧
-    ((if Arm64.ConditionHolds .GE after.pstate then after.setPC (after.pc + (-40#64))
+    ((if Arm64.ConditionHolds .GE after.pstate then after.setPC (after.pc + (-72#64))
       else after.advancePC).pc = _)
   rw [condition]
-  change _ = n - 1#64 ∧ _ = s.pc + if n = 0#64 then 8#64 else -36#64
+  change _ = n - 1#64 ∧ _ = s.pc + if n = 0#64 then 8#64 else -68#64
   by_cases zero : n = 0#64 <;>
     simp (config := {decide := true}) [zero, after, Arm64.State.readReg64, Arm64.State.writeReg64,
       Arm64.State.setPState, Arm64.State.setPC, Arm64.State.advancePC, Arm64.RegFile.read,
@@ -75,12 +75,12 @@ private theorem initial_flags : ∀ count : Fin 64,
       decide (count.val = 63) := by
   decide +kernel
 
-def seek : List Arm64.Instr := scanInit ++ [.bCond .LT 48#64]
+def seek : List Arm64.Instr := scanInit ++ [.bCond .LT 80#64]
 
 theorem seek_effect (s : Arm64.State) (nonzero : s.readReg64 .x21 ≠ 0#64) :
     let exponent := s.readReg64 .x21
     let out := runDecoded seek s
-    out.pc = s.pc + (if topBit exponent = 0 then 60#64 else 16#64) ∧
+    out.pc = s.pc + (if topBit exponent = 0 then 92#64 else 16#64) ∧
     out.readReg64 .x22 = BitVec.ofNat 64 (topBit exponent) - 1#64 := by
   let exponent := s.readReg64 .x21
   let n := exponent.clz
@@ -111,9 +111,9 @@ theorem seek_effect (s : Arm64.State) (nonzero : s.readReg64 .x21 ≠ 0#64) :
   let arithmetic := Arm64.AddWithCarry64 62#64 (~~~n) true
   let after := ((before.writeReg64 .x22 arithmetic.1).setPState arithmetic.2).advancePC
   have finish : runDecoded seek s =
-      if Arm64.ConditionHolds .LT arithmetic.2 then after.setPC (after.pc + 48#64)
+      if Arm64.ConditionHolds .LT arithmetic.2 then after.setPC (after.pc + 80#64)
       else after.advancePC := by
-    change runDecoded [.addSubShift .W64 .SUBS .x22 .x9 .x22 .LSL 0, .bCond .LT 48#64] before = _
+    change runDecoded [.addSubShift .W64 .SUBS .x22 .x9 .x22 .LSL 0, .bCond .LT 80#64] before = _
     simp [runDecoded, Arm64.execInstWithSvc, Arm64.execAddSubShift, Arm64.evalAddSub,
       Arm64.shiftVal, Arm64.shift64, Arm64.State.readReg, Arm64.State.writeReg, state9, state22,
       after, arithmetic]
@@ -121,7 +121,7 @@ theorem seek_effect (s : Arm64.State) (nonzero : s.readReg64 .x21 ≠ 0#64) :
     (Crypto.ARM64.Imported.addWithCarry64_sub 62#64 n).trans counter
   dsimp only
   rw [finish, flags]
-  change _ = s.pc + (if topBit exponent = 0 then 60#64 else 16#64) ∧
+  change _ = s.pc + (if topBit exponent = 0 then 92#64 else 16#64) ∧
     _ = BitVec.ofNat 64 (topBit exponent) - 1#64
   simp only [guard, decide_eq_true_eq]
   by_cases zero : topBit exponent = 0 <;>

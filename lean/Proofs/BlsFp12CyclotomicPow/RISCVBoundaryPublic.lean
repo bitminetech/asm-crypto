@@ -1,3 +1,4 @@
+import Proofs.BlsFp12CyclotomicPow.RISCVCopyBack
 import Proofs.BlsFp12CyclotomicPow.RISCVPositiveSeed
 import Proofs.BlsFp12CyclotomicPow.RISCVZeroSeed
 import Proofs.BlsFp12CyclotomicPow.RISCVReturn
@@ -12,71 +13,25 @@ open Crypto.RISCV64 (CPU Addr Access Instruction Width reg_put reg_advance)
 open Crypto.P256.ModAdd.RISCV64 (sized_phase_public sizedPhaseChecked publicPath)
 open Crypto.AES128CTR.RISCV64 (linear_run_pc)
 
-theorem core_observations (ops : List Crypto.Poly1305.RISCV64.Op) (s : CPU) :
-    observations (ops.map .core) s = Crypto.AES128CTR.RISCV64.observations (shape ops) s := by
-  induction ops generalizing s with
-  | nil => rfl
-  | cons op rest ih =>
-    exact congrArg (op.accesses s :: ·) (ih (op.step s))
-
-theorem core_execute (ops : List Crypto.Poly1305.RISCV64.Op) (s : CPU) :
-    execute (ops.map .core) s = Crypto.AES128CTR.RISCV64.runDecoded (shape ops) s := by
-  induction ops generalizing s with
-  | nil => rfl
-  | cons op rest ih => exact ih (op.step s)
-
 theorem capture_public {s t : CPU} (same : SamePublic s t) :
     observations capture s = observations capture t := by
-  have allocation := sized_phase_public frame_checks.2.2.2.2.2.1 (by decide +kernel) same.pc (by intro r member; change r ∈ ([] : List Crypto.RISCV64.Reg) at member; cases member)
-  have left := allocate_effect s
-  have right := allocate_effect t
-  have afterPC : (execute (allocate.map .core) s).pc = (execute (allocate.map .core) t).pc := by rw [left.1, right.1, same.pc]
-  have afterSP : (execute (allocate.map .core) s).reg 2#5 = (execute (allocate.map .core) t).reg 2#5 := by
-    rw [left.2.1, right.2.1, savedArea_base, savedArea_base, same.stack]
-  have frame := sized_phase_public frame_checks.2.2.2.2.2.2.1 (by decide +kernel) afterPC
-    (by
-      intro r member
-      change r ∈ [2#5] at member
-      have eq : r = 2#5 := by simpa using member
-      exact eq.symm ▸ afterSP)
-  have addr (q : CPU) : (execute saveFrame q).reg 12#5 = q.reg 12#5 := by
-    unfold CPU.reg
-    rw [(save_effect q).1]
-    simp (config := {decide := true}) [CPU.put]
-  have args {u v : CPU} (pc : u.pc = v.pc) (read : u.reg 12#5 = v.reg 12#5) :
-      observations captureArgs u = observations captureArgs v := by
-    have form (q : CPU) : observations captureArgs q =
-        [[Access.fetch q.pc 2], [Access.fetch (q.pc + 2#64) 2],
-          [Access.fetch (q.pc + 2#64 + 2#64) 4, Access.read (q.reg 12#5 + 0#64) .double]] := by
-      simp (config := {decide := true}) [captureArgs, observations, Op.step, scalar, Crypto.Poly1305.RISCV64.scalar,
+  have pc := same.pc
+  have hsp : s.regs[2] = t.regs[2] := same.stack
+  have hexp : s.regs[11] = t.regs[11] := same.exponentPtr
+  simp (config := {decide := true}) [capture,captureArgs,saveFrame,restoreFrame,observations, Op.step, scalar, Crypto.Poly1305.RISCV64.scalar,
         Op.accesses, Crypto.Poly1305.RISCV64.Op.step, Crypto.Poly1305.RISCV64.Op.accesses,
         Crypto.ChaCha20.RISCV64.Op.step, Crypto.ChaCha20.RISCV64.Op.accesses,
         Crypto.HMACSHA256.RISCV64.Op.step, Crypto.HMACSHA256.RISCV64.Op.accesses,
-        Crypto.RISCV64.Op.accesses, Instruction.step, reg_put, reg_advance, CPU.advance, CPU.reg, CPU.put, BitVec.add_assoc]
-    rw [form u, form v, pc, read]
-  have tail := args (u := execute saveFrame s) (v := execute saveFrame t)
-    (by rw [(save_effect s).2.1, (save_effect t).2.1, same.pc])
-    ((addr s).trans (same.exponentPtr.trans (addr t).symm))
-  simp only [capture, observations_append, save_partition, core_observations]
-  exact congrArg₂ List.append
-    (congrArg₂ List.append allocation frame)
-    tail
+        Crypto.RISCV64.Op.accesses, Instruction.step, reg_put, reg_advance, CPU.advance, CPU.reg, CPU.put, CPU.write, BitVec.add_assoc,pc,hsp,hexp]
 
 theorem return_public {s t : CPU} (pc : s.pc = t.pc) (sp : s.reg 2#5 = t.reg 2#5) :
     observations restoreFrame s = observations restoreFrame t := by
-  have restore := sized_phase_public frame_checks.2.2.2.2.2.2.2.1 (by decide +kernel) pc
-    (by
-      intro r member
-      change r ∈ [2#5] at member
-      have eq : r = 2#5 := by simpa using member
-      exact eq.symm ▸ sp)
-  have endPC : (execute (release.map .core) s).pc = (execute (release.map .core) t).pc := by
-    rw [core_execute, core_execute, linear_run_pc (shape release) s (by decide +kernel),
-      linear_run_pc (shape release) t (by decide +kernel), pc]
-  have returned := sized_phase_public frame_checks.2.2.2.2.2.2.2.2 (by decide +kernel) endPC (by intro r member; change r ∈ ([] : List Crypto.RISCV64.Reg) at member; cases member)
-  rw [show restoreFrame = release.map .core ++ finish.map .core from rfl]
-  simp only [observations_append, core_observations]
-  exact congrArg₂ List.append restore returned
+  have hsp : s.regs[2] = t.regs[2] := sp
+  simp (config := {decide := true}) [capture,captureArgs,saveFrame,restoreFrame,observations, Op.step, scalar, Crypto.Poly1305.RISCV64.scalar,
+        Op.accesses, Crypto.Poly1305.RISCV64.Op.step, Crypto.Poly1305.RISCV64.Op.accesses,
+        Crypto.ChaCha20.RISCV64.Op.step, Crypto.ChaCha20.RISCV64.Op.accesses,
+        Crypto.HMACSHA256.RISCV64.Op.step, Crypto.HMACSHA256.RISCV64.Op.accesses,
+        Crypto.RISCV64.Op.accesses, Instruction.step, reg_put, reg_advance, CPU.advance, CPU.reg, CPU.put, CPU.write, BitVec.add_assoc,pc,hsp]
 
 private theorem copy_observations {s t : CPU} (pc : s.pc = t.pc)
     (src : s.reg 29#5 = t.reg 29#5) (dst : s.reg 30#5 = t.reg 30#5) :
@@ -156,6 +111,24 @@ theorem positive_public {start other s t : CPU} (same : SamePublic start other)
     (by rw [positiveArgs_effect s, positiveArgs_effect t]; simp (config := {decide := true}) [reg_put, reg_advance, src])
     (by rw [positiveArgs_effect s, positiveArgs_effect t]; simp (config := {decide := true}) [reg_put, reg_advance, dst])
     (by rw [positiveArgs_effect s, positiveArgs_effect t]; simp (config := {decide := true}) [reg_put])
+  exact congrArg₂ List.append header pair.1
+
+theorem back_public {start other s t : CPU} (same : SamePublic start other)
+    (pc : s.pc = t.pc) (left : Running start s) (right : Running other t) :
+    observations copyBackArgs s ++ loopObservations copyCycle 72 (execute copyBackArgs s) =
+      observations copyBackArgs t ++ loopObservations copyCycle 72 (execute copyBackArgs t) := by
+  have dst := left.pointers.dst.trans (same.result.trans right.pointers.dst.symm)
+  have src : s.reg 2#5 = t.reg 2#5 := by
+    rw [left.pointers.sp,right.pointers.sp,scratch_base,scratch_base,same.stack]
+  have header : observations copyBackArgs s = observations copyBackArgs t := by
+    change [[Access.fetch s.pc 2], [Access.fetch (s.pc + 2#64) 2], [Access.fetch (s.pc + 2#64 + 2#64) 4]] = _
+    rw [pc]
+    rfl
+  have pair := copy_public 72 (s := execute copyBackArgs s) (t := execute copyBackArgs t)
+    (by rw [copyBackArgs_effect s, copyBackArgs_effect t]; simp [CPU.advance, CPU.put, pc])
+    (by rw [copyBackArgs_effect s, copyBackArgs_effect t]; simp (config := {decide := true}) [reg_put, reg_advance, src])
+    (by rw [copyBackArgs_effect s, copyBackArgs_effect t]; simp (config := {decide := true}) [reg_put, reg_advance, dst])
+    (by rw [copyBackArgs_effect s, copyBackArgs_effect t]; simp (config := {decide := true}) [reg_put])
   exact congrArg₂ List.append header pair.1
 
 theorem zero_public {start other s t : CPU} (same : SamePublic start other)

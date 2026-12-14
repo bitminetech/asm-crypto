@@ -1,3 +1,4 @@
+import Proofs.BlsFp12CyclotomicPow.ARMMultiplyRun
 import Proofs.BlsFp12CyclotomicPow.ARMDispatch
 import Proofs.HMACSHA256.ARM64FrameTrace
 
@@ -14,47 +15,46 @@ theorem square_trace_agrees {base : Word} {c d : Invocation base} {beforeC befor
     {dispatchC dispatchD eventsC eventsD : List InstructionObservation}
     (same : SamePublic c.cpu d.cpu)
     (h : SquareDispatch c beforeC s dispatchC) (j : SquareDispatch d beforeD t dispatchD)
-    (one : BlsFp12CyclotomicSquare.ARM64.Invocation (squareBase base))
-    (two : BlsFp12CyclotomicSquare.ARM64.Invocation (squareBase base))
-    (ctxOne : one.cpu = view (BlsFp12CyclotomicSquare.ARM64.parameters (squareBase base) s) s)
-    (ctxTwo : two.cpu = view (BlsFp12CyclotomicSquare.ARM64.parameters (squareBase base) t) t)
+    (one : BlsFp12CyclotomicSquareStandard.ARM64.Invocation (squareBase base))
+    (two : BlsFp12CyclotomicSquareStandard.ARM64.Invocation (squareBase base))
+    (ctxOne : one.cpu = s) (ctxTwo : two.cpu = t)
     {outS outT : Arm64.State}
-    (left : BlsFp12CyclotomicSquare.ARM64.Transcript (squareBase base) one.cpu outS eventsC)
-    (right : BlsFp12CyclotomicSquare.ARM64.Transcript (squareBase base) two.cpu outT eventsD) :
+    (left : SquareTranscript base s outS eventsC)
+    (right : SquareTranscript base t outT eventsD) :
     eventsC = eventsD := by
-  apply BlsFp12CyclotomicSquare.ARM64.transcript_public one two _ left right
+  have addr : (scratch c.cpu).base = (scratch d.cpu).base := by
+    rw [scratch_base, scratch_base, same.stack]
+  refine square_trace_unique (base := base) one two ?_ (ctxOne.symm ▸ h.link)
+    (ctxOne.symm ▸ left.run) (ctxTwo.symm ▸ right.run) left.returns right.returns
   rw [ctxOne, ctxTwo]
-  refine ⟨?_, ?_, ?_, ?_, ?_⟩
-  · simpa only [view_pc] using h.ready.pc.trans j.ready.pc.symm
-  · simp only [view_sp, h.ready.stack, j.ready.stack, save_base, same.stack]
-  · simpa only [view_reg] using h.ready.dst.trans (same.result.trans j.ready.dst.symm)
-  · simpa only [view_reg] using h.ready.src.trans (same.result.trans j.ready.src.symm)
-  · simpa only [view_reg] using h.link.trans j.link.symm
+  exact ⟨h.ready.stack.trans (addr.trans j.ready.stack.symm),
+    h.ready.src.trans (same.result.trans j.ready.src.symm),
+    h.ready.dst.trans (addr.trans j.ready.dst.symm),
+    h.link.trans j.link.symm⟩
 
 theorem multiply_trace_agrees {base : Word} {c d : Invocation base} {beforeC beforeD s t : Arm64.State}
     {dispatchC dispatchD eventsC eventsD : List InstructionObservation}
     (same : SamePublic c.cpu d.cpu)
     (h : MultiplyDispatch c beforeC s dispatchC) (j : MultiplyDispatch d beforeD t dispatchD)
-    (one : BlsFp12Mul.ARM64.Invocation (multiplyBase base))
-    (two : BlsFp12Mul.ARM64.Invocation (multiplyBase base))
-    (ctxOne : one.cpu = view (BlsFp12Mul.ARM64.parameters (multiplyBase base) s) s)
-    (ctxTwo : two.cpu = view (BlsFp12Mul.ARM64.parameters (multiplyBase base) t) t)
+    (one : BlsFp12MulStandard.ARM64.Invocation (multiplyBase base))
+    (two : BlsFp12MulStandard.ARM64.Invocation (multiplyBase base))
+    (ctxOne : one.cpu = s) (ctxTwo : two.cpu = t)
     {outS outT : Arm64.State}
-    (left : BlsFp12Mul.ARM64.Transcript (multiplyBase base) one.cpu outS eventsC)
-    (right : BlsFp12Mul.ARM64.Transcript (multiplyBase base) two.cpu outT eventsD) :
+    (left : MultiplyTranscript base s outS eventsC)
+    (right : MultiplyTranscript base t outT eventsD) :
     eventsC = eventsD := by
-  apply BlsFp12Mul.ARM64.transcript_public one two _ left right
+  have addr : (scratch c.cpu).base = (scratch d.cpu).base := by
+    rw [scratch_base, scratch_base, same.stack]
+  refine multiply_trace_unique (base := base) one two ?_ (ctxOne.symm ▸ h.link)
+    (ctxOne.symm ▸ left.run) (ctxTwo.symm ▸ right.run) left.returns right.returns
   rw [ctxOne, ctxTwo]
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
-  · simpa only [view_pc] using h.ready.pc.trans j.ready.pc.symm
-  · simp only [view_sp, h.ready.stack, j.ready.stack, save_base, same.stack]
-  · simpa only [view_reg] using h.ready.dst.trans (same.result.trans j.ready.dst.symm)
-  · simpa only [view_reg] using h.ready.left.trans (same.result.trans j.ready.left.symm)
-  · simpa only [view_reg] using h.ready.right.trans (same.input.trans j.ready.right.symm)
-  · simpa only [view_reg] using h.link.trans j.link.symm
+  exact ⟨h.ready.stack.trans (addr.trans j.ready.stack.symm),
+    h.ready.left.trans (addr.trans j.ready.left.symm),
+    h.ready.right.trans (same.input.trans j.ready.right.symm),
+    h.ready.dst.trans (same.result.trans j.ready.dst.symm),
+    h.link.trans j.link.symm⟩
 
 open Crypto.HMACSHA256.ARM64 (decodedEvents)
-
 private theorem square_args_trace (s : Arm64.State) :
     decodedEvents squareArgs s =
       [⟨s.pc, s.pc + 4#64, s.sp, s.sp, []⟩,

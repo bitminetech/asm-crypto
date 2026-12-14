@@ -22,21 +22,21 @@ theorem Observe.OptionalMultiply.counter {base : Word} {c : Invocation base} {s 
     {bit : Bool} {events : List InstructionObservation} (path : Observe.OptionalMultiply c s bit out events) :
     out.readReg64 .x22 = s.readReg64 .x22 := by
   cases path with
-  | skip => rfl
+  | skip eq _ _ => exact eq
   | take h _ _ _ r => exact r.counter.trans h.counter
 
 theorem Observe.OptionalMultiply.latch_site {base : Word} {c : Invocation base} {s out : Arm64.State}
     {bit : Bool} {events : List InstructionObservation} (path : Observe.OptionalMultiply c s bit out events)
-    (pc : s.pc = base + if bit then 576#64 else 592#64) : out.pc = base + 592#64 := by
+    (pc : s.pc = base + if bit then 288#64 else 308#64) : out.pc = base + 336#64 := by
   cases path with
-  | skip => exact pc
-  | take h _ _ _ r => exact r.pc.trans h.link
+  | skip _ site _ => exact site
+  | take h _ _ _ r => rfl
 
 theorem Observe.OptionalMultiply.stack {base : Word} {c : Invocation base} {s out : Arm64.State}
     {bit : Bool} {events : List InstructionObservation} (path : Observe.OptionalMultiply c s bit out events)
-    (sp : s.sp = (saveArea c.cpu).base) : out.sp = (saveArea c.cpu).base := by
+    (sp : s.sp = (scratch c.cpu).base) : out.sp = (scratch c.cpu).base := by
   cases path with
-  | skip => exact sp
+  | skip _ _ st => exact st
   | take h _ _ _ r => exact r.sp.trans h.ready.stack
 
 theorem Observe.OptionalMultiply.public_trace {base : Word} {c d : Invocation base} {s t outS outT : Arm64.State}
@@ -47,21 +47,21 @@ theorem Observe.OptionalMultiply.public_trace {base : Word} {c d : Invocation ba
   cases left with
   | skip =>
     cases right with
-    | skip => rfl
+    | skip => rw [pc, sp, positiveEvents, positiveEvents, pub.result, scratch_base, scratch_base, pub.stack]
   | take d1 child1 view1 trace1 ret1 =>
     cases right with
     | take d2 child2 view2 trace2 ret2 =>
-      rw [multiply_dispatch_public pc sp d1 d2, multiply_trace_agrees pub d1 d2 child1 child2 view1 view2 trace1 trace2]
+      rw [multiply_dispatch_public pc sp d1 d2, multiply_trace_agrees pub d1 d2 child1 child2 view1 view2 trace1 trace2, scratch_base, scratch_base, pub.stack]
 
 theorem round_public {base : Word} {c d : Invocation base} {s t outS outT : Arm64.State}
     {n : Nat} {a b : List InstructionObservation} (pub : SamePublic c.cpu d.cpu)
     (leftStart : LoopHead c s n) (rightStart : LoopHead d t n)
     (left : Observe.Round c s outS n a) (right : Observe.Round d t outT n b) : a = b := by
-  obtain ⟨entryC, squareOutC, _, testedC, midC, callEventsC, squareEventsC, testEventsC, mulEventsC,
+  obtain ⟨entryC, squareOutC, testedC, midC, callEventsC, squareEventsC, testEventsC, mulEventsC,
     lastEventsC, childC, dispatchC, cpuC, traceC, retC, testC, optionalC, latchC, rfl⟩ := left.stages
-  obtain ⟨entryD, squareOutD, _, testedD, midD, callEventsD, squareEventsD, testEventsD, mulEventsD,
+  obtain ⟨entryD, squareOutD, testedD, midD, callEventsD, squareEventsD, testEventsD, mulEventsD,
     lastEventsD, childD, dispatchD, cpuD, traceD, retD, testD, optionalD, latchD, rfl⟩ := right.stages
-  have frame : (saveArea c.cpu).base = (saveArea d.cpu).base := by simp only [save_base, pub.stack]
+  have frame : (scratch c.cpu).base = (scratch d.cpu).base := by simp only [scratch_base, pub.stack]
   have call : callEventsC = callEventsD := square_dispatch_public
     (leftStart.pc.trans rightStart.pc.symm)
     (leftStart.regs.stack.trans (frame.trans rightStart.regs.stack.symm)) dispatchC dispatchD
@@ -100,26 +100,34 @@ theorem round_public {base : Word} {c d : Invocation base} {s t outS outT : Arm6
   rw [call, sq, test, equalMul, tail]
 
 def maxRound : Nat :=
-  3 + BlsFp12CyclotomicSquare.ARM64.stepsBound + 2 + 4 + BlsFp12Mul.ARM64.stepsBound + 2
+  3 + BlsFp12CyclotomicSquareStandard.ARM64.instructionBound + 2 + 362 + BlsFp12MulStandard.ARM64.instructionBound + 2
 
 theorem count_optional {base : Word} {c : Invocation base} {s out : Arm64.State}
     {bit : Bool} {events : List InstructionObservation} (path : Observe.OptionalMultiply c s bit out events) :
-    events.length ≤ 4 + BlsFp12Mul.ARM64.stepsBound := by
+    events.length ≤ 362 + BlsFp12MulStandard.ARM64.instructionBound := by
   cases path with
-  | skip => simp
+  | skip =>
+    have len (pc sp src dst : Word) (n : Nat) : (moveSeries pc sp src dst n).length = 5 * n := by
+      induction n with
+      | zero => rfl
+      | succ n ih => rw [moveSeries, List.length_append, ih, Nat.mul_succ]; rfl
+    simp only [positiveEvents, List.length_append, len]
+    exact Nat.le_add_right 362 _
   | take dispatch _ _ observed _ =>
-    simp only [List.length_append, dispatch.observation, observations_count, List.length_singleton,
-      BlsFp12Mul.ARM64.transcript_count observed]
-    simp [squareArgs, multiplyArgs]
+    have b := observed.bound
+    simp only [List.length_append, dispatch.observation, observations_count, List.length_singleton]
+    rw [show multiplyArgs.length = 3 from rfl]
+    omega
 
 theorem count_round {base : Word} {c : Invocation base} {s out : Arm64.State} {n : Nat}
     {events : List InstructionObservation} (t : Observe.Round c s out n events) :
     events.length ≤ maxRound := by
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, call, _, square, _, test, mul, last, rfl⟩ := t.stages
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, call, _, square, _, test, mul, last, rfl⟩ := t.stages
   have optional := count_optional mul
   simp only [maxRound, List.length_append, call.observation, observations_count, List.length_singleton,
-    BlsFp12CyclotomicSquare.ARM64.transcript_count square, test.length, last.length]
-  change 2 + 1 + BlsFp12CyclotomicSquare.ARM64.stepsBound + 2 + _ + 2 ≤ _
+    test.length, last.length]
+  rw [show squareArgs.length = 2 from rfl]
+  have b := square.bound
   omega
 
 theorem iterations_public {base : Word} {c d : Invocation base} {n : Nat}

@@ -16,36 +16,36 @@ def Child.arguments : Child → List Instr
   | .multiply => multiplyArgs
 
 def Child.argOffset : Child → Nat
-  | .square => 0x63c
-  | .multiply => 0x654
+  | .square => 0x252
+  | .multiply => 0x26b
 
 def Child.instructionOffset : Child → Nat
-  | .square => 0x642
-  | .multiply => 0x65e
+  | .square => 0x259
+  | .multiply => 0x276
 
 structure ArgsEffect (s out : Cpu) (square : Bool) : Prop where
-  dst : out.regs.get .rdi = s.regs.get .rbx
-  src : out.regs.get .rsi = s.regs.get .rbx
-  rhs : square = false → out.regs.get .rdx = s.regs.get .rbp
+  dst : out.regs.get .rdi = if square then s.regs.get .rbx else s.regs.get .rsp
+  src : out.regs.get .rsi = if square then s.regs.get .rsp else s.regs.get .rbp
+  rhs : square = false → out.regs.get .rdx = s.regs.get .rbx
   stack : out.regs.get .rsp = s.regs.get .rsp
   saved : ∀ i : Fin 6, out.regs.get (Crypto.X86_64.savedReg i) = s.regs.get (Crypto.X86_64.savedReg i)
   mem : out.mem = s.mem
   live : out.ms = none
-  pc : out.rip = s.rip + (if square then 6#64 else 10#64)
+  pc : out.rip = s.rip + (if square then 7#64 else 11#64)
 
 private theorem square_shape (s : Cpu) (live : s.ms = none) :
     execute squareArgs s = {s with
-      regs := (s.regs.set .rdi (s.regs.get .rbx)).set .rsi (s.regs.get .rbx)
-      rip := s.rip + 6#64} := by
+      regs := (s.regs.set .rdi (s.regs.get .rbx)).set .rsi (s.regs.get .rsp)
+      rip := s.rip + 7#64} := by
   simp (config := {decide := true}) [squareArgs, execute, step, Cpu.stopped, live, Cpu.setReg, Cpu.setRip,
     Ea.addr, Ea.offset, Cpu.getReg, BitVec.add_assoc, Regs.get_set_ne]
 
 private theorem multiply_shape (s : Cpu) (live : s.ms = none) :
     execute multiplyArgs s =
       {s with
-        regs := ((s.regs.set .rdi (s.regs.get .rbx)).set .rsi (s.regs.get .rbx)).set .rdx (s.regs.get .rbp)
-        rip := s.rip + 10#64} := by
-  rw [multiplyArgs, Crypto.Poly1305.X86_64.execute_append, square_shape s live]
+        regs := ((s.regs.set .rdi (s.regs.get .rsp)).set .rsi (s.regs.get .rbp)).set .rdx (s.regs.get .rbx)
+        rip := s.rip + 11#64} := by
+  unfold multiplyArgs
   simp (config := {decide := true}) [execute, step, Cpu.stopped, live, Cpu.setReg, Cpu.setRip,
     Ea.addr, Ea.offset, Cpu.getReg, BitVec.add_assoc, Regs.get_set_ne]
 

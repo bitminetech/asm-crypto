@@ -1,5 +1,5 @@
 import Proofs.BlsFp12CyclotomicPow.RISCVControl
-import Proofs.BlsFp12CyclotomicPow.RISCVRoundCall
+import Proofs.BlsFp12CyclotomicPow.RISCVRunning
 
 set_option autoImplicit false
 set_option maxRecDepth 18000
@@ -13,8 +13,8 @@ def seekProbe : List Op := [shiftWord, seekBranch]
 def seekBack : List Op := [decrement, seekJump]
 
 theorem seek_checks :
-    checkFragment 0x96 seekArgs = true ∧ checkFragment 0x9a seekProbe = true ∧
-      checkFragment 0xa2 seekBack = true ∧ checkFragment 0xa6 [decrement, topExit] = true := by decide +kernel
+    checkFragment 0x76 seekArgs = true ∧ checkFragment 0x7a seekProbe = true ∧
+      checkFragment 0x82 seekBack = true ∧ checkFragment 0x86 [decrement, topExit] = true := by decide +kernel
 
 theorem seek_probe (s : CPU) (i : Fin 64) (count : s.reg 20#5 = BitVec.ofNat 64 i.val) :
     let t := (s.advance 4).put 5#5 (s.reg 19#5 >>> i.val)
@@ -35,10 +35,10 @@ theorem seek_back (s : CPU) :
   bv_omega
 
 def probeEvents (base : Addr) : List (List Access) :=
-  [[Access.fetch (base + 0x9a#64) 4], [Access.fetch (base + 0x9e#64) 4]]
+  [[Access.fetch (base + 0x7a#64) 4], [Access.fetch (base + 0x7e#64) 4]]
 
 def backEvents (base : Addr) : List (List Access) :=
-  [[Access.fetch (base + 0xa2#64) 2], [Access.fetch (base + 0xa4#64) 2]]
+  [[Access.fetch (base + 0x82#64) 2], [Access.fetch (base + 0x84#64) 2]]
 
 def seekEvents (base : Addr) (top : Nat) : Nat → List (List Access)
   | 0 => probeEvents base
@@ -46,23 +46,23 @@ def seekEvents (base : Addr) (top : Nat) : Nat → List (List Access)
     if top ≤ n then probeEvents base ++ (backEvents base ++ seekEvents base top n)
     else probeEvents base
 
-theorem probe_observations (s : CPU) (base : Addr) (pc : s.pc = base + 0x9a#64) :
+theorem probe_observations (s : CPU) (base : Addr) (pc : s.pc = base + 0x7a#64) :
     observations seekProbe s = probeEvents base := by
   change [[Access.fetch s.pc 4], [Access.fetch (s.pc + 4#64) 4]] = _
   rw [pc, BitVec.add_assoc]
   rfl
 
-theorem back_observations (s : CPU) (base : Addr) (pc : s.pc = base + 0xa2#64) :
+theorem back_observations (s : CPU) (base : Addr) (pc : s.pc = base + 0x82#64) :
     observations seekBack s = backEvents base := by
   change [[Access.fetch s.pc 2], [Access.fetch (s.pc + 2#64) 2]] = _
   rw [pc, BitVec.add_assoc]
   rfl
 
 theorem seek_from_linked {base : Addr} (c : Invocation base) (s : CPU) (ready : Running c.cpu s)
-    (pc : s.pc = c.cpu.pc + 0x9a#64) (n : Nat) (fits : n < 64) (count : s.reg 20#5 = BitVec.ofNat 64 n)
+    (pc : s.pc = c.cpu.pc + 0x7a#64) (n : Nat) (fits : n < 64) (count : s.reg 20#5 = BitVec.ofNat 64 n)
     (above : topBit (exponent c.cpu) ≤ n) (nonzero : exponent c.cpu ≠ 0#64) :
     ∃ out, Path c.cpu s (seekEvents c.cpu.pc (topBit (exponent c.cpu)) n) out ∧ Running c.cpu out ∧ out.mem = s.mem ∧
-      out.pc = c.cpu.pc + 0xa6#64 ∧ out.reg 20#5 = BitVec.ofNat 64 (topBit (exponent c.cpu)) := by
+      out.pc = c.cpu.pc + 0x86#64 ∧ out.reg 20#5 = BitVec.ofNat 64 (topBit (exponent c.cpu)) := by
   induction n generalizing s with
   | zero =>
     let i : Fin 64 := ⟨0, fits⟩
@@ -110,7 +110,7 @@ theorem seek_from_linked {base : Addr} (c : Invocation base) (s : CPU) (ready : 
         (unchanged _ (by decide)).trans ready.pointers.exponent, (unchanged _ (by decide)).trans ready.pointers.sp⟩
     have ctx : Running c.cpu tested := ⟨ready.context.of_mem_eq memory, ptr⟩
     by_cases zero : s.reg 19#5 >>> i.val = 0#64
-    · have afterPC : tested.pc = c.cpu.pc + 0xa2#64 := by
+    · have afterPC : tested.pc = c.cpu.pc + 0x82#64 := by
         change (execute seekProbe s).pc = _
         rw [effect, if_pos zero]
         change s.pc + 4#64 + 4#64 = _
@@ -126,7 +126,7 @@ theorem seek_from_linked {base : Addr} (c : Invocation base) (s : CPU) (ready : 
         change (tested.put 20#5 _).reg r = _
         by_cases zr : r = 0#5 <;> simp [reg_put, ne, zr, reg_zero] <;> exact (reg_zero _).symm
       have nextMem : next.mem = tested.mem := by change (execute seekBack tested).mem = _; rw [ret]; rfl
-      have nextPC : next.pc = c.cpu.pc + 0x9a#64 := by
+      have nextPC : next.pc = c.cpu.pc + 0x7a#64 := by
         change (execute seekBack tested).pc = _
         rw [ret]
         change tested.pc - 8#64 = _

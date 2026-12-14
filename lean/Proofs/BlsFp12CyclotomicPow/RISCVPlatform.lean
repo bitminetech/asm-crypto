@@ -1,6 +1,6 @@
 import Proofs.BlsFp12CyclotomicPow.RISCVNativePath
-import Proofs.BlsFp12CyclotomicSquare.RISCVPlatform
-import Proofs.BlsFp12Mul.RISCVPlatform
+import Proofs.BlsFp12CyclotomicSquareStandard.RISCVEqual
+import Proofs.BlsFp12MulStandard.RISCVEqual
 
 set_option autoImplicit false
 set_option maxRecDepth 14000
@@ -15,7 +15,7 @@ def Op.registerTarget : Op → Option Reg
   | .branchNegative .. | .branchNonnegative .. => none
 
 private def platformByte (bs : Array UInt8) : Bool :=
-  (decodeChunk bs).any (fun op => decide (op.registerTarget ≠ some 3#5 ∧ op.registerTarget ≠ some 4#5))
+  (decodeChunk bs).any (fun op => untouched.all (fun r => decide (op.registerTarget ≠ some r)))
 
 private theorem image_platform : riscvInstructions.all platformByte = true := by decide +kernel
 
@@ -32,7 +32,7 @@ theorem Op.keeps_platform (op : Op) (s : CPU) (r : Reg) (away : op.registerTarge
   | branchNegative | branchNonnegative => simp only [Op.step]; split <;> rfl
 
 private theorem fetch_target {base : Addr} {s : CPU} {op : Op} (code : LinkedCodeLoaded base s.mem)
-    (seen : fetch base s = some op) (r : Reg) (h : r = 3#5 ∨ r = 4#5) : op.registerTarget ≠ some r := by
+    (seen : fetch base s = some op) (r : Reg) (h : r ∈ untouched) : op.registerTarget ≠ some r := by
   let delta := (s.pc - base).toNat
   have here : s.pc = base + BitVec.ofNat 64 delta := by
     change s.pc = base + BitVec.ofNat 64 (s.pc - base).toNat
@@ -53,25 +53,28 @@ private theorem fetch_target {base : Addr} {s : CPU} {op : Op} (code : LinkedCod
     have safe := List.all_eq_true.mp image_platform _ mem
     unfold platformByte at safe
     rw [item.decoded] at safe
-    have kept : decoded.registerTarget ≠ some 3#5 ∧ decoded.registerTarget ≠ some 4#5 := of_decide_eq_true safe
-    rcases h with rfl | rfl
-    · exact kept.1
-    · exact kept.2
+    have kept : untouched.all (fun r => decide (decoded.registerTarget ≠ some r)) = true := safe
+    exact of_decide_eq_true (List.all_eq_true.mp kept r h)
 
 private theorem LinkedReplay.platform {base : Addr} {s out : CPU} {events : List (List Access)}
     (run : LinkedReplay base s events out) (code : LinkedCodeLoaded base s.mem)
-    (r : Reg) (h : r = 3#5 ∨ r = 4#5) : out.reg r = s.reg r := by
+    (r : Reg) (h : r ∈ untouched) : out.reg r = s.reg r := by
   induction run with
   | nil => rfl
   | @step s out op events got allowed rest ih =>
     exact (ih (code.after_step allowed)).trans (op.keeps_platform s r (fetch_target code got r h))
 
-theorem Path.platform {start s out : CPU} {events : List (List Access)}
-    (run : Path start s events out) (r : Reg) (h : r = 3#5 ∨ r = 4#5) : out.reg r = s.reg r := by
+theorem Path.fixed {start s out : CPU} {events : List (List Access)}
+    (run : Path start s events out) (r : Reg) (h : r ∈ untouched) : out.reg r = s.reg r := by
   induction run with
   | nil => rfl
   | wrapper image _ path _ ih => exact ih.trans (path.platform image r h)
-  | square _ code path _ ih => exact ih.trans (path.platform code r h)
-  | multiply _ code path _ ih => exact ih.trans (path.platform code r h)
+  | square _ _ _ kept _ ih => exact ih.trans (kept r h)
+  | multiply _ _ _ kept _ ih => exact ih.trans (kept r h)
+
+theorem Path.platform {start s out : CPU} {events : List (List Access)}
+    (run : Path start s events out) (r : Reg) (h : r = 3#5 ∨ r = 4#5) : out.reg r = s.reg r := by
+  apply run.fixed
+  rcases h with rfl | rfl <;> decide
 
 end Crypto.BlsFp12CyclotomicPow.RISCV64

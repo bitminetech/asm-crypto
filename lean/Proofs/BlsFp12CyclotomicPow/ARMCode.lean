@@ -29,10 +29,10 @@ theorem call_sites :
   decide +kernel
 
 def capture : List Arm64.Instr :=
-  saveCode 96#64 ++ [move .x19 .x0, move .x20 .x1,
-    .ldr .W64 .X64 false .x21 (.Offset .x2 0#64)]
+  saveCode 96#64 ++ [.addSubImm .W64 .SUB .sp .sp 576 false, move .x19 .x2, move .x20 .x0,
+    .ldr .W64 .X64 false .x21 (.Offset .x1 0#64)]
 
-def positive : Arm64.Instr := .cbz .W64 true .x21 204#64
+def positive : Arm64.Instr := .cbz .W64 true .x21 180#64
 
 def zeroSource : List Arm64.Instr :=
   [.adr false .x11 (BitVec.ofInt 64 (arm64OneDelta - arm64OneOffset - 56)),
@@ -47,41 +47,55 @@ def initZero : List Arm64.Instr :=
     [addImm .x12 .x19 48] ++
     List.replicate 33 (.stp .W64 .xzr .xzr (.PostIndex .x12 16#64))
 
-def initPositive : List Arm64.Instr :=
-  [addImm .x11 .x20 0, addImm .x12 .x19 0] ++ (List.replicate 36 pairCopy).flatten
+def startCopy (src : Arm64.Reg) : List Arm64.Instr :=
+  [addImm .x11 src 0, .moveWide .W64 .MOVZ .x9 0#16 0]
+
+def copyBody : List Arm64.Instr :=
+  [.ldr .W64 .X64 false .x10 (.RegOffset .x11 .x9 .UXTX 0),
+   .str .X64 .x10 (.RegOffset .x19 .x9 .UXTX 0),
+   addImm .x9 .x9 8, .addSubImm .W64 .SUBS .xzr .x9 576 false]
+
+def release : List Arm64.Instr :=
+  [.moveWide .W64 .MOVZ .x0 0#16 0, addImm .sp .sp 576] ++ restoreCode 96#64
 
 def scanInit : List Arm64.Instr :=
   [.dataProc1 .W64 .CLZ .x22 .x21, .moveWide .W64 .MOVZ .x9 62#16 0,
     .addSubShift .W64 .SUBS .x22 .x9 .x22 .LSL 0]
 
-def squareArgs : List Arm64.Instr := [addImm .x0 .x19 0, addImm .x1 .x19 0]
+def squareArgs : List Arm64.Instr := [addImm .x0 .x19 0, addImm .x1 .sp 0]
 
 def testBit : Arm64.Instr := .dataProc2 .W64 .LSRV .x9 .x21 .x22
 
-def multiplyArgs : List Arm64.Instr := squareArgs ++ [addImm .x2 .x20 0]
+def multiplyArgs : List Arm64.Instr := [addImm .x0 .sp 0, addImm .x1 .x20 0, addImm .x2 .x19 0]
 
 def decrement : Arm64.Instr := .addSubImm .W64 .SUBS .x22 .x22 1#12 false
 
 set_option maxRecDepth 16000 in
 theorem straight_line_fragments :
     checkStraightLine program 0 capture = true ∧
-    checkStraightLine program 44 initZero = true ∧
-    checkStraightLine program 216 (restoreCode 96#64) = true ∧
-    checkStraightLine program 244 initPositive = true ∧
-    checkStraightLine program 540 scanInit = true ∧
-    checkStraightLine program 556 squareArgs = true ∧
-    checkStraightLine program 576 multiplyArgs = true ∧
-    checkStraightLine program 592 [decrement] = true ∧
-    checkStraightLine program 600 (restoreCode 96#64) = true := by
+    checkStraightLine program 48 initZero = true ∧
+    checkStraightLine program 224 (startCopy .x20) = true ∧
+    checkStraightLine program 232 copyBody = true ∧
+    checkStraightLine program 252 scanInit = true ∧
+    checkStraightLine program 268 squareArgs = true ∧
+    checkStraightLine program 288 multiplyArgs = true ∧
+    checkStraightLine program 308 (startCopy .sp) = true ∧
+    checkStraightLine program 316 copyBody = true ∧
+    checkStraightLine program 336 [decrement] = true ∧
+    checkStraightLine program 344 release = true := by
   decide +kernel
 
 set_option maxRecDepth 16000 in
 theorem branch_sites :
-    decodeAt program 40 = some positive ∧
-    decodeAt program 552 = some (.bCond .LT 48#64) ∧
-    decodeAt program 568 = some testBit ∧
-    decodeAt program 572 = some (.tbz .W32 false .x9 0 20#64) ∧
-    decodeAt program 596 = some (.bCond .GE (-40#64)) := by
+    decodeAt program 44 = some positive ∧
+    decodeAt program 220 = some (.b 124#64) ∧
+    decodeAt program 248 = some (.bCond .NE (-16#64)) ∧
+    decodeAt program 264 = some (.bCond .LT 80#64) ∧
+    decodeAt program 280 = some testBit ∧
+    decodeAt program 284 = some (.tbz .W32 false .x9 0 24#64) ∧
+    decodeAt program 304 = some (.b 32#64) ∧
+    decodeAt program 332 = some (.bCond .NE (-16#64)) ∧
+    decodeAt program 340 = some (.bCond .GE (-72#64)) := by
   decide +kernel
 
 end Crypto.BlsFp12CyclotomicPow.ARM64

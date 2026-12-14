@@ -1,5 +1,5 @@
 import Proofs.BlsFp12CyclotomicPow.RISCVControl
-import Proofs.BlsFp12CyclotomicPow.RISCVRoundCall
+import Proofs.BlsFp12CyclotomicPow.RISCVChildRun
 
 set_option autoImplicit false
 set_option maxRecDepth 17000
@@ -11,7 +11,7 @@ open Crypto.Baseline
 
 def bitCode : List Op := [shiftWord, maskBit, skipProduct]
 
-theorem bitCheck : checkFragment 0xb4 bitCode = true := by decide +kernel
+theorem bitCheck : checkFragment 0x94 bitCode = true := by decide +kernel
 
 private theorem bit_reg (s : CPU) (r : Reg) (different : r ≠ 5#5) :
     (execute bitCode s).reg r = s.reg r := by
@@ -34,14 +34,14 @@ private theorem bit_reg (s : CPU) (r : Reg) (different : r ≠ 5#5) :
   exact prior
 
 theorem bit_run {base : Addr} (c : Invocation base) (s : CPU) (ready : Running c.cpu s)
-    (pc : s.pc = c.cpu.pc + 0xb4#64) (i : Fin 64) (count : s.reg 20#5 = BitVec.ofNat 64 i.val) :
+    (pc : s.pc = c.cpu.pc + 0x94#64) (i : Fin 64) (count : s.reg 20#5 = BitVec.ofNat 64 i.val) :
     let out := execute bitCode s
     Path c.cpu s (observations bitCode s) out ∧ Running c.cpu out ∧ out.mem = s.mem ∧ out.reg 20#5 = s.reg 20#5 ∧
-      out.pc = c.cpu.pc + (if (exponent c.cpu).getLsbD i.val then 0xc0#64 else 0xca#64) := by
+      out.pc = c.cpu.pc + (if (exponent c.cpu).getLsbD i.val then 0xa0#64 else 0xac#64) := by
   have executed := fragment_observations bitCheck pc (ready.context.placed c) ⟨rfl, rfl, rfl, trivial⟩
   obtain ⟨dst, counter, word, memory⟩ := bit_test s i count
   let out := execute bitCode s
-  have outPC : out.pc = c.cpu.pc + (if (exponent c.cpu).getLsbD i.val then 0xc0#64 else 0xca#64) := by
+  have outPC : out.pc = c.cpu.pc + (if (exponent c.cpu).getLsbD i.val then 0xa0#64 else 0xac#64) := by
     change out.pc = _ at dst
     rw [dst, show s.reg 19 = exponent c.cpu from ready.pointers.exponent, pc]
     cases (exponent c.cpu).getLsbD i.val <;> simp [BitVec.add_assoc]
@@ -52,8 +52,8 @@ theorem bit_run {base : Addr} (c : Invocation base) (s : CPU) (ready : Running c
     (bit_reg s _ (by decide)).trans ready.pointers.sp⟩
 
 def loopLatch (top : Bool) : List Op := [decrement, if top then topExit else repeatRound]
-def latchOffset (top : Bool) : Nat := if top then 0xa6 else 0xca
-def latchTarget (i : Fin 64) : Addr := if i.val = 0 then 0xd0#64 else 0xac#64
+def latchOffset (top : Bool) : Nat := if top then 0x86 else 0xc6
+def latchTarget (i : Fin 64) : Addr := if i.val = 0 then 0xcc#64 else 0x8c#64
 
 theorem latchCheck (top : Bool) : checkFragment (latchOffset top) (loopLatch top) = true := by
   cases top <;> decide +kernel

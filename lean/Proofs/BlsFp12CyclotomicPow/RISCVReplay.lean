@@ -19,7 +19,7 @@ theorem Placed.loaded {start s : CPU} (code : Placed start s) : LinkedCodeLoaded
 
 theorem Placed.step {start s : CPU} (code : Placed start s) (op : Op)
     (grants : (op.accesses s).all (Access.permitted s.mem) = true) : Placed start (op.step s) := by
-  refine ⟨?_, ?_, code.even⟩
+  refine ⟨?_, ?_, ?_, code.even⟩
   · intro i j fits
     let p := i.address start + BitVec.ofNat 64 j
     have granted := (allPerm_true_iff _ _ _ _).mp (code.execute i) j (by omega)
@@ -30,6 +30,15 @@ theorem Placed.step {start s : CPU} (code : Placed start s) (op : Op)
   · intro i
     simp only [Arm64.Memory.canExec, allPerm_eq_of_perm (op.permissions s) (·.x)]
     exact code.execute i
+  · intro rotate j fits
+    let i := BlsFp12MulStandard.RISCV64.fetchImage rotate
+    have bound : j < 2 := by cases rotate <;> exact fits
+    let p := (Image.multiply i).address start + BitVec.ofNat 64 (byteLength i.bytes + j)
+    have executable : (s.mem.perm p).x = true :=
+      (allPerm_true_iff _ _ _ _).mp (code.execute (.multiply i)) (byteLength i.bytes + j)
+        (by change _ < byteLength i.bytes + 2; omega)
+    have keep := op.protected_cell s p grants (by simp [executable])
+    exact (Crypto.ARM64.Imported.read8_of_cell _ keep).trans (code.suffix rotate j fits)
 
 theorem LinkedReplay.keeps_placement {start s out : CPU} {events : List (List Access)}
     (run : LinkedReplay start.pc s events out) (code : Placed start s) :

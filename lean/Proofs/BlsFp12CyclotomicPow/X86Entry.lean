@@ -7,6 +7,8 @@ set_option maxHeartbeats 6500000
 
 namespace Crypto.BlsFp12CyclotomicPow.X86_64
 
+variable [FeatureProfile]
+
 open X86 Crypto.Baseline
 open Crypto.ARM64.Imported (DataAccess caller_region_contains_offset caller_outside_delta)
 open Crypto.X86_64 (Event DataByte byteView byteView_read64)
@@ -22,11 +24,11 @@ structure Pointers (initial curr : Cpu) : Prop where
   output : curr.regs.get .rbx = (resultRegion initial).base
   operand : curr.regs.get .rbp = (baseRegion initial).base
   word : curr.regs.get .r12 = exponent initial
-  stack : curr.regs.get .rsp = initial.regs.get .rsp - 56#64
+  stack : curr.regs.get .rsp = initial.regs.get .rsp - 632#64
 
 structure Captured (initial out : Cpu) : Prop where
   pointers : Pointers initial out
-  pc : out.rip = initial.rip + 23#64
+  pc : out.rip = initial.rip + 26#64
   memory : out.mem = pushedMemory initial 6
   live : out.ms = none
 
@@ -38,18 +40,18 @@ theorem move_eval (s : Cpu) (dst src : GPR) (live : s.ms = none) :
   Crypto.HMACSHA256.X86_64.move_reg s dst src 3 live
 
 theorem capture_partition : capture =
-    callerEnter 8#64 4 ++ [move .rbx .rdi, move .rbp .rsi, Crypto.Poly1305.X86_64.loadWord .r12 .rdx 0 3] := rfl
+    callerEnter 584#64 7 ++ [move .rbx .rdx, move .rbp .rdi, Crypto.Poly1305.X86_64.loadWord .r12 .rsi 0 3] := rfl
 
 theorem savedArea_base (s : Cpu) : (savedArea s).base = savedBase s := by
-  change s.regs.get .rsp - 2424#64 + 2376#64 = s.regs.get .rsp - 48#64
+  change s.regs.get .rsp - 3560#64 + 3512#64 = s.regs.get .rsp - 48#64
   bv_omega
 
 theorem savedArea_valid {base : Val} (c : Invocation base) : (savedArea c.cpu).Valid :=
-  slice_valid _ 2376 48 c.stackValid (by change 2376 + 48 ≤ 2424; decide) (by decide)
+  slice_valid _ 3512 48 c.stackValid (by change 3512 + 48 ≤ 3560; decide) (by decide)
 
 theorem savedArea_inside {base : Val} (c : Invocation base) (p : Val) :
     (savedArea c.cpu).Contains p → (stack c.cpu).Contains p :=
-  slice_inside _ 2376 48 c.stackValid (by change 2376 + 48 ≤ 2424; decide) (by decide) p
+  slice_inside _ 3512 48 c.stackValid (by change 3512 + 48 ≤ 3560; decide) (by decide) p
 
 theorem pushed_outside {base : Val} (c : Invocation base) (p : Val)
     (away : ¬(savedArea c.cpu).Contains p) : (pushedMemory c.cpu 6).read p = c.cpu.mem.read p := by
@@ -72,28 +74,28 @@ theorem pushed_exponent {base : Val} (c : Invocation base) :
 theorem capture_effect {base : Val} (c : Invocation base) : Captured c.cpu (captureState c.cpu) := by
   let s := c.cpu
   rw [captureState, capture_partition, execute_append, caller_enter_execution _ _ _ c.live]
-  let q := enteredCaller s 8#64 4
-  obtain ⟨live, pc, regs, memory⟩ := entered_caller_state s 8#64 4
+  let q := enteredCaller s 584#64 7
+  obtain ⟨live, pc, regs, memory⟩ := entered_caller_state s 584#64 7
   have running : q.ms = none := live.trans c.live
-  let mid := moveState (moveState q .rbx .rdi) .rbp .rsi
-  have shape : execute [move .rbx .rdi, move .rbp .rsi, Crypto.Poly1305.X86_64.loadWord .r12 .rdx 0 3] q =
-      step (Crypto.Poly1305.X86_64.loadWord .r12 .rdx 0 3) mid := by
+  let mid := moveState (moveState q .rbx .rdx) .rbp .rdi
+  have shape : execute [move .rbx .rdx, move .rbp .rdi, Crypto.Poly1305.X86_64.loadWord .r12 .rsi 0 3] q =
+      step (Crypto.Poly1305.X86_64.loadWord .r12 .rsi 0 3) mid := by
     change step _ (step _ (step _ q)) = _
-    rw [move_eval q .rbx .rdi running, move_eval (moveState q .rbx .rdi) .rbp .rsi running]
+    rw [move_eval q .rbx .rdx running, move_eval (moveState q .rbx .rdx) .rbp .rdi running]
   rw [shape]
-  have loaded : step (Crypto.Poly1305.X86_64.loadWord .r12 .rdx 0 3) mid =
-      {mid with regs := mid.regs.set .r12 (mid.mem.readSize .q (mid.regs.get .rdx)), rip := mid.rip + 3#64} := by
+  have loaded : step (Crypto.Poly1305.X86_64.loadWord .r12 .rsi 0 3) mid =
+      {mid with regs := mid.regs.set .r12 (mid.mem.readSize .q (mid.regs.get .rsi)), rip := mid.rip + 3#64} := by
     simp [Crypto.Poly1305.X86_64.loadWord, Crypto.ChaCha20.X86_64.fromReg, step, Cpu.stopped, show mid.ms = none from running,
       Cpu.readOperand, Cpu.writeOperand, Cpu.getReg, Cpu.setReg, Cpu.setRip, Ea.addr, Ea.offset, wellFormed2, Operand.isMem, Cpu.readMem]
   rw [loaded]
-  change q.regs = s.regs.set .rsp (callerStack s 8#64) at regs
+  change q.regs = s.regs.set .rsp (callerStack s 584#64) at regs
   have exponentRead := pushed_exponent c
   refine ⟨⟨?_, ?_, ?_, ?_⟩, ?_, memory, running⟩
   · simp (config := {decide := true}) [mid, moveState, resultRegion, BlsFp12Mul.whole, regs, s, Regs.get_set_ne]
   · simp (config := {decide := true}) [mid, moveState, baseRegion, BlsFp12Mul.whole, regs, s, Regs.get_set_ne]
   · simp only [Regs.get_set_same]
-    change mid.mem.readSize .q (mid.regs.get .rdx) = _
-    have inPtr : mid.regs.get .rdx = (exponentRegion s).base := by
+    change mid.mem.readSize .q (mid.regs.get .rsi) = _
+    have inPtr : mid.regs.get .rsi = (exponentRegion s).base := by
       simp (config := {decide := true}) [mid, moveState, regs, exponentRegion, Regs.get_set_ne]
     rw [inPtr]
     change q.mem.readSize .q (exponentRegion s).base = _

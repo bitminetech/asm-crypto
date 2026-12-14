@@ -32,8 +32,8 @@ def Op.step : Op → CPU → CPU
 
 def decodeChunk (bytes : Array UInt8) : Option Op :=
   if bytes = #[0xb3, 0xd2, 0x49, 0x01] then some (.shiftRight 5 19 20)
-  else if bytes = #[0x63, 0x44, 0x0a, 0x02] then some (.branchNegative 20 40#64)
-  else if bytes = #[0xe3, 0x50, 0x0a, 0xfe] then some (.branchNonnegative 20 (-32#64))
+  else if bytes = #[0x63, 0x42, 0x0a, 0x04] then some (.branchNegative 20 68#64)
+  else if bytes = #[0xe3, 0x52, 0x0a, 0xfc] then some (.branchNonnegative 20 (-60#64))
   else (Crypto.Poly1305.RISCV64.decodeChunk bytes).map .core
 
 def sailInstruction (decoded : Nat × LeanRV64D.instruction) : Option Op :=
@@ -55,12 +55,12 @@ def callMultiply : Op :=
 theorem wrapper_decodes : decoded.isSome = true := by decide +kernel
 
 theorem linked_sites :
-    decodeAt 0x9a = some (.shiftRight 5 19 20) ∧
-    decodeAt 0xa8 = some (.branchNegative 20 40#64) ∧
+    decodeAt 0x7a = some (.shiftRight 5 19 20) ∧
+    decodeAt 0x88 = some (.branchNegative 20 68#64) ∧
     decodeAt riscvSquareOffset = some callSquare ∧
-    decodeAt 0xb4 = some (.shiftRight 5 19 20) ∧
+    decodeAt 0x94 = some (.shiftRight 5 19 20) ∧
     decodeAt riscvMultiplyOffset = some callMultiply ∧
-    decodeAt 0xcc = some (.branchNonnegative 20 (-32#64)) := by
+    decodeAt 0xc8 = some (.branchNonnegative 20 (-60#64)) := by
   decide +kernel
 
 end Crypto.BlsFp12CyclotomicPow.RISCV64

@@ -1,3 +1,5 @@
+import Proofs.BlsFp12CyclotomicPow.RISCVRoundCall
+import Proofs.BlsFp12CyclotomicPow.RISCVBoundaryPublic
 import Proofs.BlsFp12CyclotomicPow.RISCVRoundControl
 
 set_option autoImplicit false
@@ -11,92 +13,102 @@ open Crypto.BlsFp12CyclotomicSquare (InSubgroup)
 
 structure LoopHead (start now : CPU) (i : Nat) : Prop where
   state : Running start now
-  pc : now.pc = start.pc + 0xac#64
+  pc : now.pc = start.pc + 0x8c#64
   index : now.reg 20#5 = BitVec.ofNat 64 i
   value : values now.mem (resultRegion start).base =
     fromFp12 (baseValue start ^ highBits (exponent start) (i + 1))
 
 structure LoopDone (start now : CPU) : Prop where
   state : Running start now
-  pc : now.pc = start.pc + 0xd0#64
+  pc : now.pc = start.pc + 0xcc#64
   value : values now.mem (resultRegion start).base =
     fromFp12 (baseValue start ^ (exponent start).toNat)
 
-def optionalProduct (start before : CPU) (i : Fin 64) (events : List (List Access)) : Prop :=
-  if (exponent start).getLsbD i.val then CallTrace start before .multiply events
-  else events = []
+theorem test_public {s t : CPU} (pc : s.pc = t.pc) :
+    observations bitCode s = observations bitCode t := by
+  change [[Access.fetch s.pc 4], [Access.fetch (s.pc + 4#64) 4], [Access.fetch (s.pc + 4#64 + 4#64) 4]] = _
+  rw [pc]
+  rfl
 
-structure RoundTrace (start before : CPU) (i : Fin 64) (events : List (List Access)) : Prop where
-  observed : ∃ (squared next : CPU) (squareEvents productEvents : List (List Access)),
-    squared.pc = start.pc + 0xb4#64 ∧
-    CallTrace start before .square squareEvents ∧
-    (execute bitCode squared).pc = start.pc + (if (exponent start).getLsbD i.val then 0xc0#64 else 0xca#64) ∧
-    optionalProduct start (execute bitCode squared) i productEvents ∧
-    next.pc = start.pc + 0xca#64 ∧
-    events = squareEvents ++ (observations bitCode squared ++
-      (productEvents ++ observations (loopLatch false) next))
+theorem latch_public (top : Bool) {s t : CPU} (pc : s.pc = t.pc) :
+    observations (loopLatch top) s = observations (loopLatch top) t := by
+  cases top <;>
+    change [[Access.fetch s.pc 2], [Access.fetch (s.pc + 2#64) 4]] = _ <;> rw [pc] <;> rfl
 
-theorem low_round {base : Addr} (c : Invocation base) (s : CPU) (i : Fin 64)
-    (head : LoopHead c.cpu s i.val) :
-    ∃ out events, Path c.cpu s events out ∧
-      (i.val = 0 → LoopDone c.cpu out) ∧ (∀ j, i.val = j + 1 → LoopHead c.cpu out j) ∧
-      RoundTrace c.cpu s i events := by
-  let b := baseValue c.cpu
-  let x := b ^ highBits (exponent c.cpu) (i.val + 1)
-  have member : InSubgroup b := c.subgroup
-  obtain ⟨squared, squareEvents, squarePath, sq, squareTrace⟩ := round_call c s .square x head.state head.pc head.value
-    (fun _ => subgroup_powers b member _)
-  obtain ⟨testPath, testedReady, testedMem, testedIndex, testedPC⟩ :=
-    bit_run c squared sq.state sq.pc i (sq.idx.trans head.index)
-  let tested := execute bitCode squared
-  have sameIndex : tested.reg 20#5 = BitVec.ofNat 64 i.val := testedIndex.trans (sq.idx.trans head.index)
-  have testedValue : values tested.mem (resultRegion c.cpu).base = fromFp12 x.cyclotomicSquare := by
-    rw [testedMem]
-    exact sq.value
-  have corrected : round b x ((exponent c.cpu).getLsbD i.val) = b ^ highBits (exponent c.cpu) i.val :=
-    round_correct b member (exponent c.cpu) i.val
-  obtain ⟨next, productEvents, productPath, nextState, nextPC, nextIndex, nextValue, productTrace⟩ :
-      ∃ next events, Path c.cpu tested events next ∧ Running c.cpu next ∧
-        next.pc = c.cpu.pc + 0xca#64 ∧ next.reg 20#5 = BitVec.ofNat 64 i.val ∧
-        values next.mem (resultRegion c.cpu).base = fromFp12 (b ^ highBits (exponent c.cpu) i.val) ∧ optionalProduct c.cpu tested i events := by
-    cases bit : (exponent c.cpu).getLsbD i.val with
-    | false =>
-      rw [bit] at testedPC corrected
-      exact ⟨tested, [], .nil _, testedReady, testedPC, sameIndex,
-        testedValue.trans (congrArg fromFp12 corrected), by simp only [optionalProduct, bit, Bool.false_eq_true, if_false]⟩
-    | true =>
-      rw [bit] at testedPC corrected
-      obtain ⟨out, events, path, done, mulTrace⟩ := round_call c tested .multiply x.cyclotomicSquare
-        testedReady testedPC testedValue (by intro h; cases h)
-      exact ⟨out, events, path, done.state, done.pc, done.idx.trans sameIndex,
-        done.value.trans (congrArg fromFp12 corrected), by simpa only [optionalProduct, bit, if_true] using mulTrace⟩
+def accum (start : CPU) (i : Nat) := baseValue start ^ highBits (exponent start) i
+
+structure Tested (start s : CPU) (i : Fin 64) : Prop where
+  state : Running start s
+  pc : s.pc = start.pc + (if (exponent start).getLsbD i.val then 0xa0#64 else 0xac#64)
+  counter : s.reg 20#5 = BitVec.ofNat 64 i.val
+  value : values (s.mem) (scratch start).base = fromFp12 (accum start (i.val + 1)).cyclotomicSquare
+
+structure Next (start s : CPU) (i : Fin 64) : Prop where
+  state : Running start s
+  pc : s.pc = start.pc + 0xc6#64
+  counter : s.reg 20#5 = BitVec.ofNat 64 i.val
+  value : values (s.mem) (resultRegion start).base = fromFp12 (accum start i.val)
+
+
+theorem tested_run {base : Addr} (c : Invocation base) {s u : CPU} {i : Fin 64}
+    (sq : CallResult c.cpu s u .square (accum c.cpu (i.val + 1)).cyclotomicSquare)
+    (index : s.reg 20#5 = BitVec.ofNat 64 i.val) :
+    Path c.cpu u (observations bitCode u) (execute bitCode u) ∧ Tested c.cpu (execute bitCode u) i := by
+  obtain ⟨path,ready,mem,count,pc⟩ := bit_run c u sq.state sq.pc i (sq.idx.trans index)
+  refine ⟨path,ready,pc,count.trans (sq.idx.trans index),?_⟩
+  rw [mem]
+  exact sq.value
+
+def backTrace (s : CPU) :=
+  observations copyBackArgs s ++ loopObservations copyCycle 72 (execute copyBackArgs s)
+
+theorem tested_copy {base : Addr} (c : Invocation base) {s : CPU} {i : Fin 64}
+    (h : Tested c.cpu s i) (bit : (exponent c.cpu).getLsbD i.val = false) :
+    ∃ out, Path c.cpu s (backTrace s) out ∧ Next c.cpu out i := by
+  have pc := h.pc
+  rw [bit] at pc
+  obtain ⟨out,run,done⟩ := copy_back c s h.state pc
+  have correct := round_correct (baseValue c.cpu) c.subgroup (exponent c.cpu) i.val
+  rw [bit] at correct
+  exact ⟨out,run,done.state,done.pc,done.count.trans h.counter,done.value.trans (h.value.trans (congrArg fromFp12 correct))⟩
+
+theorem Tested.mul {start s : CPU} {i : Fin 64} (h : Tested start s i)
+    (bit : (exponent start).getLsbD i.val = true) :
+    BeforeCall start s .multiply i (accum start (i.val + 1)).cyclotomicSquare := by
+  have pc := h.pc
+  rw [bit] at pc
+  exact ⟨h.state,pc,h.counter,h.value⟩
+
+theorem after_mul {base : Addr} (c : Invocation base) {s t : CPU} {i : Fin 64}
+    (h : CallResult c.cpu s t .multiply ((accum c.cpu (i.val + 1)).cyclotomicSquare * baseValue c.cpu))
+    (index : s.reg 20#5 = BitVec.ofNat 64 i.val)
+    (bit : (exponent c.cpu).getLsbD i.val = true) :
+    ∃ out, Path c.cpu t (jumpTrace c.cpu.pc false) out ∧ Next c.cpu out i := by
+  have run := jump_run c t false h.state.context h.pc
+  have correct := round_correct (baseValue c.cpu) c.subgroup (exponent c.cpu) i.val
+  rw [bit] at correct
+  have p := h.state.pointers
+  exact ⟨_,run,⟨h.state.context.of_mem_eq rfl,p.dst,p.src,p.exponent,p.sp⟩,
+    rfl,h.idx.trans index,h.value.trans (congrArg fromFp12 correct)⟩
+
+def Finished (start s : CPU) (i : Fin 64) :=
+  (i.val = 0 → LoopDone start s) ∧ (∀ j, i.val = j + 1 → LoopHead start s j)
+
+theorem finish_round {base : Addr} (c : Invocation base) {next : CPU} {i : Fin 64} (h : Next c.cpu next i) :
+    ∃ out, Path c.cpu next (observations (loopLatch false) next) out ∧ Finished c.cpu out i := by
   obtain ⟨latchPath, latchState, latchMem, latchIndex, latchPC⟩ :=
-    latch_run c next nextState false nextPC i nextIndex
+    latch_run c next h.state false h.pc i h.counter
   let out := execute (loopLatch false) next
-  have val : values out.mem (resultRegion c.cpu).base = fromFp12 (b ^ highBits (exponent c.cpu) i.val) := by
+  have val : values out.mem (resultRegion c.cpu).base = fromFp12 (accum c.cpu i.val) := by
     rw [latchMem]
-    exact nextValue
-  refine ⟨out, _, squarePath.append (testPath.append (productPath.append latchPath)), ?_, ?_, ?_⟩
+    exact h.value
+  refine ⟨out,latchPath,?_,?_⟩
   · intro zero
     refine ⟨latchState, by simpa [latchTarget, zero] using latchPC, ?_⟩
-    rw [val, zero, prefix_zero]
+    rw [val, accum, zero, prefix_zero]
   · intro j hj
     have positive : i.val ≠ 0 := by omega
     refine ⟨latchState, by simpa [latchTarget, positive] using latchPC, ?_, by simpa only [hj] using val⟩
     rw [latchIndex, hj, BitVec.ofNat_add]
     bv_omega
-  · exact ⟨squared, next, squareEvents, productEvents, sq.pc, squareTrace, testedPC, productTrace, nextPC, rfl⟩
-
-theorem finish_low_bits {base : Addr} (c : Invocation base) (s : CPU) (i : Nat) (fits : i < 64)
-    (head : LoopHead c.cpu s i) :
-    ∃ out events, Path c.cpu s events out ∧ LoopDone c.cpu out := by
-  induction i generalizing s with
-  | zero =>
-    obtain ⟨out, events, run, done, _⟩ := low_round c s ⟨0, fits⟩ head
-    exact ⟨out, events, run, done rfl⟩
-  | succ i ih =>
-    obtain ⟨mid, first, begin, _, rest, _⟩ := low_round c s ⟨i + 1, fits⟩ head
-    obtain ⟨out, last, run, done⟩ := ih mid (by omega) (rest i rfl)
-    exact ⟨out, first ++ last, begin.append run, done⟩
-
 end Crypto.BlsFp12CyclotomicPow.RISCV64

@@ -18628,10 +18628,10 @@
           "crypto_bls_fp12_cyclotomic_pow"
         ],
         "statement_modules": {
-          "crypto_bls_fp12_cyclotomic_pow": "lean/Proofs/BlsFp12CyclotomicPow/ARMEqual.lean"
+          "crypto_bls_fp12_cyclotomic_pow": "lean/Proofs/BlsFp12CyclotomicPow/ARMAmbient.lean"
         },
         "theorems": {
-          "crypto_bls_fp12_cyclotomic_pow": "Crypto.BlsFp12CyclotomicPow.ARM64.bls_fp12_cyclotomic_pow.equal"
+          "crypto_bls_fp12_cyclotomic_pow": "Crypto.BlsFp12CyclotomicPow.ARM64.Ambient.bls_fp12_cyclotomic_pow.equal"
         }
       },
       "linux-x86_64": {
@@ -18640,10 +18640,10 @@
           "crypto_bls_fp12_cyclotomic_pow"
         ],
         "statement_modules": {
-          "crypto_bls_fp12_cyclotomic_pow": "lean/Proofs/BlsFp12CyclotomicPow/X86Equal.lean"
+          "crypto_bls_fp12_cyclotomic_pow": "lean/Proofs/BlsFp12CyclotomicPow/X86Ambient.lean"
         },
         "theorems": {
-          "crypto_bls_fp12_cyclotomic_pow": "Crypto.BlsFp12CyclotomicPow.X86_64.bls_fp12_cyclotomic_pow.equal"
+          "crypto_bls_fp12_cyclotomic_pow": "Crypto.BlsFp12CyclotomicPow.X86_64.Ambient.bls_fp12_cyclotomic_pow.equal"
         }
       },
       "linux-riscv64": {
@@ -18652,11 +18652,12 @@
           "crypto_bls_fp12_cyclotomic_pow"
         ],
         "statement_modules": {
-          "crypto_bls_fp12_cyclotomic_pow": "lean/Proofs/BlsFp12CyclotomicPow/RISCVEqual.lean"
+          "crypto_bls_fp12_cyclotomic_pow": "lean/Proofs/BlsFp12CyclotomicPow/RISCVAmbient.lean"
         },
         "theorems": {
-          "crypto_bls_fp12_cyclotomic_pow": "Crypto.BlsFp12CyclotomicPow.RISCV64.bls_fp12_cyclotomic_pow.equal"
-        }
+          "crypto_bls_fp12_cyclotomic_pow": "Crypto.BlsFp12CyclotomicPow.RISCV64.Ambient.bls_fp12_cyclotomic_pow.equal"
+        },
+        "compressed_return_fetch_suffix_hex": "0000"
       },
       "windows-arm64": {
         "abi": "AAPCS64",
@@ -18664,10 +18665,10 @@
           "crypto_bls_fp12_cyclotomic_pow"
         ],
         "statement_modules": {
-          "crypto_bls_fp12_cyclotomic_pow": "lean/Proofs/BlsFp12CyclotomicPow/ARMEqual.lean"
+          "crypto_bls_fp12_cyclotomic_pow": "lean/Proofs/BlsFp12CyclotomicPow/ARMAmbient.lean"
         },
         "theorems": {
-          "crypto_bls_fp12_cyclotomic_pow": "Crypto.BlsFp12CyclotomicPow.ARM64.bls_fp12_cyclotomic_pow.equal"
+          "crypto_bls_fp12_cyclotomic_pow": "Crypto.BlsFp12CyclotomicPow.ARM64.Ambient.bls_fp12_cyclotomic_pow.equal"
         }
       },
       "windows-x86_64": {
@@ -18676,10 +18677,10 @@
           "crypto_bls_fp12_cyclotomic_pow"
         ],
         "statement_modules": {
-          "crypto_bls_fp12_cyclotomic_pow": "lean/Proofs/BlsFp12CyclotomicPow/X86Equal.lean"
+          "crypto_bls_fp12_cyclotomic_pow": "lean/Proofs/BlsFp12CyclotomicPow/X86Ambient.lean"
         },
         "theorems": {
-          "crypto_bls_fp12_cyclotomic_pow": "Crypto.BlsFp12CyclotomicPow.X86_64.bls_fp12_cyclotomic_pow.equal"
+          "crypto_bls_fp12_cyclotomic_pow": "Crypto.BlsFp12CyclotomicPow.X86_64.Ambient.bls_fp12_cyclotomic_pow.equal"
         }
       },
       "macos-arm64": {
@@ -18688,10 +18689,10 @@
           "crypto_bls_fp12_cyclotomic_pow"
         ],
         "statement_modules": {
-          "crypto_bls_fp12_cyclotomic_pow": "lean/Proofs/BlsFp12CyclotomicPow/ARMEqual.lean"
+          "crypto_bls_fp12_cyclotomic_pow": "lean/Proofs/BlsFp12CyclotomicPow/ARMAmbient.lean"
         },
         "theorems": {
-          "crypto_bls_fp12_cyclotomic_pow": "Crypto.BlsFp12CyclotomicPow.ARM64.bls_fp12_cyclotomic_pow.equal"
+          "crypto_bls_fp12_cyclotomic_pow": "Crypto.BlsFp12CyclotomicPow.ARM64.Ambient.bls_fp12_cyclotomic_pow.equal"
         }
       },
       "macos-x86_64": {
@@ -18700,26 +18701,108 @@
           "crypto_bls_fp12_cyclotomic_pow"
         ],
         "statement_modules": {
-          "crypto_bls_fp12_cyclotomic_pow": "lean/Proofs/BlsFp12CyclotomicPow/X86Equal.lean"
+          "crypto_bls_fp12_cyclotomic_pow": "lean/Proofs/BlsFp12CyclotomicPow/X86Ambient.lean"
         },
         "theorems": {
-          "crypto_bls_fp12_cyclotomic_pow": "Crypto.BlsFp12CyclotomicPow.X86_64.bls_fp12_cyclotomic_pow.equal"
+          "crypto_bls_fp12_cyclotomic_pow": "Crypto.BlsFp12CyclotomicPow.X86_64.Ambient.bls_fp12_cyclotomic_pow.equal"
+        }
+      },
+      "linux-arm64-sha": {
+        "abi": "AAPCS64 accelerated",
+        "entries": [
+          "crypto_bls_fp12_cyclotomic_pow"
+        ],
+        "statement_modules": {
+          "crypto_bls_fp12_cyclotomic_pow": "lean/Proofs/BlsFp12CyclotomicPow/ARMAmbient.lean"
+        },
+        "theorems": {
+          "crypto_bls_fp12_cyclotomic_pow": "Crypto.BlsFp12CyclotomicPow.ARM64.Ambient.bls_fp12_cyclotomic_pow.equal"
+        }
+      },
+      "linux-x86_64-sha": {
+        "abi": "System V AMD64 accelerated",
+        "entries": [
+          "crypto_bls_fp12_cyclotomic_pow"
+        ],
+        "statement_modules": {
+          "crypto_bls_fp12_cyclotomic_pow": "lean/Proofs/BlsFp12CyclotomicPow/X86Ambient.lean"
+        },
+        "theorems": {
+          "crypto_bls_fp12_cyclotomic_pow": "Crypto.BlsFp12CyclotomicPow.X86_64.ADX.Ambient.bls_fp12_cyclotomic_pow.equal"
+        }
+      },
+      "windows-arm64-sha": {
+        "abi": "AAPCS64 accelerated",
+        "entries": [
+          "crypto_bls_fp12_cyclotomic_pow"
+        ],
+        "statement_modules": {
+          "crypto_bls_fp12_cyclotomic_pow": "lean/Proofs/BlsFp12CyclotomicPow/ARMAmbient.lean"
+        },
+        "theorems": {
+          "crypto_bls_fp12_cyclotomic_pow": "Crypto.BlsFp12CyclotomicPow.ARM64.Ambient.bls_fp12_cyclotomic_pow.equal"
+        }
+      },
+      "windows-x86_64-sha": {
+        "abi": "System V AMD64 accelerated",
+        "entries": [
+          "crypto_bls_fp12_cyclotomic_pow"
+        ],
+        "statement_modules": {
+          "crypto_bls_fp12_cyclotomic_pow": "lean/Proofs/BlsFp12CyclotomicPow/X86Ambient.lean"
+        },
+        "theorems": {
+          "crypto_bls_fp12_cyclotomic_pow": "Crypto.BlsFp12CyclotomicPow.X86_64.ADX.Ambient.bls_fp12_cyclotomic_pow.equal"
+        }
+      },
+      "macos-arm64-sha": {
+        "abi": "AAPCS64 accelerated",
+        "entries": [
+          "crypto_bls_fp12_cyclotomic_pow"
+        ],
+        "statement_modules": {
+          "crypto_bls_fp12_cyclotomic_pow": "lean/Proofs/BlsFp12CyclotomicPow/ARMAmbient.lean"
+        },
+        "theorems": {
+          "crypto_bls_fp12_cyclotomic_pow": "Crypto.BlsFp12CyclotomicPow.ARM64.Ambient.bls_fp12_cyclotomic_pow.equal"
+        }
+      },
+      "macos-x86_64-sha": {
+        "abi": "System V AMD64 accelerated",
+        "entries": [
+          "crypto_bls_fp12_cyclotomic_pow"
+        ],
+        "statement_modules": {
+          "crypto_bls_fp12_cyclotomic_pow": "lean/Proofs/BlsFp12CyclotomicPow/X86Ambient.lean"
+        },
+        "theorems": {
+          "crypto_bls_fp12_cyclotomic_pow": "Crypto.BlsFp12CyclotomicPow.X86_64.ADX.Ambient.bls_fp12_cyclotomic_pow.equal"
         }
       }
     },
     "reference": {
       "entry": "Crypto.BlsFp12CyclotomicPow.reference",
       "modules": [
-        "lean/Reference/BlsFp12CyclotomicPow.lean"
+        "lean/Reference/BlsFp12CyclotomicPow.lean",
+        "lean/Imports/ethlib/EthLib/Cryptography/Proofs/Bls/Fp12.lean",
+        "lean/Imports/ethlib/EthLib/Cryptography/Bls/Fp12.lean"
       ],
-      "word_layout": "EthLib.Base.ByteOrder.ofLE"
+      "upstream_entry": "EthLib.Cryptography.Bls.Fp12 (CommRing natural power)",
+      "ethlib_commit": "784bccaf1632af158cbe8fd7c056137cfd6c47b8",
+      "word_layout": "Two Fp6 halves in order, each comprising three Fp2 pairs of canonical little-endian 48-byte Montgomery coefficients"
     },
     "image": "lean/Models/BlsFp12CyclotomicPowImage.lean",
     "artifact_check": "tests/runner/check_bls_fp12_cyclotomic_pow_linked_images.py",
-    "runtime_binding": "The caller lends a readable 576-byte canonical Montgomery Fp12 input in the cyclotomic subgroup and a 576-byte result, disjoint or at the same address. Both addresses are eight-byte aligned. The x86-64 result also needs read permission for the nested Fp2 addition. The x86-64, ARM64, and RV64 stack borrows extend 1144, 1248, and 1264 bytes below entry SP, with a separate readable incoming x86-64 return slot. The loader binds 46 ordered Fp2 calls, their descendants and constants, and RV64 Sail RAM placement with executable fetch suffixes.",
+    "vector_generator": "tests/runner/lean/GenerateBlsFp12CyclotomicPow.lean",
+    "runtime_binding": "The loader preserves the linked square and multiply calls, all nested arithmetic code and constants, the Montgomery one table and the compressed RV64 fetch suffix. The caller supplies an aligned canonical subgroup base, a public little-endian 64-bit exponent and a disjoint 576-byte read/write result. The private stack spans 3664 bytes on ARM64, 3568 bytes including the return address on x86-64 and 3728 bytes on RV64. Return status is zero. All five calls from final exponentiation are bound to this implementation.",
     "expected_manifest_variable": "BLS_FP12_CYCLOTOMIC_POW_EXPECTED_MANIFEST_B64",
     "expected_manifest_sha256_variable": "BLS_FP12_CYCLOTOMIC_POW_EXPECTED_MANIFEST_SHA256",
-    "checked_targets_evidence": "build/verification/checked-equal-bls-fp12-cyclotomic-pow.json"
+    "checked_targets_evidence": "build/verification/checked-equal-bls-fp12-cyclotomic-pow.json",
+    "expected_statement": "tests/runner/lean/ExpectedBlsFp12CyclotomicPow.lean",
+    "arm64_fpcr": [
+      "Crypto.BlsFp12CyclotomicPow.ARM64.FramedSchedule.preservesFPCR"
+    ],
+    "riscv64_sail": "Crypto.BlsFp12CyclotomicPow.RISCV64.Ambient.bls_fp12_cyclotomic_pow.equal"
   },
   "bls_fp12_frobenius_equal": {
     "proof_id": "equal",

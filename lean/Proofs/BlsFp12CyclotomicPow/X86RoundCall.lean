@@ -1,9 +1,11 @@
-import Proofs.BlsFp12CyclotomicPow.X86ChildDispatch
-
+import Proofs.BlsFp12CyclotomicPow.X86ChildRun
+set_option maxHeartbeats 3000000
 set_option autoImplicit false
 set_option maxRecDepth 16000
 
 namespace Crypto.BlsFp12CyclotomicPow.X86_64
+
+variable [FeatureProfile]
 
 open X86 Crypto.Baseline
 open Crypto.X86_64 (Event byteView savedReg)
@@ -13,101 +15,118 @@ open Crypto.BlsFp12Mul (values element fromFp12 toFp12)
 open Crypto.BlsFp12CyclotomicPow.ARM64 (values_canonical values_recover)
 open EthLib.Cryptography.Bls (Fp12)
 
-def baseValue (s : Cpu) : Fp12 := toFp12 (element (byteView s.mem) (baseRegion s).base)
 
-def powered (s : Cpu) (a : Fp12) : Prop :=
-  values (byteView s.mem) (resultRegion s).base = fromFp12 a
+open Crypto.BlsFp12Conjugate (slices_disjoint)
+open Crypto.BlsFp6Mul.X86_64 (restriction_subset)
 
-structure Running (start now : Cpu) : Prop where
-  context : Context start now
-  live : now.ms = none
-  pointers : Pointers start now
+def anchorPC (s : Cpu) (k : Child) := k.image.address s
 
-structure CallResult (start s out : Cpu) (kind : Child) (i : Fin 64) (value : Fp12) : Prop where
-  state : Running start out
-  pc : out.rip = start.rip + BitVec.ofNat 64 kind.resume
-  count : out.regs.get .r13 = BitVec.ofNat 64 i.val
-  result : values (byteView out.mem) (resultRegion start).base = fromFp12 value
+theorem anchor_public {s t : Cpu} (same : SamePublic s t) (k : Child) : anchorPC s k = anchorPC t k := by
+  cases k
+  · exact congrArg (· + BitVec.ofInt 64 x86SquareDelta) same.pc
+  · exact congrArg (· + BitVec.ofInt 64 x86MultiplyDelta) same.pc
 
-def Child.squareMode : Child → Bool
-  | .square => true
-  | .multiply => false
+def Child.limit : Child → Nat
+  | .square => BlsFp12CyclotomicSquareStandard.X86_64.instructionBound
+  | .multiply => BlsFp12MulStandard.X86_64.instructionBound
 
-def Child.apply (kind : Child) (a b : Fp12) : Fp12 :=
-  match kind with
-  | .square => a.cyclotomicSquare
-  | .multiply => a * b
+section
+open Crypto.BlsFp12CyclotomicSquareStandard.X86_64 (inputValue outputValue)
 
-def ChildTrace (k : Child) (child out : Cpu) (events : List Event) : Prop :=
-  match k with
-  | .square => SquareTrace child out events
-  | .multiply => MultiplyTrace child out events
+noncomputable def squareCall {base : Val} (c : Invocation base) {child : Cpu} {i : Fin 64} {a : Fp12}
+    (h : Prepared c.cpu child .square i a) : BlsFp12CyclotomicSquareStandard.X86_64.Invocation (anchorPC c.cpu .square) :=
+  square_invocation c child h.loc h.facts h.ctx h.operand h.arg (values_canonical _ _ a h.value)
 
-structure CallTrace (start before out : Cpu) (kind : Child) (events : List Event) : Prop where
-  observed : ∃ (args child : Cpu) (childEvents : List Event), args = execute kind.arguments before ∧
-    ChildLaunched start args child kind ∧
-    (kind = .multiply → args.regs.get .rdx = (baseRegion start).base) ∧
-    ChildTrace kind child out childEvents ∧
-    events = observations kind.arguments before ++
-      ([(args.rip, kind.site, [⟨true, (callLink start).base, 8⟩])] ++ childEvents)
+theorem squarePost {base : Val} (c : Invocation base) {s child out : Cpu} {i : Fin 64} {a : Fp12}
+    (h : Prepared c.cpu child .square i a) {events : List Event}
+    (run : BlsFp12CyclotomicSquareStandard.X86_64.Path child (squareCall c h).authority child events out)
+    (result : BlsFp12CyclotomicSquareStandard.X86_64.SerialResult (squareCall c h) out) :
+    Path c.cpu c.authority child events out ∧ CallResult c.cpu s out .square i (a.cyclotomicSquare) := by
+  have acc := h.value
+  have value := result.value
+  have input : BlsFp12CyclotomicSquareStandard.decode (inputValue child) = a := by
+    change values (byteView child.mem) (resultRegion c.cpu).base = _ at acc
+    have reg : child.regs.get .rdi = (resultRegion c.cpu).base := h.operand
+    rw [← reg] at acc
+    exact values_recover _ _ a acc
+  change outputValue child out = BlsFp12CyclotomicSquareStandard.reference (inputValue child) at value
+  rw [BlsFp12CyclotomicSquareStandard.reference,input] at value
+  have dst : child.regs.get .rsi = (scratch c.cpu).base := h.arg
+  change values (byteView out.mem) (child.regs.get .rsi) = _ at value
+  rw [dst] at value
+  have output : BlsFp12CyclotomicSquareStandard.X86_64.outputArea child = scratch c.cpu := by
+    change (⟨child.regs.get .rsi,576⟩ : Region) = _
+    rw [dst]
+    rfl
+  have frame := result.frame
+  change ∀ p, ¬(BlsFp12CyclotomicSquareStandard.X86_64.frame child).Contains p → ¬(BlsFp12CyclotomicSquareStandard.X86_64.outputArea child).Contains p → out.mem.read p = child.mem.read p at frame
+  rw [output] at frame
+  refine ⟨?_,return_child c h result.returns result.stack result.saved result.live ?_ ?_ value⟩
+  · have loc : child.rip = (squareAnchor c.cpu).rip := h.loc
+    simpa only [List.append_nil] using Path.square loc (restriction_subset c.authority
+      (BlsFp12CyclotomicSquareStandard.X86_64.scope child)) run (.nil out)
+  · intro p awayStack awayResult
+    apply frame p
+    · exact fun hit => awayStack (sqStackInside c h.facts p hit)
+    · exact fun hit => awayStack (scratch_inside c p hit)
+  · intro p saved
+    apply frame p
+    · rw [square_stack_slice h.facts.sp]
+      exact fun h => slices_disjoint _ 1216 1704 3512 48 c.stackValid (by decide)
+        (by change 3512 + 48 ≤ 3560; decide) (by decide) (by decide) p ⟨h,saved⟩
+    · exact fun h => slices_disjoint _ 2928 576 3512 48 c.stackValid (by decide)
+        (by change 3512 + 48 ≤ 3560; decide) (by decide) (by decide) p ⟨h,saved⟩
+end
 
-theorem round_call {base : Val} (c : Invocation base) (s : Cpu) (kind : Child) (i : Fin 64) (a : Fp12)
-    (ready : Running c.cpu s) (pc : s.rip = c.cpu.rip + BitVec.ofNat 64 kind.argOffset)
-    (counter : s.regs.get .r13 = BitVec.ofNat 64 i.val)
-    (val : values (byteView s.mem) (resultRegion c.cpu).base = fromFp12 a)
-    (subgroup : kind = .square → BlsFp12CyclotomicSquare.InSubgroup a) :
-    ∃ out events, Path c.cpu c.authority s events out ∧
-      CallResult c.cpu s out kind i (kind.apply a (baseValue c.cpu)) ∧ CallTrace c.cpu s out kind events := by
-  let args := execute kind.arguments s
-  have sem : ArgsEffect s args kind.squareMode := by
-    cases kind
-    · exact square_effect s ready.live
-    · exact multiply_effect s ready.live
-  have perm : Grants c.authority kind.arguments s := by
-    cases kind <;> first | exact square_grants _ _ | exact multiply_grants _ _
-  have code : scalarCheck kind.argOffset kind.arguments = true := by
-    cases kind
-    · exact scalarFragments.2.1
-    · exact scalarFragments.2.2.1
-  have argRun := scalar_observations code pc perm sem.live (ready.context.placed c)
-  have target : args.rip = c.cpu.rip + BitVec.ofNat 64 kind.offset :=
-    sem.pc.trans (by
-      rw [pc, BitVec.add_assoc]
-      cases kind <;> rfl)
-  have argCtx := ready.context.of_mem_eq sem.mem
-  have argVal : values (byteView args.mem) (resultRegion c.cpu).base = fromFp12 a := by
-    rw [sem.mem]
-    exact val
-  obtain ⟨launched, act⟩ := launch c args kind argCtx sem.live (sem.stack.trans ready.pointers.stack)
-    target (sem.dst.trans ready.pointers.output) (sem.src.trans ready.pointers.output)
-    (values_canonical _ _ _ argVal)
-  let child := step kind.site args
-  have leftValue : toFp12 (element (byteView child.mem) (resultRegion c.cpu).base) = a := by
-    rw [act.resultValue]
-    exact values_recover _ _ _ argVal
-  obtain ⟨out, callEvents, childPath, result, transcript⟩ :
-      ∃ out events, Path c.cpu c.authority child events out ∧
-        ChildResult c.cpu child out (kind.apply a (baseValue c.cpu)) ∧ ChildTrace kind child out events := by
-    cases kind with
-    | square => exact square_run c child a act.loc act.facts (act.context.placed c) leftValue (subgroup rfl)
-    | multiply =>
-      have rhs : child.regs.get .rdx = (baseRegion c.cpu).base :=
-        act.right.trans ((sem.rhs rfl).trans ready.pointers.operand)
-      exact multiply_run c child a (baseValue c.cpu) act.loc act.facts rhs (act.context.baseCanonical c)
-        (act.context.placed c) leftValue (congrArg toFp12 (act.context.baseValue c))
-  have ctx := act.context.keep result.outside result.saveMemory
-  have preserved (j : Fin 6) : out.regs.get (savedReg j) = s.regs.get (savedReg j) :=
-    (result.saved j).trans ((act.saved j).trans (sem.saved j))
-  have pointers : Pointers c.cpu out :=
-    ⟨(preserved 0).trans ready.pointers.output, (preserved 1).trans ready.pointers.operand,
-      (preserved 2).trans ready.pointers.word, result.sp⟩
-  let jumpEvent : Event := (args.rip, kind.site, [⟨true, (callLink c.cpu).base, 8⟩])
-  have right : kind = .multiply → args.regs.get .rdx = (baseRegion c.cpu).base := by
-    intro h
-    apply Eq.trans (sem.rhs (by rw [h]; rfl)) ready.pointers.operand
-  have whole : Path c.cpu c.authority s (observations kind.arguments s ++ ([jumpEvent] ++ callEvents)) out :=
-    .wrapper argRun (launched.append childPath)
-  exact ⟨out, _, whole, ⟨⟨ctx, result.live, pointers⟩, result.returns.trans act.continuation,
-    (preserved 3).trans counter, result.value⟩, ⟨⟨args, child, callEvents, rfl, act, right, transcript, rfl⟩⟩⟩
+section
+open Crypto.BlsFp12MulStandard.X86_64 (inputValue outputValue otherValue)
+
+noncomputable def multiplyCall {base : Val} (c : Invocation base) {child : Cpu} {i : Fin 64} {a : Fp12}
+    (h : Prepared c.cpu child .multiply i a) : BlsFp12MulStandard.X86_64.Invocation (anchorPC c.cpu .multiply) :=
+  multiply_invocation c child h.loc h.facts h.ctx h.operand h.arg (h.dst rfl) (values_canonical _ _ a h.value)
+
+theorem multiplyPost {base : Val} (c : Invocation base) {s child out : Cpu} {i : Fin 64} {a : Fp12}
+    (h : Prepared c.cpu child .multiply i a) {events : List Event}
+    (run : BlsFp12MulStandard.X86_64.Path child (multiplyCall c h).authority child events out)
+    (result : BlsFp12MulStandard.X86_64.SerialResult (multiplyCall c h) out) :
+    Path c.cpu c.authority child events out ∧ CallResult c.cpu s out .multiply i (a * baseValue c.cpu) := by
+  have acc := h.value
+  have value := result.value
+  have input : toFp12 (inputValue child) = a := by
+    change values (byteView child.mem) (scratch c.cpu).base = _ at acc
+    have reg : child.regs.get .rdi = (scratch c.cpu).base := h.operand
+    rw [← reg] at acc
+    exact values_recover _ _ a acc
+  have other : otherValue child = element (byteView c.cpu.mem) (baseRegion c.cpu).base := by
+    change element (byteView child.mem) (child.regs.get .rsi) = _
+    have reg : child.regs.get .rsi = (baseRegion c.cpu).base := h.arg
+    rw [reg,h.ctx.baseValue c]
+  change outputValue child out = fromFp12 (toFp12 (inputValue child) * toFp12 (otherValue child)) at value
+  rw [input,other] at value
+  have dst : child.regs.get .rdx = (resultRegion c.cpu).base := h.dst rfl
+  change values (byteView out.mem) (child.regs.get .rdx) = _ at value
+  rw [dst] at value
+  have output : BlsFp12MulStandard.X86_64.outputArea child = resultRegion c.cpu := by
+    change (⟨child.regs.get .rdx,576⟩ : Region) = _
+    rw [dst]
+    rfl
+  have frame := result.frame
+  change ∀ p, ¬(BlsFp12MulStandard.X86_64.frame child).Contains p → ¬(BlsFp12MulStandard.X86_64.outputArea child).Contains p → out.mem.read p = child.mem.read p at frame
+  rw [output] at frame
+  refine ⟨?_,return_child c h result.returns result.stack result.saved result.live ?_ ?_ value⟩
+  · have loc : child.rip = (multiplyAnchor c.cpu).rip := h.loc
+    simpa only [List.append_nil] using Path.multiply loc (restriction_subset c.authority
+      (BlsFp12MulStandard.X86_64.scope child)) run (.nil out)
+  · intro p awayStack awayResult
+    apply frame p
+    · exact fun hit => awayStack (mulStackInside c h.facts p hit)
+    · exact awayResult
+  · intro p saved
+    apply frame p
+    · rw [multiply_stack_slice h.facts.sp]
+      exact fun h => slices_disjoint _ 0 2920 3512 48 c.stackValid (by decide)
+        (by change 3512 + 48 ≤ 3560; decide) (by decide) (by decide) p ⟨h,saved⟩
+    · exact fun h => c.stackResult p ⟨savedArea_inside c p saved,h⟩
+end
 
 end Crypto.BlsFp12CyclotomicPow.X86_64

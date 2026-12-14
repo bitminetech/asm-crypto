@@ -58,10 +58,10 @@ private theorem position_events (s : Arm64.State) :
   rfl
 
 theorem seed_zero {base : Word} {c : Invocation base} {s : Arm64.State}
-    (ctx : Context c s) (regs : LoopRegisters c s) (pc : s.pc = base + 44#64) :
+    (ctx : Context c s) (regs : LoopRegisters c s) (pc : s.pc = base + 48#64) :
     LinkedExecution base s (zeroEvents s.pc s.sp (resultRegion c.cpu).base (constantRegion base .one).base)
       (runDecoded initZero s) ∧
-      (runDecoded initZero s).pc = base + 216#64 ∧ LoopRegisters c (runDecoded initZero s) ∧
+      (runDecoded initZero s).pc = base + 220#64 ∧ LoopRegisters c (runDecoded initZero s) ∧
       values (runDecoded initZero s).mem (resultRegion c.cpu).base = fromFp12 (1 : Fp12) := by
   let one := constantRegion base .one
   let args := runDecoded zeroSource s
@@ -139,7 +139,7 @@ theorem seed_zero {base : Word} {c : Invocation base} {s : Arm64.State}
   have outMemory : out.mem = initializeOne s.mem (resultRegion c.cpu).base one.base := by
     rw [outSplit, zeroes.memory, zeroStateMem, copiedMem, zeroPointer]
     rfl
-  have outPc : out.pc = base + 216#64 := by
+  have outPc : out.pc = base + 220#64 := by
     rw [outSplit, zeroes.pc]
     have zPc : zeroState.pc = oneState.pc + 4#64 := by
       change (runDecoded [placeZeros] oneState).pc = _
@@ -217,7 +217,7 @@ theorem seed_zero {base : Word} {c : Invocation base} {s : Arm64.State}
     rw [copyTrace, position_events, copyPC, copySP, zero_prefix_trace _ _ regionWrite, zeroPC, zeroSP,
       zeroPointer, BitVec.add_assoc]
     rfl
-  have path := fragment_exact (offset := 44) ctx straight_line_fragments.2.1 pc live
+  have path := fragment_exact (offset := 48) ctx straight_line_fragments.2.1 pc live
   exact ⟨seen ▸ path, outPc, ready, seed⟩
 
 end Crypto.BlsFp12CyclotomicPow.ARM64

@@ -11,8 +11,8 @@ open Crypto.RISCV64 (CPU Addr Access Reg Instruction reg_put reg_advance)
 open Crypto.BlsFp12Mul (values fromFp12)
 
 def topEvents (s : CPU) : List (List Access) :=
-  [[Access.fetch (s.pc + 0x96#64) 4]] ++ (seekEvents s.pc (topBit (exponent s)) 63 ++
-    [[Access.fetch (s.pc + 0xa6#64) 2], [Access.fetch (s.pc + 0xa8#64) 4]])
+  [[Access.fetch (s.pc + 0x76#64) 4]] ++ (seekEvents s.pc (topBit (exponent s)) 63 ++
+    [[Access.fetch (s.pc + 0x86#64) 2], [Access.fetch (s.pc + 0x88#64) 4]])
 
 theorem run_top {base : Addr} (c : Invocation base) (s : CPU) (seed : PositiveResult c.cpu s)
     (nonzero : exponent c.cpu ≠ 0#64) :
@@ -24,7 +24,7 @@ theorem run_top {base : Addr} (c : Invocation base) (s : CPU) (seed : PositiveRe
     simp [first, seekArgs, execute, scalar_step, Instruction.step, show s.reg 0#5 = 0#64 from Crypto.RISCV64.reg_zero s]
   have initial := fragment_observations seek_checks.1 seed.pc (seed.state.context.placed c) ⟨rfl, trivial⟩
   have firstMem : first.mem = s.mem := by rw [effect]; rfl
-  have firstPC : first.pc = c.cpu.pc + 0x9a#64 := by
+  have firstPC : first.pc = c.cpu.pc + 0x7a#64 := by
     rw [effect]
     change s.pc + 4#64 = _
     rw [seed.pc, BitVec.add_assoc]
@@ -49,11 +49,11 @@ theorem run_top {base : Addr} (c : Invocation base) (s : CPU) (seed : PositiveRe
     rw [mem, seekMem, firstMem]
     exact seed.value
   have topPrefix := prefix_top (exponent c.cpu) nonzero
-  have initObs : observations seekArgs s = [[Access.fetch (c.cpu.pc + 0x96#64) 4]] := by
+  have initObs : observations seekArgs s = [[Access.fetch (c.cpu.pc + 0x76#64) 4]] := by
     change [[Access.fetch s.pc 4]] = _
     rw [seed.pc]
   have topObs : observations (loopLatch true) top =
-      [[Access.fetch (c.cpu.pc + 0xa6#64) 2], [Access.fetch (c.cpu.pc + 0xa8#64) 4]] := by
+      [[Access.fetch (c.cpu.pc + 0x86#64) 2], [Access.fetch (c.cpu.pc + 0x88#64) 4]] := by
     change [[Access.fetch top.pc 2], [Access.fetch (top.pc + 2#64) 4]] = _
     rw [seekPC, BitVec.add_assoc]
     rfl
@@ -70,16 +70,5 @@ theorem run_top {base : Addr} (c : Invocation base) (s : CPU) (seed : PositiveRe
       bv_omega
     have high : highBits (exponent c.cpu) (j + 1) = 1 := by rw [← span]; exact topPrefix
     exact ⟨ready, by simpa [latchTarget, i, nz] using pc, index, by rw [high, pow_one]; exact seeded⟩
-
-theorem from_top {base : Addr} (c : Invocation base) (s : CPU) (seed : PositiveResult c.cpu s)
-    (nonzero : exponent c.cpu ≠ 0#64) :
-    ∃ out events, Path c.cpu s events out ∧ LoopDone c.cpu out := by
-  obtain ⟨next, run, ended, begins⟩ := run_top c s seed nonzero
-  have fits := top_in_word (exponent c.cpu) nonzero
-  cases h : topBit (exponent c.cpu) with
-  | zero => exact ⟨next, _, run, ended h⟩
-  | succ j =>
-    obtain ⟨out, _, body, done⟩ := finish_low_bits c next j (by omega) (begins j h)
-    exact ⟨out, _, run.append body, done⟩
 
 end Crypto.BlsFp12CyclotomicPow.RISCV64

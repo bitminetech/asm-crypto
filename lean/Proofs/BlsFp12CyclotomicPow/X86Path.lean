@@ -11,26 +11,21 @@ open Crypto.HMACSHA256.X86_64 (ScopedAuthority)
 open Crypto.BlsFp6Mul.X86_64 (Subset)
 open Crypto.Keccak256 (byteLength)
 
+variable [FeatureProfile]
+
 theorem square_image_address (start child : Cpu) (pc : child.rip = (squareAnchor start).rip)
-    (image : BlsFp12CyclotomicSquare.X86_64.Image) :
-    image.addr child = (Image.square image).address start := by
+    (image : BlsFp12CyclotomicSquareStandard.X86_64.Image) :
+    image.address child = (Image.square image).address start := by
   cases image <;>
-    simp only [BlsFp12CyclotomicSquare.X86_64.Image.addr, BlsFp12CyclotomicSquare.X86_64.anchor, Image.address]
-  all_goals first | exact pc | rename_i which; cases which <;> simpa [BlsFp2Mul.X86_64.Image.address,
-    BlsFp2Add.X86_64.Image.address, BlsFp2Sub.X86_64.Image.address, BlsFp2MulNr.X86_64.Image.address, pc]
+    simp only [Image.address, BlsFp12CyclotomicSquareStandard.X86_64.Image.address, BlsFp12CyclotomicSquareStandard.X86_64.anchor, pc]
 
 theorem multiply_image_address (start child : Cpu) (pc : child.rip = (multiplyAnchor start).rip)
-    (image : BlsFp12Mul.X86_64.Image) :
-    image.addr child = (Image.multiply image).address start := by
+    (image : BlsFp12MulStandard.X86_64.Image) :
+    image.address child = (Image.multiply image).address start := by
   cases image <;>
-    simp only [BlsFp12Mul.X86_64.Image.addr, BlsFp12Mul.X86_64.anchor, Image.address]
-  all_goals first | exact pc | rename_i which; cases which <;>
-    simp [BlsFp6Mul.X86_64.Image.addr, BlsFp6Mul.X86_64.anchor,
-      BlsFp6Add.X86_64.Image.address, BlsFp6Sub.X86_64.Image.address, BlsFp6MulV.X86_64.Image.address,
-      BlsFp6MulV.X86_64.child, BlsFp6MulV.X86_64.entered, pc]
-  all_goals rename_i sub; cases sub <;>
-    simp [BlsFp2Mul.X86_64.Image.address, BlsFp2Add.X86_64.Image.address,
-      BlsFp2Sub.X86_64.Image.address, BlsFp2MulNr.X86_64.Image.address, pc]
+    simp only [Image.address, BlsFp12MulStandard.X86_64.Image.address, BlsFp12MulStandard.X86_64.anchor, pc]
+  rename_i sub
+  cases sub <;> simp [BlsFp6MulStandard.X86_64.Image.address, BlsFp6MulStandard.X86_64.anchor, pc]
 
 structure ImageBorrow (start : Cpu) (scope : BorrowScope) : Prop where
   code : ∀ (image : Image) (i : Nat), i < byteLength image.bytes →
@@ -44,12 +39,12 @@ inductive Path (start : Cpu) (a : Authority) : Cpu → List Event → Cpu → Pr
   | square {inner : Authority} {child curr mid out : Cpu} {head rest : List Event}
       (located : child.rip = (squareAnchor start).rip)
       (access : Subset inner a)
-      (front : BlsFp12CyclotomicSquare.X86_64.Path child inner curr head mid)
+      (front : BlsFp12CyclotomicSquareStandard.X86_64.Path child inner curr head mid)
       (tail : Path start a mid rest out) : Path start a curr (head ++ rest) out
   | multiply {inner : Authority} {child curr mid out : Cpu} {head rest : List Event}
       (located : child.rip = (multiplyAnchor start).rip)
       (access : Subset inner a)
-      (front : BlsFp12Mul.X86_64.Path child inner curr head mid)
+      (front : BlsFp12MulStandard.X86_64.Path child inner curr head mid)
       (tail : Path start a mid rest out) : Path start a curr (head ++ rest) out
 
 theorem Path.append {start curr mid out : Cpu} {a : Authority} {x y : List Event}
@@ -101,13 +96,13 @@ inductive ScheduledPath (start : Cpu) (a : Authority) {scope : BorrowScope} (env
   | square {inner : Authority} {tick : Nat} {child curr mid out : Cpu} {head rest : List Event}
       (located : child.rip = (squareAnchor start).rip)
       (access : Subset inner a)
-      (front : BlsFp12CyclotomicSquare.X86_64.ScheduledPath child inner env tick curr head mid)
+      (front : BlsFp12CyclotomicSquareStandard.X86_64.ScheduledPath child inner env tick curr head mid)
       (tail : ScheduledPath start a env (tick + head.length) mid rest out) :
       ScheduledPath start a env tick curr (head ++ rest) out
   | multiply {inner : Authority} {tick : Nat} {child curr mid out : Cpu} {head rest : List Event}
       (located : child.rip = (multiplyAnchor start).rip)
       (access : Subset inner a)
-      (front : BlsFp12Mul.X86_64.ScheduledPath child inner env tick curr head mid)
+      (front : BlsFp12MulStandard.X86_64.ScheduledPath child inner env tick curr head mid)
       (tail : ScheduledPath start a env (tick + head.length) mid rest out) :
       ScheduledPath start a env tick curr (head ++ rest) out
 
@@ -124,7 +119,7 @@ theorem Path.scheduled {start s t : Cpu} {a : Authority} {events : List Event} (
     obtain ⟨final, after, borrowed⟩ := ih (tick + head.length) mem keeps
     exact ⟨final, .wrapper scheduled after, borrowed⟩
   | @square inner child curr mid out head rest pc grants front _ ih =>
-    have borrowedChild : BlsFp12CyclotomicSquare.X86_64.ImageBorrow child scope := by
+    have borrowedChild : BlsFp12CyclotomicSquareStandard.X86_64.ImageBorrow child scope := by
       constructor
       intro image i inside
       rw [square_image_address start child pc]
@@ -133,7 +128,7 @@ theorem Path.scheduled {start s t : Cpu} {a : Authority} {events : List Event} (
     obtain ⟨final, after, borrowed⟩ := ih (tick + head.length) mem keeps
     exact ⟨final, .square pc grants scheduled after, borrowed⟩
   | @multiply inner child curr mid out head rest pc grants front _ ih =>
-    have borrowedChild : BlsFp12Mul.X86_64.ImageBorrow child scope := by
+    have borrowedChild : BlsFp12MulStandard.X86_64.ImageBorrow child scope := by
       constructor
       intro image i inside
       rw [multiply_image_address start child pc]

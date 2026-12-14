@@ -1,10 +1,12 @@
-import Proofs.BlsFp12CyclotomicPow.X86ChildRun
+import Proofs.BlsFp12CyclotomicPow.ARMValues
 import Proofs.BlsFp12CyclotomicPow.X86Return
 
 set_option autoImplicit false
 set_option maxRecDepth 11000
 
 namespace Crypto.BlsFp12CyclotomicPow.X86_64
+
+variable [FeatureProfile]
 
 open X86 Crypto.Baseline
 open Crypto.X86_64 (byteView)
@@ -73,41 +75,49 @@ theorem Context.constant {base : Val} {now : Cpu} (c : Invocation base) (ctx : C
     (p : Val) (h : (constantRegion c.cpu k).Contains p) : now.mem.read p = c.cpu.mem.read p :=
   ctx.outside p (fun hit => c.stackConstants k p ⟨hit, h⟩) (fun hit => c.resultConstants k p ⟨hit, h⟩)
 
-theorem Context.modulus {base : Val} {now : Cpu} (c : Invocation base) (ctx : Context c.cpu now) (square : Bool) :
-    readWords (byteView now.mem) (constantRegion c.cpu (if square then .squarePool else .multiplyPool)).base =
-    BlsFpNeg.modulusWords := by
-  let k : Constant := if square then .squarePool else .multiplyPool
-  let r := constantRegion c.cpu k
-  have room : 48 ≤ r.bytes := by cases square <;> change 48 ≤ 56 <;> decide
-  have word (off : Nat) (fit : off + 8 ≤ 48) :
-      (byteView now.mem).read64 (r.base + BitVec.ofNat 64 off) =
-        (byteView c.cpu.mem).read64 (r.base + BitVec.ofNat 64 off) := by
-    apply Crypto.HMACSHA256.ARM64.read64_eq_of_cells _
-    intro j
-    apply byteView_cells
+theorem Context.limbs {base : Val} {now : Cpu} (c : Invocation base) (ctx : Context c.cpu now)
+    (k : Constant) (room : 48 ≤ (constantRegion c.cpu k).bytes) :
+    BlsFpMul.X86_64.readLimbs now.mem (constantRegion c.cpu k).base =
+      BlsFpMul.X86_64.readLimbs c.cpu.mem (constantRegion c.cpu k).base := by
+  have word (j : Nat) (fit : j+8 ≤ 48) :
+      now.mem.readSize .q ((constantRegion c.cpu k).base + BitVec.ofNat 64 j) =
+      c.cpu.mem.readSize .q ((constantRegion c.cpu k).base + BitVec.ofNat 64 j) := by
+    apply read64_agree
+    intro i
     apply ctx.constant c k
     rw [BitVec.add_assoc, ← BitVec.ofNat_add]
-    apply caller_region_contains_offset _ (c.constantsValid k)
-    change off + j.val < r.bytes
-    have := j.isLt
-    omega
-  rw [← c.modulus square]
-  change readWords (byteView now.mem) r.base = readWords (byteView c.cpu.mem) r.base
-  unfold readWords
-  have zero := word 0 (by decide)
-  have same0 : (byteView now.mem).read64 r.base = (byteView c.cpu.mem).read64 r.base := by
-    simpa using zero
-  have same8 : (byteView now.mem).read64 (r.base + 8) = (byteView c.cpu.mem).read64 (r.base + 8) := word 8 (by decide)
-  have same16 : (byteView now.mem).read64 (r.base + 16) = (byteView c.cpu.mem).read64 (r.base + 16) := word 16 (by decide)
-  have same24 : (byteView now.mem).read64 (r.base + 24) = (byteView c.cpu.mem).read64 (r.base + 24) := word 24 (by decide)
-  have same32 : (byteView now.mem).read64 (r.base + 32) = (byteView c.cpu.mem).read64 (r.base + 32) := word 32 (by decide)
-  have same40 : (byteView now.mem).read64 (r.base + 40) = (byteView c.cpu.mem).read64 (r.base + 40) := word 40 (by decide)
-  rw [same0, same8, same16, same24, same32, same40]
+    exact caller_region_contains_offset _ (c.constantsValid k) _ (by omega)
+  have fst := word 0 (by decide)
+  rw [show BitVec.ofNat 64 0 = 0#64 from rfl, BitVec.add_zero] at fst
+  unfold BlsFpMul.X86_64.readLimbs
+  rw [fst, word 8 (by decide), word 16 (by decide), word 24 (by decide), word 32 (by decide), word 40 (by decide)]
+
+private theorem multiply_width (s : Cpu) (sq : Bool) :
+    (constantRegion s (if sq then .squarePool .multiply else .multiplyPool .multiply)).bytes = 56 := by
+  cases sq <;>
+    simp only [constantRegion,BlsFp12CyclotomicSquareStandard.X86_64.arithmeticPool,
+      BlsFp12MulStandard.X86_64.arithmeticPool,BlsFp6MulStandard.X86_64.arithmeticPool,
+      BlsFp2MulStandard.X86_64.poolRegion, Bool.false_eq_true, if_false, if_true]
+  all_goals split <;> rfl
+
+theorem Context.modulus {base : Val} {now : Cpu} (c : Invocation base) (ctx : Context c.cpu now)
+    (square : Bool) (op : BlsFp2MulStandard.Operation) :
+    BlsFpMul.X86_64.readLimbs now.mem
+      (constantRegion c.cpu (if square then .squarePool op else .multiplyPool op)).base =
+      BlsFpNeg.modulusWords := by
+  rw [ctx.limbs c _ (by cases square <;> cases op <;> first | exact le_refl _ | exact (by rw [multiply_width]; decide))]
+  exact c.modulus square op
+
+theorem Context.localMatch {base : Val} {now : Cpu} (c : Invocation base) (ctx : Context c.cpu now)
+    (op : BlsFp12MulStandard.X86_64.LocalPool) :
+    BlsFpMul.X86_64.readLimbs now.mem (constantRegion c.cpu (.localPool op)).base = BlsFpNeg.modulusWords := by
+  rw [ctx.limbs c _ (by cases op <;> try (rename_i b; cases b) <;> exact le_refl _)]
+  exact c.localMatch op
 
 theorem Context.inverse {base : Val} {now : Cpu} (c : Invocation base) (ctx : Context c.cpu now) (square : Bool) :
-    now.mem.readSize .q ((constantRegion c.cpu (if square then .squarePool else .multiplyPool)).base + 48#64) =
+    now.mem.readSize .q ((constantRegion c.cpu (if square then .squarePool .multiply else .multiplyPool .multiply)).base + 48#64) =
     BitVec.ofNat 64 BlsFpMul.negInverse := by
-  let k : Constant := if square then .squarePool else .multiplyPool
+  let k : Constant := if square then .squarePool .multiply else .multiplyPool .multiply
   rw [← c.inverse square]
   apply read64_agree
   intro i
@@ -115,7 +125,7 @@ theorem Context.inverse {base : Val} {now : Cpu} (c : Invocation base) (ctx : Co
   rw [BitVec.add_assoc, ← BitVec.ofNat_add]
   apply caller_region_contains_offset _ (c.constantsValid k)
   have hi := i.isLt
-  cases square <;> change 48 + i.val < 56 <;> omega
+  rw [multiply_width]; omega
 
 theorem Context.link {base : Val} {now : Cpu} (c : Invocation base) (ctx : Context c.cpu now) :
     now.mem.readSize .q (link c.cpu).base = c.cpu.mem.readSize .q (link c.cpu).base := by

@@ -1,8 +1,11 @@
 import Proofs.BlsFp12CyclotomicPow.X86Path
 
 set_option autoImplicit false
+set_option maxRecDepth 16000
 
 namespace Crypto.BlsFp12CyclotomicPow.X86_64
+
+variable [FeatureProfile]
 
 open X86 Crypto.Baseline
 open Crypto.X86_64 (byteView)
@@ -14,15 +17,7 @@ open Crypto.Keccak256 (byteLength)
 structure ChildContext (start child : Cpu) : Prop where
   live : child.ms = none
   sp : child.regs.get .rsp = (callLink start).base
-  result : child.regs.get .rdi = (resultRegion start).base
-  left : child.regs.get .rsi = (resultRegion start).base
   ret : canonical (child.mem.readSize .q (callLink start).base) = true
-  canonicalResult : BlsFp12Mul.isCanonical (byteView child.mem) (resultRegion start).base
-  modulus : ∀ k : Constant, k ≠ .one →
-    BlsFpNeg.ARM64.readWords (byteView child.mem) (constantRegion start k).base = BlsFpNeg.modulusWords
-  inverse : ∀ k : Constant, k ≠ .one →
-    child.mem.readSize .q ((constantRegion start k).base + 48#64) = BitVec.ofNat 64 BlsFpMul.negInverse
-
 theorem child_stack_aligned {base : Val} {child : Cpu} (c : Invocation base) (h : ChildContext c.cpu child) :
     (child.regs.get .rsp).toNat % 16 = 8 := by
   rw [h.sp, call_link_addr, BitVec.toNat_sub,
@@ -30,31 +25,31 @@ theorem child_stack_aligned {base : Val} {child : Cpu} (c : Invocation base) (h 
   decide
 
 theorem linkSliceValid {base : Val} (c : Invocation base) : (callLink c.cpu).Valid :=
-  slice_valid _ 2360 8 c.stackValid (by change 2360 + 8 ≤ 2424; decide) (by decide)
+  slice_valid _ 2920 8 c.stackValid (by change 2920 + 8 ≤ 3560; decide) (by decide)
 
 theorem linkInside {base : Val} (c : Invocation base) (p : Val) :
     (callLink c.cpu).Contains p → (stack c.cpu).Contains p :=
-  slice_inside _ 2360 8 c.stackValid (by change 2360 + 8 ≤ 2424; decide) (by decide) p
+  slice_inside _ 2920 8 c.stackValid (by change 2920 + 8 ≤ 3560; decide) (by decide) p
 
 theorem sqStackValid {base : Val} {child : Cpu} (c : Invocation base) (h : ChildContext c.cpu child) :
-    (BlsFp12CyclotomicSquare.X86_64.stack child).Valid := by
+    (BlsFp12CyclotomicSquareStandard.X86_64.frame child).Valid := by
   rw [square_stack_slice h.sp]
-  exact slice_valid _ 1216 1144 c.stackValid (by change 1216 + 1144 ≤ 2424; decide) (by decide)
+  exact slice_valid _ 1216 1704 c.stackValid (by change 1216 + 1704 ≤ 3560; decide) (by decide)
 
 theorem sqStackInside {base : Val} {child : Cpu} (c : Invocation base) (h : ChildContext c.cpu child)
-    (p : Val) : (BlsFp12CyclotomicSquare.X86_64.stack child).Contains p → (stack c.cpu).Contains p := by
+    (p : Val) : (BlsFp12CyclotomicSquareStandard.X86_64.frame child).Contains p → (stack c.cpu).Contains p := by
   rw [square_stack_slice h.sp]
-  exact slice_inside _ 1216 1144 c.stackValid (by change 1216 + 1144 ≤ 2424; decide) (by decide) p
+  exact slice_inside _ 1216 1704 c.stackValid (by change 1216 + 1704 ≤ 3560; decide) (by decide) p
 
 theorem mulStackValid {base : Val} {child : Cpu} (c : Invocation base) (h : ChildContext c.cpu child) :
-    (BlsFp12Mul.X86_64.stack child).Valid := by
+    (BlsFp12MulStandard.X86_64.frame child).Valid := by
   rw [multiply_stack_slice h.sp]
-  exact slice_valid _ 0 2360 c.stackValid (by change 0 + 2360 ≤ 2424; decide) (by decide)
+  exact slice_valid _ 0 2920 c.stackValid (by change 0 + 2920 ≤ 3560; decide) (by decide)
 
 theorem mulStackInside {base : Val} {child : Cpu} (c : Invocation base) (h : ChildContext c.cpu child)
-    (p : Val) : (BlsFp12Mul.X86_64.stack child).Contains p → (stack c.cpu).Contains p := by
+    (p : Val) : (BlsFp12MulStandard.X86_64.frame child).Contains p → (stack c.cpu).Contains p := by
   rw [multiply_stack_slice h.sp]
-  exact slice_inside _ 0 2360 c.stackValid (by change 0 + 2360 ≤ 2424; decide) (by decide) p
+  exact slice_inside _ 0 2920 c.stackValid (by change 0 + 2920 ≤ 3560; decide) (by decide) p
 
 theorem read_restricted {a : Authority} {scope : BorrowScope} {r : Region}
     (grant : Read r a) (held : ∀ p, r.Contains p → scope.protected p) :
@@ -77,5 +72,31 @@ theorem code_restricted {a : Authority} {scope : BorrowScope} {image : List (Arr
   intro j inside
   have hit := caller_region_contains_offset (Region.mk addr (byteLength image)) valid j inside
   exact ⟨(grant.code j inside).1, (grant.code j inside).2, held _ hit⟩
+
+
+theorem scratch_addr (s : Cpu) : (scratch s).base = s.regs.get .rsp - 632#64 := by
+  change s.regs.get .rsp - 3560#64 + 2928#64 = _
+  bv_omega
+
+theorem scratch_valid {base : Val} (c : Invocation base) : (scratch c.cpu).Valid :=
+  slice_valid _ 2928 576 c.stackValid (by change _ ≤ 3560; decide) (by decide)
+
+theorem scratch_inside {base : Val} (c : Invocation base) (p : Val) :
+    (scratch c.cpu).Contains p → (stack c.cpu).Contains p :=
+  slice_inside _ 2928 576 c.stackValid (by change _ ≤ 3560; decide) (by decide) p
+
+theorem scratch_aligned {base : Val} (c : Invocation base) : (scratch c.cpu).base.toNat % 8 = 0 := by
+  rw [scratch_addr, BitVec.toNat_sub, Nat.mod_mod_of_dvd _ (by decide : 8 ∣ 2^64), Nat.add_mod]
+  have a := c.stackAligned
+  rw [show (c.cpu.regs.get .rsp).toNat % 8 = 0 by omega]
+  decide
+
+theorem child_available {base : Val} {child : Cpu} (c : Invocation base) (h : ChildContext c.cpu child) :
+    2920 ≤ (child.regs.get .rsp).toNat := by
+  rw [h.sp, call_link_addr, BitVec.toNat_sub]
+  have room := c.stackAvailable
+  have small := (c.cpu.regs.get .rsp).isLt
+  simp only [BitVec.toNat_ofNat, Nat.reducePow, Nat.reduceMod]
+  omega
 
 end Crypto.BlsFp12CyclotomicPow.X86_64

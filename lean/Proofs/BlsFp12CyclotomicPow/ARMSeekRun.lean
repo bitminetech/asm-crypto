@@ -25,7 +25,7 @@ def seekEvents (pc sp : Word) (top : Nat) : List InstructionObservation :=
   [⟨pc, pc + 4#64, sp, sp, []⟩,
    ⟨pc + 4#64, pc + 8#64, sp, sp, []⟩,
    ⟨pc + 8#64, pc + 12#64, sp, sp, []⟩,
-   ⟨pc + 12#64, pc + (if top = 0 then 60#64 else 16#64), sp, sp, []⟩]
+   ⟨pc + 12#64, pc + (if top = 0 then 92#64 else 16#64), sp, sp, []⟩]
 
 private theorem scan_events (s : Arm64.State) :
     decodedEvents scanInit s =
@@ -46,33 +46,33 @@ theorem seek_rounds {base : Word} {c : Invocation base} {s : Arm64.State}
   let out := runDecoded seek s
   have staged := scan_frame s
   have midLive : mid.status = .Running := staged.2.2.1.trans seed.regs.live
-  have midPc : mid.pc = base + 552#64 := by
+  have midPc : mid.pc = base + 264#64 := by
     rw [show mid.pc = _ from staged.2.2.2, seed.pc, BitVec.add_assoc]
     rfl
-  have resolved : out = if Arm64.ConditionHolds .LT mid.pstate then mid.setPC (mid.pc + 48#64)
+  have resolved : out = if Arm64.ConditionHolds .LT mid.pstate then mid.setPC (mid.pc + 80#64)
       else mid.advancePC := by
-    change runDecoded (scanInit ++ [.bCond .LT 48#64]) s = _
+    change runDecoded (scanInit ++ [.bCond .LT 80#64]) s = _
     rw [run_append]
     rfl
   have keptMem : out.mem = s.mem := by rw [resolved]; split <;> exact staged.1
   have keptSp : out.sp = s.sp := by rw [resolved]; split <;> exact staged.2.1
   have live : out.status = .Running := by rw [resolved]; split <;> exact midLive
-  have first := fragment_exact (offset := 540) ctx straight_line_fragments.2.2.2.2.1 seed.pc midLive
-  have branch := wrapper_step (offset := 552) midPc (by decide) midLive ((ctx.advance first).code .wrapper)
-    branch_sites.2.1 (.localStep (by decide)) live
-  have path : LinkedExecution base s (decodedEvents scanInit s ++ [instructionObservation (.bCond .LT 48#64) mid]) out := by
-    change LinkedExecution base s _ (runDecoded (scanInit ++ [.bCond .LT 48#64]) s)
+  have first := fragment_exact (offset := 252) ctx straight_line_fragments.2.2.2.2.1 seed.pc midLive
+  have branch := wrapper_step (offset := 264) midPc (by decide) midLive ((ctx.advance first).code .wrapper)
+    branch_sites.2.2.2.1 (.localStep (by decide)) live
+  have path : LinkedExecution base s (decodedEvents scanInit s ++ [instructionObservation (.bCond .LT 80#64) mid]) out := by
+    change LinkedExecution base s _ (runDecoded (scanInit ++ [.bCond .LT 80#64]) s)
     rw [run_append]
     exact first.append branch
   have effect := seek_effect s (fun h => nonzero (seed.regs.exp.symm.trans h))
   rw [seed.regs.exp] at effect
-  have lastObs : instructionObservation (.bCond .LT 48#64) mid =
-      ⟨s.pc + 12#64, s.pc + (if topBit (exponent c.cpu) = 0 then 60#64 else 16#64), s.sp, s.sp, []⟩ := by
-    have last : out = runDecoded [.bCond .LT 48#64] mid := by
-      change runDecoded (scanInit ++ [.bCond .LT 48#64]) s = _
+  have lastObs : instructionObservation (.bCond .LT 80#64) mid =
+      ⟨s.pc + 12#64, s.pc + (if topBit (exponent c.cpu) = 0 then 92#64 else 16#64), s.sp, s.sp, []⟩ := by
+    have last : out = runDecoded [.bCond .LT 80#64] mid := by
+      change runDecoded (scanInit ++ [.bCond .LT 80#64]) s = _
       rw [run_append]
-    change (⟨mid.pc, (runDecoded [.bCond .LT 48#64] mid).pc, mid.sp,
-      (runDecoded [.bCond .LT 48#64] mid).sp, []⟩ : InstructionObservation) = _
+    change (⟨mid.pc, (runDecoded [.bCond .LT 80#64] mid).pc, mid.sp,
+      (runDecoded [.bCond .LT 80#64] mid).sp, []⟩ : InstructionObservation) = _
     rw [← last, show mid.pc = _ from staged.2.2.2, show mid.sp = _ from staged.2.1,
       keptSp, show out.pc = _ from effect.1]
   rw [scan_events, lastObs] at path

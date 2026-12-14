@@ -7,6 +7,8 @@ set_option maxHeartbeats 4500000
 
 namespace Crypto.BlsFp12CyclotomicPow.X86_64
 
+variable [FeatureProfile]
+
 open X86 Crypto.Baseline
 open Crypto.BlsFp12Mul (element values fp6_bytes_agree coefficientAt coefficient_valid coefficient_inside)
 open Crypto.BlsFp6Neg (readFp6)
@@ -16,6 +18,7 @@ open Crypto.HMACSHA256 (BorrowedNative)
 structure Result {base : Val} (c : Invocation base) (out : Cpu) : Prop where
   value : values (byteView out.mem) (resultRegion c.cpu).base =
     reference (element (byteView c.cpu.mem) (baseRegion c.cpu).base) (exponent c.cpu)
+  status : out.regs.get .rax = 0#64
   returns : out.rip = c.cpu.mem.readSize .q (link c.cpu).base
   live : out.ms = none
   stackPointer : out.regs.get .rsp = c.cpu.regs.get .rsp + 8#64
@@ -33,7 +36,7 @@ private theorem transport {base : Val} (c : Invocation base) {out : Cpu} {m : Me
     apply fp6_bytes_agree _ _ (coefficient_valid c.resultValid i)
     intro p inside
     exact congrArg (fun b => some (none, b)) (agree p (.inr (.inl (coefficient_inside c.resultValid i p inside))))
-  refine ⟨?_, native.returns, native.live, native.stackPointer, native.saved, native.platform,
+  refine ⟨?_, native.status, native.returns, native.live, native.stackPointer, native.saved, native.platform,
     fun p held noStack noResult => (agree p held).trans (native.frame p noStack noResult)⟩
   change values (byteView m) (resultRegion c.cpu).base = _
   unfold values
@@ -41,7 +44,7 @@ private theorem transport {base : Val} (c : Invocation base) {out : Cpu} {m : Me
     show readFp6 (byteView m) ((resultRegion c.cpu).base + 288#64) = _ from by simpa [coefficientAt] using same 1]
   exact native.value
 
-private theorem schedule {base : Val} (c : Invocation base) (env : Environment (parameters c.cpu))
+theorem schedule {base : Val} (c : Invocation base) (env : Environment (parameters c.cpu))
     {out : Cpu} {events : List Event} (path : Path c.cpu c.authority c.cpu events out)
     (result : NativeResult c out) :
     ∃ final, ScheduledPath c.cpu c.authority env 0 c.cpu events final ∧ Result c final ∧

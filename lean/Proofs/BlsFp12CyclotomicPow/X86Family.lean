@@ -5,6 +5,8 @@ set_option maxHeartbeats 3000000
 
 namespace Crypto.BlsFp12CyclotomicPow.X86_64
 
+variable [FeatureProfile]
+
 open X86
 open Crypto.ARM64.Imported (DataAccess)
 open Crypto.X86_64 (MemoryEffect ReadsAgree ObservedByte platformState)
@@ -13,6 +15,7 @@ open Crypto.X86_64.Linked (Family)
 inductive WrapperForm (i : Instr) : Prop where
   | scalar (shape : Crypto.X86_64.ScalarLeaf i)
   | call (disp : Val) (eq : i = ⟨.call (.rel disp), 5⟩)
+  | jump (disp : Val) (eq : i = ⟨.jmp (.rel disp), 2⟩)
   | branch (cc : Cc) (disp : Val) (len : Nat) (eq : i = ⟨.jcc cc disp, len⟩)
   | scan (eq : i = scanTop)
   | shift (eq : i = shiftExponent)
@@ -68,6 +71,11 @@ private theorem wrapper_effect {i : Instr} (form : WrapperForm i) (s : Cpu) (m :
       exact ⟨_, List.mem_singleton_self _, rfl, hit⟩
     · refine ⟨.none, fun _ h => h.elim, ?_, ?_⟩ <;>
         simp [step, Cpu.stopped, live, Cpu.halt, target, MemoryEffect.apply]
+  | jump disp eq =>
+    subst i
+    refine ⟨.none, fun _ h => h.elim, ?_⟩
+    by_cases target : canonical (s.rip + 2#64 + disp) = true <;>
+      simp [step, Cpu.stopped, live, Cpu.halt, Cpu.setRip, Cpu.setRipChecked, target, MemoryEffect.apply]
   | branch cc disp n eq =>
     subst i
     exact ⟨.none, fun _ h => h.elim, branch_effect s m cc disp n live⟩
@@ -98,6 +106,10 @@ private theorem wrapper_platform {i : Instr} (form : WrapperForm i) (s : Cpu) (l
     · rw [step_call_rel (s := s) _ live target]
       rfl
     · simp [step, Cpu.stopped, live, target, Cpu.halt, platformState]
+  | jump disp eq =>
+    subst i
+    by_cases target : canonical (s.rip + 2#64 + disp) = true <;>
+      simp [step, Cpu.stopped, live, Cpu.halt, Cpu.setRip, Cpu.setRipChecked, target, platformState]
   | branch cc disp n eq =>
     subst i
     by_cases taken : cc.eval s.flags = true <;>

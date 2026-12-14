@@ -1,6 +1,6 @@
 import Proofs.BlsFp12CyclotomicPow.ARMInit
-import Proofs.BlsFp12CyclotomicSquare.ARMEqual
-import Proofs.BlsFp12Mul.ARMEqual
+import Proofs.BlsFp12CyclotomicSquareStandard.ARMEqual
+import Proofs.BlsFp12MulStandard.ARMEqual
 
 set_option autoImplicit false
 set_option maxHeartbeats 2500000
@@ -18,13 +18,13 @@ def multiplyBase (base : Word) := base + BitVec.ofInt 64 arm64MultiplyDelta
 
 inductive Image where
   | wrapper
-  | square (image : BlsFp12CyclotomicSquare.ARM64.Image)
-  | multiply (image : BlsFp12Mul.ARM64.Image)
+  | square (image : BlsFp12CyclotomicSquareStandard.ARM64.Image)
+  | multiply (image : BlsFp12MulStandard.ARM64.Image)
 
 def Image.program (base : Word) : Image → Arm64.Program
   | .wrapper => Crypto.BlsFp12CyclotomicPow.ARM64.program base
-  | .square i => BlsFp12CyclotomicSquare.ARM64.Image.program (squareBase base) i
-  | .multiply i => BlsFp12Mul.ARM64.Image.program i (multiplyBase base)
+  | .square i => BlsFp12CyclotomicSquareStandard.ARM64.imageAt (squareBase base) i
+  | .multiply i => BlsFp12MulStandard.ARM64.imageAt (multiplyBase base) i
 
 abbrev LinkedExecution (base : Word) := Crypto.ARM64.Linked.LinkedExecution (Image.program base)
 
@@ -43,25 +43,14 @@ private theorem lift_image {base : Word} {I : Type} {imageAt : I → Arm64.Progr
       (by rw [placed]; exact declared) (by rw [placed]; exact fetched) ih
 
 theorem lift_square {base : Word} {s out : Arm64.State} {events : List InstructionObservation}
-    (run : BlsFp12CyclotomicSquare.ARM64.LinkedExecution (squareBase base) s events out) :
+    (run : Crypto.ARM64.Linked.LinkedExecution (BlsFp12CyclotomicSquareStandard.ARM64.imageAt (squareBase base)) s events out) :
     LinkedExecution base s events out :=
   lift_image .square (fun _ => rfl) run
 
 theorem lift_multiply {base : Word} {s out : Arm64.State} {events : List InstructionObservation}
-    (run : BlsFp12Mul.ARM64.LinkedExecution (multiplyBase base) s events out) :
-    LinkedExecution base s events out := by
-  induction run with
-  | nil s live => exact .nil s live
-  | @step s t op image obs allowed running declared fetched _ ih =>
-    cases allowed with
-    | localStep checked =>
-      exact Crypto.ARM64.Linked.LinkedExecution.step (imageAt := Image.program base)
-        (routine := .multiply image) (.localStep checked) running
-        (by simpa only [Image.program] using declared) (by simpa only [Image.program] using fetched) ih
-    | call displacement =>
-      exact Crypto.ARM64.Linked.LinkedExecution.step (imageAt := Image.program base)
-        (routine := .multiply image) (.call displacement) running
-        (by simpa only [Image.program] using declared) (by simpa only [Image.program] using fetched) ih
+    (run : Crypto.ARM64.Linked.LinkedExecution (BlsFp12MulStandard.ARM64.imageAt (multiplyBase base)) s events out) :
+    LinkedExecution base s events out :=
+  lift_image .multiply (fun _ => rfl) run
 
 theorem wrapper_step {base : Word} {s : Arm64.State} {offset : Nat} {op : Arm64.Instr}
     (pc : s.pc = base + BitVec.ofNat 64 offset) (fits : offset < 2 ^ 64)

@@ -2,6 +2,7 @@ import Proofs.BlsFp12CyclotomicPow.RISCVReplay
 import Proofs.BlsFp12CyclotomicPow.ARMValues
 
 set_option autoImplicit false
+set_option maxRecDepth 17000
 set_option maxRecDepth 16000
 
 namespace Crypto.BlsFp12CyclotomicPow.RISCV64
@@ -42,7 +43,7 @@ theorem Context.of_mem_eq {start before after : CPU} (ctx : Context start before
 
 theorem Context.placed {base : Addr} {s : CPU} (c : Invocation base) (ctx : Context c.cpu s) :
     Placed c.cpu s := by
-  refine ⟨?_, ?_, c.placed.even⟩
+  refine ⟨?_, ?_, ?_, c.placed.even⟩
   · intro i j fits
     let p := i.address c.cpu + BitVec.ofNat 64 j
     have h : (text c.cpu i).Contains p :=
@@ -54,6 +55,14 @@ theorem Context.placed {base : Addr} {s : CPU} (c : Invocation base) (ctx : Cont
   · intro i
     simp only [Arm64.Memory.canExec, allPerm_eq_of_perm ctx.permissions (·.x)]
     exact c.placed.execute i
+  · intro rotate j fits
+    let i := Image.multiply (BlsFp12MulStandard.RISCV64.fetchImage rotate)
+    have bound : j < 2 := by cases rotate <;> exact fits
+    let p := i.address c.cpu + BitVec.ofNat 64 (byteLength i.bytes + j)
+    have h : (text c.cpu i).Contains p :=
+      caller_region_contains_offset _ (c.codeValid i) _ (by change _ < byteLength i.bytes + 2; omega)
+    have same := ctx.outside p (fun hst => c.stackCode i p ⟨hst, h⟩) (fun hres => c.resultCode i p ⟨hres, h⟩)
+    exact (read8_of_cell _ same).trans (c.placed.suffix rotate j fits)
 
 theorem Context.base_mem {base : Addr} {s : CPU} (c : Invocation base) (ctx : Context c.cpu s)
     (p : Addr) (hit : (baseRegion c.cpu).Contains p) : s.mem.cells p = c.cpu.mem.cells p :=
@@ -76,12 +85,12 @@ theorem Context.constant {base : Addr} {s : CPU} (c : Invocation base) (ctx : Co
     (k : Constant) (p : Addr) (hit : (constantRegion c.cpu k).Contains p) : s.mem.cells p = c.cpu.mem.cells p :=
   ctx.outside p (fun h => c.stackConstants k p ⟨h, hit⟩) (fun h => c.resultConstants k p ⟨h, hit⟩)
 
-theorem Context.modulus {base : Addr} {now : CPU} (c : Invocation base) (ctx : Context c.cpu now) (square : Bool) :
-    readWords now.mem (constantRegion c.cpu (if square then .squarePool else .multiplyPool)).base =
+theorem Context.modulus {base : Addr} {now : CPU} (c : Invocation base) (ctx : Context c.cpu now) (square : Bool) (op : BlsFp2MulStandard.Operation) :
+    readWords now.mem (constantRegion c.cpu (if square then .squarePool op else .multiplyPool op)).base =
       BlsFpNeg.modulusWords := by
-  let k : Constant := if square then .squarePool else .multiplyPool
+  let k : Constant := if square then .squarePool op else .multiplyPool op
   let r := constantRegion c.cpu k
-  have room : 48 ≤ r.bytes := by cases square <;> change 48 ≤ 56 <;> decide
+  have room : 48 ≤ r.bytes := by cases square <;> cases op <;> first | exact Nat.le_refl _ | exact (by decide : 48 ≤ 56)
   have word (off : Nat) (fit : off + 8 ≤ 48) :
       now.mem.read64 (r.base + BitVec.ofNat 64 off) =
         c.cpu.mem.read64 (r.base + BitVec.ofNat 64 off) := by
@@ -93,7 +102,7 @@ theorem Context.modulus {base : Addr} {now : CPU} (c : Invocation base) (ctx : C
     change off + j.val < r.bytes
     have := j.isLt
     omega
-  rw [← c.modulus square]
+  rw [← c.modulus square op]
   change readWords now.mem r.base = readWords c.cpu.mem r.base
   unfold readWords
   have zero := word 0 (by decide)
@@ -106,9 +115,9 @@ theorem Context.modulus {base : Addr} {now : CPU} (c : Invocation base) (ctx : C
   rw [same0, same8, same16, same24, same32, same40]
 
 theorem Context.inverse {base : Addr} {now : CPU} (c : Invocation base) (ctx : Context c.cpu now) (square : Bool) :
-    now.mem.read64 ((constantRegion c.cpu (if square then .squarePool else .multiplyPool)).base + 48#64) =
+    now.mem.read64 ((constantRegion c.cpu (if square then .squarePool .multiply else .multiplyPool .multiply)).base + 48#64) =
     BitVec.ofNat 64 BlsFpMul.negInverse := by
-  let k : Constant := if square then .squarePool else .multiplyPool
+  let k : Constant := if square then .squarePool .multiply else .multiplyPool .multiply
   rw [← c.inverse square]
   apply read64_eq_of_cells
   intro i

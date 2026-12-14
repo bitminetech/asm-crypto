@@ -8,6 +8,8 @@ set_option maxHeartbeats 4500000
 
 namespace Crypto.BlsFp12CyclotomicPow.X86_64
 
+variable [FeatureProfile]
+
 open X86
 open Crypto.X86_64 (Event byteView)
 open Crypto.ChaCha20.X86_64 (execute)
@@ -15,7 +17,7 @@ open Crypto.BlsFp12Mul (values fromFp12)
 
 def topBound : Nat := 3 + 63 * roundBound
 
-def bodyBound : Nat := initZero.length + initPositive.length + topBound
+def bodyBound : Nat := initZero.length + 1 + 361 + topBound
 
 def traceBound : Nat := capture.length + 2 + bodyBound + release.length
 
@@ -42,16 +44,16 @@ private theorem paired_top {baseA baseB : Val} (a : Invocation baseA) (b : Invoc
 
 private structure BeforeReturn (start out : Cpu) : Prop where
   context : Context start out
-  sp : out.regs.get .rsp = start.regs.get .rsp - 56#64
+  sp : out.regs.get .rsp = start.regs.get .rsp - 632#64
   live : out.ms = none
-  pc : out.rip = start.rip + (if exponent start = 0#64 then 0x22c#64 else 0x669#64)
+  pc : out.rip = start.rip + 0x299#64
   value : values (byteView out.mem) (resultRegion start).base = fromFp12 (baseValue start ^ (exponent start).toNat)
 
 private theorem paired_body {baseA baseB : Val} (a : Invocation baseA) (b : Invocation baseB)
     (same : SamePublic a.cpu b.cpu) (s t : Cpu)
     (left : Running a.cpu s) (right : Running b.cpu t)
-    (pcA : s.rip = a.cpu.rip + (if exponent a.cpu = 0#64 then 0x20#64 else 0x23b#64))
-    (pcB : t.rip = b.cpu.rip + (if exponent b.cpu = 0#64 then 0x20#64 else 0x23b#64)) :
+    (pcA : s.rip = a.cpu.rip + (if exponent a.cpu = 0#64 then 0x23#64 else 0x231#64))
+    (pcB : t.rip = b.cpu.rip + (if exponent b.cpu = 0#64 then 0x23#64 else 0x231#64)) :
     ∃ x y events, Path a.cpu a.authority s events x ∧ Path b.cpu b.authority t events y ∧
       BeforeReturn a.cpu x ∧ BeforeReturn b.cpu y ∧ events.length ≤ bodyBound := by
   have pc : s.rip = t.rip := by rw [pcA, pcB, same.pc, same.exponentValue]
@@ -62,41 +64,40 @@ private theorem paired_body {baseA baseB : Val} (a : Invocation baseA) (b : Invo
     obtain ⟨runA, doneA⟩ := zero_run a s left.context left.pointers left.live pcA
     obtain ⟨runB, doneB⟩ := zero_run b t right.context right.pointers right.live pcB
     rw [← zero_public same pc left right] at runB
-    refine ⟨_, _, _, runA, runB,
-      ⟨doneA.context, doneA.stack, doneA.live, by simpa only [zeroA, if_pos rfl] using doneA.pc,
-        by simpa [zeroA] using doneA.value⟩,
-      ⟨doneB.context, doneB.stack, doneB.live, by simpa only [zeroB, if_pos rfl] using doneB.pc,
-        by simpa [zeroB] using doneB.value⟩, ?_⟩
-    simp only [observations_length, bodyBound]
+    have jumpA := jump_run a _ true doneA.context doneA.live doneA.pc
+    have jumpB := jump_run b _ true doneB.context doneB.live doneB.pc
+    rw [show jumpTrace b.cpu.rip true = jumpTrace a.cpu.rip true by rw [same.pc]] at jumpB
+    refine ⟨_, _, _, runA.append jumpA, runB.append jumpB,
+      ⟨doneA.context.of_mem_eq rfl, doneA.stack, doneA.live, rfl, ?_⟩,
+      ⟨doneB.context.of_mem_eq rfl, doneB.stack, doneB.live, rfl, ?_⟩, ?_⟩
+    · rw [zeroA]; simpa using doneA.value
+    · rw [zeroB]; simpa using doneB.value
+    simp only [List.length_append, observations_length, bodyBound, jumpTrace,List.length_cons,List.length_nil]
     omega
   · have nzB : exponent b.cpu ≠ 0#64 := by rwa [← same.exponentValue]
     rw [if_neg zeroA] at pcA
     rw [if_neg nzB] at pcB
-    obtain ⟨runA, seedA⟩ := positive_run a s left pcA
-    obtain ⟨runB, seedB⟩ := positive_run b t right pcB
-    rw [← positive_public same pc left right] at runB
+    obtain ⟨_, runA, seedA⟩ := positive_run a s left pcA
+    obtain ⟨_, runB, seedB⟩ := positive_run b t right pcB
+    rw [← copyTrace_public same false] at runB
     obtain ⟨x, y, _, tailA, tailB, doneA, doneB, count⟩ :=
       paired_top a b same _ _ seedA seedB zeroA
     refine ⟨x, y, _, runA.append tailA, runB.append tailB,
       ⟨doneA.state.context, doneA.state.pointers.stack, doneA.state.live,
-        by simpa only [if_neg zeroA] using doneA.pc, doneA.value⟩,
+        doneA.pc, doneA.value⟩,
       ⟨doneB.state.context, doneB.state.pointers.stack, doneB.state.live,
-        by simpa only [if_neg nzB] using doneB.pc, doneB.value⟩, ?_⟩
-    simp only [List.length_append, observations_length, bodyBound]
+        doneB.pc, doneB.value⟩, ?_⟩
+    simp only [List.length_append, copyTrace_length, bodyBound]
     omega
 
 private theorem finish {base : Val} (c : Invocation base) (s : Cpu) (before : BeforeReturn c.cpu s)
     {events : List Event} (arrived : Path c.cpu c.authority c.cpu events s) :
     Path c.cpu c.authority c.cpu (events ++ observations release s) (execute release s) ∧
       NativeResult c (execute release s) := by
-  have atReturn : s.rip = c.cpu.rip + 0x22c#64 ∨ s.rip = c.cpu.rip + 0x669#64 := by
-    by_cases zero : exponent c.cpu = 0#64
-    · exact .inl (by simpa only [if_pos zero] using before.pc)
-    · exact .inr (by simpa only [if_neg zero] using before.pc)
   obtain ⟨path, result⟩ := return_run_at c
-    ⟨before.sp, before.live, before.context.link c, before.context.saved⟩ (before.context.placed c) atReturn
+    ⟨before.sp, before.live, before.context.link c, before.context.saved⟩ (before.context.placed c) before.pc
   have all := arrived.append path
-  refine ⟨all, ⟨?_, result.pc, result.live, result.sp, result.saved, all.platform, ?_⟩⟩
+  refine ⟨all, ⟨?_, result.status, result.pc, result.live, result.sp, result.saved, all.platform, ?_⟩⟩
   · rw [result.memory, before.value]
     rfl
   · intro p noStack noResult
@@ -119,7 +120,7 @@ theorem paired {baseA baseB : Val} (a : Invocation baseA) (b : Invocation baseB)
   obtain ⟨x, y, _, pathA, pathB, endA, endB, count⟩ := paired_body a b same s t readyA readyB pcA pcB
   obtain ⟨allA, resultA⟩ := finish a x endA (enteredA.append (testedA.append pathA))
   obtain ⟨allB, resultB⟩ := finish b y endB (enteredB.append (testedB.append pathB))
-  have tailPC : x.rip = y.rip := by rw [endA.pc, endB.pc, same.pc, same.exponentValue]
+  have tailPC : x.rip = y.rip := by rw [endA.pc, endB.pc, same.pc]
   have tailSP : x.regs.get .rsp = y.regs.get .rsp := by rw [endA.sp, endB.sp, same.stack]
   rw [← return_public tailPC tailSP endA.live endB.live] at allB
   refine ⟨_, _, _, allA, allB, resultA, resultB, ?_⟩

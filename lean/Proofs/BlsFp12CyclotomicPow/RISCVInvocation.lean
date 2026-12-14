@@ -15,13 +15,13 @@ open Crypto.BlsFp12Mul (whole)
 
 inductive Image where
   | wrapper
-  | square (i : BlsFp12CyclotomicSquare.RISCV64.Image)
-  | multiply (i : BlsFp12Mul.RISCV64.Image)
+  | square (i : BlsFp12CyclotomicSquareStandard.RISCV64.Image)
+  | multiply (i : BlsFp12MulStandard.RISCV64.Image)
 
 def Image.address (s : CPU) : Image → Addr
   | .wrapper => s.pc
-  | .square i => i.addr (squareAnchor s)
-  | .multiply i => i.addr (multiplyAnchor s)
+  | .square i => i.address (squareAnchor s)
+  | .multiply i => i.address (multiplyAnchor s)
 
 def Image.bytes : Image → List (Array UInt8)
   | .wrapper => riscvInstructions
@@ -29,38 +29,58 @@ def Image.bytes : Image → List (Array UInt8)
   | .multiply i => i.bytes
 
 def text (s : CPU) (i : Image) : Region := ⟨i.address s, byteLength i.bytes + 2⟩
-def stack (s : CPU) : Region := ⟨s.reg 2#5 - 2640#64, 2640⟩
-def savedArea (s : CPU) : Region := slice (stack s) 2528 112
-def resultRegion (s : CPU) : Region := whole (s.reg 10#5)
-def baseRegion (s : CPU) : Region := whole (s.reg 11#5)
-def exponentRegion (s : CPU) : Region := ⟨s.reg 12#5, 8⟩
+def stack (s : CPU) : Region := ⟨s.reg 2#5 - 3728#64, 3728⟩
+def scratch (s : CPU) : Region := slice (stack s) 3104 576
+def savedArea (s : CPU) : Region := slice (stack s) 3680 48
+def resultRegion (s : CPU) : Region := whole (s.reg 12#5)
+def baseRegion (s : CPU) : Region := whole (s.reg 10#5)
+def exponentRegion (s : CPU) : Region := ⟨s.reg 11#5, 8⟩
 def exponent (s : CPU) : Addr := s.mem.read64 (exponentRegion s).base
 
 inductive Constant where
-  | one | squarePool | multiplyPool
+  | one
+  | squarePool (op : BlsFp2MulStandard.Operation)
+  | multiplyPool (op : BlsFp2MulStandard.Operation)
+  | localPool (op : BlsFp12MulStandard.RISCV64.LocalPool)
 
 def constantRegion (s : CPU) : Constant → Region
   | .one => ⟨s.pc + BitVec.ofInt 64 riscvOneDelta, 48⟩
-  | .squarePool => BlsFp12CyclotomicSquare.RISCV64.constants (squareAnchor s)
-  | .multiplyPool => BlsFp12Mul.RISCV64.constants (multiplyAnchor s)
+  | .squarePool op => BlsFp12CyclotomicSquareStandard.RISCV64.arithmeticPool (squareAnchor s) op
+  | .multiplyPool op => BlsFp12MulStandard.RISCV64.arithmeticPool (multiplyAnchor s) op
+  | .localPool op => BlsFp12MulStandard.RISCV64.localPool (multiplyAnchor s) op
 
 def parameters (s : CPU) : BorrowScope where
   shared p := (∃ i, (text s i).Contains p) ∨ (∃ k, (constantRegion s k).Contains p) ∨
-    (baseRegion s).Contains p ∨ ((exponentRegion s).Contains p ∧ ¬(resultRegion s).Contains p)
+    (baseRegion s).Contains p ∨ (exponentRegion s).Contains p
   exclusive p := (resultRegion s).Contains p ∨ (stack s).Contains p
 
-abbrev ReadWindow := BlsFp12Mul.RISCV64.ReadWindow
-abbrev WriteWindow := BlsFp12Mul.RISCV64.WriteWindow
+abbrev ReadWindow (r : Region) (mem : Crypto.RISCV64.Memory) :=
+  ∀ off, off % 8 = 0 → off + 8 ≤ r.bytes → (Access.read (r.base + BitVec.ofNat 64 off) .double).permitted mem = true
+
+abbrev WriteWindow (r : Region) (mem : Crypto.RISCV64.Memory) :=
+  ∀ off, off % 8 = 0 → off + 8 ≤ r.bytes → (Access.write (r.base + BitVec.ofNat 64 off) .double).permitted mem = true
 
 structure Placed (start now : CPU) : Prop where
   image : ∀ i : Image, Crypto.P256.ModAdd.RISCV64.Linked.Loaded i.bytes (i.address start) now.mem
   execute : ∀ i : Image, now.mem.canExec (i.address start) (byteLength i.bytes + 2) = true
+  suffix : ∀ rotate j, (fits : j < (BlsFp12MulStandard.RISCV64.fetchSuffix rotate).size) →
+    now.mem.read8 ((BlsFp12MulStandard.RISCV64.fetchImage rotate).address (multiplyAnchor start) +
+      BitVec.ofNat 64 (byteLength (BlsFp12MulStandard.RISCV64.fetchImage rotate).bytes + j)) =
+      (BlsFp12MulStandard.RISCV64.fetchSuffix rotate)[j].toBitVec
   even : ∀ i : Image, (i.address start).toNat % 2 = 0
 
 structure Invocation (base : Addr) where
   cpu : CPU
   pc : cpu.pc = base
   placed : Placed cpu cpu
+  placement : ∀ i : Image, ChunkCodePlacement i.bytes (i.address cpu) cpu.mem
+  stackAvailable : 3728 ≤ (cpu.reg 2#5).toNat
+  stackRAM : RAMWindow (stack cpu).base 3728
+  resultRAM : RAMWindow (resultRegion cpu).base 576
+  baseRAM : RAMWindow (baseRegion cpu).base 576
+  exponentRAM : RAMWindow (exponentRegion cpu).base 8
+  constantsRAM : ∀ i, RAMWindow (constantRegion cpu i).base (constantRegion cpu i).bytes
+  constantsAligned : ∀ i, (constantRegion cpu i).base.toNat % 8 = 0
   permissions : ScopedPermissions (parameters cpu) cpu.mem
   codeValid : ∀ i, (text cpu i).Valid
   constantsValid : ∀ i, (constantRegion cpu i).Valid
@@ -75,6 +95,8 @@ structure Invocation (base : Addr) where
   stackExponent : (stack cpu).Disjoint (exponentRegion cpu)
   resultCode : ∀ i, (resultRegion cpu).Disjoint (text cpu i)
   resultConstants : ∀ i, (resultRegion cpu).Disjoint (constantRegion cpu i)
+  resultExponent : (resultRegion cpu).Disjoint (exponentRegion cpu)
+  exponentAligned : (exponentRegion cpu).base.toNat % 8 = 0
   resultBase : (resultRegion cpu).Disjoint (baseRegion cpu)
   readBase : ReadWindow (baseRegion cpu) cpu.mem
   readResult : ReadWindow (resultRegion cpu) cpu.mem
@@ -91,10 +113,12 @@ structure Invocation (base : Addr) where
   subgroup : BlsFp12CyclotomicSquare.InSubgroup (BlsFp12Mul.toFp12 (BlsFp12Mul.element cpu.mem (baseRegion cpu).base))
   identity : (BlsFpNeg.ARM64.readWords cpu.mem (constantRegion cpu .one).base).value =
     2 ^ 384 % BlsFpNeg.modulus
-  modulus : ∀ square : Bool, BlsFpNeg.ARM64.readWords cpu.mem
-    (constantRegion cpu (if square then .squarePool else .multiplyPool)).base = BlsFpNeg.modulusWords
+  modulus : ∀ square : Bool, ∀ op, BlsFpMul.RISCV64.readLimbs cpu.mem
+    (constantRegion cpu (if square then .squarePool op else .multiplyPool op)).base = BlsFpNeg.modulusWords
+  localMatch : ∀ op, BlsFpMul.RISCV64.readLimbs cpu.mem (constantRegion cpu (.localPool op)).base = BlsFpNeg.modulusWords
+  localAligned : ∀ op, (constantRegion cpu (.localPool op)).base.toNat % 8 = 0
   inverse : ∀ square : Bool,
-    cpu.mem.read64 ((constantRegion cpu (if square then .squarePool else .multiplyPool)).base + 48#64) =
+    cpu.mem.read64 ((constantRegion cpu (if square then .squarePool .multiply else .multiplyPool .multiply)).base + 48#64) =
       BitVec.ofNat 64 BlsFpMul.negInverse
 
 structure SamePublic (a b : CPU) : Prop where
@@ -106,21 +130,25 @@ structure SamePublic (a b : CPU) : Prop where
   exponentPtr : (exponentRegion a).base = (exponentRegion b).base
   exponentValue : exponent a = exponent b
 
-theorem savedArea_base (s : CPU) : (savedArea s).base = s.reg 2#5 - 112#64 := by
-  change s.reg 2#5 - 2640#64 + 2528#64 = _
+theorem savedArea_base (s : CPU) : (savedArea s).base = s.reg 2#5 - 48#64 := by
+  change s.reg 2#5 - 3728#64 + 3680#64 = _
   bv_omega
 
-theorem squareStack_slice {start child : CPU} (sp : child.reg 2#5 = (savedArea start).base) :
-    BlsFp12CyclotomicSquare.RISCV64.stack child = slice (stack start) 1264 1264 := by
-  change (⟨child.reg 2#5 - 1264#64, 1264⟩ : Region) = ⟨start.reg 2#5 - 2640#64 + 1264#64, 1264⟩
-  rw [sp, savedArea_base]
+theorem scratch_base (s : CPU) : (scratch s).base = s.reg 2#5 - 624#64 := by
+  change s.reg 2#5 - 3728#64 + 3104#64 = _
+  bv_omega
+
+theorem squareStack_slice {start child : CPU} (sp : child.reg 2#5 = (scratch start).base) :
+    BlsFp12CyclotomicSquareStandard.RISCV64.frame child = slice (stack start) 1264 1840 := by
+  change (⟨child.reg 2#5 - 1840#64, 1840⟩ : Region) = ⟨start.reg 2#5 - 3728#64 + 1264#64, 1840⟩
+  rw [sp, scratch_base]
   congr 1
   bv_omega
 
-theorem multiplyStack_slice {start child : CPU} (sp : child.reg 2#5 = (savedArea start).base) :
-    BlsFp12Mul.RISCV64.stack child = slice (stack start) 0 2528 := by
-  change (⟨child.reg 2#5 - 2528#64, 2528⟩ : Region) = ⟨start.reg 2#5 - 2640#64 + 0#64, 2528⟩
-  rw [sp, savedArea_base]
+theorem multiplyStack_slice {start child : CPU} (sp : child.reg 2#5 = (scratch start).base) :
+    BlsFp12MulStandard.RISCV64.frame child = slice (stack start) 0 3104 := by
+  change (⟨child.reg 2#5 - 3104#64, 3104⟩ : Region) = ⟨start.reg 2#5 - 3728#64 + 0#64, 3104⟩
+  rw [sp, scratch_base]
   congr 1
   bv_omega
 

@@ -6,13 +6,15 @@ set_option maxRecDepth 15000
 
 namespace Crypto.BlsFp12CyclotomicPow.X86_64
 
+variable [FeatureProfile]
+
 open X86
 open Crypto.X86_64 (Event)
 open Crypto.X86_64 (byteView)
 open Crypto.BlsFp12Mul (values fromFp12)
 
 def topEvents (s : Cpu) : List Event :=
-  [(s.rip + 0x632#64, scanTop, []),
+  [(s.rip + 0x248#64, scanTop, []),
    (s.rip + BitVec.ofNat 64 (latchOffset true), decrement, []),
    (s.rip + BitVec.ofNat 64 (latchOffset true + 4), latchInstruction true, [])]
 
@@ -66,16 +68,5 @@ theorem run_top {base : Val} (c : Invocation base) (s : Cpu) (seed : PositiveRes
       exact prefix_top (exponent c.cpu) nonzero
     exact ⟨test.state, by simpa [exitOrLoop, i, nz] using test.pc, word,
       by rw [prefixValue, pow_one]; exact seedValue⟩
-
-theorem from_top {base : Val} (c : Invocation base) (s : Cpu) (seed : PositiveResult c.cpu s)
-    (nonzero : exponent c.cpu ≠ 0#64) :
-    ∃ out events, Path c.cpu c.authority s events out ∧ LoopDone c.cpu out := by
-  obtain ⟨next, run, ended, begins⟩ := run_top c s seed nonzero
-  have fits := top_in_word (exponent c.cpu) nonzero
-  cases h : topBit (exponent c.cpu) with
-  | zero => exact ⟨next, _, run, ended h⟩
-  | succ j =>
-    obtain ⟨out, _, body, done⟩ := finish_low_bits c next j (by omega) (begins j h)
-    exact ⟨out, _, run.append body, done⟩
 
 end Crypto.BlsFp12CyclotomicPow.X86_64

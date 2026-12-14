@@ -32,6 +32,7 @@ def Execution {base : Addr} (c : Invocation base) (env : c.Environment)
 structure Result {base : Addr} (c : Invocation base) (out : CPU) : Prop where
   value : values out.mem (resultRegion c.cpu).base =
     reference (element c.cpu.mem (baseRegion c.cpu).base) (exponent c.cpu)
+  status : out.reg 10#5 = 0#64
   pc : out.pc = c.cpu.reg 1#5
   sp : out.reg 2#5 = c.cpu.reg 2#5
   saved : ∀ i : Fin 13, out.reg (frameSlot i.val).register = c.cpu.reg (frameSlot i.val).register
@@ -50,7 +51,7 @@ private theorem transport {base : Addr} (c : Invocation base) {state out : CPU} 
   have low : readFp6 out.mem p = readFp6 state.mem p := by simpa [coefficientAt] using words 0
   have high : readFp6 out.mem (p + 288#64) = readFp6 state.mem (p + 288#64) := words 1
   have resultValue : values out.mem p = values state.mem p := by unfold values; rw [low, high]
-  exact ⟨resultValue.trans native.value, agree.pc.symm.trans native.pc,
+  exact ⟨resultValue.trans native.value, (regs _).trans native.status, agree.pc.symm.trans native.pc,
     (regs _).trans native.sp, fun i => (regs _).trans (native.saved i),
     ⟨(regs _).trans (path.platform _ (.inl rfl)), (regs _).trans (path.platform _ (.inr rfl))⟩,
     fun p grant ws wo => (agree.memory p grant).symm.trans (native.frame p ws wo)⟩

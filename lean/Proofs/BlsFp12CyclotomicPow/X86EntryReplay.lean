@@ -3,9 +3,11 @@ import Proofs.BlsFp12CyclotomicPow.X86BranchEffects
 
 set_option autoImplicit false
 set_option maxRecDepth 17000
-set_option maxHeartbeats 5500000
+set_option maxHeartbeats 1100000
 
 namespace Crypto.BlsFp12CyclotomicPow.X86_64
+
+variable [FeatureProfile]
 
 open X86 Crypto.Baseline
 open Crypto.X86_64 (Event DataByte)
@@ -54,26 +56,26 @@ theorem capture_grants {base : Val} (c : Invocation base) : Grants c.authority c
   · intro i fits j byte _
     have bound : i < 48 := fits
     have address : c.cpu.regs.get .rsp - BitVec.ofNat 64 (i + 8) + BitVec.ofNat 64 j =
-        (stack c.cpu).base + BitVec.ofNat 64 (2416 - i + j) := by
+        (stack c.cpu).base + BitVec.ofNat 64 (3552 - i + j) := by
       apply BitVec.eq_of_toNat_eq
       simp only [stack, BitVec.toNat_sub, BitVec.toNat_add, BitVec.toNat_ofNat, Nat.reducePow, Nat.reduceMod]
       omega
     rw [address]
-    exact c.writeStack _ (caller_region_contains_offset _ c.stackValid _ (by change _ < 2424; omega))
-  · change Grants c.authority [move .rbx .rdi, move .rbp .rsi, Crypto.Poly1305.X86_64.loadWord .r12 .rdx 0 3]
-      (execute (callerEnter 8#64 4) c.cpu)
+    exact c.writeStack _ (caller_region_contains_offset _ c.stackValid _ (by change _ < 3560; omega))
+  · change Grants c.authority [move .rbx .rdx, move .rbp .rdi, Crypto.Poly1305.X86_64.loadWord .r12 .rsi 0 3]
+      (execute (callerEnter 584#64 7) c.cpu)
     rw [caller_enter_execution _ _ _ c.live]
-    let q := enteredCaller c.cpu 8#64 4
+    let q := enteredCaller c.cpu 584#64 7
     have running : q.ms = none := c.live
-    let mid := step (move .rbp .rsi) (step (move .rbx .rdi) q)
-    have inPtr : mid.regs.get .rdx = (exponentRegion c.cpu).base := by
-      obtain ⟨_, _, regs, _⟩ := Crypto.Poly1305.X86_64.entered_caller_state c.cpu 8#64 4
-      rw [show mid = moveState (moveState q .rbx .rdi) .rbp .rsi by
+    let mid := step (move .rbp .rdi) (step (move .rbx .rdx) q)
+    have inPtr : mid.regs.get .rsi = (exponentRegion c.cpu).base := by
+      obtain ⟨_, _, regs, _⟩ := Crypto.Poly1305.X86_64.entered_caller_state c.cpu 584#64 7
+      rw [show mid = moveState (moveState q .rbx .rdx) .rbp .rdi by
         unfold mid
-        rw [move_eval q .rbx .rdi running, move_eval (moveState q .rbx .rdi) .rbp .rsi running]]
+        rw [move_eval q .rbx .rdx running, move_eval (moveState q .rbx .rdx) .rbp .rdi running]]
       simp (config := {decide := true}) [moveState, q, regs, exponentRegion, Regs.get_set_ne]
     refine ⟨⟨[], rfl, by simp⟩, ⟨[], rfl, by simp⟩, ⟨[⟨false, (exponentRegion c.cpu).base, 8⟩], ?_, ?_⟩, trivial⟩
-    · change some ([⟨false, (Crypto.ChaCha20.X86_64.fromReg .rdx).addr mid (mid.rip + 3#64), 8⟩] : List DataAccess) =
+    · change some ([⟨false, (Crypto.ChaCha20.X86_64.fromReg .rsi).addr mid (mid.rip + 3#64), 8⟩] : List DataAccess) =
         some ([⟨false, (exponentRegion c.cpu).base, 8⟩] : List DataAccess)
       simp [Crypto.ChaCha20.X86_64.fromReg, Ea.addr, Ea.offset, inPtr]
     · intro access belongs p hit
@@ -99,18 +101,18 @@ theorem dispatch_run {base : Val} (c : Invocation base) {s : Cpu}
     (captured : Captured c.cpu s) (placed : Placed c.cpu s c.authority) :
     let out := execute dispatch s
     Path c.cpu c.authority s
-      [(c.cpu.rip + 0x17#64, test .r12, []), (c.cpu.rip + 0x1a#64, ⟨.jcc .ne 0x21b#64, 6⟩, [])] out ∧ Placed c.cpu out c.authority ∧
+      [(c.cpu.rip + 0x1a#64, test .r12, []), (c.cpu.rip + 0x1d#64, ⟨.jcc .ne 0x20e#64, 6⟩, [])] out ∧ Placed c.cpu out c.authority ∧
       Pointers c.cpu out ∧ out.ms = none ∧ out.mem = s.mem ∧
-      out.rip = c.cpu.rip + (if exponent c.cpu = 0#64 then 0x20#64 else 0x23b#64) := by
+      out.rip = c.cpu.rip + (if exponent c.cpu = 0#64 then 0x23#64 else 0x231#64) := by
   let testOp := test .r12
-  let branch : Instr := ⟨.jcc .ne 0x21b#64, 6⟩
+  let branch : Instr := ⟨.jcc .ne 0x20e#64, 6⟩
   let mid := step testOp s
-  have testDecode : decodeAt 0x17 = some testOp := by decide +kernel
+  have testDecode : decodeAt 0x1a = some testOp := by decide +kernel
   have testForm : WrapperForm testOp := .scalar ⟨.bin .test .q (.reg .r12) (.reg .r12), rfl⟩
   have front := step_at placed captured.live captured.pc (by decide) (by decide +kernel)
     testDecode testForm (show observed s testOp = some [] from rfl) (by simp)
   have midShape := step_test_reg_reg (s := s) (len := 3) .q .r12 .r12 captured.live
-  have midPC : mid.rip = c.cpu.rip + BitVec.ofNat 64 0x1a := by
+  have midPC : mid.rip = c.cpu.rip + BitVec.ofNat 64 0x1d := by
     change (step testOp s).rip = _
     rw [show testOp = ⟨.bin .test .q (.reg .r12) (.reg .r12), 3⟩ from rfl, midShape, captured.pc, BitVec.add_assoc]
     rfl
@@ -119,11 +121,11 @@ theorem dispatch_run {base : Val} (c : Invocation base) {s : Cpu}
     rw [show testOp = ⟨.bin .test .q (.reg .r12) (.reg .r12), 3⟩ from rfl, midShape]
     exact captured.live
   have tail := step_at (LinkedReplay.placed front placed) midLive midPC (by decide) (by decide +kernel)
-    linked_sites.1 (.branch .ne 0x21b#64 6 rfl) (show observed mid branch = some [] from rfl) (by simp)
+    linked_sites.1 (.branch .ne 0x20e#64 6 rfl) (show observed mid branch = some [] from rfl) (by simp)
   have run := front.append tail
-  have target : canonical (s.rip + 0x224#64) = true := by
+  have target : canonical (s.rip + 0x217#64) = true := by
     rw [captured.pc, BitVec.add_assoc]
-    exact wrapper_canonical placed 0x23b (by decide +kernel)
+    exact wrapper_canonical placed 0x231 (by decide +kernel)
   obtain ⟨pc, regs, mem, live⟩ := dispatch_effect s captured.live target
   change (execute dispatch s).rip = _ at pc
   change (execute dispatch s).regs = _ at regs

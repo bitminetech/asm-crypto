@@ -3,7 +3,7 @@ import Proofs.HMACSHA256.BorrowedNative
 
 set_option autoImplicit false
 set_option maxRecDepth 14000
-set_option maxHeartbeats 4000000
+set_option maxHeartbeats 850000
 
 namespace Crypto.BlsFp12CyclotomicPow.ARM64
 
@@ -19,8 +19,8 @@ theorem Observe.Call.public_trace {base : Word} {c d : Invocation base} {events 
     events = exits := by
   obtain ⟨left, rfl, traceC⟩ := first.stages
   obtain ⟨right, rfl, traceD⟩ := second.stages
-  have stack : (saveArea c.cpu).base = (saveArea d.cpu).base := by
-    rw [save_base, save_base, same.stack]
+  have stack : (scratch c.cpu).base = (scratch d.cpu).base := by
+    rw [scratch_base, scratch_base, same.stack]
   have head : headerEvents c = headerEvents d := by
     simp only [headerEvents, same.pc, same.stack, same.exponentAddress, same.exponentWord, stack]
   have ret : returnEvents c = returnEvents d := by
@@ -42,12 +42,17 @@ theorem Observe.Call.public_trace {base : Word} {c d : Invocation base} {events 
   rw [head, ret, rounds]
   simp only [bodyEvents, same.exponentWord, stack, same.result, same.input]
 
-def stepBound : Nat := 96 + 63 * maxRound
+def stepBound : Nat := 387 + 63 * maxRound
 
-private theorem header_count {base : Word} (c : Invocation base) : (headerEvents c).length = 11 := rfl
-private theorem return_count {base : Word} (c : Invocation base) : (returnEvents c).length = 7 := rfl
+private theorem header_count {base : Word} (c : Invocation base) : (headerEvents c).length = 12 := rfl
+private theorem return_count {base : Word} (c : Invocation base) : (returnEvents c).length = 9 := rfl
 private theorem zero_count (pc sp dst one : Word) : (zeroEvents pc sp dst one).length = 43 := rfl
-private theorem positive_count (pc sp src dst : Word) : (positiveEvents pc sp src dst).length = 74 := rfl
+private theorem positive_count (pc sp src dst : Word) : (positiveEvents pc sp src dst).length = 362 := by
+  have len (n : Nat) : (moveSeries (pc+8#64) sp src dst n).length = 5 * n := by
+    induction n with
+    | zero => rfl
+    | succ n ih => rw [moveSeries, List.length_append, ih, Nat.mul_succ]; rfl
+  rw [positiveEvents, List.length_append,len]; rfl
 private theorem seek_count (pc sp : Word) (top : Nat) : (seekEvents pc sp top).length = 4 := rfl
 
 theorem Observe.Call.bounded {base : Word} {c : Invocation base} {events : List InstructionObservation}
@@ -55,7 +60,7 @@ theorem Observe.Call.bounded {base : Word} {c : Invocation base} {events : List 
   obtain ⟨rounds, rfl, seen⟩ := trace.stages
   simp only [List.length_append, header_count, return_count, bodyEvents]
   by_cases zero : exponent c.cpu = 0#64
-  · rw [if_pos zero, zero_count]
+  · rw [if_pos zero, List.length_append, zero_count, List.length_singleton]
     unfold stepBound
     omega
   · rw [if_neg zero, List.length_append, List.length_append, positive_count, seek_count]
@@ -81,10 +86,11 @@ structure ScheduledResult {base : Word} (c : Invocation base) (out : Arm64.State
   live : out.status = .Running
   saved : ∀ i : Fin 12, out.readReg64 (savedRegister i.val) = c.cpu.readReg64 (savedRegister i.val)
   platform : PlatformFrame c.cpu out
+  status : out.readReg64 .x0 = 0#64
   frame : ∀ p, (parameters base c.cpu).protected p → ¬(parameters base c.cpu).exclusive p →
     out.mem.cells p = c.cpu.mem.cells p
 
-private theorem transport_result {base : Word} {c : Invocation base} {serial out : Arm64.State}
+theorem transport_result {base : Word} {c : Invocation base} {serial out : Arm64.State}
     (cpu : CPUProjection serial = CPUProjection out)
     (cell : SameCellsOn (parameters base c.cpu).protected serial.mem out.mem) (result : NativeResult c serial) :
     ScheduledResult c out := by
@@ -108,6 +114,7 @@ private theorem transport_result {base : Word} {c : Invocation base} {serial out
     ⟨(view .x18).trans result.platform.register, (congrArg Arm64.State.vregs cpu).symm.trans result.platform.vectors,
       (congrArg Arm64.State.fpsr cpu).symm.trans result.platform.fpsr,
       (congrArg Arm64.State.tpidrEl0 cpu).symm.trans result.platform.thread⟩,
+    (view _).trans result.status,
     fun p held away => (cell p held).symm.trans (result.frame p away)⟩
 
 abbrev Environment {base : Word} (c : Invocation base) :=

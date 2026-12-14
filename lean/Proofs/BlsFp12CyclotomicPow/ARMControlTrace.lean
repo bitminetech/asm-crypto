@@ -14,7 +14,7 @@ def quiet (s : Arm64.State) : InstructionObservation :=
 
 theorem positive_trace (s : Arm64.State) :
     instructionObservation positive s =
-      ⟨s.pc, s.pc + (if s.readReg64 .x21 = 0#64 then 4#64 else 204#64), s.sp, s.sp, []⟩ := by
+      ⟨s.pc, s.pc + (if s.readReg64 .x21 = 0#64 then 4#64 else 180#64), s.sp, s.sp, []⟩ := by
   have eq := positive_effect s
   unfold instructionObservation
   change (⟨s.pc, (runDecoded [positive] s).pc, s.sp, (runDecoded [positive] s).sp, []⟩ :
@@ -25,7 +25,7 @@ theorem positive_trace (s : Arm64.State) :
 theorem test_trace (s : Arm64.State) (bounded : (s.readReg64 .x22).toNat < 64) :
     decodedEvents [testBit, skipMultiply] s =
       [quiet s, ⟨s.pc + 4#64,
-        s.pc + (if (s.readReg64 .x21).getLsbD (s.readReg64 .x22).toNat then 8#64 else 24#64),
+        s.pc + (if (s.readReg64 .x21).getLsbD (s.readReg64 .x22).toNat then 8#64 else 28#64),
         s.sp, s.sp, []⟩] := by
   let shift := runDecoded [testBit] s
   have shiftPC : shift.pc = s.pc + 4#64 := by
@@ -36,7 +36,7 @@ theorem test_trace (s : Arm64.State) (bounded : (s.readReg64 .x22).toNat < 64) :
     rw [shift_effect]; rfl
   have testSP : (runDecoded [testBit, skipMultiply] s).sp = s.sp := by
     change (runDecoded [skipMultiply] shift).sp = _
-    change (if (shift.readReg64 .x9).getLsbD 0 == false then shift.setPC (shift.pc + 20#64)
+    change (if (shift.readReg64 .x9).getLsbD 0 == false then shift.setPC (shift.pc + 24#64)
       else shift.advancePC).sp = _
     split <;> exact shiftSP
   change ([⟨s.pc, shift.pc, s.sp, shift.sp, []⟩,
@@ -47,11 +47,11 @@ theorem test_trace (s : Arm64.State) (bounded : (s.readReg64 .x22).toNat < 64) :
 
 theorem latch_trace (s : Arm64.State) (bounded : (s.readReg64 .x22).toNat < 64) :
     decodedEvents latch s =
-      [quiet s, ⟨s.pc + 4#64, s.pc + (if s.readReg64 .x22 = 0#64 then 8#64 else -36#64),
+      [quiet s, ⟨s.pc + 4#64, s.pc + (if s.readReg64 .x22 = 0#64 then 8#64 else -68#64),
         s.sp, s.sp, []⟩] := by
   let mid := runDecoded [decrement] s
   have outSP : (runDecoded latch s).sp = s.sp := by
-    change (if Arm64.ConditionHolds .GE mid.pstate then mid.setPC (mid.pc + (-40#64))
+    change (if Arm64.ConditionHolds .GE mid.pstate then mid.setPC (mid.pc + (-72#64))
       else mid.advancePC).sp = _
     split <;> rfl
   change ([⟨s.pc, mid.pc, s.sp, mid.sp, []⟩, ⟨mid.pc, (runDecoded latch s).pc, mid.sp,

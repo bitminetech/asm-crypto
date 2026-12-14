@@ -1,12 +1,19 @@
 import Proofs.X86_64.LinkedExecution
 import Proofs.BlsFp12CyclotomicPow.X86Control
-import Proofs.BlsFp12CyclotomicSquare.X86Equal
-import Proofs.BlsFp12Mul.X86Equal
+import Proofs.BlsFp12CyclotomicSquareStandard.X86Equal
+import Proofs.BlsFp12MulStandard.X86Equal
 
 set_option autoImplicit false
 set_option maxRecDepth 15000
 
 namespace Crypto.BlsFp12CyclotomicPow.X86_64
+
+abbrev FeatureProfile := BlsFp12MulStandard.X86_64.FeatureProfile
+
+variable [FeatureProfile]
+
+instance squareProfile : BlsFp12CyclotomicSquareStandard.X86_64.FeatureProfile :=
+  ⟨BlsFp12MulStandard.X86_64.hasADX⟩
 
 open X86 Crypto.Baseline
 open Crypto.X86_64 (byteView)
@@ -18,8 +25,8 @@ open Crypto.BlsFp12Mul (whole isCanonical element toFp12)
 
 inductive Image where
   | wrapper
-  | square (i : BlsFp12CyclotomicSquare.X86_64.Image)
-  | multiply (i : BlsFp12Mul.X86_64.Image)
+  | square (i : BlsFp12CyclotomicSquareStandard.X86_64.Image)
+  | multiply (i : BlsFp12MulStandard.X86_64.Image)
 
 def squareAnchor (s : Cpu) : Cpu := {s with rip := s.rip + BitVec.ofInt 64 x86SquareDelta}
 def multiplyAnchor (s : Cpu) : Cpu := {s with rip := s.rip + BitVec.ofInt 64 x86MultiplyDelta}
@@ -31,32 +38,37 @@ def Image.bytes : Image → List (Array UInt8)
 
 def Image.address (s : Cpu) : Image → Val
   | .wrapper => s.rip
-  | .square i => i.addr (squareAnchor s)
-  | .multiply i => i.addr (multiplyAnchor s)
+  | .square i => i.address (squareAnchor s)
+  | .multiply i => i.address (multiplyAnchor s)
 
 def text (s : Cpu) (i : Image) : Region := ⟨i.address s, Crypto.Keccak256.byteLength i.bytes⟩
 
-def stack (s : Cpu) : Region := ⟨s.regs.get .rsp - 2424#64, 2424⟩
-def parentFrame (s : Cpu) : Region := slice (stack s) 2360 64
-def savedArea (s : Cpu) : Region := slice (stack s) 2376 48
-def callLink (s : Cpu) : Region := slice (stack s) 2360 8
+def stack (s : Cpu) : Region := ⟨s.regs.get .rsp - 3560#64, 3560⟩
+def parentFrame (s : Cpu) : Region := slice (stack s) 2920 640
+def scratch (s : Cpu) : Region := slice (stack s) 2928 576
+def savedArea (s : Cpu) : Region := slice (stack s) 3512 48
+def callLink (s : Cpu) : Region := slice (stack s) 2920 8
 def link (s : Cpu) : Region := ⟨s.regs.get .rsp, 8⟩
-def resultRegion (s : Cpu) : Region := whole (s.regs.get .rdi)
-def baseRegion (s : Cpu) : Region := whole (s.regs.get .rsi)
-def exponentRegion (s : Cpu) : Region := ⟨s.regs.get .rdx, 8⟩
+def resultRegion (s : Cpu) : Region := whole (s.regs.get .rdx)
+def baseRegion (s : Cpu) : Region := whole (s.regs.get .rdi)
+def exponentRegion (s : Cpu) : Region := ⟨s.regs.get .rsi, 8⟩
 
 inductive Constant where
-  | one | squarePool | multiplyPool
+  | one
+  | squarePool (op : BlsFp2MulStandard.Operation)
+  | multiplyPool (op : BlsFp2MulStandard.Operation)
+  | localPool (op : BlsFp12MulStandard.X86_64.LocalPool)
 
 def constantRegion (s : Cpu) : Constant → Region
   | .one => ⟨s.rip + BitVec.ofInt 64 x86OneDelta, 48⟩
-  | .squarePool => BlsFp12CyclotomicSquare.X86_64.pool (squareAnchor s)
-  | .multiplyPool => BlsFp12Mul.X86_64.pool (multiplyAnchor s)
+  | .squarePool op => BlsFp12CyclotomicSquareStandard.X86_64.arithmeticPool (squareAnchor s) op
+  | .multiplyPool op => BlsFp12MulStandard.X86_64.arithmeticPool (multiplyAnchor s) op
+  | .localPool op => BlsFp12MulStandard.X86_64.localPool (multiplyAnchor s) op
 
 def parameters (s : Cpu) : BorrowScope where
   shared p := (∃ i, (text s i).Contains p) ∨ (∃ k, (constantRegion s k).Contains p) ∨
     (link s).Contains p ∨ (baseRegion s).Contains p ∨
-    ((exponentRegion s).Contains p ∧ ¬(resultRegion s).Contains p)
+    (exponentRegion s).Contains p
   exclusive p := (resultRegion s).Contains p ∨ (stack s).Contains p
 
 structure Placed (start now : Cpu) (auth : Authority) : Prop where
@@ -92,6 +104,8 @@ structure Invocation (base : Val) where
   resultCode : ∀ i, (resultRegion cpu).Disjoint (text cpu i)
   resultConstants : ∀ i, (resultRegion cpu).Disjoint (constantRegion cpu i)
   resultLink : (resultRegion cpu).Disjoint (link cpu)
+  resultExponent : (resultRegion cpu).Disjoint (exponentRegion cpu)
+  exponentAligned : (exponentRegion cpu).base.toNat % 8 = 0
   resultBase : (resultRegion cpu).Disjoint (baseRegion cpu)
   readBase : Read (baseRegion cpu) authority
   readResult : Read (resultRegion cpu) authority
@@ -101,6 +115,15 @@ structure Invocation (base : Val) where
   readConstants : ∀ i, Read (constantRegion cpu i) authority
   writeStack : Write (stack cpu) authority
   writeResult : Write (resultRegion cpu) authority
+  stackAvailable : 3560 ≤ (cpu.regs.get .rsp).toNat
+  squareTargets : ∀ stage ∈ BlsFp12CyclotomicSquareStandard.X86_64.stages,
+    canonical (BlsFp12CyclotomicSquareStandard.X86_64.callee stage.1 (squareAnchor cpu).rip) = true
+  squareLinks : ∀ stage ∈ BlsFp12CyclotomicSquareStandard.X86_64.stages,
+    canonical (BlsFp12CyclotomicSquareStandard.X86_64.resume stage.2 (squareAnchor cpu).rip) = true
+  multiplyTargets : ∀ stage ∈ BlsFp12MulStandard.X86_64.stages,
+    canonical (BlsFp12MulStandard.X86_64.callee stage.1 (multiplyAnchor cpu).rip) = true
+  multiplyLinks : ∀ stage ∈ BlsFp12MulStandard.X86_64.stages,
+    canonical (BlsFp12MulStandard.X86_64.resume stage.2 (multiplyAnchor cpu).rip) = true
   stackAligned : (cpu.regs.get .rsp).toNat % 16 = 8
   returnCanonical : X86.canonical (cpu.mem.readSize .q (link cpu).base) = true
   baseAligned : (baseRegion cpu).base.toNat % 8 = 0
@@ -109,10 +132,12 @@ structure Invocation (base : Val) where
   subgroup : BlsFp12CyclotomicSquare.InSubgroup (toFp12 (element (byteView cpu.mem) (baseRegion cpu).base))
   identity : (BlsFpNeg.ARM64.readWords (byteView cpu.mem) (constantRegion cpu .one).base).value =
     2 ^ 384 % BlsFpNeg.modulus
-  modulus : ∀ square : Bool, BlsFpNeg.ARM64.readWords (byteView cpu.mem)
-    (constantRegion cpu (if square then .squarePool else .multiplyPool)).base = BlsFpNeg.modulusWords
+  modulus : ∀ square : Bool, ∀ op, BlsFpMul.X86_64.readLimbs cpu.mem
+    (constantRegion cpu (if square then .squarePool op else .multiplyPool op)).base = BlsFpNeg.modulusWords
+  localMatch : ∀ op, BlsFpMul.X86_64.readLimbs cpu.mem (constantRegion cpu (.localPool op)).base = BlsFpNeg.modulusWords
+  localAligned : ∀ op, (constantRegion cpu (.localPool op)).base.toNat % 8 = 0
   inverse : ∀ square : Bool,
-    cpu.mem.readSize .q ((constantRegion cpu (if square then .squarePool else .multiplyPool)).base + 48#64) =
+    cpu.mem.readSize .q ((constantRegion cpu (if square then .squarePool .multiply else .multiplyPool .multiply)).base + 48#64) =
       BitVec.ofNat 64 BlsFpMul.negInverse
 
 def exponent (s : Cpu) : Val := s.mem.readSize .q (exponentRegion s).base
@@ -126,26 +151,26 @@ structure SamePublic (a b : Cpu) : Prop where
   exponentValue : exponent a = exponent b
   returnPC : a.mem.readSize .q (link a).base = b.mem.readSize .q (link b).base
 
-theorem call_link_addr (s : Cpu) : (callLink s).base = s.regs.get .rsp - 64#64 := by
-  change s.regs.get .rsp - 2424#64 + 2360#64 = _
+theorem call_link_addr (s : Cpu) : (callLink s).base = s.regs.get .rsp - 640#64 := by
+  change s.regs.get .rsp - 3560#64 + 2920#64 = _
   bv_omega
 
 theorem square_stack_slice {initial child : Cpu} (sp : child.regs.get .rsp = (callLink initial).base) :
-    BlsFp12CyclotomicSquare.X86_64.stack child = slice (stack initial) 1216 1144 := by
-  unfold BlsFp12CyclotomicSquare.X86_64.stack
+    BlsFp12CyclotomicSquareStandard.X86_64.frame child = slice (stack initial) 1216 1704 := by
+  unfold BlsFp12CyclotomicSquareStandard.X86_64.frame
   rw [sp, call_link_addr]
-  apply congrArg (fun a => Region.mk a 1144)
-  change initial.regs.get .rsp - 64#64 - 1144#64 =
-    initial.regs.get .rsp - 2424#64 + 1216#64
+  apply congrArg (fun a => Region.mk a 1704)
+  change initial.regs.get .rsp - 640#64 - 1704#64 =
+    initial.regs.get .rsp - 3560#64 + 1216#64
   bv_omega
 
 theorem multiply_stack_slice {initial child : Cpu} (sp : child.regs.get .rsp = (callLink initial).base) :
-    BlsFp12Mul.X86_64.stack child = slice (stack initial) 0 2360 := by
-  unfold BlsFp12Mul.X86_64.stack
+    BlsFp12MulStandard.X86_64.frame child = slice (stack initial) 0 2920 := by
+  unfold BlsFp12MulStandard.X86_64.frame
   rw [sp, call_link_addr]
-  apply congrArg (fun a => Region.mk a 2360)
-  change initial.regs.get .rsp - 64#64 - 2360#64 =
-    initial.regs.get .rsp - 2424#64 + 0#64
+  apply congrArg (fun a => Region.mk a 2920)
+  change initial.regs.get .rsp - 640#64 - 2920#64 =
+    initial.regs.get .rsp - 3560#64 + 0#64
   bv_omega
 
 end Crypto.BlsFp12CyclotomicPow.X86_64

@@ -9,6 +9,7 @@ set_option maxHeartbeats 3500000
 
 namespace Crypto.BlsFp12CyclotomicPow.X86_64
 
+variable [FeatureProfile]
 open X86
 open Crypto.X86_64 (ScalarLeaf)
 open Crypto.Baseline
@@ -25,28 +26,28 @@ private theorem all_scalar (ops : List Instr) (checked : ops.all (fun i => (scal
   exact ⟨form, valid⟩
 
 private theorem capture_tail (u : Cpu) (live : u.ms = none) :
-    observations [move .rbx .rdi, move .rbp .rsi, loadWord .r12 .rdx 0 3] u =
-      [(u.rip, move .rbx .rdi, []), (u.rip + 3#64, move .rbp .rsi, []),
-       (u.rip + 6#64, loadWord .r12 .rdx 0 3, [⟨false, u.regs.get .rdx, 8⟩])] := by
+    observations [move .rbx .rdx, move .rbp .rdi, loadWord .r12 .rsi 0 3] u =
+      [(u.rip, move .rbx .rdx, []), (u.rip + 3#64, move .rbp .rdi, []),
+       (u.rip + 6#64, loadWord .r12 .rsi 0 3, [⟨false, u.regs.get .rsi, 8⟩])] := by
   simp only [observations]
-  rw [move_eval _ .rbx .rdi live, move_eval _ .rbp .rsi (by exact live)]
+  rw [move_eval _ .rbx .rdx live, move_eval _ .rbp .rdi (by exact live)]
   simp (config := {decide := true}) [moveState, observed, move, loadWord, fromReg,
     Crypto.X86_64.dataAccesses, Crypto.X86_64.operandAccess, Ea.addr, Ea.offset, Regs.get_set_ne, BitVec.add_assoc]
 
 theorem capture_public {s t : Cpu} (same : SamePublic s t) (left : s.ms = none) (right : t.ms = none) :
     observations capture s = observations capture t := by
-  have scalar := all_scalar (callerEnter 8#64 4) (by decide +kernel)
-  have enter : observations (callerEnter 8#64 4) s = observations (callerEnter 8#64 4) t :=
-    (scalar_bridge _ s scalar).trans ((caller_enter_public 8#64 4 same.pc same.stack left right).trans
+  have scalar := all_scalar (callerEnter 584#64 7) (by decide +kernel)
+  have enter : observations (callerEnter 584#64 7) s = observations (callerEnter 584#64 7) t :=
+    (scalar_bridge _ s scalar).trans ((caller_enter_public 584#64 7 same.pc same.stack left right).trans
       (scalar_bridge _ t scalar).symm)
-  let front := callerEnter 8#64 4
-  let moves := [move .rbx .rdi, move .rbp .rsi, loadWord .r12 .rdx 0 3]
-  let u := enteredCaller s 8#64 4
-  let v := enteredCaller t 8#64 4
-  have sa := entered_caller_state s 8#64 4
-  have sb := entered_caller_state t 8#64 4
+  let front := callerEnter 584#64 7
+  let moves := [move .rbx .rdx, move .rbp .rdi, loadWord .r12 .rsi 0 3]
+  let u := enteredCaller s 584#64 7
+  let v := enteredCaller t 584#64 7
+  have sa := entered_caller_state s 584#64 7
+  have sb := entered_caller_state t 584#64 7
   have pc : u.rip = v.rip := by dsimp only [u, v]; rw [sa.2.1, sb.2.1, same.pc]
-  have addr : u.regs.get .rdx = v.regs.get .rdx := by
+  have addr : u.regs.get .rsi = v.regs.get .rsi := by
     dsimp only [u, v]
     rw [sa.2.2.1, sb.2.2.1]
     simpa (config := {decide := true}) [Regs.get_set_ne] using same.exponentPtr
@@ -62,26 +63,14 @@ theorem capture_public {s t : Cpu} (same : SamePublic s t) (left : s.ms = none) 
 
 theorem return_public {s t : Cpu} (pc : s.rip = t.rip) (sp : s.regs.get .rsp = t.regs.get .rsp)
     (left : s.ms = none) (right : t.ms = none) : observations release s = observations release t := by
-  have scalar := all_scalar (release) (by decide +kernel)
-  rw [scalar_bridge _ s scalar, scalar_bridge _ t scalar, return_partition]
-  exact caller_return_public 8#64 4 pc sp left right
-
-theorem positive_public {start other s t : Cpu} (same : SamePublic start other)
-    (pc : s.rip = t.rip) (left : Running start s) (right : Running other t) :
-    observations initPositive s = observations initPositive t := by
-  have head : observations [positiveLoad, outAddress] s = observations [positiveLoad, outAddress] t := by
-    simp (config := {decide := true}) [observations, positiveLoad, outAddress, observed, Crypto.X86_64.dataAccesses,
-      step, Cpu.stopped, Cpu.setReg, Cpu.setRip, left.live, right.live, pc]
-  rw [initPositive, observations_append, observations_append, head]
-  congr 1
-  apply copy_public
-  · rw [positive_args _ left.live, positive_args _ right.live, pc]
-  · rw [positive_args _ left.live, positive_args _ right.live]
-    simpa (config := {decide := true}) [Regs.get_set_ne, left.pointers.operand, right.pointers.operand] using same.operand
-  · rw [positive_args _ left.live, positive_args _ right.live]
-    simpa [left.pointers.output, right.pointers.output] using same.result
-  · rw [positive_args _ left.live]; exact left.live
-  · rw [positive_args _ right.live]; exact right.live
+  rw [return_partition, observations, observations]
+  obtain ⟨_,lu,su,_⟩ := clear_effect s left
+  obtain ⟨_,lv,sv,_⟩ := clear_effect t right
+  have next : (step clear s).rip = (step clear t).rip := by
+    simp only [clear,Crypto.HMACSHA256.X86_64.xor_accumulator _ left,Crypto.HMACSHA256.X86_64.xor_accumulator _ right,Cpu.undefBit,pc]
+  have scalar := all_scalar (Crypto.HMACSHA256.X86_64.returnCode 584#64 7) (by decide +kernel)
+  rw [scalar_bridge _ _ scalar,scalar_bridge _ _ scalar,caller_return_public 584#64 7 next (su.trans (sp.trans sv.symm)) lu lv,pc]
+  rfl
 
 private theorem one_words_public (indices : List Nat) {s t : Cpu}
     (pc : s.rip = t.rip) (src : s.regs.get .rcx = t.regs.get .rcx)

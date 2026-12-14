@@ -4,10 +4,12 @@ import Proofs.BlsFp12CyclotomicPow.X86EntryReplay
 
 set_option autoImplicit false
 set_option maxRecDepth 24000
-set_option maxHeartbeats 18000000
+set_option maxHeartbeats 4000000
 set_option exponentiation.threshold 384
 
 namespace Crypto.BlsFp12CyclotomicPow.X86_64
+
+variable [FeatureProfile]
 
 open X86 Crypto.Baseline
 open Crypto.X86_64 (DataByte Event byteView byteView_read)
@@ -20,7 +22,7 @@ open Crypto.BlsFp12Mul (values fromFp12)
 open Crypto.HMACSHA256.ARM64 (writeWords_outside)
 open Crypto.BlsFp12CyclotomicPow.ARM64 (initializeOne initialized_value)
 
-theorem zero_check : scalarCheck 0x20 initZero = true := by decide +kernel
+theorem zero_check : scalarCheck 0x23 initZero = true := by decide +kernel
 
 private theorem copy_one_grants (a : Authority) (s : Cpu) (i : Nat) (live : s.ms = none)
     (read : ∀ j < 8, canonical (src s + BitVec.ofNat 64 (8 * i + j)) = true ∧
@@ -159,13 +161,13 @@ private theorem six_pc (s : Cpu) (live : s.ms = none) : (execute ((List.range 6)
 
 structure ZeroResult (start out : Cpu) : Prop where
   context : Context start out
-  stack : out.regs.get .rsp = start.regs.get .rsp - 56#64
+  stack : out.regs.get .rsp = start.regs.get .rsp - 632#64
   live : out.ms = none
-  pc : out.rip = start.rip + 0x22c#64
+  pc : out.rip = start.rip + 0x22f#64
   value : values (byteView out.mem) (resultRegion start).base = fromFp12 (1 : EthLib.Cryptography.Bls.Fp12)
 
 theorem zero_run {base : Val} (c : Invocation base) (s : Cpu) (ctx : Context c.cpu s)
-    (pointers : Pointers c.cpu s) (live : s.ms = none) (pc : s.rip = c.cpu.rip + 0x20#64) :
+    (pointers : Pointers c.cpu s) (live : s.ms = none) (pc : s.rip = c.cpu.rip + 0x23#64) :
     Path c.cpu c.authority s (observations initZero s) (execute initZero s) ∧ ZeroResult c.cpu (execute initZero s) := by
   let first := execute zeroArgs s
   let second := execute ((List.range 6).map copyOneWord).flatten first

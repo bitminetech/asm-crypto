@@ -252,6 +252,7 @@ RECIPES = {
     ),
     "bls-fp12-cyclotomic-pow": (
         "Proofs.BlsFp12CyclotomicPowEqual",
+        "tests/runner/lean/ExpectedBlsFp12CyclotomicPow.lean",
         "tests/runner/lean/BlsFp12CyclotomicPowVectors.lean",
         "tests/runner/lean/CheckBlsFp12CyclotomicPow.lean",
     ),

@@ -11,8 +11,9 @@ namespace Crypto.BlsFp12CyclotomicPow.X86_64
 open X86
 
 def decodeChunk (bytes : Array UInt8) : Option Instr :=
-  if bytes = #[0x78, 0x2d] then some ⟨.jcc .s 45#64, 2⟩
-  else if bytes = #[0x79, 0xd3] then some ⟨.jcc .ns (-45#64), 2⟩
+  if bytes = #[0x78, 0x47] then some ⟨.jcc .s 71#64, 2⟩
+  else if bytes = #[0x79, 0xb9] then some ⟨.jcc .ns (-71#64), 2⟩
+  else if bytes = #[0x48, 0x3d, 0x40, 2, 0, 0] then some ⟨.bin .cmp .q (.reg .rax) (.imm 576#64), 6⟩
   else match Crypto.KzgBitReversal.X86_64.decodeChunk bytes with
     | some instruction => some instruction
     | none => Crypto.X25519.Invert.X86_64.decodeChunk bytes
@@ -27,17 +28,17 @@ def shiftExponent : Instr := ⟨.shift .shr .q (.reg .rax) .cl, 3⟩
 def lowBit : Instr := ⟨.bin .test .b (.reg .rax) (.imm 1#64), 2⟩
 
 theorem linked_sites :
-    decodeAt 0x1a = some ⟨.jcc .ne 0x21b#64, 6⟩ ∧
-    decodeAt 0x632 = some scanTop ∧
-    decodeAt 0x636 = some decrement ∧
-    decodeAt 0x63a = some ⟨.jcc .s 45#64, 2⟩ ∧
+    decodeAt 0x1d = some ⟨.jcc .ne 0x20e#64, 6⟩ ∧
+    decodeAt 0x248 = some scanTop ∧
+    decodeAt 0x24c = some decrement ∧
+    decodeAt 0x250 = some ⟨.jcc .s 71#64, 2⟩ ∧
     decodeAt x86SquareOffset = some callSquare ∧
-    decodeAt 0x64d = some shiftExponent ∧
-    decodeAt 0x650 = some lowBit ∧
-    decodeAt 0x652 = some ⟨.jcc .e 15#64, 2⟩ ∧
+    decodeAt 0x264 = some shiftExponent ∧
+    decodeAt 0x267 = some lowBit ∧
+    decodeAt 0x269 = some ⟨.jcc .e 18#64, 2⟩ ∧
     decodeAt x86MultiplyOffset = some callMultiply ∧
-    decodeAt 0x663 = some decrement ∧
-    decodeAt 0x667 = some ⟨.jcc .ns (-45#64), 2⟩ := by
+    decodeAt 0x293 = some decrement ∧
+    decodeAt 0x297 = some ⟨.jcc .ns (-71#64), 2⟩ := by
   decide +kernel
 
 theorem wrapper_decodes : (x86Instructions.mapM decodeChunk).isSome = true := by
@@ -49,17 +50,15 @@ open Crypto.ChaCha20.X86_64 (fromReg)
 open Crypto.KzgBitReversal.X86_64 (saved move immediate)
 
 def capture : List Instr := (saved.map fun (r, width) => ⟨.push .q (.reg r), width⟩) ++
-  [immediate .sub .rsp 8#64, move .rbx .rdi, move .rbp .rsi, loadWord .r12 .rdx 0 3]
+  [⟨.bin .sub .q (.reg .rsp) (.imm 584#64), 7⟩, move .rbx .rdx, move .rbp .rdi, loadWord .r12 .rsi 0 3]
 
-def positiveLoad : Instr := ⟨.lea .q .rcx {base := some .rbp}, 4⟩
+def clear : Instr := ⟨.bin .xor .d (.reg .rax) (.reg .rax), 2⟩
 def outAddress : Instr := ⟨.lea .q .rdx {base := some .rbx}, 3⟩
 
-def copyWord : List Instr :=
-  [loadWord .rax .rcx 0 3, saveWord .rdx 0 .rax 3,
-    ⟨.lea .q .rcx {base := some .rcx, disp := 8#64}, 4⟩,
-    ⟨.lea .q .rdx {base := some .rdx, disp := 8#64}, 4⟩]
-
-def initPositive : List Instr := [positiveLoad, outAddress] ++ (List.replicate 72 copyWord).flatten
+def copyBody (src : GPR) (width : Nat) : List Instr :=
+  [⟨.mov .q (.reg .rcx) (.mem {base := some src, index := some .rax}), width⟩,
+   ⟨.mov .q (.mem {base := some .rbx, index := some .rax}) (.reg .rcx), 4⟩,
+   immediate .add .rax 8#64, ⟨.bin .cmp .q (.reg .rax) (.imm 576#64), 6⟩]
 
 def copyOneWord (i : Nat) : List Instr :=
   let width := if i = 0 then 3 else 4
@@ -78,29 +77,36 @@ def fragment (offset : Nat) (ops : List Instr) : Bool :=
       (suffix.head?.map Prod.fst == some offset) && ((suffix.take ops.length).map Prod.snd == ops)
 
 theorem initializers :
-    fragment 0 capture = true ∧ fragment 0x20 initZero = true ∧ fragment 0x23b initPositive = true := by
+    fragment 0 capture = true ∧ fragment 0x23 initZero = true ∧
+    fragment 0x231 [clear] = true ∧ fragment 0x233 (copyBody .rbp 5) = true ∧
+    fragment 0x27d [clear] = true ∧ fragment 0x27f (copyBody .rsp 4) = true ∧
+    decodeAt 0x22f = some ⟨.jmp (.rel 104#64), 2⟩ ∧
+    decodeAt 0x246 = some ⟨.jcc .ne (-21#64), 2⟩ ∧
+    decodeAt 0x27b = some ⟨.jmp (.rel 22#64), 2⟩ ∧
+    decodeAt 0x291 = some ⟨.jcc .ne (-20#64), 2⟩ := by
   decide +kernel
 
 def dispatch : List Instr :=
-  [Crypto.KzgBitReversal.X86_64.test .r12, ⟨.jcc .ne 0x21b#64, 6⟩]
+  [Crypto.KzgBitReversal.X86_64.test .r12, ⟨.jcc .ne 0x20e#64, 6⟩]
 
 def squareArgs : List Instr :=
-  [⟨.lea .q .rdi {base := some .rbx}, 3⟩, ⟨.lea .q .rsi {base := some .rbx}, 3⟩]
+  [⟨.lea .q .rdi {base := some .rbx}, 3⟩, ⟨.lea .q .rsi {base := some .rsp}, 4⟩]
 
 def multiplyArgs : List Instr :=
-  squareArgs ++ [⟨.lea .q .rdx {base := some .rbp}, 4⟩]
+  [⟨.lea .q .rdi {base := some .rsp}, 4⟩, ⟨.lea .q .rsi {base := some .rbp}, 4⟩,
+   ⟨.lea .q .rdx {base := some .rbx}, 3⟩]
 
 def testArgs : List Instr :=
   [move .rax .r12, ⟨.mov .d (.reg .rcx) (.reg .r13), 3⟩]
 
 def release : List Instr :=
-  [immediate .add .rsp 8#64] ++ (saved.reverse.map fun (reg, width) => ⟨.pop .q (.reg reg), width⟩) ++
+  [clear, ⟨.bin .add .q (.reg .rsp) (.imm 584#64), 7⟩] ++ (saved.reverse.map fun (reg, width) => ⟨.pop .q (.reg reg), width⟩) ++
   [⟨.ret, 1⟩]
 
 theorem fragments :
-    fragment 0x17 dispatch = true ∧ fragment 0x63c squareArgs = true ∧
-    fragment 0x654 multiplyArgs = true ∧ fragment 0x647 testArgs = true ∧
-    fragment 0x22c release = true ∧ fragment 0x669 release = true := by
+    fragment 0x1a dispatch = true ∧ fragment 0x252 squareArgs = true ∧
+    fragment 0x26b multiplyArgs = true ∧ fragment 0x25e testArgs = true ∧
+    fragment 0x299 release = true := by
   decide +kernel
 
 end Crypto.BlsFp12CyclotomicPow.X86_64

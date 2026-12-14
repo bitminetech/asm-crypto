@@ -14,17 +14,21 @@ open Crypto.HMACSHA256.ARM64 (decodedEvents decodedEvents_append enter_code ente
 
 def captureEvents (pc stack exponentAddress : Word) : List InstructionObservation :=
   frameEnterEvents pc stack 96#64 ++
-    [⟨pc + 28#64, pc + 32#64, stack - 96#64, stack - 96#64, []⟩,
-     ⟨pc + 32#64, pc + 36#64, stack - 96#64, stack - 96#64, []⟩,
-     ⟨pc + 36#64, pc + 40#64, stack - 96#64, stack - 96#64, [⟨false, exponentAddress, 8⟩]⟩]
+    [⟨pc + 28#64, pc + 32#64, stack - 96#64, stack - 672#64, []⟩,
+     ⟨pc + 32#64, pc + 36#64, stack - 672#64, stack - 672#64, []⟩,
+     ⟨pc + 36#64, pc + 40#64, stack - 672#64, stack - 672#64, []⟩,
+     ⟨pc + 40#64, pc + 44#64, stack - 672#64, stack - 672#64, [⟨false, exponentAddress, 8⟩]⟩]
 
-private theorem captured_data_events (s : Arm64.State) (r : s.mem.canRead (s.readReg64 .x2) 8 = true) :
+private theorem captured_data_events (s : Arm64.State) (r : s.mem.canRead (s.readReg64 .x1) 8 = true) :
     decodedEvents saveArgs s =
-      [⟨s.pc, s.pc + 4#64, s.sp, s.sp, []⟩,
-       ⟨s.pc + 4#64, s.pc + 8#64, s.sp, s.sp, []⟩,
-       ⟨s.pc + 8#64, s.pc + 12#64, s.sp, s.sp, [⟨false, s.readReg64 .x2, 8⟩]⟩] := by
+      [⟨s.pc, s.pc + 4#64, s.sp, s.sp - 576#64, []⟩,
+     ⟨s.pc + 4#64, s.pc + 8#64, s.sp - 576#64, s.sp - 576#64, []⟩,
+     ⟨s.pc + 8#64, s.pc + 12#64, s.sp - 576#64, s.sp - 576#64, []⟩,
+     ⟨s.pc + 12#64, s.pc + 16#64, s.sp - 576#64, s.sp - 576#64, [⟨false, s.readReg64 .x1, 8⟩]⟩] := by
   simp (config := {decide := true}) [Arm64.State.readReg64, Arm64.RegFile.read] at r
-  simp (config := {decide := true}) [saveArgs, move, decodedEvents, instructionObservation, dataAccesses,
+  have sub : (Arm64.AddWithCarry64 s.sp (18446744073709551039#64) true).1 = s.sp - 576#64 :=
+    Crypto.ARM64.Imported.addWithCarry64_sub _ 576#64
+  simp (config := {decide := true}) [sub, saveArgs, Arm64.execAddSubImm, Arm64.evalAddSub, move, decodedEvents, instructionObservation, dataAccesses,
     Arm64.execInstWithSvc, Arm64.execLogicalShift, Arm64.execLdr, Arm64.evalLogical, Arm64.evalAddrMode,
     Arm64.checkAddrSPAligned, Arm64.checkRegSPAligned, Arm64.AddrMode.baseReg,
     Arm64.State.readReg, Arm64.State.writeReg, Arm64.State.readReg64, Arm64.State.writeReg64,
@@ -48,19 +52,20 @@ theorem capture_trace {base : Word} (c : Invocation base) :
     apply readable_bytes
     intro i inside
     exact c.readExponent _ (caller_region_contains_offset _ c.exponentValid _ inside)
-  have ready : parent.mem.canRead (parent.readReg64 .x2) 8 = true :=
+  have ready : parent.mem.canRead (parent.readReg64 .x1) 8 = true :=
     writeWords_canRead _ _ _ _ _ _ read
   rw [capture_split, decodedEvents_append, save_code_events _ _ c.stackAligned aligned writes,
     enter_code _ _ c.stackAligned aligned writes, captured_data_events _ ready]
   have parentPc : parent.pc = c.cpu.pc + 28#64 := rfl
   have parentSp : parent.sp = c.cpu.sp - 96#64 := rfl
-  have parentExp : parent.readReg64 .x2 = (exponentRegion c.cpu).base := rfl
+  have parentExp : parent.readReg64 .x1 = (exponentRegion c.cpu).base := rfl
   change frameEnterEvents c.cpu.pc c.cpu.sp 96#64 ++
-    [⟨parent.pc, parent.pc + 4#64, parent.sp, parent.sp, []⟩,
-     ⟨parent.pc + 4#64, parent.pc + 8#64, parent.sp, parent.sp, []⟩,
-     ⟨parent.pc + 8#64, parent.pc + 12#64, parent.sp, parent.sp, [⟨false, parent.readReg64 .x2, 8⟩]⟩] = _
+    [⟨parent.pc, parent.pc + 4#64, parent.sp, parent.sp - 576#64, []⟩,
+     ⟨parent.pc + 4#64, parent.pc + 8#64, parent.sp - 576#64, parent.sp - 576#64, []⟩,
+     ⟨parent.pc + 8#64, parent.pc + 12#64, parent.sp - 576#64, parent.sp - 576#64, []⟩,
+     ⟨parent.pc + 12#64, parent.pc + 16#64, parent.sp - 576#64, parent.sp - 576#64, [⟨false, parent.readReg64 .x1, 8⟩]⟩] = _
   rw [parentPc, parentSp, parentExp]
-  simp only [captureEvents, BitVec.add_assoc]
+  simp only [captureEvents, BitVec.add_assoc, BitVec.sub_sub]
   rfl
 
 theorem capture_public {base : Word} {c d : Invocation base} (same : SamePublic c.cpu d.cpu) :

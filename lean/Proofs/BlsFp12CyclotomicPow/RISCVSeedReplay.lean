@@ -13,12 +13,12 @@ open Crypto.BlsFp12Conjugate (copiedRegion copied_outside)
 open Crypto.ARM64.Imported (caller_outside_delta)
 open Crypto.HMACSHA256.ARM64 (writeWords_outside)
 
-def copySet (one : Bool) : Nat := if one then 0x38 else 0x84
+def copySet (one : Bool) : Nat := if one then 0x34 else 0x64
 
 theorem copy_checks (one : Bool) : checkFragment (copySet one) copyCycle = true := by
   cases one <;> decide +kernel
 
-theorem zeros_check : checkFragment 0x52 zeroCycle = true := by decide +kernel
+theorem zeros_check : checkFragment 0x4e zeroCycle = true := by decide +kernel
 
 theorem word_copy_grants (s : CPU)
     (read : (Access.read (s.reg 29#5) .double).permitted s.mem = true)
@@ -52,8 +52,8 @@ def loopObservations (body : List Op) : Nat → CPU → List (List Access)
   | zero => simp [loopObservations]
   | succ n ih => simp [loopObservations, ih, Nat.succ_mul]
 
-theorem copy_replay {start s : CPU} (one : Bool) (placed : Placed start s)
-    (pc : s.pc = start.pc + BitVec.ofNat 64 (copySet one))
+theorem copy_replay {start s : CPU} (off : Nat) (check : checkFragment off copyCycle = true) (placed : Placed start s)
+    (pc : s.pc = start.pc + BitVec.ofNat 64 off)
     (total : Nat) (fits : total ≤ 72) (cnt : s.reg 7 = BitVec.ofNat 64 total)
     (d : (copiedRegion (s.reg 30) total).Valid) (r : (copiedRegion (s.reg 29) total).Valid)
     (apart : (copiedRegion (s.reg 30) total).Disjoint (copiedRegion (s.reg 29) total))
@@ -67,7 +67,7 @@ theorem copy_replay {start s : CPU} (one : Bool) (placed : Placed start s)
     have earlier := ih (by omega)
     let mid := loop copyCycle n s
     obtain ⟨copy, atPC⟩ := copy_prefix s total fits d r apart cnt n (by omega)
-    have stays : mid.pc = start.pc + BitVec.ofNat 64 (copySet one) := by
+    have stays : mid.pc = start.pc + BitVec.ofNat 64 off := by
       rw [atPC, if_neg (by omega), pc]
     have ready := earlier.keeps_placement placed
     have srcEq : mid.reg 29#5 = (copiedRegion (s.reg 29) total).base + BitVec.ofNat 64 (8 * n) := copy.source
@@ -78,12 +78,12 @@ theorem copy_replay {start s : CPU} (one : Bool) (placed : Placed start s)
     have wr : (Access.write (mid.reg 30#5) .double).permitted mid.mem = true := by
       rw [dstEq]
       exact earlier.granted _ (writes _ (by omega) (by change 8 * n + 8 ≤ 8 * total; omega))
-    have after := replay_observations (fragment_ready (copy_checks one) stays ready (word_copy_grants mid rd wr)) ready
+    have after := replay_observations (fragment_ready check stays ready (word_copy_grants mid rd wr)) ready
     rw [loop_succ]
     exact earlier.append after
 
 theorem zero_replay {start s : CPU} (placed : Placed start s)
-    (pc : s.pc = start.pc + 0x52#64)
+    (pc : s.pc = start.pc + 0x4e#64)
     (total : Nat) (fits : total ≤ 72) (cnt : s.reg 7 = BitVec.ofNat 64 total)
     (writes : WriteWindow (copiedRegion (s.reg 30) total) s.mem) (n : Nat) (runs : n ≤ total) :
     LinkedReplay start.pc s (loopObservations zeroCycle n s) (loop zeroCycle n s) := by
@@ -93,7 +93,7 @@ theorem zero_replay {start s : CPU} (placed : Placed start s)
     have earlier := ih (by omega)
     let mid := loop zeroCycle n s
     obtain ⟨zero, atPC⟩ := zero_prefix s total fits cnt n (by omega)
-    have stays : mid.pc = start.pc + 0x52#64 := by rw [atPC, if_neg (by omega), pc]
+    have stays : mid.pc = start.pc + 0x4e#64 := by rw [atPC, if_neg (by omega), pc]
     have ready := earlier.keeps_placement placed
     have dstEq : mid.reg 30#5 = (copiedRegion (s.reg 30) total).base + BitVec.ofNat 64 (8 * n) := zero.target
     have wr : (Access.write (mid.reg 30#5) .double).permitted mid.mem = true := by

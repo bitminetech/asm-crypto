@@ -27,7 +27,8 @@ def fragment (offset : Nat) (ops : List Op) : Bool :=
     (suffix.head?.map Prod.fst == some offset) && decide (((suffix.take ops.length).map Prod.snd) = ops)
 
 theorem seed_sites :
-    fragment 0x38 copyCycle = true ∧ fragment 0x84 copyCycle = true ∧ fragment 0x52 zeroCycle = true := by
+    fragment 0x34 copyCycle = true ∧ fragment 0x64 copyCycle = true ∧
+    fragment 0xb4 copyCycle = true ∧ fragment 0x4e zeroCycle = true := by
   decide +kernel
 
 theorem decoded_official (machine : RegisterMachine) (profile : DecodeProfile machine)

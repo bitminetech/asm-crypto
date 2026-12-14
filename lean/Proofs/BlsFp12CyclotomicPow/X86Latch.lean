@@ -1,4 +1,4 @@
-import Proofs.BlsFp12CyclotomicPow.X86RoundCall
+import Proofs.BlsFp12CyclotomicPow.X86Running
 import Proofs.BlsFp12CyclotomicPow.X86BranchEffects
 
 set_option autoImplicit false
@@ -6,16 +6,18 @@ set_option maxRecDepth 16000
 
 namespace Crypto.BlsFp12CyclotomicPow.X86_64
 
+variable [FeatureProfile]
+
 open X86 Crypto.Baseline
 open Crypto.X86_64.Linked (LinkedReplay)
 open Crypto.ChaCha20.X86_64 (execute)
 
 def latchInstruction (initial : Bool) : Instr :=
-  if initial then ⟨.jcc .s 45#64, 2⟩ else ⟨.jcc .ns (-45#64), 2⟩
+  if initial then ⟨.jcc .s 71#64, 2⟩ else ⟨.jcc .ns (-71#64), 2⟩
 
 def latchCode (initial : Bool) : List Instr := [decrement, latchInstruction initial]
-def latchOffset (initial : Bool) : Nat := if initial then 0x636 else 0x663
-def exitOrLoop (i : Fin 64) : Val := if i.val = 0 then 0x669#64 else 0x63c#64
+def latchOffset (initial : Bool) : Nat := if initial then 0x24c else 0x293
+def exitOrLoop (i : Fin 64) : Val := if i.val = 0 then 0x299#64 else 0x252#64
 
 structure LatchResult (original before out : Cpu) (i : Fin 64) : Prop where
   pc : out.rip = original.rip + exitOrLoop i
@@ -48,8 +50,8 @@ theorem latch_run {base : Val} (c : Invocation base) (s : Cpu) (i : Fin 64) (ini
     cases initial <;> decide +kernel
   have shape : WrapperForm (latchInstruction initial) := by
     cases initial
-    · exact .branch .ns (-45#64) 2 rfl
-    · exact .branch .s 45#64 2 rfl
+    · exact .branch .ns (-71#64) 2 rfl
+    · exact .branch .s 71#64 2 rfl
   have seen : observed mid (latchInstruction initial) = some [] := by cases initial <;> rfl
   have back := step_at (LinkedReplay.placed front (ready.context.placed c)) midLive midPC
     (by cases initial <;> decide +kernel) (by cases initial <;> decide +kernel) backAt shape seen (by simp)
@@ -59,19 +61,19 @@ theorem latch_run {base : Val} (c : Invocation base) (s : Cpu) (i : Fin 64) (ini
       out.regs = s.regs.set .r13 (BitVec.ofNat 64 i.val - 1#64) ∧ out.mem = s.mem ∧ out.ms = none := by
     cases initial with
     | false =>
-      have target : canonical (s.rip - 39#64) = true := by
-        have addr : s.rip - 39#64 = c.cpu.rip + 0x63c#64 := by rw [pc]; change c.cpu.rip + 0x663#64 - 39#64 = _; bv_omega
+      have target : canonical (s.rip - 65#64) = true := by
+        have addr : s.rip - 65#64 = c.cpu.rip + 0x252#64 := by rw [pc]; change c.cpu.rip + 0x293#64 - 65#64 = _; bv_omega
         rw [addr]
-        exact wrapper_canonical (ready.context.placed c) 0x63c (by decide +kernel)
+        exact wrapper_canonical (ready.context.placed c) 0x252 (by decide +kernel)
       obtain ⟨ret, regs, mem, live⟩ := round_latch s i ready.live counter target
       refine ⟨?_, regs, mem, live⟩
       change out.rip = _ at ret
       rw [ret, pc]
       by_cases zero : i.val = 0 <;> simp [latchOffset, exitOrLoop, zero, BitVec.add_assoc] <;> bv_omega
     | true =>
-      have target : canonical (s.rip + 51#64) = true := by
+      have target : canonical (s.rip + 77#64) = true := by
         rw [pc, BitVec.add_assoc]
-        exact wrapper_canonical (ready.context.placed c) 0x669 (by decide +kernel)
+        exact wrapper_canonical (ready.context.placed c) 0x299 (by decide +kernel)
       obtain ⟨ret, regs, mem, live⟩ := initial_latch s i ready.live counter target
       refine ⟨?_, regs, mem, live⟩
       change out.rip = _ at ret

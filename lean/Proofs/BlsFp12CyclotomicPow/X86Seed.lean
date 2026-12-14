@@ -1,5 +1,5 @@
 import Proofs.BlsFp12CyclotomicPow.X86Entry
-import Proofs.BlsFp12CyclotomicPow.X86Copy
+import Proofs.BlsFp12Conjugate.X86Copy
 import Proofs.BlsFp12CyclotomicPow.ARMZeroSeedMemory
 import Proofs.HKDFSHA256.X86ExpandSeedCode
 
@@ -17,40 +17,6 @@ open Crypto.BlsFp12Conjugate (copiedRegion copyWords source_word)
 open Crypto.BlsFp12Conjugate.X86_64 (src dst)
 open Crypto.HMACSHA256.ARM64 (writeWords)
 open Crypto.BlsFp12CyclotomicPow.ARM64 (initializeOne)
-
-theorem positive_args (s : Cpu) (live : s.ms = none) :
-    execute [positiveLoad, outAddress] s =
-      {s with regs := (s.regs.set .rcx (s.regs.get .rbp)).set .rdx (s.regs.get .rbx), rip := s.rip + 7#64} := by
-  simp (config := {decide := true}) [execute, positiveLoad, outAddress, step, Cpu.stopped, live,
-    Cpu.setReg, Cpu.setRip, Ea.addr, Ea.offset, Cpu.getReg, BitVec.add_assoc, Regs.get_set_ne]
-
-theorem positive_seed (s : Cpu) (live : s.ms = none)
-    (srcValid : (copiedRegion (s.regs.get .rbp) 72).Valid)
-    (dstValid : (copiedRegion (s.regs.get .rbx) 72).Valid)
-    (apart : (copiedRegion (s.regs.get .rbx) 72).Disjoint (copiedRegion (s.regs.get .rbp) 72)) :
-    let out := execute initPositive s
-    byteView out.mem = copyWords (byteView s.mem) (s.regs.get .rbx) (s.regs.get .rbp) 72 ∧
-      out.rip = s.rip + 1015#64 ∧ out.ms = none := by
-  let mid := execute [positiveLoad, outAddress] s
-  have args := positive_args s live
-  have source : src mid = s.regs.get .rbp := by
-    change (execute _ s).regs.get .rcx = _
-    rw [args]
-    simp (config := {decide := true}) [Regs.get_set_ne]
-  have target : dst mid = s.regs.get .rbx := by
-    change (execute _ s).regs.get .rdx = _
-    rw [args]
-    simp
-  have pc : mid.rip = s.rip + 7#64 := congrArg Cpu.rip args
-  have memory : mid.mem = s.mem := by change (execute _ s).mem = _; rw [args]
-  have fits : mid.ms = none := by change (execute _ s).ms = _; rw [args]; exact live
-  have result := copy_prefix mid fits 72 (by rw [target]; exact dstValid) (by rw [source]; exact srcValid)
-    (.inr (by rw [target, source]; exact apart)) 72 (by decide)
-  rw [initPositive, execute_append]
-  refine ⟨?_, ?_, result.live⟩
-  · rw [result.memory, source, target, memory]
-  · rw [result.pc, pc, BitVec.add_assoc]
-    rfl
 
 theorem copy_one_effect (s : Cpu) (i : Nat) (live : s.ms = none) :
     let off := BitVec.ofNat 64 (8 * i)

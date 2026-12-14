@@ -39,10 +39,16 @@ class BlsFp12CyclotomicPowRegistrationTests(unittest.TestCase):
             target: {"profile": entry["abi"], "theorems": entry["theorems"]}
             for target, entry in scope["targets"].items()
         })
-        self.assertEqual(len(BLS_FP12_CYCLOTOMIC_POW.claims), 7)
+        self.assertEqual(len(BLS_FP12_CYCLOTOMIC_POW.claims), 13)
         for target in scope["targets"].values():
             self.assertEqual(target["entries"], [LEAF])
             self.assertTrue(all((ROOT / path).is_file() for path in target["statement_modules"].values()))
+        statement = expected_statement(BLS_FP12_CYCLOTOMIC_POW)
+        self.assertEqual(statement.count(".bls_fp12_cyclotomic_pow.equal"), 4)
+        self.assertIn("^ e.toNat", statement)
+        self.assertIn("SailPath c.cpu env.schedule", statement)
+        self.assertEqual(len(BLS_FP12_CYCLOTOMIC_POW.targets), 7)
+        self.assertEqual(BLS_FP12_CYCLOTOMIC_POW.functions, (LEAF,))
         self.assertNotIn(SIBLING.removeprefix("crypto_"), expected_statement(BLS_FP12_CYCLOTOMIC_POW))
 
     def test_only_the_leaf_with_all_native_results_gets_a_tick(self):

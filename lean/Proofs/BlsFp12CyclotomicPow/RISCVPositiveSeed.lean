@@ -1,5 +1,5 @@
 import Proofs.BlsFp12CyclotomicPow.RISCVSeedReplay
-import Proofs.BlsFp12CyclotomicPow.RISCVRoundCall
+import Proofs.BlsFp12CyclotomicPow.RISCVRunning
 import Proofs.BlsFp12CyclotomicPow.ARMSeedMemory
 
 set_option autoImplicit false
@@ -18,15 +18,15 @@ theorem positiveArgs_effect (s : CPU) :
   simp (config := {decide := true}) [positiveArgs, execute, scalar_step, Instruction.step, reg_put,
     reg_advance, CPU.advance, CPU.put, CPU.reg, BitVec.add_assoc]
 
-theorem positiveArgs_check : checkFragment 0x7c positiveArgs = true := by decide +kernel
+theorem positiveArgs_check : checkFragment 0x5c positiveArgs = true := by decide +kernel
 
 structure PositiveResult (start out : CPU) : Prop where
   state : Running start out
-  pc : out.pc = start.pc + 0x96#64
+  pc : out.pc = start.pc + 0x76#64
   value : values out.mem (resultRegion start).base = fromFp12 (baseValue start)
 
 theorem positive_seed {base : Addr} (c : Invocation base) (s : CPU) (ready : Running c.cpu s)
-    (pc : s.pc = c.cpu.pc + 0x7c#64) :
+    (pc : s.pc = c.cpu.pc + 0x5c#64) :
     ∃ out, Path c.cpu s (observations positiveArgs s ++ loopObservations copyCycle 72 (execute positiveArgs s)) out ∧ PositiveResult c.cpu out := by
   let mid := execute positiveArgs s
   have first := positiveArgs_effect s
@@ -66,7 +66,7 @@ theorem positive_seed {base : Addr} (c : Invocation base) (s : CPU) (ready : Run
   have apart : (copiedRegion (mid.reg 30) 72).Disjoint (copiedRegion (mid.reg 29) 72) := by
     rw [dstR, srcR]
     exact c.resultBase
-  have run := copy_replay false (midContext.placed c) atLoop 72 (by decide) count
+  have run := copy_replay _ (copy_checks false) (midContext.placed c) atLoop 72 (by decide) count
     (dstR.symm ▸ c.resultValid) (srcR.symm ▸ c.baseValid) apart read write 72 (by decide)
   obtain ⟨copied, done⟩ := copy_prefix mid 72 (by decide) (dstR.symm ▸ c.resultValid) (srcR.symm ▸ c.baseValid)
     apart count 72 (by decide)

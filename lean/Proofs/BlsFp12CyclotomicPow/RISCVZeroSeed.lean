@@ -1,5 +1,5 @@
 import Proofs.BlsFp12CyclotomicPow.RISCVSeedReplay
-import Proofs.BlsFp12CyclotomicPow.RISCVRoundCall
+import Proofs.BlsFp12CyclotomicPow.RISCVRunning
 
 set_option autoImplicit false
 set_option maxRecDepth 18000
@@ -18,7 +18,7 @@ open Crypto.HMACSHA256.ARM64 (writeWords_outside)
 
 theorem zeroArgs_effect (s : CPU) :
     let out := execute zeroArgs s
-    out.reg 29#5 = s.pc + 0x52e8#64 ∧ out.reg 30#5 = s.reg 9#5 ∧ out.reg 7 = BitVec.ofNat 64 6 ∧
+    out.reg 29#5 = s.pc + 0x530c#64 ∧ out.reg 30#5 = s.reg 9#5 ∧ out.reg 7 = BitVec.ofNat 64 6 ∧
       out.reg 2#5 = s.reg 2#5 ∧ out.reg 9#5 = s.reg 9#5 ∧
       out.mem = s.mem ∧ out.pc = s.pc + 16#64 := by
   simp (config := {decide := true}) [zeroArgs, execute, scalar_step, Instruction.step, reg_put,
@@ -31,13 +31,13 @@ theorem zeroTail_effect (s : CPU) :
   simp (config := {decide := true}) [zeroTailArgs, execute, scalar_step, Instruction.step, reg_put,
     reg_advance, CPU.advance, CPU.put, CPU.reg, BitVec.add_assoc]
 
-theorem zero_checks : checkFragment 0x28 zeroArgs = true ∧ checkFragment 0x4a zeroTailArgs = true := by
+theorem zero_checks : checkFragment 0x24 zeroArgs = true ∧ checkFragment 0x46 zeroTailArgs = true := by
   decide +kernel
 
 structure ZeroResult (start out : CPU) : Prop where
   context : Context start out
-  stack : out.reg 2#5 = (savedArea start).base
-  pc : out.pc = start.pc + 0x5e#64
+  stack : out.reg 2#5 = (scratch start).base
+  pc : out.pc = start.pc + 0x5a#64
   value : values out.mem (resultRegion start).base = fromFp12 (1 : EthLib.Cryptography.Bls.Fp12)
 
 def zeroSeedObservations (s : CPU) : List (List Crypto.RISCV64.Access) :=
@@ -48,13 +48,13 @@ def zeroSeedObservations (s : CPU) : List (List Crypto.RISCV64.Access) :=
     (observations zeroTailArgs second ++ loopObservations zeroCycle 66 third))
 
 theorem zero_seed {base : Addr} (c : Invocation base) (s : CPU) (ready : Running c.cpu s)
-    (pc : s.pc = c.cpu.pc + 0x28#64) :
+    (pc : s.pc = c.cpu.pc + 0x24#64) :
     ∃ out, Path c.cpu s (zeroSeedObservations s) out ∧ ZeroResult c.cpu out := by
   let first := execute zeroArgs s
   have ef := zeroArgs_effect s
   have rom : first.reg 29#5 = (constantRegion c.cpu .one).base := by
     rw [ef.1, pc]
-    change c.cpu.pc + 0x28#64 + 0x52e8#64 = _
+    change c.cpu.pc + 0x24#64 + 0x530c#64 = _
     rw [BitVec.add_assoc]
     rfl
   have dstAddr := ef.2.1.trans ready.pointers.dst
@@ -85,7 +85,7 @@ theorem zero_seed {base : Addr} (c : Invocation base) (s : CPU) (ready : Running
     rw [dst]
     exact shifted_write (fun off align room => cb.grants _ (c.writeResult off align room)) 0 48
       (by decide) (by change 0 + 48 ≤ 576; decide)
-  have copyRun := copy_replay true (cb.placed c) atCopy 6 (by decide) ef.2.2.1
+  have copyRun := copy_replay _ (copy_checks true) (cb.placed c) atCopy 6 (by decide) ef.2.2.1
     (dst.symm ▸ firstFits) (src.symm ▸ c.constantsValid .one) apart rd wr 6 (by decide)
   obtain ⟨copied, copyPC⟩ := copy_prefix first 6 (by decide) (dst.symm ▸ firstFits)
     (src.symm ▸ c.constantsValid .one) apart ef.2.2.1 6 (by decide)
@@ -98,13 +98,13 @@ theorem zero_seed {base : Addr} (c : Invocation base) (s : CPU) (ready : Running
     exact copied_outside _ _ _ _ (dst.symm ▸ firstFits) _ (fun h => away (dstInside p (dst ▸ h)))
   have c2 := cb.keep copyPath (fun p _ h => untouched p h)
     (fun p h => untouched p (fun w => c.stackResult p ⟨savedArea_inside c p h, w⟩))
-  have entry : second.pc = c.cpu.pc + 0x4a#64 := by
+  have entry : second.pc = c.cpu.pc + 0x46#64 := by
     change second.pc = _ at copyPC
     rw [copyPC, if_pos (by decide), atCopy, BitVec.add_assoc]
     rfl
   let third := execute zeroTailArgs second
   have next := zeroTail_effect second
-  have thirdPC : third.pc = c.cpu.pc + 0x52#64 := by
+  have thirdPC : third.pc = c.cpu.pc + 0x4e#64 := by
     rw [next.2.2.2.2, entry, BitVec.add_assoc]
     rfl
   have tailArgs := fragment_observations zero_checks.2 entry (c2.placed c) ⟨rfl, rfl, trivial⟩

@@ -6,6 +6,8 @@ set_option maxHeartbeats 12000000
 
 namespace Crypto.BlsFp12CyclotomicPow.X86_64
 
+variable [FeatureProfile]
+
 open X86 Crypto.Baseline
 open Crypto.ARM64.Imported (DataAccess)
 open Crypto.X86_64 (Event DataByte ScalarLeaf linear linear_pc)
@@ -190,9 +192,9 @@ theorem scalar_observations {start s : Cpu} {a : Authority} {off : Nat} {ops : L
   replay_exact (scalar_ready checked pc granted finished) placed
 
 theorem scalarFragments :
-    scalarCheck 0 capture = true ∧ scalarCheck 0x63c squareArgs = true ∧
-    scalarCheck 0x654 multiplyArgs = true ∧ scalarCheck 0x647 testArgs = true ∧
-    scalarCheck 0x22c release = true ∧ scalarCheck 0x669 release = true := by
+    scalarCheck 0 capture = true ∧ scalarCheck 0x252 squareArgs = true ∧
+    scalarCheck 0x26b multiplyArgs = true ∧ scalarCheck 0x25e testArgs = true ∧
+    scalarCheck 0x299 release = true := by
   decide +kernel
 
 end Crypto.BlsFp12CyclotomicPow.X86_64

@@ -6,6 +6,8 @@ set_option maxRecDepth 17000
 
 namespace Crypto.BlsFp12CyclotomicPow.X86_64
 
+variable [FeatureProfile]
+
 open X86 Crypto.Baseline
 open Crypto.X86_64 (Event read64_write64)
 open Crypto.X86_64.Linked (LinkedReplay)
@@ -44,10 +46,10 @@ theorem child_target (start curr : Cpu) (kind : Child)
 
 private theorem call_is_in_stack (start : Cpu) (valid : (stack start).Valid) (p : Val) :
     (callLink start).Contains p → (stack start).Contains p := by
-  exact slice_inside _ 2360 8 valid (by change 2360 + 8 ≤ 2424; decide) (by decide) p
+  exact slice_inside _ 2920 8 valid (by change 2920 + 8 ≤ 3560; decide) (by decide) p
 
 theorem child_call_link (start curr : Cpu) (kind : Child)
-    (sp : curr.regs.get .rsp = start.regs.get .rsp - 56#64)
+    (sp : curr.regs.get .rsp = start.regs.get .rsp - 632#64)
     (pc : curr.rip = start.rip + BitVec.ofNat 64 kind.offset)
     (live : curr.ms = none) (canon : canonical (kind.image.address start) = true) :
     let child := step kind.site curr
@@ -65,7 +67,7 @@ theorem child_call_link (start curr : Cpu) (kind : Child)
 
 theorem call_replay {base : Val} (c : Invocation base) (curr : Cpu) (kind : Child)
     (placed : Placed c.cpu curr c.authority) (live : curr.ms = none)
-    (sp : curr.regs.get .rsp = c.cpu.regs.get .rsp - 56#64)
+    (sp : curr.regs.get .rsp = c.cpu.regs.get .rsp - 632#64)
     (pc : curr.rip = c.cpu.rip + BitVec.ofNat 64 kind.offset) :
     let events : List Event := [(curr.rip, kind.site, [⟨true, (callLink c.cpu).base, 8⟩])]
     LinkedReplay (wrapperFamily c.cpu.rip) c.authority curr events (step kind.site curr) := by
@@ -78,7 +80,7 @@ theorem call_replay {base : Val} (c : Invocation base) (curr : Cpu) (kind : Chil
     rw [pushed]
   · intro access member p hit
     obtain rfl := List.mem_singleton.mp member
-    have valid := slice_valid (stack c.cpu) 2360 8 c.stackValid (by change 2360 + 8 ≤ 2424; decide) (by decide)
+    have valid := slice_valid (stack c.cpu) 2920 8 c.stackValid (by change 2920 + 8 ≤ 3560; decide) (by decide)
     obtain ⟨j, inside, rfl⟩ := hit
     exact c.writeStack _ (call_is_in_stack c.cpu c.stackValid _
       (Crypto.ARM64.Imported.caller_region_contains_offset (callLink c.cpu) valid j inside))

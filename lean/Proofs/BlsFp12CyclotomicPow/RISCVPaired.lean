@@ -25,7 +25,7 @@ theorem seek_length (start : Addr) (top n : Nat) : (seekEvents start top n).leng
 
 def topBound : Nat := 257 + 63 * roundBound
 
-def bodyBound : Nat := zeroArgs.length + 6 * copyCycle.length + zeroTailArgs.length + 66 * zeroCycle.length +
+def bodyBound : Nat := zeroArgs.length + 6 * copyCycle.length + zeroTailArgs.length + 66 * zeroCycle.length + 1 +
   positiveArgs.length + 72 * copyCycle.length + topBound
 
 def traceBound : Nat := capture.length + 1 + bodyBound + restoreFrame.length
@@ -59,15 +59,15 @@ private theorem paired_top {baseA baseB : Addr} (a : Invocation baseA) (b : Invo
 
 private structure BeforeReturn (start out : CPU) : Prop where
   context : Context start out
-  sp : out.reg 2#5 = (savedArea start).base
-  pc : out.pc = start.pc + (if exponent start = 0#64 then 0x5e#64 else 0xd0#64)
+  sp : out.reg 2#5 = (scratch start).base
+  pc : out.pc = start.pc + 0xcc#64
   value : values out.mem (resultRegion start).base = fromFp12 (baseValue start ^ (exponent start).toNat)
 
 private theorem paired_body {baseA baseB : Addr} (a : Invocation baseA) (b : Invocation baseB)
     (same : SamePublic a.cpu b.cpu) (s t : CPU)
     (left : Running a.cpu s) (right : Running b.cpu t)
-    (pcA : s.pc = a.cpu.pc + (if exponent a.cpu = 0#64 then 0x28#64 else 0x7c#64))
-    (pcB : t.pc = b.cpu.pc + (if exponent b.cpu = 0#64 then 0x28#64 else 0x7c#64)) :
+    (pcA : s.pc = a.cpu.pc + (if exponent a.cpu = 0#64 then 0x24#64 else 0x5c#64))
+    (pcB : t.pc = b.cpu.pc + (if exponent b.cpu = 0#64 then 0x24#64 else 0x5c#64)) :
     ∃ x y events, Path a.cpu s events x ∧ Path b.cpu t events y ∧
       BeforeReturn a.cpu x ∧ BeforeReturn b.cpu y ∧ events.length ≤ bodyBound := by
   have pc : s.pc = t.pc := by rw [pcA, pcB, same.pc, same.exponentValue]
@@ -78,12 +78,15 @@ private theorem paired_body {baseA baseB : Addr} (a : Invocation baseA) (b : Inv
     obtain ⟨x, runA, doneA⟩ := zero_seed a s left pcA
     obtain ⟨y, runB, doneB⟩ := zero_seed b t right pcB
     rw [← zero_public same pc left right] at runB
-    refine ⟨x, y, _, runA, runB,
-      ⟨doneA.context, doneA.stack, by simpa only [zeroA, if_pos rfl] using doneA.pc,
-        by simpa [zeroA] using doneA.value⟩,
-      ⟨doneB.context, doneB.stack, by simpa only [zeroB, if_pos rfl] using doneB.pc,
-        by simpa [zeroB] using doneB.value⟩, ?_⟩
-    simp only [zeroSeedObservations, List.length_append, observations_length, loopObservations_length, bodyBound]
+    have jumpA := jump_run a x true doneA.context doneA.pc
+    have jumpB := jump_run b y true doneB.context doneB.pc
+    rw [show jumpTrace b.cpu.pc true = jumpTrace a.cpu.pc true by rw [same.pc]] at jumpB
+    refine ⟨_, _, _, runA.append jumpA, runB.append jumpB,
+      ⟨doneA.context.of_mem_eq rfl, doneA.stack, rfl, ?_⟩,
+      ⟨doneB.context.of_mem_eq rfl, doneB.stack, rfl, ?_⟩, ?_⟩
+    · rw [zeroA]; simpa using doneA.value
+    · rw [zeroB]; simpa using doneB.value
+    simp only [zeroSeedObservations,List.length_append, observations_length,loopObservations_length, bodyBound, jumpTrace,List.length_cons,List.length_nil]
     omega
   · have nzB : exponent b.cpu ≠ 0#64 := by rwa [← same.exponentValue]
     rw [if_neg zeroA] at pcA
@@ -94,8 +97,8 @@ private theorem paired_body {baseA baseB : Addr} (a : Invocation baseA) (b : Inv
     obtain ⟨x, y, _, tailA, tailB, doneA, doneB, count⟩ :=
       paired_top a b same seedX seedY seedA seedB zeroA
     refine ⟨x, y, _, runA.append tailA, runB.append tailB,
-      ⟨doneA.state.context, doneA.state.pointers.sp, by simpa only [if_neg zeroA] using doneA.pc, doneA.value⟩,
-      ⟨doneB.state.context, doneB.state.pointers.sp, by simpa only [if_neg nzB] using doneB.pc, doneB.value⟩, ?_⟩
+      ⟨doneA.state.context, doneA.state.pointers.sp, doneA.pc, doneA.value⟩,
+      ⟨doneB.state.context, doneB.state.pointers.sp, doneB.pc, doneB.value⟩, ?_⟩
     simp only [List.length_append, observations_length, loopObservations_length, bodyBound]
     omega
 
@@ -103,12 +106,8 @@ private theorem close_return {base : Addr} (c : Invocation base) (s : CPU) (befo
     {events : List (List Access)} (arrived : Path c.cpu c.cpu events s) :
     Path c.cpu c.cpu (events ++ observations restoreFrame s) (execute restoreFrame s) ∧
       NativeResult c (execute restoreFrame s) := by
-  have atReturn : s.pc = c.cpu.pc + 0x5e#64 ∨ s.pc = c.cpu.pc + 0xd0#64 := by
-    by_cases zero : exponent c.cpu = 0#64
-    · exact .inl (by simpa only [if_pos zero] using before.pc)
-    · exact .inr (by simpa only [if_neg zero] using before.pc)
-  obtain ⟨path, result⟩ := return_run c s before.context before.sp atReturn
-  refine ⟨arrived.append path, ⟨?_, result.pc, result.sp, result.saved, ?_⟩⟩
+  obtain ⟨path, result⟩ := return_run c s before.context before.sp before.pc
+  refine ⟨arrived.append path, ⟨?_, result.status, result.pc, result.sp, restored_all result (arrived.append path), ?_⟩⟩
   · rw [result.memory, before.value]
     rfl
   · intro p noStack noResult
@@ -128,8 +127,8 @@ theorem paired {baseA baseB : Addr} (a : Invocation baseA) (b : Invocation baseB
     paired_body a b same _ _ ⟨memA, readyA⟩ ⟨memB, readyB⟩ pcA pcB
   obtain ⟨allA, resultA⟩ := close_return a x endA (enteredA.append (testedA.append pathA))
   obtain ⟨allB, resultB⟩ := close_return b y endB (enteredB.append (testedB.append pathB))
-  have tailPC : x.pc = y.pc := by rw [endA.pc, endB.pc, same.pc, same.exponentValue]
-  have tailSP : x.reg 2#5 = y.reg 2#5 := by rw [endA.sp, endB.sp, savedArea_base, savedArea_base, same.stack]
+  have tailPC : x.pc = y.pc := by rw [endA.pc, endB.pc, same.pc]
+  have tailSP : x.reg 2#5 = y.reg 2#5 := by rw [endA.sp, endB.sp, scratch_base, scratch_base, same.stack]
   rw [← return_public tailPC tailSP] at allB
   refine ⟨_, _, _, allA, allB, resultA, resultB, ?_⟩
   simp only [List.length_append, observations_length, List.length_cons, List.length_nil, traceBound]

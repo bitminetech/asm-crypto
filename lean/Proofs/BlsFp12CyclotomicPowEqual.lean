@@ -1,3 +1,3 @@
-import Proofs.BlsFp12CyclotomicPow.ARMEqual
-import Proofs.BlsFp12CyclotomicPow.X86Equal
-import Proofs.BlsFp12CyclotomicPow.RISCVEqual
+import Proofs.BlsFp12CyclotomicPow.ARMAmbient
+import Proofs.BlsFp12CyclotomicPow.X86Ambient
+import Proofs.BlsFp12CyclotomicPow.RISCVAmbient
