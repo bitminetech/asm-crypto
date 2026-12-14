@@ -11,8 +11,8 @@ open Crypto.ARM64.Imported (caller_region_contains_offset)
 open Crypto.X86_64 (callBorrow callRead_protected frameBase codeEnd ImageLoaded)
 
 structure HashABI (outer inner : Cpu) : Prop where
-  input : inner.regs.get .rdi = outer.regs.get .rcx
-  output : inner.regs.get .rsi = outer.regs.get .rcx + 131200#64
+  input : inner.regs.get .rdi = scratchData outer
+  output : inner.regs.get .rsi = scratchData outer + 131200#64
   stack : inner.regs.get .rsp = outer.regs.get .rsp - 64#64
 
 private theorem child_stack {s t : Cpu} (abi : HashABI s t) :
@@ -22,12 +22,12 @@ private theorem child_stack {s t : Cpu} (abi : HashABI s t) :
   rfl
 
 private theorem child_input {s t : Cpu} (abi : HashABI s t) :
-    Crypto.X86_64.inputRegion t 131200 = hashInput (s.regs.get .rcx) := by
+    Crypto.X86_64.inputRegion t 131200 = hashInput (scratchData s) := by
   unfold Crypto.X86_64.inputRegion hashInput regionSlice workspace
   rw [abi.input, BitVec.add_zero]
 
 private theorem child_output {s t : Cpu} (abi : HashABI s t) :
-    Crypto.X86_64.outputRegion t = hashOutput (s.regs.get .rcx) := by
+    Crypto.X86_64.outputRegion t = hashOutput (scratchData s) := by
   unfold Crypto.X86_64.outputRegion hashOutput regionSlice workspace
   rw [abi.output]
 

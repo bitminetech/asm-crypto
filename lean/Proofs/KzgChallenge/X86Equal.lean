@@ -14,7 +14,7 @@ private theorem event_count (code : List Instr) (s : Cpu) :
   | nil => rfl
   | cons i tail ih => simp only [rangeEvents, List.length_cons, ih]
 
-def stepBound : Nat := 131162 + Crypto.X86_64.callSteps 131152 + Crypto.Kzg.FrFromDigest.X86_64.stepBound
+def stepBound : Nat := 131165 + Crypto.X86_64.callSteps 131152 + Crypto.Kzg.FrFromDigest.X86_64.stepBound
 
 def Execution {image : Image} {base : Val} {c : FullInvocation image base}
     (env : c.Environment) (events : List Event) (out : Cpu) : Prop :=
@@ -40,7 +40,7 @@ theorem run_call {image : Image} {base : Val} (c : FullInvocation image base) (e
   obtain ⟨call, edge, body, before, digest⟩ := runs_digest c hash
   obtain ⟨serial, tail, returned⟩ := finish digest
   obtain ⟨actual, scheduled, result, allowed⟩ := compose_schedule env hash digest returned
-  have countHead : head.length = 131151 := by
+  have countHead : head.length = 131153 := by
     obtain ⟨_, work, shape⟩ := hash.shape
     rw [shape]
     simp only [List.length_append, work.length, event_count]

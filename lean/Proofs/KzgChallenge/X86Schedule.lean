@@ -66,7 +66,7 @@ private theorem transferred {image : Image} {base : Val} {c : FullInvocation ima
     unfold readLimbs
     simp only [← Crypto.X86_64.byteView_read64]
     rw [low, word 8 (by decide), word 16 (by decide), word 24 (by decide)]
-  refine ⟨?_, r.returned, r.stack, r.live, r.saved, r.platform, ?_⟩
+  refine ⟨r.success, ?_, r.returned, r.stack, r.live, r.saved, r.platform, ?_⟩
   · change toLE 32 (readLimbs m (resultRegion c.cpu).base).value = _
     rw [output]
     exact r.value
@@ -110,7 +110,7 @@ theorem compose_schedule {image : Image} {base : Val} {c : FullInvocation image 
     (head.length + sha.length + edge.length + body.length) afterChild childEq
   have initial : ({c.cpu with mem := c.cpu.mem} : Cpu) = c.cpu := by cases c.cpu; rfl
   rw [initial] at headRun
-  refine ⟨_, ⟨_, _, _, _, callee.authority, headRun, shaRun, edgeRun, childRun, tailRun⟩, transferred tailEq f.result, ?_⟩
+  refine ⟨_, ⟨_, _, _, _, callee.serialAuthority, headRun, shaRun, edgeRun, childRun, tailRun⟩, transferred tailEq f.result, ?_⟩
   intro e seen
   simp only [List.mem_append] at seen
   rcases seen with ((((h | h) | h) | h) | h)

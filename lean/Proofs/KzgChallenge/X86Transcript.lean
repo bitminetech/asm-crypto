@@ -1,3 +1,4 @@
+import Proofs.KzgChallenge.X86Capacity
 import Proofs.KzgChallenge.X86Invocation
 import Proofs.HMACSHA256.X86FrameMemory
 
@@ -15,7 +16,12 @@ open Crypto.ARM64.Imported (caller_outside_delta caller_region_contains_offset)
 open Crypto.HMACSHA256 (copy_offset_distance regionSlice regionSlice_valid regionSlice_inside)
 
 def framed (s : Cpu) : Cpu := enteredFrame .key s
-def annotated (s : Cpu) : Cpu := writeMetadata (savedArguments (framed s))
+def passed (s : Cpu) : Cpu :=
+  { s with
+    flags := Flags.sub .q (s.mem.readSize .q (s.regs.get .rdx)) 131240#64 s.flags
+    rip := s.rip + 13#64 }
+
+def annotated (s : Cpu) : Cpu := writeMetadata (savedArguments (passed (framed s)))
 def prefixed (s : Cpu) : Cpu := writtenDomain (annotated s)
 def blobStart (s : Cpu) : Cpu := readyBlob (prefixed s)
 
@@ -23,23 +29,23 @@ def prefixWord (i : Nat) : Val :=
   [131200#64, 24#64, 131152#64, domainLowWord, domainHighWord, 0#64, blobSizeWord][i]!
 
 theorem annotated_regs (s : Cpu) :
-    (annotated s).regs.get .rbx = s.regs.get .rdi ∧
-    (annotated s).regs.get .rbp = s.regs.get .rsi ∧
-    (annotated s).regs.get .r12 = s.regs.get .rdx ∧
-    (annotated s).regs.get .r13 = s.regs.get .rcx := by
-  simp (config := {decide := true}) [annotated, framed, writeMetadata, savedArguments, entered_frame_register,
+    (annotated s).regs.get .rbx = s.regs.get .rcx ∧
+    (annotated s).regs.get .rbp = s.regs.get .rdi ∧
+    (annotated s).regs.get .r12 = s.regs.get .rsi ∧
+    (annotated s).regs.get .r13 = scratchData s := by
+  simp (config := {decide := true}) [annotated, passed, scratchData, framed, writeMetadata, savedArguments, entered_frame_register,
     Regs.get_set_same, Regs.get_set_ne]
 
-theorem annotated_pc (s : Cpu) : (annotated s).rip = s.rip + 50#64 := by
-  change (framed s).rip + 12#64 + 24#64 = _
-  rw [framed, entered_frame_pc, BitVec.add_assoc, BitVec.add_assoc]
+theorem annotated_pc (s : Cpu) : (annotated s).rip = s.rip + 64#64 := by
+  change (framed s).rip + 13#64 + 13#64 + 24#64 = _
+  simp only [framed, entered_frame_pc, BitVec.add_assoc]
   rfl
 
 theorem blob_cursor (s : Cpu) :
-    (blobStart s).regs.get .rsi = s.regs.get .rsi ∧
-    (blobStart s).regs.get .rdi = s.regs.get .rcx + 56#64 ∧
+    (blobStart s).regs.get .rsi = s.regs.get .rdi ∧
+    (blobStart s).regs.get .rdi = scratchData s + 56#64 ∧
     (blobStart s).regs.get .rcx = 131072#64 ∧
-    (blobStart s).rip = s.rip + 106#64 := by
+    (blobStart s).rip = s.rip + 120#64 := by
   have regs := annotated_regs s
   refine ⟨?_, ?_, ?_, ?_⟩
   · simpa (config := {decide := true}) [blobStart, readyBlob, prefixed, writtenDomain, Regs.get_set_ne] using regs.2.1
@@ -57,15 +63,16 @@ private def domainMemory (m : Mem) (p : Val) : Mem :=
   (pair.writeSize .q (p + 40#64) 0#64).writeSize .q (p + 48#64) blobSizeWord
 
 private theorem metadata_mem (s : Cpu) :
-    (writeMetadata (savedArguments s)).mem = metadataMemory s.mem (s.regs.get .rcx) := by
-  simp (config := {decide := true}) [writeMetadata, savedArguments, metadataMemory, Regs.get_set_same]
+    (writeMetadata (savedArguments s)).mem = metadataMemory s.mem (scratchData s) := by
+  simp (config := {decide := true}) [writeMetadata, savedArguments, metadataMemory, Regs.get_set_same, scratchData]
 
 private theorem domain_mem (s : Cpu) :
     (writtenDomain s).mem = domainMemory s.mem (s.regs.get .r13) := rfl
 
 private theorem annotated_mem (s : Cpu) :
-    (annotated s).mem = metadataMemory (framed s).mem (s.regs.get .rcx) := by
-  rw [annotated, metadata_mem, framed, entered_frame_register .key _ .rcx (by decide)]
+    (annotated s).mem = metadataMemory (framed s).mem (scratchData s) := by
+  rw [annotated, metadata_mem]
+  simp [passed, scratchData, framed, entered_frame_register .key _ .rdx (by decide)]
 
 set_option maxHeartbeats 2000000 in
 private theorem prefix_writes (m : Mem) (base : Val) :
@@ -85,7 +92,7 @@ private theorem prefix_writes (m : Mem) (base : Val) :
   rw [BitVec.add_zero]
 
 theorem prefix_memory (s : Cpu) :
-    byteView (blobStart s).mem = writeWords (byteView (framed s).mem) (s.regs.get .rcx) prefixWord 7 := by
+    byteView (blobStart s).mem = writeWords (byteView (framed s).mem) (scratchData s) prefixWord 7 := by
   change byteView (writtenDomain (annotated s)).mem = _
   rw [domain_mem, annotated_mem, (annotated_regs s).2.2.2]
   exact prefix_writes _ _
@@ -114,9 +121,9 @@ theorem annotated_frame {image : Image} {base : Val} (c : Invocation image base)
     (outsideWork : ¬(workRegion c.cpu).Contains p) : (annotated c.cpu).mem.read p = c.cpu.mem.read p := by
   have valid := c.valid (workRegion c.cpu) (List.mem_append_right _ (by simp [exclusiveRegions]))
   have away := caller_outside_delta (workRegion c.cpu) valid p outsideWork
-  change 131232 ≤ (p - c.cpu.regs.get .rcx).toNat at away
+  change 131232 ≤ (p - scratchData c.cpu).toNat at away
   have store (off : Nat) (small : off ≤ 16) :
-      8 ≤ (p - (c.cpu.regs.get .rcx + BitVec.ofNat 64 off)).toNat := by
+      8 ≤ (p - (scratchData c.cpu + BitVec.ofNat 64 off)).toNat := by
     rw [copy_offset_distance _ _ _ (by omega)]
     omega
   rw [annotated_mem]

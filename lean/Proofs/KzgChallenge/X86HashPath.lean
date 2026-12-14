@@ -28,15 +28,15 @@ def observedCopy (site : CopySite) (s : Cpu) : List Event :=
 structure WorkspacePath {image : Image} {base : Val} (c : Invocation image base)
     (body : List Event) (ready : Cpu) : Prop where
   run : LinkedReplay (family image base) c.authority c.cpu body ready
-  length : body.length = 131148
+  length : body.length = 131150
   shape : ∃ b, CopyResult .blob (blobStart c.cpu) b ∧
     body = ((preludeEvents c.cpu ++ observedCopy .blob (blobStart c.cpu)) ++
       rangeEvents commitmentArguments b) ++ observedCopy .commitment (readyCommitment b)
-  encoding : EncodedByteList (byteView ready.mem) (c.cpu.regs.get .rcx) (message c.blob c.commitment)
-  pc : ready.rip = base + 118#64
+  encoding : EncodedByteList (byteView ready.mem) (scratchData c.cpu) (message c.blob c.commitment)
+  pc : ready.rip = base + 132#64
   stack : ready.regs.get .rsp = c.cpu.regs.get .rsp - 56#64
-  output : ready.regs.get .rbx = c.cpu.regs.get .rdi
-  scratch : ready.regs.get .r13 = c.cpu.regs.get .rcx
+  output : ready.regs.get .rbx = c.cpu.regs.get .rcx
+  scratch : ready.regs.get .r13 = scratchData c.cpu
   live : ready.ms = none
   frame : ∀ p, ¬(workRegion c.cpu).Contains p → ready.mem.read p = (framed c.cpu).mem.read p
 
@@ -58,7 +58,7 @@ theorem runs_workspace {image : Image} {base : Val} (c : Invocation image base) 
   let b := copySteps (blobStart c.cpu) (CopySite.blob.count + 1)
   obtain ⟨copies, blob⟩ := fetched_blob c (head.keeps_code text c.loaded)
   have toBlob := head.append copies
-  have pc : b.rip = base + 108#64 := by
+  have pc : b.rip = base + 122#64 := by
     rw [blob.next, (blob_cursor c.cpu).2.2.2, c.pc, BitVec.add_assoc]
     rfl
   have decoded := checked_fragment image Fragment.commitment
@@ -69,7 +69,7 @@ theorem runs_workspace {image : Image} {base : Val} (c : Invocation image base) 
   have pre := toBlob.append move
   obtain ⟨copyCommit, done⟩ := fetched_commitment c blob (pre.keeps_code text c.loaded)
   have result := pre.append copyCommit
-  have atTail : (copySteps (readyCommitment b) (CopySite.commitment.count + 1)).rip = base + 118#64 := by
+  have atTail : (copySteps (readyCommitment b) (CopySite.commitment.count + 1)).rip = base + 132#64 := by
     have advance := done.next
     rw [advance]
     change b.rip + 8#64 + 2#64 = _
@@ -97,14 +97,14 @@ structure HashPath {image : Image} {base : Val} (c : Invocation image base)
   shape : ∃ head, WorkspacePath c head ready ∧
     wrapper = (head ++ rangeEvents (calleeArguments .r13) ready) ++
       callEvents image true (X86.run (calleeArguments .r13) ready)
-  returnSlot : inner.mem.readSize .q (inner.regs.get .rsp) = base + 133#64
+  returnSlot : inner.mem.readSize .q (inner.regs.get .rsp) = base + 147#64
   abi : HashABI c.cpu inner
   hashRun : NativeSerial (callTarget image base true) inner out (message c.blob c.commitment) 131200 c.authority hash
-  digest : digestAt (byteView out.mem) (c.cpu.regs.get .rcx + 131200#64) =
+  digest : digestAt (byteView out.mem) (scratchData c.cpu + 131200#64) =
     (Crypto.Reference.sha256 (message c.blob c.commitment)).2
-  returns : out.rip = base + 133#64
-  output : out.regs.get .rbx = c.cpu.regs.get .rdi
-  scratch : out.regs.get .r13 = c.cpu.regs.get .rcx
+  returns : out.rip = base + 147#64
+  output : out.regs.get .rbx = c.cpu.regs.get .rcx
+  scratch : out.regs.get .r13 = scratchData c.cpu
   stack : out.regs.get .rsp = c.cpu.regs.get .rsp - 56#64
   live : out.ms = none
   frame : ∀ p, ¬(workRegion c.cpu).Contains p → ¬(nestedStack c.cpu).Contains p →
@@ -124,9 +124,9 @@ private theorem hash_loaded {image : Image} {base : Val} (c : Invocation image b
   exact noWrite.trans (c.hashLoaded i valid)
 
 private theorem encoded_push {image : Image} {base : Val} (c : Invocation image base) {s args : Cpu}
-    (run : EncodedByteList (byteView s.mem) (c.cpu.regs.get .rcx) (message c.blob c.commitment))
+    (run : EncodedByteList (byteView s.mem) (scratchData c.cpu) (message c.blob c.commitment))
     (memory : args.mem = s.mem) (sp : args.regs.get .rsp = c.cpu.regs.get .rsp - 56#64) :
-    EncodedByteList (byteView (called image base true args).mem) (c.cpu.regs.get .rcx)
+    EncodedByteList (byteView (called image base true args).mem) (scratchData c.cpu)
       (message c.blob c.commitment) := by
   have stackIn : ownedStack c.cpu ∈ exclusiveRegions c.cpu := by simp [exclusiveRegions]
   have workIn : workRegion c.cpu ∈ exclusiveRegions c.cpu := by simp [exclusiveRegions]
@@ -148,8 +148,8 @@ private theorem encoded_push {image : Image} {base : Val} (c : Invocation image 
     change 568 ≤ (p - (ownedStack c.cpu).base).toNat at a
     omega
   have read (off : Nat) (fits : off + 8 ≤ 131232) :
-      (byteView (called image base true args).mem).read64 (c.cpu.regs.get .rcx + BitVec.ofNat 64 off) =
-        (byteView s.mem).read64 (c.cpu.regs.get .rcx + BitVec.ofNat 64 off) := by
+      (byteView (called image base true args).mem).read64 (scratchData c.cpu + BitVec.ofNat 64 off) =
+        (byteView s.mem).read64 (scratchData c.cpu + BitVec.ofNat 64 off) := by
     rw [← Crypto.X86_64.byteView_read64, ← Crypto.X86_64.byteView_read64]
     apply word_frame
     intro j hj
@@ -165,7 +165,7 @@ private theorem encoded_push {image : Image} {base : Val} (c : Invocation image 
     have bound := message_size c.blob c.commitment
     have iLt : i.val < 131152 := bound ▸ i.isLt
     change (byteView (called image base true args).mem).read8
-      (c.cpu.regs.get .rcx + BitVec.ofNat 64 (24 + i.val)) = _
+      (scratchData c.cpu + BitVec.ofNat 64 (24 + i.val)) = _
     exact (unchanged _ (caller_region_contains_offset (workRegion c.cpu) work _ (by change _ < 131232; omega))).trans
       (run.bytes i)
 
@@ -188,7 +188,7 @@ private theorem hash_frame {image : Image} {base : Val} (c : Invocation image ba
     change (⟨inner.regs.get .rsp - 504#64, 512⟩ : Region) = _
     rw [abi.stack, BitVec.sub_sub]
     rfl
-  have dest : Crypto.X86_64.outputRegion inner = hashOutput (c.cpu.regs.get .rcx) :=
+  have dest : Crypto.X86_64.outputRegion inner = hashOutput (scratchData c.cpu) :=
     congrArg (fun p : Val => (⟨p, 32⟩ : Region)) abi.output
   have outsideOutput : ¬(Crypto.X86_64.outputRegion inner).Contains p := by
     rw [dest]
@@ -251,23 +251,23 @@ theorem runs_hash {image : Image} {base : Val} (c : Invocation image base) :
       simp [w.scratch]
     · rw [regs.1, spBefore, BitVec.sub_sub]
       rfl
-  have returned : inner.mem.readSize .q (inner.regs.get .rsp) = base + 133#64 := by
+  have returned : inner.mem.readSize .q (inner.regs.get .rsp) = base + 147#64 := by
     rw [return_slot, atCall, BitVec.add_assoc]
     rfl
   have canonicalReturn : canonical (inner.mem.readSize .q (inner.regs.get .rsp)) = true := by
     rw [returned]
-    exact (text.code 133 (by cases image <;> decide +kernel)).1
+    exact (text.code 147 (by cases image <;> decide +kernel)).1
   have encoding := encoded_push c w.encoding memory spBefore
   have grants := hash_resources c inner abi (hash_loaded c linked)
   obtain ⟨out, hash, h, digest⟩ := execute_hash c.blob c.commitment regs.2.2.2.1
     (regs.2.2.2.2.trans still) (abi.input.symm ▸ encoding) grants canonicalReturn
   rw [abi.output] at digest
-  have dest : inner.regs.get .rbx = c.cpu.regs.get .rdi := by
+  have dest : inner.regs.get .rbx = c.cpu.regs.get .rcx := by
     rw [regs.2.1 .rbx (by decide)]
     change (X86.run _ ready).regs.get .rbx = _
     rw [effect]
     simpa (config := {decide := true}) [Regs.get_set_ne] using w.output
-  have work : inner.regs.get .r13 = c.cpu.regs.get .rcx := by
+  have work : inner.regs.get .r13 = scratchData c.cpu := by
     rw [regs.2.1 .r13 (by decide)]
     change (X86.run _ ready).regs.get .r13 = _
     rw [effect]

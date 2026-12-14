@@ -13,10 +13,12 @@ open Crypto.X86_64.FieldReplay (loaded)
 open Crypto.Keccak256 (byteLength)
 open EthLib.Cryptography.Kzg (Blob Bytes48)
 
-def blobRegion (s : Cpu) : Region := ⟨s.regs.get .rsi, 131072⟩
-def commitmentRegion (s : Cpu) : Region := ⟨s.regs.get .rdx, 48⟩
-def resultRegion (s : Cpu) : Region := ⟨s.regs.get .rdi, 32⟩
-def workRegion (s : Cpu) : Region := workspace (s.regs.get .rcx)
+def blobRegion (s : Cpu) : Region := ⟨s.regs.get .rdi, 131072⟩
+def commitmentRegion (s : Cpu) : Region := ⟨s.regs.get .rsi, 48⟩
+def resultRegion (s : Cpu) : Region := ⟨s.regs.get .rcx, 32⟩
+def capacityRegion (s : Cpu) : Region := ⟨s.regs.get .rdx, 8⟩
+def scratchData (s : Cpu) := s.regs.get .rdx + 8#64
+def workRegion (s : Cpu) : Region := workspace (scratchData s)
 def linkage (s : Cpu) : Region := ⟨s.regs.get .rsp, 8⟩
 def domainRegion (base : Val) : Region := ⟨domainBase base, 16⟩
 def ownedStack (s : Cpu) : Region := ⟨s.regs.get .rsp - 568#64, 568⟩
@@ -26,7 +28,7 @@ def hashRegion (image : Image) (base : Val) : Region :=
 
 def sharedRegions (image : Image) (base : Val) (s : Cpu) : List Region :=
   let digest := callTarget image base false
-  [blobRegion s, commitmentRegion s, linkage s, domainRegion base, codeRegion image base, hashRegion image base,
+  [blobRegion s, commitmentRegion s, capacityRegion s, linkage s, domainRegion base, codeRegion image base, hashRegion image base,
    Crypto.Kzg.FrFromDigest.X86_64.codeRegion digest, Crypto.Kzg.FrFromDigest.X86_64.multiplyCodeRegion digest,
    Crypto.Kzg.FrFromDigest.X86_64.radixRegion digest, Crypto.Kzg.FrFromDigest.X86_64.constantsRegion digest]
 
@@ -44,6 +46,7 @@ structure Invocation (image : Image) (base : Val) where
   pc : cpu.rip = base
   live : cpu.ms = none
   direction : cpu.flags.df = false
+  enough : 131240 ≤ (cpu.mem.readSize .q (cpu.regs.get .rdx)).toNat
   stackAligned : (cpu.regs.get .rsp).toNat % 16 = 8
   availableStack : 568 ≤ (cpu.regs.get .rsp).toNat
   returnCanonical : canonical (cpu.mem.readSize .q (cpu.regs.get .rsp)) = true

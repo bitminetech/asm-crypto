@@ -51,7 +51,7 @@ theorem probe_decoded (profile : Profile) : checked profile.probe := by
 theorem delivery_decoded (profile : Profile) : checked profile.delivery := by
   cases profile <;> unfold checked <;> decide +kernel
 
-private theorem compare (s : Cpu) (live : s.ms = none) :
+theorem compare (s : Cpu) (live : s.ms = none) :
     step ⟨.bin .cmp .q (.mem {base := some .rdx}) (.imm 131240#64), 7⟩ s =
       { s with
         flags := Flags.sub .q (s.mem.readSize .q (s.regs.get .rdx)) 131240#64 s.flags,

@@ -3,6 +3,9 @@ import Proofs.X86_64.LinkedExecution
 
 set_option autoImplicit false
 
+set_option maxHeartbeats 4000000
+set_option maxRecDepth 16384
+
 namespace Crypto.Kzg.Challenge.X86_64
 
 open X86 Crypto.Baseline
@@ -14,8 +17,8 @@ open Crypto.HMACSHA256.X86_64 (localAccesses localAccesses_overlay PermittedAcce
 open Crypto.Keccak256 (byteLength)
 
 def chunkWidths : List Nat :=
-  [1, 1, 2, 2, 2, 2, 4, 3, 3, 3, 3, 8, 8, 8, 7, 4, 7, 4, 8, 10, 4, 4, 3, 5,
-    2, 3, 5, 2, 3, 7, 5, 3, 7, 5, 4, 2, 2, 2, 2, 1, 1, 1]
+  [1, 1, 2, 2, 2, 2, 4, 7, 6, 3, 3, 3, 4, 8, 8, 8, 7, 4, 7, 4, 8, 10, 4, 4, 3, 5,
+    2, 3, 5, 2, 3, 7, 5, 3, 7, 5, 2, 5, 4, 2, 2, 2, 2, 1, 1, 1]
 
 private def splitCode (m : Array UInt8) : Nat → List Nat → List (Array UInt8)
   | _, [] => []

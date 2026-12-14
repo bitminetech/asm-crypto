@@ -14,20 +14,20 @@ def blobWindow (s : Cpu) : Region := regionSlice (workRegion s) 56 131072
 def commitmentWindow (s : Cpu) : Region := regionSlice (workRegion s) 131128 48
 
 theorem saved_args_at_blob (s : Cpu) :
-    (blobStart s).regs.get .rbx = s.regs.get .rdi ∧
-    (blobStart s).regs.get .r12 = s.regs.get .rdx ∧ (blobStart s).regs.get .r13 = s.regs.get .rcx := by
+    (blobStart s).regs.get .rbx = s.regs.get .rcx ∧
+    (blobStart s).regs.get .r12 = s.regs.get .rsi ∧ (blobStart s).regs.get .r13 = scratchData s := by
   obtain ⟨one, _, two, three⟩ := annotated_regs s
   simpa (config := {decide := true}) [blobStart, readyBlob, prefixed, writtenDomain, Regs.get_set_ne] using
     And.intro one (And.intro two three)
 
 theorem blob_stack (s : Cpu) : (blobStart s).regs.get .rsp = s.regs.get .rsp - 56#64 := by
   simp (config := {decide := true}) [blobStart, readyBlob, prefixed, writtenDomain, annotated, writeMetadata,
-    savedArguments, framed, Regs.get_set_ne, Crypto.HMACSHA256.X86_64.entered_frame_stack,
+    savedArguments, passed, framed, Regs.get_set_ne, Crypto.HMACSHA256.X86_64.entered_frame_stack,
     Crypto.HMACSHA256.X86_64.HmacRoutine.locals, BitVec.sub_sub]
 
 theorem commitment_cursor {s copied : Cpu} (done : CopyResult .blob (blobStart s) copied) :
-    (readyCommitment copied).regs.get .rsi = s.regs.get .rdx ∧
-    (readyCommitment copied).regs.get .rdi = s.regs.get .rcx + 131128#64 ∧
+    (readyCommitment copied).regs.get .rsi = s.regs.get .rsi ∧
+    (readyCommitment copied).regs.get .rdi = scratchData s + 131128#64 ∧
     (readyCommitment copied).regs.get .rcx = 48#64 := by
   refine ⟨?_, ?_, rfl⟩
   · change copied.regs.get .r12 = _
@@ -48,7 +48,7 @@ private theorem initial_cell {image : Image} {base : Val} (c : Invocation image 
   have delta := caller_outside_delta (workRegion c.cpu) wv p away
   have kept : (byteView (blobStart c.cpu).mem).cells p = (byteView (framed c.cpu).mem).cells p := by
     rw [prefix_memory]
-    change 131232 ≤ (p - c.cpu.regs.get .rcx).toNat at delta
+    change 131232 ≤ (p - scratchData c.cpu).toNat at delta
     exact writeWords_outside _ _ _ _ _ (by omega)
   rw [← byteView_read, read8_of_cell _ kept, byteView_read]
   exact framed_frame c p stackAway
@@ -97,7 +97,7 @@ theorem copied_workspace_frame {image : Image} {base : Val} (c : Invocation imag
   apply read8_of_cell
   rw [prefix_memory]
   have far := caller_outside_delta (workRegion c.cpu) valid _ outside
-  change 131232 ≤ (p - c.cpu.regs.get .rcx).toNat at far
+  change 131232 ≤ (p - scratchData c.cpu).toNat at far
   exact writeWords_outside _ _ _ _ _ (by omega)
 
 private theorem prefix_byte_checked :
@@ -107,8 +107,8 @@ private theorem prefix_byte_checked :
 theorem workspace_encoded {image : Image} {base : Val} (c : Invocation image base)
     {copied out : Cpu} (blobDone : CopyResult .blob (blobStart c.cpu) copied)
     (commitmentDone : CopyResult .commitment (readyCommitment copied) out) :
-    EncodedByteList (byteView out.mem) (c.cpu.regs.get .rcx) (message c.blob c.commitment) := by
-  let dst := c.cpu.regs.get .rcx
+    EncodedByteList (byteView out.mem) (scratchData c.cpu) (message c.blob c.commitment) := by
+  let dst := scratchData c.cpu
   let wb := workRegion c.cpu
   have wmem : wb ∈ exclusiveRegions c.cpu := by simp [wb, exclusiveRegions]
   have wv := c.valid wb (List.mem_append_right _ wmem)

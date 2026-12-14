@@ -1,3 +1,4 @@
+import Proofs.KzgChallenge.X86Capacity
 import Proofs.KzgChallenge.X86Fetched
 import Proofs.Poly1305.X86Fragments
 
@@ -34,8 +35,15 @@ theorem checked_fragment (image : Image) (f : Fragment) :
 
 set_option maxHeartbeats 3000000 in
 theorem checked_entry_parts (image : Image) :
-    checkSequence image 0 (saveCode .key) = true ∧ checkSequence image 14 metadataCode = true ∧
-      checkSequence image 50 domainCode = true ∧ checkSequence image 94 blobArguments = true := by
+    checkSequence image 0 (saveCode .key) = true ∧ checkSequence image 27 metadataCode = true ∧
+      checkSequence image 64 domainCode = true ∧ checkSequence image 108 blobArguments = true := by
+  cases image <;> decide +kernel
+
+set_option maxHeartbeats 3000000 in
+theorem checked_capacity_paths (image : Image) :
+    checkSequence image 14 Qualified.guardCode = true ∧
+    checkSequence image 162 [⟨.jmp (.rel 5#64), 2⟩] = true ∧
+    checkSequence image 164 Qualified.rejectCode = true := by
   cases image <;> decide +kernel
 
 theorem replay_sequence {image : Image} {base : Val} {authority : Authority}

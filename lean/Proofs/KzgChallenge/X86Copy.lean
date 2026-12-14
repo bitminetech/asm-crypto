@@ -11,8 +11,8 @@ inductive CopySite where
   | blob | commitment
 
 def CopySite.offset : CopySite → Nat
-  | .blob => 106
-  | .commitment => 116
+  | .blob => 120
+  | .commitment => 130
 
 def CopySite.count : CopySite → Nat
   | .blob => 131072

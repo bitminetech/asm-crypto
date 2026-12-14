@@ -22,7 +22,7 @@ theorem blob_separated {image : Image} {base : Val} (c : Invocation image base) 
         (blobStart c.cpu).regs.get .rdi).toNat := by
   intro i inside
   rw [(blob_cursor c.cpu).1, (blob_cursor c.cpu).2.1]
-  let p := c.cpu.regs.get .rsi + BitVec.ofNat 64 i
+  let p := c.cpu.regs.get .rdi + BitVec.ofNat 64 i
   have bm : blobRegion c.cpu ∈ sharedRegions image base c.cpu := by simp [sharedRegions]
   have w := c.valid _ (List.mem_append_right _ (work_member c.cpu))
   have v := c.valid _ (List.mem_append_left _ bm)
@@ -41,7 +41,7 @@ theorem commitment_separated {image : Image} {base : Val} (c : Invocation image 
   intro i inside
   have cursors := commitment_cursor done
   rw [cursors.1, cursors.2.1]
-  let p := c.cpu.regs.get .rdx + BitVec.ofNat 64 i
+  let p := c.cpu.regs.get .rsi + BitVec.ofNat 64 i
   have cm : commitmentRegion c.cpu ∈ sharedRegions image base c.cpu := by simp [sharedRegions]
   have w := c.valid _ (List.mem_append_right _ (work_member c.cpu))
   have v := c.valid _ (List.mem_append_left _ cm)

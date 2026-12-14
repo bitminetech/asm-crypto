@@ -112,17 +112,17 @@ structure DigestPath {image : Image} {base : Val} (c : FullInvocation image base
     (call : Digest.ChildInvocation (callTarget image base false))
     (edge body : List Event) (out : Cpu) : Prop where
   linked : LinkedReplay (family image base) c.authority hashed edge call.cpu
-  shape : edge = rangeEvents (calleeArguments .rbx) hashed ++
-    callEvents image false (X86.run (calleeArguments .rbx) hashed)
+  shape : edge = rangeEvents digestArguments hashed ++
+    callEvents image false (X86.run digestArguments hashed)
   abi : Digest.ABI c.cpu call.cpu
-  returnSlot : call.cpu.mem.readSize .q (call.cpu.regs.get .rsp) = base + 148#64
+  returnSlot : call.cpu.mem.readSize .q (call.cpu.regs.get .rsp) = base + 162#64
   native : Digest.Execution call body
   outputState : out = Crypto.Kzg.FrFromDigest.X86_64.finished call.cpu
   value : toLE 32 (readLimbs out.mem (resultRegion c.cpu).base).value = referenceBytes c.blob c.commitment
-  returned : out.rip = base + 148#64
+  returned : out.rip = base + 162#64
   stack : out.regs.get .rsp = c.cpu.regs.get .rsp - 56#64
   live : out.ms = none
-  authority : Crypto.HMACSHA256.X86_64.ScopedAuthority (scope image base c.cpu) call.authority
+  authority : Crypto.HMACSHA256.X86_64.ScopedAuthority (scope image base c.cpu) call.serialAuthority
   frame : ∀ p, ¬(workRegion c.cpu).Contains p → ¬(nestedStack c.cpu).Contains p →
     ¬(resultRegion c.cpu).Contains p → out.mem.read p = (framed c.cpu).mem.read p
 
@@ -136,11 +136,11 @@ private theorem wrapper_after_hash {image : Image} {base : Val} {c : Invocation 
 
 private theorem pushed_digest_present {image : Image} {base : Val} (c : Invocation image base) (a : Cpu)
     (sp : a.regs.get .rsp = c.cpu.regs.get .rsp - 56#64) :
-    digestAt (byteView (called image base false a).mem) (c.cpu.regs.get .rcx + 131200#64) =
-      digestAt (byteView a.mem) (c.cpu.regs.get .rcx + 131200#64) := by
+    digestAt (byteView (called image base false a).mem) (scratchData c.cpu + 131200#64) =
+      digestAt (byteView a.mem) (scratchData c.cpu + 131200#64) := by
   apply Vector.ext
   intro i hi
-  let p := c.cpu.regs.get .rcx + 131200#64 + BitVec.ofNat 64 i
+  let p := scratchData c.cpu + 131200#64 + BitVec.ofNat 64 i
   have w : workRegion c.cpu ∈ exclusiveRegions c.cpu := by simp [exclusiveRegions]
   have valid := c.valid _ (List.mem_append_right _ w)
   have there : (workRegion c.cpu).Contains p := by
@@ -161,8 +161,8 @@ theorem runs_digest {image : Image} {base : Val} (c : FullInvocation image base)
   rw [digest_arguments_decoded] at checked
   obtain ⟨start, first, _, argTrace⟩ := replay_sequence checked h.returns text (wrapper_after_hash h)
     (callee_arguments_ready original hashed false h.returns h.live)
-  let args := X86.run (calleeArguments .rbx) hashed
-  have effect := callee_argument_effect hashed .rbx h.live
+  let args := X86.run digestArguments hashed
+  have effect := digest_argument_effect hashed h.live
   have atCall : args.rip = base + BitVec.ofNat 64 (callOffset false) := by
     change (X86.run _ hashed).rip = _
     rw [effect]
@@ -181,22 +181,22 @@ theorem runs_digest {image : Image} {base : Val} (c : FullInvocation image base)
   have regs := call_registers image base false args
   have abi : Digest.ABI c.cpu entry := by
     refine ⟨?_, ?_, ?_⟩
-    · rw [regs.2.1 .rdi (by decide)]
-      change (X86.run _ hashed).regs.get .rdi = _
-      rw [effect]
-      simpa (config := {decide := true}) [Regs.get_set_ne, Regs.get_set_same] using h.output
     · rw [regs.2.1 .rsi (by decide)]
       change (X86.run _ hashed).regs.get .rsi = _
       rw [effect]
-      simp [h.scratch]
+      simpa (config := {decide := true}) [Regs.get_set_ne, Regs.get_set_same] using h.output
+    · rw [regs.2.1 .rdi (by decide)]
+      change (X86.run _ hashed).regs.get .rdi = _
+      rw [effect]
+      simp (config := {decide := true}) [h.scratch, Regs.get_set_ne, Regs.get_set_same]
     · rw [regs.1, stack, BitVec.sub_sub]
       rfl
-  have slot : entry.mem.readSize .q (entry.regs.get .rsp) = base + 148#64 := by
+  have slot : entry.mem.readSize .q (entry.regs.get .rsp) = base + 162#64 := by
     rw [return_slot, atCall, BitVec.add_assoc]
     rfl
   have returnCan : canonical (entry.mem.readSize .q (entry.regs.get .rsp)) = true := by
     rw [slot]
-    exact (text.code 148 (by cases image <;> decide +kernel)).1
+    exact (text.code 162 (by cases image <;> decide +kernel)).1
   have previous (p : Val) (scope : (scope image base c.cpu).shared p) :
       entry.mem.read p = c.cpu.mem.read p := by
     have outside : ¬(ownedStack c.cpu).Contains p := by
@@ -207,13 +207,13 @@ theorem runs_digest {image : Image} {base : Val} (c : FullInvocation image base)
   let call := Digest.invocation original entry abi regs.2.2.2.1 (regs.2.2.2.2.trans live)
     (digest_loaded c entry previous) returnCan c.radixAlign c.poolAlign
   obtain ⟨body, ran⟩ := Digest.execute call
-  have digest : digestAt (byteView entry.mem) (entry.regs.get .rsi) =
+  have digest : digestAt (byteView entry.mem) (entry.regs.get .rdi) =
       (Crypto.Reference.sha256 (message c.blob c.commitment)).2 := by
     rw [abi.input, pushed_digest_present original args stack, mem]
     exact h.digest
   have value := ran.result.value
-  change toLE 32 (readLimbs (Crypto.Kzg.FrFromDigest.X86_64.finished call.cpu).mem (entry.regs.get .rdi)).value =
-    Crypto.Kzg.FrFromDigest.referenceBytes (digestAt (byteView entry.mem) (entry.regs.get .rsi)) at value
+  change toLE 32 (readLimbs (Crypto.Kzg.FrFromDigest.X86_64.finished call.cpu).mem (entry.regs.get .rsi)).value =
+    Crypto.Kzg.FrFromDigest.referenceBytes (digestAt (byteView entry.mem) (entry.regs.get .rdi)) at value
   rw [abi.output, digest, digest_call_result] at value
   refine ⟨call, _, body, _, linked, by rw [argTrace], abi, slot, ran, rfl, value, ran.result.pc.trans slot, ?_, ran.result.live, ?_, ?_⟩
   · change _ = _
@@ -221,8 +221,8 @@ theorem runs_digest {image : Image} {base : Val} (c : FullInvocation image base)
     change entry.regs.get .rsp + 8#64 = _
     rw [abi.stack]
     bv_omega
-  · exact ⟨fun p held => c.grants.read p held.1, fun p held => c.grants.write p held.1,
-      fun p held => c.grants.exec p held.1⟩
+  · exact ⟨fun p held => c.grants.read p held.1.1, fun p held => c.grants.write p held.1.1,
+      fun p held => c.grants.exec p held.1.1⟩
   · intro p noWork noStack noOutput
     have narrow : ¬call.authority.writable p := by
       intro allowed
@@ -263,7 +263,7 @@ theorem runs_digest {image : Image} {base : Val} (c : FullInvocation image base)
         bv_omega
       rw [address, copy_offset_distance _ _ _ (by omega)]
       omega
-    have child := ran.linked.keeps_unwritable p narrow
+    have child := ran.linked.keeps_unwritable p (fun grant => narrow grant.1)
     exact child.trans (noPush.trans ((congrArg (fun m => m.read p) mem).trans (h.frame p noWork noStack)))
 
 end Crypto.Kzg.Challenge.X86_64

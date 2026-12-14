@@ -10,10 +10,10 @@ open Crypto.X86_64 (Event read64_write64)
 open Crypto.X86_64.Linked (LinkedReplay)
 open Crypto.X86_64.FieldReplay (loaded)
 
-def callOffset (hash : Bool) : Nat := if hash then 128 else 143
+def callOffset (hash : Bool) : Nat := if hash then 142 else 157
 
 def displacement (image : Image) (hash : Bool) : Int :=
-  (if hash then image.linked.shaOffset else image.linked.digestOffset) - (if hash then 133 else 148)
+  (if hash then image.linked.shaOffset else image.linked.digestOffset) - (if hash then 147 else 162)
 
 def called (image : Image) (base : Val) (hash : Bool) (s : Cpu) : Cpu :=
   (s.push .q (s.rip + 5#64)).setRip (callTarget image base hash)
@@ -83,7 +83,7 @@ theorem edge_path {image : Image} {base : Val} (c : Invocation image base) (hash
     exact writable_word c (r := ownedStack c.cpu) (by simp [exclusiveRegions]) 504 (by change _ ≤ 568; decide) p hit)
   have known : Form (callInstruction (displacement image hash)) := .direct _
   have stepRun := fetched_step disp pc small code live known rfl access
-  have pc' : s.rip = base + (if hash then 128#64 else 143#64) := by cases hash <;> exact pc
+  have pc' : s.rip = base + (if hash then 142#64 else 157#64) := by cases hash <;> exact pc
   rw [show step (callInstruction (displacement image hash)) s = called image base hash s from
     call_effect image base hash s pc' live target] at stepRun
   exact stepRun

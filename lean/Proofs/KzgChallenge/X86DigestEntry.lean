@@ -18,8 +18,8 @@ open Crypto.Kzg.FrFromDigest.X86_64 (wideStack stack inputRegion outputRegion ra
   multiplyCodeRegion multiplyBase linkageRegion)
 
 structure ABI (outer inner : Cpu) : Prop where
-  output : inner.regs.get .rsi = outer.regs.get .rdi
-  input : inner.regs.get .rdi = outer.regs.get .rcx + 131200#64
+  output : inner.regs.get .rsi = outer.regs.get .rcx
+  input : inner.regs.get .rdi = scratchData outer + 131200#64
   stack : inner.regs.get .rsp = outer.regs.get .rsp - 64#64
 
 abbrev subScope := Crypto.Kzg.FrFromDigest.X86_64.scope
@@ -41,7 +41,7 @@ private theorem output_slice {s t : Cpu} (abi : ABI s t) : outputRegion t = resu
   congrArg (fun p : Val => (⟨p,32⟩ : Region)) abi.output
 
 private theorem input_slice {s t : Cpu} (abi : ABI s t) :
-    inputRegion t = hashOutput (s.regs.get .rcx) :=
+    inputRegion t = hashOutput (scratchData s) :=
   congrArg (fun p : Val => (⟨p,32⟩ : Region)) abi.input
 
 structure Loaded (base : Val) (s : Cpu) : Prop where
