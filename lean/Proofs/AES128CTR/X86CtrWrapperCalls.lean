@@ -26,7 +26,7 @@ private def wrapperXorTailArgs : List Instr :=
 
 def wrapperXorArgs : List Instr := wrapperXorPointers ++ wrapperXorTailArgs
 
-def wrapperXorCall : Instr := ⟨.call (.rel 0x5e6#64), 5⟩
+def wrapperXorCall : Instr := ⟨.call (.rel 0x5f6#64), 5⟩
 def wrapperSuccessStatus : Instr := immediate .rax 0#64
 
 theorem wrapper_call_code_bound :
@@ -146,10 +146,10 @@ theorem wrapper_xor_call_effect (base : Val) (s : Cpu) (live : s.ms = none) (pc 
   obtain ⟨_, _, running, pos⟩ := wrapper_xor_args_effect s live
   have atCall : args.rip = wrapperPC base 0x65 := by rw [show args.rip = _ from pos, pc]; exact wrapper_pc_plus base 0x4d 24
   have resume : args.rip + 5#64 = wrapperPC base 0x6a := by rw [atCall]; exact wrapper_pc_plus base 0x65 5
-  have target : args.rip + 5#64 + 0x5e6#64 = ctrXorPC base 0 := by
+  have target : args.rip + 5#64 + 0x5f6#64 = ctrXorPC base 0 := by
     rw [resume, wrapperPC, ctrXorPC, BitVec.add_assoc]
     rfl
-  obtain ⟨cursor, stack, mem, active, kept⟩ := aes_direct_call_effect args 0x5e6#64 running (by rwa [target])
+  obtain ⟨cursor, stack, mem, active, kept⟩ := aes_direct_call_effect args 0x5f6#64 running (by rwa [target])
   have code : out = step wrapperXorCall args := by
     unfold out wrapperXorEntry args
     rw [execute_append]

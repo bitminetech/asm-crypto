@@ -23,12 +23,13 @@ structure ExpandPermissions (base : BitVec 64) (s : CPU) : Prop where
   scheduleRead : ∀ r : Fin 11, ∀ i : Fin 8, (Access.read (mixLaneAddress (expandOutputSlot s r) i) .double).permitted s.mem = true
   scheduleWrite : ∀ r : Fin 11, ∀ i : Fin 8, (Access.write (mixLaneAddress (expandOutputSlot s r) i) .double).permitted s.mem = true
   constRead : ∀ i : Fin 10, (Access.read (base + BitVec.ofNat 64 literalsOffset + BitVec.ofNat 64 i.val) .byte).permitted s.mem = true
+  direction : ∀ inverse, (Access.read (bitsliceDirectionAddress base inverse) .double).permitted s.mem = true
 
 private theorem local_address (s : CPU) (off : Nat) :
     expandStack s + BitVec.ofNat 64 off = expandStack s - 320#64 + BitVec.ofNat 64 (320 + off) := by
   rw [BitVec.ofNat_add, ← BitVec.add_assoc, show BitVec.ofNat 64 320 = 320#64 from rfl, BitVec.sub_add_cancel]
 
-def expandBudget : Nat := 39 + 40 * rawWordBudget + 11 * (19 + bitsliceInstructions.length)
+def expandBudget : Nat := 39 + 40 * rawWordBudget + 11 * (20 + bitsliceInstructions.length)
 
 set_option maxRecDepth 8192 in
 theorem expand_leaf_fragments_checked :
@@ -138,8 +139,8 @@ private theorem expand_prepare_native (base : BitVec 64) (s : CPU) (pc : s.pc = 
 private theorem raw_permissions (base : BitVec 64) (s t : CPU) {events : List (List Access)}
     (front : CtrNativeRun base s events t) (perms : ExpandPermissions base s)
     (stack : t.reg 2#5 = expandStack s) (table : t.reg 20#5 = base + BitVec.ofNat 64 literalsOffset) :
-    RawExpansionPermissions t := by
-  have workspace : SubWordPermissions t := by
+    RawExpansionPermissions base t := by
+  have workspace : SubWordPermissions base t := by
     constructor <;> intro i
     · rw [stack]
       exact front.permitted_after _ (perms.stackRead _ .double (by change 8 * i.val + 8 ≤ 560; have := i.isLt; omega) (by simp [Width.bytes] <;> omega))
@@ -151,6 +152,7 @@ private theorem raw_permissions (base : BitVec 64) (s t : CPU) {events : List (L
     · unfold mixLaneAddress subWordBuffer
       rw [stack, BitVec.add_assoc, ← BitVec.ofNat_add, local_address]
       exact front.permitted_after _ (perms.stackWrite _ .double (by change 320 + (176 + 8 * i.val) + 8 ≤ 560; have := i.isLt; omega) (by simp [Width.bytes] <;> omega))
+    · exact front.permitted_after _ (perms.direction i)
   refine ⟨?_, ?_, workspace, ?_, ?_, ?_⟩
   · intro i; rw [rawWordAddress, stack, local_address]
     exact front.permitted_after _ (perms.stackRead _ .word (by change 320 + 4 * i.val + 4 ≤ 560; have := i.isLt; omega) (by simp [Width.bytes] <;> omega))
@@ -164,7 +166,7 @@ private theorem raw_permissions (base : BitVec 64) (s t : CPU) {events : List (L
 
 private theorem schedule_permissions (base : BitVec 64) (s t : CPU) {events : List (List Access)}
     (front : CtrNativeRun base s events t) (perms : ExpandPermissions base s)
-    (stack : t.reg 2#5 = expandStack s) (key : t.reg 18#5 = s.reg 11#5) : SchedulePermissions t := by
+    (stack : t.reg 2#5 = expandStack s) (key : t.reg 18#5 = s.reg 11#5) : SchedulePermissions base t := by
   have slots (r : Fin 11) : expandedSlotAddress t r = expandOutputSlot s r := by rw [expandedSlotAddress, expandOutputSlot, key]
   have scratch (i : Fin 2) : leafStack t + BitVec.ofNat 64 (8 * i.val) =
       expandStack s - 320#64 + BitVec.ofNat 64 (304 + 8 * i.val) := by
@@ -181,16 +183,17 @@ private theorem schedule_permissions (base : BitVec 64) (s t : CPU) {events : Li
     exact front.permitted_after _ (perms.stackRead _ .double (by change 304 + 8 * i.val + 8 ≤ 560; have := i.isLt; omega) (by simp [Width.bytes] <;> omega))
   · intro i; rw [scratch]
     exact front.permitted_after _ (perms.stackWrite _ .double (by change 304 + 8 * i.val + 8 ≤ 560; have := i.isLt; omega) (by simp [Width.bytes] <;> omega))
+  · exact front.permitted_after _ (perms.direction false)
 
 set_option maxRecDepth 8192 in
 private theorem finish_schedule_native (base : BitVec 64) (s words : CPU) {earlier : List (List Access)}
     (pc : words.pc = expandPC base 0xb8) (sp : words.reg 2#5 = expandStack s) (key : words.reg 18#5 = s.reg 11#5)
     (aligned : base.toNat % 2 = 0) (front : CtrNativeRun base s earlier words)
     (apart : ScheduleDisjoint (scheduleReset.step words))
-    (slots : ∀ i : Fin 11, BitsliceLeafSeparation (enterScheduleSlot (runScheduleRounds (scheduleReset.step words) i.val)))
+    (slots : ∀ i : Fin 11, ScheduleBitsliceAccess (runScheduleRounds (scheduleReset.step words) i.val))
     (perms : ExpandPermissions base s) (code : CtrCodeLoaded base words.mem) (entry : CodeExecutable base words) :
     CtrNativeRun base words (expandScheduleEvents words) (runScheduleRounds (scheduleReset.step words) 11) ∧
-      (expandScheduleEvents words).length ≤ 1 + 11 * (19 + bitsliceInstructions.length) := by
+      (expandScheduleEvents words).length ≤ 1 + 11 * (20 + bitsliceInstructions.length) := by
   let ready := scheduleReset.step words
   have reset := fragment_observed schedule_fragments_checked.1 (pc.trans (expand_at base _))
     code entry (DataGrants.no_memory _ _ (by decide +kernel))
@@ -217,7 +220,7 @@ private theorem expand_body_native (base : BitVec 64) (s : CPU) (key : AES128Key
     (encoded : ∀ i : Fin 16, s.mem.read8 (s.reg 10#5 + BitVec.ofNat 64 i.val) = key[i].toBitVec)
     (code : CtrCodeLoaded base s.mem) (entry : CodeExecutable base s) :
     CtrNativeRun base s (expandBodyEvents s) (executeExpandBody s) ∧
-      (expandBodyEvents s).length ≤ 24 + 40 * rawWordBudget + 11 * (19 + bitsliceInstructions.length) := by
+      (expandBodyEvents s).length ≤ 24 + 40 * rawWordBudget + 11 * (20 + bitsliceInstructions.length) := by
   let opened := expandPrepare s
   let words := executeExpandRaw s
   obtain ⟨front, headSize⟩ := expand_prepare_native base s pc perms code entry

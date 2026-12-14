@@ -54,7 +54,7 @@ structure ExpandWordProgress (base : BitVec 64) (s out : CPU) (n : Fin 40) : Pro
   schedule : out.reg 18#5 = s.reg 18#5
   roundConstant : out.reg 20#5 = s.reg 20#5 + (if n.val % 4 = 0 then 1#64 else 0#64)
   stack : out.reg 2#5 = s.reg 2#5
-  pc : out.pc = expandPC base (if n.val + 1 < 40 then 0x36 else 0xac)
+  pc : out.pc = expandPC base (if n.val + 1 < 40 then 0x36 else 0xb8)
   frame : ∀ p, OutsideRawExpansion s p → out.mem.cells p = s.mem.cells p
 
 attribute [local irreducible] prepareExpandWord runDecoded

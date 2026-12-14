@@ -6,7 +6,7 @@ namespace Crypto.AES128CTR.RISCV64
 open Crypto.RISCV64 (CPU Reg Access)
 open Crypto.Poly1305.RISCV64 (PublicFlow)
 
-private def scheduleEntryCode : List Op := scheduleLoad ++ scheduleCopy ++ [scheduleMode, scheduleCall]
+private def scheduleEntryCode : List Op := scheduleLoad ++ scheduleCopy ++ (scheduleMode ++ [scheduleCall])
 
 set_option maxRecDepth 8192 in
 theorem schedule_fragments_checked :
@@ -33,21 +33,22 @@ private theorem load_data (s : CPU)
 
 private theorem entry_code (s : CPU) : runDecoded scheduleEntryCode s = enterScheduleSlot s := by
   unfold scheduleEntryCode
-  rw [run_append, run_append]
+  rw [run_append, run_append, run_append]
   rfl
 
-structure ScheduleRoundPermissions (s : CPU) : Prop where
+structure ScheduleRoundPermissions (base : BitVec 64) (s : CPU) : Prop where
   low : (Access.read (scheduleSource s) .double).permitted s.mem = true
   high : (Access.read (scheduleSource s + 8#64) .double).permitted s.mem = true
   slotRead : ∀ i : Fin 8, (Access.read (mixLaneAddress (scheduleSlot s) i) .double).permitted s.mem = true
   slotWrite : ∀ i : Fin 8, (Access.write (mixLaneAddress (scheduleSlot s) i) .double).permitted s.mem = true
   stackRead : ∀ i : Fin 2, (Access.read (leafStack s + BitVec.ofNat 64 (8 * i.val)) .double).permitted s.mem = true
   stackWrite : ∀ i : Fin 2, (Access.write (leafStack s + BitVec.ofNat 64 (8 * i.val)) .double).permitted s.mem = true
+  direction : (Access.read (bitsliceDirectionAddress base false) .double).permitted s.mem = true
 
 attribute [local irreducible] runDecoded enterScheduleSlot executeBitslice
 
 set_option maxRecDepth 8192 in
-private theorem entry_data (s : CPU) (perms : ScheduleRoundPermissions s) : DataGrants scheduleEntryCode s := by
+private theorem entry_data {base} (s : CPU) (perms : ScheduleRoundPermissions base s) : DataGrants scheduleEntryCode s := by
   unfold scheduleEntryCode
   rw [data_grants_append, data_grants_append]
   refine ⟨⟨load_data s perms.low perms.high, ?_⟩, DataGrants.no_memory _ _ (by decide +kernel)⟩
@@ -67,52 +68,54 @@ def scheduleEvents (s : CPU) : Nat → List (List Access)
 
 set_option maxRecDepth 8192 in
 private theorem schedule_round_native (base : BitVec 64) (s : CPU) (pc : s.pc = expandPC base 0xba)
-    (aligned : base.toNat % 2 = 0) (apart : BitsliceLeafSeparation (enterScheduleSlot s))
-    (perms : ScheduleRoundPermissions s) (code : CtrCodeLoaded base s.mem) (entry : CodeExecutable base s) :
+    (aligned : base.toNat % 2 = 0) (apart : ScheduleBitsliceAccess s)
+    (perms : ScheduleRoundPermissions base s) (code : CtrCodeLoaded base s.mem) (entry : CodeExecutable base s) :
     CtrNativeRun base s (scheduleRoundEvents s) (executeScheduleRound s) ∧
-      (scheduleRoundEvents s).length ≤ 19 + bitsliceInstructions.length := by
+      (scheduleRoundEvents s).length ≤ 20 + bitsliceInstructions.length := by
   let ready := enterScheduleSlot s
   let packed := executeBitslice ready
   have opened := fragment_observed schedule_fragments_checked.2.1
     (pc.trans (expand_at base _)) code entry (entry_data s perms)
   rw [entry_code] at opened
-  obtain ⟨pointer, _, link, cursor, _, kept⟩ := schedule_call_effect base s pc
+  obtain ⟨pointer, direction, link, cursor, _, kept⟩ := schedule_call_effect base s pc
   have stack : ready.reg 2#5 = s.reg 2#5 := kept _ (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)
   have grants : BitslicePermissions ready := by
-    constructor <;> intro i
-    · rw [leafStack, stack]; exact opened.permitted_after _ (perms.stackRead i)
-    · rw [leafStack, stack]; exact opened.permitted_after _ (perms.stackWrite i)
-    · rw [laneAddress, pointer]; exact opened.permitted_after _ (perms.slotRead i)
-    · rw [laneAddress, pointer]; exact opened.permitted_after _ (perms.slotWrite i)
+    constructor
+    · intro i; rw [leafStack, stack]; exact opened.permitted_after _ (perms.stackRead i)
+    · intro i; rw [leafStack, stack]; exact opened.permitted_after _ (perms.stackWrite i)
+    · intro i; rw [laneAddress, pointer]; exact opened.permitted_after _ (perms.slotRead i)
+    · rw [direction]; exact opened.permitted_after _ perms.direction
+    · intro i; rw [laneAddress, pointer]; exact opened.permitted_after _ (perms.slotWrite i)
   obtain ⟨packedRun, midSize⟩ := bitslice_native_observed base ready cursor grants (opened.keeps_code code) (opened.keeps_exec entry)
   have before := opened.append packedRun
   have atLatch : packed.pc = expandPC base 0xfa := by
-    rw [show packed.pc = _ from (bitslice_leaf_effect ready apart).2.1, link]
+    rw [show packed.pc = _ from (bitslice_leaf_effect ready apart.apart).2.1, link]
     exact Crypto.HMACSHA256.RISCV64.aligned_link _ (expand_return_even base _ aligned (by decide))
   have done := fragment_observed schedule_fragments_checked.2.2 (atLatch.trans (expand_at base _))
     (before.keeps_code code) (before.keeps_exec entry) (DataGrants.no_memory _ _ (by decide +kernel))
   refine ⟨before.append done, ?_⟩
   simp only [scheduleRoundEvents, List.length_append, observations_length,
-    show scheduleEntryCode.length = 16 by decide +kernel, show scheduleLatch.length = 3 by decide +kernel]
-  change 16 + (bitsliceEvents ready).length + 3 ≤ _
+    show scheduleEntryCode.length = 17 by decide +kernel, show scheduleLatch.length = 3 by decide +kernel]
+  change 17 + (bitsliceEvents ready).length + 3 ≤ _
   omega
 
-structure SchedulePermissions (s : CPU) : Prop where
+structure SchedulePermissions (base : BitVec 64) (s : CPU) : Prop where
   raw : ∀ (n : Fin 11) (w : Fin 2),
     (Access.read (s.reg 2#5 + BitVec.ofNat 64 (16 * n.val + 8 * w.val)) .double).permitted s.mem = true
   read : ∀ (n : Fin 11) (i : Fin 8), (Access.read (mixLaneAddress (expandedSlotAddress s n) i) .double).permitted s.mem = true
   write : ∀ (n : Fin 11) (i : Fin 8), (Access.write (mixLaneAddress (expandedSlotAddress s n) i) .double).permitted s.mem = true
   stackRead : ∀ w : Fin 2, (Access.read (leafStack s + BitVec.ofNat 64 (8 * w.val)) .double).permitted s.mem = true
   stackWrite : ∀ w : Fin 2, (Access.write (leafStack s + BitVec.ofNat 64 (8 * w.val)) .double).permitted s.mem = true
+  direction : (Access.read (bitsliceDirectionAddress base false) .double).permitted s.mem = true
 
 attribute [local irreducible] executeScheduleRound
 
 set_option maxRecDepth 8192 in
 theorem schedule_loop_observed (base : BitVec 64) (s : CPU) (pc : s.pc = expandPC base 0xba) (aligned : base.toNat % 2 = 0)
-    (index : s.reg 19#5 = 0#64) (slots : ∀ i : Fin 11, BitsliceLeafSeparation (enterScheduleSlot (runScheduleRounds s i.val)))
-    (apart : ScheduleDisjoint s) (perms : SchedulePermissions s) (code : CtrCodeLoaded base s.mem) (entry : CodeExecutable base s)
+    (index : s.reg 19#5 = 0#64) (slots : ∀ i : Fin 11, ScheduleBitsliceAccess (runScheduleRounds s i.val))
+    (apart : ScheduleDisjoint s) (perms : SchedulePermissions base s) (code : CtrCodeLoaded base s.mem) (entry : CodeExecutable base s)
     (n : Nat) (bound : n ≤ 11) :
-    CtrNativeRun base s (scheduleEvents s n) (runScheduleRounds s n) ∧ (scheduleEvents s n).length ≤ (19 + bitsliceInstructions.length) * n := by
+    CtrNativeRun base s (scheduleEvents s n) (runScheduleRounds s n) ∧ (scheduleEvents s n).length ≤ (20 + bitsliceInstructions.length) * n := by
   induction n with
   | zero => exact ⟨.nil s, Nat.le_refl 0⟩
   | succ n ih =>
@@ -124,7 +127,7 @@ theorem schedule_loop_observed (base : BitVec 64) (s : CPU) (pc : s.pc = expandP
     obtain ⟨target, source⟩ := schedule_slot_index prior i effect.index
     rw [effect.baseKey] at target
     rw [effect.stack] at source
-    have grants : ScheduleRoundPermissions prior := by
+    have grants : ScheduleRoundPermissions base prior := by
       constructor
       · rw [source]
         exact front.permitted_after _ (perms.raw i 0)
@@ -134,6 +137,7 @@ theorem schedule_loop_observed (base : BitVec 64) (s : CPU) (pc : s.pc = expandP
       · intro j; rw [target]; exact front.permitted_after _ (perms.write i j)
       · intro j; rw [leafStack, effect.stack]; exact front.permitted_after _ (perms.stackRead j)
       · intro j; rw [leafStack, effect.stack]; exact front.permitted_after _ (perms.stackWrite j)
+      · exact front.permitted_after _ perms.direction
     obtain ⟨back, tailSize⟩ := schedule_round_native base prior atRound aligned (slots i) grants
       (front.keeps_code code) (front.keeps_exec entry)
     refine ⟨front.append back, ?_⟩
@@ -142,10 +146,10 @@ theorem schedule_loop_observed (base : BitVec 64) (s : CPU) (pc : s.pc = expandP
     omega
 
 theorem schedule_loop_native (base : BitVec 64) (s : CPU) (pc : s.pc = expandPC base 0xba) (aligned : base.toNat % 2 = 0)
-    (index : s.reg 19#5 = 0#64) (slots : ∀ i : Fin 11, BitsliceLeafSeparation (enterScheduleSlot (runScheduleRounds s i.val)))
-    (apart : ScheduleDisjoint s) (perms : SchedulePermissions s) (code : CtrCodeLoaded base s.mem) (entry : CodeExecutable base s)
+    (index : s.reg 19#5 = 0#64) (slots : ∀ i : Fin 11, ScheduleBitsliceAccess (runScheduleRounds s i.val))
+    (apart : ScheduleDisjoint s) (perms : SchedulePermissions base s) (code : CtrCodeLoaded base s.mem) (entry : CodeExecutable base s)
     (n : Nat) (bound : n ≤ 11) :
-    ∃ events, CtrNativeRun base s events (runScheduleRounds s n) ∧ events.length ≤ (19 + bitsliceInstructions.length) * n :=
+    ∃ events, CtrNativeRun base s events (runScheduleRounds s n) ∧ events.length ≤ (20 + bitsliceInstructions.length) * n :=
   ⟨_, schedule_loop_observed base s pc aligned index slots apart perms code entry n bound⟩
 
 def schedulePublicRegisters : List Reg := [0#5, 2#5, 18#5, 19#5]
@@ -154,7 +158,7 @@ set_option maxRecDepth 8192 in
 private theorem schedule_round_public (base : BitVec 64) {s t : CPU} (i : Fin 11)
     (same : PublicFlow schedulePublicRegisters s t) (pc : s.pc = expandPC base 0xba) (aligned : base.toNat % 2 = 0)
     (index : s.reg 19#5 = BitVec.ofNat 64 i.val)
-    (a : BitsliceLeafSeparation (enterScheduleSlot s)) (b : BitsliceLeafSeparation (enterScheduleSlot t)) :
+    (a : ScheduleBitsliceAccess s) (b : ScheduleBitsliceAccess t) :
     scheduleRoundEvents s = scheduleRoundEvents t ∧ PublicFlow schedulePublicRegisters (executeScheduleRound s) (executeScheduleRound t) := by
   let left := enterScheduleSlot s
   let right := enterScheduleSlot t
@@ -177,9 +181,12 @@ private theorem schedule_round_public (base : BitVec 64) {s t : CPU} (i : Fin 11
       exact stack
     · rw [ptrS, ptrT, scheduleSlot, scheduleSlot, key, counter]
     · rw [modeS, modeT]
-  have packed := bitslice_public_trace setup
-  have exitS := (bitslice_leaf_effect left a).2.1
-  have exitT := (bitslice_leaf_effect right b).2.1
+  have packed := bitslice_public_trace setup (by
+    dsimp only
+    rw [bitslice_entered_direction _ a.apart, bitslice_entered_direction _ b.apart]
+    exact a.direction.trans b.direction.symm)
+  have exitS := (bitslice_leaf_effect left a.apart).2.1
+  have exitT := (bitslice_leaf_effect right b.apart).2.1
   have saved (u v : CPU) (keep : u.reg 19#5 = v.reg 19#5) :
       (executeBitslice u).reg 19#5 = v.reg 19#5 :=
     (bitslice_keeps_saved_reg u _ (Or.inr (Or.inl rfl))).trans keep
@@ -206,8 +213,8 @@ private theorem schedule_round_public (base : BitVec 64) {s t : CPU} (i : Fin 11
 set_option maxRecDepth 8192 in
 theorem schedule_public_trace (base : BitVec 64) {s t : CPU} (same : PublicFlow schedulePublicRegisters s t)
     (pc : s.pc = expandPC base 0xba) (aligned : base.toNat % 2 = 0) (index : s.reg 19#5 = 0#64)
-    (slotsS : ∀ i : Fin 11, BitsliceLeafSeparation (enterScheduleSlot (runScheduleRounds s i.val)))
-    (slotsT : ∀ i : Fin 11, BitsliceLeafSeparation (enterScheduleSlot (runScheduleRounds t i.val)))
+    (slotsS : ∀ i : Fin 11, ScheduleBitsliceAccess (runScheduleRounds s i.val))
+    (slotsT : ∀ i : Fin 11, ScheduleBitsliceAccess (runScheduleRounds t i.val))
     (apart : ScheduleDisjoint s) (n : Nat) (bound : n ≤ 11) :
     scheduleEvents s n = scheduleEvents t n ∧ PublicFlow schedulePublicRegisters (runScheduleRounds s n) (runScheduleRounds t n) := by
   induction n with

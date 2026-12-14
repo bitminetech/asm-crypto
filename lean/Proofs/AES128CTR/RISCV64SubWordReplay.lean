@@ -13,7 +13,7 @@ theorem expand_at (base : BitVec 64) (off : Nat) :
   rw [BitVec.ofNat_add, ← BitVec.add_assoc]
   rfl
 
-def subWordBudget : Nat := 80 + 2 * bitsliceInstructions.length + 242 * sboxOperations.length
+def subWordBudget : Nat := 82 + 2 * bitsliceInstructions.length + 242 * sboxOperations.length
 
 set_option maxRecDepth 8192 in
 theorem subword_fragments_checked :
@@ -26,21 +26,23 @@ theorem subword_transpose_checked (inverse : Bool) :
     checkFragment .expand (subWordTransposeOffset inverse) (subWordArguments inverse ++ [subWordBitsliceCall inverse]) = true := by
   cases inverse <;> decide +kernel
 
-structure SubWordPermissions (s : CPU) : Prop where
+structure SubWordPermissions (base : BitVec 64) (s : CPU) : Prop where
   stackRead : ∀ i : Fin 40, (Access.read (s.reg 2#5 - 320#64 + BitVec.ofNat 64 (8 * i.val)) .double).permitted s.mem = true
   stackWrite : ∀ i : Fin 40, (Access.write (s.reg 2#5 - 320#64 + BitVec.ofNat 64 (8 * i.val)) .double).permitted s.mem = true
   dataRead : ∀ i : Fin 8, (Access.read (mixLaneAddress (subWordBuffer s) i) .double).permitted s.mem = true
   dataWrite : ∀ i : Fin 8, (Access.write (mixLaneAddress (subWordBuffer s) i) .double).permitted s.mem = true
+  direction : ∀ inverse, (Access.read (bitsliceDirectionAddress base inverse) .double).permitted s.mem = true
 
 theorem SubWordPermissions.transport {base : BitVec 64} {s t : CPU} {events : List (List Access)}
-    (perms : SubWordPermissions s) (run : CtrNativeRun base s events t) (stack : t.reg 2#5 = s.reg 2#5) :
-    SubWordPermissions t := by
+    (perms : SubWordPermissions base s) (run : CtrNativeRun base s events t) (stack : t.reg 2#5 = s.reg 2#5) :
+    SubWordPermissions base t := by
   have data : subWordBuffer t = subWordBuffer s := congrArg (· + 176#64) stack
   constructor <;> intro i
   · rw [stack]; exact run.permitted_after _ (perms.stackRead i)
   · rw [stack]; exact run.permitted_after _ (perms.stackWrite i)
   · rw [data]; exact run.permitted_after _ (perms.dataRead i)
   · rw [data]; exact run.permitted_after _ (perms.dataWrite i)
+  · exact run.permitted_after _ (perms.direction i)
 
 private theorem transpose_entry_code (s : CPU) (inverse : Bool) :
     runDecoded (subWordArguments inverse ++ [subWordBitsliceCall inverse]) s = subWordTransposeEntry s inverse := by
@@ -62,35 +64,36 @@ attribute [local irreducible] runDecoded executeBitslice executeSbox
 
 set_option maxRecDepth 8192 in
 private theorem subword_transpose_native (base : BitVec 64) (s : CPU) (inverse : Bool)
-    (pc : s.pc = expandPC base (subWordTransposeOffset inverse)) (perms : SubWordPermissions s)
+    (pc : s.pc = expandPC base (subWordTransposeOffset inverse)) (perms : SubWordPermissions base s)
     (code : CtrCodeLoaded base s.mem) (entry : CodeExecutable base s) :
     CtrNativeRun base s (subwordTransposeEvents s inverse) (subWordTranspose s inverse) ∧
-      (subwordTransposeEvents s inverse).length ≤ 3 + bitsliceInstructions.length := by
+      (subwordTransposeEvents s inverse).length ≤ 4 + bitsliceInstructions.length := by
   let opened := subWordTransposeEntry s inverse
   have called := fragment_observed (subword_transpose_checked inverse)
     (pc.trans (expand_at base _)) code entry (DataGrants.no_memory _ _ (by cases inverse <;> decide +kernel))
   rw [transpose_entry_code] at called
-  obtain ⟨effect, _, _, cursor⟩ := subword_transpose_entry base s inverse pc
+  obtain ⟨effect, direction, _, cursor⟩ := subword_transpose_entry base s inverse pc
   have stack (i : Fin 2) : leafStack opened + BitVec.ofNat 64 (8 * i.val) =
       s.reg 2#5 - 320#64 + BitVec.ofNat 64 (8 * (38 + i.val)) := by
     rw [leafStack, effect.sp, Nat.mul_add, BitVec.ofNat_add, ← BitVec.add_assoc]
     simp [BitVec.sub_eq_add_neg, BitVec.add_assoc]
   have rights : BitslicePermissions opened := by
-    constructor <;> intro i
-    · rw [stack]; exact called.permitted_after _ (perms.stackRead ⟨38 + i.val, by have := i.isLt; omega⟩)
-    · rw [stack]; exact called.permitted_after _ (perms.stackWrite ⟨38 + i.val, by have := i.isLt; omega⟩)
-    · rw [laneAddress, effect.data]; exact called.permitted_after _ (perms.dataRead i)
-    · rw [laneAddress, effect.data]; exact called.permitted_after _ (perms.dataWrite i)
+    constructor
+    · intro i; rw [stack]; exact called.permitted_after _ (perms.stackRead ⟨38 + i.val, by have := i.isLt; omega⟩)
+    · intro i; rw [stack]; exact called.permitted_after _ (perms.stackWrite ⟨38 + i.val, by have := i.isLt; omega⟩)
+    · intro i; rw [laneAddress, effect.data]; exact called.permitted_after _ (perms.dataRead i)
+    · rw [direction]; exact called.permitted_after _ (perms.direction inverse)
+    · intro i; rw [laneAddress, effect.data]; exact called.permitted_after _ (perms.dataWrite i)
   obtain ⟨transposed, tailSize⟩ := bitslice_native_observed base opened cursor rights (called.keeps_code code) (called.keeps_exec entry)
-  have args : (subWordArguments inverse ++ [subWordBitsliceCall inverse]).length = 3 := by cases inverse <;> rfl
+  have args : (subWordArguments inverse ++ [subWordBitsliceCall inverse]).length = 4 := by cases inverse <;> rfl
   refine ⟨called.append transposed, ?_⟩
   simp only [subwordTransposeEvents, List.length_append, observations_length, args]
-  change 3 + (bitsliceEvents opened).length ≤ _
+  change 4 + (bitsliceEvents opened).length ≤ _
   omega
 
 set_option maxRecDepth 8192 in
 private theorem subword_sbox_native (base : BitVec 64) (s : CPU) (pc : s.pc = expandPC base 0x7a)
-    (perms : SubWordPermissions s) (code : CtrCodeLoaded base s.mem) (entry : CodeExecutable base s) :
+    (perms : SubWordPermissions base s) (code : CtrCodeLoaded base s.mem) (entry : CodeExecutable base s) :
     CtrNativeRun base s (subwordSboxEvents s) (subWordSubstitute s) ∧
       (subwordSboxEvents s).length ≤ 74 + 242 * sboxOperations.length := by
   let opened := subWordSboxEntry s
@@ -114,19 +117,19 @@ attribute [local irreducible] subWordTranspose subWordSubstitute
 
 set_option maxRecDepth 8192 in
 theorem subword_observed (base : BitVec 64) (s : CPU) (pc : s.pc = expandPC base 0x6c) (aligned : base.toNat % 2 = 0)
-    (access : SubWordAccess s) (perms : SubWordPermissions s) (code : CtrCodeLoaded base s.mem) (entry : CodeExecutable base s) :
+    (access : SubWordAccess s) (perms : SubWordPermissions base s) (code : CtrCodeLoaded base s.mem) (entry : CodeExecutable base s) :
     CtrNativeRun base s (subWordEvents s) (executeSubWord s) ∧ (subWordEvents s).length ≤ subWordBudget := by
   let forward := subWordForward s
   let middle := subWordMiddle s
   obtain ⟨transposed, headSize⟩ := subword_transpose_native base s false pc perms code entry
   have first := subword_transpose_effect base s false pc aligned access.forward
-  have forwardPerms : SubWordPermissions forward := perms.transport transposed first.sp
+  have forwardPerms : SubWordPermissions base forward := perms.transport transposed first.sp
   obtain ⟨substituted, midSize⟩ := subword_sbox_native base forward first.cursor forwardPerms
     (transposed.keeps_code code) (transposed.keeps_exec entry)
   have second := subword_sbox_effect base forward first.cursor aligned access.middle
   have forwardRun : CtrNativeRun base s (subwordTransposeEvents s false) forward := transposed
   have through : CtrNativeRun base s (subwordTransposeEvents s false ++ subwordSboxEvents forward) middle := forwardRun.append substituted
-  have middlePerms : SubWordPermissions middle := perms.transport through (second.sp.trans first.sp)
+  have middlePerms : SubWordPermissions base middle := perms.transport through (second.sp.trans first.sp)
   obtain ⟨inverted, tailSize⟩ := subword_transpose_native base middle true second.cursor middlePerms
     (through.keeps_code code) (through.keeps_exec entry)
   refine ⟨through.append inverted, ?_⟩
@@ -135,7 +138,7 @@ theorem subword_observed (base : BitVec 64) (s : CPU) (pc : s.pc = expandPC base
   omega
 
 theorem subword_native (base : BitVec 64) (s : CPU) (pc : s.pc = expandPC base 0x6c) (aligned : base.toNat % 2 = 0)
-    (access : SubWordAccess s) (perms : SubWordPermissions s) (code : CtrCodeLoaded base s.mem) (entry : CodeExecutable base s) :
+    (access : SubWordAccess s) (perms : SubWordPermissions base s) (code : CtrCodeLoaded base s.mem) (entry : CodeExecutable base s) :
     ∃ events, CtrNativeRun base s events (executeSubWord s) ∧ events.length ≤ subWordBudget :=
   ⟨_, subword_observed base s pc aligned access perms code entry⟩
 
@@ -160,7 +163,7 @@ private theorem subword_result_public {s t outS outT : CPU} {wordsS wordsT : Wor
 set_option maxRecDepth 8192 in
 private theorem transpose_public (base : BitVec 64) (inverse : Bool) {s t : CPU} (same : PublicFlow expansionPublicRegisters s t)
     (pc : s.pc = expandPC base (subWordTransposeOffset inverse)) (aligned : base.toNat % 2 = 0)
-    (a : BitsliceLeafSeparation (subWordTransposeEntry s inverse)) (b : BitsliceLeafSeparation (subWordTransposeEntry t inverse)) :
+    (a : SubWordTransposeAccess s inverse) (b : SubWordTransposeAccess t inverse) :
     subwordTransposeEvents s inverse = subwordTransposeEvents t inverse ∧
       PublicFlow expansionPublicRegisters (subWordTranspose s inverse) (subWordTranspose t inverse) := by
   have pcT := same.pc.symm.trans pc
@@ -179,7 +182,10 @@ private theorem transpose_public (base : BitVec 64) (inverse : Bool) {s t : CPU}
     · rw [aCall.sp, bCall.sp, sp]
     · rw [aCall.data, bCall.data, subWordBuffer, subWordBuffer, sp]
     · rw [aMode, bMode]
-  exact ⟨congrArg₂ List.append args.1 (bitslice_public_trace started),
+  exact ⟨congrArg₂ List.append args.1 (bitslice_public_trace started (by
+    dsimp only
+    rw [bitslice_entered_direction _ a.apart, bitslice_entered_direction _ b.apart]
+    exact a.direction.trans b.direction.symm)),
     subword_result_public same (subword_transpose_effect base s inverse pc aligned a)
       (subword_transpose_effect base t inverse pcT aligned b)⟩
 

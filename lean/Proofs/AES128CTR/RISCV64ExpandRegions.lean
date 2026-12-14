@@ -1,4 +1,5 @@
 import Proofs.AES128CTR.RISCV64ExpandReplay
+import Proofs.AES128CTR.RISCV64LiteralImage
 import Proofs.AES128CTR.RISCV64EncryptRegions
 
 namespace Crypto.AES128CTR.RISCV64
@@ -33,7 +34,6 @@ theorem region_access_write (s : CPU) (r : Region) (valid : r.Valid)
 def expandStackRegion (s : CPU) : Region := stackRegion (s.reg 2#5) 672
 def expandInputRegion (s : CPU) : Region := ⟨s.reg 10#5, 16⟩
 def expandScheduleRegion (s : CPU) : Region := ⟨s.reg 11#5, 704⟩
-def constantRegion (base : BitVec 64) : Region := ⟨base + BitVec.ofNat 64 literalsOffset, 10⟩
 
 structure ExpandRegions (base : BitVec 64) (s : CPU) : Prop where
   available : 672 ≤ (s.reg 2#5).toNat
@@ -48,6 +48,7 @@ structure ExpandRegions (base : BitVec 64) (s : CPU) : Prop where
   scheduleRead : ∀ p, (expandScheduleRegion s).Contains p → s.mem.canRead p 1 = true
   scheduleWrite : ∀ p, (expandScheduleRegion s).Contains p → s.mem.canWrite p 1 = true
   constValid : (constantRegion base).Valid
+  constAligned : (constantRegion base).base.toNat % 8 = 2
   constRead : ∀ p, (constantRegion base).Contains p → s.mem.canRead p 1 = true
 
 private theorem floor (s : CPU) : (expandStackRegion s).base = expandStack s - 320#64 := by
@@ -73,7 +74,7 @@ theorem expand_permissions_of_regions (base : BitVec 64) (s : CPU) (r : ExpandRe
   have stackAligned (w : Width) : (expandStackRegion s).base.toNat % w.bytes = 0 := by
     change (expandStackRegion s).base.toNat % 16 = 0 at aligned
     cases w <;> simp only [Width.bytes] <;> omega
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · intro slot inside
     rw [slot_address]
     exact region_access_read s _ stackValid r.stackRead _ .double (slot_bound slot inside) (stackAligned _) (by simp [Width.bytes])
@@ -100,6 +101,8 @@ theorem expand_permissions_of_regions (base : BitVec 64) (s : CPU) (r : ExpandRe
     exact word_region_write s (expandScheduleRegion s) r.scheduleValid r.scheduleWrite _
       (by change 64 * i.val + 8 * j.val + 8 ≤ 704; have := i.isLt; have := j.isLt; omega) r.scheduleAligned (by omega)
   · intro i
-    exact region_access_read s (constantRegion base) r.constValid r.constRead _ .byte i.isLt (by simp [Width.bytes, Nat.mod_one]) (by simp [Width.bytes, Nat.mod_one])
+    exact region_access_read s (constantRegion base) r.constValid r.constRead _ .byte (lt_trans i.isLt (by change 10 < 30; decide)) (by simp [Width.bytes, Nat.mod_one]) (by simp [Width.bytes, Nat.mod_one])
+
+  · exact bitslice_direction_permitted base s r.constValid r.constAligned r.constRead
 
 end Crypto.AES128CTR.RISCV64

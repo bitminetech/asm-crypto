@@ -17,17 +17,17 @@ def scheduleLoad : List Op :=
 def scheduleCopy : List Op := (List.range 8).map fun i =>
   scalar (.store .double (if i % 2 = 0 then 6 else 7) 10 (BitVec.ofNat 64 (8 * i))) 4
 
-def scheduleMode : Op := scalar (.addi 11 0 0) 2
-def scheduleCall : Op := aesCall 0x2bc#64
+def scheduleMode : List Op := bitsliceDirectionArgument 0x19a#64
+def scheduleCall : Op := aesCall 0x2ca#64
 
 def scheduleLatch : List Op :=
-  [scalar (.addi 19 19 1) 2, scalar (.addi 6 0 11) 2, scalar (.branch .ltu 19 6 (-62#64)) 4]
+  [scalar (.addi 19 19 1) 2, scalar (.addi 6 0 11) 2, scalar (.branch .ltu 19 6 (-68#64)) 4]
 
 set_option maxRecDepth 8192 in
 theorem expand_schedule_code_bound :
-    expandInstructions[62]?.bind decodeChunk = some scheduleReset ∧
-    ((expandInstructions.drop 63).take 19).mapM decodeChunk =
-      some (scheduleLoad ++ scheduleCopy ++ [scheduleMode, scheduleCall] ++ scheduleLatch) := by
+    expandInstructions[64]?.bind decodeChunk = some scheduleReset ∧
+    ((expandInstructions.drop 65).take 20).mapM decodeChunk =
+      some (scheduleLoad ++ scheduleCopy ++ scheduleMode ++ [scheduleCall] ++ scheduleLatch) := by
   decide +kernel
 
 def scheduleSource (s : CPU) : BitVec 64 := s.reg 2#5 + (s.reg 19#5 <<< 4)

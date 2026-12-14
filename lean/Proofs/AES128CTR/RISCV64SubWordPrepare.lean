@@ -20,14 +20,14 @@ def storeSubWord : Op := scalar (.store .word 21 2 176) 2
 def subWordArgument : Op := scalar (.addi 10 2 176) 2
 
 def subWordArguments (inverse : Bool) : List Op :=
-  [subWordArgument, scalar (.addi 11 0 (if inverse then 1#64 else 0#64)) 2]
+  [subWordArgument] ++ bitsliceDirectionArgument (if inverse then 0x20e#64 else 0x21a#64)
 
-def subWordBitsliceCall (inverse : Bool) : Op := aesCall (if inverse then 0x322#64 else 0x330#64)
-def subWordSboxCall : Op := aesCall 0x79a#64
+def subWordBitsliceCall (inverse : Bool) : Op := aesCall (if inverse then 0x336#64 else 0x34a#64)
+def subWordSboxCall : Op := aesCall 0x7c4#64
 
 set_option maxRecDepth 8192 in
 theorem expand_subword_code_bound :
-    ((expandInstructions.drop 33).take 17).mapM decodeChunk = some
+    ((expandInstructions.drop 33).take 19).mapM decodeChunk = some
       (clearSubWord ++ [storeSubWord] ++ subWordArguments false ++ [subWordBitsliceCall false] ++
        [subWordArgument, subWordSboxCall] ++ subWordArguments true ++ [subWordBitsliceCall true]) := by
   decide +kernel

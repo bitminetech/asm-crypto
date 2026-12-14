@@ -24,7 +24,50 @@ DIRECTION_LOAD = {
     "x86_64": bytes.fromhex("48 8b 36"),
     "riscv64": bytes.fromhex("8c 61"),
 }
-MUTATIONS = 131
+BRANCHES = {
+    "arm64": ((0x20, 0xe4), (0x264, 0x328)),
+    "x86_64": ((0x2d, 0x177), (0x402, 0x54c)),
+    "riscv64": ((0x76, 0x170), (0x350, 0x44a)),
+}
+MUTATIONS = 157
+
+
+def signed(value, width):
+    sign = 1 << (width - 1)
+    return (value ^ sign) - sign
+
+
+def branch_target(isa, code, offset):
+    if isa == "arm64":
+        word = int.from_bytes(code[offset:offset + 4], "little")
+        if word & 0xFE000000 == 0xB4000000:
+            return offset + 4 * signed((word >> 5) & 0x7FFFF, 19)
+    elif isa == "x86_64":
+        if code[offset:offset + 2] in (b"\x0f\x84", b"\x0f\x85"):
+            return offset + 6 + int.from_bytes(code[offset + 2:offset + 6], "little", signed=True)
+    else:
+        word = int.from_bytes(code[offset:offset + 2], "little")
+        if word & 0xC003 == 0xC001:
+            displacement = ((word >> 12) & 1) << 8
+            displacement |= ((word >> 10) & 3) << 3
+            displacement |= ((word >> 5) & 3) << 6
+            displacement |= ((word >> 3) & 3) << 1
+            displacement |= ((word >> 2) & 1) << 5
+            return offset + signed(displacement, 9)
+    return None
+
+
+def validate_branches(isa, body, chunks):
+    starts = set()
+    offset = 0
+    for chunk in chunks:
+        starts.add(offset)
+        offset += len(chunk)
+    observed = tuple((offset, target) for offset in sorted(starts)
+                     if (target := branch_target(isa, body, offset)) is not None)
+    require(observed == BRANCHES[isa], "AES bitslice branch destinations differ")
+    require(all(target in starts and offset < target for offset, target in observed),
+            "AES bitslice branch leaves the forward path to return")
 
 
 def validate(root, binary, os, isa, nm, instructions):
@@ -44,6 +87,7 @@ def validate(root, binary, os, isa, nm, instructions):
     suffix = RV_FETCH_SUFFIXES["bitslice"] if isa == "riscv64" else b""
     entry, text = profile_text(binary, os, isa, nm, "bitslice", len(code), suffix)
     require(entry - base == int(offset[1], 16) and entry % 16 == 0, "AES bitslice entry placement differs")
+    validate_branches(isa, text[:len(code)], chunks)
     require(text[:len(code)] == code, "AES bitslice instruction bytes differ")
     require(text[len(code):] == suffix, "AES bitslice fetch suffix differs")
 
@@ -79,6 +123,9 @@ def mutations(content, text, instructions, target, isa, validate_entry, validate
     offsets.extend(sum(map(len, chunks[:chunks.index(op)])) for op in (DIRECTION_LOAD[isa], STATUS[isa]))
     for offset in offsets:
         reject(start + offset, "AES bitslice instruction bytes differ", validate_entry)
+    for branch, _ in BRANCHES[isa]:
+        reject(start + branch + {"arm64": 1, "x86_64": 2, "riscv64": 0}[isa],
+               "AES bitslice branch destinations differ", validate_entry)
     if isa == "riscv64":
         reject(start + len(text) - 1, "AES bitslice fetch suffix differs", validate_entry)
     for routine, offsets in CALLS[isa].items():

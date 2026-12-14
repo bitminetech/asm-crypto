@@ -9,7 +9,7 @@ open Crypto.RISCV64 (CPU)
 open Crypto.Reference (AES128Key)
 open Crypto.HMACSHA256 (stackRegion stackRegion_valid stackRegion_slice frame_base_end regionSlice regionSlice_valid
   regionSlice_inside regionSlices_disjoint disjoint_subsets)
-open Crypto.HMACSHA256.ARM64 (writeWords_outside)
+open Crypto.HMACSHA256.ARM64 (writeWords_outside read64_eq_of_cells)
 open Crypto.Poly1305.RISCV64 (savedBase)
 open Crypto.ARM64.Imported (caller_outside_delta caller_region_contains_offset read8_of_cell write64_cells_outside)
 
@@ -26,6 +26,7 @@ structure ExpandSeparation (base : BitVec 64) (s : CPU) : Prop where
   stackInput : (expandStackRegion s).Disjoint (expandInputRegion s)
   stackSchedule : (expandStackRegion s).Disjoint (expandScheduleRegion s)
   stackConstants : (expandStackRegion s).Disjoint (constantRegion base)
+  scheduleConstants : (expandScheduleRegion s).Disjoint (constantRegion base)
 
 private theorem expand_slice (s : CPU) (offset bytes : Nat) (fit : offset ≤ 672) :
     regionSlice (expandStackRegion s) offset bytes = ⟨s.reg 2#5 - BitVec.ofNat 64 (672 - offset), bytes⟩ :=
@@ -80,43 +81,54 @@ private theorem outside_subword_of_stack (s current : CPU) (sp : current.reg 2#5
   · rw [subWordBuffer, sp]; exact box
   · rw [sp]; exact stack
 
-private theorem expand_constants_of_regions (base : BitVec 64) (s : CPU) (pc : s.pc = expandPC base 0)
-    (regions : ExpandLayout base s) (apart : ExpandSeparation base s) (loaded : CtrLiteralsLoaded base s.mem)
-    (entry : ExpandKeyInput s) : ExpansionConstants (expandPrepare s) := by
-  let opened := expandPrepare s
-  obtain ⟨_, _, _, table, sp, _, _⟩ := expand_prepare_effect base s pc
+private theorem expand_literal_exterior {base s} (regions : ExpandLayout base s) (apart : ExpandSeparation base s)
+    (i : Fin 30) : ¬ (expandStackRegion s).Contains (literalAddress base i) :=
+  fun hit => apart.stackConstants _ ⟨hit, caller_region_contains_offset _ regions.constValid i.val i.isLt⟩
+
+private theorem expand_prepared_literals (base : BitVec 64) (s : CPU) (pc : s.pc = expandPC base 0)
+    (regions : ExpandLayout base s) (apart : ExpandSeparation base s) (entry : ExpandKeyInput s)
+    (loaded : CtrLiteralsLoaded base s.mem) : CtrLiteralsLoaded base (expandPrepare s).mem := by
+  apply loaded.transfer
+  intro i
+  let p := literalAddress base i
   have valid : (expandStackRegion s).Valid := stackRegion_valid _ _ regions.available
-  have constantOff (i : Fin 10) : ¬(expandStackRegion s).Contains (literalAddress base i) :=
-    fun hit => apart.stackConstants _ ⟨hit, caller_region_contains_offset _ regions.constValid i.val i.isLt⟩
-  have memory := expand_prepared_memory base s pc entry
-  constructor <;> intro i <;> rw [show opened.reg 20#5 = _ from table]
-  · have saved := expand_outside_slice s valid _ (constantOff i) 560 104 (by decide)
-    have first := expand_outside_slice s valid _ (constantOff i) 320 8 (by decide)
-    have second := expand_outside_slice s valid _ (constantOff i) 328 8 (by decide)
-    rw [expand_slice _ 560 _ (by decide)] at saved
-    rw [show 320 = 320 + 0 by decide, expand_word_slice, show BitVec.ofNat 64 0 = 0#64 from rfl, BitVec.add_zero] at first
-    rw [show 328 = 320 + 8 by decide, expand_word_slice] at second
-    change UInt8.ofBitVec (opened.mem.read8 (literalAddress base i)) = _
-    have preserved : (expandCopiedMemory s).cells (literalAddress base i) = s.mem.cells (literalAddress base i) := by
-      unfold expandCopiedMemory
-      rw [write64_cells_outside _ _ _ _ (show 8 ≤ (literalAddress base i - (expandStack s + 8#64)).toNat from second)]
-      rw [write64_cells_outside _ _ _ _ (show 8 ≤ (literalAddress base i - expandStack s).toNat from first)]
-      unfold expandSavedMemory
-      exact writeWords_outside _ _ _ 13 _ saved
-    rw [show opened.mem = _ from memory, read8_of_cell _ preserved]
-    exact loaded_round_constant base s.mem loaded i
-  · refine ⟨outside_subword_of_stack s opened sp valid _ (constantOff i), ?_⟩
-    have raw := expand_outside_slice s valid _ (constantOff i) 320 176 (by decide)
-    rw [expand_slice _ 320 _ (by decide)] at raw
-    rw [show opened.reg 2#5 = _ from sp]
-    exact raw
+  have away := expand_literal_exterior regions apart i
+  have saved := expand_outside_slice s valid p away 560 104 (by decide)
+  have first := expand_outside_slice s valid p away 320 8 (by decide)
+  have second := expand_outside_slice s valid p away 328 8 (by decide)
+  rw [expand_slice _ 560 _ (by decide)] at saved
+  rw [show 320 = 320 + 0 by decide, expand_word_slice, show BitVec.ofNat 64 0 = 0#64 from rfl, BitVec.add_zero] at first
+  rw [show 328 = 320 + 8 by decide, expand_word_slice] at second
+  rw [expand_prepared_memory base s pc entry]
+  unfold expandCopiedMemory
+  rw [write64_cells_outside _ _ _ _ (show 8 ≤ (p - (expandStack s + 8#64)).toNat from second)]
+  rw [write64_cells_outside _ _ _ _ (show 8 ≤ (p - expandStack s).toNat from first)]
+  unfold expandSavedMemory
+  exact writeWords_outside _ _ _ 13 _ saved
+
+private theorem expand_raw_literal_exterior {base s} (regions : ExpandLayout base s) (apart : ExpandSeparation base s)
+    (current : CPU) (sp : current.reg 2#5 = expandStack s) (i : Fin 30) :
+    OutsideRawExpansion current (literalAddress base i) := by
+  have valid : (expandStackRegion s).Valid := stackRegion_valid _ _ regions.available
+  have away := expand_literal_exterior regions apart i
+  have raw := expand_outside_slice s valid _ away 320 176 (by decide)
+  rw [expand_slice _ 320 _ (by decide)] at raw
+  exact ⟨outside_subword_of_stack s current sp valid _ away, by rw [sp]; exact raw⟩
+
+private theorem expand_constants_of_regions (base : BitVec 64) (s : CPU) (pc : s.pc = expandPC base 0)
+    (regions : ExpandLayout base s) (apart : ExpandSeparation base s)
+    (loaded : CtrLiteralsLoaded base (expandPrepare s).mem) : ExpansionConstants (expandPrepare s) := by
+  obtain ⟨_, _, _, table, sp, _, _⟩ := expand_prepare_effect base s pc
+  exact expansion_constants_of_image base (expandPrepare s) loaded table
+    (fun i => expand_raw_literal_exterior regions apart _ sp ⟨i.val, lt_trans i.isLt (by decide)⟩)
 
 attribute [local irreducible] runDecoded expandPrepare runRawExpansion
 
 set_option maxRecDepth 8192 in
 private theorem expand_raw_word_of_regions (base : BitVec 64) (s current : CPU) (n : Fin 40)
     (pc : current.pc = expandPC base 0x36) (index : current.reg 19#5 = BitVec.ofNat 64 (n.val + 4))
-    (aligned : base.toNat % 2 = 0) (regions : ExpandLayout base s) (sp : current.reg 2#5 = expandStack s)
+    (aligned : base.toNat % 2 = 0) (regions : ExpandLayout base s) (separate : ExpandSeparation base s)
+    (sp : current.reg 2#5 = expandStack s) (image : CtrLiteralsLoaded base current.mem)
     (constantOff : n.val % 4 = 0 → ¬(expandStackRegion s).Contains (current.reg 20#5)) :
     ExpandWordAccess current n := by
   have stack : (expandStackRegion s).Valid := stackRegion_valid _ _ regions.available
@@ -124,12 +136,12 @@ private theorem expand_raw_word_of_regions (base : BitVec 64) (s current : CPU) 
   intro rotates
   let loaded := runDecoded expandLoadPrevious current
   let ready := subWordPrepare loaded
-  obtain ⟨read, _, kept, cursor⟩ := expand_load_previous_effect base current n pc index
+  obtain ⟨read, loadMem, kept, cursor⟩ := expand_load_previous_effect base current n pc index
   have word : loaded.reg 21#5 = (rawWord current (n.val + 3)).zeroExtend 64 := by
     rw [show loaded.reg 21#5 = _ from read, (expand_word_addresses current n index).1]
     rfl
   have loadPC : loaded.pc = expandPC base 0x48 := by rw [show loaded.pc = _ from cursor, if_pos rotates]
-  obtain ⟨_, prepareRegs, pos, _⟩ := subword_prepare_effect base loaded _ word loadPC
+  obtain ⟨_, prepareRegs, pos, prepFrame⟩ := subword_prepare_effect base loaded _ word loadPC
   have readySP : ready.reg 2#5 = expandStack s :=
     (prepareRegs 2#5 (by decide) (by decide) (by decide)).trans ((kept 2#5 (by decide) (by decide) (by decide)).trans sp)
   have available : 320 ≤ (expandStack s).toNat := by
@@ -140,14 +152,36 @@ private theorem expand_raw_word_of_regions (base : BitVec 64) (s current : CPU) 
   have slice : planeRegion (subWordBuffer ready) = regionSlice (expandStackRegion s) 496 64 := by
     rw [subWordBuffer, readySP, show 496 = 320 + 176 by decide, expand_word_slice]
     rfl
+  have box : subWordBuffer loaded = subWordBuffer ready :=
+    congrArg (· + 176#64) (((kept 2#5 (by decide) (by decide) (by decide)).trans sp).trans readySP.symm)
+  have dataLiterals : (planeRegion (subWordBuffer ready)).Disjoint (constantRegion base) := by
+    rw [slice]
+    exact disjoint_subsets separate.stackConstants
+      (regionSlice_inside _ _ _ stack (by change _ ≤ 672; decide)) (fun _ h => h)
+  have imageReady : CtrLiteralsLoaded base ready.mem := by
+    apply image.transfer
+    intro i
+    have here := caller_region_contains_offset _ regions.constValid i.val i.isLt
+    have off := caller_outside_delta (planeRegion (subWordBuffer ready))
+      (by rw [slice]; exact regionSlice_valid _ _ _ stack (by change _ ≤ 672; decide)) _
+      (fun h => dataLiterals _ ⟨h, here⟩)
+    rw [← box] at off
+    exact (prepFrame _ off).trans (congrArg (fun m : Arm64.Memory => m.cells (literalAddress base i)) loadMem)
   exact subword_access_of_regions base ready pos aligned (by rw [readySP]; exact available)
     (by rw [slice]; exact regionSlice_valid _ _ _ stack (by change _ ≤ 672; decide))
     (by rw [readySP, expand_subword_stack, slice]; exact regionSlices_disjoint _ _ _ _ _ stack (by decide) (by change _ ≤ 672; decide))
+    regions.constValid
+    (by
+      rw [readySP, expand_subword_stack]
+      exact disjoint_subsets separate.stackConstants
+        (regionSlice_inside _ _ _ stack (by change _ ≤ 672; decide)) (fun _ h => h))
+    dataLiterals imageReady
 
 set_option maxRecDepth 8192 in
 private theorem expand_raw_access (base : BitVec 64) (s : CPU) (key : AES128Key)
     (pc : s.pc = expandPC base 0) (aligned : base.toNat % 2 = 0) (regions : ExpandLayout base s)
     (apart : ExpandSeparation base s) (entry : ExpandKeyInput s) (constants : ExpansionConstants (expandPrepare s))
+    (image : CtrLiteralsLoaded base (expandPrepare s).mem)
     (encoded : ∀ i : Fin 16, s.mem.read8 (s.reg 10#5 + BitVec.ofNat 64 i.val) = key[i].toBitVec) :
     RawExpansionAccess (expandPrepare s) 40 := by
   let opened := expandPrepare s
@@ -172,8 +206,11 @@ private theorem expand_raw_access (base : BitVec 64) (s : CPU) (key : AES128Key)
           rw [same, current.roundConstant, table]
           apply fun h => apart.stackConstants _ ⟨h, ?_⟩
           exact caller_region_contains_offset _ regions.constValid ((n + 3) / 4)
-            (by change _ < 10; have := i.isLt; omega)
-        exact expand_raw_word_of_regions base s now i here nowIndex aligned regions onStack constOff
+            (by change _ < 30; have := i.isLt; omega)
+        have literals : CtrLiteralsLoaded base now.mem := image.transfer (fun j => by
+          rw [same]
+          exact current.exterior _ (expand_raw_literal_exterior regions apart opened sp j))
+        exact expand_raw_word_of_regions base s now i here nowIndex aligned regions apart onStack literals constOff
   exact prefixes 40 (by decide)
 
 private theorem expand_schedule_separation (base : BitVec 64) (s ready : CPU)
@@ -232,10 +269,10 @@ set_option maxRecDepth 8192 in
 private theorem expand_schedule_slot (base : BitVec 64) (s current : CPU) (r : Fin 11)
     (regions : ExpandLayout base s) (apart : ExpandSeparation base s)
     (sp : current.reg 2#5 = expandStack s) (output : current.reg 18#5 = s.reg 11#5)
-    (pc : current.pc = expandPC base 0xba) (index : current.reg 19#5 = BitVec.ofNat 64 r.val) :
-    BitsliceLeafSeparation (enterScheduleSlot current) := by
+    (pc : current.pc = expandPC base 0xba) (index : current.reg 19#5 = BitVec.ofNat 64 r.val)
+    (loaded : CtrLiteralsLoaded base current.mem) : ScheduleBitsliceAccess current := by
   let ready := enterScheduleSlot current
-  obtain ⟨arg, _, _, _, _, kept⟩ := schedule_call_effect base current pc
+  obtain ⟨arg, direction, _, _, mem, kept⟩ := schedule_call_effect base current pc
   have stack := (kept 2#5 (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)).trans sp
   have slot : ready.reg 10#5 = s.reg 11#5 + BitVec.ofNat 64 (64 * r.val) := by
     rw [show ready.reg 10#5 = _ from arg, (schedule_slot_index current r index).1, output]
@@ -252,6 +289,20 @@ private theorem expand_schedule_slot (base : BitVec 64) (s current : CPU) (r : F
   have dataSlice : planeRegion (ready.reg 10#5) = regionSlice (expandScheduleRegion s) (64 * r.val) 64 := by
     rw [slot]; rfl
   have fits : 64 * r.val + 64 ≤ (expandScheduleRegion s).bytes := by have := r.isLt; change _ ≤ 704; omega
+  have slotValid := regionSlice_valid _ _ _ regions.scheduleValid fits
+  have stackInside := regionSlice_inside _ 304 16 (stackRegion_valid _ _ regions.available) (by change _ ≤ 672; decide)
+  have literalFits : 14 + 8 ≤ (constantRegion base).bytes := by change _ ≤ 30; decide
+  have value : ready.mem.read64 (ready.reg 11#5) = 0#64 := by
+    rw [direction, mem]
+    refine (read64_eq_of_cells _ (fun j => ?_)).trans (loaded_bitslice_direction base current.mem loaded false)
+    have here := bitslice_direction_byte base false regions.constValid j
+    have off := caller_outside_delta (regionSlice (expandScheduleRegion s) (64 * r.val) 64) slotValid _
+      (fun h => apart.scheduleConstants _ ⟨regionSlice_inside _ _ _ regions.scheduleValid fits _ h, here⟩)
+    have pointer := (schedule_slot_index current r index).1
+    rw [output] at pointer
+    rw [pointer]
+    exact writeWords_outside _ _ _ _ _ off
+  refine ⟨?_, value⟩
   apply bitslice_separation_of_regions ready
   · rw [stack]; exact room
   · rw [dataSlice]; exact regionSlice_valid _ _ _ regions.scheduleValid fits
@@ -259,6 +310,10 @@ private theorem expand_schedule_slot (base : BitVec 64) (s current : CPU) (r : F
     exact disjoint_subsets apart.stackSchedule
       (regionSlice_inside _ _ _ (stackRegion_valid _ _ regions.available) (by change _ ≤ 672; decide))
       (regionSlice_inside _ _ _ regions.scheduleValid fits)
+  · rw [direction, ← bitslice_direction_slice]
+    exact regionSlice_valid _ _ _ regions.constValid literalFits
+  · rw [stack, stackSlice, direction, ← bitslice_direction_slice]
+    exact disjoint_subsets apart.stackConstants stackInside (regionSlice_inside _ _ _ regions.constValid literalFits)
 
 attribute [local irreducible] runScheduleRounds
 
@@ -273,8 +328,9 @@ theorem expand_access_of_regions (base : BitVec 64) (s : CPU) (key : AES128Key)
   let words := executeExpandRaw s
   let ready := expandScheduleStart s
   have entry := expand_key_access base s regions apart
-  have constants := expand_constants_of_regions base s pc regions apart loaded entry
-  have accesses := expand_raw_access base s key pc aligned regions apart entry constants encoded
+  have initialImage := expand_prepared_literals base s pc regions apart entry loaded
+  have constants := expand_constants_of_regions base s pc regions apart initialImage
+  have accesses := expand_raw_access base s key pc aligned regions apart entry constants initialImage encoded
   obtain ⟨_, out, index, _, sp, _, cursor⟩ := expand_prepare_effect base s pc
   have raw : RawExpansionProgress base opened words key 40 :=
     raw_expansion_effect base opened key 40 (by decide) cursor aligned index
@@ -294,8 +350,11 @@ theorem expand_access_of_regions (base : BitVec 64) (s : CPU) (key : AES128Key)
     rw [reset, Crypto.RISCV64.pc_put, Crypto.RISCV64.pc_advance, show words.pc = expandPC base 0xb8 from raw.pc]
     exact expand_pc_plus base 0xb8 2
   have separate := expand_schedule_separation base s ready regions apart readySP output
+  have readyImage : CtrLiteralsLoaded base ready.mem := initialImage.transfer (fun j => by
+    rw [reset]
+    exact raw.exterior _ (expand_raw_literal_exterior regions apart opened sp j))
   have prefixes (n : Nat) :
-      ∀ i : Fin 11, i.val < n → BitsliceLeafSeparation (enterScheduleSlot (runScheduleRounds ready i.val)) := by
+      ∀ i : Fin 11, i.val < n → ScheduleBitsliceAccess (runScheduleRounds ready i.val) := by
     induction n with
     | zero => intro i fit; omega
     | succ n ih =>
@@ -307,8 +366,21 @@ theorem expand_access_of_regions (base : BitVec 64) (s : CPU) (key : AES128Key)
         have past := schedule_prefix_effect base ready i.val i.isLt.le readyPC aligned count separate
           (fun j h => ih j (by omega))
         have atLoop : current.pc = expandPC base 0xba := by rw [show current.pc = _ from past.pc, if_pos i.isLt]
+        have currentImage : CtrLiteralsLoaded base current.mem := readyImage.transfer (fun j => by
+          let p := literalAddress base j
+          have here := caller_region_contains_offset _ regions.constValid j.val j.isLt
+          have away : OutsideSchedule ready p := by
+            constructor
+            · rw [output]
+              exact caller_outside_delta _ regions.scheduleValid p (fun h => apart.scheduleConstants p ⟨h, here⟩)
+            · rw [readySP]
+              have valid : (expandStackRegion s).Valid := stackRegion_valid _ _ regions.available
+              have off := expand_outside_slice s valid p (expand_literal_exterior regions apart j) 304 16 (by decide)
+              rw [expand_slice _ 304 _ (by decide)] at off
+              simpa only [leafStack, expandStack, Crypto.Poly1305.RISCV64.reservedStack, BitVec.sub_sub] using off
+          exact past.outside _ away)
         exact expand_schedule_slot base s current i regions apart (past.stack.trans readySP)
-          (past.baseKey.trans output) atLoop past.index
+          (past.baseKey.trans output) atLoop past.index currentImage
   refine ⟨⟨entry, constants, accesses, separate, fun i => prefixes 11 i i.isLt⟩, ?_⟩
   intro i j
   have sv : (expandStackRegion s).Valid := stackRegion_valid _ _ regions.available

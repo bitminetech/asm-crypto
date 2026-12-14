@@ -127,53 +127,71 @@ The proof applies EthLib `cipher` to each of the four blocks using the encoded s
 
 ## Function `crypto_aes128_bitslice`
 
-Turns 64 bytes into 8 bit planes in place, or the planes back into bytes.
+Converts four 16-byte AES blocks to eight bit planes, or converts eight planes back to four blocks. The function updates its buffer in place.
 
 ### Signature
 
 ```
-crypto_aes128_bitslice(blocks, inverse) -> nothing
+crypto_aes128_bitslice(blocks, direction) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `blocks` | state | 64 bytes, or `Planes` |
-| `inverse` | input | u64 by value: 0 for bytes to planes, 1 for planes to bytes |
+| `blocks` | state | 64-byte buffer holding four AES blocks or `Planes` |
+| `direction` | input | 8-byte buffer holding a little-endian unsigned 64-bit direction |
+
+### Returns
+
+- `0` as an unsigned 64-bit status after replacing the buffer.
 
 ### Caller must
 
-- Supply a writable 64-byte buffer aligned to 8 bytes and pass `inverse` as 0 or 1.
+- Align both buffers to 8 bytes. Grant reading and writing of the 64-byte state buffer and reading of the 8-byte direction buffer. Keep the buffers disjoint from each other and from the writable stack.
+- Initialize direction to zero for blocks to planes or to a nonzero value for planes to blocks. Keep the direction value stable through return.
+- Supply the core ABI's stack alignment and a valid public return address outside the function body. On x86-64, the return word at entry RSP must be readable and canonical. ARM64 supplies a 4-byte-aligned LR and RISC-V supplies a 2-byte-aligned RA.
+- Keep writable memory disjoint from the linked AES instruction and literal image. Preserve the placement and bytes checked for the profile. Grant the ISA's required instruction fetches, including the two-byte suffix at the end of each mapped RISC-V routine.
+- Prepare secret data in the state buffer before invocation. Keep the invocation time, entry, buffer addresses and sizes, direction value, stack, and return linkage public. Decide whether to disclose the transformed buffer after return. The status is public.
 
 ### Function does
 
-- Forward: transposes the 8 x 8 bit matrix in each 8-byte word, then the 8 x 8 byte matrix across the 8 words.
-- Inverse: the same two steps in the other order.
+- Forward transposes the bit positions within each 8-byte word, then transposes the byte positions across the eight words. Inverse performs these two transposes in reverse order.
+- Preserves the AES block values under the corresponding layout interpretation across all four blocks.
+- Restores the core ABI's nonvolatile registers and returns to the supplied link.
 
 ### Function never
 
-- Writes more than `blocks` and its own stack.
-- Makes an OS call.
+- Uses state-buffer contents to choose a branch, address, or instruction count.
+- Writes outside the 64-byte state buffer and the writable callee stack.
+- Writes the direction cell or return link, calls the OS, or leaves pending accesses.
 
 ### Limits
 
-- Stack of its own: 40 bytes on x86-64 (return address included), 0 bytes on ARM64, 16 bytes on RISC-V.
+- Stack including return linkage is 40 bytes on x86-64, zero bytes on ARM64, and 16 bytes on RISC-V. The x86-64 writable part is 32 bytes.
 
 ### ABI
 
 - Role: L0.
 - Symbol: `crypto_aes128_bitslice`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6). It returns no status.
-- Argument order: `blocks`, `inverse`.
+- Convention: the core ABI for each ISA in ARCHITECTURE.md section 6.
+- Argument order: `blocks`, `direction`.
 
 ### Reference
 
-[`aes128Bitslice`](../../lean/Reference/AES128Bitslice.lean) specifies both directions of the bit permutation. [EthLib block interpretation](../../lean/Proofs/AES128CTR/BitsliceEthLib.lean)
+The [Lean permutation](../../lean/Reference/AES128Bitslice.lean) defines both directions.
+The [block interpretation proof](../../lean/Proofs/AES128CTR/BitsliceEthLib.lean) uses the pinned [EthLib AES block](https://github.com/ethereum/EthLib/blob/784bccaf1632af158cbe8fd7c056137cfd6c47b8/EthLib/Cryptography/Aes/Block.lean).
+
+### Tests
+
+The [direct generator](../../tests/generator/aes128_bitslice.py) checks FIPS 197 intermediate states and independent basis, mixed-lane, and public direction cases. The linked caller tests run production AES-CTR and GCM against known-answer, CAVP, Wycheproof, and independent vectors.
 
 ### Proofs
 
-- [`equal` statements for `crypto_aes128_bitslice`](#equal-proof-profiles)
+The `equal` statements specify execution through the return to the caller, zero status, the ABI frame, the in-place conversion, and paired architectural observations for matching public calls. Both conditional branches stay within the checked routine. The last instruction is its only return.
+The timing claim assumes an instruction-cost model determined by public observations. The loader supplies the checked image at the specified placement without writable physical aliases.
+The RISC-V model uses the pinned scalar Sail board in machine mode with bare translation and PMP disabled. The mapped routines and fetch suffixes and the borrowed bytes are in the board's RAM from `0x80000000` through `0xffffffff`.
+[typed statement for `equal`](../../tests/runner/lean/ExpectedAES128Bitslice.lean)
 
 ## Function `crypto_aes128_sbox`
 

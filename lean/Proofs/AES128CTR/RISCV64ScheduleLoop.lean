@@ -34,7 +34,7 @@ structure ScheduleProgress (base : BitVec 64) (s out : CPU) (n : Nat) : Prop whe
   baseKey : out.reg 18#5 = s.reg 18#5
   stack : out.reg 2#5 = s.reg 2#5
   index : out.reg 19#5 = BitVec.ofNat 64 n
-  pc : out.pc = expandPC base (if n < 11 then 0xae else 0xf0)
+  pc : out.pc = expandPC base (if n < 11 then 0xba else 0x102)
   outside : ∀ p, OutsideSchedule s p → out.mem.cells p = s.mem.cells p
 
 private theorem schedule_number (s : CPU) (r : Fin 11) (count : s.reg 19#5 = BitVec.ofNat 64 r.val) :
@@ -70,7 +70,7 @@ set_option maxRecDepth 8192 in
 theorem schedule_prefix_effect (base : BitVec 64) (s : CPU) (n : Nat) (limit : n ≤ 11)
     (pc : s.pc = expandPC base 0xba) (aligned : base.toNat % 2 = 0) (count : s.reg 19#5 = 0#64)
     (apart : ScheduleDisjoint s)
-    (access : ∀ i : Fin 11, i.val < n → BitsliceLeafSeparation (enterScheduleSlot (runScheduleRounds s i.val))) : ScheduleProgress base s (runScheduleRounds s n) n := by
+    (access : ∀ i : Fin 11, i.val < n → ScheduleBitsliceAccess (runScheduleRounds s i.val)) : ScheduleProgress base s (runScheduleRounds s n) n := by
   induction n with
   | zero => exact ⟨fun _ => rfl, rfl, rfl, count, pc, fun _ _ => rfl⟩
   | succ n ih =>
@@ -117,7 +117,7 @@ theorem schedule_prefix_effect (base : BitVec 64) (s : CPU) (n : Nat) (limit : n
 
 theorem schedule_loop_effect (base : BitVec 64) (s : CPU) (n : Nat) (limit : n ≤ 11)
     (pc : s.pc = expandPC base 0xba) (aligned : base.toNat % 2 = 0) (count : s.reg 19#5 = 0#64)
-    (access : ∀ i : Fin 11, BitsliceLeafSeparation (enterScheduleSlot (runScheduleRounds s i.val)))
+    (access : ∀ i : Fin 11, ScheduleBitsliceAccess (runScheduleRounds s i.val))
     (apart : ScheduleDisjoint s) : ScheduleProgress base s (runScheduleRounds s n) n :=
   schedule_prefix_effect base s n limit pc aligned count apart (fun i _ => access i)
 

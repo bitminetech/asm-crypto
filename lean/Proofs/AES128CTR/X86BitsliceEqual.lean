@@ -120,7 +120,6 @@ private theorem BitsliceInvocation.grants {base : Val} (c : BitsliceInvocation b
   refine ⟨literals.transpose, literals.bit_immutable, literals.byte_immutable, ?_, ?_, ?_, ?_, ?_⟩
   · intro i
     exact data_write_of_region c.proofAuthority (bitsliceScratchRegion c.cpu) c.scratchExtent (fun p h => ⟨(c.scratchWrite p h).1, (c.scratchWrite p h).2, .inl (by
-      change (bitsliceFrameRegion c.cpu).Contains p
       change (leafStack c.cpu).toNat ≤ p.toNat ∧ p.toNat < (leafStack c.cpu).toNat + 32 at h
       change (leafStack c.cpu).toNat ≤ p.toNat ∧ p.toNat < (leafStack c.cpu).toNat + 40
       omega)⟩) _ _ (by
@@ -170,7 +169,7 @@ structure BitsliceResult {base : Val} (c : BitsliceInvocation base) (out : Cpu) 
 attribute [local irreducible] executeBitslice bitsliceEvents
 
 set_option maxRecDepth 8192 in
-private theorem scheduled_bitslice {base : Val} (c : BitsliceInvocation base) (env : c.Environment) :
+theorem scheduled_bitslice {base : Val} (c : BitsliceInvocation base) (env : c.Environment) :
     ∃ out, CtrScheduledRun base c.authority env 0 c.cpu (bitsliceEvents c.cpu) out ∧
       (bitsliceEvents c.cpu).length ≤ 367 ∧ BitsliceResult c out ∧
       ∀ e ∈ bitsliceEvents c.cpu, CallAccess (bitsliceScope base c.cpu) (ReportedAccess e.1 e.2.1 e.2.2) := by

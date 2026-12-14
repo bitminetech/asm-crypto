@@ -69,7 +69,9 @@ private theorem subword_transpose_access (base : Val) (s : Cpu) (inverse : Bool)
     rw [subword_call_slice] at away
     exact (call.outside p away).trans (loaded i)
   have direction : ready.regs.get .rsi = bitsliceDirectionAddress base inverse := by
-    rw [mode, pc]
+    rw [mode]
+    unfold SubWordCall.mode
+    rw [pc]
     cases inverse <;> simp only [site, subWordTransposeSite, SubWordCall.mode, expandPC,
       SubWordCall.offset, bitsliceDirectionAddress, if_true, if_false, Bool.false_eq_true,
       BitVec.add_assoc] <;> rfl

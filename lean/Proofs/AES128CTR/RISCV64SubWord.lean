@@ -12,9 +12,9 @@ def executeSubWord (s : CPU) : CPU := subWordTranspose (subWordMiddle s) true
 def rotateSubWord (s : CPU) : CPU := executeSubWord (subWordPrepare s)
 
 structure SubWordAccess (s : CPU) : Prop where
-  forward : BitsliceLeafSeparation (subWordTransposeEntry s false)
+  forward : SubWordTransposeAccess s false
   middle : SboxLeafSeparation (subWordSboxEntry (subWordForward s))
-  inverse : BitsliceLeafSeparation (subWordTransposeEntry (subWordMiddle s) true)
+  inverse : SubWordTransposeAccess (subWordMiddle s) true
 
 structure OutsideSubWord (s : CPU) (p : BitVec 64) : Prop where
   buffer : 64 ≤ (p - subWordBuffer s).toNat

@@ -23,8 +23,8 @@ structure XorInvocation (base : BitVec 64) where
   cpu : CPU
   input : ByteArray
   schedule : AES128Schedule
-  regions : CtrXorRegions cpu
-  apart : CtrXorSeparation cpu
+  regions : CtrXorRegions base cpu
+  apart : CtrXorSeparation base cpu
   pc : cpu.pc = ctrXorPC base 0
   aligned : base.toNat % 2 = 0
   link : (cpu.reg 1#5).toNat % 2 = 0

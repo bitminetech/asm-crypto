@@ -17,6 +17,8 @@ structure Encrypt4Access (s : CPU) : Prop where
   prepare : Encrypt4PrepareAccess s
   round : ∀ r : Fin 10, EncryptRoundAccess (runEncryptRounds (encrypt4AtRounds s) r.val) r
   inverse : BitsliceLeafSeparation (encryptInverseEntry (encrypt4Rounds s))
+  inverseDirection : let ready := encryptInverseEntry (encrypt4Rounds s)
+    ready.mem.read64 (ready.reg 11#5) = 1#64
   savedOutsideData : ∀ (i : Fin 13) (j : Fin 8),
     64 ≤ (savedBase s + BitVec.ofNat 64 (8 * i.val) + BitVec.ofNat 64 j.val - encrypt4Buffer s).toNat
 
@@ -64,7 +66,9 @@ private theorem encrypt4_inverse_from_rounds (base : BitVec 64) (s rounds : CPU)
     (data : encryptDataRegister rounds = encrypt4Buffer s) (stack : rounds.reg 2#5 = savedBase s)
     (pc : rounds.pc = encryptPC base 0x76)
     (frame : ∀ p, OutsideEncrypt4Work s p → rounds.mem.cells p = (encryptSavedMemory s).cells p)
-    (access : BitsliceLeafSeparation (encryptInverseEntry rounds)) :
+    (access : BitsliceLeafSeparation (encryptInverseEntry rounds))
+    (direction : let ready := encryptInverseEntry rounds
+      ready.mem.read64 (ready.reg 11#5) = 1#64) :
     let out := executeBitslice (encryptInverseEntry rounds)
     readPlanesAt out (encrypt4Buffer s) = encryptWords (encrypt4Keys s) (readPlanesAt s (encrypt4Buffer s)) ∧
     out.reg 2#5 = savedBase s ∧ out.pc = encryptPC base 0x84 ∧
@@ -72,7 +76,7 @@ private theorem encrypt4_inverse_from_rounds (base : BitVec 64) (s rounds : CPU)
   have call := encrypt_inverse_call_effect base rounds pc
   obtain ⟨output, outSP, _, _, cursor, outside⟩ :=
     encrypt_bitslice_call_effect rounds (encryptInverseEntry rounds) (rounds.reg 18#5) (rounds.reg 9#5)
-      (encryptPC base 0x84) (base + BitVec.ofNat 64 bitsliceOffset) true call access
+      (encryptPC base 0x84) (base + BitVec.ofNat 64 bitsliceOffset) true call direction access
       (encrypt_return_even base 0x84 aligned (by decide))
   have ptr : rounds.reg 18#5 = encrypt4Buffer s := data
   refine ⟨?_, outSP.trans stack, cursor, ?_⟩
@@ -95,7 +99,7 @@ theorem encrypt4_body_effect (base : BitVec 64) (s : CPU) (pc : s.pc = encryptPC
   obtain ⟨input, schedule, key, data, stack, index, next, frame⟩ := encrypt4_prepare_effect base s pc aligned access.prepare
   obtain ⟨output, buffer, outSP, cursor, outside⟩ := encrypt4_rounds_from_prepare base s (encrypt4AtRounds s) aligned
     input schedule key data stack index next frame access.round (fun r i j => (access.prepare.scheduleOutside r i j).1)
-  exact encrypt4_inverse_from_rounds base s (encrypt4Rounds s) aligned output buffer outSP cursor outside access.inverse
+  exact encrypt4_inverse_from_rounds base s (encrypt4Rounds s) aligned output buffer outSP cursor outside access.inverse access.inverseDirection
 
 private theorem saved_byte_in_caller (s : CPU) (i : Fin 13) (j : Fin 8) :
     320 ≤ (savedBase s + BitVec.ofNat 64 (8 * i.val) + BitVec.ofNat 64 j.val - (savedBase s - 320#64)).toNat := by

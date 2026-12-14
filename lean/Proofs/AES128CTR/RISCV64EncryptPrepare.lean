@@ -27,6 +27,8 @@ structure OutsideEncrypt4Work (s : CPU) (p : BitVec 64) : Prop where
 
 structure Encrypt4PrepareAccess (s : CPU) : Prop where
   bitslice : BitsliceLeafSeparation (encryptForwardEntry (encrypt4Enter s))
+  direction : let ready := encryptForwardEntry (encrypt4Enter s)
+    ready.mem.read64 (ready.reg 11#5) = 0#64
   firstKey : MixKeySeparation (encrypt4FirstKey s) true
   bufferOutsideSaves : ∀ i j : Fin 8,
     104 ≤ (mixLaneAddress (encrypt4Buffer s) i + BitVec.ofNat 64 j.val - savedBase s).toNat
@@ -89,7 +91,7 @@ theorem encrypt4_prepare_effect (base : BitVec 64) (s : CPU) (pc : s.pc = encryp
   have ret := encrypt_return_even base 0x2e aligned (by decide)
   obtain ⟨value, forwardSP, forwardKey, forwardData, forwardPC, forwardFrame⟩ :=
     encrypt_bitslice_call_effect opened entry (opened.reg 11#5) (opened.reg 10#5)
-      (encryptPC base 0x2e) (base + BitVec.ofNat 64 bitsliceOffset) false atLeaf access.bitslice ret
+      (encryptPC base 0x2e) (base + BitVec.ofNat 64 bitsliceOffset) false atLeaf access.direction access.bitslice ret
   have reset : initial = (packed.advance 2).put 5#5 0#64 := mix_key_reset_effect packed
   have resetRegister (r : Reg) (keep : r ≠ 5#5) : initial.reg r = packed.reg r := by
     rw [reset, Crypto.RISCV64.reg_put, if_neg keep, Crypto.RISCV64.reg_advance]

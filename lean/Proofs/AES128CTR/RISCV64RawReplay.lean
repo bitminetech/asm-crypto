@@ -65,7 +65,7 @@ private theorem subword_setup_code (s : CPU) : runDecoded subWordSetupCode s = s
   rw [run_append, run_append]
   rfl
 
-private theorem subword_setup_data (s : CPU) (perms : SubWordPermissions s)
+private theorem subword_setup_data {base} (s : CPU) (perms : SubWordPermissions base s)
     (write : (Access.write (subWordBuffer s) .word).permitted s.mem = true) : DataGrants subWordSetupCode s := by
   let rotated := runDecoded expandRotateWord s
   let cleared := runDecoded clearSubWord rotated
@@ -86,11 +86,11 @@ private theorem subword_setup_data (s : CPU) (perms : SubWordPermissions s)
     simp only [List.all_cons, List.all_nil, Bool.and_true, clearedSP, stable]
     exact run_permitted_after _ _ _ (run_permitted_after _ _ _ write)
 
-structure RawWordPermissions (s : CPU) (n : Fin 40) : Prop where
+structure RawWordPermissions (base : BitVec 64) (s : CPU) (n : Fin 40) : Prop where
   previous : (Access.read (rawWordAddress s (n.val + 3)) .word).permitted s.mem = true
   old : (Access.read (rawWordAddress s n.val) .word).permitted s.mem = true
   output : (Access.write (rawWordAddress s (n.val + 4)) .word).permitted s.mem = true
-  subWord : SubWordPermissions s
+  subWord : SubWordPermissions base s
   subRead : (Access.read (subWordBuffer s) .word).permitted s.mem = true
   subWrite : (Access.write (subWordBuffer s) .word).permitted s.mem = true
   constant : n.val % 4 = 0 → (Access.read (s.reg 20#5) .byte).permitted s.mem = true
@@ -113,7 +113,7 @@ def rawExpansionEvents (s : CPU) : Nat → List (List Access)
 
 set_option maxRecDepth 8192 in
 private theorem rotation_native (base : BitVec 64) (s : CPU) (pc : s.pc = expandPC base 0x48) (aligned : base.toNat % 2 = 0)
-    (access : SubWordAccess (subWordPrepare s)) (perms : SubWordPermissions s)
+    (access : SubWordAccess (subWordPrepare s)) (perms : SubWordPermissions base s)
     (wordWrite : (Access.write (subWordBuffer s) .word).permitted s.mem = true)
     (wordRead : (Access.read (subWordBuffer s) .word).permitted s.mem = true)
     (constant : (Access.read (s.reg 20#5) .byte).permitted s.mem = true)
@@ -159,7 +159,7 @@ private theorem rotation_native (base : BitVec 64) (s : CPU) (pc : s.pc = expand
 set_option maxRecDepth 8192 in
 private theorem prepare_word_native (base : BitVec 64) (s : CPU) (n : Fin 40)
     (pc : s.pc = expandPC base 0x36) (index : s.reg 19#5 = BitVec.ofNat 64 (n.val + 4))
-    (aligned : base.toNat % 2 = 0) (access : ExpandWordAccess s n) (perms : RawWordPermissions s n)
+    (aligned : base.toNat % 2 = 0) (access : ExpandWordAccess s n) (perms : RawWordPermissions base s n)
     (code : CtrCodeLoaded base s.mem) (entry : CodeExecutable base s) :
     CtrNativeRun base s (prepareWordEvents s n) (prepareExpandWord s n) ∧
       (prepareWordEvents s n).length ≤ 23 + subWordBudget := by
@@ -196,7 +196,7 @@ attribute [local irreducible] prepareExpandWord executeExpandWord
 set_option maxRecDepth 8192 in
 private theorem raw_word_native (base : BitVec 64) (s : CPU) (n : Fin 40)
     (pc : s.pc = expandPC base 0x36) (index : s.reg 19#5 = BitVec.ofNat 64 (n.val + 4))
-    (aligned : base.toNat % 2 = 0) (access : ExpandWordAccess s n) (perms : RawWordPermissions s n)
+    (aligned : base.toNat % 2 = 0) (access : ExpandWordAccess s n) (perms : RawWordPermissions base s n)
     (code : CtrCodeLoaded base s.mem) (entry : CodeExecutable base s) :
     CtrNativeRun base s (rawWordEvents s n) (executeExpandWord s n) ∧ (rawWordEvents s n).length ≤ rawWordBudget := by
   let prepared := prepareExpandWord s n
@@ -219,10 +219,10 @@ private theorem raw_word_native (base : BitVec 64) (s : CPU) (n : Fin 40)
     show (expandStoreWord ++ expandWordLatch).length = 8 by rfl]
   omega
 
-structure RawExpansionPermissions (s : CPU) : Prop where
+structure RawExpansionPermissions (base : BitVec 64) (s : CPU) : Prop where
   read : ∀ i : Fin 44, (Access.read (rawWordAddress s i.val) .word).permitted s.mem = true
   write : ∀ i : Fin 44, (Access.write (rawWordAddress s i.val) .word).permitted s.mem = true
-  subWord : SubWordPermissions s
+  subWord : SubWordPermissions base s
   subRead : (Access.read (subWordBuffer s) .word).permitted s.mem = true
   subWrite : (Access.write (subWordBuffer s) .word).permitted s.mem = true
   constants : ∀ i : Fin 10, (Access.read (s.reg 20#5 + BitVec.ofNat 64 i.val) .byte).permitted s.mem = true
@@ -231,7 +231,7 @@ set_option maxRecDepth 8192 in
 theorem raw_expansion_observed (base : BitVec 64) (s : CPU) (key : Crypto.Reference.AES128Key)
     (pc : s.pc = expandPC base 0x36) (aligned : base.toNat % 2 = 0) (index : s.reg 19#5 = 4#64)
     (initial : ∀ i : Fin 44, i.val < 4 → rawWord s i.val = (initialWords key).getD i.val 0)
-    (constants : ExpansionConstants s) (perms : RawExpansionPermissions s)
+    (constants : ExpansionConstants s) (perms : RawExpansionPermissions base s)
     (code : CtrCodeLoaded base s.mem) (entry : CodeExecutable base s)
     (n : Nat) (bound : n ≤ 40) (access : RawExpansionAccess s n) :
     CtrNativeRun base s (rawExpansionEvents s n) (runRawExpansion s n) ∧ (rawExpansionEvents s n).length ≤ rawWordBudget * n := by
@@ -244,7 +244,7 @@ theorem raw_expansion_observed (base : BitVec 64) (s : CPU) (key : Crypto.Refere
     have before := raw_expansion_effect base s key n (by omega) pc aligned index initial constants (fun j h => access j (by omega))
     have atWord : prior.pc = expandPC base 0x36 := by rw [before.pc, if_pos (by omega : n < 40)]
     have buffer : subWordBuffer prior = subWordBuffer s := congrArg (· + 176#64) before.stack
-    have granted : RawWordPermissions prior slot := by
+    have granted : RawWordPermissions base prior slot := by
       constructor
       · rw [rawWordAddress, before.stack]
         exact front.permitted_after _ (perms.read ⟨n + 3, by omega⟩)
@@ -271,7 +271,7 @@ theorem raw_expansion_observed (base : BitVec 64) (s : CPU) (key : Crypto.Refere
 theorem raw_expansion_native (base : BitVec 64) (s : CPU) (key : Crypto.Reference.AES128Key)
     (pc : s.pc = expandPC base 0x36) (aligned : base.toNat % 2 = 0) (index : s.reg 19#5 = 4#64)
     (initial : ∀ i : Fin 44, i.val < 4 → rawWord s i.val = (initialWords key).getD i.val 0)
-    (constants : ExpansionConstants s) (perms : RawExpansionPermissions s)
+    (constants : ExpansionConstants s) (perms : RawExpansionPermissions base s)
     (code : CtrCodeLoaded base s.mem) (entry : CodeExecutable base s)
     (n : Nat) (bound : n ≤ 40) (access : RawExpansionAccess s n) :
     ∃ events, CtrNativeRun base s events (runRawExpansion s n) ∧ events.length ≤ rawWordBudget * n :=

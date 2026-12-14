@@ -25,7 +25,7 @@ structure RawExpansionProgress (base : BitVec 64) (s out : CPU) (key : AES128Key
   schedule : out.reg 18#5 = s.reg 18#5
   roundConstant : out.reg 20#5 = s.reg 20#5 + BitVec.ofNat 64 ((n + 3) / 4)
   stack : out.reg 2#5 = s.reg 2#5
-  pc : out.pc = expandPC base (if n < 40 then 0x36 else 0xac)
+  pc : out.pc = expandPC base (if n < 40 then 0x36 else 0xb8)
   exterior : ∀ p, OutsideRawExpansion s p → out.mem.cells p = s.mem.cells p
 
 private theorem raw_outside_after {s out : CPU} (sp : out.reg 2#5 = s.reg 2#5)

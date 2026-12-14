@@ -28,6 +28,7 @@ structure WrapperExpandRegions (base : BitVec 64) (s : CPU) : Prop where
   keyAligned : (s.reg 10#5).toNat % 8 = 0
   keyRead : ∀ p, (expandInputRegion s).Contains p → s.mem.canRead p 1 = true
   constValid : (constantRegion base).Valid
+  constAligned : (constantRegion base).base.toNat % 8 = 2
   constRead : ∀ p, (constantRegion base).Contains p → s.mem.canRead p 1 = true
 
 structure WrapperXorRegions (s : CPU) (inputExtent : Nat) : Prop where
@@ -89,7 +90,7 @@ private theorem wrapper_expand_native (base : BitVec 64) (s : CPU) (key : AES128
   have alignedStack : (wrapperStack s).toNat % 16 = 0 :=
     stackRegion_aligned _ _ regions.aligned (by decide) wrapperAvailable
   have grants : ExpandRegions base call := by
-    refine ⟨?_, by rw [stack]; exact alignedStack, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, regions.constValid, ?_⟩
+    refine ⟨?_, by rw [stack]; exact alignedStack, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, regions.constValid, regions.constAligned, ?_⟩
     · rw [stack]; have := regions.available; omega
     · intro p included
       rw [callFloor] at included
@@ -119,7 +120,7 @@ private theorem xor_call_native (base : BitVec 64) (s called : CPU) (key : AES12
     (aligned : base.toNat % 2 = 0) (pc : called.pc = ctrXorPC base 0) (link : called.reg 1#5 = wrapperPC base 0x80)
     (stack : called.reg 2#5 = wrapperStack s) (length : input.size = (called.reg 14#5).toNat)
     (encoded : ∀ i (h : i < input.size), called.mem.read8 (atByte (called.reg 12#5) i) = input[i].toBitVec)
-    (access : CtrXorLeafAccess called (aes128Expand key)) (regions : CtrXorRegions called)
+    (access : CtrXorLeafAccess called (aes128Expand key)) (regions : CtrXorRegions base called)
     (code : CtrCodeLoaded base called.mem) (entry : CodeExecutable base called) :
     CtrNativeRun base called (ctrXorEvents called) (executeCtrXor called) ∧
       (ctrXorEvents called).length ≤ 79 + (344 + encrypt4Budget) * ctrBatches (ctrXorStart called) ∧
@@ -139,7 +140,7 @@ private theorem xor_regions_of_wrapper (base : BitVec 64) (s expanded called : C
     (outputWrite : ∀ p, (wrapperOutputRegion s outputExtent).Contains p → s.mem.canWrite p 1 = true)
     (room : 24 + (wrapperInputCount s).toNat ≤ (wrapperOutputCapacity s).toNat)
     (setup : WrapperReadyEffect base s expanded called key) {events} (front : CtrNativeRun base s events called) :
-    CtrXorRegions called := by
+    CtrXorRegions base called := by
   let offset := (s.mem.read64 (s.reg 12#5 + 8#64)).toNat
   let size := (wrapperInputCount s).toNat
   have available : 816 ≤ (s.reg 2#5).toNat := r.stackAvailable
@@ -166,7 +167,7 @@ private theorem xor_regions_of_wrapper (base : BitVec 64) (s expanded called : C
   have fits : 24 + size ≤ outputExtent := le_trans room outputExtentValid
   have stackValid : (wrapperAllocation s).Valid := stackRegion_valid _ _ expansion.available
   refine ⟨by rw [setup.stack]; have := expansion.available; omega, by rw [setup.stack]; exact aligned,
-    ?_, ?_, ?_, by rw [setup.schedulePtr]; omega, ?_, ?_, ?_, ?_, by rw [setup.source]; exact xor.sourceAligned, ?_, ?_, ?_, ?_⟩
+    ?_, ?_, ?_, by rw [setup.schedulePtr]; omega, ?_, ?_, ?_, ?_, by rw [setup.source]; exact xor.sourceAligned, ?_, ?_, ?_, ?_, ?_⟩
   · intro p member; rw [stack] at member
     exact front.keeps_read p 1 (expansion.stackRead p (regionSlice_inside _ _ _ stackValid (by simp [wrapperAllocation, stackRegion]) p member))
   · intro p member; rw [stack] at member
@@ -186,6 +187,9 @@ private theorem xor_regions_of_wrapper (base : BitVec 64) (s expanded called : C
     omega
   · intro p member; rw [target] at member
     exact front.keeps_write_byte p (outputWrite p (regionSlice_inside _ _ _ r.outputValid fits p member))
+  · intro inverse
+    exact front.permitted_after _
+      (bitslice_direction_permitted base s expansion.constValid expansion.constAligned expansion.constRead inverse)
 
 set_option maxRecDepth 8192 in
 theorem wrapper_success_replay_of_regions (base : BitVec 64) (s : CPU) (key : AES128Key) (input : ByteArray)

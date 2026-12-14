@@ -25,6 +25,7 @@ structure WrapperCallRegions (base : BitVec 64) (s : CPU) (inputExtent outputExt
   stackKey : (wrapperAllocation s).Disjoint (expandInputRegion s)
   stackCounter : (wrapperAllocation s).Disjoint (ctrCounterRegion s)
   stackConstants : (wrapperAllocation s).Disjoint (constantRegion base)
+  outputConstants : (wrapperOutputRegion s outputExtent).Disjoint (constantRegion base)
   inputOutput : (wrapperInputRegion s inputExtent).Disjoint (wrapperOutputRegion s outputExtent)
   counterOutput : (ctrCounterRegion s).Disjoint (wrapperOutputRegion s outputExtent)
 
@@ -116,10 +117,12 @@ private theorem wrapper_expand_access_of_regions (base : BitVec 64) (s : CPU)
     · rw [slots]; exact regionSlice_valid _ _ _ valid (by change _ ≤ 1488; decide)
   have stackInside := regionSlice_inside _ 0 672 valid (by change _ ≤ 1488; decide)
   have apart : ExpandSeparation base call := by
-    refine ⟨?_, ?_, ?_⟩
+    refine ⟨?_, ?_, ?_, ?_⟩
     · rw [stack, data]; exact disjoint_subsets r.stackKey stackInside (fun _ h => h)
     · rw [stack, slots]; exact regionSlices_disjoint _ _ _ _ _ valid (by decide) (by change _ ≤ 1488; decide)
     · rw [stack]; exact disjoint_subsets r.stackConstants stackInside (fun _ h => h)
+    · rw [slots]; exact disjoint_subsets r.stackConstants
+        (regionSlice_inside _ _ _ valid (by change _ ≤ 1488; decide)) (fun _ h => h)
   have table : CtrLiteralsLoaded base call.mem := by
     rw [show call.mem = _ from ready.memory]
     constructor
@@ -182,7 +185,7 @@ private theorem wrapper_source_inside {base : BitVec 64} {s : CPU} {m n : Nat}
 set_option maxRecDepth 8192 in
 private theorem helper_access_from_setup (base : BitVec 64) (s expanded call : CPU) (key : AES128Key)
     {m n : Nat} (r : WrapperCallRegions base s m n)
-    (setup : WrapperReadyEffect base s expanded call key)
+    (setup : WrapperReadyEffect base s expanded call key) (literals : CtrLiteralsLoaded base s.mem)
     (aligned : base.toNat % 2 = 0) (room : 24 + (wrapperInputCount s).toNat ≤ (wrapperOutputCapacity s).toNat) :
     CtrXorLeafAccess call (aes128Expand key) := by
   let stack := wrapperAllocation s
@@ -222,14 +225,21 @@ private theorem helper_access_from_setup (base : BitVec 64) (s expanded call : C
   have inKeys := regionSlice_inside stack 672 704 valid (by change _ ≤ 1488; decide)
   have inSource := regionSlice_inside (wrapperInputRegion s m) sourceOffset size r.entry.inputValid r.xor.inputPayload
   have inTarget := regionSlice_inside (wrapperOutputRegion s n) 24 size r.entry.outputValid fit
-  have apart : CtrXorSeparation call := by
-    refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
+  have loaded : CtrLiteralsLoaded base call.mem := literals.transfer (fun i => by
+    have here := caller_region_contains_offset _ r.expand.constValid i.val i.isLt
+    obtain ⟨outside, saved⟩ := wrapper_outside_io r room _
+      (fun h => r.stackConstants _ ⟨h, here⟩) (fun h => r.outputConstants _ ⟨h, here⟩)
+    exact (setup.frame _ outside).trans (writeWords_outside _ _ _ 13 _ saved))
+  have apart : CtrXorSeparation base call := by
+    refine ⟨?_, ?_, ?_, ?_, ?_, ?_, r.expand.constValid, ?_, ?_, loaded⟩
     · rw [work, keys]; exact regionSlices_disjoint _ _ _ _ _ valid (by decide) (by change _ ≤ 1488; decide)
     · rw [work, counter]; exact disjoint_subsets r.stackCounter inWork (fun _ h => h)
     · rw [work, source]; exact disjoint_subsets r.stackInput inWork inSource
     · rw [work, target]; exact disjoint_subsets r.stackOutput inWork inTarget
     · rw [source, target]; exact disjoint_subsets r.inputOutput inSource inTarget
     · rw [keys, target]; exact disjoint_subsets r.stackOutput inKeys inTarget
+    · rw [work]; exact disjoint_subsets r.stackConstants inWork (fun _ h => h)
+    · rw [target]; exact disjoint_subsets r.outputConstants inTarget (fun _ h => h)
   have represented : CtrXorSchedule call (aes128Expand key) := by
     intro i b
     rw [setup.schedulePtr]
@@ -248,7 +258,7 @@ theorem wrapper_success_access_of_regions (base : BitVec 64) (s : CPU) {m n : Na
   have expand := wrapper_expand_access_of_regions base s r key pc aligned room encoded literals
   have io := wrapper_io_access_of_regions r expand room
   have setup := wrapper_ready_effect base s key pc aligned room io encoded
-  have helper := helper_access_from_setup base s (wrapperExpanded s) (wrapperReady s) key r setup aligned room
+  have helper := helper_access_from_setup base s (wrapperExpanded s) (wrapperReady s) key r setup literals aligned room
   have valid : (wrapperAllocation s).Valid := stackRegion_valid _ _ r.expand.available
   have used : 24 + (wrapperInputCount s).toNat ≤ n := room.trans r.capacity
   have headerFit : 8 + 16 ≤ (wrapperOutputRegion s n).bytes := by change _ ≤ n; omega

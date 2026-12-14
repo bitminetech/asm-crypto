@@ -74,7 +74,7 @@ private theorem transpose_store_outside (m : Crypto.RISCV64.Memory) (data p : Bi
 set_option maxRecDepth 8192 in
 theorem encrypt_bitslice_call_effect (s ready : CPU) (data schedule link pc : BitVec 64) (inverse : Bool)
     {direction : BitVec 64} (call : EncryptTransposeCall s ready data schedule link pc direction inverse)
-    (mode : s.mem.read64 direction = if inverse then 1#64 else 0#64)
+    (mode : ready.mem.read64 (ready.reg 11#5) = if inverse then 1#64 else 0#64)
     (apart : BitsliceLeafSeparation ready) (aligned : link.toNat % 2 = 0) :
     let out := executeBitslice ready
     readPlanesAt out data = (if inverse then unbitslice else bitslice) (readPlanesAt s data) ∧
@@ -83,7 +83,7 @@ theorem encrypt_bitslice_call_effect (s ready : CPU) (data schedule link pc : Bi
   obtain ⟨memory, cursor, sp, _, preserved⟩ := bitslice_leaf_effect ready apart
   have packed : (executeBitslice ready).mem = writeLanes (leafMemory ready) data
       ((if inverse then unbitslice else bitslice) (readPlanesAt s data)) (List.finRange 8) := by
-    rw [memory, call.buffer, call.mode, call.memory, mode]
+    rw [memory, mode, call.buffer, call.memory]
     have input : (fun i : Fin 8 => s.mem.read64 (laneAddress ready i)) = readPlanesAt s data := by
       unfold laneAddress readPlanesAt mixLaneAddress
       rw [call.buffer]

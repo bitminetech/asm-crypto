@@ -17,7 +17,7 @@ def wrapperXorArguments : List Op :=
   [scalar (.add 10 0 2) 2, scalar (.add 11 0 18) 2, scalar (.load .double 12 19 8) 4, scalar (.add 12 12 19) 2,
     scalar (.addi 13 20 24) 4, scalar (.add 14 0 21) 2, scalar (.addi 15 0 0) 2]
 
-def wrapperXorCall : Op := aesCall 0x694#64
+def wrapperXorCall : Op := aesCall 0x6a4#64
 def wrapperSuccessStatus : Op := scalar (.addi 10 0 0) 2
 
 def wrapperHeaderBase (s : CPU) : BitVec 64 := s.reg 13#5 + 8#64
@@ -124,7 +124,7 @@ private theorem wrapper_ready_from_expanded (base : BitVec 64) (s expanded : CPU
     simp only [Crypto.RISCV64.pc_put, Crypto.RISCV64.pc_advance, headerPC, wrapper_pc_plus]
   have final : out = {prepared.put 1#5 (wrapperPC base 0x80) with pc := ctrXorPC base 0} := by
     change wrapperXorCall.step prepared = _
-    rw [wrapperXorCall, aes_call_effect, atCall, wrapper_pc_plus base 0x7c 4, wrapper_pc_plus base 0x7c 0x694]
+    rw [wrapperXorCall, aes_call_effect, atCall, wrapper_pc_plus base 0x7c 4, wrapper_pc_plus base 0x7c 0x6a4]
     rfl
   have mem : out.mem = writeWrapperHeader s expanded.mem := by
     rw [final]

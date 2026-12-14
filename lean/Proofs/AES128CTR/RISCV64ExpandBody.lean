@@ -21,7 +21,7 @@ structure ExpandBodyAccess (s : CPU) : Prop where
   constants : ExpansionConstants (expandPrepare s)
   raw : RawExpansionAccess (expandPrepare s) 40
   apart : ScheduleDisjoint (expandScheduleStart s)
-  slots : ∀ i : Fin 11, BitsliceLeafSeparation (enterScheduleSlot (runScheduleRounds (expandScheduleStart s) i.val))
+  slots : ∀ i : Fin 11, ScheduleBitsliceAccess (runScheduleRounds (expandScheduleStart s) i.val)
 
 structure ExpandBodyResult (base : BitVec 64) (s out : CPU) (key : AES128Key) : Prop where
   values : ∀ i : Fin 11, readPlanesAt out (expandOutputSlot s i) = schedulePlanes key i
@@ -86,7 +86,7 @@ private theorem expand_after_raw (base : BitVec 64) (s opened words : CPU) (key 
     (aligned : base.toNat % 2 = 0) (output : opened.reg 18#5 = s.reg 11#5) (openedSP : opened.reg 2#5 = expandStack s)
     (openedMem : opened.mem = expandCopiedMemory s) (raw : RawExpansionProgress base opened words key 40)
     (apart : ScheduleDisjoint (scheduleReset.step words))
-    (slots : ∀ i : Fin 11, BitsliceLeafSeparation (enterScheduleSlot (runScheduleRounds (scheduleReset.step words) i.val))) :
+    (slots : ∀ i : Fin 11, ScheduleBitsliceAccess (runScheduleRounds (scheduleReset.step words) i.val)) :
     ExpandBodyResult base s (runScheduleRounds (scheduleReset.step words) 11) key := by
   let ready := scheduleReset.step words
   have readyEq : ready = (words.advance 2).put 19#5 0#64 := schedule_reset_effect words

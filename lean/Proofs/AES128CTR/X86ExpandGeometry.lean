@@ -236,7 +236,7 @@ private theorem schedule_slot_access (base : Val) (s current : Cpu) (i : Fin 11)
   let stack := regionSlice (expandStackRegion s) 320 40
   let link := regionSlice (expandStackRegion s) 352 8
   have bitTarget : canonical (encryptBitslicePC base) = true := image _ (by decide)
-  obtain ⟨call, data, _, _⟩ := schedule_call_effect base current live pc bitTarget
+  obtain ⟨call, data, direction, _⟩ := schedule_call_effect base current live pc bitTarget
   obtain ⟨stores, _, kept, _, _⟩ := stage_schedule_round_effect current live
   have stageSP : staged.regs.get .rsp = expandStack s :=
     (kept _ (by decide) (by decide) (by decide) (by decide)).trans sp
@@ -279,9 +279,18 @@ private theorem schedule_slot_access (base : Val) (s current : Cpu) (i : Fin 11)
   have outside : (bitsliceFrameRegion ready).Disjoint (literalRegion base) := by
     rw [shape]
     exact disjoint_subsets r.stackLiterals stackInside (fun _ h => h)
+  have slice := bitslice_direction_slice base false
+  have modeValid : (⟨ready.regs.get .rsi, 8⟩ : Region).Valid := by
+    rw [direction, ← slice]
+    exact regionSlice_valid _ _ _ r.literalsValid (by change 152 + 8 ≤ 168; decide)
+  have modeInside : ∀ p, (⟨ready.regs.get .rsi, 8⟩ : Region).Contains p → (literalRegion base).Contains p := by
+    rw [direction, ← slice]
+    exact regionSlice_inside _ _ _ r.literalsValid (by change 152 + 8 ≤ 168; decide)
   have transpose := bitslice_separation_of_regions base ready call.pc (by rw [shape]; exact validStack)
-    (by rw [destination]; exact valid) r.literalsValid apart outside
-  refine ⟨⟨bitslice_branches_of_image image, loaded_bitslice_literals base ready.mem literals, transpose⟩,
+    (by rw [destination]; exact valid) r.literalsValid apart outside modeValid
+    (disjoint_subsets outside (fun _ h => h) modeInside)
+  refine ⟨⟨bitslice_branches_of_image image, loaded_bitslice_literals base ready.mem literals, transpose,
+    direction, by rw [direction]; exact loaded_bitslice_direction base ready.mem literals false⟩,
     bitTarget, image _ (by decide), image _ (by decide), ?_⟩
   intro j k
   have member : slot.Contains (laneAddress (scheduleSlot current) j + BitVec.ofNat 64 k.val) := by

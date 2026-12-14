@@ -29,7 +29,7 @@
  * | crypto_aes128_expand     | L0   | key, schedule                             | docs/reference/aes.md | crypto_aes128_bitslice, crypto_aes128_sbox |
  * | crypto_aes128_ctr_xor    | L0   | schedule, counter, source, target, count, mode | docs/reference/ctr.md | crypto_aes128_encrypt4 |
  * | crypto_aes128_encrypt4   | L0   | schedule, blocks                          | docs/reference/aes.md | crypto_aes128_bitslice, crypto_aes128_sbox, crypto_aes128_mix |
- * | crypto_aes128_bitslice   | L0   | blocks, inverse                           | docs/reference/aes.md | none          |
+ * | crypto_aes128_bitslice   | L0   | blocks, direction                         | docs/reference/aes.md | none          |
  * | crypto_aes128_sbox       | L0   | planes                                    | docs/reference/aes.md | none          |
  * | crypto_aes128_mix        | L0   | planes, round_key, columns                | docs/reference/aes.md | none          |
  * | crypto_aes128_ghash      | L0   | y, h, data, count                         | docs/reference/gcm.md | none          |

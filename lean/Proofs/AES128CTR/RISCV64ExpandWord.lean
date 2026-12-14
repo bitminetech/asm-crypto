@@ -12,7 +12,7 @@ def expandWordAddress (s : CPU) : BitVec 64 := s.reg 2#5 + (s.reg 19#5 <<< 2)
 
 def expandLoadPrevious : List Op :=
   [scalar (.slli 5 19 2) 4, scalar (.add 5 5 2) 2, .loadUnsignedWord 21 5 (-4#64),
-    scalar (.andi 6 19 3) 4, scalar (.branch .ne 6 0 0x4c) 4]
+    scalar (.andi 6 19 3) 4, scalar (.branch .ne 6 0 0x58) 4]
 
 def expandRotateWord : List Op :=
   [scalar (.srli 6 21 8) 4, scalar (.slli 7 21 24) 4, scalar (.or 21 6 7) 4,
@@ -27,15 +27,15 @@ def expandStoreWord : List Op :=
     scalar (.xor 21 21 6) 4, scalar (.store .word 21 5 0) 4]
 
 def expandWordLatch : List Op :=
-  [scalar (.addi 19 19 1) 2, scalar (.addi 6 0 44) 4, scalar (.branch .ltu 19 6 (-0x72#64)) 4]
+  [scalar (.addi 19 19 1) 2, scalar (.addi 6 0 44) 4, scalar (.branch .ltu 19 6 (-0x7e#64)) 4]
 
 set_option maxRecDepth 8192 in
 theorem expand_word_code_bound :
     ((expandInstructions.drop 23).take 5).mapM decodeChunk = some expandLoadPrevious ∧
     ((expandInstructions.drop 28).take 5).mapM decodeChunk = some expandRotateWord ∧
-    ((expandInstructions.drop 50).take 4).mapM decodeChunk = some expandRcon ∧
-    ((expandInstructions.drop 54).take 5).mapM decodeChunk = some expandStoreWord ∧
-    ((expandInstructions.drop 59).take 3).mapM decodeChunk = some expandWordLatch := by
+    ((expandInstructions.drop 52).take 4).mapM decodeChunk = some expandRcon ∧
+    ((expandInstructions.drop 56).take 5).mapM decodeChunk = some expandStoreWord ∧
+    ((expandInstructions.drop 61).take 3).mapM decodeChunk = some expandWordLatch := by
   decide +kernel
 
 private theorem expand_loop_mask (n : Fin 40) :
@@ -57,7 +57,7 @@ theorem expand_load_previous_effect (base : BitVec 64) (s : CPU) (n : Fin 40)
     let out := runDecoded expandLoadPrevious s
     out.reg 21#5 = (s.mem.read32 (expandWordAddress s - 4#64)).zeroExtend 64 ∧ out.mem = s.mem ∧
     (∀ r, r ≠ 5#5 → r ≠ 6#5 → r ≠ 21#5 → out.reg r = s.reg r) ∧
-    out.pc = expandPC base (if n.val % 4 = 0 then 0x48 else 0x90) := by
+    out.pc = expandPC base (if n.val % 4 = 0 then 0x48 else 0x9c) := by
   let ready := runDecoded (expandLoadPrevious.take 4) s
   have formula := load_previous_shape s
   have atBranch : ready.pc = expandPC base 0x44 := by
@@ -69,18 +69,18 @@ theorem expand_load_previous_effect (base : BitVec 64) (s : CPU) (n : Fin 40)
     simp (config := {decide := true}) only [Crypto.RISCV64.reg_put, index, if_true, if_false]
     exact expand_loop_mask n
   have code : runDecoded expandLoadPrevious s =
-      if ready.reg 6#5 = 0#64 then ready.advance 4 else {ready with pc := ready.pc + 0x4c#64} := by
-    change (if !(ready.reg 6#5 == ready.reg 0#5) then {ready with pc := ready.pc + 0x4c#64} else ready.advance 4) = _
+      if ready.reg 6#5 = 0#64 then ready.advance 4 else {ready with pc := ready.pc + 0x58#64} := by
+    change (if !(ready.reg 6#5 == ready.reg 0#5) then {ready with pc := ready.pc + 0x58#64} else ready.advance 4) = _
     by_cases h : ready.reg 6#5 = 0#64 <;> simp [show ready.reg 0#5 = 0#64 from rfl, h]
-  have cursor : (runDecoded expandLoadPrevious s).pc = expandPC base (if n.val % 4 = 0 then 0x48 else 0x90) := by
+  have cursor : (runDecoded expandLoadPrevious s).pc = expandPC base (if n.val % 4 = 0 then 0x48 else 0x9c) := by
     rw [code]
     by_cases rotate : n.val % 4 = 0
     · rw [if_pos (selected.mpr rotate), if_pos rotate, Crypto.RISCV64.pc_advance, atBranch]
       exact expand_pc_plus base 0x44 4
     · rw [if_neg (fun h => rotate (selected.mp h)), if_neg rotate]
-      change ready.pc + 0x4c#64 = _
+      change ready.pc + 0x58#64 = _
       rw [atBranch]
-      exact expand_pc_plus base 0x44 0x4c
+      exact expand_pc_plus base 0x44 0x58
   have sameRegisters : (runDecoded expandLoadPrevious s).regs = ready.regs := by
     rw [code]
     split <;> rfl
@@ -192,7 +192,7 @@ theorem expand_word_latch_effect (base : BitVec 64) (s : CPU) (n : Fin 40)
     let out := runDecoded expandWordLatch s
     out.reg 19#5 = BitVec.ofNat 64 (n.val + 5) ∧ out.mem = s.mem ∧
     (∀ r, r ≠ 6#5 → r ≠ 19#5 → out.reg r = s.reg r) ∧
-    out.pc = expandPC base (if n.val + 1 < 40 then 0x36 else 0xac) := by
+    out.pc = expandPC base (if n.val + 1 < 40 then 0x36 else 0xb8) := by
   let value := BitVec.ofNat 64 (n.val + 5)
   let ready := (((s.advance 2).put 19#5 value).advance 4).put 6#5 44#64
   have update : s.reg 19#5 + 1#64 = value := by rw [index, ← BitVec.ofNat_add]
@@ -201,8 +201,8 @@ theorem expand_word_latch_effect (base : BitVec 64) (s : CPU) (n : Fin 40)
       Crypto.Poly1305.RISCV64.Op.step, Crypto.ChaCha20.RISCV64.Op.step, Crypto.HMACSHA256.RISCV64.Op.step,
       Crypto.RISCV64.Instruction.step]
   have code : runDecoded expandWordLatch s =
-      if BitVec.ult (ready.reg 19#5) (ready.reg 6#5) then {ready with pc := ready.pc - 0x72#64} else ready.advance 4 := by
-    change (scalar (.branch .ltu 19 6 (-0x72#64)) 4).step (runDecoded (expandWordLatch.take 2) s) = _
+      if BitVec.ult (ready.reg 19#5) (ready.reg 6#5) then {ready with pc := ready.pc - 0x7e#64} else ready.advance 4 := by
+    change (scalar (.branch .ltu 19 6 (-0x7e#64)) 4).step (runDecoded (expandWordLatch.take 2) s) = _
     rw [setup]
     simp only [scalar, Op.step, Crypto.Poly1305.RISCV64.scalar, Crypto.Poly1305.RISCV64.Op.step,
       Crypto.ChaCha20.RISCV64.Op.step, Crypto.HMACSHA256.RISCV64.Op.step,
@@ -216,10 +216,10 @@ theorem expand_word_latch_effect (base : BitVec 64) (s : CPU) (n : Fin 40)
     fin_cases n <;> decide +kernel
   have cursor : ready.pc = expandPC base 0xb4 := by
     simp only [ready, Crypto.RISCV64.pc_put, Crypto.RISCV64.pc_advance, pc, expand_pc_plus]
-  have jump : ready.pc - 0x72#64 = expandPC base 0x36 := by
+  have jump : ready.pc - 0x7e#64 = expandPC base 0x36 := by
     rw [cursor, expandPC, expandPC, BitVec.sub_eq_add_neg, BitVec.add_assoc]
     rfl
-  have branch : (runDecoded expandWordLatch s).pc = expandPC base (if n.val + 1 < 40 then 0x36 else 0xac) := by
+  have branch : (runDecoded expandWordLatch s).pc = expandPC base (if n.val + 1 < 40 then 0x36 else 0xb8) := by
     rw [code, reg19, reg6, cmp]
     by_cases again : n.val + 1 < 40
     · simp [again, jump]

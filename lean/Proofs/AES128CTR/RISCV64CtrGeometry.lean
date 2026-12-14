@@ -11,7 +11,7 @@ open Crypto.HMACSHA256 (stackRegion stackRegion_valid stackRegion_slice frame_ba
   regionSlice_inside regionSlices_disjoint disjoint_subsets)
 open Crypto.HMACSHA256.ARM64 (read64_eq_of_cells writeWords_outside)
 open Crypto.Poly1305.RISCV64 (savedBase)
-open Crypto.ARM64.Imported (caller_outside_delta caller_region_contains_offset)
+open Crypto.ARM64.Imported (read8_of_cell caller_outside_delta caller_region_contains_offset)
 open EthLib.Cryptography.Aes (roundKey)
 
 structure CtrXorLayout (s : CPU) : Prop where
@@ -21,16 +21,20 @@ structure CtrXorLayout (s : CPU) : Prop where
   sourceValid : (ctrSourceRegion s).Valid
   targetValid : (ctrTargetRegion s).Valid
 
-theorem CtrXorRegions.layout {a : CPU} (r : CtrXorRegions a) : CtrXorLayout a :=
+theorem CtrXorRegions.layout {base} {a : CPU} (r : CtrXorRegions base a) : CtrXorLayout a :=
   ⟨r.available, r.keyValid, r.counterValid, r.sourceValid, r.targetValid⟩
 
-structure CtrXorSeparation (s : CPU) : Prop where
+structure CtrXorSeparation (base : BitVec 64) (s : CPU) : Prop where
   stackKey : (ctrStackRegion s).Disjoint (ctrKeyRegion s)
   stackCounter : (ctrStackRegion s).Disjoint (ctrCounterRegion s)
   stackSource : (ctrStackRegion s).Disjoint (ctrSourceRegion s)
   stackTarget : (ctrStackRegion s).Disjoint (ctrTargetRegion s)
   sourceTarget : (ctrSourceRegion s).Disjoint (ctrTargetRegion s)
   keyTarget : (ctrKeyRegion s).Disjoint (ctrTargetRegion s)
+  literalsValid : (constantRegion base).Valid
+  stackLiterals : (ctrStackRegion s).Disjoint (constantRegion base)
+  targetLiterals : (ctrTargetRegion s).Disjoint (constantRegion base)
+  loaded : CtrLiteralsLoaded base s.mem
 
 def CtrXorSchedule (s : CPU) (schedule : AES128Schedule) : Prop :=
   ∀ (r : Fin 11) (b : Fin 4),
@@ -60,10 +64,24 @@ private theorem ctr_outside_stack (s current : CPU) (stack : current.reg 2#5 = c
     exact Nat.le_trans (by decide : 432 ≤ 608) (caller_outside_delta _ valid p outside)
 
 set_option maxRecDepth 8192 in
+private theorem ctr_stage_cells (base : BitVec 64) (s : CPU) (pc : s.pc = ctrXorPC base 0xba)
+    (active : s.reg 20#5 ≠ 0#64) (p : BitVec 64) (away : 64 ≤ (p - s.reg 2#5).toNat) :
+    (ctrStaged s).mem.cells p = s.mem.cells p := by
+  obtain ⟨zero, before, cursor, keeps⟩ := ctr_batch_start_effect base s pc active
+  have stage : CtrBatchResult base (ctrBatchStart s) (ctrStaged s) 4 :=
+    ctr_stage_batch_effect base (ctrBatchStart s) 4 (by decide) zero cursor
+  rw [stage.bytes, before, keeps 2#5 (by decide)]
+  exact writeWords_outside _ _ _ _ _ away
+
+attribute [local irreducible] ctrStaged ctrXorStart runCtrIteration ctrBatchStart ctrCipherBatch ctrIterationCopy
+
+set_option maxRecDepth 8192 in
 private theorem iteration_access_of_regions (base : BitVec 64) (s current : CPU) (r : CtrXorLayout s)
-    (apart : CtrXorSeparation s) (i : Nat) (shape : CtrBatchAddresses s current i)
+    (apart : CtrXorSeparation base s) (i : Nat) (shape : CtrBatchAddresses s current i)
     (pc : current.pc = ctrXorPC base 0xba) (aligned : base.toNat % 2 = 0)
-    (active : current.reg 20#5 ≠ 0#64) : CtrIterationAccess current := by
+    (active : current.reg 20#5 ≠ 0#64)
+    (literalFrame : ∀ p, (constantRegion base).Contains p → current.mem.cells p = s.mem.cells p) :
+    CtrIterationAccess current := by
   let ready := ctrEncryptEntry (ctrStaged current)
   have valid : (ctrStackRegion s).Valid := stackRegion_valid _ _ r.available
   obtain ⟨sp, data, key⟩ := ctr_cipher_addresses base current pc active
@@ -80,8 +98,18 @@ private theorem iteration_access_of_regions (base : BitVec 64) (s current : CPU)
   have keys : encryptKeyRegion ready = ctrKeyRegion s := by
     unfold encryptKeyRegion ctrKeyRegion
     rw [schedule]
-  have layout : Encrypt4Separation ready := by
-    refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
+  obtain ⟨_, atCall⟩ := ctr_stage_regs base current pc active
+  have called := ctr_encrypt_entry_effect base (ctrStaged current) atCall
+  have memory : ready.mem = (ctrStaged current).mem := by rw [show ready = _ from called]; rfl
+  have literalCell (i : Fin 30) : ready.mem.cells (literalAddress base i) = s.mem.cells (literalAddress base i) := by
+    let p := literalAddress base i
+    have here : (constantRegion base).Contains p :=
+      caller_region_contains_offset _ apart.literalsValid _ i.isLt
+    have away := ctr_outside_stack s current shape.stack valid p (fun h => apart.stackLiterals p ⟨h, here⟩)
+    rw [memory]
+    exact (ctr_stage_cells base current pc active p away.buffer).trans (literalFrame p here)
+  have layout : Encrypt4Separation base ready := by
+    refine ⟨?_, ?_, ?_, ?_, ?_, ?_, apart.literalsValid, ?_, ?_, ?_⟩
     · rw [stack]
       have limit : (ctrXorStack s).toNat + 176 = (s.reg 2#5).toNat :=
         frame_base_end _ _ (by have := r.available; omega)
@@ -95,7 +123,15 @@ private theorem iteration_access_of_regions (base : BitVec 64) (s current : CPU)
     · rw [keys, stream]
       exact disjoint_subsets (regions_disjoint_swap apart.stackKey) (fun _ h => h)
         (regionSlice_inside _ _ _ valid (by change _ ≤ 608; decide))
-  obtain ⟨_, atCall⟩ := ctr_stage_regs base current pc active
+    · rw [work]; exact disjoint_subsets apart.stackLiterals
+        (regionSlice_inside _ _ _ valid (by change _ ≤ 608; decide)) (fun _ h => h)
+    · rw [stream]; exact disjoint_subsets apart.stackLiterals
+        (regionSlice_inside _ _ _ valid (by change _ ≤ 608; decide)) (fun _ h => h)
+    · refine ⟨fun j => (read8_of_cell _ (literalCell j)).trans (apart.loaded.bytes j), ?_⟩
+      intro j
+      unfold Arm64.Memory.perm
+      rw [literalCell]
+      exact apart.loaded.immutable j
   have encrypt := encrypt4_access_of_regions base ready (congrArg CPU.pc (ctr_encrypt_entry_effect base _ atCall))
     aligned layout
   obtain ⟨src, dst, staged, size⟩ := ctr_copy_addresses base current pc aligned active encrypt
@@ -151,33 +187,24 @@ private theorem ctr_key_byte (s : CPU) (r : CtrXorLayout s) (round : Fin 11) (la
   simpa only [ctrKeyRegion, mixLaneAddress, BitVec.ofNat_add, BitVec.add_assoc] using
     caller_region_contains_offset (ctrKeyRegion s) r.keyValid _ fit
 
-set_option maxRecDepth 8192 in
-private theorem ctr_stage_cells (base : BitVec 64) (s : CPU) (pc : s.pc = ctrXorPC base 0xba)
-    (active : s.reg 20#5 ≠ 0#64) (p : BitVec 64) (away : 64 ≤ (p - s.reg 2#5).toNat) :
-    (ctrStaged s).mem.cells p = s.mem.cells p := by
-  obtain ⟨zero, before, cursor, keeps⟩ := ctr_batch_start_effect base s pc active
-  have stage : CtrBatchResult base (ctrBatchStart s) (ctrStaged s) 4 :=
-    ctr_stage_batch_effect base (ctrBatchStart s) 4 (by decide) zero cursor
-  rw [stage.bytes, before, keeps 2#5 (by decide)]
-  exact writeWords_outside _ _ _ _ _ away
 
-attribute [local irreducible] ctrStaged ctrXorStart runCtrIteration ctrBatchStart ctrCipherBatch ctrIterationCopy
-
-private def KeyFrame (s current : CPU) : Prop :=
-  ∀ p, (ctrKeyRegion s).Contains p → current.mem.cells p = s.mem.cells p
+private def KeyFrame (base : BitVec 64) (s current : CPU) : Prop :=
+  ∀ p, (ctrKeyRegion s).Contains p ∨ (constantRegion base).Contains p → current.mem.cells p = s.mem.cells p
 
 set_option maxRecDepth 8192 in
 private theorem ctr_iteration_keys_frame (base : BitVec 64) (s current : CPU) (schedule : AES128Schedule)
-    (r : CtrXorLayout s) (apart : CtrXorSeparation s) (encoded : CtrXorSchedule s schedule)
+    (r : CtrXorLayout s) (apart : CtrXorSeparation base s) (encoded : CtrXorSchedule s schedule)
     (n : Nat) (shape : CtrBatchAddresses s current n) (pc : current.pc = ctrXorPC base 0xba)
-    (aligned : base.toNat % 2 = 0) (active : current.reg 20#5 ≠ 0#64) (frame : KeyFrame s current) :
-    CtrIterationAccess current ∧ CtrIterationKeys current schedule ∧ KeyFrame s (runCtrIteration current) := by
+    (aligned : base.toNat % 2 = 0) (active : current.reg 20#5 ≠ 0#64) (frame : KeyFrame base s current) :
+    CtrIterationAccess current ∧ CtrIterationKeys current schedule ∧ KeyFrame base s (runCtrIteration current) := by
   have valid : (ctrStackRegion s).Valid := stackRegion_valid _ _ r.available
-  have access := iteration_access_of_regions base s current r apart n shape pc aligned active
+  have access := iteration_access_of_regions base s current r apart n shape pc aligned active (fun p h => frame p (.inr h))
   have effect : CtrIterationEffect base current (ctrStaged current) (ctrCipherBatch current) (runCtrIteration current) :=
     ctr_iteration_effect base current pc aligned access
-  have safe (p : BitVec 64) (here : (ctrKeyRegion s).Contains p) : OutsideCtrBatch current p :=
-    ctr_outside_stack s current shape.stack valid p (fun off => apart.stackKey p ⟨off, here⟩)
+  have safe (p : BitVec 64) (here : (ctrKeyRegion s).Contains p ∨ (constantRegion base).Contains p) :
+      OutsideCtrBatch current p :=
+    ctr_outside_stack s current shape.stack valid p (fun off =>
+      here.elim (fun h => apart.stackKey p ⟨off, h⟩) (fun h => apart.stackLiterals p ⟨off, h⟩))
   have keys : CtrIterationKeys current schedule := by
     intro round block
     rw [shape.key]
@@ -187,8 +214,8 @@ private theorem ctr_iteration_keys_frame (base : BitVec 64) (s current : CPU) (s
       apply read64_eq_of_cells
       intro byte
       have member := ctr_key_byte s r round lane byte
-      have away := (safe _ member).buffer
-      exact (ctr_stage_cells base current pc active _ away).trans (frame _ member)
+      have away := (safe _ (.inl member)).buffer
+      exact (ctr_stage_cells base current pc active _ away).trans (frame _ (.inl member))
     rw [reads]
     exact encoded round block
   refine ⟨access, keys, ?_⟩
@@ -199,25 +226,27 @@ private theorem ctr_iteration_keys_frame (base : BitVec 64) (s current : CPU) (s
     apply caller_outside_delta (regionSlice (ctrTargetRegion s) (64 * n) (ctrChunkSize current))
       (regionSlice_valid _ _ _ r.targetValid shape.count)
     intro hit
-    exact apart.keyTarget p ⟨here, regionSlice_inside _ _ _ r.targetValid shape.count p hit⟩
+    have inside := regionSlice_inside _ _ _ r.targetValid shape.count p hit
+    exact here.elim (fun h => apart.keyTarget p ⟨h, inside⟩) (fun h => apart.targetLiterals p ⟨inside, h⟩)
   exact (effect.writes.2 p targetAway).trans ((effect.cipherFrame p off.buffer off.work).trans (frame p here))
 
 set_option maxRecDepth 8192 in
 set_option maxHeartbeats 1300000 in
 private theorem ctr_batches_access_of_regions (base : BitVec 64) (s start : CPU) (schedule : AES128Schedule)
-    (aligned : base.toNat % 2 = 0) (r : CtrXorLayout s) (apart : CtrXorSeparation s)
+    (aligned : base.toNat % 2 = 0) (r : CtrXorLayout s) (apart : CtrXorSeparation base s)
     (encoded : CtrXorSchedule s schedule) (opened : CtrXorEntryResult base s start)
     (outsideSaved : ∀ p, ¬(ctrStackRegion s).Contains p → 104 ≤ (p - savedBase s).toNat) :
     CtrBatchesAccess start schedule (ctrBatches start) := by
   have prefixes (n : Nat) (bound : n ≤ ctrBatches start) :
-      (∀ i < n, CtrIterationAccess (runCtrBatches start i) ∧ CtrIterationKeys (runCtrBatches start i) schedule) ∧ KeyFrame s (runCtrBatches start n) := by
+      (∀ i < n, CtrIterationAccess (runCtrBatches start i) ∧ CtrIterationKeys (runCtrBatches start i) schedule) ∧ KeyFrame base s (runCtrBatches start n) := by
     induction n with
     | zero =>
       refine ⟨fun _ fit => by omega, ?_⟩
       intro p here
       change start.mem.cells p = s.mem.cells p
       rw [opened.memory]
-      exact writeWords_outside _ _ _ _ _ (outsideSaved p (fun h => apart.stackKey p ⟨h, here⟩))
+      exact writeWords_outside _ _ _ _ _ (outsideSaved p (fun h =>
+        here.elim (fun key => apart.stackKey p ⟨h, key⟩) (fun literal => apart.stackLiterals p ⟨h, literal⟩)))
     | succ n ih =>
       obtain ⟨earlier, frame⟩ := ih (by omega)
       let current := runCtrBatches start n
@@ -232,7 +261,7 @@ private theorem ctr_batches_access_of_regions (base : BitVec 64) (s start : CPU)
         · have same : i = n := by omega
           subst i
           exact ⟨access, keys⟩
-      · change KeyFrame s (runCtrIteration current)
+      · change KeyFrame base s (runCtrIteration current)
         exact after
   have batches := (prefixes (ctrBatches start) (Nat.le_refl _)).1
   exact ⟨fun i fit => (batches i fit).1, fun i fit => (batches i fit).2⟩
@@ -242,7 +271,7 @@ set_option maxRecDepth 32768 in
 set_option maxHeartbeats 1600000 in
 theorem ctr_xor_separation_of_regions (base : BitVec 64) (s : CPU) (schedule : AES128Schedule)
     (pc : s.pc = ctrXorPC base 0) (aligned : base.toNat % 2 = 0) (r : CtrXorLayout s)
-    (apart : CtrXorSeparation s) (encoded : CtrXorSchedule s schedule) :
+    (apart : CtrXorSeparation base s) (encoded : CtrXorSchedule s schedule) :
     CtrXorLeafAccess s schedule := by
   let start := ctrXorStart s
   let saved := regionSlice (ctrStackRegion s) 496 104

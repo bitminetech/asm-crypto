@@ -1,3 +1,4 @@
+import Proofs.AES128CTR.RISCV64WordRegions
 import Proofs.AES128CTR.RISCV64EncryptReplay
 import Proofs.AES128CTR.RISCV64CtrXorReplay
 import Proofs.HMACSHA256.RegionSlice
@@ -11,32 +12,11 @@ open Crypto.Poly1305.RISCV64 (savedBase savedOffset)
 open Crypto.RISCV64 (CPU Access)
 open Crypto.ARM64.Imported (caller_region_read caller_region_write)
 
-theorem word_region_aligned (region : Region) (off : Nat) (base : region.base.toNat % 8 = 0) (aligned : off % 8 = 0) :
-    (region.base + BitVec.ofNat 64 off).toNat % 8 = 0 := by
-  rw [BitVec.toNat_add, BitVec.toNat_ofNat]
-  omega
-
-theorem word_region_read (s : CPU) (region : Region) (valid : region.Valid)
-    (grant : ∀ p, region.Contains p → s.mem.canRead p 1 = true)
-    (off : Nat) (inside : off + 8 ≤ region.bytes) (base : region.base.toNat % 8 = 0) (aligned : off % 8 = 0) :
-    (Access.read (region.base + BitVec.ofNat 64 off) .double).permitted s.mem = true := by
-  have word := caller_region_read s.mem region valid grant off 8 inside
-  simpa only [Access.permitted, Crypto.RISCV64.Width.bytes, word_region_aligned region off base aligned,
-    beq_self_eq_true, Bool.true_and] using word
-
-theorem word_region_write (s : CPU) (region : Region) (valid : region.Valid)
-    (grant : ∀ p, region.Contains p → s.mem.canWrite p 1 = true)
-    (off : Nat) (inside : off + 8 ≤ region.bytes) (base : region.base.toNat % 8 = 0) (aligned : off % 8 = 0) :
-    (Access.write (region.base + BitVec.ofNat 64 off) .double).permitted s.mem = true := by
-  have word := caller_region_write s.mem region valid grant off 8 inside
-  simpa only [Access.permitted, Crypto.RISCV64.Width.bytes, word_region_aligned region off base aligned,
-    beq_self_eq_true, Bool.true_and] using word
-
 def encryptStackRegion (s : CPU) : Region := stackRegion (s.reg 2#5) 432
 def encryptDataRegion (s : CPU) : Region := ⟨encrypt4Buffer s, 64⟩
 def encryptKeyRegion (s : CPU) : Region := ⟨s.reg 10#5, 704⟩
 
-structure Encrypt4Regions (s : CPU) : Prop where
+structure Encrypt4Regions (base : BitVec 64) (s : CPU) : Prop where
   available : 432 ≤ (s.reg 2#5).toNat
   aligned : (s.reg 2#5).toNat % 16 = 0
   stackRead : ∀ p, (encryptStackRegion s).Contains p → s.mem.canRead p 1 = true
@@ -48,6 +28,7 @@ structure Encrypt4Regions (s : CPU) : Prop where
   keyValid : (encryptKeyRegion s).Valid
   keyAligned : (s.reg 10#5).toNat % 8 = 0
   keyRead : ∀ p, (encryptKeyRegion s).Contains p → s.mem.canRead p 1 = true
+  direction : ∀ inverse, (Access.read (bitsliceDirectionAddress base inverse) .double).permitted s.mem = true
 
 private theorem stack_base (s : CPU) : (encryptStackRegion s).base = savedBase s - 320#64 := by
   change s.reg 2#5 - 432#64 = s.reg 2#5 - 112#64 - 320#64
@@ -63,7 +44,7 @@ private theorem saved_bound (slot : FrameSlot) (hit : slot ∈ frameSlots) : 320
   have small := of_decide_eq_true (List.all_eq_true.mp check slot hit)
   omega
 
-theorem encrypt_permissions_of_regions (s : CPU) (r : Encrypt4Regions s) : Encrypt4Permissions s := by
+theorem encrypt_permissions_of_regions {base} (s : CPU) (r : Encrypt4Regions base s) : Encrypt4Permissions base s := by
   have stackValid : (encryptStackRegion s).Valid := stackRegion_valid _ _ r.available
   have stackAligned : (encryptStackRegion s).base.toNat % 8 = 0 := by
     have a := stackRegion_aligned (s.reg 2#5) 432 r.aligned (by decide) r.available
@@ -97,6 +78,7 @@ theorem encrypt_permissions_of_regions (s : CPU) (r : Encrypt4Regions s) : Encry
     rw [BitVec.add_assoc, ← BitVec.ofNat_add]
     exact word_region_read s (encryptKeyRegion s) r.keyValid r.keyRead _
       (by change 64 * slot.val + 8 * i.val + 8 ≤ 704; have := slot.isLt; have := i.isLt; omega) r.keyAligned (by omega)
+  · exact r.direction
 
 attribute [local irreducible] ctrEncryptEntry executeEncrypt4 ctrStaged
 
@@ -104,7 +86,7 @@ set_option maxRecDepth 8192 in
 set_option maxHeartbeats 850000 in
 private theorem encrypt_batch_observed_of_regions (base : BitVec 64) (s : CPU) (pc : s.pc = ctrXorPC base 0x170)
     (aligned : base.toNat % 2 = 0) (access : Encrypt4Access (ctrEncryptEntry s))
-    (regions : Encrypt4Regions (ctrEncryptEntry s))
+    (regions : Encrypt4Regions base (ctrEncryptEntry s))
     (code : CtrCodeLoaded base s.mem) (entry : CodeExecutable base s) :
     CtrNativeRun base (ctrEncryptEntry s) (encryptEvents (ctrEncryptEntry s)) (ctrEncryptBatch s) ∧
       (encryptEvents (ctrEncryptEntry s)).length ≤ encrypt4Budget := by
@@ -123,7 +105,7 @@ private theorem encrypt_batch_observed_of_regions (base : BitVec 64) (s : CPU) (
 set_option maxRecDepth 8192 in
 theorem ctr_cipher_of_regions (base : BitVec 64) (s : CPU) (aligned : base.toNat % 2 = 0)
     (access : Encrypt4Access (ctrEncryptEntry (ctrStaged s)))
-    (regions : Encrypt4Regions (ctrEncryptEntry (ctrStaged s))) :
+    (regions : Encrypt4Regions base (ctrEncryptEntry (ctrStaged s))) :
     CtrIterationCipher base s encrypt4Budget := by
   intro events run pc code entry
   exact encrypt_batch_observed_of_regions base (ctrStaged s) pc aligned access regions code entry

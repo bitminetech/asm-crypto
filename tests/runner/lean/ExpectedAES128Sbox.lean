@@ -72,7 +72,7 @@ example {base} (c : SboxInvocation base) :
     sboxStackRegion c.cpu = ⟨c.cpu.reg 2#5 - 320#64, 320⟩ ∧
     (c.cpu.reg 2#5).toNat % 16 = 0 ∧
     (c.cpu.reg 1#5).toNat % 2 = 0 ∧
-    c.cpu.pc = base + 0xe10#64 ∧
+    c.cpu.pc = base + 0xe40#64 ∧
     (∀ p, (⟨c.cpu.reg 10#5, 64⟩ : Region).Contains p →
       c.cpu.mem.canRead p 1 = true ∧ c.cpu.mem.canWrite p 1 = true) ∧
     ∀ p, (⟨c.cpu.reg 2#5 - 320#64, 320⟩ : Region).Contains p →
@@ -136,7 +136,7 @@ example {base} (c : SboxInvocation base) :
     sboxFrameRegion c.cpu = ⟨c.cpu.regs.get .rsp - 352#64, 360⟩ ∧
     (c.cpu.regs.get .rsp).toNat % 16 = 8 ∧
     canonical (c.cpu.mem.readSize .q (c.cpu.regs.get .rsp)) = true ∧
-    c.cpu.rip = base + 0xd40#64 ∧
+    c.cpu.rip = base + 0xd60#64 ∧
     (∀ p, (⟨c.cpu.regs.get .rdi, 64⟩ : Region).Contains p →
       canonical p = true ∧ c.authority.readable p ∧ c.authority.writable p) ∧
     (∀ p, (⟨c.cpu.regs.get .rsp - 352#64, 360⟩ : Region).Contains p →

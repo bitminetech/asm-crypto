@@ -18,7 +18,7 @@ def ctrCounterRegion (s : CPU) : Region := ⟨s.reg 11#5, 16⟩
 def ctrSourceRegion (s : CPU) : Region := ⟨s.reg 12#5, (s.reg 14#5).toNat⟩
 def ctrTargetRegion (s : CPU) : Region := ⟨s.reg 13#5, (s.reg 14#5).toNat⟩
 
-structure CtrXorRegions (s : CPU) : Prop where
+structure CtrXorRegions (base : BitVec 64) (s : CPU) : Prop where
   available : 608 ≤ (s.reg 2#5).toNat
   stackAligned : (s.reg 2#5).toNat % 16 = 0
   stackRead : ∀ p, (ctrStackRegion s).Contains p → s.mem.canRead p 1 = true
@@ -34,6 +34,7 @@ structure CtrXorRegions (s : CPU) : Prop where
   targetValid : (ctrTargetRegion s).Valid
   targetAligned : (s.reg 13#5).toNat % 8 = 0
   targetWrite : ∀ p, (ctrTargetRegion s).Contains p → s.mem.canWrite p 1 = true
+  direction : ∀ inverse, (Access.read (bitsliceDirectionAddress base inverse) .double).permitted s.mem = true
 
 theorem CtrNativeRun.keeps_write_byte {base : BitVec 64} {s t : CPU} {events : List (List Access)}
     (run : CtrNativeRun base s events t) (p : BitVec 64) (h : s.mem.canWrite p 1 = true) :
@@ -75,7 +76,7 @@ private theorem counter_data (s : CPU) (read : ∀ i < 16, s.mem.canRead (atByte
     Nat.mod_one, beq_self_eq_true, Bool.true_and] using read i (List.mem_range.mp inside)
 
 set_option maxRecDepth 8192 in
-private theorem ctr_setup_data (s : CPU) (r : CtrXorRegions s) : DataGrants ctrXorSetupCode s := by
+private theorem ctr_setup_data {base} (s : CPU) (r : CtrXorRegions base s) : DataGrants ctrXorSetupCode s := by
   have valid : (ctrStackRegion s).Valid := stackRegion_valid _ _ r.available
   have aligned := stackRegion_aligned (s.reg 2#5) 608 r.stackAligned (by decide) r.available
   have wordAligned : (ctrStackRegion s).base.toNat % 8 = 0 := by
@@ -111,7 +112,7 @@ attribute [local irreducible] ctrXorStart runCtrBatches
 
 set_option maxRecDepth 8192 in
 private theorem ctr_leave_data (base : BitVec 64) (s : CPU) (pc : s.pc = ctrXorPC base 0) (aligned : base.toNat % 2 = 0)
-    (schedule : AES128Schedule) (access : CtrXorLeafAccess s schedule) (r : CtrXorRegions s) {events}
+    (schedule : AES128Schedule) (access : CtrXorLeafAccess s schedule) (r : CtrXorRegions base s) {events}
     (run : CtrNativeRun base s events (ctrXorBody s)) : DataGrants ((callerLeave 64).map Op.core) (ctrXorBody s) := by
   let start := ctrXorStart s
   have initial := ctr_xor_entry_effect base s pc access.counter
@@ -235,7 +236,7 @@ private theorem ctr_batch_addresses (base : BitVec 64) (s : CPU) (schedule : AES
     omega
 
 private theorem ctr_iteration_of_regions {base : BitVec 64} {s current : CPU} {events : List (List Access)}
-    (r : CtrXorRegions s) (i : Nat) (shape : CtrBatchAddresses s current i)
+    (r : CtrXorRegions base s) (i : Nat) (shape : CtrBatchAddresses s current i)
     (pc : current.pc = ctrXorPC base 0xba) (aligned : base.toNat % 2 = 0)
     (access : CtrIterationAccess current) (front : CtrNativeRun base s events current) :
     CtrIterationReplayAccess base current := by
@@ -279,10 +280,10 @@ private theorem ctr_iteration_of_regions {base : BitVec 64} {s current : CPU} {e
         omega)))
 
 private theorem ctr_encrypt_regions {base : BitVec 64} {s current : CPU} {i : Nat} {events}
-    (r : CtrXorRegions s) (shape : CtrBatchAddresses s current i) (pc : current.pc = ctrXorPC base 0xba)
+    (r : CtrXorRegions base s) (shape : CtrBatchAddresses s current i) (pc : current.pc = ctrXorPC base 0xba)
     (access : CtrIterationAccess current)
     (run : CtrNativeRun base s events (ctrEncryptEntry (ctrStaged current))) :
-    Encrypt4Regions (ctrEncryptEntry (ctrStaged current)) := by
+    Encrypt4Regions base (ctrEncryptEntry (ctrStaged current)) := by
   let ready := ctrEncryptEntry (ctrStaged current)
   obtain ⟨sp, data, key⟩ := ctr_cipher_addresses base current pc access.active
   have stack : ready.reg 2#5 = ctrXorStack s := sp.trans shape.stack
@@ -301,7 +302,7 @@ private theorem ctr_encrypt_regions {base : BitVec 64} {s current : CPU} {i : Na
     unfold encryptDataRegion regionSlice
     rw [dataPtr, ctr_floor, show BitVec.ofNat 64 432 = 432#64 from rfl, BitVec.sub_add_cancel]
   have keyRegion' : encryptKeyRegion ready = ctrKeyRegion s := by unfold encryptKeyRegion ctrKeyRegion; rw [keyPtr]
-  refine ⟨?_, by rw [stack]; exact aligned, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨?_, by rw [stack]; exact aligned, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · rw [stack]; have := r.available; omega
   · intro p member
     rw [stackRegion'] at member
@@ -321,11 +322,12 @@ private theorem ctr_encrypt_regions {base : BitVec 64} {s current : CPU} {i : Na
   · rw [keyRegion']; exact r.keyValid
   · rw [keyPtr]; exact r.keyAligned
   · intro p member; rw [keyRegion'] at member; exact run.keeps_read p 1 (r.keyRead p member)
+  · intro inverse; exact run.permitted_after _ (r.direction inverse)
 
 set_option maxRecDepth 8192 in
 theorem ctr_xor_access_of_regions (base : BitVec 64) (s : CPU) (schedule : AES128Schedule)
     (pc : s.pc = ctrXorPC base 0) (aligned : base.toNat % 2 = 0)
-    (access : CtrXorLeafAccess s schedule) (r : CtrXorRegions s) :
+    (access : CtrXorLeafAccess s schedule) (r : CtrXorRegions base s) :
     CtrXorReplayAccess base s schedule := by
   refine ⟨access, ctr_setup_data s r, ?_, fun run => ctr_leave_data base s pc aligned schedule access r run⟩
   intro i fit events front
@@ -335,7 +337,7 @@ theorem ctr_xor_access_of_regions (base : BitVec 64) (s : CPU) (schedule : AES12
 set_option maxRecDepth 8192 in
 theorem ctr_cipher_for_batches_of_regions (base : BitVec 64) (s : CPU) (schedule : AES128Schedule)
     (pc : s.pc = ctrXorPC base 0) (aligned : base.toNat % 2 = 0)
-    (access : CtrXorLeafAccess s schedule) (r : CtrXorRegions s) (i : Nat) (fit : i < ctrBatches (ctrXorStart s))
+    (access : CtrXorLeafAccess s schedule) (r : CtrXorRegions base s) (i : Nat) (fit : i < ctrBatches (ctrXorStart s))
     {events} (front : CtrNativeRun base s events (runCtrBatches (ctrXorStart s) i)) :
     CtrIterationCipher base (runCtrBatches (ctrXorStart s) i) encrypt4Budget := by
   obtain ⟨shape, cursor⟩ := ctr_batch_addresses base s schedule pc aligned access i fit

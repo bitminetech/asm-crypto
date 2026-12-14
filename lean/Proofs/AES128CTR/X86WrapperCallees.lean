@@ -215,7 +215,7 @@ private theorem wrapper_header_call_public {s t : Cpu} (same : PublicRegisters w
   have spT : (execute args loadedT).regs.get .rsp = t.regs.get .rsp := by
     rw [show loadedT = _ from rfl, ← execute_append, shape, layoutT.1, show headerT = _ from writeT]
     simp (config := {decide := true}) only [Regs.get_set_ne]
-  have invoke := direct_call_public (args := args) 0x5e6#64 next.pc (by decide +kernel) runS runT
+  have invoke := direct_call_public (args := args) 0x5f6#64 next.pc (by decide +kernel) runS runT
     (spS.trans ((same.values .rsp (by simp [wrapperExpandedPublicRegisters])).trans spT.symm))
   simp only [← shape, List.append_assoc, observations_append]
   exact congrArg₂ List.append head (congrArg₂ List.append readEvents invoke)

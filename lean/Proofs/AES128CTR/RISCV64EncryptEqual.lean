@@ -16,14 +16,14 @@ open Crypto.ARM64.Imported (caller_outside_delta caller_region_contains_offset)
 open EthLib.Cryptography.Aes (cipher roundKey)
 
 def encrypt4Scope (base : BitVec 64) (s : CPU) : BorrowScope where
-  shared p := (encryptKeyRegion s).Contains p ∨ codeBytes base p
+  shared p := (encryptKeyRegion s).Contains p ∨ (constantRegion base).Contains p ∨ codeBytes base p
   exclusive p := (encryptStackRegion s).Contains p ∨ (encryptDataRegion s).Contains p
 
 structure Encrypt4Invocation (base : BitVec 64) where
   cpu : CPU
   schedule : AES128Schedule
-  regions : Encrypt4Regions cpu
-  apart : Encrypt4Separation cpu
+  regions : Encrypt4Regions base cpu
+  apart : Encrypt4Separation base cpu
   pc : cpu.pc = encryptPC base 0
   aligned : base.toNat % 2 = 0
   link : (cpu.reg 1#5).toNat % 2 = 0
@@ -64,7 +64,7 @@ theorem encrypt4_scheduled {base : BitVec 64} (call : Encrypt4Invocation base) (
   generalize executeEncrypt4 s = serial at native effect
   obtain ⟨value, ret, sp, saved, frame⟩ := effect
   obtain ⟨out, run, same, rights⟩ := native.scheduled_borrowed call.permissions env
-    (fun _ h => .inl (.inr h))
+    (fun _ h => .inl (.inr (.inr h)))
   have reg (r : Reg) : out.reg r = serial.reg r := by unfold CPU.reg; rw [same.registers]
   refine ⟨out, run, bound, ⟨same.pc.symm.trans ret, (reg _).trans sp, fun i => (reg _).trans (saved i),
     fun r platform => (reg r).trans (native.keeps_platform_register call.code r platform), ?_, ?_⟩, rights⟩
@@ -97,7 +97,7 @@ private theorem encrypt4_sail_execution {base : BitVec 64} (call : Encrypt4Invoc
     (run : CtrScheduledRun base env.schedule 0 call.cpu events out)
     (rights : ∀ e ∈ events, ∀ a ∈ e, CallAccess (encrypt4Scope base call.cpu) (memoryEvent a)) :
     call.platform.SystemExecution env events out :=
-  call.platform.execute_preserves_system call.code run (fun _ h => .inl (.inr h)) rights
+  call.platform.execute_preserves_system call.code run (fun _ h => .inl (.inr (.inr h))) rights
 
 def encrypt4Specification : BorrowedNative where
   State := CPU

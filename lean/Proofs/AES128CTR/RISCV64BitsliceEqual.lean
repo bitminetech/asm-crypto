@@ -1,5 +1,6 @@
 import Proofs.AES128CTR.RISCV64LeafGeometry
-import Proofs.AES128CTR.RISCV64EncryptRegions
+import Proofs.AES128CTR.RISCV64WordRegions
+import Proofs.AES128CTR.RISCV64BitsliceReplay
 import Proofs.AES128CTR.RISCV64Schedule
 import Proofs.AES128CTR.RISCV64SailImages
 import Proofs.AES128CTR.BitsliceReference
