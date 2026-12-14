@@ -2728,7 +2728,7 @@ END_FUNCTION crypto_bls_eth_aggregate_pubkeys
     C2      crypto_bls_fp2_mul_nr_compat, \ra, \oa, \rb, \ob
 .endm
 .macro F6MUL ra, oa, rb, ob, rc, oc
-    C3      crypto_bls_fp6_mul, \ra, \oa, \rb, \ob, \rc, \oc
+    C3      crypto_bls_fp6_mul, \rb, \ob, \rc, \oc, \ra, \oa
 .endm
 .macro F6ADD ra, oa, rb, ob, rc, oc
     C3      crypto_bls_fp6_add, \rb, \ob, \rc, \oc, \ra, \oa
@@ -2784,7 +2784,7 @@ END_FUNCTION crypto_bls_fp6_sub
     .space 134
 
 /*
- * crypto_bls_fp6_mul(result, a, b): a * b (Fp6.mul): with t_i = a_i b_i,
+ * crypto_bls_fp6_mul(a, b, result): a * b (Fp6.mul): with t_i = a_i b_i,
  * c0 = xi ((a1 + a2)(b1 + b2) - t1 - t2) + t0, c1 = (a0 + a1)(b0 + b1) - t0
  * - t1 + xi t2, c2 = (a0 + a2)(b0 + b2) - t0 - t2 + t1. result may be a or b.
  */
@@ -2793,41 +2793,44 @@ END_FUNCTION crypto_bls_fp6_sub
 .set M6_T2, 192
 .set M6_S, 288
 .set M6_U, 384
-.set M6_C0, 480
-.set M6_C1, 576
-.set M6_C2, 672
-.set M6_SIZE, 768
+.set M6_SIZE, 480
 LOCAL_FUNCTION crypto_bls_fp6_mul
-    ENTER   M6_SIZE
-    mv      s1, a0
-    mv      s2, a1
-    mv      s3, a2
-    F2MUL   sp, M6_T0, s2, 0, s3, 0
-    F2MUL   sp, M6_T1, s2, 96, s3, 96
-    F2MUL   sp, M6_T2, s2, 192, s3, 192
-    F2ADD   sp, M6_S, s2, 96, s2, 192       # c0
-    F2ADD   sp, M6_U, s3, 96, s3, 192
-    F2MUL   sp, M6_C0, sp, M6_S, sp, M6_U
-    F2SUB   sp, M6_C0, sp, M6_C0, sp, M6_T1
-    F2SUB   sp, M6_C0, sp, M6_C0, sp, M6_T2
-    F2NR    sp, M6_C0, sp, M6_C0
-    F2ADD   sp, M6_C0, sp, M6_C0, sp, M6_T0
-    F2ADD   sp, M6_S, s2, 0, s2, 96         # c1
-    F2ADD   sp, M6_U, s3, 0, s3, 96
-    F2MUL   sp, M6_C1, sp, M6_S, sp, M6_U
-    F2SUB   sp, M6_C1, sp, M6_C1, sp, M6_T0
-    F2SUB   sp, M6_C1, sp, M6_C1, sp, M6_T1
+    ENTER   M6_SIZE, 0
+    mv      s1, a2
+    mv      s2, a0
+    mv      s3, a1
+    /* Alternate destinations to keep every Fp2 result disjoint. */
+    C3      crypto_bls_fp2_mul, s2, 0, s3, 0, sp, M6_T0
+    C3      crypto_bls_fp2_mul, s2, 96, s3, 96, sp, M6_T1
+    C3      crypto_bls_fp2_mul, s2, 192, s3, 192, sp, M6_T2
+    C3      crypto_bls_fp2_add, s2, 96, s2, 192, sp, M6_S
+    C3      crypto_bls_fp2_add, s3, 96, s3, 192, sp, M6_U
+    C3      crypto_bls_fp2_mul, sp, M6_S, sp, M6_U, s1, 0
+    C3      crypto_bls_fp2_sub, s1, 0, sp, M6_T1, sp, M6_S
+    C3      crypto_bls_fp2_sub, sp, M6_S, sp, M6_T2, s1, 0
+    C2      crypto_bls_fp2_mul_nr, s1, 0, sp, M6_S
+    C3      crypto_bls_fp2_add, sp, M6_S, sp, M6_T0, s1, 0
+    C3      crypto_bls_fp2_add, s2, 0, s2, 96, sp, M6_S
+    C3      crypto_bls_fp2_add, s3, 0, s3, 96, sp, M6_U
+    C3      crypto_bls_fp2_mul, sp, M6_S, sp, M6_U, s1, 96
+    C3      crypto_bls_fp2_sub, s1, 96, sp, M6_T0, sp, M6_U
+    C3      crypto_bls_fp2_sub, sp, M6_U, sp, M6_T1, sp, M6_S
     C2      crypto_bls_fp2_mul_nr, sp, M6_T2, sp, M6_U
-    F2ADD   sp, M6_C1, sp, M6_C1, sp, M6_U
-    F2ADD   sp, M6_S, s2, 0, s2, 192        # c2
-    F2ADD   sp, M6_U, s3, 0, s3, 192
-    F2MUL   sp, M6_C2, sp, M6_S, sp, M6_U
-    F2SUB   sp, M6_C2, sp, M6_C2, sp, M6_T0
-    F2SUB   sp, M6_C2, sp, M6_C2, sp, M6_T2
-    F2ADD   sp, M6_C2, sp, M6_C2, sp, M6_T1
-    COPY    s1, 0, sp, M6_C0, 288
-    LEAVE   M6_SIZE
+    C3      crypto_bls_fp2_add, sp, M6_S, sp, M6_U, s1, 96
+    C3      crypto_bls_fp2_add, s2, 0, s2, 192, sp, M6_S
+    C3      crypto_bls_fp2_add, s3, 0, s3, 192, sp, M6_U
+    C3      crypto_bls_fp2_mul, sp, M6_S, sp, M6_U, s1, 192
+    C3      crypto_bls_fp2_sub, s1, 192, sp, M6_T0, sp, M6_U
+    C3      crypto_bls_fp2_sub, sp, M6_U, sp, M6_T2, sp, M6_S
+    C3      crypto_bls_fp2_add, sp, M6_S, sp, M6_T1, s1, 192
+    .option push
+    .option norvc
+    addi    a0, zero, 0
+    .option pop
+    LEAVE   M6_SIZE, 0
 END_FUNCTION crypto_bls_fp6_mul
+    /* Keep the subsequent linked routines at their original offsets. */
+    .space 32
 
 /* crypto_bls_fp6_mul_v(a, result): a v = (xi a2, a0, a1) (Fp6.mulByV). The buffers are disjoint. */
 .set MV_T, 0
@@ -2908,8 +2911,8 @@ LOCAL_FUNCTION crypto_bls_fp12_mul
     F6MUL   sp, M12_T1, s2, 288, s3, 288
     F6ADD   sp, M12_SA, s2, 0, s2, 288
     F6ADD   sp, M12_SB, s3, 0, s3, 288
-    F6MUL   sp, M12_SA, sp, M12_SA, sp, M12_SB
-    F6SUB   sp, M12_SB, sp, M12_SA, sp, M12_T0
+    F6MUL   s1, 0, sp, M12_SA, sp, M12_SB
+    F6SUB   sp, M12_SB, s1, 0, sp, M12_T0
     F6SUB   sp, M12_SA, sp, M12_SB, sp, M12_T1
     C2      crypto_bls_fp6_mul_v, sp, M12_T1, sp, M12_SB
     F6ADD   s1, 0, sp, M12_T0, sp, M12_SB

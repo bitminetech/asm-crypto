@@ -15,16 +15,22 @@ from check_arm64_artifacts import require
 ROOT = scalar.ROOT
 LEAF = 'crypto_bls_fp2_mul_nr'
 CALLER = 'crypto_bls_fp6_mul'
-CALLER_SIZE = {'arm64': 0x24c, 'x86_64': 0x46e, 'riscv64': 0x18e}
+CALLER_SIZE = {'arm64': 0x1b8, 'x86_64': 0x245, 'riscv64': 0x16e}
 MODEL = 'lean/Models/BlsFp2MulNrStandardImage.lean'
 SIZE = {'arm64': 72, 'x86_64': 47, 'riscv64': 50}
 CALL_SITES = {'arm64': (36, 52), 'x86_64': (20, 37), 'riscv64': (22, 34)}
 SUFFIX = bytes.fromhex('0100')
+# First result[0] to M6_S, then M6_T2 to M6_U.
+FIRST_CALLER_SITES = {
+    'arm64': (0xb4, bytes.fromhex('60020091e1830491'), 4),
+    'x86_64': (0xdc, bytes.fromhex('488d3b488db42420010000'), 5),
+    'riscv64': (0x98, bytes.fromhex('26850c12'), 4),
+}
 # Fp6 multiplication passes M6_T2 (sp + 192) and M6_U (sp + 384).
 CALLER_SITES = {
     'arm64': (0x120, bytes.fromhex('e0030391e1030691'), 4),
-    'x86_64': (0x199, bytes.fromhex('488dbc24c0000000488db42480010000'), 5),
-    'riscv64': (0xea, bytes.fromhex('88010c03'), 4),
+    'x86_64': (0x178, bytes.fromhex('488dbc24c0000000488db42480010000'), 5),
+    'riscv64': (0xe4, bytes.fromhex('88010c03'), 4),
 }
 
 
@@ -65,14 +71,14 @@ def inspect(path, os_name, isa, nm, objdump):
 
 
 def inspect_caller(path, os_name, isa, nm):
-    site, argument_setup, call_size = CALLER_SITES[isa]
     entry, raw = region(os_name, path, isa, CALLER, CALLER_SIZE[isa], nm)
     target, _ = region(os_name, path, isa, LEAF, SIZE[isa], nm)
-    require(raw[site - len(argument_setup):site] == argument_setup,
-            f'{path}: Fp6 multiplication does not prepare the standard Fp2 arguments')
-    require(call_target(raw[site:site + call_size], entry + site, isa) == target,
-            f'{path}: Fp6 multiplication does not call the standard Fp2 multiplication by 1 + u')
-    return scalar.binder.sha256(raw[site - len(argument_setup):]), target - entry
+    for site, argument_setup, call_size in (FIRST_CALLER_SITES[isa], CALLER_SITES[isa]):
+        require(raw[site - len(argument_setup):site] == argument_setup,
+                f'{path}: Fp6 multiplication does not prepare the standard Fp2 arguments')
+        require(call_target(raw[site:site + call_size], entry + site, isa) == target,
+                f'{path}: Fp6 multiplication does not call the standard Fp2 multiplication by 1 + u')
+    return scalar.binder.sha256(raw), target - entry
 
 
 def object_provenance(obj, os_name, isa, code, nm, objdump):
@@ -160,6 +166,7 @@ def verify(build, nm, objdump, lld, lld_link, ld64):
                     'production_call': {
                         'caller': CALLER,
                         'site': CALLER_SITES[isa][0],
+                        'first_site': FIRST_CALLER_SITES[isa][0],
                         'arguments_and_branch_sha256': caller[0],
                         'target_delta': caller[1],
                     },

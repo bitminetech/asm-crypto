@@ -37,7 +37,10 @@ class BlsFp6MulRegistrationTests(unittest.TestCase):
             target: {"profile": entry["abi"], "theorems": entry["theorems"]}
             for target, entry in scope["targets"].items()
         })
-        self.assertEqual(len(BLS_FP6_MUL.claims), 7)
+        self.assertEqual(len(BLS_FP6_MUL.claims), 13)
+        statement = expected_statement(BLS_FP6_MUL)
+        self.assertEqual(statement.count(".bls_fp6_mul.equal"), 4)
+        self.assertIn("Fp6.mul", statement)
         for target in scope["targets"].values():
             self.assertEqual(target["entries"], [LEAF])
             self.assertTrue(all((ROOT / path).is_file() for path in target["statement_modules"].values()))
