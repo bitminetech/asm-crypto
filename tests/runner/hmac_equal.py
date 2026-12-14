@@ -6543,6 +6543,9 @@ def main():
     if "--aes128-mix" in sys.argv[1:]:
         from aes128_mix_equal import main as aes128_mix_main
         return aes128_mix_main([arg for arg in sys.argv[1:] if arg != "--aes128-mix"])
+    if "--aes128-encrypt4" in sys.argv[1:]:
+        from aes128_encrypt4_equal import main as aes128_encrypt4_main
+        return aes128_encrypt4_main([arg for arg in sys.argv[1:] if arg != "--aes128-encrypt4"])
     if "--aes128-expand" in sys.argv[1:]:
         from aes128_expand_equal import main as aes128_expand_main
         return aes128_expand_main([arg for arg in sys.argv[1:] if arg != "--aes128-expand"])

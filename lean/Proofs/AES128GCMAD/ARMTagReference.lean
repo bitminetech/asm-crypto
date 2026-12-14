@@ -41,12 +41,12 @@ theorem supplied_tag_block {m : Arm64.Memory} {base : Addr} {sealed : ByteList}
 theorem tag_difference_matches (s : State) (schedule : AES128Schedule) (iv : GcmIv) (sealed associated : ByteList)
     (base : Addr) (encoded : EncodedByteList s.mem base sealed) (hasTag : 16 ≤ sealed.bytes.size)
     (placed : tagAddress s = suppliedAddress base sealed)
-    (expected : rev64 (s.readReg64 .x9) ++ rev64 (s.readReg64 .x10) =
-      gcmBlockValue (gcmTag schedule iv associated.bytes (gcmEncryptedPayload sealed.bytes))) :
+    (expected : @Eq (BitVec 128) (rev64 (s.readReg64 .x9) ++ rev64 (s.readReg64 .x10))
+      (gcmBlockValue (gcmTag schedule iv associated.bytes (gcmEncryptedPayload sealed.bytes)))) :
     gcmTagMatches schedule iv sealed.bytes associated.bytes ↔ tagDiff s = 0#64 := by
   obtain tagMemory := supplied_tag_block encoded hasTag
-  have supplied : rev64 (s.mem.read64 (tagAddress s)) ++ rev64 (s.mem.read64 (tagAddress s + 8#64)) =
-      gcmBlockValue (suppliedTag sealed.bytes hasTag) := by
+  have supplied : @Eq (BitVec 128) (rev64 (s.mem.read64 (tagAddress s)) ++ rev64 (s.mem.read64 (tagAddress s + 8#64)))
+      (gcmBlockValue (suppliedTag sealed.bytes hasTag)) := by
     change (limbsAt s.mem (tagAddress s)).pack = _
     rw [limbs_block_value, placed, tagMemory]
   exact tagMatches_iff_native_words schedule iv sealed.bytes associated.bytes hasTag _ _ _ _ expected supplied
@@ -56,8 +56,8 @@ theorem tag_gate_reference {wrapper : Addr} (call : Invocation wrapper) (s : Sta
     (base : Addr) (encoded : EncodedByteList s.mem base call.sealed) (hasTag : 16 ≤ call.sealed.bytes.size)
     (placed : tagAddress s = suppliedAddress base call.sealed)
     (lo : s.mem.canRead (tagAddress s) 8 = true) (hi : s.mem.canRead (tagAddress s + 8#64) 8 = true)
-    (expected : rev64 (s.readReg64 .x9) ++ rev64 (s.readReg64 .x10) =
-      gcmBlockValue (gcmTag (aes128Expand call.key) call.iv call.associated.bytes (gcmEncryptedPayload call.sealed.bytes))) :
+    (expected : @Eq (BitVec 128) (rev64 (s.readReg64 .x9) ++ rev64 (s.readReg64 .x10))
+      (gcmBlockValue (gcmTag (aes128Expand call.key) call.iv call.associated.bytes (gcmEncryptedPayload call.sealed.bytes)))) :
     let out := runDecoded (tagDifference ++ [tagBranch]) s
     ∃ events, LinkedExecution (imageAt wrapper) s events out ∧
       out.pc = wrapper + (if gcmTagMatches (aes128Expand call.key) call.iv call.sealed.bytes call.associated.bytes

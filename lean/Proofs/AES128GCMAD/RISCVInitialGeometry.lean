@@ -90,6 +90,6 @@ theorem initial_cipher_geometry {base : Addr} (call : Invocation base) {s : CPU}
     exact call.separate p (.inl (data.2 p (blocks ▸ both.1)))
       (.inr (.inr (.inr (.inr (.inr (.inr (.inl (constant ▸ both.2))))))))
   · exact ⟨fun i => (read8_of_cell _ (incoming.keeps_unwritable _ (call.constants.immutable i))).trans
-      (call.constants.bytes i), fun i => by rw [incoming.keeps_permission]; exact call.constants.immutable i⟩
+      (call.constants.bytes i)⟩
 
 end Crypto.AES128GCMAD.RISCV64

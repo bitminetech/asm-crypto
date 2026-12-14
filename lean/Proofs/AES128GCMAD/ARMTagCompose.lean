@@ -84,8 +84,8 @@ private theorem rev_xor (a b : BitVec 64) : rev64 (a ^^^ b) = rev64 a ^^^ rev64 
 theorem combine_tag_reference {base : Addr} (call : Invocation base) {s : State} (auth : HashPrefix call s (authValue call))
     (access : TagMaterial s) :
     let out := runDecoded combineTag s
-    rev64 (out.readReg64 .x9) ++ rev64 (out.readReg64 .x10) =
-      gcmBlockValue (gcmTag (aes128Expand call.key) call.iv call.associated.bytes (gcmEncryptedPayload call.sealed.bytes)) := by
+    @Eq (BitVec 128) (rev64 (out.readReg64 .x9) ++ rev64 (out.readReg64 .x10))
+      (gcmBlockValue (gcmTag (aes128Expand call.key) call.iv call.associated.bytes (gcmEncryptedPayload call.sealed.bytes))) := by
   obtain ⟨first, second, _, _, _, _⟩ := combine_tag_effect s access
   dsimp only
   rw [first, second, auth.stack, rev_xor, rev_xor, ← BitVec.xor_append]
