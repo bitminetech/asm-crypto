@@ -18,8 +18,8 @@ open Crypto.Keccak256 (byteLength)
 open Crypto.Kzg.FrFromDigest.RISCV64 (stackRegion inputRegion outputRegion radixRegion constantRegion imageRegion multiplyBase)
 
 structure ABI (outer inner : CPU) : Prop where
-  output : inner.reg 11#5 = outer.reg 10#5
-  input : inner.reg 10#5 = outer.reg 13#5 + 131200#64
+  output : inner.reg 11#5 = outer.reg 13#5
+  input : inner.reg 10#5 = scratchData outer + 131200#64
   stack : inner.reg 2#5 = outer.reg 2#5 - 112#64
 
 abbrev ChildImage := Crypto.Kzg.FrFromDigest.RISCV64.Image
@@ -43,7 +43,7 @@ private theorem result_slice {a b : CPU} (abi : ABI a b) :
   congrArg (fun p : Addr => (⟨p,32⟩ : Region)) abi.output
 
 private theorem digest_slice {a b : CPU} (abi : ABI a b) :
-    inputRegion b = hashOutput (a.reg 13#5) :=
+    inputRegion b = hashOutput (scratchData a) :=
   congrArg (fun p : Addr => (⟨p,32⟩ : Region)) abi.input
 
 set_option maxHeartbeats 5500000 in

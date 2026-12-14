@@ -23,7 +23,7 @@ private theorem saved_base (s : CPU) : (savedRegion s).base = s.reg 2#5 - 112#64
   change s.reg 2#5 - 592#64 + BitVec.ofNat 64 480 = s.reg 2#5 - 112#64
   bv_omega
 
-private theorem epilogue_ready (s : CPU) (aligned : (s.reg 2#5).toNat % 8 = 0)
+theorem epilogue_ready (s : CPU) (aligned : (s.reg 2#5).toNat % 8 = 0)
     (safe : s.mem.canRead (s.reg 2#5) 112 = true) :
     DataGrants ((returnCode .key).map fun i => Op.core (.core i)) s := by
   apply data_grants
@@ -80,6 +80,7 @@ theorem wrapper_fixed {image : Image} {base : Addr} {s out : CPU} {ops : List Op
       (op.keeps_register _ _ kept)
 
 structure Result {image : Image} {base : Addr} (c : FullInvocation image base) (out : CPU) : Prop where
+  success : out.reg 10#5 = 0
   value : encode (readLimbs out.mem (resultRegion c.cpu).base) = referenceBytes c.blob c.commitment
   pc : out.pc = c.cpu.reg 1#5
   stack : out.reg 2#5 = c.cpu.reg 2#5
@@ -88,10 +89,18 @@ structure Result {image : Image} {base : Addr} (c : FullInvocation image base) (
   frame : ∀ p, (scope image base c.cpu).protected p → ¬(scope image base c.cpu).exclusive p →
     out.mem.cells p = c.cpu.mem.cells p
 
+def finishOps (image : Image) : List Op :=
+  fragmentOps image .success ++ fragmentOps image .exit
+
+theorem skip_short (image : Image) (s : CPU) :
+    execute (fragmentOps image .success) s = s.advance 4 := by
+  rw [(Qualified.capacity_ops image).2.2]
+  rfl
+
 structure Finish {image : Image} {base : Addr} (c : FullInvocation image base)
     (before out : CPU) (trace : List (List Access)) : Prop where
-  path : Replay image.chunks base before (fragmentOps image .exit) trace out
-  count : trace.length = 15
+  path : Replay image.chunks base before (finishOps image) trace out
+  count : trace.length = 16
   result : Result c out
 
 set_option maxHeartbeats 5500000 in
@@ -148,24 +157,33 @@ theorem finish {image : Image} {base : Addr} {c : FullInvocation image base}
       (by have := c.availableStack; omega)
     change (c.cpu.reg 2#5 - 112#64).toNat % 16 = 0 at h
     omega
-  have data : DataGrants (fragmentOps image .exit) before := by
+  have skip : DataGrants (fragmentOps image .success) before := by
+    rw [(Qualified.capacity_ops image).2.2]
+    exact ⟨rfl, trivial⟩
+  obtain ⟨branch, jumped⟩ := fetched_fragment image base .success before d.returned code exec skip
+  rw [skip_short] at jumped
+  obtain ⟨nextCode, nextExec⟩ := jumped.keeps_code code exec
+  let release := before.advance 4
+  have pc : release.pc = base + BitVec.ofNat 64 Fragment.exit.offset := by
+    change before.pc + 4#64 = _
+    rw [d.returned, BitVec.add_assoc]
+    rfl
+  have data : DataGrants (fragmentOps image .exit) release := by
     have same : fragmentOps image .exit = (returnCode .key).map (fun op => Op.core (.core op)) := by
       unfold fragmentOps
       rw [exit_decode]
       rfl
     rw [same]
-    exact epilogue_ready before aligned wordReads
-  obtain ⟨events, ran⟩ := fetched_fragment image base .exit before d.returned code exec data
-  have returned := exit_run image before
-  have effect : execute (fragmentOps image .exit) before = restoredFrame .key before := by
-    have result : execute ((returnCode .key).map (fun op => Op.core (.core op))) before = restoredFrame .key before := by
-      rw [exit_decode, Option.map_some] at returned
-      exact Option.some.inj returned
-    unfold fragmentOps
-    rw [exit_decode]
-    exact result
-  rw [effect] at ran
-  let out := restoredFrame .key before
+    exact epilogue_ready release aligned wordReads
+  obtain ⟨events, exitRun⟩ := fetched_fragment image base .exit release pc nextCode nextExec data
+  rw [Qualified.restore_execution] at exitRun
+  have ran := jumped.append exitRun
+  let out := restoredFrame .key release
+  have success : out.reg 10#5 = 0 := by
+    rw [returned_other_register _ _ _ (by decide) (by decide +kernel)]
+    have ok := d.digest.result.success
+    rw [d.digest.projected] at ok
+    exact ok
   have word (i : Fin 13) : before.mem.read64 (before.reg 2#5 + BitVec.ofNat 64 (8 * i.val)) =
       c.cpu.reg (frameSlot i.val).register := by
     have same : before.mem.read64 (before.reg 2#5 + BitVec.ofNat 64 (8 * i.val)) =
@@ -191,7 +209,9 @@ theorem finish {image : Image} {base : Addr} {c : FullInvocation image base}
     rw [show before.mem.read64 (before.reg 2#5 + 0#64) = c.cpu.reg 1#5 from word 0]
     exact align_link _ c.returnAligned
   have stack : out.reg 2#5 = c.cpu.reg 2#5 := by
-    rw [restoredFrame_sp, d.stack]
+    rw [restoredFrame_sp]
+    change before.reg 2#5 + 112#64 = _
+    rw [d.stack]
     change c.cpu.reg 2#5 - 112#64 + 112#64 = _
     rw [BitVec.sub_add_cancel]
   have restored (i : Fin 13) :
@@ -200,11 +220,11 @@ theorem finish {image : Image} {base : Addr} {c : FullInvocation image base}
     rw [restoredFrame_slot _ _ _ (frameSlot_mem i) (fixed i)]
     simp only [Crypto.HMACSHA256.RISCV64.FrameSlot.address, frameSlot_index, Crypto.HMACSHA256.RISCV64.HmacRoutine.savedOffset, Nat.zero_add]
     exact word i
-  have memory := restoredFrame_memory .key before
+  have memory : out.mem = before.mem := restoredFrame_memory .key release
   have value : encode (readLimbs out.mem (resultRegion c.cpu).base) = referenceBytes c.blob c.commitment := by
     rw [memory]
     exact d.value
-  refine ⟨out, events, ran, ran.event_count.trans ?_, value, link, stack, restored, ?_, ?_⟩
+  refine ⟨out, branch ++ events, ran, ran.event_count.trans ?_, success, value, link, stack, restored, ?_, ?_⟩
   · cases image <;> decide +kernel
   · intro r pointer
     have a := wrapper_fixed h.wrapper c.wrapper original.wrapper_grants r pointer

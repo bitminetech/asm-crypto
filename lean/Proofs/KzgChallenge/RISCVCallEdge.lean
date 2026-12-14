@@ -8,7 +8,7 @@ namespace Crypto.Kzg.Challenge.RISCV64
 open Crypto.RISCV64 (CPU Addr Access)
 open Crypto.Poly1305.RISCV64 (Op Replay CodeGrants loaded execute checkFragment fragment_replay)
 
-def callOffset (hash : Bool) : Nat := if hash then 164 else 182
+def callOffset (hash : Bool) : Nat := if hash then 182 else 200
 
 def relativeTarget (image : Image) (hash : Bool) : Int :=
   if hash then image.linked.shaOffset else image.linked.digestOffset

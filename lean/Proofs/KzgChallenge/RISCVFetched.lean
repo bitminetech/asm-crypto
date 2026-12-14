@@ -1,6 +1,9 @@
 import Proofs.KzgChallenge.RISCVSetup
 import Proofs.Poly1305.RISCV64Fragments
 
+set_option maxHeartbeats 4000000
+set_option maxRecDepth 16384
+
 namespace Crypto.Kzg.Challenge.RISCV64
 
 open Crypto.RISCV64 (Addr CPU Access MemorySchedule)

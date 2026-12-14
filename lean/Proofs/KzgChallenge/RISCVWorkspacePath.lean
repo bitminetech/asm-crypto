@@ -62,18 +62,18 @@ theorem copy_grants {image : Image} {base : Addr} (c : Invocation image base)
 structure WorkspacePath {image : Image} {base : Addr} (c : Invocation image base) (out : CPU)
     (ops : List Op) (events : List (List Access)) : Prop where
   path : Replay image.chunks base c.cpu ops events out
-  length : events.length = 98381
+  length : events.length = 98385
   shape : ∃ head b,
-    head = observations (fragmentOps image .entry) c.cpu ∧
+    head = observations (entryOps image) c.cpu ∧
     CopyGrants (blobStart base c.cpu) 16384 ∧ CopyGrants (readyCommitment b) 6 ∧
-    CopyPrefix (blobStart base c.cpu) b 16384 16384 ∧ b.pc = base + 128#64 ∧
+    CopyPrefix (blobStart base c.cpu) b 16384 16384 ∧ b.pc = base + 146#64 ∧
     events = ((head ++ copyHistory (blobStart base c.cpu) 16384) ++
       observations (fragmentOps image .toCommitment) b) ++ copyHistory (readyCommitment b) 6
-  encoded : EncodedByteList out.mem (c.cpu.reg 13#5) (message c.blob c.commitment)
-  pc : out.pc = base + 150#64
+  encoded : EncodedByteList out.mem (scratchData c.cpu) (message c.blob c.commitment)
+  pc : out.pc = base + 168#64
   stack : out.reg 2#5 = c.cpu.reg 2#5 - 112#64
-  result : out.reg 9#5 = c.cpu.reg 10#5
-  work : out.reg 20#5 = c.cpu.reg 13#5
+  result : out.reg 9#5 = c.cpu.reg 13#5
+  work : out.reg 20#5 = scratchData c.cpu
   frame : ∀ p, ¬(workRegion c.cpu).Contains p → out.mem.cells p = (framed c.cpu).mem.cells p
 
 private theorem preserve_copy (r : Crypto.RISCV64.Reg) {base : Addr} {s b q : CPU}
@@ -109,7 +109,7 @@ theorem runs_workspace {image : Image} {base : Addr} (c : Invocation image base)
     (by decide) (by decide) (by decide) regs.2.2.1 bGrants atBlob code text
   let b := copies start 16384
   have blob := copy_prefix start 16384 16384 (by decide) (by decide) (by decide) regs.2.2.1 bGrants.separated
-  have atCommitArgs : b.pc = base + 128#64 := by
+  have atCommitArgs : b.pc = base + 146#64 := by
     rw [blob.pc, if_pos rfl, atBlob, BitVec.add_assoc]
     rfl
   have pre := front.append copied

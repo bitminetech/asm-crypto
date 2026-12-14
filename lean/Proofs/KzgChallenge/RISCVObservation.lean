@@ -21,23 +21,23 @@ private theorem workspace_public {image : Image} {base : Addr} {a b : FullInvoca
   have bRegs := blob_regs base b.cpu
   have blobPC : (blobStart base a.cpu).pc = (blobStart base b.cpu).pc := by rw [blob_pc, blob_pc, a.pc, b.pc]
   have blob := copy_public 16384 16384 (by decide) (by decide) (by decide) first first' blobPC
-    (by rw [aRegs.1, bRegs.1, p.blob]) (by rw [aRegs.2.1, bRegs.2.1, p.scratch])
+    (by rw [aRegs.1, bRegs.1, p.blob]) (by rw [aRegs.2.1, bRegs.2.1, scratchData, scratchData, p.scratch])
     aRegs.2.2.1 bRegs.2.2.1
   have midPC := pc.trans pc'.symm
   have commitPC : (readyCommitment before).pc = (readyCommitment before').pc := congrArg (· + 6#64) midPC
   have aCommit := commitment_cursor copied
   have bCommit := commitment_cursor copied'
   have commit := copy_public 6 6 (by decide) (by decide) (by decide) next next' commitPC
-    (by rw [aCommit.1, bCommit.1, p.commitment]) (by rw [aCommit.2.1, bCommit.2.1, p.scratch])
+    (by rw [aCommit.1, bCommit.1, p.commitment]) (by rw [aCommit.2.1, bCommit.2.1, scratchData, scratchData, p.scratch])
     aCommit.2.2 bCommit.2.2
-  rw [trace, trace', h, h', entry_public image p, blob, straight_arguments_public image (.inl rfl) midPC, commit]
+  rw [trace, trace', h, h', entry_public (a := a.toInvocation) (b := b.toInvocation) p, blob, straight_arguments_public image (.inl rfl) midPC, commit]
 
 private theorem sha_public {image : Image} {base : Addr} {a b : FullInvocation image base}
     (p : SamePublic a b) {w w' sa sb oa ob : CPU} {ops ops' : List Op} {head sha head' sha' : List (List Access)}
     (h : HashPath a.toInvocation w ops head sha sa oa) (h' : HashPath b.toInvocation w' ops' head' sha' sb ob) :
     sha = sha' := by
-  have input : sa.reg 10#5 = sb.reg 10#5 := by rw [h.abi.input, h'.abi.input, p.scratch]
-  have output : sa.reg 11#5 = sb.reg 11#5 := by rw [h.abi.output, h'.abi.output, p.scratch]
+  have input : sa.reg 10#5 = sb.reg 10#5 := by rw [h.abi.input, h'.abi.input, scratchData, scratchData, p.scratch]
+  have output : sa.reg 11#5 = sb.reg 11#5 := by rw [h.abi.output, h'.abi.output, scratchData, scratchData, p.scratch]
   have stack : sa.reg 2#5 = sb.reg 2#5 := by rw [h.abi.stack, h'.abi.stack, p.sp]
   have eq : Crypto.RISCV64.SamePublicCall sa sb (message a.blob a.commitment) (message b.blob b.commitment) := by
     refine ⟨⟨h.shaEntry.pc.trans h'.shaEntry.pc.symm, ?_⟩, by rw [message_size, message_size], ?_⟩
@@ -78,8 +78,8 @@ theorem same_observations {image : Image} {base : Addr} {a b : FullInvocation im
     rw [d.shape, d'.shape, straight_arguments_public image (.inr (.inr rfl)) (h.returned.trans h'.returned.symm)]
   have childPublic : Crypto.Kzg.FrFromDigest.RISCV64.SamePublic ca cb := by
     rw [Crypto.Kzg.FrFromDigest.RISCV64.SamePublic, d.projected, d'.projected]
-    change ea.reg 2#5 = eb.reg 2#5 ∧ ea.reg 11#5 = eb.reg 11#5 ∧ ea.reg 10#5 = eb.reg 10#5 ∧ ea.reg 1#5 = eb.reg 1#5
-    exact ⟨by rw [d.abi.stack, d'.abi.stack, p.sp], by rw [d.abi.input, d'.abi.input, p.scratch],
+    change ea.reg 2#5 = eb.reg 2#5 ∧ ea.reg 10#5 = eb.reg 10#5 ∧ ea.reg 11#5 = eb.reg 11#5 ∧ ea.reg 1#5 = eb.reg 1#5
+    exact ⟨by rw [d.abi.stack, d'.abi.stack, p.sp], by rw [d.abi.input, d'.abi.input, scratchData, scratchData, p.scratch],
       by rw [d.abi.output, d'.abi.output, p.output], d.link.trans d'.link.symm⟩
   have digest := Crypto.Kzg.FrFromDigest.RISCV64.paired_path_trace childPublic d.digest.original d'.digest.original
   have sp : ta.reg 2#5 = tb.reg 2#5 := by rw [d.stack, d'.stack, p.sp]

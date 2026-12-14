@@ -1,4 +1,4 @@
-import Proofs.KzgChallenge.RISCVWorkspacePath
+import Proofs.KzgChallenge.RISCVReturn
 import Proofs.HMACSHA256.RISCV64FrameTrace
 
 namespace Crypto.Kzg.Challenge.RISCV64
@@ -11,12 +11,12 @@ structure SameRegisters (s t : CPU) : Prop where
   pc : s.pc = t.pc
   link : s.reg 1#5 = t.reg 1#5
   sp : s.reg 2#5 = t.reg 2#5
-  output : s.reg 10#5 = t.reg 10#5
-  blob : s.reg 11#5 = t.reg 11#5
-  commitment : s.reg 12#5 = t.reg 12#5
-  scratch : s.reg 13#5 = t.reg 13#5
+  output : s.reg 13#5 = t.reg 13#5
+  blob : s.reg 10#5 = t.reg 10#5
+  commitment : s.reg 11#5 = t.reg 11#5
+  scratch : s.reg 12#5 = t.reg 12#5
 
-private theorem observations_append (a b : List Op) (s : CPU) :
+theorem observations_append (a b : List Op) (s : CPU) :
     observations (a ++ b) s = observations a s ++ observations b (execute a s) := by
   induction a generalizing s with
   | nil => rfl
@@ -24,7 +24,7 @@ private theorem observations_append (a b : List Op) (s : CPU) :
     simp only [List.cons_append, observations, ih, execute, List.foldl_cons]
 
 private def entryBeforeDomain : List Op :=
-  (Crypto.HMACSHA256.RISCV64.enterCode .key).map (fun op => Op.core (.core op)) ++ moveArguments ++ metadataCode
+  moveArguments ++ metadataCode
 
 private def domainAddress : Op := scalar ⟨.auipc 6#5 0x3000#64, 4⟩
 
@@ -50,7 +50,7 @@ private theorem domain_address_public {s t : CPU} (pc : s.pc = t.pc)
         Crypto.RISCV64.reg_put, Crypto.RISCV64.reg_advance] using work
 
 set_option maxHeartbeats 4000000 in
-theorem entry_public (image : Image) {s t : CPU} (p : SameRegisters s t) :
+private theorem body_public (image : Image) {s t : CPU} (p : SameRegisters s t) :
     observations (fragmentOps image .entry) s = observations (fragmentOps image .entry) t := by
   let known : List Crypto.RISCV64.Reg := [0#5,1#5,2#5,10#5,11#5,12#5,13#5]
   let after := (publicPath entryBeforeDomain known).getD []
@@ -64,10 +64,10 @@ theorem entry_public (image : Image) {s t : CPU} (p : SameRegisters s t) :
     · exact (reg_zero s).trans (reg_zero t).symm
     · exact p.link
     · exact p.sp
-    · exact p.output
     · exact p.blob
     · exact p.commitment
     · exact p.scratch
+    · exact p.output
   obtain ⟨front, flow⟩ := public_path cert init
   let u := execute entryBeforeDomain s
   let v := execute entryBeforeDomain t
@@ -130,9 +130,51 @@ private theorem lifted_observations (code : List Crypto.HMACSHA256.RISCV64.Op) (
       op.accesses s :: runOpsEvents rest (op.step s)
     rw [ih]
 
-theorem exit_public (image : Image) {s t : CPU} (pc : s.pc = t.pc) (sp : s.reg 2#5 = t.reg 2#5) :
+theorem restore_public (image : Image) {s t : CPU} (pc : s.pc = t.pc) (sp : s.reg 2#5 = t.reg 2#5) :
     observations (fragmentOps image .exit) s = observations (fragmentOps image .exit) t := by
   unfold fragmentOps
   rw [exit_decode, Option.getD_some, lifted_observations, lifted_observations, return_events, return_events, pc, sp]
+
+open Crypto.HMACSHA256.RISCV64 (enter_events enteredFrame_pc enteredFrame_sp enteredFrame_reg)
+
+private theorem guard_public {s t : CPU} (pc : s.pc = t.pc) (arg : s.reg 12#5 = t.reg 12#5) :
+    observations Qualified.guardCode s = observations Qualified.guardCode t := by
+  simp (config := {decide := true}) [Qualified.guardCode, Crypto.Poly1305.RISCV64.scalar, observations,
+    Op.accesses, Crypto.ChaCha20.RISCV64.Op.accesses, Crypto.HMACSHA256.RISCV64.Op.accesses,
+    Op.step, Crypto.ChaCha20.RISCV64.Op.step, Crypto.HMACSHA256.RISCV64.Op.step,
+    Crypto.RISCV64.Instruction.step, Crypto.RISCV64.Op.accesses, pc, arg]
+
+theorem prefix_public (image : Image) {s t : CPU} (p : SameRegisters s t) :
+    observations (entryPrefix image) s = observations (entryPrefix image) t := by
+  have save : fragmentOps image .save =
+      (Crypto.HMACSHA256.RISCV64.enterCode .key).map (fun op => Op.core (.core op)) := by
+    cases image <;> decide +kernel
+  rw [entryPrefix, observations_append, observations_append, Qualified.save_execution, Qualified.save_execution,
+    save, lifted_observations, lifted_observations, enter_events, enter_events, p.pc, p.sp,
+    (Qualified.capacity_ops image).1, guard_public (s := Crypto.HMACSHA256.RISCV64.enteredFrame .key s)
+      (t := Crypto.HMACSHA256.RISCV64.enteredFrame .key t)
+      (by rw [enteredFrame_pc, enteredFrame_pc, p.pc])
+      (by rw [enteredFrame_reg _ _ _ (by decide), enteredFrame_reg _ _ _ (by decide), p.scratch])]
+
+theorem entry_public {image : Image} {base : Addr} {a b : Invocation image base}
+    (p : SameRegisters a.cpu b.cpu) :
+    observations (entryOps image) a.cpu = observations (entryOps image) b.cpu := by
+  have start (c : Invocation image base) :
+      execute (entryPrefix image) c.cpu = Qualified.passed (framed c.cpu) := by
+    rw [entryPrefix, Crypto.X25519.Add.RISCV64.execute_append]
+    exact Qualified.enough_effect _ _ (header_outside c) c.enough
+  have eq : SameRegisters (Qualified.passed (framed a.cpu)) (Qualified.passed (framed b.cpu)) := by
+    constructor <;> simp (config := {decide := true}) [Qualified.passed, framed, enteredFrame_pc,
+      enteredFrame_sp, enteredFrame_reg, p.pc, p.link, p.sp, p.output, p.blob, p.commitment, p.scratch]
+  rw [entryOps, observations_append, observations_append, start, start, body_public image eq,
+    prefix_public image p]
+
+theorem exit_public (image : Image) {s t : CPU} (pc : s.pc = t.pc) (sp : s.reg 2#5 = t.reg 2#5) :
+    observations (finishOps image) s = observations (finishOps image) t := by
+  rw [finishOps, observations_append, observations_append, skip_short, skip_short,
+    restore_public image (s := s.advance 4) (t := t.advance 4) (by exact congrArg (· + 4#64) pc) sp,
+    (Qualified.capacity_ops image).2.2]
+  change [[Access.fetch s.pc 2]] ++ _ = [[Access.fetch t.pc 2]] ++ _
+  rw [pc]
 
 end Crypto.Kzg.Challenge.RISCV64

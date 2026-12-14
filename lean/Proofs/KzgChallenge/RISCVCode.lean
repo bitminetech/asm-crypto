@@ -32,17 +32,17 @@ inductive Image where
   deriving DecidableEq
 
 def Image.linked : Image → LinkedImage
-  | .linuxProbe => Crypto.Kzg.Challenge.RISCV64.linuxProbe
-  | .linuxRunner => Crypto.Kzg.Challenge.RISCV64.linuxRunner
+  | .linuxProbe => Profiles.linux_riscv64_probe.image
+  | .linuxRunner => Profiles.linux_riscv64_runner.image
 
 theorem exact_layout (image : Image) :
     checkedLayout (routine image.linked) (decodeSite image.linked)
-      [(shaCallOffset, image.linked.shaOffset), (182, image.linked.digestOffset)] 214 = true := by
+      [(shaCallOffset, image.linked.shaOffset), (200, image.linked.digestOffset)] 236 = true := by
   cases image <;> decide +kernel
 
 theorem copy_sites (image : Image) :
-    decodeSite image.linked 126 = some (2, .branch 112) ∧
-      decodeSite image.linked 148 = some (2, .branch 134) := by
+    decodeSite image.linked 144 = some (2, .branch 130) ∧
+      decodeSite image.linked 166 = some (2, .branch 152) := by
   cases image <;> decide +kernel
 
 end Crypto.Kzg.Challenge.RISCV64

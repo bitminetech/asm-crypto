@@ -15,12 +15,12 @@ def liftInstruction (ins : Instruction) : Crypto.Poly1305.RISCV64.Op :=
   .core (.core (.scalar ins))
 
 theorem exact_blob_block (image : Image) :
-    ([112, 116, 120, 122, 124, 126].mapM (decodeAt image.linked)) =
+    ([130, 134, 138, 140, 142, 144].mapM (decodeAt image.linked)) =
       some (copyBlock.map liftInstruction) := by
   cases image <;> decide +kernel
 
 theorem exact_commitment_block (image : Image) :
-    ([134, 138, 142, 144, 146, 148].mapM (decodeAt image.linked)) =
+    ([152, 156, 160, 162, 164, 166].mapM (decodeAt image.linked)) =
       some (copyBlock.map liftInstruction) := by
   cases image <;> decide +kernel
 

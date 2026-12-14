@@ -16,102 +16,102 @@ private theorem agreeCons {P : Nat → Prop} {start : Nat} {starts : List Nat}
 
 private theorem agrees_28 (s : RegisterMachine)
     (profile : DecodeProfile s) : (ChunkImageDecodeAt polyInstruction Crypto.Poly1305.RISCV64.decodeChunk Crypto.Kzg.Challenge.RISCV64.probeInstructions) s 0x28 := by
-  sail_decode32 (0x56b023#32) in s under profile as polyInstruction
+  sail_decode32 (0x38a0693#32) in s under profile as polyInstruction
     agrees ((fun idx => Crypto.Poly1305.RISCV64.decodeChunk Crypto.Kzg.Challenge.RISCV64.probeInstructions[idx]!) 0x28)
 
 private theorem agrees_29 (s : RegisterMachine)
     (profile : DecodeProfile s) : (ChunkImageDecodeAt polyInstruction Crypto.Poly1305.RISCV64.decodeChunk Crypto.Kzg.Challenge.RISCV64.probeInstructions) s 0x29 := by
-  sail_decode16 (0x721#16) in s under profile as polyInstruction
+  sail_decode16 (0x874a#16) in s under profile as polyInstruction
     agrees ((fun idx => Crypto.Poly1305.RISCV64.decodeChunk Crypto.Kzg.Challenge.RISCV64.probeInstructions[idx]!) 0x29)
 
 private theorem agrees_2a (s : RegisterMachine)
     (profile : DecodeProfile s) : (ChunkImageDecodeAt polyInstruction Crypto.Poly1305.RISCV64.decodeChunk Crypto.Kzg.Challenge.RISCV64.probeInstructions) s 0x2a := by
-  sail_decode16 (0x6a1#16) in s under profile as polyInstruction
+  sail_decode32 (0x207b7#32) in s under profile as polyInstruction
     agrees ((fun idx => Crypto.Poly1305.RISCV64.decodeChunk Crypto.Kzg.Challenge.RISCV64.probeInstructions[idx]!) 0x2a)
 
 private theorem agrees_2b (s : RegisterMachine)
     (profile : DecodeProfile s) : (ChunkImageDecodeAt polyInstruction Crypto.Poly1305.RISCV64.decodeChunk Crypto.Kzg.Challenge.RISCV64.probeInstructions) s 0x2b := by
-  sail_decode16 (0x17e1#16) in s under profile as polyInstruction
+  sail_decode32 (0x73283#32) in s under profile as polyInstruction
     agrees ((fun idx => Crypto.Poly1305.RISCV64.decodeChunk Crypto.Kzg.Challenge.RISCV64.probeInstructions[idx]!) 0x2b)
 
 private theorem agrees_2c (s : RegisterMachine)
     (profile : DecodeProfile s) : (ChunkImageDecodeAt polyInstruction Crypto.Poly1305.RISCV64.decodeChunk Crypto.Kzg.Challenge.RISCV64.probeInstructions) s 0x2c := by
-  sail_decode16 (0xfbed#16) in s under profile as polyInstruction
+  sail_decode32 (0x56b023#32) in s under profile as polyInstruction
     agrees ((fun idx => Crypto.Poly1305.RISCV64.decodeChunk Crypto.Kzg.Challenge.RISCV64.probeInstructions[idx]!) 0x2c)
 
 private theorem agrees_2d (s : RegisterMachine)
     (profile : DecodeProfile s) : (ChunkImageDecodeAt polyInstruction Crypto.Poly1305.RISCV64.decodeChunk Crypto.Kzg.Challenge.RISCV64.probeInstructions) s 0x2d := by
-  sail_decode16 (0x874e#16) in s under profile as polyInstruction
+  sail_decode16 (0x721#16) in s under profile as polyInstruction
     agrees ((fun idx => Crypto.Poly1305.RISCV64.decodeChunk Crypto.Kzg.Challenge.RISCV64.probeInstructions[idx]!) 0x2d)
 
 private theorem agrees_2e (s : RegisterMachine)
     (profile : DecodeProfile s) : (ChunkImageDecodeAt polyInstruction Crypto.Poly1305.RISCV64.decodeChunk Crypto.Kzg.Challenge.RISCV64.probeInstructions) s 0x2e := by
-  sail_decode32 (0x3000793#32) in s under profile as polyInstruction
+  sail_decode16 (0x6a1#16) in s under profile as polyInstruction
     agrees ((fun idx => Crypto.Poly1305.RISCV64.decodeChunk Crypto.Kzg.Challenge.RISCV64.probeInstructions[idx]!) 0x2e)
 
 private theorem agrees_2f (s : RegisterMachine)
     (profile : DecodeProfile s) : (ChunkImageDecodeAt polyInstruction Crypto.Poly1305.RISCV64.decodeChunk Crypto.Kzg.Challenge.RISCV64.probeInstructions) s 0x2f := by
-  sail_decode32 (0x73283#32) in s under profile as polyInstruction
+  sail_decode16 (0x17e1#16) in s under profile as polyInstruction
     agrees ((fun idx => Crypto.Poly1305.RISCV64.decodeChunk Crypto.Kzg.Challenge.RISCV64.probeInstructions[idx]!) 0x2f)
 
 private theorem agrees_30 (s : RegisterMachine)
     (profile : DecodeProfile s) : (ChunkImageDecodeAt polyInstruction Crypto.Poly1305.RISCV64.decodeChunk Crypto.Kzg.Challenge.RISCV64.probeInstructions) s 0x30 := by
-  sail_decode32 (0x56b023#32) in s under profile as polyInstruction
+  sail_decode16 (0xfbed#16) in s under profile as polyInstruction
     agrees ((fun idx => Crypto.Poly1305.RISCV64.decodeChunk Crypto.Kzg.Challenge.RISCV64.probeInstructions[idx]!) 0x30)
 
 private theorem agrees_31 (s : RegisterMachine)
     (profile : DecodeProfile s) : (ChunkImageDecodeAt polyInstruction Crypto.Poly1305.RISCV64.decodeChunk Crypto.Kzg.Challenge.RISCV64.probeInstructions) s 0x31 := by
-  sail_decode16 (0x721#16) in s under profile as polyInstruction
+  sail_decode16 (0x874e#16) in s under profile as polyInstruction
     agrees ((fun idx => Crypto.Poly1305.RISCV64.decodeChunk Crypto.Kzg.Challenge.RISCV64.probeInstructions[idx]!) 0x31)
 
 private theorem agrees_32 (s : RegisterMachine)
     (profile : DecodeProfile s) : (ChunkImageDecodeAt polyInstruction Crypto.Poly1305.RISCV64.decodeChunk Crypto.Kzg.Challenge.RISCV64.probeInstructions) s 0x32 := by
-  sail_decode16 (0x6a1#16) in s under profile as polyInstruction
+  sail_decode32 (0x3000793#32) in s under profile as polyInstruction
     agrees ((fun idx => Crypto.Poly1305.RISCV64.decodeChunk Crypto.Kzg.Challenge.RISCV64.probeInstructions[idx]!) 0x32)
 
 private theorem agrees_33 (s : RegisterMachine)
     (profile : DecodeProfile s) : (ChunkImageDecodeAt polyInstruction Crypto.Poly1305.RISCV64.decodeChunk Crypto.Kzg.Challenge.RISCV64.probeInstructions) s 0x33 := by
-  sail_decode16 (0x17e1#16) in s under profile as polyInstruction
+  sail_decode32 (0x73283#32) in s under profile as polyInstruction
     agrees ((fun idx => Crypto.Poly1305.RISCV64.decodeChunk Crypto.Kzg.Challenge.RISCV64.probeInstructions[idx]!) 0x33)
 
 private theorem agrees_34 (s : RegisterMachine)
     (profile : DecodeProfile s) : (ChunkImageDecodeAt polyInstruction Crypto.Poly1305.RISCV64.decodeChunk Crypto.Kzg.Challenge.RISCV64.probeInstructions) s 0x34 := by
-  sail_decode16 (0xfbed#16) in s under profile as polyInstruction
+  sail_decode32 (0x56b023#32) in s under profile as polyInstruction
     agrees ((fun idx => Crypto.Poly1305.RISCV64.decodeChunk Crypto.Kzg.Challenge.RISCV64.probeInstructions[idx]!) 0x34)
 
 private theorem agrees_35 (s : RegisterMachine)
     (profile : DecodeProfile s) : (ChunkImageDecodeAt polyInstruction Crypto.Poly1305.RISCV64.decodeChunk Crypto.Kzg.Challenge.RISCV64.probeInstructions) s 0x35 := by
-  sail_decode16 (0x8552#16) in s under profile as polyInstruction
+  sail_decode16 (0x721#16) in s under profile as polyInstruction
     agrees ((fun idx => Crypto.Poly1305.RISCV64.decodeChunk Crypto.Kzg.Challenge.RISCV64.probeInstructions[idx]!) 0x35)
 
 private theorem agrees_36 (s : RegisterMachine)
     (profile : DecodeProfile s) : (ChunkImageDecodeAt polyInstruction Crypto.Poly1305.RISCV64.decodeChunk Crypto.Kzg.Challenge.RISCV64.probeInstructions) s 0x36 := by
-  sail_decode32 (0x202b7#32) in s under profile as polyInstruction
+  sail_decode16 (0x6a1#16) in s under profile as polyInstruction
     agrees ((fun idx => Crypto.Poly1305.RISCV64.decodeChunk Crypto.Kzg.Challenge.RISCV64.probeInstructions[idx]!) 0x36)
 
 private theorem agrees_37 (s : RegisterMachine)
     (profile : DecodeProfile s) : (ChunkImageDecodeAt polyInstruction Crypto.Poly1305.RISCV64.decodeChunk Crypto.Kzg.Challenge.RISCV64.probeInstructions) s 0x37 := by
-  sail_decode32 (0x8028293#32) in s under profile as polyInstruction
+  sail_decode16 (0x17e1#16) in s under profile as polyInstruction
     agrees ((fun idx => Crypto.Poly1305.RISCV64.decodeChunk Crypto.Kzg.Challenge.RISCV64.probeInstructions[idx]!) 0x37)
 
 private theorem agrees_38 (s : RegisterMachine)
     (profile : DecodeProfile s) : (ChunkImageDecodeAt polyInstruction Crypto.Poly1305.RISCV64.decodeChunk Crypto.Kzg.Challenge.RISCV64.probeInstructions) s 0x38 := by
-  sail_decode32 (0x5a05b3#32) in s under profile as polyInstruction
+  sail_decode16 (0xfbed#16) in s under profile as polyInstruction
     agrees ((fun idx => Crypto.Poly1305.RISCV64.decodeChunk Crypto.Kzg.Challenge.RISCV64.probeInstructions[idx]!) 0x38)
 
 private theorem agrees_39 (s : RegisterMachine)
     (profile : DecodeProfile s) : (ChunkImageDecodeAt polyInstruction Crypto.Poly1305.RISCV64.decodeChunk Crypto.Kzg.Challenge.RISCV64.probeInstructions) s 0x39 := by
-  sail_decode32 (0x60c030ef#32) in s under profile as polyInstruction
+  sail_decode16 (0x8552#16) in s under profile as polyInstruction
     agrees ((fun idx => Crypto.Poly1305.RISCV64.decodeChunk Crypto.Kzg.Challenge.RISCV64.probeInstructions[idx]!) 0x39)
 
 private theorem agrees_3a (s : RegisterMachine)
     (profile : DecodeProfile s) : (ChunkImageDecodeAt polyInstruction Crypto.Poly1305.RISCV64.decodeChunk Crypto.Kzg.Challenge.RISCV64.probeInstructions) s 0x3a := by
-  sail_decode16 (0x8526#16) in s under profile as polyInstruction
+  sail_decode32 (0x202b7#32) in s under profile as polyInstruction
     agrees ((fun idx => Crypto.Poly1305.RISCV64.decodeChunk Crypto.Kzg.Challenge.RISCV64.probeInstructions[idx]!) 0x3a)
 
 private theorem agrees_3b (s : RegisterMachine)
     (profile : DecodeProfile s) : (ChunkImageDecodeAt polyInstruction Crypto.Poly1305.RISCV64.decodeChunk Crypto.Kzg.Challenge.RISCV64.probeInstructions) s 0x3b := by
-  sail_decode32 (0x202b7#32) in s under profile as polyInstruction
+  sail_decode32 (0x8028293#32) in s under profile as polyInstruction
     agrees ((fun idx => Crypto.Poly1305.RISCV64.decodeChunk Crypto.Kzg.Challenge.RISCV64.probeInstructions[idx]!) 0x3b)
 
 def kzgchallengeprobeDecodeStarts2 : List Nat := [0x28, 0x29, 0x2a, 0x2b, 0x2c, 0x2d, 0x2e, 0x2f, 0x30, 0x31, 0x32, 0x33, 0x34, 0x35, 0x36, 0x37, 0x38, 0x39, 0x3a, 0x3b]

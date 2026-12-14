@@ -36,11 +36,11 @@ structure HashPath {image : Image} {base : Addr} (c : Invocation image base)
     (w : CPU) (ops : List Op) (events sha : List (List Access)) (entry out : CPU) : Prop where
   work : ∃ workOps workEvents, WorkspacePath c w workOps workEvents
   wrapper : Replay image.chunks base c.cpu ops events entry
-  count : events.length = 98386
+  count : events.length = 98390
   shape : ∃ workOps workEvents, WorkspacePath c w workOps workEvents ∧
     events = (workEvents ++ Crypto.Poly1305.RISCV64.observations (fragmentOps image .hashArgs) w) ++
       [[.fetch (base + BitVec.ofNat 64 (callOffset true)) 4]]
-  link : entry.reg 1#5 = base + 168#64
+  link : entry.reg 1#5 = base + 186#64
   abi : HashABI c.cpu entry
   serial : ProgramExecution (hashSegment image base) entry sha out
   length : sha.length = Crypto.RISCV64.callSteps (message c.blob c.commitment).bytes.size
@@ -50,11 +50,11 @@ structure HashPath {image : Image} {base : Addr} (c : Invocation image base)
     (Crypto.RISCV64.callSteps (message c.blob c.commitment).bytes.size) = some out
   shaShape : sha = Crypto.HMACSHA256.RISCV64.shaInstructionEvents
     (Crypto.RISCV64.callCode (message c.blob c.commitment).bytes.size) entry
-  digest : Crypto.Kzg.FrFromDigest.digestAt out.mem (c.cpu.reg 13#5 + 131200#64) =
+  digest : Crypto.Kzg.FrFromDigest.digestAt out.mem (scratchData c.cpu + 131200#64) =
     (Crypto.Reference.sha256 (message c.blob c.commitment)).2
-  returned : out.pc = base + 168#64
-  scratch : out.reg 20#5 = c.cpu.reg 13#5
-  destination : out.reg 9#5 = c.cpu.reg 10#5
+  returned : out.pc = base + 186#64
+  scratch : out.reg 20#5 = scratchData c.cpu
+  destination : out.reg 9#5 = c.cpu.reg 13#5
   stack : out.reg 2#5 = c.cpu.reg 2#5 - 112#64
   frame : ∀ p, ¬(workRegion c.cpu).Contains p →
     ¬(Crypto.HMACSHA256.regionSlice (ownedStack c.cpu) 0 480).Contains p →
@@ -106,10 +106,10 @@ theorem runs_hash {image : Image} {base : Addr} (c : Invocation image base) :
     (fun p owns => (replay_writable prefixRun p 1).trans (c.writable p owns))
   have aligned : (inner.reg 1).toNat % 2 = 0 := by
     change (inner.reg 1#5).toNat % 2 = 0
-    have link : inner.reg 1#5 = base + 168#64 := by
+    have link : inner.reg 1#5 = base + 186#64 := by
       simp (config := {decide := true}) [inner, called, callOffset, Crypto.RISCV64.CPU.reg, Crypto.RISCV64.CPU.put]
     rw [link, BitVec.toNat_add]
-    change ((base.toNat + 168) % 2 ^ 64) % 2 = 0
+    change ((base.toNat + 186) % 2 ^ 64) % 2 = 0
     have := c.baseAligned
     omega
   have encoded : Crypto.HMACSHA256.EncodedByteList inner.mem (inner.reg 10) (message c.blob c.commitment) := by
@@ -120,7 +120,7 @@ theorem runs_hash {image : Image} {base : Addr} (c : Invocation image base) :
     execute_hash image base inner c.blob c.commitment rfl aligned encoded geometry (hash_code c prefixRun)
   have digest := result.result
   rw [abi.output] at digest
-  have link : inner.reg 1#5 = base + 168#64 := by
+  have link : inner.reg 1#5 = base + 186#64 := by
     simp (config := {decide := true}) [inner, called, callOffset, Crypto.RISCV64.CPU.reg, Crypto.RISCV64.CPU.put]
   refine ⟨w, _, _, hashTrace, inner, out, ⟨workOps, workEvents, work⟩, prefixRun,
     by simp [work.length, argc], ⟨workOps, workEvents, work, by
@@ -144,7 +144,7 @@ theorem runs_hash {image : Image} {base : Addr} (c : Invocation image base) :
         rw [abi.stack, BitVec.sub_sub, BitVec.add_zero]
         rfl
       exact congrArg (fun p : Addr => (⟨p, 480⟩ : Crypto.Baseline.Region)) addr
-    have output : Crypto.RISCV64.callerOutput inner = hashOutput (c.cpu.reg 13#5) :=
+    have output : Crypto.RISCV64.callerOutput inner = hashOutput (scratchData c.cpu) :=
       congrArg (fun p : Addr => (⟨p, 32⟩ : Crypto.Baseline.Region)) abi.output
     have valid := c.valid (workRegion c.cpu) (List.mem_append_right _ (by simp [exclusiveRegions]))
     have kept := result.frame p (fun hit => noStack (stack ▸ hit)) (fun hit =>

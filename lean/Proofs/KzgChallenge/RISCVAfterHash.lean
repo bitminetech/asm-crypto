@@ -98,11 +98,11 @@ structure DigestPath {image : Image} {base : Addr} (c : FullInvocation image bas
   shape : edge = Crypto.Poly1305.RISCV64.observations (fragmentOps image .digestArgs) hashed ++
     [[.fetch (base + BitVec.ofNat 64 (callOffset false)) 4]]
   abi : Digest.ABI c.cpu before
-  link : before.reg 1#5 = base + 186#64
+  link : before.reg 1#5 = base + 204#64
   projected : child.cpu = Crypto.BlsFp6Mul.RISCV64.view (Digest.childScope (digestBase image base) before) before
   digest : Digest.Run child before early multiply tail middle final out
   value : encode (readLimbs out.mem (resultRegion c.cpu).base) = referenceBytes c.blob c.commitment
-  returned : out.pc = base + 186#64
+  returned : out.pc = base + 204#64
   stack : out.reg 2#5 = c.cpu.reg 2#5 - 112#64
   frame : ∀ p, ¬(workRegion c.cpu).Contains p →
     ¬(regionSlice (ownedStack c.cpu) 0 480).Contains p → ¬(resultRegion c.cpu).Contains p →
@@ -151,11 +151,11 @@ theorem runs_digest {image : Image} {base : Addr} (c : FullInvocation image base
     constructor <;> rw [registers]
     all_goals simp (config := {decide := true}) [args, readyCallee, h.scratch, h.destination, h.stack]
   have imagePC : entry.pc = digestBase image base := rfl
-  have link : entry.reg 1#5 = base + 186#64 := by
+  have link : entry.reg 1#5 = base + 204#64 := by
     simp (config := {decide := true}) [entry, called, callOffset, Crypto.RISCV64.CPU.reg, Crypto.RISCV64.CPU.put]
   have align : (entry.reg 1#5).toNat % 2 = 0 := by
     rw [link, BitVec.toNat_add]
-    change ((base.toNat + 186) % 2 ^ 64) % 2 = 0
+    change ((base.toNat + 204) % 2 ^ 64) % 2 = 0
     have := c.baseAligned
     omega
   have memory : entry.mem = hashed.mem := rfl
@@ -167,8 +167,8 @@ theorem runs_digest {image : Image} {base : Addr} (c : FullInvocation image base
   have projection : child.cpu = Crypto.BlsFp6Mul.RISCV64.view (Digest.childScope (digestBase image base) entry) entry := rfl
   obtain ⟨a, b, d, mid, final, out, ran⟩ := Digest.execute child projection
   have value := Digest.real_bytes ran projection
-  change encode (readLimbs out.mem (entry.reg 10#5)) =
-    Crypto.Kzg.FrFromDigest.referenceBytes (digestAt entry.mem (entry.reg 11#5)) at value
+  change encode (readLimbs out.mem (entry.reg 11#5)) =
+    Crypto.Kzg.FrFromDigest.referenceBytes (digestAt entry.mem (entry.reg 10#5)) at value
   rw [abi.output, abi.input, memory, h.digest, digest_call_result] at value
   have control := Digest.real_control ran projection
   refine ⟨child, _, _, a, b, d, entry, mid, final, out, linked, by rw [moved.observations_eq, ← pc], abi, link, projection, ran, value,

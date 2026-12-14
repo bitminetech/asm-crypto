@@ -21,16 +21,16 @@ def writtenDomain (s : CPU) (pool : Addr) : CPU :=
   (((s.advance 36).put 6#5 pool).put 5#5 blobLengthWord).write (mem.write64 (p + 48#64) blobLengthWord)
 
 theorem domain_address (base : Addr) :
-    base + 66#64 + 0x3000#64 + 0x4ee#64 = domainStart base := by
+    base + 84#64 + 0x3000#64 + 0x50c#64 = domainStart base := by
   simp [domainStart, domainRegion, BitVec.add_assoc]
 
 set_option maxHeartbeats 2000000 in
-theorem domain_effect (base : Addr) (s : CPU) (pc : s.pc = base + 66#64)
+theorem domain_effect (base : Addr) (s : CPU) (pc : s.pc = base + 84#64)
     (lo : s.mem.read64 (domainStart base) = domainLowWord)
     (hi : (s.mem.write64 (s.reg 20#5 + 24#64) domainLowWord).read64 (domainStart base + 8#64) =
       domainHighWord) :
     execute domainCode s = writtenDomain s (domainStart base) := by
-  have pool : s.pc + 0x3000#64 + 0x4ee#64 = domainStart base := by rw [pc, domain_address]
+  have pool : s.pc + 0x3000#64 + 0x50c#64 = domainStart base := by rw [pc, domain_address]
   simp (config := {decide := true}) [execute, domainCode, scalar, liftInstruction, Op.step,
     Crypto.ChaCha20.RISCV64.Op.step, Crypto.HMACSHA256.RISCV64.Op.step, Instruction.step,
     Crypto.RISCV64.Width.store, Crypto.RISCV64.Width.load, writtenDomain, pool, lo, hi]

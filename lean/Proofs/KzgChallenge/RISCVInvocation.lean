@@ -14,18 +14,20 @@ open Crypto.Poly1305.RISCV64 (loaded CodeGrants)
 open Crypto.Keccak256 (byteLength)
 open EthLib.Cryptography.Kzg (Blob Bytes48)
 
-def blobRegion (s : CPU) : Region := ⟨s.reg 11#5, 131072⟩
-def commitmentRegion (s : CPU) : Region := ⟨s.reg 12#5, 48⟩
-def resultRegion (s : CPU) : Region := ⟨s.reg 10#5, 32⟩
-def workRegion (s : CPU) : Region := workspace (s.reg 13#5)
-def domainRegion (base : Addr) : Region := ⟨base + 0x3530#64, 16⟩
+def blobRegion (s : CPU) : Region := ⟨s.reg 10#5, 131072⟩
+def commitmentRegion (s : CPU) : Region := ⟨s.reg 11#5, 48⟩
+def resultRegion (s : CPU) : Region := ⟨s.reg 13#5, 32⟩
+def capacityRegion (s : CPU) : Region := ⟨s.reg 12#5, 8⟩
+def scratchData (s : CPU) := s.reg 12#5 + 8#64
+def workRegion (s : CPU) : Region := workspace (scratchData s)
+def domainRegion (base : Addr) : Region := ⟨base + 0x3560#64, 16⟩
 def ownedStack (s : CPU) : Region := ⟨s.reg 2#5 - 592#64, 592⟩
 def codeRegion (image : Image) (base : Addr) : Region := ⟨base, byteLength image.chunks + 2⟩
 def digestBase (image : Image) (base : Addr) : Addr := base + BitVec.ofInt 64 image.linked.digestOffset
 
 def sharedRegions (image : Image) (base : Addr) (s : CPU) : List Region :=
   let d := digestBase image base
-  [blobRegion s, commitmentRegion s, domainRegion base, codeRegion image base,
+  [blobRegion s, commitmentRegion s, capacityRegion s, domainRegion base, codeRegion image base,
    callerImage (hashTarget image base), Crypto.Kzg.FrFromDigest.RISCV64.imageRegion d .canonical,
    Crypto.Kzg.FrFromDigest.RISCV64.imageRegion d .multiply,
    Crypto.Kzg.FrFromDigest.RISCV64.radixRegion d, Crypto.Kzg.FrFromDigest.RISCV64.constantRegion d]
@@ -42,6 +44,7 @@ structure Invocation (image : Image) (base : Addr) where
   commitment : Bytes48
   pc : cpu.pc = base
   baseAligned : base.toNat % 8 = 0
+  enough : 131240 ≤ (cpu.mem.read64 (cpu.reg 12#5)).toNat
   stackAligned : (cpu.reg 2#5).toNat % 16 = 0
   availableStack : 592 ≤ (cpu.reg 2#5).toNat
   returnAligned : (cpu.reg 1#5).toNat % 2 = 0

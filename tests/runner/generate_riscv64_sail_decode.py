@@ -114,7 +114,7 @@ CHUNK_GROUPS = {
     )),
 }
 IMAGE_GROUPS = (
-    "kzg-fr-add",
+    "kzg-challenge-qualified", "kzg-fr-add",
     "kzg-fr-sub",
     "kzg-fr-mul",
     "kzg-fr-neg",
@@ -137,6 +137,20 @@ IMAGE_GROUPS = (
 
 
 def images(family):
+    if family == "kzg-challenge-qualified":
+        source = (MODELS / "KzgChallengeProfiles.lean").read_text(encoding="utf-8")
+        legacy = "Crypto.Poly1305.RISCV64.decodeChunk"
+        for mode in ("probe", "runner"):
+            section = source.split(f"def linux_riscv64_{mode} : Linked where", 1)[1]
+            code = image_bytes(section.split("instructions := #[", 1)[1].split("]", 1)[0])
+            data = tuple(code[off:off + width] for off, width, _ in instructions(code))
+            chunks = f"Crypto.Kzg.Challenge.RISCV64.{mode}Instructions"
+            yield Image(f"KzgChallenge{mode.title()}",
+                        ("Models.KzgChallengeRVChunks", "Models.RISCV64SailDecodePoly"), data,
+                        f"(ChunkImageDecodeAt polyInstruction {legacy} {chunks})",
+                        f"(fun idx => {legacy} {chunks}[idx]!)", "polyInstruction",
+                        f"some (List.range {chunks}.length)", indexed=True, batch_size=20)
+        return
     if family == "bls-fp-pow-standard":
         chunks = "Crypto.BlsFpPow.Standard.riscvInstructions"
         legacy = "Crypto.BlsFpPow.RISCV64.Standard.decodeChunk"

@@ -10,17 +10,17 @@ open Crypto.HMACSHA256 (regionSlice regionSlice_valid regionSlice_inside stackRe
 open Crypto.HMACSHA256.RISCV64 (ShaResources ShaCode)
 
 structure HashABI (outer inner : CPU) : Prop where
-  input : inner.reg 10#5 = outer.reg 13#5
-  output : inner.reg 11#5 = outer.reg 13#5 + 131200#64
+  input : inner.reg 10#5 = scratchData outer
+  output : inner.reg 11#5 = scratchData outer + 131200#64
   stack : inner.reg 2#5 = outer.reg 2#5 - 112#64
 
 private theorem child_input {outer inner : CPU} (abi : HashABI outer inner) :
-    callerInput inner 131200 = hashInput (outer.reg 13#5) := by
-  change (⟨inner.reg 10#5, 131200⟩ : Region) = ⟨outer.reg 13#5 + 0#64, 131200⟩
+    callerInput inner 131200 = hashInput (scratchData outer) := by
+  change (⟨inner.reg 10#5, 131200⟩ : Region) = ⟨scratchData outer + 0#64, 131200⟩
   rw [abi.input, BitVec.add_zero]
 
 private theorem child_output {outer inner : CPU} (abi : HashABI outer inner) :
-    callerOutput inner = hashOutput (outer.reg 13#5) :=
+    callerOutput inner = hashOutput (scratchData outer) :=
   congrArg (fun p : Addr => (⟨p, 32⟩ : Region)) abi.output
 
 private theorem child_stack {outer inner : CPU} (abi : HashABI outer inner) :

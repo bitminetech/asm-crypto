@@ -69,10 +69,27 @@ private theorem saved_region {image : Image} {base : Addr} (c : Invocation image
   bv_omega
 
 set_option maxHeartbeats 2000000 in
-theorem prologue_grants {image : Image} {base : Addr} (c : Invocation image base) :
-    DataGrants ((enterCode .key).map fun op => Op.core (.core op)) c.cpu := by
+theorem save_grants (s : CPU) (aligned : (s.reg 2#5 - 112#64).toNat % 8 = 0)
+    (writable : s.mem.canWrite (s.reg 2#5 - 112#64) 112 = true) :
+    DataGrants ((enterCode .key).map fun op => Op.core (.core op)) s := by
   apply data_grants
   rw [occurrences_lift, Crypto.HMACSHA256.RISCV64.enter_events]
+  intro event hit a presents kind
+  simp only [prologueEvents, Crypto.HMACSHA256.RISCV64.HmacRoutine.frameSize,
+    Crypto.HMACSHA256.RISCV64.spillEvents, Crypto.HMACSHA256.RISCV64.frameSlots,
+    Crypto.HMACSHA256.RISCV64.HmacRoutine.savedOffset, List.mem_cons, List.not_mem_nil, or_false] at hit
+  rcases hit with (rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl)
+  all_goals
+    simp only [List.mem_cons, List.not_mem_nil, or_false] at presents
+    rcases presents with rfl | rfl
+  all_goals try solve | change false = true at kind; contradiction
+  all_goals
+    simp only [if_pos True.intro, Nat.zero_add]
+    apply write_of_grant aligned _ _ writable <;> decide
+
+set_option maxHeartbeats 2000000 in
+theorem prologue_grants {image : Image} {base : Addr} (c : Invocation image base) :
+    DataGrants ((enterCode .key).map fun op => Op.core (.core op)) c.cpu := by
   let sp := c.cpu.reg 2#5 - 112#64
   let region := regionSlice (ownedStack c.cpu) 480 112
   have member : ownedStack c.cpu ∈ exclusiveRegions c.cpu := by simp [exclusiveRegions]
@@ -90,17 +107,6 @@ theorem prologue_grants {image : Image} {base : Addr} (c : Invocation image base
       (by have := c.availableStack; omega)
     change sp.toNat % 16 = 0 at h
     omega
-  intro event hit a presents kind
-  simp only [prologueEvents, Crypto.HMACSHA256.RISCV64.HmacRoutine.frameSize,
-    Crypto.HMACSHA256.RISCV64.spillEvents, Crypto.HMACSHA256.RISCV64.frameSlots,
-    Crypto.HMACSHA256.RISCV64.HmacRoutine.savedOffset, List.mem_cons, List.not_mem_nil, or_false] at hit
-  rcases hit with (rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl)
-  all_goals
-    simp only [List.mem_cons, List.not_mem_nil, or_false] at presents
-    rcases presents with rfl | rfl
-  all_goals try solve | change false = true at kind; contradiction
-  all_goals
-    simp only [if_pos True.intro, Nat.zero_add]
-    apply write_of_grant aligned _ _ writable <;> decide
+  exact save_grants c.cpu aligned writable
 
 end Crypto.Kzg.Challenge.RISCV64

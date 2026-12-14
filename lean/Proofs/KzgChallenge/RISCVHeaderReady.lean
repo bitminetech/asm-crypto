@@ -31,12 +31,12 @@ theorem metadata_events (s : CPU) :
     Crypto.RISCV64.Op.accesses, Crypto.RISCV64.Instruction.step, Access.isData]
 
 set_option maxHeartbeats 4000000 in
-theorem domain_events (base : Addr) (s : CPU) (pc : s.pc = base + 66#64) :
+theorem domain_events (base : Addr) (s : CPU) (pc : s.pc = base + 84#64) :
     dataEvents domainCode s =
       [ .read (domainStart base) .double, .write (s.reg 20#5 + 24#64) .double,
         .read (domainStart base + 8#64) .double, .write (s.reg 20#5 + 32#64) .double,
         .write (s.reg 20#5 + 40#64) .double, .write (s.reg 20#5 + 48#64) .double ] := by
-  have pool : s.pc + 0x3000#64 + 0x4ee#64 = domainStart base := by rw [pc, domain_address]
+  have pool : s.pc + 0x3000#64 + 0x50c#64 = domainStart base := by rw [pc, domain_address]
   simp (config := {decide := true}) [dataEvents, domainCode, scalar, liftInstruction,
     observations, Op.accesses, Op.step, Crypto.ChaCha20.RISCV64.Op.accesses, Crypto.ChaCha20.RISCV64.Op.step,
     Crypto.HMACSHA256.RISCV64.Op.accesses, Crypto.HMACSHA256.RISCV64.Op.step,
@@ -54,7 +54,7 @@ theorem metadata_grants (s : CPU) (aligned : (s.reg 20#5).toNat % 8 = 0)
   · exact write_of_grant aligned (off := 8) (by decide) (by decide) write
   · exact write_of_grant aligned (off := 16) (by decide) (by decide) write
 
-theorem domain_grants (base : Addr) (s : CPU) (pc : s.pc = base + 66#64)
+theorem domain_grants (base : Addr) (s : CPU) (pc : s.pc = base + 84#64)
     (aligned : (s.reg 20#5).toNat % 8 = 0) (write : s.mem.canWrite (s.reg 20#5) 56 = true)
     (pool : (domainStart base).toNat % 8 = 0) (read : s.mem.canRead (domainStart base) 16 = true) :
     DataGrants domainCode s := by

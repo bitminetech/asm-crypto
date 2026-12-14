@@ -79,7 +79,7 @@ private theorem transport_result {image : Image} {base : Addr} {c : FullInvocati
       (by change off + j.val < 32; have := j.isLt; omega)⟩)).symm
   have low := limb 0 (by decide)
   simp only [BitVec.add_zero] at low
-  refine ⟨?_, agree.pc.symm.trans r.pc, (reg _).trans r.stack, fun i => (reg _).trans (r.saved i),
+  refine ⟨(reg _).trans r.success, ?_, agree.pc.symm.trans r.pc, (reg _).trans r.stack, fun i => (reg _).trans (r.saved i),
     fun i hi => (reg _).trans (r.fixed i hi), fun p held outer => (agree.memory _ held).symm.trans (r.frame p held outer)⟩
   unfold readLimbs
   rw [low, limb 8 (by decide), limb 16 (by decide), limb 24 (by decide)]

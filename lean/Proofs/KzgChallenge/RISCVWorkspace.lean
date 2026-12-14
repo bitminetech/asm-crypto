@@ -13,8 +13,8 @@ open Crypto.ARM64.Imported (caller_outside_delta caller_region_contains_offset r
 
 theorem commitment_cursor {base : Addr} {s copied : CPU}
     (h : CopyPrefix (blobStart base s) copied 16384 16384) :
-    (readyCommitment copied).reg 14#5 = s.reg 12#5 ∧
-    (readyCommitment copied).reg 13#5 = s.reg 13#5 + 131128#64 ∧
+    (readyCommitment copied).reg 14#5 = s.reg 11#5 ∧
+    (readyCommitment copied).reg 13#5 = scratchData s + 131128#64 ∧
     (readyCommitment copied).reg 15#5 = 48#64 := by
   have a := h.preserved 19#5 (by decide) (by decide) (by decide) (by decide)
   have b := (blob_regs base s).2.2.2.2.1
@@ -33,7 +33,7 @@ private theorem initial_shared {image : Image} {base : Addr} (c : Invocation ima
   have sv := c.valid _ (List.mem_append_right _ sm)
   have W := caller_outside_delta _ wv p (fun hit => c.borrow _ wm _ member p ⟨hit, here⟩)
   have S := caller_outside_delta _ sv p (fun hit => c.borrow _ sm _ member p ⟨hit, here⟩)
-  change 131232 ≤ (p - c.cpu.reg 13#5).toNat at W
+  change 131232 ≤ (p - scratchData c.cpu).toNat at W
   change 592 ≤ (p - (ownedStack c.cpu).base).toNat at S
   rw [prefix_memory, writeWords_outside _ _ _ _ _ (by omega)]
   apply Crypto.HMACSHA256.RISCV64.enteredFrame_outside
@@ -67,7 +67,7 @@ theorem copied_workspace_frame {image : Image} {base : Addr} (c : Invocation ima
   have wm : workRegion c.cpu ∈ exclusiveRegions c.cpu := by simp [exclusiveRegions]
   have valid := c.valid _ (List.mem_append_right _ wm)
   have far := caller_outside_delta _ valid p outside
-  change 131232 ≤ (p - c.cpu.reg 13#5).toNat at far
+  change 131232 ≤ (p - scratchData c.cpu).toNat at far
   rw [second.memory, (commitment_cursor first).2.1, writeWords_outside]
   · change blobbed.mem.cells p = _
     rw [first.memory, (blob_regs base c.cpu).2.1, writeWords_outside]
@@ -86,8 +86,8 @@ set_option maxHeartbeats 3000000 in
 theorem workspace_encoded {image : Image} {base : Addr} (c : Invocation image base)
     {blobbed out : CPU} (blobDone : CopyPrefix (blobStart base c.cpu) blobbed 16384 16384)
     (commitDone : CopyPrefix (readyCommitment blobbed) out 6 6) :
-    EncodedByteList out.mem (c.cpu.reg 13#5) (message c.blob c.commitment) := by
-  let p := c.cpu.reg 13#5
+    EncodedByteList out.mem (scratchData c.cpu) (message c.blob c.commitment) := by
+  let p := scratchData c.cpu
   let initial := blobStart base c.cpu
   have l := blob_regs base c.cpu
   have r := commitment_cursor blobDone
@@ -143,7 +143,7 @@ theorem workspace_encoded {image : Image} {base : Addr} (c : Invocation image ba
     have v := copy_byte commitDone i.val i.isLt (by decide)
     rw [r.1, r.2.1] at v
     rw [v]
-    let addr := c.cpu.reg 12#5 + BitVec.ofNat 64 i.val
+    let addr := c.cpu.reg 11#5 + BitVec.ofNat 64 i.val
     change blobbed.mem.read8 addr = _
     have wm : workRegion c.cpu ∈ exclusiveRegions c.cpu := by simp [exclusiveRegions]
     have cm : commitmentRegion c.cpu ∈ sharedRegions image base c.cpu := by simp [sharedRegions]

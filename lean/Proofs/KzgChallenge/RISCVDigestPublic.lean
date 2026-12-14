@@ -18,8 +18,8 @@ private theorem first_trace {base : Addr} {a b : Invocation base} (same : SamePu
     · exact (Crypto.RISCV64.reg_zero a.cpu).trans (Crypto.RISCV64.reg_zero b.cpu).symm
     · exact same.2.2.2
     · exact same.1
-    · exact same.2.2.1
     · exact same.2.1
+    · exact same.2.2.1
   exact (public_path cert start).1
 
 private theorem mul_trace {base : Addr} {a b : Invocation base} (same : SamePublic a b) :
@@ -35,9 +35,9 @@ private theorem mul_trace {base : Addr} {a b : Invocation base} (same : SamePubl
   rcases used with rfl | rfl | rfl | rfl | rfl
   · exact one.link.trans two.link.symm
   · exact one.sp.trans (stack.trans two.sp.symm)
-  · exact one.output.trans (same.2.2.1.trans two.output.symm)
   · exact one.left.trans (stack.trans two.left.symm)
   · exact one.right.trans two.right.symm
+  · exact one.output.trans (same.2.2.1.trans two.output.symm)
 
 private theorem observations_append (a b : List Op) (s : CPU) :
     observations (a ++ b) s = observations a s ++ observations b (execute a s) := by
