@@ -4,6 +4,7 @@ import argparse
 import struct
 import subprocess
 import sys
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -29,13 +30,17 @@ def main():
         rows = "\n".join(f"    {{{literal(key)}, {literal(state)}}}," for key, state in cases)
         (directory / "poly1305_init_cases.h").write_text(
             f"static const struct {{u64 key[4], want[8];}} cases[] = {{\n{rows}\n}};\n")
-        for profile, isa, march, _, triple, _, runner in TARGETS:
+
+        def check(target):
+            profile, isa, march, _, triple, _, runner = target
+            work = directory / profile
+            work.mkdir()
             stack = 8 if isa == "x86_64" else 0
             archive = "libasm-crypto-sha.a" if profile.endswith("-sha") else "libasm-crypto.a"
             raw = subprocess.check_output(["llvm-ar", "p", args.build / profile.removesuffix("-sha") / archive, "chacha20.o"])
-            obj = directory / "chacha20.o"
+            obj = work / "chacha20.o"
             obj.write_bytes(globalize(raw, b"crypto_poly1305_init"))
-            exe = directory / "abi-probe"
+            exe = work / "abi-probe"
             tools = ROOT / "tests" / "runner"
             subprocess.run([
                 "clang", "--target=" + triple, *march.split(), "-fuse-ld=lld", "-O2", "-Werror",
@@ -45,7 +50,12 @@ def main():
                 str(tools / "poly1305_init_abi.c"), str(tools / f"abi_{isa}.s"), str(obj), "-o", str(exe),
             ], check=True)
             subprocess.run([*runner, str(exe)], check=True)
-            print(f"{profile}: {len(cases)} initialization cases, two initial state patterns, {stack} stack bytes")
+            return f"{profile}: {len(cases)} initialization cases, two initial state patterns, {stack} stack bytes"
+
+        with ThreadPoolExecutor(max_workers=3) as pool:
+            futures = {t[0]: pool.submit(check, t) for t in (*TARGETS[::2], *TARGETS[1::2])}
+            for profile, *_ in TARGETS:
+                print(futures[profile].result())
 
 
 if __name__ == "__main__":

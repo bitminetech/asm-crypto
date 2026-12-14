@@ -9,7 +9,7 @@ python3 -I tests/runner/check_lean_dependencies.py > "$output/poly1305-init-depe
 python3 -I tests/runner/generate_riscv64_sail_decode.py --check --image poly1305 \
   --output lean --module-prefix Proofs.RISCV64.Generated > "$output/poly1305-init-sail-image.log"
 lake build +Proofs.Poly1305Init:olean +Proofs.SailClaimAudit:olean
-lake env lean --tstack=400000 tests/runner/lean/ExpectedPoly1305Init.lean > "$output/poly1305-init-statement.log"
+lake env lean --tstack=400000 --trust=0 tests/runner/lean/ExpectedPoly1305Init.lean > "$output/poly1305-init-statement.log"
 lake env lean --tstack=400000 tests/runner/lean/CheckPoly1305Init.lean > "$output/poly1305-init-axioms.log"
 python3 -I tests/runner/replay_audited_proofs.py Proofs.Poly1305Init "$output/poly1305-init-axioms.log" \
   --lean-thread-stack-kb 400000 \

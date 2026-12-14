@@ -80,7 +80,7 @@ def fresh(root, build, selected_statement, support, evidence):
         scratch = Path(scratch_name)
         selected = scratch / "Expected.lean"
         selected.write_text(selected_statement)
-        subprocess.run([*lean, selected], cwd=root, check=True)
+        subprocess.run([*lean, "--trust=0", selected], cwd=root, check=True)
         audit = scratch / "axioms.log"
         audit.write_bytes(subprocess.check_output([*lean, ROOT / "tests/runner/lean/CheckPoly1305Init.lean"],
                                                   cwd=root))
