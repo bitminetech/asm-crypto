@@ -5,6 +5,7 @@ import Proofs.AES128CTR.RISCV64CtrGeometry
 namespace Crypto.AES128GCMAE.RISCV64
 
 open Crypto.Baseline
+open Crypto.ARM64.Imported (read8_of_cell)
 open Crypto.RISCV64 (Addr CPU Access)
 open Crypto.AES128CTR.RISCV64 (ctrXorPC ctrStackRegion ctrKeyRegion ctrCounterRegion ctrSourceRegion ctrTargetRegion
   CtrXorRegions CtrXorSeparation)
@@ -90,11 +91,15 @@ theorem ciphertext_geometry {base : Addr} (call : Invocation base) {s : CPU} {pr
   have keyAligned : (s.reg 10#5).toNat % 8 = 0 := by rw [placed.keys]; have := workspace_aligned call; omega
   have read (p : Addr) (hit : (callStack call.cpu).Contains p) := start.keeps_read p (call.stackAccess.bytes p hit)
   have write (p : Addr) (hit : (callStack call.cpu).Contains p) := start.keeps_write p (call.stackAccess.writes p hit)
+  have constant : Crypto.AES128CTR.RISCV64.constantRegion (aesBase base) = constantRegion (aesBase base) := rfl
   refine ⟨⟨fit, placed.stack ▸ workspace_aligned call, fun p h => read p (st.2 p (stack ▸ h)),
     fun p h => write p (st.2 p (stack ▸ h)), key ▸ k.1, keyAligned, fun p h => read p (k.2 p (key ▸ h)),
     counter ▸ n.1, fun p h => read p (n.2 p (counter ▸ h)), input ▸ src.1, srcAligned,
     fun p h => start.keeps_read p (call.inputAccess.bytes p (src.2 p (input ▸ h))), output ▸ dst.1, dstAligned,
-    fun p h => start.keeps_write p (call.outputAccess.writes p (dst.2 p (output ▸ h)))⟩, ?_⟩
+    fun p h => start.keeps_write p (call.outputAccess.writes p (dst.2 p (output ▸ h))),
+    Crypto.AES128CTR.RISCV64.bitslice_direction_permitted (aesBase base) s
+      (constant ▸ call.constantAccess.valid) (constant ▸ call.constantAligned)
+      (fun p h => start.keeps_read p (call.constantAccess.bytes p (constant ▸ h)))⟩, ?_⟩
   constructor
   · rw [stack, key]
     exact regionSlices_disjoint _ 64 608 672 704 call.stackAccess.valid (by decide) (by change 672 + 704 ≤ 1600; decide)
@@ -108,5 +113,15 @@ theorem ciphertext_geometry {base : Addr} (call : Invocation base) {s : CPU} {pr
     exact call.separate p (.inr (dst.2 p (output ▸ both.2))) (.inr (.inr (.inl (src.2 p (input ▸ both.1)))))
   · intro p both
     exact call.stackOutput p ⟨k.2 p (key ▸ both.1), dst.2 p (output ▸ both.2)⟩
+
+  · exact constant ▸ call.constantAccess.valid
+  · intro p both
+    exact call.separate p (.inl (st.2 p (stack ▸ both.1)))
+      (.inr (.inr (.inr (.inr (.inr (.inr (.inl (constant ▸ both.2))))))))
+  · intro p both
+    exact call.separate p (.inr (dst.2 p (output ▸ both.1)))
+      (.inr (.inr (.inr (.inr (.inr (.inr (.inl (constant ▸ both.2))))))))
+  · exact ⟨fun i => (read8_of_cell _ (start.keeps_unwritable _ (call.constants.immutable i))).trans
+      (call.constants.bytes i), fun i => by rw [start.keeps_permission]; exact call.constants.immutable i⟩
 
 end Crypto.AES128GCMAE.RISCV64

@@ -57,14 +57,16 @@ theorem expansion_geometry {base : Addr} (call : Invocation base) {s : CPU} {eve
     key ▸ call.keyAccess.valid, placed.key ▸ call.keyAligned, fun p h => incoming.keeps_read p 1 (call.keyAccess.bytes p (key ▸ h)),
     schedule ▸ scheduleGeometry.1, scheduleAlign, fun p h => incoming.keeps_read p 1 (call.stackAccess.bytes p (onSchedule p h)),
     fun p h => incoming.keeps_write p 1 (call.stackAccess.writes p (onSchedule p h)),
-    constant ▸ call.constantAccess.valid, fun p h => incoming.keeps_read p 1 (call.constantAccess.bytes p (constant ▸ h))⟩,
-    ⟨?_, ?_, ?_⟩⟩
+    constant ▸ call.constantAccess.valid, constant ▸ call.constantAligned, fun p h => incoming.keeps_read p 1 (call.constantAccess.bytes p (constant ▸ h))⟩,
+    ⟨?_, ?_, ?_, ?_⟩⟩
   · intro p both
     exact call.separate p (.inl (onStack p both.1)) (.inl (key ▸ both.2))
   · rw [stack, schedule]
     exact regionSlices_disjoint _ _ _ _ _ call.stackAccess.valid (by decide) (by change 672 + 704 ≤ 1600; decide)
   · intro p both
     exact call.separate p (.inl (onStack p both.1)) (.inr (.inr (.inr (.inr (.inr (.inr (.inl (constant ▸ both.2))))))))
+  · intro p both
+    exact call.separate p (.inl (onSchedule p both.1)) (.inr (.inr (.inr (.inr (.inr (.inr (.inl (constant ▸ both.2))))))))
 
 theorem expansion_key {base : Addr} (call : Invocation base) {s : CPU} {events : List (List Access)}
     (incoming : Serial base call.cpu events s) (placed : PlacedExpansion call s) :

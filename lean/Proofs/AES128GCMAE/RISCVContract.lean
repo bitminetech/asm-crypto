@@ -17,7 +17,7 @@ open Crypto.Reference (AES128Key GcmIv ByteList gcmRequired gcmAE)
 
 set_option maxRecDepth 10000
 
-def constantRegion (base : Addr) : Region := ⟨literalAddress base 0, 10⟩
+def constantRegion (base : Addr) : Region := ⟨literalAddress base 0, 30⟩
 
 def aesBase (base : Addr) : Addr := base - 0xc0#64
 def hashBase (base : Addr) : Addr := base + BitVec.ofNat 64 ghashOffset
@@ -86,6 +86,7 @@ structure Invocation (base : Addr) where
   aadAccess : Readable cpu.mem (aadBuffer cpu aadExtent)
   outputAccess : Writable cpu.mem (outputBuffer cpu outputExtent)
   stackAccess : Writable cpu.mem (callStack cpu)
+  constantAligned : (constantRegion (aesBase base)).base.toNat % 8 = 2
   constantAccess : Readable cpu.mem (constantRegion (aesBase base))
   keyAligned : (cpu.reg 10#5).toNat % 8 = 0
   ivAligned : (cpu.reg 11#5).toNat % 8 = 0
