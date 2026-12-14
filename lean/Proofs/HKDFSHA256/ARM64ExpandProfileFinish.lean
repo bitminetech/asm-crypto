@@ -92,7 +92,7 @@ theorem ProfileExpandCaller.finish_block {fast os base s b prk info length autho
       exact outside (regionSlice_inside _ _ _ c.valid.stack (by rw [c.stackBytes]; unfold expandFrameBytes; omega) p
         (show mac.Contains p from macEq ▸ h))
   have after := before.kept c.shaValid (fun p code => stable p (fun h => c.stackNotCode h code))
-  refine ⟨result, _, (ProfileExpandPath.localSteps args.1).append ran, after, retPc, retSp.trans calledSp,
+  refine ⟨result, _, (ProfileExpandPath.localSteps args.1 images.wrapper).append ran, after, retPc, retSp.trans calledSp,
     running, keep, ?_, ?_, bodyOut, body, rfl⟩
   · intro i
     have lengthEq : (Hkdf.block prk.bytes info.bytes (iteration + 1)).size = 32 :=

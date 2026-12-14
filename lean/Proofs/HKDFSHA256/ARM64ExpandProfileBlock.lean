@@ -105,7 +105,7 @@ theorem ProfileExpandCaller.expand_block {fast os base s b prk info length autho
   obtain ⟨out, outObs, outRun, _, next, ⟨copyTrace⟩⟩ :=
     c.localMemory.copy_output room ((prior.trans msgRun.entry_grants).trans digestRun.grants)
       digestImages.wrapper d more
-  refine ⟨⟨out, ready.fpcr⟩, _, ((ProfileExpandPath.localSteps msgRun).append digestRun).append (.localSteps outRun),
+  refine ⟨⟨out, ready.fpcr⟩, _, ((ProfileExpandPath.localSteps msgRun images.wrapper).append digestRun).append (.localSteps outRun digestImages.wrapper),
     digestImages.localSteps outRun, next, ⟨⟨message, ready, bodyOut, msgObs, outObs, msgTrace, msgPC, msgSP,
     msgLive, msgRegs, body, d, copyTrace, ?_⟩⟩⟩
   rw [shape]

@@ -86,7 +86,7 @@ theorem ProfileExpandCaller.normalize_key {fast os base s b prk info length auth
   have stable (p : Addr) (outside : ¬ b.stack.Contains p) : out.mem.cells p = called.mem.cells p :=
     preserved p (membership p outside).1 (membership p outside).2
   have beforeReturn := before.kept c.shaValid (fun p code => stable p (fun stackHit => c.stackNotCode stackHit code))
-  refine ⟨result, _, (ProfileExpandPath.localSteps setup.1).append keyRun, ⟨retPC, retStack, live,
+  refine ⟨result, _, (ProfileExpandPath.localSteps setup.1 images.wrapper).append keyRun, ⟨retPC, retStack, live,
     ⟨(keep ⟨0, by decide⟩).trans ready.params.prk, (keep ⟨1, by decide⟩).trans ready.params.info,
       (keep ⟨2, by decide⟩).trans ready.params.scratch, (keep ⟨3, by decide⟩).trans ready.params.output,
       (keep ⟨4, by decide⟩).trans ready.params.length⟩,

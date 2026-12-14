@@ -83,17 +83,17 @@ theorem ProfileInvocation.seed {fast os base} (a : ProfileInvocation fast os bas
   have room := expand_room_of_success success
   obtain ⟨checked, _, front, _, parameters, frontTrace⟩ := a.caller.front.preflight
   let preflight : State := ⟨checked, a.state.fpcr⟩
-  have begun : a.Path a.state _ preflight := .localSteps front
+  have begun : a.Path a.state _ preflight := .localSteps front a.caller.loaded
   obtain ⟨keyed, _, keyRun, keyResult, keyImages, keyTrace, keyPath, keyShape⟩ :=
     a.caller.normalize_key preflight front.entry_grants (a.caller.images.localSteps front) parameters success
   have throughKey := begun.append keyRun
   obtain ⟨copied, _, infoRun, _, infoResult, infoShape, infoSetup⟩ :=
     a.caller.localMemory.copy_info room throughKey.grants keyImages.wrapper keyResult
-  have throughInfo := throughKey.append (ProfileExpandPath.localSteps infoRun)
+  have throughInfo := throughKey.append (ProfileExpandPath.localSteps infoRun keyImages.wrapper)
   have infoImages := keyImages.localSteps infoRun
   obtain ⟨head, _, seedRun, _, inv, seedShape, seedSetup⟩ :=
     a.caller.localMemory.seed_loop room throughInfo.grants infoImages.wrapper infoResult
-  refine ⟨⟨head, keyed.fpcr⟩, _, throughInfo.append (.localSteps seedRun), infoImages.localSteps seedRun,
+  refine ⟨⟨head, keyed.fpcr⟩, _, throughInfo.append (.localSteps seedRun infoImages.wrapper), infoImages.localSteps seedRun,
     inv, ⟨⟨preflight, keyed, copied, keyTrace, keyPath, parameters, keyResult, infoResult,
       infoSetup, seedSetup, ?_⟩⟩⟩
   rw [frontTrace, keyShape, infoShape, seedShape]

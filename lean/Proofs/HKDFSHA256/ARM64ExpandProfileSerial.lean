@@ -20,17 +20,17 @@ theorem ProfileExpandCaller.execution {fast os base b prk info length authority}
   · have room := expand_room_of_success success
     obtain ⟨checked, _, front, _, parameters, _⟩ := c.front.preflight
     let preflight : State := ⟨checked, start.fpcr⟩
-    have begun : ProfileExpandPath fast os base authority (expandBorrowScope fast os base b) start _ preflight := .localSteps front
+    have begun : ProfileExpandPath fast os base authority (expandBorrowScope fast os base b) start _ preflight := .localSteps front c.loaded
     obtain ⟨keyed, _, keyRun, keyResult, keyImages, _⟩ :=
       c.normalize_key preflight front.entry_grants (c.images.localSteps front) parameters success
     have throughKey := begun.append keyRun
     obtain ⟨copied, _, infoRun, _, infoResult, _, _⟩ :=
       c.localMemory.copy_info room throughKey.grants keyImages.wrapper keyResult
-    have throughInfo := throughKey.append (ProfileExpandPath.localSteps infoRun)
+    have throughInfo := throughKey.append (ProfileExpandPath.localSteps infoRun keyImages.wrapper)
     have infoImages := keyImages.localSteps infoRun
     obtain ⟨head, _, seedRun, _, inv, _, _⟩ :=
       c.localMemory.seed_loop room throughInfo.grants infoImages.wrapper infoResult
-    have throughSeed := throughInfo.append (ProfileExpandPath.localSteps seedRun)
+    have throughSeed := throughInfo.append (ProfileExpandPath.localSteps seedRun infoImages.wrapper)
     have seedImages := infoImages.localSteps seedRun
     have reach (iteration : Nat) (use : iteration ≤ hkdfBlockCount length) :
         ∃ state trace, ProfileExpandPath fast os base authority (expandBorrowScope fast os base b) start trace state ∧
@@ -45,9 +45,9 @@ theorem ProfileExpandCaller.execution {fast os base b prk info length authority}
     obtain ⟨last, _, path, images, fields⟩ := reach (hkdfBlockCount length) (Nat.le_refl _)
     obtain ⟨out, _, tail, _, result, _⟩ :=
       c.localMemory.leave_loop room path.grants images.wrapper fields success
-    have ran := path.append (ProfileExpandPath.localSteps tail)
+    have ran := path.append (ProfileExpandPath.localSteps tail images.wrapper)
     exact ⟨⟨out, last.fpcr⟩, _, ran, result, ran.fpcr⟩
   · obtain ⟨out, _, ran, _, result, _⟩ := c.localMemory.failure_execution success
-    exact ⟨⟨out, start.fpcr⟩, _, .localSteps ran, result, rfl⟩
+    exact ⟨⟨out, start.fpcr⟩, _, .localSteps ran c.loaded, result, rfl⟩
 
 end Crypto.HKDFSHA256.ARM64

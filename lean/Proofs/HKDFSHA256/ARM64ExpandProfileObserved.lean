@@ -63,6 +63,13 @@ inductive ProfileObserved {fast os base} (a : ProfileInvocation fast os base) :
         frameReturnEvents (routineAddress base expand + 0x1e4#64) (localStack a.state.cpu) 192#64
           (a.state.cpu.readReg64 .lr)))
 
+theorem ProfileObserved.last_return {fast os base} {a : ProfileInvocation fast os base}
+    {trace} (observed : ProfileObserved a trace) :
+    trace.getLast? = (frameReturnEvents (routineAddress base expand + 0x1e4#64)
+      (localStack a.state.cpu) 192#64 (a.state.cpu.readReg64 .lr)).getLast? := by
+  cases observed <;> simp only [List.getLast?_append, Option.some_or, frameReturnEvents,
+    List.getLast?_cons_cons, List.getLast?_singleton]
+
 theorem ProfileObserved.same_trace {fast os base} {a b : ProfileInvocation fast os base}
     {xs ys} (left : ProfileObserved a xs) (right : ProfileObserved b ys) (same : a.Public b) :
     xs = ys := by
@@ -109,8 +116,8 @@ theorem ProfileInvocation.observed {fast os base} (a : ProfileInvocation fast os
     obtain ⟨last, _, path, loaded, fields, shape⟩ := reach (hkdfBlockCount a.length) (Nat.le_refl _)
     obtain ⟨out, _, tail, _, result, tailShape⟩ :=
       a.caller.localMemory.leave_loop room path.grants loaded.wrapper fields success
-    exact ⟨⟨out, last.fpcr⟩, _, path.append (.localSteps tail), result, tailShape.symm ▸ .success success shape fields⟩
+    exact ⟨⟨out, last.fpcr⟩, _, path.append (.localSteps tail loaded.wrapper), result, tailShape.symm ▸ .success success shape fields⟩
   · obtain ⟨out, _, ran, _, result, shape⟩ := a.caller.localMemory.failure_execution success
-    exact ⟨⟨out, a.state.fpcr⟩, _, .localSteps ran, result, shape.symm ▸ .failure success⟩
+    exact ⟨⟨out, a.state.fpcr⟩, _, .localSteps ran a.caller.loaded, result, shape.symm ▸ .failure success⟩
 
 end Crypto.HKDFSHA256.ARM64

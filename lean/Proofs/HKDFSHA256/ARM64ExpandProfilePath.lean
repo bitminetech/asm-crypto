@@ -1,5 +1,6 @@
 import Proofs.HKDFSHA256.ARM64ExpandProfileGrants
 import Proofs.HMACSHA256.ARM64EntryProfileTrace
+import Proofs.HKDFSHA256.ARM64ExpandProfilePlatform
 
 namespace Crypto.HKDFSHA256.ARM64
 
@@ -16,7 +17,7 @@ can replay them with their own local and SHA-256 semantics. -/
 inductive ProfileExpandPath (fast : Bool) (os : System) (base : Addr)
     (authority : Authority) (scope : BorrowScope) : State → List InstructionObservation → State → Prop where
   | localSteps {s t : Arm64.State} {fpcr : BitVec 32} {trace}
-      (run : ProfileExpandLocal base s trace t) :
+      (run : ProfileExpandLocal base s trace t) (loaded : (expandProgram base).CodeLoaded s.mem) :
       ProfileExpandPath fast os base authority scope ⟨s, fpcr⟩ trace ⟨t, fpcr⟩
   | keyCall {s out : State} {prk : ByteList} {extent : Nat} {trace}
       (caller : ProfileKeyCaller fast os (expandProfileKeyBase base) s.cpu prk extent authority)
@@ -24,7 +25,8 @@ inductive ProfileExpandPath (fast : Bool) (os : System) (base : Addr)
       (control : out.fpcr = s.fpcr)
       (permissions : GrantsPreserved s.cpu.mem out.cpu.mem)
       (owned : ∀ e ∈ trace, CallAccess scope (observedAccessEvent e))
-      (frame : ∀ p, ¬ scope.exclusive p → out.cpu.mem.cells p = s.cpu.mem.cells p) :
+      (frame : ∀ p, ¬ scope.exclusive p → out.cpu.mem.cells p = s.cpu.mem.cells p)
+      (platform : FinishPlatform s.cpu out.cpu) :
       ProfileExpandPath fast os base authority scope s trace out
   | finishCall {s out bodyOut : State} {inner : ByteList} {k0 : HmacKeyBlock} {extent : Nat}
       (caller : ProfileFinishCaller fast os (expandProfileFinishBase base) s.cpu inner k0 extent authority)
@@ -34,7 +36,8 @@ inductive ProfileExpandPath (fast : Bool) (os : System) (base : Addr)
       (run : FinishSerialSteps fast os (expandProfileFinishBase base) s body.trace out)
       (extentEq : body.extent = extent) (authorityEq : body.authority = authority)
       (owned : ∀ e ∈ body.trace, CallAccess scope (observedAccessEvent e))
-      (frame : ∀ p, ¬ scope.exclusive p → out.cpu.mem.cells p = s.cpu.mem.cells p) :
+      (frame : ∀ p, ¬ scope.exclusive p → out.cpu.mem.cells p = s.cpu.mem.cells p)
+      (platform : FinishPlatform s.cpu out.cpu) :
       ProfileExpandPath fast os base authority scope s body.trace out
   | append {s mid out : State} {front back}
       (a : ProfileExpandPath fast os base authority scope s front mid)
@@ -45,9 +48,17 @@ theorem ProfileExpandPath.fpcr {fast os base authority scope s out trace}
     (path : ProfileExpandPath fast os base authority scope s trace out) : out.fpcr = s.fpcr := by
   induction path with
   | localSteps => rfl
-  | keyCall _ _ control _ _ _ => exact control
-  | finishCall _ _ _ run _ _ _ _ => exact run.fpcr_eq
+  | keyCall _ _ control _ _ _ _ => exact control
+  | finishCall _ _ _ run _ _ _ _ _ => exact run.fpcr_eq
   | append _ _ e f => exact f.trans e
+
+theorem ProfileExpandPath.platform {fast os base authority scope s out trace}
+    (path : ProfileExpandPath fast os base authority scope s trace out) : FinishPlatform s.cpu out.cpu := by
+  induction path with
+  | localSteps run loaded => exact RoutineLocalSteps.expand_platform run loaded
+  | keyCall _ _ _ _ _ _ kept => exact kept
+  | finishCall _ _ _ _ _ _ _ _ kept => exact kept
+  | append _ _ a b => exact b.trans a
 
 private theorem sha_grants {fast base s out msg trace}
     (run : FinishSHAExecution fast base s out msg trace) : GrantsPreserved s.cpu.mem out.cpu.mem := by
@@ -66,9 +77,9 @@ private theorem finish_grants {fast os base s out trace}
 theorem ProfileExpandPath.grants {fast os base authority scope s out trace}
     (path : ProfileExpandPath fast os base authority scope s trace out) : GrantsPreserved s.cpu.mem out.cpu.mem := by
   induction path with
-  | localSteps run => exact run.entry_grants
-  | keyCall _ _ _ perm _ _ => exact perm
-  | finishCall _ _ _ run _ _ _ _ => exact finish_grants run
+  | localSteps run _ => exact run.entry_grants
+  | keyCall _ _ _ perm _ _ _ => exact perm
+  | finishCall _ _ _ run _ _ _ _ _ => exact finish_grants run
   | append _ _ a b => exact a.trans b
 
 theorem ProfileExpandCaller.run_key {fast os base s b prk info length authority}
@@ -96,7 +107,8 @@ theorem ProfileExpandCaller.run_key {fast os base s b prk info length authority}
     obtain ⟨_, _, _, _, _, _, _, _, _, _, _, frame⟩ := result
     exact frame p (fun h => off (scope.writable p (.inr h))) (fun h => off (scope.writable p (.inl h)))
   exact ⟨out, trace, .keyCall caller run result.2.2.2.2.1 permissions
-    (fun e h => lift_sha_access (owns e h) scope.readable scope.writable) stable, result, run, owns⟩
+    (fun e h => lift_sha_access (owns e h) scope.readable scope.writable) stable
+    ⟨result.2.2.2.2.2.2.1, result.2.2.2.2.2.2.2.1, result.2.2.2.2.2.2.2.2.1, result.2.2.2.2.2.2.2.2.2.1⟩, result, run, owns⟩
 
 theorem ProfileExpandCaller.run_finish {fast os base s b prk info length authority}
     (c : ProfileExpandCaller fast os base s b prk info length authority)
@@ -131,7 +143,7 @@ theorem ProfileExpandCaller.run_finish {fast os base s b prk info length authori
   obtain ⟨_, _, alternate, _, owned, _, _, _⟩ := profile_finish_scheduled caller (entryIdentity _) 0
   have same := body.same_complete_trace alternate ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
   exact ⟨out, bodyOut, body, .finishCall caller body witness run extent auth
-    (fun e h => lift_sha_access (owned e (same ▸ h)) coverage.readable coverage.writable) stable,
+    (fun e h => lift_sha_access (owned e (same ▸ h)) coverage.readable coverage.writable) stable result.platform,
     result, frame, bound⟩
 
 end Crypto.HKDFSHA256.ARM64
