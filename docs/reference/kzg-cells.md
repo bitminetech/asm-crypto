@@ -726,7 +726,8 @@ crypto_kzg_cell_challenge(request, scratch, result) -> status
 
 ### ABI
 
-- Role L0. The symbol `crypto_kzg_cell_challenge` is local to its object.
+- Role: L0.
+- Symbol: `crypto_kzg_cell_challenge`, local to its object.
 - The core ABI in section 6 passes `request`, `scratch` and `result` in that order. The integer return register holds the unsigned 64-bit status.
 
 ### Reference
