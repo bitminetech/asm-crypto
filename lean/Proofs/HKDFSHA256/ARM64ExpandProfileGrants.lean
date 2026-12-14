@@ -39,6 +39,9 @@ theorem expand_profile_sha_image (fast : Bool) (os : System) (base : Addr) :
   rw [expand_profile_shared_sha]
   cases fast <;> rfl
 
+def expandBorrowScope (fast : Bool) (os : System) (base : Addr) (b : ExpandBuffers) : BorrowScope :=
+  b.scope (expandProfileCode fast os base)
+
 def expandProfileBuffers (fast : Bool) (s : Arm64.State) (prkExtent infoExtent scratchCapacity outputCapacity : Nat) :
     ExpandBuffers :=
   ⟨⟨s.readReg64 .x0, prkExtent⟩, ⟨s.readReg64 .x1, infoExtent⟩, s.readReg64 .x2,
@@ -268,6 +271,83 @@ theorem finishGrant {t : Arm64.State} {inner : ByteList} {k0 : HmacKeyBlock}
       exact ⟨r.1, grants.read _ _ r.2⟩
     helperExecute := fun p h => c.codeExecute p (.inr (.inr (.inl h)))
     shaExecute := fun p h => c.codeExecute p (.inr (.inr (.inr (expand_profile_sha_image fast os base ▸ h)))) }
+
+theorem keyScope {t : Arm64.State} (stack : t.sp = expandLocalSP s)
+    (src : t.readReg64 .x0 = b.prk.base) (dst : t.readReg64 .x1 = (expandProfileKey s).base) :
+    NestedScope (profileKeyScope fast os (expandProfileKeyBase base) t b.prk.bytes)
+      (expandBorrowScope fast os base b) := by
+  let work := regionSlice b.stack 128 (profileKeyFrameBytes fast)
+  let block := regionSlice b.stack (expandLower fast + 96) 64
+  have workEq : profileKeyFrame fast t = work := by
+    rw [expand_frame_key_workspace fast s t stack, ← c.stackEq]
+  have keyEq : keyOutput t = block := by
+    rw [show keyOutput t = ⟨t.readReg64 .x1, 64⟩ from rfl, dst]
+    change expandProfileKey s = regionSlice b.stack (expandLower fast + 96) 64
+    rw [c.stackEq]
+    exact (expand_frame_local_slice fast s 96 64).symm
+  have srcEq : keyInput t b.prk.bytes = b.prk := by simp only [keyInput, src]
+  have size := c.stackBytes
+  have relation := (expand_profile_sizes fast).2
+  have space : profileKeyFrameBytes fast ≤ expandLower fast := by cases fast <;> decide
+  unfold expandFrameBytes at size
+  have writable (p : Addr) (h : (profileKeyScope fast os (expandProfileKeyBase base) t b.prk.bytes).exclusive p) :
+      (expandBorrowScope fast os base b).exclusive p := by
+    rcases h with out | reserve
+    · exact .inr (.inr (regionSlice_inside _ _ _ c.valid.stack (by omega) p
+        (show block.Contains p from keyEq ▸ out)))
+    · exact .inr (.inr (regionSlice_inside _ _ _ c.valid.stack (by omega) p
+        (show work.Contains p from workEq ▸ reserve)))
+  refine ⟨?_, writable⟩
+  intro p h
+  rcases h with (input | keyImage | shaImage) | writes
+  · exact .inl (.inr (.inl (srcEq ▸ input)))
+  · exact .inl (.inl (.inr (.inl keyImage)))
+  · exact .inl (.inl (.inr (.inr (.inr shaImage))))
+  · exact .inr (writable p writes)
+
+theorem finishScope {t : Arm64.State} (stack : t.sp = expandLocalSP s)
+    (src : t.readReg64 .x0 = b.scratch.base + 8#64) (keyArg : t.readReg64 .x1 = (expandProfileKey s).base)
+    (macArg : t.readReg64 .x2 = (expandProfileDigest s).base) :
+    NestedScope (profileFinishScope fast os (expandProfileFinishBase base) t (b.scratch.bytes - 8))
+      (expandBorrowScope fast os base b) := by
+  let work := regionSlice b.stack 0 (expandLower fast)
+  let block := regionSlice b.stack (expandLower fast + 96) 64
+  let mac := regionSlice b.stack (expandLower fast + 160) 32
+  let input := regionSlice b.scratch 8 (b.scratch.bytes - 8)
+  have workEq : profileFinishWorkspace fast t = work := by
+    change Crypto.HMACSHA256.stackRegion t.sp (expandLower fast) = _
+    rw [expand_frame_finish_workspace fast s t stack, ← c.stackEq]
+  have keyEq : finishKey t = block := by
+    rw [show finishKey t = ⟨t.readReg64 .x1, 64⟩ from rfl, keyArg]
+    change expandProfileKey s = regionSlice b.stack (expandLower fast + 96) 64
+    rw [c.stackEq]
+    exact (expand_frame_local_slice fast s 96 64).symm
+  have macEq : finishMac t = mac := by
+    rw [show finishMac t = ⟨t.readReg64 .x2, 32⟩ from rfl, macArg]
+    change expandProfileDigest s = regionSlice b.stack (expandLower fast + 160) 32
+    rw [c.stackEq]
+    exact (expand_frame_local_slice fast s 160 32).symm
+  have inputEq : finishInput t (b.scratch.bytes - 8) = input := by simp only [finishInput, src, input, regionSlice]
+  have size := c.stackBytes
+  have scratchMin := c.data.scratchMin
+  unfold expandFrameBytes at size
+  have writable (p : Addr) (h : (profileFinishScope fast os (expandProfileFinishBase base) t
+      (b.scratch.bytes - 8)).exclusive p) : (expandBorrowScope fast os base b).exclusive p := by
+    rcases h with stackHit | macHit
+    · exact .inr (.inr (regionSlice_inside _ _ _ c.valid.stack (by omega) p
+        (show work.Contains p from workEq ▸ stackHit)))
+    · exact .inr (.inr (regionSlice_inside _ _ _ c.valid.stack (by omega) p
+        (show mac.Contains p from macEq ▸ macHit)))
+  refine ⟨?_, writable⟩
+  intro p h
+  rcases h with (message | blockHit | helper | shaText) | writes
+  · exact .inr (.inl (regionSlice_inside _ _ _ c.valid.scratch (by omega) p
+      (show input.Contains p from inputEq ▸ message)))
+  · exact .inr (.inr (.inr (regionSlice_inside _ _ _ c.valid.stack (by omega) p
+      (show block.Contains p from keyEq ▸ blockHit))))
+  · exact .inl (.inl (.inr (.inr (.inl helper))))
+  · exact .inl (.inl (.inr (.inr (.inr (expand_profile_sha_image fast os base ▸ shaText)))))
+  · exact .inr (writable p writes)
 
 end ProfileExpandCaller
 end Crypto.HKDFSHA256.ARM64

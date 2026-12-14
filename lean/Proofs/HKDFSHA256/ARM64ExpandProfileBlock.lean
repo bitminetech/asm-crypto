@@ -37,7 +37,7 @@ theorem ProfileExpandCaller.expand_block {fast os base s b prk info length autho
     (room : ExpandRoom b info length) (head : State)
     (prior : GrantsPreserved s.mem head.cpu.mem) (images : ExpandImages fast os base head.cpu.mem)
     (inv : LoopInvariant base b s head.cpu prk info length iteration) (more : iteration < hkdfBlockCount length) :
-    ∃ out obs, ProfileExpandPath fast os base authority head obs out ∧ ExpandImages fast os base out.cpu.mem ∧
+    ∃ out obs, ProfileExpandPath fast os base authority (expandBorrowScope fast os base b) head obs out ∧ ExpandImages fast os base out.cpu.mem ∧
       LoopInvariant base b s out.cpu prk info length (iteration + 1) ∧
       Nonempty (ProfileBlockObservations fast os base b s head prk info length iteration obs) := by
   obtain ⟨message, msgObs, msgRun, _, msgPC, msgSP, msgLive, msgRegs, encoded, infoKept, innerSize, msgFrame, ⟨msgTrace⟩⟩ :=

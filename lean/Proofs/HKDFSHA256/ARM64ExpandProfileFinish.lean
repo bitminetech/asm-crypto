@@ -22,7 +22,7 @@ theorem ProfileExpandCaller.finish_block {fast os base s b prk info length autho
     (live : ready.cpu.status = .Running) (scratch : ready.cpu.readReg64 .x21 = b.scratch.base)
     (keyAt : ∀ i : Fin 64, ready.cpu.mem.read8 (localStack s + 96#64 + BitVec.ofNat 64 i.val) = (hmacKey prk)[i.val].toBitVec)
     (encoded : EncodedByteList ready.cpu.mem (b.scratch.base + 8#64) (hkdfBlockInner prk info iteration b.scratch.bytes)) :
-    ∃ out obs, ProfileExpandPath fast os base authority ready obs out ∧ ExpandImages fast os base out.cpu.mem ∧
+    ∃ out obs, ProfileExpandPath fast os base authority (expandBorrowScope fast os base b) ready obs out ∧ ExpandImages fast os base out.cpu.mem ∧
       out.cpu.pc = routineAddress base expand + 0x190#64 ∧ out.cpu.sp = localStack s ∧ out.cpu.status = .Running ∧
       (∀ i : Fin 10, out.cpu.readReg64 (.gpr (BitVec.ofNat 5 (19 + i.val))) =
         ready.cpu.readReg64 (.gpr (BitVec.ofNat 5 (19 + i.val)))) ∧

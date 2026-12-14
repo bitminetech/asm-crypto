@@ -22,8 +22,11 @@ theorem ProfileExpandCaller.normalize_key {fast os base s b prk info length auth
     (images : ExpandImages fast os base checked.cpu.mem)
     (ready : PreflightResult base b s checked.cpu prk info length)
     (ok : expandStatus b prk info length = 0) :
-    ∃ out trace, ProfileExpandPath fast os base authority checked trace out ∧
-      ExpandKeyResult base b s out.cpu prk info length ∧ ExpandImages fast os base out.cpu.mem := by
+    ∃ out trace, ProfileExpandPath fast os base authority (expandBorrowScope fast os base b) checked trace out ∧
+      ExpandKeyResult base b s out.cpu prk info length ∧ ExpandImages fast os base out.cpu.mem ∧
+      ∃ inner, EntryKeyPath fast os (expandProfileKeyBase base)
+          ⟨keyArguments base checked.cpu, checked.fpcr⟩ prk b.prk.bytes authority inner out ∧
+        trace = rangeEvents expand 0x70 3 checked.cpu ++ inner := by
   let current := checked.cpu
   let called := keyArguments base current
   let start : State := ⟨called, checked.fpcr⟩
@@ -40,7 +43,7 @@ theorem ProfileExpandCaller.normalize_key {fast os base s b prk info length auth
     intro p inside
     exact c.spillFrame p (fun onStack => c.valid.stackInput.1 p ⟨c.savedInside p onStack, inside⟩)
   have before := images.localSteps setup.1
-  obtain ⟨result, trace, keyRun, ⟨retSP, retPC, live, _, _, regs, _, _, _, _, normalized, preserved⟩, _⟩ :=
+  obtain ⟨result, trace, keyRun, ⟨retSP, retPC, live, _, _, regs, _, _, _, _, normalized, preserved⟩, traced, _⟩ :=
     c.run_key start ⟨stack, input, output, rfl⟩ ready.live typed (prior.trans setup.1.entry_grants) before.key before.sha
   let out := result.cpu
   have retStack := retSP.trans stack
@@ -87,7 +90,7 @@ theorem ProfileExpandCaller.normalize_key {fast os base s b prk info length auth
     ⟨(keep ⟨0, by decide⟩).trans ready.params.prk, (keep ⟨1, by decide⟩).trans ready.params.info,
       (keep ⟨2, by decide⟩).trans ready.params.scratch, (keep ⟨3, by decide⟩).trans ready.params.output,
       (keep ⟨4, by decide⟩).trans ready.params.length⟩,
-    (keep ⟨6, by decide⟩).trans destination.2, ?_, ?_, ?_⟩, beforeReturn⟩
+    (keep ⟨6, by decide⟩).trans destination.2, ?_, ?_, ?_⟩, beforeReturn, _, traced, rfl⟩
   · simpa only [show start.cpu.readReg64 .x1 = localStack s + 96#64 from output] using normalized
   · intro p saved
     have workOff : ¬ (profileKeyFrame fast called).Contains p := by

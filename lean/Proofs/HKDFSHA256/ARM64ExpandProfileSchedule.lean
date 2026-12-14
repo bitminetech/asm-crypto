@@ -28,8 +28,8 @@ inductive ExpandScheduled (fast : Bool) (os : System) (base : Addr) {scope : Bor
       (last : ExpandScheduled fast os base env (tick + left.length) mid right out) :
       ExpandScheduled fast os base env tick s (left ++ right) out
 
-theorem ProfileExpandPath.running_start {fast os base authority s out trace}
-    (path : ProfileExpandPath fast os base authority s trace out) (endLive : out.cpu.status = .Running) :
+theorem ProfileExpandPath.running_start {fast os base authority scope s out trace}
+    (path : ProfileExpandPath fast os base authority scope s trace out) (endLive : out.cpu.status = .Running) :
     s.cpu.status = .Running := by
   induction path with
   | localSteps path =>
@@ -40,8 +40,47 @@ theorem ProfileExpandPath.running_start {fast os base authority s out trace}
   | finishCall caller => exact caller.live
   | append _ _ a b => exact a (b endLive)
 
-theorem ProfileExpandPath.schedule {fast os base authority s out trace}
-    (path : ProfileExpandPath fast os base authority s trace out) {scope : BorrowScope}
+private theorem scoped_after_frame {scope : BorrowScope} {m n : Arm64.Memory}
+    (initial : ScopedPermissions scope m)
+    (frame : ∀ p, ¬ scope.exclusive p → n.cells p = m.cells p) : ScopedPermissions scope n := by
+  refine ⟨?_, ?_, ?_⟩
+  · intro p readable
+    by_cases held : scope.exclusive p
+    · exact .inr held
+    · exact initial.read p (by simpa only [Arm64.Memory.perm, frame p held] using readable)
+  · intro p execute
+    by_cases held : scope.exclusive p
+    · exact .inr held
+    · exact initial.execute p (by simpa only [Arm64.Memory.perm, frame p held] using execute)
+  · intro p writable
+    by_contra notHeld
+    exact notHeld (initial.write p (by simpa only [Arm64.Memory.perm, frame p notHeld] using writable))
+
+theorem ProfileExpandPath.scoped {fast os base authority scope s out trace}
+    (path : ProfileExpandPath fast os base authority scope s trace out) (grants : ScopedPermissions scope s.cpu.mem) :
+    ScopedPermissions scope out.cpu.mem := by
+  induction path with
+  | localSteps local_ => exact local_.finish_scoped grants
+  | keyCall _ _ _ _ _ frame => exact scoped_after_frame grants frame
+  | finishCall _ _ _ _ _ _ _ frame => exact scoped_after_frame grants frame
+  | append _ _ first last => exact last (first grants)
+
+theorem ProfileExpandPath.owned {fast os base authority scope s out trace}
+    (path : ProfileExpandPath fast os base authority scope s trace out)
+    (grants : ScopedPermissions scope s.cpu.mem) (live : out.cpu.status = .Running) :
+    ∀ e ∈ trace, CallAccess scope (observedAccessEvent e) := by
+  induction path with
+  | localSteps local_ => exact local_.finish_owned grants live
+  | keyCall _ _ _ _ owns _ => exact owns
+  | finishCall _ _ _ _ _ _ owns _ => exact owns
+  | append first last firstIH lastIH =>
+    intro e present
+    rcases List.mem_append.mp present with front | back
+    · exact firstIH grants (last.running_start live) e front
+    · exact lastIH (first.scoped grants) live e back
+
+theorem ProfileExpandPath.schedule {fast os base authority scope s out trace}
+    (path : ProfileExpandPath fast os base authority scope s trace out)
     (env : BorrowEnvironment scope (fun _ => True))
     (owned : ∀ e ∈ trace, CallAccess scope (observedAccessEvent e)) (live : out.cpu.status = .Running)
     (code : ∀ i < (program (expandProfileSHA fast os base)).code.length,
@@ -54,10 +93,10 @@ theorem ProfileExpandPath.schedule {fast os base authority s out trace}
   | localSteps path =>
     obtain ⟨out, steps, cpu, cells⟩ := path.schedule env owned live tick actual cpu cells
     exact ⟨out, .localSteps steps, cpu, cells⟩
-  | keyCall _ path _ _ =>
+  | keyCall _ path _ _ _ _ =>
     obtain ⟨out, steps, cpu, cells⟩ := path.schedule env owned live code tick actual cpu cells
     exact ⟨out, .keyCall steps, cpu, cells⟩
-  | finishCall _ _ _ path _ _ =>
+  | finishCall _ _ _ path _ _ _ _ =>
     have atSHA : ∀ i < (program (Crypto.HMACSHA256.FinishProfile.armSHATarget os fast
           (expandProfileFinishBase base))).code.length,
         scope.protected (Crypto.HMACSHA256.FinishProfile.armSHATarget os fast
