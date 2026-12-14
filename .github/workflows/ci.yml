@@ -6654,7 +6654,9 @@ jobs:
           docker run --rm -v "$PWD:/src" asm-crypto-build platform/build-all.sh
       - name: Check proof registration, receipt consumption and trusted bootstrap guards
         run: |
-          python3 -I -m unittest discover -s tests/runner -p 'test_*registration.py'
+          # The linked-image mutation tests need the same LLVM as the build.
+          docker run --rm -v "$PWD:/src" asm-crypto-build \
+            python3 -IB -m unittest discover -s tests/runner -p 'test_*registration.py'
           python3 -I -m unittest discover -s tests/runner -p 'test_*_tick.py'
           python3 -I -m unittest discover -s tests/runner -p 'test_equal_manifest_transport.py'
           python3 -I tests/runner/test_tick_tables.py
