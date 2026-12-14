@@ -209,6 +209,21 @@ PRODUCTION_CALLERS = {
 }
 
 
+def rv_order_address(caller, pc, setup):
+    # Interpolation retains the order pointer in s5 for use after the call.
+    if caller == "crypto_kzg_interpolate":
+        move, upper, lower, to_arg = struct.unpack("<HIIH", setup)
+        require(move == 0x85aa and upper & 0xfff == 0xa97 and
+                lower & 0xfffff == 0xa8a93 and to_arg == 0x8556,
+                "invalid RV interpolation roots arguments")
+    else:
+        move, upper, lower = struct.unpack("<HII", setup)
+        require(move == 0x85aa and upper & 0xfff == 0x517 and lower & 0xfffff == 0x50513,
+                "invalid RV roots arguments")
+    auipc = pc - len(setup) + 2
+    return auipc + fr.signed(upper >> 12, 20) * 4096 + fr.signed(lower >> 20, 12)
+
+
 def linked_production_callers(executable, isa, nm, objdump):
     _, size, _, _ = LAYOUT[isa]
     roots = find_local(executable, WRAPPER, nm, size)
@@ -238,10 +253,8 @@ def linked_production_callers(executable, isa, nm, objdump):
             literal = pc - 4 + fr.signed(((adr >> 5 & 0x7ffff) << 2) | (adr >> 29 & 3), 21)
             call = read(pc, 4)
         else:
-            move, upper, lower = struct.unpack("<HII", read(pc - 10, 10))
-            require(move == 0x85aa and upper & 0xfff == 0x517 and lower & 0xfffff == 0x50513,
-                    f"{executable}: invalid RV roots arguments")
-            literal = pc - 8 + fr.signed(upper >> 12, 20) * 4096 + fr.signed(lower >> 20, 12)
+            length = 12 if caller == "crypto_kzg_interpolate" else 10
+            literal = rv_order_address(caller, pc, read(pc - length, length))
             call = read(pc, 4)
         require(power.call_target(call, pc, 0, isa) == roots and literal % 8 == 0,
                 f"{executable}: incorrect roots entry or misaligned order")

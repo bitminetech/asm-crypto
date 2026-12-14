@@ -17,7 +17,7 @@ open Crypto.BlsFp12Conjugate (slice slice_valid slice_inside)
 
 def text (s : Cpu) (i : Image) : Region := ⟨i.addr s, byteLength i.bytes⟩
 
-def pool (s : Cpu) : Region := ⟨(anchor s .multiply).rip + 58848#64, 56⟩
+def pool (s : Cpu) : Region := ⟨(anchor s .multiply).rip + 59440#64, 56⟩
 
 def parameters (s : Cpu) : BorrowScope where
   shared p := (∃ i : Image, (text s i).Contains p) ∨ (pool s).Contains p ∨

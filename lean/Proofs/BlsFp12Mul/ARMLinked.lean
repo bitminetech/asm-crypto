@@ -1,6 +1,6 @@
 import Proofs.Poly1305.ARM64Linked
 import Proofs.BlsFp12Mul.ARMFragments
-import Proofs.BlsFp6Mul.ARMTraceTail
+import Proofs.BlsFp6Mul.ARMLinked
 import Proofs.BlsFp6MulV.ARMTrace
 import Proofs.BlsFp6Add.ARMEqual
 import Proofs.BlsFp6Sub.ARMEqual

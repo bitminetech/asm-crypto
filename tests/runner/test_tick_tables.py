@@ -4,6 +4,9 @@ import copy
 import hashlib
 import importlib.util
 import json
+import re
+import subprocess
+import textwrap
 import shutil
 from pathlib import Path
 import tempfile
@@ -24,6 +27,29 @@ def digest(data):
 
 
 class CommandLineTests(unittest.TestCase):
+    def test_results_shell_and_receipt_routes(self):
+        workflow = (REPOSITORY / ".github/workflows/ci.yml").read_text()
+        step = workflow.split("      - name: Write the tick tables\n", 1)[1].split("\n      - ", 1)[0]
+        script = textwrap.dedent(step.split("\n        run: |\n", 1)[1])
+        subprocess.run(["bash", "-n"], input=script, text=True, check=True)
+        # Each job must hand the CLI its own receipt, independently of the others.
+        args = ["results", "build"]
+        for name in ("hkdf-extract", "hkdf-expand", "sha512-final", "sha512-update"):
+            job = name + ("-equal" if name.startswith("hkdf") else "")
+            variable = job.upper().replace("-", "_") + "_PROOFS_RESULT"
+            path = f"proof-downloads/{job}-proof-checks/checked-equal-{name}.json"
+            start = f'if [ "${variable}" = success ] && [ -f {path} ]; then'
+            self.assertEqual(script.count(start), 1)
+            body = script.split(start, 1)[1].split("\nfi\n", 1)[0]
+            routes = re.findall(r"^  args\+=\(([^\n]+)\)$", body, re.M)
+            self.assertEqual(routes, [f"--{name}-equal-receipt {path}"])
+            args.extend(routes[0].split())
+        with patch.object(tick, "main", autospec=True) as write_tables:
+            tick.cli(args)
+        for option, path in zip(args[2::2], args[3::2]):
+            field = option[2:].replace("-equal-receipt", "_receipt_path").replace("-", "_")
+            self.assertEqual(write_tables.call_args.kwargs[field], path)
+
     def test_aead_uses_separate_equal_receipts(self):
         with patch.object(tick, "main", autospec=True) as write_tables:
             tick.cli(["results", "build", "--aead-decrypt-equal-receipt", "decrypt.json",
@@ -101,6 +127,56 @@ class Poly1305DependencyTests(unittest.TestCase):
                 for leaf in leaves:
                     expected = {} if missing == leaf else {"linux-arm64": {functions[leaf]}}
                     self.assertEqual(claims[f"{leaf}_claims"], expected)
+
+
+class ReportingTests(unittest.TestCase):
+    def test_direct_failure_wins_over_passing_caller_and_variant(self):
+        with tempfile.TemporaryDirectory() as results:
+            path = Path(results) / "results-linux-arm64.txt"
+            path.write_text("FUNCTION helper PASS\nFUNCTION helper FAIL\nFUNCTION entry PASS\n")
+            self.assertFalse(tick.tick("helper", "L0", "linux", "arm64", results,
+                                       {"helper": {"entry"}}, {"entry": "L2"}))
+
+    def test_l3_is_an_entry_and_needs_its_own_vectors(self):
+        with tempfile.TemporaryDirectory() as results:
+            path = Path(results) / "results-linux-arm64.txt"
+            path.write_text("FUNCTION outer PASS\n")
+            doc = Path(results) / "entry.md"
+            doc.write_text("## Function `entry`\n- Role: L3.\n")
+            with patch.object(tick.glob, "glob", return_value=[str(doc)]):
+                roles = dict(tick.documented()[0][1])
+            self.assertEqual(roles["entry"], "L3")
+            roles["outer"] = "L2"
+            graph = {"entry": {"outer"}, "helper": {"entry"}}
+            self.assertFalse(tick.tick("entry", roles["entry"], "linux", "arm64", results, graph, roles))
+            self.assertFalse(tick.tick("helper", "L0", "linux", "arm64", results, graph, roles))
+
+    def test_linux_only_claim_does_not_cover_other_supported_targets(self):
+        with tempfile.TemporaryDirectory() as results:
+            for system in tick.OSES:
+                (Path(results) / f"results-{system}-arm64.txt").write_text("FUNCTION unit PASS\n")
+            table = tick.table("unit", "L2", results, {isa: {} for isa, _ in tick.ISAS}, {},
+                               hmac_claims={"linux-arm64": {"unit"}})
+            self.assertIn("| ARM64 | ✅ | ✅ | ✅ |  |", table)
+
+    def test_heatmap_requires_unique_rows_and_every_proof_cell(self):
+        spec = importlib.util.spec_from_file_location("heatmap", Path(__file__).with_name("heatmap.py"))
+        heatmap = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(heatmap)
+        with tempfile.TemporaryDirectory() as tmp:
+            doc = Path(tmp) / "unit.md"
+            text = ("## Function `unit`\n\n## Results\n\n### `unit`\n\n| ISA | Linux | Windows | macOS | `equal` | `extra` |\n"
+                    "|---|---|---|---|---|---|\n| x86-64 | ✅ | ✅ | ✅ | ✅ | ✅ |\n"
+                    "| ARM64 | ✅ | ✅ | ✅ | ✅ |  |\n| RISC-V | ✅ |  |  | ✅ | ✅ |\n")
+            with patch.object(heatmap.glob, "glob", return_value=[str(doc)]):
+                doc.write_text(text)
+                self.assertEqual(heatmap.functions(), [("unit", "unit", 2)])
+                for broken in (text.split("## Results")[0], text + text, text.replace("ARM64", "x86-64"), text.replace(" | ✅ | ✅ |\n", " |\n"),
+                               text.replace("RISC-V | ✅ |  |", "RISC-V | ✅ | ✅ |"),
+                               text.replace("`equal`", "`unknown`")):
+                    doc.write_text(broken)
+                    with self.assertRaises(ValueError):
+                        heatmap.functions()
 
 
 class ReceiptTests(unittest.TestCase):
@@ -582,8 +658,9 @@ class AesCoreReceiptTests(unittest.TestCase):
             roles = {helper: "L0", entry: "L2"}
             for target in AES_CORE.targets:
                 (root / f"results-{target}.txt").write_text(f"FUNCTION {entry} PASS\n")
-            legacy_only = tick.table(helper, "L0", root, graphs, roles, aes_core_claims=claims)
-            self.assertIn("| ARM64 | ✅ | ✅ | ✅ |  |", legacy_only)
+            legacy = tick.table(helper, "L0", root, graphs, roles, aes_core_claims=claims)
+            self.assertIn("| ARM64 | ✅ | ✅ | ✅ |  |", legacy)
+            self.assertIn("| RISC-V | ✅ |  |  |  |", legacy)
             from aes128_mix_equal import LOGS, PROFILES, digest as hash_mix, encode, receipt, validate_receipt
             manifest = {"expected_statement_sha256": "7" * 64, "source_closure_sha256": "8" * 64}
             mix_artifacts = {profile: {"image_sha256": "9" * 64} for profile in PROFILES}

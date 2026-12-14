@@ -53,8 +53,8 @@ private theorem add_result {base : Word} {output : Fin 10} {lhs rhs : Operand} {
   have pool : Crypto.BlsFpAdd.ARM64.constantAddr s = (constantPool base).base := by
     unfold Crypto.BlsFpAdd.ARM64.constantAddr
     rw [place.pc, BitVec.add_assoc]
-    change base + (BitVec.ofInt 64 arm64AddDelta + 57352#64) = base + 54776#64
-    rw [show BitVec.ofInt 64 arm64AddDelta + 57352#64 = 54776#64 by decide +kernel]
+    change base + (BitVec.ofInt 64 arm64AddDelta + 57416#64) = base + 54840#64
+    rw [show BitVec.ofInt 64 arm64AddDelta + 57416#64 = 54840#64 by decide +kernel]
   have poolRead : Reads s.mem (Crypto.BlsFpAdd.ARM64.constantAddr s) := by
     rw [pool]; exact read_modulus c ctx
   have poolValue : readWords s.mem (Crypto.BlsFpAdd.ARM64.constantAddr s) = Crypto.BlsFpNeg.modulusWords := by
@@ -97,8 +97,8 @@ private theorem sub_result {base : Word} {output : Fin 10} {lhs rhs : Operand} {
   have pool : Crypto.BlsFpSub.ARM64.constantAddr s = (constantPool base).base := by
     unfold Crypto.BlsFpSub.ARM64.constantAddr
     rw [place.pc, BitVec.add_assoc]
-    change base + (BitVec.ofInt 64 arm64SubDelta + 57208#64) = base + 54776#64
-    rw [show BitVec.ofInt 64 arm64SubDelta + 57208#64 = 54776#64 by decide +kernel]
+    change base + (BitVec.ofInt 64 arm64SubDelta + 57272#64) = base + 54840#64
+    rw [show BitVec.ofInt 64 arm64SubDelta + 57272#64 = 54840#64 by decide +kernel]
   have poolRead : Reads s.mem (Crypto.BlsFpSub.ARM64.constantAddr s) := by
     rw [pool]; exact read_modulus c ctx
   have poolValue : readWords s.mem (Crypto.BlsFpSub.ARM64.constantAddr s) = Crypto.BlsFpNeg.modulusWords := by

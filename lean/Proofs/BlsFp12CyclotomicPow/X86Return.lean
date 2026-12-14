@@ -1,3 +1,4 @@
+import Proofs.BlsFp12CyclotomicPow.X86Read
 import Proofs.BlsFp12CyclotomicPow.X86Entry
 
 set_option autoImplicit false
@@ -76,14 +77,6 @@ structure Returned (original before out : Cpu) : Prop where
   saved : ∀ i : Fin 6, out.regs.get (savedReg i) = original.regs.get (savedReg i)
   live : out.ms = none
   memory : out.mem = before.mem
-
-theorem read64_agree (m n : Mem) (p : Val)
-    (bytes : ∀ i : Fin 8, m.read (p + BitVec.ofNat 64 i.val) = n.read (p + BitVec.ofNat 64 i.val)) :
-    m.readSize .q p = n.readSize .q p := by
-  rw [byteView_read64, byteView_read64]
-  apply Crypto.HMACSHA256.ARM64.read64_eq_of_cells _
-  intro i
-  simp only [byteView, Arm64.Memory.ofFn, bytes]
 
 theorem return_effect {base : Val} (c : Invocation base) {s : Cpu} (ready : ReturnReady c s) :
     Returned c.cpu s (execute release s) := by

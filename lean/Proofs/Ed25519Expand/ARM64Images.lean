@@ -11,7 +11,7 @@ inductive LinkProfile where
   | windowsBaseline
   | windowsSha
 
-def windowsShaCall : Array UInt8 := #[0xbd, 0x17, 0x00, 0x94]
+def windowsShaCall : Array UInt8 := #[0xc1, 0x17, 0x00, 0x94]
 
 def expandImage (windows : LinkProfile) :=
   let old := match windows with
@@ -24,8 +24,8 @@ def expandProgram (windows : LinkProfile) := routineImage (expandImage windows)
 
 def expandHashOffset (windows : LinkProfile) : BitVec 64 := match windows with
   | .unix => (-3184#64)
-  | .windowsBaseline => 24336#64
-  | .windowsSha => 24400#64
+  | .windowsBaseline => 24352#64
+  | .windowsSha => 24416#64
 def expandCall (windows : LinkProfile) : Arm64.Instr := .bl (expandHashOffset windows - 92#64)
 def expandSave := callerEnter 64#12
 def expandRestore := callerLeave 64#12

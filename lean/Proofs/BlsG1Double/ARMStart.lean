@@ -71,14 +71,14 @@ theorem capture_context {base : Word} (c : Invocation base) : Context base c.cpu
   · rw [← c.modulusMatches]
     have extent : (fieldRegion (constantPool base).base).Valid := by
       have fit := c.poolValid
-      change (base+54776#64).toNat + 56 ≤ 2^64 at fit
-      change (base+54776#64).toNat + 48 ≤ 2^64
+      change (base+54840#64).toNat + 56 ≤ 2^64 at fit
+      change (base+54840#64).toNat + 48 ≤ 2^64
       omega
     apply read_field_agree _ extent
     intro p inside
     apply pool
-    change (base+54776#64).toNat ≤ p.toNat ∧ p.toNat < (base+54776#64).toNat+48 at inside
-    exact ⟨inside.1, by change _ < (base+54776#64).toNat+56; omega⟩
+    change (base+54840#64).toNat ≤ p.toNat ∧ p.toNat < (base+54840#64).toNat+48 at inside
+    exact ⟨inside.1, by change _ < (base+54840#64).toNat+56; omega⟩
   · rw [← c.inverseMatches]
     apply read64_eq_of_cells
     intro j

@@ -21,7 +21,7 @@ def adds : List Op :=
     addPair 16 24 4 ++ addPair 17 32 4 ++ addPair 5 40 4
 
 def locate : List Op :=
-  [scalar (.auipc 11 45056) 4, scalar (.addi 11 11 (-1428)) 4, scalar (.addi 29 0 0) 2]
+  [scalar (.auipc 11 45056) 4, scalar (.addi 11 11 (-1284)) 4, scalar (.addi 29 0 0) 2]
 
 def borrowFrom (r : Reg) (off : Int) : List Op :=
   [scalar (.load .double 6 11 off) 4,

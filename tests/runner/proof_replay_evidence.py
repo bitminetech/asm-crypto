@@ -717,6 +717,33 @@ def job_name(proof_name):
     return PROOF_JOBS.get(proof_name, proof_name)
 
 
+def expand_setup_steps(workflow):
+    """Expand ci.yml's whole-step aliases for the per-job replay digest.
+
+    Keep the original step text, including the Lean version and checksum.
+    Only a complete step can be shared. Unknown references cannot use a
+    previously verified job.
+    """
+    anchors = {}
+
+    def expand(match):
+        name, body, alias = match.groups()
+        if alias is not None:
+            if alias not in anchors:
+                raise Ineligible(f"unresolved CI step alias: {alias}")
+            return anchors[alias]
+        if name in anchors or not body.startswith(("        name: ", "        uses: ")):
+            raise Ineligible(f"invalid CI step anchor: {name}")
+        anchors[name] = "      - " + body[8:]
+        return anchors[name]
+
+    expanded = re.sub(r"^      - (?:&([\w-]+)\n((?:        [^\n]*\n)+)|\*([\w-]+)\n)",
+                      expand, workflow, flags=re.M)
+    if re.search(r"^      - [*&]", expanded, re.M):
+        raise Ineligible("unsupported shared CI step")
+    return expanded
+
+
 def keys(root, build, name, statement, requirements, claims, scoped_requirements=None,
          navigation_requirements=None):
     job_id = job_name(name)
@@ -731,6 +758,7 @@ def keys(root, build, name, statement, requirements, claims, scoped_requirements
     # The dispatch step, release checksum and Lean-side commands are part of
     # the recipe. Changes to other jobs leave this job's identity stable.
     workflow = (root / ".github/workflows/ci.yml").read_text()
+    workflow = expand_setup_steps(workflow)
     job = re.search(rf"^  {re.escape(job_id)}-proofs:\n.*?(?=^  [\w-]+:|\Z)", workflow, re.M | re.S)
     if job is None:
         raise Ineligible(f"missing {name} producer job")

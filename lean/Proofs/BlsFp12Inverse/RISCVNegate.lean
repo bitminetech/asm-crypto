@@ -18,7 +18,7 @@ private theorem linked_pool {outer s : CPU} (here : s.pc = (anchor outer riscvNe
     BlsFp6Neg.RISCV64.constants s = shortPool outer := by
   change (⟨s.pc + BitVec.ofInt 64 BlsFp6Neg.riscvReferenceDelta +
     BitVec.ofInt 64 BlsFp2Neg.riscvReferenceDelta + BitVec.ofNat 64 BlsFpNeg.riscvModulusOffset, 48⟩ : Region) =
-    ⟨outer.pc + BitVec.ofInt 64 riscvMulDelta + BitVec.ofInt 64 BlsFp6Mul.riscvMulDelta + 34520#64, 48⟩
+    ⟨outer.pc + BitVec.ofInt 64 riscvMulDelta + BitVec.ofInt 64 BlsFp6Mul.riscvMulDelta + 34664#64, 48⟩
   rw [here]
   simp only [anchor, BitVec.add_assoc]
   rfl

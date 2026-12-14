@@ -24,7 +24,7 @@ structure LoadedInputs (s out : CPU) : Prop where
   right : out.reg 12 = s.reg 12
   link : out.reg 1 = s.reg 1
   stack : out.reg 2 = s.reg 2
-  table : out.reg 23 = s.pc + 46212#64
+  table : out.reg 23 = s.pc + 46356#64
   left : inputWords out = loadWords s.mem (s.reg 11)
   clear : pack (shiftedWords out) = 0
 
@@ -34,7 +34,7 @@ private theorem load_shape : loadInputs =
     [scalar (.load .double 13 11 0) 2, scalar (.load .double 14 11 8) 2,
       scalar (.load .double 15 11 16) 2, scalar (.load .double 16 11 24) 4,
       scalar (.load .double 17 11 32) 4, scalar (.load .double 8 11 40) 2,
-      scalar (.auipc 23 45056) 4, scalar (.addi 23 23 1140) 4,
+      scalar (.auipc 23 45056) 4, scalar (.addi 23 23 1284) 4,
       scalar (.addi 5 0 0) 2, scalar (.addi 6 0 0) 2, scalar (.addi 7 0 0) 2,
       scalar (.addi 28 0 0) 2, scalar (.addi 29 0 0) 2,
       scalar (.addi 30 0 0) 2, scalar (.addi 9 0 0) 2] := by decide +kernel

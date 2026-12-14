@@ -16,7 +16,7 @@ open Crypto.BlsFpSub.ARM64 (Reads Writes)
 open Crypto.HMACSHA256.ARM64 (ScopedPermissions)
 open Crypto.BlsFp12Conjugate (slice slice_valid slice_inside slices_disjoint)
 
-def constantPool (base : Word) : Region := ⟨base + 54776#64, 56⟩
+def constantPool (base : Word) : Region := ⟨base + 54840#64, 56⟩
 def stackRegion (s : Arm64.State) : Region := ⟨s.sp - 608#64, 608⟩
 def imageRegion (base : Word) : Image → Region
   | .wrapper => ⟨base, 652⟩

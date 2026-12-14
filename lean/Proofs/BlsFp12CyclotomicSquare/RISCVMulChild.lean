@@ -84,7 +84,7 @@ noncomputable def nested_multiply_inputs {base : Addr} (c : Invocation base) {s 
     rw [src]
   have rs : BlsFp2Mul.RISCV64.stack cpu = (layout c.cpu).child := mul_stack go.stack
   have rt : BlsFp2Mul.RISCV64.constants cpu = constants c.cpu := by
-    change (⟨s.pc + 34520#64, 56⟩ : Region) = _
+    change (⟨s.pc + 34664#64, 56⟩ : Region) = _
     rw [pc]
     rfl
   have sValid : (layout c.cpu).child.Valid := by

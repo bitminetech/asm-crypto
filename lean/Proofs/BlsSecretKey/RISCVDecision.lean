@@ -30,7 +30,7 @@ theorem combine_effect (s : CPU) : Combined s (execute combine s) := by
     by_cases h14 : s.regs[14] = 0#64 <;> by_cases h15 : s.regs[15] = 0#64 <;> simp_all
 
 structure Located (s out : CPU) : Prop where
-  address : out.reg 29#5 = s.pc + 0x6578#64
+  address : out.reg 29#5 = s.pc + 0x6598#64
   borrow : out.reg 5#5 = flagWord false
   memory : out.mem = s.mem
   pc : out.pc = s.pc + 10#64

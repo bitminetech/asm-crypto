@@ -93,7 +93,17 @@ def source_paths(manifest):
 
 
 def decode(encoded, shared_sources_b64=None):
-    raw = base64.b64decode(encoded, validate=True)
+    # A denser envelope keeps the full set of external manifests within the
+    # repository variable budget. The selected SHA-256 still binds the same
+    # decoded manifest. The colon is outside the legacy base64 alphabet.
+    if isinstance(encoded, str):
+        encoded = encoded.encode("ascii")
+    if encoded.startswith(b"b85:"):
+        raw = base64.b85decode(encoded[4:])
+        if base64.b85encode(raw) != encoded[4:] or not raw.startswith((b"\x1f\x8b", b"BZh")):
+            raise ValueError("invalid compressed base85 proof manifest")
+    else:
+        raw = base64.b64decode(encoded, validate=True)
     if raw.startswith((REFERENCED_SOURCES, INDEXED_SOURCES)):
         indexed = raw.startswith(INDEXED_SOURCES)
         prefix = INDEXED_SOURCES if indexed else REFERENCED_SOURCES

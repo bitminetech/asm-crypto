@@ -18,7 +18,7 @@ open Crypto.Keccak256 (byteLength)
 
 def stackRegion (s : Cpu) : Region := ⟨s.regs.get .rsp-600#64,600⟩
 def linkRegion (s : Cpu) : Region := ⟨s.regs.get .rsp,8⟩
-def poolRegion (base : Val) : Region := ⟨base+67968#64,56⟩
+def poolRegion (base : Val) : Region := ⟨base+68560#64,56⟩
 def imageRegion (base : Val) (r : Image) : Region := ⟨r.address base,byteLength r.bytes⟩
 
 def scopeAt (base : Val) (s : Cpu) : BorrowScope where

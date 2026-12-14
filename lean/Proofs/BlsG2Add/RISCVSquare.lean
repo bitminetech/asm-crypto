@@ -58,11 +58,11 @@ noncomputable def nested_square_inputs {base : Addr} (c : Invocation base) {s : 
     exact operand_pair _ _
   have rs : BlsFp2Square.RISCV64.stack cpu = (layout c.cpu).spill := square_stack go.stack
   have rt : BlsFp2Square.RISCV64.constants cpu = constants c.cpu := by
-    change (⟨s.pc + 34328#64, 56⟩ : Region) = _
+    change (⟨s.pc + 34472#64, 56⟩ : Region) = _
     rw [pc]
     simp only [anchor, delta, constants, doubleAnchor,BlsG2Double.RISCV64.constants,BitVec.add_assoc]
-    have offset : BitVec.ofInt 64 riscvSquareDelta + 34328#64 =
-        BitVec.ofInt 64 riscvMulDelta + 34520#64 := by decide +kernel
+    have offset : BitVec.ofInt 64 riscvSquareDelta + 34472#64 =
+        BitVec.ofInt 64 riscvMulDelta + 34664#64 := by decide +kernel
     rw [offset]
     congr 1
   have sValid := child_valid c

@@ -23,7 +23,7 @@ def layout (s : CPU) : Layout :=
   ⟨s.reg 10, s.reg 11, s.reg 2 - 1456#64, ⟨s.reg 2 - 1840#64, 384⟩⟩
 
 def stack (s : CPU) : Region := ⟨s.reg 2 - 1840#64, 1840⟩
-def constants (s : CPU) : Region := ⟨s.pc + BitVec.ofInt 64 riscvMul2Delta + 34520#64, 56⟩
+def constants (s : CPU) : Region := ⟨s.pc + BitVec.ofInt 64 riscvMul2Delta + 34664#64, 56⟩
 
 def anchor (s : CPU) (c : Callee) : CPU := { s with pc := s.pc + BitVec.ofInt 64 c.rvDelta }
 

@@ -28,14 +28,14 @@ theorem Context.after_child {base : Word} {i a b : Arm64.State} {stage : Stage}
   · rw [← context.modulus]
     have fieldValid : (fieldRegion (constantPool base).base).Valid := by
       have fit := c.poolValid
-      change (base + 54776#64).toNat + 56 ≤ 2^64 at fit
-      change (base + 54776#64).toNat + 48 ≤ 2^64
+      change (base + 54840#64).toNat + 56 ≤ 2^64 at fit
+      change (base + 54840#64).toNat + 48 ≤ 2^64
       omega
     apply read_field_agree _ fieldValid
     intro p inside
     apply same
-    change (base + 54776#64).toNat ≤ p.toNat ∧ p.toNat < (base + 54776#64).toNat + 48 at inside
-    exact ⟨inside.1, by change _ < (base + 54776#64).toNat + 56; omega⟩
+    change (base + 54840#64).toNat ≤ p.toNat ∧ p.toNat < (base + 54840#64).toNat + 48 at inside
+    exact ⟨inside.1, by change _ < (base + 54840#64).toNat + 56; omega⟩
   · rw [← context.inverse]
     apply read64_eq_of_cells
     intro j

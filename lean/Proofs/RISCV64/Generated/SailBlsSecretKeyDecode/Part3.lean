@@ -91,7 +91,7 @@ private theorem agrees_5c (s : RegisterMachine)
 
 private theorem agrees_5d (s : RegisterMachine)
     (profile : DecodeProfile s) : (ChunkImageDecodeAt polyInstruction Crypto.Poly1305.RISCV64.decodeChunk Crypto.BlsSecretKey.RISCV64.instructions) s 0x5d := by
-  sail_decode32 (0x578e8e93#32) in s under profile as polyInstruction
+  sail_decode32 (0x598e8e93#32) in s under profile as polyInstruction
     agrees ((fun idx => Crypto.Poly1305.RISCV64.decodeChunk Crypto.BlsSecretKey.RISCV64.instructions[idx]!) 0x5d)
 
 private theorem agrees_5e (s : RegisterMachine)

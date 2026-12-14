@@ -37,7 +37,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [0, 1, 2, 3]
+        shard: [0, 1, 2, 3, 4, 5, 6, 7]
     env:
       VERIFIED_REPLAY_INDEX: trusted-replay-index.json
       VERIFIED_REPLAY_DIR: verified-replays
@@ -142,6 +142,20 @@ jobs:
           cmp build/lean-vector-inputs.json "$RUNNER_TEMP/lean-vector-inputs.json"
       - name: Check the exact SHA-256 vector hashes
         run: python3 -I trusted/tests/runner/legacy_sha256_replay.py vectors current-vectors
+      - name: Install the pinned Lean toolchain once for this shard
+        run: |
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/pinned-lean.tar.zst" https://github.com/leanprover/lean4/releases/download/v4.29.1/lean-4.29.1-linux.tar.zst
+          echo "bf062d29556d655685fb287563c249ad6a8fde34352c18b5e32568a595c1aec1  $RUNNER_TEMP/pinned-lean.tar.zst" | sha256sum -c -
+          mkdir -p "$RUNNER_TEMP/pinned-lean"
+          tar --zstd -xf "$RUNNER_TEMP/pinned-lean.tar.zst" -C "$RUNNER_TEMP/pinned-lean" --strip-components=1
+          rm "$RUNNER_TEMP/pinned-lean.tar.zst"
+          echo "$RUNNER_TEMP/pinned-lean/bin" >> "$GITHUB_PATH"
+      - name: Install cross tools for native verification
+        if: matrix.shard >= 4
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang-18 llvm-18 lld-18 qemu-user gcc-aarch64-linux-gnu gcc-riscv64-linux-gnu libc6-dev-arm64-cross libc6-dev-riscv64-cross
+          echo "/usr/lib/llvm-18/bin" >> "$GITHUB_PATH"
       - name: Validate external pin before importing candidate validators
         if: >-
           matrix.shard == 0 &&
@@ -285,11 +299,7 @@ jobs:
             --env SOURCE_DATE_EPOCH=0 --env LEAN_NUM_THREADS=2 \
             --volume "$PWD/candidate:/src" asm-crypto-hkdf-replay sh platform/build-all.sh
           docker run --rm asm-crypto-hkdf-replay tar -C /opt -cf - llvm | tar -C "$RUNNER_TEMP" -xf -
-          curl -fsSL --retry 3 -o "$RUNNER_TEMP/hkdf-extract-lean.tar.zst" https://github.com/leanprover/lean4/releases/download/v4.29.1/lean-4.29.1-linux.tar.zst
-          echo "bf062d29556d655685fb287563c249ad6a8fde34352c18b5e32568a595c1aec1  $RUNNER_TEMP/hkdf-extract-lean.tar.zst" | sha256sum -c -
-          mkdir -p "$RUNNER_TEMP/hkdf-extract-lean"
-          tar --zstd -xf "$RUNNER_TEMP/hkdf-extract-lean.tar.zst" -C "$RUNNER_TEMP/hkdf-extract-lean" --strip-components=1
-          export PATH="$RUNNER_TEMP/llvm/bin:$RUNNER_TEMP/hkdf-extract-lean/bin:$PATH"
+          export PATH="$RUNNER_TEMP/llvm/bin:$RUNNER_TEMP/pinned-lean/bin:$PATH"
           python3 -I trusted/tests/runner/hmac_equal.py verify --hkdf-extract \
             --candidate candidate --build candidate/build --vectors current-vectors \
             --native-docker asm-crypto-hkdf-replay \
@@ -331,11 +341,7 @@ jobs:
             --env SOURCE_DATE_EPOCH=0 --env LEAN_NUM_THREADS=2 \
             --volume "$PWD/candidate:/src" asm-crypto-hkdf-replay sh platform/build-all.sh
           docker run --rm asm-crypto-hkdf-replay tar -C /opt -cf - llvm | tar -C "$RUNNER_TEMP" -xf -
-          curl -fsSL --retry 3 -o "$RUNNER_TEMP/hkdf-expand-lean.tar.zst" https://github.com/leanprover/lean4/releases/download/v4.29.1/lean-4.29.1-linux.tar.zst
-          echo "bf062d29556d655685fb287563c249ad6a8fde34352c18b5e32568a595c1aec1  $RUNNER_TEMP/hkdf-expand-lean.tar.zst" | sha256sum -c -
-          mkdir -p "$RUNNER_TEMP/hkdf-expand-lean"
-          tar --zstd -xf "$RUNNER_TEMP/hkdf-expand-lean.tar.zst" -C "$RUNNER_TEMP/hkdf-expand-lean" --strip-components=1
-          export PATH="$RUNNER_TEMP/llvm/bin:$RUNNER_TEMP/hkdf-expand-lean/bin:$PATH"
+          export PATH="$RUNNER_TEMP/llvm/bin:$RUNNER_TEMP/pinned-lean/bin:$PATH"
           python3 -I trusted/tests/runner/hmac_equal.py verify --hkdf-expand \
             --candidate candidate --build candidate/build --vectors current-vectors \
             --native-docker asm-crypto-hkdf-replay \
@@ -377,11 +383,7 @@ jobs:
             --env SOURCE_DATE_EPOCH=0 --env LEAN_NUM_THREADS=2 \
             --volume "$PWD/candidate:/src" asm-crypto-aes-sbox-replay sh platform/build-all.sh
           docker run --rm asm-crypto-aes-sbox-replay tar -C /opt -cf - llvm | tar -C "$RUNNER_TEMP" -xf -
-          curl -fsSL --retry 3 -o "$RUNNER_TEMP/aes128-sbox-lean.tar.zst" https://github.com/leanprover/lean4/releases/download/v4.29.1/lean-4.29.1-linux.tar.zst
-          echo "bf062d29556d655685fb287563c249ad6a8fde34352c18b5e32568a595c1aec1  $RUNNER_TEMP/aes128-sbox-lean.tar.zst" | sha256sum -c -
-          mkdir -p "$RUNNER_TEMP/aes128-sbox-lean"
-          tar --zstd -xf "$RUNNER_TEMP/aes128-sbox-lean.tar.zst" -C "$RUNNER_TEMP/aes128-sbox-lean" --strip-components=1
-          export PATH="$RUNNER_TEMP/llvm/bin:$RUNNER_TEMP/aes128-sbox-lean/bin:$PATH"
+          export PATH="$RUNNER_TEMP/llvm/bin:$RUNNER_TEMP/pinned-lean/bin:$PATH"
           python3 -I trusted/tests/runner/hmac_equal.py verify --aes128-sbox \
             --candidate candidate --build candidate/build --vectors current-vectors \
             --native-docker asm-crypto-aes-sbox-replay \
@@ -429,8 +431,7 @@ jobs:
       - name: Validate ChaCha20 XOR on thirteen profiles
         if: >-
           matrix.shard == 2 &&
-          ((vars.CHACHA20_XOR_EXPECTED_MANIFEST_B64 != '' || vars.CHACHA20_XOR_EXPECTED_MANIFEST_SHA256 != '') &&
-           (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'chacha-proofs')))
+          (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'chacha-proofs'))
         env:
           SOURCE_DATE_EPOCH: "0"
           LEAN_NUM_THREADS: "2"
@@ -440,11 +441,7 @@ jobs:
           export PATH="/usr/lib/llvm-18/bin:$PATH"
           sudo apt-get update
           sudo apt-get install -y clang-18 llvm-18 lld-18 qemu-user gcc-aarch64-linux-gnu gcc-riscv64-linux-gnu libc6-dev-arm64-cross libc6-dev-riscv64-cross
-          curl -fsSL --retry 3 -o "$RUNNER_TEMP/chacha20-xor-lean.tar.zst" https://github.com/leanprover/lean4/releases/download/v4.29.1/lean-4.29.1-linux.tar.zst
-          echo "bf062d29556d655685fb287563c249ad6a8fde34352c18b5e32568a595c1aec1  $RUNNER_TEMP/chacha20-xor-lean.tar.zst" | sha256sum -c -
-          mkdir -p "$RUNNER_TEMP/chacha20-xor-lean"
-          tar --zstd -xf "$RUNNER_TEMP/chacha20-xor-lean.tar.zst" -C "$RUNNER_TEMP/chacha20-xor-lean" --strip-components=1
-          export PATH="/usr/lib/llvm-18/bin:$RUNNER_TEMP/chacha20-xor-lean/bin:$PATH"
+          export PATH="/usr/lib/llvm-18/bin:$RUNNER_TEMP/pinned-lean/bin:$PATH"
           export CHACHA20_VECTORS="$PWD/current-vectors"
           chmod +x build/linux-x86_64/runner{,-sha} build/linux-arm64/runner{,-sha} build/linux-riscv64/runner
           ulimit -s 524288
@@ -457,8 +454,7 @@ jobs:
       - name: Publish ChaCha20 XOR technical receipt
         if: >-
           matrix.shard == 2 &&
-          ((vars.CHACHA20_XOR_EXPECTED_MANIFEST_B64 != '' || vars.CHACHA20_XOR_EXPECTED_MANIFEST_SHA256 != '') &&
-           (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'chacha-proofs')))
+          (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'chacha-proofs'))
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: chacha20-xor-equal-checked
@@ -466,8 +462,7 @@ jobs:
       - name: Validate ChaCha20-Poly1305 encryption on thirteen profiles
         if: >-
           matrix.shard == 2 &&
-          ((vars.AEAD_ENCRYPT_EXPECTED_MANIFEST_B64 != '' || vars.AEAD_ENCRYPT_EXPECTED_MANIFEST_SHA256 != '') &&
-           (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'aead-encrypt-proofs')))
+          (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'aead-encrypt-proofs'))
         env:
           SOURCE_DATE_EPOCH: "0"
           LEAN_NUM_THREADS: "2"
@@ -477,11 +472,7 @@ jobs:
           export PATH="/usr/lib/llvm-18/bin:$PATH"
           sudo apt-get update
           sudo apt-get install -y clang-18 llvm-18 lld-18 qemu-user gcc-aarch64-linux-gnu gcc-riscv64-linux-gnu libc6-dev-arm64-cross libc6-dev-riscv64-cross
-          curl -fsSL --retry 3 -o "$RUNNER_TEMP/chacha20-aead-encrypt-lean.tar.zst" https://github.com/leanprover/lean4/releases/download/v4.29.1/lean-4.29.1-linux.tar.zst
-          echo "bf062d29556d655685fb287563c249ad6a8fde34352c18b5e32568a595c1aec1  $RUNNER_TEMP/chacha20-aead-encrypt-lean.tar.zst" | sha256sum -c -
-          mkdir -p "$RUNNER_TEMP/chacha20-aead-encrypt-lean"
-          tar --zstd -xf "$RUNNER_TEMP/chacha20-aead-encrypt-lean.tar.zst" -C "$RUNNER_TEMP/chacha20-aead-encrypt-lean" --strip-components=1
-          export PATH="/usr/lib/llvm-18/bin:$RUNNER_TEMP/chacha20-aead-encrypt-lean/bin:$PATH"
+          export PATH="/usr/lib/llvm-18/bin:$RUNNER_TEMP/pinned-lean/bin:$PATH"
           export CHACHA20_VECTORS="$PWD/current-vectors"
           chmod +x build/linux-x86_64/runner{,-sha} build/linux-arm64/runner{,-sha} build/linux-riscv64/runner
           ulimit -s 524288
@@ -494,8 +485,7 @@ jobs:
       - name: Publish ChaCha20-Poly1305 encryption technical receipt
         if: >-
           matrix.shard == 2 &&
-          ((vars.AEAD_ENCRYPT_EXPECTED_MANIFEST_B64 != '' || vars.AEAD_ENCRYPT_EXPECTED_MANIFEST_SHA256 != '') &&
-           (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'aead-encrypt-proofs')))
+          (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'aead-encrypt-proofs'))
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: chacha20-aead-encrypt-equal-checked
@@ -503,8 +493,7 @@ jobs:
       - name: Validate ChaCha20-Poly1305 decryption on thirteen profiles
         if: >-
           matrix.shard == 2 &&
-          ((vars.AEAD_DECRYPT_EXPECTED_MANIFEST_B64 != '' || vars.AEAD_DECRYPT_EXPECTED_MANIFEST_SHA256 != '') &&
-           (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'aead-decrypt-proofs')))
+          (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'aead-decrypt-proofs'))
         env:
           SOURCE_DATE_EPOCH: "0"
           LEAN_NUM_THREADS: "2"
@@ -514,11 +503,7 @@ jobs:
           export PATH="/usr/lib/llvm-18/bin:$PATH"
           sudo apt-get update
           sudo apt-get install -y clang-18 llvm-18 lld-18 qemu-user gcc-aarch64-linux-gnu gcc-riscv64-linux-gnu libc6-dev-arm64-cross libc6-dev-riscv64-cross
-          curl -fsSL --retry 3 -o "$RUNNER_TEMP/chacha20-aead-decrypt-lean.tar.zst" https://github.com/leanprover/lean4/releases/download/v4.29.1/lean-4.29.1-linux.tar.zst
-          echo "bf062d29556d655685fb287563c249ad6a8fde34352c18b5e32568a595c1aec1  $RUNNER_TEMP/chacha20-aead-decrypt-lean.tar.zst" | sha256sum -c -
-          mkdir -p "$RUNNER_TEMP/chacha20-aead-decrypt-lean"
-          tar --zstd -xf "$RUNNER_TEMP/chacha20-aead-decrypt-lean.tar.zst" -C "$RUNNER_TEMP/chacha20-aead-decrypt-lean" --strip-components=1
-          export PATH="/usr/lib/llvm-18/bin:$RUNNER_TEMP/chacha20-aead-decrypt-lean/bin:$PATH"
+          export PATH="/usr/lib/llvm-18/bin:$RUNNER_TEMP/pinned-lean/bin:$PATH"
           export CHACHA20_VECTORS="$PWD/current-vectors"
           chmod +x build/linux-x86_64/runner{,-sha} build/linux-arm64/runner{,-sha} build/linux-riscv64/runner
           ulimit -s 524288
@@ -531,8 +516,7 @@ jobs:
       - name: Publish ChaCha20-Poly1305 decryption technical receipt
         if: >-
           matrix.shard == 2 &&
-          ((vars.AEAD_DECRYPT_EXPECTED_MANIFEST_B64 != '' || vars.AEAD_DECRYPT_EXPECTED_MANIFEST_SHA256 != '') &&
-           (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'aead-decrypt-proofs')))
+          (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'aead-decrypt-proofs'))
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: chacha20-aead-decrypt-equal-checked
@@ -540,8 +524,7 @@ jobs:
       - name: Validate Poly1305 MAC on thirteen profiles
         if: >-
           matrix.shard == 1 &&
-          ((vars.POLY1305_EXPECTED_MANIFEST_B64 != '' || vars.POLY1305_EXPECTED_MANIFEST_SHA256 != '') &&
-           (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'poly1305-proofs')))
+          (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'poly1305-proofs'))
         env:
           SOURCE_DATE_EPOCH: "0"
           LEAN_NUM_THREADS: "2"
@@ -551,11 +534,7 @@ jobs:
           export PATH="/usr/lib/llvm-18/bin:$PATH"
           sudo apt-get update
           sudo apt-get install -y clang-18 llvm-18 lld-18 qemu-user gcc-aarch64-linux-gnu gcc-riscv64-linux-gnu libc6-dev-arm64-cross libc6-dev-riscv64-cross
-          curl -fsSL --retry 3 -o "$RUNNER_TEMP/poly1305-lean.tar.zst" https://github.com/leanprover/lean4/releases/download/v4.29.1/lean-4.29.1-linux.tar.zst
-          echo "bf062d29556d655685fb287563c249ad6a8fde34352c18b5e32568a595c1aec1  $RUNNER_TEMP/poly1305-lean.tar.zst" | sha256sum -c -
-          mkdir -p "$RUNNER_TEMP/poly1305-lean"
-          tar --zstd -xf "$RUNNER_TEMP/poly1305-lean.tar.zst" -C "$RUNNER_TEMP/poly1305-lean" --strip-components=1
-          export PATH="/usr/lib/llvm-18/bin:$RUNNER_TEMP/poly1305-lean/bin:$PATH"
+          export PATH="/usr/lib/llvm-18/bin:$RUNNER_TEMP/pinned-lean/bin:$PATH"
           export POLY1305_VECTORS="$PWD/current-vectors"
           chmod +x build/linux-x86_64/runner{,-sha} build/linux-arm64/runner{,-sha} build/linux-riscv64/runner
           ulimit -s 524288
@@ -568,8 +547,7 @@ jobs:
       - name: Publish Poly1305 MAC technical receipt
         if: >-
           matrix.shard == 1 &&
-          ((vars.POLY1305_EXPECTED_MANIFEST_B64 != '' || vars.POLY1305_EXPECTED_MANIFEST_SHA256 != '') &&
-           (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'poly1305-proofs')))
+          (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'poly1305-proofs'))
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: poly1305-equal-checked
@@ -799,11 +777,7 @@ jobs:
           if ! command -v llvm-nm || ! command -v llvm-objdump || ! command -v ld64.lld || ! command -v ld.lld || ! command -v lld-link; then
             sudo apt-get update && sudo apt-get install -y llvm-18 lld-18
           fi
-          curl -fsSL --retry 3 -o "$RUNNER_TEMP/kzg-cell-indices-lean.tar.zst" https://github.com/leanprover/lean4/releases/download/v4.29.1/lean-4.29.1-linux.tar.zst
-          echo "bf062d29556d655685fb287563c249ad6a8fde34352c18b5e32568a595c1aec1  $RUNNER_TEMP/kzg-cell-indices-lean.tar.zst" | sha256sum -c -
-          mkdir -p "$RUNNER_TEMP/kzg-cell-indices-lean"
-          tar --zstd -xf "$RUNNER_TEMP/kzg-cell-indices-lean.tar.zst" -C "$RUNNER_TEMP/kzg-cell-indices-lean" --strip-components=1
-          export PATH="$RUNNER_TEMP/kzg-cell-indices-lean/bin:$PATH"
+          export PATH="$RUNNER_TEMP/pinned-lean/bin:$PATH"
           ulimit -s 524288
           python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/kzg-cell-indices-expected.json"
           python3 -I trusted/tests/runner/hmac_equal.py verify --kzg-cell-indices \
@@ -1087,8 +1061,10 @@ jobs:
           name: x25519-mul-equal-checked
           path: checked/checked-equal-x25519-mul.json
       - name: Validate X25519 on the seven targets
-        # Re-enable with the ladder proof for the updated add call sites.
-        if: ${{ false }}
+        if: >-
+          matrix.shard == 1 &&
+          (vars.X25519_EXPECTED_MANIFEST_B64 != '' || vars.X25519_EXPECTED_MANIFEST_SHA256 != '') &&
+          (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'x25519-proofs'))
         env:
           EXPECTED_MANIFEST_B64: ${{ vars.X25519_EXPECTED_MANIFEST_B64 }}
           EXPECTED_MANIFEST_SHA256: ${{ vars.X25519_EXPECTED_MANIFEST_SHA256 }}
@@ -1104,7 +1080,10 @@ jobs:
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256" \
             --output checked/checked-equal-x25519.json
       - name: Publish X25519 technical receipt
-        if: ${{ false }}
+        if: >-
+          matrix.shard == 1 &&
+          (vars.X25519_EXPECTED_MANIFEST_B64 != '' || vars.X25519_EXPECTED_MANIFEST_SHA256 != '') &&
+          (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'x25519-proofs'))
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: x25519-equal-checked
@@ -1205,11 +1184,7 @@ jobs:
           if ! command -v llvm-nm || ! command -v llvm-objdump || ! command -v ld64.lld; then
             sudo apt-get update && sudo apt-get install -y llvm-18 lld-18
           fi
-          curl -fsSL --retry 3 -o "$RUNNER_TEMP/ed25519-public-key-lean.tar.zst" https://github.com/leanprover/lean4/releases/download/v4.29.1/lean-4.29.1-linux.tar.zst
-          echo "bf062d29556d655685fb287563c249ad6a8fde34352c18b5e32568a595c1aec1  $RUNNER_TEMP/ed25519-public-key-lean.tar.zst" | sha256sum -c -
-          mkdir -p "$RUNNER_TEMP/ed25519-public-key-lean"
-          tar --zstd -xf "$RUNNER_TEMP/ed25519-public-key-lean.tar.zst" -C "$RUNNER_TEMP/ed25519-public-key-lean" --strip-components=1
-          export PATH="$RUNNER_TEMP/ed25519-public-key-lean/bin:$PATH"
+          export PATH="$RUNNER_TEMP/pinned-lean/bin:$PATH"
           ulimit -s 262144
           python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/ed25519-public-key-expected.json"
           python3 -I trusted/tests/runner/hmac_equal.py verify --ed25519-public-key \
@@ -1239,11 +1214,7 @@ jobs:
           if ! command -v llvm-nm || ! command -v llvm-objdump || ! command -v ld64.lld; then
             sudo apt-get update && sudo apt-get install -y llvm-18 lld-18
           fi
-          curl -fsSL --retry 3 -o "$RUNNER_TEMP/ed25519-hash-lean.tar.zst" https://github.com/leanprover/lean4/releases/download/v4.29.1/lean-4.29.1-linux.tar.zst
-          echo "bf062d29556d655685fb287563c249ad6a8fde34352c18b5e32568a595c1aec1  $RUNNER_TEMP/ed25519-hash-lean.tar.zst" | sha256sum -c -
-          mkdir -p "$RUNNER_TEMP/ed25519-hash-lean"
-          tar --zstd -xf "$RUNNER_TEMP/ed25519-hash-lean.tar.zst" -C "$RUNNER_TEMP/ed25519-hash-lean" --strip-components=1
-          export PATH="$RUNNER_TEMP/ed25519-hash-lean/bin:$PATH"
+          export PATH="$RUNNER_TEMP/pinned-lean/bin:$PATH"
           ulimit -s 262144
           python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/ed25519-hash-expected.json"
           python3 -I trusted/tests/runner/hmac_equal.py verify --ed25519-hash \
@@ -1273,11 +1244,7 @@ jobs:
           if ! command -v llvm-nm || ! command -v llvm-objdump || ! command -v ld64.lld; then
             sudo apt-get update && sudo apt-get install -y llvm-18 lld-18
           fi
-          curl -fsSL --retry 3 -o "$RUNNER_TEMP/ed25519-sign-lean.tar.zst" https://github.com/leanprover/lean4/releases/download/v4.29.1/lean-4.29.1-linux.tar.zst
-          echo "bf062d29556d655685fb287563c249ad6a8fde34352c18b5e32568a595c1aec1  $RUNNER_TEMP/ed25519-sign-lean.tar.zst" | sha256sum -c -
-          mkdir -p "$RUNNER_TEMP/ed25519-sign-lean"
-          tar --zstd -xf "$RUNNER_TEMP/ed25519-sign-lean.tar.zst" -C "$RUNNER_TEMP/ed25519-sign-lean" --strip-components=1
-          export PATH="$RUNNER_TEMP/ed25519-sign-lean/bin:$PATH"
+          export PATH="$RUNNER_TEMP/pinned-lean/bin:$PATH"
           ulimit -s 262144
           python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/ed25519-sign-expected.json"
           python3 -I trusted/tests/runner/hmac_equal.py verify --ed25519-sign \
@@ -1305,11 +1272,7 @@ jobs:
           if ! command -v llvm-nm || ! command -v llvm-objdump || ! command -v ld64.lld; then
             sudo apt-get update && sudo apt-get install -y llvm-18 lld-18
           fi
-          curl -fsSL --retry 3 -o "$RUNNER_TEMP/ed25519-expand-lean.tar.zst" https://github.com/leanprover/lean4/releases/download/v4.29.1/lean-4.29.1-linux.tar.zst
-          echo "bf062d29556d655685fb287563c249ad6a8fde34352c18b5e32568a595c1aec1  $RUNNER_TEMP/ed25519-expand-lean.tar.zst" | sha256sum -c -
-          mkdir -p "$RUNNER_TEMP/ed25519-expand-lean"
-          tar --zstd -xf "$RUNNER_TEMP/ed25519-expand-lean.tar.zst" -C "$RUNNER_TEMP/ed25519-expand-lean" --strip-components=1
-          export PATH="$RUNNER_TEMP/ed25519-expand-lean/bin:$PATH"
+          export PATH="$RUNNER_TEMP/pinned-lean/bin:$PATH"
           ulimit -s 262144
           python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/ed25519-expand-expected.json"
           python3 -I trusted/tests/runner/hmac_equal.py verify --ed25519-expand \
@@ -1335,11 +1298,7 @@ jobs:
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
           sudo apt-get update && sudo apt-get install -y clang-18 llvm-18 lld-18 qemu-user gcc-aarch64-linux-gnu gcc-riscv64-linux-gnu libc6-dev-arm64-cross libc6-dev-riscv64-cross
-          curl -fsSL --retry 3 -o "$RUNNER_TEMP/sha256-equal-lean.tar.zst" https://github.com/leanprover/lean4/releases/download/v4.29.1/lean-4.29.1-linux.tar.zst
-          echo "bf062d29556d655685fb287563c249ad6a8fde34352c18b5e32568a595c1aec1  $RUNNER_TEMP/sha256-equal-lean.tar.zst" | sha256sum -c -
-          mkdir -p "$RUNNER_TEMP/sha256-equal-lean"
-          tar --zstd -xf "$RUNNER_TEMP/sha256-equal-lean.tar.zst" -C "$RUNNER_TEMP/sha256-equal-lean" --strip-components=1
-          export PATH="$RUNNER_TEMP/sha256-equal-lean/bin:$PATH"
+          export PATH="$RUNNER_TEMP/pinned-lean/bin:$PATH"
           export SOURCE_DATE_EPOCH=0 LEAN_NUM_THREADS=2
           ulimit -s 262144
           python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/sha256-equal-expected.json"
@@ -1358,7 +1317,7 @@ jobs:
           path: checked/checked-equal-sha256.json
       - name: Validate one-shot SHA-512 across all profiles
         if: >-
-          matrix.shard == 2 &&
+          matrix.shard == 6 &&
           ((vars.SHA512_ONE_SHOT_EXPECTED_MANIFEST_B64 != '' || vars.SHA512_ONE_SHOT_EXPECTED_MANIFEST_SHA256 != '') && (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'sha512-one-shot-proofs')))
         env:
           EXPECTED_MANIFEST_B64: ${{ vars.SHA512_ONE_SHOT_EXPECTED_MANIFEST_B64 }}
@@ -1368,11 +1327,7 @@ jobs:
           if ! command -v llvm-nm || ! command -v llvm-objdump || ! command -v ld64.lld; then
             sudo apt-get update && sudo apt-get install -y llvm-18 lld-18
           fi
-          curl -fsSL --retry 3 -o "$RUNNER_TEMP/sha512-one-shot-lean.tar.zst" https://github.com/leanprover/lean4/releases/download/v4.29.1/lean-4.29.1-linux.tar.zst
-          echo "bf062d29556d655685fb287563c249ad6a8fde34352c18b5e32568a595c1aec1  $RUNNER_TEMP/sha512-one-shot-lean.tar.zst" | sha256sum -c -
-          mkdir -p "$RUNNER_TEMP/sha512-one-shot-lean"
-          tar --zstd -xf "$RUNNER_TEMP/sha512-one-shot-lean.tar.zst" -C "$RUNNER_TEMP/sha512-one-shot-lean" --strip-components=1
-          export PATH="$RUNNER_TEMP/sha512-one-shot-lean/bin:$PATH"
+          export PATH="$RUNNER_TEMP/pinned-lean/bin:$PATH"
           ulimit -s 262144
           python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/sha512-one-shot-expected.json"
           python3 -I trusted/tests/runner/hmac_equal.py verify --sha512-one-shot \
@@ -1382,7 +1337,7 @@ jobs:
             --output checked/checked-equal-sha512-one-shot.json
       - name: Publish one-shot SHA-512 technical receipt
         if: >-
-          matrix.shard == 2 &&
+          matrix.shard == 6 &&
           ((vars.SHA512_ONE_SHOT_EXPECTED_MANIFEST_B64 != '' || vars.SHA512_ONE_SHOT_EXPECTED_MANIFEST_SHA256 != '') && (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'sha512-one-shot-proofs')))
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
@@ -1390,6 +1345,7 @@ jobs:
           path: checked/checked-equal-sha512-one-shot.json
       - name: Validate SHA-512 compressor on the seven targets
         if: >-
+          matrix.shard == 1 &&
           (vars.SHA512_BLOCKS_EXPECTED_MANIFEST_B64 != '' || vars.SHA512_BLOCKS_EXPECTED_MANIFEST_SHA256 != '') &&
           (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'sha512-blocks-proofs'))
         env:
@@ -1408,6 +1364,7 @@ jobs:
             --output checked/checked-equal-sha512-blocks.json
       - name: Publish SHA-512 compressor technical receipt
         if: >-
+          matrix.shard == 1 &&
           (vars.SHA512_BLOCKS_EXPECTED_MANIFEST_B64 != '' || vars.SHA512_BLOCKS_EXPECTED_MANIFEST_SHA256 != '') &&
           (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'sha512-blocks-proofs'))
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
@@ -1444,7 +1401,7 @@ jobs:
           path: checked/checked-equal-sha512-final.json
       - name: Validate SHA-512 update on thirteen linked profiles
         if: >-
-          matrix.shard == 2 &&
+          matrix.shard == 5 &&
           (vars.SHA512_UPDATE_EXPECTED_MANIFEST_B64 != '' || vars.SHA512_UPDATE_EXPECTED_MANIFEST_SHA256 != '') &&
           (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'sha512-update-proofs'))
         env:
@@ -1455,11 +1412,7 @@ jobs:
           if ! command -v llvm-nm || ! command -v llvm-objdump || ! command -v ld64.lld; then
             sudo apt-get update && sudo apt-get install -y llvm-18 lld-18
           fi
-          curl -fsSL --retry 3 -o "$RUNNER_TEMP/sha512-update-lean.tar.zst" https://github.com/leanprover/lean4/releases/download/v4.29.1/lean-4.29.1-linux.tar.zst
-          echo "bf062d29556d655685fb287563c249ad6a8fde34352c18b5e32568a595c1aec1  $RUNNER_TEMP/sha512-update-lean.tar.zst" | sha256sum -c -
-          mkdir -p "$RUNNER_TEMP/sha512-update-lean"
-          tar --zstd -xf "$RUNNER_TEMP/sha512-update-lean.tar.zst" -C "$RUNNER_TEMP/sha512-update-lean" --strip-components=1
-          export PATH="$RUNNER_TEMP/sha512-update-lean/bin:$PATH"
+          export PATH="$RUNNER_TEMP/pinned-lean/bin:$PATH"
           ulimit -s 262144
           python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/sha512-update-expected.json"
           python3 -I trusted/tests/runner/hmac_equal.py verify --sha512-update \
@@ -1469,7 +1422,7 @@ jobs:
             --output checked/checked-equal-sha512-update.json
       - name: Publish SHA-512 update technical receipt
         if: >-
-          matrix.shard == 2 &&
+          matrix.shard == 5 &&
           (vars.SHA512_UPDATE_EXPECTED_MANIFEST_B64 != '' || vars.SHA512_UPDATE_EXPECTED_MANIFEST_SHA256 != '') &&
           (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'sha512-update-proofs'))
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
@@ -1761,11 +1714,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y clang-18 llvm-18 lld-18 qemu-user
           chmod +x build/linux-x86_64/runner{,-sha} build/linux-arm64/runner{,-sha} build/linux-riscv64/runner
-          curl -fsSL --retry 3 -o "$RUNNER_TEMP/bls-g2-double-lean.tar.zst" https://github.com/leanprover/lean4/releases/download/v4.29.1/lean-4.29.1-linux.tar.zst
-          echo "bf062d29556d655685fb287563c249ad6a8fde34352c18b5e32568a595c1aec1  $RUNNER_TEMP/bls-g2-double-lean.tar.zst" | sha256sum -c -
-          mkdir -p "$RUNNER_TEMP/bls-g2-double-lean"
-          tar --zstd -xf "$RUNNER_TEMP/bls-g2-double-lean.tar.zst" -C "$RUNNER_TEMP/bls-g2-double-lean" --strip-components=1
-          export PATH="/usr/lib/llvm-18/bin:$RUNNER_TEMP/bls-g2-double-lean/bin:$PATH"
+          export PATH="/usr/lib/llvm-18/bin:$RUNNER_TEMP/pinned-lean/bin:$PATH"
           python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/bls-g2-double-expected.json"
           python3 -I trusted/tests/runner/hmac_equal.py verify --bls-g2-double \
             --candidate candidate --evidence proof-downloads/bls-g2-double-proof-checks --build build \
@@ -2364,8 +2313,7 @@ jobs:
       - name: Validate Poly1305 initialization on thirteen profiles
         if: >-
           matrix.shard == 2 &&
-          ((vars.POLY1305_INIT_EXPECTED_MANIFEST_B64 != '' || vars.POLY1305_INIT_EXPECTED_MANIFEST_SHA256 != '') &&
-           (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'poly1305-init-proofs')))
+          (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'poly1305-init-proofs'))
         env:
           SOURCE_DATE_EPOCH: "0"
           LEAN_NUM_THREADS: "2"
@@ -2375,11 +2323,7 @@ jobs:
           export PATH="/usr/lib/llvm-18/bin:$PATH"
           sudo apt-get update
           sudo apt-get install -y clang-18 llvm-18 lld-18 qemu-user
-          curl -fsSL --retry 3 -o "$RUNNER_TEMP/poly1305-init-lean.tar.zst" https://github.com/leanprover/lean4/releases/download/v4.29.1/lean-4.29.1-linux.tar.zst
-          echo "bf062d29556d655685fb287563c249ad6a8fde34352c18b5e32568a595c1aec1  $RUNNER_TEMP/poly1305-init-lean.tar.zst" | sha256sum -c -
-          mkdir -p "$RUNNER_TEMP/poly1305-init-lean"
-          tar --zstd -xf "$RUNNER_TEMP/poly1305-init-lean.tar.zst" -C "$RUNNER_TEMP/poly1305-init-lean" --strip-components=1
-          export PATH="/usr/lib/llvm-18/bin:$RUNNER_TEMP/poly1305-init-lean/bin:$PATH"
+          export PATH="/usr/lib/llvm-18/bin:$RUNNER_TEMP/pinned-lean/bin:$PATH"
           export POLY1305_VECTORS="$PWD/current-vectors"
           chmod +x build/linux-x86_64/runner{,-sha} build/linux-arm64/runner{,-sha} build/linux-riscv64/runner
           ulimit -s 524288
@@ -2392,8 +2336,7 @@ jobs:
       - name: Publish Poly1305 initialization technical receipt
         if: >-
           matrix.shard == 2 &&
-          ((vars.POLY1305_INIT_EXPECTED_MANIFEST_B64 != '' || vars.POLY1305_INIT_EXPECTED_MANIFEST_SHA256 != '') &&
-           (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'poly1305-init-proofs')))
+          (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'poly1305-init-proofs'))
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: poly1305-init-equal-checked
@@ -2401,8 +2344,7 @@ jobs:
       - name: Validate Poly1305 emission on thirteen profiles
         if: >-
           matrix.shard == 2 &&
-          ((vars.POLY1305_EMIT_EXPECTED_MANIFEST_B64 != '' || vars.POLY1305_EMIT_EXPECTED_MANIFEST_SHA256 != '') &&
-           (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'poly1305-emit-proofs')))
+          (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'poly1305-emit-proofs'))
         env:
           SOURCE_DATE_EPOCH: "0"
           LEAN_NUM_THREADS: "2"
@@ -2412,11 +2354,7 @@ jobs:
           export PATH="/usr/lib/llvm-18/bin:$PATH"
           sudo apt-get update
           sudo apt-get install -y clang-18 llvm-18 lld-18 qemu-user
-          curl -fsSL --retry 3 -o "$RUNNER_TEMP/poly1305-emit-lean.tar.zst" https://github.com/leanprover/lean4/releases/download/v4.29.1/lean-4.29.1-linux.tar.zst
-          echo "bf062d29556d655685fb287563c249ad6a8fde34352c18b5e32568a595c1aec1  $RUNNER_TEMP/poly1305-emit-lean.tar.zst" | sha256sum -c -
-          mkdir -p "$RUNNER_TEMP/poly1305-emit-lean"
-          tar --zstd -xf "$RUNNER_TEMP/poly1305-emit-lean.tar.zst" -C "$RUNNER_TEMP/poly1305-emit-lean" --strip-components=1
-          export PATH="/usr/lib/llvm-18/bin:$RUNNER_TEMP/poly1305-emit-lean/bin:$PATH"
+          export PATH="/usr/lib/llvm-18/bin:$RUNNER_TEMP/pinned-lean/bin:$PATH"
           export POLY1305_VECTORS="$PWD/current-vectors"
           chmod +x build/linux-x86_64/runner{,-sha} build/linux-arm64/runner{,-sha} build/linux-riscv64/runner
           ulimit -s 524288
@@ -2429,8 +2367,7 @@ jobs:
       - name: Publish Poly1305 emission technical receipt
         if: >-
           matrix.shard == 2 &&
-          ((vars.POLY1305_EMIT_EXPECTED_MANIFEST_B64 != '' || vars.POLY1305_EMIT_EXPECTED_MANIFEST_SHA256 != '') &&
-           (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'poly1305-emit-proofs')))
+          (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'poly1305-emit-proofs'))
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: poly1305-emit-equal-checked
@@ -2438,8 +2375,7 @@ jobs:
       - name: Validate Poly1305 block absorption on thirteen profiles
         if: >-
           matrix.shard == 2 &&
-          ((vars.POLY1305_BLOCKS_EXPECTED_MANIFEST_B64 != '' || vars.POLY1305_BLOCKS_EXPECTED_MANIFEST_SHA256 != '') &&
-           (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'poly1305-blocks-proofs')))
+          (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'poly1305-blocks-proofs'))
         env:
           SOURCE_DATE_EPOCH: "0"
           LEAN_NUM_THREADS: "2"
@@ -2449,11 +2385,7 @@ jobs:
           export PATH="/usr/lib/llvm-18/bin:$PATH"
           sudo apt-get update
           sudo apt-get install -y clang-18 llvm-18 lld-18 qemu-user gcc-aarch64-linux-gnu gcc-riscv64-linux-gnu libc6-dev-arm64-cross libc6-dev-riscv64-cross
-          curl -fsSL --retry 3 -o "$RUNNER_TEMP/poly1305-blocks-lean.tar.zst" https://github.com/leanprover/lean4/releases/download/v4.29.1/lean-4.29.1-linux.tar.zst
-          echo "bf062d29556d655685fb287563c249ad6a8fde34352c18b5e32568a595c1aec1  $RUNNER_TEMP/poly1305-blocks-lean.tar.zst" | sha256sum -c -
-          mkdir -p "$RUNNER_TEMP/poly1305-blocks-lean"
-          tar --zstd -xf "$RUNNER_TEMP/poly1305-blocks-lean.tar.zst" -C "$RUNNER_TEMP/poly1305-blocks-lean" --strip-components=1
-          export PATH="/usr/lib/llvm-18/bin:$RUNNER_TEMP/poly1305-blocks-lean/bin:$PATH"
+          export PATH="/usr/lib/llvm-18/bin:$RUNNER_TEMP/pinned-lean/bin:$PATH"
           export POLY1305_VECTORS="$PWD/current-vectors"
           chmod +x build/linux-x86_64/runner{,-sha} build/linux-arm64/runner{,-sha} build/linux-riscv64/runner
           ulimit -s 524288
@@ -2466,17 +2398,15 @@ jobs:
       - name: Publish Poly1305 block absorption technical receipt
         if: >-
           matrix.shard == 2 &&
-          ((vars.POLY1305_BLOCKS_EXPECTED_MANIFEST_B64 != '' || vars.POLY1305_BLOCKS_EXPECTED_MANIFEST_SHA256 != '') &&
-           (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'poly1305-blocks-proofs')))
+          (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'poly1305-blocks-proofs'))
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: poly1305-blocks-equal-checked
           path: checked/checked-equal-poly1305-blocks.json
       - name: Validate ChaCha20 block on thirteen profiles
         if: >-
-          matrix.shard == 2 &&
-          ((vars.CHACHA20_BLOCK_EXPECTED_MANIFEST_B64 != '' || vars.CHACHA20_BLOCK_EXPECTED_MANIFEST_SHA256 != '') &&
-           (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'chacha20-block-proofs')))
+          matrix.shard == 7 &&
+          (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'chacha20-block-proofs'))
         env:
           SOURCE_DATE_EPOCH: "0"
           LEAN_NUM_THREADS: "2"
@@ -2486,11 +2416,7 @@ jobs:
           export PATH="/usr/lib/llvm-18/bin:$PATH"
           sudo apt-get update
           sudo apt-get install -y clang-18 llvm-18 lld-18 qemu-user gcc-aarch64-linux-gnu gcc-riscv64-linux-gnu libc6-dev-arm64-cross libc6-dev-riscv64-cross
-          curl -fsSL --retry 3 -o "$RUNNER_TEMP/chacha20-block-lean.tar.zst" https://github.com/leanprover/lean4/releases/download/v4.29.1/lean-4.29.1-linux.tar.zst
-          echo "bf062d29556d655685fb287563c249ad6a8fde34352c18b5e32568a595c1aec1  $RUNNER_TEMP/chacha20-block-lean.tar.zst" | sha256sum -c -
-          mkdir -p "$RUNNER_TEMP/chacha20-block-lean"
-          tar --zstd -xf "$RUNNER_TEMP/chacha20-block-lean.tar.zst" -C "$RUNNER_TEMP/chacha20-block-lean" --strip-components=1
-          export PATH="/usr/lib/llvm-18/bin:$RUNNER_TEMP/chacha20-block-lean/bin:$PATH"
+          export PATH="/usr/lib/llvm-18/bin:$RUNNER_TEMP/pinned-lean/bin:$PATH"
           export CHACHA20_VECTORS="$PWD/current-vectors"
           chmod +x build/linux-x86_64/runner{,-sha} build/linux-arm64/runner{,-sha} build/linux-riscv64/runner
           ulimit -s 524288
@@ -2502,9 +2428,8 @@ jobs:
             --output checked/checked-equal-chacha20-block.json
       - name: Publish ChaCha20 block technical receipt
         if: >-
-          matrix.shard == 2 &&
-          ((vars.CHACHA20_BLOCK_EXPECTED_MANIFEST_B64 != '' || vars.CHACHA20_BLOCK_EXPECTED_MANIFEST_SHA256 != '') &&
-           (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'chacha20-block-proofs')))
+          matrix.shard == 7 &&
+          (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'chacha20-block-proofs'))
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: chacha20-block-equal-checked
@@ -2551,11 +2476,7 @@ jobs:
           sudo apt-get install -y clang-18 llvm-18 lld-18 qemu-user
           python3 -I trusted/tests/runner/check_bls_fp2_square_standard_vectors.py --build build > "$RUNNER_TEMP/bls-fp2-square-direct.log"
           cmp "$RUNNER_TEMP/bls-fp2-square-direct.log" proof-downloads/bls-fp2-square-proof-checks/bls-fp2-square-direct.log
-          curl -fsSL --retry 3 -o "$RUNNER_TEMP/bls-fp2-square-lean.tar.zst" https://github.com/leanprover/lean4/releases/download/v4.29.1/lean-4.29.1-linux.tar.zst
-          echo "bf062d29556d655685fb287563c249ad6a8fde34352c18b5e32568a595c1aec1  $RUNNER_TEMP/bls-fp2-square-lean.tar.zst" | sha256sum -c -
-          mkdir -p "$RUNNER_TEMP/bls-fp2-square-lean"
-          tar --zstd -xf "$RUNNER_TEMP/bls-fp2-square-lean.tar.zst" -C "$RUNNER_TEMP/bls-fp2-square-lean" --strip-components=1
-          export PATH="$RUNNER_TEMP/bls-fp2-square-lean/bin:$PATH"
+          export PATH="$RUNNER_TEMP/pinned-lean/bin:$PATH"
           python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/bls-fp2-square-expected.json"
           python3 -I trusted/tests/runner/hmac_equal.py verify --bls-fp2-square \
             --candidate candidate --evidence proof-downloads/bls-fp2-square-proof-checks --build build \
@@ -2744,11 +2665,7 @@ jobs:
           sudo apt-get install -y clang-18 llvm-18 lld-18 qemu-user
           python3 -I trusted/tests/runner/check_bls_fp2_inverse_vectors.py --build build > "$RUNNER_TEMP/bls-fp2-inverse-direct.log"
           cmp "$RUNNER_TEMP/bls-fp2-inverse-direct.log" proof-downloads/bls-fp2-inverse-proof-checks/bls-fp2-inverse-direct.log
-          curl -fsSL --retry 3 -o "$RUNNER_TEMP/bls-fp2-inverse-lean.tar.zst" https://github.com/leanprover/lean4/releases/download/v4.29.1/lean-4.29.1-linux.tar.zst
-          echo "bf062d29556d655685fb287563c249ad6a8fde34352c18b5e32568a595c1aec1  $RUNNER_TEMP/bls-fp2-inverse-lean.tar.zst" | sha256sum -c -
-          mkdir -p "$RUNNER_TEMP/bls-fp2-inverse-lean"
-          tar --zstd -xf "$RUNNER_TEMP/bls-fp2-inverse-lean.tar.zst" -C "$RUNNER_TEMP/bls-fp2-inverse-lean" --strip-components=1
-          export PATH="$RUNNER_TEMP/bls-fp2-inverse-lean/bin:$PATH"
+          export PATH="$RUNNER_TEMP/pinned-lean/bin:$PATH"
           python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/bls-fp2-inverse-expected.json"
           python3 -I trusted/tests/runner/hmac_equal.py verify --bls-fp2-inverse \
             --candidate candidate --evidence proof-downloads/bls-fp2-inverse-proof-checks --build build \
@@ -2765,7 +2682,7 @@ jobs:
           path: checked/checked-equal-bls-fp2-inverse.json
       - name: Validate BLS G1 affine conversion on all thirteen profiles
         if: >-
-          matrix.shard == 2 &&
+          matrix.shard == 4 &&
           (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'bls-g1-affine-proofs'))
         env:
           SOURCE_DATE_EPOCH: "0"
@@ -2778,11 +2695,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y clang-18 llvm-18 lld-18 qemu-user
           chmod +x build/linux-x86_64/runner{,-sha} build/linux-arm64/runner{,-sha} build/linux-riscv64/runner
-          curl -fsSL --retry 3 -o "$RUNNER_TEMP/bls-g1-affine-lean.tar.zst" https://github.com/leanprover/lean4/releases/download/v4.29.1/lean-4.29.1-linux.tar.zst
-          echo "bf062d29556d655685fb287563c249ad6a8fde34352c18b5e32568a595c1aec1  $RUNNER_TEMP/bls-g1-affine-lean.tar.zst" | sha256sum -c -
-          mkdir -p "$RUNNER_TEMP/bls-g1-affine-lean"
-          tar --zstd -xf "$RUNNER_TEMP/bls-g1-affine-lean.tar.zst" -C "$RUNNER_TEMP/bls-g1-affine-lean" --strip-components=1
-          export PATH="/usr/lib/llvm-18/bin:$RUNNER_TEMP/bls-g1-affine-lean/bin:$PATH"
+          export PATH="/usr/lib/llvm-18/bin:$RUNNER_TEMP/pinned-lean/bin:$PATH"
           python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/bls-g1-affine-expected.json"
           python3 -I trusted/tests/runner/hmac_equal.py verify --bls-g1-affine \
             --candidate candidate --evidence proof-downloads/bls-g1-affine-proof-checks --build build \
@@ -2791,7 +2704,7 @@ jobs:
             --output checked/checked-equal-bls-g1-affine.json
       - name: Publish BLS G1 affine conversion technical receipt
         if: >-
-          matrix.shard == 2 &&
+          matrix.shard == 4 &&
           (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'bls-g1-affine-proofs'))
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
@@ -2825,7 +2738,7 @@ jobs:
           path: checked/checked-equal-bls-g1-compress.json
       - name: Validate BLS G2 compression on all thirteen profiles
         if: >-
-          matrix.shard == 2 &&
+          matrix.shard == 6 &&
           (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'bls-g2-compress-proofs'))
         env:
           SOURCE_DATE_EPOCH: "0"
@@ -2838,11 +2751,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y clang-18 llvm-18 lld-18 qemu-user
           chmod +x build/linux-x86_64/runner{,-sha} build/linux-arm64/runner{,-sha} build/linux-riscv64/runner
-          curl -fsSL --retry 3 -o "$RUNNER_TEMP/bls-g2-compress-lean.tar.zst" https://github.com/leanprover/lean4/releases/download/v4.29.1/lean-4.29.1-linux.tar.zst
-          echo "bf062d29556d655685fb287563c249ad6a8fde34352c18b5e32568a595c1aec1  $RUNNER_TEMP/bls-g2-compress-lean.tar.zst" | sha256sum -c -
-          mkdir -p "$RUNNER_TEMP/bls-g2-compress-lean"
-          tar --zstd -xf "$RUNNER_TEMP/bls-g2-compress-lean.tar.zst" -C "$RUNNER_TEMP/bls-g2-compress-lean" --strip-components=1
-          export PATH="/usr/lib/llvm-18/bin:$RUNNER_TEMP/bls-g2-compress-lean/bin:$PATH"
+          export PATH="/usr/lib/llvm-18/bin:$RUNNER_TEMP/pinned-lean/bin:$PATH"
           python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/bls-g2-compress-expected.json"
           python3 -I trusted/tests/runner/hmac_equal.py verify --bls-g2-compress \
             --candidate candidate --evidence proof-downloads/bls-g2-compress-proof-checks --build build \
@@ -2851,7 +2760,7 @@ jobs:
             --output checked/checked-equal-bls-g2-compress.json
       - name: Publish BLS G2 compression technical receipt
         if: >-
-          matrix.shard == 2 &&
+          matrix.shard == 6 &&
           (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'bls-g2-compress-proofs'))
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
@@ -2859,7 +2768,7 @@ jobs:
           path: checked/checked-equal-bls-g2-compress.json
       - name: Validate BLS G2 affine conversion on all thirteen profiles
         if: >-
-          matrix.shard == 2 &&
+          matrix.shard == 5 &&
           (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'bls-g2-affine-proofs'))
         env:
           SOURCE_DATE_EPOCH: "0"
@@ -2872,11 +2781,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y clang-18 llvm-18 lld-18 qemu-user
           chmod +x build/linux-x86_64/runner{,-sha} build/linux-arm64/runner{,-sha} build/linux-riscv64/runner
-          curl -fsSL --retry 3 -o "$RUNNER_TEMP/bls-g2-affine-lean.tar.zst" https://github.com/leanprover/lean4/releases/download/v4.29.1/lean-4.29.1-linux.tar.zst
-          echo "bf062d29556d655685fb287563c249ad6a8fde34352c18b5e32568a595c1aec1  $RUNNER_TEMP/bls-g2-affine-lean.tar.zst" | sha256sum -c -
-          mkdir -p "$RUNNER_TEMP/bls-g2-affine-lean"
-          tar --zstd -xf "$RUNNER_TEMP/bls-g2-affine-lean.tar.zst" -C "$RUNNER_TEMP/bls-g2-affine-lean" --strip-components=1
-          export PATH="/usr/lib/llvm-18/bin:$RUNNER_TEMP/bls-g2-affine-lean/bin:$PATH"
+          export PATH="/usr/lib/llvm-18/bin:$RUNNER_TEMP/pinned-lean/bin:$PATH"
           python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/bls-g2-affine-expected.json"
           python3 -I trusted/tests/runner/hmac_equal.py verify --bls-g2-affine \
             --candidate candidate --evidence proof-downloads/bls-g2-affine-proof-checks --build build \
@@ -2885,7 +2790,7 @@ jobs:
             --output checked/checked-equal-bls-g2-affine.json
       - name: Publish BLS G2 affine conversion technical receipt
         if: >-
-          matrix.shard == 2 &&
+          matrix.shard == 5 &&
           (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'bls-g2-affine-proofs'))
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
@@ -2893,7 +2798,7 @@ jobs:
           path: checked/checked-equal-bls-g2-affine.json
       - name: Validate BLS G2 psi2 on all thirteen profiles
         if: >-
-          matrix.shard == 2 &&
+          matrix.shard == 7 &&
           (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'bls-psi2-proofs'))
         env:
           SOURCE_DATE_EPOCH: "0"
@@ -2906,11 +2811,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y clang-18 llvm-18 lld-18 qemu-user
           chmod +x build/linux-x86_64/runner{,-sha} build/linux-arm64/runner{,-sha} build/linux-riscv64/runner
-          curl -fsSL --retry 3 -o "$RUNNER_TEMP/bls-psi2-lean.tar.zst" https://github.com/leanprover/lean4/releases/download/v4.29.1/lean-4.29.1-linux.tar.zst
-          echo "bf062d29556d655685fb287563c249ad6a8fde34352c18b5e32568a595c1aec1  $RUNNER_TEMP/bls-psi2-lean.tar.zst" | sha256sum -c -
-          mkdir -p "$RUNNER_TEMP/bls-psi2-lean"
-          tar --zstd -xf "$RUNNER_TEMP/bls-psi2-lean.tar.zst" -C "$RUNNER_TEMP/bls-psi2-lean" --strip-components=1
-          export PATH="/usr/lib/llvm-18/bin:$RUNNER_TEMP/bls-psi2-lean/bin:$PATH"
+          export PATH="/usr/lib/llvm-18/bin:$RUNNER_TEMP/pinned-lean/bin:$PATH"
           python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/bls-psi2-expected.json"
           python3 -I trusted/tests/runner/hmac_equal.py verify --bls-psi2 \
             --candidate candidate --evidence proof-downloads/bls-psi2-proof-checks --build build \
@@ -2919,7 +2820,7 @@ jobs:
             --output checked/checked-equal-bls-psi2.json
       - name: Publish BLS G2 psi2 technical receipt
         if: >-
-          matrix.shard == 2 &&
+          matrix.shard == 7 &&
           (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'bls-psi2-proofs'))
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
@@ -2927,7 +2828,7 @@ jobs:
           path: checked/checked-equal-bls-psi2.json
       - name: Validate BLS G2 psi on all thirteen profiles
         if: >-
-          matrix.shard == 2 &&
+          matrix.shard == 4 &&
           (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'bls-psi-proofs'))
         env:
           SOURCE_DATE_EPOCH: "0"
@@ -2940,11 +2841,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y clang-18 llvm-18 lld-18 qemu-user
           chmod +x build/linux-x86_64/runner{,-sha} build/linux-arm64/runner{,-sha} build/linux-riscv64/runner
-          curl -fsSL --retry 3 -o "$RUNNER_TEMP/bls-psi-lean.tar.zst" https://github.com/leanprover/lean4/releases/download/v4.29.1/lean-4.29.1-linux.tar.zst
-          echo "bf062d29556d655685fb287563c249ad6a8fde34352c18b5e32568a595c1aec1  $RUNNER_TEMP/bls-psi-lean.tar.zst" | sha256sum -c -
-          mkdir -p "$RUNNER_TEMP/bls-psi-lean"
-          tar --zstd -xf "$RUNNER_TEMP/bls-psi-lean.tar.zst" -C "$RUNNER_TEMP/bls-psi-lean" --strip-components=1
-          export PATH="/usr/lib/llvm-18/bin:$RUNNER_TEMP/bls-psi-lean/bin:$PATH"
+          export PATH="/usr/lib/llvm-18/bin:$RUNNER_TEMP/pinned-lean/bin:$PATH"
           python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/bls-psi-expected.json"
           python3 -I trusted/tests/runner/hmac_equal.py verify --bls-psi \
             --candidate candidate --evidence proof-downloads/bls-psi-proof-checks --build build \
@@ -2953,7 +2850,7 @@ jobs:
             --output checked/checked-equal-bls-psi.json
       - name: Publish BLS G2 psi technical receipt
         if: >-
-          matrix.shard == 2 &&
+          matrix.shard == 4 &&
           (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'bls-psi-proofs'))
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
@@ -3479,11 +3376,7 @@ jobs:
           if ! command -v llvm-nm || ! command -v llvm-objdump || ! command -v ld64.lld || ! command -v ld.lld || ! command -v lld-link; then
             sudo apt-get update && sudo apt-get install -y llvm-18 lld-18
           fi
-          curl -fsSL --retry 3 -o "$RUNNER_TEMP/kzg-canonical-lean.tar.zst" https://github.com/leanprover/lean4/releases/download/v4.29.1/lean-4.29.1-linux.tar.zst
-          echo "bf062d29556d655685fb287563c249ad6a8fde34352c18b5e32568a595c1aec1  $RUNNER_TEMP/kzg-canonical-lean.tar.zst" | sha256sum -c -
-          mkdir -p "$RUNNER_TEMP/kzg-canonical-lean"
-          tar --zstd -xf "$RUNNER_TEMP/kzg-canonical-lean.tar.zst" -C "$RUNNER_TEMP/kzg-canonical-lean" --strip-components=1
-          export PATH="$RUNNER_TEMP/kzg-canonical-lean/bin:$PATH"
+          export PATH="$RUNNER_TEMP/pinned-lean/bin:$PATH"
           python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/kzg-fr-canonical-expected.json"
           python3 -I trusted/tests/runner/hmac_equal.py verify --kzg-fr-canonical \
             --candidate candidate --evidence proof-downloads/kzg-fr-canonical-proof-checks --build build \
@@ -3675,11 +3568,7 @@ jobs:
           export PATH="/usr/lib/llvm-18/bin:$PATH"
           sudo apt-get update
           sudo apt-get install -y clang-18 llvm-18 lld-18 qemu-user gcc-aarch64-linux-gnu gcc-riscv64-linux-gnu libc6-dev-arm64-cross libc6-dev-riscv64-cross
-          curl -fsSL --retry 3 -o "$RUNNER_TEMP/kzg-shift-vals-lean.tar.zst" https://github.com/leanprover/lean4/releases/download/v4.29.1/lean-4.29.1-linux.tar.zst
-          echo "bf062d29556d655685fb287563c249ad6a8fde34352c18b5e32568a595c1aec1  $RUNNER_TEMP/kzg-shift-vals-lean.tar.zst" | sha256sum -c -
-          mkdir -p "$RUNNER_TEMP/kzg-shift-vals-lean"
-          tar --zstd -xf "$RUNNER_TEMP/kzg-shift-vals-lean.tar.zst" -C "$RUNNER_TEMP/kzg-shift-vals-lean" --strip-components=1
-          export PATH="$RUNNER_TEMP/kzg-shift-vals-lean/bin:$PATH"
+          export PATH="$RUNNER_TEMP/pinned-lean/bin:$PATH"
           export PATH="/usr/lib/llvm-18/bin:$PATH"
           ulimit -s 524288
           python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/kzg-shift-vals-expected.json"
@@ -3736,11 +3625,7 @@ jobs:
           if ! command -v llvm-nm || ! command -v llvm-objdump || ! command -v ld64.lld || ! command -v ld.lld || ! command -v lld-link; then
             sudo apt-get update && sudo apt-get install -y llvm-18 lld-18
           fi
-          curl -fsSL --retry 3 -o "$RUNNER_TEMP/kzg-serializer-lean.tar.zst" https://github.com/leanprover/lean4/releases/download/v4.29.1/lean-4.29.1-linux.tar.zst
-          echo "bf062d29556d655685fb287563c249ad6a8fde34352c18b5e32568a595c1aec1  $RUNNER_TEMP/kzg-serializer-lean.tar.zst" | sha256sum -c -
-          mkdir -p "$RUNNER_TEMP/kzg-serializer-lean"
-          tar --zstd -xf "$RUNNER_TEMP/kzg-serializer-lean.tar.zst" -C "$RUNNER_TEMP/kzg-serializer-lean" --strip-components=1
-          export PATH="$RUNNER_TEMP/kzg-serializer-lean/bin:$PATH"
+          export PATH="$RUNNER_TEMP/pinned-lean/bin:$PATH"
           python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/kzg-fr-to-bytes-expected.json"
           python3 -I trusted/tests/runner/hmac_equal.py verify --kzg-fr-to-bytes \
             --candidate candidate --evidence proof-downloads/kzg-fr-to-bytes-proof-checks --build build \
@@ -3768,11 +3653,7 @@ jobs:
           if ! command -v llvm-nm || ! command -v llvm-objdump || ! command -v ld64.lld || ! command -v ld.lld || ! command -v lld-link; then
             sudo apt-get update && sudo apt-get install -y llvm-18 lld-18
           fi
-          curl -fsSL --retry 3 -o "$RUNNER_TEMP/kzg-parser-lean.tar.zst" https://github.com/leanprover/lean4/releases/download/v4.29.1/lean-4.29.1-linux.tar.zst
-          echo "bf062d29556d655685fb287563c249ad6a8fde34352c18b5e32568a595c1aec1  $RUNNER_TEMP/kzg-parser-lean.tar.zst" | sha256sum -c -
-          mkdir -p "$RUNNER_TEMP/kzg-parser-lean"
-          tar --zstd -xf "$RUNNER_TEMP/kzg-parser-lean.tar.zst" -C "$RUNNER_TEMP/kzg-parser-lean" --strip-components=1
-          export PATH="$RUNNER_TEMP/kzg-parser-lean/bin:$PATH"
+          export PATH="$RUNNER_TEMP/pinned-lean/bin:$PATH"
           python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/kzg-fr-from-bytes-expected.json"
           python3 -I trusted/tests/runner/hmac_equal.py verify --kzg-fr-from-bytes \
             --candidate candidate --evidence proof-downloads/kzg-fr-from-bytes-proof-checks --build build \
@@ -3953,7 +3834,7 @@ jobs:
       - name: Validate KZG G1 validation on the thirteen linked profiles
         if: >-
           matrix.shard == 0 &&
-          ((vars.KZG_VALIDATE_G1_EXPECTED_MANIFEST_B64 != '' || vars.KZG_VALIDATE_G1_EXPECTED_MANIFEST_SHA256 != '') && (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'kzg-validate-g1-proofs')))
+          (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'kzg-validate-g1-proofs'))
         env:
           EXPECTED_MANIFEST_B64: ${{ vars.KZG_VALIDATE_G1_EXPECTED_MANIFEST_B64 }}
           EXPECTED_MANIFEST_SHA256: ${{ vars.KZG_VALIDATE_G1_EXPECTED_MANIFEST_SHA256 }}
@@ -3973,7 +3854,7 @@ jobs:
       - name: Publish KZG G1 validation technical receipt
         if: >-
           matrix.shard == 0 &&
-          ((vars.KZG_VALIDATE_G1_EXPECTED_MANIFEST_B64 != '' || vars.KZG_VALIDATE_G1_EXPECTED_MANIFEST_SHA256 != '') && (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'kzg-validate-g1-proofs')))
+          (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'kzg-validate-g1-proofs'))
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: kzg-validate-g1-equal-checked
@@ -4007,21 +3888,6 @@ jobs:
         with:
           name: kzg-domain-equal-checked
           path: checked/checked-equal-kzg-domain.json
-      - name: Record the producer verified by this shard
-        env:
-          PRODUCER_SHA: ${{ steps.candidate.outputs.sha }}
-          PRODUCER_RUN: ${{ steps.candidate.outputs.run_id }}
-        run: |
-          mkdir -p "$VERIFIED_REPLAY_DIR"
-          printf '%s\n%s\n' "$PRODUCER_SHA" "$PRODUCER_RUN" > "$VERIFIED_REPLAY_DIR/producer"
-      - name: Publish the shard's verified Lean check inputs
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
-        with:
-          name: verified-lean-shard-${{ matrix.shard }}
-          path: verified-replays/
-          if-no-files-found: error
-          overwrite: true
-
       - name: Validate KZG bit reversal on the thirteen linked profiles
         if: >-
           matrix.shard == 0 &&
@@ -4048,6 +3914,594 @@ jobs:
         with:
           name: kzg-bit-reversal-equal-checked
           path: checked/checked-equal-kzg-bit-reversal.json
+      - name: Validate aes128-bitslice against the external pin
+        if: >-
+          matrix.shard == 4 &&
+          ((vars.AES128_BITSLICE_EQUAL_EXPECTED_MANIFEST_B64 != '' || vars.AES128_BITSLICE_EQUAL_EXPECTED_MANIFEST_SHA256 != '') &&
+           (steps.candidate.outputs.partial != 'true' ||
+            contains(fromJSON(steps.candidate.outputs.successful_jobs), 'aes128-bitslice-equal-proofs')))
+        env:
+          EXPECTED_MANIFEST_B64: ${{ vars.AES128_BITSLICE_EQUAL_EXPECTED_MANIFEST_B64 }}
+          EXPECTED_MANIFEST_SHA256: ${{ vars.AES128_BITSLICE_EQUAL_EXPECTED_MANIFEST_SHA256 }}
+          SOURCE_DATE_EPOCH: "0"
+          LEAN_NUM_THREADS: "2"
+        run: |
+          ulimit -s 524288
+          python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/aes128-bitslice-expected.json"
+          python3 -I trusted/tests/runner/hmac_equal.py verify --aes128-bitslice \
+            --candidate candidate --evidence proof-downloads/aes128-bitslice-equal-proof-checks/checked-equal-aes128-bitslice.json --build build --vectors current-vectors \
+            --trusted-manifest "$RUNNER_TEMP/aes128-bitslice-expected.json" \
+            --trusted-sha256 "$EXPECTED_MANIFEST_SHA256" \
+            --output checked/checked-equal-aes128-bitslice.json
+      - name: Publish aes128-bitslice technical receipt
+        if: >-
+          matrix.shard == 4 &&
+          ((vars.AES128_BITSLICE_EQUAL_EXPECTED_MANIFEST_B64 != '' || vars.AES128_BITSLICE_EQUAL_EXPECTED_MANIFEST_SHA256 != '') &&
+           (steps.candidate.outputs.partial != 'true' ||
+            contains(fromJSON(steps.candidate.outputs.successful_jobs), 'aes128-bitslice-equal-proofs')))
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: aes128-bitslice-equal-checked
+          path: checked/checked-equal-aes128-bitslice.json
+          if-no-files-found: error
+      - name: Validate aes128-expand against the external pin
+        if: >-
+          matrix.shard == 5 &&
+          ((vars.AES128_EXPAND_EQUAL_EXPECTED_MANIFEST_B64 != '' || vars.AES128_EXPAND_EQUAL_EXPECTED_MANIFEST_SHA256 != '') &&
+           (steps.candidate.outputs.partial != 'true' ||
+            contains(fromJSON(steps.candidate.outputs.successful_jobs), 'aes128-expand-equal-proofs')))
+        env:
+          EXPECTED_MANIFEST_B64: ${{ vars.AES128_EXPAND_EQUAL_EXPECTED_MANIFEST_B64 }}
+          EXPECTED_MANIFEST_SHA256: ${{ vars.AES128_EXPAND_EQUAL_EXPECTED_MANIFEST_SHA256 }}
+          SOURCE_DATE_EPOCH: "0"
+          LEAN_NUM_THREADS: "2"
+        run: |
+          ulimit -s 524288
+          python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/aes128-expand-expected.json"
+          python3 -I trusted/tests/runner/hmac_equal.py verify --aes128-expand \
+            --candidate candidate --evidence proof-downloads/aes128-expand-equal-proof-checks/checked-equal-aes128-expand.json --build build --vectors current-vectors \
+            --trusted-manifest "$RUNNER_TEMP/aes128-expand-expected.json" \
+            --trusted-sha256 "$EXPECTED_MANIFEST_SHA256" \
+            --output checked/checked-equal-aes128-expand.json
+      - name: Publish aes128-expand technical receipt
+        if: >-
+          matrix.shard == 5 &&
+          ((vars.AES128_EXPAND_EQUAL_EXPECTED_MANIFEST_B64 != '' || vars.AES128_EXPAND_EQUAL_EXPECTED_MANIFEST_SHA256 != '') &&
+           (steps.candidate.outputs.partial != 'true' ||
+            contains(fromJSON(steps.candidate.outputs.successful_jobs), 'aes128-expand-equal-proofs')))
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: aes128-expand-equal-checked
+          path: checked/checked-equal-aes128-expand.json
+          if-no-files-found: error
+      - name: Validate aes128-mix against the external pin
+        if: >-
+          matrix.shard == 6 &&
+          ((vars.AES128_MIX_EQUAL_EXPECTED_MANIFEST_B64 != '' || vars.AES128_MIX_EQUAL_EXPECTED_MANIFEST_SHA256 != '') &&
+           (steps.candidate.outputs.partial != 'true' ||
+            contains(fromJSON(steps.candidate.outputs.successful_jobs), 'aes128-mix-equal-proofs')))
+        env:
+          EXPECTED_MANIFEST_B64: ${{ vars.AES128_MIX_EQUAL_EXPECTED_MANIFEST_B64 }}
+          EXPECTED_MANIFEST_SHA256: ${{ vars.AES128_MIX_EQUAL_EXPECTED_MANIFEST_SHA256 }}
+          SOURCE_DATE_EPOCH: "0"
+          LEAN_NUM_THREADS: "2"
+        run: |
+          ulimit -s 524288
+          python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/aes128-mix-expected.json"
+          python3 -I trusted/tests/runner/hmac_equal.py verify --aes128-mix \
+            --candidate candidate --evidence proof-downloads/aes128-mix-equal-proof-checks/checked-equal-aes128-mix.json --build build --vectors current-vectors \
+            --trusted-manifest "$RUNNER_TEMP/aes128-mix-expected.json" \
+            --trusted-sha256 "$EXPECTED_MANIFEST_SHA256" \
+            --output checked/checked-equal-aes128-mix.json
+      - name: Publish aes128-mix technical receipt
+        if: >-
+          matrix.shard == 6 &&
+          ((vars.AES128_MIX_EQUAL_EXPECTED_MANIFEST_B64 != '' || vars.AES128_MIX_EQUAL_EXPECTED_MANIFEST_SHA256 != '') &&
+           (steps.candidate.outputs.partial != 'true' ||
+            contains(fromJSON(steps.candidate.outputs.successful_jobs), 'aes128-mix-equal-proofs')))
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: aes128-mix-equal-checked
+          path: checked/checked-equal-aes128-mix.json
+          if-no-files-found: error
+      - name: Validate aes128-encrypt4 against the external pin
+        if: >-
+          matrix.shard == 6 &&
+          ((vars.AES128_ENCRYPT4_EQUAL_EXPECTED_MANIFEST_B64 != '' || vars.AES128_ENCRYPT4_EQUAL_EXPECTED_MANIFEST_SHA256 != '') &&
+           (steps.candidate.outputs.partial != 'true' ||
+            contains(fromJSON(steps.candidate.outputs.successful_jobs), 'aes128-encrypt4-equal-proofs')))
+        env:
+          EXPECTED_MANIFEST_B64: ${{ vars.AES128_ENCRYPT4_EQUAL_EXPECTED_MANIFEST_B64 }}
+          EXPECTED_MANIFEST_SHA256: ${{ vars.AES128_ENCRYPT4_EQUAL_EXPECTED_MANIFEST_SHA256 }}
+          SOURCE_DATE_EPOCH: "0"
+          LEAN_NUM_THREADS: "2"
+        run: |
+          ulimit -s 524288
+          python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/aes128-encrypt4-expected.json"
+          python3 -I trusted/tests/runner/hmac_equal.py verify --aes128-encrypt4 \
+            --candidate candidate --evidence proof-downloads/aes128-encrypt4-equal-proof-checks/checked-equal-aes128-encrypt4.json --build build --vectors current-vectors \
+            --trusted-manifest "$RUNNER_TEMP/aes128-encrypt4-expected.json" \
+            --trusted-sha256 "$EXPECTED_MANIFEST_SHA256" \
+            --output checked/checked-equal-aes128-encrypt4.json
+      - name: Publish aes128-encrypt4 technical receipt
+        if: >-
+          matrix.shard == 6 &&
+          ((vars.AES128_ENCRYPT4_EQUAL_EXPECTED_MANIFEST_B64 != '' || vars.AES128_ENCRYPT4_EQUAL_EXPECTED_MANIFEST_SHA256 != '') &&
+           (steps.candidate.outputs.partial != 'true' ||
+            contains(fromJSON(steps.candidate.outputs.successful_jobs), 'aes128-encrypt4-equal-proofs')))
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: aes128-encrypt4-equal-checked
+          path: checked/checked-equal-aes128-encrypt4.json
+          if-no-files-found: error
+      - name: Validate bls-g1-decode against the external pin
+        if: >-
+          matrix.shard == 7 &&
+          (steps.candidate.outputs.partial != 'true' ||
+           contains(fromJSON(steps.candidate.outputs.successful_jobs), 'bls-g1-decode-proofs'))
+        env:
+          EXPECTED_MANIFEST_B64: ${{ vars.BLS_G1_DECODE_EXPECTED_MANIFEST_B64 }}
+          EXPECTED_MANIFEST_SHA256: ${{ vars.BLS_G1_DECODE_EXPECTED_MANIFEST_SHA256 }}
+          SOURCE_DATE_EPOCH: "0"
+          LEAN_NUM_THREADS: "2"
+        run: |
+          ulimit -s 524288
+          python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/bls-g1-decode-expected.json"
+          python3 -I trusted/tests/runner/hmac_equal.py verify --bls-g1-decode \
+            --candidate candidate --evidence proof-downloads/bls-g1-decode-proof-checks --build build \
+            --trusted-manifest "$RUNNER_TEMP/bls-g1-decode-expected.json" \
+            --trusted-sha256 "$EXPECTED_MANIFEST_SHA256" \
+            --output checked/checked-equal-bls-g1-decode.json
+      - name: Publish bls-g1-decode technical receipt
+        if: >-
+          matrix.shard == 7 &&
+          (steps.candidate.outputs.partial != 'true' ||
+           contains(fromJSON(steps.candidate.outputs.successful_jobs), 'bls-g1-decode-proofs'))
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: bls-g1-decode-equal-checked
+          path: checked/checked-equal-bls-g1-decode.json
+          if-no-files-found: error
+      - name: Validate bls-g1-in-subgroup against the external pin
+        if: >-
+          matrix.shard == 4 &&
+          (steps.candidate.outputs.partial != 'true' ||
+           contains(fromJSON(steps.candidate.outputs.successful_jobs), 'bls-g1-in-subgroup-proofs'))
+        env:
+          EXPECTED_MANIFEST_B64: ${{ vars.BLS_G1_IN_SUBGROUP_EXPECTED_MANIFEST_B64 }}
+          EXPECTED_MANIFEST_SHA256: ${{ vars.BLS_G1_IN_SUBGROUP_EXPECTED_MANIFEST_SHA256 }}
+          SOURCE_DATE_EPOCH: "0"
+          LEAN_NUM_THREADS: "2"
+        run: |
+          ulimit -s 524288
+          python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/bls-g1-in-subgroup-expected.json"
+          python3 -I trusted/tests/runner/hmac_equal.py verify --bls-g1-in-subgroup \
+            --candidate candidate --evidence proof-downloads/bls-g1-in-subgroup-proof-checks --build build \
+            --trusted-manifest "$RUNNER_TEMP/bls-g1-in-subgroup-expected.json" \
+            --trusted-sha256 "$EXPECTED_MANIFEST_SHA256" \
+            --output checked/checked-equal-bls-g1-in-subgroup.json
+      - name: Publish bls-g1-in-subgroup technical receipt
+        if: >-
+          matrix.shard == 4 &&
+          (steps.candidate.outputs.partial != 'true' ||
+           contains(fromJSON(steps.candidate.outputs.successful_jobs), 'bls-g1-in-subgroup-proofs'))
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: bls-g1-in-subgroup-equal-checked
+          path: checked/checked-equal-bls-g1-in-subgroup.json
+          if-no-files-found: error
+      - name: Validate bls-g1-mul against the external pin
+        if: >-
+          matrix.shard == 5 &&
+          (steps.candidate.outputs.partial != 'true' ||
+           contains(fromJSON(steps.candidate.outputs.successful_jobs), 'bls-g1-mul-proofs'))
+        env:
+          EXPECTED_MANIFEST_B64: ${{ vars.BLS_G1_MUL_EXPECTED_MANIFEST_B64 }}
+          EXPECTED_MANIFEST_SHA256: ${{ vars.BLS_G1_MUL_EXPECTED_MANIFEST_SHA256 }}
+          SOURCE_DATE_EPOCH: "0"
+          LEAN_NUM_THREADS: "2"
+        run: |
+          ulimit -s 524288
+          python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/bls-g1-mul-expected.json"
+          python3 -I trusted/tests/runner/hmac_equal.py verify --bls-g1-mul \
+            --candidate candidate --evidence proof-downloads/bls-g1-mul-proof-checks --build build \
+            --trusted-manifest "$RUNNER_TEMP/bls-g1-mul-expected.json" \
+            --trusted-sha256 "$EXPECTED_MANIFEST_SHA256" \
+            --output checked/checked-equal-bls-g1-mul.json
+      - name: Publish bls-g1-mul technical receipt
+        if: >-
+          matrix.shard == 5 &&
+          (steps.candidate.outputs.partial != 'true' ||
+           contains(fromJSON(steps.candidate.outputs.successful_jobs), 'bls-g1-mul-proofs'))
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: bls-g1-mul-equal-checked
+          path: checked/checked-equal-bls-g1-mul.json
+          if-no-files-found: error
+      - name: Validate bls-g1-uncompress against the external pin
+        if: >-
+          matrix.shard == 6 &&
+          (steps.candidate.outputs.partial != 'true' ||
+           contains(fromJSON(steps.candidate.outputs.successful_jobs), 'bls-g1-uncompress-proofs'))
+        env:
+          EXPECTED_MANIFEST_B64: ${{ vars.BLS_G1_UNCOMPRESS_EXPECTED_MANIFEST_B64 }}
+          EXPECTED_MANIFEST_SHA256: ${{ vars.BLS_G1_UNCOMPRESS_EXPECTED_MANIFEST_SHA256 }}
+          SOURCE_DATE_EPOCH: "0"
+          LEAN_NUM_THREADS: "2"
+        run: |
+          ulimit -s 524288
+          python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/bls-g1-uncompress-expected.json"
+          python3 -I trusted/tests/runner/hmac_equal.py verify --bls-g1-uncompress \
+            --candidate candidate --evidence proof-downloads/bls-g1-uncompress-proof-checks --build build \
+            --trusted-manifest "$RUNNER_TEMP/bls-g1-uncompress-expected.json" \
+            --trusted-sha256 "$EXPECTED_MANIFEST_SHA256" \
+            --output checked/checked-equal-bls-g1-uncompress.json
+      - name: Publish bls-g1-uncompress technical receipt
+        if: >-
+          matrix.shard == 6 &&
+          (steps.candidate.outputs.partial != 'true' ||
+           contains(fromJSON(steps.candidate.outputs.successful_jobs), 'bls-g1-uncompress-proofs'))
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: bls-g1-uncompress-equal-checked
+          path: checked/checked-equal-bls-g1-uncompress.json
+          if-no-files-found: error
+      - name: Validate bls-key-validate against the external pin
+        if: >-
+          matrix.shard == 7 &&
+          (steps.candidate.outputs.partial != 'true' ||
+           contains(fromJSON(steps.candidate.outputs.successful_jobs), 'bls-key-validate-proofs'))
+        env:
+          EXPECTED_MANIFEST_B64: ${{ vars.BLS_KEY_VALIDATE_EXPECTED_MANIFEST_B64 }}
+          EXPECTED_MANIFEST_SHA256: ${{ vars.BLS_KEY_VALIDATE_EXPECTED_MANIFEST_SHA256 }}
+          SOURCE_DATE_EPOCH: "0"
+          LEAN_NUM_THREADS: "2"
+        run: |
+          ulimit -s 524288
+          python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/bls-key-validate-expected.json"
+          python3 -I trusted/tests/runner/hmac_equal.py verify --bls-key-validate \
+            --candidate candidate --evidence proof-downloads/bls-key-validate-proof-checks --build build \
+            --trusted-manifest "$RUNNER_TEMP/bls-key-validate-expected.json" \
+            --trusted-sha256 "$EXPECTED_MANIFEST_SHA256" \
+            --output checked/checked-equal-bls-key-validate.json
+      - name: Publish bls-key-validate technical receipt
+        if: >-
+          matrix.shard == 7 &&
+          (steps.candidate.outputs.partial != 'true' ||
+           contains(fromJSON(steps.candidate.outputs.successful_jobs), 'bls-key-validate-proofs'))
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: bls-key-validate-equal-checked
+          path: checked/checked-equal-bls-key-validate.json
+          if-no-files-found: error
+      - name: Validate bls-key-validate-point against the external pin
+        if: >-
+          matrix.shard == 4 &&
+          (steps.candidate.outputs.partial != 'true' ||
+           contains(fromJSON(steps.candidate.outputs.successful_jobs), 'bls-key-validate-point-proofs'))
+        env:
+          EXPECTED_MANIFEST_B64: ${{ vars.BLS_KEY_VALIDATE_POINT_EXPECTED_MANIFEST_B64 }}
+          EXPECTED_MANIFEST_SHA256: ${{ vars.BLS_KEY_VALIDATE_POINT_EXPECTED_MANIFEST_SHA256 }}
+          SOURCE_DATE_EPOCH: "0"
+          LEAN_NUM_THREADS: "2"
+        run: |
+          ulimit -s 524288
+          python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/bls-key-validate-point-expected.json"
+          python3 -I trusted/tests/runner/hmac_equal.py verify --bls-key-validate-point \
+            --candidate candidate --evidence proof-downloads/bls-key-validate-point-proof-checks --build build \
+            --trusted-manifest "$RUNNER_TEMP/bls-key-validate-point-expected.json" \
+            --trusted-sha256 "$EXPECTED_MANIFEST_SHA256" \
+            --output checked/checked-equal-bls-key-validate-point.json
+      - name: Publish bls-key-validate-point technical receipt
+        if: >-
+          matrix.shard == 4 &&
+          (steps.candidate.outputs.partial != 'true' ||
+           contains(fromJSON(steps.candidate.outputs.successful_jobs), 'bls-key-validate-point-proofs'))
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: bls-key-validate-point-equal-checked
+          path: checked/checked-equal-bls-key-validate-point.json
+          if-no-files-found: error
+      - name: Validate ed25519-point-add against the external pin
+        if: >-
+          matrix.shard == 5 &&
+          ((vars.ED25519_POINT_ADD_EXPECTED_MANIFEST_B64 != '' || vars.ED25519_POINT_ADD_EXPECTED_MANIFEST_SHA256 != '') &&
+           (steps.candidate.outputs.partial != 'true' ||
+            contains(fromJSON(steps.candidate.outputs.successful_jobs), 'ed25519-point-add-proofs')))
+        env:
+          EXPECTED_MANIFEST_B64: ${{ vars.ED25519_POINT_ADD_EXPECTED_MANIFEST_B64 }}
+          EXPECTED_MANIFEST_SHA256: ${{ vars.ED25519_POINT_ADD_EXPECTED_MANIFEST_SHA256 }}
+          SOURCE_DATE_EPOCH: "0"
+          LEAN_NUM_THREADS: "2"
+        run: |
+          ulimit -s 524288
+          python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/ed25519-point-add-expected.json"
+          python3 -I trusted/tests/runner/hmac_equal.py verify --ed25519-point-add \
+            --candidate candidate --evidence proof-downloads/ed25519-point-add-proof-checks --build build \
+            --trusted-manifest "$RUNNER_TEMP/ed25519-point-add-expected.json" \
+            --trusted-sha256 "$EXPECTED_MANIFEST_SHA256" \
+            --output checked/checked-equal-ed25519-point-add.json
+      - name: Publish ed25519-point-add technical receipt
+        if: >-
+          matrix.shard == 5 &&
+          ((vars.ED25519_POINT_ADD_EXPECTED_MANIFEST_B64 != '' || vars.ED25519_POINT_ADD_EXPECTED_MANIFEST_SHA256 != '') &&
+           (steps.candidate.outputs.partial != 'true' ||
+            contains(fromJSON(steps.candidate.outputs.successful_jobs), 'ed25519-point-add-proofs')))
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: ed25519-point-add-equal-checked
+          path: checked/checked-equal-ed25519-point-add.json
+          if-no-files-found: error
+      - name: Validate ed25519-point-decode against the external pin
+        if: >-
+          matrix.shard == 6 &&
+          ((vars.ED25519_POINT_DECODE_EXPECTED_MANIFEST_B64 != '' || vars.ED25519_POINT_DECODE_EXPECTED_MANIFEST_SHA256 != '') &&
+           (steps.candidate.outputs.partial != 'true' ||
+            contains(fromJSON(steps.candidate.outputs.successful_jobs), 'ed25519-point-decode-proofs')))
+        env:
+          EXPECTED_MANIFEST_B64: ${{ vars.ED25519_POINT_DECODE_EXPECTED_MANIFEST_B64 }}
+          EXPECTED_MANIFEST_SHA256: ${{ vars.ED25519_POINT_DECODE_EXPECTED_MANIFEST_SHA256 }}
+          SOURCE_DATE_EPOCH: "0"
+          LEAN_NUM_THREADS: "2"
+        run: |
+          ulimit -s 524288
+          python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/ed25519-point-decode-expected.json"
+          python3 -I trusted/tests/runner/hmac_equal.py verify --ed25519-point-decode \
+            --candidate candidate --evidence proof-downloads/ed25519-point-decode-proof-checks --build build \
+            --trusted-manifest "$RUNNER_TEMP/ed25519-point-decode-expected.json" \
+            --trusted-sha256 "$EXPECTED_MANIFEST_SHA256" \
+            --output checked/checked-equal-ed25519-point-decode.json
+      - name: Publish ed25519-point-decode technical receipt
+        if: >-
+          matrix.shard == 6 &&
+          ((vars.ED25519_POINT_DECODE_EXPECTED_MANIFEST_B64 != '' || vars.ED25519_POINT_DECODE_EXPECTED_MANIFEST_SHA256 != '') &&
+           (steps.candidate.outputs.partial != 'true' ||
+            contains(fromJSON(steps.candidate.outputs.successful_jobs), 'ed25519-point-decode-proofs')))
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: ed25519-point-decode-equal-checked
+          path: checked/checked-equal-ed25519-point-decode.json
+          if-no-files-found: error
+      - name: Validate ed25519-point-double against the external pin
+        if: >-
+          matrix.shard == 7 &&
+          ((vars.ED25519_POINT_DOUBLE_EXPECTED_MANIFEST_B64 != '' || vars.ED25519_POINT_DOUBLE_EXPECTED_MANIFEST_SHA256 != '') &&
+           (steps.candidate.outputs.partial != 'true' ||
+            contains(fromJSON(steps.candidate.outputs.successful_jobs), 'ed25519-point-double-proofs')))
+        env:
+          EXPECTED_MANIFEST_B64: ${{ vars.ED25519_POINT_DOUBLE_EXPECTED_MANIFEST_B64 }}
+          EXPECTED_MANIFEST_SHA256: ${{ vars.ED25519_POINT_DOUBLE_EXPECTED_MANIFEST_SHA256 }}
+          SOURCE_DATE_EPOCH: "0"
+          LEAN_NUM_THREADS: "2"
+        run: |
+          ulimit -s 524288
+          python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/ed25519-point-double-expected.json"
+          python3 -I trusted/tests/runner/hmac_equal.py verify --ed25519-point-double \
+            --candidate candidate --evidence proof-downloads/ed25519-point-double-proof-checks --build build \
+            --trusted-manifest "$RUNNER_TEMP/ed25519-point-double-expected.json" \
+            --trusted-sha256 "$EXPECTED_MANIFEST_SHA256" \
+            --output checked/checked-equal-ed25519-point-double.json
+      - name: Publish ed25519-point-double technical receipt
+        if: >-
+          matrix.shard == 7 &&
+          ((vars.ED25519_POINT_DOUBLE_EXPECTED_MANIFEST_B64 != '' || vars.ED25519_POINT_DOUBLE_EXPECTED_MANIFEST_SHA256 != '') &&
+           (steps.candidate.outputs.partial != 'true' ||
+            contains(fromJSON(steps.candidate.outputs.successful_jobs), 'ed25519-point-double-proofs')))
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: ed25519-point-double-equal-checked
+          path: checked/checked-equal-ed25519-point-double.json
+          if-no-files-found: error
+      - name: Validate ed25519-point-encode against the external pin
+        if: >-
+          matrix.shard == 4 &&
+          ((vars.ED25519_POINT_ENCODE_EXPECTED_MANIFEST_B64 != '' || vars.ED25519_POINT_ENCODE_EXPECTED_MANIFEST_SHA256 != '') &&
+           (steps.candidate.outputs.partial != 'true' ||
+            contains(fromJSON(steps.candidate.outputs.successful_jobs), 'ed25519-point-encode-proofs')))
+        env:
+          EXPECTED_MANIFEST_B64: ${{ vars.ED25519_POINT_ENCODE_EXPECTED_MANIFEST_B64 }}
+          EXPECTED_MANIFEST_SHA256: ${{ vars.ED25519_POINT_ENCODE_EXPECTED_MANIFEST_SHA256 }}
+          SOURCE_DATE_EPOCH: "0"
+          LEAN_NUM_THREADS: "2"
+        run: |
+          ulimit -s 524288
+          python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/ed25519-point-encode-expected.json"
+          python3 -I trusted/tests/runner/hmac_equal.py verify --ed25519-point-encode \
+            --candidate candidate --evidence proof-downloads/ed25519-point-encode-proof-checks --build build \
+            --trusted-manifest "$RUNNER_TEMP/ed25519-point-encode-expected.json" \
+            --trusted-sha256 "$EXPECTED_MANIFEST_SHA256" \
+            --output checked/checked-equal-ed25519-point-encode.json
+      - name: Publish ed25519-point-encode technical receipt
+        if: >-
+          matrix.shard == 4 &&
+          ((vars.ED25519_POINT_ENCODE_EXPECTED_MANIFEST_B64 != '' || vars.ED25519_POINT_ENCODE_EXPECTED_MANIFEST_SHA256 != '') &&
+           (steps.candidate.outputs.partial != 'true' ||
+            contains(fromJSON(steps.candidate.outputs.successful_jobs), 'ed25519-point-encode-proofs')))
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: ed25519-point-encode-equal-checked
+          path: checked/checked-equal-ed25519-point-encode.json
+          if-no-files-found: error
+      - name: Validate ed25519-point-mul against the external pin
+        if: >-
+          matrix.shard == 5 &&
+          ((vars.ED25519_POINT_MUL_EXPECTED_MANIFEST_B64 != '' || vars.ED25519_POINT_MUL_EXPECTED_MANIFEST_SHA256 != '') &&
+           (steps.candidate.outputs.partial != 'true' ||
+            contains(fromJSON(steps.candidate.outputs.successful_jobs), 'ed25519-point-mul-proofs')))
+        env:
+          EXPECTED_MANIFEST_B64: ${{ vars.ED25519_POINT_MUL_EXPECTED_MANIFEST_B64 }}
+          EXPECTED_MANIFEST_SHA256: ${{ vars.ED25519_POINT_MUL_EXPECTED_MANIFEST_SHA256 }}
+          SOURCE_DATE_EPOCH: "0"
+          LEAN_NUM_THREADS: "2"
+        run: |
+          ulimit -s 524288
+          python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/ed25519-point-mul-expected.json"
+          python3 -I trusted/tests/runner/hmac_equal.py verify --ed25519-point-mul \
+            --candidate candidate --evidence proof-downloads/ed25519-point-mul-proof-checks --build build \
+            --trusted-manifest "$RUNNER_TEMP/ed25519-point-mul-expected.json" \
+            --trusted-sha256 "$EXPECTED_MANIFEST_SHA256" \
+            --output checked/checked-equal-ed25519-point-mul.json
+      - name: Publish ed25519-point-mul technical receipt
+        if: >-
+          matrix.shard == 5 &&
+          ((vars.ED25519_POINT_MUL_EXPECTED_MANIFEST_B64 != '' || vars.ED25519_POINT_MUL_EXPECTED_MANIFEST_SHA256 != '') &&
+           (steps.candidate.outputs.partial != 'true' ||
+            contains(fromJSON(steps.candidate.outputs.successful_jobs), 'ed25519-point-mul-proofs')))
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: ed25519-point-mul-equal-checked
+          path: checked/checked-equal-ed25519-point-mul.json
+          if-no-files-found: error
+      - name: Validate ed25519-verify against the external pin
+        if: >-
+          matrix.shard == 6 &&
+          ((vars.ED25519_VERIFY_EXPECTED_MANIFEST_B64 != '' || vars.ED25519_VERIFY_EXPECTED_MANIFEST_SHA256 != '') &&
+           (steps.candidate.outputs.partial != 'true' ||
+            contains(fromJSON(steps.candidate.outputs.successful_jobs), 'ed25519-verify-proofs')))
+        env:
+          EXPECTED_MANIFEST_B64: ${{ vars.ED25519_VERIFY_EXPECTED_MANIFEST_B64 }}
+          EXPECTED_MANIFEST_SHA256: ${{ vars.ED25519_VERIFY_EXPECTED_MANIFEST_SHA256 }}
+          SOURCE_DATE_EPOCH: "0"
+          LEAN_NUM_THREADS: "2"
+        run: |
+          ulimit -s 524288
+          python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/ed25519-verify-expected.json"
+          python3 -I trusted/tests/runner/hmac_equal.py verify --ed25519-verify \
+            --candidate candidate --evidence proof-downloads/ed25519-verify-proof-checks --build build \
+            --trusted-manifest "$RUNNER_TEMP/ed25519-verify-expected.json" \
+            --trusted-sha256 "$EXPECTED_MANIFEST_SHA256" \
+            --output checked/checked-equal-ed25519-verify.json
+      - name: Publish ed25519-verify technical receipt
+        if: >-
+          matrix.shard == 6 &&
+          ((vars.ED25519_VERIFY_EXPECTED_MANIFEST_B64 != '' || vars.ED25519_VERIFY_EXPECTED_MANIFEST_SHA256 != '') &&
+           (steps.candidate.outputs.partial != 'true' ||
+            contains(fromJSON(steps.candidate.outputs.successful_jobs), 'ed25519-verify-proofs')))
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: ed25519-verify-equal-checked
+          path: checked/checked-equal-ed25519-verify.json
+          if-no-files-found: error
+      - name: Validate hmac-entry against the external pin
+        if: >-
+          matrix.shard == 7 &&
+          ((vars.HMAC_ENTRY_EQUAL_EXPECTED_MANIFEST_B64 != '' || vars.HMAC_ENTRY_EQUAL_EXPECTED_MANIFEST_SHA256 != '') &&
+           (steps.candidate.outputs.partial != 'true' ||
+            contains(fromJSON(steps.candidate.outputs.successful_jobs), 'hmac-entry-equal-proofs')))
+        env:
+          EXPECTED_MANIFEST_B64: ${{ vars.HMAC_ENTRY_EQUAL_EXPECTED_MANIFEST_B64 }}
+          EXPECTED_MANIFEST_SHA256: ${{ vars.HMAC_ENTRY_EQUAL_EXPECTED_MANIFEST_SHA256 }}
+          SOURCE_DATE_EPOCH: "0"
+          LEAN_NUM_THREADS: "2"
+        run: |
+          ulimit -s 524288
+          python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/hmac-entry-expected.json"
+          python3 -I trusted/tests/runner/hmac_equal.py verify --hmac-entry \
+            --candidate candidate --evidence proof-downloads/hmac-entry-equal-proof-checks/checked-equal-hmac-entry.json --build build --vectors current-vectors \
+            --trusted-manifest "$RUNNER_TEMP/hmac-entry-expected.json" \
+            --trusted-sha256 "$EXPECTED_MANIFEST_SHA256" \
+            --output checked/checked-equal-hmac-entry.json
+      - name: Publish hmac-entry technical receipt
+        if: >-
+          matrix.shard == 7 &&
+          ((vars.HMAC_ENTRY_EQUAL_EXPECTED_MANIFEST_B64 != '' || vars.HMAC_ENTRY_EQUAL_EXPECTED_MANIFEST_SHA256 != '') &&
+           (steps.candidate.outputs.partial != 'true' ||
+            contains(fromJSON(steps.candidate.outputs.successful_jobs), 'hmac-entry-equal-proofs')))
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: hmac-entry-equal-checked
+          path: checked/checked-equal-hmac-entry.json
+          if-no-files-found: error
+      - name: Validate hmac-finish against the external pin
+        if: >-
+          matrix.shard == 4 &&
+          ((vars.HMAC_FINISH_EQUAL_EXPECTED_MANIFEST_B64 != '' || vars.HMAC_FINISH_EQUAL_EXPECTED_MANIFEST_SHA256 != '') &&
+           (steps.candidate.outputs.partial != 'true' ||
+            contains(fromJSON(steps.candidate.outputs.successful_jobs), 'hmac-finish-equal-proofs')))
+        env:
+          EXPECTED_MANIFEST_B64: ${{ vars.HMAC_FINISH_EQUAL_EXPECTED_MANIFEST_B64 }}
+          EXPECTED_MANIFEST_SHA256: ${{ vars.HMAC_FINISH_EQUAL_EXPECTED_MANIFEST_SHA256 }}
+          SOURCE_DATE_EPOCH: "0"
+          LEAN_NUM_THREADS: "2"
+        run: |
+          ulimit -s 524288
+          python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/hmac-finish-expected.json"
+          python3 -I trusted/tests/runner/hmac_equal.py verify --hmac-finish \
+            --candidate candidate --evidence proof-downloads/hmac-finish-equal-proof-checks/checked-equal-hmac-finish.json --build build --vectors current-vectors \
+            --trusted-manifest "$RUNNER_TEMP/hmac-finish-expected.json" \
+            --trusted-sha256 "$EXPECTED_MANIFEST_SHA256" \
+            --output checked/checked-equal-hmac-finish.json
+      - name: Publish hmac-finish technical receipt
+        if: >-
+          matrix.shard == 4 &&
+          ((vars.HMAC_FINISH_EQUAL_EXPECTED_MANIFEST_B64 != '' || vars.HMAC_FINISH_EQUAL_EXPECTED_MANIFEST_SHA256 != '') &&
+           (steps.candidate.outputs.partial != 'true' ||
+            contains(fromJSON(steps.candidate.outputs.successful_jobs), 'hmac-finish-equal-proofs')))
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: hmac-finish-equal-checked
+          path: checked/checked-equal-hmac-finish.json
+          if-no-files-found: error
+      - name: Validate hmac-key against the external pin
+        if: >-
+          matrix.shard == 5 &&
+          ((vars.HMAC_KEY_EQUAL_EXPECTED_MANIFEST_B64 != '' || vars.HMAC_KEY_EQUAL_EXPECTED_MANIFEST_SHA256 != '') &&
+           (steps.candidate.outputs.partial != 'true' ||
+            contains(fromJSON(steps.candidate.outputs.successful_jobs), 'hmac-key-equal-proofs')))
+        env:
+          EXPECTED_MANIFEST_B64: ${{ vars.HMAC_KEY_EQUAL_EXPECTED_MANIFEST_B64 }}
+          EXPECTED_MANIFEST_SHA256: ${{ vars.HMAC_KEY_EQUAL_EXPECTED_MANIFEST_SHA256 }}
+          SOURCE_DATE_EPOCH: "0"
+          LEAN_NUM_THREADS: "2"
+        run: |
+          ulimit -s 524288
+          python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/hmac-key-expected.json"
+          python3 -I trusted/tests/runner/hmac_equal.py verify --hmac-key \
+            --candidate candidate --evidence proof-downloads/hmac-key-equal-proof-checks/checked-equal-hmac-key.json --build build --vectors current-vectors \
+            --trusted-manifest "$RUNNER_TEMP/hmac-key-expected.json" \
+            --trusted-sha256 "$EXPECTED_MANIFEST_SHA256" \
+            --output checked/checked-equal-hmac-key.json
+      - name: Publish hmac-key technical receipt
+        if: >-
+          matrix.shard == 5 &&
+          ((vars.HMAC_KEY_EQUAL_EXPECTED_MANIFEST_B64 != '' || vars.HMAC_KEY_EQUAL_EXPECTED_MANIFEST_SHA256 != '') &&
+           (steps.candidate.outputs.partial != 'true' ||
+            contains(fromJSON(steps.candidate.outputs.successful_jobs), 'hmac-key-equal-proofs')))
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: hmac-key-equal-checked
+          path: checked/checked-equal-hmac-key.json
+          if-no-files-found: error
+      - name: Validate x25519-invert against the external pin
+        if: >-
+          matrix.shard == 6 &&
+          ((vars.X25519_INVERT_EXPECTED_MANIFEST_B64 != '' || vars.X25519_INVERT_EXPECTED_MANIFEST_SHA256 != '') &&
+           (steps.candidate.outputs.partial != 'true' ||
+            contains(fromJSON(steps.candidate.outputs.successful_jobs), 'x25519-invert-proofs')))
+        env:
+          EXPECTED_MANIFEST_B64: ${{ vars.X25519_INVERT_EXPECTED_MANIFEST_B64 }}
+          EXPECTED_MANIFEST_SHA256: ${{ vars.X25519_INVERT_EXPECTED_MANIFEST_SHA256 }}
+          SOURCE_DATE_EPOCH: "0"
+          LEAN_NUM_THREADS: "2"
+        run: |
+          ulimit -s 524288
+          python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/x25519-invert-expected.json"
+          python3 -I trusted/tests/runner/hmac_equal.py verify --x25519-invert \
+            --candidate candidate --evidence proof-downloads/x25519-invert-proof-checks --build build \
+            --trusted-manifest "$RUNNER_TEMP/x25519-invert-expected.json" \
+            --trusted-sha256 "$EXPECTED_MANIFEST_SHA256" \
+            --output checked/checked-equal-x25519-invert.json
+      - name: Publish x25519-invert technical receipt
+        if: >-
+          matrix.shard == 6 &&
+          ((vars.X25519_INVERT_EXPECTED_MANIFEST_B64 != '' || vars.X25519_INVERT_EXPECTED_MANIFEST_SHA256 != '') &&
+           (steps.candidate.outputs.partial != 'true' ||
+            contains(fromJSON(steps.candidate.outputs.successful_jobs), 'x25519-invert-proofs')))
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: x25519-invert-equal-checked
+          path: checked/checked-equal-x25519-invert.json
+          if-no-files-found: error
       - name: Record the producer verified by this shard
         env:
           PRODUCER_SHA: ${{ steps.candidate.outputs.sha }}
@@ -4081,7 +4535,7 @@ jobs:
 
           directory = Path('shards')
           shards = sorted(directory.iterdir())
-          if [shard.name for shard in shards] != [f'verified-lean-shard-{i}' for i in range(4)]:
+          if [shard.name for shard in shards] != [f'verified-lean-shard-{i}' for i in range(8)]:
               raise SystemExit('The expected four verified shards are required')
           producers = {tuple((shard / 'producer').read_text().splitlines()) for shard in shards}
           if len(producers) != 1 or len(next(iter(producers))) != 2:

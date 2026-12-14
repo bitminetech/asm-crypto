@@ -20,7 +20,7 @@ def combine : List Op :=
   [scalar (.or 5 12 13) 4, scalar (.or 6 14 15) 4, scalar (.or 30 5 6) 4, .sltu 30 0 30]
 
 def locate : List Op :=
-  [scalar (.auipc 29 0x6000#64) 4, scalar (.addi 29 29 0x578#64) 4, scalar (.addi 5 0 0) 2]
+  [scalar (.auipc 29 0x6000#64) 4, scalar (.addi 29 29 0x598#64) 4, scalar (.addi 5 0 0) 2]
 
 def compare : List Op := compareWord 12 0 ++ compareWord 13 8 ++ compareWord 14 16 ++ compareWord 15 24
 

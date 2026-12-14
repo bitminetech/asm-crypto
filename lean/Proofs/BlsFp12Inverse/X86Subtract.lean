@@ -19,7 +19,7 @@ private theorem subtract_pool {outer s : Cpu} (pc : s.rip = (anchor outer x86Sub
     BlsFp6Sub.X86_64.constants s = shortPool outer := by
   change (⟨s.rip + BitVec.ofInt 64 BlsFp6Sub.x86ReferenceDelta +
     BitVec.ofInt 64 BlsFp2Sub.x86ReferenceDelta + BitVec.ofNat 64 BlsFpSub.x86ModulusOffset, 48⟩ : Region) =
-    ⟨outer.rip + BitVec.ofInt 64 x86MulDelta + BitVec.ofInt 64 BlsFp6Mul.x86MulDelta + 58848#64, 48⟩
+    ⟨outer.rip + BitVec.ofInt 64 x86MulDelta + BitVec.ofInt 64 BlsFp6Mul.x86MulDelta + 59440#64, 48⟩
   rw [pc]
   simp only [anchor, BitVec.add_assoc]
   rfl

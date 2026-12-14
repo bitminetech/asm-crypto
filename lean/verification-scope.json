@@ -8727,7 +8727,7 @@
         "compressed_return_fetch_suffix_hex": "1300"
       },
       "windows-arm64": {
-        "sha512_call_delta": 24336,
+        "sha512_call_delta": 24352,
         "abi": "AAPCS64",
         "entries": [
           "crypto_ed25519_expand"
@@ -8801,7 +8801,7 @@
         }
       },
       "windows-arm64-sha": {
-        "sha512_call_delta": 24400,
+        "sha512_call_delta": 24416,
         "abi": "AAPCS64",
         "entries": [
           "crypto_ed25519_expand"

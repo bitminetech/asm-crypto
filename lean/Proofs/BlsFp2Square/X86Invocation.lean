@@ -19,7 +19,7 @@ def inputRegion (s : Cpu) : Region := ⟨s.regs.get .rsi, 96⟩
 def outputRegion (s : Cpu) : Region := ⟨s.regs.get .rdi, 96⟩
 def stackRegion (s : Cpu) : Region := ⟨s.regs.get .rsp - 312#64, 312⟩
 def linkRegion (s : Cpu) : Region := ⟨s.regs.get .rsp, 8⟩
-def poolRegion (s : Cpu) : Region := ⟨s.rip + 58544#64, 56⟩
+def poolRegion (s : Cpu) : Region := ⟨s.rip + 59136#64, 56⟩
 
 def parameters (s : Cpu) : BorrowScope where
   shared p := (∃ image : Image, (imageRegion s image).Contains p) ∨ (poolRegion s).Contains p ∨

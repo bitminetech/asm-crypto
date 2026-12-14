@@ -41,21 +41,42 @@ THEMES = {
 def functions():
     """[(section, name, level)] in document order."""
     found = []
+    names = set()
     for path in sorted(glob.glob("docs/reference/*.md")):
         section = os.path.basename(path)[:-3]
-        lines = open(path, encoding="utf-8").read().splitlines()
+        with open(path, encoding="utf-8") as doc:
+            lines = doc.read().splitlines()
+        declared = [m[1] for line in lines if (m := re.match(r"^## Function `([^`]+)`", line))]
+        rendered = []
         for i, line in enumerate(lines):
             m = re.match(r"^### `([^`]+)`$", line)
-            if not m or i + 6 >= len(lines) or not lines[i + 2].startswith("| ISA | Linux"):
+            if not m or i + 2 >= len(lines) or not lines[i + 2].startswith("| ISA | Linux"):
                 continue
+            if i + 6 >= len(lines):
+                raise ValueError(f"{path}: incomplete tick table for {m.group(1)}")
             head = [c.strip() for c in lines[i + 2].strip("|").split("|")]
-            proofs = len(head) - 4
-            level = 0
+            if head[:5] != ["ISA", "Linux", "Windows", "macOS", "`equal`"]:
+                raise ValueError(f"{path}: invalid proof header for {m.group(1)}")
+            checked = set()
+            seen = set()
             for row in lines[i + 4:i + 7]:
                 cells = [c.strip() for c in row.strip("|").split("|")]
-                if cells[0] in ISAS and proofs and all(c == TICK for c in cells[4:4 + proofs]):
-                    level += 1
+                isa = cells[0]
+                if isa not in ISAS or isa in seen or len(cells) != len(head):
+                    raise ValueError(f"{path}: malformed or duplicate ISA row for {m.group(1)}")
+                seen.add(isa)
+                if any(cell not in ("", TICK) for cell in cells[1:]):
+                    raise ValueError(f"{path}: invalid tick for {m.group(1)}")
+                if isa == "RISC-V" and any(cells[2:4]):
+                    raise ValueError(f"{path}: unsupported RISC-V target for {m.group(1)}")
+                if all(cell == TICK for cell in cells[4:]):
+                    checked.add(isa)
+            level = len(checked)
+            rendered.append(m.group(1))
             found.append((section, m.group(1), level))
+        if declared != rendered or len(set(rendered)) != len(rendered) or names.intersection(rendered):
+            raise ValueError(f"{path}: expected one tick table per documented function in declaration order")
+        names.update(rendered)
     return found
 
 

@@ -19,7 +19,7 @@ def stack (s : CPU) : Region := ⟨s.reg 2 - 384, 384⟩
 def input (s : CPU) : Region := ⟨s.reg 11, 96⟩
 def destination (s : CPU) : Region := ⟨s.reg 10, 96⟩
 def constants (s : CPU) : Region :=
-  ⟨s.pc + 34328, 56⟩
+  ⟨s.pc + 34472, 56⟩
 
 inductive Image where
   | wrapper | subtract | addition | montgomery

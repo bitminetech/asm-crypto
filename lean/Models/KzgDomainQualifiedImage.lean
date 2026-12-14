@@ -102,7 +102,7 @@ def riscvRootsDelta : Int := -3680
 def riscvReversalDelta : Int := 20160
 def riscvRootsCall : Nat := 40
 def riscvReversalCall : Nat := 62
-def riscvRootsOrderDelta : Int := 7544
+def riscvRootsOrderDelta : Int := 7552
 def riscvReversalOrderDelta : Int := 20288
 def riscvReversalStrideDelta : Int := 20304
 def riscvFetchSuffix : Array UInt8 := #[0x55, 0x71]
@@ -124,7 +124,7 @@ def riscvInstructions : List (Array UInt8) := [
   #[0xaa, 0x84],
   #[0xaa, 0x85],
   #[0x17, 0x25, 0x00, 0x00],
-  #[0x13, 0x05, 0x85, 0xd5],
+  #[0x13, 0x05, 0x05, 0xd6],
   #[0xef, 0xf0, 0x8f, 0x97],
   #[0x26, 0x85],
   #[0x97, 0x55, 0x00, 0x00],

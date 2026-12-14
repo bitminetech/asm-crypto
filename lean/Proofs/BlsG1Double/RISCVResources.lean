@@ -20,7 +20,7 @@ def layout (s : CPU) : Layout :=
   ⟨s.reg 11, s.reg 10, s.reg 2-592#64, ⟨s.reg 2-672#64,80⟩⟩
 
 def stackRegion (s : CPU) : Region := ⟨s.reg 2-672#64,672⟩
-def poolRegion (s : CPU) : Region := ⟨s.pc+38696#64,56⟩
+def poolRegion (s : CPU) : Region := ⟨s.pc+38840#64,56⟩
 def extent (s : CPU) (r : Image) : Region := ⟨r.addr s,byteLength r.bytes+2⟩
 
 def scopeAt (s : CPU) : BorrowScope where

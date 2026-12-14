@@ -1,6 +1,6 @@
 import Proofs.BlsG2Double.X86Start
 import Proofs.BlsG2Double.X86Emission
-import Proofs.BlsFp12CyclotomicPow.X86Return
+import Proofs.BlsFp12CyclotomicPow.X86Read
 import Proofs.BlsFpPow.X86StandardStatus
 
 set_option autoImplicit false

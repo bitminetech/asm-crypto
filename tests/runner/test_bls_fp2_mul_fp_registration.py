@@ -40,7 +40,9 @@ class BlsFp2MulFpRegistrationTests(unittest.TestCase):
             target: {"profile": entry["abi"], "theorems": entry["theorems"]}
             for target, entry in scope["targets"].items()
         })
-        self.assertEqual(len(BLS_FP2_MUL_FP.claims), 7)
+        profiles = {f"{system}-{isa}{variant}" for system in ("linux", "windows", "macos")
+                    for isa in ("x86_64", "arm64") for variant in ("", "-sha")}
+        self.assertEqual(set(BLS_FP2_MUL_FP.claims), profiles | {"linux-riscv64"})
         for target in scope["targets"].values():
             self.assertEqual(target["entries"], [LEAF])
             self.assertTrue(all((ROOT / path).is_file() for path in target["statement_modules"].values()))

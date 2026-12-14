@@ -7,7 +7,8 @@ from check_bls_fp6_neg_linked_images import relink
 from check_ed25519_scalar_reduce_linked_images import inspect, modulus_record
 from check_modular_add_linked_images import TARGETS, source_bytes
 from check_arm64_artifacts import require
-from ed25519_scalar_add_parent_images import REDUCE, SIGN
+from ed25519_scalar_add_parent_images import REDUCE
+from check_ed25519_sign_entry_image import LITERALS, image as signer_image
 from check_x25519_add_linked_images import macho_code_at, pe_code_at, sha256
 from check_kzg_fr_mul_linked_images import elf_executable_bytes
 from check_x25519_invert_linked_images import decode_call, instruction_word, signed
@@ -52,11 +53,13 @@ def sign_inspect(path, platform, isa, nm, model, reduction):
 
 def check(build, nm, root):
     parent = REDUCE
-    signs = SIGN
     pool = modulus_record(root)
     records = {}
     with TemporaryDirectory() as temporary:
         for isa, (namespace, _) in TARGETS.items():
+            # Bind both relinks and production runners to the signer's own Lean model.
+            instructions, _ = signer_image(root, LITERALS[isa][0])
+            sign = b"".join(instructions)
             expected = {
                 "reduce": bytes.fromhex(parent[isa]),
                 "multiply": source_bytes((root / "lean/Models/Ed25519ScalarMulImage.lean").read_text(), namespace),
@@ -74,10 +77,10 @@ def check(build, nm, root):
                     relink(isa, platform, library, probe, export, "ld.lld", "lld-link", "ld64.lld")
                     reduction = inspect(probe, platform, isa, nm, expected, pool)
                     item = {"relink": reduction,
-                            "sign": sign_inspect(probe, platform, isa, nm, bytes.fromhex(signs[isa]), reduction)}
+                            "sign": sign_inspect(probe, platform, isa, nm, sign, reduction)}
                     if platform != "macos":
                         runner = folder / (("runner-sha" if fast else "runner") + (".exe" if platform == "windows" else ""))
                         item["runner"] = inspect(runner, platform, isa, nm, expected, pool)
-                        item["runner_sign"] = sign_inspect(runner, platform, isa, nm, bytes.fromhex(signs[isa]), item["runner"])
+                        item["runner_sign"] = sign_inspect(runner, platform, isa, nm, sign, item["runner"])
                     records[name] = item
     return records

@@ -21,8 +21,8 @@ through the functions that call it: it gets a tick when every L2 or L3
 function that reaches it passed on that target. A missing results file leaves the
 cells of its target empty. Each crypto_sha256 proof cell requires a current
 checked receipt and passing vectors on every supported target for that ISA.
-Each HMAC proof cell requires its checked claim and a Linux vector pass for
-that ISA.
+Each proof cell requires its current receipt and coverage of every supported
+OS for that ISA. A Linux-only claim cannot qualify the other platforms.
 """
 
 import argparse
@@ -155,7 +155,7 @@ def documented():
                 elif line.startswith("## "):
                     current = None
                 elif current:
-                    m = re.match(r"- Role: (L[012])\.", line)
+                    m = re.match(r"- Role: (L[0123])\.", line)
                     if m:
                         current[1] = m.group(1)
         if functions:
@@ -163,15 +163,20 @@ def documented():
     return docs
 
 
-def passed(results_dir, os_name, isa):
+def vector_outcomes(results_dir, os_name, isa):
     path = os.path.join(results_dir, f"results-{os_name}-{isa}.txt")
     if not os.path.exists(path):
-        return set()
+        return set(), set()
     with open(path, encoding="utf-8", errors="replace") as f:
         text = f.read()
     # The file holds the output of the runner of each archive: a FAIL of either clears the tick.
     good = {m.group(1) for m in re.finditer(r"^FUNCTION (\S+) PASS\s*$", text, re.M)}
-    return good - {m.group(1) for m in re.finditer(r"^FUNCTION (\S+) FAIL\s*$", text, re.M)}
+    failed = {m.group(1) for m in re.finditer(r"^FUNCTION (\S+) FAIL\s*$", text, re.M)}
+    return good - failed, failed
+
+
+def passed(results_dir, os_name, isa):
+    return vector_outcomes(results_dir, os_name, isa)[0]
 
 
 def callers(build_dir, isa):
@@ -203,10 +208,12 @@ def reaching_l2(function, graph, roles):
 def tick(function, role, os_name, isa, results_dir, graph, roles):
     if (os_name, isa) not in SUPPORTED:
         return False
-    ok = passed(results_dir, os_name, isa)
+    ok, failed = vector_outcomes(results_dir, os_name, isa)
+    if function in failed:
+        return False
     if function in ok:
         return True
-    if role in ("L2", "L3"):
+    if role not in ("L0", "L1"):
         return False
     tested_by = reaching_l2(function, graph, roles)
     return bool(tested_by) and tested_by <= ok
@@ -479,7 +486,7 @@ def checked_hmac_equal(receipt_path, build_dir, root, *, sources=None, hkdf=Fals
         receipt = json.loads(Path(receipt_path).read_text())
         validated = validate_receipt(Path(root).resolve(), Path(build_dir).resolve(), receipt, proof, sources=sources)
         return validated
-    except (OSError, ValueError, subprocess.CalledProcessError) as error:
+    except (OSError, ValueError, TypeError, KeyError, subprocess.CalledProcessError) as error:
         print(f"{proof.name} equal receipt ignored: {error}", file=sys.stderr)
         return {}
 
@@ -515,15 +522,14 @@ def table(function, role, results_dir, graphs, roles, equal_checked=False, x86_e
                                 "crypto_aes128_encrypt4": aes128_encrypt4_all_profiles, "crypto_aes128_expand": aes128_expand_all_profiles}
         proof = all_profiles_checked.get(function, False) and all(
             cell == TICK for os_name, cell in zip(OSES, cells) if (os_name, isa) in SUPPORTED)
-        target = "linux-" + isa
-        linux_proof = function not in {"crypto_hmac_key", "crypto_hmac_finish", "crypto_hmac_sha256", "crypto_hkdf_extract", "crypto_hkdf_expand"} and cells[OSES.index("linux")] == TICK and any(
-            function in (claims or {}).get(target, ()) for claims in (hmac_claims, hkdf_claims))
         all_targets_proof = any(all(
             cell == TICK and function in (claims or {}).get(f"{os_name}-{isa}", ())
             for os_name, cell in zip(OSES, cells) if (os_name, isa) in SUPPORTED)
             for claims in (keccak_claims, chacha_claims, chacha_block_claims, poly1305_claims, poly1305_init_claims, poly1305_emit_claims, poly1305_blocks_claims, aead_decrypt_claims, aead_encrypt_claims, ctr_claims, aes_core_claims,
                            sha512_init_claims, x25519_cswap_claims, kzg_cell_indices_claims, x25519_add_claims, ed25519_fe_add_claims, ed25519_fe_freeze_claims, x25519_sub_claims, ed25519_fe_sub_claims, x25519_mul_a24_claims, x25519_mul_claims, x25519_invert_claims, ed25519_fe_mul_claims, bls_fp_neg_claims, bls_g1_neg_claims, bls_g1_double_claims, bls_g1_mul_claims, bls_g1_in_subgroup_claims, bls_g1_decode_claims, kzg_validate_g1_claims, bls_key_validate_point_claims, bls_key_validate_claims, bls_g1_uncompress_claims, bls_g1_add_claims, bls_g1_add_select_claims, bls_g1_add_affine_claims, bls_g2_add_claims, bls_g2_double_claims, bls_fp_sqrt_claims, bls_g2_neg_claims, bls_fp_sub_claims, kzg_fr_sub_claims, kzg_fr_add_claims, kzg_fr_mul_claims, kzg_fr_from_digest_claims, kzg_fr_inverse_claims, kzg_shift_vals_claims, kzg_roots_of_unity_claims, kzg_fr_pow_claims, kzg_fr_to_bytes_claims, kzg_fr_from_bytes_claims, bls_secret_key_claims, kzg_blob_to_poly_claims, kzg_challenge_claims, kzg_cell_challenge_claims, kzg_fr_from_u64_claims, kzg_fr_neg_claims, kzg_domain_claims, kzg_bit_reversal_claims, aes_ghash_claims, aes_gcm_ae_claims, aes_gcm_ad_claims, bls_fp_add_claims, bls_fp2_add_claims, bls_fp2_sub_claims, bls_fp2_neg_claims, bls_fp6_add_claims, bls_fp6_sub_claims, bls_fp6_neg_claims, bls_fp12_conjugate_claims, bls_fp2_mul_nr_claims, p256_mod_mul_claims, secp256k1_mod_mul_claims, bls_fp_mul_claims, bls_fp_add_standard_claims, bls_fp_mul_standard_claims, bls_fp_sub_standard_claims, bls_fp2_mul_claims, bls_fp2_square_claims, bls_fp2_mul_fp_claims, bls_fp_canonical_claims, bls_fp_pow_claims, bls_fp_inverse_claims, bls_fp2_inverse_claims, bls_fp2_sqrt_claims, bls_psi2_claims, bls_psi_claims, bls_g1_affine_claims, bls_g1_compress_claims, bls_g2_compress_claims, bls_g2_affine_claims, bls_fp6_inverse_claims, bls_fp12_inverse_claims, bls_fp_from_bytes_claims, bls_fp_to_bytes_claims, bls_fp_sign_bit_claims, bls_fp2_sign_bit_claims, bls_fp2_sgn0_claims, bls_fp_from_bytes64_claims, bls_fp6_mul_v_claims, bls_fp6_mul_claims, bls_fp12_mul_claims, bls_fp12_square_claims, bls_fp12_mul_line_claims, bls_fp12_cyclotomic_square_claims, bls_fp12_cyclotomic_pow_claims, bls_fp12_frobenius_claims, kzg_fr_canonical_claims, x25519_claims, ed25519_scalar_mul_claims, ed25519_scalar_reduce_claims, ed25519_fe_pow_claims, ed25519_point_encode_claims, ed25519_point_double_claims, ed25519_point_add_claims, ed25519_point_mul_claims, ed25519_point_decode_claims, ed25519_public_key_claims, ed25519_hash_claims, ed25519_sign_claims, ed25519_verify_claims, ed25519_expand_claims, sha512_one_shot_claims, sha512_blocks_claims, sha512_final_claims, sha512_update_claims, *modular_claims))
-        lines.append("| " + " | ".join([label] + cells + [TICK if proof or (function not in {"crypto_aes128_sbox", "crypto_aes128_bitslice", "crypto_aes128_mix", "crypto_aes128_encrypt4", "crypto_aes128_expand"} and (linux_proof or all_targets_proof)) else ""]) + " |")
+        # Dedicated all-profile receipts supersede legacy group receipts.
+        verified = proof if function in all_profiles_checked else all_targets_proof
+        lines.append("| " + " | ".join([label] + cells + [TICK if verified else ""]) + " |")
     return "\n".join(lines)
 
 
