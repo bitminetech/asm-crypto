@@ -18,6 +18,26 @@ import replay_audited_proofs
 import reuse_lean_models
 
 
+class SharedSetup(unittest.TestCase):
+    def test_producer_tracks_shared_commands(self):
+        shared = ("  setup:\n    steps:\n      - &install\n        name: Install\n"
+                  "        run: |\n          check pinned\n")
+        job = "  example-proofs:\n    steps:\n      - *install\n"
+        expanded = evidence.expand_setup_steps(shared + job)
+        self.assertTrue(expanded.endswith(job.replace("*install", "name: Install\n        run: |\n          check pinned")))
+        changed = evidence.expand_setup_steps(shared.replace("pinned", "different") + job)
+        self.assertNotEqual(expanded.split("  example-proofs:")[1], changed.split("  example-proofs:")[1])
+        for malformed in (job, shared + shared + job, shared + job.rstrip() + " # unsupported\n"):
+            with self.assertRaises(Ineligible):
+                evidence.expand_setup_steps(malformed)
+
+    def test_ci_size_and_shared_steps(self):
+        path = Path(__file__).resolve().parents[2] / ".github/workflows/ci.yml"
+        self.assertLessEqual(path.stat().st_size, 500_000)
+        expanded = evidence.expand_setup_steps(path.read_text())
+        self.assertNotRegex(expanded, r"(?m)^      - [*&]")
+
+
 class InputIdentity(unittest.TestCase):
     def setUp(self):
         directory = tempfile.TemporaryDirectory(prefix="proof-replay-inputs-")
