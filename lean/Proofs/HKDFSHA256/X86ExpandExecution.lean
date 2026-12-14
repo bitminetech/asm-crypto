@@ -101,10 +101,12 @@ theorem ExpandCall.keeps_link {base au s b prk info length head obs}
     exact c.slice_valid 856 8 (by decide)
   · exact hi
 
-theorem ExpandCall.leave_loop {base au s b prk info length head events}
-    (c : ExpandCall base au s b prk info length) (room : ExpandRoom b info length)
-    (prior : LinkedExecution base au s events head)
+theorem ExpandLocalCall.leave_loop {base au s b prk info length head events pre}
+    (c : ExpandLocalCall base au s b prk info length extra textRegion) (room : ExpandRoom b info length)
+    (loadedAt : expand.Loaded (routineAddress base expand) pre.mem.read)
+    (prior : LinkedExecution base au pre events head)
     (inv : LoopInvariant base b s head prk info length (hkdfBlockCount length))
+    (link : ∀ p, (returnSlot s).Contains p → head.mem.read p = s.mem.read p)
     (success : expandStatus b prk info length = 0) :
     ∃ out obs, LinkedExecution base au head obs out ∧ obs.length = 11 ∧
       ExpandResult b s out prk info length (fun _ => True) ∧
@@ -115,13 +117,13 @@ theorem ExpandCall.leave_loop {base au s b prk info length head events}
   have atSuccess : checked.rip = routineAddress base expand + 0x1cb#64 := by
     simpa only [lt_irrefl, if_false] using inv.guard_path room (Nat.le_refl _)
   have branch := loop_fetched head inv.pc inv.live inv.df
-    (prior.keeps_routine expand c.loaded (fun j hj => (c.text j hj).2.2)) c.text
+    (prior.keeps_routine expand loadedAt (fun j hj => (c.text j hj).2.2)) c.text
     (inv.sp.symm ▸ c.progress_read)
   have through := prior.append branch
   have direction : checked.flags.df = false := by
     simpa only [checked, loopState, Flags.sub, Flags.fromResult] using inv.df
   have status := success_fetched checked atSuccess inv.live direction
-    (through.keeps_routine expand c.loaded (fun j hj => (c.text j hj).2.2)) c.text
+    (through.keeps_routine expand loadedAt (fun j hj => (c.text j hj).2.2)) c.text
   have atReturn : ready.rip = routineAddress base expand + 0x1d0#64 := by
     change checked.rip + 5#64 = _
     rw [atSuccess, BitVec.add_assoc]
@@ -130,9 +132,14 @@ theorem ExpandCall.leave_loop {base au s b prk info length head events}
     simp (config := {decide := true}) only [ready, successState, checked, loopState, Regs.get_set_ne, inv.sp]
   have finished := through.append status
   obtain ⟨back, sp, pc, live, df, memory, value, saved⟩ :=
-    c.return_from finished atReturn stack inv.live direction (fun p h => inv.spills p h) (c.keeps_link finished)
+    c.return_from loadedAt finished atReturn stack inv.live direction (fun p h => inv.spills p h) (by
+      apply Mem.readN_congr
+      intro k hk
+      change k < 8 at hk
+      have hit := caller_region_contains_offset (returnSlot s) (c.return_slice.symm ▸ c.slice_valid (extra + 160) 8 (by first | decide | omega)) k hk
+      exact ((branch.append status).keeps_readonly _ (c.noWriteReturn _ hit)).trans (link _ hit))
   refine ⟨_, _, (branch.append status).append back, ?_,
-    ⟨?_, sp, pc, live, df, saved, ?_, ?_, ?_⟩, ?_⟩
+    ⟨?_, sp, pc, live, df, saved, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩, ?_⟩
   · simp only [List.length_append, rangeEvents_count]
     decide
   · rw [value, success]
@@ -146,10 +153,33 @@ theorem ExpandCall.leave_loop {base au s b prk info length head events}
   · intro p _ offStack offScratch offOutput
     rw [memory]
     exact inv.frame p offStack offScratch offOutput
+  · intro _
+    rw [memory]
+    exact inv.innerSize
+  · intro _ i
+    rw [memory]
+    exact inv.infoAt i
+  · intro _ prev index
+    rw [memory]
+    exact inv.scratchInner prev index
+  · intro zero _ p _ noStack noHeader noInfo noOutput
+    rw [memory]
+    exact inv.zeroFrame (show hkdfBlockCount length = 0 by rw [zero]; decide) p noStack noHeader noInfo noOutput
   · have trace := frame_return_events .hkdfExpand ready inv.live
     change rangeEvents (returnCode 104#64 4) (successState checked) =
       frameReturnEvents .hkdfExpand ready.rip (ready.regs.get .rsp) at trace
     rw [trace, atReturn, stack]
+
+theorem ExpandCall.leave_loop {base au s b prk info length head events}
+    (c : ExpandCall base au s b prk info length) (room : ExpandRoom b info length)
+    (prior : LinkedExecution base au s events head)
+    (inv : LoopInvariant base b s head prk info length (hkdfBlockCount length))
+    (success : expandStatus b prk info length = 0) :
+    ∃ out obs, LinkedExecution base au head obs out ∧ obs.length = 11 ∧
+      ExpandResult b s out prk info length (fun _ => True) ∧
+      obs = (rangeEvents loopCode head ++ rangeEvents successCode (loopState head)) ++
+        frameReturnEvents .hkdfExpand (routineAddress base expand + 0x1d0#64) (localStack s) :=
+  c.toExpandLocalCall.leave_loop room c.loaded prior inv (fun p on => prior.keeps_readonly p (c.noWriteReturn p on)) success
 
 theorem ExpandCall.execution {base au s b prk info length} (c : ExpandCall base au s b prk info length) :
     ∃ out events, LinkedExecution base au s events out ∧ events.length ≤ expandStepBound prk.bytes.size info.bytes.size ∧
@@ -184,7 +214,7 @@ theorem ExpandCall.execution {base au s b prk info length} (c : ExpandCall base 
     simp only [expandStepBound, keyShape, infoShape, seedShape, List.length_append, rangeEvents_count, endCount,
       copyEvents, List.length_map, List.length_range]
     change first.length + (2 + _) + (4 + _) + (5 + 2) + loopObs.length + 11 ≤ _
-    exact (by omega)
+    exact (by first | decide | omega)
   · obtain ⟨out, obs, ran, bound, result⟩ := c.failure_execution success
     exact ⟨out, obs, ran, bound.trans (by unfold expandStepBound; omega), result⟩
 

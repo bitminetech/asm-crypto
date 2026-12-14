@@ -10,28 +10,28 @@ open Crypto.HMACSHA256.X86_64 (routineAddress key finish shaAddress keyImage Rea
 
 set_option maxRecDepth 8192
 
-theorem ExpandCall.stack_inside {base au s b prk info len} (c : ExpandCall base au s b prk info len)
-    (off size : Nat) (fits : off + size ≤ 864) {p : Val} (on : (regionSlice b.stack off size).Contains p) :
+theorem ExpandLocalCall.stack_inside {base au s b prk info len} (c : ExpandLocalCall base au s b prk info len extra textRegion)
+    (off size : Nat) (fits : off + size ≤ (extra + 168)) {p : Val} (on : (regionSlice b.stack off size).Contains p) :
     b.stack.Contains p :=
   regionSlice_inside _ _ _ c.valid.stack (c.stack_bytes.symm ▸ fits) p on
 
-theorem ExpandCall.slice_valid {base au s b prk info len} (c : ExpandCall base au s b prk info len)
-    (off size : Nat) (fits : off + size ≤ 864) : (regionSlice b.stack off size).Valid :=
+theorem ExpandLocalCall.slice_valid {base au s b prk info len} (c : ExpandLocalCall base au s b prk info len extra textRegion)
+    (off size : Nat) (fits : off + size ≤ (extra + 168)) : (regionSlice b.stack off size).Valid :=
   regionSlice_valid _ _ _ c.valid.stack (c.stack_bytes.symm ▸ fits)
 
-theorem ExpandCall.stack_canonical {base au s b prk info len} (c : ExpandCall base au s b prk info len)
+theorem ExpandLocalCall.stack_canonical {base au s b prk info len} (c : ExpandLocalCall base au s b prk info len extra textRegion)
     {p : Val} (on : b.stack.Contains p) : canonical p = true :=
   c.canonicalBuffers p (.inr (.inr (.inr on)))
 
-theorem ExpandCall.writable_slice {base au s b prk info len} (c : ExpandCall base au s b prk info len)
-    (off size : Nat) (fits : off + size ≤ 856) {p : Val} (on : (regionSlice b.stack off size).Contains p) :
+theorem ExpandLocalCall.writable_slice {base au s b prk info len} (c : ExpandLocalCall base au s b prk info len extra textRegion)
+    (off size : Nat) (fits : off + size ≤ (extra + 160)) {p : Val} (on : (regionSlice b.stack off size).Contains p) :
     au.writable p := by
-  apply c.writableStack p (c.stack_inside off size (by omega) on)
+  apply c.writableStack p (c.stack_inside off size (by first | decide | omega) on)
   rw [c.return_slice]
   intro hit
-  exact regionSlices_disjoint _ _ _ 856 8 c.valid.stack fits (c.stack_bytes.symm ▸ le_refl 864) p ⟨on, hit⟩
+  exact regionSlices_disjoint _ _ _ (extra + 160) 8 c.valid.stack fits (c.stack_bytes.symm ▸ le_refl (extra + 168)) p ⟨on, hit⟩
 
-theorem ExpandCall.local_below {base au s b prk info len} (c : ExpandCall base au s b prk info len) :
+theorem ExpandLocalCall.local_below {base au s b prk info len} (c : ExpandLocalCall base au s b prk info len 696 textRegion) :
     704 ≤ (localStack s).toNat := by
   have e := frame_base_end (s.regs.get .rsp) 152
     (Nat.le_trans (by decide : 152 ≤ 856) c.stackAvailable)
@@ -39,28 +39,28 @@ theorem ExpandCall.local_below {base au s b prk info len} (c : ExpandCall base a
   have available := c.stackAvailable
   omega
 
-theorem ExpandCall.local_aligned {base au s b prk info len} (c : ExpandCall base au s b prk info len) :
+theorem ExpandLocalCall.local_aligned {base au s b prk info len} (c : ExpandLocalCall base au s b prk info len extra textRegion) :
     (localStack s).toNat % 16 = 0 := by
   have e := frame_base_end (s.regs.get .rsp) 152
-    (Nat.le_trans (by decide : 152 ≤ 856) c.stackAvailable)
+    (Nat.le_trans (by omega : 152 ≤ (extra + 160)) c.stackAvailable)
   change (localStack s).toNat + 152 = (s.regs.get .rsp).toNat at e
   have h := c.stackAligned
   omega
 
-theorem ExpandCall.call_slot {base au s b prk info len} (c : ExpandCall base au s b prk info len) :
-    regionSlice b.stack 696 8 = ⟨localStack s - 8#64, 8⟩ := by
-  rw [c.stack_slice 696 8 (by decide)]
+theorem ExpandLocalCall.call_slot {base au s b prk info len} (c : ExpandLocalCall base au s b prk info len extra textRegion) :
+    regionSlice b.stack (extra + 0) 8 = ⟨localStack s - 8#64, 8⟩ := by
+  rw [(c.top_slice 0 8 (by decide))]
   simp only [localStack, BitVec.sub_sub]
   rfl
 
-theorem ExpandCall.call_push {base au s b prk info len} (c : ExpandCall base au s b prk info len) :
+theorem ExpandLocalCall.call_push {base au s b prk info len} (c : ExpandLocalCall base au s b prk info len extra textRegion) :
     WriteWord au (localStack s - 8#64) := by
   intro j hj
-  have on := caller_region_contains_offset _ (c.slice_valid 696 8 (by decide)) j (show j < 8 from hj)
+  have on := caller_region_contains_offset _ (c.slice_valid (extra + 0) 8 (by first | decide | omega)) j (show j < 8 from hj)
   rw [c.call_slot] at on
-  have p : (regionSlice b.stack 696 8).Contains (localStack s - 8#64 + BitVec.ofNat 64 j) :=
+  have p : (regionSlice b.stack (extra + 0) 8).Contains (localStack s - 8#64 + BitVec.ofNat 64 j) :=
     c.call_slot.symm ▸ on
-  exact ⟨c.stack_canonical (c.stack_inside 696 8 (by decide) p), c.writable_slice 696 8 (by decide) p⟩
+  exact ⟨c.stack_canonical (c.stack_inside (extra + 0) 8 (by first | decide | omega) p), c.writable_slice (extra + 0) 8 (by first | decide | omega) p⟩
 
 theorem ExpandCall.code_stack_disjoint {base au s b prk info len} (c : ExpandCall base au s b prk info len)
     {r : Region} (code : ∀ p, r.Contains p → expandCode base p) : b.stack.Disjoint r :=

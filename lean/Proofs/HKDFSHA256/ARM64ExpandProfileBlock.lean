@@ -77,7 +77,7 @@ theorem ProfileExpandCaller.expand_block {fast os base s b prk info length autho
     · exact regionSlices_disjoint _ 0 (expandLower fast) off extent c.valid.stack (by omega) (by omega) p ⟨left, on⟩
     · exact regionSlices_disjoint _ off extent (expandLower fast + 160) 32 c.valid.stack hi (by omega) p ⟨on, right⟩
   have d : DigestReady base b s head.cpu ready.cpu prk info length iteration := by
-    refine ⟨readyPC, readySP, readyLive, inv, msgRegs.trans readyRegs, ?_, ?_, digest, ?_, ?_, ?_, ?_⟩
+    refine ⟨readyPC, readySP, readyLive, inv, msgRegs.trans readyRegs, ?_, ?_, digest, ?_, ?_, ?_, ?_, ?_⟩
     · intro i
       refine (digestFrame.read8 (finishScratch _ ?_)).trans (infoKept i)
       rw [BitVec.add_assoc, ← BitVec.ofNat_add]
@@ -102,6 +102,12 @@ theorem ProfileExpandCaller.expand_block {fast os base s b prk info length autho
     · intro p stack scratch output
       exact (digestFrame p (fun hit => stack (finishInside p hit))).trans
         ((msgFrame p scratch).trans (inv.frame p stack scratch output))
+    · have capacity : 129 + info.bytes.size ≤ b.scratch.bytes := room.scratch
+      have span : 8 + (b.scratch.bytes - 8) ≤ b.scratch.bytes := by omega
+      apply encoded.preserved (hkdfBlockInner_layout _ _ _ _ room.scratch) (le_refl _)
+        (regionSlice_valid _ _ _ c.valid.scratch span)
+      intro p hit
+      exact digestFrame p (finishScratch p (regionSlice_inside _ _ _ c.valid.scratch span p hit))
   obtain ⟨out, outObs, outRun, _, next, ⟨copyTrace⟩⟩ :=
     c.localMemory.copy_output room ((prior.trans msgRun.entry_grants).trans digestRun.grants)
       digestImages.wrapper d more

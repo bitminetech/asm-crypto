@@ -12,16 +12,16 @@ open Crypto.HMACSHA256.X86_64 (routineAddress LinkedExecution ReadWord WriteWord
 set_option maxRecDepth 8192
 set_option maxHeartbeats 1800000
 
-theorem ExpandCall.progress_read {base au s b prk info length} (c : ExpandCall base au s b prk info length) :
+theorem ExpandLocalCall.progress_read {base au s b prk info length} (c : ExpandLocalCall base au s b prk info length extra textRegion) :
     ReadWord au (progressCell s) := by
   intro i hi
-  have on : (regionSlice b.stack 800 8).Contains (progressCell s + BitVec.ofNat 64 i) := by
+  have on : (regionSlice b.stack (extra + 104) 8).Contains (progressCell s + BitVec.ofNat 64 i) := by
     rw [c.progress_slice]
-    exact caller_region_contains_offset _ (c.progress_slice ▸ c.slice_valid 800 8 (by decide)) i hi
-  have stack := c.stack_inside 800 8 (by decide) on
+    exact caller_region_contains_offset _ (c.progress_slice ▸ c.slice_valid (extra + 104) 8 (by first | decide | omega)) i hi
+  have stack := c.stack_inside (extra + 104) 8 (by first | decide | omega) on
   exact ⟨c.stack_canonical stack, c.readableStack _ stack⟩
 
-theorem ExpandCall.scratch_word {base au s b prk info length} (c : ExpandCall base au s b prk info length)
+theorem ExpandLocalCall.scratch_word {base au s b prk info length} (c : ExpandLocalCall base au s b prk info length extra textRegion)
     (off : Nat) (fits : off + 8 ≤ b.scratch.bytes) : WriteWord au (b.scratch.base + BitVec.ofNat 64 off) := by
   intro i hi
   rw [BitVec.add_assoc, ← BitVec.ofNat_add]
@@ -80,9 +80,10 @@ private theorem header_contents (tagged head : Cpu) (b : ExpandBuffers) (info : 
   dsimp only
   rw [byteView_write64, byteView_write64, scratch, count, off, header_length, tag]
 
-theorem ExpandCall.prepare_header {base au s b prk info length i head events}
-    (c : ExpandCall base au s b prk info length) (room : ExpandRoom b info length)
-    (prior : LinkedExecution base au s events head) (inv : LoopInvariant base b s head prk info length i)
+theorem ExpandLocalCall.prepare_header {base au s b prk info length i head events pre}
+    (c : ExpandLocalCall base au s b prk info length extra textRegion) (room : ExpandRoom b info length)
+    (loadedAt : expand.Loaded (routineAddress base expand) pre.mem.read)
+    (prior : LinkedExecution base au pre events head) (inv : LoopInvariant base b s head prk info length i)
     (more : i < hkdfBlockCount length) :
     ∃ out obs, LinkedExecution base au head obs out ∧ HeaderResult base b head out info i obs := by
   let opened := loopState head
@@ -90,9 +91,9 @@ theorem ExpandCall.prepare_header {base au s b prk info length i head events}
   let first := decide (i = 0)
   let out := headerState tagged first
   have cap : 129 + info.bytes.size ≤ b.scratch.bytes := room.scratch
-  have keepImage {t : Cpu} {seen} (ran : LinkedExecution base au s seen t) :
+  have keepImage {t : Cpu} {seen} (ran : LinkedExecution base au pre seen t) :
       expand.Loaded (routineAddress base expand) t.mem.read :=
-    ran.keeps_routine expand c.loaded (fun j hj => (c.text j hj).2.2)
+    ran.keeps_routine expand loadedAt (fun j hj => (c.text j hj).2.2)
   have openedPC : opened.rip = routineAddress base expand + 0xb5#64 := by
     simpa only [if_pos more] using inv.guard_path room more.le
   have guard := loop_fetched head inv.pc inv.live inv.df (keepImage prior) c.text
@@ -103,7 +104,7 @@ theorem ExpandCall.prepare_header {base au s b prk info length i head events}
     rw [inv.scratch, inv.infoLength, BitVec.ofNat_add, BitVec.add_assoc]
   have tagWrite : canonical (tagPointer opened) = true ∧ au.writable (tagPointer opened) := by
     rw [tagAddr]
-    have on := caller_region_contains_offset _ c.valid.scratch (128 + info.bytes.size) (by omega)
+    have on := caller_region_contains_offset _ c.valid.scratch (128 + info.bytes.size) (by first | decide | omega)
     exact ⟨c.canonicalBuffers _ (.inr (.inl on)), c.writableScratch _ on⟩
   have openedDF : opened.flags.df = false := by
     simpa only [opened, loopState, Flags.sub, Flags.fromResult] using inv.df
@@ -115,7 +116,7 @@ theorem ExpandCall.prepare_header {base au s b prk info length i head events}
     constructor
     · intro same
       have n := congrArg BitVec.toNat same
-      rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega)] at n
+      rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by first | decide | omega)] at n
       change i + 1 = 1 at n
       omega
     · rintro rfl
@@ -135,8 +136,8 @@ theorem ExpandCall.prepare_header {base au s b prk info length i head events}
   have count : tagged.regs.get .rbx = BitVec.ofNat 64 info.bytes.size := by
     simpa (config := {decide := true}) only [tagged, tagState, opened, loopState, Regs.get_set_ne] using inv.infoLength
   have header := header_fetched tagged first tagPC inv.live taggedDF (keepImage (through.append taggedRun)) c.text
-    (by rw [scratch]; exact c.scratch_word 16 (by omega))
-    (by rw [scratch]; exact c.scratch_word 24 (by omega))
+    (by rw [scratch]; exact c.scratch_word 16 (by first | decide | omega))
+    (by rw [scratch]; exact c.scratch_word 24 (by first | decide | omega))
   have pc : out.rip = routineAddress base expand + (if i = 0 then 0xd9#64 else 0xf2#64) := by
     change tagged.rip + 18#64 = _
     rw [tagPC, BitVec.add_assoc]
@@ -163,5 +164,12 @@ theorem ExpandCall.prepare_header {base au s b prk info length i head events}
   have outLive : out.ms = none := inv.live
   have outDF : out.flags.df = false := taggedDF
   exact ⟨out, obs, executes, ⟨pc, outLive, outDF, keep, cells, rfl, rfl⟩⟩
+
+theorem ExpandCall.prepare_header {base au s b prk info length i head events}
+    (c : ExpandCall base au s b prk info length) (room : ExpandRoom b info length)
+    (prior : LinkedExecution base au s events head) (inv : LoopInvariant base b s head prk info length i)
+    (more : i < hkdfBlockCount length) :
+    ∃ out obs, LinkedExecution base au head obs out ∧ HeaderResult base b head out info i obs :=
+  c.toExpandLocalCall.prepare_header room c.loaded prior inv more
 
 end Crypto.HKDFSHA256.X86_64

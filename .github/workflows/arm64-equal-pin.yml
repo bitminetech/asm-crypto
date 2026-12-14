@@ -308,6 +308,52 @@ jobs:
         with:
           name: hkdf-extract-equal-checked
           path: checked/checked-equal-hkdf-extract.json
+      - name: Rebuild and validate all thirteen HKDF-expand profiles
+        if: >-
+          matrix.shard == 3 &&
+          ((vars.HKDF_EXPAND_EQUAL_EXPECTED_MANIFEST_B64 != '' ||
+            vars.HKDF_EXPAND_EQUAL_EXPECTED_MANIFEST_SHA256 != '') &&
+           (steps.candidate.outputs.partial != 'true' ||
+            contains(fromJSON(steps.candidate.outputs.successful_jobs), 'hkdf-expand-equal-proofs')))
+        env:
+          SOURCE_DATE_EPOCH: "0"
+          LEAN_NUM_THREADS: "2"
+          EXPECTED_MANIFEST_B64: ${{ vars.HKDF_EXPAND_EQUAL_EXPECTED_MANIFEST_B64 }}
+          EXPECTED_MANIFEST_SHA256: ${{ vars.HKDF_EXPAND_EQUAL_EXPECTED_MANIFEST_SHA256 }}
+        run: |
+          ulimit -s 262144
+          python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/hkdf-expand-expected.json"
+          git -C candidate submodule update --init --recursive
+          python3 -I trusted/tests/runner/hmac_equal.py prepare --hkdf-expand --candidate candidate > "$RUNNER_TEMP/hkdf-expand-actual.json"
+          cmp "$RUNNER_TEMP/hkdf-expand-expected.json" "$RUNNER_TEMP/hkdf-expand-actual.json"
+          docker build -t asm-crypto-hkdf-replay -f trusted/platform/linux/Dockerfile trusted/platform/linux
+          sudo -n docker run --rm --network none --user "$(id -u):$(id -g)" \
+            --env SOURCE_DATE_EPOCH=0 --env LEAN_NUM_THREADS=2 \
+            --volume "$PWD/candidate:/src" asm-crypto-hkdf-replay sh platform/build-all.sh
+          docker run --rm asm-crypto-hkdf-replay tar -C /opt -cf - llvm | tar -C "$RUNNER_TEMP" -xf -
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/hkdf-expand-lean.tar.zst" https://github.com/leanprover/lean4/releases/download/v4.29.1/lean-4.29.1-linux.tar.zst
+          echo "bf062d29556d655685fb287563c249ad6a8fde34352c18b5e32568a595c1aec1  $RUNNER_TEMP/hkdf-expand-lean.tar.zst" | sha256sum -c -
+          mkdir -p "$RUNNER_TEMP/hkdf-expand-lean"
+          tar --zstd -xf "$RUNNER_TEMP/hkdf-expand-lean.tar.zst" -C "$RUNNER_TEMP/hkdf-expand-lean" --strip-components=1
+          export PATH="$RUNNER_TEMP/llvm/bin:$RUNNER_TEMP/hkdf-expand-lean/bin:$PATH"
+          python3 -I trusted/tests/runner/hmac_equal.py verify --hkdf-expand \
+            --candidate candidate --build candidate/build --vectors current-vectors \
+            --native-docker asm-crypto-hkdf-replay \
+            --evidence proof-downloads/hkdf-expand-equal-proof-checks/checked-equal-hkdf-expand.json \
+            --trusted-manifest "$RUNNER_TEMP/hkdf-expand-expected.json" \
+            --trusted-sha256 "$EXPECTED_MANIFEST_SHA256" \
+            --output checked/checked-equal-hkdf-expand.json
+      - name: Publish HKDF-expand technical receipt
+        if: >-
+          matrix.shard == 3 &&
+          ((vars.HKDF_EXPAND_EQUAL_EXPECTED_MANIFEST_B64 != '' ||
+            vars.HKDF_EXPAND_EQUAL_EXPECTED_MANIFEST_SHA256 != '') &&
+           (steps.candidate.outputs.partial != 'true' ||
+            contains(fromJSON(steps.candidate.outputs.successful_jobs), 'hkdf-expand-equal-proofs')))
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: hkdf-expand-equal-checked
+          path: checked/checked-equal-hkdf-expand.json
       - name: Rebuild and validate all thirteen AES S-box profiles
         if: >-
           matrix.shard == 2 &&

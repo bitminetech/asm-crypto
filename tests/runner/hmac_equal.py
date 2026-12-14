@@ -6377,6 +6377,9 @@ def main():
     if "--hkdf-extract" in sys.argv[1:]:
         from hkdf_extract_equal import main as hkdf_extract_main
         return hkdf_extract_main([arg for arg in sys.argv[1:] if arg != "--hkdf-extract"])
+    if "--hkdf-expand" in sys.argv[1:]:
+        from hkdf_expand_equal import main as hkdf_expand_main
+        return hkdf_expand_main([arg for arg in sys.argv[1:] if arg != "--hkdf-expand"])
     if "--hmac-finish" in sys.argv:
         from hmac_finish_equal import main as hmac_finish_main
         return hmac_finish_main([arg for arg in sys.argv[1:] if arg != "--hmac-finish"])

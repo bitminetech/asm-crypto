@@ -4,7 +4,7 @@ import Proofs.StatelessBaseline
 namespace Crypto.HKDFSHA256.ARM64
 open Crypto.Baseline Crypto.ARM64.Imported Crypto.Reference
 open Crypto.ARM64.CallFrame (State)
-open Crypto.HMACSHA256 (EncodedByteList)
+open Crypto.HMACSHA256 (EncodedByteList regionSlice_valid regionSlice_inside)
 open Crypto.HMACSHA256.ARM64
 open Crypto.HMACSHA256.KeyProfile (System)
 
@@ -69,16 +69,46 @@ private theorem ProfileInvocation.resume {fast os base} (a : ProfileInvocation f
     (congrArg Arm64.State.pc regs).symm.trans result.pc,
     (congrArg Arm64.State.status regs).symm.trans result.live, fun i => (reg _).trans (result.saved i),
     fun failed p hp outside => (memory p hp).symm.trans (result.failure failed p trivial outside), ?_,
-    fun p hp stack scratch output => (memory p hp).symm.trans (result.frame p trivial stack scratch output)⟩, fpcr,
+    fun p hp stack scratch output => (memory p hp).symm.trans (result.frame p trivial stack scratch output), ?_, ?_, ?_, ?_⟩, fpcr,
     ⟨(reg _).trans platform.x18, fun r lo hi => (congrArg (·.readVReg128 r) regs).symm.trans (platform.vectors r lo hi),
       (congrArg Arm64.State.fpsr regs).symm.trans platform.fpsr,
       (congrArg Arm64.State.tpidrEl0 regs).symm.trans platform.tls⟩⟩
-  intro success
-  have room := expand_room_of_success success
-  apply (result.success success).preserved (hkdfExpand_layout _ _ _ _ room.output)
-    (extent := a.buffers.output.bytes) (Nat.le_refl _) a.caller.valid.output
-  intro p inside
-  exact (memory p (.inr (.inr (.inl inside)))).symm
+  · intro success
+    have room := expand_room_of_success success
+    apply (result.success success).preserved (hkdfExpand_layout _ _ _ _ room.output)
+      (extent := a.buffers.output.bytes) (Nat.le_refl _) a.caller.valid.output
+    intro p inside
+    exact (memory p (.inr (.inr (.inl inside)))).symm
+  · intro ok
+    have room := expand_room_of_success ok
+    have enough : 129 + a.info.bytes.size ≤ a.buffers.scratch.bytes := room.scratch
+    rw [← result.scratchSize ok]
+    apply read64_eq_of_cells
+    intro j
+    have hit : a.buffers.scratch.Contains (a.buffers.scratch.base + 8#64 + BitVec.ofNat 64 j.val) := by
+      rw [BitVec.add_assoc, ← BitVec.ofNat_add]
+      exact caller_region_contains_offset _ a.caller.valid.scratch _ (by have := j.isLt; omega)
+    exact (memory _ (.inr (.inl hit))).symm
+  · intro ok i
+    have room := expand_room_of_success ok
+    have enough : 129 + a.info.bytes.size ≤ a.buffers.scratch.bytes := room.scratch
+    have hit : a.buffers.scratch.Contains (a.buffers.scratch.base + 128#64 + BitVec.ofNat 64 i.val) := by
+      rw [BitVec.add_assoc, ← BitVec.ofNat_add]
+      exact caller_region_contains_offset _ a.caller.valid.scratch _ (by have := i.isLt; omega)
+    rw [← result.scratchInfo ok i]
+    unfold Arm64.Memory.read8
+    rw [(memory _ (.inr (.inl hit))).symm]
+  · intro ok prev step
+    have room := expand_room_of_success ok
+    have enough : 129 + a.info.bytes.size ≤ a.buffers.scratch.bytes := room.scratch
+    have fit : 8 + (a.buffers.scratch.bytes - 8) ≤ a.buffers.scratch.bytes := by omega
+    apply (result.scratchInner ok prev step).preserved (hkdfBlockInner_layout _ _ _ _ room.scratch)
+      (Nat.le_refl _) (regionSlice_valid _ _ _ a.caller.valid.scratch fit)
+    intro p inside
+    have hit := regionSlice_inside _ _ _ a.caller.valid.scratch fit p inside
+    exact (memory p (.inr (.inl hit))).symm
+  · intro zero ok p held noStack noHeader noInfo noOutput
+    exact (memory p held).symm.trans (result.zeroFrame zero ok p trivial noStack noHeader noInfo noOutput)
 
 theorem profileExpandConcurrent (fast : Bool) (os : System) : ExpandConcurrency fast os := by
   intro base a env tick

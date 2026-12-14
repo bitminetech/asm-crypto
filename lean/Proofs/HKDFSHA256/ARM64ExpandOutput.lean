@@ -34,6 +34,8 @@ structure DigestReady (base : Addr) (b : ExpandBuffers) (s head now : Arm64.Stat
   spills : ∀ p, (savedFrame s).Contains p → now.mem.cells p = (frameMem s 192#64).cells p
   frame : ∀ p, ¬ b.stack.Contains p → ¬ (expandScratchWritten b info).Contains p →
     ¬ (expandOutputWritten b length).Contains p → now.mem.cells p = s.mem.cells p
+  scratchInner : Crypto.HMACSHA256.EncodedByteList now.mem (b.scratch.base + 8#64)
+    (hkdfBlockInner prk info iteration b.scratch.bytes)
 
 private theorem bitvec_sub_length (length produced : Nat) (fits : produced ≤ length)
     (lengthBound : length < 2 ^ 64) :
@@ -253,8 +255,8 @@ theorem ExpandLocalMemory.copy_output {base s b prk info length iteration head r
     stepRegs.2, (reg 27#5 (by decide) (by decide) (by decide)).trans
       ((registers ⟨8, by decide⟩).trans d.beforeBlock.outputPtr),
     (reg 28#5 (by decide) (by decide) (by decide)).trans ((registers ⟨9, by decide⟩).trans d.beforeBlock.ipad),
-    ?_, ?_, ?_, ?_, ?_, ?_, ?_, haveOutput, ?_, ?_⟩, ⟨⟨copied, copyPC, sameSP, alive, ?_⟩⟩⟩
-  rotate_left 10
+    ?_, ?_, ?_, ?_, ?_, ?_, ?_, haveOutput, ?_, ?_, ?_, ?_⟩, ⟨⟨copied, copyPC, sameSP, alive, ?_⟩⟩⟩
+  rotate_left 12
   · have place : copier.pc = routineAddress base expand + 0x1a8#64 := position
     rw [place, show copier.sp = localStack s from d.sp, src, dst]
     rfl
@@ -292,6 +294,17 @@ theorem ExpandLocalMemory.copy_output {base s b prk info length iteration head r
     exact (afterFrame p (fun hit => offOutput
       (regionSlice_subset _ (24 + progress) amount 8 (16 + length) c.valid.output (by omega)
         (by omega) (by omega) p hit))).trans (d.frame p offStack offScratch offOutput)
+  · intro prev same
+    have eq : iteration = prev := by omega
+    subst prev
+    have enough : 129 + info.bytes.size ≤ b.scratch.bytes := room.scratch
+    have span : 8 + (b.scratch.bytes - 8) ≤ b.scratch.bytes := by omega
+    apply d.scratchInner.preserved (hkdfBlockInner_layout _ _ _ _ room.scratch) (le_refl _)
+      (regionSlice_valid _ _ _ c.valid.scratch span)
+    intro p hit
+    exact afterFrame p (avoidsScratch p (regionSlice_inside _ _ _ c.valid.scratch span p hit))
+  · intro impossible
+    omega
 
 theorem ExpandCall.copy_output {base s b prk info length iteration head ready events}
     (c : ExpandCall base s b prk info length) (room : ExpandRoom b info length)

@@ -246,7 +246,7 @@ theorem ExpandCall.expand_block {base s b prk info length head events iteration}
     · exact regionSlices_disjoint _ 0 640 off extent c.valid.stack (by omega) (by omega) p ⟨left, on⟩
     · exact regionSlices_disjoint _ off extent 800 32 c.valid.stack hi (by omega) p ⟨on, right⟩
   have d : DigestReady base b s head ready prk info length iteration := by
-    refine ⟨readyPC, readySP, readyLive, inv, msgRegs.trans readyRegs, ?_, ?_, digest, ?_, ?_, ?_, ?_⟩
+    refine ⟨readyPC, readySP, readyLive, inv, msgRegs.trans readyRegs, ?_, ?_, digest, ?_, ?_, ?_, ?_, ?_⟩
     · intro i
       refine (digestFrame.read8 (finishScratch _ ?_)).trans (infoKept i)
       rw [BitVec.add_assoc, ← BitVec.ofNat_add]
@@ -272,6 +272,12 @@ theorem ExpandCall.expand_block {base s b prk info length head events iteration}
     · intro p stack scratch output
       exact (digestFrame p (fun hit => stack (finishInside p hit))).trans
         ((msgFrame p scratch).trans (inv.frame p stack scratch output))
+    · have capacity : 129 + info.bytes.size ≤ b.scratch.bytes := room.scratch
+      have span : 8 + (b.scratch.bytes - 8) ≤ b.scratch.bytes := by omega
+      apply encoded.preserved (hkdfBlockInner_layout _ _ _ _ room.scratch) (le_refl _)
+        (regionSlice_valid _ _ _ c.valid.scratch span)
+      intro p hit
+      exact digestFrame p (finishScratch p (regionSlice_inside _ _ _ c.valid.scratch span p hit))
   obtain ⟨out, outObs, outRun, outCount, next, ⟨copyTrace⟩⟩ :=
     c.copy_output room ((prior.append msgRun).append digestRun) d more
   refine ⟨out, _, (msgRun.append digestRun).append outRun, ?_, next,

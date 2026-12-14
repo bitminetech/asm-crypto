@@ -4,7 +4,8 @@ import Proofs.HMACSHA256.X86Equal
 namespace Crypto.HKDFSHA256.X86_64
 
 open X86 Crypto.X86_64 Crypto.Reference Crypto.Baseline
-open Crypto.HMACSHA256 (BorrowedNative)
+open Crypto.ARM64.Imported (caller_region_contains_offset)
+open Crypto.HMACSHA256 (BorrowedNative regionSlice_valid regionSlice_inside)
 open Crypto.HMACSHA256.X86_64 (ScopedAuthority LinkedExecution LinkedSchedule CostedLinkedSchedule LinkedTimingProfile)
 
 structure ExpandInvocation (base : Val) where
@@ -36,7 +37,7 @@ theorem ExpandInvocation.scheduled_result {base : Val} (c : ExpandInvocation bas
   have access := run.borrowed_accesses c.rights
   obtain ⟨mem, scheduled, same⟩ := run.schedule env access 0 c.state.mem (KeepsBorrowed.refl c.scope _)
   refine ⟨{serial with mem := mem}, scheduled,
-    ⟨result.status, result.sp, result.pc, result.live, result.direction, result.saved, ?_, ?_, ?_⟩, run.platform, access⟩
+    ⟨result.status, result.sp, result.pc, result.live, result.direction, result.saved, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩, run.platform, access⟩
   · intro failure p held outside
     exact (same p held).trans (result.failure failure p trivial outside)
   · intro ok
@@ -47,6 +48,35 @@ theorem ExpandInvocation.scheduled_result {base : Val} (c : ExpandInvocation bas
     exact congrArg (fun byte => some (none, byte)) (same p (.inr (.inr (.inl on))))
   · intro p held stack scratch output
     exact (same p held).trans (result.frame p trivial stack scratch output)
+  · intro ok
+    have room := expand_room_of_status ok
+    have enough : 129 + c.info.bytes.size ≤ c.buffers.scratch.bytes := room.scratch
+    rw [← result.scratchSize ok]
+    apply Mem.readN_congr
+    intro j hj
+    change j < 8 at hj
+    have hit : c.buffers.scratch.Contains (c.buffers.scratch.base + 8#64 + BitVec.ofNat 64 j) := by
+      rw [BitVec.add_assoc, ← BitVec.ofNat_add]
+      exact caller_region_contains_offset _ c.caller.valid.scratch _ (by omega)
+    exact same _ (.inr (.inl hit))
+  · intro ok i
+    have room := expand_room_of_status ok
+    have enough : 129 + c.info.bytes.size ≤ c.buffers.scratch.bytes := room.scratch
+    have hit : c.buffers.scratch.Contains (c.buffers.scratch.base + 128#64 + BitVec.ofNat 64 i.val) := by
+      rw [BitVec.add_assoc, ← BitVec.ofNat_add]
+      exact caller_region_contains_offset _ c.caller.valid.scratch _ (by have := i.isLt; omega)
+    exact (same _ (.inr (.inl hit))).trans (result.scratchInfo ok i)
+  · intro ok prev step
+    have room := expand_room_of_status ok
+    have enough : 129 + c.info.bytes.size ≤ c.buffers.scratch.bytes := room.scratch
+    have fit : 8 + (c.buffers.scratch.bytes - 8) ≤ c.buffers.scratch.bytes := by omega
+    apply (result.scratchInner ok prev step).preserved (hkdfBlockInner_layout _ _ _ _ room.scratch)
+      (Nat.le_refl _) (regionSlice_valid _ _ _ c.caller.valid.scratch fit)
+    intro p inside
+    have hit := regionSlice_inside _ _ _ c.caller.valid.scratch fit p inside
+    exact congrArg (fun v => some (none, v)) ((same p (.inr (.inl hit))))
+  · intro zero ok p held noStack noHeader noInfo noOutput
+    exact (same p held).trans (result.zeroFrame zero ok p trivial noStack noHeader noInfo noOutput)
 
 def expandSpecification : BorrowedNative where
   State := Cpu

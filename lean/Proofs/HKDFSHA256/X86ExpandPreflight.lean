@@ -15,10 +15,12 @@ open Crypto.HMACSHA256.X86_64 (routineAddress LinkedExecution ReadWord WriteWord
 set_option maxRecDepth 8192
 set_option maxHeartbeats 8200000
 
-def expandBuffers (s : Cpu) (prkExtent infoExtent scratchCapacity outputCapacity : Nat) : ExpandBuffers :=
+def expandBuffersWith (extra : Nat) (s : Cpu) (prkExtent infoExtent scratchCapacity outputCapacity : Nat) : ExpandBuffers :=
   ⟨⟨s.regs.get .rdi, prkExtent⟩, ⟨s.regs.get .rsi, infoExtent⟩, s.regs.get .rdx,
     ⟨s.regs.get .rcx, scratchCapacity⟩, ⟨s.regs.get .r8, outputCapacity⟩,
-    ⟨s.regs.get .rsp - 856#64, 864⟩⟩
+    ⟨s.regs.get .rsp - BitVec.ofNat 64 (extra + 160), extra + 168⟩⟩
+
+abbrev expandBuffers := expandBuffersWith 696
 
 def expandImage (base : Val) : Region := ⟨routineAddress base expand, expand.image.size⟩
 
@@ -33,12 +35,12 @@ def savedFrame (s : Cpu) : Region := ⟨savedBase s, 48⟩
 
 def returnSlot (s : Cpu) : Region := ⟨s.regs.get .rsp, 8⟩
 
-structure ExpandCall (base : Val) (au : Authority) (s : Cpu) (b : ExpandBuffers) (prk info : ByteList)
-    (length : Nat) : Prop where
-  buffers : b = expandBuffers s b.prk.bytes b.info.bytes b.scratch.bytes b.output.bytes
+structure ExpandLocalCall (base : Val) (au : Authority) (s : Cpu) (b : ExpandBuffers) (prk info : ByteList)
+    (length extra : Nat) (textRegion : Val → Prop) : Prop where
+  buffers : b = expandBuffersWith extra s b.prk.bytes b.info.bytes b.scratch.bytes b.output.bytes
   data : ExpandData b (byteView s.mem) prk info length
-  valid : b.Valid (expandCode base)
-  stackAvailable : 856 ≤ (s.regs.get .rsp).toNat
+  valid : b.Valid textRegion
+  stackAvailable : extra + 160 ≤ (s.regs.get .rsp).toNat
   stackAligned : (s.regs.get .rsp).toNat % 16 = 8
   prkAligned : b.prk.base.toNat % 8 = 0
   infoAligned : b.info.base.toNat % 8 = 0
@@ -50,21 +52,8 @@ structure ExpandCall (base : Val) (au : Authority) (s : Cpu) (b : ExpandBuffers)
   direction : s.flags.df = false
   returnTarget : canonical (s.mem.readSize .q (s.regs.get .rsp)) = true
   loaded : expand.Loaded (routineAddress base expand) s.mem.read
-  keyLoaded : key.Loaded (routineAddress base key) s.mem.read
-  finishLoaded : finish.Loaded (routineAddress base finish) s.mem.read
-  shaLoaded : ImageLoaded (shaAddress base) s.mem
   text : ExpandTextRights base au
-  keyValid : (⟨routineAddress base key, key.image.size⟩ : Region).Valid
-  finishValid : (⟨routineAddress base finish, finish.image.size⟩ : Region).Valid
-  shaValid : (imageRegion (shaAddress base)).Valid
-  keyText : ∀ i < key.image.size, au.executable (routineAddress base key + BitVec.ofNat 64 i) ∧
-    ¬ au.writable (routineAddress base key + BitVec.ofNat 64 i)
-  finishText : ∀ i < finish.image.size, au.executable (routineAddress base finish + BitVec.ofNat 64 i) ∧
-    ¬ au.writable (routineAddress base finish + BitVec.ofNat 64 i)
-  shaText : ∀ i < codeEnd, au.executable (shaAddress base + BitVec.ofNat 64 i)
-  shaRead : ∀ p, (imageRegion (shaAddress base)).Contains p → au.readable p
-  shaReadOnly : ∀ p, (imageRegion (shaAddress base)).Contains p → ¬ au.writable p
-  canonicalBuffers : ∀ p, (b.scope (expandCode base)).protected p → canonical p = true
+  canonicalBuffers : ∀ p, (b.scope textRegion).protected p → canonical p = true
   readablePrk : ∀ p, b.prk.Contains p → au.readable p
   readableInfo : ∀ p, b.info.Contains p → au.readable p
   readableLength : ReadWord au b.length
@@ -76,43 +65,65 @@ structure ExpandCall (base : Val) (au : Authority) (s : Cpu) (b : ExpandBuffers)
   writableStack : ∀ p, b.stack.Contains p → ¬ (returnSlot s).Contains p → au.writable p
   noWriteReturn : ∀ p, (returnSlot s).Contains p → ¬ au.writable p
 
+structure ExpandCall (base : Val) (au : Authority) (s : Cpu) (b : ExpandBuffers) (prk info : ByteList)
+    (length : Nat) extends ExpandLocalCall base au s b prk info length 696 (expandCode base) : Prop where
+  keyLoaded : key.Loaded (routineAddress base key) s.mem.read
+  finishLoaded : finish.Loaded (routineAddress base finish) s.mem.read
+  shaLoaded : ImageLoaded (shaAddress base) s.mem
+  keyValid : (⟨routineAddress base key, key.image.size⟩ : Region).Valid
+  finishValid : (⟨routineAddress base finish, finish.image.size⟩ : Region).Valid
+  shaValid : (imageRegion (shaAddress base)).Valid
+  keyText : ∀ i < key.image.size, au.executable (routineAddress base key + BitVec.ofNat 64 i) ∧
+    ¬ au.writable (routineAddress base key + BitVec.ofNat 64 i)
+  finishText : ∀ i < finish.image.size, au.executable (routineAddress base finish + BitVec.ofNat 64 i) ∧
+    ¬ au.writable (routineAddress base finish + BitVec.ofNat 64 i)
+  shaText : ∀ i < codeEnd, au.executable (shaAddress base + BitVec.ofNat 64 i)
+  shaRead : ∀ p, (imageRegion (shaAddress base)).Contains p → au.readable p
+  shaReadOnly : ∀ p, (imageRegion (shaAddress base)).Contains p → ¬ au.writable p
+
 def expandStatus (b : ExpandBuffers) (prk info : ByteList) (length : Nat) : Nat :=
   (hkdfExpand prk info length b.scratch.bytes b.output.bytes).status
 
-theorem ExpandCall.stack_eq {base au s b prk info length} (c : ExpandCall base au s b prk info length) :
-    b.stack = ⟨s.regs.get .rsp - 856#64, 864⟩ := congrArg ExpandBuffers.stack c.buffers
+theorem ExpandLocalCall.stack_eq {base au s b prk info length} (c : ExpandLocalCall base au s b prk info length extra textRegion) :
+    b.stack = ⟨s.regs.get .rsp - BitVec.ofNat 64 (extra + 160), (extra + 168)⟩ := congrArg ExpandBuffers.stack c.buffers
 
-theorem ExpandCall.stack_bytes {base au s b prk info length} (c : ExpandCall base au s b prk info length) :
-    b.stack.bytes = 864 := congrArg Region.bytes c.stack_eq
+theorem ExpandLocalCall.stack_bytes {base au s b prk info length} (c : ExpandLocalCall base au s b prk info length extra textRegion) :
+    b.stack.bytes = (extra + 168) := congrArg Region.bytes c.stack_eq
 
-theorem ExpandCall.stack_slice {base au s b prk info length} (c : ExpandCall base au s b prk info length)
-    (off size : Nat) (fits : off ≤ 856) :
-    regionSlice b.stack off size = ⟨s.regs.get .rsp - BitVec.ofNat 64 (856 - off), size⟩ := by
-  have exactSize := stackRegion_slice (s.regs.get .rsp) 856 off size fits
+theorem ExpandLocalCall.stack_slice {base au s b prk info length} (c : ExpandLocalCall base au s b prk info length extra textRegion)
+    (off size : Nat) (fits : off ≤ (extra + 160)) :
+    regionSlice b.stack off size = ⟨s.regs.get .rsp - BitVec.ofNat 64 ((extra + 160) - off), size⟩ := by
+  have exactSize := stackRegion_slice (s.regs.get .rsp) (extra + 160) off size fits
   rw [c.stack_eq]
-  change (⟨s.regs.get .rsp - 856#64 + BitVec.ofNat 64 off, size⟩ : Region) = _
+  change (⟨s.regs.get .rsp - BitVec.ofNat 64 (extra + 160) + BitVec.ofNat 64 off, size⟩ : Region) = _
   exact exactSize
 
-theorem ExpandCall.saved_slice {base au s b prk info length} (c : ExpandCall base au s b prk info length) :
-    savedFrame s = regionSlice b.stack 808 48 :=
-  (c.stack_slice 808 48 (by decide)).symm
+theorem ExpandLocalCall.top_slice {base au s b prk info length extra textRegion}
+    (c : ExpandLocalCall base au s b prk info length extra textRegion)
+    (off size : Nat) (within : off ≤ 160) :
+    regionSlice b.stack (extra + off) size = ⟨s.regs.get .rsp - BitVec.ofNat 64 (160 - off), size⟩ := by
+  rw [c.stack_slice _ _ (by first | decide | omega), show extra + 160 - (extra + off) = 160 - off by omega]
 
-theorem ExpandCall.return_slice {base au s b prk info length} (c : ExpandCall base au s b prk info length) :
-    returnSlot s = regionSlice b.stack 856 8 := by
-  rw [c.stack_slice 856 8 (by decide)]
+theorem ExpandLocalCall.saved_slice {base au s b prk info length} (c : ExpandLocalCall base au s b prk info length extra textRegion) :
+    savedFrame s = regionSlice b.stack (extra + 112) 48 :=
+  ((c.top_slice 112 48 (by decide))).symm
+
+theorem ExpandLocalCall.return_slice {base au s b prk info length} (c : ExpandLocalCall base au s b prk info length extra textRegion) :
+    returnSlot s = regionSlice b.stack (extra + 160) 8 := by
+  rw [c.stack_slice (extra + 160) 8 (by first | decide | omega)]
   simp [returnSlot]
 
-theorem ExpandCall.saved_valid {base au s b prk info length} (c : ExpandCall base au s b prk info length) :
+theorem ExpandLocalCall.saved_valid {base au s b prk info length} (c : ExpandLocalCall base au s b prk info length extra textRegion) :
     (savedFrame s).Valid := by
   rw [c.saved_slice]
-  exact regionSlice_valid _ _ _ c.valid.stack (c.stack_bytes.symm ▸ (by decide : 808 + 48 ≤ 864))
+  exact regionSlice_valid _ _ _ c.valid.stack (c.stack_bytes.symm ▸ (by omega : (extra + 112) + 48 ≤ (extra + 168)))
 
-theorem ExpandCall.saved_inside {base au s b prk info length} (c : ExpandCall base au s b prk info length)
+theorem ExpandLocalCall.saved_inside {base au s b prk info length} (c : ExpandLocalCall base au s b prk info length extra textRegion)
     (p : Val) (on : (savedFrame s).Contains p) : b.stack.Contains p := by
   rw [c.saved_slice] at on
-  exact regionSlice_inside _ _ _ c.valid.stack (c.stack_bytes.symm ▸ (by decide : 808 + 48 ≤ 864)) p on
+  exact regionSlice_inside _ _ _ c.valid.stack (c.stack_bytes.symm ▸ (by omega : (extra + 112) + 48 ≤ (extra + 168))) p on
 
-theorem ExpandCall.prologue {base au s b prk info length} (c : ExpandCall base au s b prk info length) :
+theorem ExpandLocalCall.prologue {base au s b prk info length} (c : ExpandLocalCall base au s b prk info length extra textRegion) :
     LinkedExecution base au s (rangeEvents (saveCode .hkdfExpand) s) (enteredFrame .hkdfExpand s) := by
   refine expand_prologue_fetched base au s c.pc c.live c.direction c.loaded c.text ?_
   intro i hi
@@ -122,11 +133,11 @@ theorem ExpandCall.prologue {base au s b prk info length} (c : ExpandCall base a
   have away : ¬ (returnSlot s).Contains p := by
     rw [c.return_slice]
     intro r
-    exact Crypto.HMACSHA256.regionSlices_disjoint _ 808 48 856 8 c.valid.stack (by decide)
-      (c.stack_bytes.symm ▸ le_refl 864) p ⟨c.saved_slice ▸ on, r⟩
+    exact Crypto.HMACSHA256.regionSlices_disjoint _ (extra + 112) 48 (extra + 160) 8 c.valid.stack (by first | decide | omega)
+      (c.stack_bytes.symm ▸ le_refl (extra + 168)) p ⟨c.saved_slice ▸ on, r⟩
   exact ⟨c.canonicalBuffers p (.inr (.inr (.inr stack))), c.writableStack p stack away⟩
 
-theorem ExpandCall.frame_word {base au s b prk info length} (c : ExpandCall base au s b prk info length)
+theorem ExpandLocalCall.frame_word {base au s b prk info length} (c : ExpandLocalCall base au s b prk info length extra textRegion)
     (r : Region) (valid : r.Valid) (offset : Nat) (fits : offset + 8 ≤ r.bytes)
     (apart : b.stack.Disjoint r) :
     (enteredFrame .hkdfExpand s).mem.readSize .q (r.base + BitVec.ofNat 64 offset) =
@@ -139,7 +150,7 @@ theorem ExpandCall.frame_word {base au s b prk info length} (c : ExpandCall base
   intro on
   apply apart _ ⟨c.saved_inside _ on, ?_⟩
   rw [BitVec.add_assoc, ← BitVec.ofNat_add]
-  exact caller_region_contains_offset _ valid _ (by omega)
+  exact caller_region_contains_offset _ valid _ (by first | decide | omega)
 
 structure Parameters (b : ExpandBuffers) (s : Cpu) (length : Nat) : Prop where
   prk : s.regs.get .rdi = b.prk.base
@@ -165,7 +176,7 @@ private theorem toNat_sub_of_room (cap : Nat) (v : Val) (enough : cap ≤ v.toNa
   rw [BitVec.toNat_sub, BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega : cap < 2 ^ 64)]
   omega
 
-private theorem ExpandCall.length_header {base au s b prk info length} (c : ExpandCall base au s b prk info length) :
+private theorem ExpandLocalCall.length_header {base au s b prk info length} (c : ExpandLocalCall base au s b prk info length extra textRegion) :
     (enteredFrame .hkdfExpand s).mem.readSize .q b.length = BitVec.ofNat 64 length := by
   have eq := c.frame_word b.lengthRegion c.valid.length 0 (by change 8 ≤ 8; decide) c.valid.stackInput.2.2
   change (enteredFrame .hkdfExpand s).mem.readSize .q (b.length + 0#64) =
@@ -173,19 +184,19 @@ private theorem ExpandCall.length_header {base au s b prk info length} (c : Expa
   rw [BitVec.add_zero] at eq
   exact eq.trans ((byteView_read64 s.mem b.length).trans c.data.lengthBytes)
 
-private theorem ExpandCall.scratch_header {base au s b prk info length} (c : ExpandCall base au s b prk info length) :
+private theorem ExpandLocalCall.scratch_header {base au s b prk info length} (c : ExpandLocalCall base au s b prk info length extra textRegion) :
     (enteredFrame .hkdfExpand s).mem.readSize .q b.scratch.base = BitVec.ofNat 64 b.scratch.bytes := by
   have eq := c.frame_word b.scratch c.valid.scratch 0 c.data.scratchMin c.valid.stackScratch
   rw [show BitVec.ofNat 64 0 = (0#64 : Val) from rfl, BitVec.add_zero] at eq
   exact eq.trans ((byteView_read64 s.mem _).trans c.data.scratchBytes)
 
-private theorem ExpandCall.output_header {base au s b prk info length} (c : ExpandCall base au s b prk info length) :
+private theorem ExpandLocalCall.output_header {base au s b prk info length} (c : ExpandLocalCall base au s b prk info length extra textRegion) :
     (enteredFrame .hkdfExpand s).mem.readSize .q b.output.base = BitVec.ofNat 64 b.output.bytes := by
   have eq := c.frame_word b.output c.valid.output 0 c.data.outputMin c.valid.stackOutput
   rw [show BitVec.ofNat 64 0 = (0#64 : Val) from rfl, BitVec.add_zero] at eq
   exact eq.trans ((byteView_read64 s.mem _).trans c.data.outputBytes)
 
-private theorem ExpandCall.info_header {base au s b prk info length} (c : ExpandCall base au s b prk info length) :
+private theorem ExpandLocalCall.info_header {base au s b prk info length} (c : ExpandLocalCall base au s b prk info length extra textRegion) :
     (enteredFrame .hkdfExpand s).mem.readSize .q (b.info.base + 16#64) =
       BitVec.ofNat 64 info.bytes.size := by
   have fits : 16 + 8 ≤ b.info.bytes := by
@@ -196,7 +207,7 @@ private theorem ExpandCall.info_header {base au s b prk info length} (c : Expand
   exact (c.frame_word b.info c.valid.info 16 fits c.valid.stackInput.2.1).trans
     ((byteView_read64 s.mem _).trans c.data.infoBytes.count)
 
-private theorem ExpandCall.info_header_rights {base au s b prk info length} (c : ExpandCall base au s b prk info length) :
+private theorem ExpandLocalCall.info_header_rights {base au s b prk info length} (c : ExpandLocalCall base au s b prk info length extra textRegion) :
     ReadWord au (b.info.base + 16#64) := by
   intro i hi
   have fits : 16 + 8 ≤ b.info.bytes := by
@@ -206,10 +217,10 @@ private theorem ExpandCall.info_header_rights {base au s b prk info length} (c :
     omega
   have on : b.info.Contains (b.info.base + 16#64 + BitVec.ofNat 64 i) := by
     rw [BitVec.add_assoc, ← BitVec.ofNat_add]
-    exact caller_region_contains_offset _ c.valid.info _ (by omega)
+    exact caller_region_contains_offset _ c.valid.info _ (by first | decide | omega)
   exact ⟨c.canonicalBuffers _ (.inl (.inr (.inr (.inl on)))), c.readableInfo _ on⟩
 
-private theorem ExpandCall.scratch_header_rights {base au s b prk info length} (c : ExpandCall base au s b prk info length) :
+private theorem ExpandLocalCall.scratch_header_rights {base au s b prk info length} (c : ExpandLocalCall base au s b prk info length extra textRegion) :
     ReadWord au b.scratch.base := by
   intro i hi
   have on := caller_region_contains_offset _ c.valid.scratch i (hi.trans_le c.data.scratchMin)
@@ -294,7 +305,7 @@ private structure ScratchMinimumPassed (base : Val) (s next : Cpu) (b : ExpandBu
   lengthRoom : ¬ hkdfMaxLength < length
   scratchMin : 129 ≤ b.scratch.bytes
 
-private theorem ExpandCall.length_guard {base au s b prk info length} (c : ExpandCall base au s b prk info length) :
+private theorem ExpandLocalCall.length_guard {base au s b prk info length} (c : ExpandLocalCall base au s b prk info length extra textRegion) :
     (∃ out events, LinkedExecution base au s events out ∧ events.length ≤ 26 ∧ Preflight base b s out prk info length ∧ events = preflightEvents base b (s.regs.get .rsp) info.bytes.size length) ∨
       ∃ next events, LinkedExecution base au s events next ∧ events.length ≤ 11 ∧
         LengthPassed base s next length ∧ events = lengthTrace base b (s.regs.get .rsp) := by
@@ -309,7 +320,7 @@ private theorem ExpandCall.length_guard {base au s b prk info length} (c : Expan
   have arg (r : GPR) (away : r ≠ .rsp) : frame.regs.get r = s.regs.get r :=
     entered_frame_register .hkdfExpand s r away
   have lengthPtr : frame.regs.get .rdx = b.length :=
-    (arg .rdx (by decide)).trans (congrArg ExpandBuffers.length c.buffers).symm
+    (arg .rdx (by first | decide | omega)).trans (congrArg ExpandBuffers.length c.buffers).symm
   have lengthAt : checked.regs.get .r14 = BitVec.ofNat 64 length := by
     simp (config := {decide := true}) only [checked, lengthState, Regs.get_set_ne, Regs.get_set_same]
     rw [lengthPtr]
@@ -343,8 +354,8 @@ private theorem ExpandCall.length_guard {base au s b prk info length} (c : Expan
   exact .inr ⟨checked, _, front, by simp only [List.length_append, range_length]; decide,
     ⟨by rw [lenPC, if_neg large], savedSP, rfl, frameLive, frameDF, lengthAt, regFirst, large⟩, trace⟩
 
-private theorem ExpandCall.scratch_minimum {base au s b prk info length}
-    (c : ExpandCall base au s b prk info length) :
+private theorem ExpandLocalCall.scratch_minimum {base au s b prk info length}
+    (c : ExpandLocalCall base au s b prk info length extra textRegion) :
     (∃ out events, LinkedExecution base au s events out ∧ events.length ≤ 26 ∧ Preflight base b s out prk info length ∧ events = preflightEvents base b (s.regs.get .rsp) info.bytes.size length) ∨
       ∃ next events, LinkedExecution base au s events next ∧ events.length ≤ 19 ∧
         ScratchMinimumPassed base s next b info length ∧ events = scratchTrace base b (s.regs.get .rsp) := by
@@ -353,13 +364,13 @@ private theorem ExpandCall.scratch_minimum {base au s b prk info length}
   let scratch := scratchState checked
   have large := passed.lengthRoom
   have keyPtr : checked.regs.get .rdi = b.prk.base :=
-    (passed.regs .rdi (by decide) (by decide) (by decide)).trans (congrArg (·.prk.base) c.buffers).symm
+    (passed.regs .rdi (by first | decide | omega) (by first | decide | omega) (by first | decide | omega)).trans (congrArg (·.prk.base) c.buffers).symm
   have infoPtr : checked.regs.get .rsi = b.info.base :=
-    (passed.regs .rsi (by decide) (by decide) (by decide)).trans (congrArg (·.info.base) c.buffers).symm
+    (passed.regs .rsi (by first | decide | omega) (by first | decide | omega) (by first | decide | omega)).trans (congrArg (·.info.base) c.buffers).symm
   have scratchPtr : checked.regs.get .rcx = b.scratch.base :=
-    (passed.regs .rcx (by decide) (by decide) (by decide)).trans (congrArg (·.scratch.base) c.buffers).symm
+    (passed.regs .rcx (by first | decide | omega) (by first | decide | omega) (by first | decide | omega)).trans (congrArg (·.scratch.base) c.buffers).symm
   have outputPtr : checked.regs.get .r8 = b.output.base :=
-    (passed.regs .r8 (by decide) (by decide) (by decide)).trans (congrArg (·.output.base) c.buffers).symm
+    (passed.regs .r8 (by first | decide | omega) (by first | decide | omega) (by first | decide | omega)).trans (congrArg (·.output.base) c.buffers).symm
   have scratchRun := front.append (expand_scratch_fetched checked passed.pc
     passed.live passed.df c.text (front.keeps_routine expand c.loaded (fun i hi => (c.text i hi).2.2))
     (scratchPtr.symm ▸ c.scratch_header_rights)
@@ -415,7 +426,7 @@ private theorem ExpandCall.scratch_minimum {base au s b prk info length}
     ⟨by rw [scratchPC, if_neg tinyScratch], scratchSP, passed.memory, scratchLive, scratchDF, scratchStatus,
       valid, scratchLength, roomValue, large, Nat.le_of_not_gt tinyScratch⟩, trace⟩
 
-private theorem ExpandCall.scratch_guard {base au s b prk info length} (c : ExpandCall base au s b prk info length) :
+private theorem ExpandLocalCall.scratch_guard {base au s b prk info length} (c : ExpandLocalCall base au s b prk info length extra textRegion) :
     (∃ out events, LinkedExecution base au s events out ∧ events.length ≤ 26 ∧ Preflight base b s out prk info length ∧ events = preflightEvents base b (s.regs.get .rsp) info.bytes.size length) ∨
       ∃ space events, LinkedExecution base au s events space ∧ events.length ≤ 21 ∧
         ScratchPassed base b s space info length ∧ events = spaceTrace base b (s.regs.get .rsp) := by
@@ -466,7 +477,7 @@ private theorem ExpandCall.scratch_guard {base au s b prk info length} (c : Expa
     ⟨by rw [spacePC, if_neg shortScratch], spaceSP, passed.memory, spaceLive, spaceDF, spaceStatus, params, ?_, large, shortScratch⟩, trace⟩
   exact passed.infoCount
 
-theorem ExpandCall.preflight_with_events {base au s b prk info length} (c : ExpandCall base au s b prk info length) :
+theorem ExpandLocalCall.preflight_with_events {base au s b prk info length} (c : ExpandLocalCall base au s b prk info length extra textRegion) :
     ∃ out events, LinkedExecution base au s events out ∧ events.length ≤ 26 ∧
       Preflight base b s out prk info length ∧ events = preflightEvents base b (s.regs.get .rsp) info.bytes.size length := by
   rcases c.scratch_guard with fail | ⟨space, events, spaceRun, steps, passed, shape⟩
@@ -554,7 +565,7 @@ theorem ExpandCall.preflight_with_events {base au s b prk info length} (c : Expa
   rw [ok]
   exact ⟨by rw [outPC, if_neg shortOutput], params, outInfo⟩
 
-theorem ExpandCall.preflight {base au s b prk info length} (c : ExpandCall base au s b prk info length) :
+theorem ExpandLocalCall.preflight {base au s b prk info length} (c : ExpandLocalCall base au s b prk info length extra textRegion) :
     ∃ out events, LinkedExecution base au s events out ∧ events.length ≤ 26 ∧
       Preflight base b s out prk info length := by
   obtain ⟨out, events, run, count, state, _⟩ := c.preflight_with_events

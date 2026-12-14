@@ -40,9 +40,9 @@ theorem output_arguments {base b s head ready prk info length i}
   have remainingValue : remaining ready = BitVec.ofNat 64 (length - 32 * i) := by
     unfold remaining
     rw [show ready.regs.get .r14 = _ from n, progress]
-    exact BitVec.ofNat_sub_ofNat_of_le length (32 * i) (by omega) little.le
+    exact BitVec.ofNat_sub_ofNat_of_le length (32 * i) (by first | decide | omega) little.le
   have remainingNat : (remaining ready).toNat = length - 32 * i := by
-    rw [remainingValue, BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega)]
+    rw [remainingValue, BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by first | decide | omega)]
   refine ⟨?_, e.sp.trans d.sp, e.source.trans (by rw [d.sp]), ?_, ?_, e.live, e.df.trans d.df, e.memory, e.kept⟩
   · rw [e.pc, d.pc, BitVec.add_assoc]
     rfl
@@ -64,9 +64,10 @@ structure OutputTrace (base : Val) (b : ExpandBuffers) (s ready : Cpu) (length i
       (blockOutputSlice b length iteration).base (min (length - 32 * iteration) 32)) ++
     rangeEvents stepLoopCode copied
 
-theorem ExpandCall.copy_output {base au s b prk info length i head ready events}
-    (c : ExpandCall base au s b prk info length) (room : ExpandRoom b info length)
-    (prior : LinkedExecution base au s events ready) (inv : LoopInvariant base b s head prk info length i)
+theorem ExpandLocalCall.copy_output {base au s b prk info length i head ready events pre}
+    (c : ExpandLocalCall base au s b prk info length extra textRegion) (room : ExpandRoom b info length)
+    (loadedAt : expand.Loaded (routineAddress base expand) pre.mem.read)
+    (prior : LinkedExecution base au pre events ready) (inv : LoopInvariant base b s head prk info length i)
     (d : DigestReady base b s head ready prk info length i) (more : i < hkdfBlockCount length) :
     ∃ out obs, LinkedExecution base au ready obs out ∧ obs.length ≤ 44 ∧
       LoopInvariant base b s out prk info length (i + 1) ∧
@@ -77,7 +78,7 @@ theorem ExpandCall.copy_output {base au s b prk info length i head ready events}
   let payload := copySteps args amount
   let copied := copySteps args (amount + 1)
   let out := stepped copied
-  let progress := regionSlice b.stack 800 8
+  let progress := regionSlice b.stack (extra + 104) 8
   have fits := output_slice_fits room more
   have lengthBound := room.lengthBound
   have moreBytes := (hkdfMoreBlocks length i).mpr more
@@ -91,20 +92,20 @@ theorem ExpandCall.copy_output {base au s b prk info length i head ready events}
     have cap : 24 + length ≤ b.output.bytes := room.output
     have amountFits : amount ≤ length - 32 * i := Nat.min_le_left _ _
     exact Crypto.HMACSHA256.regionSlice_subset _ (24 + 32 * i) amount 8 (16 + length)
-      c.valid.output (by omega) (by omega) (by omega) p hit
+      c.valid.output (by first | decide | omega) (by first | decide | omega) (by first | decide | omega) p hit
   have a := output_arguments room inv d more
   have step := output_fetched ready d.pc d.live d.df
-    (prior.keeps_routine expand c.loaded (fun j hj => (c.text j hj).2.2)) c.text
+    (prior.keeps_routine expand loadedAt (fun j hj => (c.text j hj).2.2)) c.text
     (by rw [d.sp]; exact c.progress_read)
   have through := prior.append step
-  have digestAddr : (regionSlice b.stack 768 32).base = localStack s + 64#64 := by
-    rw [c.stack_slice 768 32 (by decide)]
+  have digestAddr : (regionSlice b.stack (extra + 72) 32).base = localStack s + 64#64 := by
+    rw [(c.top_slice 72 32 (by decide))]
     simp only [localStack, BitVec.sub_eq_add_neg, BitVec.add_assoc]
     rfl
   have srcIn (j : Nat) (hj : j < amount) : b.stack.Contains (args.regs.get .rsi + BitVec.ofNat 64 j) := by
     rw [a.source, ← digestAddr]
-    exact c.stack_inside 768 32 (by decide)
-      (caller_region_contains_offset _ (c.slice_valid 768 32 (by decide)) j (show j < 32 from hj.trans_le amountBound))
+    exact c.stack_inside (extra + 72) 32 (by first | decide | omega)
+      (caller_region_contains_offset _ (c.slice_valid (extra + 72) 32 (by first | decide | omega)) j (show j < 32 from hj.trans_le amountBound))
   have dstIn (j : Nat) (hj : j < amount) : b.output.Contains (args.regs.get .rdi + BitVec.ofNat 64 j) := by
     rw [a.destination]
     exact destInside (caller_region_contains_offset _ destValid j hj)
@@ -114,7 +115,7 @@ theorem ExpandCall.copy_output {base au s b prk info length i head ready events}
     exact caller_outside_delta dest destValid _ (fun h => c.valid.stackOutput _ ⟨srcIn j hj, destInside h⟩)
   have decoded : Crypto.HMACSHA256.X86_64.decodeAt expand 0x1bb = some copyByte := by decide +kernel
   have copy := linked_copy_fetched_observes args (by simp [Crypto.HMACSHA256.X86_64.localBodies])
-    decoded (by decide +kernel) a.pc (through.keeps_routine expand c.loaded (fun j hj => (c.text j hj).2.2))
+    decoded (by decide +kernel) a.pc (through.keeps_routine expand loadedAt (fun j hj => (c.text j hj).2.2))
     (fun j hj => (c.text j hj).2.2)
     (by rw [a.pc]; exact fetch_rights (fun j hj => ⟨(c.text j hj).1, (c.text j hj).2.1⟩) (by decide +kernel))
     a.live a.df a.count width apart
@@ -135,7 +136,7 @@ theorem ExpandCall.copy_output {base au s b prk info length i head ready events}
     rw [exit]
     exact (before.otherRegs r noS noD noC).trans (a.kept r noA noC noS noD)
   have copiedSP : copied.regs.get .rsp = localStack s :=
-    (kept _ (by decide) (by decide) (by decide) (by decide)).trans d.sp
+    (kept _ (by first | decide | omega) (by first | decide | omega) (by first | decide | omega) (by first | decide | omega)).trans d.sp
   have unchanged (p : Val) (off : ¬ dest.Contains p) : copied.mem.read p = ready.mem.read p := by
     rw [exit, ← a.mem]
     exact before.frame p (by rw [a.destination]; exact caller_outside_delta dest destValid p off)
@@ -143,16 +144,16 @@ theorem ExpandCall.copy_output {base au s b prk info length i head ready events}
     intro p outside
     exact congrArg (fun v => some (none, v)) (unchanged p outside)
   have savedProgress (p : Val) (on : progress.Contains p) : ¬ dest.Contains p :=
-    fun h => c.valid.stackOutput p ⟨c.stack_inside 800 8 (by decide) on, destInside h⟩
+    fun h => c.valid.stackOutput p ⟨c.stack_inside (extra + 104) 8 (by first | decide | omega) on, destInside h⟩
   have progressBase : progress.base = progressCell s := congrArg Region.base c.progress_slice
   have copiedProgress : loopProduced copied = BitVec.ofNat 64 (32 * i) := by
     rw [loopProduced, copiedSP, show localStack s + 96#64 = progressCell s from rfl, byteView_read64, ← progressBase]
-    have h := copyFrame.read_word progress (c.slice_valid 800 8 (by decide)) savedProgress 0 (by change 8 ≤ 8; decide)
+    have h := copyFrame.read_word progress (c.slice_valid (extra + 104) 8 (by first | decide | omega)) savedProgress 0 (by change 8 ≤ 8; decide)
     simp only [show BitVec.ofNat 64 0 = 0#64 from rfl, BitVec.add_zero] at h
     exact h.trans (by rw [progressBase, ← byteView_read64]; exact d.produced)
   have throughCopy := through.append copy
   have advance := step_loop_fetched copied copiedPC copiedLive copiedDF
-    (throughCopy.keeps_routine expand c.loaded (fun j hj => (c.text j hj).2.2)) c.text
+    (throughCopy.keeps_routine expand loadedAt (fun j hj => (c.text j hj).2.2)) c.text
     (by rw [copiedSP]; exact c.progress_read) (by rw [copiedSP]; exact c.progress_write)
   have targetPC : copied.rip - 275#64 = routineAddress base expand + 0xaa#64 := by
     rw [copiedPC, BitVec.sub_eq_add_neg, BitVec.add_assoc]
@@ -161,13 +162,13 @@ theorem ExpandCall.copy_output {base au s b prk info length i head ready events}
   have finalStable (p : Val) (off : ¬ progress.Contains p) : out.mem.read p = copied.mem.read p := by
     change (stepped copied).mem.read p = _
     rw [effect, copiedSP, show localStack s + 96#64 = progress.base from progressBase.symm]
-    exact store64_outside _ _ _ _ (caller_outside_delta progress (c.slice_valid 800 8 (by decide)) p off)
+    exact store64_outside _ _ _ _ (caller_outside_delta progress (c.slice_valid (extra + 104) 8 (by first | decide | omega)) p off)
   have stackOff (p : Val) (off : ¬ b.stack.Contains p) : ¬ progress.Contains p :=
-    fun h => off (c.stack_inside 800 8 (by decide) h)
+    fun h => off (c.stack_inside (extra + 104) 8 (by first | decide | omega) h)
   have outputOff (p : Val) (on : b.output.Contains p) : ¬ progress.Contains p :=
-    fun h => c.valid.stackOutput p ⟨c.stack_inside 800 8 (by decide) h, on⟩
+    fun h => c.valid.stackOutput p ⟨c.stack_inside (extra + 104) 8 (by first | decide | omega) h, on⟩
   have scratchOff (p : Val) (on : b.scratch.Contains p) : ¬ progress.Contains p :=
-    fun h => c.valid.stackScratch p ⟨c.stack_inside 800 8 (by decide) h, on⟩
+    fun h => c.valid.stackScratch p ⟨c.stack_inside (extra + 104) 8 (by first | decide | omega) h, on⟩
   have noCopy (p : Val) (on : b.stack.Contains p) : ¬ dest.Contains p :=
     fun h => c.valid.stackOutput p ⟨on, destInside h⟩
   have stableOutput (p : Val) (on : b.output.Contains p) : (byteView ready.mem).cells p = (byteView head.mem).cells p :=
@@ -183,14 +184,14 @@ theorem ExpandCall.copy_output {base au s b prk info length i head ready events}
       out.mem.read (localStack s + 64#64 + BitVec.ofNat 64 j.val) =
         (Hkdf.block prk.bytes info.bytes (i + 1))[j.val]!.toBitVec := by
     let p := localStack s + 64#64 + BitVec.ofNat 64 j.val
-    have on : (regionSlice b.stack 768 32).Contains p := by
-      change (regionSlice b.stack 768 32).Contains (localStack s + 64#64 + BitVec.ofNat 64 j.val)
+    have on : (regionSlice b.stack (extra + 72) 32).Contains p := by
+      change (regionSlice b.stack (extra + 72) 32).Contains (localStack s + 64#64 + BitVec.ofNat 64 j.val)
       rw [← digestAddr]
-      exact caller_region_contains_offset _ (c.slice_valid 768 32 (by decide)) _
+      exact caller_region_contains_offset _ (c.slice_valid (extra + 72) 32 (by first | decide | omega)) _
         (j.isLt.trans_le digestSize.le)
-    exact (finalStable p (fun h => regionSlices_disjoint _ 768 32 800 8 c.valid.stack (by decide)
-      (c.stack_bytes.symm ▸ (by decide)) p ⟨on, h⟩)).trans
-      ((unchanged p (noCopy p (c.stack_inside 768 32 (by decide) on))).trans (d.digest j))
+    exact (finalStable p (fun h => regionSlices_disjoint _ (extra + 72) 32 (extra + 104) 8 c.valid.stack (by first | decide | omega)
+      (c.stack_bytes.symm ▸ (by first | decide | omega)) p ⟨on, h⟩)).trans
+      ((unchanged p (noCopy p (c.stack_inside (extra + 72) 32 (by first | decide | omega) on))).trans (d.digest j))
   have outReg (r : GPR) (noCtr : r ≠ .r15) (noA : r ≠ .rax) (noC : r ≠ .rcx) (noS : r ≠ .rsi) (noD : r ≠ .rdi) :
       out.regs.get r = ready.regs.get r := by
     change (stepped copied).regs.get r = _
@@ -210,7 +211,7 @@ theorem ExpandCall.copy_output {base au s b prk info length i head ready events}
       ((by decide +kernel : ∀ k : Fin 6, savedReg k ≠ .rsi) j)
       ((by decide +kernel : ∀ k : Fin 6, savedReg k ≠ .rdi) j)).trans (d.kept j)
   refine ⟨out, _, (step.append copy).append advance, ?_,
-    ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, previousBytes, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩,
+    ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, previousBytes, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩,
     ⟨⟨copied, copiedPC, copiedSP, copiedLive, ?_⟩⟩⟩
   · rw [List.length_append, List.length_append]
     change 8 + (copyEvents _ _ _ amount).length + 3 ≤ 44
@@ -219,22 +220,22 @@ theorem ExpandCall.copy_output {base au s b prk info length i head ready events}
   · change (stepped copied).rip = _
     rw [effect]
     exact targetPC
-  · exact (outReg _ (by decide) (by decide) (by decide) (by decide) (by decide)).trans d.sp
+  · exact (outReg _ (by first | decide | omega) (by first | decide | omega) (by first | decide | omega) (by first | decide | omega) (by first | decide | omega)).trans d.sp
   · change (stepped copied).ms = none
     rw [effect]
     exact copiedLive
   · change (stepped copied).flags.df = false
     rw [effect]
     simpa only [Flags.inc, Flags.add, Flags.fromResult] using copiedDF
-  · exact (saved ⟨2, by decide⟩ (by decide)).trans inv.scratch
-  · exact (saved ⟨3, by decide⟩ (by decide)).trans inv.output
-  · exact (saved ⟨4, by decide⟩ (by decide)).trans inv.lengthValue
+  · exact (saved ⟨2, by decide⟩ (by first | decide | omega)).trans inv.scratch
+  · exact (saved ⟨3, by decide⟩ (by first | decide | omega)).trans inv.output
+  · exact (saved ⟨4, by decide⟩ (by first | decide | omega)).trans inv.lengthValue
   · change (stepped copied).regs.get .r15 = _
     have value : ready.regs.get .r15 = BitVec.ofNat 64 (i + 1) :=
       (d.kept ⟨5, by decide⟩).trans inv.counter
-    rw [effect, Regs.get_set_same, kept _ (by decide) (by decide) (by decide) (by decide), value,
+    rw [effect, Regs.get_set_same, kept _ (by first | decide | omega) (by first | decide | omega) (by first | decide | omega) (by first | decide | omega), value,
       ← BitVec.ofNat_add]
-  · exact (saved ⟨0, by decide⟩ (by decide)).trans inv.infoLength
+  · exact (saved ⟨0, by decide⟩ (by first | decide | omega)).trans inv.infoLength
   · change (stepped copied).mem.readSize .q (progressCell s) = _
     rw [effect, copiedSP, show localStack s + 96#64 = progressCell s from rfl, read64_write64, copiedProgress,
       ← BitVec.ofNat_add, Nat.mul_succ]
@@ -247,26 +248,26 @@ theorem ExpandCall.copy_output {base au s b prk info length i head ready events}
       ((unchanged _ (fun h => c.valid.scratchOutput _ ⟨p, destInside h⟩)).trans (d.infoAt j))
   · intro j
     let p := localStack s + BitVec.ofNat 64 j.val
-    have keyAddr : (regionSlice b.stack 704 64).base = localStack s := congrArg Region.base (c.stack_slice 704 64 (by decide))
-    have on : (regionSlice b.stack 704 64).Contains p := by
-      change (regionSlice b.stack 704 64).Contains (localStack s + BitVec.ofNat 64 j.val)
+    have keyAddr : (regionSlice b.stack (extra + 8) 64).base = localStack s := congrArg Region.base ((c.top_slice 8 64 (by decide)))
+    have on : (regionSlice b.stack (extra + 8) 64).Contains p := by
+      change (regionSlice b.stack (extra + 8) 64).Contains (localStack s + BitVec.ofNat 64 j.val)
       rw [← keyAddr]
-      exact caller_region_contains_offset _ (c.slice_valid 704 64 (by decide)) _ j.isLt
-    exact (finalStable p (fun h => regionSlices_disjoint _ 704 64 800 8 c.valid.stack (by decide)
-      (c.stack_bytes.symm ▸ (by decide)) p ⟨on, h⟩)).trans
-      ((unchanged p (noCopy p (c.stack_inside 704 64 (by decide) on))).trans (d.keyAt j))
+      exact caller_region_contains_offset _ (c.slice_valid (extra + 8) 64 (by first | decide | omega)) _ j.isLt
+    exact (finalStable p (fun h => regionSlices_disjoint _ (extra + 8) 64 (extra + 104) 8 c.valid.stack (by first | decide | omega)
+      (c.stack_bytes.symm ▸ (by first | decide | omega)) p ⟨on, h⟩)).trans
+      ((unchanged p (noCopy p (c.stack_inside (extra + 8) 64 (by first | decide | omega) on))).trans (d.keyAt j))
   · rw [byteView_read64]
     have last : MemoryFrame progress.Contains (byteView copied.mem) (byteView out.mem) := fun p away =>
       congrArg (fun v => some (none, v)) (finalStable p away)
     have capacity : 129 + info.bytes.size ≤ b.scratch.bytes := room.scratch
-    exact (last.read_word b.scratch c.valid.scratch scratchOff 8 (by omega)).trans
+    exact (last.read_word b.scratch c.valid.scratch scratchOff 8 (by first | decide | omega)).trans
       ((copyFrame.read_word b.scratch c.valid.scratch (fun p on h => c.valid.scratchOutput p ⟨on, destInside h⟩)
-        8 (by omega)).trans ((byteView_read64 _ _).symm.trans d.innerSize))
-  · have same := header 0 (by decide)
+        8 (by first | decide | omega)).trans ((byteView_read64 _ _).symm.trans d.innerSize))
+  · have same := header 0 (by first | decide | omega)
     simp only [show BitVec.ofNat 64 0 = 0#64 from rfl, BitVec.add_zero] at same
     exact same.trans inv.outputSize
-  · exact (header 8 (by decide)).trans inv.outputOffset
-  · exact (header 16 (by decide)).trans inv.outputCount
+  · exact (header 8 (by first | decide | omega)).trans inv.outputOffset
+  · exact (header 16 (by first | decide | omega)).trans inv.outputCount
   · intro j
     have prefixSize : (hkdfPrefix prk.bytes info.bytes length (i + 1)).size ≤ length :=
       (hkdfPrefix_size _ _ _ _).le.trans (Nat.min_le_left _ _)
@@ -277,12 +278,34 @@ theorem ExpandCall.copy_output {base au s b prk info length i head ready events}
     exact (finalStable _ (outputOff _ p)).trans
       (append_output_bytes c.valid room more inv.outputAt stableOutput copyFrame newBytes j)
   · intro p on
-    have h : (regionSlice b.stack 808 48).Contains p := c.saved_slice ▸ on
-    exact (finalStable p (fun x => regionSlices_disjoint _ 800 8 808 48 c.valid.stack (by decide)
-      (c.stack_bytes.symm ▸ (by decide)) p ⟨x, h⟩)).trans ((unchanged p (noCopy p (c.saved_inside p on))).trans (d.spills p on))
+    have h : (regionSlice b.stack (extra + 112) 48).Contains p := c.saved_slice ▸ on
+    exact (finalStable p (fun x => regionSlices_disjoint _ (extra + 104) 8 (extra + 112) 48 c.valid.stack (by first | decide | omega)
+      (c.stack_bytes.symm ▸ (by first | decide | omega)) p ⟨x, h⟩)).trans ((unchanged p (noCopy p (c.saved_inside p on))).trans (d.spills p on))
   · intro p offStack offScratch offOutput
     exact (finalStable p (stackOff p offStack)).trans
       ((unchanged p (fun h => offOutput (destWritten h))).trans (d.frame p offStack offScratch offOutput))
+  · intro prev same
+    have eq : i = prev := by omega
+    subst prev
+    have enough : 129 + info.bytes.size ≤ b.scratch.bytes := room.scratch
+    have span : 8 + (b.scratch.bytes - 8) ≤ b.scratch.bytes := by omega
+    apply d.scratchInner.preserved (hkdfBlockInner_layout _ _ _ _ room.scratch) (Nat.le_refl _)
+      (regionSlice_valid _ _ _ c.valid.scratch span)
+    intro p hit
+    have inside := regionSlice_inside _ _ _ c.valid.scratch span p hit
+    exact congrArg (fun v => some (none, v)) ((finalStable p (scratchOff p inside)).trans
+      (unchanged p (fun h => c.valid.scratchOutput p ⟨inside, destInside h⟩)))
+  · intro impossible
+    omega
   · rw [a.pc, a.source, a.destination]
+
+theorem ExpandCall.copy_output {base au s b prk info length i head ready events}
+    (c : ExpandCall base au s b prk info length) (room : ExpandRoom b info length)
+    (prior : LinkedExecution base au s events ready) (inv : LoopInvariant base b s head prk info length i)
+    (d : DigestReady base b s head ready prk info length i) (more : i < hkdfBlockCount length) :
+    ∃ out obs, LinkedExecution base au ready obs out ∧ obs.length ≤ 44 ∧
+      LoopInvariant base b s out prk info length (i + 1) ∧
+      Nonempty (OutputTrace base b s ready length i obs) :=
+  c.toExpandLocalCall.copy_output room c.loaded prior inv d more
 
 end Crypto.HKDFSHA256.X86_64

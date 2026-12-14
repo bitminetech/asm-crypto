@@ -455,7 +455,7 @@ class HmacKeyReceiptTests(unittest.TestCase):
 
 
 class HkdfReceiptTests(unittest.TestCase):
-    def test_legacy_receipt_only_qualifies_expand(self):
+    def test_legacy_receipt_cannot_drive_all_profile_hkdf_ticks(self):
         from hmac_equal import HKDF, receipt_fields
 
         with tempfile.TemporaryDirectory() as temporary:
@@ -484,7 +484,7 @@ class HkdfReceiptTests(unittest.TestCase):
             self.assertIn("| RISC-V |  |  |  |  |", expand)
             vectors.write_text("FUNCTION crypto_hkdf_expand PASS\n")
             expand = tick.table("crypto_hkdf_expand", "L2", root, graphs, {}, hkdf_claims=claims)
-            self.assertIn("| RISC-V | ✅ |  |  | ✅ |", expand)
+            self.assertIn("| RISC-V | ✅ |  |  |  |", expand)
 
 
 class KeccakReceiptTests(unittest.TestCase):

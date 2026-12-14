@@ -30,6 +30,8 @@ structure DigestReady (base : Val) (b : ExpandBuffers) (s head out : Cpu) (prk i
   spills : ∀ p, (savedFrame s).Contains p → out.mem.read p = (enteredFrame .hkdfExpand s).mem.read p
   frame : ∀ p, ¬ b.stack.Contains p → ¬ (expandScratchWritten b info).Contains p →
     ¬ (expandOutputWritten b length).Contains p → out.mem.read p = s.mem.read p
+  scratchInner : Crypto.HMACSHA256.EncodedByteList (byteView out.mem) (b.scratch.base + 8#64)
+    (hkdfBlockInner prk info i b.scratch.bytes)
 
 theorem ExpandCall.finish_block {base au s b prk info length i head ready events}
     (c : ExpandCall base au s b prk info length) (room : ExpandRoom b info length)
@@ -131,7 +133,7 @@ theorem ExpandCall.finish_block {base au s b prk info length i head ready events
       · exact regionSlices_disjoint _ 768 32 off size c.valid.stack right (c.stack_bytes.symm ▸ within) p ⟨b', on⟩
   have scratchStable (p : Val) (on : b.scratch.Contains p) : ¬ modified p :=
     fun h => c.valid.stackScratch p ⟨modifiedIn p h, on⟩
-  refine ⟨out, _, call.append ran, ⟨done.link.trans args.link, stack, done.live, df, keep, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩, rfl⟩
+  refine ⟨out, _, call.append ran, ⟨done.link.trans args.link, stack, done.live, df, keep, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩, rfl⟩
   · intro j
     exact (frame.read8 (cut 704 64 (by decide) (.inl (by decide)) (by decide) _ (keyInside j))).trans (beforeKey j)
   · intro j
@@ -173,5 +175,10 @@ theorem ExpandCall.finish_block {base au s b prk info length i head ready events
   · intro p offStack offScratch offOutput
     exact (frame.read8 (fun h => offStack (modifiedIn p h))).trans ((body.frame.read8 (fun h =>
       offScratch (inner_writes_subset c.valid room i p h))).trans (inv.frame p offStack offScratch offOutput))
+
+  · apply body.encoded.preserved (hkdfBlockInner_layout _ _ _ _ room.scratch) (le_refl _)
+      (regionSlice_valid _ _ _ c.valid.scratch fits)
+    intro p hit
+    exact frame p (scratchStable p (regionSlice_inside _ _ _ c.valid.scratch fits p hit))
 
 end Crypto.HKDFSHA256.X86_64

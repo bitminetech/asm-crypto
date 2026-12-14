@@ -71,6 +71,20 @@ structure ExpandResult (b : ExpandBuffers) (s out : Arm64.State) (prk info : Byt
     EncodedByteList out.mem b.output.base ⟨b.output.bytes, 24, hkdfExpandBytes prk.bytes info.bytes length⟩
   frame : ∀ p, protectedCells p → ¬ b.stack.Contains p → ¬ (expandScratchWritten b info).Contains p →
     ¬ (expandOutputWritten b length).Contains p → out.mem.cells p = s.mem.cells p
+  scratchSize : (hkdfExpand prk info length b.scratch.bytes b.output.bytes).status = 0 →
+    out.mem.read64 (b.scratch.base + 8#64) = BitVec.ofNat 64 (b.scratch.bytes - 8)
+  scratchInfo : (hkdfExpand prk info length b.scratch.bytes b.output.bytes).status = 0 →
+    ∀ i : Fin info.bytes.size, out.mem.read8 (b.scratch.base + 128#64 + BitVec.ofNat 64 i.val) =
+      info.bytes[i.val]!.toBitVec
+  scratchInner : (hkdfExpand prk info length b.scratch.bytes b.output.bytes).status = 0 →
+    ∀ prev, hkdfBlockCount length = prev + 1 →
+      EncodedByteList out.mem (b.scratch.base + 8#64) (hkdfBlockInner prk info prev b.scratch.bytes)
+  zeroFrame : length = 0 → (hkdfExpand prk info length b.scratch.bytes b.output.bytes).status = 0 →
+    ∀ p, protectedCells p → ¬ b.stack.Contains p →
+      ¬ (Crypto.HMACSHA256.regionSlice b.scratch 8 8).Contains p →
+      ¬ (Crypto.HMACSHA256.regionSlice b.scratch 128 info.bytes.size).Contains p →
+      ¬ (expandOutputWritten b length).Contains p → out.mem.cells p = s.mem.cells p
+
 
 theorem ExpandCall.stack_eq {base s b prk info length} (c : ExpandCall base s b prk info length) :
     b.stack = stackRegion s.sp 832 := congrArg ExpandBuffers.stack c.buffers

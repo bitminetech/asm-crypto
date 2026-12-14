@@ -85,7 +85,7 @@ theorem ExpandLocalMemory.failure_execution {base s b prk info length code}
   simp only at destination
   obtain ⟨tail, sp, pc, live, memory, resultReg, regs, afterShape⟩ :=
     c.return_from preflight.entry_grants (preflight.keeps_code c.executable) destination.1 result.live result.sp (fun p _ => congrArg (·.cells p) result.memory)
-  refine ⟨_, _, preflight.append tail, ?_, ⟨?_, sp, pc, live, regs, ?_, ?_, ?_⟩, ?_⟩
+  refine ⟨_, _, preflight.append tail, ?_, ⟨?_, sp, pc, live, regs, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩, ?_⟩
   · have steps : (rangeEvents expand 0x1e4 7 checked).length = 7 := by
       simp [rangeEvents, expand_restore_decoded, Crypto.HMACSHA256.ARM64.restoreCode]
     rw [List.length_append, steps]
@@ -100,6 +100,10 @@ theorem ExpandLocalMemory.failure_execution {base s b prk info length code}
   · intro p _ outside _ _
     rw [memory, result.memory]
     exact c.spill_frame p (fun inside => outside (c.saved_inside p inside))
+  · exact fun ok => (failure ok).elim
+  · exact fun ok => (failure ok).elim
+  · exact fun ok => (failure ok).elim
+  · exact fun _ ok => (failure ok).elim
   · rw [beforeShape, afterShape, destination.1, result.sp]
 
 theorem ExpandCall.failure_execution {base s b prk info length} (c : ExpandCall base s b prk info length)

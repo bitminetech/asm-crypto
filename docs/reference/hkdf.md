@@ -172,7 +172,9 @@ The stack bounds include nested calls and the x86-64 incoming return slot. It us
 
 ### Proofs
 
-- The `equal` proof establishes the stateless baseline on Linux RV64. [Expected Lean statement](../../lean/Proofs/HKDFSHA256/RISCV64ExpandEqual.lean#L10) · [`Crypto.HKDFSHA256.RISCV64.hkdf_expand.equal`](../../lean/Proofs/HKDFSHA256/RISCV64ExpandEqual.lean#L13)
+- [`equal`](../../lean/Proofs/HKDFSHA256/ExpandAllEqual.lean) checks the linked wrapper through its return on all 13 profiles, including scalar and SHA-accelerated ARM64 and x86-64 on Linux, Windows and macOS, and Linux RV64GC Sail. [Typed ARM64 and x86-64 statements](../../tests/runner/lean/ExpectedHKDFExpand.lean), [typed RV64 Sail statement](../../tests/runner/lean/ExpectedHKDFExpandRV.lean)
+- Two admitted calls with equal public arguments have equal instruction and memory-address traces under independently permitted schedules. The proof checks status precedence, the encoded output and initialized scratch bytes, preservation outside the permitted writes, the ABI, the exact linked helper targets and the scheduler's exclusion from borrowed storage.
+- The checker binds the same-profile HMAC key, HMAC finish and SHA-256 code, validates relocated images and runs native ABI guards and production vectors on five Linux profiles. It runs fresh trust-0 kernel checks, including a separate check of ARM64 FPCR preservation.
 
 ## Type `HkdfScratch`
 
@@ -227,7 +229,7 @@ The scratch size of `crypto_hkdf_expand` is this plus the info bytes: 8 for `siz
 
 ## Proofs
 
-- Extract is qualified on all 13 linked profiles. The existing Expand checks apply the stateless baseline to the Linux entry points, including linked Sail execution on RV64. [ARM64 Expand statement](../../lean/Proofs/HKDFSHA256/ARM64ExpandEqual.lean), [x86-64 Expand statement](../../lean/Proofs/HKDFSHA256/X86ExpandEqual.lean), [RISC-V model and caller assumptions](../models/riscv64.md)
+- The Extract and Expand proofs cover all 13 linked profiles. [RISC-V model and caller assumptions](../models/riscv64.md)
 - The verification registry records the source and profile scope. CI checks the external statement pin, axiom audit, fresh kernel replay, linked bytes and call targets. [Verification registry](../../lean/verification-scope.json)
 
 ## Results

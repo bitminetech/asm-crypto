@@ -131,7 +131,7 @@ theorem ExpandLocalMemory.seed_loop {base s b prk info length ready code}
     rfl
   refine ⟨out, _, header.1.append initialized.1, ?_, ⟨outPC, state.sp, state.live,
     ⟨state.params.prk, state.params.info, state.params.scratch, state.params.output, state.params.length⟩,
-    rfl, state.count, rfl, congrArg (· + 24#64) state.params.output, rfl, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩,
+    rfl, state.count, rfl, congrArg (· + 24#64) state.params.output, rfl, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩,
     rfl, expand_seed_header ready read (writeOutput 8 (by omega)) (writeOutput 16 (by omega)) writeInner keptHeader⟩
   · rw [List.length_append, header.2, initialized.2]
   · intro i
@@ -204,6 +204,16 @@ theorem ExpandLocalMemory.seed_loop {base s b prk info length ready code}
     · intro payload
       exact scratchOff (regionSlice_subset _ 128 info.bytes.size 8 (121 + info.bytes.size) c.valid.scratch
         (by decide) (by omega) (by omega) p payload)
+
+  · intro i impossible
+    omega
+  · intro _ p stackOff sizeOff infoOff outputOff
+    rw [memory]
+    apply Eq.trans (endWrites p _) (state.frame p stackOff infoOff)
+    rintro ((first | second) | scratch)
+    · exact outputOff (regionSlice_subset _ 8 8 8 (16 + length) c.valid.output (by decide) (by omega) (by omega) p first)
+    · exact outputOff (regionSlice_subset _ 16 8 8 (16 + length) c.valid.output (by decide) (by omega) (by omega) p second)
+    · exact sizeOff scratch
 
 theorem ExpandCall.seed_loop {base s b prk info length ready events} (c : ExpandCall base s b prk info length)
     (room : ExpandRoom b info length) (prior : LinkedExecution base s events ready)

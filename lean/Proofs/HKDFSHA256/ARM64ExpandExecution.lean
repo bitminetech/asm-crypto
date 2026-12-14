@@ -49,7 +49,7 @@ theorem ExpandLocalMemory.leave_loop {base s b prk info length head code}
     c.return_from (grants.trans (branch.1.append setResult.1).entry_grants)
       ((branch.1.append setResult.1).keeps_code loaded) readyPC inv.live inv.sp inv.spills
   refine ⟨restoreState ready 192#64, _, (branch.1.append setResult.1).append back, ?_,
-    ⟨?_, sp, pc, live, regs, ?_, ?_, ?_⟩, ?_⟩
+    ⟨?_, sp, pc, live, regs, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩, ?_⟩
   · have count : (rangeEvents expand 0x1e4 7 ready).length = 7 := by
       simp [rangeEvents, expand_restore_decoded, restoreCode]
     rw [List.length_append, List.length_append, branch.2, setResult.2, count]
@@ -65,6 +65,18 @@ theorem ExpandLocalMemory.leave_loop {base s b prk info length head code}
   · intro p _ outsideStack outsideScratch outsideOutput
     rw [memory]
     exact inv.frame p outsideStack outsideScratch outsideOutput
+  · intro _
+    rw [memory]
+    exact inv.innerSize
+  · intro _ i
+    rw [memory]
+    exact inv.infoAt i
+  · intro _ prev index
+    rw [memory]
+    exact inv.scratchInner prev index
+  · intro zero _ p _ noStack noHeader noInfo noOutput
+    rw [memory]
+    exact inv.zeroFrame (show hkdfBlockCount length = 0 by rw [zero]; decide) p noStack noHeader noInfo noOutput
   · rw [exitShape, readyPC, show ready.sp = localStack s from inv.sp]
 
 theorem leave_loop {base s b prk info length head events}

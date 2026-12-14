@@ -42,6 +42,12 @@ structure LoopInvariant (base : Addr) (b : ExpandBuffers) (s atHead : Arm64.Stat
   spills : ∀ p, (savedFrame s).Contains p → atHead.mem.cells p = (frameMem s 192#64).cells p
   frame : ∀ p, ¬ b.stack.Contains p → ¬ (expandScratchWritten b info).Contains p →
     ¬ (expandOutputWritten b length).Contains p → atHead.mem.cells p = s.mem.cells p
+  scratchInner : ∀ prev, iteration = prev + 1 →
+    Crypto.HMACSHA256.EncodedByteList atHead.mem (b.scratch.base + 8#64) (hkdfBlockInner prk info prev b.scratch.bytes)
+  zeroFrame : iteration = 0 →
+    ∀ p, ¬ b.stack.Contains p → ¬ (regionSlice b.scratch 8 8).Contains p →
+      ¬ (regionSlice b.scratch 128 info.bytes.size).Contains p → ¬ (expandOutputWritten b length).Contains p →
+      atHead.mem.cells p = s.mem.cells p
 
 structure ExpandRoom (b : ExpandBuffers) (info : ByteList) (length : Nat) : Prop where
   lengthBound : length ≤ hkdfMaxLength
