@@ -182,20 +182,20 @@ theorem emission {base : Addr} (c : Invocation base) {s : CPU}
   have valid := layout_valid c
   have good : (pointRegion (computedBase (layout c.cpu))).Valid := by
     rw [computed_region c]
-    exact slice_valid _ 96 288 valid.work (by change 384 ≤ 384; decide) (by decide)
+    exact slice_valid _ 96 288 valid.work (by change 384 ≤ 480; decide) (by decide)
   have apart : (pointRegion (layout c.cpu).destination).Disjoint (pointRegion (computedBase (layout c.cpu))) := by
     intro p both
     apply c.stackOutput p ⟨?_, both.1⟩
     have inside : (workRegion (layout c.cpu)).Contains p := by
       rw [computed_region c] at both
       exact Crypto.BlsFp12Conjugate.slice_inside _ 96 288 valid.work
-        (by change 384 ≤ 384; decide) (by decide) _ both.2
+        (by change 384 ≤ 480; decide) (by decide) _ both.2
     rw [work_slice] at inside
-    exact Crypto.BlsFp12Conjugate.slice_inside _ 384 384 c.stackValid
-      (by change 768 ≤ 800; decide) (by decide) _ inside
+    exact Crypto.BlsFp12Conjugate.slice_inside _ 384 480 c.stackValid
+      (by change 864 ≤ 896; decide) (by decide) _ inside
   have shape (n : Nat) (fits : n ≤ 36) := select_loop pick setup.count (test.reg 5#5) setup.acc
     (by rw [dst]; exact c.outputValid) (by rw [src]; exact c.sourceValid) (by rw [tmp]; exact good)
-    (by rw [src,dst]; exact c.aliases) (by rw [tmp,dst]; exact apart) n fits
+    (by rw [src,dst]; exact .inr c.aliases) (by rw [tmp,dst]; exact apart) n fits
   have pickMem : pick.mem = s.mem := setup.mem.trans testMemory
   let pointPerm := fun a (allowed : a.permitted s.mem = true) =>
     phase2.keeps_grant a (traceScan.keeps_grant a (first.keeps_grant a allowed))
@@ -215,7 +215,7 @@ theorem emission {base : Addr} (c : Invocation base) {s : CPU}
         apply pointPerm
         change (Access.read ((layout c.cpu).work+96#64+BitVec.ofNat 64 (8*n)) .double).permitted s.mem = true
         rw [show 96#64 = BitVec.ofNat 64 96 from rfl, BitVec.add_assoc, ← BitVec.ofNat_add]
-        exact atTail.windows.workRead (96+8*n) (by omega) (by change 96+8*n+8 ≤ 384; omega)
+        exact atTail.windows.workRead (96+8*n) (by omega) (by change 96+8*n+8 ≤ 480; omega)
       · rw [values.destination,dst]
         exact earlier.keeps_grant _ (pointPerm _ (incoming _ (c.writeOutput (8*n) (by omega) (by change 8*n+8 ≤ 288; omega))))
   have last := selectPath 36 (by decide)

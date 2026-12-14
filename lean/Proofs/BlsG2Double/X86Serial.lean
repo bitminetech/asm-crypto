@@ -1,7 +1,5 @@
 import Proofs.BlsG2Double.X86Tail
 import Proofs.BlsG2Double.X86PlanRun
-import Proofs.BlsFp2Mul.X86Equal
-import Proofs.BlsFp2Square.X86Equal
 
 set_option autoImplicit false
 set_option maxRecDepth 24000
@@ -62,7 +60,7 @@ theorem serial {base : Val} (c : Invocation base) :
     exact emission_outside c written facts p stack destination
   exact ⟨_, _, by simpa only [List.append_nil, List.append_assoc] using full,
     ⟨s, middle, steps, atTail, facts, rfl, by simp only [List.append_nil, List.append_assoc]⟩,
-    ⟨value, ⟨abi.pc, abi.stack, abi.saved, abi.live, rfl⟩, outside⟩⟩
+    ⟨value, ⟨abi.pc, abi.stack, abi.saved, abi.live, abi.status, rfl⟩, outside⟩⟩
 
 private theorem wrapper_count (code : List Instr) (s : Cpu) : (wrapperEvents code s).length = code.length := by
   induction code generalizing s with
@@ -70,18 +68,18 @@ private theorem wrapper_count (code : List Instr) (s : Cpu) : (wrapperEvents cod
   | cons i rest ih => simp only [wrapperEvents,List.length_cons,ih]
 
 def leafCount : Callee → Nat
-  | .add => 104
-  | .sub => 122
-  | .mul => BlsFp2Mul.X86_64.traceCount
-  | .square => BlsFp2Square.X86_64.traceCount
+  | .add => BlsFp2AddStandard.X86_64.stepCount
+  | .sub => BlsFp2SubStandard.X86_64.stepCount
+  | .mul => BlsFp2MulStandard.X86_64.traceCount hasADX
+  | .square => BlsFp2SquareStandard.X86_64.traceCount hasADX
 
 private theorem leaf_count {a : Authority} {op : Callee} {s : Cpu} {events : List Event}
     (known : LeafTrace s a op events) : events.length = leafCount op := by
   cases known with
-  | add _ r => exact r.count
-  | sub _ r => exact r.count
-  | mul _ _ observed => exact BlsFp2Mul.X86_64.call_length observed
-  | square _ _ observed => exact BlsFp2Square.X86_64.call_length observed
+  | add _ _ r => exact r.event_count
+  | sub _ _ r => exact r.event_count
+  | mul _ _ observed => exact BlsFp2MulStandard.X86_64.call_length observed
+  | square _ _ observed => exact BlsFp2SquareStandard.X86_64.call_length observed
 
 def stageCount : List (Stage × Nat) → Nat
   | [] => 0

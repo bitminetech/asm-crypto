@@ -17,12 +17,18 @@ open Crypto.HMACSHA256.ARM64 (read64_eq_of_cells writeWords_word)
 open Crypto.ARM64.Imported (caller_region_contains_offset)
 
 private def reload : List Op :=
-  [scalar (.load .double 18 2 496) 2, scalar (.load .double 9 2 488) 2,
+  [scalar (.addi 10 0 0#64) 2, scalar (.load .double 18 2 496) 2, scalar (.load .double 9 2 488) 2,
    scalar (.load .double 1 2 480) 2]
 
 private def finish : List Op := [scalar (.addi 2 2 512#64) 4, scalar .ret 2]
 
 private theorem split_release : release = reload ++ finish := rfl
+
+private theorem clear_effect (s : CPU) :
+    (scalar (.addi 10 0 0#64) 2).step s = (s.advance 2).put 10 0 := by
+  change (s.advance 2).put 10 (s.reg 0 + 0#64) = _
+  rw [reg_zero]
+  rfl
 
 private theorem load_effect (s : CPU) (r : Reg) (off : Addr) :
     (scalar (.load .double r 2 off) 2).step s =
@@ -35,12 +41,12 @@ private theorem return_link (s : CPU) :
     (scalar .ret 2).step s = {s with pc := s.reg 1 &&& ~~~1#64} := rfl
 
 private theorem release_effect (s : CPU) :
-    let restored := ((s.put 18 (s.mem.read64 (s.reg 2#5+496#64))).put
+    let restored := (((s.put 10 0).put 18 (s.mem.read64 (s.reg 2#5+496#64))).put
       9 (s.mem.read64 (s.reg 2#5+488#64))).put 1 (s.mem.read64 (s.reg 2#5+480#64))
     execute release s = {restored.put 2 (s.reg 2#5+512#64) with
       pc := s.mem.read64 (s.reg 2#5+480#64) &&& ~~~1#64} := by
   simp (config := {decide := true}) only [release, execute, List.foldl_cons, List.foldl_nil,
-    load_effect, stack_release, return_link, reg_put, reg_advance, memory_advance, memory_put,
+    clear_effect, load_effect, stack_release, return_link, reg_put, reg_advance, memory_advance, memory_put,
     if_true, if_false]
   rfl
 
@@ -51,6 +57,7 @@ attribute [local irreducible] execute
 structure ReturnFacts (initial out : CPU) : Prop where
   pc : out.pc = initial.reg 1#5
   sp : out.reg 2#5 = initial.reg 2#5
+  status : out.reg 10 = 0
   saved : ∀ i : Fin 13, out.reg (frameSlot i.val).register = initial.reg (frameSlot i.val).register
 
 theorem return_facts {base : Addr} (c : Invocation base) {s : CPU} (sp : s.reg 2#5 = (layout c.cpu).work)
@@ -88,18 +95,21 @@ theorem return_facts {base : Addr} (c : Invocation base) {s : CPU} (sp : s.reg 2
     have h := read 2
     rwa [← start, BitVec.add_assoc] at h
   rw [release_effect,link,first,second]
-  refine ⟨⟨Crypto.HMACSHA256.RISCV64.aligned_link _ c.returnAligned,?_,?_⟩,rfl⟩
-  · change ((((s.put 18 (c.cpu.reg 18)).put 9 (c.cpu.reg 9)).put 1 (c.cpu.reg 1)).put 2
+  refine ⟨⟨Crypto.HMACSHA256.RISCV64.aligned_link _ c.returnAligned,?_,?_,?_⟩,rfl⟩
+  · change (((((s.put 10 0).put 18 (c.cpu.reg 18)).put 9 (c.cpu.reg 9)).put 1 (c.cpu.reg 1)).put 2
       (s.reg 2#5 + 512#64)).reg 2#5 = c.cpu.reg 2#5
     simp (config := {decide := true}) only [reg_put, if_false, if_true, sp, layout, BitVec.sub_add_cancel] <;> rfl
+  · change (((((s.put 10 0).put 18 (c.cpu.reg 18)).put 9 (c.cpu.reg 9)).put 1 (c.cpu.reg 1)).put 2
+      (s.reg 2#5 + 512#64)).reg 10#5 = 0#64
+    simp (config := {decide := true}) only [reg_put, if_false, if_true]
   · intro i
-    change ((((s.put 18 (c.cpu.reg 18)).put 9 (c.cpu.reg 9)).put 1 (c.cpu.reg 1)).put 2
+    change (((((s.put 10 0).put 18 (c.cpu.reg 18)).put 9 (c.cpu.reg 9)).put 1 (c.cpu.reg 1)).put 2
       (s.reg 2#5 + 512#64)).reg (savedReg i) = c.cpu.reg (savedReg i)
     by_cases h : unspilled i
     · have outside : ∀ j : Fin 13, unspilled j →
-          savedReg j ≠ 2 ∧ savedReg j ≠ 1 ∧ savedReg j ≠ 9 ∧ savedReg j ≠ 18 := by decide +kernel
-      obtain ⟨spNe,linkNe,firstNe,secondNe⟩ := outside i h
-      simp only [Crypto.RISCV64.reg_put, if_neg spNe, if_neg linkNe, if_neg firstNe, if_neg secondNe]
+          savedReg j ≠ 2 ∧ savedReg j ≠ 1 ∧ savedReg j ≠ 9 ∧ savedReg j ≠ 18 ∧ savedReg j ≠ 10 := by decide +kernel
+      obtain ⟨spNe,linkNe,firstNe,secondNe,statusNe⟩ := outside i h
+      simp only [Crypto.RISCV64.reg_put, if_neg spNe, if_neg linkNe, if_neg firstNe, if_neg secondNe, if_neg statusNe]
       split
       · rename_i zero
         rw [zero, Crypto.RISCV64.reg_zero]

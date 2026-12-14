@@ -25,11 +25,10 @@ def scopeAt (s : CPU) : BorrowScope where
     (pointRegion (layout s).source).Contains p
   exclusive p := (pointRegion (layout s).destination).Contains p ∨ (stackRegion s).Contains p
 
-structure Invocation (base : Addr) where
+structure Resources (base : Addr) where
   cpu : CPU
   pc : cpu.pc = base
   placed : Placed cpu cpu
-  permissions : ScopedPermissions (scopeAt cpu) cpu.mem
   sourceValid : (pointRegion (layout cpu).source).Valid
   outputValid : (pointRegion (layout cpu).destination).Valid
   stackValid : (stackRegion cpu).Valid
@@ -59,6 +58,9 @@ structure Invocation (base : Addr) where
   canonical : ∀ i, reduced (inputValue (layout cpu) cpu.mem i)
   modulusMatches : readWords cpu.mem (poolRegion cpu).base = modulusWords
   inverseMatches : cpu.mem.read64 ((poolRegion cpu).base+48#64) = BitVec.ofNat 64 Crypto.BlsFpMul.negInverse
+
+structure Invocation (base : Addr) extends Resources base where
+  permissions : ScopedPermissions (scopeAt cpu) cpu.mem
 
 theorem spill_slice (s : CPU) : (layout s).spill = slice (stackRegion s) 0 384 := by
   simp [layout, stackRegion, stack, slice]

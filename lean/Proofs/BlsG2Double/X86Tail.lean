@@ -20,6 +20,7 @@ open Crypto.BlsFpMul.X86_64 (readLimbs)
 open Crypto.ChaCha20.X86_64 (execute)
 open Crypto.HMACSHA256.ARM64 (writeWords_outside)
 open Crypto.HMACSHA256.X86_64 (pushedMemory)
+open Crypto.BlsFpPow.X86_64.Standard (zeroStatus cleared clear_effect)
 open Crypto.ARM64.Imported (caller_outside_delta)
 
 structure Emission {base : Val} (c : Invocation base) (s : Cpu) : Prop where
@@ -113,10 +114,17 @@ theorem exit_run {base : Val} (c : Invocation base) {s : Cpu}
       ← (capture_effect c.cpu c.live).memory]
     exact Crypto.ARM64.Imported.read8_of_cell p stable
   have result := return_facts c (⟨info.sp,info.live,link,saved⟩ : ReturnReady c (emitted s))
+  have grants : Crypto.P256.ModAdd.X86_64.DataGrants c.authority release (emitted s) := by
+    refine ⟨⟨[], rfl, by simp⟩, ?_⟩
+    change Crypto.P256.ModAdd.X86_64.DataGrants c.authority (Crypto.HMACSHA256.X86_64.returnCode 488#64 7)
+      (step zeroStatus (emitted s))
+    rw [clear_effect _ info.live]
+    apply leave_grants c (q := cleared (emitted s)) (show (cleared (emitted s)).ms = none from info.live)
+    simpa only [cleared, Regs.get_set_ne _ _ _ _ (by decide : GPR.rax ≠ .rsp)] using info.sp
   obtain ⟨trace,walk,len,seen⟩ := wrapper_replay scalar_fragments.2.2.2 info.pc
     (by simpa only [Image.addr, c.pc] using info.placed.images .wrapper)
     (by simpa only [Image.addr, c.pc] using c.codeRights .wrapper)
-    (leave_grants c info.live info.sp) result.live
+    grants result.live
   exact ⟨trace,walk,len,seen,result⟩
 
 end Crypto.BlsG2Double.X86_64

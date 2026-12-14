@@ -409,6 +409,7 @@ RECIPES = {
     ),
     "bls-g2-double": (
         "Proofs.BlsG2DoubleEqual",
+        "tests/runner/lean/ExpectedBlsG2DoubleStandard.lean",
         "tests/runner/lean/BlsG2DoubleVectors.lean",
         "tests/runner/lean/CheckBlsG2Double.lean",
     ),

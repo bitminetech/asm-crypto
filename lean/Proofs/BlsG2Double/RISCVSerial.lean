@@ -1,5 +1,7 @@
 import Proofs.BlsG2Double.RISCVReturn
 import Proofs.BlsG2Double.RISCVPlanRun
+import Proofs.BlsFp2MulStandard.RISCVEqual
+import Proofs.BlsFp2SquareStandard.RISCVEqual
 
 set_option autoImplicit false
 set_option maxRecDepth 22000
@@ -36,7 +38,7 @@ theorem serial {base : Addr} (c : Invocation base) :
   have plan : runPlan residue (inputValue (layout c.cpu) c.cpu.mem) (fun _ => none)
       (sites.map Prod.fst) = some result := exact_plan.symm ▸ numeric
   obtain ⟨s,middle,work,steps,atTail,visible,written⟩ :=
-    run_plan c exact_sites ready view c.canonical (by intro i n h; cases h) plan
+    run_plan c exact_sites (fun _ h => h) ready view c.canonical (by intro i n h; cases h) plan
   rw [exact_plan] at written
   have prior := head.append work
   have finish := emission c atTail (fun a h => prior.keeps_grant a h)
@@ -68,26 +70,20 @@ theorem serial {base : Addr} (c : Invocation base) :
   exact ⟨_,_,whole,⟨s,middle,steps,atTail,finish,rfl,rfl⟩,⟨value,caller,outside⟩⟩
 
 def childCount : Callee → Nat
-  | .add => 298
-  | .sub => 232
-  | .mul => BlsFp2Mul.RISCV64.traceCount
-  | .square => BlsFp2Square.RISCV64.traceCount
+  | .add => BlsFp2AddStandard.RISCV64.stepCount
+  | .sub => BlsFp2SubStandard.RISCV64.stepCount
+  | .mul => BlsFp2MulStandard.RISCV64.traceCount
+  | .square => BlsFp2SquareStandard.RISCV64.traceCount
 
-theorem leaf_count (start s : CPU) (stage : Stage) :
-    (leafEvents start s stage).length = childCount (callee stage) := by
+theorem leaf_count (s : CPU) (stage : Stage) :
+    (leafEvents s stage).length = childCount (callee stage) := by
   cases tag : callee stage with
-  | add =>
-    simp only [leafEvents, tag, childCount, BlsFp2Add.RISCV64.observation, List.length_append, observations_length]
-    decide +kernel
-  | sub =>
-    simp only [leafEvents, tag, childCount, BlsFp2Sub.RISCV64.observation, List.length_append, observations_length]
-    decide +kernel
-  | mul =>
-    simpa only [leafEvents, tag, childCount] using
-      (BlsFp2Mul.RISCV64.trace_count (BlsFp6Mul.RISCV64.view (BlsFp2Mul.RISCV64.parameters s) s))
-  | square =>
-    simpa only [leafEvents, tag, childCount] using
-      (BlsFp2Square.RISCV64.trace_count (BlsFp6Mul.RISCV64.view (BlsFp2Square.RISCV64.parameters s) s))
+  | add => simpa only [leafEvents, tag, childCount] using BlsFp2AddStandard.RISCV64.trace_size s
+  | sub => simpa only [leafEvents, tag, childCount] using BlsFp2SubStandard.RISCV64.trace_size s
+  | mul => simpa only [leafEvents, tag, childCount] using
+      (BlsFp2MulStandard.RISCV64.trace_count (BlsFp6Mul.RISCV64.view (BlsFp2MulStandard.RISCV64.parameters s) s))
+  | square => simpa only [leafEvents, tag, childCount] using
+      (BlsFp2SquareStandard.RISCV64.trace_count (BlsFp6Mul.RISCV64.view (BlsFp2SquareStandard.RISCV64.parameters s) s))
 
 def stageCount : List (Stage × Nat) → Nat
   | [] => 0

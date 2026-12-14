@@ -37,7 +37,7 @@ def invocation {base : Addr} (c : Invocation base) {s : CPU} (placed : Placed c.
     (fresh : (⟨.sub, i, a, b⟩ : Stage).fresh)
     (canA : reduced (operandValue (layout c.cpu) s.mem a))
     (canB : reduced (operandValue (layout c.cpu) s.mem b)) :
-    Resources (anchor c.cpu .sub).pc := by
+    BlsFp2SubStandard.RISCV64.Resources (anchor c.cpu .sub).pc := by
   have aReg : s.reg 10#5 = (operandRegion (layout c.cpu) a).base := go.first
   have bReg : s.reg 11#5 = (operandRegion (layout c.cpu) b).base := go.second (by simp [callee])
   have outReg : s.reg 12#5 = (workSlot (layout c.cpu) i).base := go.output
@@ -120,6 +120,8 @@ def invocation {base : Addr} (c : Invocation base) {s : CPU} (placed : Placed c.
       exact canB.1
     · exact canB.2
 
+attribute [local irreducible] native
+
 theorem execute {base : Addr} (c : Invocation base) {s : CPU} (placed : Placed c.cpu s) (ctx : Context c.cpu s)
     (i : Fin 5) (a b : Operand) (go : Located c.cpu s ⟨.sub, i, a, b⟩)
     (fresh : (⟨.sub, i, a, b⟩ : Stage).fresh)
@@ -158,7 +160,7 @@ theorem execute {base : Addr} (c : Invocation base) {s : CPU} (placed : Placed c
         (by simpa only [cpu] using child.rightCanonical hi)
     have low := value false
     have high := value true
-    have equation := Prod.ext low high
+    have equation := congrArg₂ (Prod.mk : Nat → Nat → Nat × Nat) low high
     simp only [lane, Crypto.BlsFp2SubStandard.RISCV64.offset, Crypto.HMACSHA256.regionSlice,
       Bool.false_eq_true, if_false, if_pos rfl, show BitVec.ofNat 64 0 = 0#64 from rfl, BitVec.add_zero,
       destination, left, right, ports0, ports1, ports2, Crypto.BlsFpSub.reference,
