@@ -76,7 +76,7 @@ theorem ExpandCall.leave_loop {base s b prk info length head events}
     simpa (config := {decide := true}) only [ready, successState, checked, loopState, reg_advance, reg_put, if_false] using inv.sp
   obtain ⟨back, sp, pc, mem, value, saved⟩ :=
     c.return_from (through.append result) atReturn stack (fun p h => inv.spills p h)
-  refine ⟨_, _, (branch.append result).append back, rfl, ⟨?_, sp, pc, saved, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩, ?_⟩
+  refine ⟨_, _, (branch.append result).append back, rfl, ⟨?_, sp, pc, saved, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩, ?_⟩
   · rw [value, success]
     simp (config := {decide := true}) only [ready, successState, reg_advance, reg_put, if_false, if_true]
   · intro failed
@@ -105,6 +105,9 @@ theorem ExpandCall.leave_loop {base s b prk info length head events}
       rcases hr with rfl | rfl <;>
         exact returned_other_register .hkdfExpand ready _ (by decide) (by decide +kernel)
     exact ret.trans (keep.trans (inv.platform r hr))
+  · intro zero _ p _ noStack noHeader noInfo noOutput
+    rw [mem]
+    exact inv.zeroFrame zero p noStack noHeader noInfo noOutput
   · rw [return_events, atReturn, stack]
 
 theorem expandReturnLast (base sp : Addr) :

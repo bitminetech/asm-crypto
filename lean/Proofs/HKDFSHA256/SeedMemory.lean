@@ -44,6 +44,9 @@ structure SeedMemory (b : ExpandBuffers) (info : ByteList) (length : Nat)
   infoStable : ∀ i : Fin info.bytes.size,
     after.read8 (b.scratch.base + 128#64 + BitVec.ofNat 64 i.val) =
       ready.read8 (b.scratch.base + 128#64 + BitVec.ofNat 64 i.val)
+  exactFrame : ∀ p, ¬ b.stack.Contains p → ¬ (regionSlice b.scratch 8 8).Contains p →
+    ¬ (regionSlice b.scratch 128 info.bytes.size).Contains p →
+    ¬ (expandOutputWritten b length).Contains p → after.cells p = before.cells p
   stackStable : ∀ p, b.stack.Contains p → after.cells p = ready.cells p
   frame : ∀ p, ¬ b.stack.Contains p → ¬ (expandScratchWritten b info).Contains p →
     ¬ (expandOutputWritten b length).Contains p → after.cells p = before.cells p
@@ -111,7 +114,7 @@ theorem seed_header_memory {b prk info length code before ready}
       · exact valid.scratchOutput p ⟨hit, firstInside p first⟩
       · exact valid.scratchOutput p ⟨hit, secondInside p second⟩) 0 (by omega)
     simpa only [BitVec.add_zero] using kept
-  refine ⟨?_, ⟨word_at_write _ _ _, ?_, ?_, ?_, ?_, ?_, ?_⟩⟩
+  refine ⟨?_, ⟨word_at_write _ _ _, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩⟩
   · change withCount.read64 b.scratch.base - 8#64 = _
     rw [capIsolated, capAt, BitVec.ofNat_sub_ofNat_of_le b.scratch.bytes 8 (by decide) data.scratchMin]
   · have kept := endWrites.read_word (regionSlice b.output 0 8)
@@ -145,6 +148,13 @@ theorem seed_header_memory {b prk info length code before ready}
     · exact valid.scratchOutput _ ⟨hit, firstInside _ a⟩
     · exact valid.scratchOutput _ ⟨hit, secondInside _ b'⟩
     · exact regionSlices_disjoint _ _ _ _ _ valid.scratch (by decide : 8 + 8 ≤ 128) (by omega) _ ⟨h, copy⟩
+  · intro p noStack noHeader noInfo noOutput
+    apply Eq.trans (endWrites p _) (frame p _)
+    · rintro ((first | second) | scratch)
+      · exact noOutput (regionSlice_subset _ 8 8 8 (16 + length) valid.output (by decide) (by omega) (by omega) p first)
+      · exact noOutput (regionSlice_subset _ 16 8 8 (16 + length) valid.output (by decide) (by omega) (by omega) p second)
+      · exact noHeader scratch
+    · exact fun h => h.elim noStack noInfo
   · intro p stack
     apply endWrites p
     rintro ((a | b') | h)

@@ -140,7 +140,7 @@ theorem ExpandCall.copy_output {base s b prk info length iteration head ready ev
   have clean := append_output_bytes c.valid room more inv.outputAt d.outputStable after new
   have tailSteps : (runOpsEvents stepCode copied).length = 3 := rfl
   refine ⟨out, _, (setupRun.append copyRun).append counter, ?_, ⟨pc, ?_, ?_, ?_, ?_, stepCount, ?_, done, ?_,
-    ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, clean, ?_, ?_, ?_⟩, ⟨⟨args, copied, setup, position, copyPC, ?_⟩⟩⟩
+    ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, clean, ?_, ?_, ?_, ?_⟩, ⟨⟨args, copied, setup, position, copyPC, ?_⟩⟩⟩
   rotate_left 1
   · exact (reg 2#5 (by decide) (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)).trans d.sp
   · exact (reg 19#5 (by decide) (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)).trans
@@ -193,6 +193,9 @@ theorem ExpandCall.copy_output {base s b prk info length iteration head ready ev
     intro r hr
     rcases hr with rfl | rfl <;>
       exact reg _ (by decide) (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)
+  · intro zero
+    have none : hkdfBlockCount length = 0 := by simp [zero, hkdfBlockCount]
+    omega
   · rw [trace, position.pc, position.source, position.destination]
   · rw [List.length_append, List.length_append, tailSteps, copySteps]
     have hi : amount / 8 ≤ 4 := by omega

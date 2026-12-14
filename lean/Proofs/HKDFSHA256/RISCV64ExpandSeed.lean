@@ -46,6 +46,9 @@ structure LoopInvariant (base : Addr) (b : ExpandBuffers) (s head : CPU)
   frame : ∀ p, ¬ b.stack.Contains p → ¬ (expandScratchWritten b info).Contains p →
     ¬ (expandOutputWritten b length).Contains p → head.mem.cells p = s.mem.cells p
   platform : PreservesPointers s head
+  zeroFrame : length = 0 → ∀ p, ¬ b.stack.Contains p →
+    ¬ (regionSlice b.scratch 8 8).Contains p → ¬ (regionSlice b.scratch 128 info.bytes.size).Contains p →
+    ¬ (expandOutputWritten b length).Contains p → head.mem.cells p = s.mem.cells p
 
 theorem ExpandCall.local_contains {base s b prk info length} (c : ExpandCall base s b prk info length)
     (off : Nat) (within : off < 208) : b.stack.Contains (localStack s + BitVec.ofNat 64 off) := by
@@ -104,7 +107,7 @@ theorem ExpandCall.seed_loop {base s b prk info length ready events} (c : Expand
       rw [reg_zero, reg_zero]
     · simp only [header, seedHeaderState, setPC_reg, reg_write, reg_put, if_neg ne, if_neg zero]
   refine ⟨out, _, front.append back, rfl, ⟨headPC, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_,
-    ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩, rfl⟩
+    ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩, rfl⟩
   · have eq := keep 2#5 (by decide)
     simpa (config := {decide := true}) only [out, seedRegisterState, reg_advance, reg_put, if_false, eq]
       using state.sp
@@ -162,6 +165,9 @@ theorem ExpandCall.seed_loop {base s b prk info length ready events} (c : Expand
     rcases hr with rfl | rfl <;>
       simpa (config := {decide := true}) only [out, seedRegisterState, reg_advance, reg_put, if_false]
         using keep _ (by decide)
+  · intro _
+    rw [memory]
+    exact seeded.exactFrame
 
 theorem LoopInvariant.finished_output {base b s head prk info length iteration}
     (inv : LoopInvariant base b s head prk info length iteration) (complete : iteration = hkdfBlockCount length) :

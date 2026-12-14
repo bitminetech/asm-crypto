@@ -329,7 +329,7 @@ theorem ExpandResult.restore_with {scope : BorrowScope} (v : ReplayMemoryView sc
     (before : ∀ p, scope.exclusive p → (v.map s.mem).cells p = s.mem.cells p)
     (after : ∀ p, scope.exclusive p → (v.map out.mem).cells p = out.mem.cells p) :
     ExpandResult b s out prk info length (fun _ => True) := by
-  refine ⟨result.status, result.sp, result.pc, result.saved, ?_, ?_, ?_, ?_, ?_, ?_, result.platform⟩
+  refine ⟨result.status, result.sp, result.pc, result.saved, ?_, ?_, ?_, ?_, ?_, ?_, result.platform, ?_⟩
   · intro fail p _ away
     by_cases held : scope.exclusive p
     · have same := result.failure fail p trivial away
@@ -345,6 +345,13 @@ theorem ExpandResult.restore_with {scope : BorrowScope} (v : ReplayMemoryView sc
   · intro p _ outsideStack outsideScratch outsideOutput
     by_cases held : scope.exclusive p
     · have same := result.frame p trivial outsideStack outsideScratch outsideOutput
+      simp only [ReplayMemoryView.cpu, memory_write, before _ held, after _ held] at same
+      exact same
+    · exact frame p held
+
+  · intro zero ok p _ noStack noHeader noInfo noOutput
+    by_cases held : scope.exclusive p
+    · have same := result.zeroFrame zero ok p trivial noStack noHeader noInfo noOutput
       simp only [ReplayMemoryView.cpu, memory_write, before _ held, after _ held] at same
       exact same
     · exact frame p held
