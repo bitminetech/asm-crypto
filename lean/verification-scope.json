@@ -14349,11 +14349,11 @@
       "modules": [
         "lean/Reference/BlsFp12Inverse.lean",
         "lean/Proofs/BlsFp12Inverse/Plan.lean",
-        "lean/Imports/ethlib/EthLib/Cryptography/Bls/Fp6.lean"
+        "lean/Imports/ethlib/EthLib/Cryptography/Bls/Fp12.lean"
       ],
       "upstream_entry": "EthLib.Cryptography.Bls.Fp12.inverse",
       "ethlib_commit": "784bccaf1632af158cbe8fd7c056137cfd6c47b8",
-      "word_layout": "Three Fp2 coefficients in order, each a pair of canonical little-endian 48-byte Montgomery coefficients"
+      "word_layout": "Two Fp6 halves in order, each comprising three Fp2 pairs of canonical little-endian 48-byte Montgomery coefficients"
     },
     "image": "lean/Models/BlsFp12InverseImage.lean",
     "artifact_check": "tests/runner/check_bls_fp12_inverse_linked_images.py",
