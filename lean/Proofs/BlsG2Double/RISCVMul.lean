@@ -56,7 +56,7 @@ private theorem mul_stack {start curr : CPU} (sp : curr.reg 2#5 = (layout start)
   bv_omega
 
 noncomputable def nested_multiply_inputs {base : Addr} (c : Invocation base) {s : CPU}
-    (placed : Placed c.cpu s) (ctx : Context c.cpu s) (i : Fin 4) (a b : Operand) (distinct : a ≠ b)
+    (placed : Placed c.cpu s) (ctx : Context c.cpu s) (i : Fin 5) (a b : Operand) (distinct : a ≠ b)
     (go : Located c.cpu s ⟨.mul, i, a, b⟩)
     (aCan : reduced (operandValue (layout c.cpu) s.mem a)) (bCan : reduced (operandValue (layout c.cpu) s.mem b)) :
     BlsFp2Mul.RISCV64.Invocation (anchor c.cpu .mul).pc := by
@@ -189,7 +189,7 @@ noncomputable def nested_multiply_inputs {base : Addr} (c : Invocation base) {s 
 set_option maxRecDepth 16000 in
 set_option maxHeartbeats 6500000 in
 theorem multiply_execution {base : Addr} (c : Invocation base) {s : CPU} (placed : Placed c.cpu s)
-    (ctx : Context c.cpu s) (i : Fin 4) (a b : Operand) (distinct : a ≠ b) (go : Located c.cpu s ⟨.mul, i, a, b⟩)
+    (ctx : Context c.cpu s) (i : Fin 5) (a b : Operand) (distinct : a ≠ b) (go : Located c.cpu s ⟨.mul, i, a, b⟩)
     (aCan : reduced (operandValue (layout c.cpu) s.mem a)) (bCan : reduced (operandValue (layout c.cpu) s.mem b)) :
     ∃ out events, Path c.cpu s events out ∧ StageEffect (layout c.cpu) ⟨.mul, i, a, b⟩ s.mem out.mem ∧
       out.pc = s.reg 1#5 ∧ out.reg 2#5 = (layout c.cpu).work ∧

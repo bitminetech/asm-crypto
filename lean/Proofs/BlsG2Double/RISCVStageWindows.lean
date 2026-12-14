@@ -36,13 +36,13 @@ theorem write_slice {m : Memory} {region : Region} (writes : WriteWindow region 
 theorem entry_windows {base : Addr} (c : Invocation base) : Windows (layout c.cpu) (poolRegion c.cpu) c.cpu.mem := by
   refine ⟨c.readSource, ?_, ?_, ?_, ?_, c.readPool⟩
   · rw [work_slice]
-    exact read_slice c.readStack 384 384 (by decide) (by change 768 ≤ 800; decide)
+    exact read_slice c.readStack 384 480 (by decide) (by change 864 ≤ 896; decide)
   · rw [work_slice]
-    exact write_slice c.writeStack 384 384 (by decide) (by change 768 ≤ 800; decide)
+    exact write_slice c.writeStack 384 480 (by decide) (by change 864 ≤ 896; decide)
   · rw [spill_slice]
-    exact read_slice c.readStack 0 384 (by decide) (by change 384 ≤ 800; decide)
+    exact read_slice c.readStack 0 384 (by decide) (by change 384 ≤ 896; decide)
   · rw [spill_slice]
-    exact write_slice c.writeStack 0 384 (by decide) (by change 384 ≤ 800; decide)
+    exact write_slice c.writeStack 0 384 (by decide) (by change 384 ≤ 896; decide)
 
 theorem operand_reads {l : Layout} {pool : Region} {m : Memory} (allowed : Windows l pool m) (a : Operand) :
     ReadWindow (operandRegion l a) m := by
@@ -52,11 +52,11 @@ theorem operand_reads {l : Layout} {pool : Region} {m : Memory} (allowed : Windo
       (by change _ ≤ 288; have := i.isLt; omega)
   | temporary i =>
     exact read_slice allowed.workRead (96 * i.val) 96 (by omega)
-      (by change _ ≤ 384; have := i.isLt; omega)
+      (by change _ ≤ 480; have := i.isLt; omega)
 
-theorem result_writes {l : Layout} {pool : Region} {m : Memory} (allowed : Windows l pool m) (i : Fin 4) :
+theorem result_writes {l : Layout} {pool : Region} {m : Memory} (allowed : Windows l pool m) (i : Fin 5) :
     WriteWindow (workSlot l i) m :=
-  write_slice allowed.workWrite (96 * i.val) 96 (by omega) (by change _ ≤ 384; have := i.isLt; omega)
+  write_slice allowed.workWrite (96 * i.val) 96 (by omega) (by change _ ≤ 480; have := i.isLt; omega)
 
 theorem Windows.transport {l : Layout} {pool : Region} {m n : Memory} (w : Windows l pool m)
     (same : ∀ a : Access, a.permitted m = true → a.permitted n = true) : Windows l pool n := by

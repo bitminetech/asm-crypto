@@ -18,16 +18,16 @@ structure AtWrapper (base : Word) (initial state : Arm64.State) (offset : Nat) :
   code : ImagesLoaded base state
   context : Context base initial state
 
-def operationOutput (stage : Stage) (offset : Nat) (s : Arm64.State) :=
-  childOutput stage (entered stage offset s)
+def operationOutput (base : Word) (stage : Stage) (offset : Nat) (s : Arm64.State) :=
+  childOutput base stage (entered stage offset s)
 
 structure StageReplay (base : Word) (stage : Stage) (off : Nat) (s : Arm64.State)
     (events : List InstructionObservation) : Prop where
   fragments : ∃ head tail,
     Replay (Image.wrapper.program base) s (arguments stage) head (stateArgs stage s) ∧
-    ChildTrace base (entered stage off s) (operationOutput stage off s) (callee stage) tail ∧
+    ChildTrace base (entered stage off s) (operationOutput base stage off s) (callee stage) tail ∧
     events = head ++ [instructionObservation (call stage off) (stateArgs stage s)] ++ tail
-  frame : Crypto.AES128CTR.ARM64.RegisterFrame protectedRegister (entered stage off s) (operationOutput stage off s)
+  frame : Crypto.AES128CTR.ARM64.RegisterFrame protectedRegister (entered stage off s) (operationOutput base stage off s)
 
 theorem one_stage {base : Word} {s : Arm64.State} {offset : Nat}
     (c : Invocation base) (baseAligned : base.toNat % 4 = 0) (stage : Stage)
@@ -36,9 +36,10 @@ theorem one_stage {base : Word} {s : Arm64.State} {offset : Nat}
     (offsetAligned : offset % 4 = 0)
     (argumentsFit : checkStraightLine program (offset - 4 * (arguments stage).length) (arguments stage) = true)
     (branchFit : decodeAt program offset = some (call stage offset))
+    (fresh : stage.fresh)
     (left : reduced (operandValue (layout c.cpu) s.mem stage.left))
     (right : reduced (operandValue (layout c.cpu) s.mem stage.right)) :
-    let out := operationOutput stage offset s
+    let out := operationOutput base stage offset s
     ∃ trace, LinkedExecution base s trace out ∧ StageReplay base stage offset s trace ∧
       StageEffect (layout c.cpu) stage s.mem out.mem ∧ AtWrapper base c.cpu out (offset+4) := by
   let entry := entered stage offset s
@@ -53,9 +54,9 @@ theorem one_stage {base : Word} {s : Arm64.State} {offset : Nat}
   have context : Context base c.cpu entry := by
     constructor <;> rw [same]
     exacts [atStart.context.perms, atStart.context.readable, atStart.context.modulus,
-      atStart.context.inverse, atStart.context.squared]
+      atStart.context.inverse, atStart.context.squared, atStart.context.squareModulus, atStart.context.squareInv]
   obtain ⟨tail, ran⟩ := run_child c stage (fun image => by rw [same]; exact atStart.code image)
-    context position (by rwa [same]) (by rwa [same])
+    context position fresh (by rwa [same]) (by rwa [same])
   have prepared := argument_effect (layout c.cpu) stage s atStart.pointers
   have argsLive : (stateArgs stage s).status = .Running := prepared.live.trans atStart.live
   obtain ⟨head, firstRun⟩ := fragment_replay argumentsFit atStart.pc (atStart.code .wrapper) argsLive

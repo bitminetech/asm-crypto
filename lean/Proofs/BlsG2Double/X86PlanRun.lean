@@ -6,6 +6,8 @@ set_option maxHeartbeats 10000000
 
 namespace Crypto.BlsG2Double.X86_64
 
+variable [FeatureProfile]
+
 open X86 Crypto.Baseline
 open Crypto.X86_64 (byteView Event)
 open Crypto.X86_64.Linked (LinkedReplay)
@@ -31,7 +33,7 @@ structure StageWalk {base : Val} (c : Invocation base) (stage : Stage) (off : Na
 theorem run_site {base : Val} (c : Invocation base) (stage : Stage) {off site : Nat} {s : Cpu}
     (atStart : AtWrapper c s off) (address : off + argumentBytes stage = site)
     (checked : checkFragment off (arguments stage) = true)
-    (decoded : instructionAt site = some (call stage site))
+    (decoded : instructionAt site = some (call stage site hasADX))
     (fits : site+5 ≤ byteLength wrapperBytes) (bound : site < 2^64)
     (calleeOK : canonical (calleeAddress base stage) = true) (returnOK : canonical (resume base site) = true)
     (left : reduced (operandValue (layout c.cpu) (byteView s.mem) stage.left))
@@ -49,7 +51,7 @@ theorem run_site {base : Val} (c : Invocation base) (stage : Stage) {off site : 
   have safe : canonical (entry.mem.readSize .q (entry.regs.get .rsp)) = true := by
     rw [returnLink]; exact returnOK
   have changed : Context base entry :=
-    atStart.pool.frame c (fun p h => call_outside c mem p (fun atFrame => c.stackPool p ⟨spill_inside c p atFrame, h⟩))
+    atStart.pool.frame c (fun op p h => call_outside c mem p (fun atFrame => c.stackArithmetic op p ⟨spill_inside c p atFrame, h⟩))
   obtain ⟨events, result⟩ := run_child c stage maps changed ⟨ports, pc, safe, live⟩
     (by rw [call_operand c mem]; exact left) (by rw [call_operand c mem]; exact right)
   have effect : StageEffect (layout c.cpu) stage (byteView s.mem) (byteView out.mem) := by
@@ -69,18 +71,18 @@ def checkedSites : List (Stage × Nat) → Nat → Bool
   | [], off => off == zeroOffset
   | (stage, site) :: tail, off =>
     (off + argumentBytes stage == site) && checkFragment off (arguments stage) &&
-      decide (instructionAt site = some (call stage site)) &&
+      decide (instructionAt site = some (call stage site hasADX)) &&
       decide (site+5 ≤ byteLength wrapperBytes) && decide (site < 2^64) && checkedSites tail (site+5)
 
 theorem full_sites : checkedSites sites 23 = true := by decide +kernel
 
 theorem same_stages : sites.map Prod.fst = stages := by decide +kernel
 
-theorem same_calls : sites.map Prod.snd = x86Calls := by decide +kernel
+theorem same_calls : sites.map Prod.snd = selectedCalls := by decide +kernel
 
-def WorkCanonical (work : Fin 4 → Option Pair) : Prop := ∀ i x, work i = some x → reduced x
+def WorkCanonical (work : Fin 5 → Option Pair) : Prop := ∀ i x, work i = some x → reduced x
 
-private theorem read_canonical {input : Fin 3 → Pair} {work : Fin 4 → Option Pair}
+private theorem read_canonical {input : Fin 3 → Pair} {work : Fin 5 → Option Pair}
     (ip : ∀ i, reduced (input i)) (tmp : WorkCanonical work)
     {operand : BlsG2Double.Operand} {x : Pair} (read : operand.read input work = some x) : reduced x := by
   cases operand with
@@ -99,7 +101,7 @@ inductive StagesWalk {base : Val} (c : Invocation base) :
       StagesWalk c ((stage,site)::rest) s (front++tail) out
 
 theorem run_plan {base : Val} (c : Invocation base) {plan : List (Stage × Nat)}
-    {s : Cpu} {offset : Nat} {input : Fin 3 → Pair} {work result : Fin 4 → Option Pair}
+    {s : Cpu} {offset : Nat} {input : Fin 3 → Pair} {work result : Fin 5 → Option Pair}
     (checked : checkedSites plan offset = true) (subset : ∀ p ∈ plan, p ∈ sites)
     (atStart : AtWrapper c s offset) (view : View (layout c.cpu) (byteView s.mem) input work)
     (canonical : ∀ i, reduced (input i)) (temps : WorkCanonical work)
@@ -120,7 +122,7 @@ theorem run_plan {base : Val} (c : Invocation base) {plan : List (Stage × Nat)}
     have inStages : stage ∈ stages := by
       rw [← same_stages]
       exact List.mem_map.mpr ⟨(stage,site), inSites, rfl⟩
-    have inCalls : site ∈ x86Calls := by
+    have inCalls : site ∈ selectedCalls := by
       rw [← same_calls]
       exact List.mem_map.mpr ⟨(stage,site), inSites, rfl⟩
     cases a : stage.left.read input work with

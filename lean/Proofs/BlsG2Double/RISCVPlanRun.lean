@@ -10,9 +10,9 @@ open Crypto.RISCV64 (CPU Addr Access)
 open Crypto.BlsFp6Mul (reduced)
 open Crypto.RISCV64.SailPort (evenAddress_add)
 
-def WorkCanonical (work : Fin 4 → Option Pair) : Prop := ∀ i x, work i = some x → reduced x
+def WorkCanonical (work : Fin 5 → Option Pair) : Prop := ∀ i x, work i = some x → reduced x
 
-private theorem read_canonical {input : Fin 3 → Pair} {work : Fin 4 → Option Pair}
+private theorem read_canonical {input : Fin 3 → Pair} {work : Fin 5 → Option Pair}
     (ip : ∀ i, reduced (input i)) (tmp : WorkCanonical work)
     {operand : Operand} {x : Pair} (read : operand.read input work = some x) : reduced x := by
   cases operand with
@@ -33,7 +33,7 @@ inductive StagesWalk {base : Addr} (c : Invocation base) :
 
 theorem run_plan {base : Addr} (c : Invocation base) {plan : List (Stage × Nat)}
     {s : CPU} {offset : Nat} {input : Fin 3 → Pair}
-    {work result : Fin 4 → Option Pair}
+    {work result : Fin 5 → Option Pair}
     (code : checkedSites plan offset = true) (atStart : AtWrapper c.cpu s offset)
     (view : View (layout c.cpu) s.mem input work)
     (canonical : ∀ i, reduced (input i)) (temps : WorkCanonical work)

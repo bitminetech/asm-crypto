@@ -15,15 +15,18 @@ open Crypto.HMACSHA256.ARM64 (saveCode restoreCode)
 def program := routineImage arm64Instructions
 
 def capture : List Arm64.Instr :=
-  saveCode 96#64 ++ [.addSubImm .W64 .SUB .sp .sp 384#12 false, move .x19 .x0, move .x20 .x1]
+  [.stp .W64 .x29 .lr (.PreIndex .sp (-32#64)),
+   addImm .x29 .sp 0, .stp .W64 .x19 .x20 (.Offset .sp 16#64),
+   .addSubImm .W64 .SUB .sp .sp 480#12 false, move .x19 .x1, move .x20 .x0]
 
 def address (reg : Arm64.Reg) : Operand → Arm64.Instr
   | .input i => addImm reg .x20 (BitVec.ofNat 12 (96 * i.val))
   | .temporary i => addImm reg .sp (BitVec.ofNat 12 (96 * i.val))
 
 def arguments (stage : Stage) : List Arm64.Instr :=
-  [address .x0 (.temporary stage.output), address .x1 stage.left] ++
-    if callee stage = .square then [] else [address .x2 stage.right]
+  [address .x0 stage.left] ++
+    if callee stage = .square then [address .x1 (.temporary stage.output)]
+    else [address .x1 stage.right, address .x2 (.temporary stage.output)]
 
 def Callee.delta : Callee → Int
   | .add => arm64AddDelta
@@ -59,7 +62,10 @@ def selectPair : List Arm64.Instr :=
 
 def selectBack : Arm64.Instr := .cbz .W64 true .x14 (18446744073709551592#64)
 
-def release : List Arm64.Instr := addImm .sp .sp 384 :: restoreCode 96#64
+def release : List Arm64.Instr :=
+  [.moveWide .W64 .MOVZ .x0 0#16 0, addImm .sp .sp 480,
+   .ldp .W64 false .x19 .x20 (.Offset .sp 16#64),
+   .ldp .W64 false .x29 .lr (.PostIndex .sp 32#64), .ret .lr]
 
 def code : List Arm64.Instr :=
   capture ++ operations ++ zeroTest ++ selectArgs ++ selectPair ++ [selectBack] ++ release
@@ -77,11 +83,11 @@ theorem stage_sites :
 
 theorem scalar_fragments :
     checkStraightLine program 0 capture = true ∧
-      checkStraightLine program 356 zeroTest = true ∧
-      checkStraightLine program 440 selectArgs = true ∧
-      checkStraightLine program 456 selectPair = true ∧
-      decodeAt program 480 = some selectBack ∧
-      checkStraightLine program 484 release = true := by
+      checkStraightLine program 340 zeroTest = true ∧
+      checkStraightLine program 424 selectArgs = true ∧
+      checkStraightLine program 440 selectPair = true ∧
+      decodeAt program 464 = some selectBack ∧
+      checkStraightLine program 468 release = true := by
   decide +kernel
 
 end Crypto.BlsG2Double.ARM64

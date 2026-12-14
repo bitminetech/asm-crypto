@@ -27,7 +27,7 @@ theorem chosen_point (m : Arm64.Memory) (dst source computed : Word) (zero : Boo
   exact Prod.ext (Prod.ext x0 (component 1)) (Prod.ext (Prod.ext (component 2) (component 3))
     (Prod.ext (component 4) (component 5)))
 
-theorem computed_point {l : Layout} {m : Arm64.Memory} {input : Fin 3 → Pair} {work : Fin 4 → Option Pair}
+theorem computed_point {l : Layout} {m : Arm64.Memory} {input : Fin 3 → Pair} {work : Fin 5 → Option Pair}
     {expected : Coordinates} (view : View l m input work) (calculated : output work = some expected) :
     pointValue m (computedBase l) = expected := by
   unfold output at calculated
@@ -45,7 +45,7 @@ theorem computed_point {l : Layout} {m : Arm64.Memory} {input : Fin 3 → Pair} 
   simpa only [BitVec.add_assoc, show 96#64 + 96#64 = 192#64 from rfl, show 96#64 + 192#64 = 288#64 from rfl,
     hX,hY,hZ]
 
-theorem original_point {l : Layout} {m original : Arm64.Memory} {work : Fin 4 → Option Pair}
+theorem original_point {l : Layout} {m original : Arm64.Memory} {work : Fin 5 → Option Pair}
     (view : View l m (inputValue l original) work) : pointValue m l.source = pointValue original l.source := by
   have a := view.source 0
   have b := view.source 1
@@ -56,7 +56,7 @@ theorem original_point {l : Layout} {m original : Arm64.Memory} {work : Fin 4 �
 
 def zeroPair (a : Pair) : Bool := (a.1 == 0) && (a.2 == 0)
 
-theorem output_value {l : Layout} {m start : Arm64.Memory} {work : Fin 4 → Option Pair}
+theorem output_value {l : Layout} {m start : Arm64.Memory} {work : Fin 5 → Option Pair}
     (canonical : ∀ i, reduced (inputValue l start i))
     (visible : View l m (inputValue l start) work)
     (calculated : output work = some (coordinates (arithmetic (decode (readPoint start l.source))))) :

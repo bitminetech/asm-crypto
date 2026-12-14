@@ -10,13 +10,13 @@ set_option linter.unusedSimpArgs false
 
 namespace Crypto.BlsG2Double.ARM64
 
-open Crypto.ARM64.Imported
+open Arm64 Crypto.ARM64.Imported Crypto.Baseline
 open Crypto.BlsG1Double (selectMemory)
 open Crypto.BlsG1Double.ARM64 (observation)
 open Crypto.Poly1305 (Word)
 open Crypto.Poly1305.ARM64 (Replay run_append addImm subImm reserve_locals reserveLocals release_locals releaseLocals)
 open Crypto.HMACSHA256.ARM64 (decodedEvents decodedEvents_append save_code_events enter_code enteredState
-  frameEnterEvents frameReturnEvents restore_code_events restoreCode saveCode writeWords_canRead)
+  restore_code_events restoreCode saveCode writeWords_canRead)
 open Crypto.BlsFp12Conjugate.ARM64 (move)
 open Crypto.ChaCha20.ARM64 (execute)
 
@@ -36,106 +36,112 @@ theorem observed {image : Arm64.Program} {code : List Arm64.Instr} {s out : Arm6
   | nil => rfl
   | step _ _ _ _ ih => rw [decodedEvents, ih]; rfl
 
-private theorem capture_aligned (sp : Word) (align : sp &&& 15#64 = 0#64) :
-    (sp-96#64) &&& 15#64 = 0#64 := by
-  exact aligned_sub sp 96#64 align (by decide +kernel)
+def captureEvents (pc sp : Address) : List InstructionObservation :=
+  let save := sp - 32#64
+  let localsSP := sp - 512#64
+  [⟨pc, pc + 4#64, sp, save, [⟨true, save, 8⟩, ⟨true, save + 8#64, 8⟩]⟩,
+   ⟨pc + 4#64, pc + 8#64, save, save, []⟩,
+   ⟨pc + 8#64, pc + 12#64, save, save, [⟨true, save + 16#64, 8⟩, ⟨true, save + 24#64, 8⟩]⟩,
+   ⟨pc + 12#64, pc + 16#64, save, localsSP, []⟩,
+   ⟨pc + 16#64, pc + 20#64, localsSP, localsSP, []⟩,
+   ⟨pc + 20#64, pc + 24#64, localsSP, localsSP, []⟩]
 
-private theorem reserve_event (s : Arm64.State) :
-    instructionObservation (subImm .sp .sp 384) s = ⟨s.pc,s.pc+4#64,s.sp,s.sp-384#64,[]⟩ := by
-  simp [instructionObservation, dataAccesses, subImm, Arm64.execInstWithSvc, Arm64.execAddSubImm,
-    Arm64.evalAddSub, Arm64.State.readReg, Arm64.State.writeReg, Arm64.State.writeReg64,
-    Arm64.State.advancePC]
-  exact addWithCarry64_sub s.sp 384#64
+def releaseEvents (pc sp link : Address) : List InstructionObservation :=
+  let save := sp + 480#64
+  let total := sp + 512#64
+  [⟨pc, pc + 4#64, sp, sp, []⟩,
+   ⟨pc + 4#64, pc + 8#64, sp, save, []⟩,
+   ⟨pc + 8#64, pc + 12#64, save, save, [⟨false, save + 16#64, 8⟩, ⟨false, save + 24#64, 8⟩]⟩,
+   ⟨pc + 12#64, pc + 16#64, save, total, [⟨false, save, 8⟩, ⟨false, save + 8#64, 8⟩]⟩,
+   ⟨pc + 16#64, link, total, total, []⟩]
 
-def captureEvents (pc sp : Word) : List InstructionObservation :=
-  frameEnterEvents pc sp 96#64 ++
-  [⟨pc+28#64,pc+32#64,sp-96#64,sp-480#64,[]⟩,
-    observation (pc+32#64) (sp-480#64) [], observation (pc+36#64) (sp-480#64) []]
+set_option maxRecDepth 16000 in
+set_option maxHeartbeats 6000000 in
+set_option linter.unusedSimpArgs false in
+theorem enter_events (s : State) (aligned : s.spAligned = true)
+    (frameAligned : (s.sp - 32#64) &&& 15#64 = 0#64)
+    (writable : ∀ i : Fin 4, s.mem.canWrite (s.sp - 32#64 + BitVec.ofNat 64 (8 * i.val)) 8 = true) :
+    decodedEvents capture s = captureEvents s.pc s.sp := by
+  have currentAlign : s.sp &&& 15#64 = 0#64 := by simpa [State.spAligned] using aligned
+  have savedAlign : s.sp + 18446744073709551584#64 &&& 15#64 = 0#64 := by
+    simpa only [BitVec.sub_eq_add_neg, show -32#64 = 18446744073709551584#64 from rfl] using frameAligned
+  have w0 : s.mem.canWrite (s.sp + 18446744073709551584#64) 8 = true := by
+    simpa [BitVec.sub_eq_add_neg, BitVec.add_assoc] using writable ⟨0, by decide⟩
+  have w1 : s.mem.canWrite (s.sp + 18446744073709551592#64) 8 = true := by
+    simpa [BitVec.sub_eq_add_neg, BitVec.add_assoc] using writable ⟨1, by decide⟩
+  have w2 : s.mem.canWrite (s.sp + 18446744073709551600#64) 8 = true := by
+    simpa [BitVec.sub_eq_add_neg, BitVec.add_assoc] using writable ⟨2, by decide⟩
+  have w3 : s.mem.canWrite (s.sp + 18446744073709551608#64) 8 = true := by
+    simpa [BitVec.sub_eq_add_neg, BitVec.add_assoc] using writable ⟨3, by decide⟩
+  have allocate :
+      (AddWithCarry64 (s.sp + 18446744073709551584#64) 18446744073709551135#64 true).1 =
+        s.sp + 18446744073709551104#64 := by
+    have sub : (AddWithCarry64 (s.sp + 18446744073709551584#64) 18446744073709551135#64 true).1 =
+        s.sp + 18446744073709551584#64 - 480#64 := addWithCarry64_sub _ 480#64
+    rw [sub]
+    bv_omega
+  simp (config := {decide := true, maxDischargeDepth := 64}) [decodedEvents, capture, captureEvents,
+    instructionObservation, dataAccesses, execInstWithSvc, execStp, execAddSubImm,
+    evalAddSub, execLogicalShift, evalLogical, shiftVal, shift64, State.readReg, State.writeReg,
+    State.readReg64, State.writeReg64, State.setMem, State.setPC, State.advancePC, RegFile.read,
+    RegFile.write, checkAddrSPAligned, checkRegSPAligned, AddrMode.baseReg, evalAddrMode, MemWidth.bytes,
+    Memory.writeSized, State.spAligned, currentAlign, savedAlign, canWrite_write64, BitVec.sub_eq_add_neg,
+    BitVec.add_assoc, addWithCarry64_add, allocate, Reg.x0, Reg.x1, Reg.x19, Reg.x20, Reg.x29,
+    Reg.lr, addImm, subImm, move, w0, w1, w2, w3]
 
-private theorem moves_events (s : Arm64.State) :
-    decodedEvents [move .x19 .x0, move .x20 .x1] s =
-      [observation s.pc s.sp [], observation (s.pc+4#64) s.sp []] := by
-  simp (config := {decide := true}) [observation, decodedEvents, instructionObservation, dataAccesses, move,
-    Arm64.execInstWithSvc, Arm64.execLogicalShift, Arm64.evalLogical, Arm64.State.readReg,
-    Arm64.State.writeReg, Arm64.State.writeReg64, Arm64.State.advancePC, BitVec.add_assoc]
+set_option maxRecDepth 16000 in
+set_option maxHeartbeats 6500000 in
+set_option linter.unusedSimpArgs false in
+theorem leave_events (s : State) (aligned : released s &&& 15#64 = 0#64)
+    (readable : ∀ i : Fin 4, s.mem.canRead (released s + BitVec.ofNat 64 (8 * i.val)) 8 = true) :
+    decodedEvents release s = releaseEvents s.pc s.sp (s.mem.read64 (released s + 8#64)) := by
+  have r0 : s.mem.canRead (s.sp + 480#64) 8 = true := by
+    simpa [released, BitVec.add_assoc] using readable ⟨0, by decide⟩
+  have r1 : s.mem.canRead (s.sp + 488#64) 8 = true := by
+    simpa [released, BitVec.add_assoc] using readable ⟨1, by decide⟩
+  have r2 : s.mem.canRead (s.sp + 496#64) 8 = true := by
+    simpa [released, BitVec.add_assoc] using readable ⟨2, by decide⟩
+  have r3 : s.mem.canRead (s.sp + 504#64) 8 = true := by
+    simpa [released, BitVec.add_assoc] using readable ⟨3, by decide⟩
+  unfold released at aligned
+  simp (config := {decide := true, maxDischargeDepth := 64}) [decodedEvents, release, releaseEvents,
+    instructionObservation, dataAccesses, released, execInstWithSvc, execAddSubImm, evalAddSub, execLdp,
+    State.writeReg, execMoveWide, checkAddrSPAligned, checkRegSPAligned, AddrMode.baseReg, evalAddrMode,
+    MemWidth.bytes, Memory.readSized, State.readReg, State.readReg64, State.writeReg64, State.advancePC,
+    State.setPC, State.spAligned, Reg.x19, Reg.x20, Reg.x29, Reg.lr, Reg.x0, RegFile.read, RegFile.write,
+    addImm, addWithCarry64_add, BitVec.add_assoc, aligned, r0, r1, r2, r3]
 
 theorem capture_trace {base : Word} (c : Invocation base) : decodedEvents capture c.cpu = captureEvents base c.cpu.sp := by
-  have frameAligned := capture_aligned _ (beq_iff_eq.mp c.aligned)
-  have codeEq : capture = saveCode 96#64 ++ [subImm .sp .sp 384, move .x19 .x0, move .x20 .x1] := rfl
-  rw [codeEq, decodedEvents_append, save_code_events _ _ c.aligned frameAligned (frame_writable c),
-    enter_code _ _ c.aligned frameAligned (frame_writable c)]
-  let q := enteredState c.cpu 96#64
-  change frameEnterEvents c.cpu.pc c.cpu.sp 96#64 ++
-    (instructionObservation (subImm .sp .sp 384) q ::
-      decodedEvents [move .x19 .x0, move .x20 .x1] (execute (subImm .sp .sp 384) q)) = _
-  have pc : q.pc = base+28#64 := congrArg (·+28#64) c.pc
-  have sp : q.sp = c.cpu.sp-96#64 := rfl
-  have newSP : (reserveLocals q 384).sp = c.cpu.sp-480#64 := by
-    change c.cpu.sp-96#64-384#64 = c.cpu.sp-480#64
-    bv_omega
-  have newPC : (reserveLocals q 384).pc = base+32#64 := by
-    change q.pc+4#64 = _
-    rw [pc, BitVec.add_assoc]; rfl
-  rw [reserve_event, reserve_locals, moves_events, newPC, newSP, pc, sp, c.pc, captureEvents]
-  simp only [BitVec.sub_sub, BitVec.add_assoc, show 28#64+4#64 = 32#64 by rfl,
-    show 32#64+4#64 = 36#64 by rfl, show 96#64+384#64 = 480#64 by rfl]
-
-private theorem release_event (s : Arm64.State) :
-    instructionObservation (addImm .sp .sp 384) s = ⟨s.pc,s.pc+4#64,s.sp,s.sp+384#64,[]⟩ := by
-  simp [instructionObservation, dataAccesses, addImm, Arm64.execInstWithSvc, Arm64.execAddSubImm,
-    Arm64.evalAddSub, Arm64.State.readReg, Arm64.State.writeReg, Arm64.State.writeReg64,
-    Arm64.State.advancePC, addWithCarry64_add]
-
-def releaseEvents (pc sp link : Word) :=
-  ⟨pc,pc+4#64,sp,sp+384#64,[]⟩ :: frameReturnEvents (pc+4#64) (sp+384#64) 96#64 link
-
-private theorem return_trace_from {base : Word} (c : Invocation base) {s stageEnd : Arm64.State}
-    (atTail : AtWrapper base c.cpu s 356) (selected : Emission (layout c.cpu) s stageEnd)
-    (exit : ReturnFacts c.cpu (runDecoded release stageEnd)) :
-    decodedEvents release stageEnd = releaseEvents (base + 484#64) (layout c.cpu).work (c.cpu.readReg64 .lr) := by
-  let r := releaseLocals stageEnd 384
-  have stack : stageEnd.sp = (layout c.cpu).work := selected.stack.trans atTail.pointers.work
-  have frame : r.sp = c.cpu.sp-96#64 := by
-    change stageEnd.sp+384#64 = _
-    rw [stack,layout]
-    bv_omega
-  have aligned : r.spAligned = true := by
-    change (r.sp &&& 15#64 == 0#64) = true
-    rw [frame]
-    exact beq_iff_eq.mpr (capture_aligned _ (beq_iff_eq.mp c.aligned))
-  have readable (i : Fin 12) : r.mem.canRead (r.sp+BitVec.ofNat 64 (8*i.val)) 8 = true := by
-    rw [frame]
-    change stageEnd.mem.canRead (c.cpu.sp-96#64+BitVec.ofNat 64 (8*i.val)) 8 = true
-    rw [selected.memory, selectMemory]
-    apply writeWords_canRead
-    apply atTail.context.readable
-    exact caller_region_read _ _ (saved_valid c) (fun p h => c.readStack p (saved_inside c p h)) _ _
-      (by change _ ≤ 96; have := i.isLt; omega)
-  have link : r.mem.read64 (r.sp+8#64) = c.cpu.readReg64 .lr := by
-    have restore := Crypto.HMACSHA256.ARM64.return_code r 96#64 aligned readable
-    have complete : runDecoded release stageEnd = runDecoded (restoreCode 96#64) r := by
-      unfold release
-      change runDecoded (restoreCode 96#64) (execute (addImm .sp .sp 384) stageEnd) = _
-      rw [release_locals]
-    have returned := exit.returns
-    rw [complete,restore] at returned
-    exact returned
-  have atRelease : stageEnd.pc = base+484#64 := by
-    rw [selected.pc,atTail.pc,BitVec.add_assoc]; rfl
-  change instructionObservation (addImm .sp .sp 384) stageEnd ::
-    decodedEvents (restoreCode 96#64) (execute (addImm .sp .sp 384) stageEnd) = _
-  rw [release_event,release_locals]
-  change _ :: decodedEvents (restoreCode 96#64) r = _
-  rw [restore_code_events _ _ aligned readable, link]
-  have rPC : r.pc = base+484#64+4#64 := congrArg (·+4#64) atRelease
-  have rSP : r.sp = (layout c.cpu).work+384#64 := congrArg (·+384#64) stack
-  rw [atRelease,stack,rPC,rSP,releaseEvents]
+  rw [enter_events _ c.aligned (aligned_sub _ _ (beq_iff_eq.mp c.aligned) (by decide))
+    (frame_writable c), c.pc]
 
 theorem return_trace {base : Word} (c : Invocation base) {s : Arm64.State}
-    (atTail : AtWrapper base c.cpu s 356)
+    (atTail : AtWrapper base c.cpu s 340)
     (arithmetic : PlanExecution (layout c.cpu) stages (captured c.cpu).mem s.mem) :
-    decodedEvents release (emitted s) = releaseEvents (base + 484#64) (layout c.cpu).work (c.cpu.readReg64 .lr) :=
-  return_trace_from c atTail (emission c atTail) (returned c atTail arithmetic).1
+    decodedEvents release (emitted s) = releaseEvents (base + 468#64) (layout c.cpu).work (c.cpu.readReg64 .lr) := by
+  let t := emitted s
+  have selected := emission c atTail
+  have stack : t.sp = (layout c.cpu).work := selected.stack.trans atTail.pointers.work
+  have frame : released t = c.cpu.sp - 32#64 := by
+    rw [released, stack, layout]
+    bv_omega
+  have aligned : released t &&& 15#64 = 0#64 := by
+    rw [frame]
+    exact aligned_sub _ _ (beq_iff_eq.mp c.aligned) (by decide)
+  have readable (i : Fin 4) :
+      t.mem.canRead (released t + BitVec.ofNat 64 (8 * i.val)) 8 = true := by
+    rw [frame, selected.memory, selectMemory]
+    apply writeWords_canRead
+    exact atTail.context.readable _ _
+      (caller_region_read _ _ (saved_valid c) (fun p hit => c.readStack p (saved_inside c p hit)) _ _
+        (by change _ ≤ 32; have := i.isLt; omega))
+  have target : t.mem.read64 (released t + 8#64) = c.cpu.readReg64 .lr := by
+    have branch := (returned c atTail arithmetic).1.returns
+    change (runDecoded release t).pc = _ at branch
+    rw [leave_effect t aligned readable] at branch
+    exact branch
+  have position : t.pc = base + 468#64 := by rw [selected.pc, atTail.pc, BitVec.add_assoc]; rfl
+  rw [leave_events _ aligned readable, target, stack, position]
 
 theorem transcript_public {base : Word} (a b : Invocation base) (same : SamePublic a.cpu b.cpu)
     {s t : Arm64.State} {e f : List InstructionObservation}

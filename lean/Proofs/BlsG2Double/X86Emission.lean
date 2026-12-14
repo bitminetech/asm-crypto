@@ -8,6 +8,8 @@ set_option maxHeartbeats 6000000
 
 namespace Crypto.BlsG2Double.X86_64
 
+variable [FeatureProfile]
+
 open X86 Crypto.Baseline
 open Crypto.X86_64 (Event DataByte byteView byteView_read64)
 open Crypto.X86_64.Linked (LinkedReplay)
@@ -150,7 +152,7 @@ theorem selection_slots {base : Val} (c : Invocation base) {s : Cpu} (ptr : Poin
   · rw [ptr.destination]; exact c.outputValid
   · rw [ptr.source]; exact c.sourceValid
   · rw [computedEq]; exact good
-  · rw [ptr.destination,ptr.source]; exact c.aliases
+  · rw [ptr.destination,ptr.source]; exact .inr c.aliases
   · rw [ptr.destination,computedEq]; exact apart
 
 theorem output_grants {base : Val} (c : Invocation base) {s : Cpu} (ptr : Pointers (layout c.cpu) s)

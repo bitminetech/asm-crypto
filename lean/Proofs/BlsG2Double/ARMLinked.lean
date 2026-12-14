@@ -1,12 +1,13 @@
 import Proofs.Poly1305.ARM64Linked
 import Proofs.BlsG2Double.ARMCode
-import Proofs.BlsFp2Mul.ARMTrace
-import Proofs.BlsFp2Square.ARMLinked
-import Proofs.BlsFp2Add.ARMEqual
-import Proofs.BlsFp2Sub.ARMEqual
+import Proofs.BlsFp2MulStandard.ARMTrace
+import Proofs.BlsFp2SquareStandard.ARMLinked
+import Proofs.BlsFp2AddStandard.ARMLinked
+import Proofs.BlsFp2SubStandard.ARMLinked
 
 set_option autoImplicit false
 set_option maxRecDepth 16000
+set_option maxHeartbeats 4000000
 
 namespace Crypto.BlsG2Double.ARM64
 
@@ -24,16 +25,20 @@ inductive Image where
 
 def squareBase (base : Word) : Word := base + BitVec.ofInt 64 arm64SquareDelta
 
+def addBase (base : Word) : Word := base + BitVec.ofInt 64 arm64AddDelta
+
+def subBase (base : Word) : Word := base + BitVec.ofInt 64 arm64SubDelta
+
 def Image.program (image : Image) (base : Word) : Arm64.Program :=
   match image with
   | .wrapper => routineImage arm64Instructions base
-  | .add => Crypto.BlsFp2Add.ARM64.program (base + BitVec.ofInt 64 arm64AddDelta)
-  | .sub => Crypto.BlsFp2Sub.ARM64.program (base + BitVec.ofInt 64 arm64SubDelta)
-  | .square => Crypto.BlsFp2Square.ARM64.Image.program .wrapper (squareBase base)
-  | .mul => Crypto.BlsFp2Mul.ARM64.image (base + BitVec.ofInt 64 arm64MulDelta)
-  | .squareAdd => Crypto.BlsFp2Square.ARM64.Image.program .addition (squareBase base)
-  | .squareSub => Crypto.BlsFp2Square.ARM64.Image.program .subtract (squareBase base)
-  | .squareMul => Crypto.BlsFp2Square.ARM64.Image.program .multiply (squareBase base)
+  | .add => Crypto.BlsFp2AddStandard.ARM64.wrapper (addBase base)
+  | .sub => Crypto.BlsFp2SubStandard.ARM64.wrapper (subBase base)
+  | .square => Crypto.BlsFp2SquareStandard.ARM64.Image.program .wrapper (squareBase base)
+  | .mul => Crypto.BlsFp2MulStandard.ARM64.image (base + BitVec.ofInt 64 arm64MulDelta)
+  | .squareAdd => Crypto.BlsFp2SquareStandard.ARM64.Image.program .addition (squareBase base)
+  | .squareSub => Crypto.BlsFp2SquareStandard.ARM64.Image.program .subtract (squareBase base)
+  | .squareMul => Crypto.BlsFp2SquareStandard.ARM64.Image.program .multiply (squareBase base)
 
 def Image.ofCallee : Callee → Image
   | .add => .add
@@ -41,7 +46,7 @@ def Image.ofCallee : Callee → Image
   | .square => .square
   | .mul => .mul
 
-def Image.ofSquare : Crypto.BlsFp2Square.ARM64.Image → Image
+def Image.ofSquare : Crypto.BlsFp2SquareStandard.ARM64.Image → Image
   | .wrapper => .square
   | .addition => .squareAdd
   | .subtract => .squareSub
@@ -51,6 +56,7 @@ inductive NativeOperation : Arm64.Instr → Prop where
   | localStep {op : Arm64.Instr} (allowed : localInstruction op = true) : NativeOperation op
   | call (displacement : Word) : NativeOperation (.bl displacement)
   | selectLoop : NativeOperation selectBack
+  | pure {op : Arm64.Instr} (effect : Crypto.ARM64.Linked.PureOperation op) : NativeOperation op
 
 inductive LinkedExecution (base : Word) : Arm64.State → List InstructionObservation → Arm64.State → Prop where
   | nil (s : Arm64.State) (running : s.status = .Running) : LinkedExecution base s [] s
@@ -81,20 +87,61 @@ theorem replay_linked {base : Word} {routine : Image} {s t : Arm64.State} {ops :
     simp only [List.all_cons, Bool.and_eq_true] at allowed
     exact .step (.localStep allowed.1) live site fetch (ih allowed.2)
 
-theorem lift_square {base : Word} {start out : Arm64.State} {events : List InstructionObservation}
-    (path : Crypto.BlsFp2Square.ARM64.LinkedExecution (squareBase base) start events out) :
+theorem lift_child {Child : Type} {base : Word} {images : Child → Arm64.Program}
+    (map : Child → Image) (mapped : ∀ segment, (map segment).program base = images segment)
+    {start out : Arm64.State} {events : List InstructionObservation}
+    (path : Crypto.ARM64.Linked.LinkedExecution images start events out) :
     LinkedExecution base start events out := by
-  have mapped (image : Crypto.BlsFp2Square.ARM64.Image) :
-      (Image.ofSquare image).program base = image.program (squareBase base) := by
-    cases image <;> rfl
   induction path with
   | nil s live => exact .nil s live
   | @step before out instruction image events allowed running site fetched rest ih =>
-    have admissible : NativeOperation instruction := by cases allowed with
-      | localStep valid => exact .localStep valid
-      | call displacement => exact .call displacement
-    exact .step (routine := Image.ofSquare image) admissible running
-      (by rw [mapped]; exact site) (by rw [mapped]; exact fetched) ih
+    cases allowed with
+    | localStep valid =>
+      exact .step (routine := map image) (.localStep valid) running
+        (by rw [mapped]; exact site) (by rw [mapped]; exact fetched) ih
+    | call displacement =>
+      exact .step (routine := map image) (.call displacement) running
+        (by rw [mapped]; exact site) (by rw [mapped]; exact fetched) ih
+    | pure effect =>
+      exact .step (routine := map image) (.pure effect) running
+        (by rw [mapped]; exact site) (by rw [mapped]; exact fetched) ih
+
+theorem lift_square {base : Word} {start out : Arm64.State} {events : List InstructionObservation}
+    (path : Crypto.BlsFp2SquareStandard.ARM64.Path (squareBase base) start events out) :
+    LinkedExecution base start events out :=
+  lift_child Image.ofSquare (by intro image; cases image <;> rfl) path
+
+theorem lift_add {base : Word} {start out : Arm64.State} {events : List InstructionObservation}
+    (path : Crypto.BlsFp2AddStandard.ARM64.Path (addBase base) start events out) :
+    LinkedExecution base start events out :=
+  lift_child (fun segment => match segment with | .wrapper => .add | .scalar => .squareAdd)
+    (by
+      intro segment
+      cases segment with
+      | wrapper => rfl
+      | scalar =>
+        change Crypto.BlsFpAdd.ARM64.Standard.program
+            (squareBase base + BitVec.ofInt 64 Crypto.BlsFp2SquareStandard.Image.arm64AddDelta) =
+          Crypto.BlsFpAdd.ARM64.Standard.program (Crypto.BlsFp2AddStandard.ARM64.scalarBase (addBase base))
+        apply congrArg Crypto.BlsFpAdd.ARM64.Standard.program
+        simp only [squareBase, addBase, Crypto.BlsFp2AddStandard.ARM64.scalarBase, BitVec.add_assoc]
+        rfl) path
+
+theorem lift_sub {base : Word} {start out : Arm64.State} {events : List InstructionObservation}
+    (path : Crypto.BlsFp2SubStandard.ARM64.Path (subBase base) start events out) :
+    LinkedExecution base start events out :=
+  lift_child (fun segment => match segment with | .wrapper => .sub | .scalar => .squareSub)
+    (by
+      intro segment
+      cases segment with
+      | wrapper => rfl
+      | scalar =>
+        change Crypto.BlsFpSub.ARM64.Standard.program
+            (squareBase base + BitVec.ofInt 64 Crypto.BlsFp2SquareStandard.Image.arm64SubDelta) =
+          Crypto.BlsFpSub.ARM64.Standard.program (Crypto.BlsFp2SubStandard.ARM64.scalarBase (subBase base))
+        apply congrArg Crypto.BlsFpSub.ARM64.Standard.program
+        simp only [squareBase, subBase, Crypto.BlsFp2SubStandard.ARM64.scalarBase, BitVec.add_assoc]
+        rfl) path
 
 private theorem fetched_call {base : Word} {s : Arm64.State} {site : Nat} {d : Word}
     (pc : s.pc = base + BitVec.ofNat 64 site) (fits : site < 2 ^ 64) (live : s.status = .Running)
@@ -143,12 +190,35 @@ private theorem loop_global (s : Arm64.State) : GlobalTail (execute selectBack s
   · rw [if_neg h]
     exact globals_set_pc s _
 
+def imageAt (base : Word) (image : Image) : Arm64.Program := image.program base
+
+theorem LinkedExecution.native {base : Word} {s out : Arm64.State} {obs : List InstructionObservation}
+    (walk : LinkedExecution base s obs out) : Crypto.ARM64.Linked.LinkedExecution (imageAt base) s obs out := by
+  induction walk with
+  | nil s live => exact .nil s live
+  | @step _ _ op routine _ allowed running site fetched _ ih =>
+    refine Crypto.ARM64.Linked.LinkedExecution.step (imageAt := imageAt base) (routine := routine) (op := op) ?_ running site fetched ih
+    cases allowed with
+    | localStep allowed => exact .localStep allowed
+    | call displacement => exact .call displacement
+    | pure effect => exact .pure effect
+    | selectLoop =>
+      apply Crypto.ARM64.Linked.Operation.pure
+      refine ⟨?_, loop_memory, ?_, loop_global⟩
+      · intro state; simp [selectBack, dataAccesses]
+      · intro state
+        rw [loop_execute, loop_execute, projection_read64]
+        by_cases zero : state.readReg64 .x14 = 0#64
+        · rw [if_pos zero, if_pos zero]; cases state; rfl
+        · rw [if_neg zero, if_neg zero]; cases state; rfl
+
 theorem operation_permissions {op : Arm64.Instr} (admitted : NativeOperation op) (s : Arm64.State)
     (p : Word) : (execute op s).mem.perm p = s.mem.perm p := by
   cases admitted with
   | localStep localOp => exact local_permissions _ localOp s p
   | call => rfl
   | selectLoop => rw [loop_memory]
+  | pure effect => rw [effect.keepsMemory]
 
 private theorem operation_accesses {op : Arm64.Instr} (admitted : NativeOperation op) (s : Arm64.State)
     (live : (execute op s).status = .Running) : ∀ a ∈ dataAccesses op s, a.Allowed s.mem := by
@@ -156,6 +226,7 @@ private theorem operation_accesses {op : Arm64.Instr} (admitted : NativeOperatio
   | localStep localOp => exact local_accesses _ s localOp live
   | call => simp [dataAccesses]
   | selectLoop => simp [selectBack, dataAccesses]
+  | pure effect => simp [effect.noAccess]
 
 private theorem call_projection (s : Arm64.State) (d : Word) :
     CPUProjection (execute (.bl d) s) = execute (.bl d) (CPUProjection s) := by
@@ -185,6 +256,9 @@ private theorem operation_interleaves {op : Arm64.Instr} (admitted : NativeOpera
     refine ⟨?_, memory, rfl⟩
     rw [call_projection, call_projection, cpu]
 
+  | pure effect =>
+    refine ⟨?_, by simpa only [effect.keepsMemory] using memory, effect.keepsPlatform t⟩
+    rw [effect.projects, effect.projects, cpu]
   | selectLoop =>
     refine ⟨?_, by simpa only [loop_memory] using memory, loop_global t⟩
     rw [loop_projection, loop_projection, cpu]

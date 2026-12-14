@@ -7,6 +7,8 @@ set_option maxHeartbeats 5000000
 
 namespace Crypto.BlsG2Double.X86_64
 
+variable [FeatureProfile]
+
 open X86 Crypto.Baseline
 open Crypto.X86_64 (Environment Event byteView ReportedAccess platformState savedReg)
 open Crypto.HMACSHA256 (BorrowedNative)

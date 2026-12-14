@@ -1,4 +1,7 @@
 import Proofs.BlsG2Double.ARMReturn
+import Proofs.BlsFp2AddStandard.ARMEqual
+import Proofs.BlsFp2SubStandard.ARMEqual
+import Proofs.BlsFp2SquareStandard.ARMEqual
 import Proofs.BlsFp2Square.ARMEqual
 
 set_option autoImplicit false
@@ -16,7 +19,7 @@ open Crypto.HMACSHA256.ARM64 (writeWords_outside)
 structure Transcript (base : Word) (initial out : Arm64.State) (trace : List InstructionObservation) : Prop where
   fragments : ∃ t cap middle test setup write exit,
     Replay (Image.wrapper.program base) initial capture cap (captured initial) ∧
-    StagesReplay base initial sites (captured initial) middle t ∧ AtWrapper base initial t 356 ∧
+    StagesReplay base initial sites (captured initial) middle t ∧ AtWrapper base initial t 340 ∧
     PlanExecution (layout initial) stages (captured initial).mem t.mem ∧
     Replay (Image.wrapper.program base) t zeroTest test (tested t) ∧
     Replay (Image.wrapper.program base) (tested t) selectArgs setup (atSelect t) ∧
@@ -65,16 +68,18 @@ theorem serial {base : Word} (c : Invocation base) (baseAligned : base.toNat % 4
     ⟨value, returned.1, outside⟩⟩
 
 def childCount : Callee → Nat
-  | .add => BlsFp2Add.ARM64.code.length
-  | .sub => BlsFp2Sub.ARM64.code.length
-  | .mul => BlsFp2Mul.ARM64.code.length
-  | .square => BlsFp2Square.ARM64.stepCount
+  | .add => BlsFp2AddStandard.ARM64.stepCount
+  | .sub => BlsFp2SubStandard.ARM64.stepCount
+  | .mul => Mul.code.length
+  | .square => BlsFp2SquareStandard.ARM64.stepCount
 
 theorem child_count {base : Word} {s t : Arm64.State} {op : Callee} {events : List InstructionObservation}
     (path : ChildTrace base s t op events) : events.length = childCount op := by
   cases path with
-  | add run | sub run | mul run => exact run.event_count
-  | square _ _ run => exact BlsFp2Square.ARM64.call_length run
+  | add _ _ run => exact run.count
+  | sub _ _ run => exact run.count
+  | mul run => exact run.event_count
+  | square _ _ run => exact BlsFp2SquareStandard.ARM64.call_length run
 
 def eventCount : List (Stage × Nat) → Nat
   | [] => 0

@@ -8,6 +8,8 @@ set_option maxHeartbeats 7000000
 
 namespace Crypto.BlsG2Double.X86_64
 
+variable [FeatureProfile]
+
 open X86 Crypto.Baseline
 open Crypto.X86_64 (Event)
 open Crypto.ChaCha20.X86_64 (execute fromReg)
@@ -41,7 +43,7 @@ private theorem capture_agrees (s : Cpu) : wrapperEvents capture s = observation
   intro i h q
   have kind : i ∈ [⟨.push .q (.reg .rbx),1⟩,⟨.push .q (.reg .rbp),1⟩,⟨.push .q (.reg .r12),2⟩,
       ⟨.push .q (.reg .r13),2⟩,⟨.push .q (.reg .r14),2⟩,⟨.push .q (.reg .r15),2⟩,
-      ⟨.bin .sub .q (.reg .rsp) (.imm 392#64),7⟩,
+      ⟨.bin .sub .q (.reg .rsp) (.imm 488#64),7⟩,
       Crypto.KzgBitReversal.X86_64.move .rbx .rdi,Crypto.KzgBitReversal.X86_64.move .rbp .rsi] := h
   simp only [List.mem_cons,List.not_mem_nil,or_false] at kind
   rcases kind with rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl <;> rfl
@@ -49,7 +51,7 @@ private theorem capture_agrees (s : Cpu) : wrapperEvents capture s = observation
 private theorem release_agrees (s : Cpu) : wrapperEvents release s = observations release s := by
   apply observe_agrees
   intro i h q
-  have kind : i ∈ [⟨.bin .add .q (.reg .rsp) (.imm 392#64),7⟩,popInstruction (.r15,2),
+  have kind : i ∈ [⟨.bin .add .q (.reg .rsp) (.imm 488#64),7⟩,popInstruction (.r15,2),
       popInstruction (.r14,2),popInstruction (.r13,2),popInstruction (.r12,2),
       popInstruction (.rbp,1),popInstruction (.rbx,1),⟨.ret,1⟩] := h
   simp only [List.mem_cons,List.not_mem_nil,or_false] at kind
@@ -58,11 +60,11 @@ private theorem release_agrees (s : Cpu) : wrapperEvents release s = observation
 private theorem capture_public {s t : Cpu} (same : SamePublic s t) (ls : s.ms = none) (lt : t.ms = none) :
     wrapperEvents capture s = wrapperEvents capture t := by
   rw [capture_agrees,capture_agrees,capture,Crypto.AES128CTR.X86_64.observations_append,
-    Crypto.AES128CTR.X86_64.observations_append, caller_enter_public 392#64 7 same.pc same.sp ls lt,
+    Crypto.AES128CTR.X86_64.observations_append, caller_enter_public 488#64 7 same.pc same.sp ls lt,
     caller_enter_execution _ _ _ ls, caller_enter_execution _ _ _ lt]
-  have left := entered_caller_state s 392#64 7
-  have right := entered_caller_state t 392#64 7
-  have now : (enteredCaller s 392#64 7).rip = (enteredCaller t 392#64 7).rip := by rw [left.2.1,right.2.1,same.pc]
+  have left := entered_caller_state s 488#64 7
+  have right := entered_caller_state t 488#64 7
+  have now : (enteredCaller s 488#64 7).rip = (enteredCaller t 488#64 7).rip := by rw [left.2.1,right.2.1,same.pc]
   have moves (q : Cpu) (live : q.ms = none) :
       observations [Crypto.KzgBitReversal.X86_64.move .rbx .rdi,Crypto.KzgBitReversal.X86_64.move .rbp .rsi] q =
         [(q.rip,Crypto.KzgBitReversal.X86_64.move .rbx .rdi,[]),
@@ -267,7 +269,7 @@ theorem transcript_public {base : Val} (a b : Invocation base) (same : SamePubli
     rw [emittedA.sp,emittedB.sp,same.layout]
   have leave : wrapperEvents release (emitted s) = wrapperEvents release (emitted t) := by
     rw [release_agrees,release_agrees]
-    exact caller_return_public 392#64 7 (emittedA.pc.trans emittedB.pc.symm) stack emittedA.live emittedB.live
+    exact caller_return_public 488#64 7 (emittedA.pc.trans emittedB.pc.symm) stack emittedA.live emittedB.live
   rw [capture_public same a.live b.live, stages_public same stepsA stepsB,
     zero_public pc source atS.ready.live atT.ready.live,show select = words 36 from rfl,
     selection_public a b same ptrA ptrB (pcA.trans pcB.symm) liveA liveB 36 (by decide),leave]

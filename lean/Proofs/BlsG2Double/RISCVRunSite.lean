@@ -61,9 +61,9 @@ theorem stage_run {base : Addr} (c : Invocation base) (stage : Stage) {s : CPU} 
     | input i => rw [operandAddress,atStart.source]; rfl
     | temporary i => rw [operandAddress,atStart.stack]; rfl
   have loc : Located c.cpu entry stage := ⟨enteredPC,
-    (enteredReg 10 (by decide)).trans (p.output.trans (opAddr _)),
-    (enteredReg 11 (by decide)).trans (p.left.trans (opAddr _)),
-    fun binary => (enteredReg 12 (by decide)).trans ((p.right binary).trans (opAddr _)),
+    (enteredReg _ (by split <;> decide)).trans (p.output.trans (opAddr _)),
+    (enteredReg 10 (by decide)).trans (p.left.trans (opAddr _)),
+    fun binary => (enteredReg 11 (by decide)).trans ((p.right binary).trans (opAddr _)),
     (enteredReg 2 (by decide)).trans (p.workspace.trans atStart.stack),
     enteredLink.symm ▸ returnAligned⟩
   have pool : Pool c.cpu entry := by

@@ -17,14 +17,14 @@ def checkedSites : List (Stage × Nat) → Nat → Nat → Bool
   | [], offset, finish => offset == finish
   | (stage, site) :: tail, offset, finish =>
     (site == offset + 4 * (arguments stage).length) && decide (site < 2^64) && (site % 4 == 0) && checkStraightLine program offset (arguments stage) &&
-      decide (decodeAt program site = some (call stage site)) && checkedSites tail (site+4) finish
+      decide (decodeAt program site = some (call stage site)) && decide stage.fresh && checkedSites tail (site+4) finish
 
-theorem exact_sites : checkedSites sites 40 356 = true := by decide +kernel
+theorem exact_sites : checkedSites sites 24 340 = true := by decide +kernel
 theorem exact_plan : sites.map Prod.fst = stages := by decide +kernel
 
-def WorkCanonical (work : Fin 4 → Option Pair) : Prop := ∀ i x, work i = some x → reduced x
+def WorkCanonical (work : Fin 5 → Option Pair) : Prop := ∀ i x, work i = some x → reduced x
 
-private theorem read_canonical {input : Fin 3 → Pair} {work : Fin 4 → Option Pair}
+private theorem read_canonical {input : Fin 3 → Pair} {work : Fin 5 → Option Pair}
     (ip : ∀ i, reduced (input i)) (tmp : WorkCanonical work)
     {operand : Operand} {x : Pair} (read : operand.read input work = some x) : reduced x := by
   cases operand with
@@ -38,12 +38,12 @@ inductive StagesReplay (base : Word) (initial : Arm64.State) : List (Stage × Na
       (location : AtWrapper base initial s (offset - 4 * (arguments stage).length))
       (enough : 4 * (arguments stage).length ≤ offset)
       (step : StageReplay base stage offset s head)
-      (later : StagesReplay base initial tail (operationOutput stage offset s) rest out) :
+      (later : StagesReplay base initial tail (operationOutput base stage offset s) rest out) :
       StagesReplay base initial ((stage, offset) :: tail) s (head ++ rest) out
 
 theorem run_plan {base : Word} (c : Invocation base) (baseAligned : base.toNat % 4 = 0)
     {plan : List (Stage × Nat)} {s : Arm64.State} {offset finish : Nat} {input : Fin 3 → Pair}
-    {work result : Fin 4 → Option Pair}
+    {work result : Fin 5 → Option Pair}
     (code : checkedSites plan offset finish = true) (atStart : AtWrapper base c.cpu s offset)
     (view : View (layout c.cpu) s.mem input work)
     (canonical : ∀ i, reduced (input i)) (temps : WorkCanonical work)
@@ -59,7 +59,7 @@ theorem run_plan {base : Word} (c : Invocation base) (baseAligned : base.toNat %
   | cons site tail ih =>
     obtain ⟨stage, site⟩ := site
     simp only [checkedSites, Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq] at code
-    obtain ⟨⟨⟨⟨⟨address, fits⟩, aligned⟩, grant⟩, linked⟩, cont⟩ := code
+    obtain ⟨⟨⟨⟨⟨⟨address, fits⟩, aligned⟩, grant⟩, linked⟩, fresh⟩, cont⟩ := code
     have start : site - 4 * (arguments stage).length = offset := by omega
     cases a : stage.left.read input work with
     | none => simp [runPlan, a] at calculated
@@ -72,7 +72,7 @@ theorem run_plan {base : Word} (c : Invocation base) (baseAligned : base.toNat %
         have rv : reduced (operandValue (layout c.cpu) s.mem stage.right) := by
           rw [view.read b]; exact read_canonical canonical temps b
         obtain ⟨head, run, step, effect, next⟩ :=
-          one_stage c baseAligned stage (start.symm ▸ atStart) (by omega) fits aligned (start.symm ▸ grant) linked lv rv
+          one_stage c baseAligned stage (start.symm ▸ atStart) (by omega) fits aligned (start.symm ▸ grant) linked fresh lv rv
         have visible := effect.updates_view view (layout_valid c) a b
         have newTemps : WorkCanonical (fun i => if i = stage.output then some (residue stage.operation x y) else work i) := by
           intro i n recorded

@@ -1287,39 +1287,39 @@ END_FUNCTION crypto_bls_fp2_sqrt
 
 /* ---------------------------------------------------------------- G2 */
 
-/* crypto_bls_g2_double(result, point): 2 * point (G2.double). result may be point. */
-/* The final X, Y and Z slots are contiguous. The product uses a separate temporary. */
+/* crypto_bls_g2_double(point, result): 2 * point (G2.double). */
+/* Rotate five work slots so each Fp2 call has a disjoint output. */
 .set HD_C, 0
 .set HD_X, 96
 .set HD_Y, 192
 .set HD_Z, 288
-.set HD_F2_TMP, 384
+.set HD_T, 384
 .set HD_SIZE, 488
 LOCAL_FUNCTION crypto_bls_g2_double
     ENTER   HD_SIZE
-    mov     %rdi, %rbx
-    mov     %rsi, %rbp
-    F2SQR   %rsp, HD_Z, %rbp, 0
-    F2SQR   %rsp, HD_Y, %rbp, 96
-    F2SQR   %rsp, HD_C, %rsp, HD_Y
-    F2ADD   %rsp, HD_X, %rbp, 0, %rsp, HD_Y
-    F2SQR   %rsp, HD_Y, %rsp, HD_X
-    F2SUB   %rsp, HD_Y, %rsp, HD_Y, %rsp, HD_Z
-    F2SUB   %rsp, HD_Y, %rsp, HD_Y, %rsp, HD_C
-    F2ADD   %rsp, HD_Y, %rsp, HD_Y, %rsp, HD_Y
-    F2ADD   %rsp, HD_X, %rsp, HD_Z, %rsp, HD_Z
-    F2ADD   %rsp, HD_Z, %rsp, HD_X, %rsp, HD_Z
-    F2SQR   %rsp, HD_X, %rsp, HD_Z
-    F2SUB   %rsp, HD_X, %rsp, HD_X, %rsp, HD_Y
-    F2SUB   %rsp, HD_X, %rsp, HD_X, %rsp, HD_Y
-    F2SUB   %rsp, HD_Y, %rsp, HD_Y, %rsp, HD_X
-    F2MUL_TMP HD_F2_TMP, %rsp, HD_Y, %rsp, HD_Z, %rsp, HD_Y
-    F2ADD   %rsp, HD_C, %rsp, HD_C, %rsp, HD_C
-    F2ADD   %rsp, HD_C, %rsp, HD_C, %rsp, HD_C
-    F2ADD   %rsp, HD_C, %rsp, HD_C, %rsp, HD_C
-    F2SUB   %rsp, HD_Y, %rsp, HD_Y, %rsp, HD_C
-    F2ADD   %rsp, HD_C, %rbp, 96, %rbp, 96
-    F2MUL   %rsp, HD_Z, %rsp, HD_C, %rbp, 192
+    mov     %rsi, %rbx
+    mov     %rdi, %rbp
+    C2      crypto_bls_fp2_square, %rbp, 0, %rsp, HD_C
+    C2      crypto_bls_fp2_square, %rbp, 96, %rsp, HD_X
+    C2      crypto_bls_fp2_square, %rsp, HD_X, %rsp, HD_Y
+    C3      crypto_bls_fp2_add, %rbp, 0, %rsp, HD_X, %rsp, HD_Z
+    C2      crypto_bls_fp2_square, %rsp, HD_Z, %rsp, HD_X
+    C3      crypto_bls_fp2_sub, %rsp, HD_X, %rsp, HD_C, %rsp, HD_Z
+    C3      crypto_bls_fp2_sub, %rsp, HD_Z, %rsp, HD_Y, %rsp, HD_X
+    C3      crypto_bls_fp2_add, %rsp, HD_X, %rsp, HD_X, %rsp, HD_Z
+    C3      crypto_bls_fp2_add, %rsp, HD_C, %rsp, HD_C, %rsp, HD_X
+    C3      crypto_bls_fp2_add, %rsp, HD_X, %rsp, HD_C, %rsp, HD_T
+    C2      crypto_bls_fp2_square, %rsp, HD_T, %rsp, HD_X
+    C3      crypto_bls_fp2_sub, %rsp, HD_X, %rsp, HD_Z, %rsp, HD_C
+    C3      crypto_bls_fp2_sub, %rsp, HD_C, %rsp, HD_Z, %rsp, HD_X
+    C3      crypto_bls_fp2_sub, %rsp, HD_Z, %rsp, HD_X, %rsp, HD_C
+    C3      crypto_bls_fp2_mul, %rsp, HD_T, %rsp, HD_C, %rsp, HD_Z
+    C3      crypto_bls_fp2_add, %rsp, HD_Y, %rsp, HD_Y, %rsp, HD_C
+    C3      crypto_bls_fp2_add, %rsp, HD_C, %rsp, HD_C, %rsp, HD_Y
+    C3      crypto_bls_fp2_add, %rsp, HD_Y, %rsp, HD_Y, %rsp, HD_C
+    C3      crypto_bls_fp2_sub, %rsp, HD_Z, %rsp, HD_C, %rsp, HD_Y
+    C3      crypto_bls_fp2_add, %rbp, 96, %rbp, 96, %rsp, HD_C
+    C3      crypto_bls_fp2_mul, %rsp, HD_C, %rbp, 192, %rsp, HD_Z
     /* Select each word with the same memory accesses. */
     IS_ZERO %rbp, 192, 96
     .irp    off, 0, 8, 16, 24, 32, 40, 48, 56, 64, 72, 80, 88, 96, 104, 112, 120, 128, 136, 144, 152, 160, 168, 176, 184, 192, 200, 208, 216, 224, 232, 240, 248, 256, 264, 272, 280
@@ -1328,9 +1328,10 @@ LOCAL_FUNCTION crypto_bls_g2_double
     cmovz   %r9, %rax
     mov     %rax, \off(%rbx)
     .endr
+    xor     %eax, %eax
     LEAVE   HD_SIZE
     /* Preserve the surrounding symbols' linked positions. */
-    .fill   233, 1, 0x90
+    .fill   292, 1, 0x90
 END_FUNCTION crypto_bls_g2_double
 
 /* crypto_bls_g2_add(first, second, result): first + second (G2.add). result may be first or second. */
@@ -1388,7 +1389,7 @@ LOCAL_FUNCTION crypto_bls_g2_add
     F2SUB   %rsp, HA_I, %rsp, HA_I, %rsp, HA_Z1Z1
     F2SUB   %rsp, HA_I, %rsp, HA_I, %rsp, HA_Z2Z2
     F2MUL   %rsp, HA_Z, %rsp, HA_I, %rsp, HA_U2
-    C2      crypto_bls_g2_double, %rsp, 0, %rbx, 0
+    C2      crypto_bls_g2_double, %rbx, 0, %rsp, 0
     IS_ZERO %rbx, 192, 96
     sete    %r10b
     movzbq  %r10b, %r10
@@ -1441,13 +1442,13 @@ END_FUNCTION crypto_bls_g2_add
  * of k, then doubles and adds down to bit 0. result may be point.
  */
 .set HM_ACC, 0
-.set HM_P, 288
+.set HM_DOUBLE, 288
 .set HM_SIZE, 584
 LOCAL_FUNCTION crypto_bls_g2_mul
     ENTER   HM_SIZE
     mov     %rdi, %rbx
     mov     %rdx, %rbp
-    COPY    %rsp, HM_P, %rsi, 0, 288
+    mov     %rsi, %r13
     mov     $255, %r12d
 0:  mov     %r12, %rcx                      /* the highest set bit of k */
     shr     $6, %rcx
@@ -1463,22 +1464,32 @@ LOCAL_FUNCTION crypto_bls_g2_mul
     SET_ONE %rsp, HM_ACC + 96
     ZERO    %rsp, HM_ACC + 144, 144
     jmp     4f
-3:  COPY    %rsp, HM_ACC, %rsp, HM_P, 288
+3:  COPY    %rsp, HM_ACC, %r13, 0, 288
     sub     $1, %r12
     js      4f
-1:  C2      crypto_bls_g2_double, %rsp, HM_ACC, %rsp, HM_ACC
+1:  C2      crypto_bls_g2_double, %rsp, HM_ACC, %rsp, HM_DOUBLE
     mov     %r12, %rcx
     shr     $6, %rcx
     mov     (%rbp,%rcx,8), %rax
     mov     %r12, %rcx
     shr     %cl, %rax
     test    $1, %al
-    jz      2f
-    C3      crypto_bls_g2_add, %rsp, HM_ACC, %rsp, HM_P, %rsp, HM_ACC
+    jz      5f
+    C3      crypto_bls_g2_add, %rsp, HM_DOUBLE, %r13, 0, %rsp, HM_ACC
+    jmp     2f
+5:
+    xor     %ecx, %ecx
+86: mov     HM_DOUBLE(%rsp,%rcx), %rax
+    mov     %rax, HM_ACC(%rsp,%rcx)
+    add     $8, %rcx
+    cmp     $288, %rcx
+    jne     86b
 2:  sub     $1, %r12
     jns     1b
 4:  COPY    %rbx, 0, %rsp, HM_ACC, 288
     LEAVE   HM_SIZE
+    /* Keep the subsequent linked BLS entry addresses stable. */
+    .fill 483, 1, 0x90
 END_FUNCTION crypto_bls_g2_mul
 
 /* crypto_bls_g2_affine(point, xy): x = X / Z^2, y = Y / Z^3 (G2.toAffine); 0 and 0 at infinity. */
@@ -2121,7 +2132,7 @@ LOCAL_FUNCTION crypto_bls_clear_cofactor
     mov     %rdx, %r12
     C2      crypto_bls_g2_mul_neg_x, %r12, CC_T1, %rbp, 0   /* t1 = x P */
     C2      crypto_bls_psi, %rbp, 0, %r12, CC_T2            /* t2 = psi(P) */
-    C2      crypto_bls_g2_double, %r12, CC_T3, %rbp, 0      /* t3 = psi2(2 P) */
+    C2      crypto_bls_g2_double, %rbp, 0, %r12, CC_T3      /* t3 = psi2(2 P) */
     /* Psi2 borrows only t3. Preserve the existing call-site footprint. */
     lea     CC_T3(%r12), %rdi
     .byte   0x0f, 0x1f, 0x84, 0, 0, 0, 0, 0

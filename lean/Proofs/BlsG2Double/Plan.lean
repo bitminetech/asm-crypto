@@ -17,12 +17,12 @@ open EthLib.Cryptography.Bls (Fp Fp2 G1 G2)
 
 inductive Operand where
   | input (coordinate : Fin 3)
-  | temporary (slot : Fin 4)
+  | temporary (slot : Fin 5)
   deriving DecidableEq
 
 structure Stage where
   operation : Operation
-  output : Fin 4
+  output : Fin 5
   left : Operand
   right : Operand
   deriving DecidableEq
@@ -36,19 +36,31 @@ def stages : List Stage :=
   let u : Operand := .temporary 1
   let v : Operand := .temporary 2
   let w : Operand := .temporary 3
-  [⟨.mul, 3, x, x⟩, ⟨.mul, 2, y, y⟩, ⟨.mul, 0, v, v⟩,
-   ⟨.add, 2, x, v⟩, ⟨.mul, 2, v, v⟩, ⟨.sub, 2, v, w⟩, ⟨.sub, 2, v, c⟩,
-   ⟨.add, 2, v, v⟩, ⟨.add, 1, w, w⟩, ⟨.add, 3, u, w⟩, ⟨.mul, 1, w, w⟩,
-   ⟨.sub, 1, u, v⟩, ⟨.sub, 1, u, v⟩, ⟨.sub, 2, v, u⟩, ⟨.mul, 2, w, v⟩,
-   ⟨.add, 0, c, c⟩, ⟨.add, 0, c, c⟩, ⟨.add, 0, c, c⟩,
-   ⟨.sub, 2, v, c⟩, ⟨.add, 3, y, y⟩, ⟨.mul, 3, w, z⟩]
+  let t : Operand := .temporary 4
+  [⟨.mul, 0, x, x⟩, ⟨.mul, 1, y, y⟩, ⟨.mul, 2, u, u⟩,
+   ⟨.add, 3, x, u⟩, ⟨.mul, 1, w, w⟩, ⟨.sub, 3, u, c⟩,
+   ⟨.sub, 1, w, v⟩, ⟨.add, 3, u, u⟩, ⟨.add, 1, c, c⟩,
+   ⟨.add, 4, u, c⟩, ⟨.mul, 1, t, t⟩, ⟨.sub, 0, u, w⟩,
+   ⟨.sub, 1, c, w⟩, ⟨.sub, 0, w, u⟩, ⟨.mul, 3, t, c⟩,
+   ⟨.add, 0, v, v⟩, ⟨.add, 2, c, c⟩, ⟨.add, 0, v, v⟩,
+   ⟨.sub, 2, w, c⟩, ⟨.add, 0, y, y⟩, ⟨.mul, 3, c, z⟩]
 
-def Operand.read {α : Type} (input : Fin 3 → α) (work : Fin 4 → Option α) : Operand → Option α
+def Stage.fresh (stage : Stage) : Prop :=
+  stage.left ≠ .temporary stage.output ∧ stage.right ≠ .temporary stage.output
+
+instance (stage : Stage) : Decidable stage.fresh := by unfold Stage.fresh; infer_instance
+
+theorem plan_fresh : ∀ stage ∈ stages, stage.fresh := by
+  have checked : stages.all (fun stage => decide stage.fresh) = true := by decide +kernel
+  intro stage member
+  exact of_decide_eq_true (List.all_eq_true.mp checked stage member)
+
+def Operand.read {α : Type} (input : Fin 3 → α) (work : Fin 5 → Option α) : Operand → Option α
   | .input i => some (input i)
   | .temporary i => work i
 
 def runPlan {α : Type} (arith : Operation → α → α → α) (input : Fin 3 → α)
-    (work : Fin 4 → Option α) : List Stage → Option (Fin 4 → Option α)
+    (work : Fin 5 → Option α) : List Stage → Option (Fin 5 → Option α)
   | [] => some work
   | stage :: rest =>
     match stage.left.read input work, stage.right.read input work with
@@ -57,13 +69,13 @@ def runPlan {α : Type} (arith : Operation → α → α → α) (input : Fin 3 
       runPlan arith input (fun i => if i = stage.output then some result else work i) rest
     | _, _ => none
 
-def output {α : Type} (work : Fin 4 → Option α) : Option (α × α × α) :=
+def output {α : Type} (work : Fin 5 → Option α) : Option (α × α × α) :=
   match work 1, work 2, work 3 with
   | some x, some y, some z => some (x, y, z)
   | _, _, _ => none
 
 /-- Every read in the linked plan is initialized by an earlier field operation or by the input. -/
-def initializedAfter : List Stage → (Fin 4 → Bool) → Bool
+def initializedAfter : List Stage → (Fin 5 → Bool) → Bool
   | [], _ => true
   | stage :: rest, work =>
     let available : Operand → Bool
@@ -107,10 +119,10 @@ theorem operation_compat (operation : Operation) (a b : Fp2) :
   · exact fp2_sub a b
   · exact fp2_mul a b
 
-theorem runPlan_map (ip : Fin 3 → Fp2) (work : Fin 4 → Option Fp2) (plan : List Stage) :
+theorem runPlan_map (ip : Fin 3 → Fp2) (work : Fin 5 → Option Fp2) (plan : List Stage) :
     runPlan residue (fromFp2 ∘ ip) (fun i => (work i).map fromFp2) plan =
       (runPlan field ip work plan).map (fun w i => (w i).map fromFp2) := by
-  have mapRead (operand : Operand) (slots : Fin 4 → Option Fp2) :
+  have mapRead (operand : Operand) (slots : Fin 5 → Option Fp2) :
       operand.read (fromFp2 ∘ ip) (fun i => (slots i).map fromFp2) =
         (operand.read ip slots).map fromFp2 := by cases operand <;> rfl
   induction plan generalizing work with
@@ -169,13 +181,13 @@ private theorem subtract_twice (u d : Fp2) : u - d - d = u - (d + d) := by
 private theorem compact_arithmetic (p : G2) : compactArithmetic p = arithmetic p := by
   simp only [compactArithmetic, arithmetic, subtract_twice]
 
-private theorem field_plan (p : G2) (work : Fin 4 → Option Fp2) :
+private theorem field_plan (p : G2) (work : Fin 5 → Option Fp2) :
     (runPlan field (pointInput p) work stages).bind output =
       some ((arithmetic p).x,(arithmetic p).y,(arithmetic p).z) := by
   rw [← compact_arithmetic]
   rfl
 
-theorem residue_plan (p : G2) (work : Fin 4 → Option Fp2) :
+theorem residue_plan (p : G2) (work : Fin 5 → Option Fp2) :
     (runPlan residue (fromFp2 ∘ pointInput p) (fun i => (work i).map fromFp2) stages).bind output =
       some (coordinates (arithmetic p)) := by
   rw [runPlan_map]

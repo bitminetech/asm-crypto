@@ -8,6 +8,8 @@ set_option autoImplicit false
 
 namespace Crypto.BlsG2Double.X86_64
 
+variable [FeatureProfile]
+
 open X86 Crypto.Baseline
 open Crypto.X86_64 (Event byteView savedReg)
 open Crypto.BlsFp6Mul (reduced)

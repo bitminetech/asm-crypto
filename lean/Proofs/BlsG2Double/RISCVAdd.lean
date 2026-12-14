@@ -51,7 +51,7 @@ private theorem serial_words (s : CPU) :
 set_option maxRecDepth 24000 in
 set_option maxHeartbeats 6000000 in
 theorem inputs {base : Addr} (c : Invocation base) {s : CPU} (placed : RISCV64.Placed c.cpu s)
-    (ctx : Context c.cpu s) (i : Fin 4) (a b : Operand) (go : Located c.cpu s ⟨.add, i, a, b⟩)
+    (ctx : Context c.cpu s) (i : Fin 5) (a b : Operand) (go : Located c.cpu s ⟨.add, i, a, b⟩)
     (aCan : reduced (operandValue (layout c.cpu) s.mem a)) (bCan : reduced (operandValue (layout c.cpu) s.mem b)) :
     let cpu := view (childScope c.cpu ⟨.add, i, a, b⟩) s
     Boundary cpu ∧ BlsFp2Add.RISCV64.Placed cpu cpu ∧ Permissions cpu cpu := by
@@ -170,7 +170,7 @@ private theorem platform (s : CPU) (r : Reg) (held : r = 3#5 ∨ r = 4#5) :
 set_option maxRecDepth 17000 in
 set_option maxHeartbeats 6500000 in
 theorem execute {base : Addr} (c : Invocation base) {s : CPU}
-    (placed : RISCV64.Placed c.cpu s) (ctx : Context c.cpu s) (i : Fin 4) (a b : Operand)
+    (placed : RISCV64.Placed c.cpu s) (ctx : Context c.cpu s) (i : Fin 5) (a b : Operand)
     (go : Located c.cpu s ⟨.add, i, a, b⟩)
     (aCan : reduced (operandValue (layout c.cpu) s.mem a)) (bCan : reduced (operandValue (layout c.cpu) s.mem b)) :
     ∃ out, Path c.cpu s (observation (view (childScope c.cpu ⟨.add, i, a, b⟩) s)) out ∧

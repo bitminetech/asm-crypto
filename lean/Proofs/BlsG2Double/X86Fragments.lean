@@ -6,6 +6,8 @@ set_option maxHeartbeats 10000000
 
 namespace Crypto.BlsG2Double.X86_64
 
+variable [FeatureProfile]
+
 open X86 Crypto.Baseline
 open Crypto.X86_64 (Event DataByte)
 open Crypto.X86_64.FieldReplay (loaded fetch_loaded)
@@ -84,10 +86,12 @@ theorem wrapper_replay {base : Val} {a : Authority} {s : Cpu} {off : Nat} {ops :
 set_option maxHeartbeats 20000000 in
 theorem scalar_fragments : checkFragment 0 capture = true ∧ checkFragment zeroOffset zeroTest = true ∧
     checkFragment selectionOffset select = true ∧ checkFragment releaseOffset release = true := by
-  decide +kernel
+  cases ‹FeatureProfile› with
+  | mk fast => cases fast <;> decide +kernel
 
 theorem argument_fragments : sites.all (fun (stage,off) =>
     checkFragment (off-argumentBytes stage) (arguments stage)) = true := by
-  decide +kernel
+  cases ‹FeatureProfile› with
+  | mk fast => cases fast <;> decide +kernel
 
 end Crypto.BlsG2Double.X86_64

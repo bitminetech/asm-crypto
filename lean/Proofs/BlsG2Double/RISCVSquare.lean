@@ -35,7 +35,7 @@ private theorem square_stack {start curr : CPU} (sp : curr.reg 2#5 = (layout sta
   bv_omega
 
 noncomputable def nested_square_inputs {base : Addr} (c : Invocation base) {s : CPU}
-    (placed : Placed c.cpu s) (ctx : Context c.cpu s) (i : Fin 4) (a : Operand)
+    (placed : Placed c.cpu s) (ctx : Context c.cpu s) (i : Fin 5) (a : Operand)
     (go : Located c.cpu s ⟨.mul, i, a, a⟩)
     (aCan : reduced (operandValue (layout c.cpu) s.mem a)) :
     BlsFp2Square.RISCV64.Invocation (anchor c.cpu .square).pc := by
@@ -155,7 +155,7 @@ noncomputable def nested_square_inputs {base : Addr} (c : Invocation base) {s : 
 set_option maxRecDepth 16000 in
 set_option maxHeartbeats 6500000 in
 theorem square_execution {base : Addr} (c : Invocation base) {s : CPU} (placed : Placed c.cpu s)
-    (ctx : Context c.cpu s) (i : Fin 4) (a : Operand) (go : Located c.cpu s ⟨.mul, i, a, a⟩)
+    (ctx : Context c.cpu s) (i : Fin 5) (a : Operand) (go : Located c.cpu s ⟨.mul, i, a, a⟩)
     (aCan : reduced (operandValue (layout c.cpu) s.mem a)) :
     ∃ out events, Path c.cpu s events out ∧ StageEffect (layout c.cpu) ⟨.mul, i, a, a⟩ s.mem out.mem ∧
       out.pc = s.reg 1#5 ∧ out.reg 2#5 = (layout c.cpu).work ∧

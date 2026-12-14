@@ -20,32 +20,32 @@ open Crypto.HMACSHA256.ARM64 (writeWords writeWords_outside)
 open Crypto.ARM64.Imported (caller_outside_delta)
 open Crypto.BlsFp6Neg (fp2_bytes_agree)
 
-def savedArea (s : CPU) : Region := slice (stackRegion s) 768 32
+def savedArea (s : CPU) : Region := slice (stackRegion s) 864 32
 
 theorem saved_base (s : CPU) : (savedArea s).base = s.reg 2-32#64 := by
-  change s.reg 2-800#64+768#64 = s.reg 2-32#64
+  change s.reg 2-896#64+864#64 = s.reg 2-32#64
   bv_omega
 
 theorem saved_valid {base : Addr} (c : Invocation base) : (savedArea c.cpu).Valid :=
-  slice_valid _ 768 32 c.stackValid (by change 800 ≤ 800; decide) (by decide)
+  slice_valid _ 864 32 c.stackValid (by change 896 ≤ 896; decide) (by decide)
 
 theorem saved_inside {base : Addr} (c : Invocation base) (p : Addr) :
     (savedArea c.cpu).Contains p → (stackRegion c.cpu).Contains p :=
-  slice_inside _ 768 32 c.stackValid (by change 800 ≤ 800; decide) (by decide) p
+  slice_inside _ 864 32 c.stackValid (by change 896 ≤ 896; decide) (by decide) p
 
 theorem saved_away_work {base : Addr} (c : Invocation base) :
     (savedArea c.cpu).Disjoint (workRegion (layout c.cpu)) := by
   rw [work_slice]
   intro p both
-  exact (Crypto.BlsFp12Conjugate.slices_disjoint _ 384 384 768 32 c.stackValid
-    (by decide) (by change 800 ≤ 800; decide) (by decide) (by decide)) p ⟨both.2,both.1⟩
+  exact (Crypto.BlsFp12Conjugate.slices_disjoint _ 384 480 864 32 c.stackValid
+    (by decide) (by change 896 ≤ 896; decide) (by decide) (by decide)) p ⟨both.2,both.1⟩
 
 theorem saved_away_spill {base : Addr} (c : Invocation base) :
     (savedArea c.cpu).Disjoint (layout c.cpu).spill := by
   rw [spill_slice]
   intro p both
-  exact (Crypto.BlsFp12Conjugate.slices_disjoint _ 0 384 768 32 c.stackValid
-    (by decide) (by change 800 ≤ 800; decide) (by decide) (by decide)) p ⟨both.2,both.1⟩
+  exact (Crypto.BlsFp12Conjugate.slices_disjoint _ 0 384 864 32 c.stackValid
+    (by decide) (by change 896 ≤ 896; decide) (by decide) (by decide)) p ⟨both.2,both.1⟩
 
 def savedMemory (s : CPU) : Arm64.Memory :=
   writeWords s.mem (savedArea s).base (fun i => s.reg (compactSaved i)) 3
@@ -68,8 +68,8 @@ theorem capture_outside {base : Addr} (c : Invocation base) (p : Addr) (away : �
 private def captureRest : List Op := capture.drop 1
 
 private theorem capture_data {base : Addr} (c : Invocation base) : DataGrants (aesOps capture) c.cpu := by
-  let head : Crypto.AES128CTR.RISCV64.Op := .core (scalar (.addi 2 2 (-416#64)) 2)
-  let start := (c.cpu.advance 2).put 2 (c.cpu.reg 2+(-416#64))
+  let head : Crypto.AES128CTR.RISCV64.Op := .core (scalar (.addi 2 2 (-512#64)) 2)
+  let start := (c.cpu.advance 2).put 2 (c.cpu.reg 2+(-512#64))
   have run : head.step c.cpu = start := rfl
   have split : aesOps capture = head :: aesOps captureRest := rfl
   rw [split]
@@ -81,21 +81,21 @@ private theorem capture_data {base : Addr} (c : Invocation base) : DataGrants (a
   apply DataGrants.of_fixed_operands _ _ _ fixed
   intro op member a found
   have forms : (aesOps captureRest).filterMap Crypto.AES128CTR.RISCV64.Op.memoryOperand =
-      (List.range 3).map (fun i => ⟨true, 2#5, BitVec.ofNat 64 (384 + 8 * i), Crypto.RISCV64.Width.double⟩) := by decide +kernel
+      (List.range 3).map (fun i => ⟨true, 2#5, BitVec.ofNat 64 (480 + 8 * i), Crypto.RISCV64.Width.double⟩) := by decide +kernel
   have inList := List.mem_filterMap.mpr ⟨op, member, found⟩
   rw [forms] at inList
   obtain ⟨i, fits, rfl⟩ := List.mem_map.mp inList
   have hi := List.mem_range.mp fits
   have sp : start.reg 2#5 = (layout c.cpu).work := by
-    change ((c.cpu.advance 2).put 2#5 (c.cpu.reg 2+(-416#64))).reg 2#5 = _
+    change ((c.cpu.advance 2).put 2#5 (c.cpu.reg 2+(-512#64))).reg 2#5 = _
     rw [Crypto.RISCV64.reg_put,if_neg (by decide : (2#5 : Reg) ≠ 0),if_pos rfl]
     rw [← BitVec.sub_eq_add_neg]
     rfl
-  change (Access.write (start.reg 2#5+BitVec.ofNat 64 (384 + 8 * i)) .double).permitted c.cpu.mem = true
+  change (Access.write (start.reg 2#5+BitVec.ofNat 64 (480 + 8 * i)) .double).permitted c.cpu.mem = true
   rw [sp,show (layout c.cpu).work = (stackRegion c.cpu).base+384#64 from by
     exact congrArg Region.base (work_slice c.cpu), BitVec.add_assoc,← show BitVec.ofNat 64 384 = 384#64 from rfl,
     ← BitVec.ofNat_add]
-  exact c.writeStack (384+(384 + 8 * i)) (by omega) (by change 384 + (384 + 8 * i) + 8 ≤ 800; omega)
+  exact c.writeStack (384+(480 + 8 * i)) (by omega) (by change 384 + (480 + 8 * i) + 8 ≤ 896; omega)
 
 theorem capture_path {base : Addr} (c : Invocation base) :
     Path c.cpu c.cpu (observations (aesOps capture) c.cpu) (captured c.cpu) ∧
