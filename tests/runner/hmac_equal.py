@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Prepare and check externally pinned native equal statements."""
 import argparse
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 import hashlib
 import json
@@ -5832,11 +5833,18 @@ def fresh_kzg_scalar_replay(root, build, selected_statement, reported, proof, na
                 from kzg_challenge_replay import replay
                 replay(root, suite, audit, log, stem)
             else:
-                for isa, module in modules:
+                def run_module(entry):
+                    isa, module = entry
                     claim, = (name for name in proof.theorems if isa in name.split("."))
-                    subprocess.run([*lean, "--run", suite / "ReplayEqual.lean",
-                                    f"Proofs.{stem}.{module}", claim],
-                                   cwd=root, stdout=log, stderr=subprocess.STDOUT, check=True)
+                    return subprocess.run([*lean, "--run", suite / "ReplayEqual.lean",
+                                           f"Proofs.{stem}.{module}", claim],
+                                          cwd=root, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                                          check=True, text=True).stdout
+
+                # Preserve registration order in evidence, including on parallel workers.
+                workers = min(len(modules), int(os.environ.get("KZG_REPLAY_JOBS", "1")))
+                with ThreadPoolExecutor(max_workers=workers) as pool:
+                    log.writelines(pool.map(run_module, modules))
         if proof.name == "kzg-cell-indices":
             prefix = "kzg-cell-indices"
             for label in ("direct", "production"):

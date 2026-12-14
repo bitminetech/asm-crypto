@@ -3,6 +3,8 @@
 
 from dataclasses import replace
 import json
+import os
+from subprocess import CompletedProcess
 from pathlib import Path
 import sys
 from tempfile import TemporaryDirectory
@@ -92,15 +94,28 @@ class KzgFrInverseRegistrationTests(unittest.TestCase):
             with self.subTest(proof=selection.name):
                 proof = replace(selection, check_artifacts=lambda *_: {})
                 support = {"fresh": True}
-                with patch("hmac_equal.subprocess.run") as run, patch("hmac_equal.evidence", return_value=support):
-                    fresh_kzg_scalar_replay(ROOT, ROOT / "build", expected_statement(proof), support, proof)
-                replays = [invocation.args[0][-2:] for invocation in run.call_args_list
-                           if "--run" in invocation.args[0]]
-                self.assertEqual(replays, [
+                expected = [
                     [f"Proofs.{proof.module}.{module}", next(name for name in proof.theorems
                                                            if isa in name.split("."))]
                     for isa, module in zip(("ARM64", "X86_64", "RISCV64"), modules, strict=True)
-                ])
+                ]
+
+                def simulate(command, **kwargs):
+                    return CompletedProcess(command, 0, stdout=str(command[-1]) + "\n")
+
+                def inspect(_root, _build, output, _proof):
+                    actual = (output / f"{proof.name}-kernel.log").read_text().splitlines()
+                    self.assertEqual(actual, [claim for _, claim in expected])
+                    return support
+
+                for jobs in ("1", "3"):
+                    with patch.dict(os.environ, KZG_REPLAY_JOBS=jobs), \
+                            patch("hmac_equal.subprocess.run", side_effect=simulate) as run, \
+                            patch("hmac_equal.evidence", side_effect=inspect):
+                        fresh_kzg_scalar_replay(ROOT, ROOT / "build", expected_statement(proof), support, proof)
+                    replays = [invocation.args[0][-2:] for invocation in run.call_args_list
+                               if "--run" in invocation.args[0]]
+                    self.assertCountEqual(replays, expected)
 
     def test_artifact_checker_reads_the_supplied_candidate_models(self):
         with TemporaryDirectory() as directory:
