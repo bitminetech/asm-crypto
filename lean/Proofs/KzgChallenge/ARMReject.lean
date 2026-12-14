@@ -1,3 +1,6 @@
+import Proofs.KzgChallenge.ARMCapacityTrace
+import Proofs.KzgChallenge.ARMFragments
+import Proofs.HMACSHA256.ARM64FrameTrace
 import Proofs.KzgChallenge.ARMCapacity
 import Proofs.KzgFrInverse.ARMRestoration
 
@@ -36,11 +39,32 @@ theorem restore_status (s : State) :
     Arm64.Reg.x20, Arm64.Reg.x21, Arm64.Reg.x22, Arm64.Reg.x23, Arm64.Reg.x24, Arm64.Reg.x25,
     Arm64.Reg.x26, Arm64.Reg.x27, Arm64.Reg.x28, Arm64.Reg.x29, Arm64.Reg.lr]
 
+open Crypto.HMACSHA256.ARM64 (decodedEvents frameEnterEvents frameReturnEvents save_code_events restore_code_events)
+
+def shortTrace (base sp capacity link : BitVec 64) : List InstructionObservation :=
+  let top := sp - 96#64
+  let pc := base + 28#64
+  frameEnterEvents base sp 96#64 ++
+    [⟨pc, pc + 4#64, top, top, [⟨false, capacity, 8⟩]⟩,
+     ⟨pc + 4#64, pc + 8#64, top, top, []⟩,
+     ⟨pc + 8#64, pc + 12#64, top, top, []⟩,
+     ⟨pc + 12#64, pc + 16#64, top, top, []⟩,
+     ⟨pc + 16#64, base + 200#64, top, top, []⟩] ++
+    (⟨base + 200#64, base + 204#64, top, top, []⟩ ::
+      frameReturnEvents (base + 204#64) top 96#64 link)
+
+private theorem replay_output {program : Arm64.Program} {s out ops obs}
+    (path : Replay program s ops obs out) : runDecoded ops s = out := by
+  induction path with
+  | nil => rfl
+  | step _ _ _ _ ih => exact ih
+
 theorem rejection_replay (profile : Profile) (base : BitVec 64) (s : State)
     (grants : RejectionGrants s) (pc : s.pc = base) (live : s.status = .Running)
     (loaded : (program profile.delivery base).CodeLoaded s.mem)
     (short : (s.mem.read64 (s.readReg64 .x2)).toNat < 131240) :
     ∃ events out, Replay (program profile.delivery base) s rejectOps events out ∧
+      events = shortTrace base s.sp (s.readReg64 .x2) (s.readReg64 .lr) ∧
       events.length = 20 ∧ out.pc = s.readReg64 .lr ∧ out.sp = s.sp ∧
       out.status = .Running ∧ out.readReg64 .x0 = 1#64 ∧
       (∀ i : Fin 12, out.readReg64 (savedRegister i.val) = s.readReg64 (savedRegister i.val)) ∧
@@ -98,7 +122,28 @@ theorem rejection_replay (profile : Profile) (base : BitVec 64) (s : State)
     change (runDecoded (restoreCode 96#64) failure).readReg64 .x0 = _
     rw [return_code failure _ ready.aligned ready.readable, restore_status]
     rfl
-  refine ⟨_, out, code, ?_, returned, stack, done, retStatus, saved, ?_⟩
+  have initialTrace : initial = frameEnterEvents base s.sp 96#64 := by
+    rw [replay_observes beginRun]
+    exact (save_code_events s _ grants.aligned grants.frameAligned grants.frameWrite).trans (by rw [pc])
+  have checkedRun : runDecoded checkOps entered = checked := replay_output guardRun
+  have middleTrace := (replay_observes guardRun).trans (capacity_events entered canRead)
+  rw [checkedRun, shortPC, entryPC, entryStack, capacityPointer] at middleTrace
+  have failurePC : failure.pc = base + 204#64 := by
+    change checked.pc + 4#64 = _
+    rw [shortPC, BitVec.add_assoc]
+    rfl
+  have link := ready.preserved ⟨1, by decide⟩
+  change failure.mem.read64 (failure.sp + 8#64) = s.readReg64 .lr at link
+  have finalTrace : final =
+      ⟨base + 200#64, base + 204#64, s.sp - 96#64, s.sp - 96#64, []⟩ ::
+      frameReturnEvents (base + 204#64) (s.sp - 96#64) 96#64 (s.readReg64 .lr) := by
+    rw [replay_observes endRun]
+    change (⟨checked.pc, failure.pc, checked.sp, failure.sp, []⟩ : InstructionObservation) ::
+      decodedEvents (restoreCode 96#64) failure = _
+    rw [restore_code_events failure _ ready.aligned ready.readable, link, failurePC, failureSP,
+      shortPC, checkStack, entryStack]
+  refine ⟨_, out, code, ?_, ?_, returned, stack, done, retStatus, saved, ?_⟩
+  · rw [initialTrace, middleTrace, finalTrace]; rfl
   · simp only [List.length_append, initialSize, middleSize, finalSize]
     decide +kernel
   · intro p outside

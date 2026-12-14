@@ -28,7 +28,7 @@ structure Result {image : Image} {base : Word} (c : Invocation image base) (out 
   frame : ∀ p, (scope image base c.cpu).protected p → ¬(scope image base c.cpu).exclusive p →
     out.mem.cells p = c.cpu.mem.cells p
 
-private theorem saved_index (i : Fin 13) (not18 : i.val ≠ 0) :
+theorem saved_index (i : Fin 13) (not18 : i.val ≠ 0) :
     ∃ j : Fin 12, savedRegister j.val = .gpr (BitVec.ofNat 5 (18 + i.val)) := by
   let n : Nat := if i.val = 11 then 0 else if i.val = 12 then 1 else i.val + 1
   have small : n < 12 := by

@@ -1,127 +1,135 @@
-import Proofs.KzgChallenge.ARMSerial
-import Proofs.KzgChallenge.ARMObservation
-import Proofs.HMACSHA256.BorrowedNative
+import Proofs.KzgChallenge.ARMFull
+import Proofs.KzgChallenge.ARMShort
+import Proofs.KzgFrPow.ARMFPCR
 
 set_option autoImplicit false
-set_option maxRecDepth 32768
+set_option maxRecDepth 16384
+set_option maxHeartbeats 1200000
 
 namespace Crypto.Kzg.Challenge.ARM64
 
-open Arm64 (State)
-open Crypto.Baseline Crypto.ARM64.Imported
-open Crypto.ARM64.Linked (LinkedSchedule LinkedExecution)
+open Crypto.ARM64.Imported Crypto.Baseline
+open Crypto.ARM64.CallFrame (State)
 open Crypto.HMACSHA256 (BorrowedNative)
-open Crypto.HMACSHA256.ARM64 (decodedEvents read64_eq_of_cells)
+open Crypto.Kzg.FrPow.ARM64 (FramedSchedule modelStep modelEnvironment lift_schedule)
+open Crypto.Kzg.FrFromDigest.ARM64 (encode)
 open Crypto.P256.ModAdd.ARM64 (readLimbs)
+open EthLib.Base.ByteOrder (toLE)
 
-private theorem result_limbs {image : Image} {base : Word} {c : Invocation image base}
-    {m n : Arm64.Memory} (cells : SameCellsOn (scope image base c.cpu).protected m n) :
-    readLimbs m (resultRegion c.cpu).base = readLimbs n (resultRegion c.cpu).base := by
-  have member : resultRegion c.cpu ∈ exclusiveRegions c.cpu := by simp [exclusiveRegions]
-  have valid := c.exclusive_valid member
-  have limb (off : Nat) (fits : off + 8 ≤ 32) :
-      m.read64 ((resultRegion c.cpu).base + BitVec.ofNat 64 off) =
-      n.read64 ((resultRegion c.cpu).base + BitVec.ofNat 64 off) := by
-    apply read64_eq_of_cells
-    intro j
-    apply cells
-    apply Or.inr
-    refine ⟨resultRegion c.cpu, member, ?_⟩
-    rw [BitVec.add_assoc, ← BitVec.ofNat_add]
-    exact caller_region_contains_offset _ valid _ (by change off + j.val < 32; have := j.isLt; omega)
-  have low := limb 0 (by decide)
-  simp only [BitVec.add_zero] at low
-  unfold readLimbs
-  rw [low, limb 8 (by decide), limb 16 (by decide), limb 24 (by decide)]
+structure Call (base : Word) where
+  image : Image
+  fpcr : BitVec 32
+  input : Full image base ⊕ Short image base
 
-private theorem transport_result {image : Image} {base : Word} {c : Invocation image base}
-    {serial actual : State} (cpu : CPUProjection serial = CPUProjection actual)
-    (cells : SameCellsOn (scope image base c.cpu).protected serial.mem actual.mem)
-    (result : Result c serial) : Result c actual := by
-  have reg (r : Arm64.Reg) : actual.readReg64 r = serial.readReg64 r := by
-    simpa only [projection_read64] using (congrArg (fun s => s.readReg64 r) cpu).symm
-  refine ⟨(reg _).trans result.success, ?_, (congrArg State.pc cpu).symm.trans result.returned,
-    (congrArg State.status cpu).symm.trans result.live,
-    ⟨?_, (congrArg State.sp cpu).symm.trans result.abi.stack,
-      (congrArg State.vregs cpu).symm.trans result.abi.vectors,
-      (congrArg State.fpsr cpu).symm.trans result.abi.fpsr,
-      (congrArg State.tpidrEl0 cpu).symm.trans result.abi.threadPointer⟩,
-    fun p held outside => (cells p held).symm.trans (result.frame p held outside)⟩
-  · rw [← result_limbs cells]
-    exact result.value
-  · funext i
-    exact (reg _).trans (congrFun result.abi.nonvolatile i)
+variable {base : Word}
 
-structure Trace {image : Image} {base : Word} (c : Invocation image base)
-    (events : List InstructionObservation) : Prop where
-  phases : ∃ copied hashed before head sha args digest,
-    ∃ h : HashPath c copied hashed head sha,
-      BeforeReturn h before args digest ∧
-        events = (((head ++ sha) ++ args) ++ digest) ++ returnEvents before
+def Call.cpu (c : Call base) : Arm64.State :=
+  match c.input with
+  | .inl a => a.cpu
+  | .inr b => b.cpu
 
-theorem trace_public {image : Image} {base : Word} {a b : Invocation image base}
-    (same : SamePublic a b) {xs ys : List InstructionObservation}
-    (left : Trace a xs) (right : Trace b ys) : xs = ys := by
-  obtain ⟨_, _, _, _, _, _, _, hA, dA, x⟩ := left.phases
-  obtain ⟨_, _, _, _, _, _, _, hB, dB, y⟩ := right.phases
-  rw [x, y, prepare_public same hA hB, hash_public same hA hB]
-  obtain ⟨args, body⟩ := digest_public same dA dB
-  rw [args, body, return_public same dA dB]
+def Call.held (c : Call base) : BorrowScope :=
+  match c.input with
+  | .inl a => scope c.image base a.cpu
+  | .inr b => shortScope base b.cpu
 
-theorem run_call {image : Image} {base : Word} (c : Invocation image base) (env : c.Environment) :
-    ∃ out events, Trace c events ∧
-      LinkedSchedule (text image base) env 0 c.cpu events out ∧ events.length ≤ stepBound ∧ Result c out ∧
-      ∀ e ∈ events, CallAccess (scope image base c.cpu) (observedAccessEvent e) := by
-  obtain ⟨copied, hashed, head, sha, hash⟩ := wrapper_runs_hash c
-  obtain ⟨before, args, digest, returned⟩ := wrapper_runs_digest hash
-  obtain ⟨_, path, bound, result⟩ := finish_run returned
-  obtain ⟨out, scheduled, cpu, cells⟩ := path.scheduled env c.authority 0 c.cpu rfl (fun _ _ => rfl)
-  exact ⟨out, _, ⟨copied, hashed, before, head, sha, args, digest, hash, returned, rfl⟩,
-    scheduled, bound, transport_result cpu cells result, path.borrowed_accesses c.authority⟩
+def Call.Environment (c : Call base) := BorrowEnvironment c.held (fun _ => True)
 
-abbrev Call (base : Word) := (image : Image) × Invocation image base
+def Call.Result (c : Call base) (out : State) : Prop :=
+  out.fpcr = c.fpcr ∧
+  match c.input with
+  | .inl a =>
+    Full.Result a out.cpu ∧
+    encode (readLimbs out.cpu.mem (resultRegion a.cpu).base) =
+      toLE 32 ((EthLib.Cryptography.Kzg.computeChallenge a.blob ⟨a.commitment⟩).val *
+        2 ^ 256 % Crypto.Kzg.FrSub.modulus)
+  | .inr b => Short.Result b out.cpu
 
-def SamePublicCall {base : Word} (a b : Call base) : Prop :=
-  ∃ h : a.1 = b.1, SamePublic (h ▸ a.2) b.2
+def Call.Run (c : Call base) (env : c.Environment) (events : List InstructionObservation) (out : State) :=
+  FramedSchedule (text c.image base) env modelStep (modelEnvironment env) 0 ⟨c.cpu, c.fpcr⟩ events out
+
+structure Public (c d : Call base) : Prop where
+  image : c.image = d.image
+  stack : c.cpu.sp = d.cpu.sp
+  link : c.cpu.readReg64 .lr = d.cpu.readReg64 .lr
+  output : c.cpu.readReg64 .x3 = d.cpu.readReg64 .x3
+  blob : c.cpu.readReg64 .x0 = d.cpu.readReg64 .x0
+  commitment : c.cpu.readReg64 .x1 = d.cpu.readReg64 .x1
+  scratch : c.cpu.readReg64 .x2 = d.cpu.readReg64 .x2
+  size : (allocation c.cpu).bytes = (allocation d.cpu).bytes
 
 def specification : BorrowedNative where
   State := State
   Event := InstructionObservation
-  Call
-  Environment := fun c => c.2.Environment
+  Call := Call
+  Environment := Call.Environment
   Profile := fun _ => InstructionObservation → Nat
-  scope := fun {base} c => scope c.1 base c.2.cpu
+  scope := Call.held
   accesses e := [observedAccessEvent e]
-  environmentAccess env := env.event
-  permittedEnvironment env tick state := env.accesses tick state trivial
-  result := fun c => Result c.2
+  environmentAccess env tick state := env.event tick state.cpu
+  permittedEnvironment env tick state := env.accesses tick state.cpu trivial
+  result := Call.Result
   stepBound := fun _ => stepBound
-  scheduled := fun {base} c env events out => LinkedSchedule (text c.1 base) env 0 c.2.cpu events out
-  costed := fun {base} c env profile events out cost =>
-    LinkedSchedule (text c.1 base) env 0 c.2.cpu events out ∧ cost = (events.map profile).sum
-  samePublic := SamePublicCall
+  scheduled := Call.Run
+  costed := fun c env profile events out cost => c.Run env events out ∧ cost = (events.map profile).sum
+  samePublic := Public
+
+private theorem complete : specification.Complete := by
+  intro base c env
+  obtain ⟨image, fpcr, a | b⟩ := c
+  · obtain ⟨out, events, _, run, bound, result, owned⟩ := a.execute env
+    refine ⟨⟨out, fpcr⟩, events, lift_schedule run fpcr, bound,
+      ⟨rfl, result, result.value.trans (referenceBytes_eq_computeChallenge _ _)⟩, ?_⟩
+    intro e hit access member
+    exact (List.mem_singleton.mp member).symm ▸ owned e hit
+  · obtain ⟨out, run, bound, result, owned⟩ := b.execute env
+    refine ⟨⟨out, fpcr⟩, b.events, lift_schedule run fpcr, bound, ⟨rfl, result⟩, ?_⟩
+    intro e hit access member
+    exact (List.mem_singleton.mp member).symm ▸ owned e hit
+
+private theorem timing : specification.Timing := by
+  intro base c d envC envD same profile
+  obtain ⟨i, x, a⟩ := c
+  obtain ⟨j, y, b⟩ := d
+  obtain ⟨image, stack, link, output, blob, commitment, scratch, size⟩ := same
+  change i = j at image
+  subst j
+  cases a with
+  | inl a =>
+    cases b with
+    | inl b =>
+      obtain ⟨s, events, left, runA, _⟩ := a.execute envC
+      obtain ⟨t, other, right, runB, _⟩ := b.execute envD
+      have agreed : SamePublic a.project b.project := ⟨stack, link, output, blob, commitment, scratch⟩
+      have eq := trace_public agreed left right
+      subst other
+      exact ⟨⟨s, x⟩, ⟨t, y⟩, events, _, ⟨lift_schedule runA x, rfl⟩, ⟨lift_schedule runB y, rfl⟩⟩
+    | inr b =>
+      change (allocation a.cpu).bytes = (allocation b.cpu).bytes at size
+      exact False.elim ((Nat.not_lt.mpr a.enough) (show (allocation a.cpu).bytes < 131240 by rw [size]; exact b.short))
+  | inr a =>
+    cases b with
+    | inl b =>
+      change (allocation a.cpu).bytes = (allocation b.cpu).bytes at size
+      exact False.elim ((Nat.not_lt.mpr b.enough) (show (allocation b.cpu).bytes < 131240 by rw [← size]; exact a.short))
+    | inr b =>
+      obtain ⟨s, runA, _⟩ := a.execute envC
+      obtain ⟨t, runB, _⟩ := b.execute envD
+      have eq : a.events = b.events := by
+        change a.cpu.sp = b.cpu.sp at stack
+        change a.cpu.readReg64 .lr = b.cpu.readReg64 .lr at link
+        change a.cpu.readReg64 .x2 = b.cpu.readReg64 .x2 at scratch
+        unfold Short.events
+        rw [stack, scratch, link]
+      rw [← eq] at runB
+      exact ⟨⟨s, x⟩, ⟨t, y⟩, a.events, _, ⟨lift_schedule runA x, rfl⟩, ⟨lift_schedule runB y, rfl⟩⟩
 
 namespace kzg_challenge
 
 def requirements : Stateless.Requirements := specification.requirements
 
-theorem equal : Stateless.Equal requirements := by
-  refine specification.equal ?_ ?_ (fun _ _ => 1) (fun run => run.1)
-  · intro base c env
-    obtain ⟨out, events, _, ran, bound, result, allowed⟩ := run_call c.2 env
-    exact ⟨out, events, ran, bound, result, fun e hit access member =>
-      (List.mem_singleton.mp member).symm ▸ allowed e hit⟩
-  · intro base c d envC envD same profile
-    obtain ⟨imageC, c⟩ := c
-    obtain ⟨imageD, d⟩ := d
-    obtain ⟨sameImage, publicRegisters⟩ := same
-    change imageC = imageD at sameImage
-    subst imageD
-    obtain ⟨outC, eventsC, left, runC, _, _, _⟩ := run_call c envC
-    obtain ⟨outD, eventsD, right, runD, _, _, _⟩ := run_call d envD
-    have sameEvents := trace_public publicRegisters left right
-    rw [← sameEvents] at runD
-    exact ⟨outC, outD, _, _, ⟨runC, rfl⟩, ⟨runD, rfl⟩⟩
+theorem equal : Stateless.Equal requirements :=
+  specification.equal complete timing (fun _ _ => 1) (fun run => run.1)
 
 #print axioms equal
 
