@@ -1,4 +1,5 @@
 import Proofs.KzgChallenge.ARMSha
+import Proofs.BlsFp12Mul.ARMViewReplay
 import Proofs.KzgChallenge.ARMHeader
 
 set_option autoImplicit false
@@ -25,7 +26,7 @@ def frame (s : State) : Region := stackRegion s.sp 512
 def sharedRegions (image : Image) (base : Word) (s : State) : List Region :=
   let d := address image base .digest
   [blobRegion s, commitmentRegion s, domainRegion base, capacityRegion s, ⟨base, 232⟩,
-   callerImage (address image base .hash),
+   hashRegion image base,
    Crypto.Kzg.FrFromDigest.ARM64.codeRegion d, Crypto.Kzg.FrFromDigest.ARM64.multiplyRegion d,
    Crypto.Kzg.FrFromDigest.ARM64.radixRegion d, Crypto.Kzg.FrFromDigest.ARM64.constantsRegion d]
 
@@ -37,6 +38,9 @@ def scope (image : Image) (base : Word) (s : State) : BorrowScope where
 
 structure Invocation (image : Image) (base : Word) where
   cpu : State
+  original : State
+  projected : cpu = Crypto.BlsFp12Mul.ARM64.view (scope image base cpu) original
+  originalCode : ∀ r, (text image base r).CodeLoaded original.mem
   blob : Blob
   commitment : Bytes48
   pc : cpu.pc = base

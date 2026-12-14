@@ -46,7 +46,9 @@ def Call.Result (c : Call base) (out : State) : Prop :=
   | .inr b => Short.Result b out.cpu
 
 def Call.Run (c : Call base) (env : c.Environment) (events : List InstructionObservation) (out : State) :=
-  FramedSchedule (text c.image base) env modelStep (modelEnvironment env) 0 ⟨c.cpu, c.fpcr⟩ events out
+  match c.input with
+  | .inl _ => FullSchedule c.image base env c.fpcr c.cpu events out
+  | .inr _ => FramedSchedule (text c.image base) env modelStep (modelEnvironment env) 0 ⟨c.cpu, c.fpcr⟩ events out
 
 structure Public (c d : Call base) : Prop where
   image : c.image = d.image
@@ -58,7 +60,7 @@ structure Public (c d : Call base) : Prop where
   scratch : c.cpu.readReg64 .x2 = d.cpu.readReg64 .x2
   size : (allocation c.cpu).bytes = (allocation d.cpu).bytes
 
-def specification : BorrowedNative where
+noncomputable def specification : BorrowedNative where
   State := State
   Event := InstructionObservation
   Call := Call
@@ -69,7 +71,7 @@ def specification : BorrowedNative where
   environmentAccess env tick state := env.event tick state.cpu
   permittedEnvironment env tick state := env.accesses tick state.cpu trivial
   result := Call.Result
-  stepBound := fun _ => stepBound
+  stepBound := fun {base} c => fullBound c.image base c.cpu
   scheduled := Call.Run
   costed := fun c env profile events out cost => c.Run env events out ∧ cost = (events.map profile).sum
   samePublic := Public
@@ -77,13 +79,13 @@ def specification : BorrowedNative where
 private theorem complete : specification.Complete := by
   intro base c env
   obtain ⟨image, fpcr, a | b⟩ := c
-  · obtain ⟨out, events, _, run, bound, result, owned⟩ := a.execute env
-    refine ⟨⟨out, fpcr⟩, events, lift_schedule run fpcr, bound,
+  · obtain ⟨out, events, _, run, bound, result, owned⟩ := a.execute env fpcr
+    refine ⟨⟨out, fpcr⟩, events, run, bound,
       ⟨rfl, result, result.value.trans (referenceBytes_eq_computeChallenge _ _)⟩, ?_⟩
     intro e hit access member
     exact (List.mem_singleton.mp member).symm ▸ owned e hit
   · obtain ⟨out, run, bound, result, owned⟩ := b.execute env
-    refine ⟨⟨out, fpcr⟩, b.events, lift_schedule run fpcr, bound, ⟨rfl, result⟩, ?_⟩
+    refine ⟨⟨out, fpcr⟩, b.events, lift_schedule run fpcr, Nat.le_trans bound (Nat.le_add_right _ _), ⟨rfl, result⟩, ?_⟩
     intro e hit access member
     exact (List.mem_singleton.mp member).symm ▸ owned e hit
 
@@ -98,12 +100,12 @@ private theorem timing : specification.Timing := by
   | inl a =>
     cases b with
     | inl b =>
-      obtain ⟨s, events, left, runA, _⟩ := a.execute envC
-      obtain ⟨t, other, right, runB, _⟩ := b.execute envD
+      obtain ⟨s, events, left, runA, _⟩ := a.execute envC x
+      obtain ⟨t, other, right, runB, _⟩ := b.execute envD y
       have agreed : SamePublic a.project b.project := ⟨stack, link, output, blob, commitment, scratch⟩
       have eq := trace_public agreed left right
       subst other
-      exact ⟨⟨s, x⟩, ⟨t, y⟩, events, _, ⟨lift_schedule runA x, rfl⟩, ⟨lift_schedule runB y, rfl⟩⟩
+      exact ⟨⟨s, x⟩, ⟨t, y⟩, events, _, ⟨runA, rfl⟩, ⟨runB, rfl⟩⟩
     | inr b =>
       change (allocation a.cpu).bytes = (allocation b.cpu).bytes at size
       exact False.elim ((Nat.not_lt.mpr a.enough) (show (allocation a.cpu).bytes < 131240 by rw [size]; exact b.short))
@@ -126,7 +128,7 @@ private theorem timing : specification.Timing := by
 
 namespace kzg_challenge
 
-def requirements : Stateless.Requirements := specification.requirements
+noncomputable def requirements : Stateless.Requirements := specification.requirements
 
 theorem equal : Stateless.Equal requirements :=
   specification.equal complete timing (fun _ _ => 1) (fun run => run.1)

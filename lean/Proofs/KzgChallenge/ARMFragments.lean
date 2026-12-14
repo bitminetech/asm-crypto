@@ -17,12 +17,12 @@ def chunks (image : Image) : List (Array UInt8) :=
 
 theorem chunk_code (image : Image) (base : BitVec 64) :
     routineImage (chunks image) base = codeAt image.linked base := by
-  have each : (routineImage (chunks image) 0#64).code = (codeAt image.linked 0#64).code := by
+  change routineImage (Qualified.chunks image.delivery) base = _
+  rw [Qualified.delivery_image]
+  have eq : image.delivery.instructions.toList = image.linked.code.toList := by
     cases image <;> decide +kernel
-  change { Arm64.Program.ofSvc Arm64.noSyscalls with
-    base := base, code := (routineImage (chunks image) 0#64).code } = _
-  rw [each]
-  rfl
+  unfold Qualified.program codeAt
+  rw [eq]
 
 inductive Fragment where
   | enter | capacity | entry | blobTail | digestArgs | leaveSuccess | exit

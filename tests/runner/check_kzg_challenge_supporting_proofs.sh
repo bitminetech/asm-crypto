@@ -12,7 +12,5 @@ lake env lean --trust=0 --tstack=400000 tests/runner/lean/ExpectedKzgChallenge.l
 lake env lean tests/runner/lean/KzgChallengeVectors.lean > "$output/kzg-challenge-vectors.log"
 lake env lean tests/runner/lean/CheckKzgChallenge.lean > "$output/kzg-challenge-axioms.log"
 python3 -I tests/runner/check_kzg_challenge_linked_images.py --mutations > "$output/kzg-challenge-artifacts.json"
-python3 -I tests/runner/replay_audited_proofs.py Proofs.KzgChallenge "$output/kzg-challenge-axioms.log" \
-  --isa-module ARM64 Proofs.KzgChallenge.ARMEqual --isa-module X86_64 Proofs.KzgChallenge.X86Equal \
-  --isa-module RISCV64 Proofs.KzgChallenge.RISCVEqual > "$output/kzg-challenge-kernel.log" 2>&1
+python3 -I tests/runner/kzg_challenge_replay.py "$output/kzg-challenge-axioms.log" > "$output/kzg-challenge-kernel.log"
 python3 -I tests/runner/hmac_equal.py report --kzg-challenge

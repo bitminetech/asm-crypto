@@ -23,7 +23,7 @@ theorem digest_from_memory (m : Arm64.Memory) (p : BitVec 64) (value : ScalarByt
   have byte := congrArg (fun v : Vector (BitVec 8) 32 => UInt8.ofBitVec v[i]) agrees
   simpa [memoryBytes32, digestAt, _root_.AES128GHASH.RV64.octets] using byte
 
-theorem execute_hash (image : Image) (base : BitVec 64) (s : State) (blob : Blob)
+theorem execute_hash (image : Image) (base : BitVec 64) (slow : image.fast = false) (s : State) (blob : Blob)
     (commitment : Bytes48) (pc : s.pc = address image base .hash) (live : s.status = .Running)
     (workspace : EncodedByteList s.mem (s.readReg64 .x0) (message blob commitment))
     (resources : ShaResources (address image base .hash) s 131200) :
@@ -35,7 +35,7 @@ theorem execute_hash (image : Image) (base : BitVec 64) (s : State) (blob : Blob
     (by change 131200 ≤ 131200; decide) (by change 131200 < 2 ^ 64; decide)
     length workspace resources pc live
   obtain ⟨out, events, result⟩ := sha_actual_call entry
-  exact ⟨out, events, sha_in_linked_image (image := image) (base := base) result, result,
+  exact ⟨out, events, sha_in_linked_image slow (image := image) (base := base) result, result,
     digest_from_memory _ _ _ result.digest⟩
 
 end Crypto.Kzg.Challenge.ARM64

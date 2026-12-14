@@ -1,4 +1,4 @@
-import Proofs.KzgChallenge.ARMHashEntry
+import Proofs.KzgChallenge.ARMDispatch
 import Proofs.KzgChallenge.ARMPlatform
 
 set_option autoImplicit false
@@ -34,9 +34,8 @@ structure HashPath {image : Image} {base : Word} (c : Invocation image base)
   prepareLength : wrapper.length = 32809
   prepareTrace : wrapper = beforeBlob c.cpu ++ beforeHash image outBlob
   preparePlatform : RegisterFrame keepPlatformRegister c.cpu (hashEntry image base outBlob)
-  hash : LinkedExecution (text image base) (hashEntry image base outBlob) hashTrace out
-  result : ShaCallResult (address image base .hash) (hashEntry image base outBlob) out
-    (message c.blob c.commitment) hashTrace
+  hash : HashRun c outBlob wrapper out hashTrace
+  result : HashResult c (hashEntry image base outBlob) out
   digest : Crypto.Kzg.FrFromDigest.digestAt out.mem ((scratchData c.cpu) + 131200#64) =
     (Crypto.Reference.sha256 (message c.blob c.commitment)).2
 
@@ -106,32 +105,14 @@ theorem prepare_hash_path {image : Image} {base : Word} (c : Invocation image ba
   · rw [List.length_append, steps, tailLen]
   · rw [startTrace, tailTrace]
 
-private theorem execute_hash_stage {image : Image} {base : Word} (c : Invocation image base)
-    (outBlob : State) (progress : BlobCopyPrefix (blobStart c.cpu) outBlob 8192 8192)
-    {events : List InstructionObservation}
-    (initialized : LinkedExecution (text image base) c.cpu events (hashEntry image base outBlob)) :
-    ∃ out hashTrace,
-      LinkedExecution (text image base) (hashEntry image base outBlob) hashTrace out ∧
-      ShaCallResult (address image base .hash) (hashEntry image base outBlob) out
-        (message c.blob c.commitment) hashTrace ∧
-      Crypto.Kzg.FrFromDigest.digestAt out.mem ((scratchData c.cpu) + 131200#64) =
-        (Crypto.Reference.sha256 (message c.blob c.commitment)).2 := by
-  have le := initialized.keeps_code (c.load .hash)
-  have resources := hash_entry_ready c outBlob progress le
-  have live := (hash_entry_regs c outBlob progress).2.2.2.2.2.2
-  obtain ⟨out, body, verified, result, digest⟩ :=
-    execute_hash image base (hashEntry image base outBlob) c.blob c.commitment rfl live resources.1 resources.2
-  rw [(hash_entry_regs c outBlob progress).2.1] at digest
-  exact ⟨out, body, verified, result, digest⟩
-
 theorem complete_hash_path {image : Image} {base : Word} (c : Invocation image base)
     (outBlob : State) (progress : BlobCopyPrefix (blobStart c.cpu) outBlob 8192 8192)
     (platform : RegisterFrame keepPlatformRegister c.cpu outBlob)
     (copied : ∃ events, LinkedExecution (text image base) c.cpu events outBlob ∧ events.length = 32799 ∧ events = beforeBlob c.cpu) :
     ∃ out wrapper hashTrace, HashPath c outBlob out wrapper hashTrace := by
   obtain ⟨head, initial, length, trace, regs⟩ := prepare_hash_path c outBlob progress platform copied
-  obtain ⟨out, hash, ran, result, digest⟩ := execute_hash_stage c outBlob progress initial
-  exact ⟨out, head, hash, progress, initial, length, trace, regs, ran, result, digest⟩
+  obtain ⟨out, hash, ran, digest⟩ := dispatch c outBlob progress initial
+  exact ⟨out, head, hash, progress, initial, length, trace, regs, ran, ran.result progress initial, digest⟩
 
 theorem wrapper_runs_hash {image : Image} {base : Word} (c : Invocation image base) :
     ∃ outBlob out wrapper hashTrace, HashPath c outBlob out wrapper hashTrace := by

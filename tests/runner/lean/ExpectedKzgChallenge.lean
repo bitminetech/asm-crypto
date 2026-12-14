@@ -11,6 +11,21 @@ open Crypto.Kzg.FrFromDigest.ARM64 (encode)
 
 example : Stateless.Equal specification.requirements := kzg_challenge.equal
 
+private def expectedSHA (i : Image) (base : Word) : Arm64.Program :=
+  let target := address i base .hash
+  match i with
+  | .linuxSha | .linuxShaProbe | .macosSha | .windowsSha | .windowsShaProbe => Crypto.ARM64.SHA.program target
+  | .linux | .linuxProbe | .macos | .windows | .windowsProbe => Crypto.ARM64.Imported.program target
+
+example {i base} (a : Full i base) : (expectedSHA i base).CodeLoaded a.cpu.mem := by
+  have eq : expectedSHA i base = text i base .hash := by cases i <;> rfl
+  rw [eq]
+  exact a.load .hash
+
+example {i base} (a : Full i base) (fpcr : BitVec 32) (out : Crypto.ARM64.CallFrame.State)
+    (h : (Call.mk i fpcr (.inl a)).Result out) :
+    Crypto.ARM64.SHA.PreservedVectors a.cpu out.cpu := h.2.1.abi.vectors
+
 example {image base} (a : Full image base) (fpcr : BitVec 32) (out : Crypto.ARM64.CallFrame.State)
     (h : (Call.mk image fpcr (.inl a)).Result out) :
     out.fpcr = fpcr ∧ out.cpu.readReg64 .x0 = 0#64 ∧

@@ -106,19 +106,38 @@ theorem hash_public {image : Image} {base : Word} {a b : Invocation image base}
   let t := hashEntry image base outB
   have l := hash_entry_regs a outA left.copy
   have r := hash_entry_regs b outB right.copy
-  obtain ⟨lExtent, lEntry⟩ := left.result.caller
-  obtain ⟨rExtent, rEntry⟩ := right.result.caller
-  have agrees : SamePublicCall s t := by
-    refine ⟨l.1.trans (same.work.trans r.1.symm),
-      l.2.1.trans ((congrArg (· + 131200#64) same.work).trans r.2.1.symm),
-      l.2.2.2.2.1.trans ((congrArg (· - 96#64) same.stack).trans r.2.2.2.2.1.symm),
-      l.2.2.2.2.2.1.trans r.2.2.2.2.2.1.symm, ?_⟩
-    exact lEntry.offsetValue.trans rEntry.offsetValue.symm
-  have length : (message a.blob a.commitment).bytes.size = (message b.blob b.commitment).bytes.size := by
-    rw [message_size, message_size]
-  exact (sha256_observations_equal (address image base .hash) s t _ _
-    (caller_entry_inputs _ _ _ lExtent lEntry) (caller_entry_inputs _ _ _ rExtent rEntry)
-    agrees length hashedA hashedB _ _ left.result.trace right.result.trace).1
+  have first := left.hash
+  have second := right.hash
+  clear left right
+  cases first with
+  | scalar slow _ first =>
+    cases second with
+    | sha fast => simp [slow] at fast
+    | scalar _ _ second =>
+      obtain ⟨lExtent, lEntry⟩ := first.caller
+      obtain ⟨rExtent, rEntry⟩ := second.caller
+      have agrees : SamePublicCall s t := by
+        refine ⟨l.1.trans (same.work.trans r.1.symm),
+          l.2.1.trans ((congrArg (· + 131200#64) same.work).trans r.2.1.symm),
+          l.2.2.2.2.1.trans ((congrArg (· - 96#64) same.stack).trans r.2.2.2.2.1.symm),
+          l.2.2.2.2.2.1.trans r.2.2.2.2.2.1.symm, ?_⟩
+        exact lEntry.offsetValue.trans rEntry.offsetValue.symm
+      have length : (message a.blob a.commitment).bytes.size = (message b.blob b.commitment).bytes.size := by
+        rw [message_size, message_size]
+      exact (sha256_observations_equal (address image base .hash) s t _ _
+        (caller_entry_inputs _ _ _ lExtent lEntry) (caller_entry_inputs _ _ _ rExtent rEntry)
+        agrees length _ _ _ _ first.trace second.trace).1
+  | sha fast _ _ projectA argsA ranA =>
+    cases second with
+    | scalar slow => simp [fast] at slow
+    | sha _ _ _ projectB argsB ranB =>
+      have link := l.2.2.2.2.2.1.trans r.2.2.2.2.2.1.symm
+      rw [projectA, projectB] at link
+      have eq := Accelerated.same_trace ranA.hash ranB.hash
+        (argsA.stack.trans ((congrArg (· - 96#64) same.stack).trans argsB.stack.symm))
+        (argsA.input.trans (same.work.trans argsB.input.symm))
+        (argsA.output.trans ((congrArg (· + 131200#64) same.work).trans argsB.output.symm)) link
+      exact congrArg (List.map Crypto.ARM64.SHA.Event.observation) eq
 
 theorem before_blob_public {image : Image} {base : Word} {a b : Invocation image base}
     (same : SamePublic a b) :

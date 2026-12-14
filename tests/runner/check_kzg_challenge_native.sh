@@ -13,7 +13,11 @@ esac
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT HUP INT TERM
 python3 -I "$root/tests/generator/kzg_challenge_native_vectors.py" > "$tmp/challenge.bin"
-for profile in x86_64 x86_64-sha arm64 arm64-sha riscv64; do
+profile_check() (
+    profile=$1
+    work=$tmp
+    tmp=$work/$profile
+    mkdir "$tmp"
     isa=${profile%-sha}
     suffix=${profile#"$isa"}
     case "$isa" in
@@ -32,9 +36,26 @@ for profile in x86_64 x86_64-sha arm64 arm64-sha riscv64; do
             -c "$tmp/source.s" -o "$tmp/direct.o"
         clang --target="$target" $march -std=c11 -Wall -Wextra -Werror -O2 -static -fuse-ld=lld \
             -Iplatform/linux "$runner_dir/kzg_challenge_native.c" "$runner_dir/abi_$isa.s" "$tmp/direct.o" "$archive" -o "$tmp/direct"
-        "$@" "$tmp/direct" < "$tmp/challenge.bin"
+        "$@" "$tmp/direct" < "$work/challenge.bin"
     fi
     if [ "$mode" != "--direct-only" ]; then
         "$@" "$build/linux-$isa/runner$suffix" "$vectors" kzg-official.bin kzg-generated.bin
     fi
+)
+
+# Compile each ISA independently, keeping its two feature profiles together.
+check_isa() {
+    profile_check "$1"
+    if [ "$1" != riscv64 ]; then
+        profile_check "$1-sha"
+    fi
+}
+check_isa x86_64 >"$tmp/x86_64.log" & xpid=$!
+check_isa arm64 >"$tmp/arm64.log" & apid=$!
+check_isa riscv64 >"$tmp/riscv64.log" & rpid=$!
+failed=0
+for pid in "$xpid" "$apid" "$rpid"; do
+    wait "$pid" || failed=1
 done
+cat "$tmp/x86_64.log" "$tmp/arm64.log" "$tmp/riscv64.log"
+exit "$failed"

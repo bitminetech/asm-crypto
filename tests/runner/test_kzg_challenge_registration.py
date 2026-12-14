@@ -1,14 +1,18 @@
 #!/usr/bin/env python3
 """Check that the KZG challenge receipt authorizes only that wrapper."""
 
+import io
 import json
 from pathlib import Path
 import sys
 from tempfile import TemporaryDirectory
 import unittest
+from unittest.mock import patch
+from subprocess import CompletedProcess
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from hmac_equal import KZG_CHALLENGE, expected_statement, source_digest
+from kzg_challenge_replay import replay
 from tick_tables import ISAS, table
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -18,6 +22,26 @@ CALLER = "crypto_kzg_compute_challenge"
 
 
 class KzgChallengeRegistrationTests(unittest.TestCase):
+    def test_fresh_replay_requires_one_claim_per_isa(self):
+        claims = list(KZG_CHALLENGE.theorems)
+        self.assertEqual(len(claims), 3)
+        with TemporaryDirectory() as folder, patch("kzg_challenge_replay.subprocess.run") as run:
+            audit = Path(folder) / "audit"
+            for invalid in (claims[1:], claims + claims[:1], claims[:2] + claims[:1],
+                            claims[:2] + ["Crypto.Kzg.Challenge.ARM64.other.equal"]):
+                audit.write_text("".join(f"AXIOMS PASS {name}: []\n" for name in invalid))
+                with self.assertRaises(ValueError):
+                    replay(ROOT, ROOT, audit, io.StringIO())
+            run.assert_not_called()
+
+    def test_replay_rejects_mismatched_kernel_transcript(self):
+        with TemporaryDirectory() as folder, patch("kzg_challenge_replay.subprocess.run") as run:
+            audit = Path(folder) / "audit"
+            audit.write_text("".join(f"AXIOMS PASS {name}: []\n" for name in KZG_CHALLENGE.theorems))
+            run.return_value = CompletedProcess([], 0, "KERNEL PASS other.equal\n")
+            with self.assertRaisesRegex(ValueError, "Unexpected fresh replay"):
+                replay(ROOT, ROOT, audit, io.StringIO())
+
     def test_ci_runs_the_registered_proof(self):
         ci = (ROOT / ".github/workflows/ci.yml").read_text()
         job = ci.split("  kzg-challenge-proofs:\n", 1)[1].split("\n  kzg-fr-from-u64-proofs:", 1)[0]

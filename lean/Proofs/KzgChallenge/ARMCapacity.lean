@@ -18,6 +18,7 @@ open Crypto.HMACSHA256.ARM64 (saveCode restoreCode)
 
 inductive Profile where
   | linux | linuxSha | windows | windowsSha | macos | macosSha
+  | linuxProbe | linuxShaProbe | windowsProbe | windowsShaProbe
   deriving DecidableEq
 
 def Profile.probe : Profile → Linked
@@ -27,6 +28,10 @@ def Profile.probe : Profile → Linked
   | .windowsSha => windows_arm64_sha_probe
   | .macos => macos_arm64_probe
   | .macosSha => macos_arm64_sha_probe
+  | .linuxProbe => linux_arm64_probe
+  | .linuxShaProbe => linux_arm64_sha_probe
+  | .windowsProbe => windows_arm64_probe
+  | .windowsShaProbe => windows_arm64_sha_probe
 
 def Profile.delivery : Profile → Linked
   | .linux => linux_arm64_runner
@@ -35,6 +40,10 @@ def Profile.delivery : Profile → Linked
   | .windowsSha => windows_arm64_sha_runner
   | .macos => macos_arm64_probe
   | .macosSha => macos_arm64_sha_probe
+  | .linuxProbe => linux_arm64_probe
+  | .linuxShaProbe => linux_arm64_sha_probe
+  | .windowsProbe => windows_arm64_probe
+  | .windowsShaProbe => windows_arm64_sha_probe
 
 def program (image : Linked) (base : BitVec 64) : Arm64.Program :=
   { Arm64.Program.ofSvc Arm64.noSyscalls with
@@ -132,7 +141,7 @@ theorem delivery_segment (profile : Profile) (segment : Segment) :
     checkStraightLine (routineImage (chunks profile.delivery)) segment.offset segment.ops = true := by
   cases profile <;> cases segment <;> decide +kernel
 
-private theorem delivery_image (profile : Profile) (base : BitVec 64) :
+theorem delivery_image (profile : Profile) (base : BitVec 64) :
     routineImage (chunks profile.delivery) base = program profile.delivery base := by
   have bytes : (routineImage (chunks profile.delivery) 0#64).code =
       (program profile.delivery 0#64).code := by cases profile <;> decide +kernel

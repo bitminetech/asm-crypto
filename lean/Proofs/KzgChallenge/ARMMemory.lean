@@ -29,7 +29,7 @@ private theorem same_memory_read {s t : State} {p : BitVec 64} {n : Nat}
   exact read
 
 set_option maxHeartbeats 4000000 in
-private theorem permitted_read (op : Instr) (allowed : permittedInstruction op = true) (s : State)
+theorem permitted_read (op : Instr) (allowed : permittedInstruction op = true) (s : State)
     (p : BitVec 64) (n : Nat) (read : s.mem.canRead p n = true) :
     (Arm64.execInstWithSvc Arm64.noSyscalls op s).mem.canRead p n = true := by
   cases op <;> simp only [permittedInstruction, Bool.false_eq_true] at allowed

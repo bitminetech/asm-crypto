@@ -79,7 +79,7 @@ theorem child_stack {image : Image} {base : Word} (c : Invocation image base) (o
   congr 1
   bv_omega
 
-theorem hash_entry_ready {image : Image} {base : Word} (c : Invocation image base) (outBlob : State)
+theorem hash_entry_ready {image : Image} (slow : image.fast = false) {base : Word} (c : Invocation image base) (outBlob : State)
     (copied : BlobCopyPrefix (blobStart c.cpu) outBlob 8192 8192)
     (code : (text image base .hash).CodeLoaded (committed outBlob).mem) :
     EncodedByteList (hashEntry image base outBlob).mem
@@ -93,7 +93,8 @@ theorem hash_entry_ready {image : Image} {base : Word} (c : Invocation image bas
   have h := hash_entry_regs c outBlob copied
   have w := c.exclusive_valid (r := workRegion c.cpu) (by simp [exclusiveRegions])
   have f := c.exclusive_valid (r := frame c.cpu) (by simp [exclusiveRegions])
-  have shaIn : sha ∈ sharedRegions image base c.cpu := by simp [sha, sharedRegions]
+  have shaIn : sha ∈ sharedRegions image base c.cpu := by
+    simp [sha, sharedRegions, hashRegion, slow, callerImage]
   have fIn : frame c.cpu ∈ exclusiveRegions c.cpu := by simp [exclusiveRegions]
   have wIn : workRegion c.cpu ∈ exclusiveRegions c.cpu := by simp [exclusiveRegions]
   have readable (r : Region) (inside : ∀ p, r.Contains p → (scope image base c.cpu).protected p) :
@@ -141,6 +142,7 @@ theorem hash_entry_ready {image : Image} {base : Word} (c : Invocation image bas
     rw [BitVec.toNat_add, Nat.mod_mod_of_dvd _ (by decide : 8 ∣ 2 ^ 64)]
     change (((scratchData c.cpu)).toNat + 131200) % 8 = 0
     omega
+  simp only [text, slow, Bool.false_eq_true, if_false] at code
   refine ⟨?_, ⟨code, ?_, ?_, spAligned, spRoom, ?_, ?_, ?_, c.shared_valid shaIn, (fun p hit => digestSep p hit.symm),
     ?_, ?_, ?_, ?_, readable m (fun p hit => .inr ⟨_, wIn, mSub p hit⟩),
     readable st (fun p hit => .inr ⟨_, fIn, stSub p hit⟩),

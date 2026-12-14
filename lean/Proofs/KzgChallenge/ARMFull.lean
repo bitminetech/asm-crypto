@@ -1,4 +1,4 @@
-import Proofs.KzgChallenge.ARMTrace
+import Proofs.KzgChallenge.ARMSchedule
 import Proofs.BlsFp12Mul.ARMViewReplay
 
 set_option autoImplicit false
@@ -65,12 +65,18 @@ private theorem codeHeld (c : Full image base) (r : Routine) (i : Nat)
       cases image <;> decide +kernel
     rw [size] at hi
     exact hi
-  | hash => exact inside (callerImage (address image base .hash)) (by simp [sharedRegions]) hi
+  | hash =>
+    have k := inside (hashRegion image base) (by simp [sharedRegions])
+    cases fast : image.fast <;> simp only [text, hashRegion, fast, Bool.false_eq_true, if_false, if_true] at hi k ⊢
+    all_goals exact k hi
   | digest => exact inside (Crypto.Kzg.FrFromDigest.ARM64.codeRegion (address image base .digest)) (by simp [sharedRegions]) hi
   | multiply => exact inside (Crypto.Kzg.FrFromDigest.ARM64.multiplyRegion (address image base .digest)) (by simp [sharedRegions]) hi
 
 noncomputable def Full.project (c : Full image base) : Invocation image base where
   cpu := view (scope image base c.cpu) c.cpu
+  original := c.cpu
+  projected := rfl
+  originalCode := c.load
   blob := c.blob
   commitment := c.commitment
   pc := c.pc
@@ -103,7 +109,7 @@ structure Full.Result (c : Full image base) (out : State) : Prop where
   value : encode (readLimbs out.mem (resultRegion c.cpu).base) = referenceBytes c.blob c.commitment
   returned : out.pc = c.cpu.readReg64 .lr
   live : out.status = .Running
-  abi : ModeledCPUABI c.cpu out
+  abi : ProfileABI image c.cpu out
   frame : ∀ p, (scope image base c.cpu).protected p → ¬(scope image base c.cpu).exclusive p →
     out.mem.cells p = c.cpu.mem.cells p
 
@@ -116,7 +122,8 @@ private theorem transport_full {image : Image} {base : Word} {c : Full image bas
   refine ⟨(reg _).trans result.success, ?_, (congrArg State.pc cpu).symm.trans result.returned,
     (congrArg State.status cpu).symm.trans result.live,
     ⟨?_, (congrArg State.sp cpu).symm.trans result.abi.stack,
-      (congrArg State.vregs cpu).symm.trans result.abi.vectors,
+      (vector_registers (congrArg State.vregs cpu).symm).trans result.abi.vectors,
+      fun slow => (congrArg State.vregs cpu).symm.trans (result.abi.scalar slow),
       (congrArg State.fpsr cpu).symm.trans result.abi.fpsr,
       (congrArg State.tpidrEl0 cpu).symm.trans result.abi.threadPointer⟩,
     fun p held outside => (cells p held).symm.trans (result.frame p held outside)⟩
@@ -126,27 +133,43 @@ private theorem transport_full {image : Image} {base : Word} {c : Full image bas
   · funext i
     exact (reg _).trans (congrFun result.abi.nonvolatile i)
 
-theorem Full.execute (c : Full image base) (env : BorrowEnvironment (scope image base c.cpu) (fun _ => True)) :
+set_option maxHeartbeats 2200000 in
+theorem Full.execute (c : Full image base) (env : BorrowEnvironment (scope image base c.cpu) (fun _ => True))
+    (fpcr : BitVec 32) :
     ∃ out events, Trace c.project events ∧
-      LinkedSchedule (text image base) env 0 c.cpu events out ∧ events.length ≤ stepBound ∧ Full.Result c out ∧
+      FullSchedule image base env fpcr c.cpu events ⟨out, fpcr⟩ ∧
+      events.length ≤ fullBound image base c.cpu ∧ Full.Result c out ∧
       ∀ e ∈ events, CallAccess (scope image base c.cpu) (observedAccessEvent e) := by
   obtain ⟨copied, hashed, head, sha, hash⟩ := wrapper_runs_hash c.project
   obtain ⟨before, args, digest, returned⟩ := wrapper_runs_digest hash
   obtain ⟨small, path, bound, result⟩ := finish_run returned
-  have owned := path.borrowed_accesses c.project.authority
+  obtain ⟨serialHash, liveHash, seen, outsideHash, start, regs, memory, headAccess⟩ :=
+    schedule_head hash.prepare hash.hash env fpcr
+  have tailAccess := path.borrowed_accesses hash.result.rights
   obtain ⟨serial, ran, exactView, frame⟩ :=
-    restore_linked_path (scope := scope image base c.cpu) path c.cpu rfl
+    restore_linked_path (scope := scope image base c.cpu) path serialHash seen
   have original : Full.Result c serial := by
     rw [exactView] at result
     refine ⟨result.success, ?_, result.returned, result.live,
-      ⟨result.abi.nonvolatile, result.abi.stack, result.abi.vectors, result.abi.fpsr, result.abi.threadPointer⟩, ?_⟩
+      ⟨result.abi.nonvolatile, result.abi.stack, result.abi.vectors, result.abi.scalar,
+       result.abi.fpsr, result.abi.threadPointer⟩, ?_⟩
     · have bytes := result.value
       simp only [Crypto.BlsFp12Mul.ARM64.view_mem, Digest.readLimbs_view] at bytes
       exact bytes
     · intro p held outside
-      exact frame p outside
-  obtain ⟨out, scheduled, cpu, cells⟩ := ran.scheduled_owned env owned 0 c.cpu rfl (fun _ _ => rfl)
-  exact ⟨out, _, ⟨copied, hashed, before, head, sha, args, digest, hash, returned, rfl⟩,
-    scheduled, bound, transport_full cpu cells original, owned⟩
+      exact (frame p outside).trans (outsideHash p outside)
+  obtain ⟨out, scheduled, cpu, cells⟩ := ran.scheduled_owned env tailAccess
+    (head.length + sha.length) liveHash regs memory
+  refine ⟨out, _, ⟨copied, hashed, before, head, sha, args, digest, hash, returned, rfl⟩,
+    ⟨head, sha, (args ++ digest) ++ returnEvents before, liveHash, ?_, start,
+      Crypto.Kzg.FrPow.ARM64.lift_schedule scheduled fpcr⟩,
+    bound, transport_full cpu cells original, ?_⟩
+  · simp only [List.append_assoc]
+  · intro e member
+    rw [List.append_assoc (head ++ sha ++ args), List.append_assoc (head ++ sha)] at member
+    rcases List.mem_append.mp member with early | late
+    · exact headAccess e early
+    · rw [← List.append_assoc] at late
+      exact tailAccess e late
 
 end Crypto.Kzg.Challenge.ARM64

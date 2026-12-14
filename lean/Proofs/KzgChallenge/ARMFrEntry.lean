@@ -48,18 +48,50 @@ theorem fr_stack {image : Image} {base : Word} {c : Invocation image base}
   congr 1
   bv_omega
 
-private theorem mirrored {image : Image} {base : Word} {c : Invocation image base}
-    {outBlob hashed : State} {wrapper sha : List InstructionObservation}
-    (run : HashPath c outBlob hashed wrapper sha) :
-    LinkedExecution (text image base) c.cpu (wrapper ++ sha) hashed :=
-  run.prepare.append run.hash
-
-private theorem sha_frame_bytes {image : Image} {base : Word}
+theorem sha_frame_bytes {image : Image} {base : Word}
     {c : Invocation image base} {outBlob hashed : State} {wrapper sha : List InstructionObservation}
     (run : HashPath c outBlob hashed wrapper sha)
     (p : Word) (outside : ¬(scope image base c.cpu).exclusive p) :
     hashed.mem.cells p = c.cpu.mem.cells p :=
-  linked_frame (mirrored run) c.authority p outside run.result.running
+  by
+    have stackIn : frame c.cpu ∈ exclusiveRegions c.cpu := by simp [exclusiveRegions]
+    have workIn : workRegion c.cpu ∈ exclusiveRegions c.cpu := by simp [exclusiveRegions]
+    have stackAway : ¬(Accelerated.nested c.cpu.sp).Contains p := fun hit => outside ⟨_, stackIn,
+      regionSlice_inside _ _ _ (c.exclusive_valid stackIn) (by change _ ≤ 512; decide) _ hit⟩
+    have digestAway : ¬(hashOutput (scratchData c.cpu)).Contains p := fun hit => outside ⟨_, workIn,
+      regionSlice_inside _ _ _ (c.exclusive_valid workIn) (by change _ ≤ 131232; decide) _ hit⟩
+    exact (run.result.frame p stackAway digestAway).trans
+      (linked_frame run.prepare c.authority p outside (hash_entry_regs c outBlob run.copy).2.2.2.2.2.2)
+
+theorem HashPath.loaded {image : Image} {base : Word}
+    {c : Invocation image base} {outBlob hashed : State} {wrapper sha : List InstructionObservation}
+    (run : HashPath c outBlob hashed wrapper sha) (r : Routine) :
+    (text image base r).CodeLoaded hashed.mem := by
+  obtain ⟨align, fits, bytes⟩ := codeLoaded_iff.mp (c.load r)
+  apply codeLoaded_iff.mpr
+  refine ⟨align, fits, ?_⟩
+  intro j hj
+  have inside (a : Region) (mem : a ∈ sharedRegions image base c.cpu) (fit : j < a.bytes) :
+      ¬(scope image base c.cpu).exclusive (a.base + BitVec.ofNat 64 j) := by
+    rintro ⟨w, member, hit⟩
+    exact c.borrow w member a mem _ ⟨hit, caller_region_contains_offset a (c.shared_valid mem) j fit⟩
+  have away : ¬(scope image base c.cpu).exclusive ((text image base r).base + BitVec.ofNat 64 j) := by
+    cases r with
+    | wrapper =>
+      apply inside ⟨base, 232⟩ (by simp [sharedRegions])
+      have size : (text image base .wrapper).code.length = 232 := by
+        change (codeAt image.linked 0#64).code.length = _
+        cases image <;> decide +kernel
+      rw [size] at hj
+      exact hj
+    | hash =>
+      have a := inside (hashRegion image base) (by simp [sharedRegions])
+      cases speed : image.fast <;> simp only [text, hashRegion, speed, Bool.false_eq_true, if_false, if_true] at a hj ⊢
+      all_goals exact a hj
+    | digest => exact inside (codeRegion (address image base .digest)) (by simp [sharedRegions]) hj
+    | multiply => exact inside (multiplyRegion (address image base .digest)) (by simp [sharedRegions]) hj
+  have cell := sha_frame_bytes run _ away
+  simpa only [Arm64.Memory.read8, Arm64.Memory.perm, Arm64.Memory.isLazyFree, cell] using bytes j hj
 
 private theorem cons_read64 {image : Image} {base : Word}
     {c : Invocation image base} {outBlob hashed : State} {wrapper sha : List InstructionObservation}
@@ -88,7 +120,6 @@ theorem fr_entry_ready {image : Image} {base : Word} (c : Invocation image base)
   let d := address image base .digest
   let s := frEntry image base hashed
   let st := Crypto.Kzg.FrFromDigest.ARM64.stackRegion s
-  let shaPath := mirrored run
   have g := fr_entry_regs run
   have stEq : st = regionSlice (frame c.cpu) 288 128 := fr_stack run
   have inEq : inputRegion s = hashOutput ((scratchData c.cpu)) :=
@@ -115,12 +146,9 @@ theorem fr_entry_ready {image : Image} {base : Word} (c : Invocation image base)
     intro p hit
     exact hit
   have keepRead (p : Word) (h : (scope image base c.cpu).protected p) : s.mem.canRead p 1 = true :=
-    linked_readable shaPath p 1 (c.readable p h)
+    run.result.readable p h
   have keepWrite (p : Word) (h : (scope image base c.cpu).exclusive p) : s.mem.canWrite p 1 = true := by
-    have same := shaPath.keeps_permissions p
-    have after := c.write p h
-    simp only [Arm64.Memory.canWrite, Arm64.Memory.allPerm, Bool.and_true] at after ⊢
-    exact same ▸ after
+    exact run.result.write p h
   have sp : s.sp.toNat % 16 = 0 := by
     rw [g.2.2.1]
     exact Crypto.HMACSHA256.stackRegion_aligned c.cpu.sp 96 c.stackAligned (by decide)
@@ -147,8 +175,8 @@ theorem fr_entry_ready {image : Image} {base : Word} (c : Invocation image base)
   refine {
     live := g.2.2.2
     pc := rfl
-    image := shaPath.keeps_code (c.load .digest)
-    multiplyImage := shaPath.keeps_code (c.load .multiply)
+    image := run.loaded .digest
+    multiplyImage := run.loaded .multiply
     stackAligned := by
       change (s.sp &&& 15#64 == 0#64) = true
       rw [mode_mask _ sp]

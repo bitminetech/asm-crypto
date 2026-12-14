@@ -42,8 +42,7 @@ theorem wrapper_runs_digest {image : Image} {base : Word} {c : Invocation image 
     {outBlob hashed : State} {head hashEvents : List InstructionObservation}
     (h : HashPath c outBlob hashed head hashEvents) :
     ∃ out wrapper callee, BeforeReturn h out wrapper callee := by
-  have history := h.prepare.append h.hash
-  have before := history.keeps_code (c.load .wrapper)
+  have before := h.loaded .wrapper
   let setup := Crypto.HMACSHA256.ARM64.decodedEvents Fragment.digestArgs.instructions hashed
   have size : setup.length = 3 := by
     simp only [setup, Crypto.HMACSHA256.ARM64.decodedEvents_length]
@@ -102,7 +101,7 @@ theorem restoration_ready {image : Image} {base : Word} {c : Invocation image ba
     congrArg (fun p : Word => (⟨p, 32⟩ : Region)) (fr_entry_regs h).1
   have disposition : before.sp = orig.sp - 96#64 :=
     (Digest.result_control run.digestRun).2.2.stack.trans (fr_entry_regs h).2.2.1
-  have all := ((h.prepare.append h.hash).append run.wrapperPath).append run.calleePath
+  have all := run.wrapperPath.append run.calleePath
   have noHashFrame : hashedStack.Disjoint saved := by
     rw [show hashedStack = regionSlice frameAll 0 416 from child_stack c outBlob h.copy]
     exact regionSlices_disjoint _ _ _ _ _ valid (by decide) (by change _ ≤ 512; decide)
@@ -117,12 +116,11 @@ theorem restoration_ready {image : Image} {base : Word} {c : Invocation image ba
       rw [show hashDst = hashOutput ((scratchData orig)) from child_output c outBlob h.copy]
       intro hit
       exact awayWork (regionSlice_inside _ _ _ w (by change _ ≤ 131232; decide) p hit)
-    have hashCorner : hashedStack.Valid := h.result.caller.elim fun _ entry => entry.stackValid
-    have writes := h.result.frame p
-      (caller_outside_delta hashedStack hashCorner p (fun hit => noHashFrame p ⟨hit, hi⟩))
-      (caller_outside_delta hashDst
-        (by rw [show hashDst = hashOutput ((scratchData orig)) from child_output c outBlob h.copy]
-            exact regionSlice_valid _ _ _ w (by change _ ≤ 131232; decide)) p awayHashDst)
+    have writes := h.result.frame p (fun hit => noHashFrame p ⟨by
+      rw [show hashedStack = regionSlice frameAll 0 416 from child_stack c outBlob h.copy]
+      exact hit, hi⟩) (fun hit => awayHashDst (by
+        rw [show hashDst = hashOutput (scratchData orig) from child_output c outBlob h.copy]
+        exact hit))
     have childFrame := run.digestRun.frame p
       (fun hit => hit.elim (fun writes => noFrFrame p ⟨writes, hi⟩)
         (fun writes => awayOut (childOut ▸ writes)))
@@ -139,7 +137,7 @@ theorem restoration_ready {image : Image} {base : Word} {c : Invocation image ba
     intro j within
     rw [BitVec.add_assoc, ← BitVec.ofNat_add]
     have cell := slot (8 * i.val + j) (by have := i.isLt; omega)
-    exact c.readable _ (.inr ⟨frameAll, by simp [frameAll, orig, exclusiveRegions],
+    exact h.result.readable _ (.inr ⟨frameAll, by simp [frameAll, orig, exclusiveRegions],
       regionSlice_inside _ _ _ valid (by change _ ≤ 512; decide) _ cell⟩)
   · intro i
     rw [disposition]
