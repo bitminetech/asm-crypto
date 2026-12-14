@@ -1087,8 +1087,10 @@ jobs:
           name: x25519-mul-equal-checked
           path: checked/checked-equal-x25519-mul.json
       - name: Validate X25519 on the seven targets
-        # Re-enable with the ladder proof for the updated add call sites.
-        if: ${{ false }}
+        if: >-
+          matrix.shard == 1 &&
+          (vars.X25519_EXPECTED_MANIFEST_B64 != '' || vars.X25519_EXPECTED_MANIFEST_SHA256 != '') &&
+          (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'x25519-proofs'))
         env:
           EXPECTED_MANIFEST_B64: ${{ vars.X25519_EXPECTED_MANIFEST_B64 }}
           EXPECTED_MANIFEST_SHA256: ${{ vars.X25519_EXPECTED_MANIFEST_SHA256 }}
@@ -1104,7 +1106,10 @@ jobs:
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256" \
             --output checked/checked-equal-x25519.json
       - name: Publish X25519 technical receipt
-        if: ${{ false }}
+        if: >-
+          matrix.shard == 1 &&
+          (vars.X25519_EXPECTED_MANIFEST_B64 != '' || vars.X25519_EXPECTED_MANIFEST_SHA256 != '') &&
+          (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'x25519-proofs'))
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: x25519-equal-checked

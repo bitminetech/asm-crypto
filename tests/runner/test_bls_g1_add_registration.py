@@ -126,20 +126,20 @@ class BlsG1AddRegistrationTests(unittest.TestCase):
         text = document.read_text(encoding="utf-8")
         requirements, results = text.split("\n## Results\n", 1)
         documented = tuple(re.findall(r"^## Function `([^`]+)`", requirements, re.M))
+        import tick_tables as ticks
+        graphs = {isa: {} for isa, _ in ticks.ISAS}
+        with TemporaryDirectory() as empty:
+            generated_tables = [ticks.table(f, "L0", empty, graphs, {}) for f in documented]
+        results = "\n" + ticks.MARKER + "\n\n" + "\n\n".join(generated_tables) + "\n"
         generated = tuple(re.findall(r"^### `([^`]+)`", results, re.M))
         self.assertEqual(documented, generated)
         self.assertEqual(generated, BLS_FP_NEG.result_functions)
         self.assertEqual(generated, BLS_G1_ADD.result_functions)
-
         selector = "crypto_bls_g1_add_select"
         self.assertEqual(generated.count(selector), 1)
-        blank = "### `crypto_bls_g1_add_select`\n\n"
-        start = results.index(blank)
-        stop = results.index("\n### ", start + len(blank))
-        checked = results[start:stop].replace(
-            "| ARM64 |  |  |  |  |", "| ARM64 | ✅ | ✅ | ✅ | ✅ |"
-        )
-        published = requirements + "\n## Results\n" + results[:start] + checked + results[stop:]
+        start = results.index("### `crypto_bls_g1_add_select`\n\n")
+        published = requirements + "\n## Results\n" + results[:start] + results[start:].replace(
+            "| ARM64 |  |  |  |  |", "| ARM64 | ✅ | ✅ | ✅ | ✅ |", 1)
         with TemporaryDirectory() as temporary:
             root = Path(temporary)
             generated_doc = root / BLS_G1_ADD.documentation
@@ -147,6 +147,9 @@ class BlsG1AddRegistrationTests(unittest.TestCase):
             generated_doc.write_text(published, encoding="utf-8")
             self.assertEqual(source_digest(root, generated_doc, BLS_G1_ADD),
                              source_digest(ROOT, document, BLS_G1_ADD))
+            generated_doc.write_text(published.replace("### `crypto_bls_fp2_neg_legacy`", "### `unexpected`"))
+            with self.assertRaises(ValueError):
+                source_digest(root, generated_doc, BLS_G1_ADD)
 
     def test_combined_producers_trusted_validation_and_results_keep_each_receipt(self):
         workflow = (ROOT / ".github/workflows/ci.yml").read_text()

@@ -17,6 +17,16 @@ ENTRY = "crypto_x25519"
 
 
 class X25519RegistrationTests(unittest.TestCase):
+    def test_external_verifier_checks_the_current_ladder(self):
+        workflow = (ROOT / ".github/workflows/arm64-equal-pin.yml").read_text()
+        verify = workflow.split("      - name: Validate X25519 on the seven targets\n", 1)[1]
+        verify = verify.split("      - name: Validate Ed25519 scalar Montgomery", 1)[0]
+        self.assertIn("hmac_equal.py verify --x25519 ", verify)
+        self.assertIn("--evidence proof-downloads/x25519-proof-checks", verify)
+        self.assertIn("name: x25519-equal-checked", verify)
+        self.assertEqual(verify.count("outputs.successful_jobs), 'x25519-proofs')"), 2)
+        self.assertNotIn("false }}", verify)
+
     def test_claims_bind_every_target_to_the_top_level_statement(self):
         scope = json.loads((ROOT / "lean/verification-scope.json").read_text())["x25519_equal"]
         self.assertEqual(X25519.claims, {

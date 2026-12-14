@@ -42,7 +42,9 @@ class KzgShiftValsRegistrationTests(unittest.TestCase):
 
     def test_registered_claim_is_local_to_shift_vals(self):
         scope = json.loads((ROOT / "lean/verification-scope.json").read_text())["kzg_shift_vals_equal"]
-        self.assertEqual(len(KZG_SHIFT_VALS.claims), 7)
+        profiles = {f"{system}-{isa}{variant}" for system in ("linux", "windows", "macos")
+                    for isa in ("x86_64", "arm64") for variant in ("", "-sha")}
+        self.assertEqual(set(KZG_SHIFT_VALS.claims), profiles | {"linux-riscv64"})
         self.assertEqual(KZG_SHIFT_VALS.claims, {
             platform: {"profile": row["abi"], "theorems": row["theorems"]}
             for platform, row in scope["targets"].items()
