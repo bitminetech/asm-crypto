@@ -8,7 +8,7 @@ import sys
 from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
-from subprocess import CompletedProcess
+from subprocess import CompletedProcess, STDOUT
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from hmac_equal import KZG_CHALLENGE, expected_statement, source_digest
@@ -41,6 +41,20 @@ class KzgChallengeRegistrationTests(unittest.TestCase):
             run.return_value = CompletedProcess([], 0, "KERNEL PASS other.equal\n")
             with self.assertRaisesRegex(ValueError, "Unexpected fresh replay"):
                 replay(ROOT, ROOT, audit, io.StringIO())
+
+    def test_kernel_banner_and_verdict_share_one_transcript(self):
+        with TemporaryDirectory() as folder, patch("kzg_challenge_replay.subprocess.run") as run:
+            audit = Path(folder) / "audit"
+            audit.write_text("".join(f"AXIOMS PASS {name}: []\n" for name in KZG_CHALLENGE.theorems))
+            def success(cmd, **options):
+                self.assertEqual(options["stderr"], STDOUT)
+                banner = "Replaying 1 audited declarations and their dependencies in a fresh kernel"
+                return CompletedProcess(cmd, 0, f"{banner}\nKERNEL PASS {cmd[-1]}\n")
+            run.side_effect = success
+            out = io.StringIO()
+            replay(ROOT, ROOT, audit, out)
+            self.assertEqual(run.call_count, 3)
+            self.assertEqual(len(out.getvalue().splitlines()), 6)
 
     def test_ci_runs_the_registered_proof(self):
         ci = (ROOT / ".github/workflows/ci.yml").read_text()
