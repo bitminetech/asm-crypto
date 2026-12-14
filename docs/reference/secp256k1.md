@@ -659,46 +659,58 @@ The [equal declarations](../../lean/Proofs/Secp256k1ModAdd.lean) and [expected s
 
 ## Function `crypto_secp256k1_mod_sub`
 
-Computes a - b mod m.
+Subtracts the second reduced number from the first modulo m.
 
 ### Signature
 
 ```
-crypto_secp256k1_mod_sub(result, a, b, modulus) -> nothing
+crypto_secp256k1_mod_sub(a, b, modulus, result) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `result` | output | `Number` |
 | `a` | input | `Number` |
 | `b` | input | `Number` |
 | `modulus` | input | `Modulus` |
+| `result` | output | `Number` |
+
+### Returns
+
+Returns the unsigned 64-bit status `CRYPTO_OK` (0).
 
 ### Caller must
 
-- Pass a and b below m.
+- Supply two readable 32-byte little-endian operands below m and a readable 104-byte modulus record. Inputs may overlap. Align number and record pointers to eight bytes.
+- Provide a writable 32-byte result disjoint from all inputs, code and return linkage. Keep the input and code borrows stable and the result exclusive through return.
+- Establish the core ABI, valid extents, mapped code and valid return linkage. Provide canonical x86-64 addresses and the pinned scalar RV64 Sail placement, including the two-byte fetch suffix.
+- Treat pointers, linkage, placement and invocation timing as public. Keep operands and results confidential except for the permitted difference. Protect downstream use and the caller’s temporary storage.
 
 ### Function does
 
-- Adds m with a mask when the difference borrows. `result` may be `a` or `b`.
+- Writes the canonical 32-byte encoding of (a − b) mod m. Uses the borrow bit to add m when a is smaller than b.
+- Preserves the core ABI and returns on every valid call. The scalar trace uses public addresses and fixed control under the target timing model.
 
 ### Function never
 
-- Branches or picks an address based on a or b.
-- Writes more than `result` and its own stack.
+- Changes any input, writes outside the result or retains a pointer.
+- Selects addresses or branches using the operands or modulus.
+
+### Effects
+
+No OS calls, allocation, callbacks or other external effects.
 
 ### Limits
 
-- Stack of its own: 8 bytes on x86-64 (the return address), 0 bytes on ARM64 and RISC-V.
+- At most 23 ARM64, 28 x86-64 or 54 RV64 instructions. The only stack access is the x86-64 return address (8 bytes).
 
 ### ABI
 
 - Role: L0.
 - Symbol: `crypto_secp256k1_mod_sub`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6). It returns no status.
-- Argument order: `result`, `a`, `b`, `modulus`.
+- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
+- Pass pointers in the order `a`, `b`, `modulus`, `result`. Return zero in x0, rax or a0.
 
 ### Reference
 
@@ -706,7 +718,7 @@ The [modular subtraction reference](../../lean/Reference/ModularSub.lean) comput
 
 ### Proofs
 
-The [equal statements](../../lean/Proofs/ModularSub.lean) cover ARM64, x86-64, and RV64 Sail. The [linked artifact check](../../tests/runner/check_modular_sub_linked_images.py) verifies `crypto_secp256k1_mod_sub` on all seven targets.
+The [equal declarations](../../lean/Proofs/Secp256k1ModSub.lean) and [expected statements](../../tests/runner/lean/ExpectedSecp256k1ModSub.lean) cover all seven targets and six accelerated profiles. The [image check](../../tests/runner/check_modular_sub_linked_images.py) binds the modular subtraction instruction image and [all seven call sites](../../tests/runner/check_secp256k1_mod_sub_callers.py). The proof uses the 104-byte record extent and includes ARM64 FPCR framing and RV64 Sail execution.
 
 ## Type `PrivateKey`
 

@@ -105,11 +105,3 @@ def requirements := (Crypto.P256.ModSub.X86_64.specification 104).requirements
 theorem equal : Crypto.Baseline.Stateless.Equal requirements := Crypto.P256.ModSub.X86_64.equal_for 104
 
 end Crypto.P256.ModSub.X86_64.p256_mod_sub
-
-
-namespace Crypto.Secp256k1.ModSub.X86_64.secp256k1_mod_sub
-
-def requirements := (Crypto.P256.ModSub.X86_64.specification 104).requirements
-theorem equal : Crypto.Baseline.Stateless.Equal requirements := Crypto.P256.ModSub.X86_64.equal_for 104
-
-end Crypto.Secp256k1.ModSub.X86_64.secp256k1_mod_sub

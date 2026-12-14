@@ -10142,7 +10142,7 @@
           "crypto_secp256k1_mod_sub"
         ],
         "statement_modules": {
-          "crypto_secp256k1_mod_sub": "lean/Proofs/ModularSub/ARMEqual.lean"
+          "crypto_secp256k1_mod_sub": "lean/Proofs/Secp256k1ModSub.lean"
         },
         "theorems": {
           "crypto_secp256k1_mod_sub": "Crypto.Secp256k1.ModSub.ARM64.secp256k1_mod_sub.equal"
@@ -10154,7 +10154,7 @@
           "crypto_secp256k1_mod_sub"
         ],
         "statement_modules": {
-          "crypto_secp256k1_mod_sub": "lean/Proofs/ModularSub/X86Equal.lean"
+          "crypto_secp256k1_mod_sub": "lean/Proofs/Secp256k1ModSub.lean"
         },
         "theorems": {
           "crypto_secp256k1_mod_sub": "Crypto.Secp256k1.ModSub.X86_64.secp256k1_mod_sub.equal"
@@ -10166,7 +10166,7 @@
           "crypto_secp256k1_mod_sub"
         ],
         "statement_modules": {
-          "crypto_secp256k1_mod_sub": "lean/Proofs/ModularSub/RISCVEqual.lean"
+          "crypto_secp256k1_mod_sub": "lean/Proofs/Secp256k1ModSub.lean"
         },
         "theorems": {
           "crypto_secp256k1_mod_sub": "Crypto.Secp256k1.ModSub.RISCV64.secp256k1_mod_sub.equal"
@@ -10178,7 +10178,7 @@
           "crypto_secp256k1_mod_sub"
         ],
         "statement_modules": {
-          "crypto_secp256k1_mod_sub": "lean/Proofs/ModularSub/ARMEqual.lean"
+          "crypto_secp256k1_mod_sub": "lean/Proofs/Secp256k1ModSub.lean"
         },
         "theorems": {
           "crypto_secp256k1_mod_sub": "Crypto.Secp256k1.ModSub.ARM64.secp256k1_mod_sub.equal"
@@ -10190,7 +10190,7 @@
           "crypto_secp256k1_mod_sub"
         ],
         "statement_modules": {
-          "crypto_secp256k1_mod_sub": "lean/Proofs/ModularSub/X86Equal.lean"
+          "crypto_secp256k1_mod_sub": "lean/Proofs/Secp256k1ModSub.lean"
         },
         "theorems": {
           "crypto_secp256k1_mod_sub": "Crypto.Secp256k1.ModSub.X86_64.secp256k1_mod_sub.equal"
@@ -10202,7 +10202,7 @@
           "crypto_secp256k1_mod_sub"
         ],
         "statement_modules": {
-          "crypto_secp256k1_mod_sub": "lean/Proofs/ModularSub/ARMEqual.lean"
+          "crypto_secp256k1_mod_sub": "lean/Proofs/Secp256k1ModSub.lean"
         },
         "theorems": {
           "crypto_secp256k1_mod_sub": "Crypto.Secp256k1.ModSub.ARM64.secp256k1_mod_sub.equal"
@@ -10214,7 +10214,79 @@
           "crypto_secp256k1_mod_sub"
         ],
         "statement_modules": {
-          "crypto_secp256k1_mod_sub": "lean/Proofs/ModularSub/X86Equal.lean"
+          "crypto_secp256k1_mod_sub": "lean/Proofs/Secp256k1ModSub.lean"
+        },
+        "theorems": {
+          "crypto_secp256k1_mod_sub": "Crypto.Secp256k1.ModSub.X86_64.secp256k1_mod_sub.equal"
+        }
+      },
+      "linux-arm64-sha": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_secp256k1_mod_sub"
+        ],
+        "statement_modules": {
+          "crypto_secp256k1_mod_sub": "lean/Proofs/Secp256k1ModSub.lean"
+        },
+        "theorems": {
+          "crypto_secp256k1_mod_sub": "Crypto.Secp256k1.ModSub.ARM64.secp256k1_mod_sub.equal"
+        }
+      },
+      "linux-x86_64-sha": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_secp256k1_mod_sub"
+        ],
+        "statement_modules": {
+          "crypto_secp256k1_mod_sub": "lean/Proofs/Secp256k1ModSub.lean"
+        },
+        "theorems": {
+          "crypto_secp256k1_mod_sub": "Crypto.Secp256k1.ModSub.X86_64.secp256k1_mod_sub.equal"
+        }
+      },
+      "windows-arm64-sha": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_secp256k1_mod_sub"
+        ],
+        "statement_modules": {
+          "crypto_secp256k1_mod_sub": "lean/Proofs/Secp256k1ModSub.lean"
+        },
+        "theorems": {
+          "crypto_secp256k1_mod_sub": "Crypto.Secp256k1.ModSub.ARM64.secp256k1_mod_sub.equal"
+        }
+      },
+      "windows-x86_64-sha": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_secp256k1_mod_sub"
+        ],
+        "statement_modules": {
+          "crypto_secp256k1_mod_sub": "lean/Proofs/Secp256k1ModSub.lean"
+        },
+        "theorems": {
+          "crypto_secp256k1_mod_sub": "Crypto.Secp256k1.ModSub.X86_64.secp256k1_mod_sub.equal"
+        }
+      },
+      "macos-arm64-sha": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_secp256k1_mod_sub"
+        ],
+        "statement_modules": {
+          "crypto_secp256k1_mod_sub": "lean/Proofs/Secp256k1ModSub.lean"
+        },
+        "theorems": {
+          "crypto_secp256k1_mod_sub": "Crypto.Secp256k1.ModSub.ARM64.secp256k1_mod_sub.equal"
+        }
+      },
+      "macos-x86_64-sha": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_secp256k1_mod_sub"
+        ],
+        "statement_modules": {
+          "crypto_secp256k1_mod_sub": "lean/Proofs/Secp256k1ModSub.lean"
         },
         "theorems": {
           "crypto_secp256k1_mod_sub": "Crypto.Secp256k1.ModSub.X86_64.secp256k1_mod_sub.equal"
@@ -10224,16 +10296,21 @@
     "reference": {
       "entry": "Crypto.P256.ModSub.referenceDifference",
       "modules": [
-        "lean/Reference/ModularSub.lean"
+        "lean/Reference/ModularSub.lean",
+        "lean/Imports/ethlib/EthLib/Base/Proofs/ByteOrder.lean"
       ],
-      "word_layout": "EthLib.Base.ByteOrder.ofLE"
+      "word_layout": "EthLib.Base.ByteOrder.ofLE",
+      "commit": "784bccaf1632af158cbe8fd7c056137cfd6c47b8"
     },
-    "image": "lean/Models/ModularSubImage.lean",
+    "image": "lean/Models/Secp256k1ModSubImage.lean",
     "artifact_check": "tests/runner/check_modular_sub_linked_images.py",
-    "runtime_binding": "The loader establishes the checked code and return linkage. The caller borrows two 32-byte operands, the 104-byte modulus argument, and the 32-byte result. Input bytes overlapping the result belong to its exclusive borrow.",
+    "runtime_binding": "The loader establishes the checked code and return linkage. All seven direct call sequences are bound per image. The caller borrows the two 32-byte operands and the 104-byte modulus record read-only and supplies an exclusive 32-byte result disjoint from the inputs, code and return linkage.",
     "expected_manifest_variable": "SECP256K1_MOD_SUB_EXPECTED_MANIFEST_B64",
     "expected_manifest_sha256_variable": "SECP256K1_MOD_SUB_EXPECTED_MANIFEST_SHA256",
-    "checked_targets_evidence": "build/verification/checked-equal-secp256k1-mod-sub.json"
+    "checked_targets_evidence": "build/verification/checked-equal-secp256k1-mod-sub.json",
+    "expected_statement": "tests/runner/lean/ExpectedSecp256k1ModSub.lean",
+    "arm64_fpcr": "Every scheduled scalar instruction carries the incoming FPCR through FramedInitSchedule.",
+    "riscv64_sail": "Crypto.Secp256k1.ModSub.RISCV64.Standard.sailTransfer 104"
   },
   "bls_fp_neg_equal": {
     "proof_id": "equal",

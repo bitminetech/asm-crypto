@@ -574,6 +574,7 @@ RECIPES = {
     ),
     "modular-sub": (
         "Proofs.ModularSub",
+        "tests/runner/lean/ExpectedSecp256k1ModSub.lean",
         "tests/runner/lean/ModularSubVectors.lean",
         "tests/runner/lean/CheckModularSub.lean",
     ),
