@@ -40,9 +40,9 @@ theorem expansion_public {base : Addr} {a b : Invocation base} (same : SamePubli
   have bytesA := expansion_key a pathA readyA
   have bytesB := expansion_key b pathB readyB
   have accessA := expand_access_of_regions (aesBase base) entryA a.key readyA.pc (aes_aligned a)
-    rA.layout apartA (Serial.keeps_constants a pathA) bytesA
+    rA.layout apartA (Serial.keeps_constants a pathA).literalBytes bytesA
   have accessB := expand_access_of_regions (aesBase base) entryB b.key readyB.pc (aes_aligned b)
-    rB.layout apartB (Serial.keeps_constants b pathB) bytesB
+    rB.layout apartB (Serial.keeps_constants b pathB).literalBytes bytesB
   rw [traceA, traceB, expansion_args_public same roomA roomB,
     expand_public_trace (aesBase base) flow readyA.pc (aes_aligned a) a.key b.key accessA.body accessB.body bytesA bytesB]
 
