@@ -5,7 +5,7 @@ set_option autoImplicit false
 set_option maxRecDepth 16000
 set_option maxHeartbeats 4000000
 
-namespace Crypto.Kzg.Challenge.ARM64
+namespace Crypto.Kzg.Challenge.ARM64.Qualified
 
 open Arm64 (State)
 open Crypto.ARM64.Imported (runDecoded InstructionObservation)
@@ -107,4 +107,4 @@ theorem rejection_replay (profile : Profile) (base : BitVec 64) (s : State)
 
 #print axioms rejection_replay
 
-end Crypto.Kzg.Challenge.ARM64
+end Crypto.Kzg.Challenge.ARM64.Qualified

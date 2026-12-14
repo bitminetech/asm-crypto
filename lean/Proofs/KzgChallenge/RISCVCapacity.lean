@@ -6,7 +6,7 @@ set_option autoImplicit false
 set_option maxRecDepth 1000000
 set_option maxHeartbeats 10000000
 
-namespace Crypto.Kzg.Challenge.RISCV64
+namespace Crypto.Kzg.Challenge.RISCV64.Qualified
 
 open Crypto.RISCV64 (CPU Addr Access MemorySchedule)
 open Crypto.Kzg.Challenge.Profiles
@@ -80,4 +80,4 @@ theorem guard_sail_schedule {P : Addr → Prop} {env : MemorySchedule P} {tick :
 #print axioms guard_effect
 #print axioms guard_sail_schedule
 
-end Crypto.Kzg.Challenge.RISCV64
+end Crypto.Kzg.Challenge.RISCV64.Qualified

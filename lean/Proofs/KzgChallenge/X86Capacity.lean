@@ -6,7 +6,7 @@ import Proofs.HMACSHA256.X86Return
 set_option autoImplicit false
 set_option maxRecDepth 16000
 
-namespace Crypto.Kzg.Challenge.X86_64
+namespace Crypto.Kzg.Challenge.X86_64.Qualified
 
 open X86
 open Crypto.Kzg.Challenge.Profiles
@@ -75,4 +75,4 @@ theorem guard_effect (s : Cpu) (live : s.ms = none)
 
 #print axioms guard_effect
 
-end Crypto.Kzg.Challenge.X86_64
+end Crypto.Kzg.Challenge.X86_64.Qualified
