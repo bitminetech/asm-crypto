@@ -42,8 +42,8 @@ private theorem output_agrees {base : Word} (c : Invocation base) {a b : Arm64.M
     pointValue a (layout c.cpu).destination = pointValue b (layout c.cpu).destination := by
   let p := (layout c.cpu).destination
   have read (i : Fin 3) :
-      (readFp2 a (p + BitVec.ofNat 64 (96 * i.val))).values =
-      (readFp2 b (p + BitVec.ofNat 64 (96 * i.val))).values := by
+      (readFp2 a (p + BitVec.ofNat 64 ((96 : Nat) * i.val))).values =
+      (readFp2 b (p + BitVec.ofNat 64 ((96 : Nat) * i.val))).values := by
     let region := slice (pointRegion p) (96 * i.val) 96
     have fit : 96 * i.val + 96 ≤ (pointRegion p).bytes := by change _ ≤ 288; have := i.isLt; omega
     have word := slice_valid _ _ _ c.outputValid fit (by decide : 0 < 96)
@@ -65,7 +65,7 @@ private theorem scope_view (base : Word) (sc : BorrowScope) (s : Arm64.State) :
 private theorem image_extent (base : Word) (i : Image) :
     (imageAt base i).base = (imageRegion base i).base ∧
     (imageAt base i).code.length = (imageRegion base i).bytes := by
-  cases i <;> refine ⟨rfl, ?_⟩ <;> decide +kernel
+  cases i <;> refine ⟨rfl, ?_⟩ <;> rfl
 
 private noncomputable def clipped {base : Word} (c : Invocation base) : Invocation base := by
   let sc := scopeAt base c.cpu
@@ -99,6 +99,7 @@ private noncomputable def clipped {base : Word} (c : Invocation base) : Invocati
     apply code_view (c.code i)
     intro j hj
     refine .inl (.inl ⟨i, ?_⟩)
+    change (imageRegion base i).Contains ((imageAt base i).base + BitVec.ofNat 64 j)
     rw [(image_extent base i).1]
     exact caller_region_contains_offset _ (c.codeValid i) j ((image_extent base i).2 ▸ hj)
   · rw [scope_view]
@@ -179,9 +180,9 @@ theorem equal : Stateless.Equal requirements := by
   · intro base a b envA envB same profile
     obtain ⟨_,outA,e,traceA,runA,_,_⟩ := checked_call a envA
     obtain ⟨_,outB,f,traceB,runB,_,_⟩ := checked_call b envB
-    have public : SamePublic (clipped a.invocation).cpu (clipped b.invocation).cpu :=
+    have publics : SamePublic (clipped a.invocation).cpu (clipped b.invocation).cpu :=
       ⟨same.src, same.dst, same.stack, same.link⟩
-    rw [← transcript_public (clipped a.invocation) (clipped b.invocation) public traceA traceB] at runB
+    rw [← transcript_public (clipped a.invocation) (clipped b.invocation) publics traceA traceB] at runB
     exact ⟨outA,outB,e,(e.map profile).sum,⟨runA,rfl⟩,⟨runB,rfl⟩⟩
 
 #print axioms equal

@@ -13,9 +13,9 @@ open Crypto.Poly1305.ARM64 (Replay run_append fragment_replay checkStraightLine_
 open Crypto.ChaCha20.ARM64 (execute)
 
 theorem select_back_path {base : Word} {s : Arm64.State}
-    (pc : s.pc = base + 480#64) (live : s.status = .Running) (code : ImagesLoaded base s) :
+    (pc : s.pc = base + 464#64) (live : s.status = .Running) (code : ImagesLoaded base s) :
     LinkedExecution base s [instructionObservation selectBack s] (execute selectBack s) := by
-  have atSite : (s.pc - base).toNat = 480 := by rw [pc, address_delta]; rfl
+  have atSite : (s.pc - base).toNat = 464 := by rw [pc, address_delta]; rfl
   have declared : (Image.wrapper.program base).fetch s.pc = some selectBack := by
     change (((Image.wrapper.program base).readWordOff (s.pc - base).toNat).bind Arm64.decode) = _
     rw [atSite]
@@ -49,7 +49,7 @@ private theorem linear_replay_pc {program : Arm64.Program} {s t : Arm64.State}
     omega
 
 theorem selection_path {base : Word} (s : Arm64.State) (grants : SelectionRights s)
-    (counter : s.readReg64 .x14 = 18#64) (initial : s.pc = base + 456#64)
+    (counter : s.readReg64 .x14 = 18#64) (initial : s.pc = base + 440#64)
     (live : s.status = .Running) (code : ImagesLoaded base s) (n : Nat) (fits : n ≤ 18) :
     ∃ events, LinkedExecution base s events (runDecoded (pairs n) s) ∧ SelectionRoute base s n events := by
   induction n with
@@ -67,14 +67,14 @@ theorem selection_path {base : Word} (s : Arm64.State) (grants : SelectionRights
       have kept := (branch_keeps last).status
       rw [equation] at done
       exact kept.symm.trans (done.live.trans live)
-    have loopHead : mid.pc = base + BitVec.ofNat 64 456 := by
+    have loopHead : mid.pc = base + BitVec.ofNat 64 440 := by
       rw [old.pc, if_neg (by omega : n ≠ 18)]
       exact initial
     have loaded := before.keeps_code code
     obtain ⟨body, fragment⟩ := fragment_replay scalar_fragments.2.2.2.1 loopHead (loaded .wrapper) lastLive
     have walked := replay_linked (routine := .wrapper) fragment
       (checkStraightLine_permitted scalar_fragments.2.2.2.1)
-    have branchPos : last.pc = base + 480#64 := by
+    have branchPos : last.pc = base + 464#64 := by
       have effect : last.pc = mid.pc + 24#64 := by
         apply linear_replay_pc fragment
         decide +kernel

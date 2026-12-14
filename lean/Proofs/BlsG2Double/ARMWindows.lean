@@ -91,7 +91,7 @@ theorem area_aligned {base : Word} (c : Invocation base) (a : Operand) :
   have atWork : (layout c.cpu).work.toNat % 8 = 0 := by
     rw [← Nat.mod_mod_of_dvd _ (by decide : 8 ∣ 16), m]
   have plus (p : Word) (i : Nat) (aligned : p.toNat % 8 = 0) :
-      (p + BitVec.ofNat 64 (96 * i)).toNat % 8 = 0 := by
+      (p + BitVec.ofNat 64 ((96 : Nat) * i)).toNat % 8 = 0 := by
     simp only [BitVec.toNat_add, BitVec.toNat_ofNat]
     rw [Nat.mod_mod_of_dvd _ (by decide : 8 ∣ 2^64), Nat.add_mod,
       Nat.mod_mod_of_dvd _ (by decide : 8 ∣ 2^64), aligned]

@@ -30,7 +30,7 @@ theorem saved_inside {base : Word} (c : Invocation base) (p : Word) :
   exact slice_inside _ _ _ c.stackValid (by change 896 ≤ 896; decide) (by decide) p
 
 theorem frame_writable {base : Word} (c : Invocation base) (i : Fin 4) :
-    c.cpu.mem.canWrite (c.cpu.sp - 32#64 + BitVec.ofNat 64 (8*i.val)) 8 = true := by
+    c.cpu.mem.canWrite (c.cpu.sp - 32#64 + BitVec.ofNat 64 ((8 : Nat) * i.val)) 8 = true := by
   exact caller_region_write _ _ (saved_valid c) (fun p hit => c.writeStack p (saved_inside c p hit)) _ _
     (by change _ ≤ 32; have := i.isLt; omega)
 
@@ -48,14 +48,14 @@ def savedReg (i : Nat) : Arm64.Reg :=
 theorem saved_memory_formula (s : Arm64.State) :
     savedMemory s = writeWords s.mem (s.sp - 32#64) (fun i => s.readReg64 (savedReg i)) 4 := by
   simp (config := {decide := true}) only [savedMemory, writeWords, savedReg, if_pos, if_neg,
-    show BitVec.ofNat 64 (8 * 0) = 0#64 from rfl, BitVec.add_zero]
+    show BitVec.ofNat 64 ((8 : Nat) * 0) = 0#64 from rfl, BitVec.add_zero]
 
 theorem capture_outside {base : Word} (c : Invocation base) (p : Word)
     (outside : ¬(savedRegion c.cpu).Contains p) :
     (captured c.cpu).mem.cells p = c.cpu.mem.cells p := by
   rw [(capture_spec c).memory, saved_memory_formula]
   have away := caller_outside_delta _ (saved_valid c) p outside
-  change 8*4 ≤ (p-(c.cpu.sp-32#64)).toNat at away
+  change 8 * 4 ≤ (p-(c.cpu.sp-32#64)).toNat at away
   exact writeWords_outside _ _ _ _ _ away
 
 theorem capture_keeps_inputs {base : Word} (c : Invocation base) (i : Fin 3) :

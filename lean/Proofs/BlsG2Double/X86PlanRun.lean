@@ -6,7 +6,7 @@ set_option maxHeartbeats 10000000
 
 namespace Crypto.BlsG2Double.X86_64
 
-variable [FeatureProfile]
+variable [profile : FeatureProfile]
 
 open X86 Crypto.Baseline
 open Crypto.X86_64 (byteView Event)
@@ -16,14 +16,14 @@ open Crypto.X86_64 (savedReg)
 open Crypto.Keccak256 (byteLength)
 
 def outputState (base : Val) (stage : Stage) (site : Nat) (s : Cpu) :=
-  childOutput stage (nestedEntry base stage site s)
+  childOutput base stage (nestedEntry base stage site s)
 
 structure StageWalk {base : Val} (c : Invocation base) (stage : Stage) (off : Nat)
     (s : Cpu) (events : List Event) : Prop where
   fragments : ∃ before body,
     before.length = (arguments stage).length+1 ∧
     before = wrapperEvents (arguments stage) s ++
-      [((prepared stage s).rip, call stage off, [⟨true,(prepared stage s).regs.get .rsp-8#64,8⟩])] ∧
+      [((prepared stage s).rip, call stage off hasADX, [⟨true,(prepared stage s).regs.get .rsp-8#64,8⟩])] ∧
     AtLeaf (layout c.cpu) stage (nestedEntry base stage off s) ∧
     (nestedEntry base stage off s).rip = calleeAddress base stage ∧
     (nestedEntry base stage off s).mem.readSize .q ((nestedEntry base stage off s).regs.get .rsp) = resume base off ∧
@@ -36,6 +36,7 @@ theorem run_site {base : Val} (c : Invocation base) (stage : Stage) {off site : 
     (decoded : instructionAt site = some (call stage site hasADX))
     (fits : site+5 ≤ byteLength wrapperBytes) (bound : site < 2^64)
     (calleeOK : canonical (calleeAddress base stage) = true) (returnOK : canonical (resume base site) = true)
+    (fresh : stage.fresh)
     (left : reduced (operandValue (layout c.cpu) (byteView s.mem) stage.left))
     (right : reduced (operandValue (layout c.cpu) (byteView s.mem) stage.right)) :
     let out := outputState base stage site s
@@ -52,11 +53,11 @@ theorem run_site {base : Val} (c : Invocation base) (stage : Stage) {off site : 
     rw [returnLink]; exact returnOK
   have changed : Context base entry :=
     atStart.pool.frame c (fun op p h => call_outside c mem p (fun atFrame => c.stackArithmetic op p ⟨spill_inside c p atFrame, h⟩))
-  obtain ⟨events, result⟩ := run_child c stage maps changed ⟨ports, pc, safe, live⟩
+  obtain ⟨events, result⟩ := run_child c stage maps changed ⟨ports, pc, safe, live⟩ fresh
     (by rw [call_operand c mem]; exact left) (by rw [call_operand c mem]; exact right)
   have effect : StageEffect (layout c.cpu) stage (byteView s.mem) (byteView out.mem) := by
     refine ⟨?_, ?_⟩
-    · change temporaryValue (layout c.cpu) (byteView (childOutput stage entry).mem) stage.output = _
+    · change temporaryValue (layout c.cpu) (byteView (childOutput base stage entry).mem) stage.output = _
       rw [result.effect.output, call_operand c mem, call_operand c mem]
     · intro p spill work
       exact (result.effect.frame p spill work).trans (call_outside c mem p spill)
@@ -74,11 +75,11 @@ def checkedSites : List (Stage × Nat) → Nat → Bool
       decide (instructionAt site = some (call stage site hasADX)) &&
       decide (site+5 ≤ byteLength wrapperBytes) && decide (site < 2^64) && checkedSites tail (site+5)
 
-theorem full_sites : checkedSites sites 23 = true := by decide +kernel
+theorem full_sites : checkedSites sites 23 = true := by rcases profile with ⟨_|_⟩ <;> decide +kernel
 
-theorem same_stages : sites.map Prod.fst = stages := by decide +kernel
+theorem same_stages : sites.map Prod.fst = stages := by rcases profile with ⟨_|_⟩ <;> decide +kernel
 
-theorem same_calls : sites.map Prod.snd = selectedCalls := by decide +kernel
+theorem same_calls : sites.map Prod.snd = selectedCalls := by rcases profile with ⟨_|_⟩ <;> decide +kernel
 
 def WorkCanonical (work : Fin 5 → Option Pair) : Prop := ∀ i x, work i = some x → reduced x
 
@@ -136,7 +137,7 @@ theorem run_plan {base : Val} (c : Invocation base) {plan : List (Stage × Nat)}
         have r : reduced (operandValue (layout c.cpu) (byteView s.mem) stage.right) :=
           (view.read b).symm ▸ read_canonical canonical temps b
         obtain ⟨head,arrive,localRun,next,effect⟩ := run_site c stage atStart address fragment decoded fits bound
-          (c.calleeCanonical _ inStages) (c.resumeCanonical _ inCalls) l r
+          (c.calleeCanonical _ inStages) (c.resumeCanonical _ inCalls) (plan_fresh stage inStages) l r
         have visible := effect.updates_view view (layout_valid c) a b
         have newTemps : WorkCanonical (fun i => if i = stage.output then some (residue stage.operation x y) else work i) := by
           intro i n seen

@@ -67,7 +67,8 @@ theorem stage_run {base : Addr} (c : Invocation base) (stage : Stage) {s : CPU} 
     (enteredReg 2 (by decide)).trans (p.workspace.trans atStart.stack),
     enteredLink.symm ▸ returnAligned⟩
   have pool : Pool c.cpu entry := by
-    exact ⟨by rw [entryMem]; exact atStart.pool.words,by rw [entryMem]; exact atStart.pool.inverse⟩
+    exact ⟨by rw [entryMem]; exact atStart.pool.words,
+      by rw [entryMem]; exact atStart.pool.arithmetic, by rw [entryMem]; exact atStart.pool.inverse⟩
   have grants : Context c.cpu entry := ⟨pool, fun a h => headPath.keeps_grant a (atStart.grants _ h)⟩
   have image := headPath.keeps_placed atStart.placed
   have l : reduced (operandValue (layout c.cpu) entry.mem stage.left) := by rwa [entryMem]

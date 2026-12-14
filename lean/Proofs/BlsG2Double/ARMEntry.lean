@@ -40,7 +40,7 @@ def captured (initial : Arm64.State) := runDecoded capture initial
 
 theorem capture_effect (s : Arm64.State) (aligned : s.spAligned = true)
     (frameAligned : (s.sp - 32#64) &&& 15#64 = 0#64)
-    (writable : ∀ i : Fin 4, s.mem.canWrite (s.sp - 32#64 + BitVec.ofNat 64 (8 * i.val)) 8 = true) :
+    (writable : ∀ i : Fin 4, s.mem.canWrite (s.sp - 32#64 + BitVec.ofNat 64 ((8 : Nat) * i.val)) 8 = true) :
     Captured s (captured s) := by
   have currentAlign : s.sp &&& 15#64 = 0#64 := by simpa [State.spAligned] using aligned
   have savedAlign : s.sp + 18446744073709551584#64 &&& 15#64 = 0#64 := by
@@ -85,7 +85,7 @@ structure Prepared (l : Layout) (stage : Stage) (s t : Arm64.State) : Prop where
   live : t.status = s.status
 
 private theorem expand_offset (i : Nat) (limit : i < 10) :
-    (BitVec.ofNat 12 (96 * i)).zeroExtend 64 = BitVec.ofNat 64 (96 * i) := by
+    (BitVec.ofNat 12 (96 * i)).zeroExtend 64 = BitVec.ofNat 64 ((96 : Nat) * i) := by
   apply BitVec.eq_of_toNat_eq
   simp only [BitVec.toNat_setWidth, BitVec.toNat_ofNat]
   have small : 96 * i < 2^12 := by omega

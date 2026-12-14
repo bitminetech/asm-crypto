@@ -60,7 +60,7 @@ set_option maxHeartbeats 6000000 in
 set_option linter.unusedSimpArgs false in
 theorem enter_events (s : State) (aligned : s.spAligned = true)
     (frameAligned : (s.sp - 32#64) &&& 15#64 = 0#64)
-    (writable : ∀ i : Fin 4, s.mem.canWrite (s.sp - 32#64 + BitVec.ofNat 64 (8 * i.val)) 8 = true) :
+    (writable : ∀ i : Fin 4, s.mem.canWrite (s.sp - 32#64 + BitVec.ofNat 64 ((8 : Nat) * i.val)) 8 = true) :
     decodedEvents capture s = captureEvents s.pc s.sp := by
   have currentAlign : s.sp &&& 15#64 = 0#64 := by simpa [State.spAligned] using aligned
   have savedAlign : s.sp + 18446744073709551584#64 &&& 15#64 = 0#64 := by
@@ -93,7 +93,7 @@ set_option maxRecDepth 16000 in
 set_option maxHeartbeats 6500000 in
 set_option linter.unusedSimpArgs false in
 theorem leave_events (s : State) (aligned : released s &&& 15#64 = 0#64)
-    (readable : ∀ i : Fin 4, s.mem.canRead (released s + BitVec.ofNat 64 (8 * i.val)) 8 = true) :
+    (readable : ∀ i : Fin 4, s.mem.canRead (released s + BitVec.ofNat 64 ((8 : Nat) * i.val)) 8 = true) :
     decodedEvents release s = releaseEvents s.pc s.sp (s.mem.read64 (released s + 8#64)) := by
   have r0 : s.mem.canRead (s.sp + 480#64) 8 = true := by
     simpa [released, BitVec.add_assoc] using readable ⟨0, by decide⟩
@@ -129,7 +129,7 @@ theorem return_trace {base : Word} (c : Invocation base) {s : Arm64.State}
     rw [frame]
     exact aligned_sub _ _ (beq_iff_eq.mp c.aligned) (by decide)
   have readable (i : Fin 4) :
-      t.mem.canRead (released t + BitVec.ofNat 64 (8 * i.val)) 8 = true := by
+      t.mem.canRead (released t + BitVec.ofNat 64 ((8 : Nat) * i.val)) 8 = true := by
     rw [frame, selected.memory, selectMemory]
     apply writeWords_canRead
     exact atTail.context.readable _ _

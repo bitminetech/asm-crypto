@@ -203,9 +203,13 @@ theorem execute {base : Val} (c : Invocation base) {s : Cpu}
       (by rw [Crypto.BlsFp2Add.Coefficients.bytes, Crypto.BlsFpNeg.ofLE_words]; exact aCan.2)
       (by rw [Crypto.BlsFp2Add.Coefficients.bytes, Crypto.BlsFpNeg.ofLE_words]; exact bCan.1)
       (by rw [Crypto.BlsFp2Add.Coefficients.bytes, Crypto.BlsFpNeg.ofLE_words]; exact bCan.2)] at values
-    simpa only [temporaryValue, operandValue, residue, subtract,
-      Crypto.BlsFp2Sub.reference, Crypto.BlsFpSub.reference, Crypto.BlsFp2Add.Coefficients.bytes,
-      Crypto.BlsFpNeg.ofLE_words, Crypto.BlsFp2Add.Coefficients.values] using values
+    change (Crypto.BlsFp6Neg.readFp2 (byteView out.mem) (workSlot (layout c.cpu) i).base).values = _
+    change _ = subtract (operandValue (layout c.cpu) (byteView s.mem) a)
+      (operandValue (layout c.cpu) (byteView s.mem) b)
+    change _ = Crypto.BlsFp2Sub.reference _ _ at values
+    simp only [Crypto.BlsFp2Sub.reference, Crypto.BlsFpSub.reference,
+      Crypto.BlsFp2Add.Coefficients.bytes, Crypto.BlsFpNeg.ofLE_words] at values
+    exact values
   · intro p awayChild away
     have same := serial.2 p (by
       change ¬((frame child.cpu).Contains p ∨ (dst child.cpu).Contains p)

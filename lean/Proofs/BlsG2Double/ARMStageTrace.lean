@@ -20,7 +20,7 @@ private theorem args_checked (stage : Stage) :
     checkPublicFragment [19,20] (arguments stage) = true := by
   rcases stage with ⟨op, i, lhs, rhs⟩
   by_cases unary : callee ⟨op, i, lhs, rhs⟩ = .square <;>
-    cases lhs <;> cases rhs <;> simp only [arguments, if_pos, if_neg, unary, List.append_nil, List.append_cons] <;> rfl
+    cases lhs <;> cases rhs <;> simp only [arguments, if_pos, if_neg, unary] <;> rfl
 
 private theorem called_public {s t : Arm64.State}
     (pc : s.pc = t.pc) (stack : s.sp = t.sp)
@@ -93,7 +93,7 @@ theorem stage_events {base : Word} {stage : Stage} {offset : Nat} {initialS init
   have noFlags : Crypto.AES128CTR.ARM64.needsFlags (arguments stage) = false := by
     rcases stage with ⟨op, i, lhs, rhs⟩
     by_cases unary : callee ⟨op, i, lhs, rhs⟩ = .square <;>
-      cases lhs <;> cases rhs <;> simp only [arguments, if_pos, if_neg, unary, List.append_nil, List.append_cons] <;> rfl
+      cases lhs <;> cases rhs <;> simp only [arguments, if_pos, if_neg, unary] <;> rfl
   have head := (replay_public firstS firstT shared (fun h => by rw [noFlags] at h; cases h) args).1
   have jump := call_observation_public (BitVec.ofInt 64 (Callee.delta (callee stage) - offset)) preparedPC preparedSP
   have tail := child_events secondS secondT (pcS.trans pcT.symm)

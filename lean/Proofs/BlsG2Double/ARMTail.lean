@@ -48,11 +48,11 @@ theorem selection_rights {base : Word} (c : Invocation base) {s : Arm64.State}
   have mem : (atSelect s).mem = s.mem := ready.memory.trans zero.memory
   have cmpValid : (copiedRegion (computedBase (layout c.cpu)) 36).Valid := by
     rw [computed_slice]
-    exact slice_valid _ _ _ (layout_valid c).work (by change 384 ≤ 384; decide) (by decide)
+    exact slice_valid _ _ _ (layout_valid c).work (by change 384 ≤ 480; decide) (by decide)
   have cmpInside (a : Word) (inCmp : (copiedRegion (computedBase (layout c.cpu)) 36).Contains a) :
       (stackRegion c.cpu).Contains a := by
     rw [computed_slice] at inCmp
-    exact work_inside c a (slice_inside _ _ _ (layout_valid c).work (by change 384 ≤ 384; decide)
+    exact work_inside c a (slice_inside _ _ _ (layout_valid c).work (by change 384 ≤ 480; decide)
       (by decide) a inCmp)
   refine ⟨src.symm ▸ c.sourceValid, cmp.symm ▸ cmpValid, dst.symm ▸ c.outputValid,
     ?_, ?_, ?_, ?_, ?_⟩

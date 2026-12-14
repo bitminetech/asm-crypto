@@ -67,6 +67,26 @@ structure ImageBorrow (start : Cpu) (scope : BorrowScope) : Prop where
   code : ∀ (image : Image) (i : Nat), i < byteLength image.bytes →
     scope.protected (image.addr start + BitVec.ofNat 64 i)
 
+open Crypto.BlsFp6Mul.X86_64 (Subset permits_weaken)
+
+theorem weaken_replay {Kind : Type} {image : Family Kind} {a b : Authority} {s t : Cpu}
+    {events : List Event} (rights : Subset a b) (run : LinkedReplay image a s events t) :
+    LinkedReplay image b s events t := by
+  induction run with
+  | nil => exact .nil _
+  | step live fetched form observed grants _ ih =>
+    exact .step live fetched form observed (permits_weaken rights grants) ih
+
+theorem weaken_schedule {Kind : Type} {image : Family Kind} {a b : Authority} {sc : BorrowScope}
+    {env : Environment sc} {tick : Nat} {s t : Cpu} {trace : List Event}
+    (rights : Subset a b) (run : LinkedSchedule image a env tick s trace t) :
+    LinkedSchedule image b env tick s trace t := by
+  induction run with
+  | nil => exact .nil _ _
+  | step live fetched form observed grants _ ih =>
+    exact .step live fetched form observed (permits_weaken rights grants) ih
+
+
 inductive Path (start : Cpu) (a : Authority) : Cpu → List Event → Cpu → Prop where
   | nil (s : Cpu) : Path start a s [] s
   | localSegment {curr mid out : Cpu} {head rest : List Event}

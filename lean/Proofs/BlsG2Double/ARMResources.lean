@@ -159,7 +159,7 @@ theorem Context.writable {base : Word} {s t : Arm64.State} (ctx : Context base s
   exact (allPerm_true_iff _ _ _ _).mp granted i hi
 
 theorem read_operand {base : Word} (c : Invocation base) {s : Arm64.State}
-    (ctx : Context base c.cpu s) (op : Operand) : ∀ j : Fin 12, s.mem.canRead ((operandRegion (layout c.cpu) op).base + BitVec.ofNat 64 (8 * j.val)) 8 = true := by
+    (ctx : Context base c.cpu s) (op : Operand) : ∀ j : Fin 12, s.mem.canRead ((operandRegion (layout c.cpu) op).base + BitVec.ofNat 64 ((8 : Nat) * j.val)) 8 = true := by
   intro i
   apply ctx.readable
   apply caller_region_read _ _ (operand_valid c op)
@@ -173,7 +173,7 @@ theorem read_operand {base : Word} (c : Invocation base) {s : Arm64.State}
     omega
 
 theorem write_work {base : Word} (c : Invocation base) {s : Arm64.State}
-    (ctx : Context base c.cpu s) (i : Fin 5) : ∀ j : Fin 12, s.mem.canWrite ((workSlot (layout c.cpu) i).base + BitVec.ofNat 64 (8 * j.val)) 8 = true := by
+    (ctx : Context base c.cpu s) (i : Fin 5) : ∀ j : Fin 12, s.mem.canWrite ((workSlot (layout c.cpu) i).base + BitVec.ofNat 64 ((8 : Nat) * j.val)) 8 = true := by
   intro j
   apply ctx.writable
   apply caller_region_write _ _ (workSlot_valid (layout_valid c) i)

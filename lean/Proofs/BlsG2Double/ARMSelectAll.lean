@@ -24,19 +24,19 @@ structure SelectionRights (s : State) : Prop where
   aliases : target s = original s ∨
     (copiedRegion (target s) 36).Disjoint (copiedRegion (original s) 36)
   computedApart : (copiedRegion (target s) 36).Disjoint (copiedRegion (computed s) 36)
-  sourceRead : ∀ i : Fin 36, s.mem.canRead (original s + BitVec.ofNat 64 (8*i.val)) 8 = true
-  computedRead : ∀ i : Fin 36, s.mem.canRead (computed s + BitVec.ofNat 64 (8*i.val)) 8 = true
-  outputWrite : ∀ i : Fin 36, s.mem.canWrite (target s + BitVec.ofNat 64 (8*i.val)) 8 = true
+  sourceRead : ∀ i : Fin 36, s.mem.canRead (original s + BitVec.ofNat 64 ((8 : Nat) * i.val)) 8 = true
+  computedRead : ∀ i : Fin 36, s.mem.canRead (computed s + BitVec.ofNat 64 ((8 : Nat) * i.val)) 8 = true
+  outputWrite : ∀ i : Fin 36, s.mem.canWrite (target s + BitVec.ofNat 64 ((8 : Nat) * i.val)) 8 = true
 
 def pairs : Nat → List Instr
   | 0 => []
   | n+1 => (pairs n ++ selectPair) ++ [selectBack]
 
 structure Selected (s t : State) (n : Nat) : Prop where
-  memory : t.mem = selectMemory s.mem (target s) (original s) (computed s) s.pstate.z (2*n)
-  original : original t = original s + BitVec.ofNat 64 (16*n)
-  computed : computed t = computed s + BitVec.ofNat 64 (16*n)
-  target : target t = target s + BitVec.ofNat 64 (16*n)
+  memory : t.mem = selectMemory s.mem (target s) (original s) (computed s) s.pstate.z (2 * n)
+  original : original t = original s + BitVec.ofNat 64 ((16 : Nat) * n)
+  computed : computed t = computed s + BitVec.ofNat 64 ((16 : Nat) * n)
+  target : target t = target s + BitVec.ofNat 64 ((16 : Nat) * n)
   pc : t.pc = if n = 18 then s.pc + 28#64 else s.pc
   counter : t.readReg64 .x14 = 18#64 - BitVec.ofNat 64 n
   sp : t.sp = s.sp
@@ -71,25 +71,25 @@ theorem selection_windows {s mid : State} {k : Nat} (grants : SelectionRights s)
     mid.mem.canRead (original mid) 8 = true ∧ mid.mem.canRead (original mid + 8#64) 8 = true ∧
     mid.mem.canRead (computed mid) 8 = true ∧ mid.mem.canRead (computed mid + 8#64) 8 = true ∧
     mid.mem.canWrite (target mid) 8 = true ∧ mid.mem.canWrite (target mid + 8#64) 8 = true := by
-  have low : 2*k < 36 := by omega
-  have high : 2*k+1 < 36 := by omega
-  have lowOff : 8*(2*k) = 16*k := by omega
-  have highOff : 8*(2*k+1) = 16*k+8 := by omega
-  have sourceRead (i : Fin 36) : mid.mem.canRead (original s + BitVec.ofNat 64 (8*i.val)) 8 = true := by
+  have low : 2 * k < 36 := by omega
+  have high : 2 * k+1 < 36 := by omega
+  have lowOff : 8*(2 * k) = 16 * k := by omega
+  have highOff : 8*(2 * k+1) = 16 * k+8 := by omega
+  have sourceRead (i : Fin 36) : mid.mem.canRead (original s + BitVec.ofNat 64 ((8 : Nat) * i.val)) 8 = true := by
     rw [prior.memory, selectMemory]
     exact writeWords_canRead _ _ _ _ _ _ (grants.sourceRead i)
-  have computedRead (i : Fin 36) : mid.mem.canRead (computed s + BitVec.ofNat 64 (8*i.val)) 8 = true := by
+  have computedRead (i : Fin 36) : mid.mem.canRead (computed s + BitVec.ofNat 64 ((8 : Nat) * i.val)) 8 = true := by
     rw [prior.memory, selectMemory]
     exact writeWords_canRead _ _ _ _ _ _ (grants.computedRead i)
-  have outputWrite (i : Fin 36) : mid.mem.canWrite (target s + BitVec.ofNat 64 (8*i.val)) 8 = true := by
+  have outputWrite (i : Fin 36) : mid.mem.canWrite (target s + BitVec.ofNat 64 ((8 : Nat) * i.val)) 8 = true := by
     rw [prior.memory, selectMemory, writeWords_canWrite]
     exact grants.outputWrite i
-  have lo1 := sourceRead ⟨2*k, low⟩
-  have hi1 := sourceRead ⟨2*k+1, high⟩
-  have lo2 := computedRead ⟨2*k, low⟩
-  have hi2 := computedRead ⟨2*k+1, high⟩
-  have lo3 := outputWrite ⟨2*k, low⟩
-  have hi3 := outputWrite ⟨2*k+1, high⟩
+  have lo1 := sourceRead ⟨2 * k, low⟩
+  have hi1 := sourceRead ⟨2 * k+1, high⟩
+  have lo2 := computedRead ⟨2 * k, low⟩
+  have hi2 := computedRead ⟨2 * k+1, high⟩
+  have lo3 := outputWrite ⟨2 * k, low⟩
+  have hi3 := outputWrite ⟨2 * k+1, high⟩
   simp only [lowOff, highOff, BitVec.ofNat_add, ← BitVec.add_assoc] at lo1 hi1 lo2 hi2 lo3 hi3
   exact ⟨prior.original.symm ▸ lo1, prior.original.symm ▸ hi1,
     prior.computed.symm ▸ lo2, prior.computed.symm ▸ hi2,
@@ -104,14 +104,14 @@ theorem selection (s : State) (grants : SelectionRights s) (initial : s.readReg6
   | succ k ih =>
     let mid := runDecoded (pairs k) s
     have prior : Selected s mid k := ih (by omega)
-    have low : 2*k < 36 := by omega
-    have high : 2*k+1 < 36 := by omega
-    have lowOff : 8*(2*k) = 16*k := by omega
+    have low : 2 * k < 36 := by omega
+    have high : 2 * k+1 < 36 := by omega
+    have lowOff : 8*(2 * k) = 16 * k := by omega
     obtain ⟨lo1, hi1, lo2, hi2, lo3, hi3⟩ := selection_windows grants prior (by omega)
     have step := select_pair mid lo1 hi1 lo2 hi2 lo3 hi3
-    have word (i : Nat) (later : 2*k ≤ i) (fit : i < 36) :
-        (if s.pstate.z then mid.mem.read64 (original s + BitVec.ofNat 64 (8*i))
-          else mid.mem.read64 (computed s + BitVec.ofNat 64 (8*i))) =
+    have word (i : Nat) (later : 2 * k ≤ i) (fit : i < 36) :
+        (if s.pstate.z then mid.mem.read64 (original s + BitVec.ofNat 64 ((8 : Nat) * i))
+          else mid.mem.read64 (computed s + BitVec.ofNat 64 ((8 : Nat) * i))) =
           BlsG1Double.selectWord s.mem (original s) (computed s) s.pstate.z i := by
       rw [prior.memory, selectMemory]
       cases z : s.pstate.z
@@ -148,20 +148,20 @@ theorem selection (s : State) (grants : SelectionRights s) (initial : s.readReg6
       (z.trans step.flag).trans prior.flag, (status.trans step.live).trans prior.live⟩
     · rw [mem, step.memory, prior.target, selectedWord, selectedWord, prior.flag, prior.original, prior.computed]
       simp only [BitVec.add_zero, ← BitVec.ofNat_add, BitVec.add_assoc]
-      rw [← lowOff, show 8*(2*k)+8 = 8*(2*k+1) by omega,
+      rw [← lowOff, show 8*(2 * k)+8 = 8*(2 * k+1) by omega,
         word _ (by omega) low, word _ (by omega) high, prior.memory]
       unfold selectMemory
-      rw [show 2*(k+1) = (2*k+1)+1 by omega, writeWords, writeWords]
+      rw [show 2*(k+1) = (2 * k+1)+1 by omega, writeWords, writeWords]
     · rw [src, step.original, prior.original, BitVec.add_assoc]
-      change _ + (BitVec.ofNat 64 (16*k) + BitVec.ofNat 64 16) = _
+      change _ + (BitVec.ofNat 64 ((16 : Nat) * k) + BitVec.ofNat 64 16) = _
       rw [← BitVec.ofNat_add]
       congr 2
     · rw [computed, step.computed, prior.computed, BitVec.add_assoc]
-      change _ + (BitVec.ofNat 64 (16*k) + BitVec.ofNat 64 16) = _
+      change _ + (BitVec.ofNat 64 ((16 : Nat) * k) + BitVec.ofNat 64 16) = _
       rw [← BitVec.ofNat_add]
       congr 2
     · rw [dst, step.target, prior.target, BitVec.add_assoc]
-      change _ + (BitVec.ofNat 64 (16*k) + BitVec.ofNat 64 16) = _
+      change _ + (BitVec.ofNat 64 ((16 : Nat) * k) + BitVec.ofNat 64 16) = _
       rw [← BitVec.ofNat_add]
       congr 2
 

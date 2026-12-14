@@ -55,6 +55,7 @@ private theorem square_preserved {base : Word}
       congr 1
       have same : 17 + i.val = r.toNat := by dsimp [i]; omega
       rw [same, BitVec.ofNat_toNat]
+      simp
     simpa only [eq] using facts.saved i
 
 private theorem kept_pointers {l : Layout} {s t : Arm64.State} (same : Pointers l s)
