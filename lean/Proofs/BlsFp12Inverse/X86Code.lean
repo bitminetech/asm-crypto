@@ -3,6 +3,18 @@ import Proofs.BlsFp6Inverse.X86Code
 
 namespace Crypto.BlsFp12Inverse.X86_64
 
+class FeatureProfile where
+  accelerated : Bool
+
+abbrev hasADX [FeatureProfile] : Bool := FeatureProfile.accelerated
+
+def selectedInstructions [FeatureProfile] : List (Array UInt8) :=
+  if hasADX then x86ShaInstructions else x86Instructions
+
+theorem same_sites : x86ShaCallOffsets = x86CallOffsets := by decide +kernel
+
+variable [FeatureProfile]
+
 open X86
 open Crypto.Poly1305.X86_64 (callerEnter)
 open Crypto.HMACSHA256.X86_64 (returnCode)
@@ -27,7 +39,7 @@ def arguments (site : Site) : List Instr :=
     address reg operand
 
 def call (site : Site) (offset : Nat) : Instr :=
-  ⟨.call (.rel (BitVec.ofInt 64 (site.operation.x86Delta - offset - 5))), 5⟩
+  ⟨.call (.rel (BitVec.ofInt 64 (site.operation.x86Delta hasADX - offset - 5))), 5⟩
 
 def stages : List (Site × Nat) := plan.zip x86CallOffsets
 
@@ -35,7 +47,8 @@ def code : List Instr :=
   enter ++ (stages.map fun (site, offset) => arguments site ++ [call site offset]).flatten ++ leave
 
 set_option maxRecDepth 16000 in
-theorem exact_code : x86Instructions.mapM Crypto.AES128CTR.X86_64.decodeChunk = some code := by
-  decide +kernel
+theorem exact_code : selectedInstructions.mapM Crypto.AES128CTR.X86_64.decodeChunk = some code := by
+  cases ‹FeatureProfile› with
+  | mk fast => cases fast <;> decide +kernel
 
 end Crypto.BlsFp12Inverse.X86_64

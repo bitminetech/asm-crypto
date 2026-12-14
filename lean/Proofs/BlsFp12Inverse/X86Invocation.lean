@@ -1,9 +1,15 @@
+import Proofs.BlsFp6SubStandard.X86Resources
+import Proofs.BlsFp6NegStandard.X86Outer
+import Proofs.BlsFp6MulVStandard.X86Invocation
+import Proofs.BlsFp6MulStandard.X86Invocation
 import Proofs.BlsFp12Inverse.X86Linked
 import Proofs.BlsFp6Inverse.X86Invocation
 import Proofs.BlsFp12Inverse.Flow
 import Proofs.BlsFp6Mul.X86Invocation
 
 namespace Crypto.BlsFp12Inverse.X86_64
+
+variable [FeatureProfile]
 
 open X86 Crypto.Baseline
 open Crypto.X86_64.FieldReplay (loaded)
@@ -18,10 +24,23 @@ def incoming (s : Cpu) : Region := ⟨s.regs.get .rsp, 8⟩
 
 def nested (s : Cpu) : Cpu := anchor s x86InverseDelta
 
-def mulPool (s : Cpu) : Region := BlsFp6Mul.X86_64.pool (anchor s x86MulDelta)
+def product (s : Cpu) := anchor s x86MulDelta
+
+inductive LocalPool where
+  | negate | subtract | rotate (hi : Bool)
+
+def localPool (s : Cpu) : LocalPool → Region
+  | .negate => BlsFp6NegStandard.X86_64.constants (anchor s (if hasADX then x86ShaNegDelta else x86NegDelta))
+  | .subtract => BlsFp6SubStandard.X86_64.pool hasADX (anchor s (if hasADX then x86ShaSubDelta else x86SubDelta)).rip
+  | .rotate hi => BlsFp6MulVStandard.X86_64.modulusPool hasADX (anchor s x86RotateDelta) hi
+
+def arithmeticPool (s : Cpu) (inv : Bool) :=
+  if inv then BlsFp6Inverse.X86_64.arithmeticPool (nested s)
+  else BlsFp6MulStandard.X86_64.arithmeticPool (product s)
 
 def constants (s : Cpu) (p : Val) : Prop :=
-  BlsFp6Inverse.X86_64.constants (nested s) p ∨ (mulPool s).Contains p
+  BlsFp6Inverse.X86_64.constants (nested s) p ∨
+  BlsFp6MulStandard.X86_64.constants (product s) p ∨ ∃ op, (localPool s op).Contains p
 
 def inputArea (s : Cpu) : Region := (layout s).region .input
 def outputArea (s : Cpu) : Region := (layout s).region .result
@@ -51,11 +70,20 @@ structure Invocation (base : Val) where
   inputValid : (inputArea cpu).Valid
   outputValid : (outputArea cpu).Valid
   incomingValid : (incoming cpu).Valid
-  poolValid : (Crypto.BlsFp2Inverse.X86_64.pool (BlsFp6Inverse.X86_64.inverseBase (nested cpu))).Valid
-  exponentValid : (Crypto.BlsFp2Inverse.X86_64.exponentArea (BlsFp6Inverse.X86_64.inverseBase (nested cpu))).Valid
-  oneValid : (Crypto.BlsFp2Inverse.X86_64.oneArea (BlsFp6Inverse.X86_64.inverseBase (nested cpu))).Valid
-  poolAligned : (Crypto.BlsFp2Inverse.X86_64.pool (BlsFp6Inverse.X86_64.inverseBase (nested cpu))).base.toNat % 8 = 0
-  exponentAligned : (Crypto.BlsFp2Inverse.X86_64.exponentArea (BlsFp6Inverse.X86_64.inverseBase (nested cpu))).base.toNat % 8 = 0
+  addValid : (Crypto.BlsFp2Inverse.X86_64.addPool hasADX (BlsFp6Inverse.X86_64.inverseBase (nested cpu))).Valid
+  negValid : (Crypto.BlsFp2Inverse.X86_64.negPool hasADX (BlsFp6Inverse.X86_64.inverseBase (nested cpu))).Valid
+  poolValid : (Crypto.BlsFp2Inverse.X86_64.pool hasADX (BlsFp6Inverse.X86_64.inverseBase (nested cpu))).Valid
+  exponentValid : (Crypto.BlsFp2Inverse.X86_64.exponentArea hasADX (BlsFp6Inverse.X86_64.inverseBase (nested cpu))).Valid
+  oneValid : (Crypto.BlsFp2Inverse.X86_64.oneArea hasADX (BlsFp6Inverse.X86_64.inverseBase (nested cpu))).Valid
+  poolAligned : (Crypto.BlsFp2Inverse.X86_64.pool hasADX (BlsFp6Inverse.X86_64.inverseBase (nested cpu))).base.toNat % 8 = 0
+  exponentAligned : (Crypto.BlsFp2Inverse.X86_64.exponentArea hasADX (BlsFp6Inverse.X86_64.inverseBase (nested cpu))).base.toNat % 8 = 0
+  arithmeticValid : ∀ inv op, (arithmeticPool cpu inv op).Valid
+  arithmeticMatch : ∀ inv op, readLimbs cpu.mem (arithmeticPool cpu inv op).base = modulusWords
+  arithmeticInverse : ∀ inv, cpu.mem.readSize .q ((arithmeticPool cpu inv .multiply).base + 48#64) =
+    BitVec.ofNat 64 Crypto.BlsFpMul.negInverse
+  localExtent : ∀ op, (localPool cpu op).Valid
+  localAligned : ∀ op, (localPool cpu op).base.toNat % 8 = 0
+  localMatch : ∀ op, readLimbs cpu.mem (localPool cpu op).base = modulusWords
   inputOutput : (inputArea cpu).Disjoint (outputArea cpu)
   inputStack : (inputArea cpu).Disjoint (frame cpu)
   outputStack : (outputArea cpu).Disjoint (frame cpu)
@@ -66,20 +94,18 @@ structure Invocation (base : Val) where
   readInput : Read (inputArea cpu) authority
   readStack : Read (frame cpu) authority
   writeStack : Write (frame cpu) authority
+  readOutput : Read (outputArea cpu) authority
   writeOutput : Write (outputArea cpu) authority
   readIncoming : Read (incoming cpu) authority
   readConstants : ∀ p, constants cpu p → canonical p = true ∧ authority.readable p
-  exponentMatch : (readLimbs cpu.mem (Crypto.BlsFp2Inverse.X86_64.exponentArea (BlsFp6Inverse.X86_64.inverseBase (nested cpu))).base).value =
+  exponentMatch : (readLimbs cpu.mem (Crypto.BlsFp2Inverse.X86_64.exponentArea hasADX (BlsFp6Inverse.X86_64.inverseBase (nested cpu))).base).value =
     EthLib.Cryptography.Bls.Fp.modulus - 2
-  oneMatch : (readLimbs cpu.mem (Crypto.BlsFp2Inverse.X86_64.oneArea (BlsFp6Inverse.X86_64.inverseBase (nested cpu))).base).value =
+  oneMatch : (readLimbs cpu.mem (Crypto.BlsFp2Inverse.X86_64.oneArea hasADX (BlsFp6Inverse.X86_64.inverseBase (nested cpu))).base).value =
     Crypto.BlsFpPow.montgomeryOne
-  poolMatch : readLimbs cpu.mem (Crypto.BlsFp2Inverse.X86_64.pool (BlsFp6Inverse.X86_64.inverseBase (nested cpu))).base = modulusWords
-  inverseMatch : cpu.mem.readSize .q ((Crypto.BlsFp2Inverse.X86_64.pool (BlsFp6Inverse.X86_64.inverseBase (nested cpu))).base + 48#64) =
-    BitVec.ofNat 64 Crypto.BlsFpMul.negInverse
-  mulPoolValid : (mulPool cpu).Valid
-  mulPoolAligned : (mulPool cpu).base.toNat % 8 = 0
-  mulModulus : readLimbs cpu.mem (mulPool cpu).base = modulusWords
-  mulInverse : cpu.mem.readSize .q ((mulPool cpu).base + 48#64) =
+  addMatch : readLimbs cpu.mem (Crypto.BlsFp2Inverse.X86_64.addPool hasADX (BlsFp6Inverse.X86_64.inverseBase (nested cpu))).base = modulusWords
+  negMatch : readLimbs cpu.mem (Crypto.BlsFp2Inverse.X86_64.negPool hasADX (BlsFp6Inverse.X86_64.inverseBase (nested cpu))).base = modulusWords
+  poolMatch : readLimbs cpu.mem (Crypto.BlsFp2Inverse.X86_64.pool hasADX (BlsFp6Inverse.X86_64.inverseBase (nested cpu))).base = modulusWords
+  inverseMatch : cpu.mem.readSize .q ((Crypto.BlsFp2Inverse.X86_64.pool hasADX (BlsFp6Inverse.X86_64.inverseBase (nested cpu))).base + 48#64) =
     BitVec.ofNat 64 Crypto.BlsFpMul.negInverse
   canonicalInput : ∀ i : Fin 2, (coefficients (layout cpu) (byteView cpu.mem) .input i).canonical
 
@@ -144,6 +170,7 @@ theorem read_operand {base : Val} (c : Invocation base) (op : Operand) :
   have whereAt := field_inside (valid_layout c) op.group op.index p held
   cases op with
   | input _ => exact c.readInput p whereAt
+  | result _ => exact c.readOutput p whereAt
   | scratch _ => exact c.readStack p (work_inside c p whereAt)
 
 theorem write_destination {base : Val} (c : Invocation base) (d : Destination) :

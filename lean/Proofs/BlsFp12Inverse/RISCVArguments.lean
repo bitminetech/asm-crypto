@@ -138,7 +138,7 @@ theorem argument_grants (site : Site) (s : CPU) : DataGrants (arguments site) s 
   rw [shape]
   rcases site with ⟨i, op⟩
   cases op <;>
-    simp only [argumentCodes, Site.arguments, Operation.first, Operation.second, Option.toList, List.zip_cons_cons, List.zip_nil_right, List.zip_nil_left,
+    simp only [argumentCodes, Site.arguments, Operation.first, Operation.second, Option.toList, List.cons_append, List.nil_append, List.zip_cons_cons, List.zip_nil_right, List.zip_nil_left,
       List.map_cons, List.map_nil, DataGrants, pure_argument, List.all_nil, true_and]
 
 theorem call_step (site : Site) (off : Nat) (s : CPU) :

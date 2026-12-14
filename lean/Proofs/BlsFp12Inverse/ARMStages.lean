@@ -83,7 +83,7 @@ private theorem stage_platform {base : Address} {origin s out : State} {site off
 
 set_option maxHeartbeats 10000000 in
 theorem stages_pair {base : Address} (c d : Invocation base) (sameLayout : layout c.cpu = layout d.cpu)
-    (sites : List (Site × Nat)) (start : Nat) {s t : State} (written : List (Fin 2))
+    (sites : List (Site × Nat)) (start : Nat) {s t : State} (written : List Destination)
     (left : Cursor base c.cpu s start) (right : Cursor base d.cpu t start)
     (canL : CanonicalMemory (layout c.cpu) s.mem written)
     (canR : CanonicalMemory (layout d.cpu) t.mem written)

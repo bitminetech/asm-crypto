@@ -1,127 +1,192 @@
 import Proofs.BlsFp12Inverse.ARMBinary
+import Proofs.BlsFp6SubStandard.ARMScheduledResult
+import Proofs.BlsFp6SubStandard.ARMTrace
 
 namespace Crypto.BlsFp12Inverse.ARM64.Sub
 
-open Crypto.Baseline Crypto.ARM64.Imported
-open Crypto.ARM64.Linked (LinkedExecution replay_linked)
-open Crypto.Poly1305 (Word)
-open Crypto.Poly1305.ARM64 (checkStraightLine checkStraightLine_permitted fragment_replay)
-open Crypto.BlsFp6Mul (fromFp6)
+open Arm64 Crypto.Baseline Crypto.ARM64.Imported
 open Crypto.BlsFp6Neg (readFp6)
-open Crypto.BlsFp12Mul (value_sub)
-open Crypto.BlsFp12Mul.ARM64 (lane lane_canonical read_collect)
+open Crypto.BlsFp6SubStandard.ARM64 (Call Run left right dst coefficient)
+open Crypto.BlsFp2SubStandard.ARM64 (returned)
 open Crypto.BlsFpNeg.ARM64 (readWords)
+open Crypto.HMACSHA256 (frame_base_end)
 open Crypto.BlsFp6Inverse.ARM64 (childBase)
-open Crypto.AES128CTR.ARM64 (decoded_register_frame nativeSaved)
-open Crypto.Poly1305 (Word)
-open Crypto.Poly1305.ARM64 (fragment_replay checkStraightLine checkStraightLine_permitted)
-open Crypto.BlsFp6Neg (Coefficients fullRegion readFp6)
-open Crypto.BlsFpNeg.ARM64 (readWords)
-open Crypto.BlsFp12Conjugate (slice)
-open Crypto.BlsFp6Mul (fromFp6)
-open Crypto.AES128CTR.ARM64 (decoded_register_frame nativeSaved)
-open Crypto.BlsFp6Sub.ARM64 (Boundary table resultAddr leftAddr rightAddr laneAnswer program)
-open Crypto.BlsFp6Sub (laneRegion prefix_frame read_written)
+open Crypto.AES128CTR.ARM64 (PublicRegisters)
 
-private theorem linked_pool (delta : Int) {base : Word} {s : Arm64.State}
-    (pc : s.pc = childBase base delta)
-    (linked : BitVec.ofInt 64 delta + BitVec.ofInt 64 BlsFp6Sub.arm64ReferenceDelta =
-      BitVec.ofInt 64 arm64MulDelta + (BitVec.ofInt 64 BlsFp6Mul.arm64MulDelta +
-        BitVec.ofNat 64 BlsFp2Mul.arm64ModulusOffset)) :
-    BlsFp6Sub.ARM64.table s = pool base := by
-  change (⟨s.pc + BitVec.ofInt 64 BlsFp6Sub.arm64ReferenceDelta, 48⟩ : Region) =
-    ⟨base + BitVec.ofInt 64 arm64MulDelta + BitVec.ofInt 64 BlsFp6Mul.arm64MulDelta +
-      BitVec.ofNat 64 BlsFp2Mul.arm64ModulusOffset + 0#64, 48⟩
-  rw [pc]
-  simp only [childBase, BitVec.add_zero, BitVec.add_assoc, linked]
+set_option maxRecDepth 22000
+set_option maxHeartbeats 4000000
 
-set_option maxRecDepth 40000 in
-theorem boundary {base : Word} (c : Invocation base) {s : Arm64.State} {offset : Nat} (dst : Destination) (a b : Operand)
-    (here : Entered base c.cpu s ⟨dst, .subtract a b⟩ offset) (ctx : Context base c.cpu s)
-    (ca : (readFp6 s.mem ((layout c.cpu).address a.group a.index)).canonical)
-    (cb : (readFp6 s.mem ((layout c.cpu).address b.group b.index)).canonical)
-     :
-    Boundary s := by
-  have dstAt : resultAddr s = (layout c.cpu).address dst.group dst.index := here.argument0 (.target dst) rfl
-  have leftAt : leftAddr s = (layout c.cpu).address a.group a.index := here.argument1 (.source a) rfl
-  have rightAt : rightAddr s = (layout c.cpu).address b.group b.index := here.argument2 (.source b) rfl
-  have tableAt : table s = pool base := linked_pool arm64SubDelta
-    here.pc (by decide +kernel)
+private theorem canonical_lane {r : Region} {m : Arm64.Memory}
+    (h : (readFp6 m r.base).canonical) (i : Fin 3) (hi : Bool) :
+    (readWords m (coefficient r i hi).base).value < Crypto.BlsFpNeg.modulus := by
+  rcases h with ⟨⟨c0,c1⟩, ⟨c2,c3⟩, ⟨c4,c5⟩⟩
+  fin_cases i <;> cases hi <;>
+    simp only [coefficient, BlsFp6SubStandard.ARM64.lane, BlsFp2SubStandard.ARM64.lane,
+      Crypto.HMACSHA256.regionSlice, BlsFp2SubStandard.ARM64.offset, Bool.false_eq_true,
+      if_false, if_true, show BitVec.ofNat 64 0 = 0#64 from rfl, BitVec.add_zero]
+  · exact c0
+  · exact c1
+  · exact c2
+  · exact c3
+  · exact c4
+  · exact c5
+
+private abbrev site (d : Destination) (a b : Operand) : Site := ⟨d, .subtract a b⟩
+
+private def invoke {base : Address} (c : Invocation base) {s : State} {d a b offset}
+    (entry : Entered base c.cpu s (site d a b) offset) (ctx : Context base c.cpu s)
+    (apart : (site d a b).disjoint = true)
+    (ca : (coefficients (layout c.cpu) s.mem a.group a.index).canonical)
+    (cb : (coefficients (layout c.cpu) s.mem b.group b.index).canonical) :
+    Call (subBase base) := by
+  let l := layout c.cpu
+  have v := valid_layout c
+  have L : left s = l.field a.group a.index := by
+    unfold left
+    rw [entry.argument0 (.source a) rfl]
+    rfl
+  have R : right s = l.field b.group b.index := by
+    unfold right
+    rw [entry.argument1 (.source b) rfl]
+    rfl
+  have W : dst s = l.field d.group d.index := by
+    unfold dst
+    rw [entry.argument2 (.target d) rfl]
+    rfl
+  have localFrame := child_frame_inside c entry.pointers 96 (by decide) (by decide)
+  have belongs (p : Address) (h : (childFrame s 96).Contains p) : (frame c.cpu).Contains p :=
+    child_inside c p (localFrame p h)
+  have outCode (i : Image) : (dst s).Disjoint (codeArea base i) := fun p h =>
+    c.noCodeWrite p (writable c d p (W ▸ h.1)) ⟨i,h.2⟩
+  have stackCode (i : Image) : (childFrame s 96).Disjoint (codeArea base i) := fun p h =>
+    c.noCodeWrite p (.inr (belongs p h.1)) ⟨i,h.2⟩
+  have stackField (g : Group) (i : Fin 2) : (childFrame s 96).Disjoint (l.field g i) :=
+    fun p h => v.childApart g p ⟨localFrame p h.1, field_inside v g i p h.2⟩
+  have apart' : a.apart d = true ∧ b.apart d = true := Bool.and_eq_true _ _ |>.mp apart
+  have aligned := aligned_child c arm64SubDelta (by decide +kernel)
   refine {
-    live := here.live
-    destination := ?_
-    left := ?_
-    right := ?_
-    aliasLeft := ?_,aliasRight := ?_
-    tableValid := ?_
-    tableSeparate := ?_
-    tableBytes := ?_
-    tableRead := ?_,leftRead := ?_
-    rightRead := ?_
-    resultWrite := ?_
-    leftCanonical := ?_
-    rightCanonical := ?_
-  }
-  · rw [dstAt]; exact field_valid (valid_layout c) dst.group dst.index
-  · rw [leftAt]; exact field_valid (valid_layout c) a.group a.index
-  · rw [rightAt]; exact field_valid (valid_layout c) b.group b.index
-  · rw [dstAt, leftAt]; exact aliases _ (valid_layout c) dst a
-  · rw [dstAt, rightAt]; exact aliases _ (valid_layout c) dst b
-  · rw [tableAt]; exact pool_valid c
-  · rw [dstAt, tableAt]; exact pool_separate c dst
-  · rw [tableAt]; exact pool_value c ctx
-  · rw [tableAt]; exact pool_read c ctx
-  · intro i; rw [leftAt]; exact lane_read c ctx a i
-  · intro i; rw [rightAt]; exact lane_read c ctx b i
-  · intro i; rw [dstAt]; exact lane_write c ctx dst i
-  · intro i; rw [leftAt]; exact lane_canonical ca i
-  · intro i; rw [rightAt]; exact lane_canonical cb i
+    cpu := s
+    pc := entry.pc
+    live := entry.live
+    wrapperLoaded := ctx.loaded (.subtract .wrapper)
+    childLoaded := ctx.loaded (.subtract (.child .wrapper))
+    scalarLoaded := ctx.loaded (.subtract (.child .scalar))
+    alignedCode := by change (childBase base arm64SubDelta).toNat % 4 = 0; omega
+    alignedReturn := entry.linkAligned
+    alignedSP := work_aligned c entry.pointers
+    alignedLeft := by rw [L]; exact address_aligned c (.source a)
+    alignedRight := by rw [R]; exact address_aligned c (.source b)
+    alignedOut := by rw [W]; exact address_aligned c (.target d)
+    alignedPool := c.alignedPool .subtract
+    wrapperExtent := c.validCode (.subtract .wrapper)
+    childExtent := c.validCode (.subtract (.child .wrapper))
+    scalarExtent := c.validCode (.subtract (.child .scalar))
+    leftExtent := L.symm ▸ field_valid v a.group a.index
+    rightExtent := R.symm ▸ field_valid v b.group b.index
+    dstExtent := W.symm ▸ field_valid v d.group d.index
+    poolExtent := c.validPool .subtract
+    stackExtent := child_frame_valid c entry.pointers 96 (by decide) (by decide)
+    stackNoWrap := ?_
+    outputLeft := by rw [L,W]; exact fun p h => apart_fields v apart'.1 p ⟨h.2,h.1⟩
+    outputRight := by rw [R,W]; exact fun p h => apart_fields v apart'.2 p ⟨h.2,h.1⟩
+    outputWrapper := outCode (.subtract .wrapper)
+    outputChild := outCode (.subtract (.child .wrapper))
+    outputScalar := outCode (.subtract (.child .scalar))
+    outputPool := by rw [W]; exact pool_separate c d .subtract
+    stackLeft := by rw [L]; exact stackField _ _
+    stackRight := by rw [R]; exact stackField _ _
+    stackDst := by rw [W]; exact stackField _ _
+    stackWrapper := stackCode (.subtract .wrapper)
+    stackChild := stackCode (.subtract (.child .wrapper))
+    stackScalar := stackCode (.subtract (.child .scalar))
+    stackPool := fun p h => c.noConstantWrite p (.inr (belongs p h.1)) (.inr (.inr ⟨.subtract,h.2⟩))
+    readLeft := fun p h => read_operand c ctx a p (L ▸ h)
+    readRight := fun p h => read_operand c ctx b p (R ▸ h)
+    readPool := fun p h => ctx.read p (c.readConstants p (.inr (.inr ⟨.subtract,h⟩)))
+    readFrame := fun p h => ctx.read p (c.readStack p (belongs p h))
+    writeOut := fun p h => write_destination c ctx d p (W ▸ h)
+    writeFrame := fun p h => ctx.write p (c.writeStack p (belongs p h))
+    modulusMatches := ctx.modulus c .subtract
+    canonicalLeft := by rw [L]; exact canonical_lane ca
+    canonicalRight := by rw [R]; exact canonical_lane cb }
+  rw [entry.pointers.work]
+  have total := c.stackAvailable
+  have endpoint := frame_base_end c.cpu.sp 672 (by unfold stackBytes at total; omega)
+  change 96 ≤ (c.cpu.sp - 672#64).toNat
+  unfold stackBytes at total
+  omega
 
-set_option maxRecDepth 40000 in
-set_option maxHeartbeats 4500000 in
-theorem execute {base : Word} (c : Invocation base) {s : Arm64.State} {offset : Nat} (dst : Destination) (a b : Operand)
-    (here : Entered base c.cpu s ⟨dst, .subtract a b⟩ offset) (ctx : Context base c.cpu s)
-    (ca : (readFp6 s.mem ((layout c.cpu).address a.group a.index)).canonical)
-    (cb : (readFp6 s.mem ((layout c.cpu).address b.group b.index)).canonical)
-     :
-    let out := runDecoded BlsFp6Sub.ARM64.code s
-    ∃ events, ChildResult base c.cpu s out ⟨dst, .subtract a b⟩ events ∧
-      Crypto.Poly1305.ARM64.Replay (imageAt base .subtract) s BlsFp6Sub.ARM64.code events out := by
-  let entry := childBase base arm64SubDelta
-  let bnd := boundary c dst a b here ctx ca cb
-  obtain ⟨memory, ret, sp, status⟩ := BlsFp6Sub.ARM64.native s bnd
-  have code : checkStraightLine BlsFp6Sub.ARM64.program 0 BlsFp6Sub.ARM64.code = true := by decide +kernel
-  obtain ⟨events, path⟩ := fragment_replay code
-    (show s.pc = entry + BitVec.ofNat 64 0 by simpa only [BitVec.add_zero] using here.pc)
-    (ctx.loaded .subtract) (status.trans here.live)
-  have regs := decoded_register_frame nativeSaved BlsFp6Sub.ARM64.code s (by decide +kernel)
-  have observed : Crypto.Poly1305.ARM64.Replay (imageAt base .subtract) s BlsFp6Sub.ARM64.code events
-      (runDecoded BlsFp6Sub.ARM64.code s) := path
-  refine ⟨events, ⟨replay_linked (routine := Image.subtract) path (checkStraightLine_permitted code),
-    ⟨?_, ?_⟩, ret, status.trans here.live, sp, registers regs⟩, observed⟩
-  · have dstAt : resultAddr s = (layout c.cpu).address dst.group dst.index := here.argument0 (.target dst) rfl
-    have leftAt : leftAddr s = (layout c.cpu).address a.group a.index := here.argument1 (.source a) rfl
-    have rightAt : rightAddr s = (layout c.cpu).address b.group b.index := here.argument2 (.source b) rfl
-    change (readFp6 (BlsFp6Sub.ARM64.execute s).mem ((layout c.cpu).address dst.group dst.index)).values =
-      fromFp6 (Operation.evaluate (read (layout c.cpu) s.mem) (.subtract a b))
-    rw [← dstAt, memory, read_collect]
-    have laneValue (i : Fin 6) :
-        readWords (BlsFp6Sub.ARM64.prefixMemory s 6) (lane (resultAddr s) i) = laneAnswer s i :=
-      read_written _ _ _ bnd.destination i 6 i.isLt
-    simp only [laneValue, Operation.evaluate, read]
-    rw [value_sub _ _ ca cb, ← leftAt, ← rightAt]
-    rw [read_collect s.mem (leftAddr s), read_collect s.mem (rightAddr s)]
-    have each (i : Fin 6) :
-        (laneAnswer s i).value =
-          BlsFpSub.reference (readWords s.mem (lane (leftAddr s) i)).bytes
-            (readWords s.mem (lane (rightAddr s) i)).bytes :=
-      BlsFpSub.residues_reference _ _ (bnd.leftCanonical i) (bnd.rightCanonical i)
-    exact Prod.ext (Prod.ext (each 0) (each 1))
-      (Prod.ext (Prod.ext (each 2) (each 3)) (Prod.ext (each 4) (each 5)))
-  · intro p _ noWrite
-    change (BlsFp6Sub.ARM64.execute s).mem.cells p = _
-    rw [memory]
-    have dstAt : resultAddr s = (layout c.cpu).address dst.group dst.index := here.argument0 (.target dst) rfl
-    exact prefix_frame _ _ _ bnd.destination 6 p (dstAt.symm ▸ noWrite)
+private def decode (m : Arm64.Memory) (r : Region) : BlsFp6Sub.Coefficients :=
+  let x := readFp6 m r.base
+  ⟨x.c0, x.c1, x.c2⟩
+
+private theorem decode_eq (m : Arm64.Memory) (r : Region) :
+    decode m r = BlsFp6SubStandard.ARM64.coefficients m r := by
+  simp only [decode, readFp6, BlsFp6Neg.gatherFp6, BlsFp6Neg.readFp2, BlsFp6Neg.coefficientRegion,
+    BlsFp6Neg.coefficientOffset, BlsFp6SubStandard.ARM64.coefficients, coefficient,
+    BlsFp6SubStandard.ARM64.lane, BlsFp2SubStandard.ARM64.lane,
+    Crypto.HMACSHA256.regionSlice, BlsFp2SubStandard.ARM64.offset, Bool.false_eq_true,
+    if_false, if_true, show BitVec.ofNat 64 0 = 0#64 from rfl, BitVec.add_zero]
+  rfl
+
+private theorem computed {base : Address} {c : Call base} (r : Run c) :
+    decode (returned r.high.out).mem (dst c.cpu) =
+      BlsFp6Sub.subtractCoefficients (decode c.cpu.mem (left c.cpu)) (decode c.cpu.mem (right c.cpu)) := by
+  rw [decode_eq, decode_eq, decode_eq]
+  unfold BlsFp6SubStandard.ARM64.coefficients BlsFp6Sub.subtractCoefficients BlsFp2Sub.subtractCoefficients
+  have output (i : Fin 3) (hi : Bool) :
+      readWords (returned r.high.out).mem (coefficient (dst c.cpu) i hi).base =
+        BlsFp6SubStandard.ARM64.value c.cpu i hi := r.words i hi
+  rw [output 0 false, output 0 true, output 1 false, output 1 true, output 2 false, output 2 true]
+  rfl
+
+private theorem result {base : Address} (c : Invocation base) {s : State} {d a b offset}
+    (entry : Entered base c.cpu s (site d a b) offset) (ctx : Context base c.cpu s)
+    (apart : (site d a b).disjoint = true)
+    (ca : (coefficients (layout c.cpu) s.mem a.group a.index).canonical)
+    (cb : (coefficients (layout c.cpu) s.mem b.group b.index).canonical)
+    (r : Run (invoke c entry ctx apart ca cb))
+    (path : BlsFp6SubStandard.ARM64.Path (subBase base) s r.trace (returned r.high.out)) :
+    ChildResult base c.cpu s (returned r.high.out) (site d a b) r.trace := by
+  have cpu : (invoke c entry ctx apart ca cb).cpu = s := rfl
+  refine ⟨embed_subtract path, ⟨?_, ?_⟩, r.state.2.1, r.state.1, r.state.2.2.1, registers r.abi⟩
+  · let u := decode s.mem ((layout c.cpu).field a.group a.index)
+    let v := decode s.mem ((layout c.cpu).field b.group b.index)
+    have h := computed r
+    change decode (returned r.high.out).mem (dst s) =
+      BlsFp6Sub.subtractCoefficients (decode s.mem (left s)) (decode s.mem (right s)) at h
+    unfold left right dst at h
+    rw [entry.argument0 (.source a) rfl, entry.argument1 (.source b) rfl, entry.argument2 (.target d) rfl] at h
+    change _ = BlsFp6Mul.fromFp6 (BlsFp6Mul.toFp6
+      (readFp6 s.mem ((layout c.cpu).address a.group a.index)).bytes - BlsFp6Mul.toFp6
+      (readFp6 s.mem ((layout c.cpu).address b.group b.index)).bytes)
+    exact (congrArg BlsFp6Sub.Coefficients.values h).trans
+      ((BlsFp6Sub.coefficients_reference u v ca cb).trans (BlsFp12Mul.value_sub _ _ ca cb).symm)
+  · intro p stack slot
+    apply r.outside_frame
+    change ¬(BlsFp6SubStandard.ARM64.scope (subBase base) s).exclusive p
+    rintro (nested | hit)
+    · exact stack (child_frame_inside c entry.pointers 96 (by decide) (by decide) p nested)
+    · unfold dst at hit
+      rw [entry.argument2 (.target d) rfl] at hit
+      exact slot hit
+
+theorem pair {base : Address} (c d : Invocation base) (target : Destination) (a b : Operand)
+    {s t : State} {offset} (apart : (site target a b).disjoint = true)
+    (l : Entered base c.cpu s (site target a b) offset) (r : Entered base d.cpu t (site target a b) offset)
+    (ctxL : Context base c.cpu s) (ctxR : Context base d.cpu t)
+    (la : (coefficients (layout c.cpu) s.mem a.group a.index).canonical)
+    (lb : (coefficients (layout c.cpu) s.mem b.group b.index).canonical)
+    (ra : (coefficients (layout d.cpu) t.mem a.group a.index).canonical)
+    (rb : (coefficients (layout d.cpu) t.mem b.group b.index).canonical)
+    (same : PublicRegisters BlsFp2SubStandard.ARM64.publicEntry s t) :
+    ∃ outL outR events, events.length ≤ BlsFp6SubStandard.ARM64.stepCount ∧
+      ChildResult base c.cpu s outL (site target a b) events ∧
+      ChildResult base d.cpu t outR (site target a b) events := by
+  obtain ⟨x, px⟩ := BlsFp6SubStandard.ARM64.run (invoke c l ctxL apart la lb)
+  obtain ⟨y, py⟩ := BlsFp6SubStandard.ARM64.run (invoke d r ctxR apart ra rb)
+  have eq := BlsFp6SubStandard.ARM64.paired_trace x y same
+  exact ⟨_, _, x.trace, x.count.le, result c l ctxL apart la lb x px,
+    eq.symm ▸ result d r ctxR apart ra rb y py⟩
 
 end Crypto.BlsFp12Inverse.ARM64.Sub

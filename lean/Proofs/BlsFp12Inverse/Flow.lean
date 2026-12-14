@@ -27,7 +27,7 @@ private theorem slots_read (l : Layout) (m : Arm64.Memory) (a : Operand) :
     (slots l m).read a = read l m a := by
   cases a with
   | input i => fin_cases i <;> rfl
-  | scratch i => rfl
+  | scratch i | result i => rfl
 
 private theorem Step.written {l : Layout} {site : Site} {m n : Arm64.Memory}
     (step : Step l site m n) :
@@ -83,7 +83,7 @@ theorem Flow.folds_slots {l : Layout} (v : l.Valid) {sites : List Site} {m n : A
   | step head _ tail => rw [List.foldl_cons, ← head.updates_slots v, tail]
 
 theorem Flow.decoded_result {l : Layout} (v : l.Valid) {m n : Arm64.Memory}
-    (trace : Flow l plan m n) :
+    {rv : Bool} (trace : Flow l (planFor rv) m n) :
     (slots l n).output = (Crypto.BlsFp12Mul.toFp12 (element m (l.base .input))).inverse := by
   rw [trace.folds_slots v, plan_reference, slots_input]
 
@@ -124,12 +124,12 @@ theorem Flow.canonical_after_write {l : Layout} (v : l.Valid) {sites : List Site
     · exact ih ⟨site, later, group, index⟩
 
 theorem Flow.output {l : Layout} (v : l.Valid) {m n : Arm64.Memory}
-    (trace : Flow l plan m n) :
+    {rv : Bool} (trace : Flow l (planFor rv) m n) :
     values n (l.base .result) = reference (element m (l.base .input)) := by
   have low := trace.canonical_after_write v (g := .result) (i := 0)
-    ⟨⟨.result 0, .multiply (.input 0) (.scratch 1)⟩, by decide, rfl, rfl⟩
+    ⟨⟨.result 0, .multiply (.input 0) (.scratch 1)⟩, by cases rv <;> decide, rfl, rfl⟩
   have high := trace.canonical_after_write v (g := .result) (i := 1)
-    ⟨⟨.result 1, .negate (.scratch 0)⟩, by decide, rfl, rfl⟩
+    ⟨⟨.result 1, .negate (.scratch 0)⟩, by cases rv <;> decide, rfl, rfl⟩
   have actual := congrArg fromFp12 (trace.decoded_result v)
   change (Crypto.BlsFp6Mul.fromFp6 (toFp6 (coefficients l n .result 0).bytes),
     Crypto.BlsFp6Mul.fromFp6 (toFp6 (coefficients l n .result 1).bytes)) =
@@ -139,27 +139,24 @@ theorem Flow.output {l : Layout} (v : l.Valid) {m n : Arm64.Memory}
   simpa only [show BitVec.ofNat 64 (288 * (0 : Fin 2).val) = 0#64 from rfl, BitVec.add_zero]
     using actual
 
-structure CanonicalMemory (l : Layout) (m : Arm64.Memory) (written : List (Fin 2)) : Prop where
+structure CanonicalMemory (l : Layout) (m : Arm64.Memory) (written : List Destination) : Prop where
   input : ∀ i, (coefficients l m .input i).canonical
-  scratch : ∀ i ∈ written, (coefficients l m .scratch i).canonical
+  saved : ∀ d ∈ written, (coefficients l m d.group d.index).canonical
 
-theorem CanonicalMemory.ready {l : Layout} {m : Arm64.Memory} {written : List (Fin 2)}
+theorem CanonicalMemory.ready {l : Layout} {m : Arm64.Memory} {written : List Destination}
     (h : CanonicalMemory l m written) (a : Operand) (initialized : a.initialized written = true) :
     (coefficients l m a.group a.index).canonical := by
   cases a with
   | input i => exact h.input i
-  | scratch i => exact h.scratch i (List.contains_iff_mem.mp initialized)
+  | scratch i => exact h.saved (.scratch i) (List.contains_iff_mem.mp initialized)
+  | result i => exact h.saved (.result i) (List.contains_iff_mem.mp initialized)
 
 theorem CanonicalMemory.advance {l : Layout} (v : l.Valid) {m n : Arm64.Memory}
-    {site : Site} {written : List (Fin 2)} (h : CanonicalMemory l m written) (step : Step l site m n) :
+    {site : Site} {written : List Destination} (h : CanonicalMemory l m written) (step : Step l site m n) :
     CanonicalMemory l n (site.writes written) := by
   refine ⟨fun i => step.preserves_canonical v (h.input i), fun i held => ?_⟩
-  rcases site with ⟨dest, operation⟩
-  cases dest with
-  | result _ => exact step.preserves_canonical v (h.scratch i held)
-  | scratch j =>
-    rcases List.mem_cons.mp held with rfl | old
-    · exact step.canonical
-    · exact step.preserves_canonical v (h.scratch i old)
+  rcases List.mem_cons.mp held with rfl | old
+  · exact step.canonical
+  · exact step.preserves_canonical v (h.saved i old)
 
 end Crypto.BlsFp12Inverse

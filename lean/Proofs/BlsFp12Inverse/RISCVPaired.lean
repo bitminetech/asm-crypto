@@ -11,7 +11,6 @@ open Crypto.HMACSHA256.RISCV64 (FrameSlot frameSlot)
 open Crypto.AES128CTR.RISCV64 (Op observations observations_length observations_append linear_run_pc runDecoded run_keeps_register)
 open Crypto.P256.ModAdd.RISCV64 (sized_phase_public)
 open Crypto.BlsFp6Neg (readFp6)
-open Crypto.BlsFpPow.RISCV64 (ReadSame)
 open Crypto.BlsFpMul.RISCV64 (readLimbs)
 open Crypto.BlsFp12Mul (element values fp6_bytes_agree)
 open BlsFp6Inverse.RISCV64 (AbiRegs savedSlots)
@@ -99,7 +98,7 @@ private theorem exit_serial {base : Addr} (c : Invocation base) {out : CPU} {eve
       (fun h => c.outputStack p ⟨h, saved_region_inside c p inFrame⟩)).trans
         (congrArg (fun m : Arm64.Memory => m.cells p) (prologue_memory c.cpu)))
   have value := Flow.output (valid_layout c)
-    (show Flow (layout c.cpu) plan (prologueState c.cpu).mem out.mem from body.flow)
+    (show Flow (layout c.cpu) (planFor true) (prologueState c.cpu).mem out.mem from body.flow)
   have preserved : ∀ r : Reg, r = 3 ∨ r = 4 ∨ r = 8 →
       (prologueState c.cpu).reg r = c.cpu.reg r := by
     intro r hit

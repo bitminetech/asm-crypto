@@ -2687,7 +2687,6 @@ LOCAL_FUNCTION crypto_bls_fp12_inverse
     F6MUL   %rbx, 0, %rbp, 0, %rbp, 0
     F6MUL   %rbx, 288, %rbp, 288, %rbp, 288
     C2      crypto_bls_fp6_mul_v, %rbx, 288, %rsp, N12_U
-    xchg    %ax, %ax                       /* Keep the linked subtraction site. */
     F6SUB   %rsp, N12_N, %rbx, 0, %rsp, N12_U
     C2      crypto_bls_fp6_inverse, %rsp, N12_N, %rsp, N12_U
     F6MUL   %rsp, N12_N, %rbp, 288, %rsp, N12_U
@@ -2696,6 +2695,7 @@ LOCAL_FUNCTION crypto_bls_fp12_inverse
     xor     %eax, %eax
     LEAVE   N12_SIZE
 END_FUNCTION crypto_bls_fp12_inverse
+    .space 2  /* Keep following code at its linked offsets. */
 
 /*
  * crypto_bls_fp12_frobenius(result, a): a^p (Fp12.frobenius): conj(a_k)

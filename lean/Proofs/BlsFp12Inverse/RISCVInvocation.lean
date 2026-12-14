@@ -1,3 +1,7 @@
+import Proofs.BlsFp6SubStandard.RISCVResources
+import Proofs.BlsFp6NegStandard.RISCVOuter
+import Proofs.BlsFp6MulVStandard.RISCVPrepare
+import Proofs.BlsFp6MulStandard.RISCVInvocation
 import Proofs.BlsFp12Inverse.RISCVLinked
 import Proofs.BlsFp12Inverse.Flow
 import Proofs.BlsFp6Inverse.RISCVInvocation
@@ -8,7 +12,7 @@ namespace Crypto.BlsFp12Inverse.RISCV64
 open Crypto.Baseline
 open Crypto.RISCV64 (CPU Addr Access)
 open Crypto.RISCV64.SailPort (RAMWindow ChunkCodePlacement)
-open Crypto.BlsFpPow.RISCV64 (Window ReadSame)
+open Crypto.BlsFpPow.RISCV64.Standard (Window)
 open Crypto.BlsFpMul.RISCV64 (readLimbs)
 open Crypto.BlsFpNeg (modulus modulusWords)
 open Crypto.HMACSHA256 (regionSlice regionSlice_valid regionSlice_inside regionSlices_disjoint
@@ -17,10 +21,23 @@ open Crypto.HMACSHA256.RISCV64 (ScopedPermissions)
 open Crypto.P256.ModAdd.RISCV64.Linked (Replay)
 
 def nested (s : CPU) : CPU := anchor s riscvInverseDelta
-def mulPool (s : CPU) : Region := BlsFp6Mul.RISCV64.constants (anchor s riscvMulDelta)
+def product (s : CPU) := anchor s riscvMulDelta
+
+inductive LocalPool where
+  | negate | subtract | rotate (hi : Bool)
+
+def localPool (s : CPU) : LocalPool → Region
+  | .negate => BlsFp6NegStandard.RISCV64.constants (anchor s riscvNegDelta)
+  | .subtract => BlsFp6SubStandard.RISCV64.constants (anchor s riscvSubDelta)
+  | .rotate hi => BlsFp2MulNrStandard.RISCV64.constants (rotateAnchor s) hi
+
+def arithmeticPool (s : CPU) (inv : Bool) :=
+  if inv then BlsFp6Inverse.RISCV64.arithmeticPool (nested s)
+  else BlsFp6MulStandard.RISCV64.arithmeticPool (product s)
 
 def constants (s : CPU) (p : Addr) : Prop :=
-  BlsFp6Inverse.RISCV64.constants (nested s) p ∨ (mulPool s).Contains p
+  BlsFp6Inverse.RISCV64.constants (nested s) p ∨
+  BlsFp6MulStandard.RISCV64.constants (product s) p ∨ ∃ op, (localPool s op).Contains p
 
 def inputArea (s : CPU) : Region := (layout s).region .input
 def outputArea (s : CPU) : Region := (layout s).region .result
@@ -42,12 +59,21 @@ structure Invocation (base : Addr) where
   output : Window (outputArea cpu)
   exponent : Window (Crypto.BlsFp2Inverse.RISCV64.exponentArea (BlsFp6Inverse.RISCV64.inverseBase (nested cpu)))
   pool : Window (Crypto.BlsFp2Inverse.RISCV64.poolArea (BlsFp6Inverse.RISCV64.inverseBase (nested cpu)))
+  addPool : Window (Crypto.BlsFp2Inverse.RISCV64.addArea (BlsFp6Inverse.RISCV64.inverseBase (nested cpu)))
+  negPool : Window (Crypto.BlsFp2Inverse.RISCV64.negArea (BlsFp6Inverse.RISCV64.inverseBase (nested cpu)))
   one : Window (Crypto.BlsFp2Inverse.RISCV64.oneArea (BlsFp6Inverse.RISCV64.inverseBase (nested cpu)))
+  arithmetic : ∀ inv op, Window (arithmeticPool cpu inv op)
+  arithmeticMatch : ∀ inv op, readLimbs cpu.mem (arithmeticPool cpu inv op).base = modulusWords
+  arithmeticInverse : ∀ inv, cpu.mem.read64 ((arithmeticPool cpu inv .multiply).base + 48#64) =
+    BitVec.ofNat 64 Crypto.BlsFpMul.negInverse
+  localWindow : ∀ op, Window (localPool cpu op)
+  localMatch : ∀ op, readLimbs cpu.mem (localPool cpu op).base = modulusWords
   inputOutput : (inputArea cpu).Disjoint (outputArea cpu)
   inputStack : (inputArea cpu).Disjoint (frame cpu)
   outputStack : (outputArea cpu).Disjoint (frame cpu)
   separated : ∀ p, (scope cpu).exclusive p → ¬(scope cpu).shared p
   readInput : ∀ p, (inputArea cpu).Contains p → cpu.mem.canRead p 1 = true
+  readOutput : ∀ p, (outputArea cpu).Contains p → cpu.mem.canRead p 1 = true
   writeOutput : ∀ p, (outputArea cpu).Contains p → cpu.mem.canWrite p 1 = true
   readStack : ∀ p, (frame cpu).Contains p → cpu.mem.canRead p 1 = true
   writeStack : ∀ p, (frame cpu).Contains p → cpu.mem.canWrite p 1 = true
@@ -56,12 +82,10 @@ structure Invocation (base : Addr) where
     EthLib.Cryptography.Bls.Fp.modulus - 2
   oneMatch : (readLimbs cpu.mem (Crypto.BlsFp2Inverse.RISCV64.oneArea (BlsFp6Inverse.RISCV64.inverseBase (nested cpu))).base).value =
     Crypto.BlsFpPow.montgomeryOne
+  addMatch : readLimbs cpu.mem (Crypto.BlsFp2Inverse.RISCV64.addArea (BlsFp6Inverse.RISCV64.inverseBase (nested cpu))).base = modulusWords
+  negMatch : readLimbs cpu.mem (Crypto.BlsFp2Inverse.RISCV64.negArea (BlsFp6Inverse.RISCV64.inverseBase (nested cpu))).base = modulusWords
   poolMatch : readLimbs cpu.mem (Crypto.BlsFp2Inverse.RISCV64.poolArea (BlsFp6Inverse.RISCV64.inverseBase (nested cpu))).base = modulusWords
   inverseMatch : cpu.mem.read64 ((Crypto.BlsFp2Inverse.RISCV64.poolArea (BlsFp6Inverse.RISCV64.inverseBase (nested cpu))).base + 48#64) =
-    BitVec.ofNat 64 Crypto.BlsFpMul.negInverse
-  mulPoolWindow : Window (mulPool cpu)
-  mulModulus : readLimbs cpu.mem (mulPool cpu).base = modulusWords
-  mulInverse : cpu.mem.read64 ((mulPool cpu).base + 48#64) =
     BitVec.ofNat 64 Crypto.BlsFpMul.negInverse
   inputCanonical : ∀ i : Fin 2, (coefficients (layout cpu) cpu.mem .input i).canonical
   permissions : ScopedPermissions (scope cpu) cpu.mem

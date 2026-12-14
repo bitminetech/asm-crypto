@@ -5,6 +5,8 @@ import Proofs.HMACSHA256.X86FrameMemory
 
 namespace Crypto.BlsFp12Inverse.X86_64
 
+variable [FeatureProfile]
+
 open X86 Crypto.Baseline
 open Crypto.X86_64 (Event byteView byteView_read64 platformState savedReg)
 open Crypto.AES128CTR.X86_64 (observations observations_length)
@@ -104,7 +106,7 @@ theorem paired {base : Val} (c d : Invocation base) (same : Public c.cpu d.cpu) 
     stages 23 [] left right valuesL valuesR (fun _ h => h) fragments.2.1 init confirmed_plan
   obtain ⟨tailL, lastL, endL, serialL⟩ := stage_exit c firstL capL middleL
   obtain ⟨tailR, lastR, endR, serialR⟩ := stage_exit d firstR capR middleR
-  have endPc := middleL.cursor.pc.trans ((congrArg (· + 186#64) samePC).trans middleR.cursor.pc.symm)
+  have endPc := middleL.cursor.pc.trans ((congrArg (· + 182#64) samePC).trans middleR.cursor.pc.symm)
   have endStack := middleL.cursor.pointers.work.trans
     ((congrArg (fun l : Layout => l.base .scratch) same.layout).trans middleR.cursor.pointers.work.symm)
   have endsMatch := endL.trans ((leave_public endPc endStack middleL.cursor.live middleR.cursor.live).trans endR.symm)

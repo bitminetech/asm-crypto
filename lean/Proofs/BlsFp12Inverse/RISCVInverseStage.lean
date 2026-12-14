@@ -27,7 +27,7 @@ private theorem fp2_permissions {base : Addr} {c : BlsFp2Inverse.RISCV64.Invocat
   induction path with
   | empty => rfl
   | segment _ _ replay => exact BlsFp2Inverse.RISCV64.segment_permissions replay p
-  | inverse _ _ native => exact BlsFpInverse.RISCV64.native_permissions native p
+  | inverse _ _ native => exact BlsFpInverse.RISCV64.Standard.native_permissions native p
   | append _ _ first last => exact last.trans first
 
 private theorem fp6_permissions {base : Addr} {c : BlsFp6Inverse.RISCV64.Invocation base}
@@ -54,7 +54,7 @@ private theorem quadratic_permission {base : Addr} {c : BlsFp2Inverse.RISCV64.In
   induction path with
   | empty => exact grant
   | segment _ _ replay => exact replay_permission replay access grant
-  | inverse _ _ native => exact BlsFpInverse.RISCV64.native_preserves_access native access grant
+  | inverse _ _ native => exact BlsFpInverse.RISCV64.Standard.native_preserves_access native access grant
   | append _ _ first last => exact last (first grant)
 
 private theorem sextic_permission {base : Addr} {c : BlsFp6Inverse.RISCV64.Invocation base}
@@ -77,11 +77,16 @@ theorem Context.of_kept {base : Addr} {c : Invocation base} {s t : CPU}
     intro exclusive
     exact c.separated _ exclusive (.inl ⟨i, caller_region_contains_offset (i.region c.cpu)
       (c.placement i).window.noWrap j fits⟩)
-  refine ⟨⟨?_, ?_, ctx.mapped.aligned⟩, fun p => (perms p).trans (ctx.permissions p), ?_, ?_⟩
+  refine ⟨⟨?_, ?_, ctx.mapped.aligned, ?_⟩, fun p => (perms p).trans (ctx.permissions p), ?_, ?_⟩
   · intro i j fits
     exact (congrArg UInt8.ofBitVec (read8_of_cell _ (code i j (by omega)))).trans (ctx.mapped.code i j fits)
   · intro i
     exact (canExec_cells_eq _ _ _ _ (code i)).trans (ctx.mapped.exec i)
+  · intro rotate j fits
+    let i := fetchImage rotate
+    have bound : j < 2 := by cases rotate <;> exact fits
+    have keep := code i (byteLength i.bytes + j) (by omega)
+    exact (read8_of_cell _ keep).trans (ctx.mapped.suffix rotate j fits)
   · exact fun a granted => permission a (ctx.permission a granted)
   · intro p held
     exact (untouched p (fun w => c.separated p w (.inr (.inl held)))).trans (ctx.constant p held)

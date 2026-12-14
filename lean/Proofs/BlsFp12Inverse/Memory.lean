@@ -23,9 +23,10 @@ def Layout.region (l : Layout) (g : Group) : Region := ⟨l.base g, 576⟩
 def Operand.group : Operand → Group
   | .input _ => .input
   | .scratch _ => .scratch
+  | .result _ => .result
 
 def Operand.index : Operand → Fin 2
-  | .input i | .scratch i => i
+  | .input i | .scratch i | .result i => i
 
 def Destination.group : Destination → Group
   | .scratch _ => .scratch

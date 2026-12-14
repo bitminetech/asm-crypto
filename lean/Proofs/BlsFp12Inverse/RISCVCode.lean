@@ -33,7 +33,7 @@ def arguments (site : Site) : List Op :=
 def call (site : Site) (offset : Nat) : Op :=
   .core (.core (.core (.jal 1#5 (BitVec.ofInt 64 (site.operation.riscvDelta - offset)))))
 
-def stages : List (Site × Nat) := plan.zip riscvCallOffsets
+def stages : List (Site × Nat) := (planFor true).zip riscvCallOffsets
 
 def code : List Op :=
   enter ++ (stages.map fun (site, offset) => arguments site ++ [call site offset]).flatten ++ leave

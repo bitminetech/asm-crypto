@@ -7,12 +7,12 @@ open Crypto.RISCV64 (CPU Addr Access Reg)
 open Crypto.P256.ModAdd.RISCV64.Linked (Replay fetch_instruction decoded_bytes)
 open Crypto.BlsFp12Mul.RISCV64 (platformByte)
 open Crypto.BlsFp2Inverse.RISCV64 (range_read range_write)
-open Crypto.BlsFpPow.RISCV64 (ReadSame)
+open Crypto.BlsFpPow.RISCV64.Standard (ReadSame)
 open Crypto.BlsFpMul.RISCV64 (readLimbs)
 open Crypto.BlsFpNeg.ARM64 (readWords)
 open Crypto.Baseline
 open Crypto.HMACSHA256 (regionSlice regionSlice_valid regionSlice_inside)
-open Crypto.BlsFpPow.RISCV64 (Window)
+open Crypto.BlsFpPow.RISCV64.Standard (Window)
 open Crypto.RISCV64.SailPort (RAMWindow)
 
 def nestedStack (s : CPU) (bytes : Nat) : Region :=
@@ -85,41 +85,20 @@ theorem nested_stack_alignment {base : Addr} (c : Invocation base) {s : CPU} {si
 
 theorem operand_read_at {base : Addr} (c : Invocation base) {s : CPU} (ctx : Context c s)
     (a : Operand) :
-    BlsFp6Neg.RISCV64.ReadWindow ((layout c.cpu).field a.group a.index) s.mem :=
+    BlsFp2Square.RISCV64.ReadWindow ((layout c.cpu).field a.group a.index) s.mem :=
   range_read (field_valid (valid_layout c) a.group a.index) (address_aligned c a.group a.index)
     (fun p hit => ctx.canRead p (by
       have inside := field_inside (valid_layout c) a.group a.index p hit
       cases a with
       | input i => exact c.readInput p inside
+      | result i => exact c.readOutput p inside
       | scratch i => exact c.readStack p (work_inside c p inside)))
 
 theorem destination_write_at {base : Addr} (c : Invocation base) {s : CPU} (ctx : Context c s)
     (a : Destination) :
-    BlsFp6Neg.RISCV64.WriteWindow ((layout c.cpu).field a.group a.index) s.mem :=
+    BlsFp2Square.RISCV64.WriteWindow ((layout c.cpu).field a.group a.index) s.mem :=
   range_write (field_valid (valid_layout c) a.group a.index) (address_aligned c a.group a.index)
     (fun p hit => ctx.canWrite p ((output_exclusive c a p hit).elim (c.writeOutput p) (c.writeStack p)))
-
-def shortPool (s : CPU) : Region := ⟨(mulPool s).base, 48⟩
-
-theorem short_pool_valid {base : Addr} (c : Invocation base) : (shortPool c.cpu).Valid := by
-  have full : (mulPool c.cpu).base.toNat + 56 ≤ 2^64 := c.mulPoolWindow.extent
-  change (mulPool c.cpu).base.toNat + 48 ≤ 2^64
-  omega
-
-theorem short_pool_inside (s : CPU) (p : Addr) (h : (shortPool s).Contains p) :
-    (mulPool s).Contains p := by
-  have fits : p.toNat < (mulPool s).base.toNat + 48 := h.2
-  exact ⟨h.1, by change p.toNat < (mulPool s).base.toNat + 56; omega⟩
-
-theorem short_pool_read {base : Addr} (c : Invocation base) {s : CPU} (ctx : Context c s) :
-    BlsFp6Neg.RISCV64.ReadWindow (shortPool c.cpu) s.mem :=
-  range_read (short_pool_valid c) c.mulPoolWindow.aligned
-    (fun p h => ctx.canRead p (c.readConstants p (.inr (short_pool_inside c.cpu p h))))
-
-theorem short_pool_matches {base : Addr} (c : Invocation base) {s : CPU} (ctx : Context c s) :
-    readWords s.mem (shortPool c.cpu).base = Crypto.BlsFpNeg.modulusWords := by
-  have agrees : ReadSame s.mem c.cpu.mem (mulPool c.cpu) := fun p h => ctx.constant p (.inr h)
-  exact (agrees.limbs c.mulPoolWindow.extent (by change 48 ≤ 56; decide)).trans c.mulModulus
 
 theorem replay_platform {base : Addr} {c : Invocation base} {s t : CPU} {events} {image : Image}
     (replay : Replay image.bytes (image.address c.cpu) s events t) (ctx : Context c s)

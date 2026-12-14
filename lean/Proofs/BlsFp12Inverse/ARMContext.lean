@@ -15,6 +15,46 @@ structure Context (base : Address) (origin now : State) : Prop where
   write : ∀ p, origin.mem.canWrite p 1 = true → now.mem.canWrite p 1 = true
   constants : ∀ p, constantMember base p → now.mem.cells p = origin.mem.cells p
 
+theorem aligned_child {base : Address} (c : Invocation base) (d : Int)
+    (aligned : (BitVec.ofInt 64 d).toNat % 8 = 0) :
+    (BlsFp6Inverse.ARM64.childBase base d).toNat % 8 = 0 := by
+  rw [BlsFp6Inverse.ARM64.childBase, BitVec.toNat_add, Nat.mod_mod_of_dvd _ (by decide : 8 ∣ 2^64),
+      Nat.add_mod, c.alignedBase, aligned]
+
+open Crypto.BlsFpNeg.ARM64 (readWords)
+
+theorem Context.modulus {base : Address} (c : Invocation base) {s : State}
+    (ctx : Context base c.cpu s) (op : ModulusUse) :
+    readWords s.mem (pool base op).base = Crypto.BlsFpNeg.modulusWords := by
+  have enough : 48 ≤ (pool base op).bytes := by
+    cases op with
+    | multiply a => cases a <;> exact of_decide_eq_true rfl
+    | inverse a => cases a <;> exact of_decide_eq_true rfl
+    | rotate hi => cases hi <;> exact of_decide_eq_true rfl
+    | _ => exact of_decide_eq_true rfl
+  refine Eq.trans ?_ (c.constantValues.moduli op)
+  have valid : (⟨(pool base op).base, 48⟩ : Region).Valid := by
+    have h := c.validPool op
+    unfold Region.Valid at *
+    dsimp
+    omega
+  apply Crypto.BlsFp2Mul.read_field_agree _ valid
+  intro p h
+  apply ctx.constants p
+  refine .inr (.inr ⟨op, ?_⟩)
+  change (pool base op).base.toNat ≤ p.toNat ∧ p.toNat < (pool base op).base.toNat + 48 at h
+  exact ⟨h.1, by have := h.2; omega⟩
+
+theorem Context.word {base : Address} (c : Invocation base) {s : State}
+    (ctx : Context base c.cpu s) (op : ModulusUse) (size : (pool base op).bytes = 56) :
+    s.mem.read64 ((pool base op).base + 48#64) = c.cpu.mem.read64 ((pool base op).base + 48#64) := by
+  apply Crypto.HMACSHA256.ARM64.read64_eq_of_cells _
+  intro i
+  apply ctx.constants
+  refine .inr (.inr ⟨op, ?_⟩)
+  rw [BitVec.add_assoc, ← show BitVec.ofNat 64 48 = 48#64 from rfl, ← BitVec.ofNat_add]
+  exact caller_region_contains_offset _ (c.validPool op) _ (by rw [size]; have := i.isLt; omega)
+
 theorem initial_context {base : Address} (c : Invocation base) : Context base c.cpu c.cpu :=
   ⟨c.loaded, fun _ h => h, fun _ h => h, fun _ _ => rfl⟩
 
@@ -34,6 +74,7 @@ theorem read_operand {base : Address} (c : Invocation base) {s : State} (ctx : C
   apply ctx.read
   cases a with
   | input i => exact c.readInput p inside
+  | result i => exact c.readOutput p inside
   | scratch i => exact c.readStack p (work_inside c p inside)
 
 theorem writable {base : Address} (c : Invocation base) (d : Destination) (p : Address)

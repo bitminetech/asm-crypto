@@ -5,6 +5,8 @@ import Proofs.BlsFp12Inverse.X86Authority
 
 namespace Crypto.BlsFp12Inverse.X86_64
 
+variable [FeatureProfile]
+
 open X86 Crypto.Baseline
 open Crypto.X86_64 (byteView Event savedReg)
 open Crypto.HMACSHA256 (regionSlice regionSlice_valid regionSlice_inside regionSlices_disjoint)
@@ -103,38 +105,11 @@ theorem context_after_child {base : Val} {c : Invocation base} {s t : Cpu} {site
   exact result.step.outside p (fun h => held (.inr (child_inside c p h)))
     (fun h => held (output_exclusive c site.destination p h))
 
-def shortPool (s : Cpu) : Region := ⟨(mulPool s).base, 48⟩
-
-theorem short_pool_inside (s : Cpu) (p : Val) (h : (shortPool s).Contains p) :
-    (mulPool s).Contains p := by
-  have bound : p.toNat < (mulPool s).base.toNat + 48 := h.2
-  exact ⟨h.1, by change p.toNat < (mulPool s).base.toNat + 56; omega⟩
-
-theorem short_pool_valid {base : Val} (c : Invocation base) : (shortPool c.cpu).Valid := by
-  have total : (mulPool c.cpu).base.toNat + 56 ≤ 2^64 := c.mulPoolValid
-  change (mulPool c.cpu).base.toNat + 48 ≤ 2^64
-  omega
-
-theorem short_pool_matches {base : Val} (c : Invocation base) {s : Cpu} (ctx : Context c.cpu s) :
-    readWords (byteView s.mem) (shortPool c.cpu).base = Crypto.BlsFpNeg.modulusWords := by
-  have unchanged : readWords (byteView s.mem) (shortPool c.cpu).base =
-      readWords (byteView c.cpu.mem) (shortPool c.cpu).base := by
-    apply words_agree
-    · exact short_pool_valid c
-    · exact fun p h => ctx.constants p (.inr (short_pool_inside c.cpu p h))
-  have original := c.mulModulus
-  rw [limbs_view] at original
-  exact unchanged.trans original
-
 set_option maxHeartbeats 1500000 in
 theorem child_return_canonical {base : Val} (c : Invocation base) {s : Cpu} {site off}
     (entry : Entered c.cpu s site off) (member : (site, off) ∈ stages) :
     canonical (s.mem.readSize .q (s.regs.get .rsp)) = true := by
   rw [entry.continuation, c.pc]
   exact c.canonicalLink (site, off) member
-
-theorem short_pool_separate {base : Val} (c : Invocation base)
-    (p : Val) (w : (scope c.cpu).exclusive p) (r : (shortPool c.cpu).Contains p) : False :=
-  c.separated p w (.inr (.inl (.inr (short_pool_inside c.cpu p r))))
 
 end Crypto.BlsFp12Inverse.X86_64

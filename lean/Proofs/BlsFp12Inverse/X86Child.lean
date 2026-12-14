@@ -4,33 +4,27 @@ import Proofs.BlsFp12Inverse.X86Multiply
 import Proofs.BlsFp12Inverse.X86Subtract
 import Proofs.BlsFp12Inverse.X86Negate
 import Proofs.BlsFp12Inverse.X86Rotate
-import Proofs.BlsFp6Mul.X86Equal
-import Proofs.BlsFp6Sub.X86Trace
-import Proofs.BlsFp6Neg.X86Trace
+import Proofs.BlsFp6NegStandard.X86Trace
 
 namespace Crypto.BlsFp12Inverse.X86_64
+
+variable [FeatureProfile]
 
 open X86 Crypto.Baseline
 open Crypto.X86_64 (byteView Event)
 
 def childBound : Operation → Nat
-  | .multiply .. => BlsFp6Mul.X86_64.traceCount
-  | .subtract .. => 396
-  | .rotate _ => 308
+  | .multiply .. => BlsFp6MulStandard.X86_64.instructionBound
+  | .subtract .. => BlsFp6SubStandard.X86_64.stepCount
+  | .rotate _ => BlsFp6MulVStandard.X86_64.stepCount
   | .inverse _ => BlsFp6Inverse.X86_64.instructionBound
-  | .negate _ => 293
+  | .negate _ => 317
 
-private theorem rotate_count {s : Cpu} {a : Authority} {trace : BlsFp6MulV.X86_64.Trace}
-    (r : BlsFp6MulV.X86_64.Route s a trace) : (trace.events s).length = 308 := by
-  have child := r.child.route
-  simp only [BlsFp6MulV.X86_64.Trace.events, BlsFp2MulNr.X86_64.Trace.events, List.length_append, List.length_singleton,
-    r.entry.event_count, r.high.event_count, r.middle.event_count, r.low.event_count, r.finish.event_count,
-    child.prologue.event_count, child.subtract.event_count, child.args.event_count, child.addition.event_count,
-    child.setup.event_count, child.copied.event_count, child.epilogue.event_count]
-  decide +kernel
+attribute [local irreducible] BlsFp6MulVStandard.X86_64.Trace.events BlsFp6MulVStandard.X86_64.afterChild
+  BlsFp6MulVStandard.X86_64.complete BlsFp6NegStandard.X86_64.fullRun
 
 set_option maxRecDepth 24000 in
-set_option maxHeartbeats 9000000 in
+set_option maxHeartbeats 420000 in
 theorem child_pair {base : Val} (c d : Invocation base) {s t : Cpu} {off : Nat}
     (site : Site) (left : Entered c.cpu s site off) (right : Entered d.cpu t site off)
     (ctxL : Context c.cpu s) (ctxR : Context d.cpu t) (member : (site, off) ∈ stages)
@@ -53,39 +47,31 @@ theorem child_pair {base : Val} (c d : Invocation base) {s t : Cpu} {off : Nat}
   rcases site with ⟨dst, op⟩
   cases op with
   | multiply a b =>
-    have ca := readyL.first
-    have cb := readyL.second b rfl
-    have da := readyR.first
-    have db := readyR.second b rfl
-    let one := multiply_invocation c ctxL dst a b left member ca cb
-    let two := multiply_invocation d ctxR dst a b right member da db
-    obtain ⟨u, e, rs, traceS⟩ := multiply_execution c ctxL dst a b left member ca cb
-    obtain ⟨v, f, rt, traceT⟩ := multiply_execution d ctxR dst a b right member da db
-    have same : BlsFp6Mul.X86_64.SamePublic one.cpu two.cpu :=
-      ⟨pc, sp, arg0 (.target dst) rfl, arg1 (.source a) rfl, arg2 (.source b) rfl, link⟩
-    have shared := BlsFp6Mul.X86_64.public_trace one two same traceS traceT
-    exact ⟨u, v, e, (BlsFp6Mul.X86_64.call_length traceS).le, rs, shared.symm ▸ rt⟩
+    exact Product.pair c d dst a b legal left right ctxL ctxR member readyL.first (readyL.second b rfl)
+      readyR.first (readyR.second b rfl) samePC sameLayout
   | subtract a b =>
-    obtain ⟨es, _, rs, obsS, bs⟩ := Sub.execute c dst a b ctxL left readyL.first (readyL.second b rfl) member
-    obtain ⟨et, _, rt, obsT, bt⟩ := Sub.execute d dst a b ctxR right readyR.first (readyR.second b rfl) member
-    have same : BlsFp6Sub.X86_64.SamePublic s t :=
-      ⟨pc, sp, arg0 (.target dst) rfl, arg1 (.source a) rfl, arg2 (.source b) rfl, link⟩
-    have shared := BlsFp6Sub.X86_64.public_trace obsS obsT bs bt same
-    exact ⟨_, _, es.events, obsS.count.le, rs, shared.symm ▸ rt⟩
+    have same : BlsFp6SubStandard.X86_64.SamePublic s t :=
+      ⟨sp,arg0 (.source a) rfl,arg1 (.source b) rfl,arg2 (.target dst) rfl,link⟩
+    exact Sub.pair c d dst a b member legal left right ctxL ctxR readyL.first (readyL.second b rfl)
+      readyR.first (readyR.second b rfl) samePC same
   | negate a =>
-    obtain ⟨es, _, rs, obsS, bs⟩ := Neg.execute c dst a ctxL left readyL.first member
-    obtain ⟨et, _, rt, obsT, bt⟩ := Neg.execute d dst a ctxR right readyR.first member
-    have same : BlsFp6Neg.X86_64.SamePublic s t :=
-      ⟨pc, sp, arg0 (.target dst) rfl, arg1 (.source a) rfl, link⟩
-    have shared := BlsFp6Neg.X86_64.public_trace obsS obsT bs bt same
+    have apart : a.apart dst = true := ((Bool.and_eq_true _ _).mp legal).1
+    obtain ⟨es, _, rs, obsS, bs⟩ := Neg.execute c dst a ctxL left apart readyL.first member
+    obtain ⟨et, _, rt, obsT, bt⟩ := Neg.execute d dst a ctxR right apart readyR.first member
+    have same : BlsFp6NegStandard.X86_64.SamePublic s t :=
+      ⟨pc, sp, arg1 (.target dst) rfl, arg0 (.source a) rfl, link⟩
+    have shared := BlsFp6NegStandard.X86_64.public_trace obsS obsT bs bt same
     exact ⟨_, _, es.events, obsS.count.le, rs, shared.symm ▸ rt⟩
   | rotate a =>
-    obtain ⟨es, obsS, _, rs, bs⟩ := Rotate.execution c dst a left member ctxL readyL.first
-    obtain ⟨et, obsT, _, rt, bt⟩ := Rotate.execution d dst a right member ctxR readyR.first
-    have same : BlsFp6MulV.X86_64.SamePublic s t :=
-      ⟨pc, sp, arg0 (.target dst) rfl, arg1 (.source a) rfl, link⟩
-    have shared := BlsFp6MulV.X86_64.public_trace obsS obsT bs bt same
-    exact ⟨_, _, es.events s, (rotate_count obsS).le, rs, shared.symm ▸ rt⟩
+    have apart : a.apart dst = true := ((Bool.and_eq_true _ _).mp legal).1
+    obtain ⟨es, obsS, rs⟩ := Rotate.execute c dst a left ctxL member apart readyL.first
+    obtain ⟨et, obsT, rt⟩ := Rotate.execute d dst a right ctxR member apart readyR.first
+    have same : BlsFp6MulVStandard.X86_64.SamePublic s t :=
+      ⟨pc, sp, arg0 (.source a) rfl, arg1 (.target dst) rfl, link⟩
+    have fixed : (anchor c.cpu x86RotateDelta).rip = (anchor d.cpu x86RotateDelta).rip :=
+      congrArg (fun p => p + BitVec.ofInt 64 x86RotateDelta) samePC
+    have shared : es.events hasADX s = et.events hasADX t := Rotate.together fixed obsS obsT same
+    exact ⟨_, _, es.events hasADX s, obsS.cost.le, rs, shared.symm ▸ rt⟩
   | inverse a =>
     have exactSite : (⟨dst, Operation.inverse a⟩ : Site) = inverseSite := beq_iff_eq.mp legal
     have dest : dst = .scratch 1 := congrArg Site.destination exactSite

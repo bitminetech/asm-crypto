@@ -17,31 +17,15 @@ open Crypto.BlsFp12Conjugate (slice slice_valid slice_inside)
 open Crypto.BlsFp6Inverse.ARM64 (childBase)
 open Crypto.AES128CTR.ARM64 (RegisterFrame nativeSaved decoded_register_frame)
 
-def pool (base : Address) : Region := slice (constants base) 0 48
-
-theorem pool_valid {base : Address} (c : Invocation base) : (pool base).Valid :=
-  slice_valid _ 0 48 c.validConstants (by decide : 48 ≤ 56) (by decide)
-
-theorem pool_inside {base : Address} (c : Invocation base) (p : Address) (h : (pool base).Contains p) :
-    constantMember base p :=
-  .inr (.inl (slice_inside _ 0 48 c.validConstants (by decide : 48 ≤ 56) (by decide) p h))
-
-theorem pool_separate {base : Address} (c : Invocation base) (d : Destination) :
-    ((layout c.cpu).field d.group d.index).Disjoint (pool base) :=
-  fun p h => c.noConstantWrite p (writable c d p h.1) (pool_inside c p h.2)
-
-theorem pool_value {base : Address} (c : Invocation base) {s : State} (ctx : Context base c.cpu s) :
-    readWords s.mem (pool base).base = modulusWords := by
-  change readWords s.mem ((constants base).base + 0#64) = _
-  rw [BitVec.add_zero]
-  apply words_injective
-  rw [← packed_words, (child_constants c ctx).1, BlsFpNeg.modulusWords_value]
+theorem pool_separate {base : Address} (c : Invocation base) (d : Destination) (op : ModulusUse) :
+    ((layout c.cpu).field d.group d.index).Disjoint (pool base op) :=
+  fun p h => c.noConstantWrite p (writable c d p h.1) (.inr (.inr ⟨op, h.2⟩))
 
 theorem pool_read {base : Address} (c : Invocation base) {s : State} (ctx : Context base c.cpu s) :
-    Reads s.mem (pool base).base := by
+    Reads s.mem (pool base .negate).base := by
   intro j
-  exact caller_region_read _ _ (pool_valid c)
-    (fun p h => ctx.read p (c.readConstants p (pool_inside c p h))) _ _
+  exact caller_region_read _ _ (c.validPool .negate)
+    (fun p h => ctx.read p (c.readConstants p (.inr (.inr ⟨.negate, h⟩)))) _ _
     (by change _ ≤ 48; have := j.isLt; omega)
 
 theorem lane_read {base : Address} (c : Invocation base) {s : State} (ctx : Context base c.cpu s)

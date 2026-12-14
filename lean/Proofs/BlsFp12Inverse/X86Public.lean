@@ -3,6 +3,8 @@ import Proofs.BlsFp2Inverse.X86WrapperPublic
 
 namespace Crypto.BlsFp12Inverse.X86_64
 
+variable [FeatureProfile]
+
 open X86 Crypto.Baseline
 open Crypto.X86_64 (Event)
 open Crypto.X86_64.FieldReplay (Replay)
@@ -12,7 +14,7 @@ open Crypto.Poly1305.X86_64 (caller_enter_execution enteredCaller entered_caller
 open Crypto.BlsFpMul.X86_64 (mov)
 
 theorem observed {s t : Cpu} {base : Val} {a : Authority} {ops : List Instr} {events : List Event}
-    (run : Replay decoder x86Instructions base a s ops events t)
+    (run : Replay decoder selectedInstructions base a s ops events t)
     (shapes : ops.all wrapperShape = true) : events = observations ops s := by
   induction run with
   | nil => rfl

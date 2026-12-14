@@ -1,9 +1,9 @@
 import Proofs.BlsFp12Inverse.ARMCode
 import Proofs.BlsFp6Inverse.ARMInvocation
-import Proofs.BlsFp6Mul.ARMTraceTail
-import Proofs.BlsFp6MulV.ARMEqual
-import Proofs.BlsFp6Neg.ARMEqual
-import Proofs.BlsFp6Sub.ARMEqual
+import Proofs.BlsFp6MulStandard.ARMInvocation
+import Proofs.BlsFp6MulVStandard.ARMEqual
+import Proofs.BlsFp6NegStandard.ARMEqual
+import Proofs.BlsFp6SubStandard.ARMEqual
 
 namespace Crypto.BlsFp12Inverse.ARM64
 
@@ -14,50 +14,65 @@ open Crypto.Poly1305.ARM64 (routineImage LinkedOperation)
 open Crypto.BlsFp6Inverse.ARM64 (childBase)
 
 inductive Image where
-  | wrapper | negate | subtract
-  | multiply (image : BlsFp6Mul.ARM64.Image)
-  | rotate (image : BlsFp6MulV.ARM64.Image)
-  | inverse (image : BlsFp6Inverse.ARM64.Image)
+  | wrapper | negate
+  | subtract (i : BlsFp6SubStandard.ARM64.Segment)
+  | multiply (i : BlsFp6MulStandard.ARM64.Image)
+  | rotate (i : BlsFp6MulVStandard.ARM64.SegmentId)
+  | inverse (i : BlsFp6Inverse.ARM64.Image)
+
+def subBase (base : Address) := childBase base arm64SubDelta
+def negBase (base : Address) := childBase base arm64NegDelta
+def rotateBase (base : Address) := childBase base arm64RotateDelta
+def rotateChild (base : Address) :=
+  childBase (rotateBase base) BlsFp6MulVStandard.Image.arm64CalleeDelta
 
 def imageAt (base : Address) : Image → Program
   | .wrapper => routineImage arm64Instructions base
-  | .multiply i => i.program (childBase base arm64MulDelta)
-  | .subtract => BlsFp6Sub.ARM64.program (childBase base arm64SubDelta)
-  | .rotate i => i.program (childBase base arm64RotateDelta)
-  | .negate => BlsFp6Neg.ARM64.program (childBase base arm64NegDelta)
+  | .multiply i => BlsFp6MulStandard.ARM64.imageAt (childBase base arm64MulDelta) i
+  | .subtract i => BlsFp6SubStandard.ARM64.program (subBase base) i
+  | .rotate i => BlsFp6MulVStandard.ARM64.family (rotateBase base) i
+  | .negate => BlsFp6NegStandard.ARM64.program (negBase base)
   | .inverse i => BlsFp6Inverse.ARM64.imageAt (childBase base arm64InverseDelta) i
 
 def codeArea (base : Address) : Image → Region
   | .wrapper => ⟨base, 192⟩
-  | .multiply i => BlsFp6Mul.ARM64.imageRegion (childBase base arm64MulDelta) i
-  | .subtract => BlsFp6Sub.ARM64.imageRegion (childBase base arm64SubDelta)
-  | .rotate i => BlsFp6MulV.ARM64.imageRegion (childBase base arm64RotateDelta) i
-  | .negate => BlsFp6Neg.ARM64.imageRegion (childBase base arm64NegDelta)
+  | .multiply i => BlsFp6MulStandard.ARM64.codeArea (childBase base arm64MulDelta) i
+  | .subtract .wrapper => BlsFp6SubStandard.ARM64.wrapperRegion (subBase base)
+  | .subtract (.child .wrapper) => BlsFp6SubStandard.ARM64.childRegion (subBase base)
+  | .subtract (.child .scalar) => BlsFp6SubStandard.ARM64.scalarRegion (subBase base)
+  | .rotate .wrapper => ⟨rotateBase base, 252⟩
+  | .rotate (.fp2 .wrapper) => BlsFp2MulNrStandard.ARM64.wrapperRegion (rotateChild base)
+  | .rotate (.fp2 .add) => BlsFp2MulNrStandard.ARM64.scalarRegion (rotateChild base) true
+  | .rotate (.fp2 .sub) => BlsFp2MulNrStandard.ARM64.scalarRegion (rotateChild base) false
+  | .negate => BlsFp6NegStandard.ARM64.imageRegion (negBase base)
   | .inverse i => BlsFp6Inverse.ARM64.codeArea (childBase base arm64InverseDelta) i
 
-private theorem operation_embed {op : Instr} (form : LinkedOperation op) :
-    Crypto.ARM64.Linked.Operation op := by
-  cases form
-  · exact .localStep (by assumption)
-  · exact .call _
-
 theorem embed_multiply {base : Address} {s t : State} {events}
-    (run : BlsFp6Mul.ARM64.LinkedExecution (childBase base arm64MulDelta) s events t) :
+    (run : LinkedExecution (BlsFp6MulStandard.ARM64.imageAt (childBase base arm64MulDelta)) s events t) :
     LinkedExecution (imageAt base) s events t := by
   induction run with
   | nil s live => exact .nil s live
   | @step before after op image obs form live declared fetched rest ih =>
     exact @LinkedExecution.step Image (imageAt base) before after op (.multiply image) obs
-      (operation_embed form) live declared fetched ih
+      form live declared fetched ih
 
 theorem embed_rotate {base : Address} {s t : State} {events}
-    (run : BlsFp6MulV.ARM64.LinkedExecution (childBase base arm64RotateDelta) s events t) :
+    (run : LinkedExecution (BlsFp6MulVStandard.ARM64.family (rotateBase base)) s events t) :
     LinkedExecution (imageAt base) s events t := by
   induction run with
   | nil s live => exact .nil s live
   | @step before after op image obs form live declared fetched rest ih =>
     exact @LinkedExecution.step Image (imageAt base) before after op (.rotate image) obs
-      (operation_embed form) live declared fetched ih
+      form live declared fetched ih
+
+theorem embed_subtract {base : Address} {s t : State} {events}
+    (run : LinkedExecution (BlsFp6SubStandard.ARM64.program (subBase base)) s events t) :
+    LinkedExecution (imageAt base) s events t := by
+  induction run with
+  | nil s live => exact .nil s live
+  | @step before after op image obs form live declared fetched rest ih =>
+    exact @LinkedExecution.step Image (imageAt base) before after op (.subtract image) obs
+      form live declared fetched ih
 
 theorem embed_inverse {base : Address} {s t : State} {events}
     (run : LinkedExecution (BlsFp6Inverse.ARM64.imageAt (childBase base arm64InverseDelta)) s events t) :

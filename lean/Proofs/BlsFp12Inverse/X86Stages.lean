@@ -3,6 +3,8 @@ import Proofs.BlsFp12Inverse.X86Child
 
 namespace Crypto.BlsFp12Inverse.X86_64
 
+variable [FeatureProfile]
+
 open X86 Crypto.Baseline
 open Crypto.X86_64 (Event byteView savedReg)
 open Crypto.Keccak256 (byteLength)
@@ -24,15 +26,15 @@ structure StagesResult {base : Val} (c : Invocation base) (first last : Cpu)
     (sites : List (Site × Nat)) (events : List Event) : Prop where
   path : Path c.cpu c.authority first events last
   flow : Flow (layout c.cpu) (sites.map Prod.fst) (byteView first.mem) (byteView last.mem)
-  cursor : Cursor c last 186
+  cursor : Cursor c last 182
   outside : ∀ p, ¬(layout c.cpu).child.Contains p → ¬((layout c.cpu).region .scratch).Contains p →
     ¬(outputArea c.cpu).Contains p → (byteView last.mem).cells p = (byteView first.mem).cells p
 
 theorem confirmed_plan : stages.all (fun datum => supportedCall datum.1) = true := by decide +kernel
 
 set_option maxRecDepth 18000 in
-private theorem call_extents : stages.all (fun datum => decide (datum.2 + 5 ≤ byteLength x86Instructions)) = true := by
-  decide +kernel
+private theorem call_extents : stages.all (fun datum => decide (datum.2 + 5 ≤ byteLength selectedInstructions)) = true := by
+  cases ‹FeatureProfile› with | mk f => cases f <;> decide +kernel
 
 private theorem after_child {base : Val} {c : Invocation base} {s t : Cpu} {site : Site}
     {off : Nat} {events : List Event}
@@ -62,7 +64,7 @@ private theorem after_dispatch {base : Val} {c : Invocation base} {s : Cpu} {sit
 set_option maxRecDepth 19000 in
 set_option maxHeartbeats 11000000 in
 theorem stages_pair {base : Val} (c d : Invocation base) (sameLayout : layout c.cpu = layout d.cpu)
-    (sites : List (Site × Nat)) (start : Nat) {s t : Cpu} (written : List (Fin 2))
+    (sites : List (Site × Nat)) (start : Nat) {s t : Cpu} (written : List Destination)
     (left : Cursor c s start) (right : Cursor d t start)
     (canL : CanonicalMemory (layout c.cpu) (byteView s.mem) written)
     (canR : CanonicalMemory (layout d.cpu) (byteView t.mem) written)
@@ -75,7 +77,7 @@ theorem stages_pair {base : Val} (c d : Invocation base) (sameLayout : layout c.
   have samePC := c.pc.trans d.pc.symm
   induction sites generalizing start s t written with
   | nil =>
-    have stop : start = 186 := beq_iff_eq.mp checked
+    have stop : start = 182 := beq_iff_eq.mp checked
     subst start
     exact ⟨s, t, [], Nat.zero_le _, ⟨.nil _, .nil _, left, fun _ _ _ _ => rfl⟩,
       ⟨.nil _, .nil _, right, fun _ _ _ _ => rfl⟩⟩

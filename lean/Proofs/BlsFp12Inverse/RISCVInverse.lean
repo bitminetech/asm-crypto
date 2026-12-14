@@ -5,7 +5,7 @@ namespace Crypto.BlsFp12Inverse.RISCV64
 
 open Crypto.Baseline
 open Crypto.RISCV64 (CPU Addr Reg)
-open Crypto.BlsFpPow.RISCV64 (Window ReadSame)
+open Crypto.BlsFpPow.RISCV64.Standard (Window ReadSame)
 open Crypto.RISCV64.SailPort (RAMWindow)
 open Crypto.HMACSHA256 (frame_base_end)
 open Crypto.BlsFp6Neg (readFp6)
@@ -31,25 +31,25 @@ private theorem nested_pc {a b : CPU} (same : a.pc = b.pc) (delta : Int) :
     (BlsFp6Inverse.RISCV64.anchor a delta).pc = (BlsFp6Inverse.RISCV64.anchor b delta).pc :=
   congrArg (fun p => p + BitVec.ofInt 64 delta) same
 
-private theorem multiply_pc {a b : CPU} (same : a.pc = b.pc) (image : BlsFp2Mul.RISCV64.Image) :
+private theorem multiply_pc {a b : CPU} (same : a.pc = b.pc) (image : BlsFp2MulStandard.RISCV64.Image) :
     image.addr a = image.addr b := by
-  cases image <;> simp only [BlsFp2Mul.RISCV64.Image.addr, same]
+  cases image <;> simp only [BlsFp2MulStandard.RISCV64.Image.addr, same]
 
-private theorem add_pc {a b : CPU} (same : a.pc = b.pc) (image : BlsFp2Add.RISCV64.Image) :
+private theorem add_pc {a b : CPU} (same : a.pc = b.pc) (image : BlsFp2AddStandard.RISCV64.ImageId) :
     image.addr a = image.addr b := by
-  cases image <;> simp only [BlsFp2Add.RISCV64.Image.addr, BlsFp2Add.RISCV64.calleeAddr, same]
+  cases image <;> simp only [BlsFp2AddStandard.RISCV64.ImageId.addr, BlsFp2Add.RISCV64.calleeAddr, same]
 
-private theorem subtract_pc {a b : CPU} (same : a.pc = b.pc) (image : BlsFp2Sub.RISCV64.Image) :
+private theorem subtract_pc {a b : CPU} (same : a.pc = b.pc) (image : BlsFp2SubStandard.RISCV64.ImageId) :
     image.addr a = image.addr b := by
-  cases image <;> simp only [BlsFp2Sub.RISCV64.Image.addr, BlsFp2Sub.RISCV64.calleeAddr, same]
+  cases image <;> simp only [BlsFp2SubStandard.RISCV64.ImageId.addr, BlsFp2Sub.RISCV64.calleeAddr, same]
 
-private theorem nonresidue_pc {a b : CPU} (same : a.pc = b.pc) (image : BlsFp2MulNr.RISCV64.Image) :
+private theorem nonresidue_pc {a b : CPU} (same : a.pc = b.pc) (image : BlsFp2MulNrStandard.RISCV64.ImageId) :
     image.addr a = image.addr b := by
-  cases image <;> simp only [BlsFp2MulNr.RISCV64.Image.addr, same]
+  cases image <;> simp only [BlsFp2MulNrStandard.RISCV64.ImageId.addr, same]
 
-private theorem square_pc {a b : CPU} (same : a.pc = b.pc) (image : BlsFp2Square.RISCV64.Image) :
+private theorem square_pc {a b : CPU} (same : a.pc = b.pc) (image : BlsFp2SquareStandard.RISCV64.Image) :
     image.addr a = image.addr b := by
-  cases image <;> simp only [BlsFp2Square.RISCV64.Image.addr, same]
+  cases image <;> simp only [BlsFp2SquareStandard.RISCV64.Image.addr, same]
 
 theorem inverse_image {origin s : CPU} {off : Nat} (entry : Entered origin s inverseSite off)
     (i : BlsFp6Inverse.RISCV64.Image) :
@@ -107,17 +107,28 @@ noncomputable def inverse_invocation {base : Addr} (c : Invocation base) {s : CP
     h.elim (fun dst => output_exclusive c (.scratch 1) p (output ▸ dst))
       (fun stack => .inr (child_inside c p (child ▸ stack)))
   have const_eq := inverse_constants_eq entry
+  have arithmetic_eq (op) : BlsFp6Inverse.RISCV64.arithmeticPool s op = arithmeticPool c.cpu true op := by
+    have pc : s.pc = next.pc := entry.pc
+    cases op <;> simp only [BlsFp6Inverse.RISCV64.arithmeticPool, arithmeticPool,
+      BlsFp2MulStandard.RISCV64.constants, BlsFp6Inverse.RISCV64.anchor, pc] <;> rfl
+  have arith (op) : ReadSame s.mem c.cpu.mem (arithmeticPool c.cpu true op) :=
+    fun p h => ctx.constant p (.inl (.inr ⟨op, h⟩))
   have constants_at (p : Addr) (h : BlsFp6Inverse.RISCV64.constants s p) :
       constants c.cpu p := by
     apply Or.inl
-    unfold BlsFp6Inverse.RISCV64.constants at *
-    rwa [const_eq] at h
+    rcases h with inner | ⟨op, h⟩
+    · exact .inl (const_eq ▸ inner)
+    · exact .inr ⟨op, by rw [arithmetic_eq] at h; exact h⟩
   have pool : ReadSame s.mem c.cpu.mem (BlsFp2Inverse.RISCV64.poolArea
-      (BlsFp6Inverse.RISCV64.inverseBase next)) := fun p h => ctx.constant p (.inl (.inr (.inr h)))
+      (BlsFp6Inverse.RISCV64.inverseBase next)) := fun p h => ctx.constant p (.inl (.inl (.inr (.inr (.inl h)))))
   have exponent : ReadSame s.mem c.cpu.mem (BlsFp2Inverse.RISCV64.exponentArea
-      (BlsFp6Inverse.RISCV64.inverseBase next)) := fun p h => ctx.constant p (.inl (.inl h))
+      (BlsFp6Inverse.RISCV64.inverseBase next)) := fun p h => ctx.constant p (.inl (.inl (.inl h)))
   have one : ReadSame s.mem c.cpu.mem (BlsFp2Inverse.RISCV64.oneArea
-      (BlsFp6Inverse.RISCV64.inverseBase next)) := fun p h => ctx.constant p (.inl (.inr (.inl h)))
+      (BlsFp6Inverse.RISCV64.inverseBase next)) := fun p h => ctx.constant p (.inl (.inl (.inr (.inl h))))
+  have add : ReadSame s.mem c.cpu.mem (BlsFp2Inverse.RISCV64.addArea
+      (BlsFp6Inverse.RISCV64.inverseBase next)) := fun p h => ctx.constant p (.inl (.inl (.inr (.inr (.inr (.inl h))))))
+  have neg : ReadSame s.mem c.cpu.mem (BlsFp2Inverse.RISCV64.negArea
+      (BlsFp6Inverse.RISCV64.inverseBase next)) := fun p h => ctx.constant p (.inl (.inl (.inr (.inr (.inr (.inr h))))))
   have endpoint := frame_base_end (c.cpu.reg 2) 688 (by have := c.stackAvailable; unfold stackBytes at *; omega)
   have valid := valid_layout c
   refine {
@@ -136,12 +147,27 @@ noncomputable def inverse_invocation {base : Addr} (c : Invocation base) {s : CP
     exponent := const_eq.symm ▸ c.exponent
     pool := const_eq.symm ▸ c.pool
     one := const_eq.symm ▸ c.one
+    addPool := const_eq.symm ▸ c.addPool
+    negPool := const_eq.symm ▸ c.negPool
+    arithmetic := fun op => by rw [arithmetic_eq]; exact c.arithmetic true op
+    arithmeticMatch := fun op => by
+      rw [arithmetic_eq]
+      exact ((arith op).limbs (c.arithmetic true op).extent (by cases op <;> exact of_decide_eq_true rfl)).trans
+        (c.arithmeticMatch true op)
+    arithmeticInverse := by
+      rw [arithmetic_eq]
+      exact ((arith .multiply).word (c.arithmetic true .multiply).extent 48 (by decide : 48 + 8 ≤ 56)).trans
+        (c.arithmeticInverse true)
+    addMatch := by rw [const_eq]; exact (add.limbs c.addPool.extent (by decide : 48 ≤ 48)).trans c.addMatch
+    negMatch := by rw [const_eq]; exact (neg.limbs c.negPool.extent (by decide : 48 ≤ 48)).trans c.negMatch
     inputOutput := by rw [input, output]; exact fields_disjoint valid (.inr (by decide))
     inputStack := ?_
     outputStack := ?_
     separated := ?_
     readInput := fun p h => ctx.canRead p (c.readStack p
       (work_inside c p (field_inside valid .scratch 0 p (input ▸ h))))
+    readOutput := fun p h => ctx.canRead p (c.readStack p
+      (work_inside c p (field_inside valid .scratch 1 p (output ▸ h))))
     writeOutput := fun p h => ctx.canWrite p (c.writeStack p
       (work_inside c p (field_inside valid .scratch 1 p (output ▸ h))))
     readStack := fun p h => ctx.canRead p (c.readStack p (child_inside c p (child ▸ h)))

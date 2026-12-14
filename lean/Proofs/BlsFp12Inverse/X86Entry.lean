@@ -5,6 +5,8 @@ import Proofs.Poly1305.X86BlockTail
 
 namespace Crypto.BlsFp12Inverse.X86_64
 
+variable [FeatureProfile]
+
 open X86 Crypto.Baseline
 open Crypto.ChaCha20.X86_64 (execute)
 open Crypto.Poly1305.X86_64 (caller_enter_execution entered_caller_state callerStack)
@@ -151,7 +153,7 @@ open Crypto.X86_64.FieldReplay (Replay loaded)
 open Crypto.P256.ModAdd.X86_64 (fragment_replay)
 
 theorem entry_replay {base : Val} (c : Invocation base) :
-    ∃ events, Replay decoder x86Instructions c.cpu.rip c.authority c.cpu enter events (captureState c.cpu) := by
+    ∃ events, Replay decoder selectedInstructions c.cpu.rip c.authority c.cpu enter events (captureState c.cpu) := by
   obtain ⟨events, path⟩ := fragment_replay fragments.1 (by simp [Image.address]) (c.codeLoaded .wrapper)
     (c.codeRights .wrapper) (prepare_grants c) (capture_effect _ c.live).live
   exact ⟨events, wrapper_replay path (by decide +kernel)⟩

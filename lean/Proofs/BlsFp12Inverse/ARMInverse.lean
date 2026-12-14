@@ -43,17 +43,17 @@ private theorem nested_frame_eq {base : Address} {s origin : State} {offset}
 
 private theorem inverse_constants {base : Address} (c : Invocation base) {s : State}
     (ctx : Context base c.cpu s) :
-    let exponent := BlsFpInverse.ARM64.exponentArea (fpInverseBase base)
-    let one := BlsFpInverse.ARM64.oneArea (fpInverseBase base)
-    let pool := BlsFpInverse.ARM64.modulusArea (fpInverseBase base)
+    let exponent := BlsFpInverse.ARM64.Standard.exponentArea (fpInverseBase base)
+    let one := BlsFpInverse.ARM64.Standard.oneArea (fpInverseBase base)
+    let pool := BlsFpInverse.ARM64.Standard.modulusArea (fpInverseBase base)
     readWords s.mem exponent.base = readWords c.cpu.mem exponent.base ∧
     readWords s.mem one.base = readWords c.cpu.mem one.base ∧
     readWords s.mem pool.base = readWords c.cpu.mem pool.base ∧
     s.mem.read64 (pool.base + 48#64) = c.cpu.mem.read64 (pool.base + 48#64) := by
   dsimp only
-  let pool := BlsFpInverse.ARM64.modulusArea (fpInverseBase base)
-  refine ⟨read_field_agree _ c.validExponent (fun p h => ctx.constants p (.inl (.inl (.inl h)))),
-    read_field_agree _ c.validOne (fun p h => ctx.constants p (.inl (.inl (.inr (.inl h))))), ?_, ?_⟩
+  let pool := BlsFpInverse.ARM64.Standard.modulusArea (fpInverseBase base)
+  refine ⟨read_field_agree _ c.validExponent (fun p h => ctx.constants p (.inl (.inl (.inl (.inl h))))),
+    read_field_agree _ c.validOne (fun p h => ctx.constants p (.inl (.inl (.inl (.inr (.inl h)))))), ?_, ?_⟩
   · have valid : (⟨pool.base, 48⟩ : Region).Valid := by
       have h := c.validModulus
       change pool.base.toNat + 56 ≤ 2^64 at h
@@ -61,13 +61,13 @@ private theorem inverse_constants {base : Address} (c : Invocation base) {s : St
       omega
     apply read_field_agree _ valid
     intro p h
-    apply ctx.constants p ∘ Or.inl ∘ Or.inl ∘ Or.inr ∘ Or.inr
+    apply ctx.constants p ∘ Or.inl ∘ Or.inl ∘ Or.inl ∘ Or.inr ∘ Or.inr
     change pool.base.toNat ≤ p.toNat ∧ p.toNat < pool.base.toNat + 56
     change pool.base.toNat ≤ p.toNat ∧ p.toNat < pool.base.toNat + 48 at h
     exact ⟨h.1, by have := h.2; omega⟩
   · apply read64_eq_of_cells _
     intro i
-    apply ctx.constants _ ∘ Or.inl ∘ Or.inl ∘ Or.inr ∘ Or.inr
+    apply ctx.constants _ ∘ Or.inl ∘ Or.inl ∘ Or.inl ∘ Or.inr ∘ Or.inr
     rw [BitVec.add_assoc, ← show BitVec.ofNat 64 48 = 48#64 from rfl, ← BitVec.ofNat_add]
     exact caller_region_contains_offset _ c.validModulus _ (by
       have := i.isLt
@@ -106,7 +106,7 @@ noncomputable def inverse_invocation {base : Address} (c : Invocation base) {s :
     h.elim (fun out => writable c (.scratch 1) p (writes ▸ out))
       (fun stack => .inr (child_inside c p (nested ▸ stack)))
   have square := BlsFp2Mul.ARM64.readWords_of_cells _ _ c.validInverseSquare
-    (fun p held => ctx.constants p (.inl (.inr held)))
+    (fun p held => ctx.constants p (.inl (.inr (.inl held))))
   refine {
     cpu := s
     pc := entry.pc
@@ -124,6 +124,18 @@ noncomputable def inverse_invocation {base : Address} (c : Invocation base) {s :
     outputStack := ?_
     validCode := fun i => c.validCode (.inverse i)
     loaded := fun i => ctx.loaded (.inverse i)
+    alignedBase := aligned_child c arm64InverseDelta (by decide +kernel)
+    poolValid := c.validPool .inverseProduct
+    squarePoolValid := fun op => c.validPool (.inverse op)
+    squarePoolAligned := fun op => c.alignedPool (.inverse op)
+    squareModuli := fun op => ctx.modulus c (.inverse op)
+    squareInverse := (ctx.word c (.inverse .multiply) rfl).trans c.constantValues.squareWord
+    poolModulus := ctx.modulus c .inverseProduct
+    poolInverse := (ctx.word c .inverseProduct rfl).trans c.constantValues.inverseProductWord
+    addConstantsValid := c.validPool .inverseAdd
+    negateConstantsValid := c.validPool .inverseNegate
+    addConstantsValue := ctx.modulus c .inverseAdd
+    negateConstantsValue := ctx.modulus c .inverseNegate
     validSquare := c.validInverseSquare
     exponentValid := c.validExponent
     exponentAligned := c.alignedExponent
@@ -132,6 +144,7 @@ noncomputable def inverse_invocation {base : Address} (c : Invocation base) {s :
     noCodeWrite := fun p h ⟨i, hit⟩ => c.noCodeWrite p (narrow p h) ⟨.inverse i, hit⟩
     noConstantWrite := fun p h hit => c.noConstantWrite p (narrow p h) (.inl hit)
     readInput := fun p h => read_operand c ctx (.scratch 0) p (reads ▸ h)
+    readOutput := fun p h => read_operand c ctx (.scratch 1) p (writes ▸ h)
     writeOutput := fun p h => write_destination c ctx (.scratch 1) p (writes ▸ h)
     readStack := fun p h => ctx.read p (c.readStack p (child_inside c p (nested ▸ h)))
     writeStack := fun p h => ctx.write p (c.writeStack p (child_inside c p (nested ▸ h)))

@@ -1,10 +1,16 @@
 import Proofs.BlsFp12Inverse.X86Fragments
 import Proofs.BlsFp6Inverse.X86Linked
-import Proofs.BlsFp6Sub.X86Replay
-import Proofs.BlsFp6Neg.X86Replay
-import Proofs.BlsFp6MulV.X86Linked
+import Proofs.BlsFp6SubStandard.X86Linked
+import Proofs.BlsFp6MulStandard.X86Linked
+import Proofs.BlsFp6NegStandard.X86Replay
+import Proofs.BlsFp6MulVStandard.X86Linked
 
 namespace Crypto.BlsFp12Inverse.X86_64
+
+variable [FeatureProfile]
+
+scoped instance : BlsFp6Inverse.X86_64.FeatureProfile := ⟨hasADX⟩
+scoped instance : BlsFp6MulStandard.X86_64.FeatureProfile := ⟨hasADX⟩
 
 open X86 Crypto.Baseline
 open Crypto.X86_64 (Event byteView)
@@ -30,26 +36,26 @@ def inverseBase (s : Cpu) : Val := (anchor s x86InverseDelta).rip
 
 inductive Image where
   | wrapper
-  | multiply (which : BlsFp6Mul.X86_64.Image)
-  | subtract (which : BlsFp6Sub.X86_64.Image)
-  | rotate (which : BlsFp6MulV.X86_64.Image)
-  | negate (which : BlsFp6Neg.X86_64.Image)
+  | multiply (which : BlsFp6MulStandard.X86_64.Image)
+  | subtract (which : BlsFp6SubStandard.X86_64.ImageId)
+  | rotate (which : BlsFp6MulVStandard.X86_64.SegmentId)
+  | negate (which : BlsFp6NegStandard.X86_64.Image)
   | inverse (which : BlsFp6Inverse.X86_64.Image)
 
 def Image.bytes : Image → List (Array UInt8)
-  | .wrapper => x86Instructions
+  | .wrapper => selectedInstructions
   | .multiply r => r.bytes
-  | .subtract r => r.bytes
-  | .rotate r => r.bytes
+  | .subtract r => (BlsFp6SubStandard.X86_64.family hasADX 0#64).bytes r
+  | .rotate r => (BlsFp6MulVStandard.X86_64.family hasADX 0#64).bytes r
   | .negate r => r.bytes
   | .inverse r => r.bytes
 
 def Image.address (s : Cpu) : Image → Val
   | .wrapper => s.rip
-  | .multiply r => r.addr (anchor s x86MulDelta)
-  | .subtract r => r.address (anchor s x86SubDelta)
-  | .rotate r => r.address (anchor s x86RotateDelta)
-  | .negate r => r.address (anchor s x86NegDelta)
+  | .multiply r => r.address (anchor s x86MulDelta)
+  | .subtract r => (BlsFp6SubStandard.X86_64.family hasADX (anchor s (if hasADX then x86ShaSubDelta else x86SubDelta)).rip).address r
+  | .rotate r => (BlsFp6MulVStandard.X86_64.family hasADX (anchor s x86RotateDelta).rip).address r
+  | .negate r => r.address (anchor s (if hasADX then x86ShaNegDelta else x86NegDelta))
   | .inverse r => r.address (anchor s x86InverseDelta)
 
 def Image.region (s : Cpu) (image : Image) : Region :=
@@ -63,11 +69,11 @@ abbrev decoder := Crypto.P256.ModAdd.X86_64.decodeChunk
 inductive Path (start : Cpu) (a : Authority) : Cpu → List Event → Cpu → Prop where
   | nil (s : Cpu) : Path start a s [] s
   | localSegment {curr next out : Cpu} {ops : List Instr} {head rest : List Event}
-      (first : Replay decoder x86Instructions start.rip a curr ops head next)
+      (first : Replay decoder selectedInstructions start.rip a curr ops head next)
       (last : Path start a next rest out) : Path start a curr (head ++ rest) out
   | call {curr out : Cpu} {events : List Event} (site : Site) (off : Nat)
       (live : curr.ms = none)
-      (fetched : fetch decoder x86Instructions start.rip curr = some (X86_64.call site off))
+      (fetched : fetch decoder selectedInstructions start.rip curr = some (X86_64.call site off))
       (atCall : curr.rip = start.rip + BitVec.ofNat 64 off)
       (target : canonical (callee site start.rip) = true)
       (grants : PermittedAccesses a curr (X86_64.call site off) (callEvent site off curr).2.2)
@@ -75,19 +81,19 @@ inductive Path (start : Cpu) (a : Authority) : Cpu → List Event → Cpu → Pr
     Path start a curr (callEvent site off curr :: events) out
   | multiply {child curr next out : Cpu} {head rest : List Event}
       (located : child.rip = (anchor start x86MulDelta).rip)
-      (first : BlsFp6Mul.X86_64.Path child a curr head next)
+      (first : BlsFp6MulStandard.X86_64.Path child a curr head next)
       (last : Path start a next rest out) : Path start a curr (head ++ rest) out
   | subtract {child curr next out : Cpu} {head rest : List Event}
-      (located : child.rip = (anchor start x86SubDelta).rip)
-      (first : BlsFp6Sub.X86_64.Path child a curr head next)
+      (located : child.rip = (anchor start (if hasADX then x86ShaSubDelta else x86SubDelta)).rip)
+      (first : Crypto.X86_64.Linked.LinkedReplay (BlsFp6SubStandard.X86_64.family hasADX child.rip) a curr head next)
       (last : Path start a next rest out) : Path start a curr (head ++ rest) out
   | rotate {child curr next out : Cpu} {head rest : List Event}
       (located : child.rip = (anchor start x86RotateDelta).rip)
-      (first : BlsFp6MulV.X86_64.Path child a curr head next)
+      (first : Crypto.X86_64.Linked.LinkedReplay (BlsFp6MulVStandard.X86_64.family hasADX child.rip) a curr head next)
       (last : Path start a next rest out) : Path start a curr (head ++ rest) out
   | negate {child curr next out : Cpu} {head rest : List Event}
-      (located : child.rip = (anchor start x86NegDelta).rip)
-      (first : BlsFp6Neg.X86_64.Path child a curr head next)
+      (located : child.rip = (anchor start (if hasADX then x86ShaNegDelta else x86NegDelta)).rip)
+      (first : BlsFp6NegStandard.X86_64.Path child a curr head next)
       (last : Path start a next rest out) : Path start a curr (head ++ rest) out
   | inverse {child curr next out : Cpu} {head rest : List Event}
       (located : child.rip = (anchor start x86InverseDelta).rip)

@@ -3,6 +3,8 @@ import Proofs.BlsFp6Mul.X86Dispatch
 
 namespace Crypto.BlsFp12Inverse.X86_64
 
+variable [FeatureProfile]
+
 open X86 Crypto.Baseline
 open Crypto.X86_64 (Event)
 open Crypto.X86_64.FieldReplay (Replay fetch_loaded loaded)
@@ -30,9 +32,9 @@ def wrapperShape (i : Instr) : Bool :=
   | _ => false
 
 theorem wrapper_replay {s t : Cpu} {ops : List Instr} {events : List Event}
-    {base : Val} {a : Authority} (h : Crypto.P256.ModAdd.X86_64.Replay x86Instructions base a s ops events t)
+    {base : Val} {a : Authority} (h : Crypto.P256.ModAdd.X86_64.Replay selectedInstructions base a s ops events t)
     (checked : ops.all wrapperShape = true) :
-    Crypto.X86_64.FieldReplay.Replay decoder x86Instructions base a s ops events t := by
+    Crypto.X86_64.FieldReplay.Replay decoder selectedInstructions base a s ops events t := by
   induction h with
   | nil => exact .nil _
   | @step s t i tail events data live fetch form observe grants _ ih =>
@@ -80,7 +82,7 @@ structure Dispatch {base : Val} (c : Invocation base) (curr : Cpu) (site : Site)
   child : Entered c.cpu (entered c.cpu curr site off) site off
   memory : (entered c.cpu curr site off).mem =
     curr.mem.writeSize .q ((entered c.cpu curr site off).regs.get .rsp) (resume off c.cpu.rip)
-  trace : ∃ args, Replay decoder x86Instructions c.cpu.rip c.authority curr (arguments site) args
+  trace : ∃ args, Replay decoder selectedInstructions c.cpu.rip c.authority curr (arguments site) args
       (execute (arguments site) curr) ∧
     events = args ++ [callEvent site off (execute (arguments site) curr)]
 
@@ -89,8 +91,8 @@ set_option maxHeartbeats 6500000 in
 theorem dispatch {base : Val} (c : Invocation base) {curr : Cpu} {site : Site} {off start : Nat}
     {rest : List (Site × Nat)} (ptr : Pointers c.cpu curr) (live : curr.ms = none)
     (pc : curr.rip = c.cpu.rip + BitVec.ofNat 64 start) (member : (site, off) ∈ stages)
-    (mapped : loaded x86Instructions c.cpu.rip curr)
-    (fits : off + 5 ≤ byteLength x86Instructions)
+    (mapped : loaded selectedInstructions c.cpu.rip curr)
+    (fits : off + 5 ≤ byteLength selectedInstructions)
     (checked : checkStages start ((site, off) :: rest) = true) :
     ∃ events, Dispatch c curr site off events := by
   let args := execute (arguments site) curr
@@ -104,16 +106,17 @@ theorem dispatch {base : Val} (c : Invocation base) {curr : Cpu} {site : Site} {
     exact congrArg (fun i : Nat => c.cpu.rip + BitVec.ofNat 64 i) lengthCode
   obtain ⟨head, localReplay⟩ := fragment_replay argCode pc mapped (c.codeRights .wrapper)
     (arg_grants _ _ _) argsLive
-  have replay : Replay decoder x86Instructions c.cpu.rip c.authority curr
+  have replay : Replay decoder selectedInstructions c.cpu.rip c.authority curr
       (arguments site) head args :=
     wrapper_replay localReplay (args_form site)
-  have mappedArgs : loaded x86Instructions c.cpu.rip args := by
+  have mappedArgs : loaded selectedInstructions c.cpu.rip args := by
     intro i h
     change UInt8.ofBitVec (args.mem.read _) = _
     rw [ready.memory]
     exact mapped i h
   have limited : off < 2^64 := by
-    rw [show byteLength x86Instructions = 206 from by decide +kernel] at fits
+    rw [show byteLength selectedInstructions = 202 from by
+      cases ‹FeatureProfile› with | mk fast => cases fast <;> decide +kernel] at fits
     omega
   have target : canonical (callee site c.cpu.rip) = true := by
     rw [c.pc]
@@ -128,7 +131,7 @@ theorem dispatch {base : Val} (c : Invocation base) {curr : Cpu} {site : Site} {
       obtain ⟨j, inside, rfl⟩ := hit
       rw [branch, BitVec.add_assoc, ← BitVec.ofNat_add]
       apply (c.codeRights .wrapper).code
-      change off + j < byteLength x86Instructions
+      change off + j < byteLength selectedInstructions
       change j < 5 at inside
       omega
     · intro access h addr touched

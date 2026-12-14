@@ -3171,32 +3171,34 @@ jobs:
     needs: [build, lean-dependencies]
     runs-on: ubuntu-24.04
     timeout-minutes: 240
+    env:
+      SOURCE_DATE_EPOCH: "0"
+      LEAN_NUM_THREADS: "2"
     steps:
       - *checkout-source
       - *clean-source
       - *download-build
-      - uses: ./.github/actions/select-lean-replay
-        id: replay
-        with:
-          proofs: --bls-fp12-inverse
-      - *install-lean-if-needed
-      - *fetch-mathlib-if-needed
-      - *restore-models-if-needed
+      - *download-vectors
+      - *install-lean
+      - name: Fetch pinned proof dependencies
+        run: |
+          lake exe cache get Mathlib.Data.List.Induction Mathlib.Data.List.Range Mathlib.Data.Nat.Find Mathlib.Data.Nat.Sqrt Mathlib.Data.Nat.ModEq Mathlib.Logic.Basic Mathlib.Data.Fintype.Fin Mathlib.Tactic.FinCases Mathlib.Tactic.IntervalCases Mathlib.Tactic.Linarith Mathlib.Tactic.NormNum Mathlib.Tactic.Ring Mathlib.Algebra.QuadraticAlgebra.Basic Mathlib.AlgebraicGeometry.EllipticCurve.Jacobian.Point Mathlib.NumberTheory.LucasPrimality Mathlib.FieldTheory.Finite.Basic Mathlib.Tactic.LinearCombination Mathlib.Tactic.Module
+      - *restore-models
       - name: Check BLS degree-twelve field inversion axioms, fresh kernel replay and artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
-          if ! command -v llvm-nm || ! command -v llvm-objdump || ! command -v ld64.lld || ! command -v ld.lld || ! command -v lld-link; then
-            sudo apt-get update && sudo apt-get install -y llvm-18 lld-18
-          fi
+          sudo apt-get update
+          sudo apt-get install -y clang-18 llvm-18 lld-18 qemu-user gcc-aarch64-linux-gnu gcc-riscv64-linux-gnu libc6-dev-arm64-cross libc6-dev-riscv64-cross
           echo /usr/lib/llvm-18/bin >> "$GITHUB_PATH"
-          if [ -z "${ASM_CRYPTO_REPLAY_DIR:-}" ]; then
-            tests/runner/check_bls_fp12_inverse_supporting_proofs.sh
-          fi
+          chmod +x build/linux-x86_64/runner{,-sha} build/linux-arm64/runner{,-sha} build/linux-riscv64/runner
+          python3 -I tests/runner/test_bls_fp12_inverse_registration.py
+          tests/runner/check_bls_fp12_inverse_supporting_proofs.sh
       - name: Check externally pinned BLS degree-twelve field inversion equal
         env:
           EXPECTED_MANIFEST_B64: ${{ vars.BLS_FP12_INVERSE_EXPECTED_MANIFEST_B64 }}
           EXPECTED_MANIFEST_SHA256: ${{ vars.BLS_FP12_INVERSE_EXPECTED_MANIFEST_SHA256 }}
         run: |
+          ulimit -s 524288
           python3 -I tests/runner/read_equal_manifest.py "$RUNNER_TEMP/bls-fp12-inverse-expected.json"
           python3 -I tests/runner/hmac_equal.py check --bls-fp12-inverse \
             --trusted-manifest "$RUNNER_TEMP/bls-fp12-inverse-expected.json" \

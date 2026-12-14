@@ -12,7 +12,7 @@ open Crypto.ARM64.Imported (allPerm_true_iff read8_of_cell caller_region_contain
 open Crypto.Keccak256 (byteLength)
 open Crypto.Poly1305.RISCV64 (CodeGrants)
 open Crypto.RISCV64.SailPort (RAMWindow ChunkCodePlacement)
-open Crypto.BlsFpPow.RISCV64 (Window ReadSame)
+open Crypto.BlsFpPow.RISCV64.Standard (Window)
 open Crypto.HMACSHA256 (regionSlice stackRegion_slice frame_base_end)
 
 structure Context {base : Addr} (c : Invocation base) (s : CPU) : Prop where
@@ -49,7 +49,7 @@ theorem Context.canWrite {base : Addr} {c : Invocation base} {s : CPU} (ctx : Co
 private theorem Context.step {base : Addr} {c : Invocation base} {s : CPU} (ctx : Context c s)
     (op : Op) (granted : (op.accesses s).all (Access.permitted s.mem) = true) : Context c (op.step s) := by
   have perms := op.permissions s
-  refine ⟨⟨?_, ?_, ctx.mapped.aligned⟩, fun p => (perms p).trans (ctx.permissions p),
+  refine ⟨⟨?_, ?_, ctx.mapped.aligned, ?_⟩, fun p => (perms p).trans (ctx.permissions p),
     fun a grant => Op.permitted_after op s a (ctx.permission a grant), ?_⟩
   · intro i offset fits
     let p := i.address c.cpu + BitVec.ofNat 64 offset
@@ -60,6 +60,14 @@ private theorem Context.step {base : Addr} {c : Invocation base} {s : CPU} (ctx 
   · intro i
     simp only [Arm64.Memory.canExec, allPerm_eq_of_perm perms (·.x)]
     exact ctx.mapped.exec i
+  · intro rotate j fits
+    let i := fetchImage rotate
+    have bound : j < 2 := by cases rotate <;> exact fits
+    have keep := op.protected_cell s (i.address c.cpu + BitVec.ofNat 64 (byteLength i.bytes + j)) granted (by
+      have executable : (s.mem.perm (i.address c.cpu + BitVec.ofNat 64 (byteLength i.bytes + j))).x = true :=
+        (allPerm_true_iff _ _ _ _).mp (ctx.mapped.exec i) _ (by omega)
+      simp [executable])
+    exact (read8_of_cell _ keep).trans (ctx.mapped.suffix rotate j fits)
   · intro p held
     have permissions := c.permissions.preserved ctx.permissions
     have cannotWrite : ((s.mem.perm p).w && !(s.mem.perm p).x) = false := by

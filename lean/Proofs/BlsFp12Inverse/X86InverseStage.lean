@@ -3,6 +3,8 @@ import Proofs.BlsFp12Inverse.X86Inverse
 
 namespace Crypto.BlsFp12Inverse.X86_64
 
+variable [FeatureProfile]
+
 open X86 Crypto.Baseline
 open Crypto.X86_64 (byteView Event)
 open Crypto.BlsFp6Neg (readFp6)

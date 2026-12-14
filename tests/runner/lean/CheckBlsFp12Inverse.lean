@@ -26,9 +26,10 @@ end UnlinkedFp12Retirement
 open Lean Elab Command in
 run_cmd do
   let names := #[
-    ``Crypto.BlsFp12Inverse.ARM64.bls_fp12_inverse.equal,
-    ``Crypto.BlsFp12Inverse.X86_64.bls_fp12_inverse.equal,
-    ``Crypto.BlsFp12Inverse.RISCV64.bls_fp12_inverse.equal]
+    ``Crypto.BlsFp12Inverse.ARM64.Ambient.bls_fp12_inverse.equal,
+    ``Crypto.BlsFp12Inverse.X86_64.Ambient.bls_fp12_inverse.equal,
+    ``Crypto.BlsFp12Inverse.X86_64.ADX.Ambient.bls_fp12_inverse.equal,
+    ``Crypto.BlsFp12Inverse.RISCV64.Ambient.bls_fp12_inverse.equal]
   let allowed := #[``propext, ``Classical.choice, ``Quot.sound]
   for name in names do
     let axioms ← collectAxioms name
@@ -36,7 +37,12 @@ run_cmd do
     unless forbidden.isEmpty do
       throwError "Forbidden axioms in {name}: {forbidden}"
     logInfo m!"AXIOMS PASS {name}: {axioms}"
-  Crypto.BlsFp12Inverse.SailClaimAudit.check names[2]!
+  Crypto.BlsFp12Inverse.SailClaimAudit.check names[3]!
   liftTermElabM do
     if ← Crypto.BlsFp12Inverse.SailClaimAudit.composed ``UnlinkedFp12Retirement.Path then
       throwError "The Fp12 inversion audit accepted retirement at an unrelated child base"
+  let fpcr := ``Crypto.BlsFp12Inverse.ARM64.FramedSchedule.preservesFPCR
+  let fpcrAxioms ← collectAxioms fpcr
+  unless fpcrAxioms.all (fun name => allowed.contains name) do
+    throwError "Forbidden axioms in {fpcr}: {fpcrAxioms}"
+  logInfo m!"FPCR FRAME PASS {fpcr}: {fpcrAxioms}"

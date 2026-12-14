@@ -1,15 +1,18 @@
+import Proofs.BlsFp2SignBit.X86StandardLinked
 import Proofs.BlsFp12Inverse.X86Context
 import Proofs.BlsFp12Inverse.X86Schedule
 import Proofs.BlsFp6Inverse.X86Paired
 
 namespace Crypto.BlsFp12Inverse.X86_64
 
+variable [FeatureProfile]
+
 open X86 Crypto.Baseline
 open Crypto.X86_64 (byteView byteView_read64)
 open Crypto.HMACSHA256 (regionSlice regionSlice_valid regionSlice_inside regionSlices_disjoint frame_base_end)
 open Crypto.ARM64.Imported (caller_region_contains_offset)
 open Crypto.HMACSHA256.ARM64 (read64_eq_of_cells)
-open Crypto.BlsFp2SignBit.X86_64 (childAuthority child_scoped)
+open Crypto.BlsFp2SignBit.X86_64.StandardCall (childAuthority child_scoped)
 open Crypto.BlsFp2Inverse.X86_64 (limbs_view)
 open Crypto.BlsFpMul.X86_64 (readLimbs)
 open Crypto.BlsFp12Conjugate (words_agree)
@@ -67,7 +70,7 @@ private theorem constant_limbs {base : Val} (c : Invocation base) {s : Cpu} (ctx
 private theorem nested_constant_base {origin s : Cpu} {off : Nat} (entry : Entered origin s inverseSite off) :
     BlsFp6Inverse.X86_64.inverseBase s = BlsFp6Inverse.X86_64.inverseBase (nested origin) := by
   have pc : s.rip = (nested origin).rip := entry.pc
-  exact congrArg (fun p => p + BitVec.ofInt 64 BlsFp6Inverse.x86InverseDelta) pc
+  exact congrArg (fun p => p + BitVec.ofInt 64 (if hasADX then BlsFp6Inverse.x86ShaInverseDelta else BlsFp6Inverse.x86InverseDelta)) pc
 
 private theorem nested_wrapper {base : Val} (c : Invocation base) {s : Cpu} {off : Nat}
     (entry : Entered c.cpu s inverseSite off) :
@@ -89,18 +92,18 @@ private theorem callee_base {base : Val} (c : Invocation base) {s : Cpu} {off : 
   change canonical (BlsFp6Inverse.X86_64.callee ⟨0, op⟩ (nested c.cpu).rip) = true
   rw [← nested_wrapper c entry]
   cases op
-  · exact code (.square .wrapper) (by decide +kernel)
-  · exact code (.multiply .wrapper) (by decide +kernel)
-  · exact code (.add .wrapper) (by decide +kernel)
-  · exact code (.subtract .wrapper) (by decide +kernel)
-  · exact code (.nonresidue .wrapper) (by decide +kernel)
-  · exact code (.inverse .wrapper) (by decide +kernel)
+  · exact code (.square .wrapper) (by cases ‹FeatureProfile› with | mk fast => cases fast <;> decide +kernel)
+  · exact code (.multiply .wrapper) (by cases ‹FeatureProfile› with | mk fast => cases fast <;> decide +kernel)
+  · exact code (.add .wrapper) (by cases ‹FeatureProfile› with | mk fast => cases fast <;> decide +kernel)
+  · exact code (.subtract .wrapper) (by cases ‹FeatureProfile› with | mk fast => cases fast <;> decide +kernel)
+  · exact code (.nonresidue .wrapper) (by cases ‹FeatureProfile› with | mk fast => cases fast <;> decide +kernel)
+  · exact code (.inverse .wrapper) (by cases ‹FeatureProfile› with | mk fast => cases fast <;> decide +kernel)
 
 private theorem inverse_resume_valid {base : Val} (c : Invocation base)
     (site : BlsFp6Inverse.Site × Nat) (member : site ∈ BlsFp6Inverse.X86_64.stages) :
     canonical (BlsFp6Inverse.X86_64.resume site.2 (inverseBase c.cpu)) = true := by
-  have fits : ∀ t ∈ BlsFp6Inverse.X86_64.stages, t.2 + 5 < byteLength BlsFp6Inverse.x86Instructions := by
-    decide +kernel
+  have fits : ∀ t ∈ BlsFp6Inverse.X86_64.stages, t.2 + 5 < byteLength BlsFp6Inverse.X86_64.selectedInstructions := by
+    cases ‹FeatureProfile› with | mk fast => cases fast <;> decide +kernel
   have allowed := ((c.codeRights (.inverse .wrapper)).code (site.2 + 5) (fits site member)).1
   change canonical ((nested c.cpu).rip + BitVec.ofNat 64 (site.2 + 5)) = true at allowed
   exact allowed
@@ -128,9 +131,9 @@ noncomputable def inverse_invocation {base : Val} (c : Invocation base) {s : Cpu
   let sextic := nested c.cpu
   let auth := inverseAuthority c s
   let sqBase := BlsFp6Inverse.X86_64.inverseBase sextic
-  let pool := BlsFp2Inverse.X86_64.pool sqBase
-  let exponent := BlsFp2Inverse.X86_64.exponentArea sqBase
-  let one := BlsFp2Inverse.X86_64.oneArea sqBase
+  let pool := BlsFp2Inverse.X86_64.pool hasADX sqBase
+  let exponent := BlsFp2Inverse.X86_64.exponentArea hasADX sqBase
+  let one := BlsFp2Inverse.X86_64.oneArea hasADX sqBase
   have input : BlsFp6Inverse.X86_64.inputArea s = l.field .scratch 0 := by
     change (⟨s.regs.get .rdi, 288⟩ : Region) = _
     rw [inverse_input entry]
@@ -151,10 +154,15 @@ noncomputable def inverse_invocation {base : Val} (c : Invocation base) {s : Cpu
       (scope c.cpu).exclusive p := output_exclusive c (.scratch 1) p (output ▸ hit)
   have rights (p : Val) (h : (BlsFp6Inverse.X86_64.scope s).exclusive p) :
       (scope c.cpu).exclusive p := h.elim (writes p) (fun h => .inr (inside p h))
+  have arithmetic_eq (op) : BlsFp6Inverse.X86_64.arithmeticPool s op = arithmeticPool c.cpu true op := by
+    have pc : s.rip = sextic.rip := entry.pc
+    cases op <;> simp only [BlsFp6Inverse.X86_64.arithmeticPool, arithmeticPool,
+      BlsFp2MulStandard.X86_64.poolRegion, BlsFp6Inverse.X86_64.anchor, pc] <;> rfl
   have constIn (p : Val) (h : BlsFp6Inverse.X86_64.constants s p) : constants c.cpu p := by
     unfold BlsFp6Inverse.X86_64.constants at h
-    rw [nestedConst] at h
-    exact .inl h
+    rcases h with inner | ⟨op,h⟩
+    · exact .inl (.inl (nestedConst ▸ inner))
+    · exact .inl (.inr ⟨op, by rw [arithmetic_eq] at h; exact h⟩)
   have codeInside (i : BlsFp6Inverse.X86_64.Image) (p : Val) (h : (BlsFp6Inverse.X86_64.Image.region s i).Contains p) :
       (scope c.cpu).shared p := by
     exact .inl ⟨.inverse i, by
@@ -168,13 +176,23 @@ noncomputable def inverse_invocation {base : Val} (c : Invocation base) {s : Cpu
     change c.cpu.regs.get .rsp - 632#64 - 8#64 = _
     rw [BitVec.sub_sub]
     rfl
+  have pool_size : pool.bytes = 56 := BlsFp6Inverse.X86_64.pool_bytes sextic
+  have arith_size : (arithmeticPool c.cpu true .multiply).bytes = 56 := by
+    cases ‹FeatureProfile› with | mk fast => cases fast <;> rfl
+  have arith_fits (op) : 48 ≤ (arithmeticPool c.cpu true op).bytes := by
+    cases op <;> first | exact Nat.le_refl 48 | rw [arith_size]; decide
+  have arith_read (op) (p : Val) (held : (⟨(arithmeticPool c.cpu true op).base, 48⟩ : Region).Contains p) :
+      constants c.cpu p := by
+    have h := held.2
+    change p.toNat < (arithmeticPool c.cpu true op).base.toNat + 48 at h
+    exact .inl (.inr ⟨op, held.1, Nat.lt_of_lt_of_le h (Nat.add_le_add_left (arith_fits op) _)⟩)
   have poolRead (p : Val) (held : (⟨pool.base, 48⟩ : Region).Contains p) : constants c.cpu p := by
     have belongs : p.toNat < pool.base.toNat + 48 := held.2
-    exact .inl (.inr (.inr ⟨held.1, by change p.toNat < pool.base.toNat + 56; omega⟩))
+    exact .inl (.inl (.inr (.inr (.inl ⟨held.1, by change p.toNat < pool.base.toNat + pool.bytes; rw [pool_size]; omega⟩))))
   have expRead (p : Val) (held : (⟨exponent.base, 48⟩ : Region).Contains p) : constants c.cpu p :=
-    .inl (.inl held)
+    .inl (.inl (.inl held))
   have oneRead (p : Val) (held : (⟨one.base, 48⟩ : Region).Contains p) : constants c.cpu p :=
-    .inl (.inr (.inl held))
+    .inl (.inl (.inr (.inl held)))
   have codeGrant (i : BlsFp6Inverse.X86_64.Image) :
       Crypto.Poly1305.X86_64.CodeAuthority i.bytes (i.address s) auth := by
     rw [shape i]
@@ -203,6 +221,32 @@ noncomputable def inverse_invocation {base : Val} (c : Invocation base) {s : Cpu
     inputValid := input.symm ▸ field_valid sourceFit .scratch 0
     outputValid := output.symm ▸ field_valid sourceFit .scratch 1
     incomingValid := incoming.symm ▸ regionSlice_valid _ _ _ (frame_valid c) (by decide : 1704 + 8 ≤ 2344)
+    addValid := nestedConst.symm ▸ c.addValid
+    negValid := nestedConst.symm ▸ c.negValid
+    arithmeticValid := fun op => by rw [arithmetic_eq]; exact c.arithmeticValid true op
+    arithmeticMatch := fun op => by
+      rw [arithmetic_eq]
+      exact (constant_limbs c ctx _ (c.arithmeticValid true op) (arith_fits op)
+        (arith_read op)).trans (c.arithmeticMatch true op)
+    arithmeticInverse := by
+      rw [arithmetic_eq, ← c.arithmeticInverse true, byteView_read64, byteView_read64]
+      apply read64_eq_of_cells
+      intro i
+      apply ctx.constants
+      refine .inl (.inr ⟨.multiply, ?_⟩)
+      rw [BitVec.add_assoc, ← show BitVec.ofNat 64 48 = 48#64 from rfl, ← BitVec.ofNat_add]
+      exact caller_region_contains_offset _ (c.arithmeticValid true .multiply) _ (by rw [arith_size]; omega)
+    addMatch := by
+      rw [nestedConst]
+      exact (constant_limbs c ctx _ c.addValid (by change 48 ≤ 48; decide)
+        (fun _ h => .inl (.inl (.inr (.inr (.inr (.inl h))))))).trans c.addMatch
+    negMatch := by
+      rw [nestedConst]
+      exact (constant_limbs c ctx _ c.negValid (by change 48 ≤ 48; decide)
+        (fun _ h => .inl (.inl (.inr (.inr (.inr (.inr h))))))).trans c.negMatch
+    readOutput := fun p hit => by
+      have grant := read_operand c (.scratch 1) p (output ▸ hit)
+      exact ⟨grant.1, grant.2, .inr (.inl hit)⟩
     poolValid := nestedConst.symm ▸ c.poolValid
     exponentValid := nestedConst.symm ▸ c.exponentValid
     oneValid := nestedConst.symm ▸ c.oneValid
@@ -307,13 +351,13 @@ noncomputable def inverse_invocation {base : Val} (c : Invocation base) {s : Cpu
   · rw [nestedConst]
     exact (congrArg BlsFpNeg.Words.value (constant_limbs c ctx one c.oneValid (by change 48 ≤ 48; decide) oneRead)).trans c.oneMatch
   · rw [nestedConst]
-    exact (constant_limbs c ctx pool c.poolValid (by change 48 ≤ 56; decide) poolRead).trans c.poolMatch
+    exact (constant_limbs c ctx pool c.poolValid (by rw [pool_size]; decide) poolRead).trans c.poolMatch
   · rw [nestedConst, ← c.inverseMatch, byteView_read64, byteView_read64]
     apply read64_eq_of_cells
     intro i
-    apply ctx.constants _ ∘ Or.inl ∘ Or.inr ∘ Or.inr
+    apply ctx.constants _ ∘ Or.inl ∘ Or.inl ∘ Or.inr ∘ Or.inr ∘ Or.inl
     rw [BitVec.add_assoc, ← show BitVec.ofNat 64 48 = 48#64 from rfl, ← BitVec.ofNat_add]
-    exact caller_region_contains_offset _ c.poolValid _ (by change 48 + i.val < 56; omega)
+    exact caller_region_contains_offset _ c.poolValid _ (by rw [show (BlsFp2Inverse.X86_64.pool hasADX sqBase).bytes = 56 from pool_size]; omega)
   · intro i
     have lanes := (decode_canonical _).mpr ready
     change BlsFp6Mul.reduced

@@ -104,7 +104,7 @@ private theorem child_outside {base : Addr} (c : Invocation base) {s t : CPU} {s
 set_option maxRecDepth 16000 in
 set_option maxHeartbeats 7500000 in
 theorem stages_pair {base : Addr} (c d : Invocation base) (sameLayout : layout c.cpu = layout d.cpu)
-    (sites : List (Site × Nat)) (start : Nat) {s t : CPU} (written : List (Fin 2))
+    (sites : List (Site × Nat)) (start : Nat) {s t : CPU} (written : List Destination)
     (left : Cursor c s start) (right : Cursor d t start)
     (canL : CanonicalMemory (layout c.cpu) s.mem written)
     (canR : CanonicalMemory (layout d.cpu) t.mem written)
