@@ -4,44 +4,66 @@ import Proofs.BlsFp6Inverse.X86Sub
 import Proofs.BlsFp6Inverse.X86Nonresidue
 import Proofs.BlsFp6Inverse.X86Multiply
 import Proofs.BlsFp6Inverse.X86Square
-import Proofs.BlsFp2Square.X86Equal
-import Proofs.BlsFp2Mul.X86Equal
+import Proofs.BlsFp2SquareStandard.X86Equal
+import Proofs.BlsFp2MulStandard.X86Equal
 
 namespace Crypto.BlsFp6Inverse.X86_64
+
+variable [FeatureProfile]
 
 open X86 Crypto.Baseline
 open Crypto.X86_64 (Event)
 
 def childBound : Operation → Nat
-  | .square _ => BlsFp2Square.X86_64.traceCount
-  | .multiply .. => BlsFp2Mul.X86_64.traceCount
-  | .add .. => 104
-  | .subtract .. => 122
-  | .nonresidue _ => 138
-  | .inverse _ => BlsFp2Inverse.X86_64.instructionBound
-
-private theorem nr_count {s : Cpu} {a : Authority} {trace : BlsFp2MulNr.X86_64.Trace}
-    (r : BlsFp2MulNr.X86_64.Route s a trace) : trace.events.length = 138 := by
-  simp only [BlsFp2MulNr.X86_64.Trace.events, List.length_append, List.length_singleton,
-    r.prologue.event_count, r.subtract.event_count, r.args.event_count, r.addition.event_count, r.setup.event_count,
-    r.copied.event_count, r.epilogue.event_count]
-  decide +kernel
+  | .square _ => BlsFp2SquareStandard.X86_64.traceCount hasADX
+  | .multiply .. => BlsFp2MulStandard.X86_64.traceCount hasADX
+  | .add .. => BlsFp2AddStandard.X86_64.stepCount
+  | .subtract .. => BlsFp2SubStandard.X86_64.stepCount
+  | .nonresidue _ => BlsFp2MulNrStandard.X86_64.stepCount
+  | .inverse _ => BlsFp2Inverse.X86_64.instructionBound hasADX
 
 private theorem mul_trace_across {a b : Val} (one : a = b)
-    (s : BlsFp2Mul.X86_64.Invocation a) (t : BlsFp2Mul.X86_64.Invocation b)
-    (same : BlsFp2Mul.X86_64.SamePublic s.cpu t.cpu) {e f : List Event}
-    (head : BlsFp2Mul.X86_64.CallObservation s.cpu s.authority e)
-    (tail : BlsFp2Mul.X86_64.CallObservation t.cpu t.authority f) : e = f := by
+    (s : BlsFp2MulStandard.X86_64.Invocation hasADX a) (t : BlsFp2MulStandard.X86_64.Invocation hasADX b)
+    (same : BlsFp2MulStandard.X86_64.SamePublic s.cpu t.cpu) {e f : List Event}
+    (head : BlsFp2MulStandard.X86_64.CallObservation hasADX s.cpu s.authority e)
+    (tail : BlsFp2MulStandard.X86_64.CallObservation hasADX t.cpu t.authority f) : e = f := by
   cases one
-  exact BlsFp2Mul.X86_64.public_trace s t same head tail
+  exact BlsFp2MulStandard.X86_64.public_trace s t same head tail
 
 private theorem square_trace_across {a b : Val} (one : a = b)
-    (s : BlsFp2Square.X86_64.Invocation a) (t : BlsFp2Square.X86_64.Invocation b)
-    (same : BlsFp2Square.X86_64.SamePublic s.cpu t.cpu) {e f : List Event}
-    (head : BlsFp2Square.X86_64.CallObservation s.cpu s.authority e)
-    (tail : BlsFp2Square.X86_64.CallObservation t.cpu t.authority f) : e = f := by
+    (s : BlsFp2SquareStandard.X86_64.Invocation hasADX a) (t : BlsFp2SquareStandard.X86_64.Invocation hasADX b)
+    (same : BlsFp2SquareStandard.X86_64.SamePublic s.cpu t.cpu) {e f : List Event}
+    (head : BlsFp2SquareStandard.X86_64.CallObservation hasADX s.cpu s.authority e)
+    (tail : BlsFp2SquareStandard.X86_64.CallObservation hasADX t.cpu t.authority f) : e = f := by
   cases one
-  exact BlsFp2Square.X86_64.public_trace s t same head tail
+  exact BlsFp2SquareStandard.X86_64.public_trace s t same head tail
+
+private theorem add_paired {a b : Val} (one : a = b)
+    {x : BlsFp2AddStandard.X86_64.Call hasADX a} {y : BlsFp2AddStandard.X86_64.Call hasADX b}
+    {h l m u t h' l' m' u' t' : List Event}
+    (p : BlsFp2AddStandard.X86_64.Run x h l m u t) (q : BlsFp2AddStandard.X86_64.Run y h' l' m' u' t')
+    (same : BlsFp2AddStandard.X86_64.SamePublic x.cpu y.cpu) :
+    BlsFp2AddStandard.X86_64.events x h l m u t = BlsFp2AddStandard.X86_64.events y h' l' m' u' t' := by
+  cases one
+  exact BlsFp2AddStandard.X86_64.paired p q same
+
+private theorem sub_paired {a b : Val} (one : a = b)
+    {x : BlsFp2SubStandard.X86_64.Call hasADX a} {y : BlsFp2SubStandard.X86_64.Call hasADX b}
+    {h l m u t h' l' m' u' t' : List Event}
+    (p : BlsFp2SubStandard.X86_64.Run x h l m u t) (q : BlsFp2SubStandard.X86_64.Run y h' l' m' u' t')
+    (same : BlsFp2SubStandard.X86_64.SamePublic x.cpu y.cpu) :
+    BlsFp2SubStandard.X86_64.events x h l m u t = BlsFp2SubStandard.X86_64.events y h' l' m' u' t' := by
+  cases one
+  exact BlsFp2SubStandard.X86_64.paired p q same
+
+private theorem mulnr_paired {a b : Val} (one : a = b)
+    {x : BlsFp2MulNrStandard.X86_64.Call hasADX a} {y : BlsFp2MulNrStandard.X86_64.Call hasADX b}
+    {h l m u t h' l' m' u' t' : List Event}
+    (p : BlsFp2MulNrStandard.X86_64.Run x h l m u t) (q : BlsFp2MulNrStandard.X86_64.Run y h' l' m' u' t')
+    (same : BlsFp2MulNrStandard.X86_64.SamePublic x.cpu y.cpu) :
+    BlsFp2MulNrStandard.X86_64.events x h l m u t = BlsFp2MulNrStandard.X86_64.events y h' l' m' u' t' := by
+  cases one
+  exact BlsFp2MulNrStandard.X86_64.paired p q same
 
 private theorem equal_entry {c d s t : Cpu} {site : Site} {off : Nat}
     (a : Entered c s site off) (b : Entered d t site off)
@@ -67,74 +89,61 @@ theorem child_pair : ChildPair childBound := by
   rcases site with ⟨i, op⟩
   cases op with
   | square a =>
-    have policy : a.group ≠ .result ∧ (Operand.work i).group ≠ .result := by
-      simpa [supported, Operation.firstInput, Operation.secondInput] using allowed
-    let x := square_invocation c ctxL i a left member policy.1 policy.2 readyL.first
-    let y := square_invocation d ctxR i a right member policy.1 policy.2 readyR.first
-    have seen : BlsFp2Square.X86_64.SamePublic x.cpu y.cpu :=
-      ⟨both.1, both.2.1, both.2.2.2.1 (.work i) rfl, both.2.2.2.2.1 a rfl, both.2.2.1⟩
-    have one : (anchor c.cpu x86SquareDelta).rip = (anchor d.cpu x86SquareDelta).rip :=
-      congrArg (fun p => p + BitVec.ofInt 64 x86SquareDelta) pc
-    obtain ⟨eventsL, proofL, traceL⟩ := square_execution c ctxL i a left member policy.1 policy.2 readyL.first
-    obtain ⟨eventsR, proofR, traceR⟩ := square_execution d ctxR i a right member policy.1 policy.2 readyR.first
-    have traces := square_trace_across one x y seen traceL traceR
-    exact ⟨_, _, _, le_of_eq (BlsFp2Square.X86_64.call_length traceL), proofL, traces.symm ▸ proofR⟩
+    have fresh : Operand.work i ≠ a := by
+      simpa [supported, Site.disjoint, Operation.firstInput, Operation.secondInput, ne_comm] using allowed
+    have one : (anchor c.cpu (if hasADX then x86ShaSquareDelta else x86SquareDelta)).rip = (anchor d.cpu (if hasADX then x86ShaSquareDelta else x86SquareDelta)).rip :=
+      congrArg (fun p => p + BitVec.ofInt 64 (if hasADX then x86ShaSquareDelta else x86SquareDelta)) pc
+    let x := BlsFp2SquareStandard.X86_64.clipped (square_resources c ctxL i a left member fresh readyL.first)
+    let y := BlsFp2SquareStandard.X86_64.clipped (square_resources d ctxR i a right member fresh readyR.first)
+    have seen : BlsFp2SquareStandard.X86_64.SamePublic x.cpu y.cpu :=
+      ⟨both.1, both.2.1, both.2.2.2.2.1 (.work i) rfl, both.2.2.2.1 a rfl, both.2.2.1⟩
+    obtain ⟨e, doneL, obsL⟩ := square_execution c ctxL i a left member fresh readyL.first
+    obtain ⟨f, doneR, obsR⟩ := square_execution d ctxR i a right member fresh readyR.first
+    have same : e = f := square_trace_across one x y seen obsL obsR
+    exact ⟨_, _, e, (BlsFp2SquareStandard.X86_64.call_length obsL).le, doneL, same.symm ▸ doneR⟩
   | multiply a b =>
-    have policy : a.group ≠ .result ∧ b.group ≠ .result := by
-      simpa [supported, Operation.firstInput, Operation.secondInput] using allowed
-    have caL := readyL.first
-    have cbL := readyL.second b rfl
-    have caR := readyR.first
-    have cbR := readyR.second b rfl
-    let x := nested_multiply_inputs c ctxL i a b left member policy.1 policy.2 caL cbL
-    let y := nested_multiply_inputs d ctxR i a b right member policy.1 policy.2 caR cbR
-    have seen : BlsFp2Mul.X86_64.SamePublic x.cpu y.cpu :=
-      ⟨both.1, both.2.1, both.2.2.2.1 (.work i) rfl, both.2.2.2.2.1 a rfl,
-        both.2.2.2.2.2 b rfl, both.2.2.1⟩
-    have one : (anchor c.cpu x86MulDelta).rip = (anchor d.cpu x86MulDelta).rip :=
-      congrArg (fun p => p + BitVec.ofInt 64 x86MulDelta) pc
-    obtain ⟨eL, doneL, observedL⟩ := multiply_execution c ctxL i a b left member policy.1 policy.2 caL cbL
-    obtain ⟨eR, doneR, observedR⟩ := multiply_execution d ctxR i a b right member policy.1 policy.2 caR cbR
-    have traces := mul_trace_across one x y seen observedL observedR
-    exact ⟨_, _, _, le_of_eq (BlsFp2Mul.X86_64.call_length observedL), doneL, traces.symm ▸ doneR⟩
+    have fresh : Operand.work i ≠ a ∧ Operand.work i ≠ b := by
+      simpa [supported, Site.disjoint, Operation.firstInput, Operation.secondInput, ne_comm] using allowed
+    have one : (anchor c.cpu (if hasADX then x86ShaMulDelta else x86MulDelta)).rip = (anchor d.cpu (if hasADX then x86ShaMulDelta else x86MulDelta)).rip :=
+      congrArg (fun p => p + BitVec.ofInt 64 (if hasADX then x86ShaMulDelta else x86MulDelta)) pc
+    let x := BlsFp2MulStandard.X86_64.clipped (multiply_resources c ctxL i a b left member fresh readyL.first (readyL.second b rfl))
+    let y := BlsFp2MulStandard.X86_64.clipped (multiply_resources d ctxR i a b right member fresh readyR.first (readyR.second b rfl))
+    have seen : BlsFp2MulStandard.X86_64.SamePublic x.cpu y.cpu :=
+      ⟨both.1, both.2.1, both.2.2.2.2.2 (.work i) rfl, both.2.2.2.2.1 b rfl, both.2.2.2.1 a rfl, both.2.2.1⟩
+    obtain ⟨e, doneL, obsL⟩ := multiply_execution c ctxL i a b left member fresh readyL.first (readyL.second b rfl)
+    obtain ⟨f, doneR, obsR⟩ := multiply_execution d ctxR i a b right member fresh readyR.first (readyR.second b rfl)
+    have same : e = f := mul_trace_across one x y seen obsL obsR
+    exact ⟨_, _, e, (BlsFp2MulStandard.X86_64.call_length obsL).le, doneL, same.symm ▸ doneR⟩
   | add a b =>
-    have policy : (a.group ≠ .result ∧ b.group ≠ .result) ∧ (Operand.work i).group ≠ .result := by
-      simpa [supported, Operation.firstInput, Operation.secondInput] using allowed
-    have caL := readyL.first
-    have cbL := readyL.second b rfl
-    have caR := readyR.first
-    have cbR := readyR.second b rfl
-    have boundL := (Add.inputs c ctxL i a b left member policy.1.1 policy.1.2 policy.2 caL cbL).1
-    have boundR := (Add.inputs d ctxR i a b right member policy.1.1 policy.1.2 policy.2 caR cbR).1
-    obtain ⟨traceL, routeL, doneL⟩ := Add.execute c ctxL i a b left member policy.1.1 policy.1.2 policy.2 caL cbL
-    obtain ⟨traceR, routeR, doneR⟩ := Add.execute d ctxR i a b right member policy.1.1 policy.1.2 policy.2 caR cbR
-    have traces := BlsFp2Add.X86_64.public_trace routeL routeR boundL boundR ⟨both.1, both.2.1,
-      both.2.2.2.1 (.work i) rfl, both.2.2.2.2.1 a rfl, both.2.2.2.2.2 b rfl, both.2.2.1⟩
-    exact ⟨_, _, _, le_of_eq routeL.count, doneL, traces.symm ▸ doneR⟩
+    have fresh : Operand.work i ≠ a ∧ Operand.work i ≠ b := by
+      simpa [supported, Site.disjoint, Operation.firstInput, Operation.secondInput, ne_comm] using allowed
+    have one : (anchor c.cpu (if hasADX then x86ShaAddDelta else x86AddDelta)).rip = (anchor d.cpu (if hasADX then x86ShaAddDelta else x86AddDelta)).rip :=
+      congrArg (fun p => p + BitVec.ofInt 64 (if hasADX then x86ShaAddDelta else x86AddDelta)) pc
+    obtain ⟨h, l, j, u, k, obsL, doneL⟩ := Add.execute c ctxL i a b left member fresh readyL.first (readyL.second b rfl)
+    obtain ⟨h', l', j', u', k', obsR, doneR⟩ := Add.execute d ctxR i a b right member fresh readyR.first (readyR.second b rfl)
+    have same := add_paired one obsL obsR
+      ⟨both.2.1, both.2.2.2.1 a rfl, both.2.2.2.2.1 b rfl, both.2.2.2.2.2 (.work i) rfl, both.2.2.1⟩
+    exact ⟨_, _, _, obsL.event_count.le, doneL, same.symm ▸ doneR⟩
   | subtract a b =>
-    have policy : (a.group ≠ .result ∧ b.group ≠ .result) ∧ (Operand.work i).group ≠ .result := by
-      simpa [supported, Operation.firstInput, Operation.secondInput] using allowed
-    have caL := readyL.first
-    have cbL := readyL.second b rfl
-    have caR := readyR.first
-    have cbR := readyR.second b rfl
-    have boundL := (Sub.inputs c ctxL i a b left member policy.1.1 policy.1.2 policy.2 caL cbL).1
-    have boundR := (Sub.inputs d ctxR i a b right member policy.1.1 policy.1.2 policy.2 caR cbR).1
-    obtain ⟨traceL, routeL, doneL⟩ := Sub.execute c ctxL i a b left member policy.1.1 policy.1.2 policy.2 caL cbL
-    obtain ⟨traceR, routeR, doneR⟩ := Sub.execute d ctxR i a b right member policy.1.1 policy.1.2 policy.2 caR cbR
-    have traces := BlsFp2Sub.X86_64.public_trace routeL routeR boundL boundR ⟨both.1, both.2.1,
-      both.2.2.2.1 (.work i) rfl, both.2.2.2.2.1 a rfl, both.2.2.2.2.2 b rfl, both.2.2.1⟩
-    exact ⟨_, _, _, le_of_eq routeL.count, doneL, traces.symm ▸ doneR⟩
+    have fresh : Operand.work i ≠ a ∧ Operand.work i ≠ b := by
+      simpa [supported, Site.disjoint, Operation.firstInput, Operation.secondInput, ne_comm] using allowed
+    have one : (anchor c.cpu (if hasADX then x86ShaSubDelta else x86SubDelta)).rip = (anchor d.cpu (if hasADX then x86ShaSubDelta else x86SubDelta)).rip :=
+      congrArg (fun p => p + BitVec.ofInt 64 (if hasADX then x86ShaSubDelta else x86SubDelta)) pc
+    obtain ⟨h, l, j, u, k, obsL, doneL⟩ := Sub.execute c ctxL i a b left member fresh readyL.first (readyL.second b rfl)
+    obtain ⟨h', l', j', u', k', obsR, doneR⟩ := Sub.execute d ctxR i a b right member fresh readyR.first (readyR.second b rfl)
+    have same := sub_paired one obsL obsR
+      ⟨both.2.1, both.2.2.2.1 a rfl, both.2.2.2.2.1 b rfl, both.2.2.2.2.2 (.work i) rfl, both.2.2.1⟩
+    exact ⟨_, _, _, obsL.event_count.le, doneL, same.symm ▸ doneR⟩
   | nonresidue a =>
-    have policy : a.group ≠ .result ∧ (Operand.work i).group ≠ .result := by
-      simpa [supported, Operation.firstInput, Operation.secondInput] using allowed
-    have boundL := (NR.inputs c ctxL i a left member policy.1 policy.2 readyL.first).1
-    have boundR := (NR.inputs d ctxR i a right member policy.1 policy.2 readyR.first).1
-    obtain ⟨traceL, routeL, doneL⟩ := NR.execute c ctxL i a left member policy.1 policy.2 readyL.first
-    obtain ⟨traceR, routeR, doneR⟩ := NR.execute d ctxR i a right member policy.1 policy.2 readyR.first
-    have traces := BlsFp2MulNr.X86_64.public_trace routeL routeR boundL boundR ⟨both.1, both.2.1,
-      both.2.2.2.1 (.work i) rfl, both.2.2.2.2.1 a rfl, both.2.2.1⟩
-    exact ⟨_, _, _, le_of_eq (nr_count routeL), doneL, traces.symm ▸ doneR⟩
+    have fresh : Operand.work i ≠ a := by
+      simpa [supported, Site.disjoint, Operation.firstInput, Operation.secondInput, ne_comm] using allowed
+    have one : (anchor c.cpu (if hasADX then x86ShaNonresidueDelta else x86NonresidueDelta)).rip = (anchor d.cpu (if hasADX then x86ShaNonresidueDelta else x86NonresidueDelta)).rip :=
+      congrArg (fun p => p + BitVec.ofInt 64 (if hasADX then x86ShaNonresidueDelta else x86NonresidueDelta)) pc
+    obtain ⟨h, l, j, u, k, obsL, doneL⟩ := Nonresidue.execute c ctxL i a left member fresh readyL.first
+    obtain ⟨h', l', j', u', k', obsR, doneR⟩ := Nonresidue.execute d ctxR i a right member fresh readyR.first
+    have same := mulnr_paired one obsL obsR
+      ⟨both.2.1, both.2.2.2.1 a rfl, both.2.2.2.2.1 (.work i) rfl, both.2.2.1⟩
+    exact ⟨_, _, _, obsL.event_count.le, doneL, same.symm ▸ doneR⟩
   | inverse a =>
     have policy : (⟨i, .inverse a⟩ : Site) = inverseSite := by
       have h := allowed

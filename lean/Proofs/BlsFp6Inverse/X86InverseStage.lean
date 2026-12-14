@@ -2,6 +2,8 @@ import Proofs.BlsFp6Inverse.X86Inverse
 
 namespace Crypto.BlsFp6Inverse.X86_64
 
+variable [FeatureProfile]
+
 open X86 Crypto.Baseline
 open Crypto.X86_64 (Event byteView byteView_read64 savedReg)
 open Crypto.X86_64.Linked (LinkedReplay)
@@ -60,11 +62,11 @@ theorem preserved_read {l : Layout} (valid : l.Valid) {s t : Cpu} {a output : Op
   read_agree valid (fun p held =>
     frame p (a.outsideChild valid held) (fun hit => Operand.disjoint valid separated p ⟨hit, held⟩))
 
-private theorem narrowed_pair {a b : Val} (one : a = b) (s : Quadratic.Invocation a) (t : Quadratic.Invocation b)
+private theorem narrowed_pair {a b : Val} (one : a = b) (s : Quadratic.Invocation hasADX a) (t : Quadratic.Invocation hasADX b)
     (same : Crypto.BlsFp2Inverse.X86_64.Public s.cpu t.cpu) :
-    ∃ x y trace, trace.length ≤ Crypto.BlsFp2Inverse.X86_64.instructionBound ∧
-      LinkedReplay (Crypto.BlsFp2Inverse.X86_64.family a) s.authority s.cpu trace x ∧
-      LinkedReplay (Crypto.BlsFp2Inverse.X86_64.family b) t.authority t.cpu trace y ∧
+    ∃ x y trace, trace.length ≤ Crypto.BlsFp2Inverse.X86_64.instructionBound hasADX ∧
+      LinkedReplay (Crypto.BlsFp2Inverse.X86_64.family hasADX a) s.authority s.cpu trace x ∧
+      LinkedReplay (Crypto.BlsFp2Inverse.X86_64.family hasADX b) t.authority t.cpu trace y ∧
       Crypto.BlsFp2Inverse.X86_64.SerialResult s x ∧ Crypto.BlsFp2Inverse.X86_64.SerialResult t y := by
   cases one
   exact Crypto.BlsFp2Inverse.X86_64.paired s t same
@@ -75,7 +77,7 @@ private theorem inverse_result {base : Val} (c : Invocation base) {s t : Cpu} {o
     (entry : Entered c.cpu s inverseSite off) (ctx : Context c.cpu s)
     (member : (inverseSite, off) ∈ stages)
     (ready : reduced (read (layout c.cpu) s.mem (.work 3)))
-    (path : LinkedReplay (Crypto.BlsFp2Inverse.X86_64.family (inverseBase c.cpu))
+    (path : LinkedReplay (Crypto.BlsFp2Inverse.X86_64.family hasADX (inverseBase c.cpu))
       (inverseAuthority c s) s trace t)
     (result : Crypto.BlsFp2Inverse.X86_64.SerialResult (inverse_invocation c entry ctx member ready) t) :
     ChildResult c s t inverseSite trace := by
@@ -96,7 +98,7 @@ private theorem inverse_result {base : Val} (c : Invocation base) {s t : Cpu} {o
   have after := ctx.advance (c := c) (fun p offScope => outside p
     (fun stack => offScope (.inr (child_inside c p stack)))
     (fun writes => offScope (output_exclusive c 4 p writes)))
-  have broaden : LinkedReplay (Crypto.BlsFp2Inverse.X86_64.family (inverseBase c.cpu)) c.authority s trace t :=
+  have broaden : LinkedReplay (Crypto.BlsFp2Inverse.X86_64.family hasADX (inverseBase c.cpu)) c.authority s trace t :=
     lift_authority path
   have wrap : Path c.cpu c.authority s trace t := by
     simpa only [List.append_nil] using Path.inverse broaden (.nil _)
@@ -126,7 +128,7 @@ theorem inverse_pair {base : Val} (c d : Invocation base) {s t : Cpu} {off : Nat
     (canonL : reduced (read (layout c.cpu) s.mem (.work 3)))
     (canonR : reduced (read (layout d.cpu) t.mem (.work 3)))
     (pc : c.cpu.rip = d.cpu.rip) (sameLayout : layout c.cpu = layout d.cpu) :
-    ∃ outL outR trace, trace.length ≤ Crypto.BlsFp2Inverse.X86_64.instructionBound ∧
+    ∃ outL outR trace, trace.length ≤ Crypto.BlsFp2Inverse.X86_64.instructionBound hasADX ∧
       ChildResult c s outL inverseSite trace ∧ ChildResult d t outR inverseSite trace := by
   let invL := inverse_invocation c left ctxL member canonL
   let invR := inverse_invocation d right ctxR member canonR

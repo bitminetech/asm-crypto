@@ -1,142 +1,280 @@
 import Proofs.BlsFp6Inverse.ARMAddSubAccess
 
+set_option maxRecDepth 16000
+set_option maxHeartbeats 6000000
+
 namespace Crypto.BlsFp6Inverse.ARM64
 
-open Arm64 Crypto.Baseline Crypto.ARM64.Imported
-open Crypto.ARM64.Linked (LinkedExecution replay_linked)
-open Crypto.BlsFp6Mul (reduced)
-open Crypto.BlsFp6Mul.ARM64 (keepPlatform storePair pair_outside pair_stored)
-open Crypto.BlsFpNeg (ofLE_words)
+open Crypto.Baseline Crypto.ARM64.Imported
+open Crypto.Poly1305 (Word)
 open Crypto.BlsFp6Neg (readFp2)
-open Crypto.Poly1305.ARM64 (Replay routineImage checkStraightLine fragment_replay checkStraightLine_permitted)
-open Crypto.AES128CTR.ARM64 (RegisterFrame decoded_register_frame)
+open Crypto.BlsFp6Mul (reduced)
+namespace add
 
-attribute [local irreducible] runDecoded
+open Crypto.BlsFp2AddStandard.ARM64
+  (Call Routes wrapper scalar frame left right dst lane wrapperRegion scalarRegion pool finish
+    values memInput run output_word answer result_state preserved outside_result)
 
+def addBase (base : Word) := childBase base arm64AddDelta
 
-set_option maxRecDepth 15000 in
-set_option maxHeartbeats 6500000 in
-theorem add_run {base : Address} (c : Invocation base) {s : State} {offset}
-    (i : Fin 8) (a b : Operand) (here : Entered base c.cpu s ⟨i, .add a b⟩ offset)
-    (ctx : Context base c.cpu s)
-    (readA : a.group ≠ .result) (readB : b.group ≠ .result)
-    (canonA : reduced (read (layout c.cpu) s.mem a)) (canonB : reduced (read (layout c.cpu) s.mem b)) :
-    let out := Crypto.BlsFp2Add.ARM64.execute s
-    ∃ events, ChildResult base c.cpu s out ⟨i, .add a b⟩ events ∧
-      Replay (imageAt base .add) s Crypto.BlsFp2Add.ARM64.code events out := by
-  let dst := Operand.work i
-  let out := Crypto.BlsFp2Add.ARM64.execute s
-  have x0 := here.argument0 dst rfl
-  have x1 := here.argument1 a rfl
-  have x2 := here.argument2 b rfl
-  have access := binary_access c dst a b ctx x1 x2 x0 readA readB
-    (Operand.work_writable i) canonA canonB
-  have lower := addition_operands here.pc access false
-  have upper := addition_operands here.pc access true
-  have pcZero : s.pc + BitVec.ofNat 64 (Crypto.BlsFp2Add.ARM64.phaseStart false) = s.pc := BitVec.add_zero s.pc
-  rw [pcZero] at lower
-  have pool : Crypto.BlsFp2Add.ARM64.constantAddr false s = (scalarPool base).base := by
-    have atPool := add_pool here.pc false
-    rw [pcZero] at atPool
-    exact atPool
-  have upperUse : Crypto.BlsFp2Add.ARM64.SecondCoefficient s :=
-    ⟨upper, access.earlierLeft, access.earlierRight, fun j => by rw [pool]; exact access.earlierPool j⟩
-  obtain ⟨written, ret, sp, status⟩ := Crypto.BlsFp2Add.ARM64.serial s here.live lower upperUse
-  let answer := Crypto.BlsFp2Add.addCoefficients
-    (readFp2 s.mem (s.readReg64 .x1)) (readFp2 s.mem (s.readReg64 .x2))
-  have memory : out.mem = storePair s.mem (s.readReg64 .x0) answer := written
-  have exactCode : checkStraightLine (routineImage Crypto.BlsFp2Add.arm64Instructions)
-      0 Crypto.BlsFp2Add.ARM64.code = true := by decide +kernel
-  have atEntry : s.pc = (imageAt base .add).base + BitVec.ofNat 64 0 := by
-    simpa only [BitVec.ofNat_eq_ofNat, BitVec.add_zero] using here.pc
-  obtain ⟨events, replay⟩ := fragment_replay exactCode atEntry (ctx.loaded .add) (status.trans here.live)
-  have valid := dst.valid (valid_layout c)
-  have keeps (p : Address) (_ : ¬(layout c.cpu).child.Contains p)
-      (outside : ¬(dst.region (layout c.cpu)).Contains p) : out.mem.cells p = s.mem.cells p := by
-    rw [memory, x0]
-    exact pair_outside _ _ _ valid p outside
-  have regs : RegisterFrame keepPlatform s out :=
-    decoded_register_frame _ _ _ (by decide +kernel)
-  have exactReplay : Replay (imageAt base .add) s Crypto.BlsFp2Add.ARM64.code events out := replay
-  have path : LinkedExecution (imageAt base) s events out :=
-    @replay_linked Image (imageAt base) .add s out Crypto.BlsFp2Add.ARM64.code events exactReplay
-      (checkStraightLine_permitted exactCode)
-  refine ⟨events, ⟨path,
-    ⟨?_, ?_⟩, keeps, ret, status.trans here.live, sp, regs⟩, exactReplay⟩
-  · change (readFp2 out.mem (dst.address (layout c.cpu))).values = _
-    rw [memory, x0]
-    apply (congrArg Crypto.BlsFp2Add.Coefficients.values
-      (pair_stored s.mem (dst.address (layout c.cpu)) answer valid)).trans
-    have numeric := Crypto.BlsFp2Add.coefficients_reference _ _ access.leftCanonical access.rightCanonical
-    change answer.values = _ at numeric
-    unfold Crypto.BlsFp2Add.reference Crypto.BlsFpAdd.reference at numeric
-    simp only [Crypto.BlsFp2Add.Coefficients.bytes, ofLE_words] at numeric
-    simpa only [Operation.concrete, read, x1, x2, Crypto.BlsFp6Mul.add,
-      Crypto.BlsFp6Mul.subtract, Crypto.BlsFp2Mul.subtract, Crypto.BlsFp2Add.Coefficients.values] using numeric
-  · intro op other
-    exact preserves_read (valid_layout c) other.symm keeps
+private theorem pool_link (base : Word) : pool (addBase base) = squarePool base .add := by
+  unfold pool addBase squarePool squareBase childBase Crypto.BlsFp2AddStandard.ARM64.scalarBase
+    Crypto.BlsFp2SquareStandard.ARM64.constants Crypto.BlsFpAdd.ARM64.Standard.modulusRegion
+  simp only [BitVec.add_assoc]
+  rfl
 
+private theorem lanes (r : Region) :
+    (lane r false).base = r.base ∧ (lane r true).base = r.base + 48#64 := by
+  simp [lane, Crypto.HMACSHA256.regionSlice, Crypto.BlsFp2AddStandard.ARM64.offset]
 
-set_option maxRecDepth 15000 in
-set_option maxHeartbeats 6500000 in
-theorem subtract_run {base : Address} (c : Invocation base) {s : State} {offset}
-    (i : Fin 8) (a b : Operand) (here : Entered base c.cpu s ⟨i, .subtract a b⟩ offset)
-    (ctx : Context base c.cpu s)
-    (readA : a.group ≠ .result) (readB : b.group ≠ .result)
-    (canonA : reduced (read (layout c.cpu) s.mem a)) (canonB : reduced (read (layout c.cpu) s.mem b)) :
-    let out := Crypto.BlsFp2Sub.ARM64.execute s
-    ∃ events, ChildResult base c.cpu s out ⟨i, .subtract a b⟩ events ∧
-      Replay (imageAt base .subtract) s Crypto.BlsFp2Sub.ARM64.code events out := by
-  let dst := Operand.work i
-  let out := Crypto.BlsFp2Sub.ARM64.execute s
-  have x0 := here.argument0 dst rfl
-  have x1 := here.argument1 a rfl
-  have x2 := here.argument2 b rfl
-  have access := binary_access c dst a b ctx x1 x2 x0 readA readB
-    (Operand.work_writable i) canonA canonB
-  have lower := subtraction_operands here.pc access false
-  have upper := subtraction_operands here.pc access true
-  have pcZero : s.pc + BitVec.ofNat 64 (Crypto.BlsFp2Sub.ARM64.phaseStart false) = s.pc := BitVec.add_zero s.pc
-  rw [pcZero] at lower
-  have pool : Crypto.BlsFp2Sub.ARM64.constantAddr false s = (scalarPool base).base := by
-    have atPool := subtract_pool here.pc false
-    rw [pcZero] at atPool
-    exact atPool
-  have upperUse : Crypto.BlsFp2Sub.ARM64.SecondCoefficient s :=
-    ⟨upper, access.earlierLeft, access.earlierRight, fun j => by rw [pool]; exact access.earlierPool j⟩
-  obtain ⟨written, ret, sp, status⟩ := Crypto.BlsFp2Sub.ARM64.serial s here.live lower upperUse
-  let answer := Crypto.BlsFp2Sub.subtractCoefficients
-    (readFp2 s.mem (s.readReg64 .x1)) (readFp2 s.mem (s.readReg64 .x2))
-  have memory : out.mem = storePair s.mem (s.readReg64 .x0) answer := written
-  have exactCode : checkStraightLine (routineImage Crypto.BlsFp2Sub.arm64Instructions)
-      0 Crypto.BlsFp2Sub.ARM64.code = true := by decide +kernel
-  have atEntry : s.pc = (imageAt base .subtract).base + BitVec.ofNat 64 0 := by
-    simpa only [BitVec.ofNat_eq_ofNat, BitVec.add_zero] using here.pc
-  obtain ⟨events, replay⟩ := fragment_replay exactCode atEntry (ctx.loaded .subtract) (status.trans here.live)
-  have valid := dst.valid (valid_layout c)
-  have keeps (p : Address) (_ : ¬(layout c.cpu).child.Contains p)
-      (outside : ¬(dst.region (layout c.cpu)).Contains p) : out.mem.cells p = s.mem.cells p := by
-    rw [memory, x0]
-    exact pair_outside _ _ _ valid p outside
-  have regs : RegisterFrame keepPlatform s out :=
-    decoded_register_frame _ _ _ (by decide +kernel)
-  have exactReplay : Replay (imageAt base .subtract) s Crypto.BlsFp2Sub.ARM64.code events out := replay
-  have path : LinkedExecution (imageAt base) s events out :=
-    @replay_linked Image (imageAt base) .subtract s out Crypto.BlsFp2Sub.ARM64.code events exactReplay
-      (checkStraightLine_permitted exactCode)
-  refine ⟨events, ⟨path,
-    ⟨?_, ?_⟩, keeps, ret, status.trans here.live, sp, regs⟩, exactReplay⟩
-  · change (readFp2 out.mem (dst.address (layout c.cpu))).values = _
-    rw [memory, x0]
-    apply (congrArg Crypto.BlsFp2Add.Coefficients.values
-      (pair_stored s.mem (dst.address (layout c.cpu)) answer valid)).trans
-    have numeric := Crypto.BlsFp2Sub.coefficients_reference _ _ access.leftCanonical access.rightCanonical
-    change answer.values = _ at numeric
-    unfold Crypto.BlsFp2Sub.reference Crypto.BlsFpSub.reference at numeric
-    simp only [Crypto.BlsFp2Add.Coefficients.bytes, ofLE_words] at numeric
-    simpa only [Operation.concrete, read, x1, x2, Crypto.BlsFp6Mul.add,
-      Crypto.BlsFp6Mul.subtract, Crypto.BlsFp2Mul.subtract, Crypto.BlsFp2Add.Coefficients.values] using numeric
-  · intro op other
-    exact preserves_read (valid_layout c) other.symm keeps
+def invocation {base : Word} (c : Invocation base) {s : Arm64.State} {offset : Nat}
+    (i : Fin 8) (a b : Operand) (go : Entered base c.cpu s ⟨i, .add a b⟩ offset)
+    (ctx : Context base c.cpu s) (freshA : Operand.work i ≠ a) (freshB : Operand.work i ≠ b)
+    (canA : reduced (read (layout c.cpu) s.mem a))
+    (canB : reduced (read (layout c.cpu) s.mem b)) : Call (addBase base) := by
+  let l := layout c.cpu
+  let dest := Operand.work i
+  have leftArea : left s = a.region l := by unfold left; rw [go.argument0 a rfl]; rfl
+  have rightArea : right s = b.region l := by unfold right; rw [go.argument1 b rfl]; rfl
+  have outArea : dst s = dest.region l := by unfold dst; rw [go.argument2 dest rfl]; rfl
+  have valid := valid_layout c
+  have room (p : Word) (h : (childFrame s 48).Contains p) : l.child.Contains p :=
+    child_frame_inside c go.pointers 48 (by decide) (by decide) p h
+  have inside (p : Word) (h : (childFrame s 48).Contains p) : (scope base c.cpu).exclusive p :=
+    .inr (child_inside c p (room p h))
+  have writ (p : Word) (h : (dest.region l).Contains p) : (scope base c.cpu).exclusive p :=
+    writable_op c dest (Operand.work_writable i) p h
+  have separate (x : Operand) : (childFrame s 48).Disjoint (x.region l) :=
+    fun p hit => Operand.outsideChild valid x hit.2 (room p hit.1)
+  refine {
+    cpu := s
+    pc := go.pc
+    live := go.live
+    wrapperLoaded := ctx.loaded (.add .wrapper)
+    scalarLoaded := ctx.loaded (.add .scalar)
+    alignedCode := by
+      unfold addBase childBase
+      rw [BitVec.toNat_add, Nat.mod_mod_of_dvd _ (by decide : 4 ∣ 2^64), Nat.add_mod, c.alignedPC]
+      decide +kernel
+    alignedReturn := go.linkAligned
+    alignedSP := work_aligned c go.pointers
+    alignedLeft := by rw [leftArea]; exact address_aligned c a
+    alignedRight := by rw [rightArea]; exact address_aligned c b
+    alignedOut := by rw [outArea]; exact address_aligned c dest
+    alignedPool := by rw [pool_link]; exact c.squarePoolAligned .add
+    wrapperExtent := c.validCode (.add .wrapper)
+    scalarExtent := c.validCode (.add .scalar)
+    stackExtent := child_frame_valid c go.pointers 48 (by decide) (by decide)
+    stackNoWrap := Nat.le_trans (by decide : 48 ≤ 1168) (nested_space c go.pointers)
+    leftExtent := leftArea.symm ▸ a.valid valid
+    rightExtent := rightArea.symm ▸ b.valid valid
+    dstExtent := outArea.symm ▸ dest.valid valid
+    poolExtent := by rw [pool_link]; exact c.squarePoolValid .add
+    outputLeft := by rw [outArea,leftArea]; exact Operand.disjoint valid freshA
+    outputRight := by rw [outArea,rightArea]; exact Operand.disjoint valid freshB
+    outputWrapper := by rw [outArea]; exact fun p h => c.noCodeWrite p (writ p h.1) ⟨.add .wrapper, h.2⟩
+    outputScalar := by rw [outArea]; exact fun p h => c.noCodeWrite p (writ p h.1) ⟨.add .scalar, h.2⟩
+    outputPool := by rw [outArea,pool_link]; exact fun p h =>
+      c.noConstantWrite p (writ p h.1) (square_pool_held base .add p h.2)
+    stackLeft := by rw [leftArea]; exact separate a
+    stackRight := by rw [rightArea]; exact separate b
+    stackDst := by rw [outArea]; exact separate dest
+    stackWrapper := fun p h => c.noCodeWrite p (inside p h.1) ⟨.add .wrapper, h.2⟩
+    stackScalar := fun p h => c.noCodeWrite p (inside p h.1) ⟨.add .scalar, h.2⟩
+    stackPool := by rw [pool_link]; exact fun p h =>
+      c.noConstantWrite p (inside p h.1) (square_pool_held base .add p h.2)
+    readLeft := by rw [leftArea]; exact ctx.readOperand c a
+    readRight := by rw [rightArea]; exact ctx.readOperand c b
+    readPool := by rw [pool_link]; exact fun p h => ctx.read p (c.readConstants p (square_pool_held base .add p h))
+    readFrame := fun p h => ctx.read p (c.readStack p (child_inside c p (room p h)))
+    writeFrame := fun p h => ctx.write p (c.writeStack p (child_inside c p (room p h)))
+    writeOut := by rw [outArea]; exact ctx.writeOperand c dest (Operand.work_writable i)
+    modulusMatches := by rw [pool_link]; exact current_modulus c ctx .add
+    canonicalLeft := ?_
+    canonicalRight := ?_ }
+  · intro hi
+    cases hi
+    · rw [(lanes _).1, leftArea]; exact canA.1
+    · rw [(lanes _).2, leftArea]; exact canA.2
+  · intro hi
+    cases hi
+    · rw [(lanes _).1, rightArea]; exact canB.1
+    · rw [(lanes _).2, rightArea]; exact canB.2
+
+theorem execution {base : Word} (c : Invocation base) {s : Arm64.State} {offset : Nat}
+    (i : Fin 8) (a b : Operand) (go : Entered base c.cpu s ⟨i, .add a b⟩ offset)
+    (ctx : Context base c.cpu s) (freshA : Operand.work i ≠ a) (freshB : Operand.work i ≠ b)
+    (canA : reduced (read (layout c.cpu) s.mem a))
+    (canB : reduced (read (layout c.cpu) s.mem b)) :
+    let out := finish (addBase base) s
+    ∃ r : Routes (invocation c i a b go ctx freshA freshB canA canB),
+      ChildResult base c.cpu s out ⟨i, .add a b⟩ r.observations := by
+  let child := invocation c i a b go ctx freshA freshB canA canB
+  have cpu : child.cpu = s := rfl
+  let out := finish (addBase base) s
+  obtain ⟨routes, path⟩ := run child
+  obtain ⟨live, returned, stack, _⟩ := result_state child routes.lowReady routes.highReady
+  have dstReg := go.argument2 (.work i) rfl
+  have leftReg := go.argument0 a rfl
+  have rightReg := go.argument1 b rfl
+  have outside (p : Word) (apart : ¬(layout c.cpu).child.Contains p)
+      (other : ¬((Operand.work i).region (layout c.cpu)).Contains p) : out.mem.cells p = s.mem.cells p := by
+    apply outside_result child routes.lowReady routes.highReady p
+    · simpa only [dst, cpu, dstReg, Operand.region, Crypto.BlsFp6Neg.fp2Region] using other
+    · exact fun hit => apart (child_frame_inside c go.pointers 48 (by decide) (by decide) p hit)
+  refine ⟨routes, embed_add (by simpa only [cpu] using path), ⟨?_, fun op ne =>
+    preserves_read (valid_layout c) ne.symm outside⟩, outside,
+    (by simpa only [cpu] using returned), (by simpa only [cpu] using live),
+    (by simpa only [cpu] using stack), keep_platform (by simpa only [cpu] using preserved child routes.lowReady routes.highReady)⟩
+  have underlying : values out.mem (dst s) =
+      Crypto.BlsFp2Add.reference (memInput left s) (memInput right s) := by
+    have laneValue (hi : Bool) := congrArg Crypto.BlsFpNeg.Words.value
+      (output_word child routes.lowReady routes.highReady hi)
+    apply Prod.ext
+    · exact (laneValue false).trans (Crypto.BlsFpAdd.residues_reference _ _
+        (child.canonicalLeft false) (child.canonicalRight false))
+    · exact (laneValue true).trans (Crypto.BlsFpAdd.residues_reference _ _
+        (child.canonicalLeft true) (child.canonicalRight true))
+  unfold values memInput at underlying
+  rw [(lanes _).1, (lanes _).2, (lanes _).1, (lanes _).2, (lanes _).1, (lanes _).2] at underlying
+  simpa only [dst, left, right, dstReg, leftReg, rightReg, read, Operation.concrete,
+    readFp2, Crypto.BlsFp6Mul.add, Crypto.BlsFp2Add.reference,
+    Crypto.BlsFpAdd.reference, Crypto.BlsFpNeg.ofLE_words, Crypto.BlsFp2Add.Coefficients.values] using underlying
+
+end add
+
+namespace sub
+
+open Crypto.BlsFp2SubStandard.ARM64
+  (Call Routes wrapper scalar frame left right dst lane wrapperRegion scalarRegion pool finish
+    values memInput run output_word answer result_state preserved outside_result)
+
+def subBase (base : Word) := childBase base arm64SubDelta
+
+private theorem pool_link (base : Word) : pool (subBase base) = squarePool base .subtract := by
+  unfold pool subBase squarePool squareBase childBase Crypto.BlsFp2SubStandard.ARM64.scalarBase
+    Crypto.BlsFp2SquareStandard.ARM64.constants Crypto.BlsFpSub.ARM64.Standard.modulusRegion
+  simp only [BitVec.add_assoc]
+  rfl
+
+private theorem lanes (r : Region) :
+    (lane r false).base = r.base ∧ (lane r true).base = r.base + 48#64 := by
+  simp [lane, Crypto.HMACSHA256.regionSlice, Crypto.BlsFp2SubStandard.ARM64.offset]
+
+def invocation {base : Word} (c : Invocation base) {s : Arm64.State} {offset : Nat}
+    (i : Fin 8) (a b : Operand) (go : Entered base c.cpu s ⟨i, .subtract a b⟩ offset)
+    (ctx : Context base c.cpu s) (freshA : Operand.work i ≠ a) (freshB : Operand.work i ≠ b)
+    (canA : reduced (read (layout c.cpu) s.mem a))
+    (canB : reduced (read (layout c.cpu) s.mem b)) : Call (subBase base) := by
+  let l := layout c.cpu
+  let dest := Operand.work i
+  have leftArea : left s = a.region l := by unfold left; rw [go.argument0 a rfl]; rfl
+  have rightArea : right s = b.region l := by unfold right; rw [go.argument1 b rfl]; rfl
+  have outArea : dst s = dest.region l := by unfold dst; rw [go.argument2 dest rfl]; rfl
+  have valid := valid_layout c
+  have room (p : Word) (h : (childFrame s 48).Contains p) : l.child.Contains p :=
+    child_frame_inside c go.pointers 48 (by decide) (by decide) p h
+  have inside (p : Word) (h : (childFrame s 48).Contains p) : (scope base c.cpu).exclusive p :=
+    .inr (child_inside c p (room p h))
+  have writ (p : Word) (h : (dest.region l).Contains p) : (scope base c.cpu).exclusive p :=
+    writable_op c dest (Operand.work_writable i) p h
+  have separate (x : Operand) : (childFrame s 48).Disjoint (x.region l) :=
+    fun p hit => Operand.outsideChild valid x hit.2 (room p hit.1)
+  refine {
+    cpu := s
+    pc := go.pc
+    live := go.live
+    wrapperLoaded := ctx.loaded (.subtract .wrapper)
+    scalarLoaded := ctx.loaded (.subtract .scalar)
+    alignedCode := by
+      unfold subBase childBase
+      rw [BitVec.toNat_add, Nat.mod_mod_of_dvd _ (by decide : 4 ∣ 2^64), Nat.add_mod, c.alignedPC]
+      decide +kernel
+    alignedReturn := go.linkAligned
+    alignedSP := work_aligned c go.pointers
+    alignedLeft := by rw [leftArea]; exact address_aligned c a
+    alignedRight := by rw [rightArea]; exact address_aligned c b
+    alignedOut := by rw [outArea]; exact address_aligned c dest
+    alignedPool := by rw [pool_link]; exact c.squarePoolAligned .subtract
+    wrapperExtent := c.validCode (.subtract .wrapper)
+    scalarExtent := c.validCode (.subtract .scalar)
+    stackExtent := child_frame_valid c go.pointers 48 (by decide) (by decide)
+    stackNoWrap := Nat.le_trans (by decide : 48 ≤ 1168) (nested_space c go.pointers)
+    leftExtent := leftArea.symm ▸ a.valid valid
+    rightExtent := rightArea.symm ▸ b.valid valid
+    dstExtent := outArea.symm ▸ dest.valid valid
+    poolExtent := by rw [pool_link]; exact c.squarePoolValid .subtract
+    outputLeft := by rw [outArea,leftArea]; exact Operand.disjoint valid freshA
+    outputRight := by rw [outArea,rightArea]; exact Operand.disjoint valid freshB
+    outputWrapper := by rw [outArea]; exact fun p h => c.noCodeWrite p (writ p h.1) ⟨.subtract .wrapper, h.2⟩
+    outputScalar := by rw [outArea]; exact fun p h => c.noCodeWrite p (writ p h.1) ⟨.subtract .scalar, h.2⟩
+    outputPool := by rw [outArea,pool_link]; exact fun p h =>
+      c.noConstantWrite p (writ p h.1) (square_pool_held base .subtract p h.2)
+    stackLeft := by rw [leftArea]; exact separate a
+    stackRight := by rw [rightArea]; exact separate b
+    stackDst := by rw [outArea]; exact separate dest
+    stackWrapper := fun p h => c.noCodeWrite p (inside p h.1) ⟨.subtract .wrapper, h.2⟩
+    stackScalar := fun p h => c.noCodeWrite p (inside p h.1) ⟨.subtract .scalar, h.2⟩
+    stackPool := by rw [pool_link]; exact fun p h =>
+      c.noConstantWrite p (inside p h.1) (square_pool_held base .subtract p h.2)
+    readLeft := by rw [leftArea]; exact ctx.readOperand c a
+    readRight := by rw [rightArea]; exact ctx.readOperand c b
+    readPool := by rw [pool_link]; exact fun p h => ctx.read p (c.readConstants p (square_pool_held base .subtract p h))
+    readFrame := fun p h => ctx.read p (c.readStack p (child_inside c p (room p h)))
+    writeFrame := fun p h => ctx.write p (c.writeStack p (child_inside c p (room p h)))
+    writeOut := by rw [outArea]; exact ctx.writeOperand c dest (Operand.work_writable i)
+    modulusMatches := by rw [pool_link]; exact current_modulus c ctx .subtract
+    canonicalLeft := ?_
+    canonicalRight := ?_ }
+  · intro hi
+    cases hi
+    · rw [(lanes _).1, leftArea]; exact canA.1
+    · rw [(lanes _).2, leftArea]; exact canA.2
+  · intro hi
+    cases hi
+    · rw [(lanes _).1, rightArea]; exact canB.1
+    · rw [(lanes _).2, rightArea]; exact canB.2
+
+theorem execution {base : Word} (c : Invocation base) {s : Arm64.State} {offset : Nat}
+    (i : Fin 8) (a b : Operand) (go : Entered base c.cpu s ⟨i, .subtract a b⟩ offset)
+    (ctx : Context base c.cpu s) (freshA : Operand.work i ≠ a) (freshB : Operand.work i ≠ b)
+    (canA : reduced (read (layout c.cpu) s.mem a))
+    (canB : reduced (read (layout c.cpu) s.mem b)) :
+    let out := finish (subBase base) s
+    ∃ r : Routes (invocation c i a b go ctx freshA freshB canA canB),
+      ChildResult base c.cpu s out ⟨i, .subtract a b⟩ r.observations := by
+  let child := invocation c i a b go ctx freshA freshB canA canB
+  have cpu : child.cpu = s := rfl
+  let out := finish (subBase base) s
+  obtain ⟨routes, path⟩ := run child
+  obtain ⟨live, returned, stack, _⟩ := result_state child routes.lowReady routes.highReady
+  have dstReg := go.argument2 (.work i) rfl
+  have leftReg := go.argument0 a rfl
+  have rightReg := go.argument1 b rfl
+  have outside (p : Word) (apart : ¬(layout c.cpu).child.Contains p)
+      (other : ¬((Operand.work i).region (layout c.cpu)).Contains p) : out.mem.cells p = s.mem.cells p := by
+    apply outside_result child routes.lowReady routes.highReady p
+    · simpa only [dst, cpu, dstReg, Operand.region, Crypto.BlsFp6Neg.fp2Region] using other
+    · exact fun hit => apart (child_frame_inside c go.pointers 48 (by decide) (by decide) p hit)
+  refine ⟨routes, embed_subtract (by simpa only [cpu] using path), ⟨?_, fun op ne =>
+    preserves_read (valid_layout c) ne.symm outside⟩, outside,
+    (by simpa only [cpu] using returned), (by simpa only [cpu] using live),
+    (by simpa only [cpu] using stack), keep_platform (by simpa only [cpu] using preserved child routes.lowReady routes.highReady)⟩
+  have underlying : values out.mem (dst s) =
+      Crypto.BlsFp2Sub.reference (memInput left s) (memInput right s) := by
+    have laneValue (hi : Bool) := congrArg Crypto.BlsFpNeg.Words.value
+      (output_word child routes.lowReady routes.highReady hi)
+    apply Prod.ext
+    · exact (laneValue false).trans (Crypto.BlsFpSub.residues_reference _ _
+        (child.canonicalLeft false) (child.canonicalRight false))
+    · exact (laneValue true).trans (Crypto.BlsFpSub.residues_reference _ _
+        (child.canonicalLeft true) (child.canonicalRight true))
+  unfold values memInput at underlying
+  rw [(lanes _).1, (lanes _).2, (lanes _).1, (lanes _).2, (lanes _).1, (lanes _).2] at underlying
+  simpa only [dst, left, right, dstReg, leftReg, rightReg, read, Operation.concrete,
+    readFp2, Crypto.BlsFp6Mul.subtract, Crypto.BlsFp2Sub.reference,
+    Crypto.BlsFpSub.reference, Crypto.BlsFpNeg.ofLE_words, Crypto.BlsFp2Add.Coefficients.values] using underlying
+
+end sub
 
 end Crypto.BlsFp6Inverse.ARM64

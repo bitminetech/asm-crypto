@@ -6,7 +6,7 @@ namespace Crypto.BlsFp6Inverse.RISCV64
 open Crypto.Baseline
 open Crypto.RISCV64 (CPU Addr Access)
 open Crypto.RISCV64.SailPort (RAMWindow ChunkCodePlacement)
-open Crypto.BlsFpPow.RISCV64 (Window ReadSame)
+open Crypto.BlsFpPow.RISCV64.Standard (Window)
 open Crypto.BlsFpMul.RISCV64 (readLimbs)
 open Crypto.BlsFpNeg (modulus modulusWords)
 open Crypto.HMACSHA256 (regionSlice regionSlice_valid regionSlice_inside regionSlices_disjoint
@@ -14,7 +14,10 @@ open Crypto.HMACSHA256 (regionSlice regionSlice_valid regionSlice_inside regionS
 open Crypto.HMACSHA256.RISCV64 (ScopedPermissions)
 open Crypto.P256.ModAdd.RISCV64.Linked (Replay)
 
-def constants (s : CPU) : Addr → Prop := Crypto.BlsFp2Inverse.RISCV64.constants (inverseBase s)
+def arithmeticPool (s : CPU) := Crypto.BlsFp2MulStandard.RISCV64.constants (anchor s riscvMulDelta)
+
+def constants (s : CPU) (p : Addr) : Prop :=
+  Crypto.BlsFp2Inverse.RISCV64.constants (inverseBase s) p ∨ ∃ op, (arithmeticPool s op).Contains p
 
 def scope (s : CPU) : BorrowScope where
   shared p := (∃ image : Image, (image.region s).Contains p) ∨ constants s p ∨ (inputArea s).Contains p
@@ -33,12 +36,19 @@ structure Invocation (base : Addr) where
   output : Window (outputArea cpu)
   exponent : Window (Crypto.BlsFp2Inverse.RISCV64.exponentArea (inverseBase cpu))
   pool : Window (Crypto.BlsFp2Inverse.RISCV64.poolArea (inverseBase cpu))
+  addPool : Window (Crypto.BlsFp2Inverse.RISCV64.addArea (inverseBase cpu))
+  negPool : Window (Crypto.BlsFp2Inverse.RISCV64.negArea (inverseBase cpu))
   one : Window (Crypto.BlsFp2Inverse.RISCV64.oneArea (inverseBase cpu))
+  arithmetic : ∀ op, Window (arithmeticPool cpu op)
+  arithmeticMatch : ∀ op, readLimbs cpu.mem (arithmeticPool cpu op).base = modulusWords
+  arithmeticInverse : cpu.mem.read64 ((arithmeticPool cpu .multiply).base + 48#64) =
+    BitVec.ofNat 64 Crypto.BlsFpMul.negInverse
   inputOutput : (inputArea cpu).Disjoint (outputArea cpu)
   inputStack : (inputArea cpu).Disjoint (frame cpu)
   outputStack : (outputArea cpu).Disjoint (frame cpu)
   separated : ∀ p, (scope cpu).exclusive p → ¬(scope cpu).shared p
   readInput : ∀ p, (inputArea cpu).Contains p → cpu.mem.canRead p 1 = true
+  readOutput : ∀ p, (outputArea cpu).Contains p → cpu.mem.canRead p 1 = true
   writeOutput : ∀ p, (outputArea cpu).Contains p → cpu.mem.canWrite p 1 = true
   readStack : ∀ p, (frame cpu).Contains p → cpu.mem.canRead p 1 = true
   writeStack : ∀ p, (frame cpu).Contains p → cpu.mem.canWrite p 1 = true
@@ -47,6 +57,8 @@ structure Invocation (base : Addr) where
     EthLib.Cryptography.Bls.Fp.modulus - 2
   oneMatch : (readLimbs cpu.mem (Crypto.BlsFp2Inverse.RISCV64.oneArea (inverseBase cpu)).base).value =
     Crypto.BlsFpPow.montgomeryOne
+  addMatch : readLimbs cpu.mem (Crypto.BlsFp2Inverse.RISCV64.addArea (inverseBase cpu)).base = modulusWords
+  negMatch : readLimbs cpu.mem (Crypto.BlsFp2Inverse.RISCV64.negArea (inverseBase cpu)).base = modulusWords
   poolMatch : readLimbs cpu.mem (Crypto.BlsFp2Inverse.RISCV64.poolArea (inverseBase cpu)).base = modulusWords
   inverseMatch : cpu.mem.read64 ((Crypto.BlsFp2Inverse.RISCV64.poolArea (inverseBase cpu)).base + 48#64) =
     BitVec.ofNat 64 Crypto.BlsFpMul.negInverse

@@ -208,6 +208,7 @@ RECIPES = {
     ),
     "bls-fp6-inverse": (
         "Proofs.BlsFp6InverseEqual",
+        "tests/runner/lean/ExpectedBlsFp6Inverse.lean",
         "tests/runner/lean/BlsFp6InverseVectors.lean",
         "tests/runner/lean/CheckBlsFp6Inverse.lean",
     ),

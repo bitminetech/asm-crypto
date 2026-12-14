@@ -1,7 +1,9 @@
 import json
 import unittest
+import sys
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 from hmac_equal import BLS_FP6_INVERSE, expected_statement
 from proof_replay_evidence import RECIPES
 
@@ -16,7 +18,7 @@ class BlsFp6InverseRegistrationTests(unittest.TestCase):
         dependencies = [line for line in producer.splitlines() if "needs: [supporting-proofs," in line]
         self.assertEqual(len(dependencies), 1)
         self.assertEqual(dependencies[0].count("bls-fp6-inverse-proofs"), 1)
-        self.assertIn("proofs: --bls-fp6-inverse", job)
+        self.assertIn("tests/runner/check_bls_fp6_inverse_supporting_proofs.sh", job)
         self.assertIn("hmac_equal.py check --bls-fp6-inverse", job)
         self.assertIn("BLS_FP6_INVERSE_EXPECTED_MANIFEST_SHA256", job)
         receipts = producer.split('if [ "$BLS_FP6_INVERSE_PROOFS_RESULT"', 1)[1].split(
@@ -30,7 +32,9 @@ class BlsFp6InverseRegistrationTests(unittest.TestCase):
 
     def test_only_fp6_inversion_is_in_scope(self):
         statement = expected_statement(BLS_FP6_INVERSE)
-        self.assertEqual(statement.count(".bls_fp6_inverse.equal"), 3)
+        self.assertEqual(statement.count(".bls_fp6_inverse.equal"), 4)
+        self.assertIn("Fp6.inverse", statement)
+        self.assertEqual(len(BLS_FP6_INVERSE.claims), 13)
         self.assertEqual(len(BLS_FP6_INVERSE.targets), 7)
         self.assertEqual(BLS_FP6_INVERSE.functions, ("crypto_bls_fp6_inverse",))
         self.assertEqual(RECIPES["bls-fp6-inverse"][0], "Proofs.BlsFp6InverseEqual")

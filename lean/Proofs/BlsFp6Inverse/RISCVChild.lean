@@ -3,7 +3,8 @@ import Proofs.BlsFp6Inverse.RISCVAdd
 import Proofs.BlsFp6Inverse.RISCVSub
 import Proofs.BlsFp6Inverse.RISCVNonresidue
 import Proofs.BlsFp6Inverse.RISCVMulChild
-import Proofs.BlsFp2Square.RISCVEqual
+import Proofs.BlsFp2SquareStandard.RISCVEqual
+import Proofs.BlsFp2MulStandard.RISCVEqual
 
 namespace Crypto.BlsFp6Inverse.RISCV64
 
@@ -12,37 +13,30 @@ open Crypto.BlsFp6Mul.RISCV64 (view)
 open Crypto.AES128CTR.RISCV64 (observations_length)
 
 def childBound : Operation → Nat
-  | .square _ => BlsFp2Square.RISCV64.traceCount
-  | .multiply .. => BlsFp2Mul.RISCV64.traceCount
-  | .add .. => 300
-  | .subtract .. => 300
-  | .nonresidue _ => 303
+  | .square _ => BlsFp2SquareStandard.RISCV64.traceCount
+  | .multiply .. => BlsFp2MulStandard.RISCV64.traceCount
+  | .add .. => BlsFp2AddStandard.RISCV64.stepCount
+  | .subtract .. => BlsFp2SubStandard.RISCV64.stepCount
+  | .nonresidue _ => BlsFp2MulNrStandard.RISCV64.stepCount
   | .inverse _ => BlsFp2Inverse.RISCV64.instructionBound
 
-private theorem add_count (s : CPU) : (BlsFp2Add.RISCV64.observation s).length ≤ 300 := by
-  simp only [BlsFp2Add.RISCV64.observation, List.length_append, observations_length]
-  decide +kernel
+private theorem add_public {a b : Addr} (eq : a = b) (x : BlsFp2AddStandard.RISCV64.Resources a)
+    (y : BlsFp2AddStandard.RISCV64.Resources b) (same : BlsFp2AddStandard.RISCV64.SamePublic x.cpu y.cpu) :
+    BlsFp2AddStandard.RISCV64.trace x.cpu = BlsFp2AddStandard.RISCV64.trace y.cpu := by
+  cases eq
+  exact BlsFp2AddStandard.RISCV64.public_trace x y same
 
-private theorem sub_count (s : CPU) : (BlsFp2Sub.RISCV64.observation s).length ≤ 300 := by
-  simp only [BlsFp2Sub.RISCV64.observation, List.length_append, observations_length]
-  decide +kernel
+private theorem sub_public {a b : Addr} (eq : a = b) (x : BlsFp2SubStandard.RISCV64.Resources a)
+    (y : BlsFp2SubStandard.RISCV64.Resources b) (same : BlsFp2SubStandard.RISCV64.SamePublic x.cpu y.cpu) :
+    BlsFp2SubStandard.RISCV64.trace x.cpu = BlsFp2SubStandard.RISCV64.trace y.cpu := by
+  cases eq
+  exact BlsFp2SubStandard.RISCV64.public_trace x y same
 
-private theorem nr_count (s : CPU) : (BlsFp2MulNr.RISCV64.observation s).length ≤ 303 := by
-  have loops (s : CPU) (n : Nat) : (BlsFp2MulNr.RISCV64.loopObservations s n).length = 6 * n := by
-    induction n generalizing s with
-    | zero => rfl
-    | succ n ih =>
-      simp only [BlsFp2MulNr.RISCV64.loopObservations, List.length_append, observations_length, ih, Nat.mul_succ]
-      rfl
-  simp only [BlsFp2MulNr.RISCV64.observation, loops, List.length_append, observations_length]
-  decide +kernel
-
-private theorem mul_trace_across {a b : Addr} (one : a = b)
-    (s : BlsFp2Mul.RISCV64.Invocation a) (t : BlsFp2Mul.RISCV64.Invocation b)
-    (same : BlsFp2Mul.RISCV64.SamePublic s.cpu t.cpu) :
-    BlsFp2Mul.RISCV64.trace s.cpu = BlsFp2Mul.RISCV64.trace t.cpu := by
-  cases one
-  exact BlsFp2Mul.RISCV64.public_trace s t same
+private theorem mulnr_public {a b : Addr} (eq : a = b) (x : BlsFp2MulNrStandard.RISCV64.Resources a)
+    (y : BlsFp2MulNrStandard.RISCV64.Resources b) (same : BlsFp2MulNrStandard.RISCV64.SamePublic x.cpu y.cpu) :
+    BlsFp2MulNrStandard.RISCV64.trace x.cpu = BlsFp2MulNrStandard.RISCV64.trace y.cpu := by
+  cases eq
+  exact BlsFp2MulNrStandard.RISCV64.public_trace x y same
 
 private theorem equal_entry {c d s t : CPU} {site : Site} {off : Nat}
     (a : Entered c s site off) (b : Entered d t site off)
@@ -67,67 +61,56 @@ theorem child_pair : ChildPair childBound := by
   rcases site with ⟨i, op⟩
   cases op with
   | square a =>
-    have source : a.group ≠ .result := by simpa [supported, Operation.firstInput, Operation.secondInput] using allowed
-    obtain ⟨x, y, doneL, doneR⟩ := square_pair c d i a left right ctxL ctxR even source
+    have fresh : Operand.work i ≠ a := by
+      simpa [supported, Site.disjoint, Operation.firstInput, Operation.secondInput, ne_comm] using allowed
+    obtain ⟨x, y, doneL, doneR⟩ := square_pair c d i a left right ctxL ctxR even fresh
       readyL.first readyR.first pc equal
-    exact ⟨x, y, _, le_of_eq (BlsFp2Square.RISCV64.trace_count _), doneL, doneR⟩
+    exact ⟨x, y, _, (BlsFp2SquareStandard.RISCV64.trace_count _).le, doneL, doneR⟩
   | multiply a b =>
-    have policy : a.group ≠ .result ∧ b.group ≠ .result := by
-      simpa [supported, Operation.firstInput, Operation.secondInput] using allowed
-    have caL := readyL.first
-    have cbL := readyL.second b rfl
-    have caR := readyR.first
-    have cbR := readyR.second b rfl
-    let x := nested_multiply_inputs c ctxL i a b left even policy.1 policy.2 caL cbL
-    let y := nested_multiply_inputs d ctxR i a b right even policy.1 policy.2 caR cbR
-    have seen : BlsFp2Mul.RISCV64.SamePublic x.cpu y.cpu :=
-      ⟨both.1, both.2.1, both.2.2.2.1 (.work i) rfl, both.2.2.2.2.1 a rfl,
-        both.2.2.2.2.2 b rfl, both.2.2.1⟩
-    have one : (anchor c.cpu riscvMulDelta).pc = (anchor d.cpu riscvMulDelta).pc :=
-      congrArg (fun p => p + BitVec.ofInt 64 riscvMulDelta) pc
-    have traces := mul_trace_across one x y seen
-    obtain ⟨outL, doneL⟩ := multiply_execution c ctxL i a b left even policy.1 policy.2 caL cbL
-    obtain ⟨outR, doneR⟩ := multiply_execution d ctxR i a b right even policy.1 policy.2 caR cbR
-    rw [show BlsFp2Mul.RISCV64.trace (view (BlsFp2Mul.RISCV64.parameters t) t) =
-      BlsFp2Mul.RISCV64.trace (view (BlsFp2Mul.RISCV64.parameters s) s) from traces.symm] at doneR
-    exact ⟨outL, outR, _, le_of_eq (BlsFp2Mul.RISCV64.trace_count _), doneL, doneR⟩
+    have fresh : Operand.work i ≠ a ∧ Operand.work i ≠ b := by
+      simpa [supported, Site.disjoint, Operation.firstInput, Operation.secondInput, ne_comm] using allowed
+    obtain ⟨x, y, doneL, doneR⟩ := multiply_pair c d i a b left right ctxL ctxR even fresh.1 fresh.2
+      readyL.first (readyL.second b rfl) readyR.first (readyR.second b rfl) pc equal
+    exact ⟨x, y, _, (BlsFp2MulStandard.RISCV64.trace_count _).le, doneL, doneR⟩
   | add a b =>
-    have policy : a.group ≠ .result ∧ b.group ≠ .result := by
-      simpa [supported, Operation.firstInput, Operation.secondInput] using allowed
-    have caL := readyL.first
-    have cbL := readyL.second b rfl
-    have caR := readyR.first
-    have cbR := readyR.second b rfl
-    have boundL := (Add.inputs c ctxL i a b left even policy.1 policy.2 caL cbL).1
-    have boundR := (Add.inputs d ctxR i a b right even policy.1 policy.2 caR cbR).1
-    have traces := BlsFp2Add.RISCV64.public_trace boundL boundR ⟨both.1, both.2.1, both.2.2.1,
-        both.2.2.2.1 (.work i) rfl, both.2.2.2.2.1 a rfl, both.2.2.2.2.2 b rfl⟩
-    obtain ⟨outL, doneL⟩ := Add.execute c ctxL i a b left even policy.1 policy.2 caL cbL
-    obtain ⟨outR, doneR⟩ := Add.execute d ctxR i a b right even policy.1 policy.2 caR cbR
-    exact ⟨outL, outR, _, add_count _, doneL, traces.symm ▸ doneR⟩
+    have fresh : Operand.work i ≠ a ∧ Operand.work i ≠ b := by
+      simpa [supported, Site.disjoint, Operation.firstInput, Operation.secondInput, ne_comm] using allowed
+    let x := Add.invocation c ctxL i a b left even fresh readyL.first (readyL.second b rfl)
+    let y := Add.invocation d ctxR i a b right even fresh readyR.first (readyR.second b rfl)
+    have same : BlsFp2AddStandard.RISCV64.SamePublic x.cpu y.cpu :=
+      ⟨both.1, both.2.1, both.2.2.1, both.2.2.2.1 a rfl,
+       both.2.2.2.2.1 b rfl, both.2.2.2.2.2 (.work i) rfl⟩
+    have traces := add_public (congrArg (fun z => z + BitVec.ofInt 64 riscvAddDelta) pc) x y same
+    have one := Add.execute c ctxL i a b left even fresh readyL.first (readyL.second b rfl)
+    have two := Add.execute d ctxR i a b right even fresh readyR.first (readyR.second b rfl)
+    change BlsFp2AddStandard.RISCV64.trace s = BlsFp2AddStandard.RISCV64.trace t at traces
+    exact ⟨_, _, _, (BlsFp2AddStandard.RISCV64.trace_size s).le, one, traces.symm ▸ two⟩
   | subtract a b =>
-    have policy : a.group ≠ .result ∧ b.group ≠ .result := by
-      simpa [supported, Operation.firstInput, Operation.secondInput] using allowed
-    have caL := readyL.first
-    have cbL := readyL.second b rfl
-    have caR := readyR.first
-    have cbR := readyR.second b rfl
-    have boundL := (Sub.inputs c ctxL i a b left even policy.1 policy.2 caL cbL).1
-    have boundR := (Sub.inputs d ctxR i a b right even policy.1 policy.2 caR cbR).1
-    have traces := BlsFp2Sub.RISCV64.public_trace boundL boundR ⟨both.1, both.2.1, both.2.2.1,
-        both.2.2.2.1 (.work i) rfl, both.2.2.2.2.1 a rfl, both.2.2.2.2.2 b rfl⟩
-    obtain ⟨outL, doneL⟩ := Sub.execute c ctxL i a b left even policy.1 policy.2 caL cbL
-    obtain ⟨outR, doneR⟩ := Sub.execute d ctxR i a b right even policy.1 policy.2 caR cbR
-    exact ⟨outL, outR, _, sub_count _, doneL, traces.symm ▸ doneR⟩
+    have fresh : Operand.work i ≠ a ∧ Operand.work i ≠ b := by
+      simpa [supported, Site.disjoint, Operation.firstInput, Operation.secondInput, ne_comm] using allowed
+    let x := Sub.invocation c ctxL i a b left even fresh readyL.first (readyL.second b rfl)
+    let y := Sub.invocation d ctxR i a b right even fresh readyR.first (readyR.second b rfl)
+    have same : BlsFp2SubStandard.RISCV64.SamePublic x.cpu y.cpu :=
+      ⟨both.1, both.2.1, both.2.2.1, both.2.2.2.1 a rfl,
+       both.2.2.2.2.1 b rfl, both.2.2.2.2.2 (.work i) rfl⟩
+    have traces := sub_public (congrArg (fun z => z + BitVec.ofInt 64 riscvSubDelta) pc) x y same
+    have one := Sub.execute c ctxL i a b left even fresh readyL.first (readyL.second b rfl)
+    have two := Sub.execute d ctxR i a b right even fresh readyR.first (readyR.second b rfl)
+    change BlsFp2SubStandard.RISCV64.trace s = BlsFp2SubStandard.RISCV64.trace t at traces
+    exact ⟨_, _, _, (BlsFp2SubStandard.RISCV64.trace_size s).le, one, traces.symm ▸ two⟩
   | nonresidue a =>
-    have source : a.group ≠ .result := by simpa [supported, Operation.firstInput, Operation.secondInput] using allowed
-    have boundL := (Nonresidue.inputs c ctxL i a left even source readyL.first).1
-    have boundR := (Nonresidue.inputs d ctxR i a right even source readyR.first).1
-    have traces := BlsFp2MulNr.RISCV64.public_trace boundL boundR
-      ⟨both.1, both.2.1, both.2.2.2.2.1 a rfl, both.2.2.2.1 (.work i) rfl, both.2.2.1⟩
-    obtain ⟨outL, doneL⟩ := Nonresidue.execute c ctxL i a left even source readyL.first
-    obtain ⟨outR, doneR⟩ := Nonresidue.execute d ctxR i a right even source readyR.first
-    exact ⟨outL, outR, _, nr_count _, doneL, traces.symm ▸ doneR⟩
+    have fresh : Operand.work i ≠ a := by
+      simpa [supported, Site.disjoint, Operation.firstInput, Operation.secondInput, ne_comm] using allowed
+    let x := Nonresidue.invocation c ctxL i a left even fresh readyL.first
+    let y := Nonresidue.invocation d ctxR i a right even fresh readyR.first
+    have same : BlsFp2MulNrStandard.RISCV64.SamePublic x.cpu y.cpu :=
+      ⟨both.1, both.2.1, both.2.2.1, both.2.2.2.1 a rfl,
+       both.2.2.2.1 a rfl, both.2.2.2.2.1 (.work i) rfl⟩
+    have traces := mulnr_public (congrArg (fun z => z + BitVec.ofInt 64 riscvNonresidueDelta) pc) x y same
+    have one := Nonresidue.execute c ctxL i a left even fresh readyL.first
+    have two := Nonresidue.execute d ctxR i a right even fresh readyR.first
+    change BlsFp2MulNrStandard.RISCV64.trace s = BlsFp2MulNrStandard.RISCV64.trace t at traces
+    exact ⟨_, _, _, (BlsFp2MulNrStandard.RISCV64.trace_size s).le, one, traces.symm ▸ two⟩
   | inverse a =>
     have policy : (⟨i, .inverse a⟩ : Site) = inverseSite := by
       have h := allowed

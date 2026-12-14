@@ -3,18 +3,16 @@ import Proofs.BlsFp6Inverse.X86InverseStage
 
 namespace Crypto.BlsFp6Inverse.X86_64
 
+variable [FeatureProfile]
+
 open X86 Crypto.Baseline
 open Crypto.X86_64 (Event byteView savedReg)
 open Crypto.Keccak256 (byteLength)
 open Crypto.BlsFp6Mul (reduced)
 
 def supported (site : Site) : Bool :=
-  decide (site.operation.firstInput.group ≠ .result) &&
-    site.operation.secondInput.all (fun a => decide (a.group ≠ .result)) &&
-    (match site.operation with
-     | .inverse _ => site == inverseSite
-     | .multiply .. => true
-     | _ => decide ((Operand.work site.output).group ≠ .result))
+  site.disjoint &&
+    (match site.operation with | .inverse _ => site == inverseSite | _ => true)
 
 structure Ready (l : Layout) (m : Mem) (site : Site) : Prop where
   first : reduced (read l m site.operation.firstInput)
@@ -56,8 +54,8 @@ structure StagesResult {base : Val} (c : Invocation base) (first last : Cpu)
 theorem confirmed_plan : stages.all (fun datum => supported datum.1) = true := by decide +kernel
 
 set_option maxRecDepth 18000 in
-private theorem call_extents : stages.all (fun datum => decide (datum.2 + 5 ≤ byteLength x86Instructions)) = true := by
-  decide +kernel
+private theorem call_extents : stages.all (fun datum => decide (datum.2 + 5 ≤ byteLength selectedInstructions)) = true := by
+  cases ‹FeatureProfile› with | mk fast => cases fast <;> decide +kernel
 
 private theorem after_child {base : Val} {c : Invocation base} {s t : Cpu} {site : Site}
     {off : Nat} {events : List Event}

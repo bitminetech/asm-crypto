@@ -1,7 +1,7 @@
 import Proofs.BlsFp6Inverse.ARMEntry
 import Proofs.BlsFp6Inverse.Coefficient
 import Proofs.BlsFp6Inverse.ARMSavedFrame
-import Proofs.BlsFp6Mul.ARMChild
+import Proofs.BlsFp6Mul.ARMAddSub
 import Proofs.BlsFp2Inverse.ARMStage
 
 namespace Crypto.BlsFp6Inverse.ARM64
@@ -33,14 +33,14 @@ theorem Context.advance {base : Address} {origin s t : State} {events}
     fun p member => (kept p member).trans (ctx.constants p member)⟩
 
 theorem Context.readOperand {base : Address} (c : Invocation base) {s : State}
-    (ctx : Context base c.cpu s) (a : Operand) (usable : a.group ≠ .result)
+    (ctx : Context base c.cpu s) (a : Operand)
     (p : Address) (held : (a.region (layout c.cpu)).Contains p) : s.mem.canRead p 1 = true := by
   have inside := a.inside (valid_layout c) held
   apply ctx.read
   cases which : a.group
   · exact c.readInput p (by simpa only [inputArea, outputArea, which] using inside)
   · exact c.readStack p (work_inside c p (by simpa only [inputArea, outputArea, which] using inside))
-  · exact (usable which).elim
+  · exact c.readOutput p (by simpa only [inputArea, outputArea, which] using inside)
 
 theorem Context.writeOperand {base : Address} (c : Invocation base) {s : State}
     (ctx : Context base c.cpu s) (a : Operand) (writable : a.group ≠ .input)

@@ -1,17 +1,19 @@
 """Bind the Fp6 inverse, its six Fp2 callees and the Fp12 call site."""
 import argparse
+from concurrent.futures import ThreadPoolExecutor
+import importlib.util
 import json
 from pathlib import Path
 import sys
 from tempfile import TemporaryDirectory
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import check_bls_fp2_add_linked_images as add
+import check_bls_fp2_add_standard_linked_images as add
 import check_bls_fp2_inverse_linked_images as inverse
-import check_bls_fp2_mul_linked_images as mul
-import check_bls_fp2_mul_nr_linked_images as nonresidue
-import check_bls_fp2_square_linked_images as square
-import check_bls_fp2_sub_linked_images as subtract
+import check_bls_fp2_mul_standard_linked_images as mul
+import check_bls_fp2_mul_nr_standard_linked_images as nonresidue
+import check_bls_fp2_square_standard_linked_images as square
+import check_bls_fp2_sub_standard_linked_images as subtract
 from check_arm64_artifacts import require
 from check_bls_fp_sub_linked_images import EXPORTED, MEMBER, elf_executable_bytes, relocs_at
 from check_bls_fp_inverse_linked_images import BINDER, ROOT, calls, chunks, region, relink
@@ -27,7 +29,7 @@ CALL_ORDER = tuple(child.LEAF for child in (
     inverse, mul, mul, mul,
 ))
 PARENT = "crypto_bls_fp12_inverse"
-PARENT_SIZES = {"arm64": 0xC0, "x86_64": 0xCE, "riscv64": 0xC8}
+PARENT_SIZES = {"arm64": 0xC0, "x86_64": 0xCC, "riscv64": 0xC8}
 
 
 def inspect(path, os_name, isa, children, nm, objdump):
@@ -35,15 +37,18 @@ def inspect(path, os_name, isa, children, nm, objdump):
     code = chunks(path, entry, raw, isa, objdump)
     addresses = {}
     for child, report in children.items():
-        address, child_bytes = region(os_name, path, isa, child.LEAF, child.SIZES[isa], nm)
-        require(BINDER.sha256(child_bytes) == report["code_sha256"],
+        wrapper = child in (add, subtract, nonresidue)
+        size = child.SIZE[isa] if wrapper else child.SIZES[isa]
+        address, child_bytes = region(os_name, path, isa, child.LEAF, size, nm)
+        require(BINDER.sha256(child_bytes) == report["wrapper_sha256" if wrapper else "code_sha256"],
                 f"{path}: {child.LEAF} differs from its checked image")
         addresses[child.LEAF] = address
     branches = calls(code, entry, isa)
     require([target for _, target in branches] == [addresses[child] for child in CALL_ORDER],
             f"{path}: unexpected ordered field callees")
     if isa == "riscv64":
-        elf_executable_bytes(path, entry + SIZES[isa], 2)
+        require(elf_executable_bytes(path, entry + SIZES[isa], 2) == bytes.fromhex("1300"),
+                f"{path}: Fp6 inverse return fetch suffix differs")
     parent, parent_bytes = region(os_name, path, isa, PARENT, PARENT_SIZES[isa], nm)
     parent_code = chunks(path, parent, parent_bytes, isa, objdump)
     incoming = [offset for offset, target in calls(parent_code, parent, isa) if target == entry]
@@ -78,7 +83,8 @@ def object_provenance(obj, os_name, isa, code, sites, nm, objdump):
 
 def image_source(models):
     source = ["namespace Crypto.BlsFp6Inverse"]
-    for isa, prefix in (("arm64", "arm64"), ("x86_64", "x86"), ("riscv64", "riscv")):
+    for isa, prefix in (("arm64", "arm64"), ("x86_64", "x86"),
+                        ("x86_64-sha", "x86Sha"), ("riscv64", "riscv")):
         code, sites, deltas, parent_site, parent_code = models[isa]
         source.extend(("", f"def {prefix}CallOffsets : List Nat := {sites}",
                        f"def {prefix}ParentCall : Nat := {parent_site}"))
@@ -89,6 +95,7 @@ def image_source(models):
                            ",\n".join("  #[" + ", ".join(f"0x{byte:02x}" for byte in row) + "]"
                                       for row in instructions),
                            "]"))
+    source.extend(("", "def riscvReturnFetchSuffix : Array UInt8 := #[0x13, 0x00]"))
     return "\n".join(source + ["", "end Crypto.BlsFp6Inverse", ""])
 
 
@@ -96,23 +103,44 @@ def check(build, nm, root, *, objdump="llvm-objdump", lld="ld.lld",
           lld_link="lld-link", ld64="ld64.lld", generate=None):
     reports = {child: child.check(build, nm, root, objdump=objdump, lld=lld,
                                  lld_link=lld_link, ld64=ld64) for child, _ in CALLEES}
-    results, wrappers = {}, {}
-    with TemporaryDirectory(prefix="bls-fp6-inverse-linked-") as scratch:
-        for isa in SIZES:
-            for os_name in (("linux",) if isa == "riscv64" else ("linux", "macos", "windows")):
-                target = f"{os_name}-{isa}"
-                folder = build / target
-                obj, archive = folder / MEMBER, folder / "libasm-crypto.a"
+
+    require(len(reports[inverse]) == 13 and all(set(r) == set(reports[inverse]) for r in reports.values()),
+            "Fp6 inverse requires the same thirteen profiles for every child")
+
+    def inspect_isa(isa):
+        # Use an independent member inventory per ISA. SHA profiles replace
+        # sha256.o, and the x86 ADX profile also replaces bls12381.o.
+        spec = importlib.util.spec_from_file_location("archive_inventory",
+                                                      Path(__file__).with_name("check_arm64_artifacts.py"))
+        inventory = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(inventory)
+        baseline = inventory.CORE_OBJECTS
+        results, wrappers = {}, {}
+        with TemporaryDirectory(prefix="bls-fp6-inverse-linked-") as scratch:
+            for target in reports[inverse]:
+                normal = target.removesuffix("-sha")
+                os_name, arch = normal.split("-", 1)
+                if arch != isa:
+                    continue
+                suffix = target[len(normal):]
+                adx = bool(suffix) and isa == "x86_64"
+                key = "x86_64-sha" if adx else isa
+                member_name = "bls12381x.o" if adx else MEMBER
+                folder = build / normal
+                obj, archive = folder / member_name, folder / f"libasm-crypto{suffix}.a"
                 member, raw_archive = obj.read_bytes(), archive.read_bytes()
                 export = ("_" if os_name == "macos" else "") + EXPORTED
-                require(BINDER.archive_object(raw_archive, MEMBER) == member,
+                inventory.CORE_OBJECTS = tuple(
+                    member_name if name == "bls12381.o" else
+                    "sha256x.o" if suffix and name == "sha256.o" else name for name in baseline)
+                require(inventory.archive_object(raw_archive, member_name) == member,
                         f"{target}: archive member differs from the object")
-                index = BINDER.archive_binding(os_name, raw_archive, member, export.encode(), MEMBER)
+                index = BINDER.archive_binding(os_name, raw_archive, member, export.encode(), member_name)
                 probe = Path(scratch) / target
                 relink(isa, os_name, archive, probe, export, lld, lld_link, ld64)
                 children = {child: report[target] for child, report in reports.items()}
                 wrapper = inspect(probe, os_name, isa, children, nm, objdump)
-                require(wrappers.setdefault(isa, wrapper) == wrapper, f"{target}: different linked wrapper")
+                require(wrappers.setdefault(key, wrapper) == wrapper, f"{target}: different linked wrapper")
                 code, sites, deltas, parent_site, parent = wrapper
                 object_provenance(obj, os_name, isa, code, sites, nm, objdump)
                 result = {
@@ -126,11 +154,19 @@ def check(build, nm, root, *, objdump="llvm-objdump", lld="ld.lld",
                     **{child.LEAF: report for child, report in children.items()},
                 }
                 if os_name != "macos":
-                    runner = folder / ("runner.exe" if os_name == "windows" else "runner")
+                    runner = folder / ("runner" + suffix + (".exe" if os_name == "windows" else ""))
                     require(inspect(runner, os_name, isa, children, nm, objdump) == wrapper,
                             f"{target}: runner differs from relink")
                     result["runner_sha256"] = BINDER.sha256(runner.read_bytes())
                 results[target] = result
+        return results, wrappers
+
+    results, wrappers = {}, {}
+    with ThreadPoolExecutor(max_workers=3) as pool:
+        for entries, models in pool.map(inspect_isa, SIZES):
+            results.update(entries)
+            wrappers.update(models)
+    require(len(results) == 13 and len(wrappers) == 4, "missing Fp6 inverse profiles")
     source = image_source(wrappers)
     if generate is not None:
         generate.write_text(source)

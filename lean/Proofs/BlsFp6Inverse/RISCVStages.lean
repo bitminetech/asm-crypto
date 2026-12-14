@@ -9,8 +9,7 @@ open Crypto.P256.ModAdd.RISCV64 (sizedPhaseChecked publicPath sized_phase_public
 open Crypto.BlsFp6Mul (reduced)
 
 def supported (site : Site) : Bool :=
-  decide (site.operation.firstInput.group ≠ .result) &&
-    site.operation.secondInput.all (fun a => decide (a.group ≠ .result)) &&
+  site.disjoint &&
     (match site.operation with | .inverse _ => site == inverseSite | _ => true)
 
 structure Ready (l : Layout) (m : Arm64.Memory) (site : Site) : Prop where

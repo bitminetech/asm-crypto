@@ -1,211 +1,188 @@
 import Proofs.BlsFp6Inverse.RISCVShortBounds
-import Proofs.BlsFp2Sub.RISCVEqual
+import Proofs.BlsFp2SubStandard.RISCVResult
+import Proofs.BlsFp2SubStandard.RISCVTrace
+
+set_option autoImplicit false
+set_option maxRecDepth 20000
+set_option maxHeartbeats 7000000
 
 namespace Crypto.BlsFp6Inverse.RISCV64.Sub
 
-open Crypto.Baseline
-open Crypto.RISCV64 (CPU Addr Reg)
-open Crypto.BlsFp2Sub.RISCV64 (Boundary Permissions destination left right
-  calleeAddr resultMemory subtracted readCoefficients observation dispatch
-  firstCall afterFirst lastCall afterLast leafCode)
-open Crypto.BlsFp2Add.RISCV64 (lowerSetup upperSetup)
-open Crypto.BlsFpNeg (ofLE_words)
-open Crypto.BlsFpNeg.ARM64 (readWords nthWord)
-open Crypto.BlsFp2Add.ARM64 (lowOutside original_words words_from_read)
-open Crypto.HMACSHA256.ARM64 (writeWords_word)
-open Crypto.AES128CTR.RISCV64 (Op runDecoded run_keeps_register)
-open Crypto.Poly1305.RISCV64 (callerLeave)
-open Crypto.BlsFpMul.RISCV64 (readLimbs)
-open Crypto.BlsFp6Mul (reduced)
-open Crypto.BlsFp6Mul.RISCV64 (view restrictMem restrict_reads restrict_writes
-  view_read_coefficients view_register view_mem default_view_read_words)
+open Crypto.Baseline (Region)
+open Crypto.RISCV64 (CPU Addr Reg Access)
+open Crypto.BlsFp6Mul (reduced subtract)
+open Crypto.BlsFpNeg.ARM64 (readWords)
+open Crypto.BlsFp6Neg (readFp2)
+open Crypto.BlsFpSub.RISCV64 (readLimbs)
+open Crypto.HMACSHA256.RISCV64 (frameSlot)
+open Crypto.BlsFp2SubStandard.RISCV64
+  (Resources ImageId childBase codeRegion left right destination lane
+    trace native native_path serial_result serial_words saved differenceLane)
 
-private theorem pool_eq {origin s : CPU} {i : Fin 8} {a b : Operand} {off : Nat}
-    (entry : Entered origin s ⟨i, .subtract a b⟩ off) :
-    Crypto.BlsFp2Sub.RISCV64.constants s = shortPool origin := by
-  have pc := entry.pc
-  change s.pc = origin.pc + BitVec.ofInt 64 riscvSubDelta at pc
-  unfold Crypto.BlsFp2Sub.RISCV64.constants
-  change Region.mk (Crypto.BlsFpSub.RISCV64.constantAddr (calleeAddr s)) 48 = shortPool origin
-  unfold Crypto.BlsFpSub.RISCV64.constantAddr calleeAddr
-    shortPool Crypto.HMACSHA256.regionSlice Crypto.BlsFp2Inverse.RISCV64.poolArea
-    inverseBase anchor Crypto.BlsFpInverse.RISCV64.poolArea Crypto.BlsFp2Inverse.RISCV64.inverseAt
-    Crypto.BlsFpInverse.RISCV64.powAt Crypto.BlsFpPow.RISCV64.poolArea Crypto.BlsFpPow.RISCV64.calleeBase
+
+private theorem table_link {s curr : CPU} (pc : curr.pc = (anchor s riscvSubDelta).pc) :
+    Crypto.BlsFp2SubStandard.RISCV64.constants curr = arithmeticPool s .subtract := by
+  change Crypto.BlsFpSub.RISCV64.Standard.modulusRegion (childBase curr.pc) = _
   rw [pc]
-  simp only [BitVec.add_zero]
-  apply congrArg (fun p => Region.mk p 48)
-  simp only [BitVec.add_assoc]
+  change (⟨childBase (s.pc + BitVec.ofInt 64 riscvSubDelta) +
+    BitVec.ofNat 64 Crypto.BlsFpSub.StandardImage.riscvModulusOffset, 48⟩ : Region) =
+    ⟨s.pc + BitVec.ofInt 64 riscvMulDelta +
+      BitVec.ofInt 64 Crypto.BlsFp2MulStandard.Image.riscvSubDelta +
+      BitVec.ofNat 64 Crypto.BlsFpSub.StandardImage.riscvModulusOffset, 48⟩
+  simp only [childBase, BitVec.add_assoc]
   rfl
 
-set_option maxRecDepth 17000 in
-set_option maxHeartbeats 7000000 in
-theorem inputs {base : Addr} (c : Invocation base) {s : CPU} (ctx : Context c s)
-    (i : Fin 8) (a b : Operand) {off : Nat} (entry : Entered c.cpu s ⟨i, .subtract a b⟩ off)
-    (even : off % 2 = 0) (sa : a.group ≠ .result) (sb : b.group ≠ .result)
-    (ca : reduced (read (layout c.cpu) s.mem a)) (cb : reduced (read (layout c.cpu) s.mem b)) :
-    let cpu := view (childScope c.cpu i 112 [a,b]) s
-    Boundary cpu ∧ Crypto.BlsFp2Sub.RISCV64.Placed cpu cpu ∧ Permissions cpu cpu := by
-  let v := childScope c.cpu i 112 [a,b]
-  let cpu := view v s
-  let result := Operand.work i
-  have dst := entry.argument0 result rfl
-  have lhs := entry.argument1 a rfl
-  have rhs := entry.argument2 b rfl
-  have d : destination cpu = result.region (layout c.cpu) := by
-    change (⟨s.reg 10#5, 96⟩ : Region) = _
-    rw [dst]
-    rfl
-  have l : left cpu = a.region (layout c.cpu) := by
-    change (⟨s.reg 11#5, 96⟩ : Region) = _
-    rw [lhs]
-    rfl
-  have r : right cpu = b.region (layout c.cpu) := by
-    change (⟨s.reg 12#5, 96⟩ : Region) = _
-    rw [rhs]
-    rfl
-  have sp : Crypto.BlsFp2Sub.RISCV64.stack cpu = childFrame c.cpu 112 := by
-    change Region.mk (s.reg 2#5 - 112#64) 112 = Region.mk ((layout c.cpu).workBase - 112#64) 112
-    rw [entry.pointers.work]
-  have pool : Crypto.BlsFp2Sub.RISCV64.constants cpu = shortPool c.cpu := pool_eq (s := s) entry
-  have pc : cpu.pc = (anchor c.cpu riscvSubDelta).pc := entry.pc
-  have img (j : Crypto.BlsFp2Sub.RISCV64.Image) : j.addr cpu = (Image.subtract j).address c.cpu := subtract_at pc j
+private theorem lift {base : Addr} {c : Invocation base} {child curr out : CPU} {events : List (List Access)}
+    (pc : child.pc = (anchor c.cpu riscvSubDelta).pc)
+    (path : Crypto.BlsFp2SubStandard.RISCV64.Path child curr events out) (ctx : Context c curr) :
+    Native c curr events out ∧ Context c out := by
+  induction path with
+  | nil => exact ⟨.nil _, ctx⟩
+  | segment image one _ ih =>
+    have located : Crypto.P256.ModAdd.RISCV64.Linked.Replay (Image.subtract image).bytes
+        ((Image.subtract image).address c.cpu) _ _ _ := subtract_at pc image ▸ one
+    obtain ⟨tail, final⟩ := ih (ctx.advance located)
+    exact ⟨.append (.segment ctx (by intro _ h; cases h) located) tail, final⟩
+
+def invocation {base : Addr} (c : Invocation base) {s : CPU} {off : Nat} (ctx : Context c s)
+    (i : Fin 8) (a b : Operand) (go : Entered c.cpu s ⟨i, .subtract a b⟩ off)
+    (even : off % 2 = 0) (fresh : Operand.work i ≠ a ∧ Operand.work i ≠ b)
+    (canA : reduced (read (layout c.cpu) s.mem a))
+    (canB : reduced (read (layout c.cpu) s.mem b)) :
+    Crypto.BlsFp2SubStandard.RISCV64.Resources (anchor c.cpu riscvSubDelta).pc := by
+  have l : left s = a.region (layout c.cpu) := by unfold left; rw [go.argument0 a rfl]; rfl
+  have r : right s = b.region (layout c.cpu) := by unfold right; rw [go.argument1 b rfl]; rfl
+  have d : destination s = (Operand.work i).region (layout c.cpu) := by
+    unfold destination; rw [go.argument2 (.work i) rfl]; rfl
+  have f : Crypto.BlsFp2SubStandard.RISCV64.stack s = childFrame c.cpu 32 := by
+    change Region.mk (s.reg 2#5 - 32#64) 32 = Region.mk ((layout c.cpu).workBase - 32#64) 32
+    rw [go.pointers.work]
+  have pool : Crypto.BlsFp2SubStandard.RISCV64.constants s = arithmeticPool c.cpu .subtract := table_link go.pc
+  have img (j : ImageId) : j.addr s = (Image.subtract j).address c.cpu := subtract_at go.pc j
+  have ccode (j : ImageId) : codeRegion s j = (Image.subtract j).region c.cpu := by
+    unfold codeRegion Image.region Image.bytes
+    rw [img]
+  have frameSpill (p : Addr) (h : (Crypto.BlsFp2SubStandard.RISCV64.stack s).Contains p) : (layout c.cpu).child.Contains p :=
+    child_frame_inside c (by decide) p (f ▸ h)
+  have frameStack (p : Addr) (h : (Crypto.BlsFp2SubStandard.RISCV64.stack s).Contains p) : (scope c.cpu).exclusive p :=
+    .inr (child_inside c p (frameSpill p h))
+  have destStack (p : Addr) (h : (destination s).Contains p) : (scope c.cpu).exclusive p :=
+    output_exclusive c i p (d ▸ h)
+  have stk := child_frame_valid c (n := 32) (by decide)
+  have tableValid := (c.arithmetic .subtract).extent
   have valid := valid_layout c
-  have fitD := result.valid valid
-  have fitA := a.valid valid
-  have fitB := b.valid valid
-  have fitS := child_frame_valid c (n := 112) (by decide)
-  have fitP := short_pool_valid c
-  have heldS (p : Addr) (hit : (childFrame c.cpu 112).Contains p) :=
-    child_frame_inside c (by decide) p hit
-  have link : (s.reg 1#5).toNat % 2 = 0 := by
-    rw [entry.link, BitVec.toNat_add, BitVec.toNat_ofNat, Nat.mod_mod_of_dvd _ (by decide : 2 ∣ 2^64)]
-    have evenBase := c.mapped.aligned .wrapper
-    change c.cpu.pc.toNat % 2 = 0 at evenBase
-    omega
-  have bound : Boundary cpu := {
-    even := pc.symm ▸ ctx.mapped.aligned (.subtract .caller)
-    linked := link
-    dstValid := d ▸ fitD
-    leftValid := l ▸ fitA
-    rightValid := r ▸ fitB
-    tableValid := pool ▸ fitP
-    stackValid := sp ▸ fitS
-    stackLeft := by rw [sp, l]; exact fun p h => a.outsideChild valid h.2 (heldS p h.1)
-    stackRight := by rw [sp, r]; exact fun p h => b.outsideChild valid h.2 (heldS p h.1)
-    stackOutput := by rw [sp, d]; exact fun p h => result.outsideChild valid h.2 (heldS p h.1)
-    stackPool := by
-      rw [sp, pool]
-      exact fun p h => c.separated p (.inr (child_inside c p (heldS p h.1)))
-        (.inr (.inl (short_pool_held c p h.2)))
-    dstPool := by
-      rw [d, pool]
-      exact fun p h => c.separated p (output_exclusive c i p h.1) (.inr (.inl (short_pool_held c p h.2)))
-    aliasLeft := by rw [d, l]; exact operand_alias valid i a
-    aliasRight := by rw [d, r]; exact operand_alias valid i b
-    canonicalLeft := by
-      rw [l]
-      change (Crypto.BlsFp6Neg.readFp2 (restrictMem v s.mem) (a.address (layout c.cpu))).canonical
-      rw [view_read_coefficients]
-      exact ca
-    canonicalRight := by
-      rw [r]
-      change (Crypto.BlsFp6Neg.readFp2 (restrictMem v s.mem) (b.address (layout c.cpu))).canonical
-      rw [view_read_coefficients]
-      exact cb
-    modulus := by
-      rw [pool]
-      change readLimbs (restrictMem v s.mem) (shortPool c.cpu).base = _
-      rw [show readLimbs (restrictMem v s.mem) (shortPool c.cpu).base =
-        readLimbs s.mem (shortPool c.cpu).base from default_view_read_words _ _ _]
-      exact short_pool_match c ctx
-  }
-  refine ⟨bound, ⟨?_, ?_, ?_⟩, ⟨?_, ?_, ?_, ?_, ?_, ?_⟩⟩
-  · intro j; rw [img]; exact child_code_view c ctx (.subtract j)
-  · intro j; rw [img]; exact child_exec_view c ctx (.subtract j)
-  · intro j; rw [img]; exact ctx.mapped.aligned (.subtract j)
-  · rw [l]; exact restrict_reads fitA (read_operand c ctx a sa) (fun p hit => .inl (.inr ⟨a, by simp, hit⟩))
-  · rw [r]; exact restrict_reads fitB (read_operand c ctx b sb) (fun p hit => .inl (.inr ⟨b, by simp, hit⟩))
-  · rw [pool]
-    exact restrict_reads fitP (short_pool_read c ctx) (fun p hit => .inl (.inl (.inr (.inl (short_pool_held c p hit)))))
-  · rw [d]
-    exact restrict_writes fitD (write_operand c ctx i) (fun _ h => .inr h)
-  · rw [sp]
-    exact restrict_reads fitS (child_read c ctx (by decide) (by decide)) (fun _ h => .inr (.inl h))
-  · rw [sp]
-    exact restrict_writes fitS (child_write c ctx (by decide) (by decide)) (fun _ h => .inl h)
+  refine {
+    cpu := s
+    pc := go.pc
+    placed := ⟨fun id => img id ▸ ctx.mapped.code (.subtract id),
+      fun id => img id ▸ ctx.mapped.exec (.subtract id), fun id => img id ▸ ctx.mapped.aligned (.subtract id)⟩
+    codeExtent := fun id => (ccode id).symm ▸ (c.placement (.subtract id)).window.noWrap
+    alignedSP := go.pointers.work.symm ▸ (work_start c).1
+    stackNoWrap := by rw [go.pointers.work]; exact Nat.le_trans (by decide) (work_start c).2
+    linkAligned := child_even go even (c.mapped.aligned .wrapper)
+    alignedLeft := l.symm ▸ address_aligned c a
+    alignedRight := r.symm ▸ address_aligned c b
+    alignedOut := d.symm ▸ address_aligned c (.work i)
+    alignedTable := pool.symm ▸ (c.arithmetic .subtract).aligned
+    leftReadable := l.symm ▸ ⟨a.valid valid, read_bytes (a.valid valid)
+      (by change 96 % 8 = 0; decide) (read_operand c ctx a)⟩
+    rightReadable := r.symm ▸ ⟨b.valid valid, read_bytes (b.valid valid)
+      (by change 96 % 8 = 0; decide) (read_operand c ctx b)⟩
+    tableReadable := pool.symm ▸ ⟨tableValid, read_bytes tableValid (by change 48 % 8 = 0; decide)
+      (arithmetic_read c ctx .subtract)⟩
+    stackReadable := f.symm ▸ ⟨stk, read_bytes stk (by change 32 % 8 = 0; decide)
+      (child_read c ctx (by decide) (by decide))⟩
+    outExtent := d.symm ▸ (Operand.work i).valid valid
+    writeStack := f.symm ▸ write_bytes stk (by change 32 % 8 = 0; decide)
+      (child_write c ctx (by decide) (by decide))
+    writeOut := d.symm ▸ write_bytes ((Operand.work i).valid valid) (by change 96 % 8 = 0; decide) (write_operand c ctx i)
+    outSepLeft := by rw [d, l]; exact Operand.disjoint valid fresh.1
+    outSepRight := by rw [d, r]; exact Operand.disjoint valid fresh.2
+    outSepCode := fun id p h => c.separated p (destStack p h.1) (.inl ⟨.subtract id, ccode id ▸ h.2⟩)
+    outSepTable := fun p h => c.separated p (destStack p h.1) (.inr (.inl (.inr ⟨_, pool ▸ h.2⟩)))
+    stackSepLeft := fun p h => a.outsideChild valid (l ▸ h.2) (frameSpill p h.1)
+    stackSepRight := fun p h => b.outsideChild valid (r ▸ h.2) (frameSpill p h.1)
+    stackSepCode := fun id p h => c.separated p (frameStack p h.1) (.inl ⟨.subtract id, ccode id ▸ h.2⟩)
+    stackSepTable := fun p h => c.separated p (frameStack p h.1) (.inr (.inl (.inr ⟨_, pool ▸ h.2⟩)))
+    stackSepOut := fun p h => (Operand.work i).outsideChild valid (d ▸ h.2) (frameSpill p h.1)
+    poolMatches := by rw [pool]; exact arithmetic_match c ctx .subtract
+    leftCanonical := ?_
+    rightCanonical := ?_ }
+  · intro upper
+    rw [l]
+    cases upper
+    · change (readWords s.mem ((a.region (layout c.cpu)).base + 0#64)).value < _
+      rw [BitVec.add_zero]
+      exact canA.1
+    · exact canA.2
+  · intro upper
+    rw [r]
+    cases upper
+    · change (readWords s.mem ((b.region (layout c.cpu)).base + 0#64)).value < _
+      rw [BitVec.add_zero]
+      exact canB.1
+    · exact canB.2
 
+attribute [local irreducible] native
 
-
-private theorem platform (s : CPU) (r : Reg) (held : r = 3#5 ∨ r = 4#5) :
-    (BlsFp2Sub.RISCV64.execute s).reg r = s.reg r := by
-  unfold BlsFp2Sub.RISCV64.execute afterLast lastCall afterFirst firstCall lowerSetup upperSetup
-  have decoder i : (BlsFp2Sub.RISCV64.callInstruction i).registerTarget = some 1#5 := by cases i <;> rfl
-  have keep (i : Bool) (s : CPU) : (Crypto.BlsFp2Sub.RISCV64.dispatch i s).reg r = s.reg r := by
-    apply Op.keeps_register
-    rw [decoder]
-    rcases held with rfl | rfl <;> decide
-  have leaf (s : CPU) : (runDecoded leafCode s).reg r = s.reg r := by
-    apply run_keeps_register
-    rcases held with rfl | rfl <;> decide +kernel
-  rw [run_keeps_register (r := r) (code := (callerLeave 0).map Op.core)
-    (outside := by rcases held with rfl | rfl <;> decide +kernel), leaf, keep]
-  rw [run_keeps_register (r := r) (code := (BlsFp2Add.RISCV64.args true).map Op.core)
-    (outside := by rcases held with rfl | rfl <;> decide +kernel), leaf, keep]
-  exact run_keeps_register _ _ _ (by rcases held with rfl | rfl <;> decide +kernel)
-
-
-
-set_option maxRecDepth 20000 in
-set_option maxHeartbeats 8000000 in
-theorem execute {base : Addr} (c : Invocation base) {s : CPU} (ctx : Context c s)
-    (i : Fin 8) (a b : Operand) {off : Nat} (entry : Entered c.cpu s ⟨i, .subtract a b⟩ off)
-    (even : off % 2 = 0) (sa : a.group ≠ .result) (sb : b.group ≠ .result)
-    (ca : reduced (read (layout c.cpu) s.mem a)) (cb : reduced (read (layout c.cpu) s.mem b)) :
-    ∃ out, ChildResult c s out ⟨i, .subtract a b⟩ (observation (view (childScope c.cpu i 112 [a,b]) s)) := by
-  let sc := childScope c.cpu i 112 [a,b]
-  let cpu := view sc s
-  obtain ⟨bnd, mapping, granted⟩ := inputs c ctx i a b entry even sa sb ca cb
-  have nested := BlsFp2Sub.RISCV64.run bnd mapping granted
-  have located : cpu.pc = (anchor c.cpu riscvSubDelta).pc := entry.pc
-  obtain ⟨out, path, same, ctxOut, frame⟩ := restore_subtract c nested located s rfl ctx
-  have serial := BlsFp2Sub.RISCV64.serial cpu bnd
-  have regs (r : Reg) : (BlsFp2Sub.RISCV64.execute cpu).reg r = out.reg r :=
-    (congrArg (fun q : CPU => q.reg r) same).trans (view_register _ _ _)
-  have pc := (congrArg CPU.pc same).symm.trans serial.pc
-  have outside (p : Addr) (childApart : ¬(layout c.cpu).child.Contains p)
-      (outApart : ¬((Operand.work i).region (layout c.cpu)).Contains p) :
-      out.mem.cells p = s.mem.cells p := kept_child c (by decide) frame p childApart outApart
-  refine ⟨out, ⟨path, ctxOut, ⟨?_, ?_⟩, outside, pc, (regs _).symm.trans serial.stack, ?_⟩⟩
-  · have words := BlsFp2Sub.RISCV64.serial_words cpu
-    have dst : cpu.reg 10#5 = ((Operand.work i).address (layout c.cpu)) := entry.argument0 (.work i) rfl
-    have lhs : cpu.reg 11#5 = (a.address (layout c.cpu)) := entry.argument1 a rfl
-    have rhs : cpu.reg 12#5 = (b.address (layout c.cpu)) := entry.argument2 b rfl
-    have memory := serial.memory
-    rw [congrArg CPU.mem same, view_mem] at memory
-    rw [← memory] at words
-    change Crypto.BlsFp6Neg.readFp2 (restrictMem sc out.mem) (cpu.reg 10#5) = subtracted cpu at words
-    rw [view_read_coefficients, dst] at words
-    change (Crypto.BlsFp6Neg.readFp2 out.mem (((Operand.work i).address (layout c.cpu)))).values = _
-    rw [words]
-    have leftWords : readCoefficients cpu.mem (left cpu).base =
-        Crypto.BlsFp6Neg.readFp2 s.mem ((a.address (layout c.cpu))) := by
-      change Crypto.BlsFp6Neg.readFp2 (restrictMem sc s.mem) (s.reg 11#5) = _
-      rw [show s.reg 11#5 = _ from lhs, view_read_coefficients]
-    have rightWords : readCoefficients cpu.mem (right cpu).base =
-        Crypto.BlsFp6Neg.readFp2 s.mem ((b.address (layout c.cpu))) := by
-      change Crypto.BlsFp6Neg.readFp2 (restrictMem sc s.mem) (s.reg 12#5) = _
-      rw [show s.reg 12#5 = _ from rhs, view_read_coefficients]
-    have numeric : (subtracted cpu).values = BlsFp2Sub.reference
-        (readCoefficients cpu.mem (left cpu).base).bytes (readCoefficients cpu.mem (right cpu).base).bytes :=
-      BlsFp2Sub.coefficients_reference _ _ bnd.canonicalLeft bnd.canonicalRight
-    rw [leftWords, rightWords] at numeric
-    unfold BlsFp2Sub.reference BlsFpSub.reference at numeric
-    simp only [BlsFp2Add.Coefficients.bytes, ofLE_words] at numeric
-    exact numeric
-  · intro op distinct
-    exact preserved_read (valid_layout c) distinct.symm outside
-  · exact kept_of_saved
-      ⟨(regs _).symm.trans (platform cpu _ (.inl rfl)), (regs _).symm.trans (platform cpu _ (.inr rfl))⟩
-      (fun j => (regs _).symm.trans (serial.restored j))
+theorem execute {base : Addr} (c : Invocation base) {s : CPU} {off : Nat} (ctx : Context c s)
+    (i : Fin 8) (a b : Operand) (go : Entered c.cpu s ⟨i, .subtract a b⟩ off)
+    (even : off % 2 = 0) (fresh : Operand.work i ≠ a ∧ Operand.work i ≠ b)
+    (canA : reduced (read (layout c.cpu) s.mem a))
+    (canB : reduced (read (layout c.cpu) s.mem b)) :
+    ChildResult c s (native s) ⟨i, .subtract a b⟩ (trace s) := by
+  let child := invocation c ctx i a b go even fresh canA canB
+  have cpu : child.cpu = s := rfl
+  have path := native_path child
+  have serial := serial_result child
+  rw [cpu] at path serial
+  obtain ⟨steps, final⟩ := lift go.pc path ctx
+  have unchanged (p : Addr) (spill : ¬(layout c.cpu).child.Contains p)
+      (work : ¬((Operand.work i).region (layout c.cpu)).Contains p) :
+      (native s).mem.cells p = s.mem.cells p := by
+    apply serial.unchanged
+    intro h
+    rcases h with stk | dst
+    · apply spill
+      apply child_frame_inside c (n := 32) (by decide)
+      change (⟨s.reg 2#5 - 32#64, 32⟩ : Region).Contains p at stk
+      rw [go.pointers.work] at stk
+      exact stk
+    · apply work
+      change (⟨s.reg 12#5, 96⟩ : Region).Contains p at dst
+      rw [go.argument2 (.work i) rfl] at dst
+      exact dst
+  refine ⟨steps, final, ⟨?_, ?_⟩, unchanged, serial.pc, serial.registers _ (by decide), ?_⟩
+  · let dest := ((Operand.work i).region (layout c.cpu)).base
+    let lhs := (a.region (layout c.cpu)).base
+    let rhs := (b.region (layout c.cpu)).base
+    have ports0 : s.reg 12#5 = dest := go.argument2 (.work i) rfl
+    have ports1 : s.reg 10#5 = lhs := go.argument0 a rfl
+    have ports2 : s.reg 11#5 = rhs := go.argument1 b rfl
+    have words (hi : Bool) : readLimbs (native s).mem (lane (destination s) hi).base = differenceLane s hi := by
+      rw [serial.mem]
+      exact serial_words s hi
+    have value (hi : Bool) :
+        (readLimbs (native s).mem (lane (destination s) hi).base).value =
+          Crypto.BlsFpSub.reference (readLimbs s.mem (lane (left s) hi).base).bytes
+            (readLimbs s.mem (lane (right s) hi).base).bytes := by
+      rw [words]
+      exact Crypto.BlsFpSub.residues_reference _ _
+        (by simpa only [cpu] using child.leftCanonical hi)
+        (by simpa only [cpu] using child.rightCanonical hi)
+    have low := value false
+    have high := value true
+    have equation := congrArg₂ (Prod.mk : Nat → Nat → Nat × Nat) low high
+    simp only [lane, Crypto.BlsFp2SubStandard.RISCV64.offset, Crypto.HMACSHA256.regionSlice,
+      Bool.false_eq_true, if_false, if_pos rfl, show BitVec.ofNat 64 0 = 0#64 from rfl, BitVec.add_zero,
+      destination, left, right, ports0, ports1, ports2, Crypto.BlsFpSub.reference,
+      Crypto.BlsFpNeg.ofLE_words] at equation
+    change (readFp2 (native s).mem dest).values =
+      subtract (readFp2 s.mem lhs).values (readFp2 s.mem rhs).values
+    exact equation
+  · intro arg diff
+    exact preserved_read (valid_layout c) diff.symm unchanged
+  · intro reg held
+    exact serial.registers reg (by rw [show saved = 1 :: 2 :: AbiRegs by rfl, List.mem_cons, List.mem_cons]; exact Or.inr (Or.inr held))
 
 end Crypto.BlsFp6Inverse.RISCV64.Sub

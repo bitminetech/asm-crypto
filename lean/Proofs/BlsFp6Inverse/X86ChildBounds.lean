@@ -4,6 +4,8 @@ import Proofs.BlsFp6Mul.X86Operands
 
 namespace Crypto.BlsFp6Inverse.X86_64
 
+variable [FeatureProfile]
+
 open X86 Crypto.Baseline
 open Crypto.X86_64 (byteView)
 open Crypto.HMACSHA256 (regionSlice regionSlice_valid regionSlice_inside regionSlices_disjoint)
@@ -54,19 +56,23 @@ theorem child_frame_separate {base : Val} (c : Invocation base) {site : Site} {o
   exact regionSlices_disjoint _ _ _ _ _ (frame_valid c) (by omega)
     (by change 1160 + 8 ≤ 1704; decide)
 
-def shortPool (s : Cpu) := regionSlice (Crypto.BlsFp2Inverse.X86_64.pool (inverseBase s)) 0 48
+def shortPool (s : Cpu) := regionSlice (Crypto.BlsFp2Inverse.X86_64.pool hasADX (inverseBase s)) 0 48
+
+theorem pool_bytes (s : Cpu) : (Crypto.BlsFp2Inverse.X86_64.pool hasADX (inverseBase s)).bytes = 56 := by
+  cases ‹FeatureProfile› with
+  | mk fast => cases fast <;> rfl
 
 theorem short_pool_valid {base : Val} (c : Invocation base) : (shortPool c.cpu).Valid :=
-  regionSlice_valid _ _ _ c.poolValid (by change 48 ≤ 56; decide)
+  regionSlice_valid _ _ _ c.poolValid (by rw [pool_bytes]; decide)
 
 theorem short_pool_held {base : Val} (c : Invocation base) (p : Val)
     (held : (shortPool c.cpu).Contains p) : constants c.cpu p :=
-  .inr (.inr (regionSlice_inside _ _ _ c.poolValid (by change 48 ≤ 56; decide) p held))
+  .inl <| .inr (.inr (.inl (regionSlice_inside _ _ _ c.poolValid (by rw [pool_bytes]; decide) p held)))
 
 theorem short_pool_match {base : Val} (c : Invocation base) {s : Cpu} (ctx : Context c.cpu s) :
     readLimbs s.mem (shortPool c.cpu).base = Crypto.BlsFpNeg.modulusWords := by
   have ready : readLimbs c.cpu.mem (shortPool c.cpu).base = Crypto.BlsFpNeg.modulusWords := by
-    change readLimbs c.cpu.mem ((Crypto.BlsFp2Inverse.X86_64.pool (inverseBase c.cpu)).base + 0#64) = _
+    change readLimbs c.cpu.mem ((Crypto.BlsFp2Inverse.X86_64.pool hasADX (inverseBase c.cpu)).base + 0#64) = _
     rw [BitVec.add_zero]
     exact c.poolMatch
   rw [← ready, limbs_view, limbs_view]
@@ -121,25 +127,85 @@ open Crypto.HMACSHA256.ARM64 (read64_eq_of_cells)
 open Crypto.ARM64.Imported (caller_region_contains_offset)
 
 private theorem pool_word {base : Val} (c : Invocation base) {child : Cpu} (ctx : Context c.cpu child) :
-    child.mem.readSize .q ((Crypto.BlsFp2Inverse.X86_64.pool (inverseBase c.cpu)).base + 48#64) =
-      c.cpu.mem.readSize .q ((Crypto.BlsFp2Inverse.X86_64.pool (inverseBase c.cpu)).base + 48#64) := by
+    child.mem.readSize .q ((Crypto.BlsFp2Inverse.X86_64.pool hasADX (inverseBase c.cpu)).base + 48#64) =
+      c.cpu.mem.readSize .q ((Crypto.BlsFp2Inverse.X86_64.pool hasADX (inverseBase c.cpu)).base + 48#64) := by
   rw [byteView_read64, byteView_read64]
   apply read64_eq_of_cells
   intro i
   rw [BitVec.add_assoc, ← BitVec.ofNat_add]
   apply ctx.constants
-  exact .inr (.inr (caller_region_contains_offset _ c.poolValid _ (by
-    change 48 + Fin.val i < 56
-    omega)))
+  exact .inl <| .inr (.inr (.inl (caller_region_contains_offset _ c.poolValid _ (by
+    rw [pool_bytes]; omega))))
 
 theorem kept_pool {base : Val} (c : Invocation base) {s : Cpu} (ctx : Context c.cpu s) :
-    let pool := Crypto.BlsFp2Inverse.X86_64.pool (inverseBase c.cpu)
+    let pool := Crypto.BlsFp2Inverse.X86_64.pool hasADX (inverseBase c.cpu)
     Crypto.BlsFpNeg.ARM64.readWords (byteView s.mem) pool.base = Crypto.BlsFpNeg.modulusWords ∧
       s.mem.readSize .q (pool.base + 48#64) = BitVec.ofNat 64 Crypto.BlsFpMul.negInverse := by
   have first := short_pool_match c ctx
   change readLimbs s.mem
-      ((Crypto.BlsFp2Inverse.X86_64.pool (inverseBase c.cpu)).base + 0#64) = _ at first
+      ((Crypto.BlsFp2Inverse.X86_64.pool hasADX (inverseBase c.cpu)).base + 0#64) = _ at first
   rw [BitVec.add_zero, limbs_view] at first
   exact ⟨first, (pool_word c ctx).trans c.inverseMatch⟩
+
+
+open Crypto.X86_64 (Event)
+open Crypto.X86_64.Linked (Family LinkedReplay)
+open Crypto.BlsFp6Mul.X86_64 (Subset permits_weaken)
+
+theorem weaken_replay {Kind : Type} {image : Family Kind} {a b : Authority} {s t : Cpu}
+    {events : List Event} (rights : Subset a b) (run : LinkedReplay image a s events t) :
+    LinkedReplay image b s events t := by
+  induction run with
+  | nil => exact .nil _
+  | step live fetched form observed grants _ ih =>
+    exact .step live fetched form observed (permits_weaken rights grants) ih
+
+theorem arithmetic_fit (s : Cpu) (op : BlsFp2MulStandard.Operation) :
+    48 ≤ (arithmeticPool s op).bytes := by
+  cases ‹FeatureProfile› with
+  | mk fast => cases fast <;> cases op <;> first | (change 48 ≤ 48; decide) | (change 48 ≤ 56; decide)
+
+theorem arithmetic_match {base : Val} (c : Invocation base) {s : Cpu} (ctx : Context c.cpu s)
+    (op : BlsFp2MulStandard.Operation) :
+    Crypto.BlsFpNeg.ARM64.readWords (byteView s.mem) (arithmeticPool c.cpu op).base = Crypto.BlsFpNeg.modulusWords := by
+  have matchAt := c.arithmeticMatch op
+  rw [limbs_view] at matchAt
+  refine Eq.trans ?_ matchAt
+  have width := arithmetic_fit c.cpu op
+  let area := arithmeticPool c.cpu op
+  have valid := c.arithmeticValid op
+  change area.base.toNat + area.bytes ≤ 2^64 at valid
+  change 48 ≤ area.bytes at width
+  apply words_agree
+  · change area.base.toNat + 48 ≤ 2^64
+    omega
+  · intro p hit
+    apply ctx.constants
+    refine .inr ⟨op, ?_⟩
+    change area.base.toNat ≤ p.toNat ∧ p.toNat < area.base.toNat + 48 at hit
+    change area.base.toNat ≤ p.toNat ∧ p.toNat < area.base.toNat + area.bytes
+    omega
+
+theorem arithmetic_inverse {base : Val} (c : Invocation base) {s : Cpu} (ctx : Context c.cpu s) :
+    s.mem.readSize .q ((arithmeticPool c.cpu .multiply).base + 48#64) = BitVec.ofNat 64 Crypto.BlsFpMul.negInverse := by
+  refine Eq.trans ?_ c.arithmeticInverse
+  rw [byteView_read64, byteView_read64]
+  apply read64_eq_of_cells
+  intro i
+  rw [BitVec.add_assoc, ← BitVec.ofNat_add]
+  apply ctx.constants
+  have w : (arithmeticPool c.cpu .multiply).bytes = 56 := by
+    cases ‹FeatureProfile› with | mk fast => cases fast <;> rfl
+  exact .inr ⟨_, caller_region_contains_offset _ (c.arithmeticValid .multiply) _ (by rw [w]; omega)⟩
+
+theorem arithmetic_read {base : Val} (c : Invocation base) (op : BlsFp2MulStandard.Operation) :
+    Read (arithmeticPool c.cpu op) c.authority :=
+  fun p h => c.readConstants p (.inr ⟨op, h⟩)
+
+theorem read_value (l : Layout) (m : Mem) (a : Operand) :
+    (Crypto.BlsFp6Neg.readFp2 (byteView m) (a.address l)).values = read l m a := by
+  unfold read
+  simp only [limbs_view]
+  rfl
 
 end Crypto.BlsFp6Inverse.X86_64

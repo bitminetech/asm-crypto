@@ -5,7 +5,7 @@ namespace Crypto.BlsFp6Inverse.RISCV64
 open Crypto.Baseline
 open Crypto.RISCV64 (CPU Addr Access Reg)
 open Crypto.BlsFp6Mul (reduced)
-open Crypto.BlsFpPow.RISCV64 (ReadSame)
+open Crypto.BlsFpPow.RISCV64.Standard (ReadSame)
 open Crypto.BlsFpMul.RISCV64 (readLimbs)
 open Crypto.Keccak256 (byteLength)
 open Crypto.ARM64.Imported (caller_region_contains_offset read8_of_cell canExec_cells_eq)
@@ -17,7 +17,7 @@ private theorem quadratic_permissions {base : Addr} {c : Crypto.BlsFp2Inverse.RI
   induction path with
   | empty => rfl
   | segment _ _ replay => exact Crypto.BlsFp2Inverse.RISCV64.segment_permissions replay p
-  | inverse _ _ native => exact Crypto.BlsFpInverse.RISCV64.native_permissions native p
+  | inverse _ _ native => exact Crypto.BlsFpInverse.RISCV64.Standard.native_permissions native p
   | append _ _ first last => exact last.trans first
 
 private theorem quadratic_access {base : Addr} {c : Crypto.BlsFp2Inverse.RISCV64.Invocation base}
@@ -27,7 +27,7 @@ private theorem quadratic_access {base : Addr} {c : Crypto.BlsFp2Inverse.RISCV64
   induction path with
   | empty => exact grant
   | segment _ _ replay => exact Crypto.BlsFp2Inverse.RISCV64.permitted_after replay a grant
-  | inverse _ _ native => exact Crypto.BlsFpInverse.RISCV64.native_preserves_access native a grant
+  | inverse _ _ native => exact Crypto.BlsFpInverse.RISCV64.Standard.native_preserves_access native a grant
   | append _ _ first last => exact last (first grant)
 
 def AbiRegs : List Reg :=

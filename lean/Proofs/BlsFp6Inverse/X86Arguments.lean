@@ -3,6 +3,8 @@ import Proofs.BlsFp2Neg.X86Entry
 
 namespace Crypto.BlsFp6Inverse.X86_64
 
+variable [FeatureProfile]
+
 open X86
 open Crypto.ChaCha20.X86_64 (execute)
 open Crypto.BlsFp2Neg.X86_64 (lea_reg)

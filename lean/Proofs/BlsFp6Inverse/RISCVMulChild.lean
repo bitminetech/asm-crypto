@@ -1,229 +1,201 @@
-import Proofs.BlsFp6Inverse.RISCVShortBounds
-import Proofs.BlsFp2Mul.RISCVEqual
+import Proofs.BlsFp6Inverse.RISCVChildBounds
+import Proofs.BlsFp2MulStandard.RISCVClipped
+import Proofs.BlsFp6Inverse.RISCVInverseStage
+import Proofs.BlsFp6Inverse.RISCVSquareStage
+
+set_option maxRecDepth 18000
+set_option maxHeartbeats 450000
 
 namespace Crypto.BlsFp6Inverse.RISCV64
 
-open Crypto.RISCV64 (CPU Addr Reg Access Memory)
-open Crypto.Baseline (Region BorrowScope)
-open Crypto.BlsFp6Neg (fp2Region readFp2)
+open Crypto.Baseline
+open Crypto.RISCV64 (CPU Addr Reg)
 open Crypto.BlsFp6Mul (reduced product_reference)
-open Crypto.BlsFp6Mul.RISCV64 (view restrictMem restricted_read8 restricted_read64 restricted_exec
-  restricted_scope restrict_reads restrict_writes view_read_coefficients default_view_read_words
-  view_register view_mem)
-open Crypto.BlsFp2Square.RISCV64 (ReadWindow)
-open Crypto.BlsFp2Inverse.RISCV64 (range_read poolArea)
-open Crypto.BlsFpPow.RISCV64 (ReadSame)
+open Crypto.BlsFp6Mul.RISCV64 (view restrictMem view_read_coefficients view_register view_mem)
 open Crypto.BlsFpNeg (ofLE_words)
 open Crypto.HMACSHA256.RISCV64 (frameSlot)
-open Crypto.Keccak256 (byteLength)
-open Crypto.BlsFp12Conjugate (slice_valid slice_inside)
-open Crypto.ARM64.Imported (caller_region_contains_offset)
 
-private theorem mul_text {start s : CPU} (rip : s.pc = (anchor start riscvMulDelta).pc)
-    (j : BlsFp2Mul.RISCV64.Image) :
-    BlsFp2Mul.RISCV64.extent s j = (Image.multiply j).region start := by
-  unfold BlsFp2Mul.RISCV64.extent Image.region
-  rw [multiply_at rip]
-  rfl
+namespace Mul
+export Crypto.BlsFp2MulStandard.RISCV64 (Resources Invocation Image parameters extent)
+end Mul
 
-private theorem mul_stack {start curr : CPU} (sp : curr.reg 2#5 = (layout start).workBase) :
-    BlsFp2Mul.RISCV64.stack curr = childFrame start 384 := by
-  change Region.mk (curr.reg 2#5 - 384#64) 384 = Region.mk ((layout start).workBase - 384#64) 384
-  rw [sp]
+private theorem multiply_pool {start child : CPU} (pc : child.pc = (anchor start riscvMulDelta).pc)
+    (o : Crypto.BlsFp2MulStandard.Operation) : Crypto.BlsFp2MulStandard.RISCV64.constants child o = arithmeticPool start (id o) := by
+  cases o <;> simp only [Crypto.BlsFp2MulStandard.RISCV64.constants, arithmeticPool, pc, anchor, id,
+    Crypto.BlsFp2MulStandard.RISCV64.constants, BitVec.add_assoc] <;> rfl
 
-private theorem mul_pool {origin s : CPU} (pc : s.pc = (anchor origin riscvMulDelta).pc) :
-    BlsFp2Mul.RISCV64.constants s = poolArea (inverseBase origin) := by
-  change s.pc = origin.pc + BitVec.ofInt 64 riscvMulDelta at pc
-  unfold BlsFp2Mul.RISCV64.constants poolArea inverseBase anchor
-    Crypto.BlsFpInverse.RISCV64.poolArea Crypto.BlsFp2Inverse.RISCV64.inverseAt
-    Crypto.BlsFpInverse.RISCV64.powAt Crypto.BlsFpPow.RISCV64.poolArea Crypto.BlsFpPow.RISCV64.calleeBase
-  rw [pc]
-  apply congrArg (fun p => Region.mk p 56)
-  simp only [BitVec.add_assoc]
-  rfl
+theorem multiply_stack {origin child : CPU} {i : Fin 8} {src b : Operand} {off : Nat}
+    (entry : Entered origin child ⟨i, .multiply src b⟩ off) :
+    Crypto.BlsFp2MulStandard.RISCV64.stack child = childFrame origin 304 := by
+  change Region.mk (child.reg 2#5 - 304#64) 304 = Region.mk ((layout origin).workBase - 304#64) 304
+  rw [entry.pointers.work]
 
-private theorem readable_image {scope : BorrowScope} {bytes : List (Array UInt8)} {base : Addr}
-    {s : CPU} (loaded : Crypto.P256.ModAdd.RISCV64.Linked.Loaded bytes base s.mem) :
-    Crypto.P256.ModAdd.RISCV64.Linked.Loaded bytes base (view scope s).mem := by
-  intro i h
-  change UInt8.ofBitVec ((restrictMem scope s.mem).read8 (base + BitVec.ofNat 64 i)) = _
-  rw [restricted_read8]
-  exact loaded i h
-
-noncomputable def nested_multiply_inputs {base : Addr} (c : Invocation base) {s : CPU}
-    (ctx : Context c s) (i : Fin 8) (a b : Operand) {off : Nat}
-    (go : Entered c.cpu s ⟨i, .multiply a b⟩ off)
-    (even : off % 2 = 0) (sa : a.group ≠ .result) (sb : b.group ≠ .result)
-    (aCan : reduced (read (layout c.cpu) s.mem a)) (bCan : reduced (read (layout c.cpu) s.mem b)) :
-    BlsFp2Mul.RISCV64.Invocation (anchor c.cpu riscvMulDelta).pc := by
-  let sc := BlsFp2Mul.RISCV64.parameters s
-  let cpu := view sc s
-  have pc : s.pc = (anchor c.cpu riscvMulDelta).pc := go.pc
-  have ri : ∀ j, BlsFp2Mul.RISCV64.extent cpu j = (Image.multiply j).region c.cpu := mul_text pc
-  have sameScope : BlsFp2Mul.RISCV64.parameters cpu = sc := rfl
-  have ru : BlsFp2Mul.RISCV64.destination cpu = fp2Region (((Operand.work i).address (layout c.cpu))) := by
-    change fp2Region (s.reg 10#5) = _
-    have dst : s.reg 10#5 = ((Operand.work i).address (layout c.cpu)) := go.argument0 (.work i) rfl
-    rw [dst]
-  have ra : BlsFp2Mul.RISCV64.left cpu = fp2Region ((a.address (layout c.cpu))) := by
-    change fp2Region (s.reg 11#5) = _
-    have src : s.reg 11#5 = (a.address (layout c.cpu)) := go.argument1 a rfl
-    rw [src]
-  have rb : BlsFp2Mul.RISCV64.right cpu = fp2Region ((b.address (layout c.cpu))) := by
-    change fp2Region (s.reg 12#5) = _
-    have src : s.reg 12#5 = (b.address (layout c.cpu)) := go.argument2 b rfl
-    rw [src]
-  have rs : BlsFp2Mul.RISCV64.stack cpu = childFrame c.cpu 384 := mul_stack go.pointers.work
-  have rt : BlsFp2Mul.RISCV64.constants cpu = poolArea (inverseBase c.cpu) := mul_pool (s := s) pc
-  have sValid := child_frame_valid c (n := 384) (by decide)
-  have lValid := a.valid (valid_layout c)
-  have rValid := b.valid (valid_layout c)
-  have dValid := (Operand.work i).valid (valid_layout c)
-  have link : (s.reg 1#5).toNat % 2 = 0 := by
-    rw [go.link, BitVec.toNat_add, BitVec.toNat_ofNat, Nat.mod_mod_of_dvd _ (by decide : 2 ∣ 2^64)]
-    have evenBase := c.mapped.aligned .wrapper
-    change c.cpu.pc.toNat % 2 = 0 at evenBase
-    omega
-  have aHeld {p : Addr}
-      (h : (BlsFp2Mul.RISCV64.left cpu).Contains p ∨ (BlsFp2Mul.RISCV64.right cpu).Contains p) :
-      sc.protected p := by
-    rw [← sameScope]
-    by_cases w : (BlsFp2Mul.RISCV64.destination cpu).Contains p
-    · exact .inr (.inl w)
-    · exact .inl (.inr (.inr ⟨h, w⟩))
-  have addr (j : BlsFp2Mul.RISCV64.Image) : j.addr cpu = (Image.multiply j).address c.cpu :=
-    congrArg Region.base (ri j)
-  have childPlaced : BlsFp2Mul.RISCV64.Placed cpu cpu := by
-    refine ⟨?_, ?_, ?_⟩
-    · intro j
-      rw [addr]
-      exact readable_image (ctx.mapped.code (.multiply j))
-    · intro j
-      rw [addr]
-      exact (restricted_exec (scope := sc) (fun i hi => by
-        rw [← sameScope]
-        exact .inl (.inl ⟨j, ri j ▸ caller_region_contains_offset _ (show ((Image.multiply j).region c.cpu).Valid from (c.placement (.multiply j)).window.noWrap) _ hi⟩))).trans
-          (ctx.mapped.exec (.multiply j))
-    · intro j; rw [addr]; exact ctx.mapped.aligned (.multiply j)
-  have poolRead : ReadWindow (poolArea (inverseBase c.cpu)) s.mem :=
-    range_read c.pool.extent c.pool.aligned (fun p hit => ctx.canRead p (c.readConstants p (.inr (.inr hit))))
-  have poolSame : ReadSame s.mem c.cpu.mem (poolArea (inverseBase c.cpu)) :=
-    fun p hit => ctx.constant p (.inr (.inr hit))
-  have stackHeld (p : Addr) (hit : (childFrame c.cpu 384).Contains p) := child_frame_inside c (by decide) p hit
+noncomputable def multiply_invocation {base : Addr} (c : Invocation base) {child : CPU} {off : Nat}
+    (i : Fin 8) (src b : Operand) (entry : Entered c.cpu child ⟨i, .multiply src b⟩ off)
+    (ctx : Context c child) (even : off % 2 = 0) (source : Operand.work i ≠ src) (second : Operand.work i ≠ b)
+    (ready : reduced (read (layout c.cpu) child.mem src)) (readyB : reduced (read (layout c.cpu) child.mem b)) :
+    Mul.Invocation (Image.address c.cpu (.multiply .wrapper)) := by
+  apply Crypto.BlsFp2MulStandard.RISCV64.clipped
+  let dst := Operand.work i
+  have pc : child.pc = (anchor c.cpu riscvMulDelta).pc := entry.pc
+  have img (j : Mul.Image) : j.addr child = (Image.multiply j).address c.cpu := by
+    cases j <;> simp only [Image.address, Crypto.BlsFp2MulStandard.RISCV64.Image.addr, pc]
+  have si : Crypto.BlsFp2MulStandard.RISCV64.leftInput child = src.region (layout c.cpu) := by
+    change (⟨child.reg 10#5, 96⟩ : Region) = _
+    rw [entry.argument0 src rfl]
+    rfl
+  have sd : Crypto.BlsFp2MulStandard.RISCV64.destination child = dst.region (layout c.cpu) := by
+    change (⟨child.reg 12#5, 96⟩ : Region) = _
+    rw [entry.argument2 dst rfl]
+    rfl
+  have sb : Crypto.BlsFp2MulStandard.RISCV64.rightInput child = b.region (layout c.cpu) := by
+    change (⟨child.reg 11#5, 96⟩ : Region) = _
+    rw [entry.argument1 b rfl]
+    rfl
+  have st := multiply_stack entry
+  have pool := multiply_pool pc
+  have valid := valid_layout c
+  have stackHeld (p : Addr) (yes : (Crypto.BlsFp2MulStandard.RISCV64.stack child).Contains p) : (scope c.cpu).exclusive p :=
+    .inr (child_inside c p (child_frame_inside c (by decide) p (st ▸ yes)))
+  have dstHeld (p : Addr) (yes : (Crypto.BlsFp2MulStandard.RISCV64.destination child).Contains p) : (scope c.cpu).exclusive p :=
+    output_exclusive c i p (sd ▸ yes)
+  have code (j : Mul.Image) : Mul.extent child j = (Image.multiply j).region c.cpu := by
+    unfold Mul.extent Image.region Image.bytes
+    rw [img]
+  have poolHeld (o : Crypto.BlsFp2MulStandard.Operation) (p : Addr) (h : (Crypto.BlsFp2MulStandard.RISCV64.constants child o).Contains p) :
+      (scope c.cpu).shared p := .inr (.inl (.inr ⟨_, pool o ▸ h⟩))
   refine {
-    cpu := cpu
+    cpu := child
     pc := pc
-    placed := childPlaced
-    grants := ?_
-    authority := sameScope.symm ▸ restricted_scope sc s.mem
-    codeValid := fun j => (ri j).symm ▸ (show ((Image.multiply j).region c.cpu).Valid from (c.placement (.multiply j)).window.noWrap)
-    constantValid := rt.symm ▸ c.pool.extent
-    leftValid := ra.symm ▸ lValid
-    rightValid := rb.symm ▸ rValid
-    resultValid := ru.symm ▸ dValid
-    stackValid := rs.symm ▸ sValid
-    stackSepCode := ?_
-    stackSepPool := ?_
-    stackSepLeft := by rw [rs, ra]; exact fun p h => a.outsideChild (valid_layout c) h.2 (stackHeld p h.1)
-    stackSepRight := by rw [rs, rb]; exact fun p h => b.outsideChild (valid_layout c) h.2 (stackHeld p h.1)
-    stackSepResult := by rw [rs, ru]; exact fun p h => (Operand.work i).outsideChild (valid_layout c) h.2 (stackHeld p h.1)
-    resultSepCode := ?_
-    resultSepPool := ?_
-    leftAlias := by rw [ru, ra]; exact operand_alias (valid_layout c) i a
-    rightAlias := by rw [ru, rb]; exact operand_alias (valid_layout c) i b
-    leftCanonical := ?_
-    rightCanonical := ?_
+    placed := ⟨fun j => img j ▸ ctx.mapped.code (.multiply j),
+      fun j => img j ▸ ctx.mapped.exec (.multiply j),
+      fun j => img j ▸ ctx.mapped.aligned (.multiply j)⟩
+    grants := {
+      left := si.symm ▸ read_operand c ctx src
+      right := sb.symm ▸ read_operand c ctx b
+      table := fun o => (pool o).symm ▸ arithmetic_read c ctx (id o)
+      result := sd.symm ▸ write_operand c ctx i
+      stackRead := st.symm ▸ child_read c ctx (by decide) (by decide)
+      stackWrite := st.symm ▸ child_write c ctx (by decide) (by decide) }
+    codeValid := fun j => (code j).symm ▸ (c.placement (.multiply j)).window.noWrap
+    constantValid := fun o => (pool o).symm ▸ (c.arithmetic (id o)).extent
+    resultValid := sd.symm ▸ dst.valid valid
+    stackValid := st.symm ▸ child_frame_valid c (by decide)
+    stackSepCode := fun j p h => c.separated p (stackHeld p h.1) (.inl ⟨.multiply j, code j ▸ h.2⟩)
+    stackSepPool := fun o p h => c.separated p (stackHeld p h.1) (poolHeld o p h.2)
+    stackSepResult := fun p h => dst.outsideChild valid (sd ▸ h.2) (child_frame_inside c (by decide) p (st ▸ h.1))
+    resultSepCode := fun j p h => c.separated p (dstHeld p h.1) (.inl ⟨.multiply j, code j ▸ h.2⟩)
+    resultSepPool := fun o p h => c.separated p (dstHeld p h.1) (poolHeld o p h.2)
+    leftValid := si.symm ▸ src.valid valid
+    stackSepLeft := fun p h => src.outsideChild valid (si ▸ h.2) (child_frame_inside c (by decide) p (st ▸ h.1))
+    outputLeft := by rw [sd, si]; exact Operand.disjoint valid source
+    leftCanonical := by rw [si]; exact ready
+    alignedLeft := si.symm ▸ address_aligned c src
+    rightValid := sb.symm ▸ b.valid valid
+    stackSepRight := fun p h => b.outsideChild valid (sb ▸ h.2) (child_frame_inside c (by decide) p (st ▸ h.1))
+    outputRight := by rw [sd, sb]; exact Operand.disjoint valid second
+    rightCanonical := by rw [sb]; exact readyB
+    alignedRight := sb.symm ▸ address_aligned c b
+    alignedResult := sd.symm ▸ address_aligned c dst
+    modulusValue := fun o => (congrArg Region.base (pool o)).symm ▸ arithmetic_match c ctx (id o)
+    negInverseValue := (congrArg Region.base (pool .multiply)).symm ▸ arithmetic_inverse c ctx
     alignedStack := ?_
-    alignedReturn := link
-    alignedResult := by rw [ru]; exact address_aligned c (.work i)
-    alignedLeft := by rw [ra]; exact address_aligned c a
-    alignedRight := by rw [rb]; exact address_aligned c b
-    modulusValue := ?_
-    negInverseValue := ?_
-  }
-  · refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
-    · exact restrict_reads (ra.symm ▸ lValid) (ra.symm ▸ read_operand c ctx a sa) (fun _ h => aHeld (.inl h))
-    · exact restrict_reads (rb.symm ▸ rValid) (rb.symm ▸ read_operand c ctx b sb) (fun _ h => aHeld (.inr h))
-    · apply restrict_reads (rt.symm ▸ c.pool.extent)
-      · rw [rt]
-        exact poolRead
-      · intro p h; rw [← sameScope]; exact .inl (.inr (.inl h))
-    · apply restrict_writes (ru.symm ▸ dValid) (ru.symm ▸ write_operand c ctx i)
-      intro p h; rw [← sameScope]; exact .inl h
-    · apply restrict_reads (rs.symm ▸ sValid) (rs.symm ▸ child_read c ctx (by decide : 384 ≤ 1248) (by decide))
-      intro p h; rw [← sameScope]; exact .inr (.inr h)
-    · apply restrict_writes (rs.symm ▸ sValid) (rs.symm ▸ child_write c ctx (by decide : 384 ≤ 1248) (by decide))
-      intro p h; rw [← sameScope]; exact .inr h
-  · intro j; rw [rs, ri]
-    exact fun p h => c.separated p (.inr (child_inside c p (stackHeld p h.1))) (.inl ⟨.multiply j, h.2⟩)
-  · rw [rs, rt]
-    exact fun p h => c.separated p (.inr (child_inside c p (stackHeld p h.1))) (.inr (.inl (.inr (.inr h.2))))
-  · intro j; rw [ru, ri]
-    exact fun p h => c.separated p (output_exclusive c i p h.1) (.inl ⟨.multiply j, h.2⟩)
-  · rw [ru, rt]
-    exact fun p h => c.separated p (output_exclusive c i p h.1) (.inr (.inl (.inr (.inr h.2))))
-  · rw [ra]
-    change (readFp2 (restrictMem sc s.mem) ((a.address (layout c.cpu)))).canonical
-    rw [view_read_coefficients]
-    exact aCan
-  · rw [rb]
-    change (readFp2 (restrictMem sc s.mem) ((b.address (layout c.cpu)))).canonical
-    rw [view_read_coefficients]
-    exact bCan
-  · change (s.reg 2#5).toNat % 16 = 0
-    rw [go.pointers.work]
+    alignedReturn := ?_ }
+  · change (child.reg 2#5).toNat % 16 = 0
+    rw [entry.pointers.work]
+    have aligned := c.stackAligned
+    have room := c.stackAvailable
+    change 1840 ≤ _ at room
+    have endpoint := Crypto.HMACSHA256.frame_base_end (c.cpu.reg 2) 592 (by omega)
     change (c.cpu.reg 2 - 592#64).toNat % 16 = 0
-    rw [BitVec.toNat_sub, Nat.mod_mod_of_dvd _ (by decide : 16 ∣ 2^64), Nat.add_mod,
-      show (c.cpu.reg 2).toNat % 16 = 0 from c.stackAligned]
-    decide
-  · rw [rt]
-    change BlsFpNeg.ARM64.readWords (restrictMem sc s.mem) (poolArea (inverseBase c.cpu)).base = _
-    rw [default_view_read_words]
-    exact (poolSame.limbs c.pool.extent (by change 48 ≤ 56; decide)).trans c.poolMatch
-  · rw [rt, view_mem, restricted_read64]
-    exact (poolSame.word c.pool.extent 48 (by change 48 + 8 ≤ 56; decide)).trans c.inverseMatch
-
-set_option maxRecDepth 16000 in
-set_option maxHeartbeats 6500000 in
-theorem multiply_execution {base : Addr} (c : Invocation base) {s : CPU}
-    (ctx : Context c s) (i : Fin 8) (a b : Operand) {off : Nat}
-    (go : Entered c.cpu s ⟨i, .multiply a b⟩ off)
-    (even : off % 2 = 0) (sa : a.group ≠ .result) (sb : b.group ≠ .result)
-    (aCan : reduced (read (layout c.cpu) s.mem a)) (bCan : reduced (read (layout c.cpu) s.mem b)) :
-    ∃ out, ChildResult c s out ⟨i, .multiply a b⟩
-      (BlsFp2Mul.RISCV64.trace (view (BlsFp2Mul.RISCV64.parameters s) s)) := by
-  let scope := BlsFp2Mul.RISCV64.parameters s
-  let inner := nested_multiply_inputs c ctx i a b go even sa sb aCan bCan
-  obtain ⟨native, result⟩ := BlsFp2Mul.RISCV64.full_execution inner
-  obtain ⟨out, path, agrees, advanced, unchanged⟩ := restore_multiply c native go.pc s rfl ctx
-  have regs (r : Reg) :
-      (BlsFp2Mul.RISCV64.complete inner.cpu).reg r = out.reg r :=
-    (congrArg (fun x : CPU => x.reg r) agrees).trans (view_register _ _ _)
-  have returned : out.pc = s.reg 1#5 :=
-    (congrArg CPU.pc agrees).symm.trans result.returns
-  have outside (p : Addr) (avoidStack : ¬(layout c.cpu).child.Contains p)
-      (avoidOutput : ¬((Operand.work i).region (layout c.cpu)).Contains p) :
+    omega
+  · change (child.reg 1#5).toNat % 2 = 0
+    rw [entry.link, BitVec.toNat_add, BitVec.toNat_ofNat, Nat.mod_mod_of_dvd _ (by decide : 2 ∣ 2^64)]
+    have codeEven := c.mapped.aligned .wrapper
+    change c.cpu.pc.toNat % 2 = 0 at codeEven
+    omega
+theorem multiply_run {base : Addr} (c : Invocation base) {s : CPU} {off : Nat}
+    (i : Fin 8) (src b : Operand) (entry : Entered c.cpu s ⟨i, .multiply src b⟩ off)
+    (ctx : Context c s) (even : off % 2 = 0) (source : Operand.work i ≠ src) (second : Operand.work i ≠ b)
+    (ready : reduced (read (layout c.cpu) s.mem src)) (readyB : reduced (read (layout c.cpu) s.mem b)) :
+    let cpu := view (Mul.parameters s) s
+    ∃ out, ChildResult c s out ⟨i, .multiply src b⟩ (Crypto.BlsFp2MulStandard.RISCV64.trace cpu) := by
+  let call := multiply_invocation c i src b entry ctx even source second ready readyB
+  let cpu := view (Mul.parameters s) s
+  have located : s.pc = (anchor c.cpu riscvMulDelta).pc := entry.pc
+  obtain ⟨path, result⟩ := Crypto.BlsFp2MulStandard.RISCV64.full_execution call
+  obtain ⟨out, replay, viewOut, ctxOut, frame⟩ := restore_multiply c path located s rfl ctx
+  have x0 := entry.argument2 (.work i) rfl
+  have x1 := entry.argument0 src rfl
+  have untouched (p : Addr) (outside : ¬(layout c.cpu).child.Contains p)
+      (except : ¬((Operand.work i).region (layout c.cpu)).Contains p) :
       out.mem.cells p = s.mem.cells p := by
-    apply unchanged p
-    intro h
-    rcases h with outHit | stackHit
-    · apply avoidOutput
-      change (fp2Region (s.reg 10#5)).Contains p at outHit
-      rw [go.argument0 (.work i) rfl] at outHit
-      exact outHit
-    · exact avoidStack (child_frame_inside c (by decide : 384 ≤ 1248) p (mul_stack go.pointers.work ▸ stackHit))
-  refine ⟨out, ⟨path, advanced, ⟨?_, ?_⟩, outside, returned, (regs _).symm.trans result.stack, ?_⟩⟩
-  · have numeric := result.value
-    change (readFp2 (BlsFp2Mul.RISCV64.complete inner.cpu).mem (s.reg 10#5)).values =
-      BlsFp2Mul.reference (readFp2 (restrictMem scope s.mem) (s.reg 11#5)).bytes
-        (readFp2 (restrictMem scope s.mem) (s.reg 12#5)).bytes at numeric
-    rw [congrArg CPU.mem agrees, view_mem, view_read_coefficients, view_read_coefficients, view_read_coefficients,
-      go.argument0 (.work i) rfl, go.argument1 a rfl, go.argument2 b rfl, ← product_reference] at numeric
-    simpa only [read, BlsFp6MulV.representative, BlsFp2Add.Coefficients.bytes,
-      BlsFp2Add.Coefficients.values, ofLE_words] using numeric
-  · intro op distinct
-    exact preserved_read (valid_layout c) distinct.symm outside
-  · exact kept_of_saved ⟨(regs _).symm.trans result.platform.1, (regs _).symm.trans result.platform.2⟩
-      (fun j => (regs _).symm.trans (result.saved j))
+    apply frame
+    intro written
+    rcases written with dst | child
+    · change (⟨s.reg 12#5, 96⟩ : Region).Contains p at dst
+      rw [x0] at dst
+      exact except dst
+    · rw [multiply_stack entry] at child
+      exact outside (child_frame_inside c (by decide) p child)
+  have kept (r : Reg) : out.reg r = (Crypto.BlsFp2MulStandard.RISCV64.complete cpu).reg r :=
+    (view_register _ _ _).symm.trans (congrArg (fun q : CPU => q.reg r) viewOut.symm)
+  refine ⟨out, ⟨replay, ctxOut, ⟨?_, ?_⟩, untouched,
+    (congrArg CPU.pc viewOut).symm.trans result.returns,
+    (kept _).trans result.stack, ?_⟩⟩
+  · have eq := result.value
+    change (Crypto.BlsFp6Neg.readFp2 (Crypto.BlsFp2MulStandard.RISCV64.complete cpu).mem (s.reg 12#5)).values =
+      Crypto.BlsFp2MulStandard.ethlibReference (Crypto.BlsFp6Neg.readFp2 (restrictMem (Mul.parameters s) s.mem) (s.reg 10#5)).bytes
+        (Crypto.BlsFp6Neg.readFp2 (restrictMem (Mul.parameters s) s.mem) (s.reg 11#5)).bytes at eq
+    have mem : (Crypto.BlsFp2MulStandard.RISCV64.complete cpu).mem =
+        (view (Mul.parameters s) out).mem := congrArg CPU.mem viewOut
+    rw [mem, view_mem, view_read_coefficients, view_read_coefficients, view_read_coefficients, x0, x1, entry.argument1 b rfl, Crypto.BlsFp2MulStandard.ethlib_agreement _ _ (by rw [Crypto.BlsFp2Add.Coefficients.bytes, ofLE_words]; exact ready.1) (by rw [Crypto.BlsFp2Add.Coefficients.bytes, ofLE_words]; exact ready.2)
+        (by rw [Crypto.BlsFp2Add.Coefficients.bytes, ofLE_words]; exact readyB.1) (by rw [Crypto.BlsFp2Add.Coefficients.bytes, ofLE_words]; exact readyB.2), ← product_reference] at eq
+    simp only [Crypto.BlsFp6MulV.representative, Crypto.BlsFp2Add.Coefficients.bytes, ofLE_words] at eq
+    exact eq
+  · intro a different
+    exact preserved_read (valid_layout c) different.symm untouched
+  · exact kept_of_saved ⟨(kept _).trans result.platform.1, (kept _).trans result.platform.2⟩
+      (fun j => (kept _).trans (result.saved j))
+
+private theorem multiply_trace_across {a b : Addr} (one : a = b)
+    (s : Mul.Invocation a) (t : Mul.Invocation b)
+    (same : Crypto.BlsFp2MulStandard.RISCV64.SamePublic s.cpu t.cpu) :
+    Crypto.BlsFp2MulStandard.RISCV64.trace s.cpu = Crypto.BlsFp2MulStandard.RISCV64.trace t.cpu := by
+  cases one
+  exact Crypto.BlsFp2MulStandard.RISCV64.public_trace s t same
+
+theorem multiply_pair {base : Addr} (c d : Invocation base) {s t : CPU} {off : Nat}
+    (i : Fin 8) (src b : Operand) (left : Entered c.cpu s ⟨i, .multiply src b⟩ off)
+    (right : Entered d.cpu t ⟨i, .multiply src b⟩ off) (sc : Context c s) (tc : Context d t)
+    (even : off % 2 = 0) (source : Operand.work i ≠ src) (second : Operand.work i ≠ b)
+    (ls : reduced (read (layout c.cpu) s.mem src)) (lsB : reduced (read (layout c.cpu) s.mem b)) (rs : reduced (read (layout d.cpu) t.mem src)) (rsB : reduced (read (layout d.cpu) t.mem b))
+    (pc : c.cpu.pc = d.cpu.pc) (layoutEq : layout c.cpu = layout d.cpu) :
+    let trace := Crypto.BlsFp2MulStandard.RISCV64.trace (view (Mul.parameters s) s)
+    ∃ outL outR, ChildResult c s outL ⟨i, .multiply src b⟩ trace ∧
+      ChildResult d t outR ⟨i, .multiply src b⟩ trace := by
+  let a := multiply_invocation c i src b left sc even source second ls lsB
+  let rightCall := multiply_invocation d i src b right tc even source second rs rsB
+  have shared : Crypto.BlsFp2MulStandard.RISCV64.SamePublic a.cpu rightCall.cpu := by
+    refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
+    · change s.pc = t.pc
+      rw [left.pc, right.pc]
+      exact congrArg (fun p => p + BitVec.ofInt 64 riscvMulDelta) pc
+    · change s.reg 2#5 = t.reg 2#5
+      rw [left.pointers.work, right.pointers.work, layoutEq]
+    · change s.reg 12#5 = t.reg 12#5
+      rw [left.argument2 (.work i) rfl, right.argument2 (.work i) rfl, layoutEq]
+    · change s.reg 10#5 = t.reg 10#5
+      rw [left.argument0 src rfl, right.argument0 src rfl, layoutEq]
+    · change s.reg 11#5 = t.reg 11#5
+      rw [left.argument1 b rfl, right.argument1 b rfl, layoutEq]
+    · change s.reg 1#5 = t.reg 1#5
+      rw [left.link, right.link, pc]
+  have one : (Image.multiply .wrapper).address c.cpu = (Image.multiply .wrapper).address d.cpu :=
+    congrArg (fun p => p + BitVec.ofInt 64 riscvMulDelta) pc
+  have trace := multiply_trace_across one a rightCall shared
+  obtain ⟨outL, stepL⟩ := multiply_run c i src b left sc even source second ls lsB
+  obtain ⟨outR, stepR⟩ := multiply_run d i src b right tc even source second rs rsB
+  exact ⟨outL, outR, stepL, trace.symm ▸ stepR⟩
 
 end Crypto.BlsFp6Inverse.RISCV64

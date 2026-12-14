@@ -10,7 +10,7 @@ open Crypto.HMACSHA256.RISCV64 (FrameSlot frameSlot)
 open Crypto.AES128CTR.RISCV64 (Op observations observations_length observations_append linear_run_pc runDecoded run_keeps_register)
 open Crypto.P256.ModAdd.RISCV64 (sized_phase_public)
 open Crypto.BlsFp6Neg (readFp6)
-open Crypto.BlsFpPow.RISCV64 (ReadSame)
+open Crypto.BlsFpPow.RISCV64.Standard (ReadSame)
 open Crypto.BlsFpMul.RISCV64 (readLimbs)
 open Crypto.BlsFp6Mul (reduced coefficients)
 

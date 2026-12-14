@@ -1,14 +1,16 @@
-import Proofs.BlsFp6Inverse.X86Context
+import Proofs.BlsFp6Inverse.X86ChildBounds
 import Proofs.BlsFp2Inverse.X86Paired
 
 namespace Crypto.BlsFp6Inverse.X86_64
+
+variable [FeatureProfile]
 
 open X86 Crypto.Baseline
 open Crypto.X86_64 (byteView byteView_read64)
 open Crypto.HMACSHA256 (regionSlice regionSlice_valid regionSlice_inside stackRegion frame_base_end)
 open Crypto.ARM64.Imported (caller_region_contains_offset)
 open Crypto.HMACSHA256.ARM64 (read64_eq_of_cells)
-open Crypto.BlsFp2SignBit.X86_64 (childAuthority child_scoped)
+open Crypto.BlsFp2Inverse.X86_64 (childAuthority)
 open Crypto.BlsFpMul.X86_64 (readLimbs Readable)
 open Crypto.BlsFp12Conjugate (words_agree)
 open Crypto.BlsFp6Mul (reduced)
@@ -23,7 +25,7 @@ end Quadratic
 def inverseSite : Site := ⟨4, .inverse (.work 3)⟩
 
 def inverseAuthority {base : Val} (c : Invocation base) (child : Cpu) :=
-  childAuthority c.authority (Quadratic.scope (inverseBase c.cpu) child)
+  childAuthority c.authority (Quadratic.scope hasADX (inverseBase c.cpu) child)
 
 private theorem nested_frame {origin child : Cpu} {off : Nat} (atChild : Entered origin child inverseSite off) :
     Quadratic.frame child = regionSlice (frame origin) 0 1160 := by
@@ -47,7 +49,7 @@ theorem frame_child {base : Val} (c : Invocation base) {child : Cpu} {off : Nat}
 
 private theorem read_constants {base : Val} (c : Invocation base) {child : Cpu}
     (ctx : Context c.cpu child) (area : Region) (valid : area.Valid) (fits : 48 ≤ area.bytes)
-    (included : ∀ p, (⟨area.base, 48⟩ : Region).Contains p → constants c.cpu p) :
+    (included : ∀ p, (⟨area.base, 48⟩ : Region).Contains p → Quadratic.constants hasADX (inverseBase c.cpu) p) :
     readLimbs child.mem area.base = readLimbs c.cpu.mem area.base := by
   rw [limbs_view, limbs_view]
   apply words_agree
@@ -55,11 +57,11 @@ private theorem read_constants {base : Val} (c : Invocation base) {child : Cpu}
     have good := valid
     change area.base.toNat + area.bytes ≤ 2^64 at good
     omega
-  · exact fun p held => ctx.constants p (included p held)
+  · exact fun p held => ctx.constants p (.inl (included p held))
 
 private theorem nested_writable {base : Val} (c : Invocation base) {child : Cpu} {off : Nat}
     (entry : Entered c.cpu child inverseSite off) (p : Val)
-    (write : (Quadratic.scope (inverseBase c.cpu) child).exclusive p) : (scope c.cpu).exclusive p := by
+    (write : (Quadratic.scope hasADX (inverseBase c.cpu) child).exclusive p) : (scope c.cpu).exclusive p := by
   rcases write with output | frame
   · have dst := entry.arg1 (.work 4) rfl
     change (⟨child.regs.get .rsi, 96⟩ : Region).Contains p at output
@@ -69,14 +71,14 @@ private theorem nested_writable {base : Val} (c : Invocation base) {child : Cpu}
 
 theorem inverse_fits {base : Val} (c : Invocation base) {child : Cpu} {off : Nat}
     (entry : Entered c.cpu child inverseSite off) :
-    ScopeFits (Quadratic.scope (inverseBase c.cpu) child) (scope c.cpu) := by
+    ScopeFits (Quadratic.scope hasADX (inverseBase c.cpu) child) (scope c.cpu) := by
   refine ⟨?_, nested_writable c entry⟩
   intro p hit
   rcases hit with shared | written
   · rcases shared with image | const | link | input
     · obtain ⟨i, held⟩ := image
       exact .inl (.inl ⟨.inverse i, held⟩)
-    · exact .inl (.inr (.inl const))
+    · exact .inl (.inr (.inl (.inl const)))
     · exact .inr (.inr (child_inside c p (link_inside (c := c) entry p link)))
     · have src := entry.arg0 (.work 3) rfl
       change (⟨child.regs.get .rdi, 96⟩ : Region).Contains p at input
@@ -98,12 +100,12 @@ private theorem canonical_image_base {base : Val} (c : Invocation base) (image :
 
 set_option maxRecDepth 14000 in
 private theorem canonical_inverse_callee {base : Val} (c : Invocation base)
-    (site : Crypto.BlsFp2Inverse.Site) : canonical (Quadratic.target site (inverseBase c.cpu)) = true := by
+    (site : Crypto.BlsFp2Inverse.Site) : canonical (Quadratic.target hasADX site (inverseBase c.cpu)) = true := by
   rw [Crypto.BlsFp2Inverse.X86_64.target_image]
-  have mul : 0 < Crypto.Keccak256.byteLength (Image.inverse .multiply).bytes := by decide +kernel
-  have add : 0 < Crypto.Keccak256.byteLength (Image.inverse .add).bytes := by decide +kernel
-  have inv : 0 < Crypto.Keccak256.byteLength (Image.inverse .inverse).bytes := by decide +kernel
-  have neg : 0 < Crypto.Keccak256.byteLength (Image.inverse .negate).bytes := by decide +kernel
+  have mul : 0 < Crypto.Keccak256.byteLength (Image.inverse .multiply).bytes := by cases ‹FeatureProfile› with | mk fast => cases fast <;> decide +kernel
+  have add : 0 < Crypto.Keccak256.byteLength (Image.inverse .add).bytes := by cases ‹FeatureProfile› with | mk fast => cases fast <;> decide +kernel
+  have inv : 0 < Crypto.Keccak256.byteLength (Image.inverse .inverse).bytes := by cases ‹FeatureProfile› with | mk fast => cases fast <;> decide +kernel
+  have neg : 0 < Crypto.Keccak256.byteLength (Image.inverse .negate).bytes := by cases ‹FeatureProfile› with | mk fast => cases fast <;> decide +kernel
   cases site with
   | squareReal => exact canonical_image_base c (.inverse .multiply) mul
   | squareImag => exact canonical_image_base c (.inverse .multiply) mul
@@ -113,25 +115,13 @@ private theorem canonical_inverse_callee {base : Val} (c : Invocation base)
   | invertNorm => exact canonical_image_base c (.inverse .inverse) inv
   | imag => exact canonical_image_base c (.inverse .negate) neg
 
-private theorem kept_word {base : Val} (c : Invocation base) {child : Cpu} (ctx : Context c.cpu child) :
-    child.mem.readSize .q ((Quadratic.pool (inverseBase c.cpu)).base + 48#64) =
-      c.cpu.mem.readSize .q ((Quadratic.pool (inverseBase c.cpu)).base + 48#64) := by
-  rw [byteView_read64, byteView_read64]
-  apply read64_eq_of_cells
-  intro i
-  rw [BitVec.add_assoc, ← BitVec.ofNat_add]
-  apply ctx.constants
-  exact .inr (.inr (caller_region_contains_offset _ c.poolValid _ (by
-    change 48 + Fin.val i < 56
-    omega)))
-
 set_option maxRecDepth 25000 in
 set_option maxHeartbeats 12500000 in
 noncomputable def inverse_invocation {base : Val} (c : Invocation base) {child : Cpu} {off : Nat}
     (entry : Entered c.cpu child inverseSite off) (ctx : Context c.cpu child)
     (member : (inverseSite, off) ∈ stages)
     (ready : reduced (read (layout c.cpu) child.mem (.work 3))) :
-    Quadratic.Invocation (inverseBase c.cpu) := by
+    Quadratic.Invocation hasADX (inverseBase c.cpu) := by
   let b := inverseBase c.cpu
   let a := inverseAuthority c child
   let src := Operand.work 3
@@ -155,14 +145,14 @@ noncomputable def inverse_invocation {base : Val} (c : Invocation base) {child :
   change 1704 ≤ _ at safe
   have endpoint := frame_base_end (c.cpu.regs.get .rsp) 544 (by omega)
   have narrowed_const (area : Region) (valid : area.Valid)
-      (kind : ∀ p, area.Contains p → constants c.cpu p) : Readable area a := by
+      (kind : ∀ p, area.Contains p → Quadratic.constants hasADX (inverseBase c.cpu) p) : Readable area a := by
     refine ⟨valid, ?_⟩
     intro p inside
-    obtain ⟨addr, grant⟩ := c.readConstants p (kind p inside)
+    obtain ⟨addr, grant⟩ := c.readConstants p (.inl (kind p inside))
     exact ⟨addr, grant, .inl (.inr (.inl (kind p inside)))⟩
-  have under (p : Val) (sub : (Quadratic.scope b child).exclusive p) := nested_writable c entry p sub
+  have under (p : Val) (sub : (Quadratic.scope hasADX b child).exclusive p) := nested_writable c entry p sub
   have narrow_code (i : Crypto.BlsFp2Inverse.X86_64.Image) :
-      Crypto.Poly1305.X86_64.CodeAuthority (Quadratic.codeBytes i) (Quadratic.codeBase b i) a := by
+      Crypto.Poly1305.X86_64.CodeAuthority (Quadratic.codeBytes hasADX i) (Quadratic.codeBase hasADX b i) a := by
     have authority := c.codeRights (.inverse i)
     refine ⟨?_, fun p h => authority.separate p h.1 ∘ And.left⟩
     intro offset within
@@ -175,13 +165,14 @@ noncomputable def inverse_invocation {base : Val} (c : Invocation base) {child :
     pc := entry.pc
     live := entry.live
     loadedCode := fun i => ctx.mapped (.inverse i)
+    executeCode := fun i j h => (narrow_code i).code j h
     codeRights := narrow_code
     codeValid := fun i => c.codeValid (.inverse i)
-    permissions := child_scoped _ _
+    permissions := ⟨fun _ h => h.2, fun _ h => h.2, fun _ h => h.2⟩
     canonicalCallee := canonical_inverse_callee c
     canonicalResume := ?_
-    canonicalInversePower := canonical_image_base c (.inverse .power) (by decide +kernel)
-    canonicalPowerReturn := canonical_code c (.inverse .inverse) 35 (by decide +kernel)
+    canonicalInversePower := canonical_image_base c (.inverse .power) (by cases ‹FeatureProfile› with | mk fast => cases fast <;> decide +kernel)
+    canonicalPowerReturn := canonical_code c (.inverse .inverse) 35 (by cases ‹FeatureProfile› with | mk fast => cases fast <;> decide +kernel)
     canonicalReturn := ?_
     stackAvailable := ?_
     stackAligned := ?_
@@ -198,7 +189,7 @@ noncomputable def inverse_invocation {base : Val} (c : Invocation base) {child :
     noCodeWrite := fun p wrote code => c.separated p (under p wrote) (.inl (by
       obtain ⟨i, hi⟩ := code
       exact ⟨.inverse i, hi⟩))
-    noConstantsWrite := fun p wrote held => c.separated p (under p wrote) (.inr (.inl held))
+    noConstantsWrite := fun p wrote held => c.separated p (under p wrote) (.inr (.inl (.inl held)))
     noLinkWrite := ?_
     readInput := ?_
     readOutput := ?_
@@ -208,7 +199,13 @@ noncomputable def inverse_invocation {base : Val} (c : Invocation base) {child :
     readLink := ?_
     readExponent := narrowed_const _ c.exponentValid (fun p hit => .inl hit)
     readOne := narrowed_const _ c.oneValid (fun p hit => .inr (.inl hit))
-    readPool := narrowed_const _ c.poolValid (fun p hit => .inr (.inr hit))
+    readPool := narrowed_const _ c.poolValid (fun p hit => .inr (.inr (.inl hit)))
+    readAddPool := narrowed_const _ c.addValid (fun p hit => .inr (.inr (.inr (.inl hit))))
+    readNegPool := narrowed_const _ c.negValid (fun p hit => .inr (.inr (.inr (.inr hit))))
+    addMatch := (read_constants c ctx _ c.addValid (by change 48 ≤ 48; decide)
+      (fun p h => .inr (.inr (.inr (.inl h))))).trans c.addMatch
+    negMatch := (read_constants c ctx _ c.negValid (by change 48 ≤ 48; decide)
+      (fun p h => .inr (.inr (.inr (.inr h))))).trans c.negMatch
     canonical := ?_
     exponentMatch := ?_
     oneMatch := ?_
@@ -217,7 +214,7 @@ noncomputable def inverse_invocation {base : Val} (c : Invocation base) {child :
   · intro site
     change canonical (b + BitVec.ofNat 64 (site.x86Offset + 5)) = true
     have inside : site.x86Offset + 5 < Crypto.Keccak256.byteLength (Image.inverse .wrapper).bytes := by
-      cases site <;> decide +kernel
+      cases ‹FeatureProfile› with | mk fast => cases fast <;> cases site <;> decide +kernel
     exact canonical_code c (.inverse .wrapper) (site.x86Offset + 5) inside
   · rw [entry.continuation]
     have valid := c.canonicalLink (inverseSite, off) member
@@ -262,10 +259,10 @@ noncomputable def inverse_invocation {base : Val} (c : Invocation base) {child :
       exact Crypto.HMACSHA256.regionSlices_disjoint _ _ _ _ _ (frame_valid c)
         (by decide) (by change 1160 + 8 ≤ 1704; decide) p ⟨stack, held⟩
   · intro p held
-    obtain ⟨addr, right⟩ := read_operand c src (by decide) p (input ▸ held)
+    obtain ⟨addr, right⟩ := read_operand c src p (input ▸ held)
     exact ⟨addr, right, .inl (.inr (.inr (.inr held)))⟩
   · intro p held
-    obtain ⟨addr, right⟩ := read_operand c dst (by decide) p (output ▸ held)
+    obtain ⟨addr, right⟩ := read_operand c dst p (output ▸ held)
     exact ⟨addr, right, .inr (.inl held)⟩
   · intro p held
     obtain ⟨addr, right⟩ := write_operand c 4 p (output ▸ held)
@@ -288,22 +285,8 @@ noncomputable def inverse_invocation {base : Val} (c : Invocation base) {child :
       (read_constants c ctx _ c.exponentValid (by change 48 ≤ 48; decide) (fun p hit => .inl hit))).trans c.exponentMatch
   · exact (congrArg Crypto.BlsFpNeg.Words.value
       (read_constants c ctx _ c.oneValid (by change 48 ≤ 48; decide) (fun p hit => .inr (.inl hit)))).trans c.oneMatch
-  · have addr := Crypto.BlsFp2Inverse.X86_64.nested_product_address b
-    unfold Crypto.BlsFpMul.X86_64.modulusWords Crypto.BlsFpMul.X86_64.modulusAddress
-    change readLimbs child.mem ((b + BitVec.ofInt 64 Crypto.BlsFp2Inverse.x86MulDelta) +
-      BitVec.ofNat 64 Crypto.BlsFpMul.x86ModulusOffset) = _
-    rw [← addr]
-    change readLimbs child.mem (Quadratic.pool b).base = _
-    apply Eq.trans _ c.poolMatch
-    refine read_constants c ctx _ c.poolValid (by change 48 ≤ 56; decide) ?_
-    intro p hit
-    have upper : p.toNat < (Quadratic.pool b).base.toNat + 48 := hit.2
-    exact .inr (.inr ⟨hit.1, by change p.toNat < (Quadratic.pool b).base.toNat + 56; omega⟩)
-  · have addr := Crypto.BlsFp2Inverse.X86_64.nested_product_address b
-    unfold Crypto.BlsFpMul.X86_64.constantWord
-    change child.mem.readSize .q ((b + BitVec.ofInt 64 Crypto.BlsFp2Inverse.x86MulDelta) +
-      BitVec.ofNat 64 (Crypto.BlsFpMul.x86ModulusOffset + 48)) = _
-    rw [← addr, BitVec.ofNat_add, ← BitVec.add_assoc]
-    exact (kept_word c ctx).trans c.inverseMatch
+  · rw [limbs_view]
+    exact (kept_pool c ctx).1
+  · exact (kept_pool c ctx).2
 
 end Crypto.BlsFp6Inverse.X86_64

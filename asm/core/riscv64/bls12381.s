@@ -2858,28 +2858,29 @@ LOCAL_FUNCTION crypto_bls_fp6_inverse
     ENTER   N6_SIZE, 0             # s0 is unused; retain the frame layout
     mv      s1, a1
     mv      s2, a0
-    F2SQR   sp, N6_T0, s2, 0         # t0
-    F2MUL   sp, N6_U, s2, 96, s2, 192
-    F2NR    sp, N6_U, sp, N6_U
-    F2SUB   sp, N6_T0, sp, N6_T0, sp, N6_U
-    F2SQR   sp, N6_T1, s2, 192     # t1
-    F2NR    sp, N6_T1, sp, N6_T1
-    F2MUL   sp, N6_U, s2, 0, s2, 96
-    F2SUB   sp, N6_T1, sp, N6_T1, sp, N6_U
-    F2SQR   sp, N6_T2, s2, 96       # t2
-    F2MUL   sp, N6_U, s2, 0, s2, 192
-    F2SUB   sp, N6_T2, sp, N6_T2, sp, N6_U
-    F2MUL   sp, N6_D, s2, 0, sp, N6_T0      # det
-    F2MUL   sp, N6_U, s2, 192, sp, N6_T1
-    F2NR    sp, N6_U, sp, N6_U
-    F2ADD   sp, N6_D, sp, N6_D, sp, N6_U
-    F2MUL   sp, N6_U, s2, 96, sp, N6_T2
-    F2NR    sp, N6_U, sp, N6_U
-    F2ADD   sp, N6_D, sp, N6_D, sp, N6_U
+    /* Rotate the determinant through result[0] after its first write. */
+    C2      crypto_bls_fp2_square, s2, 0, sp, N6_T2
+    C3      crypto_bls_fp2_mul, s2, 96, s2, 192, sp, N6_D
+    C2      crypto_bls_fp2_mul_nr, sp, N6_D, sp, N6_U
+    C3      crypto_bls_fp2_sub, sp, N6_T2, sp, N6_U, sp, N6_T0
+    C2      crypto_bls_fp2_square, s2, 192, sp, N6_T2
+    C2      crypto_bls_fp2_mul_nr, sp, N6_T2, sp, N6_D
+    C3      crypto_bls_fp2_mul, s2, 0, s2, 96, sp, N6_U
+    C3      crypto_bls_fp2_sub, sp, N6_D, sp, N6_U, sp, N6_T1
+    C2      crypto_bls_fp2_square, s2, 96, sp, N6_D
+    C3      crypto_bls_fp2_mul, s2, 0, s2, 192, sp, N6_U
+    C3      crypto_bls_fp2_sub, sp, N6_D, sp, N6_U, sp, N6_T2
+    C3      crypto_bls_fp2_mul, s2, 0, sp, N6_T0, sp, N6_D
+    C3      crypto_bls_fp2_mul, s2, 192, sp, N6_T1, s1, 0
+    C2      crypto_bls_fp2_mul_nr, s1, 0, sp, N6_U
+    C3      crypto_bls_fp2_add, sp, N6_D, sp, N6_U, s1, 0
+    C3      crypto_bls_fp2_mul, s2, 96, sp, N6_T2, sp, N6_D
+    C2      crypto_bls_fp2_mul_nr, sp, N6_D, sp, N6_U
+    C3      crypto_bls_fp2_add, s1, 0, sp, N6_U, sp, N6_D
     C2      crypto_bls_fp2_inverse, sp, N6_D, sp, N6_U
-    F2MUL   s1, 0, sp, N6_T0, sp, N6_U
-    F2MUL   s1, 96, sp, N6_T1, sp, N6_U
-    F2MUL   s1, 192, sp, N6_T2, sp, N6_U
+    C3      crypto_bls_fp2_mul, sp, N6_T0, sp, N6_U, s1, 0
+    C3      crypto_bls_fp2_mul, sp, N6_T1, sp, N6_U, s1, 96
+    C3      crypto_bls_fp2_mul, sp, N6_T2, sp, N6_U, s1, 192
     .option push
     .option norvc
     addi    a0, zero, 0

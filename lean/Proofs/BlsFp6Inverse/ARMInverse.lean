@@ -1,3 +1,4 @@
+import Proofs.BlsFp6Mul.ARMRegisterFrame
 import Proofs.BlsFp6Inverse.ARMContext
 import Proofs.BlsFp2Inverse.ARMPaired
 
@@ -34,9 +35,9 @@ private theorem narrowed {base : Address} (c : Invocation base) {s : State}
 theorem constant_fields {base : Address} (c : Invocation base) {s : State}
     (ctx : Context base c.cpu s) :
     let p := Crypto.BlsFp2Inverse.ARM64.inverseAt (inverseBase base)
-    let exponent := Crypto.BlsFpInverse.ARM64.exponentArea p
-    let one := Crypto.BlsFpInverse.ARM64.oneArea p
-    let pool := Crypto.BlsFpInverse.ARM64.modulusArea p
+    let exponent := Crypto.BlsFpInverse.ARM64.Standard.exponentArea p
+    let one := Crypto.BlsFpInverse.ARM64.Standard.oneArea p
+    let pool := Crypto.BlsFpInverse.ARM64.Standard.modulusArea p
     Crypto.BlsFpNeg.ARM64.readWords s.mem exponent.base =
       Crypto.BlsFpNeg.ARM64.readWords c.cpu.mem exponent.base ∧
     Crypto.BlsFpNeg.ARM64.readWords s.mem one.base =
@@ -45,10 +46,10 @@ theorem constant_fields {base : Address} (c : Invocation base) {s : State}
       Crypto.BlsFpNeg.ARM64.readWords c.cpu.mem pool.base ∧
     s.mem.read64 (pool.base + 48#64) = c.cpu.mem.read64 (pool.base + 48#64) := by
   dsimp only
-  let pool := Crypto.BlsFpInverse.ARM64.modulusArea
+  let pool := Crypto.BlsFpInverse.ARM64.Standard.modulusArea
     (Crypto.BlsFp2Inverse.ARM64.inverseAt (inverseBase base))
-  refine ⟨read_field_agree _ c.exponentValid (fun p h => ctx.constants p (.inl (.inl h))),
-    read_field_agree _ c.oneValid (fun p h => ctx.constants p (.inl (.inr (.inl h)))), ?_, ?_⟩
+  refine ⟨read_field_agree _ c.exponentValid (fun p h => ctx.constants p (.inl (.inl (.inl h)))),
+    read_field_agree _ c.oneValid (fun p h => ctx.constants p (.inl (.inl (.inr (.inl h))))), ?_, ?_⟩
   · have valid : (⟨pool.base, 48⟩ : Region).Valid := by
       have h := c.modulusValid
       change pool.base.toNat + 56 ≤ 2^64 at h
@@ -56,13 +57,13 @@ theorem constant_fields {base : Address} (c : Invocation base) {s : State}
       omega
     apply read_field_agree _ valid
     intro p h
-    apply ctx.constants p ∘ Or.inl ∘ Or.inr ∘ Or.inr
+    apply ctx.constants p ∘ Or.inl ∘ Or.inl ∘ Or.inr ∘ Or.inr
     change pool.base.toNat ≤ p.toNat ∧ p.toNat < pool.base.toNat + 56
     change pool.base.toNat ≤ p.toNat ∧ p.toNat < pool.base.toNat + 48 at h
     exact ⟨h.1, by have := h.2; omega⟩
   · apply read64_eq_of_cells _
     intro i
-    apply ctx.constants _ ∘ Or.inl ∘ Or.inr ∘ Or.inr
+    apply ctx.constants _ ∘ Or.inl ∘ Or.inl ∘ Or.inr ∘ Or.inr
     rw [BitVec.add_assoc, ← show BitVec.ofNat 64 48 = 48#64 from rfl, ← BitVec.ofNat_add]
     exact caller_region_contains_offset _ c.modulusValid _ (by
       have := i.isLt
@@ -119,10 +120,16 @@ noncomputable def inverse_invocation {base : Address} (c : Invocation base) {s :
     exponentAligned := c.exponentAligned
     oneValid := c.oneValid
     modulusValid := c.modulusValid
+    addConstantsValid := c.addConstantsValid
+    negateConstantsValid := c.negateConstantsValid
+    addConstantsValue := (read_field_agree _ c.addConstantsValid
+      (fun p h => ctx.constants p (.inl (.inr (.inl h))))).trans c.addConstantsValue
+    negateConstantsValue := (read_field_agree _ c.negateConstantsValid
+      (fun p h => ctx.constants p (.inl (.inr (.inr h))))).trans c.negateConstantsValue
     noCodeWrite := fun p h ⟨i, hit⟩ => c.noCodeWrite p (narrowed c writes nested h) ⟨.inverse i, hit⟩
     noConstantWrite := fun p h hit => c.noConstantWrite p (narrowed c writes nested h) (.inl hit)
-    readInput := fun p h => ctx.readOperand c (.work 3) (by decide) p (reads ▸ h)
-    readOutput := fun p h => ctx.readOperand c (.work 4) (by decide) p (writes ▸ h)
+    readInput := fun p h => ctx.readOperand c (.work 3) p (reads ▸ h)
+    readOutput := fun p h => ctx.readOperand c (.work 4) p (writes ▸ h)
     writeOutput := fun p h => ctx.writeOperand c (.work 4) (by decide) p (writes ▸ h)
     readStack := fun p h => ctx.read p (c.readStack p (child_inside c p (nested ▸ h)))
     writeStack := fun p h => ctx.write p (c.writeStack p (child_inside c p (nested ▸ h)))

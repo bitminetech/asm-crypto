@@ -3842,28 +3842,29 @@ LOCAL_FUNCTION crypto_bls_fp6_inverse
     ENTER   0, N6_SIZE
     mov     x19, x1
     mov     x20, x0
-    F2SQR   sp, N6_T0, x20, 0       /* t0 */
-    F2MUL   sp, N6_U, x20, 96, x20, 192
-    F2NR    sp, N6_U, sp, N6_U
-    F2SUB   sp, N6_T0, sp, N6_T0, sp, N6_U
-    F2SQR   sp, N6_T1, x20, 192   /* t1 */
-    F2NR    sp, N6_T1, sp, N6_T1
-    F2MUL   sp, N6_U, x20, 0, x20, 96
-    F2SUB   sp, N6_T1, sp, N6_T1, sp, N6_U
-    F2SQR   sp, N6_T2, x20, 96     /* t2 */
-    F2MUL   sp, N6_U, x20, 0, x20, 192
-    F2SUB   sp, N6_T2, sp, N6_T2, sp, N6_U
-    F2MUL   sp, N6_D, x20, 0, sp, N6_T0     /* det */
-    F2MUL   sp, N6_U, x20, 192, sp, N6_T1
-    F2NR    sp, N6_U, sp, N6_U
-    F2ADD   sp, N6_D, sp, N6_D, sp, N6_U
-    F2MUL   sp, N6_U, x20, 96, sp, N6_T2
-    F2NR    sp, N6_U, sp, N6_U
-    F2ADD   sp, N6_D, sp, N6_D, sp, N6_U
+    /* Rotate the determinant through result[0] after its first write. */
+    C2      crypto_bls_fp2_square, x20, 0, sp, N6_T2
+    C3      crypto_bls_fp2_mul, x20, 96, x20, 192, sp, N6_D
+    C2      crypto_bls_fp2_mul_nr, sp, N6_D, sp, N6_U
+    C3      crypto_bls_fp2_sub, sp, N6_T2, sp, N6_U, sp, N6_T0
+    C2      crypto_bls_fp2_square, x20, 192, sp, N6_T2
+    C2      crypto_bls_fp2_mul_nr, sp, N6_T2, sp, N6_D
+    C3      crypto_bls_fp2_mul, x20, 0, x20, 96, sp, N6_U
+    C3      crypto_bls_fp2_sub, sp, N6_D, sp, N6_U, sp, N6_T1
+    C2      crypto_bls_fp2_square, x20, 96, sp, N6_D
+    C3      crypto_bls_fp2_mul, x20, 0, x20, 192, sp, N6_U
+    C3      crypto_bls_fp2_sub, sp, N6_D, sp, N6_U, sp, N6_T2
+    C3      crypto_bls_fp2_mul, x20, 0, sp, N6_T0, sp, N6_D
+    C3      crypto_bls_fp2_mul, x20, 192, sp, N6_T1, x19, 0
+    C2      crypto_bls_fp2_mul_nr, x19, 0, sp, N6_U
+    C3      crypto_bls_fp2_add, sp, N6_D, sp, N6_U, x19, 0
+    C3      crypto_bls_fp2_mul, x20, 96, sp, N6_T2, sp, N6_D
+    C2      crypto_bls_fp2_mul_nr, sp, N6_D, sp, N6_U
+    C3      crypto_bls_fp2_add, x19, 0, sp, N6_U, sp, N6_D
     C2      crypto_bls_fp2_inverse, sp, N6_D, sp, N6_U
-    F2MUL   x19, 0, sp, N6_T0, sp, N6_U
-    F2MUL   x19, 96, sp, N6_T1, sp, N6_U
-    F2MUL   x19, 192, sp, N6_T2, sp, N6_U
+    C3      crypto_bls_fp2_mul, sp, N6_T0, sp, N6_U, x19, 0
+    C3      crypto_bls_fp2_mul, sp, N6_T1, sp, N6_U, x19, 96
+    C3      crypto_bls_fp2_mul, sp, N6_T2, sp, N6_U, x19, 192
     mov     w0, wzr
     LEAVE   0, N6_SIZE
 END_FUNCTION crypto_bls_fp6_inverse

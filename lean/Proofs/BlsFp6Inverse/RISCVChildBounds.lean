@@ -72,7 +72,7 @@ theorem child_write {base : Addr} (c : Invocation base) {s : CPU} (ctx : Context
     (fun p held => ctx.canWrite p (c.writeStack p (child_inside c p (child_frame_inside c fit p held))))
 
 theorem read_operand {base : Addr} (c : Invocation base) {s : CPU} (ctx : Context c s)
-    (op : Operand) (source : op.group ≠ .result) : ReadWindow (op.region (layout c.cpu)) s.mem := by
+    (op : Operand) : ReadWindow (op.region (layout c.cpu)) s.mem := by
   refine range_read (op.valid (valid_layout c)) (address_aligned c op) ?_
   intro p held
   have inside := op.inside (valid_layout c) held
@@ -82,7 +82,7 @@ theorem read_operand {base : Addr} (c : Invocation base) {s : CPU} (ctx : Contex
     change ((layout c.cpu).group .input).Contains p
     rwa [grp] at inside
   · exact c.readStack p (work_inside c p (grp ▸ inside))
-  · exact (source grp).elim
+  · exact c.readOutput p (by simpa only [outputArea, grp] using inside)
 
 theorem write_operand {base : Addr} (c : Invocation base) {s : CPU} (ctx : Context c s)
     (i : Fin 8) : WriteWindow ((Operand.work i).region (layout c.cpu)) s.mem := by
@@ -92,5 +92,23 @@ theorem write_operand {base : Addr} (c : Invocation base) {s : CPU} (ctx : Conte
   rcases output_exclusive c i p held with out | stack
   · exact c.writeOutput p out
   · exact c.writeStack p stack
+
+theorem arithmetic_read {base : Addr} (c : Invocation base) {s : CPU} (ctx : Context c s)
+    (op : Crypto.BlsFp2MulStandard.Operation) : ReadWindow (arithmeticPool c.cpu op) s.mem :=
+  range_read (c.arithmetic op).extent (c.arithmetic op).aligned
+    (fun p h => ctx.canRead p (c.readConstants p (.inr ⟨op, h⟩)))
+
+theorem arithmetic_match {base : Addr} (c : Invocation base) {s : CPU} (ctx : Context c s)
+    (op : Crypto.BlsFp2MulStandard.Operation) :
+    Crypto.BlsFpMul.RISCV64.readLimbs s.mem (arithmeticPool c.cpu op).base = Crypto.BlsFpNeg.modulusWords := by
+  have same : Crypto.BlsFpPow.RISCV64.Standard.ReadSame s.mem c.cpu.mem (arithmeticPool c.cpu op) :=
+    fun p h => ctx.constant p (.inr ⟨op, h⟩)
+  exact (same.limbs (c.arithmetic op).extent (by cases op <;> first | (change 48 ≤ 48; decide) | (change 48 ≤ 56; decide))).trans (c.arithmeticMatch op)
+
+theorem arithmetic_inverse {base : Addr} (c : Invocation base) {s : CPU} (ctx : Context c s) :
+    s.mem.read64 ((arithmeticPool c.cpu .multiply).base + 48#64) = BitVec.ofNat 64 Crypto.BlsFpMul.negInverse := by
+  have same : Crypto.BlsFpPow.RISCV64.Standard.ReadSame s.mem c.cpu.mem (arithmeticPool c.cpu .multiply) :=
+    fun p h => ctx.constant p (.inr ⟨_, h⟩)
+  exact (same.word (c.arithmetic .multiply).extent 48 (by change 48 + 8 ≤ 56; decide)).trans c.arithmeticInverse
 
 end Crypto.BlsFp6Inverse.RISCV64

@@ -14007,10 +14007,10 @@
           "crypto_bls_fp6_inverse"
         ],
         "statement_modules": {
-          "crypto_bls_fp6_inverse": "lean/Proofs/BlsFp6Inverse/ARMEqual.lean"
+          "crypto_bls_fp6_inverse": "lean/Proofs/BlsFp6Inverse/ARMAmbient.lean"
         },
         "theorems": {
-          "crypto_bls_fp6_inverse": "Crypto.BlsFp6Inverse.ARM64.bls_fp6_inverse.equal"
+          "crypto_bls_fp6_inverse": "Crypto.BlsFp6Inverse.ARM64.Ambient.bls_fp6_inverse.equal"
         }
       },
       "linux-x86_64": {
@@ -14019,10 +14019,10 @@
           "crypto_bls_fp6_inverse"
         ],
         "statement_modules": {
-          "crypto_bls_fp6_inverse": "lean/Proofs/BlsFp6Inverse/X86Equal.lean"
+          "crypto_bls_fp6_inverse": "lean/Proofs/BlsFp6Inverse/X86Ambient.lean"
         },
         "theorems": {
-          "crypto_bls_fp6_inverse": "Crypto.BlsFp6Inverse.X86_64.bls_fp6_inverse.equal"
+          "crypto_bls_fp6_inverse": "Crypto.BlsFp6Inverse.X86_64.Ambient.bls_fp6_inverse.equal"
         }
       },
       "linux-riscv64": {
@@ -14031,11 +14031,12 @@
           "crypto_bls_fp6_inverse"
         ],
         "statement_modules": {
-          "crypto_bls_fp6_inverse": "lean/Proofs/BlsFp6Inverse/RISCVEqual.lean"
+          "crypto_bls_fp6_inverse": "lean/Proofs/BlsFp6Inverse/RISCVAmbient.lean"
         },
         "theorems": {
-          "crypto_bls_fp6_inverse": "Crypto.BlsFp6Inverse.RISCV64.bls_fp6_inverse.equal"
-        }
+          "crypto_bls_fp6_inverse": "Crypto.BlsFp6Inverse.RISCV64.Ambient.bls_fp6_inverse.equal"
+        },
+        "compressed_return_fetch_suffix_hex": "1300"
       },
       "windows-arm64": {
         "abi": "AAPCS64",
@@ -14043,10 +14044,10 @@
           "crypto_bls_fp6_inverse"
         ],
         "statement_modules": {
-          "crypto_bls_fp6_inverse": "lean/Proofs/BlsFp6Inverse/ARMEqual.lean"
+          "crypto_bls_fp6_inverse": "lean/Proofs/BlsFp6Inverse/ARMAmbient.lean"
         },
         "theorems": {
-          "crypto_bls_fp6_inverse": "Crypto.BlsFp6Inverse.ARM64.bls_fp6_inverse.equal"
+          "crypto_bls_fp6_inverse": "Crypto.BlsFp6Inverse.ARM64.Ambient.bls_fp6_inverse.equal"
         }
       },
       "windows-x86_64": {
@@ -14055,10 +14056,10 @@
           "crypto_bls_fp6_inverse"
         ],
         "statement_modules": {
-          "crypto_bls_fp6_inverse": "lean/Proofs/BlsFp6Inverse/X86Equal.lean"
+          "crypto_bls_fp6_inverse": "lean/Proofs/BlsFp6Inverse/X86Ambient.lean"
         },
         "theorems": {
-          "crypto_bls_fp6_inverse": "Crypto.BlsFp6Inverse.X86_64.bls_fp6_inverse.equal"
+          "crypto_bls_fp6_inverse": "Crypto.BlsFp6Inverse.X86_64.Ambient.bls_fp6_inverse.equal"
         }
       },
       "macos-arm64": {
@@ -14067,10 +14068,10 @@
           "crypto_bls_fp6_inverse"
         ],
         "statement_modules": {
-          "crypto_bls_fp6_inverse": "lean/Proofs/BlsFp6Inverse/ARMEqual.lean"
+          "crypto_bls_fp6_inverse": "lean/Proofs/BlsFp6Inverse/ARMAmbient.lean"
         },
         "theorems": {
-          "crypto_bls_fp6_inverse": "Crypto.BlsFp6Inverse.ARM64.bls_fp6_inverse.equal"
+          "crypto_bls_fp6_inverse": "Crypto.BlsFp6Inverse.ARM64.Ambient.bls_fp6_inverse.equal"
         }
       },
       "macos-x86_64": {
@@ -14079,13 +14080,108 @@
           "crypto_bls_fp6_inverse"
         ],
         "statement_modules": {
-          "crypto_bls_fp6_inverse": "lean/Proofs/BlsFp6Inverse/X86Equal.lean"
+          "crypto_bls_fp6_inverse": "lean/Proofs/BlsFp6Inverse/X86Ambient.lean"
         },
         "theorems": {
-          "crypto_bls_fp6_inverse": "Crypto.BlsFp6Inverse.X86_64.bls_fp6_inverse.equal"
+          "crypto_bls_fp6_inverse": "Crypto.BlsFp6Inverse.X86_64.Ambient.bls_fp6_inverse.equal"
+        }
+      },
+      "linux-arm64-sha": {
+        "abi": "AAPCS64 accelerated",
+        "entries": [
+          "crypto_bls_fp6_inverse"
+        ],
+        "statement_modules": {
+          "crypto_bls_fp6_inverse": "lean/Proofs/BlsFp6Inverse/ARMAmbient.lean"
+        },
+        "theorems": {
+          "crypto_bls_fp6_inverse": "Crypto.BlsFp6Inverse.ARM64.Ambient.bls_fp6_inverse.equal"
+        }
+      },
+      "linux-x86_64-sha": {
+        "abi": "System V AMD64 accelerated",
+        "entries": [
+          "crypto_bls_fp6_inverse"
+        ],
+        "statement_modules": {
+          "crypto_bls_fp6_inverse": "lean/Proofs/BlsFp6Inverse/X86Ambient.lean"
+        },
+        "theorems": {
+          "crypto_bls_fp6_inverse": "Crypto.BlsFp6Inverse.X86_64.ADX.Ambient.bls_fp6_inverse.equal"
+        }
+      },
+      "windows-arm64-sha": {
+        "abi": "AAPCS64 accelerated",
+        "entries": [
+          "crypto_bls_fp6_inverse"
+        ],
+        "statement_modules": {
+          "crypto_bls_fp6_inverse": "lean/Proofs/BlsFp6Inverse/ARMAmbient.lean"
+        },
+        "theorems": {
+          "crypto_bls_fp6_inverse": "Crypto.BlsFp6Inverse.ARM64.Ambient.bls_fp6_inverse.equal"
+        }
+      },
+      "windows-x86_64-sha": {
+        "abi": "System V AMD64 accelerated",
+        "entries": [
+          "crypto_bls_fp6_inverse"
+        ],
+        "statement_modules": {
+          "crypto_bls_fp6_inverse": "lean/Proofs/BlsFp6Inverse/X86Ambient.lean"
+        },
+        "theorems": {
+          "crypto_bls_fp6_inverse": "Crypto.BlsFp6Inverse.X86_64.ADX.Ambient.bls_fp6_inverse.equal"
+        }
+      },
+      "macos-arm64-sha": {
+        "abi": "AAPCS64 accelerated",
+        "entries": [
+          "crypto_bls_fp6_inverse"
+        ],
+        "statement_modules": {
+          "crypto_bls_fp6_inverse": "lean/Proofs/BlsFp6Inverse/ARMAmbient.lean"
+        },
+        "theorems": {
+          "crypto_bls_fp6_inverse": "Crypto.BlsFp6Inverse.ARM64.Ambient.bls_fp6_inverse.equal"
+        }
+      },
+      "macos-x86_64-sha": {
+        "abi": "System V AMD64 accelerated",
+        "entries": [
+          "crypto_bls_fp6_inverse"
+        ],
+        "statement_modules": {
+          "crypto_bls_fp6_inverse": "lean/Proofs/BlsFp6Inverse/X86Ambient.lean"
+        },
+        "theorems": {
+          "crypto_bls_fp6_inverse": "Crypto.BlsFp6Inverse.X86_64.ADX.Ambient.bls_fp6_inverse.equal"
         }
       }
-    }
+    },
+    "reference": {
+      "entry": "Crypto.BlsFp6Inverse.reference",
+      "modules": [
+        "lean/Reference/BlsFp6Inverse.lean",
+        "lean/Proofs/BlsFp6Inverse/Plan.lean",
+        "lean/Imports/ethlib/EthLib/Cryptography/Bls/Fp6.lean"
+      ],
+      "upstream_entry": "EthLib.Cryptography.Bls.Fp6.inverse",
+      "ethlib_commit": "784bccaf1632af158cbe8fd7c056137cfd6c47b8",
+      "word_layout": "Three Fp2 coefficients in order, each a pair of canonical little-endian 48-byte Montgomery coefficients"
+    },
+    "image": "lean/Models/BlsFp6InverseImage.lean",
+    "artifact_check": "tests/runner/check_bls_fp6_inverse_linked_images.py",
+    "vector_generator": "tests/runner/lean/GenerateBlsFp6Inverse.lean",
+    "runtime_binding": "The loader preserves all linked Fp2 operations, nested scalar calls, relative branch targets and constants. The caller provides aligned canonical input, disjoint output and ABI stack. The environment respects borrow permissions and the pinned timing model. Accelerated x86-64 requires BMI2 and ADX.",
+    "expected_manifest_variable": "BLS_FP6_INVERSE_EXPECTED_MANIFEST_B64",
+    "expected_manifest_sha256_variable": "BLS_FP6_INVERSE_EXPECTED_MANIFEST_SHA256",
+    "checked_targets_evidence": "build/verification/checked-equal-bls-fp6-inverse.json",
+    "expected_statement": "tests/runner/lean/ExpectedBlsFp6Inverse.lean",
+    "arm64_fpcr": [
+      "Crypto.BlsFp6Inverse.ARM64.FramedSchedule.preservesFPCR"
+    ],
+    "riscv64_sail": "Crypto.BlsFp6Inverse.RISCV64.Ambient.bls_fp6_inverse.equal"
   },
   "bls_fp12_inverse_equal": {
     "proof_id": "equal",

@@ -1,3 +1,3 @@
-import Proofs.BlsFp6Inverse.ARMEqual
-import Proofs.BlsFp6Inverse.X86Equal
-import Proofs.BlsFp6Inverse.RISCVEqual
+import Proofs.BlsFp6Inverse.ARMAmbient
+import Proofs.BlsFp6Inverse.X86Ambient
+import Proofs.BlsFp6Inverse.RISCVAmbient

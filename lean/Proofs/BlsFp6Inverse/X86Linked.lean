@@ -1,3 +1,8 @@
+import Proofs.BlsFp2SquareStandard.X86Linked
+import Proofs.BlsFp2MulNrStandard.X86Linked
+import Proofs.BlsFp2SubStandard.X86Linked
+import Proofs.BlsFp2AddStandard.X86Linked
+import Proofs.BlsFp2MulStandard.X86Linked
 import Proofs.BlsFp6Inverse.X86Fragments
 import Proofs.BlsFp6Inverse.Layout
 import Proofs.BlsFp6Mul.X86Linked
@@ -5,6 +10,8 @@ import Proofs.BlsFp2Square.X86Linked
 import Proofs.BlsFp2Inverse.X86Linked
 
 namespace Crypto.BlsFp6Inverse.X86_64
+
+variable [FeatureProfile]
 
 open X86 Crypto.Baseline
 open Crypto.X86_64 (Event)
@@ -30,34 +37,34 @@ def read (l : Layout) (m : Mem) (op : Operand) : Crypto.BlsFp6Mul.Pair :=
 
 def anchor (s : Cpu) (delta : Int) : Cpu := {s with rip := s.rip + BitVec.ofInt 64 delta}
 
-def inverseBase (s : Cpu) : Val := (anchor s x86InverseDelta).rip
+def inverseBase (s : Cpu) : Val := (anchor s (if hasADX then x86ShaInverseDelta else x86InverseDelta)).rip
 
 inductive Image where
   | wrapper
-  | multiply (which : Crypto.BlsFp2Mul.X86_64.Image)
-  | add (which : Crypto.BlsFp2Add.X86_64.Image)
-  | subtract (which : Crypto.BlsFp2Sub.X86_64.Image)
-  | nonresidue (which : Crypto.BlsFp2MulNr.X86_64.Image)
-  | square (which : Crypto.BlsFp2Square.X86_64.Image)
+  | multiply (which : Crypto.BlsFp2MulStandard.X86_64.ImageId)
+  | add (which : Crypto.BlsFp2AddStandard.X86_64.ImageId)
+  | subtract (which : Crypto.BlsFp2SubStandard.X86_64.ImageId)
+  | nonresidue (which : Crypto.BlsFp2MulNrStandard.X86_64.ImageId)
+  | square (which : Crypto.BlsFp2SquareStandard.X86_64.ImageId)
   | inverse (which : Crypto.BlsFp2Inverse.X86_64.Image)
 
 def Image.bytes : Image → List (Array UInt8)
-  | .wrapper => x86Instructions
-  | .multiply r => r.bytes
-  | .add r => r.bytes
-  | .subtract r => r.bytes
-  | .nonresidue r => r.bytes
-  | .square r => r.bytes
-  | .inverse r => Crypto.BlsFp2Inverse.X86_64.codeBytes r
+  | .wrapper => selectedInstructions
+  | .multiply r => Crypto.BlsFp2MulStandard.X86_64.imageBytes hasADX r
+  | .add r => Crypto.BlsFp2AddStandard.X86_64.imageBytes hasADX r
+  | .subtract r => Crypto.BlsFp2SubStandard.X86_64.imageBytes hasADX r
+  | .nonresidue r => Crypto.BlsFp2MulNrStandard.X86_64.imageBytes hasADX r
+  | .square r => Crypto.BlsFp2SquareStandard.X86_64.imageBytes hasADX r
+  | .inverse r => Crypto.BlsFp2Inverse.X86_64.codeBytes hasADX r
 
 def Image.address (s : Cpu) : Image → Val
   | .wrapper => s.rip
-  | .multiply r => r.address (anchor s x86MulDelta)
-  | .add r => r.address (anchor s x86AddDelta)
-  | .subtract r => r.address (anchor s x86SubDelta)
-  | .nonresidue r => r.address (anchor s x86NonresidueDelta)
-  | .square r => r.address (anchor s x86SquareDelta)
-  | .inverse r => Crypto.BlsFp2Inverse.X86_64.codeBase (inverseBase s) r
+  | .multiply r => Crypto.BlsFp2MulStandard.X86_64.imageAddress hasADX (anchor s (if hasADX then x86ShaMulDelta else x86MulDelta)).rip r
+  | .add r => Crypto.BlsFp2AddStandard.X86_64.imageAddress hasADX (anchor s (if hasADX then x86ShaAddDelta else x86AddDelta)).rip r
+  | .subtract r => Crypto.BlsFp2SubStandard.X86_64.imageAddress hasADX (anchor s (if hasADX then x86ShaSubDelta else x86SubDelta)).rip r
+  | .nonresidue r => Crypto.BlsFp2MulNrStandard.X86_64.imageAddress hasADX (anchor s (if hasADX then x86ShaNonresidueDelta else x86NonresidueDelta)).rip r
+  | .square r => Crypto.BlsFp2SquareStandard.X86_64.imageAddress hasADX (anchor s (if hasADX then x86ShaSquareDelta else x86SquareDelta)).rip r
+  | .inverse r => Crypto.BlsFp2Inverse.X86_64.codeBase hasADX (inverseBase s) r
 
 def Image.region (s : Cpu) (image : Image) : Region :=
   ⟨image.address s, byteLength image.bytes⟩
@@ -70,38 +77,38 @@ abbrev decoder := Crypto.P256.ModAdd.X86_64.decodeChunk
 inductive Path (start : Cpu) (a : Authority) : Cpu → List Event → Cpu → Prop where
   | nil (s : Cpu) : Path start a s [] s
   | localSegment {curr next out : Cpu} {ops : List Instr} {head rest : List Event}
-      (first : Replay decoder x86Instructions start.rip a curr ops head next)
+      (first : Replay decoder selectedInstructions start.rip a curr ops head next)
       (last : Path start a next rest out) : Path start a curr (head ++ rest) out
   | call {curr out : Cpu} {events : List Event} (site : Site) (off : Nat)
       (live : curr.ms = none)
-      (fetched : fetch decoder x86Instructions start.rip curr = some (X86_64.call site off))
+      (fetched : fetch decoder selectedInstructions start.rip curr = some (X86_64.call site off))
       (atCall : curr.rip = start.rip + BitVec.ofNat 64 off)
       (target : canonical (callee site start.rip) = true)
       (grants : PermittedAccesses a curr (X86_64.call site off) (callEvent site off curr).2.2)
       (tail : Path start a (callState site off start.rip curr) events out) :
     Path start a curr (callEvent site off curr :: events) out
   | multiply {child curr next out : Cpu} {head rest : List Event}
-      (located : child.rip = (anchor start x86MulDelta).rip)
-      (first : Crypto.BlsFp2Mul.X86_64.Path child a curr head next)
+      (located : child.rip = (anchor start (if hasADX then x86ShaMulDelta else x86MulDelta)).rip)
+      (first : LinkedReplay (Crypto.BlsFp2MulStandard.X86_64.family hasADX child.rip) a curr head next)
       (last : Path start a next rest out) : Path start a curr (head ++ rest) out
   | add {child curr next out : Cpu} {head rest : List Event}
-      (located : child.rip = (anchor start x86AddDelta).rip)
-      (first : Crypto.BlsFp2Add.X86_64.Path child a curr head next)
+      (located : child.rip = (anchor start (if hasADX then x86ShaAddDelta else x86AddDelta)).rip)
+      (first : LinkedReplay (Crypto.BlsFp2AddStandard.X86_64.family hasADX child.rip) a curr head next)
       (last : Path start a next rest out) : Path start a curr (head ++ rest) out
   | subtract {child curr next out : Cpu} {head rest : List Event}
-      (located : child.rip = (anchor start x86SubDelta).rip)
-      (first : Crypto.BlsFp2Sub.X86_64.Path child a curr head next)
+      (located : child.rip = (anchor start (if hasADX then x86ShaSubDelta else x86SubDelta)).rip)
+      (first : LinkedReplay (Crypto.BlsFp2SubStandard.X86_64.family hasADX child.rip) a curr head next)
       (last : Path start a next rest out) : Path start a curr (head ++ rest) out
   | nonresidue {child curr next out : Cpu} {head rest : List Event}
-      (located : child.rip = (anchor start x86NonresidueDelta).rip)
-      (first : Crypto.BlsFp2MulNr.X86_64.Path child a curr head next)
+      (located : child.rip = (anchor start (if hasADX then x86ShaNonresidueDelta else x86NonresidueDelta)).rip)
+      (first : LinkedReplay (Crypto.BlsFp2MulNrStandard.X86_64.family hasADX child.rip) a curr head next)
       (last : Path start a next rest out) : Path start a curr (head ++ rest) out
   | square {child curr next out : Cpu} {head rest : List Event}
-      (located : child.rip = (anchor start x86SquareDelta).rip)
-      (first : Crypto.BlsFp2Square.X86_64.Path child a curr head next)
+      (located : child.rip = (anchor start (if hasADX then x86ShaSquareDelta else x86SquareDelta)).rip)
+      (first : LinkedReplay (Crypto.BlsFp2SquareStandard.X86_64.family hasADX child.rip) a curr head next)
       (last : Path start a next rest out) : Path start a curr (head ++ rest) out
   | inverse {curr next out : Cpu} {head rest : List Event}
-      (first : LinkedReplay (Crypto.BlsFp2Inverse.X86_64.family (inverseBase start)) a curr head next)
+      (first : LinkedReplay (Crypto.BlsFp2Inverse.X86_64.family hasADX (inverseBase start)) a curr head next)
       (last : Path start a next rest out) : Path start a curr (head ++ rest) out
 
 theorem Path.append {start curr next out : Cpu} {a : Authority} {head rest : List Event}

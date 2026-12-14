@@ -7,7 +7,7 @@ open Crypto.Baseline
 open Crypto.RISCV64 (CPU Addr)
 open Crypto.RISCV64.SailPort (RAMWindow)
 open Crypto.BlsFp6Mul (reduced)
-open Crypto.BlsFpPow.RISCV64 (ReadSame)
+open Crypto.BlsFpPow.RISCV64.Standard (ReadSame)
 open Crypto.BlsFpMul.RISCV64 (readLimbs)
 open Crypto.HMACSHA256 (frame_base_end)
 
@@ -62,11 +62,15 @@ def inverse_invocation {base : Addr} (c : Invocation base) {s : CPU} {off : Nat}
   have spEnd := frame_base_end (c.cpu.reg 2) 592 (by have := c.stackAvailable; change 1840 ≤ _ at this; omega)
   have nestedRAM : RAMWindow (layout c.cpu).child.base 1248 := c.stackRAM.prefix (by decide)
   have exp : ReadSame s.mem c.cpu.mem (Crypto.BlsFp2Inverse.RISCV64.exponentArea (inverseBase c.cpu)) :=
-    fun p h => ctx.constant p (.inl h)
+    fun p h => ctx.constant p (.inl (.inl h))
   have pool : ReadSame s.mem c.cpu.mem (Crypto.BlsFp2Inverse.RISCV64.poolArea (inverseBase c.cpu)) :=
-    fun p h => ctx.constant p (.inr (.inr h))
+    fun p h => ctx.constant p (.inl (.inr (.inr (.inl h))))
+  have add : ReadSame s.mem c.cpu.mem (Crypto.BlsFp2Inverse.RISCV64.addArea (inverseBase c.cpu)) :=
+    fun p h => ctx.constant p (.inl (.inr (.inr (.inr (.inl h)))))
+  have neg : ReadSame s.mem c.cpu.mem (Crypto.BlsFp2Inverse.RISCV64.negArea (inverseBase c.cpu)) :=
+    fun p h => ctx.constant p (.inl (.inr (.inr (.inr (.inr h)))))
   have one : ReadSame s.mem c.cpu.mem (Crypto.BlsFp2Inverse.RISCV64.oneArea (inverseBase c.cpu)) :=
-    fun p h => ctx.constant p (.inr (.inl h))
+    fun p h => ctx.constant p (.inl (.inr (.inl h)))
   refine {
     cpu := s
     pc := entry.pc
@@ -80,6 +84,8 @@ def inverse_invocation {base : Addr} (c : Invocation base) {s : CPU} {off : Nat}
     input := inputEq.symm ▸ operand_window c source
     output := outputEq.symm ▸ operand_window c target
     exponent := c.exponent
+    addPool := c.addPool
+    negPool := c.negPool
     pool := c.pool
     one := c.one
     inputOutput := by rw [inputEq, outputEq]; exact Operand.disjoint valid (by decide)
@@ -95,17 +101,19 @@ def inverse_invocation {base : Addr} (c : Invocation base) {s : CPU} {off : Nat}
     writeOutput := fun p held => ctx.canWrite p (c.writeStack p (outputInside p (outputEq ▸ held)))
     readStack := fun p held => ctx.canRead p (c.readStack p (child_inside c p (stack ▸ held)))
     writeStack := fun p held => ctx.canWrite p (c.writeStack p (child_inside c p (stack ▸ held)))
-    readConstants := fun p held => ctx.canRead p (c.readConstants p held)
+    readConstants := fun p held => ctx.canRead p (c.readConstants p (.inl held))
     exponentMatch := (congrArg Crypto.BlsFpNeg.Words.value
       (exp.limbs c.exponent.extent (by change 48 ≤ 48; decide))).trans c.exponentMatch
     oneMatch := (congrArg Crypto.BlsFpNeg.Words.value
       (one.limbs c.one.extent (by change 48 ≤ 48; decide))).trans c.oneMatch
+    addMatch := (add.limbs c.addPool.extent (by change 48 ≤ 48; decide)).trans c.addMatch
+    negMatch := (neg.limbs c.negPool.extent (by change 48 ≤ 48; decide)).trans c.negMatch
     poolMatch := (pool.limbs c.pool.extent (by change 48 ≤ 56; decide)).trans c.poolMatch
     inverseMatch := (pool.word c.pool.extent 48 (by change 48 + 8 ≤ 56; decide)).trans c.inverseMatch
     inputReduced := ?_
     ambient := c.ambient
     ambientIncludes := ?_
-    ambientConstantReadOnly := c.ambientConstantReadOnly
+    ambientConstantReadOnly := fun p h => c.ambientConstantReadOnly p (.inl h)
     permissions := c.permissions.preserved ctx.permissions }
   · change (s.reg 1#5).toNat % 2 = 0
     rw [entry.link]
@@ -127,7 +135,7 @@ def inverse_invocation {base : Addr} (c : Invocation base) {s : CPU} {off : Nat}
   · intro p outputOrStack shared
     rcases shared with ⟨im, present⟩ | heldConst | inSrc
     · exact c.separated p (exclusive p outputOrStack) (parentCode p im present)
-    · exact c.separated p (exclusive p outputOrStack) (.inr (.inl heldConst))
+    · exact c.separated p (exclusive p outputOrStack) (.inr (.inl (.inl heldConst)))
     · rw [inputEq] at inSrc
       rcases outputOrStack with inDst | onStack
       · rw [outputEq] at inDst
@@ -141,7 +149,7 @@ def inverse_invocation {base : Addr} (c : Invocation base) {s : CPU} {off : Nat}
     rcases held with shared | written
     · rcases shared with ⟨im, code⟩ | const | input
       · exact .inl (parentCode p im code)
-      · exact .inl (.inr (.inl const))
+      · exact .inl (.inr (.inl (.inl const)))
       · exact .inr (.inr (inputInside p (inputEq ▸ input)))
     · exact .inr (exclusive p written)
 

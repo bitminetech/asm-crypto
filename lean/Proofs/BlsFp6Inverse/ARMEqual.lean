@@ -21,7 +21,7 @@ structure Result {base : Address} (c : ClosedInvocation base) (out : State) : Pr
   frame : ∀ p, (scope base c.cpu).protected p → ¬(frame c.cpu).Contains p →
     ¬(outputArea c.cpu).Contains p → out.mem.cells p = c.cpu.mem.cells p
 
-private theorem projected_output {base : Address} (c : Invocation base) {s t : State}
+theorem projected_output {base : Address} (c : Invocation base) {s t : State}
     (agrees : SameCellsOn (scope base c.cpu).protected s.mem t.mem) :
     outputValue c.cpu s = outputValue c.cpu t := by
   have part (i : Fin 8) (writes : (Operand.work i).group = .result) :

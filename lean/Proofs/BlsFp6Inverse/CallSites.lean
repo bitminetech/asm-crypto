@@ -22,9 +22,14 @@ def Operand.offset : Operand → Nat
 def Site.arguments (site : Site) : List Operand :=
   let output := Operand.work site.output
   match site.operation with
-  | .inverse input => [input, output]
-  | .square input | .nonresidue input => [output, input]
-  | .multiply left right | .add left right | .subtract left right => [output, left, right]
+  | .inverse input | .square input | .nonresidue input => [input, output]
+  | .multiply left right | .add left right | .subtract left right => [left, right, output]
+
+def Site.disjoint (s : Site) : Bool :=
+  s.operation.firstInput != .work s.output &&
+    s.operation.secondInput.all (· != .work s.output)
+
+theorem plan_disjoint : plan.all Site.disjoint = true := by decide +kernel
 
 def Operation.armDelta : Operation → Int
   | .square _ => arm64SquareDelta
@@ -34,13 +39,13 @@ def Operation.armDelta : Operation → Int
   | .add .. => arm64AddDelta
   | .inverse _ => arm64InverseDelta
 
-def Operation.x86Delta : Operation → Int
-  | .square _ => x86SquareDelta
-  | .multiply .. => x86MulDelta
-  | .nonresidue _ => x86NonresidueDelta
-  | .subtract .. => x86SubDelta
-  | .add .. => x86AddDelta
-  | .inverse _ => x86InverseDelta
+def Operation.x86Delta (fast : Bool) : Operation → Int
+  | .square _ => if fast then x86ShaSquareDelta else x86SquareDelta
+  | .multiply .. => if fast then x86ShaMulDelta else x86MulDelta
+  | .nonresidue _ => if fast then x86ShaNonresidueDelta else x86NonresidueDelta
+  | .subtract .. => if fast then x86ShaSubDelta else x86SubDelta
+  | .add .. => if fast then x86ShaAddDelta else x86AddDelta
+  | .inverse _ => if fast then x86ShaInverseDelta else x86InverseDelta
 
 def Operation.riscvDelta : Operation → Int
   | .square _ => riscvSquareDelta

@@ -7,13 +7,13 @@ open Crypto.Baseline
 open Crypto.RISCV64 (CPU Addr Access)
 open Crypto.P256.ModAdd.RISCV64.Linked (Replay)
 open Crypto.BlsFp6Mul.RISCV64 (view restore_replay)
-open Crypto.BlsFp2Square.RISCV64 (Path)
+open Crypto.BlsFp2SquareStandard.RISCV64 (Path)
 
 private theorem square_at {origin child : CPU}
     (taken : child.pc = (anchor origin riscvSquareDelta).pc)
-    (i : Crypto.BlsFp2Square.RISCV64.Image) :
+    (i : Crypto.BlsFp2SquareStandard.RISCV64.Image) :
     i.addr child = (Image.square i).address origin := by
-  cases i <;> simp only [Crypto.BlsFp2Square.RISCV64.Image.addr, Image.address, taken]
+  cases i <;> simp only [Crypto.BlsFp2SquareStandard.RISCV64.Image.addr, Image.address, taken]
 
 theorem restore_square {base : Addr} (c : Invocation base) {child small output : CPU}
     {events : List (List Access)} {borrow : BorrowScope}
@@ -34,13 +34,13 @@ theorem restore_square {base : Addr} (c : Invocation base) {child small output :
 
 theorem add_at {origin child : CPU}
     (taken : child.pc = (anchor origin riscvAddDelta).pc)
-    (i : Crypto.BlsFp2Add.RISCV64.Image) :
+    (i : Crypto.BlsFp2AddStandard.RISCV64.ImageId) :
     i.addr child = (Image.add i).address origin := by
-  cases i <;> simp only [Crypto.BlsFp2Add.RISCV64.Image.addr, Image.address, taken, Crypto.BlsFp2Add.RISCV64.calleeAddr]
+  cases i <;> simp only [Crypto.BlsFp2AddStandard.RISCV64.ImageId.addr, Image.address, taken]
 
 theorem restore_add {base : Addr} (c : Invocation base) {child small output : CPU}
     {events : List (List Access)} {borrow : BorrowScope}
-    (path : Crypto.BlsFp2Add.RISCV64.Path child small events output)
+    (path : Crypto.BlsFp2AddStandard.RISCV64.Path child small events output)
     (taken : child.pc = (anchor c.cpu riscvAddDelta).pc)
     (actual : CPU) (same : small = view borrow actual) (ctx : Context c actual) :
     ∃ out, Native c actual events out ∧ output = view borrow out ∧ Context c out ∧
@@ -57,13 +57,13 @@ theorem restore_add {base : Addr} (c : Invocation base) {child small output : CP
 
 theorem subtract_at {origin child : CPU}
     (taken : child.pc = (anchor origin riscvSubDelta).pc)
-    (i : Crypto.BlsFp2Sub.RISCV64.Image) :
+    (i : Crypto.BlsFp2SubStandard.RISCV64.ImageId) :
     i.addr child = (Image.subtract i).address origin := by
-  cases i <;> simp only [Crypto.BlsFp2Sub.RISCV64.Image.addr, Image.address, taken, Crypto.BlsFp2Sub.RISCV64.calleeAddr]
+  cases i <;> simp only [Crypto.BlsFp2SubStandard.RISCV64.ImageId.addr, Image.address, taken]
 
 theorem restore_subtract {base : Addr} (c : Invocation base) {child small output : CPU}
     {events : List (List Access)} {borrow : BorrowScope}
-    (path : Crypto.BlsFp2Sub.RISCV64.Path child small events output)
+    (path : Crypto.BlsFp2SubStandard.RISCV64.Path child small events output)
     (taken : child.pc = (anchor c.cpu riscvSubDelta).pc)
     (actual : CPU) (same : small = view borrow actual) (ctx : Context c actual) :
     ∃ out, Native c actual events out ∧ output = view borrow out ∧ Context c out ∧
@@ -80,13 +80,13 @@ theorem restore_subtract {base : Addr} (c : Invocation base) {child small output
 
 theorem nonresidue_at {origin child : CPU}
     (taken : child.pc = (anchor origin riscvNonresidueDelta).pc)
-    (i : Crypto.BlsFp2MulNr.RISCV64.Image) :
+    (i : Crypto.BlsFp2MulNrStandard.RISCV64.ImageId) :
     i.addr child = (Image.nonresidue i).address origin := by
-  cases i <;> simp only [Crypto.BlsFp2MulNr.RISCV64.Image.addr, Image.address, taken]
+  cases i <;> simp only [Crypto.BlsFp2MulNrStandard.RISCV64.ImageId.addr, Image.address, taken]
 
 theorem restore_nonresidue {base : Addr} (c : Invocation base) {child small output : CPU}
     {events : List (List Access)} {borrow : BorrowScope}
-    (path : Crypto.BlsFp2MulNr.RISCV64.Path child small events output)
+    (path : Crypto.BlsFp2MulNrStandard.RISCV64.Path child small events output)
     (taken : child.pc = (anchor c.cpu riscvNonresidueDelta).pc)
     (actual : CPU) (same : small = view borrow actual) (ctx : Context c actual) :
     ∃ out, Native c actual events out ∧ output = view borrow out ∧ Context c out ∧
@@ -103,13 +103,13 @@ theorem restore_nonresidue {base : Addr} (c : Invocation base) {child small outp
 
 theorem multiply_at {origin child : CPU}
     (taken : child.pc = (anchor origin riscvMulDelta).pc)
-    (i : Crypto.BlsFp2Mul.RISCV64.Image) :
+    (i : Crypto.BlsFp2MulStandard.RISCV64.Image) :
     i.addr child = (Image.multiply i).address origin := by
-  cases i <;> simp only [Crypto.BlsFp2Mul.RISCV64.Image.addr, Image.address, taken]
+  cases i <;> simp only [Crypto.BlsFp2MulStandard.RISCV64.Image.addr, Image.address, taken]
 
 theorem restore_multiply {base : Addr} (c : Invocation base) {child small output : CPU}
     {events : List (List Access)} {borrow : BorrowScope}
-    (path : Crypto.BlsFp2Mul.RISCV64.Path child small events output)
+    (path : Crypto.BlsFp2MulStandard.RISCV64.Path child small events output)
     (taken : child.pc = (anchor c.cpu riscvMulDelta).pc)
     (actual : CPU) (same : small = view borrow actual) (ctx : Context c actual) :
     ∃ out, Native c actual events out ∧ output = view borrow out ∧ Context c out ∧

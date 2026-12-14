@@ -24,39 +24,39 @@ theorem kept_of_saved {s t : CPU}
 
 theorem square_run {base : Addr} (c : Invocation base) {s : CPU} {off : Nat}
     (i : Fin 8) (src : Operand) (entry : Entered c.cpu s ⟨i, .square src⟩ off)
-    (ctx : Context c s) (even : off % 2 = 0) (source : src.group ≠ .result)
+    (ctx : Context c s) (even : off % 2 = 0) (source : Operand.work i ≠ src)
     (ready : reduced (read (layout c.cpu) s.mem src)) :
     let cpu := view (Square.parameters s) s
-    ∃ out, ChildResult c s out ⟨i, .square src⟩ (Crypto.BlsFp2Square.RISCV64.trace cpu) := by
+    ∃ out, ChildResult c s out ⟨i, .square src⟩ (Crypto.BlsFp2SquareStandard.RISCV64.trace cpu) := by
   let call := square_invocation c i src entry ctx even source ready
   let cpu := view (Square.parameters s) s
   have located : s.pc = (anchor c.cpu riscvSquareDelta).pc := entry.pc
-  obtain ⟨path, result⟩ := Crypto.BlsFp2Square.RISCV64.full_execution call
+  obtain ⟨path, result⟩ := Crypto.BlsFp2SquareStandard.RISCV64.full_execution call
   obtain ⟨out, replay, viewOut, ctxOut, frame⟩ := restore_square c path located s rfl ctx
-  have x0 := entry.argument0 (.work i) rfl
-  have x1 := entry.argument1 src rfl
+  have x0 := entry.argument1 (.work i) rfl
+  have x1 := entry.argument0 src rfl
   have untouched (p : Addr) (outside : ¬(layout c.cpu).child.Contains p)
       (except : ¬((Operand.work i).region (layout c.cpu)).Contains p) :
       out.mem.cells p = s.mem.cells p := by
     apply frame
     intro written
     rcases written with dst | child
-    · change (⟨s.reg 10#5, 96⟩ : Region).Contains p at dst
+    · change (⟨s.reg 11#5, 96⟩ : Region).Contains p at dst
       rw [x0] at dst
       exact except dst
     · rw [square_stack entry] at child
       exact outside (child_frame_inside c (by decide) p child)
-  have kept (r : Reg) : out.reg r = (Crypto.BlsFp2Square.RISCV64.complete cpu).reg r :=
+  have kept (r : Reg) : out.reg r = (Crypto.BlsFp2SquareStandard.RISCV64.complete cpu).reg r :=
     (view_register _ _ _).symm.trans (congrArg (fun q : CPU => q.reg r) viewOut.symm)
   refine ⟨out, ⟨replay, ctxOut, ⟨?_, ?_⟩, untouched,
     (congrArg CPU.pc viewOut).symm.trans result.returns,
     (kept _).trans result.stack, ?_⟩⟩
   · have eq := result.value
-    change (Crypto.BlsFp6Neg.readFp2 (Crypto.BlsFp2Square.RISCV64.complete cpu).mem (s.reg 10#5)).values =
-      Crypto.BlsFp2Square.reference (Crypto.BlsFp6Neg.readFp2 (restrictMem (Square.parameters s) s.mem) (s.reg 11#5)).bytes at eq
-    have mem : (Crypto.BlsFp2Square.RISCV64.complete cpu).mem =
+    change (Crypto.BlsFp6Neg.readFp2 (Crypto.BlsFp2SquareStandard.RISCV64.complete cpu).mem (s.reg 11#5)).values =
+      Crypto.BlsFp2SquareStandard.ethlibReference (Crypto.BlsFp6Neg.readFp2 (restrictMem (Square.parameters s) s.mem) (s.reg 10#5)).bytes at eq
+    have mem : (Crypto.BlsFp2SquareStandard.RISCV64.complete cpu).mem =
         (view (Square.parameters s) out).mem := congrArg CPU.mem viewOut
-    rw [mem, view_mem, view_read_coefficients, view_read_coefficients, x0, x1, square_agrees] at eq
+    rw [mem, view_mem, view_read_coefficients, view_read_coefficients, x0, x1, Crypto.BlsFp2SquareStandard.ethlib_agreement _ (by rw [Crypto.BlsFp2Add.Coefficients.bytes, ofLE_words]; exact ready.1) (by rw [Crypto.BlsFp2Add.Coefficients.bytes, ofLE_words]; exact ready.2), square_agrees] at eq
     simp only [Crypto.BlsFp2Add.Coefficients.bytes, ofLE_words] at eq
     exact eq
   · intro a different
@@ -66,33 +66,33 @@ theorem square_run {base : Addr} (c : Invocation base) {s : CPU} {off : Nat}
 
 private theorem square_trace_across {a b : Addr} (one : a = b)
     (s : Square.Invocation a) (t : Square.Invocation b)
-    (same : Crypto.BlsFp2Square.RISCV64.SamePublic s.cpu t.cpu) :
-    Crypto.BlsFp2Square.RISCV64.trace s.cpu = Crypto.BlsFp2Square.RISCV64.trace t.cpu := by
+    (same : Crypto.BlsFp2SquareStandard.RISCV64.SamePublic s.cpu t.cpu) :
+    Crypto.BlsFp2SquareStandard.RISCV64.trace s.cpu = Crypto.BlsFp2SquareStandard.RISCV64.trace t.cpu := by
   cases one
-  exact Crypto.BlsFp2Square.RISCV64.public_trace s t same
+  exact Crypto.BlsFp2SquareStandard.RISCV64.public_trace s t same
 
 theorem square_pair {base : Addr} (c d : Invocation base) {s t : CPU} {off : Nat}
     (i : Fin 8) (src : Operand) (left : Entered c.cpu s ⟨i, .square src⟩ off)
     (right : Entered d.cpu t ⟨i, .square src⟩ off) (sc : Context c s) (tc : Context d t)
-    (even : off % 2 = 0) (source : src.group ≠ .result)
+    (even : off % 2 = 0) (source : Operand.work i ≠ src)
     (ls : reduced (read (layout c.cpu) s.mem src)) (rs : reduced (read (layout d.cpu) t.mem src))
     (pc : c.cpu.pc = d.cpu.pc) (layoutEq : layout c.cpu = layout d.cpu) :
-    let trace := Crypto.BlsFp2Square.RISCV64.trace (view (Square.parameters s) s)
+    let trace := Crypto.BlsFp2SquareStandard.RISCV64.trace (view (Square.parameters s) s)
     ∃ outL outR, ChildResult c s outL ⟨i, .square src⟩ trace ∧
       ChildResult d t outR ⟨i, .square src⟩ trace := by
   let a := square_invocation c i src left sc even source ls
   let b := square_invocation d i src right tc even source rs
-  have shared : Crypto.BlsFp2Square.RISCV64.SamePublic a.cpu b.cpu := by
+  have shared : Crypto.BlsFp2SquareStandard.RISCV64.SamePublic a.cpu b.cpu := by
     refine ⟨?_, ?_, ?_, ?_, ?_⟩
     · change s.pc = t.pc
       rw [left.pc, right.pc]
       exact congrArg (fun p => p + BitVec.ofInt 64 riscvSquareDelta) pc
     · change s.reg 2#5 = t.reg 2#5
       rw [left.pointers.work, right.pointers.work, layoutEq]
-    · change s.reg 10#5 = t.reg 10#5
-      rw [left.argument0 (.work i) rfl, right.argument0 (.work i) rfl, layoutEq]
     · change s.reg 11#5 = t.reg 11#5
-      rw [left.argument1 src rfl, right.argument1 src rfl, layoutEq]
+      rw [left.argument1 (.work i) rfl, right.argument1 (.work i) rfl, layoutEq]
+    · change s.reg 10#5 = t.reg 10#5
+      rw [left.argument0 src rfl, right.argument0 src rfl, layoutEq]
     · change s.reg 1#5 = t.reg 1#5
       rw [left.link, right.link, pc]
   have one : (Image.square .wrapper).address c.cpu = (Image.square .wrapper).address d.cpu :=

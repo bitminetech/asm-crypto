@@ -2,6 +2,8 @@ import Proofs.BlsFp6Inverse.X86Invocation
 
 namespace Crypto.BlsFp6Inverse.X86_64
 
+variable [FeatureProfile]
+
 open X86 Crypto.Baseline
 open Crypto.X86_64 (Event Environment ReportedAccess MemoryEffect platformState)
 open Crypto.X86_64.FieldReplay (Replay ScheduledExecution fetch fetch_agrees)
@@ -37,7 +39,7 @@ theorem Path.rights {start curr out : Cpu} {a : Authority} {events : List Event}
   | multiply _ head _ ih | add _ head _ ih | subtract _ head _ ih | nonresidue _ head _ ih | square _ head _ ih =>
     intro e h
     rcases List.mem_append.mp h with h | h
-    · exact head.rights rights e h
+    · exact head.borrowed_accesses rights e h
     · exact ih e h
 
   | inverse head _ ih =>
@@ -47,7 +49,7 @@ theorem Path.rights {start curr out : Cpu} {a : Authority} {events : List Event}
     · exact ih e h
 
 private theorem local_platform {start curr out : Cpu} {a : Authority} {ops events}
-    (run : Replay decoder x86Instructions start.rip a curr ops events out) :
+    (run : Replay decoder selectedInstructions start.rip a curr ops events out) :
     platformState out = platformState curr := by
   induction run with
   | nil => rfl
@@ -60,7 +62,7 @@ theorem Path.platform {start curr out : Cpu} {a : Authority} {events : List Even
   | call _ _ _ _ _ _ _ _ ih => exact ih
   | localSegment head _ ih => exact ih.trans (local_platform head)
   | multiply _ head _ ih | add _ head _ ih | subtract _ head _ ih | nonresidue _ head _ ih | square _ head _ ih =>
-    exact ih.trans head.platform
+    exact ih.trans head.keeps_platform
 
   | inverse head _ ih => exact ih.trans head.keeps_platform
 
@@ -68,12 +70,12 @@ inductive ScheduledPath (start : Cpu) (a : Authority) {scope : BorrowScope} (env
     Nat → Cpu → List Event → Cpu → Prop where
   | nil (tick : Nat) (s : Cpu) : ScheduledPath start a env tick s [] s
   | localSegment {tick : Nat} {curr mid out : Cpu} {head rest : List Event}
-      (front : ScheduledExecution decoder x86Instructions start.rip a env tick curr head mid)
+      (front : ScheduledExecution decoder selectedInstructions start.rip a env tick curr head mid)
       (tail : ScheduledPath start a env (tick + head.length) mid rest out) :
       ScheduledPath start a env tick curr (head ++ rest) out
   | call {tick : Nat} {curr out : Cpu} {events : List Event} (site : Site) (off : Nat)
       (live : curr.ms = none)
-      (fetched : fetch decoder x86Instructions start.rip {curr with mem := env.memory tick curr} =
+      (fetched : fetch decoder selectedInstructions start.rip {curr with mem := env.memory tick curr} =
         some (Crypto.BlsFp6Inverse.X86_64.call site off))
       (whereAt : curr.rip = start.rip + BitVec.ofNat 64 off)
       (target : canonical (callee site start.rip) = true)
@@ -82,33 +84,33 @@ inductive ScheduledPath (start : Cpu) (a : Authority) {scope : BorrowScope} (env
         (step (Crypto.BlsFp6Inverse.X86_64.call site off) {curr with mem := env.memory tick curr}) events out) :
       ScheduledPath start a env tick curr (callEvent site off curr :: events) out
   | multiply {tick : Nat} {child curr mid out : Cpu} {head rest : List Event}
-      (located : child.rip = (anchor start x86MulDelta).rip)
-      (front : BlsFp2Mul.X86_64.ScheduledPath child a env tick curr head mid)
+      (located : child.rip = (anchor start (if hasADX then x86ShaMulDelta else x86MulDelta)).rip)
+      (front : LinkedSchedule (BlsFp2MulStandard.X86_64.family hasADX child.rip) a env tick curr head mid)
       (tail : ScheduledPath start a env (tick + head.length) mid rest out) :
       ScheduledPath start a env tick curr (head ++ rest) out
   | add {tick : Nat} {child curr mid out : Cpu} {head rest : List Event}
-      (located : child.rip = (anchor start x86AddDelta).rip)
-      (front : BlsFp2Add.X86_64.ScheduledPath child a env tick curr head mid)
+      (located : child.rip = (anchor start (if hasADX then x86ShaAddDelta else x86AddDelta)).rip)
+      (front : LinkedSchedule (BlsFp2AddStandard.X86_64.family hasADX child.rip) a env tick curr head mid)
       (tail : ScheduledPath start a env (tick + head.length) mid rest out) :
       ScheduledPath start a env tick curr (head ++ rest) out
   | subtract {tick : Nat} {child curr mid out : Cpu} {head rest : List Event}
-      (located : child.rip = (anchor start x86SubDelta).rip)
-      (front : BlsFp2Sub.X86_64.ScheduledPath child a env tick curr head mid)
+      (located : child.rip = (anchor start (if hasADX then x86ShaSubDelta else x86SubDelta)).rip)
+      (front : LinkedSchedule (BlsFp2SubStandard.X86_64.family hasADX child.rip) a env tick curr head mid)
       (tail : ScheduledPath start a env (tick + head.length) mid rest out) :
       ScheduledPath start a env tick curr (head ++ rest) out
   | nonresidue {tick : Nat} {child curr mid out : Cpu} {head rest : List Event}
-      (located : child.rip = (anchor start x86NonresidueDelta).rip)
-      (front : BlsFp2MulNr.X86_64.ScheduledPath child a env tick curr head mid)
+      (located : child.rip = (anchor start (if hasADX then x86ShaNonresidueDelta else x86NonresidueDelta)).rip)
+      (front : LinkedSchedule (BlsFp2MulNrStandard.X86_64.family hasADX child.rip) a env tick curr head mid)
       (tail : ScheduledPath start a env (tick + head.length) mid rest out) :
       ScheduledPath start a env tick curr (head ++ rest) out
 
   | square {tick : Nat} {child curr mid out : Cpu} {head rest : List Event}
-      (located : child.rip = (anchor start x86SquareDelta).rip)
-      (front : Crypto.BlsFp2Square.X86_64.ScheduledPath child a env tick curr head mid)
+      (located : child.rip = (anchor start (if hasADX then x86ShaSquareDelta else x86SquareDelta)).rip)
+      (front : LinkedSchedule (BlsFp2SquareStandard.X86_64.family hasADX child.rip) a env tick curr head mid)
       (tail : ScheduledPath start a env (tick + head.length) mid rest out) :
       ScheduledPath start a env tick curr (head ++ rest) out
   | inverse {tick : Nat} {curr mid out : Cpu} {head rest : List Event}
-      (front : LinkedSchedule (Crypto.BlsFp2Inverse.X86_64.family (inverseBase start)) a env tick curr head mid)
+      (front : LinkedSchedule (Crypto.BlsFp2Inverse.X86_64.family hasADX (inverseBase start)) a env tick curr head mid)
       (tail : ScheduledPath start a env (tick + head.length) mid rest out) :
       ScheduledPath start a env tick curr (head ++ rest) out
 
@@ -125,68 +127,54 @@ theorem Path.scheduled {start s t : Cpu} {a : Authority} {events : List Event} (
     obtain ⟨final, after, borrowed⟩ := ih (tick + head.length) mem keeps
     exact ⟨final, .localSegment scheduled after, borrowed⟩
   | @multiply child curr mid out head rest pc front _ ih =>
-    have borrowedChild : BlsFp2Mul.X86_64.ImageBorrow child scope := by
-      constructor
-      intro image i inside
-      have addr : image.address child = (Image.multiply image).address start := by
-        cases image <;> simp only [BlsFp2Mul.X86_64.Image.address, Image.address, pc]
-      rw [addr]
+    have borrowedChild (image : BlsFp2MulStandard.X86_64.ImageId) (i : Nat)
+        (inside : i < byteLength (BlsFp2MulStandard.X86_64.imageBytes hasADX image)) :
+        scope.protected (BlsFp2MulStandard.X86_64.imageAddress hasADX child.rip image + BitVec.ofNat 64 i) := by
+      rw [pc]
       exact held.code (Image.multiply image) i inside
     obtain ⟨mem, scheduled, keeps⟩ := front.scheduled env rights borrowedChild tick m same
     obtain ⟨final, after, borrowed⟩ := ih (tick + head.length) mem keeps
     exact ⟨final, .multiply pc scheduled after, borrowed⟩
   | @add child curr mid out head rest pc front _ ih =>
-    have borrowedChild : BlsFp2Add.X86_64.ImageBorrow child scope := by
-      constructor
-      intro image i inside
-      have addr : image.address child = (Image.add image).address start := by
-        cases image <;> simp only [BlsFp2Add.X86_64.Image.address, Image.address, pc,
-          BlsFp2Add.X86_64.calleeAddr]
-      rw [addr]
+    have borrowedChild (image : BlsFp2AddStandard.X86_64.ImageId) (i : Nat)
+        (inside : i < byteLength (BlsFp2AddStandard.X86_64.imageBytes hasADX image)) :
+        scope.protected (BlsFp2AddStandard.X86_64.imageAddress hasADX child.rip image + BitVec.ofNat 64 i) := by
+      rw [pc]
       exact held.code (Image.add image) i inside
     obtain ⟨mem, scheduled, keeps⟩ := front.scheduled env rights borrowedChild tick m same
     obtain ⟨final, after, borrowed⟩ := ih (tick + head.length) mem keeps
     exact ⟨final, .add pc scheduled after, borrowed⟩
   | @subtract child curr mid out head rest pc front _ ih =>
-    have borrowedChild : BlsFp2Sub.X86_64.ImageBorrow child scope := by
-      constructor
-      intro image i inside
-      have addr : image.address child = (Image.subtract image).address start := by
-        cases image <;> simp only [BlsFp2Sub.X86_64.Image.address, Image.address, pc,
-          BlsFp2Sub.X86_64.calleeAddr]
-      rw [addr]
+    have borrowedChild (image : BlsFp2SubStandard.X86_64.ImageId) (i : Nat)
+        (inside : i < byteLength (BlsFp2SubStandard.X86_64.imageBytes hasADX image)) :
+        scope.protected (BlsFp2SubStandard.X86_64.imageAddress hasADX child.rip image + BitVec.ofNat 64 i) := by
+      rw [pc]
       exact held.code (Image.subtract image) i inside
     obtain ⟨mem, scheduled, keeps⟩ := front.scheduled env rights borrowedChild tick m same
     obtain ⟨final, after, borrowed⟩ := ih (tick + head.length) mem keeps
     exact ⟨final, .subtract pc scheduled after, borrowed⟩
   | @nonresidue child curr mid out head rest pc front _ ih =>
-    have borrowedChild : BlsFp2MulNr.X86_64.ImageBorrow child scope := by
-      constructor
-      intro image i inside
-      have addr : image.address child = (Image.nonresidue image).address start := by
-        cases image <;> simp only [BlsFp2MulNr.X86_64.Image.address, Image.address, pc]
-      rw [addr]
+    have borrowedChild (image : BlsFp2MulNrStandard.X86_64.ImageId) (i : Nat)
+        (inside : i < byteLength (BlsFp2MulNrStandard.X86_64.imageBytes hasADX image)) :
+        scope.protected (BlsFp2MulNrStandard.X86_64.imageAddress hasADX child.rip image + BitVec.ofNat 64 i) := by
+      rw [pc]
       exact held.code (Image.nonresidue image) i inside
     obtain ⟨mem, scheduled, keeps⟩ := front.scheduled env rights borrowedChild tick m same
     obtain ⟨final, after, borrowed⟩ := ih (tick + head.length) mem keeps
     exact ⟨final, .nonresidue pc scheduled after, borrowed⟩
-
   | @square child curr mid out head rest pc front _ ih =>
-    have borrowedChild : Crypto.BlsFp2Square.X86_64.ImageBorrow child scope := by
-      constructor
-      intro image i inside
-      have addr : image.address child = (Image.square image).address start := by
-        cases image <;> simp only [Crypto.BlsFp2Square.X86_64.Image.address, Image.address, pc,
-          Crypto.BlsFp2Square.X86_64.x86Callee]
-      rw [addr]
+    have borrowedChild (image : BlsFp2SquareStandard.X86_64.ImageId) (i : Nat)
+        (inside : i < byteLength (BlsFp2SquareStandard.X86_64.imageBytes hasADX image)) :
+        scope.protected (BlsFp2SquareStandard.X86_64.imageAddress hasADX child.rip image + BitVec.ofNat 64 i) := by
+      rw [pc]
       exact held.code (Image.square image) i inside
     obtain ⟨mem, scheduled, keeps⟩ := front.scheduled env rights borrowedChild tick m same
     obtain ⟨final, after, borrowed⟩ := ih (tick + head.length) mem keeps
     exact ⟨final, .square pc scheduled after, borrowed⟩
   | @inverse curr mid out head rest front _ ih =>
     have code (r : Crypto.BlsFp2Inverse.X86_64.Image) (i : Nat)
-        (fits : i < byteLength (Crypto.BlsFp2Inverse.X86_64.codeBytes r)) :
-        scope.protected (Crypto.BlsFp2Inverse.X86_64.codeBase (inverseBase start) r + BitVec.ofNat 64 i) :=
+        (fits : i < byteLength (Crypto.BlsFp2Inverse.X86_64.codeBytes hasADX r)) :
+        scope.protected (Crypto.BlsFp2Inverse.X86_64.codeBase hasADX (inverseBase start) r + BitVec.ofNat 64 i) :=
       held.code (.inverse r) i fits
     obtain ⟨mem, scheduled, keeps⟩ := front.scheduled env rights code tick m same
     obtain ⟨final, after, borrowed⟩ := ih (tick + head.length) mem keeps

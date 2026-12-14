@@ -1,123 +1,156 @@
-import Proofs.BlsFp6Inverse.ARMNonresidueAccess
-import Proofs.BlsFp2MulNr.ARMEqual
+import Proofs.BlsFp6Inverse.ARMAddSubAccess
+import Proofs.BlsFp2MulNrStandard.ARMResult
+
+set_option maxRecDepth 16000
+set_option maxHeartbeats 6000000
 
 namespace Crypto.BlsFp6Inverse.ARM64
 
-open Arm64 Crypto.Baseline Crypto.ARM64.Imported
-open Crypto.BlsFp6Mul (reduced nonresidue)
-open Crypto.BlsFp6Mul.ARM64 (keepPlatform)
+open Crypto.Baseline Crypto.ARM64.Imported
 open Crypto.Poly1305 (Word)
-open Crypto.Poly1305.ARM64 (run_append)
 open Crypto.BlsFp6Neg (readFp2)
-open Crypto.BlsFp12Conjugate (slice_valid slice_inside)
-open Crypto.BlsFpNeg (ofLE_words)
-open Crypto.BlsFp2MulNr.ARM64
-  (prepared subtract_effect add_effect copy_effect serial_abi complete result_words copy_outside
-    subArgs subEntry sub_registers addArgs addEntry add_registers afterSub afterAdd
-    beforeSub beforeAdd afterCopy atCopy field frame_base temporary scratch_slice)
-open Crypto.HMACSHA256.ARM64 (savedRegister frameMem writeWords_outside)
-open Crypto.AES128CTR.ARM64 (RegisterFrame decoded_register_frame)
+open Crypto.BlsFp6Mul (reduced)
+namespace nr
 
-private theorem branch_frame (s : Arm64.State) (delta : Word) :
-    RegisterFrame Crypto.BlsFp2MulNr.ARM64.saved s (runDecoded [.bl delta] s) := by
-  change RegisterFrame Crypto.BlsFp2MulNr.ARM64.saved s (Crypto.ChaCha20.ARM64.execute (.bl delta) s)
-  rw [Crypto.Poly1305.ARM64.call_state]
-  refine ⟨?_, rfl, rfl, rfl⟩
-  intro r allowed
-  have safe : r ≠ 30#5 := by intro e; subst r; contradiction
-  simp [Arm64.State.setPC, Arm64.State.writeReg64, Arm64.State.readReg64,
-    Arm64.RegFile.read, Arm64.RegFile.write, safe]
+open Crypto.BlsFp2MulNrStandard.ARM64
+  (Call Routes wrapper scalar frame left right dst lane wrapperRegion scalarRegion pool finish
+    values memInput run output_word answer result_state preserved outside_result)
 
-set_option maxRecDepth 20000 in
-private theorem auxiliary_frame (s : Arm64.State) :
-    RegisterFrame (fun n => n == 18) s (complete s) := by
-  let keep := fun n : Nat => n == 18
-  have restrict (a b : Arm64.State) (f : RegisterFrame Crypto.BlsFp2MulNr.ARM64.saved a b) : RegisterFrame keep a b := by
-    refine ⟨?_, f.vectors, f.fpsr, f.threadPointer⟩
-    intro r allowed
-    have eq : r.toNat = 18 := beq_iff_eq.mp allowed
-    apply f.regs
-    simp [Crypto.BlsFp2MulNr.ARM64.saved, eq]
-  have head : RegisterFrame keep s (subArgs s) :=
-    decoded_register_frame _ beforeSub s (by decide +kernel)
-  have subJump : RegisterFrame Crypto.BlsFp2MulNr.ARM64.saved (subArgs s) (subEntry s) := branch_frame _ _
-  have args : RegisterFrame Crypto.BlsFp2MulNr.ARM64.saved (afterSub s) (addArgs s) :=
-    decoded_register_frame _ beforeAdd (afterSub s) (by decide +kernel)
-  have addJump : RegisterFrame Crypto.BlsFp2MulNr.ARM64.saved (addArgs s) (addEntry s) := branch_frame _ _
-  have tail : RegisterFrame keep (afterAdd s) (complete s) := by
-    unfold complete afterCopy atCopy
-    rw [← run_append, ← run_append]
-    exact decoded_register_frame _ _ _ (by decide +kernel)
-  exact (head.trans (restrict _ _ (((subJump.trans (sub_registers _)).trans args).trans
-    (addJump.trans (add_registers _))))).trans tail
+def nrBase (base : Word) := childBase base arm64NonresidueDelta
 
-private theorem nonresidue_frame (s : Arm64.State) (abi : BlsFp2MulNr.ARM64.ABI s) :
-    RegisterFrame keepPlatform s (complete s) :=
-  register_frame_of_saved (auxiliary_frame s) abi.saved
+def op (hi : Bool) : Crypto.BlsFp2SquareStandard.Operation := if hi then .add else .subtract
 
-attribute [local irreducible] runDecoded
+private theorem pool_link (base : Word) (hi : Bool) :
+    pool (nrBase base) hi = squarePool base (op hi) := by
+  cases hi <;> simp only [pool, nrBase, squarePool, squareBase, childBase, op, Bool.false_eq_true,
+    if_false, if_true, Crypto.BlsFp2MulNrStandard.ARM64.scalarBase, Crypto.BlsFp2MulNrStandard.ARM64.scalarDelta,
+    Crypto.BlsFp2SquareStandard.ARM64.constants, Crypto.BlsFpAdd.ARM64.Standard.modulusRegion,
+    Crypto.BlsFpSub.ARM64.Standard.modulusRegion, BitVec.add_assoc] <;> rfl
 
-set_option maxRecDepth 20000 in
-set_option maxHeartbeats 6000000 in
-theorem nonresidue_run {base : Address} (c : Invocation base) {s : State}
-    (i : Fin 8) (a : Operand) (ctx : Context base c.cpu s)
-    {offset : Nat} (go : Entered base c.cpu s ⟨i, .nonresidue a⟩ offset)
-    (readA : a.group ≠ .result) (can : reduced (read (layout c.cpu) s.mem a)) :
-    ∃ trace : BlsFp2MulNr.ARM64.Trace,
-      BlsFp2MulNr.ARM64.Route (childBase base arm64NonresidueDelta) s trace ∧
-      Crypto.BlsFp6Mul.ARM64.NonresidueAccess s ∧
-      ChildResult base c.cpu s (complete s) ⟨i, .nonresidue a⟩ (trace.events s) := by
-  obtain ⟨b, copying, returning, aligned, writes⟩ := nonresidue_access c i a ctx go readA can
-  have pre := prepared s aligned (beq_iff_eq.mp returning.align) writes
-  have sub := subtract_effect s b pre
-  have add := add_effect s b sub
-  have copied := copy_effect s b copying add
-  have fin := serial_abi s b returning add copied
-  have pc : s.pc = childBase base arm64NonresidueDelta := go.pc
-  have loaded : BlsFp2MulNr.ARM64.Loaded s.pc s := by
-    constructor
-    intro image
-    rw [pc]
-    exact ctx.loaded (.nonresidue image)
-  obtain ⟨trace, execution⟩ := BlsFp2MulNr.ARM64.run s loaded go.live pre sub add fin
-  rw [pc] at execution
-  let dst := Operand.work i
-  have x0 := go.argument0 dst rfl
-  have x1 := go.argument1 a rfl
-  have kept (p : Address) (outsideChild : ¬(layout c.cpu).child.Contains p)
-      (outsideOutput : ¬(dst.region (layout c.cpu)).Contains p) :
-      (complete s).mem.cells p = s.mem.cells p := by
-    have away (hit : (BlsFp2MulNr.ARM64.stack s).Contains p) : False :=
-      outsideChild (child_frame_inside c go.pointers 144 (by decide) (by decide) p hit)
-    have temp : ¬(field (temporary s)).Contains p := fun hit =>
-      away (slice_inside _ 0 48 b.stackValid (by change 0+48 ≤ 144; decide) (by decide) _
-        ((scratch_slice s).symm ▸ hit))
-    have out : ¬(BlsFp2MulNr.ARM64.extension (BlsFp2MulNr.ARM64.output s)).Contains p := by
-      change ¬(Crypto.BlsFp6Neg.fp2Region (s.readReg64 .x0)).Contains p
-      rw [x0]
-      exact outsideOutput
-    have typed : (Crypto.BlsFp2MulNr.ARM64.frame s).Valid :=
-      slice_valid _ 48 96 b.stackValid (by change 48+96 ≤ 144; decide) (by decide)
-    have distance := caller_outside_delta _ typed p (fun hit =>
-      away (slice_inside _ 48 96 b.stackValid (by change 48+96 ≤ 144; decide) (by decide) _ hit))
-    rw [frame_base] at distance
-    rw [fin.memory, copy_outside s b add copied p temp out]
-    exact writeWords_outside _ _ _ 12 p distance
-  refine ⟨trace, execution, ⟨b, copying, returning, aligned, writes⟩,
-    ⟨embed_nonresidue execution.path, ⟨?_, ?_⟩, kept,
-      fin.returns, fin.running, fin.sp, nonresidue_frame s fin⟩⟩
-  · have value := result_words s b add copied
-    change (readFp2 (complete s).mem (dst.address (layout c.cpu))).values = _
-    rw [← x0, fin.memory]
-    change (BlsFp2MulNr.ARM64.readCoefficients (afterCopy s).mem (BlsFp2MulNr.ARM64.output s)).values = _
-    rw [value]
-    have numeric := BlsFp2MulNr.coefficients_reference _ b.canonical
-    unfold BlsFp2MulNr.reference at numeric
-    simp only [BlsFp2Add.Coefficients.bytes, ofLE_words] at numeric
-    change _ = nonresidue (read (layout c.cpu) s.mem a)
-    rw [read, ← x1]
-    exact numeric
-  · intro op other
-    exact preserves_read (valid_layout c) other.symm kept
+private theorem lanes (r : Region) :
+    (lane r false).base = r.base ∧ (lane r true).base = r.base + 48#64 := by
+  simp [lane, Crypto.HMACSHA256.regionSlice, Crypto.BlsFp2MulNrStandard.ARM64.offset]
+
+def invocation {base : Word} (c : Invocation base) {s : Arm64.State} {offset : Nat}
+    (i : Fin 8) (a : Operand) (go : Entered base c.cpu s ⟨i, .nonresidue a⟩ offset)
+    (ctx : Context base c.cpu s) (freshA : Operand.work i ≠ a)
+    (canA : reduced (read (layout c.cpu) s.mem a)) : Call (nrBase base) := by
+  let l := layout c.cpu
+  let dest := Operand.work i
+  have leftArea : left s = a.region l := by unfold left; rw [go.argument0 a rfl]; rfl
+  have rightArea : right s = a.region l := leftArea
+  have outArea : dst s = dest.region l := by unfold dst; rw [go.argument1 dest rfl]; rfl
+  have valid := valid_layout c
+  have room (p : Word) (h : (childFrame s 48).Contains p) : l.child.Contains p :=
+    child_frame_inside c go.pointers 48 (by decide) (by decide) p h
+  have inside (p : Word) (h : (childFrame s 48).Contains p) : (scope base c.cpu).exclusive p :=
+    .inr (child_inside c p (room p h))
+  have writ (p : Word) (h : (dest.region l).Contains p) : (scope base c.cpu).exclusive p :=
+    writable_op c dest (Operand.work_writable i) p h
+  have separate (x : Operand) : (childFrame s 48).Disjoint (x.region l) :=
+    fun p hit => Operand.outsideChild valid x hit.2 (room p hit.1)
+  refine {
+    cpu := s
+    pc := go.pc
+    live := go.live
+    wrapperLoaded := ctx.loaded (.nonresidue .wrapper)
+    scalarLoaded := by intro hi; cases hi; exact ctx.loaded (.nonresidue .sub); exact ctx.loaded (.nonresidue .add)
+    alignedCode := by
+      unfold nrBase childBase
+      rw [BitVec.toNat_add, Nat.mod_mod_of_dvd _ (by decide : 4 ∣ 2^64), Nat.add_mod, c.alignedPC]
+      decide +kernel
+    alignedReturn := go.linkAligned
+    alignedSP := work_aligned c go.pointers
+    alignedLeft := by rw [leftArea]; exact address_aligned c a
+    alignedRight := by rw [rightArea]; exact address_aligned c a
+    alignedOut := by rw [outArea]; exact address_aligned c dest
+    alignedPool := by intro hi; rw [pool_link]; exact c.squarePoolAligned (op hi)
+    wrapperExtent := c.validCode (.nonresidue .wrapper)
+    scalarExtent := by intro hi; cases hi; exact c.validCode (.nonresidue .sub); exact c.validCode (.nonresidue .add)
+    stackExtent := child_frame_valid c go.pointers 48 (by decide) (by decide)
+    stackNoWrap := Nat.le_trans (by decide : 48 ≤ 1168) (nested_space c go.pointers)
+    leftExtent := leftArea.symm ▸ a.valid valid
+    rightExtent := rightArea.symm ▸ a.valid valid
+    dstExtent := outArea.symm ▸ dest.valid valid
+    poolExtent := by intro hi; rw [pool_link]; exact c.squarePoolValid (op hi)
+    outputLeft := by rw [outArea,leftArea]; exact Operand.disjoint valid freshA
+    outputRight := by rw [outArea,rightArea]; exact Operand.disjoint valid freshA
+    outputWrapper := by rw [outArea]; exact fun p h => c.noCodeWrite p (writ p h.1) ⟨.nonresidue .wrapper, h.2⟩
+    outputScalar := by
+      intro hi
+      rw [outArea]
+      cases hi
+      · exact fun p h => c.noCodeWrite p (writ p h.1) ⟨.nonresidue .sub, h.2⟩
+      · exact fun p h => c.noCodeWrite p (writ p h.1) ⟨.nonresidue .add, h.2⟩
+    outputPool := by intro hi; rw [outArea,pool_link]; exact fun p h =>
+      c.noConstantWrite p (writ p h.1) (square_pool_held base (op hi) p h.2)
+    stackLeft := by rw [leftArea]; exact separate a
+    stackRight := by rw [rightArea]; exact separate a
+    stackDst := by rw [outArea]; exact separate dest
+    stackWrapper := fun p h => c.noCodeWrite p (inside p h.1) ⟨.nonresidue .wrapper, h.2⟩
+    stackScalar := by
+      intro hi
+      cases hi
+      · exact fun p h => c.noCodeWrite p (inside p h.1) ⟨.nonresidue .sub, h.2⟩
+      · exact fun p h => c.noCodeWrite p (inside p h.1) ⟨.nonresidue .add, h.2⟩
+    stackPool := by intro hi; rw [pool_link]; exact fun p h =>
+      c.noConstantWrite p (inside p h.1) (square_pool_held base (op hi) p h.2)
+    readLeft := by rw [leftArea]; exact ctx.readOperand c a
+    readRight := by rw [rightArea]; exact ctx.readOperand c a
+    readPool := by intro hi; rw [pool_link]; exact fun p h => ctx.read p (c.readConstants p (square_pool_held base (op hi) p h))
+    readFrame := fun p h => ctx.read p (c.readStack p (child_inside c p (room p h)))
+    writeFrame := fun p h => ctx.write p (c.writeStack p (child_inside c p (room p h)))
+    writeOut := by rw [outArea]; exact ctx.writeOperand c dest (Operand.work_writable i)
+    modulusMatches := by intro hi; rw [pool_link]; exact current_modulus c ctx (op hi)
+    canonicalLeft := ?_
+    canonicalRight := ?_ }
+  · intro hi
+    cases hi
+    · rw [(lanes _).1, leftArea]; exact canA.1
+    · rw [(lanes _).2, leftArea]; exact canA.2
+  · intro hi
+    cases hi
+    · rw [(lanes _).1, rightArea]; exact canA.1
+    · rw [(lanes _).2, rightArea]; exact canA.2
+
+theorem execution {base : Word} (c : Invocation base) {s : Arm64.State} {offset : Nat}
+    (i : Fin 8) (a : Operand) (go : Entered base c.cpu s ⟨i, .nonresidue a⟩ offset)
+    (ctx : Context base c.cpu s) (freshA : Operand.work i ≠ a)
+    (canA : reduced (read (layout c.cpu) s.mem a)) :
+    let out := finish (nrBase base) s
+    ∃ r : Routes (invocation c i a go ctx freshA canA),
+      ChildResult base c.cpu s out ⟨i, .nonresidue a⟩ r.observations := by
+  let child := invocation c i a go ctx freshA canA
+  have cpu : child.cpu = s := rfl
+  let out := finish (nrBase base) s
+  obtain ⟨routes, path⟩ := run child
+  obtain ⟨live, returned, stack, _⟩ := result_state child routes.lowReady routes.highReady
+  have dstReg := go.argument1 (.work i) rfl
+  have leftReg := go.argument0 a rfl
+  have outside (p : Word) (apart : ¬(layout c.cpu).child.Contains p)
+      (other : ¬((Operand.work i).region (layout c.cpu)).Contains p) : out.mem.cells p = s.mem.cells p := by
+    apply outside_result child routes.lowReady routes.highReady p
+    · simpa only [dst, cpu, dstReg, Operand.region, Crypto.BlsFp6Neg.fp2Region] using other
+    · exact fun hit => apart (child_frame_inside c go.pointers 48 (by decide) (by decide) p hit)
+  refine ⟨routes, embed_nonresidue (by simpa only [cpu] using path), ⟨?_, fun op ne =>
+    preserves_read (valid_layout c) ne.symm outside⟩, outside,
+    (by simpa only [cpu] using returned), (by simpa only [cpu] using live),
+    (by simpa only [cpu] using stack), keep_platform (by simpa only [cpu] using preserved child routes.lowReady routes.highReady)⟩
+  have underlying : values out.mem (dst s) =
+      Crypto.BlsFp2MulNr.reference (memInput left s) := by
+    have laneValue (hi : Bool) := congrArg Crypto.BlsFpNeg.Words.value
+      (output_word child routes.lowReady routes.highReady hi)
+    apply Prod.ext
+    · exact (laneValue false).trans (Crypto.BlsFpSub.residues_reference _ _
+        (child.canonicalLeft false) (child.canonicalLeft true))
+    · exact (laneValue true).trans (Crypto.BlsFpAdd.residues_reference _ _
+        (child.canonicalLeft false) (child.canonicalLeft true))
+  unfold values memInput at underlying
+  rw [(lanes _).1, (lanes _).2, (lanes _).1, (lanes _).2] at underlying
+  simpa only [dst, left, dstReg, leftReg, read, Operation.concrete, readFp2,
+    Crypto.BlsFp6Mul.nonresidue, Crypto.BlsFp2MulNr.reference, Crypto.BlsFpNeg.ofLE_words,
+    Crypto.BlsFp2Add.Coefficients.values] using underlying
+
+end nr
 
 end Crypto.BlsFp6Inverse.ARM64

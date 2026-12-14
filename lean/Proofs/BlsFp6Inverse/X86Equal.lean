@@ -3,6 +3,8 @@ import Proofs.HMACSHA256.BorrowedNative
 
 namespace Crypto.BlsFp6Inverse.X86_64
 
+variable [FeatureProfile]
+
 open X86 Crypto.Baseline
 open Crypto.X86_64 (Event byteView Environment ReportedAccess platformState savedReg)
 open Crypto.HMACSHA256 (BorrowedNative)

@@ -32,26 +32,27 @@ structure Site where
   operation : Operation
   deriving DecidableEq
 
-/-- Five 96-byte work slots followed by three disjoint result coefficients. -/
+/-- Five stack coefficients and three output coefficients. Slot 5 holds two
+    intermediate values. Each is initialized before use and overwritten on return. -/
 def plan : List Site :=
-  [⟨0, .square (.input 0)⟩,
-   ⟨4, .multiply (.input 1) (.input 2)⟩,
-   ⟨4, .nonresidue (.work 4)⟩,
-   ⟨0, .subtract (.work 0) (.work 4)⟩,
-   ⟨1, .square (.input 2)⟩,
-   ⟨1, .nonresidue (.work 1)⟩,
+  [⟨2, .square (.input 0)⟩,
+   ⟨3, .multiply (.input 1) (.input 2)⟩,
+   ⟨4, .nonresidue (.work 3)⟩,
+   ⟨0, .subtract (.work 2) (.work 4)⟩,
+   ⟨2, .square (.input 2)⟩,
+   ⟨3, .nonresidue (.work 2)⟩,
    ⟨4, .multiply (.input 0) (.input 1)⟩,
-   ⟨1, .subtract (.work 1) (.work 4)⟩,
-   ⟨2, .square (.input 1)⟩,
+   ⟨1, .subtract (.work 3) (.work 4)⟩,
+   ⟨3, .square (.input 1)⟩,
    ⟨4, .multiply (.input 0) (.input 2)⟩,
-   ⟨2, .subtract (.work 2) (.work 4)⟩,
+   ⟨2, .subtract (.work 3) (.work 4)⟩,
    ⟨3, .multiply (.input 0) (.work 0)⟩,
-   ⟨4, .multiply (.input 2) (.work 1)⟩,
-   ⟨4, .nonresidue (.work 4)⟩,
-   ⟨3, .add (.work 3) (.work 4)⟩,
-   ⟨4, .multiply (.input 1) (.work 2)⟩,
-   ⟨4, .nonresidue (.work 4)⟩,
-   ⟨3, .add (.work 3) (.work 4)⟩,
+   ⟨5, .multiply (.input 2) (.work 1)⟩,
+   ⟨4, .nonresidue (.work 5)⟩,
+   ⟨5, .add (.work 3) (.work 4)⟩,
+   ⟨3, .multiply (.input 1) (.work 2)⟩,
+   ⟨4, .nonresidue (.work 3)⟩,
+   ⟨3, .add (.work 5) (.work 4)⟩,
    ⟨4, .inverse (.work 3)⟩,
    ⟨5, .multiply (.work 0) (.work 4)⟩,
    ⟨6, .multiply (.work 1) (.work 4)⟩,

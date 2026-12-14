@@ -2866,18 +2866,23 @@ jobs:
         with:
           name: bls-psi-equal-checked
           path: checked/checked-equal-bls-psi.json
-      - name: Validate BLS degree-six field inversion on the seven targets
+      - name: Validate BLS degree-six field inversion on all thirteen profiles
         if: >-
           matrix.shard == 2 &&
           (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'bls-fp6-inverse-proofs'))
         env:
+          SOURCE_DATE_EPOCH: "0"
+          LEAN_NUM_THREADS: "2"
           EXPECTED_MANIFEST_B64: ${{ vars.BLS_FP6_INVERSE_EXPECTED_MANIFEST_B64 }}
           EXPECTED_MANIFEST_SHA256: ${{ vars.BLS_FP6_INVERSE_EXPECTED_MANIFEST_SHA256 }}
         run: |
+          ulimit -s 524288
           export PATH="/usr/lib/llvm-18/bin:$PATH"
-          if ! command -v llvm-nm || ! command -v llvm-objdump || ! command -v ld64.lld || ! command -v ld.lld || ! command -v lld-link; then
-            sudo apt-get update && sudo apt-get install -y llvm-18 lld-18
-          fi
+          sudo apt-get update
+          sudo apt-get install -y clang-18 llvm-18 lld-18 qemu-user
+          python3 -I trusted/tests/runner/check_bls_fp6_inverse_vectors.py --build build --inputs proof-downloads/bls-fp6-inverse-proof-checks/bls-fp6-inverse-inputs.txt > "$RUNNER_TEMP/bls-fp6-inverse-direct.log"
+          cmp "$RUNNER_TEMP/bls-fp6-inverse-direct.log" proof-downloads/bls-fp6-inverse-proof-checks/bls-fp6-inverse-direct.log
+          export PATH="$RUNNER_TEMP/pinned-lean/bin:$PATH"
           python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/bls-fp6-inverse-expected.json"
           python3 -I trusted/tests/runner/hmac_equal.py verify --bls-fp6-inverse \
             --candidate candidate --evidence proof-downloads/bls-fp6-inverse-proof-checks --build build \
