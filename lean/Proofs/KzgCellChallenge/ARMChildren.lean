@@ -14,7 +14,7 @@ open Crypto.HMACSHA256.ARM64 (ShaCallResult)
 
 set_option maxHeartbeats 4000000 in
 private theorem sha_words_in_linked_image
-    (image : Image) (base : BitVec 64) (words : List (BitVec 32)) (s out : Arm64.State)
+    (image : Image) (base : BitVec 64) (slow : image.fast = false) (words : List (BitVec 32)) (s out : Arm64.State)
     (trace : List InstructionObservation)
     (observed : runWordsObserved words s = some (out, trace)) (running : out.status = .Running)
     (loaded : (text image base .sha).CodeLoaded s.mem)
@@ -54,7 +54,8 @@ private theorem sha_words_in_linked_image
         have nextRunning := runWords_running_before rest next after permitted.tail executed running
         have step : Crypto.ARM64.Linked.Operation op := .localStep
           (by simp [Crypto.Poly1305.ARM64.localInstruction, admitted])
-        have site : (text image base .sha).fetch s.pc = some op := path.1
+        have site : (text image base .sha).fetch s.pc = some op := by
+          simpa only [text, slow, Bool.false_eq_true, if_false] using path.1
         have actualFetch := loaded_fetch_of_fetch loaded site
         have nextLoaded : (text image base .sha).CodeLoaded next.mem :=
           permitted_codeLoaded op admitted s loaded
@@ -64,13 +65,13 @@ private theorem sha_words_in_linked_image
 
 theorem sha_in_linked_image {image : Image} {base : BitVec 64} {s out : Arm64.State}
     {message : Crypto.Reference.ByteList} {trace : List InstructionObservation}
-    (call : ShaCallResult (shaBase image base) s out message trace) :
+    (slow : image.fast = false) (call : ShaCallResult (shaBase image base) s out message trace) :
     LinkedExecution (text image base) s trace out := by
   obtain ⟨extent, entry⟩ := call.caller
   have inputs := caller_entry_inputs _ s message extent entry
   have observed := fetch_observed_raw_execution _ _ _ _ call.trace
-  exact sha_words_in_linked_image image base _ s out trace call.trace call.running
-    entry.loaded (whole_call_permitted _)
+  exact sha_words_in_linked_image image base slow _ s out trace call.trace call.running
+    (by simpa only [text, slow, Bool.false_eq_true, if_false] using entry.loaded) (whole_call_permitted _)
     (whole_call_staticPath _ s message.bytes inputs out observed call.running)
 
 theorem digest_in_linked_image (image : Image) (base : BitVec 64) {s out : Arm64.State}

@@ -9,12 +9,13 @@ import sys
 
 def replay(root, suite, audit, output, stem="KzgChallenge"):
     names = re.findall(r"^AXIOMS PASS ([\w.]+):", audit.read_text(), re.MULTILINE)
-    roots = {
-        "ARMEqual": "Crypto.Kzg.Challenge.ARM64.kzg_challenge.equal",
-        "X86Equal": "Crypto.Kzg.Challenge.X86_64.kzg_challenge.equal",
-        "RISCVEqual": "Crypto.Kzg.Challenge.RISCV64.kzg_challenge.equal",
-    }
-    if sorted(names) != sorted(roots.values()) or stem != "KzgChallenge":
+    namespace, function = {
+        "KzgChallenge": ("Challenge", "kzg_challenge"),
+        "KzgCellChallenge": ("CellChallenge", "kzg_cell_challenge"),
+    }[stem]
+    roots = {module: f"Crypto.Kzg.{namespace}.{isa}.{function}.equal"
+             for module, isa in (("ARMEqual", "ARM64"), ("X86Equal", "X86_64"), ("RISCVEqual", "RISCV64"))}
+    if sorted(names) != sorted(roots.values()):
         raise ValueError("Expected exactly one KZG challenge root per ISA")
 
     def run(pair):
@@ -36,4 +37,5 @@ def replay(root, suite, audit, output, stem="KzgChallenge"):
 
 
 if __name__ == "__main__":
-    replay(Path.cwd(), Path(__file__).resolve().parent / "lean", Path(sys.argv[1]), sys.stdout)
+    replay(Path.cwd(), Path(__file__).resolve().parent / "lean", Path(sys.argv[1]), sys.stdout,
+           sys.argv[2] if len(sys.argv) > 2 else "KzgChallenge")

@@ -66,6 +66,7 @@ theorem after_digest_local {image : Image} {base : Addr} {c : FullInvocation ima
   exact ready.outsideWork p noWork
 
 structure Result {image : Image} {base : Addr} (c : FullInvocation image base) (s : CPU) : Prop where
+  success : s.reg 10#5 = 0
   value : encode (readLimbs s.mem (c.cpu.reg 10#5)) = referenceBytes c.args.commitments c.args.entries
   pc : s.pc = c.cpu.reg 1#5
   sp : s.reg 2#5 = c.cpu.reg 2#5
@@ -120,7 +121,7 @@ theorem finish {image : Image} {base : Addr} {c : FullInvocation image base}
     omega
   have code : loaded image.chunks base before := by
     intro j inside
-    have listed : codeRegion image base ∈ shared c.request (codeRegions image base) := by simp [shared, codeRegions]
+    have listed : codeRegion image base ∈ shared c.request (codeRegions image base (c.cpu.reg 12#5)) := by simp [shared, codeRegions]
     have valid := c.geometry.valid _ (List.mem_append_left _ listed)
     have atCode := caller_region_contains_offset _ valid j (by change j < Crypto.Keccak256.byteLength image.chunks + 2; omega)
     exact (congrArg UInt8.ofBitVec (read8_of_cell _ (sharedStable _ ⟨_, listed, atCode⟩))).trans (c.wrapper j inside)
@@ -152,7 +153,7 @@ theorem finish {image : Image} {base : Addr} {c : FullInvocation image base}
   have throughDigest := Crypto.Kzg.Challenge.RISCV64.Digest.real_control native projected
   have digestEntryCode : loaded image.chunks base shaOut := by
     intro j inside
-    have listed : codeRegion image base ∈ shared c.request (codeRegions image base) := by simp [shared, codeRegions]
+    have listed : codeRegion image base ∈ shared c.request (codeRegions image base (c.cpu.reg 12#5)) := by simp [shared, codeRegions]
     have valid := c.geometry.valid _ (List.mem_append_left _ listed)
     have place := caller_region_contains_offset _ valid j (by change j < Crypto.Keccak256.byteLength image.chunks + 2; omega)
     have ro : ¬c.toInvocation.scope.exclusive (base + BitVec.ofNat 64 j) := by
@@ -174,7 +175,12 @@ theorem finish {image : Image} {base : Addr} {c : FullInvocation image base}
     unfold Arm64.Memory.canExec
     rw [allPerm_eq_of_perm (fun p => (h.path.perm p).trans (replay_permissions through p)) (·.x) _ _]
     exact c.toInvocation.wrapper_grants.executable
-  refine ⟨out, final, ran, ⟨?_, ?_, ?_, ?_, ?_, ?_⟩⟩
+  have success : out.reg 10#5 = 0 := by
+    rw [Crypto.HMACSHA256.RISCV64.returned_other_register _ _ _ (by decide) (by decide +kernel)]
+    have ok := native.result.success
+    rw [native.projected] at ok
+    exact ok
+  refine ⟨out, final, ran, ⟨success, ?_, ?_, ?_, ?_, ?_, ?_⟩⟩
   · rw [show out.mem = before.mem from restoredFrame_memory _ _]
     exact d.value
   · change (restoredFrame .key before).pc = _

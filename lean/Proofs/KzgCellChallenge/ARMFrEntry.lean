@@ -41,13 +41,16 @@ theorem fr_stack {image : Image} {base : Word} {c : Invocation image base}
 private theorem const_read64 {image : Image} {base : Word}
     {c : Invocation image base} {before hashed : State} {wrapper sha : List InstructionObservation}
     (run : HashPath c before hashed wrapper sha) {r : Region}
-    (member : r ∈ shared c.request (codeRegions image base)) (off : Nat) (inside : off + 8 ≤ r.bytes) :
+    (member : r ∈ shared c.request (codeRegions image base (c.cpu.readReg64 .x2))) (off : Nat) (inside : off + 8 ≤ r.bytes) :
     hashed.mem.read64 (r.base + BitVec.ofNat 64 off) =
       c.cpu.mem.read64 (r.base + BitVec.ofNat 64 off) := by
   apply Crypto.HMACSHA256.ARM64.read64_eq_of_cells
   intro i
   rw [BitVec.add_assoc, ← BitVec.ofNat_add]
-  apply linked_frame run.wrapper_and_sha c.permissions _ _ run.call.running
+  refine (run.unchanged _ ?_).trans
+    (framed_shared c _ ⟨r, member, caller_region_contains_offset _
+      (c.geometry.valid _ (List.mem_append_left _ member)) _
+      (by have := i.isLt; omega)⟩)
   rintro ⟨mutable, m, writes⟩
   exact c.geometry.readWrite mutable m r member _ ⟨writes,
     caller_region_contains_offset _ (c.geometry.valid _ (List.mem_append_left _ member)) _
@@ -66,17 +69,16 @@ theorem fr_entry_ready {image : Image} {base : Word} (c : Invocation image base)
   let d := digestBase image base
   let s := frEntry image base hashed
   let st := Crypto.Kzg.FrFromDigest.ARM64.stackRegion s
-  let shaPath := run.wrapper_and_sha
   have g := run.digest_arguments
   have stEq : st = regionSlice (frame c.cpu) 288 128 := fr_stack run
   have inEq : inputRegion s = c.args.digest (c.cpu.readReg64 .x2) :=
     congrArg (fun p : Word => (⟨p, 32⟩ : Region)) g.2.1
   have outEq : outputRegion s = resultRegion c.cpu :=
     congrArg (fun p : Word => (⟨p, 32⟩ : Region)) g.1
-  have shCode : codeRegion d ∈ shared c.request (codeRegions image base) := by simp [d, shared, codeRegions]
-  have shMul : multiplyRegion d ∈ shared c.request (codeRegions image base) := by simp [d, shared, codeRegions]
-  have shRadix : radixRegion d ∈ shared c.request (codeRegions image base) := by simp [d, shared, codeRegions]
-  have shConst : constantsRegion d ∈ shared c.request (codeRegions image base) := by simp [d, shared, codeRegions]
+  have shCode : codeRegion d ∈ shared c.request (codeRegions image base (c.cpu.readReg64 .x2)) := by simp [d, shared, codeRegions]
+  have shMul : multiplyRegion d ∈ shared c.request (codeRegions image base (c.cpu.readReg64 .x2)) := by simp [d, shared, codeRegions]
+  have shRadix : radixRegion d ∈ shared c.request (codeRegions image base (c.cpu.readReg64 .x2)) := by simp [d, shared, codeRegions]
+  have shConst : constantsRegion d ∈ shared c.request (codeRegions image base (c.cpu.readReg64 .x2)) := by simp [d, shared, codeRegions]
   have workIn : c.args.work (c.cpu.readReg64 .x2) ∈ exclusive c.args (c.cpu.readReg64 .x0) (c.cpu.readReg64 .x2) (frame c.cpu) := by simp [exclusive, resultRegion]
   have resultIn : resultRegion c.cpu ∈ exclusive c.args (c.cpu.readReg64 .x0) (c.cpu.readReg64 .x2) (frame c.cpu) := by simp [exclusive, resultRegion]
   have frameIn : frame c.cpu ∈ exclusive c.args (c.cpu.readReg64 .x0) (c.cpu.readReg64 .x2) (frame c.cpu) := by simp [exclusive, resultRegion]
@@ -93,12 +95,9 @@ theorem fr_entry_ready {image : Image} {base : Word} (c : Invocation image base)
     intro p hit
     exact hit
   have keepRead (p : Word) (h : (c.scope).protected p) : s.mem.canRead p 1 = true :=
-    linked_readable shaPath p 1 (c.readable p h)
-  have keepWrite (p : Word) (h : (c.scope).exclusive p) : s.mem.canWrite p 1 = true := by
-    have same := shaPath.keeps_permissions p
-    have after := c.writable p h
-    simp only [Arm64.Memory.canWrite, Arm64.Memory.allPerm, Bool.and_true] at after ⊢
-    exact same ▸ after
+    run.call.readable p h
+  have keepWrite (p : Word) (h : c.scope.exclusive p) : s.mem.canWrite p 1 = true :=
+    run.call.write p h
   have sp : s.sp.toNat % 16 = 0 := by
     rw [show s.sp = _ from g.2.2.1]
     exact Crypto.HMACSHA256.stackRegion_aligned c.cpu.sp 96 c.stackAligned (by decide)
@@ -125,8 +124,8 @@ theorem fr_entry_ready {image : Image} {base : Word} (c : Invocation image base)
   refine {
     live := g.2.2.2
     pc := rfl
-    image := shaPath.keeps_code (c.load .digest)
-    multiplyImage := shaPath.keeps_code (c.load .multiply)
+    image := run.loaded .digest (by intro h; cases h) (by intro h; cases h)
+    multiplyImage := run.loaded .multiply (by intro h; cases h) (by intro h; cases h)
     stackAligned := by
       change (s.sp &&& 15#64 == 0#64) = true
       rw [mode_mask _ sp]

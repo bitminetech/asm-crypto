@@ -18,17 +18,32 @@ open EthLib.Base.ByteOrder (toLE)
 abbrev FullInvocation.Environment {image : Image} {base : Val} (c : FullInvocation image base) :=
   c.toInvocation.Environment
 
+def ScheduledHash {image : Image} {base : Val} {c : FullInvocation image base}
+    (env : c.Environment) (tick : Nat) (s : Cpu) (trace : List Event) (out : Cpu) : Prop :=
+  let addr := callTarget image base true
+  if image.accelerated then
+    ∃ events, Crypto.X86_64.SHA.runScheduled addr
+      (Crypto.HMACSHA256.X86_64.acceleratedSHAEnvironment env) trace.length tick s = some (out, events) ∧
+      trace = events.map recordSHA
+  else ScheduledExecution addr env tick s trace out
+
+structure FullInvocation.Start {image : Image} {base : Val} (c : FullInvocation image base) where
+  env : c.Environment
+  tick : Nat
+  mem : Mem
+  agree : KeepsBorrowed c.toInvocation.scope c.cpu.mem.read mem.read
+
 -- Each segment uses the same outer borrow and resumes at the true retired-instruction index.
 structure Scheduled {image : Image} {base : Val} {c : FullInvocation image base}
-    (env : c.Environment) (head hash edge mul tail : List Event) (out : Cpu) : Prop where
+    (start : c.Start) (head hash edge mul tail : List Event) (out : Cpu) : Prop where
   stages : ∃ inner hashed called done,
     ∃ authority : Authority,
-      LinkedSchedule (family image base) c.authority env 0 c.cpu head inner ∧
-      ScheduledExecution (callTarget image base true) env head.length inner hash hashed ∧
-      LinkedSchedule (family image base) c.authority env (head.length + hash.length) hashed edge called ∧
-      Crypto.Kzg.FrFromDigest.X86_64.LinkedSchedule (callTarget image base false) authority env
-        (head.length + hash.length + edge.length) called mul done ∧
-      LinkedSchedule (family image base) c.authority env (head.length + hash.length + edge.length + mul.length)
+      LinkedSchedule (family image base) c.authority start.env start.tick {c.cpu with mem := start.mem} head inner ∧
+      ScheduledHash (c := c) start.env (start.tick + head.length) inner hash hashed ∧
+      LinkedSchedule (family image base) c.authority start.env (start.tick + head.length + hash.length) hashed edge called ∧
+      Crypto.Kzg.FrFromDigest.X86_64.LinkedSchedule (callTarget image base false) authority start.env
+        (start.tick + head.length + hash.length + edge.length) called mul done ∧
+      LinkedSchedule (family image base) c.authority start.env (start.tick + head.length + hash.length + edge.length + mul.length)
         done tail out
 
 private theorem wrapper_held {image : Image} {base : Val} (c : FullInvocation image base)
@@ -67,7 +82,7 @@ private theorem transferred {image : Image} {base : Val} {c : FullInvocation ima
     unfold readLimbs
     simp only [← Crypto.X86_64.byteView_read64]
     rw [low, word 8 (by decide), word 16 (by decide), word 24 (by decide)]
-  refine ⟨?_, r.returned, r.stack, r.live, r.saved, r.platform, ?_⟩
+  refine ⟨r.success, ?_, r.returned, r.stack, r.live, r.saved, r.platform, ?_⟩
   · change toLE 32 (readLimbs m (resultRegion c.cpu).base).value = _
     rw [output]
     exact r.value
@@ -85,35 +100,53 @@ private theorem hash_access {image : Image} {base : Val} {c : FullInvocation ima
     (fun p located => (sha.fetch _ ⟨e, i, located⟩).1)
     (fun a used p located => (sha.data _ i a used p located).2)
 
+private theorem schedule_hash {image : Image} {base : Val} {c : FullInvocation image base}
+    {a b : Cpu} {trace : List Event} (env : c.Environment)
+    (run : HashRun c.toInvocation a b trace) (tick : Nat) (m : Mem)
+    (same : KeepsBorrowed c.toInvocation.scope a.mem.read m.read) :
+    ∃ final, ScheduledHash (c := c) env tick {a with mem := m} trace {b with mem := final} ∧
+      KeepsBorrowed c.toInvocation.scope b.mem.read final.read ∧
+      ∀ e ∈ trace, CallAccess c.toInvocation.scope (eventAccess e) := by
+  cases run with
+  | scalar slow ran =>
+    have access := hash_access (c := c) ran
+    obtain ⟨final, path, frame⟩ := ran.execution.schedule env access tick m same
+    exact ⟨final, by simpa only [ScheduledHash, slow, Bool.false_eq_true, if_false] using path, frame, access⟩
+  | sha fast ran holds stores =>
+    obtain ⟨final, path, frame, access⟩ := Accelerated.schedule ran env holds stores tick m same
+    refine ⟨final, ?_, frame, ?_⟩
+    · simp only [ScheduledHash, fast, if_true, List.length_map]
+      exact ⟨_, path, rfl⟩
+    · intro e member
+      obtain ⟨event, seen, rfl⟩ := List.mem_map.mp member
+      exact access event seen
+
 set_option maxHeartbeats 5000000 in
-theorem compose_schedule {image : Image} {base : Val} {c : FullInvocation image base} (env : c.Environment)
+theorem compose_schedule {image : Image} {base : Val} {c : FullInvocation image base} (ctx : c.Start)
     {initial hashEdge sha edge body tail : List Event} {ready shaEntry hashed before out : Cpu}
     (prior : LinkedReplay (family image base) c.authority c.cpu initial ready)
     (h : NativeHashLinked c.toInvocation ready shaEntry hashed hashEdge sha)
     {callee : Digest.ChildInvocation (callTarget image base false)}
     (d : DigestPath c h callee edge body before)
     (f : Finish c before out tail) :
-    ∃ actual, Scheduled env (initial ++ hashEdge) sha edge body tail actual ∧ Result c actual ∧
+    ∃ actual, Scheduled ctx (initial ++ hashEdge) sha edge body tail actual ∧ Result c actual ∧
       ∀ e ∈ (initial ++ hashEdge) ++ sha ++ edge ++ body ++ tail, CallAccess c.toInvocation.scope (eventAccess e) := by
   let head := initial ++ hashEdge
   have prefixPath := prior.append h.branch
   have start := prefixPath.borrowed_accesses c.grants
-  have middle := hash_access h.path
   have move := d.linked.borrowed_accesses c.grants
   have child := d.native.linked.borrowed_accesses d.authority
   have leave := f.path.borrowed_accesses c.grants
-  obtain ⟨afterHead, headRun, headEq⟩ := prefixPath.scheduled env c.grants (wrapper_held c)
-    0 c.cpu.mem (KeepsBorrowed.refl _ _)
-  obtain ⟨afterSHA, shaRun, shaEq⟩ := h.path.execution.schedule env middle head.length afterHead headEq
-  obtain ⟨afterEdge, edgeRun, edgeEq⟩ := d.linked.scheduled env c.grants (wrapper_held c)
-    (head.length + sha.length) afterSHA shaEq
-  obtain ⟨afterChild, childRun, childEq⟩ := d.native.linked.scheduled env d.authority (digest_held c)
-    (head.length + sha.length + edge.length) afterEdge edgeEq
+  obtain ⟨afterHead, headRun, headEq⟩ := prefixPath.scheduled ctx.env c.grants (wrapper_held c)
+    ctx.tick ctx.mem ctx.agree
+  obtain ⟨afterSHA, shaRun, shaEq, middle⟩ := schedule_hash (c := c) ctx.env h.path (ctx.tick + head.length) afterHead headEq
+  obtain ⟨afterEdge, edgeRun, edgeEq⟩ := d.linked.scheduled ctx.env c.grants (wrapper_held c)
+    (ctx.tick + head.length + sha.length) afterSHA shaEq
+  obtain ⟨afterChild, childRun, childEq⟩ := d.native.linked.scheduled ctx.env d.authority (digest_held c)
+    (ctx.tick + head.length + sha.length + edge.length) afterEdge edgeEq
   rw [← d.outputState] at childRun childEq
-  obtain ⟨afterTail, tailRun, tailEq⟩ := f.path.scheduled env c.grants (wrapper_held c)
-    (head.length + sha.length + edge.length + body.length) afterChild childEq
-  have initial : ({c.cpu with mem := c.cpu.mem} : Cpu) = c.cpu := by cases c.cpu; rfl
-  rw [initial] at headRun
+  obtain ⟨afterTail, tailRun, tailEq⟩ := f.path.scheduled ctx.env c.grants (wrapper_held c)
+    (ctx.tick + head.length + sha.length + edge.length + body.length) afterChild childEq
   refine ⟨_, ⟨_, _, _, _, callee.serialAuthority, headRun, shaRun, edgeRun, childRun, tailRun⟩, transferred tailEq f.result, ?_⟩
   intro e seen
   simp only [List.mem_append] at seen

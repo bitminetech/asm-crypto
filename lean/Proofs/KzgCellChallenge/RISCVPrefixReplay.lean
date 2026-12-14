@@ -42,7 +42,7 @@ theorem argument_rights {image : Image} {base : Addr} {c : Invocation image base
     (view : MemoryView c s.mem) (request : s.reg 11#5 = c.request.base) : DataGrants arguments s := by
   let r := c.request.request
   have listed : r ∈ c.request.shared := by simp [r, RequestLayout.shared]
-  have sharedMem : r ∈ shared c.request (codeRegions image base) := List.mem_append_left _ listed
+  have sharedMem : r ∈ shared c.request (codeRegions image base (c.cpu.reg 12#5)) := List.mem_append_left _ listed
   have aligned := c.geometry.aligned r (List.mem_append_left _ listed)
   have word (off : Nat) (alignedOffset : off % 8 = 0) (fits : off + 8 ≤ 56) :
       (Access.read (c.request.base + BitVec.ofNat 64 off) .double).permitted s.mem = true := by
@@ -86,8 +86,8 @@ theorem domain_rights {image : Image} {base : Addr} {c : Invocation image base} 
     (view : MemoryView c s.mem) (work : s.reg 19#5 = c.cpu.reg 12#5) (pc : s.pc = base + 84#64) :
     DataGrants domainCode s := by
   let r := domainRegion base
-  have listed : r ∈ shared c.request (codeRegions image base) := by simp [r, shared, codeRegions]
-  have aligned : r.base.toNat % 8 = 0 := aligned_address _ 7280 c.baseAligned (by decide)
+  have listed : r ∈ shared c.request (codeRegions image base (c.cpu.reg 12#5)) := by simp [r, shared, codeRegions]
+  have aligned : r.base.toNat % 8 = 0 := aligned_address _ 7216 c.baseAligned (by decide)
   have source : domainPtr s = r.base := domain_linked s base pc
   have read (off : Nat) (alignedOffset : off % 8 = 0) (fits : off + 8 ≤ 16) :
       (Access.read (r.base + BitVec.ofNat 64 off) .double).permitted s.mem = true := by

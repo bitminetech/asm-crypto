@@ -1,112 +1,133 @@
-import Proofs.KzgCellChallenge.X86Observation
-import Proofs.KzgCellChallenge.X86Bounds
-import Proofs.HMACSHA256.BorrowedNative
+import Proofs.KzgCellChallenge.X86Complete
 
-namespace Crypto.Kzg.CellChallenge.X86_64
+set_option autoImplicit false
+set_option maxRecDepth 16384
+set_option maxHeartbeats 1400000
 
-open X86 Crypto.Baseline
-open Crypto.HMACSHA256 (BorrowedNative)
-open Crypto.HMACSHA256.X86_64 (rangeEvents)
+namespace Crypto.Kzg.CellChallenge.X86_64.Guard
+
+open Crypto.Baseline
+open X86
 open Crypto.X86_64 (Event)
+open Crypto.HMACSHA256 (BorrowedNative)
 
-private theorem event_count (code : List Instr) (s : Cpu) :
-    (rangeEvents code s).length = code.length := by
-  induction code generalizing s with
-  | nil => rfl
-  | cons i tail ih => simp only [rangeEvents, List.length_cons, ih]
+structure Call (base : Val) where
+  image : Image
+  input : Enough image base ⊕ Short base
 
-def stepBound (args : Inputs) : Nat :=
-  45 + args.commitments.size * 56 + args.entries.size * 2118 + 4 + Crypto.X86_64.callSteps args.sha.bytes.size +
-    3 + Crypto.Kzg.FrFromDigest.X86_64.stepBound + 8
+variable {base : Val}
 
-def Execution {image : Image} {base : Val} {c : FullInvocation image base}
-    (env : c.Environment) (events : List Event) (out : Cpu) : Prop :=
-  ∃ head sha edge body tail, Scheduled env head sha edge body tail out ∧ events = head ++ sha ++ edge ++ body ++ tail
+def Call.entry : Call base → Entry base
+  | ⟨_, .inl a⟩ => a.toEntry
+  | ⟨_, .inr b⟩ => b.toEntry
 
-structure Trace {image : Image} {base : Val} (c : FullInvocation image base) (events : List Event) : Prop where
-  paths : ∃ (head shEdge sha edge body tail : List Event) (ready inner hashed before out : Cpu),
-    ∃ h : NativeHashLinked c.toInvocation ready inner hashed shEdge sha,
-    ∃ call : Digest.ChildInvocation (callTarget image base false),
-      WorkspaceTrace c.toInvocation head ∧ TranscriptReady c.toInvocation ready ∧
-      DigestPath c h call edge body before ∧ Finish c before out tail ∧
-        events = (head ++ shEdge) ++ sha ++ edge ++ body ++ tail
+def Call.held : Call base → BorrowScope
+  | ⟨i, .inl a⟩ => a.scope
+  | ⟨i, .inr b⟩ => shortScope b.toEntry
 
-theorem trace_public {image : Image} {base : Val} {a b : FullInvocation image base}
-    (same : SamePublic a.toInvocation b.toInvocation)
-    {l r : List Event} (left : Trace a l) (right : Trace b r) : l = r := by
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, h, _, wa, ra, d, f, rfl⟩ := left.paths
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, h', _, wb, rb, d', f', rfl⟩ := right.paths
-  exact whole_public same wa wb ra rb h h' d d' f f'
+def Call.Environment : Call base → Type
+  | ⟨_, .inl a⟩ => a.Environment
+  | ⟨_, .inr b⟩ => b.Environment
 
-theorem run_call {image : Image} {base : Val} (c : FullInvocation image base) (env : c.Environment) :
-    ∃ out events, Trace c events ∧ Execution env events out ∧ events.length ≤ stepBound c.args ∧ Result c out ∧
-      ∀ e ∈ events, CallAccess c.toInvocation.scope (eventAccess e) := by
-  obtain ⟨ready, head, preparation, built, workspace⟩ := reconstruct_transcript c.toInvocation
-  obtain ⟨inner, hashed, shEdge, sha, hash⟩ := linked_hash built preparation
-  obtain ⟨call, edge, body, before, digest⟩ := runs_digest c hash
-  obtain ⟨serial, tail, returned⟩ := finish preparation digest
-  obtain ⟨actual, scheduled, result, allowed⟩ := compose_schedule env preparation hash digest returned
-  have countHead : shEdge.length = 4 := by
-    rw [hash.shape]
-    simp only [List.length_append, events_count]
-    rfl
-  have countEdge : edge.length = 3 := by
-    rw [digest.shape]
-    simp only [List.length_append, events_count]
-    rfl
-  have bound : ((head ++ shEdge) ++ sha ++ edge ++ body ++ tail).length ≤ stepBound c.args := by
-    simp only [List.length_append, countHead, hash.path.steps, countEdge, digest.native.steps, returned.count]
-    have room := workspace_count workspace
-    unfold stepBound
-    omega
-  exact ⟨actual, _, ⟨head, shEdge, sha, edge, body, tail, ready, inner, hashed, before, serial, hash, call,
-      workspace, built, digest, returned, rfl⟩,
-    ⟨head ++ shEdge, sha, edge, body, tail, scheduled, rfl⟩, bound, result, allowed⟩
+def Call.event : (c : Call base) → c.Environment → Nat → Cpu → AccessEvent
+  | ⟨_, .inl _⟩, env => env.event
+  | ⟨_, .inr _⟩, env => env.event
 
-abbrev Call (base : Val) := (image : Image) × FullInvocation image base
+theorem Call.permitted (c : Call base) (env : c.Environment) (tick : Nat) (s : Cpu) :
+    EnvironmentAccess c.held (c.event env tick s) := by
+  obtain ⟨_, a | b⟩ := c
+  · exact env.permitted tick s
+  · exact env.permitted tick s
 
-def SamePublicCall {base : Val} (a b : Call base) : Prop :=
-  ∃ h : a.1 = b.1, SamePublic (h ▸ a.2.toInvocation) b.2.toInvocation
+
+def Call.Result : Call base → Cpu → Prop
+  | ⟨_, .inl a⟩, out => a.Result out
+  | ⟨_, .inr b⟩, out => b.Result out
+
+def Call.Run : (c : Call base) → c.Environment → List Event → Cpu → Prop
+  | ⟨_, .inl a⟩, env => a.Execution env
+  | ⟨_, .inr b⟩, env => b.Execution env
+
+def Call.bound : Call base → Nat
+  | ⟨i, .inl a⟩ => 13 + stepBound i a.args
+  | ⟨_, .inr _⟩ => 15
 
 def specification : BorrowedNative where
   State := Cpu
   Event := Event
   Call
-  Environment := fun c => c.2.Environment
-  Profile := fun _ => Unit
-  scope := fun c => c.2.toInvocation.scope
+  Environment := Call.Environment
+  Profile := fun _ => Event → Nat
+  scope := Call.held
   accesses e := [eventAccess e]
-  environmentAccess env := env.event
-  permittedEnvironment env tick state := env.permitted tick state
-  result := fun c => Result c.2
-  stepBound := fun c => stepBound c.2.args
-  scheduled := fun _ env events out => Execution env events out
-  costed := fun _ env _ events out cost => Execution env events out ∧ cost = events.length
-  samePublic := SamePublicCall
+  environmentAccess := fun {_ c} env tick state => c.event env tick state
+  permittedEnvironment := fun {_ c} env tick state => c.permitted env tick state
+  result := Call.Result
+  stepBound := Call.bound
+  scheduled := Call.Run
+  costed := fun c env profile events out cost => c.Run env events out ∧ cost = (events.map profile).sum
+  samePublic := fun a b => a.image = b.image ∧ Public a.entry b.entry
 
-namespace kzg_cell_challenge
+private theorem complete : specification.Complete := by
+  intro base c env
+  obtain ⟨i, a | b⟩ := c
+  · obtain ⟨out, events, _, ran, bound, result, allowed⟩ := a.run env
+    refine ⟨out, a.head ++ events, ran, bound, result, ?_⟩
+    intro e hit access member
+    obtain rfl := List.mem_singleton.mp member
+    exact allowed _ hit
+  · obtain ⟨out, ran, count, result, allowed⟩ := b.run env
+    refine ⟨out, b.events, ran, Nat.le_of_eq count, result, ?_⟩
+    intro e hit access member
+    obtain rfl := List.mem_singleton.mp member
+    exact allowed _ hit
 
-def requirements : Stateless.Requirements := specification.requirements
+private theorem timing : specification.Timing := by
+  intro base c d envC envD same profile
+  obtain ⟨i, a⟩ := c
+  obtain ⟨j, b⟩ := d
+  obtain ⟨image, h⟩ := same
+  change i = j at image
+  subst j
+  cases a with
+  | inl a =>
+    cases b with
+    | inl b =>
+      change Public a.toEntry b.toEntry at h
+      obtain ⟨s, events, left, runA, _⟩ := a.run envC
+      obtain ⟨t, other, right, runB, _⟩ := b.run envD
+      have eq := trace_public (Public.enough h) left right
+      rw [← eq, ← h.head] at runB
+      exact ⟨s, t, _, _, ⟨runA, rfl⟩, ⟨runB, rfl⟩⟩
+    | inr b =>
+      change Public a.toEntry b.toEntry at h
+      have le := a.sufficient
+      rw [h.bound, h.extent] at le
+      exact False.elim (Nat.not_lt.mpr le b.small)
+  | inr a =>
+    cases b with
+    | inl b =>
+      change Public a.toEntry b.toEntry at h
+      have lt := a.small
+      rw [h.bound, h.extent] at lt
+      exact False.elim (Nat.not_lt.mpr b.sufficient lt)
+    | inr b =>
+      change Public a.toEntry b.toEntry at h
+      obtain ⟨s, runA, _⟩ := a.run envC
+      obtain ⟨t, runB, _⟩ := b.run envD
+      rw [← Public.short h] at runB
+      exact ⟨s, t, _, _, ⟨runA, rfl⟩, ⟨runB, rfl⟩⟩
+
+end Crypto.Kzg.CellChallenge.X86_64.Guard
+
+namespace Crypto.Kzg.CellChallenge.X86_64.kzg_cell_challenge
+
+open Crypto.Baseline
+
+def requirements : Stateless.Requirements := Guard.specification.requirements
 
 theorem equal : Stateless.Equal requirements := by
-  refine specification.equal ?_ ?_ (fun _ => ()) (fun run => run.1)
-  · intro base c env
-    obtain ⟨out, events, _, ran, bound, result, allowed⟩ := run_call c.2 env
-    exact ⟨out, events, ran, bound, result, fun e hit access member =>
-      (List.mem_singleton.mp member).symm ▸ allowed e hit⟩
-  · intro base c d envC envD same profile
-    obtain ⟨imageC, c⟩ := c
-    obtain ⟨imageD, d⟩ := d
-    obtain ⟨sameImage, publicRegisters⟩ := same
-    change imageC = imageD at sameImage
-    subst imageD
-    obtain ⟨outC, eventsC, left, runC, _, _, _⟩ := run_call c envC
-    obtain ⟨outD, eventsD, right, runD, _, _, _⟩ := run_call d envD
-    have sameEvents := trace_public publicRegisters left right
-    rw [← sameEvents] at runD
-    exact ⟨outC, outD, _, _, ⟨runC, rfl⟩, ⟨runD, rfl⟩⟩
+  exact Guard.specification.equal Guard.complete Guard.timing (fun _ _ => 1) (fun run => run.1)
 
 #print axioms equal
-
-end kzg_cell_challenge
-end Crypto.Kzg.CellChallenge.X86_64
+end Crypto.Kzg.CellChallenge.X86_64.kzg_cell_challenge

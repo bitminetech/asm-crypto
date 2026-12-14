@@ -48,8 +48,7 @@ theorem whole_public {image : Image} {base : Val} {a b : FullInvocation image ba
   have headEq : shEdge = shEdge' := h.shape.trans
     ((call_events_public image true (wa.pc.trans wb.pc.symm) headSP wa.live wb.live).trans h'.shape.symm)
   have hash : sha = sha' := by
-    apply h.path.publicTrace.trans
-    refine (same_call_events ?_).trans h'.path.publicTrace.symm
+    apply h.path.public h'.path
     refine ⟨h.abi.input.trans (same.work.trans h'.abi.input.symm),
       h.abi.output.trans ((common_digest same).trans h'.abi.output.symm),
       by rw [h.abi.stack, h'.abi.stack, same.stack], h.link.trans h'.link.symm, rfl, ?_⟩
@@ -58,8 +57,8 @@ theorem whole_public {image : Image} {base : Val} {a b : FullInvocation image ba
       rw [message_size, message_size, same.commitments, same.entries]
   have hashSP : hashed.regs.get .rsp = hashed'.regs.get .rsp := by rw [h.stack, h'.stack, same.stack]
   have edgeEq : edge = edge' := d.shape.trans
-    ((call_events_public image false (h.returned.trans h'.returned.symm) hashSP h.path.result.live
-      h'.path.result.live).trans d'.shape.symm)
+    ((call_events_public image false (h.returned.trans h'.returned.symm) hashSP (h.path.result h.abi).live
+      (h'.path.result h'.abi).live).trans d'.shape.symm)
   have digest : body = body' := by
     apply Crypto.Kzg.Challenge.X86_64.Digest.observations_equal d.native d'.native
     refine ⟨?_, ?_, ?_, d.returnSlot.trans d'.returnSlot.symm⟩

@@ -31,7 +31,7 @@ theorem wrapper_runs_digest {image : Image} {base : Word} {c : Invocation image 
     {transcript hashed : State} {head hashEvents : List InstructionObservation}
     (h : HashPath c transcript hashed head hashEvents) :
     ∃ out wrapper callee, BeforeReturn h out wrapper callee := by
-  have before := h.wrapper_and_sha.keeps_code (c.load .wrapper)
+  have before := h.loaded .wrapper (by intro h; cases h) (by intro h; cases h)
   obtain ⟨setup, invoked, measured⟩ := wrapper_call .digest hashed h.exitPC before h.call.running
   obtain ⟨operations, final, ran⟩ := execute (fr_entry_ready c h)
   have output := result_bytes ran
@@ -91,7 +91,7 @@ theorem restoration_ready {image : Image} {base : Word} {c : Invocation image ba
     congrArg (fun p : Word => (⟨p, 32⟩ : Region)) h.digest_arguments.1
   have disposition : before.sp = orig.sp - 96#64 :=
     (result_control run.digestRun).2.2.stack.trans h.digest_arguments.2.2.1
-  have all := (h.wrapper_and_sha.append run.wrapperPath).append run.calleePath
+  have all := run.wrapperPath.append run.calleePath
   have noHashFrame : hashedStack.Disjoint saved := by
     rw [show hashedStack = regionSlice frameAll 0 416 from hash_stack h.ready]
     exact regionSlices_disjoint _ _ _ _ _ valid (by decide) (by change _ ≤ 512; decide)
@@ -106,12 +106,7 @@ theorem restoration_ready {image : Image} {base : Word} {c : Invocation image ba
     have awayHashDst : ¬hashDst.Contains p := by
       rw [show hashDst = c.args.digest (orig.readReg64 .x2) from hash_output h.ready]
       exact fun hit => awayWork (digest_inside w p hit)
-    have hashCorner : hashedStack.Valid := h.call.caller.elim fun _ entry => entry.stackValid
-    have writes := h.call.frame p
-      (caller_outside_delta hashedStack hashCorner p (fun hit => noHashFrame p ⟨hit, hi⟩))
-      (caller_outside_delta hashDst
-        (by rw [show hashDst = c.args.digest (orig.readReg64 .x2) from hash_output h.ready]
-            exact digest_valid w) p awayHashDst)
+    have writes := h.call.frame p (fun hit => noHashFrame p ⟨hit, hi⟩) awayHashDst
     have childFrame := run.digestRun.frame p
       (fun hit => hit.elim (fun writes => noFrFrame p ⟨writes, hi⟩)
         (fun writes => awayOut (childOut ▸ writes)))
@@ -135,7 +130,7 @@ theorem restoration_ready {image : Image} {base : Word} {c : Invocation image ba
     intro j within
     rw [BitVec.add_assoc, ← BitVec.ofNat_add]
     have cell := slot (8 * i.val + j) (by have := i.isLt; omega)
-    exact c.readable _ (.inr ⟨frameAll, frameMem,
+    exact h.call.readable _ (.inr ⟨frameAll, frameMem,
       regionSlice_inside _ _ _ valid (by change _ ≤ 512; decide) _ cell⟩)
   · intro i
     rw [disposition]

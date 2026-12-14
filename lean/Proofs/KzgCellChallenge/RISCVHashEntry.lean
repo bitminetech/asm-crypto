@@ -50,7 +50,7 @@ theorem hash_resources {image : Image} {base : Addr} (c : Invocation image base)
   let imageRegion := callerImage (shaBase image base)
   have wmem : work ∈ exclusive c.args (c.cpu.reg 10#5) (c.cpu.reg 12#5) f := by simp [work, f, exclusive]
   have smem : f ∈ exclusive c.args (c.cpu.reg 10#5) (c.cpu.reg 12#5) f := by simp [work, f, exclusive]
-  have imem : imageRegion ∈ shared c.request (codeRegions image base) := by simp [imageRegion, shared, codeRegions]
+  have imem : imageRegion ∈ shared c.request (codeRegions image base (c.cpu.reg 12#5)) := by simp [imageRegion, shared, codeRegions]
   have w := c.geometry.valid work (List.mem_append_right _ wmem)
   have validFrame := c.geometry.valid f (List.mem_append_right _ smem)
   have iSub : ∀ p, input.Contains p → work.Contains p := by

@@ -20001,19 +20001,23 @@
       }
     },
     "reference": {
-      "entry": "Crypto.Kzg.CellChallenge.reference",
+      "repository": "https://github.com/ethereum/EthLib",
+      "commit": "784bccaf1632af158cbe8fd7c056137cfd6c47b8",
+      "entry": "EthLib.Cryptography.Kzg.computeVerifyCellKzgProofBatchChallenge",
       "modules": [
         "lean/Reference/KzgCellChallenge.lean",
-        "lean/Proofs/KzgCellChallenge/HashDigest.lean"
+        "lean/Proofs/KzgCellChallenge/EthLib.lean",
+        "lean/Proofs/KzgCellChallenge/HashCall.lean"
       ],
-      "word_layout": "Pinned EthLib cell challenge transcript and Fr.hashToBlsField, with little-endian Montgomery output"
+      "word_layout": "32 little-endian bytes encoding computeVerifyCellKzgProofBatchChallenge times 2^256 modulo the BLS scalar modulus"
     },
-    "image": "lean/Models/KzgCellChallengeImage.lean",
+    "image": "lean/Models/KzgCellChallengeProfiles.lean",
     "artifact_check": "tests/runner/check_kzg_cell_challenge_linked_images.py",
-    "runtime_binding": "The loader binds the exact linked local wrapper, SHA-256, Fr-from-digest and Montgomery multiply, including the domain and field literals. The wrapper reads the request, commitment table and canonical cells, and borrows the exclusive 32-byte result, exact work extent and transitive stack. The digest starts after the declared SHA-256 input extent. The result has the EthLib cell challenge value in Montgomery layout. Paired instruction and data-address observations agree for equal public entry geometry, counts, pointers and return linkage.",
+    "runtime_binding": "The loader preserves the linked entry, SHA-256 variant, Fr conversion, multiplication, constants, and return linkage. The external caller provides the required CPU features, valid extent and scratch size word, disjoint buffers, aligned stack, and stable borrows. The implementation checks the public capacity before calling any child. The environment may touch unrelated memory and preserves the borrowed ranges. The public geometry includes the image, addresses, counts, extent, stack and linkage.",
     "expected_manifest_variable": "KZG_CELL_CHALLENGE_EXPECTED_MANIFEST_B64",
     "expected_manifest_sha256_variable": "KZG_CELL_CHALLENGE_EXPECTED_MANIFEST_SHA256",
-    "checked_targets_evidence": "build/verification/checked-equal-kzg-cell-challenge.json"
+    "checked_targets_evidence": "build/verification/checked-equal-kzg-cell-challenge.json",
+    "expected_statement": "tests/runner/lean/ExpectedKzgCellChallenge.lean"
   },
   "kzg_blob_to_poly_equal": {
     "proof_id": "equal",

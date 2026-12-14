@@ -18,7 +18,7 @@ theorem sha_placement {image : Image} {base : Addr} {c : FullInvocation image ba
   let text := callerImage (shaBase image base)
   have wm : work ∈ exclusive c.args (c.cpu.reg 10#5) (c.cpu.reg 12#5) frameArea := by simp [work, exclusive]
   have fm : frameArea ∈ exclusive c.args (c.cpu.reg 10#5) (c.cpu.reg 12#5) frameArea := by simp [exclusive]
-  have tm : text ∈ shared c.request (codeRegions image base) := by simp [text, shared, codeRegions]
+  have tm : text ∈ shared c.request (codeRegions image base (c.cpu.reg 12#5)) := by simp [text, shared, codeRegions]
   have workValid := c.geometry.valid _ (List.mem_append_right _ wm)
   have frameValid := c.geometry.valid _ (List.mem_append_right _ fm)
   have workAt := place.ram work (List.mem_append_right _ wm)

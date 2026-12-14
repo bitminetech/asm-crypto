@@ -117,7 +117,7 @@ theorem run_commitment {image : Image} {base : Addr} {c : Invocation image base}
     change ByteSpan c.cpu.mem ((commitmentSource j).base + 0#64) _
     rw [BitVec.add_zero]
     exact commitment_span j
-  have sourceMem : commitmentSource j ∈ shared c.request (codeRegions image base) :=
+  have sourceMem : commitmentSource j ∈ shared c.request (codeRegions image base (c.cpu.reg 12#5)) :=
     List.mem_append_left _ (commitment_in j)
   have workMem : work ∈ exclusive c.args (c.cpu.reg 10#5) (c.cpu.reg 12#5) (frame c.cpu) := by
     simp [work, exclusive]

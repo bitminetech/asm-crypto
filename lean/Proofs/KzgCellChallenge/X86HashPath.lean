@@ -1,3 +1,4 @@
+import Proofs.KzgCellChallenge.X86Dispatch
 import Proofs.KzgCellChallenge.X86HashLoaded
 import Proofs.KzgCellChallenge.X86CallArguments
 import Proofs.KzgCellChallenge.X86DigestEntry
@@ -61,7 +62,7 @@ structure NativeHashLinked {image : Image} {base : Val} (c : Invocation image ba
   shape : edge = eventsFor (callMoves true) s ++ callEvents image true (callPrepared true s)
   link : inner.mem.readSize .q (inner.regs.get .rsp) = base + 273#64
   abi : HashABI c.args c.cpu inner
-  path : NativeSerial (callTarget image base true) inner out c.args.sha (c.args.input 0).bytes c.authority sha
+  path : HashRun c inner out sha
   digest : digestAt (byteView out.mem) (c.args.digest (c.cpu.regs.get .rdx)).base =
     (Crypto.Reference.sha256 c.args.sha).2
   returned : out.rip = base + 273#64
@@ -110,11 +111,9 @@ theorem linked_hash {image : Image} {base : Val} {c : Invocation image base} {s 
     rw [ret]
     exact canonical_text c (off := 273) (by decide)
   have encoded := encoded_push c ready.output.encoded memory stack
-  have grant := hash_resources c inner abi (hash_loaded c (prior.append linked))
-  have entry := establish_sha_entry c.args.sha_layout (Nat.le_refl _) (c.args.extent_lt c.geometry.shaLength)
-    c.geometry.shaLength (abi.input.symm ▸ encoded) grant registers.2.2.2.1
-    (registers.2.2.2.2.trans alive) validRet
-  obtain ⟨out, run⟩ := sha256_native_serial entry
+  obtain ⟨out, trace, run, digest⟩ := dispatch c abi (hash_loaded c (prior.append linked))
+    registers.2.2.2.1 (registers.2.2.2.2.trans alive) (abi.input.symm ▸ encoded) validRet
+  have returned := run.result abi
   have result : inner.regs.get .rbx = c.cpu.regs.get .rdi := by
     rw [registers.2.1 .rbx (by decide), moved]
     simpa [callBank, Regs.get_set_ne] using ready.result
@@ -122,12 +121,11 @@ theorem linked_hash {image : Image} {base : Val} {c : Invocation image base} {s 
     rw [registers.2.1 .r13 (by decide), moved]
     simpa [callBank, Regs.get_set_ne, Regs.get_set_same] using ready.digest
   have outStack : out.regs.get .rsp = c.cpu.regs.get .rsp - 56#64 := by
-    rw [run.result.stack, abi.stack]
+    rw [returned.stack, abi.stack]
     bv_omega
-  have digest := digest_matches _ _ _ run.result.digest
   rw [abi.output] at digest
-  refine ⟨inner, out, _, _, linked, by rw [shape], ret, abi, run, digest, run.result.pc.trans ret,
-    (run.result.saved 0).trans result, (run.result.saved 3).trans cursor, outStack, ?_⟩
+  refine ⟨inner, out, _, _, linked, by rw [shape], ret, abi, run, digest, returned.pc.trans ret,
+    (returned.dest).trans result, (returned.work).trans cursor, outStack, ?_⟩
   intro p noWork noStack
   have noOut : ¬(Crypto.X86_64.outputRegion inner).Contains p := by
     have output : Crypto.X86_64.outputRegion inner = c.args.digest (c.cpu.regs.get .rdx) :=
@@ -141,7 +139,7 @@ theorem linked_hash {image : Image} {base : Val} {c : Invocation image base} {s 
       rw [abi.stack, BitVec.sub_sub, BitVec.add_zero]
       rfl
     exact fun hit => noStack (eq ▸ hit)
-  exact (run.result.frame p noOut noChildStack).trans ((push_frame c true args stack p noStack).trans
+  exact (returned.frame p noOut noChildStack).trans ((push_frame c true args stack p noStack).trans
     ((congrArg (fun m => m.read p) memory).trans (ready.outside p noWork)))
 
 end Crypto.Kzg.CellChallenge.X86_64

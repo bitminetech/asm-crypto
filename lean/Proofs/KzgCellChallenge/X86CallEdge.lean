@@ -73,8 +73,8 @@ theorem call_target_canonical {image : Image} {base : Val} (c : Invocation image
     cases hash
     · change 0 < Crypto.Keccak256.byteLength Crypto.Kzg.FrFromDigest.x86Instructions
       decide +kernel
-    · change 0 < Crypto.X86_64.image.size
-      decide +kernel
+    · change 0 < (hashBytes image).size
+      unfold hashBytes; split <;> decide +kernel
   have seen := caller_region_contains_offset region valid 0 someByte
   have inTarget : region.Contains (callTarget image base hash) := by
     simpa only [BitVec.add_zero, p] using seen

@@ -17,7 +17,7 @@ structure SharedView {image : Image} {base : Word} (c : Invocation image base) (
   readable : ∀ p n, c.cpu.mem.canRead p n = true → s.mem.canRead p n = true
 
 theorem SharedView.read {image : Image} {base : Word} {c : Invocation image base} {s : State}
-    (view : SharedView c s) {r : Region} (member : r ∈ shared c.request (codeRegions image base))
+    (view : SharedView c s) {r : Region} (member : r ∈ shared c.request (codeRegions image base (c.cpu.readReg64 .x2)))
     (off bytes : Nat) (fits : off + bytes ≤ r.bytes) :
     s.mem.canRead (r.base + BitVec.ofNat 64 off) bytes = true := by
   have valid := c.geometry.valid _ (List.mem_append_left _ member)
@@ -38,7 +38,7 @@ theorem SharedView.write {image : Image} {base : Word} {c : Invocation image bas
   exact c.write_exclusive member off bytes fits
 
 theorem SharedView.word {image : Image} {base : Word} {c : Invocation image base} {s : State}
-    (view : SharedView c s) {r : Region} (member : r ∈ shared c.request (codeRegions image base))
+    (view : SharedView c s) {r : Region} (member : r ∈ shared c.request (codeRegions image base (c.cpu.readReg64 .x2)))
     (off : Nat) (fits : off + 8 ≤ r.bytes) :
     s.mem.read64 (r.base + BitVec.ofNat 64 off) = c.cpu.mem.read64 (r.base + BitVec.ofNat 64 off) := by
   apply read64_eq_of_cells
@@ -52,7 +52,7 @@ private theorem selected_table {image : Image} {base : Word} {c : Invocation ima
     tableAddress s = c.request.table := by
   unfold tableAddress
   rw [request]
-  have member : c.request.request ∈ shared c.request (codeRegions image base) := by
+  have member : c.request.request ∈ shared c.request (codeRegions image base (c.cpu.readReg64 .x2)) := by
     simp [shared, RequestLayout.shared]
   have same := view.word member 8 (by change 8 + 8 ≤ 56; decide)
   exact same.trans (c.encoded.header 1)
@@ -74,8 +74,8 @@ theorem commitment_ready {image : Image} {base : Word} {c : Invocation image bas
     (cursor : s.readReg64 .x24 = commitmentDest c i.val) :
     CommitmentReady s ∧ commitmentAddress s = c.request.pointers[i] := by
   let table : Region := ⟨c.request.table, 8 * c.args.commitments.size⟩
-  have tm : table ∈ shared c.request (codeRegions image base) := by simp [table, shared, RequestLayout.shared]
-  have rm : c.request.request ∈ shared c.request (codeRegions image base) := by simp [shared, RequestLayout.shared]
+  have tm : table ∈ shared c.request (codeRegions image base (c.cpu.readReg64 .x2)) := by simp [table, shared, RequestLayout.shared]
+  have rm : c.request.request ∈ shared c.request (codeRegions image base (c.cpu.readReg64 .x2)) := by simp [shared, RequestLayout.shared]
   have tableRead := view.read rm 8 8 (by change 8 + 8 ≤ 56; decide)
   have entryRead := view.read tm (8 * i.val) 8 (by change 8 * i.val + 8 ≤ 8 * c.args.commitments.size; have := i.isLt; omega)
   have tableAddress := selected_entry view request i index
@@ -89,7 +89,7 @@ theorem commitment_ready {image : Image} {base : Word} {c : Invocation image bas
   have atTable : s.mem.canRead (tableEntry s) 8 = true := by rw [tableAddress]; exact entryRead
   have loaded := load_commitment s atRequest atTable
   let src : Region := ⟨c.request.pointers[i], 48⟩
-  have source : src ∈ shared c.request (codeRegions image base) := by
+  have source : src ∈ shared c.request (codeRegions image base (c.cpu.readReg64 .x2)) := by
     unfold shared RequestLayout.shared
     exact List.mem_append_left _ (List.mem_append_right _ (List.mem_map.mpr
       ⟨c.request.pointers[i], by
@@ -176,7 +176,7 @@ theorem commitment_written {image : Image} {base : Word} {c : Invocation image b
     rw [← effect.memory, dest, read64_byte, BitVec.add_assoc, ← BitVec.ofNat_add, sum,
       BitVec.add_assoc, ← BitVec.ofNat_add, sum, source] at byte
     let region : Region := ⟨c.request.pointers[i], 48⟩
-    have listed : region ∈ shared c.request (codeRegions image base) := by
+    have listed : region ∈ shared c.request (codeRegions image base (c.cpu.readReg64 .x2)) := by
       unfold shared RequestLayout.shared
       exact List.mem_append_left _ (List.mem_append_right _ (List.mem_map.mpr
         ⟨c.request.pointers[i], by

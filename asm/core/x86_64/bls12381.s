@@ -5656,15 +5656,15 @@ FUNCTION crypto_kzg_compute_cells_and_kzg_proofs
 END_FUNCTION crypto_kzg_compute_cells_and_kzg_proofs
 
 /*
- * crypto_kzg_cell_challenge(result, request, work): computeVerifyCellKzgProofBatchChallenge:
+ * crypto_kzg_cell_challenge(request, scratch, result) -> status: computeVerifyCellKzgProofBatchChallenge:
  * SHA-256 of "RCKZGCBATCH__V1_" || I2OSP(4096, 8) || I2OSP(64, 8) ||
  * I2OSP(m, 8) || I2OSP(n, 8) || the m commitments || for each cell k:
  * I2OSP(commitment index, 8) || I2OSP(cell index, 8) || its 64 values ||
  * proof k, as a number mod r. request holds m, the address of an array of
  * m commitment addresses, n, then the addresses of the n commitment
  * indices, cell indices (u64 each), cells and proofs. The cells hold
- * canonical values, so their bytes are those of blsFieldToBytes. work holds
- * 104 + 48 m + 2112 n bytes.
+ * canonical values, so their bytes are those of blsFieldToBytes. scratch holds
+ * its 8-byte capacity and 104 + 48 m + 2112 n bytes of workspace.
  */
 .set CQ_M, 0
 .set CQ_COMMITMENTS, 8
@@ -5674,6 +5674,23 @@ END_FUNCTION crypto_kzg_compute_cells_and_kzg_proofs
 .set CQ_CELLS, 40
 .set CQ_PROOFS, 48
 LOCAL_FUNCTION crypto_kzg_cell_challenge
+    mov     CQ_M(%rdi), %rax
+    imul    $48, %rax, %rax
+    mov     CQ_N(%rdi), %rcx
+    imul    $2112, %rcx, %rcx
+    add     %rcx, %rax
+    add     $112, %rax
+    mov     (%rsi), %rcx
+    cmp     %rax, %rcx
+    mov     %rdi, %rax
+    mov     %rdx, %rdi
+    lea     8(%rsi), %rdx
+    mov     %rax, %rsi
+    jae     7f
+    mov     $CRYPTO_BUFFER_TOO_SMALL, %eax
+    ret
+    .p2align 4
+7:
     ENTER   8
     mov     %rdi, %rbx
     mov     %rsi, %rbp
@@ -5867,11 +5884,17 @@ FUNCTION crypto_kzg_compute_verify_cell_kzg_proof_batch_challenge
     jnz     9f
     addq    $1, VQS_I(%rsp)
     jmp     32b
-33: lea     VQ_FR(%r15), %rdi
-    lea     VQ_REQ(%r15), %rsi
-    mov     VQS_M(%rsp), %rdx               /* the data, after the m addresses */
-    lea     VQ_PTRS(%r15,%rdx,8), %rdx
+33: lea     VQ_REQ(%r15), %rdi
+    mov     VQS_M(%rsp), %rsi
+    lea     VQ_PTRS(%r15,%rsi,8), %rsi
+    lea     VQ_FR(%r15), %rdx
+    imul    $48, CQ_M(%rdi), %rax
+    imul    $2112, CQ_N(%rdi), %rcx
+    lea     112(%rax,%rcx), %rax
+    mov     %rax, (%rsi)
     call    crypto_kzg_cell_challenge
+    test    %rax, %rax
+    jne     9f
     mov     VQS_SIZE+56(%rsp), %rsi         /* challenge */
     lea     VQ_FR(%r15), %rdi
     call    crypto_kzg_fr_to_bytes
@@ -5889,45 +5912,6 @@ FUNCTION crypto_kzg_compute_verify_cell_kzg_proof_batch_challenge
     LEAVE   VQS_SIZE
 END_FUNCTION crypto_kzg_compute_verify_cell_kzg_proof_batch_challenge
 
-/*
- * crypto_kzg_interpolate(interp, shift, evals, work): the 64 coefficients of
- * the polynomial with the 64 values evals on the coset of shift
- * (interpolateCosetEvals): the inverse FFT of the bit-reversed values over
- * the 64-th roots of unity, then shiftVals by 1 / shift. work holds 2080
- * bytes; interp is not evals.
- */
-.set IP_R, 0
-.set IP_H, 2048
-LOCAL_FUNCTION crypto_kzg_interpolate
-    ENTER   8
-    mov     %rdi, %rbx
-    mov     %rsi, %rbp
-    mov     %rdx, %r12
-    mov     %rcx, %r13
-    mov     %rbx, %rdi
-    mov     %r12, %rsi
-    mov     $2048, %ecx
-    rep movsb
-    mov     %rbx, %rdi
-    lea     981f(%rip), %rsi
-    lea     985f(%rip), %rdx
-    call    crypto_kzg_bit_reversal
-    mov     %r13, %rdi
-    mov     %rdi, %rsi
-    lea     971f(%rip), %rdi
-    call    crypto_kzg_roots_of_unity
-    mov     %rbx, %rdi
-    mov     $64, %esi
-    mov     %r13, %rdx
-    mov     $1, %ecx
-    call    crypto_kzg_fft
-    C2      crypto_kzg_fr_inverse, %rbp, 0, %r13, IP_H
-    mov     %rbx, %rdi
-    lea     971f(%rip), %rsi
-    lea     IP_H(%r13), %rdx
-    call    crypto_kzg_shift_vals
-    LEAVE   8
-END_FUNCTION crypto_kzg_interpolate
 
 /*
  * crypto_kzg_verify_cell_kzg_proof_batch(settings, commitments, cell_indices,
@@ -6023,8 +6007,8 @@ FUNCTION crypto_kzg_verify_cell_kzg_proof_batch
     mov     %rax, VCS_WR(%rsp)
     add     %rdx, %rax
     mov     %rax, VCS_DATA(%rsp)
-    imul    $2160, %rcx, %rdx               /* the data: 104 + 48 m + 2112 n bytes, m <= n */
-    lea     104(%rax,%rdx), %rax
+    imul    $2160, %rcx, %rdx               /* the scratch: 112 + 48 m + 2112 n bytes, m <= n */
+    lea     112(%rax,%rdx), %rax
     mov     %rax, VCS_MSM(%rsp)
     movq    $0, VCS_K(%rsp)                 /* each commitment: check, and keep the first of equal ones */
     movq    $0, VCS_M(%rsp)
@@ -6098,10 +6082,16 @@ FUNCTION crypto_kzg_verify_cell_kzg_proof_batch
     mov     %r12, VC_REQ+CQ_IDX(%r15)
     mov     %r13, VC_REQ+CQ_CELLS(%r15)
     mov     %r14, VC_REQ+CQ_PROOFS(%r15)
-    lea     VC_R(%r15), %rdi
-    lea     VC_REQ(%r15), %rsi
-    mov     VCS_DATA(%rsp), %rdx
+    lea     VC_REQ(%r15), %rdi
+    mov     VCS_DATA(%rsp), %rsi
+    lea     VC_R(%r15), %rdx
+    imul    $48, CQ_M(%rdi), %rax
+    imul    $2112, CQ_N(%rdi), %rcx
+    lea     112(%rax,%rcx), %rax
+    mov     %rax, (%rsi)
     call    crypto_kzg_cell_challenge
+    test    %rax, %rax
+    jne     9f
     cmpq    $0, VCS_N(%rsp)                 /* r^k */
     je      41f
     mov     VCS_RP(%rsp), %rsi
@@ -7696,3 +7686,43 @@ LOCAL_FUNCTION crypto_bls_fp6_sub
     UNWIND_END_EPILOGUE
     ret
 END_FUNCTION crypto_bls_fp6_sub
+
+/*
+ * crypto_kzg_interpolate(interp, shift, evals, work): the 64 coefficients of
+ * the polynomial with the 64 values evals on the coset of shift
+ * (interpolateCosetEvals): the inverse FFT of the bit-reversed values over
+ * the 64-th roots of unity, then shiftVals by 1 / shift. work holds 2080
+ * bytes; interp is not evals.
+ */
+.set IP_R, 0
+.set IP_H, 2048
+LOCAL_FUNCTION crypto_kzg_interpolate
+    ENTER   8
+    mov     %rdi, %rbx
+    mov     %rsi, %rbp
+    mov     %rdx, %r12
+    mov     %rcx, %r13
+    mov     %rbx, %rdi
+    mov     %r12, %rsi
+    mov     $2048, %ecx
+    rep movsb
+    mov     %rbx, %rdi
+    lea     981b(%rip), %rsi
+    lea     985b(%rip), %rdx
+    call    crypto_kzg_bit_reversal
+    mov     %r13, %rdi
+    mov     %rdi, %rsi
+    lea     971b(%rip), %rdi
+    call    crypto_kzg_roots_of_unity
+    mov     %rbx, %rdi
+    mov     $64, %esi
+    mov     %r13, %rdx
+    mov     $1, %ecx
+    call    crypto_kzg_fft
+    C2      crypto_kzg_fr_inverse, %rbp, 0, %r13, IP_H
+    mov     %rbx, %rdi
+    lea     971b(%rip), %rsi
+    lea     IP_H(%r13), %rdx
+    call    crypto_kzg_shift_vals
+    LEAVE   8
+END_FUNCTION crypto_kzg_interpolate

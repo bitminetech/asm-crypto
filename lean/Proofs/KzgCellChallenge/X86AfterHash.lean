@@ -119,7 +119,7 @@ theorem runs_digest {image : Image} {base : Val} (c : FullInvocation image base)
     ∃ call edge body out, DigestPath c h call edge body out := by
   let original := c.toInvocation
   let text := original.wrapper_authority
-  have hashLive : hashed.ms = none := h.path.result.live
+  have hashLive : hashed.ms = none := (h.path.result h.abi).live
   obtain ⟨start, first, shape⟩ := prepared_call original false h.returned hashLive (wrapper_after_hash h)
   let args := callPrepared false hashed
   have effect : args = {hashed with regs := callBank false hashed, rip := hashed.rip + 6#64} :=

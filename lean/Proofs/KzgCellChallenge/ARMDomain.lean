@@ -18,10 +18,10 @@ def prefixWord (m n : BitVec 64) : Nat → BitVec 64
   | _ => rev64 n
 
 structure DomainGrants (s : State) : Prop where
-  readLow : s.mem.canRead (s.pc + 9260#64) 8 = true
-  readHigh : s.mem.canRead (s.pc + 9268#64) 8 = true
-  low : s.mem.read64 (s.pc + 9260#64) = domainLow
-  high : s.mem.read64 (s.pc + 9268#64) = domainHigh
+  readLow : s.mem.canRead (s.pc + 9196#64) 8 = true
+  readHigh : s.mem.canRead (s.pc + 9204#64) 8 = true
+  low : s.mem.read64 (s.pc + 9196#64) = domainLow
+  high : s.mem.read64 (s.pc + 9204#64) = domainHigh
   write24 : s.mem.canWrite (s.readReg64 .x21 + 24#64) 8 = true
   write32 : s.mem.canWrite (s.readReg64 .x21 + 32#64) 8 = true
   write40 : s.mem.canWrite (s.readReg64 .x21 + 40#64) 8 = true

@@ -8,15 +8,22 @@ open Crypto.HMACSHA256.ARM64 (saveCode restoreCode)
 open Arm64 (Instr)
 
 inductive Image where
-  | linuxProbe | linuxRunner | windowsProbe | windowsRunner | macosProbe
+  | linuxProbe | linuxRunner | linuxShaProbe | linuxShaRunner | windowsProbe | windowsRunner | windowsShaProbe | windowsShaRunner | macosProbe | macosShaProbe
   deriving DecidableEq
 
-def Image.linked : Image → LinkedImage
-  | .linuxProbe => Crypto.Kzg.CellChallenge.ARM64.linuxProbe
-  | .linuxRunner => Crypto.Kzg.CellChallenge.ARM64.linuxRunner
-  | .windowsProbe => Crypto.Kzg.CellChallenge.ARM64.windowsProbe
-  | .windowsRunner => Crypto.Kzg.CellChallenge.ARM64.windowsRunner
-  | .macosProbe => Crypto.Kzg.CellChallenge.ARM64.macosProbe
+def Image.artifact : Image → Profiles.Linked
+  | .linuxProbe => Profiles.linux_arm64_probe
+  | .linuxRunner => Profiles.linux_arm64_runner
+  | .linuxShaProbe => Profiles.linux_arm64_sha_probe
+  | .linuxShaRunner => Profiles.linux_arm64_sha_runner
+  | .windowsProbe => Profiles.windows_arm64_probe
+  | .windowsRunner => Profiles.windows_arm64_runner
+  | .windowsShaProbe => Profiles.windows_arm64_sha_probe
+  | .windowsShaRunner => Profiles.windows_arm64_sha_runner
+  | .macosProbe => Profiles.macos_arm64_probe
+  | .macosShaProbe => Profiles.macos_arm64_sha_probe
+
+def Image.linked (image : Image) : LinkedImage := image.artifact.body
 
 def routine (image : Image) : Routine := ⟨0, image.linked.code.data⟩
 
@@ -25,7 +32,7 @@ def decodeAt (image : Image) : Nat → Option Instr :=
 
 def decodeSite (image : Image) (off : Nat) : Option (Nat × Flow) := do
   let target (d : BitVec 64) : Int := (off : Int) + d.toInt
-  let op ← decodeAt image off
+  let op ← Crypto.HMACSHA256.ARM64.decodeAt ⟨0, image.artifact.instructions⟩ off
   let flow ← match op with
     | .b d => some (.jump (target d))
     | .bCond _ d => some (.branch (target d))
@@ -40,21 +47,21 @@ def decodeRange (image : Image) (start count : Nat) : Option (List Instr) :=
   (List.range count).mapM fun i => decodeAt image (start + 4 * i)
 
 theorem exact_layout (image : Image) :
-    checkedLayout (routine image) (decodeSite image)
-      [(304, image.linked.shaOffset), (316, image.linked.digestOffset)] 344 = true := by
+    checkedLayout ⟨0, image.artifact.instructions⟩ (decodeSite image)
+      [(368, image.artifact.shaDelta), (380, image.artifact.digestDelta)] 408 = true := by
   cases image <;> decide +kernel
 
 theorem wrapper_frames (image : Image) :
-    decodeRange image 0 7 = some (saveCode 96) ∧
+    ((List.range 7).mapM fun i => Crypto.HMACSHA256.ARM64.decodeAt ⟨0, image.artifact.instructions⟩ (4 * i)) = some (saveCode 96) ∧
     decodeRange image 320 7 = some (restoreCode 96) := by
   cases image <;> decide +kernel
 
 theorem loop_branches (image : Image) :
-    decodeSite image 132 = some (4, .branch 180) ∧
-    decodeSite image 176 = some (4, .jump 128) ∧
-    decodeSite image 188 = some (4, .branch 296) ∧
-    decodeSite image 244 = some (4, .branch 232) ∧
-    decodeSite image 292 = some (4, .jump 184) := by
+    decodeSite image 196 = some (4, .branch 244) ∧
+    decodeSite image 240 = some (4, .jump 192) ∧
+    decodeSite image 252 = some (4, .branch 360) ∧
+    decodeSite image 308 = some (4, .branch 296) ∧
+    decodeSite image 356 = some (4, .jump 248) := by
   cases image <;> decide +kernel
 
 end Crypto.Kzg.CellChallenge.ARM64

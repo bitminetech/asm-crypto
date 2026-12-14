@@ -46,8 +46,9 @@ theorem hash_stack {image : Image} {base : Word} {c : Invocation image base} {s 
 
 theorem hash_resources {image : Image} {base : Word} {c : Invocation image base} {s : State}
     (ready : TranscriptBuilt c s)
-    (loaded : (text image base .sha).CodeLoaded s.mem) :
+    (slow : image.fast = false) (loaded : (text image base .sha).CodeLoaded s.mem) :
     ShaResources (shaBase image base) (CallSite.hash.entry image base s) (c.args.input 0).bytes := by
+  simp only [text, slow, Bool.false_eq_true, if_false] at loaded
   let work := c.args.work (c.cpu.readReg64 .x2)
   let sha := callerImage (shaBase image base)
   let entry := CallSite.hash.entry image base s
@@ -57,7 +58,7 @@ theorem hash_resources {image : Image} {base : Word} {c : Invocation image base}
   let f := frame c.cpu
   have wm : work ∈ exclusive c.args (c.cpu.readReg64 .x0) (c.cpu.readReg64 .x2) f := by simp [work, exclusive]
   have fm : f ∈ exclusive c.args (c.cpu.readReg64 .x0) (c.cpu.readReg64 .x2) f := by simp [exclusive]
-  have shaMem : sha ∈ shared c.request (codeRegions image base) := by simp [sha, shared, codeRegions]
+  have shaMem : sha ∈ shared c.request (codeRegions image base (c.cpu.readReg64 .x2)) := by simp [sha, shared, codeRegions, hashRegion, slow, callerImage]
   have validWork := work_valid c
   have validFrame := c.geometry.valid _ (List.mem_append_right _ fm)
   have mess : m = c.args.input (c.cpu.readReg64 .x2) := hash_input ready

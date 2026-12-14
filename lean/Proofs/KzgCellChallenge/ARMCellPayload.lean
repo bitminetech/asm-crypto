@@ -24,7 +24,7 @@ private theorem payload_fits {args : Inputs} {i : Nat} (within : i < args.entrie
   omega
 
 private theorem cell_region {image : Image} {base : Word} (c : Invocation image base) :
-    (⟨c.request.cells, 2048 * c.args.entries.size⟩ : Region) ∈ shared c.request (codeRegions image base) := by
+    (⟨c.request.cells, 2048 * c.args.entries.size⟩ : Region) ∈ shared c.request (codeRegions image base (c.cpu.readReg64 .x2)) := by
   simp [shared, RequestLayout.shared]
 
 theorem cell_payload_ready {image : Image} {base : Word} {c : Invocation image base} {s : State}
@@ -33,7 +33,7 @@ theorem cell_payload_ready {image : Image} {base : Word} {c : Invocation image b
     CellCopyGrants s 128 := by
   let cells : Region := ⟨c.request.cells, 2048 * c.args.entries.size⟩
   let work := c.args.work (c.cpu.readReg64 .x2)
-  have cellMem : cells ∈ shared c.request (codeRegions image base) := cell_region c
+  have cellMem : cells ∈ shared c.request (codeRegions image base (c.cpu.readReg64 .x2)) := cell_region c
   have workMem : work ∈ exclusive c.args (c.cpu.readReg64 .x0) (c.cpu.readReg64 .x2) (frame c.cpu) := by
     simp [work, exclusive]
   have cellValid := c.geometry.valid _ (List.mem_append_left _ cellMem)
@@ -66,7 +66,7 @@ theorem cell_payload_written {image : Image} {base : Word} {c : Invocation image
   let out := copyBlocks s 128
   let cells : Region := ⟨c.request.cells, 2048 * c.args.entries.size⟩
   let work := c.args.work (c.cpu.readReg64 .x2)
-  have cellMem : cells ∈ shared c.request (codeRegions image base) := cell_region c
+  have cellMem : cells ∈ shared c.request (codeRegions image base (c.cpu.readReg64 .x2)) := cell_region c
   have workMem : work ∈ exclusive c.args (c.cpu.readReg64 .x0) (c.cpu.readReg64 .x2) (frame c.cpu) := by
     simp [work, exclusive]
   have cellValid := c.geometry.valid _ (List.mem_append_left _ cellMem)

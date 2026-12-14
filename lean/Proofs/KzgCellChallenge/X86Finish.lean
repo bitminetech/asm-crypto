@@ -20,12 +20,13 @@ open Crypto.P256.ModAdd.X86_64 (readLimbs)
 open EthLib.Base.ByteOrder (toLE)
 
 structure Result {image : Image} {base : Val} (c : FullInvocation image base) (out : Cpu) : Prop where
+  success : out.regs.get .rax = 0
   value : toLE 32 (readLimbs out.mem (resultRegion c.cpu).base).value = referenceBytes c.args.commitments c.args.entries
   returned : out.rip = c.cpu.mem.readSize .q (c.cpu.regs.get .rsp)
   stack : out.regs.get .rsp = c.cpu.regs.get .rsp + 8#64
   live : out.ms = none
   saved : ∀ i : Fin 6, out.regs.get (savedReg i) = c.cpu.regs.get (savedReg i)
-  platform : platformState out = platformState c.cpu
+  platform : profilePlatform image out = profilePlatform image c.cpu
   frame : ∀ p, c.toInvocation.scope.protected p → ¬c.toInvocation.scope.exclusive p →
     out.mem.read p = c.cpu.mem.read p
 
@@ -46,12 +47,12 @@ theorem finish {image : Image} {base : Val} {c : FullInvocation image base}
     (d : DigestPath c h call edge body before) :
     ∃ out events, Finish c before out events := by
   let original := c.toInvocation
-  have platform : platformState before = platformState c.cpu := by
+  have platform : profilePlatform image before = profilePlatform image c.cpu := by
     rw [d.outputState]
-    exact d.native.result.platform.trans (d.linked.keeps_platform.trans
-      (h.path.platform.trans (h.branch.keeps_platform.trans prior.keeps_platform)))
+    exact (profile_platform image d.native.result.platform).trans ((profile_platform image d.linked.keeps_platform).trans
+      (h.path.profile.trans (profile_platform image (h.branch.keeps_platform.trans prior.keeps_platform))))
   have df : before.flags.df = false :=
-    (congrArg (fun x => x.2.2.2.2.2) platform).trans c.direction
+    (congrArg (fun x => x.1.2.2.2.2) platform).trans c.direction
   have currentShared (p : Val) (seen : c.toInvocation.scope.shared p) : before.mem.read p = c.cpu.mem.read p := by
     obtain ⟨r, member, present⟩ := seen
     have w : (c.args.work (c.cpu.regs.get .rdx)) ∈ exclusive c.args (c.cpu.regs.get .rdi) (c.cpu.regs.get .rdx) (frame c.cpu) := by simp [exclusive, resultRegion]
@@ -115,8 +116,12 @@ theorem finish {image : Image} {base : Val} {c : FullInvocation image base}
   have numeric : toLE 32 (readLimbs out.mem (resultRegion c.cpu).base).value = referenceBytes c.args.commitments c.args.entries := by
     rw [memory]
     exact d.value
-  exact ⟨out, events, run, shape, count.trans (by decide +kernel), numeric, restoredPC, restoredSP,
-    (restored_live _ _ _).trans d.live, saved, run.keeps_platform.trans platform,
+  have status : before.regs.get .rax = 0 := by
+    rw [d.outputState]
+    exact d.native.result.status
+  exact ⟨out, events, run, shape, count.trans (by decide +kernel),
+    (Crypto.HMACSHA256.X86_64.restored_status before 8#64 4).trans status, numeric, restoredPC, restoredSP,
+    (restored_live _ _ _).trans d.live, saved, (profile_platform image run.keeps_platform).trans platform,
     fun p protects exclusive => (congrArg (fun m => m.read p) memory).trans
       (currentShared p (protects.elim id fun h => (exclusive h).elim))⟩
 

@@ -67,9 +67,9 @@ noncomputable def invocation {image : Image} {base : Addr} (c : RISCV64.Invocati
   have w : work ∈ exclusive c.args (c.cpu.reg 10#5) (c.cpu.reg 12#5) (frame c.cpu) := by simp [work, exclusive]
   have f : saved ∈ exclusive c.args (c.cpu.reg 10#5) (c.cpu.reg 12#5) (frame c.cpu) := by simp [saved, exclusive]
   have o : result ∈ exclusive c.args (c.cpu.reg 10#5) (c.cpu.reg 12#5) (frame c.cpu) := by simp [result, exclusive]
-  have pool : constantRegion d ∈ shared c.request (codeRegions image base) := by simp [d, shared, codeRegions]
-  have rad : radixRegion d ∈ shared c.request (codeRegions image base) := by simp [d, shared, codeRegions]
-  have text (i : ChildImage) : imageRegion d i ∈ shared c.request (codeRegions image base) := by
+  have pool : constantRegion d ∈ shared c.request (codeRegions image base (c.cpu.reg 12#5)) := by simp [d, shared, codeRegions]
+  have rad : radixRegion d ∈ shared c.request (codeRegions image base (c.cpu.reg 12#5)) := by simp [d, shared, codeRegions]
+  have text (i : ChildImage) : imageRegion d i ∈ shared c.request (codeRegions image base (c.cpu.reg 12#5)) := by
     cases i <;> simp [d, shared, codeRegions]
   have wv := c.geometry.valid _ (List.mem_append_right _ w)
   have sv := c.geometry.valid _ (List.mem_append_right _ f)

@@ -86,6 +86,7 @@ theorem commitment_guard_effect {image : Image} {base : Val} {c : Invocation ima
   · simp [ended, stop]
   · simp [ended, stop]
 
+set_option maxHeartbeats 3000000 in
 theorem exact_commitment_path (image : Image) :
     checkSequence image 153 Loop.commitments.guard = true ∧
       checkSequence image 158 loadCommitment = true ∧

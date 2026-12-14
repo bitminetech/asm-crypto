@@ -63,11 +63,11 @@ theorem commit_ready {image : Image} {base : Addr} {c : Invocation image base} {
   let table : Region := ⟨c.request.table, 8 * c.args.commitments.size⟩
   let work := c.args.work (c.cpu.reg 12#5)
   let src := commitmentSource i
-  have member : c.request.request ∈ shared c.request (codeRegions image base) := by
+  have member : c.request.request ∈ shared c.request (codeRegions image base (c.cpu.reg 12#5)) := by
     simp [shared, RequestLayout.shared]
   have tableMem₀ : table ∈ c.request.shared := by simp [table, RequestLayout.shared]
-  have tableMem : table ∈ shared c.request (codeRegions image base) := List.mem_append_left _ tableMem₀
-  have sourceMem : src ∈ shared c.request (codeRegions image base) := List.mem_append_left _ (commitment_in i)
+  have tableMem : table ∈ shared c.request (codeRegions image base (c.cpu.reg 12#5)) := List.mem_append_left _ tableMem₀
+  have sourceMem : src ∈ shared c.request (codeRegions image base (c.cpu.reg 12#5)) := List.mem_append_left _ (commitment_in i)
   have writable : work ∈ exclusive c.args (c.cpu.reg 10#5) (c.cpu.reg 12#5) (frame c.cpu) := by
     simp [work, exclusive]
   have reqAligned : c.request.base.toNat % 8 = 0 :=

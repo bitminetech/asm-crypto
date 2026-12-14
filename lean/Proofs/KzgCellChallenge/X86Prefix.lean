@@ -23,9 +23,9 @@ def countStores : List Instr := [
   storeQ .r12 .rax 0 4, ⟨.mov .q (.mem {base := some .r12, disp := 8#64}) (.imm 24#64), 9⟩]
 
 def domainCode : List Instr := [
-  ⟨.mov .q (.reg .rax) (.mem {ripRel := true, disp := 0x214c#64}), 7⟩,
+  ⟨.mov .q (.reg .rax) (.mem {ripRel := true, disp := 0x210c#64}), 7⟩,
   storeQ .r12 .rax 24 5,
-  ⟨.mov .q (.reg .rax) (.mem {ripRel := true, disp := 0x2148#64}), 7⟩,
+  ⟨.mov .q (.reg .rax) (.mem {ripRel := true, disp := 0x2108#64}), 7⟩,
   storeQ .r12 .rax 32 5,
   ⟨.mov .q (.reg .rax) (.imm 0x0010000000000000#64), 10⟩, storeQ .r12 .rax 40 5,
   ⟨.mov .q (.reg .rax) (.imm 0x4000000000000000#64), 10⟩, storeQ .r12 .rax 48 5,

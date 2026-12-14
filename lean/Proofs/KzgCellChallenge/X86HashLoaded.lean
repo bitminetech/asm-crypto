@@ -16,7 +16,7 @@ open Crypto.Kzg.Challenge.X86_64 (word_frame)
 
 theorem hash_loaded {image : Image} {base : Val} (c : Invocation image base) {s : Cpu}
     {events : List Event} (path : LinkedReplay (family image base) c.authority c.cpu events s) :
-    ImageLoaded (callTarget image base true) s.mem := by
+    HashLoaded image base s := by
   intro i valid
   let h := hashRegion image base
   have mem : h ∈ shared c.request (codeRegions image base c.cpu) := by simp [h, shared, codeRegions, executableRegions]

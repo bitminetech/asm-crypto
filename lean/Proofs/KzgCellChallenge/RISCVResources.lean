@@ -22,7 +22,7 @@ theorem MemoryView.entry {image : Image} {base : Addr} (c : Invocation image bas
   ⟨fun _ => rfl, fun _ _ => rfl, fun _ _ h => h⟩
 
 theorem MemoryView.read {image : Image} {base : Addr} {c : Invocation image base} {mem : Arm64.Memory}
-    (view : MemoryView c mem) {src : Region} (member : src ∈ shared c.request (codeRegions image base))
+    (view : MemoryView c mem) {src : Region} (member : src ∈ shared c.request (codeRegions image base (c.cpu.reg 12#5)))
     (off bytes : Nat) (size : off + bytes ≤ src.bytes) :
     mem.canRead (src.base + BitVec.ofNat 64 off) bytes = true := by
   have valid := c.geometry.valid _ (List.mem_append_left _ member)
@@ -39,7 +39,7 @@ theorem MemoryView.write {image : Image} {base : Addr} {c : Invocation image bas
   exact caller_region_write _ _ valid (fun p point => c.writable p ⟨dst, member, point⟩) off bytes size
 
 theorem MemoryView.word {image : Image} {base : Addr} {c : Invocation image base} {mem : Arm64.Memory}
-    (view : MemoryView c mem) {r : Region} (member : r ∈ shared c.request (codeRegions image base))
+    (view : MemoryView c mem) {r : Region} (member : r ∈ shared c.request (codeRegions image base (c.cpu.reg 12#5)))
     (off : Nat) (size : off + 8 ≤ r.bytes) :
     mem.read64 (r.base + BitVec.ofNat 64 off) = c.cpu.mem.read64 (r.base + BitVec.ofNat 64 off) := by
   apply read64_eq_of_cells
@@ -51,7 +51,7 @@ theorem MemoryView.word {image : Image} {base : Addr} {c : Invocation image base
 theorem MemoryView.requestWord {image : Image} {base : Addr} {c : Invocation image base} {mem : Arm64.Memory}
     (view : MemoryView c mem) (off : Fin 7) :
     mem.read64 (c.request.base + BitVec.ofNat 64 (8 * off.val)) = c.request.header[off] := by
-  have member : c.request.request ∈ shared c.request (codeRegions image base) := by
+  have member : c.request.request ∈ shared c.request (codeRegions image base (c.cpu.reg 12#5)) := by
     simp [shared, RequestLayout.shared]
   exact (view.word member (8 * off.val) (by change _ ≤ 56; have := off.isLt; omega)).trans (c.encoded.header off)
 
@@ -62,7 +62,7 @@ theorem aligned_address (p : Addr) (off : Nat) (base : p.toNat % 8 = 0) (offset 
 
 theorem copy_rights {image : Image} {base : Addr} {c : Invocation image base} {s : CPU}
     (view : MemoryView c s.mem) {src dst : Region}
-    (member : src ∈ shared c.request (codeRegions image base))
+    (member : src ∈ shared c.request (codeRegions image base (c.cpu.reg 12#5)))
     (mutable : dst ∈ exclusive c.args (c.cpu.reg 10#5) (c.cpu.reg 12#5) (frame c.cpu))
     (srcOff dstOff words : Nat) (srcEnd : srcOff + 8 * words ≤ src.bytes) (dstEnd : dstOff + 8 * words ≤ dst.bytes)
     (srcAlign : src.base.toNat % 8 = 0) (dstAlign : dst.base.toNat % 8 = 0)
@@ -126,7 +126,7 @@ theorem MemoryView.updated {image : Image} {base : Addr} {c : Invocation image b
 
 theorem copy_written {image : Image} {base : Addr} {c : Invocation image base} {s : CPU}
     (view : MemoryView c s.mem) {src dst : Region}
-    (member : src ∈ shared c.request (codeRegions image base))
+    (member : src ∈ shared c.request (codeRegions image base (c.cpu.reg 12#5)))
     (mutable : dst ∈ exclusive c.args (c.cpu.reg 10#5) (c.cpu.reg 12#5) (frame c.cpu))
     (srcOff dstOff words : Nat) (srcEnd : srcOff + 8 * words ≤ src.bytes) (dstEnd : dstOff + 8 * words ≤ dst.bytes)
     (srcValue : s.reg 14#5 = src.base + BitVec.ofNat 64 srcOff)

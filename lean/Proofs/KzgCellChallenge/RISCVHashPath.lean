@@ -71,7 +71,7 @@ theorem call_entry {image : Image} {base : Addr} (hash : Bool) (s : CPU) :
 theorem hash_code_retained {image : Image} {base : Addr} (c : Invocation image base) {s : CPU}
     {ops : List Op} {events : List (List Access)} (run : Replay image.chunks base c.cpu ops events s) :
     ShaCode (shaBase image base) s.mem := by
-  have member : Crypto.RISCV64.callerImage (shaBase image base) ∈ shared c.request (codeRegions image base) := by
+  have member : Crypto.RISCV64.callerImage (shaBase image base) ∈ shared c.request (codeRegions image base (c.cpu.reg 12#5)) := by
     simp [shared, codeRegions]
   have noWrite (p : Addr) (held : (Crypto.RISCV64.callerImage (shaBase image base)).Contains p) :
       ¬c.scope.exclusive p := by

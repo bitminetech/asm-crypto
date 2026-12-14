@@ -52,16 +52,16 @@ theorem digest_loaded {image : Image} {base : Addr} (c : FullInvocation image ba
   let d := digestBase image base
   let r := radixRegion d
   let k := constantRegion d
-  have rb : r ∈ shared c.request (codeRegions image base) := by simp [r, d, shared, codeRegions]
-  have kb : k ∈ shared c.request (codeRegions image base) := by simp [k, d, shared, codeRegions]
-  have read (r : Region) (member : r ∈ shared c.request (codeRegions image base)) (off : Nat) (fits : off + 8 ≤ r.bytes) :
+  have rb : r ∈ shared c.request (codeRegions image base (c.cpu.reg 12#5)) := by simp [r, d, shared, codeRegions]
+  have kb : k ∈ shared c.request (codeRegions image base (c.cpu.reg 12#5)) := by simp [k, d, shared, codeRegions]
+  have read (r : Region) (member : r ∈ shared c.request (codeRegions image base (c.cpu.reg 12#5))) (off : Nat) (fits : off + 8 ≤ r.bytes) :
       s.mem.read64 (r.base + BitVec.ofNat 64 off) = c.cpu.mem.read64 (r.base + BitVec.ofNat 64 off) := by
     apply read64_eq_of_cells
     intro i
     rw [BitVec.add_assoc, ← BitVec.ofNat_add]
     exact same _ ⟨_, member, caller_region_contains_offset r (c.geometry.valid _ (List.mem_append_left _ member)) _
       (by have := i.isLt; omega)⟩
-  have readFour (r : Region) (member : r ∈ shared c.request (codeRegions image base)) (fits : 32 ≤ r.bytes) :
+  have readFour (r : Region) (member : r ∈ shared c.request (codeRegions image base (c.cpu.reg 12#5))) (fits : 32 ≤ r.bytes) :
       readLimbs s.mem r.base = readLimbs c.cpu.mem r.base := by
     have a := read r member 0 (by omega)
     simp only [BitVec.add_zero] at a
@@ -71,7 +71,7 @@ theorem digest_loaded {image : Image} {base : Addr} (c : FullInvocation image ba
     (readFour k kb (by change _ ≤ 40; decide)).trans c.digestImage.modulus,
     (read k kb 32 (by change _ ≤ 40; decide)).trans c.digestImage.inverse⟩
   · intro i j inside
-    have member : imageRegion d i ∈ shared c.request (codeRegions image base) := by
+    have member : imageRegion d i ∈ shared c.request (codeRegions image base (c.cpu.reg 12#5)) := by
       cases i <;> simp [d, shared, codeRegions]
     have valid := c.geometry.valid _ (List.mem_append_left _ member)
     have hit := caller_region_contains_offset (imageRegion d i) valid j (by change j < byteLength i.bytes + 2; omega)
@@ -169,7 +169,7 @@ theorem linked_digest {image : Image} {base : Addr} (c : FullInvocation image ba
     (hash.path.perm p).trans (replay_permissions throughCall p)
   have code : loaded image.chunks base shaOut := by
     intro j inside
-    have listed : codeRegion image base ∈ shared c.request (codeRegions image base) := by simp [shared, codeRegions]
+    have listed : codeRegion image base ∈ shared c.request (codeRegions image base (c.cpu.reg 12#5)) := by simp [shared, codeRegions]
     have valid := c.geometry.valid _ (List.mem_append_left _ listed)
     have point := caller_region_contains_offset _ valid j (by change j < byteLength image.chunks + 2; omega)
     exact (congrArg UInt8.ofBitVec (read8_of_cell _ (held _ ⟨_, listed, point⟩))).trans (c.wrapper j inside)

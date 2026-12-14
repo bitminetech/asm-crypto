@@ -28,8 +28,8 @@ def Code.address (image : Image) (base : Addr) : Code → Addr
 def Code.region (image : Image) (base : Addr) (i : Code) : Region :=
   ⟨i.address image base, byteLength (i.bytes image) + 2⟩
 
-theorem Code.shared (image : Image) (base : Addr) (i : Code) :
-    i.region image base ∈ codeRegions image base := by
+theorem Code.shared (image : Image) (base work : Addr) (i : Code) :
+    i.region image base ∈ codeRegions image base work := by
   cases i <;> simp [Code.region, Code.bytes, Code.address, codeRegions, codeRegion,
     Crypto.Kzg.FrFromDigest.RISCV64.imageRegion, Crypto.Kzg.FrFromDigest.RISCV64.Image.address,
     Crypto.Kzg.FrFromDigest.RISCV64.Image.bytes]
@@ -43,7 +43,7 @@ theorem Code.packed (image : Image) (i : Code) : ∀ chunk ∈ i.bytes image, Ch
 theorem FullInvocation.held_image {image : Image} {base : Addr} (c : FullInvocation image base)
     (i : Code) (j : Nat) (within : j < byteLength (i.bytes image) + 2) :
     c.toInvocation.scope.protected (i.address image base + BitVec.ofNat 64 j) :=
-  let member := List.mem_append_right c.request.shared (i.shared image base)
+  let member := List.mem_append_right c.request.shared (i.shared image base (c.cpu.reg 12#5))
   .inl ⟨_, member, caller_region_contains_offset _ (c.geometry.valid _ (List.mem_append_left _ member)) j within⟩
 
 structure SharedFrame {image : Image} {base : Addr} (c : FullInvocation image base) (s : CPU) : Prop where
@@ -67,7 +67,7 @@ theorem SharedFrame.replay {image : Image} {base : Addr} {c : FullInvocation ima
   exact (replay_frame path rights p notOwned).trans (before.cells p held)
 
 structure FullInvocation.Placement {image : Image} {base : Addr} (c : FullInvocation image base) : Prop where
-  ram : ∀ r ∈ shared c.request (codeRegions image base) ++
+  ram : ∀ r ∈ shared c.request (codeRegions image base (c.cpu.reg 12#5)) ++
       exclusive c.args (c.cpu.reg 10#5) (c.cpu.reg 12#5) (frame c.cpu), RAMWindow r.base r.bytes
   hashExecutable : c.cpu.mem.canExec (shaBase image base) (Crypto.RISCV64.codeEnd + 2) = true
 
@@ -109,7 +109,7 @@ theorem placed_code {image : Image} {base : Addr} {c : FullInvocation image base
     · exact c.placement.executable
     · exact c.digestImage.executable .canonical
     · exact c.digestImage.executable .multiply
-  have member := List.mem_append_right c.request.shared (i.shared image base)
+  have member := List.mem_append_right c.request.shared (i.shared image base (c.cpu.reg 12#5))
   have valid := c.geometry.valid _ (List.mem_append_left _ member)
   refine ⟨?_, ⟨geom.ram _ (List.mem_append_left _ member), ?_, i.packed image⟩⟩
   · intro off h
@@ -121,7 +121,7 @@ theorem placed_code {image : Image} {base : Addr} {c : FullInvocation image base
 
 theorem placed_byte {image : Image} {base : Addr} {c : FullInvocation image base}
     (geom : c.Placement) (p : Addr) (held : c.toInvocation.scope.protected p) : RAMWindow p 1 := by
-  have ext : ∃ r ∈ shared c.request (codeRegions image base) ++ exclusive c.args (c.cpu.reg 10#5) (c.cpu.reg 12#5) (frame c.cpu), r.Contains p := by
+  have ext : ∃ r ∈ shared c.request (codeRegions image base (c.cpu.reg 12#5)) ++ exclusive c.args (c.cpu.reg 10#5) (c.cpu.reg 12#5) (frame c.cpu), r.Contains p := by
     rcases held with a | b
     · obtain ⟨r, member, hit⟩ := a
       exact ⟨r, List.mem_append_left _ member, hit⟩

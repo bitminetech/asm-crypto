@@ -11,15 +11,19 @@ open LeanRV64D
 
 inductive Image where
   | linuxProbe | linuxRunner
+  deriving DecidableEq
 
-def Image.linked : Image → LinkedImage
-  | .linuxProbe => Crypto.Kzg.CellChallenge.RISCV64.linuxProbe
-  | .linuxRunner => Crypto.Kzg.CellChallenge.RISCV64.linuxRunner
+def Image.artifact : Image → Profiles.Linked
+  | .linuxProbe => Profiles.linux_riscv64_probe
+  | .linuxRunner => Profiles.linux_riscv64_runner
+
+def Image.linked (image : Image) : LinkedImage := image.artifact.body
 
 def Image.chunks : Image → List (Array UInt8)
   | .linuxProbe => probeInstructions
   | .linuxRunner => runnerInstructions
 
+set_option maxHeartbeats 1800000 in
 theorem chunks_match (image : Image) :
     (image.chunks.foldl (· ++ ·) #[]) = image.linked.code.data := by
   cases image <;> decide +kernel

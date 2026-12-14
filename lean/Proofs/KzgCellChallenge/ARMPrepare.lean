@@ -105,7 +105,7 @@ private theorem shared_word {image : Image} {base : Word} (c : Invocation image 
     (offset : Nat) (fits : offset + 8 ≤ 16) :
     (runDecoded metadata (framed c.cpu)).mem.read64 ((domainRegion base).base + BitVec.ofNat 64 offset) =
       c.cpu.mem.read64 ((domainRegion base).base + BitVec.ofNat 64 offset) := by
-  have pool : domainRegion base ∈ shared c.request (codeRegions image base) := by simp [shared, codeRegions]
+  have pool : domainRegion base ∈ shared c.request (codeRegions image base (c.cpu.readReg64 .x2)) := by simp [shared, codeRegions]
   apply read64_eq_of_cells
   intro i
   rw [BitVec.add_assoc, ← BitVec.ofNat_add]
@@ -121,14 +121,14 @@ theorem domain_ready {image : Image} {base : Word} (c : Invocation image base) :
     change c.cpu.pc + 28#64 + 56#64 = _
     rw [c.pc, BitVec.add_assoc]
     rfl
-  have lo : s.pc + 9260#64 = (domainRegion base).base := by
+  have lo : s.pc + 9196#64 = (domainRegion base).base := by
     rw [phasePC, BitVec.add_assoc]
     rfl
-  have hi : s.pc + 9268#64 = (domainRegion base).base + 8#64 := by
+  have hi : s.pc + 9204#64 = (domainRegion base).base + 8#64 := by
     rw [phasePC]
-    change base + 84#64 + 9268#64 = base + 9344#64 + 8#64
+    change base + 84#64 + 9204#64 = base + 9280#64 + 8#64
     bv_omega
-  have pool : domainRegion base ∈ shared c.request (codeRegions image base) := by simp [shared, codeRegions]
+  have pool : domainRegion base ∈ shared c.request (codeRegions image base (c.cpu.readReg64 .x2)) := by simp [shared, codeRegions]
   have canLoad (off : Nat) (fits : off + 8 ≤ 16) :
       s.mem.canRead ((domainRegion base).base + BitVec.ofNat 64 off) 8 = true := by
     rw [effect.mem]

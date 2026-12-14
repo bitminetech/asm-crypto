@@ -59,10 +59,10 @@ theorem transcript_public {image : Image} {base : Word} {a b : Invocation image 
   have rLimit : ra.readReg64 .x23 = rb.readReg64 .x23 :=
     fullL.count.trans ((congrArg (BitVec.ofNat 64) same.cellCount).trans fullR.count.symm)
   have done := guard_public .cells ra rb rPC rSP rIndex rLimit
-  change decodedEvents prepare a.cpu ++ commitmentLoopEvents la a.args.commitments.size ++
+  change decodedEvents afterGuard (framed a.cpu) ++ commitmentLoopEvents la a.args.commitments.size ++
       decodedEvents (test .commitments) ca ++ decodedEvents (RecordFragment.ops .begin) ea ++
       recordLoopEvents sa a.args.entries.size ++ decodedEvents (test .cells) ra =
-    decodedEvents prepare b.cpu ++ commitmentLoopEvents lb b.args.commitments.size ++
+    decodedEvents afterGuard (framed b.cpu) ++ commitmentLoopEvents lb b.args.commitments.size ++
       decodedEvents (test .commitments) cb ++ decodedEvents (RecordFragment.ops .begin) eb ++
       recordLoopEvents sb b.args.entries.size ++ decodedEvents (test .cells) rb
   rw [front, commits, exitCommit, reset, records, done]

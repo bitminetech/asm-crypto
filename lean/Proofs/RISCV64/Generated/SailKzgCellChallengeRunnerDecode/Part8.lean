@@ -26,7 +26,7 @@ private theorem agrees_a1 (s : RegisterMachine)
 
 private theorem agrees_a2 (s : RegisterMachine)
     (profile : DecodeProfile s) : (ChunkImageDecodeAt polyInstruction Crypto.Poly1305.RISCV64.decodeChunk Crypto.Kzg.CellChallenge.RISCV64.runnerInstructions) s 0xa2 := by
-  sail_decode32 (0x893fd0ef#32) in s under profile as polyInstruction
+  sail_decode32 (0x853fd0ef#32) in s under profile as polyInstruction
     agrees ((fun idx => Crypto.Poly1305.RISCV64.decodeChunk Crypto.Kzg.CellChallenge.RISCV64.runnerInstructions[idx]!) 0xa2)
 
 private theorem agrees_a3 (s : RegisterMachine)

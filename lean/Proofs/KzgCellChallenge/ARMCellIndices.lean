@@ -16,7 +16,7 @@ def indicesRegion {image : Image} {base : Word} (c : Invocation image base) (i :
   regionSlice (c.args.work (c.cpu.readReg64 .x2)) (recordOffset c.args i) 16
 
 private theorem request_region {image : Image} {base : Word} (c : Invocation image base) :
-    c.request.request ∈ shared c.request (codeRegions image base) := by
+    c.request.request ∈ shared c.request (codeRegions image base (c.cpu.readReg64 .x2)) := by
   simp [shared, RequestLayout.shared]
 
 theorem request_register_word {image : Image} {base : Word} {c : Invocation image base}
@@ -53,9 +53,9 @@ theorem index_words {image : Image} {base : Word} {c : Invocation image base} {s
   obtain ⟨ci, ii⟩ := index_addresses view request i index
   rw [ci, ii]
   have cm : (⟨c.request.commitmentIndices, 8 * c.args.entries.size⟩ : Region) ∈
-      shared c.request (codeRegions image base) := by simp [shared, RequestLayout.shared]
+      shared c.request (codeRegions image base (c.cpu.readReg64 .x2)) := by simp [shared, RequestLayout.shared]
   have im : (⟨c.request.cellIndices, 8 * c.args.entries.size⟩ : Region) ∈
-      shared c.request (codeRegions image base) := by simp [shared, RequestLayout.shared]
+      shared c.request (codeRegions image base (c.cpu.readReg64 .x2)) := by simp [shared, RequestLayout.shared]
   have fit : 8 * i.val + 8 ≤ 8 * c.args.entries.size := by have := i.isLt; omega
   exact ⟨(view.word cm (8 * i.val) fit).trans (c.encoded.commitmentIndex i),
     (view.word im (8 * i.val) fit).trans (c.encoded.cellIndex i)⟩
@@ -77,9 +77,9 @@ theorem cell_start_ready {image : Image} {base : Word} {c : Invocation image bas
     CellStartGrants s := by
   obtain ⟨ci, ii⟩ := index_addresses view request i index
   have cm : (⟨c.request.commitmentIndices, 8 * c.args.entries.size⟩ : Region) ∈
-      shared c.request (codeRegions image base) := by simp [shared, RequestLayout.shared]
+      shared c.request (codeRegions image base (c.cpu.readReg64 .x2)) := by simp [shared, RequestLayout.shared]
   have im : (⟨c.request.cellIndices, 8 * c.args.entries.size⟩ : Region) ∈
-      shared c.request (codeRegions image base) := by simp [shared, RequestLayout.shared]
+      shared c.request (codeRegions image base (c.cpu.readReg64 .x2)) := by simp [shared, RequestLayout.shared]
   have fit : 8 * i.val + 8 ≤ 8 * c.args.entries.size := by have := i.isLt; omega
   have extent := indices_fit i.isLt
   have wm : c.args.work (c.cpu.readReg64 .x2) ∈

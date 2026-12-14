@@ -55,19 +55,36 @@ theorem hash_public {image : Image} {base : Word} {a b : Invocation image base}
   let t := CallSite.hash.entry image base outB
   have l := hash_regs left.ready
   have r := hash_regs right.ready
-  obtain ⟨lExtent, lEntry⟩ := left.call.caller
-  obtain ⟨rExtent, rEntry⟩ := right.call.caller
-  have agree : SamePublicCall s t :=
-    ⟨l.1.trans (same.work.trans r.1.symm),
-      l.2.1.trans (same.digest.trans r.2.1.symm),
-      l.2.2.2.2.trans ((congrArg (· - 96#64) same.stack).trans r.2.2.2.2.symm),
-      rfl, lEntry.offsetValue.trans rEntry.offsetValue.symm⟩
   have length : a.args.sha.bytes.size = b.args.sha.bytes.size := by
     unfold Inputs.sha
     rw [message_size, message_size, same.commitmentCount, same.cellCount]
-  exact (sha256_observations_equal (shaBase image base) s t _ _
-    (caller_entry_inputs _ _ _ lExtent lEntry) (caller_entry_inputs _ _ _ rExtent rEntry)
-    agree length hashedA hashedB _ _ left.call.trace right.call.trace).1
+  have link : (CallSite.hash.entry image base outA).readReg64 .lr = (CallSite.hash.entry image base outB).readReg64 .lr := rfl
+  cases left.run with
+  | scalar slow _ one =>
+    cases right.run with
+    | sha fast _ _ _ => simp [slow] at fast
+    | scalar _ _ two =>
+      obtain ⟨lExtent, lEntry⟩ := one.caller
+      obtain ⟨rExtent, rEntry⟩ := two.caller
+      have agree : SamePublicCall s t :=
+        ⟨l.1.trans (same.work.trans r.1.symm),
+          l.2.1.trans (same.digest.trans r.2.1.symm),
+          l.2.2.2.2.trans ((congrArg (· - 96#64) same.stack).trans r.2.2.2.2.symm),
+          rfl, lEntry.offsetValue.trans rEntry.offsetValue.symm⟩
+      exact (sha256_observations_equal (shaBase image base) s t _ _
+        (caller_entry_inputs _ _ _ lExtent lEntry) (caller_entry_inputs _ _ _ rExtent rEntry)
+        agree length hashedA hashedB _ _ one.trace two.trace).1
+
+  | sha fast pa _ one =>
+    rw [pa] at l link
+    cases right.run with
+    | scalar slow _ _ => simp [slow] at fast
+    | sha _ pb _ two =>
+      rw [pb] at r link
+      have eq := Accelerated.same_trace one.hash two.hash length
+        (l.2.2.2.2.trans ((congrArg (· - 96#64) same.stack).trans r.2.2.2.2.symm))
+        (l.1.trans (same.work.trans r.1.symm)) (l.2.1.trans (same.digest.trans r.2.1.symm)) link
+      rw [eq]
 
 private theorem digest_child_public {base : Word} {s t outA outB : State}
     {hA : Passing base s} {hB : Passing base t} {traceA traceB : List InstructionObservation}

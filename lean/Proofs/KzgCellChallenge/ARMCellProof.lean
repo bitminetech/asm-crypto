@@ -19,7 +19,7 @@ private theorem proof_fit {args : Inputs} {i : Nat} (within : i < args.entries.s
   omega
 
 private theorem proof_area {image : Image} {base : Word} (c : Invocation image base) :
-    (⟨c.request.proofs, 48 * c.args.entries.size⟩ : Region) ∈ shared c.request (codeRegions image base) := by
+    (⟨c.request.proofs, 48 * c.args.entries.size⟩ : Region) ∈ shared c.request (codeRegions image base (c.cpu.readReg64 .x2)) := by
   simp [shared, RequestLayout.shared]
 
 theorem proof_copy_ready {image : Image} {base : Word} {c : Invocation image base} {s : State}
@@ -28,7 +28,7 @@ theorem proof_copy_ready {image : Image} {base : Word} {c : Invocation image bas
     FixedCopyGrants s := by
   let source : Region := ⟨c.request.proofs, 48 * c.args.entries.size⟩
   let work := c.args.work (c.cpu.readReg64 .x2)
-  have sm : source ∈ shared c.request (codeRegions image base) := proof_area c
+  have sm : source ∈ shared c.request (codeRegions image base (c.cpu.readReg64 .x2)) := proof_area c
   have wm : work ∈ exclusive c.args (c.cpu.readReg64 .x0) (c.cpu.readReg64 .x2) (frame c.cpu) := by
     simp [work, exclusive]
   have sv := c.geometry.valid _ (List.mem_append_left _ sm)
@@ -63,7 +63,7 @@ theorem proof_copy_written {image : Image} {base : Word} {c : Invocation image b
   let out := runDecoded copyFixed48 s
   let source : Region := ⟨c.request.proofs, 48 * c.args.entries.size⟩
   let work := c.args.work (c.cpu.readReg64 .x2)
-  have sm : source ∈ shared c.request (codeRegions image base) := proof_area c
+  have sm : source ∈ shared c.request (codeRegions image base (c.cpu.readReg64 .x2)) := proof_area c
   have wm : work ∈ exclusive c.args (c.cpu.readReg64 .x0) (c.cpu.readReg64 .x2) (frame c.cpu) := by
     simp [work, exclusive]
   have sv := c.geometry.valid _ (List.mem_append_left _ sm)

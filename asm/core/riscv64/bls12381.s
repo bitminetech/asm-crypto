@@ -5889,15 +5889,15 @@ FUNCTION crypto_kzg_compute_cells_and_kzg_proofs
 END_FUNCTION crypto_kzg_compute_cells_and_kzg_proofs
 
 /*
- * crypto_kzg_cell_challenge(result, request, work): computeVerifyCellKzgProofBatchChallenge:
+ * crypto_kzg_cell_challenge(request, scratch, result) -> status: computeVerifyCellKzgProofBatchChallenge:
  * SHA-256 of "RCKZGCBATCH__V1_" || I2OSP(4096, 8) || I2OSP(64, 8) ||
  * I2OSP(m, 8) || I2OSP(n, 8) || the m commitments || for each cell k:
  * I2OSP(commitment index, 8) || I2OSP(cell index, 8) || its 64 values ||
  * proof k, as a number mod r. request holds m, the address of an array of
  * m commitment addresses, n, then the addresses of the n commitment
  * indices, cell indices (u64 each), cells and proofs. The cells hold
- * canonical values, so their bytes are those of blsFieldToBytes. work holds
- * 104 + 48 m + 2112 n bytes.
+ * canonical values, so their bytes are those of blsFieldToBytes. scratch holds
+ * its 8-byte capacity and 104 + 48 m + 2112 n bytes of workspace.
  */
 .set CQ_M, 0
 .set CQ_COMMITMENTS, 8
@@ -5907,6 +5907,24 @@ END_FUNCTION crypto_kzg_compute_cells_and_kzg_proofs
 .set CQ_CELLS, 40
 .set CQ_PROOFS, 48
 LOCAL_FUNCTION crypto_kzg_cell_challenge
+    ld      t0, CQ_M(a0)
+    ld      t1, CQ_N(a0)
+    li      t2, 48
+    mul     t0, t0, t2
+    li      t2, 2112
+    mul     t1, t1, t2
+    add     t0, t0, t1
+    addi    t0, t0, 112
+    ld      t1, 0(a1)
+    mv      t2, a0
+    mv      a0, a2
+    addi    a2, a1, 8
+    mv      a1, t2
+    bgeu    t1, t0, 7f
+    li      a0, CRYPTO_BUFFER_TOO_SMALL
+    ret
+    .p2align 4
+7:
     ENTER   0
     mv      s1, a0
     mv      s2, a1
@@ -6092,13 +6110,23 @@ FUNCTION crypto_kzg_compute_verify_cell_kzg_proof_batch_challenge
     bnez    a0, 9f
     addi    s10, s10, 1
     j       32b
-33: addi    a0, s6, VQ_FR
-    addi    a1, s6, VQ_REQ
-    li      t0, VQ_PTRS                     # the data, after the m addresses
-    add     a2, s6, t0
+33: addi    a0, s6, VQ_REQ
+    li      t0, VQ_PTRS
+    add     a1, s6, t0
     slli    t0, s8, 3
-    add     a2, a2, t0
+    add     a1, a1, t0
+    addi    a2, s6, VQ_FR
+    ld      t0, CQ_M(a0)
+    ld      t1, CQ_N(a0)
+    li      t2, 48
+    mul     t0, t0, t2
+    li      t2, 2112
+    mul     t1, t1, t2
+    add     t0, t0, t1
+    addi    t0, t0, 112
+    sd      t0, 0(a1)
     call    crypto_kzg_cell_challenge
+    bnez    a0, 9f
     C2      crypto_kzg_fr_to_bytes, s6, VQ_FR, s7, 0
     li      a0, CRYPTO_OK
 9:  LEAVE   0
@@ -6245,10 +6273,10 @@ FUNCTION crypto_kzg_verify_cell_kzg_proof_batch
     sd      t0, VCS_WR(sp)
     add     t0, t0, t2
     sd      t0, VCS_DATA(sp)
-    li      t4, 2160                        # the data: 104 + 48 m + 2112 n bytes, m <= n
+    li      t4, 2160                        # the scratch: 112 + 48 m + 2112 n bytes, m <= n
     mul     t4, t4, s8
     add     t0, t0, t4
-    addi    t0, t0, 104
+    addi    t0, t0, 112
     sd      t0, VCS_MSM(sp)
     li      s9, 0                           # each commitment: check, and keep the first of equal ones
     sd      zero, VCS_M(sp)
@@ -6327,11 +6355,21 @@ FUNCTION crypto_kzg_verify_cell_kzg_proof_batch
     sd      s3, CQ_IDX(s10)
     sd      s4, CQ_CELLS(s10)
     sd      s5, CQ_PROOFS(s10)
+    mv      a0, s10
+    ld      a1, VCS_DATA(sp)
     li      t0, VC_R
-    add     a0, s6, t0
-    mv      a1, s10
-    ld      a2, VCS_DATA(sp)
+    add     a2, s6, t0
+    ld      t0, CQ_M(a0)
+    ld      t1, CQ_N(a0)
+    li      t2, 48
+    mul     t0, t0, t2
+    li      t2, 2112
+    mul     t1, t1, t2
+    add     t0, t0, t1
+    addi    t0, t0, 112
+    sd      t0, 0(a1)
     call    crypto_kzg_cell_challenge
+    bnez    a0, 9f
     beqz    s8, 41f                         # r^k
     ld      s10, VCS_RP(sp)
     SET_FR_ONE s10, 0

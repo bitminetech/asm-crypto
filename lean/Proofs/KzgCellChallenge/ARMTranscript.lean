@@ -56,12 +56,12 @@ def transcriptEvents (s : State) (m n : Nat) : List InstructionObservation :=
   let exitCommitments := runDecoded (test .commitments) commitments
   let seed := runDecoded (RecordFragment.ops .begin) exitCommitments
   let records := recordTurns seed n
-  decodedEvents prepare s ++ commitmentLoopEvents initial m ++ decodedEvents (test .commitments) commitments ++
+  decodedEvents afterGuard (framed s) ++ commitmentLoopEvents initial m ++ decodedEvents (test .commitments) commitments ++
     decodedEvents (RecordFragment.ops .begin) exitCommitments ++ recordLoopEvents seed n ++ decodedEvents (test .cells) records
 
 set_option maxRecDepth 8192 in
 theorem build_transcript {image : Image} {base : Word} (c : Invocation image base) :
-    ∃ out events, LinkedExecution (text image base) c.cpu events out ∧ TranscriptBuilt c out ∧
+    ∃ out events, LinkedExecution (text image base) (framed c.cpu) events out ∧ TranscriptBuilt c out ∧
       (text image base .wrapper).CodeLoaded out.mem ∧
       events = transcriptEvents c.cpu c.args.commitments.size c.args.entries.size := by
   let initial := runDecoded prepare c.cpu

@@ -41,7 +41,7 @@ theorem payload_effect {image : Image} {base : Addr} {c : Invocation image base}
   have bound : 8 * words < 2 ^ 64 := by cases proof <;> decide
   have countEq : s.reg 15#5 = BitVec.ofNat 64 (8 * words) := (payload_word_count proof).symm ▸ count
   have srcMem : src ∈ c.request.shared := payload_member c.request proof
-  have input : src ∈ shared c.request (codeRegions image base) := List.mem_append_left _ srcMem
+  have input : src ∈ shared c.request (codeRegions image base (c.cpu.reg 12#5)) := List.mem_append_left _ srcMem
   have output : dst ∈ exclusive c.args (c.cpu.reg 10#5) (c.cpu.reg 12#5) (frame c.cpu) := by
     simp [dst, exclusive]
   have sourceFits : atSrc + 8 * words ≤ src.bytes := by

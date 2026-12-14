@@ -1,6 +1,7 @@
 import Proofs.KzgCellChallenge.ARMCommitReplay
 import Proofs.KzgChallenge.ARMFragments
 
+set_option maxHeartbeats 3000000
 namespace Crypto.Kzg.CellChallenge.ARM64
 
 open Crypto.HMACSHA256.ARM64 (decodedEvents)

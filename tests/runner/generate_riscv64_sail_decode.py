@@ -138,11 +138,11 @@ IMAGE_GROUPS = (
 
 def images(family):
     if family == "kzg-cell-challenge":
-        source = (MODELS / "KzgCellChallengeImage.lean").read_text(encoding="utf-8")
+        source = (MODELS / "KzgCellChallengeProfiles.lean").read_text(encoding="utf-8")
         legacy = "Crypto.Poly1305.RISCV64.decodeChunk"
         for mode in ("probe", "runner"):
-            section = source.split("namespace RISCV64", 1)[1].split(f"def linux{mode.title()} : LinkedImage where", 1)[1]
-            code = image_bytes(section.split("code := ⟨#[", 1)[1].split("]", 1)[0])
+            section = source.split(f"def linux_riscv64_{mode} : Linked where", 1)[1]
+            code = image_bytes(section.split("instructions := #[", 1)[1].split("]", 1)[0])[64:]
             data = tuple(code[off:off + width] for off, width, _ in instructions(code))
             chunks = f"Crypto.Kzg.CellChallenge.RISCV64.{mode}Instructions"
             yield Image(f"KzgCellChallenge{mode.title()}",

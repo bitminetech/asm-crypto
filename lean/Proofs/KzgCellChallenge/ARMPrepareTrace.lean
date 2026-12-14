@@ -44,7 +44,7 @@ theorem frame_trace {image : Image} {base : Word} (c : Invocation image base) :
   exact save_code_events _ _ aligned (align_mask _ stack) save
 
 theorem prepare_public {image : Image} {base : Word} {a b : Invocation image base}
-    (same : SamePublic a b) : decodedEvents prepare a.cpu = decodedEvents prepare b.cpu := by
+    (same : SamePublic a b) : decodedEvents afterGuard (framed a.cpu) = decodedEvents afterGuard (framed b.cpu) := by
   let la := framed a.cpu
   let lb := framed b.cpu
   let ma := runDecoded metadata la
@@ -82,8 +82,7 @@ theorem prepare_public {image : Image} {base : Word} {a b : Invocation image bas
   have metaEvents : decodedEvents metadata (framed a.cpu) = decodedEvents metadata (framed b.cpu) := metaTrace
   have poolEvents : decodedEvents domain (runDecoded metadata (framed a.cpu)) =
       decodedEvents domain (runDecoded metadata (framed b.cpu)) := pool
-  simp only [prepare, decodedEvents_append, run_append, frame_effect a, frame_effect b,
-    frame_trace a, frame_trace b, metaEvents, poolEvents, startPC, same.stack]
+  simp only [afterGuard, decodedEvents_append, metaEvents, poolEvents]
 
 theorem guard_public (loop : Loop) (s t : State) (pc : s.pc = t.pc) (sp : s.sp = t.sp)
     (index : s.readReg64 .x25 = t.readReg64 .x25)

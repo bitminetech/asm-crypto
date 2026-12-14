@@ -14,7 +14,7 @@ private theorem request_word {image : Image} {base : Word} (c : Invocation image
   rw [← c.encoded.header i]
   apply read64_eq_of_cells
   intro j
-  have r : c.request.request ∈ shared c.request (codeRegions image base) := by simp [shared, RequestLayout.shared]
+  have r : c.request.request ∈ shared c.request (codeRegions image base (c.cpu.readReg64 .x2)) := by simp [shared, RequestLayout.shared]
   rw [BitVec.add_assoc, ← BitVec.ofNat_add]
   exact framed_shared c _ ⟨_, r, caller_region_contains_offset _ (c.geometry.valid _ (List.mem_append_left _ r))
     _ (by change 8 * i.val + j.val < 56; have := i.isLt; have := j.isLt; omega)⟩

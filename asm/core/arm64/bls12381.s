@@ -6711,15 +6711,15 @@ FUNCTION crypto_kzg_compute_cells_and_kzg_proofs
 END_FUNCTION crypto_kzg_compute_cells_and_kzg_proofs
 
 /*
- * crypto_kzg_cell_challenge(result, request, work): computeVerifyCellKzgProofBatchChallenge:
+ * crypto_kzg_cell_challenge(request, scratch, result) -> status: computeVerifyCellKzgProofBatchChallenge:
  * SHA-256 of "RCKZGCBATCH__V1_" || I2OSP(4096, 8) || I2OSP(64, 8) ||
  * I2OSP(m, 8) || I2OSP(n, 8) || the m commitments || for each cell k:
  * I2OSP(commitment index, 8) || I2OSP(cell index, 8) || its 64 values ||
  * proof k, as a number mod r. request holds m, the address of an array of
  * m commitment addresses, n, then the addresses of the n commitment
  * indices, cell indices (u64 each), cells and proofs. The cells hold
- * canonical values, so their bytes are those of blsFieldToBytes. work holds
- * 104 + 48 m + 2112 n bytes.
+ * canonical values, so their bytes are those of blsFieldToBytes. scratch holds
+ * its 8-byte capacity and 104 + 48 m + 2112 n bytes of workspace.
  */
 .set CQ_M, 0
 .set CQ_COMMITMENTS, 8
@@ -6730,7 +6730,23 @@ END_FUNCTION crypto_kzg_compute_cells_and_kzg_proofs
 .set CQ_PROOFS, 48
 LOCAL_FUNCTION crypto_kzg_cell_challenge
     ENTER   0
-    mov     x19, x0
+    ldr     x9, [x0, #CQ_M]
+    ldr     x10, [x0, #CQ_N]
+    mov     x11, #48
+    mul     x9, x9, x11
+    mov     x11, #2112
+    madd    x9, x10, x11, x9
+    add     x9, x9, #112
+    ldr     x10, [x1]
+    cmp     x10, x9
+    mov     x9, x0
+    mov     x0, x2
+    add     x2, x1, #8
+    mov     x1, x9
+    b.hs    7f
+    mov     x0, #CRYPTO_BUFFER_TOO_SMALL
+    b       6f
+7:  mov     x19, x0
     mov     x20, x1
     mov     x21, x2
     ldr     x22, [x20, #CQ_M]
@@ -6803,7 +6819,7 @@ LOCAL_FUNCTION crypto_kzg_cell_challenge
     mov     x1, x19
     mov     x0, x24
     bl      crypto_kzg_fr_from_digest
-    LEAVE   0
+6:  LEAVE   0
 END_FUNCTION crypto_kzg_cell_challenge
 
 /*
@@ -6917,11 +6933,20 @@ FUNCTION crypto_kzg_compute_verify_cell_kzg_proof_batch_challenge
     cbnz    x0, 9f
     add     x28, x28, #1
     b       32b
-33: add     x0, x24, #VQ_FR
-    add     x1, x24, #VQ_REQ
-    add     x2, x24, #VQ_PTRS               /* the data, after the m addresses */
-    add     x2, x2, x26, lsl #3
+33: add     x0, x24, #VQ_REQ
+    add     x1, x24, #VQ_PTRS
+    add     x1, x1, x26, lsl #3
+    add     x2, x24, #VQ_FR
+    ldr     x9, [x0, #CQ_M]
+    ldr     x10, [x0, #CQ_N]
+    mov     x11, #48
+    mul     x9, x9, x11
+    mov     x11, #2112
+    madd    x9, x10, x11, x9
+    add     x9, x9, #112
+    str     x9, [x1]
     bl      crypto_kzg_cell_challenge
+    cbnz    x0, 9f
     C2      crypto_kzg_fr_to_bytes, x24, VQ_FR, x25, 0
     mov     x0, #CRYPTO_OK
 9:  LEAVE   0
@@ -6937,42 +6962,6 @@ FUNCTION crypto_kzg_compute_verify_cell_kzg_proof_batch_challenge
     LEAVE   0
 END_FUNCTION crypto_kzg_compute_verify_cell_kzg_proof_batch_challenge
 
-/*
- * crypto_kzg_interpolate(interp, shift, evals, work): the 64 coefficients of
- * the polynomial with the 64 values evals on the coset of shift
- * (interpolateCosetEvals): the inverse FFT of the bit-reversed values over
- * the 64-th roots of unity, then shiftVals by 1 / shift. work holds 2080
- * bytes; interp is not evals.
- */
-.set IP_R, 0
-.set IP_H, 2048
-LOCAL_FUNCTION crypto_kzg_interpolate
-    ENTER   0
-    mov     x19, x0
-    mov     x20, x1
-    mov     x21, x2
-    mov     x22, x3
-    COPY    x19, 0, x21, 0, 2048
-    mov     x0, x19
-    adr     x1, 981f
-    adr     x2, 985f
-    bl      crypto_kzg_bit_reversal
-    mov     x0, x22
-    mov     x1, x0
-    adr     x0, 971f
-    bl      crypto_kzg_roots_of_unity
-    mov     x0, x19
-    mov     x1, #64
-    mov     x2, x22
-    mov     x3, #1
-    bl      crypto_kzg_fft
-    C2      crypto_kzg_fr_inverse, x20, 0, x22, IP_H
-    mov     x0, x19
-    adr     x1, 971f
-    add     x2, x22, #IP_H
-    bl      crypto_kzg_shift_vals
-    LEAVE   0
-END_FUNCTION crypto_kzg_interpolate
 
 /*
  * crypto_kzg_verify_cell_kzg_proof_batch(settings, commitments, cell_indices,
@@ -7068,9 +7057,9 @@ FUNCTION crypto_kzg_verify_cell_kzg_proof_batch
     str     x9, [sp, #VCS_WR]
     add     x9, x9, x11
     str     x9, [sp, #VCS_DATA]
-    mov     x13, #2160                      /* the data: 104 + 48 m + 2112 n bytes, m <= n */
+    mov     x13, #2160                      /* the scratch: 112 + 48 m + 2112 n bytes, m <= n */
     madd    x9, x26, x13, x9
-    add     x9, x9, #104
+    add     x9, x9, #112
     str     x9, [sp, #VCS_MSM]
     mov     x27, #0                         /* each commitment: check, and keep the first of equal ones */
     str     xzr, [sp, #VCS_M]
@@ -7139,11 +7128,20 @@ FUNCTION crypto_kzg_verify_cell_kzg_proof_batch
     stp     x26, x10, [x28, #CQ_N]
     stp     x21, x22, [x28, #CQ_IDX]
     str     x23, [x28, #CQ_PROOFS]
-    add     x0, x24, #(VC_R >> 12), lsl #12
-    add     x0, x0, #(VC_R & 0xFFF)
-    mov     x1, x28
-    ldr     x2, [sp, #VCS_DATA]
+    mov     x0, x28
+    ldr     x1, [sp, #VCS_DATA]
+    add     x2, x24, #(VC_R >> 12), lsl #12
+    add     x2, x2, #(VC_R & 0xFFF)
+    ldr     x9, [x0, #CQ_M]
+    ldr     x10, [x0, #CQ_N]
+    mov     x11, #48
+    mul     x9, x9, x11
+    mov     x11, #2112
+    madd    x9, x10, x11, x9
+    add     x9, x9, #112
+    str     x9, [x1]
     bl      crypto_kzg_cell_challenge
+    cbnz    x0, 9f
     cbz     x26, 41f                        /* r^k */
     ldr     x27, [sp, #VCS_RP]
     SET_FR_ONE x27, 0
@@ -8576,3 +8574,40 @@ END_FUNCTION crypto_bls_fp6_sub
 .p2align 3
 .Lkzg_challenge_capacity:
     .quad   CRYPTO_KZG_CHALLENGE_SCRATCH
+
+/*
+ * crypto_kzg_interpolate(interp, shift, evals, work): the 64 coefficients of
+ * the polynomial with the 64 values evals on the coset of shift
+ * (interpolateCosetEvals): the inverse FFT of the bit-reversed values over
+ * the 64-th roots of unity, then shiftVals by 1 / shift. work holds 2080
+ * bytes; interp is not evals.
+ */
+.set IP_R, 0
+.set IP_H, 2048
+LOCAL_FUNCTION crypto_kzg_interpolate
+    ENTER   0
+    mov     x19, x0
+    mov     x20, x1
+    mov     x21, x2
+    mov     x22, x3
+    COPY    x19, 0, x21, 0, 2048
+    mov     x0, x19
+    adr     x1, 981b
+    adr     x2, 985b
+    bl      crypto_kzg_bit_reversal
+    mov     x0, x22
+    mov     x1, x0
+    adr     x0, 971b
+    bl      crypto_kzg_roots_of_unity
+    mov     x0, x19
+    mov     x1, #64
+    mov     x2, x22
+    mov     x3, #1
+    bl      crypto_kzg_fft
+    C2      crypto_kzg_fr_inverse, x20, 0, x22, IP_H
+    mov     x0, x19
+    adr     x1, 971b
+    add     x2, x22, #IP_H
+    bl      crypto_kzg_shift_vals
+    LEAVE   0
+END_FUNCTION crypto_kzg_interpolate

@@ -52,8 +52,8 @@ theorem index_ready {image : Image} {base : Addr} {c : Invocation image base} {s
   let r := arrayRegion c.request cell
   have rm := array_member c.request cell
   have room : 8 * i.val + 8 ≤ r.bytes := by change _ ≤ 8 * _; have := i.isLt; omega
-  have listed : r ∈ shared c.request (codeRegions image base) := List.mem_append_left _ rm
-  have requestListed : c.request.request ∈ shared c.request (codeRegions image base) := by
+  have listed : r ∈ shared c.request (codeRegions image base (c.cpu.reg 12#5)) := List.mem_append_left _ rm
+  have requestListed : c.request.request ∈ shared c.request (codeRegions image base (c.cpu.reg 12#5)) := by
     simp [shared, RequestLayout.shared]
   have requestAlign := c.geometry.aligned c.request.request (List.mem_append_left _
     (by simp [RequestLayout.shared]))
@@ -109,7 +109,7 @@ theorem payload_ready {image : Image} {base : Addr} {c : Invocation image base} 
       next.reg 22#5 = c.cpu.reg 12#5 + BitVec.ofNat 64 (recordOffset c.args i.val +
         (if proof then 2064 else 16)) ∧
       next.reg 15#5 = BitVec.ofNat 64 (payloadStride proof) ∧ next.mem = s.mem := by
-  have requestListed : c.request.request ∈ shared c.request (codeRegions image base) := by
+  have requestListed : c.request.request ∈ shared c.request (codeRegions image base (c.cpu.reg 12#5)) := by
     simp [shared, RequestLayout.shared]
   have requestAlign := c.geometry.aligned c.request.request (List.mem_append_left _
     (by simp [RequestLayout.shared]))

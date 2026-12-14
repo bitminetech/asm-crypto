@@ -7,15 +7,22 @@ open Crypto.HMACSHA256 X86
 open Crypto.X86_64 (ByteReader byte fields immediate)
 
 inductive Image where
-  | linuxProbe | linuxRunner | windowsProbe | windowsRunner | macosProbe
+  | linuxProbe | linuxRunner | linuxShaProbe | linuxShaRunner | windowsProbe | windowsRunner | windowsShaProbe | windowsShaRunner | macosProbe | macosShaProbe
   deriving DecidableEq
 
-def Image.linked : Image → LinkedImage
-  | .linuxProbe => Crypto.Kzg.CellChallenge.X86_64.linuxProbe
-  | .linuxRunner => Crypto.Kzg.CellChallenge.X86_64.linuxRunner
-  | .windowsProbe => Crypto.Kzg.CellChallenge.X86_64.windowsProbe
-  | .windowsRunner => Crypto.Kzg.CellChallenge.X86_64.windowsRunner
-  | .macosProbe => Crypto.Kzg.CellChallenge.X86_64.macosProbe
+def Image.artifact : Image → Profiles.Linked
+  | .linuxProbe => Profiles.linux_x86_64_probe
+  | .linuxRunner => Profiles.linux_x86_64_runner
+  | .linuxShaProbe => Profiles.linux_x86_64_sha_probe
+  | .linuxShaRunner => Profiles.linux_x86_64_sha_runner
+  | .windowsProbe => Profiles.windows_x86_64_probe
+  | .windowsRunner => Profiles.windows_x86_64_runner
+  | .windowsShaProbe => Profiles.windows_x86_64_sha_probe
+  | .windowsShaRunner => Profiles.windows_x86_64_sha_runner
+  | .macosProbe => Profiles.macos_x86_64_probe
+  | .macosShaProbe => Profiles.macos_x86_64_sha_probe
+
+def Image.linked (image : Image) : LinkedImage := image.artifact.body
 
 def routine (image : Image) : Routine := ⟨0, image.linked.code.data⟩
 
@@ -50,6 +57,7 @@ def decodeSite (image : Image) (off : Nat) : Option (Nat × Flow) := do
     | _ => none
   return (i.len, flow)
 
+set_option maxHeartbeats 3000000 in
 theorem exact_layout (image : Image) :
     checkedLayout (routine image) (decodeSite image)
       [(268, image.linked.shaOffset), (279, image.linked.digestOffset)] 298 = true := by

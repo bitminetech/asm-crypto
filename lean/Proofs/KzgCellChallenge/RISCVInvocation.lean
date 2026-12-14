@@ -15,15 +15,16 @@ open Crypto.Keccak256 (byteLength)
 def shaBase (image : Image) (base : Addr) : Addr := base + BitVec.ofInt 64 image.linked.shaOffset
 def digestBase (image : Image) (base : Addr) : Addr := base + BitVec.ofInt 64 image.linked.digestOffset
 def frame (s : CPU) : Region := ⟨s.reg 2#5 - 592#64, 592⟩
-def domainRegion (base : Addr) : Region := ⟨base + 7280#64, 16⟩
+def domainRegion (base : Addr) : Region := ⟨base + 7216#64, 16⟩
 def codeRegion (image : Image) (base : Addr) : Region := ⟨base, byteLength image.chunks + 2⟩
 
-def codeRegions (image : Image) (base : Addr) : List Region :=
+def codeRegions (image : Image) (base work : Addr) : List Region :=
   let d := digestBase image base
   [domainRegion base, codeRegion image base, callerImage (shaBase image base),
     Crypto.Kzg.FrFromDigest.RISCV64.imageRegion d .canonical,
     Crypto.Kzg.FrFromDigest.RISCV64.imageRegion d .multiply,
-    Crypto.Kzg.FrFromDigest.RISCV64.radixRegion d, Crypto.Kzg.FrFromDigest.RISCV64.constantRegion d]
+    Crypto.Kzg.FrFromDigest.RISCV64.radixRegion d, Crypto.Kzg.FrFromDigest.RISCV64.constantRegion d,
+    ⟨base - 64#64, 64⟩, ⟨work - 8#64, 8⟩]
 
 structure Invocation (image : Image) (base : Addr) where
   cpu : CPU
@@ -36,14 +37,14 @@ structure Invocation (image : Image) (base : Addr) where
   stackAligned : (cpu.reg 2#5).toNat % 16 = 0
   availableStack : 592 ≤ (cpu.reg 2#5).toNat
   returnAligned : (cpu.reg 1#5).toNat % 2 = 0
-  geometry : Geometry args request (codeRegions image base) (cpu.reg 10#5) (cpu.reg 12#5) (frame cpu)
-  readable : ∀ p, (scope request (codeRegions image base) (cpu.reg 10#5) (cpu.reg 12#5)
+  geometry : Geometry args request (codeRegions image base (cpu.reg 12#5)) (cpu.reg 10#5) (cpu.reg 12#5) (frame cpu)
+  readable : ∀ p, (scope request (codeRegions image base (cpu.reg 12#5)) (cpu.reg 10#5) (cpu.reg 12#5)
     (frame cpu)).protected p → cpu.mem.canRead p 1 = true
-  writable : ∀ p, (scope request (codeRegions image base) (cpu.reg 10#5) (cpu.reg 12#5)
+  writable : ∀ p, (scope request (codeRegions image base (cpu.reg 12#5)) (cpu.reg 10#5) (cpu.reg 12#5)
     (frame cpu)).exclusive p → cpu.mem.canWrite p 1 = true
-  permissions : ScopedPermissions (scope request (codeRegions image base) (cpu.reg 10#5) (cpu.reg 12#5)
+  permissions : ScopedPermissions (scope request (codeRegions image base (cpu.reg 12#5)) (cpu.reg 10#5) (cpu.reg 12#5)
     (frame cpu)) cpu.mem
-  ram : ∀ p, (scope request (codeRegions image base) (cpu.reg 10#5) (cpu.reg 12#5)
+  ram : ∀ p, (scope request (codeRegions image base (cpu.reg 12#5)) (cpu.reg 10#5) (cpu.reg 12#5)
     (frame cpu)).protected p → RAMWindow p 1
   wrapper : loaded image.chunks base cpu
   placement : ChunkCodePlacement image.chunks base cpu.mem
@@ -52,7 +53,7 @@ structure Invocation (image : Image) (base : Addr) where
   domainHigh : cpu.mem.read64 ((domainRegion base).base + 8#64) = 0x5f31565f5f484354#64
 
 def Invocation.scope {image : Image} {base : Addr} (c : Invocation image base) : BorrowScope :=
-  Crypto.Kzg.CellChallenge.scope c.request (codeRegions image base) (c.cpu.reg 10#5) (c.cpu.reg 12#5) (frame c.cpu)
+  Crypto.Kzg.CellChallenge.scope c.request (codeRegions image base (c.cpu.reg 12#5)) (c.cpu.reg 10#5) (c.cpu.reg 12#5) (frame c.cpu)
 
 theorem Invocation.wrapper_grants {image : Image} {base : Addr} (c : Invocation image base) :
     CodeGrants image.chunks base c.cpu := by

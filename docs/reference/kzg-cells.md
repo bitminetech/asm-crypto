@@ -682,49 +682,60 @@ Computes r, the Fiat-Shamir challenge of the cell check (`computeVerifyCellKzgPr
 ### Signature
 
 ```
-crypto_kzg_cell_challenge(result, request, work) -> nothing
+crypto_kzg_cell_challenge(request, scratch, result) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
+| `request` | input | [`CellChallengeRequest`](#type-cellchallengerequest) |
+| `scratch` | scratch | Size in bytes as a little-endian u64 followed by workspace |
 | `result` | output | [`FrElement`](kzg.md#type-frelement) |
-| `request` | input | `CellChallengeRequest` |
-| `work` | scratch | 104 + 48 m + 2112 n bytes |
+
+### Returns
+
+- `0` on success.
+- `1` (`BUFFER_TOO_SMALL`) if the scratch size is below 112 + 48 m + 2112 n bytes.
 
 ### Caller must
 
-- Pass cells that hold canonical values.
-- Keep `work` apart from the other arguments and from the values the request names.
+- Pass a well-formed request with m commitments, n entries and canonical cell values. The SHA-256 message length 48 + 48 m + 2112 n must be below 2^61 bytes.
+- Supply the 8-byte scratch header even for a short buffer. Initialize it to the accessible byte extent including the header.
+- Align the buffers to 8 bytes. Keep the full scratch and result ranges disjoint from each other, the request, every range it names, the code, constants and stack.
 
 ### Function does
 
-- Writes the data of `crypto_kzg_compute_verify_cell_kzg_proof_batch_challenge` in `work` as a `ByteList`, hashes it with `crypto_sha256`, and reads the digest with `crypto_kzg_fr_from_digest`.
-- Copies the bytes of the cells: they hold canonical values, so they are those of `blsFieldToBytes`.
-- Sets the `ByteList` size to its header and transcript. Its 32-byte digest starts immediately after that extent, within the declared work buffer.
+- Checks the scratch size before writing the transcript. On a short buffer it leaves the result and scratch unchanged.
+- On success, builds the transcript of `crypto_kzg_compute_verify_cell_kzg_proof_batch_challenge` in a `ByteList` starting 8 bytes into scratch. Its size includes its own header and the transcript. The 32-byte digest follows the list.
+- Copies the canonical cell bytes, hashes the list with `crypto_sha256` and writes the Montgomery encoding of the reduced digest to `result` with `crypto_kzg_fr_from_digest`.
 
 ### Function never
 
-- Writes more than `result` and `work` and its own stack.
-- Makes an OS call.
+- Writes outside `result`, the workspace after the scratch header and its own stack.
+- Retains request pointers or makes an OS call.
+
+### Effects
+
+- Borrows the request and all referenced inputs for this call. Only the public counts, capacity, addresses, target and return linkage affect the control flow and memory addresses.
 
 ### Limits
 
-- Stack of its own: 64 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
+- Sufficient scratch is 112 + 48 m + 2112 n bytes including the size word.
+- The wrapper uses 64 stack bytes on x86-64 including the return address, 96 on ARM64 and 112 on RISC-V.
 
 ### ABI
 
-- Role: L0.
-- Symbol: `crypto_kzg_cell_challenge`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6). It returns no status.
-- Argument order: `result`, `request`, `work`.
+- Role L0. The symbol `crypto_kzg_cell_challenge` is local to its object.
+- The core ABI in section 6 passes `request`, `scratch` and `result` in that order. The integer return register holds the unsigned 64-bit status.
 
 ### Reference
 
-The [Lean reference](../../lean/Reference/KzgCellChallenge.lean) serializes the cell batch transcript using pinned EthLib types and field codecs. It applies EthLib's `Fr.hashToBlsField` and encodes the result as a little-endian Montgomery scalar.
+The [equivalence proof](../../lean/Proofs/KzgCellChallenge/EthLib.lean) connects the serialized input directly to [EthLib computeVerifyCellKzgProofBatchChallenge](https://github.com/ethereum/EthLib/blob/784bccaf1632af158cbe8fd7c056137cfd6c47b8/EthLib/Cryptography/Kzg/Cells.lean). The [Lean reference](../../lean/Reference/KzgCellChallenge.lean) serializes the cell batch transcript using pinned EthLib types and field codecs. It applies EthLib's `Fr.hashToBlsField` and encodes the result as a little-endian Montgomery scalar.
 
 ### Proofs
+
+- [Expected `equal` statements](../../tests/runner/lean/ExpectedKzgCellChallenge.lean) for all [registered targets](../../lean/verification-scope.json)
 
 - [ARM64](../../lean/Proofs/KzgCellChallenge/ARMEqual.lean)
 - [x86-64](../../lean/Proofs/KzgCellChallenge/X86Equal.lean)

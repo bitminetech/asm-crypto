@@ -47,7 +47,7 @@ theorem fixed_domain_words {image : Image} {base : Addr} (c : Invocation image b
   let work := c.args.work (c.cpu.reg 12#5)
   let domain := domainRegion base
   have h := metadata_args c
-  have domainMem : domain ∈ shared c.request (codeRegions image base) := by simp [domain, shared, codeRegions]
+  have domainMem : domain ∈ shared c.request (codeRegions image base (c.cpu.reg 12#5)) := by simp [domain, shared, codeRegions]
   have workMem : work ∈ exclusive c.args (c.cpu.reg 10#5) (c.cpu.reg 12#5) (frame c.cpu) := by
     simp [work, exclusive]
   have extent : (24 : Nat) + 8 * 1 ≤ work.bytes := by

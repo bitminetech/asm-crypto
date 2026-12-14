@@ -34,17 +34,19 @@ private theorem child_output {args : Inputs} {s t : Cpu} (abi : HashABI args s t
   rfl
 
 theorem hash_resources {image : Image} {base : Val} (c : Invocation image base) (s : Cpu)
-    (abi : HashABI c.args c.cpu s) (imageLoaded : ImageLoaded (callTarget image base true) s.mem) :
+    (slow : image.accelerated = false) (abi : HashABI c.args c.cpu s) (imageLoaded : ImageLoaded (callTarget image base true) s.mem) :
     ShaResources (callTarget image base true) s c.args.sha (c.args.input 0).bytes c.authority := by
   let work := c.args.work (c.cpu.regs.get .rdx)
   let frameRegion := frame c.cpu
   let input := Crypto.X86_64.inputRegion s (c.args.input 0).bytes
   let output := Crypto.X86_64.outputRegion s
   let saved := Crypto.X86_64.stackRegion s
-  let sha := hashRegion image base
+  let sha := Crypto.X86_64.imageRegion (callTarget image base true)
+  have hs : sha = hashRegion image base := by
+    simp [sha, callTarget, Crypto.X86_64.imageRegion, hashRegion, hashBytes, slow]
   have wmem : work ∈ exclusive c.args (c.cpu.regs.get .rdi) (c.cpu.regs.get .rdx) frameRegion := by simp [work, frameRegion, exclusive]
   have smem : frameRegion ∈ exclusive c.args (c.cpu.regs.get .rdi) (c.cpu.regs.get .rdx) frameRegion := by simp [work, frameRegion, exclusive]
-  have hmem : sha ∈ shared c.request (codeRegions image base c.cpu) := by simp [sha, shared, codeRegions, executableRegions]
+  have hmem : sha ∈ shared c.request (codeRegions image base c.cpu) := by rw [hs]; simp [shared, codeRegions, executableRegions]
   have w : work.Valid := c.geometry.valid _ (List.mem_append_right _ wmem)
   have f : (frame c.cpu).Valid := c.geometry.valid _ (List.mem_append_right _ smem)
   have h : sha.Valid := c.geometry.valid _ (List.mem_append_left _ hmem)
@@ -122,7 +124,7 @@ theorem hash_resources {image : Image} {base : Val} (c : Invocation image base) 
     exact c.readable p ((callRead_protected hit).elim (share p) fun owned => .inr (stores p owned))
   · exact fun p hit => c.writable p (stores p hit)
   · intro j within
-    exact c.executable sha (by simp [sha, executableRegions]) _
+    exact c.executable sha (by rw [hs]; simp [executableRegions]) _
       (caller_region_contains_offset sha h j (lt_of_lt_of_le within imageWithin))
 
 end Crypto.Kzg.CellChallenge.X86_64

@@ -15,9 +15,9 @@ theorem bswap_step (s : Cpu) (live : s.ms = none) :
 
 def fixedDomain (s : Cpu) : Cpu :=
   let work := s.regs.get .r12
-  let low := s.mem.readSize .q (s.rip + 0x2153#64)
+  let low := s.mem.readSize .q (s.rip + 0x2113#64)
   let first := s.mem.writeSize .q (work + 24#64) low
-  let high := first.readSize .q (s.rip + 0x215b#64)
+  let high := first.readSize .q (s.rip + 0x211b#64)
   let mem := ((first.writeSize .q (work + 32#64) high).writeSize
     .q (work + 40#64) 0x0010000000000000#64).writeSize .q (work + 48#64) 0x4000000000000000#64
   {s with
@@ -57,8 +57,8 @@ theorem domain_effect (s : Cpu) (live : s.ms = none) : run domainCode s = domain
   exact prefix_counts (fixedDomain s) live
 
 theorem literal_addresses (s : Cpu) (base : Val) (pc : s.rip = base + 69#64) :
-    s.rip + 0x2153#64 = (domainRegion base).base ∧
-      s.rip + 0x215b#64 = (domainRegion base).base + 8#64 := by
+    s.rip + 0x2113#64 = (domainRegion base).base ∧
+      s.rip + 0x211b#64 = (domainRegion base).base + 8#64 := by
   rw [pc]
   constructor <;> simp only [domainRegion, BitVec.add_assoc] <;> rfl
 
