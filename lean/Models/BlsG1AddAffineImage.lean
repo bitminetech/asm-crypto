@@ -7,7 +7,7 @@ def arm64MulDelta : Int := 57680
 def arm64DoubleDelta : Int := 59568
 def arm64MontgomeryOneDelta : Int := 53136
 def arm64AggregateKeysCall : Nat × String := (168, "e0030091e1430291e2830491bee9ff97")
-def arm64CachedVerifyCall : Nat × String := (548, "e003009181e30091e2430291ebddff97")
+def arm64CachedVerifyCall : Nat × String := (548, "e003009181e30091e2430291dfddff97")
 def arm64Instructions : List (Array UInt8) := [
   #[0xfd, 0x7b, 0xba, 0xa9],
   #[0xfd, 0x03, 0x00, 0x91],
@@ -670,7 +670,7 @@ def riscvMulDelta : Int := 42496
 def riscvDoubleDelta : Int := 45040
 def riscvMontgomeryOneDelta : Int := 37696
 def riscvAggregateKeysCall : Nat × String := (150, "0a850c099019efc0bfab")
-def riscvCachedVerifyCall : Nat × String := (358, "0a8593058d031009efa0bfd7")
+def riscvCachedVerifyCall : Nat × String := (358, "0a8593058d031009efa0bfd5")
 def riscvInstructions : List (Array UInt8) := [
   #[0x13, 0x01, 0x01, 0xd2],
   #[0x23, 0x38, 0x11, 0x26],

@@ -12,11 +12,11 @@ from check_bls_fp_neg_standard_vectors import ROOT, globalize, limbs
 
 
 TARGETS = (
-    ("linux-x86_64", "x86_64", "-march=x86-64", 2352, "x86_64-linux-gnu", "bls12381.o", []),
-    ("linux-x86_64-sha", "x86_64", "-march=x86-64", 2352, "x86_64-linux-gnu", "bls12381x.o", []),
-    ("linux-arm64", "arm64", "-march=armv8-a", 2416, "aarch64-linux-gnu", "bls12381.o", ["qemu-aarch64", "-cpu", "max"]),
-    ("linux-arm64-sha", "arm64", "-march=armv8-a", 2416, "aarch64-linux-gnu", "bls12381.o", ["qemu-aarch64", "-cpu", "max"]),
-    ("linux-riscv64", "riscv64", "-march=rv64gc -mabi=lp64d", 2528, "riscv64-linux-gnu", "bls12381.o", ["qemu-riscv64"]),
+    ("linux-x86_64", "x86_64", "-march=x86-64", 1712, "x86_64-linux-gnu", "bls12381.o", []),
+    ("linux-x86_64-sha", "x86_64", "-march=x86-64", 1712, "x86_64-linux-gnu", "bls12381x.o", []),
+    ("linux-arm64", "arm64", "-march=armv8-a", 1744, "aarch64-linux-gnu", "bls12381.o", ["qemu-aarch64", "-cpu", "max"]),
+    ("linux-arm64-sha", "arm64", "-march=armv8-a", 1744, "aarch64-linux-gnu", "bls12381.o", ["qemu-aarch64", "-cpu", "max"]),
+    ("linux-riscv64", "riscv64", "-march=rv64gc -mabi=lp64d", 1840, "riscv64-linux-gnu", "bls12381.o", ["qemu-riscv64"]),
 )
 
 
