@@ -1,3 +1,4 @@
+import Proofs.BlsG1Add.Predicates
 import Proofs.BlsG1AddAffine.X86Transcript
 import Proofs.BlsG1AddAffine.X86UsePlan
 import Proofs.BlsG1AddAffine.ARMEmitPaths
@@ -25,14 +26,14 @@ private theorem one_kept {base : Val} (c : Invocation base) {s : Cpu} {events : 
   change (BlsFpNeg.ARM64.readWords (byteView s.mem) (oneRegion base).base).value = 2^384 % modulus
   rw [← c.oneMatches]
   apply congrArg Words.value
-  apply read_field_agree _ (slice_valid _ 56 48 c.poolValid (by change _ ≤ 104; decide) (by decide))
+  apply read_field_agree _ c.oneValid
   intro p hit
   have noWrite : ¬c.authority.writable p := by
-    have pool := slice_inside _ 56 48 c.poolValid (by change _ ≤ 104; decide) (by decide) p hit
+    have pool := hit
     intro allow
     rcases c.scopeAuthority.write p allow with dst | stack
-    · exact c.outPool p ⟨dst,pool⟩
-    · exact c.stackPool p ⟨stack,pool⟩
+    · exact c.outOne p ⟨dst,pool⟩
+    · exact c.stackOne p ⟨stack,pool⟩
   have same := path.keeps_unwritable p noWrite
   simp only [byteView,Arm64.Memory.ofFn,same]
 
@@ -75,7 +76,7 @@ private theorem point_agree {l : Layout} {a b : Arm64.Memory}
   change (BlsFpNeg.ARM64.readWords a (l.first+48#64)).value = (BlsFpNeg.ARM64.readWords b (l.first+48#64)).value at y
   change (BlsFpNeg.ARM64.readWords a (l.first+96#64)).value = (BlsFpNeg.ARM64.readWords b (l.first+96#64)).value at z
   unfold readPoint
-  rw [BlsFp6Mul.ARM64.words_injective _ _ x,BlsFp6Mul.ARM64.words_injective _ _ y,BlsFp6Mul.ARM64.words_injective _ _ z]
+  rw [BlsG1Add.words_injective x,BlsG1Add.words_injective y,BlsG1Add.words_injective z]
 
 theorem body {base : Val} (c : Invocation base) :
     ∃ out trace, LinkedReplay (family base) c.authority c.cpu trace out ∧ BodyTrace c trace ∧ CanReturn c out ∧
@@ -121,7 +122,7 @@ theorem body {base : Val} (c : Invocation base) :
     let x := execute Test.x.body projected
     obtain ⟨xTrace, testX, afterX, xMem, eqX⟩ := test_path c .x beforeX
     change AtWrapper c x (if inputValue l (byteView projected.mem) false (0 : Fin 3) ==
-      temporaryValue l (byteView projected.mem) 1 then 0x203 else 0x32f) at afterX
+      temporaryValue l (byteView projected.mem) 1 then 0x209 else 0x335) at afterX
     rw [visible.first (0 : Fin 3),xValue] at afterX
     have prefixX := (initialRun.append project).append testX
     have xSaved (p : Val) (held : (savedArea c.cpu).Contains p) :
@@ -131,7 +132,7 @@ theorem body {base : Val} (c : Invocation base) :
       let y := execute Test.y.body x
       obtain ⟨yTrace, testY, afterY, yMem, eqY⟩ := test_path c .y afterX
       change AtWrapper c y (if inputValue l (byteView x.mem) false (1 : Fin 3) ==
-        temporaryValue l (byteView x.mem) 2 then 0x279 else 0x289) at afterY
+        temporaryValue l (byteView x.mem) 2 then 0x27f else 0x28f) at afterY
       rw [xMem,visible.first (1 : Fin 3),yValue] at afterY
       have prefixY := prefixX.append testY
       by_cases sameY : (inputValue l initial false (1 : Fin 3) == (projectionValues l initial).2) = true
@@ -142,8 +143,8 @@ theorem body {base : Val} (c : Invocation base) :
         obtain ⟨entered, callTrace, call, arrival, callMem, seenCall⟩ := enter_double c afterY canon
         obtain ⟨childOut, childTrace, child, effect, nested, childMatches, childShape⟩ := run_double c arrival
         have work := (prefixY.append call).append child
-        have jumpCode : checkFragment 0x284 [jump 0x284 0x679] = true := by decide +kernel
-        obtain ⟨jumped, placed⟩ := can_jump c (off := 0x284) effect.pc effect.live
+        have jumpCode : checkFragment 0x28a [jump 0x28a 0x67f] = true := by decide +kernel
+        obtain ⟨jumped, placed⟩ := can_jump c (off := 0x28a) effect.pc effect.live
           (afterY.ready.placed.after (call.append child) c.codeRights) jumpCode
         have held (p : Val) (hit : (savedArea c.cpu).Contains p) :
             childOut.mem.read p = (pushedMemory c.cpu 6).read p := by
@@ -163,7 +164,7 @@ theorem body {base : Val} (c : Invocation base) :
         rw [expected]
         refine ⟨_,_,work.append jumped,?_,⟨rfl,effect.stack,effect.live,placed,link_kept c (work.append jumped),held⟩,
           effect.value.trans (congrArg BlsG1Double.reference same)⟩
-        have doubleShape : DoubleTrace c y ((callTrace ++ childTrace) ++ wrapperEvents [jump 0x284 0x679] childOut) :=
+        have doubleShape : DoubleTrace c y ((callTrace ++ childTrace) ++ wrapperEvents [jump 0x28a 0x67f] childOut) :=
           ⟨callTrace,childTrace,entered,childOut,nested,seenCall,arrival,effect,childMatches,childShape,rfl⟩
         refine ⟨_,initialReady,.finite (Bool.eq_false_iff.mpr infinity) projWalk beforeX
           (.doubles sameX sameY afterX afterY doubleShape),?_⟩

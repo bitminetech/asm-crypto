@@ -1,9 +1,9 @@
 import Proofs.ARM64.LinkedExecution
 import Proofs.BlsG1AddAffine.ARMCode
-import Proofs.BlsG1Double.ARMLinked
-import Proofs.BlsFpMul.ARMPath
-import Proofs.BlsFpAdd.ARMTrace
-import Proofs.BlsFpSub.ARMTrace
+import Proofs.BlsG1Double.ARMStandardLinked
+import Proofs.BlsFpMul.ARMStandardEqual
+import Proofs.BlsFpAdd.ARMStandardEqual
+import Proofs.BlsFpSub.ARMStandardEqual
 
 namespace Crypto.BlsG1AddAffine.ARM64
 
@@ -21,10 +21,10 @@ inductive Image where
 def Image.program (image : Image) (base : Word) : Arm64.Program :=
   match image with
   | .wrapper => Crypto.BlsG1AddAffine.ARM64.program base
-  | .double => Crypto.BlsG1Double.ARM64.program (base + BitVec.ofInt 64 arm64DoubleDelta)
-  | .add => Crypto.BlsFpAdd.ARM64.program (base + BitVec.ofInt 64 arm64AddDelta)
-  | .sub => Crypto.BlsFpSub.ARM64.program (base + BitVec.ofInt 64 arm64SubDelta)
-  | .mul => Crypto.BlsFpMul.ARM64.image (base + BitVec.ofInt 64 arm64MulDelta)
+  | .double => (routineImage Crypto.BlsG1Double.StandardImage.arm64Instructions) (base + BitVec.ofInt 64 arm64DoubleDelta)
+  | .add => Crypto.BlsFpAdd.ARM64.Standard.program (base + BitVec.ofInt 64 arm64AddDelta)
+  | .sub => Crypto.BlsFpSub.ARM64.Standard.program (base + BitVec.ofInt 64 arm64SubDelta)
+  | .mul => Crypto.BlsFpMul.ARM64.StandardPublic.program (base + BitVec.ofInt 64 arm64MulDelta)
 
 abbrev LinkedExecution (base : Word) := Crypto.ARM64.Linked.LinkedExecution (fun r : Image => r.program base)
 abbrev LinkedSchedule (base : Word) {scope : BorrowScope} :=

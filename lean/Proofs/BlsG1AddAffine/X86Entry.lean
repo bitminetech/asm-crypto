@@ -24,9 +24,9 @@ def argumentBytes (stage : Stage) : Nat := ((arguments stage).map Instr.len).sum
 def prepared (stage : Stage) (s : Cpu) := execute (arguments stage) s
 
 structure Arguments (stage : Stage) (s t : Cpu) : Prop where
-  out : t.regs.get .rdi = operandAddress s (.temporary stage.output)
-  left : t.regs.get .rsi = operandAddress s stage.left
-  right : t.regs.get .rdx = operandAddress s stage.right
+  out : t.regs.get .rdx = operandAddress s (.temporary stage.output)
+  left : t.regs.get .rdi = operandAddress s stage.left
+  right : t.regs.get .rsi = operandAddress s stage.right
   firstPointer : t.regs.get .rbp = s.regs.get .rbp
   secondPointer : t.regs.get .r12 = s.regs.get .r12
   resultPointer : t.regs.get .rbx = s.regs.get .rbx
@@ -41,6 +41,7 @@ theorem argument_effect (stage : Stage) (s : Cpu) (live : s.ms = none) :
   cases a <;> cases b <;> constructor <;>
     simp (config := {decide := true}) [argumentBytes, prepared, arguments, operandAddress, address, execute,
       lea_reg, Regs.get_set_ne, Regs.get_set_same, live, BitVec.ofNat_add, BitVec.add_assoc]
+  all_goals rw [← BitVec.add_assoc 4#64]; rfl
 
 def callee (base : Val) (stage : Stage) := base + BitVec.ofInt 64 (delta stage.operation)
 def resume (base : Val) (offset : Nat) := base + BitVec.ofNat 64 (offset+5)

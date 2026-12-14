@@ -144,8 +144,8 @@ theorem copy_public_modules :
     localPublic [.rbx,.rsp] resultCopy = true ∧
     localPublic [.rbx,.r12] affineCopy = true ∧
     localPublic [.rbx] (emitOneCode 0x102 96) = true ∧
-    localPublic [.rbx] (emitOneCode 0x289 0) = true ∧
-    localPublic [.rbx] (emitOneCode 0x2c1 48) = true ∧
+    localPublic [.rbx] (emitOneCode 0x28f 0) = true ∧
+    localPublic [.rbx] (emitOneCode 0x2c7 48) = true ∧
     localPublic [.rbx] emitZeroCode = true := by decide +kernel
 
 end Crypto.BlsG1AddAffine.X86_64

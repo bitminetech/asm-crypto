@@ -4,6 +4,7 @@ set_option autoImplicit false
 set_option maxRecDepth 16000
 
 namespace Crypto.BlsG1AddAffine.ARM64
+open Crypto.BlsG1Double (Operation)
 
 open Crypto.Baseline Crypto.ARM64.Imported
 open Crypto.Poly1305 (Word)
@@ -61,30 +62,34 @@ theorem capture_keeps_inputs {base : Word} (c : Invocation base) (second : Bool)
 
 theorem capture_context {base : Word} (c : Invocation base) : Context base c.cpu (captured c.cpu) := by
   have f := capture_spec c
-  have pool (p : Word) (inPool : (constantPool base).Contains p) :=
-    capture_outside c p (fun hit => c.stackPool p ⟨saved_inside c p hit, inPool⟩)
+  have pool (op : Operation) (p : Word) (inPool : (constantPool base op).Contains p) :=
+    capture_outside c p (fun hit => c.stackPool op p ⟨saved_inside c p hit, inPool⟩)
   constructor
   · intro p; rw [f.memory, frameMem, writeWords_perm]
   · intro p size readable
     rw [f.memory, frameMem]
     exact writeWords_canRead _ _ _ _ _ _ readable
-  · rw [← c.modulusMatches]
-    have extent : (fieldRegion (constantPool base).base).Valid := by
-      have fit := c.poolValid
-      change (base+52920#64).toNat + 56 ≤ 2^64 at fit
-      change (base+52920#64).toNat + 48 ≤ 2^64
+  · intro op
+    rw [← c.modulusMatches op]
+    have extent : (fieldRegion (constantPool base op).base).Valid := by
+      have fit := c.poolValid op
+      have size : 48 ≤ (constantPool base op).bytes := by cases op <;> simp [constantPool]
+      change (constantPool base op).base.toNat + (constantPool base op).bytes ≤ 2^64 at fit
+      change (constantPool base op).base.toNat + 48 ≤ 2^64
       omega
     apply read_field_agree _ extent
     intro p inside
-    apply pool
-    change (base+52920#64).toNat ≤ p.toNat ∧ p.toNat < (base+52920#64).toNat+48 at inside
-    exact ⟨inside.1, by change _ < (base+52920#64).toNat+56; omega⟩
+    apply pool op
+    have size : 48 ≤ (constantPool base op).bytes := by cases op <;> simp [constantPool]
+    change (constantPool base op).base.toNat ≤ p.toNat ∧ p.toNat < (constantPool base op).base.toNat+48 at inside
+    change (constantPool base op).base.toNat ≤ p.toNat ∧ p.toNat < (constantPool base op).base.toNat+(constantPool base op).bytes
+    omega
   · rw [← c.inverseMatches]
     apply read64_eq_of_cells
     intro j
-    apply pool
+    apply pool .mul
     rw [show 48#64 = BitVec.ofNat 64 48 by rfl, BitVec.add_assoc, ← BitVec.ofNat_add]
-    exact caller_region_contains_offset _ c.poolValid _ (by change 48+j.val < 56; have := j.isLt; omega)
+    exact caller_region_contains_offset _ (c.poolValid .mul) _ (by change 48+j.val < 56; have := j.isLt; omega)
 
 theorem capture_run {base : Word} (c : Invocation base) :
     ∃ trace, Crypto.Poly1305.ARM64.Replay (Image.wrapper.program base) c.cpu capture trace (captured c.cpu) ∧

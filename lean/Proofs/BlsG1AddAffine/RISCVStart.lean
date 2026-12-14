@@ -116,7 +116,7 @@ theorem capture_path {base : Addr} (c : Invocation base) :
   have head := fragment_path c.placed (show c.cpu.pc = c.cpu.pc+BitVec.ofNat 64 0 by simp)
     (by decide +kernel : checkFragment riscvInstructions 0 (aesOps capture) = true) (capture_data c)
   have info := capture_effect c.cpu
-  have initial : Pool c.cpu c.cpu := ⟨by unfold readLimbs; exact c.modulusMatches,c.inverseMatches⟩
+  have initial : Pools c.cpu c.cpu := ⟨by intro op; unfold readLimbs; exact c.modulusMatches op,c.inverseMatches⟩
   have input (side : Bool) (i : Fin (inputArity side)) :
       inputValue (layout c.cpu) (captured c.cpu).mem side i = inputValue (layout c.cpu) c.cpu.mem side i := by
     apply congrArg Crypto.BlsFpNeg.Words.value
@@ -125,7 +125,7 @@ theorem capture_path {base : Addr} (c : Invocation base) :
     exact capture_outside c p (fun h => c.stackSource side p ⟨saved_inside c p h,
       inputSlot_inside (layout_valid c) side i p inside⟩)
   exact ⟨head,⟨info.pc,info.first,info.second,info.dst,info.stack,head.keeps_placed c.placed,
-    (entry_windows c).transport (fun a h => head.keeps_grant a h), (head.frame c.permissions).1,
-    pool_kept c head c.permissions initial⟩,⟨input false,input true,by intro i n h; cases h⟩⟩
+    (fun op => (entry_windows c op).transport (fun a h => head.keeps_grant a h)), (head.frame c.permissions).1,
+    pools_kept c head c.permissions initial⟩,⟨input false,input true,by intro i n h; cases h⟩⟩
 
 end Crypto.BlsG1AddAffine.RISCV64

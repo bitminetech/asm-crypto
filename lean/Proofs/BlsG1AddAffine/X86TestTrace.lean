@@ -1,5 +1,5 @@
 import Proofs.BlsG1AddAffine.X86Decisions
-import Proofs.BlsG1Add.X86ProbeTrace
+import Proofs.BlsG1Add.X86StandardProbeTrace
 
 set_option autoImplicit false
 set_option maxRecDepth 15000
@@ -10,15 +10,15 @@ namespace Crypto.BlsG1AddAffine.X86_64
 open X86
 open Crypto.X86_64 (Event)
 open Crypto.ChaCha20.X86_64 (execute)
-open Crypto.BlsG1Add.X86_64 (repeatScan scan_facts scan_repeat_public clear_register)
+open Crypto.BlsG1Add.Standard.X86_64 (repeatScan scan_facts scan_repeat_public clear_register)
 open Crypto.BlsFp2Neg.X86_64 (lea_reg)
 
 private theorem same_observers (ops : List Instr) (s : Cpu) :
-    wrapperEvents ops s = BlsG1Add.X86_64.wrapperEvents ops s := by
+    wrapperEvents ops s = BlsG1Add.Standard.X86_64.wrapperEvents ops s := by
   induction ops generalizing s with
   | nil => rfl
   | cons i tail ih =>
-    simp only [wrapperEvents,BlsG1Add.X86_64.wrapperEvents,ih]
+    simp only [wrapperEvents,BlsG1Add.Standard.X86_64.wrapperEvents,ih]
 
 theorem test_public (test : Test) {s t : Cpu} (pc : s.rip = t.rip) (sp : s.regs.get .rsp = t.regs.get .rsp)
     (first : s.regs.get .rbp = t.regs.get .rbp) (ls : s.ms = none) (lt : t.ms = none) :

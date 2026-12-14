@@ -96,7 +96,7 @@ private theorem double_public {base : Addr} {a b : Invocation base} {s t : CPU} 
   have pc := p.pc.trans ((congrArg (·+BitVec.ofNat 64 0x11a) same.pc).trans q.pc.symm)
   have forward : Image.double.addr a.cpu = Image.double.addr b.cpu := by simp [Image.addr,same.pc]
   have head := access_free_public (ops := doubleCode) (by decide +kernel) (by decide +kernel) pc
-  have nested : BlsG1Double.RISCV64.SamePublic callL.cpu callR.cpu := by
+  have nested : BlsG1Double.Standard.RISCV64.SamePublic callL.cpu callR.cpu := by
     rw [sameL,sameR]
     exact ⟨arrivalL.pc.trans (forward.trans arrivalR.pc.symm),
       arrivalL.stack.trans ((congrArg Layout.work same.layout).trans arrivalR.stack.symm),

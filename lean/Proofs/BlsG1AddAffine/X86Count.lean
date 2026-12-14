@@ -22,10 +22,10 @@ private theorem leaf_count {base : Val} {c : Invocation base} {op : Operation} {
   | mul =>
     rw [known.native.2]
     have len (ops : List Instr) (q : Cpu) :
-        (Crypto.BlsFpMul.X86_64.observe ops q).length = ops.length := by
+        (Crypto.BlsFpMul.X86_64.StandardCall.observe ops q).length = ops.length := by
       induction ops generalizing q with
       | nil => rfl
-      | cons i tail ih => simp only [Crypto.BlsFpMul.X86_64.observe,List.length_cons,ih]
+      | cons i tail ih => simp only [Crypto.BlsFpMul.X86_64.StandardCall.observe,List.length_cons,ih]
     exact len _ _
 
 def stageCount : List (Stage × Nat) → Nat
@@ -40,17 +40,17 @@ private theorem stage_count {base : Val} {c : Invocation base} {plan : List (Sta
     obtain ⟨x,y,_,len,_,_,_,leaf,rfl⟩ := head.fragments
     simp only [stageCount,List.length_append,len,leaf_count leaf,ih]
 
-def maxTail : Nat := stageCount genericSites + BlsG1Double.X86_64.traceBound + 400
+def maxTail : Nat := stageCount genericSites + BlsG1Double.Standard.X86_64.traceBound + 400
 
 def traceBound : Nat := capture.length + Test.infinity.body.length + stageCount projectionSites +
   Test.x.body.length + maxTail + release.length
 
 private theorem double_count {base : Val} {c : Invocation base} {s : Cpu} {events : List Event}
     (trace : DoubleTrace c s events) :
-    events.length = doubleArgs.length + 1 + BlsG1Double.X86_64.traceBound + 1 := by
+    events.length = doubleArgs.length + 1 + BlsG1Double.Standard.X86_64.traceBound + 1 := by
   obtain ⟨_,_,_,_,_,seen,_,_,_,ran,rfl⟩ := trace.fragments
   rw [seen]
-  simp only [List.length_append,List.length_singleton,wrapper_count,BlsG1Double.X86_64.transcript_count ran]
+  simp only [List.length_append,List.length_singleton,wrapper_count,BlsG1Double.Standard.X86_64.transcript_count ran]
 
 private theorem after_x_count {base : Val} {c : Invocation base} {s : Cpu} {events : List Event}
     (trace : AfterX c s events) : events.length ≤ maxTail := by
@@ -68,7 +68,7 @@ private theorem after_x_count {base : Val} {c : Invocation base} {s : Cpu} {even
   | inverse _ _ _ _ worked =>
     obtain ⟨_,_,_,rfl⟩ := worked.fragments
     simp only [List.length_append,wrapper_count,List.length_singleton]
-    have bound : Test.y.body.length + (emitOneCode 0x289 0).length + (emitOneCode 0x2c1 48).length +
+    have bound : Test.y.body.length + (emitOneCode 0x28f 0).length + (emitOneCode 0x2c7 48).length +
       emitZeroCode.length + 1 ≤ 400 := by decide +kernel
     unfold maxTail
     omega

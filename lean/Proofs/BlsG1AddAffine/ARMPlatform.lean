@@ -22,10 +22,10 @@ def preservesPlatform : Instr → Bool
 
 def platformChunks : Image → List (Array UInt8)
   | .wrapper => arm64Instructions
-  | .double => BlsG1Double.arm64Instructions
-  | .add => BlsFpAdd.arm64Instructions
-  | .sub => BlsFpSub.arm64Instructions
-  | .mul => BlsFpMul.arm64Instructions
+  | .double => BlsG1Double.StandardImage.arm64Instructions
+  | .add => BlsFpAdd.StandardImage.arm64Instructions
+  | .sub => BlsFpSub.StandardImage.arm64Instructions
+  | .mul => BlsFpMul.Standard.arm64Instructions
 
 def checkedPlatform (image : Image) : Bool :=
   (platformChunks image).all (fun bytes => bytes.size == 4 &&
@@ -48,8 +48,8 @@ theorem image_platform (image : Image) : checkedPlatform image = true := by
 private theorem image_code (image : Image) (base : Word) :
     (image.program base).code = (routineImage (platformChunks image) 0#64).code := by
   cases image <;>
-    simp only [Image.program, program, BlsG1Double.ARM64.program, BlsFpAdd.ARM64.program,
-      BlsFpSub.ARM64.program, BlsFpMul.ARM64.image, routineImage, HMACSHA256.ARM64.programAt, platformChunks]
+    simp only [Image.program, program, BlsFpAdd.ARM64.Standard.program,
+      BlsFpSub.ARM64.Standard.program, BlsFpMul.ARM64.StandardPublic.program, routineImage, HMACSHA256.ARM64.programAt, platformChunks]
 
 private def firstWord : List (BitVec 8) → Option (BitVec 32)
   | a :: b :: c :: d :: _ => some (d ++ c ++ b ++ a)

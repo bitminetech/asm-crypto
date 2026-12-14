@@ -1,3 +1,6 @@
+import Proofs.BlsFpMul.ARMStandardEqual
+import Proofs.BlsFpAdd.ARMStandardEqual
+import Proofs.BlsFpSub.ARMStandardEqual
 import Proofs.BlsG1AddAffine.ARMEntry
 import Proofs.BlsG1AddAffine.ARMLinked
 import Proofs.BlsFpAdd.ARMEqual
@@ -8,6 +11,8 @@ set_option maxRecDepth 16000
 
 namespace Crypto.BlsG1AddAffine.ARM64
 
+open Crypto.BlsG1Double (Operation)
+
 open Crypto.BlsG1Double (pointRegion)
 open Crypto.Baseline Crypto.ARM64.Imported
 open Crypto.Poly1305 (Word)
@@ -17,18 +22,21 @@ open Crypto.BlsFpSub.ARM64 (Reads Writes)
 open Crypto.HMACSHA256.ARM64 (ScopedPermissions)
 open Crypto.BlsFp12Conjugate (slice slice_valid slice_inside slices_disjoint)
 
-def constantPool (base : Word) : Region := ⟨base + 52920#64, 56⟩
-def onePool (base : Word) : Region := ⟨base + 52976#64, 48⟩
+def constantPool (base : Word) : Operation → Region
+  | .add => ⟨base + 57424#64, 48⟩
+  | .sub => ⟨base + 57624#64, 48⟩
+  | .mul => ⟨base + 59504#64, 56⟩
+def onePool (base : Word) : Region := ⟨base + 53136#64, 48⟩
 def stackRegion (s : Arm64.State) : Region := ⟨s.sp - 1328#64, 1328⟩
 def imageRegion (base : Word) : Image → Region
   | .wrapper => ⟨base, 1000⟩
-  | .double => ⟨base + BitVec.ofInt 64 arm64DoubleDelta, 652⟩
-  | .add => Crypto.BlsFpAdd.ARM64.imageRegion (base + BitVec.ofInt 64 arm64AddDelta)
-  | .sub => Crypto.BlsFpSub.ARM64.imageRegion (base + BitVec.ofInt 64 arm64SubDelta)
-  | .mul => Crypto.BlsFpMul.ARM64.imageRegion (base + BitVec.ofInt 64 arm64MulDelta)
+  | .double => ⟨base + BitVec.ofInt 64 arm64DoubleDelta, 648⟩
+  | .add => Crypto.BlsFpAdd.ARM64.Standard.imageRegion (base + BitVec.ofInt 64 arm64AddDelta)
+  | .sub => Crypto.BlsFpSub.ARM64.Standard.imageRegion (base + BitVec.ofInt 64 arm64SubDelta)
+  | .mul => Crypto.BlsFpMul.ARM64.StandardCall.imageRegion (base + BitVec.ofInt 64 arm64MulDelta)
 
 def scopeAt (base : Word) (s : Arm64.State) : BorrowScope where
-  shared p := (∃ image, (imageRegion base image).Contains p) ∨ (constantPool base).Contains p ∨ (onePool base).Contains p ∨
+  shared p := (∃ image, (imageRegion base image).Contains p) ∨ (∃ op, (constantPool base op).Contains p) ∨ (onePool base).Contains p ∨
       ((∃ second, (inputRegion (layout s) second).Contains p) ∧ ¬(pointRegion (layout s).destination).Contains p)
   exclusive p := (pointRegion (layout s).destination).Contains p ∨ (stackRegion s).Contains p
 
@@ -41,7 +49,7 @@ structure Invocation (base : Word) where
   live : cpu.status = .Running
   code : ImagesLoaded base cpu
   codeValid : ∀ image, (imageRegion base image).Valid
-  poolValid : (constantPool base).Valid
+  poolValid : ∀ op, (constantPool base op).Valid
   oneValid : (onePool base).Valid
   stackValid : (stackRegion cpu).Valid
   sourceValid : ∀ second, (inputRegion (layout cpu) second).Valid
@@ -51,14 +59,14 @@ structure Invocation (base : Word) where
   outputAffine : (pointRegion (layout cpu).destination).Disjoint (inputRegion (layout cpu) true)
   stackSource : ∀ second, (stackRegion cpu).Disjoint (inputRegion (layout cpu) second)
   stackOutput : (stackRegion cpu).Disjoint (pointRegion (layout cpu).destination)
-  stackPool : (stackRegion cpu).Disjoint (constantPool base)
+  stackPool : ∀ op, (stackRegion cpu).Disjoint (constantPool base op)
   stackOne : (stackRegion cpu).Disjoint (onePool base)
   stackCode : ∀ image, (stackRegion cpu).Disjoint (imageRegion base image)
-  outPool : (pointRegion (layout cpu).destination).Disjoint (constantPool base)
+  outPool : ∀ op, (pointRegion (layout cpu).destination).Disjoint (constantPool base op)
   outOne : (pointRegion (layout cpu).destination).Disjoint (onePool base)
   outCode : ∀ image, (pointRegion (layout cpu).destination).Disjoint (imageRegion base image)
   readSource : ∀ second p, (inputRegion (layout cpu) second).Contains p → cpu.mem.canRead p 1 = true
-  readPool : ∀ p, (constantPool base).Contains p → cpu.mem.canRead p 1 = true
+  readPool : ∀ op p, (constantPool base op).Contains p → cpu.mem.canRead p 1 = true
   readOne : ∀ p, (onePool base).Contains p → cpu.mem.canRead p 1 = true
   readStack : ∀ p, (stackRegion cpu).Contains p → cpu.mem.canRead p 1 = true
   writeStack : ∀ p, (stackRegion cpu).Contains p → cpu.mem.canWrite p 1 = true
@@ -68,9 +76,9 @@ structure Invocation (base : Word) where
   alignedSource : ∀ second, (source (layout cpu) second).toNat % 8 = 0
   alignedOutput : (layout cpu).destination.toNat % 8 = 0
   canonical : ∀ second i, inputValue (layout cpu) cpu.mem second i < modulus
-  modulusMatches : readWords cpu.mem (constantPool base).base = modulusWords
+  modulusMatches : ∀ op, readWords cpu.mem (constantPool base op).base = modulusWords
   oneMatches : (readWords cpu.mem (onePool base).base).value = 2^384 % modulus
-  inverseMatches : cpu.mem.read64 ((constantPool base).base + 48#64) = BitVec.ofNat 64 Crypto.BlsFpMul.negInverse
+  inverseMatches : cpu.mem.read64 ((constantPool base .mul).base + 48#64) = BitVec.ofNat 64 Crypto.BlsFpMul.negInverse
   permissions : ScopedPermissions (scopeAt base cpu) cpu.mem
 
 theorem spill_slice (s : Arm64.State) : (layout s).spill = slice (stackRegion s) 576 32 := by
@@ -125,8 +133,8 @@ theorem operand_spill {base : Word} (c : Invocation base) (op : Operand) :
 structure Context (base : Word) (initial current : Arm64.State) : Prop where
   perms : ∀ p, current.mem.perm p = initial.mem.perm p
   readable : ∀ p size, initial.mem.canRead p size = true → current.mem.canRead p size = true
-  modulus : readWords current.mem (constantPool base).base = modulusWords
-  inverse : current.mem.read64 ((constantPool base).base + 48#64) = BitVec.ofNat 64 Crypto.BlsFpMul.negInverse
+  modulus : ∀ op, readWords current.mem (constantPool base op).base = modulusWords
+  inverse : current.mem.read64 ((constantPool base .mul).base + 48#64) = BitVec.ofNat 64 Crypto.BlsFpMul.negInverse
 
 theorem Context.writable {base : Word} {s t : Arm64.State} (ctx : Context base s t) (p : Word) (size : Nat)
     (granted : s.mem.canWrite p size = true) : t.mem.canWrite p size = true := by
@@ -162,10 +170,11 @@ theorem write_work {base : Word} (c : Invocation base) {s : Arm64.State}
     omega
 
 theorem read_modulus {base : Word} (c : Invocation base) {s : Arm64.State}
-    (ctx : Context base c.cpu s) : Reads s.mem (constantPool base).base := by
+    (ctx : Context base c.cpu s) (op : Operation) : Reads s.mem (constantPool base op).base := by
   intro i
   apply ctx.readable
-  exact caller_region_read _ _ c.poolValid c.readPool _ _ (by change _ ≤ 56; have := i.isLt; omega)
+  apply caller_region_read _ _ (c.poolValid op) (c.readPool op)
+  cases op <;> simp only [constantPool] <;> have := i.isLt <;> omega
 
 theorem local_apart (left right : Region) (vl : left.Valid) (vr : right.Valid) (sep : left.Disjoint right) :
     Crypto.BlsFpMul.ARM64.apart left.base left.bytes right.base right.bytes := by

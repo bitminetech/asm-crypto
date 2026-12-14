@@ -1,6 +1,6 @@
 import Proofs.BlsG1AddAffine.X86Start
-import Proofs.BlsG1Add.X86ScanPath
-import Proofs.BlsG1Add.X86Predicates
+import Proofs.BlsG1Add.X86StandardScanPath
+import Proofs.BlsG1Add.X86StandardPredicates
 
 set_option autoImplicit false
 set_option maxRecDepth 20000
@@ -9,7 +9,7 @@ set_option maxHeartbeats 7000000
 namespace Crypto.BlsG1AddAffine.X86_64
 
 open X86 Crypto.Baseline
-open Crypto.BlsG1Add.X86_64 (ReadWord repeatScan scan_facts scan_reduce scan_path_grants clear_register)
+open Crypto.BlsG1Add.Standard.X86_64 (ReadWord repeatScan scan_facts scan_reduce scan_path_grants clear_register)
 open Crypto.BlsG1Add (equality_reduce zero_reduce)
 open Crypto.ChaCha20.X86_64 (execute fromReg)
 open Crypto.Poly1305.X86_64 (execute_append)
@@ -29,18 +29,18 @@ def Test.compares : Test → Bool
 
 def Test.offset : Test → Nat
   | .infinity => 0x1a
-  | .x => 0x189
-  | .y => 0x203
+  | .x => 0x18f
+  | .y => 0x209
 
 def Test.branchOffset : Test → Nat
   | .infinity => 0x4d
-  | .x => 0x1fd
-  | .y => 0x277
+  | .x => 0x203
+  | .y => 0x27d
 
 def Test.mismatch : Test → Nat
   | .infinity => 0x140
-  | .x => 0x32f
-  | .y => 0x289
+  | .x => 0x335
+  | .y => 0x28f
 
 def Test.branchWidth : Test → Nat
   | .y => 2

@@ -20,9 +20,9 @@ def operandAddress (s : CPU) : Operand → Addr
 def prepared (stage : Stage) (s : CPU) := execute (arguments stage) s
 
 structure Arguments (stage : Stage) (s t : CPU) : Prop where
-  output : t.reg 10 = operandAddress s (.temporary stage.output)
-  left : t.reg 11 = operandAddress s stage.left
-  right : t.reg 12 = operandAddress s stage.right
+  output : t.reg 12 = operandAddress s (.temporary stage.output)
+  left : t.reg 10 = operandAddress s stage.left
+  right : t.reg 11 = operandAddress s stage.right
   firstPointer : t.reg 18 = s.reg 18
   secondPointer : t.reg 19 = s.reg 19
   outPointer : t.reg 9 = s.reg 9
@@ -66,7 +66,7 @@ private theorem address_step (s : CPU) (r : Reg) (operand : Operand) :
 
 theorem argument_effect (stage : Stage) (s : CPU) : Arguments stage s (prepared stage s) := by
   have preparedForm : prepared stage s =
-      (address 12 stage.right).step ((address 11 stage.left).step ((address 10 (.temporary stage.output)).step s)) := rfl
+      (address 12 (.temporary stage.output)).step ((address 11 stage.right).step ((address 10 stage.left).step s)) := rfl
   rw [preparedForm, address_step, address_step, address_step]
   rcases stage with ⟨_, _, a, b⟩
   cases a <;> cases b <;> constructor <;>

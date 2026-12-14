@@ -24,7 +24,8 @@ theorem run_projections {base : Addr} (c : Invocation base) {s : CPU}
   obtain ⟨work,ran,projectedValue⟩ := projection_plan (layout c.cpu) c.cpu.mem c.canonical
   have checked := exact_sites.1
   have order := field_sites.2.1
-  have ⟨out,ev,path,walk,next,visible,effect⟩ := run_plan c (result := work) checked before initial
+  have ⟨out,ev,path,walk,next,visible,effect⟩ := run_plan c (result := work) checked
+      (by rw [field_sites.2.1]; exact fun _ h => List.mem_append_left _ h) before initial
     (c.canonical false) (c.canonical true) (by intro i x impossible; cases impossible) (by rwa [order])
   rw [order] at effect
   exact ⟨out,ev,work,path,walk,next,visible,effect,ran,projectedValue⟩
@@ -43,7 +44,8 @@ theorem run_generic {base : Addr} (c : Invocation base) {s : CPU} {work : Fin 13
   have suffix : runPlan Operation.residue (firstValues c.cpu) (secondValues c.cpu) work genericStages = some final := calculated
   have canonical : WorkCanonical work := PlanValues.work_canonical_after (by intro _ _ none; cases none) projection
   have order := field_sites.2.2.2
-  have ⟨out,ev,path,walk,next,visible,effect⟩ := run_plan c (result := final) exact_sites.2 before initial
+  have ⟨out,ev,path,walk,next,visible,effect⟩ := run_plan c (result := final) exact_sites.2
+      (by rw [field_sites.2.2.2]; exact fun _ h => List.mem_append_right _ h) before initial
     (c.canonical false) (c.canonical true) canonical (by rwa [order])
   rw [order] at effect
   exact ⟨out,ev,path,walk,next,effect,PlanValues.polynomial_slots visible value⟩

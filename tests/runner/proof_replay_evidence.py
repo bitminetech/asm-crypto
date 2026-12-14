@@ -400,6 +400,7 @@ RECIPES = {
     ),
     "bls-g1-add-affine": (
         "Proofs.BlsG1AddAffineEqual",
+        "tests/runner/lean/ExpectedBlsG1AddAffine.lean",
         "tests/runner/lean/BlsG1AddAffineVectors.lean",
         "tests/runner/lean/CheckBlsG1AddAffine.lean",
     ),

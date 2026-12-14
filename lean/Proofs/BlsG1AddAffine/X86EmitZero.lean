@@ -18,14 +18,14 @@ open Crypto.BlsG1Double (pointRegion)
 open Crypto.ARM64.Imported (caller_outside_delta caller_region_contains_offset read8_of_cell)
 open Crypto.HMACSHA256.ARM64 (writeWords writeWords_outside)
 open Crypto.BlsFp2Neg.X86_64 (lea_reg)
-open Crypto.BlsG1Add.X86_64 (fillZ fill_z zWrites WriteWord clear_register)
+open Crypto.BlsG1Add.Standard.X86_64 (fillZ fill_z zWrites WriteWord clear_register)
 open Crypto.BlsG1Add.ARM64 (storeWords storeWords_append wordRegion)
 
 def prepareZero := [⟨.lea .q .rcx (fromReg .rbx 96#64),4⟩,zeroResult]
 
 def emitZeroCode := prepareZero ++ fillZ 6
 
-theorem zero_site : checkFragment 0x2fa emitZeroCode = true := by decide +kernel
+theorem zero_site : checkFragment 0x300 emitZeroCode = true := by decide +kernel
 
 private theorem writes_zero (m : Arm64.Memory) (dst : Val) (n : Nat) (fits : n ≤ 6) :
     storeWords dst m (zWrites n) = writeWords m (dst+96#64) (fun _ => 0) n := by
@@ -44,7 +44,7 @@ private theorem writes_zero (m : Arm64.Memory) (dst : Val) (n : Nat) (fits : n �
     rfl
 
 structure ZeroWritten {base : Val} (c : Invocation base) (s out : Cpu) : Prop where
-  pc : out.rip = base+0x32a#64
+  pc : out.rip = base+0x330#64
   mem : byteView out.mem = writeWords (byteView s.mem) ((layout c.cpu).destination+96#64) (fun _ => 0) 6
   stack : out.regs.get .rsp = s.regs.get .rsp
   live : out.ms = none
@@ -52,7 +52,7 @@ structure ZeroWritten {base : Val} (c : Invocation base) (s out : Cpu) : Prop wh
   frame : ∀ p, ¬(slice (pointRegion (layout c.cpu).destination) 96 48).Contains p → out.mem.read p = s.mem.read p
 
 theorem emit_zero {base : Val} (c : Invocation base) {s : Cpu}
-    (pc : s.rip = base+0x2fa#64) (dest : s.regs.get .rbx = (layout c.cpu).destination)
+    (pc : s.rip = base+0x300#64) (dest : s.regs.get .rbx = (layout c.cpu).destination)
     (live : s.ms = none) (placed : Placed base s) :
     LinkedReplay (family base) c.authority s (wrapperEvents emitZeroCode s) (execute emitZeroCode s) ∧
       ZeroWritten c s (execute emitZeroCode s) := by

@@ -34,7 +34,7 @@ def address (reg : GPR) : Operand → Instr
     ⟨.lea .q reg (fromReg .rsp (BitVec.ofNat 64 off)), if off = 0 then 4 else if off < 128 then 5 else 8⟩
 
 def arguments (stage : Stage) : List Instr :=
-  [address .rdi (.temporary stage.output), address .rsi stage.left, address .rdx stage.right]
+  [address .rdi stage.left, address .rsi stage.right, address .rdx (.temporary stage.output)]
 
 def delta : Operation → Int
   | .add => x86AddDelta
@@ -77,18 +77,18 @@ def compareField (first work : Val) : List Instr :=
     (List.replicate 6 eqWord).flatten ++ [testResult]
 
 theorem field_sites :
-    checkedSites projectionSites 0x140 0x189 = true ∧ projectionSites.map Prod.fst = projectionStages ∧
-    checkedSites genericSites 0x32f 0x572 = true ∧ genericSites.map Prod.fst = genericStages := by
+    checkedSites projectionSites 0x140 0x18f = true ∧ projectionSites.map Prod.fst = projectionStages ∧
+    checkedSites genericSites 0x335 0x578 = true ∧ genericSites.map Prod.fst = genericStages := by
   decide +kernel
 
 theorem local_sites :
     matchesAt 0 capture = true ∧
     matchesAt 0x1a (Crypto.BlsG1Double.X86_64.zeroTest ++ [notEqual 0x4d 0x140 6]) = true ∧
-    matchesAt 0x13b [jump 0x13b 0x679] = true ∧
-    matchesAt 0x189 (compareField 0 48 ++ [notEqual 0x1fd 0x32f 6]) = true ∧
-    matchesAt 0x203 (compareField 48 96 ++ [notEqual 0x277 0x289 2]) = true ∧
-    matchesAt 0x279 [move .rdi .rbx, move .rsi .rbp, linkedCall x86DoubleDelta 0x27f, jump 0x284 0x679] = true ∧
-    matchesAt 0x32a [jump 0x32a 0x679] = true ∧
-    matchesAt 0x679 (zeroResult :: returnCode 632 7) = true := by decide +kernel
+    matchesAt 0x13b [jump 0x13b 0x67f] = true ∧
+    matchesAt 0x18f (compareField 0 48 ++ [notEqual 0x203 0x335 6]) = true ∧
+    matchesAt 0x209 (compareField 48 96 ++ [notEqual 0x27d 0x28f 2]) = true ∧
+    matchesAt 0x27f [move .rdi .rbp, move .rsi .rbx, linkedCall x86DoubleDelta 0x285, jump 0x28a 0x67f] = true ∧
+    matchesAt 0x330 [jump 0x330 0x67f] = true ∧
+    matchesAt 0x67f (zeroResult :: returnCode 632 7) = true := by decide +kernel
 
 end Crypto.BlsG1AddAffine.X86_64

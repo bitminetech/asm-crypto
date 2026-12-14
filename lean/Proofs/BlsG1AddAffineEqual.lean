@@ -1,3 +1,4 @@
-import Proofs.BlsG1AddAffine.ARMEqual
-import Proofs.BlsG1AddAffine.X86Equal
-import Proofs.BlsG1AddAffine.RISCVEqual
+import Proofs.BlsG1AddAffine.ARMAmbient
+import Proofs.BlsG1AddAffine.X86Ambient
+import Proofs.BlsG1AddAffine.X86ADXAmbient
+import Proofs.BlsG1AddAffine.RISCVAmbient

@@ -1,4 +1,5 @@
 import Proofs.BlsG1AddAffine.ARMChild
+import Proofs.BlsG1AddAffine.ARMEntry
 import Proofs.BlsFp2Mul.ScalarMemory
 
 set_option autoImplicit false
@@ -17,32 +18,35 @@ open Crypto.HMACSHA256.ARM64 (read64_eq_of_cells)
 open Crypto.Poly1305.ARM64 (Replay checkStraightLine checkStraightLine_permitted decodeAt fragment_replay)
 open Crypto.ChaCha20.ARM64 (execute)
 
+
 theorem Context.after_child {base : Word} {i a b : Arm64.State} {stage : Stage}
     (c : Invocation base) (context : Context base i a)
     (state : ChildResult (layout c.cpu) stage a b) : Context base i b := by
-  have same (p : Word) (pool : (constantPool base).Contains p) : b.mem.cells p = a.mem.cells p := by
+  have same (op : Operation) (p : Word) (pool : (constantPool base op).Contains p) : b.mem.cells p = a.mem.cells p := by
     apply state.effect.frame
-    · exact fun hit => c.stackPool p ⟨spill_inside c p hit, pool⟩
-    · exact fun hit => c.stackPool p ⟨work_inside c p (workSlot_inside (layout_valid c) stage.output p hit), pool⟩
-  refine ⟨fun p => (state.perms p).trans (context.perms p), fun p n h => state.reads p n (context.readable p n h),
-    ?_, ?_⟩
-  · rw [← context.modulus]
-    have fieldValid : (fieldRegion (constantPool base).base).Valid := by
-      have fit := c.poolValid
-      change (base + 52920#64).toNat + 56 ≤ 2^64 at fit
-      change (base + 52920#64).toNat + 48 ≤ 2^64
+    · exact fun hit => c.stackPool op p ⟨spill_inside c p hit, pool⟩
+    · exact fun hit => c.stackPool op p ⟨work_inside c p (workSlot_inside (layout_valid c) stage.output p hit), pool⟩
+  refine ⟨fun p => (state.perms p).trans (context.perms p), fun p n h => state.reads p n (context.readable p n h), ?_, ?_⟩
+  · intro op
+    rw [← context.modulus op]
+    have size : 48 ≤ (constantPool base op).bytes := by cases op <;> simp [constantPool]
+    have fieldValid : (fieldRegion (constantPool base op).base).Valid := by
+      have fit := c.poolValid op
+      change (constantPool base op).base.toNat + (constantPool base op).bytes ≤ 2^64 at fit
+      change (constantPool base op).base.toNat + 48 ≤ 2^64
       omega
     apply read_field_agree _ fieldValid
     intro p inside
-    apply same
-    change (base + 52920#64).toNat ≤ p.toNat ∧ p.toNat < (base + 52920#64).toNat + 48 at inside
-    exact ⟨inside.1, by change _ < (base + 52920#64).toNat + 56; omega⟩
+    apply same op
+    change (constantPool base op).base.toNat ≤ p.toNat ∧ p.toNat < (constantPool base op).base.toNat + 48 at inside
+    change (constantPool base op).base.toNat ≤ p.toNat ∧ p.toNat < (constantPool base op).base.toNat + (constantPool base op).bytes
+    omega
   · rw [← context.inverse]
     apply read64_eq_of_cells
     intro j
-    apply same
+    apply same .mul
     rw [show 48#64 = BitVec.ofNat 64 48 by rfl, BitVec.add_assoc, ← BitVec.ofNat_add]
-    exact caller_region_contains_offset _ c.poolValid _ (by change 48+j.val < 56; have := j.isLt; omega)
+    exact caller_region_contains_offset _ (c.poolValid .mul) _ (by change 48+j.val < 56; have := j.isLt; omega)
 
 theorem loaded_after_replay {base : Word} {s t : Arm64.State} {code : List Arm64.Instr}
     {program : Arm64.Program} {events : List InstructionObservation}
@@ -72,6 +76,7 @@ structure StageReplay (base : Word) (stage : Stage) (off : Nat) (s : Arm64.State
     Replay ((child stage.operation).program base) (entered stage off s) (childCode stage.operation) tail
       (childOutput stage off s) ∧
     events = head ++ [instructionObservation (fieldCall stage off) (stateArgs stage s)] ++ tail
+  zero : (childOutput stage off s).readReg64 .x0 = 0#64
 
 private theorem child_replay (base : Word) (op : Operation) (s : Arm64.State)
     (position : s.pc = ((child op).program base).base)
@@ -81,14 +86,14 @@ private theorem child_replay (base : Word) (op : Operation) (s : Arm64.State)
   cases op
   · exact fragment_replay (off := 0) (by decide +kernel) (by simpa using position) code live
   · exact fragment_replay (off := 0) (by decide +kernel) (by simpa using position) code live
-  · exact fragment_replay (off := 0) Crypto.BlsFpMul.ARM64.image_decodes (by simpa using position) code live
+  · exact fragment_replay (off := 0) Crypto.BlsFpMul.ARM64.StandardCall.image_decodes (by simpa using position) code live
 
 private theorem child_allowed (op : Operation) :
     (childCode op).all Crypto.Poly1305.ARM64.localInstruction = true := by
   cases op
   · decide +kernel
   · decide +kernel
-  · exact Crypto.BlsFpMul.ARM64.allowedCode
+  · exact Crypto.BlsFpMul.ARM64.StandardCall.allowedCode
 
 theorem one_stage {base : Word} {s : Arm64.State} {offset : Nat}
     (c : Invocation base) (stage : Stage) (atStart : AtWrapper base c.cpu s (offset-12))
@@ -131,7 +136,7 @@ theorem one_stage {base : Word} {s : Arm64.State} {offset : Nat}
   rw [same] at effect
   exact ⟨_, ((replay_linked (routine := .wrapper) firstRun argsAllowed).append branch).append
       (replay_linked (routine := child stage.operation) tailRun childAllowed),
-    ⟨_, _, firstRun, tailRun, rfl⟩, effect,
+    ⟨⟨_, _, firstRun, tailRun, rfl⟩, ran.zero⟩, effect,
     ⟨ran.pointers, ran.returned.trans ret, outLive, finish, context.after_child c ran⟩⟩
 
 end Crypto.BlsG1AddAffine.ARM64

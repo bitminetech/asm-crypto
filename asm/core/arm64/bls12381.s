@@ -691,8 +691,8 @@ END_FUNCTION crypto_bls_g1_add
  * (madd-2007-bl). Each coordinate is that of crypto_bls_g1_add with second =
  * (x, y, 1): with z1z1 = Z1^2, u2 = x z1z1 and s2 = y Z1 z1z1, h = u2 - X1,
  * hh = h^2, i = 4 hh, j = h i, r = 2 (s2 - Y1), v = X1 i, X3 = r^2 - j - 2 v,
- * Y3 = r (v - X3) - 2 Y1 j, Z3 = (Z1 + h)^2 - z1z1 - hh = 2 Z1 h. result may
- * be point.
+ * Y3 = r (v - X3) - 2 Y1 j, Z3 = (Z1 + h)^2 - z1z1 - hh = 2 Z1 h. result is
+ * disjoint from both inputs.
  */
 .set GB_Z1Z1, 0
 .set GB_U2, 48
@@ -718,44 +718,43 @@ LOCAL_FUNCTION crypto_bls_g1_add_affine
     COPY    x19, 0, x21, 0, 96              /* point at infinity: (x, y, 1) */
     SET_ONE x19, 96
     b       5f
-1:  FMUL    sp, GB_Z1Z1, x20, 96, x20, 96
-    FMUL    sp, GB_U2, x21, 0, sp, GB_Z1Z1
-    FMUL    sp, GB_S2, x21, 48, x20, 96
-    FMUL    sp, GB_S2, sp, GB_S2, sp, GB_Z1Z1
+1:  C3      crypto_bls_fp_mul_standard, x20, 96, x20, 96, sp, GB_Z1Z1
+    C3      crypto_bls_fp_mul_standard, x21, 0, sp, GB_Z1Z1, sp, GB_U2
+    C3      crypto_bls_fp_mul_standard, x21, 48, x20, 96, sp, GB_H
+    C3      crypto_bls_fp_mul_standard, sp, GB_H, sp, GB_Z1Z1, sp, GB_S2
     EQUAL   x20, 0, sp, GB_U2, 48
     b.ne    4f
     EQUAL   x20, 48, sp, GB_S2, 48
     b.ne    3f
     mov     x0, x20
-    mov     x1, sp
+    mov     x1, x19
     bl      crypto_bls_g1_double
-    COPY    x19, 0, sp, 0, 144
     b       5f
 3:  SET_ONE x19, 0                          /* opposite points: infinity */
     SET_ONE x19, 48
     ZERO    x19, 96, 48
     b       5f
-4:  FSUB    sp, GB_H, sp, GB_U2, x20, 0     /* h = u2 - X1 */
-    FMUL    sp, GB_HH, sp, GB_H, sp, GB_H   /* hh = h^2, i = 4 hh, j = h i */
-    FADD    sp, GB_I, sp, GB_HH, sp, GB_HH
-    FADD    sp, GB_I, sp, GB_I, sp, GB_I
-    FMUL    sp, GB_J, sp, GB_H, sp, GB_I
-    FSUB    sp, GB_R, sp, GB_S2, x20, 48    /* r = 2 (s2 - Y1) */
-    FADD    sp, GB_R, sp, GB_R, sp, GB_R
-    FMUL    sp, GB_V, x20, 0, sp, GB_I      /* v = X1 i */
-    FMUL    sp, GB_X, sp, GB_R, sp, GB_R    /* X3 = r^2 - j - 2 v */
-    FSUB    sp, GB_X, sp, GB_X, sp, GB_J
-    FSUB    sp, GB_X, sp, GB_X, sp, GB_V
-    FSUB    sp, GB_X, sp, GB_X, sp, GB_V
-    FSUB    sp, GB_T, sp, GB_V, sp, GB_X    /* Y3 = r (v - X3) - 2 Y1 j */
-    FMUL    sp, GB_Y, sp, GB_R, sp, GB_T
-    FMUL    sp, GB_T, x20, 48, sp, GB_J
-    FADD    sp, GB_T, sp, GB_T, sp, GB_T
-    FSUB    sp, GB_Y, sp, GB_Y, sp, GB_T
-    FADD    sp, GB_T, x20, 96, sp, GB_H     /* Z3 = (Z1 + h)^2 - z1z1 - hh */
-    FMUL    sp, GB_T, sp, GB_T, sp, GB_T
-    FSUB    sp, GB_T, sp, GB_T, sp, GB_Z1Z1
-    FSUB    sp, GB_Z, sp, GB_T, sp, GB_HH
+4:  C3      crypto_bls_fp_sub_standard, sp, GB_U2, x20, 0, sp, GB_H     /* h = u2 - X1 */
+    C3      crypto_bls_fp_mul_standard, sp, GB_H, sp, GB_H, sp, GB_HH   /* hh = h^2, i = 4 hh, j = h i */
+    C3      crypto_bls_fp_add_standard, sp, GB_HH, sp, GB_HH, sp, GB_T
+    C3      crypto_bls_fp_add_standard, sp, GB_T, sp, GB_T, sp, GB_I
+    C3      crypto_bls_fp_mul_standard, sp, GB_H, sp, GB_I, sp, GB_J
+    C3      crypto_bls_fp_sub_standard, sp, GB_S2, x20, 48, sp, GB_T    /* r = 2 (s2 - Y1) */
+    C3      crypto_bls_fp_add_standard, sp, GB_T, sp, GB_T, sp, GB_R
+    C3      crypto_bls_fp_mul_standard, x20, 0, sp, GB_I, sp, GB_V      /* v = X1 i */
+    C3      crypto_bls_fp_mul_standard, sp, GB_R, sp, GB_R, sp, GB_T    /* X3 = r^2 - j - 2 v */
+    C3      crypto_bls_fp_sub_standard, sp, GB_T, sp, GB_J, sp, GB_X
+    C3      crypto_bls_fp_sub_standard, sp, GB_X, sp, GB_V, sp, GB_T
+    C3      crypto_bls_fp_sub_standard, sp, GB_T, sp, GB_V, sp, GB_X
+    C3      crypto_bls_fp_sub_standard, sp, GB_V, sp, GB_X, sp, GB_T    /* Y3 = r (v - X3) - 2 Y1 j */
+    C3      crypto_bls_fp_mul_standard, sp, GB_R, sp, GB_T, sp, GB_Z
+    C3      crypto_bls_fp_mul_standard, x20, 48, sp, GB_J, sp, GB_T
+    C3      crypto_bls_fp_add_standard, sp, GB_T, sp, GB_T, sp, GB_I
+    C3      crypto_bls_fp_sub_standard, sp, GB_Z, sp, GB_I, sp, GB_Y
+    C3      crypto_bls_fp_add_standard, x20, 96, sp, GB_H, sp, GB_T     /* Z3 = (Z1 + h)^2 - z1z1 - hh */
+    C3      crypto_bls_fp_mul_standard, sp, GB_T, sp, GB_T, sp, GB_I
+    C3      crypto_bls_fp_sub_standard, sp, GB_I, sp, GB_Z1Z1, sp, GB_T
+    C3      crypto_bls_fp_sub_standard, sp, GB_T, sp, GB_HH, sp, GB_Z
     COPY    x19, 0, sp, GB_X, 144
 5:
     mov     x0, #CRYPTO_OK
@@ -763,7 +762,7 @@ LOCAL_FUNCTION crypto_bls_g1_add_affine
 END_FUNCTION crypto_bls_g1_add_affine
 
 /* Preserve the linked offsets of the following routines. */
-    .fill 0, 4, 0xd503201f  /* nop */
+    .fill 20, 4, 0xd503201f  /* nop */
 
 /* crypto_bls_g1_neg(point, negated) -> status: (X, -Y, Z) (G1.neg). */
 FUNCTION crypto_bls_g1_neg
@@ -3695,7 +3694,8 @@ END_FUNCTION crypto_bls_aggregate
  */
 .set AK_ACC, 0
 .set AK_P, 144
-.set AK_SIZE, 288
+.set AK_NEXT, 288
+.set AK_SIZE, 432
 LOCAL_FUNCTION crypto_bls_aggregate_keys
     ENTER   0, AK_SIZE
     mov     x19, x0
@@ -3710,7 +3710,14 @@ LOCAL_FUNCTION crypto_bls_aggregate_keys
     add     x1, sp, #AK_P
     bl      crypto_bls_key_validate_point
     cbnz    x0, 9f
-    C3      crypto_bls_g1_add_affine, sp, AK_ACC, sp, AK_P, sp, AK_ACC  /* the key has Z = 1 */
+    C3      crypto_bls_g1_add_affine, sp, AK_ACC, sp, AK_P, sp, AK_NEXT  /* the key has Z = 1 */
+    add     x9, sp, #AK_NEXT
+    mov     x10, sp
+    mov     x11, #9
+91: ldp     x12, x13, [x9], #16
+    stp     x12, x13, [x10], #16
+    subs    x11, x11, #1
+    b.ne    91b
     add     x21, x21, #48
     subs    x22, x22, #1
     b.ne    1b
@@ -3718,7 +3725,7 @@ LOCAL_FUNCTION crypto_bls_aggregate_keys
     mov     x0, #CRYPTO_OK
 9:  LEAVE   0, AK_SIZE
 7:  mov     x0, #CRYPTO_EMPTY_LIST
-    LEAVE   0, AK_SIZE
+    b       9b
 END_FUNCTION crypto_bls_aggregate_keys
 
 /* crypto_bls_eth_aggregate_pubkeys(public_keys, public_key) -> status: ethAggregatePubkeys. */
@@ -4660,7 +4667,6 @@ FUNCTION crypto_bls_fast_aggregate_verify_cached
     ldr     x9, [x28, #CRYPTO_BLS_ENTRY_STATUS]
     cmp     x9, #2
     b.eq    9f                              /* a key that fails KeyValidate: 0 */
-    COPY    sp, FC_P, x28, CRYPTO_BLS_ENTRY_POINT, 96
     b       4f
 3:  mov     x0, x27                         /* KeyValidate, then the entry */
     add     x1, sp, #FC_P
@@ -4674,7 +4680,14 @@ FUNCTION crypto_bls_fast_aggregate_verify_cached
     ldr     x9, [x28, #CRYPTO_BLS_ENTRY_STATUS]
     cmp     x9, #2
     b.eq    9f
-4:  C3      crypto_bls_g1_add_affine, sp, FC_ACC, sp, FC_P, sp, FC_ACC  /* the affine point */
+4:  C3      crypto_bls_g1_add_affine, sp, FC_ACC, x28, CRYPTO_BLS_ENTRY_POINT, sp, FC_P  /* the affine point */
+    add     x9, sp, #FC_P
+    mov     x10, sp
+    mov     x11, #9
+91: ldp     x12, x13, [x9], #16
+    stp     x12, x13, [x10], #16
+    subs    x11, x11, #1
+    b.ne    91b
     subs    x26, x26, #1
     b.ne    1b
     IS_ZERO sp, FC_ACC + 96, 48             /* the sum at infinity: 0 */
@@ -4686,10 +4699,11 @@ FUNCTION crypto_bls_fast_aggregate_verify_cached
     mov     x4, x25
     bl      crypto_bls_core_verify_point
 9:  mov     x0, #CRYPTO_OK
-    LEAVE   0, FC_SIZE
+90: LEAVE   0, FC_SIZE
 8:  mov     x0, #CRYPTO_BUFFER_TOO_SMALL
-    LEAVE   0, FC_SIZE
+    b       90b
 END_FUNCTION crypto_bls_fast_aggregate_verify_cached
+    .fill 14, 4, 0xd503201f  /* retain the following code offsets */
 
 /*
  * crypto_bls_key_cache_fill(keys, first, count, cache) -> status: the entries of

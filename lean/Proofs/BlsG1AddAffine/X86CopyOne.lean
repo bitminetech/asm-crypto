@@ -1,5 +1,5 @@
 import Proofs.BlsG1AddAffine.X86EmitGeneric
-import Proofs.BlsG1Add.X86FillMemory
+import Proofs.BlsG1Add.X86StandardFillMemory
 
 set_option autoImplicit false
 set_option maxRecDepth 18000
@@ -13,7 +13,7 @@ open Crypto.ARM64.Imported (DataAccess caller_region_contains_offset)
 open Crypto.ChaCha20.X86_64 (execute fromReg)
 open Crypto.Poly1305.X86_64 (execute_append)
 open Crypto.P256.ModAdd.X86_64 (DataGrants data_grants_append)
-open Crypto.BlsG1Add.X86_64 (loadLimb storeLimb load_limb store_limb load_limb_access store_limb_access copyAddress)
+open Crypto.BlsG1Add.Standard.X86_64 (loadLimb storeLimb load_limb store_limb load_limb_access store_limb_access copyAddress)
 open Crypto.BlsFp12Conjugate (copiedRegion copyWords source_word)
 open Crypto.BlsFp2Neg.X86_64 (lea_reg)
 

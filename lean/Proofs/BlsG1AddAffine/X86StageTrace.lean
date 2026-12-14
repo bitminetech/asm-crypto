@@ -1,7 +1,7 @@
 import Proofs.BlsG1AddAffine.X86UsePlan
-import Proofs.BlsG1Double.X86Trace
+import Proofs.BlsG1Double.X86StandardTrace
 import Proofs.AES128CTR.X86FrameTrace
-import Proofs.BlsFpMul.X86Access
+import Proofs.BlsFpMul.X86StandardAccess
 
 set_option autoImplicit false
 set_option maxRecDepth 24000
@@ -86,20 +86,20 @@ private theorem args_public (stage : Stage) {s t : Cpu} (pc : s.rip = t.rip)
 private theorem body_public {base : Val} {a b : Invocation base} {s t : Cpu} {e f : List Event}
     (op : Operation) (pc : s.rip = t.rip) (pcA : s.rip = (match op with
       | .add => Image.add | .sub => Image.sub | .mul => Image.mul).address base)
-    (ptr : Crypto.BlsFpMul.X86_64.PublicPointers s t)
+    (ptr : Crypto.BlsFpMul.X86_64.StandardCall.PublicPointers s t)
     (one : LeafReplay a op s e) (two : LeafReplay b op t f) : e = f := by
   cases op with
   | add =>
-    exact Crypto.BlsFpAdd.X86_64.public_trace one.native two.native
-      ⟨pc,fun _ => ⟨ptr.left,ptr.right⟩,ptr.result,ptr.stack⟩ pcA
+    exact Crypto.BlsFpAdd.X86_64.Standard.entry_public one.native two.native one.active two.active
+      ⟨pc,ptr.left,ptr.right,ptr.result,ptr.stack⟩ pcA
   | sub =>
-    exact Crypto.BlsFpSub.X86_64.public_trace one.native two.native
-      ⟨pc,fun _ => ⟨ptr.left,ptr.right⟩,ptr.result,ptr.stack⟩ pcA
+    exact Crypto.BlsFpSub.X86_64.Standard.entry_public one.native two.native one.active two.active
+      ⟨pc,ptr.left,ptr.right,ptr.result,ptr.stack⟩ pcA
   | mul =>
     obtain ⟨inputs,x⟩ := one.native
     obtain ⟨inputs',y⟩ := two.native
     rw [x,y]
-    exact Crypto.BlsFpMul.X86_64.public_trace inputs inputs' ptr
+    exact Crypto.BlsFpMul.X86_64.StandardCall.public_trace inputs inputs' ptr
 
 private theorem site_public {base : Val} {a b : Invocation base} (same : SamePublic a.cpu b.cpu)
     {stage : Stage} {off : Nat} {s t : Cpu} {e f : List Event}
@@ -116,7 +116,7 @@ private theorem site_public {base : Val} {a b : Invocation base} (same : SamePub
   have preparedSP : (prepared stage s).regs.get .rsp = (prepared stage t).regs.get .rsp := by
     rw [aArgs.workspace,bArgs.workspace,aPtr.workspace,bPtr.workspace,stackEq]
   have preparedPC : (prepared stage s).rip = (prepared stage t).rip := by rw [aArgs.pc,bArgs.pc,pc]
-  have ptr : Crypto.BlsFpMul.X86_64.PublicPointers (nestedEntry base stage off s) (nestedEntry base stage off t) := by
+  have ptr : Crypto.BlsFpMul.X86_64.StandardCall.PublicPointers (nestedEntry base stage off s) (nestedEntry base stage off t) := by
     refine ⟨?_,?_,?_,?_⟩
     · rw [whereA.stack,whereB.stack,stackEq]
     · rw [whereA.destination,whereB.destination,same.layout]

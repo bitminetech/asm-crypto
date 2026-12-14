@@ -14,7 +14,7 @@ open Crypto.RISCV64 (CPU Addr Reg Access reg_zero)
 open Crypto.Poly1305.RISCV64 (Op execute PublicFlow)
 open Crypto.AES128CTR.RISCV64 (observations run_core)
 open Crypto.BlsG1Add.RISCV64.Public (public_fragment publicPath)
-open Crypto.BlsG1Add.RISCV64 (scanCode scanLoop)
+open Crypto.BlsG1Add.Standard.RISCV64 (scanCode scanLoop)
 open Crypto.BlsFp12Conjugate.RISCV64 (copyLoop runCopy loopObservations)
 
 private theorem wrap_public {s t : CPU} {ops : List Op} {known selected : List Reg}

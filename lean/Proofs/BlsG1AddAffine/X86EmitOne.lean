@@ -20,7 +20,7 @@ open Crypto.HMACSHA256.ARM64 (writeWords_outside)
 open Crypto.BlsFp2Neg.X86_64 (lea_reg)
 
 def oneDisplacement (site : Nat) : Val :=
-  BitVec.ofInt 64 ((64680 : Int) - site - 7)
+  BitVec.ofInt 64 ((65368 : Int) - site - 7)
 
 def oneAddress (site : Nat) : Instr :=
   ⟨.lea .q .rcx {ripRel := true, disp := oneDisplacement site},7⟩
@@ -32,8 +32,8 @@ def emitOneCode (site target : Nat) := oneSetup site target ++ transfer 6
 
 theorem one_sites :
     checkFragment 0x102 (emitOneCode 0x102 96) = true ∧
-    checkFragment 0x289 (emitOneCode 0x289 0) = true ∧
-    checkFragment 0x2c1 (emitOneCode 0x2c1 48) = true := by decide +kernel
+    checkFragment 0x28f (emitOneCode 0x28f 0) = true ∧
+    checkFragment 0x2c7 (emitOneCode 0x2c7 48) = true := by decide +kernel
 
 private theorem one_address (s : Cpu) (site : Nat) (live : s.ms = none) :
     step (oneAddress site) s =
@@ -49,11 +49,11 @@ private theorem one_start {base : Val} {s : Cpu} {site target : Nat} (pc : s.rip
     t.regs.get .rbx = s.regs.get .rbx ∧ t.regs.get .rsp = s.regs.get .rsp ∧ t.ms = none := by
   simp (config := {decide := true}) [oneSetup,execute,one_address _ _ live,lea_reg,live,Regs.get_set_ne,Regs.get_set_same]
   rw [pc,oneDisplacement]
-  change base+BitVec.ofNat 64 site+7#64+BitVec.ofInt 64 (64680 - (site : Int) - 7) = base+64624#64+56#64
-  rw [BitVec.add_assoc,BitVec.add_assoc,BitVec.add_assoc]
+  change base+BitVec.ofNat 64 site+7#64+BitVec.ofInt 64 (65368 - (site : Int) - 7) = base+65368#64
+  rw [BitVec.add_assoc,BitVec.add_assoc]
   congr 1
-  change BitVec.ofInt 64 (site : Int) + (BitVec.ofInt 64 7 + BitVec.ofInt 64 (64680 - (site : Int) - 7)) =
-    BitVec.ofInt 64 64680
+  change BitVec.ofInt 64 (site : Int) + (BitVec.ofInt 64 7 + BitVec.ofInt 64 (65368 - (site : Int) - 7)) =
+    BitVec.ofInt 64 65368
   rw [← BitVec.ofInt_add,← BitVec.ofInt_add]
   congr 1
   omega
@@ -81,9 +81,7 @@ theorem emit_one {base : Val} (c : Invocation base) {s : Cpu} {site target : Nat
   have outValid : outRegion.Valid := slice_valid _ _ _ c.outputValid fits (by decide)
   have own (p : Val) (hit : outRegion.Contains p) : (pointRegion (layout c.cpu).destination).Contains p :=
     slice_inside _ _ _ c.outputValid fits (by decide) p hit
-  have oneValid : (oneRegion base).Valid := slice_valid _ _ _ c.poolValid (by change _ ≤ 104; decide) (by decide)
-  have inPool (p : Val) (hit : (oneRegion base).Contains p) : (poolRegion base).Contains p :=
-    slice_inside _ _ _ c.poolValid (by change _ ≤ 104; decide) (by decide) p hit
+  have oneValid := c.oneValid
   have source : copiedRegion (mid.regs.get .rcx) 6 = oneRegion base := by
     change copiedRegion ((execute (oneSetup site target) s).regs.get .rcx) 6 = _
     rw [pool]
@@ -94,8 +92,8 @@ theorem emit_one {base : Val} (c : Invocation base) {s : Cpu} {site target : Nat
     rfl
   obtain ⟨done, grants⟩ := transfer_field c.authority mid active (source.symm ▸ oneValid)
     (dest.symm ▸ outValid)
-    (by rw [dest,source]; exact fun p h => c.outPool p ⟨own p h.1,inPool p h.2⟩)
-    (by rw [source]; exact fun p h => c.readPool p (inPool p h))
+    (by rw [dest,source]; exact fun p h => c.outOne p ⟨own p h.1,h.2⟩)
+    (by rw [source]; exact fun p h => c.readOne p h)
     (by rw [dest]; exact fun p h => c.writeOutput p (own p h)) 6 (by decide)
   have allGrants : DataGrants c.authority (emitOneCode site target) s := by
     rw [emitOneCode,data_grants_append]

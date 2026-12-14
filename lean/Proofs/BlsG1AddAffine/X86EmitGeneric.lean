@@ -29,7 +29,7 @@ def resultCopySetup : List Instr :=
 
 def resultCopy := resultCopySetup ++ (List.replicate 18 copyWord).flatten
 
-theorem result_copy_code : checkFragment 0x572 resultCopy = true := by decide +kernel
+theorem result_copy_code : checkFragment 0x578 resultCopy = true := by decide +kernel
 
 set_option maxRecDepth 10000 in
 theorem copy_prefix (s : Cpu) {limit : Nat} (live : s.ms = none)
@@ -84,14 +84,14 @@ def resultCopied (s : Cpu) := execute resultCopy s
 private def resultCopyStart (s : Cpu) := execute resultCopySetup s
 
 structure ResultCopyReady {base : Val} (c : Invocation base) (s : Cpu) : Prop where
-  pc : s.rip = base + 0x572#64
+  pc : s.rip = base + 0x578#64
   stack : s.regs.get .rsp = (layout c.cpu).work
   output : s.regs.get .rbx = (layout c.cpu).destination
   live : s.ms = none
   placed : Placed base s
 
 structure ResultCopyDone {base : Val} (c : Invocation base) (s t : Cpu) : Prop where
-  pc : t.rip = base+0x679#64
+  pc : t.rip = base+0x67f#64
   stack : t.regs.get .rsp = s.regs.get .rsp
   live : t.ms = none
   point : pointValue (byteView t.mem) (layout c.cpu).destination =

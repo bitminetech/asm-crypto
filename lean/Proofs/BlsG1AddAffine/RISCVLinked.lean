@@ -1,5 +1,5 @@
 import Proofs.BlsG1AddAffine.RISCVDecode
-import Proofs.BlsG1Double.RISCVLinked
+import Proofs.BlsG1Double.RISCVStandardLinked
 import Proofs.BlsFpAdd.RISCVPath
 import Proofs.BlsFpSub.RISCVPath
 import Proofs.BlsFp2Mul.RISCVSail
@@ -21,10 +21,10 @@ inductive Image where
 
 def Image.bytes : Image → List (Array UInt8)
   | .wrapper => riscvInstructions
-  | .double => BlsG1Double.riscvInstructions
-  | .subtract => Crypto.BlsFpSub.riscvInstructions
-  | .addition => Crypto.BlsFpAdd.riscvInstructions
-  | .montgomery => Crypto.BlsFpMul.riscvInstructions
+  | .double => BlsG1Double.StandardImage.riscvInstructions
+  | .subtract => Crypto.BlsFpSub.StandardImage.riscvInstructions
+  | .addition => Crypto.BlsFpAdd.StandardImage.riscvInstructions
+  | .montgomery => Crypto.BlsFpMul.Standard.riscvInstructions
 
 def Image.addr (s : CPU) : Image → Addr
   | .wrapper => s.pc
@@ -36,10 +36,10 @@ def Image.addr (s : CPU) : Image → Addr
 theorem Image.verified (image : Image) : CheckedSailImage image.bytes := by
   cases image with
   | wrapper => exact wrapper_sail
-  | double => exact BlsG1Double.RISCV64.wrapper_sail
-  | subtract => exact Crypto.BlsFpSub.RISCV64.sail_image
-  | addition => exact Crypto.BlsFpAdd.RISCV64.sail_image
-  | montgomery => exact Crypto.BlsFp2Mul.RISCV64.multiplication_sail
+  | double => exact BlsG1Double.Standard.RISCV64.wrapper_sail
+  | subtract => exact Crypto.BlsFpSub.RISCV64.Standard.sail_image
+  | addition => exact Crypto.BlsFpAdd.RISCV64.Standard.sail_image
+  | montgomery => exact BlsG1Double.Standard.RISCV64.standard_multiplication_sail
 
 structure Placed (s curr : CPU) : Prop where
   image : ∀ r : Image, Loaded r.bytes (r.addr s) curr.mem
@@ -105,22 +105,22 @@ theorem Path.leaf {start curr next : CPU} (image : Image) {events : List (List A
 
 def doubleOrigin (s : CPU) : CPU := {s with pc := Image.double.addr s}
 
-def childImage : BlsG1Double.RISCV64.Image → Image
+def childImage : BlsG1Double.Standard.RISCV64.Image → Image
   | .wrapper => .double
   | .subtract => .subtract
   | .addition => .addition
   | .montgomery => .montgomery
 
-theorem child_address (s : CPU) (r : BlsG1Double.RISCV64.Image) :
+theorem child_address (s : CPU) (r : BlsG1Double.Standard.RISCV64.Image) :
     (childImage r).addr s = r.addr (doubleOrigin s) := by
   cases r
   · rfl
   all_goals
-    simp only [Image.addr, childImage, doubleOrigin, BlsG1Double.RISCV64.Image.addr, BitVec.add_assoc]
+    simp only [Image.addr, childImage, doubleOrigin, BlsG1Double.Standard.RISCV64.Image.addr, BitVec.add_assoc]
     congr 1
 
 theorem lift_double {s curr next : CPU} {events : List (List Access)}
-    (run : BlsG1Double.RISCV64.Path (doubleOrigin s) curr events next) : Path s curr events next := by
+    (run : BlsG1Double.Standard.RISCV64.Path (doubleOrigin s) curr events next) : Path s curr events next := by
   induction run with
   | nil => exact .nil _
   | @segment curr mid out e es image one tail ih =>

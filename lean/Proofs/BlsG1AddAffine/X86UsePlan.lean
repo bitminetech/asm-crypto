@@ -18,7 +18,7 @@ theorem run_projections {base : Val} (c : Invocation base) {s : Cpu}
     (before : AtWrapper c s 0x140)
     (initial : View (layout c.cpu) (byteView s.mem) (firstValues c.cpu) (secondValues c.cpu) (fun _ => none)) :
     ∃ out events work, LinkedReplay (family base) c.authority s events out ∧
-      StagesWalk c projectionSites s events out ∧ AtWrapper c out 0x189 ∧
+      StagesWalk c projectionSites s events out ∧ AtWrapper c out 0x18f ∧
       View (layout c.cpu) (byteView out.mem) (firstValues c.cpu) (secondValues c.cpu) work ∧
       PlanExecution (layout c.cpu) projectionStages (byteView s.mem) (byteView out.mem) ∧
       runPlan Operation.residue (firstValues c.cpu) (secondValues c.cpu) (fun _ => none) projectionStages = some work ∧
@@ -32,12 +32,12 @@ theorem run_projections {base : Val} (c : Invocation base) {s : Cpu}
   exact ⟨out,ev,work,path,walk,next,visible,effect,ran,projectedValue⟩
 
 theorem run_generic {base : Val} (c : Invocation base) {s : Cpu} {work : Fin 13 → Option Nat}
-    (before : AtWrapper c s 0x32f)
+    (before : AtWrapper c s 0x335)
     (initial : View (layout c.cpu) (byteView s.mem) (firstValues c.cpu) (secondValues c.cpu) work)
     (projection : runPlan Operation.residue (firstValues c.cpu) (secondValues c.cpu)
         (fun _ => none) projectionStages = some work) :
     ∃ out events, LinkedReplay (family base) c.authority s events out ∧
-      StagesWalk c genericSites s events out ∧ AtWrapper c out 0x572 ∧
+      StagesWalk c genericSites s events out ∧ AtWrapper c out 0x578 ∧
       PlanExecution (layout c.cpu) genericStages (byteView s.mem) (byteView out.mem) ∧
       pointValue (byteView out.mem) ((layout c.cpu).work+480#64) = genericValues (layout c.cpu) (byteView c.cpu.mem) := by
   obtain ⟨final,calculated,value⟩ := generic_plan (layout c.cpu) (byteView c.cpu.mem) c.canonicalInput

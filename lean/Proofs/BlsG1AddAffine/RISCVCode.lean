@@ -36,7 +36,7 @@ def address (reg : Reg) : Operand → Op
     else scalar (.addi reg 2 (BitVec.ofNat 64 (48 * i.val))) 2
 
 def arguments (stage : Stage) : List Op :=
-  [address 10 (.temporary stage.output), address 11 stage.left, address 12 stage.right]
+  [address 10 stage.left, address 11 stage.right, address 12 (.temporary stage.output)]
 
 def delta : Operation → Int
   | .add => riscvAddDelta
@@ -89,7 +89,7 @@ theorem local_sites :
       [nonzero 5 0x56 0x98]) = true ∧
     matchesAt 0xc8 (compareArgs 0 48 ++ compareCycle ++ [nonzero 5 0xec 0x17e]) = true ∧
     matchesAt 0xf0 (compareArgs 1 96 ++ compareCycle ++ [nonzero 5 0x116 0x124]) = true ∧
-    matchesAt 0x11a [scalar (.add 10 0 9) 2, scalar (.add 11 0 18) 2, linkedCall riscvDoubleDelta 0x11e] = true ∧
+    matchesAt 0x11a [scalar (.add 10 0 18) 2, scalar (.add 11 0 9) 2, linkedCall riscvDoubleDelta 0x11e] = true ∧
     matchesAt 0x270 release = true := by decide +kernel
 
 end Crypto.BlsG1AddAffine.RISCV64

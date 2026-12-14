@@ -7,8 +7,8 @@ set_option maxHeartbeats 8000000
 
 namespace Crypto.BlsG1AddAffine.ARM64
 
-open Crypto.BlsG1Double (Operation)
 open Crypto.Baseline Crypto.ARM64.Imported
+open Crypto.BlsG1Double (Operation)
 open Crypto.Poly1305 (Word)
 open Crypto.BlsFpNeg (Words modulus ofLE_words)
 open Crypto.BlsFpNeg.ARM64 (readWords writeWords)
@@ -23,9 +23,9 @@ def child : Operation → Image
   | .mul => .mul
 
 def childCode : Operation → List Arm64.Instr
-  | .add => Crypto.BlsFpAdd.ARM64.code
-  | .sub => Crypto.BlsFpSub.ARM64.code
-  | .mul => Crypto.BlsFpMul.ARM64.code
+  | .add => Crypto.BlsFpAdd.ARM64.Standard.standardCode
+  | .sub => Crypto.BlsFpSub.ARM64.Standard.standardCode
+  | .mul => Crypto.BlsFpMul.ARM64.stagedCode
 
 theorem child_base (base : Word) (op : Operation) :
     ((child op).program base).base = base + BitVec.ofInt 64 (delta op) := by
@@ -34,9 +34,9 @@ theorem child_base (base : Word) (op : Operation) :
 structure AtChild (base : Word) (l : Layout) (stage : Stage) (s : Arm64.State) : Prop where
   pc : s.pc = base + BitVec.ofInt 64 (delta stage.operation)
   pointers : Pointers l s
-  output : s.readReg64 .x0 = (workSlot l stage.output).base
-  left : s.readReg64 .x1 = (stage.left.region l).base
-  right : s.readReg64 .x2 = (stage.right.region l).base
+  output : s.readReg64 .x2 = (workSlot l stage.output).base
+  left : s.readReg64 .x0 = (stage.left.region l).base
+  right : s.readReg64 .x1 = (stage.right.region l).base
 
 private theorem table_reads {m : Arm64.Memory} {p : Word} (h : Reads m p) : TableReads m p := by
   have zero : m.canRead (p + 0#64) 8 = true := h 0
@@ -48,7 +48,7 @@ theorem tight_table (m : Arm64.Memory) (p : Word) : tableInput m p = readWords m
 theorem input_registers {base : Word} {stage : Stage} {s : Arm64.State}
     (c : Invocation base) (place : AtChild base (layout c.cpu) stage s)
     (ctx : Context base c.cpu s) :
-    Reads s.mem (s.readReg64 .x1) ∧ Reads s.mem (s.readReg64 .x2) ∧ Writes s.mem (s.readReg64 .x0) := by
+    Reads s.mem (s.readReg64 .x0) ∧ Reads s.mem (s.readReg64 .x1) ∧ Writes s.mem (s.readReg64 .x2) := by
   rw [place.left, place.right, place.output]
   exact ⟨read_operand c ctx stage.left, read_operand c ctx stage.right, write_work c ctx stage.output⟩
 
@@ -66,10 +66,10 @@ private theorem preserves_stack_alignment (sp : Word) (safe : sp &&& 15#64 = 0#6
 theorem mul_operands {base : Word} {s : Arm64.State} {stage : Stage}
     (c : Invocation base) (place : AtChild base (layout c.cpu) stage s) (op : stage.operation = .mul)
     (ctx : Context base c.cpu s) (right : operandValue (layout c.cpu) s.mem stage.right < modulus) :
-    Crypto.BlsFpMul.ARM64.Operands s := by
+    Crypto.BlsFpMul.ARM64.StagedOperands s := by
   obtain ⟨leftRead, rightRead, stores⟩ := input_registers c place ctx
-  have table : Crypto.BlsFpMul.ARM64.tableAddress s = (constantPool base).base := by
-    rw [Crypto.BlsFpMul.ARM64.tableAddress, place.pc, op, BitVec.add_assoc]
+  have table : Crypto.BlsFpMul.ARM64.stagedTableAddress s = (constantPool base .mul).base := by
+    rw [Crypto.BlsFpMul.ARM64.stagedTableAddress, place.pc, op, BitVec.add_assoc]
     rfl
   have frame := frame_at c place
   refine ⟨table_reads leftRead, ?_, ?_, ?_, ?_, ?_, ?_, stores, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
@@ -80,13 +80,13 @@ theorem mul_operands {base : Word} {s : Arm64.State} {stage : Stage}
   · rw [tight_table, place.right]
     exact right
   · rw [table]
-    exact table_reads (read_modulus c ctx)
+    exact table_reads (read_modulus c ctx .mul)
   · rw [table]
-    exact ctx.readable _ _ (caller_region_read _ _ c.poolValid c.readPool 48 8 (by change 56 ≤ 56; decide))
+    exact ctx.readable _ _ (caller_region_read _ _ (c.poolValid .mul) (c.readPool .mul) 48 8 (by change 56 ≤ 56; decide))
   · rw [table]
     exact ctx.inverse
   · rw [table, tight_table]
-    exact ctx.modulus
+    exact ctx.modulus .mul
   · rw [frame]
     change (c.cpu.sp - 752#64) &&& 15#64 = 0#64
     have h := c.aligned
@@ -113,7 +113,7 @@ theorem mul_operands {base : Word} {s : Arm64.State} {stage : Stage}
     rw [width] at apart
     exact apart
   · rw [frame, table]
-    exact local_apart _ _ (spill_valid c) c.poolValid (fun p h => c.stackPool p ⟨spill_inside c p h.1, h.2⟩)
+    exact local_apart _ _ (spill_valid c) (c.poolValid .mul) (fun p h => c.stackPool .mul p ⟨spill_inside c p h.1, h.2⟩)
   · rw [frame, place.output]
     exact local_apart _ _ (workSlot_valid (layout_valid c) _) (spill_valid c)
       (fun p h => operand_spill c (.temporary stage.output) p h.symm)
@@ -125,22 +125,23 @@ structure ChildResult (l : Layout) (stage : Stage) (start finish : Arm64.State) 
   live : finish.status = start.status
   perms : ∀ p, finish.mem.perm p = start.mem.perm p
   reads : ∀ p size, start.mem.canRead p size = true → finish.mem.canRead p size = true
+  zero : finish.readReg64 .x0 = 0#64
 
 theorem child_result {l : Layout} {stage : Stage} {start finish : Arm64.State} {mem : Arm64.Memory} {words : Words}
-    (valid : l.Valid) (dst : start.readReg64 .x0 = (workSlot l stage.output).base)
+    (valid : l.Valid) (dst : start.readReg64 .x2 = (workSlot l stage.output).base)
     (numeric : words.value = stage.operation.residue (operandValue l start.mem stage.left) (operandValue l start.mem stage.right))
-    (stored : finish.mem = writeWords mem (start.readReg64 .x0) words)
+    (stored : finish.mem = writeWords mem (start.readReg64 .x2) words)
     (frame : ∀ p, ¬l.spill.Contains p → mem.cells p = start.mem.cells p)
     (perms : ∀ p, mem.perm p = start.mem.perm p)
     (reads : ∀ p size, start.mem.canRead p size = true → mem.canRead p size = true)
     (ret : finish.pc = start.readReg64 .lr) (live : finish.status = start.status)
-    (points : Pointers l finish) :
+    (points : Pointers l finish) (zero : finish.readReg64 .x0 = 0#64) :
     ChildResult l stage start finish := by
   rw [dst] at stored
   have changeWords : FieldWrite mem finish.mem (workSlot l stage.output).base words := by
     rw [stored]
     exact FieldWrite.of_store _ _ _ (workSlot_valid valid _)
-  refine ⟨⟨?_, ?_⟩, points, ret, live, ?_, ?_⟩
+  refine ⟨⟨?_, ?_⟩, points, ret, live, ?_, ?_, zero⟩
   · change fieldValue finish.mem (workSlot l stage.output).base = _
     unfold fieldValue
     rw [changeWords.result, numeric]

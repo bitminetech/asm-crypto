@@ -1,5 +1,5 @@
 import Proofs.BlsG1AddAffine.X86Decisions
-import Proofs.BlsG1Add.X86Return
+import Proofs.BlsG1Add.X86StandardReturn
 
 set_option autoImplicit false
 set_option maxRecDepth 18000
@@ -16,11 +16,11 @@ open Crypto.ARM64.Imported (caller_region_contains_offset)
 open Crypto.HMACSHA256.X86_64 (returnCode restoredState restored_stack_and_link restored_live restored_register
   pushedMemory savedBase savedOffset frame_saved_word frame_saved_memory)
 open Crypto.Poly1305.X86_64 (caller_leave_execution)
-open Crypto.BlsG1Add.X86_64 (clear_register release_grants)
+open Crypto.BlsG1Add.Standard.X86_64 (clear_register release_grants)
 
 def release := [zeroResult] ++ returnCode 632#64 7
 
-theorem release_code : checkFragment 0x679 release = true := by decide +kernel
+theorem release_code : checkFragment 0x67f release = true := by decide +kernel
 
 structure Returned (entry before after : Cpu) : Prop where
   pc : after.rip = entry.mem.readSize .q (entry.regs.get .rsp)
@@ -86,7 +86,7 @@ theorem return_effect (entry s : Cpu) (live : s.ms = none)
     rfl
 
 structure CanReturn {base : Val} (c : Invocation base) (s : Cpu) : Prop where
-  pc : s.rip = base + 0x679#64
+  pc : s.rip = base + 0x67f#64
   stack : s.regs.get .rsp = (layout c.cpu).work
   live : s.ms = none
   placed : Placed base s
@@ -107,7 +107,7 @@ theorem finish {base : Val} (c : Invocation base) {s : Cpu} (ready : CanReturn c
     rw [show execute [zeroResult] s = step zeroResult s from rfl, zeroResult, clear_register s .rax ready.live]
     apply release_grants _ _ _ _ (by exact ready.live)
     intro i fits
-    change BlsG1Add.X86_64.ReadByte c.authority ((s.regs.set .rax 0).get .rsp+632#64+BitVec.ofNat 64 i)
+    change BlsG1Add.Standard.X86_64.ReadByte c.authority ((s.regs.set .rax 0).get .rsp+632#64+BitVec.ofNat 64 i)
     rw [Regs.get_set_ne _ _ _ _ (by decide : GPR.rax ≠ GPR.rsp),sp]
     by_cases saved : i < 48
     · have addr : c.cpu.regs.get .rsp-680#64+632#64+BitVec.ofNat 64 i =

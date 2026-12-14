@@ -1,5 +1,5 @@
 import Proofs.BlsG1AddAffine.X86Code
-import Proofs.BlsG1Double.X86Linked
+import Proofs.BlsG1Double.X86StandardLinked
 import Proofs.Poly1305.X86Fragments
 
 set_option autoImplicit false
@@ -11,12 +11,12 @@ namespace Crypto.BlsG1AddAffine.X86_64
 open X86 Crypto.Baseline
 open Crypto.X86_64.Linked (Family LinkedReplay)
 
-private abbrev doubleFamily := BlsG1Double.X86_64.family 0#64
+private abbrev doubleFamily := BlsG1Double.Standard.X86_64.family 0#64
 
 inductive Image where
   | wrapper | add | sub | mul | double
 
-def Image.original : Image → BlsG1Double.X86_64.Image
+def Image.original : Image → BlsG1Double.Standard.X86_64.Image
   | .add => .add
   | .sub => .sub
   | .mul => .mul
@@ -49,24 +49,24 @@ def family (base : Val) : Family Image where
   memory_effect := doubleFamily.memory_effect
   platform := doubleFamily.platform
 
-def childImage : BlsG1Double.X86_64.Image → Image
+def childImage : BlsG1Double.Standard.X86_64.Image → Image
   | .wrapper => .double
   | .add => .add
   | .sub => .sub
   | .mul => .mul
 
-theorem child_address (base : Val) (r : BlsG1Double.X86_64.Image) :
+theorem child_address (base : Val) (r : BlsG1Double.Standard.X86_64.Image) :
     (family base).address (childImage r) =
-      (BlsG1Double.X86_64.family (Image.double.address base)).address r := by
+      (BlsG1Double.Standard.X86_64.family (Image.double.address base)).address r := by
   cases r
   · rfl
   all_goals
-    simp only [family, childImage, Image.address, BlsG1Double.X86_64.family,
-      BlsG1Double.X86_64.Image.address, BitVec.add_assoc]
+    simp only [family, childImage, Image.address, BlsG1Double.Standard.X86_64.family,
+      BlsG1Double.Standard.X86_64.Image.address, BitVec.add_assoc]
     congr 1
 
 theorem lift_double {base : Val} {authority : Authority} {s t : Cpu} {events : List Crypto.X86_64.Event}
-    (run : LinkedReplay (BlsG1Double.X86_64.family (Image.double.address base)) authority s events t) :
+    (run : LinkedReplay (BlsG1Double.Standard.X86_64.family (Image.double.address base)) authority s events t) :
     LinkedReplay (family base) authority s events t := by
   induction run with
   | nil => exact .nil _
@@ -79,5 +79,29 @@ theorem lift_double {base : Val} {authority : Authority} {s t : Cpu} {events : L
     have observed' : (family base).observes (childImage r) s i = some data := by
       cases r <;> exact observed
     exact .step live fetched formed observed' grants ih
+
+theorem lift_add {base : Val} {a : Authority} {s t : Cpu} {ops : List Instr} {events : List Crypto.X86_64.Event}
+    (child : Crypto.P256.ModAdd.X86_64.Replay Crypto.BlsFpAdd.StandardImage.x86Instructions (Image.add.address base) a s ops events t) :
+    LinkedReplay (family base) a s events t := by
+  induction child with
+  | nil => exact .nil _
+  | step live fetched form observed grants _ ih =>
+    exact LinkedReplay.step (family := family base) (r := .add) live fetched (.add form) observed grants ih
+
+theorem lift_sub {base : Val} {a : Authority} {s t : Cpu} {ops : List Instr} {events : List Crypto.X86_64.Event}
+    (child : Crypto.BlsFpSub.X86_64.Standard.Replay Crypto.BlsFpSub.StandardImage.x86Instructions (Image.sub.address base) a s ops events t) :
+    LinkedReplay (family base) a s events t := by
+  induction child with
+  | nil => exact .nil _
+  | step live fetched form observed grants _ ih =>
+    exact LinkedReplay.step (family := family base) (r := .sub) live fetched (.sub form) observed grants ih
+
+theorem lift_mul {base : Val} {a : Authority} {s t : Cpu} {ops : List Instr} {events : List Crypto.X86_64.Event}
+    (child : Crypto.BlsFpMul.X86_64.StandardCall.Replay (Image.mul.address base) a s ops events t) :
+    LinkedReplay (family base) a s events t := by
+  induction child with
+  | nil => exact .nil _
+  | step live fetched form observed grants _ ih =>
+    exact LinkedReplay.step (family := family base) (r := .mul) live fetched (.mul form) observed grants ih
 
 end Crypto.BlsG1AddAffine.X86_64

@@ -1,5 +1,5 @@
 import Proofs.BlsG1AddAffine.RISCVUsePlan
-import Proofs.BlsG1Double.RISCVTrace
+import Proofs.BlsG1Double.RISCVStandardTrace
 import Proofs.BlsFpMul.RISCVTrace
 import Proofs.ModularAdd.RISCVAccess
 
@@ -81,17 +81,18 @@ private theorem leaf_public (op : Operation) {s t : CPU} (pc : s.pc = t.pc)
     (link : s.reg 1#5 = t.reg 1#5) :
     observations (leafCode op) s = observations (leafCode op) t := by
   cases op with
-  | add => exact Crypto.BlsFpAdd.RISCV64.public_trace ⟨pc,left,right,out,link,sp⟩
-  | sub => exact Crypto.BlsFpSub.RISCV64.public_trace ⟨pc,left,right,out,link,sp⟩
+  | add => exact Crypto.BlsFpAdd.RISCV64.Standard.entry_public ⟨pc,out,left,right,link,sp⟩
+  | sub => exact Crypto.BlsFpSub.RISCV64.Standard.entry_public ⟨pc,out,left,right,link,sp⟩
   | mul =>
-    change observations (aesOps Crypto.BlsFpMul.RISCV64.code) s =
-      observations (aesOps Crypto.BlsFpMul.RISCV64.code) t
+    change observations (aesOps Crypto.BlsFpMul.RISCV64.StandardCall.stagedCode) s =
+      observations (aesOps Crypto.BlsFpMul.RISCV64.StandardCall.stagedCode) t
     rw [core_observations,core_observations]
-    apply Crypto.BlsFpMul.RISCV64.public_trace
+    apply Crypto.BlsFpMul.RISCV64.StandardCall.public_trace
     refine ⟨pc,?_⟩
     intro r here
-    simp only [Crypto.BlsFpMul.RISCV64.initialRegisters, List.mem_cons, List.not_mem_nil, or_false] at here
-    rcases here with rfl | rfl | rfl | rfl | rfl
+    simp only [Crypto.BlsFpMul.RISCV64.StandardCall.initialRegisters, List.mem_cons, List.not_mem_nil, or_false] at here
+    rcases here with rfl | rfl | rfl | rfl | rfl | rfl
+    · rw [Crypto.RISCV64.reg_zero, Crypto.RISCV64.reg_zero]
     · exact link
     · exact sp
     · exact out
@@ -155,17 +156,17 @@ private theorem site_public {initial final s t : CPU} (same : SamePublic initial
   have stackMatch : e.reg 2#5 = f.reg 2#5 :=
     (sameReg 2 (by decide) _).trans (left.workspace.trans (work.trans
       (right.workspace.symm.trans (sameReg 2 (by decide) _).symm)))
-  have dst : e.reg 10#5 = f.reg 10#5 :=
-    (sameReg 10 (by decide) _).trans (left.output.trans ((arg _).trans
-      (right.output.symm.trans (sameReg 10 (by decide) _).symm)))
-  have l : e.reg 11#5 = f.reg 11#5 :=
-    (sameReg 11 (by decide) _).trans (left.left.trans ((arg _).trans
-      (right.left.symm.trans (sameReg 11 (by decide) _).symm)))
-  have r : e.reg 12#5 = f.reg 12#5 :=
-    (sameReg 12 (by decide) _).trans (left.right.trans ((arg _).trans
-      (right.right.symm.trans (sameReg 12 (by decide) _).symm)))
+  have dst : e.reg 12#5 = f.reg 12#5 :=
+    (sameReg 12 (by decide) _).trans (left.output.trans ((arg _).trans
+      (right.output.symm.trans (sameReg 12 (by decide) _).symm)))
+  have l : e.reg 10#5 = f.reg 10#5 :=
+    (sameReg 10 (by decide) _).trans (left.left.trans ((arg _).trans
+      (right.left.symm.trans (sameReg 10 (by decide) _).symm)))
+  have r : e.reg 11#5 = f.reg 11#5 :=
+    (sameReg 11 (by decide) _).trans (left.right.trans ((arg _).trans
+      (right.right.symm.trans (sameReg 11 (by decide) _).symm)))
   exact congrArg₂ List.append (transfer_public stage site sPc)
-    (leaf_public stage.operation calleePC stackMatch dst l r link)
+    (leaf_public stage.operation calleePC stackMatch l r dst link)
 
 theorem stages_public {a b s t outA outB : CPU} {plan : List (Stage × Nat)}
     {es fs : List (List Access)} (same : SamePublic a b)
@@ -183,12 +184,12 @@ theorem access_free_public {ops : List Op} {s t : CPU}
   exact sized_phase_public checked straight pc (empty_regs _ _)
 
 theorem same_double_trace {a b : Addr} (rebase : a = b)
-    (one : BlsG1Double.RISCV64.Invocation a) (two : BlsG1Double.RISCV64.Invocation b)
-    (same : BlsG1Double.RISCV64.SamePublic one.cpu two.cpu)
+    (one : BlsG1Double.Standard.RISCV64.Invocation a) (two : BlsG1Double.Standard.RISCV64.Invocation b)
+    (same : BlsG1Double.Standard.RISCV64.SamePublic one.cpu two.cpu)
     {s t : CPU} {e f : List (List Access)}
-    (left : BlsG1Double.RISCV64.Transcript one s e) (right : BlsG1Double.RISCV64.Transcript two t f) :
+    (left : BlsG1Double.Standard.RISCV64.Transcript one s e) (right : BlsG1Double.Standard.RISCV64.Transcript two t f) :
     e = f := by
   subst b
-  exact BlsG1Double.RISCV64.transcript_public one two same left right
+  exact BlsG1Double.Standard.RISCV64.transcript_public one two same left right
 
 end Crypto.BlsG1AddAffine.RISCV64

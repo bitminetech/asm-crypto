@@ -1,3 +1,4 @@
+import Proofs.BlsG1Double.ARMStandardTranscriptTrace
 import Proofs.BlsG1AddAffine.ARMSerial
 import Proofs.BlsG1AddAffine.ARMFrameTrace
 import Proofs.BlsG1AddAffine.ARMLocalTrace
@@ -72,14 +73,14 @@ private theorem double_public {base : Word} {i j s t a b : State} {left right : 
   have argumentTrace : argsL = argsR := by
     rw [seenL,seenR,argEq]
     exact congrArg (fun e => decodedEvents doubleArgs t ++ [e]) (call_observation_public _ callPC callSP)
-  have childPublic : BlsG1Double.ARM64.SamePublic invokedL.cpu invokedR.cpu := by
+  have childPublic : BlsG1Double.Standard.ARM64.SamePublic invokedL.cpu invokedR.cpu := by
     rw [viewL,viewR]
     refine ⟨?_,?_,?_,?_⟩
-    · exact arriveL.src.trans ((congrArg Layout.first same.layoutEq).trans arriveR.src.symm)
     · exact arriveL.dst.trans ((congrArg Layout.destination same.layoutEq).trans arriveR.dst.symm)
+    · exact arriveL.src.trans ((congrArg Layout.first same.layoutEq).trans arriveR.src.symm)
     · exact arriveL.pointers.work.trans ((congrArg Layout.work same.layoutEq).trans arriveR.pointers.work.symm)
     · exact arriveL.lr.trans arriveR.lr.symm
-  have child := BlsG1Double.ARM64.transcript_public invokedL invokedR childPublic ranL ranR
+  have child := BlsG1Double.Standard.ARM64.transcript_public invokedL invokedR childPublic ranL ranR
   have finish : tailL = tailR := by
     rw [observed jumpL,observed jumpR]
     simp [decodedEvents,instructionObservation,dataAccesses,Arm64.execInstWithSvc,State.setPC,pcL,pcR,spL,spR,agreement.stack]

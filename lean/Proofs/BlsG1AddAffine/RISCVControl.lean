@@ -12,14 +12,14 @@ open Crypto.AES128CTR.RISCV64 (observations DataGrants)
 open Crypto.P256.ModAdd.RISCV64.Linked (checkFragment)
 open Crypto.BlsFpNeg (modulus)
 
-def doubleCode : List Op := [scalar (.add 10 0 9) 2,scalar (.add 11 0 18) 2,linkedCall riscvDoubleDelta 0x11e]
+def doubleCode : List Op := [scalar (.add 10 0 18) 2,scalar (.add 11 0 9) 2,linkedCall riscvDoubleDelta 0x11e]
 
 private theorem double_code_checked : checkFragment riscvInstructions 0x11a (aesOps doubleCode) = true := by
   decide +kernel
 
 private theorem double_state (s : CPU) :
     execute doubleCode s =
-      {((s.put 10#5 (s.reg 9#5)).put 11#5 (s.reg 18#5)).put 1#5 (s.pc+8#64) with
+      {((s.put 10#5 (s.reg 18#5)).put 11#5 (s.reg 9#5)).put 1#5 (s.pc+8#64) with
         pc := s.pc + BitVec.ofInt 64 (riscvDoubleDelta-0x11a)} := by
   simp [doubleCode,linkedCall,execute,scalar,Crypto.Poly1305.RISCV64.scalar,Op.step,
     Crypto.ChaCha20.RISCV64.Op.step,Crypto.HMACSHA256.RISCV64.Op.step,Crypto.RISCV64.Instruction.step,
@@ -39,13 +39,13 @@ theorem enter_double {base : Addr} (c : Invocation base) {s : CPU}
   have run := fragment_path ready.placed ready.pc double_code_checked
     (DataGrants.no_memory _ _ (by decide +kernel))
   have equation : arrived =
-      {((s.put 10#5 (s.reg 9#5)).put 11#5 (s.reg 18#5)).put 1#5 (s.pc+8#64) with
+      {((s.put 10#5 (s.reg 18#5)).put 11#5 (s.reg 9#5)).put 1#5 (s.pc+8#64) with
         pc := s.pc + BitVec.ofInt 64 (riscvDoubleDelta-0x11a)} := double_state s
   have mem : arrived.mem = s.mem := by
     rw [equation]
     rfl
   change Path c.cpu s _ arrived ∧ AtDouble c arrived ∧ _
-  refine ⟨run,⟨?_,?_,?_,?_,?_,?_,?_,?_,run.keeps_placed ready.placed,pool_kept c run ready.scope ready.pool,
+  refine ⟨run,⟨?_,?_,?_,?_,?_,?_,?_,?_,run.keeps_placed ready.placed,pools_kept c run ready.scope ready.pool,
     ?_,?_,?_⟩,mem⟩
   · rw [equation]
     change s.pc + _ = Image.double.addr c.cpu
@@ -63,10 +63,10 @@ theorem enter_double {base : Addr} (c : Invocation base) {s : CPU}
   · change arrived.reg 2#5 = _
     rw [equation,with_pc_reg]
     simpa (config := {decide := true}) only [reg_put] using ready.stack
-  · change arrived.reg 10#5 = _
+  · change arrived.reg 11#5 = _
     rw [equation,with_pc_reg]
     simpa (config := {decide := true}) only [reg_put] using ready.output
-  · change arrived.reg 11#5 = _
+  · change arrived.reg 10#5 = _
     rw [equation,with_pc_reg]
     simpa (config := {decide := true}) only [reg_put] using ready.first
   · change arrived.reg 1#5 = _

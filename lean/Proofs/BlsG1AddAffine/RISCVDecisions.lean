@@ -1,5 +1,5 @@
 import Proofs.BlsG1AddAffine.RISCVStart
-import Proofs.BlsG1Add.RISCVScanLoop
+import Proofs.BlsG1Add.RISCVStandardScanLoop
 
 set_option autoImplicit false
 set_option maxRecDepth 20000
@@ -11,7 +11,7 @@ open Crypto.RISCV64 (CPU Addr Access Reg reg_zero reg_put reg_advance pc_advance
 open Crypto.Poly1305.RISCV64 (Op execute scalar)
 open Crypto.AES128CTR.RISCV64 (observations DataGrants DataOperand FixedOperands run_core data_grants_append)
 open Crypto.P256.ModAdd.RISCV64.Linked (checkFragment)
-open Crypto.BlsG1Add.RISCV64 (scanCode scanLoop ScanFacts scan_facts ScanRights reduced_limbs)
+open Crypto.BlsG1Add.Standard.RISCV64 (scanCode scanLoop ScanFacts scan_facts ScanRights reduced_limbs)
 open Crypto.BlsG1Add (equality_reduce zero_reduce)
 open Crypto.BlsFpNeg.ARM64 (readWords)
 open Crypto.BlsFpNeg (Words)
@@ -189,11 +189,11 @@ theorem test_path {base : Addr} (c : Invocation base) {s : CPU} (test : Test)
     refine ⟨fun (i : Fin 6) => ?_, fun h (i : Fin 6) => ?_⟩
     · change (Access.read (setup.reg 29#5 + BitVec.ofNat 64 (8 * Fin.val i)) .double).permitted setup.mem = true
       rw [setupMem,leftBase]
-      exact operand_reads ready.windows (.first test.coordinate) (8 * Fin.val i) (by omega)
+      exact operand_reads (ready.windows .mul) (.first test.coordinate) (8 * Fin.val i) (by omega)
         (by change _ ≤ 48; have := i.isLt; omega)
     · change (Access.read (setup.reg 30#5 + BitVec.ofNat 64 (8 * Fin.val i)) .double).permitted setup.mem = true
       rw [setupMem,rightBase h]
-      exact operand_reads ready.windows (.temporary test.slot) (8 * Fin.val i) (by omega)
+      exact operand_reads (ready.windows .mul) (.temporary test.slot) (8 * Fin.val i) (by omega)
         (by change _ ≤ 48; have := i.isLt; omega)
   have start := Path.one ready.placed .wrapper (setup_code test) ready.pc (setup_grants test s)
   rw [show Crypto.AES128CTR.RISCV64.runDecoded (aesOps test.setup) s = setup from run_core _ _] at start
@@ -245,6 +245,6 @@ theorem test_path {base : Addr} (c : Invocation base) {s : CPU} (test : Test)
   · exact (keep 2).trans ((scan.preserved 2 (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)).trans (stackReg.trans ready.stack))
   · rw [stateMem]; exact ready.windows
   · rw [stateMem]; exact ready.scope
-  · exact pool_kept c allPaths ready.scope ready.pool
+  · exact pools_kept c allPaths ready.scope ready.pool
 
 end Crypto.BlsG1AddAffine.RISCV64

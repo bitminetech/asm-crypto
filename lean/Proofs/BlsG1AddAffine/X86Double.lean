@@ -1,5 +1,5 @@
 import Proofs.BlsG1AddAffine.X86Start
-import Proofs.BlsG1Double.X86Equal
+import Proofs.BlsG1Double.X86StandardEqual
 import Proofs.BlsFp6Mul.X86Authority
 
 set_option autoImplicit false
@@ -9,7 +9,7 @@ set_option maxHeartbeats 6000000
 namespace Crypto.BlsG1AddAffine.X86_64
 
 open X86 Crypto.Baseline
-open Crypto.BlsG1Double (pointRegion)
+open Crypto.BlsG1Double (Operation pointRegion)
 open Crypto.BlsFpNeg (modulus)
 open Crypto.X86_64 (Event byteView)
 open Crypto.X86_64.Linked (LinkedReplay)
@@ -20,22 +20,22 @@ structure DoubleArrival {base : Val} (c : Invocation base) (s : Cpu) : Prop wher
   pc : s.rip = Image.double.address base
   live : s.ms = none
   stack : s.regs.get .rsp = (layout c.cpu).work - 8#64
-  output : s.regs.get .rdi = (layout c.cpu).destination
-  input : s.regs.get .rsi = (layout c.cpu).first
+  output : s.regs.get .rsi = (layout c.cpu).destination
+  input : s.regs.get .rdi = (layout c.cpu).first
   placed : Placed base s
   pool : Pool base s
-  link : s.mem.readSize .q (s.regs.get .rsp) = resume base 0x27f
+  link : s.mem.readSize .q (s.regs.get .rsp) = resume base 0x285
   canonical : ∀ i, inputValue (layout c.cpu) (byteView s.mem) false i < modulus
 
 private theorem link_slot {base : Val} (c : Invocation base) {s : Cpu} (entry : DoubleArrival c s) :
-    BlsG1Double.X86_64.linkRegion s = callSlot c.cpu := by
-  unfold BlsG1Double.X86_64.linkRegion
+    BlsG1Double.Standard.X86_64.linkRegion s = callSlot c.cpu := by
+  unfold BlsG1Double.Standard.X86_64.linkRegion
   rw [entry.stack, ← call_base]
   rfl
 
 private theorem nested_stack {base : Val} (c : Invocation base) {s : Cpu} (entry : DoubleArrival c s) :
-    BlsG1Double.X86_64.stackRegion s = slice (stackRegion c.cpu) 0 600 := by
-  unfold BlsG1Double.X86_64.stackRegion
+    BlsG1Double.Standard.X86_64.stackRegion s = slice (stackRegion c.cpu) 0 600 := by
+  unfold BlsG1Double.Standard.X86_64.stackRegion
   rw [entry.stack]
   have address (x : Val) : x-680#64-8#64-600#64 = x-1288#64+0#64 := by bv_omega
   change Region.mk (c.cpu.regs.get .rsp-680#64-8#64-600#64) 600 =
@@ -43,21 +43,19 @@ private theorem nested_stack {base : Val} (c : Invocation base) {s : Cpu} (entry
   rw [address]
 
 private theorem nested_output {base : Val} (c : Invocation base) {s : Cpu} (entry : DoubleArrival c s) :
-    pointRegion (BlsG1Double.X86_64.layout s).destination = pointRegion (layout c.cpu).destination := by
-  change Region.mk (s.regs.get .rdi) 144 = _
+    pointRegion (BlsG1Double.Standard.X86_64.layout s).destination = pointRegion (layout c.cpu).destination := by
+  change Region.mk (s.regs.get .rsi) 144 = _
   rw [entry.output]
   rfl
 
-private theorem nested_pool (base : Val) : BlsG1Double.X86_64.poolRegion (Image.double.address base) =
-    slice (poolRegion base) 0 56 := by
-  have address (x : Val) : x + BitVec.ofInt 64 (-3344) + 67968#64 = x+64624#64+0#64 := by
-    bv_omega
-  exact congrArg (fun x => Region.mk x 56) (address base)
+private theorem nested_pool (base : Val) (op : Operation) :
+    BlsG1Double.Standard.X86_64.poolRegion (Image.double.address base) op = poolRegion base op := by
+  cases op <;> simp [BlsG1Double.Standard.X86_64.poolRegion, poolRegion, Image.address, x86DoubleDelta, BitVec.add_assoc]
 
-private theorem nested_image (base : Val) (r : BlsG1Double.X86_64.Image) :
-    BlsG1Double.X86_64.imageRegion (Image.double.address base) r = imageRegion base (childImage r) := by
-  unfold BlsG1Double.X86_64.imageRegion imageRegion
-  have address : Image.address base (childImage r) = BlsG1Double.X86_64.Image.address (Image.double.address base) r := child_address base r
+private theorem nested_image (base : Val) (r : BlsG1Double.Standard.X86_64.Image) :
+    BlsG1Double.Standard.X86_64.imageRegion (Image.double.address base) r = imageRegion base (childImage r) := by
+  unfold BlsG1Double.Standard.X86_64.imageRegion imageRegion
+  have address : Image.address base (childImage r) = BlsG1Double.Standard.X86_64.Image.address (Image.double.address base) r := child_address base r
   rw [address]
   cases r <;> rfl
 
@@ -70,46 +68,30 @@ theorem weaken {a b : Authority} {base : Val} {s t : Cpu} {seen : List Event}
     exact .step live fetch form observed (permits_weaken rights grants) ih
 
 theorem double_invocation {base : Val} (c : Invocation base) {s : Cpu} (entry : DoubleArrival c s) :
-    ∃ child : BlsG1Double.X86_64.Invocation (Image.double.address base),
-      child.cpu = s ∧ child.authority = restrict c.authority (BlsG1Double.X86_64.scopeAt (Image.double.address base) s) := by
+    ∃ child : BlsG1Double.Standard.X86_64.Invocation (Image.double.address base),
+      child.cpu = s ∧ child.authority = restrict c.authority (BlsG1Double.Standard.X86_64.scopeAt (Image.double.address base) s) := by
   let origin := Image.double.address base
-  let sc := BlsG1Double.X86_64.scopeAt origin s
+  let sc := BlsG1Double.Standard.X86_64.scopeAt origin s
   have stack := nested_stack c entry
   have output := nested_output c entry
   have link := link_slot c entry
-  have raw : (BlsG1Double.X86_64.layout s).source = (layout c.cpu).first := entry.input
-  have sourceV : (pointRegion (BlsG1Double.X86_64.layout s).source).Valid := raw.symm ▸ c.sourceValid false
-  have stackV : (BlsG1Double.X86_64.stackRegion s).Valid := by
+  have raw : (BlsG1Double.Standard.X86_64.layout s).source = (layout c.cpu).first := entry.input
+  have sourceV : (pointRegion (BlsG1Double.Standard.X86_64.layout s).source).Valid := raw.symm ▸ c.sourceValid false
+  have stackV : (BlsG1Double.Standard.X86_64.stackRegion s).Valid := by
     rw [stack]
     exact BlsFp12Conjugate.slice_valid _ _ _ c.stackValid (by change 600 ≤ 1288; decide) (by decide)
-  have outV : (pointRegion (BlsG1Double.X86_64.layout s).destination).Valid := output.symm ▸ c.outputValid
-  have poolV : (BlsG1Double.X86_64.poolRegion origin).Valid := by
-    rw [nested_pool]
-    exact BlsFp12Conjugate.slice_valid _ _ _ c.poolValid (by change 56 ≤ 104; decide) (by decide)
-  have inStack (p : Val) (h : (BlsG1Double.X86_64.stackRegion s).Contains p) :
+  have outV : (pointRegion (BlsG1Double.Standard.X86_64.layout s).destination).Valid := output.symm ▸ c.outputValid
+  have poolV (op : Operation) : (BlsG1Double.Standard.X86_64.poolRegion origin op).Valid := by
+    rw [nested_pool]; exact c.poolValid op
+  have inStack (p : Val) (h : (BlsG1Double.Standard.X86_64.stackRegion s).Contains p) :
       (stackRegion c.cpu).Contains p := by
     rw [stack] at h
     exact BlsFp12Conjugate.slice_inside _ _ _ c.stackValid (by change 600 ≤ 1288; decide) (by decide) _ h
-  have inPool (p : Val) (h : (BlsG1Double.X86_64.poolRegion origin).Contains p) :
-      (poolRegion base).Contains p := by
-    rw [nested_pool] at h
-    exact BlsFp12Conjugate.slice_inside _ _ _ c.poolValid (by change 56 ≤ 104; decide) (by decide) _ h
-  have aliases : (BlsG1Double.X86_64.layout s).destination = (BlsG1Double.X86_64.layout s).source ∨
-      (pointRegion (BlsG1Double.X86_64.layout s).destination).Disjoint (pointRegion (BlsG1Double.X86_64.layout s).source) := by
-    change s.regs.get .rdi = _ ∨ _
+  have aliases : (BlsG1Double.Standard.X86_64.layout s).destination = (BlsG1Double.Standard.X86_64.layout s).source ∨
+      (pointRegion (BlsG1Double.Standard.X86_64.layout s).destination).Disjoint (pointRegion (BlsG1Double.Standard.X86_64.layout s).source) := by
+    change s.regs.get .rsi = _ ∨ _
     rw [entry.output, raw, output]
     exact c.aliases
-  have poolAddress : (BlsG1Double.X86_64.poolRegion origin).base = (poolRegion base).base := by
-    have same := congrArg Region.base (nested_pool base)
-    simpa only [slice, show BitVec.ofNat 64 0 = 0#64 from rfl, BitVec.add_zero] using same
-  have modMatches : Crypto.BlsFpNeg.ARM64.readWords (byteView s.mem)
-      (BlsG1Double.X86_64.poolRegion origin).base = Crypto.BlsFpNeg.modulusWords := by
-    rw [poolAddress]
-    exact (words_view s (poolRegion base).base).symm.trans entry.pool.modulus
-  have invMatches : s.mem.readSize .q ((BlsG1Double.X86_64.poolRegion origin).base + 48#64) =
-      BitVec.ofNat 64 BlsFpMul.negInverse := by
-    rw [poolAddress]
-    exact entry.pool.inverse
   refine ⟨{
     cpu := s
     authority := restrict c.authority sc
@@ -126,10 +108,10 @@ theorem double_invocation {base : Val} (c : Invocation base) {s : Cpu} (entry : 
     stackSource := fun p h => c.stackSource false p ⟨inStack p h.1, (by change (pointRegion (layout c.cpu).first).Contains p; rw [← raw]; exact h.2)⟩
     stackOutput := fun p h => c.stackOutput p ⟨inStack p h.1, output ▸ h.2⟩
     stackLink := ?_
-    stackPool := fun p h => c.stackPool p ⟨inStack p h.1, inPool p h.2⟩
+    stackPool := fun op p h => c.stackPool op p ⟨inStack p h.1, nested_pool base op ▸ h.2⟩
     stackCode := fun r p h => c.stackCode (childImage r) p ⟨inStack p h.1, nested_image base r ▸ h.2⟩
     outLink := ?_
-    outPool := fun p h => c.outPool p ⟨output ▸ h.1, inPool p h.2⟩
+    outPool := fun op p h => c.outPool op p ⟨output ▸ h.1, nested_pool base op ▸ h.2⟩
     outCode := fun r p h => c.outCode (childImage r) p ⟨output ▸ h.1, nested_image base r ▸ h.2⟩
     aliases := aliases
     readSource := ?_
@@ -145,19 +127,19 @@ theorem double_invocation {base : Val} (c : Invocation base) {s : Cpu} (entry : 
     calleeCanonical := ?_
     resumeCanonical := ?_
     canonicalInput := ?_
-    modulusMatches := modMatches
-    inverseMatches := invMatches
+    modulusMatches := fun op => by rw [nested_pool]; exact (words_view s _).symm.trans (entry.pool.modulus op)
+    inverseMatches := by rw [nested_pool]; exact entry.pool.inverse
     scopeAuthority := restricted c.authority sc
   }, rfl, rfl⟩
   · intro r
     have inside := entry.placed.images (childImage r)
-    have address : Image.address base (childImage r) = BlsG1Double.X86_64.Image.address origin r := child_address base r
+    have address : Image.address base (childImage r) = BlsG1Double.Standard.X86_64.Image.address origin r := child_address base r
     rw [address] at inside
     cases r <;> exact inside
   · intro r
     have prior := c.codeRights (childImage r)
     have fit := c.codeExtent (childImage r)
-    have address : Image.address base (childImage r) = BlsG1Double.X86_64.Image.address origin r := child_address base r
+    have address : Image.address base (childImage r) = BlsG1Double.Standard.X86_64.Image.address origin r := child_address base r
     rw [address] at prior
     refine ⟨?_, fun p x w => prior.separate p x.1 w.1⟩
     intro i hi
@@ -170,15 +152,15 @@ theorem double_invocation {base : Val} (c : Invocation base) {s : Cpu} (entry : 
     exact fun p h => c.stackOutput p ⟨spill_inside c p (call_slot_inside c p h.2),h.1⟩
   · intro p hit
     have read := c.readSource false p (by change (pointRegion (layout c.cpu).first).Contains p; rw [← raw]; exact hit)
-    by_cases overlap : (pointRegion (BlsG1Double.X86_64.layout s).destination).Contains p
+    by_cases overlap : (pointRegion (BlsG1Double.Standard.X86_64.layout s).destination).Contains p
     · exact ⟨read.1, read.2, .inr (.inl overlap)⟩
     · exact ⟨read.1, read.2, .inl (.inr (.inr (.inr ⟨hit, overlap⟩)))⟩
   · intro p hit
     have read := c.readStack p (inStack p hit)
     exact ⟨read.1, read.2, .inr (.inr hit)⟩
-  · intro p hit
-    have read := c.readPool p (inPool p hit)
-    exact ⟨read.1, read.2, .inl (.inr (.inl hit))⟩
+  · intro op p hit
+    have read := c.readPool op p (nested_pool base op ▸ hit)
+    exact ⟨read.1, read.2, .inl (.inr (.inl ⟨op,hit⟩))⟩
   · intro p hit
     have read := call_slot_read c p (link ▸ hit)
     exact ⟨read.1, read.2, .inl (.inr (.inr (.inl hit)))⟩
@@ -188,7 +170,7 @@ theorem double_invocation {base : Val} (c : Invocation base) {s : Cpu} (entry : 
   · intro p hit
     have write := c.writeOutput p (output ▸ hit)
     exact ⟨write.1, write.2, .inl hit⟩
-  · rw [show (BlsG1Double.X86_64.layout s).destination = s.regs.get .rdi from rfl, entry.output]
+  · rw [show (BlsG1Double.Standard.X86_64.layout s).destination = s.regs.get .rsi from rfl, entry.output]
     exact c.alignedOutput
   · rw [entry.stack]
     have old := c.alignedStack
@@ -211,34 +193,34 @@ theorem double_invocation {base : Val} (c : Invocation base) {s : Cpu} (entry : 
         ((c.codeRights .mul).code 0 (by decide)).1
     cases op with
     | add =>
-      change canonical (BlsG1Double.X86_64.Image.add.address origin) = true
-      have address : Image.add.address base = BlsG1Double.X86_64.Image.add.address origin :=
+      change canonical (BlsG1Double.Standard.X86_64.Image.add.address origin) = true
+      have address : Image.add.address base = BlsG1Double.Standard.X86_64.Image.add.address origin :=
         child_address base .add
       exact address ▸ additive
     | sub =>
-      change canonical (BlsG1Double.X86_64.Image.sub.address origin) = true
-      have address : Image.sub.address base = BlsG1Double.X86_64.Image.sub.address origin :=
+      change canonical (BlsG1Double.Standard.X86_64.Image.sub.address origin) = true
+      have address : Image.sub.address base = BlsG1Double.Standard.X86_64.Image.sub.address origin :=
         child_address base .sub
       exact address ▸ subtractive
     | mul =>
-      change canonical (BlsG1Double.X86_64.Image.mul.address origin) = true
-      have address : Image.mul.address base = BlsG1Double.X86_64.Image.mul.address origin :=
+      change canonical (BlsG1Double.Standard.X86_64.Image.mul.address origin) = true
+      have address : Image.mul.address base = BlsG1Double.Standard.X86_64.Image.mul.address origin :=
         child_address base .mul
       exact address ▸ multiplicative
   · intro off listed
     have fit : off+5 < Crypto.Keccak256.byteLength (Image.double.bytes) :=
       List.all_eq_true.mp (by decide +kernel :
-        BlsG1Double.x86Calls.all (fun i => decide (i+5 < Crypto.Keccak256.byteLength Image.double.bytes)) = true)
+        BlsG1Double.StandardImage.x86Calls.all (fun i => decide (i+5 < Crypto.Keccak256.byteLength Image.double.bytes)) = true)
         off listed |> of_decide_eq_true
     exact ((c.codeRights .double).code _ fit).1
   · intro i
     change Crypto.BlsFp2Mul.fieldValue (byteView s.mem)
-      ((BlsG1Double.X86_64.layout s).source + BitVec.ofNat 64 (48*i.val)) < modulus
+      ((BlsG1Double.Standard.X86_64.layout s).source + BitVec.ofNat 64 (48*i.val)) < modulus
     rw [raw]
     exact entry.canonical i
 
 structure DoubleDone {base : Val} (c : Invocation base) (s t : Cpu) : Prop where
-  pc : t.rip = resume base 0x27f
+  pc : t.rip = resume base 0x285
   stack : t.regs.get .rsp = (layout c.cpu).work
   first : t.regs.get .rbx = s.regs.get .rbx
   second : t.regs.get .rbp = s.regs.get .rbp
@@ -251,21 +233,21 @@ structure DoubleDone {base : Val} (c : Invocation base) (s t : Cpu) : Prop where
 
 theorem run_double {base : Val} (c : Invocation base) {s : Cpu} (entry : DoubleArrival c s) :
     ∃ t events, LinkedReplay (family base) c.authority s events t ∧ DoubleDone c s t ∧
-      ∃ (child : BlsG1Double.X86_64.Invocation (Image.double.address base)),
-        child.cpu = s ∧ BlsG1Double.X86_64.Transcript child t events := by
+      ∃ (child : BlsG1Double.Standard.X86_64.Invocation (Image.double.address base)),
+        child.cpu = s ∧ BlsG1Double.Standard.X86_64.Transcript child t events := by
   obtain ⟨child, origin, authority⟩ := double_invocation c entry
   subst s
-  obtain ⟨t, events, run, transcript, effect⟩ := BlsG1Double.X86_64.serial child
+  obtain ⟨t, events, run, transcript, effect⟩ := BlsG1Double.Standard.X86_64.serial child
   have localPath : LinkedReplay (family base) child.authority child.cpu events t := lift_double run
   have grants : Subset child.authority c.authority := by
     rw [authority]
     exact restriction_subset _ _
-  have back : t.rip = resume base 0x27f := effect.caller.pc.trans entry.link
+  have back : t.rip = resume base 0x285 := effect.caller.pc.trans entry.link
   have stack : t.regs.get .rsp = (layout c.cpu).work := by
     rw [effect.caller.stack, entry.stack, BitVec.sub_add_cancel]
   have value := effect.value
-  change BlsG1Double.pointValue (byteView t.mem) (child.cpu.regs.get .rdi) =
-    BlsG1Double.reference (BlsG1Double.readPoint (byteView child.cpu.mem) (child.cpu.regs.get .rsi)) at value
+  change BlsG1Double.pointValue (byteView t.mem) (child.cpu.regs.get .rsi) =
+    BlsG1Double.reference (BlsG1Double.readPoint (byteView child.cpu.mem) (child.cpu.regs.get .rdi)) at value
   rw [entry.output, entry.input] at value
   have first := effect.caller.saved (0 : Fin 6)
   have second := effect.caller.saved (1 : Fin 6)
@@ -274,7 +256,7 @@ theorem run_double {base : Val} (c : Invocation base) {s : Cpu} (entry : DoubleA
     child, rfl, transcript⟩
   intro p stack output
   exact effect.outside p (by rwa [nested_stack c entry]) (by
-    change ¬(pointRegion (child.cpu.regs.get .rdi)).Contains p
+    change ¬(pointRegion (child.cpu.regs.get .rsi)).Contains p
     rwa [entry.output])
 
 end Crypto.BlsG1AddAffine.X86_64

@@ -4,7 +4,7 @@ set_option autoImplicit false
 
 namespace Crypto.BlsG1AddAffine.RISCV64
 
-open Crypto.BlsG1Double (pointRegion)
+open Crypto.BlsG1Double (pointRegion Operation)
 open Crypto.RISCV64 (Addr CPU Memory Access)
 open Crypto.Baseline (Region)
 open Crypto.HMACSHA256.RISCV64 (allPerm_eq_of_perm)
@@ -34,8 +34,8 @@ private theorem write_slice {m : Memory} {region : Region} (writes : WriteWindow
   rw [BitVec.add_assoc, ← BitVec.ofNat_add]
   exact writes (offset + i) (by omega) (by change i + 8  ≤  width at bound; omega)
 
-theorem entry_windows {base : Addr} (c : Invocation base) : Windows (layout c.cpu) (poolRegion c.cpu) c.cpu.mem := by
-  refine ⟨c.readSource, ?_, ?_, ?_, ?_, c.readPool⟩
+theorem entry_windows {base : Addr} (c : Invocation base) (op : Operation) : Windows (layout c.cpu) (poolRegion c.cpu op) c.cpu.mem := by
+  refine ⟨c.readSource, ?_, ?_, ?_, ?_, c.readPool op⟩
   · rw [work_slice]
     exact read_slice c.readStack 672 624 (by decide) (by change 1296 ≤ 1408; decide)
   · rw [work_slice]

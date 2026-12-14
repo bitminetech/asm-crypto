@@ -41,12 +41,12 @@ private theorem double_keeps_saved {base : Word} (c : Invocation base)
 
 structure DoubleTrace (base : Word) (initial s out : State) (events : List InstructionObservation) : Prop where
   fragments :
-    ∃ (args child tail : List InstructionObservation) (returned restricted : State) (call : BlsG1Double.ARM64.Invocation (doubleBase base)),
+    ∃ (args child tail : List InstructionObservation) (returned restricted : State) (call : BlsG1Double.Standard.ARM64.Invocation (doubleBase base)),
       args = Crypto.HMACSHA256.ARM64.decodedEvents doubleArgs s ++
         [instructionObservation doubleCall (doubleArguments s)] ∧
       AtDouble base initial (doubleEntered s) ∧
       call.cpu = view (nestedScope base (doubleEntered s)) (doubleEntered s) ∧
-      BlsG1Double.ARM64.Transcript (doubleBase base) call.cpu restricted child ∧
+      BlsG1Double.Standard.ARM64.Transcript (doubleBase base) call.cpu restricted child ∧
       Replay (Image.wrapper.program base) returned [.b 512] tail out ∧
       returned.pc = base+452#64 ∧ returned.sp = s.sp ∧ events = (args ++ child) ++ tail
 
@@ -97,9 +97,9 @@ theorem emit_double {base : Word} (c : Invocation base) {s : State}
     rw [viewOut] at value
     -- The borrowed view restricts access, while the point bytes agree.
     change pointValue (view (nestedScope base (doubleEntered s)) returned).mem
-      ((doubleEntered s).readReg64 .x0) =
+      ((doubleEntered s).readReg64 .x1) =
         BlsG1Double.reference (readPoint (view (nestedScope base (doubleEntered s)) (doubleEntered s)).mem
-          ((doubleEntered s).readReg64 .x1)) at value
+          ((doubleEntered s).readReg64 .x0)) at value
     rw [double_point_view, double_source_view, atCall.dst, atCall.src, double_entered_memory] at value
     exact value
   · intro p stackAway outputAway

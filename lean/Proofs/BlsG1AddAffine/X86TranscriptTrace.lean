@@ -14,7 +14,7 @@ open Crypto.ChaCha20.X86_64 (execute)
 open Crypto.AES128CTR.X86_64 (PublicRegisters observations ctrAccesses caller_return_public)
 open Crypto.BlsG1Double (pointValue)
 open Crypto.HMACSHA256.X86_64 (returnCode popInstruction)
-open Crypto.BlsG1Add.X86_64 (clear_register)
+open Crypto.BlsG1Add.Standard.X86_64 (clear_register)
 
 private theorem raw_public {s t : Cpu} (same : SamePublic s t) :
     pointValue (byteView s.mem) (layout s).first = pointValue (byteView t.mem) (layout t).first := by
@@ -66,8 +66,8 @@ private theorem one_register {r : GPR} {s t : Cpu} (pc : s.rip = t.rip)
   ⟨pc,fun _ mem => (List.mem_singleton.mp mem).symm ▸ one⟩
 
 private theorem jump_public {s t : Cpu} (site : Nat) (pc : s.rip = t.rip) :
-    wrapperEvents [jump site 0x679] s = wrapperEvents [jump site 0x679] t := by
-  change [(s.rip,jump site 0x679,[])] = [(t.rip,jump site 0x679,[])]
+    wrapperEvents [jump site 0x67f] s = wrapperEvents [jump site 0x67f] t := by
+  change [(s.rip,jump site 0x67f,[])] = [(t.rip,jump site 0x67f,[])]
   rw [pc]
 
 private theorem affine_public {base : Val} {a b : Invocation base} {s t : Cpu} {left right : List Event}
@@ -85,7 +85,7 @@ private theorem affine_public {base : Val} {a b : Invocation base} {s t : Cpu} {
   rw [phase1,phase2,jump_public _ (zL.pc.trans zR.pc.symm)]
 
 private theorem inverse_public {base : Val} {a b : Invocation base} {s t : Cpu} {left right : List Event}
-    (same : SamePublic a.cpu b.cpu) (l : AtWrapper a s 0x289) (r : AtWrapper b t 0x289)
+    (same : SamePublic a.cpu b.cpu) (l : AtWrapper a s 0x28f) (r : AtWrapper b t 0x28f)
     (one : InverseTrace a s left) (two : InverseTrace b t right) : left = right := by
   obtain ⟨xL,yL,zL,rfl⟩ := one.fragments
   obtain ⟨xR,yR,zR,rfl⟩ := two.fragments
@@ -100,7 +100,7 @@ private theorem inverse_public {base : Val} {a b : Invocation base} {s t : Cpu} 
     jump_public _ (zL.pc.trans zR.pc.symm)]
 
 private theorem double_public {base : Val} {a b : Invocation base} {s t : Cpu} {left right : List Event}
-    (same : SamePublic a.cpu b.cpu) (p : AtWrapper a s 0x279) (q : AtWrapper b t 0x279)
+    (same : SamePublic a.cpu b.cpu) (p : AtWrapper a s 0x27f) (q : AtWrapper b t 0x27f)
     (one : DoubleTrace a s left) (two : DoubleTrace b t right) : left = right := by
   obtain ⟨argsL,childL,entryL,outL,callL,seenL,arrivalL,returnL,sameL,transcriptL,rfl⟩ := one.fragments
   obtain ⟨argsR,childR,entryR,outR,callR,seenR,arrivalR,returnR,sameR,transcriptR,rfl⟩ := two.fragments
@@ -111,18 +111,18 @@ private theorem double_public {base : Val} {a b : Invocation base} {s t : Cpu} {
     simp (config := {decide := true}) [doubleArgs,wrapperEvents,Crypto.KzgBitReversal.X86_64.move,
       step_mov_reg_reg,Cpu.getReg,Value.trunc_q,Value.writeView_q,Regs.get_set_ne,p.ready.live,q.ready.live,
       pc,sp,Crypto.P256.ModAdd.X86_64.dataAccesses,Crypto.X86_64.dataAccesses,Crypto.X86_64.operandAccess]
-    change (step (Crypto.Poly1305.X86_64.move .rdi .rbx) s).rip =
-      (step (Crypto.Poly1305.X86_64.move .rdi .rbx) t).rip
+    change (step (Crypto.Poly1305.X86_64.move .rdi .rbp) s).rip =
+      (step (Crypto.Poly1305.X86_64.move .rdi .rbp) t).rip
     rw [Crypto.Poly1305.X86_64.move_effect _ _ _ p.ready.live,
       Crypto.Poly1305.X86_64.move_effect _ _ _ q.ready.live,pc]
-  have nested : BlsG1Double.X86_64.SamePublic callL.cpu callR.cpu := by
+  have nested : BlsG1Double.Standard.X86_64.SamePublic callL.cpu callR.cpu := by
     rw [sameL,sameR]
     exact ⟨arrivalL.pc.trans arrivalR.pc.symm,
       arrivalL.stack.trans ((congrArg (fun l => l.work-8#64) same.layout).trans arrivalR.stack.symm),
       arrivalL.input.trans ((congrArg Layout.first same.layout).trans arrivalR.input.symm),
       arrivalL.output.trans ((congrArg Layout.destination same.layout).trans arrivalR.output.symm),
       arrivalL.link.trans arrivalR.link.symm⟩
-  rw [header,BlsG1Double.X86_64.transcript_public callL callR nested transcriptL transcriptR,
+  rw [header,BlsG1Double.Standard.X86_64.transcript_public callL callR nested transcriptL transcriptR,
     jump_public _ (returnL.pc.trans returnR.pc.symm)]
 
 private theorem after_x_public {base : Val} {a b : Invocation base} {s t : Cpu} {e f : List Event}

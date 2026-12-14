@@ -1,4 +1,4 @@
-import Proofs.BlsG1AddAffine.X86Dispatch
+import Proofs.BlsG1AddAffine.X86PlanSite
 
 set_option autoImplicit false
 set_option maxRecDepth 28000
@@ -13,53 +13,6 @@ open Crypto.X86_64.Linked (LinkedReplay)
 open Crypto.BlsFpNeg (modulus)
 open Crypto.Keccak256 (byteLength)
 
-structure AtWrapper {base : Val} (c : Invocation base) (s : Cpu) (off : Nat) : Prop where
-  ready : BeforeSite base c s off
-  pool : Pool base s
-
-structure StageWalk {base : Val} (c : Invocation base) (stage : Stage) (off : Nat)
-    (s : Cpu) (events : List Event) : Prop where
-  fragments : ∃ before body,
-    LinkedReplay (family base) c.authority s before (nestedEntry base stage off s) ∧
-    before.length = (arguments stage).length+1 ∧
-    before = wrapperEvents (arguments stage) s ++
-      [((prepared stage s).rip, call stage off, [⟨true,(prepared stage s).regs.get .rsp-8#64,8⟩])] ∧
-    AtLeaf (layout c.cpu) stage (nestedEntry base stage off s) ∧
-    (nestedEntry base stage off s).rip = callee base stage ∧
-    LeafReplay c stage.operation (nestedEntry base stage off s) body ∧
-    events = before ++ body
-
-theorem run_site {base : Val} (c : Invocation base) (stage : Stage) {off site : Nat} {s : Cpu}
-    (atStart : AtWrapper c s off) (address : off + argumentBytes stage = site)
-    (checked : checkFragment off (arguments stage) = true)
-    (decoded : instructionAt site = some (call stage site))
-    (fits : site+5 ≤ byteLength x86Instructions) (bound : site < 2^64)
-    (calleeOK : canonical (callee base stage) = true) (returnOK : canonical (resume base site) = true)
-    (left : operandValue (layout c.cpu) (byteView s.mem) stage.left < modulus)
-    (right : operandValue (layout c.cpu) (byteView s.mem) stage.right < modulus) :
-    let out := outputState base stage site s
-    ∃ trace, LinkedReplay (family base) c.authority s trace out ∧ StageWalk c stage site s trace ∧
-      AtWrapper c out (site+5) ∧ StageEffect (layout c.cpu) stage (byteView s.mem) (byteView out.mem) := by
-  let entry := nestedEntry base stage site s
-  let out := outputState base stage site s
-  obtain ⟨prefixTrace,head,count,seen,placedOn,maps,live,pc,mem⟩ :=
-    enter_call c stage atStart.ready address checked decoded fits bound calleeOK
-  have returnLink := after_call_link c placedOn mem
-  have safe : canonical (entry.mem.readSize .q (entry.regs.get .rsp)) = true := by
-    rw [returnLink]; exact returnOK
-  obtain ⟨bodyTrace,body,ordinary,⟨result⟩,registers,value⟩ :=
-    dispatch_leaf c stage placedOn maps pc live (pool_kept c head atStart.pool) safe (enter_frame c mem) left right
-  have both := head.append body
-  have sp : out.regs.get .rsp = (layout c.cpu).work := by
-    have stack : out.regs.get .rsp = entry.regs.get .rsp+8#64 := result.stack
-    rw [stack,placedOn.stack,BitVec.sub_add_cancel]
-  have back : out.rip = base+BitVec.ofNat 64 (site+5) := result.returns.trans returnLink
-  have pointers : Pointers (layout c.cpu) out := ⟨registers.left.trans placedOn.first, registers.right.trans placedOn.second,
-    registers.out.trans placedOn.output,sp⟩
-  exact ⟨_,both,⟨_,_,head,count,seen,placedOn,pc,ordinary,rfl⟩,
-    ⟨⟨back,pointers,atStart.ready.placed.after both c.codeRights,result.live⟩,pool_kept c body (pool_kept c head atStart.pool)⟩,
-    value⟩
-
 def replaySites : List (Stage × Nat) → Nat → Nat → Bool
   | [], off, end_ => off == end_
   | (stage, site) :: tail, off, end_ =>
@@ -67,8 +20,8 @@ def replaySites : List (Stage × Nat) → Nat → Nat → Bool
       decide (instructionAt site = some (call stage site)) &&
       decide (site+5 ≤ byteLength x86Instructions) && decide (site < 2^64) && replaySites tail (site+5) end_
 
-theorem full_sites : replaySites projectionSites 0x140 0x189 = true ∧
-    replaySites genericSites 0x32f 0x572 = true := by decide +kernel
+theorem full_sites : replaySites projectionSites 0x140 0x18f = true ∧
+    replaySites genericSites 0x335 0x578 = true := by decide +kernel
 
 theorem same_stages : sites.map Prod.fst = projectionStages ++ genericStages := by decide +kernel
 

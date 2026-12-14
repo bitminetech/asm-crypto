@@ -64,7 +64,7 @@ def nestedEntry (base : Val) (stage : Stage) (off : Nat) (s : Cpu) :=
 theorem enter_call {base : Val} (c : Invocation base) {s : Cpu} (stage : Stage) {start off : Nat}
     (before : BeforeSite base c s start) (site : start + argumentBytes stage = off)
     (args : checkFragment start (arguments stage) = true)
-    (decoded : instructionAt off = some (call stage off)) (offsetFits : off+5 ≤ byteLength x86Instructions)
+    (decoded : decodeAt off = some (call stage off)) (offsetFits : off+5 ≤ byteLength x86Instructions)
     (fit : off < 2^64) (target : canonical (callee base stage) = true) :
     let child := nestedEntry base stage off s
     ∃ trace, LinkedReplay (family base) c.authority s trace child ∧
@@ -104,7 +104,7 @@ theorem enter_call {base : Val} (c : Invocation base) {s : Cpu} (stage : Stage) 
       rw [rsp]
       exact c.writeStack _ (spill_inside c _ (call_slot_inside c _
         (caller_region_contains_offset _ (call_slot_valid c) j range)))
-  have here : memoryDecode off = some instruction := (decode_at_eq off).trans decoded
+  have here : decodeAt off = some instruction := (decode_at_eq off).trans decoded
   have fetched := fetch_loaded (preparedImage.images .wrapper) callPC fit here
   have returned := call_effect base stage off ready callPC argInfo.live target
   have followed : LinkedReplay (family base) c.authority ready [(ready.rip,instruction,data)] final := by

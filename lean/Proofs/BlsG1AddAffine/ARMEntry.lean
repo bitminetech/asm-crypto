@@ -54,9 +54,9 @@ def entered (stage : Stage) (offset : Nat) (s : Arm64.State) : Arm64.State :=
 
 structure Prepared (l : Layout) (stage : Stage) (s t : Arm64.State) : Prop where
   pointers : Pointers l t
-  output : t.readReg64 .x0 = (workSlot l stage.output).base
-  left : t.readReg64 .x1 = (stage.left.region l).base
-  right : t.readReg64 .x2 = (stage.right.region l).base
+  output : t.readReg64 .x2 = (workSlot l stage.output).base
+  left : t.readReg64 .x0 = (stage.left.region l).base
+  right : t.readReg64 .x1 = (stage.right.region l).base
   memory : t.mem = s.mem
   pc : t.pc = s.pc + 12#64
   live : t.status = s.status
@@ -88,8 +88,8 @@ theorem entered_effect (l : Layout) (stage : Stage) (s : Arm64.State) (p : Point
     (base : Word) (offset : Nat) (offsetEnough : 12 ≤ offset)
     (pc : s.pc = base + BitVec.ofNat 64 (offset - 12)) :
     let t := entered stage offset s
-    Pointers l t ∧ t.readReg64 .x0 = (workSlot l stage.output).base ∧
-    t.readReg64 .x1 = (stage.left.region l).base ∧ t.readReg64 .x2 = (stage.right.region l).base ∧
+    Pointers l t ∧ t.readReg64 .x2 = (workSlot l stage.output).base ∧
+    t.readReg64 .x0 = (stage.left.region l).base ∧ t.readReg64 .x1 = (stage.right.region l).base ∧
     t.mem = s.mem ∧ t.status = s.status ∧
     t.pc = base + BitVec.ofInt 64 (delta stage.operation) ∧
     t.readReg64 .lr = base + BitVec.ofNat 64 (offset + 4) := by

@@ -43,7 +43,9 @@ inductive StagesWalk (c : CPU) : List (Stage × Nat) → CPU → List (List Acce
 theorem run_plan {base : Addr} (c : Invocation base) {plan : List (Stage × Nat)}
     {s : CPU} {offset finish : Nat} {first : Fin 3 → Nat} {second : Fin 2 → Nat}
     {work result : Fin 13 → Option Nat}
-    (code : replaySites plan offset finish = true) (atStart : AtWrapper c.cpu s offset)
+    (code : replaySites plan offset finish = true)
+    (belongs : ∀ stage ∈ plan.map Prod.fst, stage ∈ projectionStages ++ genericStages)
+    (atStart : AtWrapper c.cpu s offset)
     (view : View (layout c.cpu) s.mem first second work)
     (p : ∀ i, first i < modulus) (q : ∀ i, second i < modulus) (temps : WorkCanonical work)
     (calculated : runPlan Operation.residue first second work (plan.map Prod.fst) = some result) :
@@ -57,6 +59,9 @@ theorem run_plan {base : Addr} (c : Invocation base) {plan : List (Stage × Nat)
     exact ⟨s,[],.nil _,.nil _,same ▸ atStart,resultSame ▸ view,.nil _⟩
   | cons pair tail ih =>
     obtain ⟨stage,site⟩ := pair
+    have separate := plan_disjoint stage (belongs stage (List.mem_cons_self ..))
+    have rest : ∀ a ∈ tail.map Prod.fst, a ∈ projectionStages ++ genericStages :=
+      fun a h => belongs a (List.mem_cons_of_mem _ h)
     simp only [replaySites,Bool.and_eq_true,beq_iff_eq] at code
     obtain ⟨⟨⟨address,siteEven⟩,fragment⟩,tailCode⟩ := code
     have baseEven : c.cpu.pc.toNat % 2 = 0 := c.placed.even .wrapper
@@ -76,7 +81,7 @@ theorem run_plan {base : Addr} (c : Invocation base) {plan : List (Stage × Nat)
           rw [view.read a]; exact read_canonical p q temps a
         have rv : operandValue (layout c.cpu) s.mem stage.right < modulus := by
           rw [view.read b]; exact read_canonical p q temps b
-        obtain ⟨linked,next,effect⟩ := stage_run c stage atStart address fragment even lv rv
+        obtain ⟨linked,next,effect⟩ := stage_run c stage atStart address fragment even separate.1 separate.2 lv rv
         have visible := effect.updates_view view (layout_valid c) a b
         have newTemps : WorkCanonical (fun i => if i = stage.output then some (stage.operation.residue x y) else work i) := by
           intro i n seen
@@ -88,7 +93,7 @@ theorem run_plan {base : Addr} (c : Invocation base) {plan : List (Stage × Nat)
           · rw [if_neg here] at seen
             exact temps i n seen
         obtain ⟨out,rest,tailPath,traced,final,output,writes⟩ :=
-          ih tailCode next visible newTemps (by simpa [runPlan,a,b] using calculated)
+          ih tailCode rest next visible newTemps (by simpa [runPlan,a,b] using calculated)
         have before : AtWrapper c.cpu s (site-argumentBytes stage) :=
           (show offset = site-argumentBytes stage by omega) ▸ atStart
         exact ⟨out,_,linked.append tailPath,.cons before rfl traced,final,output,.cons effect writes⟩

@@ -2,6 +2,7 @@
 """Bind mixed G1 addition and its caller edges on all seven native targets."""
 
 import argparse
+from concurrent.futures import ThreadPoolExecutor
 import json
 from pathlib import Path
 import subprocess
@@ -18,10 +19,10 @@ import check_bls_g1_double_linked_images as double
 
 LEAF = "crypto_bls_g1_add_affine"
 MODEL = "lean/Models/BlsG1AddAffineImage.lean"
-SIZES = {"arm64": 0x3E8, "x86_64": 0x68D, "riscv64": 0x2AC}
+SIZES = {"arm64": 0x3E8, "x86_64": 0x693, "riscv64": 0x2AC}
 CALLERS = {
-    "crypto_bls_aggregate_keys": {"arm64": 0x150, "x86_64": 0x239, "riscv64": 0xFC},
-    "crypto_bls_fast_aggregate_verify_cached": {"arm64": 0x2FC, "x86_64": 0x4BE, "riscv64": 0x1F4},
+    "crypto_bls_aggregate_keys": {"arm64": 0x150, "x86_64": 0x240, "riscv64": 0xF2},
+    "crypto_bls_fast_aggregate_verify_cached": {"arm64": 0x2C4, "x86_64": 0x40C, "riscv64": 0x1D0},
 }
 OPERATIONS = ("add", "sub", "mul")
 ORDER = ("mul", "mul", "mul", "mul", "double",
@@ -46,19 +47,28 @@ def caller_region(path, os_name, isa, caller, size, nm):
     return entry, reader(path, isa, entry, size, leaf=caller)
 
 
-def inspect(path, os_name, isa, scalar_models, nm, objdump):
+def inspect(path, os_name, isa, nm, objdump):
     entry, raw = region(os_name, path, isa, LEAF, SIZES[isa], nm)
     code = double.sub.chunks(path, entry, raw, isa, objdump)
-    targets = {
-        name: double.bind_callee(path, os_name, isa, callee, scalar_models[callee], nm)
-        for name, callee in zip(OPERATIONS, double.CALLEES)
-    }
-    targets["double"], _ = region(os_name, path, isa, double.LEAF, double.SIZES[isa], nm)
-    double.inspect(path, os_name, isa, scalar_models, nm, objdump)
+    labels = ["crypto_bls_fp_" + op + "_standard" for op in OPERATIONS] + [
+        "crypto_bls_g1_double", "crypto_bls_g1_add"]
+    symbols = {}
+    for line in subprocess.check_output([nm, "-n", path], text=True).splitlines():
+        row = line.split()
+        if len(row) != 3 or row[-1].removeprefix("_") not in labels:
+            continue
+        name = row[-1].removeprefix("_")
+        require(name not in symbols and row[1] in ("t", "T"), f"{path}: ambiguous {name}")
+        symbols[name] = int(row[0], 16)
+    require(set(symbols) == set(labels), f"{path}: missing mixed-addition targets")
+    targets = dict(zip((*OPERATIONS, "double"), (symbols[key] for key in labels[:-1]), strict=True))
+    if isa == "riscv64":
+        require(double.sub.elf_executable_bytes(path, entry + len(raw), 2) == bytes.fromhex("0100"),
+                f"{path}: mixed-addition return fetch suffix differs")
     branches = calls(code, entry, isa)
     require([callee for _, callee in branches] == [targets[name] for name in ORDER],
             f"{path}: unexpected ordered affine-addition callees")
-    one = targets["add"] + scalar_models[double.add][isa][1] + 56
+    one = symbols["crypto_bls_g1_add"] + {"arm64": 54336, "x86_64": 67528, "riscv64": 38448}[isa]
     if os_name == "linux":
         one_bytes = double.sub.elf_executable_bytes(path, one, 48)
     else:
@@ -86,7 +96,7 @@ def inspect(path, os_name, isa, scalar_models, nm, objdump):
 
 def image_source(images):
     lines = ["namespace Crypto.BlsG1AddAffine", ""]
-    for isa, tag in (("arm64", "arm64"), ("x86_64", "x86"), ("riscv64", "riscv")):
+    for isa, tag in (("arm64", "arm64"), ("x86_64", "x86"), ("riscv64", "riscv"), ("x86_64-adx", "x86ADX")):
         code, sites, deltas, one, caller_sites = images[isa]
         lines.append(f"def {tag}Calls : List Nat := {list(sites)}")
         for name, delta in zip(("Add", "Sub", "Mul", "Double"), deltas):
@@ -102,43 +112,61 @@ def image_source(images):
 
 def check(build, nm, root, *, objdump="llvm-objdump", lld="ld.lld", lld_link="lld-link",
           ld64="ld64.lld", generate=None):
-    double.check(build, nm, root, objdump=objdump, lld=lld, lld_link=lld_link, ld64=ld64)
-    models = {
-        callee: callee.verify(build, nm, objdump, lld, lld_link, ld64)[1]
-        for callee in double.CALLEES
-    }
-    images, report = {}, {}
-    with TemporaryDirectory() as temporary:
-        for isa in SIZES:
-            for os_name in ("linux",) if isa == "riscv64" else ("linux", "windows", "macos"):
-                target = f"{os_name}-{isa}"
-                folder = build / target
-                obj, archive = folder / double.add.MEMBER, folder / "libasm-crypto.a"
-                standalone, raw_archive = obj.read_bytes(), archive.read_bytes()
+    # Run the standard doubling and field checks isolated from the legacy
+    # verifier's module-level image selection.
+    verify = Path(__file__).with_name("check_bls_g1_double_standard_images.py")
+    driver = """import sys,json,importlib.util
+from pathlib import Path
+spec = importlib.util.spec_from_file_location("g1_double_standard", sys.argv[1])
+module = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(module)
+print(json.dumps(module.check(Path(sys.argv[2]), sys.argv[3], Path(sys.argv[4]))))"""
+    children = json.loads(subprocess.check_output(
+        [sys.executable, "-I", "-c", driver, verify, build, nm, root], text=True))
+
+    def inspect_isa(isa):
+        images, report = {}, {}
+        with TemporaryDirectory() as temporary:
+            for target, child in children.items():
+                normal = target.removesuffix("-sha")
+                os_name, arch = normal.split("-", 1)
+                if arch != isa:
+                    continue
+                suffix = target[len(normal):]
+                folder = build / normal
+                archive = folder / f"libasm-crypto{suffix}.a"
                 export = ("_" if os_name == "macos" else "") + double.add.EXPORTED
-                require(BINDER.archive_object(raw_archive, double.add.MEMBER) == standalone,
-                        f"{target}: archive member differs")
-                selected = BINDER.archive_binding(os_name, raw_archive, standalone, export.encode(), double.add.MEMBER)
                 probe = Path(temporary) / target
                 relink(isa, os_name, archive, probe, export, lld, lld_link, ld64)
-                model = inspect(probe, os_name, isa, models, nm, objdump)
-                require(images.setdefault(isa, model) == model, f"{target}: shared affine-addition image differs")
-                if os_name != "macos":
-                    runner = folder / ("runner" if os_name == "linux" else "runner.exe")
-                    require(inspect(runner, os_name, isa, models, nm, objdump) == model,
-                            f"{target}: runner affine-addition image differs")
-                report[target] = {
-                    "archive_sha256": BINDER.sha256(raw_archive), "object_sha256": BINDER.sha256(standalone),
-                    "relink_sha256": BINDER.sha256(probe.read_bytes()), "archive_member_offset": selected,
+                model = inspect(probe, os_name, isa, nm, objdump)
+                key = "x86_64-adx" if suffix and isa == "x86_64" else isa
+                require(images.setdefault(key, model) == model, f"{target}: mixed-addition model differs")
+                record = {
+                    "archive_sha256": child["archive_sha256"], "object_sha256": child["object_sha256"],
+                    "relink_sha256": BINDER.sha256(probe.read_bytes()), "child": child,
                     "code_sha256": BINDER.sha256(b"".join(model[0])), "call_sites": model[1],
-                    "callee_deltas": model[2], "caller_sites": model[4],
+                    "callee_deltas": model[2], "caller_sites": model[4], "one_delta": model[3],
                 }
-    generated = image_source(images)
-    if generate is not None:
-        generate.write_text(generated)
+                if os_name != "macos":
+                    runner = folder / ("runner" + suffix + (".exe" if os_name == "windows" else ""))
+                    require(inspect(runner, os_name, isa, nm, objdump) == model,
+                            f"{target}: runner mixed-addition image differs")
+                    record["runner_sha256"] = BINDER.sha256(runner.read_bytes())
+                report[target] = record
+        return images, report
+
+    images, report = {}, {}
+    with ThreadPoolExecutor(max_workers=3) as pool:
+        for models, entries in pool.map(inspect_isa, SIZES):
+            images.update(models)
+            report.update(entries)
+    require(len(report) == 13 and len(images) == 4, "missing mixed-addition profiles")
+    source = image_source(images)
+    if generate:
+        generate.write_text(source)
     else:
-        require((root / MODEL).read_text() == generated, "checked affine-addition image differs")
-    return report
+        require(source == (root / MODEL).read_text(), "mixed-addition image differs from Lean")
+    return json.loads(json.dumps(report))
 
 
 if __name__ == "__main__":

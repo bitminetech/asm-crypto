@@ -6,7 +6,7 @@ namespace Crypto.BlsG1AddAffine.RISCV64
 
 open Crypto.RISCV64 (CPU Addr Access)
 open Crypto.AES128CTR.RISCV64 (observations_length)
-open Crypto.BlsG1Add.RISCV64 (scanCode)
+open Crypto.BlsG1Add.Standard.RISCV64 (scanCode)
 open Crypto.BlsFp12Conjugate.RISCV64 (copyLoop loopObservations)
 
 private theorem scan_count (compare : Bool) (s : CPU) (n : Nat) :
@@ -49,15 +49,15 @@ private theorem stage_count {i s out : CPU} {plan : List (Stage × Nat)} {events
   | nil => rfl
   | cons _ _ _ ih => simp only [List.length_append,siteEvents,observations_length,stageCount,ih]
 
-def maxTail : Nat := stageCount genericSites + BlsG1Double.RISCV64.traceBound + 400
+def maxTail : Nat := stageCount genericSites + BlsG1Double.Standard.RISCV64.traceBound + 400
 
 def traceBound : Nat := capture.length + 150 + stageCount projectionSites + maxTail + release.length
 
 private theorem double_count {base : Addr} {c : Invocation base} {s : CPU} {events : List (List Access)}
-    (trace : DoubleTrace c s events) : events.length = doubleCode.length + BlsG1Double.RISCV64.traceBound + 1 := by
+    (trace : DoubleTrace c s events) : events.length = doubleCode.length + BlsG1Double.Standard.RISCV64.traceBound + 1 := by
   obtain ⟨_,_,_,_,_,_,_,ran,rfl⟩ := trace.fragments
   simp only [List.length_append,observations_length,aesOps,List.length_map,List.length_singleton,
-    BlsG1Double.RISCV64.transcript_count ran]
+    BlsG1Double.Standard.RISCV64.transcript_count ran]
 
 private theorem after_x_count {base : Addr} {c : Invocation base} {s : CPU} {events : List (List Access)}
     (trace : AfterX c s events) : events.length ≤ maxTail := by

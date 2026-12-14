@@ -1,9 +1,12 @@
+import sys
 import json
 import re
 from tempfile import TemporaryDirectory
 import unittest
 from pathlib import Path
 from unittest.mock import patch
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from hmac_equal import BLS_G1_ADD, BLS_G1_ADD_AFFINE, BLS_G1_ADD_SELECT, BLS_FP_NEG, expected_statement, source_digest
 from proof_replay_evidence import RECIPES
@@ -105,11 +108,13 @@ class BlsG1AddRegistrationTests(unittest.TestCase):
         self.assertEqual(proof.functions, ("crypto_bls_g1_add_affine",))
         self.assertEqual(len(proof.targets), 7)
         statement = expected_statement(proof)
-        self.assertEqual(statement.count(".bls_g1_add_affine.equal"), 3)
+        self.assertEqual(statement.count(".bls_g1_add_affine.equal"), 4)
+        self.assertEqual(len(proof.claims), 13)
+        self.assertIn("G1.add", statement)
         self.assertNotIn(".bls_g1_add.equal", statement)
 
         scope = json.loads((ROOT / "lean/verification-scope.json").read_text())["bls_g1_add_affine_equal"]
-        self.assertEqual(sorted(scope["targets"]), sorted(proof.targets))
+        self.assertEqual(sorted(scope["targets"]), sorted(proof.claims))
         for target, entry in scope["targets"].items():
             claim = entry["theorems"]["crypto_bls_g1_add_affine"]
             self.assertIn(claim, statement, target)

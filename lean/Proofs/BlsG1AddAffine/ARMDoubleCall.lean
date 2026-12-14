@@ -17,8 +17,8 @@ open Crypto.BlsFpNeg (modulus)
 def doubleArguments (s : Arm64.State) : Arm64.State := runDecoded doubleArgs s
 
 structure DoublerArgumentFacts (s t : Arm64.State) : Prop where
-  dst : t.readReg64 .x0 = s.readReg64 .x19
-  src : t.readReg64 .x1 = s.readReg64 .x20
+  dst : t.readReg64 .x1 = s.readReg64 .x19
+  src : t.readReg64 .x0 = s.readReg64 .x20
   x19 : t.readReg64 .x19 = s.readReg64 .x19
   x20 : t.readReg64 .x20 = s.readReg64 .x20
   x21 : t.readReg64 .x21 = s.readReg64 .x21

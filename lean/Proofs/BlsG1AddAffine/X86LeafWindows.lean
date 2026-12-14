@@ -14,13 +14,13 @@ theorem result_write {base : Val} (c : Invocation base) (i : Fin 13) :
     CanWrite (workSlot (layout c.cpu) i) c.authority :=
   fun p h => c.writeStack p (work_inside c p (workSlot_inside (layout_valid c) i p h))
 
-theorem result_pool {base : Val} (c : Invocation base) (i : Fin 13) :
-    (workSlot (layout c.cpu) i).Disjoint (poolRegion base) :=
-  fun p h => c.stackPool p ⟨work_inside c p (workSlot_inside (layout_valid c) i p h.1), h.2⟩
+theorem result_pool {base : Val} (c : Invocation base) (i : Fin 13) (op : Crypto.BlsG1Double.Operation) :
+    (workSlot (layout c.cpu) i).Disjoint (poolRegion base op) :=
+  fun p h => c.stackPool op p ⟨work_inside c p (workSlot_inside (layout_valid c) i p h.1), h.2⟩
 
-theorem spill_pool {base : Val} (c : Invocation base) :
-    (layout c.cpu).spill.Disjoint (poolRegion base) :=
-  fun p h => c.stackPool p ⟨spill_inside c p h.1, h.2⟩
+theorem spill_pool {base : Val} (c : Invocation base) (op : Crypto.BlsG1Double.Operation) :
+    (layout c.cpu).spill.Disjoint (poolRegion base op) :=
+  fun p h => c.stackPool op p ⟨spill_inside c p h.1, h.2⟩
 
 theorem spill_operand {base : Val} (c : Invocation base) (op : Operand) :
     (layout c.cpu).spill.Disjoint (op.region (layout c.cpu)) := by

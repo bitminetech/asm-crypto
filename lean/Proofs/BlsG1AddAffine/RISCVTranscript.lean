@@ -20,10 +20,10 @@ def projectionCheck (i : CPU) (y : Bool) : Bool :=
 structure DoubleTrace {base : Addr} (c : Invocation base) (s : CPU) (events : List (List Access)) : Prop where
   fragments :
     ∃ (middle : List (List Access)) (returned restricted : CPU)
-      (nested : BlsG1Double.RISCV64.Invocation (Image.double.addr c.cpu)),
+      (nested : BlsG1Double.Standard.RISCV64.Invocation (Image.double.addr c.cpu)),
       AtDouble c (execute doubleCode s) ∧ DoubleDone c (execute doubleCode s) returned ∧
       nested.cpu = view (nestedScope (execute doubleCode s)) (execute doubleCode s) ∧
-      BlsG1Double.RISCV64.Transcript nested restricted middle ∧
+      BlsG1Double.Standard.RISCV64.Transcript nested restricted middle ∧
       events = (observations (aesOps doubleCode) s ++ middle) ++ observations (aesOps [jumpExit 0x122]) returned
 
 inductive AfterX {base : Addr} (c : Invocation base) : CPU → List (List Access) → Prop where

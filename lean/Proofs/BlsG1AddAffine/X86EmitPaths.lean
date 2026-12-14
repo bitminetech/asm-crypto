@@ -36,10 +36,9 @@ private theorem one_pool_preserved {base : Val} (c : Invocation base) {a b : Cpu
     (frame : ∀ p, ¬(pointRegion (layout c.cpu).destination).Contains p → b.mem.read p = a.mem.read p) :
     fieldValue (byteView b.mem) (oneRegion base).base = fieldValue (byteView a.mem) (oneRegion base).base := by
   apply congrArg Words.value
-  apply read_field_agree _ (slice_valid _ 56 48 c.poolValid (by change _ ≤ 104; decide) (by decide))
+  apply read_field_agree _ c.oneValid
   intro p inside
-  exact cell_frame frame p (fun out => c.outPool p ⟨out,
-    slice_inside _ 56 48 c.poolValid (by change _ ≤ 104; decide) (by decide) p inside⟩)
+  exact cell_frame frame p (fun out => c.outOne p ⟨out,inside⟩)
 
 private theorem part_inside {base : Val} (c : Invocation base) {i : Nat} (fits : i+48 ≤ 144)
     (p : Val) (hit : (slice (pointRegion (layout c.cpu).destination) i 48).Contains p) :
@@ -53,7 +52,7 @@ private theorem away_of_byte {base : Val} (c : Invocation base) {a b : Cpu} {i :
     b.mem.read p = a.mem.read p := frame p (fun h => away (part_inside c fits p h))
 
 structure Emitted {base : Val} (c : Invocation base) (s out : Cpu) (value : Nat × Nat × Nat) : Prop where
-  pc : out.rip = base+0x679#64
+  pc : out.rip = base+0x67f#64
   stack : out.regs.get .rsp = (layout c.cpu).work
   live : out.ms = none
   placed : Placed base out
@@ -66,16 +65,16 @@ structure AffineTrace {base : Val} (c : Invocation base) (s : Cpu) (events : Lis
     let before := execute (emitOneCode 0x102 96) xy
     AffineCopyDone c s xy ∧ OneWritten c xy before 0x102 96 ∧
     events = (wrapperEvents affineCopy s ++ wrapperEvents (emitOneCode 0x102 96) xy) ++
-      wrapperEvents [jump 0x13b 0x679] before
+      wrapperEvents [jump 0x13b 0x67f] before
 
 structure InverseTrace {base : Val} (c : Invocation base) (s : Cpu) (events : List Event) : Prop where
   fragments :
-    let x := execute (emitOneCode 0x289 0) s
-    let y := execute (emitOneCode 0x2c1 48) x
+    let x := execute (emitOneCode 0x28f 0) s
+    let y := execute (emitOneCode 0x2c7 48) x
     let z := execute emitZeroCode y
-    OneWritten c s x 0x289 0 ∧ OneWritten c x y 0x2c1 48 ∧ ZeroWritten c y z ∧
-    events = ((wrapperEvents (emitOneCode 0x289 0) s ++ wrapperEvents (emitOneCode 0x2c1 48) x) ++
-      wrapperEvents emitZeroCode y) ++ wrapperEvents [jump 0x32a 0x679] z
+    OneWritten c s x 0x28f 0 ∧ OneWritten c x y 0x2c7 48 ∧ ZeroWritten c y z ∧
+    events = ((wrapperEvents (emitOneCode 0x28f 0) s ++ wrapperEvents (emitOneCode 0x2c7 48) x) ++
+      wrapperEvents emitZeroCode y) ++ wrapperEvents [jump 0x330 0x67f] z
 
 theorem emit_affine {base : Val} (c : Invocation base) {s : Cpu} (ready : AtWrapper c s 0x53)
     (one : fieldValue (byteView s.mem) (oneRegion base).base = montgomeryOne) :
@@ -89,7 +88,7 @@ theorem emit_affine {base : Val} (c : Invocation base) {s : Cpu} (ready : AtWrap
   have placed := ready.ready.placed.after head c.codeRights
   obtain ⟨sz, last⟩ := emit_one c one_sites.1 result.pc result.dest result.live placed (by decide)
   let before := execute (emitOneCode 0x102 96) xy
-  have jumpCode : checkFragment 0x13b [jump 0x13b 0x679] = true := by decide +kernel
+  have jumpCode : checkFragment 0x13b [jump 0x13b 0x67f] = true := by decide +kernel
   obtain ⟨finish, loaded⟩ := can_jump c (show before.rip = base+BitVec.ofNat 64 0x13b from last.pc)
     last.live last.placed jumpCode
   have xyFrame (p : Val) (away : ¬(pointRegion (layout c.cpu).destination).Contains p) :
@@ -114,7 +113,7 @@ theorem emit_affine {base : Val} (c : Invocation base) {s : Cpu} (ready : AtWrap
     last.live,loaded, Prod.ext (lastX.trans x) (Prod.ext (lastY.trans y) z),
     fun p away => (away_of_byte c (by decide) last.frame p away).trans (xyFrame p away)⟩⟩
 
-theorem emit_inverse {base : Val} (c : Invocation base) {s : Cpu} (ready : AtWrapper c s 0x289)
+theorem emit_inverse {base : Val} (c : Invocation base) {s : Cpu} (ready : AtWrapper c s 0x28f)
     (one : fieldValue (byteView s.mem) (oneRegion base).base = montgomeryOne) :
     ∃ out trace, LinkedReplay (family base) c.authority s trace out ∧
       InverseTrace c s trace ∧ Emitted c s out (montgomeryOne,montgomeryOne,0) := by
@@ -122,11 +121,11 @@ theorem emit_inverse {base : Val} (c : Invocation base) {s : Cpu} (ready : AtWra
     ready.ready.live ready.ready.placed (by decide)
   obtain ⟨second,oneY⟩ := emit_one c one_sites.2.2 oneX.pc oneX.dest oneX.live oneX.placed (by decide)
   obtain ⟨third,zeroZ⟩ := emit_zero c oneY.pc oneY.dest oneY.live oneY.placed
-  have jumpCode : checkFragment 0x32a [jump 0x32a 0x679] = true := by decide +kernel
-  obtain ⟨last,loaded⟩ := can_jump c (off := 0x32a) zeroZ.pc zeroZ.live zeroZ.placed jumpCode
+  have jumpCode : checkFragment 0x330 [jump 0x330 0x67f] = true := by decide +kernel
+  obtain ⟨last,loaded⟩ := can_jump c (off := 0x330) zeroZ.pc zeroZ.live zeroZ.placed jumpCode
   let l := layout c.cpu
-  let x := execute (emitOneCode 0x289 0) s
-  let y := execute (emitOneCode 0x2c1 48) x
+  let x := execute (emitOneCode 0x28f 0) s
+  let y := execute (emitOneCode 0x2c7 48) x
   let z := execute emitZeroCode y
   have xValue : fieldValue (byteView x.mem) l.destination = montgomeryOne := by
     have memory := oneX.mem

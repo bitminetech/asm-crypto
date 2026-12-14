@@ -17,28 +17,28 @@ def projectionCheck (i : Cpu) (y : Bool) : Bool :=
 
 structure DoubleTrace {base : Val} (c : Invocation base) (s : Cpu) (events : List Event) : Prop where
   fragments :
-    ∃ (args middle : List Event) (entry returned : Cpu) (nested : BlsG1Double.X86_64.Invocation (Image.double.address base)),
+    ∃ (args middle : List Event) (entry returned : Cpu) (nested : BlsG1Double.Standard.X86_64.Invocation (Image.double.address base)),
       args = wrapperEvents doubleArgs s ++
         [((execute doubleArgs s).rip,doubleCall,[⟨true,(execute doubleArgs s).regs.get .rsp-8#64,8⟩])] ∧
       DoubleArrival c entry ∧ DoubleDone c entry returned ∧ nested.cpu = entry ∧
-      BlsG1Double.X86_64.Transcript nested returned middle ∧
-      events = (args ++ middle) ++ wrapperEvents [jump 0x284 0x679] returned
+      BlsG1Double.Standard.X86_64.Transcript nested returned middle ∧
+      events = (args ++ middle) ++ wrapperEvents [jump 0x28a 0x67f] returned
 
 inductive AfterX {base : Val} (c : Invocation base) : Cpu → List Event → Prop where
   | generic {s mid : Cpu} {arithmetic : List Event}
       (test : projectionCheck c.cpu false = false)
       (work : StagesWalk c genericSites s arithmetic mid)
-      (ready : AtWrapper c mid 0x572)
+      (ready : AtWrapper c mid 0x578)
       (emits : ResultCopyDone c mid (resultCopied mid)) :
       AfterX c s (arithmetic ++ wrapperEvents resultCopy mid)
   | doubles {s : Cpu} {finish : List Event}
       (x : projectionCheck c.cpu false = true) (y : projectionCheck c.cpu true = true)
-      (entry : AtWrapper c s 0x203) (ready : AtWrapper c (execute Test.y.body s) 0x279)
+      (entry : AtWrapper c s 0x209) (ready : AtWrapper c (execute Test.y.body s) 0x27f)
       (emits : DoubleTrace c (execute Test.y.body s) finish) :
       AfterX c s (wrapperEvents Test.y.body s ++ finish)
   | inverse {s : Cpu} {finish : List Event}
       (x : projectionCheck c.cpu false = true) (y : projectionCheck c.cpu true = false)
-      (entry : AtWrapper c s 0x203) (ready : AtWrapper c (execute Test.y.body s) 0x289)
+      (entry : AtWrapper c s 0x209) (ready : AtWrapper c (execute Test.y.body s) 0x28f)
       (emits : InverseTrace c (execute Test.y.body s) finish) :
       AfterX c s (wrapperEvents Test.y.body s ++ finish)
 
@@ -49,7 +49,7 @@ inductive BodyTail {base : Val} (c : Invocation base) : Cpu → List Event → P
   | finite {s projected : Cpu} {work tail : List Event}
       (test : infinityCheck c.cpu = false)
       (projection : StagesWalk c projectionSites s work projected)
-      (entry : AtWrapper c projected 0x189)
+      (entry : AtWrapper c projected 0x18f)
       (finish : AfterX c (execute Test.x.body projected) tail) :
       BodyTail c s (work ++ wrapperEvents Test.x.body projected ++ tail)
 

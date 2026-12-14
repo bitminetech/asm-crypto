@@ -8,6 +8,8 @@ set_option autoImplicit false
 
 namespace Crypto.BlsG1AddAffine.RISCV64
 
+open Crypto.BlsG1Double (Operation)
+
 open Crypto.RISCV64 (CPU Addr Memory Access)
 open Crypto.BlsG1Double (pointRegion)
 open Crypto.Baseline (Region BorrowScope)
@@ -22,12 +24,15 @@ def layout (s : CPU) : Layout :=
   ⟨s.reg 10, s.reg 11, s.reg 12, s.reg 2-736#64, ⟨s.reg 2-816#64,80⟩⟩
 
 def stackRegion (s : CPU) : Region := ⟨s.reg 2-1408#64,1408⟩
-def poolRegion (s : CPU) : Region := ⟨s.pc+37480#64,56⟩
-def oneRegion (s : CPU) : Region := slice (poolRegion s) 56 48
+def poolRegion (s : CPU) : Operation → Region
+  | .add => ⟨s.pc+42040#64,48⟩
+  | .sub => ⟨s.pc+42448#64,48⟩
+  | .mul => ⟨s.pc+44976#64,56⟩
+def oneRegion (s : CPU) : Region := ⟨s.pc+37696#64,48⟩
 def extent (s : CPU) (r : Image) : Region := ⟨r.addr s,byteLength r.bytes+2⟩
 
 def scopeAt (s : CPU) : BorrowScope where
-  shared p := (∃ r, (extent s r).Contains p) ∨ ((poolRegion s).Contains p ∨ (oneRegion s).Contains p) ∨
+  shared p := (∃ r, (extent s r).Contains p) ∨ ((∃ op, (poolRegion s op).Contains p) ∨ (oneRegion s).Contains p) ∨
     ((∃ second, (inputRegion (layout s) second).Contains p) ∧ ¬(pointRegion (layout s).destination).Contains p)
   exclusive p := (pointRegion (layout s).destination).Contains p ∨ (stackRegion s).Contains p
 
@@ -45,15 +50,15 @@ structure Invocation (base : Addr) where
   sourceValid : ∀ second, (inputRegion (layout cpu) second).Valid
   outputValid : (pointRegion (layout cpu).destination).Valid
   stackValid : (stackRegion cpu).Valid
-  poolValid : (poolRegion cpu).Valid
+  poolValid : ∀ op, (poolRegion cpu op).Valid
   oneValid : (oneRegion cpu).Valid
   codeValid : ∀ r, (extent cpu r).Valid
   stackSource : ∀ second, (stackRegion cpu).Disjoint (inputRegion (layout cpu) second)
   stackOutput : (stackRegion cpu).Disjoint (pointRegion (layout cpu).destination)
-  stackPool : (stackRegion cpu).Disjoint (poolRegion cpu)
+  stackPool : ∀ op, (stackRegion cpu).Disjoint (poolRegion cpu op)
   stackOne : (stackRegion cpu).Disjoint (oneRegion cpu)
   stackCode : ∀ r, (stackRegion cpu).Disjoint (extent cpu r)
-  outPool : (pointRegion (layout cpu).destination).Disjoint (poolRegion cpu)
+  outPool : ∀ op, (pointRegion (layout cpu).destination).Disjoint (poolRegion cpu op)
   outOne : (pointRegion (layout cpu).destination).Disjoint (oneRegion cpu)
   outCode : ∀ r, (pointRegion (layout cpu).destination).Disjoint (extent cpu r)
   aliases : (layout cpu).destination = (layout cpu).first ∨
@@ -61,7 +66,7 @@ structure Invocation (base : Addr) where
   outputAffine : (pointRegion (layout cpu).destination).Disjoint (inputRegion (layout cpu) true)
   readSource : ∀ second, ReadWindow (inputRegion (layout cpu) second) cpu.mem
   readStack : ReadWindow (stackRegion cpu) cpu.mem
-  readPool : ReadWindow (poolRegion cpu) cpu.mem
+  readPool : ∀ op, ReadWindow (poolRegion cpu op) cpu.mem
   readOne : ReadWindow (oneRegion cpu) cpu.mem
   writeStack : WriteWindow (stackRegion cpu) cpu.mem
   writeOutput : WriteWindow (pointRegion (layout cpu).destination) cpu.mem
@@ -71,8 +76,8 @@ structure Invocation (base : Addr) where
   outputAligned : (layout cpu).destination.toNat % 8 = 0
   canonical : ∀ side i, inputValue (layout cpu) cpu.mem side i < modulus
   oneMatches : (readWords cpu.mem (oneRegion cpu).base).value = 2^384 % modulus
-  modulusMatches : readWords cpu.mem (poolRegion cpu).base = modulusWords
-  inverseMatches : cpu.mem.read64 ((poolRegion cpu).base+48#64) = BitVec.ofNat 64 Crypto.BlsFpMul.negInverse
+  modulusMatches : ∀ op, readWords cpu.mem (poolRegion cpu op).base = modulusWords
+  inverseMatches : cpu.mem.read64 ((poolRegion cpu .mul).base+48#64) = BitVec.ofNat 64 Crypto.BlsFpMul.negInverse
 
 theorem spill_slice (s : CPU) : (layout s).spill = slice (stackRegion s) 592 80 := by
   have fixed (x : Addr) : x-816#64 = x-1408#64+592#64 := by bv_omega

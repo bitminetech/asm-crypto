@@ -22,17 +22,17 @@ theorem stage_count {base : Word} {i s t : State} {plan : List (Stage × Nat)}
     obtain ⟨_,_,first,last,rfl⟩ := piece.fragments
     simp only [List.length_append,List.length_singleton,first.event_count,last.event_count,ih,stageCount]
 
-def maxTail : Nat := stageCount genericSites + BlsG1Double.ARM64.stepsBound + 100
+def maxTail : Nat := stageCount genericSites + BlsG1Double.Standard.ARM64.stepsBound + 100
 
 def stepsBound : Nat := capture.length + (scanZero ++ [Arm64.Instr.bCond .NE 100]).length +
   stageCount projectionSites + (coordinateCode false).length + maxTail + release.length
 
 private theorem double_count {base : Word} {i s t : State} {events : List InstructionObservation}
-    (trace : DoubleTrace base i s t events) : events.length = doubleArgs.length + 1 + BlsG1Double.ARM64.stepsBound + 1 := by
+    (trace : DoubleTrace base i s t events) : events.length = doubleArgs.length + 1 + BlsG1Double.Standard.ARM64.stepsBound + 1 := by
   obtain ⟨args,child,tail,returned,restricted,call,seen,_,_,done,last,_,_,rfl⟩ := trace.fragments
   rw [seen]
   simp only [List.length_append,List.length_singleton,Crypto.HMACSHA256.ARM64.decodedEvents_length,
-    BlsG1Double.ARM64.transcript_count done,last.event_count]
+    BlsG1Double.Standard.ARM64.transcript_count done,last.event_count]
 
 private theorem after_x_count {base : Word} {i s t : State} {events : List InstructionObservation}
     (trace : AfterX base i s t events) : events.length ≤ maxTail := by

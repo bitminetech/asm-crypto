@@ -48,11 +48,11 @@ def CopySite.source (i : CPU) : CopySite → Region
 
 def CopySite.setup : CopySite → List Op
   | .affineXY => [scalar (.add 29 0 19) 2, scalar (.add 30 0 9) 2, scalar (.addi 7 0 12) 2]
-  | .affineZ => [scalar (.auipc 29 0x9000) 4, scalar (.addi 29 29 0x1f6) 4, scalar (.addi 29 29 56) 4,
+  | .affineZ => [scalar (.auipc 29 0x9000) 4, scalar (.addi 29 29 0x296) 4, scalar (.addi 29 29 56) 4,
       scalar (.addi 30 9 96) 4, scalar (.addi 7 0 6) 2]
-  | .inverseX => [scalar (.auipc 29 0x9000) 4, scalar (.addi 29 29 0x144) 4, scalar (.addi 29 29 56) 4,
+  | .inverseX => [scalar (.auipc 29 0x9000) 4, scalar (.addi 29 29 0x1e4) 4, scalar (.addi 29 29 56) 4,
       scalar (.add 30 0 9) 2, scalar (.addi 7 0 6) 2]
-  | .inverseY => [scalar (.auipc 29 0x9000) 4, scalar (.addi 29 29 0x122) 4, scalar (.addi 29 29 56) 4,
+  | .inverseY => [scalar (.auipc 29 0x9000) 4, scalar (.addi 29 29 0x1c2) 4, scalar (.addi 29 29 56) 4,
       scalar (.addi 30 9 48) 4, scalar (.addi 7 0 6) 2]
 
 private theorem copy_sites (site : CopySite) :

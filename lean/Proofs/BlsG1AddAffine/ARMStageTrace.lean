@@ -1,5 +1,5 @@
 import Proofs.BlsG1AddAffine.ARMPlanRun
-import Proofs.BlsG1Double.ARMStageTrace
+import Proofs.BlsG1Double.ARMStandardStageTrace
 
 set_option autoImplicit false
 set_option maxRecDepth 16000
@@ -35,9 +35,9 @@ private theorem child_events {base : Word} {op : Operation} {s t outputS outputT
     (walkT : Replay ((child op).program base) t (childCode op) traceT outputT)
     (same : PublicRegisters [0,1,2,30] s t) : traceS = traceT := by
   cases op
-  · exact Crypto.BlsFpAdd.ARM64.public_trace walkS walkT same
-  · exact Crypto.BlsFpSub.ARM64.public_trace walkS walkT same
-  · exact Crypto.BlsFpMul.ARM64.public_trace walkS walkT same
+  · exact Crypto.BlsFpAdd.ARM64.Standard.public_trace walkS walkT same
+  · exact Crypto.BlsFpSub.ARM64.Standard.public_trace walkS walkT same
+  · exact Crypto.BlsFpMul.ARM64.StandardPublic.public_trace walkS walkT same
 
 theorem stage_events {base : Word} {stage : Stage} {offset : Nat} {initialS initialT s t : Arm64.State}
     {traceS traceT : List InstructionObservation}
@@ -71,13 +71,15 @@ theorem stage_events {base : Word} {stage : Stage} {offset : Nat} {initialS init
     entered_effect _ stage t locationT.pointers base offset enough locationT.pc
   have common := called_public (pcS.trans pcT.symm)
     (ptrS.work.trans ((congrArg Layout.work same).trans ptrT.work.symm))
-    (dstS.trans ((congrArg (fun l => (workSlot l stage.output).base) same).trans dstT.symm))
     (oneS.trans ((congrArg (fun l => (stage.left.region l).base) same).trans oneT.symm))
     (twoS.trans ((congrArg (fun l => (stage.right.region l).base) same).trans twoT.symm))
+    (dstS.trans ((congrArg (fun l => (workSlot l stage.output).base) same).trans dstT.symm))
     (lrS.trans lrT.symm)
   obtain ⟨headS, tailS, firstS, secondS, totalS⟩ := walkS.fragments
   obtain ⟨headT, tailT, firstT, secondT, totalT⟩ := walkT.fragments
-  have noFlags : Crypto.AES128CTR.ARM64.needsFlags (arguments stage) = false := rfl
+  have noFlags : Crypto.AES128CTR.ARM64.needsFlags (arguments stage) = false := by
+    rcases stage with ⟨_, _, lhs, rhs⟩
+    cases lhs <;> cases rhs <;> rfl
   have head := (replay_public firstS firstT shared (fun h => by rw [noFlags] at h; cases h)
     (args_checked stage)).1
   have jump := call_observation_public (BitVec.ofInt 64 (delta stage.operation-offset)) preparedPC preparedSP

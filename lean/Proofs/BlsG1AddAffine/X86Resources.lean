@@ -7,6 +7,8 @@ set_option maxRecDepth 15000
 
 namespace Crypto.BlsG1AddAffine.X86_64
 
+open Crypto.BlsG1Double (Operation)
+
 open X86 Crypto.Baseline
 open Crypto.ARM64.Imported (caller_region_contains_offset)
 open Crypto.BlsFpNeg (Words modulusWords modulus)
@@ -21,12 +23,15 @@ open Crypto.Keccak256 (byteLength)
 
 def stackRegion (s : Cpu) : Region := ⟨s.regs.get .rsp-1288#64,1288⟩
 def linkRegion (s : Cpu) : Region := ⟨s.regs.get .rsp,8⟩
-def poolRegion (base : Val) : Region := ⟨base+64624#64,104⟩
-def oneRegion (base : Val) : Region := slice (poolRegion base) 56 48
+def poolRegion (base : Val) : Operation → Region
+  | .add => ⟨base+69760#64,48⟩
+  | .sub => ⟨base+70008#64,48⟩
+  | .mul => ⟨base+72272#64,56⟩
+def oneRegion (base : Val) : Region := ⟨base+65368#64,48⟩
 def imageRegion (base : Val) (r : Image) : Region := ⟨r.address base,byteLength r.bytes⟩
 
 def scopeAt (base : Val) (s : Cpu) : BorrowScope where
-  shared p := (∃ image, (imageRegion base image).Contains p) ∨ (poolRegion base).Contains p ∨
+  shared p := (∃ image, (imageRegion base image).Contains p) ∨ (∃ op, (poolRegion base op).Contains p) ∨ (oneRegion base).Contains p ∨
     (linkRegion s).Contains p ∨ ((∃ second, (inputRegion (layout s) second).Contains p) ∧
       ¬(pointRegion (layout s).destination).Contains p)
   exclusive p := (pointRegion (layout s).destination).Contains p ∨ (stackRegion s).Contains p
@@ -45,22 +50,26 @@ structure Invocation (base : Val) where
   sourceValid : ∀ second, (inputRegion (layout cpu) second).Valid
   outputValid : (pointRegion (layout cpu).destination).Valid
   stackValid : (stackRegion cpu).Valid
-  poolValid : (poolRegion base).Valid
+  poolValid : ∀ op, (poolRegion base op).Valid
+  oneValid : (oneRegion base).Valid
   linkValid : (linkRegion cpu).Valid
   stackSource : ∀ second, (stackRegion cpu).Disjoint (inputRegion (layout cpu) second)
   stackOutput : (stackRegion cpu).Disjoint (pointRegion (layout cpu).destination)
   stackLink : (stackRegion cpu).Disjoint (linkRegion cpu)
-  stackPool : (stackRegion cpu).Disjoint (poolRegion base)
+  stackPool : ∀ op, (stackRegion cpu).Disjoint (poolRegion base op)
+  stackOne : (stackRegion cpu).Disjoint (oneRegion base)
   stackCode : ∀ r, (stackRegion cpu).Disjoint (imageRegion base r)
   outLink : (pointRegion (layout cpu).destination).Disjoint (linkRegion cpu)
-  outPool : (pointRegion (layout cpu).destination).Disjoint (poolRegion base)
+  outPool : ∀ op, (pointRegion (layout cpu).destination).Disjoint (poolRegion base op)
+  outOne : (pointRegion (layout cpu).destination).Disjoint (oneRegion base)
   outCode : ∀ r, (pointRegion (layout cpu).destination).Disjoint (imageRegion base r)
   aliases : (layout cpu).destination = (layout cpu).first ∨
     (pointRegion (layout cpu).destination).Disjoint (inputRegion (layout cpu) false)
   outputAffine : (pointRegion (layout cpu).destination).Disjoint (inputRegion (layout cpu) true)
   readSource : ∀ second, CanRead (inputRegion (layout cpu) second) authority
   readStack : CanRead (stackRegion cpu) authority
-  readPool : CanRead (poolRegion base) authority
+  readPool : ∀ op, CanRead (poolRegion base op) authority
+  readOne : CanRead (oneRegion base) authority
   readLink : CanRead (linkRegion cpu) authority
   writeStack : CanWrite (stackRegion cpu) authority
   writeOutput : CanWrite (pointRegion (layout cpu).destination) authority
@@ -73,9 +82,9 @@ structure Invocation (base : Val) where
   canonicalInput : ∀ second i, inputValue (layout cpu) (byteView cpu.mem) second i < modulus
   oneMatches : (readWords (byteView cpu.mem) (oneRegion base).base).value = 2^384 % modulus
   doubleCanonical : canonical (Image.double.address base) = true
-  doubleResume : canonical (resume base 0x27f) = true
-  modulusMatches : readWords (byteView cpu.mem) (poolRegion base).base = modulusWords
-  inverseMatches : cpu.mem.readSize .q ((poolRegion base).base+48#64) = BitVec.ofNat 64 Crypto.BlsFpMul.negInverse
+  doubleResume : canonical (resume base 0x285) = true
+  modulusMatches : ∀ op, readWords (byteView cpu.mem) (poolRegion base op).base = modulusWords
+  inverseMatches : cpu.mem.readSize .q ((poolRegion base .mul).base+48#64) = BitVec.ofNat 64 Crypto.BlsFpMul.negInverse
   scopeAuthority : ScopedAuthority (scopeAt base cpu) authority
 
 theorem work_slice (s : Cpu) : workRegion (layout s) = slice (stackRegion s) 608 624 := by

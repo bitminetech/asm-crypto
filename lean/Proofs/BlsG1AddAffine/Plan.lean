@@ -87,8 +87,8 @@ theorem runPlan_map (first : Fin 3 → Fp) (second : Fin 2 → Fp) (work : Fin 1
 def projectionStages : List Stage :=
   [⟨.mul, 0, .first 2, .first 2⟩,
    ⟨.mul, 1, .second 0, .temporary 0⟩,
-   ⟨.mul, 2, .second 1, .first 2⟩,
-   ⟨.mul, 2, .temporary 2, .temporary 0⟩]
+   ⟨.mul, 3, .second 1, .first 2⟩,
+   ⟨.mul, 2, .temporary 3, .temporary 0⟩]
 
 /-- The remaining field calls on the nonexceptional mixed-addition path. -/
 def genericStages : List Stage :=
@@ -106,13 +106,18 @@ def genericStages : List Stage :=
   let V : Operand := .temporary 8
   let T : Operand := .temporary 9
   let X : Operand := .temporary 10
-  let Y : Operand := .temporary 11
-  [⟨.sub, 3, U, X₁⟩, ⟨.mul, 4, H, H⟩, ⟨.add, 5, HH, HH⟩, ⟨.add, 5, I, I⟩,
-   ⟨.mul, 6, H, I⟩, ⟨.sub, 7, S, Y₁⟩, ⟨.add, 7, R, R⟩, ⟨.mul, 8, X₁, I⟩,
-   ⟨.mul, 10, R, R⟩, ⟨.sub, 10, X, J⟩, ⟨.sub, 10, X, V⟩, ⟨.sub, 10, X, V⟩,
-   ⟨.sub, 9, V, X⟩, ⟨.mul, 11, R, T⟩, ⟨.mul, 9, Y₁, J⟩, ⟨.add, 9, T, T⟩,
-   ⟨.sub, 11, Y, T⟩, ⟨.add, 9, Z₁, H⟩, ⟨.mul, 9, T, T⟩, ⟨.sub, 9, T, ZZ⟩,
+  let Z : Operand := .temporary 12
+  [⟨.sub, 3, U, X₁⟩, ⟨.mul, 4, H, H⟩, ⟨.add, 9, HH, HH⟩, ⟨.add, 5, T, T⟩,
+   ⟨.mul, 6, H, I⟩, ⟨.sub, 9, S, Y₁⟩, ⟨.add, 7, T, T⟩, ⟨.mul, 8, X₁, I⟩,
+   ⟨.mul, 9, R, R⟩, ⟨.sub, 10, T, J⟩, ⟨.sub, 9, X, V⟩, ⟨.sub, 10, T, V⟩,
+   ⟨.sub, 9, V, X⟩, ⟨.mul, 12, R, T⟩, ⟨.mul, 9, Y₁, J⟩, ⟨.add, 5, T, T⟩,
+   ⟨.sub, 11, Z, I⟩, ⟨.add, 9, Z₁, H⟩, ⟨.mul, 5, T, T⟩, ⟨.sub, 9, I, ZZ⟩,
    ⟨.sub, 12, T, HH⟩]
+
+theorem plan_disjoint :
+    ∀ stage ∈ projectionStages ++ genericStages,
+      stage.left ≠ .temporary stage.output ∧ stage.right ≠ .temporary stage.output := by
+  decide +kernel
 
 theorem plan_initialized :
     initializedAfter (projectionStages ++ genericStages) (fun _ => false) = true := by

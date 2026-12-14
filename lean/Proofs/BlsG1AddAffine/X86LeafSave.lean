@@ -7,10 +7,11 @@ set_option maxRecDepth 18000
 namespace Crypto.BlsG1AddAffine.X86_64
 
 open X86 Crypto.Baseline
+open Crypto.BlsG1Double (Operation)
 open Crypto.X86_64 (byteView byteView_write64 byteView_read64)
 open Crypto.BlsFp12Conjugate (slice slice_valid slice_inside)
 open Crypto.ARM64.Imported (caller_outside_delta caller_region_contains_offset write64_cells_outside)
-open Crypto.BlsFpMul.X86_64 (pushed savedBase savedMemory pushed_memory wordsAt)
+open Crypto.BlsFpMul.X86_64.StandardCall (savedBase afterSave wordsAt)
 open Crypto.HMACSHA256.ARM64 (read64_eq_of_cells)
 
 theorem spill_valid {base : Val} (c : Invocation base) : (layout c.cpu).spill.Valid := by
@@ -24,8 +25,8 @@ theorem saved_base {base : Val} (c : Invocation base) {stage : Stage} {s : Cpu}
   bv_omega
 
 theorem saved_region {base : Val} (c : Invocation base) {stage : Stage} {s : Cpu}
-    (atLeaf : AtLeaf (layout c.cpu) stage s) : Crypto.BlsFpMul.X86_64.stackRegion s = (layout c.cpu).spill := by
-  unfold Crypto.BlsFpMul.X86_64.stackRegion
+    (atLeaf : AtLeaf (layout c.cpu) stage s) : Crypto.BlsFpMul.X86_64.StandardCall.stackRegion s = (layout c.cpu).spill := by
+  unfold Crypto.BlsFpMul.X86_64.StandardCall.stackRegion
   rw [saved_base c atLeaf]
   rfl
 
@@ -40,21 +41,17 @@ private theorem write_spill {base : Val} (c : Invocation base) (m : Arm64.Memory
 
 theorem pushed_frame {base : Val} (c : Invocation base) {stage : Stage} {s : Cpu}
     (atLeaf : AtLeaf (layout c.cpu) stage s) (p : Val) (away : ¬(layout c.cpu).spill.Contains p) :
-    (byteView (pushed s).mem).cells p = (byteView s.mem).cells p := by
-  rw [pushed_memory, savedMemory, saved_base c atLeaf]
-  simp only [byteView_write64]
-  have keep (m : Arm64.Memory) (i : Nat) (fits : i+8 ≤ 64) (w : Val) :=
-    write_spill c m i fits p w away
-  have zero (m : Arm64.Memory) (w : Val) :
-      (m.write64 (layout c.cpu).spill.base w).cells p = m.cells p := by
-    simpa only [BitVec.add_zero] using keep m 0 (by decide) w
-  rw [zero, keep _ 8 (by decide), keep _ 16 (by decide), keep _ 24 (by decide),
-    keep _ 32 (by decide), keep _ 40 (by decide), keep _ 48 (by decide)]
+    (byteView (afterSave s).mem).cells p = (byteView s.mem).cells p := by
+  apply Crypto.BlsFpMul.X86_64.StandardCall.pushed_byte
+  rw [saved_base c atLeaf]
+  have outside := caller_outside_delta _ (spill_valid c) p away
+  change 64 ≤ (p - (layout c.cpu).spill.base).toNat at outside
+  omega
 
 theorem pushed_word {base : Val} (c : Invocation base) {stage : Stage} {s : Cpu}
     (atLeaf : AtLeaf (layout c.cpu) stage s) (r : Region) (valid : r.Valid)
     (apart : (layout c.cpu).spill.Disjoint r) (i : Nat) (fits : i+8 ≤ r.bytes) :
-    (pushed s).mem.readSize .q (r.base+BitVec.ofNat 64 i) =
+    (afterSave s).mem.readSize .q (r.base+BitVec.ofNat 64 i) =
       s.mem.readSize .q (r.base+BitVec.ofNat 64 i) := by
   rw [byteView_read64, byteView_read64]
   apply read64_eq_of_cells
@@ -68,10 +65,10 @@ theorem pushed_word {base : Val} (c : Invocation base) {stage : Stage} {s : Cpu}
 theorem pushed_words {base : Val} (c : Invocation base) {stage : Stage} {s : Cpu}
     (atLeaf : AtLeaf (layout c.cpu) stage s) (r : Region) (valid : r.Valid)
     (apart : (layout c.cpu).spill.Disjoint r) (full : 48 ≤ r.bytes) :
-    wordsAt (pushed s).mem r.base = wordsAt s.mem r.base := by
+    wordsAt (afterSave s).mem r.base = wordsAt s.mem r.base := by
   have keep (i : Nat) (fits : i+8 ≤ 48) := pushed_word c atLeaf r valid apart i (by omega)
   have zero := keep 0 (by decide)
-  change (pushed s).mem.readSize .q (r.base+0#64) = s.mem.readSize .q (r.base+0#64) at zero
+  change (afterSave s).mem.readSize .q (r.base+0#64) = s.mem.readSize .q (r.base+0#64) at zero
   simp only [BitVec.add_zero] at zero
   simp only [wordsAt, zero, keep 8 (by decide), keep 16 (by decide), keep 24 (by decide),
     keep 32 (by decide), keep 40 (by decide)]

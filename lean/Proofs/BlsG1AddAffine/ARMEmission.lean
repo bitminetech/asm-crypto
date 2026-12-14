@@ -89,10 +89,10 @@ private theorem one_args (s : State) (base : Word) (site : Nat) (target : BitVec
     (pc : s.pc = base + BitVec.ofNat 64 site) :
     CopyArguments s (runDecoded (oneArguments site target) s)
       (onePool base).base (s.readReg64 .x19 + target.zeroExtend 64) 12 := by
-  have table : BitVec.ofNat 64 site + BitVec.ofInt 64 (arm64MontgomeryOneDelta - 56 - site) + 56#64 = 52976#64 := by
+  have table : BitVec.ofNat 64 site + BitVec.ofInt 64 (arm64MontgomeryOneDelta - 56 - site) + 56#64 = 53136#64 := by
     rw [← BitVec.ofInt_natCast, ← BitVec.ofInt_add, ← show BitVec.ofInt 64 56 = 56#64 by rfl,
       ← BitVec.ofInt_add]
-    have arithmetic : (site : Int) + (arm64MontgomeryOneDelta - 56 - site) + 56 = 52976 := by
+    have arithmetic : (site : Int) + (arm64MontgomeryOneDelta - 56 - site) + 56 = 53136 := by
       unfold arm64MontgomeryOneDelta
       omega
     exact congrArg (BitVec.ofInt 64) arithmetic

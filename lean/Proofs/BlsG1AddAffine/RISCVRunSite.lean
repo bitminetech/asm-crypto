@@ -1,4 +1,4 @@
-import Proofs.BlsG1AddAffine.RISCVLeaf
+import Proofs.BlsG1AddAffine.RISCVDispatch
 import Proofs.AES128CTR.RISCV64OperandGrants
 
 set_option autoImplicit false
@@ -7,6 +7,7 @@ set_option maxHeartbeats 6500000
 
 namespace Crypto.BlsG1AddAffine.RISCV64
 
+open Crypto.BlsG1Double (Operation)
 open Crypto.RISCV64 (CPU Addr Access)
 open Crypto.Baseline (BorrowScope)
 open Crypto.BlsFpNeg (modulus)
@@ -53,34 +54,33 @@ theorem Path.frame {start s t : CPU} {events : List (List Access)} {scope : Borr
     obtain ⟨after, last⟩ := ih mid
     exact ⟨after,fun p outside => (last p outside).trans (before p outside)⟩
 
-theorem pool_kept {base : Addr} (c : Invocation base) {s t : CPU} {events : List (List Access)}
+theorem pools_kept {base : Addr} (c : Invocation base) {s t : CPU} {events : List (List Access)}
     (walk : Path c.cpu s events t) (permission : ScopedPermissions (scopeAt c.cpu) s.mem)
-    (current : Pool c.cpu s) : Pool c.cpu t := by
+    (current : Pools c.cpu s) : Pools c.cpu t := by
   have saved := (walk.frame permission).2
-  have cells (p : Addr) (here : (poolRegion c.cpu).Contains p) : t.mem.cells p = s.mem.cells p := by
+  have cells (op : Operation) (p : Addr) (here : (poolRegion c.cpu op).Contains p) : t.mem.cells p = s.mem.cells p := by
     apply saved
     intro written
     rcases written with dst | stack
-    · exact c.outPool p ⟨dst,here⟩
-    · exact c.stackPool p ⟨stack,here⟩
+    · exact c.outPool op p ⟨dst,here⟩
+    · exact c.stackPool op p ⟨stack,here⟩
   constructor
-  · rw [← current.words]
-    have valid : (fieldRegion (poolRegion c.cpu).base).Valid := by
-      have h := c.poolValid
-      change (poolRegion c.cpu).base.toNat+56 ≤ 2^64 at h
-      change (poolRegion c.cpu).base.toNat+48 ≤ 2^64
-      omega
+  · intro op
+    rw [← current.words op]
+    have valid : (fieldRegion (poolRegion c.cpu op).base).Valid := by
+      have h := c.poolValid op
+      cases op <;> simp only [poolRegion, Crypto.Baseline.Region.Valid, fieldRegion] at h ⊢ <;> omega
     apply read_field_agree _ valid
     intro p inside
-    apply cells
-    change (poolRegion c.cpu).base.toNat ≤ p.toNat ∧ p.toNat < (poolRegion c.cpu).base.toNat+48 at inside
-    exact ⟨inside.1,by change p.toNat < (poolRegion c.cpu).base.toNat+56; omega⟩
+    apply cells op
+    change (poolRegion c.cpu op).base.toNat ≤ p.toNat ∧ p.toNat < (poolRegion c.cpu op).base.toNat+48 at inside
+    cases op <;> change _ ≤ p.toNat ∧ p.toNat < _ <;> simp only [poolRegion] at inside ⊢ <;> omega
   · rw [← current.inverse]
     apply read64_eq_of_cells
     intro (i : Fin 8)
-    apply cells
+    apply cells .mul
     rw [show 48#64 = BitVec.ofNat 64 48 by rfl,BitVec.add_assoc,← BitVec.ofNat_add]
-    exact caller_region_contains_offset _ c.poolValid _ (by change (48 : Nat) + i.val < 56; have := i.isLt; omega)
+    exact caller_region_contains_offset _ (c.poolValid .mul) _ (by change (48 : Nat) + i.val < 56; have := i.isLt; omega)
 
 structure AtWrapper (initial s : CPU) (off : Nat) : Prop where
   pc : s.pc = initial.pc + BitVec.ofNat 64 off
@@ -89,12 +89,12 @@ structure AtWrapper (initial s : CPU) (off : Nat) : Prop where
   output : s.reg 9 = (layout initial).destination
   stack : s.reg 2 = (layout initial).work
   placed : Placed initial s
-  windows : Windows (layout initial) (poolRegion initial) s.mem
+  windows : ∀ op, Windows (layout initial) (poolRegion initial op) s.mem
   scope : ScopedPermissions (scopeAt initial) s.mem
-  pool : Pool initial s
+  pool : Pools initial s
 
 def transfer (stage : Stage) (off : Nat) : List Crypto.AES128CTR.RISCV64.Op :=
-  (arguments stage ++ [call stage off]).map .core
+  (arguments stage ++ [linkedCall (delta stage.operation) off]).map .core
 
 private theorem transfer_empty (stage : Stage) (off : Nat) :
     (transfer stage off).filterMap Crypto.AES128CTR.RISCV64.Op.memoryOperand = [] := by
@@ -116,6 +116,8 @@ theorem stage_run {base : Addr} (c : Invocation base) (stage : Stage) {s : CPU} 
     (atStart : AtWrapper c.cpu s off) (atSite : off + argumentBytes stage = offset)
     (code : checkFragment riscvInstructions off (transfer stage offset) = true)
     (returnAligned : (c.cpu.pc+BitVec.ofNat 64 (offset+4)).toNat % 2 = 0)
+    (separatedLeft : stage.left ≠ .temporary stage.output)
+    (separatedRight : stage.right ≠ .temporary stage.output)
     (left : operandValue (layout c.cpu) s.mem stage.left < modulus)
     (right : operandValue (layout c.cpu) s.mem stage.right < modulus) :
     let t := dispatchOutput stage offset s
@@ -150,15 +152,15 @@ theorem stage_run {base : Addr} (c : Invocation base) (stage : Stage) {s : CPU} 
     | second i => rw [operandAddress,atStart.second]; rfl
     | temporary i => rw [operandAddress,atStart.stack]; rfl
   have actual : AtLeaf c.cpu stage entry := ⟨enteredPC.trans imageAddr.symm,
-    (enteredReg 10 (by decide)).trans (p.output.trans (opAddr _)),
-    (enteredReg 11 (by decide)).trans (p.left.trans (opAddr _)),
-    (enteredReg 12 (by decide)).trans (p.right.trans (opAddr _)),
+    (enteredReg 12 (by decide)).trans (p.output.trans (opAddr _)),
+    (enteredReg 10 (by decide)).trans (p.left.trans (opAddr _)),
+    (enteredReg 11 (by decide)).trans (p.right.trans (opAddr _)),
     (enteredReg 2 (by decide)).trans (p.workspace.trans atStart.stack)⟩
-  have windows : Windows (layout c.cpu) (poolRegion c.cpu) entry.mem := by rw [entryMem]; exact atStart.windows
-  have pool : Pool c.cpu entry := by
-    exact ⟨by rw [entryMem]; exact atStart.pool.words,by rw [entryMem]; exact atStart.pool.inverse⟩
-  obtain ⟨body,written,first,second,dst,sp,back⟩ := child_pipeline c actual (headPath.keeps_placed atStart.placed)
-    windows pool (by rwa [entryMem]) (by rwa [entryMem])
+  have windows : Windows (layout c.cpu) (poolRegion c.cpu stage.operation) entry.mem := by rw [entryMem]; exact atStart.windows stage.operation
+  have pool : Pools c.cpu entry := by
+    exact ⟨by intro op; rw [entryMem]; exact atStart.pool.words op,by rw [entryMem]; exact atStart.pool.inverse⟩
+  obtain ⟨body,written,first,second,dst,sp,back,zero⟩ := child_pipeline c actual (headPath.keeps_placed atStart.placed)
+    windows pool separatedLeft separatedRight (by rwa [entryMem]) (by rwa [entryMem])
   have walk := headPath.append body
   have ret : out.pc = c.cpu.pc + BitVec.ofNat 64 (offset+4) := by
     rw [show out.pc = entry.reg 1 &&& 18446744073709551614#64 from back, enteredLink]
@@ -168,10 +170,10 @@ theorem stage_run {base : Addr} (c : Invocation base) (stage : Stage) {s : CPU} 
   have effect : StageEffect (layout c.cpu) stage s.mem out.mem := by
     rw [← entryMem]
     exact written
-  exact ⟨walk,⟨ret,second.trans ((enteredReg 18 (by decide)).trans (p.firstPointer.trans atStart.first)),
-    dst.trans ((enteredReg 19 (by decide)).trans (p.secondPointer.trans atStart.second)),
-    first.trans ((enteredReg 9 (by decide)).trans (p.outPointer.trans atStart.output)),sp.trans actual.stack,
-    walk.keeps_placed atStart.placed,atStart.windows.transport (fun a h => walk.keeps_grant a h),frame.1,
-    pool_kept c walk atStart.scope atStart.pool⟩,effect⟩
+  exact ⟨walk,⟨ret,first.trans ((enteredReg 18 (by decide)).trans (p.firstPointer.trans atStart.first)),
+    second.trans ((enteredReg 19 (by decide)).trans (p.secondPointer.trans atStart.second)),
+    dst.trans ((enteredReg 9 (by decide)).trans (p.outPointer.trans atStart.output)),sp.trans actual.stack,
+    walk.keeps_placed atStart.placed,fun op => (atStart.windows op).transport (fun a h => walk.keeps_grant a h),frame.1,
+    pools_kept c walk atStart.scope atStart.pool⟩,effect⟩
 
 end Crypto.BlsG1AddAffine.RISCV64

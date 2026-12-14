@@ -26,7 +26,7 @@ def address (reg : Reg) : Operand → Instr
   | .temporary i => addImm reg .sp (BitVec.ofNat 12 (48 * i.val))
 
 def arguments (stage : Stage) : List Instr :=
-  [address .x0 (.temporary stage.output), address .x1 stage.left, address .x2 stage.right]
+  [address .x0 stage.left, address .x1 stage.right, address .x2 (.temporary stage.output)]
 
 def delta : Operation → Int
   | .add => arm64AddDelta
@@ -69,7 +69,7 @@ def compareBody (left right : BitVec 12) : List Instr :=
 def compareField (left right : BitVec 12) : List Instr :=
   compareBody left right ++ [.addSubImm .W64 .SUBS .xzr .x15 0 false]
 
-def doubleArgs : List Instr := [move .x0 .x19, move .x1 .x20]
+def doubleArgs : List Instr := [move .x0 .x20, move .x1 .x19]
 def doubleCall : Instr := .bl (BitVec.ofInt 64 (arm64DoubleDelta - 448))
 
 def emitPair : List Instr :=

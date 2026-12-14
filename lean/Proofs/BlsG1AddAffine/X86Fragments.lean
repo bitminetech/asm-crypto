@@ -1,5 +1,5 @@
 import Proofs.BlsG1AddAffine.X86Resources
-import Proofs.BlsG1Double.X86Fragments
+import Proofs.BlsG1Double.X86StandardFragments
 
 set_option autoImplicit false
 set_option maxRecDepth 42000
@@ -17,7 +17,7 @@ open Crypto.Poly1305.X86_64 (execute_live_before)
 open Crypto.HMACSHA256.X86_64 (PermittedAccesses)
 open Crypto.Keccak256 (byteLength)
 
-open Crypto.BlsG1Double.X86_64 (wrapper_observes)
+open Crypto.BlsG1Double.Standard.X86_64 (wrapper_observes)
 
 def instructionAt := decodeAt
 def memoryDecode := Crypto.X86_64.FieldReplay.decodeAt decodeChunk x86Instructions

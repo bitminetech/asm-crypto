@@ -21,17 +21,17 @@ open Crypto.Keccak256 (byteLength)
 open Crypto.BlsG1Double (pointRegion pointValue readPoint)
 open Crypto.BlsFp12Conjugate (slices_disjoint)
 
-def doubleArgs := [move .rdi .rbx, move .rsi .rbp]
-def doubleCall := linkedCall x86DoubleDelta 0x27f
+def doubleArgs := [move .rdi .rbp, move .rsi .rbx]
+def doubleCall := linkedCall x86DoubleDelta 0x285
 
-private theorem double_sites : checkFragment 0x279 doubleArgs = true ∧
-    instructionAt 0x27f = some doubleCall ∧ checkFragment 0x284 [jump 0x284 0x679] = true := by decide +kernel
+private theorem double_sites : checkFragment 0x27f doubleArgs = true ∧
+    instructionAt 0x285 = some doubleCall ∧ checkFragment 0x28a [jump 0x28a 0x67f] = true := by decide +kernel
 
 theorem prep_effect (s : Cpu) (live : s.ms = none) :
     execute doubleArgs s =
-      {s with regs := (s.regs.set .rdi (s.regs.get .rbx)).set .rsi (s.regs.get .rbp), rip := s.rip+6#64} := by
+      {s with regs := (s.regs.set .rdi (s.regs.get .rbp)).set .rsi (s.regs.get .rbx), rip := s.rip+6#64} := by
   unfold doubleArgs move
-  change step ⟨.mov .q (.reg .rsi) (.reg .rbp),3⟩ (step ⟨.mov .q (.reg .rdi) (.reg .rbx),3⟩ s) = _
+  change step ⟨.mov .q (.reg .rsi) (.reg .rbx),3⟩ (step ⟨.mov .q (.reg .rdi) (.reg .rbp),3⟩ s) = _
   rw [step_mov_reg_reg _ _ _ live]
   rw [step_mov_reg_reg _ _ _ (by exact live)]
   simp (config := {decide := true}) [Cpu.getReg,Cpu.setReg,Value.trunc_q,Value.writeView_q,Regs.get_set_ne,
@@ -44,10 +44,10 @@ theorem nonspill_mem_read {base : Val} (c : Invocation base) {before s : Cpu} {o
   exact (byteView_read s.mem p).symm.trans ((read8_of_cell p (enter_frame c mem p away)).trans (byteView_read before.mem p))
 
 theorem enter_double {base : Val} (c : Invocation base) {s : Cpu}
-    (ready : AtWrapper c s 0x279)
+    (ready : AtWrapper c s 0x27f)
     (canonicalInputs : ∀ i, inputValue (layout c.cpu) (byteView s.mem) false i < modulus) :
     ∃ child events, LinkedReplay (family base) c.authority s events child ∧ DoubleArrival c child ∧
-      child.mem = s.mem.writeSize .q (callSlot c.cpu).base (resume base 0x27f) ∧
+      child.mem = s.mem.writeSize .q (callSlot c.cpu).base (resume base 0x285) ∧
       events = wrapperEvents doubleArgs s ++
         [((execute doubleArgs s).rip,doubleCall,[⟨true,(execute doubleArgs s).regs.get .rsp-8#64,8⟩])] := by
   let prep := execute doubleArgs s
@@ -57,7 +57,7 @@ theorem enter_double {base : Val} (c : Invocation base) {s : Cpu}
   obtain ⟨head, replay, _, observed⟩ := wrapper_replay double_sites.1 ready.ready.pc (ready.ready.placed.images .wrapper)
     (c.codeRights .wrapper) (show DataGrants c.authority doubleArgs s from
       ⟨⟨[],rfl,by simp⟩,⟨[],rfl,by simp⟩,trivial⟩) live
-  have callPC : prep.rip = base+BitVec.ofNat 64 0x27f := by
+  have callPC : prep.rip = base+BitVec.ofNat 64 0x285 := by
     rw [show prep.rip = s.rip+6#64 from congrArg Cpu.rip effect,ready.ready.pc,BitVec.add_assoc]
     rfl
   have sp : prep.regs.get .rsp = (layout c.cpu).work := by
@@ -65,16 +65,16 @@ theorem enter_double {base : Val} (c : Invocation base) {s : Cpu}
     rw [effect]
     simp (config := {decide := true}) [Regs.get_set_ne,ready.ready.pointers.workspace]
   have slot : prep.regs.get .rsp-8#64 = (callSlot c.cpu).base := by rw [sp,call_base]
-  have address : prep.rip + 5#64 + BitVec.ofInt 64 (x86DoubleDelta-(↑(0x27f : Nat) : Int)-5) = Image.double.address base := by
+  have address : prep.rip + 5#64 + BitVec.ofInt 64 (x86DoubleDelta-(↑(0x285 : Nat) : Int)-5) = Image.double.address base := by
     rw [callPC, BitVec.add_assoc, BitVec.add_assoc]
     rfl
-  have back : prep.rip+5#64 = resume base 0x27f := by rw [callPC,resume,BitVec.ofNat_add,BitVec.add_assoc]
-  have permitted : canonical (prep.rip + 5#64 + BitVec.ofInt 64 (x86DoubleDelta-(↑(0x27f : Nat) : Int)-5)) = true := address ▸ c.doubleCanonical
-  have transfer := step_call_rel (BitVec.ofInt 64 (x86DoubleDelta-(↑(0x27f : Nat) : Int)-5)) live permitted
+  have back : prep.rip+5#64 = resume base 0x285 := by rw [callPC,resume,BitVec.ofNat_add,BitVec.add_assoc]
+  have permitted : canonical (prep.rip + 5#64 + BitVec.ofInt 64 (x86DoubleDelta-(↑(0x285 : Nat) : Int)-5)) = true := address ▸ c.doubleCanonical
+  have transfer := step_call_rel (BitVec.ofInt 64 (x86DoubleDelta-(↑(0x285 : Nat) : Int)-5)) live permitted
   have result : out = {prep with
       regs := prep.regs.set .rsp (prep.regs.get .rsp-8#64),
       rip := Image.double.address base,
-      mem := prep.mem.writeSize .q (prep.regs.get .rsp-8#64) (resume base 0x27f)} := by
+      mem := prep.mem.writeSize .q (prep.regs.get .rsp-8#64) (resume base 0x285)} := by
     unfold out doubleCall linkedCall
     rw [transfer,address,back]
     rfl
@@ -85,9 +85,9 @@ theorem enter_double {base : Val} (c : Invocation base) {s : Cpu}
       obtain ⟨j,fits,rfl⟩ := hit
       rw [callPC,BitVec.add_assoc,← BitVec.ofNat_add]
       change j < 5 at fits
-      have width : 0x284 ≤ byteLength x86Instructions := by decide +kernel
+      have width : 0x28a ≤ byteLength x86Instructions := by decide +kernel
       apply (c.codeRights .wrapper).code
-      change 639+j < byteLength x86Instructions
+      change 645+j < byteLength x86Instructions
       omega
     · intro a hit p inside
       obtain rfl := List.mem_singleton.mp hit
@@ -98,27 +98,27 @@ theorem enter_double {base : Val} (c : Invocation base) {s : Cpu}
       exact c.writeStack _ (spill_inside c _ (call_slot_inside c _
         (caller_region_contains_offset _ (call_slot_valid c) _ fits)))
   have fetch := fetch_loaded ((ready.ready.placed.after replay c.codeRights).images .wrapper) callPC
-    (by decide : 0x27f < 2^64) ((decode_at_eq _).trans double_sites.2.1)
+    (by decide : 0x285 < 2^64) ((decode_at_eq _).trans double_sites.2.1)
   have followed : LinkedReplay (family base) c.authority prep [(prep.rip,doubleCall,data)] out :=
     LinkedReplay.step (family := family base) (r := .wrapper) live fetch (.call _) rfl permission (.nil _)
   have run := replay.append followed
   have prepMem : prep.mem = s.mem := by
     change (execute doubleArgs s).mem = _
     rw [effect]
-  have memory : out.mem = s.mem.writeSize .q (callSlot c.cpu).base (resume base 0x27f) := by
+  have memory : out.mem = s.mem.writeSize .q (callSlot c.cpu).base (resume base 0x285) := by
     rw [result,slot,prepMem]
-  have outReg : out.regs.get .rdi = (layout c.cpu).destination := by
-    rw [result,Regs.get_set_ne _ _ _ _ (by decide : GPR.rsp ≠ GPR.rdi)]
-    change (execute doubleArgs s).regs.get .rdi = _
-    rw [effect]
-    simp (config := {decide := true}) [Regs.get_set_ne,Regs.get_set_same,ready.ready.pointers.destination]
-  have inReg : out.regs.get .rsi = (layout c.cpu).first := by
+  have outReg : out.regs.get .rsi = (layout c.cpu).destination := by
     rw [result,Regs.get_set_ne _ _ _ _ (by decide : GPR.rsp ≠ GPR.rsi)]
     change (execute doubleArgs s).regs.get .rsi = _
     rw [effect]
-    simp [Regs.get_set_same,ready.ready.pointers.first]
+    simp (config := {decide := true}) [Regs.get_set_ne,Regs.get_set_same,ready.ready.pointers.destination]
+  have inReg : out.regs.get .rdi = (layout c.cpu).first := by
+    rw [result,Regs.get_set_ne _ _ _ _ (by decide : GPR.rsp ≠ GPR.rdi)]
+    change (execute doubleArgs s).regs.get .rdi = _
+    rw [effect]
+    simp (config := {decide := true}) [Regs.get_set_ne,Regs.get_set_same,ready.ready.pointers.first]
   have outSP : out.regs.get .rsp = (layout c.cpu).work-8#64 := by rw [result,Regs.get_set_same,sp]
-  have addressLink : out.mem.readSize .q (out.regs.get .rsp) = resume base 0x27f := by
+  have addressLink : out.mem.readSize .q (out.regs.get .rsp) = resume base 0x285 := by
     rw [memory,outSP,← call_base]
     exact readSize_writeSize_q _ _ _
   have const : ∀ i, inputValue (layout c.cpu) (byteView out.mem) false i < modulus := by
