@@ -1,3 +1,4 @@
+import Proofs.KzgChallenge.ARMCallSites
 import Models.KzgChallengeImage
 import Proofs.HMACSHA256.ARM64Frame
 import Proofs.ARM64.LinkedExecution
@@ -17,15 +18,15 @@ def decodeAt (image : LinkedImage) (offset : Nat) : Option Instr :=
   ((codeAt image 0#64).readWordOff offset).bind Arm64.decode
 
 def decodeRoutine (image : LinkedImage) : Option (List Instr) :=
-  (List.range 51).mapM fun index => decodeAt image (4 * index)
+  (List.range 58).mapM fun index => decodeAt image (4 * index)
 
 def move (dst src : Reg) : Instr := .logicalShift .W64 .ORR dst .xzr src .LSL 0
 
 def header : List Instr := [
-  move .x19 .x0,
-  move .x20 .x1,
-  move .x21 .x2,
-  move .x22 .x3,
+  move .x19 .x3,
+  move .x20 .x0,
+  move .x21 .x1,
+  .addSubImm .W64 .ADD .x22 .x2 8 false,
   .moveWide .W64 .MOVZ .x9 128 0,
   .moveWide .W64 .MOVK .x9 2 16,
   .moveWide .W64 .MOVZ .x10 24 0,
@@ -33,7 +34,7 @@ def header : List Instr := [
   .moveWide .W64 .MOVZ .x9 80 0,
   .moveWide .W64 .MOVK .x9 2 16,
   .str .X64 .x9 (.Offset .x22 16),
-  .adr false .x9 0x4008,
+  .adr false .x9 0x40f4,
   .ldp .W64 false .x10 .x11 (.Offset .x9 0),
   .stp .W64 .x10 .x11 (.Offset .x22 24),
   .moveWide .W64 .MOVZ .x10 16 48,
@@ -56,28 +57,23 @@ def copyCommitment : List Instr := [
   .ldp .W64 false .x13 .x14 (.Offset .x21 32),
   .stp .W64 .x13 .x14 (.Offset .x10 32)]
 
-def callArguments (first : Reg) : List Instr := [
-  move .x0 first,
-  .addSubImm .W64 .ADD .x1 .x22 32 true,
-  .addSubImm .W64 .ADD .x1 .x1 128 false]
+def callArguments (first : Reg) : List Instr :=
+  if first = .x19 then Qualified.CallSite.digest.arguments
+  else Qualified.CallSite.sha.arguments
 
 def call (site : Nat) (target : Int) : Instr := .bl (BitVec.ofInt 64 (target - site))
 
 def instructions (image : LinkedImage) : List Instr :=
-  saveCode 96 ++ header ++ copyBlobBlock ++ copyCommitment ++ callArguments .x22 ++
+  saveCode 96 ++ Qualified.checkOps ++ header ++ copyBlobBlock ++ copyCommitment ++ callArguments .x22 ++
     [call shaCallOffset image.shaOffset] ++ callArguments .x19 ++
-    [call 172 image.digestOffset] ++ restoreCode 96
+    [call 192 image.digestOffset, .b 8#64, Qualified.setShort] ++ restoreCode 96
 
-inductive Image where
-  | linuxProbe | linuxRunner | windowsProbe | windowsRunner | macosProbe
-  deriving DecidableEq
+abbrev Image := Qualified.Profile
 
-def Image.linked : Image → LinkedImage
-  | .linuxProbe => Crypto.Kzg.Challenge.ARM64.linuxProbe
-  | .linuxRunner => Crypto.Kzg.Challenge.ARM64.linuxRunner
-  | .windowsProbe => Crypto.Kzg.Challenge.ARM64.windowsProbe
-  | .windowsRunner => Crypto.Kzg.Challenge.ARM64.windowsRunner
-  | .macosProbe => Crypto.Kzg.Challenge.ARM64.macosProbe
+def Qualified.Profile.linked (p : Qualified.Profile) : LinkedImage where
+  code := ⟨p.delivery.instructions⟩
+  shaOffset := p.delivery.shaDelta
+  digestOffset := p.delivery.digestDelta
 
 theorem exact_decode (image : Image) :
     decodeRoutine image.linked = some (instructions image.linked) := by

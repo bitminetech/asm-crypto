@@ -1,3 +1,4 @@
+import Proofs.KzgChallenge.ARMCapacityTrace
 import Proofs.KzgChallenge.ARMReturn
 import Proofs.KzgFrFromDigest.ARMTrace
 import Proofs.HMACSHA256.ARM64StraightTrace
@@ -5,7 +6,8 @@ import Proofs.HMACSHA256.ARM64FrameTrace
 import Proofs.ARM64.ImportedConfidentialCall
 
 set_option autoImplicit false
-set_option maxRecDepth 8192
+set_option maxRecDepth 16000
+set_option maxHeartbeats 2000000
 
 namespace Crypto.Kzg.Challenge.ARM64
 
@@ -18,28 +20,28 @@ open Crypto.HMACSHA256.ARM64 (decodeRange runRange decodedEvents rangeEvents
 def publicHeader (image : Image) : _root_.Crypto.HMACSHA256.Routine := ⟨0, image.linked.code.data⟩
 
 theorem header_decoded (image : Image) :
-    decodeRange (publicHeader image) 28 19 = some header := by
+    decodeRange (publicHeader image) 48 19 = some header := by
   cases image <;> decide +kernel
 
 theorem header_public (image : Image) (s t : State)
     (pc : s.pc = t.pc) (sp : s.sp = t.sp)
-    (work : s.readReg64 .x3 = t.readReg64 .x3)
+    (work : s.readReg64 .x2 = t.readReg64 .x2)
     (left : (runDecoded header s).status = .Running)
     (right : (runDecoded header t).status = .Running) :
     decodedEvents header s = decodedEvents header t := by
-  have check : rangeDependenciesWithin (publicHeader image) 28 19 [.x3] [] = true := by
+  have check : rangeDependenciesWithin (publicHeader image) 48 19 [.x2] [] = true := by
     cases image <;> decide +kernel
-  have side (v : State) : runRange (publicHeader image) 28 19 v = some (runDecoded header v) := by
+  have side (v : State) : runRange (publicHeader image) 48 19 v = some (runDecoded header v) := by
     simp [runRange, header_decoded image]
-  have agrees : RegistersAgree [.x3] s t := by
+  have agrees : RegistersAgree [.x2] s t := by
     intro x hx
-    have hr : x = .x3 := by simpa using hx
+    have hr : x = .x2 := by simpa using hx
     simpa only [hr] using work
   have got := (range_agree_on check (side s) (side t) left right pc sp agrees).1
   simpa only [rangeEvents, header_decoded image, Option.map_some, Option.getD_some] using got
 
 theorem commitment_tail_decoded (image : Image) :
-    decodeRange (publicHeader image) 120 9 = some Fragment.blobTail.instructions := by
+    decodeRange (publicHeader image) 140 9 = some Fragment.blobTail.instructions := by
   cases image <;> decide +kernel
 
 theorem commitment_tail_public (image : Image) (s t : State)
@@ -49,9 +51,9 @@ theorem commitment_tail_public (image : Image) (s t : State)
     (left : (runDecoded Fragment.blobTail.instructions s).status = .Running)
     (right : (runDecoded Fragment.blobTail.instructions t).status = .Running) :
     decodedEvents Fragment.blobTail.instructions s = decodedEvents Fragment.blobTail.instructions t := by
-  have check : rangeDependenciesWithin (publicHeader image) 120 9 [.x10, .x21] [] = true := by
+  have check : rangeDependenciesWithin (publicHeader image) 140 9 [.x10, .x21] [] = true := by
     cases image <;> decide +kernel
-  have side (v : State) : runRange (publicHeader image) 120 9 v =
+  have side (v : State) : runRange (publicHeader image) 140 9 v =
       some (runDecoded Fragment.blobTail.instructions v) := by
     simp [runRange, commitment_tail_decoded image]
   have agrees : RegistersAgree [.x10, .x21] s t := by
@@ -68,11 +70,11 @@ theorem digest_args_public (image : Image) (s t : State)
     (left : (runDecoded Fragment.digestArgs.instructions s).status = .Running)
     (right : (runDecoded Fragment.digestArgs.instructions t).status = .Running) :
     decodedEvents Fragment.digestArgs.instructions s = decodedEvents Fragment.digestArgs.instructions t := by
-  have decode : decodeRange (publicHeader image) 160 3 = some Fragment.digestArgs.instructions := by
+  have decode : decodeRange (publicHeader image) 180 3 = some Fragment.digestArgs.instructions := by
     cases image <;> decide +kernel
-  have check : rangeDependenciesWithin (publicHeader image) 160 3 [] [] = true := by
+  have check : rangeDependenciesWithin (publicHeader image) 180 3 [] [] = true := by
     cases image <;> decide +kernel
-  have side (v : State) : runRange (publicHeader image) 160 3 v =
+  have side (v : State) : runRange (publicHeader image) 180 3 v =
       some (runDecoded Fragment.digestArgs.instructions v) := by
     simp [runRange, decode]
   have agrees : RegistersAgree [] s t := by simp [RegistersAgree]
@@ -86,10 +88,14 @@ theorem branch_public (op : BitVec 64) (s t : State) (pc : s.pc = t.pc) (sp : s.
 structure SamePublic {image : Image} {base : Word} (a b : Invocation image base) : Prop where
   stack : a.cpu.sp = b.cpu.sp
   link : a.cpu.readReg64 .lr = b.cpu.readReg64 .lr
-  output : a.cpu.readReg64 .x0 = b.cpu.readReg64 .x0
-  blob : a.cpu.readReg64 .x1 = b.cpu.readReg64 .x1
-  commitment : a.cpu.readReg64 .x2 = b.cpu.readReg64 .x2
-  work : a.cpu.readReg64 .x3 = b.cpu.readReg64 .x3
+  output : a.cpu.readReg64 .x3 = b.cpu.readReg64 .x3
+  blob : a.cpu.readReg64 .x0 = b.cpu.readReg64 .x0
+  commitment : a.cpu.readReg64 .x1 = b.cpu.readReg64 .x1
+  scratch : a.cpu.readReg64 .x2 = b.cpu.readReg64 .x2
+
+theorem SamePublic.work {image : Image} {base : Word} {a b : Invocation image base}
+    (same : SamePublic a b) : scratchData a.cpu = scratchData b.cpu :=
+  congrArg (· + 8#64) same.scratch
 
 theorem hash_public {image : Image} {base : Word} {a b : Invocation image base}
     (same : SamePublic a b) {outA outB hashedA hashedB : State}
@@ -123,22 +129,32 @@ theorem before_blob_public {image : Image} {base : Word} {a b : Invocation image
     rw [pc]
   have frameSP : (framed a.cpu).sp = (framed b.cpu).sp := by
     rw [framed_stack, framed_stack, same.stack]
+  have read (c : Invocation image base) :
+      (framed c.cpu).mem.canRead ((framed c.cpu).readReg64 .x2) 8 = true := by
+    have h := c.read_shared (r := capacityRegion c.cpu) (by simp [sharedRegions]) 0 8 (by change 8 ≤ 8; decide)
+    change (Crypto.HMACSHA256.ARM64.frameMem c.cpu 96#64).canRead (c.cpu.readReg64 .x2) 8 = true
+    unfold Crypto.HMACSHA256.ARM64.frameMem
+    rw [Crypto.HMACSHA256.ARM64.writeWords_canRead]
+    simpa [capacityRegion] using h
+  have okPC : (accepted a.cpu).pc = (accepted b.cpu).pc :=
+    congrArg (· + 20#64) framePC
+  have guardTrace : decodedEvents Qualified.checkOps (framed a.cpu) =
+      decodedEvents Qualified.checkOps (framed b.cpu) := by
+    have address : (framed a.cpu).readReg64 .x2 = (framed b.cpu).readReg64 .x2 := same.scratch
+    rw [Qualified.capacity_events _ (read a), Qualified.capacity_events _ (read b),
+      guard_effect a, guard_effect b, address, framePC, frameSP, okPC]
   have headerLive (c : Invocation image base) :
-      (runDecoded header (framed c.cpu)).status = .Running := by
-    have effect := entry_effect c
-    change runDecoded (saveCode 96#64 ++ header) c.cpu = blobStart c.cpu at effect
-    rw [Crypto.Poly1305.ARM64.run_append, frame_effect c] at effect
-    rw [effect]
+      (runDecoded header (accepted c.cpu)).status = .Running := by
+    rw [entry_effect c]
     exact c.running
-  have headerTrace := header_public image (framed a.cpu) (framed b.cpu)
-    framePC frameSP same.work (headerLive a) (headerLive b)
+  have headerTrace := header_public image (accepted a.cpu) (accepted b.cpu)
+    okPC frameSP same.scratch (headerLive a) (headerLive b)
   have stack : (blobStart a.cpu).sp = (blobStart b.cpu).sp := frameSP
+  have start : startEvents a.cpu = startEvents b.cpu := by
+    simp only [startEvents, Fragment.instructions, frame_observes a, frame_observes b,
+      guardTrace, headerTrace, pc, same.stack]
   unfold beforeBlob
-  change
-    decodedEvents (saveCode 96#64 ++ header) a.cpu ++ _ =
-    decodedEvents (saveCode 96#64 ++ header) b.cpu ++ _
-  rw [decodedEvents_append, decodedEvents_append, frame_observes a, frame_observes b,
-    frame_effect a, frame_effect b, headerTrace, pc, same.stack, blob_start_pc, blob_start_pc, pc,
+  rw [start, blob_start_pc, blob_start_pc, pc,
     stack, (blob_start_regs a.cpu).1, (blob_start_regs b.cpu).1, same.blob,
     (blob_start_regs a.cpu).2.1, (blob_start_regs b.cpu).2.1, same.work]
 
@@ -189,8 +205,8 @@ private theorem digest_child_public {base : Word} {a b outA outB : State}
     {hA : Digest.Passing base a} {hB : Digest.Passing base b}
     {traceA traceB : List InstructionObservation}
     (left : Digest.Execution hA traceA outA) (right : Digest.Execution hB traceB outB)
-    (sp : a.sp = b.sp) (input : a.readReg64 .x1 = b.readReg64 .x1)
-    (output : a.readReg64 .x0 = b.readReg64 .x0) (link : a.readReg64 .lr = b.readReg64 .lr) :
+    (sp : a.sp = b.sp) (input : a.readReg64 .x0 = b.readReg64 .x0)
+    (output : a.readReg64 .x1 = b.readReg64 .x1) (link : a.readReg64 .lr = b.readReg64 .lr) :
     traceA = traceB := by
   obtain ⟨a₀, a₁, a₂, pathA, eqA⟩ := left.trace
   obtain ⟨b₀, b₁, b₂, pathB, eqB⟩ := right.trace
@@ -223,7 +239,7 @@ theorem digest_public {image : Image} {base : Word} {a b : Invocation image base
     exact congrArg (fun e => decodedEvents Fragment.digestArgs.instructions hashV ++ [e])
       (Crypto.AES128CTR.ARM64.call_observation_public _ (congrArg (· + 12#64) pc) st)
   · have link : (frEntry image base hashU).readReg64 .lr = (frEntry image base hashV).readReg64 .lr := by
-      change (base + 176#64 : Word) = base + 176#64
+      change (base + 196#64 : Word) = base + 196#64
       rfl
     exact digest_child_public one.digestRun two.digestRun stack src out link
 
@@ -233,17 +249,27 @@ theorem return_public {image : Image} {base : Word} {a b : Invocation image base
     {setupU setupV shaU shaV argsU argsV frU frV : List InstructionObservation}
     {left : HashPath a u hashU setupU shaU} {right : HashPath b v hashV setupV shaV}
     (one : BeforeReturn left resultU argsU frU) (two : BeforeReturn right resultV argsV frV) :
-    decodedEvents Fragment.exit.instructions resultU = decodedEvents Fragment.exit.instructions resultV := by
-  have l := restoration_ready one
-  have r := restoration_ready two
-  change decodedEvents (Crypto.HMACSHA256.ARM64.restoreCode 96#64) resultU =
-    decodedEvents (Crypto.HMACSHA256.ARM64.restoreCode 96#64) resultV
+    returnEvents resultU = returnEvents resultV := by
+  have l := start_restoration (restoration_ready one)
+  have r := start_restoration (restoration_ready two)
+  have sp : resultU.sp = resultV.sp :=
+    l.stack.trans ((congrArg (· - 96#64) same.stack).trans r.stack.symm)
+  have jump : decodedEvents Fragment.leaveSuccess.instructions resultU =
+      decodedEvents Fragment.leaveSuccess.instructions resultV := by
+    change [⟨resultU.pc, resultU.pc + 8#64, resultU.sp, resultU.sp, []⟩] =
+      ([⟨resultV.pc, resultV.pc + 8#64, resultV.sp, resultV.sp, []⟩] : List InstructionObservation)
+    rw [one.returned, two.returned, sp]
+  unfold returnEvents
+  rw [jump]
+  apply congrArg (List.append _)
+  change decodedEvents (Crypto.HMACSHA256.ARM64.restoreCode 96#64) (returnStart resultU) =
+    decodedEvents (Crypto.HMACSHA256.ARM64.restoreCode 96#64) (returnStart resultV)
   rw [Crypto.HMACSHA256.ARM64.restore_code_events _ _ l.aligned l.readable,
     Crypto.HMACSHA256.ARM64.restore_code_events _ _ r.aligned r.readable]
   have linkU := l.preserved ⟨1, by decide⟩
   have linkV := r.preserved ⟨1, by decide⟩
-  change resultU.mem.read64 (resultU.sp + 8#64) = a.cpu.readReg64 .lr at linkU
-  change resultV.mem.read64 (resultV.sp + 8#64) = b.cpu.readReg64 .lr at linkV
-  rw [one.returned, two.returned, linkU, linkV, l.stack, r.stack, same.stack, same.link]
+  change (returnStart resultU).mem.read64 ((returnStart resultU).sp + 8#64) = a.cpu.readReg64 .lr at linkU
+  change (returnStart resultV).mem.read64 ((returnStart resultV).sp + 8#64) = b.cpu.readReg64 .lr at linkV
+  rw [returnStart_pc, returnStart_pc, one.returned, two.returned, linkU, linkV, l.stack, r.stack, same.stack, same.link]
 
 end Crypto.Kzg.Challenge.ARM64

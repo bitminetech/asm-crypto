@@ -1,3 +1,4 @@
+import Proofs.KzgChallenge.ARMPassed
 import Proofs.HMACSHA256.ARM64FrameTrace
 import Proofs.KzgChallenge.ARMInvocation
 import Proofs.KzgChallenge.ARMBlobTrace
@@ -15,7 +16,8 @@ open Crypto.HMACSHA256.ARM64 (saveCode enteredState enter_code frameMem writeWor
   writeWords_canWrite writeWords_outside writeWords_byte read64_eq_of_cells read64_byte)
 
 def framed (s : State) : State := enteredState s 96#64
-def annotated (s : State) : State := metadataState (framed s)
+def accepted (s : State) : State := Qualified.passed (framed s)
+def annotated (s : State) : State := metadataState (accepted s)
 def prefixed (s : State) : State := domainState (annotated s)
 def blobStart (s : State) : State := blobArgs (prefixed s)
 def blobEnd (s : State) : State := copyBlocks (blobStart s) 8192
@@ -64,14 +66,14 @@ private theorem framed_read {image : Image} {base : Word} (c : Invocation image 
 
 private theorem framed_work_write {image : Image} {base : Word}
     (c : Invocation image base) (off : Nat) (fits : off + 8 ≤ 131232) :
-    (framed c.cpu).mem.canWrite (c.cpu.readReg64 .x3 + BitVec.ofNat 64 off) 8 = true := by
+    (framed c.cpu).mem.canWrite ((scratchData c.cpu) + BitVec.ofNat 64 off) 8 = true := by
   change (frameMem c.cpu 96#64).canWrite _ _ = true
   unfold frameMem
   rw [writeWords_canWrite]
   exact c.write_exclusive (r := workRegion c.cpu) (by simp [exclusiveRegions]) off 8 fits
 
 theorem annotated_effect {image : Image} {base : Word} (c : Invocation image base) :
-    runDecoded (header.take 11) (framed c.cpu) = annotated c.cpu := by
+    runDecoded (header.take 11) (accepted c.cpu) = annotated c.cpu := by
   apply metadata_effect
   exact ⟨by simpa using framed_work_write c 0 (by decide),
     framed_work_write c 8 (by decide), framed_work_write c 16 (by decide)⟩
@@ -111,21 +113,40 @@ private theorem annotated_word {image : Image} {base : Word}
   have outside := caller_outside_delta (workRegion c.cpu) (c.exclusive_valid (by simp [exclusiveRegions]))
     p outsideWork
   change (metadataMem (framed c.cpu)).cells p = c.cpu.mem.cells p
-  have far : 8 * 3 ≤ (p - (framed c.cpu).readReg64 .x3).toNat := by
+  have far : 8 * 3 ≤ (p - scratchData (framed c.cpu)).toNat := by
     change 24 ≤ (p - (workRegion c.cpu).base).toNat
     change 131232 ≤ _ at outside
     omega
   exact (writeWords_outside _ _ _ _ _ far).trans
     (framed_cell c p outsideFrame)
 
+theorem guard_effect {image : Image} {base : Word} (c : Invocation image base) :
+    runDecoded Qualified.checkOps (framed c.cpu) = accepted c.cpu := by
+  have member : capacityRegion c.cpu ∈ sharedRegions image base c.cpu := by simp [sharedRegions]
+  have readable := framed_read c member 0 8 (by change 8 ≤ 8; decide)
+  have same : (framed c.cpu).mem.read64 (c.cpu.readReg64 .x2) =
+      c.cpu.mem.read64 (c.cpu.readReg64 .x2) := by
+    apply read64_eq_of_cells
+    intro j
+    apply framed_cell c
+    intro hit
+    have inside := caller_region_contains_offset _ (c.shared_valid member) j.val j.isLt
+    exact c.borrow (frame c.cpu) (by simp [exclusiveRegions]) _ member _ ⟨hit, inside⟩
+  apply Qualified.capacity_passed
+  · change (framed c.cpu).mem.canRead (capacityRegion c.cpu).base 8 = true
+    simpa using readable
+  · change 131240 ≤ ((framed c.cpu).mem.read64 (c.cpu.readReg64 .x2)).toNat
+    rw [same]
+    exact c.enough
+
 theorem prefixed_effect {image : Image} {base : Word} (c : Invocation image base) :
     runDecoded ((header.drop 11).take 5) (annotated c.cpu) = prefixed c.cpu := by
-  have p0 : (annotated c.cpu).pc + 0x4008#64 = (domainRegion base).base := by
-    change (c.cpu.pc + 28#64 + 44#64) + 0x4008#64 = _
+  have p0 : (annotated c.cpu).pc + 0x40f4#64 = (domainRegion base).base := by
+    change (c.cpu.pc + 28#64 + 20#64 + 44#64) + 0x40f4#64 = _
     rw [c.pc]
     simp [domainRegion, BitVec.add_assoc]
-  have p1 : (annotated c.cpu).pc + 0x4010#64 = (domainRegion base).base + 8#64 := by
-    change (c.cpu.pc + 28#64 + 44#64) + 0x4010#64 = _
+  have p1 : (annotated c.cpu).pc + 0x40fc#64 = (domainRegion base).base + 8#64 := by
+    change (c.cpu.pc + 28#64 + 20#64 + 44#64) + 0x40fc#64 = _
     rw [c.pc]
     simp [domainRegion, BitVec.add_assoc]
   have loaded (off : Nat) (fits : off + 8 ≤ 16) :
@@ -134,7 +155,7 @@ theorem prefixed_effect {image : Image} {base : Word} (c : Invocation image base
       (by simp [sharedRegions]) off 8 fits)
   have writable (off : Nat) (fits : off + 8 ≤ 131232) :
       (annotated c.cpu).mem.canWrite ((annotated c.cpu).readReg64 .x22 + BitVec.ofNat 64 off) 8 = true := by
-    change (metadataMem (framed c.cpu)).canWrite (c.cpu.readReg64 .x3 + BitVec.ofNat 64 off) 8 = true
+    change (metadataMem (framed c.cpu)).canWrite ((scratchData c.cpu) + BitVec.ofNat 64 off) 8 = true
     unfold metadataMem
     rw [writeWords_canWrite]
     exact framed_work_write c off fits
@@ -153,30 +174,29 @@ theorem prefixed_effect {image : Image} {base : Word} (c : Invocation image base
     exact c.domainHigh
 
 theorem entry_effect {image : Image} {base : Word} (c : Invocation image base) :
-    runDecoded (saveCode 96#64 ++ header) c.cpu = blobStart c.cpu := by
-  rw [Crypto.Poly1305.ARM64.run_append, frame_effect c]
+    runDecoded header (accepted c.cpu) = blobStart c.cpu := by
   have splitHeader : header = header.take 11 ++ (header.drop 11).take 5 ++ header.drop 16 := rfl
   rw [splitHeader, Crypto.Poly1305.ARM64.run_append, Crypto.Poly1305.ARM64.run_append,
     annotated_effect c, prefixed_effect c, blob_args_effect]
   rfl
 
 theorem blob_start_regs (s : State) :
-    (blobStart s).readReg64 .x11 = s.readReg64 .x1 ∧
-      (blobStart s).readReg64 .x10 = s.readReg64 .x3 + 56#64 ∧
+    (blobStart s).readReg64 .x11 = s.readReg64 .x0 ∧
+      (blobStart s).readReg64 .x10 = (scratchData s) + 56#64 ∧
       (blobStart s).readReg64 .x12 = 8192#64 ∧
-      (blobStart s).readReg64 .x19 = s.readReg64 .x0 ∧
-      (blobStart s).readReg64 .x20 = s.readReg64 .x1 ∧
-      (blobStart s).readReg64 .x21 = s.readReg64 .x2 ∧
-      (blobStart s).readReg64 .x22 = s.readReg64 .x3 := by
+      (blobStart s).readReg64 .x19 = s.readReg64 .x3 ∧
+      (blobStart s).readReg64 .x20 = s.readReg64 .x0 ∧
+      (blobStart s).readReg64 .x21 = s.readReg64 .x1 ∧
+      (blobStart s).readReg64 .x22 = (scratchData s) := by
   exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
-theorem blob_start_pc (s : State) : (blobStart s).pc = s.pc + 104#64 := by
-  change s.pc + 28#64 + 44#64 + 20#64 + 12#64 = _
+theorem blob_start_pc (s : State) : (blobStart s).pc = s.pc + 124#64 := by
+  change s.pc + 28#64 + 20#64 + 44#64 + 20#64 + 12#64 = _
   simp [BitVec.add_assoc]
 
 private theorem work_after_metadata {image : Image} {base : Word} (c : Invocation image base)
     (off : Nat) (fits : off + 8 ≤ 131232) :
-    (annotated c.cpu).mem.canWrite (c.cpu.readReg64 .x3 + BitVec.ofNat 64 off) 8 = true := by
+    (annotated c.cpu).mem.canWrite ((scratchData c.cpu) + BitVec.ofNat 64 off) 8 = true := by
   change (metadataMem (framed c.cpu)).canWrite _ _ = true
   unfold metadataMem
   rw [writeWords_canWrite]
@@ -190,7 +210,7 @@ theorem blob_start_grants {image : Image} {base : Word} (c : Invocation image ba
   · intro i inside
     rw [(blob_start_regs c.cpu).1]
     change (domainMem (annotated c.cpu)).canRead
-      (c.cpu.readReg64 .x1 + BitVec.ofNat 64 (8 * i)) 8 = true
+      (c.cpu.readReg64 .x0 + BitVec.ofNat 64 (8 * i)) 8 = true
     unfold domainMem
     apply canRead_write64
     apply canRead_write64
@@ -203,7 +223,7 @@ theorem blob_start_grants {image : Image} {base : Word} (c : Invocation image ba
     rw [(blob_start_regs c.cpu).2.1, BitVec.add_assoc, ← show BitVec.ofNat 64 56 = 56#64 from rfl,
       ← BitVec.ofNat_add]
     change (domainMem (annotated c.cpu)).canWrite
-      (c.cpu.readReg64 .x3 + BitVec.ofNat 64 (56 + 8 * i)) 8 = true
+      ((scratchData c.cpu) + BitVec.ofNat 64 (56 + 8 * i)) 8 = true
     simp only [domainMem, canWrite_write64]
     exact work_after_metadata c _ (by omega)
   · intro i inside

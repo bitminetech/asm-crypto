@@ -21,13 +21,13 @@ private theorem fetch_site {image : Image} {base : BitVec 64} {s : Arm64.State}
   rw [pc, address_delta, BitVec.toNat_ofNat, Nat.mod_eq_of_lt small]
   exact decoded
 
-private theorem load_decoded (image : Image) : decodeAt image.linked 104 = some copyLoad := by
+private theorem load_decoded (image : Image) : decodeAt image.linked 124 = some copyLoad := by
   cases image <;> decide +kernel
-private theorem store_decoded (image : Image) : decodeAt image.linked 108 = some copyStore := by
+private theorem store_decoded (image : Image) : decodeAt image.linked 128 = some copyStore := by
   cases image <;> decide +kernel
-private theorem decrease_decoded (image : Image) : decodeAt image.linked 112 = some copyDecrease := by
+private theorem decrease_decoded (image : Image) : decodeAt image.linked 132 = some copyDecrease := by
   cases image <;> decide +kernel
-private theorem branch_decoded (image : Image) : decodeAt image.linked 116 = some copyBranch := by
+private theorem branch_decoded (image : Image) : decodeAt image.linked 136 = some copyBranch := by
   cases image <;> decide +kernel
 
 private def blobObservation (pc sp : BitVec 64) (offset next : BitVec 64)
@@ -43,7 +43,7 @@ def copyObservations (pc sp src dst : BitVec 64) (last : Bool) : List Instructio
 set_option maxRecDepth 8192 in
 set_option maxHeartbeats 3000000 in
 theorem copy_block_fetched (image : Image) (base : BitVec 64) (s : Arm64.State)
-    (pc : s.pc = base + 104#64)
+    (pc : s.pc = base + 124#64)
     (loaded : (codeAt image.linked base).CodeLoaded s.mem)
     (live : s.status = .Running) (rights : CopyBlockGrants s) :
     ∃ trace, Replay (codeAt image.linked base) s copyBlobBlock trace (runDecoded copyBlobBlock s) ∧
@@ -55,17 +55,17 @@ theorem copy_block_fetched (image : Image) (base : BitVec 64) (s : Arm64.State)
   have load : a = blockLoad s := block_load s rights.readLow rights.readHigh
   have store : b = blockStore a := block_store a
     (by rw [load]; exact rights.writeLow) (by rw [load]; exact rights.writeHigh)
-  have aPC : a.pc = base + 108#64 := by
+  have aPC : a.pc = base + 128#64 := by
     rw [load]
     change s.pc + 4#64 = _
     rw [pc, BitVec.add_assoc]
     rfl
-  have bPC : b.pc = base + 112#64 := by
+  have bPC : b.pc = base + 132#64 := by
     rw [store]
     change a.pc + 4#64 = _
     rw [aPC, BitVec.add_assoc]
     rfl
-  have cPC : c.pc = base + 116#64 := by
+  have cPC : c.pc = base + 136#64 := by
     change b.pc + 4#64 = _
     rw [bPC, BitVec.add_assoc]
     rfl
@@ -136,7 +136,7 @@ set_option maxHeartbeats 3000000 in
 theorem copy_loop_fetched (image : Image) (base : BitVec 64) (s : Arm64.State)
     (blocks done : Nat) (positive : 0 < blocks) (bound : 16 * blocks < 2 ^ 64) (fits : done ≤ blocks)
     (count : s.readReg64 .x12 = BitVec.ofNat 64 blocks) (grants : BlobCopyGrants s blocks)
-    (pc : s.pc = base + 104#64)
+    (pc : s.pc = base + 124#64)
     (loaded : (codeAt image.linked base).CodeLoaded s.mem)
     (live : s.status = .Running) :
     ∃ trace, Replay (codeAt image.linked base) s (copyInstructions done) trace (copyBlocks s done) ∧
@@ -149,7 +149,7 @@ theorem copy_loop_fetched (image : Image) (base : BitVec 64) (s : Arm64.State)
     obtain ⟨start, prefixRun, prefixLen, prefixTrace⟩ := ih earlier
     let t := copyBlocks s done
     have prev := blob_copy_prefix s blocks done positive bound earlier count grants
-    have currentPC : t.pc = base + 104#64 := by
+    have currentPC : t.pc = base + 124#64 := by
       rw [prev.pc, if_neg (show done ≠ blocks by omega)]
       simpa using pc
     have currentCode := prefixRun.keeps_code (allowed_copy_instructions done) loaded

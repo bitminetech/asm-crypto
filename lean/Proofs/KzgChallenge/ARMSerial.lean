@@ -1,3 +1,4 @@
+import Proofs.KzgChallenge.ARMReject
 import Proofs.KzgChallenge.ARMReturn
 import Proofs.ARM64.ImportedSerialContract
 import Proofs.KzgFrFromDigest.ARMTrace
@@ -19,6 +20,7 @@ open Crypto.Kzg.FrFromDigest.ARM64 (encode)
 def stepBound : Nat := 8234000
 
 structure Result {image : Image} {base : Word} (c : Invocation image base) (out : State) : Prop where
+  success : out.readReg64 .x0 = 0#64
   value : encode (readLimbs out.mem (resultRegion c.cpu).base) = referenceBytes c.blob c.commitment
   returned : out.pc = c.cpu.readReg64 .lr
   live : out.status = .Running
@@ -51,34 +53,46 @@ private theorem saved_index (i : Fin 13) (not18 : i.val ≠ 0) :
 theorem finish_platform {image : Image} {base : Word} {c : Invocation image base}
     {outBlob hashed out : State} {head hashEvents wrapper body : List InstructionObservation}
     {h : HashPath c outBlob hashed head hashEvents} (run : BeforeReturn h out wrapper body) :
-    RegisterFrame keepPlatformRegister c.cpu (runDecoded (restoreCode 96#64) out) := by
+    RegisterFrame keepPlatformRegister c.cpu (runDecoded (restoreCode 96#64) (returnStart out)) := by
   have a := h.preparePlatform.trans (abi_platform _ _ h.result.abi)
   have b := wrapper_fragment_platform .digestArgs hashed
   change RegisterFrame keepPlatformRegister hashed (runDecoded (callArguments .x19) hashed) at b
   rw [argument_effect hashed .x19 (.inr rfl)] at b
   have k := call_platform image base .digest (argumentState hashed .x19)
   have d := abi_platform _ _ (Digest.result_control run.digestRun).2.2
-  exact ((((a.trans b).trans k).trans d).trans (wrapper_fragment_platform .exit out))
+  have br := wrapper_fragment_platform .leaveSuccess out
+  exact (((((a.trans b).trans k).trans d).trans br).trans (wrapper_fragment_platform .exit (returnStart out)))
 
 set_option maxHeartbeats 6000000 in
 theorem finish_run {image : Image} {base : Word} {c : Invocation image base}
     {outBlob hashed before : State} {head hashEvents wrapper child : List InstructionObservation}
     {h : HashPath c outBlob hashed head hashEvents} (run : BeforeReturn h before wrapper child) :
     let trace := (((head ++ hashEvents) ++ wrapper) ++ child) ++
-      Crypto.HMACSHA256.ARM64.decodedEvents Fragment.exit.instructions before
+      returnEvents before
     ∃ out, LinkedExecution (text image base) c.cpu trace out ∧ trace.length ≤ stepBound ∧ Result c out := by
   dsimp only
   have initial := (h.prepare.append h.hash).append run.wrapperPath
   have ran := initial.append run.calleePath
-  let out := runDecoded (restoreCode 96#64) before
-  obtain ⟨pc, stack, mem, live, restores⟩ := restore_effect (restoration_ready run)
+  let start := returnStart before
+  let out := runDecoded (restoreCode 96#64) start
+  have restored := start_restoration (restoration_ready run)
+  obtain ⟨pc, stack, mem, live, restores⟩ := restore_effect restored
   have running : out.status = .Running := live.trans run.live
-  have tailLen : (Crypto.HMACSHA256.ARM64.decodedEvents Fragment.exit.instructions before).length = 7 := by
-    rw [Crypto.HMACSHA256.ARM64.decodedEvents_length]
+  have tailLen : (returnEvents before).length = 8 := by
+    simp only [returnEvents, List.length_append, Crypto.HMACSHA256.ARM64.decodedEvents_length]
     rfl
-  have rets := fragment_observed image base .exit before run.returned
-    (ran.keeps_code (c.load .wrapper)) running
-  have linked := ran.append rets
+  have branch := fragment_observed image base .leaveSuccess before run.returned
+    (ran.keeps_code (c.load .wrapper)) run.live
+  have atRestore : start.pc = base + 204#64 := by
+    rw [show start = returnStart before from rfl, returnStart_pc, run.returned, BitVec.add_assoc]
+    rfl
+  have rets := fragment_observed image base .exit start atRestore
+    (branch.keeps_code (ran.keeps_code (c.load .wrapper))) running
+  have linked := ran.append (branch.append rets)
+  have status : out.readReg64 .x0 = 0#64 := by
+    unfold out
+    rw [Crypto.HMACSHA256.ARM64.return_code start _ restored.aligned restored.readable, Qualified.restore_status]
+    exact run.digestRun.result.success
   have registers := finish_platform run
   have abi : ModeledCPUABI c.cpu out := by
     refine ⟨?_, stack, registers.vectors, registers.fpsr, registers.threadPointer⟩
@@ -100,13 +114,13 @@ theorem finish_run {image : Image} {base : Word} {c : Invocation image base}
     rw [serial_observed_length _ _ _ _ h.result.trace, message_size]
     exact whole_call_code_bound _
   have value : encode (readLimbs out.mem (resultRegion c.cpu).base) = referenceBytes c.blob c.commitment := by
-    change encode (readLimbs (runDecoded (restoreCode 96#64) before).mem (resultRegion c.cpu).base) = _
+    change encode (readLimbs (runDecoded (restoreCode 96#64) start).mem (resultRegion c.cpu).base) = _
     rw [mem]
     exact run.result
-  refine ⟨out, linked, ?_, value, pc, running, abi,
+  refine ⟨out, linked, ?_, status, value, pc, running, abi,
     fun p _ away => linked_frame linked c.authority p away running⟩
   simp only [List.length_append, h.prepareLength, wrapperCount, tailLen]
-  change 32804 + hashEvents.length + 4 + child.length + 7 ≤ stepBound
+  change 32809 + hashEvents.length + 4 + child.length + 8 ≤ stepBound
   have := run.digestRun.bounded
   unfold stepBound
   omega

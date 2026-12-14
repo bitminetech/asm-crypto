@@ -26,8 +26,8 @@ theorem mode_mask (p : Word) (aligned : p.toNat % 16 = 0) : p &&& 15#64 = 0#64 :
 theorem fr_entry_regs {image : Image} {base : Word} {c : Invocation image base}
     {outBlob hashed : State} {headTrace sha : List InstructionObservation}
     (run : HashPath c outBlob hashed headTrace sha) :
-    (frEntry image base hashed).readReg64 .x0 = c.cpu.readReg64 .x0 ∧
-    (frEntry image base hashed).readReg64 .x1 = c.cpu.readReg64 .x3 + 131200#64 ∧
+    (frEntry image base hashed).readReg64 .x1 = c.cpu.readReg64 .x3 ∧
+    (frEntry image base hashed).readReg64 .x0 = (scratchData c.cpu) + 131200#64 ∧
     (frEntry image base hashed).sp = c.cpu.sp - 96#64 ∧
       (frEntry image base hashed).status = .Running := by
   have g := hash_entry_regs c outBlob run.copy
@@ -91,7 +91,7 @@ theorem fr_entry_ready {image : Image} {base : Word} (c : Invocation image base)
   let shaPath := mirrored run
   have g := fr_entry_regs run
   have stEq : st = regionSlice (frame c.cpu) 288 128 := fr_stack run
-  have inEq : inputRegion s = hashOutput (c.cpu.readReg64 .x3) :=
+  have inEq : inputRegion s = hashOutput ((scratchData c.cpu)) :=
     congrArg (fun p : Word => (⟨p, 32⟩ : Region)) g.2.1
   have outEq : outputRegion s = resultRegion c.cpu :=
     congrArg (fun p : Word => (⟨p, 32⟩ : Region)) g.1
@@ -131,10 +131,10 @@ theorem fr_entry_ready {image : Image} {base : Word} (c : Invocation image base)
     have := c.stackAvailable
     omega
   have base8 : base.toNat % 8 = 0 := by have := c.baseAligned; omega
-  have returnAlign : (base + 176#64).toNat % 4 = 0 := by
+  have returnAlign : (base + 196#64).toNat % 4 = 0 := by
     rw [BitVec.toNat_add, Nat.mod_mod_of_dvd _ (by decide : 4 ∣ 2 ^ 64)]
     have := c.baseAligned
-    change (base.toNat + 176) % 4 = 0
+    change (base.toNat + 196) % 4 = 0
     omega
   have constWord (off : Nat) (fit : off + 8 ≤ 40) :
       s.mem.read64 ((constantsRegion d).base + BitVec.ofNat 64 off) =

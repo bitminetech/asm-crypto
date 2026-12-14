@@ -18,8 +18,8 @@ open Crypto.Kzg.FrFromDigest.X86_64 (wideStack stack inputRegion outputRegion ra
   multiplyCodeRegion multiplyBase linkageRegion)
 
 structure ABI (outer inner : Cpu) : Prop where
-  output : inner.regs.get .rdi = outer.regs.get .rdi
-  input : inner.regs.get .rsi = outer.regs.get .rcx + 131200#64
+  output : inner.regs.get .rsi = outer.regs.get .rdi
+  input : inner.regs.get .rdi = outer.regs.get .rcx + 131200#64
   stack : inner.regs.get .rsp = outer.regs.get .rsp - 64#64
 
 abbrev subScope := Crypto.Kzg.FrFromDigest.X86_64.scope
@@ -163,7 +163,6 @@ def invocation {image : Image} {base : Val} (c : Invocation image base) (s : Cpu
       outputConstants := fun p h => c.borrow _ rf _ cf p ⟨outputSub p h.1, h.2⟩
       codeRights := fun p h => executable text xf (by simp) p h (.inl (.inl h))
       calleeRights := fun p h => executable mul mf (by simp) p h (.inl (.inr (.inl h)))
-      codeReadOnly := fun p x w => c.executableReadonly p x.1 w.1
       outputRadix := fun p h => c.borrow _ rf _ pf p ⟨outputSub p h.1, h.2⟩
       readInput := fun p h => access p (.inr ⟨_, wf, inputSub p h⟩) (.inl (.inr (.inr (.inr (.inr (.inr h))))))
       readRadix := fun p h => access p (.inl ⟨_, pf, h⟩) (.inl (.inr (.inr (.inr (.inr (.inl h))))))
@@ -176,8 +175,7 @@ def invocation {image : Image} {base : Val} (c : Invocation image base) (s : Cpu
       returnCanonical := returnAddress
       radixImage := loaded.radix
       modulusImage := loaded.modulus
-      inverseImage := loaded.inverse
-      permissions := ⟨fun _ h => h.2, fun _ h => h.2, fun _ h => h.2⟩ }
+      inverseImage := loaded.inverse }
   · change (s.regs.get .rsp).toNat % 16 = 8
     rw [abi.stack, BitVec.toNat_sub]
     change ((2 ^ 64 - 64 + (c.cpu.regs.get .rsp).toNat) % 2 ^ 64) % 16 = 8

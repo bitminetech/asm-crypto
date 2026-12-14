@@ -14,16 +14,17 @@ open Crypto.P256.ModAdd.ARM64 (readLimbs)
 
 abbrev Word := BitVec 64
 
-def blobRegion (s : State) : Region := ⟨s.readReg64 .x1, 131072⟩
-def commitmentRegion (s : State) : Region := ⟨s.readReg64 .x2, 48⟩
-def resultRegion (s : State) : Region := ⟨s.readReg64 .x0, 32⟩
-def workRegion (s : State) : Region := workspace (s.readReg64 .x3)
-def domainRegion (base : Word) : Region := ⟨base + 0x4050#64, 16⟩
+def blobRegion (s : State) : Region := ⟨s.readReg64 .x0, 131072⟩
+def commitmentRegion (s : State) : Region := ⟨s.readReg64 .x1, 48⟩
+def resultRegion (s : State) : Region := ⟨s.readReg64 .x3, 32⟩
+def workRegion (s : State) : Region := workspace ((scratchData s))
+def capacityRegion (s : State) : Region := ⟨s.readReg64 .x2, 8⟩
+def domainRegion (base : Word) : Region := ⟨base + 0x4150#64, 16⟩
 def frame (s : State) : Region := stackRegion s.sp 512
 
 def sharedRegions (image : Image) (base : Word) (s : State) : List Region :=
   let d := address image base .digest
-  [blobRegion s, commitmentRegion s, domainRegion base, ⟨base, 204⟩,
+  [blobRegion s, commitmentRegion s, domainRegion base, capacityRegion s, ⟨base, 232⟩,
    callerImage (address image base .hash),
    Crypto.Kzg.FrFromDigest.ARM64.codeRegion d, Crypto.Kzg.FrFromDigest.ARM64.multiplyRegion d,
    Crypto.Kzg.FrFromDigest.ARM64.radixRegion d, Crypto.Kzg.FrFromDigest.ARM64.constantsRegion d]
@@ -41,6 +42,7 @@ structure Invocation (image : Image) (base : Word) where
   pc : cpu.pc = base
   baseAligned : base.toNat % 16 = 0
   running : cpu.status = .Running
+  enough : 131240 ≤ (cpu.mem.read64 (cpu.readReg64 .x2)).toNat
   stackAligned : cpu.sp.toNat % 16 = 0
   stackAvailable : 512 ≤ cpu.sp.toNat
   returnAligned : (cpu.readReg64 .lr).toNat % 4 = 0

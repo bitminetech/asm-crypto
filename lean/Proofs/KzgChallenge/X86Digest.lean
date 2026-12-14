@@ -2,6 +2,7 @@ import Proofs.KzgChallenge.X86HashEntry
 import Proofs.KzgFrFromDigest.X86Equal
 
 set_option autoImplicit false
+set_option maxRecDepth 18000
 
 namespace Crypto.Kzg.Challenge.X86_64.Digest
 
@@ -21,7 +22,7 @@ abbrev ChildInvocation := Crypto.Kzg.FrFromDigest.X86_64.Invocation
 structure Execution {base : Val} (call : ChildInvocation base) (trace : List Event) : Prop where
   path : ∃ early middle late, Path call early middle late ∧ trace = early ++ edgeEvents call.cpu ++ middle ++ late
   steps : trace.length = stepBound
-  linked : LinkedReplay base call.authority call.cpu trace (finished call.cpu)
+  linked : LinkedReplay base call.serialAuthority call.cpu trace (finished call.cpu)
   result : Result call (finished call.cpu)
 
 private theorem result_limbs {base : Val} (c : ChildInvocation base) :
@@ -48,10 +49,16 @@ theorem execute {base : Val} (c : ChildInvocation base) : ∃ trace, Execution c
   have count : (early ++ edgeEvents c.cpu ++ middle ++ late).length = stepBound := by
     simp [edgeEvents, stepBound, path.entry.event_count, path.child.event_count, path.tail.event_count,
       Nat.add_assoc, Nat.add_comm, Nat.add_left_comm]
-  exact ⟨_, ⟨early, middle, late, path, rfl⟩, count, path.linked,
-    ⟨by rw [result_limbs c]; exact c.mul_value, control.pc, control.stack, control.live, control.saved,
+  have output : toLE 32 (readLimbs (finished c.cpu).mem (outputRegion c.cpu).base).value =
+      Crypto.Kzg.FrFromDigest.referenceBytes (digestAt (byteView c.cpu.mem) (c.cpu.regs.get .rdi)) := by
+    rw [result_limbs c]
+    exact c.mul_value
+  refine ⟨_, ⟨early, middle, late, path, rfl⟩, count, path.linked,
+    ⟨control.status, ?_, output, control.pc, control.stack, control.live, control.saved,
      path.linked.keeps_platform,
      fun p _ outside => path.linked.keeps_unwritable p (fun h => outside (c.permissions.write p h))⟩⟩
+  rw [control.status, output]
+  exact Crypto.Kzg.FrFromDigest.pinned_result _
 
 theorem observations_equal {base : Val} {a b : ChildInvocation base} {left right : List Event}
     (one : Execution a left) (two : Execution b right)

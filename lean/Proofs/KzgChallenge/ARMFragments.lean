@@ -13,7 +13,7 @@ open Crypto.HMACSHA256.ARM64 (saveCode restoreCode)
 open Crypto.Poly1305.ARM64 (Replay checkStraightLine fragment_replay routineImage localInstruction)
 
 def chunks (image : Image) : List (Array UInt8) :=
-  (List.range 51).map fun i => image.linked.code.data.extract (4 * i) (4 * i + 4)
+  (List.range 58).map fun i => image.linked.code.data.extract (4 * i) (4 * i + 4)
 
 theorem chunk_code (image : Image) (base : BitVec 64) :
     routineImage (chunks image) base = codeAt image.linked base := by
@@ -25,20 +25,27 @@ theorem chunk_code (image : Image) (base : BitVec 64) :
   rfl
 
 inductive Fragment where
-  | entry | blobTail | digestArgs | exit
+  | enter | capacity | entry | blobTail | digestArgs | leaveSuccess | exit
 
 def Fragment.offset : Fragment → Nat
-  | .entry => 0
-  | .blobTail => 120
-  | .digestArgs => 160
-  | .exit => 176
+  | .enter => 0
+  | .capacity => 28
+  | .entry => 48
+  | .blobTail => 140
+  | .digestArgs => 180
+  | .leaveSuccess => 196
+  | .exit => 204
 
 def Fragment.instructions : Fragment → List Instr
-  | .entry => saveCode 96#64 ++ header
+  | .enter => saveCode 96#64
+  | .capacity => Qualified.checkOps
+  | .entry => header
   | .blobTail => copyCommitment ++ callArguments .x22
   | .digestArgs => callArguments .x19
+  | .leaveSuccess => [.b 8#64]
   | .exit => restoreCode 96#64
 
+set_option maxHeartbeats 5000000 in
 theorem fragment_checked (image : Image) (f : Fragment) :
     checkStraightLine (routineImage (chunks image)) f.offset f.instructions = true := by
   cases image <;> cases f <;> decide +kernel
@@ -89,8 +96,8 @@ inductive CallSite where
   | hash | digest
 
 def CallSite.offset : CallSite → Nat
-  | .hash => 156
-  | .digest => 172
+  | .hash => 176
+  | .digest => 192
 
 def CallSite.target (image : Image) : CallSite → Int
   | .hash => image.linked.shaOffset

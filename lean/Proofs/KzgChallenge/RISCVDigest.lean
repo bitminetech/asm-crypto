@@ -44,7 +44,7 @@ theorem execute {base : Addr} {entry : CPU} (child : ChildInvocation base)
 theorem real_bytes {base : Addr} {entry mid middle out : CPU} {child : ChildInvocation base}
     {head body tail : List (List Access)} (ran : Run child entry head body tail mid middle out)
     (original : child.cpu = view (childScope base entry) entry) :
-    encode (readLimbs out.mem (outputRegion entry).base) = referenceBytes (digestAt entry.mem (entry.reg 11#5)) := by
+    encode (readLimbs out.mem (outputRegion entry).base) = referenceBytes (digestAt entry.mem (entry.reg 10#5)) := by
   have value := ran.result.bytes
   rw [ran.projected, original] at value
   simpa only [Crypto.P256.ModAdd.RISCV64.readLimbs, Crypto.BlsFp6Mul.RISCV64.view_mem,

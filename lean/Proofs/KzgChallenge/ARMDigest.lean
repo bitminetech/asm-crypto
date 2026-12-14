@@ -17,7 +17,7 @@ open Crypto.Kzg.FrFromDigest (digestAt referenceBytes)
 structure Execution {base : Word} {s : State} (h : Passing base s)
     (events : List InstructionObservation) (out : State) : Prop where
   path : LinkedExecution (imageAt base) s events out
-  bounded : events.length ≤ 246
+  bounded : events.length ≤ 247
   trace : ∃ a b d, Path (projected h) a b d ∧
     events = a ++ [instructionObservation call (entered (projected h).cpu)] ++ b ++ d
   result : Result (projected h) (view (scope base s) out)
@@ -29,23 +29,23 @@ theorem execute {base : Word} {s : State} (h : Passing base s) :
     ∃ events out, Execution h events out := by
   let c := projected h
   have ready := call_ready c
-  obtain ⟨output, memory, agrees, pc, live⟩ := ready.multiply
+  obtain ⟨output, memory, agrees, pc, live, success⟩ := ready.multiply
   have frame := return_frame ready output memory
   obtain ⟨a, b, d, path⟩ := actual_path c ready pc live frame
-  have bounded : (a ++ [instructionObservation call (entered c.cpu)] ++ b ++ d).length ≤ 246 := by
+  have bounded : (a ++ [instructionObservation call (entered c.cpu)] ++ b ++ d).length ≤ 247 := by
     simp only [List.length_append, List.length_singleton, path.entry.event_count,
       path.multiply.event_count, path.tail.event_count, Crypto.Kzg.FrMul.ARM64.verified_code.1]
     decide +kernel
   obtain ⟨out, ran, exactView, unchanged⟩ := restore_linked_path (scope := scope base s) path.linked s rfl
   exact ⟨_, out, ran, bounded, ⟨a, b, d, path, rfl⟩,
-    exactView ▸ serial_result ready output memory agrees live frame, unchanged⟩
+    exactView ▸ serial_result ready output memory agrees live success frame, unchanged⟩
 
 theorem result_bytes {base : Word} {s out : State} {events : List InstructionObservation}
     {h : Passing base s} (run : Execution h events out) :
-    encode (readLimbs out.mem (outputRegion s).base) = referenceBytes (digestAt s.mem (s.readReg64 .x1)) := by
+    encode (readLimbs out.mem (outputRegion s).base) = referenceBytes (digestAt s.mem (s.readReg64 .x0)) := by
   have result := run.result.bytes
   change encode (readLimbs (restrictMem (scope base s) out.mem) (outputRegion s).base) =
-    referenceBytes (digestAt (restrictMem (scope base s) s.mem) (s.readReg64 .x1)) at result
+    referenceBytes (digestAt (restrictMem (scope base s) s.mem) (s.readReg64 .x0)) at result
   rw [readLimbs_view] at result
   simpa only [digestAt, _root_.AES128GHASH.RV64.octets, restricted_read8] using result
 

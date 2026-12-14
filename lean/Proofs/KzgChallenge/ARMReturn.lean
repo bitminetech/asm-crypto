@@ -28,13 +28,13 @@ structure BeforeReturn {image : Image} {base : Word} {c : Invocation image base}
   digestRun : Digest.Execution (fr_entry_ready c h) callee out
   result : Crypto.Kzg.FrFromDigest.ARM64.encode
     (Crypto.P256.ModAdd.ARM64.readLimbs out.mem (resultRegion c.cpu).base) = referenceBytes c.blob c.commitment
-  returned : out.pc = base + 176#64
+  returned : out.pc = base + 196#64
   live : out.status = .Running
 
 theorem digest_base {image : Image} {base : Word} {c : Invocation image base}
     {outBlob hashed : State} {head hashEvents : List InstructionObservation}
     (h : HashPath c outBlob hashed head hashEvents) :
-    hashed.pc = base + 160#64 :=
+    hashed.pc = base + 180#64 :=
   h.result.returnAddress.trans (hash_entry_regs c outBlob h.copy).2.2.2.2.2.1
 
 set_option maxHeartbeats 6000000 in
@@ -53,7 +53,7 @@ theorem wrapper_runs_digest {image : Image} {base : Word} {c : Invocation image 
   change LinkedExecution (text image base) hashed setup (runDecoded (callArguments .x19) hashed) at establish
   rw [argument_effect hashed .x19 (.inr rfl)] at establish
   let s := argumentState hashed .x19
-  have atCall : s.pc = base + 172#64 := by
+  have atCall : s.pc = base + 192#64 := by
     change hashed.pc + 12#64 = _
     rw [digest_base h, BitVec.add_assoc]
     rfl
@@ -70,9 +70,9 @@ theorem wrapper_runs_digest {image : Image} {base : Word} {c : Invocation image 
     control.1, control.2.1⟩
   · rw [List.length_append, List.length_singleton, size]
   · change Crypto.Kzg.FrFromDigest.ARM64.encode
-      (Crypto.P256.ModAdd.ARM64.readLimbs final.mem ((frEntry image base hashed).readReg64 .x0)) =
+      (Crypto.P256.ModAdd.ARM64.readLimbs final.mem ((frEntry image base hashed).readReg64 .x1)) =
     Crypto.Kzg.FrFromDigest.referenceBytes (Crypto.Kzg.FrFromDigest.digestAt
-      hashed.mem ((frEntry image base hashed).readReg64 .x1)) at output
+      hashed.mem ((frEntry image base hashed).readReg64 .x0)) at output
     rw [p.1, p.2.1, h.digest, digest_call_result] at output
     exact output
 
@@ -114,14 +114,14 @@ theorem restoration_ready {image : Image} {base : Word} {c : Invocation image ba
     have awayWork : ¬(workRegion orig).Contains p := fun hit => workAway p ⟨callerCell, hit⟩
     have awayOut : ¬(resultRegion orig).Contains p := fun hit => resultAway p ⟨callerCell, hit⟩
     have awayHashDst : ¬hashDst.Contains p := by
-      rw [show hashDst = hashOutput (orig.readReg64 .x3) from child_output c outBlob h.copy]
+      rw [show hashDst = hashOutput ((scratchData orig)) from child_output c outBlob h.copy]
       intro hit
       exact awayWork (regionSlice_inside _ _ _ w (by change _ ≤ 131232; decide) p hit)
     have hashCorner : hashedStack.Valid := h.result.caller.elim fun _ entry => entry.stackValid
     have writes := h.result.frame p
       (caller_outside_delta hashedStack hashCorner p (fun hit => noHashFrame p ⟨hit, hi⟩))
       (caller_outside_delta hashDst
-        (by rw [show hashDst = hashOutput (orig.readReg64 .x3) from child_output c outBlob h.copy]
+        (by rw [show hashDst = hashOutput ((scratchData orig)) from child_output c outBlob h.copy]
             exact regionSlice_valid _ _ _ w (by change _ ≤ 131232; decide)) p awayHashDst)
     have childFrame := run.digestRun.frame p
       (fun hit => hit.elim (fun writes => noFrFrame p ⟨writes, hi⟩)
@@ -151,5 +151,17 @@ theorem restoration_ready {image : Image} {base : Word} {c : Invocation image ba
       exact savedCell _ (slot _ (by have := i.isLt; have := j.isLt; omega))
     rw [cells]
     exact writeWords_word _ _ _ _ _ i.isLt (by decide)
+
+def returnStart (s : State) := runDecoded Fragment.leaveSuccess.instructions s
+
+theorem returnStart_pc (s : State) : (returnStart s).pc = s.pc + 8#64 := rfl
+
+def returnEvents (s : State) :=
+  Crypto.HMACSHA256.ARM64.decodedEvents Fragment.leaveSuccess.instructions s ++
+    Crypto.HMACSHA256.ARM64.decodedEvents Fragment.exit.instructions (returnStart s)
+
+theorem start_restoration {saved current : State} (ready : Restoration saved current) :
+    Restoration saved (returnStart current) :=
+  ⟨ready.stack, ready.aligned, ready.readable, ready.preserved⟩
 
 end Crypto.Kzg.Challenge.ARM64

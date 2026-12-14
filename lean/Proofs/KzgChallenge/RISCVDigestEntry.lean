@@ -18,8 +18,8 @@ open Crypto.Keccak256 (byteLength)
 open Crypto.Kzg.FrFromDigest.RISCV64 (stackRegion inputRegion outputRegion radixRegion constantRegion imageRegion multiplyBase)
 
 structure ABI (outer inner : CPU) : Prop where
-  output : inner.reg 10#5 = outer.reg 10#5
-  input : inner.reg 11#5 = outer.reg 13#5 + 131200#64
+  output : inner.reg 11#5 = outer.reg 10#5
+  input : inner.reg 10#5 = outer.reg 13#5 + 131200#64
   stack : inner.reg 2#5 = outer.reg 2#5 - 112#64
 
 abbrev ChildImage := Crypto.Kzg.FrFromDigest.RISCV64.Image
@@ -145,8 +145,7 @@ noncomputable def invocation {image : Image} {base : Addr} (c : RISCV64.Invocati
       writeOutput := fun p h => ownsWrite p ⟨_, o, atResult p h⟩ (.inl h)
       radix := ?_
       constants := ?_
-      inverse := by simpa only [Crypto.BlsFp6Mul.RISCV64.view_mem, restricted_read64] using code.inverse
-      permissionScope := restricted_scope scope' s.mem }
+      inverse := by simpa only [Crypto.BlsFp6Mul.RISCV64.view_mem, restricted_read64] using code.inverse }
   · intro i j within
     change UInt8.ofBitVec ((restrictMem scope' s.mem).read8 _) = _
     rw [restricted_read8]

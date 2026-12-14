@@ -61,13 +61,13 @@ theorem probe_check (profile : Profile) : checksImage profile.probe := by
 theorem delivery_check (profile : Profile) : checksImage profile.delivery := by
   cases profile <;> unfold checksImage <;> decide +kernel
 
-private theorem compare (s : State) :
+theorem compare (s : State) :
     Arm64.execInstWithSvc Arm64.noSyscalls (.addSubShift .W64 .SUBS .xzr .x9 .x10 .LSL 0) s =
       (s.setPState (Arm64.AddWithCarry64 (s.readReg64 .x9) (~~~s.readReg64 .x10) true).2).advancePC := by
   simp [Arm64.execInstWithSvc, Arm64.execAddSubShift, Arm64.evalAddSub, Arm64.shiftVal,
     Arm64.shift64, Arm64.State.readReg, Arm64.State.writeReg, Arm64.State.writeReg64]
 
-private theorem setup (s : State) (read : s.mem.canRead (s.readReg64 .x2) 8 = true) :
+theorem setup (s : State) (read : s.mem.canRead (s.readReg64 .x2) 8 = true) :
     runDecoded (checkOps.take 3) s =
       (((s.writeReg64 .x9 (s.mem.read64 (s.readReg64 .x2))).writeReg64 .x10 131240#64).setPC (s.pc + 12#64)) := by
   change s.mem.canRead (s.regs.regs 2#5) 8 = true at read

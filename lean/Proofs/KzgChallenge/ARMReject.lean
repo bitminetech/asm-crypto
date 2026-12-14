@@ -30,7 +30,7 @@ def rejectOps : List Arm64.Instr :=
 private theorem short_state (s : State) :
     runDecoded [setShort] s = (s.writeReg64 .x0 1#64).advancePC := rfl
 
-private theorem restore_status (s : State) :
+theorem restore_status (s : State) :
     (restoreState s 96#64).readReg64 .x0 = s.readReg64 .x0 := by
   simp (config := {decide := true}) [restoreState, restoreRegs, Arm64.Reg.x0, Arm64.Reg.x19,
     Arm64.Reg.x20, Arm64.Reg.x21, Arm64.Reg.x22, Arm64.Reg.x23, Arm64.Reg.x24, Arm64.Reg.x25,

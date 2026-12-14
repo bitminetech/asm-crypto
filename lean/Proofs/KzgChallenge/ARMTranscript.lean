@@ -45,10 +45,10 @@ theorem metadata_canWrite (s : State) (p : Word) (n : Nat) :
 
 theorem blob_end_regs {image : Image} {base : Word} (c : Invocation image base) (outBlob : State)
     (copied : BlobCopyPrefix (blobStart c.cpu) outBlob 8192 8192) :
-    outBlob.readReg64 .x10 = c.cpu.readReg64 .x3 + 131128#64 ∧
-      outBlob.readReg64 .x19 = c.cpu.readReg64 .x0 ∧
-      outBlob.readReg64 .x21 = c.cpu.readReg64 .x2 ∧
-      outBlob.readReg64 .x22 = c.cpu.readReg64 .x3 := by
+    outBlob.readReg64 .x10 = (scratchData c.cpu) + 131128#64 ∧
+      outBlob.readReg64 .x19 = c.cpu.readReg64 .x3 ∧
+      outBlob.readReg64 .x21 = c.cpu.readReg64 .x1 ∧
+      outBlob.readReg64 .x22 = (scratchData c.cpu) := by
   have m := copied
   have a := blob_start_regs c.cpu
   refine ⟨?_, (m.other .x19 (by decide) (by decide) (by decide) (by decide) (by decide)).trans a.2.2.2.1,
@@ -106,22 +106,22 @@ private theorem initial_input_cell {image : Image} {base : Word} (c : Invocation
     (fun here => c.borrow _ (workspaceMember c.cpu) r member p ⟨here, hit⟩)
   have frameAway := caller_outside_delta (frame c.cpu) (c.exclusive_valid (by simp [exclusiveRegions])) p
     (fun here => c.borrow _ (by simp [exclusiveRegions]) r member p ⟨here, hit⟩)
-  change 131232 ≤ (p - c.cpu.readReg64 .x3).toNat at workAway
+  change 131232 ≤ (p - (scratchData c.cpu)).toNat at workAway
   change 512 ≤ (p - (frame c.cpu).base).toNat at frameAway
   have away (off : Nat) (fits : off + 8 ≤ 131232) :
-      8 ≤ (p - (c.cpu.readReg64 .x3 + BitVec.ofNat 64 off)).toNat := by
-    rw [copy_offset_distance p (c.cpu.readReg64 .x3) off (by omega)]
+      8 ≤ (p - ((scratchData c.cpu) + BitVec.ofNat 64 off)).toNat := by
+    rw [copy_offset_distance p ((scratchData c.cpu)) off (by omega)]
     omega
   change (domainMem (annotated c.cpu)).cells p = c.cpu.mem.cells p
   unfold domainMem
   change (((((annotated c.cpu).mem.write64 _ _).write64 _ _).write64 _ _).write64 _ _).cells p = _
-  have reg : (annotated c.cpu).readReg64 .x22 = c.cpu.readReg64 .x3 := rfl
+  have reg : (annotated c.cpu).readReg64 .x22 = (scratchData c.cpu) := rfl
   rw [reg, write64_cells_outside _ _ _ _ (away 48 (by decide)),
     write64_cells_outside _ _ _ _ (away 40 (by decide)), write64_cells_outside _ _ _ _ (away 32 (by decide)),
     write64_cells_outside _ _ _ _ (away 24 (by decide))]
   change (metadataMem (framed c.cpu)).cells p = _
-  have headerRead : 8 * 3 ≤ (p - (framed c.cpu).readReg64 .x3).toNat := by
-    change 24 ≤ (p - c.cpu.readReg64 .x3).toNat
+  have headerRead : 8 * 3 ≤ (p - scratchData (framed c.cpu)).toNat := by
+    change 24 ≤ (p - (scratchData c.cpu)).toNat
     omega
   rw [show (metadataMem (framed c.cpu)).cells p = (framed c.cpu).mem.cells p from
     writeWords_outside _ _ _ _ _ headerRead]
@@ -136,7 +136,7 @@ private theorem initial_input_cell {image : Image} {base : Word} (c : Invocation
 theorem blob_bytes_copied {image : Image} {base : Word} (c : Invocation image base) (outBlob : State)
     (copied : BlobCopyPrefix (blobStart c.cpu) outBlob 8192 8192)
     (i : Fin 131072) :
-    outBlob.mem.read8 (c.cpu.readReg64 .x3 + 56#64 + BitVec.ofNat 64 i.val) =
+    outBlob.mem.read8 ((scratchData c.cpu) + 56#64 + BitVec.ofNat 64 i.val) =
       (ByteArray.mk c.blob.toArray)[i.val]!.toBitVec := by
   let j := i.val / 8
   let k : Fin 8 := ⟨i.val % 8, by omega⟩
@@ -149,9 +149,9 @@ theorem blob_bytes_copied {image : Image} {base : Word} (c : Invocation image ba
   rw [copied.memory, (blob_start_regs c.cpu).2.1, byte]
   unfold Arm64.Memory.read8
   have member : blobRegion c.cpu ∈ sharedRegions image base c.cpu := by simp [sharedRegions]
-  have source : (blobRegion c.cpu).Contains (c.cpu.readReg64 .x1 + BitVec.ofNat 64 i.val) :=
+  have source : (blobRegion c.cpu).Contains (c.cpu.readReg64 .x0 + BitVec.ofNat 64 i.val) :=
     caller_region_contains_offset _ (c.shared_valid member) _ i.isLt
-  rw [initial_input_cell c (c.cpu.readReg64 .x1 + BitVec.ofNat 64 i.val) ⟨_, member, source⟩]
+  rw [initial_input_cell c (c.cpu.readReg64 .x0 + BitVec.ofNat 64 i.val) ⟨_, member, source⟩]
   exact c.blobBytes i
 
 private def headerWord : Nat → Word
@@ -173,45 +173,45 @@ private theorem last_header_words (m : Arm64.Memory) (p : Word) :
       writeWords m p headerWord 7 := rfl
 
 theorem headerMem (s : State) :
-    (blobStart s).mem = writeWords (frameMem s 96#64) (s.readReg64 .x3) headerWord 7 := by
-  have ptr : (framed s).readReg64 .x3 = s.readReg64 .x3 := rfl
-  have ptr2 : (annotated s).readReg64 .x22 = s.readReg64 .x3 := rfl
+    (blobStart s).mem = writeWords (frameMem s 96#64) ((scratchData s)) headerWord 7 := by
+  have ptr : scratchData (framed s) = (scratchData s) := rfl
+  have ptr2 : (annotated s).readReg64 .x22 = (scratchData s) := rfl
   have shape : (annotated s).mem =
-      writeWords (framed s).mem ((framed s).readReg64 .x3) metadataWord 3 := rfl
+      writeWords (framed s).mem (scratchData (framed s)) metadataWord 3 := rfl
   have memory : (framed s).mem = frameMem s 96#64 := rfl
   have metadata := shape.trans (congrArg₂ (fun m p => writeWords m p metadataWord 3) memory ptr)
-  have mid := metadata.trans (first_header_words (frameMem s 96#64) (s.readReg64 .x3))
+  have mid := metadata.trans (first_header_words (frameMem s 96#64) ((scratchData s)))
   have assembled (t : State) (m : Arm64.Memory) (p : Word)
       (mem : t.mem = writeWords m p headerWord 3) (arg : t.readReg64 .x22 = p) :
       domainMem t = writeWords m p headerWord 7 := by
     simp only [domainMem, mem, arg]
     exact last_header_words _ _
-  exact assembled (annotated s) (frameMem s 96#64) (s.readReg64 .x3) mid ptr2
+  exact assembled (annotated s) (frameMem s 96#64) ((scratchData s)) mid ptr2
 
 private theorem workspace_before_commit {image : Image} {base : Word} (c : Invocation image base) (outBlob : State)
     (copied : BlobCopyPrefix (blobStart c.cpu) outBlob 8192 8192)
     (off : Nat) (within : off < 56) :
-    outBlob.mem.cells (c.cpu.readReg64 .x3 + BitVec.ofNat 64 off) =
-      (blobStart c.cpu).mem.cells (c.cpu.readReg64 .x3 + BitVec.ofNat 64 off) := by
+    outBlob.mem.cells ((scratchData c.cpu) + BitVec.ofNat 64 off) =
+      (blobStart c.cpu).mem.cells ((scratchData c.cpu) + BitVec.ofNat 64 off) := by
   rw [copied.memory, (blob_start_regs c.cpu).2.1]
   exact writeWords_outside _ _ _ _ _
-    (outside_span_of_offset (c.cpu.readReg64 .x3) off 56 131072 (.inl within) (by decide) (by omega))
+    (outside_span_of_offset ((scratchData c.cpu)) off 56 131072 (.inl within) (by decide) (by omega))
 
 private theorem workspace_after_commit {image : Image} {base : Word} (c : Invocation image base) (outBlob : State)
     (copied : BlobCopyPrefix (blobStart c.cpu) outBlob 8192 8192)
     (off : Nat) (within : off < 131128) :
-    (committed outBlob).mem.cells (c.cpu.readReg64 .x3 + BitVec.ofNat 64 off) =
-      outBlob.mem.cells (c.cpu.readReg64 .x3 + BitVec.ofNat 64 off) := by
+    (committed outBlob).mem.cells ((scratchData c.cpu) + BitVec.ofNat 64 off) =
+      outBlob.mem.cells ((scratchData c.cpu) + BitVec.ofNat 64 off) := by
   rw [(commitment_post c outBlob copied).2.1, (blob_end_regs c outBlob copied).1]
   exact writeWords_outside _ _ _ _ _
-    (outside_span_of_offset (c.cpu.readReg64 .x3) off 131128 48 (.inl within) (by decide) (by omega))
+    (outside_span_of_offset ((scratchData c.cpu)) off 131128 48 (.inl within) (by decide) (by omega))
 
 private theorem commitment_intact {image : Image} {base : Word} (c : Invocation image base) (outBlob : State)
     (copied : BlobCopyPrefix (blobStart c.cpu) outBlob 8192 8192)
     (i : Fin 48) :
-    outBlob.mem.read8 (c.cpu.readReg64 .x2 + BitVec.ofNat 64 i.val) =
+    outBlob.mem.read8 (c.cpu.readReg64 .x1 + BitVec.ofNat 64 i.val) =
       (ByteArray.mk c.commitment.toArray)[i.val]!.toBitVec := by
-  let p := c.cpu.readReg64 .x2 + BitVec.ofNat 64 i.val
+  let p := c.cpu.readReg64 .x1 + BitVec.ofNat 64 i.val
   let dst := regionSlice (workRegion c.cpu) 56 131072
   have hit : (commitmentRegion c.cpu).Contains p :=
     caller_region_contains_offset _ (c.shared_valid (commitmentMember image base c.cpu)) _ i.isLt
@@ -228,7 +228,7 @@ private theorem commitment_intact {image : Image} {base : Word} (c : Invocation 
 private theorem commitment_payload {image : Image} {base : Word} (c : Invocation image base) (outBlob : State)
     (copied : BlobCopyPrefix (blobStart c.cpu) outBlob 8192 8192)
     (i : Fin 48) :
-    (committed outBlob).mem.read8 (c.cpu.readReg64 .x3 + 131128#64 + BitVec.ofNat 64 i.val) =
+    (committed outBlob).mem.read8 ((scratchData c.cpu) + 131128#64 + BitVec.ofNat 64 i.val) =
       (ByteArray.mk c.commitment.toArray)[i.val]!.toBitVec := by
   let j := i.val / 8
   let k : Fin 8 := ⟨i.val % 8, Nat.mod_lt _ (by decide)⟩
@@ -242,15 +242,15 @@ private theorem commitment_payload {image : Image} {base : Word} (c : Invocation
   rw [commitmentWord, read64_byte, BitVec.add_assoc, ← BitVec.ofNat_add, ix,
     BitVec.add_assoc, ← BitVec.ofNat_add, ix, dest, src, commit] at read
   change (writeWords outBlob.mem (outBlob.readReg64 .x10) (commitmentWord outBlob) 6).read8
-      (c.cpu.readReg64 .x3 + 131128#64 + BitVec.ofNat 64 i.val) = _
+      ((scratchData c.cpu) + 131128#64 + BitVec.ofNat 64 i.val) = _
   rw [dest]
   exact read
 
 private theorem header_unchanged {image : Image} {base : Word} (c : Invocation image base) (outBlob : State)
     (copied : BlobCopyPrefix (blobStart c.cpu) outBlob 8192 8192)
     (off : Nat) (bound : off + 8 ≤ 56) :
-    (committed outBlob).mem.read64 (c.cpu.readReg64 .x3 + BitVec.ofNat 64 off) =
-      (blobStart c.cpu).mem.read64 (c.cpu.readReg64 .x3 + BitVec.ofNat 64 off) := by
+    (committed outBlob).mem.read64 ((scratchData c.cpu) + BitVec.ofNat 64 off) =
+      (blobStart c.cpu).mem.read64 ((scratchData c.cpu) + BitVec.ofNat 64 off) := by
   apply read64_eq_of_cells
   intro b
   rw [BitVec.add_assoc, ← BitVec.ofNat_add,
@@ -259,9 +259,9 @@ private theorem header_unchanged {image : Image} {base : Word} (c : Invocation i
 
 theorem transcript_encoded {image : Image} {base : Word} (c : Invocation image base) (outBlob : State)
     (copied : BlobCopyPrefix (blobStart c.cpu) outBlob 8192 8192) :
-    EncodedByteList (committed outBlob).mem (c.cpu.readReg64 .x3) (message c.blob c.commitment) := by
+    EncodedByteList (committed outBlob).mem ((scratchData c.cpu)) (message c.blob c.commitment) := by
   have headerRead (i : Nat) (hi : i < 7) :
-      (committed outBlob).mem.read64 (c.cpu.readReg64 .x3 + BitVec.ofNat 64 (8 * i)) = headerWord i := by
+      (committed outBlob).mem.read64 ((scratchData c.cpu) + BitVec.ofNat 64 (8 * i)) = headerWord i := by
     rw [header_unchanged c outBlob copied (8 * i) (by omega), headerMem]
     exact writeWords_word _ _ _ _ _ hi (by decide)
   apply encoded_workspace
@@ -311,7 +311,7 @@ theorem committed_frame {image : Image} {base : Word} (c : Invocation image base
   have frame3 : (blobStart c.cpu).mem.cells p = (frameMem c.cpu 96#64).cells p := by
     rw [headerMem]
     have far := caller_outside_delta work w p outside
-    change 131232 ≤ (p - c.cpu.readReg64 .x3).toNat at far
+    change 131232 ≤ (p - (scratchData c.cpu)).toNat at far
     exact writeWords_outside _ _ _ _ _ (by omega)
   exact frame1.trans (frame2.trans frame3)
 

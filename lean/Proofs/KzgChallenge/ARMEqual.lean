@@ -40,7 +40,7 @@ private theorem transport_result {image : Image} {base : Word} {c : Invocation i
     (result : Result c serial) : Result c actual := by
   have reg (r : Arm64.Reg) : actual.readReg64 r = serial.readReg64 r := by
     simpa only [projection_read64] using (congrArg (fun s => s.readReg64 r) cpu).symm
-  refine ⟨?_, (congrArg State.pc cpu).symm.trans result.returned,
+  refine ⟨(reg _).trans result.success, ?_, (congrArg State.pc cpu).symm.trans result.returned,
     (congrArg State.status cpu).symm.trans result.live,
     ⟨?_, (congrArg State.sp cpu).symm.trans result.abi.stack,
       (congrArg State.vregs cpu).symm.trans result.abi.vectors,
@@ -57,7 +57,7 @@ structure Trace {image : Image} {base : Word} (c : Invocation image base)
   phases : ∃ copied hashed before head sha args digest,
     ∃ h : HashPath c copied hashed head sha,
       BeforeReturn h before args digest ∧
-        events = (((head ++ sha) ++ args) ++ digest) ++ decodedEvents Fragment.exit.instructions before
+        events = (((head ++ sha) ++ args) ++ digest) ++ returnEvents before
 
 theorem trace_public {image : Image} {base : Word} {a b : Invocation image base}
     (same : SamePublic a b) {xs ys : List InstructionObservation}

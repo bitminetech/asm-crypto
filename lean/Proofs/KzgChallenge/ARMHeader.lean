@@ -8,19 +8,21 @@ open Arm64 (State Reg)
 open Crypto.ARM64.Imported
 open Crypto.HMACSHA256.ARM64 (writeWords writeWords_canRead writeWords_canWrite)
 
+def scratchData (s : State) : BitVec 64 := s.readReg64 .x2 + 8#64
+
 def metadataWord : Nat → BitVec 64
   | 0 => 131200
   | 1 => 24
   | _ => 131152
 
 def metadataMem (s : State) : Arm64.Memory :=
-  writeWords s.mem (s.readReg64 .x3) metadataWord 3
+  writeWords s.mem ((scratchData s)) metadataWord 3
 
 def saveArguments (s : State) : State :=
-  let first := s.writeReg64 .x19 (s.readReg64 .x0)
-  let second := first.writeReg64 .x20 (s.readReg64 .x1)
-  let third := second.writeReg64 .x21 (s.readReg64 .x2)
-  third.writeReg64 .x22 (s.readReg64 .x3)
+  let first := s.writeReg64 .x19 (s.readReg64 .x3)
+  let second := first.writeReg64 .x20 (s.readReg64 .x0)
+  let third := second.writeReg64 .x21 (s.readReg64 .x1)
+  third.writeReg64 .x22 ((scratchData s))
 
 def metadataState (s : State) : State :=
   let data := (saveArguments s).setMem (metadataMem s)
@@ -29,17 +31,17 @@ def metadataState (s : State) : State :=
   offset.setPC (s.pc + 44#64)
 
 structure MetadataGrants (s : State) : Prop where
-  size : s.mem.canWrite (s.readReg64 .x3) 8 = true
-  offset : s.mem.canWrite (s.readReg64 .x3 + 8#64) 8 = true
-  count : s.mem.canWrite (s.readReg64 .x3 + 16#64) 8 = true
+  size : s.mem.canWrite ((scratchData s)) 8 = true
+  offset : s.mem.canWrite ((scratchData s) + 8#64) 8 = true
+  count : s.mem.canWrite ((scratchData s) + 16#64) 8 = true
 
 set_option maxRecDepth 8192 in
 set_option maxHeartbeats 3000000 in
 theorem metadata_effect (s : State) (permissions : MetadataGrants s) :
     runDecoded (header.take 11) s = metadataState s := by
   obtain ⟨size, offset, count⟩ := permissions
-  simp (config := {decide := true}) [Arm64.Reg.x3, Arm64.State.readReg64, Arm64.RegFile.read] at size offset count
-  simp (config := {decide := true}) [header, move, metadataState, metadataMem, metadataWord,
+  simp (config := {decide := true}) [scratchData, Arm64.Reg.x2, Arm64.State.readReg64, Arm64.RegFile.read, BitVec.add_assoc] at size offset count
+  simp (config := {decide := true}) [header, move, scratchData, Arm64.execAddSubImm, Arm64.evalAddSub, addWithCarry64_add, metadataState, metadataMem, metadataWord,
     saveArguments, writeWords, runDecoded, Arm64.execInstWithSvc, Arm64.execLogicalShift,
     Arm64.evalLogical, Arm64.shiftVal, Arm64.shift64, Arm64.execMoveWide, Arm64.execStp, Arm64.execStr, Arm64.ConditionHolds, Arm64.evalAddrMode,
     Arm64.checkAddrSPAligned, Arm64.checkRegSPAligned, Arm64.AddrMode.baseReg, Arm64.MemWidth.bytes,
@@ -60,16 +62,16 @@ def domainMem (s : State) : Arm64.Memory :=
 
 def domainState (s : State) : State :=
   let data := s.setMem (domainMem s)
-  let pool := data.writeReg64 .x9 (s.pc + 0x4008#64)
+  let pool := data.writeReg64 .x9 (s.pc + 0x40f4#64)
   let degree := pool.writeReg64 .x10 0x0010000000000000#64
   let high := degree.writeReg64 .x11 0x5f31565f59464952#64
   high.setPC (s.pc + 20#64)
 
 structure DomainGrants (s : State) : Prop where
-  lowRead : s.mem.canRead (s.pc + 0x4008#64) 8 = true
-  highRead : s.mem.canRead (s.pc + 0x4010#64) 8 = true
-  low : s.mem.read64 (s.pc + 0x4008#64) = 0x4556424f4c425346#64
-  high : s.mem.read64 (s.pc + 0x4010#64) = 0x5f31565f59464952#64
+  lowRead : s.mem.canRead (s.pc + 0x40f4#64) 8 = true
+  highRead : s.mem.canRead (s.pc + 0x40fc#64) 8 = true
+  low : s.mem.read64 (s.pc + 0x40f4#64) = 0x4556424f4c425346#64
+  high : s.mem.read64 (s.pc + 0x40fc#64) = 0x5f31565f59464952#64
   write24 : s.mem.canWrite (s.readReg64 .x22 + 24#64) 8 = true
   write32 : s.mem.canWrite (s.readReg64 .x22 + 32#64) 8 = true
   write40 : s.mem.canWrite (s.readReg64 .x22 + 40#64) 8 = true

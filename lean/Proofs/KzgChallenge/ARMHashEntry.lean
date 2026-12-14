@@ -13,24 +13,15 @@ open Crypto.HMACSHA256 (EncodedByteList regionSlice regionSlice_inside regionSli
 open Crypto.HMACSHA256.ARM64 (ShaResources writeWords_canRead writeWords_canWrite)
 
 def argumentState (s : State) (first : Reg) : State :=
-  let a := s.writeReg64 .x0 (s.readReg64 first)
-  let b := a.writeReg64 .x1 (s.readReg64 .x22 + 131200#64)
-  b.setPC (s.pc + 12#64)
+  if first = .x19 then Qualified.CallSite.digest.registers s
+  else Qualified.CallSite.sha.registers s
 
 set_option maxHeartbeats 2400000 in
 theorem argument_effect (s : State) (first : Reg) (choice : first = .x22 ∨ first = .x19) :
     runDecoded (callArguments first) s = argumentState s first := by
   rcases choice with rfl | rfl
-  all_goals
-    simp (config := {decide := true}) [callArguments, argumentState, move, runDecoded,
-      Arm64.execInstWithSvc, Arm64.execLogicalShift, Arm64.execAddSubImm, Arm64.evalLogical,
-      Arm64.shiftVal, Arm64.shift64, Arm64.evalAddSub, Arm64.State.readReg, Arm64.State.writeReg,
-      Arm64.State.readReg64, Arm64.State.writeReg64, Arm64.State.setPC, Arm64.State.advancePC,
-      Arm64.RegFile.read, Arm64.RegFile.write, Arm64.Reg.x0, Arm64.Reg.x1, Arm64.Reg.x19, Arm64.Reg.x22,
-      addWithCarry64_add, BitVec.add_assoc]
-  all_goals
-    funext r
-    by_cases h0 : r = 0#5 <;> by_cases h1 : r = 1#5 <;> simp_all (config := {decide := true})
+  · exact Qualified.helper_arguments .sha s
+  · exact Qualified.helper_arguments .digest s
 
 def hashEntry (image : Image) (base : Word) (outBlob : State) : State :=
   called image base .hash (argumentState (committed outBlob) .x22)
@@ -52,12 +43,12 @@ theorem committed_preserves_write {image : Image} {base : Word} (c : Invocation 
 
 theorem hash_entry_regs {image : Image} {base : Word} (c : Invocation image base) (outBlob : State)
     (copied : BlobCopyPrefix (blobStart c.cpu) outBlob 8192 8192) :
-    (hashEntry image base outBlob).readReg64 .x0 = c.cpu.readReg64 .x3 ∧
-      (hashEntry image base outBlob).readReg64 .x1 = c.cpu.readReg64 .x3 + 131200#64 ∧
-      (hashEntry image base outBlob).readReg64 .x19 = c.cpu.readReg64 .x0 ∧
-      (hashEntry image base outBlob).readReg64 .x22 = c.cpu.readReg64 .x3 ∧
+    (hashEntry image base outBlob).readReg64 .x0 = (scratchData c.cpu) ∧
+      (hashEntry image base outBlob).readReg64 .x1 = (scratchData c.cpu) + 131200#64 ∧
+      (hashEntry image base outBlob).readReg64 .x19 = c.cpu.readReg64 .x3 ∧
+      (hashEntry image base outBlob).readReg64 .x22 = (scratchData c.cpu) ∧
       (hashEntry image base outBlob).sp = c.cpu.sp - 96#64 ∧
-      (hashEntry image base outBlob).readReg64 .lr = base + 160#64 ∧
+      (hashEntry image base outBlob).readReg64 .lr = base + 180#64 ∧
       (hashEntry image base outBlob).status = .Running := by
   have commit := commitment_post c outBlob copied
   have regs := blob_end_regs c outBlob copied
@@ -69,7 +60,7 @@ theorem hash_entry_regs {image : Image} {base : Word} (c : Invocation image base
 
 private theorem child_input {image : Image} {base : Word} (c : Invocation image base) (outBlob : State)
     (copied : BlobCopyPrefix (blobStart c.cpu) outBlob 8192 8192) :
-    callerInput (hashEntry image base outBlob) 131200 = hashInput (c.cpu.readReg64 .x3) := by
+    callerInput (hashEntry image base outBlob) 131200 = hashInput ((scratchData c.cpu)) := by
   unfold callerInput hashInput regionSlice workspace
   rw [(hash_entry_regs c outBlob copied).1]
   congr 1
@@ -77,7 +68,7 @@ private theorem child_input {image : Image} {base : Word} (c : Invocation image 
 
 theorem child_output {image : Image} {base : Word} (c : Invocation image base) (outBlob : State)
     (copied : BlobCopyPrefix (blobStart c.cpu) outBlob 8192 8192) :
-    callerOutput (hashEntry image base outBlob) = hashOutput (c.cpu.readReg64 .x3) :=
+    callerOutput (hashEntry image base outBlob) = hashOutput ((scratchData c.cpu)) :=
   congrArg (fun p : Word => (⟨p, 32⟩ : Region)) (hash_entry_regs c outBlob copied).2.1
 
 theorem child_stack {image : Image} {base : Word} (c : Invocation image base) (outBlob : State)
@@ -145,10 +136,10 @@ theorem hash_entry_ready {image : Image} {base : Word} (c : Invocation image bas
     have geometry := Crypto.HMACSHA256.frame_base_end c.cpu.sp 96 (by have := c.stackAvailable; omega)
     have size := c.stackAvailable
     omega
-  have inputAlignment : (c.cpu.readReg64 .x3).toNat % 8 = 0 := c.aligned (workRegion c.cpu) (by simp)
-  have outputAlignment : (c.cpu.readReg64 .x3 + 131200#64).toNat % 8 = 0 := by
+  have inputAlignment : ((scratchData c.cpu)).toNat % 8 = 0 := c.aligned (workRegion c.cpu) (by simp)
+  have outputAlignment : ((scratchData c.cpu) + 131200#64).toNat % 8 = 0 := by
     rw [BitVec.toNat_add, Nat.mod_mod_of_dvd _ (by decide : 8 ∣ 2 ^ 64)]
-    change ((c.cpu.readReg64 .x3).toNat + 131200) % 8 = 0
+    change (((scratchData c.cpu)).toNat + 131200) % 8 = 0
     omega
   refine ⟨?_, ⟨code, ?_, ?_, spAligned, spRoom, ?_, ?_, ?_, c.shared_valid shaIn, (fun p hit => digestSep p hit.symm),
     ?_, ?_, ?_, ?_, readable m (fun p hit => .inr ⟨_, wIn, mSub p hit⟩),
