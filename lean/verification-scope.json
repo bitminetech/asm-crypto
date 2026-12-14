@@ -15040,6 +15040,191 @@
     "expected_manifest_sha256_variable": "BLS_FP2_MUL_NR_EXPECTED_MANIFEST_SHA256",
     "checked_targets_evidence": "build/verification/checked-equal-bls-fp2-mul-nr.json"
   },
+  "p256_point_load_equal": {
+    "proof_id": "equal",
+    "targets": {
+      "linux-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_p256_point_load"
+        ],
+        "statement_modules": {
+          "crypto_p256_point_load": "lean/Proofs/P256PointLoad/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_p256_point_load": "Crypto.P256.PointLoad.ARM64.p256_point_load.equal"
+        }
+      },
+      "linux-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_p256_point_load"
+        ],
+        "statement_modules": {
+          "crypto_p256_point_load": "lean/Proofs/P256PointLoad/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_p256_point_load": "Crypto.P256.PointLoad.X86_64.p256_point_load.equal"
+        }
+      },
+      "linux-riscv64": {
+        "abi": "RV64GC LP64D",
+        "entries": [
+          "crypto_p256_point_load"
+        ],
+        "statement_modules": {
+          "crypto_p256_point_load": "lean/Proofs/P256PointLoad/RISCVEqual.lean"
+        },
+        "theorems": {
+          "crypto_p256_point_load": "Crypto.P256.PointLoad.RISCV64.p256_point_load.equal"
+        },
+        "compressed_return_fetch_suffix_hex": "0100"
+      },
+      "windows-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_p256_point_load"
+        ],
+        "statement_modules": {
+          "crypto_p256_point_load": "lean/Proofs/P256PointLoad/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_p256_point_load": "Crypto.P256.PointLoad.ARM64.p256_point_load.equal"
+        }
+      },
+      "windows-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_p256_point_load"
+        ],
+        "statement_modules": {
+          "crypto_p256_point_load": "lean/Proofs/P256PointLoad/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_p256_point_load": "Crypto.P256.PointLoad.X86_64.p256_point_load.equal"
+        }
+      },
+      "macos-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_p256_point_load"
+        ],
+        "statement_modules": {
+          "crypto_p256_point_load": "lean/Proofs/P256PointLoad/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_p256_point_load": "Crypto.P256.PointLoad.ARM64.p256_point_load.equal"
+        }
+      },
+      "macos-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_p256_point_load"
+        ],
+        "statement_modules": {
+          "crypto_p256_point_load": "lean/Proofs/P256PointLoad/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_p256_point_load": "Crypto.P256.PointLoad.X86_64.p256_point_load.equal"
+        }
+      },
+      "linux-arm64-sha": {
+        "abi": "AAPCS64 accelerated",
+        "entries": [
+          "crypto_p256_point_load"
+        ],
+        "statement_modules": {
+          "crypto_p256_point_load": "lean/Proofs/P256PointLoad/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_p256_point_load": "Crypto.P256.PointLoad.ARM64.p256_point_load.equal"
+        }
+      },
+      "linux-x86_64-sha": {
+        "abi": "System V AMD64 accelerated",
+        "entries": [
+          "crypto_p256_point_load"
+        ],
+        "statement_modules": {
+          "crypto_p256_point_load": "lean/Proofs/P256PointLoad/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_p256_point_load": "Crypto.P256.PointLoad.X86_64.p256_point_load.equal"
+        }
+      },
+      "windows-arm64-sha": {
+        "abi": "AAPCS64 accelerated",
+        "entries": [
+          "crypto_p256_point_load"
+        ],
+        "statement_modules": {
+          "crypto_p256_point_load": "lean/Proofs/P256PointLoad/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_p256_point_load": "Crypto.P256.PointLoad.ARM64.p256_point_load.equal"
+        }
+      },
+      "windows-x86_64-sha": {
+        "abi": "System V AMD64 accelerated",
+        "entries": [
+          "crypto_p256_point_load"
+        ],
+        "statement_modules": {
+          "crypto_p256_point_load": "lean/Proofs/P256PointLoad/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_p256_point_load": "Crypto.P256.PointLoad.X86_64.p256_point_load.equal"
+        }
+      },
+      "macos-arm64-sha": {
+        "abi": "AAPCS64 accelerated",
+        "entries": [
+          "crypto_p256_point_load"
+        ],
+        "statement_modules": {
+          "crypto_p256_point_load": "lean/Proofs/P256PointLoad/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_p256_point_load": "Crypto.P256.PointLoad.ARM64.p256_point_load.equal"
+        }
+      },
+      "macos-x86_64-sha": {
+        "abi": "System V AMD64 accelerated",
+        "entries": [
+          "crypto_p256_point_load"
+        ],
+        "statement_modules": {
+          "crypto_p256_point_load": "lean/Proofs/P256PointLoad/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_p256_point_load": "Crypto.P256.PointLoad.X86_64.p256_point_load.equal"
+        }
+      }
+    },
+    "reference": {
+      "entry": "Crypto.P256.PointLoad.ethlibReference",
+      "modules": [
+        "lean/Reference/P256PointLoad.lean",
+        "lean/Reference/P256PointLoadEthLib.lean",
+        "lean/Imports/ethlib/EthLib/Cryptography/Secp256r1/Encoding.lean"
+      ],
+      "upstream_entry": "EthLib.Cryptography.Secp256r1.Point.decodeUncompressed",
+      "ethlib_commit": "784bccaf1632af158cbe8fd7c056137cfd6c47b8",
+      "word_layout": "65 public SEC 1 octets. Success yields X, Y and Z = 1 in three 32-byte little-endian Montgomery field elements."
+    },
+    "image": "lean/Models/P256PointLoadImage.lean",
+    "artifact_check": "tests/runner/check_p256_point_load_linked_images.py",
+    "vector_generator": "tests/runner/lean/GenerateP256PointLoad.lean",
+    "runtime_binding": "The trusted loader maps the linked local entry, literal pool and three arithmetic routines at the checked offsets. The nine direct calls execute their exact linked instructions. The RV64 environment supplies the two additional fetch bytes at each code extent.",
+    "expected_manifest_variable": "P256_POINT_LOAD_EXPECTED_MANIFEST_B64",
+    "expected_manifest_sha256_variable": "P256_POINT_LOAD_EXPECTED_MANIFEST_SHA256",
+    "checked_targets_evidence": "build/verification/checked-equal-p256-point-load.json",
+    "expected_statement": "tests/runner/lean/ExpectedP256PointLoad.lean",
+    "arm64_fpcr": [
+      "Crypto.P256.PointLoad.ARM64.FramedSchedule.preservesFPCR"
+    ],
+    "riscv64_sail": "Crypto.P256.PointLoad.RISCV64.p256_point_load.equal"
+  },
   "p256_mod_mul_equal": {
     "proof_id": "equal",
     "targets": {

@@ -1,14 +1,17 @@
 """Check linked P-256 loader instructions, arithmetic edges, and constants."""
 
 import argparse
+from concurrent.futures import ThreadPoolExecutor
 import json
 from pathlib import Path
+import subprocess
 import sys
 from tempfile import TemporaryDirectory
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+from check_bls_fp_mul_linked_images import accelerated_object
 from check_arm64_artifacts import archive_object, require
 from check_bls_fp6_neg_linked_images import region, relink
 from check_kzg_fr_mul_linked_images import elf_executable_bytes
@@ -77,13 +80,43 @@ def constants(root):
     return modulus, ((coefficient * radix) % prime).to_bytes(32, "little")
 
 
+# Offsets of each call and the two argument-setting instructions before it.
+CALLERS = {
+    "arm64": ((52, "e00313aae1830091"), (60, "e00313aae1030091")),
+    "x86_64": ((34, "4889df488d742420"), (43, "4c89e7488d3424")),
+    "riscv64": ((38, "26850c10"), (76, "26858a85")),
+}
+FETCH_SUFFIX = dict(zip(MODELS, ("0100", "83b2", "1300", "1300")))
+
+
 def inspect(path, os_name, isa, nm, expected, tables):
     targets = {}
     for symbol, image in expected.items():
         addr, code = region(os_name, path, isa, symbol, len(image), nm)
         require(code == image, f"{path}: {symbol} differs from the Lean image")
+        if isa == "riscv64":
+            tail = elf_executable_bytes(path, addr + len(image), 2)
+            require(tail.hex() == FETCH_SUFFIX[symbol], f"{path}: {symbol} fetch suffix differs")
         targets[symbol] = addr
     base = targets[ENTRY]
+    symbols = subprocess.check_output([nm, "-n", path], text=True).splitlines()
+    edges = {}
+    for name, (site, setup) in zip(("crypto_p256_ecdh", "crypto_p256_verify"), CALLERS[isa]):
+        label = "_" + name if os_name == "macos" else name
+        addresses = [int(row[0], 16) for line in symbols if len(row := line.split()) == 3
+                     and row[1:] == ["T", label]]
+        require(len(addresses) == 1, f"{path}: expected one exported {label}")
+        start = addresses[0]
+        width = site + (5 if isa == "x86_64" else 4)
+        if os_name == "linux":
+            caller = elf_executable_bytes(path, start, width)
+        elif os_name == "macos":
+            caller = macho_code_at(path, isa, start, width, leaf=name)
+        else:
+            caller = pe_code_at(path, isa, start, width, leaf=name)
+        require(caller[site - len(setup)//2:site].hex() == setup, f"{path}: {name} argument setup differs")
+        require(start + decode_call(isa, caller, site) == base, f"{path}: {name} call target differs")
+        edges[name] = {"call": site, "argument_bytes": setup}
     calls = [decode_call(isa, expected[ENTRY], offset) for offset in SITES[isa]]
     require(calls == [targets[f"crypto_p256_mod_{kind}"] - base for kind in CALLS],
             f"{path}: P-256 loader call targets differ")
@@ -101,43 +134,55 @@ def inspect(path, os_name, isa, nm, expected, tables):
         "entry": base,
         "code_sha256": {symbol: sha256(image) for symbol, image in expected.items()},
         "calls": calls,
+        "callers": edges,
+        **({"fetch_suffix": FETCH_SUFFIX} if isa == "riscv64" else {}),
         "constants": [address - base for address in offsets],
         "constant_sha256": [sha256(table) for table in tables],
     }
 
 
 def check(build, nm, root):
-    results = {}
     tables = constants(root)
-    with TemporaryDirectory() as directory:
-        for isa, (namespace, _) in TARGETS.items():
-            expected = {symbol: source_bytes((root / f"lean/Models/{model}.lean").read_text(), namespace)
-                        for symbol, model in MODELS.items()}
-            platforms = ("linux",) if isa == "riscv64" else ("linux", "macos", "windows")
+
+    def check_isa(isa):
+        namespace, _ = TARGETS[isa]
+        expected = {symbol: source_bytes((root / f"lean/Models/{model}.lean").read_text(), namespace)
+                    for symbol, model in MODELS.items()}
+        platforms = ("linux",) if isa == "riscv64" else ("linux", "macos", "windows")
+        results = {}
+        with TemporaryDirectory() as directory:
             for platform in platforms:
-                target = f"{platform}-{isa}"
-                path = build / target
-                library = path / "libasm-crypto.a"
-                archive = library.read_bytes()
-                store = (path / "p256.o").read_bytes()
-                require(archive_object(archive, "p256.o") == store, f"{target}: p256.o differs from the archive")
-                export = "_" + ARCHIVE_ENTRY if platform == "macos" else ARCHIVE_ENTRY
-                probe = Path(directory) / target
-                relink(isa, platform, library, probe, export, "ld.lld", "lld-link", "ld64.lld")
-                evidence = {
-                    "archive_sha256": sha256(archive),
-                    "object_sha256": sha256(store),
-                    "archive_entry": archive_binding(platform, archive, store, export.encode(), "p256.o"),
-                    "relink": inspect(probe, platform, isa, nm, expected, tables),
-                }
-                if platform != "macos":
-                    runner = path / ("runner.exe" if platform == "windows" else "runner")
-                    evidence["runner"] = {
-                        **inspect(runner, platform, isa, nm, expected, tables),
-                        "executable_sha256": sha256(runner.read_bytes()),
+                folder = f"{platform}-{isa}"
+                path = build / folder
+                for suffix in (("",) if isa == "riscv64" else ("", "-sha")):
+                    target = folder + suffix
+                    library = path / f"libasm-crypto{suffix}.a"
+                    archive = library.read_bytes()
+                    store = (path / "p256.o").read_bytes()
+                    member = (accelerated_object(archive, "p256.o", isa) if suffix else
+                              archive_object(archive, "p256.o"))
+                    require(member == store, f"{target}: p256.o differs from the archive")
+                    export = "_" + ARCHIVE_ENTRY if platform == "macos" else ARCHIVE_ENTRY
+                    probe = Path(directory) / target
+                    relink(isa, platform, library, probe, export, "ld.lld", "lld-link", "ld64.lld")
+                    evidence = {
+                        "archive_sha256": sha256(archive),
+                        "object_sha256": sha256(store),
+                        "archive_entry": archive_binding(platform, archive, store, export.encode(), "p256.o"),
+                        "relink_sha256": sha256(probe.read_bytes()),
+                        "relink": inspect(probe, platform, isa, nm, expected, tables),
                     }
-                results[target] = evidence
-    return results
+                    if platform != "macos":
+                        runner = path / ("runner" + suffix + (".exe" if platform == "windows" else ""))
+                        evidence["runner"] = {
+                            **inspect(runner, platform, isa, nm, expected, tables),
+                            "executable_sha256": sha256(runner.read_bytes()),
+                        }
+                    results[target] = evidence
+        return results
+
+    with ThreadPoolExecutor(max_workers=3) as pool:
+        return {k: v for group in pool.map(check_isa, TARGETS) for k, v in group.items()}
 
 
 if __name__ == "__main__":

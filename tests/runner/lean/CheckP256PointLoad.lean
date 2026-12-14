@@ -16,3 +16,8 @@ run_cmd do
       throwError "Forbidden axioms in {name}: {forbidden}"
     logInfo m!"AXIOMS PASS {name}: {axioms}"
   Crypto.P256.PointLoad.SailClaimAudit.check names[2]!
+  let fpcr := ``Crypto.P256.PointLoad.ARM64.FramedSchedule.preservesFPCR
+  let fpcrAxioms ← collectAxioms fpcr
+  unless fpcrAxioms.all (fun name => allowed.contains name) do
+    throwError "Forbidden axioms in {fpcr}: {fpcrAxioms}"
+  logInfo m!"FPCR FRAME PASS {fpcr}: {fpcrAxioms}"
