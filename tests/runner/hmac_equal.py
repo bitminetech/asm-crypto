@@ -6239,11 +6239,11 @@ def evidence(root, build, output, proof=HMAC):
             raise ValueError("p256-public-key EthLib bridge kernel replay differs")
         bridge = public_key_bridge_checks()
     artifacts = (proof.check_artifacts or check_artifacts)(build, "llvm-nm", root)
+    if proof.name in {"kzg-fr-inverse", "kzg-roots-of-unity", "kzg-challenge"}:
+        artifacts = json.loads(raw_json(artifacts))
     if proof.name in {"kzg-bit-reversal", "kzg-domain", "kzg-challenge"} and json.loads(
             (output / f"{proof.name}-artifacts.json").read_text()) != artifacts:
         raise ValueError(f"{proof.name} artifact evidence differs from the linked build")
-    if proof.name in {"kzg-fr-inverse", "kzg-roots-of-unity"}:
-        artifacts = json.loads(raw_json(artifacts))
     if proof.name in {"kzg-fr-to-bytes", "kzg-fr-from-bytes", "kzg-fr-from-u64", "kzg-fr-from-digest", "kzg-fr-pow", "kzg-fr-inverse", "kzg-roots-of-unity", "kzg-blob-to-poly"}:
         if json.loads((output / f"{proof.name}-artifacts.json").read_text()) != artifacts:
             raise ValueError("Fr byte-codec artifact evidence differs from the linked build")
