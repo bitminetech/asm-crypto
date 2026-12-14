@@ -18256,10 +18256,10 @@
           "crypto_bls_fp12_mul_line"
         ],
         "statement_modules": {
-          "crypto_bls_fp12_mul_line": "lean/Proofs/BlsFp12MulLine/ARMEqual.lean"
+          "crypto_bls_fp12_mul_line": "lean/Proofs/BlsFp12MulLineStandard/ARMAmbient.lean"
         },
         "theorems": {
-          "crypto_bls_fp12_mul_line": "Crypto.BlsFp12MulLine.ARM64.bls_fp12_mul_line.equal"
+          "crypto_bls_fp12_mul_line": "Crypto.BlsFp12MulLineStandard.ARM64.Ambient.bls_fp12_mul_line.equal"
         }
       },
       "linux-x86_64": {
@@ -18268,10 +18268,10 @@
           "crypto_bls_fp12_mul_line"
         ],
         "statement_modules": {
-          "crypto_bls_fp12_mul_line": "lean/Proofs/BlsFp12MulLine/X86Equal.lean"
+          "crypto_bls_fp12_mul_line": "lean/Proofs/BlsFp12MulLineStandard/X86Ambient.lean"
         },
         "theorems": {
-          "crypto_bls_fp12_mul_line": "Crypto.BlsFp12MulLine.X86_64.bls_fp12_mul_line.equal"
+          "crypto_bls_fp12_mul_line": "Crypto.BlsFp12MulLineStandard.X86_64.Ambient.bls_fp12_mul_line.equal"
         }
       },
       "linux-riscv64": {
@@ -18280,11 +18280,12 @@
           "crypto_bls_fp12_mul_line"
         ],
         "statement_modules": {
-          "crypto_bls_fp12_mul_line": "lean/Proofs/BlsFp12MulLine/RISCVEqual.lean"
+          "crypto_bls_fp12_mul_line": "lean/Proofs/BlsFp12MulLineStandard/RISCVAmbient.lean"
         },
         "theorems": {
-          "crypto_bls_fp12_mul_line": "Crypto.BlsFp12MulLine.RISCV64.bls_fp12_mul_line.equal"
-        }
+          "crypto_bls_fp12_mul_line": "Crypto.BlsFp12MulLineStandard.RISCV64.Ambient.bls_fp12_mul_line.equal"
+        },
+        "compressed_return_fetch_suffix_hex": "0100"
       },
       "windows-arm64": {
         "abi": "AAPCS64",
@@ -18292,10 +18293,10 @@
           "crypto_bls_fp12_mul_line"
         ],
         "statement_modules": {
-          "crypto_bls_fp12_mul_line": "lean/Proofs/BlsFp12MulLine/ARMEqual.lean"
+          "crypto_bls_fp12_mul_line": "lean/Proofs/BlsFp12MulLineStandard/ARMAmbient.lean"
         },
         "theorems": {
-          "crypto_bls_fp12_mul_line": "Crypto.BlsFp12MulLine.ARM64.bls_fp12_mul_line.equal"
+          "crypto_bls_fp12_mul_line": "Crypto.BlsFp12MulLineStandard.ARM64.Ambient.bls_fp12_mul_line.equal"
         }
       },
       "windows-x86_64": {
@@ -18304,10 +18305,10 @@
           "crypto_bls_fp12_mul_line"
         ],
         "statement_modules": {
-          "crypto_bls_fp12_mul_line": "lean/Proofs/BlsFp12MulLine/X86Equal.lean"
+          "crypto_bls_fp12_mul_line": "lean/Proofs/BlsFp12MulLineStandard/X86Ambient.lean"
         },
         "theorems": {
-          "crypto_bls_fp12_mul_line": "Crypto.BlsFp12MulLine.X86_64.bls_fp12_mul_line.equal"
+          "crypto_bls_fp12_mul_line": "Crypto.BlsFp12MulLineStandard.X86_64.Ambient.bls_fp12_mul_line.equal"
         }
       },
       "macos-arm64": {
@@ -18316,10 +18317,10 @@
           "crypto_bls_fp12_mul_line"
         ],
         "statement_modules": {
-          "crypto_bls_fp12_mul_line": "lean/Proofs/BlsFp12MulLine/ARMEqual.lean"
+          "crypto_bls_fp12_mul_line": "lean/Proofs/BlsFp12MulLineStandard/ARMAmbient.lean"
         },
         "theorems": {
-          "crypto_bls_fp12_mul_line": "Crypto.BlsFp12MulLine.ARM64.bls_fp12_mul_line.equal"
+          "crypto_bls_fp12_mul_line": "Crypto.BlsFp12MulLineStandard.ARM64.Ambient.bls_fp12_mul_line.equal"
         }
       },
       "macos-x86_64": {
@@ -18328,26 +18329,109 @@
           "crypto_bls_fp12_mul_line"
         ],
         "statement_modules": {
-          "crypto_bls_fp12_mul_line": "lean/Proofs/BlsFp12MulLine/X86Equal.lean"
+          "crypto_bls_fp12_mul_line": "lean/Proofs/BlsFp12MulLineStandard/X86Ambient.lean"
         },
         "theorems": {
-          "crypto_bls_fp12_mul_line": "Crypto.BlsFp12MulLine.X86_64.bls_fp12_mul_line.equal"
+          "crypto_bls_fp12_mul_line": "Crypto.BlsFp12MulLineStandard.X86_64.Ambient.bls_fp12_mul_line.equal"
+        }
+      },
+      "linux-arm64-sha": {
+        "abi": "AAPCS64 accelerated",
+        "entries": [
+          "crypto_bls_fp12_mul_line"
+        ],
+        "statement_modules": {
+          "crypto_bls_fp12_mul_line": "lean/Proofs/BlsFp12MulLineStandard/ARMAmbient.lean"
+        },
+        "theorems": {
+          "crypto_bls_fp12_mul_line": "Crypto.BlsFp12MulLineStandard.ARM64.Ambient.bls_fp12_mul_line.equal"
+        }
+      },
+      "linux-x86_64-sha": {
+        "abi": "System V AMD64 accelerated",
+        "entries": [
+          "crypto_bls_fp12_mul_line"
+        ],
+        "statement_modules": {
+          "crypto_bls_fp12_mul_line": "lean/Proofs/BlsFp12MulLineStandard/X86Ambient.lean"
+        },
+        "theorems": {
+          "crypto_bls_fp12_mul_line": "Crypto.BlsFp12MulLineStandard.X86_64.ADX.Ambient.bls_fp12_mul_line.equal"
+        }
+      },
+      "windows-arm64-sha": {
+        "abi": "AAPCS64 accelerated",
+        "entries": [
+          "crypto_bls_fp12_mul_line"
+        ],
+        "statement_modules": {
+          "crypto_bls_fp12_mul_line": "lean/Proofs/BlsFp12MulLineStandard/ARMAmbient.lean"
+        },
+        "theorems": {
+          "crypto_bls_fp12_mul_line": "Crypto.BlsFp12MulLineStandard.ARM64.Ambient.bls_fp12_mul_line.equal"
+        }
+      },
+      "windows-x86_64-sha": {
+        "abi": "System V AMD64 accelerated",
+        "entries": [
+          "crypto_bls_fp12_mul_line"
+        ],
+        "statement_modules": {
+          "crypto_bls_fp12_mul_line": "lean/Proofs/BlsFp12MulLineStandard/X86Ambient.lean"
+        },
+        "theorems": {
+          "crypto_bls_fp12_mul_line": "Crypto.BlsFp12MulLineStandard.X86_64.ADX.Ambient.bls_fp12_mul_line.equal"
+        }
+      },
+      "macos-arm64-sha": {
+        "abi": "AAPCS64 accelerated",
+        "entries": [
+          "crypto_bls_fp12_mul_line"
+        ],
+        "statement_modules": {
+          "crypto_bls_fp12_mul_line": "lean/Proofs/BlsFp12MulLineStandard/ARMAmbient.lean"
+        },
+        "theorems": {
+          "crypto_bls_fp12_mul_line": "Crypto.BlsFp12MulLineStandard.ARM64.Ambient.bls_fp12_mul_line.equal"
+        }
+      },
+      "macos-x86_64-sha": {
+        "abi": "System V AMD64 accelerated",
+        "entries": [
+          "crypto_bls_fp12_mul_line"
+        ],
+        "statement_modules": {
+          "crypto_bls_fp12_mul_line": "lean/Proofs/BlsFp12MulLineStandard/X86Ambient.lean"
+        },
+        "theorems": {
+          "crypto_bls_fp12_mul_line": "Crypto.BlsFp12MulLineStandard.X86_64.ADX.Ambient.bls_fp12_mul_line.equal"
         }
       }
     },
     "reference": {
-      "entry": "Crypto.BlsFp12MulLine.reference",
+      "entry": "Crypto.BlsFp12MulLineStandard.reference",
       "modules": [
-        "lean/Reference/BlsFp12MulLine.lean"
+        "lean/Reference/BlsFp12MulLine.lean",
+        "lean/Proofs/BlsFp12MulLineStandard/Plan.lean",
+        "lean/Proofs/BlsFp12MulLine/Sparse.lean",
+        "lean/Imports/ethlib/EthLib/Cryptography/Bls/Fp12.lean"
       ],
-      "word_layout": "EthLib.Base.ByteOrder.ofLE"
+      "upstream_entry": "EthLib.Cryptography.Bls.Fp12.mul",
+      "ethlib_commit": "784bccaf1632af158cbe8fd7c056137cfd6c47b8",
+      "word_layout": "Two Fp6 halves followed in argument order by a separate line of three Fp2 values at degrees 0, 2 and 3. Each Fp2 value uses two canonical little-endian 48-byte Montgomery coefficients."
     },
-    "image": "lean/Models/BlsFp12MulLineImage.lean",
-    "artifact_check": "tests/runner/check_bls_fp12_mul_line_linked_images.py",
-    "runtime_binding": "The caller lends a readable and writable 576-byte canonical Montgomery accumulator and a disjoint readable 288-byte line containing three canonical Fp2 coefficients. The x86-64, ARM64, and RV64 stack borrows extend 1720, 1824, and 1840 bytes below entry SP, with a separate readable incoming x86-64 return slot. The loader binds 34 ordered Fp2 and Fp6 calls, their descendants and constants, and RV64 Sail RAM placement with executable fetch suffixes.",
+    "image": "lean/Models/BlsFp12MulLineStandardImage.lean",
+    "artifact_check": "tests/runner/check_bls_fp12_mul_line_standard_linked_images.py",
+    "vector_generator": "tests/runner/lean/GenerateBlsFp12MulLine.lean",
+    "runtime_binding": "The loader preserves all linked Fp6 and Fp2 operations, nested scalar calls, relative branch targets and constants. The caller provides aligned canonical accumulator and line inputs, disjoint output and ABI stack. The environment respects borrow permissions and the pinned timing model. Accelerated x86-64 requires BMI2 and ADX.",
     "expected_manifest_variable": "BLS_FP12_MUL_LINE_EXPECTED_MANIFEST_B64",
     "expected_manifest_sha256_variable": "BLS_FP12_MUL_LINE_EXPECTED_MANIFEST_SHA256",
-    "checked_targets_evidence": "build/verification/checked-equal-bls-fp12-mul-line.json"
+    "checked_targets_evidence": "build/verification/checked-equal-bls-fp12-mul-line.json",
+    "expected_statement": "tests/runner/lean/ExpectedBlsFp12MulLineStandard.lean",
+    "arm64_fpcr": [
+      "Crypto.BlsFp12MulLineStandard.ARM64.FramedSchedule.preservesFPCR"
+    ],
+    "riscv64_sail": "Crypto.BlsFp12MulLineStandard.RISCV64.Ambient.bls_fp12_mul_line.equal"
   },
   "bls_fp12_cyclotomic_square_equal": {
     "proof_id": "equal",

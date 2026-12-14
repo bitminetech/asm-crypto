@@ -2846,7 +2846,7 @@ LOCAL_FUNCTION crypto_bls_fp12_cyclotomic_pow
 9:  xor     %eax, %eax
     LEAVE   584
 END_FUNCTION crypto_bls_fp12_cyclotomic_pow
-    .space 971  /* Preserve subsequent linked addresses. */
+    .space 811  /* Preserve subsequent linked addresses. */
 
 /* ---------------------------------------------------------------- Pairing (Pairing.lean) */
 
@@ -2881,57 +2881,60 @@ LOCAL_FUNCTION crypto_bls_fp12_square
 END_FUNCTION crypto_bls_fp12_square
 
 /*
- * crypto_bls_fp12_mul_line(f, line): f = f l, with l = (c0 + c2 v) + (c3 v) w
- * the line value at line. With f = a + b w: t0 = a (c0 + c2 v), t1 = b c3 v,
- * c1 = (a + b)(c0 + (c2 + c3) v) - t0 - t1, c0 = t0 + t1 v. Each product by
- * x0 + x1 v takes 5 Fp2 products: with v0 = a0 x0 and v1 = a1 x1, it is
- * (v0 + xi a2 x1) + ((a0 + a1)(x0 + x1) - v0 - v1) v + (a2 x0 + v1) v^2.
+ * crypto_bls_fp12_mul_line(f, line, result) -> status.
+ * Multiply a + b w by the sparse line (l + t v) + z v w.
+ * The low half adds b z v^2 to a (l + t v) and the high half
+ * adds a z v to b (l + t v). Both use the same five Fp2 slots.
  */
-.set LM_T0, 0
-.set LM_T1, 288
-.set LM_S, 576
-.set LM_X, 864
-.set LM_V0, 960
-.set LM_V1, 1056
-.set LM_U, 1152
-.set LM_W, 1248
-.set LM_SIZE, 1352
-/* rd + od = (ra + oa) (x0 + x1 v), x0 at rx + ox, x1 at ry + oy; rd + od apart from ra + oa. */
-.macro MUL01 rd, od, ra, oa, rx, ox, ry, oy
-    F2MUL   %rsp, LM_V0, \ra, \oa, \rx, \ox
-    F2MUL   %rsp, LM_V1, \ra, \oa + 96, \ry, \oy
-    F2ADD   %rsp, LM_U, \ra, \oa, \ra, \oa + 96
-    F2ADD   %rsp, LM_W, \rx, \ox, \ry, \oy
-    F2MUL   \rd, \od + 96, %rsp, LM_U, %rsp, LM_W
-    F2SUB   %rsp, LM_U, \rd, \od + 96, %rsp, LM_V0
-    F2SUB   \rd, \od + 96, %rsp, LM_U, %rsp, LM_V1
-    F2MUL   %rsp, LM_W, \ra, \oa + 192, \ry, \oy
-    F2NR    %rsp, LM_W, %rsp, LM_W
-    F2ADD   \rd, \od, %rsp, LM_V0, %rsp, LM_W
-    F2MUL   %rsp, LM_W, \ra, \oa + 192, \rx, \ox
-    F2ADD   \rd, \od + 192, %rsp, LM_W, %rsp, LM_V1
-.endm
+.set LM_SIZE, 488
 LOCAL_FUNCTION crypto_bls_fp12_mul_line
     ENTER   LM_SIZE
-    mov     %rdi, %rbx                         /* f */
-    mov     %rsi, %rbp                         /* line */
-    MUL01   %rsp, LM_T0, %rbx, 0, %rbp, 0, %rbp, 96      /* t0 = a (c0 + c2 v) */
-    F2MUL   %rsp, LM_T1 + 96, %rbx, 288, %rbp, 192      /* t1 = b c3 v = (xi b2 c3, b0 c3, b1 c3) */
-    F2MUL   %rsp, LM_T1 + 192, %rbx, 384, %rbp, 192
-    F2MUL   %rsp, LM_T1, %rbx, 480, %rbp, 192
-    F2NR    %rsp, LM_T1, %rsp, LM_T1
-    F6ADD   %rsp, LM_S, %rbx, 0, %rbx, 288      /* c1 = (a + b)(c0 + (c2 + c3) v) - t0 - t1 */
-    F2ADD   %rsp, LM_X, %rbp, 96, %rbp, 192
-    MUL01   %rbx, 288, %rsp, LM_S, %rbp, 0, %rsp, LM_X
-    F6SUB   %rsp, LM_S, %rbx, 288, %rsp, LM_T0
-    F6SUB   %rbx, 288, %rsp, LM_S, %rsp, LM_T1
-    lea     LM_T1(%rsp), %rdi              /* c0 = t0 + t1 v */
-    lea     LM_S - LM_T1(%rdi), %rsi
-    call    crypto_bls_fp6_mul_v
-    mov     %rsp, %rdi                     /* LM_T0 is at offset zero. */
-    lea     LM_S(%rsp), %rsi
-    lea     (%rbx), %rdx
-    call    crypto_bls_fp6_add
+    mov     %rdx, %rbx
+    mov     %rdi, %rbp
+    lea     288(%rdi), %r12
+    mov     %rsi, %r13
+    /* Low half. */
+    C3      crypto_bls_fp2_mul, %rbp, 0, %r13, 0, %rsp, 0
+    C3      crypto_bls_fp2_mul, %rbp, 96, %r13, 96, %rsp, 96
+    C3      crypto_bls_fp2_add, %rbp, 0, %rbp, 96, %rsp, 192
+    C3      crypto_bls_fp2_add, %r13, 0, %r13, 96, %rsp, 288
+    C3      crypto_bls_fp2_mul, %rsp, 192, %rsp, 288, %rsp, 384
+    C3      crypto_bls_fp2_sub, %rsp, 384, %rsp, 0, %rsp, 192
+    C3      crypto_bls_fp2_sub, %rsp, 192, %rsp, 96, %rsp, 288
+    C3      crypto_bls_fp2_mul, %r12, 192, %r13, 192, %rsp, 384
+    C2      crypto_bls_fp2_mul_nr, %rsp, 384, %rsp, 192
+    C3      crypto_bls_fp2_add, %rsp, 288, %rsp, 192, %rbx, 96
+    C3      crypto_bls_fp2_mul, %rbp, 192, %r13, 96, %rsp, 192
+    C2      crypto_bls_fp2_mul_nr, %rsp, 192, %rsp, 288
+    C3      crypto_bls_fp2_add, %rsp, 288, %rsp, 0, %rsp, 384
+    C3      crypto_bls_fp2_mul, %r12, 96, %r13, 192, %rsp, 192
+    C2      crypto_bls_fp2_mul_nr, %rsp, 192, %rsp, 288
+    C3      crypto_bls_fp2_add, %rsp, 384, %rsp, 288, %rbx, 0
+    C3      crypto_bls_fp2_mul, %rbp, 192, %r13, 0, %rsp, 192
+    C3      crypto_bls_fp2_add, %rsp, 192, %rsp, 96, %rsp, 288
+    C3      crypto_bls_fp2_mul, %r12, 0, %r13, 192, %rsp, 384
+    C3      crypto_bls_fp2_add, %rsp, 288, %rsp, 384, %rbx, 192
+    /* High half. */
+    C3      crypto_bls_fp2_mul, %r12, 0, %r13, 0, %rsp, 0
+    C3      crypto_bls_fp2_mul, %r12, 96, %r13, 96, %rsp, 96
+    C3      crypto_bls_fp2_add, %r12, 0, %r12, 96, %rsp, 192
+    C3      crypto_bls_fp2_add, %r13, 0, %r13, 96, %rsp, 288
+    C3      crypto_bls_fp2_mul, %rsp, 192, %rsp, 288, %rsp, 384
+    C3      crypto_bls_fp2_sub, %rsp, 384, %rsp, 0, %rsp, 192
+    C3      crypto_bls_fp2_sub, %rsp, 192, %rsp, 96, %rsp, 288
+    C3      crypto_bls_fp2_mul, %rbp, 0, %r13, 192, %rsp, 384
+    C3      crypto_bls_fp2_add, %rsp, 288, %rsp, 384, %rbx, 384
+    C3      crypto_bls_fp2_mul, %r12, 192, %r13, 96, %rsp, 192
+    C2      crypto_bls_fp2_mul_nr, %rsp, 192, %rsp, 288
+    C3      crypto_bls_fp2_add, %rsp, 288, %rsp, 0, %rsp, 384
+    C3      crypto_bls_fp2_mul, %rbp, 192, %r13, 192, %rsp, 192
+    C2      crypto_bls_fp2_mul_nr, %rsp, 192, %rsp, 288
+    C3      crypto_bls_fp2_add, %rsp, 384, %rsp, 288, %rbx, 288
+    C3      crypto_bls_fp2_mul, %r12, 192, %r13, 0, %rsp, 192
+    C3      crypto_bls_fp2_add, %rsp, 192, %rsp, 96, %rsp, 288
+    C3      crypto_bls_fp2_mul, %rbp, 96, %r13, 192, %rsp, 384
+    C3      crypto_bls_fp2_add, %rsp, 288, %rsp, 384, %rbx, 480
+    xor     %eax, %eax
     LEAVE   LM_SIZE
 END_FUNCTION crypto_bls_fp12_mul_line
 
@@ -3077,7 +3080,13 @@ LOCAL_FUNCTION crypto_bls_miller_loop
     lea     192(%r15), %rdx
     lea     ML_STEP(%r13), %rcx
     call    crypto_bls_miller_double
-    C2      crypto_bls_fp12_mul_line, %rbx, 0, %r13, ML_LINE
+    C3      crypto_bls_fp12_mul_line, %rbx, 0, %r13, ML_LINE, %r13, ML_STEP
+    xor     %eax, %eax
+82: mov     ML_STEP(%r13,%rax), %rcx
+    mov     %rcx, (%rbx,%rax)
+    add     $8, %rax
+    cmp     $576, %rax
+    jne     82b
     add     $576, %r15
     subq    $1, (%rsp)
     jnz     3b
@@ -3094,7 +3103,13 @@ LOCAL_FUNCTION crypto_bls_miller_loop
     lea     192(%r15), %rcx
     lea     ML_STEP(%r13), %r8
     call    crypto_bls_miller_add
-    C2      crypto_bls_fp12_mul_line, %rbx, 0, %r13, ML_LINE
+    C3      crypto_bls_fp12_mul_line, %rbx, 0, %r13, ML_LINE, %r13, ML_STEP
+    xor     %eax, %eax
+82: mov     ML_STEP(%r13,%rax), %rcx
+    mov     %rcx, (%rbx,%rax)
+    add     $8, %rax
+    cmp     $576, %rax
+    jne     82b
     add     $576, %r15
     subq    $1, (%rsp)
     jnz     4b

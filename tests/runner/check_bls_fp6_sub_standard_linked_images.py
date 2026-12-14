@@ -26,9 +26,9 @@ CALLERS = (
     'crypto_bls_fp12_mul_line',
 )
 CALLER_SIZES = {
-    'x86_64': (0xfd, 0xca, 0xdf, 0x377),
-    'arm64': (0xdc, 0xc0, 0xd4, 0x258),
-    'riscv64': (0xd6, 0xc8, 0xd8, 0x234),
+    'x86_64': (0xfd, 0xca, 0xdf, 0x3db),
+    'arm64': (0xdc, 0xc0, 0xd4, 0x2b0),
+    'riscv64': (0xd6, 0xc8, 0xd8, 0x222),
 }
 CALLER_ARGUMENTS = {
     'x86_64': (
@@ -37,7 +37,7 @@ CALLER_ARGUMENTS = {
         ((0x64, '488d3b488db42420010000488d1424'),),
         ((0x8b, '488d3b488d3424488d942420010000'),
          (0xb2, '488dbc2420010000488db320010000488d13')),
-        ((0x31d, '488dbb20010000488d3424488d942440020000'), (0x339, '488dbc2440020000488db42420010000488d9320010000')),
+        (),  # The sparse line product calls Fp2 directly.
     ),
     'arm64': (
         ((0x88, '60020091e1030091e2830d91'),
@@ -45,7 +45,7 @@ CALLER_ARGUMENTS = {
         ((0x60, '60020091e1830491e2030091'),),
         ((0x80, '60020091e1030091e2830491'),
          (0x9c, 'e08304916182049162020091')),
-        ((0x208, '60820491e1030091e2030991'), (0x218, 'e0030991e183049162820491')),
+        (),  # The sparse line product calls Fp2 directly.
     ),
     'riscv64': (
         ((0x7a, '26858a859016'),
@@ -53,7 +53,7 @@ CALLER_ARGUMENTS = {
         ((0x5e, '26850c120a86'),),
         ((0x78, '26858a851012'),
          (0x8e, '0812938504122686')),
-        ((0x1d2, '138504128a8513060124'), (0x1e0, '130501240c1213860412')),
+        (),  # The sparse line product calls Fp2 directly.
     ),
 }
 

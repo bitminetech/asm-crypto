@@ -273,7 +273,8 @@ RECIPES = {
         "tests/runner/lean/CheckBlsFp12Mul.lean",
     ),
     "bls-fp12-mul-line": (
-        "Proofs.BlsFp12MulLineEqual",
+        "Proofs.BlsFp12MulLineStandardEqual",
+        "tests/runner/lean/ExpectedBlsFp12MulLineStandard.lean",
         "tests/runner/lean/BlsFp12MulLineVectors.lean",
         "tests/runner/lean/CheckBlsFp12MulLine.lean",
     ),

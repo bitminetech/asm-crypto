@@ -4085,7 +4085,7 @@ LOCAL_FUNCTION crypto_bls_fp12_cyclotomic_pow
 9:  mov     x0, #0
     LEAVE   0, 576
 END_FUNCTION crypto_bls_fp12_cyclotomic_pow
-    .space 232  /* Preserve subsequent linked addresses. */
+    .space 88  /* Preserve subsequent linked addresses. */
 
 /* ---------------------------------------------------------------- Pairing (Pairing.lean) */
 
@@ -4120,52 +4120,60 @@ LOCAL_FUNCTION crypto_bls_fp12_square
 END_FUNCTION crypto_bls_fp12_square
 
 /*
- * crypto_bls_fp12_mul_line(f, line): f = f l, with l = (c0 + c2 v) + (c3 v) w
- * the line value at line. With f = a + b w: t0 = a (c0 + c2 v), t1 = b c3 v,
- * c1 = (a + b)(c0 + (c2 + c3) v) - t0 - t1, c0 = t0 + t1 v. Each product by
- * x0 + x1 v takes 5 Fp2 products: with v0 = a0 x0 and v1 = a1 x1, it is
- * (v0 + xi a2 x1) + ((a0 + a1)(x0 + x1) - v0 - v1) v + (a2 x0 + v1) v^2.
+ * crypto_bls_fp12_mul_line(f, line, result) -> status.
+ * Multiply a + b w by the sparse line (l + t v) + z v w.
+ * The low half adds b z v^2 to a (l + t v) and the high half
+ * adds a z v to b (l + t v). Both use the same five Fp2 slots.
  */
-.set LM_T0, 0
-.set LM_T1, 288
-.set LM_S, 576
-.set LM_X, 864
-.set LM_V0, 960
-.set LM_V1, 1056
-.set LM_U, 1152
-.set LM_W, 1248
-.set LM_SIZE, 1344
-/* rd + od = (ra + oa) (x0 + x1 v), x0 at rx + ox, x1 at ry + oy; rd + od apart from ra + oa. */
-.macro MUL01 rd, od, ra, oa, rx, ox, ry, oy
-    F2MUL   sp, LM_V0, \ra, \oa, \rx, \ox
-    F2MUL   sp, LM_V1, \ra, \oa + 96, \ry, \oy
-    F2ADD   sp, LM_U, \ra, \oa, \ra, \oa + 96
-    F2ADD   sp, LM_W, \rx, \ox, \ry, \oy
-    F2MUL   \rd, \od + 96, sp, LM_U, sp, LM_W
-    F2SUB   sp, LM_U, \rd, \od + 96, sp, LM_V0
-    F2SUB   \rd, \od + 96, sp, LM_U, sp, LM_V1
-    F2MUL   sp, LM_W, \ra, \oa + 192, \ry, \oy
-    F2NR    sp, LM_W, sp, LM_W
-    F2ADD   \rd, \od, sp, LM_V0, sp, LM_W
-    F2MUL   sp, LM_W, \ra, \oa + 192, \rx, \ox
-    F2ADD   \rd, \od + 192, sp, LM_W, sp, LM_V1
-.endm
+.set LM_SIZE, 480
 LOCAL_FUNCTION crypto_bls_fp12_mul_line
     ENTER   0, LM_SIZE
-    mov     x19, x0                         /* f */
-    mov     x20, x1                         /* line */
-    MUL01   sp, LM_T0, x19, 0, x20, 0, x20, 96      /* t0 = a (c0 + c2 v) */
-    F2MUL   sp, LM_T1 + 96, x19, 288, x20, 192      /* t1 = b c3 v = (xi b2 c3, b0 c3, b1 c3) */
-    F2MUL   sp, LM_T1 + 192, x19, 384, x20, 192
-    F2MUL   sp, LM_T1, x19, 480, x20, 192
-    F2NR    sp, LM_T1, sp, LM_T1
-    F6ADD   sp, LM_S, x19, 0, x19, 288      /* c1 = (a + b)(c0 + (c2 + c3) v) - t0 - t1 */
-    F2ADD   sp, LM_X, x20, 96, x20, 192
-    MUL01   x19, 288, sp, LM_S, x20, 0, sp, LM_X
-    F6SUB   sp, LM_S, x19, 288, sp, LM_T0
-    F6SUB   x19, 288, sp, LM_S, sp, LM_T1
-    C2      crypto_bls_fp6_mul_v, sp, LM_T1, sp, LM_S  /* c0 = t0 + t1 v */
-    F6ADD   x19, 0, sp, LM_T0, sp, LM_S
+    mov     x19, x2
+    mov     x20, x0
+    add     x21, x0, #288
+    mov     x22, x1
+    /* Low half. */
+    C3      crypto_bls_fp2_mul, x20, 0, x22, 0, sp, 0
+    C3      crypto_bls_fp2_mul, x20, 96, x22, 96, sp, 96
+    C3      crypto_bls_fp2_add, x20, 0, x20, 96, sp, 192
+    C3      crypto_bls_fp2_add, x22, 0, x22, 96, sp, 288
+    C3      crypto_bls_fp2_mul, sp, 192, sp, 288, sp, 384
+    C3      crypto_bls_fp2_sub, sp, 384, sp, 0, sp, 192
+    C3      crypto_bls_fp2_sub, sp, 192, sp, 96, sp, 288
+    C3      crypto_bls_fp2_mul, x21, 192, x22, 192, sp, 384
+    C2      crypto_bls_fp2_mul_nr, sp, 384, sp, 192
+    C3      crypto_bls_fp2_add, sp, 288, sp, 192, x19, 96
+    C3      crypto_bls_fp2_mul, x20, 192, x22, 96, sp, 192
+    C2      crypto_bls_fp2_mul_nr, sp, 192, sp, 288
+    C3      crypto_bls_fp2_add, sp, 288, sp, 0, sp, 384
+    C3      crypto_bls_fp2_mul, x21, 96, x22, 192, sp, 192
+    C2      crypto_bls_fp2_mul_nr, sp, 192, sp, 288
+    C3      crypto_bls_fp2_add, sp, 384, sp, 288, x19, 0
+    C3      crypto_bls_fp2_mul, x20, 192, x22, 0, sp, 192
+    C3      crypto_bls_fp2_add, sp, 192, sp, 96, sp, 288
+    C3      crypto_bls_fp2_mul, x21, 0, x22, 192, sp, 384
+    C3      crypto_bls_fp2_add, sp, 288, sp, 384, x19, 192
+    /* High half. */
+    C3      crypto_bls_fp2_mul, x21, 0, x22, 0, sp, 0
+    C3      crypto_bls_fp2_mul, x21, 96, x22, 96, sp, 96
+    C3      crypto_bls_fp2_add, x21, 0, x21, 96, sp, 192
+    C3      crypto_bls_fp2_add, x22, 0, x22, 96, sp, 288
+    C3      crypto_bls_fp2_mul, sp, 192, sp, 288, sp, 384
+    C3      crypto_bls_fp2_sub, sp, 384, sp, 0, sp, 192
+    C3      crypto_bls_fp2_sub, sp, 192, sp, 96, sp, 288
+    C3      crypto_bls_fp2_mul, x20, 0, x22, 192, sp, 384
+    C3      crypto_bls_fp2_add, sp, 288, sp, 384, x19, 384
+    C3      crypto_bls_fp2_mul, x21, 192, x22, 96, sp, 192
+    C2      crypto_bls_fp2_mul_nr, sp, 192, sp, 288
+    C3      crypto_bls_fp2_add, sp, 288, sp, 0, sp, 384
+    C3      crypto_bls_fp2_mul, x20, 192, x22, 192, sp, 192
+    C2      crypto_bls_fp2_mul_nr, sp, 192, sp, 288
+    C3      crypto_bls_fp2_add, sp, 384, sp, 288, x19, 288
+    C3      crypto_bls_fp2_mul, x21, 192, x22, 0, sp, 192
+    C3      crypto_bls_fp2_add, sp, 192, sp, 96, sp, 288
+    C3      crypto_bls_fp2_mul, x20, 96, x22, 192, sp, 384
+    C3      crypto_bls_fp2_add, sp, 288, sp, 384, x19, 480
+    mov     w0, wzr
     LEAVE   0, LM_SIZE
 END_FUNCTION crypto_bls_fp12_mul_line
 
@@ -4310,7 +4318,14 @@ LOCAL_FUNCTION crypto_bls_miller_loop
     add     x2, x25, #192
     add     x3, x22, #ML_STEP
     bl      crypto_bls_miller_double
-    C2      crypto_bls_fp12_mul_line, x19, 0, x22, ML_LINE
+    C3      crypto_bls_fp12_mul_line, x19, 0, x22, ML_LINE, x22, ML_STEP
+    add     x11, x22, #ML_STEP
+    mov     x9, #0
+82: ldr     x10, [x11, x9]
+    str     x10, [x19, x9]
+    add     x9, x9, #8
+    cmp     x9, #576
+    b.ne    82b
     add     x25, x25, #576
     subs    x26, x26, #1
     b.ne    3b
@@ -4324,7 +4339,14 @@ LOCAL_FUNCTION crypto_bls_miller_loop
     add     x3, x25, #192
     add     x4, x22, #ML_STEP
     bl      crypto_bls_miller_add
-    C2      crypto_bls_fp12_mul_line, x19, 0, x22, ML_LINE
+    C3      crypto_bls_fp12_mul_line, x19, 0, x22, ML_LINE, x22, ML_STEP
+    add     x11, x22, #ML_STEP
+    mov     x9, #0
+82: ldr     x10, [x11, x9]
+    str     x10, [x19, x9]
+    add     x9, x9, #8
+    cmp     x9, #576
+    b.ne    82b
     add     x25, x25, #576
     subs    x26, x26, #1
     b.ne    4b
