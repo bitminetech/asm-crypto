@@ -28,10 +28,35 @@ DICTIONARY_V1 = (
 )
 
 
-def encode_dictionary(raw):
-    compressor = zlib.compressobj(9, zdict=DICTIONARY_V1)
-    return b"z1:" + base64.b85encode(compressor.compress(raw) + compressor.flush())
+# Add recurring Lean syntax and manifest keys. The dictionary is fixed and
+# contains no per-revision input. Keep v1 decoding for already published pins.
+DICTIONARY_V2 = DICTIONARY_V1 + (
+    b'ASM-EQUAL-SOURCE-DIGEST1\n{"expected_statement_sha256":"","proof_id":"equal",'
+    b'"expected_statement":"import Proofs.\\nopen Crypto.Baseline\\nnamespace Crypto.'
+    b'\\nopen EthLib.Cryptography.Bls (Fp12)\\nopen Crypto.BlsFp12Mul (fromFp12 toFp12 element values)'
+    b'\\n\\nnamespace ARM64.Ambient\\nopen Crypto.ARM64.Imported\\n'
+    b'\\nnamespace X86_64.ADX.Ambient\\nopen X86 Crypto.X86_64 (Event byteView savedReg platformState)'
+    b'\\nnamespace RISCV64.Ambient\\nopen Crypto.RISCV64.SailPort\\n'
+    b'\\nexample {base : BitVec 64} (c : Invocation base) (env : Environment c)'
+    b' (events : List InstructionObservation) (out : Arm64.State)'
+    b' (path : specification.scheduled c env events out) :\\n    '
+    b' (t : CPU) (r : specification.result c t) :\\n    t.reg 10 = 0 '
+    b' (c.cpu.readReg64 .x0) (c.cpu.regs.get .rdi) (c.cpu.reg 10) '
+    b' (byteView t.mem) (byteView c.cpu.mem) specification.stepBound c = instructionBound '
+    b' (scope base c.cpu).exclusive p serialOut.mem.cells p = c.cpu.mem.cells p '
+    b'\\n  path\\n\\nend RISCV64.Ambient\\n'
+    b'\\nexample : Stateless.Equal bls_fp12_.requirements :=\\n  Crypto.'
+    b'BlsFp12.ARM64.Ambient.bls_fp12_.equal\\n'
+    b'BlsFp12.X86_64.Ambient.bls_fp12_.equal\\n'
+    b'BlsFp12.RISCV64.Ambient.bls_fp12_.equal\\n'
+    b'\\n","source_closure_sha256":""}\n'
+)
+DICTIONARIES = {b"z1:": DICTIONARY_V1, b"z2:": DICTIONARY_V2}
 
+
+def encode_dictionary(raw, prefix=b"z2:"):
+    compressor = zlib.compressobj(9, zdict=DICTIONARIES[prefix])
+    return prefix + base64.b85encode(compressor.compress(raw) + compressor.flush())
 
 
 def canonical_bytes(manifest):
@@ -113,11 +138,11 @@ def decode(encoded, shared_sources_b64=None):
     # decoded manifest. The colon is outside the legacy base64 alphabet.
     if isinstance(encoded, str):
         encoded = encoded.encode("ascii")
-    if encoded.startswith(b"z1:"):
+    if encoded[:3] in DICTIONARIES:
         payload = base64.b85decode(encoded[3:])
         if base64.b85encode(payload) != encoded[3:]:
             raise ValueError("noncanonical proof manifest transport")
-        decoder = zlib.decompressobj(zdict=DICTIONARY_V1)
+        decoder = zlib.decompressobj(zdict=DICTIONARIES[encoded[:3]])
         try:
             raw = decoder.decompress(payload) + decoder.flush()
         except zlib.error as error:

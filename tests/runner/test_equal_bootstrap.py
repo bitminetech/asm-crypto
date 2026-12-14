@@ -96,16 +96,22 @@ class BootstrapTests(unittest.TestCase):
 
     def test_dictionary_transport_requires_a_single_complete_stream_and_the_external_digest(self):
         raw = canonical_bytes(self.manifest)
-        encoded = encode_dictionary(raw)
-        self.assertEqual(decode(encoded), raw)
-        self.assertEqual(bootstrap.selected_manifest(encoded.decode(), hashlib.sha256(raw).hexdigest()),
-                         self.manifest)
-        with self.assertRaisesRegex(ValueError, "SHA-256 differs"):
-            bootstrap.selected_manifest(encoded.decode(), "0" * 64)
-        payload = base64.b85decode(encoded[3:])
-        for invalid in (payload[:-1], payload + payload, payload[:-1] + bytes([payload[-1] ^ 1])):
-            with self.assertRaises(ValueError):
-                decode(b"z1:" + base64.b85encode(invalid))
+        for prefix in (b"z1:", b"z2:"):
+            with self.subTest(prefix=prefix):
+                encoded = encode_dictionary(raw, prefix)
+                self.assertEqual(encoded[:3], prefix)
+                self.assertEqual(decode(encoded), raw)
+                self.assertEqual(bootstrap.selected_manifest(encoded.decode(), hashlib.sha256(raw).hexdigest()),
+                                 self.manifest)
+                with self.assertRaisesRegex(ValueError, "SHA-256 differs"):
+                    bootstrap.selected_manifest(encoded.decode(), "0" * 64)
+                payload = base64.b85decode(encoded[3:])
+                wrong_version = b"z1:" if prefix == b"z2:" else b"z2:"
+                with self.assertRaises(ValueError):
+                    decode(wrong_version + encoded[3:])
+                for invalid in (payload[:-1], payload + payload, payload[:-1] + bytes([payload[-1] ^ 1])):
+                    with self.assertRaises(ValueError):
+                        decode(prefix + base64.b85encode(invalid))
 
     def test_dense_transport_still_requires_the_exact_manifest_hash(self):
         raw = json.dumps(self.manifest).encode()
