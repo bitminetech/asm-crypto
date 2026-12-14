@@ -56,10 +56,13 @@ private theorem saved_rights {image : Image} {base : Val} (c : Invocation image 
       exact .inl ⟨_, sharedMember, caller_region_contains_offset _ ret _ (by change _ < 8; omega)⟩
   exact ⟨c.canonicalData _ property, c.readable _ property⟩
 
-private theorem return_ready {image : Image} {base : Val} (c : Invocation image base) (s : Cpu)
-    (pc : s.rip = base + 169#64) (stack : s.regs.get .rsp = c.cpu.regs.get .rsp - 56#64)
+theorem restore_ready {image : Image} {base : Val} {a : Authority} (original s : Cpu)
+    (text : Crypto.X86_64.Linked.CodeAuthority (chunks image) base a)
+    (read : ∀ j < 56, canonical (savedBase original + BitVec.ofNat 64 j) = true ∧
+      a.readable (savedBase original + BitVec.ofNat 64 j))
+    (pc : s.rip = base + 169#64) (stack : s.regs.get .rsp = original.regs.get .rsp - 56#64)
     (live : s.ms = none) (df : s.flags.df = false) :
-    Ready c.authority s (decodedFragment .exit) := by
+    Ready a s (decodedFragment .exit) := by
   let label := HmacRoutine.key.image
   let p := base + 101#64
   let modelBase := p - BitVec.ofInt 64 label.offset
@@ -73,18 +76,24 @@ private theorem return_ready {image : Image} {base : Val} (c : Invocation image 
     change base + 169#64 = base + 101#64 + 68#64
     rw [BitVec.add_assoc]
     rfl
-  refine ready_of_hmac_range (frame_epilogue_ready .key modelBase c.authority s returnPC live df ?_ ?_)
+  refine ready_of_hmac_range (frame_epilogue_ready .key modelBase a s returnPC live df ?_ ?_)
   · intro i hi
     change canonical (routineAddress modelBase label + BitVec.ofNat 64 i) = true ∧ _
     rw [address]
     change canonical (base + 101#64 + BitVec.ofNat 64 i) = true ∧ _
     rw [BitVec.add_assoc, ← show BitVec.ofNat 64 101 = 101#64 from rfl, ← BitVec.ofNat_add]
-    exact c.wrapper_authority.code (101 + i) (region i hi)
+    exact text.code (101 + i) (region i hi)
   · intro j hj
-    have rel : s.regs.get .rsp + 8#64 = savedBase c.cpu := by rw [stack]; change _ = c.cpu.regs.get .rsp - 48#64; bv_omega
-    change canonical (s.regs.get .rsp + 8#64 + BitVec.ofNat 64 j) = true ∧ c.authority.readable (s.regs.get .rsp + 8#64 + BitVec.ofNat 64 j)
+    have rel : s.regs.get .rsp + 8#64 = savedBase original := by rw [stack]; change _ = original.regs.get .rsp - 48#64; bv_omega
+    change canonical (s.regs.get .rsp + 8#64 + BitVec.ofNat 64 j) = true ∧ a.readable (s.regs.get .rsp + 8#64 + BitVec.ofNat 64 j)
     rw [rel]
-    exact saved_rights c j hj
+    exact read j hj
+
+private theorem return_ready {image : Image} {base : Val} (c : Invocation image base) (s : Cpu)
+    (pc : s.rip = base + 169#64) (stack : s.regs.get .rsp = c.cpu.regs.get .rsp - 56#64)
+    (live : s.ms = none) (df : s.flags.df = false) :
+    Ready c.authority s (decodedFragment .exit) :=
+  restore_ready c.cpu s c.wrapper_authority (saved_rights c) pc stack live df
 
 structure Result {image : Image} {base : Val} (c : FullInvocation image base) (out : Cpu) : Prop where
   success : out.regs.get .rax = 0

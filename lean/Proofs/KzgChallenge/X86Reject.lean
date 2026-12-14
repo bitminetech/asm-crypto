@@ -15,14 +15,14 @@ open Crypto.HMACSHA256.X86_64 (decodeRange runRange saveCode enter_frame entered
 
 def rejectOps : List Instr := saveCode .key ++ guardCode ++ rejectCode
 
-private theorem set_status (s : Cpu) (live : s.ms = none) :
+theorem set_status (s : Cpu) (live : s.ms = none) :
     step ⟨.mov .d (.reg .rax) (.imm 1#64), 5⟩ s =
       { s with regs := s.regs.set .rax 1#64, rip := s.rip + 5#64 } := by
   simp [step, live, Cpu.stopped, wellFormed2, Operand.isMem, Cpu.readOperand, Cpu.writeOperand,
     Cpu.setReg, Cpu.setRip, Value.writeView]
   rfl
 
-private theorem saved_read (s : Cpu) (address : Val)
+theorem saved_read (s : Cpu) (address : Val)
     (outside : ∀ j < 8, 48 ≤ (address + BitVec.ofNat 64 j - savedBase s).toNat) :
     (enteredFrame .key s).mem.readSize .q address = s.mem.readSize .q address := by
   exact Mem.readN_congr _ _ _ 8 (fun j hj => frame_saved_outside .key s _ (outside j hj))

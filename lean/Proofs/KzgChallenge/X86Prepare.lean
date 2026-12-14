@@ -45,33 +45,42 @@ theorem fork_domain_from_initial {image : Image} {base : Val} (c : Invocation im
     · rw [← show BitVec.ofNat 64 24 = 24#64 from rfl, copy_offset_distance _ _ _ (by omega)]
       omega
 
-private theorem save_effect (image : Image) (s : Cpu) (live : s.ms = none) :
+theorem save_effect (image : Image) (s : Cpu) (live : s.ms = none) :
     X86.run (saveCode .key) s = framed s := by
   have same := save_run image s live
   change (Crypto.HMACSHA256.X86_64.runRange (routine image.linked) 0 7 s) = some (framed s) at same
   rw [Crypto.HMACSHA256.X86_64.runRange, save_decoded, Option.map_some] at same
   exact Option.some.inj same
 
-private theorem chunk_span (image : Image) : Crypto.Keccak256.byteLength (chunks image) = 184 := by
+theorem chunk_span (image : Image) : Crypto.Keccak256.byteLength (chunks image) = 184 := by
   cases image <;> decide +kernel
+
+theorem capacity_ready {image : Image} {base : Val} {a : Authority} (s : Cpu)
+    (text : Crypto.X86_64.Linked.CodeAuthority (chunks image) base a)
+    (pc : (framed s).rip = base + 14#64) (live : (framed s).ms = none)
+    (read : ∀ p, Crypto.X86_64.DataByte ⟨false, s.regs.get .rdx, 8⟩ p →
+      canonical p = true ∧ a.readable p) :
+    Ready a (framed s) Qualified.guardCode := by
+  have arg : (framed s).regs.get .rdx = s.regs.get .rdx :=
+    entered_frame_register .key s .rdx (by decide)
+  unfold Qualified.guardCode
+  refine ⟨live, ⟨[⟨false, s.regs.get .rdx, 8⟩], ?_, one_access
+    (text_byte text (off := 14) pc (by rw [chunk_span]; decide)) ?_⟩, ?_⟩
+  · simp [Crypto.HMACSHA256.X86_64.localAccesses, Crypto.X86_64.dataAccesses,
+      Crypto.X86_64.operandAccess, Size.bytes, Ea.addr, Ea.offset, arg]
+  · exact read
+  rw [Qualified.compare _ live]
+  refine ⟨live, ⟨[], rfl, text_byte text (off := 21) ?_ (by rw [chunk_span]; decide), by simp⟩, trivial⟩
+  change (framed s).rip + 7#64 = _
+  rw [pc, BitVec.add_assoc]
+  rfl
 
 private theorem guard_ready {image : Image} {base : Val} (c : Invocation image base)
     (pc : (framed c.cpu).rip = base + 14#64) (live : (framed c.cpu).ms = none) :
     Ready c.authority (framed c.cpu) Qualified.guardCode := by
   have cap : capacityRegion c.cpu ∈ sharedRegions image base c.cpu := by simp [sharedRegions]
-  have arg : (framed c.cpu).regs.get .rdx = c.cpu.regs.get .rdx :=
-    entered_frame_register .key c.cpu .rdx (by decide)
-  unfold Qualified.guardCode
-  refine ⟨live, ⟨[⟨false, c.cpu.regs.get .rdx, 8⟩], ?_, one_access
-    (code_byte c (off := 14) pc (by rw [chunk_span]; decide)) ?_⟩, ?_⟩
-  · simp [Crypto.HMACSHA256.X86_64.localAccesses, Crypto.X86_64.dataAccesses,
-      Crypto.X86_64.operandAccess, Size.bytes, Ea.addr, Ea.offset, arg]
-  · simpa [capacityRegion] using readable_word c cap 0 (by change _ ≤ 8; decide)
-  rw [Qualified.compare _ live]
-  refine ⟨live, ⟨[], rfl, code_byte c (off := 21) ?_ (by rw [chunk_span]; decide), by simp⟩, trivial⟩
-  change (framed c.cpu).rip + 7#64 = _
-  rw [pc, BitVec.add_assoc]
-  rfl
+  apply capacity_ready _ c.wrapper_authority pc live
+  simpa [capacityRegion] using readable_word c cap 0 (by change _ ≤ 8; decide)
 
 private theorem guard_pass {image : Image} {base : Val} (c : Invocation image base)
     (pc : (framed c.cpu).rip = base + 14#64) (live : (framed c.cpu).ms = none) :
