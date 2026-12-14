@@ -9,6 +9,7 @@ import importlib.util
 import json
 import lzma
 import py_compile
+import re
 import shutil
 import subprocess
 import sys
@@ -24,6 +25,44 @@ spec.loader.exec_module(bootstrap)
 
 from check_arm64_artifacts import LINKED_NAME, TARGETS, check as check_artifacts, model_image
 from read_equal_manifest import INDEXED_SOURCES, REFERENCED_SOURCES, canonical_bytes, compact_sources, decode, pack_sources
+
+
+class ExternalWorkflowTests(unittest.TestCase):
+    """Every producer pin must have a unique, matching detached verification."""
+
+    def test_external_routes(self):
+        workflows = Path(__file__).resolve().parents[2] / ".github/workflows"
+        producer = (workflows / "ci.yml").read_text()
+        verifier = (workflows / "arm64-equal-pin.yml").read_text()
+        pin = re.compile(r"^ +EXPECTED_MANIFEST_SHA256: .*?vars\.(\w+_EXPECTED_MANIFEST)(?:_GZIP)?_SHA256", re.M)
+        command = re.compile(r"runner/(\w+\.py) (?:check|verify)( --[\w-]+)?")
+        jobs = re.split(r"^  ([\w-]+):\n", producer.split("\njobs:\n", 1)[1], flags=re.M)
+        routes = {}
+        for name, body in zip(jobs[1::2], jobs[2::2]):
+            for step in re.split(r"^      - ", body, flags=re.M):
+                for key in pin.findall(step):
+                    self.assertNotIn(key, routes)
+                    routes[key] = name, command.findall(step)
+        self.assertTrue(routes)
+        self.assertCountEqual(routes.keys(), pin.findall(verifier))
+        shards = re.search(r"shard: \[([\d, ]+)\]", verifier).group(1).split(", ")
+        steps = re.split(r"^      - ", verifier, flags=re.M)
+        for i, step in enumerate(steps):
+            for key in pin.findall(step):
+                with self.subTest(key=key):
+                    job, selector = routes[key]
+                    self.assertIn(f"'{job}'", step)
+                    self.assertIn(f"vars.{key}_", step.split("EXPECTED_MANIFEST_SHA256:")[0])
+                    self.assertEqual(selector, command.findall(step))
+                    shard, = re.findall(r"matrix\.shard == (\d+)", step)
+                    self.assertIn(shard, shards)
+                    upload = steps[i + 1]
+                    self.assertIn("actions/upload-artifact@", upload)
+                    self.assertEqual(step.split("if: >-")[1].split("env:")[0].strip(),
+                                     upload.split("if: >-")[1].split("uses:")[0].strip())
+        self.assertEqual(verifier.count("name: verified-lean-shard-"), 1)
+        self.assertGreater(verifier.index("name: verified-lean-shard-"),
+                           verifier.rindex("EXPECTED_MANIFEST_SHA256:"))
 
 
 class BootstrapTests(unittest.TestCase):
@@ -54,6 +93,20 @@ class BootstrapTests(unittest.TestCase):
         with patch.dict(sys.modules, {"prepare_riscv64_sail_profile": None}):
             checker = bootstrap.load_module("_bootstrap_dependency_fixture", path)
             self.assertTrue(callable(checker.check))
+
+    def test_dense_transport_still_requires_the_exact_manifest_hash(self):
+        raw = json.dumps(self.manifest).encode()
+        for compress in (gzip.compress, bz2.compress):
+            encoded = "b85:" + base64.b85encode(compress(raw)).decode("ascii")
+            self.assertEqual(decode(encoded.encode()), raw)
+            self.assertEqual(bootstrap.selected_manifest(encoded, hashlib.sha256(raw).hexdigest()),
+                             self.manifest)
+            with self.assertRaisesRegex(ValueError, "SHA-256 differs"):
+                bootstrap.selected_manifest(encoded, "0" * 64)
+            with self.assertRaises(ValueError):
+                decode(encoded + ":")
+        with self.assertRaises(ValueError):
+            decode("b85:" + base64.b85encode(raw).decode("ascii"))
 
     def test_external_hash_is_mandatory(self):
         raw = json.dumps(self.manifest).encode()
