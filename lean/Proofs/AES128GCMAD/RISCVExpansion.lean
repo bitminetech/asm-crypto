@@ -39,7 +39,7 @@ theorem run_expansion {base : Addr} (call : Invocation base) {s : CPU} {prior : 
   obtain ⟨regions, apart⟩ := expansion_geometry call incoming placed
   have encoded := expansion_key call incoming placed
   have access := expand_access_of_regions (aesBase base) s call.key placed.pc (aes_aligned call)
-    regions.layout apart (Serial.keeps_constants call incoming) encoded
+    regions.layout apart (Serial.keeps_constants call incoming).literalBytes encoded
   have alignedLink : (s.reg 1#5).toNat % 2 = 0 := by
     rw [placed.link, wrapperPC]
     exact aligned_offset _ 0x6e 2 (by decide) call.aligned (by decide)
