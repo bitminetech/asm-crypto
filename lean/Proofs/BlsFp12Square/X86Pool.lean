@@ -23,11 +23,11 @@ private theorem reloc3 (base : Val) (a b c : Int) (n : Nat) :
 def shortPool (s : Cpu) := slice (pool s) 0 48
 
 private theorem pool_rhs (s : Cpu) :
-    shortPool s = ⟨s.rip + BitVec.ofInt 64 29120, 48⟩ := by
-  change (⟨s.rip + BitVec.ofInt 64 x86MulDelta + BitVec.ofInt 64 BlsFp6Mul.x86MulDelta + 58848#64 + 0#64, 48⟩ : Region) = _
+    shortPool s = ⟨s.rip + BitVec.ofInt 64 29712, 48⟩ := by
+  change (⟨s.rip + BitVec.ofInt 64 x86MulDelta + BitVec.ofInt 64 BlsFp6Mul.x86MulDelta + 59440#64 + 0#64, 48⟩ : Region) = _
   rw [BitVec.add_zero]
   rw [reloc2]
-  rw [show x86MulDelta + (BlsFp6Mul.x86MulDelta + ((58848 : Nat) : Int)) = 29120 by decide +kernel]
+  rw [show x86MulDelta + (BlsFp6Mul.x86MulDelta + ((59440 : Nat) : Int)) = 29712 by decide +kernel]
 
 theorem add_pool {outer s : Cpu} (pc : s.rip = (anchor outer .add).rip) :
     BlsFp6Add.X86_64.constants s = shortPool outer := by
@@ -37,7 +37,7 @@ theorem add_pool {outer s : Cpu} (pc : s.rip = (anchor outer .add).rip) :
   have atEntry : s.rip = outer.rip + BitVec.ofInt 64 x86AddDelta := pc
   rw [atEntry, reloc3]
   rw [show x86AddDelta + (BlsFp6Add.x86ReferenceDelta +
-    (BlsFp2Add.x86ReferenceDelta + BlsFpAdd.x86ModulusOffset)) = 29120 by decide +kernel]
+    (BlsFp2Add.x86ReferenceDelta + BlsFpAdd.x86ModulusOffset)) = 29712 by decide +kernel]
 
 theorem subtract_pool {outer s : Cpu} (pc : s.rip = (anchor outer .subtract).rip) :
     BlsFp6Sub.X86_64.constants s = shortPool outer := by
@@ -47,7 +47,7 @@ theorem subtract_pool {outer s : Cpu} (pc : s.rip = (anchor outer .subtract).rip
   have atEntry : s.rip = outer.rip + BitVec.ofInt 64 x86SubDelta := pc
   rw [atEntry, reloc3]
   rw [show x86SubDelta + (BlsFp6Sub.x86ReferenceDelta +
-    (BlsFp2Sub.x86ReferenceDelta + BlsFpSub.x86ModulusOffset)) = 29120 by decide +kernel]
+    (BlsFp2Sub.x86ReferenceDelta + BlsFpSub.x86ModulusOffset)) = 29712 by decide +kernel]
 
 theorem rotate_pool {outer s : Cpu} (pc : s.rip = (anchor outer .rotate).rip) :
     BlsFp6MulV.X86_64.pool s = shortPool outer := by
@@ -57,6 +57,6 @@ theorem rotate_pool {outer s : Cpu} (pc : s.rip = (anchor outer .rotate).rip) :
   have atEntry : s.rip = outer.rip + BitVec.ofInt 64 x86RotateDelta := pc
   rw [atEntry, BitVec.add_assoc, BitVec.add_assoc, ← BitVec.ofInt_add, ← BitVec.ofInt_add]
   rw [show x86RotateDelta + (BlsFp6MulV.x86CalleeDelta +
-    (BlsFp2MulNr.x86SubDelta + BlsFpSub.x86ModulusOffset)) = 29120 by decide +kernel]
+    (BlsFp2MulNr.x86SubDelta + BlsFpSub.x86ModulusOffset)) = 29712 by decide +kernel]
 
 end Crypto.BlsFp12Square.X86_64

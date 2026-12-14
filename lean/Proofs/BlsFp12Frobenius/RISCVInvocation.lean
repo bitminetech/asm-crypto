@@ -47,7 +47,7 @@ inductive Table where
 def Table.region (base : Addr) : Table → Region
   | .powers => ⟨RISCV64.powers base, 576⟩
   | .positions => ⟨RISCV64.positions base, 24⟩
-  | .pool => ⟨multiplySite base + 34520#64, 56⟩
+  | .pool => ⟨multiplySite base + 34664#64, 56⟩
 
 def parameters (base : Addr) (s : CPU) : BorrowScope where
   shared p := (∃ image : Image, (image.region base).Contains p) ∨

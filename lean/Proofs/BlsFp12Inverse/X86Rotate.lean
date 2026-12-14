@@ -21,7 +21,7 @@ private theorem rotate_pool {outer s : Cpu} (pc : s.rip = (anchor outer x86Rotat
     BlsFp6MulV.X86_64.pool s = shortPool outer := by
   change (⟨s.rip + BitVec.ofInt 64 BlsFp6MulV.x86CalleeDelta +
     BitVec.ofInt 64 (BlsFp2MulNr.x86SubDelta + BlsFpSub.x86ModulusOffset), 48⟩ : Region) =
-    ⟨outer.rip + BitVec.ofInt 64 x86MulDelta + BitVec.ofInt 64 BlsFp6Mul.x86MulDelta + 58848#64, 48⟩
+    ⟨outer.rip + BitVec.ofInt 64 x86MulDelta + BitVec.ofInt 64 BlsFp6Mul.x86MulDelta + 59440#64, 48⟩
   rw [pc]
   simp only [anchor, BitVec.add_assoc]
   rfl

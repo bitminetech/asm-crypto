@@ -90,10 +90,10 @@ noncomputable def nested_multiply_inputs {base : Addr} (c : Invocation base) {s 
     exact operand_pair _ _
   have rs : BlsFp2Mul.RISCV64.stack cpu = (layout c.cpu).spill := mul_stack go.stack
   have rt : BlsFp2Mul.RISCV64.constants cpu = constants c.cpu := by
-    change (⟨s.pc + 34520#64, 56⟩ : Region) = _
+    change (⟨s.pc + 34664#64, 56⟩ : Region) = _
     rw [pc]
-    change Region.mk ((anchor c.cpu .mul).pc+34520#64) 56 =
-      Region.mk ((BlsG2Double.RISCV64.anchor (doubleAnchor c.cpu) .mul).pc+34520#64) 56
+    change Region.mk ((anchor c.cpu .mul).pc+34664#64) 56 =
+      Region.mk ((BlsG2Double.RISCV64.anchor (doubleAnchor c.cpu) .mul).pc+34664#64) 56
     rw [child_location]
   have sValid := child_valid c
   have lValid := operand_valid c a

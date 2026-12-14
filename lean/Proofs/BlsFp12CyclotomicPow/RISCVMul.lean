@@ -30,7 +30,7 @@ noncomputable def multiply_invocation {base : Addr} (c : Invocation base) {s : C
   have poolEq : pool = constantRegion c.cpu .multiplyPool := by
     change BlsFp12Mul.RISCV64.constants s = _
     change (⟨s.pc + BitVec.ofInt 64 (BlsFp12Mul.Callee.rvDelta .multiply) +
-      BitVec.ofInt 64 BlsFp6Mul.riscvMulDelta + 34520#64, 56⟩ : Region) = _
+      BitVec.ofInt 64 BlsFp6Mul.riscvMulDelta + 34664#64, 56⟩ : Region) = _
     rw [pc]
     rfl
   have image (i : BlsFp12Mul.RISCV64.Image) :

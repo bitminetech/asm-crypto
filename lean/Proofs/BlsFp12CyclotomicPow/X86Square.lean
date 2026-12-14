@@ -36,7 +36,7 @@ theorem square_pool (s child : Cpu) (pc : child.rip = (squareAnchor s).rip) :
     BlsFp12CyclotomicSquare.X86_64.pool child = constantRegion s .squarePool := by
   unfold BlsFp12CyclotomicSquare.X86_64.pool BlsFp2Mul.X86_64.poolRegion
   change (⟨child.rip + BitVec.ofInt 64
-    (BlsFp12CyclotomicSquare.Callee.x86Delta .multiply) + 58848#64, 56⟩ : Region) = _
+    (BlsFp12CyclotomicSquare.Callee.x86Delta .multiply) + 59440#64, 56⟩ : Region) = _
   rw [pc]
   rfl
 

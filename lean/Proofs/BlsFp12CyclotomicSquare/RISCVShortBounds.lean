@@ -77,7 +77,7 @@ theorem held_operand {base : Addr} (c : Invocation base) (site : Site) (a : Oper
   | scratch i => exact .inr (.inr (work_inside c p outer))
 
 theorem short_pool_base (s : CPU) : shortPool s = ⟨s.pc + BitVec.ofInt 64 21832, 48⟩ := by
-  change (⟨s.pc + BitVec.ofInt 64 riscvMulDelta + 34520#64 + 0#64, 48⟩ : Region) = _
+  change (⟨s.pc + BitVec.ofInt 64 riscvMulDelta + 34664#64 + 0#64, 48⟩ : Region) = _
   rw [BitVec.add_zero, BitVec.add_assoc]
   rfl
 

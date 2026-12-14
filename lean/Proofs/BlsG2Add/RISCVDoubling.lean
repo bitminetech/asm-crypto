@@ -61,7 +61,7 @@ noncomputable def doubleInvocation {base : Addr} (c : Invocation base) {s : CPU}
     rfl
   have cpuPC : cpu.pc = (doubleAnchor c.cpu).pc := ready.pc
   have pool : BlsG2Double.RISCV64.poolRegion cpu = poolRegion c.cpu := by
-    change Region.mk (cpu.pc + BitVec.ofInt 64 BlsG2Double.riscvMulDelta + 34520#64) 56 = _
+    change Region.mk (cpu.pc + BitVec.ofInt 64 BlsG2Double.riscvMulDelta + 34664#64) 56 = _
     rw [cpuPC]
     rfl
   have addr (which : BlsG2Double.RISCV64.Image) : which.addr cpu = (Image.child which).addr c.cpu := by

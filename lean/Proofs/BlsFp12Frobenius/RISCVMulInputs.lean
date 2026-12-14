@@ -62,7 +62,7 @@ noncomputable def multiply_inputs {base : Addr} (c : Invocation base) {s : CPU} 
     congrArg fp2Region ready.factor
   have rs : BlsFp2Mul.RISCV64.stack curr = child c.cpu := callee_stack ready.sp
   have rp : BlsFp2Mul.RISCV64.constants curr = Table.region base .pool := by
-    change (⟨s.pc + 34520#64, 56⟩ : Region) = _
+    change (⟨s.pc + 34664#64, 56⟩ : Region) = _
     rw [ready.pc]
     rfl
   have leftValid := temporary_valid c
