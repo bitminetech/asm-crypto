@@ -66,6 +66,19 @@ example {base} (c : Caller base) :
     stackRegion c.cpu = ⟨c.cpu.reg 2#5 - 896#64, 896⟩ ∧ specification.stepBound c = 20602 :=
   ⟨rfl, c.sourceAligned, rfl, c.outputAligned, c.aliases, rfl, rfl⟩
 
+example {base} (c : Caller base) :
+    UInt8.ofBitVec (c.cpu.mem.read8 (base + 310#64)) = 0x82 ∧
+    UInt8.ofBitVec (c.cpu.mem.read8 (base + 311#64)) = 0x80 ∧
+    UInt8.ofBitVec (c.cpu.mem.read8 (base + 312#64)) = 0x01 ∧
+    UInt8.ofBitVec (c.cpu.mem.read8 (base + 313#64)) = 0x00 := by
+  have h := c.placed.image Image.wrapper
+  have entry : Image.wrapper.addr c.cpu = base := c.pc
+  refine ⟨?_, ?_, ?_, ?_⟩
+  · simpa only [entry] using h 310 (by decide)
+  · simpa only [entry] using h 311 (by decide)
+  · simpa only [entry] using h 312 (by decide)
+  · simpa only [entry] using h 313 (by decide)
+
 example {base} (c : Caller base) (env : c.Environment) :
     c.cpu.mem.read8 (base + BitVec.ofNat 64 466) = 0x01#8 ∧
     c.cpu.mem.read8 (base + BitVec.ofNat 64 467) = 0x00#8 ∧
