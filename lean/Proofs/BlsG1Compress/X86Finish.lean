@@ -1,5 +1,5 @@
 import Proofs.BlsG1Compress.X86Invocation
-import Proofs.BlsFp12CyclotomicPow.X86Return
+import Proofs.BlsFp12CyclotomicPow.X86Read
 
 namespace Crypto.BlsG1Compress.X86_64
 

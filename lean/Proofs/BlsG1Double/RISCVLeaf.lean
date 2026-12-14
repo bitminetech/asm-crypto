@@ -108,8 +108,8 @@ theorem child_pipeline {base : Addr} (c : Invocation base) {stage : Stage} {s : 
   | add =>
     have tableAddr : Crypto.BlsFpAdd.RISCV64.constantAddr s.pc = (poolRegion c.cpu).base := by
       rw [Crypto.BlsFpAdd.RISCV64.constantAddr,atLeaf.pc]
-      change c.cpu.pc+(BitVec.ofInt 64 riscvAddDelta)+43768#64 = c.cpu.pc+38696#64
-      rw [BitVec.add_assoc, show BitVec.ofInt 64 riscvAddDelta+43768#64 = 38696#64 by decide +kernel]
+      change c.cpu.pc+(BitVec.ofInt 64 riscvAddDelta)+43912#64 = c.cpu.pc+38840#64
+      rw [BitVec.add_assoc, show BitVec.ofInt 64 riscvAddDelta+43912#64 = 38840#64 by decide +kernel]
     have check : Crypto.BlsFpAdd.RISCV64.CallGrants s :=
       ⟨left,right,fun i ai fits => by rw [tableAddr]; exact windows.table i ai (by change _ ≤ 56; omega),store⟩
     have modulus : readLimbs s.mem (Crypto.BlsFpAdd.RISCV64.constantAddr s.pc) = modulusWords := by
@@ -135,8 +135,8 @@ theorem child_pipeline {base : Addr} (c : Invocation base) {stage : Stage} {s : 
   | sub =>
     have tableAddr : Crypto.BlsFpSub.RISCV64.constantAddr s.pc = (poolRegion c.cpu).base := by
       rw [Crypto.BlsFpSub.RISCV64.constantAddr,atLeaf.pc]
-      change c.cpu.pc+(BitVec.ofInt 64 riscvSubDelta)+43288#64 = c.cpu.pc+38696#64
-      rw [BitVec.add_assoc, show BitVec.ofInt 64 riscvSubDelta+43288#64 = 38696#64 by decide +kernel]
+      change c.cpu.pc+(BitVec.ofInt 64 riscvSubDelta)+43432#64 = c.cpu.pc+38840#64
+      rw [BitVec.add_assoc, show BitVec.ofInt 64 riscvSubDelta+43432#64 = 38840#64 by decide +kernel]
     have check : Crypto.BlsFpSub.RISCV64.CallGrants s :=
       ⟨left,right,fun i ai fits => by rw [tableAddr]; exact windows.table i ai (by change _ ≤ 56; omega),store⟩
     have modulus : readLimbs s.mem (Crypto.BlsFpSub.RISCV64.constantAddr s.pc) = modulusWords := by
@@ -162,8 +162,8 @@ theorem child_pipeline {base : Addr} (c : Invocation base) {stage : Stage} {s : 
   | mul =>
     have tableAddr : Crypto.BlsFpMul.RISCV64.poolAddress s = (poolRegion c.cpu).base := by
       rw [Crypto.BlsFpMul.RISCV64.poolAddress,atLeaf.pc]
-      change c.cpu.pc+(BitVec.ofInt 64 riscvMulDelta)+46232#64 = c.cpu.pc+38696#64
-      rw [BitVec.add_assoc, show BitVec.ofInt 64 riscvMulDelta+46232#64 = 38696#64 by decide +kernel]
+      change c.cpu.pc+(BitVec.ofInt 64 riscvMulDelta)+46376#64 = c.cpu.pc+38840#64
+      rw [BitVec.add_assoc, show BitVec.ofInt 64 riscvMulDelta+46376#64 = 38840#64 by decide +kernel]
     have spill : Crypto.Kzg.FrMul.RISCV64.stackRegion s = (layout c.cpu).spill := by
       unfold Crypto.Kzg.FrMul.RISCV64.stackRegion Crypto.Kzg.FrMul.RISCV64.savedStack
       rw [atLeaf.stack]

@@ -1,6 +1,6 @@
 import Proofs.BlsG1Double.X86Start
 import Proofs.BlsG1Double.X86Emission
-import Proofs.BlsFp12CyclotomicPow.X86Return
+import Proofs.BlsFp12CyclotomicPow.X86Read
 
 set_option autoImplicit false
 set_option maxRecDepth 19000

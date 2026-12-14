@@ -1,7 +1,7 @@
 import Proofs.BlsG2Add.ARMAddSub
 import Proofs.BlsG2Add.ARMMul
 import Proofs.BlsG2Add.ARMSquare
-import Proofs.BlsFp6Mul.ARMChild
+import Proofs.BlsFp6Mul.ARMRegisterFrame
 
 set_option autoImplicit false
 

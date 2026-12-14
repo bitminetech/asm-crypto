@@ -1,5 +1,5 @@
 import Proofs.BlsG1Add.ARMSelectorLoop
-import Proofs.BlsG1Add.ARMDoubleCall
+import Proofs.BlsG1Add.ARMFamilyPath
 
 set_option autoImplicit false
 set_option maxRecDepth 65536

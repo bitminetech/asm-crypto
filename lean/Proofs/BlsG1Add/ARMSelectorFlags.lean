@@ -1,4 +1,4 @@
-import Proofs.BlsG1Add.ARMSelectCall
+import Proofs.BlsG1Add.ARMSelectorEntry
 import Proofs.BlsG1Add.ARMSelectorScan
 
 set_option autoImplicit false

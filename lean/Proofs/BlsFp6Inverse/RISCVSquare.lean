@@ -36,7 +36,7 @@ private theorem square_pool {origin child : CPU} {i : Fin 8} {src : Operand} {of
     Crypto.BlsFpInverse.RISCV64.poolArea Crypto.BlsFp2Inverse.RISCV64.inverseAt
     Crypto.BlsFpInverse.RISCV64.powAt Crypto.BlsFpPow.RISCV64.poolArea Crypto.BlsFpPow.RISCV64.calleeBase
   rw [pc]
-  have same (base : Addr) : base + BitVec.ofInt 64 riscvSquareDelta + 34328#64 =
+  have same (base : Addr) : base + BitVec.ofInt 64 riscvSquareDelta + 34472#64 =
       base + BitVec.ofInt 64 riscvInverseDelta + BitVec.ofInt 64 Crypto.BlsFp2Inverse.riscvInverseDelta +
         BitVec.ofInt 64 Crypto.BlsFpInverse.riscvPowDelta + BitVec.ofInt 64 Crypto.BlsFpPow.riscvMulDelta +
         BitVec.ofNat 64 Crypto.BlsFpMul.riscvModulusOffset := by

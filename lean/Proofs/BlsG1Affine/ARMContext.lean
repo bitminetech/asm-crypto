@@ -1,6 +1,6 @@
 import Proofs.BlsG1Affine.ARMEntry
 import Proofs.BlsG1Affine.Flow
-import Proofs.BlsFp6Mul.ARMChild
+import Proofs.BlsFp6Mul.ARMRegisterFrame
 import Proofs.BlsFp2Inverse.ARMStage
 
 namespace Crypto.BlsG1Affine.ARM64
