@@ -43,13 +43,12 @@ private theorem run_fragment {image : Image} {base : Addr} {c : FullInvocation i
   · exact schedule_segment path _ rights env.schedule tick agree loaded place held (placed_byte env.placement)
       Crypto.Kzg.FrMul.RISCV64.operand_forms Crypto.Kzg.FrMul.RISCV64.sail_certificate board view
 
-def Scheduled {image : Image} {base : Addr} {c : FullInvocation image base}
-    (env : c.Environment) (head sha edge early body late tail : List (List Access)) (out : CPU × Machine) : Prop :=
-  (∃ entry hashed before middle multiplied done : CPU,
-    ∃ a b k l m n : Machine,
+def Remaining {image : Image} {base : Addr} {c : FullInvocation image base}
+    (env : c.Environment) (a : Machine) (entry : CPU) (head sha edge early body late tail : List (List Access)) (out : CPU × Machine) : Prop :=
+  (∃ hashed before middle multiplied done : CPU,
+    ∃ b k l m n : Machine,
     ∃ serialEntry : CPU,
     ∃ w ops serialOut, ∃ _h : HashPath c.toInvocation w ops head sha serialEntry serialOut,
-      ScalarRun env.schedule 0 env.machine c.cpu head a entry ∧
       runScheduled env.schedule unitTiming head.length a entry sha.length =
         some (b, hashed, accessTrace (callCode (message c.blob c.commitment).bytes.size) serialEntry,
           unitTiming.runCost (callCode (message c.blob c.commitment).bytes.size) serialEntry) ∧
@@ -60,6 +59,11 @@ def Scheduled {image : Image} {base : Addr} {c : FullInvocation image base}
       ScalarRun env.schedule (head.length + sha.length + edge.length + early.length + body.length + late.length)
         n done tail out.2 out.1) ∧
   StateAgrees out.2 out.1 ∧ SystemRegistersAgree env.machine out.2
+
+def Scheduled {image : Image} {base : Addr} {c : FullInvocation image base}
+    (env : c.Environment) (head sha edge early body late tail : List (List Access)) (out : CPU × Machine) : Prop :=
+  ∃ a entry, ScalarRun env.schedule 0 env.machine c.cpu head a entry ∧
+    Remaining env a entry head sha edge early body late tail out
 
 private theorem transport_result {image : Image} {base : Addr} {c : FullInvocation image base}
     {s t : CPU} (agree : BorrowAgreement (scope image base c.cpu).protected s t)
@@ -121,7 +125,7 @@ theorem compose_schedule {image : Image} {base : Addr} {c : FullInvocation image
   have sysAN := sysAM.trans sysN
   obtain ⟨final, actual, tailRun, viewFinal, sysFinal, eqFinal⟩ := run_fragment env .wrapper f.path beforeFrame
     (head.length + sha.length + edge.length + early.length + body.length + late.length) eqN (env.board.of_system sysAN) viewN
-  refine ⟨(actual, final), ⟨⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, h, headRun, shaRun,
+  refine ⟨(actual, final), ⟨a, atSHA, headRun, ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, h, shaRun,
     edgeRun, earlyRun, bodyRun, lateRun, tailRun⟩, viewFinal, sysAN.trans sysFinal⟩, transport_result eqFinal f.result, ?_⟩
   intro e he access ha
   simp only [List.mem_append] at he
