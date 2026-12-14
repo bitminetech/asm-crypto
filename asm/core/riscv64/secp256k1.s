@@ -19,9 +19,10 @@
 .include "platform.inc"
 
 /* Frame of a non-leaf function: locals at sp, then ra and s0-s11. */
-.macro ENTER locals
-    addi    sp, sp, -(\locals + 112)
-    UNWIND_ALLOC (\locals + 112)
+/* The compact frame saves ra and s0 through s5 in 64 bytes. */
+.macro ENTER locals, compact=0
+    addi    sp, sp, -(\locals + 112 - 48 * \compact)
+    UNWIND_ALLOC (\locals + 112 - 48 * \compact)
     sd      ra, \locals(sp)
     UNWIND_SAVE ra, \locals
     sd      s0, \locals+8(sp)
@@ -36,6 +37,7 @@
     UNWIND_SAVE s4, \locals+40
     sd      s5, \locals+48(sp)
     UNWIND_SAVE s5, \locals+48
+    .if !\compact
     sd      s6, \locals+56(sp)
     UNWIND_SAVE s6, \locals+56
     sd      s7, \locals+64(sp)
@@ -48,10 +50,11 @@
     UNWIND_SAVE s10, \locals+88
     sd      s11, \locals+96(sp)
     UNWIND_SAVE s11, \locals+96
+    .endif
     UNWIND_END_PROLOGUE
 .endm
 
-.macro LEAVE locals
+.macro LEAVE locals, compact=0
     UNWIND_BEGIN_EPILOGUE
     ld      ra, \locals(sp)
     UNWIND_RESTORE ra
@@ -67,6 +70,7 @@
     UNWIND_RESTORE s4
     ld      s5, \locals+48(sp)
     UNWIND_RESTORE s5
+    .if !\compact
     ld      s6, \locals+56(sp)
     UNWIND_RESTORE s6
     ld      s7, \locals+64(sp)
@@ -79,8 +83,9 @@
     UNWIND_RESTORE s10
     ld      s11, \locals+96(sp)
     UNWIND_RESTORE s11
-    addi    sp, sp, (\locals + 112)
-    UNWIND_FREE (\locals + 112)
+    .endif
+    addi    sp, sp, (\locals + 112 - 48 * \compact)
+    UNWIND_FREE (\locals + 112 - 48 * \compact)
     UNWIND_END_EPILOGUE
     ret
 .endm
@@ -89,10 +94,10 @@
 
 /* fn(sp + d, sp + a, sp + b, modulus record m). */
 .macro OP fn, d, a, b, m
-    addi    a0, sp, \d
-    addi    a1, sp, \a
-    addi    a2, sp, \b
-    mv      a3, \m
+    addi    a0, sp, \a
+    addi    a1, sp, \b
+    mv      a2, \m
+    addi    a3, sp, \d
     call    \fn
 .endm
 
@@ -119,10 +124,10 @@
 
 /* sp + d = b3 * (sp + a) mod p, with b3 = 21 in Montgomery form at s10. */
 .macro FMULB3 d, a
-    addi    a0, sp, \d
-    mv      a1, s10
-    addi    a2, sp, \a
-    mv      a3, s11
+    mv      a0, s10
+    addi    a1, sp, \a
+    mv      a2, s11
+    addi    a3, sp, \d
     call    crypto_secp256k1_mod_mul
 .endm
 
@@ -522,9 +527,9 @@ FUNCTION crypto_secp256k1_sign
     STORE_LIMBS sp, S_RR
     FMUL    S_T1, S_RR, S_R2, s9            # s = k^-1 (z + r d) mod n, Montgomery form
     FMUL    S_T2, S_D, S_R2, s9
-    FMUL    S_T1, S_T1, S_T2, s9
+    FMUL    S_T3, S_T1, S_T2, s9
     FMUL    S_T2, S_Z, S_R2, s9
-    FADD    S_S, S_T1, S_T2, s9
+    FADD    S_S, S_T3, S_T2, s9
     FMUL    S_T2, S_K, S_R2, s9
     addi    a0, sp, S_T3
     addi    a1, sp, S_T2
@@ -617,11 +622,11 @@ FUNCTION crypto_secp256k1_verify
     mv      a3, s9
     call    crypto_secp256k1_mod_pow
     FMUL    V_T, V_Z, V_R2, s9
-    FMUL    V_U1, V_T, V_W, s9
-    FMUL    V_U1, V_U1, V_ONE, s9
+    FMUL    V_S, V_T, V_W, s9
+    FMUL    V_U1, V_S, V_ONE, s9
     FMUL    V_T, V_RR, V_R2, s9
-    FMUL    V_U2, V_T, V_W, s9
-    FMUL    V_U2, V_U2, V_ONE, s9
+    FMUL    V_S, V_T, V_W, s9
+    FMUL    V_U2, V_S, V_ONE, s9
     addi    a0, sp, V_A
     addi    a1, sp, V_U1
     addi    a2, sp, V_G
@@ -686,20 +691,20 @@ LOCAL_FUNCTION crypto_secp256k1_lift_x
     li      a0, CRYPTO_INVALID_PUBLIC_KEY
     beqz    t0, 9f
     STORE_LIMBS sp, L_X
-    mv      a0, s1                          # X = x in Montgomery form
-    addi    a1, sp, L_X
-    addi    a2, s11, CRYPTO_SECP256K1_MOD_R2
-    mv      a3, s11
+    addi    a0, sp, L_X
+    addi    a1, s11, CRYPTO_SECP256K1_MOD_R2
+    mv      a2, s11
+    mv      a3, s1                          # X = x in Montgomery form
     call    crypto_secp256k1_mod_mul
-    addi    a0, sp, L_RHS                   # x^3 + 7
+    mv      a0, s1
     mv      a1, s1
-    mv      a2, s1
-    mv      a3, s11
+    mv      a2, s11
+    addi    a3, sp, L_RHS                   # x^3 + 7
     call    crypto_secp256k1_mod_mul
-    addi    a0, sp, L_T
-    addi    a1, sp, L_RHS
-    mv      a2, s1
-    mv      a3, s11
+    addi    a0, sp, L_RHS
+    mv      a1, s1
+    mv      a2, s11
+    addi    a3, sp, L_T
     call    crypto_secp256k1_mod_mul
     addi    a0, sp, L_T
     lla     a1, 324f
@@ -835,34 +840,34 @@ LOCAL_FUNCTION crypto_secp256k1_point_add
     FMUL    A_T2, A_Z1, A_Z2                # 3
     FADD    A_T3, A_X1, A_Y1                # 4
     FADD    A_T4, A_X2, A_Y2                # 5
-    FMUL    A_T3, A_T3, A_T4                # 6
+    FMUL    A_Y3, A_T3, A_T4                # 6
     FADD    A_T4, A_T0, A_T1                # 7
-    FSUB    A_Z3, A_T3, A_T4                # 8
+    FSUB    A_Z3, A_Y3, A_T4                # 8
     FADD    A_T4, A_Y1, A_Z1                # 9
     FADD    A_X3, A_Y2, A_Z2                # 10
-    FMUL    A_T4, A_T4, A_X3                # 11
+    FMUL    A_T3, A_T4, A_X3                # 11
     FADD    A_X3, A_T1, A_T2                # 12
-    FSUB    A_Y2, A_T4, A_X3                # 13
+    FSUB    A_Y2, A_T3, A_X3                # 13
     FADD    A_X3, A_X1, A_Z1                # 14
     FADD    A_Y3, A_X2, A_Z2                # 15
-    FMUL    A_X3, A_X3, A_Y3                # 16
+    FMUL    A_X1, A_X3, A_Y3                # 16
     FADD    A_Y3, A_T0, A_T2                # 17
-    FSUB    A_T4, A_X3, A_Y3                # 18
+    FSUB    A_T4, A_X1, A_Y3                # 18
     FADD    A_X3, A_T0, A_T0                # 19
     FADD    A_Z2, A_X3, A_T0                # 20
-    FMULB3  A_T2, A_T2                      # 21
-    FADD    A_X3, A_T1, A_T2                # 22
-    FSUB    A_Y3, A_T1, A_T2                # 23
-    FMULB3  A_T4, A_T4                      # 24
-    FMUL    A_T3, A_Y2, A_T4                # 25
+    FMULB3  A_X1, A_T2                      # 21
+    FADD    A_X3, A_T1, A_X1                # 22
+    FSUB    A_Y3, A_T1, A_X1                # 23
+    FMULB3  A_Y1, A_T4                      # 24
+    FMUL    A_T3, A_Y2, A_Y1                # 25
     FMUL    A_T2, A_Z3, A_Y3                # 26
     FSUB    A_T1, A_T2, A_T3                # 27
-    FMUL    A_T4, A_T4, A_Z2                # 28
+    FMUL    A_T4, A_Y1, A_Z2                # 28
     FMUL    A_T3, A_Y3, A_X3                # 29
     FADD    A_T0, A_T3, A_T4                # 30
     FMUL    A_T3, A_Z2, A_Z3                # 31
-    FMUL    A_X3, A_X3, A_Y2                # 32
-    FADD    A_Y2, A_X3, A_T3                # 33
+    FMUL    A_X1, A_X3, A_Y2                # 32
+    FADD    A_Y2, A_X1, A_T3                # 33
     COPY    s1, 0, sp, A_T1
     COPY    s1, 32, sp, A_T0
     COPY    s1, 64, sp, A_Y2
@@ -899,61 +904,56 @@ LOCAL_FUNCTION crypto_secp256k1_point_double
     FADD    D_Z3, D_T1, D_T1                # 4
     FMUL    D_T1, D_Y, D_Z                  # 5
     FMUL    D_T2, D_Z, D_Z                  # 6
-    FMULB3  D_T2, D_T2                      # 7
-    FMUL    D_X3, D_T2, D_Z3                # 8
-    FADD    D_Y3, D_T0, D_T2                # 9
-    FMUL    D_Z3, D_T1, D_Z3                # 10
-    FADD    D_T1, D_T2, D_T2                # 11
-    FADD    D_Z, D_T1, D_T2                # 12
-    FSUB    D_T1, D_T0, D_Z                # 13
-    FMUL    D_Y3, D_T1, D_Y3                # 14
-    FADD    D_T2, D_X3, D_Y3                # 15
+    FMULB3  D_Z, D_T2                      # 7
+    FMUL    D_X3, D_Z, D_Z3                # 8
+    FADD    D_Y3, D_T0, D_Z                # 9
+    FMUL    D_T2, D_T1, D_Z3                # 10
+    FADD    D_T1, D_Z, D_Z                # 11
+    FADD    D_Z3, D_T1, D_Z                # 12
+    FSUB    D_T1, D_T0, D_Z3                # 13
+    FMUL    D_Z3, D_T1, D_Y3                # 14
+    FADD    D_Y3, D_X3, D_Z3                # 15
     FMUL    D_T0, D_X, D_Y                  # 16
     FMUL    D_X3, D_T1, D_T0                # 17
     FADD    D_T1, D_X3, D_X3                # 18
     COPY    s1, 0, sp, D_T1
-    COPY    s1, 32, sp, D_T2
-    COPY    s1, 64, sp, D_Z3
+    COPY    s1, 32, sp, D_Y3
+    COPY    s1, 64, sp, D_T2
     LEAVE   D_FRAME
 END_FUNCTION crypto_secp256k1_point_double
 
 /*
  * crypto_secp256k1_point_affine(xy, point): x = X / Z and y = Y / Z as plain
  * limbs at xy and xy + 32. The point at infinity gives 0, 0.
- * s1 xy, s2 point, s11 p record. 1 / Z at sp, the number 1 at sp + 32.
+ * s1 xy, s2 point, s5 p record. 1 / Z at sp, 1 at sp + 32, decoded inverse at sp + 64.
  */
 LOCAL_FUNCTION crypto_secp256k1_point_affine
-    ENTER   64
+    ENTER   96, 1
     mv      s1, a0
     mv      s2, a1
-    lla     s11, 320f
+    lla     s5, 320f
     SET_ONE 32
     mv      a0, sp
     addi    a1, s2, 64
     lla     a2, 325f
-    mv      a3, s11
+    mv      a3, s5
     call    crypto_secp256k1_mod_pow
-    mv      a0, s1
-    mv      a1, s2
-    mv      a2, sp
-    mv      a3, s11
+    mv      a0, sp
+    addi    a1, sp, 32
+    mv      a2, s5
+    addi    a3, sp, 64
     call    crypto_secp256k1_mod_mul
-    mv      a0, s1
-    mv      a1, s1
-    addi    a2, sp, 32
-    mv      a3, s11
+    mv      a0, s2
+    addi    a1, sp, 64
+    mv      a2, s5
+    mv      a3, s1
     call    crypto_secp256k1_mod_mul
-    addi    a0, s1, 32
-    addi    a1, s2, 32
-    mv      a2, sp
-    mv      a3, s11
+    addi    a0, s2, 32
+    addi    a1, sp, 64
+    mv      a2, s5
+    addi    a3, s1, 32
     call    crypto_secp256k1_mod_mul
-    addi    a0, s1, 32
-    addi    a1, s1, 32
-    addi    a2, sp, 32
-    mv      a3, s11
-    call    crypto_secp256k1_mod_mul
-    LEAVE   64
+    LEAVE   96, 1
 END_FUNCTION crypto_secp256k1_point_affine
 
 /* ---------------------------------------------------------------- Modular arithmetic */
@@ -962,10 +962,10 @@ END_FUNCTION crypto_secp256k1_point_affine
  * crypto_secp256k1_mod_pow(result, base, exponent, modulus): base^exponent
  * in Montgomery form, by squaring and multiplying from bit 255 down. The
  * exponent is public. s1 result, s2 exponent, s3 modulus, s4 bit.
- * base at sp, the running value at sp + 32.
+ * base at sp, running value at sp + 32, square at sp + 64.
  */
 LOCAL_FUNCTION crypto_secp256k1_mod_pow
-    ENTER   64
+    ENTER   96
     mv      s1, a0
     mv      s2, a2
     mv      s3, a3
@@ -974,8 +974,8 @@ LOCAL_FUNCTION crypto_secp256k1_mod_pow
     li      s4, 255
 1:  addi    a0, sp, 32
     addi    a1, sp, 32
-    addi    a2, sp, 32
-    mv      a3, s3
+    mv      a2, s3
+    addi    a3, sp, 64
     call    crypto_secp256k1_mod_mul
     srli    t0, s4, 6
     slli    t0, t0, 3
@@ -983,16 +983,18 @@ LOCAL_FUNCTION crypto_secp256k1_mod_pow
     ld      t0, 0(t0)
     srl     t0, t0, s4
     andi    t0, t0, 1
-    beqz    t0, 2f
-    addi    a0, sp, 32
-    addi    a1, sp, 32
-    mv      a2, sp
-    mv      a3, s3
+    beqz    t0, 3f
+    addi    a0, sp, 64
+    mv      a1, sp
+    mv      a2, s3
+    addi    a3, sp, 32
     call    crypto_secp256k1_mod_mul
+    j       2f
+3:  COPY    sp, 32, sp, 64
 2:  addi    s4, s4, -1
     bgez    s4, 1b
     COPY    s1, 0, sp, 32
-    LEAVE   64
+    LEAVE   96
 END_FUNCTION crypto_secp256k1_mod_pow
 
 /* T_j += a_j * b_i + c, with b_i in t6, c in s3; lo s1, hi s2. */
@@ -1038,7 +1040,7 @@ END_FUNCTION crypto_secp256k1_mod_pow
 .endm
 
 /*
- * crypto_secp256k1_mod_mul(result, a, b, modulus): a * b / 2^256 mod m, for
+ * crypto_secp256k1_mod_mul(a, b, modulus, result) -> 0: a * b / 2^256 mod m, for
  * a, b < m (CIOS). result may be a or b.
  * a a4 to a7, T t0 to t5, b_i t6, q s0, product s1 and s2, carry s3.
  */
@@ -1054,6 +1056,11 @@ LOCAL_FUNCTION crypto_secp256k1_mod_mul
     sd      s3, 24(sp)
     UNWIND_SAVE s3, 24
     UNWIND_END_PROLOGUE
+    mv      t0, a0
+    mv      a0, a3
+    mv      a3, a2
+    mv      a2, a1
+    mv      a1, t0
     ld      a4, 0(a1)
     ld      a5, 8(a1)
     ld      a6, 16(a1)
@@ -1103,6 +1110,7 @@ LOCAL_FUNCTION crypto_secp256k1_mod_mul
     sd      t1, 8(a0)
     sd      t2, 16(a0)
     sd      t3, 24(a0)
+    li      a0, CRYPTO_OK
     UNWIND_BEGIN_EPILOGUE
     ld      s0, 0(sp)
     UNWIND_RESTORE s0

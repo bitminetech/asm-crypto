@@ -45,6 +45,8 @@ theorem scheduled_owned {bytes : List (Array UInt8)} {base : Val} {authority : A
 end Crypto.X86_64.LocalReplay
 
 namespace Crypto.Ed25519.ScalarMul.X86_64.Standard
+
+variable [layout : ModulusLayout]
 open X86 Crypto.Baseline
 open Crypto.Ed25519.ScalarMul.X86_64
 open Crypto.Ed25519.ScalarMulImage.X86_64 (instructions)

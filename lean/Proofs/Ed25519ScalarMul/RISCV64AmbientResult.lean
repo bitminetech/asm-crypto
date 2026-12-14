@@ -3,6 +3,8 @@ import Proofs.Ed25519ScalarMul.RISCV64Grants
 
 namespace Crypto.Ed25519.ScalarMul.RISCV64.Standard
 
+variable [layout : ModulusLayout]
+
 open Crypto.Ed25519.ScalarMul.RISCV64
 
 open Crypto.RISCV64 (CPU Addr Reg Access BorrowAgreement memoryEvent)

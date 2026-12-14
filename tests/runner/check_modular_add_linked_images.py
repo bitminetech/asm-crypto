@@ -90,9 +90,11 @@ def check_leaf(build, nm, root, *, kind, image, leaf, accelerated=False):
                     linked_address, linked = macho_code(isolated, isa, size, nm, leaf=leaf)
                 require(linked == expected, f'{target}: {leaf} relinked code differs')
                 record.update(relink_entry=linked_address, relink_sha256=sha256(isolated.read_bytes()))
-                if leaf in ("crypto_secp256k1_mod_add", "crypto_secp256k1_mod_sub"):
+                if leaf in ("crypto_secp256k1_mod_add", "crypto_secp256k1_mod_sub", "crypto_secp256k1_mod_mul"):
                     if leaf == "crypto_secp256k1_mod_add":
                         from check_secp256k1_mod_add_callers import check as check_calls
+                    elif leaf == "crypto_secp256k1_mod_mul":
+                        from check_secp256k1_mod_mul_callers import check as check_calls
                     else:
                         from check_secp256k1_mod_sub_callers import check as check_calls
                     record["relink_calls"] = check_calls(isolated, os_name, isa, linked_address)

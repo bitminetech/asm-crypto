@@ -1,3 +1,4 @@
+import Proofs.Ed25519ScalarMul.ModulusLayout
 import Proofs.Ed25519ScalarMul.ARM64Equal
 import Proofs.Ed25519FeMul.ARM64AmbientSchedule
 import Proofs.ARM64.ImportedABI
@@ -5,6 +6,8 @@ import Proofs.Poly1305.ARM64Scheduling
 import Proofs.HMACSHA256.BorrowedNative
 
 namespace Crypto.Ed25519.ScalarMul.ARM64.Standard
+
+variable [layout : ModulusLayout]
 
 open Crypto.Ed25519.ScalarMul.ARM64
 open Crypto.BlsFp12Mul.ARM64 (view view_mem view_reg view_scoped code_view restrict_byte_read restrict_byte_write)
@@ -24,7 +27,7 @@ open EthLib.Base.ByteOrder (ofLE toLE)
 def resultRegion (s : Arm64.State) : Region := ⟨s.readReg64 .x3, 32⟩
 def leftRegion (s : Arm64.State) : Region := ⟨s.readReg64 .x0, 32⟩
 def rightRegion (s : Arm64.State) : Region := ⟨s.readReg64 .x1, 32⟩
-def modulusRegion (s : Arm64.State) : Region := ⟨s.readReg64 .x2, 136⟩
+def modulusRegion (s : Arm64.State) : Region := ⟨s.readReg64 .x2, layout.bytes⟩
 def programRegion (base : Word) : Region := ⟨base, 896⟩
 
 def scopeAt (base : Word) (s : Arm64.State) : BorrowScope where
@@ -83,9 +86,9 @@ private theorem Invocation.access {base : Word} (call : Invocation base) : Opera
   · rw [memory, rhs]
     exact readable_block (by change 32 ≤ 32; decide) call.right
   · rw [memory, modulus]
-    exact readable_block (by change 32 ≤ 136; decide) call.constants
+    exact readable_block (Nat.le_trans (by decide : 32 ≤ 40) layout.hasInverse) call.constants
   · rw [memory, modulus]
-    exact caller_region_read _ _ call.constants.valid call.constants.read 32 8 (by change 40 ≤ 136; decide)
+    exact caller_region_read _ _ call.constants.valid call.constants.read 32 8 layout.hasInverse
   · unfold inverse
     rw [memory, modulus]
     exact call.inverseValid

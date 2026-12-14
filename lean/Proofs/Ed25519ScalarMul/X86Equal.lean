@@ -2,6 +2,8 @@ import Proofs.Ed25519ScalarMul.X86Trace
 
 namespace Crypto.Ed25519.ScalarMul.X86_64
 
+variable [layout : ModulusLayout]
+
 open X86 Crypto.Baseline
 open Crypto.Ed25519.ScalarMulImage.X86_64 (instructions)
 open Crypto.P256.ModMul (referenceBytes)

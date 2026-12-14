@@ -1,8 +1,11 @@
+import Proofs.Ed25519ScalarMul.ModulusLayout
 import Proofs.P256ModMul.X86Invocation
 import Proofs.Ed25519ScalarMul.X86Serial
 import Proofs.HMACSHA256.BorrowedNative
 
 namespace Crypto.Ed25519.ScalarMul.X86_64
+
+variable [layout : ModulusLayout]
 
 set_option maxRecDepth 12000
 set_option maxHeartbeats 1700000
@@ -31,7 +34,7 @@ def stackRegion (s : Cpu) : Region := ⟨savedBase s, 56⟩
 def resultRegion (s : Cpu) : Region := ⟨s.regs.get .rcx, 32⟩
 def linkRegion (s : Cpu) : Region := ⟨s.regs.get .rsp, 8⟩
 def codeRegion (base : Val) : Region := ⟨base, byteLength instructions⟩
-def tableRegion (s : Cpu) : Region := ⟨s.regs.get .rdx, 136⟩
+def tableRegion (s : Cpu) : Region := ⟨s.regs.get .rdx, layout.bytes⟩
 
 def callScope (base : Val) (s : Cpu) : BorrowScope where
   shared p := (codeRegion base).Contains p ∨ (linkRegion s).Contains p ∨
@@ -98,7 +101,7 @@ private theorem checked_window {r : Region} {a : Authority} (write : Bool)
 
 theorem Invocation.dataRights {base : Val} (c : Invocation base) : CallGrants c.authority (reordered c.cpu) := by
   refine ⟨checked_window false c.left.extent c.left.read, checked_window false c.right.extent c.right.read,
-    fun off width fits => checked_window false c.table.extent c.table.read off width (Nat.le_trans fits (by decide : 40 ≤ 136)),
+    fun off width fits => checked_window false c.table.extent c.table.read off width (Nat.le_trans fits layout.hasInverse),
     checked_window true c.resultExtent c.resultWrite,
     fun o => checked_window false c.scratch.extent c.scratch.read o 8,
     fun o => checked_window true c.scratch.extent c.scratchWrite o 8, ?_⟩
@@ -107,12 +110,13 @@ theorem Invocation.dataRights {base : Val} (c : Invocation base) : CallGrants c.
 
 private theorem tableCovered (s : Cpu) (p : Val)
     (inside : (Crypto.P256.ModMul.X86_64.tableRegion (reordered s)).Contains p) : (tableRegion s).Contains p :=
-  ⟨inside.1, Nat.lt_of_lt_of_le inside.2 (Nat.add_le_add_left (by decide : 40 ≤ 136) _)⟩
+  ⟨inside.1, Nat.lt_of_lt_of_le inside.2 (Nat.add_le_add_left layout.hasInverse _)⟩
 
 private theorem tableValid (s : Cpu) (valid : (tableRegion s).Valid) :
     (Crypto.P256.ModMul.X86_64.tableRegion (reordered s)).Valid := by
   change (s.regs.get .rdx).toNat + 40 ≤ 2 ^ 64
-  change (s.regs.get .rdx).toNat + 136 ≤ 2 ^ 64 at valid
+  change (s.regs.get .rdx).toNat + layout.bytes ≤ 2 ^ 64 at valid
+  have := layout.hasInverse
   omega
 
 private theorem Invocation.entryValues {base : Val} (c : Invocation base) :

@@ -1,4 +1,4 @@
-import Proofs.P256ModMulEqual
+import Proofs.Secp256k1ModMul
 import Lean.Util.CollectAxioms
 import Proofs.SailClaimAudit
 

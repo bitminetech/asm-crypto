@@ -15765,7 +15765,7 @@
           "crypto_secp256k1_mod_mul"
         ],
         "statement_modules": {
-          "crypto_secp256k1_mod_mul": "lean/Proofs/P256ModMul/SharedSecp256k1.lean"
+          "crypto_secp256k1_mod_mul": "lean/Proofs/Secp256k1ModMul.lean"
         },
         "theorems": {
           "crypto_secp256k1_mod_mul": "Crypto.Secp256k1.ModMul.ARM64.secp256k1_mod_mul.equal"
@@ -15777,7 +15777,7 @@
           "crypto_secp256k1_mod_mul"
         ],
         "statement_modules": {
-          "crypto_secp256k1_mod_mul": "lean/Proofs/P256ModMul/SharedSecp256k1.lean"
+          "crypto_secp256k1_mod_mul": "lean/Proofs/Secp256k1ModMul.lean"
         },
         "theorems": {
           "crypto_secp256k1_mod_mul": "Crypto.Secp256k1.ModMul.X86_64.secp256k1_mod_mul.equal"
@@ -15789,7 +15789,7 @@
           "crypto_secp256k1_mod_mul"
         ],
         "statement_modules": {
-          "crypto_secp256k1_mod_mul": "lean/Proofs/P256ModMul/SharedSecp256k1.lean"
+          "crypto_secp256k1_mod_mul": "lean/Proofs/Secp256k1ModMul.lean"
         },
         "theorems": {
           "crypto_secp256k1_mod_mul": "Crypto.Secp256k1.ModMul.RISCV64.secp256k1_mod_mul.equal"
@@ -15801,7 +15801,7 @@
           "crypto_secp256k1_mod_mul"
         ],
         "statement_modules": {
-          "crypto_secp256k1_mod_mul": "lean/Proofs/P256ModMul/SharedSecp256k1.lean"
+          "crypto_secp256k1_mod_mul": "lean/Proofs/Secp256k1ModMul.lean"
         },
         "theorems": {
           "crypto_secp256k1_mod_mul": "Crypto.Secp256k1.ModMul.ARM64.secp256k1_mod_mul.equal"
@@ -15813,7 +15813,7 @@
           "crypto_secp256k1_mod_mul"
         ],
         "statement_modules": {
-          "crypto_secp256k1_mod_mul": "lean/Proofs/P256ModMul/SharedSecp256k1.lean"
+          "crypto_secp256k1_mod_mul": "lean/Proofs/Secp256k1ModMul.lean"
         },
         "theorems": {
           "crypto_secp256k1_mod_mul": "Crypto.Secp256k1.ModMul.X86_64.secp256k1_mod_mul.equal"
@@ -15825,7 +15825,7 @@
           "crypto_secp256k1_mod_mul"
         ],
         "statement_modules": {
-          "crypto_secp256k1_mod_mul": "lean/Proofs/P256ModMul/SharedSecp256k1.lean"
+          "crypto_secp256k1_mod_mul": "lean/Proofs/Secp256k1ModMul.lean"
         },
         "theorems": {
           "crypto_secp256k1_mod_mul": "Crypto.Secp256k1.ModMul.ARM64.secp256k1_mod_mul.equal"
@@ -15837,7 +15837,79 @@
           "crypto_secp256k1_mod_mul"
         ],
         "statement_modules": {
-          "crypto_secp256k1_mod_mul": "lean/Proofs/P256ModMul/SharedSecp256k1.lean"
+          "crypto_secp256k1_mod_mul": "lean/Proofs/Secp256k1ModMul.lean"
+        },
+        "theorems": {
+          "crypto_secp256k1_mod_mul": "Crypto.Secp256k1.ModMul.X86_64.secp256k1_mod_mul.equal"
+        }
+      },
+      "linux-arm64-sha": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_secp256k1_mod_mul"
+        ],
+        "statement_modules": {
+          "crypto_secp256k1_mod_mul": "lean/Proofs/Secp256k1ModMul.lean"
+        },
+        "theorems": {
+          "crypto_secp256k1_mod_mul": "Crypto.Secp256k1.ModMul.ARM64.secp256k1_mod_mul.equal"
+        }
+      },
+      "linux-x86_64-sha": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_secp256k1_mod_mul"
+        ],
+        "statement_modules": {
+          "crypto_secp256k1_mod_mul": "lean/Proofs/Secp256k1ModMul.lean"
+        },
+        "theorems": {
+          "crypto_secp256k1_mod_mul": "Crypto.Secp256k1.ModMul.X86_64.secp256k1_mod_mul.equal"
+        }
+      },
+      "windows-arm64-sha": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_secp256k1_mod_mul"
+        ],
+        "statement_modules": {
+          "crypto_secp256k1_mod_mul": "lean/Proofs/Secp256k1ModMul.lean"
+        },
+        "theorems": {
+          "crypto_secp256k1_mod_mul": "Crypto.Secp256k1.ModMul.ARM64.secp256k1_mod_mul.equal"
+        }
+      },
+      "windows-x86_64-sha": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_secp256k1_mod_mul"
+        ],
+        "statement_modules": {
+          "crypto_secp256k1_mod_mul": "lean/Proofs/Secp256k1ModMul.lean"
+        },
+        "theorems": {
+          "crypto_secp256k1_mod_mul": "Crypto.Secp256k1.ModMul.X86_64.secp256k1_mod_mul.equal"
+        }
+      },
+      "macos-arm64-sha": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_secp256k1_mod_mul"
+        ],
+        "statement_modules": {
+          "crypto_secp256k1_mod_mul": "lean/Proofs/Secp256k1ModMul.lean"
+        },
+        "theorems": {
+          "crypto_secp256k1_mod_mul": "Crypto.Secp256k1.ModMul.ARM64.secp256k1_mod_mul.equal"
+        }
+      },
+      "macos-x86_64-sha": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_secp256k1_mod_mul"
+        ],
+        "statement_modules": {
+          "crypto_secp256k1_mod_mul": "lean/Proofs/Secp256k1ModMul.lean"
         },
         "theorems": {
           "crypto_secp256k1_mod_mul": "Crypto.Secp256k1.ModMul.X86_64.secp256k1_mod_mul.equal"
@@ -15847,16 +15919,21 @@
     "reference": {
       "entry": "Crypto.P256.ModMul.referenceBytes",
       "modules": [
-        "lean/Reference/P256ModMul.lean"
+        "lean/Reference/P256ModMul.lean",
+        "lean/Imports/ethlib/EthLib/Base/Proofs/ByteOrder.lean"
       ],
-      "word_layout": "EthLib.Base.ByteOrder.ofLE"
+      "word_layout": "EthLib.Base.ByteOrder.ofLE",
+      "commit": "784bccaf1632af158cbe8fd7c056137cfd6c47b8"
     },
-    "image": "lean/Models/P256ModMulImage.lean",
+    "image": "lean/Models/Ed25519ScalarMulImage.lean",
     "artifact_check": "tests/runner/check_secp256k1_mod_mul_linked_images.py",
-    "runtime_binding": "The caller lends readable 32-byte operands, a readable 40-byte modulus and inverse table, and a writable 32-byte result. Both operands are below the positive odd modulus. The result may alias either operand. Scratch below the entry SP is 48 bytes on x86-64 and 32 on RV64. ARM64 needs no scratch. The x86-64 return slot is borrowed separately. RV64 supplies Sail RAM placement and a two-byte fetch suffix.",
+    "runtime_binding": "The loader establishes the checked code and return linkage. All 47 direct call sequences are bound per image. The caller borrows the two 32-byte operands and the 104-byte modulus record read-only and supplies an exclusive 32-byte result disjoint from the inputs, code and return linkage. The caller reserves 48 private bytes below the x86-64 stack pointer or 32 on RV64, disjoint from code and arguments.",
     "expected_manifest_variable": "SECP256K1_MOD_MUL_EXPECTED_MANIFEST_B64",
     "expected_manifest_sha256_variable": "SECP256K1_MOD_MUL_EXPECTED_MANIFEST_SHA256",
-    "checked_targets_evidence": "build/verification/checked-equal-secp256k1-mod-mul.json"
+    "checked_targets_evidence": "build/verification/checked-equal-secp256k1-mod-mul.json",
+    "expected_statement": "tests/runner/lean/ExpectedSecp256k1ModMul.lean",
+    "arm64_fpcr": "Every scheduled scalar instruction carries the incoming FPCR through FramedInitSchedule.",
+    "riscv64_sail": "Crypto.Ed25519.ScalarMul.RISCV64.Standard.sailTransfer with secp256k1Layout"
   },
   "bls_fp_mul_equal": {
     "proof_id": "equal",

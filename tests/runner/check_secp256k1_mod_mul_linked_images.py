@@ -7,11 +7,14 @@ import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from check_modular_add_linked_images import check_leaf
-from check_p256_mod_mul_linked_images import IMAGE, ROOT
+from check_ed25519_scalar_mul_linked_images import IMAGE, ROOT
 
 
 def check(build, nm, root):
-    return check_leaf(build, nm, root, kind="secp256k1", image=IMAGE, leaf="crypto_secp256k1_mod_mul")
+    leaf = "crypto_secp256k1_mod_mul"
+    baseline = check_leaf(build, nm, root, kind="secp256k1", image=IMAGE, leaf=leaf)
+    accelerated = check_leaf(build, nm, root, kind="secp256k1", image=IMAGE, leaf=leaf, accelerated=True)
+    return {**baseline, **{f"{name}-sha": value for name, value in accelerated.items()}}
 
 
 if __name__ == "__main__":

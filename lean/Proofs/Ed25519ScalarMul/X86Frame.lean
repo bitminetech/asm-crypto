@@ -3,6 +3,8 @@ import Proofs.P256ModMul.X86Frame
 
 namespace Crypto.Ed25519.ScalarMul.X86_64
 
+variable [layout : ModulusLayout]
+
 open X86
 open Crypto.ChaCha20.X86_64 (execute)
 open Crypto.P256.ModMul.X86_64 (NativeResult computed_output writtenState restore native_result_from_written)

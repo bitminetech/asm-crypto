@@ -3,6 +3,8 @@ import Proofs.HMACSHA256.RISCV64SailCall
 
 namespace Crypto.Ed25519.ScalarMul.RISCV64.Standard
 
+variable [layout : ModulusLayout]
+
 open Crypto.Ed25519.ScalarMul.RISCV64
 open Crypto.BlsFp6Mul.RISCV64 (view view_mem view_pc view_register restricted_scope)
 

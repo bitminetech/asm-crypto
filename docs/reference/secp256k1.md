@@ -488,7 +488,7 @@ crypto_secp256k1_point_affine(xy, point) -> nothing
 
 ### Limits
 
-- Stack of its own: 128 bytes on x86-64 (return address included), 160 bytes on ARM64, 176 bytes on RISC-V.
+- Stack of its own: 128 bytes on x86-64 (return address included), 192 bytes on ARM64, 160 bytes on RISC-V.
 
 ### ABI
 
@@ -535,7 +535,7 @@ crypto_secp256k1_mod_pow(result, base, exponent, modulus) -> nothing
 
 ### Limits
 
-- Stack of its own: 128 bytes on x86-64 (return address included), 160 bytes on ARM64, 176 bytes on RISC-V. Including the nested multiplier, the stack reserve below the incoming pointer is 176 bytes on x86-64, 160 bytes on ARM64 and 208 bytes on RISC-V.
+- Stack of its own: 160 bytes on x86-64 (return address included), 144 bytes on ARM64, 208 bytes on RISC-V. Including the nested multiplier, the stack reserve below the incoming pointer is 208 bytes on x86-64, 144 bytes on ARM64 and 240 bytes on RISC-V.
 
 ### ABI
 
@@ -546,53 +546,66 @@ crypto_secp256k1_mod_pow(result, base, exponent, modulus) -> nothing
 
 ## Function `crypto_secp256k1_mod_mul`
 
-Computes a * b / 2^256 mod m, by the CIOS form of Montgomery multiplication.
+Computes the Montgomery product of two reduced numbers.
 
 ### Signature
 
 ```
-crypto_secp256k1_mod_mul(result, a, b, modulus) -> nothing
+crypto_secp256k1_mod_mul(a, b, modulus, result) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `result` | output | `Number` |
 | `a` | input | `Number` |
 | `b` | input | `Number` |
 | `modulus` | input | `Modulus` |
+| `result` | output | `Number` |
+
+### Returns
+
+Returns the unsigned 64-bit status `CRYPTO_OK` (0).
 
 ### Caller must
 
-- Pass both operands below the positive odd modulus. Provide the modulus and its negative inverse modulo 2^64.
-- Provide readable operands and modulus at 8-byte-aligned addresses and an 8-byte-aligned writable result. Keep the private stack separate from the operands, result and modulus.
-- Provide the checked linked routine. RV64 also requires Sail RAM placement and the executable two-byte fetch suffix.
+- Supply an odd positive modulus m, its negative inverse modulo 2^64 and two readable 32-byte little-endian operands below m and a readable 104-byte modulus record. Inputs may overlap. Align number and record pointers to eight bytes.
+- Reserve exclusive stack storage disjoint from code, inputs and output. Provide a writable 32-byte result disjoint from all inputs, code and return linkage. Keep the input and code borrows stable and the result exclusive through return.
+- Establish the core ABI, valid extents, mapped code and valid return linkage. Provide canonical x86-64 addresses and the pinned scalar RV64 Sail placement, including the two-byte fetch suffix.
+- Treat pointers, linkage, placement and invocation timing as public. Keep operands and results confidential except for the permitted product. Protect downstream use and the caller’s temporary storage.
 
 ### Function does
 
-- Ends with a masked subtraction of m, so the result is below m.
-- Writes `result` last, so it may be `a` or `b`.
+- Writes the canonical 32-byte encoding of a × b × (2^256)⁻¹ mod m.
+- Preserves the core ABI and returns on every valid call. The scalar trace uses public addresses and fixed control under the target timing model.
 
 ### Function never
 
-- Branches or picks an address based on a or b.
-- Writes more than `result` and its own stack.
+- Changes any input, writes outside the result and private stack or retains a pointer.
+- Selects addresses or branches using the operands or modulus.
+
+### Effects
+
+No OS calls, allocation, callbacks or other external effects.
 
 ### Limits
 
-- Stack of its own: 56 bytes on x86-64 (return address included), 0 bytes on ARM64, 32 bytes on RISC-V.
-
-### Equal capability
-
-The [registered Lean statements](../../lean/Proofs/P256ModMulEqual.lean) connect the linked routine on all three ISAs to Montgomery multiplication using EthLib little-endian bytes. They cover the caller's modulus and inverse, result aliasing, the fixed public trace, the saved registers and the borrowed memory.
+- At most 224 ARM64, 294 x86-64 or 401 RV64 instructions. Stack use is 0 bytes on ARM64, 56 bytes on x86-64 (including the return address) and 32 bytes on RV64.
 
 ### ABI
 
 - Role: L0.
 - Symbol: `crypto_secp256k1_mod_mul`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6). It returns no status.
-- Argument order: `result`, `a`, `b`, `modulus`.
+- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
+- Pass pointers in the order `a`, `b`, `modulus`, `result`. Return zero in x0, rax or a0.
+
+### Reference
+
+The [Montgomery multiplication reference](../../lean/Reference/P256ModMul.lean) computes the reduced product with the pinned EthLib little-endian codec.
+
+### Proofs
+
+The [equal declarations](../../lean/Proofs/Secp256k1ModMul.lean) and [expected statements](../../tests/runner/lean/ExpectedSecp256k1ModMul.lean) cover all seven targets and six accelerated profiles. The [image check](../../tests/runner/check_secp256k1_mod_mul_linked_images.py) binds the shared Montgomery multiplication instruction image and [all 47 call sites](../../tests/runner/check_secp256k1_mod_mul_callers.py). The proof instantiates the common arithmetic at the 104-byte record extent and includes ARM64 FPCR framing and RV64 Sail execution.
 
 ## Function `crypto_secp256k1_mod_add`
 

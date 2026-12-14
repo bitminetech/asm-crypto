@@ -44,6 +44,8 @@ private theorem newTraceParts (s : Cpu) (live : s.ms = none) :
   unfold writeResult
   rw [observe_append, observe_append, run_append, moved]
 
+variable [layout : ModulusLayout]
+
 set_option maxRecDepth 16000 in
 set_option maxHeartbeats 2800000 in
 theorem public_trace {base : Val} (s t : Invocation base)

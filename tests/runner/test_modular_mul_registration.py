@@ -13,7 +13,7 @@ LEAVES = ("crypto_p256_mod_mul", "crypto_secp256k1_mod_mul")
 
 
 class ModularMulRegistrationTests(unittest.TestCase):
-    def test_shared_image_has_distinct_claims(self):
+    def test_multiplication_images_have_distinct_claims(self):
         scope = json.loads((ROOT / "lean/verification-scope.json").read_text())
         for proof, key, leaf in zip(
             (P256_MOD_MUL, SECP256K1_MOD_MUL),
@@ -22,9 +22,11 @@ class ModularMulRegistrationTests(unittest.TestCase):
         ):
             with self.subTest(leaf=leaf):
                 targets = scope[key]["targets"]
-                self.assertEqual(len(targets), 7)
+                self.assertEqual(len(targets), 13 if proof is SECP256K1_MOD_MUL else 7)
+                image = "Ed25519ScalarMulImage" if proof is SECP256K1_MOD_MUL else "P256ModMulImage"
+                self.assertEqual(scope[key]["image"], f"lean/Models/{image}.lean")
                 self.assertEqual(proof.claims, {
-                    target: {"profile": entry["abi"], "theorems": entry["theorems"]}
+                    target: {"profile": entry["abi"] + (" accelerated" if target.endswith("-sha") else ""), "theorems": entry["theorems"]}
                     for target, entry in targets.items()
                 })
                 self.assertTrue(all(entry["entries"] == [leaf] for entry in targets.values()))

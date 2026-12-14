@@ -38,7 +38,7 @@
  * | crypto_secp256k1_point_double   | L0   | point, base                     | docs/reference/secp256k1.md | crypto_secp256k1_mod_mul, crypto_secp256k1_mod_add, crypto_secp256k1_mod_sub |
  * | crypto_secp256k1_point_affine   | L0   | xy, point                       | docs/reference/secp256k1.md | crypto_secp256k1_mod_mul, crypto_secp256k1_mod_pow |
  * | crypto_secp256k1_mod_pow        | L0   | result, base, exponent, modulus | docs/reference/secp256k1.md | crypto_secp256k1_mod_mul |
- * | crypto_secp256k1_mod_mul        | L0   | result, a, b, modulus           | docs/reference/secp256k1.md | none          |
+ * | crypto_secp256k1_mod_mul        | L0   | a, b, modulus, result           | docs/reference/secp256k1.md | none          |
  * | crypto_secp256k1_mod_add        | L0   | a, b, modulus, result           | docs/reference/secp256k1.md | none          |
  * | crypto_secp256k1_mod_sub        | L0   | a, b, modulus, result           | docs/reference/secp256k1.md | none          |
  */

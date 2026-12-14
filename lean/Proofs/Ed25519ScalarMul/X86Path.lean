@@ -35,6 +35,8 @@ theorem noStackPop : ∀ slot ∈ returnSlots, slot.1 ≠ .rsp := by decide +ker
 
 attribute [local irreducible] execute core writtenState
 
+variable [layout : ModulusLayout]
+
 set_option maxRecDepth 12000 in
 set_option maxHeartbeats 2800000 in
 theorem nativeGrants {base : Val} (c : Invocation base) : DataGrants c.authority code c.cpu := by

@@ -1,3 +1,4 @@
+import Proofs.Ed25519ScalarMul.ModulusLayout
 import Proofs.Ed25519ScalarMul.RISCV64Grants
 import Proofs.BlsFp6Mul.RISCVViewReplay
 import Proofs.P256ModMul.RISCVGrants
@@ -6,6 +7,8 @@ import Proofs.P256ModMul.RISCVTrace
 import Proofs.Ed25519ScalarMul.RISCV64Sail
 
 namespace Crypto.Ed25519.ScalarMul.RISCV64.Standard
+
+variable [layout : ModulusLayout]
 
 open Crypto.Ed25519.ScalarMul.RISCV64
 open Crypto.BlsFp6Mul.RISCV64 (view view_mem view_pc view_register restricted_read8 restricted_read restricted_write restricted_exec restricted_scope restricted_read64)
@@ -24,7 +27,7 @@ open Crypto.RISCV64 (CPU Addr Memory Access Width MemorySchedule)
 
 def codeRegion (base : Addr) : Region := ⟨base, byteLength instructions + 2⟩
 
-def modulusRegion (s : CPU) : Region := ⟨(constantRegion (reordered s)).base, 136⟩
+def modulusRegion (s : CPU) : Region := ⟨(constantRegion (reordered s)).base, layout.bytes⟩
 
 def scope (base : Addr) (s : CPU) : BorrowScope where
   shared p := (codeRegion base).Contains p ∨
@@ -184,7 +187,7 @@ theorem Invocation.data {base : Addr} (c : Invocation base) : CallGrants (reorde
   · apply read_grant _ _ c.regions.constants c.constantsAlign
     intro p member
     apply c.constantsRead
-    exact ⟨member.1, Nat.lt_of_lt_of_le member.2 (Nat.add_le_add_left (by decide : 40 ≤ 136) _)⟩
+    exact ⟨member.1, Nat.lt_of_lt_of_le member.2 (Nat.add_le_add_left layout.hasInverse _)⟩
   · exact write_grant _ _ c.regions.result c.resultAlign c.resultWrite
   · intro off align fits
     exact read_grant _ _ c.regions.stack sp c.stackRead off align fits
