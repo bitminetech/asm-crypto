@@ -69,17 +69,18 @@ example {base} (c : Caller base) :
   ⟨c.pc, c.pc, rfl, c.sourceAligned, rfl, c.outputAligned, c.aliases, rfl, rfl⟩
 
 example {base} (c : Caller base) :
-    UInt8.ofBitVec (c.cpu.mem.read8 (base + 310#64)) = 0x82 ∧
-    UInt8.ofBitVec (c.cpu.mem.read8 (base + 311#64)) = 0x80 ∧
-    UInt8.ofBitVec (c.cpu.mem.read8 (base + 312#64)) = 0x01 ∧
-    UInt8.ofBitVec (c.cpu.mem.read8 (base + 313#64)) = 0x00 := by
+    -- The compressed return and its two fetch lookahead bytes precede the alignment padding.
+    UInt8.ofBitVec (c.cpu.mem.read8 (base + 312#64)) = 0x82 ∧
+    UInt8.ofBitVec (c.cpu.mem.read8 (base + 313#64)) = 0x80 ∧
+    UInt8.ofBitVec (c.cpu.mem.read8 (base + 314#64)) = 0x01 ∧
+    UInt8.ofBitVec (c.cpu.mem.read8 (base + 315#64)) = 0x00 := by
   have h := c.placed.image Image.wrapper
   have entry : Image.wrapper.addr c.cpu = base := c.pc
   refine ⟨?_, ?_, ?_, ?_⟩
-  · simpa only [entry] using h 310 (by decide)
-  · simpa only [entry] using h 311 (by decide)
   · simpa only [entry] using h 312 (by decide)
   · simpa only [entry] using h 313 (by decide)
+  · simpa only [entry] using h 314 (by decide)
+  · simpa only [entry] using h 315 (by decide)
 
 example {base} (c : Caller base) (env : c.Environment) :
     c.cpu.mem.read8 (base + BitVec.ofNat 64 466) = 0x01#8 ∧
