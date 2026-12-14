@@ -3757,7 +3757,7 @@ END_FUNCTION crypto_bls_eth_aggregate_pubkeys
     C3      crypto_bls_fp6_sub, \rb, \ob, \rc, \oc, \ra, \oa
 .endm
 .macro F12MUL ra, oa, rb, ob, rc, oc
-    C3      crypto_bls_fp12_mul, \ra, \oa, \rb, \ob, \rc, \oc
+    C3      crypto_bls_fp12_mul, \rb, \ob, \rc, \oc, \ra, \oa
 .endm
 
 /* Reserved text extent preserves the linked layout of following entry points. */
@@ -3872,8 +3872,8 @@ END_FUNCTION crypto_bls_fp6_inverse
 /* ---------------------------------------------------------------- Fp12 (Fp12.lean) */
 
 /*
- * crypto_bls_fp12_mul(result, a, b): a * b (Fp12.mul): t0 = a0 b0, t1 = a1
- * b1, c0 = t0 + v t1, c1 = (a0 + a1)(b0 + b1) - t0 - t1. result may be a or b.
+ * crypto_bls_fp12_mul(a, b, result): a * b (Fp12.mul): t0 = a0 b0, t1 = a1
+ * b1, c0 = t0 + v t1, c1 = (a0 + a1)(b0 + b1) - t0 - t1. The output is disjoint from both inputs.
  */
 .set M12_T0, 0
 .set M12_T1, 288
@@ -3882,21 +3882,22 @@ END_FUNCTION crypto_bls_fp6_inverse
 .set M12_SIZE, 1152
 LOCAL_FUNCTION crypto_bls_fp12_mul
     ENTER   0, M12_SIZE
-    mov     x19, x0
-    mov     x20, x1
-    mov     x21, x2
+    mov     x19, x2
+    mov     x20, x0
+    mov     x21, x1
     F6MUL   sp, M12_T0, x20, 0, x21, 0
     F6MUL   sp, M12_T1, x20, 288, x21, 288
     F6ADD   sp, M12_SA, x20, 0, x20, 288
     F6ADD   sp, M12_SB, x21, 0, x21, 288
     F6MUL   x19, 0, sp, M12_SA, sp, M12_SB
     F6SUB   sp, M12_SB, x19, 0, sp, M12_T0
-    F6SUB   sp, M12_SA, sp, M12_SB, sp, M12_T1
+    F6SUB   x19, 288, sp, M12_SB, sp, M12_T1
     C2      crypto_bls_fp6_mul_v, sp, M12_T1, sp, M12_SB
     F6ADD   x19, 0, sp, M12_T0, sp, M12_SB
-    COPY    x19, 288, sp, M12_SA, 288
+    mov     x0, #0
     LEAVE   0, M12_SIZE
 END_FUNCTION crypto_bls_fp12_mul
+    .space 148  /* Preserve subsequent linked addresses. */
 
 /* crypto_bls_fp12_conjugate(a, result): (a0, -a1), with disjoint buffers. */
 LOCAL_FUNCTION crypto_bls_fp12_conjugate
@@ -4029,34 +4030,50 @@ LOCAL_FUNCTION crypto_bls_fp12_cyclotomic_square
 END_FUNCTION crypto_bls_fp12_cyclotomic_square
 
 /*
- * crypto_bls_fp12_cyclotomic_pow(result, base, exponent): base^e
+ * crypto_bls_fp12_cyclotomic_pow(base, exponent, result): base^e
  * (Fp12.powNat) for base in the cyclotomic subgroup, with e the u64 at
  * exponent, a public value. Starts with base at the top set bit of e, then
  * squares with crypto_bls_fp12_cyclotomic_square, and multiplies by base where
  * a bit of e is 1. result must not be base.
  */
 LOCAL_FUNCTION crypto_bls_fp12_cyclotomic_pow
-    ENTER   0
-    mov     x19, x0
-    mov     x20, x1
-    ldr     x21, [x2]
+    ENTER   0, 576
+    mov     x19, x2
+    mov     x20, x0
+    ldr     x21, [x1]
     cbnz    x21, 1f
     SET_ONE x19, 0                          /* e = 0: 1 */
     ZERO    x19, 48, 528
-    LEAVE   0
-1:  COPY    x19, 0, x20, 0, 576
+    b       9f
+1:  add     x11, x20, #0
+    mov     x9, #0
+85: ldr     x10, [x11, x9]
+    str     x10, [x19, x9]
+    add     x9, x9, #8
+    cmp     x9, #576
+    b.ne    85b
     clz     x22, x21
     mov     x9, #62
     subs    x22, x9, x22                    /* the bit below the top set bit */
     b.lt    9f
-2:  C2      crypto_bls_fp12_cyclotomic_square, x19, 0, x19, 0
+2:  C2      crypto_bls_fp12_cyclotomic_square, sp, 0, x19, 0
     lsr     x9, x21, x22
-    tbz     x9, #0, 3f
-    F12MUL  x19, 0, x19, 0, x20, 0
+    tbz     x9, #0, 8f
+    F12MUL  x19, 0, sp, 0, x20, 0
+    b       3f
+8:  add     x11, sp, #0
+    mov     x9, #0
+85: ldr     x10, [x11, x9]
+    str     x10, [x19, x9]
+    add     x9, x9, #8
+    cmp     x9, #576
+    b.ne    85b
 3:  subs    x22, x22, #1
     b.ge    2b
-9:  LEAVE   0
+9:  mov     x0, #0
+    LEAVE   0, 576
 END_FUNCTION crypto_bls_fp12_cyclotomic_pow
+    .space 248  /* Preserve subsequent linked addresses. */
 
 /* ---------------------------------------------------------------- Pairing (Pairing.lean) */
 
@@ -4322,25 +4339,25 @@ LOCAL_FUNCTION crypto_bls_final_exponentiation
     mov     x21, x2                         /* work */
     adr     x22, 927f                       /* |x|, |x| + 1, (|x| + 1) / 3 */
     C2      crypto_bls_fp12_inverse, x20, 0, x21, FE_U          /* t = conj(f) / f */
-    C2      crypto_bls_fp12_conjugate, x20, 0, x21, FE_T
-    F12MUL  x21, FE_T, x21, FE_T, x21, FE_U
-    C2      crypto_bls_fp12_frobenius, x21, FE_M, x21, FE_T     /* m = frob(frob(t)) t */
-    C2      crypto_bls_fp12_frobenius, x21, FE_M, x21, FE_M
-    F12MUL  x21, FE_M, x21, FE_M, x21, FE_T
-    C3      crypto_bls_fp12_cyclotomic_pow, x21, FE_U, x21, FE_M, x22, 16  /* a = (m^((|x| + 1) / 3))^(|x| + 1) */
-    C3      crypto_bls_fp12_cyclotomic_pow, x21, FE_A, x21, FE_U, x22, 8
-    C3      crypto_bls_fp12_cyclotomic_pow, x21, FE_U, x21, FE_A, x22, 0   /* b = frob(a) conj(a^|x|) */
+    C2      crypto_bls_fp12_conjugate, x20, 0, x21, FE_A
+    F12MUL  x21, FE_T, x21, FE_A, x21, FE_U
+    C2      crypto_bls_fp12_frobenius, x21, FE_A, x21, FE_T     /* m = frob(frob(t)) t */
+    C2      crypto_bls_fp12_frobenius, x21, FE_C, x21, FE_A
+    F12MUL  x21, FE_M, x21, FE_C, x21, FE_T
+    C3      crypto_bls_fp12_cyclotomic_pow, x21, FE_M, x22, 16, x21, FE_U  /* a = (m^((|x| + 1) / 3))^(|x| + 1) */
+    C3      crypto_bls_fp12_cyclotomic_pow, x21, FE_U, x22, 8, x21, FE_A
+    C3      crypto_bls_fp12_cyclotomic_pow, x21, FE_A, x22, 0, x21, FE_U   /* b = frob(a) conj(a^|x|) */
     /* FE_C is available until the next cyclotomic power. */
     C2      crypto_bls_fp12_conjugate, x21, FE_U, x21, FE_C
-    C2      crypto_bls_fp12_frobenius, x21, FE_B, x21, FE_A
-    F12MUL  x21, FE_B, x21, FE_B, x21, FE_C
-    C3      crypto_bls_fp12_cyclotomic_pow, x21, FE_U, x21, FE_B, x22, 0   /* c = (b^|x|)^|x| frob(frob(b)) conj(b) */
-    C3      crypto_bls_fp12_cyclotomic_pow, x21, FE_C, x21, FE_U, x22, 0
+    C2      crypto_bls_fp12_frobenius, x21, FE_T, x21, FE_A
+    F12MUL  x21, FE_B, x21, FE_T, x21, FE_C
+    C3      crypto_bls_fp12_cyclotomic_pow, x21, FE_B, x22, 0, x21, FE_U   /* c = (b^|x|)^|x| frob(frob(b)) conj(b) */
+    C3      crypto_bls_fp12_cyclotomic_pow, x21, FE_U, x22, 0, x21, FE_C
     C2      crypto_bls_fp12_frobenius, x21, FE_U, x21, FE_B
-    C2      crypto_bls_fp12_frobenius, x21, FE_U, x21, FE_U
-    F12MUL  x21, FE_C, x21, FE_C, x21, FE_U
+    C2      crypto_bls_fp12_frobenius, x21, FE_T, x21, FE_U
+    F12MUL  x21, FE_A, x21, FE_C, x21, FE_T
     C2      crypto_bls_fp12_conjugate, x21, FE_B, x21, FE_U
-    F12MUL  x21, FE_C, x21, FE_C, x21, FE_U
+    F12MUL  x21, FE_C, x21, FE_A, x21, FE_U
     F12MUL  x19, 0, x21, FE_C, x21, FE_M    /* c m */
     LEAVE   0
 END_FUNCTION crypto_bls_final_exponentiation
@@ -4373,7 +4390,14 @@ END_FUNCTION crypto_bls_final_exponentiation
     bl      crypto_bls_miller_loop
     /* The Miller loop has finished reading the affine entries in PC_E. */
     C2      crypto_bls_fp12_conjugate, x20, PC_F, x20, PC_E
-    F12MUL  x20, PC_ACC, x20, PC_ACC, x20, PC_E
+    F12MUL  x20, PC_F, x20, PC_ACC, x20, PC_E
+    add     x11, x20, #PC_F
+    mov     x9, #0
+85: ldr     x10, [x11, x9]
+    str     x10, [x20, x9]
+    add     x9, x9, #8
+    cmp     x9, #576
+    b.ne    85b
     mov     x24, #0
 .endm
 LOCAL_FUNCTION crypto_bls_pairing_check
@@ -4397,14 +4421,14 @@ LOCAL_FUNCTION crypto_bls_pairing_check
     C2      crypto_bls_g2_affine, x23, 144, x25, 0
     C2      crypto_bls_g1_affine, x23, 0, x25, 192
     add     x24, x24, #1
-    cmp     x24, #PC_GROUP
-    b.ne    2f
-    PC_FLUSH
 2:  add     x23, x23, #432
     subs    x22, x22, #1
+    b.eq    3f
+    cmp     x24, #PC_GROUP
     b.ne    1b
-    cbz     x24, 5f
+3:  cbz     x24, 5f
     PC_FLUSH
+    cbnz    x22, 1b
 5:  C3      crypto_bls_final_exponentiation, x20, PC_R, x20, PC_ACC, x20, PC_FE
     adr     x9, 900f                        /* is it 1? */
     add     x9, x9, #BLS_FP_RECORD_ONE
@@ -4415,6 +4439,7 @@ LOCAL_FUNCTION crypto_bls_pairing_check
     str     x9, [x21]
     LEAVE   0
 END_FUNCTION crypto_bls_pairing_check
+    .space 20  /* Preserve subsequent linked addresses. */
 
 /* ---------------------------------------------------------------- Verification (Signatures.lean) */
 

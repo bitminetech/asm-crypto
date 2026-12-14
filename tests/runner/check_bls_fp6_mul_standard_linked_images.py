@@ -26,7 +26,7 @@ CALL_ORDER = tuple(child.LEAF for child in (
     add, add, mul, subtract, subtract, add,
 ))
 PARENTS = {
-    "crypto_bls_fp12_mul": (3, {"arm64": 0x170, "x86_64": 0x303, "riscv64": 0xf6}),
+    "crypto_bls_fp12_mul": (3, {"arm64": 0xdc, "x86_64": 0xfd, "riscv64": 0xd6}),
     "crypto_bls_fp12_inverse": (4, {"arm64": 0xc0, "x86_64": 0xca, "riscv64": 0xc8}),
     "crypto_bls_fp12_square": (2, {"arm64": 0xd4, "x86_64": 0xdf, "riscv64": 0xd8}),
 }

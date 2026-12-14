@@ -2522,7 +2522,7 @@ END_FUNCTION crypto_bls_eth_aggregate_pubkeys
     C3      crypto_bls_fp6_sub, \rb, \ob, \rc, \oc, \ra, \oa
 .endm
 .macro F12MUL ra, oa, rb, ob, rc, oc
-    C3      crypto_bls_fp12_mul, \ra, \oa, \rb, \ob, \rc, \oc
+    C3      crypto_bls_fp12_mul, \rb, \ob, \rc, \oc, \ra, \oa
 .endm
 
 /* Reserved text extent preserves the linked layout of following entry points. */
@@ -2643,8 +2643,8 @@ END_FUNCTION crypto_bls_fp6_inverse
 /* ---------------------------------------------------------------- Fp12 (Fp12.lean) */
 
 /*
- * crypto_bls_fp12_mul(result, a, b): a * b (Fp12.mul): t0 = a0 b0, t1 = a1
- * b1, c0 = t0 + v t1, c1 = (a0 + a1)(b0 + b1) - t0 - t1. result may be a or b.
+ * crypto_bls_fp12_mul(a, b, result): a * b (Fp12.mul): t0 = a0 b0, t1 = a1
+ * b1, c0 = t0 + v t1, c1 = (a0 + a1)(b0 + b1) - t0 - t1. The output is disjoint from both inputs.
  */
 .set M12_T0, 0
 .set M12_T1, 288
@@ -2653,21 +2653,22 @@ END_FUNCTION crypto_bls_fp6_inverse
 .set M12_SIZE, 1160
 LOCAL_FUNCTION crypto_bls_fp12_mul
     ENTER   M12_SIZE
-    mov     %rdi, %rbx
-    mov     %rsi, %rbp
-    mov     %rdx, %r12
+    mov     %rdx, %rbx
+    mov     %rdi, %rbp
+    mov     %rsi, %r12
     F6MUL   %rsp, M12_T0, %rbp, 0, %r12, 0
     F6MUL   %rsp, M12_T1, %rbp, 288, %r12, 288
     F6ADD   %rsp, M12_SA, %rbp, 0, %rbp, 288
     F6ADD   %rsp, M12_SB, %r12, 0, %r12, 288
     F6MUL   %rbx, 0, %rsp, M12_SA, %rsp, M12_SB
     F6SUB   %rsp, M12_SB, %rbx, 0, %rsp, M12_T0
-    F6SUB   %rsp, M12_SA, %rsp, M12_SB, %rsp, M12_T1
+    F6SUB   %rbx, 288, %rsp, M12_SB, %rsp, M12_T1
     C2      crypto_bls_fp6_mul_v, %rsp, M12_T1, %rsp, M12_SB
     F6ADD   %rbx, 0, %rsp, M12_T0, %rsp, M12_SB
-    COPY    %rbx, 288, %rsp, M12_SA, 288
+    xor     %eax, %eax
     LEAVE   M12_SIZE
 END_FUNCTION crypto_bls_fp12_mul
+    .space 518  /* Preserve subsequent linked addresses. */
     .space 10
 
 /* Keep the layout of the routines that followed the old conjugation location. */
@@ -2788,37 +2789,51 @@ LOCAL_FUNCTION crypto_bls_fp12_cyclotomic_square
 END_FUNCTION crypto_bls_fp12_cyclotomic_square
 
 /*
- * crypto_bls_fp12_cyclotomic_pow(result, base, exponent): base^e
+ * crypto_bls_fp12_cyclotomic_pow(base, exponent, result): base^e
  * (Fp12.powNat) for base in the cyclotomic subgroup, with e the u64 at
  * exponent, a public value. Starts with base at the top set bit of e, then
  * squares with crypto_bls_fp12_cyclotomic_square, and multiplies by base where
  * a bit of e is 1. result must not be base.
  */
 LOCAL_FUNCTION crypto_bls_fp12_cyclotomic_pow
-    ENTER   8
-    mov     %rdi, %rbx
-    mov     %rsi, %rbp
-    mov     (%rdx), %r12
+    ENTER   584
+    mov     %rdx, %rbx
+    mov     %rdi, %rbp
+    mov     (%rsi), %r12
     test    %r12, %r12
     jnz     1f
     SET_ONE %rbx, 0                         /* e = 0: 1 */
     ZERO    %rbx, 48, 528
-    LEAVE   8
-1:  COPY    %rbx, 0, %rbp, 0, 576
+    jmp     9f
+1:  xor     %eax, %eax
+85: mov     0(%rbp,%rax), %rcx
+    mov     %rcx, (%rbx,%rax)
+    add     $8, %rax
+    cmp     $576, %rax
+    jne     85b
     bsr     %r12, %r13                      /* the bit below the top set bit */
     sub     $1, %r13
     js      9f
-2:  C2      crypto_bls_fp12_cyclotomic_square, %rbx, 0, %rbx, 0
+2:  C2      crypto_bls_fp12_cyclotomic_square, %rsp, 0, %rbx, 0
     mov     %r12, %rax
     mov     %r13d, %ecx
     shr     %cl, %rax
     test    $1, %al
-    jz      3f
-    F12MUL  %rbx, 0, %rbx, 0, %rbp, 0
+    jz      8f
+    F12MUL  %rbx, 0, %rsp, 0, %rbp, 0
+    jmp     3f
+8:  xor     %eax, %eax
+85: mov     0(%rsp,%rax), %rcx
+    mov     %rcx, (%rbx,%rax)
+    add     $8, %rax
+    cmp     $576, %rax
+    jne     85b
 3:  sub     $1, %r13
     jns     2b
-9:  LEAVE   8
+9:  xor     %eax, %eax
+    LEAVE   584
 END_FUNCTION crypto_bls_fp12_cyclotomic_pow
+    .space 971  /* Preserve subsequent linked addresses. */
 
 /* ---------------------------------------------------------------- Pairing (Pairing.lean) */
 
@@ -3093,28 +3108,29 @@ LOCAL_FUNCTION crypto_bls_final_exponentiation
     mov     %rdx, %r12                      /* work */
     lea     927f(%rip), %r13                /* |x|, |x| + 1, (|x| + 1) / 3 */
     C2      crypto_bls_fp12_inverse, %rbp, 0, %r12, FE_U        /* t = conj(f) / f */
-    C2      crypto_bls_fp12_conjugate, %rbp, 0, %r12, FE_T
-    F12MUL  %r12, FE_T, %r12, FE_T, %r12, FE_U
-    C2      crypto_bls_fp12_frobenius, %r12, FE_M, %r12, FE_T   /* m = frob(frob(t)) t */
-    C2      crypto_bls_fp12_frobenius, %r12, FE_M, %r12, FE_M
-    F12MUL  %r12, FE_M, %r12, FE_M, %r12, FE_T
-    C3      crypto_bls_fp12_cyclotomic_pow, %r12, FE_U, %r12, FE_M, %r13, 16   /* a = (m^((|x| + 1) / 3))^(|x| + 1) */
-    C3      crypto_bls_fp12_cyclotomic_pow, %r12, FE_A, %r12, FE_U, %r13, 8
-    C3      crypto_bls_fp12_cyclotomic_pow, %r12, FE_U, %r12, FE_A, %r13, 0    /* b = frob(a) conj(a^|x|) */
+    C2      crypto_bls_fp12_conjugate, %rbp, 0, %r12, FE_A
+    F12MUL  %r12, FE_T, %r12, FE_A, %r12, FE_U
+    C2      crypto_bls_fp12_frobenius, %r12, FE_A, %r12, FE_T   /* m = frob(frob(t)) t */
+    C2      crypto_bls_fp12_frobenius, %r12, FE_C, %r12, FE_A
+    F12MUL  %r12, FE_M, %r12, FE_C, %r12, FE_T
+    C3      crypto_bls_fp12_cyclotomic_pow, %r12, FE_M, %r13, 16, %r12, FE_U   /* a = (m^((|x| + 1) / 3))^(|x| + 1) */
+    C3      crypto_bls_fp12_cyclotomic_pow, %r12, FE_U, %r13, 8, %r12, FE_A
+    C3      crypto_bls_fp12_cyclotomic_pow, %r12, FE_A, %r13, 0, %r12, FE_U    /* b = frob(a) conj(a^|x|) */
     /* FE_C is available until the next cyclotomic power. */
     C2      crypto_bls_fp12_conjugate, %r12, FE_U, %r12, FE_C
-    C2      crypto_bls_fp12_frobenius, %r12, FE_B, %r12, FE_A
-    F12MUL  %r12, FE_B, %r12, FE_B, %r12, FE_C
-    C3      crypto_bls_fp12_cyclotomic_pow, %r12, FE_U, %r12, FE_B, %r13, 0    /* c = (b^|x|)^|x| frob(frob(b)) conj(b) */
-    C3      crypto_bls_fp12_cyclotomic_pow, %r12, FE_C, %r12, FE_U, %r13, 0
+    C2      crypto_bls_fp12_frobenius, %r12, FE_T, %r12, FE_A
+    F12MUL  %r12, FE_B, %r12, FE_T, %r12, FE_C
+    C3      crypto_bls_fp12_cyclotomic_pow, %r12, FE_B, %r13, 0, %r12, FE_U    /* c = (b^|x|)^|x| frob(frob(b)) conj(b) */
+    C3      crypto_bls_fp12_cyclotomic_pow, %r12, FE_U, %r13, 0, %r12, FE_C
     C2      crypto_bls_fp12_frobenius, %r12, FE_U, %r12, FE_B
-    C2      crypto_bls_fp12_frobenius, %r12, FE_U, %r12, FE_U
-    F12MUL  %r12, FE_C, %r12, FE_C, %r12, FE_U
+    C2      crypto_bls_fp12_frobenius, %r12, FE_T, %r12, FE_U
+    F12MUL  %r12, FE_A, %r12, FE_C, %r12, FE_T
     C2      crypto_bls_fp12_conjugate, %r12, FE_B, %r12, FE_U
-    F12MUL  %r12, FE_C, %r12, FE_C, %r12, FE_U
+    F12MUL  %r12, FE_C, %r12, FE_A, %r12, FE_U
     F12MUL  %rbx, 0, %r12, FE_C, %r12, FE_M /* c m */
     LEAVE   8
 END_FUNCTION crypto_bls_final_exponentiation
+    .space 8  /* Preserve subsequent linked addresses. */
 
 /*
  * crypto_bls_pairing_check(pairs, work, valid): pairingCheck: the u64 1 when
@@ -3143,7 +3159,13 @@ END_FUNCTION crypto_bls_final_exponentiation
     call    crypto_bls_miller_loop
     /* The Miller loop has finished reading the affine entries in PC_E. */
     C2      crypto_bls_fp12_conjugate, %rbp, PC_F, %rbp, PC_E
-    F12MUL  %rbp, PC_ACC, %rbp, PC_ACC, %rbp, PC_E
+    F12MUL  %rbp, PC_F, %rbp, PC_ACC, %rbp, PC_E
+    xor     %eax, %eax
+85: mov     PC_F(%rbp,%rax), %rcx
+    mov     %rcx, (%rbp,%rax)
+    lea     8(%rax), %rax
+    cmp     $(576), %rax
+    jne     85b
     xor     %r15d, %r15d
 .endm
 LOCAL_FUNCTION crypto_bls_pairing_check
@@ -3167,15 +3189,16 @@ LOCAL_FUNCTION crypto_bls_pairing_check
     C2      crypto_bls_g2_affine, %r14, 144, %rbx, 0
     C2      crypto_bls_g1_affine, %r14, 0, %rbx, 192
     add     $1, %r15
-    cmp     $PC_GROUP, %r15
-    jne     2f
-    PC_FLUSH
 2:  add     $432, %r14
     sub     $1, %r13
-    jnz     1b
-    test    %r15, %r15
+    jz      3f
+    cmp     $PC_GROUP, %r15
+    jne     1b
+3:  test    %r15, %r15
     jz      5f
     PC_FLUSH
+    test    %r13, %r13
+    jnz     1b
 5:  C3      crypto_bls_final_exponentiation, %rbp, PC_R, %rbp, PC_ACC, %rbp, PC_FE
     lea     900f+BLS_FP_RECORD_ONE(%rip), %r9       /* is it 1? */
     EQUAL   %rbp, PC_R, %r9, 0, 48
@@ -3186,6 +3209,7 @@ LOCAL_FUNCTION crypto_bls_pairing_check
     mov     %rax, (%r12)
     LEAVE   8
 END_FUNCTION crypto_bls_pairing_check
+    .space 32  /* Preserve subsequent linked addresses. */
 
 /* ---------------------------------------------------------------- Verification (Signatures.lean) */
 

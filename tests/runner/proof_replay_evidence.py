@@ -267,6 +267,7 @@ RECIPES = {
     ),
     "bls-fp12-mul": (
         "Proofs.BlsFp12MulEqual",
+        "tests/runner/lean/ExpectedBlsFp12MulStandard.lean",
         "tests/runner/lean/BlsFp12MulVectors.lean",
         "tests/runner/lean/CheckBlsFp12Mul.lean",
     ),
