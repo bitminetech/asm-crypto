@@ -24,7 +24,7 @@ bootstrap = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(bootstrap)
 
 from check_arm64_artifacts import LINKED_NAME, TARGETS, check as check_artifacts, model_image
-from read_equal_manifest import INDEXED_SOURCES, REFERENCED_SOURCES, canonical_bytes, compact_sources, decode, pack_sources
+from read_equal_manifest import encode_dictionary, INDEXED_SOURCES, REFERENCED_SOURCES, canonical_bytes, compact_sources, decode, pack_sources
 
 
 class ExternalWorkflowTests(unittest.TestCase):
@@ -93,6 +93,19 @@ class BootstrapTests(unittest.TestCase):
         with patch.dict(sys.modules, {"prepare_riscv64_sail_profile": None}):
             checker = bootstrap.load_module("_bootstrap_dependency_fixture", path)
             self.assertTrue(callable(checker.check))
+
+    def test_dictionary_transport_requires_a_single_complete_stream_and_the_external_digest(self):
+        raw = canonical_bytes(self.manifest)
+        encoded = encode_dictionary(raw)
+        self.assertEqual(decode(encoded), raw)
+        self.assertEqual(bootstrap.selected_manifest(encoded.decode(), hashlib.sha256(raw).hexdigest()),
+                         self.manifest)
+        with self.assertRaisesRegex(ValueError, "SHA-256 differs"):
+            bootstrap.selected_manifest(encoded.decode(), "0" * 64)
+        payload = base64.b85decode(encoded[3:])
+        for invalid in (payload[:-1], payload + payload, payload[:-1] + bytes([payload[-1] ^ 1])):
+            with self.assertRaises(ValueError):
+                decode(b"z1:" + base64.b85encode(invalid))
 
     def test_dense_transport_still_requires_the_exact_manifest_hash(self):
         raw = json.dumps(self.manifest).encode()

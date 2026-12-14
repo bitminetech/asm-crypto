@@ -11,12 +11,27 @@ import os
 from pathlib import Path
 import struct
 import sys
+import zlib
 
 PACKED_SOURCES = b"ASM-EQUAL-SOURCES1\n"
 REFERENCED_SOURCES = b"ASM-EQUAL-SOURCE-TABLE1\n"
 INDEXED_SOURCES = b"ASM-EQUAL-SOURCE-TABLE2\n"
 DIGESTED_SOURCES = b"ASM-EQUAL-SOURCE-DIGEST1\n"
 SOURCE_HASH_LENGTH = 32
+
+# Version 1 uses a fixed public compression dictionary. Each variable still
+# carries the complete wire manifest and is independently decodable.
+DICTIONARY_V1 = (
+    b'ASM-EQUAL-COMPACT1\n{"expected_statement":"import Proofs.'
+    b'\\n\\nopen Crypto.Baseline\\nexample : Stateless.Equal requirements := '
+    b'Crypto.ARM64.equal\\n","source_closure_sha256":""}\n'
+)
+
+
+def encode_dictionary(raw):
+    compressor = zlib.compressobj(9, zdict=DICTIONARY_V1)
+    return b"z1:" + base64.b85encode(compressor.compress(raw) + compressor.flush())
+
 
 
 def canonical_bytes(manifest):
@@ -98,6 +113,18 @@ def decode(encoded, shared_sources_b64=None):
     # decoded manifest. The colon is outside the legacy base64 alphabet.
     if isinstance(encoded, str):
         encoded = encoded.encode("ascii")
+    if encoded.startswith(b"z1:"):
+        payload = base64.b85decode(encoded[3:])
+        if base64.b85encode(payload) != encoded[3:]:
+            raise ValueError("noncanonical proof manifest transport")
+        decoder = zlib.decompressobj(zdict=DICTIONARY_V1)
+        try:
+            raw = decoder.decompress(payload) + decoder.flush()
+        except zlib.error as error:
+            raise ValueError("invalid compressed proof manifest") from error
+        if not decoder.eof or decoder.unused_data:
+            raise ValueError("incomplete or trailing proof manifest data")
+        return raw
     if encoded.startswith(b"b85:"):
         raw = base64.b85decode(encoded[4:])
         if base64.b85encode(raw) != encoded[4:] or not raw.startswith((b"\x1f\x8b", b"BZh")):

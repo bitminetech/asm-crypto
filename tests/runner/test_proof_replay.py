@@ -2,6 +2,7 @@
 """Regressions for the protected Lean proof reuse boundary."""
 
 from pathlib import Path
+from io import BytesIO
 import json
 import re
 import subprocess
@@ -339,10 +340,19 @@ class ReplayGrouping(unittest.TestCase):
             audit.write_text("AXIOMS PASS Example.ARM64.equal: []\nAXIOMS PASS Example.RISCV64.equal: []\n")
             args = ["replay", "Proofs.Example", str(audit), "--isa-module", "ARM64", "Proofs.ARM",
                     "--isa-module", "RISCV64", "Proofs.RV"]
-            with patch.object(sys, "argv", args), patch("subprocess.run") as run:
+            def replay(cmd, *, check, stdout, stderr):
+                self.assertTrue(check)
+                self.assertEqual(stdout, subprocess.PIPE)
+                self.assertEqual(stderr, subprocess.STDOUT)
+                return subprocess.CompletedProcess(cmd, 0, stdout=f"{cmd[-1]}\n".encode())
+
+            with (patch.object(sys, "argv", args), patch.dict("os.environ", ASM_CRYPTO_REPLAY_JOBS="2"),
+                  patch("subprocess.run", side_effect=replay) as run, patch.object(sys, "stdout") as output):
+                output.buffer = BytesIO()
                 replay_audited_proofs.main()
-                self.assertEqual([call.args[0][-2:] for call in run.call_args_list],
-                                 [["Proofs.ARM", "Example.ARM64.equal"], ["Proofs.RV", "Example.RISCV64.equal"]])
+                self.assertCountEqual([call.args[0][-2:] for call in run.call_args_list],
+                                      [["Proofs.ARM", "Example.ARM64.equal"], ["Proofs.RV", "Example.RISCV64.equal"]])
+                self.assertEqual(output.buffer.getvalue(), b"Example.ARM64.equal\nExample.RISCV64.equal\n")
             with patch.object(sys, "argv", args[:-3]), patch("subprocess.run") as run, self.assertRaises(SystemExit):
                 replay_audited_proofs.main()
             run.assert_not_called()
