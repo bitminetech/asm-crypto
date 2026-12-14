@@ -23,7 +23,7 @@ def expandCopyWord (offset : BitVec 64) : List Op :=
   [scalar (.load .double 5 9 offset) 4, scalar (.store .double 5 2 offset) 2]
 
 def expandInitialize : List Op :=
-  [scalar (.addi 19 0 4) 2, scalar (.auipc 20 0x1000) 4, scalar (.addi 20 20 0x21c) 4]
+  [scalar (.addi 19 0 4) 2, scalar (.auipc 20 0x1000) 4, scalar (.addi 20 20 0x24c) 4]
 
 def expandSetup : List Op := expandArguments ++ expandCopyWord 0 ++ expandCopyWord 8 ++ expandInitialize
 
@@ -61,7 +61,7 @@ theorem expand_copy_effect (s : CPU) (offset : BitVec 64) :
   simp [Crypto.RISCV64.CPU.advance, Crypto.RISCV64.CPU.put, Crypto.RISCV64.CPU.write, BitVec.add_assoc]
 
 private theorem expand_initialize_effect (s : CPU) :
-    runDecoded expandInitialize s = ((s.advance 10).put 19#5 4#64).put 20#5 (s.pc + 0x121e#64) := by
+    runDecoded expandInitialize s = ((s.advance 10).put 19#5 4#64).put 20#5 (s.pc + 0x124e#64) := by
   simp (config := {decide := true}) [expandInitialize, runDecoded, scalar, Op.step, Crypto.Poly1305.RISCV64.scalar,
     Crypto.Poly1305.RISCV64.Op.step, Crypto.ChaCha20.RISCV64.Op.step, Crypto.HMACSHA256.RISCV64.Op.step,
     Crypto.RISCV64.Instruction.step, Crypto.RISCV64.reg_put, BitVec.add_assoc]
@@ -80,7 +80,7 @@ private theorem expand_setup_effect (s : CPU) :
     let out := runDecoded expandSetup s
     let copied := s.mem.write64 (s.reg 2#5) (s.mem.read64 (s.reg 10#5))
     out.reg 9#5 = s.reg 10#5 ∧ out.reg 18#5 = s.reg 11#5 ∧ out.reg 19#5 = 4#64 ∧
-    out.reg 20#5 = s.pc + 0x122e#64 ∧ out.reg 2#5 = s.reg 2#5 ∧
+    out.reg 20#5 = s.pc + 0x125e#64 ∧ out.reg 2#5 = s.reg 2#5 ∧
     out.mem = copied.write64 (s.reg 2#5 + 8#64) (copied.read64 (s.reg 10#5 + 8#64)) ∧
     out.pc = s.pc + 26#64 := by
   simp only [expandSetup, run_append, expand_arguments_effect, expand_copy_effect, expand_initialize_effect]
@@ -114,7 +114,7 @@ theorem expand_prepare_effect (base : BitVec 64) (s : CPU) (pc : s.pc = expandPC
   dsimp only [expandPrepare]
   refine ⟨keyReg.trans key, scheduleReg.trans schedule, count, ?_, sp.trans stack, ?_, ?_⟩
   · rw [constants, show entered.pc = s.pc + 28#64 from position, pc, expand_pc_plus base 0 28]
-    exact expand_pc_plus base 28 0x122e
+    exact expand_pc_plus base 28 0x125e
   · rw [mem, show entered.mem = expandSavedMemory s from memory, stack, key]
   · rw [cursor, show entered.pc = s.pc + 28#64 from position, pc, expand_pc_plus base 0 28]
     exact expand_pc_plus base 28 26

@@ -18,8 +18,8 @@ structure Encrypt4Access (base : Val) (s : Cpu) : Prop where
   prepare : Encrypt4PrepareAccess base s
   targets : EncryptRoundTargets base
   round : ∀ r : Fin 10, EncryptRoundAccess base (runEncryptRounds (encrypt4AtRounds s) r.val)
-  inverse : EncryptBitsliceAccess base (encryptInverseEntry (encrypt4Rounds s))
-  afterInverse : canonical (encryptPC base 0x6f) = true
+  inverse : EncryptBitsliceAccess base (encryptInverseEntry (encrypt4Rounds s)) true
+  afterInverse : canonical (encryptPC base 0x76) = true
   savedOutsideData : ∀ (i : Fin 6) (j : Fin 8),
     64 ≤ (savedBase s + BitVec.ofNat 64 (savedOffset i) + BitVec.ofNat 64 j.val - encrypt4Buffer s).toNat
   linkOutsideData : ∀ j : Fin 8,
@@ -52,7 +52,7 @@ private theorem encrypt4_rounds_from_prepare (base : Val) (s started : Cpu)
       xorPlanes (bitslice (encryptReadPlanes s (encrypt4Buffer s))) (encrypt4Keys s 0))
     (schedule : encryptSchedule started = encrypt4Keys s) (key : started.regs.get .rbx = s.regs.get .rdi)
     (buffer : started.regs.get .rbp = encrypt4Buffer s) (stack : started.regs.get .rsp = encrypt4WorkTop s)
-    (count : started.regs.get .r12 = 1#64) (cursor : started.rip = encryptPC base 0x36)
+    (count : started.regs.get .r12 = 1#64) (cursor : started.rip = encryptPC base 0x3b)
     (active : started.ms = none)
     (prepFrame : ∀ p, OutsideEncrypt4Work s p → started.mem.read p = (pushedMemory s 6).read p)
     (targets : EncryptRoundTargets base) (access : ∀ r : Fin 10, EncryptRoundAccess base (runEncryptRounds started r.val))
@@ -62,7 +62,7 @@ private theorem encrypt4_rounds_from_prepare (base : Val) (s started : Cpu)
     encryptReadPlanes out (encrypt4Buffer s) =
       encryptPlanes (encrypt4Keys s) (bitslice (encryptReadPlanes s (encrypt4Buffer s))) ∧
     out.regs.get .rbp = encrypt4Buffer s ∧ out.regs.get .rsp = encrypt4WorkTop s ∧
-    out.rip = encryptPC base 0x62 ∧ out.ms = none ∧
+    out.rip = encryptPC base 0x67 ∧ out.ms = none ∧
     (∀ p, OutsideEncrypt4Work s p → out.mem.read p = (pushedMemory s 6).read p) := by
   have keyOutside : EncryptScheduleOutside started := by
     intro r i j
@@ -74,7 +74,7 @@ private theorem encrypt4_rounds_from_prepare (base : Val) (s started : Cpu)
   dsimp only at checked ⊢
   generalize result : runEncryptRounds started 10 = rounds at checked ⊢
   obtain ⟨encrypted, saved, afterStack, _, afterLive, afterPC, roundsFrame⟩ := checked
-  have sboxFinished : rounds.rip = encryptPC base 0x62 := afterPC
+  have sboxFinished : rounds.rip = encryptPC base 0x67 := afterPC
   have rhs : rounds.regs.get .rbp = encrypt4Buffer s := (saved .rbp (Or.inr (Or.inl rfl))).trans buffer
   have frameTop : rounds.regs.get .rsp = encrypt4WorkTop s := afterStack.trans stack
   refine ⟨?_, rhs, frameTop, sboxFinished, afterLive, ?_⟩
@@ -97,7 +97,7 @@ private theorem encrypt4_rounds_effect (base : Val) (s : Cpu) (live : s.ms = non
     encryptReadPlanes out (encrypt4Buffer s) =
       encryptPlanes (encrypt4Keys s) (bitslice (encryptReadPlanes s (encrypt4Buffer s))) ∧
     out.regs.get .rbp = encrypt4Buffer s ∧ out.regs.get .rsp = encrypt4WorkTop s ∧
-    out.rip = encryptPC base 0x62 ∧ out.ms = none ∧
+    out.rip = encryptPC base 0x67 ∧ out.ms = none ∧
     (∀ p, OutsideEncrypt4Work s p → out.mem.read p = (pushedMemory s 6).read p) := by
   obtain ⟨initial, schedule, key, buffer, stack, count, cursor, active, frame⟩ := encrypt4_prepare_effect base s live pc access.prepare
   exact encrypt4_rounds_from_prepare base s (encrypt4AtRounds s) initial schedule key buffer stack
@@ -108,22 +108,21 @@ private theorem encrypt4_body_from_rounds (base : Val) (s rounds : Cpu)
     (result : encryptReadPlanes rounds (encrypt4Buffer s) =
       encryptPlanes (encrypt4Keys s) (bitslice (encryptReadPlanes s (encrypt4Buffer s))))
     (rhs : rounds.regs.get .rbp = encrypt4Buffer s) (frameTop : rounds.regs.get .rsp = encrypt4WorkTop s)
-    (sboxFinished : rounds.rip = encryptPC base 0x62) (afterLive : rounds.ms = none)
+    (sboxFinished : rounds.rip = encryptPC base 0x67) (afterLive : rounds.ms = none)
     (roundsFrame : ∀ p, OutsideEncrypt4Work s p → rounds.mem.read p = (pushedMemory s 6).read p)
     (transpose : canonical (encryptBitslicePC base) = true)
-    (inverse : EncryptBitsliceAccess base (encryptInverseEntry rounds))
-    (afterInverse : canonical (encryptPC base 0x6f) = true)
+    (inverse : EncryptBitsliceAccess base (encryptInverseEntry rounds) true)
+    (afterInverse : canonical (encryptPC base 0x76) = true)
     (outsideLink : ∀ (i j : Fin 8),
       8 ≤ (laneAddress (encrypt4Buffer s) i + BitVec.ofNat 64 j.val - encryptCallStack rounds).toNat) :
     let out := executeBitslice (encryptInverseEntry rounds)
     encryptReadPlanes out (encrypt4Buffer s) = encryptWords (encrypt4Keys s) (encryptReadPlanes s (encrypt4Buffer s)) ∧
     out.regs.get .rsp = encrypt4WorkTop s ∧ out.ms = none ∧
     (∀ p, OutsideEncrypt4Work s p → out.mem.read p = (pushedMemory s 6).read p) := by
-  obtain ⟨call, data, mode⟩ := encrypt_inverse_call_effect base rounds sboxFinished afterLive transpose
+  obtain ⟨call, data, _⟩ := encrypt_inverse_call_effect base rounds sboxFinished afterLive transpose
   have ptr : (encryptInverseEntry rounds).regs.get .rdi = encrypt4Buffer s := data.trans rhs
-  have flag : (encryptInverseEntry rounds).regs.get .rsi = (if true then 1#64 else 0#64) := mode
   obtain ⟨unpacked, _, stackRestored, active', _, transposeFrame⟩ :=
-    encrypt_bitslice_call base rounds (encryptInverseEntry rounds) (encrypt4Buffer s) (encryptPC base 0x6f) true call ptr flag
+    encrypt_bitslice_call base rounds (encryptInverseEntry rounds) (encrypt4Buffer s) (encryptPC base 0x76) true call ptr
       inverse afterInverse outsideLink
   have atReturn : (executeBitslice (encryptInverseEntry rounds)).regs.get .rsp = encrypt4WorkTop s := stackRestored.trans frameTop
   refine ⟨?_, atReturn, active', ?_⟩

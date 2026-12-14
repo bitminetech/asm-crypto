@@ -232,7 +232,7 @@ set_option maxRecDepth 8192 in
 private theorem expand_schedule_slot (base : BitVec 64) (s current : CPU) (r : Fin 11)
     (regions : ExpandLayout base s) (apart : ExpandSeparation base s)
     (sp : current.reg 2#5 = expandStack s) (output : current.reg 18#5 = s.reg 11#5)
-    (pc : current.pc = expandPC base 0xae) (index : current.reg 19#5 = BitVec.ofNat 64 r.val) :
+    (pc : current.pc = expandPC base 0xba) (index : current.reg 19#5 = BitVec.ofNat 64 r.val) :
     BitsliceLeafSeparation (enterScheduleSlot current) := by
   let ready := enterScheduleSlot current
   obtain ⟨arg, _, _, _, _, kept⟩ := schedule_call_effect base current pc
@@ -290,9 +290,9 @@ theorem expand_access_of_regions (base : BitVec 64) (s : CPU) (key : AES128Key)
     rw [reset]
     simpa (config := {decide := true}) only [Crypto.RISCV64.reg_put, Crypto.RISCV64.reg_advance, if_false] using raw.schedule.trans out
   have count : ready.reg 19#5 = 0#64 := by rw [reset, Crypto.RISCV64.reg_put]; rfl
-  have readyPC : ready.pc = expandPC base 0xae := by
-    rw [reset, Crypto.RISCV64.pc_put, Crypto.RISCV64.pc_advance, show words.pc = expandPC base 0xac from raw.pc]
-    exact expand_pc_plus base 0xac 2
+  have readyPC : ready.pc = expandPC base 0xba := by
+    rw [reset, Crypto.RISCV64.pc_put, Crypto.RISCV64.pc_advance, show words.pc = expandPC base 0xb8 from raw.pc]
+    exact expand_pc_plus base 0xb8 2
   have separate := expand_schedule_separation base s ready regions apart readySP output
   have prefixes (n : Nat) :
       ∀ i : Fin 11, i.val < n → BitsliceLeafSeparation (enterScheduleSlot (runScheduleRounds ready i.val)) := by
@@ -306,7 +306,7 @@ theorem expand_access_of_regions (base : BitVec 64) (s : CPU) (key : AES128Key)
         let current := runScheduleRounds ready i.val
         have past := schedule_prefix_effect base ready i.val i.isLt.le readyPC aligned count separate
           (fun j h => ih j (by omega))
-        have atLoop : current.pc = expandPC base 0xae := by rw [show current.pc = _ from past.pc, if_pos i.isLt]
+        have atLoop : current.pc = expandPC base 0xba := by rw [show current.pc = _ from past.pc, if_pos i.isLt]
         exact expand_schedule_slot base s current i regions apart (past.stack.trans readySP)
           (past.baseKey.trans output) atLoop past.index
   refine ⟨⟨entry, constants, accesses, separate, fun i => prefixes 11 i i.isLt⟩, ?_⟩

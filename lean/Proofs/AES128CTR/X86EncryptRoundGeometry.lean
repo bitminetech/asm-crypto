@@ -49,7 +49,7 @@ attribute [local irreducible] encryptSboxEntry executeSbox encryptMixEntry
 set_option maxRecDepth 8192 in
 set_option maxHeartbeats 1300000 in
 theorem encrypt_round_access_of_regions (base : Val) (s : Cpu) (live : s.ms = none)
-    (pc : s.rip = encryptPC base 0x36) (image : canonicalSpan base (literalsOffset + literals.size))
+    (pc : s.rip = encryptPC base 0x3b) (image : canonicalSpan base (literalsOffset + literals.size))
     (loaded : CtrLiteralsLoaded base s.mem) (r : EncryptRoundLayout base s) :
     EncryptRoundAccess base s := by
   let entry := encryptSboxEntry s
@@ -72,7 +72,7 @@ theorem encrypt_round_access_of_regions (base : Val) (s : Cpu) (live : s.ms = no
   have subSP : sub.regs.get .rsp = s.regs.get .rsp := by
     change (executeSbox entry).regs.get .rsp = _
     rw [sp, call.stack, encryptCallStack, BitVec.sub_add_cancel]
-  have subPC : sub.rip = encryptPC base 0x3e := returned.trans call.link
+  have subPC : sub.rip = encryptPC base 0x43 := returned.trans call.link
   have subData : sub.regs.get .rbp = s.regs.get .rbp :=
     (nonvol .rbp (Or.inr rfl)).trans (kept _ (by decide) (by decide))
   have subKey : encryptMixKey sub = encryptMixKey s :=

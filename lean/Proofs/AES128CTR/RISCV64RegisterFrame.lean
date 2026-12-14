@@ -42,18 +42,18 @@ private theorem mask_preserves_saved_reg (s : CPU) (r : Reg) (saved : r = 18#5 �
 private theorem core_preserves_saved_reg (s : CPU) (r : Reg) (saved : r = 18#5 ∨ r = 19#5 ∨ r = 20#5) :
     (executeBitsliceCore s).reg r = s.reg r := by
   let initialized := runDecoded maskSetupCode s
-  let loaded := runDecoded loadLanes initialized
+  let loaded := runDecoded loadBitsliceArguments initialized
   let transformed := transformBitslice loaded
-  obtain ⟨_, loadedRegs, _, _⟩ := load_lanes_effect initialized
-  have masks : TransposeMasks loaded := (mask_setup_values s).transport (fun r outside => loadedRegs r outside.2)
+  have loadedRegs := (load_bitslice_arguments_effect initialized).2.1
+  have masks : TransposeMasks loaded := load_bitslice_masks initialized (mask_setup_values s)
   obtain ⟨_, kept, _, _⟩ := transform_bitslice_effect loaded masks
-  obtain ⟨_, stores, _⟩ := store_lanes_effect transformed
+  have stores := (store_bitslice_result_effect transformed).2.1
   have outside : OutsideTransposeRegisters r := by
     rcases saved with rfl | rfl | rfl <;> unfold OutsideTransposeRegisters <;> decide +kernel
-  have stable : (runDecoded storeLanes transformed).reg r = transformed.reg r := by
-    unfold Crypto.RISCV64.CPU.reg
-    rw [stores]
-  exact stable.trans ((kept _ outside).trans ((loadedRegs _ outside.2).trans (mask_preserves_saved_reg s r saved)))
+  have a0 : r ≠ 10#5 := by rcases saved with rfl | rfl | rfl <;> decide
+  have a1 : r ≠ 11#5 := by rcases saved with rfl | rfl | rfl <;> decide
+  exact (stores r a0).trans ((kept _ outside).trans ((loadedRegs r a1 outside.2).trans
+    (mask_preserves_saved_reg s r saved)))
 
 theorem bitslice_keeps_saved_reg (s : CPU) (r : Reg) (saved : r = 18#5 ∨ r = 19#5 ∨ r = 20#5) :
     (executeBitslice s).reg r = s.reg r := by

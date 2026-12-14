@@ -64,9 +64,31 @@ private theorem subword_transpose_access_of_workspace (base : BitVec 64) (s : Ar
     (literals : CtrLiteralsLoaded base s.mem) :
     SubWordBitsliceAccess s (subWordTransposeMode inverse) (subWordTransposeDisp inverse) := by
   let called := subwordTransposeEntry s inverse
-  obtain ⟨buffer, _, memory, _, _, _, _⟩ := subword_bitslice_entry s (subWordTransposeMode inverse) (subWordTransposeDisp inverse)
+  obtain ⟨buffer, direction, memory, _, _, _, _⟩ := subword_bitslice_entry s (subWordTransposeMode inverse) (subWordTransposeDisp inverse)
   have constants : CtrLiteralsLoaded base called.mem := by unfold called subwordTransposeEntry; rw [memory]; exact literals
-  refine ⟨loaded_bitslice_reads base called constants arrival ?_, subword_buffer_write s r⟩
+  have calledPC : called.pc = s.pc + 8#64 + subWordTransposeDisp inverse := by
+    unfold called subwordTransposeEntry subWordBitsliceEntry
+    rw [Crypto.Poly1305.ARM64.run_append, call_step]
+    exact congrArg (· + subWordTransposeDisp inverse)
+      (subword_arguments_effect s (subWordTransposeMode inverse)).2.2.2.2.2.1
+  have placed : called.readReg64 .x1 = directionLiteralAddress base inverse := by
+    change called.readReg64 .x1 = _ at direction
+    rw [direction]
+    change called.pc = CtrRoutine.bitslice.address base at arrival
+    calc
+      s.pc + 4#64 + subWordDirectionDisplacement (subWordTransposeMode inverse) =
+          called.pc + (if inverse then 0xbe8#64 else 0xbe0#64) := by
+        rw [calledPC, BitVec.add_assoc, BitVec.add_assoc, BitVec.add_assoc]
+        cases inverse <;> rfl
+      _ = directionLiteralAddress base inverse := by
+        rw [arrival]
+        cases inverse <;> simp only [CtrRoutine.address, directionLiteralAddress, literalAddress, BitVec.add_assoc] <;>
+          exact congrArg (base + ·) (by decide +kernel)
+  have access := loaded_bitslice_direction base called.mem constants inverse
+  rw [← placed] at access
+  have word : called.mem.read64 (called.readReg64 .x1) = (subWordTransposeMode inverse).zeroExtend 64 := by
+    cases inverse <;> exact access.2
+  refine ⟨⟨loaded_bitslice_reads base called constants arrival ?_ access.1, word⟩, subword_buffer_write s r⟩
   intro i
   unfold called subwordTransposeEntry
   rw [memory, buffer]
@@ -321,7 +343,23 @@ private theorem expand_round_access_of_regions (base : BitVec 64) (s : Arm64.Sta
   have read (i : Fin 8) : (expandRoundEntry s).mem.canRead (bitsliceBuffer (expandRoundEntry s) + BitVec.ofNat 64 (8 * i.val)) 8 = true := by
     rw [buffer, dst, BitVec.add_assoc, ← BitVec.ofNat_add]
     exact call.keeps_read _ _ (caller_region_read _ _ r.outputValid r.outputRead _ 8 (fits i))
-  exact ⟨low, high, output, loaded_bitslice_reads base _ (call.keeps_literals literals) atBits read⟩
+  have direction := (round_call_effect (expandRoundStaged s)).2.1
+  have placed : (expandRoundEntry s).readReg64 .x1 = directionLiteralAddress base false := by
+    change (expandRoundEntry s).readReg64 .x1 = _ at direction
+    have entryPC : (expandRoundEntry s).pc = (expandRoundStaged s).pc + 4#64 + 0x1e4#64 := rfl
+    rw [direction]
+    calc
+      (expandRoundStaged s).pc + 0xdc8#64 = (expandRoundEntry s).pc + 0xbe0#64 := by
+        rw [entryPC, BitVec.add_assoc, BitVec.add_assoc]
+        rfl
+      _ = directionLiteralAddress base false := by
+        rw [atBits]
+        simp only [CtrRoutine.address, directionLiteralAddress, literalAddress, BitVec.add_assoc]
+        exact congrArg (base + ·) (by decide +kernel)
+  have constants := call.keeps_literals literals
+  have access := loaded_bitslice_direction base (expandRoundEntry s).mem constants false
+  rw [← placed] at access
+  exact ⟨low, high, output, ⟨loaded_bitslice_reads base _ constants atBits read access.1, access.2⟩⟩
 
 set_option maxRecDepth 8192 in
 theorem schedule_access_of_regions (base : BitVec 64) (s : Arm64.State) (r : ExpandScheduleRegions s)

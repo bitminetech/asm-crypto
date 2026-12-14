@@ -56,17 +56,17 @@ def encrypt4Events (s : Arm64.State) : List InstructionObservation :=
   (decodedEvents encryptEnterCode s ++ encryptBodyEvents (encrypt4BodyEntry s)) ++
     decodedEvents (restoreCode 96#64) (executeEncryptBody (encrypt4BodyEntry s))
 
-private theorem encrypt_prepare_event_count (s : Arm64.State) : (encryptPrepareEvents s).length = 219 := by
+private theorem encrypt_prepare_event_count (s : Arm64.State) : (encryptPrepareEvents s).length = 221 := by
   simp only [encryptPrepareEvents, List.length_append, List.length_singleton, decodedEvents_length, round_key_event_count,
     encrypt_transpose_event_count]
 
-def encrypt4Budget : Nat := 9 + (219 + 10 * encryptRoundBudget + 161) + 7
+def encrypt4Budget : Nat := 9 + (221 + 10 * encryptRoundBudget + 163) + 7
 
 theorem encrypt4_event_bound (s : Arm64.State) : (encrypt4Events s).length ≤ encrypt4Budget := by
   simp only [encrypt4Events, encryptBodyEvents, List.length_append, decodedEvents_length, encrypt_prepare_event_count,
     encrypt_transpose_event_count]
   exact Nat.add_le_add_right (Nat.add_le_add_left (Nat.add_le_add_right (Nat.add_le_add_left
-    (encrypt_rounds_event_bound (prepareEncryptRounds (encrypt4BodyEntry s)) 10) 219) 161) 9) 7
+    (encrypt_rounds_event_bound (prepareEncryptRounds (encrypt4BodyEntry s)) 10) 221) 163) 9) 7
 
 private structure EncryptInitialReplay (base : BitVec 64) (s : Arm64.State) : Prop where
   transpose : CtrNativeRun base s (encryptTransposeEvents s .forward) (encryptBitslice s 0#16 0x84#64)

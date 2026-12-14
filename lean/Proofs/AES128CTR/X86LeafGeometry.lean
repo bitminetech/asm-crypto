@@ -55,16 +55,22 @@ theorem bitslice_separation_of_regions (base : Val) (s : Cpu)
     (frame : (bitsliceFrameRegion s).Valid) (data : (planeRegion (s.regs.get .rdi)).Valid)
     (literals : (literalRegion base).Valid)
     (frameData : (bitsliceFrameRegion s).Disjoint (planeRegion (s.regs.get .rdi)))
-    (frameLiterals : (bitsliceFrameRegion s).Disjoint (literalRegion base)) :
+    (frameLiterals : (bitsliceFrameRegion s).Disjoint (literalRegion base))
+    (directionValid : (⟨s.regs.get .rsi, 8⟩ : Region).Valid)
+    (frameDirection : (bitsliceFrameRegion s).Disjoint ⟨s.regs.get .rsi, 8⟩) :
     BitsliceLeafSeparation s := by
   let written := regionSlice (bitsliceFrameRegion s) 0 32
   have valid : written.Valid := regionSlice_valid _ _ _ frame (by change _ ≤ 40; decide)
   have inside := regionSlice_inside (bitsliceFrameRegion s) 0 32 frame (by change _ ≤ 40; decide)
   have addr : written.base = leafStack s := by simp [written, regionSlice, bitsliceFrameRegion]
-  refine ⟨?_, ?_, ?_⟩
+  refine ⟨?_, ?_, ?_, ?_⟩
   · intro i j
     rw [← addr]
     exact plane_region_outside data valid (disjoint_subsets (regions_disjoint_swap frameData) (fun _ h => h) inside) i j
+  · intro j
+    rw [← addr]
+    exact region_byte_outside directionValid valid
+      (disjoint_subsets (regions_disjoint_swap frameDirection) (fun _ h => h) inside) j.val j.isLt
   · intro i j
     rw [BitVec.add_assoc, ← BitVec.ofNat_add]
     exact region_byte_outside frame data frameData _ (by change 8 * i.val + j.val < 40; have := i.isLt; have := j.isLt; omega)
@@ -79,7 +85,7 @@ theorem bitslice_separation_of_regions (base : Val) (s : Cpu)
         omega
     have fit : p + j.val - literalsOffset < (literalRegion base).bytes := by
       have byte := j.isLt
-      change p + j.val - literalsOffset < 146
+      change p + j.val - literalsOffset < 168
       rcases List.mem_append.mp member with bit | byte
       · obtain ⟨i, _, rfl⟩ := List.mem_map.mp bit
         have := i.isLt
@@ -147,11 +153,11 @@ theorem mix_access_of_regions (base : Val) (s : Cpu) (live : s.ms = none)
   · intro off fit
     change 64 ≤ (base + BitVec.ofNat 64 (literalsOffset + off) - entry.regs.get .rdi).toNat
     rw [output, BitVec.ofNat_add, ← BitVec.add_assoc]
-    exact region_byte_outside literals data literalsData off (by change off < 146; omega)
+    exact region_byte_outside literals data literalsData off (by change off < 168; omega)
   · intro _ off fit
     change 64 ≤ (base + BitVec.ofNat 64 (literalsOffset + off) - entry.regs.get .rsp).toNat
     rw [stack, BitVec.ofNat_add, ← BitVec.add_assoc]
-    exact region_byte_outside literals scratch literalsScratch off (by change off < 146; omega)
+    exact region_byte_outside literals scratch literalsScratch off (by change off < 168; omega)
   · intro i j
     refine ⟨?_, fun _ => ?_⟩
     · rw [output]; exact plane_region_outside key data keyData i j

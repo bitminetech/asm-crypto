@@ -21,8 +21,8 @@ def byteSwapCode (i : Fin 12) : List Op :=
 
 set_option maxRecDepth 8192 in
 theorem byte_swap_bound (i : Fin 12) :
-    ((bitsliceInstructions.drop (38 + 6 * i.val)).take 6).mapM decodeChunk = some (byteSwapCode i) ∧
-      ((bitsliceInstructions.drop (255 + 6 * i.val)).take 6).mapM decodeChunk = some (byteSwapCode i) := by
+    ((bitsliceInstructions.drop (39 + 6 * i.val)).take 6).mapM decodeChunk = some (byteSwapCode i) ∧
+      ((bitsliceInstructions.drop (256 + 6 * i.val)).take 6).mapM decodeChunk = some (byteSwapCode i) := by
   fin_cases i <;> decide +kernel
 
 def transposeWords (s : CPU) : Words := fun i => s.reg (transposeRegister i)

@@ -8,7 +8,7 @@ structure EncryptBodyAccess (s : Arm64.State) : Prop where
   initial : EncryptInitialAccess s
   rounds : ∀ r : Fin 10, EncryptRoundAccess (encryptRounds (prepareEncryptRounds s) r.val) r
   disjoint : EncryptScheduleOutside s
-  finalRead : BitsliceReads (encryptBitsliceEntry (encryptRounds (prepareEncryptRounds s) 10) 1#16 0x2c#64)
+  finalRead : FixedBitsliceReads (encryptBitsliceEntry (encryptRounds (prepareEncryptRounds s) 10) 1#16 0x2c#64) 1#64
 
 def executeEncryptBody (s : Arm64.State) : Arm64.State :=
   encryptBitslice (encryptRounds (prepareEncryptRounds s) 10) 1#16 0x2c#64

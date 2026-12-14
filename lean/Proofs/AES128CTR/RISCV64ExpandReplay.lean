@@ -34,7 +34,7 @@ set_option maxRecDepth 8192 in
 theorem expand_leaf_fragments_checked :
     checkFragment .expand 0 ((callerEnter 240).map Op.core) = true ∧
       checkFragment .expand 0x1c expandSetup = true ∧
-      checkFragment .expand 0xf0 ((callerLeave 240).map Op.core) = true := by
+      checkFragment .expand 0x102 ((callerLeave 240).map Op.core) = true := by
   decide +kernel
 
 private theorem copy_word_data (s : CPU) (off : BitVec 64)
@@ -184,7 +184,7 @@ private theorem schedule_permissions (base : BitVec 64) (s t : CPU) {events : Li
 
 set_option maxRecDepth 8192 in
 private theorem finish_schedule_native (base : BitVec 64) (s words : CPU) {earlier : List (List Access)}
-    (pc : words.pc = expandPC base 0xac) (sp : words.reg 2#5 = expandStack s) (key : words.reg 18#5 = s.reg 11#5)
+    (pc : words.pc = expandPC base 0xb8) (sp : words.reg 2#5 = expandStack s) (key : words.reg 18#5 = s.reg 11#5)
     (aligned : base.toNat % 2 = 0) (front : CtrNativeRun base s earlier words)
     (apart : ScheduleDisjoint (scheduleReset.step words))
     (slots : ∀ i : Fin 11, BitsliceLeafSeparation (enterScheduleSlot (runScheduleRounds (scheduleReset.step words) i.val)))
@@ -196,8 +196,8 @@ private theorem finish_schedule_native (base : BitVec 64) (s words : CPU) {earli
     code entry (DataGrants.no_memory _ _ (by decide +kernel))
   rw [reset_step] at reset
   have formula : ready = (words.advance 2).put 19#5 0#64 := (reset_step words).symm.trans (reset_effect words)
-  have cursor : ready.pc = expandPC base 0xae := by
-    rw [formula, Crypto.RISCV64.pc_put, Crypto.RISCV64.pc_advance, pc, expand_pc_plus base 0xac 2]
+  have cursor : ready.pc = expandPC base 0xba := by
+    rw [formula, Crypto.RISCV64.pc_put, Crypto.RISCV64.pc_advance, pc, expand_pc_plus base 0xb8 2]
   have index : ready.reg 19#5 = 0#64 := by rw [formula]; simp (config := {decide := true}) [Crypto.RISCV64.reg_put]
   have stack : ready.reg 2#5 = expandStack s := by
     rw [formula]; simpa (config := {decide := true}) only [Crypto.RISCV64.reg_put, Crypto.RISCV64.reg_advance, if_false] using sp
@@ -229,7 +229,7 @@ private theorem expand_body_native (base : BitVec 64) (s : CPU) (key : AES128Key
   have raw := raw_expansion_effect base opened key 40 (by decide) cursor aligned index initial access.constants access.raw
   have ran : CtrNativeRun base opened (rawExpansionEvents opened 40) words := by simpa only [opened, words, executeExpandRaw] using body
   have through := front.append ran
-  have after : words.pc = expandPC base 0xac := by simpa only [words, executeExpandRaw, opened] using raw.pc
+  have after : words.pc = expandPC base 0xb8 := by simpa only [words, executeExpandRaw, opened] using raw.pc
   have sameStack : words.reg 2#5 = expandStack s := by simpa only [words, executeExpandRaw, opened] using raw.stack.trans stack
   have sameSchedule : words.reg 18#5 = s.reg 11#5 := by simpa only [words, executeExpandRaw, opened] using raw.schedule.trans schedule
   obtain ⟨packed, tailSize⟩ := finish_schedule_native base s words after sameStack sameSchedule aligned through
@@ -313,13 +313,13 @@ theorem expand_public_trace (base : BitVec 64) {s t : CPU} (same : PublicFlow ex
   have reset := public_fragment (ops := [scheduleReset]) (selected := schedulePublicRegisters) (by decide +kernel) words
   have ready : PublicFlow schedulePublicRegisters (expandScheduleStart s) (expandScheduleStart t) := by
     simpa only [expandScheduleStart, reset_step] using reset.2
-  have position : (executeExpandRaw s).pc = expandPC base 0xac := by
+  have position : (executeExpandRaw s).pc = expandPC base 0xb8 := by
     unfold executeExpandRaw
     exact (raw_expansion_effect base (expandPrepare s) keyS 40 (by decide) next aligned index initial a.constants a.raw).pc
   have formula := (reset_step (executeExpandRaw s)).symm.trans (reset_effect (executeExpandRaw s))
-  have cursor : (expandScheduleStart s).pc = expandPC base 0xae := by
+  have cursor : (expandScheduleStart s).pc = expandPC base 0xba := by
     unfold expandScheduleStart
-    rw [formula, Crypto.RISCV64.pc_put, Crypto.RISCV64.pc_advance, position, expand_pc_plus base 0xac 2]
+    rw [formula, Crypto.RISCV64.pc_put, Crypto.RISCV64.pc_advance, position, expand_pc_plus base 0xb8 2]
   have zero : (expandScheduleStart s).reg 19#5 = 0#64 := by
     unfold expandScheduleStart
     rw [formula]

@@ -14,7 +14,7 @@ def encryptBitsliceEntry (s : Arm64.State) (direction : BitVec 16) (displacement
 set_option maxRecDepth 4096 in
 theorem encrypt_bitslice_entry (s : Arm64.State) (direction : BitVec 16) (displacement : BitVec 64) :
     let out := encryptBitsliceEntry s direction displacement
-    bitsliceBuffer out = blocksRegister s ∧ out.readReg64 .x1 = direction.zeroExtend 64 ∧
+    bitsliceBuffer out = blocksRegister s ∧ out.readReg64 .x1 = s.pc + 4#64 + encryptDirectionDisplacement direction ∧
       scheduleRegister out = scheduleRegister s ∧ blocksRegister out = blocksRegister s ∧
       out.mem = s.mem ∧ out.sp = s.sp ∧ out.status = s.status ∧ out.readReg64 .lr = s.pc + 12#64 ∧
       out.pc = s.pc + 8#64 + displacement := by
@@ -39,7 +39,7 @@ attribute [local irreducible] executeBitslice encryptBitsliceEntry
 
 set_option maxRecDepth 4096 in
 theorem encrypt_bitslice_effect (s : Arm64.State) (direction : BitVec 16) (displacement : BitVec 64)
-    (reads : BitsliceReads (encryptBitsliceEntry s direction displacement))
+    (reads : FixedBitsliceReads (encryptBitsliceEntry s direction displacement) (direction.zeroExtend 64))
     (writes : ∀ i : Fin 8, s.mem.canWrite (blocksRegister s + BitVec.ofNat 64 (8 * i.val)) 8 = true) :
     let out := encryptBitslice s direction displacement
     out.mem = writeWords s.mem (blocksRegister s) (fun i => encryptTranspose s direction (Fin.ofNat 8 i)) 8 ∧
@@ -50,12 +50,12 @@ theorem encrypt_bitslice_effect (s : Arm64.State) (direction : BitVec 16) (displ
   have allowed (i : Fin 8) : entry.mem.canWrite (bitsliceBuffer entry + BitVec.ofNat 64 (8 * i.val)) 8 = true := by
     rw [mem, data]
     exact writes i
-  obtain ⟨bytes, ret, stack, live⟩ := bitslice_effect entry reads allowed
+  obtain ⟨bytes, ret, stack, live⟩ := bitslice_effect entry reads.toBitsliceReads allowed
   let frame := bitslice_register_frame entry
   let out := encryptBitslice s direction displacement
   have result : out.mem = writeWords s.mem (blocksRegister s) (fun i => encryptTranspose s direction (Fin.ofNat 8 i)) 8 := by
     change (executeBitslice entry).mem = _
-    rw [bytes, mem, data, mode, encryptTranspose]
+    rw [bytes, reads.value, mem, data, encryptTranspose]
     have zero : direction.zeroExtend 64 = 0#64 ↔ direction = 0#16 := by
       constructor
       · intro equal

@@ -42,10 +42,10 @@ private theorem continue_round (n : Fin 10) (f : Flags) :
 
 theorem encrypt_round_latch_effect (base : Val) (s : Cpu) (n : Fin 10) (live : s.ms = none)
     (index : s.regs.get .r12 = BitVec.ofNat 64 (n.val + 1))
-    (pc : s.rip = encryptPC base 0x59) (loop : canonical (encryptPC base 0x36) = true) :
+    (pc : s.rip = encryptPC base 0x5e) (loop : canonical (encryptPC base 0x3b) = true) :
     let out := execute encryptRoundLatch s
     out.regs = s.regs.set .r12 (BitVec.ofNat 64 (n.val + 2)) ∧ out.mem = s.mem ∧ out.ms = none ∧
-    out.rip = encryptPC base (if n.val + 1 < 10 then 0x36 else 0x62) := by
+    out.rip = encryptPC base (if n.val + 1 < 10 then 0x3b else 0x67) := by
   let count := BitVec.ofNat 64 (n.val + 1)
   let next := BitVec.ofNat 64 (n.val + 2)
   let ready : Cpu := { s with
@@ -56,11 +56,11 @@ theorem encrypt_round_latch_effect (base : Val) (s : Cpu) (n : Fin 10) (live : s
     change step ⟨.bin .cmp .q (.reg .r12) (.imm 10#64), 4⟩ (step ⟨.un .inc .q (.reg .r12), 3⟩ s) = _
     rw [step_inc_reg _ _ live, step_cmp_reg_imm _ _ _ (by exact live)]
     simp [Cpu.getReg, Value.writeView_q, Value.trunc_q, index, increment_round_size, ready, count, next, BitVec.add_assoc]
-  have jump : ready.rip + 2#64 + (-44#64) = encryptPC base 0x36 := by
+  have jump : ready.rip + 2#64 + (-44#64) = encryptPC base 0x3b := by
     change s.rip + 7#64 + 2#64 + (-44#64) = _
     rw [pc, encryptPC, BitVec.add_assoc, BitVec.add_assoc, BitVec.add_assoc]
     rfl
-  have finish : ready.rip + 2#64 = encryptPC base 0x62 := by
+  have finish : ready.rip + 2#64 = encryptPC base 0x67 := by
     change s.rip + 7#64 + 2#64 = _
     rw [pc, encryptPC, BitVec.add_assoc, BitVec.add_assoc]
     rfl

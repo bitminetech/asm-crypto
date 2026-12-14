@@ -34,7 +34,7 @@ structure ScheduleProgress (base : Val) (s out : Cpu) (n : Nat) : Prop where
   stack : out.regs.get .rsp = s.regs.get .rsp
   index : out.regs.get .r12 = BitVec.ofNat 64 n
   live : out.ms = none
-  pc : out.rip = expandPC base (if n < 11 then 0x10c else 0x155)
+  pc : out.rip = expandPC base (if n < 11 then 0x113 else 0x161)
   outside : ∀ p, OutsideSchedule s p → out.mem.read p = s.mem.read p
 
 theorem schedule_shift (r : Fin 11) :
@@ -73,7 +73,7 @@ attribute [local irreducible] executeScheduleRound
 
 set_option maxRecDepth 8192 in
 theorem schedule_prefix_effect (base : Val) (s : Cpu) (n : Nat) (limit : n ≤ 11)
-    (pc : s.rip = expandPC base 0x10c) (live : s.ms = none) (count : s.regs.get .r12 = 0#64)
+    (pc : s.rip = expandPC base 0x113) (live : s.ms = none) (count : s.regs.get .r12 = 0#64)
     (apart : ScheduleDisjoint s)
     (access : ∀ i : Fin 11, i.val < n → ScheduleRoundAccess base (runScheduleRounds s i.val)) : ScheduleProgress base s (runScheduleRounds s n) n := by
   induction n with
@@ -83,7 +83,7 @@ theorem schedule_prefix_effect (base : Val) (s : Cpu) (n : Nat) (limit : n ≤ 1
     let prior := runScheduleRounds s n
     let out := executeScheduleRound prior
     have prev := ih (by omega) (fun i h => access i (by omega))
-    have atLoop : prior.rip = expandPC base 0x10c := by rw [show prior.rip = _ from prev.pc, if_pos (show n < 11 by omega)]
+    have atLoop : prior.rip = expandPC base 0x113 := by rw [show prior.rip = _ from prev.pc, if_pos (show n < 11 by omega)]
     have effect := schedule_round_effect base prior i prev.live atLoop prev.index (access i (Nat.lt_succ_self n))
     obtain ⟨address, wards⟩ := schedule_number prior i prev.index
     have destination : scheduleSlot prior = scheduleAddress s i := by
@@ -121,7 +121,7 @@ theorem schedule_prefix_effect (base : Val) (s : Cpu) (n : Nat) (limit : n ≤ 1
       exact (effect.frame p ⟨data, by rw [prev.stack]; exact safe.scratch⟩).trans (prev.outside p safe)
 
 theorem schedule_loop_effect (base : Val) (s : Cpu) (n : Nat) (limit : n ≤ 11)
-    (pc : s.rip = expandPC base 0x10c) (live : s.ms = none) (count : s.regs.get .r12 = 0#64)
+    (pc : s.rip = expandPC base 0x113) (live : s.ms = none) (count : s.regs.get .r12 = 0#64)
     (access : ∀ i : Fin 11, ScheduleRoundAccess base (runScheduleRounds s i.val))
     (apart : ScheduleDisjoint s) : ScheduleProgress base s (runScheduleRounds s n) n :=
   schedule_prefix_effect base s n limit pc live count apart (fun i _ => access i)

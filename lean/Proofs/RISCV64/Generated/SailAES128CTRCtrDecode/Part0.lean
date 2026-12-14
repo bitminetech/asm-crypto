@@ -205,7 +205,7 @@ private theorem agrees_25 (s : RegisterMachine)
 
 private theorem agrees_26 (s : RegisterMachine)
     (profile : DecodeProfile s) : (ChunkImageDecodeAt aesInstruction Crypto.AES128CTR.RISCV64.decodeChunk Crypto.AES128CTR.RISCV64.ctrInstructions) s 0x26 := by
-  sail_decode32 (0x694000ef#32) in s under profile as aesInstruction
+  sail_decode32 (0x6a4000ef#32) in s under profile as aesInstruction
     agrees ((fun idx => Crypto.AES128CTR.RISCV64.decodeChunk Crypto.AES128CTR.RISCV64.ctrInstructions[idx]!) 0x26)
 
 private theorem agrees_27 (s : RegisterMachine)

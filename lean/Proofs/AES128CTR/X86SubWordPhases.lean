@@ -44,22 +44,21 @@ theorem subword_transpose_effect (base : Val) (s : Cpu) (inverse : Bool) (live :
     (pc : s.rip = expandPC base (subWordTransposeSite inverse).offset)
     (code : canonical (encryptBitslicePC base) = true)
     (ret : canonical (expandPC base (subWordTransposeSite inverse).next) = true)
-    (access : EncryptBitsliceAccess base (enterSubWordCall s (subWordTransposeSite inverse))) :
+    (access : EncryptBitsliceAccess base (enterSubWordCall s (subWordTransposeSite inverse)) inverse) :
     SubWordPhaseResult s (subWordTranspose s inverse) (if inverse then unbitslice else bitslice)
       (expandPC base (subWordTransposeSite inverse).next) := by
   let site := subWordTransposeSite inverse
   let ready := enterSubWordCall s site
   have dest : base + BitVec.ofNat 64 site.callee = encryptBitslicePC base := by cases inverse <;> rfl
-  obtain ⟨called, data, mode, kept⟩ := enter_subword_call_effect base s site live pc (by rwa [dest])
+  obtain ⟨called, data, _, kept⟩ := enter_subword_call_effect base s site live pc (by rwa [dest])
   have call : EncryptCallEffect s ready (expandPC base site.next) (encryptBitslicePC base) := by
     rw [← dest]
     exact called
-  have flag : ready.regs.get .rsi = if inverse then 1#64 else 0#64 := by rw [mode]; cases inverse <;> rfl
   obtain ⟨value, resume, sp, running, nonvolatile, frame⟩ :=
-    encrypt_bitslice_call base s ready (subWordBuffer s) (expandPC base site.next) inverse call data flag access ret
+    encrypt_bitslice_call base s ready (subWordBuffer s) (expandPC base site.next) inverse call data access ret
       (subword_outside_link s)
   have valid : canonical (ready.mem.readSize .q (ready.regs.get .rsp)) = true := by rwa [call.link]
-  obtain ⟨_, _, _, r12, r13, _, _, _, _⟩ := bitslice_leaf_effect ready base call.live call.pc
+  obtain ⟨_, _, _, r12, r13, _, _, _, _, _⟩ := bitslice_leaf_effect ready base call.live call.pc
     access.branches access.literals access.workspace valid
   refine ⟨value, ?_, sp, running, resume, ?_⟩
   · intro r rKeep

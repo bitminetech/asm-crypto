@@ -25,11 +25,11 @@ private theorem expand_skip_condition (n : Fin 40) (flags : Flags) (oracle : Boo
 
 theorem expand_read_and_test_effect (base : Val) (s : Cpu) (n : Fin 40)
     (live : s.ms = none) (pc : s.rip = expandPC base 0x34)
-    (index : s.regs.get .r12 = BitVec.ofNat 64 (n.val + 4)) (skip : canonical (expandPC base 0xf3) = true) :
+    (index : s.regs.get .r12 = BitVec.ofNat 64 (n.val + 4)) (skip : canonical (expandPC base 0xfa) = true) :
     let out := expandReadAndTest s
     out.regs.get .r14 = Value.trunc .d (s.mem.readSize .d (expandWordAddress s (-4#64))) ∧
     (∀ r, r ≠ .r14 → out.regs.get r = s.regs.get r) ∧ out.mem = s.mem ∧ out.ms = none ∧
-    out.rip = expandPC base (if n.val % 4 = 0 then 0x46 else 0xf3) := by
+    out.rip = expandPC base (if n.val % 4 = 0 then 0x46 else 0xfa) := by
   let chosen := step expandPrev s
   have prev := expand_prev_effect s live
   let tested := step expandTest chosen
@@ -48,7 +48,7 @@ theorem expand_read_and_test_effect (base : Val) (s : Cpu) (n : Fin 40)
     change (step expandTest (step expandPrev s)).rip = _
     rw [testedState, show chosen = _ from prev, BitVec.add_assoc]
     rfl
-  have jump : tested.rip + 6#64 + 0xad#64 = expandPC base 0xf3 := by
+  have jump : tested.rip + 6#64 + 0xb4#64 = expandPC base 0xfa := by
     rw [atTest, pc, expandPC, expandPC, BitVec.add_assoc, BitVec.add_assoc, BitVec.add_assoc]
     rfl
   have fall : tested.rip + 6#64 = expandPC base 0x46 := by
@@ -58,7 +58,7 @@ theorem expand_read_and_test_effect (base : Val) (s : Cpu) (n : Fin 40)
     change (step expandTest (step expandPrev s)).regs = _
     rw [testedState, show chosen = _ from prev]
   have mem : tested.mem = s.mem := by change (step expandTest (step expandPrev s)).mem = _; rw [testedState, show chosen = _ from prev]
-  have path : expandReadAndTest s = step ⟨.jcc .ne 0xad#64, 6⟩ tested := rfl
+  have path : expandReadAndTest s = step ⟨.jcc .ne 0xb4#64, 6⟩ tested := rfl
   dsimp only
   rw [path, step_jcc _ _ testedLive (fun _ => by rw [jump]; exact skip), taken]
   have previous : tested.regs.get .r14 = Value.trunc .d (s.mem.readSize .d (expandWordAddress s (-4#64))) := by

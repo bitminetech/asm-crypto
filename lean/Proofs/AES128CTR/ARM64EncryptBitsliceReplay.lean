@@ -48,7 +48,7 @@ def encryptTransposeEvents (s : Arm64.State) (site : EncryptTransposeSite) : Lis
   enterTransposeEvents s site ++ bitsliceEvents (encryptBitsliceEntry s site.mode site.displacement)
 
 theorem encrypt_transpose_event_count (s : Arm64.State) (site : EncryptTransposeSite) :
-    (encryptTransposeEvents s site).length = 161 := by
+    (encryptTransposeEvents s site).length = 163 := by
   simp only [encryptTransposeEvents, enterTransposeEvents, List.length_append, List.length_singleton, decodedEvents_length,
     bitslice_event_count]
   rfl
@@ -85,18 +85,18 @@ private theorem transpose_entry_writes (s : Arm64.State) (site : EncryptTranspos
 theorem encrypt_bitslice_observed (base : BitVec 64) (s : Arm64.State) (site : EncryptTransposeSite)
     (pc : s.pc = CtrRoutine.encrypt.address base + BitVec.ofNat 64 site.offset)
     (live : s.status = .Running) (loaded : CtrCodeLoaded base s.mem)
-    (reads : BitsliceReads (encryptBitsliceEntry s site.mode site.displacement))
+    (reads : FixedBitsliceReads (encryptBitsliceEntry s site.mode site.displacement) (site.mode.zeroExtend 64))
     (writes : ∀ i : Fin 8, s.mem.canWrite (blocksRegister s + BitVec.ofNat 64 (8 * i.val)) 8 = true) :
     CtrNativeRun base s (encryptTransposeEvents s site) (encryptBitslice s site.mode site.displacement) := by
   obtain ⟨start, calledPC⟩ := encrypt_bitslice_start base s site pc live loaded
-  have transform := bitslice_native_observed base _ reads (transpose_entry_writes s site writes)
+  have transform := bitslice_native_observed base _ reads.toBitsliceReads (transpose_entry_writes s site writes)
     calledPC start.done_running (start.keeps_code loaded)
   exact start.append transform
 
 theorem encrypt_bitslice_replay (base : BitVec 64) (s : Arm64.State) (site : EncryptTransposeSite)
     (pc : s.pc = CtrRoutine.encrypt.address base + BitVec.ofNat 64 site.offset)
     (live : s.status = .Running) (loaded : CtrCodeLoaded base s.mem)
-    (reads : BitsliceReads (encryptBitsliceEntry s site.mode site.displacement))
+    (reads : FixedBitsliceReads (encryptBitsliceEntry s site.mode site.displacement) (site.mode.zeroExtend 64))
     (writes : ∀ i : Fin 8, s.mem.canWrite (blocksRegister s + BitVec.ofNat 64 (8 * i.val)) 8 = true) :
     ∃ events : List InstructionObservation, CtrNativeRun base s events (encryptBitslice s site.mode site.displacement) :=
   ⟨encryptTransposeEvents s site, encrypt_bitslice_observed base s site pc live loaded reads writes⟩
@@ -106,8 +106,8 @@ theorem encrypt_transpose_public_trace {base : BitVec 64} {s t : Arm64.State} (s
     (same : PublicRegisters [20#5] s t) (pc : s.pc = CtrRoutine.encrypt.address base + BitVec.ofNat 64 site.offset)
     (liveS : s.status = .Running) (liveT : t.status = .Running)
     (codeS : CtrCodeLoaded base s.mem) (codeT : CtrCodeLoaded base t.mem)
-    (readsS : BitsliceReads (encryptBitsliceEntry s site.mode site.displacement))
-    (readsT : BitsliceReads (encryptBitsliceEntry t site.mode site.displacement))
+    (readsS : FixedBitsliceReads (encryptBitsliceEntry s site.mode site.displacement) (site.mode.zeroExtend 64))
+    (readsT : FixedBitsliceReads (encryptBitsliceEntry t site.mode site.displacement) (site.mode.zeroExtend 64))
     (writesS : ∀ i : Fin 8, s.mem.canWrite (blocksRegister s + BitVec.ofNat 64 (8 * i.val)) 8 = true)
     (writesT : ∀ i : Fin 8, t.mem.canWrite (blocksRegister t + BitVec.ofNat 64 (8 * i.val)) 8 = true) :
     encryptTransposeEvents s site = encryptTransposeEvents t site := by
@@ -130,9 +130,9 @@ theorem encrypt_transpose_public_trace {base : BitVec 64} {s t : Arm64.State} (s
     simp only [List.mem_cons, List.not_mem_nil, or_false] at member
     rcases member with rfl | rfl | rfl
     · exact argS.trans ((same.values 20#5 (by decide)).trans argT.symm)
-    · exact modeS.trans modeT.symm
+    · exact modeS.trans ((congrArg (fun p => p + 4#64 + encryptDirectionDisplacement site.mode) same.pc).trans modeT.symm)
     · exact lrS.trans ((congrArg (· + 12#64) same.pc).trans lrT.symm)
-  have body := bitslice_public_trace ready atS readsS readsT (transpose_entry_writes s site writesS)
+  have body := bitslice_public_trace ready atS readsS.toBitsliceReads readsT.toBitsliceReads (readsS.value.trans readsT.value.symm) (transpose_entry_writes s site writesS)
     (transpose_entry_writes t site writesT) callS.done_running callT.done_running (callS.keeps_code codeS) (callT.keeps_code codeT)
   exact congrArg₂ List.append (congrArg₂ List.append arguments (congrArg (fun event => [event]) branch)) body
 

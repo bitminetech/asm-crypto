@@ -37,7 +37,7 @@ structure Encrypt4PrepareAccess (s : CPU) : Prop where
 set_option maxRecDepth 8192 in
 theorem encrypt4_frame_code_bound :
     (encrypt4Instructions.take 14).mapM decodeChunk = some ((callerEnter 0).map Op.core) ∧
-    (encrypt4Instructions.drop 44).mapM decodeChunk = some ((callerLeave 0).map Op.core) := by
+    (encrypt4Instructions.drop 46).mapM decodeChunk = some ((callerLeave 0).map Op.core) := by
   decide +kernel
 
 theorem encrypt_saved_outside (s : CPU) (p : BitVec 64) (away : 104 ≤ (p - savedBase s).toNat) :
@@ -60,7 +60,7 @@ theorem encrypt4_prepare_effect (base : BitVec 64) (s : CPU) (pc : s.pc = encryp
     readPlanesAt out (encrypt4Buffer s) = xorPlanes (bitslice (readPlanesAt s (encrypt4Buffer s))) (encrypt4Keys s 0) ∧
     readSchedule out = encrypt4Keys s ∧
     encryptScheduleRegister out = s.reg 10#5 ∧ encryptDataRegister out = encrypt4Buffer s ∧
-    out.reg 2#5 = savedBase s ∧ encryptRoundRegister out = 1#64 ∧ out.pc = encryptPC base 0x4e ∧
+    out.reg 2#5 = savedBase s ∧ encryptRoundRegister out = 1#64 ∧ out.pc = encryptPC base 0x54 ∧
     (∀ p, OutsideEncrypt4Work s p → out.mem.cells p = (encryptSavedMemory s).cells p) := by
   let opened := encrypt4Enter s
   let entry := encryptForwardEntry opened
@@ -86,10 +86,10 @@ theorem encrypt4_prepare_effect (base : BitVec 64) (s : CPU) (pc : s.pc = encryp
     rw [show opened.pc = _ from enterPC, pc]
     exact encrypt_pc_plus base 0 28
   have atLeaf := encrypt_forward_call_effect base opened atCall
-  have ret := encrypt_return_even base 0x28 aligned (by decide)
+  have ret := encrypt_return_even base 0x2e aligned (by decide)
   obtain ⟨value, forwardSP, forwardKey, forwardData, forwardPC, forwardFrame⟩ :=
     encrypt_bitslice_call_effect opened entry (opened.reg 11#5) (opened.reg 10#5)
-      (encryptPC base 0x28) (base + BitVec.ofNat 64 bitsliceOffset) false atLeaf access.bitslice ret
+      (encryptPC base 0x2e) (base + BitVec.ofNat 64 bitsliceOffset) false atLeaf access.bitslice ret
   have reset : initial = (packed.advance 2).put 5#5 0#64 := mix_key_reset_effect packed
   have resetRegister (r : Reg) (keep : r ≠ 5#5) : initial.reg r = packed.reg r := by
     rw [reset, Crypto.RISCV64.reg_put, if_neg keep, Crypto.RISCV64.reg_advance]
@@ -107,11 +107,11 @@ theorem encrypt4_prepare_effect (base : BitVec 64) (s : CPU) (pc : s.pc = encryp
     rw [reset]
     simp (config := {decide := true}) [Crypto.RISCV64.reg_put]
   have running := key_loop_effect initial true 8 (by decide) initialIndex access.firstKey
-  have firstPC : finished.pc = encryptPC base 0x4c := by
+  have firstPC : finished.pc = encryptPC base 0x52 := by
     rw [show finished.pc = initial.pc + 34#64 from running.pc, reset]
     change packed.pc + 2#64 + 34#64 = _
     rw [show packed.pc = _ from forwardPC, BitVec.add_assoc]
-    exact encrypt_pc_plus base 0x28 36
+    exact encrypt_pc_plus base 0x2e 36
   have beginRounds : ready = (finished.advance 2).put 19#5 1#64 := encrypt_round_start_effect finished
   have startMem : ready.mem = finished.mem := by rw [beginRounds]; rfl
   have roundArgs (r : Reg) (other : r ≠ 19#5) (keep : mixKeyRegisters r) :
@@ -190,6 +190,6 @@ theorem encrypt4_prepare_effect (base : BitVec 64) (s : CPU) (pc : s.pc = encryp
     simp (config := {decide := true}) [Crypto.RISCV64.reg_put]
   · change ready.pc = _
     rw [show ready.pc = finished.pc + 2#64 from congrArg CPU.pc beginRounds, firstPC]
-    exact encrypt_pc_plus base 0x4c 2
+    exact encrypt_pc_plus base 0x52 2
 
 end Crypto.AES128CTR.RISCV64

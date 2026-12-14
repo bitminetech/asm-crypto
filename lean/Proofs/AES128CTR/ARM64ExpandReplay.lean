@@ -37,12 +37,12 @@ def expandEvents (s : Arm64.State) : List InstructionObservation :=
   (decodedEvents (callerEnter expandCallLocals) s ++ expandBodyEvents (expandCallEntry s)) ++
     decodedEvents (callerLeave expandCallLocals) (expandCallBody s)
 
-def expandBudget : Nat := 8 + (6 + 40 * rawWordBudget + 1 + 11 * 170) + 8
+def expandBudget : Nat := 8 + (6 + 40 * rawWordBudget + 1 + 11 * 172) + 8
 
 theorem expand_event_bound (s : Arm64.State) : (expandEvents s).length ≤ expandBudget := by
   simp only [expandEvents, expandBodyEvents, List.length_append, List.length_singleton, decodedEvents_length, schedule_event_count]
   exact Nat.add_le_add_right (Nat.add_le_add_left (Nat.add_le_add_right (Nat.add_le_add_right
-    (Nat.add_le_add_left (raw_expansion_event_bound (expandInitialState (expandCallEntry s)) 40) 6) 1) (11 * 170)) 8) 8
+    (Nat.add_le_add_left (raw_expansion_event_bound (expandInitialState (expandCallEntry s)) 40) 6) 1) (11 * 172)) 8) 8
 
 theorem expansion_initial_words (s : Arm64.State) (key : AES128Key)
     (aligned : s.spAligned = true) (low : s.mem.canRead (s.readReg64 .x0) 8 = true)

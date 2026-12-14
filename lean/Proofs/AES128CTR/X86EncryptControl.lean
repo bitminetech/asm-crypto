@@ -10,22 +10,34 @@ open Crypto.Keccak256 (byteLength)
 
 def encryptPC (base : Val) (offset : Nat) : Val := base + BitVec.ofNat 64 (encrypt4Offset + offset)
 
+def bitsliceDirectionAddress (base : Val) (inverse : Bool) : Val :=
+  base + BitVec.ofNat 64 (literalsOffset + (if inverse then 160 else 152))
+
+def bitsliceDirectionArgument (displacement : Val) : Instr :=
+  ⟨.lea .q .rsi {ripRel := true, disp := displacement}, 7⟩
+
+theorem bitslice_direction_argument_effect (s : Cpu) (displacement : Val) (live : s.ms = none) :
+    step (bitsliceDirectionArgument displacement) s =
+      { s with regs := s.regs.set .rsi (s.rip + 7#64 + displacement), rip := s.rip + 7#64 } := by
+  rw [bitsliceDirectionArgument, step_lea _ _ _ live rfl]
+  simp [Ea.offset, Value.writeView_q, BitVec.add_comm]
+
 def forwardBitsliceArgs : List Instr :=
-  [move .rbx .rdi, move .rbp .rsi, move .rdi .rbp, ⟨.bin .xor .d (.reg .rsi) (.reg .rsi), 2⟩]
-def forwardBitsliceCall : Instr := ⟨.call (.rel 0x62#64), 5⟩
+  [move .rbx .rdi, move .rbp .rsi, move .rdi .rbp, bitsliceDirectionArgument 0x11e2#64]
+def forwardBitsliceCall : Instr := ⟨.call (.rel 0x6d#64), 5⟩
 def startRound : Instr := ⟨.mov .d (.reg .r12) (.imm 1#64), 6⟩
 def encryptSboxArgs : List Instr := [move .rdi .rbp]
-def encryptSboxCall : Instr := ⟨.call (.rel 0x5c2#64), 5⟩
+def encryptSboxCall : Instr := ⟨.call (.rel 0x5cd#64), 5⟩
 def encryptMixArgs : List Instr :=
   [move .rdi .rbp, move .rsi .r12, ⟨.shift .shl .q (.reg .rsi) (.imm8 6#8), 4⟩,
    ⟨.bin .add .q (.reg .rsi) (.reg .rbx), 3⟩, ⟨.bin .xor .d (.reg .rdx) (.reg .rdx), 2⟩,
    ⟨.bin .cmp .q (.reg .r12) (.imm 10#64), 4⟩, ⟨.setcc .ne (.reg .rdx), 3⟩]
-def encryptMixCall : Instr := ⟨.call (.rel 0xea7#64), 5⟩
+def encryptMixCall : Instr := ⟨.call (.rel 0xeb2#64), 5⟩
 def encryptRoundLatch : List Instr :=
   [⟨.un .inc .q (.reg .r12), 3⟩, ⟨.bin .cmp .q (.reg .r12) (.imm 10#64), 4⟩,
    ⟨.jcc .be (-44#64), 2⟩]
-def inverseBitsliceArgs : List Instr := [move .rdi .rbp, immediate .rsi 1#64]
-def inverseBitsliceCall : Instr := ⟨.call (.rel 0x11#64), 5⟩
+def inverseBitsliceArgs : List Instr := [move .rdi .rbp, bitsliceDirectionArgument 0x1197#64]
+def inverseBitsliceCall : Instr := ⟨.call (.rel 0x1a#64), 5⟩
 
 set_option maxRecDepth 8192 in
 theorem encrypt_control_bound :
@@ -39,21 +51,21 @@ theorem encrypt_control_bound :
   decide +kernel
 
 theorem encrypt_call_targets :
-    BitVec.ofNat 64 encrypt4Offset + (0x19#64 + 5#64 + 0x62#64) = BitVec.ofNat 64 bitsliceOffset ∧
-    BitVec.ofNat 64 encrypt4Offset + (0x39#64 + 5#64 + 0x5c2#64) = BitVec.ofNat 64 sboxOffset ∧
-    BitVec.ofNat 64 encrypt4Offset + (0x54#64 + 5#64 + 0xea7#64) = BitVec.ofNat 64 mixOffset ∧
-    BitVec.ofNat 64 encrypt4Offset + (0x6a#64 + 5#64 + 0x11#64) = BitVec.ofNat 64 bitsliceOffset := by
+    BitVec.ofNat 64 encrypt4Offset + (0x1e#64 + 5#64 + 0x6d#64) = BitVec.ofNat 64 bitsliceOffset ∧
+    BitVec.ofNat 64 encrypt4Offset + (0x3e#64 + 5#64 + 0x5cd#64) = BitVec.ofNat 64 sboxOffset ∧
+    BitVec.ofNat 64 encrypt4Offset + (0x59#64 + 5#64 + 0xeb2#64) = BitVec.ofNat 64 mixOffset ∧
+    BitVec.ofNat 64 encrypt4Offset + (0x71#64 + 5#64 + 0x1a#64) = BitVec.ofNat 64 bitsliceOffset := by
   decide +kernel
 
 theorem forward_bitslice_arguments (s : Cpu) (live : s.ms = none) :
     let out := execute forwardBitsliceArgs s
     out.regs.get .rbx = s.regs.get .rdi ∧ out.regs.get .rbp = s.regs.get .rsi ∧
-    out.regs.get .rdi = s.regs.get .rsi ∧ out.regs.get .rsi = 0#64 ∧
+    out.regs.get .rdi = s.regs.get .rsi ∧ out.regs.get .rsi = s.rip + 16#64 + 0x11e2#64 ∧
     (∀ r, r ≠ .rbx → r ≠ .rbp → r ≠ .rdi → r ≠ .rsi → out.regs.get r = s.regs.get r) ∧
-    out.mem = s.mem ∧ out.ms = none ∧ out.rip = s.rip + 11#64 := by
+    out.mem = s.mem ∧ out.ms = none ∧ out.rip = s.rip + 16#64 := by
   simp only [forwardBitsliceArgs, execute, List.foldl_cons, List.foldl_nil]
   rw [move_effect _ .rbx .rdi live, move_effect _ .rbp .rsi (by exact live),
-    move_effect _ .rdi .rbp (by exact live), step_xor_reg_reg .d .rsi .rsi (by exact live)]
+    move_effect _ .rdi .rbp (by exact live), bitslice_direction_argument_effect _ _ (by exact live)]
   simp (config := {decide := true}) [Cpu.getReg, Value.writeView, Value.trunc, Size.mask, live, BitVec.add_assoc]
   intro r a b c d
   simp only [Regs.get_set_ne _ _ _ _ (Ne.symm a), Regs.get_set_ne _ _ _ _ (Ne.symm b),

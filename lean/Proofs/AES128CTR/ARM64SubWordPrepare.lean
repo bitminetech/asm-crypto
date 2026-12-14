@@ -18,8 +18,11 @@ def clearSubWordCode : List Arm64.Instr :=
   [clearSubWordPair 0, clearSubWordPair 1, clearSubWordPair 2, clearSubWordPair 3]
 def storeSubWord : Arm64.Instr := .str .W32 .x23 (.Offset .sp 176#64)
 
+def subWordDirectionDisplacement (mode : BitVec 16) : BitVec 64 :=
+  if mode = 0#16 then 0xe2c#64 else 0xe20#64
+
 def subWordArguments (mode : BitVec 16) : List Arm64.Instr :=
-  [.addSubImm .W64 .ADD .x0 .sp 176#12 false, .moveWide .W64 .MOVZ .x1 mode 0]
+  [.addSubImm .W64 .ADD .x0 .sp 176#12 false, .adr false .x1 (subWordDirectionDisplacement mode)]
 
 def subWordSboxArgument : Arm64.Instr := .addSubImm .W64 .ADD .x0 .sp 176#12 false
 
@@ -32,7 +35,7 @@ theorem subword_prepare_bound :
 
 theorem subword_arguments_effect (s : Arm64.State) (mode : BitVec 16) :
     let out := runDecoded (subWordArguments mode) s
-    out.readReg64 .x0 = subWordBuffer s ∧ out.readReg64 .x1 = mode.zeroExtend 64 ∧
+    out.readReg64 .x0 = subWordBuffer s ∧ out.readReg64 .x1 = s.pc + 4#64 + subWordDirectionDisplacement mode ∧
       out.mem = s.mem ∧ out.sp = s.sp ∧ out.status = s.status ∧ out.pc = s.pc + 8#64 ∧
       out.readReg64 .x22 = s.readReg64 .x22 := by
   simp (config := {decide := true}) [subWordArguments, subWordBuffer, runDecoded, Arm64.execInstWithSvc,

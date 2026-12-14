@@ -18,10 +18,10 @@ set_option maxRecDepth 8192 in
 theorem encrypt_leaf_fragments_checked :
     checkFragment .encrypt 0 ((callerEnter 0).map Op.core) = true ∧
     checkFragment .encrypt 0x1c (encryptForwardArguments ++ [encryptForwardCall]) = true ∧
-    checkFragment .encrypt 0x28 [mixKeyReset] = true ∧
-    checkFragment .encrypt 0x4c [encryptRoundStart] = true ∧
-    checkFragment .encrypt 0x70 (encryptInverseArguments ++ [encryptInverseCall]) = true ∧
-    checkFragment .encrypt 0x78 ((callerLeave 0).map Op.core) = true := by
+    checkFragment .encrypt 0x2e [mixKeyReset] = true ∧
+    checkFragment .encrypt 0x52 [encryptRoundStart] = true ∧
+    checkFragment .encrypt 0x76 (encryptInverseArguments ++ [encryptInverseCall]) = true ∧
+    checkFragment .encrypt 0x84 ((callerLeave 0).map Op.core) = true := by
   decide +kernel
 
 private theorem forward_code (s : CPU) :
@@ -93,7 +93,7 @@ private theorem encrypt_forward_native (base : BitVec 64) (s : CPU) (pc : s.pc =
     (aligned : base.toNat % 2 = 0) (access : Encrypt4PrepareAccess s) (perms : Encrypt4Permissions s)
     (code : CtrCodeLoaded base s.mem) (entry : CodeExecutable base s) :
     CtrNativeRun base s (encryptForwardEvents s) (encrypt4Forward s) ∧ (encryptForwardEvents s).length ≤ 19 + bitsliceInstructions.length ∧
-      (encrypt4Forward s).pc = encryptPC base 0x28 ∧
+      (encrypt4Forward s).pc = encryptPC base 0x2e ∧
       (encrypt4Forward s).reg 9#5 = s.reg 10#5 ∧ (encrypt4Forward s).reg 18#5 = encrypt4Buffer s := by
   let opened := encrypt4Enter s
   let arg := encryptForwardEntry opened
@@ -120,8 +120,8 @@ private theorem encrypt_forward_native (base : BitVec 64) (s : CPU) (pc : s.pc =
   have rights := transpose_permits base front (call.sp.trans sp) (call.buffer.trans data) perms
   obtain ⟨transposed, bodySize⟩ := bitslice_native_observed base arg call.cursor rights (front.keeps_code code) (front.keeps_exec entry)
   obtain ⟨_, _, keyReg, dataReg, next, _⟩ := encrypt_bitslice_call_effect opened arg (opened.reg 11#5) (opened.reg 10#5)
-    (encryptPC base 0x28) (CtrRoutine.bitslice.address base) false call access.bitslice
-    (encrypt_return_even base 0x28 aligned (by decide))
+    (encryptPC base 0x2e) (CtrRoutine.bitslice.address base) false call access.bitslice
+    (encrypt_return_even base 0x2e aligned (by decide))
   refine ⟨front.append transposed, ?_, next, keyReg.trans key, dataReg.trans data⟩
   simp only [encryptForwardEvents, List.length_append, observations_length,
     show ((callerEnter 0).map Op.core).length = 14 by decide +kernel, show (encryptForwardArguments ++ [encryptForwardCall]).length = 5 by rfl]
@@ -129,7 +129,7 @@ private theorem encrypt_forward_native (base : BitVec 64) (s : CPU) (pc : s.pc =
   omega
 
 set_option maxRecDepth 8192 in
-private theorem first_key_native (base : BitVec 64) (s packed : CPU) (pc : packed.pc = encryptPC base 0x28)
+private theorem first_key_native (base : BitVec 64) (s packed : CPU) (pc : packed.pc = encryptPC base 0x2e)
     (key : packed.reg 9#5 = s.reg 10#5) (data : packed.reg 18#5 = encrypt4Buffer s)
     (apart : MixKeySeparation (mixKeyReset.step packed) true)
     (read : ∀ i : Fin 8, (Access.read (mixLaneAddress (encrypt4Buffer s) i) .double).permitted packed.mem = true)
@@ -144,8 +144,8 @@ private theorem first_key_native (base : BitVec 64) (s packed : CPU) (pc : packe
   rw [reset_code] at started
   have setup := mix_key_reset_effect packed
   have atKey : ready.pc = keyLoopPC base true := by
-    rw [show ready = _ from setup, Crypto.RISCV64.pc_put, Crypto.RISCV64.pc_advance, pc, encrypt_pc_plus base 0x28 2]
-    exact encrypt_at base 0x2a
+    rw [show ready = _ from setup, Crypto.RISCV64.pc_put, Crypto.RISCV64.pc_advance, pc, encrypt_pc_plus base 0x2e 2]
+    exact encrypt_at base 0x30
   have reset : ready.reg 5#5 = 0#64 := by rw [show ready = _ from setup]; simp (config := {decide := true}) [Crypto.RISCV64.reg_put]
   have keyReg : ready.reg 9#5 = s.reg 10#5 := by
     rw [show ready = _ from setup]
@@ -164,10 +164,10 @@ private theorem first_key_native (base : BitVec 64) (s packed : CPU) (pc : packe
   obtain ⟨ran, bodySize⟩ := key_loop_observed base ready true atKey reset apart rights
     (started.keeps_code code) (started.keeps_exec entry) 8 (by decide)
   have through := started.append ran
-  have atStart : (runKeyLoop ready true 8).pc = encryptPC base 0x4c := by
+  have atStart : (runKeyLoop ready true 8).pc = encryptPC base 0x52 := by
     have effect := key_loop_effect ready true 8 (by decide) reset apart
-    have keyPC : ready.pc = encryptPC base 0x2a := atKey.trans (encrypt_at base 0x2a).symm
-    rw [effect.pc, keyPC, if_neg (by decide : ¬ 8 < 8), encrypt_pc_plus base 0x2a 34]
+    have keyPC : ready.pc = encryptPC base 0x30 := atKey.trans (encrypt_at base 0x30).symm
+    rw [effect.pc, keyPC, if_neg (by decide : ¬ 8 < 8), encrypt_pc_plus base 0x30 34]
   have last := fragment_observed encrypt_leaf_fragments_checked.2.2.2.1
     (atStart.trans (encrypt_at base _)) (through.keeps_code code) (through.keeps_exec entry)
     (DataGrants.no_memory _ _ (by decide +kernel))
@@ -195,7 +195,7 @@ attribute [local irreducible] executeEncryptRound
 
 set_option maxRecDepth 8192 in
 private theorem encrypt_rounds_native (base : BitVec 64) (s : CPU) (first : encryptRoundRegister s = 1#64)
-    (pc : s.pc = encryptPC base 0x4e) (aligned : base.toNat % 2 = 0)
+    (pc : s.pc = encryptPC base 0x54) (aligned : base.toNat % 2 = 0)
     (access : ∀ r : Fin 10, EncryptRoundAccess (runEncryptRounds s r.val) r) (apart : EncryptScheduleOutside s)
     (stackRead : ∀ i : Fin 40, (Access.read (s.reg 2#5 - 320#64 + BitVec.ofNat 64 (8 * i.val)) .double).permitted s.mem = true)
     (stackWrite : ∀ i : Fin 40, (Access.write (s.reg 2#5 - 320#64 + BitVec.ofNat 64 (8 * i.val)) .double).permitted s.mem = true)
@@ -213,7 +213,7 @@ private theorem encrypt_rounds_native (base : BitVec 64) (s : CPU) (first : encr
     obtain ⟨front, headSize⟩ := ih (by omega)
     obtain ⟨_, key, data, index, stack, cursor, _⟩ :=
       encrypt_rounds_effect base s first pc aligned access apart n (by omega)
-    have next : prior.pc = encryptPC base 0x4e := by rw [show prior.pc = _ from cursor, if_pos (by omega : n < 10)]
+    have next : prior.pc = encryptPC base 0x54 := by rw [show prior.pc = _ from cursor, if_pos (by omega : n < 10)]
     have schedule : encryptRoundKey prior round = encryptRoundKey s round := by unfold encryptRoundKey; rw [show prior.reg 9#5 = _ from key]; rfl
     have permissions : EncryptRoundPermissions prior round := by
       constructor <;> intro i
@@ -234,12 +234,12 @@ attribute [local irreducible] runEncryptRounds encrypt4AtRounds
 
 set_option maxRecDepth 8192 in
 private theorem inverse_native (base : BitVec 64) (s rounds : CPU) (aligned : base.toNat % 2 = 0)
-    (pc : rounds.pc = encryptPC base 0x70) (stack : rounds.reg 2#5 = savedBase s)
+    (pc : rounds.pc = encryptPC base 0x76) (stack : rounds.reg 2#5 = savedBase s)
     (data : encryptDataRegister rounds = encrypt4Buffer s) (inverse : BitsliceLeafSeparation (encryptInverseEntry rounds))
     (code : CtrCodeLoaded base rounds.mem) (entry : CodeExecutable base rounds)
     {head : List (List Access)} (front : CtrNativeRun base s head rounds) (perms : Encrypt4Permissions s) :
     CtrNativeRun base rounds (inverseEvents rounds) (executeBitslice (encryptInverseEntry rounds)) ∧
-      (executeBitslice (encryptInverseEntry rounds)).pc = encryptPC base 0x78 ∧
+      (executeBitslice (encryptInverseEntry rounds)).pc = encryptPC base 0x84 ∧
       (inverseEvents rounds).length ≤ 3 + bitsliceInstructions.length := by
   let ready := encryptInverseEntry rounds
   have called := fragment_observed encrypt_leaf_fragments_checked.2.2.2.2.1
@@ -251,8 +251,8 @@ private theorem inverse_native (base : BitVec 64) (s rounds : CPU) (aligned : ba
     (call.sp.trans stack) (call.buffer.trans data) perms
   obtain ⟨transposed, bodySize⟩ := bitslice_native_observed base ready call.cursor rights (called.keeps_code code) (called.keeps_exec entry)
   have ret := (bitslice_leaf_effect ready inverse).2.1
-  have even := encrypt_return_even base 0x78 aligned (by decide)
-  have afterInverse : (executeBitslice ready).pc = encryptPC base 0x78 := by
+  have even := encrypt_return_even base 0x84 aligned (by decide)
+  have afterInverse : (executeBitslice ready).pc = encryptPC base 0x84 := by
     rw [ret, call.returnAddress]
     exact Crypto.HMACSHA256.RISCV64.aligned_link _ even
   refine ⟨called.append transposed, afterInverse, ?_⟩
@@ -263,7 +263,7 @@ private theorem inverse_native (base : BitVec 64) (s rounds : CPU) (aligned : ba
 set_option maxRecDepth 8192 in
 private theorem encrypt_body_native (base : BitVec 64) (s started : CPU)
     (aligned : base.toNat % 2 = 0) (first : encryptRoundRegister started = 1#64)
-    (pc : started.pc = encryptPC base 0x4e) (schedule : encryptScheduleRegister started = s.reg 10#5)
+    (pc : started.pc = encryptPC base 0x54) (schedule : encryptScheduleRegister started = s.reg 10#5)
     (buffer : encryptDataRegister started = encrypt4Buffer s) (sp : started.reg 2#5 = savedBase s)
     (access : ∀ r : Fin 10, EncryptRoundAccess (runEncryptRounds started r.val) r)
     (apart : ∀ (r : Fin 11) (i j : Fin 8),
@@ -272,7 +272,7 @@ private theorem encrypt_body_native (base : BitVec 64) (s started : CPU)
     (code : CtrCodeLoaded base started.mem) (entry : CodeExecutable base started)
     {head : List (List Access)} (front : CtrNativeRun base s head started) (perms : Encrypt4Permissions s) :
     CtrNativeRun base started (encryptBodyEvents started) (executeBitslice (encryptInverseEntry (runEncryptRounds started 10))) ∧
-      (executeBitslice (encryptInverseEntry (runEncryptRounds started 10))).pc = encryptPC base 0x78 ∧
+      (executeBitslice (encryptInverseEntry (runEncryptRounds started 10))).pc = encryptPC base 0x84 ∧
       (encryptBodyEvents started).length ≤ 10 * roundBudget + 3 + bitsliceInstructions.length := by
   let rounds := runEncryptRounds started 10
   have frame : EncryptScheduleOutside started := by
@@ -293,7 +293,7 @@ private theorem encrypt_body_native (base : BitVec 64) (s started : CPU)
     (fun i => by rw [buffer]; exact front.permitted_after _ (perms.dataWrite i))
     readKey code entry 10 (by decide)
   obtain ⟨_, _, data, _, stack, cursor, _⟩ := encrypt_rounds_effect base started first pc aligned access frame 10 (by decide)
-  have atInverse : rounds.pc = encryptPC base 0x70 := cursor
+  have atInverse : rounds.pc = encryptPC base 0x76 := cursor
 
   obtain ⟨back, finished, tailSize⟩ := inverse_native base s rounds aligned atInverse (stack.trans sp) (data.trans buffer)
     inverse (ran.keeps_code code) (ran.keeps_exec entry) (front.append ran) perms
@@ -311,7 +311,7 @@ theorem encrypt4_observed (base : BitVec 64) (s : CPU) (pc : s.pc = encryptPC ba
     access.inverse (front.keeps_code code) (front.keeps_exec entry) front perms
   have done : CtrNativeRun base s (encryptPrepareEvents s ++ encryptBodyEvents (encrypt4AtRounds s)) (encrypt4Inverse s) := by
     simpa only [encrypt4Inverse, encrypt4Rounds] using front.append body
-  have atReturn : (encrypt4Inverse s).pc = encryptPC base 0x78 := by
+  have atReturn : (encrypt4Inverse s).pc = encryptPC base 0x84 := by
     simpa only [encrypt4Inverse, encrypt4Rounds] using inversePC
   have afterSP : (encrypt4Inverse s).reg 2#5 = savedBase s := (encrypt4_body_effect base s pc aligned access).2.1
   have canRead (slot : FrameSlot) (hit : slot ∈ frameSlots) :
@@ -335,8 +335,8 @@ theorem encrypt4_native (base : BitVec 64) (s : CPU) (pc : s.pc = encryptPC base
 def encryptPublicRegisters : List Reg := [0#5, 2#5, 10#5, 11#5]
 
 private theorem transpose_call_public {s t outS outT : CPU} {dataS dataT keyS keyT link entry : BitVec 64} {inverse : Bool}
-    (a : EncryptTransposeCall s outS dataS keyS link entry inverse)
-    (b : EncryptTransposeCall t outT dataT keyT link entry inverse)
+    (a : EncryptTransposeCall s outS dataS keyS link entry direction inverse)
+    (b : EncryptTransposeCall t outT dataT keyT link entry direction inverse)
     (sp : s.reg 2#5 = t.reg 2#5) (data : dataS = dataT) :
     PublicFlow bitslicePublicRegs outS outT := by
   refine ⟨a.cursor.trans b.cursor.symm, ?_⟩
@@ -371,7 +371,7 @@ private theorem encrypt_forward_public (base : BitVec 64) {s t : CPU} (same : Pu
   have callT := encrypt_forward_call_effect base enteredT atT
   have packed := bitslice_public_trace (transpose_call_public callS callT
     (opened.regs 2#5 (by simp [encryptPublicRegisters])) (opened.regs 11#5 (by simp [encryptPublicRegisters])))
-  have even := encrypt_return_even base 0x28 aligned (by decide)
+  have even := encrypt_return_even base 0x2e aligned (by decide)
   obtain ⟨_, spS, keyS, dataS, cursorS, _⟩ := encrypt_bitslice_call_effect enteredS _ _ _ _ _ false callS a.bitslice even
   obtain ⟨_, spT, keyT, dataT, cursorT, _⟩ := encrypt_bitslice_call_effect enteredT _ _ _ _ _ false callT b.bitslice even
   refine ⟨congrArg₂ List.append (congrArg₂ List.append saved.1 args.1) packed, cursorS.trans cursorT.symm, ?_⟩
@@ -396,7 +396,7 @@ private theorem first_key_public {s t : CPU} (same : PublicFlow [0#5, 2#5, 9#5, 
 
 set_option maxRecDepth 8192 in
 private theorem encrypt_rounds_public (base : BitVec 64) {s t : CPU} (same : PublicFlow encryptRoundPublicRegisters s t)
-    (first : encryptRoundRegister s = 1#64) (pc : s.pc = encryptPC base 0x4e) (aligned : base.toNat % 2 = 0)
+    (first : encryptRoundRegister s = 1#64) (pc : s.pc = encryptPC base 0x54) (aligned : base.toNat % 2 = 0)
     (a : ∀ r : Fin 10, EncryptRoundAccess (runEncryptRounds s r.val) r) (b : ∀ r : Fin 10, EncryptRoundAccess (runEncryptRounds t r.val) r)
     (apart : EncryptScheduleOutside s) (n : Nat) (bound : n ≤ 10) :
     encryptRoundsEvents s n = encryptRoundsEvents t n ∧
@@ -407,12 +407,12 @@ private theorem encrypt_rounds_public (base : BitVec 64) {s t : CPU} (same : Pub
     let round : Fin 10 := ⟨n, by omega⟩
     have flow := ih (by omega)
     obtain ⟨_, _, _, idx, _, cursor, _⟩ := encrypt_rounds_effect base s first pc aligned a apart n (by omega)
-    have position : (runEncryptRounds s n).pc = encryptPC base 0x4e := by rw [cursor, if_pos (by omega : n < 10)]
+    have position : (runEncryptRounds s n).pc = encryptPC base 0x54 := by rw [cursor, if_pos (by omega : n < 10)]
     have phase := encrypt_round_public_trace base round flow.2 position aligned idx (a round) (b round)
     exact ⟨congrArg₂ List.append flow.1 phase.1, by simpa only [runEncryptRounds] using phase.2⟩
 
 private theorem encrypt_inverse_public (base : BitVec 64) {s t : CPU} (same : PublicFlow encryptRoundPublicRegisters s t)
-    (pc : s.pc = encryptPC base 0x70) :
+    (pc : s.pc = encryptPC base 0x76) :
     inverseEvents s = inverseEvents t := by
   have init := public_fragment (ops := encryptInverseArguments ++ [encryptInverseCall]) (selected := []) (by decide +kernel) same
   have argsS := encrypt_inverse_call_effect base s pc
@@ -424,7 +424,7 @@ private theorem encrypt_inverse_public (base : BitVec 64) {s t : CPU} (same : Pu
 set_option maxRecDepth 8192 in
 private theorem encrypt_epilogue_public (base : BitVec 64) {s t : CPU} (same : PublicFlow encryptPublicRegisters s t)
     (pc : s.pc = encryptPC base 0) (aligned : base.toNat % 2 = 0) (a : Encrypt4Access s) (b : Encrypt4Access t)
-    (pcS : (encrypt4Inverse s).pc = encryptPC base 0x78) (pcT : (encrypt4Inverse t).pc = encryptPC base 0x78) :
+    (pcS : (encrypt4Inverse s).pc = encryptPC base 0x84) (pcT : (encrypt4Inverse t).pc = encryptPC base 0x84) :
     observations ((callerLeave 0).map Op.core) (encrypt4Inverse s) =
       observations ((callerLeave 0).map Op.core) (encrypt4Inverse t) := by
   let restore := ((callerLeave 0).map Op.core).take 14
@@ -461,15 +461,15 @@ theorem encrypt4_public_trace (base : BitVec 64) {s t : CPU} (same : PublicFlow 
     · rw [data]; exact (a.prepare.scheduleOutside r i j).1.buffer
     · rw [sp]; exact (a.prepare.scheduleOutside r i j).1.stack
   have rounds := encrypt_rounds_public base ready index start aligned a.round b.round apart 10 (by decide)
-  have endRounds : (runEncryptRounds (encrypt4AtRounds s) 10).pc = encryptPC base 0x70 :=
+  have endRounds : (runEncryptRounds (encrypt4AtRounds s) 10).pc = encryptPC base 0x76 :=
     (encrypt_rounds_effect base _ index start aligned a.round apart 10 (by decide)).2.2.2.2.2.1
   have inverse := encrypt_inverse_public base rounds.2 endRounds
-  have after {u : CPU} (position : (runEncryptRounds (encrypt4AtRounds u) 10).pc = encryptPC base 0x70)
-      (access : Encrypt4Access u) : (encrypt4Inverse u).pc = encryptPC base 0x78 := by
+  have after {u : CPU} (position : (runEncryptRounds (encrypt4AtRounds u) 10).pc = encryptPC base 0x76)
+      (access : Encrypt4Access u) : (encrypt4Inverse u).pc = encryptPC base 0x84 := by
     unfold encrypt4Inverse encrypt4Rounds
     rw [(bitslice_leaf_effect (encryptInverseEntry (runEncryptRounds (encrypt4AtRounds u) 10)) access.inverse).2.1,
       (encrypt_inverse_call_effect base _ position).returnAddress]
-    exact Crypto.HMACSHA256.RISCV64.aligned_link _ (encrypt_return_even base 0x78 aligned (by decide))
+    exact Crypto.HMACSHA256.RISCV64.aligned_link _ (encrypt_return_even base 0x84 aligned (by decide))
   have finish := encrypt_epilogue_public base same pc aligned a b (after endRounds a)
     (after (rounds.2.pc.symm.trans endRounds) b)
   exact congrArg₂ List.append (congrArg₂ List.append (congrArg₂ List.append front.1 first.1) (congrArg₂ List.append rounds.1 inverse)) finish

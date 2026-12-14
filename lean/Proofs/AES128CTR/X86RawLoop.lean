@@ -25,7 +25,7 @@ structure RawExpansionProgress (base : Val) (s out : Cpu) (key : AES128Key) (n :
   roundConstant : out.regs.get .r13 = s.regs.get .r13 + BitVec.ofNat 64 ((n + 3) / 4)
   stack : out.regs.get .rsp = s.regs.get .rsp
   running : out.ms = none
-  pc : out.rip = expandPC base (if n < 40 then 0x34 else 0x109)
+  pc : out.rip = expandPC base (if n < 40 then 0x34 else 0x110)
   exterior : ∀ p, OutsideRawExpansion s p → out.mem.read p = s.mem.read p
 
 private theorem raw_outside_after {s out : Cpu} (sp : out.regs.get .rsp = s.regs.get .rsp)

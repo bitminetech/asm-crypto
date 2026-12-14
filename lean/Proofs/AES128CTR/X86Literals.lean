@@ -61,6 +61,18 @@ private theorem loaded_word (base : Val) (mem : Mem) (loaded : CtrLiteralsLoaded
   have index : 8 * j.val + bit % 8 = bit := by dsimp [j]; omega
   rwa [index] at same
 
+theorem loaded_bitslice_direction (base : Val) (mem : Mem) (loaded : CtrLiteralsLoaded base mem)
+    (inverse : Bool) :
+    mem.readSize .q (bitsliceDirectionAddress base inverse) = if inverse then 1#64 else 0#64 := by
+  cases inverse
+  · exact loaded_word base mem loaded 152 (by decide) _ (by decide +kernel)
+  · exact loaded_word base mem loaded 160 (by decide) _ (by decide +kernel)
+
+theorem bitslice_direction_slice (base : Val) (inverse : Bool) :
+    Crypto.HMACSHA256.regionSlice (literalRegion base) (if inverse then 160 else 152) 8 =
+      ⟨bitsliceDirectionAddress base inverse, 8⟩ := by
+  simp [Crypto.HMACSHA256.regionSlice, literalRegion, bitsliceDirectionAddress, BitVec.ofNat_add, BitVec.add_assoc]
+
 theorem loaded_bitslice_literals (base : Val) (mem : Mem) (loaded : CtrLiteralsLoaded base mem) :
     BitsliceLiterals base mem := by
   constructor
@@ -68,12 +80,12 @@ theorem loaded_bitslice_literals (base : Val) (mem : Mem) (loaded : CtrLiteralsL
     have octets (j : Fin 8) : (swapMask i).extractLsb' (8 * j.val) 8 =
         literals[(48 + 8 * i.val) + j.val]!.toBitVec := by revert i j; decide +kernel
     rw [bitMaskOffset, Nat.add_assoc]
-    exact loaded_word base mem loaded _ (by have := i.isLt; change 48 + 8 * i.val + 8 ≤ 146; omega) _ octets
+    exact loaded_word base mem loaded _ (by have := i.isLt; change 48 + 8 * i.val + 8 ≤ 168; omega) _ octets
   · intro i
     have octets (j : Fin 8) : (byteSwapAt i).mask.extractLsb' (8 * j.val) 8 =
         literals[(72 + 8 * (i.val / 4)) + j.val]!.toBitVec := by revert i j; decide +kernel
     rw [byteMaskOffset, Nat.add_assoc]
-    exact loaded_word base mem loaded _ (by have := i.isLt; change 72 + 8 * (i.val / 4) + 8 ≤ 146; omega) _ octets
+    exact loaded_word base mem loaded _ (by have := i.isLt; change 72 + 8 * (i.val / 4) + 8 ≤ 168; omega) _ octets
 
 theorem loaded_rows_literals (base : Val) (mem : Mem) (loaded : CtrLiteralsLoaded base mem) :
     ShiftRowsLiterals base mem := by
@@ -81,7 +93,7 @@ theorem loaded_rows_literals (base : Val) (mem : Mem) (loaded : CtrLiteralsLoade
   intro i
   have octets (j : Fin 8) : (shiftRowLiteral i).extractLsb' (8 * j.val) 8 =
       literals[8 * i.val + j.val]!.toBitVec := by revert i j; decide +kernel
-  exact loaded_word base mem loaded _ (by have := i.isLt; change 8 * i.val + 8 ≤ 146; omega) _ octets
+  exact loaded_word base mem loaded _ (by have := i.isLt; change 8 * i.val + 8 ≤ 168; omega) _ octets
 
 theorem loaded_rotation_literals (base : Val) (mem : Mem) (loaded : CtrLiteralsLoaded base mem) :
     RotationLiterals base mem :=
@@ -98,7 +110,7 @@ theorem loaded_round_constant (base : Val) (mem : Mem) (loaded : CtrLiteralsLoad
   have octet : literals[136 + i.val]!.toBitVec = (Nat.repeat EthLib.Cryptography.Aes.xtimes i.val 1).toBitVec := by
     revert i
     decide +kernel
-  have fit : 136 + i.val < literals.size := by have := i.isLt; change _ < 146; omega
+  have fit : 136 + i.val < literals.size := by have := i.isLt; change _ < 168; omega
   have p : base + BitVec.ofNat 64 roundConstantOffset + BitVec.ofNat 64 i.val =
       (literalRegion base).base + BitVec.ofNat 64 (136 + i.val) := by
     simp only [literalRegion, round_constant_offset, BitVec.ofNat_add, BitVec.add_assoc]
@@ -112,6 +124,15 @@ theorem CtrLiteralsAuthority.permitted {base : Val} {a : Authority} (right : Ctr
     rw [BitVec.add_assoc, ← BitVec.ofNat_add, Nat.add_sub_of_le low]
   rw [addr]
   exact data_read_of_region a _ right.valid right.read _ _ (by change off - literalsOffset + width ≤ literals.size; omega)
+
+theorem CtrLiteralsAuthority.bitslice_direction {base : Val} {a : Authority}
+    (right : CtrLiteralsAuthority base a) (inverse : Bool) :
+    DataPermitted a ⟨false, bitsliceDirectionAddress base inverse, 8⟩ := by
+  let off : Nat := if inverse then 160 else 152
+  have fit : literalsOffset + off + 8 ≤ literalsOffset + literals.size := by
+    change _ ≤ literalsOffset + 168
+    cases inverse <;> simp [off]
+  exact right.permitted (literalsOffset + off) 8 (by omega) fit
 
 theorem CtrLiteralsAuthority.unwritable {base : Val} {a : Authority} (right : CtrLiteralsAuthority base a)
     (off width : Nat) (low : literalsOffset ≤ off) (inside : off + width ≤ literalsOffset + literals.size)
@@ -132,28 +153,28 @@ theorem CtrLiteralsAuthority.transpose {base : Val} {a : Authority} (right : Ctr
   · intro i
     apply right.permitted
     · unfold bitMaskOffset; omega
-    · have := i.isLt; change literalsOffset + 48 + 8 * i.val + 8 ≤ literalsOffset + 146; omega
+    · have := i.isLt; change literalsOffset + 48 + 8 * i.val + 8 ≤ literalsOffset + 168; omega
   · intro i
     apply right.permitted
     · unfold byteMaskOffset; omega
-    · have := i.isLt; change literalsOffset + 72 + 8 * (i.val / 4) + 8 ≤ literalsOffset + 146; omega
+    · have := i.isLt; change literalsOffset + 72 + 8 * (i.val / 4) + 8 ≤ literalsOffset + 168; omega
 
 theorem CtrLiteralsAuthority.bit_immutable {base : Val} {a : Authority} (right : CtrLiteralsAuthority base a)
     (i : Fin 3) (p : Val) (h : DataByte ⟨false, base + BitVec.ofNat 64 (bitMaskOffset i), 8⟩ p) :
     ¬a.writable p :=
   right.unwritable _ 8 (by unfold bitMaskOffset; omega)
-    (by have := i.isLt; change literalsOffset + 48 + 8 * i.val + 8 ≤ literalsOffset + 146; omega) p h
+    (by have := i.isLt; change literalsOffset + 48 + 8 * i.val + 8 ≤ literalsOffset + 168; omega) p h
 
 theorem CtrLiteralsAuthority.byte_immutable {base : Val} {a : Authority} (right : CtrLiteralsAuthority base a)
     (i : Fin 12) (p : Val) (h : DataByte ⟨false, base + BitVec.ofNat 64 (byteMaskOffset i), 8⟩ p) :
     ¬a.writable p :=
   right.unwritable _ 8 (by unfold byteMaskOffset; omega)
-    (by have := i.isLt; change literalsOffset + 72 + 8 * (i.val / 4) + 8 ≤ literalsOffset + 146; omega) p h
+    (by have := i.isLt; change literalsOffset + 72 + 8 * (i.val / 4) + 8 ≤ literalsOffset + 168; omega) p h
 
 theorem CtrLiteralsAuthority.mix {base : Val} {a : Authority} (right : CtrLiteralsAuthority base a) :
     MixLiteralPermissions base a := by
   intro off low bounded
-  exact right.permitted off 8 low (by change _ ≤ literalsOffset + 146; omega)
+  exact right.permitted off 8 low (by change _ ≤ literalsOffset + 168; omega)
 
 theorem CtrNativeRun.keeps_literals {base : Val} {a : Authority} {s out : Cpu} {events : List Crypto.X86_64.Event}
     (run : CtrNativeRun base a s events out) (access : CtrLiteralsAuthority base a) (loaded : CtrLiteralsLoaded base s.mem) :

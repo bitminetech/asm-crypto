@@ -188,7 +188,7 @@ theorem expand_store_word_effect (s : CPU) :
     simp [BitVec.add_assoc]
 
 theorem expand_word_latch_effect (base : BitVec 64) (s : CPU) (n : Fin 40)
-    (pc : s.pc = expandPC base 0xa2) (index : s.reg 19#5 = BitVec.ofNat 64 (n.val + 4)) :
+    (pc : s.pc = expandPC base 0xae) (index : s.reg 19#5 = BitVec.ofNat 64 (n.val + 4)) :
     let out := runDecoded expandWordLatch s
     out.reg 19#5 = BitVec.ofNat 64 (n.val + 5) ∧ out.mem = s.mem ∧
     (∀ r, r ≠ 6#5 → r ≠ 19#5 → out.reg r = s.reg r) ∧
@@ -214,7 +214,7 @@ theorem expand_word_latch_effect (base : BitVec 64) (s : CPU) (n : Fin 40)
     simp (config := {decide := true}) [ready, Crypto.RISCV64.reg_put]
   have cmp : BitVec.ult value 44#64 = decide (n.val + 1 < 40) := by
     fin_cases n <;> decide +kernel
-  have cursor : ready.pc = expandPC base 0xa8 := by
+  have cursor : ready.pc = expandPC base 0xb4 := by
     simp only [ready, Crypto.RISCV64.pc_put, Crypto.RISCV64.pc_advance, pc, expand_pc_plus]
   have jump : ready.pc - 0x72#64 = expandPC base 0x36 := by
     rw [cursor, expandPC, expandPC, BitVec.sub_eq_add_neg, BitVec.add_assoc]

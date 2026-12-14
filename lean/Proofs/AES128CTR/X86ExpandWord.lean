@@ -13,12 +13,12 @@ def expandWordAddress (s : Cpu) (off : Val) : Val :=
 
 def expandPrev : Instr := ⟨.mov .d (.reg .r14) (.mem (indexed (-4#64))), 5⟩
 def expandTest : Instr := ⟨.bin .test .q (.reg .r12) (.imm 3#64), 7⟩
-def expandSkip : Instr := ⟨.jcc .ne 0xad#64, 6⟩
+def expandSkip : Instr := ⟨.jcc .ne 0xb4#64, 6⟩
 def expandRotate : Instr := ⟨.rot .ror .d (.reg .r14) (.imm8 8#8), 4⟩
 def expandXor : Instr := ⟨.bin .xor .d (.reg .r14) (.mem (indexed (-16#64))), 5⟩
 def expandStore : Instr := ⟨.mov .d (.mem (indexed 0#64)) (.reg .r14), 4⟩
 def expandWordLatch : List Instr :=
-  [⟨.un .inc .q (.reg .r12), 3⟩, ⟨.bin .cmp .q (.reg .r12) (.imm 44#64), 4⟩, ⟨.jcc .b (-213#64), 6⟩]
+  [⟨.un .inc .q (.reg .r12), 3⟩, ⟨.bin .cmp .q (.reg .r12) (.imm 44#64), 4⟩, ⟨.jcc .b (-220#64), 6⟩]
 
 theorem expand_word_code_bound :
     ((expandInstructions.drop 15).take 4).mapM decodeChunk = some [expandPrev, expandTest, expandSkip, expandRotate] ∧
@@ -75,10 +75,10 @@ private theorem expand_continue (n : Fin 40) (flags : Flags) :
 
 theorem expand_word_latch_effect (base : Val) (s : Cpu) (n : Fin 40) (live : s.ms = none)
     (index : s.regs.get .r12 = BitVec.ofNat 64 (n.val + 4))
-    (pc : s.rip = expandPC base 0xfc) (loop : canonical (expandPC base 0x34) = true) :
+    (pc : s.rip = expandPC base 0x103) (loop : canonical (expandPC base 0x34) = true) :
     let out := execute expandWordLatch s
     out.regs = s.regs.set .r12 (BitVec.ofNat 64 (n.val + 5)) ∧ out.mem = s.mem ∧ out.ms = none ∧
-    out.rip = expandPC base (if n.val + 1 < 40 then 0x34 else 0x109) := by
+    out.rip = expandPC base (if n.val + 1 < 40 then 0x34 else 0x110) := by
   let i := BitVec.ofNat 64 (n.val + 4)
   let next := BitVec.ofNat 64 (n.val + 5)
   let tested : Cpu := {s with
@@ -89,17 +89,17 @@ theorem expand_word_latch_effect (base : Val) (s : Cpu) (n : Fin 40) (live : s.m
     change step ⟨.bin .cmp .q (.reg .r12) (.imm 44#64), 4⟩ (step ⟨.un .inc .q (.reg .r12), 3⟩ s) = _
     rw [step_inc_reg _ _ live, step_cmp_reg_imm _ _ _ (by exact live)]
     simp [Cpu.getReg, Value.writeView_q, Value.trunc_q, index, expand_count_next, i, next, tested, BitVec.add_assoc]
-  have jump : tested.rip + 6#64 + (-213#64) = expandPC base 0x34 := by
-    change s.rip + 7#64 + 6#64 + (-213#64) = _
+  have jump : tested.rip + 6#64 + (-220#64) = expandPC base 0x34 := by
+    change s.rip + 7#64 + 6#64 + (-220#64) = _
     rw [pc, expandPC, expandPC, BitVec.add_assoc, BitVec.add_assoc, BitVec.add_assoc]
     rfl
-  have fall : tested.rip + 6#64 = expandPC base 0x109 := by
+  have fall : tested.rip + 6#64 = expandPC base 0x110 := by
     change s.rip + 7#64 + 6#64 = _
     rw [pc, expandPC, expandPC, BitVec.add_assoc, BitVec.add_assoc]
     rfl
   dsimp only
   have code : execute expandWordLatch s =
-      step ⟨.jcc .b (-213#64), 6⟩ (execute (expandWordLatch.take 2) s) := rfl
+      step ⟨.jcc .b (-220#64), 6⟩ (execute (expandWordLatch.take 2) s) := rfl
   rw [code, test, step_jcc _ _ (show tested.ms = none from live) (fun _ => by rw [jump]; exact loop)]
   rw [show Cc.b.eval tested.flags = decide (n.val + 1 < 40) from expand_continue n _]
   by_cases again : n.val + 1 < 40

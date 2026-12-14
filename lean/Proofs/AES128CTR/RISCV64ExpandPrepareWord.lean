@@ -55,7 +55,7 @@ set_option maxRecDepth 8192 in
 theorem prepare_expand_word_effect (base : BitVec 64) (s : CPU) (n : Fin 40)
     (pc : s.pc = expandPC base 0x36) (index : s.reg 19#5 = BitVec.ofNat 64 (n.val + 4))
     (aligned : base.toNat % 2 = 0) (access : ExpandWordAccess s n) :
-    ExpandWordPreparation s (prepareExpandWord s n) n ∧ (prepareExpandWord s n).pc = expandPC base 0x90 := by
+    ExpandWordPreparation s (prepareExpandWord s n) n ∧ (prepareExpandWord s n).pc = expandPC base 0x9c := by
   have start := expand_load_previous_effect base s n pc index
   have calls := access.transform
   unfold prepareExpandWord
@@ -98,7 +98,7 @@ theorem prepare_expand_word_effect (base : BitVec 64) (s : CPU) (n : Fin 40)
       rw [unchanged]
       exact (frame p (safe p away)).trans (congrArg (fun m : Arm64.Memory => m.cells p) memory)
     · rw [after, next]
-      exact expand_pc_plus base 0x82 14
+      exact expand_pc_plus base 0x8e 14
   · rw [if_neg rotates]
     refine ⟨⟨?_, stack, saved _ (Or.inr (Or.inr (Or.inl rfl))), saved _ (Or.inr (Or.inl rfl)), ?_, ?_⟩, ?_⟩
     · rw [previous, if_neg rotates]

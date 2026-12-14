@@ -17,36 +17,42 @@ def aesCall (displacement : BitVec 64) : Op := .core (.core (.core (.jal 1#5 dis
 private def move (dst src : Reg) : Op := scalar (.add dst 0 src) 2
 private def immediate (dst : Reg) (value : BitVec 64) : Op := scalar (.addi dst 0 value) 2
 
-def encryptForwardArguments : List Op := [move 9 10, move 18 11, move 10 18, immediate 11 0]
-def encryptForwardCall : Op := aesCall 0x7c#64
+def bitsliceDirectionAddress (base : BitVec 64) (inverse : Bool) : BitVec 64 :=
+  base + BitVec.ofNat 64 (literalsOffset + (if inverse then 22 else 14))
+
+def bitsliceDirectionArgument (disp : BitVec 64) : List Op :=
+  [scalar (.auipc 11 0x1000) 4, scalar (.addi 11 11 disp) 4]
+
+def encryptForwardArguments : List Op := [move 9 10, move 18 11, move 10 18] ++ bitsliceDirectionArgument (-0xaa#64)
+def encryptForwardCall : Op := aesCall 0x86#64
 def encryptRoundStart : Op := immediate 19 1#64
 def encryptSboxArguments : List Op := [move 10 18]
-def encryptSboxCall : Op := aesCall 0x4c0#64
+def encryptSboxCall : Op := aesCall 0x4da#64
 def encryptMixArguments : List Op :=
   [move 10 18, scalar (.slli 11 19 6) 4, scalar (.add 11 11 9) 2,
     scalar (.addi 12 19 (-10#64)) 4, .core (.sltu 12 0 12)]
-def encryptMixCall : Op := aesCall 0x9cc#64
+def encryptMixCall : Op := aesCall 0x9e6#64
 def encryptRoundLatch : List Op :=
   [scalar (.addi 19 19 1) 2, immediate 5 10, scalar (.branch .geu 5 19 (-30#64)) 4]
-def encryptInverseArguments : List Op := [move 10 18, immediate 11 1]
-def encryptInverseCall : Op := aesCall 0x2c#64
+def encryptInverseArguments : List Op := [move 10 18] ++ bitsliceDirectionArgument (-0xf8#64)
+def encryptInverseCall : Op := aesCall 0x30#64
 
 set_option maxRecDepth 8192 in
 theorem encrypt_control_bound :
     byteLength (encrypt4Instructions.take 14) = 0x1c ∧
-    ((encrypt4Instructions.drop 14).take 5).mapM decodeChunk = some (encryptForwardArguments ++ [encryptForwardCall]) ∧
-    encrypt4Instructions[29]?.bind decodeChunk = some encryptRoundStart ∧
-    ((encrypt4Instructions.drop 30).take 2).mapM decodeChunk = some (encryptSboxArguments ++ [encryptSboxCall]) ∧
-    ((encrypt4Instructions.drop 32).take 6).mapM decodeChunk = some (encryptMixArguments ++ [encryptMixCall]) ∧
-    ((encrypt4Instructions.drop 38).take 3).mapM decodeChunk = some encryptRoundLatch ∧
-    ((encrypt4Instructions.drop 41).take 3).mapM decodeChunk = some (encryptInverseArguments ++ [encryptInverseCall]) := by
+    ((encrypt4Instructions.drop 14).take 6).mapM decodeChunk = some (encryptForwardArguments ++ [encryptForwardCall]) ∧
+    encrypt4Instructions[30]?.bind decodeChunk = some encryptRoundStart ∧
+    ((encrypt4Instructions.drop 31).take 2).mapM decodeChunk = some (encryptSboxArguments ++ [encryptSboxCall]) ∧
+    ((encrypt4Instructions.drop 33).take 6).mapM decodeChunk = some (encryptMixArguments ++ [encryptMixCall]) ∧
+    ((encrypt4Instructions.drop 39).take 3).mapM decodeChunk = some encryptRoundLatch ∧
+    ((encrypt4Instructions.drop 42).take 4).mapM decodeChunk = some (encryptInverseArguments ++ [encryptInverseCall]) := by
   decide +kernel
 
 theorem encrypt_call_targets :
-    BitVec.ofNat 64 encrypt4Offset + (0x24#64 + 0x7c#64) = BitVec.ofNat 64 bitsliceOffset ∧
-    BitVec.ofNat 64 encrypt4Offset + (0x50#64 + 0x4c0#64) = BitVec.ofNat 64 sboxOffset ∧
-    BitVec.ofNat 64 encrypt4Offset + (0x64#64 + 0x9cc#64) = BitVec.ofNat 64 mixOffset ∧
-    BitVec.ofNat 64 encrypt4Offset + (0x74#64 + 0x2c#64) = BitVec.ofNat 64 bitsliceOffset := by
+    BitVec.ofNat 64 encrypt4Offset + (0x2a#64 + 0x86#64) = BitVec.ofNat 64 bitsliceOffset ∧
+    BitVec.ofNat 64 encrypt4Offset + (0x56#64 + 0x4da#64) = BitVec.ofNat 64 sboxOffset ∧
+    BitVec.ofNat 64 encrypt4Offset + (0x6a#64 + 0x9e6#64) = BitVec.ofNat 64 mixOffset ∧
+    BitVec.ofNat 64 encrypt4Offset + (0x80#64 + 0x30#64) = BitVec.ofNat 64 bitsliceOffset := by
   decide +kernel
 
 theorem aes_call_effect (s : CPU) (displacement : BitVec 64) :
@@ -70,18 +76,22 @@ private theorem put_last (s : CPU) (r : Reg) (first last : BitVec 64) :
 
 theorem encrypt_forward_arguments_effect (s : CPU) :
     runDecoded encryptForwardArguments s =
-      ((((s.advance 8).put 9#5 (s.reg 10#5)).put 18#5 (s.reg 11#5)).put 10#5 (s.reg 11#5)).put 11#5 0#64 := by
-  simp (config := {decide := true}) [encryptForwardArguments, runDecoded, move, immediate, scalar, Op.step,
+      ((((s.advance 14).put 9#5 (s.reg 10#5)).put 18#5 (s.reg 11#5)).put 10#5 (s.reg 11#5)).put 11#5 (s.pc + 6#64 + 0x1000#64 + (-0xaa#64)) := by
+  simp (config := {decide := true}) [encryptForwardArguments, runDecoded, move, bitsliceDirectionArgument, scalar, Op.step,
     Crypto.Poly1305.RISCV64.scalar, Crypto.Poly1305.RISCV64.Op.step, Crypto.ChaCha20.RISCV64.Op.step,
     Crypto.HMACSHA256.RISCV64.Op.step, Crypto.RISCV64.Instruction.step, advance_put, advance_sum,
-    Crypto.RISCV64.reg_put, zero_register]
+    Crypto.RISCV64.reg_put, zero_register, BitVec.add_assoc]
+  simp [Crypto.RISCV64.CPU.advance, Crypto.RISCV64.CPU.put, BitVec.add_assoc,
+    show s.reg 0#5 = 0#64 from rfl]
 
 theorem encrypt_inverse_arguments_effect (s : CPU) :
-    runDecoded encryptInverseArguments s = ((s.advance 4).put 10#5 (s.reg 18#5)).put 11#5 1#64 := by
-  simp (config := {decide := true}) [encryptInverseArguments, runDecoded, move, immediate, scalar, Op.step,
+    runDecoded encryptInverseArguments s = ((s.advance 10).put 10#5 (s.reg 18#5)).put 11#5 (s.pc + 2#64 + 0x1000#64 + (-0xf8#64)) := by
+  simp (config := {decide := true}) [encryptInverseArguments, runDecoded, move, bitsliceDirectionArgument, scalar, Op.step,
     Crypto.Poly1305.RISCV64.scalar, Crypto.Poly1305.RISCV64.Op.step, Crypto.ChaCha20.RISCV64.Op.step,
     Crypto.HMACSHA256.RISCV64.Op.step, Crypto.RISCV64.Instruction.step, advance_put, advance_sum,
-    Crypto.RISCV64.reg_put, zero_register]
+    Crypto.RISCV64.reg_put, zero_register, BitVec.add_assoc]
+  simp [Crypto.RISCV64.CPU.advance, Crypto.RISCV64.CPU.put, BitVec.add_assoc,
+    show s.reg 0#5 = 0#64 from rfl]
 
 theorem encrypt_round_start_effect (s : CPU) :
     encryptRoundStart.step s = (s.advance 2).put 19#5 1#64 := by

@@ -99,7 +99,7 @@ private theorem mix_grants {base : Val} (call : MixInvocation base) : MixPermiss
     have addr : base + BitVec.ofNat 64 off = (literalRegion base).base + BitVec.ofNat 64 (off - literalsOffset) := by
       simp only [literalRegion, BitVec.add_assoc, ← BitVec.ofNat_add, Nat.add_sub_of_le lower]
     rw [addr]
-    exact data_read_of_region a _ call.literalRights.valid call.literalRights.read _ _ (by change _ ≤ 146; omega)
+    exact data_read_of_region a _ call.literalRights.valid call.literalRights.read _ _ (by change _ ≤ 168; omega)
   · exact fun off fit => data_read_of_region a _ call.dataValid call.dataRead off 8 fit
   · intro i
     exact data_write_of_region a _ call.dataValid call.dataWrite (8 * i.val) 8 (by

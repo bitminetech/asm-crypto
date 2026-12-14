@@ -10,8 +10,8 @@ open Crypto.RISCV64 (CPU Access)
 set_option maxRecDepth 8192 in
 theorem raw_fragments_checked :
     checkFragment .expand 0x36 expandLoadPrevious = true ∧
-      checkFragment .expand 0x82 expandRcon = true ∧
-      checkFragment .expand 0x90 (expandStoreWord ++ expandWordLatch) = true := by
+      checkFragment .expand 0x8e expandRcon = true ∧
+      checkFragment .expand 0x9c (expandStoreWord ++ expandWordLatch) = true := by
   decide +kernel
 
 def rawWordBudget : Nat := 31 + subWordBudget
@@ -143,7 +143,7 @@ private theorem rotation_native (base : BitVec 64) (s : CPU) (pc : s.pc = expand
     (began.keeps_code code) (began.keeps_exec entry)
   have through := began.append substituted
   obtain ⟨_, sp, cursor, regs, _⟩ := subword_execution_effect base prepared position aligned access
-  have atRcon : rotated.pc = expandPC base 0x82 := cursor
+  have atRcon : rotated.pc = expandPC base 0x8e := cursor
   have data : subWordBuffer rotated = subWordBuffer s := congrArg (· + 176#64) (sp.trans (kept _ (Or.inl rfl)))
   have roundConstant : rotated.reg 20#5 = s.reg 20#5 := (regs _ (Or.inr (Or.inr (Or.inr rfl)))).trans (kept _ (Or.inr rfl))
   have rights := rcon_data rotated (by rw [data]; exact through.permitted_after _ wordRead)

@@ -12,10 +12,11 @@ def encrypt4PublicRegisters : List GPR := [.rsp, .rdi, .rsi]
 
 private theorem encrypt_public_bitslice (base : Val) {s t : Cpu} (same : PublicRegisters bitslicePublicRegisters s t)
     (liveS : s.ms = none) (liveT : t.ms = none) (pc : s.rip = encryptBitslicePC base)
-    (a : EncryptBitsliceAccess base s) (b : EncryptBitsliceAccess base t) : bitsliceEvents s = bitsliceEvents t :=
+    {inverse : Bool} (a : EncryptBitsliceAccess base s inverse) (b : EncryptBitsliceAccess base t inverse) : bitsliceEvents s = bitsliceEvents t :=
   bitslice_leaf_public_trace base same liveS liveT pc a.branches
     (bitslice_entered_literals base s liveS pc a.literals a.workspace)
     (bitslice_entered_literals base t liveT (same.pc.symm.trans pc) b.literals b.workspace)
+    (by rw [bitslice_entered_direction s liveS a.workspace, bitslice_entered_direction t liveT b.workspace, a.direction, b.direction])
 
 private structure EncryptEntryLayout (base : Val) (s opened : Cpu) : Prop where
   live : opened.ms = none
@@ -39,7 +40,7 @@ private theorem encrypt_entry_layout (base : Val) (s : Cpu) (live : s.ms = none)
 
 private structure EncryptForwardLayout (base : Val) (s packed : Cpu) : Prop where
   live : packed.ms = none
-  pc : packed.rip = encryptPC base 0x1e
+  pc : packed.rip = encryptPC base 0x23
   key : packed.regs.get .rbx = s.regs.get .rdi
   buffer : packed.regs.get .rbp = encrypt4Buffer s
 
@@ -48,7 +49,7 @@ private theorem encrypt_forward_layout (base : Val) (s : Cpu) (opened : EncryptE
   let ready := encryptForwardEntry (encrypt4Enter s)
   obtain ⟨call, key, data, _, _⟩ := encrypt_forward_call_effect base (encrypt4Enter s) opened.pc opened.live access.transpose
   have ret : canonical (ready.mem.readSize .q (ready.regs.get .rsp)) = true := by rw [show _ = _ from call.link]; exact access.afterForward
-  obtain ⟨_, cursor, _, _, _, _, _, live, keep⟩ := bitslice_leaf_effect ready base call.live call.pc
+  obtain ⟨_, cursor, _, _, _, _, _, live, keep, _⟩ := bitslice_leaf_effect ready base call.live call.pc
     access.bitslice.branches access.bitslice.literals access.bitslice.workspace ret
   exact ⟨live, cursor.trans call.link, (keep .rbx (Or.inl rfl)).trans (key.trans opened.key),
     (keep .rbp (Or.inr rfl)).trans (data.trans opened.buffer)⟩
@@ -66,7 +67,7 @@ private theorem encrypt_forward_public (base : Val) {s t : Cpu} (same : PublicRe
   have stack := left.stack.trans (work.trans right.stack.symm)
   obtain ⟨_, _, _, _, regsS, _, goS, _⟩ := forward_bitslice_arguments (encrypt4Enter s) left.live
   obtain ⟨_, _, _, _, regsT, _, goT, _⟩ := forward_bitslice_arguments (encrypt4Enter t) right.live
-  have args := direct_call_public (args := forwardBitsliceArgs) 0x62#64 (left.pc.trans right.pc.symm) (by decide +kernel)
+  have args := direct_call_public (args := forwardBitsliceArgs) 0x6d#64 (left.pc.trans right.pc.symm) (by decide +kernel)
     goS goT ((regsS .rsp (by decide) (by decide) (by decide) (by decide)).trans
       (stack.trans (regsT .rsp (by decide) (by decide) (by decide) (by decide)).symm))
   obtain ⟨callS, _, _, ptrS, modeS⟩ := encrypt_forward_call_effect base (encrypt4Enter s) left.pc left.live a.transpose
@@ -97,10 +98,10 @@ private theorem encrypt_prepare_public (base : Val) {s t : Cpu} (same : PublicRe
     rw [packedS.pc, packedT.pc]
   obtain ⟨regsS, _, goS, locS⟩ := mix_reset_effect (encrypt4Forward s) packedS.live
   obtain ⟨regsT, _, goT, locT⟩ := mix_reset_effect (encrypt4Forward t) packedT.live
-  have posS : (encrypt4FirstKey s).rip = encryptPC base 0x20 := by
+  have posS : (encrypt4FirstKey s).rip = encryptPC base 0x25 := by
     rw [show (encrypt4FirstKey s).rip = _ from locS, packedS.pc, encryptPC, encryptPC, BitVec.add_assoc]
     rfl
-  have posT : (encrypt4FirstKey t).rip = encryptPC base 0x20 := by
+  have posT : (encrypt4FirstKey t).rip = encryptPC base 0x25 := by
     rw [show (encrypt4FirstKey t).rip = _ from locT, packedT.pc, encryptPC, encryptPC, BitVec.add_assoc]
     rfl
   have zeroS : (encrypt4FirstKey s).regs.get .rcx = 0#64 := by
@@ -134,7 +135,7 @@ private theorem encrypt_prepare_public (base : Val) {s t : Cpu} (same : PublicRe
 set_option maxRecDepth 8192 in
 private theorem encrypt_rounds_public (base : Val) {s t : Cpu}
     (same : PublicRegisters encryptRoundPublicRegisters s t) (count : Nat) (bound : count ≤ 10)
-    (pc : s.rip = encryptPC base 0x36) (first : s.regs.get .r12 = 1#64) (liveS : s.ms = none) (liveT : t.ms = none)
+    (pc : s.rip = encryptPC base 0x3b) (first : s.regs.get .r12 = 1#64) (liveS : s.ms = none) (liveT : t.ms = none)
     (targets : EncryptRoundTargets base)
     (accessS : ∀ r : Fin 10, EncryptRoundAccess base (runEncryptRounds s r.val))
     (accessT : ∀ r : Fin 10, EncryptRoundAccess base (runEncryptRounds t r.val))
@@ -161,19 +162,19 @@ private theorem encrypt_rounds_public (base : Val) {s t : Cpu}
       · rw [keptS .rbp (Or.inr (Or.inl rfl)), keptT .rbp (Or.inr (Or.inl rfl))]; exact value
       · rw [keptS .rbx (Or.inl rfl), keptT .rbx (Or.inl rfl)]; exact value
       · exact idxS.trans idxT.symm
-    have cursor : (runEncryptRounds s n).rip = encryptPC base 0x36 := by rw [locS, if_pos (by omega : n < 10)]
+    have cursor : (runEncryptRounds s n).rip = encryptPC base 0x3b := by rw [locS, if_pos (by omega : n < 10)]
     exact congrArg₂ List.append (ih small)
       (encrypt_round_public_trace base paired cursor activeS activeT targets (accessS round) (accessT round))
 
 private theorem encrypt_inverse_public (base : Val) {s t : Cpu} (same : PublicRegisters [.rsp, .rbp] s t)
-    (pc : s.rip = encryptPC base 0x62) (liveS : s.ms = none) (liveT : t.ms = none)
-    (a : EncryptBitsliceAccess base (encryptInverseEntry s)) (b : EncryptBitsliceAccess base (encryptInverseEntry t))
+    (pc : s.rip = encryptPC base 0x67) (liveS : s.ms = none) (liveT : t.ms = none)
+    (a : EncryptBitsliceAccess base (encryptInverseEntry s) true) (b : EncryptBitsliceAccess base (encryptInverseEntry t) true)
     (target : canonical (encryptBitslicePC base) = true) :
     encryptInverseEvents s = encryptInverseEvents t := by
   obtain ⟨_, _, stackS, _, goS, _⟩ := inverse_bitslice_arguments s liveS
   obtain ⟨_, _, stackT, _, goT, _⟩ := inverse_bitslice_arguments t liveT
   have stack := same.values .rsp (by simp)
-  have front := direct_call_public (args := inverseBitsliceArgs) 0x11#64 same.pc (by decide +kernel) goS goT
+  have front := direct_call_public (args := inverseBitsliceArgs) 0x1a#64 same.pc (by decide +kernel) goS goT
     (stackS.trans (stack.trans stackT.symm))
   obtain ⟨callS, ptrS, modeS⟩ := encrypt_inverse_call_effect base s pc liveS target
   obtain ⟨callT, ptrT, modeT⟩ := encrypt_inverse_call_effect base t (same.pc.symm.trans pc) liveT target
@@ -187,11 +188,11 @@ private theorem encrypt_inverse_public (base : Val) {s t : Cpu} (same : PublicRe
     · exact modeS.trans modeT.symm
   exact congrArg₂ List.append front (encrypt_public_bitslice base ready callS.live callT.live callS.pc a b)
 
-private theorem inverse_return_layout (base : Val) (s : Cpu) (pc : s.rip = encryptPC base 0x62) (live : s.ms = none)
-    (a : EncryptBitsliceAccess base (encryptInverseEntry s))
-    (target : canonical (encryptBitslicePC base) = true) (ret : canonical (encryptPC base 0x6f) = true) :
+private theorem inverse_return_layout (base : Val) (s : Cpu) (pc : s.rip = encryptPC base 0x67) (live : s.ms = none)
+    (a : EncryptBitsliceAccess base (encryptInverseEntry s) true)
+    (target : canonical (encryptBitslicePC base) = true) (ret : canonical (encryptPC base 0x76) = true) :
     let out := executeBitslice (encryptInverseEntry s)
-    out.rip = encryptPC base 0x6f ∧ out.regs.get .rsp = s.regs.get .rsp ∧ out.ms = none := by
+    out.rip = encryptPC base 0x76 ∧ out.regs.get .rsp = s.regs.get .rsp ∧ out.ms = none := by
   obtain ⟨call, _, _⟩ := encrypt_inverse_call_effect base s pc live target
   have back : canonical ((encryptInverseEntry s).mem.readSize .q ((encryptInverseEntry s).regs.get .rsp)) = true := by
     rw [call.link]; exact ret

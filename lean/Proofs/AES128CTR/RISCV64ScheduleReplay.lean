@@ -10,9 +10,9 @@ private def scheduleEntryCode : List Op := scheduleLoad ++ scheduleCopy ++ [sche
 
 set_option maxRecDepth 8192 in
 theorem schedule_fragments_checked :
-    checkFragment .expand 0xac [scheduleReset] = true ∧
-      checkFragment .expand 0xae scheduleEntryCode = true ∧
-      checkFragment .expand 0xe8 scheduleLatch = true := by
+    checkFragment .expand 0xb8 [scheduleReset] = true ∧
+      checkFragment .expand 0xba scheduleEntryCode = true ∧
+      checkFragment .expand 0xfa scheduleLatch = true := by
   decide +kernel
 
 private theorem load_data (s : CPU)
@@ -66,7 +66,7 @@ def scheduleEvents (s : CPU) : Nat → List (List Access)
   | n + 1 => scheduleEvents s n ++ scheduleRoundEvents (runScheduleRounds s n)
 
 set_option maxRecDepth 8192 in
-private theorem schedule_round_native (base : BitVec 64) (s : CPU) (pc : s.pc = expandPC base 0xae)
+private theorem schedule_round_native (base : BitVec 64) (s : CPU) (pc : s.pc = expandPC base 0xba)
     (aligned : base.toNat % 2 = 0) (apart : BitsliceLeafSeparation (enterScheduleSlot s))
     (perms : ScheduleRoundPermissions s) (code : CtrCodeLoaded base s.mem) (entry : CodeExecutable base s) :
     CtrNativeRun base s (scheduleRoundEvents s) (executeScheduleRound s) ∧
@@ -86,7 +86,7 @@ private theorem schedule_round_native (base : BitVec 64) (s : CPU) (pc : s.pc = 
     · rw [laneAddress, pointer]; exact opened.permitted_after _ (perms.slotWrite i)
   obtain ⟨packedRun, midSize⟩ := bitslice_native_observed base ready cursor grants (opened.keeps_code code) (opened.keeps_exec entry)
   have before := opened.append packedRun
-  have atLatch : packed.pc = expandPC base 0xe8 := by
+  have atLatch : packed.pc = expandPC base 0xfa := by
     rw [show packed.pc = _ from (bitslice_leaf_effect ready apart).2.1, link]
     exact Crypto.HMACSHA256.RISCV64.aligned_link _ (expand_return_even base _ aligned (by decide))
   have done := fragment_observed schedule_fragments_checked.2.2 (atLatch.trans (expand_at base _))
@@ -108,7 +108,7 @@ structure SchedulePermissions (s : CPU) : Prop where
 attribute [local irreducible] executeScheduleRound
 
 set_option maxRecDepth 8192 in
-theorem schedule_loop_observed (base : BitVec 64) (s : CPU) (pc : s.pc = expandPC base 0xae) (aligned : base.toNat % 2 = 0)
+theorem schedule_loop_observed (base : BitVec 64) (s : CPU) (pc : s.pc = expandPC base 0xba) (aligned : base.toNat % 2 = 0)
     (index : s.reg 19#5 = 0#64) (slots : ∀ i : Fin 11, BitsliceLeafSeparation (enterScheduleSlot (runScheduleRounds s i.val)))
     (apart : ScheduleDisjoint s) (perms : SchedulePermissions s) (code : CtrCodeLoaded base s.mem) (entry : CodeExecutable base s)
     (n : Nat) (bound : n ≤ 11) :
@@ -120,7 +120,7 @@ theorem schedule_loop_observed (base : BitVec 64) (s : CPU) (pc : s.pc = expandP
     let prior := runScheduleRounds s n
     obtain ⟨front, headSize⟩ := ih (by omega)
     have effect := schedule_loop_effect base s n (by omega) pc aligned index slots apart
-    have atRound : prior.pc = expandPC base 0xae := by rw [effect.pc, if_pos (by omega : n < 11)]
+    have atRound : prior.pc = expandPC base 0xba := by rw [effect.pc, if_pos (by omega : n < 11)]
     obtain ⟨target, source⟩ := schedule_slot_index prior i effect.index
     rw [effect.baseKey] at target
     rw [effect.stack] at source
@@ -141,7 +141,7 @@ theorem schedule_loop_observed (base : BitVec 64) (s : CPU) (pc : s.pc = expandP
     change (scheduleEvents s n).length + (scheduleRoundEvents prior).length ≤ _
     omega
 
-theorem schedule_loop_native (base : BitVec 64) (s : CPU) (pc : s.pc = expandPC base 0xae) (aligned : base.toNat % 2 = 0)
+theorem schedule_loop_native (base : BitVec 64) (s : CPU) (pc : s.pc = expandPC base 0xba) (aligned : base.toNat % 2 = 0)
     (index : s.reg 19#5 = 0#64) (slots : ∀ i : Fin 11, BitsliceLeafSeparation (enterScheduleSlot (runScheduleRounds s i.val)))
     (apart : ScheduleDisjoint s) (perms : SchedulePermissions s) (code : CtrCodeLoaded base s.mem) (entry : CodeExecutable base s)
     (n : Nat) (bound : n ≤ 11) :
@@ -152,7 +152,7 @@ def schedulePublicRegisters : List Reg := [0#5, 2#5, 18#5, 19#5]
 
 set_option maxRecDepth 8192 in
 private theorem schedule_round_public (base : BitVec 64) {s t : CPU} (i : Fin 11)
-    (same : PublicFlow schedulePublicRegisters s t) (pc : s.pc = expandPC base 0xae) (aligned : base.toNat % 2 = 0)
+    (same : PublicFlow schedulePublicRegisters s t) (pc : s.pc = expandPC base 0xba) (aligned : base.toNat % 2 = 0)
     (index : s.reg 19#5 = BitVec.ofNat 64 i.val)
     (a : BitsliceLeafSeparation (enterScheduleSlot s)) (b : BitsliceLeafSeparation (enterScheduleSlot t)) :
     scheduleRoundEvents s = scheduleRoundEvents t ∧ PublicFlow schedulePublicRegisters (executeScheduleRound s) (executeScheduleRound t) := by
@@ -205,7 +205,7 @@ private theorem schedule_round_public (base : BitVec 64) {s t : CPU} (i : Fin 11
 
 set_option maxRecDepth 8192 in
 theorem schedule_public_trace (base : BitVec 64) {s t : CPU} (same : PublicFlow schedulePublicRegisters s t)
-    (pc : s.pc = expandPC base 0xae) (aligned : base.toNat % 2 = 0) (index : s.reg 19#5 = 0#64)
+    (pc : s.pc = expandPC base 0xba) (aligned : base.toNat % 2 = 0) (index : s.reg 19#5 = 0#64)
     (slotsS : ∀ i : Fin 11, BitsliceLeafSeparation (enterScheduleSlot (runScheduleRounds s i.val)))
     (slotsT : ∀ i : Fin 11, BitsliceLeafSeparation (enterScheduleSlot (runScheduleRounds t i.val)))
     (apart : ScheduleDisjoint s) (n : Nat) (bound : n ≤ 11) :
@@ -216,7 +216,7 @@ theorem schedule_public_trace (base : BitVec 64) {s t : CPU} (same : PublicFlow 
     let i : Fin 11 := ⟨n, by omega⟩
     have before := ih (by omega)
     have progress := schedule_loop_effect base s n (by omega) pc aligned index slotsS apart
-    have position : (runScheduleRounds s n).pc = expandPC base 0xae := by rw [progress.pc, if_pos (by omega : n < 11)]
+    have position : (runScheduleRounds s n).pc = expandPC base 0xba := by rw [progress.pc, if_pos (by omega : n < 11)]
     have next := schedule_round_public base i before.2 position aligned progress.index (slotsS i) (slotsT i)
     exact ⟨congrArg₂ List.append before.1 next.1, next.2⟩
 

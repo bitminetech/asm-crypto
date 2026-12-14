@@ -68,7 +68,7 @@ attribute [local irreducible] executeScheduleRound
 
 set_option maxRecDepth 8192 in
 theorem schedule_prefix_effect (base : BitVec 64) (s : CPU) (n : Nat) (limit : n ≤ 11)
-    (pc : s.pc = expandPC base 0xae) (aligned : base.toNat % 2 = 0) (count : s.reg 19#5 = 0#64)
+    (pc : s.pc = expandPC base 0xba) (aligned : base.toNat % 2 = 0) (count : s.reg 19#5 = 0#64)
     (apart : ScheduleDisjoint s)
     (access : ∀ i : Fin 11, i.val < n → BitsliceLeafSeparation (enterScheduleSlot (runScheduleRounds s i.val))) : ScheduleProgress base s (runScheduleRounds s n) n := by
   induction n with
@@ -78,7 +78,7 @@ theorem schedule_prefix_effect (base : BitVec 64) (s : CPU) (n : Nat) (limit : n
     let prior := runScheduleRounds s n
     let out := executeScheduleRound prior
     have prev := ih (by omega) (fun i h => access i (by omega))
-    have atLoop : prior.pc = expandPC base 0xae := by rw [show prior.pc = _ from prev.pc, if_pos (show n < 11 by omega)]
+    have atLoop : prior.pc = expandPC base 0xba := by rw [show prior.pc = _ from prev.pc, if_pos (show n < 11 by omega)]
     have effect := schedule_round_effect base prior i aligned atLoop prev.index (access i (Nat.lt_succ_self n))
     obtain ⟨address, sourceWords⟩ := schedule_number prior i prev.index
     have destination : scheduleSlot prior = expandedSlotAddress s i := by
@@ -116,7 +116,7 @@ theorem schedule_prefix_effect (base : BitVec 64) (s : CPU) (n : Nat) (limit : n
       exact (effect.frame p data (by rw [leafStack, prev.stack]; exact safe.scratch)).trans (prev.outside p safe)
 
 theorem schedule_loop_effect (base : BitVec 64) (s : CPU) (n : Nat) (limit : n ≤ 11)
-    (pc : s.pc = expandPC base 0xae) (aligned : base.toNat % 2 = 0) (count : s.reg 19#5 = 0#64)
+    (pc : s.pc = expandPC base 0xba) (aligned : base.toNat % 2 = 0) (count : s.reg 19#5 = 0#64)
     (access : ∀ i : Fin 11, BitsliceLeafSeparation (enterScheduleSlot (runScheduleRounds s i.val)))
     (apart : ScheduleDisjoint s) : ScheduleProgress base s (runScheduleRounds s n) n :=
   schedule_prefix_effect base s n limit pc aligned count apart (fun i _ => access i)

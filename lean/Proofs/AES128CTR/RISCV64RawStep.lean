@@ -72,9 +72,9 @@ theorem expand_word_effect (base : BitVec 64) (s : CPU) (n : Fin 40) (pc : s.pc 
   have address (i : Nat) : rawWordAddress ready i = rawWordAddress s i := by rw [rawWordAddress, rawWordAddress, prep.stack]
   obtain ⟨_, back, dst⟩ := expand_word_addresses ready n (prep.index.trans index)
   obtain ⟨mem, _, nextPC, regs⟩ := expand_store_word_effect ready
-  have atLatch : written.pc = expandPC base 0xa2 := by
+  have atLatch : written.pc = expandPC base 0xae := by
     rw [show written.pc = _ from nextPC, atStore]
-    exact expand_pc_plus base 0x90 18
+    exact expand_pc_plus base 0x9c 18
   have count : written.reg 19#5 = BitVec.ofNat 64 (n.val + 4) :=
     (regs _ (by decide) (by decide) (by decide)).trans (prep.index.trans index)
   obtain ⟨next, output, kept, cursor⟩ := expand_word_latch_effect base written n atLatch count

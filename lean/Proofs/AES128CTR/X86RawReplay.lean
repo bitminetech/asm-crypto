@@ -17,8 +17,8 @@ set_option maxRecDepth 8192 in
 theorem raw_fragments_checked :
     checkFragment .expand 0x34 [expandPrev, expandTest, expandSkip] = true ∧
     checkFragment .expand 0x46 rotateSubWordCode = true ∧
-    checkFragment .expand 0xe0 applyRoundConstantCode = true ∧
-    checkFragment .expand 0xf3 ([expandXor, expandStore] ++ expandWordLatch) = true := by
+    checkFragment .expand 0xe7 applyRoundConstantCode = true ∧
+    checkFragment .expand 0xfa ([expandXor, expandStore] ++ expandWordLatch) = true := by
   decide +kernel
 
 structure ExpandWordPermissions (base : Val) (a : Authority) (s : Cpu) (n : Fin 40) : Prop where

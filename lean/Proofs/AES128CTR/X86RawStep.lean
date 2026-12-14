@@ -62,7 +62,7 @@ theorem expand_word_effect (base : Val) (s : Cpu) (n : Fin 40) (live : s.ms = no
     (pc : s.rip = expandPC base 0x34) (index : s.regs.get .r12 = BitVec.ofNat 64 (n.val + 4))
     (access : ExpandWordAccess base s n) :
     let out := executeExpandWord s n
-    ExpandWordProgress s out n ∧ out.rip = expandPC base (if n.val + 1 < 40 then 0x34 else 0x109) := by
+    ExpandWordProgress s out n ∧ out.rip = expandPC base (if n.val + 1 < 40 then 0x34 else 0x110) := by
   let ready := prepareExpandWord s n
   let written := appendExpandWord ready
   let out := executeExpandWord s n
@@ -71,7 +71,7 @@ theorem expand_word_effect (base : Val) (s : Cpu) (n : Fin 40) (live : s.ms = no
     raw_read_stable s ready _ prep.stack (fun j => prep.frame _ (raw_byte_outside_subword s i j))
   have address (i : Nat) : rawWordAddress ready i = rawWordAddress s i := by unfold rawWordAddress; rw [prep.stack]
   obtain ⟨stored, regs, appendedPC, active⟩ := append_expansion_word_effect ready n prep.live (prep.index.trans index)
-  have afterStore : written.rip = expandPC base 0xfc := by
+  have afterStore : written.rip = expandPC base 0x103 := by
     rw [show written.rip = _ from appendedPC, before, expandPC, expandPC, BitVec.add_assoc]
     rfl
   have current : written.regs.get .r12 = BitVec.ofNat 64 (n.val + 4) :=

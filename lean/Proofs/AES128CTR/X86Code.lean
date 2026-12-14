@@ -33,6 +33,10 @@ private def decodeExtra (bytes : Array UInt8) : ByteReader Op := do
     match opcode with
     | 0x23 => return .bin .and size (.reg f.r) f.rm
     | 0x29 => return .bin .sub size f.rm (.reg f.r)
+    | 0x8d =>
+      match f.rm with
+      | .mem addr => return .lea size f.r addr
+      | _ => failure
     | 0x33 => return .bin .xor size (.reg f.r) f.rm
     | 0xd1 =>
       guard (f.ext = 5)
@@ -63,7 +67,7 @@ set_option maxRecDepth 16384 in
 set_option maxHeartbeats 26000000 in
 theorem expand_layout :
     layout expandOffset expandInstructions
-      [(0xbc, bitsliceOffset), (0xc9, sboxOffset), (0xdb, bitsliceOffset), (0x147, bitsliceOffset)]
+      [(0xc1, bitsliceOffset), (0xce, sboxOffset), (0xe2, bitsliceOffset), (0x153, bitsliceOffset)]
       (expandSize - 1) = true := by
   decide +kernel
 
@@ -77,7 +81,7 @@ set_option maxRecDepth 16384 in
 set_option maxHeartbeats 26000000 in
 theorem encrypt4_layout :
     layout encrypt4Offset encrypt4Instructions
-      [(0x19, bitsliceOffset), (0x39, sboxOffset), (0x54, mixOffset), (0x6a, bitsliceOffset)]
+      [(0x1e, bitsliceOffset), (0x3e, sboxOffset), (0x59, mixOffset), (0x71, bitsliceOffset)]
       (encrypt4Size - 1) = true := by
   decide +kernel
 

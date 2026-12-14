@@ -27,10 +27,10 @@ def scheduleStoreLanes : List Instr := (List.finRange 8).map scheduleStoreLane
 
 def schedulePackCode : List Instr := scheduleLoadWords ++ scheduleSlotArguments ++ scheduleStoreLanes
 def scheduleIndexReset : Instr := ⟨.bin .xor .d (.reg .r12) (.reg .r12), 3⟩
-def scheduleForwardArgs : Instr := ⟨.bin .xor .d (.reg .rsi) (.reg .rsi), 2⟩
-def scheduleForwardCall : Instr := ⟨.call (.rel 0x194#64), 5⟩
+def scheduleForwardArgs : Instr := bitsliceDirectionArgument 0x131d#64
+def scheduleForwardCall : Instr := ⟨.call (.rel 0x1a8#64), 5⟩
 def scheduleLatch : List Instr :=
-  [⟨.un .inc .q (.reg .r12), 3⟩, ⟨.bin .cmp .q (.reg .r12) (.imm 11#64), 4⟩, ⟨.jcc .b (-73#64), 2⟩]
+  [⟨.un .inc .q (.reg .r12), 3⟩, ⟨.bin .cmp .q (.reg .r12) (.imm 11#64), 4⟩, ⟨.jcc .b (-78#64), 2⟩]
 
 theorem schedule_pack_code_bound :
     expandInstructions[45]?.bind decodeChunk = some scheduleIndexReset ∧

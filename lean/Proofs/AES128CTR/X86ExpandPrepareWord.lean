@@ -19,7 +19,7 @@ def prepareExpandWord (s : Cpu) (n : Fin 40) : Cpu :=
   if rotateExpansionWord n then execute applyRoundConstantCode (executeRotateSubWord loaded) else loaded
 
 structure ExpandWordAccess (base : Val) (s : Cpu) (n : Fin 40) : Prop where
-  skip : canonical (expandPC base 0xf3) = true
+  skip : canonical (expandPC base 0xfa) = true
   loop : canonical (expandPC base 0x34) = true
   transform : rotateExpansionWord n → SubWordAccess base (rotateSubWordEntry (expandReadAndTest s))
   rconOutside : rotateExpansionWord n → OutsideSubWord s (s.regs.get .r13)
@@ -65,7 +65,7 @@ set_option maxRecDepth 8192 in
 theorem prepare_expand_word_effect (base : Val) (s : Cpu) (n : Fin 40) (live : s.ms = none)
     (pc : s.rip = expandPC base 0x34) (index : s.regs.get .r12 = BitVec.ofNat 64 (n.val + 4))
     (access : ExpandWordAccess base s n) :
-    ExpandWordPreparation s (prepareExpandWord s n) n ∧ (prepareExpandWord s n).rip = expandPC base 0xf3 := by
+    ExpandWordPreparation s (prepareExpandWord s n) n ∧ (prepareExpandWord s n).rip = expandPC base 0xfa := by
   have start := expand_read_and_test_effect base s n live pc index access.skip
   have rotateAccess := access.transform
   unfold prepareExpandWord

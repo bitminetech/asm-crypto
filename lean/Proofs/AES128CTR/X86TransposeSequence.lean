@@ -19,7 +19,7 @@ theorem bit_sequence_next (n : Nat) (fits : n < 8) :
 
 set_option maxRecDepth 8192 in
 theorem bit_sequence_effect (s : Cpu) (base : Val) (n : Nat) (fits : n ≤ 8) (live : s.ms = none)
-    (position : s.rip = base + BitVec.ofNat 64 (bitsliceOffset + 0x174))
+    (position : s.rip = base + BitVec.ofNat 64 (bitsliceOffset + 0x177))
     (masks : ∀ j : Fin 3, s.mem.readSize .q (base + BitVec.ofNat 64 (bitMaskOffset j)) = swapMask j) :
     let out := execute (bitSequenceCode n) s
     (∀ i : Fin 8, transposeWords out i = if i.val < n then transposeBits (transposeWords s i) else transposeWords s i) ∧
@@ -75,7 +75,7 @@ theorem byte_sequence_next (inverse : Bool) (n : Nat) (fits : n < 12) :
 
 set_option maxRecDepth 8192 in
 theorem byte_sequence_effect (s : Cpu) (base : Val) (inverse : Bool) (n : Nat) (fits : n ≤ 12) (live : s.ms = none)
-    (position : s.rip = base + BitVec.ofNat 64 (bitsliceOffset + (if inverse then 0x30 else 0x405)))
+    (position : s.rip = base + BitVec.ofNat 64 (bitsliceOffset + (if inverse then 0x33 else 0x408)))
     (masks : ∀ j : Fin 12, s.mem.readSize .q (base + BitVec.ofNat 64 (byteMaskOffset j)) = (byteSwapAt j).mask) :
     let out := execute (byteSequenceCode inverse n) s
     transposeWords out = (byteSwaps.take n).foldl (fun words swap => swap.transform words) (transposeWords s) ∧

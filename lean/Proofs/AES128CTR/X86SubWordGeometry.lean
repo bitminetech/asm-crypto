@@ -45,13 +45,13 @@ set_option maxRecDepth 8192 in
 private theorem subword_transpose_access (base : Val) (s : Cpu) (inverse : Bool) (r : SubWordLayout base s)
     (live : s.ms = none) (pc : s.rip = expandPC base (subWordTransposeSite inverse).offset)
     (image : canonicalSpan base (literalsOffset + literals.size)) (loaded : CtrLiteralsLoaded base s.mem) :
-    EncryptBitsliceAccess base (enterSubWordCall s (subWordTransposeSite inverse)) := by
+    EncryptBitsliceAccess base (enterSubWordCall s (subWordTransposeSite inverse)) inverse := by
   let site := subWordTransposeSite inverse
   let ready := enterSubWordCall s site
   have dest : base + BitVec.ofNat 64 site.callee = encryptBitslicePC base := by cases inverse <;> rfl
   have atTarget : canonical (base + BitVec.ofNat 64 site.callee) = true := by
     rw [dest]; exact image _ (by decide)
-  obtain ⟨call, data, _, _⟩ := enter_subword_call_effect base s site live pc atTarget
+  obtain ⟨call, data, mode, _⟩ := enter_subword_call_effect base s site live pc atTarget
   have entry : ready.rip = base + BitVec.ofNat 64 bitsliceOffset := call.pc.trans dest
   have frame := subword_transpose_slice s ready call.stack
   have frameValid : (bitsliceFrameRegion ready).Valid := by
@@ -68,10 +68,25 @@ private theorem subword_transpose_access (base : Val) (s : Cpu) (inverse : Bool)
       (fun h => r.stackLiterals p ⟨inside p h, here⟩)
     rw [subword_call_slice] at away
     exact (call.outside p away).trans (loaded i)
+  have direction : ready.regs.get .rsi = bitsliceDirectionAddress base inverse := by
+    rw [mode, pc]
+    cases inverse <;> simp only [site, subWordTransposeSite, SubWordCall.mode, expandPC,
+      SubWordCall.offset, bitsliceDirectionAddress, if_true, if_false, Bool.false_eq_true,
+      BitVec.add_assoc] <;> rfl
+  have slice := bitslice_direction_slice base inverse
+  have fit : (if inverse then 160 else 152) + 8 ≤ (literalRegion base).bytes := by change _ ≤ 168; split <;> omega
+  have modeValid : (⟨ready.regs.get .rsi, 8⟩ : Region).Valid := by
+    rw [direction, ← slice]
+    exact regionSlice_valid _ _ _ r.literals fit
+  have modeInside : ∀ p, (⟨ready.regs.get .rsi, 8⟩ : Region).Contains p → (literalRegion base).Contains p := by
+    rw [direction, ← slice]
+    exact regionSlice_inside _ _ _ r.literals fit
   exact ⟨bitslice_branches_of_image image, loaded_bitslice_literals base ready.mem literals,
     bitslice_separation_of_regions base ready entry frameValid (by rw [data]; exact r.data) r.literals
       (by rw [data]; exact disjoint_subsets r.stackData frameInside (fun _ h => h))
-      (disjoint_subsets r.stackLiterals frameInside (fun _ h => h))⟩
+      (disjoint_subsets r.stackLiterals frameInside (fun _ h => h)) modeValid
+      (disjoint_subsets r.stackLiterals frameInside modeInside), direction,
+    by rw [direction]; exact loaded_bitslice_direction base ready.mem literals inverse⟩
 
 set_option maxRecDepth 8192 in
 theorem subword_access_of_regions (base : Val) (s : Cpu) (r : SubWordLayout base s)
@@ -82,9 +97,9 @@ theorem subword_access_of_regions (base : Val) (s : Cpu) (r : SubWordLayout base
   let substituted := subWordSubstituted s
   let ready := enterSubWordCall packed .substitution
   have transpose : canonical (encryptBitslicePC base) = true := image _ (by decide)
-  have retForward : canonical (expandPC base 0xc1) = true := image _ (by decide)
-  have retSub : canonical (expandPC base 0xce) = true := image _ (by decide)
-  have retInverse : canonical (expandPC base 0xe0) = true := image _ (by decide)
+  have retForward : canonical (expandPC base 0xc6) = true := image _ (by decide)
+  have retSub : canonical (expandPC base 0xd3) = true := image _ (by decide)
+  have retInverse : canonical (expandPC base 0xe7) = true := image _ (by decide)
   have targets := encrypt_round_targets_of_image image
   have forward := subword_transpose_access base s false r live pc image loaded
   have packedEffect := subword_transpose_effect base s false live pc transpose retForward forward

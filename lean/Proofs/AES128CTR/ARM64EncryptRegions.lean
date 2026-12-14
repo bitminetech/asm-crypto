@@ -350,16 +350,24 @@ theorem encrypt_round_access_of_regions (base : BitVec 64) (s : Arm64.State) (ro
   rw [identity]
   exact ⟨shared.substitution, shared.saved, shared.data⟩
 
+set_option maxRecDepth 8192 in
 private theorem encrypt_initial_access_of_regions (base : BitVec 64) (s : Arm64.State) (r : EncryptBodyRegions s)
     (pc : s.pc = CtrRoutine.encrypt.address base + 0x24#64) (literals : CtrLiteralsLoaded base s.mem) : EncryptInitialAccess s := by
   let entered := encryptBitsliceEntry s 0#16 0x84#64
-  obtain ⟨buf, _, _, _, mem, _, _, _, address⟩ := encrypt_bitslice_entry s 0#16 0x84#64
+  obtain ⟨buf, direction, _, _, mem, _, _, _, address⟩ := encrypt_bitslice_entry s 0#16 0x84#64
   have arrived : entered.pc = CtrRoutine.bitslice.address base := by
     rw [address, pc, CtrRoutine.address, CtrRoutine.address, BitVec.add_assoc, BitVec.add_assoc, BitVec.add_assoc]
     rfl
   have data (i : Fin 8) : s.mem.canRead (planeAddress (blocksRegister s) i) 8 = true :=
     caller_region_read s.mem _ r.dataValid r.dataRead (8 * i.val) 8 (region_word_fits (encryptBodyDataRegion s) rfl i)
-  refine ⟨loaded_bitslice_reads base entered (mem ▸ literals) arrived ?_, data, ?_, ?_, ?_⟩
+  have source : CtrLiteralsLoaded base entered.mem := mem ▸ literals
+  have placed : entered.readReg64 .x1 = directionLiteralAddress base false := by
+    rw [direction, pc]
+    simp only [CtrRoutine.address, directionLiteralAddress, literalAddress, BitVec.add_assoc]
+    exact congrArg (base + ·) (by decide +kernel)
+  have access := loaded_bitslice_direction base entered.mem source false
+  rw [← placed] at access
+  refine ⟨⟨loaded_bitslice_reads base entered source arrived ?_ access.1, access.2⟩, data, ?_, ?_, ?_⟩
   · intro i
     rw [mem, buf]
     exact data i
@@ -411,16 +419,23 @@ private theorem encrypt_rounds_regions (base : BitVec 64) (s : Arm64.State) (n :
       subst q
       exact grants
 
+set_option maxRecDepth 8192 in
 private theorem encrypt_final_reads_of_regions (base : BitVec 64) (s : Arm64.State) (r : EncryptBodyRegions s)
     (pc : s.pc = CtrRoutine.encrypt.address base + 0x7c#64) (literals : CtrLiteralsLoaded base s.mem) :
-    BitsliceReads (encryptBitsliceEntry s 1#16 0x2c#64) := by
+    FixedBitsliceReads (encryptBitsliceEntry s 1#16 0x2c#64) 1#64 := by
   let inverse := encryptBitsliceEntry s 1#16 0x2c#64
-  obtain ⟨buffer, _, _, _, memory, _, _, _, address⟩ := encrypt_bitslice_entry s 1#16 0x2c#64
+  obtain ⟨buffer, direction, _, _, memory, _, _, _, address⟩ := encrypt_bitslice_entry s 1#16 0x2c#64
   have returned : inverse.pc = CtrRoutine.bitslice.address base := by
     rw [address, pc, CtrRoutine.address, CtrRoutine.address, BitVec.add_assoc, BitVec.add_assoc, BitVec.add_assoc]
     rfl
   have source : CtrLiteralsLoaded base inverse.mem := by rw [memory]; exact literals
-  refine loaded_bitslice_reads base inverse source returned ?_
+  have placed : inverse.readReg64 .x1 = directionLiteralAddress base true := by
+    rw [direction, pc]
+    simp only [CtrRoutine.address, directionLiteralAddress, literalAddress, BitVec.add_assoc]
+    exact congrArg (base + ·) (by decide +kernel)
+  have access := loaded_bitslice_direction base inverse.mem source true
+  rw [← placed] at access
+  refine ⟨loaded_bitslice_reads base inverse source returned ?_ access.1, access.2⟩
   intro i
   rw [memory, buffer]
   exact caller_region_read _ _ r.dataValid r.dataRead (8 * i.val) 8 (region_word_fits (encryptBodyDataRegion s) rfl i)

@@ -13,7 +13,7 @@ def transposeRegister (i : Fin 8) : GPR := (#v[.r8, .r9, .r10, .r11, .r12, .r13,
 def swapDistance (phase : Fin 3) : BitVec 8 := (#v[7#8, 14#8, 28#8])[phase]
 def swapMask (phase : Fin 3) : Val := (#v[0x00AA00AA00AA00AA#64, 0x0000CCCC0000CCCC#64, 0x00000000F0F0F0F0#64])[phase]
 
-def bitSwapOffset (i : Fin 8) (phase : Fin 3) : Nat := 0x174 + 81 * i.val + 27 * phase.val
+def bitSwapOffset (i : Fin 8) (phase : Fin 3) : Nat := 0x177 + 81 * i.val + 27 * phase.val
 def bitMaskOffset (phase : Fin 3) : Nat := literalsOffset + 48 + 8 * phase.val
 
 def maskOperand (disp : Val) : Operand := .mem {ripRel := true, disp := disp}
@@ -33,7 +33,7 @@ def bitSwapCode (i : Fin 8) (phase : Fin 3) : List Instr :=
 
 set_option maxRecDepth 8192 in
 theorem bit_swap_bound (i : Fin 8) (phase : Fin 3) :
-    ((bitsliceInstructions.drop (98 + 21 * i.val + 7 * phase.val)).take 7).mapM decodeChunk = some (bitSwapCode i phase) ∧
+    ((bitsliceInstructions.drop (99 + 21 * i.val + 7 * phase.val)).take 7).mapM decodeChunk = some (bitSwapCode i phase) ∧
     (BitVec.ofNat 64 (bitsliceOffset + bitSwapOffset i phase + 17)) + maskDisplacement i phase =
       BitVec.ofNat 64 (bitMaskOffset phase) := by
   fin_cases i <;> fin_cases phase <;> decide +kernel
@@ -165,7 +165,7 @@ private theorem byte_swap_registers (s : Cpu) (left right : GPR) (distance : Bit
     simp only [sameScratch, sameLeft, sameRight]
 
 def byteSwapAt (i : Fin 12) : WordSwap := byteSwaps[i.val]'i.isLt
-def byteMoveOffset (inverse : Bool) (i : Fin 12) : Nat := (if inverse then 0x30 else 0x405) + 27 * i.val
+def byteMoveOffset (inverse : Bool) (i : Fin 12) : Nat := (if inverse then 0x33 else 0x408) + 27 * i.val
 def byteMaskOffset (i : Fin 12) : Nat := literalsOffset + 72 + 8 * (i.val / 4)
 
 def byteMoveDisplacement (inverse : Bool) (i : Fin 12) : Val :=
@@ -178,7 +178,7 @@ def byteMoveCode (inverse : Bool) (i : Fin 12) : List Instr :=
 
 set_option maxRecDepth 8192 in
 theorem byte_swap_bound (inverse : Bool) (i : Fin 12) :
-    ((bitsliceInstructions.drop ((if inverse then 14 else 268) + 7 * i.val)).take 7).mapM decodeChunk =
+    ((bitsliceInstructions.drop ((if inverse then 15 else 269) + 7 * i.val)).take 7).mapM decodeChunk =
       some (byteMoveCode inverse i) ∧
     BitVec.ofNat 64 (bitsliceOffset + byteMoveOffset inverse i + 17) + byteMoveDisplacement inverse i =
       BitVec.ofNat 64 (byteMaskOffset i) := by

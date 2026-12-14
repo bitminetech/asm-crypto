@@ -14,7 +14,7 @@ open Crypto.HMACSHA256.X86_64 (popInstruction restoreSlot pop_step)
 
 set_option maxRecDepth 8192 in
 theorem bitslice_leaf_fragments_checked :
-    checkFragment .bitslice 0 leafEnterCode = true ∧ checkFragment .bitslice 0x568 leafLeaveCode = true := by
+    checkFragment .bitslice 0 leafEnterCode = true ∧ checkFragment .bitslice 0x56d leafLeaveCode = true := by
   decide +kernel
 
 structure BitslicePermissions (base : Val) (a : Authority) (s : Cpu) : Prop where
@@ -24,6 +24,7 @@ structure BitslicePermissions (base : Val) (a : Authority) (s : Cpu) : Prop wher
   stackWrite : ∀ i : Fin 4, DataPermitted a ⟨true, leafStack s + BitVec.ofNat 64 (8 * i.val), 8⟩
   stackRead : ∀ i : Fin 5, DataPermitted a ⟨false, leafStack s + BitVec.ofNat 64 (8 * i.val), 8⟩
   input : ∀ i : Fin 8, DataPermitted a ⟨false, laneAddress (s.regs.get .rdi) i, 8⟩
+  direction : DataPermitted a ⟨false, s.regs.get .rsi, 8⟩
   output : ∀ i : Fin 8, DataPermitted a ⟨true, laneAddress (s.regs.get .rdi) i, 8⟩
 
 theorem leaf_push_data (a : Authority) (s : Cpu) (live : s.ms = none)
@@ -78,7 +79,7 @@ theorem bitslice_native_observed (base : Val) (a : Authority) (s : Cpu) (live : 
     (pc : s.rip = bitslicePC base 0) (branches : BitsliceBranches base) (literals : BitsliceLiterals base s.mem)
     (apart : BitsliceLeafSeparation s) (target : canonical (s.mem.readSize .q (s.regs.get .rsp)) = true)
     (perms : BitslicePermissions base a s) (code : CtrCodeLoaded base s) (entry : CtrCodeAuthority base a) :
-    CtrNativeRun base a s (bitsliceEvents s) (executeBitslice s) ∧ (bitsliceEvents s).length ≤ 365 := by
+    CtrNativeRun base a s (bitsliceEvents s) (executeBitslice s) ∧ (bitsliceEvents s).length ≤ 367 := by
   let opened := execute leafEnterCode s
   let ready := executeBitsliceCore opened
   have frame := bitslice_leaf_enter s live
@@ -103,16 +104,19 @@ theorem bitslice_native_observed (base : Val) (a : Authority) (s : Cpu) (live : 
       intro j hj
       exact began.keeps_unwritable _ (perms.byteReadOnly i _ ⟨j, hj, rfl⟩)
     exact ⟨parts, bytes⟩
+  have direction : opened.regs.get .rsi = s.regs.get .rsi := by
+    rw [show opened = _ from frame]
+    exact Regs.get_set_ne _ _ _ _ (by decide : GPR.rsp ≠ .rsi)
   obtain ⟨packed, bodySize⟩ := bitslice_core_observed base a opened active next branches masks perms.literals
-    (fun i => by rw [ptr]; exact perms.input i) (fun i => by rw [ptr]; exact perms.output i) (began.keeps_code entry code) entry
+    (fun i => by rw [ptr]; exact perms.input i) (by rw [direction]; exact perms.direction) (fun i => by rw [ptr]; exact perms.output i) (began.keeps_code entry code) entry
   have through := began.append packed
-  obtain ⟨_, kept, cursor, running⟩ := bitslice_core_effect opened base active next branches masks
-  have savedStack : ready.regs.get .rsp = leafStack s := (kept _ (by decide) (by decide +kernel)).trans stack
+  obtain ⟨_, kept, cursor, running, _⟩ := bitslice_core_effect opened base active next branches masks
+  have savedStack : ready.regs.get .rsp = leafStack s := (kept _ (by decide) (by decide) (by decide +kernel)).trans stack
   have rights := leaf_pop_data a ready running (fun i => by rw [savedStack]; exact perms.stackRead i)
   have returnLive := (bitslice_leaf_effect s base live (by simpa only [bitslicePC, Nat.add_zero] using pc)
     branches literals apart target).2.2.2.2.2.2.2.1
   have done := fragment_observed bitslice_leaf_fragments_checked.2
-    ((show ready.rip = bitslicePC base 0x568 from cursor).trans (bitslice_at base _)) (through.keeps_code entry code) entry rights
+    ((show ready.rip = bitslicePC base 0x56d from cursor).trans (bitslice_at base _)) (through.keeps_code entry code) entry rights
     (show (execute leafLeaveCode ready).ms = none from returnLive)
   have final : CtrNativeRun base a ready (observations leafLeaveCode ready) (executeBitslice s) := done
   refine ⟨through.append final, ?_⟩
@@ -125,14 +129,16 @@ theorem bitslice_native (base : Val) (a : Authority) (s : Cpu) (live : s.ms = no
     (pc : s.rip = bitslicePC base 0) (branches : BitsliceBranches base) (literals : BitsliceLiterals base s.mem)
     (apart : BitsliceLeafSeparation s) (target : canonical (s.mem.readSize .q (s.regs.get .rsp)) = true)
     (perms : BitslicePermissions base a s) (code : CtrCodeLoaded base s) (entry : CtrCodeAuthority base a) :
-    ∃ events, CtrNativeRun base a s events (executeBitslice s) ∧ events.length ≤ 365 :=
+    ∃ events, CtrNativeRun base a s events (executeBitslice s) ∧ events.length ≤ 367 :=
   ⟨_, bitslice_native_observed base a s live pc branches literals apart target perms code entry⟩
 
 set_option maxRecDepth 8192 in
 theorem bitslice_leaf_public_trace (base : Val) {s t : Cpu} (same : PublicRegisters bitslicePublicRegisters s t)
     (liveS : s.ms = none) (liveT : t.ms = none) (pc : s.rip = bitslicePC base 0) (branches : BitsliceBranches base)
     (literalsS : BitsliceLiterals base (execute leafEnterCode s).mem)
-    (literalsT : BitsliceLiterals base (execute leafEnterCode t).mem) :
+    (literalsT : BitsliceLiterals base (execute leafEnterCode t).mem)
+    (direction : (execute leafEnterCode s).mem.readSize .q ((execute leafEnterCode s).regs.get .rsi) =
+      (execute leafEnterCode t).mem.readSize .q ((execute leafEnterCode t).regs.get .rsi)) :
     bitsliceEvents s = bitsliceEvents t := by
   let openedS := execute leafEnterCode s
   let openedT := execute leafEnterCode t
@@ -162,11 +168,11 @@ theorem bitslice_leaf_public_trace (base : Val) {s t : Cpu} (same : PublicRegist
         exact values
   have runningS : openedS.ms = none := (congrArg Cpu.ms savedS).trans liveS
   have runningT : openedT.ms = none := (congrArg Cpu.ms savedT).trans liveT
-  have body := bitslice_core_public_trace base sameOpened runningS runningT startS branches literalsS literalsT
-  obtain ⟨_, keepS, exitS, validS⟩ := bitslice_core_effect openedS base runningS startS branches literalsS
-  obtain ⟨_, keepT, exitT, validT⟩ := bitslice_core_effect openedT base runningT (sameOpened.pc.symm.trans startS) branches literalsT
+  have body := bitslice_core_public_trace base sameOpened runningS runningT startS branches literalsS literalsT direction
+  obtain ⟨_, keepS, exitS, validS, _⟩ := bitslice_core_effect openedS base runningS startS branches literalsS
+  obtain ⟨_, keepT, exitT, validT, _⟩ := bitslice_core_effect openedT base runningT (sameOpened.pc.symm.trans startS) branches literalsT
   have sp : outS.regs.get .rsp = outT.regs.get .rsp := by
-    rw [keepS _ (by decide) (by decide +kernel), keepT _ (by decide) (by decide +kernel)]
+    rw [keepS _ (by decide) (by decide) (by decide +kernel), keepT _ (by decide) (by decide) (by decide +kernel)]
     exact sameOpened.values .rsp (by simp [bitslicePublicRegisters])
   have finish := pop_public leafSaveSlots.reverse (by decide +kernel) (exitS.trans exitT.symm) sp validS validT
   exact congrArg₂ List.append (congrArg₂ List.append entry body) finish

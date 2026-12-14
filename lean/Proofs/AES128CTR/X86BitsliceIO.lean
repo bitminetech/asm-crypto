@@ -17,14 +17,19 @@ def storeLane (i : Fin 8) : Instr :=
 def loadLanes : List Instr := (List.finRange 8).map loadLane
 def storeLanes : List Instr := (List.finRange 8).map storeLane
 
+def loadDirection : Instr := loadWord .rsi .rsi 0#64 3
+def loadBitsliceArguments : List Instr := loadLanes ++ [loadDirection]
+def clearBitsliceStatus : Instr := ⟨.bin .xor .d (.reg .rax) (.reg .rax), 2⟩
+def storeBitsliceResult : List Instr := storeLanes ++ [clearBitsliceStatus]
+
 def testDirection (inverse : Bool) : List Instr :=
   [⟨.bin .test .q (.reg .rsi) (.reg .rsi), 3⟩, ⟨.jcc (if inverse then .ne else .e) 0x144#64, 6⟩]
 
 theorem bitslice_io_bound :
     ((bitsliceInstructions.drop 4).take 8).mapM decodeChunk = some loadLanes ∧
-    ((bitsliceInstructions.drop 352).take 8).mapM decodeChunk = some storeLanes ∧
-    ((bitsliceInstructions.drop 12).take 2).mapM decodeChunk = some (testDirection false) ∧
-    ((bitsliceInstructions.drop 266).take 2).mapM decodeChunk = some (testDirection true) := by
+    ((bitsliceInstructions.drop 353).take 8).mapM decodeChunk = some storeLanes ∧
+    ((bitsliceInstructions.drop 13).take 2).mapM decodeChunk = some (testDirection false) ∧
+    ((bitsliceInstructions.drop 267).take 2).mapM decodeChunk = some (testDirection true) := by
   decide +kernel
 
 theorem load_lane_effect (s : Cpu) (i : Fin 8) (live : s.ms = none) :
@@ -106,6 +111,33 @@ theorem load_lanes_effect (s : Cpu) (live : s.ms = none) :
   have member : i ∈ List.finRange 8 := by fin_cases i <;> decide +kernel
   simpa only [loadLanes, if_pos member] using words i
 
+theorem load_bitslice_arguments_effect (s : Cpu) (live : s.ms = none) :
+    let out := execute loadBitsliceArguments s
+    transposeWords out = (fun i => s.mem.readSize .q (laneAddress (s.regs.get .rdi) i)) ∧
+    (∀ r, r ≠ .rsi → (∀ i : Fin 8, r ≠ transposeRegister i) → out.regs.get r = s.regs.get r) ∧
+    out.mem = s.mem ∧ out.rip = s.rip + 34#64 ∧ out.ms = none ∧
+    out.regs.get .rsi = s.mem.readSize .q (s.regs.get .rsi) := by
+  let lanes := execute loadLanes s
+  obtain ⟨words, regs, mem, pc, active⟩ := load_lanes_effect s live
+  have read := load_word_effect lanes .rsi .rsi 0#64 3 active
+  have mode := regs .rsi (by decide +kernel)
+  have tail : execute loadBitsliceArguments s = step loadDirection lanes := by
+    rw [loadBitsliceArguments, execute_append]
+    rfl
+  rw [tail, loadDirection, read]
+  simp only [BitVec.add_zero]
+  refine ⟨?_, ?_, mem, ?_, active, ?_⟩
+  · funext i
+    unfold transposeWords
+    rw [Regs.get_set_ne _ _ _ _ ((by decide +kernel : ∀ j : Fin 8, GPR.rsi ≠ transposeRegister j) i)]
+    exact congrFun words i
+  · intro r different safe
+    rw [Regs.get_set_ne _ _ _ _ different.symm]
+    exact regs r safe
+  · rw [pc, BitVec.add_assoc]
+    rfl
+  · rw [Regs.get_set_same, mem, mode]
+
 def writeLanes (m : Mem) (base : Val) (words : Words) (indices : List (Fin 8)) : Mem :=
   indices.foldl (fun mem i => mem.writeSize .q (laneAddress base i) (words i)) m
 
@@ -144,5 +176,23 @@ theorem store_lanes_effect (s : Cpu) (live : s.ms = none) :
     out.mem = writeLanes s.mem (s.regs.get .rdi) (transposeWords s) (List.finRange 8) ∧ out.regs = s.regs ∧
       out.rip = s.rip + 31#64 ∧ out.ms = none :=
   store_lane_list s (List.finRange 8) live
+
+theorem store_bitslice_result_effect (s : Cpu) (live : s.ms = none) :
+    let out := execute storeBitsliceResult s
+    out.mem = writeLanes s.mem (s.regs.get .rdi) (transposeWords s) (List.finRange 8) ∧
+    (∀ r, r ≠ .rax → out.regs.get r = s.regs.get r) ∧
+    out.rip = s.rip + 33#64 ∧ out.ms = none ∧ out.regs.get .rax = 0#64 := by
+  let lanes := execute storeLanes s
+  obtain ⟨mem, regs, pc, active⟩ := store_lanes_effect s live
+  have tail : execute storeBitsliceResult s = step clearBitsliceStatus lanes := by
+    rw [storeBitsliceResult, execute_append]
+    rfl
+  rw [tail, clearBitsliceStatus, step_xor_reg_reg .d .rax .rax active]
+  refine ⟨mem, ?_, ?_, active, ?_⟩
+  · intro r different
+    rw [Regs.get_set_ne _ _ _ _ different.symm, regs]
+  · rw [pc, BitVec.add_assoc]
+    rfl
+  · simp [Regs.get_set_same, Cpu.getReg, Value.trunc, Value.writeView, Size.mask]
 
 end Crypto.AES128CTR.X86_64

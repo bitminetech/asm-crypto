@@ -21,7 +21,7 @@ def copyRoundWords : List Arm64.Instr :=
   [.stp .W64 .x10 .x11 (.Offset .x0 0), .stp .W64 .x10 .x11 (.Offset .x0 16),
     .stp .W64 .x10 .x11 (.Offset .x0 32), .stp .W64 .x10 .x11 (.Offset .x0 48)]
 
-def roundBitsliceCall : List Arm64.Instr := [.moveWide .W64 .MOVZ .x1 0#16 0, .bl 0x1e4#64]
+def roundBitsliceCall : List Arm64.Instr := [.adr false .x1 0xdc8#64, .bl 0x1e4#64]
 
 set_option maxRecDepth 4096 in
 theorem schedule_copy_bound :
@@ -93,11 +93,11 @@ structure ExpandRoundAccess (s : Arm64.State) : Prop where
   low : s.mem.canRead (roundBlockAddress s) 8 = true
   high : s.mem.canRead (roundBlockAddress s + 8#64) 8 = true
   output : ∀ i : Fin 8, s.mem.canWrite (roundOutputAddress s + BitVec.ofNat 64 (8 * i.val)) 8 = true
-  literal : BitsliceReads (expandRoundEntry s)
+  literal : FixedBitsliceReads (expandRoundEntry s) 0#64
 
 theorem round_call_effect (s : Arm64.State) :
     let out := runDecoded roundBitsliceCall s
-    bitsliceBuffer out = s.readReg64 .x0 ∧ out.readReg64 .x1 = 0#64 ∧
+    bitsliceBuffer out = s.readReg64 .x0 ∧ out.readReg64 .x1 = s.pc + 0xdc8#64 ∧
       out.mem = s.mem ∧ out.sp = s.sp ∧ out.status = s.status ∧ out.readReg64 .lr = s.pc + 8#64 ∧
       out.readReg64 .x20 = s.readReg64 .x20 ∧ out.readReg64 .x21 = s.readReg64 .x21 := by
   simp (config := {decide := true}) [roundBitsliceCall, runDecoded, bitsliceBuffer, Arm64.execInstWithSvc,
@@ -131,7 +131,7 @@ theorem expand_round_effect (s : Arm64.State) (access : ExpandRoundAccess s) :
     change staged.mem = _ at temporary
     rw [base, entryMem, temporary, Crypto.HMACSHA256.ARM64.writeWords_canWrite, mem]
     exact access.output i
-  obtain ⟨outMem, outPC, outSP, outLive⟩ := bitslice_effect entry access.literal result
+  obtain ⟨outMem, outPC, outSP, outLive⟩ := bitslice_effect entry access.literal.toBitsliceReads result
   have entryWords : subWordPlanes entry (bitsliceBuffer entry) = duplicatedKey s := by
     have all : subWordPlanes staged (loaded.readReg64 .x0) = fun i => replicatedRound loaded i.val :=
       copy_round_words loaded allowed
@@ -153,8 +153,7 @@ theorem expand_round_effect (s : Arm64.State) (access : ExpandRoundAccess s) :
     (frame.regs 21 (by decide)).trans (entryIndex.trans ((saved 21).trans index)), ⟨?_, ?_, ?_⟩⟩
   · funext i
     change (executeBitslice entry).mem.read64 (roundOutputAddress s + BitVec.ofNat 64 (8 * i.val)) = _
-    change entry.readReg64 .x1 = 0#64 at mode
-    rw [← base, outMem, mode, if_pos rfl, writeWords_word _ _ _ _ _ i.isLt (by decide)]
+    rw [← base, outMem, access.literal.value, if_pos rfl, writeWords_word _ _ _ _ _ i.isLt (by decide)]
     change bitslice (subWordPlanes entry (bitsliceBuffer entry)) (Fin.ofNat 8 i.val) = _
     rw [entryWords, show Fin.ofNat 8 i.val = i from Fin.ext (Nat.mod_eq_of_lt i.isLt)]
   · change (executeBitslice entry).pc = _

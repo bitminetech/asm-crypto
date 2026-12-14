@@ -73,7 +73,7 @@ private theorem encrypt_prepare_access_of_regions (base : BitVec 64) (s : CPU) (
   have args := encrypt_forward_call_effect base opened firstPC
   have bitslice := bitslice_for_encrypt s ready r (args.sp.trans sp) (args.buffer.trans data)
   have run := encrypt_bitslice_call_effect opened ready (opened.reg 11#5) (opened.reg 10#5)
-    (encryptPC base 0x28) (base + BitVec.ofNat 64 bitsliceOffset) false args bitslice (encrypt_return_even base 0x28 aligned (by decide))
+    (encryptPC base 0x2e) (base + BitVec.ofNat 64 bitsliceOffset) false args bitslice (encrypt_return_even base 0x2e aligned (by decide))
   obtain ⟨_, _, packedKey, packedData, _, _⟩ := run
   have savedKey : initial.reg 9#5 = s.reg 10#5 := by
     have shape : initial = (packed.advance 2).put 5#5 0#64 := mix_key_reset_effect packed
@@ -151,7 +151,7 @@ theorem encrypt4_access_of_regions (base : BitVec 64) (s : CPU)
         obtain ⟨_, key, data, count, stack, cursor, _⟩ := progress
         have workSP : now.reg 2#5 = savedBase s := stack.trans sp
         have bufferReg : encryptDataRegister now = encrypt4Buffer s := data.trans buffer
-        have loc : now.pc = encryptPC base 0x4e := by rw [show now.pc = _ from cursor, if_pos k.isLt]
+        have loc : now.pc = encryptPC base 0x54 := by rw [show now.pc = _ from cursor, if_pos k.isLt]
         let slot : Fin 11 := ⟨k.val + 1, by have := k.isLt; omega⟩
         have ptr : encryptRoundKey now k = s.reg 10#5 + BitVec.ofNat 64 (64 * slot.val) := by
           unfold encryptRoundKey

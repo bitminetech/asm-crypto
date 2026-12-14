@@ -9,9 +9,9 @@ open Crypto.Poly1305.RISCV64 (PublicFlow)
 
 set_option maxRecDepth 8192 in
 theorem encrypt_round_fragments_checked :
-    checkFragment .encrypt 0x4e (encryptSboxArguments ++ [encryptSboxCall]) = true ∧
-    checkFragment .encrypt 0x54 (encryptMixArguments ++ [encryptMixCall]) = true ∧
-    checkFragment .encrypt 0x68 encryptRoundLatch = true := by
+    checkFragment .encrypt 0x54 (encryptSboxArguments ++ [encryptSboxCall]) = true ∧
+    checkFragment .encrypt 0x5a (encryptMixArguments ++ [encryptMixCall]) = true ∧
+    checkFragment .encrypt 0x6e encryptRoundLatch = true := by
   decide +kernel
 
 private theorem sbox_entry_code (s : CPU) :
@@ -53,7 +53,7 @@ attribute [local irreducible] executeSbox executeMix runDecoded
 
 set_option maxRecDepth 8192 in
 theorem encrypt_round_observed (base : BitVec 64) (s : CPU) (round : Fin 10)
-    (pc : s.pc = encryptPC base 0x4e) (aligned : base.toNat % 2 = 0)
+    (pc : s.pc = encryptPC base 0x54) (aligned : base.toNat % 2 = 0)
     (index : encryptRoundRegister s = BitVec.ofNat 64 (round.val + 1)) (geometry : EncryptRoundAccess s round)
     (perms : EncryptRoundPermissions s round) (code : CtrCodeLoaded base s.mem) (entry : CodeExecutable base s) :
     CtrNativeRun base s (encryptRoundEvents s) (executeEncryptRound s) ∧
@@ -63,7 +63,7 @@ theorem encrypt_round_observed (base : BitVec 64) (s : CPU) (round : Fin 10)
   let ready := encryptMixEntry substituted
   let mixed := encryptMixed s
   have subCall := encrypt_sbox_call_effect base s pc
-  have callPC : s.pc = CtrRoutine.encrypt.address base + BitVec.ofNat 64 0x4e := pc.trans (encrypt_at base _)
+  have callPC : s.pc = CtrRoutine.encrypt.address base + BitVec.ofNat 64 0x54 := pc.trans (encrypt_at base _)
   have called := fragment_observed encrypt_round_fragments_checked.1 callPC code entry
     (DataGrants.no_memory _ _ (by decide +kernel))
   rw [sbox_entry_code] at called
@@ -78,7 +78,7 @@ theorem encrypt_round_observed (base : BitVec 64) (s : CPU) (round : Fin 10)
     (called.keeps_code code) (called.keeps_exec entry)
   have front := called.append subRun
   obtain ⟨_, _, subPC, subSP, subSaves, _⟩ := sbox_leaf_effect started geometry.subBytes
-  have afterSub : substituted.pc = encryptPC base 0x54 := by
+  have afterSub : substituted.pc = encryptPC base 0x5a := by
     rw [show substituted.pc = _ from subPC, subCall.link, encrypt_sbox_return base aligned]
   have subStack : substituted.reg 2#5 = s.reg 2#5 := subSP.trans stack
   have subIndex : encryptRoundRegister substituted = encryptRoundRegister s :=
@@ -88,7 +88,7 @@ theorem encrypt_round_observed (base : BitVec 64) (s : CPU) (round : Fin 10)
   have subData : encryptDataRegister substituted = encryptDataRegister s :=
     (subSaves 2).trans (subCall.registers _ (Or.inr (Or.inr (Or.inl rfl))))
   obtain ⟨mixCall, key, _⟩ := encrypt_mix_call_effect base substituted round afterSub (subIndex.trans index)
-  have mixPC : substituted.pc = CtrRoutine.encrypt.address base + BitVec.ofNat 64 0x54 := afterSub.trans (encrypt_at base _)
+  have mixPC : substituted.pc = CtrRoutine.encrypt.address base + BitVec.ofNat 64 0x5a := afterSub.trans (encrypt_at base _)
   have opened := fragment_observed encrypt_round_fragments_checked.2.1 mixPC
     (front.keeps_code code) (front.keeps_exec entry) (DataGrants.no_memory _ _ (by decide +kernel))
   rw [mix_entry_code] at opened
@@ -120,7 +120,7 @@ theorem encrypt_round_observed (base : BitVec 64) (s : CPU) (round : Fin 10)
   obtain ⟨mixRun, mixSize⟩ := mix_leaf_observed base ready mixCall.pc geometry.mix grants
     (beforeMix.keeps_code code) (beforeMix.keeps_exec entry)
   have beforeLatch := beforeMix.append mixRun
-  have atLatch : mixed.pc = CtrRoutine.encrypt.address base + BitVec.ofNat 64 0x68 := by
+  have atLatch : mixed.pc = CtrRoutine.encrypt.address base + BitVec.ofNat 64 0x6e := by
     have out := (mix_leaf_effect ready geometry.mix).2.2.1
     rw [show mixed.pc = _ from out, mixCall.link, encrypt_mix_return base aligned, encrypt_at]
   have next := fragment_observed encrypt_round_fragments_checked.2.2 atLatch
@@ -134,7 +134,7 @@ theorem encrypt_round_observed (base : BitVec 64) (s : CPU) (round : Fin 10)
   omega
 
 theorem encrypt_round_native (base : BitVec 64) (s : CPU) (round : Fin 10)
-    (pc : s.pc = encryptPC base 0x4e) (aligned : base.toNat % 2 = 0)
+    (pc : s.pc = encryptPC base 0x54) (aligned : base.toNat % 2 = 0)
     (index : encryptRoundRegister s = BitVec.ofNat 64 (round.val + 1)) (geometry : EncryptRoundAccess s round)
     (perms : EncryptRoundPermissions s round) (code : CtrCodeLoaded base s.mem) (entry : CodeExecutable base s) :
     ∃ events, CtrNativeRun base s events (executeEncryptRound s) ∧ events.length ≤ 613 + 242 * sboxOperations.length :=
@@ -142,10 +142,10 @@ theorem encrypt_round_native (base : BitVec 64) (s : CPU) (round : Fin 10)
 
 def encryptRoundPublicRegisters : List Reg := [0#5, 2#5, 9#5, 18#5, 19#5]
 
-private theorem encrypt_substituted_layout (base : BitVec 64) (s : CPU) (pc : s.pc = encryptPC base 0x4e)
+private theorem encrypt_substituted_layout (base : BitVec 64) (s : CPU) (pc : s.pc = encryptPC base 0x54)
     (aligned : base.toNat % 2 = 0) (apart : SboxLeafSeparation (encryptSboxEntry s)) :
     let out := encryptSubstituted s
-    out.pc = encryptPC base 0x54 ∧ ∀ r, EncryptCallerRegister r → out.reg r = s.reg r := by
+    out.pc = encryptPC base 0x5a ∧ ∀ r, EncryptCallerRegister r → out.reg r = s.reg r := by
   have call := encrypt_sbox_call_effect base s pc
   obtain ⟨_, _, finish, sp, saves, _⟩ := sbox_leaf_effect (encryptSboxEntry s) apart
   refine ⟨by rw [show (encryptSubstituted s).pc = _ from finish, call.link, encrypt_sbox_return base aligned], ?_⟩
@@ -160,12 +160,12 @@ private theorem encrypt_substituted_layout (base : BitVec 64) (s : CPU) (pc : s.
 
 set_option maxRecDepth 8192 in
 private theorem encrypt_substitute_public (base : BitVec 64) {s t : CPU}
-    (same : PublicFlow encryptRoundPublicRegisters s t) (pc : s.pc = encryptPC base 0x4e) (aligned : base.toNat % 2 = 0)
+    (same : PublicFlow encryptRoundPublicRegisters s t) (pc : s.pc = encryptPC base 0x54) (aligned : base.toNat % 2 = 0)
     (a : SboxLeafSeparation (encryptSboxEntry s)) (b : SboxLeafSeparation (encryptSboxEntry t)) :
     observations (encryptSboxArguments ++ [encryptSboxCall]) s = observations (encryptSboxArguments ++ [encryptSboxCall]) t ∧
       sboxEvents (encryptSboxEntry s) = sboxEvents (encryptSboxEntry t) ∧
       PublicFlow encryptRoundPublicRegisters (encryptSubstituted s) (encryptSubstituted t) ∧
-      (encryptSubstituted s).pc = encryptPC base 0x54 ∧ (encryptSubstituted t).pc = encryptPC base 0x54 ∧
+      (encryptSubstituted s).pc = encryptPC base 0x5a ∧ (encryptSubstituted t).pc = encryptPC base 0x5a ∧
       (∀ r, EncryptCallerRegister r → (encryptSubstituted s).reg r = s.reg r) ∧
       (∀ r, EncryptCallerRegister r → (encryptSubstituted t).reg r = t.reg r) := by
   have pcT := same.pc.symm.trans pc
@@ -200,7 +200,7 @@ private theorem encrypt_substitute_public (base : BitVec 64) {s t : CPU}
 set_option maxRecDepth 8192 in
 private theorem encrypt_mix_public (base : BitVec 64) {subS subT : CPU} (round : Fin 10)
     (sameSub : PublicFlow encryptRoundPublicRegisters subS subT)
-    (afterSubS : subS.pc = encryptPC base 0x54) (afterSubT : subT.pc = encryptPC base 0x54)
+    (afterSubS : subS.pc = encryptPC base 0x5a) (afterSubT : subT.pc = encryptPC base 0x5a)
     (subIndexS : encryptRoundRegister subS = BitVec.ofNat 64 (round.val + 1))
     (subIndexT : encryptRoundRegister subT = BitVec.ofNat 64 (round.val + 1))
     (a : MixLeafAccess (encryptMixEntry subS)) (b : MixLeafAccess (encryptMixEntry subT)) :
@@ -248,7 +248,7 @@ private theorem encrypt_mix_public (base : BitVec 64) {subS subT : CPU} (round :
 set_option maxRecDepth 8192 in
 set_option maxHeartbeats 1000000 in
 theorem encrypt_round_public_trace (base : BitVec 64) {s t : CPU} (round : Fin 10)
-    (same : PublicFlow encryptRoundPublicRegisters s t) (pc : s.pc = encryptPC base 0x4e) (aligned : base.toNat % 2 = 0)
+    (same : PublicFlow encryptRoundPublicRegisters s t) (pc : s.pc = encryptPC base 0x54) (aligned : base.toNat % 2 = 0)
     (index : encryptRoundRegister s = BitVec.ofNat 64 (round.val + 1))
     (a : EncryptRoundAccess s round) (b : EncryptRoundAccess t round) :
     encryptRoundEvents s = encryptRoundEvents t ∧ PublicFlow encryptRoundPublicRegisters (executeEncryptRound s) (executeEncryptRound t) := by

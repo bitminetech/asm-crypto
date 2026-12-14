@@ -23,11 +23,15 @@ theorem plane_region_outside {ptr : BitVec 64} {r : Region}
 
 theorem bitslice_separation_of_regions (s : CPU) (available : 16 ≤ (s.reg 2#5).toNat)
     (valid : (planeRegion (s.reg 10#5)).Valid)
-    (apart : (stackRegion (s.reg 2#5) 16).Disjoint (planeRegion (s.reg 10#5))) : BitsliceLeafSeparation s := by
+    (apart : (stackRegion (s.reg 2#5) 16).Disjoint (planeRegion (s.reg 10#5)))
+    (direction : (⟨s.reg 11#5, 8⟩ : Region).Valid)
+    (stackDirection : (stackRegion (s.reg 2#5) 16).Disjoint ⟨s.reg 11#5, 8⟩) : BitsliceLeafSeparation s := by
   have stack : (stackRegion (s.reg 2#5) 16).Valid := stackRegion_valid _ _ available
   constructor
   · intro i j
     exact plane_region_outside valid stack (regions_disjoint_swap apart) i j
+  · intro j
+    exact region_byte_outside direction stack (regions_disjoint_swap stackDirection) _ j.isLt
   · intro i j
     rw [BitVec.add_assoc, ← BitVec.ofNat_add]
     exact region_byte_outside stack valid apart _ (by change _ < 16; have := i.isLt; have := j.isLt; omega)
@@ -73,7 +77,7 @@ theorem mix_separation_of_regions (s : CPU) (available : 112 ≤ (s.reg 2#5).toN
 
 set_option maxRecDepth 8192 in
 theorem encrypt_round_access_of_regions (base : BitVec 64) (s : CPU) (n : Fin 10)
-    (pc : s.pc = encryptPC base 0x4e) (aligned : base.toNat % 2 = 0)
+    (pc : s.pc = encryptPC base 0x54) (aligned : base.toNat % 2 = 0)
     (index : encryptRoundRegister s = BitVec.ofNat 64 (n.val + 1))
     (available : 320 ≤ (s.reg 2#5).toNat)
     (dataValid : (planeRegion (encryptDataRegister s)).Valid) (keyValid : (planeRegion (encryptRoundKey s n)).Valid)
@@ -89,7 +93,7 @@ theorem encrypt_round_access_of_regions (base : BitVec 64) (s : CPU) (n : Fin 10
   have subBytes := sbox_separation_of_regions entry (by rw [firstStack]; exact available)
     (by rw [first.data]; exact dataValid) (by rw [firstStack, first.data]; exact stackData)
   obtain ⟨_, _, subPC, subSP, subSaves, _⟩ := sbox_leaf_effect entry subBytes
-  have afterSub : sub.pc = encryptPC base 0x54 := by
+  have afterSub : sub.pc = encryptPC base 0x5a := by
     change (executeSbox entry).pc = _
     rw [subPC, first.link, encrypt_sbox_return base aligned]
   have subStack : sub.reg 2#5 = s.reg 2#5 := subSP.trans firstStack

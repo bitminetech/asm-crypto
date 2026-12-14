@@ -20,23 +20,23 @@ private theorem schedule_mode_effect (s : CPU) : scheduleMode.step s = (s.advanc
 attribute [local irreducible] scheduleStaged
 
 set_option maxRecDepth 8192 in
-private theorem schedule_call_state (base : BitVec 64) (s : CPU) (pc : s.pc = expandPC base 0xae) :
-    enterScheduleSlot s = {((scheduleStaged s).put 11#5 0#64).put 1#5 (expandPC base 0xe8) with
+private theorem schedule_call_state (base : BitVec 64) (s : CPU) (pc : s.pc = expandPC base 0xba) :
+    enterScheduleSlot s = {((scheduleStaged s).put 11#5 0#64).put 1#5 (expandPC base 0xfa) with
       pc := base + BitVec.ofNat 64 bitsliceOffset} := by
   let staged := scheduleStaged s
   have position : staged.pc = s.pc + 52#64 := (stage_schedule_round_effect s).2.2.1
-  have atMode : staged.pc = expandPC base 0xe2 := by rw [position, pc]; exact expand_pc_plus base 0xae 52
-  have atCall : (staged.advance 2).pc = expandPC base 0xe4 := by
+  have atMode : staged.pc = expandPC base 0xee := by rw [position, pc]; exact expand_pc_plus base 0xba 52
+  have atCall : (staged.advance 2).pc = expandPC base 0xf6 := by
     rw [Crypto.RISCV64.pc_advance, atMode]
-    exact expand_pc_plus base 0xe2 2
-  have resume : (staged.advance 2).pc + 4#64 = expandPC base 0xe8 := by rw [atCall]; exact expand_pc_plus base 0xe4 4
+    exact expand_pc_plus base 0xee 2
+  have resume : (staged.advance 2).pc + 4#64 = expandPC base 0xfa := by rw [atCall]; exact expand_pc_plus base 0xf6 4
   have target : (staged.advance 2).pc + 0x2bc#64 = base + BitVec.ofNat 64 bitsliceOffset := by
     rw [atCall, expandPC, BitVec.add_assoc]
     rfl
   unfold enterScheduleSlot scheduleCall
   rw [schedule_mode_effect, aes_call_effect]
   change {((staged.advance 2).put 11#5 0#64).put 1#5 ((staged.advance 2).pc + 4#64) with
-    pc := (staged.advance 2).pc + 0x2bc#64} = {((staged.put 11#5 0#64).put 1#5 (expandPC base 0xe8)) with
+    pc := (staged.advance 2).pc + 0x2bc#64} = {((staged.put 11#5 0#64).put 1#5 (expandPC base 0xfa)) with
       pc := base + BitVec.ofNat 64 bitsliceOffset}
   rw [resume, target]
   generalize staged = start
@@ -46,15 +46,15 @@ private theorem reg_with_pc (s : CPU) (pc : BitVec 64) (r : Reg) : ({s with pc :
 
 set_option maxRecDepth 8192 in
 set_option maxHeartbeats 650000 in
-theorem schedule_call_effect (base : BitVec 64) (s : CPU) (pc : s.pc = expandPC base 0xae) :
+theorem schedule_call_effect (base : BitVec 64) (s : CPU) (pc : s.pc = expandPC base 0xba) :
     let entry := enterScheduleSlot s
-    entry.reg 10#5 = scheduleSlot s ∧ entry.reg 11#5 = 0#64 ∧ entry.reg 1#5 = expandPC base 0xe8 ∧
+    entry.reg 10#5 = scheduleSlot s ∧ entry.reg 11#5 = 0#64 ∧ entry.reg 1#5 = expandPC base 0xfa ∧
     entry.pc = base + BitVec.ofNat 64 bitsliceOffset ∧
     entry.mem = writeWords s.mem (scheduleSlot s) (scheduleLanes s) 8 ∧
     (∀ r : Reg, r ≠ 1#5 → r ≠ 5#5 → r ≠ 6#5 → r ≠ 7#5 → r ≠ 10#5 → r ≠ 11#5 → entry.reg r = s.reg r) := by
   let staged := scheduleStaged s
   let entry := enterScheduleSlot s
-  let args := (staged.put 11#5 0#64).put 1#5 (expandPC base 0xe8)
+  let args := (staged.put 11#5 0#64).put 1#5 (expandPC base 0xfa)
   have shape : entry = {args with pc := base + BitVec.ofNat 64 bitsliceOffset} := schedule_call_state base s pc
   have reg (r : Reg) : entry.reg r = args.reg r := by rw [shape]; exact reg_with_pc args _ r
   obtain ⟨mem, point, _, keeps⟩ := stage_schedule_round_effect s
@@ -92,7 +92,7 @@ private theorem schedule_branch_register (s : CPU) (r : Reg) :
 
 set_option maxRecDepth 8192 in
 theorem schedule_latch_effect (base : BitVec 64) (s : CPU) (n : Fin 11)
-    (pc : s.pc = expandPC base 0xe8) (index : s.reg 19#5 = BitVec.ofNat 64 n.val) :
+    (pc : s.pc = expandPC base 0xfa) (index : s.reg 19#5 = BitVec.ofNat 64 n.val) :
     let out := runDecoded scheduleLatch s
     out.reg 19#5 = BitVec.ofNat 64 (n.val + 1) ∧ out.mem = s.mem ∧
     (∀ r : Reg, r ≠ 6#5 → r ≠ 19#5 → out.reg r = s.reg r) ∧
@@ -108,9 +108,9 @@ theorem schedule_latch_effect (base : BitVec 64) (s : CPU) (n : Fin 11)
     rw [setup]
   have newReg : ready.reg 19#5 = next := by simp (config := {decide := true}) [ready, Crypto.RISCV64.reg_put]
   have limit : ready.reg 6#5 = 11#64 := by simp (config := {decide := true}) [ready, Crypto.RISCV64.reg_put]
-  have beforeBranch : ready.pc = expandPC base 0xec := by
+  have beforeBranch : ready.pc = expandPC base 0xfe := by
     simp only [ready, Crypto.RISCV64.pc_put, Crypto.RISCV64.pc_advance, pc, expand_pc_plus]
-  have jumpsBack : ready.pc + (-62#64) = expandPC base 0xae := by
+  have jumpsBack : ready.pc + (-62#64) = expandPC base 0xba := by
     rw [beforeBranch, expandPC, expandPC, BitVec.add_assoc]
     rfl
   have compare : BitVec.ult next 11#64 = decide (n.val + 1 < 11) := by fin_cases n <;> decide +kernel
@@ -147,7 +147,7 @@ attribute [local irreducible] executeBitslice enterScheduleSlot runDecoded
 set_option maxRecDepth 8192 in
 set_option maxHeartbeats 900000 in
 theorem schedule_round_effect (base : BitVec 64) (s : CPU) (n : Fin 11) (aligned : base.toNat % 2 = 0)
-    (pc : s.pc = expandPC base 0xae) (index : s.reg 19#5 = BitVec.ofNat 64 n.val)
+    (pc : s.pc = expandPC base 0xba) (index : s.reg 19#5 = BitVec.ofNat 64 n.val)
     (access : BitsliceLeafSeparation (enterScheduleSlot s)) : ScheduleRoundProgress base s (executeScheduleRound s) n := by
   let entry := enterScheduleSlot s
   let packed := executeBitslice entry
@@ -156,7 +156,7 @@ theorem schedule_round_effect (base : BitVec 64) (s : CPU) (n : Fin 11) (aligned
   obtain ⟨written, cursor, stack, _, _⟩ := bitslice_leaf_effect entry access
   have entryReg (r : Reg) (a : r ≠ 1#5) (b : r ≠ 5#5) (c : r ≠ 6#5) (d : r ≠ 7#5) (e : r ≠ 10#5) (f : r ≠ 11#5) :
       entry.reg r = s.reg r := kept r a b c d e f
-  have returnAddress : packed.pc = expandPC base 0xe8 := by
+  have returnAddress : packed.pc = expandPC base 0xfa := by
     rw [show packed.pc = _ from cursor, link]
     exact aligned_link _ (expand_return_even base _ aligned (by decide))
   have current : packed.reg 19#5 = BitVec.ofNat 64 n.val :=

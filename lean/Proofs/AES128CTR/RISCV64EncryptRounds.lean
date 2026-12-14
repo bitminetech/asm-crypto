@@ -30,7 +30,7 @@ attribute [local irreducible] executeEncryptRound
 
 set_option maxRecDepth 8192 in
 theorem encrypt_round_prefix_effect (base : BitVec 64) (s : CPU) (first : encryptRoundRegister s = 1#64)
-    (pc : s.pc = encryptPC base 0x4e) (aligned : base.toNat % 2 = 0)
+    (pc : s.pc = encryptPC base 0x54) (aligned : base.toNat % 2 = 0)
     (apart : EncryptScheduleOutside s) (count : Nat) (bound : count ≤ 10)
     (access : ∀ r : Fin 10, r.val < count → EncryptRoundAccess (runEncryptRounds s r.val) r) :
     let out := runEncryptRounds s count
@@ -38,7 +38,7 @@ theorem encrypt_round_prefix_effect (base : BitVec 64) (s : CPU) (first : encryp
       encryptRoundPrefix (readSchedule s) (readPlanesAt s (encryptDataRegister s)) count ∧
     encryptScheduleRegister out = encryptScheduleRegister s ∧ encryptDataRegister out = encryptDataRegister s ∧
     encryptRoundRegister out = BitVec.ofNat 64 (count + 1) ∧ out.reg 2#5 = s.reg 2#5 ∧
-    out.pc = encryptPC base (if count < 10 then 0x4e else 0x70) ∧
+    out.pc = encryptPC base (if count < 10 then 0x54 else 0x76) ∧
     (∀ p, OutsideRound s p → out.mem.cells p = s.mem.cells p) := by
   induction count with
   | zero => exact ⟨rfl, rfl, rfl, first, rfl, pc, fun _ _ => rfl⟩
@@ -46,7 +46,7 @@ theorem encrypt_round_prefix_effect (base : BitVec 64) (s : CPU) (first : encryp
     let round : Fin 10 := ⟨n, by omega⟩
     let prior := runEncryptRounds s n
     obtain ⟨previous, schedule, data, index, stack, cursor, frame⟩ := ih (by omega) (fun r hr => access r (by omega))
-    have onLoop : prior.pc = encryptPC base 0x4e := by rw [cursor, if_pos (show n < 10 by omega)]
+    have onLoop : prior.pc = encryptPC base 0x54 := by rw [cursor, if_pos (show n < 10 by omega)]
     obtain ⟨value, savedSchedule, savedData, next, afterSP, afterPC, afterFrame⟩ :=
       encrypt_round_effect base prior round onLoop aligned index (access round (Nat.lt_succ_self n))
     refine ⟨?_, savedSchedule.trans schedule, savedData.trans data, next, afterSP.trans stack, afterPC, ?_⟩
@@ -70,7 +70,7 @@ theorem encrypt_round_prefix_effect (base : BitVec 64) (s : CPU) (first : encryp
       exact (afterFrame p priorSafe).trans (frame p away)
 
 theorem encrypt_rounds_effect (base : BitVec 64) (s : CPU) (first : encryptRoundRegister s = 1#64)
-    (pc : s.pc = encryptPC base 0x4e) (aligned : base.toNat % 2 = 0)
+    (pc : s.pc = encryptPC base 0x54) (aligned : base.toNat % 2 = 0)
     (access : ∀ r : Fin 10, EncryptRoundAccess (runEncryptRounds s r.val) r)
     (apart : EncryptScheduleOutside s) (count : Nat) (bound : count ≤ 10) :
     let out := runEncryptRounds s count
@@ -78,7 +78,7 @@ theorem encrypt_rounds_effect (base : BitVec 64) (s : CPU) (first : encryptRound
       encryptRoundPrefix (readSchedule s) (readPlanesAt s (encryptDataRegister s)) count ∧
     encryptScheduleRegister out = encryptScheduleRegister s ∧ encryptDataRegister out = encryptDataRegister s ∧
     encryptRoundRegister out = BitVec.ofNat 64 (count + 1) ∧ out.reg 2#5 = s.reg 2#5 ∧
-    out.pc = encryptPC base (if count < 10 then 0x4e else 0x70) ∧
+    out.pc = encryptPC base (if count < 10 then 0x54 else 0x76) ∧
     (∀ p, OutsideRound s p → out.mem.cells p = s.mem.cells p) :=
   encrypt_round_prefix_effect base s first pc aligned apart count bound (fun r _ => access r)
 

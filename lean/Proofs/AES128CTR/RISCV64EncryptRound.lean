@@ -43,14 +43,14 @@ attribute [local irreducible] executeSbox executeMix runDecoded
 set_option maxRecDepth 8192 in
 set_option maxHeartbeats 1100000 in
 theorem encrypt_round_effect (base : BitVec 64) (s : CPU) (n : Fin 10)
-    (atLoop : s.pc = encryptPC base 0x4e) (aligned : base.toNat % 2 = 0)
+    (atLoop : s.pc = encryptPC base 0x54) (aligned : base.toNat % 2 = 0)
     (index : encryptRoundRegister s = BitVec.ofNat 64 (n.val + 1)) (access : EncryptRoundAccess s n) :
     let out := executeEncryptRound s
     readPlanesAt out (encryptDataRegister s) =
       mixRound (substitute (readPlanesAt s (encryptDataRegister s))) (readPlanesAt s (encryptRoundKey s n)) (n.val != 9) ∧
     encryptScheduleRegister out = encryptScheduleRegister s ∧ encryptDataRegister out = encryptDataRegister s ∧
     encryptRoundRegister out = BitVec.ofNat 64 (n.val + 2) ∧ out.reg 2#5 = s.reg 2#5 ∧
-    out.pc = encryptPC base (if n.val + 1 < 10 then 0x4e else 0x70) ∧
+    out.pc = encryptPC base (if n.val + 1 < 10 then 0x54 else 0x76) ∧
     (∀ p, OutsideRound s p → out.mem.cells p = s.mem.cells p) := by
   let entry := encryptSboxEntry s
   let sub := encryptSubstituted s
@@ -58,7 +58,7 @@ theorem encrypt_round_effect (base : BitVec 64) (s : CPU) (n : Fin 10)
   let mixed := encryptMixed s
   have first := encrypt_sbox_call_effect base s atLoop
   obtain ⟨value, _, subPC, subSP, subSaves, _⟩ := sbox_leaf_effect entry access.subBytes
-  have afterSub : sub.pc = encryptPC base 0x54 := by
+  have afterSub : sub.pc = encryptPC base 0x5a := by
     change (executeSbox entry).pc = _
     rw [subPC, first.link, encrypt_sbox_return base aligned]
   have subStack : sub.reg 2#5 = s.reg 2#5 := subSP.trans (first.registers _ (Or.inl rfl))
@@ -80,7 +80,7 @@ theorem encrypt_round_effect (base : BitVec 64) (s : CPU) (n : Fin 10)
   have ptr : ready.reg 10#5 = encryptDataRegister s := mixCall.data.trans subBlock
   have mixKeyPtr : ready.reg 11#5 = encryptRoundKey s n := by
     rw [show ready.reg 11#5 = _ from mixKey, encryptRoundKey, encryptRoundKey, show sub.reg 9#5 = s.reg 9#5 from subSchedule]
-  have mixResume : mixed.pc = encryptPC base 0x68 := by
+  have mixResume : mixed.pc = encryptPC base 0x6e := by
     change (executeMix ready).pc = _
     rw [mixPC, mixCall.link, encrypt_mix_return base aligned]
   have mixStackReg : mixed.reg 2#5 = s.reg 2#5 := mixSP.trans ((mixCall.registers _ (Or.inl rfl)).trans subStack)
@@ -140,7 +140,7 @@ theorem encrypt_round_effect (base : BitVec 64) (s : CPU) (n : Fin 10)
       rw [BitVec.add_assoc]
       rfl
     · rw [if_neg more, if_neg more]
-      exact encrypt_pc_plus base 0x68 8
+      exact encrypt_pc_plus base 0x6e 8
   · intro p away
     change mixed.mem.cells p = s.mem.cells p
     have floor : mixStack ready = (s.reg 2#5 - 320#64) + BitVec.ofNat 64 208 := by

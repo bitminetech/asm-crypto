@@ -26,11 +26,11 @@ structure OutsideEncrypt4Work (s : Cpu) (p : Val) : Prop where
   stack : 360 ≤ (p - (encrypt4WorkTop s - 360#64)).toNat
 
 structure Encrypt4PrepareAccess (base : Val) (s : Cpu) : Prop where
-  bitslice : EncryptBitsliceAccess base (encryptForwardEntry (encrypt4Enter s))
+  bitslice : EncryptBitsliceAccess base (encryptForwardEntry (encrypt4Enter s)) false
   firstKey : FirstKeySeparation (encrypt4FirstKey s)
   transpose : canonical (encryptBitslicePC base) = true
-  afterForward : canonical (encryptPC base 0x1e) = true
-  initialLoop : canonical (encryptPC base 0x20) = true
+  afterForward : canonical (encryptPC base 0x23) = true
+  initialLoop : canonical (encryptPC base 0x25) = true
   bufferOutsidePushes : ∀ (i j : Fin 8),
     48 ≤ (laneAddress (encrypt4Buffer s) i + BitVec.ofNat 64 j.val - savedBase s).toNat
   bufferOutsideForwardLink : ∀ (i j : Fin 8),
@@ -68,7 +68,7 @@ theorem encrypt4_prepare_effect (base : Val) (s : Cpu) (live : s.ms = none) (pc 
     encryptSchedule out = encrypt4Keys s ∧
     out.regs.get .rbx = s.regs.get .rdi ∧ out.regs.get .rbp = encrypt4Buffer s ∧
     out.regs.get .rsp = encrypt4WorkTop s ∧ out.regs.get .r12 = 1#64 ∧
-    out.rip = encryptPC base 0x36 ∧ out.ms = none ∧
+    out.rip = encryptPC base 0x3b ∧ out.ms = none ∧
     (∀ p, OutsideEncrypt4Work s p → out.mem.read p = (pushedMemory s 6).read p) := by
   let opened := encrypt4Enter s
   let entry := encryptForwardEntry opened
@@ -87,18 +87,17 @@ theorem encrypt4_prepare_effect (base : Val) (s : Cpu) (live : s.ms = none) (pc 
     rw [prologue, regs]
     exact Regs.get_set_ne _ _ _ _ away.symm
   have entrySP : opened.regs.get .rsp = encrypt4WorkTop s := by rw [prologue, regs, Regs.get_set_same]; rfl
-  obtain ⟨call, baseKey, baseData, arg, mode⟩ := encrypt_forward_call_effect base opened atForward entered access.transpose
+  obtain ⟨call, baseKey, baseData, arg, _⟩ := encrypt_forward_call_effect base opened atForward entered access.transpose
   have ptr : entry.regs.get .rdi = encrypt4Buffer s := arg.trans (entryReg _ (by decide))
-  have zero : entry.regs.get .rsi = (if false then 1#64 else 0#64) := mode
   obtain ⟨transposed, afterForward, forwardSP, active, surviving, transposeFrame⟩ :=
-    encrypt_bitslice_call base opened entry (encrypt4Buffer s) (encryptPC base 0x1e) false call ptr zero access.bitslice
+    encrypt_bitslice_call base opened entry (encrypt4Buffer s) (encryptPC base 0x23) false call ptr access.bitslice
       access.afterForward access.bufferOutsideForwardLink
   have preservedKey : packed.regs.get .rbx = s.regs.get .rdi :=
     (surviving .rbx (Or.inl rfl)).trans (baseKey.trans (entryReg _ (by decide)))
   have preservedBuffer : packed.regs.get .rbp = encrypt4Buffer s :=
     (surviving .rbp (Or.inr rfl)).trans (baseData.trans (entryReg _ (by decide)))
   obtain ⟨resetRegs, resetMem, resetLive, resetPC⟩ := mix_reset_effect packed active
-  have toLoop : initial.rip = encryptPC base 0x20 := by
+  have toLoop : initial.rip = encryptPC base 0x25 := by
     change (step mixResetIndex packed).rip = _
     rw [resetPC, show packed.rip = _ from afterForward, encryptPC, encryptPC, BitVec.add_assoc]
     rfl
@@ -173,7 +172,7 @@ theorem encrypt4_prepare_effect (base : Val) (s : Cpu) (live : s.ms = none) (pc 
   · change (step startRound finished).regs.get .r12 = _
     rw [startRegs, Regs.get_set_same]
   · change (step startRound finished).rip = _
-    rw [startPC, show finished.rip = encryptPC base 0x30 from first.pc, encryptPC, encryptPC, BitVec.add_assoc]
+    rw [startPC, show finished.rip = encryptPC base 0x35 from first.pc, encryptPC, encryptPC, BitVec.add_assoc]
     rfl
 
 end Crypto.AES128CTR.X86_64

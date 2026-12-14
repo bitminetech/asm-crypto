@@ -88,7 +88,7 @@ set_option maxRecDepth 16384 in
 set_option maxHeartbeats 26000000 in
 theorem expand_layout :
     layout expandOffset expandInstructions
-      [(0x70, bitsliceOffset), (0x76, sboxOffset), (0x7e, bitsliceOffset), (0xe4, bitsliceOffset)]
+      [(0x76, bitsliceOffset), (0x7c, sboxOffset), (0x8a, bitsliceOffset), (0xf6, bitsliceOffset)]
       (expandSize - 2) = true := by
   decide +kernel
 
@@ -102,7 +102,7 @@ set_option maxRecDepth 16384 in
 set_option maxHeartbeats 26000000 in
 theorem encrypt4_layout :
     layout encrypt4Offset encrypt4Instructions
-      [(0x24, bitsliceOffset), (0x50, sboxOffset), (0x64, mixOffset), (0x74, bitsliceOffset)]
+      [(0x2a, bitsliceOffset), (0x56, sboxOffset), (0x6a, mixOffset), (0x80, bitsliceOffset)]
       (encrypt4Size - 2) = true := by
   decide +kernel
 

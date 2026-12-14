@@ -30,6 +30,7 @@ structure SubWordPermissions (base : Val) (a : Authority) (s : Cpu) : Prop where
   transpose : TransposePermissions base a
   bitReadOnly : ∀ ph : Fin 3, ∀ p, DataByte ⟨false, base + BitVec.ofNat 64 (bitMaskOffset ph), 8⟩ p → ¬a.writable p
   byteReadOnly : ∀ i : Fin 12, ∀ p, DataByte ⟨false, base + BitVec.ofNat 64 (byteMaskOffset i), 8⟩ p → ¬a.writable p
+  direction : ∀ inverse, DataPermitted a ⟨false, bitsliceDirectionAddress base inverse, 8⟩
 
 theorem SubWordPermissions.transport {base : Val} {a : Authority} {s t : Cpu}
     (perms : SubWordPermissions base a s) (sp : t.regs.get .rsp = s.regs.get .rsp) :
@@ -39,7 +40,7 @@ theorem SubWordPermissions.transport {base : Val} {a : Authority} {s t : Cpu}
     fun n fit => by rw [sp]; exact perms.stackWrite n fit,
     fun n fit => by rw [source]; exact perms.dataRead n fit,
     fun n fit => by rw [source]; exact perms.dataWrite n fit,
-    perms.transpose, perms.bitReadOnly, perms.byteReadOnly⟩
+    perms.transpose, perms.bitReadOnly, perms.byteReadOnly, perms.direction⟩
 
 private theorem call_data (base : Val) (a : Authority) (s : Cpu) (site : SubWordCall) (live : s.ms = none)
     (perms : SubWordPermissions base a s) : DataGrants a (site.arguments ++ [site.call]) s := by
@@ -80,9 +81,9 @@ private theorem subword_transpose_observed (base : Val) (a : Authority) (s : Cpu
     (live : s.ms = none) (pc : s.rip = expandPC base (subWordTransposeSite inverse).offset)
     (dest : canonical (encryptBitslicePC base) = true)
     (ret : canonical (expandPC base (subWordTransposeSite inverse).next) = true)
-    (access : EncryptBitsliceAccess base (enterSubWordCall s (subWordTransposeSite inverse)))
+    (access : EncryptBitsliceAccess base (enterSubWordCall s (subWordTransposeSite inverse)) inverse)
     (perms : SubWordPermissions base a s) (code : CtrCodeLoaded base s) (entry : CtrCodeAuthority base a) :
-    CtrNativeRun base a s (subWordTransposeEvents s inverse) (subWordTranspose s inverse) ∧ (subWordTransposeEvents s inverse).length ≤ 368 := by
+    CtrNativeRun base a s (subWordTransposeEvents s inverse) (subWordTranspose s inverse) ∧ (subWordTransposeEvents s inverse).length ≤ 370 := by
   let site := subWordTransposeSite inverse
   let ready := enterSubWordCall s site
   have target : base + BitVec.ofNat 64 site.callee = encryptBitslicePC base := by cases inverse <;> rfl
@@ -93,7 +94,7 @@ private theorem subword_transpose_observed (base : Val) (a : Authority) (s : Cpu
   have returnTarget : canonical (ready.mem.readSize .q (ready.regs.get .rsp)) = true := by rw [call.link]; exact ret
   have frame := call_frame s ready call.stack
   have rights : BitslicePermissions base a ready := by
-    refine ⟨perms.transpose, perms.bitReadOnly, perms.byteReadOnly, ?_, ?_, ?_, ?_⟩
+    refine ⟨perms.transpose, perms.bitReadOnly, perms.byteReadOnly, ?_, ?_, ?_, by rw [access.directionPointer]; exact perms.direction inverse, ?_⟩
     · intro i
       rw [frame, BitVec.add_assoc, ← BitVec.ofNat_add]
       exact perms.stackWrite _ (by have := i.isLt; omega)
@@ -110,16 +111,16 @@ private theorem subword_transpose_observed (base : Val) (a : Authority) (s : Cpu
     access.branches access.literals access.workspace returnTarget rights (called.keeps_code entry code) entry
   have count : (site.arguments ++ [site.call]).length = 3 := by cases inverse <;> rfl
   exact ⟨called.append transposed, by
-    change ((observations (site.arguments ++ [site.call]) s) ++ bitsliceEvents ready).length ≤ 368
+    change ((observations (site.arguments ++ [site.call]) s) ++ bitsliceEvents ready).length ≤ 370
     rw [List.length_append, observations_length, count]
     omega⟩
 
 set_option maxRecDepth 8192 in
 private theorem subword_substitution_observed (base : Val) (a : Authority) (s : Cpu)
-    (live : s.ms = none) (pc : s.rip = expandPC base 0xc1)
+    (live : s.ms = none) (pc : s.rip = expandPC base 0xc6)
     (dest : canonical (base + BitVec.ofNat 64 sboxOffset) = true)
     (span : canonicalSpan (base + BitVec.ofNat 64 sboxOffset + 125#64) ((sboxOperations.map sboxSpan).sum + 29))
-    (ret : canonical (expandPC base 0xce) = true)
+    (ret : canonical (expandPC base 0xd3) = true)
     (access : SboxLeafSeparation (enterSubWordCall s .substitution))
     (perms : SubWordPermissions base a s) (code : CtrCodeLoaded base s) (entry : CtrCodeAuthority base a) :
     CtrNativeRun base a s (subWordSubstituteEvents s) (subWordSubstitution s) ∧
@@ -164,7 +165,7 @@ private theorem subword_substitution_observed (base : Val) (a : Authority) (s : 
     change (sboxEvents (enterSubWordCall s .substitution)).length ≤ _ at size
     omega⟩
 
-def subWordBudget : Nat := 826 + 321 * sboxOperations.length
+def subWordBudget : Nat := 830 + 321 * sboxOperations.length
 
 set_option maxRecDepth 8192 in
 theorem subword_observed (base : Val) (a : Authority) (s : Cpu) (live : s.ms = none) (pc : s.rip = expandPC base 0xb2)
@@ -184,7 +185,7 @@ theorem subword_observed (base : Val) (a : Authority) (s : Cpu) (live : s.ms = n
   obtain ⟨inverse, tailSize⟩ := subword_transpose_observed base a substituted true middle.live middle.pc access.bitslice
     access.returnInverse access.inverse (perms.transport (middle.stack.trans first.stack)) (front.keeps_code entry code) entry
   change (subWordSubstituteEvents (subWordForward s)).length ≤ _ at bodySize
-  change (subWordTransposeEvents (subWordSubstituted s) true).length ≤ 368 at tailSize
+  change (subWordTransposeEvents (subWordSubstituted s) true).length ≤ 370 at tailSize
   exact ⟨front.append inverse, by simp only [subWordEvents, subWordBudget, List.length_append]; omega⟩
 
 theorem subword_native (base : Val) (a : Authority) (s : Cpu) (live : s.ms = none) (pc : s.rip = expandPC base 0xb2)
@@ -201,19 +202,20 @@ private theorem subword_call_public (site : SubWordCall) {s t : Cpu} (pc : s.rip
   exact direct_call_public (args := site.arguments) site.displacement pc (by cases site <;> decide +kernel)
     runS runT ((keepS .rsp (by decide) (by decide)).trans (sp.trans (keepT .rsp (by decide) (by decide)).symm))
 
+set_option maxRecDepth 8192 in
 private theorem subword_transpose_public (base : Val) (inverse : Bool) {s t : Cpu}
     (cursor : s.rip = t.rip) (stack : s.regs.get .rsp = t.regs.get .rsp) (liveS : s.ms = none) (liveT : t.ms = none)
     (pc : s.rip = expandPC base (subWordTransposeSite inverse).offset)
     (target : canonical (encryptBitslicePC base) = true)
-    (a : EncryptBitsliceAccess base (enterSubWordCall s (subWordTransposeSite inverse)))
-    (b : EncryptBitsliceAccess base (enterSubWordCall t (subWordTransposeSite inverse))) :
+    (a : EncryptBitsliceAccess base (enterSubWordCall s (subWordTransposeSite inverse)) inverse)
+    (b : EncryptBitsliceAccess base (enterSubWordCall t (subWordTransposeSite inverse)) inverse) :
     subWordTransposeEvents s inverse = subWordTransposeEvents t inverse := by
   let site := subWordTransposeSite inverse
   have atLeaf : base + BitVec.ofNat 64 site.callee = encryptBitslicePC base := by cases inverse <;> rfl
   have dest : canonical (base + BitVec.ofNat 64 site.callee) = true := by rwa [atLeaf]
   obtain ⟨left, dataS, modeS, _⟩ := enter_subword_call_effect base s site liveS pc dest
   obtain ⟨right, dataT, modeT, _⟩ := enter_subword_call_effect base t site liveT (cursor.symm.trans pc) dest
-  have mode : site.mode s = site.mode t := by cases inverse <;> rfl
+  have mode : site.mode s = site.mode t := by cases inverse <;> simp [site, subWordTransposeSite, SubWordCall.mode, cursor]
   have input : subWordBuffer s = subWordBuffer t := congrArg (· + 176#64) stack
   have relation : PublicRegisters bitslicePublicRegisters (enterSubWordCall s site) (enterSubWordCall t site) := by
     refine ⟨left.pc.trans right.pc.symm, ?_⟩
@@ -226,11 +228,13 @@ private theorem subword_transpose_public (base : Val) (inverse : Bool) {s t : Cp
   have leafS := bitslice_entered_literals base _ left.live (left.pc.trans atLeaf) a.literals a.workspace
   have leafT := bitslice_entered_literals base _ right.live (right.pc.trans atLeaf) b.literals b.workspace
   exact congrArg₂ List.append (subword_call_public site cursor stack liveS liveT)
-    (bitslice_leaf_public_trace base relation left.live right.live (left.pc.trans atLeaf) a.branches leafS leafT)
+    (bitslice_leaf_public_trace base relation left.live right.live (left.pc.trans atLeaf) a.branches leafS leafT
+      (by rw [bitslice_entered_direction _ left.live a.workspace, bitslice_entered_direction _ right.live b.workspace,
+        a.direction, b.direction]))
 
 private theorem subword_substitution_public (base : Val) {s t : Cpu}
     (cursor : s.rip = t.rip) (stack : s.regs.get .rsp = t.regs.get .rsp) (liveS : s.ms = none) (liveT : t.ms = none)
-    (pc : s.rip = expandPC base 0xc1) (dest : canonical (base + BitVec.ofNat 64 sboxOffset) = true)
+    (pc : s.rip = expandPC base 0xc6) (dest : canonical (base + BitVec.ofNat 64 sboxOffset) = true)
     (span : canonicalSpan (base + BitVec.ofNat 64 sboxOffset + 125#64) ((sboxOperations.map sboxSpan).sum + 29))
     (a : SboxLeafSeparation (enterSubWordCall s .substitution)) (b : SboxLeafSeparation (enterSubWordCall t .substitution)) :
     subWordSubstituteEvents s = subWordSubstituteEvents t := by

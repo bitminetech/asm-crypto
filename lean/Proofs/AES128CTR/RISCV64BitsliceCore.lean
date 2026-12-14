@@ -72,43 +72,35 @@ theorem transform_bitslice_effect (s : CPU) (masks : TransposeMasks s) :
     rfl
 
 def executeBitsliceCore (s : CPU) : CPU :=
-  runDecoded storeLanes (transformBitslice (runDecoded loadLanes (runDecoded maskSetupCode s)))
+  runDecoded storeBitsliceResult (transformBitslice (runDecoded loadBitsliceArguments (runDecoded maskSetupCode s)))
 
 theorem bitslice_core_effect (s : CPU) :
     let decoded := fun i : Fin 8 => s.mem.read64 (laneAddress s i)
-    let packed := if s.reg 11#5 = 0#64 then bitslice decoded else unbitslice decoded
+    let packed := if s.mem.read64 (s.reg 11#5) = 0#64 then bitslice decoded else unbitslice decoded
     let out := executeBitsliceCore s
     out.mem = writeLanes s.mem (s.reg 10#5) packed (List.finRange 8) ∧
-      out.reg 2#5 = s.reg 2#5 ∧ out.reg 1#5 = s.reg 1#5 ∧ out.pc = s.pc + 1122#64 := by
+      out.reg 2#5 = s.reg 2#5 ∧ out.reg 1#5 = s.reg 1#5 ∧ out.pc = s.pc + 1126#64 ∧ out.reg 10#5 = 0#64 := by
   let initial := runDecoded maskSetupCode s
-  let loaded := runDecoded loadLanes initial
+  let loaded := runDecoded loadBitsliceArguments initial
   let packed := transformBitslice loaded
   obtain ⟨mem0, pc0, arg0, mode0, sp0, lr0⟩ := mask_setup_frame s
-  obtain ⟨words, regs, mem, pc⟩ := load_lanes_effect initial
-  have masks : TransposeMasks loaded := (mask_setup_values s).transport (fun r outside => regs r outside.2)
+  obtain ⟨words, regs, mem, pc, mode⟩ := load_bitslice_arguments_effect initial
+  have masks : TransposeMasks loaded := load_bitslice_masks initial (mask_setup_values s)
   obtain ⟨value, kept, data, cursor⟩ := transform_bitslice_effect loaded masks
-  obtain ⟨memory, stored, next⟩ := store_lanes_effect packed
+  obtain ⟨memory, stored, next, status⟩ := store_bitslice_result_effect packed
   have r10 : OutsideTransposeRegisters 10#5 := by unfold OutsideTransposeRegisters; decide +kernel
-  have r11 : OutsideTransposeRegisters 11#5 := by unfold OutsideTransposeRegisters; decide +kernel
   have r1 : OutsideTransposeRegisters 1#5 := by unfold OutsideTransposeRegisters; decide +kernel
   have r2 : OutsideTransposeRegisters 2#5 := by unfold OutsideTransposeRegisters; decide +kernel
-  have pointer : packed.reg 10#5 = s.reg 10#5 := (kept _ r10).trans ((regs _ r10.2).trans arg0)
-  have mode : loaded.reg 11#5 = s.reg 11#5 := (regs _ r11.2).trans mode0
+  have pointer : packed.reg 10#5 = s.reg 10#5 := (kept _ r10).trans ((regs _ (by decide) r10.2).trans arg0)
   have input : (fun i : Fin 8 => initial.mem.read64 (laneAddress initial i)) = fun i : Fin 8 => s.mem.read64 (laneAddress s i) := by
     funext i
     rw [mem0, laneAddress, laneAddress, arg0]
   dsimp only
   unfold executeBitsliceCore
-  refine ⟨?_, ?_, ?_, ?_⟩
-  · rw [memory, data, mem, mem0, pointer, value, mode, words, input]
-  · change (runDecoded storeLanes packed).reg 2#5 = _
-    unfold CPU.reg
-    rw [stored]
-    exact (kept _ r2).trans ((regs _ r2.2).trans sp0)
-  · change (runDecoded storeLanes packed).reg 1#5 = _
-    unfold CPU.reg
-    rw [stored]
-    exact (kept _ r1).trans ((regs _ r1.2).trans lr0)
+  refine ⟨?_, ?_, ?_, ?_, status⟩
+  · rw [memory, data, mem, mem0, pointer, value, mode, mode0, mem0, words, input]
+  · exact (stored _ (by decide)).trans ((kept _ r2).trans ((regs _ (by decide) r2.2).trans sp0))
+  · exact (stored _ (by decide)).trans ((kept _ r1).trans ((regs _ (by decide) r1.2).trans lr0))
   · rw [next, cursor, pc, pc0]
     simp only [BitVec.add_assoc, BitVec.reduceAdd]
 

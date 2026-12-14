@@ -47,13 +47,13 @@ private theorem transpose_call_state (base : BitVec 64) (s : CPU) (inverse : Boo
   simp only [Crypto.RISCV64.pc_put, ret, dest]
   rfl
 
-private theorem sbox_call_state (base : BitVec 64) (s : CPU) (pc : s.pc = expandPC base 0x74) :
-    subWordSboxEntry s = {((s.put 10#5 (subWordBuffer s)).put 1#5 (expandPC base 0x7a)) with
+private theorem sbox_call_state (base : BitVec 64) (s : CPU) (pc : s.pc = expandPC base 0x7a) :
+    subWordSboxEntry s = {((s.put 10#5 (subWordBuffer s)).put 1#5 (expandPC base 0x80)) with
       pc := base + BitVec.ofNat 64 sboxOffset} := by
   have args : subWordArgument.step s = (s.advance 2).put 10#5 (subWordBuffer s) := rfl
   unfold subWordSboxEntry subWordSboxCall
   rw [args, aes_call_effect]
-  have ret : (s.advance 2).pc + 4#64 = expandPC base 0x7a := by
+  have ret : (s.advance 2).pc + 4#64 = expandPC base 0x80 := by
     rw [Crypto.RISCV64.pc_advance, pc, expand_pc_plus, expand_pc_plus]
   have dest : (s.advance 2).pc + 0x79a#64 = base + BitVec.ofNat 64 sboxOffset := by
     rw [Crypto.RISCV64.pc_advance, pc, expandPC, BitVec.add_assoc, BitVec.add_assoc]
@@ -96,11 +96,11 @@ theorem subword_transpose_entry (base : BitVec 64) (s : CPU) (inverse : Bool)
   · change entry.reg 1#5 = _
     rw [reg]; simp (config := {decide := true}) [args, Crypto.RISCV64.reg_put]
 
-theorem subword_sbox_entry (base : BitVec 64) (s : CPU) (pc : s.pc = expandPC base 0x74) :
+theorem subword_sbox_entry (base : BitVec 64) (s : CPU) (pc : s.pc = expandPC base 0x7a) :
     let entry := subWordSboxEntry s
-    SubWordCall s entry ∧ entry.reg 1#5 = expandPC base 0x7a ∧ entry.pc = base + BitVec.ofNat 64 sboxOffset := by
+    SubWordCall s entry ∧ entry.reg 1#5 = expandPC base 0x80 ∧ entry.pc = base + BitVec.ofNat 64 sboxOffset := by
   have shape := sbox_call_state base s pc
-  let args := (s.put 10#5 (subWordBuffer s)).put 1#5 (expandPC base 0x7a)
+  let args := (s.put 10#5 (subWordBuffer s)).put 1#5 (expandPC base 0x80)
   let entry := subWordSboxEntry s
   have reg (r : Reg) : entry.reg r = args.reg r := by
     rw [show entry = {args with pc := base + BitVec.ofNat 64 sboxOffset} from shape]
@@ -174,9 +174,9 @@ theorem subword_transpose_effect (base : BitVec 64) (s : CPU) (inverse : Bool)
     exact (writeWords_outside _ _ _ _ _ away).trans (congrArg (fun m : Crypto.RISCV64.Memory => m.cells p) call.memory)
 
 set_option maxRecDepth 8192 in
-theorem subword_sbox_effect (base : BitVec 64) (s : CPU) (pc : s.pc = expandPC base 0x74)
+theorem subword_sbox_effect (base : BitVec 64) (s : CPU) (pc : s.pc = expandPC base 0x7a)
     (aligned : base.toNat % 2 = 0) (access : SboxLeafSeparation (subWordSboxEntry s)) :
-    SubWordResult s (subWordSubstitute s) (substitute (readPlanesAt s (subWordBuffer s))) 320 (expandPC base 0x7a) := by
+    SubWordResult s (subWordSubstitute s) (substitute (readPlanesAt s (subWordBuffer s))) 320 (expandPC base 0x80) := by
   let entry := subWordSboxEntry s
   let out := executeSbox entry
   obtain ⟨call, link, _⟩ := subword_sbox_entry base s pc

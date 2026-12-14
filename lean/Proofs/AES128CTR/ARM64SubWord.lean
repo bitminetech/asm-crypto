@@ -21,14 +21,14 @@ def subWordSboxEntry (s : Arm64.State) : Arm64.State :=
   runDecoded [subWordSboxArgument, .bl 0x580#64] s
 
 structure SubWordBitsliceAccess (s : Arm64.State) (direction : BitVec 16) (disp : BitVec 64) : Prop where
-  reads : BitsliceReads (subWordBitsliceEntry s direction disp)
+  reads : FixedBitsliceReads (subWordBitsliceEntry s direction disp) (direction.zeroExtend 64)
   writes : ∀ i : Fin 8,
     s.mem.canWrite (subWordBuffer s + BitVec.ofNat 64 (8 * i.val)) 8 = true
 
 set_option maxRecDepth 4096 in
 theorem subword_bitslice_entry (s : Arm64.State) (direction : BitVec 16) (disp : BitVec 64) :
     let out := subWordBitsliceEntry s direction disp
-    bitsliceBuffer out = subWordBuffer s ∧ out.readReg64 .x1 = direction.zeroExtend 64 ∧
+    bitsliceBuffer out = subWordBuffer s ∧ out.readReg64 .x1 = s.pc + 4#64 + subWordDirectionDisplacement direction ∧
       out.mem = s.mem ∧ out.sp = s.sp ∧ out.status = s.status ∧ out.readReg64 .lr = s.pc + 12#64 ∧
       out.readReg64 .x22 = s.readReg64 .x22 := by
   obtain ⟨data, mode, mem, sp, status, pc, rcon⟩ := subword_arguments_effect s direction
@@ -53,12 +53,12 @@ theorem subword_bitslice_effect (s : Arm64.State) (direction : BitVec 16) (disp 
   have writes (i : Fin 8) : entry.mem.canWrite (bitsliceBuffer entry + BitVec.ofNat 64 (8 * i.val)) 8 = true := by
     rw [buffer, mem]
     exact access.writes i
-  obtain ⟨written, pc, stack, status⟩ := bitslice_effect entry access.reads writes
+  obtain ⟨written, pc, stack, status⟩ := bitslice_effect entry access.reads.toBitsliceReads writes
   have kept := (bitslice_register_frame entry).regs 22 (by decide)
   refine ⟨?_, stack.trans sp, status.trans live, pc.trans link, kept.trans rcon⟩
   funext i
   change (executeBitslice entry).mem.read64 (subWordBuffer s + BitVec.ofNat 64 (8 * i.val)) = _
-  rw [written, buffer, mem, mode, writeWords_word _ _ _ _ _ i.isLt (by decide)]
+  rw [written, access.reads.value, buffer, mem, writeWords_word _ _ _ _ _ i.isLt (by decide)]
   have same : Fin.ofNat 8 i.val = i := Fin.ext (Nat.mod_eq_of_lt i.isLt)
   rw [same]
   split <;> rfl

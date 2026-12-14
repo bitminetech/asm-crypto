@@ -37,7 +37,7 @@ theorem subword_execution_effect (base : BitVec 64) (s : CPU) (pc : s.pc = expan
     (aligned : base.toNat % 2 = 0) (access : SubWordAccess s) :
     let out := executeSubWord s
     readPlanesAt out (subWordBuffer s) = unbitslice (substitute (bitslice (readPlanesAt s (subWordBuffer s)))) ∧
-    out.reg 2#5 = s.reg 2#5 ∧ out.pc = expandPC base 0x82 ∧
+    out.reg 2#5 = s.reg 2#5 ∧ out.pc = expandPC base 0x8e ∧
     (∀ r, expansionKeeps r → out.reg r = s.reg r) ∧
     (∀ p, OutsideSubWord s p → out.mem.cells p = s.mem.cells p) := by
   let forward := subWordForward s
@@ -75,7 +75,7 @@ theorem rotate_subword_effect (base : BitVec 64) (s : CPU) (w : BitVec 32)
     (aligned : base.toNat % 2 = 0) (access : SubWordAccess (subWordPrepare s)) :
     let out := rotateSubWord s
     out.mem.read32 (subWordBuffer s) = subWord32 (w.rotateRight 8) ∧
-    out.reg 2#5 = s.reg 2#5 ∧ out.pc = expandPC base 0x82 ∧
+    out.reg 2#5 = s.reg 2#5 ∧ out.pc = expandPC base 0x8e ∧
     (∀ r, expansionKeeps r → out.reg r = s.reg r) ∧
     (∀ p, OutsideSubWord s p → out.mem.cells p = s.mem.cells p) := by
   let prepared := subWordPrepare s

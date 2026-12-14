@@ -9,7 +9,7 @@ open Crypto.ARM64.Imported (InstructionObservation runDecoded)
 open Crypto.HMACSHA256.ARM64 (decodedEvents decodedEvents_append decodedEvents_length)
 open Crypto.Poly1305.ARM64 (routineImage checkStraightLine run_append stepEvents)
 
-def scheduleSetup : List Arm64.Instr := [.moveWide .W64 .MOVZ .x1 0#16 0]
+def scheduleSetup : List Arm64.Instr := [.adr false .x1 0xdc8#64]
 
 set_option maxRecDepth 8192 in
 theorem schedule_replay_bound :
@@ -38,8 +38,8 @@ def scheduleEvents (s : Arm64.State) : Nat → List InstructionObservation
   | 0 => []
   | n + 1 => scheduleEvents s n ++ scheduleRoundEvents (runScheduleRounds s n)
 
-theorem schedule_event_count (s : Arm64.State) (n : Nat) : (scheduleEvents s n).length = n * 170 := by
-  have round (u : Arm64.State) : (scheduleRoundEvents u).length = 170 := by
+theorem schedule_event_count (s : Arm64.State) (n : Nat) : (scheduleEvents s n).length = n * 172 := by
+  have round (u : Arm64.State) : (scheduleRoundEvents u).length = 172 := by
     simp only [scheduleRoundEvents, scheduleCopyEvents, scheduleCallEvents, preparedCallEvents, List.length_append,
       decodedEvents_length, List.length_singleton, bitslice_event_count]
     rfl
@@ -118,7 +118,7 @@ private theorem schedule_round_observed (base : BitVec 64) (s : Arm64.State) (i 
     (loaded : CtrCodeLoaded base s.mem) :
     CtrNativeRun base s (scheduleRoundEvents s) (writeScheduleRound s) := by
   obtain ⟨front, arrival, granted, _⟩ := schedule_call_observed base s access.low access.high access.output pc live loaded
-  have transform := bitslice_native_observed base _ access.literal granted arrival front.done_running (front.keeps_code loaded)
+  have transform := bitslice_native_observed base _ access.literal.toBitsliceReads granted arrival front.done_running (front.keeps_code loaded)
   have expanded : CtrNativeRun base s ((scheduleCopyEvents s ++ scheduleCallEvents s) ++ bitsliceEvents (expandRoundEntry s))
       (expandRound s) := by unfold expandRound; exact front.append transform
   obtain ⟨_, _, _, cursor, _⟩ := expand_round_effect s access
@@ -239,13 +239,14 @@ private theorem schedule_round_public {base : BitVec 64} {s t : Arm64.State} (i 
       simp only [List.mem_cons, List.not_mem_nil, or_false] at member
       rcases member with rfl | rfl | rfl
       · exact addressS.trans ((ready.values 0#5 (by decide)).trans addressT.symm)
-      · exact modeS.trans modeT.symm
+      · exact modeS.trans ((congrArg (· + 0xdc8#64) ready.pc).trans modeT.symm)
       · exact linkS.trans ((congrArg (· + 8#64) ready.pc).trans linkT.symm)
   have bitCodeS := pathS.keeps_code codeS
   have bitCodeT := pathT.keeps_code codeT
-  have middle := bitslice_public_trace called arrivalS aS.literal aT.literal grantS grantT pathS.done_running pathT.done_running bitCodeS bitCodeT
-  have bitsS := bitslice_native_observed base _ aS.literal grantS arrivalS pathS.done_running bitCodeS
-  have bitsT := bitslice_native_observed base _ aT.literal grantT arrivalT pathT.done_running bitCodeT
+  have middle := bitslice_public_trace called arrivalS aS.literal.toBitsliceReads aT.literal.toBitsliceReads
+    (aS.literal.value.trans aT.literal.value.symm) grantS grantT pathS.done_running pathT.done_running bitCodeS bitCodeT
+  have bitsS := bitslice_native_observed base _ aS.literal.toBitsliceReads grantS arrivalS pathS.done_running bitCodeS
+  have bitsT := bitslice_native_observed base _ aT.literal.toBitsliceReads grantT arrivalT pathT.done_running bitCodeT
   obtain ⟨_, spS, _, cursorS, ordS, idxS, _⟩ := expand_round_effect s aS
   obtain ⟨_, spT, _, cursorT, ordT, idxT, _⟩ := expand_round_effect t aT
   have nextPC : (expandRound s).pc = CtrRoutine.expand.address base + 0xd0#64 := by rw [cursorS, pc, BitVec.add_assoc]; rfl

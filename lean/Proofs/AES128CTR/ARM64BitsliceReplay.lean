@@ -32,7 +32,7 @@ private theorem bitslice_body_event_count (s : Arm64.State) : (bitsliceBodyEvent
   unfold bitsliceBodyEvents
   split <;> simp only [List.length_append, bitsliceFirstEvents, bitsliceLastEvents, decodedEvents_length] <;> decide +kernel
 
-theorem bitslice_event_count (s : Arm64.State) : (bitsliceEvents s).length = 158 := by
+theorem bitslice_event_count (s : Arm64.State) : (bitsliceEvents s).length = 160 := by
   simp only [bitsliceEvents, List.length_append, decodedEvents_length, bitslice_body_event_count]
   rfl
 
@@ -43,11 +43,11 @@ private theorem saved_mode (s : Arm64.State) (masks : TransposeMasks s) :
   (bit_transpose_effect s masks).2.1 1 (by unfold outsideWords; decide)
 
 theorem bitslice_bits_replay (base : BitVec 64) (s : Arm64.State) (masks : TransposeMasks s)
-    (pc : s.pc = CtrRoutine.bitslice.address base + 0xe0#64)
+    (pc : s.pc = CtrRoutine.bitslice.address base + 0xe4#64)
     (live : s.status = .Running) (loaded : CtrCodeLoaded base s.mem) :
     let out := runDecoded bitTransposeCode s
     CtrNativeRun base s (decodedEvents bitTransposeCode s) out ∧
-      out.status = .Running ∧ out.pc = CtrRoutine.bitslice.address base + 0x260#64 ∧
+      out.status = .Running ∧ out.pc = CtrRoutine.bitslice.address base + 0x264#64 ∧
       out.readReg64 .x1 = s.readReg64 .x1 := by
   obtain ⟨_, _, _, status, _, next⟩ := bit_transpose_effect s masks
   have running := status.trans live
@@ -70,7 +70,7 @@ theorem bitslice_bytes_replay (base : BitVec 64) (s : Arm64.State) (inverse : Bo
   · exact native_observed_fragment (routine := .bitslice) bitslice_native_inverse_bytes_bound pc loaded running
 
 theorem bitslice_select_replay (base : BitVec 64) (s : Arm64.State) (later : Bool)
-    (pc : s.pc = CtrRoutine.bitslice.address base + (if later then 0x260#64 else 0x1c#64))
+    (pc : s.pc = CtrRoutine.bitslice.address base + (if later then 0x264#64 else 0x20#64))
     (live : s.status = .Running) (loaded : CtrCodeLoaded base s.mem) :
     let out := s.setPC (s.pc + (if (s.readReg64 .x1 = 0#64) = (later = false) then 0xc4#64 else 4#64))
     CtrNativeRun base s (if later then bitsliceLastEvents s else bitsliceFirstEvents s) out := by
@@ -105,16 +105,16 @@ private theorem inverse_body_state (s first bytes bits selected : Arm64.State)
   rw [head, if_pos fall, swapped, body, branch, if_neg skip]
 
 private theorem forward_bits_replay (base : BitVec 64) (s : Arm64.State) (masks : TransposeMasks s)
-    (pc : s.pc = CtrRoutine.bitslice.address base + 0x1c#64) (live : s.status = .Running)
+    (pc : s.pc = CtrRoutine.bitslice.address base + 0x20#64) (live : s.status = .Running)
     (loaded : CtrCodeLoaded base s.mem) (forward : s.readReg64 .x1 = 0#64) :
     let first := s.setPC (s.pc + 0xc4#64)
     let bits := runDecoded bitTransposeCode first
     CtrNativeRun base s (bitsliceFirstEvents s ++ decodedEvents bitTransposeCode first) bits ∧
-      bits.status = .Running ∧ bits.pc = CtrRoutine.bitslice.address base + 0x260#64 ∧ bits.readReg64 .x1 = 0#64 := by
+      bits.status = .Running ∧ bits.pc = CtrRoutine.bitslice.address base + 0x264#64 ∧ bits.readReg64 .x1 = 0#64 := by
   let first := s.setPC (s.pc + 0xc4#64)
   have start := bitslice_select_replay base s false pc live loaded
   have jump : CtrNativeRun base s (bitsliceFirstEvents s) first := by simpa [forward] using start
-  have atBits : first.pc = CtrRoutine.bitslice.address base + 0xe0#64 := by
+  have atBits : first.pc = CtrRoutine.bitslice.address base + 0xe4#64 := by
     change s.pc + 0xc4#64 = _
     rw [pc, BitVec.add_assoc]
     rfl
@@ -124,7 +124,7 @@ private theorem forward_bits_replay (base : BitVec 64) (s : Arm64.State) (masks 
   exact ⟨jump.append transform, bitLive, bitPC, mode.trans forward⟩
 
 private theorem forward_bytes_replay (base : BitVec 64) (s : Arm64.State)
-    (pc : s.pc = CtrRoutine.bitslice.address base + 0x260#64) (live : s.status = .Running)
+    (pc : s.pc = CtrRoutine.bitslice.address base + 0x264#64) (live : s.status = .Running)
     (loaded : CtrCodeLoaded base s.mem) (forward : s.readReg64 .x1 = 0#64) :
     let selected := s.setPC (s.pc + 4#64)
     CtrNativeRun base s (bitsliceLastEvents s ++ decodedEvents byteTransposeCode selected)
@@ -140,7 +140,7 @@ private theorem forward_bytes_replay (base : BitVec 64) (s : Arm64.State)
   exact next.append swapped
 
 private theorem bitslice_forward_replay (base : BitVec 64) (s : Arm64.State) (masks : TransposeMasks s)
-    (pc : s.pc = CtrRoutine.bitslice.address base + 0x1c#64) (live : s.status = .Running)
+    (pc : s.pc = CtrRoutine.bitslice.address base + 0x20#64) (live : s.status = .Running)
     (loaded : CtrCodeLoaded base s.mem) (forward : s.readReg64 .x1 = 0#64) :
     CtrNativeRun base s (bitsliceBodyEvents s) (bitsliceBody s) := by
   let first := s.setPC (s.pc + 0xc4#64)
@@ -156,7 +156,7 @@ private theorem bitslice_forward_replay (base : BitVec 64) (s : Arm64.State) (ma
   simpa only [bitsliceBodyEvents, if_pos forward] using front.append back
 
 private theorem bitslice_inverse_replay (base : BitVec 64) (s : Arm64.State) (masks : TransposeMasks s)
-    (pc : s.pc = CtrRoutine.bitslice.address base + 0x1c#64) (live : s.status = .Running)
+    (pc : s.pc = CtrRoutine.bitslice.address base + 0x20#64) (live : s.status = .Running)
     (loaded : CtrCodeLoaded base s.mem) (inverse : s.readReg64 .x1 ≠ 0#64) :
     CtrNativeRun base s (bitsliceBodyEvents s) (bitsliceBody s) := by
   let first := s.setPC (s.pc + 4#64)
@@ -174,7 +174,7 @@ private theorem bitslice_inverse_replay (base : BitVec 64) (s : Arm64.State) (ma
   obtain ⟨swapped, bytesLive, bytePC, regs⟩ :=
     bitslice_bytes_replay base first true atBytes live (step.keeps_code loaded)
   have pass := step.append swapped
-  have atBits : bytes.pc = CtrRoutine.bitslice.address base + 0xe0#64 := by
+  have atBits : bytes.pc = CtrRoutine.bitslice.address base + 0xe4#64 := by
     rw [bytePC, atBytes, BitVec.add_assoc]
     rfl
   have bytesMasks : TransposeMasks bytes :=
@@ -196,7 +196,7 @@ private theorem bitslice_inverse_replay (base : BitVec 64) (s : Arm64.State) (ma
   simpa only [bitsliceBodyEvents, if_neg inverse] using body.append last
 
 theorem bitslice_body_replay (base : BitVec 64) (s : Arm64.State) (masks : TransposeMasks s)
-    (pc : s.pc = CtrRoutine.bitslice.address base + 0x1c#64) (live : s.status = .Running)
+    (pc : s.pc = CtrRoutine.bitslice.address base + 0x20#64) (live : s.status = .Running)
     (loaded : CtrCodeLoaded base s.mem) :
     CtrNativeRun base s (bitsliceBodyEvents s) (bitsliceBody s) := by
   by_cases forward : s.readReg64 .x1 = 0#64
@@ -212,12 +212,12 @@ theorem bitslice_native_observed (base : BitVec 64) (s : Arm64.State) (reads : B
   let body := bitsliceBody input
   obtain ⟨_, masks, _, _, _, _, inputLive, _, inputPC⟩ := bitslice_load_effect s reads
   have beginLive : input.status = .Running := inputLive.trans live
-  have atBody : input.pc = CtrRoutine.bitslice.address base + 0x1c#64 := inputPC.trans (congrArg (· + 0x1c#64) pc)
+  have atBody : input.pc = CtrRoutine.bitslice.address base + 0x20#64 := inputPC.trans (congrArg (· + 0x20#64) pc)
   have entry : s.pc = CtrRoutine.bitslice.address base + BitVec.ofNat 64 0 := pc.trans (BitVec.add_zero _).symm
   have read := native_observed_fragment (routine := .bitslice) bitslice_io_bound.1 entry loaded beginLive
   have transform := bitslice_body_replay base input masks atBody beginLive (read.keeps_code loaded)
   have path := read.append transform
-  have atStore : body.pc = CtrRoutine.bitslice.address base + 0x324#64 := by
+  have atStore : body.pc = CtrRoutine.bitslice.address base + 0x328#64 := by
     rw [(bitslice_body_effect input masks).2.2.2.2.2, atBody, BitVec.add_assoc]
     rfl
   have finished : (runDecoded bitsliceOutputCode body).status = .Running := (bitslice_effect s reads writes).2.2.2.trans live

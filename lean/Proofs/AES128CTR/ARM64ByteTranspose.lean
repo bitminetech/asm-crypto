@@ -148,7 +148,7 @@ theorem byte_transpose_effect (s : Arm64.State) :
   · exact fun swap inside => (bound swap inside).1
   · exact fun swap inside => (bound swap inside).2
 
-def transposeByteOffset (inverse : Bool) : Nat := if inverse then 0x20 else 0x264
+def transposeByteOffset (inverse : Bool) : Nat := if inverse then 0x24 else 0x268
 
 def byteTransposeImage (inverse : Bool) : BitVec 64 → Arm64.Program :=
   routineImage ((bitsliceInstructions.drop (transposeByteOffset inverse / 4)).take byteTransposeCode.length)

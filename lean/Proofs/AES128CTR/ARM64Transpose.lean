@@ -23,7 +23,7 @@ def transposeWordCode (i : Fin 8) : List Arm64.Instr :=
 set_option maxRecDepth 8192 in
 set_option maxHeartbeats 8000000 in
 theorem transpose_word_bound (i : Fin 8) :
-    checkStraightLine (routineImage bitsliceInstructions) (0xe0 + 48 * i.val) (transposeWordCode i) =
+    checkStraightLine (routineImage bitsliceInstructions) (0xe4 + 48 * i.val) (transposeWordCode i) =
       true := by
   fin_cases i <;> decide +kernel
 
@@ -140,7 +140,7 @@ theorem transpose_word_effect (s : Arm64.State) (i : Fin 8)
     rfl
 
 theorem transpose_word_replay (base : BitVec 64) (s : Arm64.State) (i : Fin 8)
-    (pc : s.pc = base + BitVec.ofNat 64 (0xe0 + 48 * i.val))
+    (pc : s.pc = base + BitVec.ofNat 64 (0xe4 + 48 * i.val))
     (loaded : ((routineImage bitsliceInstructions) base).CodeLoaded s.mem)
     (running : s.status = .Running)
     (mask7 : s.readReg64 .x11 = 0x00AA00AA00AA00AA#64)

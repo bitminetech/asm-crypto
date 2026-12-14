@@ -67,23 +67,23 @@ theorem literal_span_readable (base : BitVec 64) (mem : Arm64.Memory) (loaded : 
     rw [BitVec.add_assoc, ← BitVec.ofNat_add]
     exact (literal_byte base mem loaded (offset + i) (by omega)).2.2
 
-def literalWord (i : Fin 9) : BitVec 64 :=
+def literalWord (i : Fin 13) : BitVec 64 :=
   if row : i.val < 6 then rowMaskWords.get ⟨i.val, row⟩
-  else (#v[0x00AA00AA00AA00AA#64, 0x0000CCCC0000CCCC#64, 0x00000000F0F0F0F0#64]).get
+  else (#v[0x00aa00aa00aa00aa#64, 0x0000cccc0000cccc#64, 0x00000000f0f0f0f0#64, 0x8040201008040201#64, 0xd503201f0000361b#64, 0x0000000000000000#64, 0x0000000000000001#64]).get
     ⟨i.val - 6, by have := i.isLt; omega⟩
 
-private theorem literal_word_bytes (i : Fin 9) (j : Fin 8) :
+private theorem literal_word_bytes (i : Fin 13) (j : Fin 8) :
     (literalWord i).extractLsb' (8 * j.val) 8 = literals[8 * i.val + j.val]!.toBitVec := by
   revert i j
   decide +kernel
 
 theorem literal_word_loaded (base : BitVec 64) (mem : Arm64.Memory) (loaded : CtrLiteralsLoaded base mem)
-    (i : Fin 9) : mem.read64 (literalAddress base + BitVec.ofNat 64 (8 * i.val)) = literalWord i := by
+    (i : Fin 13) : mem.read64 (literalAddress base + BitVec.ofNat 64 (8 * i.val)) = literalWord i := by
   apply BitVec.eq_of_getLsbD_eq
   intro bit within
   let j : Fin 8 := ⟨bit / 8, by omega⟩
   have bounded : 8 * i.val + j.val < literals.size := by
-    have size : literals.size = 82 := by decide +kernel
+    have size : literals.size = 104 := by decide +kernel
     have lane := i.isLt
     have byte := j.isLt
     omega
@@ -95,16 +95,30 @@ theorem literal_word_loaded (base : BitVec 64) (mem : Arm64.Memory) (loaded : Ct
   have index : 8 * j.val + bit % 8 = bit := by dsimp [j]; omega
   rwa [index] at value
 
+def directionLiteralAddress (base : BitVec 64) (inverse : Bool) : BitVec 64 :=
+  literalAddress base + (if inverse then 96#64 else 88#64)
+
+theorem loaded_bitslice_direction (base : BitVec 64) (mem : Arm64.Memory)
+    (loaded : CtrLiteralsLoaded base mem) (inverse : Bool) :
+    mem.canRead (directionLiteralAddress base inverse) 8 = true ∧
+      mem.read64 (directionLiteralAddress base inverse) = (if inverse then 1#64 else 0#64) := by
+  cases inverse
+  · exact ⟨literal_span_readable base mem loaded 88 8 (by decide +kernel),
+      literal_word_loaded base mem loaded 11⟩
+  · exact ⟨literal_span_readable base mem loaded 96 8 (by decide +kernel),
+      literal_word_loaded base mem loaded 12⟩
+
 theorem loaded_bitslice_reads (base : BitVec 64) (s : Arm64.State) (loaded : CtrLiteralsLoaded base s.mem)
     (pc : s.pc = CtrRoutine.bitslice.address base)
-    (data : ∀ i : Fin 8, s.mem.canRead (bitsliceBuffer s + BitVec.ofNat 64 (8 * i.val)) 8 = true) : BitsliceReads s := by
+    (data : ∀ i : Fin 8, s.mem.canRead (bitsliceBuffer s + BitVec.ofNat 64 (8 * i.val)) 8 = true)
+    (direction : s.mem.canRead (s.readReg64 .x1) 8 = true) : BitsliceReads s := by
   have pool : bitslicePool s = literalAddress base + 48#64 := by
     rw [bitslicePool, pc, CtrRoutine.address, literalAddress, BitVec.add_assoc, BitVec.add_assoc]
     rfl
-  refine ⟨data, ?_, ?_, ?_, ?_⟩
+  refine ⟨data, ?_, direction, ?_, ?_, ?_⟩
   · intro i
     rw [pool, BitVec.add_assoc, ← BitVec.ofNat_add]
-    exact literal_span_readable base s.mem loaded _ _ (by have := i.isLt; change 48 + 8 * i.val + 8 ≤ 82; omega)
+    exact literal_span_readable base s.mem loaded _ _ (by have := i.isLt; change 48 + 8 * i.val + 8 ≤ 104; omega)
   · rw [pool]
     exact literal_word_loaded base s.mem loaded 6
   · rw [pool, BitVec.add_assoc]
@@ -121,7 +135,7 @@ theorem loaded_row_masks (base : BitVec 64) (s : Arm64.State) (loaded : CtrLiter
   refine ⟨?_, ?_⟩
   · intro i
     rw [pool]
-    exact literal_span_readable base s.mem loaded _ _ (by have := i.isLt; change 8 * i.val + 8 ≤ 82; omega)
+    exact literal_span_readable base s.mem loaded _ _ (by have := i.isLt; change 8 * i.val + 8 ≤ 104; omega)
   · intro i
     rw [pool]
     have inside := i.isLt
@@ -134,7 +148,7 @@ theorem loaded_round_constant (base : BitVec 64) (mem : Arm64.Memory) (loaded : 
     mem.canRead p 1 = true ∧ mem.read8 p = (Nat.repeat EthLib.Cryptography.Aes.xtimes round.val 1).toBitVec := by
   have within : 72 + round.val < literals.size := by
     have := round.isLt
-    change 72 + round.val < 82
+    change 72 + round.val < 104
     omega
   have byte := (literal_byte base mem loaded _ within).1
   have spec := (roundConstant_bound round).1

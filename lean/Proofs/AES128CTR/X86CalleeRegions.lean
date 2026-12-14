@@ -33,7 +33,7 @@ structure ExpandRegions (a : Authority) (s : Cpu) : Prop where
 set_option maxRecDepth 8192 in
 theorem expand_permissions_of_regions (base : Val) (a : Authority) (s : Cpu) (r : ExpandRegions a s)
     (literals : CtrLiteralsAuthority base a) : ExpandPermissions base a s := by
-  refine ⟨?_, ?_, ?_, ?_, ?_, literals.transpose, literals.bit_immutable, literals.byte_immutable, ?_⟩
+  refine ⟨?_, ?_, ?_, ?_, ?_, literals.transpose, literals.bit_immutable, literals.byte_immutable, ?_, ?_⟩
   · intro n width inside
     exact data_read_of_region a _ r.stackValid r.stackRead n width inside
   · intro n width inside
@@ -44,10 +44,11 @@ theorem expand_permissions_of_regions (base : Val) (a : Authority) (s : Cpu) (r 
     exact data_read_of_region a _ r.outputValid r.outputRead n 8 inside
   · intro n inside
     exact data_write_of_region a _ r.outputValid r.outputWrite n 8 inside
+  · exact literals.bitslice_direction
   · intro i
     rw [BitVec.add_assoc, ← BitVec.ofNat_add, round_constant_offset]
     exact literals.permitted _ 1 (by omega)
-      (by have := i.isLt; change literalsOffset + 136 + i.val + 1 ≤ literalsOffset + 146; omega)
+      (by have := i.isLt; change literalsOffset + 136 + i.val + 1 ≤ literalsOffset + 168; omega)
 
 def encryptStackRegion (s : Cpu) : Region := ⟨encrypt4WorkTop s - 360#64, 424⟩
 def encryptBufferRegion (s : Cpu) : Region := ⟨encrypt4Buffer s, 64⟩
@@ -65,7 +66,7 @@ structure Encrypt4Regions (a : Authority) (s : Cpu) : Prop where
 
 theorem encrypt_permissions_of_regions (base : Val) (a : Authority) (s : Cpu) (r : Encrypt4Regions a s)
     (literals : CtrLiteralsAuthority base a) : Encrypt4Permissions base a s := by
-  refine ⟨?_, ?_, ?_, ?_, ?_, literals.transpose, literals.bit_immutable, literals.byte_immutable, literals.mix⟩
+  refine ⟨?_, ?_, ?_, ?_, ?_, literals.transpose, literals.bit_immutable, literals.byte_immutable, literals.mix, ?_⟩
   · intro n inside
     exact data_read_of_region a _ r.stackValid r.stackRead n 8 inside
   · intro n inside
@@ -76,5 +77,6 @@ theorem encrypt_permissions_of_regions (base : Val) (a : Authority) (s : Cpu) (r
     exact data_write_of_region a _ r.bufferValid r.bufferWrite n 8 inside
   · intro n inside
     exact data_read_of_region a _ r.scheduleValid r.scheduleRead n 8 inside
+  · exact literals.bitslice_direction
 
 end Crypto.AES128CTR.X86_64

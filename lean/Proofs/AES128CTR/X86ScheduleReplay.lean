@@ -11,10 +11,10 @@ open Crypto.X86_64 (DataByte)
 
 set_option maxRecDepth 8192 in
 theorem schedule_fragments_checked :
-    checkFragment .expand 0x109 [scheduleIndexReset] = true ∧
-    checkFragment .expand 0x10c schedulePackCode = true ∧
-    checkFragment .expand 0x145 [scheduleForwardArgs, scheduleForwardCall] = true ∧
-    checkFragment .expand 0x14c scheduleLatch = true := by decide +kernel
+    checkFragment .expand 0x110 [scheduleIndexReset] = true ∧
+    checkFragment .expand 0x113 schedulePackCode = true ∧
+    checkFragment .expand 0x14c [scheduleForwardArgs, scheduleForwardCall] = true ∧
+    checkFragment .expand 0x158 scheduleLatch = true := by decide +kernel
 
 structure ScheduleRoundPermissions (base : Val) (a : Authority) (s : Cpu) : Prop where
   low : DataPermitted a ⟨false, scheduleRawBase s, 8⟩
@@ -26,17 +26,18 @@ structure ScheduleRoundPermissions (base : Val) (a : Authority) (s : Cpu) : Prop
   transpose : TransposePermissions base a
   bitReadOnly : ∀ ph : Fin 3, ∀ p, DataByte ⟨false, base + BitVec.ofNat 64 (bitMaskOffset ph), 8⟩ p → ¬a.writable p
   byteReadOnly : ∀ i : Fin 12, ∀ p, DataByte ⟨false, base + BitVec.ofNat 64 (byteMaskOffset i), 8⟩ p → ¬a.writable p
+  direction : DataPermitted a ⟨false, bitsliceDirectionAddress base false, 8⟩
 
 private theorem schedule_call_data (a : Authority) (s : Cpu) (live : s.ms = none)
     (slot : DataPermitted a ⟨true, encryptCallStack s, 8⟩) : DataGrants a [scheduleForwardArgs, scheduleForwardCall] s := by
   have status : (execute [scheduleForwardArgs] s).ms = none := by
     change (step scheduleForwardArgs s).ms = none
-    rw [scheduleForwardArgs, step_xor_reg_reg .d .rsi .rsi live]
+    rw [scheduleForwardArgs, bitslice_direction_argument_effect _ _ live]
     exact live
   have stack : (execute [scheduleForwardArgs] s).regs.get .rsp = s.regs.get .rsp := by
     change (step scheduleForwardArgs s).regs.get .rsp = _
-    rw [scheduleForwardArgs, step_xor_reg_reg .d .rsi .rsi live, Regs.get_set_ne _ _ _ _ (by decide : GPR.rsi ≠ .rsp)]
-  exact direct_call_data _ _ [scheduleForwardArgs] 0x194#64 status (by decide +kernel) (by decide +kernel) stack slot
+    rw [scheduleForwardArgs, bitslice_direction_argument_effect _ _ live, Regs.get_set_ne _ _ _ _ (by decide : GPR.rsi ≠ .rsp)]
+  exact direct_call_data _ _ [scheduleForwardArgs] 0x1a8#64 status (by decide +kernel) (by decide +kernel) stack slot
 
 def scheduleRoundEvents (s : Cpu) : List Crypto.X86_64.Event :=
   ((observations schedulePackCode s ++ observations [scheduleForwardArgs, scheduleForwardCall] (scheduleStaged s)) ++
@@ -50,10 +51,10 @@ attribute [local irreducible] executeBitslice scheduleStaged enterScheduleSlot
 
 set_option maxRecDepth 8192 in
 theorem schedule_round_observed (base : Val) (a : Authority) (s : Cpu) (n : Fin 11)
-    (live : s.ms = none) (pc : s.rip = expandPC base 0x10c) (index : s.regs.get .r12 = BitVec.ofNat 64 n.val)
+    (live : s.ms = none) (pc : s.rip = expandPC base 0x113) (index : s.regs.get .r12 = BitVec.ofNat 64 n.val)
     (access : ScheduleRoundAccess base s) (perms : ScheduleRoundPermissions base a s)
     (code : CtrCodeLoaded base s) (entry : CtrCodeAuthority base a) :
-    CtrNativeRun base a s (scheduleRoundEvents s) (executeScheduleRound s) ∧ (scheduleRoundEvents s).length ≤ 385 := by
+    CtrNativeRun base a s (scheduleRoundEvents s) (executeScheduleRound s) ∧ (scheduleRoundEvents s).length ≤ 387 := by
   let staged := scheduleStaged s
   let ready := enterScheduleSlot s
   let packed := executeBitslice ready
@@ -62,7 +63,7 @@ theorem schedule_round_observed (base : Val) (a : Authority) (s : Cpu) (n : Fin 
   have prepared := fragment_observed schedule_fragments_checked.2.1 (pc.trans (expand_at base _))
     code entry (schedule_pack_data a s live perms.low perms.high perms.write) active
   rw [stagedCode] at prepared
-  have atCall : staged.rip = expandPC base 0x145 := by
+  have atCall : staged.rip = expandPC base 0x14c := by
     rw [← stagedCode, stagePC, pc, expandPC, expandPC, BitVec.add_assoc]
     rfl
   have sp : staged.regs.get .rsp = s.regs.get .rsp := by
@@ -88,6 +89,7 @@ theorem schedule_round_observed (base : Val) (a : Authority) (s : Cpu) (n : Fin 
       fun i => by rw [frame]; exact perms.stackWrite ⟨i.val, by have := i.isLt; omega⟩,
       fun i => by rw [frame]; exact perms.stackRead i,
       fun i => by rw [ptr]; exact perms.read i,
+      by rw [access.transpose.directionPointer]; exact perms.direction,
       fun i => by rw [ptr]; exact perms.write i⟩
   have ret : canonical (ready.mem.readSize .q (ready.regs.get .rsp)) = true := by rw [call.link]; exact access.afterCall
   obtain ⟨transposed, bodySize⟩ := bitslice_native_observed base a ready call.live call.pc access.transpose.branches
@@ -95,7 +97,7 @@ theorem schedule_round_observed (base : Val) (a : Authority) (s : Cpu) (n : Fin 
   have before := front.append transposed
   obtain ⟨_, resume, _, savedIndex, _, _, _, running, _⟩ :=
     bitslice_leaf_effect ready base call.live call.pc access.transpose.branches access.transpose.literals access.transpose.workspace ret
-  have atLatch : packed.rip = expandPC base 0x14c := resume.trans call.link
+  have atLatch : packed.rip = expandPC base 0x158 := resume.trans call.link
   have stageIndex : (scheduleStaged s).regs.get .r12 = s.regs.get .r12 := by
     rw [← (show execute schedulePackCode s = scheduleStaged s from stagedCode)]
     exact stageRegs _ (by decide) (by decide) (by decide) (by decide)
@@ -107,7 +109,7 @@ theorem schedule_round_observed (base : Val) (a : Authority) (s : Cpu) (n : Fin 
     (before.keeps_code entry code) entry latchData finalLive
   have last : CtrNativeRun base a packed (observations scheduleLatch packed) (executeScheduleRound s) := by
     simpa only [executeScheduleRound, packed, ready] using done
-  change (bitsliceEvents (enterScheduleSlot s)).length ≤ 365 at bodySize
+  change (bitsliceEvents (enterScheduleSlot s)).length ≤ 367 at bodySize
   exact ⟨before.append last, by
     simp only [scheduleRoundEvents, List.length_append, observations_length,
       show schedulePackCode.length = 15 by decide +kernel, show [scheduleForwardArgs, scheduleForwardCall].length = 2 from rfl,
@@ -123,15 +125,16 @@ structure SchedulePackingPermissions (base : Val) (a : Authority) (s : Cpu) : Pr
   transpose : TransposePermissions base a
   bitReadOnly : ∀ ph : Fin 3, ∀ p, DataByte ⟨false, base + BitVec.ofNat 64 (bitMaskOffset ph), 8⟩ p → ¬a.writable p
   byteReadOnly : ∀ i : Fin 12, ∀ p, DataByte ⟨false, base + BitVec.ofNat 64 (byteMaskOffset i), 8⟩ p → ¬a.writable p
+  direction : DataPermitted a ⟨false, bitsliceDirectionAddress base false, 8⟩
 
 attribute [local irreducible] executeScheduleRound
 
 set_option maxRecDepth 8192 in
 theorem schedule_loop_observed (base : Val) (a : Authority) (s : Cpu) (n : Nat) (limit : n ≤ 11)
-    (live : s.ms = none) (pc : s.rip = expandPC base 0x10c) (index : s.regs.get .r12 = 0#64)
+    (live : s.ms = none) (pc : s.rip = expandPC base 0x113) (index : s.regs.get .r12 = 0#64)
     (access : ∀ i : Fin 11, ScheduleRoundAccess base (runScheduleRounds s i.val)) (apart : ScheduleDisjoint s)
     (perms : SchedulePackingPermissions base a s) (code : CtrCodeLoaded base s) (entry : CtrCodeAuthority base a) :
-    CtrNativeRun base a s (scheduleLoopEvents s n) (runScheduleRounds s n) ∧ (scheduleLoopEvents s n).length ≤ 385 * n := by
+    CtrNativeRun base a s (scheduleLoopEvents s n) (runScheduleRounds s n) ∧ (scheduleLoopEvents s n).length ≤ 387 * n := by
   induction n with
   | zero => exact ⟨.nil s, by simp [scheduleLoopEvents]⟩
   | succ n ih =>
@@ -139,13 +142,13 @@ theorem schedule_loop_observed (base : Val) (a : Authority) (s : Cpu) (n : Nat) 
     let prior := runScheduleRounds s n
     obtain ⟨began, headSize⟩ := ih (by omega)
     have shape := schedule_loop_effect base s n (by omega) pc live index access apart
-    have onLoop : prior.rip = expandPC base 0x10c := by rw [shape.pc, if_pos (show n < 11 by omega)]
+    have onLoop : prior.rip = expandPC base 0x113 := by rw [shape.pc, if_pos (show n < 11 by omega)]
     have raw : scheduleRawBase prior = s.regs.get .rsp + BitVec.ofNat 64 (16 * n) := by
       rw [scheduleRawBase, shape.stack, show prior.regs.get .r12 = BitVec.ofNat 64 i.val from shape.index, (schedule_shift i).2]
     have slot : scheduleSlot prior = s.regs.get .rbp + BitVec.ofNat 64 (64 * n) := by
       rw [scheduleSlot, shape.baseKey, show prior.regs.get .r12 = BitVec.ofNat 64 i.val from shape.index, (schedule_shift i).1]
     have rights : ScheduleRoundPermissions base a prior := by
-      refine ⟨?_, ?_, ?_, ?_, ?_, ?_, perms.transpose, perms.bitReadOnly, perms.byteReadOnly⟩
+      refine ⟨?_, ?_, ?_, ?_, ?_, ?_, perms.transpose, perms.bitReadOnly, perms.byteReadOnly, perms.direction⟩
       · rw [raw]
         exact perms.source _ (by omega)
       · rw [raw, BitVec.add_assoc, ← show BitVec.ofNat 64 8 = 8#64 from rfl, ← BitVec.ofNat_add]
@@ -160,14 +163,14 @@ theorem schedule_loop_observed (base : Val) (a : Authority) (s : Cpu) (n : Nat) 
         exact perms.outputWrite _ (by have := j.isLt; omega)
     obtain ⟨ran, tailSize⟩ := schedule_round_observed base a prior i shape.live onLoop shape.index
       (access i) rights (began.keeps_code entry code) entry
-    change (scheduleRoundEvents (runScheduleRounds s n)).length ≤ 385 at tailSize
+    change (scheduleRoundEvents (runScheduleRounds s n)).length ≤ 387 at tailSize
     exact ⟨began.append ran, by rw [scheduleLoopEvents, List.length_append, Nat.mul_succ]; omega⟩
 
 theorem schedule_loop_native (base : Val) (a : Authority) (s : Cpu) (n : Nat) (limit : n ≤ 11)
-    (live : s.ms = none) (pc : s.rip = expandPC base 0x10c) (index : s.regs.get .r12 = 0#64)
+    (live : s.ms = none) (pc : s.rip = expandPC base 0x113) (index : s.regs.get .r12 = 0#64)
     (access : ∀ i : Fin 11, ScheduleRoundAccess base (runScheduleRounds s i.val)) (apart : ScheduleDisjoint s)
     (perms : SchedulePackingPermissions base a s) (code : CtrCodeLoaded base s) (entry : CtrCodeAuthority base a) :
-    ∃ events, CtrNativeRun base a s events (runScheduleRounds s n) ∧ events.length ≤ 385 * n :=
+    ∃ events, CtrNativeRun base a s events (runScheduleRounds s n) ∧ events.length ≤ 387 * n :=
   ⟨_, schedule_loop_observed base a s n limit live pc index access apart perms code entry⟩
 
 def schedulePublicRegisters : List GPR := [.rsp, .rbp, .r12]
@@ -242,7 +245,7 @@ attribute [local semireducible] scheduleStaged enterScheduleSlot
 
 set_option maxRecDepth 8192 in
 private theorem schedule_round_public (base : Val) (n : Fin 11) {s t : Cpu} (same : PublicRegisters schedulePublicRegisters s t)
-    (pc : s.rip = expandPC base 0x10c) (index : s.regs.get .r12 = BitVec.ofNat 64 n.val)
+    (pc : s.rip = expandPC base 0x113) (index : s.regs.get .r12 = BitVec.ofNat 64 n.val)
     (liveS : s.ms = none) (liveT : t.ms = none) (a : ScheduleRoundAccess base s) (b : ScheduleRoundAccess base t) :
     scheduleRoundEvents s = scheduleRoundEvents t := by
   have pcT := same.pc.symm.trans pc
@@ -259,11 +262,11 @@ private theorem schedule_round_public (base : Val) (n : Fin 11) {s t : Cpu} (sam
   have args (u : Cpu) (live : u.ms = none) :
       (execute [scheduleForwardArgs] u).ms = none ∧ (execute [scheduleForwardArgs] u).regs.get .rsp = u.regs.get .rsp := by
     change (step scheduleForwardArgs u).ms = none ∧ (step scheduleForwardArgs u).regs.get .rsp = _
-    rw [scheduleForwardArgs, step_xor_reg_reg .d .rsi .rsi live, Regs.get_set_ne _ _ _ _ (by decide : .rsi ≠ GPR.rsp)]
+    rw [scheduleForwardArgs, bitslice_direction_argument_effect _ _ live, Regs.get_set_ne _ _ _ _ (by decide : .rsi ≠ GPR.rsp)]
     exact ⟨live, rfl⟩
   have argsS := args (scheduleStaged s) activeS
   have argsT := args (scheduleStaged t) activeT
-  have site := direct_call_public (args := [scheduleForwardArgs]) 0x194#64 loc (by decide +kernel)
+  have site := direct_call_public (args := [scheduleForwardArgs]) 0x1a8#64 loc (by decide +kernel)
     argsS.1 argsT.1 (argsS.2.trans (stack.trans argsT.2.symm))
   obtain ⟨callS, ptrS, transModeS, savedS⟩ := schedule_call_effect base s liveS pc a.bitTarget
   obtain ⟨callT, ptrT, transModeT, savedT⟩ := schedule_call_effect base t liveT pcT b.bitTarget
@@ -281,6 +284,8 @@ private theorem schedule_round_public (base : Val) (n : Fin 11) {s t : Cpu} (sam
   have lS := bitslice_entered_literals base _ callS.live callS.pc a.transpose.literals a.transpose.workspace
   have lT := bitslice_entered_literals base _ callT.live callT.pc b.transpose.literals b.transpose.workspace
   have transposed := bitslice_leaf_public_trace base ready callS.live callT.live callS.pc a.transpose.branches lS lT
+    (by rw [bitslice_entered_direction _ callS.live a.transpose.workspace,
+      bitslice_entered_direction _ callT.live b.transpose.workspace, a.transpose.direction, b.transpose.direction])
   have backS : canonical ((enterScheduleSlot s).mem.readSize .q ((enterScheduleSlot s).regs.get .rsp)) = true := by
     rw [callS.link]; exact a.afterCall
   have backT : canonical ((enterScheduleSlot t).mem.readSize .q ((enterScheduleSlot t).regs.get .rsp)) = true := by
@@ -306,7 +311,7 @@ private theorem schedule_round_public (base : Val) (n : Fin 11) {s t : Cpu} (sam
 set_option maxRecDepth 8192 in
 theorem schedule_loop_public (base : Val) {s t : Cpu} (same : PublicRegisters schedulePublicRegisters s t)
     (n : Nat) (fits : n ≤ 11) (liveS : s.ms = none) (liveT : t.ms = none)
-    (pc : s.rip = expandPC base 0x10c) (zero : s.regs.get .r12 = 0#64)
+    (pc : s.rip = expandPC base 0x113) (zero : s.regs.get .r12 = 0#64)
     (a : ∀ i : Fin 11, ScheduleRoundAccess base (runScheduleRounds s i.val))
     (b : ∀ i : Fin 11, ScheduleRoundAccess base (runScheduleRounds t i.val))
     (apartS : ScheduleDisjoint s) (apartT : ScheduleDisjoint t) :
@@ -329,7 +334,7 @@ theorem schedule_loop_public (base : Val) {s t : Cpu} (same : PublicRegisters sc
       · rw [left.stack, right.stack, same.values .rsp (by simp [schedulePublicRegisters])]
       · rw [left.baseKey, right.baseKey, same.values .rbp (by simp [schedulePublicRegisters])]
       · exact left.index.trans right.index.symm
-    have atRound : (runScheduleRounds s n).rip = expandPC base 0x10c := by rw [left.pc, if_pos more]
+    have atRound : (runScheduleRounds s n).rip = expandPC base 0x113 := by rw [left.pc, if_pos more]
     exact congrArg₂ List.append (ih limit) (schedule_round_public base r paired atRound left.index left.live right.live (a r) (b r))
 
 end Crypto.AES128CTR.X86_64

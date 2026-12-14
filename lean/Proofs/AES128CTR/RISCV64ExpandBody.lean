@@ -26,7 +26,7 @@ structure ExpandBodyAccess (s : CPU) : Prop where
 structure ExpandBodyResult (base : BitVec 64) (s out : CPU) (key : AES128Key) : Prop where
   values : ∀ i : Fin 11, readPlanesAt out (expandOutputSlot s i) = schedulePlanes key i
   stack : out.reg 2#5 = expandStack s
-  pc : out.pc = expandPC base 0xf0
+  pc : out.pc = expandPC base 0x102
   outside : ∀ p, OutsideExpandBody s p → out.mem.cells p = (expandSavedMemory s).cells p
 
 private theorem schedule_source_ref (s : CPU) (key : AES128Key)
@@ -99,9 +99,9 @@ private theorem expand_after_raw (base : BitVec 64) (s opened words : CPU) (key 
   have readyCount : ready.reg 19#5 = 0#64 := by
     rw [readyEq]
     simp (config := {decide := true}) [Crypto.RISCV64.reg_put]
-  have readyPC : ready.pc = expandPC base 0xae := by
-    rw [readyEq, Crypto.RISCV64.pc_put, Crypto.RISCV64.pc_advance, show words.pc = expandPC base 0xac from raw.pc]
-    exact expand_pc_plus base 0xac 2
+  have readyPC : ready.pc = expandPC base 0xba := by
+    rw [readyEq, Crypto.RISCV64.pc_put, Crypto.RISCV64.pc_advance, show words.pc = expandPC base 0xb8 from raw.pc]
+    exact expand_pc_plus base 0xb8 2
   have memory : ready.mem = words.mem := by rw [readyEq]; rfl
   have ref (i : Fin 44) : rawWord ready i.val = (expandWords key).getD i.val 0 := by
     have same : rawWord ready i.val = rawWord words i.val := by

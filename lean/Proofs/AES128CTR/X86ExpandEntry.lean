@@ -13,7 +13,7 @@ open Crypto.Poly1305.X86_64 (callerEnter callerStack caller_enter_execution ente
   DataPermitted loadWord load_word_effect move move_effect immediate_effect)
 
 def expandPC (base : Val) (offset : Nat) : Val := base + BitVec.ofNat 64 (expandOffset + offset)
-def roundConstantOffset : Nat := expandOffset + 0x34 + 0x140c
+def roundConstantOffset : Nat := expandOffset + 0x34 + 0x142c
 
 def expandMoveArgs : List Instr := [move .rbx .rdi, move .rbp .rsi]
 
@@ -24,7 +24,7 @@ def copyExpandWord (offset : Val) (loadWidth storeWidth : Nat) : List Instr :=
   [loadWord .rax .rbx offset loadWidth, expandStoreWord offset storeWidth]
 
 def expandIndex : Instr := ⟨.mov .d (.reg .r12) (.imm 4#64), 6⟩
-def expandRoundConstant : Instr := ⟨.lea .q .r13 {ripRel := true, disp := 0x140c#64}, 7⟩
+def expandRoundConstant : Instr := ⟨.lea .q .r13 {ripRel := true, disp := 0x142c#64}, 7⟩
 
 def expandSetup : List Instr :=
   expandMoveArgs ++ copyExpandWord 0#64 3 4 ++ copyExpandWord 8#64 4 5 ++ [expandIndex, expandRoundConstant]
@@ -76,7 +76,7 @@ private theorem expand_index_effect (s : Cpu) (live : s.ms = none) :
 
 private theorem expand_rcon_effect (s : Cpu) (live : s.ms = none) :
     step expandRoundConstant s = {s with
-      regs := s.regs.set .r13 (s.rip + (7#64 + 0x140c#64)), rip := s.rip + 7#64} := by
+      regs := s.regs.set .r13 (s.rip + (7#64 + 0x142c#64)), rip := s.rip + 7#64} := by
   rw [expandRoundConstant, step_lea _ _ _ live rfl]
   simp [Ea.offset, Value.writeView_q, BitVec.add_assoc]
 
@@ -93,7 +93,7 @@ private theorem expand_setup_effect (s : Cpu) (live : s.ms = none) :
     let m := s.mem.writeSize .q (s.regs.get .rsp) (s.mem.readSize .q (s.regs.get .rdi))
     let hi := m.readSize .q (s.regs.get .rdi + 8#64)
     out.regs.get .rbx = s.regs.get .rdi ∧ out.regs.get .rbp = s.regs.get .rsi ∧
-    out.regs.get .r12 = 4#64 ∧ out.regs.get .r13 = s.rip + (35#64 + 0x140c#64) ∧
+    out.regs.get .r12 = 4#64 ∧ out.regs.get .r13 = s.rip + (35#64 + 0x142c#64) ∧
     out.regs.get .rsp = s.regs.get .rsp ∧ out.mem = m.writeSize .q (s.regs.get .rsp + 8#64) hi ∧
     out.rip = s.rip + 35#64 ∧ out.ms = none := by
   dsimp only
@@ -101,7 +101,7 @@ private theorem expand_setup_effect (s : Cpu) (live : s.ms = none) :
   have endCode (t : Cpu) (alive : t.ms = none) :
       execute [expandIndex, expandRoundConstant] t =
         {t with
-          regs := (t.regs.set .r12 4#64).set .r13 (t.rip + (13#64 + 0x140c#64))
+          regs := (t.regs.set .r12 4#64).set .r13 (t.rip + (13#64 + 0x142c#64))
           rip := t.rip + 13#64} := by
     simp only [execute, List.foldl_cons, List.foldl_nil, expand_index_effect t alive]
     rw [expand_rcon_effect _ (by exact alive)]

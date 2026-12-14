@@ -26,7 +26,7 @@ private def decoded :=
 set_option maxRecDepth 8192 in
 set_option maxHeartbeats 12000000 in
 theorem transpose_word_bound (i : Fin 8) :
-    let start := 0x16e + 60 * i.val
+    let start := 0x170 + 60 * i.val
     (decoded.map fun entries => (entries.filter fun p => start ≤ p.1 && p.1 < start + 60).map Prod.snd) =
       some (transposeWordCode i) := by
   fin_cases i <;> decide +kernel

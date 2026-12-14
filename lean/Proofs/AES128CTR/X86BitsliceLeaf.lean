@@ -16,7 +16,7 @@ def leafLeaveCode : List Instr := leafSaveSlots.reverse.map popInstruction ++ [�
 
 theorem leaf_frame_bound :
     (bitsliceInstructions.take 4).mapM decodeChunk = some leafEnterCode ∧
-    (bitsliceInstructions.drop 360).mapM decodeChunk = some leafLeaveCode := by
+    (bitsliceInstructions.drop 362).mapM decodeChunk = some leafLeaveCode := by
   decide +kernel
 
 def leafStack (s : Cpu) : Val := s.regs.get .rsp - 32#64
@@ -178,6 +178,8 @@ theorem leaf_leave_effect (s : Cpu) (live : s.ms = none)
 structure BitsliceLeafSeparation (s : Cpu) : Prop where
   lanesOutsideFrame : ∀ (i j : Fin 8), 32 ≤
     ((laneAddress (s.regs.get .rdi) i + BitVec.ofNat 64 j.val) - leafStack s).toNat
+  directionOutsideFrame : ∀ j : Fin 8, 32 ≤
+    ((s.regs.get .rsi + BitVec.ofNat 64 j.val) - leafStack s).toNat
   frameOutsideLanes : ∀ (i : Fin 5) (j : Fin 8), 64 ≤
     ((leafStack s + BitVec.ofNat 64 (8 * i.val) + BitVec.ofNat 64 j.val) - s.regs.get .rdi).toNat
   literalsOutsideFrame : ∀ p ∈
@@ -267,6 +269,13 @@ theorem bitslice_entered_literals (base : Val) (s : Cpu) (live : s.ms = none)
     rw [mask _ (List.mem_append_right _ (List.mem_map_of_mem (List.mem_finRange i)))]
     exact literals.bytes i
 
+theorem bitslice_entered_direction (s : Cpu) (live : s.ms = none) (apart : BitsliceLeafSeparation s) :
+    let opened := execute leafEnterCode s
+    opened.mem.readSize .q (opened.regs.get .rsi) = s.mem.readSize .q (s.regs.get .rsi) := by
+  dsimp only
+  rw [bitslice_leaf_enter s live, Regs.get_set_ne _ _ _ _ (by decide : GPR.rsp ≠ .rsi)]
+  exact leaf_memory_word_outside s _ apart.directionOutsideFrame
+
 set_option maxRecDepth 4096 in
 set_option maxHeartbeats 700000 in
 theorem bitslice_leaf_effect (s : Cpu) (base : Val) (live : s.ms = none)
@@ -274,13 +283,13 @@ theorem bitslice_leaf_effect (s : Cpu) (base : Val) (live : s.ms = none)
     (branches : BitsliceBranches base) (literals : BitsliceLiterals base s.mem)
     (separate : BitsliceLeafSeparation s) (target : canonical (s.mem.readSize .q (s.regs.get .rsp)) = true) :
     let input := fun i : Fin 8 => s.mem.readSize .q (laneAddress (s.regs.get .rdi) i)
-    let packed := if s.regs.get .rsi = 0#64 then bitslice input else unbitslice input
+    let packed := if s.mem.readSize .q (s.regs.get .rsi) = 0#64 then bitslice input else unbitslice input
     let out := executeBitslice s
     out.mem = writeLanes (leafSaveMemory s) (s.regs.get .rdi) packed (List.finRange 8) ∧
       out.rip = s.mem.readSize .q (s.regs.get .rsp) ∧ out.regs.get .rsp = s.regs.get .rsp + 8#64 ∧
       out.regs.get .r12 = s.regs.get .r12 ∧ out.regs.get .r13 = s.regs.get .r13 ∧
       out.regs.get .r14 = s.regs.get .r14 ∧ out.regs.get .r15 = s.regs.get .r15 ∧ out.ms = none ∧
-      (∀ r, r = .rbx ∨ r = .rbp → out.regs.get r = s.regs.get r) := by
+      (∀ r, r = .rbx ∨ r = .rbp → out.regs.get r = s.regs.get r) ∧ out.regs.get .rax = 0#64 := by
   let entered := execute leafEnterCode s
   let ready := executeBitsliceCore entered
   have prologue := bitslice_leaf_enter s live
@@ -303,14 +312,14 @@ theorem bitslice_leaf_effect (s : Cpu) (base : Val) (live : s.ms = none)
     rw [mem, beforeReg .rdi (by decide)]
     exact leaf_memory_word_outside s _ (separate.lanesOutsideFrame i)
   have masks := bitslice_entered_literals base s live pc literals separate
-  obtain ⟨memory, kept, _, running⟩ := bitslice_core_effect entered base beforeLive beforePC branches masks
-  have frame : ready.regs.get .rsp = leafStack s := (kept .rsp (by decide) (by decide +kernel)).trans beforeSP
+  obtain ⟨memory, kept, _, running, zero⟩ := bitslice_core_effect entered base beforeLive beforePC branches masks
+  have frame : ready.regs.get .rsp = leafStack s := (kept .rsp (by decide) (by decide) (by decide +kernel)).trans beforeSP
   have data : ready.mem = writeLanes (leafSaveMemory s) (s.regs.get .rdi)
       (let words := fun i : Fin 8 => s.mem.readSize .q (laneAddress (s.regs.get .rdi) i)
-       if s.regs.get .rsi = 0#64 then bitslice words else unbitslice words) (List.finRange 8) := by
+       if s.mem.readSize .q (s.regs.get .rsi) = 0#64 then bitslice words else unbitslice words) (List.finRange 8) := by
     have inputs : (fun i : Fin 8 => entered.mem.readSize .q (laneAddress (entered.regs.get .rdi) i)) =
         fun i : Fin 8 => s.mem.readSize .q (laneAddress (s.regs.get .rdi) i) := funext input
-    rw [memory, inputs, mem, beforeReg .rdi (by decide), beforeReg .rsi (by decide)]
+    rw [memory, inputs, bitslice_entered_direction s live separate, mem, beforeReg .rdi (by decide)]
   have word (i : Fin 5) : ready.mem.readSize .q (ready.regs.get .rsp + BitVec.ofNat 64 (8 * i.val)) =
       leafSavedWord s i := by
     rw [frame, data]
@@ -323,15 +332,15 @@ theorem bitslice_leaf_effect (s : Cpu) (base : Val) (live : s.ms = none)
     leaf_leave_effect ready running safe
   dsimp only [executeBitslice]
   refine ⟨outputMem.trans data, rip.trans link, ?_, r12.trans (word 3), r13.trans (word 2),
-    r14.trans (word 1), r15.trans (?_ : ready.mem.readSize .q (ready.regs.get .rsp) = _), active, ?_⟩
+    r14.trans (word 1), r15.trans (?_ : ready.mem.readSize .q (ready.regs.get .rsp) = _), active, ?_, (leaf_leave_keeps_rax ready running safe).trans zero⟩
   · rw [sp, frame, leafStack, show 40#64 = 32#64 + 8#64 from rfl, ← BitVec.add_assoc, BitVec.sub_add_cancel]
   · have saved := word 0
     change ready.mem.readSize .q (ready.regs.get .rsp + 0#64) = _ at saved
     simpa only [BitVec.add_zero] using saved
   · intro r preserve
-    have stable : r ≠ .rax ∧ (∀ i : Fin 8, r ≠ transposeRegister i) ∧ .rsp ≠ r := by
+    have stable : r ≠ .rax ∧ r ≠ .rsi ∧ (∀ i : Fin 8, r ≠ transposeRegister i) ∧ .rsp ≠ r := by
       rcases preserve with rfl | rfl <;> decide +kernel
     exact (leaf_leave_keeps_reg ready running safe r preserve).trans
-      ((kept r stable.1 stable.2.1).trans (beforeReg r stable.2.2))
+      ((kept r stable.1 stable.2.1 stable.2.2.1).trans (beforeReg r stable.2.2.2))
 
 end Crypto.AES128CTR.X86_64

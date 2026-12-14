@@ -27,7 +27,7 @@ structure ExpandBodyAccess (base : Val) (s : Cpu) : Prop where
 structure ExpandBodyProgress (base : Val) (s out : Cpu) (key : AES128Key) : Prop where
   values : ∀ r : Fin 11, encryptReadPlanes out (expandOutputSlot s r) = schedulePlanes key r
   stack : out.regs.get .rsp = expandStack s
-  pc : out.rip = expandPC base 0x155
+  pc : out.rip = expandPC base 0x161
   live : out.ms = none
   outside : ∀ p, OutsideExpandWork s p → out.mem.read p = (pushedMemory s 6).read p
 
@@ -79,9 +79,9 @@ private theorem expand_after_raw (base : Val) (s prepared raw : Cpu) (key : AES1
   have rawSchedule : raw.regs.get .rbp = s.regs.get .rsi := expansion.schedule.trans argument
   obtain ⟨regs, memory, resetPC, resetLive⟩ := schedule_reset_effect raw expansion.running
   have readyMem : start.mem = raw.mem := memory
-  have placement : start.rip = expandPC base 0x10c := by
+  have placement : start.rip = expandPC base 0x113 := by
     change (step scheduleIndexReset raw).rip = _
-    rw [resetPC, show raw.rip = expandPC base 0x109 from expansion.pc, expandPC, expandPC, BitVec.add_assoc]
+    rw [resetPC, show raw.rip = expandPC base 0x110 from expansion.pc, expandPC, expandPC, BitVec.add_assoc]
     rfl
   have startCount : start.regs.get .r12 = 0#64 := by
     change (step scheduleIndexReset raw).regs.get .r12 = _

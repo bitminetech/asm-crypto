@@ -14,9 +14,9 @@ python3 -I "$root/tests/generator/aes128_sbox.py" "$scratch"
         isa=${profile%-sha}
         variant=${profile#"$isa"}
         case $isa in
-            x86_64) target=x86_64-linux-gnu; bound=360; offset=0xd40; set -- ;;
+            x86_64) target=x86_64-linux-gnu; bound=360; offset=0xd60; set -- ;;
             arm64) target=aarch64-linux-gnu; bound=288; offset=0x9e0; set -- qemu-aarch64 -cpu max ;;
-            riscv64) target=riscv64-linux-gnu; bound=320; offset=0xe10; set -- qemu-riscv64 ;;
+            riscv64) target=riscv64-linux-gnu; bound=320; offset=0xe40; set -- qemu-riscv64 ;;
         esac
         directory="$build/linux-$isa"
         archive="$directory/libasm-crypto$variant.a"

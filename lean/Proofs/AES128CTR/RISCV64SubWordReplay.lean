@@ -18,7 +18,7 @@ def subWordBudget : Nat := 80 + 2 * bitsliceInstructions.length + 242 * sboxOper
 set_option maxRecDepth 8192 in
 theorem subword_fragments_checked :
     checkFragment .expand 0x48 (expandRotateWord ++ clearSubWord ++ [storeSubWord]) = true ∧
-      checkFragment .expand 0x74 [subWordArgument, subWordSboxCall] = true := by
+      checkFragment .expand 0x7a [subWordArgument, subWordSboxCall] = true := by
   decide +kernel
 
 set_option maxRecDepth 8192 in
@@ -89,7 +89,7 @@ private theorem subword_transpose_native (base : BitVec 64) (s : CPU) (inverse :
   omega
 
 set_option maxRecDepth 8192 in
-private theorem subword_sbox_native (base : BitVec 64) (s : CPU) (pc : s.pc = expandPC base 0x74)
+private theorem subword_sbox_native (base : BitVec 64) (s : CPU) (pc : s.pc = expandPC base 0x7a)
     (perms : SubWordPermissions s) (code : CtrCodeLoaded base s.mem) (entry : CodeExecutable base s) :
     CtrNativeRun base s (subwordSboxEvents s) (subWordSubstitute s) ∧
       (subwordSboxEvents s).length ≤ 74 + 242 * sboxOperations.length := by
@@ -185,7 +185,7 @@ private theorem transpose_public (base : BitVec 64) (inverse : Bool) {s t : CPU}
 
 set_option maxRecDepth 8192 in
 private theorem substitute_public (base : BitVec 64) {s t : CPU} (same : PublicFlow expansionPublicRegisters s t)
-    (pc : s.pc = expandPC base 0x74) (aligned : base.toNat % 2 = 0)
+    (pc : s.pc = expandPC base 0x7a) (aligned : base.toNat % 2 = 0)
     (a : SboxLeafSeparation (subWordSboxEntry s)) (b : SboxLeafSeparation (subWordSboxEntry t)) :
     subwordSboxEvents s = subwordSboxEvents t ∧ PublicFlow expansionPublicRegisters (subWordSubstitute s) (subWordSubstitute t) := by
   have pcT := same.pc.symm.trans pc

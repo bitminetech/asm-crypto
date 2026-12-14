@@ -5,25 +5,24 @@ namespace Crypto.AES128CTR.X86_64
 
 open X86
 open Crypto.ChaCha20.X86_64 (execute)
-open Crypto.Poly1305.X86_64 (immediate immediate_effect)
 
 inductive SubWordCall
   | forward | substitution | inverse
 
 def SubWordCall.offset : SubWordCall → Nat
   | .forward => 0xb2
-  | .substitution => 0xc1
-  | .inverse => 0xce
+  | .substitution => 0xc6
+  | .inverse => 0xd3
 
 def SubWordCall.width : SubWordCall → Nat
-  | .forward => 10
+  | .forward => 15
   | .substitution => 8
-  | .inverse => 13
+  | .inverse => 15
 
 def SubWordCall.displacement : SubWordCall → Val
-  | .forward => 0x21f#64
-  | .substitution => 0x792#64
-  | .inverse => 0x200#64
+  | .forward => 0x23a#64
+  | .substitution => 0x7ad#64
+  | .inverse => 0x219#64
 
 def SubWordCall.callee : SubWordCall → Nat
   | .forward | .inverse => bitsliceOffset
@@ -34,17 +33,17 @@ def SubWordCall.next (site : SubWordCall) : Nat := site.offset + site.width + 5
 def subWordLea : Instr := ⟨.lea .q .rdi {base := some .rsp, disp := 176#64}, 8⟩
 
 def SubWordCall.arguments : SubWordCall → List Instr
-  | .forward => [subWordLea, ⟨.bin .xor .d (.reg .rsi) (.reg .rsi), 2⟩]
+  | .forward => [subWordLea, bitsliceDirectionArgument 0x13af#64]
   | .substitution => [subWordLea]
-  | .inverse => [subWordLea, immediate .rsi 1#64]
+  | .inverse => [subWordLea, bitsliceDirectionArgument 0x1396#64]
 
 def SubWordCall.call (site : SubWordCall) : Instr := ⟨.call (.rel site.displacement), 5⟩
 
 def SubWordCall.mode (site : SubWordCall) (s : Cpu) : Val :=
   match site with
-  | .forward => 0#64
+  | .forward => s.rip + 15#64 + 0x13af#64
   | .substitution => s.regs.get .rsi
-  | .inverse => 1#64
+  | .inverse => s.rip + 15#64 + 0x1396#64
 
 theorem expand_calls_code_bound :
     ((expandInstructions.drop 28).take 3).mapM decodeChunk = some (SubWordCall.forward.arguments ++ [SubWordCall.forward.call]) ∧
@@ -73,7 +72,7 @@ theorem subword_arguments_effect (s : Cpu) (site : SubWordCall) (live : s.ms = n
   cases site
   case forward =>
     simp only [SubWordCall.arguments, execute, List.foldl_cons, List.foldl_nil]
-    rw [subword_lea_effect s live, step_xor_reg_reg .d .rsi .rsi (by exact live)]
+    rw [subword_lea_effect s live, bitslice_direction_argument_effect _ _ (by exact live)]
     simp (config := {decide := true}) [SubWordCall.mode, SubWordCall.width, Cpu.getReg,
       Value.writeView, Value.trunc, Size.mask, Regs.get_set_ne, BitVec.add_assoc, live]
     intro r a b
@@ -86,7 +85,7 @@ theorem subword_arguments_effect (s : Cpu) (site : SubWordCall) (live : s.ms = n
     rw [Regs.get_set_ne _ _ _ _ (Ne.symm a)]
   case inverse =>
     simp only [SubWordCall.arguments, execute, List.foldl_cons, List.foldl_nil]
-    rw [subword_lea_effect s live, immediate_effect _ .rsi 1#64 (by decide) (by exact live)]
+    rw [subword_lea_effect s live, bitslice_direction_argument_effect _ _ (by exact live)]
     simp (config := {decide := true}) [SubWordCall.mode, SubWordCall.width, Regs.get_set_ne, BitVec.add_assoc, live]
     intro r a b
     rw [Regs.get_set_ne _ _ _ _ (Ne.symm b), Regs.get_set_ne _ _ _ _ (Ne.symm a)]

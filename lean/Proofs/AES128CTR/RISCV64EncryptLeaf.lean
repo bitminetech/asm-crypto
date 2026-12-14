@@ -29,14 +29,14 @@ private theorem encrypt4_rounds_from_prepare (base : BitVec 64) (s started : CPU
       xorPlanes (bitslice (readPlanesAt s (encrypt4Buffer s))) (encrypt4Keys s 0))
     (schedule : readSchedule started = encrypt4Keys s) (key : encryptScheduleRegister started = s.reg 10#5)
     (buffer : encryptDataRegister started = encrypt4Buffer s) (stack : started.reg 2#5 = savedBase s)
-    (count : encryptRoundRegister started = 1#64) (cursor : started.pc = encryptPC base 0x4e)
+    (count : encryptRoundRegister started = 1#64) (cursor : started.pc = encryptPC base 0x54)
     (prepFrame : ∀ p, OutsideEncrypt4Work s p → started.mem.cells p = (encryptSavedMemory s).cells p)
     (access : ∀ r : Fin 10, EncryptRoundAccess (runEncryptRounds started r.val) r)
     (apart : ∀ (r : Fin 11) (i j : Fin 8),
       OutsideEncrypt4Work s (mixLaneAddress (s.reg 10#5 + BitVec.ofNat 64 (64 * r.val)) i + BitVec.ofNat 64 j.val)) :
     let out := runEncryptRounds started 10
     readPlanesAt out (encrypt4Buffer s) = encryptPlanes (encrypt4Keys s) (bitslice (readPlanesAt s (encrypt4Buffer s))) ∧
-    encryptDataRegister out = encrypt4Buffer s ∧ out.reg 2#5 = savedBase s ∧ out.pc = encryptPC base 0x70 ∧
+    encryptDataRegister out = encrypt4Buffer s ∧ out.reg 2#5 = savedBase s ∧ out.pc = encryptPC base 0x76 ∧
     (∀ p, OutsideEncrypt4Work s p → out.mem.cells p = (encryptSavedMemory s).cells p) := by
   have keyOutside : EncryptScheduleOutside started := by
     intro r i j
@@ -62,18 +62,18 @@ private theorem encrypt4_rounds_from_prepare (base : BitVec 64) (s started : CPU
 private theorem encrypt4_inverse_from_rounds (base : BitVec 64) (s rounds : CPU) (aligned : base.toNat % 2 = 0)
     (value : readPlanesAt rounds (encrypt4Buffer s) = encryptPlanes (encrypt4Keys s) (bitslice (readPlanesAt s (encrypt4Buffer s))))
     (data : encryptDataRegister rounds = encrypt4Buffer s) (stack : rounds.reg 2#5 = savedBase s)
-    (pc : rounds.pc = encryptPC base 0x70)
+    (pc : rounds.pc = encryptPC base 0x76)
     (frame : ∀ p, OutsideEncrypt4Work s p → rounds.mem.cells p = (encryptSavedMemory s).cells p)
     (access : BitsliceLeafSeparation (encryptInverseEntry rounds)) :
     let out := executeBitslice (encryptInverseEntry rounds)
     readPlanesAt out (encrypt4Buffer s) = encryptWords (encrypt4Keys s) (readPlanesAt s (encrypt4Buffer s)) ∧
-    out.reg 2#5 = savedBase s ∧ out.pc = encryptPC base 0x78 ∧
+    out.reg 2#5 = savedBase s ∧ out.pc = encryptPC base 0x84 ∧
     (∀ p, OutsideEncrypt4Work s p → out.mem.cells p = (encryptSavedMemory s).cells p) := by
   have call := encrypt_inverse_call_effect base rounds pc
   obtain ⟨output, outSP, _, _, cursor, outside⟩ :=
     encrypt_bitslice_call_effect rounds (encryptInverseEntry rounds) (rounds.reg 18#5) (rounds.reg 9#5)
-      (encryptPC base 0x78) (base + BitVec.ofNat 64 bitsliceOffset) true call access
-      (encrypt_return_even base 0x78 aligned (by decide))
+      (encryptPC base 0x84) (base + BitVec.ofNat 64 bitsliceOffset) true call access
+      (encrypt_return_even base 0x84 aligned (by decide))
   have ptr : rounds.reg 18#5 = encrypt4Buffer s := data
   refine ⟨?_, outSP.trans stack, cursor, ?_⟩
   · rw [ptr] at output
@@ -90,7 +90,7 @@ theorem encrypt4_body_effect (base : BitVec 64) (s : CPU) (pc : s.pc = encryptPC
     (aligned : base.toNat % 2 = 0) (access : Encrypt4Access s) :
     let out := encrypt4Inverse s
     readPlanesAt out (encrypt4Buffer s) = encryptWords (encrypt4Keys s) (readPlanesAt s (encrypt4Buffer s)) ∧
-    out.reg 2#5 = savedBase s ∧ out.pc = encryptPC base 0x78 ∧
+    out.reg 2#5 = savedBase s ∧ out.pc = encryptPC base 0x84 ∧
     (∀ p, OutsideEncrypt4Work s p → out.mem.cells p = (encryptSavedMemory s).cells p) := by
   obtain ⟨input, schedule, key, data, stack, index, next, frame⟩ := encrypt4_prepare_effect base s pc aligned access.prepare
   obtain ⟨output, buffer, outSP, cursor, outside⟩ := encrypt4_rounds_from_prepare base s (encrypt4AtRounds s) aligned

@@ -76,7 +76,7 @@ private theorem subword_bitslice_cells (s : Arm64.State) (mode : BitVec 16) (dis
   have old : entry.mem = s.mem := by rw [enter]; exact mem
   have writable (i : Fin 8) : entry.mem.canWrite (bitsliceBuffer entry + BitVec.ofNat 64 (8 * i.val)) 8 = true := by
     rw [old, input]; exact access.writes i
-  have written := (bitslice_effect entry access.reads writable).1
+  have written := (bitslice_effect entry access.reads.toBitsliceReads writable).1
   change (executeBitslice entry).mem.cells p = _
   rw [written, input]
   exact (writeWords_outside _ _ _ _ _ outside).trans (congrArg (fun m : Arm64.Memory => m.cells p) old)
@@ -106,7 +106,7 @@ theorem subword_cells (s : Arm64.State) (access : SubWordAccess s)
     have mem : entry.mem = s.mem := (subword_arguments_effect s 0).2.2.1
     have writable (i : Fin 8) : entry.mem.canWrite (bitsliceBuffer entry + BitVec.ofNat 64 (8 * i.val)) 8 = true := by
       rw [mem, buffer]; exact access.forward.writes i
-    exact (bitslice_effect entry access.forward.reads writable).2.2.1.trans same
+    exact (bitslice_effect entry access.forward.reads.toBitsliceReads writable).2.2.1.trans same
   have middleSP : middle.sp = s.sp := ((sbox_execution_effect _ access.middle).2.1.trans
     (subword_sbox_entry_effect forward).2.2.1).trans forwardSP
   have forwardOutside : OutsideExpandSubWord forward p := by

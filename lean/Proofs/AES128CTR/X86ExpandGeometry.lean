@@ -111,7 +111,7 @@ private theorem expand_word_access_of_regions (base : Val) (s current : Cpu) (n 
     (index : current.regs.get .r12 = BitVec.ofNat 64 (n.val + 4)) (sp : current.regs.get .rsp = expandStack s)
     (constOff : rotateExpansionWord n → ¬(expandStackRegion s).Contains (current.regs.get .r13))
     (loaded : CtrLiteralsLoaded base current.mem) : ExpandWordAccess base current n := by
-  have skip : canonical (expandPC base 0xf3) = true := image _ (by decide)
+  have skip : canonical (expandPC base 0xfa) = true := image _ (by decide)
   refine ⟨skip, image _ (by decide), ?_, fun h => expand_off_subword r sp _ (constOff h)⟩
   intro rotates
   let read := expandReadAndTest current
@@ -137,7 +137,7 @@ private theorem constant_member {base : Val} {s : Cpu} (r : ExpandLayout base s)
     (literalRegion base).Contains (base + BitVec.ofNat 64 roundConstantOffset + BitVec.ofNat 64 i) := by
   rw [round_constant_offset, BitVec.ofNat_add, ← BitVec.add_assoc, BitVec.add_assoc (base + BitVec.ofNat 64 literalsOffset),
     ← BitVec.ofNat_add]
-  exact caller_region_contains_offset _ r.literalsValid (136 + i) (by change _ < 146; omega)
+  exact caller_region_contains_offset _ r.literalsValid (136 + i) (by change _ < 168; omega)
 
 attribute [local irreducible] expandPrepare runRawExpansion
 
@@ -226,7 +226,7 @@ private theorem expand_schedule_layout {base : Val} {s ready : Cpu} (r : ExpandL
 set_option maxRecDepth 8192 in
 private theorem schedule_slot_access (base : Val) (s current : Cpu) (i : Fin 11) (r : ExpandLayout base s)
     (sp : current.regs.get .rsp = expandStack s) (out : current.regs.get .rbp = s.regs.get .rsi)
-    (pc : current.rip = expandPC base 0x10c) (live : current.ms = none)
+    (pc : current.rip = expandPC base 0x113) (live : current.ms = none)
     (count : current.regs.get .r12 = BitVec.ofNat 64 i.val)
     (image : canonicalSpan base (literalsOffset + literals.size)) (loaded : CtrLiteralsLoaded base current.mem) :
     ScheduleRoundAccess base current := by
@@ -295,7 +295,7 @@ attribute [local irreducible] runScheduleRounds
 set_option maxRecDepth 8192 in
 private theorem schedule_access_of_regions (base : Val) (s start : Cpu) (r : ExpandLayout base s)
     (sp : start.regs.get .rsp = expandStack s) (out : start.regs.get .rbp = s.regs.get .rsi)
-    (pc : start.rip = expandPC base 0x10c) (live : start.ms = none) (count : start.regs.get .r12 = 0#64)
+    (pc : start.rip = expandPC base 0x113) (live : start.ms = none) (count : start.regs.get .r12 = 0#64)
     (image : canonicalSpan base (literalsOffset + literals.size)) (loaded : CtrLiteralsLoaded base start.mem) :
     ScheduleDisjoint start ∧ ∀ i : Fin 11, ScheduleRoundAccess base (runScheduleRounds start i.val) := by
   have layout := expand_schedule_layout r sp out
@@ -315,7 +315,7 @@ private theorem schedule_access_of_regions (base : Val) (s start : Cpu) (r : Exp
       · exact ih i old
       · let current := runScheduleRounds start i.val
         have progress := schedule_prefix_effect base start i.val i.isLt.le pc live count layout (fun j h => ih j (by omega))
-        have cursor : current.rip = expandPC base 0x10c := by rw [show current.rip = _ from progress.pc, if_pos i.isLt]
+        have cursor : current.rip = expandPC base 0x113 := by rw [show current.rip = _ from progress.pc, if_pos i.isLt]
         exact schedule_slot_access base s current i r (progress.stack.trans sp) (progress.baseKey.trans out)
           cursor progress.live progress.index image (fun j => (progress.outside _ (separate j)).trans (loaded j))
   exact ⟨layout, fun i => prefixes 11 i i.isLt⟩
@@ -332,8 +332,8 @@ private theorem expand_schedule_access_after_raw (base : Val) (s start raw : Cpu
   have reset (g : GPR) (away : g ≠ .r12) : ready.regs.get g = raw.regs.get g := by
     rw [show ready.regs = _ from reg, Regs.get_set_ne _ _ _ _ away.symm]
   have count : ready.regs.get .r12 = 0#64 := by rw [show ready.regs = _ from reg, Regs.get_set_same]
-  have readyPC : ready.rip = expandPC base 0x10c := by
-    rw [show ready.rip = _ from next, show raw.rip = expandPC base 0x109 from rawEffect.pc, expandPC, expandPC, BitVec.add_assoc]
+  have readyPC : ready.rip = expandPC base 0x113 := by
+    rw [show ready.rip = _ from next, show raw.rip = expandPC base 0x110 from rawEffect.pc, expandPC, expandPC, BitVec.add_assoc]
     rfl
   have readyLit : CtrLiteralsLoaded base ready.mem := by
     intro i

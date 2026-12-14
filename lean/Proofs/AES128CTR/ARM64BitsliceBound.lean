@@ -32,7 +32,7 @@ private theorem word_sequence_length (i : Fin 8) : (transposeWordCode i).length 
 
 private theorem bit_bound_from (slots : List (Fin 8)) (offset : Nat)
     (positions : ∀ (i : Nat) (present : i < slots.length), (slots[i]).val = offset + i) :
-    checkStraightLine (routineImage bitsliceInstructions) (0xe0 + 48 * offset)
+    checkStraightLine (routineImage bitsliceInstructions) (0xe4 + 48 * offset)
       (slots.flatMap transposeWordCode) = true := by
   induction slots generalizing offset with
   | nil => rfl
@@ -49,27 +49,27 @@ private theorem bit_bound_from (slots : List (Fin 8)) (offset : Nat)
     simpa only [word_sequence_length, Nat.mul_succ, Nat.add_assoc] using tail
 
 theorem bitslice_native_bits_bound :
-    checkStraightLine (routineImage bitsliceInstructions) 0xe0 bitTransposeCode = true := by
+    checkStraightLine (routineImage bitsliceInstructions) 0xe4 bitTransposeCode = true := by
   exact bit_bound_from (List.finRange 8) 0 (by simp)
 
 theorem bitslice_native_first_bound :
-    checkStraightLine (routineImage bitsliceInstructions) 0x1c [beforeBitTranspose] = true := by
+    checkStraightLine (routineImage bitsliceInstructions) 0x20 [beforeBitTranspose] = true := by
   decide +kernel
 
 theorem bitslice_native_second_bound :
-    checkStraightLine (routineImage bitsliceInstructions) 0x260 [afterBitTranspose] = true := by
+    checkStraightLine (routineImage bitsliceInstructions) 0x264 [afterBitTranspose] = true := by
   decide +kernel
 
 set_option maxRecDepth 8192 in
 set_option maxHeartbeats 4000000 in
 theorem bitslice_native_inverse_bytes_bound :
-    checkStraightLine (routineImage bitsliceInstructions) 0x20 byteTransposeCode = true := by
+    checkStraightLine (routineImage bitsliceInstructions) 0x24 byteTransposeCode = true := by
   decide +kernel
 
 set_option maxRecDepth 8192 in
 set_option maxHeartbeats 4000000 in
 theorem bitslice_native_forward_bytes_bound :
-    checkStraightLine (routineImage bitsliceInstructions) 0x264 byteTransposeCode = true := by
+    checkStraightLine (routineImage bitsliceInstructions) 0x268 byteTransposeCode = true := by
   decide +kernel
 
 end Crypto.AES128CTR.ARM64

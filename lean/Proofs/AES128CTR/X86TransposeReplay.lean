@@ -110,7 +110,7 @@ private theorem transpose_word_native (base : Val) (a : Authority) (s : Cpu) (i 
 
 set_option maxRecDepth 8192 in
 theorem bit_sequence_observed (base : Val) (a : Authority) (s : Cpu) (n : Nat) (fit : n ≤ 8)
-    (live : s.ms = none) (pc : s.rip = bitslicePC base 0x174)
+    (live : s.ms = none) (pc : s.rip = bitslicePC base 0x177)
     (read : ∀ ph : Fin 3, DataPermitted a ⟨false, base + BitVec.ofNat 64 (bitMaskOffset ph), 8⟩)
     (masks : ∀ ph : Fin 3, s.mem.readSize .q (base + BitVec.ofNat 64 (bitMaskOffset ph)) = swapMask ph)
     (code : CtrCodeLoaded base s) (entry : CtrCodeAuthority base a) :
@@ -136,7 +136,7 @@ theorem bit_sequence_observed (base : Val) (a : Authority) (s : Cpu) (n : Nat) (
 
 set_option maxRecDepth 8192 in
 theorem byte_sequence_observed (base : Val) (a : Authority) (s : Cpu) (inverse : Bool) (n : Nat) (fit : n ≤ 12)
-    (live : s.ms = none) (pc : s.rip = bitslicePC base (if inverse then 0x30 else 0x405))
+    (live : s.ms = none) (pc : s.rip = bitslicePC base (if inverse then 0x33 else 0x408))
     (read : ∀ i : Fin 12, DataPermitted a ⟨false, base + BitVec.ofNat 64 (byteMaskOffset i), 8⟩)
     (masks : ∀ i : Fin 12, s.mem.readSize .q (base + BitVec.ofNat 64 (byteMaskOffset i)) = (byteSwapAt i).mask)
     (code : CtrCodeLoaded base s) (entry : CtrCodeAuthority base a) :
@@ -161,7 +161,7 @@ theorem byte_sequence_observed (base : Val) (a : Authority) (s : Cpu) (inverse :
     exact ⟨front.append back, by rw [List.length_append, headSize, size, Nat.mul_succ]⟩
 
 theorem bit_sequence_native (base : Val) (a : Authority) (s : Cpu) (n : Nat) (fit : n ≤ 8)
-    (live : s.ms = none) (pc : s.rip = bitslicePC base 0x174)
+    (live : s.ms = none) (pc : s.rip = bitslicePC base 0x177)
     (read : ∀ ph : Fin 3, DataPermitted a ⟨false, base + BitVec.ofNat 64 (bitMaskOffset ph), 8⟩)
     (masks : ∀ ph : Fin 3, s.mem.readSize .q (base + BitVec.ofNat 64 (bitMaskOffset ph)) = swapMask ph)
     (code : CtrCodeLoaded base s) (entry : CtrCodeAuthority base a) :
@@ -169,7 +169,7 @@ theorem bit_sequence_native (base : Val) (a : Authority) (s : Cpu) (n : Nat) (fi
   ⟨_, bit_sequence_observed base a s n fit live pc read masks code entry⟩
 
 theorem byte_sequence_native (base : Val) (a : Authority) (s : Cpu) (inverse : Bool) (n : Nat) (fit : n ≤ 12)
-    (live : s.ms = none) (pc : s.rip = bitslicePC base (if inverse then 0x30 else 0x405))
+    (live : s.ms = none) (pc : s.rip = bitslicePC base (if inverse then 0x33 else 0x408))
     (read : ∀ i : Fin 12, DataPermitted a ⟨false, base + BitVec.ofNat 64 (byteMaskOffset i), 8⟩)
     (masks : ∀ i : Fin 12, s.mem.readSize .q (base + BitVec.ofNat 64 (byteMaskOffset i)) = (byteSwapAt i).mask)
     (code : CtrCodeLoaded base s) (entry : CtrCodeAuthority base a) :

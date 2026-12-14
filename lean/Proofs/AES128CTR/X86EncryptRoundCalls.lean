@@ -33,26 +33,26 @@ private theorem encrypt_pc_add (base : Val) (offset delta : Nat) :
   unfold encryptPC
   rw [BitVec.add_assoc, ← BitVec.ofNat_add, Nat.add_assoc]
 
-theorem encrypt_sbox_call_effect (base : Val) (s : Cpu) (live : s.ms = none) (pc : s.rip = encryptPC base 0x36)
+theorem encrypt_sbox_call_effect (base : Val) (s : Cpu) (live : s.ms = none) (pc : s.rip = encryptPC base 0x3b)
     (target : canonical (base + BitVec.ofNat 64 sboxOffset) = true) :
     let out := encryptSboxEntry s
-    EncryptCallEffect s out (encryptPC base 0x3e) (base + BitVec.ofNat 64 sboxOffset) ∧
+    EncryptCallEffect s out (encryptPC base 0x43) (base + BitVec.ofNat 64 sboxOffset) ∧
       out.regs.get .rdi = s.regs.get .rbp ∧
       (∀ r, r ≠ .rdi → r ≠ .rsp → out.regs.get r = s.regs.get r) := by
   let args := execute encryptSboxArgs s
   have arguments : args = {s with regs := s.regs.set .rdi (s.regs.get .rbp), rip := s.rip + 3#64} := by
     change step (Crypto.Poly1305.X86_64.move .rdi .rbp) s = _
     exact move_effect s .rdi .rbp live
-  have next : args.rip = encryptPC base 0x39 := by
-    rw [arguments, show s.rip + 3#64 = encryptPC base 0x39 by rw [pc]; exact encrypt_pc_add base 0x36 3]
-  have ret : args.rip + 5#64 = encryptPC base 0x3e := by rw [next]; exact encrypt_pc_add base 0x39 5
-  have dest : args.rip + 5#64 + 0x5c2#64 = base + BitVec.ofNat 64 sboxOffset := by
+  have next : args.rip = encryptPC base 0x3e := by
+    rw [arguments, show s.rip + 3#64 = encryptPC base 0x3e by rw [pc]; exact encrypt_pc_add base 0x3b 3]
+  have ret : args.rip + 5#64 = encryptPC base 0x43 := by rw [next]; exact encrypt_pc_add base 0x3e 5
+  have dest : args.rip + 5#64 + 0x5cd#64 = base + BitVec.ofNat 64 sboxOffset := by
     rw [next]
     unfold encryptPC
     rw [BitVec.add_assoc, BitVec.add_assoc]
     exact congrArg (base + ·) encrypt_call_targets.2.1
   obtain ⟨entry, stack, mem, active, reg⟩ :=
-    aes_direct_call_effect args 0x5c2#64 (by rw [arguments]; exact live) (by rwa [dest])
+    aes_direct_call_effect args 0x5cd#64 (by rw [arguments]; exact live) (by rwa [dest])
   have oldStack : args.regs.get .rsp = s.regs.get .rsp := by
     rw [arguments]
     exact Regs.get_set_ne s.regs .rdi .rsp (s.regs.get .rbp) (by decide)
@@ -68,23 +68,23 @@ theorem encrypt_sbox_call_effect (base : Val) (s : Cpu) (live : s.ms = none) (pc
     rw [reg r second, arguments]
     exact Regs.get_set_ne _ _ _ _ first.symm
 
-theorem encrypt_mix_call_effect (base : Val) (s : Cpu) (live : s.ms = none) (pc : s.rip = encryptPC base 0x3e)
+theorem encrypt_mix_call_effect (base : Val) (s : Cpu) (live : s.ms = none) (pc : s.rip = encryptPC base 0x43)
     (target : canonical (mixPC base 0) = true) :
     let out := encryptMixEntry s
-    EncryptCallEffect s out (encryptPC base 0x59) (mixPC base 0) ∧
+    EncryptCallEffect s out (encryptPC base 0x5e) (mixPC base 0) ∧
       out.regs.get .rdi = s.regs.get .rbp ∧ out.regs.get .rsi = encryptMixKey s ∧
       out.regs.get .rdx = (if s.regs.get .r12 = 10#64 then 0#64 else 1#64) ∧
       (∀ r, r ≠ .rdi → r ≠ .rsi → r ≠ .rdx → r ≠ .rsp → out.regs.get r = s.regs.get r) := by
   let args := execute encryptMixArgs s
   obtain ⟨data, key, columns, regs, memory, running, cursor⟩ := encrypt_mix_arguments s live
-  have next : args.rip = encryptPC base 0x54 := by rw [cursor, pc]; exact encrypt_pc_add base 0x3e 22
-  have ret : args.rip + 5#64 = encryptPC base 0x59 := by rw [next]; exact encrypt_pc_add base 0x54 5
-  have dest : args.rip + 5#64 + 0xea7#64 = mixPC base 0 := by
+  have next : args.rip = encryptPC base 0x59 := by rw [cursor, pc]; exact encrypt_pc_add base 0x43 22
+  have ret : args.rip + 5#64 = encryptPC base 0x5e := by rw [next]; exact encrypt_pc_add base 0x59 5
+  have dest : args.rip + 5#64 + 0xeb2#64 = mixPC base 0 := by
     rw [next]
     unfold encryptPC mixPC
     rw [BitVec.add_assoc, BitVec.add_assoc]
     exact congrArg (base + ·) encrypt_call_targets.2.2.1
-  obtain ⟨entry, stack, mem, active, keep⟩ := aes_direct_call_effect args 0xea7#64 running (by rwa [dest])
+  obtain ⟨entry, stack, mem, active, keep⟩ := aes_direct_call_effect args 0xeb2#64 running (by rwa [dest])
   have oldStack := regs .rsp (by decide) (by decide) (by decide)
   dsimp only [encryptMixEntry, encryptMixCall]
   refine ⟨⟨entry.trans dest, ?_, ?_, active⟩, (keep _ (by decide)).trans data,

@@ -30,9 +30,9 @@ LITERAL_ANCHOR = ("crypto_aes128_ghash", "t")
 # The verified routines use data at the end of the AES text section. The
 # adjacent GHASH symbol locates that data in an ELF without local labels.
 TARGETS = {
-    "arm64": ("ARM64", 183, 0xD4, 0xD8, 82),
-    "x86_64": ("X86_64", 62, 0xF5, 0xF8, 146),
-    "riscv64": ("RISCV64", 243, 0x2DA, 0x2DA, 10),
+    "arm64": ("ARM64", 183, 0xD4, 0xD8, 104),
+    "x86_64": ("X86_64", 62, 0xF5, 0xF8, 168),
+    "riscv64": ("RISCV64", 243, 0x2DA, 0x2DA, 30),
 }
 
 

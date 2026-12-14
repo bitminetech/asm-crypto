@@ -7,7 +7,7 @@ open Crypto.ARM64.Imported (runDecoded)
 open Crypto.HMACSHA256.ARM64 (read64_eq_of_cells writeWords writeWords_canRead writeWords_canWrite writeWords_outside writeWords_word)
 
 structure EncryptInitialAccess (s : Arm64.State) : Prop where
-  reads : BitsliceReads (encryptBitsliceEntry s 0#16 0x84#64)
+  reads : FixedBitsliceReads (encryptBitsliceEntry s 0#16 0x84#64) 0#64
   dataRead : ∀ i : Fin 8, s.mem.canRead (planeAddress (blocksRegister s) i) 8 = true
   dataWrite : ∀ i : Fin 8, s.mem.canWrite (planeAddress (blocksRegister s) i) 8 = true
   firstKey : ∀ i : Fin 8, s.mem.canRead (planeAddress (scheduleRegister s) i) 8 = true

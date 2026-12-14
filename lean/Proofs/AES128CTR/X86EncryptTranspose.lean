@@ -15,27 +15,31 @@ def encryptBitslicePC (base : Val) : Val := base + BitVec.ofNat 64 bitsliceOffse
 theorem encrypt_forward_call_effect (base : Val) (s : Cpu) (pc : s.rip = encryptPC base 0xe) (live : s.ms = none)
     (target : canonical (encryptBitslicePC base) = true) :
     let out := encryptForwardEntry s
-    EncryptCallEffect s out (encryptPC base 0x1e) (encryptBitslicePC base) ∧
+    EncryptCallEffect s out (encryptPC base 0x23) (encryptBitslicePC base) ∧
       out.regs.get .rbx = s.regs.get .rdi ∧ out.regs.get .rbp = s.regs.get .rsi ∧
-      out.regs.get .rdi = s.regs.get .rsi ∧ out.regs.get .rsi = 0#64 := by
+      out.regs.get .rdi = s.regs.get .rsi ∧ out.regs.get .rsi = bitsliceDirectionAddress base false := by
   let args := execute forwardBitsliceArgs s
   obtain ⟨schedule, buffer, data, mode, regs, memory, running, cursor⟩ := forward_bitslice_arguments s live
-  have callPC : args.rip = encryptPC base 0x19 := by
+  have callPC : args.rip = encryptPC base 0x1e := by
     rw [cursor, pc, encryptPC, encryptPC, BitVec.add_assoc]
     rfl
-  have ret : args.rip + 5#64 = encryptPC base 0x1e := by
+  have ret : args.rip + 5#64 = encryptPC base 0x23 := by
     rw [callPC, encryptPC, encryptPC, BitVec.add_assoc]
     rfl
-  have dest : args.rip + 5#64 + 0x62#64 = encryptBitslicePC base := by
+  have dest : args.rip + 5#64 + 0x6d#64 = encryptBitslicePC base := by
     rw [callPC]
     unfold encryptPC encryptBitslicePC
     rw [BitVec.add_assoc, BitVec.add_assoc]
     exact congrArg (base + ·) encrypt_call_targets.1
-  obtain ⟨entry, stack, mem, active, keep⟩ := aes_direct_call_effect args 0x62#64 running (by rwa [dest])
+  obtain ⟨entry, stack, mem, active, keep⟩ := aes_direct_call_effect args 0x6d#64 running (by rwa [dest])
   have saved := regs .rsp (by decide) (by decide) (by decide) (by decide)
+  have placed : s.rip + 16#64 + 0x11e2#64 = bitsliceDirectionAddress base false := by
+    rw [pc]
+    simp only [encryptPC, bitsliceDirectionAddress, BitVec.add_assoc]
+    exact congrArg (base + ·) (by decide +kernel)
   dsimp only [encryptForwardEntry, forwardBitsliceCall]
   refine ⟨⟨entry.trans dest, ?_, ?_, active⟩, (keep _ (by decide)).trans schedule,
-    (keep _ (by decide)).trans buffer, (keep _ (by decide)).trans data, (keep _ (by decide)).trans mode⟩
+    (keep _ (by decide)).trans buffer, (keep _ (by decide)).trans data, (keep _ (by decide)).trans (mode.trans placed)⟩
   · rw [stack, saved]
     rfl
   · rw [mem, ret, saved, memory]
@@ -43,42 +47,48 @@ theorem encrypt_forward_call_effect (base : Val) (s : Cpu) (pc : s.rip = encrypt
 
 theorem inverse_bitslice_arguments (s : Cpu) (live : s.ms = none) :
     let out := execute inverseBitsliceArgs s
-    out.regs.get .rdi = s.regs.get .rbp ∧ out.regs.get .rsi = 1#64 ∧ out.regs.get .rsp = s.regs.get .rsp ∧
-    out.mem = s.mem ∧ out.ms = none ∧ out.rip = s.rip + 8#64 := by
+    out.regs.get .rdi = s.regs.get .rbp ∧ out.regs.get .rsi = s.rip + 10#64 + 0x1197#64 ∧ out.regs.get .rsp = s.regs.get .rsp ∧
+    out.mem = s.mem ∧ out.ms = none ∧ out.rip = s.rip + 10#64 := by
   simp only [inverseBitsliceArgs, execute, List.foldl_cons, List.foldl_nil]
-  rw [move_effect _ .rdi .rbp live, immediate_effect _ .rsi 1#64 (by decide) (by exact live)]
+  rw [move_effect _ .rdi .rbp live, bitslice_direction_argument_effect _ _ (by exact live)]
   simp (config := {decide := true}) [Regs.get_set_ne, Regs.get_set_same, BitVec.add_assoc, live]
 
-theorem encrypt_inverse_call_effect (base : Val) (s : Cpu) (pc : s.rip = encryptPC base 0x62) (live : s.ms = none)
+theorem encrypt_inverse_call_effect (base : Val) (s : Cpu) (pc : s.rip = encryptPC base 0x67) (live : s.ms = none)
     (target : canonical (encryptBitslicePC base) = true) :
     let out := encryptInverseEntry s
-    EncryptCallEffect s out (encryptPC base 0x6f) (encryptBitslicePC base) ∧
-      out.regs.get .rdi = s.regs.get .rbp ∧ out.regs.get .rsi = 1#64 := by
+    EncryptCallEffect s out (encryptPC base 0x76) (encryptBitslicePC base) ∧
+      out.regs.get .rdi = s.regs.get .rbp ∧ out.regs.get .rsi = bitsliceDirectionAddress base true := by
   let args := execute inverseBitsliceArgs s
   obtain ⟨data, mode, rsp, mem, active, cursor⟩ := inverse_bitslice_arguments s live
-  have callPC : args.rip = encryptPC base 0x6a := by
+  have callPC : args.rip = encryptPC base 0x71 := by
     rw [cursor, pc, encryptPC, encryptPC, BitVec.add_assoc]
     rfl
-  have ret : args.rip + 5#64 = encryptPC base 0x6f := by
+  have ret : args.rip + 5#64 = encryptPC base 0x76 := by
     rw [callPC, encryptPC, encryptPC, BitVec.add_assoc]
     rfl
-  have dest : args.rip + 5#64 + 0x11#64 = encryptBitslicePC base := by
+  have dest : args.rip + 5#64 + 0x1a#64 = encryptBitslicePC base := by
     rw [callPC]
     unfold encryptPC encryptBitslicePC
     rw [BitVec.add_assoc, BitVec.add_assoc]
     exact congrArg (base + ·) encrypt_call_targets.2.2.2
-  obtain ⟨atLeaf, stack, memory, running, reg⟩ := aes_direct_call_effect args 0x11#64 active (by rwa [dest])
+  obtain ⟨atLeaf, stack, memory, running, reg⟩ := aes_direct_call_effect args 0x1a#64 active (by rwa [dest])
+  have placed : s.rip + 10#64 + 0x1197#64 = bitsliceDirectionAddress base true := by
+    rw [pc]
+    simp only [encryptPC, bitsliceDirectionAddress, BitVec.add_assoc]
+    exact congrArg (base + ·) (by decide +kernel)
   dsimp only [encryptInverseEntry, inverseBitsliceCall]
-  refine ⟨⟨atLeaf.trans dest, ?_, ?_, running⟩, (reg _ (by decide)).trans data, (reg _ (by decide)).trans mode⟩
+  refine ⟨⟨atLeaf.trans dest, ?_, ?_, running⟩, (reg _ (by decide)).trans data, (reg _ (by decide)).trans (mode.trans placed)⟩
   · rw [stack, rsp]
     rfl
   · rw [memory, ret, rsp, mem]
     rfl
 
-structure EncryptBitsliceAccess (base : Val) (s : Cpu) : Prop where
+structure EncryptBitsliceAccess (base : Val) (s : Cpu) (inverse : Bool) : Prop where
   branches : BitsliceBranches base
   literals : BitsliceLiterals base s.mem
   workspace : BitsliceLeafSeparation s
+  directionPointer : s.regs.get .rsi = bitsliceDirectionAddress base inverse
+  direction : s.mem.readSize .q (s.regs.get .rsi) = if inverse then 1#64 else 0#64
 
 structure EncryptTransposeFootprint (s : Cpu) (buffer p : Val) : Prop where
   buffer : 64 ≤ (p - buffer).toNat
@@ -87,8 +97,7 @@ structure EncryptTransposeFootprint (s : Cpu) (buffer p : Val) : Prop where
 set_option maxRecDepth 8192 in
 theorem encrypt_bitslice_call (base : Val) (s ready : Cpu) (buffer link : Val) (inverse : Bool)
     (call : EncryptCallEffect s ready link (encryptBitslicePC base)) (data : ready.regs.get .rdi = buffer)
-    (flag : ready.regs.get .rsi = if inverse then 1#64 else 0#64)
-    (access : EncryptBitsliceAccess base ready) (ret : canonical link = true)
+    (access : EncryptBitsliceAccess base ready inverse) (ret : canonical link = true)
     (apart : ∀ i j : Fin 8, 8 ≤ (laneAddress buffer i + BitVec.ofNat 64 j.val - encryptCallStack s).toNat) :
     let out := executeBitslice ready
     encryptReadPlanes out buffer = (if inverse then unbitslice else bitslice) (encryptReadPlanes s buffer) ∧
@@ -96,7 +105,7 @@ theorem encrypt_bitslice_call (base : Val) (s ready : Cpu) (buffer link : Val) (
     (∀ r, r = .rbx ∨ r = .rbp → out.regs.get r = ready.regs.get r) ∧
     (∀ p, EncryptTransposeFootprint s buffer p → out.mem.read p = s.mem.read p) := by
   have target : canonical (ready.mem.readSize .q (ready.regs.get .rsp)) = true := by rwa [call.link]
-  obtain ⟨mem, pc, stack, _, _, _, _, active, regs⟩ :=
+  obtain ⟨mem, pc, stack, _, _, _, _, active, regs, _⟩ :=
     bitslice_leaf_effect ready base call.live call.pc access.branches access.literals access.workspace target
   have source : (fun i : Fin 8 => ready.mem.readSize .q (laneAddress (ready.regs.get .rdi) i)) =
       encryptReadPlanes s buffer := by
@@ -108,7 +117,7 @@ theorem encrypt_bitslice_call (base : Val) (s ready : Cpu) (buffer link : Val) (
   have packed : (executeBitslice ready).mem =
       writeLanes (leafSaveMemory ready) buffer
         ((if inverse then unbitslice else bitslice) (encryptReadPlanes s buffer)) (List.finRange 8) := by
-    rw [mem, flag, data]
+    rw [mem, access.direction, data]
     have input : (fun i : Fin 8 => ready.mem.readSize .q (laneAddress buffer i)) = encryptReadPlanes s buffer := by
       rwa [data] at source
     rw [input]

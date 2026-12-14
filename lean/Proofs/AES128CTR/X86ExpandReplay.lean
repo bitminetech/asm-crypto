@@ -18,7 +18,7 @@ set_option maxRecDepth 8192 in
 theorem expand_leaf_fragments_checked :
     checkFragment .expand 0 (callerEnter 248#64 7) = true ∧
     checkFragment .expand 0x11 expandSetup = true ∧
-    checkFragment .expand 0x155 (returnCode 248#64 7) = true := by
+    checkFragment .expand 0x161 (returnCode 248#64 7) = true := by
   decide +kernel
 
 structure ExpandPermissions (base : Val) (a : Authority) (s : Cpu) : Prop where
@@ -32,6 +32,7 @@ structure ExpandPermissions (base : Val) (a : Authority) (s : Cpu) : Prop where
   transpose : TransposePermissions base a
   bitReadOnly : ∀ ph : Fin 3, ∀ p, DataByte ⟨false, base + BitVec.ofNat 64 (bitMaskOffset ph), 8⟩ p → ¬a.writable p
   byteReadOnly : ∀ i : Fin 12, ∀ p, DataByte ⟨false, base + BitVec.ofNat 64 (byteMaskOffset i), 8⟩ p → ¬a.writable p
+  direction : ∀ inverse, DataPermitted a ⟨false, bitsliceDirectionAddress base inverse, 8⟩
   constants : ∀ i : Fin 10, DataPermitted a ⟨false, base + BitVec.ofNat 64 roundConstantOffset + BitVec.ofNat 64 i.val, 1⟩
 
 private theorem expand_enter_data (base : Val) (a : Authority) (s : Cpu) (live : s.ms = none)
@@ -137,7 +138,7 @@ private theorem raw_permissions (base : Val) (a : Authority) (s ready : Cpu)
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
   · intro i; rw [raw]; exact perms.stackRead _ 4 (by have := i.isLt; omega)
   · intro i; rw [raw]; exact perms.stackWrite _ 4 (by have := i.isLt; omega)
-  · refine ⟨?_, ?_, ?_, ?_, perms.transpose, perms.bitReadOnly, perms.byteReadOnly⟩
+  · refine ⟨?_, ?_, ?_, ?_, perms.transpose, perms.bitReadOnly, perms.byteReadOnly, perms.direction⟩
     · intro n fit; rw [sp]; exact perms.stackRead n 8 (by omega)
     · intro n fit; rw [sp]; exact perms.stackWrite n 8 (by omega)
     · intro n fit; rw [sub]; exact perms.stackRead _ 8 (by omega)
@@ -151,7 +152,7 @@ private theorem packing_permissions (base : Val) (a : Authority) (s ready : Cpu)
     (perms : ExpandPermissions base a s) : SchedulePackingPermissions base a ready := by
   have nearby : expandStack s - 40#64 = expandStack s - 360#64 + BitVec.ofNat 64 320 := by
     simp [BitVec.sub_eq_add_neg, BitVec.add_assoc]
-  refine ⟨?_, ?_, ?_, ?_, ?_, perms.transpose, perms.bitReadOnly, perms.byteReadOnly⟩
+  refine ⟨?_, ?_, ?_, ?_, ?_, perms.transpose, perms.bitReadOnly, perms.byteReadOnly, perms.direction false⟩
   · intro n fit; rw [sp, expand_stack_offset]; exact perms.stackRead _ 8 (by omega)
   · intro i; rw [sp, nearby, BitVec.add_assoc, ← BitVec.ofNat_add]
     exact perms.stackRead _ 8 (by have := i.isLt; omega)
@@ -164,17 +165,17 @@ attribute [local irreducible] runRawExpansion runScheduleRounds
 
 set_option maxRecDepth 8192 in
 private theorem expand_packing_native (base : Val) (a : Authority) (s raw : Cpu) (live : raw.ms = none)
-    (pc : raw.rip = expandPC base 0x109) (sp : raw.regs.get .rsp = expandStack s)
+    (pc : raw.rip = expandPC base 0x110) (sp : raw.regs.get .rsp = expandStack s)
     (ptr : raw.regs.get .rbp = s.regs.get .rsi)
     (rounds : ∀ i : Fin 11, ScheduleRoundAccess base (runScheduleRounds (step scheduleIndexReset raw) i.val))
     (apart : ScheduleDisjoint (step scheduleIndexReset raw))
     (perms : ExpandPermissions base a s) (code : CtrCodeLoaded base raw) (entry : CtrCodeAuthority base a) :
     let out := runScheduleRounds (step scheduleIndexReset raw) 11
-    CtrNativeRun base a raw (expandPackingEvents raw) out ∧ (expandPackingEvents raw).length ≤ 1 + 385 * 11 ∧
-      out.rip = expandPC base 0x155 ∧ out.ms = none ∧ out.regs.get .rsp = expandStack s := by
+    CtrNativeRun base a raw (expandPackingEvents raw) out ∧ (expandPackingEvents raw).length ≤ 1 + 387 * 11 ∧
+      out.rip = expandPC base 0x161 ∧ out.ms = none ∧ out.regs.get .rsp = expandStack s := by
   let start := step scheduleIndexReset raw
   obtain ⟨reg, _, cursor, active⟩ := schedule_reset_effect raw live
-  have next : start.rip = expandPC base 0x10c := by
+  have next : start.rip = expandPC base 0x113 := by
     change (step scheduleIndexReset raw).rip = _
     rw [cursor, pc, expandPC, expandPC, BitVec.add_assoc]
     rfl
@@ -196,7 +197,7 @@ private theorem expand_packing_native (base : Val) (a : Authority) (s raw : Cpu)
     simp only [expandPackingEvents, List.length_append, observations_length, List.length_singleton]
     exact Nat.add_le_add_left tailSize 1, body.pc, body.live, body.stack.trans startSP⟩
 
-def expandBudget : Nat := 24 + 40 * (22 + subWordBudget) + 385 * 11
+def expandBudget : Nat := 24 + 40 * (22 + subWordBudget) + 387 * 11
 
 set_option maxRecDepth 8192 in
 private theorem expand_body_native (base : Val) (a : Authority) (s : Cpu) (key : AES128Key)
@@ -204,8 +205,8 @@ private theorem expand_body_native (base : Val) (a : Authority) (s : Cpu) (key :
     (encoded : ∀ i : Fin 16, s.mem.read (s.regs.get .rdi + BitVec.ofNat 64 i.val) = key[i].toBitVec)
     (perms : ExpandPermissions base a s) (code : CtrCodeLoaded base s) (entry : CtrCodeAuthority base a) :
     let out := executeExpandBody s
-    CtrNativeRun base a s (expandBodyEvents s) out ∧ (expandBodyEvents s).length ≤ 16 + 40 * (22 + subWordBudget) + 385 * 11 ∧
-      out.rip = expandPC base 0x155 ∧ out.ms = none ∧ out.regs.get .rsp = expandStack s := by
+    CtrNativeRun base a s (expandBodyEvents s) out ∧ (expandBodyEvents s).length ≤ 16 + 40 * (22 + subWordBudget) + 387 * 11 ∧
+      out.rip = expandPC base 0x161 ∧ out.ms = none ∧ out.regs.get .rsp = expandStack s := by
   let prepared := expandPrepare s
   obtain ⟨_, output, count, rcon, sp, _, cursor, active⟩ := expand_prepare_effect base s live pc
   obtain ⟨copied, headSize⟩ := expand_prepare_native base a s pc live perms code entry
@@ -215,7 +216,7 @@ private theorem expand_body_native (base : Val) (a : Authority) (s : Cpu) (key :
     access.constants access.raw rights (copied.keeps_code entry code) entry
   have front := copied.append expanded
   have raw := raw_expansion_effect base prepared key 40 (by decide) cursor active count initial access.constants access.raw
-  have atPack : (expandedWords s).rip = expandPC base 0x109 := raw.pc
+  have atPack : (expandedWords s).rip = expandPC base 0x110 := raw.pc
   have packingLive : (expandedWords s).ms = none := raw.running
   have packingSP : (expandedWords s).regs.get .rsp = expandStack s := raw.stack.trans sp
   have packingPtr : (expandedWords s).regs.get .rbp = s.regs.get .rsi := raw.schedule.trans output
@@ -231,7 +232,7 @@ private theorem expand_body_native (base : Val) (a : Authority) (s : Cpu) (key :
   exact ⟨traced.append packed, by simp only [List.length_append, headSize]; omega, closingPC, closingLive, closingSP⟩
 
 private theorem expand_return_native (base : Val) (a : Authority) (s out : Cpu)
-    (live : out.ms = none) (pc : out.rip = expandPC base 0x155) (sp : out.regs.get .rsp = expandStack s)
+    (live : out.ms = none) (pc : out.rip = expandPC base 0x161) (sp : out.regs.get .rsp = expandStack s)
     (ret : (execute (returnCode 248#64 7) out).ms = none)
     (perms : ExpandPermissions base a s) (code : CtrCodeLoaded base out) (entry : CtrCodeAuthority base a) :
     CtrNativeRun base a out (observations (returnCode 248#64 7) out) (execute (returnCode 248#64 7) out) :=
@@ -319,7 +320,7 @@ private theorem expand_prepare_public (base : Val) {s t : Cpu} (same : PublicReg
   rw [tailShape, observations_append, observations_append]
   exact congrArg₂ List.append head (congrArg₂ List.append moveTrace loads)
 
-private theorem expand_packing_public (base : Val) {s t : Cpu} (pc : s.rip = expandPC base 0x109) (samePC : s.rip = t.rip)
+private theorem expand_packing_public (base : Val) {s t : Cpu} (pc : s.rip = expandPC base 0x110) (samePC : s.rip = t.rip)
     (stack : s.regs.get .rsp = t.regs.get .rsp) (output : s.regs.get .rbp = t.regs.get .rbp)
     (liveS : s.ms = none) (liveT : t.ms = none)
     (a : ∀ i : Fin 11, ScheduleRoundAccess base (runScheduleRounds (step scheduleIndexReset s) i.val))
@@ -331,7 +332,7 @@ private theorem expand_packing_public (base : Val) {s t : Cpu} (pc : s.rip = exp
     rw [samePC]
   obtain ⟨regsS, _, nextS, goS⟩ := schedule_reset_effect s liveS
   obtain ⟨regsT, _, nextT, goT⟩ := schedule_reset_effect t liveT
-  have next : (step scheduleIndexReset s).rip = expandPC base 0x10c := by
+  have next : (step scheduleIndexReset s).rip = expandPC base 0x113 := by
     rw [nextS, pc, expandPC, expandPC, BitVec.add_assoc]
     rfl
   have zero : (step scheduleIndexReset s).regs.get .r12 = 0#64 := by rw [regsS, Regs.get_set_same]

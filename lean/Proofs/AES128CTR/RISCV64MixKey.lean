@@ -27,8 +27,8 @@ set_option maxRecDepth 8192 in
 theorem mix_key_code_bound :
     mixInstructions[162]?.bind decodeChunk = some mixKeyReset ∧
     ((mixInstructions.drop 163).take 9).mapM decodeChunk = some (mixKeyBody ++ mixKeyLatch) ∧
-    encrypt4Instructions[19]?.bind decodeChunk = some mixKeyReset ∧
-    ((encrypt4Instructions.drop 20).take 9).mapM decodeChunk = some (mixKeyBody true ++ mixKeyLatch true) := by
+    encrypt4Instructions[20]?.bind decodeChunk = some mixKeyReset ∧
+    ((encrypt4Instructions.drop 21).take 9).mapM decodeChunk = some (mixKeyBody true ++ mixKeyLatch true) := by
   decide +kernel
 
 def mixKeyRegisters (r : Reg) : Prop := r ≠ 5#5 ∧ r ≠ 6#5 ∧ r ≠ 7#5 ∧ r ≠ 28#5 ∧ r ≠ 29#5 ∧ r ≠ 30#5

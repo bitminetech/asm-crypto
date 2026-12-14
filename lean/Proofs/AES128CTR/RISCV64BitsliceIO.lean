@@ -36,15 +36,20 @@ def storeLaneCode (i : Fin 8) : Op := scalar (.store .double (transposeRegister 
 def loadLanes : List Op := (List.finRange 8).map loadLaneCode
 def storeLanes : List Op := (List.finRange 8).map storeLaneCode
 
+def loadDirection : Op := scalar (.load .double 11 11 0#64) 2
+def loadBitsliceArguments : List Op := loadLanes ++ [loadDirection]
+def clearBitsliceStatus : Op := scalar (.addi 10 0 0#64) 2
+def storeBitsliceResult : List Op := storeLanes ++ [clearBitsliceStatus]
+
 def beforeBitslice : Op := scalar (.branch .eq 11 0 250) 2
 def afterBitslice : Op := scalar (.branch .ne 11 0 250) 2
 
 theorem mask_io_branch_bound :
     ((bitsliceInstructions.drop 3).take 26).mapM decodeChunk = some maskSetupCode ∧
     ((bitsliceInstructions.drop 29).take 8).mapM decodeChunk = some loadLanes ∧
-    ((bitsliceInstructions.drop 327).take 8).mapM decodeChunk = some storeLanes ∧
-    bitsliceInstructions[37]?.bind decodeChunk = some beforeBitslice ∧
-    bitsliceInstructions[254]?.bind decodeChunk = some afterBitslice := by
+    ((bitsliceInstructions.drop 328).take 8).mapM decodeChunk = some storeLanes ∧
+    bitsliceInstructions[38]?.bind decodeChunk = some beforeBitslice ∧
+    bitsliceInstructions[255]?.bind decodeChunk = some afterBitslice := by
   decide +kernel
 
 private theorem same_put (s : CPU) (r : Reg) (first last : BitVec 64) : (s.put r first).put r last = s.put r last := by
@@ -174,6 +179,60 @@ theorem load_lanes_effect (s : CPU) :
   have inside : i ∈ List.finRange 8 := by fin_cases i <;> decide +kernel
   simpa only [loadLanes, if_pos inside] using words i
 
+theorem load_direction_effect (s : CPU) :
+    loadDirection.step s = (s.advance 2).put 11 (s.mem.read64 (s.reg 11)) := by
+  change (s.advance 2).put 11 (s.mem.read64 (s.reg 11 + 0#64)) = _
+  rw [BitVec.add_zero]
+
+private theorem loaded_direction_frame (s : CPU) :
+    let out := loadDirection.step s
+    transposeWords out = transposeWords s ∧
+    (∀ r, r ≠ 11#5 → out.reg r = s.reg r) ∧ out.mem = s.mem ∧ out.pc = s.pc + 2#64 ∧
+      out.reg 11#5 = s.mem.read64 (s.reg 11#5) := by
+  rw [load_direction_effect]
+  refine ⟨?_, ?_, rfl, rfl, ?_⟩
+  · funext i
+    unfold transposeWords
+    have nonzero : ∀ j : Fin 8, transposeRegister j ≠ (0 : Reg) := by decide +kernel
+    have other : ∀ j : Fin 8, transposeRegister j ≠ (11 : Reg) := by decide +kernel
+    simp only [Crypto.RISCV64.reg_put, Crypto.RISCV64.reg_advance, nonzero i, other i, if_false]
+  · intro r mode
+    by_cases zero : r = (0 : Reg)
+    · subst r; rfl
+    · simp only [Crypto.RISCV64.reg_put, Crypto.RISCV64.reg_advance, zero,
+        (show r ≠ (11 : Reg) from mode), if_false]
+  · rw [Crypto.RISCV64.reg_put]; rfl
+
+theorem load_bitslice_arguments_effect (s : CPU) :
+    let out := runDecoded loadBitsliceArguments s
+    transposeWords out = (fun i => s.mem.read64 (laneAddress s i)) ∧
+    (∀ r, r ≠ 11#5 → (∀ i : Fin 8, r ≠ transposeRegister i) → out.reg r = s.reg r) ∧
+    out.mem = s.mem ∧ out.pc = s.pc + 34#64 ∧ out.reg 11#5 = s.mem.read64 (s.reg 11#5) := by
+  dsimp only
+  have shape : runDecoded loadBitsliceArguments s = loadDirection.step (runDecoded loadLanes s) := by
+    rw [loadBitsliceArguments, run_append]
+    rfl
+  rw [shape]
+  have prior := load_lanes_effect s
+  generalize runDecoded loadLanes s = lanes at prior ⊢
+  obtain ⟨words, regs, mem, pc⟩ := prior
+  obtain ⟨value, kept, memory, cursor, direction⟩ := loaded_direction_frame lanes
+  refine ⟨value.trans words, fun r mode safe => (kept r mode).trans (regs r safe), memory.trans mem, ?_, ?_⟩
+  · rw [cursor, pc, BitVec.add_assoc]
+    rfl
+  · rw [direction, mem, regs 11#5 (by decide +kernel)]
+
+theorem load_bitslice_masks (s : CPU) (masks : TransposeMasks s) :
+    TransposeMasks (runDecoded loadBitsliceArguments s) := by
+  have kept := (load_bitslice_arguments_effect s).2.1
+  refine ⟨(kept 12#5 (by decide) (by decide +kernel)).trans masks.bits7,
+    (kept 13#5 (by decide) (by decide +kernel)).trans masks.bits14,
+    (kept 8#5 (by decide) (by decide +kernel)).trans masks.bits28, ?_⟩
+  intro i
+  have outside : ∀ j : Fin 12, byteMaskRegister j ≠ 11#5 ∧
+      ∀ k : Fin 8, byteMaskRegister j ≠ transposeRegister k := by decide +kernel
+  exact (kept _ (outside i).1 (outside i).2).trans (masks.bytes i)
+
 def writeLanes (m : Crypto.RISCV64.Memory) (base : BitVec 64) (words : Words) (indices : List (Fin 8)) :=
   indices.foldl (fun mem i => mem.write64 (base + BitVec.ofNat 64 (8 * i.val)) (words i)) m
 
@@ -206,5 +265,28 @@ theorem store_lanes_effect (s : CPU) :
     out.mem = writeLanes s.mem (s.reg 10#5) (transposeWords s) (List.finRange 8) ∧
       out.regs = s.regs ∧ out.pc = s.pc + 32#64 :=
   store_lane_sequence s (List.finRange 8)
+
+set_option maxHeartbeats 2500000 in
+theorem store_bitslice_result_effect (s : CPU) :
+    let out := runDecoded storeBitsliceResult s
+    out.mem = writeLanes s.mem (s.reg 10#5) (transposeWords s) (List.finRange 8) ∧
+    (∀ r, r ≠ 10#5 → out.reg r = s.reg r) ∧ out.pc = s.pc + 34#64 ∧ out.reg 10#5 = 0#64 := by
+  let lanes := runDecoded storeLanes s
+  obtain ⟨mem, regs, pc⟩ := store_lanes_effect s
+  have shape : runDecoded storeBitsliceResult s = (lanes.advance 2).put 10 0#64 := by
+    rw [storeBitsliceResult, run_append]
+    rfl
+  rw [shape]
+  refine ⟨mem, ?_, ?_, ?_⟩
+  · intro r apart
+    by_cases zero : r = (0 : Reg)
+    · subst r; rfl
+    · have equal : lanes.reg r = s.reg r := by unfold CPU.reg; rw [show lanes.regs = s.regs from regs]
+      simpa only [Crypto.RISCV64.reg_put, Crypto.RISCV64.reg_advance, zero,
+        (show r ≠ (10 : Reg) from apart), if_false] using equal
+  · change lanes.pc + 2#64 = _
+    rw [pc, BitVec.add_assoc]
+    rfl
+  · rw [Crypto.RISCV64.reg_put]; rfl
 
 end Crypto.AES128CTR.RISCV64

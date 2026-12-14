@@ -12,8 +12,8 @@ def afterBitTranspose : Arm64.Instr := .cbz .W64 true .x1 0xc4#64
 
 set_option maxRecDepth 4096 in
 theorem bitslice_branches_bound :
-    bitsliceInstructions[0x1c / 4]?.bind Crypto.Keccak256.ARM64.decodeChunk = some beforeBitTranspose ∧
-    bitsliceInstructions[0x260 / 4]?.bind Crypto.Keccak256.ARM64.decodeChunk = some afterBitTranspose := by
+    bitsliceInstructions[0x20 / 4]?.bind Crypto.Keccak256.ARM64.decodeChunk = some beforeBitTranspose ∧
+    bitsliceInstructions[0x264 / 4]?.bind Crypto.Keccak256.ARM64.decodeChunk = some afterBitTranspose := by
   decide +kernel
 
 private def bitslicePhases (bitPhase bytePhase : Arm64.State → Arm64.State) (s : Arm64.State) : Arm64.State :=
@@ -158,7 +158,7 @@ set_option maxRecDepth 4096 in
 theorem bitslice_effect (s : Arm64.State) (reads : BitsliceReads s)
     (writes : ∀ i : Fin 8, s.mem.canWrite (bitsliceBuffer s + BitVec.ofNat 64 (8 * i.val)) 8 = true) :
     let input : Words := fun i => s.mem.read64 (bitsliceBuffer s + BitVec.ofNat 64 (8 * i.val))
-    let words := if s.readReg64 .x1 = 0#64 then bitslice input else unbitslice input
+    let words := if s.mem.read64 (s.readReg64 .x1) = 0#64 then bitslice input else unbitslice input
     let out := executeBitslice s
     out.mem = Crypto.HMACSHA256.ARM64.writeWords s.mem (bitsliceBuffer s)
        (fun i => words (Fin.ofNat 8 i)) 8 ∧

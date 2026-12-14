@@ -293,12 +293,12 @@ LOCAL_FUNCTION crypto_aes128_expand
     stp     xzr, xzr, [sp, #224]
     str     w23, [sp, #176]
     add     x0, sp, #176
-    mov     x1, #0
+    adr     x1, 314f
     bl      crypto_aes128_bitslice
     add     x0, sp, #176
     bl      crypto_aes128_sbox
     add     x0, sp, #176
-    mov     x1, #1
+    adr     x1, 315f
     bl      crypto_aes128_bitslice
     ldr     w23, [sp, #176]
     ldrb    w9, [x22], #1                   /* Rcon */
@@ -318,7 +318,7 @@ LOCAL_FUNCTION crypto_aes128_expand
     stp     x10, x11, [x0, #16]
     stp     x10, x11, [x0, #32]
     stp     x10, x11, [x0, #48]
-    mov     x1, #0
+    adr     x1, 314f
     bl      crypto_aes128_bitslice
     add     x21, x21, #1
     cmp     x21, #11
@@ -395,7 +395,7 @@ LOCAL_FUNCTION crypto_aes128_encrypt4
     mov     x19, x0
     mov     x20, x1
     mov     x0, x20
-    mov     x1, #0
+    adr     x1, 314f
     bl      crypto_aes128_bitslice
     mov     x9, #0
 1:  ldr     x10, [x20, x9]
@@ -417,7 +417,7 @@ LOCAL_FUNCTION crypto_aes128_encrypt4
     cmp     x21, #10
     b.ls    2b
     mov     x0, x20
-    mov     x1, #1
+    adr     x1, 315f
     bl      crypto_aes128_bitslice
     LEAVE   0
 END_FUNCTION crypto_aes128_encrypt4
@@ -463,7 +463,7 @@ END_FUNCTION crypto_aes128_encrypt4
 .endm
 
 /*
- * crypto_aes128_bitslice(blocks, inverse): turn the 64 bytes at blocks into
+ * crypto_aes128_bitslice(blocks, direction): turn the 64 bytes at blocks into
  * the 8 planes in place (inverse 0), or the planes back into bytes (inverse 1).
  * Forward is the bit transpose in each word, then the byte transpose across
  * the words; inverse is the same two steps in the other order.
@@ -477,6 +477,7 @@ LOCAL_FUNCTION crypto_aes128_bitslice
     ldp     x4, x5, [x0, #16]
     ldp     x6, x7, [x0, #32]
     ldp     x8, x9, [x0, #48]
+    ldr     x1, [x1]
     cbz     x1, 1f
     BYTE_TRANSPOSE
 1:  .irp w, x2, x3, x4, x5, x6, x7, x8, x9
@@ -488,6 +489,7 @@ LOCAL_FUNCTION crypto_aes128_bitslice
     stp     x4, x5, [x0, #16]
     stp     x6, x7, [x0, #32]
     stp     x8, x9, [x0, #48]
+    mov     x0, #0
     ret
 END_FUNCTION crypto_aes128_bitslice
 
@@ -849,3 +851,10 @@ END_FUNCTION crypto_aes128_ghash
 /* Rcon[1] to Rcon[10], the first byte of each. */
 312:
     .byte   0x01, 0x02, 0x04, 0x08, 0x10, 0x20, 0x40, 0x80, 0x1B, 0x36
+
+/* Read-only little-endian bitslice directions. */
+    .p2align 3
+314:
+    .quad   0
+315:
+    .quad   1

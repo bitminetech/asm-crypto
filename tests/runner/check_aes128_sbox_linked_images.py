@@ -22,13 +22,13 @@ from check_x86_sha256_artifacts import archive_binding
 
 CALLS = {
     "arm64": {"expand": 0x70, "encrypt4": 0x58},
-    "x86_64": {"expand": 0xc9, "encrypt4": 0x39},
-    "riscv64": {"expand": 0x76, "encrypt4": 0x50},
+    "x86_64": {"expand": 0xce, "encrypt4": 0x3e},
+    "riscv64": {"expand": 0x7c, "encrypt4": 0x56},
 }
 RV_FETCH_SUFFIXES = {
     routine: bytes.fromhex(suffix) for routine, suffix in (
-        ("ctr", "1300"), ("expand", "0100"), ("ctrXor", "1300"),
-        ("encrypt4", "1300"), ("bitslice", "2971"), ("sbox", "1300"), ("mix", "1300")
+        ("ctr", "1300"), ("expand", "7171"), ("ctrXor", "1300"),
+        ("encrypt4", "0100"), ("bitslice", "1300"), ("sbox", "1300"), ("mix", "1300")
     )
 }
 RETURN = {"arm64": bytes.fromhex("c0 03 5f d6"), "x86_64": b"\xc3", "riscv64": bytes.fromhex("82 80")}
@@ -107,7 +107,8 @@ def validate_required_image(source, binary, system, isa, nm, instructions):
     return ranges
 
 
-def check(build, root=ROOT, nm="llvm-nm", linker="ld64.lld", mutations=False):
+def check(build, root=ROOT, nm="llvm-nm", linker="ld64.lld", mutations=False, *,
+          validate_entry=validate_image, extra_mutations=None):
     source = (root / IMAGE).read_text()
     instructions = recorded_instructions(source)
     reports = {}
@@ -134,9 +135,16 @@ def check(build, root=ROOT, nm="llvm-nm", linker="ld64.lld", mutations=False):
                     if binary != probe:
                         relinked = validate_required_image(source, probe, os, isa, nm, instructions)
                         require(relinked == mapped, f"{profile}: runner AES image differs from the archive relink")
-                    entry, text, callers = validate_image(root, binary, os, isa, nm, instructions)
+                    entry, text, callers = validate_entry(root, binary, os, isa, nm, instructions)
                     content = binary.read_bytes()
-                    if mutations:
+                    if mutations and extra_mutations is not None:
+                        def validate_altered(path):
+                            return validate_entry(root, path, os, isa, nm, instructions)
+                        def validate_mapping(path):
+                            return validate_required_image(source, path, os, isa, nm, instructions)
+                        extra_mutations(content, text, instructions, scratch / f"{profile}.mutant", isa,
+                                        validate_altered, validate_mapping)
+                    elif mutations:
                         def reject(index, reason, validate):
                             altered = scratch / f"{profile}.mutant"
                             altered.write_bytes(content[:index] + bytes([content[index] ^ 1]) + content[index + 1:])

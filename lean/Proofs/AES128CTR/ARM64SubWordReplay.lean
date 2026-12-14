@@ -49,7 +49,7 @@ private def subwordSboxEvents (s : Arm64.State) := subwordSboxArgs s ++ sboxEven
 def subwordEvents (s : Arm64.State) : List InstructionObservation :=
   (subwordTransposeEvents s false ++ subwordSboxEvents (subWordForward s)) ++ subwordTransposeEvents (subWordMiddle s) true
 
-def subwordBudget : Nat := 161 + (2 + sboxBudget) + 161
+def subwordBudget : Nat := 163 + (2 + sboxBudget) + 163
 
 theorem subword_event_count (s : Arm64.State) : (subwordEvents s).length = subwordBudget := by
   simp only [subwordEvents, subwordTransposeEvents, subwordTransposeArgs, subwordSboxEvents, subwordSboxArgs,
@@ -90,7 +90,7 @@ theorem subword_bitslice_observed (base : BitVec 64) (s : Arm64.State) (inverse 
     (live : s.status = .Running) (loaded : CtrCodeLoaded base s.mem) :
     CtrNativeRun base s (subwordTransposeEvents s inverse) (subWordBitslice s (subWordTransposeMode inverse) (subWordTransposeDisp inverse)) := by
   obtain ⟨prep, enteredPC⟩ := subword_transpose_call base s inverse pc live loaded
-  have transform := bitslice_native_observed base _ access.reads (subword_transpose_writes s inverse access)
+  have transform := bitslice_native_observed base _ access.reads.toBitsliceReads (subword_transpose_writes s inverse access)
     enteredPC prep.done_running (prep.keeps_code loaded)
   unfold subWordBitslice
   exact prep.append transform
@@ -172,9 +172,10 @@ private theorem subword_transpose_public {base : BitVec 64} {s t : Arm64.State} 
     simp only [List.mem_cons, List.not_mem_nil, or_false] at member
     rcases member with rfl | rfl | rfl
     · exact bufferS.trans ((congrArg (· + 176#64) same.stack).trans bufferT.symm)
-    · exact modeS.trans modeT.symm
+    · exact modeS.trans ((congrArg (fun p => p + 4#64 + subWordDirectionDisplacement mode) same.pc).trans modeT.symm)
     · exact returnS.trans ((congrArg (· + 12#64) same.pc).trans returnT.symm)
-  have body := bitslice_public_trace args atS accessS.reads accessT.reads (subword_transpose_writes s inverse accessS)
+  have body := bitslice_public_trace args atS accessS.reads.toBitsliceReads accessT.reads.toBitsliceReads
+    (accessS.reads.value.trans accessT.reads.value.symm) (subword_transpose_writes s inverse accessS)
     (subword_transpose_writes t inverse accessT) callS.done_running callT.done_running (callS.keeps_code codeS) (callT.keeps_code codeT)
   exact congrArg₂ List.append head body
 

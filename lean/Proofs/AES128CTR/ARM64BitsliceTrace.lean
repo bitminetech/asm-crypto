@@ -4,8 +4,8 @@ import Proofs.AES128CTR.ARM64PublicFragment
 namespace Crypto.AES128CTR.ARM64
 
 open Crypto.ARM64.Imported (runDecoded)
-open Crypto.HMACSHA256.ARM64 (decodedEvents)
-open Crypto.Poly1305.ARM64 (Replay checkStraightLine routineImage)
+open Crypto.HMACSHA256.ARM64 (decodedEvents decodedEvents_append)
+open Crypto.Poly1305.ARM64 (Replay checkStraightLine routineImage run_append local_running_before)
 
 private def publicBitsliceRegisters : List (BitVec 5) := [0#5, 1#5, 30#5]
 
@@ -35,7 +35,7 @@ private theorem bitslice_branch_public {s t : Arm64.State} (same : PublicRegiste
 
 set_option maxRecDepth 8192 in
 private theorem bitslice_bits_public {base : BitVec 64} {s t : Arm64.State}
-    (same : PublicRegisters publicBitsliceRegisters s t) (pc : s.pc = CtrRoutine.bitslice.address base + 0xe0#64)
+    (same : PublicRegisters publicBitsliceRegisters s t) (pc : s.pc = CtrRoutine.bitslice.address base + 0xe4#64)
     (left : TransposeMasks s) (right : TransposeMasks t) (liveS : s.status = .Running) (liveT : t.status = .Running)
     (codeS : CtrCodeLoaded base s.mem) (codeT : CtrCodeLoaded base t.mem) :
     decodedEvents bitTransposeCode s = decodedEvents bitTransposeCode t ∧
@@ -70,7 +70,7 @@ private theorem branches_preserve_masks (s : Arm64.State) (offset : BitVec 64) (
 
 set_option maxRecDepth 8192 in
 private theorem bitslice_forward_public {base : BitVec 64} {s t : Arm64.State}
-    (same : PublicRegisters publicBitsliceRegisters s t) (pc : s.pc = CtrRoutine.bitslice.address base + 0x1c#64)
+    (same : PublicRegisters publicBitsliceRegisters s t) (pc : s.pc = CtrRoutine.bitslice.address base + 0x20#64)
     (masksS : TransposeMasks s) (masksT : TransposeMasks t)
     (liveS : s.status = .Running) (liveT : t.status = .Running)
     (codeS : CtrCodeLoaded base s.mem) (codeT : CtrCodeLoaded base t.mem) (forward : s.readReg64 .x1 = 0#64) :
@@ -81,7 +81,7 @@ private theorem bitslice_forward_public {base : BitVec 64} {s t : Arm64.State}
   let bitsT := runDecoded bitTransposeCode other
   have direction : s.readReg64 .x1 = t.readReg64 .x1 := same.values 1#5 (by decide +kernel)
   have forwardT := direction.symm.trans forward
-  have atBits : first.pc = CtrRoutine.bitslice.address base + 0xe0#64 := bitslice_at_pc pc (by decide)
+  have atBits : first.pc = CtrRoutine.bitslice.address base + 0xe4#64 := bitslice_at_pc pc (by decide)
   have publicFirst := public_after_branch same 0xc4#64
   have startS := bitslice_select_replay base s false pc liveS codeS
   have startT := bitslice_select_replay base t false (same.pc.symm.trans pc) liveT codeT
@@ -115,7 +115,7 @@ private theorem bitslice_forward_public {base : BitVec 64} {s t : Arm64.State}
 
 set_option maxRecDepth 8192 in
 private theorem bitslice_inverse_public {base : BitVec 64} {s t : Arm64.State}
-    (same : PublicRegisters publicBitsliceRegisters s t) (pc : s.pc = CtrRoutine.bitslice.address base + 0x1c#64)
+    (same : PublicRegisters publicBitsliceRegisters s t) (pc : s.pc = CtrRoutine.bitslice.address base + 0x20#64)
     (masksS : TransposeMasks s) (masksT : TransposeMasks t)
     (liveS : s.status = .Running) (liveT : t.status = .Running)
     (codeS : CtrCodeLoaded base s.mem) (codeT : CtrCodeLoaded base t.mem) (inverse : s.readReg64 .x1 ≠ 0#64) :
@@ -138,7 +138,7 @@ private theorem bitslice_inverse_public {base : BitVec 64} {s t : Arm64.State}
   obtain ⟨middle, sameBytes⟩ := bitslice_bytes_public true publicFirst atBytes liveS liveT cS cT
   obtain ⟨byteRunS, byteLiveS, bytePCS, regsS⟩ := bitslice_bytes_replay base first true atBytes liveS cS
   obtain ⟨byteRunT, byteLiveT, _, regsT⟩ := bitslice_bytes_replay base other true (publicFirst.pc.symm.trans atBytes) liveT cT
-  have atBits : bytesS.pc = CtrRoutine.bitslice.address base + 0xe0#64 := by
+  have atBits : bytesS.pc = CtrRoutine.bitslice.address base + 0xe4#64 := by
     rw [bytePCS, atBytes, BitVec.add_assoc]; rfl
   have mS : TransposeMasks bytesS := ⟨(regsS 11 (by unfold outsideWords; decide)).trans masksS.distance7,
     (regsS 12 (by unfold outsideWords; decide)).trans masksS.distance14, (regsS 13 (by unfold outsideWords; decide)).trans masksS.distance28⟩
@@ -154,7 +154,7 @@ private theorem bitslice_inverse_public {base : BitVec 64} {s t : Arm64.State}
   exact congrArg₂ List.append (congrArg₂ List.append (congrArg₂ List.append head middle) transposed) tail
 
 private theorem bitslice_body_public {base : BitVec 64} {s t : Arm64.State}
-    (same : PublicRegisters publicBitsliceRegisters s t) (pc : s.pc = CtrRoutine.bitslice.address base + 0x1c#64)
+    (same : PublicRegisters publicBitsliceRegisters s t) (pc : s.pc = CtrRoutine.bitslice.address base + 0x20#64)
     (masksS : TransposeMasks s) (masksT : TransposeMasks t)
     (liveS : s.status = .Running) (liveT : t.status = .Running)
     (codeS : CtrCodeLoaded base s.mem) (codeT : CtrCodeLoaded base t.mem) : bitsliceBodyEvents s = bitsliceBodyEvents t := by
@@ -166,24 +166,50 @@ set_option maxRecDepth 8192 in
 private theorem bitslice_input_public {base : BitVec 64} {s t : Arm64.State}
     (same : PublicRegisters publicBitsliceRegisters s t) (pc : s.pc = CtrRoutine.bitslice.address base)
     (codeS : CtrCodeLoaded base s.mem) (codeT : CtrCodeLoaded base t.mem)
+    (readsS : BitsliceReads s) (readsT : BitsliceReads t)
+    (sameDirection : s.mem.read64 (s.readReg64 .x1) = t.mem.read64 (t.readReg64 .x1))
     (liveS : (runDecoded bitsliceInputCode s).status = .Running)
     (liveT : (runDecoded bitsliceInputCode t).status = .Running) :
     decodedEvents bitsliceInputCode s = decodedEvents bitsliceInputCode t ∧
       PublicRegisters publicBitsliceRegisters (runDecoded bitsliceInputCode s) (runDecoded bitsliceInputCode t) := by
+  let direction : Arm64.Instr := .ldr .W64 .X64 false .x1 (.Offset .x1 0)
+  let frontCode := bitsliceInputCode.take 7
+  have shape : bitsliceInputCode = frontCode ++ [direction] := rfl
+  have prefixLive (u : Arm64.State) (live : (runDecoded bitsliceInputCode u).status = .Running) :
+      (runDecoded frontCode u).status = .Running := by
+    rw [shape, run_append] at live
+    exact local_running_before direction (by decide +kernel) _ live
   have atS := pc.trans (BitVec.add_zero _).symm
   have atT := same.pc.symm.trans atS
-  have first := replay_observed_fragment (routine := .bitslice) bitslice_io_bound.1 atS codeS liveS
-  have second := replay_observed_fragment (routine := .bitslice) bitslice_io_bound.1 atT codeT liveT
-  have shape : bitsliceInputCode = .adr false .x10 0xbb8#64 :: bitsliceInputCode.drop 1 := rfl
-  rw [shape] at first second
-  obtain ⟨observed, publicOut⟩ := replay_public_after_transfer (outputs := 10#5 :: publicBitsliceRegisters)
+  have checked : checkStraightLine (routineImage bitsliceInstructions) 0 frontCode = true := by decide +kernel
+  have first := replay_observed_fragment (routine := .bitslice) checked atS codeS (prefixLive s liveS)
+  have second := replay_observed_fragment (routine := .bitslice) checked atT codeT (prefixLive t liveT)
+  have lead : frontCode = .adr false .x10 0xbb8#64 :: frontCode.drop 1 := rfl
+  rw [lead] at first second
+  obtain ⟨observed, publicPrefix⟩ := replay_public_after_transfer (outputs := 10#5 :: publicBitsliceRegisters)
     first second same (by decide +kernel) (by decide +kernel) (by decide +kernel)
-  exact ⟨observed, ⟨publicOut.pc, publicOut.stack, fun r member => publicOut.values r (List.mem_cons_of_mem _ member)⟩⟩
+  rw [← lead] at observed publicPrefix
+  rw [shape, run_append] at liveS liveT ⊢
+  obtain ⟨last, publicOut, _⟩ := public_transfer (outputs := [0#5, 30#5]) (tail := []) publicPrefix
+    (by intro h; cases h) (by decide +kernel) liveS liveT
+  refine ⟨?_, ⟨publicOut.pc, publicOut.stack, ?_⟩⟩
+  · rw [decodedEvents_append, decodedEvents_append, observed]
+    exact congrArg (_ ++ ·) (congrArg (fun e => [e]) last)
+  · intro r member
+    simp only [publicBitsliceRegisters, List.mem_cons, List.not_mem_nil, or_false] at member
+    rcases member with rfl | rfl | rfl
+    · exact publicOut.values 0 (by decide)
+    · have left := (bitslice_load_effect s readsS).2.2.2.1
+      have right := (bitslice_load_effect t readsT).2.2.2.1
+      rw [shape, run_append] at left right
+      exact left.trans (sameDirection.trans right.symm)
+    · exact publicOut.values 30 (by decide)
 
 set_option maxRecDepth 8192 in
 theorem bitslice_public_trace {base : BitVec 64} {s t : Arm64.State}
     (same : PublicRegisters [0#5, 1#5, 30#5] s t) (pc : s.pc = CtrRoutine.bitslice.address base)
     (readsS : BitsliceReads s) (readsT : BitsliceReads t)
+    (sameDirection : s.mem.read64 (s.readReg64 .x1) = t.mem.read64 (t.readReg64 .x1))
     (writesS : ∀ i : Fin 8, s.mem.canWrite (bitsliceBuffer s + BitVec.ofNat 64 (8 * i.val)) 8 = true)
     (writesT : ∀ i : Fin 8, t.mem.canWrite (bitsliceBuffer t + BitVec.ofNat 64 (8 * i.val)) 8 = true)
     (liveS : s.status = .Running) (liveT : t.status = .Running)
@@ -200,9 +226,9 @@ theorem bitslice_public_trace {base : BitVec 64} {s t : Arm64.State}
   have activeT := statusT.trans liveT
   have readS := native_observed_fragment (routine := .bitslice) bitslice_io_bound.1 atS codeS activeS
   have readT := native_observed_fragment (routine := .bitslice) bitslice_io_bound.1 atT codeT activeT
-  have pcS : startS.pc = CtrRoutine.bitslice.address base + 0x1c#64 := cursorS.trans (congrArg (· + 28#64) pc)
-  have pcT : startT.pc = CtrRoutine.bitslice.address base + 0x1c#64 := cursorT.trans (congrArg (· + 28#64) (same.pc.symm.trans pc))
-  obtain ⟨head, publicStart⟩ := bitslice_input_public same pc codeS codeT activeS activeT
+  have pcS : startS.pc = CtrRoutine.bitslice.address base + 0x20#64 := cursorS.trans (congrArg (· + 32#64) pc)
+  have pcT : startT.pc = CtrRoutine.bitslice.address base + 0x20#64 := cursorT.trans (congrArg (· + 32#64) (same.pc.symm.trans pc))
+  obtain ⟨head, publicStart⟩ := bitslice_input_public same pc codeS codeT readsS readsT sameDirection activeS activeT
   have headCodeS := readS.keeps_code codeS
   have headCodeT := readT.keeps_code codeT
   have middle := bitslice_body_public publicStart pcS maskS maskT activeS activeT headCodeS headCodeT
@@ -210,7 +236,7 @@ theorem bitslice_public_trace {base : BitVec 64} {s t : Arm64.State}
   have transformT := bitslice_body_replay base startT maskT pcT activeT headCodeT
   obtain ⟨_, regsS, _, _, spS, outS⟩ := bitslice_body_effect startS maskS
   obtain ⟨_, regsT, _, _, spT, outT⟩ := bitslice_body_effect startT maskT
-  have storePC : bodyS.pc = CtrRoutine.bitslice.address base + 0x324#64 := by
+  have storePC : bodyS.pc = CtrRoutine.bitslice.address base + 0x328#64 := by
     rw [outS, pcS, BitVec.add_assoc]
     rfl
   have publicStore : PublicRegisters publicBitsliceRegisters bodyS bodyT := by

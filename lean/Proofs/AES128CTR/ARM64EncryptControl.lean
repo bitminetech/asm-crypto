@@ -14,7 +14,11 @@ private def move (dst src : Arm64.Reg) : Arm64.Instr := .logicalShift .W64 .ORR 
 private def constant (dst : Arm64.Reg) (value : BitVec 16) : Arm64.Instr := .moveWide .W64 .MOVZ dst value 0
 
 def encryptSetup : List Arm64.Instr := [move .x19 .x0, move .x20 .x1]
-def bitsliceCallSetup (mode : BitVec 16) : List Arm64.Instr := [move .x0 .x20, constant .x1 mode]
+def encryptDirectionDisplacement (mode : BitVec 16) : BitVec 64 :=
+  if mode = 0#16 then 0xc68#64 else 0xc18#64
+
+def bitsliceCallSetup (mode : BitVec 16) : List Arm64.Instr :=
+  [move .x0 .x20, .adr false .x1 (encryptDirectionDisplacement mode)]
 def initializeKeyIndex : Arm64.Instr := constant .x9 0#16
 def initializeRound : Arm64.Instr := constant .x21 1#16
 def sboxCallSetup : Arm64.Instr := move .x0 .x20
@@ -56,10 +60,10 @@ theorem encrypt_prepare (s : Arm64.State) :
 
 theorem bitslice_prepare (s : Arm64.State) (mode : BitVec 16) :
     let out := runDecoded (bitsliceCallSetup mode) s
-    out.readReg64 .x0 = blocksRegister s ∧ out.readReg64 .x1 = mode.zeroExtend 64 ∧
+    out.readReg64 .x0 = blocksRegister s ∧ out.readReg64 .x1 = s.pc + 4#64 + encryptDirectionDisplacement mode ∧
       scheduleRegister out = scheduleRegister s ∧ blocksRegister out = blocksRegister s ∧
       out.mem = s.mem ∧ out.sp = s.sp ∧ out.status = s.status ∧ out.pc = s.pc + 8#64 := by
-  simp [bitsliceCallSetup, move, constant, runDecoded, scheduleRegister, blocksRegister, Arm64.execInstWithSvc,
+  simp [bitsliceCallSetup, move, runDecoded, scheduleRegister, blocksRegister, Arm64.execInstWithSvc,
     Arm64.execMoveWide, Arm64.evalLogical, Arm64.State.readReg, Arm64.State.writeReg, Arm64.shiftVal, Arm64.shift64,
     BitVec.add_assoc]
 

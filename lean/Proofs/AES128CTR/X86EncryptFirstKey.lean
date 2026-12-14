@@ -15,7 +15,7 @@ def encryptFirstKeyCycle : List Instr := encryptFirstKeyBody ++ mixLatch (-16#64
 
 theorem encrypt_first_key_bound :
     encrypt4Instructions[12]?.bind decodeChunk = some mixResetIndex ∧
-    byteLength (encrypt4Instructions.take 13) = 0x20 ∧
+    byteLength (encrypt4Instructions.take 13) = 0x25 ∧
     ((encrypt4Instructions.drop 13).take 5).mapM decodeChunk = some encryptFirstKeyCycle := by
   decide +kernel
 
@@ -70,12 +70,12 @@ private theorem encrypt_pc_add (base : Val) (offset width : Nat) :
   simp only [encryptPC, BitVec.ofNat_add, BitVec.add_assoc]
 
 theorem encrypt_first_key_cycle_effect (base : Val) (s : Cpu) (i : Fin 8) (live : s.ms = none)
-    (pc : s.rip = encryptPC base 0x20) (index : s.regs.get .rcx = BitVec.ofNat 64 i.val)
-    (target : canonical (encryptPC base 0x20) = true) :
+    (pc : s.rip = encryptPC base 0x25) (index : s.regs.get .rcx = BitVec.ofNat 64 i.val)
+    (target : canonical (encryptPC base 0x25) = true) :
     let out := execute encryptFirstKeyCycle s
     out.mem = encryptFirstKeyMemory s ∧ out.ms = none ∧ out.regs.get .rcx = BitVec.ofNat 64 (i.val + 1) ∧
     (∀ r, r ≠ .rax → r ≠ .rcx → out.regs.get r = s.regs.get r) ∧
-    out.rip = encryptPC base (if i.val + 1 < 8 then 0x20 else 0x30) := by
+    out.rip = encryptPC base (if i.val + 1 < 8 then 0x25 else 0x35) := by
   let ready := execute encryptFirstKeyBody s
   obtain ⟨memory, alive, cursor, regs⟩ := encrypt_first_key_body_effect s live
   have loop : canonical (ready.rip + (5#64 + BitVec.ofNat 64 2 + (-16#64))) = true := by
@@ -97,7 +97,7 @@ theorem encrypt_first_key_cycle_effect (base : Val) (s : Cpu) (i : Fin 8) (live 
     · rw [if_pos more, if_pos more, BitVec.add_assoc,
         show 9#64 + (5#64 + BitVec.ofNat 64 2 + (-16#64)) = 0#64 from rfl, BitVec.add_zero]
     · rw [if_neg more, if_neg more, BitVec.add_assoc]
-      exact encrypt_pc_add base 0x20 16
+      exact encrypt_pc_add base 0x25 16
 
 def FirstKeySeparation (s : Cpu) : Prop :=
   ∀ i j k : Fin 8, 8 ≤ (laneAddress (s.regs.get .rbx) i + BitVec.ofNat 64 k.val - laneAddress (s.regs.get .rbp) j).toNat
@@ -136,7 +136,7 @@ def runFirstKey (s : Cpu) : Nat → Cpu
   | n + 1 => execute encryptFirstKeyCycle (runFirstKey s n)
 
 structure FirstKeyProgress (base : Val) (s out : Cpu) (n : Nat) : Prop where
-  pc : out.rip = encryptPC base (if n < 8 then 0x20 else 0x30)
+  pc : out.rip = encryptPC base (if n < 8 then 0x25 else 0x35)
   live : out.ms = none
   index : out.regs.get .rcx = BitVec.ofNat 64 n
   regs : ∀ r, r ≠ .rax → r ≠ .rcx → out.regs.get r = s.regs.get r
@@ -147,8 +147,8 @@ structure FirstKeyProgress (base : Val) (s out : Cpu) (n : Nat) : Prop where
 
 set_option maxRecDepth 8192 in
 theorem first_key_progress (base : Val) (s : Cpu) (n : Nat) (bound : n ≤ 8) (live : s.ms = none)
-    (pc : s.rip = encryptPC base 0x20) (count : s.regs.get .rcx = 0#64)
-    (branch : canonical (encryptPC base 0x20) = true) (apart : FirstKeySeparation s) :
+    (pc : s.rip = encryptPC base 0x25) (count : s.regs.get .rcx = 0#64)
+    (branch : canonical (encryptPC base 0x25) = true) (apart : FirstKeySeparation s) :
     FirstKeyProgress base s (runFirstKey s n) n := by
   induction n with
   | zero => exact ⟨pc, live, count, fun _ _ _ => rfl, rfl, fun _ => by simp [runFirstKey], fun _ _ => rfl⟩
@@ -156,7 +156,7 @@ theorem first_key_progress (base : Val) (s : Cpu) (n : Nat) (bound : n ≤ 8) (l
     let before := runFirstKey s n
     let i : Fin 8 := ⟨n, by omega⟩
     have old := ih (by omega)
-    have atLoop : before.rip = encryptPC base 0x20 := by simpa only [if_pos (show n < 8 by omega)] using old.pc
+    have atLoop : before.rip = encryptPC base 0x25 := by simpa only [if_pos (show n < 8 by omega)] using old.pc
     have separate : FirstKeySeparation before := by
       unfold FirstKeySeparation
       rw [old.regs .rbx (by decide) (by decide), old.regs .rbp (by decide) (by decide)]

@@ -359,12 +359,12 @@ LOCAL_FUNCTION crypto_aes128_expand
     .endr
     sw      s5, 176(sp)
     addi    a0, sp, 176
-    li      a1, 0
+    lla     a1, 314f
     call    crypto_aes128_bitslice
     addi    a0, sp, 176
     call    crypto_aes128_sbox
     addi    a0, sp, 176
-    li      a1, 1
+    lla     a1, 315f
     call    crypto_aes128_bitslice
     lwu     s5, 176(sp)
     lbu     t1, 0(s4)                       # Rcon
@@ -389,7 +389,7 @@ LOCAL_FUNCTION crypto_aes128_expand
     sd      t1, \i(a0)
     sd      t2, \i+8(a0)
     .endr
-    li      a1, 0
+    lla     a1, 314f
     call    crypto_aes128_bitslice
     addi    s3, s3, 1
     li      t1, 11
@@ -476,7 +476,7 @@ LOCAL_FUNCTION crypto_aes128_encrypt4
     mv      s1, a0
     mv      s2, a1
     mv      a0, s2
-    li      a1, 0
+    lla     a1, 314f
     call    crypto_aes128_bitslice
     li      t0, 0
 1:  add     t1, s2, t0
@@ -501,7 +501,7 @@ LOCAL_FUNCTION crypto_aes128_encrypt4
     li      t0, 10
     bleu    s3, t0, 2b
     mv      a0, s2
-    li      a1, 1
+    lla     a1, 315f
     call    crypto_aes128_bitslice
     LEAVE   0
 END_FUNCTION crypto_aes128_encrypt4
@@ -555,7 +555,7 @@ END_FUNCTION crypto_aes128_encrypt4
 .endm
 
 /*
- * crypto_aes128_bitslice(blocks, inverse): turn the 64 bytes at blocks into
+ * crypto_aes128_bitslice(blocks, direction): turn the 64 bytes at blocks into
  * the 8 planes in place (inverse 0), or the planes back into bytes (inverse 1).
  * Forward is the bit transpose in each word, then the byte transpose across
  * the words; inverse is the same two steps in the other order.
@@ -582,6 +582,7 @@ LOCAL_FUNCTION crypto_aes128_bitslice
     ld      t5, 40(a0)
     ld      t6, 48(a0)
     ld      a7, 56(a0)
+    ld      a1, 0(a1)
     beqz    a1, 1f
     BYTE_TRANSPOSE
 1:  .irp w, t0, t1, t2, t3, t4, t5, t6, a7
@@ -597,6 +598,7 @@ LOCAL_FUNCTION crypto_aes128_bitslice
     sd      t5, 40(a0)
     sd      t6, 48(a0)
     sd      a7, 56(a0)
+    li      a0, 0
     UNWIND_BEGIN_EPILOGUE
     ld      s0, 0(sp)
     UNWIND_RESTORE s0
@@ -991,3 +993,10 @@ END_FUNCTION crypto_aes128_ghash
 /* Rcon[1] to Rcon[10], the first byte of each. */
 312:
     .byte   0x01, 0x02, 0x04, 0x08, 0x10, 0x20, 0x40, 0x80, 0x1B, 0x36
+
+/* Read-only little-endian bitslice directions. */
+    .p2align 3
+314:
+    .quad   0
+315:
+    .quad   1

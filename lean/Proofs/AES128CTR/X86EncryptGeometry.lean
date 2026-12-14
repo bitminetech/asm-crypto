@@ -87,11 +87,13 @@ private theorem data_outside_call {base : Val} {s : Cpu} (r : Encrypt4Layout bas
     8 ≤ (laneAddress (encrypt4Buffer s) i + BitVec.ofNat 64 j.val - (encrypt4WorkTop s - 8#64)).toNat :=
   call_outside r _ (fun h => r.stackData _ ⟨h, plane_region_byte _ r.dataValid i j⟩)
 
+set_option maxRecDepth 8192 in
 private theorem bitslice_access_at_call (base : Val) (s before ready : Cpu) {link : Val}
     (r : Encrypt4Layout base s) (image : canonicalSpan base (literalsOffset + literals.size))
     (call : EncryptCallEffect before ready link (encryptBitslicePC base))
     (stack : before.regs.get .rsp = encrypt4WorkTop s) (data : ready.regs.get .rdi = encrypt4Buffer s)
-    (loaded : CtrLiteralsLoaded base before.mem) : EncryptBitsliceAccess base ready := by
+    (loaded : CtrLiteralsLoaded base before.mem) (inverse : Bool)
+    (direction : ready.regs.get .rsi = bitsliceDirectionAddress base inverse) : EncryptBitsliceAccess base ready inverse := by
   have frame := transpose_slice s ready (by rw [call.stack, encryptCallStack, stack])
   have valid : (bitsliceFrameRegion ready).Valid := by
     rw [← frame]; exact regionSlice_valid _ _ _ r.stackValid (by change _ ≤ 424; decide)
@@ -102,10 +104,20 @@ private theorem bitslice_access_at_call (base : Val) (s before ready : Cpu) {lin
     have here := caller_region_contains_offset _ r.literalsValid i.val i.isLt
     have away := call_outside r _ (fun h => r.stackLiterals _ ⟨h, here⟩)
     rw [call.outside _ (by rw [encryptCallStack, stack]; exact away), loaded i]
+  have fit : (if inverse then 160 else 152) + 8 ≤ (literalRegion base).bytes := by change _ ≤ 168; split <;> omega
+  have slice := bitslice_direction_slice base inverse
+  have modeValid : (⟨ready.regs.get .rsi, 8⟩ : Region).Valid := by
+    rw [direction, ← slice]
+    exact regionSlice_valid _ _ _ r.literalsValid fit
+  have modeInside : ∀ p, (⟨ready.regs.get .rsi, 8⟩ : Region).Contains p → (literalRegion base).Contains p := by
+    rw [direction, ← slice]
+    exact regionSlice_inside _ _ _ r.literalsValid fit
   exact ⟨bitslice_branches_of_image image, loaded_bitslice_literals base ready.mem literals,
     bitslice_separation_of_regions base ready call.pc valid (by rw [data]; exact r.dataValid) r.literalsValid
       (by rw [data]; exact disjoint_subsets r.stackData inside (fun _ h => h))
-      (disjoint_subsets r.stackLiterals inside (fun _ h => h))⟩
+      (disjoint_subsets r.stackLiterals inside (fun _ h => h)) modeValid
+      (disjoint_subsets r.stackLiterals inside modeInside), direction,
+    by rw [direction]; exact loaded_bitslice_direction base ready.mem literals inverse⟩
 
 attribute [local irreducible] encryptForwardEntry executeBitslice encrypt4AtRounds runEncryptRounds encryptInverseEntry
 
@@ -137,16 +149,16 @@ private theorem encrypt_prepare_access_of_regions (base : Val) (s : Cpu) (live :
     rw [show opened.mem = pushedMemory s 6 from (congrArg Cpu.mem prologue).trans mem,
       encrypt4_pushes_outside s _ off, loaded i]
   have target : canonical (encryptBitslicePC base) = true := image _ (by decide)
-  have after : canonical (encryptPC base 0x1e) = true := image _ (by decide)
-  have loop : canonical (encryptPC base 0x20) = true := image _ (by decide)
+  have after : canonical (encryptPC base 0x23) = true := image _ (by decide)
+  have loop : canonical (encryptPC base 0x25) = true := image _ (by decide)
   obtain ⟨call, key, data, arg, mode⟩ := encrypt_forward_call_effect base opened openedPC running target
   have ptr : ready.regs.get .rdi = encrypt4Buffer s := arg.trans (kind _ (by decide))
-  have access := bitslice_access_at_call base s opened ready r image call sp ptr savedLiterals
+  have access := bitslice_access_at_call base s opened ready r image call sp ptr savedLiterals false mode
   have outLink (i j : Fin 8) :
       8 ≤ (laneAddress (encrypt4Buffer s) i + BitVec.ofNat 64 j.val - encryptCallStack opened).toNat := by
     rw [encryptCallStack, sp]; exact data_outside_call r i j
   obtain ⟨_, _, _, forwardLive, keeps, _⟩ :=
-    encrypt_bitslice_call base opened ready (encrypt4Buffer s) (encryptPC base 0x1e) false call ptr mode access after outLink
+    encrypt_bitslice_call base opened ready (encrypt4Buffer s) (encryptPC base 0x23) false call ptr access after outLink
   have rbp : packed.regs.get .rbp = encrypt4Buffer s := (keeps .rbp (.inr rfl)).trans (data.trans (kind _ (by decide)))
   have rbx : packed.regs.get .rbx = s.regs.get .rdi := (keeps .rbx (.inl rfl)).trans (key.trans (kind _ (by decide)))
   have shape := (mix_reset_effect packed forwardLive).1
@@ -171,7 +183,7 @@ set_option maxRecDepth 8192 in
 set_option maxHeartbeats 1400000 in
 private theorem round_prefix_access (base : Val) (s start : Cpu) (r : Encrypt4Layout base s)
     (image : canonicalSpan base (literalsOffset + literals.size))
-    (index : start.regs.get .r12 = 1#64) (cursor : start.rip = encryptPC base 0x36) (active : start.ms = none)
+    (index : start.regs.get .r12 = 1#64) (cursor : start.rip = encryptPC base 0x3b) (active : start.ms = none)
     (key : start.regs.get .rbx = s.regs.get .rdi) (data : start.regs.get .rbp = encrypt4Buffer s)
     (sp : start.regs.get .rsp = encrypt4WorkTop s) (outside : EncryptScheduleOutside start)
     (initialLiterals : CtrLiteralsLoaded base start.mem)
@@ -193,7 +205,7 @@ private theorem round_prefix_access (base : Val) (s start : Cpu) (r : Encrypt4La
         have old := encrypt_round_prefix_effect base start index cursor active targets outside j.val j.isLt.le
           (fun k hk => ih k (by omega))
         obtain ⟨_, regs, nowSP, count, running, next, preserved⟩ := old
-        have onLoop : now.rip = encryptPC base 0x36 := by rw [show now.rip = _ from next, if_pos j.isLt]
+        have onLoop : now.rip = encryptPC base 0x3b := by rw [show now.rip = _ from next, if_pos j.isLt]
         have stack : roundStackRegion now = stackRegion (encrypt4WorkTop s) 360 := by
           unfold roundStackRegion
           rw [show now.regs.get .rsp = _ from nowSP.trans sp]
@@ -263,13 +275,13 @@ theorem encrypt4_access_of_regions (base : Val) (s : Cpu) (live : s.ms = none)
   rw [doneEq] at finished
   generalize doneEq' : encrypt4Rounds s = done at finished
   obtain ⟨_, regs, stack, _, running, next, kept⟩ := finished
-  have donePC : done.rip = encryptPC base 0x62 := next
+  have donePC : done.rip = encryptPC base 0x67 := next
   have doneSP : done.regs.get .rsp = encrypt4WorkTop s := stack.trans sp
   have doneData : done.regs.get .rbp = encrypt4Buffer s := (regs .rbp (Or.inr (Or.inl rfl))).trans data
   have doneLiterals : CtrLiteralsLoaded base done.mem := fun i =>
     (kept _ (literalRound i)).trans (initialLiterals i)
-  obtain ⟨call, arg, _⟩ := encrypt_inverse_call_effect base done donePC running prep.transpose
-  have inverse := bitslice_access_at_call base s done (encryptInverseEntry done) r image call doneSP (arg.trans doneData) doneLiterals
+  obtain ⟨call, arg, mode⟩ := encrypt_inverse_call_effect base done donePC running prep.transpose
+  have inverse := bitslice_access_at_call base s done (encryptInverseEntry done) r image call doneSP (arg.trans doneData) doneLiterals true mode
   refine ⟨prep, targets, access, doneEq'.symm ▸ inverse, image _ (by decide), ?_, ?_⟩
   · intro i j
     let saved := regionSlice (encryptStackRegion s) 368 48

@@ -17,7 +17,7 @@ def leafLeaveCode : List Op :=
 
 theorem leaf_frame_bound :
     (bitsliceInstructions.take 3).mapM decodeChunk = some leafEnterCode ∧
-    (bitsliceInstructions.drop 335).mapM decodeChunk = some leafLeaveCode := by
+    (bitsliceInstructions.drop 337).mapM decodeChunk = some leafLeaveCode := by
   decide +kernel
 
 def leafStack (s : CPU) : BitVec 64 := s.reg 2#5 - 16#64
@@ -71,14 +71,25 @@ private theorem lane_stores_outside (m : Crypto.RISCV64.Memory) (base : BitVec 6
 
 structure BitsliceLeafSeparation (s : CPU) : Prop where
   inputOutsideFrame : ∀ (i j : Fin 8), 16 ≤ ((laneAddress s i + BitVec.ofNat 64 j.val) - leafStack s).toNat
+  directionOutsideFrame : ∀ j : Fin 8, 16 ≤ ((s.reg 11#5 + BitVec.ofNat 64 j.val) - leafStack s).toNat
   frameOutsideOutput : ∀ (i : Fin 2) (j : Fin 8), 64 ≤
     ((leafStack s + BitVec.ofNat 64 (8 * i.val) + BitVec.ofNat 64 j.val) - s.reg 10#5).toNat
 
 def executeBitslice (s : CPU) : CPU := runDecoded leafLeaveCode (executeBitsliceCore (runDecoded leafEnterCode s))
 
+theorem bitslice_entered_direction (s : CPU) (separate : BitsliceLeafSeparation s) :
+    let entered := runDecoded leafEnterCode s
+    entered.mem.read64 (entered.reg 11#5) = s.mem.read64 (s.reg 11#5) := by
+  obtain ⟨memory, _, _, _, _, mode⟩ := leaf_enter_effect s
+  dsimp only
+  rw [mode, memory]
+  apply read64_eq_of_cells
+  intro i
+  exact writeWords_outside _ _ _ _ _ (separate.directionOutsideFrame i)
+
 theorem bitslice_leaf_effect (s : CPU) (separate : BitsliceLeafSeparation s) :
     let input := fun i : Fin 8 => s.mem.read64 (laneAddress s i)
-    let packed := if s.reg 11#5 = 0#64 then bitslice input else unbitslice input
+    let packed := if s.mem.read64 (s.reg 11#5) = 0#64 then bitslice input else unbitslice input
     let out := executeBitslice s
     out.mem = writeLanes (leafMemory s) (s.reg 10#5) packed (List.finRange 8) ∧
       out.pc = s.reg 1#5 &&& 0xfffffffffffffffe#64 ∧ out.reg 2#5 = s.reg 2#5 ∧
@@ -87,25 +98,28 @@ theorem bitslice_leaf_effect (s : CPU) (separate : BitsliceLeafSeparation s) :
   let ready := executeBitsliceCore entered
   let out := runDecoded leafLeaveCode ready
   obtain ⟨enterMem, _, sp, link, args, mode⟩ := leaf_enter_effect s
-  obtain ⟨coreMem, coreSP, coreLR, _⟩ := bitslice_core_effect entered
+  obtain ⟨coreMem, coreSP, coreLR, _, _⟩ := bitslice_core_effect entered
   obtain ⟨memory, returnPC, returnSP, saved0, saved1⟩ := leaf_leave_effect ready
   have input : (fun i : Fin 8 => entered.mem.read64 (laneAddress entered i)) = fun i : Fin 8 => s.mem.read64 (laneAddress s i) := by
     funext i
     have addr : laneAddress entered i = laneAddress s i := by unfold laneAddress; rw [args]
     rw [addr, enterMem]
     exact read64_eq_of_cells _ (fun j => writeWords_outside _ _ _ _ _ (separate.inputOutsideFrame i j))
+  have direction : entered.mem.read64 (entered.reg 11#5) = s.mem.read64 (s.reg 11#5) := by
+    rw [mode, enterMem]
+    exact read64_eq_of_cells _ (fun j => writeWords_outside _ _ _ _ _ (separate.directionOutsideFrame j))
   have coreStack : ready.reg 2#5 = leafStack s := coreSP.trans sp
   have values (i : Fin 2) : ready.mem.read64 (leafStack s + BitVec.ofNat 64 (8 * i.val)) = savedWord s i.val := by
-    rw [coreMem, args, mode, input, enterMem]
+    rw [coreMem, args, direction, input, enterMem]
     have same : (writeLanes (leafMemory s) (s.reg 10#5)
-        (if s.reg 11#5 = 0#64 then bitslice (fun j => s.mem.read64 (laneAddress s j)) else
+        (if s.mem.read64 (s.reg 11#5) = 0#64 then bitslice (fun j => s.mem.read64 (laneAddress s j)) else
           unbitslice (fun j => s.mem.read64 (laneAddress s j))) (List.finRange 8)).read64
         (leafStack s + BitVec.ofNat 64 (8 * i.val)) = (leafMemory s).read64 (leafStack s + BitVec.ofNat 64 (8 * i.val)) :=
       read64_eq_of_cells _ (fun j => lane_stores_outside _ _ _ _ _ (separate.frameOutsideOutput i j))
     exact same.trans (writeWords_word _ _ _ _ _ i.isLt (by decide))
   refine ⟨?_, returnPC.trans (congrArg (· &&& 0xfffffffffffffffe#64) (coreLR.trans link)), ?_, ?_, ?_⟩
   · change out.mem = _
-    rw [memory, coreMem, args, mode, input, enterMem]
+    rw [memory, coreMem, args, direction, input, enterMem]
   · change out.reg 2#5 = _
     rw [returnSP, coreStack, leafStack, BitVec.sub_add_cancel]
   · change out.reg 8#5 = _
