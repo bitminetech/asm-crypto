@@ -582,11 +582,21 @@ class AesCoreReceiptTests(unittest.TestCase):
             roles = {helper: "L0", entry: "L2"}
             for target in AES_CORE.targets:
                 (root / f"results-{target}.txt").write_text(f"FUNCTION {entry} PASS\n")
-            ready = tick.table(helper, "L0", root, graphs, roles, aes_core_claims=claims)
+            legacy_only = tick.table(helper, "L0", root, graphs, roles, aes_core_claims=claims)
+            self.assertIn("| ARM64 | ✅ | ✅ | ✅ |  |", legacy_only)
+            from aes128_mix_equal import LOGS, PROFILES, digest as hash_mix, encode, receipt, validate_receipt
+            manifest = {"expected_statement_sha256": "7" * 64, "source_closure_sha256": "8" * 64}
+            mix_artifacts = {profile: {"image_sha256": "9" * 64} for profile in PROFILES}
+            with (patch("aes128_mix_equal.manifest", return_value=manifest),
+                  patch("aes128_mix_equal.subprocess.check_output", return_value="4" * 40),
+                  patch("aes128_mix_equal.check", return_value=mix_artifacts)):
+                mix_receipt = receipt(root, root, hash_mix(encode(manifest)), {log: "a" * 64 for log in LOGS})
+                validate_receipt(root, root, mix_receipt)
+            ready = tick.table(helper, "L0", root, graphs, roles, aes128_mix_all_profiles=True)
             self.assertIn("| ARM64 | ✅ | ✅ | ✅ | ✅ |", ready)
             self.assertIn("| RISC-V | ✅ |  |  | ✅ |", ready)
             (root / "results-macos-arm64.txt").write_text(f"FUNCTION {entry} FAIL\n")
-            incomplete = tick.table(helper, "L0", root, graphs, roles, aes_core_claims=claims)
+            incomplete = tick.table(helper, "L0", root, graphs, roles, aes128_mix_all_profiles=True)
             self.assertIn("| ARM64 | ✅ | ✅ |  |  |", incomplete)
 
 
