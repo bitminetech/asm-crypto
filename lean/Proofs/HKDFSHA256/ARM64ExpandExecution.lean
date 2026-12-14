@@ -5,7 +5,7 @@ namespace Crypto.HKDFSHA256.ARM64
 
 open Crypto.ARM64.Imported Crypto.Reference Crypto.Baseline
 open Crypto.HMACSHA256.ARM64 (Addr LinkedExecution routineAddress decodeRange runRange rangeEvents
-  restoreCode restoreState keyStepBound finishStepBound shaStepBound frameReturnEvents)
+  restoreCode restoreState keyStepBound finishStepBound shaStepBound frameReturnEvents GrantsPreserved localBodies)
 
 set_option maxRecDepth 8192
 set_option maxHeartbeats 5400000
@@ -19,12 +19,13 @@ private theorem finish_bound (length cap : Nat) (h : length ≤ cap) :
   unfold finishStepBound shaStepBound
   omega
 
-theorem leave_loop {base s b prk info length head events}
-    (c : ExpandCall base s b prk info length) (room : ExpandRoom b info length)
-    (prior : LinkedExecution base s events head)
+theorem ExpandLocalMemory.leave_loop {base s b prk info length head code}
+    (c : ExpandLocalMemory base s b prk info length code) (room : ExpandRoom b info length)
+    (grants : GrantsPreserved s.mem head.mem)
+    (loaded : (expandProgram base).CodeLoaded head.mem)
     (inv : LoopInvariant base b s head prk info length (hkdfBlockCount length))
     (success : expandStatus b prk info length = 0) :
-    ∃ out obs, LinkedExecution base head obs out ∧ obs.length ≤ 10 ∧
+    ∃ out obs, ProfileExpandLocal base head obs out ∧ obs.length ≤ 10 ∧
       ExpandResult b s out prk info length (fun _ => True) ∧
       obs = (rangeEvents expand 0xe8 2 head ++ rangeEvents expand 0x1e0 1 (loopGuard head)) ++
         frameReturnEvents (routineAddress base expand + 0x1e4#64) (localStack s) 192#64 (s.readReg64 .lr) := by
@@ -32,21 +33,21 @@ theorem leave_loop {base s b prk info length head events}
   let ready := (checked.writeReg64 .x0 0#64).setPC (checked.pc + 4#64)
   have position : checked.pc = routineAddress base expand + 0x1e0#64 := by
     simpa only [lt_irrefl, if_false] using inv.guard_path room (Nat.le_refl _)
-  have branch := expand_range inv.pc (by decide) (prior.keeps_code _ c.executable)
+  have branch := profile_expand_range inv.pc (by decide) loaded
     (by decide +kernel) (expand_loop_guard head) inv.live
-  have through := prior.append branch.1
   have mov : runRange expand 0x1e0 1 checked = some ready := by
     have decode : decodeRange expand 0x1e0 1 = some [.moveWide .W64 .MOVZ .x0 0#16 0] :=
       by decide +kernel
     rw [runRange, decode]
     rfl
-  have setResult := expand_range position (by decide) (through.keeps_code _ c.executable) (by decide +kernel) mov inv.live
+  have setResult := profile_expand_range position (by decide) (branch.1.keeps_code loaded) (by decide +kernel) mov inv.live
   have readyPC : ready.pc = routineAddress base expand + 0x1e4#64 := by
     change checked.pc + 4#64 = _
     rw [position, BitVec.add_assoc]
     rfl
   obtain ⟨back, sp, pc, live, memory, status, regs, exitShape⟩ :=
-    c.return_from (through.append setResult.1) readyPC inv.live inv.sp inv.spills
+    c.return_from (grants.trans (branch.1.append setResult.1).entry_grants)
+      ((branch.1.append setResult.1).keeps_code loaded) readyPC inv.live inv.sp inv.spills
   refine ⟨restoreState ready 192#64, _, (branch.1.append setResult.1).append back, ?_,
     ⟨?_, sp, pc, live, regs, ?_, ?_, ?_⟩, ?_⟩
   · have count : (rangeEvents expand 0x1e4 7 ready).length = 7 := by
@@ -65,6 +66,19 @@ theorem leave_loop {base s b prk info length head events}
     rw [memory]
     exact inv.frame p outsideStack outsideScratch outsideOutput
   · rw [exitShape, readyPC, show ready.sp = localStack s from inv.sp]
+
+theorem leave_loop {base s b prk info length head events}
+    (c : ExpandCall base s b prk info length) (room : ExpandRoom b info length)
+    (prior : LinkedExecution base s events head)
+    (inv : LoopInvariant base b s head prk info length (hkdfBlockCount length))
+    (success : expandStatus b prk info length = 0) :
+    ∃ out obs, LinkedExecution base head obs out ∧ obs.length ≤ 10 ∧
+      ExpandResult b s out prk info length (fun _ => True) ∧
+      obs = (rangeEvents expand 0xe8 2 head ++ rangeEvents expand 0x1e0 1 (loopGuard head)) ++
+        frameReturnEvents (routineAddress base expand + 0x1e4#64) (localStack s) 192#64 (s.readReg64 .lr) := by
+  obtain ⟨out, obs, ran, fields⟩ :=
+    c.localMemory.leave_loop room prior.grants (prior.keeps_code _ c.executable) inv success
+  exact ⟨out, obs, ran.to_linked (by simp [localBodies]), fields⟩
 
 theorem ExpandCall.execution {base s b prk info length} (c : ExpandCall base s b prk info length) :
     ∃ out events, LinkedExecution base s events out ∧ events.length ≤ expandStepBound prk.bytes.size info.bytes.size ∧

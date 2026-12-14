@@ -9,6 +9,8 @@ open Crypto.HMACSHA256.ARM64 (Addr LinkedExecution routineAddress copyRoutine co
   copyDestination copyCount copy_payload copyWidth frameMem read64_eq_of_cells rangeEvents copyPayloadEvents)
 open EthLib.Cryptography.Hash
 
+open Crypto.HMACSHA256.ARM64 (GrantsPreserved localBodies copy_payload_routine CopyCompatible)
+
 set_option maxRecDepth 8192
 set_option maxHeartbeats 5200000
 
@@ -53,11 +55,12 @@ structure OutputObservations (base : Addr) (b : ExpandBuffers) (s ready : Arm64.
       (localStack s + 160#64) (b.output.base + BitVec.ofNat 64 (24 + 32 * iteration))
       (min (length - 32 * iteration) 32)) ++ rangeEvents expand 0x1d4 3 copied
 
-theorem ExpandCall.copy_output {base s b prk info length iteration head ready events}
-    (c : ExpandCall base s b prk info length) (room : ExpandRoom b info length)
-    (prior : LinkedExecution base s events ready) (d : DigestReady base b s head ready prk info length iteration)
+theorem ExpandLocalMemory.copy_output {base s b prk info length iteration head ready code}
+    (c : ExpandLocalMemory base s b prk info length code) (room : ExpandRoom b info length)
+    (grants : GrantsPreserved s.mem ready.mem)
+    (loaded : (expandProgram base).CodeLoaded ready.mem) (d : DigestReady base b s head ready prk info length iteration)
     (more : iteration < hkdfBlockCount length) :
-    ∃ out obs, LinkedExecution base ready obs out ∧ obs.length ≤ 80 ∧
+    ∃ out obs, ProfileExpandLocal base ready obs out ∧ obs.length ≤ 80 ∧
       LoopInvariant base b s out prk info length (iteration + 1) ∧
       Nonempty (OutputObservations base b s ready length iteration obs) := by
   let progress := 32 * iteration
@@ -82,9 +85,9 @@ theorem ExpandCall.copy_output {base s b prk info length iteration head ready ev
     (d.regs ⟨7, by decide⟩).trans d.beforeBlock.produced
   have outputPtr : ready.readReg64 .x27 = b.output.base + 24#64 :=
     (d.regs ⟨8, by decide⟩).trans d.beforeBlock.outputPtr
-  have setup := expand_range d.pc (by decide) (prior.keeps_code _ c.executable)
+  have setup := profile_expand_range d.pc (by decide) loaded
     (by decide +kernel) (expand_output_copy_arguments ready) d.live
-  have through := prior.append setup.1
+  have through := grants.trans setup.1.entry_grants
   have position : copier.pc = routineAddress base (copyRoutine .hkdfOutput) + BitVec.ofNat 64 (copyOffset .hkdfOutput true) := by
     change ready.pc + 24#64 = routineAddress base expand + 0x1a8#64
     rw [d.pc, BitVec.add_assoc]
@@ -105,7 +108,8 @@ theorem ExpandCall.copy_output {base s b prk info length iteration head ready ev
     · simp [small, amount, Nat.min_eq_right (Nat.le_of_not_gt small)]
   let readyDigest := copier
   obtain ⟨copied, copyRun, copyCounted, nextPC, _, bytes, frame, registers, nonmem, _, _⟩ :=
-    copy_payload .hkdfOutput base readyDigest amount position (through.keeps_code _ c.executable) d.live
+    copy_payload_routine .hkdfOutput expand (routineAddress base expand) (CopyCompatible.refl .hkdfOutput)
+      readyDigest amount position (setup.1.keeps_code loaded) d.live
       desired (by omega)
       (by
         intro i hi
@@ -119,10 +123,10 @@ theorem ExpandCall.copy_output {base s b prk info length iteration head ready ev
       (by
         intro w i fits
         rw [src, BitVec.add_assoc, ← BitVec.ofNat_add]
-        exact through.grants.read _ _ (c.local_read _ _ (by omega)))
+        exact through.read _ _ (c.local_read _ _ (by omega)))
       (by
         intro w i fits
-        rw [dst, through.grants.write]
+        rw [dst, through.write]
         change s.mem.canWrite (b.output.base + BitVec.ofNat 64 (24 + progress) + BitVec.ofNat 64 i) _ = true
         rw [BitVec.add_assoc, ← BitVec.ofNat_add]
         exact caller_region_write _ b.output c.valid.output c.outputWrite _ _ (by omega))
@@ -133,9 +137,9 @@ theorem ExpandCall.copy_output {base s b prk info length iteration head ready ev
     rfl
   have sameSP : copied.sp = localStack s := (congrArg Arm64.State.sp nonmem).trans d.sp
   have alive : copied.status = .Running := (congrArg Arm64.State.status nonmem).trans d.live
-  have recorded := through.append copyRun
+  have recorded := copyRun.keeps_code (setup.1.keeps_code loaded)
   let out := stepCounter copied
-  have returned := expand_range copyPC (by decide) (recorded.keeps_code _ c.executable)
+  have returned := profile_expand_range copyPC (by decide) recorded
     (by decide +kernel) (expand_step_counter copied) alive
   have next : out.pc = routineAddress base expand + 0xe8#64 := by
     change copied.pc - 236#64 = _
@@ -288,5 +292,16 @@ theorem ExpandCall.copy_output {base s b prk info length iteration head ready ev
     exact (afterFrame p (fun hit => offOutput
       (regionSlice_subset _ (24 + progress) amount 8 (16 + length) c.valid.output (by omega)
         (by omega) (by omega) p hit))).trans (d.frame p offStack offScratch offOutput)
+
+theorem ExpandCall.copy_output {base s b prk info length iteration head ready events}
+    (c : ExpandCall base s b prk info length) (room : ExpandRoom b info length)
+    (prior : LinkedExecution base s events ready) (d : DigestReady base b s head ready prk info length iteration)
+    (more : iteration < hkdfBlockCount length) :
+    ∃ out obs, LinkedExecution base ready obs out ∧ obs.length ≤ 80 ∧
+      LoopInvariant base b s out prk info length (iteration + 1) ∧
+      Nonempty (OutputObservations base b s ready length iteration obs) := by
+  obtain ⟨out, obs, ran, result⟩ :=
+    c.localMemory.copy_output room prior.grants (prior.keeps_code _ c.executable) d more
+  exact ⟨out, obs, ran.to_linked (by simp [localBodies]), result⟩
 
 end Crypto.HKDFSHA256.ARM64

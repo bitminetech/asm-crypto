@@ -5,7 +5,7 @@ namespace Crypto.HKDFSHA256.ARM64
 
 open Crypto.ARM64.Imported Crypto.Reference Crypto.Baseline
 open Crypto.HMACSHA256 (regionSlice regionSlice_valid regionSlice_inside regionSlice_subset regionSlices_disjoint)
-open Crypto.HMACSHA256.ARM64 (rangeEvents runRange Addr LinkedExecution routineAddress writeWords writeWords_word)
+open Crypto.HMACSHA256.ARM64 (rangeEvents runRange Addr LinkedExecution routineAddress writeWords writeWords_word GrantsPreserved localBodies)
 open EthLib.Cryptography.Hash
 
 set_option maxRecDepth 8192
@@ -17,10 +17,12 @@ private theorem word_at_write (m : Arm64.Memory) (a v : Addr) :
 
 /-- Initialize the output byte list and the first block's public registers.
 The key and the initial caller metadata have already been established. -/
-theorem ExpandCall.seed_loop {base s b prk info length ready events} (c : ExpandCall base s b prk info length)
-    (room : ExpandRoom b info length) (prior : LinkedExecution base s events ready)
+theorem ExpandLocalMemory.seed_loop {base s b prk info length ready code}
+    (c : ExpandLocalMemory base s b prk info length code)
+    (room : ExpandRoom b info length) (grants : GrantsPreserved s.mem ready.mem)
+    (loaded : (expandProgram base).CodeLoaded ready.mem)
     (state : ExpandInfoResult base b s ready prk info length) :
-    ∃ out obs, LinkedExecution base ready obs out ∧ obs.length = 12 ∧
+    ∃ out obs, ProfileExpandLocal base ready obs out ∧ obs.length = 12 ∧
       LoopInvariant base b s out prk info length 0 ∧
       obs = rangeEvents expand 0xb8 6 ready ++ rangeEvents expand 0xd0 6 (seedHeader ready) ∧
       runRange expand 0xb8 6 ready = some (seedHeader ready) := by
@@ -101,27 +103,27 @@ theorem ExpandCall.seed_loop {base s b prk info length ready events} (c : Expand
   have read : ready.mem.canRead (ready.readReg64 .x21) 8 = true := by
     rw [state.params.scratch]
     have got := caller_region_read _ b.scratch c.valid.scratch c.scratchRead 0 8 (by omega)
-    exact prior.grants.read _ _ (by simpa only [BitVec.add_zero] using got)
+    exact grants.read _ _ (by simpa only [BitVec.add_zero] using got)
   have writeOutput (off : Nat) (fit : off + 8 ≤ b.output.bytes) :
       ready.mem.canWrite (ready.readReg64 .x22 + BitVec.ofNat 64 off) 8 = true := by
-    rw [state.params.output, prior.grants.write]
+    rw [state.params.output, grants.write]
     exact caller_region_write _ b.output c.valid.output c.outputWrite off 8 fit
   have writeInner : ready.mem.canWrite (ready.readReg64 .x21 + 8#64) 8 = true := by
-    rw [state.params.scratch, prior.grants.write]
+    rw [state.params.scratch, grants.write]
     exact caller_region_write _ b.scratch c.valid.scratch c.scratchWrite 8 8 (by omega)
   have keptHeader : ((ready.mem.write64 (ready.readReg64 .x22 + 8#64) 24#64).write64
       (ready.readReg64 .x22 + 16#64) (ready.readReg64 .x23)).read64 (ready.readReg64 .x21) =
       ready.mem.read64 (ready.readReg64 .x21) := by
     rw [state.params.scratch, state.params.output, state.params.length]
     exact capIsolated
-  have header := expand_range state.pc (by decide) (prior.keeps_code _ c.executable)
+  have header := profile_expand_range state.pc (by decide) loaded
     (by decide +kernel) (expand_seed_header ready read (writeOutput 8 (by omega))
       (writeOutput 16 (by omega)) writeInner keptHeader) state.live
   have headerPC : tooled.pc = routineAddress base expand + 0xd0#64 := by
     change ready.pc + 24#64 = _
     rw [state.pc, BitVec.add_assoc]
     rfl
-  have initialized := expand_range headerPC (by decide) ((prior.append header.1).keeps_code _ c.executable)
+  have initialized := profile_expand_range headerPC (by decide) (header.1.keeps_code loaded)
     (by decide +kernel) (expand_seed_registers tooled) state.live
   have outPC : out.pc = routineAddress base expand + 0xe8#64 := by
     change tooled.pc + 24#64 = _
@@ -202,5 +204,16 @@ theorem ExpandCall.seed_loop {base s b prk info length ready events} (c : Expand
     · intro payload
       exact scratchOff (regionSlice_subset _ 128 info.bytes.size 8 (121 + info.bytes.size) c.valid.scratch
         (by decide) (by omega) (by omega) p payload)
+
+theorem ExpandCall.seed_loop {base s b prk info length ready events} (c : ExpandCall base s b prk info length)
+    (room : ExpandRoom b info length) (prior : LinkedExecution base s events ready)
+    (state : ExpandInfoResult base b s ready prk info length) :
+    ∃ out obs, LinkedExecution base ready obs out ∧ obs.length = 12 ∧
+      LoopInvariant base b s out prk info length 0 ∧
+      obs = rangeEvents expand 0xb8 6 ready ++ rangeEvents expand 0xd0 6 (seedHeader ready) ∧
+      runRange expand 0xb8 6 ready = some (seedHeader ready) := by
+  obtain ⟨out, obs, ran, result⟩ :=
+    c.localMemory.seed_loop room prior.grants (prior.keeps_code _ c.executable) state
+  exact ⟨out, obs, ran.to_linked (by simp [localBodies]), result⟩
 
 end Crypto.HKDFSHA256.ARM64

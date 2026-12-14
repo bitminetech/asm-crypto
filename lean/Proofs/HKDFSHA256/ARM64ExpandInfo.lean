@@ -5,7 +5,8 @@ namespace Crypto.HKDFSHA256.ARM64
 open Crypto.Reference Crypto.Baseline Crypto.ARM64.Imported
 open Crypto.HMACSHA256 (EncodedByteList regionSlice regionSlice_valid regionSlice_inside regionSlice_subset)
 open Crypto.HMACSHA256.ARM64 (Addr LinkedExecution CopySite copySource copyDestination copyCount copyWidth
-  copyRoutine copyOffset copyPayloadEvents copy_payload frameMem routineAddress rangeEvents runRange)
+  copyRoutine copyOffset copyPayloadEvents copy_payload_routine frameMem routineAddress rangeEvents runRange
+  GrantsPreserved localBodies CopyCompatible)
 
 set_option maxRecDepth 8192
 set_option maxHeartbeats 4400000
@@ -24,15 +25,12 @@ structure ExpandInfoResult (base : Addr) (b : ExpandBuffers) (s out : Arm64.Stat
   frame : ∀ p, ¬ b.stack.Contains p → ¬ (regionSlice b.scratch 128 info.bytes.size).Contains p →
     out.mem.cells p = s.mem.cells p
 
-theorem ExpandCall.local_contains {base s b prk info length} (c : ExpandCall base s b prk info length)
-    (offset : Nat) (fits : offset < 192) : b.stack.Contains (localStack s + BitVec.ofNat 64 offset) := by
-  rw [← c.local_address offset]
-  exact caller_region_contains_offset _ c.valid.stack _ (by rw [c.stack_bytes]; omega)
-
-theorem ExpandCall.copy_info {base s b prk info length ready events} (c : ExpandCall base s b prk info length)
-    (room : ExpandRoom b info length) (prior : LinkedExecution base s events ready)
+theorem ExpandLocalMemory.copy_info {base s b prk info length ready code}
+    (c : ExpandLocalMemory base s b prk info length code)
+    (room : ExpandRoom b info length) (grants : GrantsPreserved s.mem ready.mem)
+    (loaded : (expandProgram base).CodeLoaded ready.mem)
     (state : ExpandKeyResult base b s ready prk info length) :
-    ∃ out obs, LinkedExecution base ready obs out ∧
+    ∃ out obs, ProfileExpandLocal base ready obs out ∧
       obs.length ≤ 7 + 6 * (info.bytes.size / 8) + 5 * (info.bytes.size % 8) ∧
       ExpandInfoResult base b s out prk info length ∧
       obs = rangeEvents expand 0x7c 4 ready ++ copyPayloadEvents
@@ -52,8 +50,8 @@ theorem ExpandCall.copy_info {base s b prk info length ready events} (c : Expand
     exact state.frame p (fun stack => c.valid.stackInput.2.1 p ⟨stack, inside⟩)
   have offsetRead : ready.mem.canRead (ready.readReg64 .x20 + 8#64) 8 = true := by
     rw [state.params.info]
-    exact prior.grants.read _ _ (caller_region_read _ b.info c.valid.info c.infoRead 8 8 (by omega))
-  have setup := expand_range state.pc (by decide) (prior.keeps_code _ c.executable)
+    exact grants.read _ _ (caller_region_read _ b.info c.valid.info c.infoRead 8 8 (by omega))
+  have setup := profile_expand_range state.pc (by decide) loaded
     (by decide +kernel) (expand_info_copy_arguments ready offsetRead) state.live
   have position : copyState.pc = routineAddress base (copyRoutine .hkdfInfo) + BitVec.ofNat 64 (copyOffset .hkdfInfo true) := by
     change ready.pc + 16#64 = routineAddress base expand + 0x8c#64
@@ -78,9 +76,10 @@ theorem ExpandCall.copy_info {base s b prk info length ready events} (c : Expand
     have right := c.data.infoLayout.2.2.2
     omega
   have countBound : info.bytes.size < 2 ^ 64 := by have := c.data.infoLength; omega
-  have granted := prior.append setup.1
+  have granted := grants.trans setup.1.entry_grants
   obtain ⟨out, copy, steps, endPC, _, bytes, mem, nv, preserved, _, _⟩ :=
-    copy_payload .hkdfInfo base copyState info.bytes.size position (granted.keeps_code _ c.executable) state.live
+    copy_payload_routine .hkdfInfo expand (routineAddress base expand) (CopyCompatible.refl .hkdfInfo)
+      copyState info.bytes.size position (setup.1.keeps_code loaded) state.live
       count countBound
       (by
         intro i hi
@@ -91,11 +90,11 @@ theorem ExpandCall.copy_info {base s b prk info length ready events} (c : Expand
       (by
         intro w i fits
         rw [source, BitVec.add_assoc, ← BitVec.ofNat_add]
-        exact granted.grants.read _ _
+        exact granted.read _ _
           (caller_region_read _ b.info c.valid.info c.infoRead _ _ (by omega)))
       (by
         intro w i fits
-        rw [dest, granted.grants.write]
+        rw [dest, granted.write]
         change s.mem.canWrite (b.scratch.base + 128#64 + BitVec.ofNat 64 i) _ = true
         rw [BitVec.add_assoc, ← BitVec.ofNat_add]
         exact caller_region_write _ b.scratch c.valid.scratch c.scratchWrite _ _ (by omega))
@@ -156,5 +155,19 @@ theorem ExpandCall.copy_info {base s b prk info length ready events} (c : Expand
   · have place : copyState.pc = routineAddress base expand + 0x8c#64 := position
     rw [place, show copyState.sp = localStack s from state.sp, source, dest]
     rfl
+
+theorem ExpandCall.copy_info {base s b prk info length ready events} (c : ExpandCall base s b prk info length)
+    (room : ExpandRoom b info length) (prior : LinkedExecution base s events ready)
+    (state : ExpandKeyResult base b s ready prk info length) :
+    ∃ out obs, LinkedExecution base ready obs out ∧
+      obs.length ≤ 7 + 6 * (info.bytes.size / 8) + 5 * (info.bytes.size % 8) ∧
+      ExpandInfoResult base b s out prk info length ∧
+      obs = rangeEvents expand 0x7c 4 ready ++ copyPayloadEvents
+        (routineAddress base expand + 0x8c#64) (localStack s)
+        (b.info.base + BitVec.ofNat 64 info.offset) (b.scratch.base + 128#64) info.bytes.size ∧
+      runRange expand 0x7c 4 ready = some (infoCopyArguments ready) := by
+  obtain ⟨out, obs, ran, result⟩ :=
+    c.localMemory.copy_info room prior.grants (prior.keeps_code _ c.executable) state
+  exact ⟨out, obs, ran.to_linked (by simp [localBodies]), result⟩
 
 end Crypto.HKDFSHA256.ARM64

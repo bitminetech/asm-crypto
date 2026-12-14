@@ -10,6 +10,8 @@ open Crypto.HMACSHA256 (EncodedByteList regionSlice regionSlice_inside regionSli
 open Crypto.HMACSHA256.ARM64 (Addr LinkedExecution runRange routineAddress pad_bytes pad_preserves_gpr PadSite rangeEvents)
 open EthLib.Cryptography.Hash
 
+open Crypto.HMACSHA256.ARM64 (GrantsPreserved localBodies)
+
 set_option maxRecDepth 8192
 set_option maxHeartbeats 4700000
 
@@ -48,10 +50,11 @@ theorem ipad_byte (prk : ByteList) (i : Fin 64) :
   rw [getElem!_pos _ _ (by rw [Hmac.xorPad_size]; exact fits), Hmac.xorPad_getElem fits]
   rfl
 
-theorem ExpandCall.write_pad {base s b prk info length before events iteration}
-    (c : ExpandCall base s b prk info length) (room : ExpandRoom b info length)
-    (prior : LinkedExecution base s events before) (args : PadArguments base b s before prk info length iteration) :
-    ∃ out obs, LinkedExecution base before obs out ∧ obs.length = 16 ∧
+theorem ExpandLocalMemory.write_pad {base s b prk info length before code iteration}
+    (c : ExpandLocalMemory base s b prk info length code) (room : ExpandRoom b info length)
+    (grants : GrantsPreserved s.mem before.mem)
+    (loaded : (expandProgram base).CodeLoaded before.mem) (args : PadArguments base b s before prk info length iteration) :
+    ∃ out obs, ProfileExpandLocal base before obs out ∧ obs.length = 16 ∧
       out.pc = routineAddress base expand + 0x180#64 ∧ out.sp = localStack s ∧ out.status = .Running ∧
       (∀ i : Fin 10, out.readReg64 (.gpr (BitVec.ofNat 5 (19 + i.val))) =
         before.readReg64 (.gpr (BitVec.ofNat 5 (19 + i.val)))) ∧
@@ -70,10 +73,10 @@ theorem ExpandCall.write_pad {base s b prk info length before events iteration}
       before.mem.canRead (before.readReg64 PadSite.hkdf.source + BitVec.ofNat 64 (8 * i.val)) 8 = true := by
     change before.mem.canRead (before.readReg64 .x12 + BitVec.ofNat 64 (8 * i.val)) 8 = true
     rw [args.keyPointer, BitVec.add_assoc, ← BitVec.ofNat_add]
-    exact prior.grants.read _ _ (c.local_read (96 + 8 * i.val) 8 (by have := i.isLt; omega))
+    exact grants.read _ _ (c.local_read (96 + 8 * i.val) 8 (by have := i.isLt; omega))
   have write (i : Fin 8) :
       before.mem.canWrite (before.readReg64 .x8 + BitVec.ofNat 64 (8 * i.val)) 8 = true := by
-    rw [pointer, prior.grants.write]
+    rw [pointer, grants.write]
     change s.mem.canWrite (b.scratch.base + BitVec.ofNat 64 start + BitVec.ofNat 64 (8 * i.val)) 8 = true
     rw [BitVec.add_assoc, ← BitVec.ofNat_add]
     exact caller_region_write _ b.scratch c.valid.scratch c.scratchWrite _ 8 (by have := i.isLt; omega)
@@ -88,7 +91,7 @@ theorem ExpandCall.write_pad {base s b prk info length before events iteration}
       (fun hit => c.valid.stackScratch _ ⟨keyInside i, padInside _ hit⟩)
   obtain ⟨out, ran, payload, frame, sp, live, pc, _⟩ := pad_bytes before .hkdf read write noOverlap
   have code : runRange expand 0x140 16 before = some out := ran
-  have step := expand_range args.pc (by decide) (prior.keeps_code _ c.executable)
+  have step := profile_expand_range args.pc (by decide) loaded
     (by decide +kernel) code (live.trans args.live)
   have outPC : out.pc = routineAddress base expand + 0x180#64 := by
     rw [pc, args.pc, BitVec.add_assoc]
@@ -173,5 +176,19 @@ theorem ExpandCall.write_pad {base s b prk info length before events iteration}
       rw [BitVec.ofNat_add, ← BitVec.add_assoc] at same
       rw [show b.scratch.base + 8#64 + 120#64 = b.scratch.base + 128#64 from by rw [BitVec.add_assoc]; rfl]
       exact same.trans args.counter
+
+theorem ExpandCall.write_pad {base s b prk info length before events iteration}
+    (c : ExpandCall base s b prk info length) (room : ExpandRoom b info length)
+    (prior : LinkedExecution base s events before) (args : PadArguments base b s before prk info length iteration) :
+    ∃ out obs, LinkedExecution base before obs out ∧ obs.length = 16 ∧
+      out.pc = routineAddress base expand + 0x180#64 ∧ out.sp = localStack s ∧ out.status = .Running ∧
+      (∀ i : Fin 10, out.readReg64 (.gpr (BitVec.ofNat 5 (19 + i.val))) =
+        before.readReg64 (.gpr (BitVec.ofNat 5 (19 + i.val)))) ∧
+      EncodedByteList out.mem (b.scratch.base + 8#64) (hkdfBlockInner prk info iteration b.scratch.bytes) ∧
+      MemoryFrame (regionSlice b.scratch (if iteration = 0 then 64 else 32) 64).Contains before.mem out.mem ∧
+      obs = rangeEvents expand 0x140 16 before ∧ runRange expand 0x140 16 before = some out := by
+  obtain ⟨out, obs, ran, result⟩ :=
+    c.localMemory.write_pad room prior.grants (prior.keeps_code _ c.executable) args
+  exact ⟨out, obs, ran.to_linked (by simp [localBodies]), result⟩
 
 end Crypto.HKDFSHA256.ARM64

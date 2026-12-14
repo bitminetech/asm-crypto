@@ -1,4 +1,5 @@
 import Proofs.HKDFSHA256.ARM64ExpandResources
+import Proofs.HKDFSHA256.ARM64ExpandProfileFrame
 import Proofs.HKDFSHA256.ExpandLoop
 
 namespace Crypto.HKDFSHA256.ARM64
@@ -6,7 +7,7 @@ namespace Crypto.HKDFSHA256.ARM64
 open Crypto.ARM64.Imported Crypto.Baseline Crypto.Reference
 open Crypto.HMACSHA256 (regionSlice regionSlice_valid regionSlice_inside)
 open Crypto.HMACSHA256.ARM64 (Addr LinkedExecution decodeRange rangeEvents rangeSupported runRange
-  routineAddress enteredState frameMem stack_mask savedRegister writeWords_outside)
+  routineAddress enteredState frameMem stack_mask savedRegister writeWords_outside localBodies enter_code)
 
 set_option maxRecDepth 8192
 set_option maxHeartbeats 3100000
@@ -51,11 +52,11 @@ def capacityEvents (check : CapacityCheck) (s : Arm64.State) : List InstructionO
     if (s.mem.read64 (s.readReg64 check.pointer)).toNat < check.overhead.toNat then []
     else rangeEvents expand (check.offset + 12) 2 (capacityAvailable check s)
 
-theorem expand_capacity_checked (base : Addr) (check : CapacityCheck) (s : Arm64.State)
+theorem expand_capacity_local (base : Addr) (check : CapacityCheck) (s : Arm64.State)
     (pc : s.pc = routineAddress base expand + BitVec.ofNat 64 check.offset)
     (loaded : (expandProgram base).CodeLoaded s.mem) (live : s.status = .Running)
     (read : s.mem.canRead (s.readReg64 check.pointer) 8 = true) :
-    ∃ out events, LinkedExecution base s events out ∧
+    ∃ out events, ProfileExpandLocal base s events out ∧
       CapacityResult check s out (s.mem.read64 (s.readReg64 check.pointer)).toNat (s.readReg64 check.count).toNat ∧
       events.length ≤ 5 ∧ events = capacityEvents check s ∧
       out = (if (s.mem.read64 (s.readReg64 check.pointer)).toNat < check.overhead.toNat
@@ -65,7 +66,7 @@ theorem expand_capacity_checked (base : Addr) (check : CapacityCheck) (s : Arm64
   let count := (s.readReg64 check.count).toNat
   let mid := capacityAvailable check s
   have first := expand_capacity_available check s read
-  have available := expand_range pc (by cases check <;> decide) loaded (by cases check <;> decide +kernel) first live
+  have available := profile_expand_range pc (by cases check <;> decide) loaded (by cases check <;> decide +kernel) first live
   have width : overhead.toNat = check.overhead.toNat := by
     exact BitVec.toNat_setWidth_of_le (by decide)
   by_cases small : capacity.toNat < overhead.toNat
@@ -86,7 +87,7 @@ theorem expand_capacity_checked (base : Addr) (check : CapacityCheck) (s : Arm64
       exact congrArg (fun delta : Nat => s.pc + BitVec.ofNat 64 delta) (if_neg small)
     have nextPC : mid.pc = routineAddress base expand + BitVec.ofNat 64 (check.offset + 12) := by
       rw [next, pc, BitVec.ofNat_add, BitVec.add_assoc]
-    have latter := expand_range nextPC (by cases check <;> decide) (available.1.keeps_code _ loaded)
+    have latter := profile_expand_range nextPC (by cases check <;> decide) (available.1.keeps_code loaded)
       (by cases check <;> decide +kernel) (expand_capacity_counted check mid) live
     have remaining : (mid.readReg64 .x9).toNat = capacity.toNat - overhead.toNat := by
       have value : mid.readReg64 .x9 = capacity - overhead := by
@@ -115,6 +116,18 @@ theorem expand_capacity_checked (base : Addr) (check : CapacityCheck) (s : Arm64
     · have enough : ¬ (s.mem.read64 (s.readReg64 check.pointer)).toNat < check.overhead.toNat := width ▸ small
       rw [if_neg enough]
 
+theorem expand_capacity_checked (base : Addr) (check : CapacityCheck) (s : Arm64.State)
+    (pc : s.pc = routineAddress base expand + BitVec.ofNat 64 check.offset)
+    (loaded : (expandProgram base).CodeLoaded s.mem) (live : s.status = .Running)
+    (read : s.mem.canRead (s.readReg64 check.pointer) 8 = true) :
+    ∃ out events, LinkedExecution base s events out ∧
+      CapacityResult check s out (s.mem.read64 (s.readReg64 check.pointer)).toNat (s.readReg64 check.count).toNat ∧
+      events.length ≤ 5 ∧ events = capacityEvents check s ∧
+      out = (if (s.mem.read64 (s.readReg64 check.pointer)).toNat < check.overhead.toNat
+        then capacityAvailable check s else capacityCounted check (capacityAvailable check s)) := by
+  obtain ⟨out, events, path, details⟩ := expand_capacity_local base check s pc loaded live read
+  exact ⟨out, events, path.to_linked (by simp [localBodies]), details⟩
+
 theorem ExpandCall.saved_slice {base s b prk info length} (c : ExpandCall base s b prk info length) :
     savedFrame s = regionSlice b.stack 640 96 := by
   have exactSlice := c.local_region 0 96
@@ -136,6 +149,87 @@ theorem ExpandCall.spill_frame {base s b prk info length} (c : ExpandCall base s
   change (Crypto.HMACSHA256.ARM64.writeWords s.mem (localStack s) (fun i => s.readReg64 (savedRegister i)) 12).cells p =
     s.mem.cells p
   exact writeWords_outside _ _ _ 12 _ (caller_outside_delta (savedFrame s) c.saved_valid p outside)
+
+structure ExpandFront (base : Addr) (s : Arm64.State) (b : ExpandBuffers)
+    (prk info : ByteList) (length : Nat) (code : Addr → Prop) : Prop where
+  valid : b.Valid code
+  data : ExpandData b s.mem prk info length
+  pc : s.pc = routineAddress base expand
+  live : s.status = .Running
+  executable : (expandProgram base).CodeLoaded s.mem
+  stackAligned : s.sp.toNat % 16 = 0
+  local_alignment : (localStack s).toNat % 16 = 0
+  local_write : ∀ off n, off + n ≤ 192 →
+    s.mem.canWrite (localStack s + BitVec.ofNat 64 off) n = true
+  lengthAddress : b.length = s.readReg64 .x2
+  prkAddress : b.prk.base = s.readReg64 .x0
+  infoAddress : b.info.base = s.readReg64 .x1
+  scratchAddress : b.scratch.base = s.readReg64 .x3
+  outputAddress : b.output.base = s.readReg64 .x4
+  lengthRead : ∀ p, b.lengthRegion.Contains p → s.mem.canRead p 1 = true
+  infoRead : ∀ p, b.info.Contains p → s.mem.canRead p 1 = true
+  scratchRead : ∀ p, b.scratch.Contains p → s.mem.canRead p 1 = true
+  outputHeaderRead : s.mem.canRead b.output.base 8 = true
+  saved_inside : ∀ p, (savedFrame s).Contains p → b.stack.Contains p
+  spill_frame : ∀ p, ¬ (savedFrame s).Contains p →
+    (frameMem s 192#64).cells p = s.mem.cells p
+
+def ExpandCall.front {base s b prk info length} (c : ExpandCall base s b prk info length) :
+    ExpandFront base s b prk info length (expandCode base) where
+  valid := c.valid
+  data := c.data
+  pc := c.pc
+  live := c.live
+  executable := c.executable
+  stackAligned := c.stackAligned
+  local_alignment := c.local_alignment
+  local_write := c.local_write
+  lengthAddress := congrArg ExpandBuffers.length c.buffers
+  prkAddress := congrArg (fun b : ExpandBuffers => b.prk.base) c.buffers
+  infoAddress := congrArg (fun b : ExpandBuffers => b.info.base) c.buffers
+  scratchAddress := congrArg (fun b : ExpandBuffers => b.scratch.base) c.buffers
+  outputAddress := congrArg (fun b : ExpandBuffers => b.output.base) c.buffers
+  lengthRead := c.lengthRead
+  infoRead := c.infoRead
+  scratchRead := c.scratchRead
+  outputHeaderRead := c.outputHeaderRead
+  saved_inside := c.saved_inside
+  spill_frame := c.spill_frame
+
+structure ExpandLocalMemory (base : Addr) (s : Arm64.State) (b : ExpandBuffers)
+    (prk info : ByteList) (length : Nat) (code : Addr → Prop) : Prop
+    extends ExpandFront base s b prk info length code where
+  scratchWrite : ∀ p, b.scratch.Contains p → s.mem.canWrite p 1 = true
+  outputWrite : ∀ p, b.output.Contains p → s.mem.canWrite p 1 = true
+  local_contains : ∀ off, off < 192 → b.stack.Contains (localStack s + BitVec.ofNat 64 off)
+  local_read : ∀ off n, off + n ≤ 192 →
+    s.mem.canRead (localStack s + BitVec.ofNat 64 off) n = true
+  saved_valid : (savedFrame s).Valid
+
+theorem ExpandCall.local_contains {base s b prk info length} (c : ExpandCall base s b prk info length)
+    (offset : Nat) (fits : offset < 192) : b.stack.Contains (localStack s + BitVec.ofNat 64 offset) := by
+  rw [← c.local_address offset]
+  exact caller_region_contains_offset _ c.valid.stack _ (by rw [c.stack_bytes]; omega)
+
+def ExpandCall.localMemory {base s b prk info length} (c : ExpandCall base s b prk info length) :
+    ExpandLocalMemory base s b prk info length (expandCode base) where
+  toExpandFront := c.front
+  scratchWrite := c.scratchWrite
+  outputWrite := c.outputWrite
+  local_contains := c.local_contains
+  local_read := c.local_read
+  saved_valid := c.saved_valid
+
+theorem ExpandFront.code_entry {base s b prk info length} (c : ExpandFront base s b prk info length code) :
+    ProfileExpandLocal base s (rangeEvents expand 0 7 s) (enteredState s 192#64) := by
+  have ran : runRange expand 0 7 s = some (enteredState s 192#64) := by
+    rw [runRange, expand_save_decoded, Option.map_some, enter_code]
+    · simp [Arm64.State.spAligned, stack_mask _ c.stackAligned]
+    · exact stack_mask _ c.local_alignment
+    · intro i
+      exact c.local_write (8 * i.val) 8 (by have := i.isLt; omega)
+  exact (profile_expand_range (by simpa using c.pc) (by decide) c.executable (by decide +kernel)
+    ran c.live).1
 
 theorem ExpandCall.code_entry {base s b prk info length} (c : ExpandCall base s b prk info length) :
     LinkedExecution base s (rangeEvents expand 0 7 s) (enteredState s 192#64) := by
@@ -159,21 +253,21 @@ structure ExpandParameters (b : ExpandBuffers) (s : Arm64.State) (length : Nat) 
   output : s.readReg64 .x22 = b.output.base
   length : s.readReg64 .x23 = BitVec.ofNat 64 length
 
-theorem ExpandCall.arguments {base s b prk info length} (c : ExpandCall base s b prk info length) :
+theorem ExpandFront.arguments {base s b prk info length} (c : ExpandFront base s b prk info length code) :
     let saved := enteredState s 192#64
     let args := argumentState saved
-    LinkedExecution base s (rangeEvents expand 0 7 s ++ rangeEvents expand 0x1c 5 saved) args ∧
+    ProfileExpandLocal base s (rangeEvents expand 0 7 s ++ rangeEvents expand 0x1c 5 saved) args ∧
       ExpandParameters b args length ∧ args.pc = routineAddress base expand + 0x30#64 ∧
       args.mem = frameMem s 192#64 ∧ args.sp = localStack s ∧ args.status = .Running := by
   let saved := enteredState s 192#64
   let args := argumentState saved
   have addr : saved.readReg64 .x2 = b.length := by
     rw [show saved.readReg64 .x2 = s.readReg64 .x2 from prologue_register s 2 (by decide)]
-    exact (congrArg ExpandBuffers.length c.buffers).symm
+    exact c.lengthAddress.symm
   have sizeLength : b.lengthRegion.bytes = 8 := rfl
   have read : saved.mem.canRead (saved.readReg64 .x2) 8 = true := by
     rw [addr]
-    exact c.code_entry.grants.read _ _
+    exact c.code_entry.entry_grants.read _ _
       (caller_region_read _ b.lengthRegion c.valid.length c.lengthRead 0 8 (by rw [sizeLength]) |>
         fun h => by simpa [ExpandBuffers.lengthRegion] using h)
   have mem : saved.mem = frameMem s 192#64 := rfl
@@ -192,23 +286,32 @@ theorem ExpandCall.arguments {base s b prk info length} (c : ExpandCall base s b
     change saved.pc + 20#64 = _
     rw [pc, BitVec.add_assoc]
     rfl
-  have loaded := c.code_entry.keeps_code _ c.executable
-  have ran := (expand_range pc (by decide) loaded (by decide +kernel) (expand_arguments saved read) c.live).1
+  have loaded := c.code_entry.keeps_code c.executable
+  have ran := (profile_expand_range pc (by decide) loaded (by decide +kernel) (expand_arguments saved read) c.live).1
   have params : ExpandParameters b args length := by
     refine ⟨?_, ?_, ?_, ?_, lengthWord⟩
     · change saved.readReg64 .x0 = _
       rw [show saved.readReg64 .x0 = s.readReg64 .x0 from prologue_register s 0 (by decide)]
-      exact (congrArg (fun b : ExpandBuffers => b.prk.base) c.buffers).symm
+      exact c.prkAddress.symm
     · change saved.readReg64 .x1 = _
       rw [show saved.readReg64 .x1 = s.readReg64 .x1 from prologue_register s 1 (by decide)]
-      exact (congrArg (fun b : ExpandBuffers => b.info.base) c.buffers).symm
+      exact c.infoAddress.symm
     · change saved.readReg64 .x3 = _
       rw [show saved.readReg64 .x3 = s.readReg64 .x3 from prologue_register s 3 (by decide)]
-      exact (congrArg (fun b : ExpandBuffers => b.scratch.base) c.buffers).symm
+      exact c.scratchAddress.symm
     · change saved.readReg64 .x4 = _
       rw [show saved.readReg64 .x4 = s.readReg64 .x4 from prologue_register s 4 (by decide)]
-      exact (congrArg (fun b : ExpandBuffers => b.output.base) c.buffers).symm
+      exact c.outputAddress.symm
   exact ⟨c.code_entry.append ran, params, next, rfl, rfl, c.live⟩
+
+theorem ExpandCall.arguments {base s b prk info length} (c : ExpandCall base s b prk info length) :
+    let saved := enteredState s 192#64
+    let args := argumentState saved
+    LinkedExecution base s (rangeEvents expand 0 7 s ++ rangeEvents expand 0x1c 5 saved) args ∧
+      ExpandParameters b args length ∧ args.pc = routineAddress base expand + 0x30#64 ∧
+      args.mem = frameMem s 192#64 ∧ args.sp = localStack s ∧ args.status = .Running := by
+  obtain ⟨path, fields⟩ := c.front.arguments
+  exact ⟨path.to_linked (by simp [localBodies]), fields⟩
 
 theorem ExpandParameters.preserved {b before out length check capacity count}
     (params : ExpandParameters b before length) (result : CapacityResult check before out capacity count) :
@@ -234,7 +337,7 @@ structure PreflightResult (base : Addr) (b : ExpandBuffers) (s out : Arm64.State
     | status + 1 => out.pc = routineAddress base expand + 0x1e4#64 ∧
         out.readReg64 .x0 = BitVec.ofNat 64 (status + 1)
 
-theorem word_preserved_outside_frame {base s b prk info length} (c : ExpandCall base s b prk info length)
+theorem ExpandFront.word_preserved {base s b prk info length} (c : ExpandFront base s b prk info length code)
     (r : Region) (valid : r.Valid) (away : b.stack.Disjoint r) (off : Nat) (fits : off + 8 ≤ r.bytes) :
     (frameMem s 192#64).read64 (r.base + BitVec.ofNat 64 off) = s.mem.read64 (r.base + BitVec.ofNat 64 off) := by
   apply Crypto.HMACSHA256.ARM64.read64_eq_of_cells
@@ -243,6 +346,11 @@ theorem word_preserved_outside_frame {base s b prk info length} (c : ExpandCall 
   apply c.spill_frame
   intro inside
   exact away _ ⟨c.saved_inside _ inside, caller_region_contains_offset r valid _ (by have := i.isLt; omega)⟩
+
+theorem word_preserved_outside_frame {base s b prk info length} (c : ExpandCall base s b prk info length)
+    (r : Region) (valid : r.Valid) (away : b.stack.Disjoint r) (off : Nat) (fits : off + 8 ≤ r.bytes) :
+    (frameMem s 192#64).read64 (r.base + BitVec.ofNat 64 off) = s.mem.read64 (r.base + BitVec.ofNat 64 off) :=
+  c.front.word_preserved r valid away off fits
 
 def preflightEvents (b : ExpandBuffers) (s : Arm64.State) (info : ByteList) (length : Nat) :
     List InstructionObservation :=
@@ -257,19 +365,19 @@ def preflightEvents (b : ExpandBuffers) (s : Arm64.State) (info : ByteList) (len
       if b.scratch.bytes < hkdfExpandScratchRequired info then [] else capacityEvents .output scratchChecked
 
 set_option maxHeartbeats 4800000 in
-theorem ExpandCall.preflight {base s b prk info length} (c : ExpandCall base s b prk info length) :
-    ∃ out events, LinkedExecution base s events out ∧ events.length ≤ 28 ∧
+theorem ExpandFront.preflight {base s b prk info length} (c : ExpandFront base s b prk info length code) :
+    ∃ out events, ProfileExpandLocal base s events out ∧ events.length ≤ 28 ∧
       PreflightResult base b s out prk info length ∧ events = preflightEvents b s info length := by
   let args := argumentState (enteredState s 192#64)
   obtain ⟨start, params, pc, mem, stack, live⟩ := c.arguments
   have spAt : args.sp = localStack s := stack
   have memAt : args.mem = frameMem s 192#64 := mem
-  have first := expand_range pc (by decide) (start.keeps_code _ c.executable)
+  have first := profile_expand_range pc (by decide) (start.keeps_code c.executable)
     (by decide +kernel) (expand_length_guard args) live
   let checked := lengthChecked args
   have lengthCmp : (args.readReg64 .x23).toNat = length := by
     rw [params.length, BitVec.toNat_ofNat, Nat.mod_eq_of_lt c.data.lengthSize]
-  have before : LinkedExecution base s _ checked := start.append first.1
+  have before : ProfileExpandLocal base s _ checked := start.append first.1
   have startCount : (rangeEvents expand 0 7 s ++ rangeEvents expand 0x1c 5 (enteredState s 192#64)).length = 12 := by
     simp [rangeEvents, expand_save_decoded, Crypto.HMACSHA256.ARM64.saveCode]
     rfl
@@ -295,33 +403,33 @@ theorem ExpandCall.preflight {base s b prk info length} (c : ExpandCall base s b
     omega
   have infoRead : checked.mem.canRead (checked.readReg64 .x20 + 16#64) 8 = true := by
     rw [checkedParams.info]
-    exact before.grants.read _ _ (caller_region_read _ b.info c.valid.info c.infoRead 16 8 infoFits)
+    exact before.entry_grants.read _ _ (caller_region_read _ b.info c.valid.info c.infoRead 16 8 infoFits)
   let metadata := infoChecked checked
   have metadataPC : metadata.pc = routineAddress base expand + 0x48#64 := by
     change checked.pc + 8#64 = _
     rw [checkedPC, if_neg large, BitVec.add_assoc]
     rfl
-  have infoRan := expand_range (by rw [checkedPC, if_neg large]) (by decide)
-    (before.keeps_code _ c.executable) (by decide +kernel) (expand_read_info_count checked infoRead) live
-  have beforeScratch : LinkedExecution base s _ metadata := before.append infoRan.1
+  have infoRan := profile_expand_range (by rw [checkedPC, if_neg large]) (by decide)
+    (before.keeps_code c.executable) (by decide +kernel) (expand_read_info_count checked infoRead) live
+  have beforeScratch : ProfileExpandLocal base s _ metadata := before.append infoRan.1
   have metaParams : ExpandParameters b metadata length :=
     ⟨checkedParams.prk, checkedParams.info, checkedParams.scratch, checkedParams.output, checkedParams.length⟩
   have infoWord : metadata.readReg64 .x25 = BitVec.ofNat 64 info.bytes.size := by
     change checked.mem.read64 (checked.readReg64 .x20 + 16#64) = _
     rw [checkedParams.info, show checked.mem = frameMem s 192#64 from memAt,
-      word_preserved_outside_frame c b.info c.valid.info c.valid.stackInput.2.1 16 infoFits]
+      c.word_preserved b.info c.valid.info c.valid.stackInput.2.1 16 infoFits]
     exact c.data.infoBytes.count
   have infoLen : info.bytes.size < 2 ^ 64 := by have := c.data.infoLength; omega
   have scratchRead : metadata.mem.canRead (metadata.readReg64 .x21) 8 = true := by
     rw [metaParams.scratch]
-    exact beforeScratch.grants.read _ _ (by
+    exact beforeScratch.entry_grants.read _ _ (by
       simpa only [BitVec.add_zero] using caller_region_read _ b.scratch c.valid.scratch c.scratchRead 0 8
         c.data.scratchMin)
   obtain ⟨scratchChecked, scratchEvents, scratchRan, scratchResult, scratchBound, scratchObs, scratchStateEq⟩ :=
-    expand_capacity_checked base .scratch metadata metadataPC (beforeScratch.keeps_code _ c.executable) live scratchRead
+    expand_capacity_local base .scratch metadata metadataPC (beforeScratch.keeps_code c.executable) live scratchRead
   have scratchAt : metadata.mem.read64 b.scratch.base = BitVec.ofNat 64 b.scratch.bytes := by
     change (frameMem s 192#64).read64 b.scratch.base = _
-    have kept := word_preserved_outside_frame c b.scratch c.valid.scratch c.valid.stackScratch 0 c.data.scratchMin
+    have kept := c.word_preserved b.scratch c.valid.scratch c.valid.stackScratch 0 c.data.scratchMin
     rw [show (frameMem s 192#64).read64 b.scratch.base = _ from by simpa only [BitVec.add_zero] using kept]
     exact c.data.scratchBytes
   have scratchCheck : CapacityResult .scratch metadata scratchChecked b.scratch.bytes info.bytes.size := by
@@ -347,13 +455,13 @@ theorem ExpandCall.preflight {base s b prk info length} (c : ExpandCall base s b
     · simp only [preflightEvents, if_neg large, if_pos shortScratch, List.append_nil, scratchObs, List.append_assoc, checked, metadata, args]
   have outputRead : scratchChecked.mem.canRead (scratchChecked.readReg64 .x22) 8 = true := by
     rw [paramsScratch.output]
-    exact throughScratch.grants.read _ _ c.outputHeaderRead
+    exact throughScratch.entry_grants.read _ _ c.outputHeaderRead
   obtain ⟨out, outputEvents, outputRan, outputResult, outputBound, outputObs, _⟩ :=
-    expand_capacity_checked base .output scratchChecked (by rw [scratchPC, if_neg shortScratch]; rfl)
-      (throughScratch.keeps_code _ c.executable) liveScratch outputRead
+    expand_capacity_local base .output scratchChecked (by rw [scratchPC, if_neg shortScratch]; rfl)
+      (throughScratch.keeps_code c.executable) liveScratch outputRead
   have outputAt : scratchChecked.mem.read64 b.output.base = BitVec.ofNat 64 b.output.bytes := by
     rw [memScratch]
-    have kept := word_preserved_outside_frame c b.output c.valid.output c.valid.stackOutput 0 c.data.outputMin
+    have kept := c.word_preserved b.output c.valid.output c.valid.stackOutput 0 c.data.outputMin
     rw [show (frameMem s 192#64).read64 b.output.base = _ from by simpa only [BitVec.add_zero] using kept]
     exact c.data.outputBytes
   have outputCheck : CapacityResult .output scratchChecked out b.output.bytes length := by
@@ -385,5 +493,11 @@ theorem ExpandCall.preflight {base s b prk info length} (c : ExpandCall base s b
     have observedState : scratchChecked = capacityCounted .scratch (capacityAvailable .scratch metadata) :=
       scratchStateEq.trans (if_neg enough)
     rw [observedState]
+
+theorem ExpandCall.preflight {base s b prk info length} (c : ExpandCall base s b prk info length) :
+    ∃ out events, LinkedExecution base s events out ∧ events.length ≤ 28 ∧
+      PreflightResult base b s out prk info length ∧ events = preflightEvents b s info length := by
+  obtain ⟨out, events, path, data⟩ := c.front.preflight
+  exact ⟨out, events, path.to_linked (by simp [localBodies]), data⟩
 
 end Crypto.HKDFSHA256.ARM64

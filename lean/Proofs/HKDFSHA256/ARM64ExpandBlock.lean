@@ -6,13 +6,13 @@ namespace Crypto.HKDFSHA256.ARM64
 open Crypto.ARM64.Imported Crypto.Reference Crypto.Baseline
 open Crypto.HMACSHA256 (EncodedByteList regionSlice regionSlice_valid regionSlice_inside
   regionSlice_subset regionSlices_disjoint)
-open Crypto.HMACSHA256.ARM64 (Addr LinkedExecution routineAddress finishStepBound rangeEvents runRange FinishBody enteredState)
+open Crypto.HMACSHA256.ARM64 (Addr LinkedExecution routineAddress finishStepBound rangeEvents runRange FinishBody enteredState GrantsPreserved localBodies)
 open EthLib.Cryptography.Hash
 
 set_option maxRecDepth 8192
 set_option maxHeartbeats 6200000
 
-private theorem ExpandCall.setup_keeps_info {base s b prk info length} (c : ExpandCall base s b prk info length)
+private theorem ExpandLocalMemory.setup_keeps_info {base s b prk info length code} (c : ExpandLocalMemory base s b prk info length code)
     (room : ExpandRoom b info length) (iteration : Nat) (i : Fin info.bytes.size) :
     ¬ iterationSetup b info iteration (b.scratch.base + 128#64 + BitVec.ofNat 64 i.val) := by
   have capacity : 129 + info.bytes.size ≤ b.scratch.bytes := room.scratch
@@ -27,7 +27,7 @@ private theorem ExpandCall.setup_keeps_info {base s b prk info length} (c : Expa
       (by rfl) (by omega) _ ⟨point, on⟩
   · exact regionSlices_disjoint _ 96 _ 128 info.bytes.size c.valid.scratch (by omega) (by omega) _ ⟨on, point⟩
 
-private theorem ExpandCall.setup_keeps_size {base s b prk info length} (c : ExpandCall base s b prk info length)
+private theorem ExpandLocalMemory.setup_keeps_size {base s b prk info length code} (c : ExpandLocalMemory base s b prk info length code)
     (room : ExpandRoom b info length) (iteration : Nat) (p : Addr)
     (inSize : (regionSlice b.scratch 8 8).Contains p) : ¬ iterationSetup b info iteration p := by
   have capacity : 129 + info.bytes.size ≤ b.scratch.bytes := room.scratch
@@ -58,11 +58,12 @@ structure InnerObservations (head message : Arm64.State) (iteration : Nat)
   padRun : runRange expand 0x140 16 padStart = some message
   shape : events = (headerEvents ++ addressEvents) ++ rangeEvents expand 0x140 16 padStart
 
-private theorem ExpandCall.inner_format {base s b prk info length head events iteration}
-    (c : ExpandCall base s b prk info length) (room : ExpandRoom b info length)
-    (prior : LinkedExecution base s events head) (inv : LoopInvariant base b s head prk info length iteration)
+theorem ExpandLocalMemory.inner_format {base s b prk info length head code iteration}
+    (c : ExpandLocalMemory base s b prk info length code) (room : ExpandRoom b info length)
+    (grants : GrantsPreserved s.mem head.mem)
+    (loaded : (expandProgram base).CodeLoaded head.mem) (inv : LoopInvariant base b s head prk info length iteration)
     (more : iteration < hkdfBlockCount length) :
-    ∃ out obs, LinkedExecution base head obs out ∧ obs.length ≤ 32 ∧
+    ∃ out obs, ProfileExpandLocal base head obs out ∧ obs.length ≤ 32 ∧
       out.pc = routineAddress base expand + 0x180#64 ∧ out.sp = localStack s ∧
       out.status = .Running ∧ LoopRegisters head out ∧
       EncodedByteList out.mem (b.scratch.base + 8#64) (hkdfBlockInner prk info iteration b.scratch.bytes) ∧
@@ -72,10 +73,10 @@ private theorem ExpandCall.inner_format {base s b prk info length head events it
       MemoryFrame (expandScratchWritten b info).Contains head.mem out.mem ∧
       Nonempty (InnerObservations head out iteration obs) := by
   obtain ⟨header, headerObs, headerRun, headerCount, headerPC, headerSP, headerLive, headerRegs,
-    headerOffset, headerBytes, tag, headerFrame, headerTrace⟩ := c.prepare_header room prior inv more
+    headerOffset, headerBytes, tag, headerFrame, headerTrace⟩ := c.prepare_header room grants loaded inv more
   obtain ⟨padStart, addressObs, addressRun, addressCount, addressPC, addressSP, addressLive, addressRegs,
     padPtr, keyPtr, previous, addressFrame, addressTrace⟩ :=
-    c.setup_addresses room (prior.append headerRun) headerPC headerSP headerLive headerRegs
+    c.setup_addresses room (grants.trans headerRun.entry_grants) (headerRun.keeps_code loaded) headerPC headerSP headerLive headerRegs
       ((headerRegs ⟨2, by decide⟩).trans inv.parameters.scratch)
   have cap : 129 + info.bytes.size ≤ b.scratch.bytes := room.scratch
   have previousCount : (if iteration = 0 then 0 else 32) ≤ 32 := by split <;> decide
@@ -134,7 +135,7 @@ private theorem ExpandCall.inner_format {base s b prk info length head events it
       (stableHeader 16 (by decide)).trans headerOffset, (stableHeader 24 (by decide)).trans headerBytes,
       prevAt, infoAt, tagAt⟩
   obtain ⟨out, padObs, padRun, padCount, outPC, outSP, outLive, padRegs, encoded, padFrame, padShape, padEffect⟩ :=
-    c.write_pad room ((prior.append headerRun).append addressRun) padArgs
+    c.write_pad room (grants.trans (headerRun.append addressRun).entry_grants) ((headerRun.append addressRun).keeps_code loaded) padArgs
   let start := if iteration = 0 then 64 else 32
   have startRange : 32 ≤ start ∧ start ≤ 64 := by dsimp [start]; split <;> decide
   have padSubset (p : Addr) :
@@ -171,6 +172,23 @@ private theorem ExpandCall.inner_format {base s b prk info length head events it
       0 (by change 8 ≤ 8; decide)
     simp only [regionSlice, BitVec.add_zero] at r
     exact r.trans size
+
+private theorem ExpandCall.inner_format {base s b prk info length head events iteration}
+    (c : ExpandCall base s b prk info length) (room : ExpandRoom b info length)
+    (prior : LinkedExecution base s events head) (inv : LoopInvariant base b s head prk info length iteration)
+    (more : iteration < hkdfBlockCount length) :
+    ∃ out obs, LinkedExecution base head obs out ∧ obs.length ≤ 32 ∧
+      out.pc = routineAddress base expand + 0x180#64 ∧ out.sp = localStack s ∧
+      out.status = .Running ∧ LoopRegisters head out ∧
+      EncodedByteList out.mem (b.scratch.base + 8#64) (hkdfBlockInner prk info iteration b.scratch.bytes) ∧
+      (∀ i : Fin info.bytes.size, out.mem.read8 (b.scratch.base + 128#64 + BitVec.ofNat 64 i.val) =
+        info.bytes[i.val]!.toBitVec) ∧
+      out.mem.read64 (b.scratch.base + 8#64) = BitVec.ofNat 64 (b.scratch.bytes - 8) ∧
+      MemoryFrame (expandScratchWritten b info).Contains head.mem out.mem ∧
+      Nonempty (InnerObservations head out iteration obs) := by
+  obtain ⟨out, obs, ran, result⟩ :=
+    c.localMemory.inner_format room prior.grants (prior.keeps_code _ c.executable) inv more
+  exact ⟨out, obs, ran.to_linked (by simp [localBodies]), result⟩
 
 structure BlockObservations (base : Addr) (b : ExpandBuffers) (s head : Arm64.State) (prk info : ByteList)
     (length iteration : Nat) (events : List InstructionObservation) where
