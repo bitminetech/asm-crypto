@@ -6,12 +6,10 @@ namespace Crypto.BlsFp12Square.RISCV64
 open Crypto.AES128CTR.RISCV64 (Op)
 open Crypto.P256.ModAdd.RISCV64.Linked (checkFragment)
 
-def stages := plan.zip riscvCallOffsets
-
 def argumentBytes (site : Site) := ((arguments site).map Op.width).sum
 
 def checkStages (start : Nat) : List (Site × Nat) → Bool
-  | [] => start == 154
+  | [] => start == 158
   | (site, offset) :: tail =>
     (start + argumentBytes site == offset) &&
       checkFragment riscvInstructions start (arguments site ++ [call site offset]) &&
@@ -19,9 +17,9 @@ def checkStages (start : Nat) : List (Site × Nat) → Bool
 
 set_option maxRecDepth 18000 in
 theorem fragments :
-    checkFragment riscvInstructions 0 capture = true ∧
-    checkStages 60 stages = true ∧
-    checkFragment riscvInstructions 154 leave = true := by
+    checkFragment riscvInstructions 0 enter = true ∧
+    checkStages 56 stages = true ∧
+    checkFragment riscvInstructions 158 leave = true := by
   decide +kernel
 
 end Crypto.BlsFp12Square.RISCV64

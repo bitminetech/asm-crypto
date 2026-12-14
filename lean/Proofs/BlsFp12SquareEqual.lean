@@ -1,3 +1,3 @@
-import Proofs.BlsFp12Square.ARMEqual
-import Proofs.BlsFp12Square.X86Equal
-import Proofs.BlsFp12Square.RISCVEqual
+import Proofs.BlsFp12Square.ARMAmbient
+import Proofs.BlsFp12Square.X86Ambient
+import Proofs.BlsFp12Square.RISCVAmbient

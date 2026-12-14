@@ -1,114 +1,119 @@
-import Proofs.BlsFp12Square.X86Entry
+import Proofs.BlsFp12Square.X86Invocation
+import Proofs.BlsFp2Neg.X86Entry
 
 namespace Crypto.BlsFp12Square.X86_64
 
-open X86 Crypto.Baseline
+variable [FeatureProfile]
+
+open X86
 open Crypto.ChaCha20.X86_64 (execute)
 open Crypto.BlsFp2Neg.X86_64 (lea_reg)
 
-def outReg : Destination → GPR
-  | .scratch _ => .rsp
-  | .result _ => .rbx
+structure Pointers (origin current : Cpu) : Prop where
+  input : current.regs.get .rbp = ((layout origin).base .input)
+  output : current.regs.get .rbx = ((layout origin).base .result)
+  work : current.regs.get .rsp = ((layout origin).base .scratch)
 
-def outOffset : Destination → Nat
-  | .scratch i => 288 * i.val
-  | .result i => 288 * i.val
+def argAddress (s : Cpu) (op : Pointer) : Val :=
+  s.regs.get (baseRegister op.group) + BitVec.ofNat 64 op.offset
 
-theorem out_instruction (site : Site) :
-    arguments site = address .rdi (outReg site.destination) (outOffset site.destination) ::
-      ([.rsi, .rdx].zip site.operation.inputs).map (fun (r, operand) => address r (baseReg operand) operand.offset) := by
-  rcases site with ⟨dst, _⟩
-  cases dst <;> rfl
+private theorem pointer_offset (p : Pointer) : p.offset = 288 * p.index.val := by
+  cases p with
+  | source x => cases x <;> rfl
+  | target x => cases x <;> rfl
 
-def callArguments (site : Site) (s : Cpu) := execute (arguments site) s
+theorem Pointers.address {origin current : Cpu} (p : Pointers origin current) (op : Pointer) :
+    argAddress current op = op.address (layout origin) := by
+  unfold argAddress Pointer.address Layout.address
+  rw [pointer_offset]
+  cases op.group
+  · rw [baseRegister, p.input]
+  · rw [baseRegister, p.work]
+  · rw [baseRegister, p.output]
 
-structure Prepared (site : Site) (s t : Cpu) : Prop where
-  output : t.regs.get .rdi = s.regs.get (outReg site.destination) + BitVec.ofNat 64 (outOffset site.destination)
-  first : t.regs.get .rsi = s.regs.get (baseReg (Operation.firstArg site.operation)) +
-    BitVec.ofNat 64 (Operation.firstArg site.operation).offset
-  second : ∀ b, Operation.secondArg site.operation = some b →
-    t.regs.get .rdx = s.regs.get (baseReg b) + BitVec.ofNat 64 b.offset
-  dst : t.regs.get .rbx = s.regs.get .rbx
-  left : t.regs.get .rbp = s.regs.get .rbp
-  stack : t.regs.get .rsp = s.regs.get .rsp
-  memory : t.mem = s.mem
-  live : t.ms = s.ms
-  pc : t.rip = s.rip + BitVec.ofNat 64 (argumentBytes site)
+def addressState (s : Cpu) (reg : GPR) (op : Pointer) : Cpu :=
+  {s with regs := s.regs.set reg (argAddress s op), rip := s.rip + BitVec.ofNat 64 (address reg op).len}
 
-private def addrState (s : Cpu) (dst src : GPR) (off : Nat) : Cpu :=
-  { s with
-    regs := s.regs.set dst (s.regs.get src + BitVec.ofNat 64 off)
-    rip := s.rip + BitVec.ofNat 64 (address dst src off).len }
-
-private theorem address_effect (s : Cpu) (dst src : GPR) (off : Nat) (live : s.ms = none) :
-    step (address dst src off) s = addrState s dst src off := by
-  unfold address addrState
+theorem address_effect (s : Cpu) (reg : GPR) (op : Pointer) (live : s.ms = none) :
+    step (address reg op) s = addressState s reg op := by
+  unfold addressState argAddress address Crypto.BlsFp6Mul.X86_64.address
   exact lea_reg _ _ _ _ _ live
 
-private theorem preserves_base (regs : Regs) (a : Operand) (dst : GPR) (v : Val)
-    (safe : dst = .rdi ∨ dst = .rsi ∨ dst = .rdx) :
-    (regs.set dst v).get (baseReg a) = regs.get (baseReg a) := by
-  rcases safe with rfl | rfl | rfl <;> cases a <;>
-    exact Regs.get_set_ne _ _ _ _ (by decide +revert)
+private theorem preserves_arg (s : Cpu) (reg : GPR) (a b : Pointer)
+    (safe : reg = .rdi ∨ reg = .rsi ∨ reg = .rdx) :
+    argAddress (addressState s reg a) b = argAddress s b := by
+  rcases safe with rfl | rfl | rfl <;> cases grp : b.group <;>
+    simp (config := {decide := true}) [argAddress, addressState, grp, baseRegister, Regs.get_set_ne]
 
-private theorem binary (site : Site) (a b : Operand)
-    (h : Operation.firstArg site.operation = a)
-    (k : Operation.secondArg site.operation = some b)
-    (code : arguments site = [address .rdi (outReg site.destination) (outOffset site.destination),
-      address .rsi (baseReg a) a.offset, address .rdx (baseReg b) b.offset]) (s : Cpu) (live : s.ms = none) :
-    Prepared site s (callArguments site s) := by
-  unfold callArguments
-  rw [code]
-  change Prepared site s
-    (step (address .rdx (baseReg b) b.offset)
-      (step (address .rsi (baseReg a) a.offset) (step (address .rdi (outReg site.destination) (outOffset site.destination)) s)))
-  let q := addrState s .rdi (outReg site.destination) (outOffset site.destination)
-  let u := addrState q .rsi (baseReg a) a.offset
-  rw [address_effect s .rdi _ _ live,
-    address_effect q .rsi (baseReg a) a.offset live,
-    address_effect u .rdx (baseReg b) b.offset live]
+def argumentCodes (args : List Pointer) : List Instr :=
+  (List.zip [GPR.rdi, .rsi, .rdx] args).map fun (reg, op) => address reg op
+
+structure Prepared (args : List Pointer) (s t : Cpu) : Prop where
+  arg0 : ∀ a, args[0]? = some a → t.regs.get .rdi = argAddress s a
+  arg1 : ∀ a, args[1]? = some a → t.regs.get .rsi = argAddress s a
+  arg2 : ∀ a, args[2]? = some a → t.regs.get .rdx = argAddress s a
+  input : t.regs.get .rbp = s.regs.get .rbp
+  output : t.regs.get .rbx = s.regs.get .rbx
+  stack : t.regs.get .rsp = s.regs.get .rsp
+  live : t.ms = s.ms
+  memory : t.mem = s.mem
+  pc : t.rip = s.rip + BitVec.ofNat 64 (((argumentCodes args).map Instr.len).sum)
+
+private theorem prepared_binary (a b : Pointer) (s : Cpu) (live : s.ms = none) :
+    Prepared [a,b] s (execute (argumentCodes [a,b]) s) := by
+  change Prepared [a,b] s (step (address .rsi b) (step (address .rdi a) s))
+  rw [address_effect s _ _ live, address_effect _ _ _ (show (addressState s .rdi a).ms = none from live)]
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, rfl, rfl, ?_⟩
-  · simp (config := {decide := true}) [addrState, u, q, Regs.get_set_ne, Regs.get_set_same]
-  · simp (config := {decide := true}) [addrState, u, q, Regs.get_set_ne, Regs.get_set_same, h, preserves_base _ _ _ _ (Or.inl rfl)]
-  · intro x found
-    obtain rfl := Option.some.inj (k.symm.trans found)
-    simp only [addrState, u, q, Regs.get_set_same]
-    rw [preserves_base _ _ _ _ (Or.inr (Or.inl rfl)), preserves_base _ _ _ _ (Or.inl rfl)]
-  · simp (config := {decide := true}) [addrState, u, q, Regs.get_set_ne]
-  · simp (config := {decide := true}) [addrState, u, q, Regs.get_set_ne]
-  · simp (config := {decide := true}) [addrState, u, q, Regs.get_set_ne]
-  · simp only [argumentBytes, addrState, u, q, code, List.map_cons, List.map_nil, List.sum_cons, List.sum_nil,
-      Nat.add_zero, BitVec.ofNat_add, BitVec.add_assoc]
+  · intro x eq
+    obtain rfl : a = x := Option.some.inj eq
+    simp (config := {decide := true}) [addressState, Regs.get_set_ne, Regs.get_set_same]
+  · intro x eq
+    obtain rfl : b = x := Option.some.inj eq
+    rw [show ∀ z : Cpu, (addressState z .rsi b).regs.get .rsi = argAddress z b from
+      fun z => by unfold addressState; exact Regs.get_set_same z.regs .rsi (argAddress z b), preserves_arg _ _ _ _ (.inl rfl)]
+  · intro _ absent; contradiction
+  · simp (config := {decide := true}) [addressState, Regs.get_set_ne]
+  · simp (config := {decide := true}) [addressState, Regs.get_set_ne]
+  · simp (config := {decide := true}) [addressState, Regs.get_set_ne]
+  · simp only [addressState, argumentCodes, List.zip_cons_cons, List.zip_nil_right,
+      List.map_cons, List.map_nil, List.sum_cons, List.sum_nil, Nat.add_zero,
+      BitVec.ofNat_add, BitVec.add_assoc]
 
-private theorem unary (i : Destination) (a : Operand) (s : Cpu) (live : s.ms = none) :
-    Prepared ⟨i, .rotate a⟩ s (callArguments ⟨i, .rotate a⟩ s) := by
-  unfold callArguments
-  rw [out_instruction]
-  change Prepared ⟨i, .rotate a⟩ s
-    (step (address .rsi (baseReg a) a.offset) (step (address .rdi (outReg i) (outOffset i)) s))
-  let q := addrState s .rdi (outReg i) (outOffset i)
-  rw [address_effect s .rdi _ _ live,
-    address_effect q .rsi (baseReg a) a.offset live]
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, rfl, rfl, ?_⟩
-  · simp (config := {decide := true}) [addrState, q, Regs.get_set_ne, Regs.get_set_same]
-  · simp only [addrState, q]
-    rw [Regs.get_set_same, preserves_base _ _ _ _ (Or.inl rfl)]
-    rfl
-  · intro b found
-    cases found
-  · simp (config := {decide := true}) [addrState, q, Regs.get_set_ne]
-  · simp (config := {decide := true}) [addrState, q, Regs.get_set_ne]
-  · simp (config := {decide := true}) [addrState, q, Regs.get_set_ne]
-  · simp only [argumentBytes, addrState, q, out_instruction, Operation.inputs, List.zip_cons_cons, List.zip_nil_right,
-      List.map_cons, List.map_nil, List.sum_cons, List.sum_nil, Nat.add_zero, BitVec.ofNat_add, BitVec.add_assoc]
+private theorem prepared_ternary (a b c : Pointer) (s : Cpu) (live : s.ms = none) :
+    Prepared [a,b,c] s (execute (argumentCodes [a,b,c]) s) := by
+  let current := execute (argumentCodes [a,b]) s
+  have ready := prepared_binary a b s live
+  change Prepared [a,b,c] s (step (address .rdx c) current)
+  rw [address_effect _ _ _ (ready.live.trans live)]
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ready.live, ready.memory, ?_⟩
+  · intro x h
+    simpa (config := {decide := true}) [addressState, Regs.get_set_ne] using ready.arg0 x h
+  · intro x h
+    simpa (config := {decide := true}) [addressState, Regs.get_set_ne] using ready.arg1 x h
+  · intro x eq
+    obtain rfl : c = x := Option.some.inj eq
+    have same : argAddress current c = argAddress s c := by
+      change argAddress (step (address .rsi b) (step (address .rdi a) s)) c = _
+      rw [address_effect s _ _ live, address_effect _ _ _ (show (addressState s .rdi a).ms = none from live),
+        preserves_arg _ _ _ _ (.inr (.inl rfl)), preserves_arg _ _ _ _ (.inl rfl)]
+    change (current.regs.set .rdx (argAddress current c)).get .rdx = argAddress s c
+    exact (Regs.get_set_same _ _ _).trans same
+  · simpa (config := {decide := true}) [addressState, Regs.get_set_ne] using ready.input
+  · simpa (config := {decide := true}) [addressState, Regs.get_set_ne] using ready.output
+  · simpa (config := {decide := true}) [addressState, Regs.get_set_ne] using ready.stack
+  · change current.rip + BitVec.ofNat 64 (address .rdx c).len = _
+    rw [ready.pc]
+    simp only [argumentCodes, List.zip_cons_cons, List.zip_nil_right,
+      List.map_cons, List.map_nil, List.sum_cons, List.sum_nil, Nat.add_zero,
+      BitVec.ofNat_add, BitVec.add_assoc]
 
-theorem prepare (site : Site) (s : Cpu) (live : s.ms = none) :
-    Prepared site s (callArguments site s) := by
+theorem prepared (site : Site) (s : Cpu) (live : s.ms = none) :
+    Prepared site.arguments s (execute (arguments site) s) := by
   rcases site with ⟨i, op⟩
   cases op
-  · exact binary _ _ _ rfl rfl (out_instruction _) _ live
-  · exact binary _ _ _ rfl rfl (out_instruction _) _ live
-  · exact binary _ _ _ rfl rfl (out_instruction _) _ live
-  · exact unary _ _ _ live
+  · exact prepared_ternary _ _ _ _ live
+  · exact prepared_ternary _ _ _ _ live
+  · exact prepared_binary _ _ _ live
+  · exact prepared_ternary _ _ _ _ live
 
 end Crypto.BlsFp12Square.X86_64

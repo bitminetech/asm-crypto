@@ -1,41 +1,54 @@
-import Proofs.BlsFp12Square.CallSites
-import Proofs.BlsFp12Conjugate.X86Code
-import Proofs.BlsFpMul.X86Code
+import Proofs.BlsFp12Square.Memory
+import Proofs.BlsFp6Inverse.X86Code
 
 namespace Crypto.BlsFp12Square.X86_64
+
+class FeatureProfile where
+  accelerated : Bool
+
+abbrev hasADX [FeatureProfile] : Bool := FeatureProfile.accelerated
+
+def selectedInstructions [FeatureProfile] : List (Array UInt8) :=
+  if hasADX then x86ShaInstructions else x86Instructions
+
+theorem same_sites : x86ShaCallOffsets = x86CallOffsets := by decide +kernel
+
+variable [FeatureProfile]
 
 open X86
 open Crypto.Poly1305.X86_64 (callerEnter)
 open Crypto.HMACSHA256.X86_64 (returnCode)
-open Crypto.ChaCha20.X86_64 (fromReg)
 open Crypto.BlsFpMul.X86_64 (mov)
 
-def capture : List Instr := callerEnter 872#64 7 ++ [mov .rbx .rdi, mov .rbp .rsi]
+def enter : List Instr :=
+  callerEnter 584#64 7 ++ [mov .rbx .rsi, mov .rbp .rdi]
 
-def baseReg : Operand → GPR
-  | .input _ => .rbp
-  | .scratch _ => .rsp
+def leave : List Instr :=
+  ⟨.bin .xor .d (.reg .rax) (.reg .rax), 2⟩ :: returnCode 584#64 7
 
-def address (dst base : GPR) (offset : Nat) : Instr :=
-  let sib := if base = .rsp ∨ base = .r12 then 1 else 0
-  let disp := if offset = 0 ∧ base ≠ .rbp then 0 else if offset ≤ 127 then 1 else 4
-  ⟨.lea .q dst (fromReg base (BitVec.ofNat 64 offset)), 3 + sib + disp⟩
+def baseRegister : Group → GPR
+  | .input => .rbp
+  | .result => .rbx
+  | .scratch => .rsp
+
+def address (reg : GPR) (operand : Pointer) : Instr :=
+  Crypto.BlsFp6Mul.X86_64.address reg (baseRegister operand.group) operand.offset
 
 def arguments (site : Site) : List Instr :=
-  (match site.destination with
-   | .scratch i => address .rdi .rsp (288 * i.val)
-   | .result i => address .rdi .rbx (288 * i.val)) ::
-    ([.rsi, .rdx].zip site.operation.inputs).map (fun (r, operand) =>
-      address r (baseReg operand) operand.offset)
+  (List.zip [GPR.rdi, .rsi, .rdx] site.arguments).map fun (reg, operand) =>
+    address reg operand
 
 def call (site : Site) (offset : Nat) : Instr :=
-  ⟨.call (.rel (BitVec.ofInt 64 (x86Delta site.operation.callee - offset - 5))), 5⟩
+  ⟨.call (.rel (BitVec.ofInt 64 (site.operation.x86Delta hasADX - offset - 5))), 5⟩
+
+def stages : List (Site × Nat) := plan.zip x86CallOffsets
 
 def code : List Instr :=
-  capture ++ ((plan.zip x86CallOffsets).map (fun (site, off) => arguments site ++ [call site off])).flatten ++
-    returnCode 872#64 7
+  enter ++ (stages.map fun (site, offset) => arguments site ++ [call site offset]).flatten ++ leave
 
-set_option maxRecDepth 14000 in
-theorem exact_code : x86Instructions.mapM Crypto.AES128CTR.X86_64.decodeChunk = some code := by decide +kernel
+set_option maxRecDepth 16000 in
+theorem exact_code : selectedInstructions.mapM Crypto.AES128CTR.X86_64.decodeChunk = some code := by
+  cases ‹FeatureProfile› with
+  | mk fast => cases fast <;> decide +kernel
 
 end Crypto.BlsFp12Square.X86_64

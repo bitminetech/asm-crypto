@@ -1,95 +1,105 @@
-import Proofs.BlsFp12Square.Plan
+import Proofs.BlsFp12Square.CallSites
 import Proofs.BlsFp12Mul.Memory
 
 namespace Crypto.BlsFp12Square
 
 open Crypto.Baseline (Region)
-open Crypto.BlsFp12Mul (whole coefficientAt coefficient_valid coefficient_inside element values
-  isCanonical fp6_bytes_agree)
-open Crypto.BlsFp12Conjugate (slice_valid slice_inside slices_disjoint)
-open Crypto.BlsFp6Neg (Coefficients fullRegion readFp6)
+open Crypto.BlsFp12Conjugate (Word slice_valid slice_inside slices_disjoint)
+open Crypto.BlsFp12Mul (fp6_bytes_agree)
+open Crypto.BlsFp6Neg (fullRegion readFp6)
 open Crypto.BlsFp6Mul (toFp6 fromFp6)
-open Crypto.X25519.Add (Word)
 open EthLib.Cryptography.Bls (Fp6)
 
+inductive Group where
+  | input | scratch | result
+  deriving DecidableEq
+
 structure Layout where
-  result : Word
-  input : Word
-  scratch : Word
+  base : Group → Word
   child : Region
 
-def workArea (l : Layout) : Region := ⟨l.scratch, 864⟩
-def workAt (l : Layout) (i : Fin 3) : Word := l.scratch + BitVec.ofNat 64 (288 * i.val)
+def Layout.region (l : Layout) (g : Group) : Region := ⟨l.base g, 576⟩
 
-def Operand.address (l : Layout) : Operand → Word
-  | .input i => coefficientAt l.input i
-  | .scratch i => workAt l i
+def Operand.group : Operand → Group
+  | .input _ => .input
+  | .scratch _ => .scratch
+  | .result _ => .result
 
-def Destination.address (l : Layout) : Destination → Word
-  | .scratch i => workAt l i
-  | .result i => coefficientAt l.result i
+def Operand.index : Operand → Fin 2
+  | .input i | .scratch i | .result i => i
+
+def Destination.group : Destination → Group
+  | .scratch _ => .scratch
+  | .result _ => .result
+
+def Destination.index : Destination → Fin 2
+  | .scratch i | .result i => i
+
+def Pointer.group : Pointer → Group
+  | .source x => x.group
+  | .target out => out.group
+
+def Pointer.index : Pointer → Fin 2
+  | .source x => x.index
+  | .target out => out.index
+
+def Layout.address (l : Layout) (g : Group) (i : Fin 2) : Word :=
+  l.base g + BitVec.ofNat 64 (288 * i.val)
+
+def Pointer.address (l : Layout) (p : Pointer) : Word := l.address p.group p.index
+
+def Layout.field (l : Layout) (g : Group) (i : Fin 2) : Region := fullRegion (l.address g i)
 
 structure Layout.Valid (l : Layout) : Prop where
-  result : (whole l.result).Valid
-  input : (whole l.input).Valid
-  work : (workArea l).Valid
-  workInput : (workArea l).Disjoint (whole l.input)
-  workOut : (workArea l).Disjoint (whole l.result)
-  childWork : l.child.Disjoint (workArea l)
-  childInput : l.child.Disjoint (whole l.input)
-  childOut : l.child.Disjoint (whole l.result)
+  bounds : ∀ g, (l.region g).Valid
+  separated : ∀ g h, g ≠ h → (l.region g).Disjoint (l.region h)
+  childApart : ∀ g, l.child.Disjoint (l.region g)
 
-theorem work_valid {l : Layout} (v : l.Valid) (i : Fin 3) : (fullRegion (workAt l i)).Valid :=
-  slice_valid _ _ _ v.work (by change 288 * i.val + 288 ≤ 864; omega) (by decide)
+theorem field_valid {l : Layout} (h : l.Valid) (g : Group) (i : Fin 2) :
+    (l.field g i).Valid :=
+  slice_valid _ _ _ (h.bounds g) (by change 288 * i.val + 288 ≤ 576; omega) (by decide)
 
-theorem work_inside {l : Layout} (v : l.Valid) (i : Fin 3) (p : Word) :
-    (fullRegion (workAt l i)).Contains p → (workArea l).Contains p :=
-  slice_inside _ _ _ v.work (by change 288 * i.val + 288 ≤ 864; omega) (by decide) p
+theorem field_inside {l : Layout} (h : l.Valid) (g : Group) (i : Fin 2) (p : Word) :
+    (l.field g i).Contains p → (l.region g).Contains p :=
+  slice_inside _ _ _ (h.bounds g) (by change 288 * i.val + 288 ≤ 576; omega) (by decide) p
 
-private theorem slots_disjoint {base : Word} {size n : Nat} (fit : (⟨base, size⟩ : Region).Valid)
-    (i j : Fin n) (apart : i ≠ j) (within : 288 * n ≤ size) :
-    (fullRegion (base + BitVec.ofNat 64 (288 * i.val))).Disjoint
-      (fullRegion (base + BitVec.ofNat 64 (288 * j.val))) := by
-  have iFit : 288 * i.val + 288 ≤ size := by omega
-  have jFit : 288 * j.val + 288 ≤ size := by omega
-  have different : i.val ≠ j.val := fun h => apart (Fin.ext h)
-  rcases lt_or_gt_of_ne different with ij | ji
-  · exact slices_disjoint _ _ _ _ _ fit (by omega) jFit (by decide) (by decide)
+theorem fields_disjoint {l : Layout} (h : l.Valid) {g k : Group} {i j : Fin 2}
+    (distinct : g ≠ k ∨ i ≠ j) : (l.field g i).Disjoint (l.field k j) := by
+  by_cases groups : g = k
+  · subst k
+    have slots : i.val ≠ j.val := fun eq => distinct.elim (fun bad => bad rfl) (fun bad => bad (Fin.ext eq))
+    have iBound : 288 * i.val + 288 ≤ 576 := by omega
+    have jBound : 288 * j.val + 288 ≤ 576 := by omega
+    rcases lt_or_gt_of_ne slots with before | after
+    · exact slices_disjoint _ _ _ _ _ (h.bounds g) (by omega) jBound (by decide) (by decide)
+    · intro p both
+      exact slices_disjoint _ _ _ _ _ (h.bounds g) (by omega) iBound (by decide) (by decide) p both.symm
   · intro p both
-    exact slices_disjoint _ _ _ _ _ fit (by omega) iFit (by decide) (by decide) p both.symm
+    exact h.separated g k groups p ⟨field_inside h g i p both.1, field_inside h k j p both.2⟩
 
-theorem work_disjoint {l : Layout} (v : l.Valid) (i j : Fin 3) (apart : i ≠ j) :
-    (fullRegion (workAt l i)).Disjoint (fullRegion (workAt l j)) :=
-  slots_disjoint v.work i j apart (by decide)
+def read (l : Layout) (m : Arm64.Memory) (x : Operand) : Fp6 :=
+  toFp6 (readFp6 m (l.address x.group x.index)).bytes
 
-theorem coefficients_disjoint {base : Word} (fit : (whole base).Valid) (i j : Fin 2) (apart : i ≠ j) :
-    (fullRegion (coefficientAt base i)).Disjoint (fullRegion (coefficientAt base j)) :=
-  slots_disjoint fit i j apart (by decide)
+structure Step (l : Layout) (site : Site) (before after : Arm64.Memory) : Prop where
+  output : (readFp6 after (l.address site.destination.group site.destination.index)).values =
+    fromFp6 (site.operation.evaluate (read l before))
+  outside : ∀ p, ¬l.child.Contains p → ¬(l.field site.destination.group site.destination.index).Contains p →
+    after.cells p = before.cells p
 
-theorem operand_valid {l : Layout} (v : l.Valid) (a : Operand) :
-    (fullRegion (a.address l)).Valid := by
-  cases a with
-  | input i => exact coefficient_valid v.input i
-  | scratch i => exact work_valid v i
-
-theorem destination_valid {l : Layout} (v : l.Valid) (out : Destination) :
-    (fullRegion (out.address l)).Valid := by
-  cases out with
-  | result i => exact coefficient_valid v.result i
-  | scratch i => exact work_valid v i
-
-def read (l : Layout) (m : Arm64.Memory) (a : Operand) : Fp6 :=
-  toFp6 (readFp6 m (a.address l)).bytes
-
-structure Step (l : Layout) (site : Site) (m n : Arm64.Memory) : Prop where
-  value : (readFp6 n (site.destination.address l)).values =
-    fromFp6 (site.operation.evaluate (read l m))
-  frame : ∀ p, ¬ l.child.Contains p → ¬ (fullRegion (site.destination.address l)).Contains p →
-    n.cells p = m.cells p
+theorem Step.keeps {l : Layout} (valid : l.Valid) {site : Site} {before after : Arm64.Memory}
+    (step : Step l site before after) {g : Group} {i : Fin 2}
+    (different : site.destination.group ≠ g ∨ site.destination.index ≠ i) :
+    readFp6 after (l.address g i) = readFp6 before (l.address g i) := by
+  apply fp6_bytes_agree _ _ (field_valid valid g i)
+  intro p inside
+  exact step.outside p
+    (fun child => valid.childApart g p ⟨child, field_inside valid g i p inside⟩)
+    (fun output => fields_disjoint valid different p ⟨output, inside⟩)
 
 inductive Flow (l : Layout) : List Site → Arm64.Memory → Arm64.Memory → Prop where
-  | nil (m) : Flow l [] m m
-  | step {site tail m n out} (localStep : Step l site m n) (more : Flow l tail n out) :
-      Flow l (site :: tail) m out
+  | nil (m : Arm64.Memory) : Flow l [] m m
+  | step {before middle after : Arm64.Memory} {site : Site} {rest : List Site}
+      (head : Step l site before middle) (tail : Flow l rest middle after) :
+      Flow l (site :: rest) before after
 
 end Crypto.BlsFp12Square

@@ -2829,26 +2829,26 @@ END_FUNCTION crypto_bls_fp12_cyclotomic_pow
  */
 
 /*
- * crypto_bls_fp12_square(result, a): a^2: with a = a0 + a1 w and t = a0 a1,
- * c0 = (a0 + a1)(a0 + a1 v) - t - t v, c1 = 2 t. result may be a.
+ * crypto_bls_fp12_square(a, result): a^2: with a = a0 + a1 w and t = a0 a1,
+ * c0 = (a0 + a1)(a0 + a1 v) - t - t v, c1 = 2 t. The input and output are disjoint.
  */
 .set SQ_T, 0
 .set SQ_A, 288
-.set SQ_B, 576
-.set SQ_SIZE, 872
+.set SQ_SIZE, 584
 LOCAL_FUNCTION crypto_bls_fp12_square
     ENTER   SQ_SIZE
-    mov     %rdi, %rbx
-    mov     %rsi, %rbp
-    F6MUL   %rsp, SQ_T, %rbp, 0, %rbp, 288      /* t = a0 a1 */
-    F6ADD   %rsp, SQ_A, %rbp, 0, %rbp, 288      /* (a0 + a1)(a0 + a1 v) */
-    C2      crypto_bls_fp6_mul_v, %rbp, 288, %rsp, SQ_B
-    F6ADD   %rbx, 288, %rsp, SQ_B, %rbp, 0
-    F6MUL   %rsp, SQ_B, %rsp, SQ_A, %rbx, 288
-    F6SUB   %rsp, SQ_A, %rsp, SQ_B, %rsp, SQ_T
-    C2      crypto_bls_fp6_mul_v, %rsp, SQ_T, %rsp, SQ_B
-    F6SUB   %rbx, 0, %rsp, SQ_A, %rsp, SQ_B      /* c0 */
-    F6ADD   %rbx, 288, %rsp, SQ_T, %rsp, SQ_T    /* c1 = 2 t */
+    mov     %rsi, %rbx
+    mov     %rdi, %rbp
+    F6MUL   %rsp, SQ_T, %rbp, 0, %rbp, 288
+    F6ADD   %rsp, SQ_A, %rbp, 0, %rbp, 288
+    C2      crypto_bls_fp6_mul_v, %rbp, 288, %rbx, 0
+    F6ADD   %rbx, 288, %rbp, 0, %rbx, 0
+    F6MUL   %rbx, 0, %rsp, SQ_A, %rbx, 288
+    F6SUB   %rsp, SQ_A, %rbx, 0, %rsp, SQ_T
+    C2      crypto_bls_fp6_mul_v, %rsp, SQ_T, %rbx, 288
+    F6SUB   %rbx, 0, %rsp, SQ_A, %rbx, 288
+    F6ADD   %rbx, 288, %rsp, SQ_T, %rsp, SQ_T
+    xor     %eax, %eax
     LEAVE   SQ_SIZE
 END_FUNCTION crypto_bls_fp12_square
 
@@ -3034,7 +3034,14 @@ LOCAL_FUNCTION crypto_bls_miller_loop
     mov     $62, %r14d                      /* bits 62 to 0; bit 63 is the top bit */
 1:  cmp     $62, %r14
     je      2f
-    C2      crypto_bls_fp12_square, %rbx, 0, %rbx, 0
+    /* Use the idle step workspace for the disjoint square result. */
+    C2      crypto_bls_fp12_square, %rbx, 0, %r13, 0
+    xor     %eax, %eax
+81: mov     (%r13,%rax), %rcx
+    mov     %rcx, (%rbx,%rax)
+    add     $8, %rax
+    cmp     $576, %rax
+    jne     81b
 2:  mov     %rbp, %r15
     mov     %r12, (%rsp)
 3:  lea     ML_LINE(%r13), %rdi             /* the double step of each pair */

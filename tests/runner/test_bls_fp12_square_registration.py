@@ -9,6 +9,7 @@ import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from hmac_equal import BLS_FP12_SQUARE, expected_statement, source_digest
+from proof_replay_evidence import RECIPES
 from tick_tables import ISAS, table
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -39,10 +40,17 @@ class BlsFp12SquareRegistrationTests(unittest.TestCase):
             target: {"profile": entry["abi"], "theorems": entry["theorems"]}
             for target, entry in scope["targets"].items()
         })
-        self.assertEqual(len(BLS_FP12_SQUARE.claims), 7)
+        self.assertEqual(len(BLS_FP12_SQUARE.claims), 13)
         for target in scope["targets"].values():
             self.assertEqual(target["entries"], [LEAF])
             self.assertTrue(all((ROOT / path).is_file() for path in target["statement_modules"].values()))
+        statement = expected_statement(BLS_FP12_SQUARE)
+        self.assertEqual(statement.count(".bls_fp12_square.equal"), 4)
+        self.assertIn("Fp12.square", statement)
+        self.assertIn("SailRun env.schedule", statement)
+        self.assertEqual(len(BLS_FP12_SQUARE.targets), 7)
+        self.assertEqual(BLS_FP12_SQUARE.functions, (LEAF,))
+        self.assertEqual(RECIPES["bls-fp12-square"][1], "tests/runner/lean/ExpectedBlsFp12Square.lean")
         self.assertNotIn(SIBLING.removeprefix("crypto_"), expected_statement(BLS_FP12_SQUARE))
 
     def test_only_the_leaf_with_all_native_results_gets_a_tick(self):

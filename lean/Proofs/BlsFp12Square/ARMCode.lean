@@ -1,34 +1,37 @@
-import Proofs.BlsFp12Square.CallSites
-import Proofs.BlsFp12Conjugate.ARMCode
+import Proofs.BlsFp12Square.Memory
+import Proofs.BlsFp6Inverse.ARMCode
 
 namespace Crypto.BlsFp12Square.ARM64
 
+open Arm64
 open Crypto.BlsFp12Conjugate.ARM64 (move)
 open Crypto.Poly1305.ARM64 (addImm callerEnter callerLeave)
 
-def capture : List Arm64.Instr := callerEnter 864 ++ [move .x19 .x0, move .x20 .x1]
+def enter : List Instr :=
+  callerEnter 576 ++ [move .x19 .x1, move .x20 .x0]
 
-def baseReg : Operand → Arm64.Reg
-  | .input _ => .x20
-  | .scratch _ => .sp
+def leave : List Instr :=
+  [.moveWide .W64 .MOVZ .x0 0 0] ++ callerLeave 576
 
-def outputInstr : Destination → Arm64.Instr
-  | .scratch i => addImm .x0 .sp (BitVec.ofNat 12 (288 * i.val))
-  | .result i => addImm .x0 .x19 (BitVec.ofNat 12 (288 * i.val))
+def baseRegister : Group → Reg
+  | .input => .x20
+  | .scratch => .sp
+  | .result => .x19
 
-def arguments (site : Site) : List Arm64.Instr :=
-  outputInstr site.destination ::
-    ([.x1, .x2].zip site.operation.inputs).map (fun (r, operand) =>
-      addImm r (baseReg operand) operand.offset)
+def arguments (site : Site) : List Instr :=
+  (List.zip [Reg.x0, .x1, .x2] site.arguments).map fun (reg, pointer) =>
+    addImm reg (baseRegister pointer.group) (BitVec.ofNat 12 pointer.offset)
 
-def call (site : Site) (offset : Nat) : Arm64.Instr :=
-  .bl (BitVec.ofInt 64 (armDelta site.operation.callee - offset))
+def call (site : Site) (offset : Nat) : Instr :=
+  .bl (BitVec.ofInt 64 (site.operation.armDelta - offset))
 
-def code : List Arm64.Instr :=
-  capture ++ ((plan.zip arm64CallOffsets).map (fun (site, off) => arguments site ++ [call site off])).flatten ++
-    callerLeave 864
+def stages : List (Site × Nat) := plan.zip arm64CallOffsets
 
-set_option maxRecDepth 14000 in
-theorem exact_code : arm64Instructions.mapM Crypto.Keccak256.ARM64.decodeChunk = some code := by decide +kernel
+def code : List Instr :=
+  enter ++ (stages.map fun (site, offset) => arguments site ++ [call site offset]).flatten ++ leave
+
+set_option maxRecDepth 16000 in
+theorem exact_code : arm64Instructions.mapM Crypto.Keccak256.ARM64.decodeChunk = some code := by
+  decide +kernel
 
 end Crypto.BlsFp12Square.ARM64

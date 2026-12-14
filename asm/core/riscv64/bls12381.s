@@ -3097,27 +3097,30 @@ END_FUNCTION crypto_bls_fp12_cyclotomic_pow
  */
 
 /*
- * crypto_bls_fp12_square(result, a): a^2: with a = a0 + a1 w and t = a0 a1,
- * c0 = (a0 + a1)(a0 + a1 v) - t - t v, c1 = 2 t. result may be a.
+ * crypto_bls_fp12_square(a, result): a^2: with a = a0 + a1 w and t = a0 a1,
+ * c0 = (a0 + a1)(a0 + a1 v) - t - t v, c1 = 2 t. The input and output are disjoint.
  */
 .set SQ_T, 0
 .set SQ_A, 288
-.set SQ_B, 576
-.set SQ_SIZE, 864
+.set SQ_SIZE, 576
 LOCAL_FUNCTION crypto_bls_fp12_square
-    ENTER   SQ_SIZE
-    mv      s1, a0
-    mv      s2, a1
-    F6MUL   sp, SQ_T, s2, 0, s2, 288      # t = a0 a1
-    F6ADD   sp, SQ_A, s2, 0, s2, 288      # (a0 + a1)(a0 + a1 v)
-    C2      crypto_bls_fp6_mul_v, s2, 288, sp, SQ_B
-    F6ADD   s1, 288, sp, SQ_B, s2, 0
-    F6MUL   sp, SQ_B, sp, SQ_A, s1, 288
-    F6SUB   sp, SQ_A, sp, SQ_B, sp, SQ_T
-    C2      crypto_bls_fp6_mul_v, sp, SQ_T, sp, SQ_B
-    F6SUB   s1, 0, sp, SQ_A, sp, SQ_B      # c0
-    F6ADD   s1, 288, sp, SQ_T, sp, SQ_T    # c1 = 2 t
-    LEAVE   SQ_SIZE
+    ENTER   SQ_SIZE, 0
+    mv      s1, a1
+    mv      s2, a0
+    F6MUL   sp, SQ_T, s2, 0, s2, 288
+    F6ADD   sp, SQ_A, s2, 0, s2, 288
+    C2      crypto_bls_fp6_mul_v, s2, 288, s1, 0
+    F6ADD   s1, 288, s2, 0, s1, 0
+    F6MUL   s1, 0, sp, SQ_A, s1, 288
+    F6SUB   sp, SQ_A, s1, 0, sp, SQ_T
+    C2      crypto_bls_fp6_mul_v, sp, SQ_T, s1, 288
+    F6SUB   s1, 0, sp, SQ_A, s1, 288
+    F6ADD   s1, 288, sp, SQ_T, sp, SQ_T
+    .option push
+    .option norvc
+    addi    a0, zero, 0
+    .option pop
+    LEAVE   SQ_SIZE, 0
 END_FUNCTION crypto_bls_fp12_square
 
 /*
@@ -3310,7 +3313,9 @@ LOCAL_FUNCTION crypto_bls_miller_loop
     li      s6, 62                          # bits 62 to 0; bit 63 is the top bit
 1:  li      t0, 62
     beq     s6, t0, 2f
-    C2      crypto_bls_fp12_square, s1, 0, s1, 0
+    /* Use the idle step workspace for the disjoint square result. */
+    C2      crypto_bls_fp12_square, s1, 0, s4, 0
+    COPY    s1, 0, s4, 0, 576
 2:  mv      s7, s2
     mv      s8, s3
 3:  addi    a0, s4, ML_LINE                 # the double step of each pair
@@ -3728,7 +3733,7 @@ FUNCTION crypto_bls_fast_aggregate_verify_cached
 8:  li      a0, CRYPTO_BUFFER_TOO_SMALL
     j       90b
 END_FUNCTION crypto_bls_fast_aggregate_verify_cached
-    .fill 18, 2, 0x0001  /* retain the following code offsets */
+    .fill 5, 2, 0x0001  /* retain the following code offsets */
 
 /*
  * crypto_bls_key_cache_fill(keys, first, count, cache) -> status: the entries of

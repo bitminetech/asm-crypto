@@ -1,121 +1,161 @@
+import Proofs.BlsFp6SubStandard.X86Resources
+import Proofs.BlsFp6AddStandard.X86Resources
+import Proofs.BlsFp6MulVStandard.X86Invocation
+import Proofs.BlsFp6MulStandard.X86Invocation
 import Proofs.BlsFp12Square.X86Linked
-import Proofs.BlsFp12Square.Memory
+import Proofs.BlsFp6Inverse.X86Invocation
+import Proofs.BlsFp12Square.Flow
 import Proofs.BlsFp6Mul.X86Invocation
 
 namespace Crypto.BlsFp12Square.X86_64
 
+variable [FeatureProfile]
+
 open X86 Crypto.Baseline
-open Crypto.Poly1305.X86_64 (CodeAuthority)
-open Crypto.X86_64 (byteView)
 open Crypto.X86_64.FieldReplay (loaded)
-open Crypto.ARM64.Imported (caller_region_contains_offset)
+open Crypto.X86_64 (byteView)
 open Crypto.HMACSHA256.X86_64 (ScopedAuthority)
-open Crypto.BlsFp6Neg (fullRegion)
+open Crypto.HMACSHA256 (regionSlice regionSlice_valid regionSlice_inside regionSlices_disjoint stackRegion_valid)
+open Crypto.Poly1305.X86_64 (CodeAuthority)
+open Crypto.BlsFpMul.X86_64 (readLimbs)
 open Crypto.BlsFpNeg (modulusWords)
-open Crypto.BlsFpNeg.ARM64 (readWords)
-open Crypto.Keccak256 (byteLength)
-open Crypto.BlsFp12Mul (whole isCanonical coefficientAt)
-open Crypto.BlsFp12Conjugate (slice slice_valid slice_inside)
 
-def layout (s : Cpu) : Layout :=
-  ⟨s.regs.get .rdi, s.regs.get .rsi, s.regs.get .rsp - 920#64,
-    ⟨s.regs.get .rsp - 2072#64, 1152⟩⟩
+def incoming (s : Cpu) : Region := ⟨s.regs.get .rsp, 8⟩
 
-def stack (s : Cpu) : Region := ⟨s.regs.get .rsp - 2072#64, 2072⟩
-def link (s : Cpu) : Region := ⟨s.regs.get .rsp, 8⟩
+def product (s : Cpu) := anchor s x86MulDelta
 
-def text (s : Cpu) (i : Image) : Region := ⟨i.addr s, byteLength i.bytes⟩
+inductive LocalPool where
+  | add | subtract | rotate (hi : Bool)
 
-def pool (s : Cpu) : Region := BlsFp6Mul.X86_64.pool (anchor s .multiply)
+def localPool (s : Cpu) : LocalPool → Region
+  | .subtract => BlsFp6SubStandard.X86_64.pool hasADX (anchor s (if hasADX then x86ShaSubDelta else x86SubDelta)).rip
+  | .add => BlsFp6AddStandard.X86_64.pool hasADX (anchor s (if hasADX then x86ShaAddDelta else x86AddDelta)).rip
+  | .rotate hi => BlsFp6MulVStandard.X86_64.modulusPool hasADX (anchor s x86RotateDelta) hi
 
-def parameters (s : Cpu) : BorrowScope where
-  shared p := (∃ i : Image, (text s i).Contains p) ∨ (pool s).Contains p ∨
-    (link s).Contains p ∨ ((whole (layout s).input).Contains p ∧ ¬(whole (layout s).result).Contains p)
-  exclusive p := (whole (layout s).result).Contains p ∨ (stack s).Contains p
+def arithmeticPool (s : Cpu) :=
+  BlsFp6MulStandard.X86_64.arithmeticPool (product s)
 
-structure Placed (s curr : Cpu) (auth : Authority) : Prop where
-  image : ∀ i : Image, loaded i.bytes (i.addr s) curr
-  exec : ∀ i : Image, CodeAuthority i.bytes (i.addr s) auth
+def constants (s : Cpu) (p : Val) : Prop :=
+  BlsFp6MulStandard.X86_64.constants (product s) p ∨ ∃ op, (localPool s op).Contains p
 
-abbrev Read (region : Region) (a : Authority) : Prop :=
-  ∀ p, region.Contains p → X86.canonical p = true ∧ a.readable p
+def inputArea (s : Cpu) : Region := (layout s).region .input
+def outputArea (s : Cpu) : Region := (layout s).region .result
 
-abbrev Write (region : Region) (a : Authority) : Prop :=
-  ∀ p, region.Contains p → X86.canonical p = true ∧ a.writable p
+def scope (s : Cpu) : BorrowScope where
+  shared p := (∃ image : Image, (image.region s).Contains p) ∨ constants s p ∨
+    (incoming s).Contains p ∨ (inputArea s).Contains p
+  exclusive p := (outputArea s).Contains p ∨ (frame s).Contains p
+
+abbrev Read := Crypto.BlsFp6Mul.X86_64.Read
+abbrev Write := Crypto.BlsFp6Mul.X86_64.Write
 
 structure Invocation (base : Val) where
   cpu : Cpu
   authority : Authority
   pc : cpu.rip = base
   live : cpu.ms = none
-  placed : Placed cpu cpu authority
-  permissions : ScopedAuthority (parameters cpu) authority
-  wx : ∀ p, authority.executable p → ¬ authority.writable p
-  codeValid : ∀ i : Image, (text cpu i).Valid
-  outputValid : (whole (layout cpu).result).Valid
-  inputValid : (whole (layout cpu).input).Valid
-  stackValid : (stack cpu).Valid
-  linkValid : (link cpu).Valid
-  poolValid : (pool cpu).Valid
-  stackCode : ∀ i : Image, (stack cpu).Disjoint (text cpu i)
-  stackInput : (stack cpu).Disjoint (whole (layout cpu).input)
-  stackOutput : (stack cpu).Disjoint (whole (layout cpu).result)
-  stackLink : (stack cpu).Disjoint (link cpu)
-  stackPool : (stack cpu).Disjoint (pool cpu)
-  outputCode : ∀ i : Image, (whole (layout cpu).result).Disjoint (text cpu i)
-  outputLink : (whole (layout cpu).result).Disjoint (link cpu)
-  outputPool : (whole (layout cpu).result).Disjoint (pool cpu)
-  inputAlias : (layout cpu).result = (layout cpu).input ∨
-    (whole (layout cpu).result).Disjoint (whole (layout cpu).input)
-  readInput : Read (whole (layout cpu).input) authority
-  readStack : Read (stack cpu) authority
-  writeStack : Write (stack cpu) authority
-  readLink : Read (link cpu) authority
-  readPool : Read (pool cpu) authority
-  writeOutput : Write (whole (layout cpu).result) authority
-  readOutput : Read (whole (layout cpu).result) authority
-  inputCanonical : isCanonical (byteView cpu.mem) (layout cpu).input
+  codeLoaded : ∀ i : Image, loaded i.bytes (i.address cpu) cpu
+  codeRights : ∀ i : Image, CodeAuthority i.bytes (i.address cpu) authority
+  codeValid : ∀ i : Image, (i.region cpu).Valid
+  permissions : ScopedAuthority (scope cpu) authority
+  wx : ∀ p, authority.executable p → ¬authority.writable p
+  stackAvailable : stackBytes ≤ (cpu.regs.get .rsp).toNat
   stackAligned : (cpu.regs.get .rsp).toNat % 16 = 8
-  returnCanonical : X86.canonical (cpu.mem.readSize .q (link cpu).base) = true
-  inputAligned : (layout cpu).input.toNat % 8 = 0
-  outputAligned : (layout cpu).result.toNat % 8 = 0
-  modulus : readWords (byteView cpu.mem) (pool cpu).base = modulusWords
-  inverse : cpu.mem.readSize .q ((pool cpu).base + 48#64) = BitVec.ofNat 64 BlsFpMul.negInverse
+  inputAligned : ((layout cpu).base .input).toNat % 8 = 0
+  outputAligned : ((layout cpu).base .result).toNat % 8 = 0
+  inputValid : (inputArea cpu).Valid
+  outputValid : (outputArea cpu).Valid
+  incomingValid : (incoming cpu).Valid
+  arithmeticValid : ∀ op, (arithmeticPool cpu op).Valid
+  arithmeticMatch : ∀ op, readLimbs cpu.mem (arithmeticPool cpu op).base = modulusWords
+  arithmeticInverse : cpu.mem.readSize .q ((arithmeticPool cpu .multiply).base + 48#64) =
+    BitVec.ofNat 64 Crypto.BlsFpMul.negInverse
+  localExtent : ∀ op, (localPool cpu op).Valid
+  localAligned : ∀ op, (localPool cpu op).base.toNat % 8 = 0
+  localMatch : ∀ op, readLimbs cpu.mem (localPool cpu op).base = modulusWords
+  inputOutput : (inputArea cpu).Disjoint (outputArea cpu)
+  inputStack : (inputArea cpu).Disjoint (frame cpu)
+  outputStack : (outputArea cpu).Disjoint (frame cpu)
+  separated : ∀ p, (scope cpu).exclusive p → ¬(scope cpu).shared p
+  canonicalTarget : ∀ stage ∈ stages, canonical (callee stage.1 base) = true
+  canonicalLink : ∀ stage ∈ stages, canonical (resume stage.2 base) = true
+  returnCanonical : canonical (cpu.mem.readSize .q (incoming cpu).base) = true
+  readInput : Read (inputArea cpu) authority
+  readStack : Read (frame cpu) authority
+  writeStack : Write (frame cpu) authority
+  readOutput : Read (outputArea cpu) authority
+  writeOutput : Write (outputArea cpu) authority
+  readIncoming : Read (incoming cpu) authority
+  readConstants : ∀ p, constants cpu p → canonical p = true ∧ authority.readable p
+  canonicalInput : ∀ i : Fin 2, (coefficients (layout cpu) (byteView cpu.mem) .input i).canonical
 
-theorem work_slice (s : Cpu) : workArea (layout s) = slice (stack s) 1152 864 := by
-  change (⟨s.regs.get .rsp - 920#64, 864⟩ : Region) = ⟨s.regs.get .rsp - 2072#64 + 1152#64, 864⟩
-  apply congrArg (fun x => Region.mk x 864)
-  bv_omega
+theorem frame_valid {base : Val} (c : Invocation base) : (frame c.cpu).Valid :=
+  stackRegion_valid _ _ c.stackAvailable
 
-theorem child_slice (s : Cpu) : (layout s).child = slice (stack s) 0 1152 := by
-  change (⟨s.regs.get .rsp - 2072#64, 1152⟩ : Region) = ⟨s.regs.get .rsp - 2072#64 + 0#64, 1152⟩
+theorem work_slice (s : Cpu) : (layout s).region .scratch = regionSlice (frame s) 1712 576 := by
+  have address : s.regs.get .rsp - 632#64 = s.regs.get .rsp - 2344#64 + 1712#64 := by bv_omega
+  exact congrArg (fun p => Region.mk p 576) address
+
+theorem child_slice (s : Cpu) : (layout s).child = regionSlice (frame s) 0 1712 := by
+  change _ = (⟨(frame s).base + 0#64, 1712⟩ : Region)
   rw [BitVec.add_zero]
+  rfl
 
-theorem work_inside {base : Val} (c : Invocation base) (p : Val) :
-    (workArea (layout c.cpu)).Contains p → (stack c.cpu).Contains p := by
-  rw [work_slice]
-  exact slice_inside _ _ _ c.stackValid (by change 1152+864 ≤ 2072; decide) (by decide) p
+theorem work_inside {base : Val} (c : Invocation base) (p : Val)
+    (held : ((layout c.cpu).region .scratch).Contains p) : (frame c.cpu).Contains p := by
+  rw [work_slice] at held
+  exact regionSlice_inside _ _ _ (frame_valid c) (by change 1712 + 576 ≤ 2344; decide) p held
 
-theorem child_inside {base : Val} (c : Invocation base) (p : Val) :
-    (layout c.cpu).child.Contains p → (stack c.cpu).Contains p := by
-  rw [child_slice]
-  exact slice_inside _ _ _ c.stackValid (by change 1152 ≤ 2072; decide) (by decide) p
+theorem child_inside {base : Val} (c : Invocation base) (p : Val)
+    (held : (layout c.cpu).child.Contains p) : (frame c.cpu).Contains p := by
+  rw [child_slice] at held
+  exact regionSlice_inside _ _ _ (frame_valid c) (by change 1712 ≤ 2344; decide) p held
 
 theorem valid_layout {base : Val} (c : Invocation base) : (layout c.cpu).Valid := by
-  refine ⟨c.outputValid, c.inputValid, ?_, ?_, ?_, ?_, ?_, ?_⟩
-  · rw [work_slice]
-    exact slice_valid _ _ _ c.stackValid (by change 1152+864 ≤ 2072; decide) (by decide)
-  · exact fun p h => c.stackInput p ⟨work_inside c p h.1, h.2⟩
-  · exact fun p h => c.stackOutput p ⟨work_inside c p h.1, h.2⟩
-  · rw [child_slice, work_slice]
-    exact Crypto.BlsFp12Conjugate.slices_disjoint _ 0 1152 1152 864 c.stackValid
-      (by decide) (by change 1152+864 ≤ 2072; decide) (by decide) (by decide)
-  · exact fun p h => c.stackInput p ⟨child_inside c p h.1, h.2⟩
-  · exact fun p h => c.stackOutput p ⟨child_inside c p h.1, h.2⟩
+  refine ⟨?_, ?_, ?_⟩
+  · intro g
+    cases g
+    · exact c.inputValid
+    · rw [work_slice]
+      exact regionSlice_valid _ _ _ (frame_valid c) (by change 1712 + 576 ≤ 2344; decide)
+    · exact c.outputValid
+  · intro g h distinct p both
+    cases g <;> cases h
+    all_goals first
+      | exact distinct rfl
+      | exact c.inputOutput p both
+      | exact c.inputOutput p both.symm
+      | exact c.inputStack p ⟨both.1, work_inside c p both.2⟩
+      | exact c.inputStack p ⟨both.2, work_inside c p both.1⟩
+      | exact c.outputStack p ⟨both.1, work_inside c p both.2⟩
+      | exact c.outputStack p ⟨both.2, work_inside c p both.1⟩
+  · intro g p both
+    cases g
+    · exact c.inputStack p ⟨both.2, child_inside c p both.1⟩
+    · rw [child_slice, work_slice] at both
+      exact regionSlices_disjoint _ _ _ _ _ (frame_valid c)
+        (by decide) (by change 1712 + 576 ≤ 2344; decide) p both
+    · exact c.outputStack p ⟨both.2, child_inside c p both.1⟩
 
-theorem code_held {base : Val} (c : Invocation base) : ImageBorrow c.cpu (parameters c.cpu) := by
-  constructor
-  intro i j fits
-  exact Or.inl (Or.inl ⟨i, caller_region_contains_offset _ (c.codeValid i) _ fits⟩)
+theorem output_exclusive {base : Val} (c : Invocation base) (d : Destination) (p : Val)
+    (held : ((layout c.cpu).field d.group d.index).Contains p) : (scope c.cpu).exclusive p := by
+  have whereAt := field_inside (valid_layout c) d.group d.index p held
+  cases d with
+  | result _ => exact .inl whereAt
+  | scratch _ => exact .inr (work_inside c p whereAt)
+
+theorem read_operand {base : Val} (c : Invocation base) (op : Operand) :
+    Read ((layout c.cpu).field op.group op.index) c.authority := by
+  intro p held
+  have whereAt := field_inside (valid_layout c) op.group op.index p held
+  cases op with
+  | input _ => exact c.readInput p whereAt
+  | result _ => exact c.readOutput p whereAt
+  | scratch _ => exact c.readStack p (work_inside c p whereAt)
+
+theorem write_destination {base : Val} (c : Invocation base) (d : Destination) :
+    Write ((layout c.cpu).field d.group d.index) c.authority := by
+  intro p held
+  exact (output_exclusive c d p held).elim (c.writeOutput p) (c.writeStack p)
 
 end Crypto.BlsFp12Square.X86_64

@@ -1,155 +1,80 @@
 import Proofs.BlsFp12Square.RISCVFragments
-import Proofs.BlsFp12Square.Memory
-import Proofs.BlsFp6Mul.RISCVSchedule
-import Proofs.BlsFp6Add.RISCVReplay
-import Proofs.BlsFp6Sub.RISCVReplay
-import Proofs.BlsFp6MulV.RISCVLinked
+import Proofs.BlsFp12Square.RISCVSail
+import Proofs.BlsFp6MulStandard.RISCVLinked
+import Proofs.BlsFp6SubStandard.RISCVLinked
+import Proofs.BlsFp6AddStandard.RISCVLinked
+import Proofs.BlsFp6MulVStandard.RISCVLinked
+import Proofs.BlsFp6Inverse.RISCVNative
 
 namespace Crypto.BlsFp12Square.RISCV64
 
-open Crypto.RISCV64 (CPU Addr Reg Access Memory)
-open Crypto.AES128CTR.RISCV64 (Op DataGrants observations runDecoded)
-open Crypto.Poly1305.RISCV64 (CodeGrants)
-open Crypto.P256.ModAdd.RISCV64.Linked (Replay Loaded fragment_replay CheckedSailImage)
-open Crypto.Keccak256 (byteLength)
-open Crypto.ARM64.Imported (allPerm_true_iff read8_of_cell)
-open Crypto.HMACSHA256.RISCV64 (allPerm_eq_of_perm)
 open Crypto.Baseline (Region)
-open Crypto.BlsFp12Mul (Callee)
+open Crypto.RISCV64 (CPU Addr)
+open Crypto.Keccak256 (byteLength)
+open Crypto.P256.ModAdd.RISCV64.Linked (CheckedSailImage Loaded)
+
+def stackBytes : Nat := 2528
+
+def frame (s : CPU) : Region := ⟨s.reg 2 - 2528#64, stackBytes⟩
 
 def layout (s : CPU) : Layout :=
-  ⟨s.reg 10, s.reg 11, s.reg 2 - 976#64, ⟨s.reg 2 - 2240#64, 1264⟩⟩
+  ⟨fun g => match g with
+    | .input => s.reg 10
+    | .scratch => s.reg 2 - 688#64
+    | .result => s.reg 11,
+    ⟨(frame s).base, 1840⟩⟩
 
-def stack (s : CPU) : Region := ⟨s.reg 2 - 2240#64, 2240⟩
-def anchor (s : CPU) (c : Callee) : CPU := { s with pc := s.pc + BitVec.ofInt 64 (rvDelta c) }
+def anchor (s : CPU) (delta : Int) : CPU := {s with pc := s.pc + BitVec.ofInt 64 delta}
 
-def constants (s : CPU) : Region := BlsFp6Mul.RISCV64.constants (anchor s .multiply)
 
 inductive Image where
   | wrapper
-  | multiply (which : BlsFp6Mul.RISCV64.Image)
-  | addition (which : BlsFp6Add.RISCV64.Image)
-  | subtract (which : BlsFp6Sub.RISCV64.Image)
-  | rotation (which : BlsFp6MulV.RISCV64.Image)
+  | multiply (which : BlsFp6MulStandard.RISCV64.Image)
+  | subtract (which : BlsFp6SubStandard.RISCV64.ImageId)
+  | add (which : BlsFp6AddStandard.RISCV64.ImageId)
+  | rotate (which : BlsFp6MulVStandard.RISCV64.Image)
 
 def Image.bytes : Image → List (Array UInt8)
   | .wrapper => riscvInstructions
-  | .multiply image => image.bytes
-  | .addition image => image.bytes
-  | .subtract image => image.bytes
-  | .rotation image => image.bytes
+  | .multiply r => r.bytes
+  | .subtract r => r.bytes
+  | .add r => r.bytes
+  | .rotate r => r.bytes
 
-def Image.addr (s : CPU) : Image → Addr
+def rotateAnchor (s : CPU) :=
+  anchor (anchor s riscvRotateDelta) BlsFp6MulVStandard.Image.riscvCalleeDelta
+
+def Image.address (s : CPU) : Image → Addr
   | .wrapper => s.pc
-  | .multiply image => image.addr (anchor s .multiply)
-  | .addition image => image.addr (anchor s .add)
-  | .subtract image => image.addr (anchor s .subtract)
-  | .rotation .wrapper => (anchor s .rotate).pc
-  | .rotation (.child image) => image.addr { (anchor s .rotate) with
-      pc := BlsFp6MulV.RISCV64.calleeAddr (anchor s .rotate) }
+  | .multiply r => r.address (anchor s riscvMulDelta)
+  | .subtract r => r.addr (anchor s riscvSubDelta)
+  | .add r => r.addr (anchor s riscvAddDelta)
+  | .rotate .wrapper => (anchor s riscvRotateDelta).pc
+  | .rotate (.child r) => r.addr (rotateAnchor s)
 
-theorem Image.verified (image : Image) : CheckedSailImage image.bytes := by
+def Image.region (s : CPU) (image : Image) : Region :=
+  ⟨image.address s, byteLength image.bytes + 2⟩
+
+theorem Image.verified {image : Image} :
+    CheckedSailImage image.bytes := by
   cases image with
   | wrapper => exact wrapper_sail
-  | multiply image => exact image.verified
-  | addition image => exact image.verified
-  | subtract image => exact image.verified
-  | rotation image => exact image.verified
+  | multiply r => exact BlsFp6MulStandard.RISCV64.Image.verified
+  | subtract r => exact r.verified
+  | add r => exact r.verified
+  | rotate r => exact r.verified
 
-structure Placed (s curr : CPU) : Prop where
-  image : ∀ r : Image, Loaded r.bytes (r.addr s) curr.mem
-  exec : ∀ r : Image, curr.mem.canExec (r.addr s) (byteLength r.bytes + 2) = true
-  even : ∀ r : Image, (r.addr s).toNat % 2 = 0
+def fetchImage (rotate : Bool) : Image := if rotate then .rotate .wrapper else .wrapper
 
-theorem Placed.grants {s curr : CPU} (places : Placed s curr) (r : Image) :
-    CodeGrants r.bytes (r.addr s) curr := by
-  refine ⟨places.even r, (allPerm_true_iff _ _ _ _).mpr ?_⟩
-  intro i hi
-  exact (allPerm_true_iff _ _ _ _).mp (places.exec r) i (by omega)
+def fetchSuffix (rotate : Bool) :=
+  if rotate then BlsFp6MulVStandard.Image.riscvReturnFetchSuffix else riscvReturnFetchSuffix
 
-private theorem Placed.advance (s curr : CPU) (places : Placed s curr) (op : Op)
-    (grants : (op.accesses curr).all (Access.permitted curr.mem) = true) : Placed s (op.step curr) := by
-  refine ⟨?_, ?_, places.even⟩
-  · intro r i hi
-    have pinned := (allPerm_true_iff _ _ _ _).mp (places.exec r) i (by omega)
-    change (curr.mem.perm (r.addr s + BitVec.ofNat 64 i)).x = true at pinned
-    have untouched := op.protected_cell curr (r.addr s + BitVec.ofNat 64 i) grants (by simp [pinned])
-    exact (congrArg UInt8.ofBitVec (read8_of_cell _ untouched)).trans (places.image r i hi)
-  · intro r
-    simp only [Arm64.Memory.canExec, allPerm_eq_of_perm (op.permissions curr) (·.x)]
-    exact places.exec r
-
-private theorem segment_keeps_placed {bytes : List (Array UInt8)} {addr : Addr} {s curr out : CPU}
-    {events : List (List Access)} (segment : Replay bytes addr curr events out) (placed : Placed s curr) :
-    Placed s out := by
-  induction segment with
-  | nil => exact placed
-  | step _ allowed _ ih => exact ih (placed.advance _ _ _ allowed)
-
-private theorem keeps_grant {bytes : List (Array UInt8)} {addr : Addr} {curr out : CPU}
-    {events : List (List Access)} (segment : Replay bytes addr curr events out)
-    (a : Access) (granted : a.permitted curr.mem = true) : a.permitted out.mem = true := by
-  induction segment with
-  | nil => exact granted
-  | step _ _ _ ih => exact ih (Op.permitted_after _ _ a granted)
-
-abbrev ReadWindow (r : Region) (mem : Memory) :=
-  ∀ off, off % 8 = 0 → off + 8 ≤ r.bytes → (Access.read (r.base + BitVec.ofNat 64 off) .double).permitted mem = true
-
-abbrev WriteWindow (r : Region) (mem : Memory) :=
-  ∀ off, off % 8 = 0 → off + 8 ≤ r.bytes → (Access.write (r.base + BitVec.ofNat 64 off) .double).permitted mem = true
-
-inductive Path (s : CPU) : CPU → List (List Access) → CPU → Prop where
-  | nil (curr : CPU) : Path s curr [] curr
-  | segment {curr next out : CPU} {e es : List (List Access)}
-      (image : Image) (segment : Replay image.bytes (image.addr s) curr e next)
-      (tail : Path s next es out) : Path s curr (e ++ es) out
-
-theorem Path.keeps_placed {s curr out : CPU} {events : List (List Access)} (run : Path s curr events out)
-    (placed : Placed s curr) : Placed s out := by
-  induction run with
-  | nil => exact placed
-  | segment _ one _ ih => exact ih (segment_keeps_placed one placed)
-
-theorem Path.append {s curr mid out : CPU} {first last : List (List Access)}
-    (front : Path s curr first mid) (back : Path s mid last out) : Path s curr (first ++ last) out := by
-  induction front with
-  | nil => exact back
-  | segment image one _ ih => simpa only [List.append_assoc] using Path.segment image one (ih back)
-
-theorem Path.permission {s curr out : CPU} {events : List (List Access)} (run : Path s curr events out)
-    (a : Access) (h : a.permitted curr.mem = true) : a.permitted out.mem = true := by
-  induction run with
-  | nil => exact h
-  | segment _ front _ ih => exact ih (keeps_grant front a h)
-
-
-theorem lift_multiply {start child curr out : CPU} {events : List (List Access)}
-    (addresses : ∀ i : BlsFp6Mul.RISCV64.Image, i.addr child = (Image.multiply i).addr start)
-    (native : BlsFp6Mul.RISCV64.Path child curr events out) : Path start curr events out := by
-  induction native with
-  | nil => exact .nil _
-  | segment i one _ ih => exact .segment (.multiply i) (addresses i ▸ one) ih
-
-theorem lift_addition {start child curr out : CPU} {events : List (List Access)}
-    (addresses : ∀ i : BlsFp6Add.RISCV64.Image, i.addr child = (Image.addition i).addr start)
-    (native : BlsFp6Add.RISCV64.Path child curr events out) : Path start curr events out := by
-  induction native with
-  | nil => exact .nil _
-  | segment i one _ ih => exact .segment (.addition i) (addresses i ▸ one) ih
-
-theorem lift_subtract {start child curr out : CPU} {events : List (List Access)}
-    (addresses : ∀ i : BlsFp6Sub.RISCV64.Image, i.addr child = (Image.subtract i).addr start)
-    (native : BlsFp6Sub.RISCV64.Path child curr events out) : Path start curr events out := by
-  induction native with
-  | nil => exact .nil _
-  | segment i one _ ih => exact .segment (.subtract i) (addresses i ▸ one) ih
-
-theorem lift_rotate {start child curr out : CPU} {events : List (List Access)}
-    (addresses : ∀ i : BlsFp6MulV.RISCV64.Image, i.addr child = (Image.rotation i).addr start)
-    (native : BlsFp6MulV.RISCV64.Path child curr events out) : Path start curr events out := by
-  induction native with
-  | nil => exact .nil _
-  | segment i one _ ih => exact .segment (.rotation i) (addresses i ▸ one) ih
+structure Mapped (origin now : CPU) : Prop where
+  code : ∀ image : Image, Loaded image.bytes (image.address origin) now.mem
+  exec : ∀ image : Image, now.mem.canExec (image.address origin) (byteLength image.bytes + 2) = true
+  aligned : ∀ image : Image, (image.address origin).toNat % 2 = 0
+  suffix : ∀ rotate j, (fits : j < (fetchSuffix rotate).size) →
+    now.mem.read8 ((fetchImage rotate).address origin +
+      BitVec.ofNat 64 (byteLength (fetchImage rotate).bytes + j)) = (fetchSuffix rotate)[j].toBitVec
 
 end Crypto.BlsFp12Square.RISCV64

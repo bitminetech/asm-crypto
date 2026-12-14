@@ -1,208 +1,104 @@
-import Proofs.Poly1305.ARM64Linked
-import Proofs.BlsFp12Square.ARMFragments
-import Proofs.BlsFp6Mul.ARMTraceTail
-import Proofs.BlsFp6MulV.ARMTrace
-import Proofs.BlsFp6Add.ARMEqual
-import Proofs.BlsFp6Sub.ARMEqual
+import Proofs.BlsFp12Square.ARMCode
+import Proofs.BlsFp6Inverse.ARMInvocation
+import Proofs.BlsFp6MulStandard.ARMInvocation
+import Proofs.BlsFp6MulVStandard.ARMEqual
+import Proofs.BlsFp6SubStandard.ARMEqual
+import Proofs.BlsFp6AddStandard.ARMEqual
 
 namespace Crypto.BlsFp12Square.ARM64
 
-open Crypto.ARM64.Imported Crypto.Baseline
-open Crypto.X25519.Add (Word)
-open Crypto.BlsFp12Mul (Callee)
+open Arm64 Crypto.Baseline Crypto.ARM64.Imported
+open Crypto.ARM64.Linked (LinkedExecution)
 open Crypto.ChaCha20.ARM64 (execute)
-open Crypto.Poly1305.ARM64 (LinkedOperation Replay localInstruction local_permissions local_accesses
-  local_interleaving routineImage)
-open Crypto.HMACSHA256.ARM64 (ScopedPermissions fetch_same_cells)
+open Crypto.Poly1305.ARM64 (routineImage LinkedOperation)
+open Crypto.BlsFp6Inverse.ARM64 (childBase)
 
-/-- The wrapper and all Fp6 and leaf code reached by its linked calls. -/
 inductive Image where
   | wrapper
-  | multiply (i : BlsFp6Mul.ARM64.Image)
-  | addition
-  | subtract
-  | rotation (i : BlsFp6MulV.ARM64.Image)
+  | subtract (i : BlsFp6SubStandard.ARM64.Segment)
+  | add (i : BlsFp6AddStandard.ARM64.Segment)
+  | multiply (i : BlsFp6MulStandard.ARM64.Image)
+  | rotate (i : BlsFp6MulVStandard.ARM64.SegmentId)
 
-def Image.program (image : Image) (base : Word) : Arm64.Program :=
-  match image with
+def subBase (base : Address) := childBase base arm64SubDelta
+def addBase (base : Address) := childBase base arm64AddDelta
+def rotateBase (base : Address) := childBase base arm64RotateDelta
+def rotateChild (base : Address) :=
+  childBase (rotateBase base) BlsFp6MulVStandard.Image.arm64CalleeDelta
+
+def imageAt (base : Address) : Image → Program
   | .wrapper => routineImage arm64Instructions base
-  | .multiply i => i.program (base + BitVec.ofInt 64 arm64MulDelta)
-  | .addition => BlsFp6Add.ARM64.program (base + BitVec.ofInt 64 arm64AddDelta)
-  | .subtract => BlsFp6Sub.ARM64.program (base + BitVec.ofInt 64 arm64SubDelta)
-  | .rotation i => i.program (base + BitVec.ofInt 64 arm64RotateDelta)
+  | .multiply i => BlsFp6MulStandard.ARM64.imageAt (childBase base arm64MulDelta) i
+  | .subtract i => BlsFp6SubStandard.ARM64.program (subBase base) i
+  | .add i => BlsFp6AddStandard.ARM64.program (addBase base) i
+  | .rotate i => BlsFp6MulVStandard.ARM64.family (rotateBase base) i
 
-def Image.ofCallee : Callee → Image
-  | .multiply => .multiply .wrapper
-  | .add => .addition
-  | .subtract => .subtract
-  | .rotate => .rotation .wrapper
+def codeArea (base : Address) : Image → Region
+  | .wrapper => ⟨base, 212⟩
+  | .multiply i => BlsFp6MulStandard.ARM64.codeArea (childBase base arm64MulDelta) i
+  | .subtract .wrapper => BlsFp6SubStandard.ARM64.wrapperRegion (subBase base)
+  | .add .wrapper => BlsFp6AddStandard.ARM64.wrapperRegion (addBase base)
+  | .subtract (.child .wrapper) => BlsFp6SubStandard.ARM64.childRegion (subBase base)
+  | .add (.child .wrapper) => BlsFp6AddStandard.ARM64.childRegion (addBase base)
+  | .subtract (.child .scalar) => BlsFp6SubStandard.ARM64.scalarRegion (subBase base)
+  | .add (.child .scalar) => BlsFp6AddStandard.ARM64.scalarRegion (addBase base)
+  | .rotate .wrapper => ⟨rotateBase base, 252⟩
+  | .rotate (.fp2 .wrapper) => BlsFp2MulNrStandard.ARM64.wrapperRegion (rotateChild base)
+  | .rotate (.fp2 .add) => BlsFp2MulNrStandard.ARM64.scalarRegion (rotateChild base) true
+  | .rotate (.fp2 .sub) => BlsFp2MulNrStandard.ARM64.scalarRegion (rotateChild base) false
 
-inductive LinkedExecution (base : Word) : Arm64.State → List InstructionObservation → Arm64.State → Prop where
-  | nil (s : Arm64.State) (running : s.status = .Running) : LinkedExecution base s [] s
-  | step {s out : Arm64.State} {op : Arm64.Instr} {routine : Image} {events : List InstructionObservation}
-      (allowed : LinkedOperation op) (running : s.status = .Running)
-      (site : (routine.program base).fetch s.pc = some op)
-      (fetched : (routine.program base).fetchMem s.mem s.pc = some op)
-      (rest : LinkedExecution base (execute op s) events out) :
-      LinkedExecution base s (instructionObservation op s :: events) out
-
-theorem lift_multiply {base pc : Word} {s t : Arm64.State} {events : List InstructionObservation}
-    (located : pc = base + BitVec.ofInt 64 arm64MulDelta)
-    (run : BlsFp6Mul.ARM64.LinkedExecution pc s events t) : LinkedExecution base s events t := by
-  subst pc
+theorem embed_multiply {base : Address} {s t : State} {events}
+    (run : LinkedExecution (BlsFp6MulStandard.ARM64.imageAt (childBase base arm64MulDelta)) s events t) :
+    LinkedExecution (imageAt base) s events t := by
   induction run with
   | nil s live => exact .nil s live
-  | @step s out op image e allowed live site fetched _ ih =>
-    exact .step (routine := .multiply image) allowed live site fetched ih
+  | @step before after op image obs form live declared fetched rest ih =>
+    exact @LinkedExecution.step Image (imageAt base) before after op (.multiply image) obs
+      form live declared fetched ih
 
-theorem lift_rotate {base pc : Word} {s t : Arm64.State} {events : List InstructionObservation}
-    (located : pc = base + BitVec.ofInt 64 arm64RotateDelta)
-    (run : BlsFp6MulV.ARM64.LinkedExecution pc s events t) : LinkedExecution base s events t := by
-  subst pc
+theorem embed_rotate {base : Address} {s t : State} {events}
+    (run : LinkedExecution (BlsFp6MulVStandard.ARM64.family (rotateBase base)) s events t) :
+    LinkedExecution (imageAt base) s events t := by
   induction run with
   | nil s live => exact .nil s live
-  | @step s out op image e allowed live site fetched _ ih =>
-    exact .step (routine := .rotation image) allowed live site fetched ih
+  | @step before after op image obs form live declared fetched rest ih =>
+    exact @LinkedExecution.step Image (imageAt base) before after op (.rotate image) obs
+      form live declared fetched ih
 
-theorem LinkedExecution.append {base : Word} {s t out : Arm64.State} {first last : List InstructionObservation}
-    (one : LinkedExecution base s first t) (other : LinkedExecution base t last out) :
-    LinkedExecution base s (first ++ last) out := by
-  induction one with
-  | nil => exact other
-  | step allowed running site fetched _ ih => exact .step allowed running site fetched (ih other)
-
-theorem LinkedExecution.first_running {base : Word} {s t : Arm64.State} {events : List InstructionObservation}
-    (run : LinkedExecution base s events t) : s.status = .Running := by
-  cases run <;> assumption
-
-theorem replay_linked {base : Word} {routine : Image} {s t : Arm64.State} {ops : List Arm64.Instr}
-    {visited : List InstructionObservation} (run : Replay (routine.program base) s ops visited t)
-    (allowed : ops.all localInstruction = true) : LinkedExecution base s visited t := by
+theorem embed_subtract {base : Address} {s t : State} {events}
+    (run : LinkedExecution (BlsFp6SubStandard.ARM64.program (subBase base)) s events t) :
+    LinkedExecution (imageAt base) s events t := by
   induction run with
-  | nil s live => exact .nil _ live
-  | step live site fetch _ ih =>
-    simp only [List.all_cons, Bool.and_eq_true] at allowed
-    exact .step (.localStep allowed.1) live site fetch (ih allowed.2)
+  | nil s live => exact .nil s live
+  | @step before after op image obs form live declared fetched rest ih =>
+    exact @LinkedExecution.step Image (imageAt base) before after op (.subtract image) obs
+      form live declared fetched ih
 
-theorem fetched_call {base : Word} {s : Arm64.State} {site : Nat} {d : Word}
-    (pc : s.pc = base + BitVec.ofNat 64 site) (fits : site < 2 ^ 64) (live : s.status = .Running)
-    (loaded : (Image.wrapper.program base).CodeLoaded s.mem)
-    (decode : Crypto.Poly1305.ARM64.decodeAt (routineImage arm64Instructions) site = some (.bl d)) :
-    LinkedExecution base s [instructionObservation (.bl d) s] (execute (.bl d) s) := by
-  have declared : (Image.wrapper.program base).fetch s.pc = some (.bl d) := by
-    have atSite : (s.pc - base).toNat = site := by rw [pc, address_delta, BitVec.toNat_ofNat, Nat.mod_eq_of_lt fits]
-    change (((Image.wrapper.program base).readWordOff (s.pc - base).toNat).bind Arm64.decode) = _
+theorem embed_add {base : Address} {s t : State} {events}
+    (run : LinkedExecution (BlsFp6AddStandard.ARM64.program (addBase base)) s events t) :
+    LinkedExecution (imageAt base) s events t := by
+  induction run with
+  | nil s live => exact .nil s live
+  | @step before after op image obs form live declared fetched rest ih =>
+    exact @LinkedExecution.step Image (imageAt base) before after op (.add image) obs
+      form live declared fetched ih
+
+set_option maxHeartbeats 1800000 in
+set_option maxRecDepth 10000 in
+theorem linked_call {base : Address} {s : State} {offset : Nat} {d : Address}
+    (pc : s.pc = base + BitVec.ofNat 64 offset) (fits : offset < 2^64)
+    (live : s.status = .Running) (loaded : (imageAt base .wrapper).CodeLoaded s.mem)
+    (decode : Crypto.Poly1305.ARM64.decodeAt (routineImage arm64Instructions) offset = some (.bl d)) :
+    LinkedExecution (imageAt base) s [instructionObservation (.bl d) s] (execute (.bl d) s) := by
+  have declared : (imageAt base .wrapper).fetch s.pc = some (.bl d) := by
+    have atSite : (s.pc - base).toNat = offset := by
+      rw [pc, address_delta, BitVec.toNat_ofNat, Nat.mod_eq_of_lt fits]
+    change (((imageAt base .wrapper).readWordOff (s.pc - base).toNat).bind Arm64.decode) = _
     rw [atSite]
     exact decode
   have after : (execute (.bl d) s).status = .Running := by
     rw [Crypto.Poly1305.ARM64.call_state]
     exact live
-  exact .step (.call _) live declared (loaded_fetch_of_fetch loaded declared) (.nil _ after)
-
-private theorem operation_permissions {op : Arm64.Instr} (admitted : LinkedOperation op) (s : Arm64.State)
-    (p : Word) : (execute op s).mem.perm p = s.mem.perm p := by
-  cases admitted with
-  | localStep localOp => exact local_permissions _ localOp s p
-  | call => rfl
-
-private theorem operation_accesses {op : Arm64.Instr} (admitted : LinkedOperation op) (s : Arm64.State)
-    (live : (execute op s).status = .Running) : ∀ a ∈ dataAccesses op s, a.Allowed s.mem := by
-  cases admitted with
-  | localStep localOp => exact local_accesses _ s localOp live
-  | call => simp [dataAccesses]
-
-private theorem call_projection (s : Arm64.State) (d : Word) :
-    CPUProjection (execute (.bl d) s) = execute (.bl d) (CPUProjection s) := by
-  cases s
-  rfl
-
-private theorem operation_interleaves {op : Arm64.Instr} (admitted : LinkedOperation op) (protectedRegion : Word → Prop)
-    (s t : Arm64.State) (cpu : CPUProjection s = CPUProjection t) (memory : SameCellsOn protectedRegion s.mem t.mem)
-    (accesses : ProtectedAccesses protectedRegion op s) (live : (execute op s).status = .Running) :
-    CPUProjection (execute op s) = CPUProjection (execute op t) ∧
-      SameCellsOn protectedRegion (execute op s).mem (execute op t).mem ∧
-      GlobalTail (execute op t) = GlobalTail t := by
-  cases admitted with
-  | localStep allowed => exact local_interleaving protectedRegion _ allowed s t cpu memory accesses live
-  | call d =>
-    refine ⟨?_, memory, rfl⟩
-    rw [call_projection, call_projection, cpu]
-
-private theorem observation_permission {program : Arm64.Program} {scope : BorrowScope} {s : Arm64.State}
-    {op : Arm64.Instr} (g : ScopedPermissions scope s.mem) (allowed : LinkedOperation op)
-    (fetched : program.fetchMem s.mem s.pc = some op)
-    (running : (execute op s).status = .Running) :
-    CallAccess scope (observedAccessEvent (instructionObservation op s)) := by
-  have executable := fetchMem_some_canExec program s.mem s.pc op fetched
-  have touch := operation_accesses allowed s running
-  refine ⟨?_, ?_, fun _ h => h.elim, fun _ h => h.elim⟩
-  · rintro addr (⟨k, hk, rfl⟩ | ⟨a, present, read, k, hk, rfl⟩)
-    · exact g.execute _ ((allPerm_true_iff s.mem (·.x) s.pc 4).mp executable k hk)
-    · have granted := touch a present
-      simp only [DataAccess.Allowed, read, Bool.false_eq_true, if_false, Arm64.Memory.canRead,
-        Bool.and_eq_true] at granted
-      exact g.read _ ((allPerm_true_iff s.mem (·.r) a.address a.bytes).mp granted.1 k hk)
-  · rintro addr ⟨a, present, write, k, hk, rfl⟩
-    have granted := touch a present
-    simp only [DataAccess.Allowed, write, if_true] at granted
-    exact g.write _ ((allPerm_true_iff s.mem (fun p => p.w && !p.x) a.address a.bytes).mp granted k hk)
-
-theorem LinkedExecution.borrowed_accesses {base : Word} {scope : BorrowScope} {s out : Arm64.State}
-    {obs : List InstructionObservation} (run : LinkedExecution base s obs out) (g : ScopedPermissions scope s.mem) :
-    ∀ e ∈ obs, CallAccess scope (observedAccessEvent e) := by
-  induction run with
-  | nil => simp
-  | step allowed _ _ fetched rest ih =>
-    intro e present
-    rcases List.mem_cons.mp present with rfl | hit
-    · exact observation_permission g allowed fetched rest.first_running
-    · exact ih (g.transport (operation_permissions allowed _)) _ hit
-
-inductive LinkedSchedule (base : Word) {scope : BorrowScope} (env : BorrowEnvironment scope (fun _ => True)) :
-    Nat → Arm64.State → List InstructionObservation → Arm64.State → Prop where
-  | nil (tick : Nat) (s : Arm64.State) : LinkedSchedule base env tick s [] s
-  | step {tick : Nat} {s out : Arm64.State} {op : Arm64.Instr} {routine : Image} {rest : List InstructionObservation}
-      (allowed : LinkedOperation op)
-      (running : (env.advance tick s).status = .Running)
-      (site : (routine.program base).fetch (env.advance tick s).pc = some op)
-      (fetched : (routine.program base).fetchMem (env.advance tick s).mem (env.advance tick s).pc = some op)
-      (global : GlobalTail (execute op (env.advance tick s)) = GlobalTail (env.advance tick s))
-      (safe : ¬DataRace (observedAccessEvent (instructionObservation op (env.advance tick s))) (env.event tick s))
-      (tail : LinkedSchedule base env (tick + 1) (execute op (env.advance tick s)) rest out) :
-      LinkedSchedule base env tick s (instructionObservation op (env.advance tick s) :: rest) out
-
-theorem LinkedExecution.scheduled {base : Word} {s out : Arm64.State} {obs : List InstructionObservation}
-    (run : LinkedExecution base s obs out) {scope : BorrowScope} (env : BorrowEnvironment scope (fun _ => True))
-    (g : ScopedPermissions scope s.mem) (tick : Nat) (actual : Arm64.State)
-    (cpu : CPUProjection s = CPUProjection actual) (cells : SameCellsOn scope.protected s.mem actual.mem) :
-    ∃ actualOut, LinkedSchedule base env tick actual obs actualOut ∧
-      CPUProjection out = CPUProjection actualOut ∧ SameCellsOn scope.protected out.mem actualOut.mem := by
-  induction run generalizing tick actual with
-  | nil _ _ => exact ⟨actual, .nil tick actual, cpu, cells⟩
-  | @step s out op routine obs allowed running site fetched rest ih =>
-    let advanced := env.advance tick actual
-    have access := observation_permission g allowed fetched rest.first_running
-    have advancedCPU : CPUProjection s = CPUProjection advanced := cpu.trans (env.cpu tick actual).symm
-    have advancedCells : SameCellsOn scope.protected s.mem advanced.mem := fun p h =>
-      (cells p h).trans (env.cells tick actual trivial p h)
-    have pc : advanced.pc = s.pc := (congrArg Arm64.State.pc advancedCPU).symm
-    have nextFetch : (routine.program base).fetchMem advanced.mem advanced.pc = some op := by
-      apply fetch_same_cells (s := s) (t := advanced) pc fetched
-      intro j
-      exact (advancedCells _ (access.1 _ (.inl ⟨j.val, j.isLt, rfl⟩))).symm
-    have protect : ProtectedAccesses scope.protected op s := by
-      intro a present j hj
-      cases write : a.write
-      · exact access.1 _ (.inr ⟨a, present, write, j, hj, rfl⟩)
-      · exact .inr (access.2.1 _ ⟨a, present, write, j, hj, rfl⟩)
-    obtain ⟨afterCPU, afterMem, globals⟩ :=
-      operation_interleaves allowed scope.protected s advanced advancedCPU advancedCells protect rest.first_running
-    have nextRunning : advanced.status = .Running := (congrArg Arm64.State.status advancedCPU).symm.trans running
-    have observations := observation_of_cpu_projections op s advanced advancedCPU afterCPU
-    have safe := borrow_accesses_race_free _ _ _ access (env.accesses tick actual trivial)
-    rw [observations] at safe
-    obtain ⟨result, later, regs, memory⟩ := ih (g.transport (operation_permissions allowed s)) (tick + 1) _ afterCPU afterMem
-    rw [observations]
-    exact ⟨result, .step allowed nextRunning (by rwa [pc]) nextFetch globals safe later, regs, memory⟩
+  exact .step (routine := .wrapper) (.call _) live declared (loaded_fetch_of_fetch loaded declared) (.nil _ after)
 
 end Crypto.BlsFp12Square.ARM64

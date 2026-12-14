@@ -1,141 +1,147 @@
-import Proofs.BlsFp12Square.RISCVInvocation
+import Proofs.BlsFp12Square.RISCVLinked
 
 namespace Crypto.BlsFp12Square.RISCV64
 
 open Crypto.RISCV64 (CPU Addr Reg Access reg_put reg_zero reg_advance)
 open Crypto.AES128CTR.RISCV64 (Op DataGrants observations runDecoded)
+open Crypto.BlsFp6Mul.RISCV64 (address)
 open Crypto.Poly1305.RISCV64 (scalar)
 
-def outReg : Destination → Reg
-  | .scratch _ => 2
-  | .result _ => 9
+structure Pointers (origin current : CPU) : Prop where
+  input : current.reg 18#5 = ((layout origin).base .input)
+  output : current.reg 9#5 = ((layout origin).base .result)
+  work : current.reg 2#5 = ((layout origin).base .scratch)
 
-def outOffset : Destination → Nat
-  | .scratch i => 288 * i.val
-  | .result i => 288 * i.val
+def argAddress (s : CPU) (op : Pointer) : Addr :=
+  s.reg (baseRegister op.group) + BitVec.ofNat 64 op.offset
 
-theorem out_instruction (site : Site) :
-    arguments site = address 10 (outReg site.destination) (outOffset site.destination) ::
-      ([11, 12].zip site.operation.inputs).map (fun (r, operand) => address r (baseReg operand) operand.offset) := by
-  rcases site with ⟨dst, _⟩
-  cases dst <;> rfl
+private theorem pointer_offset (p : Pointer) : p.offset = 288 * p.index.val := by
+  cases p with
+  | source x => cases x <;> rfl
+  | target x => cases x <;> rfl
 
-def callArguments (site : Site) (s : CPU) := runDecoded (arguments site) s
+theorem Pointers.address {origin current : CPU} (h : Pointers origin current) (op : Pointer) :
+    argAddress current op = op.address (layout origin) := by
+  unfold argAddress Pointer.address Layout.address
+  rw [pointer_offset]
+  cases op.group
+  · change current.reg 18#5 + _ = _
+    rw [h.input]
+  · change current.reg 2#5 + _ = _
+    rw [h.work]
+  · change current.reg 9#5 + _ = _
+    rw [h.output]
 
-def enterSite (site : Site) (offset : Nat) (s : CPU) := (call site offset).step (callArguments site s)
+def addrOp (r : Reg) (a : Pointer) : Op :=
+  address r (baseRegister a.group) a.offset
 
-structure Prepared (site : Site) (s t : CPU) : Prop where
-  output : t.reg 10#5 = s.reg (outReg site.destination) + BitVec.ofNat 64 (outOffset site.destination)
-  first : t.reg 11#5 = s.reg (baseReg (Operation.firstArg site.operation)) +
-    BitVec.ofNat 64 (Operation.firstArg site.operation).offset
-  second : ∀ b, Operation.secondArg site.operation = some b →
-    t.reg 12#5 = s.reg (baseReg b) + BitVec.ofNat 64 b.offset
-  dst : t.reg 9#5 = s.reg 9#5
-  left : t.reg 18#5 = s.reg 18#5
-  right : t.reg 19#5 = s.reg 19#5
-  stack : t.reg 2#5 = s.reg 2#5
-  mem : t.mem = s.mem
-  pc : t.pc = s.pc + BitVec.ofNat 64 (argumentBytes site)
+private def addrState (s : CPU) (r : Reg) (a : Pointer) : CPU :=
+  (s.advance (addrOp r a).width).put r (argAddress s a)
 
-private def addrState (s : CPU) (dst src : Reg) (off : Nat) : CPU :=
-  (s.advance (address dst src off).width).put dst (s.reg src + BitVec.ofNat 64 off)
-
-private theorem address_effect (s : CPU) (dst src : Reg) (off : Nat) :
-    (address dst src off).step s = addrState s dst src off := by
-  unfold address
+private theorem address_effect (s : CPU) (r : Reg) (a : Pointer) :
+    (addrOp r a).step s = addrState s r a := by
+  unfold addrOp address
   split
   · rename_i zero
-    subst off
-    simp only [addrState, address, if_true, BitVec.ofNat_eq_ofNat, BitVec.add_zero]
-    change (s.advance 2).put dst (s.reg 0#5 + s.reg src) = _
+    simp only [addrState, addrOp, address, argAddress, zero, if_true, BitVec.ofNat_eq_ofNat, BitVec.add_zero]
+    change (s.advance 2).put r (s.reg 0#5 + s.reg (baseRegister a.group)) =
+      (s.advance 2).put r (s.reg (baseRegister a.group))
     rw [show s.reg 0#5 = 0#64 from reg_zero s, BitVec.zero_add]
-    rfl
   · rename_i nonzero
-    simp only [addrState, address, if_neg nonzero]
+    simp only [addrState, addrOp, address, if_neg nonzero]
     split <;> rfl
 
-private theorem preserves_base (s : CPU) (a : Operand) (dst src : Reg) (off : Nat)
-    (safe : dst = 10#5 ∨ dst = 11#5 ∨ dst = 12#5) :
-    (addrState s dst src off).reg (baseReg a) = s.reg (baseReg a) := by
-  rcases safe with rfl | rfl | rfl <;> cases a <;> simp [addrState, baseReg, reg_put, reg_advance]
+private theorem pure_argument (s : CPU) (r : Reg) (a : Pointer) :
+    ((addrOp r a).accesses s).drop 1 = [] := by
+  unfold addrOp address
+  split
+  · rfl
+  · split <;> rfl
 
-private theorem binary (site : Site) (a b : Operand) (s : CPU)
-    (h : Operation.firstArg site.operation = a)
-    (k : Operation.secondArg site.operation = some b)
-    (code : arguments site = [address 10#5 (outReg site.destination) (outOffset site.destination),
-      address 11#5 (baseReg a) a.offset, address 12#5 (baseReg b) b.offset]) :
-    Prepared site s (callArguments site s) := by
-  unfold callArguments
-  rw [code]
-  change Prepared site s
-    ((address 12#5 (baseReg b) b.offset).step
-      ((address 11#5 (baseReg a) a.offset).step ((address 10#5 (outReg site.destination) (outOffset site.destination)).step s)))
-  rw [address_effect, address_effect, address_effect]
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, rfl, ?_⟩
-  · simp [addrState, reg_put, reg_advance]
-  · rw [h]
-    have source := preserves_base s a 10#5 (outReg site.destination) (outOffset site.destination) (.inl rfl)
-    simp only [addrState] at source
-    simp [addrState, reg_put, reg_advance, source]
-  · intro rb eq
-    obtain rfl := Option.some.inj (k.symm.trans eq)
-    change (addrState (addrState (addrState s 10#5 (outReg site.destination) (outOffset site.destination))
-      11#5 (baseReg a) a.offset) 12#5 (baseReg b) b.offset).reg 12#5 = _
-    rw [show ∀ q : CPU, (addrState q 12#5 (baseReg b) b.offset).reg 12#5 =
-      q.reg (baseReg b) + BitVec.ofNat 64 b.offset from fun q => by simp [addrState, reg_put, reg_advance]]
-    rw [preserves_base _ _ _ _ _ (.inr (.inl rfl)), preserves_base _ _ _ _ _ (.inl rfl)]
-  · simp [addrState, reg_put, reg_advance]
-  · simp [addrState, reg_put, reg_advance]
-  · simp [addrState, reg_put, reg_advance]
-  · simp [addrState, reg_put, reg_advance]
-  · simp only [argumentBytes, code, List.map_cons, List.map_nil, List.sum_cons, List.sum_nil,
-      Nat.add_zero, BitVec.ofNat_add, BitVec.add_assoc, addrState,
-      Crypto.RISCV64.pc_put, Crypto.RISCV64.pc_advance]
+private theorem keeps_address (s : CPU) (r : Reg) (a b : Pointer)
+    (safe : r = 10#5 ∨ r = 11#5 ∨ r = 12#5) :
+    argAddress (addrState s r a) b = argAddress s b := by
+  rcases safe with rfl | rfl | rfl <;> cases group : b.group <;>
+    simp [argAddress, addrState, baseRegister, group, reg_put, reg_advance]
 
-private theorem unary (i : Destination) (a : Operand) (s : CPU) :
-    Prepared ⟨i, .rotate a⟩ s (callArguments ⟨i, .rotate a⟩ s) := by
-  unfold callArguments
-  rw [out_instruction]
-  change Prepared ⟨i, .rotate a⟩ s
-    ((address 11#5 (baseReg a) a.offset).step ((address 10#5 (outReg i) (outOffset i)).step s))
+def argumentCodes (args : List Pointer) : List Op :=
+  (List.zip [10#5,11#5,12#5] args).map fun (r, op) => addrOp r op
+
+structure Prepared (args : List Pointer) (s t : CPU) : Prop where
+  argument0 : ∀ a, args[0]? = some a → t.reg 10#5 = argAddress s a
+  argument1 : ∀ a, args[1]? = some a → t.reg 11#5 = argAddress s a
+  argument2 : ∀ a, args[2]? = some a → t.reg 12#5 = argAddress s a
+  inp : t.reg 18#5 = s.reg 18#5
+  out : t.reg 9#5 = s.reg 9#5
+  stack : t.reg 2#5 = s.reg 2#5
+  memory : t.mem = s.mem
+  pc : t.pc = s.pc + BitVec.ofNat 64 (((argumentCodes args).map Op.width).sum)
+
+private theorem prepared_binary (a b : Pointer) (s : CPU) :
+    Prepared [a,b] s (runDecoded (argumentCodes [a,b]) s) := by
+  change Prepared [a,b] s ((addrOp 11#5 b).step ((addrOp 10#5 a).step s))
   rw [address_effect, address_effect]
-  have source := preserves_base s a 10#5 (outReg i) (outOffset i) (.inl rfl)
-  simp only [addrState] at source
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, rfl, ?_⟩
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, rfl, ?_⟩
+  · intro x eq
+    obtain rfl : a = x := Option.some.inj eq
+    simp [addrState, reg_put, reg_advance]
+  · intro x eq
+    obtain rfl : b = x := Option.some.inj eq
+    have kept := keeps_address s 10#5 a b (.inl rfl)
+    simp only [addrState] at kept
+    simp [addrState, reg_put, reg_advance, kept]
+  · intro _ absent; contradiction
   · simp [addrState, reg_put, reg_advance]
-  · change _ = s.reg (baseReg a) + BitVec.ofNat 64 a.offset
-    simp [addrState, reg_put, reg_advance, source]
-  · intro b h
-    cases h
   · simp [addrState, reg_put, reg_advance]
   · simp [addrState, reg_put, reg_advance]
-  · simp [addrState, reg_put, reg_advance]
-  · simp [addrState, reg_put, reg_advance]
-  · simp only [argumentBytes, out_instruction, Operation.inputs, List.zip_cons_cons, List.zip_nil_right,
-      List.map_cons, List.map_nil, List.sum_cons, List.sum_nil, Nat.add_zero, BitVec.ofNat_add,
-      BitVec.add_assoc, addrState, Crypto.RISCV64.pc_put, Crypto.RISCV64.pc_advance]
-    rfl
+  · change s.pc + BitVec.ofNat 64 (addrOp 10#5 a).width + BitVec.ofNat 64 (addrOp 11#5 b).width = _
+    simp only [argumentCodes, List.zip_cons_cons, List.zip_nil_right, List.map_cons, List.map_nil,
+      List.sum_cons, List.sum_nil, Nat.add_zero, BitVec.ofNat_add, BitVec.add_assoc]
 
-theorem prepare (site : Site) (s : CPU) : Prepared site s (callArguments site s) := by
+private theorem prepared_ternary (a b c : Pointer) (s : CPU) :
+    Prepared [a,b,c] s (runDecoded (argumentCodes [a,b,c]) s) := by
+  let current := runDecoded (argumentCodes [a,b]) s
+  have ready := prepared_binary a b s
+  change Prepared [a,b,c] s ((addrOp 12#5 c).step current)
+  rw [address_effect]
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ready.memory, ?_⟩
+  · intro x eq
+    simpa [addrState, reg_put, reg_advance] using ready.argument0 x eq
+  · intro x eq
+    simpa [addrState, reg_put, reg_advance] using ready.argument1 x eq
+  · intro x eq
+    obtain rfl : c = x := Option.some.inj eq
+    have resolved : argAddress current c = argAddress s c := by
+      change argAddress ((addrOp 11#5 b).step ((addrOp 10#5 a).step s)) c = _
+      rw [address_effect, keeps_address _ _ _ _ (.inr (.inl rfl)),
+        address_effect, keeps_address _ _ _ _ (.inl rfl)]
+    simp [addrState, reg_put, reg_advance, resolved]
+  · simpa [addrState, reg_put, reg_advance] using ready.inp
+  · simpa [addrState, reg_put, reg_advance] using ready.out
+  · simpa [addrState, reg_put, reg_advance] using ready.stack
+  · change current.pc + BitVec.ofNat 64 (addrOp 12#5 c).width = _
+    rw [ready.pc]
+    simp only [argumentCodes, List.zip_cons_cons, List.zip_nil_right, List.zip_nil_left,
+      List.map_cons, List.map_nil, List.sum_cons, List.sum_nil, Nat.add_zero, BitVec.ofNat_add, BitVec.add_assoc]
+
+theorem prepared (site : Site) (s : CPU) : Prepared site.arguments s (runDecoded (arguments site) s) := by
   rcases site with ⟨i, op⟩
   cases op
-  · exact binary _ _ _ s rfl rfl (out_instruction _)
-  · exact binary _ _ _ s rfl rfl (out_instruction _)
-  · exact binary _ _ _ s rfl rfl (out_instruction _)
-  · exact unary _ _ s
+  · exact prepared_ternary _ _ _ _
+  · exact prepared_ternary _ _ _ _
+  · exact prepared_binary _ _ _
+  · exact prepared_ternary _ _ _ _
 
-theorem call_state (site : Site) (offset : Nat) (s : CPU) :
-    (call site offset).step s =
-      { (s.put 1#5 (s.pc + 4#64)) with
-        pc := s.pc + BitVec.ofInt 64 (rvDelta site.operation.callee - offset) } := rfl
+theorem argument_grants (site : Site) (s : CPU) : DataGrants (arguments site) s := by
+  have shape : arguments site = argumentCodes site.arguments := rfl
+  rw [shape]
+  rcases site with ⟨i, op⟩
+  cases op <;>
+    simp only [argumentCodes, Site.arguments, Operation.first, Operation.second, Option.toList, List.cons_append, List.nil_append, List.zip_cons_cons, List.zip_nil_right, List.zip_nil_left,
+      List.map_cons, List.map_nil, DataGrants, pure_argument, List.all_nil, true_and]
 
-theorem call_pc {site : Site} {offset : Nat} {start atCall : CPU}
-    (pc : atCall.pc = start.pc + BitVec.ofNat 64 offset) :
-    ((call site offset).step atCall).pc = (anchor start site.operation.callee).pc := by
-  rw [call_state]
-  change atCall.pc + _ = start.pc + _
-  rw [pc, BitVec.add_assoc, ← BitVec.ofInt_natCast, ← BitVec.ofInt_add]
-  congr 2
-  omega
+theorem call_step (site : Site) (off : Nat) (s : CPU) :
+    (call site off).step s =
+      { (s.put 1#5 (s.pc + 4#64)) with pc := s.pc + BitVec.ofInt 64 (site.operation.riscvDelta - off) } := rfl
 
 end Crypto.BlsFp12Square.RISCV64

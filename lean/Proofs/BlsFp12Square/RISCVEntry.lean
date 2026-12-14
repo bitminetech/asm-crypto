@@ -1,157 +1,156 @@
-import Proofs.BlsFp12Square.RISCVLinked
-import Proofs.Poly1305.RISCV64CallerFrame
+import Proofs.BlsFp12Square.RISCVDispatch
+import Proofs.BlsFp2Inverse.RISCVWindows
+import Proofs.ModularAdd.RISCVAccess
 
 namespace Crypto.BlsFp12Square.RISCV64
 
-open Crypto.RISCV64 (CPU Addr Reg reg_put reg_zero reg_advance)
-open Crypto.AES128CTR.RISCV64 (Op runDecoded run_append run_core)
-open Crypto.Poly1305.RISCV64 (scalar execute frameSlotAddress savedOffset reservedStack savedBase)
-open Crypto.HMACSHA256.RISCV64 (frameSlots FrameSlot frameSlot frameSlot_index)
-open Crypto.HMACSHA256.ARM64 (writeWords)
+open Crypto.RISCV64 (CPU Reg reg_put reg_zero reg_advance)
+open Crypto.AES128CTR.RISCV64 (Op runDecoded)
+open Crypto.Poly1305.RISCV64 (scalar)
+open Crypto.HMACSHA256.RISCV64 (FrameSlot)
+open Crypto.BlsFp6Mul.RISCV64 (move)
+open Crypto.BlsFp6Inverse.RISCV64 (savedSlots)
 
-private theorem execute_cons (op : Crypto.Poly1305.RISCV64.Op) (tail : List Crypto.Poly1305.RISCV64.Op) (s : CPU) :
-    execute (op :: tail) s = execute tail (op.step s) := rfl
+def spillOp (slot : FrameSlot) : Op :=
+  let off := 576 + 8 * slot.index
+  .core (scalar (.store .double slot.register 2 (BitVec.ofNat 64 off)) 4)
 
-private theorem execute_nil (s : CPU) : execute [] s = s := rfl
+def spill (s : CPU) (slot : FrameSlot) : CPU :=
+  (spillOp slot).step s
 
-private def spillSlot (localBytes : Nat) (s : CPU) (slot : FrameSlot) : CPU :=
-  (s.advance 4).write (s.mem.write64 (frameSlotAddress localBytes s slot) (s.reg slot.register))
+theorem spill_regs (s : CPU) (slot : FrameSlot) : (spill s slot).regs = s.regs := rfl
 
-private theorem spill_fold (localBytes : Nat) (slots : List FrameSlot) (s : CPU) :
-    execute (slots.map (fun slot => scalar (.store .double slot.register 2#5 (savedOffset localBytes slot)) 4)) s =
-      slots.foldl (spillSlot localBytes) s := by
+theorem spills_regs (slots : List FrameSlot) (s : CPU) :
+    (slots.foldl spill s).regs = s.regs := by
   induction slots generalizing s with
   | nil => rfl
-  | cons slot rest ih => exact ih (spillSlot localBytes s slot)
+  | cons slot rest ih => rw [List.foldl_cons, ih, spill_regs]
 
-private theorem spill_regs (localBytes : Nat) (slots : List FrameSlot) (s : CPU) :
-    (slots.foldl (spillSlot localBytes) s).regs = s.regs := by
-  induction slots generalizing s with
-  | nil => rfl
-  | cons slot tail ih =>
-    change (tail.foldl (spillSlot localBytes) (spillSlot localBytes s slot)).regs = _
-    rw [ih]
-    rfl
-
-private theorem spill_pc (localBytes : Nat) (slots : List FrameSlot) (s : CPU) :
-    (slots.foldl (spillSlot localBytes) s).pc = s.pc + BitVec.ofNat 64 (4 * slots.length) := by
+private theorem spills_pc (slots : List FrameSlot) (s : CPU) :
+    (slots.foldl spill s).pc = s.pc + BitVec.ofNat 64
+      (4 * slots.length) := by
   induction slots generalizing s with
   | nil => simp
-  | cons slot tail ih =>
+  | cons slot rest ih =>
     rw [List.foldl_cons, ih]
-    change s.pc + 4#64 + BitVec.ofNat 64 (4 * tail.length) = _
-    simp only [List.length_cons, Nat.mul_succ, BitVec.ofNat_add, BitVec.add_assoc]
-    rw [BitVec.add_comm 4#64]
+    change s.pc + BitVec.ofNat 64 4 + _ = _
+    rw [List.length_cons, Nat.mul_add, BitVec.add_assoc,
+      ← show BitVec.ofNat 64 4 = 4#64 from rfl, ← BitVec.ofNat_add, Nat.add_comm 4]
 
-private theorem spill_memory (localBytes : Nat) (s : CPU) (n : Nat) (limit : n ≤ 13) :
-    (((List.range n).map frameSlot).foldl (spillSlot localBytes) s).mem =
-      writeWords s.mem (s.reg 2#5 + BitVec.ofNat 64 localBytes) (fun i => s.reg (frameSlot i).register) n := by
-  induction n with
-  | zero => rfl
-  | succ n ih =>
-    rw [List.range_succ, List.map_append, List.foldl_append]
-    let mid := ((List.range n).map frameSlot).foldl (spillSlot localBytes) s
-    change (spillSlot localBytes mid (frameSlot n)).mem = _
-    have reg (r : Reg) : mid.reg r = s.reg r := by simp only [Crypto.RISCV64.CPU.reg, mid, spill_regs]
-    simp only [spillSlot, Crypto.RISCV64.memory_write, frameSlotAddress, savedOffset,
-      frameSlot_index ⟨n, by omega⟩, reg, mid, ih (by omega), writeWords, BitVec.ofNat_add, BitVec.add_assoc]
+theorem reserve (s : CPU) :
+    (Op.core (scalar (.addi 2 2 (-688#64)) 4)).step s =
+      (s.advance 4).put 2 (((layout s).base .scratch)) := by
+  simp [Op.step, scalar, Crypto.Poly1305.RISCV64.Op.step, Crypto.ChaCha20.RISCV64.Op.step,
+    Crypto.HMACSHA256.RISCV64.Op.step, Crypto.RISCV64.Instruction.step, layout, BitVec.sub_eq_add_neg]
 
-private theorem saved_base (s : CPU) (localBytes : Nat) :
-    reservedStack s localBytes + BitVec.ofNat 64 localBytes = savedBase s := by
-  rw [reservedStack, savedBase, Nat.add_comm, BitVec.ofNat_add, ← BitVec.sub_sub, BitVec.sub_add_cancel]
+theorem move_effect (s : CPU) (d r : Reg) :
+    (move d r).step s = (s.advance 2).put d (s.reg r) := by
+  simp [move, Op.step, scalar, Crypto.Poly1305.RISCV64.Op.step, Crypto.ChaCha20.RISCV64.Op.step,
+    Crypto.HMACSHA256.RISCV64.Op.step, Crypto.RISCV64.Instruction.step]
+  rw [show s.reg 0#5 = 0#64 from reg_zero s, BitVec.zero_add]
 
+def prologueState (s : CPU) := runDecoded enter s
 
-def frameMemory (s : CPU) := writeWords s.mem (savedBase s) (fun i => s.reg (frameSlot i).register) 13
-
-private def entryOps : List Crypto.Poly1305.RISCV64.Op :=
-  scalar (.addi 2#5 2#5 (-976#64)) 4 ::
-    frameSlots.map (fun slot => scalar (.store .double slot.register 2#5 (savedOffset 864 slot)) 4)
-
-theorem entry_ops : enter = entryOps.map .core := rfl
-
-set_option maxRecDepth 15000 in
-set_option maxHeartbeats 6500000 in
-theorem entered_effect (s : CPU) :
-    let out := runDecoded enter s
-    out.regs = (s.put 2#5 ((layout s).scratch)).regs ∧ out.pc = s.pc + 56#64 ∧ out.mem = frameMemory s := by
-  let reserved := (s.advance 4).put 2#5 ((layout s).scratch)
-  have entry : (scalar (.addi 2#5 2#5 (-976#64)) 4).step s = reserved := by
-    simp [reserved, layout, scalar, Crypto.Poly1305.RISCV64.Op.step, Crypto.ChaCha20.RISCV64.Op.step,
-      Crypto.HMACSHA256.RISCV64.Op.step, Crypto.RISCV64.Instruction.step, BitVec.sub_eq_add_neg]
-  have code : runDecoded enter s = frameSlots.foldl (spillSlot 864) reserved := by
-    rw [entry_ops, run_core, entryOps, execute_cons, entry, spill_fold]
-  change (runDecoded enter s).regs = _ ∧ (runDecoded enter s).pc = _ ∧ (runDecoded enter s).mem = _
-  rw [code, spill_regs, spill_pc]
-  refine ⟨rfl, ?_, ?_⟩
-  · change s.pc + 4#64 + 52#64 = _
+theorem entry_effect (s : CPU) :
+    Pointers s (prologueState s) ∧ (prologueState s).pc = s.pc + 56#64 := by
+  let reserved := (s.advance 4).put 2 (((layout s).base .scratch))
+  let spilled := savedSlots.foldl spill reserved
+  have eval : prologueState s = (move 18 10).step ((move 9 11).step spilled) := by
+    unfold prologueState enter runDecoded
+    rw [List.cons_append, List.foldl_cons, reserve, List.foldl_append, List.foldl_map]
+    rfl
+  have regs : ∀ r, spilled.reg r = reserved.reg r := by
+    intro r
+    unfold CPU.reg spilled
+    rw [spills_regs]
+  have pc : spilled.pc = s.pc + 52#64 := by
+    unfold spilled
+    rw [spills_pc]
+    change s.pc + 4#64 + 48#64 = _
     rw [BitVec.add_assoc]
     rfl
-  · have table : frameSlots = (List.range 13).map frameSlot := by decide +kernel
-    have sp : reserved.reg 2#5 = (layout s).scratch := by simp [reserved]
-    have same (i : Nat) : reserved.reg (frameSlot i).register = s.reg (frameSlot i).register := by
-      have atFrame (hi : i < 13) : reserved.reg (frameSlot i).register = s.reg (frameSlot i).register := by
-        have checked : ∀ i : Fin 13, (frameSlot i.val).register ≠ 2#5 := by decide +kernel
-        simp only [reserved, reg_put, if_neg (checked ⟨i, hi⟩), reg_advance]
-        split
-        · rename_i atZero
-          rw [atZero, reg_zero]
-        · rfl
-      by_cases h : i < 13
-      · exact atFrame h
-      · have missing : frameSlots[i]? = none := List.getElem?_eq_none (by
-          have size : frameSlots.length = 13 := by decide
-          omega)
-        change reserved.reg (frameSlots[i]?.getD ⟨i, 0⟩).register =
-          s.reg (frameSlots[i]?.getD ⟨i, 0⟩).register
-        rw [missing]
-        exact (reg_zero _).trans (reg_zero _).symm
-    rw [table, spill_memory _ _ _ (by decide), sp, funext same]
-    unfold frameMemory
-    change writeWords s.mem ((layout s).scratch + 864#64) _ 13 = _
-    have saved : (layout s).scratch + 864#64 = savedBase s := saved_base s 864
-    rw [saved]
+  rw [eval, move_effect, move_effect]
+  refine ⟨⟨?_, ?_, ?_⟩, ?_⟩
+  · simp (config := {decide := true}) [regs, reserved, layout, reg_put, reg_advance]
+  · simp (config := {decide := true}) [regs, reserved, layout, reg_put, reg_advance]
+  · simp (config := {decide := true}) [regs, reserved, reg_put, reg_advance]
+  · simp [Crypto.RISCV64.pc_put, Crypto.RISCV64.pc_advance, pc, BitVec.add_assoc]
 
-structure Pointers (initial curr : CPU) : Prop where
-  result : curr.reg 9 = (layout initial).result
-  input : curr.reg 18 = (layout initial).input
-  work : curr.reg 2 = (layout initial).scratch
+open Crypto.RISCV64 (Addr Access)
+open Crypto.P256.ModAdd.RISCV64 (SizedWindows sizedPhaseChecked sized_phase_grants)
+open Crypto.P256.ModAdd.RISCV64.Linked (Replay fragment_replay)
+open Crypto.AES128CTR.RISCV64 (DataGrants data_grants_append observations)
+open Crypto.HMACSHA256 (frame_base_end)
 
-structure Captured (initial curr : CPU) : Prop where
-  pointers : Pointers initial curr
-  pc : curr.pc = initial.pc + 60#64
-  memory : curr.mem = frameMemory initial
+def allocation : List Op := enter.take 1
+def spills : List Op := enter.drop 1
+def restores : List Op := leave.take 13
+def finish : List Op := leave.drop 13
 
-def captured (s : CPU) := runDecoded capture s
+theorem partitions : enter = allocation ++ spills ∧ leave = restores ++ finish := by
+  decide +kernel
 
-theorem capture_effect (s : CPU) : Captured s (captured s) := by
-  obtain ⟨regs, pc, mem⟩ := entered_effect s
-  have frameRegs (r : Reg) : (runDecoded enter s).reg r = (s.put 2#5 ((layout s).scratch)).reg r := by
-    unfold CPU.reg; rw [regs]
-  let q := runDecoded enter s
-  have irq (r : Reg) (other : r ≠ 2#5) : q.reg r = s.reg r := by
-    rw [frameRegs]
-    simp only [reg_put, if_neg other]
-    split
-    · rename_i zero
-      rw [zero, reg_zero]
-    · rfl
-  have sp : q.reg 2#5 = (layout s).scratch := by
-    rw [frameRegs, reg_put, if_neg (by decide), if_pos rfl]
-  rw [captured, capture, run_append]
-  let set (x : CPU) (d r : Reg) := (x.advance 2).put d (x.reg r)
-  have write (x : CPU) (d r : Reg) : (move d r).step x = set x d r := by
-    simp [move, set, scalar, Op.step, Crypto.Poly1305.RISCV64.Op.step, Crypto.ChaCha20.RISCV64.Op.step,
-      Crypto.HMACSHA256.RISCV64.Op.step, Crypto.RISCV64.Instruction.step]
-    rw [show x.reg 0#5 = 0#64 from reg_zero x, BitVec.zero_add]
-  have eval : runDecoded [move 9 10, move 18 11] q =
-      (move 18 11).step ((move 9 10).step q) := by simp [runDecoded, List.foldl_cons]
-  rw [eval, write, write]
-  refine ⟨⟨?_, ?_, ?_⟩, ?_, mem⟩ <;>
-    simp (config := {decide := true}) [set, layout, irq 10#5 (by decide), irq 11#5 (by decide), irq 12#5 (by decide), sp, reg_put, reg_advance,
-      Crypto.RISCV64.pc_put, Crypto.RISCV64.pc_advance, BitVec.add_assoc]
+theorem windows :
+    sizedPhaseChecked 688 [] [] allocation = true ∧
+    sizedPhaseChecked 688 [] [2] spills = true ∧
+    sizedPhaseChecked 688 [2] [] restores = true ∧
+    sizedPhaseChecked 688 [] [] finish = true := by
+  decide +kernel
 
-  change (runDecoded enter s).pc + 4#64 = _
-  rw [pc, BitVec.add_assoc]
-  rfl
+private theorem pure_grants {ops : List Op} {s : CPU}
+    (checked : sizedPhaseChecked 688 [] [] ops = true) : DataGrants ops s :=
+  sized_phase_grants ⟨by simp, by simp⟩ checked
+
+theorem work_base (s : CPU) : ((layout s).base .scratch) = (frame s).base + 1840#64 := by
+  change s.reg 2 - 688#64 = s.reg 2 - 2528#64 + 1840#64
+  bv_omega
+
+private theorem stack_aligned {base : Addr} (c : Invocation base) : (frame c.cpu).base.toNat % 8 = 0 := by
+  have finish := frame_base_end (c.cpu.reg 2) 2528 c.stackAvailable
+  have align := c.stackAligned
+  change (c.cpu.reg 2 - 2528#64).toNat % 8 = 0
+  omega
+
+private theorem enter_grants {base : Addr} (c : Invocation base) : DataGrants enter c.cpu := by
+  rw [partitions.1, data_grants_append]
+  refine ⟨pure_grants windows.1, sized_phase_grants ?_ windows.2.1⟩
+  refine ⟨by simp, ?_⟩
+  intro reg member off div fits
+  have isStack : reg = 2 := by simpa using member
+  subst reg
+  have alloc : runDecoded allocation c.cpu = (c.cpu.advance 4).put 2 ((layout c.cpu).base .scratch) :=
+    reserve c.cpu
+  rw [alloc]
+  change (Access.write (((c.cpu.advance 4).put 2 ((layout c.cpu).base .scratch)).reg 2 + BitVec.ofNat 64 off)
+    .double).permitted c.cpu.mem = true
+  rw [reg_put, if_neg (by decide), if_pos rfl, work_base, BitVec.add_assoc,
+    ← show BitVec.ofNat 64 1840 = 1840#64 by rfl, ← BitVec.ofNat_add]
+  exact Crypto.BlsFp2Inverse.RISCV64.range_write (frame_valid c) (stack_aligned c) c.writeStack _
+    (by omega) (by change 1840 + off + 8 ≤ 2528; omega)
+
+theorem enter_path {base : Addr} (c : Invocation base) :
+    Replay riscvInstructions c.cpu.pc c.cpu (observations enter c.cpu) (prologueState c.cpu) :=
+  fragment_replay fragments.1 (by simp) (c.mapped.code .wrapper)
+    (c.mapped.grants .wrapper) (enter_grants c)
+
+theorem leave_grants {base : Addr} (c : Invocation base) {s : CPU}
+    (ctx : Context c s) (sp : s.reg 2 = ((layout c.cpu).base .scratch)) : DataGrants leave s := by
+  rw [partitions.2, data_grants_append]
+  refine ⟨sized_phase_grants ?_ windows.2.2.1, pure_grants windows.2.2.2⟩
+  refine ⟨?_, by simp⟩
+  intro reg member off div fits
+  have isStack : reg = 2 := by simpa using member
+  subst reg
+  rw [sp, work_base, BitVec.add_assoc,
+    ← show BitVec.ofNat 64 1840 = 1840#64 by rfl, ← BitVec.ofNat_add]
+  apply ctx.permission
+  exact Crypto.BlsFp2Inverse.RISCV64.range_read (frame_valid c) (stack_aligned c) c.readStack _
+    (by omega) (by change 1840 + off + 8 ≤ 2528; omega)
+
+theorem leave_path {base : Addr} (c : Invocation base) {s : CPU} (ctx : Context c s)
+    (pc : s.pc = c.cpu.pc + 158#64) (sp : s.reg 2 = ((layout c.cpu).base .scratch)) :
+    Replay riscvInstructions c.cpu.pc s (observations leave s) (runDecoded leave s) :=
+  fragment_replay fragments.2.2 pc (ctx.mapped.code .wrapper)
+    (ctx.mapped.grants .wrapper) (leave_grants c ctx sp)
 
 end Crypto.BlsFp12Square.RISCV64

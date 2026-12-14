@@ -1,169 +1,146 @@
-import Proofs.BlsFp12Square.X86Context
-import Proofs.BlsFp12Square.X86Multiply
-import Proofs.BlsFp12Square.X86Rotate
-import Proofs.BlsFp12Square.Ready
+import Proofs.BlsFp12Square.X86Public
+import Proofs.BlsFp12Square.X86Child
 
 namespace Crypto.BlsFp12Square.X86_64
 
-open X86 Crypto.Baseline
-open Crypto.BlsFp12Mul (whole coefficientAt coefficient_inside validated_output fp6_bytes_agree)
-open Crypto.X86_64 (byteView Event)
-open Crypto.BlsFp6Neg (readFp6 fullRegion)
-open Crypto.BlsFp6Mul.X86_64 (restrict)
+variable [FeatureProfile]
 
-inductive ChildTrace (s : Cpu) (a : Authority) : Operation → List Event → Prop where
-  | multiply {events out p} {l r : Operand}
-      (inv : BlsFp6Mul.X86_64.Invocation p)
-      (initial : inv.cpu = s) (bindings : inv.authority = restrict a (BlsFp6Mul.X86_64.parameters s))
-      (observed : BlsFp6Mul.X86_64.Transcript inv.cpu out inv.authority events) :
-      ChildTrace s a (.multiply l r) events
-  | add {trace} {l r : Operand} (boundary : BlsFp6Add.X86_64.Boundary s)
-      (observed : BlsFp6Add.X86_64.Routes s a trace) : ChildTrace s a (.add l r) trace.events
-  | subtract {trace} {l r : Operand} (boundary : BlsFp6Sub.X86_64.Boundary s)
-      (observed : BlsFp6Sub.X86_64.Routes s a trace) : ChildTrace s a (.subtract l r) trace.events
-  | rotate {trace} {l : Operand} (boundary : BlsFp6MulV.X86_64.Boundary s)
-      (observed : BlsFp6MulV.X86_64.Route s a trace) : ChildTrace s a (.rotate l) (trace.events s)
+open X86 Crypto.Baseline
+open Crypto.X86_64 (Event byteView savedReg)
+open Crypto.Keccak256 (byteLength)
+open Crypto.BlsFp6Mul (reduced)
+
+open Crypto.BlsFp12Mul (fp6_bytes_agree)
+open Crypto.BlsFp6Neg (readFp6)
+
+structure Cursor {base : Val} (c : Invocation base) (now : Cpu) (offset : Nat) : Prop where
+  pc : now.rip = c.cpu.rip + BitVec.ofNat 64 offset
+  live : now.ms = none
+  pointers : Pointers c.cpu now
+  ctx : Context c.cpu now
+
+def stageBudget (sites : List (Site × Nat)) : Nat :=
+  (sites.map (fun stage => (arguments stage.1).length + 1 + childBound stage.1.operation)).sum
+
+structure StagesResult {base : Val} (c : Invocation base) (first last : Cpu)
+    (sites : List (Site × Nat)) (events : List Event) : Prop where
+  path : Path c.cpu c.authority first events last
+  flow : Flow (layout c.cpu) (sites.map Prod.fst) (byteView first.mem) (byteView last.mem)
+  cursor : Cursor c last 203
+  outside : ∀ p, ¬(layout c.cpu).child.Contains p → ¬((layout c.cpu).region .scratch).Contains p →
+    ¬(outputArea c.cpu).Contains p → (byteView last.mem).cells p = (byteView first.mem).cells p
+
+theorem confirmed_plan : stages.all (fun datum => supportedCall datum.1) = true := by decide +kernel
 
 set_option maxRecDepth 18000 in
-set_option maxHeartbeats 5500000 in
-theorem child_execution {base : Val} (c : Invocation base) {s : Cpu} (site : Site)
-    (placed : Placed c.cpu s c.authority) (ctx : Context c.cpu s) (here : Located c.cpu s site)
-    (ready : Ready (layout c.cpu) (byteView s.mem) site.operation) (supported : supportedSite site) :
-    ∃ out events, Path c.cpu c.authority s events out ∧ ChildResult c.cpu s out site ∧
-      ChildTrace s c.authority site.operation events := by
-  rcases site with ⟨dst, op⟩
-  cases op with
-  | multiply a b =>
-    cases dst with
-    | result _ => contradiction
-    | scratch i =>
-      obtain ⟨out, events, path, result, _, inv, initial, binds, trace⟩ :=
-        multiply_execution c placed ctx i a b here ready.first (ready.second b rfl)
-      exact ⟨out, events, path, result, .multiply inv initial binds trace⟩
-  | add a b =>
-    have aliases : (∀ j, dst = .result j → ∃ i, a = .scratch i) ∧
-        (∀ j, dst = .result j → ∃ i, b = .scratch i) := by
-      cases dst with
-      | scratch i => exact ⟨(by intro _ bad; cases bad), (by intro _ bad; cases bad)⟩
-      | result _ => exact ⟨fun _ _ => scratch_operand supported.1, fun _ _ => scratch_operand supported.2⟩
-    obtain ⟨trace, path, result, observed, boundary⟩ :=
-      Add.execute c dst a b placed ctx here ready.first (ready.second b rfl) aliases.1 aliases.2
-    exact ⟨_, trace.events, path, result, .add boundary observed⟩
-  | subtract a b =>
-    have aliases : (∀ j, dst = .result j → ∃ i, a = .scratch i) ∧
-        (∀ j, dst = .result j → ∃ i, b = .scratch i) := by
-      cases dst with
-      | scratch i => exact ⟨(by intro _ bad; cases bad), (by intro _ bad; cases bad)⟩
-      | result _ => exact ⟨fun _ _ => scratch_operand supported.1, fun _ _ => scratch_operand supported.2⟩
-    obtain ⟨trace, path, result, observed, boundary⟩ :=
-      Sub.execute c dst a b placed ctx here ready.first (ready.second b rfl) aliases.1 aliases.2
-    exact ⟨_, trace.events, path, result, .subtract boundary observed⟩
-  | rotate a =>
-    cases dst with
-    | result _ => contradiction
-    | scratch i =>
-      obtain ⟨trace, observed, path, result, boundary⟩ := Rotate.execution c i a here placed ctx ready.first
-      exact ⟨_, trace.events s, path, result, .rotate boundary observed⟩
+private theorem call_extents : stages.all (fun datum => decide (datum.2 + 5 ≤ byteLength selectedInstructions)) = true := by
+  cases ‹FeatureProfile› with | mk f => cases f <;> decide +kernel
 
-theorem certified_stages : checkedStages [] true stages = true := by decide +kernel
+private theorem after_child {base : Val} {c : Invocation base} {s t : Cpu} {site : Site}
+    {off : Nat} {events : List Event}
+    (entry : Entered c.cpu s site off) (child : ChildResult c s t site events) (ctx : Context c.cpu s) :
+    Cursor c t (off + 5) := by
+  have stack : t.regs.get .rsp = ((layout c.cpu).base .scratch) := by
+    rw [child.stack, entry.sp, BitVec.sub_add_cancel]
+  exact ⟨child.returns.trans entry.continuation, child.live,
+    ⟨(child.saved 1).trans entry.input, (child.saved 0).trans entry.output, stack⟩, context_after_child ctx child⟩
 
-theorem call_read {base : Val} (c : Invocation base) {s q t : Cpu} {site : Site} {offset : Nat} {events}
-    (launch : Dispatched c.cpu s q t site offset c.authority events) (op : Operand) :
-    readFp6 (byteView t.mem) (op.address (layout c.cpu)) =
-      readFp6 (byteView s.mem) (op.address (layout c.cpu)) :=
-  fp6_bytes_agree _ _ (operand_valid (valid_layout c) op)
-    (fun p h => call_outside c launch p (fun touch => child_operand c op p ⟨touch, h⟩))
+private theorem child_outside {base : Val} (c : Invocation base) {s t : Cpu} {site : Site}
+    {events : List Event} (child : ChildResult c s t site events)
+    (p : Val) (noChild : ¬(layout c.cpu).child.Contains p) (noWork : ¬((layout c.cpu).region .scratch).Contains p)
+    (noOut : ¬(outputArea c.cpu).Contains p) : (byteView t.mem).cells p = (byteView s.mem).cells p := by
+  apply child.step.outside p noChild
+  intro hit
+  have owns := field_inside (valid_layout c) site.destination.group site.destination.index p hit
+  cases dest : site.destination with
+  | scratch i => exact noWork (by simpa only [dest, Destination.group] using owns)
+  | result i => exact noOut (by simpa only [outputArea, dest, Destination.group] using owns)
 
-inductive StagesTrace (initial : Cpu) (a : Authority) :
-    Cpu → List (Site × Nat) → List Event → Prop where
-  | nil (s) : StagesTrace initial a s [] []
-  | cons {s args entered next : Cpu} {site : Site} {offset : Nat} {rest : List (Site × Nat)}
-      {head nested tail : List Event}
-      (pointers : Pointers initial s) (i : Nat) (pc : s.rip = initial.rip + BitVec.ofNat 64 i)
-      (certificate : checkStages i ((site, offset) :: rest) = true)
-      (call : Dispatched initial s args entered site offset a head)
-      (routed : entered = callState site offset initial.rip args)
-      (child : ChildTrace entered a site.operation nested)
-      (more : StagesTrace initial a next rest tail) :
-      StagesTrace initial a s ((site, offset) :: rest) (head ++ (nested ++ tail))
+private theorem after_dispatch {base : Val} {c : Invocation base} {s : Cpu} {site : Site} {off : Nat}
+    {events : List Event} (old : Context c.cpu s) (front : Dispatch c s site off events) :
+    Context c.cpu (entered c.cpu s site off) :=
+  old.advance (c := c) (fun p outside => call_outside front p (fun hit => outside (.inr (child_inside c p hit))))
 
-structure StageResult (initial curr out : Cpu) (a : Authority) (sites : List (Site × Nat)) (events : List Event) : Prop where
-  path : Path initial a curr events out
-  trace : StagesTrace initial a curr sites events
-  flow : Flow (layout initial) (sites.map Prod.fst) (byteView curr.mem) (byteView out.mem)
-  pointers : Pointers initial out
-  cursor : out.rip = initial.rip + 227#64
-  live : out.ms = none
-  outside : ∀ p, ¬(layout initial).child.Contains p → ¬(workArea (layout initial)).Contains p →
-    ¬(whole (layout initial).result).Contains p → (byteView out.mem).cells p = (byteView curr.mem).cells p
-
-set_option maxRecDepth 16000 in
-set_option maxHeartbeats 6800000 in
-theorem run_stages {base : Val} (c : Invocation base)
-    (sites : List (Site × Nat)) (i : Nat) (curr : Cpu) (written : List (Fin 3)) (inputLive : Bool)
-    (loaded : Placed c.cpu curr c.authority) (ctx : Context c.cpu curr) (pointers : Pointers c.cpu curr)
-    (live : curr.ms = none) (pc : curr.rip = c.cpu.rip + BitVec.ofNat 64 i)
-    (can : CanonicalMemory (layout c.cpu) (byteView curr.mem) written inputLive)
-    (bounds : siteBounds sites = true) (init : checkedStages written inputLive sites = true)
-    (certified : checkStages i sites = true) :
-    ∃ out events, StageResult c.cpu curr out c.authority sites events := by
-  induction sites generalizing i curr written inputLive with
+set_option maxRecDepth 19000 in
+set_option maxHeartbeats 11000000 in
+theorem stages_pair {base : Val} (c d : Invocation base) (sameLayout : layout c.cpu = layout d.cpu)
+    (sites : List (Site × Nat)) (start : Nat) {s t : Cpu} (written : List Destination)
+    (left : Cursor c s start) (right : Cursor d t start)
+    (canL : CanonicalMemory (layout c.cpu) (byteView s.mem) written)
+    (canR : CanonicalMemory (layout d.cpu) (byteView t.mem) written)
+    (included : ∀ datum ∈ sites, datum ∈ stages)
+    (checked : checkStages start sites = true)
+    (init : initialized written (sites.map Prod.fst) = true)
+    (legal : sites.all (fun stage => supportedCall stage.1) = true) :
+    ∃ outL outR events, events.length ≤ stageBudget sites ∧
+      StagesResult c s outL sites events ∧ StagesResult d t outR sites events := by
+  have samePC := c.pc.trans d.pc.symm
+  induction sites generalizing start s t written with
   | nil =>
-    have atTail : i = 227 := beq_iff_eq.mp certified
-    exact ⟨curr, [], .nil curr, .nil _, .nil _, pointers, atTail ▸ pc, live, fun _ _ _ _ => rfl⟩
+    have stop : start = 203 := beq_iff_eq.mp checked
+    subst start
+    exact ⟨s, t, [], Nat.zero_le _, ⟨.nil _, .nil _, left, fun _ _ _ _ => rfl⟩,
+      ⟨.nil _, .nil _, right, fun _ _ _ _ => rfl⟩⟩
   | cons pair rest ih =>
     rcases pair with ⟨site, offset⟩
-    have body := certified
-    simp only [checkStages, Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq] at body
-    simp only [siteBounds, List.all_cons, Bool.and_eq_true, decide_eq_true_eq] at bounds
-    simp only [checkedStages, Bool.and_eq_true, decide_eq_true_eq] at init
-    obtain ⟨head, dispatch⟩ := dispatch c loaded pointers live pc bounds.1 certified
-    let args := callArguments site curr
-    let child := callState site offset c.cpu.rip args
-    have placed : Placed c.cpu child c.authority := loaded.of_cells c.codeValid (by
-      intro image p hit
-      exact call_outside c dispatch p (fun childHit => c.stackCode image p ⟨child_inside c p childHit, hit⟩))
-    have context : Context c.cpu child := ctx.of_cells c (by
+    have afterCheck := checked
+    simp only [checkStages, Bool.and_eq_true] at afterCheck
+    simp only [List.map_cons, initialized, Bool.and_eq_true] at init
+    simp only [List.all_cons, Bool.and_eq_true] at legal
+    have member := included (site, offset) List.mem_cons_self
+    have fits := of_decide_eq_true (List.all_eq_true.mp call_extents (site, offset) member)
+    obtain ⟨frontL, enterL⟩ := dispatch c left.pointers left.live left.pc member (left.ctx.mapped .wrapper) fits checked
+    obtain ⟨frontR, enterR⟩ := dispatch d right.pointers right.live right.pc member (right.ctx.mapped .wrapper) fits checked
+    have enterPc := left.pc.trans ((congrArg (· + BitVec.ofNat 64 start) samePC).trans right.pc.symm)
+    have sharedSP : s.regs.get .rsp = t.regs.get .rsp := by rw [left.pointers.work, right.pointers.work, sameLayout]
+    have frontEq := enterL.public_trace enterR enterPc sharedSP left.live right.live
+    have desL := after_dispatch left.ctx enterL
+    have desR := after_dispatch right.ctx enterR
+    have callFrame (parent : Invocation base) {initState : Cpu} {entries}
+        (entry : Dispatch parent initState site offset entries) (op : Operand) :
+        coefficients (layout parent.cpu) (byteView (entered parent.cpu initState site offset).mem) op.group op.index =
+          coefficients (layout parent.cpu) (byteView initState.mem) op.group op.index := by
+      apply fp6_bytes_agree _ _ (field_valid (valid_layout parent) op.group op.index)
       intro p hit
-      exact call_outside c dispatch p (fun childHit => c.stackPool p ⟨child_inside c p childHit, hit⟩))
-    have ready : Ready (layout c.cpu) (byteView child.mem) site.operation := by
-      refine ⟨?_, ?_⟩
-      · rw [call_read c dispatch]
-        exact can.ready _ init.1.1.2
-      · intro b selected
-        rw [call_read c dispatch]
-        apply can.ready
-        simpa only [selected, Option.all_some] using init.1.2
-    obtain ⟨after, childEvents, childPath, result, childTrace⟩ :=
-      child_execution c site placed context dispatch.entry ready init.1.1.1
-    have writtenHere : Step (layout c.cpu) site (byteView curr.mem) (byteView after.mem) := by
-      refine ⟨?_, fun p away out => (result.value.frame p away out).trans (call_outside c dispatch p away)⟩
-      have same (a : Operand) : read (layout c.cpu) (byteView child.mem) a =
-          read (layout c.cpu) (byteView curr.mem) a := by unfold read; rw [call_read c dispatch]
-      have eq : read (layout c.cpu) (byteView child.mem) = read (layout c.cpu) (byteView curr.mem) :=
-        funext same
-      rw [← eq]
-      exact result.value.value
-    have childRegs (r : GPR) (notStack : r ≠ .rsp) : child.regs.get r = args.regs.get r := by
-      unfold child callState
-      exact Regs.get_set_ne _ _ _ _ (Ne.symm notStack)
-    have afterPtrs : Pointers c.cpu after := by
-      refine ⟨(result.pointers 0).trans ((childRegs .rbx (by decide)).trans dispatch.pointers.output),
-        (result.pointers 1).trans ((childRegs .rbp (by decide)).trans dispatch.pointers.input), ?_⟩
-      rw [result.stack, dispatch.entry.stack, BitVec.sub_add_cancel]
-    have afterPc : after.rip = c.cpu.rip + BitVec.ofNat 64 (offset + 5) := result.returns.trans dispatch.continuation
-    obtain ⟨out, events, tail⟩ := ih (offset+5) after (writtenAfter site written) (readsInputAfter site inputLive)
-      (placed.after_step c result.value) (context.after_step c result.value) afterPtrs result.live afterPc
-      (can.advance (valid_layout c) writtenHere) bounds.2 init.2 body.2
-    refine ⟨out, head ++ (childEvents ++ events), dispatch.path.append (childPath.append tail.path),
-      .cons pointers i pc certified dispatch rfl childTrace tail.trace, .step writtenHere tail.flow,
-      tail.pointers, tail.cursor, tail.live, ?_⟩
-    intro p childAway workAway resultAway
-    apply (tail.outside p childAway workAway resultAway).trans
-    apply writtenHere.frame p childAway
-    rcases site with ⟨dest, op⟩
-    cases dest with
-    | result j => exact fun h => resultAway (coefficient_inside c.outputValid j p h)
-    | scratch j => exact fun h => workAway (Crypto.BlsFp12Square.work_inside (valid_layout c) j p h)
+      exact call_outside entry p (fun child => (valid_layout parent).childApart op.group p
+        ⟨child, field_inside (valid_layout parent) op.group op.index p hit⟩)
+    have inputL : Ready (layout c.cpu) (byteView (entered c.cpu s site offset).mem) site.operation := by
+      have ok := Ready.of_initialized canL init.1.1.1 init.1.1.2
+      exact ⟨(callFrame c enterL _).symm ▸ ok.first, fun p hit => (callFrame c enterL p).symm ▸ ok.second p hit⟩
+    have inputR : Ready (layout d.cpu) (byteView (entered d.cpu t site offset).mem) site.operation := by
+      have ok := Ready.of_initialized canR init.1.1.1 init.1.1.2
+      exact ⟨(callFrame d enterR _).symm ▸ ok.first, fun p hit => (callFrame d enterR p).symm ▸ ok.second p hit⟩
+    obtain ⟨u, v, nested, size, stepL, stepR⟩ := child_pair c d site enterL.child enterR.child desL desR
+      member inputL inputR samePC sameLayout legal.1
+    have flow (parent : Invocation base) {first after : Cpu} {events : List Event}
+        (front : Dispatch parent first site offset events)
+        (step : ChildResult parent (entered parent.cpu first site offset) after site nested) :
+        Step (layout parent.cpu) site (byteView first.mem) (byteView after.mem) := by
+      refine ⟨?_, fun p nc no => (step.step.outside p nc no).trans (call_outside front p nc)⟩
+      have address : (read (layout parent.cpu) (byteView (entered parent.cpu first site offset).mem)) =
+          read (layout parent.cpu) (byteView first.mem) := by
+        funext a
+        exact congrArg (fun v : BlsFp6Neg.Coefficients => BlsFp6Mul.toFp6 v.bytes) (callFrame parent front a)
+      exact step.step.output.trans (congrArg (fun inputs => BlsFp6Mul.fromFp6 (site.operation.evaluate inputs)) address)
+    have flowL := flow c enterL stepL
+    have flowR := flow d enterR stepR
+    obtain ⟨x, y, suffix, sizeTail, restL, restR⟩ := ih (offset + 5) (site.writes written)
+      (after_child enterL.child stepL desL) (after_child enterR.child stepR desR) (canL.advance (valid_layout c) flowL) (canR.advance (valid_layout d) flowR)
+      (fun datum hit => included datum (List.mem_cons_of_mem _ hit)) afterCheck.2 init.2 legal.2
+    have build (call : Invocation base) {first mid : Cpu} {enterEvents : List Event}
+        (front : Dispatch call first site offset enterEvents)
+        (step : ChildResult call (entered call.cpu first site offset) mid site nested)
+        (flowDone : Step (layout call.cpu) site (byteView first.mem) (byteView mid.mem))
+        {out : Cpu} {events : List Event} (back : StagesResult call mid out rest events) :
+        StagesResult call first out ((site, offset) :: rest) (enterEvents ++ (nested ++ events)) :=
+      ⟨front.path.append (step.path.append back.path), .step flowDone back.flow, back.cursor,
+        fun p nc nw no => (back.outside p nc nw no).trans ((child_outside call step p nc nw no).trans
+          (call_outside front p nc))⟩
+    refine ⟨x, y, frontL ++ (nested ++ suffix), ?_, build c enterL stepL flowL restL, ?_⟩
+    · rw [List.length_append, List.length_append, enterL.event_count]
+      simp only [stageBudget, List.map_cons, List.sum_cons] at sizeTail ⊢
+      omega
+    · rw [frontEq]
+      exact build d enterR stepR flowR restR
 
 end Crypto.BlsFp12Square.X86_64

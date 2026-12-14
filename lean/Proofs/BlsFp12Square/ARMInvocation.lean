@@ -1,110 +1,140 @@
 import Proofs.BlsFp12Square.ARMLinked
-import Proofs.BlsFp12Square.Memory
-import Proofs.BlsFp6Mul.ARMInvocation
-import Proofs.BlsFp6MulV.ARMEqual
+import Proofs.BlsFp12Square.Flow
 
 namespace Crypto.BlsFp12Square.ARM64
 
-open Crypto.Baseline Crypto.ARM64.Imported
-open Crypto.Poly1305 (Word)
-open Crypto.BlsFp12Conjugate (slice slice_valid slice_inside slices_disjoint)
+open Arm64 Crypto.Baseline Crypto.ARM64.Imported
+open Crypto.HMACSHA256 (regionSlice regionSlice_valid regionSlice_inside regionSlices_disjoint
+  stackRegion stackRegion_valid stackRegion_slice)
 open Crypto.HMACSHA256.ARM64 (ScopedPermissions)
-open Crypto.Kzg.FrMul (pack)
-open Crypto.BlsFp12Mul (whole isCanonical)
+open Crypto.BlsFpNeg (modulus modulusWords)
+open Crypto.BlsFpNeg.ARM64 (readWords)
+open Crypto.BlsFp6Inverse.ARM64 (childBase)
 
-def stack (s : Arm64.State) : Region := ⟨s.sp - 2208#64, 2208⟩
-def parent (s : Arm64.State) : Region := slice (stack s) 2112 96
+def stackBytes : Nat := 2416
 
-def layout (s : Arm64.State) : Layout :=
-  ⟨s.readReg64 .x0, s.readReg64 .x1, s.sp - 960#64, slice (stack s) 0 1248⟩
+def frame (s : State) : Region := stackRegion s.sp stackBytes
 
-def imageRegion (base : Word) (image : Image) : Region :=
-  match image with
-  | .wrapper => ⟨base, 208⟩
-  | .multiply i => BlsFp6Mul.ARM64.imageRegion (base + BitVec.ofInt 64 arm64MulDelta) i
-  | .addition => BlsFp6Add.ARM64.imageRegion (base + BitVec.ofInt 64 arm64AddDelta)
-  | .subtract => BlsFp6Sub.ARM64.imageRegion (base + BitVec.ofInt 64 arm64SubDelta)
-  | .rotation i => BlsFp6MulV.ARM64.imageRegion (base + BitVec.ofInt 64 arm64RotateDelta) i
+def layout (s : State) : Layout :=
+  ⟨fun g => match g with
+    | .input => s.readReg64 .x0
+    | .scratch => s.sp - 672#64
+    | .result => s.readReg64 .x1,
+    regionSlice (frame s) 0 1744⟩
 
-def constants (base : Word) : Region :=
-  BlsFp6Mul.ARM64.constants (base + BitVec.ofInt 64 arm64MulDelta)
+def saved (s : State) : Region := regionSlice (frame s) 2320 96
 
-def squared (base : Word) : Region :=
-  BlsFp6Mul.ARM64.squared (base + BitVec.ofInt 64 arm64MulDelta)
+def codeMember (base p : Address) : Prop := ∃ i, (codeArea base i).Contains p
 
-def parameters (base : Word) (s : Arm64.State) : BorrowScope where
-  shared p := (∃ image : Image, (imageRegion base image).Contains p) ∨ (constants base).Contains p ∨
-    (squared base).Contains p ∨
-    ((whole (layout s).input).Contains p ∧
-      ¬ (whole (layout s).result).Contains p)
-  exclusive p := (whole (layout s).result).Contains p ∨ (stack s).Contains p
+def multiplyBase (base : Address) : Address := childBase base arm64MulDelta
 
-structure Invocation (base : Word) where
-  cpu : Arm64.State
+def constants (base : Address) : Region := BlsFp6MulStandard.ARM64.constantPool (multiplyBase base)
+def squared (base : Address) : Region := BlsFp6MulStandard.ARM64.mulConstants (multiplyBase base)
+
+inductive ModulusUse where
+  | multiply (op : BlsFp6MulStandard.ARM64.ScalarOp)
+  | product | add | subtract | rotate (hi : Bool)
+
+def pool (base : Address) : ModulusUse → Region
+  | .multiply op => BlsFp6MulStandard.ARM64.scalarPool (multiplyBase base) op
+  | .product => constants base
+  | .subtract => BlsFp6SubStandard.ARM64.pool (subBase base)
+  | .add => BlsFp6AddStandard.ARM64.pool (addBase base)
+  | .rotate hi => BlsFp2MulNrStandard.ARM64.pool (rotateChild base) hi
+
+def constantMember (base p : Address) : Prop :=
+    BlsFp6MulStandard.ARM64.constantMember (multiplyBase base) p ∨
+    ∃ op, (pool base op).Contains p
+
+def scope (base : Address) (s : State) : BorrowScope where
+  shared p := codeMember base p ∨ constantMember base p ∨ ((layout s).region .input).Contains p
+  exclusive p := ((layout s).region .result).Contains p ∨ (frame s).Contains p
+
+structure ConstantValues (base : Address) (m : Arm64.Memory) : Prop where
+  moduli : ∀ op, readWords m (pool base op).base = modulusWords
+  modulusValue : Crypto.Kzg.FrMul.pack (BlsFp2Mul.ARM64.readWords m (constants base).base 6) = modulus
+  inverseValue : m.read64 ((constants base).base + 48#64) = BitVec.ofNat 64 BlsFpMul.negInverse
+  squareValue : Crypto.Kzg.FrMul.pack (BlsFp2Mul.ARM64.readWords m (squared base).base 12) = modulus * modulus
+
+structure Invocation (base : Address) where
+  cpu : State
   pc : cpu.pc = base
   live : cpu.status = .Running
-  placed : ∀ image, (Image.program image base).CodeLoaded cpu.mem
-  permissionScope : ScopedPermissions (parameters base cpu) cpu.mem
-  codeValid : ∀ image, (imageRegion base image).Valid
-  stackValid : (stack cpu).Valid
-  inputValid : (whole (layout cpu).input).Valid
-  resultValid : (whole (layout cpu).result).Valid
-  constantsValid : (constants base).Valid
-  squaredValid : (squared base).Valid
-  stackCode : ∀ image, (stack cpu).Disjoint (imageRegion base image)
-  stackInput : (stack cpu).Disjoint (whole (layout cpu).input)
-  stackResult : (stack cpu).Disjoint (whole (layout cpu).result)
-  stackConstants : (stack cpu).Disjoint (constants base)
-  stackSquared : (stack cpu).Disjoint (squared base)
-  resultCode : ∀ image, (whole (layout cpu).result).Disjoint (imageRegion base image)
-  resultConstants : (whole (layout cpu).result).Disjoint (constants base)
-  resultSquared : (whole (layout cpu).result).Disjoint (squared base)
-  inputAlias : (layout cpu).result = (layout cpu).input ∨
-    (whole (layout cpu).result).Disjoint (whole (layout cpu).input)
-  inputCanonical : isCanonical cpu.mem (layout cpu).input
-  modulusValue : pack (Crypto.BlsFp2Mul.ARM64.readWords cpu.mem (constants base).base 6) = BlsFpNeg.modulus
-  inverseValue : cpu.mem.read64 ((constants base).base + 48#64) = BitVec.ofNat 64 BlsFpMul.negInverse
-  squareValue : pack (Crypto.BlsFp2Mul.ARM64.readWords cpu.mem (squared base).base 12) =
-    BlsFpNeg.modulus * BlsFpNeg.modulus
-  readConstants : ∀ p, (constants base).Contains p → cpu.mem.canRead p 1 = true
-  readSquared : ∀ p, (squared base).Contains p → cpu.mem.canRead p 1 = true
-  readInput : ∀ p, (whole (layout cpu).input).Contains p → cpu.mem.canRead p 1 = true
-  readStack : ∀ p, (stack cpu).Contains p → cpu.mem.canRead p 1 = true
-  writeStack : ∀ p, (stack cpu).Contains p → cpu.mem.canWrite p 1 = true
-  writeResult : ∀ p, (whole (layout cpu).result).Contains p → cpu.mem.canWrite p 1 = true
-  constantsAligned : (constants base).base.toNat % 8 = 0
-  stackAligned : cpu.spAligned = true
-  saveAligned : (cpu.sp - 96#64) &&& 15#64 = 0#64
-  workAligned : (layout cpu).scratch.toNat % 16 = 0
-  inputAligned : (layout cpu).input.toNat % 8 = 0
-  resultAligned : (layout cpu).result.toNat % 8 = 0
-  returnAligned : (cpu.readReg64 .lr).toNat % 4 = 0
+  alignedBase : base.toNat % 8 = 0
+  validPool : ∀ op, (pool base op).Valid
+  alignedPool : ∀ op, (pool base op).base.toNat % 8 = 0
+  alignedPC : base.toNat % 4 = 0
+  alignedSP : cpu.spAligned = true
+  alignedReturn : (cpu.readReg64 .lr).toNat % 4 = 0
+  alignedInput : ((layout cpu).base .input).toNat % 8 = 0
+  alignedOutput : ((layout cpu).base .result).toNat % 8 = 0
+  stackAvailable : stackBytes ≤ cpu.sp.toNat
+  validInput : ((layout cpu).region .input).Valid
+  validOutput : ((layout cpu).region .result).Valid
+  inputOutput : ((layout cpu).region .input).Disjoint ((layout cpu).region .result)
+  inputStack : ((layout cpu).region .input).Disjoint (frame cpu)
+  outputStack : ((layout cpu).region .result).Disjoint (frame cpu)
+  validCode : ∀ i, (codeArea base i).Valid
+  loaded : ∀ i, (imageAt base i).CodeLoaded cpu.mem
+  validConstants : (constants base).Valid
+  alignedConstants : (constants base).base.toNat % 8 = 0
+  validSquare : (squared base).Valid
+  noCodeWrite : ∀ p, (scope base cpu).exclusive p → ¬codeMember base p
+  noConstantWrite : ∀ p, (scope base cpu).exclusive p → ¬constantMember base p
+  readInput : ∀ p, ((layout cpu).region .input).Contains p → cpu.mem.canRead p 1 = true
+  readOutput : ∀ p, ((layout cpu).region .result).Contains p → cpu.mem.canRead p 1 = true
+  writeOutput : ∀ p, ((layout cpu).region .result).Contains p → cpu.mem.canWrite p 1 = true
+  readStack : ∀ p, (frame cpu).Contains p → cpu.mem.canRead p 1 = true
+  writeStack : ∀ p, (frame cpu).Contains p → cpu.mem.canWrite p 1 = true
+  readConstants : ∀ p, constantMember base p → cpu.mem.canRead p 1 = true
+  canonical : ∀ i, (coefficients (layout cpu) cpu.mem .input i).canonical
+  constantValues : ConstantValues base cpu.mem
 
-theorem work_slice (s : Arm64.State) : workArea (layout s) = slice (stack s) 1248 864 := by
-  have eq : s.sp - 2208#64 + 1248#64 = s.sp - 960#64 := by bv_omega
-  simp only [workArea, layout, stack, slice, eq]
+structure ClosedInvocation (base : Address) extends Invocation base where
+  permissions : ScopedPermissions (scope base cpu) cpu.mem
 
-theorem parent_base (s : Arm64.State) : (parent s).base = s.sp - 96#64 := by
-  change s.sp - 2208#64 + 2112#64 = _
-  bv_omega
+theorem frame_valid {base : Address} (c : Invocation base) : (frame c.cpu).Valid :=
+  stackRegion_valid _ _ c.stackAvailable
 
-theorem work_inside {base : Word} (c : Invocation base) (p : Word) :
-    (workArea (layout c.cpu)).Contains p → (stack c.cpu).Contains p := by
-  rw [work_slice]
-  exact slice_inside _ 1248 864 c.stackValid (by change _ ≤ 2208; decide) (by decide) p
+theorem work_slice (s : State) :
+    (layout s).region .scratch = regionSlice (frame s) 1744 576 := by
+  unfold frame
+  rw [stackRegion_slice _ _ _ _ (by decide)]
+  rfl
 
-theorem layout_valid {base : Word} (c : Invocation base) : (layout c.cpu).Valid := by
-  refine ⟨c.resultValid, c.inputValid, ?_, ?_, ?_, ?_, ?_, ?_⟩
-  · rw [work_slice]
-    exact slice_valid _ _ _ c.stackValid (by change _ ≤ 2208; decide) (by decide)
-  · exact fun p both => c.stackInput p ⟨work_inside c p both.1, both.2⟩
-  · exact fun p both => c.stackResult p ⟨work_inside c p both.1, both.2⟩
-  · rw [work_slice]
-    exact slices_disjoint (stack c.cpu) 0 1248 1248 864 c.stackValid
-      (by decide) (by change _ ≤ 2208; decide) (by decide) (by decide)
-  · intro p both
-    exact c.stackInput p ⟨slice_inside _ 0 1248 c.stackValid (by change _ ≤ 2208; decide) (by decide) p both.1, both.2⟩
-  · intro p both
-    exact c.stackResult p ⟨slice_inside _ 0 1248 c.stackValid (by change _ ≤ 2208; decide) (by decide) p both.1, both.2⟩
+theorem child_inside {base : Address} (c : Invocation base) (p : Address)
+    (member : (layout c.cpu).child.Contains p) : (frame c.cpu).Contains p :=
+  regionSlice_inside _ _ _ (frame_valid c) (by change 1744 ≤ 2416; decide) p member
+
+theorem work_inside {base : Address} (c : Invocation base) (p : Address)
+    (member : ((layout c.cpu).region .scratch).Contains p) : (frame c.cpu).Contains p := by
+  rw [work_slice] at member
+  exact regionSlice_inside _ _ _ (frame_valid c) (by change 1744 + 576 ≤ 2416; decide) p member
+
+theorem valid_layout {base : Address} (c : Invocation base) : (layout c.cpu).Valid := by
+  refine ⟨?_, ?_, ?_⟩
+  · intro g
+    cases g
+    · exact c.validInput
+    · rw [work_slice]
+      exact regionSlice_valid _ _ _ (frame_valid c) (by change 1744 + 576 ≤ 2416; decide)
+    · exact c.validOutput
+  · intro g h ne p both
+    cases g <;> cases h
+    all_goals first
+      | exact ne rfl
+      | exact c.inputOutput p both
+      | exact c.inputOutput p both.symm
+      | exact c.inputStack p ⟨both.1, work_inside c p both.2⟩
+      | exact c.inputStack p ⟨both.2, work_inside c p both.1⟩
+      | exact c.outputStack p ⟨both.1, work_inside c p both.2⟩
+      | exact c.outputStack p ⟨both.2, work_inside c p both.1⟩
+  · intro g p both
+    cases g
+    · exact c.inputStack p ⟨both.2, child_inside c p both.1⟩
+    · rw [work_slice] at both
+      exact regionSlices_disjoint _ _ _ _ _ (frame_valid c)
+        (by decide) (by change 1744 + 576 ≤ 2416; decide) p both
+    · exact c.outputStack p ⟨both.2, child_inside c p both.1⟩
 
 end Crypto.BlsFp12Square.ARM64

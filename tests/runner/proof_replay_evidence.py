@@ -277,6 +277,7 @@ RECIPES = {
     ),
     "bls-fp12-square": (
         "Proofs.BlsFp12SquareEqual",
+        "tests/runner/lean/ExpectedBlsFp12Square.lean",
         "tests/runner/lean/BlsFp12SquareVectors.lean",
         "tests/runner/lean/CheckBlsFp12Square.lean",
     ),

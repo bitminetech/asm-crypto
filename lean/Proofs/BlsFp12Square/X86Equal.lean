@@ -1,101 +1,46 @@
-import Proofs.BlsFp12Square.X86Trace
-import Proofs.BlsFp2Mul.X86Equal
-import Proofs.BlsFp2MulNr.X86Equal
+import Proofs.BlsFp12Square.X86Paired
 import Proofs.HMACSHA256.BorrowedNative
 
 namespace Crypto.BlsFp12Square.X86_64
 
+variable [FeatureProfile]
+
 open X86 Crypto.Baseline
-open Crypto.BlsFp12Mul (whole element values fp6_bytes_agree coefficientAt coefficient_valid coefficient_inside)
-open Crypto.X86_64 (Environment Event byteView ReportedAccess platformState savedReg)
+open Crypto.X86_64 (Event byteView Environment ReportedAccess platformState savedReg)
 open Crypto.HMACSHA256 (BorrowedNative)
-open Crypto.HMACSHA256.X86_64 (returnCode)
-open Crypto.BlsFp6Neg (fullRegion readFp6 gatherFp6 readFp2 coefficientRegion fp2_boundary
-  fp2_bytes_agree coefficient_in_full)
+open Crypto.ARM64.Imported (caller_region_contains_offset)
 
-set_option maxRecDepth 18000
-set_option maxHeartbeats 4500000
-
-def Invocation.Environment {base : Val} (c : Invocation base) := Crypto.X86_64.Environment (parameters c.cpu)
-
-def childCount : Operation → Nat
-  | .multiply .. => BlsFp6Mul.X86_64.traceCount
-  | .add .. => 342
-  | .subtract .. => 396
-  | .rotate .. => 308
-
-def siteCount (site : Site) := (arguments site).length + 1 + childCount site.operation
-
-def traceCount : Nat := capture.length + ((stages.map (siteCount ∘ Prod.fst)).sum +
-  (returnCode 872#64 7).length)
-
-private theorem child_length {s : Cpu} {auth : Authority} {op : Operation} {e : List Event}
-    (h : ChildTrace s auth op e) : e.length = childCount op := by
-  cases h with
-  | multiply _ _ _ proof => exact BlsFp6Mul.X86_64.call_length proof
-  | add _ r => exact r.count
-  | subtract _ r => exact r.count
-  | rotate _ r =>
-    have child := r.child.route
-    simp only [childCount, BlsFp6MulV.X86_64.Trace.events, BlsFp2MulNr.X86_64.Trace.events,
-      List.length_append, List.length_singleton, r.entry.event_count, r.high.event_count,
-      r.middle.event_count, r.low.event_count, r.finish.event_count, child.prologue.event_count,
-      child.subtract.event_count, child.args.event_count, child.addition.event_count,
-      child.setup.event_count, child.copied.event_count, child.epilogue.event_count]
-    decide +kernel
-
-private theorem stages_length {s t : Cpu} {auth : Authority} {sites : List (Site × Nat)} {e : List Event}
-    (h : StagesTrace s auth t sites e) : e.length = (sites.map (siteCount ∘ Prod.fst)).sum := by
-  induction h with
-  | nil => rfl
-  | cons _ _ _ _ d _ invocation _ ih =>
-    obtain ⟨_, args, rfl⟩ := d.trace
-    simp only [List.length_append, List.length_singleton, args.event_count, child_length invocation, ih,
-      List.map_cons, Function.comp_apply, List.sum_cons, siteCount]
-    omega
-
-theorem call_length {s t : Cpu} {auth : Authority} {e : List Event}
-    (h : Transcript s t auth e) : e.length = traceCount := by
-  obtain ⟨_, _, _, _, entry, body, leave, _, _, _, _, rfl⟩ := h.route
-  simp only [traceCount, List.length_append, entry.event_count, stages_length body, leave.event_count]
+def Invocation.Environment {base : Val} (c : Invocation base) := Crypto.X86_64.Environment (scope c.cpu)
 
 structure Result {base : Val} (c : Invocation base) (out : Cpu) : Prop where
-  value : values (byteView out.mem) (layout c.cpu).result =
-    reference (element (byteView c.cpu.mem) (layout c.cpu).input)
+  value : outputValue c.cpu out = reference (inputValue c.cpu)
+  status : out.regs.get .rax = 0#64
   returns : out.rip = c.cpu.mem.readSize .q (c.cpu.regs.get .rsp)
-  sp : out.regs.get .rsp = c.cpu.regs.get .rsp + 8#64
-  live : out.ms = none
+  stack : out.regs.get .rsp = c.cpu.regs.get .rsp + 8#64
   saved : ∀ i : Fin 6, out.regs.get (savedReg i) = c.cpu.regs.get (savedReg i)
   platform : platformState out = platformState c.cpu
-  frame : ∀ p, (parameters c.cpu).protected p → ¬(stack c.cpu).Contains p →
-    ¬(whole (layout c.cpu).result).Contains p → out.mem.read p = c.cpu.mem.read p
+  frame : ∀ p, (scope c.cpu).protected p → ¬(frame c.cpu).Contains p →
+    ¬(outputArea c.cpu).Contains p → out.mem.read p = c.cpu.mem.read p
+  live : out.ms = none
 
-private theorem transport {base : Val} (c : Invocation base) {out : Cpu} {m : Mem}
-    (bare : NativeResult c out) (agree : KeepsBorrowed (parameters c.cpu) out.mem.read m.read) :
-    Result c {out with mem := m} := by
-  let p := (layout c.cpu).result
-  have words (i : Fin 2) :
-      readFp6 (byteView m) (coefficientAt p i) = readFp6 (byteView out.mem) (coefficientAt p i) := by
-    apply fp6_bytes_agree _ _ (coefficient_valid c.outputValid i)
-    intro a h
-    exact congrArg (fun v => some (none, v)) (agree a (.inr (.inl (coefficient_inside c.outputValid i a h))))
-  have low : readFp6 (byteView m) p = readFp6 (byteView out.mem) p := by simpa [coefficientAt] using words 0
-  have high : readFp6 (byteView m) (p + 288#64) = readFp6 (byteView out.mem) (p + 288#64) := words 1
-  have value : values (byteView m) p = values (byteView out.mem) p := by unfold values; rw [low, high]
-  exact ⟨value.trans bare.value,
-    bare.returns, bare.sp, bare.live, bare.saved, bare.platform,
-    fun p held stackAway resultAway => (agree p held).trans (bare.frame p stackAway resultAway)⟩
+private theorem output_agreement {base : Val} (c : Invocation base) {s : Cpu} {m : Mem}
+    (held : KeepsBorrowed (scope c.cpu) s.mem.read m.read) :
+    outputValue c.cpu {s with mem := m} = outputValue c.cpu s := by
+  apply values_agree c.outputValid
+  intro p permitted
+  exact congrArg (fun value => some (none, value)) (held p (.inr (.inl permitted)))
 
-private theorem complete_call {base : Val} (c : Invocation base) (env : c.Environment) :
-    ∃ events out, ScheduledPath c.cpu c.authority env 0 c.cpu events out ∧
-      Result c out ∧ (∃ native, Transcript c.cpu native c.authority events) ∧
-      ∀ e ∈ events, CallAccess (parameters c.cpu) (ReportedAccess e.1 e.2.1 e.2.2) := by
-  obtain ⟨out, events, path, result, trace⟩ := serial c
-  obtain ⟨mem, scheduled, agree⟩ :=
-    path.scheduled env c.permissions (code_held c) 0 c.cpu.mem (KeepsBorrowed.refl _ _)
-  have start : ({c.cpu with mem := c.cpu.mem} : Cpu) = c.cpu := by cases c.cpu; rfl
-  rw [start] at scheduled
-  exact ⟨events, _, scheduled, transport c result agree, ⟨out, trace⟩, path.rights c.permissions⟩
+theorem realize {base : Val} (c : Invocation base) (env : c.Environment)
+    {out : Cpu} {events : List Event}
+    (path : Path c.cpu c.authority c.cpu events out) (serial : SerialResult c out) :
+    ∃ actual, ScheduledPath c.cpu c.authority env 0 c.cpu events actual ∧ Result c actual ∧
+      ∀ e ∈ events, CallAccess (scope c.cpu) (ReportedAccess e.1 e.2.1 e.2.2) := by
+  obtain ⟨m, run, held⟩ := path.scheduled env c.permissions (imageBorrow c) 0 c.cpu.mem (fun _ _ => rfl)
+  have init : ({c.cpu with mem := c.cpu.mem} : Cpu) = c.cpu := by cases c.cpu; rfl
+  rw [init] at run
+  exact ⟨_, run, ⟨(output_agreement c held).trans serial.value, serial.status, serial.returns, serial.stack,
+    serial.saved, serial.platform, fun p h os oo => (held p h).trans (serial.frame p os oo), serial.live⟩,
+    path.rights c.permissions⟩
 
 def specification : BorrowedNative where
   State := Cpu
@@ -103,38 +48,35 @@ def specification : BorrowedNative where
   Call := Invocation
   Environment := Invocation.Environment
   Profile := fun _ => Unit
-  scope := fun {_base} c => parameters c.cpu
-  accesses e := [ReportedAccess e.1 e.2.1 e.2.2]
+  scope := fun {_} c => scope c.cpu
+  accesses event := [ReportedAccess event.1 event.2.1 event.2.2]
   environmentAccess env := env.event
-  permittedEnvironment env tick state := env.permitted tick state
+  permittedEnvironment env tick s := env.permitted tick s
   result := Result
-  stepBound := fun _ => traceCount
-  scheduled := fun {_base} c env events out => ScheduledPath c.cpu c.authority env 0 c.cpu events out
-  costed := fun {_base} c env _ events out cost =>
+  stepBound := fun _ => instructionBound
+  scheduled := fun {base} c env events out => ScheduledPath c.cpu c.authority env 0 c.cpu events out
+  costed := fun {base} c env _ events out cost =>
     ScheduledPath c.cpu c.authority env 0 c.cpu events out ∧ cost = events.length
-  samePublic a b := SamePublic a.cpu b.cpu
-
-private theorem complete_execution : specification.Complete := by
-  intro base c env
-  obtain ⟨events, out, scheduled, result, ⟨_, observed⟩, rights⟩ := complete_call c env
-  refine ⟨out, events, scheduled, (call_length observed).le, result, ?_⟩
-  intro e he access member
-  rw [List.mem_singleton.mp member]
-  exact rights e he
-
-private theorem timing : specification.Timing := by
-  intro base a b envA envB same _
-  obtain ⟨e, outA, sa, _, ⟨_, ea⟩, _⟩ := complete_call a envA
-  obtain ⟨f, outB, sb, _, ⟨_, eb⟩, _⟩ := complete_call b envB
-  rw [← public_trace a b same ea eb] at sb
-  exact ⟨outA, outB, e, e.length, ⟨sa, rfl⟩, ⟨sb, rfl⟩⟩
+  samePublic := fun c d => Public c.cpu d.cpu
 
 namespace bls_fp12_square
 
 def requirements : Stateless.Requirements := specification.requirements
 
-theorem equal : Stateless.Equal requirements :=
-  specification.equal complete_execution timing (fun _ => ()) (fun h => h.1)
+theorem equal : Stateless.Equal requirements := by
+  refine specification.equal ?_ ?_ (fun _ => ()) ?_
+  · intro base c env
+    obtain ⟨_, _, events, limit, native, _, value, _⟩ := paired c c ⟨rfl, rfl, rfl, rfl⟩
+    obtain ⟨out, schedule, result, accesses⟩ := realize c env native value
+    exact ⟨out, events, schedule, limit, result,
+      fun event present access member => (List.mem_singleton.mp member).symm ▸ accesses event present⟩
+  · intro base c d envC envD same _
+    obtain ⟨_, _, events, _, nativeC, nativeD, valueC, valueD⟩ := paired c d same
+    obtain ⟨outC, scheduleC, _, _⟩ := realize c envC nativeC valueC
+    obtain ⟨outD, scheduleD, _, _⟩ := realize d envD nativeD valueD
+    exact ⟨outC, outD, events, events.length, ⟨scheduleC, rfl⟩, ⟨scheduleD, rfl⟩⟩
+  · intro base c env profile events out cost proof
+    exact proof.1
 
 #print axioms equal
 

@@ -1,103 +1,103 @@
-import Proofs.BlsFp12Square.ARMTraceTail
+import Proofs.BlsFp12Square.ARMPaired
+import Proofs.ARM64.ImportedScheduledGuarantees
 import Proofs.HMACSHA256.BorrowedNative
 
 namespace Crypto.BlsFp12Square.ARM64
 
-open Crypto.Baseline Crypto.ARM64.Imported
-open Crypto.Poly1305 (Word)
-open Crypto.BlsFp12Mul (coefficientAt coefficient_inside element values fp6_bytes_agree)
+open Arm64 Crypto.Baseline Crypto.ARM64.Imported
+open Crypto.ARM64.Linked (LinkedExecution LinkedSchedule)
 open Crypto.HMACSHA256 (BorrowedNative)
-open Crypto.HMACSHA256.ARM64 (savedRegister)
-open Crypto.BlsFp6Neg (readFp2 readFp6 fp2Region fullRegion fp2_bytes_agree coefficientRegion
-  coefficient_valid coefficient_in_full gatherFp6)
+open Crypto.BlsFp12Mul (values fp6_bytes_agree)
 
-abbrev Call (base : Word) := { _invocation : Invocation base // base.toNat % 4 = 0 }
+def ClosedInvocation.Environment {base : Address} (c : ClosedInvocation base) :=
+  BorrowEnvironment (scope base c.cpu) (fun _ => True)
 
-def Call.Environment {base : Word} (c : Call base) :=
-  BorrowEnvironment (parameters base c.1.cpu) (fun _ => True)
-
-structure ScheduledResult {base : Word} (c : Invocation base) (out : Arm64.State) : Prop where
-  value : values out.mem (layout c.cpu).result =
-    reference (element c.cpu.mem (layout c.cpu).input)
+structure Result {base : Address} (c : ClosedInvocation base) (out : State) : Prop where
+  value : outputValue c.cpu out = reference (inputValue c.cpu)
+  status : out.readReg64 .x0 = 0#64
   returns : out.pc = c.cpu.readReg64 .lr
-  stack : out.sp = c.cpu.sp
+  abi : ModeledCPUABI c.cpu out
   live : out.status = .Running
-  saved : ∀ i : Fin 12, out.readReg64 (savedRegister i.val) = c.cpu.readReg64 (savedRegister i.val)
-  platform : out.readReg64 .x18 = c.cpu.readReg64 .x18 ∧ out.vregs = c.cpu.vregs ∧
-    out.fpsr = c.cpu.fpsr ∧ out.tpidrEl0 = c.cpu.tpidrEl0
-  frame : ∀ p, (parameters base c.cpu).protected p → ¬ (parameters base c.cpu).exclusive p →
-    out.mem.cells p = c.cpu.mem.cells p
+  frame : ∀ p, (scope base c.cpu).protected p → ¬(frame c.cpu).Contains p →
+    ¬((layout c.cpu).region .result).Contains p → out.mem.cells p = c.cpu.mem.cells p
 
-private theorem transport {base : Word} (c : Invocation base) {serial out : Arm64.State}
-    (cpu : CPUProjection serial = CPUProjection out)
-    (cells : SameCellsOn (parameters base c.cpu).protected serial.mem out.mem)
-    (result : Result c serial) : ScheduledResult c out := by
-  have register (r : Arm64.Reg) : out.readReg64 r = serial.readReg64 r := by
-    simpa only [projection_read64] using (congrArg (fun s : Arm64.State => s.readReg64 r) cpu).symm
-  let p := (layout c.cpu).result
-  have words (i : Fin 2) : readFp6 serial.mem (coefficientAt p i) = readFp6 out.mem (coefficientAt p i) :=
-    fp6_bytes_agree _ _ (Crypto.BlsFp12Mul.coefficient_valid c.resultValid i)
-      (fun a held => cells a (.inr (.inl (coefficient_inside c.resultValid i a held))))
-  have low : readFp6 serial.mem p = readFp6 out.mem p := by simpa [coefficientAt] using words 0
-  have high : readFp6 serial.mem (p + 288#64) = readFp6 out.mem (p + 288#64) := words 1
-  have resultValue : values serial.mem p = values out.mem p := by
-    unfold values
-    rw [low, high]
-  refine ⟨resultValue.symm.trans result.value,
-    (congrArg Arm64.State.pc cpu).symm.trans result.returns,
-    (congrArg Arm64.State.sp cpu).symm.trans result.stack,
-    (congrArg Arm64.State.status cpu).symm.trans result.live,
-    fun i => (register _).trans (result.saved i), ?_, ?_⟩
-  · exact ⟨(register .x18).trans result.platform.1,
-      (congrArg Arm64.State.vregs cpu).symm.trans result.platform.2.1,
-      (congrArg Arm64.State.fpsr cpu).symm.trans result.platform.2.2.1,
-      (congrArg Arm64.State.tpidrEl0 cpu).symm.trans result.platform.2.2.2⟩
-  · intro addr held away
-    exact (cells addr held).symm.trans
-      (result.outside addr (fun h => away (.inr h)) (fun h => away (.inl h)))
+private theorem projected_output {base : Address} (c : Invocation base) {s t : State}
+    (agrees : SameCellsOn (scope base c.cpu).protected s.mem t.mem) :
+    outputValue c.cpu s = outputValue c.cpu t := by
+  have part (i : Fin 2) : coefficients (layout c.cpu) s.mem .result i =
+      coefficients (layout c.cpu) t.mem .result i := by
+    unfold coefficients
+    apply fp6_bytes_agree _ _ (field_valid (valid_layout c) .result i)
+    intro p hit
+    exact agrees p (.inr (.inl (field_inside (valid_layout c) .result i p hit)))
+  have low := part 0
+  have high := part 1
+  unfold coefficients Layout.address at low high
+  rw [show BitVec.ofNat 64 (288 * (0 : Fin 2).val) = 0#64 from rfl, BitVec.add_zero] at low
+  change Crypto.BlsFp6Neg.readFp6 s.mem (((layout c.cpu).base .result) + 288#64) =
+    Crypto.BlsFp6Neg.readFp6 t.mem (((layout c.cpu).base .result) + 288#64) at high
+  unfold outputValue values
+  rw [low, high]
 
-private theorem checked_call {base : Word} (c : Call base) (env : c.Environment) :
-    ∃ serial out events, Transcript base c.1.cpu serial events ∧
-      LinkedSchedule base env 0 c.1.cpu events out ∧ ScheduledResult c.1 out ∧
-      ∀ event ∈ events, CallAccess (parameters base c.1.cpu) (observedAccessEvent event) := by
-  obtain ⟨serial, events, path, result, transcript⟩ := ARM64.serial c.1 c.2
-  obtain ⟨out, scheduled, cpu, cells⟩ := path.scheduled env c.1.permissionScope 0 c.1.cpu rfl (fun _ _ => rfl)
-  exact ⟨serial, out, events, transcript, scheduled, transport c.1 cpu cells result,
-    path.borrowed_accesses c.1.permissionScope⟩
+theorem realize {base : Address} (c : ClosedInvocation base) (env : c.Environment)
+    {s : State} {events : List InstructionObservation}
+    (walk : LinkedExecution (imageAt base) c.cpu events s)
+    (result : SerialResult c.toInvocation s) :
+    ∃ out, LinkedSchedule (imageAt base) env 0 c.cpu events out ∧ Result c out ∧
+      ∀ event ∈ events, CallAccess (scope base c.cpu) (observedAccessEvent event) := by
+  obtain ⟨out, scheduled, cpu, memory⟩ := walk.scheduled env c.permissions 0 c.cpu rfl (fun _ _ => rfl)
+  have value := projected_output c.toInvocation memory
+  have abi := modeled_abi_of_projection c.cpu c.cpu s out rfl cpu result.abi
+  refine ⟨out, scheduled, ⟨value.symm.trans result.value, ?_, ?_, abi, ?_, ?_⟩,
+    walk.borrowed_accesses c.permissions⟩
+  · have same : s.readReg64 .x0 = out.readReg64 .x0 := by
+      simpa only [projection_read64] using congrArg (fun (q : State) => q.readReg64 .x0) cpu
+    exact same.symm.trans result.status
+  · exact (congrArg State.pc cpu).symm.trans result.returns
+  · exact (congrArg State.status cpu).symm.trans result.live
+  · intro p borrowed awayStack awayOut
+    exact (memory p borrowed).symm.trans (result.outside p awayOut awayStack)
 
 def specification : BorrowedNative where
-  State := Arm64.State
+  State := State
   Event := InstructionObservation
-  Call := Call
-  Environment := Call.Environment
+  Call := ClosedInvocation
+  Environment := ClosedInvocation.Environment
   Profile := fun _ => Unit
-  scope := fun {base} c => parameters base c.1.cpu
+  scope := fun {base} c => scope base c.cpu
   accesses e := [observedAccessEvent e]
   environmentAccess env := env.event
-  permittedEnvironment env tick state := env.accesses tick state trivial
-  result := fun c => ScheduledResult c.1
-  stepBound := fun _ => stepsBound
-  scheduled := fun {base} c env events out => LinkedSchedule base env 0 c.1.cpu events out
-  costed := fun {base} c env _ events out cost => LinkedSchedule base env 0 c.1.cpu events out ∧ cost = events.length
-  samePublic a b := SamePublic a.1.cpu b.1.cpu
+  permittedEnvironment env tick s := env.accesses tick s trivial
+  result := Result
+  stepBound := fun _ => instructionBound
+  scheduled := fun {base} c env events out => LinkedSchedule (imageAt base) env 0 c.cpu events out
+  costed := fun {base} c env _ events out cost =>
+    LinkedSchedule (imageAt base) env 0 c.cpu events out ∧ cost = events.length
+  samePublic := fun c d => SamePublic c.cpu d.cpu
 
 namespace bls_fp12_square
 
 def requirements : Stateless.Requirements := specification.requirements
 
 theorem equal : Stateless.Equal requirements := by
-  refine specification.equal ?_ ?_ (fun _ => ()) (fun h => h.1)
+  refine specification.equal ?_ ?_ (fun _ => ()) ?_
   · intro base c env
-    obtain ⟨_, out, events, trace, schedule, result, access⟩ := checked_call c env
-    exact ⟨out, events, schedule, (transcript_count trace).le, result,
-      fun e he a ha => (List.mem_singleton.mp ha).symm ▸ access e he⟩
-  · intro base a b envA envB same _
-    obtain ⟨_, outA, e, traceA, scheduleA, _, _⟩ := checked_call a envA
-    obtain ⟨_, outB, f, traceB, scheduleB, _, _⟩ := checked_call b envB
-    rw [← transcript_public a.1 b.1 same traceA traceB] at scheduleB
-    exact ⟨outA, outB, e, e.length, ⟨scheduleA, rfl⟩, ⟨scheduleB, rfl⟩⟩
+    obtain ⟨_, _, events, limit, walk, _, result, _⟩ :=
+      paired c.toInvocation c.toInvocation ⟨rfl, rfl, rfl, rfl⟩
+    obtain ⟨out, history, outcome, touches⟩ := realize c env walk result
+    exact ⟨out, events, history, limit, outcome,
+      fun event seen access member => (List.mem_singleton.mp member).symm ▸ touches event seen⟩
+  · intro base c d envC envD same _
+    obtain ⟨_, _, events, _, left, right, resultC, resultD⟩ :=
+      paired c.toInvocation d.toInvocation same
+    obtain ⟨outC, historyC, _, _⟩ := realize c envC left resultC
+    obtain ⟨outD, historyD, _, _⟩ := realize d envD right resultD
+    exact ⟨outC, outD, events, events.length, ⟨historyC, rfl⟩, ⟨historyD, rfl⟩⟩
+  · intro base c env profile events out cost proof
+    exact proof.1
 
 #print axioms equal
 
 end bls_fp12_square
+
 end Crypto.BlsFp12Square.ARM64

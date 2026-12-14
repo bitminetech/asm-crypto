@@ -1,72 +1,105 @@
-import Proofs.BlsFp12Square.ARMMultiply
 import Proofs.BlsFp12Square.ARMRotate
-import Proofs.BlsFp12Square.Ready
+import Proofs.BlsFp12Square.ARMAdd
+import Proofs.BlsFp12Square.ARMSubtract
 
 namespace Crypto.BlsFp12Square.ARM64
 
-open Crypto.ARM64.Imported
-open Crypto.Poly1305 (Word)
-open Crypto.BlsFp12Mul.ARM64 (view)
-open Crypto.Poly1305.ARM64 (Replay)
-open Crypto.BlsFp6Neg (readFp6)
+open Arm64 Crypto.Baseline Crypto.ARM64.Imported
+open Crypto.AES128CTR.ARM64 (PublicRegisters)
+open Crypto.Kzg.FrSub.ARM64 (publicArgsFor trace_of_public_for)
 
-inductive ChildTrace (base : Word) (s : Arm64.State) :
-    Arm64.State → Operation → List InstructionObservation → Prop where
-  | multiply {out events p} {a b : Operand}
-      (child : BlsFp6Mul.ARM64.Invocation p) (nativeOut : Arm64.State)
-      (entry : child.cpu = view (BlsFp6Mul.ARM64.parameters p s) s)
-      (observed : BlsFp6Mul.ARM64.Transcript p child.cpu nativeOut events) :
-      ChildTrace base s out (.multiply a b) events
-  | add {events} {a b : Operand}
-      (observed : Replay (Image.addition.program base) s BlsFp6Add.ARM64.code events (runDecoded BlsFp6Add.ARM64.code s)) :
-      ChildTrace base s (runDecoded BlsFp6Add.ARM64.code s) (.add a b) events
-  | subtract {events} {a b : Operand}
-      (observed : Replay (Image.subtract.program base) s BlsFp6Sub.ARM64.code events (runDecoded BlsFp6Sub.ARM64.code s)) :
-      ChildTrace base s (runDecoded BlsFp6Sub.ARM64.code s) (.subtract a b) events
-  | rotate {trace} {a : Operand} (boundary : BlsFp6MulV.ARM64.Boundary s)
-      (observed : BlsFp6MulV.ARM64.Route s.pc s trace) :
-      ChildTrace base s (BlsFp6MulV.ARM64.complete s) (.rotate a) (trace.events s)
+def childBound : Operation → Nat
+  | .multiply .. => BlsFp6MulStandard.ARM64.instructionBound
+  | .subtract .. => BlsFp6SubStandard.ARM64.stepCount
+  | .add .. => BlsFp6AddStandard.ARM64.stepCount
+  | .rotate _ => 158
 
+
+def supported (site : Site) : Bool :=
+  site.disjoint
+
+theorem supported_plan : stages.all (fun stage => supported stage.1) = true := by decide +kernel
+
+structure Ready (l : Layout) (m : Arm64.Memory) (op : Operation) : Prop where
+  first : (coefficients l m op.first.group op.first.index).canonical
+  second : ∀ b, op.second = some b → (coefficients l m b.group b.index).canonical
+
+theorem Ready.of_initialized {l : Layout} {m : Arm64.Memory} {written : List Destination} {op : Operation}
+    (canonical : CanonicalMemory l m written) (first : op.first.initialized written = true)
+    (second : op.second.all (Operand.initialized written) = true) : Ready l m op :=
+  ⟨canonical.ready op.first first, fun b present =>
+    canonical.ready b (by simpa only [present, Option.all_some] using second)⟩
+
+private theorem binary_public {s t : State} (pc : s.pc = t.pc) (sp : s.sp = t.sp)
+    (x0 : s.readReg64 .x0 = t.readReg64 .x0) (x1 : s.readReg64 .x1 = t.readReg64 .x1)
+    (x2 : s.readReg64 .x2 = t.readReg64 .x2) (lr : s.readReg64 .lr = t.readReg64 .lr) :
+    PublicRegisters BlsFp2SubStandard.ARM64.publicEntry s t := by
+  refine ⟨pc, sp, ?_⟩
+  intro r eligible
+  change r ∈ ([0, 1, 2, 30] : List (BitVec 5)) at eligible
+  simp only [List.mem_cons, List.not_mem_nil, or_false] at eligible
+  rcases eligible with rfl | rfl | rfl | rfl
+  · exact x0
+  · exact x1
+  · exact x2
+  · exact lr
+
+private theorem unary_public {s t : State} (pc : s.pc = t.pc) (sp : s.sp = t.sp)
+    (x0 : s.readReg64 .x0 = t.readReg64 .x0) (x1 : s.readReg64 .x1 = t.readReg64 .x1)
+    (lr : s.readReg64 .lr = t.readReg64 .lr) :
+    PublicRegisters (Crypto.BlsFpNeg.ARM64.publicArgs false) s t := by
+  refine ⟨pc, sp, ?_⟩
+  intro r eligible
+  change r ∈ ([0, 1, 30] : List (BitVec 5)) at eligible
+  simp only [List.mem_cons, List.not_mem_nil, or_false] at eligible
+  rcases eligible with rfl | rfl | rfl
+  · exact x0
+  · exact x1
+  · exact lr
+
+set_option maxHeartbeats 9000000 in
 set_option maxRecDepth 18000 in
-set_option maxHeartbeats 5500000 in
-theorem child_execution {base : Word} (c : Invocation base) {s : Arm64.State} (site : Site)
-    (placed : Loaded base s) (ctx : Context base c.cpu s)
-    (here : Located base c.cpu s site) (ready : Ready (layout c.cpu) s.mem site.operation)
-    (supported : supportedSite site) :
-    ∃ out events, LinkedExecution base s events out ∧ ChildResult c.cpu s out site ∧
-      ChildTrace base s out site.operation events := by
+theorem child_pair {base : Address} (c d : Invocation base) {s t : State} {off : Nat}
+    (site : Site) (left : Entered base c.cpu s site off) (right : Entered base d.cpu t site off)
+    (ctxL : Context base c.cpu s) (ctxR : Context base d.cpu t)
+    (readyL : Ready (layout c.cpu) s.mem site.operation) (readyR : Ready (layout d.cpu) t.mem site.operation)
+    (sameLayout : layout c.cpu = layout d.cpu) (sameSP : s.sp = t.sp) (legal : supported site = true) :
+    ∃ a b events, events.length ≤ childBound site.operation ∧
+      ChildResult base c.cpu s a site events ∧ ChildResult base d.cpu t b site events := by
+  have pc := left.pc.trans right.pc.symm
+  have link := left.link.trans right.link.symm
+  have arg0 (a : Pointer) (h : site.arguments[0]? = some a) :
+      s.readReg64 .x0 = t.readReg64 .x0 := by
+    rw [left.argument0 a h, right.argument0 a h, sameLayout]
+  have arg1 (a : Pointer) (h : site.arguments[1]? = some a) :
+      s.readReg64 .x1 = t.readReg64 .x1 := by
+    rw [left.argument1 a h, right.argument1 a h, sameLayout]
+  have arg2 (a : Pointer) (h : site.arguments[2]? = some a) :
+      s.readReg64 .x2 = t.readReg64 .x2 := by
+    rw [left.argument2 a h, right.argument2 a h, sameLayout]
   rcases site with ⟨dst, op⟩
   cases op with
   | multiply a b =>
-    cases dst with
-    | result _ => contradiction
-    | scratch i =>
-      obtain ⟨out, events, path, result, _, child, nativeOut, entry, trace⟩ :=
-        multiply_execution c i a b here placed ctx ready.first (ready.second b rfl)
-      exact ⟨out, events, path, result, .multiply child nativeOut entry trace⟩
-  | add a b =>
-    have aliases : (∀ j, dst = .result j → ∃ i, a = .scratch i) ∧
-        (∀ j, dst = .result j → ∃ i, b = .scratch i) := by
-      cases dst with
-      | scratch i => exact ⟨(by intro _ bad; cases bad), (by intro _ bad; cases bad)⟩
-      | result _ => exact ⟨fun _ _ => scratch_operand supported.1, fun _ _ => scratch_operand supported.2⟩
-    obtain ⟨events, path, result, observed⟩ :=
-      Add.execute c dst a b here placed ctx ready.first (ready.second b rfl) aliases.1 aliases.2
-    exact ⟨_, events, path, result, .add observed⟩
+    exact Product.pair c d dst a b legal left right ctxL ctxR readyL.first (readyL.second b rfl)
+      readyR.first (readyR.second b rfl) sameLayout sameSP
   | subtract a b =>
-    have aliases : (∀ j, dst = .result j → ∃ i, a = .scratch i) ∧
-        (∀ j, dst = .result j → ∃ i, b = .scratch i) := by
-      cases dst with
-      | scratch i => exact ⟨(by intro _ bad; cases bad), (by intro _ bad; cases bad)⟩
-      | result _ => exact ⟨fun _ _ => scratch_operand supported.1, fun _ _ => scratch_operand supported.2⟩
-    obtain ⟨events, path, result, observed⟩ :=
-      Sub.execute c dst a b here placed ctx ready.first (ready.second b rfl) aliases.1 aliases.2
-    exact ⟨_, events, path, result, .subtract observed⟩
+    have sharedInputs := binary_public pc sameSP (arg0 (.source a) rfl)
+      (arg1 (.source b) rfl) (arg2 (.target dst) rfl) link
+    exact Sub.pair c d dst a b legal left right ctxL ctxR readyL.first (readyL.second b rfl)
+      readyR.first (readyR.second b rfl) sharedInputs
+  | add a b =>
+    have sharedInputs := binary_public pc sameSP (arg0 (.source a) rfl)
+      (arg1 (.source b) rfl) (arg2 (.target dst) rfl) link
+    exact Add.pair c d dst a b legal left right ctxL ctxR readyL.first (readyL.second b rfl)
+      readyR.first (readyR.second b rfl) sharedInputs
   | rotate a =>
-    cases dst with
-    | result _ => contradiction
-    | scratch i =>
-      obtain ⟨trace, boundary, observed, path, result⟩ := Rotate.execution c i a here placed ctx ready.first
-      exact ⟨_, trace.events s, path, result, .rotate boundary observed⟩
+    have apart : a.apart dst = true := (Bool.and_eq_true _ _).mp legal |>.1
+    obtain ⟨is, hs, ts, cs, obsS, rs⟩ := Rotate.execution c dst a apart left ctxL readyL.first
+    obtain ⟨it, ht, tt, ct, obsT, rt⟩ := Rotate.execution d dst a apart right ctxR readyR.first
+    have sharedInputs : BlsFp6MulVStandard.ARM64.SamePublic s t :=
+      ⟨pc, sameSP, arg0 (.source a) rfl, arg1 (.target dst) rfl, link⟩
+    have shared := BlsFp6MulVStandard.ARM64.public_trace sharedInputs obsS obsT
+    change BlsFp6MulVStandard.ARM64.traceFor s hs ts cs = BlsFp6MulVStandard.ARM64.traceFor t ht tt ct at shared
+    exact ⟨_, _, _, (BlsFp6MulVStandard.ARM64.trace_cost obsS).le, rs, shared.symm ▸ rt⟩
 
 end Crypto.BlsFp12Square.ARM64

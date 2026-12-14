@@ -1,119 +1,57 @@
-import Proofs.BlsFp12Square.RISCVTrace
-import Proofs.BlsFp2Mul.RISCVEqual
-import Proofs.HMACSHA256.RISCV64SailCall
+import Proofs.BlsFp12Square.RISCVPaired
+import Proofs.HMACSHA256.BorrowedNative
 
 namespace Crypto.BlsFp12Square.RISCV64
 
 open Crypto.Baseline
-open Crypto.RISCV64 (CPU Addr Access Reg BorrowAgreement MemorySchedule memoryEvent)
-open Crypto.AES128CTR.RISCV64 (Op observations_length)
-open Crypto.HMACSHA256 (BorrowedNative)
-open Crypto.HMACSHA256.RISCV64 (OwnedTiming PlacedSailTransfer)
-open Crypto.BlsFp6Neg (fullRegion readFp6 gatherFp6 readFp2 coefficientRegion fp2_boundary
-  fp2_bytes_agree coefficient_in_full)
-open Crypto.BlsFp12Mul (whole element values coefficientAt coefficient_valid coefficient_inside fp6_bytes_agree)
-
-set_option maxRecDepth 18000
-open Crypto.BlsFpNeg.ARM64 (readWords)
-open Crypto.Poly1305.RISCV64 (callerLeave)
-open Crypto.P256.ModAdd.RISCV64.Linked (SailRun)
+open Crypto.RISCV64 (Addr CPU Reg Access MemorySchedule BorrowAgreement memoryEvent)
 open Crypto.RISCV64.SailPort
+open Crypto.HMACSHA256 (BorrowedNative)
 
 structure Invocation.Environment {base : Addr} (c : Invocation base) where
-  schedule : MemorySchedule (parameters c.cpu).protected
+  schedule : MemorySchedule (scope c.cpu).protected
   event : Nat → CPU → AccessEvent
-  permitted : ∀ tick state, EnvironmentAccess (parameters c.cpu) (event tick state)
+  permitted : ∀ tick state, EnvironmentAccess (scope c.cpu) (event tick state)
+  machine : Machine
+  board : ScalarBoard machine
+  initial : StateAgrees machine c.cpu
+  ram : ∀ p, (scope c.cpu).protected p → RAMWindow p 1
+
+def SailExecution {base : Addr} {c : Invocation base} (env : c.Environment)
+    (events : List (List Access)) (out : CPU) : Prop :=
+  ∃ final, SailPath env.schedule base 0 env.machine c.cpu events final out ∧
+    StateAgrees final out ∧ SystemRegistersAgree env.machine final
 
 structure Result {base : Addr} (c : Invocation base) (out : CPU) : Prop where
-  value : values out.mem (layout c.cpu).result =
-    reference (element c.cpu.mem (layout c.cpu).input)
+  value : outputValue c.cpu out = reference (inputValue c.cpu)
+  status : out.reg 10#5 = 0#64
   returns : out.pc = c.cpu.reg 1#5
-  sp : out.reg 2#5 = c.cpu.reg 2#5
-  saved : ∀ i : Fin 13, out.reg (Crypto.HMACSHA256.RISCV64.frameSlot i.val).register =
-    c.cpu.reg (Crypto.HMACSHA256.RISCV64.frameSlot i.val).register
-  platform : out.reg 3#5 = c.cpu.reg 3#5 ∧ out.reg 4#5 = c.cpu.reg 4#5
-  frame : ∀ p, (parameters c.cpu).protected p → ¬(stack c.cpu).Contains p →
-    ¬(whole (layout c.cpu).result).Contains p → out.mem.cells p = c.cpu.mem.cells p
+  stack : out.reg 2#5 = c.cpu.reg 2#5
+  link : out.reg 1#5 = c.cpu.reg 1#5
+  regs : Kept c.cpu out
+  frame : ∀ p, (scope c.cpu).protected p → ¬(frame c.cpu).Contains p →
+    ¬(outputArea c.cpu).Contains p → out.mem.cells p = c.cpu.mem.cells p
 
-private theorem transported {base : Addr} (c : Invocation base) {s out : CPU}
-    (same : BorrowAgreement (parameters c.cpu).protected s out)
-    (native : NativeResult c s) : Result c out := by
-  have regs (r : Reg) : out.reg r = s.reg r := by simp only [CPU.reg, same.registers]
-  let p := (layout c.cpu).result
-  have words (i : Fin 2) : readFp6 out.mem (coefficientAt p i) = readFp6 s.mem (coefficientAt p i) :=
-    fp6_bytes_agree _ _ (coefficient_valid c.resultValid i)
-      (fun a h => (same.memory a (.inr (.inl (coefficient_inside c.resultValid i a h)))).symm)
-  have low : readFp6 out.mem p = readFp6 s.mem p := by simpa [coefficientAt] using words 0
-  have high : readFp6 out.mem (p + 288#64) = readFp6 s.mem (p + 288#64) := words 1
-  have resultValue : values out.mem p = values s.mem p := by unfold values; rw [low, high]
-  exact ⟨resultValue.trans native.value, same.pc.symm.trans native.returns,
-    (regs _).trans native.sp, fun i => (regs _).trans (native.saved i),
-    ⟨(regs _).trans native.platform.1, (regs _).trans native.platform.2⟩,
-    fun p grant ws wo => (same.memory p grant).symm.trans (native.frame p ws wo)⟩
+theorem output_agreement {base : Addr} (c : Invocation base) {s t : CPU}
+    (same : BorrowAgreement (scope c.cpu).protected s t) :
+    outputValue c.cpu s = outputValue c.cpu t := by
+  apply values_agree c.output.extent
+  exact fun p held => same.memory p (.inr (.inl held))
 
-private theorem complete_call {base : Addr} (c : Invocation base) (env : c.Environment) :
-    ∃ out events, ScheduledPath c.cpu env.schedule 0 c.cpu events out ∧ Result c out ∧
-      Transcript c.cpu events ∧ ∀ e ∈ events, ∀ a ∈ e, CallAccess (parameters c.cpu) (memoryEvent a) := by
-  obtain ⟨_, events, path, native, trace⟩ := serial c
-  have rights := path.borrowed_accesses c.permissions
-  obtain ⟨out, scheduled, agreement⟩ :=
-    path.scheduled env.schedule 0 c.placed (code_held c) (BorrowAgreement.refl _ _) rights
-  exact ⟨out, events, scheduled, transported c agreement native, trace, rights⟩
-
-def childCount : Operation → Nat
-  | .multiply .. => BlsFp6Mul.RISCV64.traceCount
-  | .add .. => 938
-  | .subtract .. => 740
-  | .rotate .. => 562
-
-def siteCount (site : Site) := (arguments site).length + 1 + childCount site.operation
-
-def traceCount : Nat := capture.length + ((stages.map (siteCount ∘ Prod.fst)).sum +
-  leave.length)
-
-private theorem rotate_loop_count (s : CPU) (n : Nat) :
-    (BlsFp6MulV.RISCV64.loopObservations s n).length = 6*n := by
-  induction n with
-  | zero => rfl
-  | succ n ih =>
-    simp only [BlsFp6MulV.RISCV64.loopObservations, List.length_append, observations_length, ih, Nat.mul_succ]
-    rfl
-
-private theorem nr_loop_count (s : CPU) (n : Nat) :
-    (BlsFp2MulNr.RISCV64.loopObservations s n).length = 6*n := by
-  induction n with
-  | zero => rfl
-  | succ n ih =>
-    simp only [BlsFp2MulNr.RISCV64.loopObservations, List.length_append, observations_length, ih, Nat.mul_succ]
-    rfl
-
-private theorem child_length {s : CPU} {op : Operation} {e : List (List Access)}
-    (h : ChildTrace s op e) : e.length = childCount op := by
-  cases h with
-  | multiply _ _ proof => exact BlsFp6Mul.RISCV64.trace_count proof
-  | add _ =>
-    simp only [childCount, BlsFp6Add.RISCV64.observation, BlsFp2Add.RISCV64.observation, List.length_append, observations_length]
-    decide +kernel
-  | subtract _ =>
-    simp only [childCount, BlsFp6Sub.RISCV64.observation, BlsFp2Sub.RISCV64.observation, List.length_append, observations_length]
-    decide +kernel
-  | rotate _ _ =>
-    simp only [childCount, BlsFp6MulV.RISCV64.observation, BlsFp6MulV.RISCV64.Phase.events,
-      BlsFp2MulNr.RISCV64.observation, nr_loop_count, rotate_loop_count, List.length_append, observations_length]
-    decide +kernel
-
-private theorem stages_length {s t : CPU} {sites : List (Site × Nat)} {e : List (List Access)}
-    (h : StagesTrace s t sites e) : e.length = (sites.map (siteCount ∘ Prod.fst)).sum := by
-  induction h with
-  | nil => rfl
-  | cons _ _ _ _ _ trace _ ih =>
-    simp only [observations_length, List.length_append, List.length_singleton, child_length trace,
-      List.map_cons, Function.comp_apply, List.sum_cons, siteCount, ih]
-    omega
-
-theorem trace_count {s : CPU} {e : List (List Access)} (proof : Transcript s e) : e.length = traceCount := by
-  obtain ⟨_, _, body, _, _, rfl⟩ := proof.trace
-  simp only [traceCount, List.length_append, observations_length, stages_length body]
+theorem realize {base : Addr} (c : Invocation base) (env : c.Environment)
+    {out : CPU} {events : List (List Access)} (path : Native c c.cpu events out) (result : SerialResult c out) :
+    ∃ actual, SailExecution env events actual ∧ Result c actual ∧
+      ∀ e ∈ events, ∀ a ∈ e.map memoryEvent, CallAccess (scope c.cpu) a := by
+  obtain ⟨final, actual, execution, physical, system, agrees⟩ :=
+    path.scheduled env.schedule env.ram 0 env.board env.initial (BorrowAgreement.refl _ _)
+  have reg (r : Reg) : actual.reg r = out.reg r := by simp only [CPU.reg, agrees.registers]
+  refine ⟨actual, ⟨final, execution, physical, system⟩, ⟨(output_agreement c agrees).symm.trans result.value,
+    (reg _).trans result.status, agrees.pc.symm.trans result.returns, (reg _).trans result.stack,
+    (reg _).trans result.link, fun r kept => (reg r).trans (result.regs r kept),
+    fun p held stack output => (agrees.memory p held).symm.trans (result.frame p stack output)⟩, ?_⟩
+  intro e hit a present
+  obtain ⟨original, member, rfl⟩ := List.mem_map.mp present
+  exact path.borrowed e hit original member
 
 def specification : BorrowedNative where
   State := CPU
@@ -121,60 +59,33 @@ def specification : BorrowedNative where
   Call := Invocation
   Environment := Invocation.Environment
   Profile := fun _ => Unit
-  scope := fun {_base} c => parameters c.cpu
-  accesses e := e.map memoryEvent
+  scope := fun {_} c => scope c.cpu
+  accesses := List.map memoryEvent
   environmentAccess env := env.event
-  permittedEnvironment env tick state := env.permitted tick state
+  permittedEnvironment env tick s := env.permitted tick s
   result := Result
-  stepBound := fun _ => traceCount
-  scheduled := fun {_base} c env events out => ScheduledPath c.cpu env.schedule 0 c.cpu events out
-  costed := fun {_base} c env _ events out cost =>
-    ScheduledPath c.cpu env.schedule 0 c.cpu events out ∧ cost = events.length
-  samePublic a b := SamePublic a.cpu b.cpu
-
-private theorem recorded {base : Addr} (c : Invocation base) {events : List (List Access)}
-    (rights : ∀ e ∈ events, ∀ a ∈ e, CallAccess (parameters c.cpu) (memoryEvent a)) :
-    ∀ e ∈ events, ∀ access ∈ e.map memoryEvent, CallAccess (parameters c.cpu) access := by
-  intro e he access ha
-  obtain ⟨a, member, rfl⟩ := List.mem_map.mp ha
-  exact rights e he a member
-
-private theorem complete_execution : specification.Complete := by
-  intro base call env
-  obtain ⟨out, events, scheduled, result, trace, rights⟩ := complete_call call env
-  exact ⟨out, events, scheduled, (trace_count trace).le, result, recorded call rights⟩
-
-private theorem timing : OwnedTiming specification := by
-  intro base a b envA envB same _
-  obtain ⟨outA, e, pathA, _, traceA, rightsA⟩ := complete_call a envA
-  obtain ⟨outB, f, pathB, _, traceB, rightsB⟩ := complete_call b envB
-  rw [← public_trace a b same traceA traceB] at pathB rightsB
-  exact ⟨outA, outB, e, e.length, ⟨pathA, rfl⟩, ⟨pathB, rfl⟩, recorded a rightsA, recorded b rightsB⟩
-
-structure SailEnvironment {base : Addr} (c : Invocation base) where
-  legacy : c.Environment
-  machine : Machine
-  board : ScalarBoard machine
-  initial : StateAgrees machine c.cpu
-  placement : SailPlacement c.cpu (parameters c.cpu)
-
-def sailTransfer : PlacedSailTransfer specification where
-  Environment := SailEnvironment
-  lower env := env.legacy
-  execution := fun {_base} {call} env events out actual =>
-    SailRun env.legacy.schedule 0 env.machine call.cpu events actual out ∧
-      StateAgrees actual out ∧ SystemRegistersAgree env.machine actual
-  realize := by
-    intro base call env events out path owned
-    exact path.to_sail env.placement
-      (fun e he a ha => owned e he (memoryEvent a) (List.mem_map_of_mem ha)) env.board env.initial
+  stepBound := fun _ => instructionBound
+  scheduled := fun _ env events out => SailExecution env events out
+  costed := fun _ env _ events out cost => SailExecution env events out ∧ cost = events.length
+  samePublic := fun c d => Public c.cpu d.cpu
 
 namespace bls_fp12_square
 
-def requirements : Stateless.Requirements := sailTransfer.specification.requirements
+def requirements : Stateless.Requirements := specification.requirements
 
-theorem equal : Stateless.Equal requirements :=
-  sailTransfer.equal complete_execution timing (fun _ => ()) (fun h => h.1)
+theorem equal : Stateless.Equal requirements := by
+  refine specification.equal ?_ ?_ (fun _ => ()) ?_
+  · intro base c env
+    obtain ⟨_, _, events, bound, path, _, facts, _⟩ := paired c c ⟨rfl, rfl, rfl, rfl⟩
+    obtain ⟨out, scheduled, result, permitted⟩ := realize c env path facts
+    exact ⟨out, events, scheduled, bound, result, permitted⟩
+  · intro base c d envC envD same _
+    obtain ⟨_, _, events, _, head, tail, valueC, valueD⟩ := paired c d same
+    obtain ⟨outC, runC, _, _⟩ := realize c envC head valueC
+    obtain ⟨outD, runD, _, _⟩ := realize d envD tail valueD
+    exact ⟨outC, outD, events, events.length, ⟨runC, rfl⟩, ⟨runD, rfl⟩⟩
+  · intro base c env profile events out cost proof
+    exact proof.1
 
 #print axioms equal
 

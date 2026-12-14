@@ -1,83 +1,70 @@
-import Proofs.BlsFp12Square.X86Binary
+import Proofs.BlsFp12Square.X86Entry
+import Proofs.BlsFp6Mul.X86Context
 
 namespace Crypto.BlsFp12Square.X86_64
 
+variable [FeatureProfile]
+
 open X86 Crypto.Baseline
-open Crypto.BlsFp12Mul (whole coefficientAt coefficient_inside coefficient_valid)
-open Crypto.X86_64 (Event byteView byteView_read64)
-open Crypto.Poly1305 (Word)
-open Crypto.BlsFp6Neg (fp2Region)
-open Crypto.BlsFpNeg.ARM64 (readWords)
-open Crypto.BlsFp12Conjugate (words_agree)
-open Crypto.ARM64.Imported (caller_region_contains_offset)
-open Crypto.HMACSHA256.ARM64 (read64_eq_of_cells)
+open Crypto.X86_64 (byteView)
+open Crypto.X86_64.FieldReplay (loaded)
+open Crypto.Keccak256 (byteLength)
+open Crypto.HMACSHA256 (regionSlice regionSlice_valid regionSlice_inside frame_base_end)
+open Crypto.ARM64.Imported (caller_region_contains_offset caller_outside_delta)
+open Crypto.BlsFp6Mul.X86_64 (byte_from_cells)
 
-theorem byte_from_cells {m n : Mem} {p : Val}
-    (a : (byteView m).cells p = (byteView n).cells p) :
-    m.read p = n.read p := by
-  simpa only [byteView, Arm64.Memory.ofFn, Option.some.injEq, Prod.mk.injEq, true_and] using a
+structure Context (origin s : Cpu) : Prop where
+  mapped : ∀ i : Image, loaded i.bytes (i.address origin) s
+  constants : ∀ p, constants origin p → (byteView s.mem).cells p = (byteView origin.mem).cells p
 
-theorem Placed.of_cells {s before after : Cpu} {a : Authority} (h : Placed s before a)
-    (valid : ∀ i : Image, (text s i).Valid)
-    (unchanged : ∀ i p, (text s i).Contains p → (byteView after.mem).cells p = (byteView before.mem).cells p) :
-    Placed s after a := by
-  refine ⟨?_, h.exec⟩
-  intro image i within
-  have keep := unchanged image _ (caller_region_contains_offset _ (valid image) _ within)
-  exact (congrArg UInt8.ofBitVec (byte_from_cells keep)).trans (h.image image i within)
+theorem Context.initial {base : Val} (c : Invocation base) : Context c.cpu c.cpu :=
+  ⟨c.codeLoaded, fun _ _ => rfl⟩
 
-theorem Context.of_cells {base : Val} (c : Invocation base) {s t : Cpu} (h : Context c.cpu s)
-    (unchanged : ∀ p, (pool c.cpu).Contains p → (byteView t.mem).cells p = (byteView s.mem).cells p) :
+theorem Context.advance {base : Val} {c : Invocation base} {s t : Cpu}
+    (h : Context c.cpu s)
+    (held : ∀ p, ¬(scope c.cpu).exclusive p → (byteView t.mem).cells p = (byteView s.mem).cells p) :
     Context c.cpu t := by
   refine ⟨?_, ?_⟩
-  · rw [← h.modulus]
-    apply words_agree _ _
-    · have h := c.poolValid
-      change (pool c.cpu).base.toNat + 56 ≤ 2^64 at h
-      change (pool c.cpu).base.toNat + 48 ≤ 2^64
-      omega
-    · intro p inside
-      apply unchanged
-      change (pool c.cpu).base.toNat ≤ p.toNat ∧ p.toNat < (pool c.cpu).base.toNat + 48 at inside
-      change (pool c.cpu).base.toNat ≤ p.toNat ∧ p.toNat < (pool c.cpu).base.toNat + 56
-      exact ⟨inside.1, by have := inside.2; omega⟩
-  · rw [← h.inverse, byteView_read64, byteView_read64]
-    apply read64_eq_of_cells
-    intro j
-    rw [BitVec.add_assoc, ← BitVec.ofNat_add]
-    exact unchanged _ (caller_region_contains_offset _ c.poolValid _ (by change _ < 56; have := j.isLt; omega))
+  · intro image i fits
+    have keep := held (image.address c.cpu + BitVec.ofNat 64 i) (fun written =>
+      c.separated _ written (.inl ⟨image, caller_region_contains_offset _ (c.codeValid image) i fits⟩))
+    exact (congrArg UInt8.ofBitVec (byte_from_cells keep)).trans (h.mapped image i fits)
+  · intro p inside
+    exact (held p (fun written => c.separated p written (.inr (.inl inside)))).trans (h.constants p inside)
 
-theorem Context.after_step {base : Val} (c : Invocation base) {s t : Cpu} {site : Site}
-    (h : Context c.cpu s) (step : Step (layout c.cpu) site (byteView s.mem) (byteView t.mem)) :
-    Context c.cpu t := by
-  apply Context.of_cells c h
-  intro p inPool
-  apply step.frame p (fun x => c.stackPool p ⟨child_inside c p x, inPool⟩)
-  intro touch
-  exact (out_inside c site.destination p touch).elim
-    (fun stackHit => c.stackPool p ⟨stackHit, inPool⟩) (fun outHit => c.outputPool p ⟨outHit, inPool⟩)
+theorem link_slice {origin s : Cpu} {site : Site} {off : Nat} (entry : Entered origin s site off) :
+    (⟨s.regs.get .rsp, 8⟩ : Region) = regionSlice (frame origin) 1704 8 := by
+  rw [entry.sp]
+  change (⟨origin.regs.get .rsp - 632#64 - 8#64, 8⟩ : Region) =
+    ⟨origin.regs.get .rsp - 2344#64 + 1704#64, 8⟩
+  have same (sp : Val) : sp - 632#64 - 8#64 = sp - 2344#64 + 1704#64 := by bv_omega
+  exact congrArg (fun p => Region.mk p 8) (same (origin.regs.get .rsp))
 
-theorem Placed.after_step {base : Val} (c : Invocation base) {s t : Cpu} {site : Site}
-    (h : Placed c.cpu s c.authority) (step : Step (layout c.cpu) site (byteView s.mem) (byteView t.mem)) :
-    Placed c.cpu t c.authority := by
-  apply h.of_cells c.codeValid
-  intro i p held
-  apply step.frame p (fun x => c.stackCode i p ⟨child_inside c p x, held⟩)
-  intro touch
-  exact (out_inside c site.destination p touch).elim
-    (fun stackHit => c.stackCode i p ⟨stackHit, held⟩) (fun outHit => c.outputCode i p ⟨outHit, held⟩)
+theorem link_inside {base : Val} {c : Invocation base} {s : Cpu} {site : Site} {off : Nat}
+    (entry : Entered c.cpu s site off) (p : Val) (owns : (⟨s.regs.get .rsp, 8⟩ : Region).Contains p) :
+    (layout c.cpu).child.Contains p := by
+  rw [link_slice entry] at owns
+  rw [child_slice]
+  have loc : regionSlice (frame c.cpu) 1704 8 = regionSlice (regionSlice (frame c.cpu) 0 1712) 1704 8 := by
+    change Region.mk _ _ = Region.mk _ _
+    simp only [regionSlice, BitVec.add_zero]
+  rw [loc] at owns
+  exact regionSlice_inside _ _ _
+    (regionSlice_valid _ _ _ (frame_valid c) (by change 1712 ≤ 2344; decide))
+    (by change 1704 + 8 ≤ 1712; decide) _ owns
 
-theorem call_outside {base : Val} (c : Invocation base) {s args child : Cpu} {site : Site} {off : Nat}
-    {events : List Event} (call : Dispatched c.cpu s args child site off c.authority events)
-    (p : Val) (away : ¬(layout c.cpu).child.Contains p) :
-    (byteView child.mem).cells p = (byteView s.mem).cells p := by
-  have location := child_link_eq c call.entry.stack
-  have valid : (⟨child.regs.get .rsp, 8⟩ : Region).Valid := location.symm ▸ short_link_valid c
+theorem call_outside {base : Val} {c : Invocation base} {s : Cpu} {site : Site} {off : Nat}
+    {events} (call : Dispatch c s site off events) (p : Val) (away : ¬(layout c.cpu).child.Contains p) :
+    (byteView (entered c.cpu s site off).mem).cells p = (byteView s.mem).cells p := by
+  let child := entered c.cpu s site off
+  have valid : (⟨child.regs.get .rsp, 8⟩ : Region).Valid := by
+    rw [link_slice call.child]
+    exact regionSlice_valid _ _ _ (frame_valid c) (by change 1704 + 8 ≤ 2344; decide)
   have covered : ¬(⟨child.regs.get .rsp, 8⟩ : Region).Contains p :=
-    fun hit => away (child_link_inside c p (location ▸ hit))
+    fun hit => away (link_inside (c := c) call.child p hit)
   have changed := Crypto.HMACSHA256.X86_64.store64_outside s.mem (child.regs.get .rsp)
-    (resume off c.cpu.rip) p (Crypto.ARM64.Imported.caller_outside_delta _ valid p covered)
-  rw [call.pushed]
+    (resume off c.cpu.rip) p (caller_outside_delta _ valid p covered)
+  rw [call.memory]
   exact congrArg (fun value => some (none, value)) changed
 
 end Crypto.BlsFp12Square.X86_64
