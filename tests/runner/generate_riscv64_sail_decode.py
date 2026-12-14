@@ -1052,10 +1052,21 @@ def main():
         parser.error("--batch-size must be positive")
     if options.module_prefix and not re.fullmatch(r"[A-Za-z_]\w*(\.[A-Za-z_]\w*)*", options.module_prefix):
         parser.error("--module-prefix must be a dotted Lean module name")
-    directory = options.output.joinpath(*options.module_prefix.split("."))
+    # Some proof families import certificates from their own module trees.
+    # Preserve explicit single-image and standalone output prefixes.
+    family_prefixes = {
+        "SailEd25519PublicKeyABIDecode": "Proofs.Ed25519PublicKey",
+        "SailEd25519SignEntryDecode": "Proofs.Ed25519Sign.Generated",
+        "SailEd25519VerifyEntryDecode": "Proofs.Ed25519Verify.Generated",
+        "SailKzgCellIndicesWrappedDecode": "Proofs.KzgCellIndices.Generated",
+    }
     selected = IMAGE_GROUPS if options.image == "all" else (options.image,)
     mismatch = False
     for image in (image for group in selected for image in images(group)):
+        prefix = options.module_prefix
+        if options.image == "all" and prefix == "Proofs.RISCV64.Generated":
+            prefix = family_prefixes.get(image.module, prefix)
+        directory = options.output.joinpath(*prefix.split("."))
         entries = list(image.instructions())
         if not entries:
             raise ValueError(f"{image.name} image contains no instructions")
@@ -1066,7 +1077,7 @@ def main():
             modules / f"Part{part_id}.lean": part(image, part_id, subset)
             for part_id, subset in enumerate(parts)
         }
-        expected[directory / f"{image.module}.lean"] = aggregate(image, len(parts), options.module_prefix)
+        expected[directory / f"{image.module}.lean"] = aggregate(image, len(parts), prefix)
         if options.check:
             for path, text in expected.items():
                 if not path.is_file() or path.read_text(encoding="utf-8") != text:
