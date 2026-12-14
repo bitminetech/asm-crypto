@@ -32,15 +32,17 @@ private theorem child_output {s t : Cpu} (abi : HashABI s t) :
   rw [abi.output]
 
 theorem hash_resources {image : Image} {base : Val} (c : Invocation image base) (s : Cpu)
-    (abi : HashABI c.cpu s) (imageLoaded : ImageLoaded (callTarget image base true) s.mem) :
+    (slow : image.accelerated = false) (abi : HashABI c.cpu s) (imageLoaded : ImageLoaded (callTarget image base true) s.mem) :
     ShaResources (callTarget image base true) s (message c.blob c.commitment) 131200 c.authority := by
   let input := Crypto.X86_64.inputRegion s 131200
   let output := Crypto.X86_64.outputRegion s
   let saved := Crypto.X86_64.stackRegion s
-  let sha := hashRegion image base
+  let sha := Crypto.X86_64.imageRegion (callTarget image base true)
+  have region : sha = hashRegion image base := by
+    simp [sha, hashRegion, hashBytes, slow, Crypto.X86_64.imageRegion]
   have wmem : workRegion c.cpu ∈ exclusiveRegions c.cpu := by simp [exclusiveRegions]
   have smem : ownedStack c.cpu ∈ exclusiveRegions c.cpu := by simp [exclusiveRegions]
-  have hmem : sha ∈ sharedRegions image base c.cpu := by simp [sha, sharedRegions]
+  have hmem : sha ∈ sharedRegions image base c.cpu := by rw [region]; simp [sharedRegions]
   have w : (workRegion c.cpu).Valid := c.valid _ (List.mem_append_right _ wmem)
   have f : (ownedStack c.cpu).Valid := c.valid _ (List.mem_append_right _ smem)
   have h : sha.Valid := c.valid _ (List.mem_append_left _ hmem)
@@ -118,7 +120,7 @@ theorem hash_resources {image : Image} {base : Val} (c : Invocation image base) 
     exact c.readable p ((callRead_protected hit).elim (share p) fun owned => .inr (stores p owned))
   · exact fun p hit => c.writable p (stores p hit)
   · intro j within
-    exact c.execute sha (by simp [sha]) _
+    exact c.execute sha (by rw [region]; simp) _
       (caller_region_contains_offset sha h j (lt_of_lt_of_le within imageWithin))
 
 end Crypto.Kzg.Challenge.X86_64

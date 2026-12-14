@@ -75,7 +75,7 @@ private theorem complete : specification.Complete := by
     intro e hit access member
     exact (List.mem_singleton.mp member).symm ▸ allowed e hit
   · obtain ⟨out, ran, count, result, allowed⟩ := b.run env
-    have bound : b.events.length ≤ stepBound := by rw [count]; unfold stepBound; omega
+    have bound : b.events.length ≤ stepBound := by rw [count]; exact short_bound
     refine ⟨out, b.events, ran, bound, result, ?_⟩
     intro e hit access member
     exact (List.mem_singleton.mp member).symm ▸ allowed e hit

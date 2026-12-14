@@ -1,3 +1,4 @@
+import Proofs.KzgChallenge.X86AcceleratedHash
 import Proofs.KzgChallenge.X86Fetched
 import Proofs.KzgChallenge.X86Hash
 import Proofs.KzgFrFromDigest.X86Call
@@ -23,8 +24,19 @@ def linkage (s : Cpu) : Region := ⟨s.regs.get .rsp, 8⟩
 def domainRegion (base : Val) : Region := ⟨domainBase base, 16⟩
 def ownedStack (s : Cpu) : Region := ⟨s.regs.get .rsp - 568#64, 568⟩
 def codeRegion (image : Image) (base : Val) : Region := ⟨base, byteLength (chunks image)⟩
+def Image.accelerated : Image → Bool
+  | .linuxShaProbe | .linuxShaRunner | .windowsShaProbe | .windowsShaRunner | .macosShaProbe => true
+  | _ => false
+
+def hashBytes (image : Image) : Array UInt8 :=
+  if image.accelerated then Crypto.X86_64.SHA.image else Crypto.X86_64.image
+
+def HashLoaded (image : Image) (base : Val) (s : Cpu) : Prop :=
+  ∀ i, i < (hashBytes image).size →
+    s.mem.read (callTarget image base true + BitVec.ofNat 64 i) = (hashBytes image)[i]!.toBitVec
+
 def hashRegion (image : Image) (base : Val) : Region :=
-  Crypto.X86_64.imageRegion (callTarget image base true)
+  ⟨callTarget image base true, (hashBytes image).size⟩
 
 def sharedRegions (image : Image) (base : Val) (s : Cpu) : List Region :=
   let digest := callTarget image base false
@@ -66,13 +78,23 @@ structure Invocation (image : Image) (base : Val) where
     ∀ p, r.Contains p → authority.executable p
   executableReadonly : ∀ p, authority.executable p → ¬authority.writable p
   loaded : loaded (chunks image) base cpu
-  hashLoaded : ImageLoaded (callTarget image base true) cpu.mem
+  hashLoaded : HashLoaded image base cpu
+  baseAligned : base.toNat % 16 = 0
   domainLow : cpu.mem.readSize .q (domainBase base) = domainLowWord
   domainHigh : cpu.mem.readSize .q (domainBase base + 8#64) = domainHighWord
   blobBytes : ∀ i : Fin 131072, cpu.mem.read ((blobRegion cpu).base + BitVec.ofNat 64 i.val) =
     (ByteArray.mk blob.toArray)[i.val]!.toBitVec
   commitmentBytes : ∀ i : Fin 48, cpu.mem.read ((commitmentRegion cpu).base + BitVec.ofNat 64 i.val) =
     (ByteArray.mk commitment.toArray)[i.val]!.toBitVec
+
+-- The binder checks the wrapper base. Both positive and negative rel32
+-- displacements preserve the SHA-NI constant table's alignment.
+theorem Invocation.hashAlignment {image : Image} {base : Val} (c : Invocation image base)
+    (fast : image.accelerated = true) : (callTarget image base true).toNat % 16 = 0 := by
+  have delta : (BitVec.ofInt 64 image.linked.shaOffset).toNat % 16 = 0 := by
+    cases image <;> first | contradiction | decide +kernel
+  simp only [callTarget, if_true, BitVec.toNat_add, Nat.mod_mod_of_dvd _ (by decide : 16 ∣ 2 ^ 64)]
+  rw [Nat.add_mod, c.baseAligned, delta]
 
 abbrev Invocation.Environment {image : Image} {base : Val} (c : Invocation image base) :=
   Crypto.X86_64.Environment (scope image base c.cpu)

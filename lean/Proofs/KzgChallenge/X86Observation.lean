@@ -83,7 +83,7 @@ theorem same_observations {image : Image} {base : Val} {a b : FullInvocation ima
     rw [hw, hw', workspace_public p w w', callee_arguments_public _ _ _ w.live w'.live headPC,
       wrapper_call_public _ _ _ _ _ w.live w'.live headPC headSP]
   have hash : sha = sha' := by
-    apply hash_public h.hashRun h'.hashRun
+    apply HashRun.public h.hashRun h'.hashRun
     refine ⟨by rw [h.abi.input, h'.abi.input, scratchData, scratchData, p.work], by rw [h.abi.output, h'.abi.output, scratchData, scratchData, p.work],
       by rw [h.abi.stack, h'.abi.stack, p.stack], h.returnSlot.trans h'.returnSlot.symm, rfl, ?_⟩
     rw [message_size, message_size]

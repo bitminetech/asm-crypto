@@ -95,6 +95,23 @@ private theorem return_ready {image : Image} {base : Val} (c : Invocation image 
     Ready c.authority s (decodedFragment .exit) :=
   restore_ready c.cpu s c.wrapper_authority (saved_rights c) pc stack live df
 
+-- XMM registers are volatile under the core System V ABI. The scalar
+-- program additionally preserves their entire modeled contents.
+def profilePlatform (i : Image) (s : Cpu) :=
+  (Crypto.X86_64.SHA.stablePlatform s, if i.accelerated then none else some s.xmm)
+
+theorem profile_platform {a b : Cpu} (i : Image) (h : platformState a = platformState b) :
+    profilePlatform i a = profilePlatform i b := by
+  have vectors : a.xmm = b.xmm := congrArg (fun p => p.2.2.1) h
+  unfold profilePlatform
+  rw [stable_of_platform h, vectors]
+
+theorem HashRun.profile {i : Image} {base : Val} {c : Invocation i base} {a b : Cpu} {l : List Event}
+    (u : HashRun c a b l) : profilePlatform i b = profilePlatform i a := by
+  cases u with
+  | scalar _ ran => exact profile_platform i ran.platform
+  | sha fast ran => simp only [profilePlatform, fast, if_true, ran.platform]
+
 structure Result {image : Image} {base : Val} (c : FullInvocation image base) (out : Cpu) : Prop where
   success : out.regs.get .rax = 0
   value : toLE 32 (readLimbs out.mem (resultRegion c.cpu).base).value = referenceBytes c.blob c.commitment
@@ -102,7 +119,7 @@ structure Result {image : Image} {base : Val} (c : FullInvocation image base) (o
   stack : out.regs.get .rsp = c.cpu.regs.get .rsp + 8#64
   live : out.ms = none
   saved : ∀ i : Fin 6, out.regs.get (savedReg i) = c.cpu.regs.get (savedReg i)
-  platform : platformState out = platformState c.cpu
+  platform : profilePlatform image out = profilePlatform image c.cpu
   frame : ∀ p, (scope image base c.cpu).protected p → ¬(scope image base c.cpu).exclusive p →
     out.mem.read p = c.cpu.mem.read p
 
@@ -175,12 +192,12 @@ theorem finish {image : Image} {base : Val} {c : FullInvocation image base}
     ∃ out events, Finish c before out events := by
   let original := c.toInvocation
   have priorFrame := h.frame
-  have platform : platformState before = platformState c.cpu := by
+  have platform : profilePlatform image before = profilePlatform image c.cpu := by
     rw [d.outputState]
-    exact d.native.result.platform.trans (d.linked.keeps_platform.trans
-      (h.hashRun.platform.trans h.entry.keeps_platform))
+    exact (profile_platform image d.native.result.platform).trans ((profile_platform image d.linked.keeps_platform).trans
+      (h.hashRun.profile.trans (profile_platform image h.entry.keeps_platform)))
   have df : before.flags.df = false :=
-    (congrArg (fun x => x.2.2.2.2.2) platform).trans c.direction
+    (congrArg (fun x => x.1.2.2.2.2) platform).trans c.direction
   have currentShared (p : Val) (seen : (scope image base c.cpu).shared p) : before.mem.read p = c.cpu.mem.read p := by
     obtain ⟨r, member, present⟩ := seen
     have w : workRegion c.cpu ∈ exclusiveRegions c.cpu := by simp [exclusiveRegions]
@@ -247,7 +264,7 @@ theorem finish {image : Image} {base : Val} {c : FullInvocation image base}
     exact d.value
   exact ⟨out, _, run, returnedShape, returnedCount,
     (Crypto.HMACSHA256.X86_64.restored_status before 8#64 4).trans status, numeric, restoredPC, restoredSP,
-    (restored_live _ _ _).trans d.live, saved, run.keeps_platform.trans platform,
+    (restored_live _ _ _).trans d.live, saved, (profile_platform image run.keeps_platform).trans platform,
     fun p protects exclusive => (congrArg (fun m => m.read p) memory).trans
       (currentShared p (protects.elim id fun h => (exclusive h).elim))⟩
 

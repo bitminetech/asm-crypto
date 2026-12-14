@@ -32,6 +32,28 @@ open Crypto.P256.ModAdd.X86_64 (readLimbs)
 
 example : Stateless.Equal specification.requirements := kzg_challenge.equal
 
+-- Require the actual scalar/SHA-NI image at each call target. A matching
+-- instruction displacement alone does not establish callee coverage.
+private def expectedSHA : Image → Array UInt8
+  | .linuxProbe | .linuxRunner | .windowsProbe | .windowsRunner | .macosProbe =>
+    Crypto.X86_64.image
+  | .linuxShaProbe | .linuxShaRunner | .windowsShaProbe | .windowsShaRunner | .macosShaProbe =>
+    Crypto.X86_64.SHA.image
+
+example (i : Image) : hashBytes i = expectedSHA i := by cases i <;> rfl
+
+example {i base} (a : FullInvocation i base) :
+    ∀ j, j < (expectedSHA i).size → a.cpu.mem.read (callTarget i base true + BitVec.ofNat 64 j) =
+      (expectedSHA i)[j]!.toBitVec := by
+  have eq : expectedSHA i = hashBytes i := by cases i <;> rfl
+  rw [eq]
+  exact a.hashLoaded
+
+example {i base} (a : FullInvocation i base) (out : X86.Cpu)
+    (h : (Call.mk i (.inl a)).Result out) :
+    Crypto.X86_64.SHA.stablePlatform out = Crypto.X86_64.SHA.stablePlatform a.cpu :=
+  congrArg Prod.fst h.1.platform
+
 example {image base} (a : FullInvocation image base) (out : X86.Cpu)
     (h : (Call.mk image (.inl a)).Result out) :
     out.regs.get .rax = 0#64 ∧

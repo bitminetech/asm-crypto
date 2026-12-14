@@ -1,5 +1,5 @@
 import Proofs.KzgChallenge.X86CallEdge
-import Proofs.KzgChallenge.X86HashEntry
+import Proofs.KzgChallenge.X86Dispatch
 
 set_option autoImplicit false
 set_option maxRecDepth 8192
@@ -99,7 +99,7 @@ structure HashPath {image : Image} {base : Val} (c : Invocation image base)
       callEvents image true (X86.run (calleeArguments .r13) ready)
   returnSlot : inner.mem.readSize .q (inner.regs.get .rsp) = base + 147#64
   abi : HashABI c.cpu inner
-  hashRun : NativeSerial (callTarget image base true) inner out (message c.blob c.commitment) 131200 c.authority hash
+  hashRun : HashRun c inner out hash
   digest : digestAt (byteView out.mem) (scratchData c.cpu + 131200#64) =
     (Crypto.Reference.sha256 (message c.blob c.commitment)).2
   returns : out.rip = base + 147#64
@@ -112,7 +112,7 @@ structure HashPath {image : Image} {base : Val} (c : Invocation image base)
 
 private theorem hash_loaded {image : Image} {base : Val} (c : Invocation image base) {s : Cpu}
     {events : List Event} (path : LinkedReplay (family image base) c.authority c.cpu events s) :
-    ImageLoaded (callTarget image base true) s.mem := by
+    HashLoaded image base s := by
   intro i valid
   let h := hashRegion image base
   have mem : h ∈ sharedRegions image base c.cpu := by simp [h, sharedRegions]
@@ -176,7 +176,7 @@ private theorem hash_frame {image : Image} {base : Val} (c : Invocation image ba
     (fromCall : inner = called image base true args)
     (saves : args.regs.get .rsp = c.cpu.regs.get .rsp - 56#64)
     (mem : args.mem = ready.mem)
-    (h : NativeSerial (callTarget image base true) inner out (message c.blob c.commitment) 131200 c.authority hash) :
+    (h : HashRun c inner out hash) :
     ∀ p, ¬(workRegion c.cpu).Contains p → ¬(nestedStack c.cpu).Contains p →
       out.mem.read p = (framed c.cpu).mem.read p := by
   intro p noWork noStack
@@ -194,7 +194,7 @@ private theorem hash_frame {image : Image} {base : Val} (c : Invocation image ba
     rw [dest]
     exact fun hit => noWork (Crypto.HMACSHA256.regionSlice_inside _ _ _ work (by change _ ≤ 131232; decide) p hit)
   have outsideStack : ¬(Crypto.X86_64.stackRegion inner).Contains p := by rw [stack]; exact noStack
-  have hashFrame := h.result.frame p outsideOutput outsideStack
+  have hashFrame := (h.result abi).frame p outsideOutput outsideStack
   rw [hashFrame, fromCall, (call_registers image base true args).2.2.1, mem]
   have nested : nestedStack c.cpu = Crypto.HMACSHA256.regionSlice (ownedStack c.cpu) 0 512 := by
     unfold nestedStack Crypto.HMACSHA256.regionSlice
@@ -258,9 +258,9 @@ theorem runs_hash {image : Image} {base : Val} (c : Invocation image base) :
     rw [returned]
     exact (text.code 147 (by cases image <;> decide +kernel)).1
   have encoding := encoded_push c w.encoding memory spBefore
-  have grants := hash_resources c inner abi (hash_loaded c linked)
-  obtain ⟨out, hash, h, digest⟩ := execute_hash c.blob c.commitment regs.2.2.2.1
-    (regs.2.2.2.2.trans still) (abi.input.symm ▸ encoding) grants canonicalReturn
+  obtain ⟨out, hash, h, digest⟩ := dispatch c abi (hash_loaded c linked) regs.2.2.2.1
+    (regs.2.2.2.2.trans still) (abi.input.symm ▸ encoding) canonicalReturn
+  have result := h.result abi
   rw [abi.output] at digest
   have dest : inner.regs.get .rbx = c.cpu.regs.get .rcx := by
     rw [regs.2.1 .rbx (by decide)]
@@ -273,10 +273,10 @@ theorem runs_hash {image : Image} {base : Val} (c : Invocation image base) :
     rw [effect]
     simpa (config := {decide := true}) [Regs.get_set_ne] using w.scratch
   have stack : out.regs.get .rsp = c.cpu.regs.get .rsp - 56#64 := by
-    rw [h.result.stack, abi.stack]
+    rw [result.stack, abi.stack]
     bv_omega
-  exact ⟨_, hash, ready, inner, out, ⟨head, w⟩, linked, ⟨head, w, by rw [argTrace]⟩, returned, abi, h, digest, h.result.pc.trans returned,
-    (h.result.saved 0).trans dest, (h.result.saved 3).trans work, stack, h.result.live,
+  exact ⟨_, hash, ready, inner, out, ⟨head, w⟩, linked, ⟨head, w, by rw [argTrace]⟩, returned, abi, h, digest, result.pc.trans returned,
+    result.dest.trans dest, result.work.trans work, stack, result.live,
     hash_frame c w abi rfl spBefore memory h⟩
 
 end Crypto.Kzg.Challenge.X86_64
