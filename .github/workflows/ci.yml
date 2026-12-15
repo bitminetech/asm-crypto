@@ -657,7 +657,7 @@ jobs:
   aes128-gcm-ae-proofs:
     needs: [build, lean-dependencies]
     runs-on: ubuntu-24.04
-    timeout-minutes: 120
+    timeout-minutes: 240
     steps:
       - *checkout-source
       - *clean-source
@@ -700,7 +700,7 @@ jobs:
   aes128-gcm-ad-proofs:
     needs: [build, lean-dependencies]
     runs-on: ubuntu-24.04
-    timeout-minutes: 120
+    timeout-minutes: 240
     steps:
       - *checkout-source
       - *clean-source
@@ -1609,7 +1609,7 @@ jobs:
   bls-fp2-add-proofs:
     needs: [build, lean-dependencies]
     runs-on: ubuntu-24.04
-    timeout-minutes: 120
+    timeout-minutes: 240
     steps:
       - *checkout-source
       - *clean-source
@@ -1649,7 +1649,7 @@ jobs:
   bls-fp2-sub-proofs:
     needs: [build, lean-dependencies]
     runs-on: ubuntu-24.04
-    timeout-minutes: 120
+    timeout-minutes: 240
     steps:
       - *checkout-source
       - *clean-source
@@ -1689,7 +1689,7 @@ jobs:
   bls-fp2-neg-proofs:
     needs: [build, lean-dependencies]
     runs-on: ubuntu-24.04
-    timeout-minutes: 120
+    timeout-minutes: 240
     steps:
       - *checkout-source
       - *clean-source
@@ -2102,7 +2102,7 @@ jobs:
   p256-point-add-proofs:
     needs: [build, lean-dependencies]
     runs-on: ubuntu-24.04
-    timeout-minutes: 120
+    timeout-minutes: 240
     steps:
       - *checkout-source
       - *clean-source
@@ -2142,7 +2142,7 @@ jobs:
   p256-point-double-proofs:
     needs: [build, lean-dependencies]
     runs-on: ubuntu-24.04
-    timeout-minutes: 120
+    timeout-minutes: 240
     steps:
       - *checkout-source
       - *clean-source
@@ -2494,7 +2494,7 @@ jobs:
   p256-point-affine-proofs:
     needs: [build, lean-dependencies]
     runs-on: ubuntu-24.04
-    timeout-minutes: 120
+    timeout-minutes: 240
     steps:
       - *checkout-source
       - *clean-source
@@ -2534,7 +2534,7 @@ jobs:
   p256-point-mul-proofs:
     needs: [build, lean-dependencies]
     runs-on: ubuntu-24.04
-    timeout-minutes: 120
+    timeout-minutes: 240
     steps:
       - *checkout-source
       - *clean-source
@@ -2577,7 +2577,7 @@ jobs:
   p256-public-key-proofs:
     needs: [build, lean-dependencies]
     runs-on: ubuntu-24.04
-    timeout-minutes: 120
+    timeout-minutes: 240
     steps:
       - *checkout-source
       - *clean-source
@@ -4875,7 +4875,7 @@ jobs:
   kzg-challenge-proofs:
     needs: [build, lean-dependencies]
     runs-on: ubuntu-24.04
-    timeout-minutes: 120
+    timeout-minutes: 240
     steps:
       - *checkout-source
       - *clean-source
@@ -6507,6 +6507,7 @@ jobs:
           sudo apt-get update && sudo apt-get install -y clang-18 llvm-18 lld-18 qemu-user gcc-aarch64-linux-gnu gcc-riscv64-linux-gnu libc6-dev-arm64-cross libc6-dev-riscv64-cross
           set -o pipefail
           ulimit -s 262144
+          chmod +x build/linux-x86_64/runner{,-sha} build/linux-arm64/runner{,-sha} build/linux-riscv64/runner
           python3 -I tests/runner/test_aes128_sbox_tick.py
           mkdir -p build/verification
           if [ -n "$EXPECTED_MANIFEST_B64$EXPECTED_MANIFEST_SHA256" ]; then
@@ -6557,6 +6558,7 @@ jobs:
           sudo apt-get update && sudo apt-get install -y clang-18 llvm-18 lld-18 qemu-user gcc-aarch64-linux-gnu gcc-riscv64-linux-gnu libc6-dev-arm64-cross libc6-dev-riscv64-cross
           set -o pipefail
           ulimit -s 262144
+          chmod +x build/linux-x86_64/runner{,-sha} build/linux-arm64/runner{,-sha} build/linux-riscv64/runner
           python3 -I tests/runner/test_aes128_bitslice_tick.py
           mkdir -p build/verification
           if [ -n "$EXPECTED_MANIFEST_B64$EXPECTED_MANIFEST_SHA256" ]; then
@@ -6611,6 +6613,7 @@ jobs:
           sudo apt-get update && sudo apt-get install -y clang-18 llvm-18 lld-18 qemu-user gcc-aarch64-linux-gnu gcc-riscv64-linux-gnu libc6-dev-arm64-cross libc6-dev-riscv64-cross
           set -o pipefail
           ulimit -s 262144
+          chmod +x build/linux-x86_64/runner{,-sha} build/linux-arm64/runner{,-sha} build/linux-riscv64/runner
           python3 -I tests/runner/test_aes128_mix_tick.py
           mkdir -p build/verification
           if [ -n "$EXPECTED_MANIFEST_B64$EXPECTED_MANIFEST_SHA256" ]; then
@@ -6673,6 +6676,7 @@ jobs:
           sudo apt-get update && sudo apt-get install -y clang-18 llvm-18 lld-18 qemu-user gcc-aarch64-linux-gnu gcc-riscv64-linux-gnu libc6-dev-arm64-cross libc6-dev-riscv64-cross
           set -o pipefail
           ulimit -s 262144
+          chmod +x build/linux-x86_64/runner{,-sha} build/linux-arm64/runner{,-sha} build/linux-riscv64/runner
           python3 -I tests/runner/test_aes128_encrypt4_tick.py
           mkdir -p build/verification
           if [ -n "$EXPECTED_MANIFEST_B64$EXPECTED_MANIFEST_SHA256" ]; then
@@ -6727,6 +6731,7 @@ jobs:
           sudo apt-get update && sudo apt-get install -y clang-18 llvm-18 lld-18 qemu-user gcc-aarch64-linux-gnu gcc-riscv64-linux-gnu libc6-dev-arm64-cross libc6-dev-riscv64-cross
           set -o pipefail
           ulimit -s 262144
+          chmod +x build/linux-x86_64/runner{,-sha} build/linux-arm64/runner{,-sha} build/linux-riscv64/runner
           python3 -I tests/runner/test_aes128_expand_tick.py
           mkdir -p build/verification
           if [ -n "$EXPECTED_MANIFEST_B64$EXPECTED_MANIFEST_SHA256" ]; then

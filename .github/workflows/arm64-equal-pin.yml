@@ -121,6 +121,8 @@ jobs:
           path: build
           github-token: ${{ github.token }}
           run-id: ${{ steps.candidate.outputs.run_id }}
+      - name: Restore Linux runner permissions after artifact extraction
+        run: chmod +x build/linux-x86_64/runner{,-sha} build/linux-arm64/runner{,-sha} build/linux-riscv64/runner
       - name: Authenticate the earlier Lean check index
         env:
           GH_TOKEN: ${{ github.token }}

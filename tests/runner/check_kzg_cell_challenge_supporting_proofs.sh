@@ -1,6 +1,7 @@
 #!/bin/sh
 # Run with the pinned Lean toolchain and all seven target builds.
 set -eu
+ulimit -s 524288
 cd "$(dirname "$0")/../.."
 output=build/verification
 mkdir -p "$output"
