@@ -4874,9 +4874,9 @@ LOCAL_FUNCTION crypto_kzg_evaluate
     mov     %rax, EV_I(%rsp)
     cmp     $4096, %rax
     jb      3b
-    mov     %r15, %rdi
-    mov     %r14, %rsi
-    mov     $4096, %edx
+    mov     %r15, %rdx
+    mov     %r14, %rdi
+    lea     973f(%rip), %rsi
     call    crypto_kzg_batch_inverse
     ZERO    %rsp, EV_ACC, 32
     movq    $0, EV_I(%rsp)
@@ -4958,9 +4958,9 @@ LOCAL_FUNCTION crypto_kzg_quotient_in_domain
     mov     %rax, QD_I(%rsp)
     cmp     $4096, %rax
     jb      1b
-    lea     262144(%r14), %rdi
-    mov     %r15, %rsi
-    mov     $4096, %edx
+    lea     262144(%r14), %rdx
+    mov     %r15, %rdi
+    lea     973f(%rip), %rsi
     call    crypto_kzg_batch_inverse
     ZERO    %rbx, 0, 32
     movq    $0, QD_I(%rsp)
@@ -5044,9 +5044,9 @@ LOCAL_FUNCTION crypto_kzg_proof_impl
     mov     %rax, PI_I(%rsp)
     cmp     $4096, %rax
     jb      1b
-    lea     PI_INV(%r13), %rdi
-    lea     PI_DEN(%r13), %rsi
-    mov     $4096, %edx
+    lea     PI_INV(%r13), %rdx
+    lea     PI_DEN(%r13), %rdi
+    lea     973f(%rip), %rsi
     call    crypto_kzg_batch_inverse
     movq    $0, PI_I(%rsp)
 2:  mov     PI_I(%rsp), %rax
@@ -6643,9 +6643,9 @@ FUNCTION crypto_kzg_recover_cells_and_kzg_proofs
     lea     RC_ROU(%r13), %rdx
     xor     %ecx, %ecx
     call    crypto_kzg_coset_fft
-    lea     RC_ZI(%r13), %rdi               /* P = P Z / Z over the coset */
-    lea     RC_ZE(%r13), %rsi
-    mov     $8192, %edx
+    lea     RC_ZI(%r13), %rdx               /* P = P Z / Z over the coset */
+    lea     RC_ZE(%r13), %rdi
+    lea     974f(%rip), %rsi
     call    crypto_kzg_batch_inverse
     movq    $0, RCS_I(%rsp)
 30: mov     RCS_I(%rsp), %rax
@@ -7546,18 +7546,18 @@ LOCAL_FUNCTION crypto_bls_fp12_conjugate
 END_FUNCTION crypto_bls_fp12_conjugate
 
 /*
- * crypto_kzg_batch_inverse(out, in, n): out[i] = 1 / in[i], and 0 for 0
+ * crypto_kzg_batch_inverse(in, &n, out): out[i] = 1 / in[i], and 0 for 0
  * (Fr.batchInverse): the products of the nonzero values before each one, one
- * inversion, then the walk back. out must not be in. n in rdx.
+ * inversion, then the walk back. out is disjoint from both inputs.
  */
 .set BI_P, 0
 .set BI_S, 32
 .set BI_SIZE, 72
 LOCAL_FUNCTION crypto_kzg_batch_inverse
     ENTER   BI_SIZE
-    mov     %rdi, %rbx
-    mov     %rsi, %rbp
-    mov     %rdx, %r12
+    mov     %rdx, %rbx
+    mov     %rdi, %rbp
+    mov     (%rsi), %r12
     SET_FR_ONE %rsp, BI_P, 940b
     xor     %r13d, %r13d
 1:  cmp     %r12, %r13                      /* out[i] = pre, the product of the nonzero values before i */
@@ -7566,11 +7566,20 @@ LOCAL_FUNCTION crypto_kzg_batch_inverse
     shl     $5, %r14
     lea     (%rbx,%r14), %r15
     add     %rbp, %r14
-    COPY    %r15, 0, %rsp, BI_P, 32
-    IS_ZERO %r14, 0, 32
+    .irp i, 0, 8, 16, 24
+    mov     BI_P+\i(%rsp), %rax
+    mov     %rax, 0+\i(%r15)
+    .endr
+    mov     (%r14), %rax
+    or      8(%r14), %rax
+    or      16(%r14), %rax
+    or      24(%r14), %rax
     jz      2f
     RMUL    %rsp, BI_S, %rsp, BI_P, %r14, 0
-    KZG_COPY_16 %rsp, BI_P, %rsp, BI_S, 32
+    .irp i, 0, 8, 16, 24
+    mov     BI_S+\i(%rsp), %rax
+    mov     %rax, BI_P+\i(%rsp)
+    .endr
 2:  add     $1, %r13
     jmp     1b
 3:  C2      crypto_kzg_fr_inverse, %rsp, BI_P, %rsp, BI_S  /* s = 1 / the product */
@@ -7581,17 +7590,33 @@ LOCAL_FUNCTION crypto_kzg_batch_inverse
     shl     $5, %r14
     lea     (%rbx,%r14), %r15
     add     %rbp, %r14
-    IS_ZERO %r14, 0, 32
+    mov     (%r14), %rax
+    or      8(%r14), %rax
+    or      16(%r14), %rax
+    or      24(%r14), %rax
     jnz     5f
-    ZERO    %r15, 0, 32
+    xor     %eax, %eax
+    .irp i, 0, 8, 16, 24
+    mov     %rax, \i(%r15)
+    .endr
     jmp     4b
 5:  RMUL    %rsp, BI_P, %r15, 0, %rsp, BI_S   /* out[i] = pre s; s = s in[i] */
-    KZG_COPY_16 %r15, 0, %rsp, BI_P, 32
+    .irp i, 0, 8, 16, 24
+    mov     BI_P+\i(%rsp), %rax
+    mov     %rax, 0+\i(%r15)
+    .endr
     RMUL    %rsp, BI_P, %rsp, BI_S, %r14, 0
-    KZG_COPY_16 %rsp, BI_S, %rsp, BI_P, 32
+    .irp i, 0, 8, 16, 24
+    mov     BI_P+\i(%rsp), %rax
+    mov     %rax, BI_S+\i(%rsp)
+    .endr
     jmp     4b
-9:  LEAVE   BI_SIZE
+9:  xor     %eax, %eax
+    LEAVE   BI_SIZE
 END_FUNCTION crypto_kzg_batch_inverse
+
+    /* Keep the linked field wrappers after the batch loop at their original offsets. */
+    .space  41, 0x90
 
     .p2align 3
 .Lkzg_u64_7:

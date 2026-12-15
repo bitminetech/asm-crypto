@@ -256,6 +256,12 @@ RECIPES = {
         "tests/runner/lean/BlsFinalExponentiationVectors.lean",
         "tests/runner/lean/CheckBlsFinalExponentiation.lean",
     ),
+    "kzg-batch-inverse": (
+        "Proofs.KzgBatchInverseEqual",
+        "tests/runner/lean/ExpectedKzgBatchInverse.lean",
+        "tests/runner/lean/KzgBatchInverseVectors.lean",
+        "tests/runner/lean/CheckKzgBatchInverse.lean",
+    ),
     "bls-key-cache-fill": (
         "Proofs.BlsKeyCacheFillEqual",
         "tests/runner/lean/ExpectedBlsKeyCacheFill.lean",

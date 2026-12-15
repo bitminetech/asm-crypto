@@ -1312,45 +1312,56 @@ crypto_kzg_bit_reversal(array, n, size) -> status
 
 ## Function `crypto_kzg_batch_inverse`
 
-Writes out[i] = 1 / in[i], and 0 for 0 (`Fr.batchInverse`).
+Inverts an array of public scalar field elements. Each zero input maps to zero.
 
 ### Signature
 
 ```
-crypto_kzg_batch_inverse(out, in, n) -> nothing
+crypto_kzg_batch_inverse(in, n, out) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `out` | output | n `FrElement` values |
-| `in` | input | n `FrElement` values |
-| `n` | input | u64 in a register |
+| `in` | input | `n` canonical 32-byte Montgomery `FrElement` values |
+| `n` | input | Pointer to a little-endian u64 count |
+| `out` | output | Space for `n` consecutive `FrElement` values |
 
 ### Caller must
 
-- Keep `out` apart from `in`.
+- Provide readable input and count buffers and a readable, writable output buffer for the temporary products and final results. Keep the output disjoint from the inputs, stack, code and constants.
+- Keep the inputs stable and reserve the output and stack for exclusive access throughout the call.
+- Align the buffers to eight bytes on all three ISAs. All lengths and addresses must fit without wrapping.
+- Treat the count, pointers and field elements as public. The code branches on zero elements.
 
 ### Function does
 
-- Writes in out[i] the product of the nonzero values before i, inverts the product of all of them once, then walks back: out[i] = out[i] s and s = s in[i] for each nonzero in[i].
+- Store the product of the preceding nonzero elements in each output slot. Invert the total product once, then walk the array backwards to produce the inverses.
+- Return status zero, including when the count is zero. An empty batch touches neither array.
 
 ### Function never
 
-- Writes more than `out` and its own stack.
-- Makes an OS call.
+- Writes outside the output buffer and its own stack.
+- Makes an OS call or keeps a pointer after return.
 
 ### Limits
 
-- Stack of its own: 128 bytes on x86-64 (return address included), 160 bytes on ARM64, 176 bytes on RISC-V.
+The stack limit including callees is 336 bytes on x86-64 including the incoming return slot, 352 bytes on ARM64 and 464 bytes on RISC-V.
 
 ### ABI
 
-- Role: L0.
-- Symbol: `crypto_kzg_batch_inverse`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6). It returns no status.
-- Argument order: `out`, `in`, `n`.
+The L0 symbol `crypto_kzg_batch_inverse` is local to its object. It uses the core ABI in section 6 of ARCHITECTURE.md, with three pointers in the order `in`, `n`, `out`.
+
+### Reference
+
+[The Lean reference](../../lean/Reference/KzgBatchInverse.lean) converts the input residues, applies EthLib `Fr.batchInverse` at `784bccaf1632af158cbe8fd7c056137cfd6c47b8` and encodes the results as Montgomery residues.
+
+### Proofs
+
+The [equal declarations](../../lean/Proofs/KzgBatchInverseEqual.lean) and [expected statements](../../tests/runner/lean/ExpectedKzgBatchInverse.lean) cover seven targets and six accelerated profiles. The [linked image check](../../tests/runner/check_kzg_batch_inverse_linked_images.py) binds the wrapper, field routines, Montgomery one and the two RISC-V fetch bytes after the return. The loader must preserve these bytes and relative addresses.
+
+For a batch of `n` elements, the modeled instruction bounds including callees are `117603 + 741 * n` on ARM64, `160455 + 948 * n` on x86-64 and `222920 + 1305 * n` on RISC-V.
 
 ## Function `crypto_kzg_blob_to_poly`
 

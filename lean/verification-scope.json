@@ -20928,6 +20928,258 @@
     ],
     "riscv64_sail": "Crypto.BlsFinalExponentiation.RISCV64.bls_final_exponentiation.equal"
   },
+  "kzg_batch_inverse_equal": {
+    "proof_id": "equal",
+    "targets": {
+      "linux-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_kzg_batch_inverse"
+        ],
+        "statement_modules": {
+          "crypto_kzg_batch_inverse": "lean/Proofs/KzgBatchInverse/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_kzg_batch_inverse": "Crypto.Kzg.BatchInverse.ARM64.kzg_batch_inverse.equal"
+        },
+        "stack_bytes": 352,
+        "step_bound": {
+          "fixed": 117603,
+          "per_element": 741
+        }
+      },
+      "linux-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_kzg_batch_inverse"
+        ],
+        "statement_modules": {
+          "crypto_kzg_batch_inverse": "lean/Proofs/KzgBatchInverse/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_kzg_batch_inverse": "Crypto.Kzg.BatchInverse.X86_64.kzg_batch_inverse.equal"
+        },
+        "stack_bytes": 336,
+        "step_bound": {
+          "fixed": 160455,
+          "per_element": 948
+        }
+      },
+      "linux-riscv64": {
+        "abi": "RV64GC LP64D",
+        "entries": [
+          "crypto_kzg_batch_inverse"
+        ],
+        "statement_modules": {
+          "crypto_kzg_batch_inverse": "lean/Proofs/KzgBatchInverse/RISCVEqual.lean"
+        },
+        "theorems": {
+          "crypto_kzg_batch_inverse": "Crypto.Kzg.BatchInverse.RISCV64.kzg_batch_inverse.equal"
+        },
+        "compressed_return_fetch_suffix_hex": "1300",
+        "stack_bytes": 464,
+        "step_bound": {
+          "fixed": 222920,
+          "per_element": 1305
+        }
+      },
+      "windows-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_kzg_batch_inverse"
+        ],
+        "statement_modules": {
+          "crypto_kzg_batch_inverse": "lean/Proofs/KzgBatchInverse/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_kzg_batch_inverse": "Crypto.Kzg.BatchInverse.ARM64.kzg_batch_inverse.equal"
+        },
+        "stack_bytes": 352,
+        "step_bound": {
+          "fixed": 117603,
+          "per_element": 741
+        }
+      },
+      "windows-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_kzg_batch_inverse"
+        ],
+        "statement_modules": {
+          "crypto_kzg_batch_inverse": "lean/Proofs/KzgBatchInverse/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_kzg_batch_inverse": "Crypto.Kzg.BatchInverse.X86_64.kzg_batch_inverse.equal"
+        },
+        "stack_bytes": 336,
+        "step_bound": {
+          "fixed": 160455,
+          "per_element": 948
+        }
+      },
+      "macos-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_kzg_batch_inverse"
+        ],
+        "statement_modules": {
+          "crypto_kzg_batch_inverse": "lean/Proofs/KzgBatchInverse/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_kzg_batch_inverse": "Crypto.Kzg.BatchInverse.ARM64.kzg_batch_inverse.equal"
+        },
+        "stack_bytes": 352,
+        "step_bound": {
+          "fixed": 117603,
+          "per_element": 741
+        }
+      },
+      "macos-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_kzg_batch_inverse"
+        ],
+        "statement_modules": {
+          "crypto_kzg_batch_inverse": "lean/Proofs/KzgBatchInverse/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_kzg_batch_inverse": "Crypto.Kzg.BatchInverse.X86_64.kzg_batch_inverse.equal"
+        },
+        "stack_bytes": 336,
+        "step_bound": {
+          "fixed": 160455,
+          "per_element": 948
+        }
+      },
+      "linux-arm64-sha": {
+        "abi": "AAPCS64 accelerated",
+        "entries": [
+          "crypto_kzg_batch_inverse"
+        ],
+        "statement_modules": {
+          "crypto_kzg_batch_inverse": "lean/Proofs/KzgBatchInverse/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_kzg_batch_inverse": "Crypto.Kzg.BatchInverse.ARM64.kzg_batch_inverse.equal"
+        },
+        "stack_bytes": 352,
+        "step_bound": {
+          "fixed": 117603,
+          "per_element": 741
+        }
+      },
+      "linux-x86_64-sha": {
+        "abi": "System V AMD64 accelerated",
+        "entries": [
+          "crypto_kzg_batch_inverse"
+        ],
+        "statement_modules": {
+          "crypto_kzg_batch_inverse": "lean/Proofs/KzgBatchInverse/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_kzg_batch_inverse": "Crypto.Kzg.BatchInverse.X86_64.kzg_batch_inverse.equal"
+        },
+        "stack_bytes": 336,
+        "step_bound": {
+          "fixed": 160455,
+          "per_element": 948
+        }
+      },
+      "windows-arm64-sha": {
+        "abi": "AAPCS64 accelerated",
+        "entries": [
+          "crypto_kzg_batch_inverse"
+        ],
+        "statement_modules": {
+          "crypto_kzg_batch_inverse": "lean/Proofs/KzgBatchInverse/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_kzg_batch_inverse": "Crypto.Kzg.BatchInverse.ARM64.kzg_batch_inverse.equal"
+        },
+        "stack_bytes": 352,
+        "step_bound": {
+          "fixed": 117603,
+          "per_element": 741
+        }
+      },
+      "windows-x86_64-sha": {
+        "abi": "System V AMD64 accelerated",
+        "entries": [
+          "crypto_kzg_batch_inverse"
+        ],
+        "statement_modules": {
+          "crypto_kzg_batch_inverse": "lean/Proofs/KzgBatchInverse/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_kzg_batch_inverse": "Crypto.Kzg.BatchInverse.X86_64.kzg_batch_inverse.equal"
+        },
+        "stack_bytes": 336,
+        "step_bound": {
+          "fixed": 160455,
+          "per_element": 948
+        }
+      },
+      "macos-arm64-sha": {
+        "abi": "AAPCS64 accelerated",
+        "entries": [
+          "crypto_kzg_batch_inverse"
+        ],
+        "statement_modules": {
+          "crypto_kzg_batch_inverse": "lean/Proofs/KzgBatchInverse/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_kzg_batch_inverse": "Crypto.Kzg.BatchInverse.ARM64.kzg_batch_inverse.equal"
+        },
+        "stack_bytes": 352,
+        "step_bound": {
+          "fixed": 117603,
+          "per_element": 741
+        }
+      },
+      "macos-x86_64-sha": {
+        "abi": "System V AMD64 accelerated",
+        "entries": [
+          "crypto_kzg_batch_inverse"
+        ],
+        "statement_modules": {
+          "crypto_kzg_batch_inverse": "lean/Proofs/KzgBatchInverse/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_kzg_batch_inverse": "Crypto.Kzg.BatchInverse.X86_64.kzg_batch_inverse.equal"
+        },
+        "stack_bytes": 336,
+        "step_bound": {
+          "fixed": 160455,
+          "per_element": 948
+        }
+      }
+    },
+    "reference": {
+      "entry": "Crypto.Kzg.BatchInverse.reference",
+      "modules": [
+        "lean/Reference/KzgBatchInverse.lean",
+        "lean/Reference/KzgFrInverse.lean",
+        "lean/Imports/ethlib/EthLib/Cryptography/Bls/Fr.lean"
+      ],
+      "upstream_entry": "EthLib.Cryptography.Bls.Fr.batchInverse",
+      "ethlib_commit": "784bccaf1632af158cbe8fd7c056137cfd6c47b8",
+      "word_layout": "Three pointers to input, little-endian u64 count and output. Each element is a 32-byte canonical little-endian Montgomery residue."
+    },
+    "image": "lean/Models/KzgBatchInverseImage.lean",
+    "artifact_check": "tests/runner/check_kzg_batch_inverse_linked_images.py",
+    "vector_generator": "tests/runner/lean/KzgBatchInverseVectors.lean",
+    "runtime_binding": "The caller protects the public inputs and count for reading, provides independent extents and reserves disjoint writable output and stack. Align buffers to eight bytes. The loader preserves the linked wrapper, field routines, literals and RISC-V fetch suffix. Apply EthLib batch inversion, including zero elements and empty input, and return zero.",
+    "expected_manifest_variable": "KZG_BATCH_INVERSE_EXPECTED_MANIFEST_B64",
+    "expected_manifest_sha256_variable": "KZG_BATCH_INVERSE_EXPECTED_MANIFEST_SHA256",
+    "checked_targets_evidence": "build/verification/checked-equal-kzg-batch-inverse.json",
+    "expected_statement": "tests/runner/lean/ExpectedKzgBatchInverse.lean",
+    "arm64_fpcr": [
+      "Crypto.Kzg.BatchInverse.ARM64.FramedSchedule.preservesFPCR",
+      "Crypto.Kzg.BatchInverse.ARM64.referenceWithFPCR",
+      "Crypto.Kzg.BatchInverse.ARM64.pairedWithFPCR"
+    ],
+    "riscv64_sail": "Crypto.Kzg.BatchInverse.RISCV64.Execution"
+  },
   "bls_key_cache_fill_equal": {
     "proof_id": "equal",
     "targets": {

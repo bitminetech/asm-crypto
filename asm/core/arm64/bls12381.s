@@ -5980,9 +5980,9 @@ LOCAL_FUNCTION crypto_kzg_evaluate
     add     x25, x25, #1
     cmp     x25, #4096
     b.lo    3b
-    mov     x0, x24
-    mov     x1, x23
-    mov     x2, #4096
+    mov     x2, x24
+    mov     x0, x23
+    adr     x1, 973f
     bl      crypto_kzg_batch_inverse
     ZERO    sp, EV_ACC, 32
     mov     x25, #0
@@ -6053,9 +6053,9 @@ LOCAL_FUNCTION crypto_kzg_quotient_in_domain
     add     x26, x26, #1
     cmp     x26, #4096
     b.lo    1b
-    mov     x0, x25
-    mov     x1, x24
-    mov     x2, #4096
+    mov     x2, x25
+    mov     x0, x24
+    adr     x1, 973f
     bl      crypto_kzg_batch_inverse
     ZERO    x19, 0, 32
     mov     x26, #0
@@ -6121,9 +6121,9 @@ LOCAL_FUNCTION crypto_kzg_proof_impl
     add     x25, x25, #1
     cmp     x25, #4096
     b.lo    1b
-    add     x0, x22, #(PI_INV >> 12), lsl #12
-    add     x1, x22, #(PI_DEN >> 12), lsl #12
-    mov     x2, #4096
+    add     x2, x22, #(PI_INV >> 12), lsl #12
+    add     x0, x22, #(PI_DEN >> 12), lsl #12
+    adr     x1, 973f
     bl      crypto_kzg_batch_inverse
     mov     x25, #0
 2:  add     x9, x22, #(PI_DEN >> 12), lsl #12
@@ -7668,9 +7668,9 @@ FUNCTION crypto_kzg_recover_cells_and_kzg_proofs
     add     x2, x22, #(RC_ROU >> 12), lsl #12
     mov     x3, #0
     bl      crypto_kzg_coset_fft
-    add     x0, x22, #(RC_ZI >> 12), lsl #12        /* P = P Z / Z over the coset */
-    mov     x1, x28
-    mov     x2, #8192
+    add     x2, x22, #(RC_ZI >> 12), lsl #12        /* P = P Z / Z over the coset */
+    mov     x0, x28
+    adr     x1, 974f
     bl      crypto_kzg_batch_inverse
     add     x27, x22, #(RC_ZI >> 12), lsl #12
     mov     x25, #0
@@ -8416,28 +8416,27 @@ END_FUNCTION crypto_bls_fp6_neg
     BLS_FP_MODULUS
 
 /*
- * crypto_kzg_batch_inverse(out, in, n): out[i] = 1 / in[i], and 0 for 0
+ * crypto_kzg_batch_inverse(in, &n, out): out[i] = 1 / in[i], and 0 for 0
  * (Fr.batchInverse): the products of the nonzero values before each one, one
- * inversion, then the walk back. out must not be in. n in x2.
+ * inversion, then the walk back. out is disjoint from both inputs.
  */
 .set BI_P, 0
 .set BI_S, 32
 .set BI_SIZE, 64
 LOCAL_FUNCTION crypto_kzg_batch_inverse
     ENTER   0, BI_SIZE
-    mov     x19, x0
-    mov     x20, x1
-    mov     x21, x2
+    mov     x19, x2
+    mov     x20, x0
+    ldr     x21, [x1]
     SET_FR_ONE sp, BI_P, 940b
     mov     x22, #0
 1:  cmp     x22, x21                        /* out[i] = pre, the product of the nonzero values before i */
     b.hs    3f
     add     x23, x20, x22, lsl #5
     add     x9, x19, x22, lsl #5
-    add     x10, sp, #BI_P
-    ldp     x11, x12, [x10]
+    ldp     x11, x12, [sp]
     stp     x11, x12, [x9]
-    ldp     x11, x12, [x10, #16]
+    ldp     x11, x12, [sp, #16]
     stp     x11, x12, [x9, #16]
     IS_ZERO x23, 0, 32
     b.eq    2f
@@ -8468,7 +8467,8 @@ LOCAL_FUNCTION crypto_kzg_batch_inverse
     stp     x9, x10, [sp, #BI_S]
     stp     x11, x12, [sp, #(BI_S + 16)]
     b       4b
-9:  LEAVE   0, BI_SIZE
+9:  mov     x0, #0
+    LEAVE   0, BI_SIZE
 END_FUNCTION crypto_kzg_batch_inverse
 
 /* In-place bit reversal. Arguments are array, &n, &size. */
