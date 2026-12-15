@@ -1,0 +1,3 @@
+import Proofs.Secp256k1PointDouble.ARMEqual
+import Proofs.Secp256k1PointDouble.X86Equal
+import Proofs.Secp256k1PointDouble.RISCVEqual

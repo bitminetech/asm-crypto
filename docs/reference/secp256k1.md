@@ -390,20 +390,29 @@ Computes first + second with algorithm 7 of [Renes, Costello and Batina](https:/
 ### Signature
 
 ```
-crypto_secp256k1_point_add(point, first, second) -> nothing
+crypto_secp256k1_point_add(first, second, point) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `point` | output | `ProjectivePoint` |
 | `first` | input | `ProjectivePoint` |
 | `second` | input | `ProjectivePoint` |
+| `point` | output | `ProjectivePoint` |
+
+### Returns
+
+- `CRYPTO_OK` for every accepted input.
+
+### Caller must
+
+- Provide reduced Montgomery coordinates in 8-byte-aligned homogeneous triples.
+- Lend a writable, 8-byte-aligned 96-byte output disjoint from each input.
 
 ### Function does
 
-- Copies the inputs first, so `point` may be either input.
+- Reads both triples before writing the sum.
 - Gives the right sum for every pair of points, the point at infinity and equal points included.
 
 ### Function never
@@ -419,8 +428,8 @@ crypto_secp256k1_point_add(point, first, second) -> nothing
 
 - Role: L0.
 - Symbol: `crypto_secp256k1_point_add`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6). It returns no status.
-- Argument order: `point`, `first`, `second`.
+- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6). The final field operation returns status zero.
+- Argument order: `first`, `second`, `point`.
 
 ## Function `crypto_secp256k1_point_double`
 
@@ -429,19 +438,28 @@ Computes 2 * base with algorithm 9 of [Renes, Costello and Batina](https://eprin
 ### Signature
 
 ```
-crypto_secp256k1_point_double(point, base) -> nothing
+crypto_secp256k1_point_double(base, point) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `point` | output | `ProjectivePoint` |
 | `base` | input | `ProjectivePoint` |
+| `point` | output | `ProjectivePoint` |
+
+### Returns
+
+- `CRYPTO_OK` for every accepted input.
+
+### Caller must
+
+- Provide reduced Montgomery coordinates in 8-byte-aligned homogeneous triples.
+- Lend a writable, 8-byte-aligned 96-byte output disjoint from each input.
 
 ### Function does
 
-- Copies the input first, so `point` may be `base`.
+- Computes the homogeneous double, including the point at infinity.
 
 ### Function never
 
@@ -456,8 +474,18 @@ crypto_secp256k1_point_double(point, base) -> nothing
 
 - Role: L0.
 - Symbol: `crypto_secp256k1_point_double`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6). It returns no status.
-- Argument order: `point`, `base`.
+- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6). The final field operation returns status zero.
+- Argument order: `base`, `point`.
+
+### Reference
+
+The [Lean reference](../../lean/Reference/Secp256k1PointDouble.lean) evaluates Renes–Costello–Batina Algorithm 9 in the pinned EthLib secp256k1 field. Each multiplication removes one Montgomery factor. The result specifies all three output residues, including when Z is zero.
+
+### Proofs
+
+The [equal declarations](../../lean/Proofs/Secp256k1PointDouble.lean) and [expected statements](../../tests/runner/lean/ExpectedSecp256k1PointDouble.lean) cover ARM64, x86-64 and RISC-V. Each path replays all 18 modular operations, restores the caller frame and returns zero. The input, linked code and constants stay readable and immutable. The caller grants exclusive access to the output and stack.
+
+Including nested calls, reserve 408 stack bytes on x86-64 including the return address, 384 on ARM64 and 432 on RISC-V. The [linked-image checker](../../tests/runner/check_secp256k1_projective_linked_images.py) binds the private caller setup, child calls and literal loads on all seven targets. The loader preserves these bytes and displacements.
 
 ## Function `crypto_secp256k1_point_affine`
 

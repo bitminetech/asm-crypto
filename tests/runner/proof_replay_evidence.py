@@ -607,6 +607,11 @@ RECIPES = {
         "tests/runner/lean/P256ModPowVectors.lean",
         "tests/runner/lean/CheckP256ModPow.lean",
     ),
+    "secp256k1-point-double": (
+        "Proofs.Secp256k1PointDouble",
+        "tests/runner/lean/ExpectedSecp256k1PointDouble.lean",
+        "tests/runner/lean/CheckSecp256k1PointDouble.lean",
+    ),
     "secp256k1-point-affine": (
         "Proofs.Secp256k1PointAffine",
         "tests/runner/lean/ExpectedSecp256k1PointAffine.lean",

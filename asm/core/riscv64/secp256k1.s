@@ -635,9 +635,9 @@ FUNCTION crypto_secp256k1_verify
     addi    a1, sp, V_U2
     addi    a2, sp, V_P
     call    crypto_secp256k1_point_mul
-    addi    a0, sp, V_C
-    addi    a1, sp, V_A
-    addi    a2, sp, V_B
+    addi    a0, sp, V_A
+    addi    a1, sp, V_B
+    addi    a2, sp, V_C
     call    crypto_secp256k1_point_add
     addi    a0, sp, V_C
     addi    a1, sp, V_XY
@@ -755,8 +755,8 @@ END_FUNCTION crypto_secp256k1_lift_x
 
 /*
  * crypto_secp256k1_point_mul(point, scalar, base): point = scalar * base.
- * scalar: 4 limbs. For each bit from 255 down: R = 2R, T = R + base, and R
- * takes T where the bit is 1, through a mask. s1 point, s2 scalar, s3 bit.
+ * scalar: 4 limbs. For each bit from 255 down: T = 2R, R = T + base, and R
+ * takes T where the bit is 0, through a mask. s1 point, s2 scalar, s3 bit.
  */
 LOCAL_FUNCTION crypto_secp256k1_point_mul
     ENTER   288
@@ -771,11 +771,11 @@ LOCAL_FUNCTION crypto_secp256k1_point_mul
     SET_ZERO M_R+64
     li      s3, 255
 1:  mv      a0, sp
-    mv      a1, sp
+    addi    a1, sp, M_T
     call    crypto_secp256k1_point_double
     addi    a0, sp, M_T
-    mv      a1, sp
-    addi    a2, sp, M_P
+    addi    a1, sp, M_P
+    mv      a2, sp
     call    crypto_secp256k1_point_add
     srli    t0, s3, 6
     slli    t0, t0, 3
@@ -783,7 +783,7 @@ LOCAL_FUNCTION crypto_secp256k1_point_mul
     ld      t0, 0(t0)
     srl     t0, t0, s3
     andi    t0, t0, 1
-    neg     t0, t0
+    addi    t0, t0, -1
     li      t1, 0
 2:  add     t2, sp, t1
     ld      t3, 0(t2)
@@ -820,21 +820,21 @@ END_FUNCTION crypto_secp256k1_point_mul
 .set A_FRAME, 448
 
 /*
- * crypto_secp256k1_point_add(point, first, second): point = first + second,
- * Renes-Costello-Batina algorithm 7 with a = 0 and b3 = 21. Any of the three
- * may be the same. s1 point, s10 b3, s11 p record.
+ * crypto_secp256k1_point_add(first, second, point) -> status: point = first + second,
+ * Renes-Costello-Batina algorithm 7 with a = 0 and b3 = 21. The result is
+ * disjoint from both inputs. s1 point, s10 b3, s11 p record.
  */
 LOCAL_FUNCTION crypto_secp256k1_point_add
     ENTER   A_FRAME
-    mv      s1, a0
+    mv      s1, a2
     lla     s11, 320f
     lla     s10, 323f
-    COPY    sp, A_X1, a1, 0
-    COPY    sp, A_Y1, a1, 32
-    COPY    sp, A_Z1, a1, 64
-    COPY    sp, A_X2, a2, 0
-    COPY    sp, A_Y2, a2, 32
-    COPY    sp, A_Z2, a2, 64
+    COPY    sp, A_X1, a0, 0
+    COPY    sp, A_Y1, a0, 32
+    COPY    sp, A_Z1, a0, 64
+    COPY    sp, A_X2, a1, 0
+    COPY    sp, A_Y2, a1, 32
+    COPY    sp, A_Z2, a1, 64
     FMUL    A_T0, A_X1, A_X2                # 1
     FMUL    A_T1, A_Y1, A_Y2                # 2
     FMUL    A_T2, A_Z1, A_Z2                # 3
@@ -886,39 +886,39 @@ END_FUNCTION crypto_secp256k1_point_add
 .set D_FRAME, 288
 
 /*
- * crypto_secp256k1_point_double(point, base): point = 2 * base,
- * Renes-Costello-Batina algorithm 9 with a = 0 and b3 = 21. point may be base.
+ * crypto_secp256k1_point_double(base, point) -> status: point = 2 * base,
+ * Renes-Costello-Batina algorithm 9 with a = 0 and b3 = 21. The output is disjoint from base.
  * s1 point, s10 b3, s11 p record.
  */
 LOCAL_FUNCTION crypto_secp256k1_point_double
     ENTER   D_FRAME
-    mv      s1, a0
+    mv      s1, a1
     lla     s11, 320f
     lla     s10, 323f
-    COPY    sp, D_X, a1, 0
-    COPY    sp, D_Y, a1, 32
-    COPY    sp, D_Z, a1, 64
+    COPY    sp, D_X, a0, 0
+    COPY    sp, D_Y, a0, 32
+    COPY    sp, D_Z, a0, 64
     FMUL    D_T0, D_Y, D_Y                  # 1
-    FADD    D_Z3, D_T0, D_T0                # 2
-    FADD    D_T1, D_Z3, D_Z3                # 3
-    FADD    D_Z3, D_T1, D_T1                # 4
-    FMUL    D_T1, D_Y, D_Z                  # 5
-    FMUL    D_T2, D_Z, D_Z                  # 6
-    FMULB3  D_Z, D_T2                      # 7
-    FMUL    D_X3, D_Z, D_Z3                # 8
+    FADD    D_T2, D_T0, D_T0                # 2
+    FADD    D_X3, D_T2, D_T2                # 3
+    FADD    D_T2, D_X3, D_X3                # 4
+    FMUL    D_X3, D_Y, D_Z                  # 5
+    FMUL    D_Z3, D_Z, D_Z                  # 6
+    FMULB3  D_Z, D_Z3                      # 7
+    FMUL    D_T1, D_Z, D_T2                # 8
     FADD    D_Y3, D_T0, D_Z                # 9
-    FMUL    D_T2, D_T1, D_Z3                # 10
-    FADD    D_T1, D_Z, D_Z                # 11
-    FADD    D_Z3, D_T1, D_Z                # 12
-    FSUB    D_T1, D_T0, D_Z3                # 13
-    FMUL    D_Z3, D_T1, D_Y3                # 14
-    FADD    D_Y3, D_X3, D_Z3                # 15
+    FMUL    D_Z3, D_X3, D_T2                # 10
+    FADD    D_X3, D_Z, D_Z                # 11
+    FADD    D_T2, D_X3, D_Z                # 12
+    FSUB    D_X3, D_T0, D_T2                # 13
+    FMUL    D_T2, D_X3, D_Y3                # 14
+    FADD    D_Y3, D_T1, D_T2                # 15
     FMUL    D_T0, D_X, D_Y                  # 16
-    FMUL    D_X3, D_T1, D_T0                # 17
-    FADD    D_T1, D_X3, D_X3                # 18
-    COPY    s1, 0, sp, D_T1
+    FMUL    D_T1, D_X3, D_T0                # 17
+    FADD    D_X3, D_T1, D_T1                # 18
+    COPY    s1, 0, sp, D_X3
     COPY    s1, 32, sp, D_Y3
-    COPY    s1, 64, sp, D_T2
+    COPY    s1, 64, sp, D_Z3
     LEAVE   D_FRAME
 END_FUNCTION crypto_secp256k1_point_double
 
