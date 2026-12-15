@@ -1,5 +1,5 @@
 import Proofs.BlsG1Mul.ARMStandardEntryMemory
-import Proofs.BlsG1Add.ARMSelectorComplete
+import Proofs.BlsG1Add.ARMStandardSelectorComplete
 
 set_option autoImplicit false
 set_option maxRecDepth 16000
@@ -26,7 +26,7 @@ theorem capture_input {base : Word} {s : State} (mem : EntryMemory base s)
     pointValue (captured s).mem ((captured s).readReg64 .x20) = coordinates p := by
   rw [cap.point]
   apply Eq.trans (b := pointValue s.mem (s.readReg64 .x0)) _ point
-  apply Crypto.BlsG1Add.ARM64.point_agrees _ _ _ mem.pointValid
+  apply Crypto.BlsG1Add.Standard.ARM64.point_agrees _ _ _ mem.pointValid
   intro a hit
   exact capture_outside mem cap a (fun inside => mem.pointAway a ⟨inside,hit⟩)
 

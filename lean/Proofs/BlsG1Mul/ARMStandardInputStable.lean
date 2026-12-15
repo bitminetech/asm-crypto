@@ -1,6 +1,6 @@
 import Proofs.BlsG1Mul.ARMStandardSelectionResources
 import Proofs.BlsG1Mul.ARMStandardCodePreserve
-import Proofs.BlsG1Add.ARMSelectorComplete
+import Proofs.BlsG1Add.ARMStandardSelectorComplete
 
 set_option autoImplicit false
 set_option maxRecDepth 14000
@@ -14,7 +14,7 @@ open Crypto.P256.ModAdd.ARM64 (readLimbs)
 theorem input_point_stable {s t : State} (res : SelectionResources s)
     (outside : ∀ p, ¬(activeStack s).Contains p → t.mem.cells p = s.mem.cells p) :
     pointValue t.mem (s.readReg64 .x20) = pointValue s.mem (s.readReg64 .x20) := by
-  apply Crypto.BlsG1Add.ARM64.point_agrees _ _ _ res.pointValid
+  apply Crypto.BlsG1Add.Standard.ARM64.point_agrees _ _ _ res.pointValid
   intro p hit
   exact outside p (fun stack => res.pointAway p ⟨stack,hit⟩)
 

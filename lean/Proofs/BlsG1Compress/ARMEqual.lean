@@ -81,7 +81,7 @@ private theorem image_base (base : Address) (i : Image) :
   | toBytes i => exact field_image_base _ _
   | signBit i => exact sign_image_base _ _
 
-private noncomputable def clip {base : Address} (c : Caller base) : Invocation base := by
+noncomputable def clip {base : Address} (c : Caller base) : Invocation base := by
   let sc := scope base c.cpu
   refine {
     cpu := view sc c.cpu

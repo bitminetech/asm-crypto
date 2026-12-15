@@ -1,4 +1,4 @@
-import Proofs.BlsG1Mul.ARMAddView
+import Proofs.BlsG1Add.ARMResources
 import Proofs.BlsG1Mul.ARMDoubleView
 import Proofs.BlsFp12Conjugate.RegionSlice
 

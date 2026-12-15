@@ -18,7 +18,7 @@ def callAuthority {base : Val} (c : Caller base) : Authority :=
    fun p => c.authority.writable p ∧ (scope base c.cpu).exclusive p,
    fun p => c.authority.executable p ∧ imageMember base c.cpu p⟩
 
-private def clip {base : Val} (c : Caller base) : Invocation base := by
+def clip {base : Val} (c : Caller base) : Invocation base := by
   refine {
     c with
     authority := callAuthority c

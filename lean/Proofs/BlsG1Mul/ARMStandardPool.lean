@@ -1,6 +1,5 @@
 import Proofs.BlsG1Add.ARMStandardResources
 import Proofs.BlsG1Mul.ARMStandardOneReplay
-import Proofs.BlsG1Mul.ARMAddView
 
 set_option autoImplicit false
 set_option maxRecDepth 14000

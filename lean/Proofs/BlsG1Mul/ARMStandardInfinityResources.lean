@@ -44,12 +44,12 @@ theorem infinity_resources {base : Word} {s : State}
     rw [acc_slice, selected_slice]
     exact slices_disjoint _ _ _ _ _ work.valid (by decide) (by change _ ≤ 1856; decide) (by decide) (by decide)
   have acc : pointValue (initZ s).mem s.sp = pointValue s.mem s.sp := by
-    apply Crypto.BlsG1Add.ARM64.point_agrees _ _ _ (workspace_regions s work.valid).1
+    apply Crypto.BlsG1Add.Standard.ARM64.point_agrees _ _ _ (workspace_regions s work.valid).1
     intro p hit
     exact frame p (fun saved => disjoint p ⟨hit,saved⟩)
   have temp : pointValue (initZ s).mem (s.sp+288#64) = pointValue s.mem (s.sp+288#64) := by
     have regions := workspace_regions s work.valid
-    apply Crypto.BlsG1Add.ARM64.point_agrees _ _ _ regions.2.2.1
+    apply Crypto.BlsG1Add.Standard.ARM64.point_agrees _ _ _ regions.2.2.1
     intro p hit
     exact frame p (fun selected => regions.2.2.2.2.2.1 p ⟨selected,hit⟩)
   exact ⟨events,path,value,acc,temp,stack,next,liveOut,r19,r20,r21,r22,workOut,

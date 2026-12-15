@@ -93,7 +93,7 @@ crypto_bls_sk_to_pk(secret_key, public_key) -> status
 
 ### Limits
 
-- Stack: 1440 bytes on x86-64 (return address included), 1504 bytes on ARM64, 1600 bytes on RISC-V, callees included.
+- Stack: 2272 bytes on x86-64 (return address included), 2368 bytes on ARM64, 2480 bytes on RISC-V, callees included.
 
 ### ABI
 

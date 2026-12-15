@@ -3,7 +3,7 @@ import Proofs.BlsG1Mul.ARMChosenMemory
 import Proofs.BlsG1Mul.ARMChosenPoint
 import Proofs.BlsG1Mul.ARMStandardCodePreserve
 import Proofs.BlsG1Mul.ARMStandardWorkspacePreserve
-import Proofs.BlsG1Add.ARMSelectorComplete
+import Proofs.BlsG1Add.ARMStandardSelectorComplete
 
 set_option autoImplicit false
 set_option maxRecDepth 16000
@@ -46,11 +46,11 @@ theorem chosen_ready {base : BitVec 64} {s : State} (i : Fin 256)
     rw [acc_slice, selected_slice]
     exact slices_disjoint _ _ _ _ _ work.valid (by decide) (by change _ ≤ 1856; decide) (by decide) (by decide)
   have acc : pointValue (chosen s).mem s.sp = pointValue s.mem s.sp := by
-    apply Crypto.BlsG1Add.ARM64.point_agrees _ _ _ shape.1
+    apply Crypto.BlsG1Add.Standard.ARM64.point_agrees _ _ _ shape.1
     intro p hit
     exact chosen_frame s i counter read access apart shape.2.1 p (fun saved => disjoint p ⟨hit,saved⟩)
   have temp : pointValue (chosen s).mem (s.sp+288#64) = pointValue s.mem (s.sp+288#64) := by
-    apply Crypto.BlsG1Add.ARM64.point_agrees _ _ _ shape.2.2.1
+    apply Crypto.BlsG1Add.Standard.ARM64.point_agrees _ _ _ shape.2.2.1
     intro p hit
     exact chosen_frame s i counter read access apart shape.2.1 p
       (fun selected => shape.2.2.2.2.2.1 p ⟨selected,hit⟩)

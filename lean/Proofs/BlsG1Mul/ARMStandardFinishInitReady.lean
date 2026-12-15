@@ -51,7 +51,7 @@ theorem finish_init_ready {base : Word} {s : State} {acc : G1 Fp}
     rw [acc_slice,selected_slice]
     exact slices_disjoint _ _ _ _ _ work.valid (by decide) (by change _ ≤ 1856; decide) (by decide) (by decide)
   have held : pointValue mid.mem s.sp = pointValue s.mem s.sp := by
-    apply Crypto.BlsG1Add.ARM64.point_agrees _ _ _ (workspace_regions s work.valid).1
+    apply Crypto.BlsG1Add.Standard.ARM64.point_agrees _ _ _ (workspace_regions s work.valid).1
     intro a hit; exact frame a (fun other => apart a ⟨hit,other⟩)
   have accValue : pointValue mid.mem mid.sp = coordinates acc := by rw [stack,held]; exact current
   have infinity : pointValue mid.mem (mid.sp+144#64) = coordinates (G1.zero : G1 Fp) := by rw [stack]; exact zero
