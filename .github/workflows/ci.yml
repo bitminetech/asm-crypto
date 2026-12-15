@@ -825,7 +825,7 @@ jobs:
   kzg-cell-indices-proofs:
     needs: [build, lean-dependencies]
     runs-on: ubuntu-24.04
-    timeout-minutes: 240
+    timeout-minutes: 360
     steps:
       - *checkout-source
       - *clean-source
@@ -862,7 +862,7 @@ jobs:
   bls-fp-neg-proofs:
     needs: [build, lean-dependencies]
     runs-on: ubuntu-24.04
-    timeout-minutes: 120
+    timeout-minutes: 360
     steps:
       - *checkout-source
       - *clean-source
@@ -906,7 +906,9 @@ jobs:
   bls-g1-neg-proofs:
     needs: [build, lean-dependencies]
     runs-on: ubuntu-24.04
-    timeout-minutes: 240
+    timeout-minutes: 360
+    env:
+      LEAN_NUM_THREADS: "1"
     steps:
       - *checkout-source
       - *clean-source
@@ -949,7 +951,9 @@ jobs:
   bls-g1-double-proofs:
     needs: [build, lean-dependencies]
     runs-on: ubuntu-24.04
-    timeout-minutes: 240
+    timeout-minutes: 360
+    env:
+      LEAN_NUM_THREADS: "1"
     steps:
       - *checkout-source
       - *clean-source
@@ -992,7 +996,9 @@ jobs:
   bls-g1-mul-proofs:
     needs: [build, lean-dependencies]
     runs-on: ubuntu-24.04
-    timeout-minutes: 240
+    timeout-minutes: 360
+    env:
+      LEAN_NUM_THREADS: "1"
     steps:
       - *checkout-source
       - *clean-source
@@ -1027,7 +1033,9 @@ jobs:
   bls-g1-in-subgroup-proofs:
     needs: [build, lean-dependencies]
     runs-on: ubuntu-24.04
-    timeout-minutes: 240
+    timeout-minutes: 360
+    env:
+      LEAN_NUM_THREADS: "1"
     steps:
       - *checkout-source
       - *clean-source
@@ -1062,7 +1070,9 @@ jobs:
   bls-g1-decode-proofs:
     needs: [build, lean-dependencies]
     runs-on: ubuntu-24.04
-    timeout-minutes: 240
+    timeout-minutes: 360
+    env:
+      LEAN_NUM_THREADS: "1"
     steps:
       - *checkout-source
       - *clean-source
@@ -1097,7 +1107,9 @@ jobs:
   kzg-validate-g1-proofs:
     needs: [build, lean-dependencies]
     runs-on: ubuntu-24.04
-    timeout-minutes: 240
+    timeout-minutes: 360
+    env:
+      LEAN_NUM_THREADS: "1"
     steps:
       - *checkout-source
       - *clean-source
@@ -1134,7 +1146,9 @@ jobs:
   bls-key-validate-point-proofs:
     needs: [build, lean-dependencies]
     runs-on: ubuntu-24.04
-    timeout-minutes: 240
+    timeout-minutes: 360
+    env:
+      LEAN_NUM_THREADS: "1"
     steps:
       - *checkout-source
       - *clean-source
@@ -1170,7 +1184,9 @@ jobs:
   bls-key-validate-proofs:
     needs: [build, lean-dependencies]
     runs-on: ubuntu-24.04
-    timeout-minutes: 240
+    timeout-minutes: 360
+    env:
+      LEAN_NUM_THREADS: "1"
     steps:
       - *checkout-source
       - *clean-source
@@ -1206,7 +1222,9 @@ jobs:
   bls-g1-uncompress-proofs:
     needs: [build, lean-dependencies]
     runs-on: ubuntu-24.04
-    timeout-minutes: 240
+    timeout-minutes: 360
+    env:
+      LEAN_NUM_THREADS: "1"
     steps:
       - *checkout-source
       - *clean-source
@@ -1241,7 +1259,9 @@ jobs:
   bls-g1-add-proofs:
     needs: [build, lean-dependencies]
     runs-on: ubuntu-24.04
-    timeout-minutes: 240
+    timeout-minutes: 360
+    env:
+      LEAN_NUM_THREADS: "1"
     steps:
       - *checkout-source
       - *clean-source
@@ -1284,7 +1304,9 @@ jobs:
   bls-g1-add-select-proofs:
     needs: [build, lean-dependencies]
     runs-on: ubuntu-24.04
-    timeout-minutes: 240
+    timeout-minutes: 360
+    env:
+      LEAN_NUM_THREADS: "1"
     steps:
       - *checkout-source
       - *clean-source
@@ -1327,10 +1349,10 @@ jobs:
   bls-g1-add-affine-proofs:
     needs: [build, lean-dependencies]
     runs-on: ubuntu-24.04
-    timeout-minutes: 240
+    timeout-minutes: 360
     env:
       SOURCE_DATE_EPOCH: "0"
-      LEAN_NUM_THREADS: "2"
+      LEAN_NUM_THREADS: "1"
     steps:
       - *checkout-source
       - *clean-source
@@ -1367,7 +1389,9 @@ jobs:
   bls-g2-add-proofs:
     needs: [build, lean-dependencies]
     runs-on: ubuntu-24.04
-    timeout-minutes: 240
+    timeout-minutes: 360
+    env:
+      LEAN_NUM_THREADS: "1"
     steps:
       - *checkout-source
       - *clean-source
@@ -1416,10 +1440,10 @@ jobs:
   bls-g2-double-proofs:
     needs: [build, lean-dependencies]
     runs-on: ubuntu-24.04
-    timeout-minutes: 240
+    timeout-minutes: 360
     env:
       SOURCE_DATE_EPOCH: "0"
-      LEAN_NUM_THREADS: "2"
+      LEAN_NUM_THREADS: "1"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
@@ -1481,7 +1505,9 @@ jobs:
   bls-g2-neg-proofs:
     needs: [build, lean-dependencies]
     runs-on: ubuntu-24.04
-    timeout-minutes: 120
+    timeout-minutes: 360
+    env:
+      LEAN_NUM_THREADS: "1"
     steps:
       - *checkout-source
       - *clean-source
@@ -1524,7 +1550,7 @@ jobs:
   bls-fp-sub-proofs:
     needs: [build, lean-dependencies]
     runs-on: ubuntu-24.04
-    timeout-minutes: 120
+    timeout-minutes: 360
     steps:
       - *checkout-source
       - *clean-source
@@ -1569,7 +1595,7 @@ jobs:
   bls-fp-add-proofs:
     needs: [build, lean-dependencies]
     runs-on: ubuntu-24.04
-    timeout-minutes: 120
+    timeout-minutes: 360
     steps:
       - *checkout-source
       - *clean-source
@@ -1609,7 +1635,7 @@ jobs:
   bls-fp2-add-proofs:
     needs: [build, lean-dependencies]
     runs-on: ubuntu-24.04
-    timeout-minutes: 240
+    timeout-minutes: 360
     steps:
       - *checkout-source
       - *clean-source
@@ -1649,7 +1675,7 @@ jobs:
   bls-fp2-sub-proofs:
     needs: [build, lean-dependencies]
     runs-on: ubuntu-24.04
-    timeout-minutes: 240
+    timeout-minutes: 360
     steps:
       - *checkout-source
       - *clean-source
@@ -1689,7 +1715,7 @@ jobs:
   bls-fp2-neg-proofs:
     needs: [build, lean-dependencies]
     runs-on: ubuntu-24.04
-    timeout-minutes: 240
+    timeout-minutes: 360
     steps:
       - *checkout-source
       - *clean-source
@@ -1729,7 +1755,7 @@ jobs:
   bls-fp6-add-proofs:
     needs: [build, lean-dependencies]
     runs-on: ubuntu-24.04
-    timeout-minutes: 240
+    timeout-minutes: 360
     steps:
       - *checkout-source
       - *clean-source
@@ -1768,7 +1794,7 @@ jobs:
   bls-fp6-sub-proofs:
     needs: [build, lean-dependencies]
     runs-on: ubuntu-24.04
-    timeout-minutes: 240
+    timeout-minutes: 360
     steps:
       - *checkout-source
       - *clean-source
@@ -1804,7 +1830,7 @@ jobs:
   bls-fp6-neg-proofs:
     needs: [build, lean-dependencies]
     runs-on: ubuntu-24.04
-    timeout-minutes: 120
+    timeout-minutes: 360
     steps:
       - *checkout-source
       - *clean-source
@@ -1844,7 +1870,7 @@ jobs:
   bls-fp12-conjugate-proofs:
     needs: [build, lean-dependencies]
     runs-on: ubuntu-24.04
-    timeout-minutes: 120
+    timeout-minutes: 360
     steps:
       - *checkout-source
       - *clean-source
@@ -1884,7 +1910,7 @@ jobs:
   bls-fp2-mul-nr-proofs:
     needs: [build, lean-dependencies]
     runs-on: ubuntu-24.04
-    timeout-minutes: 120
+    timeout-minutes: 360
     steps:
       - *checkout-source
       - *clean-source
@@ -1924,7 +1950,7 @@ jobs:
   p256-mod-mul-proofs:
     needs: [build, lean-dependencies]
     runs-on: ubuntu-24.04
-    timeout-minutes: 240
+    timeout-minutes: 360
     env:
       SOURCE_DATE_EPOCH: "0"
       LEAN_NUM_THREADS: "2"
@@ -1971,7 +1997,7 @@ jobs:
   p256-mod-pow-proofs:
     needs: [build, lean-dependencies]
     runs-on: ubuntu-24.04
-    timeout-minutes: 240
+    timeout-minutes: 360
     env:
       SOURCE_DATE_EPOCH: "0"
       LEAN_NUM_THREADS: "2"
@@ -2018,7 +2044,7 @@ jobs:
   p256-ecdh-proofs:
     needs: [build, lean-dependencies]
     runs-on: ubuntu-24.04
-    timeout-minutes: 240
+    timeout-minutes: 360
     env:
       SOURCE_DATE_EPOCH: "0"
       LEAN_NUM_THREADS: "2"
@@ -2060,7 +2086,7 @@ jobs:
   p256-point-load-proofs:
     needs: [build, lean-dependencies]
     runs-on: ubuntu-24.04
-    timeout-minutes: 240
+    timeout-minutes: 360
     env:
       SOURCE_DATE_EPOCH: "0"
       LEAN_NUM_THREADS: "2"
@@ -2102,7 +2128,7 @@ jobs:
   p256-point-add-proofs:
     needs: [build, lean-dependencies]
     runs-on: ubuntu-24.04
-    timeout-minutes: 240
+    timeout-minutes: 360
     steps:
       - *checkout-source
       - *clean-source
@@ -2142,7 +2168,7 @@ jobs:
   p256-point-double-proofs:
     needs: [build, lean-dependencies]
     runs-on: ubuntu-24.04
-    timeout-minutes: 240
+    timeout-minutes: 360
     steps:
       - *checkout-source
       - *clean-source
@@ -2182,11 +2208,11 @@ jobs:
   secp256k1-ecdh-proofs:
     needs: [build, lean-dependencies]
     runs-on: ubuntu-24.04
-    timeout-minutes: 240
+    timeout-minutes: 360
     env:
       SOURCE_DATE_EPOCH: "0"
       LEAN_NUM_THREADS: "2"
-      ASM_CRYPTO_REPLAY_JOBS: "3"
+      ASM_CRYPTO_REPLAY_JOBS: "1"
     steps:
       - *checkout-source
       - *clean-source
@@ -2221,11 +2247,11 @@ jobs:
   secp256k1-decompress-proofs:
     needs: [build, lean-dependencies]
     runs-on: ubuntu-24.04
-    timeout-minutes: 240
+    timeout-minutes: 360
     env:
       SOURCE_DATE_EPOCH: "0"
-      LEAN_NUM_THREADS: "2"
-      ASM_CRYPTO_REPLAY_JOBS: "3"
+      LEAN_NUM_THREADS: "1"
+      ASM_CRYPTO_REPLAY_JOBS: "1"
     steps:
       - *checkout-source
       - *clean-source
@@ -2260,11 +2286,11 @@ jobs:
   secp256k1-lift-x-proofs:
     needs: [build, lean-dependencies]
     runs-on: ubuntu-24.04
-    timeout-minutes: 240
+    timeout-minutes: 360
     env:
       SOURCE_DATE_EPOCH: "0"
       LEAN_NUM_THREADS: "2"
-      ASM_CRYPTO_REPLAY_JOBS: "3"
+      ASM_CRYPTO_REPLAY_JOBS: "1"
     steps:
       - *checkout-source
       - *clean-source
@@ -2299,11 +2325,11 @@ jobs:
   secp256k1-public-key-proofs:
     needs: [build, lean-dependencies]
     runs-on: ubuntu-24.04
-    timeout-minutes: 240
+    timeout-minutes: 360
     env:
       SOURCE_DATE_EPOCH: "0"
       LEAN_NUM_THREADS: "2"
-      ASM_CRYPTO_REPLAY_JOBS: "3"
+      ASM_CRYPTO_REPLAY_JOBS: "1"
     steps:
       - *checkout-source
       - *clean-source
@@ -2338,11 +2364,11 @@ jobs:
   secp256k1-point-mul-proofs:
     needs: [build, lean-dependencies]
     runs-on: ubuntu-24.04
-    timeout-minutes: 240
+    timeout-minutes: 360
     env:
       SOURCE_DATE_EPOCH: "0"
       LEAN_NUM_THREADS: "2"
-      ASM_CRYPTO_REPLAY_JOBS: "3"
+      ASM_CRYPTO_REPLAY_JOBS: "1"
     steps:
       - *checkout-source
       - *clean-source
@@ -2377,11 +2403,11 @@ jobs:
   secp256k1-point-add-proofs:
     needs: [build, lean-dependencies]
     runs-on: ubuntu-24.04
-    timeout-minutes: 240
+    timeout-minutes: 360
     env:
       SOURCE_DATE_EPOCH: "0"
       LEAN_NUM_THREADS: "2"
-      ASM_CRYPTO_REPLAY_JOBS: "3"
+      ASM_CRYPTO_REPLAY_JOBS: "1"
     steps:
       - *checkout-source
       - *clean-source
@@ -2416,11 +2442,11 @@ jobs:
   secp256k1-point-double-proofs:
     needs: [build, lean-dependencies]
     runs-on: ubuntu-24.04
-    timeout-minutes: 240
+    timeout-minutes: 360
     env:
       SOURCE_DATE_EPOCH: "0"
       LEAN_NUM_THREADS: "2"
-      ASM_CRYPTO_REPLAY_JOBS: "3"
+      ASM_CRYPTO_REPLAY_JOBS: "1"
     steps:
       - *checkout-source
       - *clean-source
@@ -2455,11 +2481,11 @@ jobs:
   secp256k1-point-affine-proofs:
     needs: [build, lean-dependencies]
     runs-on: ubuntu-24.04
-    timeout-minutes: 240
+    timeout-minutes: 360
     env:
       SOURCE_DATE_EPOCH: "0"
       LEAN_NUM_THREADS: "2"
-      ASM_CRYPTO_REPLAY_JOBS: "3"
+      ASM_CRYPTO_REPLAY_JOBS: "1"
     steps:
       - *checkout-source
       - *clean-source
@@ -2494,7 +2520,7 @@ jobs:
   p256-point-affine-proofs:
     needs: [build, lean-dependencies]
     runs-on: ubuntu-24.04
-    timeout-minutes: 240
+    timeout-minutes: 360
     steps:
       - *checkout-source
       - *clean-source
@@ -2534,7 +2560,7 @@ jobs:
   p256-point-mul-proofs:
     needs: [build, lean-dependencies]
     runs-on: ubuntu-24.04
-    timeout-minutes: 240
+    timeout-minutes: 360
     steps:
       - *checkout-source
       - *clean-source
@@ -2577,7 +2603,7 @@ jobs:
   p256-public-key-proofs:
     needs: [build, lean-dependencies]
     runs-on: ubuntu-24.04
-    timeout-minutes: 240
+    timeout-minutes: 360
     steps:
       - *checkout-source
       - *clean-source
@@ -2620,7 +2646,7 @@ jobs:
   bls-fp-mul-proofs:
     needs: [build, lean-dependencies]
     runs-on: ubuntu-24.04
-    timeout-minutes: 120
+    timeout-minutes: 360
     steps:
       - *checkout-source
       - *clean-source
@@ -2816,7 +2842,7 @@ jobs:
   bls-fp2-mul-proofs:
     needs: [build, lean-dependencies]
     runs-on: ubuntu-24.04
-    timeout-minutes: 240
+    timeout-minutes: 360
     env:
       SOURCE_DATE_EPOCH: "0"
       LEAN_NUM_THREADS: "2"
@@ -2856,7 +2882,7 @@ jobs:
   bls-fp2-square-proofs:
     needs: [build, lean-dependencies]
     runs-on: ubuntu-24.04
-    timeout-minutes: 240
+    timeout-minutes: 360
     env:
       SOURCE_DATE_EPOCH: "0"
       LEAN_NUM_THREADS: "2"
@@ -2896,7 +2922,7 @@ jobs:
   bls-fp2-mul-fp-proofs:
     needs: [build, lean-dependencies]
     runs-on: ubuntu-24.04
-    timeout-minutes: 240
+    timeout-minutes: 360
     steps:
       - *checkout-source
       - *clean-source
@@ -2932,7 +2958,7 @@ jobs:
   bls-fp-add-standard-proofs:
     needs: [build, lean-dependencies]
     runs-on: ubuntu-24.04
-    timeout-minutes: 240
+    timeout-minutes: 360
     steps:
       - *checkout-source
       - *clean-source
@@ -2972,7 +2998,7 @@ jobs:
   bls-fp-mul-standard-proofs:
     needs: [build, lean-dependencies]
     runs-on: ubuntu-24.04
-    timeout-minutes: 240
+    timeout-minutes: 360
     steps:
       - *checkout-source
       - *clean-source
@@ -3012,7 +3038,7 @@ jobs:
   bls-fp-sub-standard-proofs:
     needs: [build, lean-dependencies]
     runs-on: ubuntu-24.04
-    timeout-minutes: 240
+    timeout-minutes: 360
     steps:
       - *checkout-source
       - *clean-source
@@ -3052,7 +3078,7 @@ jobs:
   bls-fp-pow-proofs:
     needs: [build, lean-dependencies]
     runs-on: ubuntu-24.04
-    timeout-minutes: 240
+    timeout-minutes: 360
     steps:
       - *checkout-source
       - *clean-source
@@ -3092,7 +3118,7 @@ jobs:
   bls-fp-inverse-proofs:
     needs: [build, lean-dependencies]
     runs-on: ubuntu-24.04
-    timeout-minutes: 240
+    timeout-minutes: 360
     steps:
       - *checkout-source
       - *clean-source
@@ -3132,7 +3158,7 @@ jobs:
   bls-fp2-inverse-proofs:
     needs: [build, lean-dependencies]
     runs-on: ubuntu-24.04
-    timeout-minutes: 240
+    timeout-minutes: 360
     env:
       SOURCE_DATE_EPOCH: "0"
       LEAN_NUM_THREADS: "2"
@@ -3172,10 +3198,10 @@ jobs:
   bls-g1-affine-proofs:
     needs: [build, lean-dependencies]
     runs-on: ubuntu-24.04
-    timeout-minutes: 240
+    timeout-minutes: 360
     env:
       SOURCE_DATE_EPOCH: "0"
-      LEAN_NUM_THREADS: "2"
+      LEAN_NUM_THREADS: "1"
     steps:
       - *checkout-source
       - *clean-source
@@ -3212,7 +3238,9 @@ jobs:
   bls-g1-compress-proofs:
     needs: [build, lean-dependencies]
     runs-on: ubuntu-24.04
-    timeout-minutes: 240
+    timeout-minutes: 360
+    env:
+      LEAN_NUM_THREADS: "1"
     steps:
       - *checkout-source
       - *clean-source
@@ -3252,10 +3280,10 @@ jobs:
   bls-g2-compress-proofs:
     needs: [build, lean-dependencies]
     runs-on: ubuntu-24.04
-    timeout-minutes: 240
+    timeout-minutes: 360
     env:
       SOURCE_DATE_EPOCH: "0"
-      LEAN_NUM_THREADS: "2"
+      LEAN_NUM_THREADS: "1"
     steps:
       - *checkout-source
       - *clean-source
@@ -3294,10 +3322,10 @@ jobs:
   bls-g2-affine-proofs:
     needs: [build, lean-dependencies]
     runs-on: ubuntu-24.04
-    timeout-minutes: 240
+    timeout-minutes: 360
     env:
       SOURCE_DATE_EPOCH: "0"
-      LEAN_NUM_THREADS: "2"
+      LEAN_NUM_THREADS: "1"
     steps:
       - *checkout-source
       - *clean-source
@@ -3336,10 +3364,10 @@ jobs:
   bls-psi2-proofs:
     needs: [build, lean-dependencies]
     runs-on: ubuntu-24.04
-    timeout-minutes: 240
+    timeout-minutes: 360
     env:
       SOURCE_DATE_EPOCH: "0"
-      LEAN_NUM_THREADS: "2"
+      LEAN_NUM_THREADS: "1"
     steps:
       - *checkout-source
       - *clean-source
@@ -3378,10 +3406,10 @@ jobs:
   bls-psi-proofs:
     needs: [build, lean-dependencies]
     runs-on: ubuntu-24.04
-    timeout-minutes: 240
+    timeout-minutes: 360
     env:
       SOURCE_DATE_EPOCH: "0"
-      LEAN_NUM_THREADS: "2"
+      LEAN_NUM_THREADS: "1"
     steps:
       - *checkout-source
       - *clean-source
@@ -3421,7 +3449,7 @@ jobs:
   bls-fp6-inverse-proofs:
     needs: [build, lean-dependencies]
     runs-on: ubuntu-24.04
-    timeout-minutes: 240
+    timeout-minutes: 360
     env:
       SOURCE_DATE_EPOCH: "0"
       LEAN_NUM_THREADS: "2"
@@ -3461,7 +3489,7 @@ jobs:
   bls-fp12-inverse-proofs:
     needs: [build, lean-dependencies]
     runs-on: ubuntu-24.04
-    timeout-minutes: 240
+    timeout-minutes: 360
     env:
       SOURCE_DATE_EPOCH: "0"
       LEAN_NUM_THREADS: "2"
@@ -3501,7 +3529,7 @@ jobs:
   bls-fp2-sqrt-proofs:
     needs: [build, lean-dependencies]
     runs-on: ubuntu-24.04
-    timeout-minutes: 240
+    timeout-minutes: 360
     env:
       SOURCE_DATE_EPOCH: "0"
       LEAN_NUM_THREADS: "2"
@@ -3541,7 +3569,7 @@ jobs:
   bls-fp-canonical-proofs:
     needs: [build, lean-dependencies]
     runs-on: ubuntu-24.04
-    timeout-minutes: 240
+    timeout-minutes: 360
     steps:
       - *checkout-source
       - *clean-source
@@ -3581,7 +3609,7 @@ jobs:
   bls-fp-from-bytes-proofs:
     needs: [build, lean-dependencies]
     runs-on: ubuntu-24.04
-    timeout-minutes: 240
+    timeout-minutes: 360
     steps:
       - *checkout-source
       - *clean-source
@@ -3621,7 +3649,7 @@ jobs:
   bls-fp-to-bytes-proofs:
     needs: [build, lean-dependencies]
     runs-on: ubuntu-24.04
-    timeout-minutes: 240
+    timeout-minutes: 360
     steps:
       - *checkout-source
       - *clean-source
@@ -3661,7 +3689,7 @@ jobs:
   bls-fp-sign-bit-proofs:
     needs: [build, lean-dependencies]
     runs-on: ubuntu-24.04
-    timeout-minutes: 240
+    timeout-minutes: 360
     steps:
       - *checkout-source
       - *clean-source
@@ -3701,7 +3729,7 @@ jobs:
   bls-fp2-sign-bit-proofs:
     needs: [build, lean-dependencies]
     runs-on: ubuntu-24.04
-    timeout-minutes: 180
+    timeout-minutes: 360
     steps:
       - *checkout-source
       - *clean-source
@@ -3744,7 +3772,9 @@ jobs:
   bls-fp2-sgn0-proofs:
     needs: [build, lean-dependencies]
     runs-on: ubuntu-24.04
-    timeout-minutes: 180
+    timeout-minutes: 360
+    env:
+      LEAN_NUM_THREADS: "1"
     steps:
       - *checkout-source
       - *clean-source
@@ -3787,7 +3817,7 @@ jobs:
   bls-fp-from-bytes64-proofs:
     needs: [build, lean-dependencies]
     runs-on: ubuntu-24.04
-    timeout-minutes: 180
+    timeout-minutes: 360
     steps:
       - *checkout-source
       - *clean-source
@@ -3830,7 +3860,7 @@ jobs:
   bls-fp-sqrt-proofs:
     needs: [build, lean-dependencies]
     runs-on: ubuntu-24.04
-    timeout-minutes: 180
+    timeout-minutes: 360
     steps:
       - *checkout-source
       - *clean-source
@@ -3873,7 +3903,7 @@ jobs:
   bls-fp6-mul-v-proofs:
     needs: [build, lean-dependencies]
     runs-on: ubuntu-24.04
-    timeout-minutes: 240
+    timeout-minutes: 360
     steps:
       - *checkout-source
       - *clean-source
@@ -3910,7 +3940,7 @@ jobs:
   bls-fp6-mul-proofs:
     needs: [build, lean-dependencies]
     runs-on: ubuntu-24.04
-    timeout-minutes: 240
+    timeout-minutes: 360
     env:
       SOURCE_DATE_EPOCH: "0"
       LEAN_NUM_THREADS: "2"
@@ -3950,7 +3980,7 @@ jobs:
   bls-fp12-mul-proofs:
     needs: [build, lean-dependencies]
     runs-on: ubuntu-24.04
-    timeout-minutes: 240
+    timeout-minutes: 360
     env:
       SOURCE_DATE_EPOCH: "0"
       LEAN_NUM_THREADS: "2"
@@ -3990,7 +4020,7 @@ jobs:
   bls-fp12-square-proofs:
     needs: [build, lean-dependencies]
     runs-on: ubuntu-24.04
-    timeout-minutes: 240
+    timeout-minutes: 360
     env:
       SOURCE_DATE_EPOCH: "0"
       LEAN_NUM_THREADS: "2"
@@ -4030,7 +4060,7 @@ jobs:
   bls-fp12-mul-line-proofs:
     needs: [build, lean-dependencies]
     runs-on: ubuntu-24.04
-    timeout-minutes: 240
+    timeout-minutes: 360
     env:
       SOURCE_DATE_EPOCH: "0"
       LEAN_NUM_THREADS: "2"
@@ -4070,7 +4100,7 @@ jobs:
   bls-fp12-cyclotomic-square-proofs:
     needs: [build, lean-dependencies]
     runs-on: ubuntu-24.04
-    timeout-minutes: 240
+    timeout-minutes: 360
     env:
       SOURCE_DATE_EPOCH: "0"
       LEAN_NUM_THREADS: "2"
@@ -4110,7 +4140,7 @@ jobs:
   bls-final-exponentiation-proofs:
     needs: [build, lean-dependencies]
     runs-on: ubuntu-24.04
-    timeout-minutes: 240
+    timeout-minutes: 360
     env:
       SOURCE_DATE_EPOCH: "0"
       LEAN_NUM_THREADS: "2"
@@ -4150,10 +4180,10 @@ jobs:
   bls-sk-to-pk-proofs:
     needs: [build, lean-dependencies]
     runs-on: ubuntu-24.04
-    timeout-minutes: 240
+    timeout-minutes: 360
     env:
       SOURCE_DATE_EPOCH: "0"
-      LEAN_NUM_THREADS: "2"
+      LEAN_NUM_THREADS: "1"
     steps:
       - *checkout-source
       - *clean-source
@@ -4190,10 +4220,10 @@ jobs:
   bls-iso-map-g2-proofs:
     needs: [build, lean-dependencies]
     runs-on: ubuntu-24.04
-    timeout-minutes: 240
+    timeout-minutes: 360
     env:
       SOURCE_DATE_EPOCH: "0"
-      LEAN_NUM_THREADS: "2"
+      LEAN_NUM_THREADS: "1"
     steps:
       - *checkout-source
       - *clean-source
@@ -4230,10 +4260,10 @@ jobs:
   bls-swu-g-proofs:
     needs: [build, lean-dependencies]
     runs-on: ubuntu-24.04
-    timeout-minutes: 240
+    timeout-minutes: 360
     env:
       SOURCE_DATE_EPOCH: "0"
-      LEAN_NUM_THREADS: "2"
+      LEAN_NUM_THREADS: "1"
     steps:
       - *checkout-source
       - *clean-source
@@ -4270,7 +4300,7 @@ jobs:
   bls-fp12-cyclotomic-pow-proofs:
     needs: [build, lean-dependencies]
     runs-on: ubuntu-24.04
-    timeout-minutes: 240
+    timeout-minutes: 360
     env:
       SOURCE_DATE_EPOCH: "0"
       LEAN_NUM_THREADS: "2"
@@ -4310,7 +4340,7 @@ jobs:
   bls-fp12-frobenius-proofs:
     needs: [build, lean-dependencies]
     runs-on: ubuntu-24.04
-    timeout-minutes: 240
+    timeout-minutes: 360
     env:
       SOURCE_DATE_EPOCH: "0"
       LEAN_NUM_THREADS: "2"
@@ -4350,7 +4380,7 @@ jobs:
   kzg-fr-canonical-proofs:
     needs: [build, lean-dependencies]
     runs-on: ubuntu-24.04
-    timeout-minutes: 120
+    timeout-minutes: 360
     steps:
       - *checkout-source
       - *clean-source
@@ -4392,7 +4422,7 @@ jobs:
   kzg-fr-sub-proofs:
     needs: [build, lean-dependencies]
     runs-on: ubuntu-24.04
-    timeout-minutes: 120
+    timeout-minutes: 360
     steps:
       - *checkout-source
       - *clean-source
@@ -4429,7 +4459,7 @@ jobs:
   kzg-fr-add-proofs:
     needs: [build, lean-dependencies]
     runs-on: ubuntu-24.04
-    timeout-minutes: 120
+    timeout-minutes: 360
     steps:
       - *checkout-source
       - *clean-source
@@ -4466,7 +4496,7 @@ jobs:
   kzg-fr-mul-proofs:
     needs: [build, lean-dependencies]
     runs-on: ubuntu-24.04
-    timeout-minutes: 120
+    timeout-minutes: 360
     steps:
       - *checkout-source
       - *clean-source
@@ -4503,7 +4533,7 @@ jobs:
   kzg-fr-from-digest-proofs:
     needs: [build, lean-dependencies]
     runs-on: ubuntu-24.04
-    timeout-minutes: 120
+    timeout-minutes: 360
     steps:
       - *checkout-source
       - *clean-source
@@ -4544,7 +4574,7 @@ jobs:
   kzg-fr-inverse-proofs:
     needs: [build, lean-dependencies]
     runs-on: ubuntu-24.04
-    timeout-minutes: 240
+    timeout-minutes: 360
     steps:
       - *checkout-source
       - *clean-source
@@ -4580,7 +4610,7 @@ jobs:
   kzg-roots-of-unity-proofs:
     needs: [build, lean-dependencies]
     runs-on: ubuntu-24.04
-    timeout-minutes: 120
+    timeout-minutes: 360
     steps:
       - *checkout-source
       - *clean-source
@@ -4621,7 +4651,7 @@ jobs:
   kzg-shift-vals-proofs:
     needs: [build, lean-dependencies]
     runs-on: ubuntu-24.04
-    timeout-minutes: 240
+    timeout-minutes: 360
     env:
       SOURCE_DATE_EPOCH: "0"
       LEAN_NUM_THREADS: "2"
@@ -4663,7 +4693,7 @@ jobs:
   kzg-fr-pow-proofs:
     needs: [build, lean-dependencies]
     runs-on: ubuntu-24.04
-    timeout-minutes: 180
+    timeout-minutes: 360
     steps:
       - *checkout-source
       - *clean-source
@@ -4704,7 +4734,7 @@ jobs:
   kzg-fr-to-bytes-proofs:
     needs: [build, lean-dependencies]
     runs-on: ubuntu-24.04
-    timeout-minutes: 120
+    timeout-minutes: 360
     steps:
       - *checkout-source
       - *clean-source
@@ -4745,7 +4775,7 @@ jobs:
   kzg-fr-from-bytes-proofs:
     needs: [build, lean-dependencies]
     runs-on: ubuntu-24.04
-    timeout-minutes: 120
+    timeout-minutes: 360
     steps:
       - *checkout-source
       - *clean-source
@@ -4786,7 +4816,7 @@ jobs:
   bls-secret-key-proofs:
     needs: [build, lean-dependencies]
     runs-on: ubuntu-24.04
-    timeout-minutes: 120
+    timeout-minutes: 360
     steps:
       - *checkout-source
       - *clean-source
@@ -4829,7 +4859,7 @@ jobs:
   kzg-blob-to-poly-proofs:
     needs: [build, lean-dependencies]
     runs-on: ubuntu-24.04
-    timeout-minutes: 120
+    timeout-minutes: 360
     steps:
       - *checkout-source
       - *clean-source
@@ -4875,7 +4905,7 @@ jobs:
   kzg-challenge-proofs:
     needs: [build, lean-dependencies]
     runs-on: ubuntu-24.04
-    timeout-minutes: 240
+    timeout-minutes: 360
     steps:
       - *checkout-source
       - *clean-source
@@ -4917,7 +4947,7 @@ jobs:
   kzg-cell-challenge-proofs:
     needs: [build, lean-dependencies]
     runs-on: ubuntu-24.04
-    timeout-minutes: 240
+    timeout-minutes: 360
     steps:
       - *checkout-source
       - *clean-source
@@ -4965,7 +4995,7 @@ jobs:
   kzg-fr-from-u64-proofs:
     needs: [build, lean-dependencies]
     runs-on: ubuntu-24.04
-    timeout-minutes: 120
+    timeout-minutes: 360
     steps:
       - *checkout-source
       - *clean-source
@@ -5006,7 +5036,7 @@ jobs:
   kzg-fr-neg-proofs:
     needs: [build, lean-dependencies]
     runs-on: ubuntu-24.04
-    timeout-minutes: 120
+    timeout-minutes: 360
     steps:
       - *checkout-source
       - *clean-source
@@ -5050,7 +5080,7 @@ jobs:
   kzg-domain-proofs:
     needs: [build, lean-dependencies]
     runs-on: ubuntu-24.04
-    timeout-minutes: 120
+    timeout-minutes: 360
     steps:
       - *checkout-source
       - *clean-source
@@ -5088,7 +5118,7 @@ jobs:
   kzg-bit-reversal-proofs:
     needs: [build, lean-dependencies]
     runs-on: ubuntu-24.04
-    timeout-minutes: 120
+    timeout-minutes: 360
     steps:
       - *checkout-source
       - *clean-source
@@ -5571,7 +5601,7 @@ jobs:
   ed25519-scalar-mul-proofs:
     needs: [build, lean-dependencies]
     runs-on: ubuntu-24.04
-    timeout-minutes: 240
+    timeout-minutes: 360
     steps:
       - *checkout-source
       - *clean-source
@@ -5622,7 +5652,7 @@ jobs:
   ed25519-scalar-reduce-proofs:
     needs: [build, lean-dependencies]
     runs-on: ubuntu-24.04
-    timeout-minutes: 240
+    timeout-minutes: 360
     steps:
       - *checkout-source
       - *clean-source
@@ -5673,7 +5703,7 @@ jobs:
   ed25519-fe-pow-proofs:
     needs: [build, lean-dependencies]
     runs-on: ubuntu-24.04
-    timeout-minutes: 240
+    timeout-minutes: 360
     steps:
       - *checkout-source
       - *clean-source
@@ -5730,7 +5760,7 @@ jobs:
   ed25519-point-encode-proofs:
     needs: [build, lean-dependencies]
     runs-on: ubuntu-24.04
-    timeout-minutes: 240
+    timeout-minutes: 360
     steps:
       - *checkout-source
       - *clean-source
@@ -5787,7 +5817,7 @@ jobs:
   ed25519-point-double-proofs:
     needs: [build, lean-dependencies]
     runs-on: ubuntu-24.04
-    timeout-minutes: 240
+    timeout-minutes: 360
     steps:
       - *checkout-source
       - *clean-source
@@ -5844,7 +5874,7 @@ jobs:
   ed25519-point-add-proofs:
     needs: [build, lean-dependencies]
     runs-on: ubuntu-24.04
-    timeout-minutes: 240
+    timeout-minutes: 360
     steps:
       - *checkout-source
       - *clean-source
@@ -5901,7 +5931,7 @@ jobs:
   ed25519-point-mul-proofs:
     needs: [build, lean-dependencies]
     runs-on: ubuntu-24.04
-    timeout-minutes: 240
+    timeout-minutes: 360
     steps:
       - *checkout-source
       - *clean-source
@@ -5947,7 +5977,7 @@ jobs:
   ed25519-point-decode-proofs:
     needs: [build, lean-dependencies]
     runs-on: ubuntu-24.04
-    timeout-minutes: 240
+    timeout-minutes: 360
     steps:
       - *checkout-source
       - *clean-source
@@ -5994,7 +6024,7 @@ jobs:
   ed25519-public-key-proofs:
     needs: [build, lean-dependencies]
     runs-on: ubuntu-24.04
-    timeout-minutes: 240
+    timeout-minutes: 360
     steps:
       - *checkout-source
       - *clean-source
@@ -6045,7 +6075,7 @@ jobs:
   ed25519-hash-proofs:
     needs: [build, lean-dependencies]
     runs-on: ubuntu-24.04
-    timeout-minutes: 240
+    timeout-minutes: 360
     steps:
       - *checkout-source
       - *clean-source
@@ -6095,7 +6125,7 @@ jobs:
   ed25519-sign-proofs:
     needs: [build, lean-dependencies]
     runs-on: ubuntu-24.04
-    timeout-minutes: 240
+    timeout-minutes: 360
     steps:
       - *checkout-source
       - *clean-source
@@ -6145,7 +6175,7 @@ jobs:
   ed25519-verify-proofs:
     needs: [build, lean-dependencies]
     runs-on: ubuntu-24.04
-    timeout-minutes: 240
+    timeout-minutes: 360
     steps:
       - *checkout-source
       - *clean-source
@@ -6194,7 +6224,7 @@ jobs:
   ed25519-expand-proofs:
     needs: [build, lean-dependencies]
     runs-on: ubuntu-24.04
-    timeout-minutes: 240
+    timeout-minutes: 360
     steps:
       - *checkout-source
       - *clean-source

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # The larger proof graphs can exhaust the hosted runner's default swap.
 set -euo pipefail
-sudo fallocate -l 16G /swapfile2
+sudo fallocate -l 24G /swapfile2
 sudo chmod 600 /swapfile2
 sudo mkswap /swapfile2
 sudo swapon /swapfile2

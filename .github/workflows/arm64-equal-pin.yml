@@ -37,8 +37,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [0, 1, 2, 3, 4, 5, 6, 7]
+        shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]
     env:
+      LEAN_NUM_THREADS: "2"
       VERIFIED_REPLAY_INDEX: trusted-replay-index.json
       VERIFIED_REPLAY_DIR: verified-replays
     steps:
@@ -146,7 +147,11 @@ jobs:
         run: python3 -I trusted/tests/runner/legacy_sha256_replay.py vectors current-vectors
       - name: Install the pinned Lean toolchain once for this shard
         run: |
-          curl -fsSL --retry 3 -o "$RUNNER_TEMP/pinned-lean.tar.zst" https://github.com/leanprover/lean4/releases/download/v4.29.1/lean-4.29.1-linux.tar.zst
+          sudo fallocate -l 24G /swapfile2
+          sudo chmod 600 /swapfile2
+          sudo mkswap /swapfile2
+          sudo swapon /swapfile2
+          curl -fsSL --retry 5 --retry-all-errors --retry-delay 15 -o "$RUNNER_TEMP/pinned-lean.tar.zst" https://github.com/leanprover/lean4/releases/download/v4.29.1/lean-4.29.1-linux.tar.zst
           echo "bf062d29556d655685fb287563c249ad6a8fde34352c18b5e32568a595c1aec1  $RUNNER_TEMP/pinned-lean.tar.zst" | sha256sum -c -
           mkdir -p "$RUNNER_TEMP/pinned-lean"
           tar --zstd -xf "$RUNNER_TEMP/pinned-lean.tar.zst" -C "$RUNNER_TEMP/pinned-lean" --strip-components=1
@@ -1649,7 +1654,7 @@ jobs:
 
       - name: Validate BLS G1 affine addition on all thirteen profiles
         if: >-
-          matrix.shard == 2 &&
+          matrix.shard == 13 &&
           (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'bls-g1-add-affine-proofs'))
         env:
           SOURCE_DATE_EPOCH: "0"
@@ -1672,7 +1677,7 @@ jobs:
             --output checked/checked-equal-bls-g1-add-affine.json
       - name: Publish BLS G1 affine addition technical receipt
         if: >-
-          matrix.shard == 2 &&
+          matrix.shard == 13 &&
           (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'bls-g1-add-affine-proofs'))
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
@@ -1681,7 +1686,7 @@ jobs:
 
       - name: Validate BLS G2 addition on the seven targets
         if: >-
-          matrix.shard == 0 &&
+          matrix.shard == 13 &&
           (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'bls-g2-add-proofs'))
         env:
           EXPECTED_MANIFEST_B64: ${{ vars.BLS_G2_ADD_EXPECTED_MANIFEST_B64 }}
@@ -1699,7 +1704,7 @@ jobs:
             --output checked/checked-equal-bls-g2-add.json
       - name: Publish BLS G2 addition technical receipt
         if: >-
-          matrix.shard == 0 &&
+          matrix.shard == 13 &&
           (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'bls-g2-add-proofs'))
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
@@ -1708,7 +1713,7 @@ jobs:
 
       - name: Validate BLS G2 doubling on all thirteen profiles
         if: >-
-          matrix.shard == 3 &&
+          matrix.shard == 13 &&
           (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'bls-g2-double-proofs'))
         env:
           SOURCE_DATE_EPOCH: "0"
@@ -1730,7 +1735,7 @@ jobs:
             --output checked/checked-equal-bls-g2-double.json
       - name: Publish BLS G2 doubling technical receipt
         if: >-
-          matrix.shard == 3 &&
+          matrix.shard == 13 &&
           (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'bls-g2-double-proofs'))
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
@@ -2111,7 +2116,7 @@ jobs:
           path: checked/checked-equal-p256-mod-pow.json
       - name: Validate P-256 ECDH on all thirteen profiles
         if: >-
-          matrix.shard == 2 &&
+          matrix.shard == 14 &&
           (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'p256-ecdh-proofs'))
         env:
           SOURCE_DATE_EPOCH: "0"
@@ -2134,7 +2139,7 @@ jobs:
             --output checked/checked-equal-p256-ecdh.json
       - name: Publish P-256 ECDH technical receipt
         if: >-
-          matrix.shard == 2 &&
+          matrix.shard == 14 &&
           (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'p256-ecdh-proofs'))
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
@@ -2142,7 +2147,7 @@ jobs:
           path: checked/checked-equal-p256-ecdh.json
       - name: Validate P-256 point load on all thirteen profiles
         if: >-
-          matrix.shard == 2 &&
+          matrix.shard == 14 &&
           (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'p256-point-load-proofs'))
         env:
           SOURCE_DATE_EPOCH: "0"
@@ -2165,7 +2170,7 @@ jobs:
             --output checked/checked-equal-p256-point-load.json
       - name: Publish P-256 point load technical receipt
         if: >-
-          matrix.shard == 2 &&
+          matrix.shard == 14 &&
           (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'p256-point-load-proofs'))
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
@@ -2173,7 +2178,7 @@ jobs:
           path: checked/checked-equal-p256-point-load.json
       - name: Validate P-256 point addition on the seven targets
         if: >-
-          matrix.shard == 2 &&
+          matrix.shard == 14 &&
           (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'p256-point-add-proofs'))
         env:
           EXPECTED_MANIFEST_B64: ${{ vars.P256_POINT_ADD_EXPECTED_MANIFEST_B64 }}
@@ -2191,7 +2196,7 @@ jobs:
             --output checked/checked-equal-p256-point-add.json
       - name: Publish P-256 point addition technical receipt
         if: >-
-          matrix.shard == 2 &&
+          matrix.shard == 14 &&
           (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'p256-point-add-proofs'))
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
@@ -2199,7 +2204,7 @@ jobs:
           path: checked/checked-equal-p256-point-add.json
       - name: Validate P-256 point doubling on the seven targets
         if: >-
-          matrix.shard == 2 &&
+          matrix.shard == 14 &&
           (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'p256-point-double-proofs'))
         env:
           EXPECTED_MANIFEST_B64: ${{ vars.P256_POINT_DOUBLE_EXPECTED_MANIFEST_B64 }}
@@ -2217,7 +2222,7 @@ jobs:
             --output checked/checked-equal-p256-point-double.json
       - name: Publish P-256 point doubling technical receipt
         if: >-
-          matrix.shard == 2 &&
+          matrix.shard == 14 &&
           (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'p256-point-double-proofs'))
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
@@ -2225,12 +2230,13 @@ jobs:
           path: checked/checked-equal-p256-point-double.json
       - name: Validate secp256k1 compressed ECDH on the seven targets
         if: >-
-          matrix.shard == 2 &&
+          matrix.shard == 8 &&
           (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'secp256k1-ecdh-proofs'))
         env:
           EXPECTED_MANIFEST_B64: ${{ vars.SECP256K1_ECDH_EXPECTED_MANIFEST_B64 }}
           EXPECTED_MANIFEST_SHA256: ${{ vars.SECP256K1_ECDH_EXPECTED_MANIFEST_SHA256 }}
         run: |
+          ulimit -s 524288
           export PATH="/usr/lib/llvm-18/bin:$PATH"
           if ! command -v llvm-nm || ! command -v llvm-objdump || ! command -v ld64.lld || ! command -v ld.lld || ! command -v lld-link; then
             sudo apt-get update && sudo apt-get install -y llvm-18 lld-18
@@ -2243,7 +2249,7 @@ jobs:
             --output checked/checked-equal-secp256k1-ecdh.json
       - name: Publish secp256k1 compressed ECDH technical receipt
         if: >-
-          matrix.shard == 2 &&
+          matrix.shard == 8 &&
           (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'secp256k1-ecdh-proofs'))
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
@@ -2251,12 +2257,13 @@ jobs:
           path: checked/checked-equal-secp256k1-ecdh.json
       - name: Validate secp256k1 compressed point decompression on the seven targets
         if: >-
-          matrix.shard == 2 &&
+          matrix.shard == 8 &&
           (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'secp256k1-decompress-proofs'))
         env:
           EXPECTED_MANIFEST_B64: ${{ vars.SECP256K1_DECOMPRESS_EXPECTED_MANIFEST_B64 }}
           EXPECTED_MANIFEST_SHA256: ${{ vars.SECP256K1_DECOMPRESS_EXPECTED_MANIFEST_SHA256 }}
         run: |
+          ulimit -s 524288
           export PATH="/usr/lib/llvm-18/bin:$PATH"
           if ! command -v llvm-nm || ! command -v llvm-objdump || ! command -v ld64.lld || ! command -v ld.lld || ! command -v lld-link; then
             sudo apt-get update && sudo apt-get install -y llvm-18 lld-18
@@ -2269,7 +2276,7 @@ jobs:
             --output checked/checked-equal-secp256k1-decompress.json
       - name: Publish secp256k1 compressed point decompression technical receipt
         if: >-
-          matrix.shard == 2 &&
+          matrix.shard == 8 &&
           (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'secp256k1-decompress-proofs'))
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
@@ -2277,12 +2284,13 @@ jobs:
           path: checked/checked-equal-secp256k1-decompress.json
       - name: Validate secp256k1 compressed point lift on the seven targets
         if: >-
-          matrix.shard == 2 &&
+          matrix.shard == 8 &&
           (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'secp256k1-lift-x-proofs'))
         env:
           EXPECTED_MANIFEST_B64: ${{ vars.SECP256K1_LIFT_X_EXPECTED_MANIFEST_B64 }}
           EXPECTED_MANIFEST_SHA256: ${{ vars.SECP256K1_LIFT_X_EXPECTED_MANIFEST_SHA256 }}
         run: |
+          ulimit -s 524288
           export PATH="/usr/lib/llvm-18/bin:$PATH"
           if ! command -v llvm-nm || ! command -v llvm-objdump || ! command -v ld64.lld || ! command -v ld.lld || ! command -v lld-link; then
             sudo apt-get update && sudo apt-get install -y llvm-18 lld-18
@@ -2295,7 +2303,7 @@ jobs:
             --output checked/checked-equal-secp256k1-lift-x.json
       - name: Publish secp256k1 compressed point lift technical receipt
         if: >-
-          matrix.shard == 2 &&
+          matrix.shard == 8 &&
           (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'secp256k1-lift-x-proofs'))
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
@@ -2303,7 +2311,7 @@ jobs:
           path: checked/checked-equal-secp256k1-lift-x.json
       - name: Validate secp256k1 compressed public key derivation on the seven targets
         if: >-
-          matrix.shard == 2 &&
+          matrix.shard == 9 &&
           (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'secp256k1-public-key-proofs'))
         env:
           EXPECTED_MANIFEST_B64: ${{ vars.SECP256K1_PUBLIC_KEY_EXPECTED_MANIFEST_B64 }}
@@ -2321,7 +2329,7 @@ jobs:
             --output checked/checked-equal-secp256k1-public-key.json
       - name: Publish secp256k1 compressed public key derivation technical receipt
         if: >-
-          matrix.shard == 2 &&
+          matrix.shard == 9 &&
           (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'secp256k1-public-key-proofs'))
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
@@ -2329,7 +2337,7 @@ jobs:
           path: checked/checked-equal-secp256k1-public-key.json
       - name: Validate secp256k1 projective scalar multiplication on the seven targets
         if: >-
-          matrix.shard == 2 &&
+          matrix.shard == 9 &&
           (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'secp256k1-point-mul-proofs'))
         env:
           EXPECTED_MANIFEST_B64: ${{ vars.SECP256K1_POINT_MUL_EXPECTED_MANIFEST_B64 }}
@@ -2347,7 +2355,7 @@ jobs:
             --output checked/checked-equal-secp256k1-point-mul.json
       - name: Publish secp256k1 projective scalar multiplication technical receipt
         if: >-
-          matrix.shard == 2 &&
+          matrix.shard == 9 &&
           (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'secp256k1-point-mul-proofs'))
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
@@ -2355,7 +2363,7 @@ jobs:
           path: checked/checked-equal-secp256k1-point-mul.json
       - name: Validate secp256k1 projective addition on the seven targets
         if: >-
-          matrix.shard == 2 &&
+          matrix.shard == 9 &&
           (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'secp256k1-point-add-proofs'))
         env:
           EXPECTED_MANIFEST_B64: ${{ vars.SECP256K1_POINT_ADD_EXPECTED_MANIFEST_B64 }}
@@ -2373,7 +2381,7 @@ jobs:
             --output checked/checked-equal-secp256k1-point-add.json
       - name: Publish secp256k1 projective addition technical receipt
         if: >-
-          matrix.shard == 2 &&
+          matrix.shard == 9 &&
           (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'secp256k1-point-add-proofs'))
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
@@ -2381,7 +2389,7 @@ jobs:
           path: checked/checked-equal-secp256k1-point-add.json
       - name: Validate secp256k1 projective doubling on the seven targets
         if: >-
-          matrix.shard == 2 &&
+          matrix.shard == 9 &&
           (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'secp256k1-point-double-proofs'))
         env:
           EXPECTED_MANIFEST_B64: ${{ vars.SECP256K1_POINT_DOUBLE_EXPECTED_MANIFEST_B64 }}
@@ -2399,7 +2407,7 @@ jobs:
             --output checked/checked-equal-secp256k1-point-double.json
       - name: Publish secp256k1 projective doubling technical receipt
         if: >-
-          matrix.shard == 2 &&
+          matrix.shard == 9 &&
           (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'secp256k1-point-double-proofs'))
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
@@ -2407,7 +2415,7 @@ jobs:
           path: checked/checked-equal-secp256k1-point-double.json
       - name: Validate secp256k1 affine conversion on the seven targets
         if: >-
-          matrix.shard == 2 &&
+          matrix.shard == 9 &&
           (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'secp256k1-point-affine-proofs'))
         env:
           EXPECTED_MANIFEST_B64: ${{ vars.SECP256K1_POINT_AFFINE_EXPECTED_MANIFEST_B64 }}
@@ -2425,7 +2433,7 @@ jobs:
             --output checked/checked-equal-secp256k1-point-affine.json
       - name: Publish secp256k1 affine conversion technical receipt
         if: >-
-          matrix.shard == 2 &&
+          matrix.shard == 9 &&
           (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'secp256k1-point-affine-proofs'))
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
@@ -2433,7 +2441,7 @@ jobs:
           path: checked/checked-equal-secp256k1-point-affine.json
       - name: Validate P-256 point affine conversion on the seven targets
         if: >-
-          matrix.shard == 2 &&
+          matrix.shard == 14 &&
           (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'p256-point-affine-proofs'))
         env:
           EXPECTED_MANIFEST_B64: ${{ vars.P256_POINT_AFFINE_EXPECTED_MANIFEST_B64 }}
@@ -2451,7 +2459,7 @@ jobs:
             --output checked/checked-equal-p256-point-affine.json
       - name: Publish P-256 point affine conversion technical receipt
         if: >-
-          matrix.shard == 2 &&
+          matrix.shard == 14 &&
           (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'p256-point-affine-proofs'))
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
@@ -2459,7 +2467,7 @@ jobs:
           path: checked/checked-equal-p256-point-affine.json
       - name: Validate P-256 point multiplication on the seven targets
         if: >-
-          matrix.shard == 2 &&
+          matrix.shard == 14 &&
           (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'p256-point-mul-proofs'))
         env:
           EXPECTED_MANIFEST_B64: ${{ vars.P256_POINT_MUL_EXPECTED_MANIFEST_B64 }}
@@ -2477,7 +2485,7 @@ jobs:
             --output checked/checked-equal-p256-point-mul.json
       - name: Publish P-256 point multiplication technical receipt
         if: >-
-          matrix.shard == 2 &&
+          matrix.shard == 14 &&
           (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'p256-point-mul-proofs'))
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
@@ -2485,7 +2493,7 @@ jobs:
           path: checked/checked-equal-p256-point-mul.json
       - name: Validate P-256 public key on the seven targets
         if: >-
-          matrix.shard == 2 &&
+          matrix.shard == 14 &&
           (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'p256-public-key-proofs'))
         env:
           EXPECTED_MANIFEST_B64: ${{ vars.P256_PUBLIC_KEY_EXPECTED_MANIFEST_B64 }}
@@ -2503,7 +2511,7 @@ jobs:
             --output checked/checked-equal-p256-public-key.json
       - name: Publish P-256 public key technical receipt
         if: >-
-          matrix.shard == 2 &&
+          matrix.shard == 14 &&
           (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'p256-public-key-proofs'))
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
@@ -2687,7 +2695,7 @@ jobs:
           path: checked/checked-equal-chacha20-block.json
       - name: Validate BLS quadratic-extension Montgomery multiplication on the seven targets
         if: >-
-          matrix.shard == 2 &&
+          matrix.shard == 15 &&
           (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'bls-fp2-mul-proofs'))
         env:
           EXPECTED_MANIFEST_B64: ${{ vars.BLS_FP2_MUL_EXPECTED_MANIFEST_B64 }}
@@ -2705,7 +2713,7 @@ jobs:
             --output checked/checked-equal-bls-fp2-mul.json
       - name: Publish BLS quadratic-extension Montgomery multiplication technical receipt
         if: >-
-          matrix.shard == 2 &&
+          matrix.shard == 15 &&
           (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'bls-fp2-mul-proofs'))
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
@@ -2902,7 +2910,7 @@ jobs:
           path: checked/checked-equal-bls-fp-inverse.json
       - name: Validate BLS Fp2 inversion on all thirteen profiles
         if: >-
-          matrix.shard == 2 &&
+          matrix.shard == 15 &&
           (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'bls-fp2-inverse-proofs'))
         env:
           SOURCE_DATE_EPOCH: "0"
@@ -2925,7 +2933,7 @@ jobs:
             --output checked/checked-equal-bls-fp2-inverse.json
       - name: Publish BLS Fp2 inversion technical receipt
         if: >-
-          matrix.shard == 2 &&
+          matrix.shard == 15 &&
           (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'bls-fp2-inverse-proofs'))
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
@@ -3109,7 +3117,7 @@ jobs:
           path: checked/checked-equal-bls-psi.json
       - name: Validate BLS degree-six field inversion on all thirteen profiles
         if: >-
-          matrix.shard == 2 &&
+          matrix.shard == 15 &&
           (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'bls-fp6-inverse-proofs'))
         env:
           SOURCE_DATE_EPOCH: "0"
@@ -3132,7 +3140,7 @@ jobs:
             --output checked/checked-equal-bls-fp6-inverse.json
       - name: Publish BLS degree-six field inversion technical receipt
         if: >-
-          matrix.shard == 2 &&
+          matrix.shard == 15 &&
           (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'bls-fp6-inverse-proofs'))
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
@@ -3140,7 +3148,7 @@ jobs:
           path: checked/checked-equal-bls-fp6-inverse.json
       - name: Validate BLS degree-twelve field inversion on all thirteen profiles
         if: >-
-          matrix.shard == 3 &&
+          matrix.shard == 15 &&
           (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'bls-fp12-inverse-proofs'))
         env:
           SOURCE_DATE_EPOCH: "0"
@@ -3163,7 +3171,7 @@ jobs:
             --output checked/checked-equal-bls-fp12-inverse.json
       - name: Publish BLS degree-twelve field inversion technical receipt
         if: >-
-          matrix.shard == 3 &&
+          matrix.shard == 15 &&
           (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'bls-fp12-inverse-proofs'))
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
@@ -3171,7 +3179,7 @@ jobs:
           path: checked/checked-equal-bls-fp12-inverse.json
       - name: Validate BLS Fp2 square root on all thirteen profiles
         if: >-
-          matrix.shard == 3 &&
+          matrix.shard == 15 &&
           (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'bls-fp2-sqrt-proofs'))
         env:
           SOURCE_DATE_EPOCH: "0"
@@ -3194,7 +3202,7 @@ jobs:
             --output checked/checked-equal-bls-fp2-sqrt.json
       - name: Publish BLS Fp2 square root technical receipt
         if: >-
-          matrix.shard == 3 &&
+          matrix.shard == 15 &&
           (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'bls-fp2-sqrt-proofs'))
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
@@ -3442,7 +3450,7 @@ jobs:
 
       - name: Validate BLS degree-six field multiplication on all thirteen profiles
         if: >-
-          matrix.shard == 0 &&
+          matrix.shard == 12 &&
           (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'bls-fp6-mul-proofs'))
         env:
           SOURCE_DATE_EPOCH: "0"
@@ -3465,7 +3473,7 @@ jobs:
             --output checked/checked-equal-bls-fp6-mul.json
       - name: Publish BLS Fp6 Montgomery multiplication technical receipt
         if: >-
-          matrix.shard == 0 &&
+          matrix.shard == 12 &&
           (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'bls-fp6-mul-proofs'))
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
@@ -3474,7 +3482,7 @@ jobs:
 
       - name: Validate BLS degree-twelve field multiplication on all thirteen profiles
         if: >-
-          matrix.shard == 2 &&
+          matrix.shard == 12 &&
           (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'bls-fp12-mul-proofs'))
         env:
           SOURCE_DATE_EPOCH: "0"
@@ -3497,7 +3505,7 @@ jobs:
             --output checked/checked-equal-bls-fp12-mul.json
       - name: Publish BLS Fp12 Montgomery multiplication technical receipt
         if: >-
-          matrix.shard == 2 &&
+          matrix.shard == 12 &&
           (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'bls-fp12-mul-proofs'))
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
@@ -3506,7 +3514,7 @@ jobs:
 
       - name: Validate BLS degree-twelve field squaring on all thirteen profiles
         if: >-
-          matrix.shard == 3 &&
+          matrix.shard == 12 &&
           (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'bls-fp12-square-proofs'))
         env:
           SOURCE_DATE_EPOCH: "0"
@@ -3529,7 +3537,7 @@ jobs:
             --output checked/checked-equal-bls-fp12-square.json
       - name: Publish BLS Fp12 Montgomery squaring technical receipt
         if: >-
-          matrix.shard == 3 &&
+          matrix.shard == 12 &&
           (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'bls-fp12-square-proofs'))
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
@@ -3538,7 +3546,7 @@ jobs:
 
       - name: Validate BLS degree-twelve field sparse line multiplication on all thirteen profiles
         if: >-
-          matrix.shard == 0 &&
+          matrix.shard == 12 &&
           (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'bls-fp12-mul-line-proofs'))
         env:
           SOURCE_DATE_EPOCH: "0"
@@ -3561,7 +3569,7 @@ jobs:
             --output checked/checked-equal-bls-fp12-mul-line.json
       - name: Publish BLS Fp12 Montgomery line multiplication technical receipt
         if: >-
-          matrix.shard == 0 &&
+          matrix.shard == 12 &&
           (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'bls-fp12-mul-line-proofs'))
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
@@ -3570,7 +3578,7 @@ jobs:
 
       - name: Validate BLS degree-twelve field cyclotomic squaring on all thirteen profiles
         if: >-
-          matrix.shard == 2 &&
+          matrix.shard == 10 &&
           (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'bls-fp12-cyclotomic-square-proofs'))
         env:
           SOURCE_DATE_EPOCH: "0"
@@ -3593,7 +3601,7 @@ jobs:
             --output checked/checked-equal-bls-fp12-cyclotomic-square.json
       - name: Publish BLS Fp12 cyclotomic squaring technical receipt
         if: >-
-          matrix.shard == 2 &&
+          matrix.shard == 10 &&
           (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'bls-fp12-cyclotomic-square-proofs'))
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
@@ -3602,7 +3610,7 @@ jobs:
 
       - name: Validate BLS degree-twelve field final exponentiation on all thirteen profiles
         if: >-
-          matrix.shard == 1 &&
+          matrix.shard == 10 &&
           (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'bls-final-exponentiation-proofs'))
         env:
           SOURCE_DATE_EPOCH: "0"
@@ -3625,7 +3633,7 @@ jobs:
             --output checked/checked-equal-bls-final-exponentiation.json
       - name: Publish BLS Fp12 final exponentiation technical receipt
         if: >-
-          matrix.shard == 1 &&
+          matrix.shard == 10 &&
           (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'bls-final-exponentiation-proofs'))
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
@@ -3634,7 +3642,7 @@ jobs:
 
       - name: Validate BLS public key derivation on all thirteen profiles
         if: >-
-          matrix.shard == 1 &&
+          matrix.shard == 11 &&
           (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'bls-sk-to-pk-proofs'))
         env:
           SOURCE_DATE_EPOCH: "0"
@@ -3657,7 +3665,7 @@ jobs:
             --output checked/checked-equal-bls-sk-to-pk.json
       - name: Publish BLS public key derivation technical receipt
         if: >-
-          matrix.shard == 1 &&
+          matrix.shard == 11 &&
           (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'bls-sk-to-pk-proofs'))
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
@@ -3666,7 +3674,7 @@ jobs:
 
       - name: Validate BLS G2 isogeny on all thirteen profiles
         if: >-
-          matrix.shard == 1 &&
+          matrix.shard == 11 &&
           (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'bls-iso-map-g2-proofs'))
         env:
           SOURCE_DATE_EPOCH: "0"
@@ -3689,7 +3697,7 @@ jobs:
             --output checked/checked-equal-bls-iso-map-g2.json
       - name: Publish BLS G2 isogeny technical receipt
         if: >-
-          matrix.shard == 1 &&
+          matrix.shard == 11 &&
           (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'bls-iso-map-g2-proofs'))
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
@@ -3698,7 +3706,7 @@ jobs:
 
       - name: Validate BLS SWU polynomial on all thirteen profiles
         if: >-
-          matrix.shard == 1 &&
+          matrix.shard == 11 &&
           (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'bls-swu-g-proofs'))
         env:
           SOURCE_DATE_EPOCH: "0"
@@ -3721,7 +3729,7 @@ jobs:
             --output checked/checked-equal-bls-swu-g.json
       - name: Publish BLS SWU polynomial technical receipt
         if: >-
-          matrix.shard == 1 &&
+          matrix.shard == 11 &&
           (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'bls-swu-g-proofs'))
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
@@ -3730,7 +3738,7 @@ jobs:
 
       - name: Validate BLS degree-twelve field cyclotomic exponentiation on all thirteen profiles
         if: >-
-          matrix.shard == 1 &&
+          matrix.shard == 10 &&
           (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'bls-fp12-cyclotomic-pow-proofs'))
         env:
           SOURCE_DATE_EPOCH: "0"
@@ -3753,7 +3761,7 @@ jobs:
             --output checked/checked-equal-bls-fp12-cyclotomic-pow.json
       - name: Publish BLS Fp12 cyclotomic exponentiation technical receipt
         if: >-
-          matrix.shard == 1 &&
+          matrix.shard == 10 &&
           (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'bls-fp12-cyclotomic-pow-proofs'))
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
@@ -3762,7 +3770,7 @@ jobs:
 
       - name: Validate BLS degree-twelve field Frobenius on all thirteen profiles
         if: >-
-          matrix.shard == 0 &&
+          matrix.shard == 12 &&
           (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'bls-fp12-frobenius-proofs'))
         env:
           SOURCE_DATE_EPOCH: "0"
@@ -3785,7 +3793,7 @@ jobs:
             --output checked/checked-equal-bls-fp12-frobenius.json
       - name: Publish BLS Fp12 Montgomery Frobenius technical receipt
         if: >-
-          matrix.shard == 0 &&
+          matrix.shard == 12 &&
           (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'bls-fp12-frobenius-proofs'))
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
@@ -4950,7 +4958,7 @@ jobs:
     needs: check-external-pin
     runs-on: ubuntu-24.04
     steps:
-      - name: Download the four verified shards
+      - name: Download all verified shards
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
         with:
           pattern: verified-lean-shard-*
@@ -4964,8 +4972,8 @@ jobs:
 
           directory = Path('shards')
           shards = sorted(directory.iterdir())
-          if [shard.name for shard in shards] != [f'verified-lean-shard-{i}' for i in range(8)]:
-              raise SystemExit('The expected four verified shards are required')
+          if [shard.name for shard in shards] != sorted(f'verified-lean-shard-{i}' for i in range(16)):
+              raise SystemExit('All 16 verified shards are required')
           producers = {tuple((shard / 'producer').read_text().splitlines()) for shard in shards}
           if len(producers) != 1 or len(next(iter(producers))) != 2:
               raise SystemExit('The shards selected different producers')
