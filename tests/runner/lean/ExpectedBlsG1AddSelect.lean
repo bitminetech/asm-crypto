@@ -23,7 +23,7 @@ open Crypto.BlsG1AddSelect.ARM64
 open Arm64 (State)
 open Crypto.Poly1305 (Word)
 open Crypto.ARM64.Imported (InstructionObservation observedAccessEvent)
-open Crypto.BlsG1Add.ARM64 (Image imageRegion onePool selectorBase)
+open Crypto.BlsG1Add.Standard.ARM64 (Image imageRegion onePool selectorBase)
 
 example (s : State) :
     layout s = ⟨s.readReg64 .x0,s.readReg64 .x1,s.readReg64 .x2+576#64,s.readReg64 .x2⟩ := rfl
@@ -117,7 +117,7 @@ open Crypto.RISCV64 (CPU Addr Reg Access memoryEvent)
 open Crypto.RISCV64.SailPort
 open Crypto.P256.ModAdd.RISCV64.Linked (SailRun Replay)
 open Crypto.BlsG1Add (riscvSelectInstructions)
-open Crypto.BlsG1Add.RISCV64 (ReadWindow WriteWindow)
+open Crypto.BlsG1Add.Standard.RISCV64 (ReadWindow WriteWindow)
 
 example (s : CPU) :
     layout s = ⟨s.reg 10,s.reg 11,s.reg 12+576#64,s.reg 12⟩ := rfl
@@ -212,7 +212,7 @@ open Crypto.X86_64.FieldReplay (loaded)
 open Crypto.X86_64.Linked (LinkedSchedule LinkedReplay)
 open Crypto.Keccak256 (byteLength)
 open Crypto.BlsG1Add (x86SelectInstructions)
-open Crypto.BlsG1Add.X86_64 (CanRead CanWrite)
+open Crypto.BlsG1Add.Standard.X86_64 (CanRead CanWrite)
 
 example (s : Cpu) :
     layout s = ⟨s.regs.get .rdi,s.regs.get .rsi,s.regs.get .rdx+576#64,s.regs.get .rdx⟩ := rfl

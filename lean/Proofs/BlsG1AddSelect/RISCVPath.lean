@@ -1,5 +1,5 @@
 import Proofs.BlsG1AddSelect.RISCVImage
-import Proofs.BlsG1Add.RISCVSelectDone
+import Proofs.BlsG1Add.RISCVStandardSelectDone
 
 set_option autoImplicit false
 set_option maxRecDepth 22000
@@ -15,7 +15,8 @@ open Crypto.BlsFpNeg (Words)
 open Crypto.BlsFpNeg.ARM64 (readWords)
 open Crypto.BlsG1Add (riscvSelectInstructions mask)
 open Crypto.BlsG1Add.ARM64 (storeWords infinityWord reads_after_stores writes_after_stores)
-open Crypto.BlsG1Add.RISCV64 hiding Path scan_path run_probe run_probes fill_path fill_setup_path loop_setup_path
+open Crypto.BlsG1Add.RISCV64 (exact_iteration iterationCode)
+open Crypto.BlsG1Add.Standard.RISCV64 hiding Path scan_path run_probe run_probes fill_path fill_setup_path loop_setup_path
   selected_iteration loop_path selector_ret_path
 
 /- The local entry has only the selector image mapped. Use its already checked

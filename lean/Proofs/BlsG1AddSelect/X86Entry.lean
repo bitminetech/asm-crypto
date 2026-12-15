@@ -1,6 +1,6 @@
 import Proofs.BlsG1AddSelect.Inputs
 import Proofs.BlsG1AddSelect.X86Image
-import Proofs.BlsG1Add.X86SelectorEntry
+import Proofs.BlsG1Add.X86StandardSelectorEntry
 
 set_option autoImplicit false
 set_option maxRecDepth 19000
@@ -12,7 +12,7 @@ open Crypto.X86_64 (Event byteView)
 open Crypto.X86_64.FieldReplay (loaded)
 open Crypto.X86_64.Linked (LinkedReplay CodeAuthority)
 open Crypto.BlsG1Add (x86SelectInstructions)
-open Crypto.BlsG1Add.X86_64 (selectorSaved selectorEnter selectorEntered SelectorEntry selector_entry
+open Crypto.BlsG1Add.Standard.X86_64 (selectorSaved selectorEnter selectorEntered SelectorEntry selector_entry
   selector_enter_code push_grants CanRead CanWrite wrapperEvents)
 open Crypto.HMACSHA256.X86_64 (ScopedAuthority savedBase pushedMemory frame_saved_outside)
 open Crypto.Poly1305.X86_64 (callerEnter)

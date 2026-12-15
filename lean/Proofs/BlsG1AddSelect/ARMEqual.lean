@@ -14,7 +14,9 @@ open Crypto.ARM64.Imported Crypto.Baseline
 open Crypto.Poly1305 (Word)
 open Crypto.HMACSHA256 (BorrowedNative)
 open Crypto.HMACSHA256.ARM64 (decodedEvents)
-open Crypto.BlsG1Add.ARM64 hiding Invocation layout scopeAt
+open Crypto.BlsG1Add.ARM64 (loopSetup materialize poolLoad predicateCode selectionIteration
+  selectorEntryCode selectorReturnCode)
+open Crypto.BlsG1Add.Standard.ARM64 hiding Invocation scopeAt
 open Crypto.BlsG1Double (pointRegion pointValue)
 open Crypto.BlsG1Double.ARM64 (protectedRegister)
 

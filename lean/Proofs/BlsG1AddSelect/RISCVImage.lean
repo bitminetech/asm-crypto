@@ -1,4 +1,4 @@
-import Proofs.BlsG1Add.RISCVRunSite
+import Proofs.BlsG1Add.RISCVStandardRunSite
 
 set_option autoImplicit false
 

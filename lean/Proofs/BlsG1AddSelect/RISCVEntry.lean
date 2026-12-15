@@ -12,7 +12,7 @@ open Crypto.BlsG1Double (pointRegion pointValue coordinates)
 open Crypto.BlsFpNeg (modulus)
 open Crypto.BlsFpNeg.ARM64 (readWords)
 open Crypto.BlsG1Add (riscvSelectInstructions)
-open Crypto.BlsG1Add.RISCV64 hiding Invocation layout scopeAt Ready Path probe_rights prepare_selector
+open Crypto.BlsG1Add.Standard.RISCV64 hiding Invocation layout scopeAt Ready Path probe_rights prepare_selector
   run_probes fill_setup_path loop_setup_path fill_path
 open Crypto.HMACSHA256.RISCV64 (ScopedPermissions)
 open Crypto.AES128CTR.RISCV64 (observations)

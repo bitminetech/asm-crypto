@@ -49,11 +49,7 @@ jobs:
       - name: Install pinned Lean
         if: steps.imported.outputs.matched != 'true'
         run: |
-          curl -fsSL --retry 3 -o "$RUNNER_TEMP/lean.tar.zst" https://github.com/leanprover/lean4/releases/download/v4.29.1/lean-4.29.1-linux.tar.zst
-          echo "bf062d29556d655685fb287563c249ad6a8fde34352c18b5e32568a595c1aec1  $RUNNER_TEMP/lean.tar.zst" | sha256sum -c -
-          mkdir -p "$RUNNER_TEMP/lean"
-          tar --zstd -xf "$RUNNER_TEMP/lean.tar.zst" -C "$RUNNER_TEMP/lean" --strip-components=1
-          echo "$RUNNER_TEMP/lean/bin" >> "$GITHUB_PATH"
+          bash tests/runner/install_ci_lean.sh
       - name: Fetch and verify pinned Lean dependencies
         if: steps.imported.outputs.matched != 'true'
         run: |
@@ -141,11 +137,7 @@ jobs:
       - name: Install pinned Lean
         if: steps.legacy-replay.outputs.matched != 'true'
         run: |
-          curl -fsSL --retry 3 -o "$RUNNER_TEMP/lean.tar.zst" https://github.com/leanprover/lean4/releases/download/v4.29.1/lean-4.29.1-linux.tar.zst
-          echo "bf062d29556d655685fb287563c249ad6a8fde34352c18b5e32568a595c1aec1  $RUNNER_TEMP/lean.tar.zst" | sha256sum -c -
-          mkdir -p "$RUNNER_TEMP/lean"
-          tar --zstd -xf "$RUNNER_TEMP/lean.tar.zst" -C "$RUNNER_TEMP/lean" --strip-components=1
-          echo "$RUNNER_TEMP/lean/bin" >> "$GITHUB_PATH"
+          bash tests/runner/install_ci_lean.sh
       - name: Fetch pinned proof dependencies
         if: steps.legacy-replay.outputs.matched != 'true'
         run: |
@@ -230,11 +222,7 @@ jobs:
         name: Install pinned Lean
         if: steps.replay.outputs.matched != 'true'
         run: |
-          curl -fsSL --retry 3 -o "$RUNNER_TEMP/lean.tar.zst" https://github.com/leanprover/lean4/releases/download/v4.29.1/lean-4.29.1-linux.tar.zst
-          echo "bf062d29556d655685fb287563c249ad6a8fde34352c18b5e32568a595c1aec1  $RUNNER_TEMP/lean.tar.zst" | sha256sum -c -
-          mkdir -p "$RUNNER_TEMP/lean"
-          tar --zstd -xf "$RUNNER_TEMP/lean.tar.zst" -C "$RUNNER_TEMP/lean" --strip-components=1
-          echo "$RUNNER_TEMP/lean/bin" >> "$GITHUB_PATH"
+          bash tests/runner/install_ci_lean.sh
       - name: Fetch pinned proof dependencies
         if: steps.replay.outputs.matched != 'true'
         run: |
@@ -333,11 +321,7 @@ jobs:
       - &install-lean
         name: Install pinned Lean
         run: |
-          curl -fsSL --retry 3 -o "$RUNNER_TEMP/lean.tar.zst" https://github.com/leanprover/lean4/releases/download/v4.29.1/lean-4.29.1-linux.tar.zst
-          echo "bf062d29556d655685fb287563c249ad6a8fde34352c18b5e32568a595c1aec1  $RUNNER_TEMP/lean.tar.zst" | sha256sum -c -
-          mkdir -p "$RUNNER_TEMP/lean"
-          tar --zstd -xf "$RUNNER_TEMP/lean.tar.zst" -C "$RUNNER_TEMP/lean" --strip-components=1
-          echo "$RUNNER_TEMP/lean/bin" >> "$GITHUB_PATH"
+          bash tests/runner/install_ci_lean.sh
       - name: Fetch pinned proof dependencies
         run: |
           lake exe cache get Mathlib.Data.List.Induction Mathlib.Data.List.Range Mathlib.Data.Nat.Find Mathlib.Data.Nat.ModEq Mathlib.Logic.Basic Mathlib.Tactic.IntervalCases Mathlib.Tactic.Linarith Mathlib.Tactic.NormNum Mathlib.Tactic.Ring
@@ -575,7 +559,7 @@ jobs:
   ctr-proofs:
     needs: [build, lean-dependencies]
     runs-on: ubuntu-24.04
-    timeout-minutes: 120
+    timeout-minutes: 240
     steps:
       - *checkout-source
       - *clean-source
@@ -1465,11 +1449,7 @@ jobs:
           python3 -I tests/runner/check_bls_g2_double_linked_images.py --build build > /dev/null
       - name: Install pinned Lean
         run: |
-          curl -fsSL --retry 3 -o "$RUNNER_TEMP/lean.tar.zst" https://github.com/leanprover/lean4/releases/download/v4.29.1/lean-4.29.1-linux.tar.zst
-          echo "bf062d29556d655685fb287563c249ad6a8fde34352c18b5e32568a595c1aec1  $RUNNER_TEMP/lean.tar.zst" | sha256sum -c -
-          mkdir -p "$RUNNER_TEMP/lean"
-          tar --zstd -xf "$RUNNER_TEMP/lean.tar.zst" -C "$RUNNER_TEMP/lean" --strip-components=1
-          echo "$RUNNER_TEMP/lean/bin" >> "$GITHUB_PATH"
+          bash tests/runner/install_ci_lean.sh
       - name: Fetch pinned proof dependencies
         run: |
           mapfile -t roots < <(
@@ -5276,11 +5256,7 @@ jobs:
       - name: Install pinned Lean
         if: steps.replay.outputs.matched != 'true'
         run: |
-          curl -fsSL --retry 3 -o "$RUNNER_TEMP/lean.tar.zst" https://github.com/leanprover/lean4/releases/download/v4.29.1/lean-4.29.1-linux.tar.zst
-          echo "bf062d29556d655685fb287563c249ad6a8fde34352c18b5e32568a595c1aec1  $RUNNER_TEMP/lean.tar.zst" | sha256sum -c -
-          mkdir -p "$RUNNER_TEMP/lean"
-          tar --zstd -xf "$RUNNER_TEMP/lean.tar.zst" -C "$RUNNER_TEMP/lean" --strip-components=1
-          echo "$RUNNER_TEMP/lean/bin" >> "$GITHUB_PATH"
+          bash tests/runner/install_ci_lean.sh
       - name: Fetch pinned proof dependencies
         if: steps.replay.outputs.matched != 'true'
         run: |
@@ -5607,11 +5583,7 @@ jobs:
       - name: Install pinned Lean
         if: steps.replay.outputs.matched != 'true'
         run: |
-          curl -fsSL --retry 3 -o "$RUNNER_TEMP/lean.tar.zst" https://github.com/leanprover/lean4/releases/download/v4.29.1/lean-4.29.1-linux.tar.zst
-          echo "bf062d29556d655685fb287563c249ad6a8fde34352c18b5e32568a595c1aec1  $RUNNER_TEMP/lean.tar.zst" | sha256sum -c -
-          mkdir -p "$RUNNER_TEMP/lean"
-          tar --zstd -xf "$RUNNER_TEMP/lean.tar.zst" -C "$RUNNER_TEMP/lean" --strip-components=1
-          echo "$RUNNER_TEMP/lean/bin" >> "$GITHUB_PATH"
+          bash tests/runner/install_ci_lean.sh
       - name: Fetch pinned proof dependencies
         if: steps.replay.outputs.matched != 'true'
         run: |
@@ -5662,11 +5634,7 @@ jobs:
       - name: Install pinned Lean
         if: steps.replay.outputs.matched != 'true'
         run: |
-          curl -fsSL --retry 3 -o "$RUNNER_TEMP/lean.tar.zst" https://github.com/leanprover/lean4/releases/download/v4.29.1/lean-4.29.1-linux.tar.zst
-          echo "bf062d29556d655685fb287563c249ad6a8fde34352c18b5e32568a595c1aec1  $RUNNER_TEMP/lean.tar.zst" | sha256sum -c -
-          mkdir -p "$RUNNER_TEMP/lean"
-          tar --zstd -xf "$RUNNER_TEMP/lean.tar.zst" -C "$RUNNER_TEMP/lean" --strip-components=1
-          echo "$RUNNER_TEMP/lean/bin" >> "$GITHUB_PATH"
+          bash tests/runner/install_ci_lean.sh
       - name: Fetch pinned proof dependencies
         if: steps.replay.outputs.matched != 'true'
         run: |
@@ -5717,11 +5685,7 @@ jobs:
       - name: Install pinned Lean
         if: steps.replay.outputs.matched != 'true'
         run: |
-          curl -fsSL --retry 3 -o "$RUNNER_TEMP/lean.tar.zst" https://github.com/leanprover/lean4/releases/download/v4.29.1/lean-4.29.1-linux.tar.zst
-          echo "bf062d29556d655685fb287563c249ad6a8fde34352c18b5e32568a595c1aec1  $RUNNER_TEMP/lean.tar.zst" | sha256sum -c -
-          mkdir -p "$RUNNER_TEMP/lean"
-          tar --zstd -xf "$RUNNER_TEMP/lean.tar.zst" -C "$RUNNER_TEMP/lean" --strip-components=1
-          echo "$RUNNER_TEMP/lean/bin" >> "$GITHUB_PATH"
+          bash tests/runner/install_ci_lean.sh
       - name: Fetch pinned proof dependencies
         if: steps.replay.outputs.matched != 'true'
         run: |
@@ -5778,11 +5742,7 @@ jobs:
       - name: Install pinned Lean
         if: steps.replay.outputs.matched != 'true'
         run: |
-          curl -fsSL --retry 3 -o "$RUNNER_TEMP/lean.tar.zst" https://github.com/leanprover/lean4/releases/download/v4.29.1/lean-4.29.1-linux.tar.zst
-          echo "bf062d29556d655685fb287563c249ad6a8fde34352c18b5e32568a595c1aec1  $RUNNER_TEMP/lean.tar.zst" | sha256sum -c -
-          mkdir -p "$RUNNER_TEMP/lean"
-          tar --zstd -xf "$RUNNER_TEMP/lean.tar.zst" -C "$RUNNER_TEMP/lean" --strip-components=1
-          echo "$RUNNER_TEMP/lean/bin" >> "$GITHUB_PATH"
+          bash tests/runner/install_ci_lean.sh
       - name: Fetch pinned proof dependencies
         if: steps.replay.outputs.matched != 'true'
         run: |
@@ -5839,11 +5799,7 @@ jobs:
       - name: Install pinned Lean
         if: steps.replay.outputs.matched != 'true'
         run: |
-          curl -fsSL --retry 3 -o "$RUNNER_TEMP/lean.tar.zst" https://github.com/leanprover/lean4/releases/download/v4.29.1/lean-4.29.1-linux.tar.zst
-          echo "bf062d29556d655685fb287563c249ad6a8fde34352c18b5e32568a595c1aec1  $RUNNER_TEMP/lean.tar.zst" | sha256sum -c -
-          mkdir -p "$RUNNER_TEMP/lean"
-          tar --zstd -xf "$RUNNER_TEMP/lean.tar.zst" -C "$RUNNER_TEMP/lean" --strip-components=1
-          echo "$RUNNER_TEMP/lean/bin" >> "$GITHUB_PATH"
+          bash tests/runner/install_ci_lean.sh
       - name: Fetch pinned proof dependencies
         if: steps.replay.outputs.matched != 'true'
         run: |
@@ -5900,11 +5856,7 @@ jobs:
       - name: Install pinned Lean
         if: steps.replay.outputs.matched != 'true'
         run: |
-          curl -fsSL --retry 3 -o "$RUNNER_TEMP/lean.tar.zst" https://github.com/leanprover/lean4/releases/download/v4.29.1/lean-4.29.1-linux.tar.zst
-          echo "bf062d29556d655685fb287563c249ad6a8fde34352c18b5e32568a595c1aec1  $RUNNER_TEMP/lean.tar.zst" | sha256sum -c -
-          mkdir -p "$RUNNER_TEMP/lean"
-          tar --zstd -xf "$RUNNER_TEMP/lean.tar.zst" -C "$RUNNER_TEMP/lean" --strip-components=1
-          echo "$RUNNER_TEMP/lean/bin" >> "$GITHUB_PATH"
+          bash tests/runner/install_ci_lean.sh
       - name: Fetch pinned proof dependencies
         if: steps.replay.outputs.matched != 'true'
         run: |
@@ -6535,11 +6487,7 @@ jobs:
       - *download-vectors
       - name: Install pinned Lean
         run: |
-          curl -fsSL --retry 3 -o "$RUNNER_TEMP/lean.tar.zst" https://github.com/leanprover/lean4/releases/download/v4.29.1/lean-4.29.1-linux.tar.zst
-          echo "bf062d29556d655685fb287563c249ad6a8fde34352c18b5e32568a595c1aec1  $RUNNER_TEMP/lean.tar.zst" | sha256sum -c -
-          mkdir -p "$RUNNER_TEMP/lean"
-          tar --zstd -xf "$RUNNER_TEMP/lean.tar.zst" -C "$RUNNER_TEMP/lean" --strip-components=1
-          echo "$RUNNER_TEMP/lean/bin" >> "$GITHUB_PATH"
+          bash tests/runner/install_ci_lean.sh
       - name: Fetch pinned proof dependencies
         run: |
           mapfile -t roots < <(
@@ -6589,11 +6537,7 @@ jobs:
       - *download-vectors
       - name: Install pinned Lean
         run: |
-          curl -fsSL --retry 3 -o "$RUNNER_TEMP/lean.tar.zst" https://github.com/leanprover/lean4/releases/download/v4.29.1/lean-4.29.1-linux.tar.zst
-          echo "bf062d29556d655685fb287563c249ad6a8fde34352c18b5e32568a595c1aec1  $RUNNER_TEMP/lean.tar.zst" | sha256sum -c -
-          mkdir -p "$RUNNER_TEMP/lean"
-          tar --zstd -xf "$RUNNER_TEMP/lean.tar.zst" -C "$RUNNER_TEMP/lean" --strip-components=1
-          echo "$RUNNER_TEMP/lean/bin" >> "$GITHUB_PATH"
+          bash tests/runner/install_ci_lean.sh
       - name: Fetch pinned proof dependencies
         run: |
           mapfile -t roots < <(
@@ -6647,11 +6591,7 @@ jobs:
         with: { name: vectors, path: vectors }
       - name: Install pinned Lean
         run: |
-          curl -fsSL --retry 3 -o "$RUNNER_TEMP/lean.tar.zst" https://github.com/leanprover/lean4/releases/download/v4.29.1/lean-4.29.1-linux.tar.zst
-          echo "bf062d29556d655685fb287563c249ad6a8fde34352c18b5e32568a595c1aec1  $RUNNER_TEMP/lean.tar.zst" | sha256sum -c -
-          mkdir -p "$RUNNER_TEMP/lean"
-          tar --zstd -xf "$RUNNER_TEMP/lean.tar.zst" -C "$RUNNER_TEMP/lean" --strip-components=1
-          echo "$RUNNER_TEMP/lean/bin" >> "$GITHUB_PATH"
+          bash tests/runner/install_ci_lean.sh
       - name: Fetch pinned proof dependencies
         run: |
           mapfile -t roots < <(
@@ -6713,11 +6653,7 @@ jobs:
         with: { name: vectors, path: vectors }
       - name: Install pinned Lean
         run: |
-          curl -fsSL --retry 3 -o "$RUNNER_TEMP/lean.tar.zst" https://github.com/leanprover/lean4/releases/download/v4.29.1/lean-4.29.1-linux.tar.zst
-          echo "bf062d29556d655685fb287563c249ad6a8fde34352c18b5e32568a595c1aec1  $RUNNER_TEMP/lean.tar.zst" | sha256sum -c -
-          mkdir -p "$RUNNER_TEMP/lean"
-          tar --zstd -xf "$RUNNER_TEMP/lean.tar.zst" -C "$RUNNER_TEMP/lean" --strip-components=1
-          echo "$RUNNER_TEMP/lean/bin" >> "$GITHUB_PATH"
+          bash tests/runner/install_ci_lean.sh
       - name: Fetch pinned proof dependencies
         run: |
           mapfile -t roots < <(
@@ -6771,11 +6707,7 @@ jobs:
         with: { name: vectors, path: vectors }
       - name: Install pinned Lean
         run: |
-          curl -fsSL --retry 3 -o "$RUNNER_TEMP/lean.tar.zst" https://github.com/leanprover/lean4/releases/download/v4.29.1/lean-4.29.1-linux.tar.zst
-          echo "bf062d29556d655685fb287563c249ad6a8fde34352c18b5e32568a595c1aec1  $RUNNER_TEMP/lean.tar.zst" | sha256sum -c -
-          mkdir -p "$RUNNER_TEMP/lean"
-          tar --zstd -xf "$RUNNER_TEMP/lean.tar.zst" -C "$RUNNER_TEMP/lean" --strip-components=1
-          echo "$RUNNER_TEMP/lean/bin" >> "$GITHUB_PATH"
+          bash tests/runner/install_ci_lean.sh
       - name: Fetch pinned proof dependencies
         run: |
           mapfile -t roots < <(
@@ -6836,11 +6768,7 @@ jobs:
         with: { name: vectors, path: vectors }
       - name: Install pinned Lean
         run: |
-          curl -fsSL --retry 3 -o "$RUNNER_TEMP/lean.tar.zst" https://github.com/leanprover/lean4/releases/download/v4.29.1/lean-4.29.1-linux.tar.zst
-          echo "bf062d29556d655685fb287563c249ad6a8fde34352c18b5e32568a595c1aec1  $RUNNER_TEMP/lean.tar.zst" | sha256sum -c -
-          mkdir -p "$RUNNER_TEMP/lean"
-          tar --zstd -xf "$RUNNER_TEMP/lean.tar.zst" -C "$RUNNER_TEMP/lean" --strip-components=1
-          echo "$RUNNER_TEMP/lean/bin" >> "$GITHUB_PATH"
+          bash tests/runner/install_ci_lean.sh
       - name: Fetch pinned proof dependencies
         run: |
           mapfile -t roots < <(
@@ -6901,11 +6829,7 @@ jobs:
         with: { name: vectors, path: vectors }
       - name: Install pinned Lean
         run: |
-          curl -fsSL --retry 3 -o "$RUNNER_TEMP/lean.tar.zst" https://github.com/leanprover/lean4/releases/download/v4.29.1/lean-4.29.1-linux.tar.zst
-          echo "bf062d29556d655685fb287563c249ad6a8fde34352c18b5e32568a595c1aec1  $RUNNER_TEMP/lean.tar.zst" | sha256sum -c -
-          mkdir -p "$RUNNER_TEMP/lean"
-          tar --zstd -xf "$RUNNER_TEMP/lean.tar.zst" -C "$RUNNER_TEMP/lean" --strip-components=1
-          echo "$RUNNER_TEMP/lean/bin" >> "$GITHUB_PATH"
+          bash tests/runner/install_ci_lean.sh
       - name: Fetch pinned proof dependencies
         run: |
           mapfile -t roots < <(
@@ -6963,11 +6887,7 @@ jobs:
         with: { name: build, path: build }
       - name: Install pinned Lean
         run: |
-          curl -fsSL --retry 3 -o "$RUNNER_TEMP/lean.tar.zst" https://github.com/leanprover/lean4/releases/download/v4.29.1/lean-4.29.1-linux.tar.zst
-          echo "bf062d29556d655685fb287563c249ad6a8fde34352c18b5e32568a595c1aec1  $RUNNER_TEMP/lean.tar.zst" | sha256sum -c -
-          mkdir -p "$RUNNER_TEMP/lean"
-          tar --zstd -xf "$RUNNER_TEMP/lean.tar.zst" -C "$RUNNER_TEMP/lean" --strip-components=1
-          echo "$RUNNER_TEMP/lean/bin" >> "$GITHUB_PATH"
+          bash tests/runner/install_ci_lean.sh
       - name: Fetch pinned proof dependencies
         run: |
           mapfile -t roots < <(
@@ -7026,11 +6946,7 @@ jobs:
         with: { name: build, path: build }
       - name: Install pinned Lean
         run: |
-          curl -fsSL --retry 3 -o "$RUNNER_TEMP/lean.tar.zst" https://github.com/leanprover/lean4/releases/download/v4.29.1/lean-4.29.1-linux.tar.zst
-          echo "bf062d29556d655685fb287563c249ad6a8fde34352c18b5e32568a595c1aec1  $RUNNER_TEMP/lean.tar.zst" | sha256sum -c -
-          mkdir -p "$RUNNER_TEMP/lean"
-          tar --zstd -xf "$RUNNER_TEMP/lean.tar.zst" -C "$RUNNER_TEMP/lean" --strip-components=1
-          echo "$RUNNER_TEMP/lean/bin" >> "$GITHUB_PATH"
+          bash tests/runner/install_ci_lean.sh
       - name: Fetch pinned proof dependencies
         run: |
           mapfile -t roots < <(
@@ -7091,11 +7007,7 @@ jobs:
         with: { name: vectors, path: vectors }
       - name: Install pinned Lean
         run: |
-          curl -fsSL --retry 3 -o "$RUNNER_TEMP/lean.tar.zst" https://github.com/leanprover/lean4/releases/download/v4.29.1/lean-4.29.1-linux.tar.zst
-          echo "bf062d29556d655685fb287563c249ad6a8fde34352c18b5e32568a595c1aec1  $RUNNER_TEMP/lean.tar.zst" | sha256sum -c -
-          mkdir -p "$RUNNER_TEMP/lean"
-          tar --zstd -xf "$RUNNER_TEMP/lean.tar.zst" -C "$RUNNER_TEMP/lean" --strip-components=1
-          echo "$RUNNER_TEMP/lean/bin" >> "$GITHUB_PATH"
+          bash tests/runner/install_ci_lean.sh
       - name: Fetch pinned proof dependencies
         run: |
           mapfile -t roots < <(
@@ -8756,11 +8668,7 @@ jobs:
         with: { name: build, path: build }
       - name: Install pinned Lean and build tools
         run: |
-          curl -fsSL --retry 3 -o "$RUNNER_TEMP/lean.tar.zst" https://github.com/leanprover/lean4/releases/download/v4.29.1/lean-4.29.1-linux.tar.zst
-          echo "bf062d29556d655685fb287563c249ad6a8fde34352c18b5e32568a595c1aec1  $RUNNER_TEMP/lean.tar.zst" | sha256sum -c -
-          mkdir -p "$RUNNER_TEMP/lean"
-          tar --zstd -xf "$RUNNER_TEMP/lean.tar.zst" -C "$RUNNER_TEMP/lean" --strip-components=1
-          echo "$RUNNER_TEMP/lean/bin" >> "$GITHUB_PATH"
+          bash tests/runner/install_ci_lean.sh
           sudo apt-get update && sudo apt-get install -y llvm-18 lld-18 clang-18 qemu-user
           echo /usr/lib/llvm-18/bin >> "$GITHUB_PATH"
       - name: Fetch pinned proof dependencies

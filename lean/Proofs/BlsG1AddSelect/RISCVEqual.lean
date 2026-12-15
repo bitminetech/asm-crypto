@@ -18,7 +18,8 @@ open Crypto.P256.ModAdd.RISCV64.Linked (SailRun)
 open Crypto.HMACSHA256 (BorrowedNative)
 open Crypto.HMACSHA256.RISCV64 (within_scope)
 open Crypto.BlsG1Add (riscvSelectInstructions)
-open Crypto.BlsG1Add.RISCV64 hiding Invocation layout scopeAt Path firstPoint secondPoint
+open Crypto.BlsG1Add.RISCV64 (iterationCode selector_sail)
+open Crypto.BlsG1Add.Standard.RISCV64 hiding Invocation layout scopeAt Path firstPoint secondPoint
 open Crypto.ARM64.Imported (caller_region_contains_offset canExec_cells_eq)
 open Crypto.Keccak256 (byteLength)
 open Crypto.Poly1305.RISCV64 (PublicFlow)

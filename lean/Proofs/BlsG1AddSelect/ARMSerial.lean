@@ -1,5 +1,5 @@
 import Proofs.BlsG1AddSelect.ARMEntry
-import Proofs.BlsG1Add.ARMPlatform
+import Proofs.BlsG1Add.ARMStandardPlatform
 
 open Crypto.ChaCha20.ARM64 (execute)
 
@@ -13,7 +13,10 @@ open Arm64 (State)
 open Crypto.ARM64.Imported Crypto.Baseline
 open Crypto.Poly1305 (Word)
 open Crypto.BlsG1Add (project polynomial)
-open Crypto.BlsG1Add.ARM64 hiding Invocation layout scopeAt
+open Crypto.BlsG1Add.ARM64 (PredicateFacts SelectorPrepared SelectorValues boolWord destination
+  doubleCandidate generalCandidate infinityCandidate originalFirst originalSecond poolEntry poolPtr
+  predicate_facts predicates readInfluence readyLoop selectLoop selectorEntryCode)
+open Crypto.BlsG1Add.Standard.ARM64 hiding Invocation scopeAt
 open Crypto.BlsG1Double (pointRegion pointValue coordinates decode readPoint)
 open Crypto.BlsFp6Mul (fromFp)
 open Crypto.BlsFp12Conjugate (slice slice_valid slices_disjoint)

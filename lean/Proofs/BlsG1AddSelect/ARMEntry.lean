@@ -1,5 +1,5 @@
 import Proofs.BlsG1AddSelect.Inputs
-import Proofs.BlsG1Add.ARMSelectorTrace
+import Proofs.BlsG1Add.ARMStandardSelectorTrace
 
 set_option autoImplicit false
 set_option maxRecDepth 19000
@@ -10,7 +10,9 @@ namespace Crypto.BlsG1AddSelect.ARM64
 open Arm64 (State)
 open Crypto.ARM64.Imported Crypto.Baseline
 open Crypto.Poly1305 (Word)
-open Crypto.BlsG1Add.ARM64 hiding Invocation layout scopeAt
+open Crypto.BlsG1Add.ARM64 (Candidate FillRights PredicateFacts PredicateRights SelectionRights
+  SelectorPrepared destination infinityDst locate_pool poolEntry poolPtr pool_position predicates readyLoop)
+open Crypto.BlsG1Add.Standard.ARM64 hiding Invocation scopeAt
 open Crypto.BlsG1Double (pointRegion)
 open Crypto.BlsFpNeg (modulus)
 open Crypto.BlsFpNeg.ARM64 (readWords)

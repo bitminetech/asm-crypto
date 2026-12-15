@@ -1,6 +1,7 @@
 #!/bin/sh
 # Run with the pinned Lean toolchain, all seven target builds and the generated vectors.
 set -eu
+ulimit -s 524288
 cd "$(dirname "$0")/../.."
 vectors=${1:?AES-128-CTR vector directory is required}
 output=build/verification
@@ -19,6 +20,6 @@ lake env lean --run tests/runner/lean/AES128CTRVectors.lean \
 lake env lean tests/runner/lean/CheckAES128CTR.lean > "$output/aes128-ctr-axioms.log"
 lake env lean tests/runner/lean/CheckAES128Core.lean > "$output/aes128-core-axioms.log"
 echo "Replaying AES-128-CTR and AES-128 core statements and their dependencies in a fresh kernel"
-python3 -I tests/runner/replay_audited_proofs.py Proofs.AES128Core "$output/aes128-ctr-axioms.log" "$output/aes128-core-axioms.log" > "$output/aes128-ctr-kernel.log" 2>&1
+python3 -I tests/runner/replay_audited_proofs.py --lean-thread-stack-kb 400000 Proofs.AES128Core "$output/aes128-ctr-axioms.log" "$output/aes128-core-axioms.log" > "$output/aes128-ctr-kernel.log" 2>&1
 python3 -I tests/runner/hmac_equal.py report --ctr
 python3 -I tests/runner/hmac_equal.py report --aes-core

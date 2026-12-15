@@ -22,7 +22,8 @@ open Crypto.X86_64.FieldReplay (loaded)
 open Crypto.BlsFp12Conjugate (slice_inside)
 open Crypto.Keccak256 (byteLength)
 open Crypto.HMACSHA256.X86_64 (ScopedAuthority)
-open Crypto.BlsG1Add.X86_64 (CanRead CanWrite point_agrees wrapperEvents loopTrace checkedLoop selectorTrace selectorOut selectorEnter
+open Crypto.BlsG1Add.X86_64 (checkedLoop)
+open Crypto.BlsG1Add.Standard.X86_64 (CanRead CanWrite point_agrees wrapperEvents loopTrace selectorTrace selectorOut selectorEnter
   selectorRelease Probe materialize probesTrace)
 
 /-- Bytes accessible to the selector, with the exact writable workspace windows. -/

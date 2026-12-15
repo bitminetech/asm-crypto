@@ -1,5 +1,5 @@
 import Proofs.BlsG1AddSelect.X86Prepare
-import Proofs.BlsG1Add.X86Output
+import Proofs.BlsG1Add.X86StandardOutput
 import Proofs.BlsG1Add.ARMInfinityValue
 
 set_option autoImplicit false
@@ -23,7 +23,7 @@ open Crypto.ARM64.Imported (caller_region_contains_offset caller_outside_delta r
 open Crypto.HMACSHA256.ARM64 (writeWords_outside)
 open Crypto.HMACSHA256.X86_64 (pushedMemory)
 open Crypto.BlsG1Add (project polynomial select_matches_reference map_select)
-open Crypto.BlsG1Add.X86_64 hiding Invocation layout scopeAt family selector_replay Ready firstPoint secondPoint
+open Crypto.BlsG1Add.Standard.X86_64 hiding Invocation scopeAt family selector_replay Ready firstPoint secondPoint
   selector_value
 open EthLib.Cryptography.Bls (G1 Fp)
 

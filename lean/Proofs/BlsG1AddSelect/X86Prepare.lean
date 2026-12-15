@@ -1,5 +1,5 @@
 import Proofs.BlsG1AddSelect.X86Fill
-import Proofs.BlsG1Add.X86SelectorDone
+import Proofs.BlsG1Add.X86StandardSelectorDone
 
 set_option autoImplicit false
 set_option maxRecDepth 22000
@@ -14,7 +14,7 @@ open Crypto.X86_64.Linked (LinkedReplay)
 open Crypto.BlsFp12Conjugate (slice slice_inside)
 open Crypto.BlsG1Double (pointRegion)
 open Crypto.BlsG1Add (x86SelectInstructions)
-open Crypto.BlsG1Add.X86_64 hiding Invocation layout scopeAt family selector_replay materialize_path
+open Crypto.BlsG1Add.Standard.X86_64 hiding Invocation scopeAt family selector_replay materialize_path
   Materialized selector_pointers SelectorPointers ProbesDone run_probes entry_path selection_rights loop_path Ready
 
 private theorem candidate_in_head {base : Val} (c : Invocation base) (offset : Nat) (fits : offset+144 ≤ 432)
