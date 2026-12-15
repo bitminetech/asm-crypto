@@ -431,24 +431,29 @@ Maps a point of E2' to E2 with the 3-isogeny of RFC 9380 appendix E.3 (`isoMapG2
 ### Signature
 
 ```
-crypto_bls_iso_map_g2(point, xy) -> nothing
+crypto_bls_iso_map_g2(xy, point) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `point` | output | [`G2Point`](bls12-381.md#type-g2point) |
 | `xy` | input | [`G2Xy`](bls12-381.md#type-g2xy) |
+| `point` | output | [`G2Point`](bls12-381.md#type-g2point) |
+
+### Returns
+
+- Returns zero for every reduced input pair.
 
 ### Caller must
 
-- Keep `point` apart from `xy`.
+- Supply two reduced Fp2 values as the 192-byte input. Keep the exclusive 288-byte `point` output apart from `xy`. Both buffers are aligned to eight bytes.
 
 ### Function does
 
 - Computes x_num = k13 x^3 + k12 x^2 + k11 x + k10, x_den = x^2 + k21 x + k20, y_num = k33 x^3 + k32 x^2 + k31 x + k30 and y_den = x^3 + k42 x^2 + k41 x + k40.
 - Writes (x_num / x_den, y y_num / y_den, 1), or the point at infinity when a denominator is 0.
+- Inverts the product of the denominators once. Multiplying that product by its inverse gives Z. Adding 1 − Z to both coordinates yields (1, 1, 0) at a pole, since EthLib defines the inverse of zero as zero.
 
 ### Function never
 
@@ -457,14 +462,22 @@ crypto_bls_iso_map_g2(point, xy) -> nothing
 
 ### Limits
 
-- Stack of its own: 736 bytes on x86-64 (return address included), 768 bytes on ARM64, 784 bytes on RISC-V.
+- Stack of its own: 544 bytes on x86-64 (return address included), 576 bytes on ARM64, 592 bytes on RISC-V. With callees, reserve 1712, 1744 and 1840 bytes respectively.
 
 ### ABI
 
 - Role: L0.
 - Symbol: `crypto_bls_iso_map_g2`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6). It returns no status.
-- Argument order: `point`, `xy`.
+- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6). It returns zero.
+- Argument order: `xy`, `point`.
+
+### Reference
+
+The [Lean reference](../../lean/Reference/BlsIsoMapG2.lean) calls the pinned EthLib `HashToCurve.isoMapG2`. The [field proof](../../lean/Proofs/BlsIsoMapG2/Plan.lean) covers both zero denominators and proves the table identity k41 = 3 k20.
+
+### Proofs
+
+The [equal declarations](../../lean/Proofs/BlsIsoMapG2Equal.lean) and [expected statements](../../tests/runner/lean/ExpectedBlsIsoMapG2.lean) cover ARM64, RISC-V and both x86-64 profiles. The caller reserves the aligned stack and protects inputs, results and temporary bytes. The operation schedule is fixed for a given profile. The [image checker](../../tests/runner/check_bls_iso_map_g2_linked_images.py) checks both hash-to-G2 sites, all 35 calls, their callees and the coefficient table on seven targets. The loader must preserve these linked instructions, call displacements, data and fetch windows.
 
 ## Function `crypto_bls_psi`
 

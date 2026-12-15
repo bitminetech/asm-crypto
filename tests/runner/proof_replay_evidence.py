@@ -256,6 +256,12 @@ RECIPES = {
         "tests/runner/lean/BlsFinalExponentiationVectors.lean",
         "tests/runner/lean/CheckBlsFinalExponentiation.lean",
     ),
+    "bls-iso-map-g2": (
+        "Proofs.BlsIsoMapG2Equal",
+        "tests/runner/lean/ExpectedBlsIsoMapG2.lean",
+        "tests/runner/lean/BlsIsoMapG2Vectors.lean",
+        "tests/runner/lean/CheckBlsIsoMapG2.lean",
+    ),
     "bls-swu-g": (
         "Proofs.BlsSwuGEqual",
         "tests/runner/lean/ExpectedBlsSwuG.lean",

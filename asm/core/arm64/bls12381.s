@@ -3178,65 +3178,66 @@ LOCAL_FUNCTION crypto_bls_swu_g
 END_FUNCTION crypto_bls_swu_g
 
 /*
- * crypto_bls_iso_map_g2(point, xy): the 3-isogeny of RFC 9380 appendix E.3
+ * crypto_bls_iso_map_g2(xy, point) -> CRYPTO_OK: the 3-isogeny of RFC 9380 appendix E.3
  * (isoMapG2): (x_num / x_den, y' y_num / y_den, 1), or the point at
  * infinity when a denominator is 0.
  */
-.set IM_X2, 0
-.set IM_X3, 96
-.set IM_XN, 192
-.set IM_XD, 288
-.set IM_YN, 384
-.set IM_YD, 480
-.set IM_T, 576
-.set IM_SIZE, 672
+.set IM_SIZE, 480
 LOCAL_FUNCTION crypto_bls_iso_map_g2
     ENTER   0, IM_SIZE
-    mov     x19, x0
-    mov     x20, x1
-    adr     x21, 913f                       /* k10..k13, then k20, k21, then k30..k33, then k40..k42 */
-    F2SQR   sp, IM_X2, x20, 0
-    F2MUL   sp, IM_X3, sp, IM_X2, x20, 0
-    F2MUL   sp, IM_XN, x21, 288, sp, IM_X3  /* x_num = k13 x^3 + k12 x^2 + k11 x + k10 */
-    F2MUL   sp, IM_T, x21, 192, sp, IM_X2
-    F2ADD   sp, IM_XN, sp, IM_XN, sp, IM_T
-    F2MUL   sp, IM_T, x21, 96, x20, 0
-    F2ADD   sp, IM_XN, sp, IM_XN, sp, IM_T
-    F2ADD   sp, IM_XN, sp, IM_XN, x21, 0
-    F2MUL   sp, IM_T, x21, 480, x20, 0      /* x_den = x^2 + k21 x + k20 */
-    F2ADD   sp, IM_XD, sp, IM_X2, sp, IM_T
-    F2ADD   sp, IM_XD, sp, IM_XD, x21, 384
-    add     x22, x21, #576
-    F2MUL   sp, IM_YN, x22, 288, sp, IM_X3  /* y_num = k33 x^3 + k32 x^2 + k31 x + k30 */
-    F2MUL   sp, IM_T, x22, 192, sp, IM_X2
-    F2ADD   sp, IM_YN, sp, IM_YN, sp, IM_T
-    F2MUL   sp, IM_T, x22, 96, x20, 0
-    F2ADD   sp, IM_YN, sp, IM_YN, sp, IM_T
-    F2ADD   sp, IM_YN, sp, IM_YN, x22, 0
-    add     x22, x21, #960
-    F2MUL   sp, IM_T, x22, 192, sp, IM_X2   /* y_den = x^3 + k42 x^2 + k41 x + k40 */
-    F2ADD   sp, IM_YD, sp, IM_X3, sp, IM_T
-    F2MUL   sp, IM_T, x22, 96, x20, 0
-    F2ADD   sp, IM_YD, sp, IM_YD, sp, IM_T
-    F2ADD   sp, IM_YD, sp, IM_YD, x22, 0
-    IS_ZERO sp, IM_XD, 96
-    b.eq    1f
-    IS_ZERO sp, IM_YD, 96
-    b.eq    1f
-    C2      crypto_bls_fp2_inverse, sp, IM_XD, sp, IM_T
-    F2MUL   x19, 0, sp, IM_XN, sp, IM_T
-    F2MUL   sp, IM_XN, x20, 96, sp, IM_YN
-    C2      crypto_bls_fp2_inverse, sp, IM_YD, sp, IM_T
-    F2MUL   x19, 96, sp, IM_XN, sp, IM_T
-    SET_ONE x19, 192
-    ZERO    x19, 240, 48
-    LEAVE   0, IM_SIZE
-1:  SET_ONE x19, 0                          /* the point at infinity */
-    ZERO    x19, 48, 48
-    SET_ONE x19, 96
-    ZERO    x19, 144, 144
+    mov     x19, x1
+    mov     x20, x0
+    adr     x21, 913f
+    /* Share x^2 and x^3 between all four polynomials. */
+    C2      crypto_bls_fp2_square, x20, 0, sp, 0
+    C3      crypto_bls_fp2_mul, sp, 0, x20, 0, sp, 96
+    /* x numerator */
+    C3      crypto_bls_fp2_mul, x21, 288, sp, 96, sp, 192
+    C3      crypto_bls_fp2_mul, x21, 192, sp, 0, x19, 96
+    C3      crypto_bls_fp2_add, sp, 192, x19, 96, x19, 192
+    C3      crypto_bls_fp2_mul, x21, 96, x20, 0, x19, 96
+    C3      crypto_bls_fp2_add, x19, 192, x19, 96, x19, 0
+    C3      crypto_bls_fp2_add, x19, 0, x21, 0, sp, 192
+    /* x denominator */
+    C3      crypto_bls_fp2_mul, x21, 480, x20, 0, x19, 96
+    C3      crypto_bls_fp2_add, sp, 0, x19, 96, x19, 0
+    C3      crypto_bls_fp2_add, x19, 0, x21, 384, sp, 288
+    /* y numerator */
+    C3      crypto_bls_fp2_mul, x21, 864, sp, 96, sp, 384
+    C3      crypto_bls_fp2_mul, x21, 768, sp, 0, x19, 96
+    C3      crypto_bls_fp2_add, sp, 384, x19, 96, x19, 192
+    C3      crypto_bls_fp2_mul, x21, 672, x20, 0, x19, 96
+    C3      crypto_bls_fp2_add, x19, 192, x19, 96, x19, 0
+    C3      crypto_bls_fp2_add, x19, 0, x21, 576, sp, 384
+    /* y denominator, with k41 = 3 k20 */
+    C3      crypto_bls_fp2_mul, x21, 1152, sp, 0, x19, 96
+    C3      crypto_bls_fp2_add, sp, 96, x19, 96, x19, 192
+    C3      crypto_bls_fp2_add, x21, 384, x21, 384, x19, 0
+    C3      crypto_bls_fp2_add, x19, 0, x21, 384, x19, 96
+    C3      crypto_bls_fp2_mul, x19, 96, x20, 0, sp, 0
+    C3      crypto_bls_fp2_add, x19, 192, sp, 0, x19, 96
+    C3      crypto_bls_fp2_add, x19, 96, x21, 960, x19, 0
+    /* One inversion for both fractions. Z is one when both denominators are nonzero. */
+    C3      crypto_bls_fp2_mul, sp, 288, x19, 0, sp, 0
+    C2      crypto_bls_fp2_inverse, sp, 0, sp, 96
+    C3      crypto_bls_fp2_mul, sp, 0, sp, 96, x19, 192
+    /* 1 - Z adds one to both coordinates at infinity. */
+    C3      crypto_bls_fp2_sub, x21, 1056, x19, 192, sp, 0
+    /* Recover y and x from the common reciprocal. */
+    C3      crypto_bls_fp2_mul, x20, 96, sp, 384, x19, 96
+    C3      crypto_bls_fp2_mul, sp, 288, x19, 96, sp, 384
+    C3      crypto_bls_fp2_mul, sp, 384, sp, 96, sp, 288
+    C3      crypto_bls_fp2_mul, sp, 192, x19, 0, x19, 96
+    C3      crypto_bls_fp2_mul, x19, 96, sp, 96, sp, 192
+    C3      crypto_bls_fp2_add, sp, 192, sp, 0, x19, 0
+    C3      crypto_bls_fp2_add, sp, 288, sp, 0, x19, 96
+    mov     w0, wzr
     LEAVE   0, IM_SIZE
 END_FUNCTION crypto_bls_iso_map_g2
+    /* Preserve the following linked entry addresses. */
+    .rept   64
+    nop
+    .endr
 
 /*
  * crypto_bls_psi(point, result) -> status: compute the affine endomorphism
@@ -3426,8 +3427,8 @@ LOCAL_FUNCTION crypto_bls_hash_to_g2_point
     cbnz    x0, 9f
     C2      crypto_bls_simple_swu, x21, HW_XY1, x21, HW_U1
     cbnz    x0, 9f
-    C2      crypto_bls_iso_map_g2, x21, HW_Q0, x21, HW_XY0
-    C2      crypto_bls_iso_map_g2, x21, HW_Q1, x21, HW_XY1
+    C2      crypto_bls_iso_map_g2, x21, HW_XY0, x21, HW_Q0
+    C2      crypto_bls_iso_map_g2, x21, HW_XY1, x21, HW_Q1
     C3      crypto_bls_g2_add, x21, HW_Q0, x21, HW_Q1, x21, HW_XY0
     C3      crypto_bls_clear_cofactor, x22, 0, x21, HW_XY0, x21, HW_CC
     mov     x0, #CRYPTO_OK
@@ -7788,7 +7789,7 @@ END_FUNCTION crypto_kzg_recover_cells_and_kzg_proofs
     .quad   0x22EA00000CF89DB2, 0x6EC832DF71380AA4, 0x6E1B94403DB5A66E, 0x75BF3C53A79473BA, 0x3DD3A569412C0A34, 0x125CDB5E74DC4FD1
     .quad   0x87EBFFFFFFF9555C, 0x656FFFE5DA8FFFFA, 0x0FD0749345D33AD2, 0xD951E663066576F4, 0xDE291A3D41E980D3, 0x0815664C7DFE040D
     .quad   0x43F5FFFFFFFCAAAE, 0x32B7FFF2ED47FFFD, 0x07E83A49A2E99D69, 0xECA8F3318332BB7A, 0xEF148D1EA0F4C069, 0x040AB3263EFF0206
-/* the 3-isogeny of HashToCurve.lean: k10..k13, k20, k21, k30..k33, k40..k42, each c0 then c1, Montgomery form */
+/* the 3-isogeny of HashToCurve.lean: k10..k13, k20, k21, k30..k33, k40, one, k42, each c0 then c1, Montgomery form */
 913:
 /* k10 */
     .quad   0x47F671C71CE05E62, 0x06DD57071206393E, 0x7C80CD2AF3FD71A2, 0x048103EA9E6CD062, 0xC54516ACC8D037F6, 0x13808F550920EA41
@@ -7823,9 +7824,9 @@ END_FUNCTION crypto_kzg_recover_cells_and_kzg_proofs
 /* k40 */
     .quad   0x0162FFFFFA765ADF, 0x8F7BEA480083FB75, 0x561B3C2259E93611, 0x11E19FC1A9C875D5, 0xCA713EFC00367660, 0x03C6A03D41DA1151
     .quad   0x0162FFFFFA765ADF, 0x8F7BEA480083FB75, 0x561B3C2259E93611, 0x11E19FC1A9C875D5, 0xCA713EFC00367660, 0x03C6A03D41DA1151
-/* k41 */
+/* Fp2.one, using k41 = k20 + k20 + k20 */
+    .quad   0x760900000002FFFD, 0xEBF4000BC40C0002, 0x5F48985753C758BA, 0x77CE585370525745, 0x5C071A97A256EC6D, 0x15F65EC3FA80E493
     .quad   0x0000000000000000, 0x0000000000000000, 0x0000000000000000, 0x0000000000000000, 0x0000000000000000, 0x0000000000000000
-    .quad   0x5DB0FFFFFD3B02C5, 0xD713F52358EBFDBA, 0x5EA60761A84D161A, 0xBB2C75A34EA6C44A, 0x0AC6735921C1119B, 0x0EE3D913BDACFBF6
 /* k42 */
     .quad   0x66B10000003AFFC5, 0xCB1400E764EC0030, 0xA73E5EB56FA5D106, 0x8984C913A0FE09A9, 0x11E10AFB78AD7F13, 0x05429D0E3E918F52
     .quad   0x534DFFFFFFC4AAE6, 0x5397FF174C67FFCF, 0xBFF273EB870B251D, 0xDAF2827152870915, 0x393A9CBACA9E2DC3, 0x14BE74DBFAEE5748
