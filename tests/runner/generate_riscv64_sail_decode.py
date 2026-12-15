@@ -132,7 +132,7 @@ IMAGE_GROUPS = (
     "secp256k1-mod-sub", "ed25519-scalar-add", "ed25519-fe-mul", "ed25519-public-key-abi", "ed25519-sign-entry", "ed25519-verify-entry", "ed25519-verify-decoder-power",
     "bls-fp-from-bytes-standard", "bls-fp-add-standard", "bls-fp-sub-standard", "bls-fp-mul-standard", "bls-fp-neg-standard", "bls-fp2-neg", "bls-fp2-add-standard", "bls-fp2-sub-standard", "bls-fp2-mul-nr-standard", "bls-fp2-mul-fp-standard", "bls-fp6-add-standard", "bls-fp6-sub-standard", "bls-fp6-mul-v-standard", "sha256", "hmac-sha256", "hkdf-sha256", "p256-mod-mul", "bls-g1-double", "bls-g1-double-standard", "bls-g1-add", "bls-g1-decode", "bls-key-validate-point", "bls-key-validate", "kzg-validate-g1", "bls-g1-in-subgroup", "bls-g2-double", "bls-g2-add", "bls-g2-neg",
     "aes128-gcm-ae", "aes128-gcm-ad", "bls-secret-key", "bls-g1-add-affine", "ed25519-scalar-mul", "ed25519-fe-pow", "ed25519-point-encode", "ed25519-point-double", "ed25519-point-add", "ed25519-point-mul", "ed25519-point-decode", "ed25519-hash", "bls-fp-inverse", "bls-fp-inverse-standard", "bls-fp2-inverse", "bls-fp2-sqrt", "bls-psi2", "bls-psi", "bls-fp6-inverse", "bls-iso-map-g2", "bls-swu-g", "bls-fp6-mul-standard", "bls-fp12-cyclotomic-pow", "bls-fp12-frobenius", "bls-final-exponentiation", "bls-fp12-mul-line-standard", "bls-fp12-cyclotomic-square-standard", "bls-fp12-inverse", "bls-fp12-square", "bls-fp12-mul-standard",
-    "ed25519-scalar-reduce", "p256-point-load", "secp256k1-point-affine", "secp256k1-lift-x", "secp256k1-point-double", "secp256k1-point-add", "secp256k1-point-mul", "p256-point-add", "p256-point-double", "p256-point-affine", "p256-point-mul", "secp256k1-public-key", "p256-public-key", "p256-ecdh", "bls-g1-affine", "bls-g1-compress", "bls-g2-compress", "bls-g2-affine", *CHUNK_GROUPS,
+    "ed25519-scalar-reduce", "p256-point-load", "secp256k1-point-affine", "secp256k1-lift-x", "secp256k1-point-double", "secp256k1-point-add", "secp256k1-point-mul", "p256-point-add", "p256-point-double", "p256-point-affine", "p256-point-mul", "secp256k1-public-key", "secp256k1-decompress", "p256-public-key", "p256-ecdh", "bls-g1-affine", "bls-g1-compress", "bls-g2-compress", "bls-g2-affine", *CHUNK_GROUPS,
 )
 
 
@@ -859,6 +859,15 @@ def images(family):
         legacy = "Crypto.Secp256k1.PointMul.RISCV64.decodeChunk"
         yield Image("Secp256k1PointMul", ("Proofs.Secp256k1PointMul.Code", "Models.Secp256k1PointMulImage"),
                     instruction_chunks("Secp256k1PointMul", "instructions"),
+                    f"(ChunkImageDecodeAt Crypto.X25519.Invert.RISCV64.callerInstruction {legacy} {chunks})",
+                    f"(fun idx => {legacy} {chunks}[idx]!)",
+                    "Crypto.X25519.Invert.RISCV64.callerInstruction", f"some (List.range {chunks}.length)", indexed=True)
+        return
+    if family == "secp256k1-decompress":
+        chunks = "Crypto.Secp256k1.DecompressImage.RISCV64.instructions"
+        legacy = "Crypto.Secp256k1.Decompress.RISCV64.decodeChunk"
+        yield Image("Secp256k1Decompress", ("Proofs.Secp256k1Decompress.Code", "Models.Secp256k1DecompressImage"),
+                    instruction_chunks("Secp256k1Decompress", "instructions"),
                     f"(ChunkImageDecodeAt Crypto.X25519.Invert.RISCV64.callerInstruction {legacy} {chunks})",
                     f"(fun idx => {legacy} {chunks}[idx]!)",
                     "Crypto.X25519.Invert.RISCV64.callerInstruction", f"some (List.range {chunks}.length)", indexed=True)

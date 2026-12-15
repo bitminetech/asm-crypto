@@ -16128,6 +16128,205 @@
     "arm64_fpcr": "Every scheduled scalar instruction carries the incoming FPCR through FramedInitSchedule.",
     "riscv64_sail": "Crypto.Ed25519.ScalarMul.RISCV64.Standard.sailTransfer with secp256k1Layout"
   },
+  "secp256k1_decompress_equal": {
+    "proof_id": "equal",
+    "targets": {
+      "linux-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_secp256k1_decompress"
+        ],
+        "statement_modules": {
+          "crypto_secp256k1_decompress": "lean/Proofs/Secp256k1Decompress.lean"
+        },
+        "theorems": {
+          "crypto_secp256k1_decompress": "Crypto.Secp256k1.Decompress.ARM64.secp256k1_decompress.equal"
+        }
+      },
+      "linux-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_secp256k1_decompress"
+        ],
+        "statement_modules": {
+          "crypto_secp256k1_decompress": "lean/Proofs/Secp256k1Decompress.lean"
+        },
+        "theorems": {
+          "crypto_secp256k1_decompress": "Crypto.Secp256k1.Decompress.X86_64.secp256k1_decompress.equal"
+        }
+      },
+      "linux-riscv64": {
+        "abi": "RV64GC LP64D",
+        "entries": [
+          "crypto_secp256k1_decompress"
+        ],
+        "statement_modules": {
+          "crypto_secp256k1_decompress": "lean/Proofs/Secp256k1Decompress.lean"
+        },
+        "theorems": {
+          "crypto_secp256k1_decompress": "Crypto.Secp256k1.Decompress.RISCV64.secp256k1_decompress.equal"
+        }
+      },
+      "windows-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_secp256k1_decompress"
+        ],
+        "statement_modules": {
+          "crypto_secp256k1_decompress": "lean/Proofs/Secp256k1Decompress.lean"
+        },
+        "theorems": {
+          "crypto_secp256k1_decompress": "Crypto.Secp256k1.Decompress.ARM64.secp256k1_decompress.equal"
+        }
+      },
+      "windows-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_secp256k1_decompress"
+        ],
+        "statement_modules": {
+          "crypto_secp256k1_decompress": "lean/Proofs/Secp256k1Decompress.lean"
+        },
+        "theorems": {
+          "crypto_secp256k1_decompress": "Crypto.Secp256k1.Decompress.X86_64.secp256k1_decompress.equal"
+        }
+      },
+      "macos-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_secp256k1_decompress"
+        ],
+        "statement_modules": {
+          "crypto_secp256k1_decompress": "lean/Proofs/Secp256k1Decompress.lean"
+        },
+        "theorems": {
+          "crypto_secp256k1_decompress": "Crypto.Secp256k1.Decompress.ARM64.secp256k1_decompress.equal"
+        }
+      },
+      "macos-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_secp256k1_decompress"
+        ],
+        "statement_modules": {
+          "crypto_secp256k1_decompress": "lean/Proofs/Secp256k1Decompress.lean"
+        },
+        "theorems": {
+          "crypto_secp256k1_decompress": "Crypto.Secp256k1.Decompress.X86_64.secp256k1_decompress.equal"
+        }
+      },
+      "linux-arm64-sha": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_secp256k1_decompress"
+        ],
+        "statement_modules": {
+          "crypto_secp256k1_decompress": "lean/Proofs/Secp256k1Decompress.lean"
+        },
+        "theorems": {
+          "crypto_secp256k1_decompress": "Crypto.Secp256k1.Decompress.ARM64.secp256k1_decompress.equal"
+        }
+      },
+      "linux-x86_64-sha": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_secp256k1_decompress"
+        ],
+        "statement_modules": {
+          "crypto_secp256k1_decompress": "lean/Proofs/Secp256k1Decompress.lean"
+        },
+        "theorems": {
+          "crypto_secp256k1_decompress": "Crypto.Secp256k1.Decompress.X86_64.secp256k1_decompress.equal"
+        }
+      },
+      "windows-arm64-sha": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_secp256k1_decompress"
+        ],
+        "statement_modules": {
+          "crypto_secp256k1_decompress": "lean/Proofs/Secp256k1Decompress.lean"
+        },
+        "theorems": {
+          "crypto_secp256k1_decompress": "Crypto.Secp256k1.Decompress.ARM64.secp256k1_decompress.equal"
+        }
+      },
+      "windows-x86_64-sha": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_secp256k1_decompress"
+        ],
+        "statement_modules": {
+          "crypto_secp256k1_decompress": "lean/Proofs/Secp256k1Decompress.lean"
+        },
+        "theorems": {
+          "crypto_secp256k1_decompress": "Crypto.Secp256k1.Decompress.X86_64.secp256k1_decompress.equal"
+        }
+      },
+      "macos-arm64-sha": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_secp256k1_decompress"
+        ],
+        "statement_modules": {
+          "crypto_secp256k1_decompress": "lean/Proofs/Secp256k1Decompress.lean"
+        },
+        "theorems": {
+          "crypto_secp256k1_decompress": "Crypto.Secp256k1.Decompress.ARM64.secp256k1_decompress.equal"
+        }
+      },
+      "macos-x86_64-sha": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_secp256k1_decompress"
+        ],
+        "statement_modules": {
+          "crypto_secp256k1_decompress": "lean/Proofs/Secp256k1Decompress.lean"
+        },
+        "theorems": {
+          "crypto_secp256k1_decompress": "Crypto.Secp256k1.Decompress.X86_64.secp256k1_decompress.equal"
+        }
+      }
+    },
+    "reference": {
+      "entry": "Crypto.Secp256k1.Decompress.reference",
+      "modules": [
+        "lean/Reference/Secp256k1Decompress.lean",
+        "lean/Reference/Secp256k1LiftX.lean",
+        "lean/Reference/Secp256k1PublicKey.lean",
+        "lean/Reference/Secp256k1PointAdd.lean",
+        "lean/Reference/Secp256k1PointMul.lean",
+        "lean/Reference/Secp256k1PointAffine.lean",
+        "lean/Imports/ethlib/EthLib/Cryptography/Secp256k1/Encoding.lean",
+        "lean/Imports/ethlib/EthLib/Cryptography/Secp256k1/Field.lean",
+        "lean/Imports/ethlib/EthLib/Cryptography/Word64.lean",
+        "lean/Imports/ethlib/EthLib/Cryptography/Inverse.lean",
+        "lean/Imports/ethlib/EthLib/Base/ByteOrder.lean",
+        "lean/Imports/ethlib/EthLib/Cryptography/Secp256k1/Curve.lean",
+        "lean/Imports/ethlib/EthLib/Cryptography/Secp256k1/Errors.lean",
+        "lean/Imports/ethlib/EthLib/Cryptography/Secp256k1/Sqrt.lean",
+        "lean/Imports/ethlib/EthLib/Cryptography/Sec1.lean",
+        "lean/Imports/ethlib/EthLib/Base/Pow.lean",
+        "lean/Imports/ethlib/EthLib/Cryptography/Secp256k1/Inverse.lean",
+        "lean/Imports/ethlib/EthLib/Cryptography/ShortWeierstrass.lean",
+        "lean/Imports/ethlib/EthLib/Base/Hex.lean",
+        "lean/Imports/ethlib/upstream/EthLib/Cryptography/Secp256k1/Montgomery.lean",
+        "lean/Reference/ethlib429/EthLib/Cryptography/Secp256k1/Montgomery.lean",
+        "lean/Imports/ethlib/EthLib/Cryptography/Jacobian.lean"
+      ],
+      "word_layout": "EthLib.Base.ByteOrder.ofBE",
+      "commit": "784bccaf1632af158cbe8fd7c056137cfd6c47b8"
+    },
+    "image": "lean/Models/Secp256k1DecompressImage.lean",
+    "artifact_check": "tests/runner/check_secp256k1_projective_linked_images.py",
+    "runtime_binding": "The loader preserves all linked code, relative displacements, constants and fetch windows for decompression, point lifting, affine conversion and their field operations. The caller protects the readable aligned 33-byte SEC 1 key, separate writable 64-byte output and exclusive stack. The key, validation status and branch decisions are public. On failure the function returns status 5 and leaves the output unchanged. On success it writes the two 32-byte big-endian coordinates and returns zero.",
+    "expected_manifest_variable": "SECP256K1_DECOMPRESS_EXPECTED_MANIFEST_B64",
+    "expected_manifest_sha256_variable": "SECP256K1_DECOMPRESS_EXPECTED_MANIFEST_SHA256",
+    "checked_targets_evidence": "build/verification/checked-equal-secp256k1-decompress.json",
+    "expected_statement": "tests/runner/lean/ExpectedSecp256k1Decompress.lean",
+    "arm64_fpcr": "Every scheduled scalar instruction carries the incoming FPCR through FramedSchedule.",
+    "riscv64_sail": "Crypto.Secp256k1.Decompress.RISCV64.sailTransfer"
+  },
   "secp256k1_lift_x_equal": {
     "proof_id": "equal",
     "targets": {

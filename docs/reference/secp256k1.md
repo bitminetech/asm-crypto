@@ -142,7 +142,7 @@ crypto_secp256k1_decompress(public_key, point) -> status
 
 ### Limits
 
-- Stack: 664 bytes on x86-64 (return address included), 704 bytes on ARM64, 784 bytes on RISC-V, callees included.
+- Stack: 696 bytes on x86-64 (return address included), 736 bytes on ARM64, 816 bytes on RISC-V, callees included.
 
 ### ABI
 
@@ -150,6 +150,12 @@ crypto_secp256k1_decompress(public_key, point) -> status
 - Symbol: `crypto_secp256k1_decompress` (`_crypto_secp256k1_decompress` on macOS).
 - Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
 - Argument order: `public_key`, `point`.
+
+### Verification
+
+The checked decoder follows both linked calls to point lifting and affine conversion, including their field arithmetic. It matches the pinned EthLib `Point.decode` on the 33 input bytes. Successful calls write X followed by Y, each as 32 big-endian bytes. An invalid key returns status 5 and leaves the 64-byte destination unchanged.
+
+The compressed key and its validity are public. The caller protects the input, destination and stack for the duration of the call. The loader preserves code, constants, relative addresses and instruction fetch windows.
 
 ## Function `crypto_secp256k1_ecdh`
 
