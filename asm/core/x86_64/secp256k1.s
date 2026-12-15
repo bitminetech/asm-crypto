@@ -245,12 +245,20 @@ FUNCTION crypto_secp256k1_public_key
     mov     %rdi, %rbx
     mov     %rsi, %rbp
     LOAD_BE %rbx
-    mov     $CRYPTO_INVALID_PRIVATE_KEY, %eax
-    IF_ZERO 9f
+    /* Reject zero and out-of-range keys at the same branch. */
+    mov     %r8, %rcx
+    or      %r9, %rcx
+    or      %r10, %rcx
+    or      %r11, %rcx
+    setne   %cl
     lea     321f(%rip), %rdx
     BELOW   %rdx
+    setb    %al
+    test    %al, %cl
+    /* Keep the following linked routines at their existing offsets. */
+    mov     %rax, %rax
     mov     $CRYPTO_INVALID_PRIVATE_KEY, %eax
-    jae     9f
+    jz      9f
     STORE_LIMBS %rsp, K_D
     LOAD_G  K_G
     lea     K_Q(%rsp), %rdx

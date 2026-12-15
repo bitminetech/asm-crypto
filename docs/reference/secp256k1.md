@@ -98,6 +98,12 @@ crypto_secp256k1_public_key(private_key, public_key) -> status
 - Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
 - Argument order: `private_key`, `public_key`.
 
+### Reference and proofs
+
+The [pinned EthLib reference](../../lean/Reference/Secp256k1PublicKeyEthLib.lean) decodes the scalar in big-endian order, rejects values outside [1, n) and encodes the generator multiple in compressed form. The [bridge](../../lean/Proofs/Secp256k1PublicKey/GeneratorBridge.lean) relates the implementation's homogeneous Montgomery arithmetic to EthLib's point multiplication and encoding. The imported Montgomery source is retained byte for byte. The [Lean 4.29 port](../../lean/Reference/ethlib429/EthLib/Cryptography/Secp256k1/Montgomery.lean) changes four conditional rewrite names and simplifies a proof hypothesis before rewriting. The dependency checker reconstructs this port from the pinned source.
+
+The [equal declarations](../../lean/Proofs/Secp256k1PublicKey.lean) and [expected statements](../../tests/runner/lean/ExpectedSecp256k1PublicKey.lean) cover all three ISAs. The [image checker](../../tests/runner/check_secp256k1_projective_linked_images.py) binds both calls, their callees and the constant tables across seven targets. The loader preserves the linked code, relative displacements, fetch windows and constants. The caller reserves exclusive stack space, protects secret input and scratch bytes and allows the status and public key to be disclosed.
+
 ## Function `crypto_secp256k1_decompress`
 
 Writes x and y of the point of a compressed public key.

@@ -607,6 +607,11 @@ RECIPES = {
         "tests/runner/lean/P256ModPowVectors.lean",
         "tests/runner/lean/CheckP256ModPow.lean",
     ),
+    "secp256k1-public-key": (
+        "Proofs.Secp256k1PublicKey",
+        "tests/runner/lean/ExpectedSecp256k1PublicKey.lean",
+        "tests/runner/lean/CheckSecp256k1PublicKey.lean",
+    ),
     "secp256k1-point-mul": (
         "Proofs.Secp256k1PointMul",
         "tests/runner/lean/ExpectedSecp256k1PointMul.lean",

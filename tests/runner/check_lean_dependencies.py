@@ -41,6 +41,16 @@ def check(root, *, check_package_checkouts=True):
              for entry in entries if entry.is_file()}
     if files != reference["files_sha256"]:
         raise ValueError("imported EthLib source closure differs from the pin")
+    module = Path("EthLib/Cryptography/Secp256k1/Montgomery.lean")
+    port = root / "lean/Reference/ethlib429" / module
+    expected = (directory / "upstream" / module).read_bytes()
+    expected = expected.replace(b"  rw [Nat.mul_add] at hmul",
+                                b"  dsimp only at hmul\n  rw [Nat.mul_add] at hmul")
+    for old, new in ((b"dite_eq_left", b"dif_pos"), (b"dite_eq_right", b"dif_neg"),
+                     (b"ite_eq_left", b"if_pos"), (b"ite_eq_right", b"if_neg")):
+        expected = expected.replace(old, new)
+    if any(p.is_symlink() for p in [port, *port.parents] if p.is_relative_to(root)) or port.read_bytes() != expected:
+        raise ValueError("EthLib Montgomery compatibility proof differs from pinned source")
     report.append({"name": "EthLib", "commit": reference["commit"],
                    "url": reference["repository"], "path": reference["path"],
                    "files_sha256": files})

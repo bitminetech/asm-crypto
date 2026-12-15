@@ -33,9 +33,17 @@
       "EthLib/Base/Proofs/Pow.lean": "f24c7f723a9f1e467497cbe5831e7783b04f0e5afba7597ae7f1e285377b5d12",
       "EthLib/Cryptography/Proofs/Montgomery/Fin.lean": "8221a70fb8fd03dba31659e4874d0f99ece928a5dd96bf114ff10d2b0a6506b7",
       "EthLib/Cryptography/Proofs/Secp256k1/Field.lean": "8eefa80c0d4c328d54466b6c2044b1bff43be61110cef5f1712204029afb35c1",
+      "EthLib/Cryptography/Proofs/Secp256k1/Inverse.lean": "907b74f36712178cae4b1b59bf8d33dea115e8a0cdff5a366811a74f34b09467",
+      "EthLib/Cryptography/Proofs/Secp256k1/Montgomery.lean": "f1711cb68a5b36370c5285bf6f486d31434020f345b395cd3aebc684172c0864",
       "EthLib/Cryptography/Proofs/Secp256r1/Field.lean": "5f272cb0b05b4d29d351659cb5f62f5166f63a65b62d7a2674c4e542e6fb73e7",
       "EthLib/Cryptography/Proofs/Word64.lean": "2c1aec694eb470a62440476b131d221db8e058a5077ed69315f96258108ccf56",
+      "EthLib/Cryptography/Secp256k1/Curve.lean": "31660f3bd42e14488c9c537b59ef808165cc669d01917348c7a536992bc0ee87",
+      "EthLib/Cryptography/Secp256k1/Encoding.lean": "da4d6e057144afb8cf655602017a7e57781a86bb1c1a6e8e74526474d48b5e1a",
+      "EthLib/Cryptography/Secp256k1/Errors.lean": "6c08afbb3c338072acbfcb9228e053e0def0f1ce8c67cce8c10c5bb0a8504b8f",
       "EthLib/Cryptography/Secp256k1/Field.lean": "c0ffd650d030a35beff4f932beb39234b5b89fea5a893b117156a4797df34ca9",
+      "EthLib/Cryptography/Secp256k1/Inverse.lean": "71585b42a3508951e242acf68d4a23e70c070a3ddc35a77a6796eb338f3aafd9",
+      "upstream/EthLib/Cryptography/Secp256k1/Montgomery.lean": "7caa76414cdd7ad75cd85acbbc740f0da88bc930c0176ee9b28030bda8749a24",
+      "EthLib/Cryptography/Secp256k1/Sqrt.lean": "25d6868c9bb31e44eaaed1dfe68a81fb4539fc07014849da043c1fec87b316a6",
       "EthLib/Base/Pow.lean": "d545ace0a2268a5e406ceabf9eb499f159c186a7e09d7456ca85503e70b9337b",
       "EthLib/Cryptography/Ecdsa/Curve.lean": "e02b9684e02f6485685595c1be76886a64f10b01d98eff61ff6f8d57282dddb6",
       "EthLib/Cryptography/Jacobian.lean": "2fbe8666404b1cd8d96b88765d543e44bac3205c82c8a7c9213558e7ea3bca4c",
@@ -15934,6 +15942,203 @@
     "expected_statement": "tests/runner/lean/ExpectedSecp256k1ModMul.lean",
     "arm64_fpcr": "Every scheduled scalar instruction carries the incoming FPCR through FramedInitSchedule.",
     "riscv64_sail": "Crypto.Ed25519.ScalarMul.RISCV64.Standard.sailTransfer with secp256k1Layout"
+  },
+  "secp256k1_public_key_equal": {
+    "proof_id": "equal",
+    "targets": {
+      "linux-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_secp256k1_public_key"
+        ],
+        "statement_modules": {
+          "crypto_secp256k1_public_key": "lean/Proofs/Secp256k1PublicKey.lean"
+        },
+        "theorems": {
+          "crypto_secp256k1_public_key": "Crypto.Secp256k1.PublicKey.ARM64.secp256k1_public_key.equal"
+        }
+      },
+      "linux-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_secp256k1_public_key"
+        ],
+        "statement_modules": {
+          "crypto_secp256k1_public_key": "lean/Proofs/Secp256k1PublicKey.lean"
+        },
+        "theorems": {
+          "crypto_secp256k1_public_key": "Crypto.Secp256k1.PublicKey.X86_64.secp256k1_public_key.equal"
+        }
+      },
+      "linux-riscv64": {
+        "abi": "RV64GC LP64D",
+        "entries": [
+          "crypto_secp256k1_public_key"
+        ],
+        "statement_modules": {
+          "crypto_secp256k1_public_key": "lean/Proofs/Secp256k1PublicKey.lean"
+        },
+        "theorems": {
+          "crypto_secp256k1_public_key": "Crypto.Secp256k1.PublicKey.RISCV64.secp256k1_public_key.equal"
+        }
+      },
+      "windows-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_secp256k1_public_key"
+        ],
+        "statement_modules": {
+          "crypto_secp256k1_public_key": "lean/Proofs/Secp256k1PublicKey.lean"
+        },
+        "theorems": {
+          "crypto_secp256k1_public_key": "Crypto.Secp256k1.PublicKey.ARM64.secp256k1_public_key.equal"
+        }
+      },
+      "windows-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_secp256k1_public_key"
+        ],
+        "statement_modules": {
+          "crypto_secp256k1_public_key": "lean/Proofs/Secp256k1PublicKey.lean"
+        },
+        "theorems": {
+          "crypto_secp256k1_public_key": "Crypto.Secp256k1.PublicKey.X86_64.secp256k1_public_key.equal"
+        }
+      },
+      "macos-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_secp256k1_public_key"
+        ],
+        "statement_modules": {
+          "crypto_secp256k1_public_key": "lean/Proofs/Secp256k1PublicKey.lean"
+        },
+        "theorems": {
+          "crypto_secp256k1_public_key": "Crypto.Secp256k1.PublicKey.ARM64.secp256k1_public_key.equal"
+        }
+      },
+      "macos-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_secp256k1_public_key"
+        ],
+        "statement_modules": {
+          "crypto_secp256k1_public_key": "lean/Proofs/Secp256k1PublicKey.lean"
+        },
+        "theorems": {
+          "crypto_secp256k1_public_key": "Crypto.Secp256k1.PublicKey.X86_64.secp256k1_public_key.equal"
+        }
+      },
+      "linux-arm64-sha": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_secp256k1_public_key"
+        ],
+        "statement_modules": {
+          "crypto_secp256k1_public_key": "lean/Proofs/Secp256k1PublicKey.lean"
+        },
+        "theorems": {
+          "crypto_secp256k1_public_key": "Crypto.Secp256k1.PublicKey.ARM64.secp256k1_public_key.equal"
+        }
+      },
+      "linux-x86_64-sha": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_secp256k1_public_key"
+        ],
+        "statement_modules": {
+          "crypto_secp256k1_public_key": "lean/Proofs/Secp256k1PublicKey.lean"
+        },
+        "theorems": {
+          "crypto_secp256k1_public_key": "Crypto.Secp256k1.PublicKey.X86_64.secp256k1_public_key.equal"
+        }
+      },
+      "windows-arm64-sha": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_secp256k1_public_key"
+        ],
+        "statement_modules": {
+          "crypto_secp256k1_public_key": "lean/Proofs/Secp256k1PublicKey.lean"
+        },
+        "theorems": {
+          "crypto_secp256k1_public_key": "Crypto.Secp256k1.PublicKey.ARM64.secp256k1_public_key.equal"
+        }
+      },
+      "windows-x86_64-sha": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_secp256k1_public_key"
+        ],
+        "statement_modules": {
+          "crypto_secp256k1_public_key": "lean/Proofs/Secp256k1PublicKey.lean"
+        },
+        "theorems": {
+          "crypto_secp256k1_public_key": "Crypto.Secp256k1.PublicKey.X86_64.secp256k1_public_key.equal"
+        }
+      },
+      "macos-arm64-sha": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_secp256k1_public_key"
+        ],
+        "statement_modules": {
+          "crypto_secp256k1_public_key": "lean/Proofs/Secp256k1PublicKey.lean"
+        },
+        "theorems": {
+          "crypto_secp256k1_public_key": "Crypto.Secp256k1.PublicKey.ARM64.secp256k1_public_key.equal"
+        }
+      },
+      "macos-x86_64-sha": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_secp256k1_public_key"
+        ],
+        "statement_modules": {
+          "crypto_secp256k1_public_key": "lean/Proofs/Secp256k1PublicKey.lean"
+        },
+        "theorems": {
+          "crypto_secp256k1_public_key": "Crypto.Secp256k1.PublicKey.X86_64.secp256k1_public_key.equal"
+        }
+      }
+    },
+    "reference": {
+      "entry": "Crypto.Secp256k1.PublicKey.ethlibReference",
+      "modules": [
+        "lean/Reference/Secp256k1PublicKeyEthLib.lean",
+        "lean/Reference/Secp256k1PublicKey.lean",
+        "lean/Reference/Secp256k1PointMul.lean",
+        "lean/Reference/Secp256k1PointAffine.lean",
+        "lean/Imports/ethlib/EthLib/Cryptography/Secp256k1/Encoding.lean",
+        "lean/Imports/ethlib/EthLib/Cryptography/Secp256k1/Field.lean",
+        "lean/Imports/ethlib/EthLib/Cryptography/Word64.lean",
+        "lean/Imports/ethlib/EthLib/Cryptography/Inverse.lean",
+        "lean/Imports/ethlib/EthLib/Base/ByteOrder.lean",
+        "lean/Imports/ethlib/EthLib/Cryptography/Secp256k1/Curve.lean",
+        "lean/Imports/ethlib/EthLib/Cryptography/Secp256k1/Errors.lean",
+        "lean/Imports/ethlib/EthLib/Cryptography/Secp256k1/Sqrt.lean",
+        "lean/Imports/ethlib/EthLib/Cryptography/Sec1.lean",
+        "lean/Imports/ethlib/EthLib/Base/Pow.lean",
+        "lean/Imports/ethlib/EthLib/Cryptography/Secp256k1/Inverse.lean",
+        "lean/Imports/ethlib/EthLib/Cryptography/ShortWeierstrass.lean",
+        "lean/Imports/ethlib/EthLib/Base/Hex.lean",
+        "lean/Imports/ethlib/upstream/EthLib/Cryptography/Secp256k1/Montgomery.lean",
+        "lean/Reference/ethlib429/EthLib/Cryptography/Secp256k1/Montgomery.lean",
+        "lean/Imports/ethlib/EthLib/Cryptography/Jacobian.lean"
+      ],
+      "word_layout": "EthLib.Base.ByteOrder.ofBE",
+      "commit": "784bccaf1632af158cbe8fd7c056137cfd6c47b8"
+    },
+    "image": "lean/Models/Secp256k1PublicKeyImage.lean",
+    "artifact_check": "tests/runner/check_secp256k1_projective_linked_images.py",
+    "runtime_binding": "The loader preserves the exported routine, nested point and field images, constants, fetch windows and relative displacements. The caller supplies the 32-byte big-endian scalar, separate writable 33-byte buffer and exclusive aligned stack. Only key validity determines rejection. Invalid input leaves the output unchanged. Success returns the compressed EthLib generator multiple.",
+    "expected_manifest_variable": "SECP256K1_PUBLIC_KEY_EXPECTED_MANIFEST_B64",
+    "expected_manifest_sha256_variable": "SECP256K1_PUBLIC_KEY_EXPECTED_MANIFEST_SHA256",
+    "checked_targets_evidence": "build/verification/checked-equal-secp256k1-public-key.json",
+    "expected_statement": "tests/runner/lean/ExpectedSecp256k1PublicKey.lean",
+    "arm64_fpcr": "Every scheduled scalar instruction carries the incoming FPCR through FramedSchedule.",
+    "riscv64_sail": "Crypto.Secp256k1.PublicKey.RISCV64.SailExecution"
   },
   "secp256k1_point_mul_equal": {
     "proof_id": "equal",

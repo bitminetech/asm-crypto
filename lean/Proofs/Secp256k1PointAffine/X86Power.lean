@@ -2,18 +2,25 @@ import Proofs.Secp256k1PointAffine.X86Linked
 import Proofs.Secp256k1PointAffine.Arithmetic
 import Proofs.Secp256k1ModPow.X86Result
 import Proofs.Secp256k1ModPow.X86PublicCall
-import Proofs.BlsFp2SignBit.X86StandardChildScope
 
 namespace Crypto.Secp256k1.PointAffine.X86_64
 
 open X86
 open Crypto.Baseline (Authority BorrowScope KeepsBorrowed)
 open Crypto.X86_64.Linked (LinkedReplay)
-open Crypto.BlsFp2SignBit.X86_64.StandardCall (childAuthority)
 open Crypto.P256.ModMul.X86_64 (readLimbs)
 open Crypto.Secp256k1.ModPow.X86_64 (initialModulus initialBase initialExp constants input exponentInput
   destination returnSlot scopeAt stack)
 open EthLib.Base.ByteOrder (ofLE ofLE_toLE)
+open Crypto.HMACSHA256.X86_64 (ScopedAuthority)
+
+def childAuthority (parent : Authority) (scope : BorrowScope) : Authority where
+  readable p := parent.readable p ∧ scope.protected p
+  writable p := parent.writable p ∧ scope.exclusive p
+  executable p := parent.executable p ∧ scope.protected p
+
+theorem child_scoped (parent : Authority) (scope : BorrowScope) : ScopedAuthority scope (childAuthority parent scope) :=
+  ⟨fun _ h => h.2, fun _ h => h.2, fun _ h => h.2⟩
 
 set_option maxHeartbeats 6500000
 set_option maxRecDepth 17000

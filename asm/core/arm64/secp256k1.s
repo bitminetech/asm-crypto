@@ -223,10 +223,14 @@ FUNCTION crypto_secp256k1_public_key
     mov     x20, x1
     LOAD_BE x19
     mov     x0, #CRYPTO_INVALID_PRIVATE_KEY
-    IF_ZERO 9f
+    /* Reject zero and out-of-range keys at the same branch. */
+    orr     x6, x9, x10
+    orr     x7, x11, x12
+    orr     x6, x6, x7
     adr     x17, 321f
     BELOW   x17
-    b.hs    9f
+    csel    x6, x6, xzr, lo
+    cbz     x6, 9f
     add     x15, sp, #K_D
     STORE_LIMBS x15
     LOAD_G  K_G

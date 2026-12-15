@@ -47,13 +47,13 @@ def scalar_and_generator(root):
     return order.to_bytes(32, "little"), montgomery, modulus[:72]
 
 
-def public_entry(path, platform, nm, width):
+def public_entry(path, platform, nm, width, *, symbol=ENTRY):
     elf = platform == "linux"
     records = subprocess.check_output([nm, *(['-S'] if elf else []), '-n', path], text=True)
     candidates = [line.split() for line in records.splitlines()]
     found = [row for row in candidates if len(row) == (4 if elf else 3)
-             and row[-1].removeprefix("_") == ENTRY]
-    require(len(found) == 1 and found[0][-2] == "T", f"{path}: expected one exported P-256 public key")
+             and row[-1].removeprefix("_") == symbol]
+    require(len(found) == 1 and found[0][-2] == "T", f"{path}: expected one exported {symbol}")
     if elf:
         require(int(found[0][1], 16) == width, f"{path}: public-key function extent differs")
     return int(found[0][0], 16)

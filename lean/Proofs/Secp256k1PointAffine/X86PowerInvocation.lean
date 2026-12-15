@@ -7,7 +7,6 @@ open Crypto.Baseline (Authority Region)
 open Crypto.ARM64.Imported (caller_region_contains_offset)
 open Crypto.X86_64.Linked (CodeAuthority)
 open Crypto.X86_64.FieldReplay (loaded)
-open Crypto.BlsFp2SignBit.X86_64.StandardCall (child_scoped)
 open Crypto.P256.ModMul (Modulus)
 open Crypto.P256.ModPow (encodeMont)
 open Crypto.Secp256k1.ModPow.X86_64 (scopeAt Readable Writable initialModulus initialBase initialInverse initialOne
