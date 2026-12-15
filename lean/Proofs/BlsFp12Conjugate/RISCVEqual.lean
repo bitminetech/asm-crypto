@@ -93,7 +93,7 @@ private noncomputable def clipped {base : Addr} (c : AmbientInvocation base) : I
         exact .inl (.inl ⟨image, caller_region_contains_offset _ (c.codeExtent image) _ valid⟩))]
       exact c.placed.exec image
 
-private theorem Path.restore_call {start small serial : CPU} {sc : BorrowScope} {events : List (List Access)}
+theorem Path.restore_call {start small serial : CPU} {sc : BorrowScope} {events : List (List Access)}
     (path : Path start small events serial) (actual actualStart : CPU)
     (entered : small = view sc actual) (addresses : ∀ r : Image, r.addr start = r.addr actualStart) :
     ∃ out, Path actualStart actual events out ∧ serial = view sc out ∧

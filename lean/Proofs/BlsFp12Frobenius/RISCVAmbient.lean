@@ -142,7 +142,7 @@ private theorem serial_call {base : Addr} (c : Call base) :
   obtain ⟨small, events, walk, result, record⟩ := linked_return (clipped c)
   let idle : MemorySchedule sc.protected := ⟨fun _ s => s.mem,fun _ _ _ _ => rfl⟩
   obtain ⟨serial, _, full, endpoint, unchanged, _, _⟩ :=
-    schedule_full (clipped c) walk idle 0 (clipped c).images
+    schedule_full (clipped c).codeBorrow walk idle 0 (clipped c).images
       (show (clipped c).cpu = view sc c.cpu from rfl) (BorrowAgreement.refl _ _)
   have value := result.value
   change values small.mem (output c.cpu) = reference (element (view sc c.cpu).mem (input c.cpu)) at value
@@ -169,7 +169,7 @@ private theorem realize {base : Addr} (c : Call base) (env : c.Environment) :
   obtain ⟨small, events, walk, result, record⟩ := linked_return (clipped c)
   have rights := walk.rights (clipped c).permissions
   obtain ⟨serial, out, full, endpoint, unchanged, path, agree⟩ :=
-    schedule_full (clipped c) walk env.schedule 0 (clipped c).images
+    schedule_full (clipped c).codeBorrow walk env.schedule 0 (clipped c).images
       (show (clipped c).cpu = view sc c.cpu from rfl) (BorrowAgreement.refl _ _)
   obtain ⟨final, retired, matching, system⟩ :=
     path.to_sail (clipped c).codeBorrow env.placement rights env.board env.initial

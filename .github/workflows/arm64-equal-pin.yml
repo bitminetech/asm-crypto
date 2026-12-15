@@ -3359,6 +3359,38 @@ jobs:
           name: bls-fp12-cyclotomic-square-equal-checked
           path: checked/checked-equal-bls-fp12-cyclotomic-square.json
 
+      - name: Validate BLS degree-twelve field final exponentiation on all thirteen profiles
+        if: >-
+          matrix.shard == 1 &&
+          (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'bls-final-exponentiation-proofs'))
+        env:
+          SOURCE_DATE_EPOCH: "0"
+          LEAN_NUM_THREADS: "2"
+          EXPECTED_MANIFEST_B64: ${{ vars.BLS_FINAL_EXPONENTIATION_EXPECTED_MANIFEST_B64 }}
+          EXPECTED_MANIFEST_SHA256: ${{ vars.BLS_FINAL_EXPONENTIATION_EXPECTED_MANIFEST_SHA256 }}
+        run: |
+          ulimit -s 524288
+          export PATH="/usr/lib/llvm-18/bin:$PATH"
+          sudo apt-get update
+          sudo apt-get install -y clang-18 llvm-18 lld-18 qemu-user
+          python3 -I trusted/tests/runner/check_bls_final_exponentiation_vectors.py --build build --inputs proof-downloads/bls-final-exponentiation-proof-checks/bls-final-exponentiation-inputs.txt > "$RUNNER_TEMP/bls-final-exponentiation-direct.log"
+          cmp "$RUNNER_TEMP/bls-final-exponentiation-direct.log" proof-downloads/bls-final-exponentiation-proof-checks/bls-final-exponentiation-direct.log
+          export PATH="$RUNNER_TEMP/pinned-lean/bin:$PATH"
+          python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/bls-final-exponentiation-expected.json"
+          python3 -I trusted/tests/runner/hmac_equal.py verify --bls-final-exponentiation \
+            --candidate candidate --evidence proof-downloads/bls-final-exponentiation-proof-checks --build build \
+            --trusted-manifest "$RUNNER_TEMP/bls-final-exponentiation-expected.json" \
+            --trusted-sha256 "$EXPECTED_MANIFEST_SHA256" \
+            --output checked/checked-equal-bls-final-exponentiation.json
+      - name: Publish BLS Fp12 final exponentiation technical receipt
+        if: >-
+          matrix.shard == 1 &&
+          (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'bls-final-exponentiation-proofs'))
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: bls-final-exponentiation-equal-checked
+          path: checked/checked-equal-bls-final-exponentiation.json
+
       - name: Validate BLS degree-twelve field cyclotomic exponentiation on all thirteen profiles
         if: >-
           matrix.shard == 1 &&

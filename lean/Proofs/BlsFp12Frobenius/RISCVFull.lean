@@ -92,15 +92,15 @@ private theorem multiply_addr {base : Addr} {start : CPU} (target : start.pc = m
     (j : BlsFp2MulStandard.RISCV64.Image) : j.addr start = (Image.multiply j).base base := by
   cases j <;> simp only [BlsFp2MulStandard.RISCV64.Image.addr, Image.base, target]
 
-private theorem multiply_placed {base : Addr} (c : Invocation base) {start s : CPU}
+private theorem multiply_placed {base : Addr} {scope : BorrowScope} (c : CodeBorrow base scope) {start s : CPU}
     (target : start.pc = multiplySite base) (images : Images base s.mem) : BlsFp2MulStandard.RISCV64.Placed start s := by
   constructor <;> intro j <;> rw [multiply_addr target j]
   · exact images.loaded (.multiply j)
   · exact images.execute (.multiply j)
   · exact c.even (.multiply j)
 
-private theorem full_images {base : Addr} (c : Invocation base) {s actual : CPU}
-    (mapping : Images base s.mem) (seen : s = view (parameters base c.cpu) actual) :
+private theorem full_images {base : Addr} {scope : BorrowScope} (c : CodeBorrow base scope) {s actual : CPU}
+    (mapping : Images base s.mem) (seen : s = view scope actual) :
     Images base actual.mem := by
   subst s
   refine ⟨?_, ?_⟩
@@ -110,61 +110,61 @@ private theorem full_images {base : Addr} (c : Invocation base) {s actual : CPU}
     rwa [view_mem, restricted_read8] at h
   · intro i
     have h := mapping.execute i
-    rw [view_mem, restricted_exec (code_held c i)] at h
+    rw [view_mem, restricted_exec (c.held i)] at h
     exact h
 
-theorem schedule_full {base : Addr} (c : Invocation base) {s t actual u : CPU}
+theorem schedule_full {base : Addr} {scope : BorrowScope} (c : CodeBorrow base scope) {s t actual u : CPU}
     {events : List (List Observation)} (run : Path base s events t)
-    (env : MemorySchedule (parameters base c.cpu).protected) (tick : Nat)
+    (env : MemorySchedule scope.protected) (tick : Nat)
     (mapping : Images base s.mem)
-    (seen : s = view (parameters base c.cpu) actual)
-    (agreement : BorrowAgreement (parameters base c.cpu).protected actual u) :
-    ∃ serial out, Path base actual events serial ∧ t = view (parameters base c.cpu) serial ∧
-      (∀ p, ¬(parameters base c.cpu).exclusive p → serial.mem.cells p = actual.mem.cells p) ∧
-      ScheduledPath base env tick u events out ∧ BorrowAgreement (parameters base c.cpu).protected serial out := by
+    (seen : s = view scope actual)
+    (agreement : BorrowAgreement scope.protected actual u) :
+    ∃ serial out, Path base actual events serial ∧ t = view scope serial ∧
+      (∀ p, ¬scope.exclusive p → serial.mem.cells p = actual.mem.cells p) ∧
+      ScheduledPath base env tick u events out ∧ BorrowAgreement scope.protected serial out := by
   induction run generalizing actual u tick with
   | nil => exact ⟨actual, u, .nil _, seen, fun _ _ => rfl, .nil tick u, agreement⟩
   | @localStep s mid out front rest head tail ih =>
-    have permission : Crypto.HMACSHA256.RISCV64.ScopedPermissions (parameters base c.cpu) s.mem := by
+    have permission : Crypto.HMACSHA256.RISCV64.ScopedPermissions scope s.mem := by
       rw [seen, view_mem]; exact restricted_scope _ _
     have images := full_images c mapping seen
     obtain ⟨middle, full, viewMid, untouched⟩ := restore_local head actual seen
     obtain ⟨next, first, agrees⟩ := full.scheduled env tick agreement
       (fun e he o ho => Observation.within (head.rights permission e he o ho))
-      (fun i hi => code_held c .wrapper i (by change i < byteLength riscvInstructions + 2; omega))
+      (fun i hi => c.held .wrapper i (by change i < byteLength riscvInstructions + 2; omega))
     have headPath : Path base s front mid := by simpa only [List.append_nil] using Path.localStep head (.nil mid)
-    have midImage := headPath.keeps_images c.codeBorrow mapping permission
+    have midImage := headPath.keeps_images c mapping permission
     obtain ⟨serial, final, back, saved, frame, later, same⟩ := ih (tick + front.length) midImage viewMid agrees
     exact ⟨serial, final, .localStep full back, saved, fun p hp => (frame p hp).trans (untouched p hp),
-      .wrapper (images.agreement c.codeBorrow agreement) first later, same⟩
+      .wrapper (images.agreement c agreement) first later, same⟩
   | @negate s mid out front rest head tail ih =>
-    have permission : Crypto.HMACSHA256.RISCV64.ScopedPermissions (parameters base c.cpu) s.mem := by
+    have permission : Crypto.HMACSHA256.RISCV64.ScopedPermissions scope s.mem := by
       rw [seen, view_mem]; exact restricted_scope _ _
     have images := full_images c mapping seen
     obtain ⟨middle, full, viewMid, untouched⟩ := restore_replay head actual seen
     obtain ⟨next, first, agrees⟩ := full.scheduled env tick agreement
       (fun e he a ha => within_scope (head.borrowed_accesses permission e he a ha))
-      (fun i hi => code_held c .negate i (by change i < byteLength BlsFpNeg.StandardImage.riscvInstructions + 2; omega))
+      (fun i hi => c.held .negate i (by change i < byteLength BlsFpNeg.StandardImage.riscvInstructions + 2; omega))
     have headPath : Path base s (nativeEvents front) mid := by simpa only [List.append_nil] using Path.negate head (.nil mid)
-    have midImage := headPath.keeps_images c.codeBorrow mapping permission
+    have midImage := headPath.keeps_images c mapping permission
     obtain ⟨serial, final, back, saved, frame, later, same⟩ := ih (tick + front.length) midImage viewMid agrees
     exact ⟨serial, final, .negate full back, saved, fun p hp => (frame p hp).trans (untouched p hp),
-      .negate (images.agreement c.codeBorrow agreement) first later, same⟩
+      .negate (images.agreement c agreement) first later, same⟩
   | @multiply s mid out front rest target head tail ih =>
-    have permission : Crypto.HMACSHA256.RISCV64.ScopedPermissions (parameters base c.cpu) s.mem := by
+    have permission : Crypto.HMACSHA256.RISCV64.ScopedPermissions scope s.mem := by
       rw [seen, view_mem]; exact restricted_scope _ _
     have images := full_images c mapping seen
     obtain ⟨middle, full, viewMid, untouched⟩ := restore_multiply (initial := actual) head (by rw [seen]; rfl) actual seen
     have pc : actual.pc = multiplySite base := by rw [seen, view_pc] at target; exact target
-    have held : BlsFp2MulStandard.RISCV64.HoldsImage actual (parameters base c.cpu) := by
+    have held : BlsFp2MulStandard.RISCV64.HoldsImage actual scope := by
       constructor
       intro j n fits
       rw [multiply_addr pc j]
-      exact code_held c (.multiply j) n fits
+      exact c.held (.multiply j) n fits
     obtain ⟨next, first, agrees⟩ := full.scheduled env tick (multiply_placed c pc images) held agreement
       (head.borrowed_accesses permission)
     have headPath : Path base s (nativeEvents front) mid := by simpa only [List.append_nil] using Path.multiply target head (.nil mid)
-    have midImage := headPath.keeps_images c.codeBorrow mapping permission
+    have midImage := headPath.keeps_images c mapping permission
     obtain ⟨serial, final, back, saved, frame, later, same⟩ := ih (tick + front.length) midImage viewMid agrees
     exact ⟨serial, final, .multiply pc full back, saved, fun p hp => (frame p hp).trans (untouched p hp),
       .multiply pc first later, same⟩
