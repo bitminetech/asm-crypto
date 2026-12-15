@@ -8,15 +8,16 @@ open Crypto.ARM64.Imported (BorrowEnvironment CPUProjection SameCellsOn observed
 open Crypto.ARM64.Linked (LinkedExecution LinkedSchedule)
 open Crypto.HMACSHA256.ARM64 (ScopedPermissions)
 
-def codeRegions (base : BitVec 64) : List Region :=
-  [⟨base, 1152⟩, ⟨base + 0x9b0#64, 872⟩, ⟨base + 0xd20#64, 92⟩, ⟨base + 0xd80#64, 88⟩]
+/-- Derive the complete executable footprint from the very same programs used
+    by the linked execution and code-loading obligations. -/
+def codeRegion (base : BitVec 64) (routine : Routine) : Region :=
+  let program := imageAt base routine
+  ⟨program.base, program.code.length⟩
 
-/-- Executable bytes are shared. Scratch and result bytes have exclusive
-    ownership. Input bytes may also be in the result when adding in place. -/
 def borrowScope (base : BitVec 64) (s : State) : BorrowScope where
   shared p :=
     (inputBuffer s).Contains p ∨ (secondBuffer s).Contains p ∨ (literals base).Contains p ∨
-    ∃ region ∈ codeRegions base, region.Contains p
+    ∃ routine, (codeRegion base routine).Contains p
   exclusive p := (stackBuffer s).Contains p ∨ (outputBuffer s).Contains p
 
 theorem execute_borrowed {base : BitVec 64} (s : State) (c : Invocation base s)
