@@ -267,6 +267,48 @@ private theorem checked {base : Word} (c : Call base) (env : c.Environment) :
       (congrArg Arm64.State.tpidrEl0 cpu).symm.trans platform.threadPointer⟩
   · exact fun p held away => (cells p held).symm.trans (frame p away)
 
+/-- The serial path of the checked ambient call, including the full frame
+    needed to compose it with a caller that keeps data in its own stack. -/
+structure NativeRun {base : Word} (c : Call base) (events : List InstructionObservation) (out : Arm64.State) : Prop where
+  path : LinkedExecution base c.cpu events out
+  result : Result c out
+  frame : ∀ p, ¬(scopeAt base c.cpu).exclusive p → out.mem.cells p = c.cpu.mem.cells p
+
+private theorem native_run {base : Word} (c : Call base) :
+    ∃ out events,  (∃ smallOut, Transcript (clipped c) smallOut events) ∧ NativeRun c events out := by
+  let small := clipped c
+  obtain ⟨smallOut,events,path,transcript,result⟩ := serial small
+  obtain ⟨serialOut,serialPath,endpoint,frame⟩ :=
+    restore_linked_path path c.cpu (show small.cpu = view (scopeAt base c.cpu) c.cpu from rfl)
+  have fullValue := result.value
+  rw [show small.cpu = view (scopeAt base c.cpu) c.cpu from rfl, endpoint] at fullValue
+  have value : pointValue serialOut.mem (layout c.cpu).destination =
+      reference (firstPoint c.cpu) (secondPoint c.cpu) := by
+    simpa only [layout, firstPoint, secondPoint, view_mem, view_reg, view_sp,
+      double_readPoint_view, double_pointValue_view, readAffine, readWords, restricted_read64] using fullValue
+  have caller := result.caller
+  rw [show small.cpu = view (scopeAt base c.cpu) c.cpu from rfl, endpoint] at caller
+  have status := result.status
+  rw [endpoint] at status
+  have platform := family_platform path
+  rw [show small.cpu = view (scopeAt base c.cpu) c.cpu from rfl, endpoint] at platform
+  refine ⟨serialOut,events,⟨smallOut,transcript⟩,serialPath,⟨value,?_,status,?_,fun p _ h => frame p h⟩,frame⟩
+  · exact ⟨caller.returns,caller.stack,caller.live,fun i => caller.saved i⟩
+  · exact ⟨platform.regs 18 (by decide),platform.vectors,platform.fpsr,platform.threadPointer⟩
+
+theorem paired_native {base : Word} (a b : Call base) (same : SamePublic a.cpu b.cpu) :
+    ∃ u v events, NativeRun a events u ∧ NativeRun b events v ∧
+      events.length ≤ stepsBound := by
+  obtain ⟨u,e,⟨_,traceA⟩,runA⟩ := native_run a
+  obtain ⟨v,f,⟨_,traceB⟩,runB⟩ := native_run b
+  have sameInputs : SamePublic (clipped a).cpu (clipped b).cpu :=
+    by
+      refine ⟨same.layoutEq, same.stack, same.link, ?_, ?_⟩
+      · simpa only [clipped, layout, view_sp, view_reg, view_mem, double_readPoint_view] using same.first
+      · simpa only [clipped, layout, view_sp, view_reg, view_mem, readAffine, readWords, restricted_read64] using same.second
+  rw [← transcript_public (clipped a) (clipped b) sameInputs traceA traceB] at runB
+  exact ⟨u,v,e,runA,runB,transcript_count traceA⟩
+
 def specification : BorrowedNative where
   State := Arm64.State
   Event := InstructionObservation

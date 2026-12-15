@@ -184,6 +184,36 @@ private theorem checked {base : Val} (c : Call base) (env : c.Environment) :
       serialResult.caller.saved,serialResult.caller.live,serialResult.caller.status,path.keeps_platform,
       fun p held away => (data p held).trans (frame p away)⟩,rights⟩
 
+/-- The serial path of the checked ambient call, including the full frame
+    needed to compose it with a caller that keeps data in its own stack. -/
+structure NativeRun {base : Val} (c : Call base) (events : List Event) (out : Cpu) : Prop where
+  path : LinkedReplay (family base) c.authority c.cpu events out
+  result : Result c out
+  frame : ∀ p, ¬(scopeAt base c.cpu).exclusive p → out.mem.read p = c.cpu.mem.read p
+
+private theorem native_run {base : Val} (c : Call base) :
+    ∃ out events, Transcript (clipped c) events ∧ NativeRun c events out := by
+  let small := clipped c
+  obtain ⟨_,s,events,path,trace,serialResult⟩ := serial small
+  have subset : Crypto.BlsFp6Mul.X86_64.Subset small.authority c.authority :=
+    ⟨fun _ h => h.1,fun _ h => h.1,fun _ h => h.1⟩
+  have full := Crypto.BlsG1Double.X86Replay.weaken subset path
+  have frame : ∀ p, ¬(scopeAt base c.cpu).exclusive p → s.mem.read p = c.cpu.mem.read p :=
+    fun p away => path.keeps_unwritable p (fun h => away (small.scopeAuthority.write p h))
+  exact ⟨s,events,trace,full,⟨serialResult.value,serialResult.caller.pc,serialResult.caller.stack,
+      serialResult.caller.saved,serialResult.caller.live,serialResult.caller.status,path.keeps_platform,
+      fun p _ h => frame p h⟩,frame⟩
+
+theorem paired_native {base : Val} (a b : Call base) (same : SamePublic a.cpu b.cpu) :
+    ∃ u v events, NativeRun a events u ∧ NativeRun b events v ∧
+      events.length ≤ traceBound := by
+  obtain ⟨u,e,traceA,runA⟩ := native_run a
+  obtain ⟨v,f,traceB,runB⟩ := native_run b
+  have sameInputs : SamePublic (clipped a).cpu (clipped b).cpu :=
+    same
+  rw [← transcript_public (clipped a) (clipped b) sameInputs traceA traceB] at runB
+  exact ⟨u,v,e,runA,runB,transcript_count traceA⟩
+
 def specification : BorrowedNative where
   State := Cpu
   Event := Event

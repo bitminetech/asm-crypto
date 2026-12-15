@@ -297,6 +297,42 @@ private theorem checked {base : Addr} (c : Call base) (env : c.Environment) :
   · exact (reg _).trans (serialPath.platform c.placed _ (.inr rfl))
   · exact fun p grant away => (agreement.memory p grant).symm.trans (frame p away)
 
+/-- The serial path of the checked ambient call, including the full frame
+    needed to compose it with a caller that keeps data in its own stack. -/
+structure NativeRun {base : Addr} (c : Call base) (events : List (List Access)) (out : CPU) : Prop where
+  path : Path c.cpu c.cpu events out
+  result : Result c out
+  frame : ∀ p, ¬(scopeAt c.cpu).exclusive p → out.mem.cells p = c.cpu.mem.cells p
+
+private theorem native_run {base : Addr} (c : Call base) :
+    ∃ out events, Transcript (clipped c) events ∧ NativeRun c events out := by
+  let small := clipped c
+  have clippedState : small.cpu = view (scopeAt c.cpu) c.cpu := rfl
+  obtain ⟨smallOut,events,path,trace,result⟩ := serial small
+  obtain ⟨serialOut,restored,endpoint,frame⟩ := restore_add_path path c.cpu clippedState
+  have serialPath : Path c.cpu c.cpu events serialOut := path_at (s := small.cpu) (t := c.cpu) rfl restored
+  have value := add_value_restored c.cpu serialOut smallOut small (scopeAt c.cpu) clippedState endpoint result
+  have caller := result.caller
+  rw [clippedState,endpoint] at caller
+  have status := result.status
+  rw [endpoint] at status
+  exact ⟨serialOut,events,trace,serialPath,⟨value,⟨caller.pc,caller.sp,fun i => caller.saved i⟩,status,
+    ⟨serialPath.platform c.placed _ (.inl rfl),serialPath.platform c.placed _ (.inr rfl)⟩,
+    fun p _ h => frame p h⟩,frame⟩
+
+theorem paired_native {base : Addr} (a b : Call base) (same : SamePublic a.cpu b.cpu) :
+    ∃ u v events, NativeRun a events u ∧ NativeRun b events v ∧
+      events.length ≤ traceBound := by
+  obtain ⟨u,e,traceA,runA⟩ := native_run a
+  obtain ⟨v,f,traceB,runB⟩ := native_run b
+  have sameInputs : SamePublic (clipped a).cpu (clipped b).cpu :=
+    by
+      refine ⟨same.pc, same.sp, same.first, ?_, ?_, same.second, same.result, same.link⟩
+      · simpa only [clipped, layout, view_mem, view_register, point_view] using same.firstValue
+      · simpa only [clipped, layout, view_mem, view_register, readAffine, readWords, restricted_read64] using same.secondValue
+  rw [← transcript_public (clipped a) (clipped b) sameInputs traceA traceB] at runB
+  exact ⟨u,v,e,runA,runB,transcript_count traceA⟩
+
 def specification : BorrowedNative where
   State := CPU
   Event := List Access
