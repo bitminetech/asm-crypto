@@ -1351,7 +1351,10 @@ The stack limit including callees is 336 bytes on x86-64 including the incoming 
 
 ### ABI
 
-The L0 symbol `crypto_kzg_batch_inverse` is local to its object. It uses the core ABI in section 6 of ARCHITECTURE.md, with three pointers in the order `in`, `n`, `out`.
+- Role: L0.
+- Symbol: `crypto_kzg_batch_inverse`, local to its object.
+- Convention: the core ABI for each ISA in section 6 of ARCHITECTURE.md. Return the status in the integer return register.
+- Argument order: `in`, `n`, `out`.
 
 ### Reference
 
