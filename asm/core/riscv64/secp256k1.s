@@ -373,32 +373,36 @@ FUNCTION crypto_secp256k1_decompress
 9:  LEAVE   160
 END_FUNCTION crypto_secp256k1_decompress
 
-.set E_P, 0
-.set E_S, 96
-.set E_D, 192
+.set E_P, 32
+.set E_S, 128
+.set E_D, 0
 .set E_XY, 224
 .set E_FRAME, 288
 
 /*
  * crypto_secp256k1_ecdh(public_key, private_key, shared) -> status
- * s1 public_key, s2 private_key, s3 shared.
+ * s3 public_key, s1 private_key, s2 shared.
  */
 FUNCTION crypto_secp256k1_ecdh
     ENTER   E_FRAME
-    mv      s1, a0
-    mv      s2, a1
-    mv      s3, a2
+    mv      s3, a0
+    mv      s1, a1
+    mv      s2, a2
     addi    a1, sp, E_P
-    mv      a0, s1
+    mv      a0, s3
     call    crypto_secp256k1_lift_x
     bnez    a0, 9f
-    LOAD_BE s2
-    li      a0, CRYPTO_INVALID_PRIVATE_KEY
-    IF_ZERO 9f
+    LOAD_BE s1
+    /* Reject zero and out-of-range keys at the same branch. */
+    or      a0, a4, a5
+    or      a0, a0, a6
+    or      a0, a0, a7
+    snez    a0, a0
     lla     t5, 321f
-    BELOW   t5
+    BELOW   t5, a1
+    and     a1, a1, a0
     li      a0, CRYPTO_INVALID_PRIVATE_KEY
-    beqz    t0, 9f
+    beqz    a1, 9f
     STORE_LIMBS sp, E_D
     addi    a2, sp, E_S
     addi    a1, sp, E_D
@@ -407,7 +411,12 @@ FUNCTION crypto_secp256k1_ecdh
     addi    a0, sp, E_S
     addi    a1, sp, E_XY
     call    crypto_secp256k1_point_affine
-    STORE_COMPRESSED s3, E_XY
+    ld      t0, E_XY+32(sp)
+    andi    t0, t0, 1
+    addi    t1, t0, 2
+    sb      t1, 0(s2)
+    LOAD_LIMBS sp, E_XY
+    STORE_BE s2, 1
     li      a0, CRYPTO_OK
 9:  LEAVE   E_FRAME
 END_FUNCTION crypto_secp256k1_ecdh

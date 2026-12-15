@@ -153,6 +153,8 @@ crypto_secp256k1_decompress(public_key, point) -> status
 
 ### Verification
 
+The [equal declarations](../../lean/Proofs/Secp256k1Decompress.lean) and [expected statements](../../tests/runner/lean/ExpectedSecp256k1Decompress.lean) cover all three ISAs and seven OS and ISA combinations. The [image checker](../../tests/runner/check_secp256k1_projective_linked_images.py) binds the linked instructions, constants and call sites.
+
 The checked decoder follows both linked calls to point lifting and affine conversion, including their field arithmetic. It matches the pinned EthLib `Point.decode` on the 33 input bytes. Successful calls write X followed by Y, each as 32 big-endian bytes. An invalid key returns status 5 and leaves the 64-byte destination unchanged.
 
 The compressed key and its validity are public. The caller protects the input, destination and stack for the duration of the call. The loader preserves code, constants, relative addresses and instruction fetch windows.
@@ -197,7 +199,7 @@ crypto_secp256k1_ecdh(public_key, private_key, shared) -> status
 - Writes more than `shared` and its own stack.
 - Keeps a pointer after it returns.
 - Makes an OS call.
-- Branches or picks an address based on the bits of d.
+- Uses the scalar to choose branches or addresses beyond the single valid or invalid decision.
 
 ### Limits
 
@@ -209,6 +211,14 @@ crypto_secp256k1_ecdh(public_key, private_key, shared) -> status
 - Symbol: `crypto_secp256k1_ecdh` (`_crypto_secp256k1_ecdh` on macOS).
 - Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
 - Argument order: `public_key`, `private_key`, `shared`.
+
+### Verification
+
+The [equal declarations](../../lean/Proofs/Secp256k1ECDH.lean) and [expected statements](../../tests/runner/lean/ExpectedSecp256k1ECDH.lean) cover all three ISAs and seven OS and ISA combinations. The [image checker](../../tests/runner/check_secp256k1_projective_linked_images.py) binds the linked instructions, constants and call sites.
+
+The proof uses the pinned EthLib secp256k1 decoder and scalar multiplication. It follows the linked calls through lifting, multiplication and affine conversion. The peer key and scalar validity are public. Two executions with matching public inputs and scalar validity have the same instruction and memory access trace.
+
+An invalid peer returns 5 even when the scalar is invalid. A valid peer with an invalid scalar returns 4. Both failures preserve all 33 output bytes.
 
 ## Function `crypto_secp256k1_sign`
 
@@ -362,6 +372,8 @@ crypto_secp256k1_lift_x(public_key, point) -> status
 - Including nested calls, reserve 472 bytes on x86-64 (including the return address), 480 bytes on ARM64 and 544 bytes on RISC-V.
 
 ### Verification
+
+The [equal declarations](../../lean/Proofs/Secp256k1LiftX.lean) and [expected statements](../../tests/runner/lean/ExpectedSecp256k1LiftX.lean) cover all three ISAs and seven OS and ISA combinations. The [image checker](../../tests/runner/check_secp256k1_projective_linked_images.py) binds the linked instructions, constants and call sites.
 
 The reference decodes all 33 bytes with EthLib's pinned `Point.decode`. On success it encodes X, Y and Z as three little-endian, 32-byte Montgomery residues with Z representing one. A wrong tag, an out-of-range X or a nonsquare right-hand side returns status 5. The point buffer may contain intermediate results on failure.
 

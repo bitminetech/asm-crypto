@@ -279,31 +279,35 @@ FUNCTION crypto_secp256k1_decompress
 9:  LEAVE   0, 160
 END_FUNCTION crypto_secp256k1_decompress
 
-.set E_P, 0
-.set E_S, 96
-.set E_D, 192
+.set E_P, 32
+.set E_S, 128
+.set E_D, 0
 .set E_XY, 224
 .set E_FRAME, 288
 
 /*
  * crypto_secp256k1_ecdh(public_key, private_key, shared) -> status
- * x19 public_key, x20 private_key, x21 shared.
+ * x21 public_key, x19 private_key, x20 shared.
  */
 FUNCTION crypto_secp256k1_ecdh
     ENTER   0, E_FRAME
-    mov     x19, x0
-    mov     x20, x1
-    mov     x21, x2
+    mov     x21, x0
+    mov     x19, x1
+    mov     x20, x2
     add     x1, sp, #E_P
-    mov     x0, x19
+    mov     x0, x21
     bl      crypto_secp256k1_lift_x
     cbnz    x0, 9f
-    LOAD_BE x20
+    LOAD_BE x19
     mov     x0, #CRYPTO_INVALID_PRIVATE_KEY
-    IF_ZERO 9f
+    /* Reject zero and out-of-range keys at the same branch. */
+    orr     x6, x9, x10
+    orr     x7, x11, x12
+    orr     x6, x6, x7
     adr     x17, 321f
     BELOW   x17
-    b.hs    9f
+    csel    x6, x6, xzr, lo
+    cbz     x6, 9f
     add     x15, sp, #E_D
     STORE_LIMBS x15
     add     x2, sp, #E_S
@@ -316,10 +320,10 @@ FUNCTION crypto_secp256k1_ecdh
     ldr     x9, [sp, #E_XY + 32]
     and     x9, x9, #1
     orr     x9, x9, #2
-    strb    w9, [x21]
+    strb    w9, [x20]
     add     x15, sp, #E_XY
     LOAD_LIMBS x15
-    add     x15, x21, #1
+    add     x15, x20, #1
     STORE_BE x15
     mov     x0, #CRYPTO_OK
 9:  LEAVE   0, E_FRAME

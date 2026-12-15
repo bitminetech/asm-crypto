@@ -14,7 +14,7 @@ SITES = {
         # Decompression
         (-5112, "e0030091e1830191"),
         # ECDH
-        (-4812, "e0830191e1830391"),
+        (-4812, "e0030291e1830391"),
         # Signing
         (-3808, "e0a30991e1230b91"),
         # Verification
@@ -26,7 +26,7 @@ SITES = {
         # Decompression
         (-8692, "0a858c10"),
         # ECDH
-        (-7652, "88108c11"),
+        (-7652, "08018c11"),
         # Signing
         (-5302, "a814ac05"),
         # Verification
@@ -38,7 +38,7 @@ SITES = {
         # Decompression
         (-7301, "4889e7488d742460"),
         # ECDH
-        (-6923, "488d7c2460488db424e0000000"),
+        (-6936, "488dbc2480000000488db424e0000000"),
         # Signing
         (-5388, "488dbc2468020000488db424c8020000"),
         # Verification

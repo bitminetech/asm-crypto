@@ -297,33 +297,41 @@ FUNCTION crypto_secp256k1_decompress
 9:  LEAVE   168
 END_FUNCTION crypto_secp256k1_decompress
 
-.set E_P, 0
-.set E_S, 96
-.set E_D, 192
+.set E_P, 32
+.set E_S, 128
+.set E_D, 0
 .set E_XY, 224
 .set E_FRAME, 296
 
 /*
  * crypto_secp256k1_ecdh(public_key, private_key, shared) -> status
- * rbx public_key, rbp private_key, r12 shared.
+ * r12 public_key, rbx private_key, rbp shared.
  */
 FUNCTION crypto_secp256k1_ecdh
     ENTER   E_FRAME
-    mov     %rdi, %rbx
-    mov     %rsi, %rbp
-    mov     %rdx, %r12
+    mov     %rdi, %r12
+    mov     %rsi, %rbx
+    mov     %rdx, %rbp
     lea     E_P(%rsp), %rsi
-    mov     %rbx, %rdi
+    mov     %r12, %rdi
     call    crypto_secp256k1_lift_x
     test    %rax, %rax
     jnz     9f
-    LOAD_BE %rbp
-    mov     $CRYPTO_INVALID_PRIVATE_KEY, %eax
-    IF_ZERO 9f
+    LOAD_BE %rbx
+    /* Reject zero and out-of-range keys at the same branch. */
+    mov     %r8, %rcx
+    or      %r9, %rcx
+    or      %r10, %rcx
+    or      %r11, %rcx
+    setne   %cl
     lea     321f(%rip), %rdx
     BELOW   %rdx
+    setb    %al
+    test    %al, %cl
+    /* Keep the following linked routines at their existing offsets. */
+    mov     %rax, %rax
     mov     $CRYPTO_INVALID_PRIVATE_KEY, %eax
-    jae     9f
+    jz      9f
     STORE_LIMBS %rsp, E_D
     lea     E_S(%rsp), %rdx
     lea     E_D(%rsp), %rsi
@@ -332,10 +340,11 @@ FUNCTION crypto_secp256k1_ecdh
     lea     E_S(%rsp), %rdi
     lea     E_XY(%rsp), %rsi
     call    crypto_secp256k1_point_affine
-    STORE_COMPRESSED %r12, E_XY
+    STORE_COMPRESSED %rbp, E_XY
     mov     $CRYPTO_OK, %eax
 9:  LEAVE   E_FRAME
 END_FUNCTION crypto_secp256k1_ecdh
+    .fill 15, 1, 0x90        /* Preserve downstream entry points and relative calls. */
 
 /* ---------------------------------------------------------------- ECDSA */
 
