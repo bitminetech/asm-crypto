@@ -15935,6 +15935,188 @@
     "arm64_fpcr": "Every scheduled scalar instruction carries the incoming FPCR through FramedInitSchedule.",
     "riscv64_sail": "Crypto.Ed25519.ScalarMul.RISCV64.Standard.sailTransfer with secp256k1Layout"
   },
+  "secp256k1_point_mul_equal": {
+    "proof_id": "equal",
+    "targets": {
+      "linux-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_secp256k1_point_mul"
+        ],
+        "statement_modules": {
+          "crypto_secp256k1_point_mul": "lean/Proofs/Secp256k1PointMul.lean"
+        },
+        "theorems": {
+          "crypto_secp256k1_point_mul": "Crypto.Secp256k1.PointMul.ARM64.secp256k1_point_mul.equal"
+        }
+      },
+      "linux-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_secp256k1_point_mul"
+        ],
+        "statement_modules": {
+          "crypto_secp256k1_point_mul": "lean/Proofs/Secp256k1PointMul.lean"
+        },
+        "theorems": {
+          "crypto_secp256k1_point_mul": "Crypto.Secp256k1.PointMul.X86_64.secp256k1_point_mul.equal"
+        }
+      },
+      "linux-riscv64": {
+        "abi": "RV64GC LP64D",
+        "entries": [
+          "crypto_secp256k1_point_mul"
+        ],
+        "statement_modules": {
+          "crypto_secp256k1_point_mul": "lean/Proofs/Secp256k1PointMul.lean"
+        },
+        "theorems": {
+          "crypto_secp256k1_point_mul": "Crypto.Secp256k1.PointMul.RISCV64.secp256k1_point_mul.equal"
+        }
+      },
+      "windows-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_secp256k1_point_mul"
+        ],
+        "statement_modules": {
+          "crypto_secp256k1_point_mul": "lean/Proofs/Secp256k1PointMul.lean"
+        },
+        "theorems": {
+          "crypto_secp256k1_point_mul": "Crypto.Secp256k1.PointMul.ARM64.secp256k1_point_mul.equal"
+        }
+      },
+      "windows-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_secp256k1_point_mul"
+        ],
+        "statement_modules": {
+          "crypto_secp256k1_point_mul": "lean/Proofs/Secp256k1PointMul.lean"
+        },
+        "theorems": {
+          "crypto_secp256k1_point_mul": "Crypto.Secp256k1.PointMul.X86_64.secp256k1_point_mul.equal"
+        }
+      },
+      "macos-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_secp256k1_point_mul"
+        ],
+        "statement_modules": {
+          "crypto_secp256k1_point_mul": "lean/Proofs/Secp256k1PointMul.lean"
+        },
+        "theorems": {
+          "crypto_secp256k1_point_mul": "Crypto.Secp256k1.PointMul.ARM64.secp256k1_point_mul.equal"
+        }
+      },
+      "macos-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_secp256k1_point_mul"
+        ],
+        "statement_modules": {
+          "crypto_secp256k1_point_mul": "lean/Proofs/Secp256k1PointMul.lean"
+        },
+        "theorems": {
+          "crypto_secp256k1_point_mul": "Crypto.Secp256k1.PointMul.X86_64.secp256k1_point_mul.equal"
+        }
+      },
+      "linux-arm64-sha": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_secp256k1_point_mul"
+        ],
+        "statement_modules": {
+          "crypto_secp256k1_point_mul": "lean/Proofs/Secp256k1PointMul.lean"
+        },
+        "theorems": {
+          "crypto_secp256k1_point_mul": "Crypto.Secp256k1.PointMul.ARM64.secp256k1_point_mul.equal"
+        }
+      },
+      "linux-x86_64-sha": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_secp256k1_point_mul"
+        ],
+        "statement_modules": {
+          "crypto_secp256k1_point_mul": "lean/Proofs/Secp256k1PointMul.lean"
+        },
+        "theorems": {
+          "crypto_secp256k1_point_mul": "Crypto.Secp256k1.PointMul.X86_64.secp256k1_point_mul.equal"
+        }
+      },
+      "windows-arm64-sha": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_secp256k1_point_mul"
+        ],
+        "statement_modules": {
+          "crypto_secp256k1_point_mul": "lean/Proofs/Secp256k1PointMul.lean"
+        },
+        "theorems": {
+          "crypto_secp256k1_point_mul": "Crypto.Secp256k1.PointMul.ARM64.secp256k1_point_mul.equal"
+        }
+      },
+      "windows-x86_64-sha": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_secp256k1_point_mul"
+        ],
+        "statement_modules": {
+          "crypto_secp256k1_point_mul": "lean/Proofs/Secp256k1PointMul.lean"
+        },
+        "theorems": {
+          "crypto_secp256k1_point_mul": "Crypto.Secp256k1.PointMul.X86_64.secp256k1_point_mul.equal"
+        }
+      },
+      "macos-arm64-sha": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_secp256k1_point_mul"
+        ],
+        "statement_modules": {
+          "crypto_secp256k1_point_mul": "lean/Proofs/Secp256k1PointMul.lean"
+        },
+        "theorems": {
+          "crypto_secp256k1_point_mul": "Crypto.Secp256k1.PointMul.ARM64.secp256k1_point_mul.equal"
+        }
+      },
+      "macos-x86_64-sha": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_secp256k1_point_mul"
+        ],
+        "statement_modules": {
+          "crypto_secp256k1_point_mul": "lean/Proofs/Secp256k1PointMul.lean"
+        },
+        "theorems": {
+          "crypto_secp256k1_point_mul": "Crypto.Secp256k1.PointMul.X86_64.secp256k1_point_mul.equal"
+        }
+      }
+    },
+    "reference": {
+      "entry": "Crypto.Secp256k1.PointMul.reference",
+      "modules": [
+        "lean/Reference/Secp256k1PointMul.lean",
+        "lean/Reference/Secp256k1PointAffine.lean",
+        "lean/Imports/ethlib/EthLib/Cryptography/Secp256k1/Field.lean",
+        "lean/Imports/ethlib/EthLib/Cryptography/Inverse.lean",
+        "lean/Imports/ethlib/EthLib/Cryptography/Word64.lean"
+      ],
+      "word_layout": "EthLib.Base.ByteOrder.ofLE",
+      "commit": "784bccaf1632af158cbe8fd7c056137cfd6c47b8"
+    },
+    "image": "lean/Models/Secp256k1PointMulImage.lean",
+    "artifact_check": "tests/runner/check_secp256k1_projective_linked_images.py",
+    "runtime_binding": "The trusted loader preserves the linked images, table addresses, compressed return fetch windows and approved call displacements. The caller lends one reduced homogeneous Montgomery triple and a 256-bit scalar as aligned inputs and grants exclusive access to the separate 96-byte result and aligned stack. Each of 256 rounds replays both point calls and their modular callees.",
+    "expected_manifest_variable": "SECP256K1_POINT_MUL_EXPECTED_MANIFEST_B64",
+    "expected_manifest_sha256_variable": "SECP256K1_POINT_MUL_EXPECTED_MANIFEST_SHA256",
+    "checked_targets_evidence": "build/verification/checked-equal-secp256k1-point-mul.json",
+    "expected_statement": "tests/runner/lean/ExpectedSecp256k1PointMul.lean",
+    "arm64_fpcr": "Every scheduled scalar instruction carries the incoming FPCR through FramedSchedule.",
+    "riscv64_sail": "Crypto.Secp256k1.PointMul.RISCV64.SailExecution"
+  },
   "secp256k1_point_add_equal": {
     "proof_id": "equal",
     "targets": {

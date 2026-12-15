@@ -253,9 +253,9 @@ FUNCTION crypto_secp256k1_public_key
     jae     9f
     STORE_LIMBS %rsp, K_D
     LOAD_G  K_G
-    lea     K_Q(%rsp), %rdi
+    lea     K_Q(%rsp), %rdx
     lea     K_D(%rsp), %rsi
-    lea     K_G(%rsp), %rdx
+    lea     K_G(%rsp), %rdi
     call    crypto_secp256k1_point_mul
     lea     K_Q(%rsp), %rdi
     lea     K_XY(%rsp), %rsi
@@ -317,9 +317,9 @@ FUNCTION crypto_secp256k1_ecdh
     mov     $CRYPTO_INVALID_PRIVATE_KEY, %eax
     jae     9f
     STORE_LIMBS %rsp, E_D
-    lea     E_S(%rsp), %rdi
+    lea     E_S(%rsp), %rdx
     lea     E_D(%rsp), %rsi
-    lea     E_P(%rsp), %rdx
+    lea     E_P(%rsp), %rdi
     call    crypto_secp256k1_point_mul
     lea     E_S(%rsp), %rdi
     lea     E_XY(%rsp), %rsi
@@ -415,9 +415,9 @@ FUNCTION crypto_secp256k1_sign
     BELOW   %r15
     jae     8f
     STORE_LIMBS %rsp, S_K
-    lea     S_R(%rsp), %rdi
+    lea     S_R(%rsp), %rdx
     lea     S_K(%rsp), %rsi
-    lea     S_G(%rsp), %rdx
+    lea     S_G(%rsp), %rdi
     call    crypto_secp256k1_point_mul
     lea     S_R(%rsp), %rdi
     lea     S_XY(%rsp), %rsi
@@ -549,13 +549,13 @@ FUNCTION crypto_secp256k1_verify
     FMUL    V_T, V_RR, V_R2
     FMUL    V_S, V_T, V_W
     FMUL    V_U2, V_S, V_ONE
-    lea     V_A(%rsp), %rdi
+    lea     V_A(%rsp), %rdx
     lea     V_U1(%rsp), %rsi
-    lea     V_G(%rsp), %rdx
+    lea     V_G(%rsp), %rdi
     call    crypto_secp256k1_point_mul
-    lea     V_B(%rsp), %rdi
+    lea     V_B(%rsp), %rdx
     lea     V_U2(%rsp), %rsi
-    lea     V_P(%rsp), %rdx
+    lea     V_P(%rsp), %rdi
     call    crypto_secp256k1_point_mul
     lea     V_A(%rsp), %rdi
     lea     V_B(%rsp), %rsi
@@ -669,18 +669,18 @@ END_FUNCTION crypto_secp256k1_lift_x
 .set M_FRAME, 296
 
 /*
- * crypto_secp256k1_point_mul(point, scalar, base): point = scalar * base.
+ * crypto_secp256k1_point_mul(base, scalar, point) -> status: point = scalar * base.
  * scalar: 4 limbs. For each bit from 255 down: T = 2R, R = T + base, and R
  * takes T where the bit is 0, through a mask. rbx point, rbp scalar, r12 bit.
  */
 LOCAL_FUNCTION crypto_secp256k1_point_mul
     ENTER   M_FRAME
-    mov     %rdi, %rbx
+    mov     %rdx, %rbx
     mov     %rsi, %rbp
     lea     320f(%rip), %r15
-    COPY    %rsp, M_P, %rdx, 0
-    COPY    %rsp, M_P+32, %rdx, 32
-    COPY    %rsp, M_P+64, %rdx, 64
+    COPY    %rsp, M_P, %rdi, 0
+    COPY    %rsp, M_P+32, %rdi, 32
+    COPY    %rsp, M_P+64, %rdi, 64
     SET_ZERO M_R                            /* R = (0 : 1 : 0), the point at infinity */
     COPY    %rsp, M_R+32, %r15, CRYPTO_SECP256K1_MOD_ONE
     SET_ZERO M_R+64
@@ -714,6 +714,7 @@ LOCAL_FUNCTION crypto_secp256k1_point_mul
     COPY    %rbx, 0, %rsp, M_R
     COPY    %rbx, 32, %rsp, M_R+32
     COPY    %rbx, 64, %rsp, M_R+64
+    xor     %eax, %eax
     LEAVE   M_FRAME
 END_FUNCTION crypto_secp256k1_point_mul
 

@@ -329,9 +329,9 @@ FUNCTION crypto_secp256k1_public_key
     beqz    t0, 9f
     STORE_LIMBS sp, K_D
     LOAD_G  K_G
-    addi    a0, sp, K_Q
+    addi    a2, sp, K_Q
     addi    a1, sp, K_D
-    addi    a2, sp, K_G
+    addi    a0, sp, K_G
     call    crypto_secp256k1_point_mul
     addi    a0, sp, K_Q
     addi    a1, sp, K_XY
@@ -391,9 +391,9 @@ FUNCTION crypto_secp256k1_ecdh
     li      a0, CRYPTO_INVALID_PRIVATE_KEY
     beqz    t0, 9f
     STORE_LIMBS sp, E_D
-    addi    a0, sp, E_S
+    addi    a2, sp, E_S
     addi    a1, sp, E_D
-    addi    a2, sp, E_P
+    addi    a0, sp, E_P
     call    crypto_secp256k1_point_mul
     addi    a0, sp, E_S
     addi    a1, sp, E_XY
@@ -514,9 +514,9 @@ FUNCTION crypto_secp256k1_sign
     BELOW   s9
     beqz    t0, 8f
     STORE_LIMBS sp, S_K
-    addi    a0, sp, S_R
+    addi    a2, sp, S_R
     addi    a1, sp, S_K
-    addi    a2, sp, S_G
+    addi    a0, sp, S_G
     call    crypto_secp256k1_point_mul
     addi    a0, sp, S_R
     addi    a1, sp, S_XY
@@ -627,13 +627,13 @@ FUNCTION crypto_secp256k1_verify
     FMUL    V_T, V_RR, V_R2, s9
     FMUL    V_S, V_T, V_W, s9
     FMUL    V_U2, V_S, V_ONE, s9
-    addi    a0, sp, V_A
+    addi    a2, sp, V_A
     addi    a1, sp, V_U1
-    addi    a2, sp, V_G
+    addi    a0, sp, V_G
     call    crypto_secp256k1_point_mul
-    addi    a0, sp, V_B
+    addi    a2, sp, V_B
     addi    a1, sp, V_U2
-    addi    a2, sp, V_P
+    addi    a0, sp, V_P
     call    crypto_secp256k1_point_mul
     addi    a0, sp, V_A
     addi    a1, sp, V_B
@@ -754,18 +754,18 @@ END_FUNCTION crypto_secp256k1_lift_x
 .set M_P, 192
 
 /*
- * crypto_secp256k1_point_mul(point, scalar, base): point = scalar * base.
+ * crypto_secp256k1_point_mul(base, scalar, point) -> status: point = scalar * base.
  * scalar: 4 limbs. For each bit from 255 down: T = 2R, R = T + base, and R
  * takes T where the bit is 0, through a mask. s1 point, s2 scalar, s3 bit.
  */
 LOCAL_FUNCTION crypto_secp256k1_point_mul
     ENTER   288
-    mv      s1, a0
+    mv      s1, a2
     mv      s2, a1
     lla     s11, 320f
-    COPY    sp, M_P, a2, 0
-    COPY    sp, M_P+32, a2, 32
-    COPY    sp, M_P+64, a2, 64
+    COPY    sp, M_P, a0, 0
+    COPY    sp, M_P+32, a0, 32
+    COPY    sp, M_P+64, a0, 64
     SET_ZERO M_R                            # R = (0 : 1 : 0), the point at infinity
     COPY    sp, M_R+32, s11, CRYPTO_SECP256K1_MOD_ONE
     SET_ZERO M_R+64

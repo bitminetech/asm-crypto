@@ -350,16 +350,25 @@ Computes scalar * base.
 ### Signature
 
 ```
-crypto_secp256k1_point_mul(point, scalar, base) -> nothing
+crypto_secp256k1_point_mul(base, scalar, point) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `point` | output | `ProjectivePoint` |
-| `scalar` | input | `Number`, plain |
 | `base` | input | `ProjectivePoint` |
+| `scalar` | input | `Number`, plain |
+| `point` | output | `ProjectivePoint` |
+
+### Returns
+
+- `CRYPTO_OK` for every accepted input.
+
+### Caller must
+
+- Provide a read-only 96-byte homogeneous triple of reduced Montgomery coordinates and a 32-byte scalar. Both inputs are 8-byte aligned.
+- Lend a writable, 8-byte-aligned 96-byte result disjoint from both inputs.
 
 ### Function does
 
@@ -380,8 +389,18 @@ crypto_secp256k1_point_mul(point, scalar, base) -> nothing
 
 - Role: L0.
 - Symbol: `crypto_secp256k1_point_mul`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6). It returns no status.
-- Argument order: `point`, `scalar`, `base`.
+- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6). It returns status zero.
+- The argument order is `base`, `scalar`, `point`.
+
+### Reference
+
+The [Lean reference](../../lean/Reference/Secp256k1PointMul.lean) uses homogeneous coordinates over the pinned EthLib secp256k1 field. Each round doubles the accumulator and computes the sum with the base in separate buffers. A mask selects the sum for a set bit. The result is an exact triple, so no curve membership assumption or projective rescaling is needed.
+
+### Proofs
+
+The [equal declarations](../../lean/Proofs/Secp256k1PointMul.lean) and [expected statements](../../tests/runner/lean/ExpectedSecp256k1PointMul.lean) cover all three ISAs. The caller supplies the aligned inputs, separate output and exclusive stack. Including nested calls, reserve 920 bytes on x86-64 including the return address, 928 on ARM64 and 992 on RISC-V. Treat the scalar and point coordinates as secret. The caller controls invocation timing, protects temporary and result bytes and permits disclosure of the result and success status.
+
+The [linked-image checker](../../tests/runner/check_secp256k1_projective_linked_images.py) binds five callers, both point operations, their modular callees and the constant tables across seven targets. The loader must preserve these instructions, displacements, constants and fetch windows.
 
 ## Function `crypto_secp256k1_point_add`
 

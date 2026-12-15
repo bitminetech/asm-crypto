@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Bind secp256k1 homogeneous doubling and addition to their field operations, constants and callers."""
+"""Bind secp256k1 homogeneous scalar multiplication, doubling and addition to their field operations, constants and callers."""
 import argparse
 import json
 import re
@@ -23,21 +23,49 @@ from check_x25519_add_linked_images import macho_code_at, pe_code_at
 ROOT = Path(__file__).resolve().parents[2]
 
 SIZES = {
+    "mul": {"arm64": 364, "x86_64": 504, "riscv64": 344},
     "double": {"arm64": 580, "x86_64": 808, "riscv64": 436},
     "add": {"arm64": 952, "x86_64": 1402, "riscv64": 712},
 }
+
+
 def literal_sites(op, isa):
+    if op == "mul":
+        return ({"arm64": 40, "x86_64": 23, "riscv64": 32}[isa],)
     if isa == "riscv64":
         return (42, 50) if op == "add" else (30, 38)
     return (36, 40) if isa == "arm64" else (20, 27)
 
 
 REGS = {"arm64": (28, 27), "x86_64": (bytes.fromhex("4c8d3d"), bytes.fromhex("4c8d35")), "riscv64": (27, 26)}
-OPERATIONS = {"double": "MAAAMMMMAMAASMAMMA", "add": "MMMAAMASAAMASAAMASAAMASMMMSMMAMMA"}
+OPERATIONS = {"mul": "DA", "double": "MAAAMMMMAMAASMAMMA", "add": "MMMAAMASAAMASAAMASAAMASMMMSMMAMMA"}
 LEAVES = tuple("crypto_secp256k1_mod_" + op for op in ("mul", "add", "sub"))
 IMAGES = ("Ed25519ScalarMul", "Ed25519ScalarAdd", "Secp256k1ModSub")
 # Offsets from each callee to its caller's argument setup followed by a direct call.
 SITES = {
+    "mul": {
+        "arm64": (
+            (-3376, "e2030291e1030091e0830091"),
+            (-2908, "e2830191e1030391e0030091"),
+            (-1904, "e2a30991e1a30791e0230891"),
+            (-680, "e2030391e1830a91e0830191"),
+            (-664, "e2830491e1030b91e0030091"),
+        ),
+        "x86_64": (
+            (-4766, "488d942480000000488d3424488d7c2420"),
+            (-4209, "488d542460488db424c0000000488d3c24"),
+            (-2681, "488d942468020000488db424e8010000488dbc2408020000"),
+            (-842, "488d9424c0000000488db424a0020000488d7c2460"),
+            (-816, "488d942420010000488db424c0020000488d3c24"),
+        ),
+        "riscv64": (
+            (-7556, "10018a850810"),
+            (-6142, "90108c010a85"),
+            (-3792, "b014ac132804"),
+            (-1012, "90010c158810"),
+            (-1002, "10128c050a85"),
+        ),
+    },
     "double": {
         "arm64": ((-1168, "e0030091e1830191"),),
         "x86_64": ((-1634, "488d3c24488d742460"),),
@@ -53,6 +81,16 @@ P = 2**256 - 2**32 - 977
 TABLES = (P.to_bytes(32, "little") + (-pow(P, -1, 2**64) % 2**64).to_bytes(8, "little")
           + (2**256 % P).to_bytes(32, "little") + (2**512 % P).to_bytes(32, "little"),
           (21 * 2**256 % P).to_bytes(32, "little"))
+
+
+def children_of(op):
+    if op == "mul":
+        return ("crypto_secp256k1_point_double", "crypto_secp256k1_point_add")
+    return tuple(LEAVES["MAS".index(c)] for c in OPERATIONS[op])
+
+
+def tables_for(op):
+    return TABLES[:1] if op == "mul" else TABLES
 
 
 def caller_sites(binary, os_name, isa, entry, op):
@@ -81,19 +119,21 @@ def image_at(binary, os_name, isa, children, nm, objdump, op):
     entry, raw = region(os_name, binary, isa, entry_name, SIZES[op][isa], nm)
     code = chunks(binary, entry, raw, isa, objdump)
     targets = []
-    for child, expected in zip(LEAVES, children, strict=True):
+    names = children_of(op) if op == "mul" else LEAVES
+    for child, expected in zip(names, children, strict=True):
         start, actual = region(os_name, binary, isa, child, len(expected), nm)
         require(actual == expected, f"{binary}: {child} differs from the checked image")
         targets.append(start)
     branches = calls(code, entry, isa)
-    require([address for _, address in branches] == [targets["MAS".index(c)] for c in OPERATIONS[op]],
+    require([address for _, address in branches] == [targets[names.index(name)] for name in children_of(op)],
             f"{binary}: {op} child targets differ")
     if isa == "riscv64":
-        for start, image, suffix in zip([entry] + targets, (raw, *children), ("1300", "1300", "1300", "0100"), strict=True):
+        suffixes = ("1300", "1300", "1300") if op == "mul" else ("1300", "1300", "1300", "0100")
+        for start, image, suffix in zip([entry] + targets, (raw, *children), suffixes, strict=True):
             require(elf_executable_bytes(binary, start + len(image), 2) == bytes.fromhex(suffix),
                     f"{binary}: compressed return fetch suffix differs at {start:#x}")
     offsets = []
-    for loc, reg, table in zip(literal_sites(op, isa), REGS[isa], TABLES, strict=True):
+    for loc, reg, table in zip(literal_sites(op, isa), REGS[isa][:len(tables_for(op))], tables_for(op), strict=True):
         address = literal_address(isa, raw, entry, loc, reg)
         if os_name == "linux":
             data = elf_executable_bytes(binary, address, len(table))
@@ -102,6 +142,9 @@ def image_at(binary, os_name, isa, children, nm, objdump, op):
             data = extract(binary, isa, address, len(table), leaf=entry_name)
         require(data == table, f"{binary}: {op} field constants differ")
         offsets.append(address - entry)
+    if op == "mul":
+        require(offsets == [{"arm64": 3408, "x86_64": 4360, "riscv64": 3480}[isa]],
+                f"{binary}: incorrect Montgomery table delta")
     caller_sites(binary, os_name, isa, entry, op)
     return code, tuple(offset for offset, _ in branches), [addr - entry for addr in targets], offsets
 
@@ -120,7 +163,14 @@ def verify_object(obj, os_name, isa, code, sites, nm, objdump, op):
         labels = {fields[2]: int(fields[0], 16)
                   for line in subprocess.check_output([nm, "-an", obj], text=True).splitlines()
                   if len(fields := line.split()) == 3 and fields[2].startswith(".L")}
-        for offset, table in zip(literal_sites(op, isa), TABLES, strict=True):
+        if op == "mul":
+            # The two AUIPC/JALR pairs relax to JAL before this loop back edge.
+            label, = [symbol for loc, kind, symbol in relocs if loc == 246 and kind == "R_RISCV_BRANCH"]
+            require(labels[label] == entry + 156, f"{obj}: wrong scalar loop destination")
+            expected_relocs.append((246, "R_RISCV_BRANCH", label))
+            branch = int.from_bytes(expected[238:242], "little") & 0x01fff07f
+            expected = expected[:238] + branch.to_bytes(4, "little") + expected[242:]
+        for offset, table in zip(literal_sites(op, isa), tables_for(op), strict=True):
             hi, = [sym for loc, kind, sym in relocs if loc == offset and kind == "R_RISCV_PCREL_HI20"]
             lo, = [sym for loc, kind, sym in relocs if loc == offset + 4 and kind == "R_RISCV_PCREL_LO12_I"]
             require(labels[lo] == entry + offset and text[labels[hi]:labels[hi] + len(table)] == table,
@@ -132,7 +182,7 @@ def verify_object(obj, os_name, isa, code, sites, nm, objdump, op):
     if os_name == "macos" and isa == "x86_64":
         anchor = "crypto_secp256k1_mod_sub"
         table_base, _ = BINDER.symbol(obj, nm, leaf=anchor)
-        for site, table in zip(literal_sites(op, isa), TABLES, strict=True):
+        for site, table in zip(literal_sites(op, isa), tables_for(op), strict=True):
             start = site + 3
             expected_relocs.append((start, "X86_64_RELOC_SIGNED", anchor))
             addend = raw[start:start + 4]
@@ -140,7 +190,7 @@ def verify_object(obj, os_name, isa, code, sites, nm, objdump, op):
             require(loc >= 0 and text[loc:loc + len(table)] == table, f"{obj}: table relocation differs")
             expected = expected[:start] + addend + expected[start + 4:]
     for index, offset in reversed(tuple(enumerate(sites))):
-        callee = LEAVES["MAS".index(OPERATIONS[op][index])]
+        callee = children_of(op)[index]
         if isa == "riscv64":
             loc = offset + 4 * index
             expected_relocs.extend(((loc, "R_RISCV_CALL_PLT", callee), (loc, "R_RISCV_RELAX", "*ABS*")))
@@ -165,6 +215,13 @@ def model_source(models, op):
         indices = [offsets.index(loc) for loc in sites]
         output.extend([f"namespace {name}", "", "def instructions : List (Array UInt8) := ["])
         lines = ["  #[" + ", ".join(f"0x{byte:02x}" for byte in instruction) + "]" for instruction in instructions]
+        if op == "mul":
+            output.extend([",\n".join(lines) + ",", "]", ""])
+            for kind, site, index, target in zip(("double", "add"), sites, indices, deltas, strict=True):
+                output.extend([f"def {kind}Site : Nat := {site}", "", f"def {kind}Instruction : Nat := {index}",
+                               "", f"def {kind}Target : Nat := {target}", ""])
+            output.extend([f"end {name}", ""])
+            continue
         output.extend([",\n".join(lines), "]", "", f"def callSites : List Nat := {list(sites)}",
                        f"def callIndices : List Nat := {indices}", f"def literalSites : List Nat := {list(literal_sites(op, isa))}",
                        f"def multiplyDelta : Nat := {deltas[0]}", f"def addDelta : Nat := {deltas[1]}",
@@ -177,7 +234,12 @@ def model_source(models, op):
 def check(build, nm, root, *, op, generate=None, objdump="llvm-objdump"):
     entry_name = "crypto_secp256k1_point_" + op
     model = root / f"lean/Models/Secp256k1Point{op.title()}Image.lean"
-    sources = [(root / f"lean/Models/{name}Image.lean").read_text() for name in IMAGES]
+    images = IMAGES
+    if op == "mul":
+        for child in ("double", "add"):
+            check(build, nm, root, op=child, objdump=objdump)
+        images = ("Secp256k1PointDouble", "Secp256k1PointAdd")
+    sources = [(root / f"lean/Models/{name}Image.lean").read_text() for name in images]
     reports, models = {}, {}
     with TemporaryDirectory() as scratch:
         for isa, (namespace, _) in TARGETS.items():

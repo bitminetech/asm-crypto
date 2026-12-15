@@ -230,9 +230,9 @@ FUNCTION crypto_secp256k1_public_key
     add     x15, sp, #K_D
     STORE_LIMBS x15
     LOAD_G  K_G
-    add     x0, sp, #K_Q
+    add     x2, sp, #K_Q
     add     x1, sp, #K_D
-    add     x2, sp, #K_G
+    add     x0, sp, #K_G
     bl      crypto_secp256k1_point_mul
     add     x0, sp, #K_Q
     add     x1, sp, #K_XY
@@ -302,9 +302,9 @@ FUNCTION crypto_secp256k1_ecdh
     b.hs    9f
     add     x15, sp, #E_D
     STORE_LIMBS x15
-    add     x0, sp, #E_S
+    add     x2, sp, #E_S
     add     x1, sp, #E_D
-    add     x2, sp, #E_P
+    add     x0, sp, #E_P
     bl      crypto_secp256k1_point_mul
     add     x0, sp, #E_S
     add     x1, sp, #E_XY
@@ -426,9 +426,9 @@ FUNCTION crypto_secp256k1_sign
     b.hs    8f
     add     x15, sp, #S_K
     STORE_LIMBS x15
-    add     x0, sp, #S_R
+    add     x2, sp, #S_R
     add     x1, sp, #S_K
-    add     x2, sp, #S_G
+    add     x0, sp, #S_G
     bl      crypto_secp256k1_point_mul
     add     x0, sp, #S_R
     add     x1, sp, #S_XY
@@ -559,13 +559,13 @@ FUNCTION crypto_secp256k1_verify
     FMUL    V_T, V_RR, V_R2, x26
     FMUL    V_S, V_T, V_W, x26
     FMUL    V_U2, V_S, V_ONE, x26
-    add     x0, sp, #V_A
+    add     x2, sp, #V_A
     add     x1, sp, #V_U1
-    add     x2, sp, #V_G
+    add     x0, sp, #V_G
     bl      crypto_secp256k1_point_mul
-    add     x0, sp, #V_B
+    add     x2, sp, #V_B
     add     x1, sp, #V_U2
-    add     x2, sp, #V_P
+    add     x0, sp, #V_P
     bl      crypto_secp256k1_point_mul
     add     x0, sp, #V_A
     add     x1, sp, #V_B
@@ -687,18 +687,18 @@ END_FUNCTION crypto_secp256k1_lift_x
 .set M_P, 192
 
 /*
- * crypto_secp256k1_point_mul(point, scalar, base): point = scalar * base.
+ * crypto_secp256k1_point_mul(base, scalar, point) -> status: point = scalar * base.
  * scalar: 4 limbs. For each bit from 255 down: T = 2R, R = T + base, and R
  * takes T where the bit is 0, through a mask. x19 point, x20 scalar, x21 bit.
  */
 LOCAL_FUNCTION crypto_secp256k1_point_mul
     ENTER   0, 288
-    mov     x19, x0
+    mov     x19, x2
     mov     x20, x1
     adr     x28, 320f
-    COPY    sp, M_P, x2, 0
-    COPY    sp, (M_P + 32), x2, 32
-    COPY    sp, (M_P + 64), x2, 64
+    COPY    sp, M_P, x0, 0
+    COPY    sp, (M_P + 32), x0, 32
+    COPY    sp, (M_P + 64), x0, 64
     stp     xzr, xzr, [sp, #M_R]            /* R = (0 : 1 : 0), the point at infinity */
     stp     xzr, xzr, [sp, #M_R + 16]
     COPY    sp, (M_R + 32), x28, CRYPTO_SECP256K1_MOD_ONE
