@@ -19,11 +19,11 @@ open Crypto.Poly1305.ARM64 (local_codeLoaded)
 open Crypto.ChaCha20.ARM64 (execute)
 
 structure AtChild (base : Word) (l : Layout) (stage : Stage) (s : Arm64.State) : Prop where
-  pc : s.pc = base + BitVec.ofInt 64 (delta stage.callee)
+  pc : s.pc = doubleBase base + BitVec.ofInt 64 (BlsG2Double.ARM64.Callee.delta stage.callee)
   pointers : Pointers l s
-  output : s.readReg64 .x0 = (workSlot l stage.output).base
-  left : s.readReg64 .x1 = (operandRegion l stage.left).base
-  right : stage.callee ≠ .square → s.readReg64 .x2 = (operandRegion l stage.right).base
+  output : s.readReg64 (if stage.callee = .square then .x1 else .x2) = (workSlot l stage.output).base
+  left : s.readReg64 .x0 = (operandRegion l stage.left).base
+  right : stage.callee ≠ .square → s.readReg64 .x1 = (operandRegion l stage.right).base
   link : (s.readReg64 .lr).toNat % 4 = 0
   running : s.status = .Running
 
@@ -71,6 +71,22 @@ theorem area_alias {base : Word} (c : Invocation base) (i : Fin 11) (a : Operand
     · subst j
       exact Or.inl rfl
     · exact Or.inr (workSlots_disjoint (layout_valid c) i j same)
+
+theorem area_separate {base : Word} (c : Invocation base) (i : Fin 11) (a : Operand)
+    (fresh : a ≠ .temporary i) :
+    (workSlot (layout c.cpu) i).Disjoint (operandRegion (layout c.cpu) a) := by
+  cases a with
+  | first j =>
+    exact fun p both => (layout_valid c).inputWork false p
+      ⟨inputSlot_inside (layout_valid c) false j p both.2,
+        workSlot_inside (layout_valid c) i p both.1⟩
+  | second j =>
+    exact fun p both => (layout_valid c).inputWork true p
+      ⟨inputSlot_inside (layout_valid c) true j p both.2,
+        workSlot_inside (layout_valid c) i p both.1⟩
+  | temporary j =>
+    exact workSlots_disjoint (layout_valid c) i j
+      (fun same => fresh (congrArg Operand.temporary same.symm))
 
 theorem area_aligned {base : Word} (c : Invocation base) (a : Operand) :
     (operandRegion (layout c.cpu) a).base.toNat % 8 = 0 := by
@@ -128,7 +144,7 @@ theorem LinkedExecution.keeps_read {base : Word} {s t : Arm64.State} {events : L
 
 theorem Context.advance {base : Word} {s t : Arm64.State} {events : List InstructionObservation}
     (c : Invocation base) (ctx : Context base c.cpu s) (path : LinkedExecution base s events t)
-    (same : ∀ p, (constantPool base).Contains p ∨ (squaredPool base).Contains p → t.mem.cells p = s.mem.cells p) :
+    (same : ∀ p, constantsAt base p → t.mem.cells p = s.mem.cells p) :
     Context base c.cpu t := by
   have field : (fieldRegion (constantPool base).base).Valid := by
     have fit := c.poolValid
@@ -136,7 +152,7 @@ theorem Context.advance {base : Word} {s t : Arm64.State} {events : List Instruc
     change (constantPool base).base.toNat + 48 ≤ 2^64
     omega
   refine ⟨fun p => (path.keeps_permissions p).trans (ctx.perms p),
-    fun p n h => path.keeps_read p n (ctx.readable p n h), ?_, ?_, ?_⟩
+    fun p n h => path.keeps_read p n (ctx.readable p n h), ?_, ?_, ?_, ?_, ?_⟩
   · rw [← ctx.modulus]
     apply read_field_agree _ field
     intro p inside
@@ -151,7 +167,26 @@ theorem Context.advance {base : Word} {s t : Arm64.State} {events : List Instruc
     exact caller_region_contains_offset _ c.poolValid _ (by change 48 + i.val < 56; have := i.isLt; omega)
   · rw [← ctx.squared]
     apply congrArg pack
-    exact BlsFp2Mul.ARM64.readWords_of_cells _ _ c.squaredValid (fun p held => same p (.inr held))
+    exact BlsFp2Mul.ARM64.readWords_of_cells _ _ c.squaredValid (fun p held => same p (.inr (.inl held)))
+
+  · intro op
+    rw [← ctx.squareModulus op]
+    have sameRegion : fieldRegion (squarePool base op).base = BlsFp12Conjugate.slice (squarePool base op) 0 48 := by
+      simp [fieldRegion, BlsFp12Conjugate.slice]
+    apply read_field_agree _
+    · rw [sameRegion]
+      exact BlsFp12Conjugate.slice_valid _ _ _ (c.squarePoolValid op) (by cases op <;> first | exact (by decide : 48 ≤ 48) | exact (by decide : 48 ≤ 56)) (by decide)
+    · intro p held
+      apply same p (.inr (.inr ⟨op, ?_⟩))
+      rw [sameRegion] at held
+      exact BlsFp12Conjugate.slice_inside _ _ _ (c.squarePoolValid op)
+        (by cases op <;> first | exact (by decide : 48 ≤ 48) | exact (by decide : 48 ≤ 56)) (by decide) p held
+  · rw [← ctx.squareInv]
+    apply read64_eq_of_cells
+    intro i
+    apply same _ (.inr (.inr ⟨.multiply, ?_⟩))
+    rw [BitVec.add_assoc, ← BitVec.ofNat_add]
+    exact caller_region_contains_offset _ (c.squarePoolValid _) _ (by change 48 + i.val < 56; have := i.isLt; omega)
 
 theorem Context.after_child {base : Word} {s t : Arm64.State} {events : List InstructionObservation} {stage : Stage}
     (c : Invocation base) (ctx : Context base c.cpu s) (path : LinkedExecution base s events t)
@@ -160,12 +195,15 @@ theorem Context.after_child {base : Word} {s t : Arm64.State} {events : List Ins
   intro p held
   apply effect.frame
   · intro hit
-    rcases held with pool | squared
+    rcases held with pool | squared | ⟨operation, square⟩
     · exact c.stackPool p ⟨spill_inside c p hit, pool⟩
     · exact c.stackSquared p ⟨spill_inside c p hit, squared⟩
+    · exact c.stackSquarePool operation p ⟨spill_inside c p hit, square⟩
   · intro hit
-    rcases held with pool | squared
+    rcases held with pool | squared | ⟨operation, square⟩
     · exact result_constants c stage.output p ⟨hit, pool⟩
     · exact result_squared c stage.output p ⟨hit, squared⟩
+    · exact c.stackSquarePool operation p
+        ⟨work_inside c p (workSlot_inside (layout_valid c) _ p hit), square⟩
 
 end Crypto.BlsG2Add.ARM64

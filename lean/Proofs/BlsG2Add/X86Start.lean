@@ -5,6 +5,8 @@ set_option autoImplicit false
 
 namespace Crypto.BlsG2Add.X86_64
 
+variable [Crypto.BlsG2Double.X86_64.FeatureProfile]
+
 open X86 Crypto.Baseline
 open Crypto.X86_64 (byteView Event)
 open Crypto.X86_64.Linked (LinkedReplay)
@@ -58,11 +60,11 @@ theorem start {base : Val} (c : Invocation base) :
   have initial := capture_effect c.cpu c.live
   have here : (captured c.cpu).rip = base+BitVec.ofNat 64 26 := by
     rw [show (captured c.cpu).rip = c.cpu.rip+26#64 from initial.pc,c.pc]
-  have context : Context base c.cpu := ⟨c.modulusMatches, c.inverseMatches⟩
+  have context : Context base c.cpu := ⟨c.modulusMatches, c.arithmeticModulus, c.inverseMatches⟩
   have kept : Context base (captured c.cpu) := by
     apply context.frame c
-    intro p held
-    have same := capture_outside c p (fun h => c.stackPool p ⟨saved_inside c p h, held⟩)
+    intro op p held
+    have same := capture_outside c p (fun h => c.stackArithmetic op p ⟨saved_inside c p h, held⟩)
     simp only [byteView, Arm64.Memory.ofFn, same]
   have ready : AtWrapper c (captured c.cpu) 26 :=
     ⟨⟨here, initial.pointers,

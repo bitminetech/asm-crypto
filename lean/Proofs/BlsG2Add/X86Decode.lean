@@ -5,6 +5,8 @@ set_option maxRecDepth 20000
 
 namespace Crypto.BlsG2Add.X86_64
 
+variable [Crypto.BlsG2Double.X86_64.FeatureProfile]
+
 open X86
 
 def setZero (r : GPR) : Instr := ⟨.setcc .e (.reg r), 4⟩
@@ -30,11 +32,13 @@ def decodeChunk (bytes : Array UInt8) : Option Instr :=
   (maskDecode bytes).orElse (fun _ => Crypto.BlsG2Double.X86_64.decodeChunk bytes)
 
 def decoded := Crypto.Keccak256.decodeSequence decodeChunk Instr.len
-  (Crypto.Keccak256.byteLength x86Instructions) 0 x86Instructions
+  (Crypto.Keccak256.byteLength selectedInstructions) 0 selectedInstructions
 
 def decodeAt := Crypto.Keccak256.instructionAt decoded
 
-theorem exact_image_decodes : decoded.isSome = true := by decide +kernel
+theorem exact_image_decodes : decoded.isSome = true := by
+  cases ‹Crypto.BlsG2Double.X86_64.FeatureProfile› with
+  | mk fast => cases fast <;> decide +kernel
 
 theorem mask_sites :
     decodeAt 425 = some (setZero .r14) ∧ decodeAt 429 = some (extendZero .r14) ∧
@@ -42,6 +46,8 @@ theorem mask_sites :
     decodeAt 665 = some (extendZero .r15) ∧ decodeAt 669 = some (negateMask .r15) ∧
     decodeAt 1356 = some (setZero .r10) ∧ decodeAt 1360 = some (extendZero .r10) ∧
     decodeAt 1364 = some (negateMask .r10) ∧ decodeAt 1463 = some (setZero .r11) ∧
-    decodeAt 1467 = some (extendZero .r11) ∧ decodeAt 1471 = some (negateMask .r11) := by decide +kernel
+    decodeAt 1467 = some (extendZero .r11) ∧ decodeAt 1471 = some (negateMask .r11) := by
+  cases ‹Crypto.BlsG2Double.X86_64.FeatureProfile› with
+  | mk fast => cases fast <;> decide +kernel
 
 end Crypto.BlsG2Add.X86_64

@@ -27,7 +27,7 @@ private theorem zero_pair (s : State)
     Arm64.RegFile.read, Arm64.RegFile.write, Arm64.Memory.writeSized, low, high]
 
 private theorem zero_prefix (s : State) (bound n : Nat) (fits : n ≤ bound)
-    (writes : ∀ i : Fin (2*bound), s.mem.canWrite (s.readReg64 .x12 + BitVec.ofNat 64 (8*i.val)) 8 = true) :
+    (writes : ∀ i : Fin (2*bound), s.mem.canWrite (s.readReg64 .x12 + BitVec.ofNat 64 (8 * i.val)) 8 = true) :
     let out := runDecoded (List.replicate n pair) s
     out.mem = writeWords s.mem (s.readReg64 .x12) (fun _ => 0) (2*n) ∧
     out.readReg64 .x12 = s.readReg64 .x12+BitVec.ofNat 64 (16*n) ∧
@@ -66,7 +66,7 @@ private theorem zero_prefix (s : State) (bound n : Nat) (fits : n ≤ bound)
       rfl
 
 theorem zero_output (s : State) (offset : BitVec 12) (pairs : Nat)
-    (writes : ∀ i : Fin (2*pairs), s.mem.canWrite (s.readReg64 .x26+offset.zeroExtend 64+BitVec.ofNat 64 (8*i.val)) 8 = true) :
+    (writes : ∀ i : Fin (2*pairs), s.mem.canWrite (s.readReg64 .x26+offset.zeroExtend 64+BitVec.ofNat 64 (8 * i.val)) 8 = true) :
     let out := runDecoded (zeroPairs offset pairs) s
     out.mem = writeWords s.mem (s.readReg64 .x26+offset.zeroExtend 64) (fun _ => 0) (2*pairs) ∧
       out.pc = s.pc+4#64+BitVec.ofNat 64 (4*pairs) ∧ out.sp = s.sp ∧ out.status = s.status := by
@@ -76,7 +76,7 @@ theorem zero_output (s : State) (offset : BitVec 12) (pairs : Nat)
     simp (config := {decide := true}) [mid,head,addImm,runDecoded,Arm64.execInstWithSvc,Arm64.execAddSubImm,
       Arm64.evalAddSub,State.writeReg,State.writeReg64,State.readReg,State.readReg64,Arm64.RegFile.read,
       Arm64.RegFile.write,State.advancePC,addWithCarry64_add]
-  have writable : ∀ i : Fin (2*pairs), mid.mem.canWrite (mid.readReg64 .x12+BitVec.ofNat 64 (8*i.val)) 8 = true := by
+  have writable : ∀ i : Fin (2*pairs), mid.mem.canWrite (mid.readReg64 .x12+BitVec.ofNat 64 (8 * i.val)) 8 = true := by
     intro i
     rw [ptr]
     exact writes i

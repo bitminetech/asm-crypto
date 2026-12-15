@@ -36,7 +36,7 @@ def fillWords (m : Arm64.Memory) (one : Word) (i : Nat) : Word :=
   if i < 6 then wordAt m one i else if 12 ≤ i ∧ i < 18 then wordAt m one (i-12) else 0#64
 
 private theorem consecutive_stores (m : Arm64.Memory) (base : Word) (words : Nat → Word) (a b : Nat) :
-    writeWords (writeWords m base words a) (base+BitVec.ofNat 64 (8*a)) (fun i => words (a+i)) b =
+    writeWords (writeWords m base words a) (base+BitVec.ofNat 64 (8*a)) (fun i => words (a + i)) b =
       writeWords m base words (a+b) := by
   induction b with
   | zero => rfl
@@ -67,8 +67,8 @@ structure FillRights (base : Word) (s : State) : Prop where
   extent : (pointRegion (s.sp+288#64)).Valid
   pool : (oneRegion base).Valid
   separate : (pointRegion (s.sp+288#64)).Disjoint (oneRegion base)
-  reads : ∀ i : Fin 6, s.mem.canRead ((oneRegion base).base+BitVec.ofNat 64 (8*i.val)) 8 = true
-  writes : ∀ i : Fin 36, s.mem.canWrite (s.sp+288#64+BitVec.ofNat 64 (8*i.val)) 8 = true
+  reads : ∀ i : Fin 6, s.mem.canRead ((oneRegion base).base+BitVec.ofNat 64 (8 * i.val)) 8 = true
+  writes : ∀ i : Fin 36, s.mem.canWrite (s.sp+288#64+BitVec.ofNat 64 (8 * i.val)) 8 = true
 
 structure FillEffect (base : Word) (s t : State) : Prop where
   value : t.mem = writeWords s.mem (s.sp+288#64) (fillWords s.mem (oneRegion base).base) 36
@@ -78,10 +78,10 @@ structure FillEffect (base : Word) (s t : State) : Prop where
 
 private theorem fill_write_right {base : Word} {s : State} (rights : FillRights base s) {start count : Nat}
     (fits : start+count ≤ 36) :
-    ∀ i : Fin count, s.mem.canWrite (s.sp+288#64+BitVec.ofNat 64 (8*start)+BitVec.ofNat 64 (8*i.val)) 8 = true := by
+    ∀ i : Fin count, s.mem.canWrite (s.sp+288#64+BitVec.ofNat 64 (8*start)+BitVec.ofNat 64 (8 * i.val)) 8 = true := by
   intro i
   rw [BitVec.add_assoc,← BitVec.ofNat_add,← Nat.mul_add]
-  exact rights.writes ⟨start+i.val,by have := i.isLt; omega⟩
+  exact rights.writes ⟨start + i.val,by have := i.isLt; omega⟩
 
 private theorem fill_target {base : Word} {s : State} (rights : FillRights base s) (start : Nat)
     (fits : start+6 ≤ 36) :
@@ -99,10 +99,10 @@ private theorem keeps_fill_base (s : State) (code : List Instr)
   exact (Crypto.AES128CTR.ARM64.decoded_register_frame preservesBase code s frame).regs 26#5 (by decide)
 
 private theorem append_block (m : Arm64.Memory) (dst : Word) (word part : Nat → Word) (start count : Nat)
-    (same : ∀ i < count, part i = word (start+i)) :
+    (same : ∀ i < count, part i = word (start + i)) :
     writeWords (writeWords m dst word start) (dst+BitVec.ofNat 64 (8*start)) part count =
       writeWords m dst word (start+count) := by
-  rw [Crypto.Keccak256.writeWords_congr _ _ part (fun i => word (start+i)) count same]
+  rw [Crypto.Keccak256.writeWords_congr _ _ part (fun i => word (start + i)) count same]
   exact consecutive_stores m dst word start count
 
 private theorem pool_retained {base : Word} {s : State} (rights : FillRights base s) (n : Nat) (fits : n ≤ 36)
@@ -113,7 +113,7 @@ private theorem pool_retained {base : Word} {s : State} (rights : FillRights bas
   apply read64_eq_of_cells
   intro j
   rw [BitVec.add_assoc,← BitVec.ofNat_add]
-  have hit := caller_region_contains_offset _ rights.pool (8*i+j.val) (by change _ < 48; have := j.isLt; omega)
+  have hit := caller_region_contains_offset _ rights.pool (8 * i+j.val) (by change _ < 48; have := j.isLt; omega)
   apply writeWords_outside
   apply caller_outside_delta _ (prefix_valid fits rights.extent)
   exact fun collision => rights.separate _ ⟨prefix_subset fits collision,hit⟩
@@ -144,7 +144,7 @@ theorem fill_effect {base : Word} {s : State} (rights : FillRights base s) :
     intro i small
     simp only [words,fillWords,if_pos small,wordAt]
   have bBase : b.readReg64 .x26 = dst := (keeps_fill_base a _ (by decide +kernel)).trans aBase
-  have bGrants : ∀ i : Fin 6, b.mem.canWrite (b.readReg64 .x26+(48#12).zeroExtend 64+BitVec.ofNat 64 (8*i.val)) 8 = true := by
+  have bGrants : ∀ i : Fin 6, b.mem.canWrite (b.readReg64 .x26+(48#12).zeroExtend 64+BitVec.ofNat 64 (8 * i.val)) 8 = true := by
     intro i
     rw [bMem,bBase,writeWords_canWrite]
     exact fill_write_right rights (start := 6) (by decide) i
@@ -154,7 +154,7 @@ theorem fill_effect {base : Word} {s : State} (rights : FillRights base s) :
     apply append_block
     intro i small
     unfold words fillWords
-    simp only [if_neg (by omega : ¬6+i < 6),if_neg (by omega : ¬(12 ≤ 6+i ∧ 6+i < 18))]
+    simp only [if_neg (by omega : ¬6 + i < 6),if_neg (by omega : ¬(12 ≤ 6 + i ∧ 6 + i < 18))]
     rfl
   have cBase : c.readReg64 .x26 = dst := (keeps_fill_base b _ (by decide +kernel)).trans bBase
   have cSite : c.pc = base+BitVec.ofNat 64 1064 := by
@@ -172,14 +172,14 @@ theorem fill_effect {base : Word} {s : State} (rights : FillRights base s) :
     rw [y.memory,cBase,cMem,copyWords]
     apply append_block
     intro i small
-    change wordAt (writeWords s.mem dst words 12) one i = words (12+i)
+    change wordAt (writeWords s.mem dst words 12) one i = words (12 + i)
     rw [pool_retained rights 12 (by decide) i small]
     unfold words fillWords
-    rw [if_neg (by omega : ¬12+i < 6),if_pos (by omega : 12 ≤ 12+i ∧ 12+i < 18)]
+    rw [if_neg (by omega : ¬12 + i < 6),if_pos (by omega : 12 ≤ 12 + i ∧ 12 + i < 18)]
     congr 1
     omega
   have dBase : d.readReg64 .x26 = dst := (keeps_fill_base c _ (by decide +kernel)).trans cBase
-  have dGrants : ∀ i : Fin 18, d.mem.canWrite (d.readReg64 .x26+(144#12).zeroExtend 64+BitVec.ofNat 64 (8*i.val)) 8 = true := by
+  have dGrants : ∀ i : Fin 18, d.mem.canWrite (d.readReg64 .x26+(144#12).zeroExtend 64+BitVec.ofNat 64 (8 * i.val)) 8 = true := by
     intro i
     rw [dMem,dBase,writeWords_canWrite]
     exact fill_write_right rights (start := 18) (by decide) i
@@ -189,7 +189,7 @@ theorem fill_effect {base : Word} {s : State} (rights : FillRights base s) :
     apply append_block
     intro i small
     unfold words fillWords
-    simp only [if_neg (by omega : ¬18+i < 6),if_neg (by omega : ¬(12 ≤ 18+i ∧ 18+i < 18))]
+    simp only [if_neg (by omega : ¬18 + i < 6),if_neg (by omega : ¬(12 ≤ 18 + i ∧ 18 + i < 18))]
     rfl
   obtain ⟨fMem,fPC,fStack,fLive,_,_⟩ := final_fill_effect e
   rw [split_fill]

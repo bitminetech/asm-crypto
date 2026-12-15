@@ -28,7 +28,7 @@ def genericSites : List (Stage × Nat) := sites.drop projections.length
 def checkedSites : List (Stage × Nat) → Nat → Nat → Bool
   | [], start, finish => start == finish
   | (stage,site)::tail,start,finish => start+argumentBytes stage == site && site % 2 == 0 &&
-      checkFragment riscvInstructions start (transfer stage site) && checkedSites tail (site+4) finish
+      checkFragment riscvInstructions start (transfer stage site) && decide stage.fresh && checkedSites tail (site+4) finish
 
 theorem exact_sites : checkedSites projectionSites 62 150 = true ∧ checkedSites genericSites 242 450 = true := by decide +kernel
 
@@ -63,8 +63,8 @@ theorem run_plan {base : Addr} (c : Invocation base) {plan : List (Stage × Nat)
     exact ⟨s,[],.nil _,.nil _,same ▸ atStart,resultSame ▸ view,.nil _,resultSame ▸ temps,⟨rfl,rfl⟩⟩
   | cons pair tail ih =>
     obtain ⟨stage,site⟩ := pair
-    simp only [checkedSites,Bool.and_eq_true,beq_iff_eq] at code
-    obtain ⟨⟨⟨address,siteEven⟩,fragment⟩,tailCode⟩ := code
+    simp only [checkedSites,Bool.and_eq_true,beq_iff_eq,decide_eq_true_eq] at code
+    obtain ⟨⟨⟨⟨address,siteEven⟩,fragment⟩,fresh⟩,tailCode⟩ := code
     have baseEven : c.cpu.pc.toNat % 2 = 0 := c.placed.even .wrapper
     have offEven : (BitVec.ofNat 64 (site+4)).toNat % 2 = 0 := by
       rw [BitVec.toNat_ofNat]
@@ -82,7 +82,7 @@ theorem run_plan {base : Addr} (c : Invocation base) {plan : List (Stage × Nat)
           rw [view.read a]; exact read_canonical firstCan secondCan temps a
         have rv : reduced (operandValue (layout c.cpu) s.mem stage.right) := by
           rw [view.read b]; exact read_canonical firstCan secondCan temps b
-        obtain ⟨_,_,linked,stageTrace,next,effect,masks⟩ := stage_run c stage atStart address fragment even lv rv
+        obtain ⟨_,_,linked,stageTrace,next,effect,masks⟩ := stage_run c stage atStart address fragment even fresh lv rv
         have visible := effect.updates_view view (layout_valid c) a b
         have newTemps : WorkCanonical (fun i => if i = stage.output then some (residue stage.operation x y) else work i) := by
           intro i n seen

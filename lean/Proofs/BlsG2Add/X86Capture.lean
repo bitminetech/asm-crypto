@@ -6,6 +6,8 @@ set_option maxRecDepth 18000
 
 namespace Crypto.BlsG2Add.X86_64
 
+variable [Crypto.BlsG2Double.X86_64.FeatureProfile]
+
 open X86 Crypto.Baseline
 open Crypto.X86_64 (DataByte Event)
 open Crypto.ARM64.Imported (DataAccess caller_region_contains_offset)
@@ -59,8 +61,8 @@ theorem capture_path {base : Val} (c : Invocation base) :
     ∃ trace, LinkedReplay (family base) c.authority c.cpu trace (execute capture c.cpu) ∧
       trace.length = capture.length ∧ trace = wrapperEvents capture c.cpu := by
   have start : c.cpu.rip = base + BitVec.ofNat 64 0 := by simpa using c.pc
-  have map : Crypto.X86_64.FieldReplay.loaded x86Instructions base c.cpu := by simpa only [Image.addr, c.pc] using c.code .wrapper
-  have code : Crypto.X86_64.Linked.CodeAuthority x86Instructions base c.authority := by
+  have map : Crypto.X86_64.FieldReplay.loaded selectedInstructions base c.cpu := by simpa only [Image.addr, c.pc] using c.code .wrapper
+  have code : Crypto.X86_64.Linked.CodeAuthority selectedInstructions base c.authority := by
     simpa only [Image.addr, c.pc] using c.codeRights .wrapper
   exact wrapper_replay capture_fragment start map code (prepare_grants c)
     ((capture_effect c.cpu c.live).live.trans c.live)

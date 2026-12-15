@@ -8,6 +8,8 @@ set_option maxHeartbeats 4500000
 
 namespace Crypto.BlsG2Add.X86_64
 
+variable [Crypto.BlsG2Double.X86_64.FeatureProfile]
+
 open X86
 open Crypto.ChaCha20.X86_64 (execute)
 open Crypto.BlsFp2Neg.X86_64 (lea_reg)
@@ -24,9 +26,9 @@ def argumentBytes (stage : Stage) : Nat := ((arguments stage).map Instr.len).sum
 def prepared (stage : Stage) (s : Cpu) := execute (arguments stage) s
 
 structure Arguments (stage : Stage) (s t : Cpu) : Prop where
-  out : t.regs.get .rdi = operandAddress s (.temporary stage.output)
-  left : t.regs.get .rsi = operandAddress s stage.left
-  right : stage.callee ≠ .square → t.regs.get .rdx = operandAddress s stage.right
+  out : (if stage.callee = .square then t.regs.get .rsi else t.regs.get .rdx) = operandAddress s (.temporary stage.output)
+  left : t.regs.get .rdi = operandAddress s stage.left
+  right : stage.callee ≠ .square → t.regs.get .rsi = operandAddress s stage.right
   firstPointer : t.regs.get .rbx = s.regs.get .rbx
   resultPointer : t.regs.get .r12 = s.regs.get .r12
   maskX : t.regs.get .r14 = s.regs.get .r14

@@ -86,6 +86,7 @@ theorem lift_child {base : Word} {start out : Arm64.State} {events : List Instru
       cases allowed with
       | localStep valid => exact .localStep valid
       | call displacement => exact .call displacement
+      | pure effect => exact .pure effect
       | selectLoop => exact .pure childLoopForm
     refine Crypto.ARM64.Linked.LinkedExecution.step
       (imageAt := fun which : Image => which.program base) (routine := .child image)

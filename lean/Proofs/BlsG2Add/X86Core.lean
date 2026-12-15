@@ -8,6 +8,8 @@ set_option maxHeartbeats 7500000
 
 namespace Crypto.BlsG2Add.X86_64
 
+variable [Crypto.BlsG2Double.X86_64.FeatureProfile]
+
 open X86 Crypto.Baseline
 open Crypto.ChaCha20.X86_64 (execute)
 open Crypto.X86_64 (Event byteView)

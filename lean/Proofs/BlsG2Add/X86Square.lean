@@ -1,204 +1,218 @@
-import Proofs.BlsG2Add.X86Multiply
-import Proofs.BlsFp2Square.X86Complete
-import Proofs.BlsFp2Square.X86OuterFrame
-import Proofs.BlsFp2Square.X86Trace
+import Proofs.BlsG2Add.X86Context
+import Proofs.BlsFp2SquareStandard.X86Equal
 
 set_option autoImplicit false
-set_option maxRecDepth 18000
-set_option maxHeartbeats 5000000
+set_option maxRecDepth 20000
+set_option maxHeartbeats 8000000
 
 namespace Crypto.BlsG2Add.X86_64
 
+open Crypto.BlsG2Double (Callee residue pointRegion Pair bytes_value square_reference)
+
+variable [FeatureProfile]
+
 open X86 Crypto.Baseline
-open Crypto.BlsG2Double (square_reference bytes_value)
-open Crypto.BlsFp6Mul (reduced)
-open Crypto.BlsFp6Mul.X86_64 (restrict restricted transferred_code local_read local_write
-  field_weaken modular_weaken scalar_weaken permits_weaken restriction_subset Subset)
-open Crypto.X86_64 (byteView savedReg Event)
-open Crypto.BlsFp6Neg (fp2Region readFp2)
-open Crypto.BlsFp12Conjugate (slice slice_valid slice_inside slices_disjoint)
-open Crypto.ARM64.Imported (caller_region_contains_offset)
+open Crypto.X86_64 (byteView Event savedReg)
+open Crypto.BlsFp6Mul (reduced product_reference)
+open Crypto.BlsFp6Neg (readFp2)
+open Crypto.Keccak256 (byteLength)
+open Crypto.BlsFp12Conjugate (slice slice_inside)
+open Crypto.BlsFpNeg (ofLE_words)
+open Crypto.BlsFp2SquareStandard (Operation Site)
+open Crypto.BlsFp2SquareStandard.X86_64
+  (ImageId imageAddress imageBytes x86Resume x86Callee complete clipped clipped_subset
+    full_execution CallObservation readCoefficients)
 
-private theorem square_text {c s : Cpu} (rip : s.rip = (anchor c .square).rip)
-    (i : BlsFp2Square.X86_64.Image) :
-    BlsFp2Square.X86_64.imageRegion s i = imageRegion c (.child (.square i)) := by
-  cases i <;> simp only [BlsFp2Square.X86_64.imageRegion, imageRegion, Image.addr, Image.bytes,BlsG2Double.X86_64.Image.addr,BlsG2Double.X86_64.Image.bytes,child_location,
-    BlsFp2Square.X86_64.Image.address, BlsFp2Square.X86_64.x86Callee, rip]
+private def squareOperation : BlsFp2SquareStandard.Operation → BlsFp2MulStandard.Operation
+  | .add => .add
+  | .subtract => .subtract
+  | .multiply => .multiply
 
-theorem square_weaken {a b : Authority} (held : Subset a b) {start curr out : Cpu} {events}
-    (path : BlsFp2Square.X86_64.Path start a curr events out) :
-    BlsFp2Square.X86_64.Path start b curr events out := by
-  induction path with
-  | nil s => exact .nil s
-  | segment image step _ ih => exact .segment image (field_weaken held step) ih
-  | modular step _ ih => exact .modular (modular_weaken held step) ih
-  | montgomery step _ ih => exact .montgomery (scalar_weaken held step) ih
-  | call site live fetched atPC address permissions _ ih =>
-    exact .call site live fetched atPC address (permits_weaken held permissions) ih
+private theorem square_pool {base : Val} {s : Cpu}
+    (pc : s.rip = base + BitVec.ofInt 64 x86DoubleDelta + BitVec.ofInt 64 (BlsG2Double.X86_64.Callee.delta hasADX .square)) (op : Operation) :
+    Crypto.BlsFp2SquareStandard.X86_64.poolRegion hasADX s op = arithmeticPool base (squareOperation op) := by
+  cases op <;>
+    simp only [Crypto.BlsFp2SquareStandard.X86_64.poolRegion, pc, arithmeticPool, BlsG2Double.X86_64.arithmeticPool, imageAddress,
+      x86Callee, Crypto.BlsFpMul.X86_64.StandardCall.poolRegion,
+      Crypto.BlsFpMul.X86_64.ADX.poolRegion, BitVec.add_assoc] <;>
+    cases h : hasADX <;> (try simp only [h, if_true, if_false]) <;> rfl
 
-def nested_square_inputs {base : Val} (c : Invocation base) {s : Cpu}
+def square_resources {base : Val} (c : Invocation base) {s : Cpu}
     (placed : Placed c.cpu s) (ctx : Context base s)
-    (i : Fin 11) (a : Operand) (go : Located base c.cpu s ⟨.mul, i, a, a⟩)
-    (aCan : reduced (operandValue (layout c.cpu) (byteView s.mem) a)) :
-    BlsFp2Square.X86_64.Invocation (anchor c.cpu .square).rip := by
-  let sc := BlsFp2Square.X86_64.parameters s
-  let authority := restrict c.authority sc
-  have ri : ∀ j, BlsFp2Square.X86_64.imageRegion s j = imageRegion c.cpu (.child (.square j)) := square_text (by simpa [anchor, c.pc, calleeAddress, Stage.callee] using go.pc)
-  have ru : BlsFp2Square.X86_64.outputRegion s = workSlot (layout c.cpu) i := by
-    have dst : s.regs.get .rdi = (workSlot (layout c.cpu) i).base := go.output
-    rw [BlsFp2Square.X86_64.outputRegion, dst]
-    rfl
-  have ra : BlsFp2Square.X86_64.inputRegion s = operandRegion (layout c.cpu) a := by
-    have src : s.regs.get .rsi = (operandRegion (layout c.cpu) a).base := go.left
-    rw [BlsFp2Square.X86_64.inputRegion, src]
-    exact operand_pair _ _
-  have rs : BlsFp2Square.X86_64.stackRegion s = child_stack c.cpu := child_stack_eq go.stack
-  have rl : BlsFp2Square.X86_64.linkRegion s = callSlot c.cpu := child_link_eq go.stack
-  have rt : BlsFp2Square.X86_64.poolRegion s = poolRegion base := by
-    have pc : s.rip = (anchor c.cpu .square).rip := by simpa [anchor, c.pc, calleeAddress, Stage.callee] using go.pc
-    simp only [BlsFp2Square.X86_64.poolRegion, poolRegion,BlsG2Double.X86_64.poolRegion, pc, anchor, c.pc, delta, BitVec.add_assoc]
-    rfl
-  have sValid : (child_stack c.cpu).Valid :=
-    slice_valid _ _ _ c.stackValid (by change 1336 ≤ 2456; decide) (by decide)
-  have lValid : (callSlot c.cpu).Valid :=
-    slice_valid _ _ _ c.stackValid (by change 1336+8 ≤ 2456; decide) (by decide)
-  have st (p : Val) : (child_stack c.cpu).Contains p → (stackRegion c.cpu).Contains p :=
-    fun h => spill_inside c p (small_stack_child c p h)
-  have ln (p : Val) : (callSlot c.cpu).Contains p → (stackRegion c.cpu).Contains p :=
-    slice_inside _ _ _ c.stackValid (by change 1336+8 ≤ 2456; decide) (by decide) p
-  have dstWork (p : Val) : (workSlot (layout c.cpu) i).Contains p → (workRegion (layout c.cpu)).Contains p :=
-    workSlot_inside (layout_valid c) i p
-  have operand {p : Val} (h : (BlsFp2Square.X86_64.inputRegion s).Contains p) : sc.protected p := by
-    by_cases overlaps : (BlsFp2Square.X86_64.outputRegion s).Contains p
-    · exact .inr (.inl overlaps)
-    · exact .inl (.inr (.inr (.inr ⟨h, overlaps⟩)))
-  have img (j : BlsFp2Square.X86_64.Image) : j.address s = (Image.child (.square j)).addr c.cpu :=
-    congrArg Region.base (ri j)
-  have innerPlace : BlsFp2Square.X86_64.Placed s s authority := by
-    constructor
-    · intro j; rw [img]; exact placed.images (.child (.square j))
-    · intro j
-      rw [img]
-      let codes := c.codeRights (.child (.square j))
-      apply transferred_code ⟨codes.code, codes.separate⟩
-      intro p fits
-      exact .inl (.inl ⟨j, by rw [ri]; exact caller_region_contains_offset _ (c.codeExtent (.child (.square j))) p fits⟩)
+    (i : Fin 11) (a  : Operand)
+    (go : Located base c.cpu s ⟨.mul, i, a, a⟩)
+    (fresh : (⟨.mul, i, a, a⟩ : Stage).fresh)
+    (aCan : reduced (operandValue (layout c.cpu) (byteView s.mem) a))
+     :
+    Crypto.BlsFp2SquareStandard.X86_64.Resources hasADX (BlsG2Double.X86_64.anchor (doubleAnchor c.cpu) .square).rip := by
+  have chosen : Stage.callee ⟨.mul, i, a, a⟩ = .square := by simp [Stage.callee ]
+  have addr : s.rip = base + BitVec.ofInt 64 x86DoubleDelta + BitVec.ofInt 64 (BlsG2Double.X86_64.Callee.delta hasADX .square) := by
+    simpa only [ chosen] using (child_pc go)
+  have pc : s.rip = (BlsG2Double.X86_64.anchor (doubleAnchor c.cpu) .square).rip := by simpa only [BlsG2Double.X86_64.anchor, doubleAnchor, c.pc] using addr
+  have regions := short_regions go 312 (by decide)
+  have d : Crypto.BlsFp2SquareStandard.X86_64.outputRegion s = workSlot (layout c.cpu) i := by
+    simpa only [chosen] using regions.dest
+  have l : Crypto.BlsFp2SquareStandard.X86_64.inputRegion s = operandRegion (layout c.cpu) a := regions.left
+
+  have f : Crypto.BlsFp2SquareStandard.X86_64.stackRegion s = shortFrame c.cpu 312 := regions.stack
+  have link : Crypto.BlsFp2SquareStandard.X86_64.linkRegion s = callSlot c.cpu := regions.link
+  have pool := square_pool addr
+  have img (id : ImageId) : Crypto.BlsFp2SquareStandard.X86_64.imageRegion hasADX s id =
+      imageRegion c.cpu (Image.child (.square id)) := by
+    simp only [Crypto.BlsFp2SquareStandard.X86_64.imageRegion, imageRegion, Image.addr, BlsG2Double.X86_64.Image.addr, Image.bytes, BlsG2Double.X86_64.Image.bytes, pc]
+  have addrAt (id : ImageId) : imageAddress hasADX s.rip id = (Image.child (.square id)).addr c.cpu :=
+    congrArg Region.base (img id)
+  have spill (p : Val) (held : (shortFrame c.cpu 312).Contains p) : (layout c.cpu).spill.Contains p :=
+    short_inside c 312 (by decide) (by decide) p held
+  have allStack (p : Val) (held : (shortFrame c.cpu 312).Contains p) : (stackRegion c.cpu).Contains p :=
+    spill_inside c p (spill p held)
+  have outputStack (p : Val) (held : (workSlot (layout c.cpu) i).Contains p) : (stackRegion c.cpu).Contains p :=
+    work_inside c p (workSlot_inside (layout_valid c) i p held)
+  have executable (id : ImageId) (j : Nat) (fit : j < byteLength (imageBytes hasADX id)) :
+      canonical (imageAddress hasADX s.rip id + BitVec.ofNat 64 j) = true ∧
+        c.authority.executable (imageAddress hasADX s.rip id + BitVec.ofNat 64 j) :=
+    (addrAt id).symm ▸ (c.codeRights (Image.child (.square id))).code j fit
   refine {
     cpu := s
-    authority := authority
-    pc := by simpa [anchor, c.pc, calleeAddress, Stage.callee] using go.pc
+    authority := c.authority
+    pc := pc
     live := go.live
-    placed := innerPlace
-    scopeAuthority := restricted c.authority sc
-    wx := fun p ex wr => c.wx p ex.1 wr.1
-    codeValid := fun j => (ri j).symm ▸ c.codeExtent (.child (.square j))
-    inputValid := ra.symm ▸ (region_operand c a).1
-    outputValid := ru.symm ▸ workSlot_valid (layout_valid c) i
-    stackValid := rs.symm ▸ sValid
-    linkValid := rl.symm ▸ lValid
-    poolValid := rt.symm ▸ c.poolValid
-    stackCode := ?_
-    outputCode := ?_
-    stackInput := by rw [rs, ra]; exact small_stack_sep c a
-    stackOutput := by rw [rs, ru]; exact small_stack_sep c (.temporary i)
-    stackLink := by
-      rw [rs, rl]
-      exact slices_disjoint _ 1024 312 1336 8 c.stackValid
-        (by decide) (by change 1336+8 ≤ 2456; decide) (by decide) (by decide)
-    stackPool := by rw [rs, rt]; exact fun p h => c.stackPool p ⟨st p h.1, h.2⟩
-    outputLink := ?_
-    outputPool := ?_
-    aliases := ?_
-    readInput := local_read (ra.symm ▸ operand_read c a) (fun _ h => operand h)
-    readStack := local_read (rs.symm ▸ fun p h => c.readStack p (st p h)) (fun _ h => .inr (.inr h))
-    writeStack := local_write (rs.symm ▸ fun p h => c.writeStack p (st p h)) (fun _ h => .inr h)
-    readPool := local_read (rt.symm ▸ c.readPool) (fun _ h => .inl (.inr (.inl h)))
-    readLink := local_read (rl.symm ▸ fun p h => c.readStack p (ln p h)) (fun _ h => .inl (.inr (.inr (.inl h))))
-    writeOutput := local_write (ru.symm ▸ operand_write c i) (fun _ h => .inl h)
+    loaded := fun id => (addrAt id).symm ▸ placed.images (Image.child (.square id))
+    executeCode := executable
+    codeValid := fun id => (img id).symm ▸ c.codeExtent (Image.child (.square id))
+    inputValid := l.symm ▸ (region_operand c a).1
+
+    outputValid := d.symm ▸ workSlot_valid (layout_valid c) i
+    stackValid := f.symm ▸ short_valid c 312 (by decide) (by decide)
+    linkValid := link.symm ▸ call_slot_valid c
+    poolValid := fun op => (pool op).symm ▸ c.arithmeticValid (squareOperation op)
+    stackCode := fun id p h => c.stackCode (Image.child (.square id)) p ⟨allStack p (f ▸ h.1), img id ▸ h.2⟩
+    outputCode := fun id p h => c.stackCode (Image.child (.square id)) p ⟨outputStack p (d ▸ h.1), img id ▸ h.2⟩
+    stackInput := by rw [f, l]; exact fun p h => fp2_outside_child c a p ⟨spill p h.1, h.2⟩
+
+    stackOutput := by rw [f, d]; exact fun p h => fp2_outside_child c (.temporary i) p ⟨spill p h.1, h.2⟩
+    stackLink := by rw [f, link]; exact shortFrame_link c 312 (by decide) (by decide)
+    stackPool := by intro op; rw [f, pool op]; exact fun p h => c.stackArithmetic (squareOperation op) p ⟨allStack p h.1, h.2⟩
+    outputLink := by
+      rw [d, link]
+      exact fun p h => fp2_outside_child c (.temporary i) p ⟨short_link_inside c p h.2, h.1⟩
+    outputPool := by intro op; rw [d, pool op]; exact fun p h => c.stackArithmetic (squareOperation op) p ⟨outputStack p h.1, h.2⟩
+    aliases := by rw [d, l]; exact operand_disjoint c i a fresh.1
+
+    readInput := l.symm ▸ operand_read c a
+
+    readStack := fun p h => c.readStack p (allStack p (f ▸ h))
+    writeStack := fun p h => c.writeStack p (allStack p (f ▸ h))
+    readPool := fun op => (pool op).symm ▸ c.readArithmetic (squareOperation op)
+    readLink := fun p h => c.readStack p (child_slot_borrow c p (link ▸ h))
+    writeOutput := d.symm ▸ operand_write c i
     reloadHigh := by
-      apply local_read
-      · change CanRead _ c.authority
-        rw [go.output]
-        intro p inside
-        apply c.readStack p ∘ work_inside c p ∘ workSlot_inside (layout_valid c) i p
-        exact slice_inside (workSlot (layout c.cpu) i) 48 48 (workSlot_valid (layout_valid c) i)
-          (by change 48 + 48 ≤ 96; decide) (by decide) p inside
-      · intro p inside
-        apply Or.inr ∘ Or.inl
-        have eq := go.output
-        change (BlsFp2Square.X86_64.outputRegion s).Contains p
-        rw [ru]
-        rw [eq] at inside
-        exact slice_inside (workSlot (layout c.cpu) i) 48 48 (workSlot_valid (layout_valid c) i)
-          (by change 48 + 48 ≤ 96; decide) (by decide) p inside
-    inputCanonical := ?_
-    inputAligned := by rw [ra]; exact operand_aligned c a
-    outputAligned := by rw [ru]; exact operand_aligned c (.temporary i)
+      rw [show s.regs.get .rsi = (workSlot (layout c.cpu) i).base from by simpa only [chosen, if_pos rfl] using go.output]
+      exact fun p h => c.readStack p (outputStack p (slice_inside _ 48 48
+        (workSlot_valid (layout_valid c) i) (by change 48 + 48 ≤ 96; decide) (by decide) p h))
+    inputCanonical := by rw [l]; exact aCan
+
+    inputAligned := l.symm ▸ operand_aligned c a
+
+    outputAligned := d.symm ▸ operand_aligned c (.temporary i)
     stackAligned := nested_stack_aligned c go.stack
     returnCanonical := go.returnCanonical
     localCanonical := ?_
     calleeCanonical := ?_
-    modulusValue := by rw [rt]; exact ctx.modulus
-    inverseValue := by rw [rt]; exact ctx.inverse
+    modulusValue := fun op => (congrArg Region.base (pool op)).symm ▸ ctx.arithmetic (squareOperation op)
+    inverseValue := by rw [pool]; exact ctx.inverse
   }
-  · intro j; rw [rs, ri]
-    exact fun p h => c.stackCode (.child (.square j)) p ⟨st p h.1, h.2⟩
-  · intro j; rw [ru, ri]
-    exact fun p h => c.stackCode (.child (.square j)) p ⟨work_inside c p (dstWork p h.1), h.2⟩
-  · rw [ru, rl]
-    intro p h
-    exact (slices_disjoint (stackRegion c.cpu) 1336 8 1344 1056 c.stackValid (by decide)
-      (by change 1344+1056 ≤ 2456; decide) (by decide) (by decide)) p
-      ⟨h.2, work_slice c.cpu ▸ dstWork p h.1⟩
-  · rw [ru, rt]
-    exact fun p h => c.stackPool p ⟨work_inside c p (dstWork p h.1), h.2⟩
-  · rw [ru, ra]; exact operand_alias c i a
-  · rw [ra]; exact aCan
   · intro site
-    change X86.canonical (BlsFp2Square.X86_64.Image.wrapper.address s +
-      BitVec.ofNat 64 (site.x86Offset + 5)) = true
-    exact ((innerPlace.code .wrapper).code _ (by cases site <;> decide +kernel)).1
-  · intro site
-    rw [BlsFp2Square.X86_64.callee_image]
-    simpa only [show BitVec.ofNat 64 0 = 0#64 from rfl, BitVec.add_zero] using
-      ((innerPlace.code (BlsFp2Square.X86_64.operationImage site.op)).code 0
-        (by cases site <;> decide +kernel)).1
+    have bound : site.x86Offset + 5 < byteLength (imageBytes hasADX .wrapper) := by
+      cases mode : hasADX <;> cases site <;> (try simp only [mode]) <;> decide +kernel
+    exact (executable .wrapper _ bound).1
+  · have image_zero (id : ImageId) (fit : 0 < byteLength (imageBytes hasADX id)) :
+        canonical (imageAddress hasADX s.rip id) = true := by
+      simpa only [show BitVec.ofNat 64 0 = 0#64 from rfl, BitVec.add_zero] using (executable id 0 fit).1
+    have scalar : canonical (x86Callee .cross s.rip) = true := by
+      cases mode : hasADX
+      · have fit : 0 < byteLength (imageBytes hasADX .mul) := by
+          simp only [imageBytes, mode, if_false, if_true]
+          have firstByte : Crypto.BlsFpMul.Standard.x86Instructions =
+              #[0x53] :: Crypto.BlsFpMul.Standard.x86Instructions.tail := rfl
+          rw [firstByte]
+          change 0 < (0x53 :: List.flatMap Array.toList Crypto.BlsFpMul.Standard.x86Instructions.tail).length
+          exact Nat.zero_lt_succ _
+        have atImage := image_zero .mul fit
+        simpa only [imageAddress, mode] using atImage
+      · have fit : 0 < byteLength (imageBytes hasADX .adx) := by
+          simp only [imageBytes, mode, if_false, if_true]
+          have firstByte : Crypto.BlsFpMul.Standard.x86ADXInstructions =
+              #[0x53] :: Crypto.BlsFpMul.Standard.x86ADXInstructions.tail := rfl
+          rw [firstByte]
+          change 0 < (0x53 :: List.flatMap Array.toList Crypto.BlsFpMul.Standard.x86ADXInstructions.tail).length
+          exact Nat.zero_lt_succ _
+        have atImage := image_zero .adx fit
+        simpa only [imageAddress, mode] using atImage
+    intro site
+    cases site with
+      | sum | imaginary => exact image_zero .add (by change 0 < Nat.succ _; omega)
+      | difference => exact image_zero .sub (by change 0 < Nat.succ _; omega)
+      | real | cross => exact scalar
 
-theorem square_execution {base : Val} (c : Invocation base) {s : Cpu} (placed : Placed c.cpu s)
-    (ctx : Context base s) (i : Fin 11) (a : Operand) (go : Located base c.cpu s ⟨.mul, i, a, a⟩)
-    (canonical : reduced (operandValue (layout c.cpu) (byteView s.mem) a)) :
-    let out := BlsFp2Square.X86_64.complete s
+theorem square_execution {base : Val} (c : Invocation base) {s : Cpu}
+    (placed : Placed c.cpu s) (ctx : Context base s)
+    (i : Fin 11) (a  : Operand)
+    (go : Located base c.cpu s ⟨.mul, i, a, a⟩)
+    (fresh : (⟨.mul, i, a, a⟩ : Stage).fresh)
+    (aCan : reduced (operandValue (layout c.cpu) (byteView s.mem) a))
+     :
+    let child := clipped (square_resources c placed ctx i a   go fresh aCan )
+    let out := complete hasADX s
     ∃ events, Path c.cpu c.authority s events out ∧
       StageEffect (layout c.cpu) ⟨.mul, i, a, a⟩ (byteView s.mem) (byteView out.mem) ∧
       out.rip = s.mem.readSize .q (s.regs.get .rsp) ∧ out.regs.get .rsp = (layout c.cpu).work ∧
-      out.ms = none ∧ (∀ k : Fin 6, out.regs.get (savedReg k) = s.regs.get (savedReg k)) ∧
-      ∃ (k : Val) (invoke : BlsFp2Square.X86_64.Invocation k), invoke.cpu = s ∧
-        BlsFp2Square.X86_64.CallObservation invoke.cpu invoke.authority events := by
-  let inner := nested_square_inputs c placed ctx i a go canonical
-  obtain ⟨events, native, facts, trace⟩ := BlsFp2Square.X86_64.full_execution inner
-  have widened := square_weaken (restriction_subset c.authority (BlsFp2Square.X86_64.parameters s)) native
-  have location : s.rip = (anchor c.cpu .square).rip := by
-    simpa [anchor, c.pc, calleeAddress, Stage.callee] using go.pc
-  have actual : Path c.cpu c.authority s events (BlsFp2Square.X86_64.complete s) := by
-    have nested : BlsG2Double.X86_64.Path (doubleAnchor c.cpu) c.authority s (_ ++ []) _ :=
-      .square (location.trans (child_location c.cpu .square).symm) widened (.nil _)
-    simpa only [List.append_nil] using Path.childSegment nested (.nil _)
-  refine ⟨events, actual, ⟨?_, ?_⟩, facts.returns, ?_, facts.live, facts.saved, _, inner, rfl, trace⟩
-  · have result := facts.value
-    change (readFp2 (byteView (BlsFp2Square.X86_64.complete s).mem) (s.regs.get .rdi)).values =
-      BlsFp2Square.reference (readFp2 (byteView s.mem) (s.regs.get .rsi)).bytes at result
-    rw [go.output, go.left, ← square_reference, bytes_value] at result
-    exact result
-  · intro p spill work
-    apply native.outer_frame (restricted c.authority (BlsFp2Square.X86_64.parameters s)) p
-    rintro (field | frame)
-    · apply work
-      change (fp2Region (s.regs.get .rdi)).Contains p at field
-      rw [go.output] at field
-      exact field
-    · apply spill
-      exact small_stack_child c p (child_stack_eq go.stack ▸ frame)
-  · have stack : (BlsFp2Square.X86_64.complete s).regs.get .rsp = s.regs.get .rsp + 8#64 := facts.stack
-    rw [stack, go.stack, BitVec.sub_add_cancel]
+      out.ms = none ∧ (∀ j : Fin 6, out.regs.get (savedReg j) = s.regs.get (savedReg j)) ∧
+      CallObservation hasADX s child.authority events := by
+  let source := square_resources c placed ctx i a   go fresh aCan
+  let child := clipped source
+  let out := complete hasADX s
+  have cpu : child.cpu = s := rfl
+  obtain ⟨events, walk, result, observed⟩ := full_execution child
+  have lifted := BlsG2Double.X86_64.weaken_replay (clipped_subset source) walk
+  rw [cpu] at lifted observed
+  have loc : s.rip = (BlsG2Double.X86_64.anchor (doubleAnchor c.cpu) .square).rip := by
+    simpa only [BlsG2Double.X86_64.anchor, doubleAnchor, c.pc,  Stage.callee, if_pos rfl] using (child_pc go)
+  have path : Path c.cpu c.authority s events out := by
+    simpa only [List.append_nil] using Path.childSegment (BlsG2Double.X86_64.Path.square loc lifted (.nil out)) (.nil out)
+  have chosen : Stage.callee ⟨.mul, i, a, a⟩ = .square := by simp [Stage.callee ]
+  have output : s.regs.get .rsi = (workSlot (layout c.cpu) i).base := by
+    simpa only [chosen, if_pos rfl, if_neg (by decide : Callee.mul ≠ .square)] using go.output
+  refine ⟨events, path, ⟨?_, ?_⟩, ?_, ?_, ?_, ?_, observed⟩
+  · have answer := result.value
+    have same (p : Val) (m : Arm64.Memory) : BlsFp2Mul.coeffs m p = readFp2 m p := rfl
+    rw [cpu] at answer
+    change (BlsFp2Mul.coeffs (byteView out.mem) (s.regs.get .rsi)).values = _ at answer
+    rw [same, output] at answer
+    change _ = BlsFp2SquareStandard.ethlibReference
+      (BlsFp2Mul.coeffs (byteView s.mem) (s.regs.get .rdi)).bytes at answer
+    rw [same, go.left, BlsFp2SquareStandard.ethlib_agreement _ (by rw [BlsFp2Add.Coefficients.bytes, ofLE_words]; exact aCan.1)
+      (by rw [BlsFp2Add.Coefficients.bytes, ofLE_words]; exact aCan.2)] at answer
+    rw [← BlsG2Double.square_reference, bytes_value] at answer
+    exact answer
+  · intro p outStack outTemp
+    apply Crypto.BlsFp2SquareStandard.X86_64.outer_frame walk child.scopeAuthority
+    rw [cpu]
+    intro h
+    rcases h with dst | stack
+    · apply outTemp
+      change (⟨s.regs.get .rsi, 96⟩ : Region).Contains p at dst
+      rw [output] at dst
+      exact dst
+    · exact outStack (short_inside c 312 (by decide) (by decide) p
+        (show (shortFrame c.cpu 312).Contains p from short_frame go.stack 312 (by decide) ▸ stack))
+  · simpa only [cpu, Crypto.BlsFp2SquareStandard.X86_64.linkRegion] using result.returns
+  · have sp := result.stack
+    rw [cpu] at sp
+    change out.regs.get .rsp = s.regs.get .rsp + 8#64 at sp
+    rw [sp, go.stack, BitVec.sub_add_cancel]
+  · simpa only [cpu] using result.live
+  · intro i
+    simpa only [cpu] using result.saved i
 
 end Crypto.BlsG2Add.X86_64

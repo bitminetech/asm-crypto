@@ -16,22 +16,22 @@ private theorem agreeCons {P : Nat → Prop} {start : Nat} {starts : List Nat}
 
 private theorem agrees_78 (s : RegisterMachine)
     (profile : DecodeProfile s) : (ChunkImageDecodeAt aesInstruction Crypto.AES128CTR.RISCV64.decodeChunk Crypto.BlsG2Add.riscvInstructions) s 0x78 := by
-  sail_decode32 (0xf5eff0ef#32) in s under profile as aesInstruction
+  sail_decode32 (0x4df0a0ef#32) in s under profile as aesInstruction
     agrees ((fun idx => Crypto.AES128CTR.RISCV64.decodeChunk Crypto.BlsG2Add.riscvInstructions[idx]!) 0x78)
 
 private theorem agrees_79 (s : RegisterMachine)
     (profile : DecodeProfile s) : (ChunkImageDecodeAt aesInstruction Crypto.AES128CTR.RISCV64.decodeChunk Crypto.BlsG2Add.riscvInstructions) s 0x79 := by
-  sail_decode16 (0x1688#16) in s under profile as aesInstruction
+  sail_decode16 (0x1388#16) in s under profile as aesInstruction
     agrees ((fun idx => Crypto.AES128CTR.RISCV64.decodeChunk Crypto.BlsG2Add.riscvInstructions[idx]!) 0x79)
 
 private theorem agrees_7a (s : RegisterMachine)
     (profile : DecodeProfile s) : (ChunkImageDecodeAt aesInstruction Crypto.AES128CTR.RISCV64.decodeChunk Crypto.BlsG2Add.riscvInstructions) s 0x7a := by
-  sail_decode16 (0x138c#16) in s under profile as aesInstruction
+  sail_decode16 (0x120c#16) in s under profile as aesInstruction
     agrees ((fun idx => Crypto.AES128CTR.RISCV64.decodeChunk Crypto.BlsG2Add.riscvInstructions[idx]!) 0x7a)
 
 private theorem agrees_7b (s : RegisterMachine)
     (profile : DecodeProfile s) : (ChunkImageDecodeAt aesInstruction Crypto.AES128CTR.RISCV64.decodeChunk Crypto.BlsG2Add.riscvInstructions) s 0x7b := by
-  sail_decode16 (0x490#16) in s under profile as aesInstruction
+  sail_decode16 (0x190#16) in s under profile as aesInstruction
     agrees ((fun idx => Crypto.AES128CTR.RISCV64.decodeChunk Crypto.BlsG2Add.riscvInstructions[idx]!) 0x7b)
 
 private theorem agrees_7c (s : RegisterMachine)
@@ -51,27 +51,27 @@ private theorem agrees_7e (s : RegisterMachine)
 
 private theorem agrees_7f (s : RegisterMachine)
     (profile : DecodeProfile s) : (ChunkImageDecodeAt aesInstruction Crypto.AES128CTR.RISCV64.decodeChunk Crypto.BlsG2Add.riscvInstructions) s 0x7f := by
-  sail_decode16 (0x310#16) in s under profile as aesInstruction
+  sail_decode16 (0x1210#16) in s under profile as aesInstruction
     agrees ((fun idx => Crypto.AES128CTR.RISCV64.decodeChunk Crypto.BlsG2Add.riscvInstructions[idx]!) 0x7f)
 
 private theorem agrees_80 (s : RegisterMachine)
     (profile : DecodeProfile s) : (ChunkImageDecodeAt aesInstruction Crypto.AES128CTR.RISCV64.decodeChunk Crypto.BlsG2Add.riscvInstructions) s 0x80 := by
-  sail_decode32 (0xeeaff0ef#32) in s under profile as aesInstruction
+  sail_decode32 (0x48b0a0ef#32) in s under profile as aesInstruction
     agrees ((fun idx => Crypto.AES128CTR.RISCV64.decodeChunk Crypto.BlsG2Add.riscvInstructions[idx]!) 0x80)
 
 private theorem agrees_81 (s : RegisterMachine)
     (profile : DecodeProfile s) : (ChunkImageDecodeAt aesInstruction Crypto.AES128CTR.RISCV64.decodeChunk Crypto.BlsG2Add.riscvInstructions) s 0x81 := by
-  sail_decode16 (0x308#16) in s under profile as aesInstruction
+  sail_decode16 (0x1208#16) in s under profile as aesInstruction
     agrees ((fun idx => Crypto.AES128CTR.RISCV64.decodeChunk Crypto.BlsG2Add.riscvInstructions[idx]!) 0x81)
 
 private theorem agrees_82 (s : RegisterMachine)
     (profile : DecodeProfile s) : (ChunkImageDecodeAt aesInstruction Crypto.AES128CTR.RISCV64.decodeChunk Crypto.BlsG2Add.riscvInstructions) s 0x82 := by
-  sail_decode16 (0x30c#16) in s under profile as aesInstruction
+  sail_decode16 (0x150c#16) in s under profile as aesInstruction
     agrees ((fun idx => Crypto.AES128CTR.RISCV64.decodeChunk Crypto.BlsG2Add.riscvInstructions[idx]!) 0x82)
 
 private theorem agrees_83 (s : RegisterMachine)
     (profile : DecodeProfile s) : (ChunkImageDecodeAt aesInstruction Crypto.AES128CTR.RISCV64.decodeChunk Crypto.BlsG2Add.riscvInstructions) s 0x83 := by
-  sail_decode16 (0x1510#16) in s under profile as aesInstruction
+  sail_decode16 (0x1390#16) in s under profile as aesInstruction
     agrees ((fun idx => Crypto.AES128CTR.RISCV64.decodeChunk Crypto.BlsG2Add.riscvInstructions[idx]!) 0x83)
 
 private theorem agrees_84 (s : RegisterMachine)
@@ -81,52 +81,52 @@ private theorem agrees_84 (s : RegisterMachine)
 
 private theorem agrees_85 (s : RegisterMachine)
     (profile : DecodeProfile s) : (ChunkImageDecodeAt aesInstruction Crypto.AES128CTR.RISCV64.decodeChunk Crypto.BlsG2Add.riscvInstructions) s 0x85 := by
-  sail_decode16 (0x1688#16) in s under profile as aesInstruction
+  sail_decode16 (0x188#16) in s under profile as aesInstruction
     agrees ((fun idx => Crypto.AES128CTR.RISCV64.decodeChunk Crypto.BlsG2Add.riscvInstructions[idx]!) 0x85)
 
 private theorem agrees_86 (s : RegisterMachine)
     (profile : DecodeProfile s) : (ChunkImageDecodeAt aesInstruction Crypto.AES128CTR.RISCV64.decodeChunk Crypto.BlsG2Add.riscvInstructions) s 0x86 := by
-  sail_decode16 (0x168c#16) in s under profile as aesInstruction
+  sail_decode16 (0x138c#16) in s under profile as aesInstruction
     agrees ((fun idx => Crypto.AES128CTR.RISCV64.decodeChunk Crypto.BlsG2Add.riscvInstructions[idx]!) 0x86)
 
 private theorem agrees_87 (s : RegisterMachine)
     (profile : DecodeProfile s) : (ChunkImageDecodeAt aesInstruction Crypto.AES128CTR.RISCV64.decodeChunk Crypto.BlsG2Add.riscvInstructions) s 0x87 := by
-  sail_decode16 (0x310#16) in s under profile as aesInstruction
+  sail_decode16 (0x1690#16) in s under profile as aesInstruction
     agrees ((fun idx => Crypto.AES128CTR.RISCV64.decodeChunk Crypto.BlsG2Add.riscvInstructions[idx]!) 0x87)
 
 private theorem agrees_88 (s : RegisterMachine)
     (profile : DecodeProfile s) : (ChunkImageDecodeAt aesInstruction Crypto.AES128CTR.RISCV64.decodeChunk Crypto.BlsG2Add.riscvInstructions) s 0x88 := by
-  sail_decode32 (0xf36ff0ef#32) in s under profile as aesInstruction
+  sail_decode32 (0x4b70a0ef#32) in s under profile as aesInstruction
     agrees ((fun idx => Crypto.AES128CTR.RISCV64.decodeChunk Crypto.BlsG2Add.riscvInstructions[idx]!) 0x88)
 
 private theorem agrees_89 (s : RegisterMachine)
     (profile : DecodeProfile s) : (ChunkImageDecodeAt aesInstruction Crypto.AES128CTR.RISCV64.decodeChunk Crypto.BlsG2Add.riscvInstructions) s 0x89 := by
-  sail_decode16 (0x488#16) in s under profile as aesInstruction
+  sail_decode32 (0xc048513#32) in s under profile as aesInstruction
     agrees ((fun idx => Crypto.AES128CTR.RISCV64.decodeChunk Crypto.BlsG2Add.riscvInstructions[idx]!) 0x89)
 
 private theorem agrees_8a (s : RegisterMachine)
     (profile : DecodeProfile s) : (ChunkImageDecodeAt aesInstruction Crypto.AES128CTR.RISCV64.decodeChunk Crypto.BlsG2Add.riscvInstructions) s 0x8a := by
-  sail_decode32 (0xc048593#32) in s under profile as aesInstruction
+  sail_decode32 (0xc090593#32) in s under profile as aesInstruction
     agrees ((fun idx => Crypto.AES128CTR.RISCV64.decodeChunk Crypto.BlsG2Add.riscvInstructions[idx]!) 0x8a)
 
 private theorem agrees_8b (s : RegisterMachine)
     (profile : DecodeProfile s) : (ChunkImageDecodeAt aesInstruction Crypto.AES128CTR.RISCV64.decodeChunk Crypto.BlsG2Add.riscvInstructions) s 0x8b := by
-  sail_decode32 (0xc090613#32) in s under profile as aesInstruction
+  sail_decode16 (0x1510#16) in s under profile as aesInstruction
     agrees ((fun idx => Crypto.AES128CTR.RISCV64.decodeChunk Crypto.BlsG2Add.riscvInstructions[idx]!) 0x8b)
 
 private theorem agrees_8c (s : RegisterMachine)
     (profile : DecodeProfile s) : (ChunkImageDecodeAt aesInstruction Crypto.AES128CTR.RISCV64.decodeChunk Crypto.BlsG2Add.riscvInstructions) s 0x8c := by
-  sail_decode32 (0xec8ff0ef#32) in s under profile as aesInstruction
+  sail_decode32 (0x4690a0ef#32) in s under profile as aesInstruction
     agrees ((fun idx => Crypto.AES128CTR.RISCV64.decodeChunk Crypto.BlsG2Add.riscvInstructions[idx]!) 0x8c)
 
 private theorem agrees_8d (s : RegisterMachine)
     (profile : DecodeProfile s) : (ChunkImageDecodeAt aesInstruction Crypto.AES128CTR.RISCV64.decodeChunk Crypto.BlsG2Add.riscvInstructions) s 0x8d := by
-  sail_decode16 (0x488#16) in s under profile as aesInstruction
+  sail_decode16 (0x1508#16) in s under profile as aesInstruction
     agrees ((fun idx => Crypto.AES128CTR.RISCV64.decodeChunk Crypto.BlsG2Add.riscvInstructions[idx]!) 0x8d)
 
 private theorem agrees_8e (s : RegisterMachine)
     (profile : DecodeProfile s) : (ChunkImageDecodeAt aesInstruction Crypto.AES128CTR.RISCV64.decodeChunk Crypto.BlsG2Add.riscvInstructions) s 0x8e := by
-  sail_decode16 (0x48c#16) in s under profile as aesInstruction
+  sail_decode16 (0x120c#16) in s under profile as aesInstruction
     agrees ((fun idx => Crypto.AES128CTR.RISCV64.decodeChunk Crypto.BlsG2Add.riscvInstructions[idx]!) 0x8e)
 
 private theorem agrees_8f (s : RegisterMachine)
@@ -136,47 +136,47 @@ private theorem agrees_8f (s : RegisterMachine)
 
 private theorem agrees_90 (s : RegisterMachine)
     (profile : DecodeProfile s) : (ChunkImageDecodeAt aesInstruction Crypto.AES128CTR.RISCV64.decodeChunk Crypto.BlsG2Add.riscvInstructions) s 0x90 := by
-  sail_decode16 (0x488#16) in s under profile as aesInstruction
+  sail_decode16 (0x1208#16) in s under profile as aesInstruction
     agrees ((fun idx => Crypto.AES128CTR.RISCV64.decodeChunk Crypto.BlsG2Add.riscvInstructions[idx]!) 0x90)
 
 private theorem agrees_91 (s : RegisterMachine)
     (profile : DecodeProfile s) : (ChunkImageDecodeAt aesInstruction Crypto.AES128CTR.RISCV64.decodeChunk Crypto.BlsG2Add.riscvInstructions) s 0x91 := by
-  sail_decode16 (0x48c#16) in s under profile as aesInstruction
+  sail_decode16 (0x858a#16) in s under profile as aesInstruction
     agrees ((fun idx => Crypto.AES128CTR.RISCV64.decodeChunk Crypto.BlsG2Add.riscvInstructions[idx]!) 0x91)
 
 private theorem agrees_92 (s : RegisterMachine)
     (profile : DecodeProfile s) : (ChunkImageDecodeAt aesInstruction Crypto.AES128CTR.RISCV64.decodeChunk Crypto.BlsG2Add.riscvInstructions) s 0x92 := by
-  sail_decode16 (0x860a#16) in s under profile as aesInstruction
+  sail_decode16 (0x190#16) in s under profile as aesInstruction
     agrees ((fun idx => Crypto.AES128CTR.RISCV64.decodeChunk Crypto.BlsG2Add.riscvInstructions[idx]!) 0x92)
 
 private theorem agrees_93 (s : RegisterMachine)
     (profile : DecodeProfile s) : (ChunkImageDecodeAt aesInstruction Crypto.AES128CTR.RISCV64.decodeChunk Crypto.BlsG2Add.riscvInstructions) s 0x93 := by
-  sail_decode32 (0xf16ff0ef#32) in s under profile as aesInstruction
+  sail_decode32 (0x4970a0ef#32) in s under profile as aesInstruction
     agrees ((fun idx => Crypto.AES128CTR.RISCV64.decodeChunk Crypto.BlsG2Add.riscvInstructions[idx]!) 0x93)
 
 private theorem agrees_94 (s : RegisterMachine)
     (profile : DecodeProfile s) : (ChunkImageDecodeAt aesInstruction Crypto.AES128CTR.RISCV64.decodeChunk Crypto.BlsG2Add.riscvInstructions) s 0x94 := by
-  sail_decode16 (0x488#16) in s under profile as aesInstruction
+  sail_decode16 (0x188#16) in s under profile as aesInstruction
     agrees ((fun idx => Crypto.AES128CTR.RISCV64.decodeChunk Crypto.BlsG2Add.riscvInstructions[idx]!) 0x94)
 
 private theorem agrees_95 (s : RegisterMachine)
     (profile : DecodeProfile s) : (ChunkImageDecodeAt aesInstruction Crypto.AES128CTR.RISCV64.decodeChunk Crypto.BlsG2Add.riscvInstructions) s 0x95 := by
-  sail_decode16 (0x48c#16) in s under profile as aesInstruction
+  sail_decode16 (0x108c#16) in s under profile as aesInstruction
     agrees ((fun idx => Crypto.AES128CTR.RISCV64.decodeChunk Crypto.BlsG2Add.riscvInstructions[idx]!) 0x95)
 
 private theorem agrees_96 (s : RegisterMachine)
     (profile : DecodeProfile s) : (ChunkImageDecodeAt aesInstruction Crypto.AES128CTR.RISCV64.decodeChunk Crypto.BlsG2Add.riscvInstructions) s 0x96 := by
-  sail_decode16 (0x1090#16) in s under profile as aesInstruction
+  sail_decode16 (0x1210#16) in s under profile as aesInstruction
     agrees ((fun idx => Crypto.AES128CTR.RISCV64.decodeChunk Crypto.BlsG2Add.riscvInstructions[idx]!) 0x96)
 
 private theorem agrees_97 (s : RegisterMachine)
     (profile : DecodeProfile s) : (ChunkImageDecodeAt aesInstruction Crypto.AES128CTR.RISCV64.decodeChunk Crypto.BlsG2Add.riscvInstructions) s 0x97 := by
-  sail_decode32 (0xf0cff0ef#32) in s under profile as aesInstruction
+  sail_decode32 (0x48d0a0ef#32) in s under profile as aesInstruction
     agrees ((fun idx => Crypto.AES128CTR.RISCV64.decodeChunk Crypto.BlsG2Add.riscvInstructions[idx]!) 0x97)
 
 private theorem agrees_98 (s : RegisterMachine)
     (profile : DecodeProfile s) : (ChunkImageDecodeAt aesInstruction Crypto.AES128CTR.RISCV64.decodeChunk Crypto.BlsG2Add.riscvInstructions) s 0x98 := by
-  sail_decode16 (0x788#16) in s under profile as aesInstruction
+  sail_decode16 (0x1208#16) in s under profile as aesInstruction
     agrees ((fun idx => Crypto.AES128CTR.RISCV64.decodeChunk Crypto.BlsG2Add.riscvInstructions[idx]!) 0x98)
 
 private theorem agrees_99 (s : RegisterMachine)
@@ -186,7 +186,7 @@ private theorem agrees_99 (s : RegisterMachine)
 
 private theorem agrees_9a (s : RegisterMachine)
     (profile : DecodeProfile s) : (ChunkImageDecodeAt aesInstruction Crypto.AES128CTR.RISCV64.decodeChunk Crypto.BlsG2Add.riscvInstructions) s 0x9a := by
-  sail_decode16 (0x1210#16) in s under profile as aesInstruction
+  sail_decode16 (0x790#16) in s under profile as aesInstruction
     agrees ((fun idx => Crypto.AES128CTR.RISCV64.decodeChunk Crypto.BlsG2Add.riscvInstructions[idx]!) 0x9a)
 
 private theorem agrees_9b (s : RegisterMachine)
@@ -196,12 +196,12 @@ private theorem agrees_9b (s : RegisterMachine)
 
 private theorem agrees_9c (s : RegisterMachine)
     (profile : DecodeProfile s) : (ChunkImageDecodeAt aesInstruction Crypto.AES128CTR.RISCV64.decodeChunk Crypto.BlsG2Add.riscvInstructions) s 0x9c := by
-  sail_decode16 (0x850a#16) in s under profile as aesInstruction
+  sail_decode16 (0x8526#16) in s under profile as aesInstruction
     agrees ((fun idx => Crypto.AES128CTR.RISCV64.decodeChunk Crypto.BlsG2Add.riscvInstructions[idx]!) 0x9c)
 
 private theorem agrees_9d (s : RegisterMachine)
     (profile : DecodeProfile s) : (ChunkImageDecodeAt aesInstruction Crypto.AES128CTR.RISCV64.decodeChunk Crypto.BlsG2Add.riscvInstructions) s 0x9d := by
-  sail_decode16 (0x85a6#16) in s under profile as aesInstruction
+  sail_decode16 (0x858a#16) in s under profile as aesInstruction
     agrees ((fun idx => Crypto.AES128CTR.RISCV64.decodeChunk Crypto.BlsG2Add.riscvInstructions[idx]!) 0x9d)
 
 private theorem agrees_9e (s : RegisterMachine)

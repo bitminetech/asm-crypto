@@ -6,17 +6,18 @@ set_option maxHeartbeats 10000000
 
 namespace Crypto.BlsG2Add.X86_64
 
+variable [Crypto.BlsG2Double.X86_64.FeatureProfile]
+
 open X86 Crypto.Baseline
 open Crypto.X86_64 (byteView Event)
 open Crypto.X86_64.Linked (LinkedReplay)
 open Crypto.BlsG2Double (Pair residue residue_canonical)
-open Crypto.BlsG2Double.X86_64 (LeafTrace)
 open Crypto.BlsFp6Mul (reduced)
 open Crypto.X86_64 (savedReg)
 open Crypto.Keccak256 (byteLength)
 
 def outputState (base : Val) (stage : Stage) (site : Nat) (s : Cpu) :=
-  childOutput stage (nestedEntry base stage site s)
+  childOutput base stage (nestedEntry base stage site s)
 
 structure StageWalk {base : Val} (c : Invocation base) (stage : Stage) (off : Nat)
     (s : Cpu) (events : List Event) : Prop where
@@ -34,8 +35,9 @@ theorem run_site {base : Val} (c : Invocation base) (stage : Stage) {off site : 
     (atStart : AtWrapper c s off) (address : off + argumentBytes stage = site)
     (checked : checkFragment off (arguments stage) = true)
     (decoded : decodeAt site = some (linkedCall (delta stage.callee) site))
-    (fits : site+5 ≤ byteLength x86Instructions) (bound : site < 2^64)
+    (fits : site+5 ≤ byteLength selectedInstructions) (bound : site < 2^64)
     (calleeOK : canonical (calleeAddress base stage) = true) (returnOK : canonical (resume base site) = true)
+    (fresh : stage.fresh)
     (left : reduced (operandValue (layout c.cpu) (byteView s.mem) stage.left))
     (right : reduced (operandValue (layout c.cpu) (byteView s.mem) stage.right)) :
     let out := outputState base stage site s
@@ -52,12 +54,12 @@ theorem run_site {base : Val} (c : Invocation base) (stage : Stage) {off site : 
   have safe : canonical (entry.mem.readSize .q (entry.regs.get .rsp)) = true := by
     rw [returnLink]; exact returnOK
   have changed : Context base entry :=
-    atStart.pool.frame c (fun p h => call_outside c mem p (fun atFrame => c.stackPool p ⟨spill_inside c p atFrame, h⟩))
-  obtain ⟨events, result⟩ := run_child c stage maps changed ⟨ports, pc, safe, live⟩
+    atStart.pool.frame c (fun op p h => call_outside c mem p (fun atFrame => c.stackArithmetic op p ⟨spill_inside c p atFrame, h⟩))
+  obtain ⟨events, result⟩ := run_child c stage maps changed ⟨ports, pc, safe, live⟩ fresh
     (by rw [call_operand c mem]; exact left) (by rw [call_operand c mem]; exact right)
   have effect : StageEffect (layout c.cpu) stage (byteView s.mem) (byteView out.mem) := by
     refine ⟨?_, ?_⟩
-    · change temporaryValue (layout c.cpu) (byteView (childOutput stage entry).mem) stage.output = _
+    · change temporaryValue (layout c.cpu) (byteView (childOutput base stage entry).mem) stage.output = _
       rw [result.effect.output, call_operand c mem, call_operand c mem]
     · intro p spill work
       exact (result.effect.frame p spill work).trans (call_outside c mem p spill)
@@ -83,9 +85,11 @@ def checkedSites : List (Stage × Nat) → Nat → Nat → Bool
   | (stage,site)::tail,off,finish =>
     (off + argumentBytes stage == site) && checkFragment off (arguments stage) &&
       decide (decodeAt site = some (linkedCall (delta stage.callee) site)) &&
-      decide (site+5 ≤ byteLength x86Instructions) && decide (site < 2^64) && checkedSites tail (site+5) finish
+      decide (site+5 ≤ byteLength selectedInstructions) && decide (site < 2^64) && decide stage.fresh && checkedSites tail (site+5) finish
 
-theorem exact_sites : checkedSites projectionSites 26 200 = true ∧ checkedSites genericSites 672 1248 = true := by decide +kernel
+theorem exact_sites : checkedSites projectionSites 26 200 = true ∧ checkedSites genericSites 672 1248 = true := by
+  cases ‹Crypto.BlsG2Double.X86_64.FeatureProfile› with
+  | mk fast => cases fast <;> decide +kernel
 theorem same_stages : sites.map Prod.fst = projections ++ generic := by decide +kernel
 theorem projections_plan : projectionSites.map Prod.fst = projections := by decide +kernel
 theorem generic_plan : genericSites.map Prod.fst = generic := by decide +kernel
@@ -130,7 +134,7 @@ theorem run_plan {base : Val} (c : Invocation base) {plan : List (Stage × Nat)}
   | cons pair tail ih =>
     obtain ⟨stage,site⟩ := pair
     simp only [checkedSites,Bool.and_eq_true,beq_iff_eq,decide_eq_true_eq] at checked
-    obtain ⟨⟨⟨⟨⟨address,fragment⟩,decoded⟩,fits⟩,bound⟩,rest⟩ := checked
+    obtain ⟨⟨⟨⟨⟨⟨address,fragment⟩,decoded⟩,fits⟩,bound⟩,fresh⟩,rest⟩ := checked
     have inSites : (stage,site) ∈ sites := subset _ (by simp)
     have inStages : stage ∈ projections ++ generic := by
       rw [← same_stages]
@@ -150,7 +154,7 @@ theorem run_plan {base : Val} (c : Invocation base) {plan : List (Stage × Nat)}
         have r : reduced (operandValue (layout c.cpu) (byteView s.mem) stage.right) :=
           (view.read b).symm ▸ read_canonical firstCan secondCan temps b
         obtain ⟨head,arrive,localRun,next,effect,masks⟩ := run_site c stage atStart address fragment decoded fits bound
-          (c.calleeCanonical _ inStages) (c.resumeCanonical _ inCalls) l r
+          (c.calleeCanonical _ inStages) (c.resumeCanonical _ inCalls) fresh l r
         have visible := effect.updates_view view (layout_valid c) a b
         have newTemps : WorkCanonical (fun i => if i = stage.output then some (residue stage.operation x y) else work i) := by
           intro i n seen

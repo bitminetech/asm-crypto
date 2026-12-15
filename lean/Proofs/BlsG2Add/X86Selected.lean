@@ -6,6 +6,8 @@ set_option maxHeartbeats 6800000
 
 namespace Crypto.BlsG2Add.X86_64
 
+variable [Crypto.BlsG2Double.X86_64.FeatureProfile]
+
 open X86 Crypto.Baseline
 open Crypto.X86_64 (Event byteView byteView_read64)
 open Crypto.X86_64.Linked (LinkedReplay)
@@ -48,7 +50,7 @@ theorem selector_resources {base : Val} (c : Invocation base) {s t : Cpu}
     facts.infinity⟩
   have pc : canonical out.rip = true := by
     rw [show out.rip = _ from facts.pc]
-    have fetch := ((c.codeRights .wrapper).code 1784 (by decide +kernel)).1
+    have fetch := ((c.codeRights .wrapper).code 1784 (by cases ‹Crypto.BlsG2Double.X86_64.FeatureProfile› with | mk fast => cases fast <;> decide +kernel)).1
     simpa only [Image.addr,c.pc] using fetch
   have stackArea (r : Region) (inside : ∀ p, r.Contains p → (stackRegion c.cpu).Contains p) :
       CanRead r c.authority := fun p hit => c.readStack p (inside p hit)
@@ -75,9 +77,9 @@ theorem selector_resources {base : Val} (c : Invocation base) {s t : Cpu}
         (slice_inside _ _ _ c.stackValid (by change 2400 ≤ 2456; decide) (by decide))
       exact ⟨v,r,.inr a⟩
     · simp only [ports.first,ports.output,show (0 : Val) = 0#64 from rfl,BitVec.add_zero]
-      exact ⟨c.sourceValid false,c.readSource false,c.aliases false⟩
+      exact ⟨c.sourceValid false,c.readSource false,Or.inr (c.disjoint false)⟩
     · simp only [ports.second,ports.output,show (0 : Val) = 0#64 from rfl,BitVec.add_zero]
-      exact ⟨c.sourceValid true,c.readSource true,c.aliases true⟩
+      exact ⟨c.sourceValid true,c.readSource true,Or.inr (c.disjoint true)⟩
   have ready : SelectorReady out := ⟨facts.index,facts.live,pc,ports.output.symm ▸ c.outputValid,
     fun r off hit => (permission r off hit).1,fun r off hit => (permission r off hit).2.2⟩
   refine ⟨ports,ready,?_,?_⟩

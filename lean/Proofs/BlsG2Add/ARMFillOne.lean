@@ -85,8 +85,8 @@ structure CopyReady (s : State) (source output : Word) (pairs : Nat) : Prop wher
   sourceValid : (copiedRegion source (2*pairs)).Valid
   outputValid : (copiedRegion output (2*pairs)).Valid
   separated : (copiedRegion output (2*pairs)).Disjoint (copiedRegion source (2*pairs))
-  reads : ∀ i : Fin (2*pairs), s.mem.canRead (source + BitVec.ofNat 64 (8*i.val)) 8 = true
-  writes : ∀ i : Fin (2*pairs), s.mem.canWrite (output + BitVec.ofNat 64 (8*i.val)) 8 = true
+  reads : ∀ i : Fin (2*pairs), s.mem.canRead (source + BitVec.ofNat 64 (8 * i.val)) 8 = true
+  writes : ∀ i : Fin (2*pairs), s.mem.canWrite (output + BitVec.ofNat 64 (8 * i.val)) 8 = true
 
 structure CopyDone (s out : State) (source output : Word) (pairs : Nat) (width : Word) : Prop where
   memory : out.mem = copyWords s.mem output source (2*pairs)

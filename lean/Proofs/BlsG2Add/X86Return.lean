@@ -1,6 +1,6 @@
 import Proofs.BlsG2Add.X86Start
 import Proofs.BlsG2Add.X86SelectCode
-import Proofs.BlsG1Add.X86Return
+import Proofs.BlsG1Add.X86StandardReturn
 
 set_option autoImplicit false
 set_option maxRecDepth 22000
@@ -8,13 +8,15 @@ set_option maxHeartbeats 6500000
 
 namespace Crypto.BlsG2Add.X86_64
 
+variable [Crypto.BlsG2Double.X86_64.FeatureProfile]
+
 open X86 Crypto.Baseline
 open Crypto.X86_64 (Event savedReg)
 open Crypto.X86_64.Linked (LinkedReplay)
 open Crypto.ChaCha20.X86_64 (execute)
 open Crypto.Poly1305.X86_64 (caller_leave_execution)
 open Crypto.P256.ModAdd.X86_64 (DataGrants)
-open Crypto.BlsG1Add.X86_64 (release_grants)
+open Crypto.BlsG1Add.Standard.X86_64 (release_grants)
 open Crypto.ARM64.Imported (caller_region_contains_offset)
 open Crypto.HMACSHA256.X86_64 (returnCode restoredState restored_stack_and_link restored_register restored_live
   pushedMemory savedBase savedOffset frame_saved_word frame_saved_memory)
@@ -62,7 +64,7 @@ theorem wrapper_release {base : Val} (c : Invocation base) {s : Cpu} (pc : s.rip
   have regs : ∀ i : Fin 6, (restoredState u 1064#64 7).regs.get (savedReg i) = c.cpu.regs.get (savedReg i) := by
     intro i
     rw [restored_register]
-    have addr : u.regs.get .rsp+1064#64+BitVec.ofNat 64 (8*(5-i.val)) =
+    have addr : u.regs.get .rsp+1064#64+BitVec.ofNat 64 (8*(5 - i.val)) =
         (savedArea c.cpu).base+BitVec.ofNat 64 (savedOffset i) := by
       rw [us,saved_area_base]
       unfold savedBase savedOffset layout
@@ -110,7 +112,7 @@ theorem wrapper_release {base : Val} (c : Invocation base) {s : Cpu} (pc : s.rip
         bv_omega
       rw [addr]
       exact c.readLink _ (caller_region_contains_offset _ c.linkValid _ (by change i-48 < 8; omega))
-  have code : checkFragment 1863 release = true := by decide +kernel
+  have code : checkFragment 1863 release = true := by cases ‹Crypto.BlsG2Double.X86_64.FeatureProfile› with | mk fast => cases fast <;> decide +kernel
   obtain ⟨events,native,_,trace⟩ := wrapper_replay code pc (by simpa only [Image.addr,c.pc] using placed.images .wrapper)
     (by simpa only [Image.addr,c.pc] using c.codeRights .wrapper) grants result.live
   refine ⟨events,native,result,?_,trace⟩

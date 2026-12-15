@@ -9,6 +9,8 @@ set_option maxHeartbeats 7400000
 
 namespace Crypto.BlsG2Add.X86_64
 
+variable [Crypto.BlsG2Double.X86_64.FeatureProfile]
+
 open X86 Crypto.Baseline
 open Crypto.X86_64 (Event)
 open Crypto.ChaCha20.X86_64 (execute)
@@ -19,9 +21,9 @@ open Crypto.HMACSHA256.X86_64 (returnCode popInstruction)
 
 private theorem entry_observed (s : Cpu) (live : s.ms = none) :
     wrapperEvents doubleArguments s =
-      [(s.rip,address .rdi (.temporary 0),[]),(s.rip+4#64,address .rsi (.first 0),[])] := by
-  change [(s.rip,_,[]),((step (address .rdi (.temporary 0)) s).rip,_,[])] = _
-  rw [show step (address .rdi (.temporary 0)) s = _ from lea_reg s .rdi .rsp 0 4 live]
+      [(s.rip,address .rdi (.first 0),[]),(s.rip+3#64,address .rsi (.temporary 0),[])] := by
+  change [(s.rip,_,[]),((step (address .rdi (.first 0)) s).rip,_,[])] = _
+  rw [show step (address .rdi (.first 0)) s = _ from lea_reg s .rdi .rbx 0 3 live]
 
 private theorem double_public {base : Val} {a b : Invocation base} (same : SamePublic a.cpu b.cpu)
     {s t u v : Cpu} {es fs : List Event}

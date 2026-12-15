@@ -14,7 +14,7 @@ open Crypto.AES128CTR.RISCV64 (runDecoded observations DataGrants run_keeps_regi
 open Crypto.HMACSHA256.RISCV64 (frameSlot)
 
 def doubleCallCode : List Crypto.AES128CTR.RISCV64.Op :=
-  aesOps [address 10 (.temporary 0),address 11 (.first 0),
+  aesOps [address 10 (.first 0),address 11 (.temporary 0),
     .core (.core (.jal 1#5 (BitVec.ofInt 64 (riscvDoubleDelta - 454))))]
 
 def enteredDouble (s : CPU) := runDecoded doubleCallCode s
@@ -23,7 +23,7 @@ theorem double_call_effect (s : CPU) :
     let t := enteredDouble s
     t.mem = s.mem ∧ t.pc = s.pc+4#64+BitVec.ofInt 64 (riscvDoubleDelta-454) ∧
     t.reg 1#5 = s.pc+8#64 ∧ t.reg 2#5 = s.reg 2#5 ∧
-    t.reg 10#5 = s.reg 2#5 ∧ t.reg 11#5 = s.reg 9#5 := by
+    t.reg 11#5 = s.reg 2#5 ∧ t.reg 10#5 = s.reg 9#5 := by
   have zero : s.reg 0#5 = 0#64 := reg_zero s
   simp [enteredDouble,doubleCallCode,aesOps,address,runDecoded,Crypto.AES128CTR.RISCV64.Op.step,
     Crypto.Poly1305.RISCV64.scalar,Crypto.Poly1305.RISCV64.Op.step,Crypto.ChaCha20.RISCV64.Op.step,

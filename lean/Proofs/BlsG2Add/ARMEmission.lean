@@ -79,8 +79,8 @@ theorem fill_ready {base : Word} (c : Invocation base) {s t : State} (fill : Fil
       exact .inr (fun p hit => c.stackOutput p ⟨doubleInside p hit.2,hit.1⟩)
     · rw [dst,generic]
       exact .inr (fun p hit => c.stackOutput p ⟨generic_inside c p hit.2,hit.1⟩)
-    · rw [dst,first]; exact c.aliases false
-    · rw [dst,second]; exact c.aliases true
+    · rw [dst,first]; exact Or.inr (c.disjoint false)
+    · rw [dst,second]; exact Or.inr (c.disjoint true)
   · intro r held i
     apply fill.ready.context.readable
     apply caller_region_read _ _ (inputs r held)
@@ -189,9 +189,10 @@ theorem emit {base : Word} (c : Invocation base) {s : State} {pZero qZero sameX 
     rw [selectedShape.memory,loopMemory,dst]
     exact writeWords_outside _ _ _ _ _ (caller_outside_delta _ c.outputValid p away)
   have context := fill.ready.context.advance c stores (fun p hit => gains p (fun clash => by
-    rcases hit with pool | squared
+    rcases hit with pool | squared | ⟨operation,sq⟩
     · exact c.outPool p ⟨clash,pool⟩
-    · exact c.outSquared p ⟨clash,squared⟩))
+    · exact c.outSquared p ⟨clash,squared⟩
+    · exact c.outSquarePool operation p ⟨clash,sq⟩))
   have noSaved : (pointRegion (infinityBase (layout c.cpu))).Disjoint (savedRegion c.cpu) := by
     rw [infinity_slice,saved_slice]
     exact slices_disjoint _ _ _ _ _ c.stackValid (by decide) (by change _ ≤ 2592; decide) (by decide) (by decide)

@@ -13,6 +13,12 @@ open Crypto.ChaCha20.X86_64 (fromReg)
 open Crypto.Poly1305.X86_64 (callerEnter)
 open Crypto.KzgBitReversal.X86_64 (move)
 
+abbrev FeatureProfile := Crypto.BlsG2Double.X86_64.FeatureProfile
+abbrev hasADX [Crypto.BlsG2Double.X86_64.FeatureProfile] := Crypto.BlsG2Double.X86_64.hasADX
+variable [Crypto.BlsG2Double.X86_64.FeatureProfile]
+
+def selectedInstructions := if hasADX then x86ADXInstructions else x86Instructions
+
 def capture : List Instr :=
   callerEnter 1064#64 7 ++ [move .rbx .rdi,move .rbp .rsi,move .r12 .rdx]
 
@@ -26,12 +32,13 @@ def address (reg : GPR) : Operand → Instr
     ⟨.lea .q reg (fromReg .rsp (BitVec.ofNat 64 off)), if off = 0 then 4 else if off < 128 then 5 else 8⟩
 
 def arguments (stage : Stage) : List Instr :=
-  [address .rdi (.temporary stage.output),address .rsi stage.left] ++
-    if stage.callee = .square then [] else [address .rdx stage.right]
+  [address .rdi stage.left] ++
+    if stage.callee = .square then [address .rsi (.temporary stage.output)]
+    else [address .rsi stage.right, address .rdx (.temporary stage.output)]
 
 def delta : Callee → Int
-  | .add => x86AddDelta
-  | .sub => x86SubDelta
+  | .add => if hasADX then x86ADXAddDelta else x86AddDelta
+  | .sub => if hasADX then x86ADXSubDelta else x86SubDelta
   | .square => x86SquareDelta
   | .mul => x86MulDelta
 
@@ -55,13 +62,16 @@ termination_by bytes.length
 
 theorem stage_sites : sites.all
     (fun (stage, offset) =>
-      matched x86Instructions (offset - ((arguments stage).map Instr.len).sum)
-        (arguments stage ++ [linkedCall (delta stage.callee) offset])) = true := by decide +kernel
+      matched selectedInstructions (offset - ((arguments stage).map Instr.len).sum)
+        (arguments stage ++ [linkedCall (delta stage.callee) offset])) = true := by
+  cases ‹Crypto.BlsG2Double.X86_64.FeatureProfile› with
+  | mk fast => cases fast <;> decide +kernel
 
 theorem entry_and_double :
-    matched x86Instructions 0 capture = true ∧
-    matched x86Instructions 1248
-      [address .rdi (.temporary 0),address .rsi (.first 0),linkedCall x86DoubleDelta 1255] = true := by
-  decide +kernel
+    matched selectedInstructions 0 capture = true ∧
+    matched selectedInstructions 1248
+      [address .rdi (.first 0),address .rsi (.temporary 0),linkedCall x86DoubleDelta 1255] = true := by
+  cases ‹Crypto.BlsG2Double.X86_64.FeatureProfile› with
+  | mk fast => cases fast <;> decide +kernel
 
 end Crypto.BlsG2Add.X86_64

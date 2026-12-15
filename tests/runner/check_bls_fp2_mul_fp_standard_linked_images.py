@@ -25,8 +25,8 @@ SITES = {'arm64': (28, 44), 'x86_64': (13, 31), 'riscv64': (16, 30)}
 SUFFIX = b'\x01\x00'
 PSI2_SCALAR = (pow(pow(2, (P - 1) // 3, P), -1, P) * 2**384 % P).to_bytes(48, "little")
 CALLERS = ('crypto_bls_psi2', 'crypto_bls_miller_double', 'crypto_bls_miller_add')
-CALLER_SIZES = {'arm64': (0x184, 0x29c, 0x1c0), 'x86_64': (0x1a2, 0x3c1, 0x31b),
-                'riscv64': (0xea, 0x21e, 0x156)}
+CALLER_SIZES = {'arm64': (0x184, 0x29c, 0x190), 'x86_64': (0x1a2, 0x3c1, 0x205),
+                'riscv64': (0xea, 0x21e, 0x150)}
 SETUPS = {
     'arm64': (
         (0x94, 'e00300912131041062020391'),

@@ -7,6 +7,8 @@ set_option maxHeartbeats 6800000
 
 namespace Crypto.BlsG2Add.X86_64
 
+variable [Crypto.BlsG2Double.X86_64.FeatureProfile]
+
 open X86 Crypto.Baseline
 open Crypto.ARM64.Imported (DataAccess)
 open Crypto.X86_64 (Event DataByte)
@@ -122,9 +124,9 @@ theorem select_path {base : Val} (c : Invocation base) {s : Cpu}
     (write : ∀ i : Fin 36, CanWriteQ c.authority (s.regs.get .r12+BitVec.ofNat 64 (8 * i.val)))
     (n : Nat) (fits : n ≤ 36) :
     LinkedReplay (family base) c.authority s (selectEvents s n) (selectionCPU n s) := by
-  have rights : CodeAuthority x86Instructions base c.authority := by
+  have rights : CodeAuthority selectedInstructions base c.authority := by
     simpa only [Image.addr,c.pc] using c.codeRights .wrapper
-  have mapped : loaded x86Instructions base s := by
+  have mapped : loaded selectedInstructions base s := by
     simpa only [Image.addr,c.pc] using images.images .wrapper
   induction n with
   | zero => exact .nil _

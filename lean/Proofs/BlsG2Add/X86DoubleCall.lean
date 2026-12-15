@@ -6,6 +6,8 @@ set_option maxHeartbeats 10000000
 
 namespace Crypto.BlsG2Add.X86_64
 
+variable [Crypto.BlsG2Double.X86_64.FeatureProfile]
+
 open X86 Crypto.Baseline
 open Crypto.ARM64.Imported (DataAccess caller_region_contains_offset)
 open Crypto.BlsG2Double (pointRegion)
@@ -17,12 +19,12 @@ open Crypto.HMACSHA256.X86_64 (PermittedAccesses)
 open Crypto.ChaCha20.X86_64 (execute)
 open Crypto.BlsFp2Neg.X86_64 (lea_reg)
 
-def doubleArguments : List Instr := [address .rdi (.temporary 0),address .rsi (.first 0)]
+def doubleArguments : List Instr := [address .rdi (.first 0),address .rsi (.temporary 0)]
 
 def doubleCall : Instr := linkedCall x86DoubleDelta 1255
 
 theorem double_sites : checkFragment 1248 doubleArguments = true ∧ decodeAt 1255 = some doubleCall ∧
-    1260 ≤ Crypto.Keccak256.byteLength x86Instructions := by decide +kernel
+    1260 ≤ Crypto.Keccak256.byteLength selectedInstructions := by cases ‹Crypto.BlsG2Double.X86_64.FeatureProfile› with | mk fast => cases fast <;> decide +kernel
 
 def doubleReady (s : Cpu) : Cpu := execute doubleArguments s
 
@@ -34,7 +36,7 @@ def doubleEntered (base : Val) (s : Cpu) : Cpu :=
 
 theorem double_arguments (s : Cpu) (live : s.ms = none) :
     let t := doubleReady s
-    t.regs.get .rdi = s.regs.get .rsp ∧ t.regs.get .rsi = s.regs.get .rbx ∧
+    t.regs.get .rsi = s.regs.get .rsp ∧ t.regs.get .rdi = s.regs.get .rbx ∧
     t.regs.get .rsp = s.regs.get .rsp ∧ t.mem = s.mem ∧ t.rip = s.rip+7#64 ∧ t.ms = none := by
   simp (config := {decide := true}) [doubleReady,doubleArguments,address,execute,lea_reg,
     Regs.get_set_same,Regs.get_set_ne,live,BitVec.add_assoc]
@@ -48,9 +50,9 @@ theorem enter_double {base : Val} (c : Invocation base) {s : Cpu} (before : AtWr
   let t := doubleReady s
   let out := doubleEntered base s
   obtain ⟨outPtr,inPtr,sp,same,atCall,live⟩ := double_arguments s before.ready.live
-  have rights : CodeAuthority x86Instructions base c.authority := by
+  have rights : CodeAuthority selectedInstructions base c.authority := by
     simpa only [Image.addr,c.pc] using c.codeRights .wrapper
-  have mapped : loaded x86Instructions base s := by
+  have mapped : loaded selectedInstructions base s := by
     simpa only [Image.addr,c.pc] using before.ready.placed.images .wrapper
   have argumentsGranted : Crypto.P256.ModAdd.X86_64.DataGrants c.authority doubleArguments s := by
     refine ⟨⟨[],rfl,?_⟩,⟨⟨[],rfl,?_⟩,trivial⟩⟩ <;> simp
@@ -69,7 +71,7 @@ theorem enter_double {base : Val} (c : Invocation base) {s : Cpu} (before : AtWr
       apply rights.code
       have enough := double_sites.2.2
       change j < 5 at h
-      change 1255+j < Crypto.Keccak256.byteLength x86Instructions
+      change 1255+j < Crypto.Keccak256.byteLength selectedInstructions
       omega
     · intro access member p hit
       obtain rfl := List.mem_singleton.mp member
@@ -102,15 +104,15 @@ theorem enter_double {base : Val} (c : Invocation base) {s : Cpu} (before : AtWr
     change t.mem.writeSize .q (t.regs.get .rsp-8#64) (base+1260#64) = _
     rw [stack,show t.mem = s.mem from same]
     rfl
-  have context := before.pool.frame c (fun p hit => call_outside c mem p
-    (fun spill => c.stackPool p ⟨spill_inside c p spill,hit⟩))
+  have context := before.pool.frame c (fun op p hit => call_outside c mem p
+    (fun spill => c.stackArithmetic op p ⟨spill_inside c p spill,hit⟩))
   refine ⟨_,run,by rw [seen],⟨rfl,live,?_,?_,?_,placed,context,?_,?_⟩⟩
   · change (t.regs.set .rsp (t.regs.get .rsp-8#64)).get .rsp = _
     rw [Regs.get_set_same,sp,before.ready.pointers.workspace]
-  · change (t.regs.set .rsp (t.regs.get .rsp-8#64)).get .rdi = _
-    rw [Regs.get_set_ne _ _ _ _ (by decide),show t.regs.get .rdi = _ from outPtr,before.ready.pointers.workspace]
   · change (t.regs.set .rsp (t.regs.get .rsp-8#64)).get .rsi = _
-    rw [Regs.get_set_ne _ _ _ _ (by decide),show t.regs.get .rsi = _ from inPtr,before.ready.pointers.first]
+    rw [Regs.get_set_ne _ _ _ _ (by decide),show t.regs.get .rsi = _ from outPtr,before.ready.pointers.workspace]
+  · change (t.regs.set .rsp (t.regs.get .rsp-8#64)).get .rdi = _
+    rw [Regs.get_set_ne _ _ _ _ (by decide),show t.regs.get .rdi = _ from inPtr,before.ready.pointers.first]
   · change out.mem.readSize .q ((t.regs.set .rsp (t.regs.get .rsp-8#64)).get .rsp) = _
     rw [Regs.get_set_same,stack,mem,Crypto.X86_64.read64_write64]
     rfl

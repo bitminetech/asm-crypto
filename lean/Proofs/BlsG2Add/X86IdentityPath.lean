@@ -6,6 +6,8 @@ set_option maxHeartbeats 6100000
 
 namespace Crypto.BlsG2Add.X86_64
 
+variable [Crypto.BlsG2Double.X86_64.FeatureProfile]
+
 open X86 Crypto.Baseline
 open Crypto.X86_64 (Event DataByte byteView)
 open Crypto.X86_64.Linked (LinkedReplay)

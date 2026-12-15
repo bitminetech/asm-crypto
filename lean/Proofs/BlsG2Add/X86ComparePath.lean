@@ -8,6 +8,8 @@ set_option linter.unusedSimpArgs false
 
 namespace Crypto.BlsG2Add.X86_64
 
+variable [Crypto.BlsG2Double.X86_64.FeatureProfile]
+
 open X86 Crypto.Baseline
 open Crypto.ARM64.Imported (DataAccess)
 open Crypto.X86_64 (Event DataByte)
@@ -130,6 +132,6 @@ theorem exact_replay_selectors :
     checkSelector 1367 (scanCode .rbp .r11) = true ∧
     checkSelector 1474 fillCode = true ∧
     checkSelector 1784 selectCycle = true ∧
-    checkSelector 1863 release = true := by decide +kernel
+    checkSelector 1863 release = true := by cases ‹Crypto.BlsG2Double.X86_64.FeatureProfile› with | mk fast => cases fast <;> decide +kernel
 
 end Crypto.BlsG2Add.X86_64

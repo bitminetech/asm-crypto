@@ -5,6 +5,8 @@ set_option maxHeartbeats 4500000
 
 namespace Crypto.BlsG2Add.X86_64
 
+variable [Crypto.BlsG2Double.X86_64.FeatureProfile]
+
 open X86 Crypto.Baseline
 open Crypto.ARM64.Imported (caller_region_contains_offset)
 open Crypto.X86_64 (byteView)
@@ -82,6 +84,7 @@ theorem fp2_outside_child {base : Val} (c : Invocation base) (a : Operand) :
 
 structure Context (base : Val) (s : Cpu) : Prop where
   modulus : BlsFpNeg.ARM64.readWords (byteView s.mem) (poolRegion base).base = BlsFpNeg.modulusWords
+  arithmetic : ∀ op, BlsFpNeg.ARM64.readWords (byteView s.mem) (arithmeticPool base op).base = BlsFpNeg.modulusWords
   inverse : s.mem.readSize .q ((poolRegion base).base+48#64) = BitVec.ofNat 64 BlsFpMul.negInverse
 
 structure Located (base : Val) (initial s : Cpu) (stage : Stage) : Prop extends AtLeaf (layout initial) stage s where
@@ -112,10 +115,24 @@ theorem operand_alias {base : Val} (c : Invocation base) (i : Fin 11) (a : Opera
       exact .inl rfl
     · exact .inr (workSlots_disjoint (layout_valid c) i index same)
 
+theorem operand_disjoint {base : Val} (c : Invocation base) (i : Fin 11) (a : Operand)
+    (fresh : a ≠ .temporary i) : (workSlot (layout c.cpu) i).Disjoint (operandRegion (layout c.cpu) a) := by
+  cases a with
+  | first j =>
+    exact fun p h => (layout_valid c).inputWork false p
+      ⟨inputSlot_inside (layout_valid c) false j p h.2, workSlot_inside (layout_valid c) i p h.1⟩
+  | second j =>
+    exact fun p h => (layout_valid c).inputWork true p
+      ⟨inputSlot_inside (layout_valid c) true j p h.2, workSlot_inside (layout_valid c) i p h.1⟩
+  | temporary j =>
+    exact workSlots_disjoint (layout_valid c) i j
+      (fun same => fresh (congrArg Operand.temporary same.symm))
+
+
 structure ShortRegions (start curr : Cpu) (stage : Stage) (n : Nat) : Prop where
-  dest : (⟨curr.regs.get .rdi, 96⟩ : Region) = workSlot (layout start) stage.output
-  left : (⟨curr.regs.get .rsi, 96⟩ : Region) = operandRegion (layout start) stage.left
-  right : stage.callee ≠ .square → (⟨curr.regs.get .rdx, 96⟩ : Region) = operandRegion (layout start) stage.right
+  dest : (⟨curr.regs.get (if stage.callee = .square then .rsi else .rdx), 96⟩ : Region) = workSlot (layout start) stage.output
+  left : (⟨curr.regs.get .rdi, 96⟩ : Region) = operandRegion (layout start) stage.left
+  right : stage.callee ≠ .square → (⟨curr.regs.get .rsi, 96⟩ : Region) = operandRegion (layout start) stage.right
   stack : (⟨curr.regs.get .rsp - BitVec.ofNat 64 n, n⟩ : Region) = shortFrame start n
   link : (⟨curr.regs.get .rsp, 8⟩ : Region) = callSlot start
 

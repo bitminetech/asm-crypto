@@ -7,6 +7,8 @@ set_option maxHeartbeats 6000000
 
 namespace Crypto.BlsG2Add.X86_64
 
+variable [Crypto.BlsG2Double.X86_64.FeatureProfile]
+
 open X86 Crypto.Baseline
 open Crypto.ChaCha20.X86_64 (execute fromReg relative)
 open Crypto.Poly1305.X86_64 (execute_append save_word_effect load_word_effect)

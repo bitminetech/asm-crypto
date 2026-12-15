@@ -6,6 +6,8 @@ set_option maxHeartbeats 6500000
 
 namespace Crypto.BlsG2Add.X86_64
 
+variable [Crypto.BlsG2Double.X86_64.FeatureProfile]
+
 open X86 Crypto.Baseline
 open Crypto.ARM64.Imported (DataAccess)
 open Crypto.X86_64 (Event DataByte)
@@ -48,13 +50,13 @@ def selectorGrants (a : Authority) : List Instr → Cpu → Prop
 def checkSelector : Nat → List Instr → Bool
   | _,[] => true
   | off,i::tail =>
-    decide (decodeAt off = some i ∧ off+i.len ≤ byteLength x86Instructions ∧ off < 2^64) &&
+    decide (decodeAt off = some i ∧ off + i.len ≤ byteLength selectedInstructions ∧ off < 2^64) &&
       (checkedMask i || (operationChecked i.op && !directCall i)) &&
-      (tail.isEmpty || Crypto.X86_64.linear i) && checkSelector (off+i.len) tail
+      (tail.isEmpty || Crypto.X86_64.linear i) && checkSelector (off + i.len) tail
 
 theorem selector_replay {base : Val} {a : Authority} {s : Cpu} {off : Nat} {ops : List Instr}
     (checked : checkSelector off ops = true) (pc : s.rip = base + BitVec.ofNat 64 off)
-    (mapped : loaded x86Instructions base s) (code : CodeAuthority x86Instructions base a)
+    (mapped : loaded selectedInstructions base s) (code : CodeAuthority selectedInstructions base a)
     (data : selectorGrants a ops s) (live : (execute ops s).ms = none) :
     LinkedReplay (family base) a s (selectorEvents ops s) (execute ops s) := by
   induction ops generalizing s off with

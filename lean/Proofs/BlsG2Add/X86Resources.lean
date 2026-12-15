@@ -7,6 +7,8 @@ set_option maxRecDepth 13000
 
 namespace Crypto.BlsG2Add.X86_64
 
+variable [Crypto.BlsG2Double.X86_64.FeatureProfile]
+
 open X86 Crypto.Baseline
 open Crypto.BlsG2Double (pointRegion)
 open Crypto.BlsFp6Mul (reduced)
@@ -24,33 +26,39 @@ def stackRegion (s : Cpu) : Region := ⟨s.regs.get .rsp-2456#64,2456⟩
 def linkRegion (s : Cpu) : Region := ⟨s.regs.get .rsp,8⟩
 def poolRegion (base : Val) : Region :=
   BlsG2Double.X86_64.poolRegion (base + BitVec.ofInt 64 x86DoubleDelta)
+def arithmeticPool (base : Val) := BlsG2Double.X86_64.arithmeticPool (base + BitVec.ofInt 64 x86DoubleDelta)
+
 def oneRegion (base : Val) : Region := ⟨base + BitVec.ofInt 64 x86MontgomeryOneDelta,48⟩
 def imageRegion (s : Cpu) (r : Image) : Region := ⟨r.addr s, byteLength r.bytes⟩
 
 def scopeAt (base : Val) (s : Cpu) : BorrowScope where
-  shared p := (∃ image, (imageRegion s image).Contains p) ∨ (poolRegion base).Contains p ∨
+  shared p := (∃ image, (imageRegion s image).Contains p) ∨ (∃ op, (arithmeticPool base op).Contains p) ∨
     (oneRegion base).Contains p ∨ (linkRegion s).Contains p ∨
-    ((∃ side, (pointRegion (source (layout s) side)).Contains p) ∧
-      ¬(pointRegion (layout s).destination).Contains p)
+    (∃ side, (pointRegion (source (layout s) side)).Contains p)
   exclusive p := (pointRegion (layout s).destination).Contains p ∨ (stackRegion s).Contains p
 
 abbrev CanRead (r : Region) (a : Authority) := ∀ p, r.Contains p → canonical p = true ∧ a.readable p
 abbrev CanWrite (r : Region) (a : Authority) := ∀ p, r.Contains p → canonical p = true ∧ a.writable p
 
-structure Invocation (base : Val) where
+structure Resources (base : Val) where
   cpu : Cpu
   authority : Authority
   pc : cpu.rip = base
   live : cpu.ms = none
   code : ∀ r : Image, loaded r.bytes (r.addr cpu) cpu
   codeExtent : ∀ r, (imageRegion cpu r).Valid
-  codeRights : ∀ r : Image, CodeAuthority r.bytes (r.addr cpu) authority
-  wx : ∀ p, authority.executable p → ¬authority.writable p
+  executeCode : ∀ r : Image, ∀ i < byteLength r.bytes,
+    canonical (r.addr cpu + BitVec.ofNat 64 i) = true ∧ authority.executable (r.addr cpu + BitVec.ofNat 64 i)
   sourceValid : ∀ side, (pointRegion (source (layout cpu) side)).Valid
   outputValid : (pointRegion (layout cpu).destination).Valid
   stackValid : (stackRegion cpu).Valid
   poolValid : (poolRegion base).Valid
   linkValid : (linkRegion cpu).Valid
+  arithmeticValid : ∀ op, (arithmeticPool base op).Valid
+  stackArithmetic : ∀ op, (stackRegion cpu).Disjoint (arithmeticPool base op)
+  outArithmetic : ∀ op, (pointRegion (layout cpu).destination).Disjoint (arithmeticPool base op)
+  readArithmetic : ∀ op, CanRead (arithmeticPool base op) authority
+  arithmeticModulus : ∀ op, readWords (byteView cpu.mem) (arithmeticPool base op).base = modulusWords
   stackSource : ∀ side, (stackRegion cpu).Disjoint (pointRegion (source (layout cpu) side))
   stackOutput : (stackRegion cpu).Disjoint (pointRegion (layout cpu).destination)
   stackLink : (stackRegion cpu).Disjoint (linkRegion cpu)
@@ -59,8 +67,7 @@ structure Invocation (base : Val) where
   outLink : (pointRegion (layout cpu).destination).Disjoint (linkRegion cpu)
   outPool : (pointRegion (layout cpu).destination).Disjoint (poolRegion base)
   outCode : ∀ r, (pointRegion (layout cpu).destination).Disjoint (imageRegion cpu r)
-  aliases : ∀ side, (layout cpu).destination = source (layout cpu) side ∨
-    (pointRegion (layout cpu).destination).Disjoint (pointRegion (source (layout cpu) side))
+  disjoint : ∀ side, (pointRegion (layout cpu).destination).Disjoint (pointRegion (source (layout cpu) side))
   readSource : ∀ side, CanRead (pointRegion (source (layout cpu) side)) authority
   readStack : CanRead (stackRegion cpu) authority
   readPool : CanRead (poolRegion base) authority
@@ -83,6 +90,9 @@ structure Invocation (base : Val) where
   stackOne : (stackRegion cpu).Disjoint (oneRegion base)
   outOne : (pointRegion (layout cpu).destination).Disjoint (oneRegion base)
   oneMatches : (readWords (byteView cpu.mem) (oneRegion base).base).value = 2^384%modulus
+structure Invocation (base : Val) extends Resources base where
+  codeRights : ∀ r : Image, CodeAuthority r.bytes (r.addr cpu) authority
+  wx : ∀ p, authority.executable p → ¬authority.writable p
   scopeAuthority : ScopedAuthority (scopeAt base cpu) authority
 
 theorem work_slice (s : Cpu) : workRegion (layout s) = slice (stackRegion s) 1344 1056 := by

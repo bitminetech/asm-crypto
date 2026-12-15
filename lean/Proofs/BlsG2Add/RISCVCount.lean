@@ -12,30 +12,24 @@ open Crypto.BlsG2Double.RISCV64 (testCycle loop_count)
 open Crypto.AES128CTR.RISCV64 (observations_length)
 
 def childCount : Callee → Nat
-  | .add => 298
-  | .sub => 232
-  | .mul => BlsFp2Mul.RISCV64.traceCount
-  | .square => BlsFp2Square.RISCV64.traceCount
+  | .add => BlsFp2AddStandard.RISCV64.stepCount
+  | .sub => BlsFp2SubStandard.RISCV64.stepCount
+  | .mul => BlsFp2MulStandard.RISCV64.traceCount
+  | .square => BlsFp2SquareStandard.RISCV64.traceCount
 
-theorem leaf_count (start s : CPU) (stage : Stage) :
-    (leafEvents start s stage).length = childCount stage.callee := by
+theorem leaf_count (s : CPU) (stage : Stage) :
+    (leafEvents s stage).length = childCount (stage.callee) := by
   cases tag : stage.callee with
-  | add =>
-    simp only [leafEvents, tag, childCount, BlsFp2Add.RISCV64.observation, List.length_append, observations_length]
-    decide +kernel
-  | sub =>
-    simp only [leafEvents, tag, childCount, BlsFp2Sub.RISCV64.observation, List.length_append, observations_length]
-    decide +kernel
-  | mul =>
-    simpa only [leafEvents, tag, childCount] using
-      (BlsFp2Mul.RISCV64.trace_count (BlsFp6Mul.RISCV64.view (BlsFp2Mul.RISCV64.parameters s) s))
-  | square =>
-    simpa only [leafEvents, tag, childCount] using
-      (BlsFp2Square.RISCV64.trace_count (BlsFp6Mul.RISCV64.view (BlsFp2Square.RISCV64.parameters s) s))
+  | add => simpa only [leafEvents, tag, childCount] using BlsFp2AddStandard.RISCV64.trace_size s
+  | sub => simpa only [leafEvents, tag, childCount] using BlsFp2SubStandard.RISCV64.trace_size s
+  | mul => simpa only [leafEvents, tag, childCount] using
+      (BlsFp2MulStandard.RISCV64.trace_count (BlsFp6Mul.RISCV64.view (BlsFp2MulStandard.RISCV64.parameters s) s))
+  | square => simpa only [leafEvents, tag, childCount] using
+      (BlsFp2SquareStandard.RISCV64.trace_count (BlsFp6Mul.RISCV64.view (BlsFp2SquareStandard.RISCV64.parameters s) s))
 
 def stageCount : List (Stage × Nat) → Nat
   | [] => 0
-  | (stage,off) :: rest => (transfer stage off).length + childCount stage.callee + stageCount rest
+  | (stage,off) :: rest => (transfer stage off).length + childCount (stage.callee) + stageCount rest
 
 theorem stage_count {base : Addr} {c : Invocation base} {plan : List (Stage × Nat)} {s t : CPU}
     {trace : List (List Access)} (walk : StagesWalk c plan s trace t) :

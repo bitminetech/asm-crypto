@@ -247,7 +247,7 @@ crypto_bls_aggregate(signatures, signature) -> status
 
 ### Function does
 
-- Decompresses each entry, in order, and adds it to the sum, which starts at the point at infinity.
+- Decompresses each entry in order. Starts at the point at infinity and alternates between two accumulator buffers so each addition has a separate output.
 - Does not check that a point lies in the subgroup, as the spec says.
 
 ### Function never
@@ -259,7 +259,7 @@ crypto_bls_aggregate(signatures, signature) -> status
 
 ### Limits
 
-- Stack: 3104 bytes on x86-64 (return address included), 3264 bytes on ARM64, 3312 bytes on RISC-V, callees included.
+- Stack: 3392 bytes on x86-64 (return address included), 3552 bytes on ARM64, 3600 bytes on RISC-V, callees included.
 
 ### ABI
 

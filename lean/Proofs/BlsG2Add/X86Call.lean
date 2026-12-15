@@ -11,6 +11,8 @@ set_option maxHeartbeats 8500000
 
 namespace Crypto.BlsG2Add.X86_64
 
+variable [Crypto.BlsG2Double.X86_64.FeatureProfile]
+
 open X86 Crypto.Baseline
 open Crypto.X86_64 (Event byteView byteView_read64)
 open Crypto.X86_64.Linked (LinkedReplay)
@@ -83,8 +85,8 @@ private theorem double_keeps_tail {base : Val} (c : Invocation base) {s out : Cp
     (after : 1632 ≤ off) (fits : off+bytes ≤ 2456) (positive : 0 < bytes)
     (p : Val) (here : (slice (stackRegion c.cpu) off bytes).Contains p) :
     (byteView out.mem).cells p = (byteView s.mem).cells p := by
-  have awayStack : ¬(slice (stackRegion c.cpu) 576 760).Contains p :=
-    fun hit => slices_disjoint _ 576 760 off bytes c.stackValid (by omega) fits (by decide) positive p ⟨hit,here⟩
+  have awayStack : ¬(slice (stackRegion c.cpu) 480 856).Contains p :=
+    fun hit => slices_disjoint _ 480 856 off bytes c.stackValid (by omega) fits (by decide) positive p ⟨hit,here⟩
   have awayOutput : ¬(pointRegion (layout c.cpu).work).Contains p := by
     rw [double_slice]
     exact fun hit => slices_disjoint _ 1344 288 off bytes c.stackValid after fits (by decide) positive p ⟨hit,here⟩

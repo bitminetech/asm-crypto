@@ -30,7 +30,7 @@ theorem saved_inside {base : Word} (c : Invocation base) (p : Word) :
   exact slice_inside _ _ _ c.stackValid (by change 2592 ≤ 2592; decide) (by decide) p
 
 theorem frame_writable {base : Word} (c : Invocation base) (i : Fin 12) :
-    c.cpu.mem.canWrite (c.cpu.sp - 96#64 + BitVec.ofNat 64 (8*i.val)) 8 = true := by
+    c.cpu.mem.canWrite (c.cpu.sp - 96#64 + BitVec.ofNat 64 (8 * i.val)) 8 = true := by
   exact caller_region_write _ _ (saved_valid c) (fun p hit => c.writeStack p (saved_inside c p hit)) _ _
     (by change _ ≤ 96; have := i.isLt; omega)
 
@@ -70,13 +70,14 @@ theorem capture_run {base : Word} (c : Invocation base) :
   have pc : (captured c.cpu).pc = base + BitVec.ofNat 64 44 := by rw [facts.pc, c.pc]
   have path := replay_linked (routine := .wrapper) walked allowed
   have context : Context base c.cpu c.cpu := ⟨fun _ => rfl, fun _ _ h => h,
-    c.modulusMatches, c.inverseMatches, c.squaredMatches⟩
+    c.modulusMatches, c.inverseMatches, c.squaredMatches, c.squareModuli, c.squareInverse⟩
   have kept := context.advance c path (fun p held => by
     apply capture_outside c p
     intro conflict
-    rcases held with pool | square
+    rcases held with pool | square | ⟨op, table⟩
     · exact c.stackPool p ⟨saved_inside c p conflict, pool⟩
-    · exact c.stackSquared p ⟨saved_inside c p conflict, square⟩)
+    · exact c.stackSquared p ⟨saved_inside c p conflict, square⟩
+    · exact c.stackSquarePool op p ⟨saved_inside c p conflict,table⟩)
   exact ⟨trace, walked, path, ⟨facts.pointers, pc, running, LinkedExecution.keeps_code path c.code, kept⟩⟩
 
 end Crypto.BlsG2Add.ARM64

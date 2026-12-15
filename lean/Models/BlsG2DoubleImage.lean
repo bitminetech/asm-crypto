@@ -7,13 +7,13 @@ def arm64SquareDelta : Int := -1280
 def arm64MulDelta : Int := -6000
 def arm64G2AddCallerDelta : Int := 816
 def arm64G2AddCallerSite : Nat := 824
-def arm64G2AddCallerSHA256 : String := "82bc1283f1a18df2af5ab35eb573774e1539027510ad1512c62f2e985cefa609"
+def arm64G2AddCallerSHA256 : String := "a8469da5744c324444313f80b0a2a7d7e009ba794bc9071a4dc07e956d46fe07"
 def arm64G2MulCallerDelta : Int := 2656
 def arm64G2MulCallerSite : Nat := 372
 def arm64G2MulCallerSHA256 : String := "733ec2d5d1c40146f66e0e9e9f77c99169001c958c46e05e5872a518a0679ecc"
 def arm64ClearCofactorCallerDelta : Int := 9776
 def arm64ClearCofactorCallerSite : Nat := 72
-def arm64ClearCofactorCallerSHA256 : String := "36fea43f0c4d9ecd98f89412098c2585aaf7efb0565a8877e161c8a04c662cdd"
+def arm64ClearCofactorCallerSHA256 : String := "2c604dba7e2aff0b05d4d54b81f4e727e016427f9401180c3ef24d91eb4a8d3b"
 def arm64Instructions : List (Array UInt8) := [
   #[0xfd, 0x7b, 0xbe, 0xa9],
   #[0xfd, 0x03, 0x00, 0x91],
@@ -227,13 +227,13 @@ def x86SquareDelta : Int := -1408
 def x86MulDelta : Int := -1712
 def x86G2AddCallerDelta : Int := 1712
 def x86G2AddCallerSite : Nat := 1255
-def x86G2AddCallerSHA256 : String := "af399e4bc2d31106e13a8f98b92a3ec4ef90c5211590962232b87f64a541c6ff"
+def x86G2AddCallerSHA256 : String := "d4d2fdf4926ac176bc68857f2833124ecafa724a8c240796b8d0af561f92b4fa"
 def x86G2MulCallerDelta : Int := 5456
 def x86G2MulCallerSite : Nat := 899
 def x86G2MulCallerSHA256 : String := "78b5f48ce087904010738e08929e8db5cb295ace9078a634cccd2f4e023874e1"
 def x86ClearCofactorCallerDelta : Int := 17328
 def x86ClearCofactorCallerSite : Nat := 65
-def x86ClearCofactorCallerSHA256 : String := "1ffdc8521e8ace98390fc82491b5d0776fa311b5f2932dd69133b76aa02e273c"
+def x86ClearCofactorCallerSHA256 : String := "ac33eaecdb4c99c2f37ea533a0742104c987e9ab0201936863e68d9958c391bb"
 def x86Instructions : List (Array UInt8) := [
   #[0x53],
   #[0x55],
@@ -804,13 +804,13 @@ def x86ADXSquareDelta : Int := -1408
 def x86ADXMulDelta : Int := -1712
 def x86ADXG2AddCallerDelta : Int := 1712
 def x86ADXG2AddCallerSite : Nat := 1255
-def x86ADXG2AddCallerSHA256 : String := "af399e4bc2d31106e13a8f98b92a3ec4ef90c5211590962232b87f64a541c6ff"
+def x86ADXG2AddCallerSHA256 : String := "82b0f58160bb49c220257fdc465edb709aaa09c72268c361746bbe9f5ccaadc8"
 def x86ADXG2MulCallerDelta : Int := 5456
 def x86ADXG2MulCallerSite : Nat := 899
 def x86ADXG2MulCallerSHA256 : String := "78b5f48ce087904010738e08929e8db5cb295ace9078a634cccd2f4e023874e1"
 def x86ADXClearCofactorCallerDelta : Int := 17328
 def x86ADXClearCofactorCallerSite : Nat := 65
-def x86ADXClearCofactorCallerSHA256 : String := "9cfdd3da445ac74eefbf5bf4ba6f195538637593f0dd8ef5dadbc4a2af036b77"
+def x86ADXClearCofactorCallerSHA256 : String := "1c8d8c8434f50849eeefae1b1d1a89cdf6bbbdac8178d994412af291476a1faa"
 def x86ADXInstructions : List (Array UInt8) := [
   #[0x53],
   #[0x55],
@@ -1381,13 +1381,13 @@ def riscvSquareDelta : Int := -992
 def riscvMulDelta : Int := -1184
 def riscvG2AddCallerDelta : Int := 480
 def riscvG2AddCallerSite : Nat := 454
-def riscvG2AddCallerSHA256 : String := "1c62dc2eb389a7a15fbe752c4a21e95273c1220274d68fc9686b3e029e18f043"
+def riscvG2AddCallerSHA256 : String := "a91deb7e89fc962d89b4dcc7236033b909a084f3c9ab7bff0f035b3e1a8b6720"
 def riscvG2MulCallerDelta : Int := 1376
 def riscvG2MulCallerSite : Nat := 240
 def riscvG2MulCallerSHA256 : String := "3d2fd52e510ad1c31bde45ab3b84eda507a27a31f8543b4ae56a49f90c05b724"
 def riscvClearCofactorCallerDelta : Int := 6848
 def riscvClearCofactorCallerSite : Nat := 58
-def riscvClearCofactorCallerSHA256 : String := "033dbdffdc6e0c420927b3c4ebb9bb3619900d770dadc154ab78c6f6688d9557"
+def riscvClearCofactorCallerSHA256 : String := "ded3039efa6492b371ceb26ecfd39213b4c2e2415fab8aa62408bbd339ef2df0"
 def riscvReturnFetchSuffix : Array UInt8 := #[0x01, 0x00]
 def riscvInstructions : List (Array UInt8) := [
   #[0x01, 0x71],

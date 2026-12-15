@@ -1,6 +1,8 @@
 import Proofs.BlsG2Add.ARMPlanRun
-import Proofs.BlsFp2Mul.ARMTraceExact
-import Proofs.BlsFp2Square.ARMTrace
+import Proofs.BlsFp2MulStandard.ARMTrace
+import Proofs.BlsFp2AddStandard.ARMTrace
+import Proofs.BlsFp2SubStandard.ARMTrace
+import Proofs.BlsFp2SquareStandard.ARMTrace
 
 set_option autoImplicit false
 set_option maxRecDepth 16000
@@ -19,7 +21,7 @@ private theorem args_checked (stage : Stage) :
     checkPublicFragment [19,20,21] (arguments stage) = true := by
   rcases stage with ⟨op, i, lhs, rhs⟩
   by_cases unary : (Stage.mk op i lhs rhs).callee = .square <;>
-    cases lhs <;> cases rhs <;> simp only [arguments, if_pos, if_neg, unary, List.append_nil, List.append_cons] <;> rfl
+    cases lhs <;> cases rhs <;> simp only [arguments, unary, if_true, if_false] <;> rfl
 
 private theorem called_public {s t : Arm64.State}
     (pc : s.pc = t.pc) (stack : s.sp = t.sp)
@@ -36,20 +38,27 @@ private theorem child_events {base : Word} {which : Callee} {s t outputS outputT
     {traceS traceT : List InstructionObservation}
     (walkS : ChildTrace base s outputS which traceS) (walkT : ChildTrace base t outputT which traceT)
     (pc : s.pc = t.pc) (sp : s.sp = t.sp)
-    (out : s.readReg64 .x0 = t.readReg64 .x0) (a : s.readReg64 .x1 = t.readReg64 .x1)
-    (b : which ≠ .square → s.readReg64 .x2 = t.readReg64 .x2)
+    (left : s.readReg64 .x0 = t.readReg64 .x0)
+    (output : s.readReg64 (if which = .square then .x1 else .x2) =
+      t.readReg64 (if which = .square then .x1 else .x2))
+    (right : which ≠ .square → s.readReg64 .x1 = t.readReg64 .x1)
     (lr : s.readReg64 .lr = t.readReg64 .lr) : traceS = traceT := by
   cases walkS with
-  | add r => cases walkT with
-    | add q => exact trace_of_public_for (constantReg := 16) (constants := false) r q (called_public pc sp out a (b (by decide)) lr) (by decide +kernel)
-  | sub r => cases walkT with
-    | sub q => exact trace_of_public_for (constantReg := 16) (constants := false) r q (called_public pc sp out a (b (by decide)) lr) (by decide +kernel)
+  | add a ha r => cases walkT with
+    | add b hb q =>
+      exact BlsFp2AddStandard.ARM64.paired_trace r q
+        (ha.symm ▸ hb.symm ▸ called_public pc sp left (right (by decide)) output lr)
+  | sub a ha r => cases walkT with
+    | sub b hb q =>
+      exact BlsFp2SubStandard.ARM64.paired_trace r q
+        (ha.symm ▸ hb.symm ▸ called_public pc sp left (right (by decide)) output lr)
   | mul r => cases walkT with
-    | mul q => exact BlsFp2Mul.ARM64.public_trace r q (called_public pc sp out a (b (by decide)) lr)
-  | square left hs r => cases walkT with
-    | square right ht q =>
-      exact BlsFp2Square.ARM64.public_trace left right
-        (hs.symm ▸ ht.symm ▸ ⟨pc, sp, a, out, lr⟩) (hs.symm ▸ r) (ht.symm ▸ q)
+    | mul q =>
+      exact BlsFp2MulStandard.ARM64.public_trace r q (called_public pc sp left (right (by decide)) output lr)
+  | square a ha r => cases walkT with
+    | square b hb q =>
+      exact BlsFp2SquareStandard.ARM64.public_trace a b
+        (ha.symm ▸ hb.symm ▸ ⟨pc, sp, left, output, lr⟩) (ha.symm ▸ r) (hb.symm ▸ q)
 
 theorem stage_events {base : Word} {stage : Stage} {offset : Nat} {initialS initialT s t : Arm64.State}
     {traceS traceT : List InstructionObservation}
@@ -87,13 +96,15 @@ theorem stage_events {base : Word} {stage : Stage} {offset : Nat} {initialS init
   have noFlags : Crypto.AES128CTR.ARM64.needsFlags (arguments stage) = false := by
     rcases stage with ⟨op, i, lhs, rhs⟩
     by_cases unary : (Stage.mk op i lhs rhs).callee = .square <;>
-      cases lhs <;> cases rhs <;> simp only [arguments, if_pos, if_neg, unary, List.append_nil, List.append_cons] <;> rfl
+      cases lhs <;> cases rhs <;> simp only [arguments, unary, if_true, if_false] <;> rfl
   have head := (replay_public firstS firstT shared (fun h => by rw [noFlags] at h; cases h) args).1
   have jump := call_observation_public (BitVec.ofInt 64 (delta stage.callee - offset)) preparedPC preparedSP
   have tail := child_events secondS secondT (pcS.trans pcT.symm)
     (ptrS.work.trans ((congrArg Layout.work same).trans ptrT.work.symm))
-    (dstS.trans ((congrArg (fun l => (workSlot l stage.output).base) same).trans dstT.symm))
     (oneS.trans ((congrArg (fun l => (operandRegion l stage.left).base) same).trans oneT.symm))
+    (by
+      have h := dstS.trans ((congrArg (fun l => (workSlot l stage.output).base) same).trans dstT.symm)
+      split <;> rename_i u <;> simpa [u] using h)
     (fun binary => (twoS binary).trans ((congrArg (fun l => (operandRegion l stage.right).base) same).trans (twoT binary).symm))
     (lrS.trans lrT.symm)
   rw [totalS,totalT,head,tail]

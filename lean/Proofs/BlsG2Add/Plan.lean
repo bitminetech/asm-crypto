@@ -39,29 +39,45 @@ def projections : List Stage :=
   let Z2 : Operand := .second 2
   let Z1Z1 : Operand := .temporary 0
   let Z2Z2 : Operand := .temporary 1
-  let S1 : Operand := .temporary 4
-  let S2 : Operand := .temporary 5
+  let tempX : Operand := .temporary 8
+  let tempY : Operand := .temporary 9
   [⟨.mul,0,Z1,Z1⟩,⟨.mul,1,Z2,Z2⟩,⟨.mul,2,X1,Z2Z2⟩,⟨.mul,3,X2,Z1Z1⟩,
-   ⟨.mul,4,Y1,Z2⟩,⟨.mul,4,S1,Z2Z2⟩,⟨.mul,5,Y2,Z1⟩,⟨.mul,5,S2,Z1Z1⟩]
+   ⟨.mul,8,Y1,Z2⟩,⟨.mul,4,tempX,Z2Z2⟩,⟨.mul,9,Y2,Z1⟩,⟨.mul,5,tempY,Z1Z1⟩]
 
 def generic : List Stage :=
   let Z1 : Operand := .first 2
   let Z2 : Operand := .second 2
-  let Z1Z1 : Operand := .temporary 0
-  let Z2Z2 : Operand := .temporary 1
-  let U1 : Operand := .temporary 2
-  let U2 : Operand := .temporary 3
-  let S1 : Operand := .temporary 4
-  let S2 : Operand := .temporary 5
-  let I : Operand := .temporary 6
-  let J : Operand := .temporary 7
-  let X : Operand := .temporary 8
-  let Y : Operand := .temporary 9
-  [⟨.sub,3,U2,U1⟩,⟨.add,6,U2,U2⟩,⟨.mul,6,I,I⟩,⟨.mul,7,U2,I⟩,
-   ⟨.sub,5,S2,S1⟩,⟨.add,5,S2,S2⟩,⟨.mul,2,U1,I⟩,⟨.mul,8,S2,S2⟩,
-   ⟨.sub,8,X,J⟩,⟨.sub,8,X,U1⟩,⟨.sub,8,X,U1⟩,⟨.sub,6,U1,X⟩,
-   ⟨.mul,9,S2,I⟩,⟨.add,4,S1,S1⟩,⟨.mul,4,S1,J⟩,⟨.sub,9,Y,S1⟩,
-   ⟨.add,6,Z1,Z2⟩,⟨.mul,6,I,I⟩,⟨.sub,6,I,Z1Z1⟩,⟨.sub,6,I,Z2Z2⟩,⟨.mul,10,I,U2⟩]
+  [⟨.sub, 6, .temporary 3, .temporary 2⟩,
+   ⟨.add, 3, .temporary 6, .temporary 6⟩,
+   ⟨.mul, 8, .temporary 3, .temporary 3⟩,
+   ⟨.mul, 7, .temporary 6, .temporary 8⟩,
+   ⟨.sub, 3, .temporary 5, .temporary 4⟩,
+   ⟨.add, 5, .temporary 3, .temporary 3⟩,
+   ⟨.mul, 9, .temporary 2, .temporary 8⟩,
+   ⟨.mul, 2, .temporary 5, .temporary 5⟩,
+   ⟨.sub, 8, .temporary 2, .temporary 7⟩,
+   ⟨.sub, 2, .temporary 8, .temporary 9⟩,
+   ⟨.sub, 8, .temporary 2, .temporary 9⟩,
+   ⟨.sub, 3, .temporary 9, .temporary 8⟩,
+   ⟨.mul, 2, .temporary 5, .temporary 3⟩,
+   ⟨.add, 3, .temporary 4, .temporary 4⟩,
+   ⟨.mul, 5, .temporary 3, .temporary 7⟩,
+   ⟨.sub, 9, .temporary 2, .temporary 5⟩,
+   ⟨.add, 7, Z1, Z2⟩,
+   ⟨.mul, 3, .temporary 7, .temporary 7⟩,
+   ⟨.sub, 2, .temporary 3, .temporary 0⟩,
+   ⟨.sub, 3, .temporary 2, .temporary 1⟩,
+   ⟨.mul, 10, .temporary 3, .temporary 6⟩]
+
+def Stage.fresh (stage : Stage) : Prop :=
+  stage.left ≠ .temporary stage.output ∧ stage.right ≠ .temporary stage.output
+
+instance (stage : Stage) : Decidable stage.fresh := by unfold Stage.fresh; infer_instance
+
+theorem plan_fresh : ∀ stage ∈ projections ++ generic, stage.fresh := by
+  have checked : (projections ++ generic).all (fun stage => decide stage.fresh) = true := by decide +kernel
+  intro stage member
+  exact of_decide_eq_true (List.all_eq_true.mp checked stage member)
 
 def Operand.read {α : Type} (first second : Fin 3 → α) (work : Fin 11 → Option α) : Operand → Option α
   | .first i => some (first i)

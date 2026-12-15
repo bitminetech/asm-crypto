@@ -131,7 +131,7 @@ crypto_bls_hash_to_g2(message, dst, scratch, point) -> status
 
 - Checks `scratch` first.
 - Takes u0 and u1 from `hash_to_field` with 256 bytes of `crypto_bls_expand_message_xmd`.
-- Maps each with the simplified SWU map and the 3-isogeny, adds the two points, and clears the cofactor.
+- Maps each with the simplified SWU map and the 3-isogeny, adds the two points in the former affine workspace, and clears the cofactor. The fifth cofactor temporary reuses 288 bytes of completed XMD scratch.
 - Writes x.c0, x.c1, y.c0 and y.c1 of the affine point.
 
 ### Function never
@@ -631,16 +631,17 @@ crypto_bls_clear_cofactor(result, point, work) -> nothing
 |---|---|---|
 | `result` | output | [`G2Point`](bls12-381.md#type-g2point) |
 | `point` | input | [`G2Point`](bls12-381.md#type-g2point) |
-| `work` | scratch | 1152 bytes: t1, t2, t3 and t4 |
+| `work` | scratch | 1440 bytes for five 288-byte points |
 
 ### Caller must
 
-- Keep `work` apart from `result` and `point`.
+- Supply disjoint ranges for `work`, `result` and `point`.
 
 ### Function does
 
-- t1 = x P, t2 = psi(P), t3 = psi2(2 P) - t2, t2 = x (t1 + t2), t3 = t3 + t2 - t1.
-- Writes t3 - P, last, so `result` may be `point`.
+- Forms t1 = x P, t2 = psi(P), t3 = psi2(2 P) and t5 = t3 - t2.
+- Reuses t3 for t1 + t2. Computes t4 = x t3, then t2 = t5 + t4 and t3 = t2 - t1.
+- Writes t3 - P to the result. Each addition writes to a separate point.
 
 ### Function never
 
@@ -690,7 +691,7 @@ crypto_bls_hash_to_g2_point(message, dst, work, point) -> status
 ### Function does
 
 - Takes 256 bytes from `crypto_bls_xmd`, and u0 and u1 from them with `crypto_bls_fp_from_bytes64` (`hash_to_field`).
-- Maps u0 and u1 with `crypto_bls_simple_swu` and `crypto_bls_iso_map_g2`, adds the two points, and clears the cofactor.
+- Maps u0 and u1 with `crypto_bls_simple_swu` and `crypto_bls_iso_map_g2`, adds the two points in the former affine workspace, and clears the cofactor. The fifth cofactor temporary reuses 288 bytes of completed XMD scratch.
 
 ### Function never
 

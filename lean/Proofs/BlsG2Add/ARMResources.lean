@@ -24,6 +24,13 @@ def constantPool (base : Word) : Region := BlsG2Double.ARM64.constantPool (doubl
 
 def squaredPool (base : Word) : Region := BlsG2Double.ARM64.squaredPool (doubleBase base)
 
+abbrev SquareOperation := BlsG2Double.ARM64.SquareOperation
+def squarePool (base : Word) := BlsG2Double.ARM64.squarePool (doubleBase base)
+
+def constantsAt (base p : Word) : Prop :=
+  (constantPool base).Contains p ∨ (squaredPool base).Contains p ∨
+    ∃ operation, (squarePool base operation).Contains p
+
 def oneRegion (base : Word) : Region := ⟨base + BitVec.ofInt 64 arm64MontgomeryOneDelta, 48⟩
 
 def stackRegion (s : Arm64.State) : Region := ⟨s.sp - 2592#64, 2592⟩
@@ -35,13 +42,13 @@ def imageRegion (base : Word) : Image → Region
 def scopeAt (base : Word) (s : Arm64.State) : BorrowScope where
   shared p := (∃ image, (imageRegion base image).Contains p) ∨ (constantPool base).Contains p ∨
       (squaredPool base).Contains p ∨ (oneRegion base).Contains p ∨
-      ((∃ side, (pointRegion (source (layout s) side)).Contains p) ∧ ¬(pointRegion (layout s).destination).Contains p)
+      (∃ op, (squarePool base op).Contains p) ∨ (∃ side, (pointRegion (source (layout s) side)).Contains p)
   exclusive p := (pointRegion (layout s).destination).Contains p ∨ (stackRegion s).Contains p
 
 def ImagesLoaded (base : Word) (s : Arm64.State) : Prop :=
   ∀ image : Image, (image.program base).CodeLoaded s.mem
 
-structure Invocation (base : Word) where
+structure Resources (base : Word) where
   cpu : Arm64.State
   pc : cpu.pc = base
   live : cpu.status = .Running
@@ -52,8 +59,7 @@ structure Invocation (base : Word) where
   stackValid : (stackRegion cpu).Valid
   sourceValid : ∀ side, (pointRegion (source (layout cpu) side)).Valid
   outputValid : (pointRegion (layout cpu).destination).Valid
-  aliases : ∀ side, (layout cpu).destination = source (layout cpu) side ∨
-    (pointRegion (layout cpu).destination).Disjoint (pointRegion (source (layout cpu) side))
+  disjoint : ∀ side, (pointRegion (layout cpu).destination).Disjoint (pointRegion (source (layout cpu) side))
   stackSource : ∀ side, (stackRegion cpu).Disjoint (pointRegion (source (layout cpu) side))
   stackOutput : (stackRegion cpu).Disjoint (pointRegion (layout cpu).destination)
   stackPool : (stackRegion cpu).Disjoint (constantPool base)
@@ -76,11 +82,20 @@ structure Invocation (base : Word) where
   modulusMatches : readWords cpu.mem (constantPool base).base = modulusWords
   inverseMatches : cpu.mem.read64 ((constantPool base).base + 48#64) = BitVec.ofNat 64 Crypto.BlsFpMul.negInverse
   squaredMatches : pack (BlsFp2Mul.ARM64.readWords cpu.mem (squaredPool base).base 12) = BlsFpNeg.modulus * BlsFpNeg.modulus
+  alignedBase : base.toNat % 8 = 0
+  squarePoolValid : ∀ operation, (squarePool base operation).Valid
+  stackSquarePool : ∀ operation, (stackRegion cpu).Disjoint (squarePool base operation)
+  outSquarePool : ∀ operation, (pointRegion (layout cpu).destination).Disjoint (squarePool base operation)
+  readSquarePool : ∀ operation p, (squarePool base operation).Contains p → cpu.mem.canRead p 1 = true
+  squareModuli : ∀ operation, readWords cpu.mem (squarePool base operation).base = modulusWords
+  squareInverse : cpu.mem.read64 ((squarePool base .multiply).base + 48#64) = BitVec.ofNat 64 Crypto.BlsFpMul.negInverse
   oneValid : (oneRegion base).Valid
   stackOne : (stackRegion cpu).Disjoint (oneRegion base)
   outOne : (pointRegion (layout cpu).destination).Disjoint (oneRegion base)
   readOne : ∀ p, (oneRegion base).Contains p → cpu.mem.canRead p 1 = true
   oneMatches : (readWords cpu.mem (oneRegion base).base).value = 2^384 % modulus
+
+structure Invocation (base : Word) extends Resources base where
   permissions : ScopedPermissions (scopeAt base cpu) cpu.mem
 
 theorem spill_slice (s : Arm64.State) : (layout s).spill = slice (stackRegion s) 1056 384 := by
@@ -139,6 +154,8 @@ structure Context (base : Word) (initial current : Arm64.State) : Prop where
   modulus : readWords current.mem (constantPool base).base = modulusWords
   inverse : current.mem.read64 ((constantPool base).base + 48#64) = BitVec.ofNat 64 Crypto.BlsFpMul.negInverse
   squared : pack (BlsFp2Mul.ARM64.readWords current.mem (squaredPool base).base 12) = BlsFpNeg.modulus * BlsFpNeg.modulus
+  squareModulus : ∀ operation, readWords current.mem (squarePool base operation).base = modulusWords
+  squareInv : current.mem.read64 ((squarePool base .multiply).base + 48#64) = BitVec.ofNat 64 Crypto.BlsFpMul.negInverse
 
 theorem Context.writable {base : Word} {s t : Arm64.State} (ctx : Context base s t) (p : Word) (size : Nat)
     (granted : s.mem.canWrite p size = true) : t.mem.canWrite p size = true := by

@@ -31,8 +31,8 @@ structure AtDouble (base : Word) (initial s : Arm64.State) : Prop where
   context : Context base initial s
   canonical : ∀ j, reduced (inputValue (layout initial) s.mem false j)
   pc : s.pc = doubleBase base
-  src : s.readReg64 .x1 = (layout initial).first
-  dst : s.readReg64 .x0 = (layout initial).work
+  src : s.readReg64 .x0 = (layout initial).first
+  dst : s.readReg64 .x1 = (layout initial).work
   lr : s.readReg64 .lr = base + 828#64
 
 def nestedScope (base : Word) (s : Arm64.State) : BorrowScope :=
@@ -44,11 +44,11 @@ theorem double_region_slice (s : Arm64.State) : doubleRegion s = slice (stackReg
   bv_omega
 
 theorem double_stack {base : Word} {i s : Arm64.State} (r : AtDouble base i s) :
-    BlsG2Double.ARM64.stackRegion s = slice (stackRegion i) 576 864 := by
-  change Region.mk (s.sp-864#64) 864 = Region.mk (i.sp-2592#64+576#64) 864
+    BlsG2Double.ARM64.stackRegion s = slice (stackRegion i) 544 896 := by
+  change Region.mk (s.sp-896#64) 896 = Region.mk (i.sp-2592#64+544#64) 896
   rw [r.pointers.work]
-  change Region.mk (i.sp-1152#64-864#64) 864 = _
-  apply congrArg (fun p => Region.mk p 864)
+  change Region.mk (i.sp-1152#64-896#64) 896 = _
+  apply congrArg (fun p => Region.mk p 896)
   bv_omega
 
 private theorem inside_double {base : Word} (parent : Invocation base) (p : Word) :
@@ -64,18 +64,7 @@ private theorem image_base (base : Word) (image : D) :
 private theorem image_extent (base : Word) (image : D) :
     (image.program (doubleBase base)).code.length ≤
       (BlsG2Double.ARM64.imageRegion (doubleBase base) image).bytes := by
-  have length : (image.program (doubleBase base)).code = (image.program 0#64).code := by
-    cases image <;> simp only [BlsG2Double.ARM64.Image.program,BlsG2Double.ARM64.squareBase,
-      BlsFp2Square.ARM64.Image.program,Crypto.Poly1305.ARM64.routineImage,BlsFp2Add.ARM64.program,
-      BlsFp2Sub.ARM64.program,BlsFp2Mul.ARM64.image,BlsFpAdd.ARM64.program,BlsFpSub.ARM64.program,
-      BlsFpMul.ARM64.image,Crypto.HMACSHA256.ARM64.programAt] <;> rfl
-  have bytes : (BlsG2Double.ARM64.imageRegion (doubleBase base) image).bytes =
-      (BlsG2Double.ARM64.imageRegion 0#64 image).bytes := by
-    cases image <;> simp only [BlsG2Double.ARM64.imageRegion,BlsFp2Square.ARM64.imageRegion,
-      BlsFp2Add.ARM64.imageRegion,BlsFp2Sub.ARM64.imageRegion,BlsFp2Mul.ARM64.codeRegion,
-      BlsFpAdd.ARM64.imageRegion,BlsFpSub.ARM64.imageRegion,BlsFpMul.ARM64.imageRegion] <;> rfl
-  rw [length,bytes]
-  cases image <;> decide +kernel
+  cases image <;> exact Nat.le_refl _
 
 theorem readWords_restricted (sc : BorrowScope) (m : Arm64.Memory) (p : Word) :
     readWords (restrictMem sc m) p = readWords m p := by
@@ -96,7 +85,7 @@ noncomputable def doubleInvocation {base : Word} (parent : Invocation base) {s :
     (r : AtDouble base parent.cpu s) : BlsG2Double.ARM64.Invocation (doubleBase base) := by
   let sc := nestedScope base s
   let small := view sc s
-  have st : BlsG2Double.ARM64.stackRegion small = slice (stackRegion parent.cpu) 576 864 := by
+  have st : BlsG2Double.ARM64.stackRegion small = slice (stackRegion parent.cpu) 544 896 := by
     change BlsG2Double.ARM64.stackRegion s = _
     exact double_stack r
   have src : (BlsG2Double.ARM64.layout small).source = source (layout parent.cpu) false := r.src
@@ -111,6 +100,19 @@ noncomputable def doubleInvocation {base : Word} (parent : Invocation base) {s :
     parent.codeValid (.child image)
   refine {
     cpu := small, pc := r.pc, live := r.live, codeValid := codeValid,
+    squarePoolValid := parent.squarePoolValid
+    stackSquarePool := fun op p hit => parent.stackSquarePool op p ⟨writeStack p hit.1,hit.2⟩
+    outSquarePool := by
+      rw [output]
+      exact fun op p hit => parent.stackSquarePool op p ⟨inside_double parent p hit.1,hit.2⟩
+    readSquarePool := fun op p hit => restrict_byte_read (sc := sc) (.inl (.inr (.inl (.inr (.inr ⟨op,hit⟩)))))
+      (r.context.readable _ _ (parent.readSquarePool op p hit))
+    squareModuli := fun op => by rw [view_mem, readWords_restricted]; exact r.context.squareModulus op
+    squareInverse := by rw [view_mem, restricted_read64]; exact r.context.squareInv
+    alignedBase := by
+      unfold doubleBase
+      rw [BitVec.toNat_add, Nat.mod_mod_of_dvd _ (by decide : 8 ∣ 2^64), Nat.add_mod, parent.alignedBase]
+      decide
     poolValid := parent.poolValid, squaredValid := parent.squaredValid,
     stackValid := by rw [st]; exact slice_valid _ _ _ parent.stackValid (by change _ ≤ 2592; decide) (by decide),
     sourceValid := src ▸ parent.sourceValid false,
@@ -130,13 +132,12 @@ noncomputable def doubleInvocation {base : Word} (parent : Invocation base) {s :
     rw [image_base]
     exact .inl (.inl ⟨image,caller_region_contains_offset _ (codeValid image) j
       (lt_of_lt_of_le fits (image_extent base image))⟩)
-  · apply Or.inr
-    rw [output,src]
+  · rw [output,src]
     exact fun p hit => parent.stackSource false p ⟨inside_double parent p hit.1,hit.2⟩
   · rw [src]
     exact fun p hit => parent.stackSource false p ⟨writeStack p hit.1,hit.2⟩
   · rw [st,output,double_region_slice]
-    exact slices_disjoint _ 576 864 1440 288 parent.stackValid (by decide) (by change _ ≤ 2592; decide) (by decide) (by decide)
+    exact slices_disjoint _ 544 896 1440 288 parent.stackValid (by decide) (by change _ ≤ 2592; decide) (by decide) (by decide)
   · exact fun p hit => parent.stackPool p ⟨writeStack p hit.1,hit.2⟩
   · exact fun p hit => parent.stackSquared p ⟨writeStack p hit.1,hit.2⟩
   · exact fun image p hit => parent.stackCode (.child image) p ⟨writeStack p hit.1,hit.2⟩
@@ -151,15 +152,15 @@ noncomputable def doubleInvocation {base : Word} (parent : Invocation base) {s :
     apply restrict_byte_read (sc := sc)
     · by_cases aliases : (pointRegion (BlsG2Double.ARM64.layout s).destination).Contains p
       · exact .inr (.inl aliases)
-      · exact .inl (.inr (.inr (.inr ⟨hit,aliases⟩)))
+      · exact .inl (.inr (.inr ⟨hit,aliases⟩))
     · apply r.context.readable
       rw [src] at hit
       exact parent.readSource false p hit
   · intro p hit
-    apply restrict_byte_read (sc := sc) (.inl (.inr (.inl hit)))
+    apply restrict_byte_read (sc := sc) (.inl (.inr (.inl (.inl hit))))
     exact r.context.readable _ _ (parent.readPool p hit)
   · intro p hit
-    apply restrict_byte_read (sc := sc) (.inl (.inr (.inr (.inl hit))))
+    apply restrict_byte_read (sc := sc) (.inl (.inr (.inl (.inr (.inl hit)))))
     exact r.context.readable _ _ (parent.readSquared p hit)
   · intro p hit
     apply restrict_byte_read (sc := sc) (.inr (.inr hit))

@@ -6,6 +6,8 @@ set_option maxRecDepth 15000
 
 namespace Crypto.BlsG2Add.X86_64
 
+variable [Crypto.BlsG2Double.X86_64.FeatureProfile]
+
 open X86
 open Crypto.ARM64.Imported (DataAccess)
 open Crypto.X86_64 (MemoryEffect ObservedByte ReadsAgree platformState)
@@ -52,7 +54,7 @@ private theorem MaskForm.frames {i : Instr} (h : MaskForm i) (s : Cpu) (m : Mem)
     Cpu.setReg,Cpu.setRip,Cpu.readOperand,Cpu.writeOperand,Cpu.getReg,Cpu.setFlags,platformState,Flags.neg,Flags.fromResult]
 
 def family (base : Val) : Family Unit where
-  bytes := fun _ => x86Instructions
+  bytes := fun _ => selectedInstructions
   address := fun _ => base
   decoder := fun _ => decodeChunk
   form := Form

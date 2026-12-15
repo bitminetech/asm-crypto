@@ -53,8 +53,8 @@ private theorem select_resources {base : Addr} (c : Invocation base) {s t : CPU}
     · exact .inr fun p hit => c.stackOutput p ⟨inside 24 (by decide) p hit.2,hit.1⟩
     · exact .inr fun p hit => c.stackOutput p ⟨inside 29 (by decide) p hit.2,hit.1⟩
     · exact .inr fun p hit => c.stackOutput p ⟨inside 28 (by decide) p hit.2,hit.1⟩
-    · rw [show t.reg 9 = _ from first]; exact c.aliases false
-    · rw [show t.reg 18 = _ from second]; exact c.aliases true
+    · rw [show t.reg 9 = _ from first]; exact Or.inr (c.disjoint false)
+    · rw [show t.reg 18 = _ from second]; exact Or.inr (c.disjoint true)
   · intro r present i
     apply fill.ready.grants
     have lane (h : ReadWindow (pointRegion (t.reg r)) c.cpu.mem) :

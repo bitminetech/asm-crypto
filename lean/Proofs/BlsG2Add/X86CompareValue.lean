@@ -8,6 +8,8 @@ set_option maxHeartbeats 7000000
 
 namespace Crypto.BlsG2Add.X86_64
 
+variable [Crypto.BlsG2Double.X86_64.FeatureProfile]
+
 open X86
 open Crypto.BlsFpNeg (Words)
 open Crypto.BlsFpNeg.ARM64 (readWords)

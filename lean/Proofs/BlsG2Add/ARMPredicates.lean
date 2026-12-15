@@ -25,8 +25,8 @@ private theorem pointers_kept {l : Layout} {s t : State} (known : Pointers l s)
 
 private theorem context_readonly {base : Word} {initial s t : State}
     (prior : Context base initial s) (same : t.mem = s.mem) : Context base initial t := by
-  refine ⟨?_,?_,?_,?_,?_⟩ <;> rw [same]
-  exacts [prior.perms,prior.readable,prior.modulus,prior.inverse,prior.squared]
+  refine ⟨?_,?_,?_,?_,?_,?_,?_⟩ <;> rw [same]
+  exacts [prior.perms,prior.readable,prior.modulus,prior.inverse,prior.squared,prior.squareModulus,prior.squareInv]
 
 def compareCode : List Instr := comparison 192 288 .x22 ++ comparison 384 480 .x23
 
@@ -50,20 +50,20 @@ theorem compare_path {base : Word} (c : Invocation base) {s : State}
         (pairEqual (temporaryValue (layout c.cpu) s.mem 4) (temporaryValue (layout c.cpu) s.mem 5)) := by
   let a := runDecoded (comparison 192 288 .x22) s
   let t := runDecoded (comparison 384 480 .x23) a
-  have first (i : Fin 12) : s.mem.canRead (leftAddress s 192+BitVec.ofNat 64 (8*i.val)) 8 = true := by
+  have first (i : Fin 12) : s.mem.canRead (leftAddress s 192+BitVec.ofNat 64 (8 * i.val)) 8 = true := by
     unfold leftAddress
     rw [arrive.pointers.work]
     exact read_operand c arrive.context (.temporary 2) i
-  have second (i : Fin 12) : s.mem.canRead (rightAddress s 288+BitVec.ofNat 64 (8*i.val)) 8 = true := by
+  have second (i : Fin 12) : s.mem.canRead (rightAddress s 288+BitVec.ofNat 64 (8 * i.val)) 8 = true := by
     unfold rightAddress
     rw [arrive.pointers.work]
     exact read_operand c arrive.context (.temporary 3) i
   obtain ⟨maskA,memA,spA,liveA,pcA⟩ := compare_mask s 192 288 .x22 (by simp) first second
-  have third (i : Fin 12) : a.mem.canRead (leftAddress a 384+BitVec.ofNat 64 (8*i.val)) 8 = true := by
+  have third (i : Fin 12) : a.mem.canRead (leftAddress a 384+BitVec.ofNat 64 (8 * i.val)) 8 = true := by
     unfold leftAddress
     rw [memA,spA,arrive.pointers.work]
     exact read_operand c arrive.context (.temporary 4) i
-  have fourth (i : Fin 12) : a.mem.canRead (rightAddress a 480+BitVec.ofNat 64 (8*i.val)) 8 = true := by
+  have fourth (i : Fin 12) : a.mem.canRead (rightAddress a 480+BitVec.ofNat 64 (8 * i.val)) 8 = true := by
     unfold rightAddress
     rw [memA,spA,arrive.pointers.work]
     exact read_operand c arrive.context (.temporary 5) i

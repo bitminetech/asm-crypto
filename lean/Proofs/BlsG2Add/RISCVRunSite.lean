@@ -26,12 +26,14 @@ structure StageWalk {base : Addr} (c : Invocation base) (stage : Stage)
   left : reduced (operandValue (layout c.cpu) (entered stage site s).mem stage.left)
   right : reduced (operandValue (layout c.cpu) (entered stage site s).mem stage.right)
   link : (entered stage site s).reg 1 = c.cpu.pc + BitVec.ofNat 64 (site+4)
-  trace : events = observations (transfer stage site) s ++ leafEvents c.cpu (entered stage site s) stage
+  fresh : stage.fresh
+  trace : events = observations (transfer stage site) s ++ leafEvents (entered stage site s) stage
 
 theorem stage_run {base : Addr} (c : Invocation base) (stage : Stage) {s : CPU} {off offset : Nat}
     (atStart : AtWrapper c.cpu s off) (atSite : off + argumentBytes stage = offset)
     (code : checkFragment riscvInstructions off (transfer stage offset) = true)
     (returnAligned : (c.cpu.pc+BitVec.ofNat 64 (offset+4)).toNat % 2 = 0)
+    (fresh : stage.fresh)
     (left : reduced (operandValue (layout c.cpu) s.mem stage.left))
     (right : reduced (operandValue (layout c.cpu) s.mem stage.right)) :
     ∃ out events, Path c.cpu s events out ∧ StageWalk c stage offset s events ∧
@@ -62,19 +64,22 @@ theorem stage_run {base : Addr} (c : Invocation base) (stage : Stage) {s : CPU} 
     | first i => rw [operandAddress,atStart.first]; rfl
     | second i => rw [operandAddress,atStart.second]; rfl
     | temporary i => rw [operandAddress,atStart.stack]; rfl
-  have loc : Located c.cpu entry stage := ⟨enteredPC,
-    (enteredReg 10 (by decide)).trans (p.output.trans (opAddr _)),
-    (enteredReg 11 (by decide)).trans (p.left.trans (opAddr _)),
-    fun binary => (enteredReg 12 (by decide)).trans ((p.right binary).trans (opAddr _)),
+  have loc : Located c.cpu entry stage := ⟨enteredPC.trans (child_location c.cpu stage.callee).symm,
+    by
+      have arg := p.output
+      split <;> rename_i h <;> simp only [h, if_true, if_false] at arg <;>
+        exact (enteredReg _ (by decide)).trans (arg.trans (opAddr _)),
+    (enteredReg 10 (by decide)).trans (p.left.trans (opAddr _)),
+    fun binary => (enteredReg 11 (by decide)).trans ((p.right binary).trans (opAddr _)),
     (enteredReg 2 (by decide)).trans (p.workspace.trans atStart.stack),
     enteredLink.symm ▸ returnAligned⟩
   have pool : Pool c.cpu entry := by
-    exact ⟨by rw [entryMem]; exact atStart.pool.words,by rw [entryMem]; exact atStart.pool.inverse⟩
+    exact ⟨by rw [entryMem]; exact atStart.pool.words, by rw [entryMem]; exact atStart.pool.arithmetic, by rw [entryMem]; exact atStart.pool.inverse⟩
   have grants : Context c.cpu entry := ⟨pool, fun a h => headPath.keeps_grant a (atStart.grants _ h)⟩
   have image := headPath.keeps_placed atStart.placed
   have l : reduced (operandValue (layout c.cpu) entry.mem stage.left) := by rwa [entryMem]
   have r : reduced (operandValue (layout c.cpu) entry.mem stage.right) := by rwa [entryMem]
-  obtain ⟨out, body, written, back, sp, regs, _⟩ := run_child c stage image grants loc l r
+  obtain ⟨out, body, written, back, sp, regs, _⟩ := run_child c stage image grants loc fresh l r
   have walk := headPath.append body
   have frame := walk.frame atStart.scope
   have effect : StageEffect (layout c.cpu) stage s.mem out.mem := by
@@ -83,7 +88,7 @@ theorem stage_run {base : Addr} (c : Invocation base) (stage : Stage) {s : CPU} 
   have first : out.reg 9 = entry.reg 9 := regs 2
   have second : out.reg 18 = entry.reg 18 := regs 3
   have dst : out.reg 19 = entry.reg 19 := regs 4
-  exact ⟨out, _, walk, ⟨image, grants, loc, l, r, enteredLink, rfl⟩,
+  exact ⟨out, _, walk, ⟨image, grants, loc, l, r, enteredLink, fresh, rfl⟩,
     ⟨back.trans enteredLink, first.trans ((enteredReg 9 (by decide)).trans (p.firstPointer.trans atStart.first)),
       second.trans ((enteredReg 18 (by decide)).trans (p.secondPointer.trans atStart.second)),
       dst.trans ((enteredReg 19 (by decide)).trans (p.outPointer.trans atStart.output)), sp,

@@ -6,6 +6,8 @@ set_option maxRecDepth 23000
 
 namespace Crypto.BlsG2Add.X86_64
 
+variable [Crypto.BlsG2Double.X86_64.FeatureProfile]
+
 open X86
 open Crypto.ChaCha20.X86_64 (fromReg relative)
 open Crypto.BlsG2Double.X86_64 (testWord compare)
@@ -64,12 +66,14 @@ def fillCode : List Instr :=
 
 def boundFragment : Nat → List Instr → Bool
   | _,[] => true
-  | off,i::tail => decide (decodeAt off = some i) && boundFragment (off+i.len) tail
+  | off,i::tail => decide (decodeAt off = some i) && boundFragment (off + i.len) tail
 
 theorem exact_selector :
     boundFragment 200 (compareCode 192 288 .r14 ++ compareCode 384 480 .r15) = true ∧
     boundFragment 1260 (scanCode .rbx .r10 ++ scanCode .rbp .r11) = true ∧
     boundFragment 1474 fillCode = true ∧ boundFragment 1784 selectCycle = true ∧
-    boundFragment 1863 release = true := by decide +kernel
+    boundFragment 1863 release = true := by
+  cases ‹Crypto.BlsG2Double.X86_64.FeatureProfile› with
+  | mk fast => cases fast <;> decide +kernel
 
 end Crypto.BlsG2Add.X86_64

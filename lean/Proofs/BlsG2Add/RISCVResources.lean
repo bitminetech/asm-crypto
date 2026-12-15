@@ -20,32 +20,37 @@ open Crypto.Keccak256 (byteLength)
 
 abbrev stackRegion := stack
 abbrev poolRegion := constants
+def arithmeticPool (s : CPU) := BlsG2Double.RISCV64.arithmeticPool (doubleAnchor s)
+
 def oneRegion (s : CPU) : Region := ⟨s.pc + BitVec.ofInt 64 riscvMontgomeryOneDelta,48⟩
 def extent (s : CPU) (r : Image) : Region := ⟨r.addr s,byteLength r.bytes+2⟩
 
 def scopeAt (s : CPU) : BorrowScope where
-  shared p := (∃ r, (extent s r).Contains p) ∨ (poolRegion s).Contains p ∨
-    (oneRegion s).Contains p ∨ ((∃ side, (pointRegion (source (layout s) side)).Contains p) ∧ ¬(pointRegion (layout s).destination).Contains p)
+  shared p := (∃ r, (extent s r).Contains p) ∨ (∃ op, (arithmeticPool s op).Contains p) ∨
+    (oneRegion s).Contains p ∨ (∃ side, (pointRegion (source (layout s) side)).Contains p)
   exclusive p := (pointRegion (layout s).destination).Contains p ∨ (stackRegion s).Contains p
 
-structure Invocation (base : Addr) where
+structure Resources (base : Addr) where
   cpu : CPU
   pc : cpu.pc = base
   placed : Placed cpu cpu
-  permissions : ScopedPermissions (scopeAt cpu) cpu.mem
   sourceValid : ∀ side, (pointRegion (source (layout cpu) side)).Valid
   outputValid : (pointRegion (layout cpu).destination).Valid
   stackValid : (stackRegion cpu).Valid
   poolValid : (poolRegion cpu).Valid
   codeValid : ∀ r, (extent cpu r).Valid
+  arithmeticValid : ∀ op, (arithmeticPool cpu op).Valid
+  stackArithmetic : ∀ op, (stackRegion cpu).Disjoint (arithmeticPool cpu op)
+  outArithmetic : ∀ op, (pointRegion (layout cpu).destination).Disjoint (arithmeticPool cpu op)
+  readArithmetic : ∀ op, ReadWindow (arithmeticPool cpu op) cpu.mem
+  arithmeticModulus : ∀ op, readWords cpu.mem (arithmeticPool cpu op).base = modulusWords
   stackSource : ∀ side, (stackRegion cpu).Disjoint (pointRegion (source (layout cpu) side))
   stackOutput : (stackRegion cpu).Disjoint (pointRegion (layout cpu).destination)
   stackPool : (stackRegion cpu).Disjoint (poolRegion cpu)
   stackCode : ∀ r, (stackRegion cpu).Disjoint (extent cpu r)
   outPool : (pointRegion (layout cpu).destination).Disjoint (poolRegion cpu)
   outCode : ∀ r, (pointRegion (layout cpu).destination).Disjoint (extent cpu r)
-  aliases : ∀ side, (layout cpu).destination = source (layout cpu) side ∨
-    (pointRegion (layout cpu).destination).Disjoint (pointRegion (source (layout cpu) side))
+  disjoint : ∀ side, (pointRegion (layout cpu).destination).Disjoint (pointRegion (source (layout cpu) side))
   readSource : ∀ side, ReadWindow (pointRegion (source (layout cpu) side)) cpu.mem
   readStack : ReadWindow (stackRegion cpu) cpu.mem
   readPool : ReadWindow (poolRegion cpu) cpu.mem
@@ -63,6 +68,9 @@ structure Invocation (base : Addr) where
   oneMatches : (readWords cpu.mem (oneRegion cpu).base).value = 2^384%modulus
   modulusMatches : readWords cpu.mem (poolRegion cpu).base = modulusWords
   inverseMatches : cpu.mem.read64 ((poolRegion cpu).base+48#64) = BitVec.ofNat 64 Crypto.BlsFpMul.negInverse
+
+structure Invocation (base : Addr) extends Resources base where
+  permissions : ScopedPermissions (scopeAt cpu) cpu.mem
 
 theorem spill_slice (s : CPU) : (layout s).spill = slice (stackRegion s) 1072 384 := by
   change Region.mk (s.reg 2 - 1552#64) 384 = Region.mk (s.reg 2 - 2624#64 + 1072#64) 384

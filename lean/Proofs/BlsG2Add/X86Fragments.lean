@@ -6,6 +6,8 @@ set_option maxHeartbeats 10000000
 
 namespace Crypto.BlsG2Add.X86_64
 
+variable [Crypto.BlsG2Double.X86_64.FeatureProfile]
+
 open X86 Crypto.Baseline
 open Crypto.X86_64 (Event DataByte)
 open Crypto.X86_64.FieldReplay (loaded fetch_loaded)
@@ -24,7 +26,7 @@ def directCall (i : Instr) : Bool :=
 def checkFragment : Nat → List Instr → Bool
   | _, [] => true
   | off, instruction :: tail =>
-    decide (decodeAt off = some instruction ∧ off+instruction.len ≤ byteLength x86Instructions ∧ off < 2^64) &&
+    decide (decodeAt off = some instruction ∧ off+instruction.len ≤ byteLength selectedInstructions ∧ off < 2^64) &&
       operationChecked instruction.op && !directCall instruction &&
       (tail.isEmpty || Crypto.X86_64.linear instruction) && checkFragment (off+instruction.len) tail
 
@@ -43,7 +45,7 @@ theorem wrapper_events_append (head tail : List Instr) (s : Cpu) :
 
 theorem wrapper_replay {base : Val} {a : Authority} {s : Cpu} {off : Nat} {ops : List Instr}
     (checked : checkFragment off ops = true) (pc : s.rip = base + BitVec.ofNat 64 off)
-    (mapped : loaded x86Instructions base s) (code : CodeAuthority x86Instructions base a)
+    (mapped : loaded selectedInstructions base s) (code : CodeAuthority selectedInstructions base a)
     (data : DataGrants a ops s) (live : (execute ops s).ms = none) :
     ∃ events, LinkedReplay (family base) a s events (execute ops s) ∧
       events.length = ops.length ∧ events = wrapperEvents ops s := by
@@ -84,9 +86,13 @@ theorem wrapper_replay {base : Val} {a : Authority} {s : Cpu} {off : Nat} {ops :
       obtain ⟨after, replay, len, seen⟩ := ih rest nextPC (stepped.keeps_code code mapped) later live
       exact ⟨_, stepped.append replay, by simp [len],by simp [wrapperEvents,observed,seen]⟩
 
-theorem capture_fragment : checkFragment 0 capture = true := by decide +kernel
+theorem capture_fragment : checkFragment 0 capture = true := by
+  cases ‹Crypto.BlsG2Double.X86_64.FeatureProfile› with
+  | mk fast => cases fast <;> decide +kernel
 
 theorem argument_fragments : sites.all (fun (stage,off) =>
-    checkFragment (off-argumentBytes stage) (arguments stage)) = true := by decide +kernel
+    checkFragment (off-argumentBytes stage) (arguments stage)) = true := by
+  cases ‹Crypto.BlsG2Double.X86_64.FeatureProfile› with
+  | mk fast => cases fast <;> decide +kernel
 
 end Crypto.BlsG2Add.X86_64

@@ -2,6 +2,8 @@ import Proofs.BlsG2Add.X86Local
 
 namespace Crypto.BlsG2Add.X86_64
 
+variable [Crypto.BlsG2Double.X86_64.FeatureProfile]
+
 open X86 Crypto.Baseline
 open Crypto.X86_64 (Event Environment ReportedAccess platformState)
 open Crypto.X86_64.Linked (LinkedReplay LinkedSchedule)
@@ -15,18 +17,19 @@ def anchor (s : Cpu) (c : Callee) : Cpu := {s with rip := s.rip+BitVec.ofInt 64 
 
 theorem child_location (s : Cpu) (c : Callee) :
     (BlsG2Double.X86_64.anchor (doubleAnchor s) c).rip = (anchor s c).rip := by
-  change s.rip+BitVec.ofInt 64 x86DoubleDelta+BitVec.ofInt 64 (BlsG2Double.X86_64.Callee.delta c) =
+  change s.rip+BitVec.ofInt 64 x86DoubleDelta+BitVec.ofInt 64 (BlsG2Double.X86_64.Callee.delta hasADX c) =
     s.rip+BitVec.ofInt 64 (delta c)
   rw [BitVec.add_assoc]
   congr 1
-  cases c <;> decide +kernel
+  cases ‹Crypto.BlsG2Double.X86_64.FeatureProfile› with
+  | mk fast => cases fast <;> cases c <;> decide +kernel
 
 inductive Image where
   | wrapper
   | child (routine : BlsG2Double.X86_64.Image)
 
 def Image.bytes : Image → List (Array UInt8)
-  | .wrapper => x86Instructions
+  | .wrapper => selectedInstructions
   | .child image => image.bytes
 
 def Image.addr (s : Cpu) : Image → Val

@@ -18,7 +18,7 @@ open Crypto.BlsG2Double (pointValue readPoint)
 open Crypto.BlsFp12Mul.ARM64 (view_reg view_sp view_live view_pc view_mem)
 open Crypto.HMACSHA256.ARM64 (savedRegister)
 
-def doubleArguments : List Instr := [address .x0 (.temporary 0),address .x1 (.first 0)]
+def doubleArguments : List Instr := [address .x0 (.first 0),address .x1 (.temporary 0)]
 
 def doubleCall : Instr := .bl (BitVec.ofInt 64 (arm64DoubleDelta-824))
 
@@ -38,7 +38,7 @@ theorem enter_double {base : Word} (c : Invocation base) {s : State}
       AtDouble base c.cpu (enteredDouble s) ∧ DoubleArrival s (enteredDouble s) := by
   let start := beforeDouble s
   let inCall := enteredDouble s
-  have a : start.readReg64 .x0 = (layout c.cpu).work ∧ start.readReg64 .x1 = (layout c.cpu).first ∧
+  have a : start.readReg64 .x0 = (layout c.cpu).first ∧ start.readReg64 .x1 = (layout c.cpu).work ∧
       start.pc = s.pc+8#64 ∧ start.mem = s.mem ∧ start.sp = s.sp ∧ start.status = s.status ∧
       start.readReg64 .x19 = s.readReg64 .x19 ∧ start.readReg64 .x20 = s.readReg64 .x20 ∧
       start.readReg64 .x21 = s.readReg64 .x21 ∧ start.readReg64 .x22 = s.readReg64 .x22 ∧
@@ -49,7 +49,7 @@ theorem enter_double {base : Word} (c : Invocation base) {s : State}
       Arm64.Reg.x19,Arm64.Reg.x20,Arm64.Reg.x21,Arm64.Reg.x22,Arm64.Reg.x23,
       addWithCarry64_add,BitVec.add_assoc,ready.pointers.work,ready.pointers.first]
     exact ready.pointers.first
-  obtain ⟨out,src,pc,mem,sp,live,p,q,d,mx,my⟩ := a
+  obtain ⟨src,out,pc,mem,sp,live,p,q,d,mx,my⟩ := a
   have atCall : start.pc = base+824#64 := by rw [pc,ready.pc,BitVec.add_assoc]; rfl
   have atEntry : inCall.pc = doubleBase base := by
     unfold inCall enteredDouble doubleCall doubleBase
@@ -73,7 +73,7 @@ theorem enter_double {base : Word} (c : Invocation base) {s : State}
   have run := args.append branch
   have ctx : Context base c.cpu inCall := by
     constructor <;> rw [landing]
-    exacts [ready.context.perms,ready.context.readable,ready.context.modulus,ready.context.inverse,ready.context.squared]
+    exacts [ready.context.perms,ready.context.readable,ready.context.modulus,ready.context.inverse,ready.context.squared,ready.context.squareModulus,ready.context.squareInv]
   have pts : Pointers (layout c.cpu) inCall := by
     exact ⟨p.trans ready.pointers.first,q.trans ready.pointers.second,d.trans ready.pointers.dst,
       sp.trans ready.pointers.work⟩
@@ -109,19 +109,22 @@ theorem run_double {base : Word} (c : Invocation base) {s : State} (ready : AtDo
   have live : out.status = .Running := by
     have remains := caller.live
     rwa [small,view_live] at remains
-  have preserved (i : Fin 12) : out.readReg64 (savedRegister i.val) = s.readReg64 (savedRegister i.val) := by
+  have retained := BlsG2Double.ARM64.transcript_frame route
+  rw [small] at retained
+  have preserved (i : Fin 4) : out.readReg64 (BlsG2Double.ARM64.savedReg i.val) =
+      s.readReg64 (BlsG2Double.ARM64.savedReg i.val) := by
     have held := caller.saved i
-    change restricted.readReg64 (savedRegister i.val) = s.readReg64 (savedRegister i.val) at held
-    rwa [small,view_reg] at held
+    rw [small] at held
+    exact held
   have pts : Pointers (layout c.cpu) out :=
     ⟨(preserved 2).trans ready.pointers.first,(preserved 3).trans ready.pointers.second,
-      (preserved 4).trans ready.pointers.dst,works⟩
+      (retained.regs 21#5 (by decide)).trans ready.pointers.dst,works⟩
   have writes (p : Word) (awayStack : ¬(BlsG2Double.ARM64.stackRegion s).Contains p)
       (awayDouble : ¬(doubleRegion c.cpu).Contains p) : out.mem.cells p = s.mem.cells p := by
     apply frame p
     intro hit
     rcases hit with output | stack
-    · change (BlsG2Double.pointRegion (s.readReg64 .x0)).Contains p at output
+    · change (BlsG2Double.pointRegion (s.readReg64 .x1)).Contains p at output
       rw [ready.dst] at output
       exact awayDouble output
     · exact awayStack stack
@@ -130,28 +133,28 @@ theorem run_double {base : Word} (c : Invocation base) {s : State} (ready : AtDo
     apply writes p
     · rw [double_stack ready]
       intro h
-      have wide := Crypto.BlsFp12Conjugate.slice_inside _ 576 864 c.stackValid (by change _ ≤ 2592; decide)
+      have wide := Crypto.BlsFp12Conjugate.slice_inside _ 544 896 c.stackValid (by change _ ≤ 2592; decide)
         (by decide) p h
-      rcases hit with pool | squared
+      rcases hit with pool | squared | ⟨op, table⟩
       · exact c.stackPool p ⟨wide,pool⟩
       · exact c.stackSquared p ⟨wide,squared⟩
+      · exact c.stackSquarePool op p ⟨wide,table⟩
     · intro h
       have wide : (stackRegion c.cpu).Contains p := by
         rw [double_region_slice] at h
         exact Crypto.BlsFp12Conjugate.slice_inside _ 1440 288 c.stackValid (by change _ ≤ 2592; decide)
           (by decide) p h
-      rcases hit with pool | squared
+      rcases hit with pool | squared | ⟨op, table⟩
       · exact c.stackPool p ⟨wide,pool⟩
-      · exact c.stackSquared p ⟨wide,squared⟩)
-  have retained := BlsG2Double.ARM64.transcript_frame route
-  rw [small] at retained
+      · exact c.stackSquared p ⟨wide,squared⟩
+      · exact c.stackSquarePool op p ⟨wide,table⟩)
   have platform : Crypto.AES128CTR.ARM64.RegisterFrame (fun i => i == 18) s out :=
-    ⟨retained.regs,retained.vectors,retained.fpsr,retained.threadPointer⟩
+    ⟨fun r h => retained.regs r (by simp only [beq_iff_eq] at h; simp [BlsG2Double.ARM64.protectedRegister,h]),retained.vectors,retained.fpsr,retained.threadPointer⟩
   refine ⟨out,events,restricted,path,route,⟨⟨pts,returned,live,LinkedExecution.keeps_code path ready.loaded,context⟩,
-    ?_,platform,preserved 5,preserved 6,writes⟩⟩
+    ?_,platform,retained.regs 22#5 (by decide),retained.regs 23#5 (by decide),writes⟩⟩
   have answer := effect.value
-  change pointValue restricted.mem (s.readReg64 .x0) =
-    BlsG2Double.reference (readPoint (BlsFp12Mul.ARM64.view (nestedScope base s) s).mem (s.readReg64 .x1)) at answer
+  change pointValue restricted.mem (s.readReg64 .x1) =
+    BlsG2Double.reference (readPoint (BlsFp12Mul.ARM64.view (nestedScope base s) s).mem (s.readReg64 .x0)) at answer
   rw [small,view_mem,view_mem] at answer
   simp only [pointValue,readPoint,readFp2_restricted,ready.dst,ready.src] at answer ⊢
   exact answer

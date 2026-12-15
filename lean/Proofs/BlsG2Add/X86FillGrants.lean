@@ -7,6 +7,8 @@ set_option maxHeartbeats 6600000
 
 namespace Crypto.BlsG2Add.X86_64
 
+variable [Crypto.BlsG2Double.X86_64.FeatureProfile]
+
 open X86 Crypto.Baseline
 open Crypto.X86_64 (Event DataByte byteView)
 open Crypto.ARM64.Imported (DataAccess caller_region_contains_offset)

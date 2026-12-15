@@ -8,9 +8,10 @@ set_option maxHeartbeats 7500000
 
 namespace Crypto.BlsG2Add.X86_64
 
+variable [Crypto.BlsG2Double.X86_64.FeatureProfile]
+
 open X86 Crypto.Baseline
 open Crypto.BlsG2Double (Callee)
-open Crypto.BlsG2Double.X86_64 (LeafTrace)
 open Crypto.X86_64 (Event)
 open Crypto.ChaCha20.X86_64 (execute)
 open Crypto.Poly1305.X86_64 (callerEnter enteredCaller caller_enter_execution entered_caller_state execute_append)
@@ -83,35 +84,47 @@ private theorem args_public (stage : Stage) {s t : Cpu} (pc : s.rip = t.rip)
 
 private theorem body_public {s t : Cpu} {a b : Authority} {e f : List Event} {which : Callee}
     (pc : s.rip = t.rip) (stack : s.regs.get .rsp = t.regs.get .rsp)
-    (destination : s.regs.get .rdi = t.regs.get .rdi) (left : s.regs.get .rsi = t.regs.get .rsi)
-    (right : which ≠ .square → s.regs.get .rdx = t.regs.get .rdx)
+    (destination : s.regs.get (if which = .square then .rsi else .rdx) =
+      t.regs.get (if which = .square then .rsi else .rdx))
+    (left : s.regs.get .rdi = t.regs.get .rdi)
+    (right : which ≠ .square → s.regs.get .rsi = t.regs.get .rsi)
     (link : s.mem.readSize .q (s.regs.get .rsp) = t.mem.readSize .q (t.regs.get .rsp))
     (one : LeafTrace s a which e) (two : LeafTrace t b which f) : e = f := by
   cases one with
-  | add bound walk => cases two with
-    | add bound' walk' =>
-      exact BlsFp2Add.X86_64.public_trace walk walk' bound bound'
-        ⟨pc, stack, destination, left, right (by decide), link⟩
-  | sub bound walk => cases two with
-    | sub bound' walk' =>
-      exact BlsFp2Sub.X86_64.public_trace walk walk' bound bound'
-        ⟨pc, stack, destination, left, right (by decide), link⟩
+  | add inv hs run => cases two with
+    | add other ht trace =>
+      have sameBase := inv.pc.symm.trans ((congrArg Cpu.rip hs).trans (pc.trans
+        ((congrArg Cpu.rip ht).symm.trans other.pc)))
+      cases sameBase
+      apply BlsFp2AddStandard.X86_64.paired run trace
+      rw [hs, ht]
+      exact ⟨stack, left, right (by decide), destination, link⟩
+  | sub inv hs run => cases two with
+    | sub other ht trace =>
+      have sameBase := inv.pc.symm.trans ((congrArg Cpu.rip hs).trans (pc.trans
+        ((congrArg Cpu.rip ht).symm.trans other.pc)))
+      cases sameBase
+      apply BlsFp2SubStandard.X86_64.paired run trace
+      rw [hs, ht]
+      exact ⟨stack, left, right (by decide), destination, link⟩
   | mul inv hs run => cases two with
     | mul other ht trace =>
       have sameBase := inv.pc.symm.trans ((congrArg Cpu.rip hs).trans (pc.trans
         ((congrArg Cpu.rip ht).symm.trans other.pc)))
       cases sameBase
-      apply BlsFp2Mul.X86_64.public_trace inv other _ run trace
-      rw [hs, ht]
-      exact ⟨pc, stack, destination, left, right (by decide), link⟩
+      have same : BlsFp2MulStandard.X86_64.SamePublic inv.cpu other.cpu := by
+        rw [hs, ht]
+        exact ⟨pc, stack, destination, right (by decide), left, link⟩
+      exact BlsFp2MulStandard.X86_64.public_trace inv other same (hs.symm ▸ run) (ht.symm ▸ trace)
   | square inv hs run => cases two with
     | square other ht trace =>
       have sameBase := inv.pc.symm.trans ((congrArg Cpu.rip hs).trans (pc.trans
         ((congrArg Cpu.rip ht).symm.trans other.pc)))
       cases sameBase
-      apply BlsFp2Square.X86_64.public_trace inv other _ run trace
-      rw [hs, ht]
-      exact ⟨pc, stack, destination, left, link⟩
+      have same : BlsFp2SquareStandard.X86_64.SamePublic inv.cpu other.cpu := by
+        rw [hs, ht]
+        exact ⟨pc, stack, destination, left, link⟩
+      exact BlsFp2SquareStandard.X86_64.public_trace inv other same (hs.symm ▸ run) (ht.symm ▸ trace)
 
 private theorem site_public {base : Val} {a b : Invocation base} (same : SamePublic a.cpu b.cpu)
     {stage : Stage} {off : Nat} {s t : Cpu} {e f : List Event}

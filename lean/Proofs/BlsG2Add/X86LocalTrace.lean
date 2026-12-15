@@ -8,6 +8,8 @@ set_option linter.unusedSimpArgs false
 
 namespace Crypto.BlsG2Add.X86_64
 
+variable [Crypto.BlsG2Double.X86_64.FeatureProfile]
+
 open X86
 open Crypto.X86_64 (Event DataByte)
 open Crypto.ARM64.Imported (DataAccess)

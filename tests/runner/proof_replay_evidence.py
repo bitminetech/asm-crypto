@@ -427,6 +427,7 @@ RECIPES = {
     ),
     "bls-g2-add": (
         "Proofs.BlsG2AddEqual",
+        "tests/runner/lean/ExpectedBlsG2AddStandard.lean",
         "tests/runner/lean/BlsG2AddVectors.lean",
         "tests/runner/lean/CheckBlsG2Add.lean",
     ),

@@ -6,6 +6,8 @@ set_option maxHeartbeats 7000000
 
 namespace Crypto.BlsG2Add.X86_64
 
+variable [Crypto.BlsG2Double.X86_64.FeatureProfile]
+
 open X86 Crypto.Baseline
 open Crypto.X86_64 (Event byteView savedReg)
 open Crypto.BlsG2Double (pointRegion)
@@ -17,12 +19,12 @@ open Crypto.BlsFp2Neg.X86_64 (lea_reg)
 theorem enteredDouble_keeps (base : Val) (s : Cpu) (r : GPR) (live : s.ms = none)
     (stack : r ≠ .rsp) (first : r ≠ .rdi) (second : r ≠ .rsi) :
     (doubleEntered base s).regs.get r = s.regs.get r := by
-  let d := step (address .rdi (.temporary 0)) s
-  have made : d = _ := lea_reg s .rdi .rsp 0 4 live
-  have src := lea_reg d .rsi .rbx 0 3 (by rw [made]; exact live)
-  change ((step (address .rsi (.first 0)) d).regs.set .rsp
-    ((step (address .rsi (.first 0)) d).regs.get .rsp-8#64)).get r = _
-  rw [show step (address .rsi (.first 0)) d = _ from src,made,
+  let d := step (address .rdi (.first 0)) s
+  have made : d = _ := lea_reg s .rdi .rbx 0 3 live
+  have src := lea_reg d .rsi .rsp 0 4 (by rw [made]; exact live)
+  change ((step (address .rsi (.temporary 0)) d).regs.set .rsp
+    ((step (address .rsi (.temporary 0)) d).regs.get .rsp-8#64)).get r = _
+  rw [show step (address .rsi (.temporary 0)) d = _ from src,made,
     Regs.get_set_ne _ _ _ _ (Ne.symm stack),Regs.get_set_ne _ _ _ _ (Ne.symm second),
     Regs.get_set_ne _ _ _ _ (Ne.symm first)]
 
@@ -61,8 +63,8 @@ theorem handoff_double {base : Val} (c : Invocation base) {s : Cpu} (before : At
       exact fun hit => away (slice_inside _ _ _ c.stackValid (by change 1632 ≤ 2456; decide) (by decide) p hit)
   have placed := arrival.placed.frame c (fun i p h => congrArg (fun x => some (none,x))
     (constFrame p (fun stack => c.stackCode i p ⟨stack,h⟩)))
-  have pool := arrival.pool.frame c (fun p h => congrArg (fun x => some (none,x))
-    (constFrame p (fun stack => c.stackPool p ⟨stack,h⟩)))
+  have pool := arrival.pool.frame c (fun op p h => congrArg (fun x => some (none,x))
+    (constFrame p (fun stack => c.stackArithmetic op p ⟨stack,h⟩)))
   have pointers : Pointers (layout c.cpu) out := ⟨
     (preserved .rbx ⟨0,rfl⟩ (by decide) (by decide) (by decide)).trans before.ready.pointers.first,
     (preserved .rbp ⟨1,rfl⟩ (by decide) (by decide) (by decide)).trans before.ready.pointers.second,

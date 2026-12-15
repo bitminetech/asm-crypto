@@ -27,7 +27,7 @@ theorem stages_keep_masks {b : Word} {original s out : State} {sites : List (Sta
       (arguments stage) s (by
         rcases stage with ⟨op,i,lhs,rhs⟩
         by_cases unary : (Stage.mk op i lhs rhs).callee = .square <;>
-          cases lhs <;> cases rhs <;> simp only [arguments,if_pos,if_neg,unary,List.append_nil,List.append_cons] <;> rfl)
+          simp only [arguments, unary, if_true, if_false] <;> cases lhs <;> cases rhs <;> rfl)
     exact ⟨keptX.trans ((step.frame.regs 22#5 (by decide)).trans (frame.regs 22#5 (by decide))),
       keptY.trans ((step.frame.regs 23#5 (by decide)).trans (frame.regs 23#5 (by decide)))⟩
 
@@ -54,7 +54,7 @@ theorem double_outside_stack {base : Word} (c : Invocation base) {s t : State}
     (p : Word) (away : ¬(stackRegion c.cpu).Contains p) : t.mem.cells p = s.mem.cells p := by
   apply out.frame p
   · rw [double_stack start]
-    exact fun h => away (Crypto.BlsFp12Conjugate.slice_inside _ 576 864 c.stackValid
+    exact fun h => away (Crypto.BlsFp12Conjugate.slice_inside _ 544 896 c.stackValid
       (by change _ ≤ 2592; decide) (by decide) p h)
   · rw [double_region_slice]
     exact fun h => away (Crypto.BlsFp12Conjugate.slice_inside _ 1440 288 c.stackValid
@@ -67,7 +67,7 @@ theorem double_keeps_tail {base : Word} (c : Invocation base) {s t : State}
     t.mem.cells p = s.mem.cells p := by
   apply out.frame p
   · rw [double_stack start]
-    exact fun h => slices_disjoint _ 576 864 off count c.stackValid
+    exact fun h => slices_disjoint _ 544 896 off count c.stackValid
       (by omega) fits (by decide) someBytes p ⟨h,inside⟩
   · rw [double_region_slice]
     exact fun h => slices_disjoint _ 1440 288 off count c.stackValid

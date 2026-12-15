@@ -88,8 +88,8 @@ theorem call_events {base : Word} (a b : Invocation base) (same : SamePublic a.c
     call_observation_public _ args.2.1 args.2.2
   have doubleSame : BlsG2Double.ARM64.SamePublic (doubleInvocation a enterS).cpu (doubleInvocation b enterT).cpu := by
     constructor
-    · exact enterS.src.trans ((congrArg Layout.first same.layout).trans enterT.src.symm)
     · exact enterS.dst.trans ((congrArg Layout.work same.layout).trans enterT.dst.symm)
+    · exact enterS.src.trans ((congrArg Layout.first same.layout).trans enterT.src.symm)
     · exact enterS.pointers.work.trans ((congrArg Layout.work same.layout).trans enterT.pointers.work.symm)
     · exact enterS.lr.trans enterT.lr.symm
   have child := transcript_public _ _ doubleSame childS childT

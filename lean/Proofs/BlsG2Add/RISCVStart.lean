@@ -102,7 +102,7 @@ theorem capture_path {base : Addr} (c : Invocation base) :
   have head := Path.one c.placed .wrapper entry_and_double.1
     (show c.cpu.pc = c.cpu.pc+BitVec.ofNat 64 0 by simp) (capture_data c)
   have info := capture_effect c.cpu
-  have initial : Pool c.cpu c.cpu := ⟨c.modulusMatches,c.inverseMatches⟩
+  have initial : Pool c.cpu c.cpu := ⟨c.modulusMatches,c.arithmeticModulus,c.inverseMatches⟩
   refine ⟨head,⟨info.pc,info.first,info.second,info.dst,info.stack,head.keeps_placed c.placed,
     (entry_windows c).transport (fun a h => head.keeps_grant a h), (head.frame c.permissions).1,
     pool_kept c head c.permissions initial, fun a h => head.keeps_grant a h⟩,⟨?_, by intro i n h; cases h⟩⟩

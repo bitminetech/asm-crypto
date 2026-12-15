@@ -23,8 +23,9 @@ def address (reg : Arm64.Reg) : Operand → Arm64.Instr
   | .temporary i => addImm reg .sp (BitVec.ofNat 12 (96*i.val))
 
 def arguments (stage : Stage) : List Arm64.Instr :=
-  [address .x0 (.temporary stage.output), address .x1 stage.left] ++
-    if stage.callee = .square then [] else [address .x2 stage.right]
+  [address .x0 stage.left] ++
+    if stage.callee = .square then [address .x1 (.temporary stage.output)]
+    else [address .x1 stage.right, address .x2 (.temporary stage.output)]
 
 def delta : Callee → Int
   | .add => arm64AddDelta
@@ -44,7 +45,7 @@ theorem stage_sites : sites.all
 
 theorem entry_and_double :
     checkStraightLine program 0 capture = true ∧
-    checkStraightLine program 816 [address .x0 (.temporary 0),address .x1 (.first 0)] = true ∧
+    checkStraightLine program 816 [address .x0 (.first 0),address .x1 (.temporary 0)] = true ∧
     decodeAt program 824 = some (.bl (BitVec.ofInt 64 (arm64DoubleDelta - 824))) := by decide +kernel
 
 end Crypto.BlsG2Add.ARM64

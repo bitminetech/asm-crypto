@@ -38,8 +38,8 @@ structure SelectionReady (s : State) : Prop where
     s.readReg64 .x21 = s.readReg64 r ∨
       (pointRegion (s.readReg64 .x21)).Disjoint (pointRegion (s.readReg64 r))
   reads : ∀ r ∈ valueRegisters, ∀ i : Fin 36,
-    s.mem.canRead (s.readReg64 r + BitVec.ofNat 64 (8*i.val)) 8 = true
-  writes : ∀ i : Fin 36, s.mem.canWrite (s.readReg64 .x21 + BitVec.ofNat 64 (8*i.val)) 8 = true
+    s.mem.canRead (s.readReg64 r + BitVec.ofNat 64 (8 * i.val)) 8 = true
+  writes : ∀ i : Fin 36, s.mem.canWrite (s.readReg64 .x21 + BitVec.ofNat 64 (8 * i.val)) 8 = true
 
 def selectedStates (s : State) : Nat → State
   | 0 => s

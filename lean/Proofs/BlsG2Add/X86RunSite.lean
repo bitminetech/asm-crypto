@@ -7,6 +7,8 @@ set_option maxHeartbeats 6500000
 
 namespace Crypto.BlsG2Add.X86_64
 
+variable [Crypto.BlsG2Double.X86_64.FeatureProfile]
+
 open X86 Crypto.Baseline
 open Crypto.ARM64.Imported (DataAccess caller_region_contains_offset caller_outside_delta)
 open Crypto.Keccak256 (byteLength)
@@ -28,9 +30,9 @@ theorem Placed.after {initial s t : Cpu} {events : List Event} {auth : Authority
   ⟨fun r => run.keeps_code (code r) (placed.images r)⟩
 
 structure AtLeaf (l : Layout) (stage : Stage) (s : Cpu) : Prop where
-  output : s.regs.get .rdi = (workSlot l stage.output).base
-  left : s.regs.get .rsi = (operandRegion l stage.left).base
-  right : stage.callee ≠ .square → s.regs.get .rdx = (operandRegion l stage.right).base
+  output : s.regs.get (if stage.callee = .square then .rsi else .rdx) = (workSlot l stage.output).base
+  left : s.regs.get .rdi = (operandRegion l stage.left).base
+  right : stage.callee ≠ .square → s.regs.get .rsi = (operandRegion l stage.right).base
   first : s.regs.get .rbx = l.first
   second : s.regs.get .rbp = l.second
   destination : s.regs.get .r12 = l.destination
@@ -59,11 +61,11 @@ private theorem address_grants (a : Authority) (s : Cpu) (stage : Stage) :
     DataGrants a (arguments stage) s := by
   rcases stage with ⟨op, i, lhs, rhs⟩
   by_cases unary : (Stage.mk op i lhs rhs).callee = .square
-  · have eq : arguments ⟨op, i, lhs, rhs⟩ = [address .rdi (.temporary i), address .rsi lhs] := by
-      simp only [arguments, unary, if_true, List.append_nil]
+  · have eq : arguments ⟨op, i, lhs, rhs⟩ = [address .rdi lhs, address .rsi (.temporary i)] := by
+      simp [arguments, unary]
     rw [eq]
     cases lhs <;> exact ⟨⟨[],rfl,by simp⟩,⟨[],rfl,by simp⟩,trivial⟩
-  · have eq : arguments ⟨op, i, lhs, rhs⟩ = [address .rdi (.temporary i), address .rsi lhs, address .rdx rhs] := by
+  · have eq : arguments ⟨op, i, lhs, rhs⟩ = [address .rdi lhs, address .rsi rhs, address .rdx (.temporary i)] := by
       simp [arguments, unary]
     rw [eq]
     cases lhs <;> cases rhs <;> exact ⟨⟨[],rfl,by simp⟩,⟨[],rfl,by simp⟩,⟨[],rfl,by simp⟩,trivial⟩
@@ -80,7 +82,7 @@ def nestedEntry (base : Val) (stage : Stage) (off : Nat) (s : Cpu) :=
 theorem enter_call {base : Val} (c : Invocation base) {s : Cpu} (stage : Stage) {start off : Nat}
     (before : BeforeSite base c s start) (site : start + argumentBytes stage = off)
     (args : checkFragment start (arguments stage) = true)
-    (decoded : decodeAt off = some (linkedCall (delta stage.callee) off)) (offsetFits : off+5 ≤ byteLength x86Instructions)
+    (decoded : decodeAt off = some (linkedCall (delta stage.callee) off)) (offsetFits : off+5 ≤ byteLength selectedInstructions)
     (fit : off < 2^64) (target : canonical (calleeAddress base stage) = true) :
     let child := nestedEntry base stage off s
     ∃ trace, LinkedReplay (family base) c.authority s trace child ∧
@@ -91,9 +93,9 @@ theorem enter_call {base : Val} (c : Invocation base) {s : Cpu} (stage : Stage) 
       child.mem = s.mem.writeSize .q (callSlot c.cpu).base (resume base off) := by
   let ready := prepared stage s
   let final := nestedEntry base stage off s
-  have rights : Crypto.X86_64.Linked.CodeAuthority x86Instructions base c.authority := by
+  have rights : Crypto.X86_64.Linked.CodeAuthority selectedInstructions base c.authority := by
     simpa only [Image.addr, c.pc] using c.codeRights .wrapper
-  have mapped : loaded x86Instructions base s := by
+  have mapped : loaded selectedInstructions base s := by
     simpa only [Image.addr, c.pc] using before.placed.images .wrapper
   have persist {q t : Cpu} {e : List Event} (before : Placed c.cpu q)
       (path : LinkedReplay (family base) c.authority q e t) : Placed c.cpu t :=
@@ -115,7 +117,7 @@ theorem enter_call {base : Val} (c : Invocation base) {s : Cpu} (stage : Stage) 
       obtain ⟨j, range, rfl⟩ := inside
       rw [callPC,BitVec.add_assoc,← BitVec.ofNat_add]
       apply rights.code
-      change off+j < byteLength x86Instructions
+      change off+j < byteLength selectedInstructions
       change j < 5 at range
       omega
     · intro a belongs p hit
@@ -127,7 +129,7 @@ theorem enter_call {base : Val} (c : Invocation base) {s : Cpu} (stage : Stage) 
       exact c.writeStack _ (spill_inside c _ (call_slot_inside c _
         (caller_region_contains_offset _ (call_slot_valid c) j range)))
   have here : decodeAt off = some instruction := decoded
-  have fetched := fetch_loaded (show loaded x86Instructions base ready from
+  have fetched := fetch_loaded (show loaded selectedInstructions base ready from
     by simpa only [Image.addr, c.pc] using preparedImage.images .wrapper) callPC fit here
   have returned := call_effect base stage off ready callPC argInfo.live target
   have followed : LinkedReplay (family base) c.authority ready [(ready.rip,instruction,data)] final := by
@@ -143,11 +145,20 @@ theorem enter_call {base : Val} (c : Invocation base) {s : Cpu} (stage : Stage) 
     · rw [operandAddress,before.pointers.workspace]; rfl
   have regs : AtLeaf (layout c.cpu) stage final := by
     unfold final nestedEntry entered
-    refine ⟨?_,?_,?_,?_,?_,?_,?_⟩ <;>
-      simp (config := {decide := true}) [Regs.get_set_ne,Regs.get_set_same, argInfo.out,argInfo.left,
-        argInfo.inputPointer,argInfo.firstPointer,argInfo.resultPointer,argInfo.workspace,resolve,
-        before.pointers.first,before.pointers.second,before.pointers.destination,before.pointers.workspace] <;>
-      first | rfl | exact fun h => (argInfo.right h).trans (resolve _)
+    refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+    · have out := argInfo.out
+      by_cases unary : stage.callee = .square
+      · rw [if_pos unary] at out ⊢
+        exact out.trans (resolve _)
+      · rw [if_neg unary] at out ⊢
+        exact out.trans (resolve _)
+    · exact argInfo.left.trans (resolve _)
+    · exact fun h => (argInfo.right h).trans (resolve _)
+    · exact argInfo.firstPointer.trans before.pointers.first
+    · exact argInfo.inputPointer.trans before.pointers.second
+    · exact argInfo.resultPointer.trans before.pointers.destination
+    · change (ready.regs.set .rsp (ready.regs.get .rsp - 8#64)).get .rsp = _
+      rw [Regs.get_set_same, argInfo.workspace, before.pointers.workspace]
   have memory : final.mem = s.mem.writeSize .q (callSlot c.cpu).base (resume base off) := by
     change ready.mem.writeSize .q (ready.regs.get .rsp-8#64) (resume base off) = _
     rw [rsp,show ready.mem = s.mem from argInfo.memory]

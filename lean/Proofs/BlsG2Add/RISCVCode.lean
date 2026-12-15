@@ -30,8 +30,9 @@ def address (reg : Reg) : Operand → Op
     if i.val = 0 then scalar (.add reg 0 2) 2 else scalar (.addi reg 2 (BitVec.ofNat 64 (96*(Fin.val i)))) 2
 
 def arguments (stage : Stage) : List Op :=
-  [address 10 (.temporary stage.output), address 11 stage.left] ++
-    if stage.callee = .square then [] else [address 12 stage.right]
+  [address 10 stage.left] ++
+    if stage.callee = .square then [address 11 (.temporary stage.output)]
+    else [address 11 stage.right, address 12 (.temporary stage.output)]
 
 def delta : Callee → Int
   | .add => riscvAddDelta
@@ -51,7 +52,7 @@ theorem stage_sites : sites.all
 
 theorem entry_and_double :
     checkFragment riscvInstructions 0 (aesOps capture) = true ∧
-    checkFragment riscvInstructions 450 (aesOps [address 10 (.temporary 0),address 11 (.first 0),
+    checkFragment riscvInstructions 450 (aesOps [address 10 (.first 0),address 11 (.temporary 0),
       .core (.core (.jal 1#5 (BitVec.ofInt 64 (riscvDoubleDelta - 454))))]) = true := by decide +kernel
 
 end Crypto.BlsG2Add.RISCV64

@@ -6,6 +6,8 @@ set_option maxHeartbeats 7200000
 
 namespace Crypto.BlsG2Add.X86_64
 
+variable [Crypto.BlsG2Double.X86_64.FeatureProfile]
+
 open X86 Crypto.Baseline
 open Crypto.X86_64 (Event DataByte)
 open Crypto.X86_64.Linked (LinkedReplay CodeAuthority)
@@ -71,8 +73,9 @@ theorem wrapper_keeps {base : Val} (c : Invocation base) {s t : Cpu} {off next :
     (held _ (by decide)).trans before.ready.pointers.second,(held _ (by decide)).trans before.ready.pointers.destination,
     (held _ (by decide)).trans before.ready.pointers.workspace⟩,
     before.ready.placed.after (by rw [c.pc]; exact run) c.codeRights,live⟩,?_⟩
-  refine ⟨?_,?_⟩ <;> rw [mem]
+  refine ⟨?_,?_,?_⟩ <;> rw [mem]
   · exact before.pool.modulus
+  · exact before.pool.arithmetic
   · exact before.pool.inverse
 
 def xCompared (s : Cpu) := execute (compareCode 192 288 .r14) s
@@ -110,9 +113,9 @@ theorem compare_path {base : Val} (c : Invocation base) {s : Cpu} {off : Nat} {l
       omega
   have data := cmp_grants c.authority s left right d before.ready.live
     (fun i => leftOff.symm ▸ reads a i) (fun i => rightOff.symm ▸ reads b i)
-  have mapped : loaded x86Instructions base s := by
+  have mapped : loaded selectedInstructions base s := by
     simpa only [Image.addr,c.pc] using before.ready.placed.images .wrapper
-  have rights : CodeAuthority x86Instructions base c.authority := by
+  have rights : CodeAuthority selectedInstructions base c.authority := by
     simpa only [Image.addr,c.pc] using c.codeRights .wrapper
   have run := selector_replay checked before.ready.pc mapped rights data live
   have next : out.rip = base+BitVec.ofNat 64 (off+236) := by

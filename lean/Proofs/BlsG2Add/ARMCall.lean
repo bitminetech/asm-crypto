@@ -12,7 +12,6 @@ open Crypto.Baseline Crypto.ARM64.Imported
 open Crypto.Poly1305 (Word)
 open Crypto.Poly1305.ARM64 (Replay)
 open Crypto.BlsG2Double (pointRegion pointValue point_value readPoint)
-open Crypto.BlsG2Double.ARM64 (ReturnFacts)
 open Crypto.BlsFp6Mul (reduced)
 open Crypto.BlsFpNeg (modulus)
 open Crypto.BlsFpNeg.ARM64 (readWords nthWord)

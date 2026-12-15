@@ -85,8 +85,10 @@ private theorem child_count {base : Word} {s t : State} {callee : BlsG2Double.Ca
     {events : List InstructionObservation} (r : ChildTrace base s t callee events) :
     events.length = childCount callee := by
   cases r with
-  | add run | sub run | mul run => exact run.event_count
-  | square _ _ run => exact BlsFp2Square.ARM64.call_length run
+  | add _ _ run => exact run.count
+  | sub _ _ run => exact run.count
+  | mul run => exact run.event_count
+  | square _ _ run => exact BlsFp2SquareStandard.ARM64.call_length run
 
 private theorem stage_count {base : Word} {initial s t : State} {plan : List (Stage × Nat)}
     {events : List InstructionObservation} (r : StagesReplay base initial plan s events t) :

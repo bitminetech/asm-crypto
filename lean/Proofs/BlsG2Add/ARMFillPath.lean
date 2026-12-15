@@ -40,10 +40,10 @@ private theorem from_fill (m : Arm64.Memory) (dst one : Word)
     pointValue (writeWords m dst (fillWords m one) 36) dst = infinity := by
   let out := writeWords m dst (fillWords m one) 36
   have word (i j : Fin 6) :
-      out.read64 (dst+BitVec.ofNat 64 (48*i.val)+BitVec.ofNat 64 (8*j.val)) =
+      out.read64 (dst+BitVec.ofNat 64 (48 * i.val)+BitVec.ofNat 64 (8*j.val)) =
         if i.val = 0 ∨ i.val = 2 then wordAt m one j.val else 0#64 := by
-    have k : 6*i.val+j.val < 36 := by have := i.isLt; have := j.isLt; omega
-    rw [BitVec.add_assoc,← BitVec.ofNat_add,show 48*i.val+8*j.val = 8*(6*i.val+j.val) by omega]
+    have k : 6 * i.val+j.val < 36 := by have := i.isLt; have := j.isLt; omega
+    rw [BitVec.add_assoc,← BitVec.ofNat_add,show 48 * i.val+8*j.val = 8*(6 * i.val+j.val) by omega]
     rw [writeWords_word m dst (fillWords m one) 36 _ k (by decide)]
     unfold fillWords
     have small := j.isLt
@@ -60,7 +60,7 @@ private theorem from_fill (m : Arm64.Memory) (dst one : Word)
   have zeroLane (j : Fin 6) : nthWord (⟨0,0,0,0,0,0⟩ : Words) j.val = 0#64 := by
     fin_cases j <;> rfl
   have field (i : Fin 6) :
-      readWords out (dst+BitVec.ofNat 64 (48*i.val)) =
+      readWords out (dst+BitVec.ofNat 64 (48 * i.val)) =
         if i.val = 0 ∨ i.val = 2 then readWords m one else ⟨0,0,0,0,0,0⟩ := by
     by_cases h : i.val = 0 ∨ i.val = 2
     · rw [if_pos h]
@@ -157,9 +157,10 @@ theorem fill_path {base : Word} (c : Invocation base) {s : State}
     apply exterior p
     intro collides
     have inStack := infinity_inside c p collides
-    rcases h with pool | squared
+    rcases h with pool | squared | ⟨op, table⟩
     · exact c.stackPool p ⟨inStack,pool⟩
-    · exact c.stackSquared p ⟨inStack,squared⟩)
+    · exact c.stackSquared p ⟨inStack,squared⟩
+    · exact c.stackSquarePool op p ⟨inStack,table⟩)
   refine ⟨events,walk,path,⟨⟨⟨?_,?_,?_,facts.stack.trans ready.pointers.work⟩,loc,live,
     LinkedExecution.keeps_code path ready.code,ctx⟩,mem,exterior,?_,?_,?_,?_,?_,?_,?_,?_⟩⟩
   · exact (retained.regs 19#5 (by decide)).trans ready.pointers.first

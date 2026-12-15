@@ -88,8 +88,8 @@ theorem return_events {base : Word} (c : Invocation base) {s : State} (ready : R
     change ((cursor.sp &&& 15#64) == 0#64) = true
     rw [sp]
     exact beq_iff_eq.mpr (aligned_sub _ _ (beq_iff_eq.mp c.aligned) (by decide))
-  have readable (i : Fin 12) : cursor.mem.canRead (cursor.sp+BitVec.ofNat 64 (8*i.val)) 8 = true := by
-    change s.mem.canRead (cursor.sp+BitVec.ofNat 64 (8*i.val)) 8 = true
+  have readable (i : Fin 12) : cursor.mem.canRead (cursor.sp+BitVec.ofNat 64 (8 * i.val)) 8 = true := by
+    change s.mem.canRead (cursor.sp+BitVec.ofNat 64 (8 * i.val)) 8 = true
     rw [sp]
     apply ready.context.readable
     exact caller_region_read _ _ (saved_valid c) (fun p pIn => c.readStack p (saved_inside c p pIn)) _ _

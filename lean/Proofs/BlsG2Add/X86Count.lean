@@ -6,9 +6,10 @@ set_option maxRecDepth 19000
 
 namespace Crypto.BlsG2Add.X86_64
 
+variable [Crypto.BlsG2Double.X86_64.FeatureProfile]
+
 open X86 Crypto.Baseline
 open Crypto.BlsG2Double (Callee)
-open Crypto.BlsG2Double.X86_64 (LeafTrace)
 open Crypto.X86_64 (Event)
 
 private theorem wrapper_count (code : List Instr) (s : Cpu) : (wrapperEvents code s).length = code.length := by
@@ -17,18 +18,18 @@ private theorem wrapper_count (code : List Instr) (s : Cpu) : (wrapperEvents cod
   | cons i rest ih => simp only [wrapperEvents,List.length_cons,ih]
 
 def leafCount : Callee → Nat
-  | .add => 104
-  | .sub => 122
-  | .mul => BlsFp2Mul.X86_64.traceCount
-  | .square => BlsFp2Square.X86_64.traceCount
+  | .add => BlsFp2AddStandard.X86_64.stepCount
+  | .sub => BlsFp2SubStandard.X86_64.stepCount
+  | .mul => BlsFp2MulStandard.X86_64.traceCount hasADX
+  | .square => BlsFp2SquareStandard.X86_64.traceCount hasADX
 
 private theorem leaf_count {a : Authority} {op : Callee} {s : Cpu} {events : List Event}
     (known : LeafTrace s a op events) : events.length = leafCount op := by
   cases known with
-  | add _ r => exact r.count
-  | sub _ r => exact r.count
-  | mul _ _ observed => exact BlsFp2Mul.X86_64.call_length observed
-  | square _ _ observed => exact BlsFp2Square.X86_64.call_length observed
+  | add _ _ r => exact r.event_count
+  | sub _ _ r => exact r.event_count
+  | mul _ _ observed => exact BlsFp2MulStandard.X86_64.call_length observed
+  | square _ _ observed => exact BlsFp2SquareStandard.X86_64.call_length observed
 
 def stageCount : List (Stage × Nat) → Nat
   | [] => 0

@@ -33,9 +33,9 @@ def argumentBytes (stage : Stage) : Nat := ((arguments stage).map Op.width).sum
 def prepared (stage : Stage) (s : CPU) := execute (arguments stage) s
 
 structure Arguments (stage : Stage) (s t : CPU) : Prop where
-  output : t.reg 10 = operandAddress s (.temporary stage.output)
-  left : t.reg 11 = operandAddress s stage.left
-  right : stage.callee ≠ .square → t.reg 12 = operandAddress s stage.right
+  output : (if stage.callee = .square then t.reg 11 else t.reg 12) = operandAddress s (.temporary stage.output)
+  left : t.reg 10 = operandAddress s stage.left
+  right : stage.callee ≠ .square → t.reg 11 = operandAddress s stage.right
   firstPointer : t.reg 9 = s.reg 9
   secondPointer : t.reg 18 = s.reg 18
   outPointer : t.reg 19 = s.reg 19
@@ -56,7 +56,7 @@ private theorem address_step (s : CPU) (r : Reg) (operand : Operand) :
 theorem argument_effect (stage : Stage) (s : CPU) : Arguments stage s (prepared stage s) := by
   by_cases unary : stage.callee = .square
   · have form : prepared stage s =
-        (address 11 stage.left).step ((address 10 (.temporary stage.output)).step s) := by
+        (address 11 (.temporary stage.output)).step ((address 10 stage.left).step s) := by
       simp only [prepared, arguments, unary, if_true, List.append_nil]
       rfl
     rw [form, address_step, address_step]
@@ -65,7 +65,7 @@ theorem argument_effect (stage : Stage) (s : CPU) : Arguments stage s (prepared 
       simp [operandAddress, reg_put, reg_advance, pc_put, pc_advance,
         argumentBytes, unary, arguments, BitVec.ofNat_add, BitVec.add_assoc]
   · have form : prepared stage s =
-        (address 12 stage.right).step ((address 11 stage.left).step ((address 10 (.temporary stage.output)).step s)) := by
+        (address 12 (.temporary stage.output)).step ((address 11 stage.right).step ((address 10 stage.left).step s)) := by
       simp [prepared, arguments, unary]
       rfl
     rw [form, address_step, address_step, address_step]

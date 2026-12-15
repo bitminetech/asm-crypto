@@ -24,8 +24,8 @@ structure AtDouble {base : Addr} (c : Invocation base) (s : CPU) : Prop where
   pc : s.pc = (doubleAnchor c.cpu).pc
   linked : (s.reg 1).toNat % 2 = 0
   stack : s.reg 2 = (layout c.cpu).work
-  dst : s.reg 10 = (layout c.cpu).work
-  src : s.reg 11 = (layout c.cpu).first
+  dst : s.reg 11 = (layout c.cpu).work
+  src : s.reg 10 = (layout c.cpu).first
   places : Placed c.cpu s
   context : Context c.cpu s
   canonical : ∀ i, reduced (inputValue (layout c.cpu) s.mem false i)
@@ -38,47 +38,44 @@ theorem double_output_slice (s : CPU) : doubleRegion s = slice (stackRegion s) 1
   bv_omega
 
 theorem double_stack {base : Addr} {c : Invocation base} {s : CPU} (ready : AtDouble c s) :
-    BlsG2Double.RISCV64.stackRegion s = slice (stackRegion c.cpu) 656 800 := by
-  change Region.mk (s.reg 2-800#64) 800 = Region.mk (c.cpu.reg 2-2624#64+656#64) 800
+    BlsG2Double.RISCV64.stackRegion s = slice (stackRegion c.cpu) 560 896 := by
+  change Region.mk (s.reg 2-896#64) 896 = Region.mk (c.cpu.reg 2-2624#64+560#64) 896
   rw [ready.stack]
-  apply congrArg (fun p => Region.mk p 800)
-  change c.cpu.reg 2-1168#64-800#64 = _
+  apply congrArg (fun p => Region.mk p 896)
+  change c.cpu.reg 2-1168#64-896#64 = _
   bv_omega
 
 private theorem work_alignment {base : Addr} (c : Invocation base) :
-    (layout c.cpu).work.toNat % 16 = 0 := wrapper_stack_aligned c
+    (layout c.cpu).work.toNat % 16 = 0 := work_aligned c
+
+private theorem double_image_addr {a b : CPU} (pc : a.pc = b.pc) (image : BlsG2Double.RISCV64.Image) :
+    image.addr a = image.addr b := by
+  cases image with
+  | wrapper => exact pc
+  | addition i | subtract i | multiply i | square i =>
+    cases i <;> simp only [BlsG2Double.RISCV64.Image.addr, BlsG2Double.RISCV64.anchor,
+      BlsFp2MulStandard.RISCV64.Image.addr, BlsFp2SquareStandard.RISCV64.Image.addr,
+      BlsFp2AddStandard.RISCV64.ImageId.addr, BlsFp2SubStandard.RISCV64.ImageId.addr, pc]
 
 noncomputable def doubleInvocation {base : Addr} (c : Invocation base) {s : CPU} (ready : AtDouble c s) :
     BlsG2Double.RISCV64.Invocation (doubleAnchor c.cpu).pc := by
   let scope := BlsG2Double.RISCV64.scopeAt s
   let cpu := view scope s
-  have stack : BlsG2Double.RISCV64.stackRegion cpu = slice (stackRegion c.cpu) 656 800 :=
+  have stack : BlsG2Double.RISCV64.stackRegion cpu = slice (stackRegion c.cpu) 560 896 :=
     show BlsG2Double.RISCV64.stackRegion s = _ from double_stack ready
   have source : (BlsG2Double.RISCV64.layout cpu).source = (layout c.cpu).first := ready.src
   have target : pointRegion (BlsG2Double.RISCV64.layout cpu).destination = doubleRegion c.cpu := by
-    change pointRegion (s.reg 10) = _
+    change pointRegion (s.reg 11) = _
     rw [ready.dst]
     rfl
   have cpuPC : cpu.pc = (doubleAnchor c.cpu).pc := ready.pc
-  have pool : BlsG2Double.RISCV64.poolRegion cpu = poolRegion c.cpu := by
-    change Region.mk (cpu.pc + BitVec.ofInt 64 BlsG2Double.riscvMulDelta + 34664#64) 56 = _
-    rw [cpuPC]
-    rfl
+  have table (op : BlsFp2MulStandard.Operation) :
+      BlsG2Double.RISCV64.arithmeticPool cpu op = arithmeticPool c.cpu op := by
+    cases op <;> simp only [arithmeticPool, BlsG2Double.RISCV64.arithmeticPool,
+      BlsFp2MulStandard.RISCV64.constants, BlsG2Double.RISCV64.anchor, cpuPC]
+  have pool : BlsG2Double.RISCV64.poolRegion cpu = poolRegion c.cpu := table .multiply
   have addr (which : BlsG2Double.RISCV64.Image) : which.addr cpu = (Image.child which).addr c.cpu := by
-    cases which with
-    | wrapper => exact cpuPC
-    | multiply image =>
-      cases image <;> simp [BlsG2Double.RISCV64.Image.addr,Image.addr,BlsG2Double.RISCV64.anchor,
-        BlsFp2Mul.RISCV64.Image.addr,cpuPC]
-    | addition image =>
-      cases image <;> simp [BlsG2Double.RISCV64.Image.addr,Image.addr,BlsG2Double.RISCV64.anchor,
-        BlsFp2Add.RISCV64.Image.addr,BlsFp2Add.RISCV64.calleeAddr,cpuPC]
-    | subtract image =>
-      cases image <;> simp [BlsG2Double.RISCV64.Image.addr,Image.addr,BlsG2Double.RISCV64.anchor,
-        BlsFp2Sub.RISCV64.Image.addr,BlsFp2Sub.RISCV64.calleeAddr,cpuPC]
-    | square image =>
-      cases image <;> simp [BlsG2Double.RISCV64.Image.addr,Image.addr,BlsG2Double.RISCV64.anchor,
-        BlsFp2Square.RISCV64.Image.addr,cpuPC]
+    exact double_image_addr cpuPC which
   have extent (which : BlsG2Double.RISCV64.Image) :
       BlsG2Double.RISCV64.extent cpu which = RISCV64.extent c.cpu (.child which) := by
     unfold BlsG2Double.RISCV64.extent RISCV64.extent
@@ -107,7 +104,7 @@ noncomputable def doubleInvocation {base : Addr} (c : Invocation base) {s : CPU}
   have perms : BlsG2Double.RISCV64.scopeAt cpu = scope := rfl
   have wS : WriteWindow (BlsG2Double.RISCV64.stackRegion cpu) s.mem := by
     rw [stack]
-    exact fun off a h => ready.context.grants _ (write_slice c.writeStack 656 800 (by decide) (by change _ ≤ 2624; decide) off a h)
+    exact fun off a h => ready.context.grants _ (write_slice c.writeStack 560 896 (by decide) (by change _ ≤ 2624; decide) off a h)
   have wD : WriteWindow (pointRegion (BlsG2Double.RISCV64.layout cpu).destination) s.mem := by
     rw [target,double_output_slice]
     exact fun off a h => ready.context.grants _ (write_slice c.writeStack 1456 288 (by decide) (by change _ ≤ 2624; decide) off a h)
@@ -134,6 +131,21 @@ noncomputable def doubleInvocation {base : Addr} (c : Invocation base) {s : CPU}
   refine {
     cpu := cpu, pc := ready.pc, placed := placement, permissions := restricted_scope _ _,
     sourceValid := fitL, outputValid := fitD, stackValid := fitS,
+    arithmeticValid := fun op => (table op).symm ▸ c.arithmeticValid op
+    stackArithmetic := fun op p h => c.stackArithmetic op p ⟨insideS p h.1, table op ▸ h.2⟩
+    outArithmetic := fun op p h => c.stackArithmetic op p ⟨insideD p h.1, table op ▸ h.2⟩
+    readArithmetic := by
+      intro op
+      apply restrict_reads (scope := scope) ((table op).symm ▸ c.arithmeticValid op) _ (fun p h => .inl (.inr (.inl ⟨op,h⟩)))
+      change BlsFp6Mul.RISCV64.ReadWindow (BlsG2Double.RISCV64.arithmeticPool cpu op) s.mem
+      rw [table op]
+      exact fun off a h => ready.context.grants _ (c.readArithmetic op off a h)
+    arithmeticModulus := by
+      intro op
+      rw [table op]
+      change readWords (restrictMem scope s.mem) _ = _
+      rw [BlsFp6Mul.RISCV64.default_view_read_words]
+      exact ready.context.arithmetic op
     poolValid := fitPool, codeValid := fun image => extent image ▸ c.codeValid (.child image),
     stackSource := ?_, stackOutput := ?_, stackPool := ?_, stackCode := ?_, outPool := ?_, outCode := ?_,
     aliases := ?_, readSource := ?_, readStack := ?_, readPool := ?_, writeStack := ?_, writeOutput := ?_,
@@ -151,19 +163,16 @@ noncomputable def doubleInvocation {base : Addr} (c : Invocation base) {s : CPU}
     exact fun p h => c.stackPool p ⟨insideD p h.1,h.2⟩
   · intro image p h
     exact c.stackCode (.child image) p ⟨insideD p h.1,extent image ▸ h.2⟩
-  · apply Or.inr
-    exact fun p h => c.stackSource false p ⟨insideD p h.1,(source ▸ h.2 : (pointRegion (layout c.cpu).first).Contains p)⟩
+  · exact fun p h => c.stackSource false p ⟨insideD p h.1,(source ▸ h.2 : (pointRegion (layout c.cpu).first).Contains p)⟩
   · apply restrict_reads (scope := scope) fitL
     · rw [source]
       exact fun off a h => ready.context.grants _ (c.readSource false off a h)
     · intro p h
-      by_cases w : (pointRegion (BlsG2Double.RISCV64.layout cpu).destination).Contains p
-      · exact .inr (.inl w)
-      · exact .inl (.inr (.inr ⟨h,w⟩))
+      exact .inl (.inr (.inr h))
   · apply restrict_reads (scope := scope) fitS _ (fun p h => .inr (.inr h))
     rw [stack]
-    exact fun off a h => ready.context.grants _ (read_slice c.readStack 656 800 (by decide) (by change _ ≤ 2624; decide) off a h)
-  · apply restrict_reads (scope := scope) fitPool _ (fun p h => .inl (.inr (.inl h)))
+    exact fun off a h => ready.context.grants _ (read_slice c.readStack 560 896 (by decide) (by change _ ≤ 2624; decide) off a h)
+  · apply restrict_reads (scope := scope) fitPool _ (fun p h => .inl (.inr (.inl ⟨.multiply,h⟩)))
     rw [pool]
     exact fun off a h => ready.context.grants _ (c.readPool off a h)
   · exact restrict_writes (scope := scope) fitS wS (fun p h => .inr h)
@@ -171,11 +180,11 @@ noncomputable def doubleInvocation {base : Addr} (c : Invocation base) {s : CPU}
   · change (s.reg 2).toNat % 16 = 0
     rw [ready.stack]
     exact work_alignment c
-  · change (s.reg 10).toNat % 8 = 0
+  · change (s.reg 11).toNat % 8 = 0
     rw [ready.dst,← Nat.mod_mod_of_dvd _ (by decide : 8 ∣ 16),work_alignment c]
   · intro i
     unfold BlsG2Double.inputValue
-    change (BlsFp6Neg.readFp2 (restrictMem scope s.mem) (s.reg 11+BitVec.ofNat 64 (96 * i.val))).canonical
+    change (BlsFp6Neg.readFp2 (restrictMem scope s.mem) (s.reg 10+BitVec.ofNat 64 (96 * i.val))).canonical
     rw [BlsFp6Mul.RISCV64.view_read_coefficients,ready.src]
     exact ready.canonical i
   · rw [pool]
@@ -204,20 +213,7 @@ private theorem double_reanchor {start anchor before after : CPU} {trace : List 
   | nil st => exact .nil st
   | segment image head _ ih =>
     have address : image.addr start = image.addr anchor := by
-      cases image with
-      | wrapper => exact pc
-      | multiply i =>
-        cases i <;> simp [BlsG2Double.RISCV64.Image.addr,BlsG2Double.RISCV64.anchor,
-          BlsFp2Mul.RISCV64.Image.addr,pc]
-      | square i =>
-        cases i <;> simp [BlsG2Double.RISCV64.Image.addr,BlsG2Double.RISCV64.anchor,
-          BlsFp2Square.RISCV64.Image.addr,pc]
-      | addition i =>
-        cases i <;> simp [BlsG2Double.RISCV64.Image.addr,BlsG2Double.RISCV64.anchor,
-          BlsFp2Add.RISCV64.Image.addr,BlsFp2Add.RISCV64.calleeAddr,pc]
-      | subtract i =>
-        cases i <;> simp [BlsG2Double.RISCV64.Image.addr,BlsG2Double.RISCV64.anchor,
-          BlsFp2Sub.RISCV64.Image.addr,BlsFp2Sub.RISCV64.calleeAddr,pc]
+      exact double_image_addr pc image
     exact .segment image (address ▸ head) ih
 
 theorem run_double {base : Addr} (c : Invocation base) {s : CPU} (ready : AtDouble c s) :
@@ -234,8 +230,8 @@ theorem run_double {base : Addr} (c : Invocation base) {s : CPU} (ready : AtDoub
   have regs := caller.saved
   rw [viewed] at pc sp regs
   have value := numerical.value
-  change pointValue small.mem (s.reg 10) =
-    BlsG2Double.reference (readPoint (restrictMem scope s.mem) (s.reg 11)) at value
+  change pointValue small.mem (s.reg 11) =
+    BlsG2Double.reference (readPoint (restrictMem scope s.mem) (s.reg 10)) at value
   rw [viewed,view_mem] at value
   simp only [pointValue,readPoint,BlsFp6Mul.RISCV64.view_read_coefficients,ready.dst,ready.src] at value ⊢
   refine ⟨out,trace,small,path,route,⟨value,pc,sp.trans ready.stack,regs,?_⟩⟩
@@ -243,7 +239,7 @@ theorem run_double {base : Addr} (c : Invocation base) {s : CPU} (ready : AtDoub
   apply frame p
   intro hit
   rcases hit with dst | stack
-  · change (pointRegion (s.reg 10)).Contains p at dst
+  · change (pointRegion (s.reg 11)).Contains p at dst
     rw [ready.dst] at dst
     exact outsideDouble dst
   · exact outsideStack stack
