@@ -20928,6 +20928,261 @@
     ],
     "riscv64_sail": "Crypto.BlsFinalExponentiation.RISCV64.bls_final_exponentiation.equal"
   },
+  "bls_eth_aggregate_pubkeys_equal": {
+    "proof_id": "equal",
+    "targets": {
+      "linux-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_bls_eth_aggregate_pubkeys"
+        ],
+        "statement_modules": {
+          "crypto_bls_eth_aggregate_pubkeys": "lean/Proofs/BlsEthAggregatePubkeys/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_eth_aggregate_pubkeys": "Crypto.BlsEthAggregatePubkeys.ARM64.bls_eth_aggregate_pubkeys.equal"
+        },
+        "stack_bytes": 3408,
+        "step_bound": {
+          "fixed": 233057,
+          "per_key": 8569071
+        }
+      },
+      "linux-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_bls_eth_aggregate_pubkeys"
+        ],
+        "statement_modules": {
+          "crypto_bls_eth_aggregate_pubkeys": "lean/Proofs/BlsEthAggregatePubkeys/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_bls_eth_aggregate_pubkeys": "Crypto.BlsEthAggregatePubkeys.X86_64.bls_eth_aggregate_pubkeys.equal"
+        },
+        "stack_bytes": 3216,
+        "step_bound": {
+          "fixed": 504065,
+          "per_key": 11704766
+        }
+      },
+      "linux-riscv64": {
+        "abi": "RV64GC LP64D",
+        "entries": [
+          "crypto_bls_eth_aggregate_pubkeys"
+        ],
+        "statement_modules": {
+          "crypto_bls_eth_aggregate_pubkeys": "lean/Proofs/BlsEthAggregatePubkeys/RISCVEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_eth_aggregate_pubkeys": "Crypto.BlsEthAggregatePubkeys.RISCV64.bls_eth_aggregate_pubkeys.equal"
+        },
+        "compressed_return_fetch_suffix_hex": "0100",
+        "stack_bytes": 3520,
+        "step_bound": {
+          "fixed": 505688,
+          "per_key": 16664737
+        }
+      },
+      "windows-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_bls_eth_aggregate_pubkeys"
+        ],
+        "statement_modules": {
+          "crypto_bls_eth_aggregate_pubkeys": "lean/Proofs/BlsEthAggregatePubkeys/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_eth_aggregate_pubkeys": "Crypto.BlsEthAggregatePubkeys.ARM64.bls_eth_aggregate_pubkeys.equal"
+        },
+        "stack_bytes": 3408,
+        "step_bound": {
+          "fixed": 233057,
+          "per_key": 8569071
+        }
+      },
+      "windows-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_bls_eth_aggregate_pubkeys"
+        ],
+        "statement_modules": {
+          "crypto_bls_eth_aggregate_pubkeys": "lean/Proofs/BlsEthAggregatePubkeys/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_bls_eth_aggregate_pubkeys": "Crypto.BlsEthAggregatePubkeys.X86_64.bls_eth_aggregate_pubkeys.equal"
+        },
+        "stack_bytes": 3216,
+        "step_bound": {
+          "fixed": 504065,
+          "per_key": 11704766
+        }
+      },
+      "macos-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_bls_eth_aggregate_pubkeys"
+        ],
+        "statement_modules": {
+          "crypto_bls_eth_aggregate_pubkeys": "lean/Proofs/BlsEthAggregatePubkeys/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_eth_aggregate_pubkeys": "Crypto.BlsEthAggregatePubkeys.ARM64.bls_eth_aggregate_pubkeys.equal"
+        },
+        "stack_bytes": 3408,
+        "step_bound": {
+          "fixed": 233057,
+          "per_key": 8569071
+        }
+      },
+      "macos-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_bls_eth_aggregate_pubkeys"
+        ],
+        "statement_modules": {
+          "crypto_bls_eth_aggregate_pubkeys": "lean/Proofs/BlsEthAggregatePubkeys/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_bls_eth_aggregate_pubkeys": "Crypto.BlsEthAggregatePubkeys.X86_64.bls_eth_aggregate_pubkeys.equal"
+        },
+        "stack_bytes": 3216,
+        "step_bound": {
+          "fixed": 504065,
+          "per_key": 11704766
+        }
+      },
+      "linux-arm64-sha": {
+        "abi": "AAPCS64 accelerated",
+        "entries": [
+          "crypto_bls_eth_aggregate_pubkeys"
+        ],
+        "statement_modules": {
+          "crypto_bls_eth_aggregate_pubkeys": "lean/Proofs/BlsEthAggregatePubkeys/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_eth_aggregate_pubkeys": "Crypto.BlsEthAggregatePubkeys.ARM64.bls_eth_aggregate_pubkeys.equal"
+        },
+        "stack_bytes": 3408,
+        "step_bound": {
+          "fixed": 233057,
+          "per_key": 8569071
+        }
+      },
+      "linux-x86_64-sha": {
+        "abi": "System V AMD64 accelerated",
+        "entries": [
+          "crypto_bls_eth_aggregate_pubkeys"
+        ],
+        "statement_modules": {
+          "crypto_bls_eth_aggregate_pubkeys": "lean/Proofs/BlsEthAggregatePubkeys/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_bls_eth_aggregate_pubkeys": "Crypto.BlsEthAggregatePubkeys.X86_64.bls_eth_aggregate_pubkeys.equal"
+        },
+        "stack_bytes": 3216,
+        "step_bound": {
+          "fixed": 502733,
+          "per_key": 8278640
+        }
+      },
+      "windows-arm64-sha": {
+        "abi": "AAPCS64 accelerated",
+        "entries": [
+          "crypto_bls_eth_aggregate_pubkeys"
+        ],
+        "statement_modules": {
+          "crypto_bls_eth_aggregate_pubkeys": "lean/Proofs/BlsEthAggregatePubkeys/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_eth_aggregate_pubkeys": "Crypto.BlsEthAggregatePubkeys.ARM64.bls_eth_aggregate_pubkeys.equal"
+        },
+        "stack_bytes": 3408,
+        "step_bound": {
+          "fixed": 233057,
+          "per_key": 8569071
+        }
+      },
+      "windows-x86_64-sha": {
+        "abi": "System V AMD64 accelerated",
+        "entries": [
+          "crypto_bls_eth_aggregate_pubkeys"
+        ],
+        "statement_modules": {
+          "crypto_bls_eth_aggregate_pubkeys": "lean/Proofs/BlsEthAggregatePubkeys/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_bls_eth_aggregate_pubkeys": "Crypto.BlsEthAggregatePubkeys.X86_64.bls_eth_aggregate_pubkeys.equal"
+        },
+        "stack_bytes": 3216,
+        "step_bound": {
+          "fixed": 502733,
+          "per_key": 8278640
+        }
+      },
+      "macos-arm64-sha": {
+        "abi": "AAPCS64 accelerated",
+        "entries": [
+          "crypto_bls_eth_aggregate_pubkeys"
+        ],
+        "statement_modules": {
+          "crypto_bls_eth_aggregate_pubkeys": "lean/Proofs/BlsEthAggregatePubkeys/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_eth_aggregate_pubkeys": "Crypto.BlsEthAggregatePubkeys.ARM64.bls_eth_aggregate_pubkeys.equal"
+        },
+        "stack_bytes": 3408,
+        "step_bound": {
+          "fixed": 233057,
+          "per_key": 8569071
+        }
+      },
+      "macos-x86_64-sha": {
+        "abi": "System V AMD64 accelerated",
+        "entries": [
+          "crypto_bls_eth_aggregate_pubkeys"
+        ],
+        "statement_modules": {
+          "crypto_bls_eth_aggregate_pubkeys": "lean/Proofs/BlsEthAggregatePubkeys/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_bls_eth_aggregate_pubkeys": "Crypto.BlsEthAggregatePubkeys.X86_64.bls_eth_aggregate_pubkeys.equal"
+        },
+        "stack_bytes": 3216,
+        "step_bound": {
+          "fixed": 502733,
+          "per_key": 8278640
+        }
+      }
+    },
+    "reference": {
+      "entry": "Crypto.BlsEthAggregatePubkeys.reference",
+      "modules": [
+        "lean/Reference/BlsEthAggregatePubkeys.lean",
+        "lean/Reference/BlsAggregateKeys.lean",
+        "lean/Reference/BlsG1Compress.lean",
+        "lean/Reference/BlsKeyValidatePoint.lean",
+        "lean/Imports/ethlib/EthLib/Cryptography/Bls/Signatures.lean"
+      ],
+      "upstream_entry": "EthLib.Cryptography.Bls.Signatures.ethAggregatePubkeys",
+      "ethlib_commit": "784bccaf1632af158cbe8fd7c056137cfd6c47b8",
+      "word_layout": "Read the public list header and its 48-byte compressed keys. On success write the canonical 48-byte compressed public key."
+    },
+    "image": "lean/Models/BlsEthAggregatePubkeysImage.lean",
+    "artifact_check": "tests/runner/check_bls_eth_aggregate_pubkeys_linked_images.py",
+    "vector_generator": "tests/runner/lean/BlsEthAggregatePubkeysVectors.lean",
+    "runtime_binding": "The caller protects the readable list, separate writable 48-byte result and exclusive stack. The loader must preserve both linked callees, call displacements and fetch windows. The empty list returns 9 and an invalid key returns 5, both with the output unchanged. Success returns zero and writes the exact EthLib aggregate encoding.",
+    "expected_manifest_variable": "BLS_ETH_AGGREGATE_PUBKEYS_EXPECTED_MANIFEST_B64",
+    "expected_manifest_sha256_variable": "BLS_ETH_AGGREGATE_PUBKEYS_EXPECTED_MANIFEST_SHA256",
+    "checked_targets_evidence": "build/verification/checked-equal-bls-eth-aggregate-pubkeys.json",
+    "expected_statement": "tests/runner/lean/ExpectedBlsEthAggregatePubkeys.lean",
+    "arm64_fpcr": [
+      "Crypto.BlsEthAggregatePubkeys.ARM64.FramedSchedule.preservesFPCR",
+      "Crypto.BlsEthAggregatePubkeys.ARM64.referenceWithFPCR",
+      "Crypto.BlsEthAggregatePubkeys.ARM64.pairedWithFPCR"
+    ],
+    "riscv64_sail": "Crypto.BlsEthAggregatePubkeys.RISCV64.Execution",
+    "riscv64_serial": "Crypto.BlsEthAggregatePubkeys.RISCV64.serial"
+  },
   "bls_aggregate_keys_equal": {
     "proof_id": "equal",
     "targets": {

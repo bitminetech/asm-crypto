@@ -453,6 +453,14 @@ crypto_bls_eth_aggregate_pubkeys(public_keys, public_key) -> status
 - Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
 - Argument order: `public_keys`, `public_key`.
 
+### Reference
+
+[The Lean reference](../../lean/Reference/BlsEthAggregatePubkeys.lean) calls EthLib `Signatures.ethAggregatePubkeys` at `784bccaf1632af158cbe8fd7c056137cfd6c47b8`. The empty list returns status 9. An invalid key returns status 5. Both failures preserve every output byte.
+
+### Proofs
+
+The [`equal` declarations](../../lean/Proofs/BlsEthAggregatePubkeysEqual.lean) and [expected statements](../../tests/runner/lean/ExpectedBlsEthAggregatePubkeys.lean) cover seven targets and six accelerated profiles. The [linked image check](../../tests/runner/check_bls_eth_aggregate_pubkeys_linked_images.py) binds the wrapper, key aggregation, G1 compression and the RISC-V fetch suffix. The loader must preserve these bytes and their relative addresses. At fixed public keys, header, addresses, return link and profile, paired calls have identical instruction and memory-access traces.
+
 ## Function `crypto_bls_eth_fast_aggregate_verify`
 
 The fast aggregate check of Ethereum: an empty key list passes exactly with the signature of the point at infinity (`ethFastAggregateVerify`).

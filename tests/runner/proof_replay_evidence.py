@@ -256,6 +256,12 @@ RECIPES = {
         "tests/runner/lean/BlsFinalExponentiationVectors.lean",
         "tests/runner/lean/CheckBlsFinalExponentiation.lean",
     ),
+    "bls-eth-aggregate-pubkeys": (
+        "Proofs.BlsEthAggregatePubkeysEqual",
+        "tests/runner/lean/ExpectedBlsEthAggregatePubkeys.lean",
+        "tests/runner/lean/BlsEthAggregatePubkeysVectors.lean",
+        "tests/runner/lean/CheckBlsEthAggregatePubkeys.lean",
+    ),
     "bls-aggregate-keys": (
         "Proofs.BlsAggregateKeysEqual",
         "tests/runner/lean/ExpectedBlsAggregateKeys.lean",
