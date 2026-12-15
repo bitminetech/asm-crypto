@@ -10,7 +10,7 @@ variable [FeatureProfile]
 open X86 Crypto.Baseline
 open Crypto.X86_64 (Event byteView byteView_read64)
 open Crypto.X86_64.Linked (LinkedReplay)
-open Crypto.BlsFp2SignBit.X86_64 (childAuthority child_scoped)
+open Crypto.BlsFp2SignBit.X86_64.StandardCall (childAuthority child_scoped)
 open Crypto.BlsFpMul.X86_64 (Readable readLimbs modulusAddress)
 open Crypto.BlsFp6Mul.X86_64 (byte_from_cells)
 open Crypto.HMACSHA256 (regionSlice regionSlice_valid regionSlice_inside regionSlices_disjoint frame_base_end)

@@ -10,7 +10,7 @@ open X86 Crypto.Baseline
 open Crypto.X86_64 (Event savedReg)
 open Crypto.X86_64.Linked (LinkedReplay)
 open Crypto.HMACSHA256 (regionSlice regionSlice_inside regionSlice_valid regionSlices_disjoint frame_base_end)
-open Crypto.BlsFp2SignBit.X86_64 (childAuthority child_scoped)
+open Crypto.BlsFp2SignBit.X86_64.StandardCall (childAuthority child_scoped)
 open Crypto.BlsFpNeg (ofLE_words)
 open Crypto.BlsFpMul.X86_64 (readLimbs)
 

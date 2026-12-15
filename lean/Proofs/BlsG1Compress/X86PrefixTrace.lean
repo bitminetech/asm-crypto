@@ -9,7 +9,7 @@ open Crypto.ChaCha20.X86_64 (execute fromReg)
 open Crypto.Poly1305.X86_64 (callerEnter enteredCaller caller_enter_execution entered_caller_state execute_append)
 open Crypto.AES128CTR.X86_64 (observations ctrAccesses caller_enter_public)
 open Crypto.BlsFp2Sgn0.X86_64 (foldWord)
-open Crypto.BlsFp2SignBit.X86_64 (fold_effect reduceOne)
+open Crypto.BlsFp2SignBit.X86_64.StandardCall (fold_effect reduceOne)
 
 private theorem capture_agrees (s : Cpu) : wrapperEvents capture s = observations capture s := by
   apply observe_agrees

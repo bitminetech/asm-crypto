@@ -11,7 +11,7 @@ open Crypto.X86_64 (Event savedReg)
 open Crypto.X86_64.Linked (LinkedReplay)
 open Crypto.HMACSHA256 (regionSlice regionSlice_inside regionSlice_valid regionSlices_disjoint regionSlice_subset)
 open Crypto.ARM64.Imported (caller_region_contains_offset address_reconstruct)
-open Crypto.BlsFp2SignBit.X86_64 (childAuthority child_scoped)
+open Crypto.BlsFp2SignBit.X86_64.StandardCall (childAuthority child_scoped)
 open Crypto.BlsFpMul.X86_64 (readLimbs)
 
 local notation "SignInv" => Crypto.BlsFpSignBit.X86_64.ADX.Invocation

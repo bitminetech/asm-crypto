@@ -1,3 +1,4 @@
+import Proofs.BlsFp2SignBit.X86Authority
 import Proofs.BlsFp2SignBit.X86Select
 import Proofs.BlsFpSignBit.X86Linked
 
@@ -71,14 +72,6 @@ def family (base : Val) : Family Image where
     | sign r => exact (Crypto.BlsFpSignBit.X86_64.family (signBase base)).observes_overlay r s m i
   memory_effect := Form.memory_effect base
   platform := Form.platform base
-
-def childAuthority (parent : Authority) (scope : BorrowScope) : Authority where
-  readable p := parent.readable p ∧ scope.protected p
-  writable p := parent.writable p ∧ scope.exclusive p
-  executable p := parent.executable p ∧ scope.protected p
-
-theorem child_scoped (parent : Authority) (scope : BorrowScope) : ScopedAuthority scope (childAuthority parent scope) :=
-  ⟨fun _ h => h.2, fun _ h => h.2, fun _ h => h.2⟩
 
 private theorem parent_grants {parent : Authority} {scope : BorrowScope} {s : Cpu} {i : Instr} {data : List DataAccess}
     (g : PermittedAccesses (childAuthority parent scope) s i data) : PermittedAccesses parent s i data := by

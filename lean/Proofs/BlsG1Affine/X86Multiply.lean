@@ -10,7 +10,7 @@ set_option maxHeartbeats 6000000
 open X86 Crypto.Baseline
 open Crypto.ChaCha20.X86_64 (execute)
 open Crypto.X86_64 (Event byteView savedReg)
-open Crypto.BlsFp2SignBit.X86_64 (childAuthority child_scoped)
+open Crypto.BlsFp2SignBit.X86_64.StandardCall (childAuthority child_scoped)
 open Crypto.HMACSHA256 (regionSlice regionSlice_valid regionSlice_inside)
 open Crypto.ARM64.Imported (caller_outside_delta)
 open Crypto.BlsFp2Inverse.X86_64 (limbs_view)

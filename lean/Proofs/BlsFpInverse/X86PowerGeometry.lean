@@ -1,5 +1,5 @@
 import Proofs.BlsFpInverse.X86Prelude
-import Proofs.BlsFp2SignBit.X86Linked
+import Proofs.BlsFp2SignBit.X86Authority
 
 namespace Crypto.BlsFpInverse.X86_64
 

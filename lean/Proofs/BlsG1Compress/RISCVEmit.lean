@@ -43,8 +43,8 @@ theorem head_mask {base : Addr} (c : Invocation base) : (headEnd c.cpu).reg 19#5
   change (marked (scanned (scanReady (captured c.cpu)))).reg 19#5 = _
   rw [(mark_effect _).mask, scan.aggregate, setup.memory, setup.cursor, setup.acc, cap.input]
   have scanZ (m : Crypto.RISCV64.Memory) (p : Addr) :
-      Crypto.BlsFp2SignBit.RISCV64.reduceWords m p 0#64 6 = (readLimbs m p).orReduce := by
-    simp only [Crypto.BlsFp2SignBit.RISCV64.reduceWords, readLimbs, Words.orReduce, BitVec.zero_or,
+      Crypto.BlsFp2SignBit.RISCV64.StandardCall.reduceWords m p 0#64 6 = (readLimbs m p).orReduce := by
+    simp only [Crypto.BlsFp2SignBit.RISCV64.StandardCall.reduceWords, readLimbs, Words.orReduce, BitVec.zero_or,
       BitVec.add_assoc, BitVec.or_assoc]
     rfl
   rw [scanZ, show c.cpu.reg 10#5 = (input c.cpu).base by rfl, limbs, infinity_agrees _ c.canonical]

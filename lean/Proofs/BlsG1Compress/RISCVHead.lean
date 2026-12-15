@@ -1,5 +1,5 @@
 import Proofs.BlsG1Compress.RISCVScanReplay
-import Proofs.BlsFp2Sgn0.RISCVEntry
+import Proofs.BlsFpMul.RISCVExit
 
 namespace Crypto.BlsG1Compress.RISCV64
 
@@ -73,9 +73,9 @@ theorem scan_prepared (s : CPU) : ScanStart s (scanReady s) := by
     Crypto.HMACSHA256.RISCV64.Op.step, Crypto.RISCV64.Instruction.step, Crypto.RISCV64.reg_put,
     Crypto.RISCV64.pc_put, Crypto.RISCV64.pc_advance, Crypto.RISCV64.reg_advance, reg_zero, BitVec.add_assoc]
 
-theorem scan_finished (s : CPU) : Crypto.BlsFp2SignBit.RISCV64.Reduction (scanReady s) (scanned (scanReady s)) 6 := by
+theorem scan_finished (s : CPU) : Crypto.BlsFp2SignBit.RISCV64.StandardCall.Reduction (scanReady s) (scanned (scanReady s)) 6 := by
   rw [scanned, same_loop]
-  exact Crypto.BlsFp2SignBit.RISCV64.fold_effect _ 6 (by decide) (scan_prepared s).count
+  exact Crypto.BlsFp2SignBit.RISCV64.StandardCall.fold_effect _ 6 (by decide) (scan_prepared s).count
 
 structure MarkFacts (s t : CPU) : Prop where
   mask : t.reg 19#5 = if s.reg 5#5 = 0#64 then 192#64 else 128#64

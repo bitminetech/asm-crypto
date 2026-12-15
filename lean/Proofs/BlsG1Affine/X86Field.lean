@@ -1,5 +1,5 @@
 import Proofs.BlsG1Affine.X86Linked
-import Proofs.BlsFp2SignBit.X86Linked
+import Proofs.BlsFp2SignBit.X86StandardLinked
 
 namespace Crypto.BlsG1Affine.X86_64
 
@@ -78,7 +78,7 @@ private theorem field_power_path {fast : Bool} {start s out : Cpu} {authority : 
     exact (field_multiply_adx (start := start) first).append subpath
 
 theorem field_widen {start s out : Cpu} {authority : Authority} {scope : BorrowScope} {events : List Event}
-    (run : LinkedReplay (fieldFamily start) (Crypto.BlsFp2SignBit.X86_64.childAuthority authority scope) s events out) :
+    (run : LinkedReplay (fieldFamily start) (Crypto.BlsFp2SignBit.X86_64.StandardCall.childAuthority authority scope) s events out) :
     LinkedReplay (fieldFamily start) authority s events out := by
   induction run with
   | nil => exact .nil _

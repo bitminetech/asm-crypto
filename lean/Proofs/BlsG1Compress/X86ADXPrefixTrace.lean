@@ -9,7 +9,7 @@ open Crypto.ChaCha20.X86_64 (execute fromReg)
 open Crypto.Poly1305.X86_64 (callerEnter enteredCaller caller_enter_execution entered_caller_state execute_append)
 open Crypto.AES128CTR.X86_64 (observations ctrAccesses caller_enter_public)
 open Crypto.BlsFp2Sgn0.X86_64 (foldWord)
-open Crypto.BlsFp2SignBit.X86_64 (fold_effect reduceOne)
+open Crypto.BlsFp2SignBit.X86_64.StandardCall (fold_effect reduceOne)
 
 theorem observe_agrees (ops : List Instr) (s : Cpu)
     (shape : ∀ i ∈ ops, ∀ q, Crypto.P256.ModAdd.X86_64.dataAccesses q i = ctrAccesses q i) :

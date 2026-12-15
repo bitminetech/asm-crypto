@@ -2,7 +2,7 @@ import Proofs.BlsG1Compress.X86Fragments
 import Proofs.BlsG1Affine.X86Paired
 import Proofs.BlsFpToBytes.X86ADXEqual
 import Proofs.BlsFpSignBit.X86ADXEqual
-import Proofs.BlsFp2SignBit.X86Linked
+import Proofs.BlsFp2SignBit.X86StandardLinked
 
 namespace Crypto.BlsG1Compress.X86_64.ADX
 
@@ -15,7 +15,7 @@ open Crypto.ARM64.Imported (DataAccess)
 open Crypto.X86_64 (Event MemoryEffect ReadsAgree ObservedByte platformState)
 open Crypto.X86_64.Linked (Family LinkedReplay)
 open Crypto.HMACSHA256.X86_64 (PermittedAccesses)
-open Crypto.BlsFp2SignBit.X86_64 (childAuthority)
+open Crypto.BlsFp2SignBit.X86_64.StandardCall (childAuthority)
 
 inductive Image where
   | wrapper

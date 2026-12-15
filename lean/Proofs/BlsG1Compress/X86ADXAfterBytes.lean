@@ -12,7 +12,7 @@ open Crypto.X86_64 (Event savedReg)
 open Crypto.X86_64.Linked (LinkedReplay)
 open Crypto.HMACSHA256 (regionSlice regionSlice_inside regionSlice_valid regionSlices_disjoint)
 open Crypto.ARM64.Imported (caller_region_contains_offset)
-open Crypto.BlsFp2SignBit.X86_64 (childAuthority)
+open Crypto.BlsFp2SignBit.X86_64.StandardCall (childAuthority)
 open Crypto.BlsFpMul.X86_64 (readLimbs)
 
 local notation "bytesIn" => Crypto.BlsFpToBytes.X86_64.ADX.inputRegion

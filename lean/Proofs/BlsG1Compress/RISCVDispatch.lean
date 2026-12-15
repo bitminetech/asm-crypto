@@ -1,5 +1,5 @@
 import Proofs.BlsG1Compress.RISCVProgram
-import Proofs.BlsFp2Sgn0.RISCVBody
+import Proofs.BlsFp2Sgn0.RISCVExecute
 
 namespace Crypto.BlsG1Compress.RISCV64
 
