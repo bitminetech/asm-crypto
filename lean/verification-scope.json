@@ -15935,6 +15935,187 @@
     "arm64_fpcr": "Every scheduled scalar instruction carries the incoming FPCR through FramedInitSchedule.",
     "riscv64_sail": "Crypto.Ed25519.ScalarMul.RISCV64.Standard.sailTransfer with secp256k1Layout"
   },
+  "secp256k1_point_affine_equal": {
+    "proof_id": "equal",
+    "targets": {
+      "linux-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_secp256k1_point_affine"
+        ],
+        "statement_modules": {
+          "crypto_secp256k1_point_affine": "lean/Proofs/Secp256k1PointAffine.lean"
+        },
+        "theorems": {
+          "crypto_secp256k1_point_affine": "Crypto.Secp256k1.PointAffine.ARM64.secp256k1_point_affine.equal"
+        }
+      },
+      "linux-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_secp256k1_point_affine"
+        ],
+        "statement_modules": {
+          "crypto_secp256k1_point_affine": "lean/Proofs/Secp256k1PointAffine.lean"
+        },
+        "theorems": {
+          "crypto_secp256k1_point_affine": "Crypto.Secp256k1.PointAffine.X86_64.secp256k1_point_affine.equal"
+        }
+      },
+      "linux-riscv64": {
+        "abi": "RV64GC LP64D",
+        "entries": [
+          "crypto_secp256k1_point_affine"
+        ],
+        "statement_modules": {
+          "crypto_secp256k1_point_affine": "lean/Proofs/Secp256k1PointAffine.lean"
+        },
+        "theorems": {
+          "crypto_secp256k1_point_affine": "Crypto.Secp256k1.PointAffine.RISCV64.secp256k1_point_affine.equal"
+        }
+      },
+      "windows-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_secp256k1_point_affine"
+        ],
+        "statement_modules": {
+          "crypto_secp256k1_point_affine": "lean/Proofs/Secp256k1PointAffine.lean"
+        },
+        "theorems": {
+          "crypto_secp256k1_point_affine": "Crypto.Secp256k1.PointAffine.ARM64.secp256k1_point_affine.equal"
+        }
+      },
+      "windows-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_secp256k1_point_affine"
+        ],
+        "statement_modules": {
+          "crypto_secp256k1_point_affine": "lean/Proofs/Secp256k1PointAffine.lean"
+        },
+        "theorems": {
+          "crypto_secp256k1_point_affine": "Crypto.Secp256k1.PointAffine.X86_64.secp256k1_point_affine.equal"
+        }
+      },
+      "macos-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_secp256k1_point_affine"
+        ],
+        "statement_modules": {
+          "crypto_secp256k1_point_affine": "lean/Proofs/Secp256k1PointAffine.lean"
+        },
+        "theorems": {
+          "crypto_secp256k1_point_affine": "Crypto.Secp256k1.PointAffine.ARM64.secp256k1_point_affine.equal"
+        }
+      },
+      "macos-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_secp256k1_point_affine"
+        ],
+        "statement_modules": {
+          "crypto_secp256k1_point_affine": "lean/Proofs/Secp256k1PointAffine.lean"
+        },
+        "theorems": {
+          "crypto_secp256k1_point_affine": "Crypto.Secp256k1.PointAffine.X86_64.secp256k1_point_affine.equal"
+        }
+      },
+      "linux-arm64-sha": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_secp256k1_point_affine"
+        ],
+        "statement_modules": {
+          "crypto_secp256k1_point_affine": "lean/Proofs/Secp256k1PointAffine.lean"
+        },
+        "theorems": {
+          "crypto_secp256k1_point_affine": "Crypto.Secp256k1.PointAffine.ARM64.secp256k1_point_affine.equal"
+        }
+      },
+      "linux-x86_64-sha": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_secp256k1_point_affine"
+        ],
+        "statement_modules": {
+          "crypto_secp256k1_point_affine": "lean/Proofs/Secp256k1PointAffine.lean"
+        },
+        "theorems": {
+          "crypto_secp256k1_point_affine": "Crypto.Secp256k1.PointAffine.X86_64.secp256k1_point_affine.equal"
+        }
+      },
+      "windows-arm64-sha": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_secp256k1_point_affine"
+        ],
+        "statement_modules": {
+          "crypto_secp256k1_point_affine": "lean/Proofs/Secp256k1PointAffine.lean"
+        },
+        "theorems": {
+          "crypto_secp256k1_point_affine": "Crypto.Secp256k1.PointAffine.ARM64.secp256k1_point_affine.equal"
+        }
+      },
+      "windows-x86_64-sha": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_secp256k1_point_affine"
+        ],
+        "statement_modules": {
+          "crypto_secp256k1_point_affine": "lean/Proofs/Secp256k1PointAffine.lean"
+        },
+        "theorems": {
+          "crypto_secp256k1_point_affine": "Crypto.Secp256k1.PointAffine.X86_64.secp256k1_point_affine.equal"
+        }
+      },
+      "macos-arm64-sha": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_secp256k1_point_affine"
+        ],
+        "statement_modules": {
+          "crypto_secp256k1_point_affine": "lean/Proofs/Secp256k1PointAffine.lean"
+        },
+        "theorems": {
+          "crypto_secp256k1_point_affine": "Crypto.Secp256k1.PointAffine.ARM64.secp256k1_point_affine.equal"
+        }
+      },
+      "macos-x86_64-sha": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_secp256k1_point_affine"
+        ],
+        "statement_modules": {
+          "crypto_secp256k1_point_affine": "lean/Proofs/Secp256k1PointAffine.lean"
+        },
+        "theorems": {
+          "crypto_secp256k1_point_affine": "Crypto.Secp256k1.PointAffine.X86_64.secp256k1_point_affine.equal"
+        }
+      }
+    },
+    "reference": {
+      "entry": "Crypto.Secp256k1.PointAffine.reference",
+      "modules": [
+        "lean/Reference/Secp256k1PointAffine.lean",
+        "lean/Imports/ethlib/EthLib/Cryptography/Secp256k1/Field.lean",
+        "lean/Imports/ethlib/EthLib/Cryptography/Inverse.lean",
+        "lean/Imports/ethlib/EthLib/Cryptography/Word64.lean"
+      ],
+      "word_layout": "EthLib.Base.ByteOrder.ofLE",
+      "commit": "784bccaf1632af158cbe8fd7c056137cfd6c47b8"
+    },
+    "image": "lean/Models/Secp256k1PointAffineImage.lean",
+    "artifact_check": "tests/runner/check_secp256k1_point_affine_linked_images.py",
+    "runtime_binding": "The wrapper divides Montgomery X and Y by the common Montgomery Z using the pinned EthLib field inverse, mapping zero to zero. The 96-byte input is reduced and disjoint from the 64-byte output. Stack reservations are 336 bytes on ARM64, 344 including the return address on x86-64 and 400 on RV64. The checked images include all five callers, one power and three multiplication calls, both nested multiplication sites, field constants and the RV64 return fetch suffixes.",
+    "expected_manifest_variable": "SECP256K1_POINT_AFFINE_EXPECTED_MANIFEST_B64",
+    "expected_manifest_sha256_variable": "SECP256K1_POINT_AFFINE_EXPECTED_MANIFEST_SHA256",
+    "checked_targets_evidence": "build/verification/checked-equal-secp256k1-point-affine.json",
+    "expected_statement": "tests/runner/lean/ExpectedSecp256k1PointAffine.lean",
+    "arm64_fpcr": "Every scheduled scalar instruction carries the incoming FPCR through FramedSchedule.",
+    "riscv64_sail": "Crypto.Secp256k1.PointAffine.RISCV64.sailTransfer"
+  },
   "secp256k1_mod_pow_equal": {
     "proof_id": "equal",
     "targets": {

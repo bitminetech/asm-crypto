@@ -234,8 +234,8 @@ FUNCTION crypto_secp256k1_public_key
     add     x1, sp, #K_D
     add     x2, sp, #K_G
     bl      crypto_secp256k1_point_mul
-    add     x0, sp, #K_XY
-    add     x1, sp, #K_Q
+    add     x0, sp, #K_Q
+    add     x1, sp, #K_XY
     bl      crypto_secp256k1_point_affine
     ldr     x9, [sp, #K_XY + 32]
     and     x9, x9, #1
@@ -261,8 +261,8 @@ FUNCTION crypto_secp256k1_decompress
     mov     x1, x19
     bl      crypto_secp256k1_lift_x
     cbnz    x0, 9f
-    add     x0, sp, #96
-    mov     x1, sp
+    mov     x0, sp
+    add     x1, sp, #96
     bl      crypto_secp256k1_point_affine
     add     x15, sp, #96
     LOAD_LIMBS x15
@@ -306,8 +306,8 @@ FUNCTION crypto_secp256k1_ecdh
     add     x1, sp, #E_D
     add     x2, sp, #E_P
     bl      crypto_secp256k1_point_mul
-    add     x0, sp, #E_XY
-    add     x1, sp, #E_S
+    add     x0, sp, #E_S
+    add     x1, sp, #E_XY
     bl      crypto_secp256k1_point_affine
     ldr     x9, [sp, #E_XY + 32]
     and     x9, x9, #1
@@ -430,8 +430,8 @@ FUNCTION crypto_secp256k1_sign
     add     x1, sp, #S_K
     add     x2, sp, #S_G
     bl      crypto_secp256k1_point_mul
-    add     x0, sp, #S_XY
-    add     x1, sp, #S_R
+    add     x0, sp, #S_R
+    add     x1, sp, #S_XY
     bl      crypto_secp256k1_point_affine
     add     x15, sp, #S_XY                  /* r = x mod n */
     LOAD_LIMBS x15
@@ -571,8 +571,8 @@ FUNCTION crypto_secp256k1_verify
     add     x1, sp, #V_A
     add     x2, sp, #V_B
     bl      crypto_secp256k1_point_add
-    add     x0, sp, #V_XY
-    add     x1, sp, #V_C
+    add     x0, sp, #V_C
+    add     x1, sp, #V_XY
     bl      crypto_secp256k1_point_affine
     add     x15, sp, #V_XY
     LOAD_LIMBS x15
@@ -856,14 +856,14 @@ LOCAL_FUNCTION crypto_secp256k1_point_double
 END_FUNCTION crypto_secp256k1_point_double
 
 /*
- * crypto_secp256k1_point_affine(xy, point): x = X / Z and y = Y / Z as plain
+ * crypto_secp256k1_point_affine(point, xy) -> status: x = X / Z and y = Y / Z as plain
  * limbs at xy and xy + 32. The point at infinity gives 0, 0.
  * x19 xy, x20 point, x21 p record. 1 / Z at sp, 1 at sp + 32, decoded inverse at sp + 64.
  */
 LOCAL_FUNCTION crypto_secp256k1_point_affine
     ENTER   0, 96, 1
-    mov     x19, x0
-    mov     x20, x1
+    mov     x19, x1
+    mov     x20, x0
     adr     x21, 320f
     mov     x9, #1
     stp     x9, xzr, [sp, #32]

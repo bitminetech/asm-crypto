@@ -466,20 +466,24 @@ Computes x = X / Z and y = Y / Z as plain numbers.
 ### Signature
 
 ```
-crypto_secp256k1_point_affine(xy, point) -> nothing
+crypto_secp256k1_point_affine(point, xy) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `xy` | output | two `Number` values, x then y, plain |
 | `point` | input | `ProjectivePoint` |
+| `xy` | output | two `Number` values, x then y, plain |
+
+### Status
+
+- Status 0 for every reduced input, including Z = 0.
 
 ### Function does
 
 - Computes 1 / Z as Z^(p - 2) with `crypto_secp256k1_mod_pow`.
-- Gives 0 and 0 for the point at infinity.
+- Decodes the Montgomery inverse once, then multiplies X and Y by that plain inverse. A zero Z yields two zeros.
 
 ### Function never
 
@@ -488,14 +492,25 @@ crypto_secp256k1_point_affine(xy, point) -> nothing
 
 ### Limits
 
+- Each coordinate is reduced modulo p in Montgomery form. The 96-byte input and 64-byte output are disjoint.
 - Stack of its own: 128 bytes on x86-64 (return address included), 144 bytes on ARM64, 160 bytes on RISC-V.
 
 ### ABI
 
 - Role: L0.
 - Symbol: `crypto_secp256k1_point_affine`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6). It returns no status.
-- Argument order: `xy`, `point`.
+- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6). The final multiplication returns status 0.
+- Argument order: `point`, `xy`.
+
+### Reference
+
+The [Lean reference](../../lean/Reference/Secp256k1PointAffine.lean) uses the pinned EthLib secp256k1 field and Euclidean inverse. The common Montgomery scale cancels in both homogeneous quotients.
+
+### Proofs
+
+The [equal declarations](../../lean/Proofs/Secp256k1PointAffine.lean) and [expected statements](../../tests/runner/lean/ExpectedSecp256k1PointAffine.lean) cover all seven targets and six accelerated profiles. The [image check](../../tests/runner/check_secp256k1_point_affine_linked_images.py) binds all five callers, the exponentiation and multiplication bodies, their call targets, the constants and RISC-V return fetches.
+
+The caller supplies a read-only input and an exclusive output. Including nested calls, reserve 344 stack bytes on x86-64 including the return address, 336 on ARM64 and 400 on RV64. Keep the stack and output separate from the point, code, constants and each other. The caller keeps argument addresses, return linkage, invocation timing and use of results independent of secret coordinates. The exponent and field record are public.
 
 ## Function `crypto_secp256k1_mod_pow`
 

@@ -257,8 +257,8 @@ FUNCTION crypto_secp256k1_public_key
     lea     K_D(%rsp), %rsi
     lea     K_G(%rsp), %rdx
     call    crypto_secp256k1_point_mul
-    lea     K_XY(%rsp), %rdi
-    lea     K_Q(%rsp), %rsi
+    lea     K_Q(%rsp), %rdi
+    lea     K_XY(%rsp), %rsi
     call    crypto_secp256k1_point_affine
     STORE_COMPRESSED %rbp, K_XY
     mov     $CRYPTO_OK, %eax
@@ -278,8 +278,8 @@ FUNCTION crypto_secp256k1_decompress
     call    crypto_secp256k1_lift_x
     test    %rax, %rax
     jnz     9f
-    lea     96(%rsp), %rdi
-    mov     %rsp, %rsi
+    mov     %rsp, %rdi
+    lea     96(%rsp), %rsi
     call    crypto_secp256k1_point_affine
     LOAD_LIMBS %rsp, 96
     STORE_BE %rbp, 0
@@ -321,8 +321,8 @@ FUNCTION crypto_secp256k1_ecdh
     lea     E_D(%rsp), %rsi
     lea     E_P(%rsp), %rdx
     call    crypto_secp256k1_point_mul
-    lea     E_XY(%rsp), %rdi
-    lea     E_S(%rsp), %rsi
+    lea     E_S(%rsp), %rdi
+    lea     E_XY(%rsp), %rsi
     call    crypto_secp256k1_point_affine
     STORE_COMPRESSED %r12, E_XY
     mov     $CRYPTO_OK, %eax
@@ -419,8 +419,8 @@ FUNCTION crypto_secp256k1_sign
     lea     S_K(%rsp), %rsi
     lea     S_G(%rsp), %rdx
     call    crypto_secp256k1_point_mul
-    lea     S_XY(%rsp), %rdi
-    lea     S_R(%rsp), %rsi
+    lea     S_R(%rsp), %rdi
+    lea     S_XY(%rsp), %rsi
     call    crypto_secp256k1_point_affine
     LOAD_LIMBS %rsp, S_XY                   /* r = x mod n */
     REDUCE_N %r15
@@ -561,8 +561,8 @@ FUNCTION crypto_secp256k1_verify
     lea     V_A(%rsp), %rsi
     lea     V_B(%rsp), %rdx
     call    crypto_secp256k1_point_add
-    lea     V_XY(%rsp), %rdi
-    lea     V_C(%rsp), %rsi
+    lea     V_C(%rsp), %rdi
+    lea     V_XY(%rsp), %rsi
     call    crypto_secp256k1_point_affine
     LOAD_LIMBS %rsp, V_XY
     REDUCE_N %r15
@@ -837,14 +837,14 @@ LOCAL_FUNCTION crypto_secp256k1_point_double
 END_FUNCTION crypto_secp256k1_point_double
 
 /*
- * crypto_secp256k1_point_affine(xy, point): x = X / Z and y = Y / Z as plain
+ * crypto_secp256k1_point_affine(point, xy) -> status: x = X / Z and y = Y / Z as plain
  * limbs at xy and xy + 32. The point at infinity gives 0, 0.
  * rbx xy, rbp point, r15 p record. 1 / Z at rsp, 1 at rsp + 32, decoded inverse at rsp + 64.
  */
 LOCAL_FUNCTION crypto_secp256k1_point_affine
     ENTER   96, 1
-    mov     %rdi, %rbx
-    mov     %rsi, %rbp
+    mov     %rsi, %rbx
+    mov     %rdi, %rbp
     lea     320f(%rip), %r15
     SET_ONE 32
     lea     64(%rbp), %rdi

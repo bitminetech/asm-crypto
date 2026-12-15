@@ -333,8 +333,8 @@ FUNCTION crypto_secp256k1_public_key
     addi    a1, sp, K_D
     addi    a2, sp, K_G
     call    crypto_secp256k1_point_mul
-    addi    a0, sp, K_XY
-    addi    a1, sp, K_Q
+    addi    a0, sp, K_Q
+    addi    a1, sp, K_XY
     call    crypto_secp256k1_point_affine
     STORE_COMPRESSED s2, K_XY
     li      a0, CRYPTO_OK
@@ -353,8 +353,8 @@ FUNCTION crypto_secp256k1_decompress
     mv      a1, s1
     call    crypto_secp256k1_lift_x
     bnez    a0, 9f
-    addi    a0, sp, 96
-    mv      a1, sp
+    mv      a0, sp
+    addi    a1, sp, 96
     call    crypto_secp256k1_point_affine
     LOAD_LIMBS sp, 96
     STORE_BE s2, 0
@@ -395,8 +395,8 @@ FUNCTION crypto_secp256k1_ecdh
     addi    a1, sp, E_D
     addi    a2, sp, E_P
     call    crypto_secp256k1_point_mul
-    addi    a0, sp, E_XY
-    addi    a1, sp, E_S
+    addi    a0, sp, E_S
+    addi    a1, sp, E_XY
     call    crypto_secp256k1_point_affine
     STORE_COMPRESSED s3, E_XY
     li      a0, CRYPTO_OK
@@ -518,8 +518,8 @@ FUNCTION crypto_secp256k1_sign
     addi    a1, sp, S_K
     addi    a2, sp, S_G
     call    crypto_secp256k1_point_mul
-    addi    a0, sp, S_XY
-    addi    a1, sp, S_R
+    addi    a0, sp, S_R
+    addi    a1, sp, S_XY
     call    crypto_secp256k1_point_affine
     LOAD_LIMBS sp, S_XY                     # r = x mod n
     REDUCE_N s9
@@ -639,8 +639,8 @@ FUNCTION crypto_secp256k1_verify
     addi    a1, sp, V_A
     addi    a2, sp, V_B
     call    crypto_secp256k1_point_add
-    addi    a0, sp, V_XY
-    addi    a1, sp, V_C
+    addi    a0, sp, V_C
+    addi    a1, sp, V_XY
     call    crypto_secp256k1_point_affine
     LOAD_LIMBS sp, V_XY
     REDUCE_N s9
@@ -923,14 +923,14 @@ LOCAL_FUNCTION crypto_secp256k1_point_double
 END_FUNCTION crypto_secp256k1_point_double
 
 /*
- * crypto_secp256k1_point_affine(xy, point): x = X / Z and y = Y / Z as plain
+ * crypto_secp256k1_point_affine(point, xy) -> status: x = X / Z and y = Y / Z as plain
  * limbs at xy and xy + 32. The point at infinity gives 0, 0.
  * s1 xy, s2 point, s5 p record. 1 / Z at sp, 1 at sp + 32, decoded inverse at sp + 64.
  */
 LOCAL_FUNCTION crypto_secp256k1_point_affine
     ENTER   96, 1
-    mv      s1, a0
-    mv      s2, a1
+    mv      s1, a1
+    mv      s2, a0
     lla     s5, 320f
     SET_ONE 32
     addi    a0, s2, 64
