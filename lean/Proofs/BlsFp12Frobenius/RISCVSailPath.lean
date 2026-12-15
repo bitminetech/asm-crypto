@@ -38,28 +38,28 @@ private theorem unpackRights {scope : BorrowScope} {events : List (List Access)}
     ∀ e ∈ events, ∀ a ∈ e, CallAccess scope (memoryEvent a) :=
   fun e he a ha => proof _ (List.mem_map_of_mem he) _ (List.mem_map_of_mem ha)
 
-private theorem chunks_held {base : Addr} (c : Invocation base) (img : Image) (j : Nat)
+private theorem chunks_held {base : Addr} {scope : BorrowScope} (c : CodeBorrow base scope) (img : Image) (j : Nat)
     (fit : j < byteLength img.bytes) :
-    (parameters base c.cpu).protected (img.base base + BitVec.ofNat 64 j) :=
-  code_held c img j (by change _ < _ + 2; omega)
+    scope.protected (img.base base + BitVec.ofNat 64 j) :=
+  c.held img j (by change _ < _ + 2; omega)
 
-theorem scheduled_code {base : Addr} (c : Invocation base) (img : Image)
-    (env : MemorySchedule (parameters base c.cpu).protected)
-    {s : CPU} (loaded : Images base s.mem) (placed : SailPlacement base (parameters base c.cpu))
+theorem scheduled_code {base : Addr} {scope : BorrowScope} (c : CodeBorrow base scope) (img : Image)
+    (env : MemorySchedule scope.protected)
+    {s : CPU} (loaded : Images base s.mem) (placed : SailPlacement base scope)
     (packed : ∀ chunk ∈ img.bytes, ChunkPacked chunk) :
     ScheduledCode env img.bytes (img.base base) s := by
   refine ⟨loaded.loaded img, ⟨placed.images img, loaded.execute img, packed⟩, chunks_held c img, ?_⟩
   intro tick state old
-  have same (j : Nat) (fit : j < byteLength img.bytes + 2) := env.preserves tick state _ (code_held c img j fit)
+  have same (j : Nat) (fit : j < byteLength img.bytes + 2) := env.preserves tick state _ (c.held img j fit)
   exact (canExec_cells_eq _ _ _ _ same).symm.trans old
 
 set_option maxRecDepth 16000 in
 set_option maxHeartbeats 6000000 in
-theorem ScheduledPath.to_sail {base : Addr} (c : Invocation base)
-    {env : MemorySchedule (parameters base c.cpu).protected}
+theorem ScheduledPath.to_sail {base : Addr} {scope : BorrowScope} (c : CodeBorrow base scope)
+    {env : MemorySchedule scope.protected}
     {tick : Nat} {s out : CPU} {events : List (List Observation)} (run : ScheduledPath base env tick s events out)
-    (placed : SailPlacement base (parameters base c.cpu))
-    (rights : ∀ e ∈ events, ∀ o ∈ e, CallAccess (parameters base c.cpu) o.event)
+    (placed : SailPlacement base scope)
+    (rights : ∀ e ∈ events, ∀ o ∈ e, CallAccess scope o.event)
     {m : Machine} (board : ScalarBoard m) (image : StateAgrees m s) :
     ∃ final, SailPath env tick m s events final out ∧ StateAgrees final out ∧ SystemRegistersAgree m final := by
   induction run generalizing m with
@@ -82,11 +82,11 @@ theorem ScheduledPath.to_sail {base : Addr} (c : Invocation base)
   | @multiply tick start s mid out first last target head tail ih =>
     have same (j : BlsFp2MulStandard.RISCV64.Image) : j.addr start = (Image.multiply j).base base := by
       cases j <;> simp only [BlsFp2MulStandard.RISCV64.Image.addr, Image.base, target]
-    have placement : BlsFp2MulStandard.RISCV64.SailPlacement start (parameters base c.cpu) := by
+    have placement : BlsFp2MulStandard.RISCV64.SailPlacement start scope := by
       refine ⟨⟨?_⟩, ?_, placed.ram⟩
       · intro j n fit
         rw [same]
-        exact code_held c (.multiply j) n fit
+        exact c.held (.multiply j) n fit
       · intro j
         rw [same]
         exact placed.images (.multiply j)

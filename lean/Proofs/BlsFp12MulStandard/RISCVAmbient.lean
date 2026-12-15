@@ -128,6 +128,9 @@ private noncomputable def clipped {base : Addr} (c : Call base) : Invocation bas
       change (coefficients (layout c.cpu) (view (scope c.cpu) c.cpu).mem .other i).canonical
       simpa only [coefficients, Crypto.BlsFp6Neg.readFp6, Crypto.BlsFp6Neg.readFp2,
         Crypto.BlsFpNeg.ARM64.readWords, view_mem, restricted_read64] using c.otherCanonical i
+    ambient := scope c.cpu
+    ambientIncludes := fun _ h => h
+    ambientConstantReadOnly := fun p h w => c.separated p w (.inr (.inl h))
     permissions := restricted_scope _ _ }
 
 structure Call.Environment {base : Addr} (c : Call base) where

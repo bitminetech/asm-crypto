@@ -48,7 +48,7 @@ private theorem complete_call {base : Addr} (c : Invocation base) (env : c.Envir
     ∃ out events, ScheduledPath base env.schedule 0 c.cpu events out ∧ ScheduledResult c out ∧
       Transcript c events ∧ ∀ e ∈ events, ∀ a ∈ e, CallAccess (parameters base c.cpu) a.event := by
   obtain ⟨native, events, exactPath, result, recorded⟩ := linked_return c
-  obtain ⟨out, schedule, same⟩ := exactPath.scheduled c env.schedule 0 c.images c.permissions (BorrowAgreement.refl _ _)
+  obtain ⟨out, schedule, same⟩ := exactPath.scheduled c.codeBorrow env.schedule 0 c.images c.permissions (BorrowAgreement.refl _ _)
   exact ⟨out, events, schedule, transported c result same, recorded, exactPath.rights c.permissions⟩
 
 def specification : BorrowedNative where
@@ -102,7 +102,7 @@ def sailTransfer : PlacedSailTransfer specification where
       StateAgrees actual out ∧ SystemRegistersAgree env.machine actual
   realize := by
     intro base call env events out path owned
-    exact path.to_sail call env.placement
+    exact path.to_sail call.codeBorrow env.placement
       (fun e he a ha => owned e he a.event (List.mem_map_of_mem ha)) env.board env.initial
 
 namespace bls_fp12_frobenius

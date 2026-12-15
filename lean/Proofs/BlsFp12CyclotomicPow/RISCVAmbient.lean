@@ -69,6 +69,65 @@ private theorem transport {base : Addr} (c : Call base) {state out : CPU} {event
     fun p grant ws wo => (agree.memory p grant).symm.trans (frame p (fun h => h.elim wo ws))⟩
 
 
+open Crypto.Keccak256 (byteLength)
+open Crypto.ARM64.Imported (caller_region_contains_offset)
+
+private theorem window_byte {r : Region} (window : RAMWindow r.base r.bytes)
+    (p : Addr) (h : r.Contains p) : RAMWindow p 1 := by
+  exact ⟨by have := window.1; have := h.1; omega, by have := window.2; have := h.2; omega⟩
+
+def Call.placementData {base : Addr} (c : Call base) : Placement c.cpu (parameters c.cpu) := by
+  have held (i : Image) (j : Nat) (h : j < byteLength i.bytes + 2) :
+      (parameters c.cpu).protected (i.address c.cpu + BitVec.ofNat 64 j) :=
+    .inl (.inl ⟨i,caller_region_contains_offset _ (c.codeValid i) j h⟩)
+  refine ⟨held .wrapper,(c.placement .wrapper).window,(c.placement .wrapper).packed,?_,?_,?_⟩
+  · intro child pc
+    constructor
+    · intro i j h
+      rw [square_image _ _ pc]
+      exact held (.square i) j h
+    · intro i
+      rw [square_image _ _ pc]
+      exact (c.placement (.square i)).window
+  · intro child pc
+    constructor
+    · intro i j h
+      rw [multiply_image _ _ pc]
+      exact held (.multiply i) j h
+    · intro i
+      rw [multiply_image _ _ pc]
+      exact (c.placement (.multiply i)).window
+  · intro p h
+    rcases h with (⟨i,code⟩ | ⟨k,constant⟩ | src | exp) | (dst | stack)
+    · exact window_byte (c.placement i).window _ code
+    · exact window_byte (c.constantsRAM k) _ constant
+    · exact window_byte c.baseRAM _ src
+    · exact window_byte c.exponentRAM _ exp
+    · exact window_byte c.resultRAM _ dst
+    · exact window_byte c.stackRAM _ stack
+
+private theorem serial_call {base : Addr} (c : Call base) {small : CPU} {events : List (List Access)}
+    (path : Path (clipped c).cpu (clipped c).cpu events small) (native : NativeResult (clipped c) small) :
+    ∃ out, Path c.cpu c.cpu events out ∧ Result c out ∧
+      ∀ p, ¬(parameters c.cpu).exclusive p → out.mem.cells p = c.cpu.mem.cells p := by
+  obtain ⟨out,run,seen,frame⟩ := restore (start := (clipped c).cpu) c.placementData rfl path (raw := c.cpu) rfl
+  exact ⟨out,run,transport c run (BorrowAgreement.refl _ _) native seen frame,frame⟩
+
+theorem serial_pair {base : Addr} (a b : Call base) (same : SamePublic a.cpu b.cpu) :
+    ∃ s t events, events.length ≤ traceBound ∧ Path a.cpu a.cpu events s ∧ Path b.cpu b.cpu events t ∧
+      Result a s ∧ Result b t ∧
+      (∀ p, ¬(parameters a.cpu).exclusive p → s.mem.cells p = a.cpu.mem.cells p) ∧
+      (∀ p, ¬(parameters b.cpu).exclusive p → t.mem.cells p = b.cpu.mem.cells p) := by
+  have eq : SamePublic (clipped a).cpu (clipped b).cpu := by
+    refine ⟨same.pc,same.stack,same.link,same.result,same.operand,same.exponentPtr,?_⟩
+    change exponent (BlsFp6Mul.RISCV64.view (parameters a.cpu) a.cpu) =
+      exponent (BlsFp6Mul.RISCV64.view (parameters b.cpu) b.cpu)
+    rw [exponent_view,exponent_view,same.exponentValue]
+  obtain ⟨_,_,events,p,q,x,y,count⟩ := paired (clipped a) (clipped b) eq
+  obtain ⟨s,first,one,u⟩ := serial_call a p x
+  obtain ⟨t,second,two,v⟩ := serial_call b q y
+  exact ⟨s,t,events,count,first,second,one,two,u,v⟩
+
 private theorem complete_call {base : Addr} (c : Call base) (env : c.Environment)
     {out : CPU} {events : List (List Access)}
     (path : Path (clipped c).cpu (clipped c).cpu events out) (native : NativeResult (clipped c) out) :

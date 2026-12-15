@@ -214,6 +214,42 @@ private theorem observation_count (s : CPU) : (observation s).length = 818 := by
     Crypto.BlsFp2NegStandard.RISCV64.observation, List.length_append, observations_length]
   decide +kernel
 
+private theorem serial_call {base : Addr} (c : AmbientInvocation base) :
+    ∃ out, Path c.cpu c.cpu (observation (clipped c).cpu) out ∧ Result c out ∧
+      ∀ p, ¬(scopeAt c.cpu).exclusive p → out.mem.cells p = c.cpu.mem.cells p := by
+  let d := clipped c
+  have path := run d.cpu d.boundary d.placed d.access
+  obtain ⟨out, actual, projected, frame⟩ := path.restore_call (sc := scopeAt c.cpu) c.cpu c.cpu
+    rfl (fun r => by cases r <;> rfl)
+  have p := prepare_effect d.cpu d.boundary.outputValid d.boundary.sourceValid (.inr d.boundary.separate)
+    (entered_effect d.cpu)
+  have ready := ready_callee d.cpu d.boundary p
+  have done := after_neg d.cpu ready
+  have fin := serial_abi d.cpu d.boundary p ready done
+  have words := serial_words d.cpu d.boundary p ready done fin
+  change readLimbs (complete d.cpu).mem (output c.cpu) =
+    conjugated (readLimbs (view (scopeAt c.cpu) c.cpu).mem (input c.cpu)) at words
+  rw [readLimbs_view, projected, readLimbs_view] at words
+  have reg (r : Reg) : out.reg r = (complete d.cpu).reg r := by rw [projected,view_register]
+  have pc : out.pc = (complete d.cpu).pc := by rw [projected]; rfl
+  exact ⟨out,actual,⟨words,(congrArg Limbs.values words).trans (conjugated_value _ c.boundary.canonicalInput),
+    words.symm ▸ conjugated_canonical _ c.boundary.canonicalInput,
+    (reg _).trans fin.statusCode,fun r h => (reg r).trans (fin.fixed r h),
+    pc.trans fin.pc,(reg _).trans fin.stack,fun i => (reg _).trans (fin.saved i),
+    fun addr _ outside => frame addr outside⟩,frame⟩
+
+theorem serial_pair {base : Addr} (a b : AmbientInvocation base) (same : SamePublic a.cpu b.cpu) :
+    ∃ s t events, events.length = 818 ∧ Path a.cpu a.cpu events s ∧ Path b.cpu b.cpu events t ∧
+      Result a s ∧ Result b t ∧
+      (∀ p, ¬(scopeAt a.cpu).exclusive p → s.mem.cells p = a.cpu.mem.cells p) ∧
+      (∀ p, ¬(scopeAt b.cpu).exclusive p → t.mem.cells p = b.cpu.mem.cells p) := by
+  obtain ⟨s,first,x,u⟩ := serial_call a
+  obtain ⟨t,second,y,v⟩ := serial_call b
+  have sameViewed : SamePublic (clipped a).cpu (clipped b).cpu :=
+    ⟨same.pc, same.sp, same.link, same.output, same.left⟩
+  rw [← public_trace (clipped a).boundary (clipped b).boundary sameViewed] at second
+  exact ⟨s,t,_,observation_count _,first,second,x,y,u,v⟩
+
 private theorem complete_execution : specification.Complete := by
   intro base c env
   obtain ⟨out, path, result, rights⟩ := complete_call c env

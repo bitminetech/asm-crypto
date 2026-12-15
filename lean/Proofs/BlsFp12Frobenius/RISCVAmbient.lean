@@ -136,6 +136,32 @@ def Executed {base : Addr} (c : Call base) (env : c.Environment)
   SailExecution c env events out ∧ ∃ serial, Path base c.cpu events serial ∧
     ∀ p, ¬(parameters base c.cpu).exclusive p → serial.mem.cells p = c.cpu.mem.cells p
 
+private theorem serial_call {base : Addr} (c : Call base) :
+    ∃ out events, Path base c.cpu events out ∧ Return c.cpu out ∧ Transcript (clipped c) events := by
+  let sc := parameters base c.cpu
+  obtain ⟨small, events, walk, result, record⟩ := linked_return (clipped c)
+  let idle : MemorySchedule sc.protected := ⟨fun _ s => s.mem,fun _ _ _ _ => rfl⟩
+  obtain ⟨serial, _, full, endpoint, unchanged, _, _⟩ :=
+    schedule_full (clipped c) walk idle 0 (clipped c).images
+      (show (clipped c).cpu = view sc c.cpu from rfl) (BorrowAgreement.refl _ _)
+  have value := result.value
+  change values small.mem (output c.cpu) = reference (element (view sc c.cpu).mem (input c.cpu)) at value
+  rw [endpoint, values, element, view_mem, view_mem, readFp6_view, readFp6_view, readFp6_view, readFp6_view] at value
+  have regs (r : Reg) : serial.reg r = small.reg r := by rw [endpoint]; rfl
+  have pc : serial.pc = small.pc := by rw [endpoint,view_pc]
+  exact ⟨serial,events,full,⟨value,pc.trans result.pc,(regs _).trans result.sp,
+    fun i => (regs _).trans (result.saved i),fun r h => (regs _).trans (result.platform r h),
+    (regs _).trans result.status,fun p stk dst => unchanged p (fun hit => hit.elim dst stk)⟩,record⟩
+
+theorem serial_pair {base : Addr} (a b : Call base) (same : SamePublic a.cpu b.cpu) :
+    ∃ s t events, events.length = traceCount ∧ Path base a.cpu events s ∧ Path base b.cpu events t ∧
+      Return a.cpu s ∧ Return b.cpu t := by
+  obtain ⟨s,e,p,h,u⟩ := serial_call a
+  obtain ⟨t,f,q,k,v⟩ := serial_call b
+  have same' : SamePublic (clipped a).cpu (clipped b).cpu := ⟨same.stack,same.input,same.output,same.link⟩
+  rw [← transcript_public (clipped a) (clipped b) same' u v] at q
+  exact ⟨s,t,e,transcript_count u,p,q,h,k⟩
+
 private theorem realize {base : Addr} (c : Call base) (env : c.Environment) :
     ∃ out events, Executed c env events out ∧ Result c out ∧ Transcript (clipped c) events ∧
       ∀ e ∈ events, ∀ a ∈ e, CallAccess (parameters base c.cpu) a.event := by
@@ -146,7 +172,7 @@ private theorem realize {base : Addr} (c : Call base) (env : c.Environment) :
     schedule_full (clipped c) walk env.schedule 0 (clipped c).images
       (show (clipped c).cpu = view sc c.cpu from rfl) (BorrowAgreement.refl _ _)
   obtain ⟨final, retired, matching, system⟩ :=
-    path.to_sail (clipped c) env.placement rights env.board env.initial
+    path.to_sail (clipped c).codeBorrow env.placement rights env.board env.initial
   have value := result.value
   change values small.mem (output c.cpu) = reference (element (view sc c.cpu).mem (input c.cpu)) at value
   rw [endpoint, values, element, view_mem, view_mem, readFp6_view, readFp6_view, readFp6_view, readFp6_view] at value

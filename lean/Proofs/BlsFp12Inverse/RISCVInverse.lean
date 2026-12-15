@@ -178,9 +178,9 @@ noncomputable def inverse_invocation {base : Addr} (c : Invocation base) {s : CP
     poolMatch := ?_
     inverseMatch := ?_
     inputReduced := ?_
-    ambient := scope c.cpu
+    ambient := c.ambient
     ambientIncludes := ?_
-    ambientConstantReadOnly := fun p h w => c.separated p w (.inr (.inl (constants_at p h)))
+    ambientConstantReadOnly := fun p h => c.ambientConstantReadOnly p (constants_at p h)
     permissions := c.permissions.preserved ctx.permissions }
   · change (s.reg 1#5).toNat % 2 = 0
     rw [entry.link, BitVec.toNat_add, BitVec.toNat_ofNat,
@@ -233,6 +233,7 @@ noncomputable def inverse_invocation {base : Addr} (c : Invocation base) {s : CP
     rw [inverse_input entry]
     exact reduced_input _ _ i limbs
   · intro p h
+    apply c.ambientIncludes p
     rcases h with shared | exclusive
     · rcases shared with ⟨i, code⟩ | fixed | src
       · exact .inl (.inl ⟨.inverse i, by

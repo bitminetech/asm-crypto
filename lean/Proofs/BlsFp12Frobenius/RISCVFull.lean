@@ -133,10 +133,10 @@ theorem schedule_full {base : Addr} (c : Invocation base) {s t actual u : CPU}
       (fun e he o ho => Observation.within (head.rights permission e he o ho))
       (fun i hi => code_held c .wrapper i (by change i < byteLength riscvInstructions + 2; omega))
     have headPath : Path base s front mid := by simpa only [List.append_nil] using Path.localStep head (.nil mid)
-    have midImage := headPath.keeps_images c mapping permission
+    have midImage := headPath.keeps_images c.codeBorrow mapping permission
     obtain ⟨serial, final, back, saved, frame, later, same⟩ := ih (tick + front.length) midImage viewMid agrees
     exact ⟨serial, final, .localStep full back, saved, fun p hp => (frame p hp).trans (untouched p hp),
-      .wrapper (images.agreement c agreement) first later, same⟩
+      .wrapper (images.agreement c.codeBorrow agreement) first later, same⟩
   | @negate s mid out front rest head tail ih =>
     have permission : Crypto.HMACSHA256.RISCV64.ScopedPermissions (parameters base c.cpu) s.mem := by
       rw [seen, view_mem]; exact restricted_scope _ _
@@ -146,10 +146,10 @@ theorem schedule_full {base : Addr} (c : Invocation base) {s t actual u : CPU}
       (fun e he a ha => within_scope (head.borrowed_accesses permission e he a ha))
       (fun i hi => code_held c .negate i (by change i < byteLength BlsFpNeg.StandardImage.riscvInstructions + 2; omega))
     have headPath : Path base s (nativeEvents front) mid := by simpa only [List.append_nil] using Path.negate head (.nil mid)
-    have midImage := headPath.keeps_images c mapping permission
+    have midImage := headPath.keeps_images c.codeBorrow mapping permission
     obtain ⟨serial, final, back, saved, frame, later, same⟩ := ih (tick + front.length) midImage viewMid agrees
     exact ⟨serial, final, .negate full back, saved, fun p hp => (frame p hp).trans (untouched p hp),
-      .negate (images.agreement c agreement) first later, same⟩
+      .negate (images.agreement c.codeBorrow agreement) first later, same⟩
   | @multiply s mid out front rest target head tail ih =>
     have permission : Crypto.HMACSHA256.RISCV64.ScopedPermissions (parameters base c.cpu) s.mem := by
       rw [seen, view_mem]; exact restricted_scope _ _
@@ -164,7 +164,7 @@ theorem schedule_full {base : Addr} (c : Invocation base) {s t actual u : CPU}
     obtain ⟨next, first, agrees⟩ := full.scheduled env tick (multiply_placed c pc images) held agreement
       (head.borrowed_accesses permission)
     have headPath : Path base s (nativeEvents front) mid := by simpa only [List.append_nil] using Path.multiply target head (.nil mid)
-    have midImage := headPath.keeps_images c mapping permission
+    have midImage := headPath.keeps_images c.codeBorrow mapping permission
     obtain ⟨serial, final, back, saved, frame, later, same⟩ := ih (tick + front.length) midImage viewMid agrees
     exact ⟨serial, final, .multiply pc full back, saved, fun p hp => (frame p hp).trans (untouched p hp),
       .multiply pc first later, same⟩

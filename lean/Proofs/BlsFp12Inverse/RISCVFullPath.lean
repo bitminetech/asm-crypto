@@ -77,24 +77,24 @@ private theorem realize_segment_full {base : Addr} {c : Invocation base} {i : Im
     {s t full current : CPU} {events : List (List Access)}
     (path : Replay i.bytes (i.address c.cpu) s events t)
     (certified : CheckedSailImage i.bytes) (context : Context c s)
-    (small : s = view (scope c.cpu) full)
-    (env : MemorySchedule (scope c.cpu).protected)
-    (ram : ∀ p, (scope c.cpu).protected p → RAMWindow p 1) (tick : Nat)
-    (agree : BorrowAgreement (scope c.cpu).protected full current)
+    (small : s = view c.ambient full)
+    (env : MemorySchedule c.ambient.protected)
+    (ram : ∀ p, c.ambient.protected p → RAMWindow p 1) (tick : Nat)
+    (agree : BorrowAgreement c.ambient.protected full current)
     {machine : Machine} (board : ScalarBoard machine) (state : StateAgrees machine current) :
-    ∃ raw final out, Replay i.bytes (i.address c.cpu) full events raw ∧ t = view (scope c.cpu) raw ∧
-      (∀ p, ¬(scope c.cpu).exclusive p → raw.mem.cells p = full.mem.cells p) ∧
+    ∃ raw final out, Replay i.bytes (i.address c.cpu) full events raw ∧ t = view c.ambient raw ∧
+      (∀ p, ¬c.ambient.exclusive p → raw.mem.cells p = full.mem.cells p) ∧
       SailPath env (BlsFp6Inverse.RISCV64.inverseBase (nested c.cpu)) tick machine current events final out ∧ StateAgrees final out ∧
-      SystemRegistersAgree machine final ∧ BorrowAgreement (scope c.cpu).protected raw out := by
+      SystemRegistersAgree machine final ∧ BorrowAgreement c.ambient.protected raw out := by
   have rights := path.borrowed_accesses (c.permissions.preserved context.permissions)
   obtain ⟨raw, replay, seen, frame⟩ := restore_replay path full small
   have held := image_held c i
   obtain ⟨out, scheduled, result⟩ := replay.scheduled env tick agree
     (fun e he a ha => within_scope (rights e he a ha)) (fun j h => held j (by omega))
   have placed : ChunkCodePlacement i.bytes (i.address c.cpu) full.mem := by
-    apply widen_placement (sc := (scope c.cpu))
+    apply widen_placement (sc := c.ambient)
     refine ⟨(c.placement i).window, ?_, certified.packed⟩
-    change (view (scope c.cpu) full).mem.canExec (i.address c.cpu) _ = true
+    change (view c.ambient full).mem.canExec (i.address c.cpu) _ = true
     rw [← small]
     exact context.mapped.exec i
   have scheduleCode : ScheduledCode env i.bytes (i.address c.cpu) current := by
@@ -115,15 +115,15 @@ private theorem realize_segment_full {base : Addr} {c : Invocation base} {i : Im
   exact ⟨raw, final, out, replay, seen, frame, .segment sail, related, stable, result⟩
 
 theorem scheduled_full {base : Addr} {c : Invocation base} {s t : CPU} {trace : List (List Access)}
-    (path : Native c s trace t) (env : MemorySchedule (scope c.cpu).protected)
-    (ram : ∀ p, (scope c.cpu).protected p → RAMWindow p 1)
+    (path : Native c s trace t) (env : MemorySchedule c.ambient.protected)
+    (ram : ∀ p, c.ambient.protected p → RAMWindow p 1)
     (tick : Nat) {machine : Machine} {full current : CPU}
-    (small : s = view (scope c.cpu) full) (board : ScalarBoard machine) (state : StateAgrees machine current)
-    (agree : BorrowAgreement (scope c.cpu).protected full current) :
-    ∃ raw final out, FullPath c.cpu full trace raw ∧ t = view (scope c.cpu) raw ∧
-      (∀ p, ¬(scope c.cpu).exclusive p → raw.mem.cells p = full.mem.cells p) ∧
+    (small : s = view c.ambient full) (board : ScalarBoard machine) (state : StateAgrees machine current)
+    (agree : BorrowAgreement c.ambient.protected full current) :
+    ∃ raw final out, FullPath c.cpu full trace raw ∧ t = view c.ambient raw ∧
+      (∀ p, ¬c.ambient.exclusive p → raw.mem.cells p = full.mem.cells p) ∧
       SailPath env (BlsFp6Inverse.RISCV64.inverseBase (nested c.cpu)) tick machine current trace final out ∧ StateAgrees final out ∧
-      SystemRegistersAgree machine final ∧ BorrowAgreement (scope c.cpu).protected raw out := by
+      SystemRegistersAgree machine final ∧ BorrowAgreement c.ambient.protected raw out := by
   induction path generalizing tick machine full current with
   | nil =>
     exact ⟨full, machine, current, .nil _, small, fun _ _ => rfl,

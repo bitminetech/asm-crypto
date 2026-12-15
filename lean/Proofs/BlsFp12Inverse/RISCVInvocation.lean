@@ -88,7 +88,13 @@ structure Invocation (base : Addr) where
   inverseMatch : cpu.mem.read64 ((Crypto.BlsFp2Inverse.RISCV64.poolArea (BlsFp6Inverse.RISCV64.inverseBase (nested cpu))).base + 48#64) =
     BitVec.ofNat 64 Crypto.BlsFpMul.negInverse
   inputCanonical : ∀ i : Fin 2, (coefficients (layout cpu) cpu.mem .input i).canonical
-  permissions : ScopedPermissions (scope cpu) cpu.mem
+  ambient : BorrowScope
+  ambientIncludes : ∀ p, (scope cpu).protected p → ambient.protected p
+  ambientConstantReadOnly : ∀ p, constants cpu p → ¬ambient.exclusive p
+  permissions : ScopedPermissions ambient cpu.mem
+
+structure ClosedInvocation (base : Addr) extends Invocation base where
+  exactScope : ambient = scope cpu
 
 theorem frame_valid {base : Addr} (c : Invocation base) : (frame c.cpu).Valid :=
   stackRegion_valid _ _ c.stackAvailable

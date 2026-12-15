@@ -52,6 +52,9 @@ private theorem image_in_scope {base : Addr} (c : Call base) (i : Image) (off : 
 
 noncomputable def clipped {base : Addr} (c : Call base) : Invocation base :=
   { c with
+    ambient := scope c.cpu
+    ambientIncludes := fun _ h => h
+    ambientConstantReadOnly := fun p h w => c.separated p w (.inr (.inl h))
     cpu := view (scope c.cpu) c.cpu
     mapped := {
       code := fun i j h => by

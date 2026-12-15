@@ -142,9 +142,9 @@ private def invoke {base : Addr} (c : Invocation base) {s : CPU} {off d a b}
     writeStack := fun p h => ctx.canWrite p (c.writeStack p (child_inside c p (child ▸ h)))
     readConstants := fun p h => ctx.canRead p (c.readConstants p (constants_at p h))
     inputReduced := ?_
-    ambient := scope c.cpu
+    ambient := c.ambient
     ambientIncludes := ?_
-    ambientConstantReadOnly := fun p h w => c.separated p w (.inr (.inl (constants_at p h)))
+    ambientConstantReadOnly := fun p h => c.ambientConstantReadOnly p (constants_at p h)
     permissions := c.permissions.preserved ctx.permissions }
   · change (s.reg 1#5).toNat % 2 = 0
     rw [entry.link, BitVec.toNat_add, BitVec.toNat_ofNat,
@@ -203,6 +203,7 @@ private def invoke {base : Addr} (c : Invocation base) {s : CPU} {off d a b}
     · exact (decode_canonical _).mpr ca
     · exact (decode_canonical _).mpr cb
   · intro p h
+    apply c.ambientIncludes p
     rcases h with shared | exclusive
     · rcases shared with ⟨i, code⟩ | fixed | source
       · exact .inl (.inl ⟨.multiply i, by
