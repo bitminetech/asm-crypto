@@ -51,7 +51,7 @@ Keys, signing, checking and aggregation.
 - `crypto_bls_fast_aggregate_verify_cached` is a custom function (ARCHITECTURE.md section 5): functionally equivalent to `fastAggregateVerify`, and to `verify` with one index.
 - Use: [consensus-specs](https://github.com/ethereum/consensus-specs/tree/313cbfe561517a81eb11607fea7c6985e562eaa9/specs) `313cbfe` calls `bls.Sign`, `bls.Verify`, `bls.Aggregate`, `bls.FastAggregateVerify`, `bls.KeyValidate`, `eth_aggregate_pubkeys` and `eth_fast_aggregate_verify`.
 - Use: a validator client checks that the public key of a keystore is the one of its secret key, with `SkToPk`.
-- The spec does not run in constant time. The time of `crypto_bls_sk_to_pk` and `crypto_bls_sign` depends on the secret key.
+- The spec does not run in constant time. The time of `crypto_bls_sign` depends on the secret key. For `crypto_bls_sk_to_pk`, the return status reveals whether the key is valid. The instruction trace may depend on this public validity decision.
 
 ## Function `crypto_bls_sk_to_pk`
 
@@ -78,6 +78,7 @@ crypto_bls_sk_to_pk(secret_key, public_key) -> status
 ### Caller must
 
 - Keep `public_key` apart from `secret_key`.
+- Provide the readable 32-byte key, a writable 48-byte destination and the ABI-aligned stack space listed below.
 
 ### Function does
 
@@ -101,6 +102,14 @@ crypto_bls_sk_to_pk(secret_key, public_key) -> status
 - Symbol: `crypto_bls_sk_to_pk` (`_crypto_bls_sk_to_pk` on macOS).
 - Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
 - Argument order: `secret_key`, `public_key`.
+
+### Reference
+
+The [Lean reference](../../lean/Reference/BlsSkToPk.lean) uses EthLib [SecretKey.fromBytes and skToPk](https://github.com/ethereum/EthLib/blob/784bccaf1632af158cbe8fd7c056137cfd6c47b8/EthLib/Cryptography/Bls/Signatures.lean). The key must represent an integer from 1 through r − 1. A failed parse returns status 4 and leaves all 48 destination bytes unchanged.
+
+### Proofs
+
+The [equal declarations](../../lean/Proofs/BlsSkToPkEqual.lean) and [expected statements](../../tests/runner/lean/ExpectedBlsSkToPk.lean) cover all seven targets and six accelerated profiles. The [linked image check](../../tests/runner/check_bls_sk_to_pk_linked_images.py) binds the calls to secret key parsing, G1 multiplication and compression, the generator, Montgomery one and the RISC-V fetch suffix. The loader must preserve the linked bytes and their relative placement. For fixed public addresses, return link, profile and key validity, the instruction and memory-access traces agree.
 
 ## Function `crypto_bls_sign`
 

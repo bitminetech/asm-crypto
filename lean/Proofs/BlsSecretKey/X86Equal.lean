@@ -117,12 +117,12 @@ private theorem scheduled {base : Val} (c : Invocation base) (env : c.Environmen
   exact ⟨_, events, pathRun, ran, by rw [pathRun.event_count]; exact path_bound c.accepted,
     result_from_serial c serial (Replay.keeps_platform pathRun) mem kept, pathRun.borrowed_accesses c.permissions⟩
 
-private def observations (base key output stack : Val) (accepts : Bool) : List Event :=
+def observations (base key output stack : Val) (accepts : Bool) : List Event :=
   prefixEvents base key ++ returnEvents accepts (base + if accepts then 84#64 else 105#64) output stack
 
 set_option maxRecDepth 15000 in
 set_option maxHeartbeats 4200000 in
-private theorem observe_path {base : Val} (c : Invocation base) :
+theorem observe_path {base : Val} (c : Invocation base) :
     observe (path c.accepted) c.cpu =
       some (observations base (c.cpu.regs.get .rdi) (c.cpu.regs.get .rsi) (c.cpu.regs.get .rsp) c.accepted) := by
   have linked : poolWords c.cpu c.cpu.rip = Crypto.Kzg.FrSub.modulusWords := by rw [c.entry]; exact c.modulus

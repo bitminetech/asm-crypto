@@ -20928,6 +20928,219 @@
     ],
     "riscv64_sail": "Crypto.BlsFinalExponentiation.RISCV64.bls_final_exponentiation.equal"
   },
+  "bls_sk_to_pk_equal": {
+    "proof_id": "equal",
+    "targets": {
+      "linux-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_bls_sk_to_pk"
+        ],
+        "statement_modules": {
+          "crypto_bls_sk_to_pk": "lean/Proofs/BlsSkToPk/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_sk_to_pk": "Crypto.BlsSkToPk.ARM64.bls_sk_to_pk.equal"
+        },
+        "stack_bytes": 2368,
+        "step_bound": 4393980
+      },
+      "linux-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_bls_sk_to_pk"
+        ],
+        "statement_modules": {
+          "crypto_bls_sk_to_pk": "lean/Proofs/BlsSkToPk/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_bls_sk_to_pk": "Crypto.BlsSkToPk.X86_64.bls_sk_to_pk.equal"
+        },
+        "stack_bytes": 2272,
+        "step_bound": 6046901
+      },
+      "linux-riscv64": {
+        "abi": "RV64GC LP64D",
+        "entries": [
+          "crypto_bls_sk_to_pk"
+        ],
+        "statement_modules": {
+          "crypto_bls_sk_to_pk": "lean/Proofs/BlsSkToPk/RISCVEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_sk_to_pk": "Crypto.BlsSkToPk.RISCV64.bls_sk_to_pk.equal"
+        },
+        "compressed_return_fetch_suffix_hex": "0100",
+        "stack_bytes": 2480,
+        "step_bound": 8556994
+      },
+      "windows-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_bls_sk_to_pk"
+        ],
+        "statement_modules": {
+          "crypto_bls_sk_to_pk": "lean/Proofs/BlsSkToPk/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_sk_to_pk": "Crypto.BlsSkToPk.ARM64.bls_sk_to_pk.equal"
+        },
+        "stack_bytes": 2368,
+        "step_bound": 4393980
+      },
+      "windows-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_bls_sk_to_pk"
+        ],
+        "statement_modules": {
+          "crypto_bls_sk_to_pk": "lean/Proofs/BlsSkToPk/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_bls_sk_to_pk": "Crypto.BlsSkToPk.X86_64.bls_sk_to_pk.equal"
+        },
+        "stack_bytes": 2272,
+        "step_bound": 6046901
+      },
+      "macos-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_bls_sk_to_pk"
+        ],
+        "statement_modules": {
+          "crypto_bls_sk_to_pk": "lean/Proofs/BlsSkToPk/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_sk_to_pk": "Crypto.BlsSkToPk.ARM64.bls_sk_to_pk.equal"
+        },
+        "stack_bytes": 2368,
+        "step_bound": 4393980
+      },
+      "macos-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_bls_sk_to_pk"
+        ],
+        "statement_modules": {
+          "crypto_bls_sk_to_pk": "lean/Proofs/BlsSkToPk/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_bls_sk_to_pk": "Crypto.BlsSkToPk.X86_64.bls_sk_to_pk.equal"
+        },
+        "stack_bytes": 2272,
+        "step_bound": 6046901
+      },
+      "linux-arm64-sha": {
+        "abi": "AAPCS64 accelerated",
+        "entries": [
+          "crypto_bls_sk_to_pk"
+        ],
+        "statement_modules": {
+          "crypto_bls_sk_to_pk": "lean/Proofs/BlsSkToPk/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_sk_to_pk": "Crypto.BlsSkToPk.ARM64.bls_sk_to_pk.equal"
+        },
+        "stack_bytes": 2368,
+        "step_bound": 4393980
+      },
+      "linux-x86_64-sha": {
+        "abi": "System V AMD64 accelerated",
+        "entries": [
+          "crypto_bls_sk_to_pk"
+        ],
+        "statement_modules": {
+          "crypto_bls_sk_to_pk": "lean/Proofs/BlsSkToPk/X86ADXEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_sk_to_pk": "Crypto.BlsSkToPk.X86_64.ADX.bls_sk_to_pk.equal"
+        },
+        "stack_bytes": 2272,
+        "step_bound": 4335503
+      },
+      "windows-arm64-sha": {
+        "abi": "AAPCS64 accelerated",
+        "entries": [
+          "crypto_bls_sk_to_pk"
+        ],
+        "statement_modules": {
+          "crypto_bls_sk_to_pk": "lean/Proofs/BlsSkToPk/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_sk_to_pk": "Crypto.BlsSkToPk.ARM64.bls_sk_to_pk.equal"
+        },
+        "stack_bytes": 2368,
+        "step_bound": 4393980
+      },
+      "windows-x86_64-sha": {
+        "abi": "System V AMD64 accelerated",
+        "entries": [
+          "crypto_bls_sk_to_pk"
+        ],
+        "statement_modules": {
+          "crypto_bls_sk_to_pk": "lean/Proofs/BlsSkToPk/X86ADXEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_sk_to_pk": "Crypto.BlsSkToPk.X86_64.ADX.bls_sk_to_pk.equal"
+        },
+        "stack_bytes": 2272,
+        "step_bound": 4335503
+      },
+      "macos-arm64-sha": {
+        "abi": "AAPCS64 accelerated",
+        "entries": [
+          "crypto_bls_sk_to_pk"
+        ],
+        "statement_modules": {
+          "crypto_bls_sk_to_pk": "lean/Proofs/BlsSkToPk/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_sk_to_pk": "Crypto.BlsSkToPk.ARM64.bls_sk_to_pk.equal"
+        },
+        "stack_bytes": 2368,
+        "step_bound": 4393980
+      },
+      "macos-x86_64-sha": {
+        "abi": "System V AMD64 accelerated",
+        "entries": [
+          "crypto_bls_sk_to_pk"
+        ],
+        "statement_modules": {
+          "crypto_bls_sk_to_pk": "lean/Proofs/BlsSkToPk/X86ADXEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_sk_to_pk": "Crypto.BlsSkToPk.X86_64.ADX.bls_sk_to_pk.equal"
+        },
+        "stack_bytes": 2272,
+        "step_bound": 4335503
+      }
+    },
+    "reference": {
+      "entry": "Crypto.BlsSkToPk.reference",
+      "modules": [
+        "lean/Reference/BlsSkToPk.lean",
+        "lean/Reference/BlsSecretKey.lean",
+        "lean/Imports/ethlib/EthLib/Cryptography/Bls/Signatures.lean"
+      ],
+      "upstream_entry": "EthLib.Cryptography.Bls.Signatures.skToPk",
+      "ethlib_commit": "784bccaf1632af158cbe8fd7c056137cfd6c47b8",
+      "word_layout": "Read the 32-byte big-endian secret key with SecretKey.fromBytes. Encode the public key as a compressed 48-byte G1 point."
+    },
+    "image": "lean/Models/BlsSkToPkImage.lean",
+    "artifact_check": "tests/runner/check_bls_sk_to_pk_linked_images.py",
+    "vector_generator": "tests/runner/lean/BlsSkToPkVectors.lean",
+    "runtime_binding": "The loader preserves code, call displacements, generator coordinates, field one and fetch windows. The caller protects a readable key, separate writable output and exclusive stack. Only the key validity decision is public in addition to the addresses. Invalid keys return status 4 with the output unchanged. Accepted keys return zero and write the EthLib encoding.",
+    "expected_manifest_variable": "BLS_SK_TO_PK_EXPECTED_MANIFEST_B64",
+    "expected_manifest_sha256_variable": "BLS_SK_TO_PK_EXPECTED_MANIFEST_SHA256",
+    "checked_targets_evidence": "build/verification/checked-equal-bls-sk-to-pk.json",
+    "expected_statement": "tests/runner/lean/ExpectedBlsSkToPk.lean",
+    "arm64_fpcr": [
+      "Crypto.BlsSkToPk.ARM64.FramedSchedule.preservesFPCR",
+      "Crypto.BlsSkToPk.ARM64.referenceWithFPCR",
+      "Crypto.BlsSkToPk.ARM64.pairedWithFPCR"
+    ],
+    "riscv64_sail": "Crypto.BlsSkToPk.RISCV64.Execution"
+  },
   "bls_iso_map_g2_equal": {
     "proof_id": "equal",
     "targets": {

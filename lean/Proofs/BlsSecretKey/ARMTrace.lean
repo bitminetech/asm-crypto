@@ -119,16 +119,16 @@ private theorem after_combine_location (s : State) :
   rw [afterCombine, combined]
   simp [loaded, State.writeReg64, State.writeReg, State.setPC, BitVec.add_assoc]
 
-private theorem constant_readable {base : Word} (c : Invocation base) :
-    Reads (afterCombine c.cpu).mem (tableFrom (afterCombine c.cpu)) := by
-  have location := after_combine_location c.cpu
-  have constant : tableFrom (afterCombine c.cpu) = pool c.cpu := by
+private theorem constant_readable (s : State) (tables : Reads s.mem (pool s)) :
+    Reads (afterCombine s).mem (tableFrom (afterCombine s)) := by
+  have location := after_combine_location s
+  have constant : tableFrom (afterCombine s) = pool s := by
     rw [tableFrom, location.1, pool, BitVec.add_assoc]
     rfl
   rw [constant, location.2.2]
-  exact c.tables
+  exact tables
 
-private def observations (accepted : Bool) (pc sp input output link : Word) : List InstructionObservation :=
+def observations (accepted : Bool) (pc sp input output link : Word) : List InstructionObservation :=
   let decision := pc + if accepted then 72#64 else 88#64
   inputEvents pc sp input ++ scalarEvents (pc + 24) sp 3 ++
     tableEvents (pc + 36) sp (pc + BitVec.ofInt 64 modulusOffset) ++ scalarEvents (pc + 48) sp 5 ++
@@ -136,15 +136,17 @@ private def observations (accepted : Bool) (pc sp input output link : Word) : Li
 
 set_option maxRecDepth 16000 in
 set_option maxHeartbeats 6000000 in
-private theorem trace_observations {base : Word} (c : Invocation base) (accepted : Bool)
-    (valid : accepted = true ↔ validKey c.cpu) :
-    decodedEvents (path accepted) c.cpu =
-      observations accepted base c.cpu.sp (c.cpu.readReg64 .x0) (c.cpu.readReg64 .x1) (c.cpu.readReg64 .lr) := by
-  let s := c.cpu
+theorem trace_observations {base : Word} (s : State) (entry : s.pc = base)
+    (reads : Reads s.mem (s.readReg64 .x0)) (tables : Reads s.mem (pool s))
+    (modulus : Crypto.P256.ModAdd.ARM64.readLimbs s.mem (pool s) = Crypto.Kzg.FrSub.modulusWords)
+    (writable : WriteBlock s.mem (s.readReg64 .x1)) (accepted : Bool)
+    (valid : accepted = true ↔ validKey s) :
+    decodedEvents (path accepted) s =
+      observations accepted base s.sp (s.readReg64 .x0) (s.readReg64 .x1) (s.readReg64 .lr) := by
   let b := afterCombine s
-  have read : Reads b.mem (tableFrom b) := constant_readable c
-  have head := ready_state s c.reads c.tables c.modulus
-  have complete := serial s c.reads c.tables c.modulus c.writable accepted valid
+  have read : Reads b.mem (tableFrom b) := constant_readable s tables
+  have head := ready_state s reads tables modulus
+  have complete := serial s reads tables modulus writable accepted valid
   have dest : (decided s).readReg64 .x1 = s.readReg64 .x1 := by
     rw [decided, branch]
     exact head.destination
@@ -159,7 +161,7 @@ private theorem trace_observations {base : Word} (c : Invocation base) (accepted
     exact head.memory
   have writes : WriteBlock (decided s).mem ((decided s).readReg64 .x1) := by
     rw [memory, dest]
-    exact c.writable
+    exact writable
   have done : decodedEvents (if accepted then success else ARM64.failure) (decided s) =
       tailEvents accepted (decided s).pc (decided s).sp ((decided s).readReg64 .x1) ((decided s).readReg64 .lr) := by
     cases accepted
@@ -175,7 +177,7 @@ private theorem trace_observations {base : Word} (c : Invocation base) (accepted
         tableEvents (s.pc + 36) s.sp (pool s) ++ scalarEvents (s.pc + 48) s.sp 5 := by
     have regroup : entryPrefix = loadKey ++ (combine ++ (loadModulus ++ (compare ++ select))) := by
       simp only [entryPrefix, List.append_assoc]
-    rw [regroup, decodedEvents_append, load_key _ c.reads, input_events _ c.reads,
+    rw [regroup, decodedEvents_append, load_key _ reads, input_events _ reads,
       decodedEvents_append, combine_events, decodedEvents_append]
     change inputEvents s.pc s.sp (s.readReg64 .x0) ++
       (scalarEvents (loaded s).pc (loaded s).sp 3 ++
@@ -189,21 +191,21 @@ private theorem trace_observations {base : Word} (c : Invocation base) (accepted
   have joined : path accepted = entryPrefix ++ ([failIfZero] ++ if accepted then success else ARM64.failure) := by
     simp only [path, List.append_assoc]
   rw [joined, decodedEvents_append, initial]
-  have readyFold : runDecoded entryPrefix c.cpu = ready s := by unfold ready; rfl
+  have readyFold : runDecoded entryPrefix s = ready s := by unfold ready; rfl
   rw [readyFold, decodedEvents_append]
   have branchFold : runDecoded [failIfZero] (ready s) = decided s := by unfold decided; rfl
   rw [branchFold]
   change _ ++ ([instructionObservation failIfZero (ready s)] ++ decodedEvents _ (decided s)) = _
   rw [edge, done, dest, link, stack, complete.branchTarget]
   change _ = observations accepted base s.sp (s.readReg64 .x0) (s.readReg64 .x1) (s.readReg64 .lr)
-  simp only [observations, pool, List.append_assoc, show s.pc = base from c.entry]
+  simp only [observations, pool, List.append_assoc, show s.pc = base from entry]
 
 theorem public_trace {base : Word} {a b : Invocation base} (same : SamePublic a b)
     (accepted : Bool) (validA : accepted = true ↔ validKey a.cpu) (validB : accepted = true ↔ validKey b.cpu)
     {outA outB : State} {left right : List InstructionObservation}
     (runA : Replay (image base) a.cpu (path accepted) left outA)
     (runB : Replay (image base) b.cpu (path accepted) right outB) : left = right := by
-  rw [runA.decoded_events, runB.decoded_events, trace_observations a accepted validA,
-    trace_observations b accepted validB, same.stack, same.secretKeyAddress, same.scalarAddress, same.returnAddress]
+  rw [runA.decoded_events, runB.decoded_events, trace_observations a.cpu a.entry a.reads a.tables a.modulus a.writable accepted validA,
+    trace_observations b.cpu b.entry b.reads b.tables b.modulus b.writable accepted validB, same.stack, same.secretKeyAddress, same.scalarAddress, same.returnAddress]
 
 end Crypto.BlsSecretKey.ARM64
