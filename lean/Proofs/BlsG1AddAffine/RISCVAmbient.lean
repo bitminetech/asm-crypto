@@ -333,6 +333,28 @@ theorem paired_native {base : Addr} (a b : Call base) (same : SamePublic a.cpu b
   rw [← transcript_public (clipped a) (clipped b) sameInputs traceA traceB] at runB
   exact ⟨u,v,e,runA,runB,transcript_count traceA⟩
 
+/-- Composition at a call site needs the scheduled executions and the
+    corresponding return facts for that same pair of executions. -/
+theorem paired_scheduled {left right : Addr} (a : Call left) (b : Call right)
+    (envA : a.Environment) (envB : b.Environment) (same : SamePublic a.cpu b.cpu) :
+    ∃ u v events, SailExecution a envA events u ∧ SailExecution b envB events v ∧
+      Result a u ∧ Result b v ∧ events.length ≤ traceBound ∧
+      (∀ e ∈ events, ∀ x ∈ e, CallAccess (scopeAt a.cpu) (memoryEvent x)) ∧
+      (∀ e ∈ events, ∀ x ∈ e, CallAccess (scopeAt b.cpu) (memoryEvent x)) := by
+  have addr := a.pc.symm.trans (same.pc.trans b.pc)
+  subst right
+  obtain ⟨u,e,traceA,runA,ra,ownA⟩ := checked a envA
+  obtain ⟨v,f,traceB,runB,rb,ownB⟩ := checked b envB
+  have sameInputs : SamePublic (clipped a).cpu (clipped b).cpu :=
+    by
+      refine ⟨same.pc, same.sp, same.first, ?_, ?_, same.second, same.result, same.link⟩
+      · simpa only [clipped, layout, view_mem, view_register, point_view] using same.firstValue
+      · simpa only [clipped, layout, view_mem, view_register, readAffine, readWords, restricted_read64] using same.secondValue
+  rw [← transcript_public (clipped a) (clipped b) sameInputs traceA traceB] at runB ownB
+  exact ⟨u,v,e,runA.1,runB.1,ra,rb,transcript_count traceA,ownA,ownB⟩
+
+#print axioms paired_scheduled
+
 def specification : BorrowedNative where
   State := CPU
   Event := List Access
