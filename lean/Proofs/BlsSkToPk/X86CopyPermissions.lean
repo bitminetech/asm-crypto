@@ -1,4 +1,6 @@
-import Proofs.BlsSkToPk.X86Staging
+import Proofs.BlsG1Mul.X86InfinityTrace
+import Proofs.BlsG1Mul.X86OneCopyGrants
+import Proofs.BlsG1Neg.X86CopyTrace
 
 namespace Crypto.BlsSkToPk.X86_64
 open X86 Crypto.Baseline

@@ -1,3 +1,4 @@
+import Proofs.BlsSkToPk.X86Staging
 import Proofs.BlsSkToPk.X86CopyPermissions
 
 namespace Crypto.BlsSkToPk.X86_64
