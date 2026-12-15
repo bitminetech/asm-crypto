@@ -24,7 +24,7 @@ typedef unsigned long long u64;
 extern u64 crypto_bls_fp6_neg(const u64 *, u64 *);
 extern u64 crypto_bls_fp12_conjugate(const u64 *, u64 *);
 extern u64 crypto_bls_fp12_inverse(const u64 *, u64 *);
-extern void crypto_bls_fp12_mul(u64 *, const u64 *, const u64 *);
+extern u64 crypto_bls_fp12_mul(const u64 *, const u64 *, u64 *);
 void crypto_sha256(void) { __builtin_trap(); }
 
 static const struct { u64 input[36], want[36]; } vectors[] = {
@@ -64,7 +64,7 @@ static unsigned run(void) {
           roundTrip[i + 37] != fp12[i + 37]) return 3;
     }
     if (crypto_bls_fp12_inverse(fp12 + 1, inverse + 1) != 0) return 5;
-    crypto_bls_fp12_mul(product, fp12 + 1, inverse + 1);
+    if (crypto_bls_fp12_mul(fp12 + 1, inverse + 1, product) != 0) return 9;
     for (unsigned i = 0; i < 72; ++i)
       if (product[i] != one[i]) return 6;
     if (inverse[0] != guard || inverse[73] != guard) return 7;
