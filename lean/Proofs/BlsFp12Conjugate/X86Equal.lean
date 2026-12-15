@@ -44,7 +44,7 @@ private theorem protected_outputs {base : Val} (c : Invocation base) {m n : Mem}
       (agree addr (.inr (.inl (held_high c.boundary.outputValid held))))
 
 set_option maxRecDepth 20000 in
-private theorem Routes.count {s : Cpu} {a : Authority} {trace : Trace} (r : Routes s a trace) :
+theorem Routes.count {s : Cpu} {a : Authority} {trace : Trace} (r : Routes s a trace) :
     trace.events.length = 483 := by
   simp only [Trace.events, List.length_append, List.length_singleton, r.start.event_count, r.inner.count,
     r.finish.event_count]

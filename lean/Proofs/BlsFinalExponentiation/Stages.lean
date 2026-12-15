@@ -37,7 +37,7 @@ structure Lane (M : Machine CPU Event) where
   refl : ∀ s, frame s s
   trans : ∀ {s t u}, frame s t → frame t u → frame s u
 
-variable {M : Machine CPU Event}
+variable {M N : Machine CPU Event}
 
 structure One (l : Lane M) (step : Stage) (s t : CPU) (events : List Event) : Prop where
   path : M.run s events t
@@ -45,13 +45,13 @@ structure One (l : Lane M) (step : Stage) (s t : CPU) (events : List Event) : Pr
   frame : l.frame s t
   effect : Effect l.layout step.site (M.memory s) (M.memory t)
 
-def PairStep (a b : Lane M) (step : Stage) : Prop :=
+def PairStep (a : Lane M) (b : Lane N) (step : Stage) : Prop :=
   ∀ s t, a.cursor step.start s → b.cursor step.start t →
-    step.site.Inputs a.layout (M.memory s) → step.site.Inputs b.layout (M.memory t) →
+    step.site.Inputs a.layout (M.memory s) → step.site.Inputs b.layout (N.memory t) →
     ∃ outL outR events, events.length ≤ M.cost step ∧
       One a step s outL events ∧ One b step t outR events
 
-inductive Checked (a b : Lane M) : Nat → List Stage → Nat → Prop where
+inductive Checked (a : Lane M) (b : Lane N) : Nat → List Stage → Nat → Prop where
   | endAt (pc) : Checked a b pc [] pc
   | cons {step rest stop} (ok : PairStep a b step) (tail : Checked a b step.next rest stop) :
       Checked a b step.start (step :: rest) stop
@@ -62,10 +62,10 @@ structure Finish (a : Lane M) (stop : Nat) (s t : CPU) (events : List Event) (x 
   frame : a.frame s t
   result : values (M.memory t) a.layout.result = fromFp12 x
 
-theorem stages_pair {a b : Lane M} {pc stop : Nat} {stages : List Stage}
+theorem stages_pair {a : Lane M} {b : Lane N} {pc stop : Nat} {stages : List Stage}
     (checked : Checked a b pc stages stop)
     {s t : CPU} (l : a.cursor pc s) (r : b.cursor pc t)
-    {v w : Values} (hv : Holds a.layout (M.memory s) v) (hw : Holds b.layout (M.memory t) w)
+    {v w : Values} (hv : Holds a.layout (M.memory s) v) (hw : Holds b.layout (N.memory t) w)
     {x y : Fp12} (left : Schedule v (stages.map Stage.site) x) (right : Schedule w (stages.map Stage.site) y) :
     ∃ outL outR events, events.length ≤ (stages.map M.cost).sum ∧
       Finish a stop s outL events x ∧ Finish b stop t outR events y := by
@@ -89,6 +89,6 @@ theorem stages_pair {a b : Lane M} {pc stop : Nat} {stages : List Stage}
         obtain ⟨outL,outR,last,budget,doneL,doneR⟩ := ih u.live z.live leftValues rightValues sl sr
         exact ⟨outL,outR,first ++ last,by rw [List.length_append, List.map_cons, List.sum_cons]; exact Nat.add_le_add count budget,
           ⟨M.append u.path doneL.path,doneL.live,a.trans u.frame doneL.frame,doneL.result⟩,
-          ⟨M.append z.path doneR.path,doneR.live,b.trans z.frame doneR.frame,doneR.result⟩⟩
+          ⟨N.append z.path doneR.path,doneR.live,b.trans z.frame doneR.frame,doneR.result⟩⟩
 
 end Crypto.BlsFinalExponentiation

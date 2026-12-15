@@ -134,6 +134,10 @@ private def clipped {base : Val} (c : Call base) : Invocation base := by
   have grant := (c.placed.execute i).code j hj
   exact ⟨grant.1,grant.2,.inl (.inl ⟨i,caller_region_contains_offset _ (c.codeValid i) j hj⟩)⟩
 
+theorem scoped_entry {base : Val} (c : Call base) :
+    ∃ d : Invocation base, d.cpu = c.cpu ∧ Subset d.authority c.authority :=
+  ⟨clipped c, rfl, restriction_subset _ _⟩
+
 private theorem compose {a b c : Authority} (h : Subset a b) (j : Subset b c) : Subset a c :=
   ⟨fun p x => j.read p (h.read p x),fun p x => j.write p (h.write p x),fun p x => j.exec p (h.exec p x)⟩
 

@@ -149,6 +149,10 @@ private def clipped {base : Val} (c : Call base) : Invocation base := by
 private theorem sub {base : Val} (c : Call base) : Subset (clipped c).authority c.authority :=
   ⟨fun _ h => h.1, fun _ h => h.1, fun _ h => h.1⟩
 
+theorem scoped_entry {base : Val} (c : Call base) :
+    ∃ d : Invocation base, d.cpu = c.cpu ∧ Subset d.authority c.authority :=
+  ⟨clipped c, rfl, sub c⟩
+
 theorem weaken_schedule {Kind : Type} {image : Family Kind} {a b : Authority} {sc : BorrowScope}
     {env : Environment sc} {tick : Nat} {s t : Cpu} {trace : List Event}
     (rights : Subset a b) (run : LinkedSchedule image a env tick s trace t) :
