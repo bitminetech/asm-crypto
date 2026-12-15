@@ -256,6 +256,12 @@ RECIPES = {
         "tests/runner/lean/BlsFinalExponentiationVectors.lean",
         "tests/runner/lean/CheckBlsFinalExponentiation.lean",
     ),
+    "bls-aggregate-keys": (
+        "Proofs.BlsAggregateKeysEqual",
+        "tests/runner/lean/ExpectedBlsAggregateKeys.lean",
+        "tests/runner/lean/BlsAggregateKeysVectors.lean",
+        "tests/runner/lean/CheckBlsAggregateKeys.lean",
+    ),
     "bls-sk-to-pk": (
         "Proofs.BlsSkToPkEqual",
         "tests/runner/lean/ExpectedBlsSkToPk.lean",

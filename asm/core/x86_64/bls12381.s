@@ -110,16 +110,21 @@
  * parameter, so the Mach-O assembler would read $0 to $9 in it.
  */
 
-/* Copy n bytes (a multiple of 8) from os(rs) to od(rd). Uses the selected word register, rcx, rdx. */
-.macro COPY rd, od, rs, os, n, word=%rax
-    lea     \os(\rs), %rcx
-    lea     \od(\rd), %rdx
+/* Copy n bytes in words, advancing rcx and rdx past the source and destination. */
+.macro COPY_WORDS n, word
     .rept   (\n) / 8
     mov     (%rcx), \word
     mov     \word, (%rdx)
     lea     8(%rcx), %rcx
     lea     8(%rdx), %rdx
     .endr
+.endm
+
+/* Copy n bytes (a multiple of 8) from os(rs) to od(rd). Uses the selected word register, rcx, rdx. */
+.macro COPY rd, od, rs, os, n, word=%rax
+    lea     \os(\rs), %rcx
+    lea     \od(\rd), %rdx
+    COPY_WORDS \n, \word
 .endm
 
 /* Zero n bytes (a multiple of 8) at od(rd). Uses rax, rcx. */
@@ -2507,15 +2512,19 @@ LOCAL_FUNCTION crypto_bls_aggregate_keys
     test    %rax, %rax
     jnz     9f
     C3      crypto_bls_g1_add_affine, %rsp, AK_ACC, %rsp, AK_P, %rsp, AK_NEXT  /* the key has Z = 1 */
-    lea     AK_NEXT(%rsp), %rsi
-    mov     %rsp, %rdi
+    /* Copy the 18 disjoint limbs with explicit word accesses. */
     mov     $18, %ecx
-    rep movsq
+91: mov     AK_NEXT-8(%rsp,%rcx,8), %rax
+    mov     %rax, AK_ACC-8(%rsp,%rcx,8)
+    sub     $1, %rcx
+    jnz     91b
     add     $48, %r12
     sub     $1, %r13
     jnz     1b
-    COPY    %rbp, 0, %rsp, AK_ACC, 144
-    mov     $CRYPTO_OK, %eax
+    mov     %rsp, %rcx
+    mov     %rbp, %rdx
+    COPY_WORDS 144, %rax
+    xor     %eax, %eax
 9:  LEAVE   AK_SIZE
 7:  mov     $CRYPTO_EMPTY_LIST, %eax
     jmp       9b

@@ -444,7 +444,7 @@ crypto_bls_eth_aggregate_pubkeys(public_keys, public_key) -> status
 
 ### Limits
 
-- Stack: 2384 bytes on x86-64 (return address included), 2544 bytes on ARM64, 2688 bytes on RISC-V, callees included.
+- Stack: 3216 bytes on x86-64 (return address included), 3408 bytes on ARM64, 3520 bytes on RISC-V, callees included.
 
 ### ABI
 
@@ -799,7 +799,8 @@ crypto_bls_aggregate_keys(public_keys, point) -> status
 
 ### Limits
 
-- Stack of its own: 352 bytes on x86-64 (return address included), 384 bytes on ARM64, 400 bytes on RISC-V.
+- Stack of its own: 496 bytes on x86-64 (return address included), 528 bytes on ARM64, 496 bytes on RISC-V.
+- Stack including callees: 3008 bytes on x86-64 (return address included), 3168 bytes on ARM64, 3264 bytes on RISC-V.
 
 ### ABI
 
