@@ -12,6 +12,9 @@
 .set CRYPTO_BLS_XMD_LENGTH, 11          /* crypto_bls_expand_message_xmd: length is above 8160 (RFC 9380 section 5.3.1) */
 .set CRYPTO_BLS_POINT_AT_INFINITY, 12   /* crypto_bls_hash_to_g2: the point has no affine form */
 
+/* Size word plus five 576-byte Fp12 elements. */
+.set CRYPTO_BLS_FE_SIZE, 2888
+
 /* Encodings. */
 .set CRYPTO_BLS_SECRET_KEY_SIZE, 32     /* big-endian, 1 to r - 1 */
 .set CRYPTO_BLS_PUBLIC_KEY_SIZE, 48     /* compressed G1 point */
@@ -106,6 +109,7 @@
  * | crypto_bls_g2_compress               | L2   | point, bytes                                           | docs/reference/bls12-381.md        |
  * | crypto_bls_expand_message_xmd        | L2   | message, dst, length, scratch, uniform                 | docs/reference/hash-to-curve.md    |
  * | crypto_bls_fp2_sqrt                 | L0   | a, result                                              | docs/reference/bls12-381.md#function-crypto_bls_fp2_sqrt |
+ * | crypto_bls_final_exponentiation      | L0   | f, work, result                                        | docs/reference/bls12-381.md#function-crypto_bls_final_exponentiation |
  * | crypto_bls_fp12_inverse              | L0   | a, result                                              | docs/reference/bls12-381.md#function-crypto_bls_fp12_inverse |
  * | crypto_bls_hash_to_g2                | L2   | message, dst, scratch, point                           | docs/reference/hash-to-curve.md    |
  */

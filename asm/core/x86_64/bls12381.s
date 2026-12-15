@@ -3118,46 +3118,49 @@ LOCAL_FUNCTION crypto_bls_miller_loop
 END_FUNCTION crypto_bls_miller_loop
 
 /*
- * crypto_bls_final_exponentiation(result, f, work): f^((p^12 - 1) / r) by
- * the steps of finalExponentiation. work holds 3456 bytes. result is not in
- * work.
+ * crypto_bls_final_exponentiation(f, work, result) -> status.
+ * Five Fp12 slots follow the scratch size. Slot M holds the easy part.
+ * The other four slots are reused after the last read of each intermediate.
  */
 .set FE_T, 0
 .set FE_M, 576
 .set FE_A, 1152
 .set FE_B, 1728
 .set FE_C, 2304
-.set FE_U, 2880
 LOCAL_FUNCTION crypto_bls_final_exponentiation
     ENTER   8
-    mov     %rdi, %rbx
-    mov     %rsi, %rbp
-    mov     %rdx, %r12                      /* work */
+    mov     (%rsi), %rax
+    cmp     $CRYPTO_BLS_FE_SIZE, %rax
+    jae     1f
+    mov     $CRYPTO_BUFFER_TOO_SMALL, %eax
+    jmp     2f
+1:  mov     %rdx, %rbx
+    mov     %rdi, %rbp
+    lea     8(%rsi), %r12
     lea     927f(%rip), %r13                /* |x|, |x| + 1, (|x| + 1) / 3 */
-    C2      crypto_bls_fp12_inverse, %rbp, 0, %r12, FE_U        /* t = conj(f) / f */
+    C2      crypto_bls_fp12_inverse, %rbp, 0, %r12, FE_T        /* t = conj(f) / f */
     C2      crypto_bls_fp12_conjugate, %rbp, 0, %r12, FE_A
-    F12MUL  %r12, FE_T, %r12, FE_A, %r12, FE_U
-    C2      crypto_bls_fp12_frobenius, %r12, FE_T, %r12, FE_A   /* m = frob(frob(t)) t */
-    C2      crypto_bls_fp12_frobenius, %r12, FE_A, %r12, FE_C
-    F12MUL  %r12, FE_M, %r12, FE_C, %r12, FE_T
-    C3      crypto_bls_fp12_cyclotomic_pow, %r12, FE_M, %r13, 16, %r12, FE_U   /* a = (m^((|x| + 1) / 3))^(|x| + 1) */
-    C3      crypto_bls_fp12_cyclotomic_pow, %r12, FE_U, %r13, 8, %r12, FE_A
-    C3      crypto_bls_fp12_cyclotomic_pow, %r12, FE_A, %r13, 0, %r12, FE_U    /* b = frob(a) conj(a^|x|) */
-    /* FE_C is available until the next cyclotomic power. */
-    C2      crypto_bls_fp12_conjugate, %r12, FE_U, %r12, FE_C
+    F12MUL  %r12, FE_B, %r12, FE_A, %r12, FE_T
+    C2      crypto_bls_fp12_frobenius, %r12, FE_B, %r12, FE_A   /* m = frob(frob(t)) t */
     C2      crypto_bls_fp12_frobenius, %r12, FE_A, %r12, FE_T
-    F12MUL  %r12, FE_B, %r12, FE_T, %r12, FE_C
-    C3      crypto_bls_fp12_cyclotomic_pow, %r12, FE_B, %r13, 0, %r12, FE_U    /* c = (b^|x|)^|x| frob(frob(b)) conj(b) */
-    C3      crypto_bls_fp12_cyclotomic_pow, %r12, FE_U, %r13, 0, %r12, FE_C
-    C2      crypto_bls_fp12_frobenius, %r12, FE_B, %r12, FE_U
-    C2      crypto_bls_fp12_frobenius, %r12, FE_U, %r12, FE_T
-    F12MUL  %r12, FE_A, %r12, FE_C, %r12, FE_T
-    C2      crypto_bls_fp12_conjugate, %r12, FE_B, %r12, FE_U
-    F12MUL  %r12, FE_C, %r12, FE_A, %r12, FE_U
-    F12MUL  %rbx, 0, %r12, FE_C, %r12, FE_M /* c m */
-    LEAVE   8
+    F12MUL  %r12, FE_M, %r12, FE_T, %r12, FE_B
+    C3      crypto_bls_fp12_cyclotomic_pow, %r12, FE_M, %r13, 16, %r12, FE_T   /* a = (m^((|x| + 1) / 3))^(|x| + 1) */
+    C3      crypto_bls_fp12_cyclotomic_pow, %r12, FE_T, %r13, 8, %r12, FE_A
+    C3      crypto_bls_fp12_cyclotomic_pow, %r12, FE_A, %r13, 0, %r12, FE_T    /* b = frob(a) conj(a^|x|) */
+    C2      crypto_bls_fp12_conjugate, %r12, FE_T, %r12, FE_B
+    C2      crypto_bls_fp12_frobenius, %r12, FE_A, %r12, FE_T
+    F12MUL  %r12, FE_A, %r12, FE_T, %r12, FE_B
+    C3      crypto_bls_fp12_cyclotomic_pow, %r12, FE_A, %r13, 0, %r12, FE_T    /* c = (b^|x|)^|x| frob(frob(b)) conj(b) */
+    C3      crypto_bls_fp12_cyclotomic_pow, %r12, FE_T, %r13, 0, %r12, FE_B
+    C2      crypto_bls_fp12_frobenius, %r12, FE_A, %r12, FE_T
+    C2      crypto_bls_fp12_frobenius, %r12, FE_T, %r12, FE_C
+    F12MUL  %r12, FE_T, %r12, FE_B, %r12, FE_C
+    C2      crypto_bls_fp12_conjugate, %r12, FE_A, %r12, FE_B
+    F12MUL  %r12, FE_A, %r12, FE_T, %r12, FE_B
+    F12MUL  %rbx, 0, %r12, FE_A, %r12, FE_M /* c m */
+2:  LEAVE   8
 END_FUNCTION crypto_bls_final_exponentiation
-    .space 8  /* Preserve subsequent linked addresses. */
+    .space 32  /* Preserve subsequent linked addresses. */
 
 /*
  * crypto_bls_pairing_check(pairs, work, valid): pairingCheck: the u64 1 when
@@ -3174,6 +3177,9 @@ END_FUNCTION crypto_bls_final_exponentiation
 .set PC_ML, PC_E + 576 * PC_GROUP
 .set PC_R, 576
 .set PC_FE, 1152
+.if PC_FE + CRYPTO_BLS_FE_SIZE > 4608
+.error "final exponentiation scratch"
+.endif
 .if PC_ML + 1056 > 4608
 .error "pairing_check work"
 .endif
@@ -3226,7 +3232,8 @@ LOCAL_FUNCTION crypto_bls_pairing_check
     PC_FLUSH
     test    %r13, %r13
     jnz     1b
-5:  C3      crypto_bls_final_exponentiation, %rbp, PC_R, %rbp, PC_ACC, %rbp, PC_FE
+5:  movq    $CRYPTO_BLS_FE_SIZE, PC_FE(%rbp)
+    C3      crypto_bls_final_exponentiation, %rbp, PC_ACC, %rbp, PC_FE, %rbp, PC_R
     lea     900f+BLS_FP_RECORD_ONE(%rip), %r9       /* is it 1? */
     EQUAL   %rbp, PC_R, %r9, 0, 48
     jnz     6f
@@ -3236,7 +3243,7 @@ LOCAL_FUNCTION crypto_bls_pairing_check
     mov     %rax, (%r12)
     LEAVE   8
 END_FUNCTION crypto_bls_pairing_check
-    .space 32  /* Preserve subsequent linked addresses. */
+    .space 21  /* Preserve subsequent linked addresses. */
 
 /* ---------------------------------------------------------------- Verification (Signatures.lean) */
 

@@ -1,7 +1,7 @@
 namespace Crypto.BlsFp12MulStandard
 
 def arm64CallOffsets : List Nat := [56, 72, 88, 104, 120, 136, 152, 164, 180]
-def arm64ParentCalls : List (List Nat) := [[300], [80, 120, 208, 280, 308, 324], [476]]
+def arm64ParentCalls : List (List Nat) := [[300], [100, 140, 228, 300, 328, 344], [476]]
 def arm64MulDelta : Int := -1248
 def arm64RotateDelta : Int := -656
 def arm64SubDelta : Int := 36736
@@ -65,7 +65,7 @@ def arm64Instructions : List (Array UInt8) := [
 ]
 
 def x86CallOffsets : List Nat := [38, 66, 90, 115, 139, 159, 187, 208, 228]
-def x86ParentCalls : List (List Nat) := [[630], [84, 147, 285, 398, 448, 472], [865]]
+def x86ParentCalls : List (List Nat) := [[630], [102, 165, 287, 388, 434, 458], [865]]
 def x86MulDelta : Int := -2272
 def x86RotateDelta : Int := -1136
 def x86SubDelta : Int := 45760
@@ -128,7 +128,7 @@ def x86Instructions : List (Array UInt8) := [
 ]
 
 def x86ShaCallOffsets : List Nat := [38, 66, 90, 115, 139, 159, 187, 208, 228]
-def x86ShaParentCalls : List (List Nat) := [[630], [84, 147, 285, 398, 448, 472], [865]]
+def x86ShaParentCalls : List (List Nat) := [[630], [102, 165, 287, 388, 434, 458], [865]]
 def x86ShaMulDelta : Int := -2272
 def x86ShaRotateDelta : Int := -1136
 def x86ShaSubDelta : Int := 45648
@@ -191,7 +191,7 @@ def x86ShaInstructions : List (Array UInt8) := [
 ]
 
 def riscvCallOffsets : List Nat := [64, 78, 90, 102, 112, 122, 134, 142, 152]
-def riscvParentCalls : List (List Nat) := [[166], [84, 128, 242, 338, 382, 400], [260]]
+def riscvParentCalls : List (List Nat) := [[166], [90, 126, 200, 266, 292, 306], [260]]
 def riscvMulDelta : Int := -896
 def riscvRotateDelta : Int := -496
 def riscvSubDelta : Int := -1104

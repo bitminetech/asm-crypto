@@ -25,11 +25,11 @@ CALL_ORDER = tuple(child.LEAF for child in (mul, mul, rotate, subtract, inverse,
 PARENT = "crypto_bls_final_exponentiation"
 # Final exponentiation passes f and its disjoint FE_U work slot. Bind only the
 # argument setup and call, which have identical encodings across link formats.
-PARENT_CALL = {"arm64": 0x34, "x86_64": 0x2A, "riscv64": 0x36}
+PARENT_CALL = {'arm64': 72, 'riscv64': 66, 'x86_64': 60}
 ARGUMENT_SETUP = {
-    "arm64": bytes.fromhex("80020091a1022d91"),
-    "x86_64": bytes.fromhex("488d7d00498db424400b0000"),
-    "riscv64": bytes.fromhex("4a85856f938f0fb4b385f901"),
+    "arm64": bytes.fromhex("80020091a1020091"),
+    "riscv64": bytes.fromhex("4a85ce85"),
+    "x86_64": bytes.fromhex("488d7d00498d3424"),
 }
 
 
