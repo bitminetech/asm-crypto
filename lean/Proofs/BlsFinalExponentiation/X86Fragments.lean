@@ -7,7 +7,7 @@ namespace Crypto.BlsFinalExponentiation.X86_64
 
 open X86
 open Crypto.X86_64.FieldReplay (decodeAt)
-open Crypto.P256.ModAdd.X86_64 (operationChecked)
+open Crypto.Poly1305.X86_64 (scalarShape)
 open Crypto.HMACSHA256.X86_64 (returnCode)
 
 
@@ -15,7 +15,7 @@ def checkFragment (bytes : List (Array UInt8)) : Nat → List Instr → Bool
   | _, [] => true
   | off, i :: tail =>
     decide (decodeAt decodeChunk bytes off = some i ∧ off + i.len ≤ Crypto.Keccak256.byteLength bytes ∧ off < 2 ^ 64) &&
-      operationChecked i.op && (tail.isEmpty || Crypto.X86_64.linear i) && checkFragment bytes (off + i.len) tail
+      (scalarShape i.op).isSome && (tail.isEmpty || Crypto.X86_64.linear i) && checkFragment bytes (off + i.len) tail
 
 def argumentBytes (site : Site) : Nat := ((arguments site).map Instr.len).sum
 

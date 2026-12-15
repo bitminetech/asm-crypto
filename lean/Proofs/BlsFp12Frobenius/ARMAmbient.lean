@@ -96,6 +96,11 @@ private noncomputable def clipped {base : Word} (c : Call base) : Invocation bas
   · exact fun p hit => restrict_byte_write (.inr hit) (c.writeStack p hit)
   · exact fun p hit => restrict_byte_write (.inl hit) (c.writeOutput p hit)
 
+/-- A parent can run this child under the permissions of its own declared regions. -/
+theorem scoped_entry {base : Word} (c : Call base) :
+    ∃ d : Invocation base, d.cpu = view (parameters base c.cpu) c.cpu :=
+  ⟨clipped c, rfl⟩
+
 private theorem generic {base : Word} {s t : Arm64.State} {e}
     (path : ARM64.LinkedExecution base s e t) : Crypto.ARM64.Linked.LinkedExecution (imageAt base) s e t := by
   induction path with

@@ -133,6 +133,11 @@ private noncomputable def clipped {base : Word} (c : Call base) : Invocation bas
   · exact fun p h => restrict_byte_read (.inr (.inr h)) (c.readStack p h)
   · exact fun p h => restrict_byte_write (.inr h) (c.writeStack p h)
 
+/-- A parent can run this child under the permissions of its own declared regions. -/
+theorem scoped_entry {base : Word} (c : Call base) :
+    ∃ d : Invocation base, d.cpu = view (parameters base c.cpu) c.cpu :=
+  ⟨clipped c, rfl⟩
+
 private theorem call_projection (s : Arm64.State) (d : Word) :
     CPUProjection (execute (.bl d) s) = execute (.bl d) (CPUProjection s) := by
   cases s

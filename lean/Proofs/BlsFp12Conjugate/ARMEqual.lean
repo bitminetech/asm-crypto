@@ -111,6 +111,11 @@ private noncomputable def clipped {base : Word} (c : AmbientInvocation base) : I
     exact .inl (.inr (.inl (caller_region_contains_offset _ c.calleeValid i within)))
   · simpa only [view_mem, readWords, restricted_read64] using c.modulus
 
+/-- A parent can run this child under the permissions of its own declared regions. -/
+theorem scoped_entry {base : Word} (c : AmbientInvocation base) :
+    ∃ d : Invocation base, d.cpu = view (scopeAt base c.cpu) c.cpu :=
+  ⟨clipped c, rfl⟩
+
 structure Result {base : Word} (c : AmbientInvocation base) (out : Arm64.State) : Prop where
   exactWords : readLimbs out.mem (targetAddr c.cpu) = conjugated (readLimbs c.cpu.mem (sourceAddr c.cpu))
   value : (readLimbs out.mem (targetAddr c.cpu)).values = ethlibReference (readLimbs c.cpu.mem (sourceAddr c.cpu)).bytes
