@@ -597,8 +597,8 @@ crypto_bls_key_cache_fill(keys, first, count, cache) -> status
 | Name | Role | Type |
 |---|---|---|
 | `keys` | input | Key i: the `BlsPublicKey` at `keys` + i * `key_stride` of `cache` |
-| `first` | input | u64 by value: the first index |
-| `count` | input | u64 by value: the indices |
+| `first` | input | Pointer to a little-endian u64 buffer: the first index |
+| `count` | input | Pointer to a little-endian u64 buffer: the indices |
 | `cache` | state | `BlsKeyCache` |
 
 ### Returns
@@ -607,10 +607,11 @@ crypto_bls_key_cache_fill(keys, first, count, cache) -> status
 
 ### Caller must
 
+- Pass readable, 8-byte aligned buffers for `first` and `count`, each holding one unsigned 64-bit integer.
 - Pass a well formed `BlsKeyCache`. It is not checked.
 - Hold key i at `keys` for each index i of the range below `count` of `cache`, with `keys` at a multiple of 8.
 - Start each entry of `cache` with status 0, as for `crypto_bls_fast_aggregate_verify_cached`.
-- Keep `cache` apart from `keys`.
+- Keep `cache` apart from `keys`, `first` and `count`.
 - Run calls on one `cache` at the same time only when their ranges hold no index in common and no `crypto_bls_fast_aggregate_verify_cached` call that reads an entry of their ranges runs on it.
 - Check a proof of possession of each key before it uses the key in a signature check (draft section 3.3).
 
@@ -621,7 +622,7 @@ crypto_bls_key_cache_fill(keys, first, count, cache) -> status
 
 ### Function never
 
-- Reads more than key i and entry i for each index i of the range below `count` of `cache`, and the fixed fields of `cache`.
+- Reads more than key i and entry i for each index i of the range below `count` of `cache`, the fixed fields of `cache`, and the two index buffers.
 - Writes more than the entries of the range and its own stack.
 - Changes the fixed fields of `cache`.
 - Keeps a pointer after it returns.
@@ -629,7 +630,7 @@ crypto_bls_key_cache_fill(keys, first, count, cache) -> status
 
 ### Limits
 
-- Stack: 2024 bytes on x86-64 (return address included), 2160 bytes on ARM64, 2288 bytes on RISC-V, callees included.
+- Stack: 2720 bytes on x86-64 (return address included), 2880 bytes on ARM64, 3024 bytes on RISC-V, callees included.
 
 ### ABI
 
@@ -637,6 +638,14 @@ crypto_bls_key_cache_fill(keys, first, count, cache) -> status
 - Symbol: `crypto_bls_key_cache_fill` (`_crypto_bls_key_cache_fill` on macOS).
 - Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
 - Argument order: `keys`, `first`, `count`, `cache`.
+
+### Reference
+
+[The Lean reference](../../lean/Reference/BlsKeyCacheFill.lean) uses EthLib `G1.keyValidatePoint` at `784bccaf1632af158cbe8fd7c056137cfd6c47b8` on a cache miss. It preserves a matching entry with nonzero status. A failed validation replaces the status and key but preserves both coordinates.
+
+### Proofs
+
+The [equal declarations](../../lean/Proofs/BlsKeyCacheFillEqual.lean) and [expected statements](../../tests/runner/lean/ExpectedBlsKeyCacheFill.lean) cover seven targets and six accelerated profiles. The [linked image check](../../tests/runner/check_bls_key_cache_fill_linked_images.py) binds the cache loop, validation callee and RISC-V fetch suffix. The loader must preserve these bytes and their relative addresses. The public trace inputs include addresses, range, layout, keys, entry tags and the stored keys of nonempty entries. The proof allows the point coordinates to differ.
 
 ## Function `crypto_bls_secret_key`
 

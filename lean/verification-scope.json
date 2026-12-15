@@ -20928,6 +20928,260 @@
     ],
     "riscv64_sail": "Crypto.BlsFinalExponentiation.RISCV64.bls_final_exponentiation.equal"
   },
+  "bls_key_cache_fill_equal": {
+    "proof_id": "equal",
+    "targets": {
+      "linux-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_bls_key_cache_fill"
+        ],
+        "statement_modules": {
+          "crypto_bls_key_cache_fill": "lean/Proofs/BlsKeyCacheFill/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_key_cache_fill": "Crypto.BlsKeyCacheFill.ARM64.bls_key_cache_fill.equal"
+        },
+        "stack_bytes": 2880,
+        "step_bound": {
+          "fixed": 29,
+          "per_key": 8559381
+        }
+      },
+      "linux-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_bls_key_cache_fill"
+        ],
+        "statement_modules": {
+          "crypto_bls_key_cache_fill": "lean/Proofs/BlsKeyCacheFill/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_bls_key_cache_fill": "Crypto.BlsKeyCacheFill.X86_64.bls_key_cache_fill.equal"
+        },
+        "stack_bytes": 2720,
+        "step_bound": {
+          "fixed": 28,
+          "per_key": 11691684
+        }
+      },
+      "linux-riscv64": {
+        "abi": "RV64GC LP64D",
+        "entries": [
+          "crypto_bls_key_cache_fill"
+        ],
+        "statement_modules": {
+          "crypto_bls_key_cache_fill": "lean/Proofs/BlsKeyCacheFill/RISCVEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_key_cache_fill": "Crypto.BlsKeyCacheFill.RISCV64.bls_key_cache_fill.equal"
+        },
+        "compressed_return_fetch_suffix_hex": "1300",
+        "stack_bytes": 3024,
+        "step_bound": {
+          "fixed": 40,
+          "per_key": 16645771
+        }
+      },
+      "windows-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_bls_key_cache_fill"
+        ],
+        "statement_modules": {
+          "crypto_bls_key_cache_fill": "lean/Proofs/BlsKeyCacheFill/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_key_cache_fill": "Crypto.BlsKeyCacheFill.ARM64.bls_key_cache_fill.equal"
+        },
+        "stack_bytes": 2880,
+        "step_bound": {
+          "fixed": 29,
+          "per_key": 8559381
+        }
+      },
+      "windows-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_bls_key_cache_fill"
+        ],
+        "statement_modules": {
+          "crypto_bls_key_cache_fill": "lean/Proofs/BlsKeyCacheFill/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_bls_key_cache_fill": "Crypto.BlsKeyCacheFill.X86_64.bls_key_cache_fill.equal"
+        },
+        "stack_bytes": 2720,
+        "step_bound": {
+          "fixed": 28,
+          "per_key": 11691684
+        }
+      },
+      "macos-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_bls_key_cache_fill"
+        ],
+        "statement_modules": {
+          "crypto_bls_key_cache_fill": "lean/Proofs/BlsKeyCacheFill/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_key_cache_fill": "Crypto.BlsKeyCacheFill.ARM64.bls_key_cache_fill.equal"
+        },
+        "stack_bytes": 2880,
+        "step_bound": {
+          "fixed": 29,
+          "per_key": 8559381
+        }
+      },
+      "macos-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_bls_key_cache_fill"
+        ],
+        "statement_modules": {
+          "crypto_bls_key_cache_fill": "lean/Proofs/BlsKeyCacheFill/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_bls_key_cache_fill": "Crypto.BlsKeyCacheFill.X86_64.bls_key_cache_fill.equal"
+        },
+        "stack_bytes": 2720,
+        "step_bound": {
+          "fixed": 28,
+          "per_key": 11691684
+        }
+      },
+      "linux-arm64-sha": {
+        "abi": "AAPCS64 accelerated",
+        "entries": [
+          "crypto_bls_key_cache_fill"
+        ],
+        "statement_modules": {
+          "crypto_bls_key_cache_fill": "lean/Proofs/BlsKeyCacheFill/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_key_cache_fill": "Crypto.BlsKeyCacheFill.ARM64.bls_key_cache_fill.equal"
+        },
+        "stack_bytes": 2880,
+        "step_bound": {
+          "fixed": 29,
+          "per_key": 8559381
+        }
+      },
+      "linux-x86_64-sha": {
+        "abi": "System V AMD64 accelerated",
+        "entries": [
+          "crypto_bls_key_cache_fill"
+        ],
+        "statement_modules": {
+          "crypto_bls_key_cache_fill": "lean/Proofs/BlsKeyCacheFill/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_bls_key_cache_fill": "Crypto.BlsKeyCacheFill.X86_64.bls_key_cache_fill.equal"
+        },
+        "stack_bytes": 2720,
+        "step_bound": {
+          "fixed": 28,
+          "per_key": 8269554
+        }
+      },
+      "windows-arm64-sha": {
+        "abi": "AAPCS64 accelerated",
+        "entries": [
+          "crypto_bls_key_cache_fill"
+        ],
+        "statement_modules": {
+          "crypto_bls_key_cache_fill": "lean/Proofs/BlsKeyCacheFill/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_key_cache_fill": "Crypto.BlsKeyCacheFill.ARM64.bls_key_cache_fill.equal"
+        },
+        "stack_bytes": 2880,
+        "step_bound": {
+          "fixed": 29,
+          "per_key": 8559381
+        }
+      },
+      "windows-x86_64-sha": {
+        "abi": "System V AMD64 accelerated",
+        "entries": [
+          "crypto_bls_key_cache_fill"
+        ],
+        "statement_modules": {
+          "crypto_bls_key_cache_fill": "lean/Proofs/BlsKeyCacheFill/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_bls_key_cache_fill": "Crypto.BlsKeyCacheFill.X86_64.bls_key_cache_fill.equal"
+        },
+        "stack_bytes": 2720,
+        "step_bound": {
+          "fixed": 28,
+          "per_key": 8269554
+        }
+      },
+      "macos-arm64-sha": {
+        "abi": "AAPCS64 accelerated",
+        "entries": [
+          "crypto_bls_key_cache_fill"
+        ],
+        "statement_modules": {
+          "crypto_bls_key_cache_fill": "lean/Proofs/BlsKeyCacheFill/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_key_cache_fill": "Crypto.BlsKeyCacheFill.ARM64.bls_key_cache_fill.equal"
+        },
+        "stack_bytes": 2880,
+        "step_bound": {
+          "fixed": 29,
+          "per_key": 8559381
+        }
+      },
+      "macos-x86_64-sha": {
+        "abi": "System V AMD64 accelerated",
+        "entries": [
+          "crypto_bls_key_cache_fill"
+        ],
+        "statement_modules": {
+          "crypto_bls_key_cache_fill": "lean/Proofs/BlsKeyCacheFill/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_bls_key_cache_fill": "Crypto.BlsKeyCacheFill.X86_64.bls_key_cache_fill.equal"
+        },
+        "stack_bytes": 2720,
+        "step_bound": {
+          "fixed": 28,
+          "per_key": 8269554
+        }
+      }
+    },
+    "reference": {
+      "entry": "Crypto.BlsKeyCacheFill.reference",
+      "modules": [
+        "lean/Reference/BlsKeyCacheFill.lean",
+        "lean/Reference/BlsKeyValidatePoint.lean",
+        "lean/Reference/BlsG1Uncompress.lean",
+        "lean/Imports/ethlib/EthLib/Cryptography/Bls/Compress.lean"
+      ],
+      "upstream_entry": "EthLib.Cryptography.Bls.G1.keyValidatePoint",
+      "ethlib_commit": "784bccaf1632af158cbe8fd7c056137cfd6c47b8",
+      "word_layout": "Read 64-bit first and count through separate pointers. Read 48-byte keys at the stride and offset in the cache header. Each 152-byte entry holds a 64-bit tag, a 48-byte key and two 48-byte Montgomery coordinates."
+    },
+    "image": "lean/Models/BlsKeyCacheFillImage.lean",
+    "artifact_check": "tests/runner/check_bls_key_cache_fill_linked_images.py",
+    "vector_generator": "tests/runner/lean/BlsKeyCacheFillVectors.lean",
+    "runtime_binding": "Protect the header, index words and active keys for reading. Reserve active entries and the stack for exclusive access. Preserve linked validation code and the RISC-V fetch suffix. Process indices from first up to min(first + count, capacity) with mathematical addition. A nonzero tag and identical key preserve the entry. Otherwise store the key and mark success with tag 1 and the decoded coordinates or failure with tag 2 and unchanged coordinates. Return zero.",
+    "expected_manifest_variable": "BLS_KEY_CACHE_FILL_EXPECTED_MANIFEST_B64",
+    "expected_manifest_sha256_variable": "BLS_KEY_CACHE_FILL_EXPECTED_MANIFEST_SHA256",
+    "checked_targets_evidence": "build/verification/checked-equal-bls-key-cache-fill.json",
+    "expected_statement": "tests/runner/lean/ExpectedBlsKeyCacheFill.lean",
+    "arm64_fpcr": [
+      "Crypto.BlsKeyCacheFill.ARM64.FramedSchedule.preservesFPCR",
+      "Crypto.BlsKeyCacheFill.ARM64.referenceWithFPCR",
+      "Crypto.BlsKeyCacheFill.ARM64.pairedWithFPCR"
+    ],
+    "riscv64_sail": "Crypto.BlsKeyCacheFill.RISCV64.Execution",
+    "riscv64_serial": "Crypto.BlsKeyCacheFill.RISCV64.serial"
+  },
   "bls_eth_aggregate_pubkeys_equal": {
     "proof_id": "equal",
     "targets": {

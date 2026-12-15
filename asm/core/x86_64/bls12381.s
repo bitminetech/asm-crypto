@@ -3597,36 +3597,42 @@ END_FUNCTION crypto_bls_fast_aggregate_verify_cached
     .fill 178, 1, 0x90  /* retain the following code offsets */
 
 /*
- * crypto_bls_key_cache_fill(keys, first, count, cache) -> status: the entries of
+ * crypto_bls_key_cache_fill(keys, &first, &count, cache) -> status: the entries of
  * the indices first to first + count - 1 below count of cache, each written as
  * crypto_bls_fast_aggregate_verify_cached writes it. rbx keys, rbp the index,
  * r12 cache, r13 the end, r14 key i, r15 entry i. Stack: a point (G1Point) at 0.
  */
 .set KF_P, 0
-.set KF_SIZE, 144
+.set KF_SIZE, 152
 FUNCTION crypto_bls_key_cache_fill
-    ENTER   KF_SIZE
+80: ENTER   KF_SIZE
     mov     %rdi, %rbx
-    mov     %rsi, %rbp
+    mov     (%rsi), %rbp
     mov     %rcx, %r12
     mov     CRYPTO_BLS_CACHE_COUNT(%r12), %rax
-    mov     %rsi, %r13                      /* the end: first + count, at most count of cache */
-    add     %rdx, %r13
+    mov     %rbp, %r13                      /* the end: first + count, at most count of cache */
+    add     (%rdx), %r13
     jc      1f
     cmp     %rax, %r13
     jbe     2f
 1:  mov     %rax, %r13
 2:  cmp     %r13, %rbp
     jae     9f
-    mov     %rbp, %r14
-    imul    CRYPTO_BLS_CACHE_KEY_STRIDE(%r12), %r14
+    mov     CRYPTO_BLS_CACHE_KEY_STRIDE(%r12), %r14
+    imul    %rbp, %r14
     add     %rbx, %r14
-    imul    $CRYPTO_BLS_ENTRY_BYTES, %rbp, %r15
+    mov     $CRYPTO_BLS_ENTRY_BYTES, %r15d
+    imul    %rbp, %r15
     add     CRYPTO_BLS_CACHE_OFFSET(%r12), %r15
     add     %r12, %r15
     cmpq    $0, CRYPTO_BLS_ENTRY_STATUS(%r15)
     je      3f                              /* empty: check the key */
-    EQUAL   %r15, CRYPTO_BLS_ENTRY_KEY, %r14, 0, 48
+    xor     %eax, %eax
+    .irp i, 0, 8, 16, 24, 32, 40
+    mov     CRYPTO_BLS_ENTRY_KEY+\i(%r15), %r8
+    xor     \i(%r14), %r8
+    or      %r8, %rax
+    .endr
     jz      4f                              /* the entry of this key stays */
 3:  mov     %r14, %rdi                      /* KeyValidate, then the entry */
     lea     KF_P(%rsp), %rsi
@@ -3644,6 +3650,8 @@ FUNCTION crypto_bls_key_cache_fill
 9:  xor     %eax, %eax
     LEAVE   KF_SIZE
 END_FUNCTION crypto_bls_key_cache_fill
+    /* Preserve the alignment and linked addresses of the KZG routines. */
+    .space  0x220 - (. - 80b), 0x90
 
 /* ---------------------------------------------------------------- Fr (Bls/Fr.lean), for KZG */
 

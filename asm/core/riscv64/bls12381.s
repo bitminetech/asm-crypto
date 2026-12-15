@@ -3837,7 +3837,7 @@ END_FUNCTION crypto_bls_fast_aggregate_verify_cached
     .fill 5, 2, 0x0001  /* retain the following code offsets */
 
 /*
- * crypto_bls_key_cache_fill(keys, first, count, cache) -> status: the entries of
+ * crypto_bls_key_cache_fill(keys, &first, &count, cache) -> status: the entries of
  * the indices first to first + count - 1 below count of cache, each written as
  * crypto_bls_fast_aggregate_verify_cached writes it. s1 keys, s2 the index,
  * s3 cache, s4 the end, s9 key i, s10 entry i, s11 a status. Stack: a point
@@ -3848,11 +3848,12 @@ END_FUNCTION crypto_bls_fast_aggregate_verify_cached
 FUNCTION crypto_bls_key_cache_fill
     ENTER   KF_SIZE
     mv      s1, a0
-    mv      s2, a1
+    ld      s2, 0(a1)
+    ld      a2, 0(a2)
     mv      s3, a3
     ld      t0, CRYPTO_BLS_CACHE_COUNT(s3)
-    add     s4, a1, a2                      # the end: first + count, at most count of cache
-    bltu    s4, a1, 1f
+    add     s4, s2, a2                      # the end: first + count, at most count of cache
+    bltu    s4, s2, 1f
     bleu    s4, t0, 2f
 1:  mv      s4, t0
 2:  bgeu    s2, s4, 9f

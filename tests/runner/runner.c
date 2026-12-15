@@ -111,7 +111,7 @@ CRYPTO_ABI uint64_t crypto_bls_eth_fast_aggregate_verify(const void *public_keys
 CRYPTO_ABI uint64_t crypto_bls_fast_aggregate_verify_cached(const void *keys, const void *indices, void *cache,
                                                             const void *message, const void *signature, void *scratch,
                                                             void *valid);
-CRYPTO_ABI uint64_t crypto_bls_key_cache_fill(const void *keys, uint64_t first, uint64_t count, void *cache);
+CRYPTO_ABI uint64_t crypto_bls_key_cache_fill(const void *keys, const uint64_t *first, const uint64_t *count, void *cache);
 CRYPTO_ABI uint64_t crypto_bls_g1_decode(const void *bytes, void *point);
 CRYPTO_ABI uint64_t crypto_bls_g1_compress(const void *point, void *bytes);
 CRYPTO_ABI uint64_t crypto_bls_g1_add(const void *first, const void *second, void *point);
@@ -961,6 +961,10 @@ static int cached_run(const uint8_t *keys, size_t keys_n, const uint64_t *idx, u
     return ok;
 }
 
+static uint64_t fill_keys(const void *keys, uint64_t first, uint64_t count, void *cache) {
+    return CALL(F_BLS_CACHE_FILL, keys, &first, &count, cache);
+}
+
 /*
  * crypto_bls_key_cache_fill (ARCHITECTURE.md section 5: the vectors of the functions it stands for):
  * entries 0 to n - 1 of a new cache of count n, filled in two calls that split the range at n / 2,
@@ -976,9 +980,9 @@ static int fill_run(const uint8_t *keys, uint64_t n, blob msg, const uint8_t *si
     uint64_t half = n / 2;
     uint8_t head[32];
     memcpy(head, cache.p, 32);
-    int ok = CALL(F_BLS_CACHE_FILL, k.p, (const void *)(uintptr_t)0, (const void *)(uintptr_t)half, cache.p) == 0;
-    ok &= CALL(F_BLS_CACHE_FILL, k.p, (const void *)(uintptr_t)half, (const void *)(uintptr_t)(n - half + 7), cache.p) == 0;
-    ok &= CALL(F_BLS_CACHE_FILL, k.p, (const void *)(uintptr_t)n, (const void *)(uintptr_t)UINT64_MAX, cache.p) == 0;
+    int ok = fill_keys(k.p, 0, half, cache.p) == 0;
+    ok &= fill_keys(k.p, half, (n - half + 7), cache.p) == 0;
+    ok &= fill_keys(k.p, n, UINT64_MAX, cache.p) == 0;
     ok &= out_guards(&cache) && memcmp(head, cache.p, 32) == 0;
     for (uint64_t e = 0; e < n && ok; e++) {
         const uint8_t *en = cache.p + 32 + CACHE_ENTRY * e;
@@ -988,11 +992,11 @@ static int fill_run(const uint8_t *keys, uint64_t n, blob msg, const uint8_t *si
     }
     uint8_t *before = xmalloc(cache.n);
     memcpy(before, cache.p, cache.n);
-    ok &= CALL(F_BLS_CACHE_FILL, k.p, (const void *)(uintptr_t)0, (const void *)(uintptr_t)n, cache.p) == 0 &&
+    ok &= fill_keys(k.p, 0, n, cache.p) == 0 &&
           memcmp(before, cache.p, cache.n) == 0;
     if (ok && n > 1) { /* entry 0 holding key 1: the fill writes key 0 back */
         memcpy(cache.p + 32 + 8, keys + 48, 48);
-        ok &= CALL(F_BLS_CACHE_FILL, k.p, (const void *)(uintptr_t)0, (const void *)(uintptr_t)1, cache.p) == 0 &&
+        ok &= fill_keys(k.p, 0, 1, cache.p) == 0 &&
               memcmp(before, cache.p, cache.n) == 0;
     }
     ok &= in_done(&k);
@@ -1492,7 +1496,7 @@ static int run_primitives(cursor *c, uint64_t n) {
             { /* crypto_bls_key_cache_fill of the key: status 1 when it is valid, else 2 */
                 output kc = new_key_cache(48, 1);
                 input kk = in_bytes(pk, 48);
-                int fok = CALL(F_BLS_CACHE_FILL, kk.p, (const void *)(uintptr_t)0, (const void *)(uintptr_t)1, kc.p) == 0 &&
+                int fok = fill_keys(kk.p, 0, 1, kc.p) == 0 &&
                           out_guards(&kc) && rd64(kc.p + 32) == (rd64(want) ? 1u : 2u) && memcmp(kc.p + 40, pk, 48) == 0;
                 fok &= in_done(&kk);
                 out_free(&kc);
