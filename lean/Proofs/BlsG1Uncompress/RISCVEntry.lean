@@ -1,5 +1,5 @@
 import Proofs.BlsG1Uncompress.RISCVCode
-import Proofs.BlsFp2Sgn0.RISCVEntry
+import Proofs.BlsFp2Sgn0.RISCVExecute
 import Proofs.BlsFp6Mul.RISCVCode
 import Proofs.Poly1305.RISCV64CallerFrame
 

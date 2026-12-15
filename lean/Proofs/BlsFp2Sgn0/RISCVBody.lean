@@ -1,3 +1,4 @@
+import Proofs.BlsFp2Sgn0.RISCVExecute
 import Proofs.BlsFp2Sgn0.RISCVCode
 import Proofs.BlsFp2Sgn0.Arithmetic
 import Proofs.BlsFp2SignBit.RISCVSelect
@@ -8,8 +9,6 @@ open Crypto.RISCV64 (CPU Addr)
 open Crypto.AES128CTR.RISCV64 (Op)
 open Crypto.BlsFpMul.RISCV64 (readLimbs)
 open Crypto.BlsFpNeg (Words)
-
-def execute (code : List Op) (s : CPU) := code.foldl (fun a i => i.step a) s
 
 structure FoldPreparation (s t : CPU) : Prop where
   count : t.reg 7#5 = 6#64
@@ -29,12 +28,6 @@ theorem fold_preparation (s : CPU) : FoldPreparation s (execute beforeFold s) :=
     Crypto.X25519.Add.RISCV64.scalar, Crypto.Poly1305.RISCV64.Op.step, Crypto.ChaCha20.RISCV64.Op.step,
     Crypto.HMACSHA256.RISCV64.Op.step, Crypto.RISCV64.Instruction.step, Crypto.RISCV64.Width.load,
     Crypto.RISCV64.reg_put, BitVec.add_assoc, zero, readLimbs, parityBit]
-
-theorem lift_execute (ops : List Crypto.Poly1305.RISCV64.Op) (s : CPU) :
-    execute (ops.map Op.core) s = Crypto.Poly1305.RISCV64.execute ops s := by
-  unfold execute Crypto.Poly1305.RISCV64.execute
-  rw [List.foldl_map]
-  rfl
 
 def foldCode (count : Nat) : List Op := (List.replicate count foldStep).flatten
 

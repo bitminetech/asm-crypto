@@ -1,5 +1,5 @@
 import Proofs.BlsG1Compress.X86AfterAffine
-import Proofs.AES128CTR.X86FrameTrace
+import Proofs.BlsG1Compress.X86Observe
 
 namespace Crypto.BlsG1Compress.X86_64
 
@@ -10,15 +10,6 @@ open Crypto.Poly1305.X86_64 (callerEnter enteredCaller caller_enter_execution en
 open Crypto.AES128CTR.X86_64 (observations ctrAccesses caller_enter_public)
 open Crypto.BlsFp2Sgn0.X86_64 (foldWord)
 open Crypto.BlsFp2SignBit.X86_64 (fold_effect reduceOne)
-
-theorem observe_agrees (ops : List Instr) (s : Cpu)
-    (shape : ∀ i ∈ ops, ∀ q, Crypto.P256.ModAdd.X86_64.dataAccesses q i = ctrAccesses q i) :
-    wrapperEvents ops s = observations ops s := by
-  induction ops generalizing s with
-  | nil => rfl
-  | cons i rest ih =>
-    simp only [wrapperEvents, observations, shape i List.mem_cons_self s,
-      ih (step i s) (fun j h => shape j (List.mem_cons_of_mem _ h))]
 
 private theorem capture_agrees (s : Cpu) : wrapperEvents capture s = observations capture s := by
   apply observe_agrees

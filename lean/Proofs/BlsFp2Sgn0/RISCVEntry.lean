@@ -14,9 +14,6 @@ def readyFirst (s : CPU) : CPU :=
   {(((s.put 9#5 (s.reg 11#5)).put 18#5 (s.reg 10#5)).put 10#5 (s.reg 10#5)).put 11#5 (s.reg 2#5)
     with pc := s.pc + 8#64}
 
-theorem execute_append (first rest : List Op) (s : CPU) :
-    execute (first ++ rest) s = execute rest (execute first s) := List.foldl_append
-
 private theorem first_args (s : CPU) : execute firstArgs s = readyFirst s := by
   simp (config := {decide := true}) [firstArgs, readyFirst, execute, scalar, Op.step,
     Crypto.X25519.Add.RISCV64.scalar, Crypto.Poly1305.RISCV64.Op.step, Crypto.ChaCha20.RISCV64.Op.step,

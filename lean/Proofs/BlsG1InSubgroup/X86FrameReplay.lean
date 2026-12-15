@@ -1,5 +1,5 @@
 import Proofs.BlsG1InSubgroup.X86CompareReplay
-import Proofs.BlsG1Compress.X86PrefixTrace
+import Proofs.BlsG1Compress.X86Observe
 import Proofs.Poly1305.X86MacStart
 
 namespace Crypto.BlsG1InSubgroup.X86_64
