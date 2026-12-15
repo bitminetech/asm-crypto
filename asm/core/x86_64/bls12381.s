@@ -1887,12 +1887,12 @@ LOCAL_FUNCTION crypto_bls_simple_swu
     call    crypto_bls_fp_add               /* 1 + c0; c1 unchanged */
     F2MUL   %rsp, SW_X1, %rsp, SW_S, %rsp, SW_T
 2:  COPY    %rsp, SW_X, %rsp, SW_X1, 96
-    C2      crypto_bls_swu_g, %rsp, SW_GX, %rsp, SW_X  /* gx1 = x1^3 + A' x1 + B' */
+    C2      crypto_bls_swu_g, %rsp, SW_X, %rsp, SW_GX  /* gx1 = x1^3 + A' x1 + B' */
     C2      crypto_bls_fp2_sqrt, %rsp, SW_GX, %rsp, SW_Y
     test    %rax, %rax
     jz      3f
     F2MUL   %rsp, SW_X, %rsp, SW_ZU2, %rsp, SW_X1      /* x2 = zu2 x1 */
-    C2      crypto_bls_swu_g, %rsp, SW_GX, %rsp, SW_X
+    C2      crypto_bls_swu_g, %rsp, SW_X, %rsp, SW_GX
     C2      crypto_bls_fp2_sqrt, %rsp, SW_GX, %rsp, SW_Y
     test    %rax, %rax
     jnz     8f
@@ -1909,19 +1909,37 @@ LOCAL_FUNCTION crypto_bls_simple_swu
     LEAVE   SW_SIZE
 END_FUNCTION crypto_bls_simple_swu
 
-/* crypto_bls_swu_g(result, x): x^3 + A' x + B' on E2'. */
+/* crypto_bls_swu_g(x, result) -> CRYPTO_OK: x^3 + A' x + B' on E2'. */
 .set SV_T, 0
-.set SV_SIZE, 104
+.set SV_U, 96
+.set SV_SIZE, 200
 LOCAL_FUNCTION crypto_bls_swu_g
     ENTER   SV_SIZE
-    mov     %rdi, %rbx
-    mov     %rsi, %rbp
+    mov     %rsi, %rbx
+    mov     %rdi, %rbp
     lea     910f(%rip), %r12
-    F2SQR   %rsp, SV_T, %rbp, 0
-    F2MUL   %rbx, 0, %rsp, SV_T, %rbp, 0
-    F2MUL   %rsp, SV_T, %r12, 0, %rbp, 0
-    F2ADD   %rbx, 0, %rbx, 0, %rsp, SV_T
-    F2ADD   %rbx, 0, %rbx, 0, %r12, 96
+    /* Use disjoint temporaries for the square, cube, linear term and sum. */
+    mov     %rbp, %rdi
+    mov     %rbp, %rsi
+    mov     %rsp, %rdx
+    call    crypto_bls_fp2_mul
+    mov     %rsp, %rdi
+    mov     %rbp, %rsi
+    mov     %rbx, %rdx
+    call    crypto_bls_fp2_mul
+    mov     %r12, %rdi
+    mov     %rbp, %rsi
+    mov     %rsp, %rdx
+    call    crypto_bls_fp2_mul
+    mov     %rbx, %rdi
+    mov     %rsp, %rsi
+    lea     SV_U(%rsp), %rdx
+    call    crypto_bls_fp2_add
+    lea     SV_U(%rsp), %rdi
+    lea     96(%r12), %rsi
+    mov     %rbx, %rdx
+    call    crypto_bls_fp2_add
+    xor     %eax, %eax
     LEAVE   SV_SIZE
 END_FUNCTION crypto_bls_swu_g
 

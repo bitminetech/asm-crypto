@@ -2102,11 +2102,11 @@ LOCAL_FUNCTION crypto_bls_simple_swu
     call    crypto_bls_fp_add               # 1 + c0; c1 unchanged
     F2MUL   sp, SW_X1, sp, SW_S, sp, SW_T
 2:  COPY    sp, SW_X, sp, SW_X1, 96
-    C2      crypto_bls_swu_g, sp, SW_GX, sp, SW_X # gx1 = x1^3 + A' x1 + B'
+    C2      crypto_bls_swu_g, sp, SW_X, sp, SW_GX # gx1 = x1^3 + A' x1 + B'
     C2      crypto_bls_fp2_sqrt, sp, SW_GX, sp, SW_Y
     beqz    a0, 3f
     F2MUL   sp, SW_X, sp, SW_ZU2, sp, SW_X1 # x2 = zu2 x1
-    C2      crypto_bls_swu_g, sp, SW_GX, sp, SW_X
+    C2      crypto_bls_swu_g, sp, SW_X, sp, SW_GX
     C2      crypto_bls_fp2_sqrt, sp, SW_GX, sp, SW_Y
     bnez    a0, 8f
 3:  C2      crypto_bls_fp2_sgn0, s2, 0, sp, SW_BIT
@@ -2122,20 +2122,25 @@ LOCAL_FUNCTION crypto_bls_simple_swu
     LEAVE   SW_SIZE
 END_FUNCTION crypto_bls_simple_swu
 
-/* crypto_bls_swu_g(result, x): x^3 + A' x + B' on E2'. */
+/* crypto_bls_swu_g(x, result) -> CRYPTO_OK: x^3 + A' x + B' on E2'. */
 .set SV_T, 0
-.set SV_SIZE, 96
+.set SV_U, 96
+.set SV_SIZE, 192
 LOCAL_FUNCTION crypto_bls_swu_g
-    ENTER   SV_SIZE
-    mv      s1, a0
-    mv      s2, a1
+    ENTER   SV_SIZE, 0
+    mv      s1, a1
+    mv      s2, a0
     lla     s3, 910f
-    F2SQR   sp, SV_T, s2, 0
-    F2MUL   s1, 0, sp, SV_T, s2, 0
-    F2MUL   sp, SV_T, s3, 0, s2, 0
-    F2ADD   s1, 0, s1, 0, sp, SV_T
-    F2ADD   s1, 0, s1, 0, s3, 96
-    LEAVE   SV_SIZE
+    C3      crypto_bls_fp2_mul, s2, 0, s2, 0, sp, SV_T
+    C3      crypto_bls_fp2_mul, sp, SV_T, s2, 0, s1, 0
+    C3      crypto_bls_fp2_mul, s3, 0, s2, 0, sp, SV_T
+    C3      crypto_bls_fp2_add, s1, 0, sp, SV_T, sp, SV_U
+    C3      crypto_bls_fp2_add, sp, SV_U, s3, 96, s1, 0
+    .option push
+    .option norvc
+    addi    a0, zero, 0
+    .option pop
+    LEAVE   SV_SIZE, 0
 END_FUNCTION crypto_bls_swu_g
 
 /*

@@ -368,39 +368,61 @@ Computes g(x) = x^3 + A' x + B' on E2'.
 ### Signature
 
 ```
-crypto_bls_swu_g(result, x) -> nothing
+crypto_bls_swu_g(x, result) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `result` | output | [`Fp2Element`](bls12-381.md#type-fp2element) |
 | `x` | input | [`Fp2Element`](bls12-381.md#type-fp2element) |
+| `result` | output | [`Fp2Element`](bls12-381.md#type-fp2element) |
+
+### Status
+
+- Returns zero for every reduced field input.
 
 ### Caller must
 
-- Keep `result` apart from `x`.
+- Lend a readable 96-byte `x` with two canonical Montgomery coefficients in real, imaginary order. Each coefficient occupies 48 little-endian bytes.
+- Lend a disjoint, exclusively readable and writable 96-byte `result` in the same layout. Both pointers are 8-byte aligned.
+- Provide the aligned core stack and return linkage. Keep inputs, code and the linked field and curve constants stable throughout the call. Keep the stack and output separate from one another and from these shared regions.
 
 ### Function does
 
-- Computes x^3, then adds A' x and B'.
+- Evaluates the curve polynomial at a candidate x-coordinate from step 4 of [EthLib simpleSwu](../../lean/Imports/ethlib/EthLib/Cryptography/Bls/HashToCurve.lean). The coefficients are A′ = (0, 240) and B′ = (1012, 1012).
+- Stores the canonical result using three Fp2 multiplications and two Fp2 additions, then returns `CRYPTO_OK`.
 
 ### Function never
 
-- Writes more than `result` and its own stack.
-- Makes an OS call.
+- Writes outside `result` and the borrowed stack.
+- Uses the prior result contents or uninitialised stack bytes to compute the answer.
+- Calls the OS or selects instructions or addresses based on the field values.
+
+### Effects
+
+- The caller retains both buffers. The helper retains no pointers and may leave intermediate field values on its stack. The caller controls release of the result and any subsequent clearing.
 
 ### Limits
 
-- Stack of its own: 160 bytes on x86-64 (return address included), 192 bytes on ARM64, 208 bytes on RISC-V.
+- The wrapper uses 256 bytes on x86-64 including the incoming return address, 288 bytes on ARM64 and 304 bytes on RISC-V.
+- The complete call needs 1416 bytes below the entry stack pointer on x86-64 plus the readable eight-byte return address, 1456 bytes on ARM64 or 1552 bytes on RISC-V.
 
 ### ABI
 
 - Role: L0.
 - Symbol: `crypto_bls_swu_g`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6). It returns no status.
-- Argument order: `result`, `x`.
+- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
+- Argument order: `x`, `result`. The status is returned by value.
+- Called twice by `crypto_bls_simple_swu`. Calls `crypto_bls_fp2_mul` and `crypto_bls_fp2_add`.
+
+### Timing and confidentiality
+
+- Input and output coefficients are secret. Buffer addresses, code and table placement, stack placement and return linkage are public. For equal public inputs the architectural instruction and address traces match.
+
+### Proofs
+
+- [`equal` expected statements](../../tests/runner/lean/ExpectedBlsSwuG.lean) cover [ARM64](../../lean/Proofs/BlsSwuG/ARMAmbient.lean), [x86-64 and ADX](../../lean/Proofs/BlsSwuG/X86Ambient.lean) and [RV64 with Sail](../../lean/Proofs/BlsSwuG/RISCVAmbient.lean). They bind the [EthLib polynomial](../../lean/Reference/BlsSwuG.lean), result, status, ABI, memory ownership, return and trace guarantees to the linked code.
 
 ## Function `crypto_bls_iso_map_g2`
 

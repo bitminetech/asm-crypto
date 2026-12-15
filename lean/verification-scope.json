@@ -19395,6 +19395,191 @@
     ],
     "riscv64_sail": "Crypto.BlsFinalExponentiation.RISCV64.bls_final_exponentiation.equal"
   },
+  "bls_swu_g_equal": {
+    "proof_id": "equal",
+    "targets": {
+      "linux-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_bls_swu_g"
+        ],
+        "statement_modules": {
+          "crypto_bls_swu_g": "lean/Proofs/BlsSwuG/ARMAmbient.lean"
+        },
+        "theorems": {
+          "crypto_bls_swu_g": "Crypto.BlsSwuG.ARM64.Ambient.bls_swu_g.equal"
+        }
+      },
+      "linux-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_bls_swu_g"
+        ],
+        "statement_modules": {
+          "crypto_bls_swu_g": "lean/Proofs/BlsSwuG/X86Ambient.lean"
+        },
+        "theorems": {
+          "crypto_bls_swu_g": "Crypto.BlsSwuG.X86_64.Ambient.bls_swu_g.equal"
+        }
+      },
+      "linux-riscv64": {
+        "abi": "RV64GC LP64D",
+        "entries": [
+          "crypto_bls_swu_g"
+        ],
+        "statement_modules": {
+          "crypto_bls_swu_g": "lean/Proofs/BlsSwuG/RISCVAmbient.lean"
+        },
+        "theorems": {
+          "crypto_bls_swu_g": "Crypto.BlsSwuG.RISCV64.Ambient.bls_swu_g.equal"
+        },
+        "compressed_return_fetch_suffix_hex": "1300"
+      },
+      "windows-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_bls_swu_g"
+        ],
+        "statement_modules": {
+          "crypto_bls_swu_g": "lean/Proofs/BlsSwuG/ARMAmbient.lean"
+        },
+        "theorems": {
+          "crypto_bls_swu_g": "Crypto.BlsSwuG.ARM64.Ambient.bls_swu_g.equal"
+        }
+      },
+      "windows-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_bls_swu_g"
+        ],
+        "statement_modules": {
+          "crypto_bls_swu_g": "lean/Proofs/BlsSwuG/X86Ambient.lean"
+        },
+        "theorems": {
+          "crypto_bls_swu_g": "Crypto.BlsSwuG.X86_64.Ambient.bls_swu_g.equal"
+        }
+      },
+      "macos-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_bls_swu_g"
+        ],
+        "statement_modules": {
+          "crypto_bls_swu_g": "lean/Proofs/BlsSwuG/ARMAmbient.lean"
+        },
+        "theorems": {
+          "crypto_bls_swu_g": "Crypto.BlsSwuG.ARM64.Ambient.bls_swu_g.equal"
+        }
+      },
+      "macos-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_bls_swu_g"
+        ],
+        "statement_modules": {
+          "crypto_bls_swu_g": "lean/Proofs/BlsSwuG/X86Ambient.lean"
+        },
+        "theorems": {
+          "crypto_bls_swu_g": "Crypto.BlsSwuG.X86_64.Ambient.bls_swu_g.equal"
+        }
+      },
+      "linux-arm64-sha": {
+        "abi": "AAPCS64 accelerated",
+        "entries": [
+          "crypto_bls_swu_g"
+        ],
+        "statement_modules": {
+          "crypto_bls_swu_g": "lean/Proofs/BlsSwuG/ARMAmbient.lean"
+        },
+        "theorems": {
+          "crypto_bls_swu_g": "Crypto.BlsSwuG.ARM64.Ambient.bls_swu_g.equal"
+        }
+      },
+      "linux-x86_64-sha": {
+        "abi": "System V AMD64 accelerated",
+        "entries": [
+          "crypto_bls_swu_g"
+        ],
+        "statement_modules": {
+          "crypto_bls_swu_g": "lean/Proofs/BlsSwuG/X86Ambient.lean"
+        },
+        "theorems": {
+          "crypto_bls_swu_g": "Crypto.BlsSwuG.X86_64.ADX.Ambient.bls_swu_g.equal"
+        }
+      },
+      "windows-arm64-sha": {
+        "abi": "AAPCS64 accelerated",
+        "entries": [
+          "crypto_bls_swu_g"
+        ],
+        "statement_modules": {
+          "crypto_bls_swu_g": "lean/Proofs/BlsSwuG/ARMAmbient.lean"
+        },
+        "theorems": {
+          "crypto_bls_swu_g": "Crypto.BlsSwuG.ARM64.Ambient.bls_swu_g.equal"
+        }
+      },
+      "windows-x86_64-sha": {
+        "abi": "System V AMD64 accelerated",
+        "entries": [
+          "crypto_bls_swu_g"
+        ],
+        "statement_modules": {
+          "crypto_bls_swu_g": "lean/Proofs/BlsSwuG/X86Ambient.lean"
+        },
+        "theorems": {
+          "crypto_bls_swu_g": "Crypto.BlsSwuG.X86_64.ADX.Ambient.bls_swu_g.equal"
+        }
+      },
+      "macos-arm64-sha": {
+        "abi": "AAPCS64 accelerated",
+        "entries": [
+          "crypto_bls_swu_g"
+        ],
+        "statement_modules": {
+          "crypto_bls_swu_g": "lean/Proofs/BlsSwuG/ARMAmbient.lean"
+        },
+        "theorems": {
+          "crypto_bls_swu_g": "Crypto.BlsSwuG.ARM64.Ambient.bls_swu_g.equal"
+        }
+      },
+      "macos-x86_64-sha": {
+        "abi": "System V AMD64 accelerated",
+        "entries": [
+          "crypto_bls_swu_g"
+        ],
+        "statement_modules": {
+          "crypto_bls_swu_g": "lean/Proofs/BlsSwuG/X86Ambient.lean"
+        },
+        "theorems": {
+          "crypto_bls_swu_g": "Crypto.BlsSwuG.X86_64.ADX.Ambient.bls_swu_g.equal"
+        }
+      }
+    },
+    "reference": {
+      "entry": "Crypto.BlsSwuG.referenceValue",
+      "modules": [
+        "lean/Reference/BlsSwuG.lean",
+        "lean/Reference/BlsFp6MulEthLib.lean",
+        "lean/Imports/ethlib/EthLib/Cryptography/Bls/HashToCurve.lean"
+      ],
+      "upstream_entry": "EthLib.Cryptography.Bls.HashToCurve.simpleSwu (step 4)",
+      "ethlib_commit": "784bccaf1632af158cbe8fd7c056137cfd6c47b8",
+      "word_layout": "Fp2 in c0, c1 order with two canonical 48-byte little-endian Montgomery coefficients"
+    },
+    "image": "lean/Models/BlsSwuGImage.lean",
+    "artifact_check": "tests/runner/check_bls_swu_g_linked_images.py",
+    "vector_generator": "tests/runner/lean/GenerateBlsSwuG.lean",
+    "runtime_binding": "The linked SWU helper uses the input and result addresses in core ABI order. Both call sites, all five field calls, the linked Fp2 children and the four Montgomery representatives of the coefficient table are checked on thirteen profiles.",
+    "expected_manifest_variable": "BLS_SWU_G_EXPECTED_MANIFEST_B64",
+    "expected_manifest_sha256_variable": "BLS_SWU_G_EXPECTED_MANIFEST_SHA256",
+    "checked_targets_evidence": "build/verification/checked-equal-bls-swu-g.json",
+    "expected_statement": "tests/runner/lean/ExpectedBlsSwuG.lean",
+    "arm64_fpcr": [
+      "Crypto.BlsSwuG.ARM64.FramedSchedule.preservesFPCR"
+    ],
+    "riscv64_sail": "Crypto.BlsSwuG.RISCV64.Ambient.bls_swu_g.equal"
+  },
   "bls_fp12_cyclotomic_pow_equal": {
     "proof_id": "equal",
     "targets": {

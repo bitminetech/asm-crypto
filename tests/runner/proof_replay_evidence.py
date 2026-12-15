@@ -256,6 +256,12 @@ RECIPES = {
         "tests/runner/lean/BlsFinalExponentiationVectors.lean",
         "tests/runner/lean/CheckBlsFinalExponentiation.lean",
     ),
+    "bls-swu-g": (
+        "Proofs.BlsSwuGEqual",
+        "tests/runner/lean/ExpectedBlsSwuG.lean",
+        "tests/runner/lean/BlsSwuGVectors.lean",
+        "tests/runner/lean/CheckBlsSwuG.lean",
+    ),
     "bls-fp12-cyclotomic-pow": (
         "Proofs.BlsFp12CyclotomicPowEqual",
         "tests/runner/lean/ExpectedBlsFp12CyclotomicPow.lean",
