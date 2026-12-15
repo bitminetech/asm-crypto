@@ -3,6 +3,7 @@
 import argparse
 import json
 import re
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 import sys
 import subprocess
@@ -32,10 +33,13 @@ PUBLIC_SITES = {
 
 
 def entry_symbol(op):
+    if op == "lift_x":
+        return "crypto_secp256k1_lift_x"
     return PUBLIC if op == "public_key" else "crypto_secp256k1_point_" + op
 
 
 SIZES = {
+    "lift_x": {"arm64": 476, "x86_64": 581, "riscv64": 712},
     "public_key": {"arm64": 328, "x86_64": 413, "riscv64": 852},
     "mul": {"arm64": 364, "x86_64": 504, "riscv64": 344},
     "double": {"arm64": 580, "x86_64": 808, "riscv64": 436},
@@ -43,7 +47,16 @@ SIZES = {
 }
 
 
+LIFT_LITERALS = {
+    "arm64": ((40, 196, 216), (28, 1, 1)),
+    "x86_64": ((23, 203, 228), (bytes.fromhex("4c8d3d"), bytes.fromhex("488d35"), bytes.fromhex("488d35"))),
+    "riscv64": ((32, 474, 492), (27, 11, 11)),
+}
+
+
 def literal_sites(op, isa):
+    if op == "lift_x":
+        return LIFT_LITERALS[isa][0]
     if op == "public_key":
         return PUBLIC_SITES[isa][0]
     if op == "mul":
@@ -54,11 +67,16 @@ def literal_sites(op, isa):
 
 
 REGS = {"arm64": (28, 27), "x86_64": (bytes.fromhex("4c8d3d"), bytes.fromhex("4c8d35")), "riscv64": (27, 26)}
-OPERATIONS = {"public_key": "MF", "mul": "DA", "double": "MAAAMMMMAMAASMAMMA", "add": "MMMAAMASAAMASAAMASAAMASMMMSMMAMMA"}
+OPERATIONS = {"lift_x": "MMMAPMMS", "public_key": "MF", "mul": "DA", "double": "MAAAMMMMAMAASMAMMA", "add": "MMMAAMASAAMASAAMASAAMASMMMSMMAMMA"}
 LEAVES = tuple("crypto_secp256k1_mod_" + op for op in ("mul", "add", "sub"))
 IMAGES = ("Ed25519ScalarMul", "Ed25519ScalarAdd", "Secp256k1ModSub")
 # Offsets from each callee to its caller's argument setup followed by a direct call.
 SITES = {
+    "lift_x": {
+        "arm64": ((-2728, "e1030091e00313aa"), (-2532, "e1030091e00313aa"), (-748, "e1030091e00313aa")),
+        "x86_64": ((-3993, "4889e64889df"), (-3766, "488d34244889df"), (-1100, "488d34244c89e7")),
+        "riscv64": ((-6464, "8a852685"), (-5838, "8a852685"), (-1800, "8a852685")),
+    },
     "public_key": {isa: () for isa in TARGETS},
     "mul": {
         "arm64": (
@@ -100,7 +118,12 @@ TABLES = (P.to_bytes(32, "little") + (-pow(P, -1, 2**64) % 2**64).to_bytes(8, "l
           (21 * 2**256 % P).to_bytes(32, "little"))
 
 
+LIFT_CHILDREN = (*LEAVES, "crypto_secp256k1_mod_pow")
+
+
 def children_of(op):
+    if op == "lift_x":
+        return tuple(LIFT_CHILDREN["MASP".index(c)] for c in OPERATIONS[op])
     if op == "public_key":
         return ("crypto_secp256k1_point_mul", "crypto_secp256k1_point_affine")
     if op == "mul":
@@ -109,6 +132,8 @@ def children_of(op):
 
 
 def tables_for(op):
+    if op == "lift_x":
+        return TABLES[0], ((7 << 256) % P).to_bytes(32, "little"), ((P + 1) // 4).to_bytes(32, "little")
     if op == "public_key":
         order = 0xfffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd0364141
         gx = 0x79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798
@@ -124,7 +149,7 @@ def caller_sites(binary, os_name, isa, entry, op):
         prefix = elf_executable_bytes(binary, entry - size, size)
     else:
         extract = pe_code_at if os_name == "windows" else macho_code_at
-        prefix = extract(binary, isa, entry - size, size, leaf="crypto_secp256k1_point_" + op)
+        prefix = extract(binary, isa, entry - size, size, leaf=entry_symbol(op))
     validate(op, isa, prefix)
 
 
@@ -158,6 +183,8 @@ def image_at(binary, os_name, isa, children, nm, objdump, op):
     code = chunks(binary, entry, raw, isa, objdump)
     targets = []
     names = children_of(op) if op in ("public_key", "mul") else LEAVES
+    if op == "lift_x":
+        names = LIFT_CHILDREN
     for child, expected in zip(names, children, strict=True):
         start, actual = region(os_name, binary, isa, child, len(expected), nm)
         require(actual == expected, f"{binary}: {child} differs from the checked image")
@@ -165,13 +192,20 @@ def image_at(binary, os_name, isa, children, nm, objdump, op):
     branches = calls(code, entry, isa)
     require([address for _, address in branches] == [targets[names.index(name)] for name in children_of(op)],
             f"{binary}: {op} child targets differ")
+    if op == "lift_x":
+        nested = calls(chunks(binary, targets[3], children[3], isa, objdump), targets[3], isa)
+        require([addr for _, addr in nested] == [targets[0], targets[0]], f"{binary}: wrong power multiplier")
     if isa == "riscv64":
         suffixes = ("1300", "1300", "1300") if op in ("public_key", "mul") else ("1300", "1300", "1300", "0100")
+        if op == "lift_x":
+            suffixes = ("1300", "1300", "1300", "0100", "1300")
         for start, image, suffix in zip([entry] + targets, (raw, *children), suffixes, strict=True):
             require(elf_executable_bytes(binary, start + len(image), 2) == bytes.fromhex(suffix),
                     f"{binary}: compressed return fetch suffix differs at {start:#x}")
     offsets = []
     regs = PUBLIC_SITES[isa][1] if op == "public_key" else REGS[isa][:len(tables_for(op))]
+    if op == "lift_x":
+        regs = LIFT_LITERALS[isa][1]
     for loc, reg, table in zip(literal_sites(op, isa), regs, tables_for(op), strict=True):
         address = literal_address(isa, raw, entry, loc, reg)
         if os_name == "linux":
@@ -223,15 +257,30 @@ def verify_object(obj, os_name, isa, code, sites, nm, objdump, op):
             expected_relocs.append((246, "R_RISCV_BRANCH", label))
             branch = int.from_bytes(expected[238:242], "little") & 0x01fff07f
             expected = expected[:238] + branch.to_bytes(4, "little") + expected[242:]
-        for offset, table in zip(literal_sites(op, isa), tables_for(op), strict=True):
+        if op == "lift_x":
+            # Apply the same relaxation map to branches, their destinations and literal pairs.
+            def unrelaxed(site):
+                return site + 4 * sum(call < site for call in sites)
+
+            for site, destination, width in ((52, 682, 4), (422, 682, 4), (564, 682, 2), (622, 648, 4)):
+                kind = "R_RISCV_BRANCH" if width == 4 else "R_RISCV_RVC_BRANCH"
+                offset = unrelaxed(site)
+                label, = [name for loc, reloc, name in relocs if loc == offset and reloc == kind]
+                require(labels[label] == entry + unrelaxed(destination), f"{obj}: wrong lift branch destination")
+                expected_relocs.append((offset, kind, label))
+                bits = int.from_bytes(expected[site:site + width], "little")
+                masked = bits & (0x01fff07f if width == 4 else 0xe383)
+                expected = expected[:site] + masked.to_bytes(width, "little") + expected[site + width:]
+        for linked, table in zip(literal_sites(op, isa), tables_for(op), strict=True):
+            offset = unrelaxed(linked) if op == "lift_x" else linked
             hi, = [sym for loc, kind, sym in relocs if loc == offset and kind == "R_RISCV_PCREL_HI20"]
             lo, = [sym for loc, kind, sym in relocs if loc == offset + 4 and kind == "R_RISCV_PCREL_LO12_I"]
             require(labels[lo] == entry + offset and text[labels[hi]:labels[hi] + len(table)] == table,
                     f"{obj}: literal relocation differs")
             expected_relocs.extend(((offset, "R_RISCV_PCREL_HI20", hi), (offset, "R_RISCV_RELAX", "*ABS*"),
                                     (offset + 4, "R_RISCV_PCREL_LO12_I", lo), (offset + 4, "R_RISCV_RELAX", "*ABS*")))
-            pair = int.from_bytes(expected[offset:offset + 8], "little") & 0x000fffff00000fff
-            expected = expected[:offset] + pair.to_bytes(8, "little") + expected[offset + 8:]
+            pair = int.from_bytes(expected[linked:linked + 8], "little") & 0x000fffff00000fff
+            expected = expected[:linked] + pair.to_bytes(8, "little") + expected[linked + 8:]
     if os_name == "macos" and isa == "x86_64":
         anchor = "crypto_secp256k1_mod_sub"
         table_base, _ = BINDER.symbol(obj, nm, leaf=anchor)
@@ -265,11 +314,21 @@ def model_source(models, op):
         name = f"Crypto.Secp256k1.Point{op.title()}Image.{namespace}"
         if op == "public_key":
             name = f"Crypto.Secp256k1.PublicKeyImage.{namespace}"
+        if op == "lift_x":
+            name = f"Crypto.Secp256k1.LiftXImage.{namespace}"
         instructions, sites, deltas, constants = models[isa]
         offsets = [sum(map(len, instructions[:i])) for i in range(len(instructions))]
         indices = [offsets.index(loc) for loc in sites]
         output.extend([f"namespace {name}", "", "def instructions : List (Array UInt8) := ["])
         lines = ["  #[" + ", ".join(f"0x{byte:02x}" for byte in instruction) + "]" for instruction in instructions]
+        if op == "lift_x":
+            output.extend([",\n".join(lines) + ",", "]", ""])
+            for key, value in zip(("mulTarget", "addTarget", "subTarget", "powTarget", "modulusDelta",
+                                   "sevenDelta", "exponentDelta"), (*deltas, *constants), strict=True):
+                output.extend([f"def {key} : Nat := {value}", ""])
+            output.extend([f"def callSites : List Nat := {list(sites)}", "",
+                           f"def callIndices : List Nat := {indices}", "", f"end {name}", ""])
+            continue
         if op == "public_key":
             output.extend([",\n".join(lines) + ",", "]", ""])
             literals, _, reject, epilogue, _ = PUBLIC_SITES[isa]
@@ -299,6 +358,9 @@ def check(build, nm, root, *, op, generate=None, objdump="llvm-objdump"):
     entry_name = entry_symbol(op)
     model = root / f"lean/Models/Secp256k1Point{op.title()}Image.lean"
     images = IMAGES
+    if op == "lift_x":
+        model = root / "lean/Models/Secp256k1LiftXImage.lean"
+        images = (*IMAGES, "Secp256k1ModPow")
     if op == "public_key":
         from check_secp256k1_point_affine_linked_images import check as check_affine
         model = root / "lean/Models/Secp256k1PublicKeyImage.lean"
@@ -310,9 +372,12 @@ def check(build, nm, root, *, op, generate=None, objdump="llvm-objdump"):
             check(build, nm, root, op=child, objdump=objdump)
         images = ("Secp256k1PointDouble", "Secp256k1PointAdd")
     sources = [(root / f"lean/Models/{name}Image.lean").read_text() for name in images]
+    if op == "lift_x":
+        sources[-1] = re.sub(r"^def (?:callSites|multiplierOffset) .*\n", "", sources[-1], flags=re.M)
     reports, models = {}, {}
     with TemporaryDirectory() as scratch:
-        for isa, (namespace, _) in TARGETS.items():
+        def check_isa(isa):
+            namespace, _ = TARGETS[isa]
             for os_name in ("linux",) if isa == "riscv64" else ("linux", "macos", "windows"):
                 for accelerated in ((False,) if isa == "riscv64" else (False, True)):
                     target = f"{os_name}-{isa}"
@@ -361,6 +426,9 @@ def check(build, nm, root, *, op, generate=None, objdump="llvm-objdump"):
                         result["multiply"] = children_mul[target]
                         result["affine"] = children_affine[target]
                     reports[target] = {entry_name: result}
+        with ThreadPoolExecutor(max_workers=3) as pool:
+            for _ in pool.map(check_isa, TARGETS):
+                pass
     expected = model_source(models, op)
     if generate is not None:
         generate.write_text(expected, encoding="utf-8")

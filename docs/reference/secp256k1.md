@@ -313,20 +313,25 @@ Finds the point of a compressed public key, by SEC 1 section 2.3.4, with Z = 1.
 ### Signature
 
 ```
-crypto_secp256k1_lift_x(point, public_key) -> status
+crypto_secp256k1_lift_x(public_key, point) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `point` | output | `ProjectivePoint` |
 | `public_key` | input | `PublicKey` |
+| `point` | output | `ProjectivePoint` |
 
 ### Returns
 
 - `CRYPTO_OK`: `point` holds the point.
 - `CRYPTO_INVALID_PUBLIC_KEY`: as in `crypto_secp256k1_decompress`.
+
+### Caller must
+
+- Supply a readable 33-byte compressed key and a separate 96-byte point buffer, both aligned to eight bytes.
+- Keep the point buffer readable and writable throughout the call. Discard its contents on failure.
 
 ### Function does
 
@@ -347,7 +352,14 @@ crypto_secp256k1_lift_x(point, public_key) -> status
 - Role: L0.
 - Symbol: `crypto_secp256k1_lift_x`, local to its object.
 - Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
-- Argument order: `point`, `public_key`.
+- Argument order: `public_key`, `point`.
+- Including nested calls, reserve 472 bytes on x86-64 (including the return address), 480 bytes on ARM64 and 544 bytes on RISC-V.
+
+### Verification
+
+The reference decodes all 33 bytes with EthLib's pinned `Point.decode`. On success it encodes X, Y and Z as three little-endian, 32-byte Montgomery residues with Z representing one. A wrong tag, an out-of-range X or a nonsquare right-hand side returns status 5. The point buffer may contain intermediate results on failure.
+
+The checked execution follows the linked modular multiply, add, exponentiation and subtraction calls. The loader preserves their code, relative addresses and constants, including the RISC-V fetch windows. The caller protects the input, result and private stack until return. The compressed key, validation status and branch decisions derived from the key are public.
 
 ## Function `crypto_secp256k1_point_mul`
 

@@ -281,8 +281,8 @@ FUNCTION crypto_secp256k1_decompress
     ENTER   168
     mov     %rdi, %rbx
     mov     %rsi, %rbp
-    mov     %rsp, %rdi
-    mov     %rbx, %rsi
+    mov     %rsp, %rsi
+    mov     %rbx, %rdi
     call    crypto_secp256k1_lift_x
     test    %rax, %rax
     jnz     9f
@@ -312,8 +312,8 @@ FUNCTION crypto_secp256k1_ecdh
     mov     %rdi, %rbx
     mov     %rsi, %rbp
     mov     %rdx, %r12
-    lea     E_P(%rsp), %rdi
-    mov     %rbx, %rsi
+    lea     E_P(%rsp), %rsi
+    mov     %rbx, %rdi
     call    crypto_secp256k1_lift_x
     test    %rax, %rax
     jnz     9f
@@ -515,8 +515,8 @@ FUNCTION crypto_secp256k1_verify
     mov     %rdx, %r14
     mov     %rcx, %rbx
     lea     321f(%rip), %r15
-    lea     V_P(%rsp), %rdi
-    mov     %r12, %rsi
+    lea     V_P(%rsp), %rsi
+    mov     %r12, %rdi
     call    crypto_secp256k1_lift_x
     test    %rax, %rax
     jnz     9f
@@ -598,14 +598,14 @@ END_FUNCTION crypto_secp256k1_verify
 .set L_FRAME, 200
 
 /*
- * crypto_secp256k1_lift_x(point, public_key) -> status: the point of a
+ * crypto_secp256k1_lift_x(public_key, point) -> status: the point of a
  * compressed public key (SEC 1 section 2.3.4), with Z = 1. rbx point,
  * rbp public_key, r12 prefix byte, r15 p record.
  */
 LOCAL_FUNCTION crypto_secp256k1_lift_x
     ENTER   L_FRAME
-    mov     %rdi, %rbx
-    mov     %rsi, %rbp
+    mov     %rsi, %rbx
+    mov     %rdi, %rbp
     lea     320f(%rip), %r15
     mov     $CRYPTO_INVALID_PUBLIC_KEY, %eax
     movzbl  (%rbp), %r12d

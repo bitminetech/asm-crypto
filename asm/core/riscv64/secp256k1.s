@@ -358,8 +358,8 @@ FUNCTION crypto_secp256k1_decompress
     ENTER   160
     mv      s1, a0
     mv      s2, a1
-    mv      a0, sp
-    mv      a1, s1
+    mv      a1, sp
+    mv      a0, s1
     call    crypto_secp256k1_lift_x
     bnez    a0, 9f
     mv      a0, sp
@@ -388,8 +388,8 @@ FUNCTION crypto_secp256k1_ecdh
     mv      s1, a0
     mv      s2, a1
     mv      s3, a2
-    addi    a0, sp, E_P
-    mv      a1, s1
+    addi    a1, sp, E_P
+    mv      a0, s1
     call    crypto_secp256k1_lift_x
     bnez    a0, 9f
     LOAD_BE s2
@@ -602,8 +602,8 @@ FUNCTION crypto_secp256k1_verify
     mv      s3, a2
     mv      s4, a3
     lla     s9, 321f
-    addi    a0, sp, V_P
-    mv      a1, s1
+    addi    a1, sp, V_P
+    mv      a0, s1
     call    crypto_secp256k1_lift_x
     bnez    a0, 9f
     li      s5, 0
@@ -681,14 +681,14 @@ END_FUNCTION crypto_secp256k1_verify
 .set L_FRAME, 192
 
 /*
- * crypto_secp256k1_lift_x(point, public_key) -> status: the point of a
+ * crypto_secp256k1_lift_x(public_key, point) -> status: the point of a
  * compressed public key (SEC 1 section 2.3.4), with Z = 1. s1 point,
  * s2 public_key, s3 prefix byte, s11 p record.
  */
 LOCAL_FUNCTION crypto_secp256k1_lift_x
     ENTER   L_FRAME
-    mv      s1, a0
-    mv      s2, a1
+    mv      s1, a1
+    mv      s2, a0
     lla     s11, 320f
     li      a0, CRYPTO_INVALID_PUBLIC_KEY
     lbu     s3, 0(s2)
