@@ -96,7 +96,7 @@ class BootstrapTests(unittest.TestCase):
 
     def test_dictionary_transport_requires_a_single_complete_stream_and_the_external_digest(self):
         raw = canonical_bytes(self.manifest)
-        for prefix in (b"z1:", b"z2:"):
+        for prefix in (b"z1:", b"z2:", b"z3:"):
             with self.subTest(prefix=prefix):
                 encoded = encode_dictionary(raw, prefix)
                 self.assertEqual(encoded[:3], prefix)
