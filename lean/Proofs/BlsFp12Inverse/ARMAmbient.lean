@@ -90,6 +90,11 @@ private theorem extent (base : Word) (i : Image) :
     | wrapper => exact ⟨rfl, le_of_eq rfl⟩
     | fp2 i => cases i <;> exact ⟨rfl, le_of_eq rfl⟩
 
+theorem image_extent (base : Word) (i : Image) :
+    (imageAt base i).base = (codeArea base i).base ∧
+    (imageAt base i).code.length ≤ (codeArea base i).bytes :=
+  extent base i
+
 private theorem scope_view (base : Word) (sc : BorrowScope) (s : Arm64.State) :
     scope base (view sc s) = scope base s := rfl
 

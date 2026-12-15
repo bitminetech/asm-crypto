@@ -62,6 +62,11 @@ private theorem extent (base : Word) (i : Image) :
   | wrapper => exact ⟨rfl, le_of_eq rfl⟩
   | negate => exact ⟨rfl, le_of_eq rfl⟩
 
+theorem image_extent (base : Word) (i : Image) :
+    (imageAt base i).base = (i.region base).base ∧
+    (imageAt base i).code.length ≤ (i.region base).bytes :=
+  extent base i
+
 private noncomputable def clipped {base : Word} (c : Call base) : Invocation base := by
   let sc := parameters base c.cpu
   refine { c.toResources with

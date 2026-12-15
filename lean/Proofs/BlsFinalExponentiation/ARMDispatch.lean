@@ -42,7 +42,7 @@ theorem observations_length (st : Stage) (s : Arm64.State) :
     (observations st s).length = (arguments st.site).length + 1 := by
   rw [observations, List.length_append, List.length_singleton, decodedEvents_length]
 
-private theorem branch_preserves (s : Arm64.State) (d : Word) (r : BitVec 5) (safe : r ≠ 30#5) :
+theorem branch_preserves (s : Arm64.State) (d : Word) (r : BitVec 5) (safe : r ≠ 30#5) :
     (execute (.bl d) s).readReg64 (.gpr r) = s.readReg64 (.gpr r) := by
   rw [call_state]
   simp [Arm64.State.setPC, Arm64.State.writeReg64, Arm64.State.readReg64,

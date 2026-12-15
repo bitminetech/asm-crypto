@@ -100,6 +100,11 @@ private theorem extent (base : Word) (i : Image) :
   | multiply i => exact BlsFp12MulStandard.ARM64.pow_extent (multiplyBase base) i
   | square i => exact square_extent (squareBase base) i
 
+theorem image_extent (base : Word) (i : Image) :
+    (Image.program base i).base = (imageRegion base i).base ∧
+    (Image.program base i).code.length ≤ (imageRegion base i).bytes :=
+  extent base i
+
 private noncomputable def clipped {base : Word} (c : Call base) : Invocation base := by
   let sc := parameters base c.cpu
   refine { c with
