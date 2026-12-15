@@ -431,6 +431,16 @@ crypto_secp256k1_point_add(first, second, point) -> status
 - Convention: the core ABI for each ISA (ARCHITECTURE.md section 6). The final field operation returns status zero.
 - Argument order: `first`, `second`, `point`.
 
+### Reference
+
+The [Lean reference](../../lean/Reference/Secp256k1PointAdd.lean) evaluates Renes–Costello–Batina Algorithm 7 over the pinned EthLib secp256k1 field. Each product removes one Montgomery factor. The formula specifies all three output coordinates for every pair of reduced input triples.
+
+### Proofs
+
+The [equal declarations](../../lean/Proofs/Secp256k1PointAdd.lean) and [expected statements](../../tests/runner/lean/ExpectedSecp256k1PointAdd.lean) cover ARM64, x86-64 and RISC-V. Both input buffers are read-only and may coincide. The output and stack require exclusive access. The proof replays 33 modular operations and establishes status zero, register preservation and the exact homogeneous sum.
+
+Including nested calls, reserve 568 stack bytes on x86-64 including the return address, 544 on ARM64 and 592 on RISC-V. The [linked-image checker](../../tests/runner/check_secp256k1_projective_linked_images.py) binds both callers, all field operations and both tables across seven targets. The loader preserves the checked bytes and displacements.
+
 ## Function `crypto_secp256k1_point_double`
 
 Computes 2 * base with algorithm 9 of [Renes, Costello and Batina](https://eprint.iacr.org/2015/1060), a = 0 and b3 = 21.

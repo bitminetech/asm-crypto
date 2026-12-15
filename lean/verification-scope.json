@@ -15935,6 +15935,188 @@
     "arm64_fpcr": "Every scheduled scalar instruction carries the incoming FPCR through FramedInitSchedule.",
     "riscv64_sail": "Crypto.Ed25519.ScalarMul.RISCV64.Standard.sailTransfer with secp256k1Layout"
   },
+  "secp256k1_point_add_equal": {
+    "proof_id": "equal",
+    "targets": {
+      "linux-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_secp256k1_point_add"
+        ],
+        "statement_modules": {
+          "crypto_secp256k1_point_add": "lean/Proofs/Secp256k1PointAdd.lean"
+        },
+        "theorems": {
+          "crypto_secp256k1_point_add": "Crypto.Secp256k1.PointAdd.ARM64.secp256k1_point_add.equal"
+        }
+      },
+      "linux-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_secp256k1_point_add"
+        ],
+        "statement_modules": {
+          "crypto_secp256k1_point_add": "lean/Proofs/Secp256k1PointAdd.lean"
+        },
+        "theorems": {
+          "crypto_secp256k1_point_add": "Crypto.Secp256k1.PointAdd.X86_64.secp256k1_point_add.equal"
+        }
+      },
+      "linux-riscv64": {
+        "abi": "RV64GC LP64D",
+        "entries": [
+          "crypto_secp256k1_point_add"
+        ],
+        "statement_modules": {
+          "crypto_secp256k1_point_add": "lean/Proofs/Secp256k1PointAdd.lean"
+        },
+        "theorems": {
+          "crypto_secp256k1_point_add": "Crypto.Secp256k1.PointAdd.RISCV64.secp256k1_point_add.equal"
+        }
+      },
+      "windows-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_secp256k1_point_add"
+        ],
+        "statement_modules": {
+          "crypto_secp256k1_point_add": "lean/Proofs/Secp256k1PointAdd.lean"
+        },
+        "theorems": {
+          "crypto_secp256k1_point_add": "Crypto.Secp256k1.PointAdd.ARM64.secp256k1_point_add.equal"
+        }
+      },
+      "windows-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_secp256k1_point_add"
+        ],
+        "statement_modules": {
+          "crypto_secp256k1_point_add": "lean/Proofs/Secp256k1PointAdd.lean"
+        },
+        "theorems": {
+          "crypto_secp256k1_point_add": "Crypto.Secp256k1.PointAdd.X86_64.secp256k1_point_add.equal"
+        }
+      },
+      "macos-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_secp256k1_point_add"
+        ],
+        "statement_modules": {
+          "crypto_secp256k1_point_add": "lean/Proofs/Secp256k1PointAdd.lean"
+        },
+        "theorems": {
+          "crypto_secp256k1_point_add": "Crypto.Secp256k1.PointAdd.ARM64.secp256k1_point_add.equal"
+        }
+      },
+      "macos-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_secp256k1_point_add"
+        ],
+        "statement_modules": {
+          "crypto_secp256k1_point_add": "lean/Proofs/Secp256k1PointAdd.lean"
+        },
+        "theorems": {
+          "crypto_secp256k1_point_add": "Crypto.Secp256k1.PointAdd.X86_64.secp256k1_point_add.equal"
+        }
+      },
+      "linux-arm64-sha": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_secp256k1_point_add"
+        ],
+        "statement_modules": {
+          "crypto_secp256k1_point_add": "lean/Proofs/Secp256k1PointAdd.lean"
+        },
+        "theorems": {
+          "crypto_secp256k1_point_add": "Crypto.Secp256k1.PointAdd.ARM64.secp256k1_point_add.equal"
+        }
+      },
+      "linux-x86_64-sha": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_secp256k1_point_add"
+        ],
+        "statement_modules": {
+          "crypto_secp256k1_point_add": "lean/Proofs/Secp256k1PointAdd.lean"
+        },
+        "theorems": {
+          "crypto_secp256k1_point_add": "Crypto.Secp256k1.PointAdd.X86_64.secp256k1_point_add.equal"
+        }
+      },
+      "windows-arm64-sha": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_secp256k1_point_add"
+        ],
+        "statement_modules": {
+          "crypto_secp256k1_point_add": "lean/Proofs/Secp256k1PointAdd.lean"
+        },
+        "theorems": {
+          "crypto_secp256k1_point_add": "Crypto.Secp256k1.PointAdd.ARM64.secp256k1_point_add.equal"
+        }
+      },
+      "windows-x86_64-sha": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_secp256k1_point_add"
+        ],
+        "statement_modules": {
+          "crypto_secp256k1_point_add": "lean/Proofs/Secp256k1PointAdd.lean"
+        },
+        "theorems": {
+          "crypto_secp256k1_point_add": "Crypto.Secp256k1.PointAdd.X86_64.secp256k1_point_add.equal"
+        }
+      },
+      "macos-arm64-sha": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_secp256k1_point_add"
+        ],
+        "statement_modules": {
+          "crypto_secp256k1_point_add": "lean/Proofs/Secp256k1PointAdd.lean"
+        },
+        "theorems": {
+          "crypto_secp256k1_point_add": "Crypto.Secp256k1.PointAdd.ARM64.secp256k1_point_add.equal"
+        }
+      },
+      "macos-x86_64-sha": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_secp256k1_point_add"
+        ],
+        "statement_modules": {
+          "crypto_secp256k1_point_add": "lean/Proofs/Secp256k1PointAdd.lean"
+        },
+        "theorems": {
+          "crypto_secp256k1_point_add": "Crypto.Secp256k1.PointAdd.X86_64.secp256k1_point_add.equal"
+        }
+      }
+    },
+    "reference": {
+      "entry": "Crypto.Secp256k1.PointAdd.reference",
+      "modules": [
+        "lean/Reference/Secp256k1PointAdd.lean",
+        "lean/Reference/Secp256k1PointAffine.lean",
+        "lean/Imports/ethlib/EthLib/Cryptography/Secp256k1/Field.lean",
+        "lean/Imports/ethlib/EthLib/Cryptography/Inverse.lean",
+        "lean/Imports/ethlib/EthLib/Cryptography/Word64.lean"
+      ],
+      "word_layout": "EthLib.Base.ByteOrder.ofLE",
+      "commit": "784bccaf1632af158cbe8fd7c056137cfd6c47b8"
+    },
+    "image": "lean/Models/Secp256k1PointAddImage.lean",
+    "artifact_check": "tests/runner/check_secp256k1_projective_linked_images.py",
+    "runtime_binding": "The trusted loader preserves linked instructions and both table displacements. Two readable, reduced homogeneous Montgomery points may coincide. The caller grants exclusive access to a separate 96-byte result and the aligned stack. All 33 modular calls and their status, register and memory effects are replayed.",
+    "expected_manifest_variable": "SECP256K1_POINT_ADD_EXPECTED_MANIFEST_B64",
+    "expected_manifest_sha256_variable": "SECP256K1_POINT_ADD_EXPECTED_MANIFEST_SHA256",
+    "checked_targets_evidence": "build/verification/checked-equal-secp256k1-point-add.json",
+    "expected_statement": "tests/runner/lean/ExpectedSecp256k1PointAdd.lean",
+    "arm64_fpcr": "Every scheduled scalar instruction carries the incoming FPCR through FramedSchedule.",
+    "riscv64_sail": "Crypto.Secp256k1.PointAdd.RISCV64.SailExecution"
+  },
   "secp256k1_point_double_equal": {
     "proof_id": "equal",
     "targets": {

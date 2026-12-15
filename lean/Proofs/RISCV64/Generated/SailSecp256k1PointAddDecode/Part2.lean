@@ -266,7 +266,7 @@ private theorem agrees_c7 (s : RegisterMachine)
 
 private theorem agrees_c8 (s : RegisterMachine)
     (profile : DecodeProfile s) : (ChunkImageDecodeAt polyInstruction Crypto.Poly1305.RISCV64.decodeChunk Crypto.Secp256k1.PointAddImage.RISCV64.instructions) s 0xc8 := by
-  sail_decode16 (0x1194#16) in s under profile as polyInstruction
+  sail_decode16 (0x194#16) in s under profile as polyInstruction
     agrees ((fun idx => Crypto.Poly1305.RISCV64.decodeChunk Crypto.Secp256k1.PointAddImage.RISCV64.instructions[idx]!) 0xc8)
 
 private theorem agrees_c9 (s : RegisterMachine)
@@ -341,7 +341,7 @@ private theorem agrees_d6 (s : RegisterMachine)
 
 private theorem agrees_d7 (s : RegisterMachine)
     (profile : DecodeProfile s) : (ChunkImageDecodeAt polyInstruction Crypto.Poly1305.RISCV64.decodeChunk Crypto.Secp256k1.PointAddImage.RISCV64.instructions) s 0xd7 := by
-  sail_decode16 (0x194#16) in s under profile as polyInstruction
+  sail_decode16 (0x1194#16) in s under profile as polyInstruction
     agrees ((fun idx => Crypto.Poly1305.RISCV64.decodeChunk Crypto.Secp256k1.PointAddImage.RISCV64.instructions[idx]!) 0xd7)
 
 private theorem agrees_d8 (s : RegisterMachine)

@@ -775,16 +775,16 @@ LOCAL_FUNCTION crypto_secp256k1_point_add
     FMULB3  A_Y1, A_T4                      /* 24 */
     FMUL    A_T3, A_Y2, A_Y1                /* 25 */
     FMUL    A_T2, A_Z3, A_Y3                /* 26 */
-    FSUB    A_T1, A_T2, A_T3                /* 27 */
+    FSUB    A_T0, A_T2, A_T3                /* 27 */
     FMUL    A_T4, A_Y1, A_Z2                /* 28 */
     FMUL    A_T3, A_Y3, A_X3                /* 29 */
-    FADD    A_T0, A_T3, A_T4                /* 30 */
+    FADD    A_T1, A_T3, A_T4                /* 30 */
     FMUL    A_T3, A_Z2, A_Z3                /* 31 */
     FMUL    A_X1, A_X3, A_Y2                /* 32 */
-    FADD    A_Y2, A_X1, A_T3                /* 33 */
-    COPY    %rbx, 0, %rsp, A_T1, %rcx
-    COPY    %rbx, 32, %rsp, A_T0, %rcx
-    COPY    %rbx, 64, %rsp, A_Y2, %rcx
+    FADD    A_T2, A_X1, A_T3                /* 33 */
+    COPY    %rbx, 0, %rsp, A_T0, %rcx
+    COPY    %rbx, 32, %rsp, A_T1, %rcx
+    COPY    %rbx, 64, %rsp, A_T2, %rcx
     LEAVE   A_FRAME
 END_FUNCTION crypto_secp256k1_point_add
 

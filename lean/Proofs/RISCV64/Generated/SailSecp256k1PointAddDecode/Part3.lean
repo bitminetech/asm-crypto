@@ -41,7 +41,7 @@ private theorem agrees_e5 (s : RegisterMachine)
 
 private theorem agrees_e6 (s : RegisterMachine)
     (profile : DecodeProfile s) : (ChunkImageDecodeAt polyInstruction Crypto.Poly1305.RISCV64.decodeChunk Crypto.Secp256k1.PointAddImage.RISCV64.instructions) s 0xe6 := by
-  sail_decode16 (0x114#16) in s under profile as polyInstruction
+  sail_decode16 (0x214#16) in s under profile as polyInstruction
     agrees ((fun idx => Crypto.Poly1305.RISCV64.decodeChunk Crypto.Secp256k1.PointAddImage.RISCV64.instructions[idx]!) 0xe6)
 
 private theorem agrees_e7 (s : RegisterMachine)
@@ -51,7 +51,7 @@ private theorem agrees_e7 (s : RegisterMachine)
 
 private theorem agrees_e8 (s : RegisterMachine)
     (profile : DecodeProfile s) : (ChunkImageDecodeAt polyInstruction Crypto.Poly1305.RISCV64.decodeChunk Crypto.Secp256k1.PointAddImage.RISCV64.instructions) s 0xe8 := by
-  sail_decode16 (0x728e#16) in s under profile as polyInstruction
+  sail_decode16 (0x628e#16) in s under profile as polyInstruction
     agrees ((fun idx => Crypto.Poly1305.RISCV64.decodeChunk Crypto.Secp256k1.PointAddImage.RISCV64.instructions[idx]!) 0xe8)
 
 private theorem agrees_e9 (s : RegisterMachine)
@@ -61,7 +61,7 @@ private theorem agrees_e9 (s : RegisterMachine)
 
 private theorem agrees_ea (s : RegisterMachine)
     (profile : DecodeProfile s) : (ChunkImageDecodeAt polyInstruction Crypto.Poly1305.RISCV64.decodeChunk Crypto.Secp256k1.PointAddImage.RISCV64.instructions) s 0xea := by
-  sail_decode16 (0x72ae#16) in s under profile as polyInstruction
+  sail_decode16 (0x62ae#16) in s under profile as polyInstruction
     agrees ((fun idx => Crypto.Poly1305.RISCV64.decodeChunk Crypto.Secp256k1.PointAddImage.RISCV64.instructions[idx]!) 0xea)
 
 private theorem agrees_eb (s : RegisterMachine)
@@ -71,7 +71,7 @@ private theorem agrees_eb (s : RegisterMachine)
 
 private theorem agrees_ec (s : RegisterMachine)
     (profile : DecodeProfile s) : (ChunkImageDecodeAt polyInstruction Crypto.Poly1305.RISCV64.decodeChunk Crypto.Secp256k1.PointAddImage.RISCV64.instructions) s 0xec := by
-  sail_decode16 (0x72ce#16) in s under profile as polyInstruction
+  sail_decode16 (0x62ce#16) in s under profile as polyInstruction
     agrees ((fun idx => Crypto.Poly1305.RISCV64.decodeChunk Crypto.Secp256k1.PointAddImage.RISCV64.instructions[idx]!) 0xec)
 
 private theorem agrees_ed (s : RegisterMachine)
@@ -81,7 +81,7 @@ private theorem agrees_ed (s : RegisterMachine)
 
 private theorem agrees_ee (s : RegisterMachine)
     (profile : DecodeProfile s) : (ChunkImageDecodeAt polyInstruction Crypto.Poly1305.RISCV64.decodeChunk Crypto.Secp256k1.PointAddImage.RISCV64.instructions) s 0xee := by
-  sail_decode16 (0x72ee#16) in s under profile as polyInstruction
+  sail_decode16 (0x62ee#16) in s under profile as polyInstruction
     agrees ((fun idx => Crypto.Poly1305.RISCV64.decodeChunk Crypto.Secp256k1.PointAddImage.RISCV64.instructions[idx]!) 0xee)
 
 private theorem agrees_ef (s : RegisterMachine)
@@ -91,7 +91,7 @@ private theorem agrees_ef (s : RegisterMachine)
 
 private theorem agrees_f0 (s : RegisterMachine)
     (profile : DecodeProfile s) : (ChunkImageDecodeAt polyInstruction Crypto.Poly1305.RISCV64.decodeChunk Crypto.Secp256k1.PointAddImage.RISCV64.instructions) s 0xf0 := by
-  sail_decode16 (0x628e#16) in s under profile as polyInstruction
+  sail_decode16 (0x728e#16) in s under profile as polyInstruction
     agrees ((fun idx => Crypto.Poly1305.RISCV64.decodeChunk Crypto.Secp256k1.PointAddImage.RISCV64.instructions[idx]!) 0xf0)
 
 private theorem agrees_f1 (s : RegisterMachine)
@@ -101,7 +101,7 @@ private theorem agrees_f1 (s : RegisterMachine)
 
 private theorem agrees_f2 (s : RegisterMachine)
     (profile : DecodeProfile s) : (ChunkImageDecodeAt polyInstruction Crypto.Poly1305.RISCV64.decodeChunk Crypto.Secp256k1.PointAddImage.RISCV64.instructions) s 0xf2 := by
-  sail_decode16 (0x62ae#16) in s under profile as polyInstruction
+  sail_decode16 (0x72ae#16) in s under profile as polyInstruction
     agrees ((fun idx => Crypto.Poly1305.RISCV64.decodeChunk Crypto.Secp256k1.PointAddImage.RISCV64.instructions[idx]!) 0xf2)
 
 private theorem agrees_f3 (s : RegisterMachine)
@@ -111,7 +111,7 @@ private theorem agrees_f3 (s : RegisterMachine)
 
 private theorem agrees_f4 (s : RegisterMachine)
     (profile : DecodeProfile s) : (ChunkImageDecodeAt polyInstruction Crypto.Poly1305.RISCV64.decodeChunk Crypto.Secp256k1.PointAddImage.RISCV64.instructions) s 0xf4 := by
-  sail_decode16 (0x62ce#16) in s under profile as polyInstruction
+  sail_decode16 (0x72ce#16) in s under profile as polyInstruction
     agrees ((fun idx => Crypto.Poly1305.RISCV64.decodeChunk Crypto.Secp256k1.PointAddImage.RISCV64.instructions[idx]!) 0xf4)
 
 private theorem agrees_f5 (s : RegisterMachine)
@@ -121,7 +121,7 @@ private theorem agrees_f5 (s : RegisterMachine)
 
 private theorem agrees_f6 (s : RegisterMachine)
     (profile : DecodeProfile s) : (ChunkImageDecodeAt polyInstruction Crypto.Poly1305.RISCV64.decodeChunk Crypto.Secp256k1.PointAddImage.RISCV64.instructions) s 0xf6 := by
-  sail_decode16 (0x62ee#16) in s under profile as polyInstruction
+  sail_decode16 (0x72ee#16) in s under profile as polyInstruction
     agrees ((fun idx => Crypto.Poly1305.RISCV64.decodeChunk Crypto.Secp256k1.PointAddImage.RISCV64.instructions[idx]!) 0xf6)
 
 private theorem agrees_f7 (s : RegisterMachine)
@@ -131,7 +131,7 @@ private theorem agrees_f7 (s : RegisterMachine)
 
 private theorem agrees_f8 (s : RegisterMachine)
     (profile : DecodeProfile s) : (ChunkImageDecodeAt polyInstruction Crypto.Poly1305.RISCV64.decodeChunk Crypto.Secp256k1.PointAddImage.RISCV64.instructions) s 0xf8 := by
-  sail_decode16 (0x628a#16) in s under profile as polyInstruction
+  sail_decode16 (0x6292#16) in s under profile as polyInstruction
     agrees ((fun idx => Crypto.Poly1305.RISCV64.decodeChunk Crypto.Secp256k1.PointAddImage.RISCV64.instructions[idx]!) 0xf8)
 
 private theorem agrees_f9 (s : RegisterMachine)
@@ -141,7 +141,7 @@ private theorem agrees_f9 (s : RegisterMachine)
 
 private theorem agrees_fa (s : RegisterMachine)
     (profile : DecodeProfile s) : (ChunkImageDecodeAt polyInstruction Crypto.Poly1305.RISCV64.decodeChunk Crypto.Secp256k1.PointAddImage.RISCV64.instructions) s 0xfa := by
-  sail_decode16 (0x62aa#16) in s under profile as polyInstruction
+  sail_decode16 (0x62b2#16) in s under profile as polyInstruction
     agrees ((fun idx => Crypto.Poly1305.RISCV64.decodeChunk Crypto.Secp256k1.PointAddImage.RISCV64.instructions[idx]!) 0xfa)
 
 private theorem agrees_fb (s : RegisterMachine)
@@ -151,7 +151,7 @@ private theorem agrees_fb (s : RegisterMachine)
 
 private theorem agrees_fc (s : RegisterMachine)
     (profile : DecodeProfile s) : (ChunkImageDecodeAt polyInstruction Crypto.Poly1305.RISCV64.decodeChunk Crypto.Secp256k1.PointAddImage.RISCV64.instructions) s 0xfc := by
-  sail_decode16 (0x62ca#16) in s under profile as polyInstruction
+  sail_decode16 (0x62d2#16) in s under profile as polyInstruction
     agrees ((fun idx => Crypto.Poly1305.RISCV64.decodeChunk Crypto.Secp256k1.PointAddImage.RISCV64.instructions[idx]!) 0xfc)
 
 private theorem agrees_fd (s : RegisterMachine)
@@ -161,7 +161,7 @@ private theorem agrees_fd (s : RegisterMachine)
 
 private theorem agrees_fe (s : RegisterMachine)
     (profile : DecodeProfile s) : (ChunkImageDecodeAt polyInstruction Crypto.Poly1305.RISCV64.decodeChunk Crypto.Secp256k1.PointAddImage.RISCV64.instructions) s 0xfe := by
-  sail_decode16 (0x62ea#16) in s under profile as polyInstruction
+  sail_decode16 (0x62f2#16) in s under profile as polyInstruction
     agrees ((fun idx => Crypto.Poly1305.RISCV64.decodeChunk Crypto.Secp256k1.PointAddImage.RISCV64.instructions[idx]!) 0xfe)
 
 private theorem agrees_ff (s : RegisterMachine)
