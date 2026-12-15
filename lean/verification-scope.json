@@ -15477,6 +15477,191 @@
     "expected_manifest_sha256_variable": "BLS_FP2_MUL_NR_EXPECTED_MANIFEST_SHA256",
     "checked_targets_evidence": "build/verification/checked-equal-bls-fp2-mul-nr.json"
   },
+  "p256_ecdh_equal": {
+    "proof_id": "equal",
+    "targets": {
+      "linux-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_p256_ecdh"
+        ],
+        "statement_modules": {
+          "crypto_p256_ecdh": "lean/Proofs/P256ECDH/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_p256_ecdh": "Crypto.P256.ECDH.ARM64.p256_ecdh.equal"
+        }
+      },
+      "linux-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_p256_ecdh"
+        ],
+        "statement_modules": {
+          "crypto_p256_ecdh": "lean/Proofs/P256ECDH/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_p256_ecdh": "Crypto.P256.ECDH.X86_64.p256_ecdh.equal"
+        }
+      },
+      "linux-riscv64": {
+        "abi": "RV64GC LP64D",
+        "entries": [
+          "crypto_p256_ecdh"
+        ],
+        "statement_modules": {
+          "crypto_p256_ecdh": "lean/Proofs/P256ECDH/RISCVEqual.lean"
+        },
+        "theorems": {
+          "crypto_p256_ecdh": "Crypto.P256.ECDH.RISCV64.p256_ecdh.equal"
+        },
+        "compressed_return_fetch_suffix_hex": "1300"
+      },
+      "windows-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_p256_ecdh"
+        ],
+        "statement_modules": {
+          "crypto_p256_ecdh": "lean/Proofs/P256ECDH/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_p256_ecdh": "Crypto.P256.ECDH.ARM64.p256_ecdh.equal"
+        }
+      },
+      "windows-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_p256_ecdh"
+        ],
+        "statement_modules": {
+          "crypto_p256_ecdh": "lean/Proofs/P256ECDH/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_p256_ecdh": "Crypto.P256.ECDH.X86_64.p256_ecdh.equal"
+        }
+      },
+      "macos-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_p256_ecdh"
+        ],
+        "statement_modules": {
+          "crypto_p256_ecdh": "lean/Proofs/P256ECDH/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_p256_ecdh": "Crypto.P256.ECDH.ARM64.p256_ecdh.equal"
+        }
+      },
+      "macos-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_p256_ecdh"
+        ],
+        "statement_modules": {
+          "crypto_p256_ecdh": "lean/Proofs/P256ECDH/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_p256_ecdh": "Crypto.P256.ECDH.X86_64.p256_ecdh.equal"
+        }
+      },
+      "linux-arm64-sha": {
+        "abi": "AAPCS64 accelerated",
+        "entries": [
+          "crypto_p256_ecdh"
+        ],
+        "statement_modules": {
+          "crypto_p256_ecdh": "lean/Proofs/P256ECDH/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_p256_ecdh": "Crypto.P256.ECDH.ARM64.p256_ecdh.equal"
+        }
+      },
+      "linux-x86_64-sha": {
+        "abi": "System V AMD64 accelerated",
+        "entries": [
+          "crypto_p256_ecdh"
+        ],
+        "statement_modules": {
+          "crypto_p256_ecdh": "lean/Proofs/P256ECDH/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_p256_ecdh": "Crypto.P256.ECDH.X86_64.p256_ecdh.equal"
+        }
+      },
+      "windows-arm64-sha": {
+        "abi": "AAPCS64 accelerated",
+        "entries": [
+          "crypto_p256_ecdh"
+        ],
+        "statement_modules": {
+          "crypto_p256_ecdh": "lean/Proofs/P256ECDH/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_p256_ecdh": "Crypto.P256.ECDH.ARM64.p256_ecdh.equal"
+        }
+      },
+      "windows-x86_64-sha": {
+        "abi": "System V AMD64 accelerated",
+        "entries": [
+          "crypto_p256_ecdh"
+        ],
+        "statement_modules": {
+          "crypto_p256_ecdh": "lean/Proofs/P256ECDH/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_p256_ecdh": "Crypto.P256.ECDH.X86_64.p256_ecdh.equal"
+        }
+      },
+      "macos-arm64-sha": {
+        "abi": "AAPCS64 accelerated",
+        "entries": [
+          "crypto_p256_ecdh"
+        ],
+        "statement_modules": {
+          "crypto_p256_ecdh": "lean/Proofs/P256ECDH/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_p256_ecdh": "Crypto.P256.ECDH.ARM64.p256_ecdh.equal"
+        }
+      },
+      "macos-x86_64-sha": {
+        "abi": "System V AMD64 accelerated",
+        "entries": [
+          "crypto_p256_ecdh"
+        ],
+        "statement_modules": {
+          "crypto_p256_ecdh": "lean/Proofs/P256ECDH/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_p256_ecdh": "Crypto.P256.ECDH.X86_64.p256_ecdh.equal"
+        }
+      }
+    },
+    "reference": {
+      "entry": "Crypto.P256.ECDH.reference",
+      "modules": [
+        "lean/Reference/P256ECDH.lean",
+        "lean/Imports/ethlib/EthLib/Cryptography/Secp256r1/Encoding.lean",
+        "lean/Imports/ethlib/EthLib/Cryptography/Secp256r1/Curve.lean"
+      ],
+      "upstream_entry": "EthLib.Cryptography.Secp256r1.Point.decodeUncompressed + Point.mul",
+      "ethlib_commit": "784bccaf1632af158cbe8fd7c056137cfd6c47b8",
+      "word_layout": "65 public SEC 1 octets and 32 secret big-endian scalar octets. Successful calls return the 32-byte big-endian affine x coordinate."
+    },
+    "image": "lean/Models/P256ECDHImage.lean",
+    "artifact_check": "tests/runner/check_p256_ecdh_linked_images.py",
+    "vector_generator": "tests/runner/lean/GenerateP256ECDH.lean",
+    "runtime_binding": "The loader preserves the linked entry, order literal, peer validation, scalar multiplication, affine conversion and their callees. The caller establishes extents and disjoint writable output and stack. RV64 supplies two additional bytes at the compressed returns.",
+    "expected_manifest_variable": "P256_ECDH_EXPECTED_MANIFEST_B64",
+    "expected_manifest_sha256_variable": "P256_ECDH_EXPECTED_MANIFEST_SHA256",
+    "checked_targets_evidence": "build/verification/checked-equal-p256-ecdh.json",
+    "expected_statement": "tests/runner/lean/ExpectedP256ECDH.lean",
+    "arm64_fpcr": [
+      "Crypto.P256.ECDH.ARM64.FramedSchedule.preservesFPCR"
+    ],
+    "riscv64_sail": "Crypto.P256.ECDH.RISCV64.p256_ecdh.equal"
+  },
   "p256_point_load_equal": {
     "proof_id": "equal",
     "targets": {

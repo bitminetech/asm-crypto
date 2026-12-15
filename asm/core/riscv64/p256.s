@@ -11,8 +11,8 @@
  * design of secp256k1.s: Montgomery multiplication (CIOS) for p and n, and
  * the complete formulas of Renes, Costello and Batina (algorithms 4 and 6,
  * a = -3). The scalar multiplication doubles and adds for all 256 bits and
- * picks the sum with a mask. No branch or address depends on a private key
- * or a nonce.
+ * picks the sum with a mask. ECDH branches on the combined
+ * scalar validity result before entering the multiplication loop.
  */
 .set ISA_RISCV64, 1
 .include "crypto.inc"
@@ -319,24 +319,28 @@ END_FUNCTION crypto_p256_public_key
 
 /*
  * crypto_p256_ecdh(public_key, private_key, shared) -> status: the x of d * Q.
- * s1 public_key, s2 private_key, s3 shared.
+ * s3 public_key, s1 private_key, s2 shared.
  */
 FUNCTION crypto_p256_ecdh
     ENTER   E_FRAME
-    mv      s1, a0
-    mv      s2, a1
-    mv      s3, a2
-    mv      a0, s1
+    mv      s3, a0
+    mv      s1, a1
+    mv      s2, a2
+    mv      a0, s3
     addi    a1, sp, E_Q
     call    crypto_p256_point_load
     bnez    a0, 9f
-    LOAD_BE s2
-    li      a0, CRYPTO_INVALID_PRIVATE_KEY
-    IF_ZERO 9f
+    LOAD_BE s1
+    /* Reject zero and out-of-range keys at the same branch. */
+    or      a0, a4, a5
+    or      a0, a0, a6
+    or      a0, a0, a7
+    snez    a0, a0
     lla     t5, 321f
-    BELOW   t5
+    BELOW   t5, a1
+    and     a1, a1, a0
     li      a0, CRYPTO_INVALID_PRIVATE_KEY
-    beqz    t0, 9f
+    beqz    a1, 9f
     STORE_LIMBS sp, E_D
     addi    a0, sp, E_P
     addi    a1, sp, E_D
@@ -346,7 +350,7 @@ FUNCTION crypto_p256_ecdh
     addi    a1, sp, E_P
     call    crypto_p256_point_affine
     LOAD_LIMBS sp, E_XY
-    STORE_BE s3
+    STORE_BE s2
     li      a0, CRYPTO_OK
 9:  LEAVE   E_FRAME
 END_FUNCTION crypto_p256_ecdh

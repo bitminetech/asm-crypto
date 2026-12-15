@@ -9,8 +9,8 @@
  * design of secp256k1.s: Montgomery multiplication (CIOS) for p and n, and
  * the complete formulas of Renes, Costello and Batina (algorithms 4 and 6,
  * a = -3). The scalar multiplication doubles and adds for all 256 bits and
- * picks the sum with a mask. No branch or address depends on a private key
- * or a nonce.
+ * picks the sum with a mask. ECDH branches on the combined
+ * scalar validity result before entering the multiplication loop.
  *
  * Every macro has a named parameter. In a macro without one, the Mach-O
  * assembler reads $0 to $9 as positional arguments.
@@ -264,25 +264,33 @@ END_FUNCTION crypto_p256_public_key
 
 /*
  * crypto_p256_ecdh(public_key, private_key, shared) -> status: the x of d * Q.
- * rbx public_key, rbp private_key, r12 shared.
+ * r12 public_key, rbx private_key, rbp shared.
  */
 FUNCTION crypto_p256_ecdh
     ENTER   E_FRAME
-    mov     %rdi, %rbx
-    mov     %rsi, %rbp
-    mov     %rdx, %r12
-    mov     %rbx, %rdi
+    mov     %rdi, %r12
+    mov     %rsi, %rbx
+    mov     %rdx, %rbp
+    mov     %r12, %rdi
     lea     E_Q(%rsp), %rsi
     call    crypto_p256_point_load
     test    %rax, %rax
     jnz     9f
-    LOAD_BE %rbp
-    mov     $CRYPTO_INVALID_PRIVATE_KEY, %eax
-    IF_ZERO 9f
+    LOAD_BE %rbx
+    /* Reject zero and out-of-range keys at the same branch. */
+    mov     %r8, %rcx
+    or      %r9, %rcx
+    or      %r10, %rcx
+    or      %r11, %rcx
+    setne   %cl
     lea     321f(%rip), %rdx
     BELOW   %rdx
+    setb    %al
+    test    %al, %cl
+    /* Keep the following linked routines at their existing offsets. */
+    mov     %rax, %rax
     mov     $CRYPTO_INVALID_PRIVATE_KEY, %eax
-    jae     9f
+    jz      9f
     STORE_LIMBS %rsp, E_D
     lea     E_P(%rsp), %rdi
     lea     E_D(%rsp), %rsi
@@ -292,7 +300,7 @@ FUNCTION crypto_p256_ecdh
     lea     E_P(%rsp), %rsi
     call    crypto_p256_point_affine
     LOAD_LIMBS %rsp, E_XY
-    STORE_BE %r12
+    STORE_BE %rbp
     mov     $CRYPTO_OK, %eax
 9:  LEAVE   E_FRAME
 END_FUNCTION crypto_p256_ecdh

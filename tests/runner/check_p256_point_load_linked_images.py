@@ -82,9 +82,9 @@ def constants(root):
 
 # Offsets of each call and the two argument-setting instructions before it.
 CALLERS = {
-    "arm64": ((52, "e00313aae1830091"), (60, "e00313aae1030091")),
-    "x86_64": ((34, "4889df488d742420"), (43, "4c89e7488d3424")),
-    "riscv64": ((38, "26850c10"), (76, "26858a85")),
+    "arm64": ((52, "e00315aae1830091"), (60, "e00313aae1030091")),
+    "x86_64": ((34, "4c89e7488d742420"), (43, "4c89e7488d3424")),
+    "riscv64": ((38, "4e850c10"), (76, "26858a85")),
 }
 FETCH_SUFFIX = dict(zip(MODELS, ("0100", "83b2", "1300", "1300")))
 

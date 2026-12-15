@@ -46,11 +46,17 @@ private theorem paired_store {base : BitVec 64} {a b : Invocation base} (same : 
   have traces := obsA.trans (observed.trans obsB.symm)
   exact ⟨el, runA, traces.symm ▸ runB, readyA, readyB⟩
 
+private theorem leave_pc {base : BitVec 64} {c : Invocation base} {s : State} (ready : Engine c s)
+    (site : s.pc = base + 468#64) : (runDecoded leave s).pc = c.cpu.readReg64 .lr := by
+  obtain ⟨_, _, _, restored, _, _⟩ := restore_caller ready site
+  exact restored.pc
+
 private theorem paired_valid {base : BitVec 64} {a b : Invocation base} (same : SamePublic a b)
     (tag : validTag a.cpu) (xBound : coordinateValue .x a.cpu < prime)
     (yBound : coordinateValue .y a.cpu < prime) :
     ∃ events outA outB, LinkedExecution (imageAt base) a.cpu events outA ∧
-      LinkedExecution (imageAt base) b.cpu events outB := by
+      LinkedExecution (imageAt base) b.cpu events outB ∧
+      outA.pc = a.cpu.readReg64 .lr ∧ outB.pc = b.cpu.readReg64 .lr := by
   have xBoundB : coordinateValue .x b.cpu < prime := same.coordinate .x ▸ xBound
   have yBoundB : coordinateValue .y b.cpu < prime := same.coordinate .y ▸ yBound
   obtain ⟨ea, parseA, parsedA, _, obsA⟩ := parse_accepted a tag xBound yBound
@@ -61,13 +67,14 @@ private theorem paired_valid {base : BitVec 64} {a b : Invocation base} (same : 
   obtain ⟨curveEvents, u, v, curveA, curveB, resultA, resultB⟩ := paired_curve_result same calculatedA calculatedB
   obtain ⟨back, endA, endB⟩ := paired_return same resultA.engine resultB.engine resultA.pc resultB.pc
   refine ⟨ea ++ fieldEvents ++ curveEvents ++ back, runDecoded leave u, runDecoded leave v,
-    (((parseA.append mathA).append curveA).append endA), ?_⟩
+    (((parseA.append mathA).append curveA).append endA), ?_, leave_pc resultA.engine resultA.pc, leave_pc resultB.engine resultB.pc⟩
   rw [parses]
   exact (((parseB.append mathB).append curveB).append endB)
 
-theorem paired_execution {base : BitVec 64} {a b : Invocation base} (same : SamePublic a b) :
+theorem paired_returning {base : BitVec 64} {a b : Invocation base} (same : SamePublic a b) :
     ∃ events outA outB, LinkedExecution (imageAt base) a.cpu events outA ∧
-      LinkedExecution (imageAt base) b.cpu events outB := by
+      LinkedExecution (imageAt base) b.cpu events outB ∧
+      outA.pc = a.cpu.readReg64 .lr ∧ outB.pc = b.cpu.readReg64 .lr := by
   by_cases tag : validTag a.cpu
   · by_cases xBound : coordinateValue .x a.cpu < prime
     · by_cases yBound : coordinateValue .y a.cpu < prime
@@ -88,7 +95,8 @@ theorem paired_execution {base : BitVec 64} {a b : Invocation base} (same : Same
           ((checked_pc_public same yA yB).symm.trans returnA)
         exact ⟨entryTrace ++ xEvents ++ stores ++ yEvents ++ tail, _, _,
           ((((startA.append xTraceA).append storeA).append yTraceA).append endA),
-          ((((startB.append xTraceB).append storeB).append yTraceB).append endB)⟩
+          ((((startB.append xTraceB).append storeB).append yTraceB).append endB),
+        leave_pc yA.engine returnA, leave_pc yB.engine ((checked_pc_public same yA yB).symm.trans returnA)⟩
     · obtain ⟨entryTrace, startA, startB, readyA, readyB⟩ := paired_start same
       have sites : (tagDispatch a.cpu).pc = base + BitVec.ofNat 64 (checkOffset .x) := by
         rw [(started a).pc, if_pos tag]
@@ -98,11 +106,19 @@ theorem paired_execution {base : BitVec 64} {a b : Invocation base} (same : Same
       have returnA : _ = base + 468#64 := xA.pc.trans (by rw [if_neg xBound])
       obtain ⟨tail, endA, endB⟩ := paired_return same xA.engine xB.engine returnA
         ((checked_pc_public same xA xB).symm.trans returnA)
-      exact ⟨entryTrace ++ xEvents ++ tail, _, _, (startA.append xa).append endA, (startB.append xb).append endB⟩
+      exact ⟨entryTrace ++ xEvents ++ tail, _, _, (startA.append xa).append endA, (startB.append xb).append endB,
+        leave_pc xA.engine returnA, leave_pc xB.engine ((checked_pc_public same xA xB).symm.trans returnA)⟩
   · obtain ⟨entryTrace, startA, startB, readyA, readyB⟩ := paired_start same
     have returnA : (tagDispatch a.cpu).pc = base + 468#64 := by rw [(started a).pc, if_neg tag]
     obtain ⟨tail, endA, endB⟩ := paired_return same readyA readyB returnA ((start_pc_public same).symm.trans returnA)
-    exact ⟨entryTrace ++ tail, _, _, startA.append endA, startB.append endB⟩
+    exact ⟨entryTrace ++ tail, _, _, startA.append endA, startB.append endB,
+        leave_pc readyA returnA, leave_pc readyB ((start_pc_public same).symm.trans returnA)⟩
+
+theorem paired_execution {base : BitVec 64} {a b : Invocation base} (same : SamePublic a b) :
+    ∃ events outA outB, LinkedExecution (imageAt base) a.cpu events outA ∧
+      LinkedExecution (imageAt base) b.cpu events outB := by
+  obtain ⟨events,left,right,runA,runB,_,_⟩ := paired_returning same
+  exact ⟨events,left,right,runA,runB⟩
 
 theorem paired_scheduled {base : BitVec 64} {a b : Invocation base} (same : SamePublic a b)
     (envA : a.Environment) (envB : b.Environment) :

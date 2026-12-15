@@ -77,11 +77,11 @@ theorem product_trace_public {base : Val} {a b : Authority} {s t : Cpu}
       ea.right.trans ((same.address _).trans eb.right.symm),
       ea.modulus.trans (same.pool.trans eb.modulus.symm)⟩
   have leaf := public_trace ea.pc eb.pc ra.child rb.child shared
-  have as := prepare (product i) s aReady.live
+  have preparedA := prepare (product i) s aReady.live
   have bs := prepare (product i) t bReady.live
-  have argsPC := as.pc.trans ((congrArg (fun p => p + BitVec.ofNat 64 (((arguments (product i)).map Instr.len).sum))
+  have argsPC := preparedA.pc.trans ((congrArg (fun p => p + BitVec.ofNat 64 (((arguments (product i)).map Instr.len).sum))
     same.pc).trans bs.pc.symm)
-  have argsSP := as.stack.trans (same.stack.trans bs.stack.symm)
+  have argsSP := preparedA.stack.trans (same.stack.trans bs.stack.symm)
   dsimp only [productEvents]
   rw [arguments_public same i aReady.live bReady.live, argsPC, argsSP, leaf]
 

@@ -1,0 +1,72 @@
+import Proofs.P256ECDH.X86PrepareMul
+
+namespace Crypto.P256.ECDH.X86_64
+
+open Crypto.P256.PublicKey (orderWords valid)
+
+open X86
+open Crypto.Baseline (Authority Region)
+open Crypto.X86_64.Linked (LinkedReplay)
+open Crypto.ChaCha20.X86_64 (fromReg execute)
+open Crypto.Poly1305.X86_64 (DataPermitted)
+open Crypto.P256.PointAdd.X86_64 (CopyLayout copies source destination)
+open Crypto.P256.PointMul.X86_64 (copy_grants)
+open Crypto.P256.PointLoad.X86_64 (permits_read permits_write)
+open Crypto.HMACSHA256 (regionSlice)
+
+set_option maxRecDepth 23000
+set_option maxHeartbeats 2500000
+
+private theorem one_store {a : Authority} (s : Cpu) (r : GPR) (off : Val) (n : Nat)
+    (grant : DataPermitted a ⟨true, s.regs.get .rsp + off, 8⟩) :
+    DataGrants a [⟨.mov .q (.mem (fromReg .rsp off)) (.reg r), n⟩] s := by
+  refine ⟨⟨[⟨true, s.regs.get .rsp + off, 8⟩], ?_, ?_⟩, trivial⟩
+  · simp [observes, Crypto.Poly1305.X86_64.localAccesses, Crypto.HMACSHA256.X86_64.localAccesses,
+      Crypto.X86_64.dataAccesses, Crypto.X86_64.operandAccess, fromReg, Ea.addr, Ea.offset]
+  · intro acc member
+    have same : acc = ⟨true, s.regs.get .rsp + off, 8⟩ := List.mem_singleton.mp member
+    subst acc
+    exact grant
+
+private theorem scalar_grants {a : Authority} {s : Cpu} (live : s.ms = none)
+    (grant : ∀ i < 4, DataPermitted a ⟨true, s.regs.get .rsp + BitVec.ofNat 64 (8 * i), 8⟩) :
+    DataGrants a storeScalar s := by
+  let a₁ := {s with mem := s.mem.writeSize .q (s.regs.get .rsp + 0#64) (s.regs.get .r8), rip := s.rip + 4#64}
+  let a₂ := {a₁ with mem := a₁.mem.writeSize .q (s.regs.get .rsp + 8#64) (s.regs.get .r9), rip := a₁.rip + 5#64}
+  let a₃ := {a₂ with mem := a₂.mem.writeSize .q (s.regs.get .rsp + 16#64) (s.regs.get .r10), rip := a₂.rip + 5#64}
+  change DataGrants a ([⟨.mov .q (.mem (fromReg .rsp 0)) (.reg .r8), 4⟩] ++
+    ([⟨.mov .q (.mem (fromReg .rsp 8)) (.reg .r9), 5⟩] ++
+    ([⟨.mov .q (.mem (fromReg .rsp 16)) (.reg .r10), 5⟩] ++
+    [⟨.mov .q (.mem (fromReg .rsp 24)) (.reg .r11), 5⟩]))) s
+  rw [data_grants_append]
+  refine ⟨one_store _ _ _ _ (grant 0 (by decide)), ?_⟩
+  change DataGrants a (_ ++ _) (step ⟨.mov .q (.mem (fromReg .rsp 0)) (.reg .r8), 4⟩ s)
+  rw [show step ⟨.mov .q (.mem (fromReg .rsp 0)) (.reg .r8), 4⟩ s = a₁ from storeWord_effect s .r8 0 4 live,
+    data_grants_append]
+  refine ⟨one_store _ _ _ _ (grant 1 (by decide)), ?_⟩
+  change DataGrants a (_ ++ _) (step ⟨.mov .q (.mem (fromReg .rsp 8)) (.reg .r9), 5⟩ a₁)
+  rw [show step ⟨.mov .q (.mem (fromReg .rsp 8)) (.reg .r9), 5⟩ a₁ = a₂ from storeWord_effect a₁ .r9 8 5 live,
+    data_grants_append]
+  refine ⟨one_store _ _ _ _ (grant 2 (by decide)), ?_⟩
+  change DataGrants a [_] (step ⟨.mov .q (.mem (fromReg .rsp 16)) (.reg .r10), 5⟩ a₂)
+  rw [show step ⟨.mov .q (.mem (fromReg .rsp 16)) (.reg .r10), 5⟩ a₂ = a₃ from storeWord_effect a₂ .r10 16 5 live]
+  exact one_store _ _ _ _ (grant 3 (by decide))
+
+theorem setup_replay {base : Val} {a : Authority} {s : Cpu}
+    [Prefix s] (c : Entry base a s) (yes : valid (inputValue s) = true) :
+    LinkedReplay (family base) a (tested s) (parentTrace setupMul (tested s)) (mulPrepared s) := by
+  have prep := prepare_mul c yes
+  have rights := c.executable .main
+  have before := (entry_replay c).append (gate_replay c)
+  have loaded := before.keeps_code ⟨rights.code, rights.separate⟩ (c.code .main)
+  have check : checkFragment 143 setupMul = true := by decide +kernel
+  have sg : DataGrants a storeScalar (tested s) := by
+    apply scalar_grants (native_gate c).live
+    intro i index
+    rw [local_address prep.scalarSP]
+    exact permits_write c.stackWrite _ _ (by change 920 + 8 * i + 8 ≤ 1264; omega)
+  have grants : DataGrants a setupMul (tested s) := sg
+  have path := fragment_replay check (accepted_pc c yes) loaded rights grants (setup_native_shape s ▸ prep.live)
+  rwa [setup_native_shape] at path
+
+end Crypto.P256.ECDH.X86_64

@@ -9,8 +9,8 @@
  * p and n. Points use projective coordinates and the complete formulas of
  * Renes, Costello and Batina (algorithms 4 and 6, a = -3), so no point needs
  * a special case. The scalar multiplication doubles and adds for all 256
- * bits and picks the sum with a mask. No branch or address depends on a
- * private key or a nonce.
+ * bits and picks the sum with a mask. ECDH branches on the combined
+ * scalar validity result before entering the multiplication loop.
  * x18 is never used. Every function that calls keeps an x29 frame record.
  */
 .set ISA_ARM64, 1
@@ -247,23 +247,27 @@ END_FUNCTION crypto_p256_public_key
 
 /*
  * crypto_p256_ecdh(public_key, private_key, shared) -> status: the x of d * Q.
- * x19 public_key, x20 private_key, x21 shared.
+ * x21 public_key, x19 private_key, x20 shared.
  */
 FUNCTION crypto_p256_ecdh
     ENTER   0, E_FRAME
-    mov     x19, x0
-    mov     x20, x1
-    mov     x21, x2
-    mov     x0, x19
+    mov     x21, x0
+    mov     x19, x1
+    mov     x20, x2
+    mov     x0, x21
     add     x1, sp, #E_Q
     bl      crypto_p256_point_load
     cbnz    x0, 9f
-    LOAD_BE x20
+    LOAD_BE x19
     mov     x0, #CRYPTO_INVALID_PRIVATE_KEY
-    IF_ZERO 9f
+    /* Reject zero and out-of-range keys at the same branch. */
+    orr     x6, x9, x10
+    orr     x7, x11, x12
+    orr     x6, x6, x7
     adr     x17, 321f
     BELOW   x17
-    b.hs    9f
+    csel    x6, x6, xzr, lo
+    cbz     x6, 9f
     add     x15, sp, #E_D
     STORE_LIMBS x15
     add     x0, sp, #E_P
@@ -275,7 +279,7 @@ FUNCTION crypto_p256_ecdh
     bl      crypto_p256_point_affine
     add     x15, sp, #E_XY
     LOAD_LIMBS x15
-    STORE_BE x21
+    STORE_BE x20
     mov     x0, #CRYPTO_OK
 9:  LEAVE   0, E_FRAME
 END_FUNCTION crypto_p256_ecdh
