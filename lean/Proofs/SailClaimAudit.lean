@@ -218,12 +218,43 @@ private def publicKeyStageChecked : MetaM Bool := do
       (← isDefEq ran[4]! args[4]!) && (← isDefEq ran[5]! args[5]!) &&
       (← isDefEq ran[6]! args[6]!)
 
+private def cofactorRetirement := `Crypto.BlsClearCofactor.RISCV64.Retirement
+
+/-- In addition to scalar retirement, require one event row and exactly
+one environment tick per successful instruction, including nested calls. -/
+private def cofactorRetirementChecked : MetaM Bool := do
+  unless ← scalarScheduleChecked cofactorRetirement do return false
+  let .inductInfo info ← getConstInfo cofactorRetirement | return false
+  for name in info.ctors do
+    let ok ← forallTelescopeReducing (← getConstInfo name).type fun fields goal => do
+      let some args ← scheduleArguments cofactorRetirement goal | return false
+      if ← zeroSchedule args then return true
+      let #[tail] ← constructorFields fields cofactorRetirement | return false
+      let trace ← whnf args[4]!
+      unless trace.isAppOfArity `List.cons 3 do return false
+      let tick ← mkAppM `Nat.succ #[args[1]!]
+      unless (← isDefEq tick tail[1]!) && (← isDefEq trace.getAppArgs.back! tail[4]!) do
+        return false
+      let advance ← mkAppM `Crypto.RISCV64.MemorySchedule.advance #[args[0]!, args[1]!, args[3]!]
+      for field in fields do
+        if ← retirementBetween field args[2]! tail[2]! then
+          let eq ← whnf (← inferType field)
+          let ram := eq.getAppArgs[1]!.getAppArgs[4]!
+          let result := eq.getAppArgs[2]!.getAppArgs
+          return result[result.size - 2]!.getAppFn.isConstOf `Option.some &&
+            (← isDefEq ram.getAppArgs[1]! advance)
+      return false
+    unless ok do return false
+  return true
+
 /-- Only positive conclusions count. In particular, the type of a universal
 binder may be an execution hypothesis and contributes no execution result. -/
 private partial def executionConclusions (goal : Expr) (remaining : Nat) : MetaM Nat := do
   if remaining == 0 then return 0
   let goal ← whnf goal
   if scheduleRelations.any (fun name => goal.getAppFn.isConstOf name) then return 1
+  if goal.getAppFn.isConstOf cofactorRetirement then
+    return if ← cofactorRetirementChecked then 1 else 0
   if goal.getAppFn.isConstOf publicKeySailStage then
     return if ← publicKeyStageChecked then 1 else 0
   if goal.getAppFn.isConstOf fp12SailPath then

@@ -2349,7 +2349,7 @@ LOCAL_FUNCTION crypto_bls_g2_mul_neg_x
 END_FUNCTION crypto_bls_g2_mul_neg_x
 
 /*
- * crypto_bls_clear_cofactor(result, point, work): clear_cofactor of RFC 9380
+ * crypto_bls_clear_cofactor(point, work, result) -> status: clear_cofactor of RFC 9380
  * appendix G.3 (clearCofactor). work holds five 288-byte points.
  * The caller lends a separate result.
  */
@@ -2360,9 +2360,9 @@ END_FUNCTION crypto_bls_g2_mul_neg_x
 .set CC_T5, 1152
 LOCAL_FUNCTION crypto_bls_clear_cofactor
     ENTER   0
-    mv      s1, a0
-    mv      s2, a1
-    mv      s3, a2
+    mv      s1, a2
+    mv      s2, a0
+    mv      s3, a1
     C3      crypto_bls_g2_mul_neg_x, s2, 0, s1, 0, s3, CC_T1 # t1 = x P, retain -t1 in result
     C2      crypto_bls_psi, s2, 0, s3, CC_T2 # t2 = psi(P)
     C2      crypto_bls_g2_double, s2, 0, s3, CC_T3 # t3 = psi2(2 P)
@@ -2422,7 +2422,7 @@ LOCAL_FUNCTION crypto_bls_hash_to_g2_point
     C2      crypto_bls_iso_map_g2, s3, HW_XY0, s3, HW_Q0
     C2      crypto_bls_iso_map_g2, s3, HW_XY1, s3, HW_Q1
     C3      crypto_bls_g2_add, s3, HW_Q0, s3, HW_Q1, s3, HW_XY0
-    C3      crypto_bls_clear_cofactor, s4, 0, s3, HW_XY0, s3, HW_CC
+    C3      crypto_bls_clear_cofactor, s3, HW_XY0, s3, HW_CC, s4, 0
     li      a0, CRYPTO_OK
 9:  LEAVE   0
 END_FUNCTION crypto_bls_hash_to_g2_point

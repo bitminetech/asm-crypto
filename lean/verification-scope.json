@@ -28466,5 +28466,208 @@
         10
       ]
     }
+  },
+  "bls_clear_cofactor_equal": {
+    "proof_id": "equal",
+    "targets": {
+      "linux-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_bls_clear_cofactor"
+        ],
+        "statement_modules": {
+          "crypto_bls_clear_cofactor": "lean/Proofs/BlsClearCofactor/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_clear_cofactor": "Crypto.BlsClearCofactor.ARM64.bls_clear_cofactor.equal"
+        },
+        "step_bound": 20855353,
+        "stack_bytes": 3456
+      },
+      "linux-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_bls_clear_cofactor"
+        ],
+        "statement_modules": {
+          "crypto_bls_clear_cofactor": "lean/Proofs/BlsClearCofactor/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_bls_clear_cofactor": "Crypto.BlsClearCofactor.X86_64.bls_clear_cofactor.equal"
+        },
+        "step_bound": 31926519,
+        "stack_bytes": 3232
+      },
+      "linux-riscv64": {
+        "abi": "RV64GC LP64D",
+        "entries": [
+          "crypto_bls_clear_cofactor"
+        ],
+        "statement_modules": {
+          "crypto_bls_clear_cofactor": "lean/Proofs/BlsClearCofactor/RISCVEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_clear_cofactor": "Crypto.BlsClearCofactor.RISCV64.bls_clear_cofactor.equal"
+        },
+        "compressed_return_fetch_suffix_hex": "1300",
+        "step_bound": 47950781,
+        "stack_bytes": 3536
+      },
+      "windows-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_bls_clear_cofactor"
+        ],
+        "statement_modules": {
+          "crypto_bls_clear_cofactor": "lean/Proofs/BlsClearCofactor/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_clear_cofactor": "Crypto.BlsClearCofactor.ARM64.bls_clear_cofactor.equal"
+        },
+        "step_bound": 20855353,
+        "stack_bytes": 3456
+      },
+      "windows-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_bls_clear_cofactor"
+        ],
+        "statement_modules": {
+          "crypto_bls_clear_cofactor": "lean/Proofs/BlsClearCofactor/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_bls_clear_cofactor": "Crypto.BlsClearCofactor.X86_64.bls_clear_cofactor.equal"
+        },
+        "step_bound": 31926519,
+        "stack_bytes": 3232
+      },
+      "macos-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_bls_clear_cofactor"
+        ],
+        "statement_modules": {
+          "crypto_bls_clear_cofactor": "lean/Proofs/BlsClearCofactor/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_clear_cofactor": "Crypto.BlsClearCofactor.ARM64.bls_clear_cofactor.equal"
+        },
+        "step_bound": 20855353,
+        "stack_bytes": 3456
+      },
+      "macos-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_bls_clear_cofactor"
+        ],
+        "statement_modules": {
+          "crypto_bls_clear_cofactor": "lean/Proofs/BlsClearCofactor/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_bls_clear_cofactor": "Crypto.BlsClearCofactor.X86_64.bls_clear_cofactor.equal"
+        },
+        "step_bound": 31926519,
+        "stack_bytes": 3232
+      },
+      "linux-arm64-sha": {
+        "abi": "AAPCS64 accelerated",
+        "entries": [
+          "crypto_bls_clear_cofactor"
+        ],
+        "statement_modules": {
+          "crypto_bls_clear_cofactor": "lean/Proofs/BlsClearCofactor/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_clear_cofactor": "Crypto.BlsClearCofactor.ARM64.bls_clear_cofactor.equal"
+        },
+        "step_bound": 20855353,
+        "stack_bytes": 3456
+      },
+      "linux-x86_64-sha": {
+        "abi": "System V AMD64 accelerated",
+        "entries": [
+          "crypto_bls_clear_cofactor"
+        ],
+        "statement_modules": {
+          "crypto_bls_clear_cofactor": "lean/Proofs/BlsClearCofactor/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_bls_clear_cofactor": "Crypto.BlsClearCofactor.X86_64.ADX.bls_clear_cofactor.equal"
+        },
+        "step_bound": 23298045,
+        "stack_bytes": 3232
+      },
+      "windows-arm64-sha": {
+        "abi": "AAPCS64 accelerated",
+        "entries": [
+          "crypto_bls_clear_cofactor"
+        ],
+        "statement_modules": {
+          "crypto_bls_clear_cofactor": "lean/Proofs/BlsClearCofactor/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_clear_cofactor": "Crypto.BlsClearCofactor.ARM64.bls_clear_cofactor.equal"
+        },
+        "step_bound": 20855353,
+        "stack_bytes": 3456
+      },
+      "windows-x86_64-sha": {
+        "abi": "System V AMD64 accelerated",
+        "entries": [
+          "crypto_bls_clear_cofactor"
+        ],
+        "statement_modules": {
+          "crypto_bls_clear_cofactor": "lean/Proofs/BlsClearCofactor/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_bls_clear_cofactor": "Crypto.BlsClearCofactor.X86_64.ADX.bls_clear_cofactor.equal"
+        },
+        "step_bound": 23298045,
+        "stack_bytes": 3232
+      },
+      "macos-arm64-sha": {
+        "abi": "AAPCS64 accelerated",
+        "entries": [
+          "crypto_bls_clear_cofactor"
+        ],
+        "statement_modules": {
+          "crypto_bls_clear_cofactor": "lean/Proofs/BlsClearCofactor/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_clear_cofactor": "Crypto.BlsClearCofactor.ARM64.bls_clear_cofactor.equal"
+        },
+        "step_bound": 20855353,
+        "stack_bytes": 3456
+      },
+      "macos-x86_64-sha": {
+        "abi": "System V AMD64 accelerated",
+        "entries": [
+          "crypto_bls_clear_cofactor"
+        ],
+        "statement_modules": {
+          "crypto_bls_clear_cofactor": "lean/Proofs/BlsClearCofactor/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_bls_clear_cofactor": "Crypto.BlsClearCofactor.X86_64.ADX.bls_clear_cofactor.equal"
+        },
+        "step_bound": 23298045,
+        "stack_bytes": 3232
+      }
+    },
+    "expected_statement": "tests/runner/lean/ExpectedBlsClearCofactorStandard.lean",
+    "reference": {
+      "adapter": "lean/Reference/BlsClearCofactor.lean",
+      "upstream_entry": "EthLib.Cryptography.Bls.HashToCurve.clearCofactor",
+      "upstream_file": "EthLib/Cryptography/Bls/HashToCurve.lean",
+      "ethlib_commit": "784bccaf1632af158cbe8fd7c056137cfd6c47b8"
+    },
+    "architecture_standard": {
+      "commit": "0db3e07f58a9ba89c5b6a46925b179de265ee7e8",
+      "sections": [
+        6,
+        8,
+        10
+      ]
+    }
   }
 }

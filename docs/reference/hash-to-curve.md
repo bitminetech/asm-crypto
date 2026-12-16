@@ -627,6 +627,10 @@ crypto_bls_g2_mul_neg_x(point, positive, result) -> status
 - Writes more than `positive`, `result` and its own stack.
 - Makes an OS call.
 
+### Proofs
+
+- The [expected `equal` statement](../../tests/runner/lean/ExpectedBlsG2MulNegXStandard.lean) covers all seven targets and thirteen linked profiles. See the [ARM64](../../lean/Proofs/BlsG2MulNegX/ARMEqual.lean), [x86-64 and ADX](../../lean/Proofs/BlsG2MulNegX/X86Equal.lean) and [RISC-V Sail](../../lean/Proofs/BlsG2MulNegX/RISCVEqual.lean) proofs.
+
 ### Limits
 
 - Stack of its own: 64 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
@@ -647,42 +651,54 @@ Clears the cofactor of a point of E2 by the steps of RFC 9380 appendix G.3 (`cle
 ### Signature
 
 ```
-crypto_bls_clear_cofactor(result, point, work) -> nothing
+crypto_bls_clear_cofactor(point, work, result) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `result` | output | [`G2Point`](bls12-381.md#type-g2point) |
 | `point` | input | [`G2Point`](bls12-381.md#type-g2point) |
 | `work` | scratch | 1440 bytes for five 288-byte points |
+| `result` | output | [`G2Point`](bls12-381.md#type-g2point) |
+
+### Returns
+
+- `CRYPTO_OK` for every permitted input.
 
 ### Caller must
 
-- Supply disjoint ranges for `work`, `result` and `point`.
+- Supply a readable point with canonical coordinates and readable and writable scratch and result buffers. All three ranges are disjoint and aligned to eight bytes. Provide a separate exclusive stack for the full call.
+- Keep the linked code and literal data loaded at the bound addresses. Maintain the declared read and write permissions throughout all twelve calls. Treat coordinates, results and scratch contents as secret. Buffer addresses, code layout and stack positions are public.
 
 ### Function does
 
 - Retains −t1 in the result buffer while forming t1 = x P, t2 = psi(P), t3 = psi2(2 P) and t5 = t3 - t2.
 - Reuses t3 for t1 + t2. Computes t4 = x t3 using the old t1 slot for the positive multiple, then t2 = t5 + t4 and t3 = t2 + (−t1) with the retained point.
 - Writes t3 - P to the result. Each addition writes to a separate point.
+- For every on-curve input, including infinity, the result is projectively equal to EthLib’s `HashToCurve.clearCofactor`. The [reference](../../lean/Reference/BlsClearCofactor.lean) specifies the exact result coordinates for all permitted inputs.
 
 ### Function never
 
 - Writes more than `result` and `work` and its own stack.
 - Makes an OS call.
 
+### Proofs
+
+- The [expected `equal` statement](../../tests/runner/lean/ExpectedBlsClearCofactorStandard.lean) covers all seven targets and thirteen linked profiles. See the [ARM64](../../lean/Proofs/BlsClearCofactor/ARMEqual.lean), [x86-64 and ADX](../../lean/Proofs/BlsClearCofactor/X86Equal.lean) and [RISC-V Sail](../../lean/Proofs/BlsClearCofactor/RISCVEqual.lean) proofs.
+
 ### Limits
 
 - Stack of its own: 64 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
+- Including callees, the stack bounds are 3232 bytes on x86-64, 3456 bytes on ARM64 and 3536 bytes on RISC-V.
+- The modeled instruction bounds are 31,926,519 on baseline x86-64, 23,298,045 on accelerated x86-64, 20,855,353 on ARM64 and 47,950,781 on RISC-V.
 
 ### ABI
 
 - Role: L0.
 - Symbol: `crypto_bls_clear_cofactor`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6). It returns no status.
-- Argument order: `result`, `point`, `work`.
+- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
+- Argument order: `point`, `work`, `result`.
 
 ## Function `crypto_bls_hash_to_g2_point`
 

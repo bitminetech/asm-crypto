@@ -13,7 +13,7 @@ def arm64G2MulCallerSite : Nat := 184
 def arm64G2MulCallerSHA256 : String := "3af0982074f6646e97e67a2dc4e4533728364379aab6cc2bd5d348ba4aae2f19"
 def arm64ClearCofactorCallerDelta : Int := 9776
 def arm64ClearCofactorCallerSite : Nat := 76
-def arm64ClearCofactorCallerSHA256 : String := "041f70d91820dd87e21da41744b3ea2ff02dfae086bcb4142c6e075c4725b379"
+def arm64ClearCofactorCallerSHA256 : String := "ec1d8f7fba1698a68e20e5a80fece973c22b19b679e7fc772443940f9375dab0"
 def arm64Instructions : List (Array UInt8) := [
   #[0xfd, 0x7b, 0xbe, 0xa9],
   #[0xfd, 0x03, 0x00, 0x91],
@@ -233,7 +233,7 @@ def x86G2MulCallerSite : Nat := 339
 def x86G2MulCallerSHA256 : String := "db8cb0579d01440c9f1e31186e5127348b09f7fd5ea06ca5b4511687b1316030"
 def x86ClearCofactorCallerDelta : Int := 17328
 def x86ClearCofactorCallerSite : Nat := 68
-def x86ClearCofactorCallerSHA256 : String := "46454400f00f68892ef7e34e0a773606b1a961e529ede2ab0160cc71340ba4e3"
+def x86ClearCofactorCallerSHA256 : String := "a2cd1e1713e30126b6ce1088845809bc7a6f0afb8d9fddf3964299c39606c2cb"
 def x86Instructions : List (Array UInt8) := [
   #[0x53],
   #[0x55],
@@ -810,7 +810,7 @@ def x86ADXG2MulCallerSite : Nat := 339
 def x86ADXG2MulCallerSHA256 : String := "db8cb0579d01440c9f1e31186e5127348b09f7fd5ea06ca5b4511687b1316030"
 def x86ADXClearCofactorCallerDelta : Int := 17328
 def x86ADXClearCofactorCallerSite : Nat := 68
-def x86ADXClearCofactorCallerSHA256 : String := "c209160267de2c2767a86746ca1dc12c3d647f6b8cc09225c34943ce8f0b28bf"
+def x86ADXClearCofactorCallerSHA256 : String := "6a5ed329e4be80a314fdc1b26a1dde12c4f9466d3fe9d4fff9daf2f247f72161"
 def x86ADXInstructions : List (Array UInt8) := [
   #[0x53],
   #[0x55],
@@ -1387,7 +1387,7 @@ def riscvG2MulCallerSite : Nat := 104
 def riscvG2MulCallerSHA256 : String := "5d33814c8df60e1b9198f521fde05a9dddedb9ef0afc3937523bdfc30a7b4918"
 def riscvClearCofactorCallerDelta : Int := 6848
 def riscvClearCofactorCallerSite : Nat := 60
-def riscvClearCofactorCallerSHA256 : String := "ebf4d0a536c5d66507079e8a01114ef4e9e95ac268a0af547cb8c06495b6bd93"
+def riscvClearCofactorCallerSHA256 : String := "cc2d3677eb9b64a33630e9377c5fa4584e2fb52e8dfdb4443d4078b4c1ee9f70"
 def riscvReturnFetchSuffix : Array UInt8 := #[0x01, 0x00]
 def riscvInstructions : List (Array UInt8) := [
   #[0x01, 0x71],

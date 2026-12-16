@@ -461,6 +461,12 @@ RECIPES = {
         "tests/runner/lean/BlsG1AddAffineVectors.lean",
         "tests/runner/lean/CheckBlsG1AddAffine.lean",
     ),
+    "bls-clear-cofactor": (
+        "Proofs.BlsClearCofactorEqual",
+        "tests/runner/lean/ExpectedBlsClearCofactorStandard.lean",
+        "tests/runner/lean/BlsClearCofactorVectors.lean",
+        "tests/runner/lean/CheckBlsClearCofactor.lean",
+    ),
     "bls-g2-mul-neg-x": (
         "Proofs.BlsG2MulNegXEqual",
         "tests/runner/lean/ExpectedBlsG2MulNegXStandard.lean",

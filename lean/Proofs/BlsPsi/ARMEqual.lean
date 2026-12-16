@@ -71,7 +71,7 @@ private theorem affine_size (base : Address) (i : Crypto.BlsG2Affine.ARM64.Image
     have extent := inverse_extent (inverseBase base) i
     exact ⟨extent.1, Nat.le_of_eq extent.2⟩
 
-private theorem code_extent (base : Address) (i : Image) :
+theorem code_extent (base : Address) (i : Image) :
     (imageAt base i).base = (codeArea base i).base ∧
       (imageAt base i).code.length ≤ (codeArea base i).bytes := by
   cases i with

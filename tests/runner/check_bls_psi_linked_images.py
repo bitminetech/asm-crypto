@@ -55,7 +55,7 @@ CONSTANTS = ((encoded_multiplier((fp_mul.P - 1) // 3) +
               encoded_multiplier((fp_mul.P - 1) // 2), "Multipliers"),
              ((2**384 % fp_mul.P).to_bytes(48, "little"), "One"))
 CALLER = "crypto_bls_clear_cofactor"
-CALLER_SIZES = {"arm64": 244, "x86_64": 305, "riscv64": 216}
+CALLER_SIZES = {"arm64": 240, "x86_64": 297, "riscv64": 216}
 
 
 def constant_addend(isa, index):

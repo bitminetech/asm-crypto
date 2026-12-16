@@ -3360,7 +3360,7 @@ LOCAL_FUNCTION crypto_bls_g2_mul_neg_x
 END_FUNCTION crypto_bls_g2_mul_neg_x
 
 /*
- * crypto_bls_clear_cofactor(result, point, work): clear_cofactor of RFC 9380
+ * crypto_bls_clear_cofactor(point, work, result) -> status: clear_cofactor of RFC 9380
  * appendix G.3 (clearCofactor). work holds five 288-byte points.
  * The caller lends a separate result.
  */
@@ -3371,15 +3371,14 @@ END_FUNCTION crypto_bls_g2_mul_neg_x
 .set CC_T5, 1152
 LOCAL_FUNCTION crypto_bls_clear_cofactor
     ENTER   0
-    mov     x19, x0
-    mov     x20, x1
-    mov     x21, x2
+    mov     x19, x2
+    mov     x20, x0
+    mov     x21, x1
     C3      crypto_bls_g2_mul_neg_x, x20, 0, x19, 0, x21, CC_T1     /* t1 = x P, retain -t1 in result */
     C2      crypto_bls_psi, x20, 0, x21, CC_T2              /* t2 = psi(P) */
     C2      crypto_bls_g2_double, x20, 0, x21, CC_T3        /* t3 = psi2(2 P) */
-    /* Psi2 borrows only t3. Preserve the existing call-site footprint. */
+    /* Psi2 borrows only t3. */
     add     x0, x21, #CC_T3
-    nop
     bl      crypto_bls_psi2
     C2      crypto_bls_g2_neg, x21, CC_T2, x21, CC_T4    /* t5 = t3 - t2 */
     C3      crypto_bls_g2_add, x21, CC_T3, x21, CC_T4, x21, CC_T5
@@ -3392,6 +3391,8 @@ LOCAL_FUNCTION crypto_bls_clear_cofactor
     mov     x0, #CRYPTO_OK
     LEAVE   0
 END_FUNCTION crypto_bls_clear_cofactor
+    /* Align the following entry outside the decoded cofactor body. */
+    nop
 
 /*
  * crypto_bls_hash_to_g2_point(message, dst, work, point): hashToG2 into a
@@ -3433,7 +3434,7 @@ LOCAL_FUNCTION crypto_bls_hash_to_g2_point
     C2      crypto_bls_iso_map_g2, x21, HW_XY0, x21, HW_Q0
     C2      crypto_bls_iso_map_g2, x21, HW_XY1, x21, HW_Q1
     C3      crypto_bls_g2_add, x21, HW_Q0, x21, HW_Q1, x21, HW_XY0
-    C3      crypto_bls_clear_cofactor, x22, 0, x21, HW_XY0, x21, HW_CC
+    C3      crypto_bls_clear_cofactor, x21, HW_XY0, x21, HW_CC, x22, 0
     mov     x0, #CRYPTO_OK
 9:  LEAVE   0
 END_FUNCTION crypto_bls_hash_to_g2_point

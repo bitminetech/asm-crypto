@@ -5,7 +5,7 @@ def oneBytes : Array UInt8 := #[0xfd, 0xff, 0x02, 0x00, 0x00, 0x00, 0x09, 0x76, 
 
 def arm64CallOffsets : List Nat := [132, 148, 216]
 def arm64ClearCofactorDelta : Int := 528
-def arm64ClearCofactorCall : Nat := 88
+def arm64ClearCofactorCall : Nat := 84
 def arm64AffineDelta : Int := -5840
 def arm64MulDelta : Int := 43488
 def arm64NegDelta : Int := 41696
@@ -115,7 +115,7 @@ def arm64Instructions : List (Array UInt8) := [
 
 def x86CallOffsets : List Nat := [133, 156, 218]
 def x86ClearCofactorDelta : Int := 896
-def x86ClearCofactorCall : Nat := 89
+def x86ClearCofactorCall : Nat := 81
 def x86AffineDelta : Int := -8976
 def x86MulDelta : Int := 52560
 def x86NegDelta : Int := 50592
@@ -245,7 +245,7 @@ def x86Instructions : List (Array UInt8) := [
 
 def x86ShaCallOffsets : List Nat := [133, 156, 218]
 def x86ShaClearCofactorDelta : Int := 896
-def x86ShaClearCofactorCall : Nat := 89
+def x86ShaClearCofactorCall : Nat := 81
 def x86ShaAffineDelta : Int := -8976
 def x86ShaMulDelta : Int := 52448
 def x86ShaNegDelta : Int := 50480

@@ -2137,7 +2137,7 @@ LOCAL_FUNCTION crypto_bls_g2_mul_neg_x
 END_FUNCTION crypto_bls_g2_mul_neg_x
 
 /*
- * crypto_bls_clear_cofactor(result, point, work): clear_cofactor of RFC 9380
+ * crypto_bls_clear_cofactor(point, work, result) -> status: clear_cofactor of RFC 9380
  * appendix G.3 (clearCofactor). work holds five 288-byte points.
  * The caller lends a separate result.
  */
@@ -2148,15 +2148,14 @@ END_FUNCTION crypto_bls_g2_mul_neg_x
 .set CC_T5, 1152
 LOCAL_FUNCTION crypto_bls_clear_cofactor
     ENTER   8
-    mov     %rdi, %rbx
-    mov     %rsi, %rbp
-    mov     %rdx, %r12
+    mov     %rdx, %rbx
+    mov     %rdi, %rbp
+    mov     %rsi, %r12
     C3      crypto_bls_g2_mul_neg_x, %rbp, 0, %rbx, 0, %r12, CC_T1   /* t1 = x P, retain -t1 in result */
     C2      crypto_bls_psi, %rbp, 0, %r12, CC_T2            /* t2 = psi(P) */
     C2      crypto_bls_g2_double, %rbp, 0, %r12, CC_T3      /* t3 = psi2(2 P) */
-    /* Psi2 borrows only t3. Preserve the existing call-site footprint. */
+    /* Psi2 borrows only t3. */
     lea     CC_T3(%r12), %rdi
-    .byte   0x0f, 0x1f, 0x84, 0, 0, 0, 0, 0
     call    crypto_bls_psi2
     C2      crypto_bls_g2_neg, %r12, CC_T2, %r12, CC_T4    /* t5 = t3 - t2 */
     C3      crypto_bls_g2_add, %r12, CC_T3, %r12, CC_T4, %r12, CC_T5
@@ -2169,6 +2168,8 @@ LOCAL_FUNCTION crypto_bls_clear_cofactor
     xor     %eax, %eax
     LEAVE   8
 END_FUNCTION crypto_bls_clear_cofactor
+    /* Keep subsequent functions at the same offsets with padding outside the body. */
+    .space  8, 0x90
 
 /*
  * crypto_bls_hash_to_g2_point(message, dst, work, point): hashToG2 into a
@@ -2211,7 +2212,7 @@ LOCAL_FUNCTION crypto_bls_hash_to_g2_point
     C2      crypto_bls_iso_map_g2, %r12, HW_XY0, %r12, HW_Q0
     C2      crypto_bls_iso_map_g2, %r12, HW_XY1, %r12, HW_Q1
     C3      crypto_bls_g2_add, %r12, HW_Q0, %r12, HW_Q1, %r12, HW_XY0
-    C3      crypto_bls_clear_cofactor, %r13, 0, %r12, HW_XY0, %r12, HW_CC
+    C3      crypto_bls_clear_cofactor, %r12, HW_XY0, %r12, HW_CC, %r13, 0
     mov     $CRYPTO_OK, %eax
 9:  LEAVE   8
 END_FUNCTION crypto_bls_hash_to_g2_point
