@@ -352,47 +352,67 @@ crypto_kzg_compute_verify_cell_kzg_proof_batch_challenge(commitments, commitment
 
 ## Function `crypto_kzg_fft`
 
-Computes the FFT of n values, in place (`fftField`).
+Computes a forward or inverse scalar-field FFT in place.
 
 ### Signature
 
 ```
-crypto_kzg_fft(vals, n, roots, inverse) -> nothing
+crypto_kzg_fft(vals, n, roots, inverse) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `vals` | state | n [`FrElement`](kzg.md#type-frelement) values |
-| `n` | input | u64 in a register: a power of two from 2 up |
-| `roots` | input | n [`FrElement`](kzg.md#type-frelement) values: the n-th roots of unity |
-| `inverse` | input | u64 in a register: 1 for the inverse FFT, else 0 |
+| `vals` | state | n consecutive [FrElement](kzg.md#type-frelement) values |
+| `n` | input | One little-endian u64 with value 2ᵏ, where 1 ≤ k ≤ 58 |
+| `roots` | input | n consecutive FrElement values in exponent order |
+| `inverse` | input | One little-endian u64, 0 for forward or 1 for inverse |
+
+### Returns
+
+- `CRYPTO_OK` (0) with the transformed values in `vals`.
 
 ### Caller must
 
-- Keep `vals` apart from `roots`.
+- Pass four eight-byte-aligned pointers. Establish both array extents of 32n bytes and both scalar extents of eight bytes independently, without address wraparound. Use canonical Montgomery residues in both arrays. For a transform over a root of unity, supply its consecutive powers starting with one.
+- Provide exclusive read and write access to `vals`. Keep the three input buffers readable and stable. Keep writable regions separate from the inputs, code and literal pools. Provide the core ABI stack, return address and checked program for the selected profile. Concurrent calls need separate stacks and writable buffers.
+- Treat the profile, addresses, count and direction as public. Protect both arrays and the stack temporaries. Control the preparation and timing of calls and disclosure of the transformed state. The instruction model covers architectural traces and assumes operand-independent timing for the instructions used.
 
 ### Function does
 
-- Puts the values in bit-reversed order, then runs the stages of `fftStages`: in each block of 2 h values, pair r < h becomes (x + t, x - t) with t the second value times root m r, m = n / (2 h).
-- For the inverse FFT, uses root (n - i) mod n for root i, then divides each value by n.
+- Permute the values into bit-reversed order. For each block size 2h, set m = n / (2h). Combine each pair x and y at offsets r and r + h for 0 ≤ r < h into x + t and x − t, where t is y times root mr.
+- For the inverse transform, use root (n − i) mod n in place of root i, then divide each result by n. Store canonical Montgomery residues.
 
 ### Function never
 
-- Writes more than `vals` and its own stack.
-- Makes an OS call.
+- Writes outside `vals` and its stack, retains access after return, invokes callbacks or calls the OS.
+- Chooses branches, memory addresses or callees based on the field elements or initial contents of the stack workspace.
 
 ### Limits
 
-- Stack of its own: 112 bytes on x86-64 (return address included), 128 bytes on ARM64, 144 bytes on RISC-V.
+The stack including callees requires 208 bytes on x86-64 including the incoming return address, 160 bytes on ARM64 and 256 bytes on RISC-V. Let B = k(n/2 + 2) + 2 + n. The instruction bounds include all six call sites.
+
+| ISA | Instruction bound |
+|---|---|
+| x86-64 | 74 + n(49 + 8k) + 2640B |
+| ARM64 | 57 + 24n + 2202B |
+| RISC-V | 60 + 4k + n(44 + 7k) + 3966B |
 
 ### ABI
 
 - Role: L0.
 - Symbol: `crypto_kzg_fft`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6). It returns no status.
+- Convention: the section 6 core ABI with an unsigned eight-byte status in the integer return register.
 - Argument order: `vals`, `n`, `roots`, `inverse`.
+
+### Reference
+
+[The Lean reference](../../lean/Reference/KzgFft.lean) decodes the two arrays, applies [EthLib fftField at 784bccaf](https://github.com/ethereum/EthLib/blob/784bccaf1632af158cbe8fd7c056137cfd6c47b8/EthLib/Cryptography/Kzg/Fft.lean#L122) and encodes the result. Equality holds for any canonical table of the specified length.
+
+### Proofs
+
+The [equal declarations](../../lean/Proofs/KzgFftEqual.lean) and [expected statements](../../tests/runner/lean/ExpectedKzgFft.lean) cover all seven targets and six accelerated profiles. The [linked image check](../../tests/runner/check_kzg_fft_linked_images.py) covers the wrapper, bit reversal, field multiplication, addition and subtraction, literals and RISC-V fetch suffix. The loader must preserve the checked bytes and relative addresses.
 
 ## Function `crypto_kzg_shift_vals`
 

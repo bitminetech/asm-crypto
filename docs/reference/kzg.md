@@ -1288,7 +1288,7 @@ crypto_kzg_bit_reversal(array, n, size) -> status
 ### Limits
 
 - x86-64 uses 56 bytes below the entry stack pointer and reads the 8-byte return link. ARM64 and RV64 use no stack.
-- The internal scalar FFT and G1 FFT callers each reserve 16 additional bytes in their own frame for the order buffer on all three ISAs.
+- The scalar FFT passes its count pointer through and reads the 32-byte stride from a linked constant. The G1 FFT reserves 16 additional bytes in its frame for the order buffer on all three ISAs.
 - With B = log2(n) and D = size in bytes, the ARM64 instruction bound is 8 + n × (12 + 6 × (D / 16)).
 - The x86-64 instruction bound is 25 + n × (17 + 8 × B + 8 × (D / 8)).
 - The RV64 instruction bound is 11 + 4 × B + n × (12 + 7 × B + 8 × (D / 8)). The linked code extent includes two executable bytes after the compressed return for Sail instruction fetch.

@@ -4353,27 +4353,29 @@ END_FUNCTION crypto_kzg_roots_of_unity
 
     /* Keep the original space before the following function. */
     .p2align 4
-    .space 100
+987:
+    .quad 0
+988:
+    .quad 1
+    .space 20
 
 /*
- * crypto_kzg_fft(vals, n, roots, inverse): the FFT of the n values at vals,
+ * crypto_kzg_fft(vals, n, roots, inverse) -> status: the FFT of the n values at vals,
  * in place (fftField): the bit-reversal permutation, then the stages of
  * fftStages, each pair r < h of a block of 2 h values with the root at m r,
  * for m = n / (2 h). With inverse 1, root i is root (n - i) mod n and each
- * value is divided by n. n (a power of two) and inverse are in a1 and a3;
+ * value is divided by n. n and inverse point to little-endian u64s;
  * roots holds the n-th roots of unity.
  */
 .set KF_T, 0
 .set KF_SUM, 32
 .set KF_SIZE, 64
 LOCAL_FUNCTION crypto_kzg_fft
-    ENTER   (KF_SIZE + 16)
+    ENTER   KF_SIZE
     mv      s1, a0                          # vals
-    mv      s2, a1                          # n
+    ld      s2, 0(a1)                          # n
     mv      s3, a2                          # roots
-    mv      s4, a3                          # inverse
-    sd      a1, KF_SIZE(sp)
-    addi    a1, sp, KF_SIZE
+    ld      s4, 0(a3)                          # inverse
     lla     a2, 985f
     call      crypto_kzg_bit_reversal
     li      s5, 0                           # log2 h
@@ -4421,9 +4423,19 @@ LOCAL_FUNCTION crypto_kzg_fft
     srli    s6, s6, 1
     j       1b
 5:  beqz    s4, 9f                          # inverse: times 1 / n
-    sd      s2, KF_SUM(sp)
-    C2      crypto_kzg_fr_from_u64, sp, KF_SUM, sp, KF_T
-    C2      crypto_kzg_fr_inverse, sp, KF_T, sp, KF_SUM
+    /* With n = 2^k, double 2^(255-k) to encode 1/n in Montgomery form. */
+    li      t0, 63
+    sub     t0, t0, s5
+    li      t1, 1
+    sll     t1, t1, t0
+    sd      zero, 0(sp)
+    sd      zero, 8(sp)
+    sd      zero, 16(sp)
+    sd      t1, 24(sp)
+    mv      a0, sp
+    mv      a1, sp
+    addi    a2, sp, KF_SUM
+    call    crypto_kzg_fr_add
     li      s7, 0
 6:  slli    a0, s7, 5
     add     a0, s1, a0
@@ -4435,7 +4447,8 @@ LOCAL_FUNCTION crypto_kzg_fft
     COPY    t0, 0, sp, KF_T, 32
     addi    s7, s7, 1
     bltu    s7, s2, 6b
-9:  LEAVE   (KF_SIZE + 16)
+9:  li      a0, 0
+    LEAVE   KF_SIZE
 END_FUNCTION crypto_kzg_fft
 
 /* crypto_kzg_shift_vals(vals, count, factor): vals[i] *= factor^i. Count points to an aligned LE64. */
@@ -4500,15 +4513,15 @@ LOCAL_FUNCTION crypto_kzg_coset_fft
     addi    a2, sp, CF_F
     call    crypto_kzg_shift_vals
     mv      a0, s1
-    mv      a1, s2
+    addi    a1, sp, CF_N
     mv      a2, s3
-    li      a3, 0
+    lla     a3, 987b
     call    crypto_kzg_fft
     LEAVE   CF_SIZE
 1:  mv      a0, s1
-    mv      a1, s2
+    addi    a1, sp, CF_N
     mv      a2, s3
-    li      a3, 1
+    lla     a3, 988b
     call    crypto_kzg_fft
     C2      crypto_kzg_fr_inverse, sp, CF_F, sp, CF_INV
     mv      a0, s1
@@ -4559,9 +4572,9 @@ LOCAL_FUNCTION crypto_kzg_eval_to_coeff
     lla     a2, 985f
     call    crypto_kzg_bit_reversal
     mv      a0, s1
-    li      a1, 4096
+    lla     a1, 983f
     mv      a2, s2
-    li      a3, 1
+    lla     a3, 988b
     call    crypto_kzg_fft
     LEAVE   0
 END_FUNCTION crypto_kzg_eval_to_coeff
@@ -4609,9 +4622,9 @@ LOCAL_FUNCTION crypto_kzg_extended_cells
     lla     a0, .Lkzg_order_8192
     call    crypto_kzg_roots_of_unity
     mv      a0, s3
-    li      a1, 8192
+    lla     a1, 984f
     mv      a2, s4
-    li      a3, 0
+    lla     a3, 987b
     call    crypto_kzg_fft
     mv      a0, s3
     lla     a1, 984f
@@ -6297,10 +6310,9 @@ LOCAL_FUNCTION crypto_kzg_interpolate
     ENTER   0
     mv      s1, a0
     mv      s2, a1
-    mv      s3, a2
     mv      s4, a3
     mv      a3, s1
-    mv      a4, s3
+    mv      a4, a2
     li      a5, 2048
     COPY_BYTES a3, a4, a5
     mv      a0, s1
@@ -6313,9 +6325,9 @@ LOCAL_FUNCTION crypto_kzg_interpolate
     mv      a0, s5
     call    crypto_kzg_roots_of_unity
     mv      a0, s1
-    li      a1, 64
+    mv      a1, s5
     mv      a2, s4
-    li      a3, 1
+    lla     a3, 988b
     call    crypto_kzg_fft
     C2      crypto_kzg_fr_inverse, s2, 0, s4, IP_H
     mv      a0, s1
@@ -6741,7 +6753,7 @@ END_FUNCTION crypto_kzg_verify_cell_kzg_proof_batch
     .quad 8192
 
     /* Keep the linked constant pool fixed after call relaxation. */
-    .org    crypto_kzg_fr_mul + 0x4328
+    .org    crypto_kzg_fr_mul + 0x4318
 
 /* ---------------------------------------------------------------- Constants */
 
@@ -7774,10 +7786,11 @@ FUNCTION crypto_kzg_recover_cells_and_kzg_proofs
     li      a5, 262144
     COPY_BYTES a3, a4, a5
     mv      a0, s8
-    li      a1, 8192
-    li      t0, RC_ROU
-    add     a2, s4, t0
-    li      a3, 0
+    lla     a1, 984f
+    li      s3, RC_ROU                     # reuse the roots pointer for the remaining transforms
+    add     s3, s3, s4
+    mv      a2, s3
+    lla     a3, 987b
     call    crypto_kzg_fft
     li      s11, 0                          # E Z, then P Z = its inverse FFT
 29: slli    t1, s11, 5
@@ -7795,15 +7808,13 @@ FUNCTION crypto_kzg_recover_cells_and_kzg_proofs
     li      t0, 8192
     bltu    s11, t0, 29b
     mv      a0, s10
-    li      a1, 8192
-    li      t0, RC_ROU
-    add     a2, s4, t0
-    li      a3, 1
+    lla     a1, 984f
+    mv      a2, s3
+    lla     a3, 988b
     call    crypto_kzg_fft
     mv      a0, s10                         # P Z and Z over the coset
     li      a1, 8192
-    li      t0, RC_ROU
-    add     a2, s4, t0
+    mv      a2, s3
     li      a3, 0
     call    crypto_kzg_coset_fft
     mv      a3, s8
@@ -7812,8 +7823,7 @@ FUNCTION crypto_kzg_recover_cells_and_kzg_proofs
     COPY_BYTES a3, a4, a5
     mv      a0, s8
     li      a1, 8192
-    li      t0, RC_ROU
-    add     a2, s4, t0
+    mv      a2, s3
     li      a3, 0
     call    crypto_kzg_coset_fft
     li      t0, RC_ZI                       # P = P Z / Z over the coset
@@ -7839,14 +7849,12 @@ FUNCTION crypto_kzg_recover_cells_and_kzg_proofs
     bltu    s11, t0, 30b
     mv      a0, s10
     li      a1, 8192
-    li      t0, RC_ROU
-    add     a2, s4, t0
+    mv      a2, s3
     li      a3, 1
     call    crypto_kzg_coset_fft
     mv      a0, s1                          # the cells and proofs of the first 4096 coefficients
     mv      a1, s10
-    li      t0, RC_ROU
-    add     a2, s4, t0
+    mv      a2, s3
     mv      a3, s5
     mv      a4, s6
     call    crypto_kzg_fk20

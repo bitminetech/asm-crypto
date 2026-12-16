@@ -47,14 +47,14 @@ def locations(code, entry, isa):
 
 # In caller-name order. Each byte string sets the input and result registers just
 # before the call. The interpolation shift and work area are distinct caller
-# regions; the other four call sites use distinct 32-byte frame slots.
-CALLERS = ("fft", "coset_fft", "interpolate", "batch_inverse")
+# regions; the other two call sites use distinct 32-byte frame slots.
+CALLERS = ("coset_fft", "interpolate", "batch_inverse")
 CALL_ARGUMENTS = {
-    "arm64": ("e0030091e1830091", "e0030091e1830091",
+    "arm64": ("e0030091e1830091",
               "80020091c1022091", "e0030091e1830091"),
-    "x86_64": ("488d3c24488d742438", "488d3c24488d742420",
+    "x86_64": ("488d3c24488d742420",
                "488d7d00498db500080000", "488d3c24488d742420"),
-    "riscv64": ("0a850c10", "0a850c10", "4a85854fae0fb305fa01", "0a850c10"),
+    "riscv64": ("0a850c10", "4a85854fae0fb305fa01", "0a850c10"),
 }
 CALL_RELOCATIONS = {
     ("linux", "riscv64"): "R_RISCV_CALL_PLT",

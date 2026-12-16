@@ -94,10 +94,18 @@ CALLERS = {
     "crypto_kzg_verify_cell_kzg_proof_batch": (8192, 32),
     "crypto_kzg_recover_cells_and_kzg_proofs": (8192, 32),
 }
+# FFT forwards its incoming order pointer unchanged to bit reversal.
+# These complete prologues load the length through that pointer. The stride
+# setup and call target are checked separately below.
+FFT_PREFIX = {
+    "arm64": bytes.fromhex("fd7bbaa9fd030091f35301a9f55b02a9f76303a9f96b04a9fb7305a9ff0301d1f30300aa340040f9f50302aa760040f9"),
+    "x86_64": bytes.fromhex("535541544155415641574883ec584889fb488b2e4989d44c8b29"),
+    "riscv64": bytes.fromhex("717186e0a2e4a6e8caeccef0d2f4d6f8dafc5ee162e566e96aed6ef1aa8403b90500b28903ba0600"),
+}
 DYNAMIC_STACK = {
-    "arm64": {"crypto_kzg_fft": 64, "crypto_kzg_g1_fft": 0},
-    "x86_64": {"crypto_kzg_fft": 88, "crypto_kzg_g1_fft": 24},
-    "riscv64": {"crypto_kzg_fft": 64, "crypto_kzg_g1_fft": 0},
+    "arm64": {"crypto_kzg_g1_fft": 0},
+    "x86_64": {"crypto_kzg_g1_fft": 24},
+    "riscv64": {"crypto_kzg_g1_fft": 0},
 }
 
 
@@ -163,7 +171,12 @@ def linked_callers(path, isa, leaf, nm, objdump):
         stride_ptr = input_address(read, isa, pc + stride_delta, stride_register)
         require(stride_ptr % 8 == 0 and int.from_bytes(read(stride_ptr, 8), "little") == stride,
                 f"{path}: incorrect {caller} stride buffer")
-        if order is None:
+        if caller == "crypto_kzg_fft":
+            prefix = FFT_PREFIX[isa]
+            require(start + len(prefix) == pc + stride_delta and read(start, len(prefix)) == prefix,
+                    f"{path}: FFT order pointer was not forwarded unchanged")
+            checked[caller] = {"order_argument": 1, "stride": stride}
+        elif order is None:
             offset = DYNAMIC_STACK[isa][caller]
             require(dynamic_order(read, isa, pc, offset), f"{path}: incorrect {caller} order frame slot")
             checked[caller] = {"order_stack_offset": offset, "stride": stride}

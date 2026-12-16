@@ -19,7 +19,7 @@ IMAGE = 'lean/Models/KzgFrAddImage.lean'
 LEAF = 'crypto_kzg_fr_add'
 EXPORTED = 'crypto_kzg_recover_cells_and_kzg_proofs'
 CALLERS = {
-    "crypto_kzg_fft": 1,
+    "crypto_kzg_fft": 2,
     "crypto_kzg_evaluate": 1,
     "crypto_kzg_quotient_in_domain": 1,
     "crypto_kzg_verify_cell_kzg_proof_batch": 2,

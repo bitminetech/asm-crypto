@@ -39,8 +39,8 @@ COSET_COUNT = {
 }
 SITES = {
     "arm64": (0x58, "e00313aa e1030191 e2030091", 0xBC, "e00313aa e1030191 e2830091", 0x480),
-    "x86_64": (0x40, "4889df 488d742440 488d1424", 0x85, "4889df 488d742440 488d542420", 0x85),
-    "riscv64": (0x3C, "2685 8c00 0a86", 0x84, "2685 8c00 1010", 0x8C),
+    "x86_64": (0x40, "4889df 488d742440 488d1424", 0x90, "4889df 488d742440 488d542420", 0x89),
+    "riscv64": (0x3C, "2685 8c00 0a86", 0x90, "2685 8c00 1010", 0x8E),
 }
 
 
@@ -80,7 +80,7 @@ def caller_bindings(path, os_name, isa, nm, entry):
         window = read(pc - 12, 12)
         require(window == bytes.fromhex("2685 d685 8542 ae02 33065a00"),
                 f"{path}: interpolation state/count/factor registers differ")
-        initializer = interpolate + 0x56
+        initializer = interpolate + 0x54
         upper, lower, move = struct.unpack("<IIH", read(initializer, 10))
         require(upper & 0xFFF == 0xA97 and lower & 0xFFFFF == 0xA8A93 and move == 0x8556,
                 f"{path}: interpolation count initialization differs")

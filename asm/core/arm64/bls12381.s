@@ -5240,27 +5240,29 @@ END_FUNCTION crypto_kzg_roots_of_unity
 
     /* Keep the original space before the following function. */
     .p2align 4
-    .space 92
+987:
+    .quad 0
+988:
+    .quad 1
+    .space 76
 
 /*
- * crypto_kzg_fft(vals, n, roots, inverse): the FFT of the n values at vals,
+ * crypto_kzg_fft(vals, n, roots, inverse) -> status: the FFT of the n values at vals,
  * in place (fftField): the bit-reversal permutation, then the stages of
  * fftStages, each pair r < h of a block of 2 h values with the root at m r,
  * for m = n / (2 h). With inverse 1, root i is root (n - i) mod n and each
- * value is divided by n. n (a power of two) and inverse are in x1 and x3;
+ * value is divided by n. n and inverse point to little-endian u64s;
  * roots holds the n-th roots of unity.
  */
 .set KF_T, 0
 .set KF_SUM, 32
 .set KF_SIZE, 64
 LOCAL_FUNCTION crypto_kzg_fft
-    ENTER   0, (KF_SIZE + 16)
+    ENTER   0, KF_SIZE
     mov     x19, x0                         /* vals */
-    mov     x20, x1                         /* n */
+    ldr     x20, [x1]                         /* n */
     mov     x21, x2                         /* roots */
-    mov     x22, x3                         /* inverse */
-    str     x1, [sp, #KF_SIZE]
-    add     x1, sp, #KF_SIZE
+    ldr     x22, [x3]                         /* inverse */
     adr     x2, 985f
     bl      crypto_kzg_bit_reversal
     mov     x23, #0                         /* log2 h */
@@ -5304,9 +5306,17 @@ LOCAL_FUNCTION crypto_kzg_fft
     lsr     x24, x24, #1
     b       1b
 5:  cbz     x22, 9f                         /* inverse: times 1 / n */
-    str     x20, [sp, #KF_SUM]
-    C2      crypto_kzg_fr_from_u64, sp, KF_SUM, sp, KF_T
-    C2      crypto_kzg_fr_inverse, sp, KF_T, sp, KF_SUM
+    /* With n = 2^k, double 2^(255-k) to encode 1/n in Montgomery form. */
+    mov     x9, #63
+    sub     x9, x9, x23
+    mov     x10, #1
+    lsl     x10, x10, x9
+    stp     xzr, xzr, [sp]
+    stp     xzr, x10, [sp, #16]
+    mov     x0, sp
+    mov     x1, sp
+    add     x2, sp, #KF_SUM
+    bl      crypto_kzg_fr_add
     mov     x25, #0
 6:  add     x0, x19, x25, lsl #5
     add     x1, sp, #KF_SUM
@@ -5320,7 +5330,8 @@ LOCAL_FUNCTION crypto_kzg_fft
     add     x25, x25, #1
     cmp     x25, x20
     b.lo    6b
-9:  LEAVE   0, (KF_SIZE + 16)
+9:  mov     x0, #0
+    LEAVE   0, KF_SIZE
 END_FUNCTION crypto_kzg_fft
 
 /* crypto_kzg_shift_vals(vals, count, factor): vals[i] *= factor^i. Count points to an aligned LE64. */
@@ -5387,15 +5398,15 @@ LOCAL_FUNCTION crypto_kzg_coset_fft
     add     x2, sp, #CF_F
     bl      crypto_kzg_shift_vals
     mov     x0, x19
-    mov     x1, x20
+    add     x1, sp, #CF_N
     mov     x2, x21
-    mov     x3, #0
+    adr     x3, 987b
     bl      crypto_kzg_fft
     LEAVE   0, CF_SIZE
 1:  mov     x0, x19
-    mov     x1, x20
+    add     x1, sp, #CF_N
     mov     x2, x21
-    mov     x3, #1
+    adr     x3, 988b
     bl      crypto_kzg_fft
     C2      crypto_kzg_fr_inverse, sp, CF_F, sp, CF_INV
     mov     x0, x19
@@ -5446,9 +5457,9 @@ LOCAL_FUNCTION crypto_kzg_eval_to_coeff
     adr     x2, 985f
     bl      crypto_kzg_bit_reversal
     mov     x0, x19
-    mov     x1, #4096
+    adr     x1, 983f
     mov     x2, x20
-    mov     x3, #1
+    adr     x3, 988b
     bl      crypto_kzg_fft
     LEAVE   0
 END_FUNCTION crypto_kzg_eval_to_coeff
@@ -5485,9 +5496,9 @@ LOCAL_FUNCTION crypto_kzg_extended_cells
     adr     x0, 974f
     bl      crypto_kzg_roots_of_unity
     mov     x0, x21
-    mov     x1, #8192
+    adr     x1, 984f
     mov     x2, x22
-    mov     x3, #0
+    adr     x3, 987b
     bl      crypto_kzg_fft
     mov     x0, x21
     adr     x1, 984f
@@ -7622,9 +7633,9 @@ FUNCTION crypto_kzg_recover_cells_and_kzg_proofs
     subs    x11, x11, #1
     b.ne    281b
     mov     x0, x28
-    mov     x1, #8192
+    adr     x1, 984f
     add     x2, x22, #(RC_ROU >> 12), lsl #12
-    mov     x3, #0
+    adr     x3, 987b
     bl      crypto_kzg_fft
     add     x26, x22, #(RC_EXT >> 12), lsl #12      /* E Z, then P Z = its inverse FFT */
     mov     x25, #0
@@ -7641,9 +7652,9 @@ FUNCTION crypto_kzg_recover_cells_and_kzg_proofs
     cmp     x25, #8192
     b.lo    29b
     mov     x0, x26
-    mov     x1, #8192
+    adr     x1, 984f
     add     x2, x22, #(RC_ROU >> 12), lsl #12
-    mov     x3, #1
+    adr     x3, 988b
     bl      crypto_kzg_fft
     mov     x0, x26                         /* P Z and Z over the coset */
     mov     x1, #8192
@@ -8711,9 +8722,9 @@ LOCAL_FUNCTION crypto_kzg_interpolate
     adr     x0, 971b
     bl      crypto_kzg_roots_of_unity
     mov     x0, x19
-    mov     x1, #64
+    adr     x1, 981b
     mov     x2, x22
-    mov     x3, #1
+    adr     x3, 988b
     bl      crypto_kzg_fft
     C2      crypto_kzg_fr_inverse, x20, 0, x22, IP_H
     mov     x0, x19

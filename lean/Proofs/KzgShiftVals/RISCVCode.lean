@@ -32,7 +32,7 @@ def shiftEpilogue : List Op :=
 def enter : List Op := shiftPrologue ++ [move 9 10, scalar (.load .double 18 11 0) 4, move 19 12]
 
 def locateOne : List Op :=
-  [scalar (.auipc 29 16384) 4, scalar (.addi 29 29 (-1380#64)) 4,
+  [scalar (.auipc 29 16384) 4, scalar (.addi 29 29 (-1332#64)) 4,
    move 30 2, scalar (.addi 7 0 4) 2]
 
 def copyWord : List Op :=

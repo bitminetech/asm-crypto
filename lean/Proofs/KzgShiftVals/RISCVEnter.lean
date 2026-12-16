@@ -74,7 +74,7 @@ structure Located (s t : CPU) (source : Addr) : Prop where
 
 private theorem locate_effect (s : CPU) :
     located s =
-      (((s.put 29#5 (s.pc + 16384#64 + (-1380#64))).put 30#5 (s.reg 2#5)).put 7#5 4#64).advance 12 := by
+      (((s.put 29#5 (s.pc + 16384#64 + (-1332#64))).put 30#5 (s.reg 2#5)).put 7#5 4#64).advance 12 := by
   simp (config := {decide := true}) [located, locateOne, execute, move, scalar, Op.step,
     Crypto.ChaCha20.RISCV64.Op.step, Crypto.HMACSHA256.RISCV64.Op.step, Instruction.step,
     reg_advance, reg_put, pc_advance]
@@ -85,7 +85,7 @@ theorem locate_fields {base : Addr} {s : CPU} (site : s.pc = base + 36#64) :
   rw [locate_effect]
   refine ⟨pc_advance _ _, ?_, by simp, by simp, rfl⟩
   simp only [reg_advance, reg_put]
-  change s.pc + 16384#64 + (-1380#64) = _
+  change s.pc + 16384#64 + (-1332#64) = _
   rw [site, BitVec.add_assoc, BitVec.add_assoc]
   rfl
 

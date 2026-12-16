@@ -4082,14 +4082,18 @@ END_FUNCTION crypto_kzg_roots_of_unity
 
     /* Keep the original space before the following function. */
     .p2align 4
-    .space 144
+987:
+    .quad 0
+988:
+    .quad 1
+    .space 48
 
 /*
- * crypto_kzg_fft(vals, n, roots, inverse): the FFT of the n values at vals,
+ * crypto_kzg_fft(vals, n, roots, inverse) -> status: the FFT of the n values at vals,
  * in place (fftField): the bit-reversal permutation, then the stages of
  * fftStages, each pair r < h of a block of 2 h values with the root at m r,
  * for m = n / (2 h). With inverse 1, root i is root (n - i) mod n and each
- * value is divided by n. n (a power of two) and inverse are in rsi and rcx;
+ * value is divided by n. n and inverse point to little-endian u64s;
  * roots holds the n-th roots of unity.
  */
 .set KF_T, 0
@@ -4099,13 +4103,11 @@ END_FUNCTION crypto_kzg_roots_of_unity
 .set KF_SUM, 56
 .set KF_SIZE, 88
 LOCAL_FUNCTION crypto_kzg_fft
-    ENTER   (KF_SIZE + 16)
+    ENTER   KF_SIZE
     mov     %rdi, %rbx                      /* vals */
-    mov     %rsi, %rbp                      /* n */
+    mov     (%rsi), %rbp                      /* n */
     mov     %rdx, %r12                      /* roots */
-    mov     %rcx, %r13                      /* inverse */
-    mov     %rsi, KF_SIZE(%rsp)
-    lea     KF_SIZE(%rsp), %rsi
+    mov     (%rcx), %r13                      /* inverse */
     lea     985f(%rip), %rdx
     call      crypto_kzg_bit_reversal
     xor     %r14d, %r14d                    /* log2 h */
@@ -4154,7 +4156,14 @@ LOCAL_FUNCTION crypto_kzg_fft
     lea     KF_SUM(%rsp), %rdx
     call    crypto_kzg_fr_add
     mov     KF_I1(%rsp), %rdi
-    KZG_COPY_16 %rdi, 0, %rsp, KF_SUM, 32
+    mov     KF_SUM+0(%rsp), %rax
+    mov     %rax, 0(%rdi)
+    mov     KF_SUM+8(%rsp), %rax
+    mov     %rax, 8(%rdi)
+    mov     KF_SUM+16(%rsp), %rax
+    mov     %rax, 16(%rdi)
+    mov     KF_SUM+24(%rsp), %rax
+    mov     %rax, 24(%rdi)
     mov     KF_J(%rsp), %rax
     add     $1, %rax
     mov     %rax, KF_J(%rsp)
@@ -4167,9 +4176,20 @@ LOCAL_FUNCTION crypto_kzg_fft
     jmp     1b
 5:  test    %r13, %r13                      /* inverse: times 1 / n */
     jz      9f
-    mov     %rbp, KF_J(%rsp)
-    C2      crypto_kzg_fr_from_u64, %rsp, KF_J, %rsp, KF_T
-    C2      crypto_kzg_fr_inverse, %rsp, KF_T, %rsp, KF_SUM
+    /* With n = 2^k, double 2^(255-k) to encode 1/n in Montgomery form. */
+    mov     $63, %ecx
+    sub     %r14, %rcx
+    mov     $1, %eax
+    shl     %cl, %rax
+    xor     %edx, %edx
+    mov     %rdx, KF_T(%rsp)
+    mov     %rdx, KF_T+8(%rsp)
+    mov     %rdx, KF_T+16(%rsp)
+    mov     %rax, KF_T+24(%rsp)
+    lea     KF_T(%rsp), %rdi
+    lea     KF_T(%rsp), %rsi
+    lea     KF_SUM(%rsp), %rdx
+    call    crypto_kzg_fr_add
     xor     %r14d, %r14d
 6:  mov     %r14, %rdi
     shl     $5, %rdi
@@ -4180,11 +4200,19 @@ LOCAL_FUNCTION crypto_kzg_fft
     mov     %r14, %rdi
     shl     $5, %rdi
     add     %rbx, %rdi
-    KZG_COPY_16 %rdi, 0, %rsp, KF_T, 32
+    mov     KF_T+0(%rsp), %rax
+    mov     %rax, 0(%rdi)
+    mov     KF_T+8(%rsp), %rax
+    mov     %rax, 8(%rdi)
+    mov     KF_T+16(%rsp), %rax
+    mov     %rax, 16(%rdi)
+    mov     KF_T+24(%rsp), %rax
+    mov     %rax, 24(%rdi)
     add     $1, %r14
     cmp     %rbp, %r14
     jb      6b
-9:  LEAVE   (KF_SIZE + 16)
+9:  xor     %eax, %eax
+    LEAVE   KF_SIZE
 END_FUNCTION crypto_kzg_fft
 
 /* crypto_kzg_shift_vals(vals, count, factor): vals[i] *= factor^i. Count points to an aligned LE64. */
@@ -4244,15 +4272,15 @@ LOCAL_FUNCTION crypto_kzg_coset_fft
     lea     CF_F(%rsp), %rdx
     call    crypto_kzg_shift_vals
     mov     %rbx, %rdi
-    mov     %rbp, %rsi
+    lea     CF_N(%rsp), %rsi
     mov     %r12, %rdx
-    xor     %ecx, %ecx
+    lea     987b(%rip), %rcx
     call    crypto_kzg_fft
     jmp     2f
 1:  mov     %rbx, %rdi
-    mov     %rbp, %rsi
+    lea     CF_N(%rsp), %rsi
     mov     %r12, %rdx
-    mov     $1, %ecx
+    lea     988b(%rip), %rcx
     call    crypto_kzg_fft
     C2      crypto_kzg_fr_inverse, %rsp, CF_F, %rsp, CF_INV
     mov     %rbx, %rdi
@@ -4306,9 +4334,9 @@ LOCAL_FUNCTION crypto_kzg_eval_to_coeff
     lea     985f(%rip), %rdx
     call    crypto_kzg_bit_reversal
     mov     %rbx, %rdi
-    mov     $4096, %esi
+    lea     983f(%rip), %rsi
     mov     %rbp, %rdx
-    mov     $1, %ecx
+    lea     988b(%rip), %rcx
     call    crypto_kzg_fft
     LEAVE   8
 END_FUNCTION crypto_kzg_eval_to_coeff
@@ -4338,9 +4366,9 @@ LOCAL_FUNCTION crypto_kzg_extended_cells
     lea     974f(%rip), %rdi
     call    crypto_kzg_roots_of_unity
     mov     %r12, %rdi
-    mov     $8192, %esi
+    lea     984f(%rip), %rsi
     mov     %r13, %rdx
-    xor     %ecx, %ecx
+    lea     987b(%rip), %rcx
     call    crypto_kzg_fft
     mov     %r12, %rdi
     lea     984f(%rip), %rsi
@@ -6598,9 +6626,9 @@ FUNCTION crypto_kzg_recover_cells_and_kzg_proofs
     mov     $262144, %ecx
     rep movsb
     lea     RC_ZE(%r13), %rdi
-    mov     $8192, %esi
+    lea     984f(%rip), %rsi
     lea     RC_ROU(%r13), %rdx
-    xor     %ecx, %ecx
+    lea     987b(%rip), %rcx
     call    crypto_kzg_fft
     movq    $0, RCS_I(%rsp)                 /* E Z, then P Z = its inverse FFT */
 29: mov     RCS_I(%rsp), %rax
@@ -6617,13 +6645,14 @@ FUNCTION crypto_kzg_recover_cells_and_kzg_proofs
     cmpq    $8192, RCS_I(%rsp)
     jb      29b
     lea     RC_EXT(%r13), %rdi
-    mov     $8192, %esi
+    lea     984f(%rip), %rsi
     lea     RC_ROU(%r13), %rdx
-    mov     $1, %ecx
+    mov     %rdx, %rbp                      /* retain the roots pointer across transforms */
+    lea     988b(%rip), %rcx
     call    crypto_kzg_fft
     lea     RC_EXT(%r13), %rdi              /* P Z and Z over the coset */
     mov     $8192, %esi
-    lea     RC_ROU(%r13), %rdx
+    mov     %rbp, %rdx
     xor     %ecx, %ecx
     call    crypto_kzg_coset_fft
     lea     RC_ZE(%r13), %rdi
@@ -6632,7 +6661,7 @@ FUNCTION crypto_kzg_recover_cells_and_kzg_proofs
     rep movsb
     lea     RC_ZE(%r13), %rdi
     mov     $8192, %esi
-    lea     RC_ROU(%r13), %rdx
+    mov     %rbp, %rdx
     xor     %ecx, %ecx
     call    crypto_kzg_coset_fft
     lea     RC_ZI(%r13), %rdx               /* P = P Z / Z over the coset */
@@ -6655,12 +6684,12 @@ FUNCTION crypto_kzg_recover_cells_and_kzg_proofs
     jb      30b
     lea     RC_EXT(%r13), %rdi
     mov     $8192, %esi
-    lea     RC_ROU(%r13), %rdx
+    mov     %rbp, %rdx
     mov     $1, %ecx
     call    crypto_kzg_coset_fft
     mov     %rbx, %rdi                      /* the cells and proofs of the first 4096 coefficients */
     lea     RC_EXT(%r13), %rsi
-    lea     RC_ROU(%r13), %rdx
+    mov     %rbp, %rdx
     mov     %r14, %rcx
     mov     %r15, %r8
     call    crypto_kzg_fk20
@@ -7865,9 +7894,9 @@ LOCAL_FUNCTION crypto_kzg_interpolate
     lea     971b(%rip), %rdi
     call    crypto_kzg_roots_of_unity
     mov     %rbx, %rdi
-    mov     $64, %esi
+    lea     981b(%rip), %rsi
     mov     %r13, %rdx
-    mov     $1, %ecx
+    lea     988b(%rip), %rcx
     call    crypto_kzg_fft
     C2      crypto_kzg_fr_inverse, %rbp, 0, %r13, IP_H
     mov     %rbx, %rdi
