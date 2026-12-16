@@ -20928,6 +20928,216 @@
     ],
     "riscv64_sail": "Crypto.BlsFinalExponentiation.RISCV64.bls_final_exponentiation.equal"
   },
+  "kzg_compute_cells_equal": {
+    "proof_id": "equal",
+    "targets": {
+      "linux-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_kzg_compute_cells"
+        ],
+        "statement_modules": {
+          "crypto_kzg_compute_cells": "lean/Proofs/KzgComputeCells/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_kzg_compute_cells": "Crypto.Kzg.ComputeCells.ARM64.kzg_compute_cells.equal"
+        },
+        "stack_bytes": 576,
+        "step_bound": 205674635
+      },
+      "linux-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_kzg_compute_cells"
+        ],
+        "statement_modules": {
+          "crypto_kzg_compute_cells": "lean/Proofs/KzgComputeCells/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_kzg_compute_cells": "Crypto.Kzg.ComputeCells.X86_64.kzg_compute_cells.equal"
+        },
+        "stack_bytes": 480,
+        "step_bound": 259379004
+      },
+      "linux-riscv64": {
+        "abi": "RV64GC LP64D",
+        "entries": [
+          "crypto_kzg_compute_cells"
+        ],
+        "statement_modules": {
+          "crypto_kzg_compute_cells": "lean/Proofs/KzgComputeCells/RISCVEqual.lean"
+        },
+        "theorems": {
+          "crypto_kzg_compute_cells": "Crypto.Kzg.ComputeCells.RISCV64.kzg_compute_cells.equal"
+        },
+        "compressed_return_fetch_suffix_hex": "1300",
+        "stack_bytes": 736,
+        "step_bound": 386625967
+      },
+      "windows-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_kzg_compute_cells"
+        ],
+        "statement_modules": {
+          "crypto_kzg_compute_cells": "lean/Proofs/KzgComputeCells/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_kzg_compute_cells": "Crypto.Kzg.ComputeCells.ARM64.kzg_compute_cells.equal"
+        },
+        "stack_bytes": 576,
+        "step_bound": 205674635
+      },
+      "windows-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_kzg_compute_cells"
+        ],
+        "statement_modules": {
+          "crypto_kzg_compute_cells": "lean/Proofs/KzgComputeCells/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_kzg_compute_cells": "Crypto.Kzg.ComputeCells.X86_64.kzg_compute_cells.equal"
+        },
+        "stack_bytes": 480,
+        "step_bound": 259379004
+      },
+      "macos-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_kzg_compute_cells"
+        ],
+        "statement_modules": {
+          "crypto_kzg_compute_cells": "lean/Proofs/KzgComputeCells/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_kzg_compute_cells": "Crypto.Kzg.ComputeCells.ARM64.kzg_compute_cells.equal"
+        },
+        "stack_bytes": 576,
+        "step_bound": 205674635
+      },
+      "macos-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_kzg_compute_cells"
+        ],
+        "statement_modules": {
+          "crypto_kzg_compute_cells": "lean/Proofs/KzgComputeCells/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_kzg_compute_cells": "Crypto.Kzg.ComputeCells.X86_64.kzg_compute_cells.equal"
+        },
+        "stack_bytes": 480,
+        "step_bound": 259379004
+      },
+      "linux-arm64-sha": {
+        "abi": "AAPCS64 accelerated",
+        "entries": [
+          "crypto_kzg_compute_cells"
+        ],
+        "statement_modules": {
+          "crypto_kzg_compute_cells": "lean/Proofs/KzgComputeCells/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_kzg_compute_cells": "Crypto.Kzg.ComputeCells.ARM64.kzg_compute_cells.equal"
+        },
+        "stack_bytes": 576,
+        "step_bound": 205674635
+      },
+      "linux-x86_64-sha": {
+        "abi": "System V AMD64 accelerated",
+        "entries": [
+          "crypto_kzg_compute_cells"
+        ],
+        "statement_modules": {
+          "crypto_kzg_compute_cells": "lean/Proofs/KzgComputeCells/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_kzg_compute_cells": "Crypto.Kzg.ComputeCells.X86_64.kzg_compute_cells.equal"
+        },
+        "stack_bytes": 480,
+        "step_bound": 259379004
+      },
+      "windows-arm64-sha": {
+        "abi": "AAPCS64 accelerated",
+        "entries": [
+          "crypto_kzg_compute_cells"
+        ],
+        "statement_modules": {
+          "crypto_kzg_compute_cells": "lean/Proofs/KzgComputeCells/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_kzg_compute_cells": "Crypto.Kzg.ComputeCells.ARM64.kzg_compute_cells.equal"
+        },
+        "stack_bytes": 576,
+        "step_bound": 205674635
+      },
+      "windows-x86_64-sha": {
+        "abi": "System V AMD64 accelerated",
+        "entries": [
+          "crypto_kzg_compute_cells"
+        ],
+        "statement_modules": {
+          "crypto_kzg_compute_cells": "lean/Proofs/KzgComputeCells/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_kzg_compute_cells": "Crypto.Kzg.ComputeCells.X86_64.kzg_compute_cells.equal"
+        },
+        "stack_bytes": 480,
+        "step_bound": 259379004
+      },
+      "macos-arm64-sha": {
+        "abi": "AAPCS64 accelerated",
+        "entries": [
+          "crypto_kzg_compute_cells"
+        ],
+        "statement_modules": {
+          "crypto_kzg_compute_cells": "lean/Proofs/KzgComputeCells/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_kzg_compute_cells": "Crypto.Kzg.ComputeCells.ARM64.kzg_compute_cells.equal"
+        },
+        "stack_bytes": 576,
+        "step_bound": 205674635
+      },
+      "macos-x86_64-sha": {
+        "abi": "System V AMD64 accelerated",
+        "entries": [
+          "crypto_kzg_compute_cells"
+        ],
+        "statement_modules": {
+          "crypto_kzg_compute_cells": "lean/Proofs/KzgComputeCells/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_kzg_compute_cells": "Crypto.Kzg.ComputeCells.X86_64.kzg_compute_cells.equal"
+        },
+        "stack_bytes": 480,
+        "step_bound": 259379004
+      }
+    },
+    "reference": {
+      "entry": "Crypto.Kzg.ComputeCells.reference",
+      "modules": [
+        "lean/Reference/KzgComputeCells.lean",
+        "lean/Imports/ethlib/EthLib/Cryptography/Kzg/Cells.lean"
+      ],
+      "upstream_entry": "EthLib.Cryptography.Kzg.computeCells",
+      "ethlib_commit": "784bccaf1632af158cbe8fd7c056137cfd6c47b8",
+      "word_layout": "A 131072-byte blob of 4096 big-endian field encodings. The 8-byte little-endian scratch header records the actual capacity. On success 128 cells of 64 big-endian field elements are written."
+    },
+    "image": "lean/Models/KzgComputeCellsImage.lean",
+    "artifact_check": "tests/runner/check_kzg_compute_cells_linked_images.py",
+    "vector_generator": "tests/runner/lean/KzgComputeCellsVectors.lean",
+    "runtime_binding": "Disjoint aligned blob, scratch and cell buffers with independent extents. The loader preserves the wrapper, blob parser, coefficient transform, extension, their dependencies, constants and fetch suffixes. Blob, capacity, addresses, return link and target profile are public.",
+    "expected_manifest_variable": "KZG_COMPUTE_CELLS_EXPECTED_MANIFEST_B64",
+    "expected_manifest_sha256_variable": "KZG_COMPUTE_CELLS_EXPECTED_MANIFEST_SHA256",
+    "checked_targets_evidence": "build/verification/checked-equal-kzg-compute-cells.json",
+    "expected_statement": "tests/runner/lean/ExpectedKzgComputeCells.lean",
+    "arm64_fpcr": [
+      "Crypto.Kzg.ComputeCells.ARM64.execution_framed"
+    ],
+    "riscv64_sail": "Crypto.Kzg.ComputeCells.RISCV64.Execution"
+  },
   "kzg_extended_cells_equal": {
     "proof_id": "equal",
     "targets": {

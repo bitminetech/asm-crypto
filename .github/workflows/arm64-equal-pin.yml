@@ -3738,6 +3738,38 @@ jobs:
           name: bls-final-exponentiation-equal-checked
           path: checked/checked-equal-bls-final-exponentiation.json
 
+      - name: Validate KZG compute cells on all thirteen profiles
+        if: >-
+          matrix.shard == 1 &&
+          (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'kzg-compute-cells-proofs'))
+        env:
+          SOURCE_DATE_EPOCH: "0"
+          LEAN_NUM_THREADS: "2"
+          EXPECTED_MANIFEST_B64: ${{ vars.KZG_COMPUTE_CELLS_EXPECTED_MANIFEST_B64 }}
+          EXPECTED_MANIFEST_SHA256: ${{ vars.KZG_COMPUTE_CELLS_EXPECTED_MANIFEST_SHA256 }}
+        run: |
+          ulimit -s 524288
+          export PATH="/usr/lib/llvm-18/bin:$PATH"
+          sudo apt-get update
+          sudo apt-get install -y clang-18 llvm-18 lld-18 qemu-user
+          python3 -I trusted/tests/runner/check_kzg_compute_cells_vectors.py --build build --reference-input proof-downloads/kzg-compute-cells-proof-checks/kzg-compute-cells-inputs.bin > "$RUNNER_TEMP/kzg-compute-cells-direct.log"
+          cmp "$RUNNER_TEMP/kzg-compute-cells-direct.log" proof-downloads/kzg-compute-cells-proof-checks/kzg-compute-cells-direct.log
+          export PATH="$RUNNER_TEMP/pinned-lean/bin:$PATH"
+          python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/kzg-compute-cells-expected.json"
+          python3 -I trusted/tests/runner/hmac_equal.py verify --kzg-compute-cells \
+            --candidate candidate --evidence proof-downloads/kzg-compute-cells-proof-checks --build build \
+            --trusted-manifest "$RUNNER_TEMP/kzg-compute-cells-expected.json" \
+            --trusted-sha256 "$EXPECTED_MANIFEST_SHA256" \
+            --output checked/checked-equal-kzg-compute-cells.json
+      - name: Publish KZG compute cells technical receipt
+        if: >-
+          matrix.shard == 1 &&
+          (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'kzg-compute-cells-proofs'))
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: kzg-compute-cells-equal-checked
+          path: checked/checked-equal-kzg-compute-cells.json
+
       - name: Validate KZG extended cells on all thirteen profiles
         if: >-
           matrix.shard == 1 &&

@@ -256,6 +256,12 @@ RECIPES = {
         "tests/runner/lean/BlsFinalExponentiationVectors.lean",
         "tests/runner/lean/CheckBlsFinalExponentiation.lean",
     ),
+    "kzg-compute-cells": (
+        "Proofs.KzgComputeCellsEqual",
+        "tests/runner/lean/ExpectedKzgComputeCells.lean",
+        "tests/runner/lean/KzgComputeCellsVectors.lean",
+        "tests/runner/lean/CheckKzgComputeCells.lean",
+    ),
     "kzg-extended-cells": (
         "Proofs.KzgExtendedCellsEqual",
         "tests/runner/lean/ExpectedKzgExtendedCells.lean",

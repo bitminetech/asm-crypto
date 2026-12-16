@@ -127,7 +127,7 @@ IMAGE_GROUPS = (
     "kzg-fr-inverse-qualified",
     "kzg-roots-of-unity-qualified",
     "kzg-bit-reversal",
-    "kzg-coset-fft", "kzg-extended-cells", "kzg-eval-to-coeff", "kzg-domain-qualified", "kzg-cell-indices", "kzg-shift-vals", "kzg-blob-to-poly",
+    "kzg-coset-fft", "kzg-compute-cells", "kzg-extended-cells", "kzg-eval-to-coeff", "kzg-domain-qualified", "kzg-cell-indices", "kzg-shift-vals", "kzg-blob-to-poly",
     "bls-fp-pow-standard",
     "secp256k1-mod-sub", "ed25519-scalar-add", "ed25519-fe-mul", "ed25519-public-key-abi", "ed25519-sign-entry", "ed25519-verify-entry", "ed25519-verify-decoder-power",
     "bls-fp-from-bytes-standard", "bls-fp-add-standard", "bls-fp-sub-standard", "bls-fp-mul-standard", "bls-fp-neg-standard", "bls-fp2-neg", "bls-fp2-add-standard", "bls-fp2-sub-standard", "bls-fp2-mul-nr-standard", "bls-fp2-mul-fp-standard", "bls-fp6-add-standard", "bls-fp6-sub-standard", "bls-fp6-mul-v-standard", "sha256", "hmac-sha256", "hkdf-sha256", "p256-mod-mul", "bls-g1-double", "bls-g1-double-standard", "bls-g1-add", "bls-g1-decode", "bls-key-validate-point", "bls-key-validate", "kzg-validate-g1", "bls-g1-in-subgroup", "bls-g2-double", "bls-g2-add", "bls-g2-neg",
@@ -1106,6 +1106,16 @@ def images(family):
         projection = "Crypto.Kzg.RootsOfUnity.Qualified.RISCV64.projection"
         yield Image("KzgCosetFft", ("Proofs.KzgCosetFft.RISCVCode",),
                     instruction_chunks("KzgCosetFft", "riscvInstructions", has_namespace=False),
+                    f"(ChunkImageDecodeAt {projection} {legacy} {chunks})",
+                    f"(fun idx => {legacy} {chunks}[idx]!)", projection,
+                    f"some (List.range {chunks}.length)", indexed=True, batch_size=16)
+        return
+    if family == "kzg-compute-cells":
+        chunks = "Crypto.Kzg.ComputeCells.riscvInstructions"
+        legacy = "Crypto.Kzg.RootsOfUnity.Qualified.RISCV64.decodeChunk"
+        projection = "Crypto.Kzg.RootsOfUnity.Qualified.RISCV64.projection"
+        yield Image("KzgComputeCells", ("Proofs.KzgComputeCells.RISCVCode",),
+                    instruction_chunks("KzgComputeCells", "riscvInstructions", has_namespace=False),
                     f"(ChunkImageDecodeAt {projection} {legacy} {chunks})",
                     f"(fun idx => {legacy} {chunks}[idx]!)", projection,
                     f"some (List.range {chunks}.length)", indexed=True, batch_size=16)

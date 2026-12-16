@@ -69,13 +69,14 @@ crypto_kzg_compute_cells(blob, scratch, cells) -> status
 ### Returns
 
 - `CRYPTO_OK`: `cells` holds the cells.
-- `CRYPTO_BUFFER_TOO_SMALL`: `scratch` holds fewer than `CRYPTO_KZG_SCRATCH` bytes. Nothing is written.
-- `CRYPTO_INVALID_ENCODING`: a field element of the blob is r or more. Nothing is written.
+- `CRYPTO_BUFFER_TOO_SMALL`: `scratch` holds fewer than `CRYPTO_KZG_SCRATCH` bytes. The cells are unchanged.
+- `CRYPTO_INVALID_ENCODING`: a field element of the blob is r or more. The cells are unchanged.
 
 ### Caller must
 
-- Set the `size` field of `scratch` to its buffer size.
-- Keep `scratch` and `cells` apart from each other and from `blob`.
+- Provide at least eight scratch bytes. Set the `size` field to the independently established accessible byte count. Align scratch and cells to eight bytes.
+- Keep `scratch` and `cells` apart from each other and from `blob`. Keep writable regions apart from the stack, code and constants.
+- Treat the blob, capacity, addresses, return link and target profile as public.
 
 ### Function does
 
@@ -86,7 +87,7 @@ crypto_kzg_compute_cells(blob, scratch, cells) -> status
 
 ### Function never
 
-- Reads more than `blob` and the `size` field of `scratch`.
+- Depends on the initial contents of cells, stack or scratch beyond its size header.
 - Writes more than `scratch`, `cells` and its own stack.
 - Keeps a pointer after it returns.
 - Makes an OS call.
@@ -94,6 +95,7 @@ crypto_kzg_compute_cells(blob, scratch, cells) -> status
 ### Limits
 
 - Stack: 480 bytes on x86-64 (return address included), 576 bytes on ARM64, 736 bytes on RISC-V, callees included.
+- Instruction bounds including callees are 259379004 on x86-64, 205674635 on ARM64 and 386625967 on RISC-V.
 
 ### ABI
 
@@ -101,6 +103,14 @@ crypto_kzg_compute_cells(blob, scratch, cells) -> status
 - Symbol: `crypto_kzg_compute_cells` (`_crypto_kzg_compute_cells` on macOS).
 - Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
 - Argument order: `blob`, `scratch`, `cells`.
+
+### Reference
+
+The [Lean reference](../../lean/Reference/KzgComputeCells.lean) checks the 2097152-byte capacity requirement before calling EthLib’s [computeCells](https://github.com/ethereum/EthLib/blob/784bccaf1632af158cbe8fd7c056137cfd6c47b8/EthLib/Cryptography/Kzg/Cells.lean#L145-L151).
+
+### Proofs
+
+The [equal proofs](../../lean/Proofs/KzgComputeCellsEqual.lean) satisfy the [expected statements](../../tests/runner/lean/ExpectedKzgComputeCells.lean) on all seven targets and six accelerated profiles. The [linked image checks](../../tests/runner/check_kzg_compute_cells_linked_images.py) cover the wrapper, blob parser, coefficient transform, extension, their dependencies, constants and RISC-V fetch suffixes. The loader must preserve their bytes and relative placement.
 
 ## Function `crypto_kzg_compute_cells_and_kzg_proofs`
 
