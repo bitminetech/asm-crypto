@@ -1689,94 +1689,61 @@ END_FUNCTION crypto_bls_g2_affine
     .space  0x18
 
 /*
- * crypto_bls_g2_in_subgroup(point, valid): the u64 1 when r * point is the
- * point at infinity, or point is (G2.inSubgroup), else 0. For a point P of
- * E2 this holds exactly when psi(P) = x P (docs/reference/bls12-381.md), with
- * psi(X, Y, Z) = (c1Psi conj(X), c2Psi conj(Y), conj(Z)). So it computes
- * t = |x| P = -x P and compares psi(P) with -t: Xs Zt^2 = Xt Zs^2 and
- * Ys Zt^3 = -Yt Zs^3.
+ * crypto_bls_g2_in_subgroup(point, valid) -> status. For a point P of E2
+ * the subgroup test is psi(P) + [|x|]P = O. Keep the positive multiple
+ * and reuse the signed multiple's slot for psi(P). Test all 12 limbs of Z.
  */
-.set HS_T, 0
-.set HS_A, 288
-.set HS_B, 384
-.set HS_C, 480
-.set HS_D, 576
-.set HS_E, 672
-.set HS_SIZE, 768
 LOCAL_FUNCTION crypto_bls_g2_in_subgroup
-    addi    sp, sp, -(HS_SIZE + 32)
-    UNWIND_ALLOC (HS_SIZE + 32)
-    sd      ra, HS_SIZE(sp)
-    UNWIND_SAVE ra, HS_SIZE
-    sd      s1, HS_SIZE + 8(sp)
-    UNWIND_SAVE s1, HS_SIZE + 8
-    sd      s2, HS_SIZE + 16(sp)
-    UNWIND_SAVE s2, HS_SIZE + 16
-    sd      s3, HS_SIZE + 24(sp)
-    UNWIND_SAVE s3, HS_SIZE + 24
+    addi    sp, sp, -624
+    UNWIND_ALLOC 624
+    sd      ra, 576(sp)
+    UNWIND_SAVE ra, 576
+    sd      s1, 584(sp)
+    UNWIND_SAVE s1, 584
+    sd      s2, 592(sp)
+    UNWIND_SAVE s2, 592
+    sd      s3, 600(sp)
+    UNWIND_SAVE s3, 600
+    sd      s4, 608(sp)
+    UNWIND_SAVE s4, 608
     UNWIND_END_PROLOGUE
-    mv      s1, a0
-    mv      s2, a1
-    IS_ZERO s1, 192, 96
-    beqz    t0, 1f
-    mv      a0, s1
-    lla     a1, 926f
-    mv      a2, sp
-    call    crypto_bls_g2_mul
-    IS_ZERO sp, HS_T + 192, 96              # x P at infinity: psi(P) is not
-    beqz    t0, 2f
-    lla     s3, 907f                        # c1Psi, then c2Psi
-    COPY    sp, HS_E, s1, 192, 48           # e = Zs = conj(Z)
-    C2      crypto_bls_fp_neg, s1, 240, sp, HS_E + 48
-    F2SQR   sp, HS_A, sp, HS_T + 192    # a = Zt^2, b = Zs^2
-    F2SQR   sp, HS_B, sp, HS_E
-    COPY    sp, HS_C, s1, 0, 48             # c = c1Psi conj(X) Zt^2, d = Xt Zs^2
-    C2      crypto_bls_fp_neg, s1, 48, sp, HS_C + 48
-    F2MUL   sp, HS_D, s3, 0, sp, HS_C
-    F2MUL   sp, HS_C, sp, HS_D, sp, HS_A
-    F2MUL   sp, HS_D, sp, HS_T, sp, HS_B
-    EQUAL   sp, HS_C, sp, HS_D, 96
-    bnez    t0, 2f
-    F2MUL   sp, HS_C, sp, HS_A, sp, HS_T + 192
-    F2MUL   sp, HS_D, sp, HS_B, sp, HS_E
-    COPY    sp, HS_A, s1, 96, 48            # c = c2Psi conj(Y) Zt^3, d = Yt Zs^3
-    C2      crypto_bls_fp_neg, s1, 144, sp, HS_A + 48
-    F2MUL   sp, HS_B, s3, 96, sp, HS_A
-    F2MUL   sp, HS_A, sp, HS_B, sp, HS_C
-    F2MUL   sp, HS_B, sp, HS_T + 96, sp, HS_D
-    F2ADD   sp, HS_C, sp, HS_A, sp, HS_B    # c + d = 0
-    IS_ZERO sp, HS_C, 96
-1:  seqz    t0, t0
-    sd      t0, 0(s2)
+    mv      s4, a1
+    addi    s1, sp, -288
+    mv      s2, a0
+    mv      s3, sp
+    C3      crypto_bls_g2_mul_neg_x, s2, 0, s3, 0, s3, 288
+    /* The signed product no longer owns the space for the sum. */
+    addi    sp, sp, -288
+    UNWIND_ALLOC 288
+    C2      crypto_bls_psi, s2, 0, s3, 288
+    C3      crypto_bls_g2_add, s3, 288, s3, 0, s1, 0
+    li      t0, 0
+    .irp    off, 192,200,208,216,224,232,240,248,256,264,272,280
+    ld      t1, \off(s1)
+    or      t0, t0, t1
+    .endr
+    seqz    t0, t0
+    sd      t0, 0(s4)
+    li      a0, 0
     UNWIND_BEGIN_EPILOGUE
-    ld      s3, HS_SIZE + 24(sp)
-    UNWIND_RESTORE s3
-    ld      s2, HS_SIZE + 16(sp)
-    UNWIND_RESTORE s2
-    ld      s1, HS_SIZE + 8(sp)
-    UNWIND_RESTORE s1
-    ld      ra, HS_SIZE(sp)
+    ld      ra, 864(sp)
     UNWIND_RESTORE ra
-    addi    sp, sp, (HS_SIZE + 32)
-    UNWIND_FREE (HS_SIZE + 32)
+    ld      s1, 872(sp)
+    UNWIND_RESTORE s1
+    ld      s2, 880(sp)
+    UNWIND_RESTORE s2
+    ld      s3, 888(sp)
+    UNWIND_RESTORE s3
+    ld      s4, 896(sp)
+    UNWIND_RESTORE s4
+    addi    sp, sp, 912
+    UNWIND_FREE 912
     ret
     UNWIND_END_EPILOGUE
-2:  sd      zero, 0(s2)
-    UNWIND_BEGIN_EPILOGUE
-    ld      s3, HS_SIZE + 24(sp)
-    UNWIND_RESTORE s3
-    ld      s2, HS_SIZE + 16(sp)
-    UNWIND_RESTORE s2
-    ld      s1, HS_SIZE + 8(sp)
-    UNWIND_RESTORE s1
-    ld      ra, HS_SIZE(sp)
-    UNWIND_RESTORE ra
-    addi    sp, sp, (HS_SIZE + 32)
-    UNWIND_FREE (HS_SIZE + 32)
-    ret
-    UNWIND_END_EPILOGUE
-    .fill   54, 2, 0x0001
 END_FUNCTION crypto_bls_g2_in_subgroup
+    /* Keep the following linked entries fixed outside the subgroup body. */
+    .fill   87, 4, 0x00000013
+    .2byte  0x0001
 
 /*
  * crypto_bls_g2_uncompress(bytes, point) -> status: the point of a

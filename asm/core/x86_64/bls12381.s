@@ -1512,58 +1512,33 @@ END_FUNCTION crypto_bls_g2_affine
     .space  0xe1
 
 /*
- * crypto_bls_g2_in_subgroup(point, valid): the u64 1 when r * point is the point at infinity, or point is, else 0.
- * For a point P of E2 this holds exactly when psi(P) = x P (docs/reference/bls12-381.md), with
- * psi(X, Y, Z) = (c1Psi conj(X), c2Psi conj(Y), conj(Z)). So it computes t = |x| P = -x P and compares psi(P)
- * with -t: Xs Zt^2 = Xt Zs^2 and Ys Zt^3 = -Yt Zs^3.
+ * crypto_bls_g2_in_subgroup(point, valid) -> status. For a point P of E2
+ * the subgroup test is psi(P) + [|x|]P = O. Keep the positive multiple
+ * and reuse the signed multiple's slot for psi(P). Test all 12 limbs of Z.
  */
-.set HS_T, 0
-.set HS_A, 288
-.set HS_B, 384
-.set HS_C, 480
-.set HS_D, 576
-.set HS_E, 672
-.set HS_SIZE, 776
 LOCAL_FUNCTION crypto_bls_g2_in_subgroup
-    ENTER   HS_SIZE
-    mov     %rdi, %rbx
-    mov     %rsi, %rbp
-    IS_ZERO %rbx, 192, 96
-    jz      1f
-    mov     %rbx, %rdi
-    lea     926f(%rip), %rsi
-    lea     HS_T(%rsp), %rdx
-    call    crypto_bls_g2_mul
-    IS_ZERO %rsp, HS_T + 192, 96            /* x P at infinity: psi(P) is not */
-    jz      2f
-    lea     907f(%rip), %r12                /* c1Psi, then c2Psi */
-    COPY    %rsp, HS_E, %rbx, 192, 48       /* e = Zs = conj(Z) */
-    C2      crypto_bls_fp_neg, %rbx, 240, %rsp, HS_E + 48
-    F2SQR   %rsp, HS_A, %rsp, HS_T + 192  /* a = Zt^2, b = Zs^2 */
-    F2SQR   %rsp, HS_B, %rsp, HS_E
-    COPY    %rsp, HS_C, %rbx, 0, 48         /* c = c1Psi conj(X) Zt^2, d = Xt Zs^2 */
-    C2      crypto_bls_fp_neg, %rbx, 48, %rsp, HS_C + 48
-    F2MUL   %rsp, HS_D, %r12, 0, %rsp, HS_C
-    F2MUL   %rsp, HS_C, %rsp, HS_D, %rsp, HS_A
-    F2MUL   %rsp, HS_D, %rsp, HS_T, %rsp, HS_B
-    EQUAL   %rsp, HS_C, %rsp, HS_D, 96
-    jnz     2f
-    F2MUL   %rsp, HS_C, %rsp, HS_A, %rsp, HS_T + 192
-    F2MUL   %rsp, HS_D, %rsp, HS_B, %rsp, HS_E
-    COPY    %rsp, HS_A, %rbx, 96, 48        /* c = c2Psi conj(Y) Zt^3, d = Yt Zs^3 */
-    C2      crypto_bls_fp_neg, %rbx, 144, %rsp, HS_A + 48
-    F2MUL   %rsp, HS_B, %r12, 96, %rsp, HS_A
-    F2MUL   %rsp, HS_A, %rsp, HS_B, %rsp, HS_C
-    F2MUL   %rsp, HS_B, %rsp, HS_T + 96, %rsp, HS_D
-    F2ADD   %rsp, HS_C, %rsp, HS_A, %rsp, HS_B              /* c + d = 0 */
-    IS_ZERO %rsp, HS_C, 96
-1:  setz    %al
-    movzbl  %al, %eax
-    mov     %rax, (%rbp)
-    LEAVE   HS_SIZE
-2:  movq    $0, (%rbp)
-    LEAVE   HS_SIZE
+    ENTER   872
+    mov     %rsi, %r13
+    mov     %rsp, %rbx
+    mov     %rdi, %rbp
+    lea     288(%rsp), %r12
+    C3      crypto_bls_g2_mul_neg_x, %rbp, 0, %r12, 0, %r12, 288
+    C2      crypto_bls_psi, %rbp, 0, %r12, 288
+    C3      crypto_bls_g2_add, %r12, 288, %r12, 0, %rbx, 0
+    xor     %eax, %eax
+    .irp    off, 192,200,208,216,224,232,240,248,256,264,272,280
+    mov     \off(%rbx), %rcx
+    or      %rcx, %rax
+    .endr
+    cmp     $1, %rax
+    sbb     %rax, %rax
+    and     $1, %rax
+    mov     %rax, (%r13)
+    xor     %eax, %eax
+    LEAVE   872
 END_FUNCTION crypto_bls_g2_in_subgroup
+    /* Keep the following linked entries fixed outside the subgroup body. */
+    .space  1023, 0x90
 
 /*
  * crypto_bls_g2_uncompress(bytes, point) -> status: the point of a

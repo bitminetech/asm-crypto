@@ -86,6 +86,14 @@
     .seh_save_fplr_x \bytes
 .endm
 
+/* ARM64 may vary the working stack after establishing the frame pointer.
+ * DWARF uses SP-relative offsets. Windows unwinds from the saved FP. */
+.macro UNWIND_FRAME_ALLOC bytes
+.endm
+
+.macro UNWIND_FRAME_RESTORE bytes
+.endm
+
 .macro UNWIND_SET_FP
     .seh_set_fp
 .endm

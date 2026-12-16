@@ -85,6 +85,16 @@
     .cfi_offset x30, 8 - (\bytes)
 .endm
 
+/* ARM64 may vary the working stack after establishing the frame pointer.
+ * DWARF uses SP-relative offsets. Windows unwinds from the saved FP. */
+.macro UNWIND_FRAME_ALLOC bytes
+    .cfi_adjust_cfa_offset \bytes
+.endm
+
+.macro UNWIND_FRAME_RESTORE bytes
+    .cfi_adjust_cfa_offset -(\bytes)
+.endm
+
 .macro UNWIND_SET_FP
 .endm
 
