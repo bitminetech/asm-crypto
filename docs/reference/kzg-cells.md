@@ -938,7 +938,10 @@ crypto_kzg_interpolate(values, shift, basis) -> status
 
 ### ABI
 
-- The local L0 symbol `crypto_kzg_interpolate` uses the core ABI in section 6 of ARCHITECTURE.md.
+- Role: L0.
+- Symbol: `crypto_kzg_interpolate`, local to its object.
+- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
+- Argument order: `values`, `shift`, `basis`.
 - The public parameters of the trace are the argument addresses, stack pointer, return address, code placement and target profile.
 
 ### Reference
