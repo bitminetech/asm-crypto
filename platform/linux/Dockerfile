@@ -4,7 +4,7 @@
 # 20261104), QEMU user mode for the Linux ISAs that are not native, and the
 # C libraries that the test runner links against for each Linux ISA.
 # It builds the library for every target, and runs the Linux tests.
-FROM debian:trixie-slim@sha256:a72b4433de1cf7d6bae0c4cee74d0547f58601a643b3375f070c51600d63b6b2
+FROM mirror.gcr.io/library/debian:trixie-slim@sha256:a72b4433de1cf7d6bae0c4cee74d0547f58601a643b3375f070c51600d63b6b2
 
 ARG TARGETARCH
 
