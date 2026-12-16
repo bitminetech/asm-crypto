@@ -39,9 +39,9 @@ COSET_PREFIX = {
     "riscv64": bytes.fromhex("597106e022e426e84aec4ef052f456f85afcdee0e2e4e6e8eaeceef0aa842e89b289368a83b20600639f0200"),
 }
 SITES = {
-    "arm64": (56, "a2020010", 100, "e00313aae10314aa42020010", 1152),
-    "x86_64": (41, "488d153f000000", 83, "4889df4889ee488d1535000000", 137),
-    "riscv64": (52, "1706000013064605", 86, "2685ca851706000013062605", 142),
+    "arm64": (56, "a2020010", 100, "e00313aae10314aa42020010", 112),
+    "x86_64": (41, "488d153f000000", 83, "4889df4889ee488d1535000000", 117),
+    "riscv64": (52, "1706000013064605", 86, "2685ca851706000013062605", 126),
 }
 
 
@@ -65,25 +65,24 @@ def caller_bindings(path, os_name, isa, nm, entry):
     pc = interpolate + fixed
     if isa == "arm64":
         window = read(pc - 12, 12)
-        require(window[:4] == bytes.fromhex("e00313aa") and window[8:] == bytes.fromhex("c2022091"),
+        require(window[:4] == bytes.fromhex("e00313aa") and window[8:] == bytes.fromhex("82022091"),
                 f"{path}: interpolation state/factor registers differ")
         adr, = struct.unpack_from("<I", window, 4)
         require(adr & 0x9F00001F == 0x10000001, f"{path}: expected ADR x1, count")
         count = pc - 8 + pow_images.fr.signed(((adr >> 5 & 0x7FFFF) << 2) | (adr >> 29 & 3), 21)
     elif isa == "x86_64":
         window = read(pc - 17, 17)
-        require(window[:6] == bytes.fromhex("4889df 488d35") and window[10:] == bytes.fromhex("498d9500080000"),
+        require(window[:6] == bytes.fromhex("4889df 488d35") and window[10:] == bytes.fromhex("488d9500080000"),
                 f"{path}: interpolation state/count/factor registers differ")
         count = pc - 7 + int.from_bytes(window[6:10], "little", signed=True)
     else:
-        window = read(pc - 12, 12)
-        require(window == bytes.fromhex("2685 d685 8542 ae02 33065a00"),
-                f"{path}: interpolation state/count/factor registers differ")
-        initializer = interpolate + 0x54
-        upper, lower, move = struct.unpack("<IIH", read(initializer, 10))
-        require(upper & 0xFFF == 0xA97 and lower & 0xFFFFF == 0xA8A93 and move == 0x8556,
+        window = read(pc - 18, 18)
+        require(window[:2] == bytes.fromhex("2685") and window[10:] == bytes.fromhex("8542 ae02 33065900"),
+                f"{path}: interpolation state/factor registers differ")
+        upper, lower = struct.unpack_from("<II", window, 2)
+        require(upper & 0xFFF == 0x597 and lower & 0xFFFFF == 0x58593,
                 f"{path}: interpolation count initialization differs")
-        count = initializer + pow_images.fr.signed(upper >> 12, 20) * 4096 + pow_images.fr.signed(lower >> 20, 12)
+        count = pc - 16 + pow_images.fr.signed(upper >> 12, 20) * 4096 + pow_images.fr.signed(lower >> 20, 12)
     require(count % 8 == 0 and read(count, 8) == (64).to_bytes(8, "little"),
             f"{path}: interpolation count is not an aligned LE64 64")
     require(pow_images.call_target(read(pc, width), pc, 0, isa) == entry,

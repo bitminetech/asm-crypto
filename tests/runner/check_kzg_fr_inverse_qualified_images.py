@@ -50,9 +50,9 @@ def locations(code, entry, isa):
 # regions. Batch inversion uses distinct 32-byte frame slots.
 CALLERS = ("interpolate", "batch_inverse")
 CALL_ARGUMENTS = {
-    "arm64": ("80020091c1022091", "e0030091e1830091"),
-    "x86_64": ("488d7d00498db500080000", "488d3c24488d742420"),
-    "riscv64": ("4a85854fae0fb305fa01", "0a850c10"),
+    "arm64": ("e00315aa81022091", "e0030091e1830091"),
+    "x86_64": ("4c89e7488db500080000", "488d3c24488d742420"),
+    "riscv64": ("4e858542ae02b3055900", "0a850c10"),
 }
 CALL_RELOCATIONS = {
     ("linux", "riscv64"): "R_RISCV_CALL_PLT",

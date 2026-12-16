@@ -896,46 +896,58 @@ The linked-image check binds the leaf and argument setup at all three caller sit
 
 ## Function `crypto_kzg_interpolate`
 
-Computes the 64 coefficients of the polynomial with the values of a cell on its coset (`interpolateCosetEvals`).
+Converts one cell in bit-reversed evaluation order to coefficients in ascending degree order.
 
 ### Signature
 
 ```
-crypto_kzg_interpolate(interp, shift, evals, work) -> nothing
+crypto_kzg_interpolate(values, shift, basis) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `interp` | output | 64 [`FrElement`](kzg.md#type-frelement) values |
-| `shift` | input | [`FrElement`](kzg.md#type-frelement): the coset shift |
-| `evals` | input | 64 [`FrElement`](kzg.md#type-frelement) values |
-| `work` | scratch | 2080 bytes |
+| `values` | state | 64 [`FrElement`](kzg.md#type-frelement) values |
+| `shift` | input | One [`FrElement`](kzg.md#type-frelement) giving the coset shift |
+| `basis` | output | 65 [`FrElement`](kzg.md#type-frelement) values |
 
 ### Caller must
 
-- Keep `interp`, `evals` and `work` apart from each other and from `shift`.
+- Provide disjoint 8-byte-aligned regions of 2048, 32 and 2080 bytes in argument order. Keep the state and output writable for the call.
+- Supply canonical Montgomery residues in `values` and `shift`. The initial contents of `basis` are arbitrary.
 
 ### Function does
 
-- Copies the values, puts them in bit-reversed order, runs the inverse `crypto_kzg_fft` over the 64-th roots of unity, then `crypto_kzg_shift_vals` by 1 / shift.
+- Writes the 64 forward roots of unity to `basis[0..64)`.
+- Permutes `values` in place, runs the inverse FFT and scales coefficient i by the i-th power of the inverse shift.
+- Writes the inverse shift to `basis[64]` and returns status zero. For a zero shift, EthLib defines the inverse as zero, so only the constant coefficient can be nonzero.
 
 ### Function never
 
-- Writes more than `interp` and `work` and its own stack.
-- Makes an OS call.
+- Writes outside `values`, `basis` and its own stack.
+- Makes an OS call or retains any argument after return.
 
 ### Limits
 
-- Stack of its own: 64 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
+| ISA | Stack bytes including callees and any stacked return address | Instruction bound |
+|---|---|---|
+| x86-64 | 400 | 1148107 |
+| ARM64 | 464 | 876810 |
+| RISC-V | 592 | 1647960 |
 
 ### ABI
 
-- Role: L0.
-- Symbol: `crypto_kzg_interpolate`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6). It returns no status.
-- Argument order: `interp`, `shift`, `evals`, `work`.
+- The local L0 symbol `crypto_kzg_interpolate` uses the core ABI in section 6 of ARCHITECTURE.md.
+- The public parameters of the trace are the argument addresses, stack pointer, return address, code placement and target profile.
+
+### Reference
+
+The [Lean reference](../../lean/Reference/KzgInterpolate.lean) decodes field residues and uses EthLib’s [interpolateCosetEvals](https://github.com/ethereum/EthLib/blob/784bccaf1632af158cbe8fd7c056137cfd6c47b8/EthLib/Cryptography/Kzg/Cells.lean#L102-L119). The result is encoded back into Montgomery form.
+
+### Proofs
+
+The [equal proofs](../../lean/Proofs/KzgInterpolateEqual.lean) cover the [expected statements](../../tests/runner/lean/ExpectedKzgInterpolate.lean) for all seven targets and six accelerated profiles. The caller supplies the memory and ABI conditions. The loader must preserve the [checked code and data](../../tests/runner/check_kzg_interpolate_linked_images.py), including the five direct callees, their dependencies, relative placement, constants and RISC-V fetch suffixes.
 
 ## Type `Cell`
 

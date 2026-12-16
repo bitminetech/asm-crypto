@@ -20928,6 +20928,216 @@
     ],
     "riscv64_sail": "Crypto.BlsFinalExponentiation.RISCV64.bls_final_exponentiation.equal"
   },
+  "kzg_interpolate_equal": {
+    "proof_id": "equal",
+    "targets": {
+      "linux-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_kzg_interpolate"
+        ],
+        "statement_modules": {
+          "crypto_kzg_interpolate": "lean/Proofs/KzgInterpolate/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_kzg_interpolate": "Crypto.Kzg.Interpolate.ARM64.kzg_interpolate.equal"
+        },
+        "stack_bytes": 464,
+        "step_bound": 876810
+      },
+      "linux-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_kzg_interpolate"
+        ],
+        "statement_modules": {
+          "crypto_kzg_interpolate": "lean/Proofs/KzgInterpolate/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_kzg_interpolate": "Crypto.Kzg.Interpolate.X86_64.kzg_interpolate.equal"
+        },
+        "stack_bytes": 400,
+        "step_bound": 1148107
+      },
+      "linux-riscv64": {
+        "abi": "RV64GC LP64D",
+        "entries": [
+          "crypto_kzg_interpolate"
+        ],
+        "statement_modules": {
+          "crypto_kzg_interpolate": "lean/Proofs/KzgInterpolate/RISCVEqual.lean"
+        },
+        "theorems": {
+          "crypto_kzg_interpolate": "Crypto.Kzg.Interpolate.RISCV64.kzg_interpolate.equal"
+        },
+        "compressed_return_fetch_suffix_hex": "2d71",
+        "stack_bytes": 592,
+        "step_bound": 1647960
+      },
+      "windows-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_kzg_interpolate"
+        ],
+        "statement_modules": {
+          "crypto_kzg_interpolate": "lean/Proofs/KzgInterpolate/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_kzg_interpolate": "Crypto.Kzg.Interpolate.ARM64.kzg_interpolate.equal"
+        },
+        "stack_bytes": 464,
+        "step_bound": 876810
+      },
+      "windows-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_kzg_interpolate"
+        ],
+        "statement_modules": {
+          "crypto_kzg_interpolate": "lean/Proofs/KzgInterpolate/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_kzg_interpolate": "Crypto.Kzg.Interpolate.X86_64.kzg_interpolate.equal"
+        },
+        "stack_bytes": 400,
+        "step_bound": 1148107
+      },
+      "macos-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_kzg_interpolate"
+        ],
+        "statement_modules": {
+          "crypto_kzg_interpolate": "lean/Proofs/KzgInterpolate/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_kzg_interpolate": "Crypto.Kzg.Interpolate.ARM64.kzg_interpolate.equal"
+        },
+        "stack_bytes": 464,
+        "step_bound": 876810
+      },
+      "macos-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_kzg_interpolate"
+        ],
+        "statement_modules": {
+          "crypto_kzg_interpolate": "lean/Proofs/KzgInterpolate/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_kzg_interpolate": "Crypto.Kzg.Interpolate.X86_64.kzg_interpolate.equal"
+        },
+        "stack_bytes": 400,
+        "step_bound": 1148107
+      },
+      "linux-arm64-sha": {
+        "abi": "AAPCS64 accelerated",
+        "entries": [
+          "crypto_kzg_interpolate"
+        ],
+        "statement_modules": {
+          "crypto_kzg_interpolate": "lean/Proofs/KzgInterpolate/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_kzg_interpolate": "Crypto.Kzg.Interpolate.ARM64.kzg_interpolate.equal"
+        },
+        "stack_bytes": 464,
+        "step_bound": 876810
+      },
+      "linux-x86_64-sha": {
+        "abi": "System V AMD64 accelerated",
+        "entries": [
+          "crypto_kzg_interpolate"
+        ],
+        "statement_modules": {
+          "crypto_kzg_interpolate": "lean/Proofs/KzgInterpolate/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_kzg_interpolate": "Crypto.Kzg.Interpolate.X86_64.kzg_interpolate.equal"
+        },
+        "stack_bytes": 400,
+        "step_bound": 1148107
+      },
+      "windows-arm64-sha": {
+        "abi": "AAPCS64 accelerated",
+        "entries": [
+          "crypto_kzg_interpolate"
+        ],
+        "statement_modules": {
+          "crypto_kzg_interpolate": "lean/Proofs/KzgInterpolate/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_kzg_interpolate": "Crypto.Kzg.Interpolate.ARM64.kzg_interpolate.equal"
+        },
+        "stack_bytes": 464,
+        "step_bound": 876810
+      },
+      "windows-x86_64-sha": {
+        "abi": "System V AMD64 accelerated",
+        "entries": [
+          "crypto_kzg_interpolate"
+        ],
+        "statement_modules": {
+          "crypto_kzg_interpolate": "lean/Proofs/KzgInterpolate/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_kzg_interpolate": "Crypto.Kzg.Interpolate.X86_64.kzg_interpolate.equal"
+        },
+        "stack_bytes": 400,
+        "step_bound": 1148107
+      },
+      "macos-arm64-sha": {
+        "abi": "AAPCS64 accelerated",
+        "entries": [
+          "crypto_kzg_interpolate"
+        ],
+        "statement_modules": {
+          "crypto_kzg_interpolate": "lean/Proofs/KzgInterpolate/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_kzg_interpolate": "Crypto.Kzg.Interpolate.ARM64.kzg_interpolate.equal"
+        },
+        "stack_bytes": 464,
+        "step_bound": 876810
+      },
+      "macos-x86_64-sha": {
+        "abi": "System V AMD64 accelerated",
+        "entries": [
+          "crypto_kzg_interpolate"
+        ],
+        "statement_modules": {
+          "crypto_kzg_interpolate": "lean/Proofs/KzgInterpolate/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_kzg_interpolate": "Crypto.Kzg.Interpolate.X86_64.kzg_interpolate.equal"
+        },
+        "stack_bytes": 400,
+        "step_bound": 1148107
+      }
+    },
+    "reference": {
+      "entry": "Crypto.Kzg.Interpolate.reference",
+      "modules": [
+        "lean/Reference/KzgInterpolate.lean",
+        "lean/Imports/ethlib/EthLib/Cryptography/Kzg/Cells.lean"
+      ],
+      "upstream_entry": "EthLib.Cryptography.Kzg.interpolateCosetEvals",
+      "ethlib_commit": "784bccaf1632af158cbe8fd7c056137cfd6c47b8",
+      "word_layout": "In-place state of 64 canonical Montgomery Fr values in cell order and one canonical Montgomery shift. The 65-element output holds the 64 forward roots followed by the inverse shift. Each value consists of four little-endian 64-bit limbs."
+    },
+    "image": "lean/Models/KzgInterpolateImage.lean",
+    "artifact_check": "tests/runner/check_kzg_interpolate_linked_images.py",
+    "vector_generator": "tests/runner/lean/KzgInterpolateVectors.lean",
+    "runtime_binding": "Disjoint 8-byte-aligned state, shift and output with independently valid extents. The caller supplies the core ABI and stack. The loader preserves the wrapper, five called routines, transitive callees, constants and fetch suffixes. Addresses, stack, return link and profile are public. Values and shift need not be public.",
+    "expected_manifest_variable": "KZG_INTERPOLATE_EXPECTED_MANIFEST_B64",
+    "expected_manifest_sha256_variable": "KZG_INTERPOLATE_EXPECTED_MANIFEST_SHA256",
+    "checked_targets_evidence": "build/verification/checked-equal-kzg-interpolate.json",
+    "expected_statement": "tests/runner/lean/ExpectedKzgInterpolate.lean",
+    "arm64_fpcr": [
+      "Crypto.Kzg.Interpolate.ARM64.execution_framed"
+    ],
+    "riscv64_sail": "Crypto.Kzg.Interpolate.RISCV64.Execution"
+  },
   "kzg_compute_cells_equal": {
     "proof_id": "equal",
     "targets": {

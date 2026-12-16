@@ -14,7 +14,7 @@ from test_kzg_blob_to_poly_linked_mutations import mutate_text, rejects
 NM = "llvm-nm"
 OBJDUMP = "llvm-objdump"
 COUNT_LOAD = {"arm64": 0x20, "x86_64": 0x11, "riscv64": 0x1E}
-INTERPOLATE_SETUP = {"arm64": 12, "x86_64": 17, "riscv64": 12}
+INTERPOLATE_SETUP = {"arm64": 12, "x86_64": 17, "riscv64": 18}
 
 
 def main():

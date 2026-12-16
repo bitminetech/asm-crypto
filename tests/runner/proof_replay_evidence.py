@@ -256,6 +256,12 @@ RECIPES = {
         "tests/runner/lean/BlsFinalExponentiationVectors.lean",
         "tests/runner/lean/CheckBlsFinalExponentiation.lean",
     ),
+    "kzg-interpolate": (
+        "Proofs.KzgInterpolateEqual",
+        "tests/runner/lean/ExpectedKzgInterpolate.lean",
+        "tests/runner/lean/KzgInterpolateVectors.lean",
+        "tests/runner/lean/CheckKzgInterpolate.lean",
+    ),
     "kzg-compute-cells": (
         "Proofs.KzgComputeCellsEqual",
         "tests/runner/lean/ExpectedKzgComputeCells.lean",

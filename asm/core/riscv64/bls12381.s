@@ -6300,42 +6300,36 @@ FUNCTION crypto_kzg_compute_verify_cell_kzg_proof_batch_challenge
 END_FUNCTION crypto_kzg_compute_verify_cell_kzg_proof_batch_challenge
 
 /*
- * crypto_kzg_interpolate(interp, shift, evals, work): the 64 coefficients of
- * the polynomial with the 64 values evals on the coset of shift
- * (interpolateCosetEvals): the inverse FFT of the bit-reversed values over
- * the 64-th roots of unity, then shiftVals by 1 / shift. work holds 2080
- * bytes; interp is not evals.
+ * crypto_kzg_interpolate(values, shift, basis) -> status
+ * Interpolate one cell in place. The basis contains the 64 forward roots
+ * followed by the inverse coset shift.
  */
-.set IP_R, 0
 .set IP_H, 2048
 LOCAL_FUNCTION crypto_kzg_interpolate
     ENTER   0
     mv      s1, a0
-    mv      s2, a1
-    mv      s4, a3
-    mv      a3, s1
-    mv      a4, a2
-    li      a5, 2048
-    COPY_BYTES a3, a4, a5
+    mv      s3, a1
+    mv      s2, a2
+    mv      a1, s2
+    lla     a0, .Lkzg_order_64
+    call    crypto_kzg_roots_of_unity
     mv      a0, s1
     lla     a1, 981f
     lla     a2, 985f
     call    crypto_kzg_bit_reversal
-    mv      a0, s4
-    mv      a1, a0
-    lla     s5, .Lkzg_order_64
-    mv      a0, s5
-    call    crypto_kzg_roots_of_unity
     mv      a0, s1
-    mv      a1, s5
-    mv      a2, s4
+    lla     a1, 981f
+    mv      a2, s2
     lla     a3, 988b
     call    crypto_kzg_fft
-    C2      crypto_kzg_fr_inverse, s2, 0, s4, IP_H
-    mv      a0, s1
-    mv      a1, s5
+    mv      a0, s3
     li      t0, IP_H
-    add     a2, s4, t0
+    add     a1, s2, t0
+    call    crypto_kzg_fr_inverse
+    mv      a0, s1
+    lla     a1, 981f
+    li      t0, IP_H
+    add     a2, s2, t0
     call    crypto_kzg_shift_vals
     LEAVE   0
 END_FUNCTION crypto_kzg_interpolate
@@ -6350,7 +6344,7 @@ END_FUNCTION crypto_kzg_interpolate
 .set VC_K, 262176
 .set VC_E, 262208
 .set VC_SUM, 262240
-.set VC_INTERP, 264288
+.set VCS_INTERP, 104
 .set VC_IW, 266336
 .set VC_LL, 268416
 .set VC_RLC, 268560
@@ -6605,21 +6599,19 @@ FUNCTION crypto_kzg_verify_cell_kzg_proof_batch
     ZERO_BYTES a3, a5
     li      s9, 0
 48: bgeu    s9, s8, 49f
-    li      t0, VC_INTERP - VC_SUM
-    add     a0, s10, t0
     slli    t1, s9, 5
     ld      a1, VCS_SH(sp)
     add     a1, a1, t1
     slli    t1, s9, 11
-    ld      a2, VCS_EV(sp)
-    add     a2, a2, t1
+    ld      a0, VCS_EV(sp)
+    add     a0, a0, t1
+    sd      a0, VCS_INTERP(sp)
     li      t0, VC_IW - VC_SUM
-    add     a3, s10, t0
+    add     a2, s10, t0
     call    crypto_kzg_interpolate
     li      s11, 0                          # sum += r^k interp
 480: slli   t1, s11, 5
-    li      t0, VC_INTERP - VC_SUM
-    add     a0, s10, t0
+    ld      a0, VCS_INTERP(sp)
     add     a0, a0, t1
     slli    t2, s9, 5
     ld      a1, VCS_RP(sp)
@@ -6744,6 +6736,7 @@ END_FUNCTION crypto_kzg_verify_cell_kzg_proof_batch
 .set RC_T, 1582112
 
 /* Preserve the checked displacement to the shared BLS and Fr literals. */
+    .space  28
 .p2align 3
 .Lkzg_order_64:
     .quad 64

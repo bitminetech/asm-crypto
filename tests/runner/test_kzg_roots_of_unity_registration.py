@@ -26,9 +26,9 @@ class KzgRootsOfUnityRegistrationTests(unittest.TestCase):
     def test_rv_interpolation_preserves_the_order_pointer(self):
         from check_kzg_roots_of_unity_linked_images import rv_order_address
         caller = "crypto_kzg_interpolate"
-        setup = bytes.fromhex("aa85 970a0000 938aaa59 5685")
-        self.assertEqual(rv_order_address(caller, 0x63980, setup), 0x63f10)
-        for index in (0, 2, 3, 6, 7, 8, 10):
+        setup = bytes.fromhex("ca85 17050000 1305455f")
+        self.assertEqual(rv_order_address(caller, 0x63980, setup), 0x63f6c)
+        for index in (0, 1, 2, 3, 6, 7, 8):
             bad = bytearray(setup)
             bad[index] ^= 1
             with self.assertRaises(ValueError):

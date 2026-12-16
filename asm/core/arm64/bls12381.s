@@ -7088,7 +7088,7 @@ END_FUNCTION crypto_kzg_compute_verify_cell_kzg_proof_batch_challenge
 .set VC_K, 262176
 .set VC_E, 262208
 .set VC_SUM, 262240
-.set VC_INTERP, 264288
+.set VCS_INTERP, 104
 .set VC_IW, 266336
 .set VC_LL, 268416
 .set VC_RLC, 268560
@@ -7333,15 +7333,15 @@ FUNCTION crypto_kzg_verify_cell_kzg_proof_batch
     mov     x27, #0
 48: cmp     x27, x26
     b.hs    49f
-    add     x0, x28, #(VC_INTERP - VC_SUM)
     ldr     x9, [sp, #VCS_SH]
     add     x1, x9, x27, lsl #5
     ldr     x9, [sp, #VCS_EV]
-    add     x2, x9, x27, lsl #11
-    add     x3, x28, #(VC_IW - VC_SUM)
+    add     x0, x9, x27, lsl #11
+    str     x0, [sp, #VCS_INTERP]
+    add     x2, x28, #(VC_IW - VC_SUM)
     bl      crypto_kzg_interpolate
     mov     x13, #0                         /* sum += r^k interp */
-480: add    x0, x28, #(VC_INTERP - VC_SUM)
+480: ldr    x0, [sp, #VCS_INTERP]
     add     x0, x0, x13, lsl #5
     ldr     x9, [sp, #VCS_RP]
     add     x1, x9, x27, lsl #5
@@ -8691,38 +8691,35 @@ END_FUNCTION crypto_bls_fp6_sub
     .quad   CRYPTO_KZG_CHALLENGE_SCRATCH
 
 /*
- * crypto_kzg_interpolate(interp, shift, evals, work): the 64 coefficients of
- * the polynomial with the 64 values evals on the coset of shift
- * (interpolateCosetEvals): the inverse FFT of the bit-reversed values over
- * the 64-th roots of unity, then shiftVals by 1 / shift. work holds 2080
- * bytes; interp is not evals.
+ * crypto_kzg_interpolate(values, shift, basis) -> status
+ * Interpolate one cell in place. The basis contains the 64 forward roots
+ * followed by the inverse coset shift.
  */
-.set IP_R, 0
 .set IP_H, 2048
 LOCAL_FUNCTION crypto_kzg_interpolate
     ENTER   0
     mov     x19, x0
-    mov     x20, x1
-    mov     x21, x2
-    mov     x22, x3
-    COPY    x19, 0, x21, 0, 2048
-    mov     x0, x19
-    adr     x1, 981b
-    adr     x2, 985b
-    bl      crypto_kzg_bit_reversal
-    mov     x0, x22
-    mov     x1, x0
+    mov     x21, x1
+    mov     x20, x2
+    mov     x1, x20
     adr     x0, 971b
     bl      crypto_kzg_roots_of_unity
     mov     x0, x19
     adr     x1, 981b
-    mov     x2, x22
+    adr     x2, 985b
+    bl      crypto_kzg_bit_reversal
+    mov     x0, x19
+    adr     x1, 981b
+    mov     x2, x20
     adr     x3, 988b
     bl      crypto_kzg_fft
-    C2      crypto_kzg_fr_inverse, x20, 0, x22, IP_H
+    mov     x0, x21
+    add     x1, x20, #IP_H
+    bl      crypto_kzg_fr_inverse
     mov     x0, x19
-    adr     x1, 971b
-    add     x2, x22, #IP_H
+    adr     x1, 981b
+    add     x2, x20, #IP_H
     bl      crypto_kzg_shift_vals
     LEAVE   0
 END_FUNCTION crypto_kzg_interpolate
+    .org    crypto_kzg_interpolate + 0x4a0  /* Keep subsequent linked sections at their checked offsets. */

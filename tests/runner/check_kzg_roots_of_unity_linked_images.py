@@ -210,16 +210,10 @@ PRODUCTION_CALLERS = {
 
 
 def rv_order_address(caller, pc, setup):
-    # Interpolation retains the order pointer in s5 for use after the call.
-    if caller == "crypto_kzg_interpolate":
-        move, upper, lower, to_arg = struct.unpack("<HIIH", setup)
-        require(move == 0x85aa and upper & 0xfff == 0xa97 and
-                lower & 0xfffff == 0xa8a93 and to_arg == 0x8556,
-                "invalid RV interpolation roots arguments")
-    else:
-        move, upper, lower = struct.unpack("<HII", setup)
-        require(move == 0x85aa and upper & 0xfff == 0x517 and lower & 0xfffff == 0x50513,
-                "invalid RV roots arguments")
+    move, upper, lower = struct.unpack("<HII", setup)
+    expected_move = 0x85ca if caller == "crypto_kzg_interpolate" else 0x85aa
+    require(move == expected_move and upper & 0xfff == 0x517 and lower & 0xfffff == 0x50513,
+            "invalid RV roots arguments")
     auipc = pc - len(setup) + 2
     return auipc + fr.signed(upper >> 12, 20) * 4096 + fr.signed(lower >> 20, 12)
 
@@ -243,17 +237,19 @@ def linked_production_callers(executable, isa, nm, objdump):
         read = lambda address, count: fr.elf_executable_bytes(executable, address, count)
         if isa == "x86_64":
             setup = read(pc - 10, 10)
-            require(setup[:6] == bytes.fromhex("4889fe488d3d"), f"{executable}: invalid x86 roots arguments")
+            move = "4889ee" if caller == "crypto_kzg_interpolate" else "4889fe"
+            require(setup[:6] == bytes.fromhex(move + "488d3d"), f"{executable}: invalid x86 roots arguments")
             literal = pc + int.from_bytes(setup[6:], "little", signed=True)
             call = read(pc, 5)
         elif isa == "arm64":
             move, adr = struct.unpack("<II", read(pc - 8, 8))
-            require(move == 0xaa0003e1 and adr & 0x9f00001f == 0x10000000,
+            expected_move = 0xaa1403e1 if caller == "crypto_kzg_interpolate" else 0xaa0003e1
+            require(move == expected_move and adr & 0x9f00001f == 0x10000000,
                     f"{executable}: invalid ARM roots arguments")
             literal = pc - 4 + fr.signed(((adr >> 5 & 0x7ffff) << 2) | (adr >> 29 & 3), 21)
             call = read(pc, 4)
         else:
-            length = 12 if caller == "crypto_kzg_interpolate" else 10
+            length = 10
             literal = rv_order_address(caller, pc, read(pc - length, length))
             call = read(pc, 4)
         require(power.call_target(call, pc, 0, isa) == roots and literal % 8 == 0,
