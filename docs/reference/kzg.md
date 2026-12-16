@@ -1687,47 +1687,66 @@ The output, argument address, linked addresses, stack placement and return linka
 
 ## Function `crypto_kzg_evaluate`
 
-Computes p(z) for the 4096 values of p (`evaluatePolynomialInEvaluationForm`).
+Computes p(z) from the values of p at the 4096 domain points.
 
 ### Signature
 
 ```
-crypto_kzg_evaluate(result, poly, z, work) -> nothing
+crypto_kzg_evaluate(z, poly, work, result) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `result` | output | `FrElement` |
-| `poly` | input | 4096 `FrElement` values |
-| `z` | input | `FrElement` |
+| `z` | input | Public evaluation point, one `FrElement` |
+| `poly` | input | 4096 consecutive `FrElement` values in bit-reversed domain order |
 | `work` | scratch | 393216 bytes |
+| `result` | output | One `FrElement` |
+
+### Returns
+
+- `CRYPTO_OK` (0) with the evaluation in `result`.
 
 ### Caller must
 
-- Keep `work` apart from the other arguments.
+- Provide canonical 32-byte Montgomery residues for every input. Keep the inputs readable and stable until return. Align each pointer to eight bytes and provide each full extent without address wraparound.
+- Reserve exclusive read and write access to the scratch and output regions. Keep them apart from one another, the inputs, stack, instructions and constants. Before each call, store the scratch size of 393216 as an unsigned little-endian 8-byte word at the start of `work`. The function may overwrite it. All other scratch and output bytes may be arbitrary.
+- Supply the core ABI stack, return link and linked program for the selected profile. Keep the stack separate from the arguments, code and constants. Concurrent calls must use separate writable regions and stacks.
+- Treat the pointers, profile, `z` and the fixed lengths as public. Batch inversion branches on denominators determined by `z` and the public roots. Protect `poly`, `result` and temporary values in the stack and scratch. Control input preparation, invocation timing and release of the result.
 
 ### Function does
 
-- Writes value i when z is point i of the domain.
-- Otherwise writes (z^4096 - 1) / 4096 times the sum of p_i d_i / (z - d_i), with one batch inversion.
+- Generate the bit-reversed domain in the first 131072 bytes of `work`. Scan it for the public point `z`. If it matches the point at index i, copy the corresponding polynomial value to `result` and return.
+- Otherwise store the differences z − dᵢ in the second third of `work` and their batch inverses in the final third. Accumulate the sum of pᵢ dᵢ / (z − dᵢ) in the scalar field.
+- Multiply the sum by (z⁴⁰⁹⁶ − 1) / 4096 and write the canonical Montgomery residue to `result`.
 
 ### Function never
 
-- Writes more than `result` and `work` and its own stack.
-- Makes an OS call.
+- Writes outside `result`, `work` and its stack or retains access after return.
+- Chooses branches, call sites or memory addresses from `poly` or previous output and scratch contents.
+- Makes an OS call or invokes a callback.
 
 ### Limits
 
-- Stack of its own: 160 bytes on x86-64 (return address included), 192 bytes on ARM64, 208 bytes on RISC-V.
+The stack limit including callees is 528 bytes on x86-64 including the incoming return slot, 624 bytes on ARM64 and 800 bytes on RISC-V.
 
 ### ABI
 
 - Role: L0.
 - Symbol: `crypto_kzg_evaluate`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6). It returns no status.
-- Argument order: `result`, `poly`, `z`, `work`.
+- Convention: the core ABI for each ISA in section 6 of ARCHITECTURE.md. Return the unsigned 8-byte status in the integer return register.
+- Argument order: `z`, `poly`, `work`, `result`.
+
+### Reference
+
+[The Lean reference](../../lean/Reference/KzgEvaluate.lean) decodes the input residues, calls [EthLib evaluatePolynomialInEvaluationForm at 784bccaf](https://github.com/ethereum/EthLib/blob/784bccaf1632af158cbe8fd7c056137cfd6c47b8/EthLib/Cryptography/Kzg/Polynomials.lean#L310) and encodes the returned field element. The proof establishes that this call succeeds for the supplied 4096 values.
+
+### Proofs
+
+The [equal declarations](../../lean/Proofs/KzgEvaluateEqual.lean) and [expected statements](../../tests/runner/lean/ExpectedKzgEvaluate.lean) cover seven targets and six accelerated profiles. The [linked image check](../../tests/runner/check_kzg_evaluate_linked_images.py) binds all ten call sites, the six callees, the count literal and the RISC-V fetch suffix. The loader must preserve the checked bytes and relative addresses.
+
+The instruction bounds include the search, both interpolation loops and all callees. They are 6,857,801 on ARM64, 12,077,240 on x86-64 and 15,050,490 on RISC-V.
 
 ## Function `crypto_kzg_quotient_in_domain`
 
@@ -1756,7 +1775,7 @@ crypto_kzg_quotient_in_domain(z, poly, y, work, result) -> status
 ### Caller must
 
 - Provide canonical 32-byte Montgomery residues for every input. Keep the inputs readable and stable until return. Align each pointer to eight bytes and provide each full extent without address wraparound.
-- Reserve exclusive read and write access to the scratch and output regions. Keep them apart from one another, the inputs, stack, instructions and constants. No initial contents are required.
+- Reserve exclusive read and write access to the scratch and output regions. Keep them apart from one another, the inputs, stack, instructions and constants. Before each call, store the scratch size of 393216 as an unsigned little-endian 8-byte word at the start of `work`. The function may overwrite it. All other scratch and output bytes may be arbitrary.
 - Supply the core ABI stack, return link and linked program for the selected profile. Keep the stack separate from the arguments, code and constants. Concurrent calls must use separate writable regions and stacks.
 - Treat the pointers, profile, `z` and the fixed lengths as public. Batch inversion branches on denominators determined by `z` and the public roots. Protect `poly`, `y`, `result` and temporary values in the stack and scratch. Control input preparation, invocation timing and release of the result.
 

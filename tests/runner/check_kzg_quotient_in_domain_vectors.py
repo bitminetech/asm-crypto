@@ -55,6 +55,7 @@ static int run(void) {
         for (unsigned j = 0; j < sizeof(poly); ++j)
           poly[j] = j >= off && j < off+131072 ? v[96+j-off] : poison;
         for (unsigned j = 0; j < sizeof(work); ++j) work[j] = poison;
+        for (unsigned j = 0; j < 8; ++j) work[off+j] = (byte)(393216ULL >> (8*j));
         abi_ctx ctx;
         ctx.fn = (u64)crypto_kzg_quotient_in_domain;
         ctx.arg[0] = (u64)(z+off);

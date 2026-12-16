@@ -4800,23 +4800,22 @@ LOCAL_FUNCTION crypto_kzg_domain
 END_FUNCTION crypto_kzg_domain
 
 /*
- * crypto_kzg_evaluate(result, poly, z, work): p(z) for the 4096 values at
+ * crypto_kzg_evaluate(z, poly, work, result): p(z) for the 4096 values at
  * poly (evaluatePolynomialInEvaluationForm): value i when z is point i of
  * the domain, else (z^4096 - 1) / 4096 times the sum of p_i d_i / (z - d_i).
  * work holds 393216 bytes: the domain, z - d_i, then the inverses. z is not
- * in work.
+ * in work. Return CRYPTO_OK.
  */
-.set EV_ACC, 0
-.set EV_T, 32
-.set EV_E, 64
-.set EV_I, 96
-.set EV_SIZE, 104
+.set EV_T, 0
+.set EV_I, 32
+.set EV_E, 40
+.set EV_SIZE, 72
 LOCAL_FUNCTION crypto_kzg_evaluate
     ENTER   EV_SIZE
-    mov     %rdi, %rbx
+    mov     %rcx, %rbx
     mov     %rsi, %rbp
-    mov     %rdx, %r12
-    mov     %rcx, %r13                      /* the domain */
+    mov     %rdi, %r12
+    mov     %rdx, %r13                      /* the domain */
     lea     131072(%r13), %r14              /* z - d_i */
     lea     262144(%r13), %r15              /* the inverses */
     mov     %r13, %rdi
@@ -4832,11 +4831,11 @@ LOCAL_FUNCTION crypto_kzg_evaluate
     shl     $5, %rsi
     add     %rbp, %rsi
     COPY    %rbx, 0, %rsi, 0, 32
-    LEAVE   EV_SIZE
-2:  mov     EV_I(%rsp), %rax
-    add     $1, %rax
-    mov     %rax, EV_I(%rsp)
-    cmp     $4096, %rax
+    jmp     5f
+2:  mov     EV_I(%rsp), %rcx
+    add     $1, %rcx
+    mov     %rcx, EV_I(%rsp)
+    cmp     $4096, %rcx
     jb      1b
     movq    $0, EV_I(%rsp)
 3:  mov     EV_I(%rsp), %rdx
@@ -4845,16 +4844,16 @@ LOCAL_FUNCTION crypto_kzg_evaluate
     add     %r14, %rdx
     mov     %r12, %rdi
     call    crypto_kzg_fr_sub
-    mov     EV_I(%rsp), %rax
-    add     $1, %rax
-    mov     %rax, EV_I(%rsp)
-    cmp     $4096, %rax
+    mov     EV_I(%rsp), %rcx
+    add     $1, %rcx
+    mov     %rcx, EV_I(%rsp)
+    cmp     $4096, %rcx
     jb      3b
     mov     %r15, %rdx
     mov     %r14, %rdi
     lea     973f(%rip), %rsi
     call    crypto_kzg_batch_inverse
-    ZERO    %rsp, EV_ACC, 32
+    ZERO    %rbx, 0, 32
     movq    $0, EV_I(%rsp)
 4:  mov     EV_I(%rsp), %rax                /* acc += p_i d_i inv_i */
     shl     $5, %rax
@@ -4868,12 +4867,15 @@ LOCAL_FUNCTION crypto_kzg_evaluate
     lea     (%r15,%rax), %rsi
     lea     EV_E(%rsp), %rdx
     call    crypto_kzg_fr_mul
-    C3      crypto_kzg_fr_add, %rsp, EV_ACC, %rsp, EV_E, %rsp, EV_T
-    KZG_COPY_16 %rsp, EV_ACC, %rsp, EV_T, 32
-    mov     EV_I(%rsp), %rax
-    add     $1, %rax
-    mov     %rax, EV_I(%rsp)
-    cmp     $4096, %rax
+    C3      crypto_kzg_fr_add, %rbx, 0, %rsp, EV_E, %rsp, EV_T
+    .irp i, 0, 8, 16, 24
+    mov     EV_T+\i(%rsp), %rax
+    mov     %rax, \i(%rbx)
+    .endr
+    mov     EV_I(%rsp), %rcx
+    add     $1, %rcx
+    mov     %rcx, EV_I(%rsp)
+    cmp     $4096, %rcx
     jb      4b
     movq    $4096, EV_E(%rsp)               /* r = z^4096 - 1 */
     movq    $0, EV_E+8(%rsp)
@@ -4881,20 +4883,25 @@ LOCAL_FUNCTION crypto_kzg_evaluate
     movq    $0, EV_E+24(%rsp)
     C3      crypto_kzg_fr_pow, %r12, 0, %rsp, EV_E, %rsp, EV_T
     lea     EV_T(%rsp), %rdi
-    lea     940f+KZG_FR_RECORD_ONE(%rip), %rsi
+    mov     %r13, %rsi
     lea     EV_E(%rsp), %rdx
     call    crypto_kzg_fr_sub
-    RMUL    %rsp, EV_T, %rsp, EV_ACC, %rsp, EV_E        /* acc r / 4096 */
-    lea     .Lkzg_u64_4096(%rip), %rdi
-    lea     EV_ACC(%rsp), %rsi
-    call    crypto_kzg_fr_from_u64
-    C2      crypto_kzg_fr_inverse, %rsp, EV_ACC, %rsp, EV_E
+    RMUL    %rsp, EV_T, %rbx, 0, %rsp, EV_E        /* acc r / 4096 */
+    /* 1 / 4096 in Montgomery form is 2^256 / 4096 = 2^244. */
+    xor     %eax, %eax
+    mov     %rax, EV_E(%rsp)
+    mov     %rax, EV_E+8(%rsp)
+    mov     %rax, EV_E+16(%rsp)
+    mov     $1, %eax
+    shl     $52, %rax
+    mov     %rax, EV_E+24(%rsp)
     RMUL    %rbx, 0, %rsp, EV_T, %rsp, EV_E
+5:  xor     %eax, %eax
     LEAVE   EV_SIZE
 END_FUNCTION crypto_kzg_evaluate
 
 /* Retain the checked linked placement of subsequent routines and the shared pool. */
-    .space 14, 0x90
+    .space 17, 0x90
 
 /*
  * crypto_kzg_quotient_in_domain(z, poly, y, work, result): the quotient at the
@@ -4976,7 +4983,7 @@ LOCAL_FUNCTION crypto_kzg_quotient_in_domain
     LEAVE   QD_SIZE
 END_FUNCTION crypto_kzg_quotient_in_domain
 /* Preserve the linked offsets to the shared KZG literal pool. */
-    .space 92
+    .space 60
 
 /*
  * crypto_kzg_proof_impl(settings, poly, z, work, proof, y): computeKzgProofImpl:
@@ -5000,10 +5007,11 @@ LOCAL_FUNCTION crypto_kzg_proof_impl
     mov     %rcx, %r13                      /* work */
     mov     %r8, %r14                       /* proof */
     mov     %r9, %r15                       /* y */
-    mov     %r15, %rdi
+    mov     %r15, %rcx
     mov     %rbp, %rsi
-    mov     %r12, %rdx
-    lea     PI_WORK(%r13), %rcx
+    mov     %r12, %rdi
+    lea     PI_WORK(%r13), %rdx
+    movq    $393216, (%rdx)               /* scratch size */
     call    crypto_kzg_evaluate
     mov     %r13, %rdi
     call    crypto_kzg_domain
@@ -5042,6 +5050,7 @@ LOCAL_FUNCTION crypto_kzg_proof_impl
     mov     %rbp, %rsi
     mov     %r15, %rdx
     lea     PI_WORK(%r13), %rcx
+    movq    $393216, (%rcx)               /* scratch size */
     call    crypto_kzg_quotient_in_domain
     jmp     4f
 3:  mov     PI_I(%rsp), %rax
@@ -5287,10 +5296,11 @@ FUNCTION crypto_kzg_verify_blob_kzg_proof
     lea     VB_WORK(%r14), %rdx
     movq    $CRYPTO_KZG_CHALLENGE_SCRATCH, (%rdx)
     call    crypto_kzg_challenge
-    lea     VB_AREA+VI_Y(%r14), %rdi
+    lea     VB_AREA+VI_Y(%r14), %rcx
     mov     %r14, %rsi
-    lea     VB_AREA+VI_Z(%r14), %rdx
-    lea     VB_WORK(%r14), %rcx
+    lea     VB_AREA+VI_Z(%r14), %rdi
+    lea     VB_WORK(%r14), %rdx
+    movq    $393216, (%rdx)               /* scratch size */
     call    crypto_kzg_evaluate
     C2      crypto_kzg_validate_g1, %r13, 0, %r14, VB_AREA+VI_P
     test    %rax, %rax
@@ -5413,12 +5423,13 @@ FUNCTION crypto_kzg_verify_blob_kzg_proof_batch
     call    crypto_kzg_challenge
     mov     VBS_I(%rsp), %rax            /* y_i = p_i(z_i) */
     shl     $5, %rax
-    mov     %rax, %rdi
-    add     VBS_YS(%rsp), %rdi
+    mov     %rax, %rcx
+    add     VBS_YS(%rsp), %rcx
     mov     %r14, %rsi
-    mov     %rax, %rdx
-    add     VBS_ZS(%rsp), %rdx
-    lea     VBB_EVAL(%r14), %rcx
+    mov     %rax, %rdi
+    add     VBS_ZS(%rsp), %rdi
+    lea     VBB_EVAL(%r14), %rdx
+    movq    $393216, (%rdx)               /* scratch size */
     call    crypto_kzg_evaluate
     mov     VBS_I(%rsp), %rax
     imul    $48, %rax, %rdi

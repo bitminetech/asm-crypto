@@ -5051,22 +5051,21 @@ LOCAL_FUNCTION crypto_kzg_domain
 END_FUNCTION crypto_kzg_domain
 
 /*
- * crypto_kzg_evaluate(result, poly, z, work): p(z) for the 4096 values at
+ * crypto_kzg_evaluate(z, poly, work, result): p(z) for the 4096 values at
  * poly (evaluatePolynomialInEvaluationForm): value i when z is point i of
  * the domain, else (z^4096 - 1) / 4096 times the sum of p_i d_i / (z - d_i).
  * work holds 393216 bytes: the domain, z - d_i, then the inverses. z is not
- * in work.
+ * in work. Return CRYPTO_OK.
  */
-.set EV_ACC, 0
-.set EV_T, 32
+.set EV_T, 0
 .set EV_E, 64
 .set EV_SIZE, 96
 LOCAL_FUNCTION crypto_kzg_evaluate
     ENTER   EV_SIZE
-    mv      s1, a0
+    mv      s1, a3
     mv      s2, a1
-    mv      s3, a2
-    mv      s4, a3                          # the domain
+    mv      s3, a0
+    mv      s4, a2                          # the domain
     li      t0, 131072
     add     s5, s4, t0                      # z - d_i
     li      t0, 262144
@@ -5074,13 +5073,25 @@ LOCAL_FUNCTION crypto_kzg_evaluate
     mv      a0, s4
     call    crypto_kzg_domain
     li      s7, 0                           # z in the domain: its value
-1:  slli    s8, s7, 5
-    add     s8, s4, s8
-    EQUAL   s8, 0, s3, 0, 32
-    bnez    t0, 2f
-    slli    t0, s7, 5
-    add     t0, s2, t0
-    COPY    s1, 0, t0, 0, 32
+1:  slli    a1, s7, 5
+    add     a1, s4, a1
+    mv      a2, s3
+    ld      a0, 0(a1)
+    ld      a3, 0(a2)
+    xor     a0, a0, a3
+    .irp i, 8, 16, 24
+    ld      a4, \i(a1)
+    ld      a3, \i(a2)
+    xor     a4, a4, a3
+    or      a0, a0, a4
+    .endr
+    bnez    a0, 2f
+    slli    a1, s7, 5
+    add     a1, s2, a1
+    .irp i, 0, 8, 16, 24
+    ld      a2, \i(a1)
+    sd      a2, \i(s1)
+    .endr
     j       5f
 2:  addi    s7, s7, 1
     li      t0, 4096
@@ -5098,7 +5109,9 @@ LOCAL_FUNCTION crypto_kzg_evaluate
     mv      a0, s5
     lla     a1, .Lkzg_order_4096
     call    crypto_kzg_batch_inverse
-    ZERO    sp, EV_ACC, 32
+    .irp i, 0, 8, 16, 24
+    sd      zero, \i(s1)
+    .endr
     li      s7, 0
 4:  slli    a1, s7, 5                       # acc += p_i d_i inv_i
     addi    a2, sp, EV_T
@@ -5110,8 +5123,11 @@ LOCAL_FUNCTION crypto_kzg_evaluate
     add     a1, s6, a1
     addi    a2, sp, EV_E
     call    crypto_kzg_fr_mul
-    C3      crypto_kzg_fr_add, sp, EV_ACC, sp, EV_E, sp, EV_T
-    COPY    sp, EV_ACC, sp, EV_T, 32
+    C3      crypto_kzg_fr_add, s1, 0, sp, EV_E, sp, EV_T
+    .irp i, 0, 8, 16, 24
+    ld      t3, EV_T+\i(sp)
+    sd      t3, \i(s1)
+    .endr
     addi    s7, s7, 1
     li      t0, 4096
     bltu    s7, t0, 4b
@@ -5122,20 +5138,24 @@ LOCAL_FUNCTION crypto_kzg_evaluate
     sd      zero, EV_E+24(sp)
     C3      crypto_kzg_fr_pow, s3, 0, sp, EV_E, sp, EV_T
     addi    a0, sp, EV_T
-    lla     a1, 940f+KZG_FR_RECORD_ONE
+    mv      a1, s4
     addi    a2, sp, EV_E
     call    crypto_kzg_fr_sub
-    RMUL    sp, EV_T, sp, EV_ACC, sp, EV_E          # acc r / 4096
-    li      t0, 4096
-    sd      t0, EV_E(sp)
-    C2      crypto_kzg_fr_from_u64, sp, EV_E, sp, EV_ACC
-    C2      crypto_kzg_fr_inverse, sp, EV_ACC, sp, EV_E
+    RMUL    sp, EV_T, s1, 0, sp, EV_E          # acc r / 4096
+    # Montgomery encoding of 1 / 4096 = 2^244.
+    li      t0, 1
+    slli    t0, t0, 52
+    sd      zero, EV_E(sp)
+    sd      zero, EV_E+8(sp)
+    sd      zero, EV_E+16(sp)
+    sd      t0, EV_E+24(sp)
     RMUL    s1, 0, sp, EV_T, sp, EV_E
-5:  LEAVE   EV_SIZE
+5:  li      a0, 0
+    LEAVE   EV_SIZE
 END_FUNCTION crypto_kzg_evaluate
 
 /* Retain the checked linked placement of subsequent routines and the shared pool. */
-    .rept   4
+    .rept   21
     c.nop
     .endr
 
@@ -5209,7 +5229,7 @@ LOCAL_FUNCTION crypto_kzg_quotient_in_domain
     LEAVE   QD_SIZE
 END_FUNCTION crypto_kzg_quotient_in_domain
 /* Preserve the linked offsets to the shared KZG literal pool. */
-    .space 38
+    .space 22
 
 /*
  * crypto_kzg_proof_impl(settings, poly, z, work, proof, y): computeKzgProofImpl:
@@ -5232,11 +5252,13 @@ LOCAL_FUNCTION crypto_kzg_proof_impl
     mv      s4, a3                          # work
     mv      s5, a4                          # proof
     mv      s6, a5                          # y
-    mv      a0, s6
+    mv      a3, s6
     mv      a1, s2
-    mv      a2, s3
+    mv      a0, s3
     li      t0, PI_WORK
-    add     a3, s4, t0
+    add     a2, s4, t0
+    li      a4, 393216                      /* scratch size */
+    sd      a4, 0(a2)
     call    crypto_kzg_evaluate
     mv      a0, s4
     call    crypto_kzg_domain
@@ -5278,6 +5300,8 @@ LOCAL_FUNCTION crypto_kzg_proof_impl
     mv      a2, s6
     li      t0, PI_WORK
     add     a3, s4, t0
+    li      a4, 393216                      /* scratch size */
+    sd      a4, 0(a3)
     call    crypto_kzg_quotient_in_domain
     j       4f
 3:  li      t0, PI_Q
@@ -5535,11 +5559,13 @@ FUNCTION crypto_kzg_verify_blob_kzg_proof
     li      t0, CRYPTO_KZG_CHALLENGE_SCRATCH
     sd      t0, 0(a2)
     call    crypto_kzg_challenge
-    addi    a0, s8, VI_Y
+    addi    a3, s8, VI_Y
     mv      a1, s7
-    addi    a2, s8, VI_Z
+    addi    a0, s8, VI_Z
     li      t0, VB_WORK
-    add     a3, s7, t0
+    add     a2, s7, t0
+    li      a4, 393216                      /* scratch size */
+    sd      a4, 0(a2)
     call    crypto_kzg_evaluate
     C2      crypto_kzg_validate_g1, s4, 0, s8, VI_P
     bnez    a0, 6f
@@ -5649,13 +5675,15 @@ FUNCTION crypto_kzg_verify_blob_kzg_proof_batch
     li      t0, CRYPTO_KZG_CHALLENGE_SCRATCH
     sd      t0, 0(a2)
     call    crypto_kzg_challenge
-    slli    a0, s8, 5                       # y_i = p_i(z_i)
-    add     a0, s0, a0
+    slli    a3, s8, 5                       # y_i = p_i(z_i)
+    add     a3, s0, a3
     mv      a1, s5
-    slli    a2, s8, 5
-    add     a2, s11, a2
+    slli    a0, s8, 5
+    add     a0, s11, a0
     li      t0, VBB_EVAL
-    add     a3, s5, t0
+    add     a2, s5, t0
+    li      a4, 393216                      /* scratch size */
+    sd      a4, 0(a2)
     call    crypto_kzg_evaluate
     li      t0, 48
     mul     a0, s8, t0
@@ -6713,7 +6741,7 @@ END_FUNCTION crypto_kzg_verify_cell_kzg_proof_batch
     .quad 8192
 
     /* Keep the linked constant pool fixed after call relaxation. */
-    .org    crypto_kzg_fr_mul + 0x4320
+    .org    crypto_kzg_fr_mul + 0x4328
 
 /* ---------------------------------------------------------------- Constants */
 
