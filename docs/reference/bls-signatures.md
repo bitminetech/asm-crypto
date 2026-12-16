@@ -146,7 +146,7 @@ crypto_bls_sign(secret_key, message, scratch, signature) -> status
 
 - Checks the secret key, then `scratch`.
 - Hashes the message to G2 with `crypto_bls_hash_to_g2` and the DST.
-- Writes the compressed SK times that point.
+- Keeps the hash point in the first 288 bytes of the scratch payload. Reuses the next 288 bytes of hash workspace for the separate result of `crypto_bls_g2_mul` and compresses that result into `signature`.
 
 ### Function never
 
@@ -157,11 +157,11 @@ crypto_bls_sign(secret_key, message, scratch, signature) -> status
 
 ### Effects
 
-- `scratch` holds the message and values of the hash after the call.
+- Treat the scratch payload as secret after the call. It can contain message data, hash intermediates and the uncompressed product.
 
 ### Limits
 
-- Stack: 2464 bytes on x86-64 (return address included), 2624 bytes on ARM64, 2768 bytes on RISC-V, callees included.
+- Stack: 4096 bytes on all three ISAs (incoming x86-64 return address included), callees included.
 
 ### ABI
 

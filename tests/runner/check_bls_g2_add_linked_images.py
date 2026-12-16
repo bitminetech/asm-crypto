@@ -20,7 +20,7 @@ LEAF = "crypto_bls_g2_add"
 MODEL = "lean/Models/BlsG2AddImage.lean"
 SIZES = {"arm64": 1268, "x86_64": 1883, "riscv64": 720}
 CALLERS = {
-    "crypto_bls_g2_mul": (1, {"arm64": 748, "x86_64": 1994, "riscv64": 396}),
+    "crypto_bls_g2_mul": (2, {"arm64": 576, "x86_64": 1105, "riscv64": 290}),
     "crypto_bls_clear_cofactor": (5, {"arm64": 244, "x86_64": 310, "riscv64": 220}),
     "crypto_bls_hash_to_g2_point": (1, {"arm64": 244, "x86_64": 314, "riscv64": 228}),
     "crypto_bls_aggregate": (1, {"arm64": 308, "x86_64": 456, "riscv64": 298}),

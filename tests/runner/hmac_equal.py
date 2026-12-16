@@ -2251,6 +2251,38 @@ class BlsCompressProof(Proof):
         return claims
 
 
+def check_bls_g2_mul_artifacts(build, nm, root):
+    from check_bls_g2_mul_linked_images import check
+    result = check(build, nm, root)
+    baseline = set(KECCAK.targets)
+    accelerated = {target + "-sha" for target in baseline if target != "linux-riscv64"}
+    if set(result) != baseline | accelerated:
+        raise ValueError("BLS G2 scalar multiplication requires seven baseline and six accelerated images")
+    return result
+
+
+class BlsG2MulProof(BlsCompressProof):
+    @property
+    def claims(self):
+        claims = super().claims
+        for claim in claims.values():
+            name = claim["theorems"][self.functions[0]]
+            if ".ARM64." not in name:
+                claim["theorems"][self.functions[0]] = name.replace(".BlsG2Mul.", ".BlsG2Mul.Standard.")
+        return claims
+
+
+BLS_G2_MUL = BlsG2MulProof(
+    "bls-g2-mul", "BlsG2Mul", "docs/reference/bls12-381.md",
+    ("crypto_bls_g2_mul",), check_bls_g2_mul_artifacts, KECCAK.targets,
+    module="BlsG2MulEqual", review_name="bls-g2-mul",
+    result_functions=BLS_FP_NEG.result_functions,
+)
+
+
+MODULAR_PROOFS[BLS_G2_MUL.name] = BLS_G2_MUL
+
+
 def check_bls_g2_add_artifacts(build, nm, root):
     from check_bls_g2_add_linked_images import check
     result = check(build, nm, root)
@@ -3828,6 +3860,8 @@ def expected_statement(proof=HMAC):
         return (ROOT / "tests/runner/lean/ExpectedBlsG2CompressStandard.lean").read_text()
     if proof.name == "bls-psi2":
         return (ROOT / "tests/runner/lean/ExpectedBlsPsi2Standard.lean").read_text()
+    if proof.name == "bls-g2-mul":
+        return (ROOT / "tests/runner/lean/ExpectedBlsG2MulStandard.lean").read_text()
     if proof.name == "bls-g2-add":
         return (ROOT / "tests/runner/lean/ExpectedBlsG2AddStandard.lean").read_text()
     if proof.name == "bls-g2-double":
@@ -4256,7 +4290,7 @@ class ProofSources:
             ))
             extra.update(root / "tests/runner" / f"abi_{isa}.s" for isa in ("arm64", "riscv64", "x86_64"))
             _regular_sources(root, extra)
-        if proof.name in {"chacha20-aead-decrypt", "chacha20-aead-encrypt", "chacha20-xor", "chacha20-block", "poly1305-blocks", "poly1305", "poly1305-init", "poly1305-emit", "bls-g2-affine", "bls-g2-compress", "bls-psi2", "bls-psi", "bls-g2-double", "bls-g2-add"}:
+        if proof.name in {"chacha20-aead-decrypt", "chacha20-aead-encrypt", "chacha20-xor", "chacha20-block", "poly1305-blocks", "poly1305", "poly1305-init", "poly1305-emit", "bls-g2-affine", "bls-g2-compress", "bls-psi2", "bls-psi", "bls-g2-double", "bls-g2-add", "bls-g2-mul"}:
             extra = {root / "tests/runner" / f"abi_{isa}.s" for isa in ("arm64", "riscv64", "x86_64")}
             if proof.name == "chacha20-aead-encrypt":
                 extra.update(root / path for path in (
@@ -4364,7 +4398,18 @@ class ProofSources:
                     for name in ("build.sh", "platform.inc")
                 )
                 extra.add(root / "platform/macos/link-runner.sh")
-            if proof.name in {"bls-g2-double", "bls-g2-add"}:
+            if proof is BLS_G2_MUL:
+                extra.update(root / path for path in (
+                    "tests/runner/check_bls_g2_add_linked_images.py",
+                    "tests/runner/check_bls_fp12_cyclotomic_square_linked_images.py",
+                    "tests/runner/check_bls_fp6_neg_linked_images.py",
+                    "tests/runner/generate_bls_g2_mul_sail.py",
+                    "tests/runner/generate_riscv64_sail_decode.py",
+                    "tests/generator/bls_g2_affine_vectors.py",
+                    "tests/generator/bls_g2_double_vectors.py",
+                    "tests/generator/bls_g2_add_vectors.py",
+                ))
+            if proof.name in {"bls-g2-double", "bls-g2-add", "bls-g2-mul"}:
                 stem = proof.name.replace("-", "_")
                 extra.update(root / path for path in (
                     f"tests/generator/{stem}_vectors.py",
@@ -5493,7 +5538,8 @@ def bls_psi_test_evidence(output):
 
 
 def bls_g2_group_checks(proof):
-    operation = "addition" if proof is BLS_G2_ADD else "doubling"
+    operation = {BLS_G2_MUL.name: "scalar multiplication", BLS_G2_ADD.name: "addition",
+                 BLS_G2_DOUBLE.name: "doubling"}[proof.name]
     return {
         "native_profiles": ["linux-" + p for p in ("x86_64", "x86_64-sha", "arm64", "arm64-sha", "riscv64")],
         "linked_mutations": [
@@ -5510,8 +5556,9 @@ def bls_g2_group_checks(proof):
 def bls_g2_group_test_evidence(output, proof):
     checks = bls_g2_group_checks(proof)
     stem = proof.name
-    operation = "addition" if proof is BLS_G2_ADD else "doubling"
-    count = 644 if proof is BLS_G2_ADD else 92
+    operation = {BLS_G2_MUL.name: "scalar multiplication", BLS_G2_ADD.name: "addition",
+                 BLS_G2_DOUBLE.name: "doubling"}[proof.name]
+    count = {"bls-g2-mul": 70, "bls-g2-add": 644, "bls-g2-double": 92}[proof.name]
     if (output / f"{stem}-statement.log").read_bytes():
         raise ValueError(f"G2 {operation} typed statement log differs")
     if (output / f"{stem}-vectors.log").read_text().splitlines() != [f"BLS G2 {operation} reference vectors passed"]:
@@ -6436,6 +6483,24 @@ def manifest(root, proof=HMAC):
             raise ValueError("G2 psi pinned EthLib reference differs")
         if scope["targets"]["linux-riscv64"]["compressed_return_fetch_suffix_hex"] != "0000":
             raise ValueError("G2 psi pinned Sail fetch suffix differs")
+    if proof.name == "bls-g2-mul":
+        scope = json.loads((root / "lean/verification-scope.json").read_text())["bls_g2_mul_equal"]
+        claims = {target: {"profile": detail["abi"], "theorems": detail["theorems"]}
+                  for target, detail in scope["targets"].items()}
+        if claims != proof.claims or scope["expected_statement"] != "tests/runner/lean/ExpectedBlsG2MulStandard.lean":
+            raise ValueError("G2 scalar multiplication registration differs")
+        budgets = {target: (detail["step_bound"], detail["stack_bytes"]) for target, detail in scope["targets"].items()}
+        if budgets != {target: ((10108866, 3264) if "arm64" in target else (23270969, 3312)
+                               if "riscv64" in target else (11051258, 3104) if target.endswith("-sha") else (15326756, 3104))
+                       for target in claims}:
+            raise ValueError("G2 scalar multiplication resource budgets differ")
+        reference = scope["reference"]
+        if (reference["upstream_entry"], reference["upstream_file"], reference["ethlib_commit"], reference["adapter"]) != (
+                "EthLib.Cryptography.Bls.G1.mulNat", "EthLib/Cryptography/Bls/G1.lean",
+                "784bccaf1632af158cbe8fd7c056137cfd6c47b8", "lean/Reference/BlsG2Mul.lean"):
+            raise ValueError("G2 scalar multiplication pinned EthLib reference differs")
+        if scope["targets"]["linux-riscv64"]["compressed_return_fetch_suffix_hex"] != "0100":
+            raise ValueError("G2 scalar multiplication pinned Sail fetch suffix differs")
     if proof.name == "bls-g2-add":
         scope = json.loads((root / "lean/verification-scope.json").read_text())["bls_g2_add_equal"]
         claims = {target: {"profile": detail["abi"], "theorems": detail["theorems"]}
@@ -6631,7 +6696,7 @@ def manifest(root, proof=HMAC):
         "lean_dependencies": json.loads((root / "lake-manifest.json").read_text()),
         "standard_commit": scope["standard"]["commit"],
         **({"ethlib": scope[proof.name.replace("-", "_") + "_equal"]["reference"]}
-           if proof.name in {"secp256k1-mod-add", "secp256k1-mod-sub", "secp256k1-mod-mul", "secp256k1-mod-pow", "secp256k1-point-affine", "secp256k1-point-double", "secp256k1-point-add", "secp256k1-point-mul", "secp256k1-public-key", "secp256k1-lift-x", "secp256k1-decompress", "secp256k1-ecdh", "kzg-challenge", "kzg-cell-challenge", "chacha20-aead-decrypt", "chacha20-aead-encrypt", "chacha20-xor", "chacha20-block", "poly1305-blocks", "poly1305", "poly1305-emit", "poly1305-init", "kzg-cell-indices", "kzg-fr-to-bytes", "kzg-fr-from-bytes", "kzg-fr-from-u64", "kzg-fr-from-digest", "kzg-fr-pow", "kzg-fr-inverse", "kzg-roots-of-unity", "kzg-blob-to-poly", "kzg-domain", "sha512-update", "kzg-validate-g1", "bls-key-validate-point", "bls-key-validate", "bls-fp2-sub", "bls-fp2-mul-nr", "bls-fp2-mul-fp", "bls-fp6-add", "bls-fp6-sub", "bls-fp6-mul-v", "bls-fp2-square", "bls-fp2-mul", "bls-fp2-inverse", "bls-fp2-sqrt", "bls-g1-add-affine", "bls-fp6-inverse", "bls-fp12-inverse", "bls-fp12-mul", "bls-fp12-cyclotomic-square", "bls-fp12-mul-line", "bls-final-exponentiation", "kzg-batch-inverse", "bls-key-cache-fill", "bls-eth-aggregate-pubkeys", "bls-aggregate-keys", "bls-sk-to-pk", "bls-iso-map-g2", "bls-swu-g", "bls-fp12-cyclotomic-pow", "bls-fp12-frobenius", "bls-fp12-square", "bls-fp6-mul", "p256-ecdh", "p256-point-load", "bls-g1-affine", "bls-g2-affine", "bls-g2-compress", "bls-psi2", "bls-psi", "bls-g2-double", "bls-g2-add", "kzg-shift-vals"} else {}),
+           if proof.name in {"secp256k1-mod-add", "secp256k1-mod-sub", "secp256k1-mod-mul", "secp256k1-mod-pow", "secp256k1-point-affine", "secp256k1-point-double", "secp256k1-point-add", "secp256k1-point-mul", "secp256k1-public-key", "secp256k1-lift-x", "secp256k1-decompress", "secp256k1-ecdh", "kzg-challenge", "kzg-cell-challenge", "chacha20-aead-decrypt", "chacha20-aead-encrypt", "chacha20-xor", "chacha20-block", "poly1305-blocks", "poly1305", "poly1305-emit", "poly1305-init", "kzg-cell-indices", "kzg-fr-to-bytes", "kzg-fr-from-bytes", "kzg-fr-from-u64", "kzg-fr-from-digest", "kzg-fr-pow", "kzg-fr-inverse", "kzg-roots-of-unity", "kzg-blob-to-poly", "kzg-domain", "sha512-update", "kzg-validate-g1", "bls-key-validate-point", "bls-key-validate", "bls-fp2-sub", "bls-fp2-mul-nr", "bls-fp2-mul-fp", "bls-fp6-add", "bls-fp6-sub", "bls-fp6-mul-v", "bls-fp2-square", "bls-fp2-mul", "bls-fp2-inverse", "bls-fp2-sqrt", "bls-g1-add-affine", "bls-fp6-inverse", "bls-fp12-inverse", "bls-fp12-mul", "bls-fp12-cyclotomic-square", "bls-fp12-mul-line", "bls-final-exponentiation", "kzg-batch-inverse", "bls-key-cache-fill", "bls-eth-aggregate-pubkeys", "bls-aggregate-keys", "bls-sk-to-pk", "bls-iso-map-g2", "bls-swu-g", "bls-fp12-cyclotomic-pow", "bls-fp12-frobenius", "bls-fp12-square", "bls-fp6-mul", "p256-ecdh", "p256-point-load", "bls-g1-affine", "bls-g2-affine", "bls-g2-compress", "bls-psi2", "bls-psi", "bls-g2-double", "bls-g2-add", "bls-g2-mul", "kzg-shift-vals"} else {}),
         **({"rfc8032": scope[proof.name.replace("-", "_") + "_equal"]["reference"]}
            if proof.name in {"ed25519-fe-mul", "ed25519-fe-pow", "ed25519-point-encode", "ed25519-point-double", "ed25519-point-add", "ed25519-point-mul", "ed25519-point-decode", "ed25519-expand", "ed25519-public-key", "ed25519-hash", "ed25519-sign", "ed25519-verify", "ed25519-scalar-reduce"} else {}),
     }
@@ -7096,6 +7161,10 @@ def fresh_bls_g2_group_replay(proof, root, build, selected_statement, evidence_d
                             f"Proofs.{proof.namespace}.{module}", *names], cwd=root, check=True)
 
         modules = (("ARM64", "ARMEqual"), ("X86_64", "X86Equal"), ("RISCV64", "RISCVEqual"))
+        if proof is BLS_G2_MUL:
+            modules = (("ARM64", "ARMEqual"), ("X86_64", "X86StandardEqual"), ("RISCV64", "RISCVStandardEqual"))
+            subprocess.run([sys.executable, "-I", "tests/runner/generate_bls_g2_mul_sail.py", "--check"],
+                           cwd=root, check=True)
         workers = max(1, min(3, int(os.getenv("ASM_CRYPTO_REPLAY_JOBS", "1"))))
         with ThreadPoolExecutor(max_workers=workers) as pool:
             list(pool.map(replay_module, modules))
@@ -7910,14 +7979,14 @@ def evidence(root, build, output, proof=HMAC):
         passed = [name for name in passed if name not in SUPPORTING]
     if len(passed) != len(proof.theorems) or set(passed) != proof.theorems:
         raise ValueError(f"{proof.name} axiom audit differs from the registered theorems")
-    if proof.name in {"secp256k1-mod-add", "secp256k1-mod-sub", "secp256k1-mod-mul", "secp256k1-mod-pow", "secp256k1-point-affine", "secp256k1-point-double", "secp256k1-point-add", "secp256k1-point-mul", "secp256k1-public-key", "secp256k1-lift-x", "secp256k1-decompress", "secp256k1-ecdh", "chacha20-aead-decrypt", "chacha20-aead-encrypt", "chacha20-xor", "chacha20-block", "poly1305-blocks", "poly1305", "poly1305-emit", "poly1305-init", "kzg-cell-indices", "bls-fp6-add", "bls-fp6-sub", "bls-fp6-mul-v", "bls-fp2-square", "bls-fp2-mul", "bls-fp2-inverse", "bls-fp2-sqrt", "bls-g1-add-affine", "bls-fp6-inverse", "bls-fp12-inverse", "bls-fp12-mul", "bls-fp12-cyclotomic-square", "bls-fp12-mul-line", "bls-final-exponentiation", "kzg-batch-inverse", "bls-key-cache-fill", "bls-eth-aggregate-pubkeys", "bls-aggregate-keys", "bls-sk-to-pk", "bls-iso-map-g2", "bls-swu-g", "bls-fp12-cyclotomic-pow", "bls-fp12-frobenius", "bls-fp12-square", "bls-fp6-mul", "p256-ecdh", "p256-point-load", "bls-g1-affine", "bls-g2-affine", "bls-g2-compress", "bls-psi2", "bls-psi", "bls-g2-double", "bls-g2-add", "kzg-shift-vals", "bls-fp2-mul-fp", "sha512-init", "kzg-fr-add", "kzg-fr-sub", "kzg-fr-mul", "kzg-fr-canonical", "kzg-fr-to-bytes", "kzg-fr-from-bytes", "kzg-fr-from-u64", "kzg-fr-from-digest", "kzg-fr-pow", "kzg-fr-inverse", "kzg-roots-of-unity", "kzg-blob-to-poly", "kzg-bit-reversal", "kzg-domain", "kzg-challenge", "kzg-cell-challenge", "sha512-blocks", "sha512-final", "sha512-update", "sha512-one-shot", "ed25519-expand", "x25519-add", "x25519-sub", "x25519-mul-a24", "x25519-mul", "x25519-invert", "x25519", "x25519-cswap", "ed25519-point-add", "ed25519-point-mul", "ed25519-point-decode"}:
+    if proof.name in {"secp256k1-mod-add", "secp256k1-mod-sub", "secp256k1-mod-mul", "secp256k1-mod-pow", "secp256k1-point-affine", "secp256k1-point-double", "secp256k1-point-add", "secp256k1-point-mul", "secp256k1-public-key", "secp256k1-lift-x", "secp256k1-decompress", "secp256k1-ecdh", "chacha20-aead-decrypt", "chacha20-aead-encrypt", "chacha20-xor", "chacha20-block", "poly1305-blocks", "poly1305", "poly1305-emit", "poly1305-init", "kzg-cell-indices", "bls-fp6-add", "bls-fp6-sub", "bls-fp6-mul-v", "bls-fp2-square", "bls-fp2-mul", "bls-fp2-inverse", "bls-fp2-sqrt", "bls-g1-add-affine", "bls-fp6-inverse", "bls-fp12-inverse", "bls-fp12-mul", "bls-fp12-cyclotomic-square", "bls-fp12-mul-line", "bls-final-exponentiation", "kzg-batch-inverse", "bls-key-cache-fill", "bls-eth-aggregate-pubkeys", "bls-aggregate-keys", "bls-sk-to-pk", "bls-iso-map-g2", "bls-swu-g", "bls-fp12-cyclotomic-pow", "bls-fp12-frobenius", "bls-fp12-square", "bls-fp6-mul", "p256-ecdh", "p256-point-load", "bls-g1-affine", "bls-g2-affine", "bls-g2-compress", "bls-psi2", "bls-psi", "bls-g2-double", "bls-g2-add", "bls-g2-mul", "kzg-shift-vals", "bls-fp2-mul-fp", "sha512-init", "kzg-fr-add", "kzg-fr-sub", "kzg-fr-mul", "kzg-fr-canonical", "kzg-fr-to-bytes", "kzg-fr-from-bytes", "kzg-fr-from-u64", "kzg-fr-from-digest", "kzg-fr-pow", "kzg-fr-inverse", "kzg-roots-of-unity", "kzg-blob-to-poly", "kzg-bit-reversal", "kzg-domain", "kzg-challenge", "kzg-cell-challenge", "sha512-blocks", "sha512-final", "sha512-update", "sha512-one-shot", "ed25519-expand", "x25519-add", "x25519-sub", "x25519-mul-a24", "x25519-mul", "x25519-invert", "x25519", "x25519-cswap", "ed25519-point-add", "ed25519-point-mul", "ed25519-point-decode"}:
         approved = {"propext", "Quot.sound", "Classical.choice"}
         for line in audit:
             if "AXIOMS PASS " in line:
                 match = re.fullmatch(r"AXIOMS PASS [\w.]+: \[(.*)\]", line)
                 if match is None or set(match[1].split(", ")) != approved:
                     raise ValueError(f"{proof.name} axiom audit lists an unapproved set")
-    if proof.name in {"secp256k1-mod-add", "secp256k1-mod-sub", "secp256k1-mod-mul", "secp256k1-mod-pow", "secp256k1-point-affine", "secp256k1-point-double", "secp256k1-point-add", "secp256k1-point-mul", "secp256k1-public-key", "secp256k1-lift-x", "secp256k1-decompress", "secp256k1-ecdh", "chacha20-aead-decrypt", "chacha20-aead-encrypt", "chacha20-xor", "chacha20-block", "poly1305-blocks", "poly1305", "poly1305-emit", "poly1305-init", "kzg-cell-indices", "bls-fp6-add", "bls-fp6-sub", "bls-fp6-mul-v", "bls-fp2-square", "bls-fp2-mul", "bls-fp2-inverse", "bls-fp2-sqrt", "bls-g1-add-affine", "bls-fp6-inverse", "bls-fp12-inverse", "bls-fp12-mul", "bls-fp12-cyclotomic-square", "bls-fp12-mul-line", "bls-final-exponentiation", "kzg-batch-inverse", "bls-key-cache-fill", "bls-eth-aggregate-pubkeys", "bls-aggregate-keys", "bls-sk-to-pk", "bls-iso-map-g2", "bls-swu-g", "bls-fp12-cyclotomic-pow", "bls-fp12-frobenius", "bls-fp12-square", "bls-fp6-mul", "p256-ecdh", "p256-point-load", "kzg-shift-vals", "bls-fp2-mul-fp", "sha512-init", "kzg-fr-add", "kzg-fr-sub", "kzg-fr-mul", "kzg-fr-canonical", "kzg-fr-to-bytes", "kzg-fr-from-bytes", "kzg-fr-from-u64", "kzg-fr-from-digest", "kzg-fr-pow", "kzg-fr-inverse", "kzg-roots-of-unity", "kzg-blob-to-poly", "kzg-bit-reversal", "kzg-domain", "kzg-challenge", "kzg-cell-challenge", "sha512-blocks", "sha512-final", "sha512-update", "sha512-one-shot", "ed25519-expand", "x25519-add", "x25519-sub", "x25519-mul-a24", "x25519-mul", "x25519-invert", "x25519", "x25519-cswap", "keccak-256", "bls-fp2-sgn0", "ed25519-point-encode", "ed25519-point-double", "ed25519-point-add", "ed25519-point-mul", "ed25519-point-decode", "p256-public-key", "bls-fp6-neg", "bls-g1-mul", "bls-g1-add", "bls-g1-in-subgroup", "bls-g1-decode", "kzg-validate-g1", "bls-key-validate-point", "bls-key-validate", "bls-g1-uncompress", "bls-fp-mul-standard", "bls-fp-add-standard", "bls-fp-sub-standard", "bls-fp-inverse", "bls-g1-affine", "bls-g2-affine", "bls-g2-compress", "bls-psi2", "bls-psi", "bls-g2-double", "bls-g2-add", "bls-g1-compress"}:
+    if proof.name in {"secp256k1-mod-add", "secp256k1-mod-sub", "secp256k1-mod-mul", "secp256k1-mod-pow", "secp256k1-point-affine", "secp256k1-point-double", "secp256k1-point-add", "secp256k1-point-mul", "secp256k1-public-key", "secp256k1-lift-x", "secp256k1-decompress", "secp256k1-ecdh", "chacha20-aead-decrypt", "chacha20-aead-encrypt", "chacha20-xor", "chacha20-block", "poly1305-blocks", "poly1305", "poly1305-emit", "poly1305-init", "kzg-cell-indices", "bls-fp6-add", "bls-fp6-sub", "bls-fp6-mul-v", "bls-fp2-square", "bls-fp2-mul", "bls-fp2-inverse", "bls-fp2-sqrt", "bls-g1-add-affine", "bls-fp6-inverse", "bls-fp12-inverse", "bls-fp12-mul", "bls-fp12-cyclotomic-square", "bls-fp12-mul-line", "bls-final-exponentiation", "kzg-batch-inverse", "bls-key-cache-fill", "bls-eth-aggregate-pubkeys", "bls-aggregate-keys", "bls-sk-to-pk", "bls-iso-map-g2", "bls-swu-g", "bls-fp12-cyclotomic-pow", "bls-fp12-frobenius", "bls-fp12-square", "bls-fp6-mul", "p256-ecdh", "p256-point-load", "kzg-shift-vals", "bls-fp2-mul-fp", "sha512-init", "kzg-fr-add", "kzg-fr-sub", "kzg-fr-mul", "kzg-fr-canonical", "kzg-fr-to-bytes", "kzg-fr-from-bytes", "kzg-fr-from-u64", "kzg-fr-from-digest", "kzg-fr-pow", "kzg-fr-inverse", "kzg-roots-of-unity", "kzg-blob-to-poly", "kzg-bit-reversal", "kzg-domain", "kzg-challenge", "kzg-cell-challenge", "sha512-blocks", "sha512-final", "sha512-update", "sha512-one-shot", "ed25519-expand", "x25519-add", "x25519-sub", "x25519-mul-a24", "x25519-mul", "x25519-invert", "x25519", "x25519-cswap", "keccak-256", "bls-fp2-sgn0", "ed25519-point-encode", "ed25519-point-double", "ed25519-point-add", "ed25519-point-mul", "ed25519-point-decode", "p256-public-key", "bls-fp6-neg", "bls-g1-mul", "bls-g1-add", "bls-g1-in-subgroup", "bls-g1-decode", "kzg-validate-g1", "bls-key-validate-point", "bls-key-validate", "bls-g1-uncompress", "bls-fp-mul-standard", "bls-fp-add-standard", "bls-fp-sub-standard", "bls-fp-inverse", "bls-g1-affine", "bls-g2-affine", "bls-g2-compress", "bls-psi2", "bls-psi", "bls-g2-double", "bls-g2-add", "bls-g2-mul", "bls-g1-compress"}:
         kernel_log = (output / f"{proof.name}-kernel.log").read_text()
         replayed = re.findall(r"^KERNEL PASS ([\w.]+)$", kernel_log, re.MULTILINE)
         if len(replayed) != len(proof.theorems) or set(replayed) != proof.theorems:
@@ -7927,7 +7996,7 @@ def evidence(root, build, output, proof=HMAC):
         header = "Replaying 1 audited declarations and their dependencies in a fresh kernel"
         if lines[::2] != [header] * len(proof.theorems) or lines[1::2] != [f"KERNEL PASS {name}" for name in replayed]:
             raise ValueError(f"{proof.name} fresh kernel replay must contain one run for each ISA")
-    if proof.name in {"secp256k1-mod-add", "secp256k1-mod-sub", "secp256k1-mod-mul", "secp256k1-mod-pow", "secp256k1-point-affine", "secp256k1-point-double", "secp256k1-point-add", "secp256k1-point-mul", "secp256k1-public-key", "secp256k1-lift-x", "secp256k1-decompress", "secp256k1-ecdh", "chacha20-aead-decrypt", "chacha20-aead-encrypt", "chacha20-xor", "chacha20-block", "poly1305-blocks", "poly1305", "poly1305-emit", "poly1305-init", "kzg-cell-indices", "bls-fp6-add", "bls-fp6-sub", "bls-fp6-mul-v", "bls-fp2-square", "bls-fp2-mul", "bls-fp2-inverse", "bls-fp2-sqrt", "bls-g1-add-affine", "bls-fp6-inverse", "bls-fp12-inverse", "bls-fp12-mul", "bls-fp12-cyclotomic-square", "bls-fp12-mul-line", "bls-final-exponentiation", "kzg-batch-inverse", "bls-key-cache-fill", "bls-eth-aggregate-pubkeys", "bls-aggregate-keys", "bls-sk-to-pk", "bls-iso-map-g2", "bls-swu-g", "bls-fp12-cyclotomic-pow", "bls-fp12-frobenius", "bls-fp12-square", "bls-fp6-mul", "p256-ecdh", "p256-point-load", "kzg-shift-vals", "bls-fp2-mul-fp", "sha512-init", "kzg-fr-add", "kzg-fr-sub", "kzg-fr-mul", "kzg-fr-canonical", "kzg-fr-to-bytes", "kzg-fr-from-bytes", "kzg-fr-from-u64", "kzg-fr-from-digest", "kzg-fr-pow", "kzg-fr-inverse", "kzg-roots-of-unity", "kzg-blob-to-poly", "kzg-bit-reversal", "kzg-domain", "kzg-challenge", "kzg-cell-challenge", "sha512-blocks", "sha512-final", "sha512-update", "sha512-one-shot", "ed25519-expand", "x25519-add", "x25519-sub", "x25519-mul-a24", "x25519-mul", "x25519-invert", "x25519", "x25519-cswap", "keccak-256", "bls-fp2-sgn0", "ed25519-point-encode", "ed25519-point-double", "ed25519-point-add", "ed25519-point-mul", "ed25519-point-decode", "bls-fp6-neg", "bls-fp-mul-standard", "bls-fp-add-standard", "bls-fp-sub-standard", "bls-g1-in-subgroup", "bls-g1-decode", "kzg-validate-g1", "bls-key-validate-point", "bls-key-validate", "bls-g1-uncompress", "bls-fp-inverse", "bls-g1-affine", "bls-g2-affine", "bls-g2-compress", "bls-psi2", "bls-psi", "bls-g2-double", "bls-g2-add", "bls-g1-compress"}:
+    if proof.name in {"secp256k1-mod-add", "secp256k1-mod-sub", "secp256k1-mod-mul", "secp256k1-mod-pow", "secp256k1-point-affine", "secp256k1-point-double", "secp256k1-point-add", "secp256k1-point-mul", "secp256k1-public-key", "secp256k1-lift-x", "secp256k1-decompress", "secp256k1-ecdh", "chacha20-aead-decrypt", "chacha20-aead-encrypt", "chacha20-xor", "chacha20-block", "poly1305-blocks", "poly1305", "poly1305-emit", "poly1305-init", "kzg-cell-indices", "bls-fp6-add", "bls-fp6-sub", "bls-fp6-mul-v", "bls-fp2-square", "bls-fp2-mul", "bls-fp2-inverse", "bls-fp2-sqrt", "bls-g1-add-affine", "bls-fp6-inverse", "bls-fp12-inverse", "bls-fp12-mul", "bls-fp12-cyclotomic-square", "bls-fp12-mul-line", "bls-final-exponentiation", "kzg-batch-inverse", "bls-key-cache-fill", "bls-eth-aggregate-pubkeys", "bls-aggregate-keys", "bls-sk-to-pk", "bls-iso-map-g2", "bls-swu-g", "bls-fp12-cyclotomic-pow", "bls-fp12-frobenius", "bls-fp12-square", "bls-fp6-mul", "p256-ecdh", "p256-point-load", "kzg-shift-vals", "bls-fp2-mul-fp", "sha512-init", "kzg-fr-add", "kzg-fr-sub", "kzg-fr-mul", "kzg-fr-canonical", "kzg-fr-to-bytes", "kzg-fr-from-bytes", "kzg-fr-from-u64", "kzg-fr-from-digest", "kzg-fr-pow", "kzg-fr-inverse", "kzg-roots-of-unity", "kzg-blob-to-poly", "kzg-bit-reversal", "kzg-domain", "kzg-challenge", "kzg-cell-challenge", "sha512-blocks", "sha512-final", "sha512-update", "sha512-one-shot", "ed25519-expand", "x25519-add", "x25519-sub", "x25519-mul-a24", "x25519-mul", "x25519-invert", "x25519", "x25519-cswap", "keccak-256", "bls-fp2-sgn0", "ed25519-point-encode", "ed25519-point-double", "ed25519-point-add", "ed25519-point-mul", "ed25519-point-decode", "bls-fp6-neg", "bls-fp-mul-standard", "bls-fp-add-standard", "bls-fp-sub-standard", "bls-g1-in-subgroup", "bls-g1-decode", "kzg-validate-g1", "bls-key-validate-point", "bls-key-validate", "bls-g1-uncompress", "bls-fp-inverse", "bls-g1-affine", "bls-g2-affine", "bls-g2-compress", "bls-psi2", "bls-psi", "bls-g2-double", "bls-g2-add", "bls-g2-mul", "bls-g1-compress"}:
         sail = [line.removeprefix("SAIL CLAIM PASS ") for line in audit if line.startswith("SAIL CLAIM PASS ")]
         rv64 = {name for name in proof.theorems if "RISCV64" in name.split(".")}
         if len(sail) != 1 or set(sail) != rv64:
@@ -8362,7 +8431,7 @@ def evidence(root, build, output, proof=HMAC):
         if json.loads((output / "bls-psi-artifacts.json").read_text()) != json.loads(raw_json(artifacts)):
             raise ValueError("G2 psi artifacts differ from the linked build")
         bridge = bls_psi_test_evidence(output)
-    if proof.name in {"bls-g2-double", "bls-g2-add"}:
+    if proof.name in {"bls-g2-double", "bls-g2-add", "bls-g2-mul"}:
         if json.loads((output / f"{proof.name}-artifacts.json").read_text()) != json.loads(raw_json(artifacts)):
             raise ValueError(f"{proof.name} artifacts differ from the linked build")
         bridge = bls_g2_group_test_evidence(output, proof)
@@ -8684,7 +8753,7 @@ def receipt_fields(root, build, selected_hash, proof=HMAC, replay=None, *, sourc
         receipt.update(bls_psi2_checks())
     if proof.name == "bls-psi":
         receipt.update(bls_psi_checks())
-    if proof.name in {"bls-g2-double", "bls-g2-add"}:
+    if proof.name in {"bls-g2-double", "bls-g2-add", "bls-g2-mul"}:
         receipt.update(bls_g2_group_checks(proof))
     if proof.name == "kzg-cell-indices":
         receipt.update(kzg_cell_indices_checks())
@@ -8726,7 +8795,7 @@ def checked_receipt(root, build, selected, selected_hash, support, proof=HMAC, i
         raise ValueError(f"{proof.name} proof evidence is missing a theorem audit")
     replay = support.get("replay_origin")
     if replay is not None:
-        if proof.name in {"secp256k1-mod-add", "secp256k1-mod-sub", "secp256k1-mod-mul", "secp256k1-mod-pow", "secp256k1-point-affine", "secp256k1-point-double", "secp256k1-point-add", "secp256k1-point-mul", "secp256k1-public-key", "secp256k1-lift-x", "secp256k1-decompress", "secp256k1-ecdh", "chacha20-aead-decrypt", "chacha20-aead-encrypt", "chacha20-xor", "chacha20-block", "poly1305-blocks", "poly1305", "poly1305-emit", "poly1305-init", "kzg-cell-indices", "bls-fp2-mul-fp", "bls-fp6-add", "bls-fp6-sub", "bls-fp6-mul-v", "bls-fp2-square", "bls-fp2-mul", "bls-fp2-inverse", "bls-fp2-sqrt", "bls-g1-add-affine", "bls-fp6-inverse", "bls-fp12-inverse", "bls-fp12-mul", "bls-fp12-cyclotomic-square", "bls-fp12-mul-line", "bls-final-exponentiation", "kzg-batch-inverse", "bls-key-cache-fill", "bls-eth-aggregate-pubkeys", "bls-aggregate-keys", "bls-sk-to-pk", "bls-iso-map-g2", "bls-swu-g", "bls-fp12-cyclotomic-pow", "bls-fp12-frobenius", "bls-fp12-square", "bls-fp6-mul", "p256-ecdh", "p256-point-load", "bls-g1-affine", "bls-g2-affine", "bls-g2-compress", "bls-psi2", "bls-psi", "bls-g2-double", "bls-g2-add", "kzg-shift-vals", "kzg-validate-g1", "bls-key-validate-point", "bls-key-validate", "keccak-256", "kzg-fr-add", "kzg-fr-sub", "kzg-fr-mul", "kzg-fr-canonical", "kzg-fr-to-bytes", "kzg-fr-from-bytes", "kzg-fr-from-u64", "kzg-fr-from-digest", "kzg-fr-pow", "kzg-fr-inverse", "kzg-roots-of-unity", "kzg-blob-to-poly", "kzg-bit-reversal", "kzg-domain", "kzg-challenge", "kzg-cell-challenge", "sha512-blocks", "sha512-final", "sha512-update", "sha512-one-shot", "ed25519-expand", "x25519-sub", "x25519-mul-a24", "x25519-mul", "x25519-invert", "x25519", "x25519-cswap", "ed25519-point-mul", "ed25519-point-decode", "ed25519-public-key", "ed25519-hash", "ed25519-sign", "ed25519-verify"}:
+        if proof.name in {"secp256k1-mod-add", "secp256k1-mod-sub", "secp256k1-mod-mul", "secp256k1-mod-pow", "secp256k1-point-affine", "secp256k1-point-double", "secp256k1-point-add", "secp256k1-point-mul", "secp256k1-public-key", "secp256k1-lift-x", "secp256k1-decompress", "secp256k1-ecdh", "chacha20-aead-decrypt", "chacha20-aead-encrypt", "chacha20-xor", "chacha20-block", "poly1305-blocks", "poly1305", "poly1305-emit", "poly1305-init", "kzg-cell-indices", "bls-fp2-mul-fp", "bls-fp6-add", "bls-fp6-sub", "bls-fp6-mul-v", "bls-fp2-square", "bls-fp2-mul", "bls-fp2-inverse", "bls-fp2-sqrt", "bls-g1-add-affine", "bls-fp6-inverse", "bls-fp12-inverse", "bls-fp12-mul", "bls-fp12-cyclotomic-square", "bls-fp12-mul-line", "bls-final-exponentiation", "kzg-batch-inverse", "bls-key-cache-fill", "bls-eth-aggregate-pubkeys", "bls-aggregate-keys", "bls-sk-to-pk", "bls-iso-map-g2", "bls-swu-g", "bls-fp12-cyclotomic-pow", "bls-fp12-frobenius", "bls-fp12-square", "bls-fp6-mul", "p256-ecdh", "p256-point-load", "bls-g1-affine", "bls-g2-affine", "bls-g2-compress", "bls-psi2", "bls-psi", "bls-g2-double", "bls-g2-add", "bls-g2-mul", "kzg-shift-vals", "kzg-validate-g1", "bls-key-validate-point", "bls-key-validate", "keccak-256", "kzg-fr-add", "kzg-fr-sub", "kzg-fr-mul", "kzg-fr-canonical", "kzg-fr-to-bytes", "kzg-fr-from-bytes", "kzg-fr-from-u64", "kzg-fr-from-digest", "kzg-fr-pow", "kzg-fr-inverse", "kzg-roots-of-unity", "kzg-blob-to-poly", "kzg-bit-reversal", "kzg-domain", "kzg-challenge", "kzg-cell-challenge", "sha512-blocks", "sha512-final", "sha512-update", "sha512-one-shot", "ed25519-expand", "x25519-sub", "x25519-mul-a24", "x25519-mul", "x25519-invert", "x25519", "x25519-cswap", "ed25519-point-mul", "ed25519-point-decode", "ed25519-public-key", "ed25519-hash", "ed25519-sign", "ed25519-verify"}:
             raise ValueError(f"{proof.name} requires fresh kernel replay for this build")
         identity, scope, scope_v2 = replay_keys(root, proof, build)
         replay_evidence.verify(replay, proof.name, identity, index or {}, scope, scope_v2)
@@ -8795,7 +8864,7 @@ def checked_receipt(root, build, selected, selected_hash, support, proof=HMAC, i
                    tuple(bls_g2_affine_checks()) if proof.name == "bls-g2-affine" else
                    tuple(bls_g2_compress_checks()) if proof.name == "bls-g2-compress" else
                    tuple(bls_psi_checks()) if proof.name == "bls-psi" else
-                   tuple(bls_g2_group_checks(proof)) if proof.name in {"bls-g2-double", "bls-g2-add"} else
+                   tuple(bls_g2_group_checks(proof)) if proof.name in {"bls-g2-double", "bls-g2-add", "bls-g2-mul"} else
                    tuple(bls_psi2_checks()) if proof.name == "bls-psi2" else
                    tuple(kzg_cell_indices_checks()) if proof.name == "kzg-cell-indices" else
                    tuple(kzg_validate_g1_checks(root)) if proof.name == "kzg-validate-g1" else
@@ -8822,7 +8891,7 @@ def validate_receipt(root, build, result, proof=HMAC, *, sources=None):
     pin = result.get("expected_manifest_sha256")
     if not isinstance(pin, str) or re.fullmatch(r"[a-f0-9]{64}", pin) is None:
         raise ValueError(f"{proof.name} proof receipt lacks the external pin")
-    if proof.name in {"p256-ecdh", "p256-point-load", "chacha20-aead-decrypt", "chacha20-aead-encrypt", "chacha20-xor", "chacha20-block", "poly1305-blocks", "poly1305", "poly1305-emit", "poly1305-init", "keccak-256", "ed25519-sign", "ed25519-verify", "kzg-cell-indices", "bls-psi", "bls-g2-double", "bls-g2-add"} and "replay_origin" in result:
+    if proof.name in {"p256-ecdh", "p256-point-load", "chacha20-aead-decrypt", "chacha20-aead-encrypt", "chacha20-xor", "chacha20-block", "poly1305-blocks", "poly1305", "poly1305-emit", "poly1305-init", "keccak-256", "ed25519-sign", "ed25519-verify", "kzg-cell-indices", "bls-psi", "bls-g2-double", "bls-g2-add", "bls-g2-mul"} and "replay_origin" in result:
         raise ValueError(f"{proof.name} requires fresh kernel replay for this build")
     if result != receipt_fields(root, build, pin, proof, result.get("replay_origin"), sources=sources):
         raise ValueError(f"{proof.name} proof receipt does not match this build")
@@ -9029,16 +9098,16 @@ def main():
         if not all((args.candidate, args.evidence, args.build, args.output, args.trusted_manifest, args.trusted_sha256)):
             parser.error("verify requires the candidate, external pin, CI evidence, build and receipt output")
         root = args.candidate.resolve()
-        if proof.name in {"secp256k1-mod-add", "secp256k1-mod-sub", "secp256k1-mod-mul", "secp256k1-mod-pow", "secp256k1-point-affine", "secp256k1-point-double", "secp256k1-point-add", "secp256k1-point-mul", "secp256k1-public-key", "secp256k1-lift-x", "secp256k1-decompress", "secp256k1-ecdh", "chacha20-aead-decrypt", "chacha20-aead-encrypt", "chacha20-xor", "chacha20-block", "poly1305-blocks", "poly1305", "poly1305-emit", "poly1305-init", "ed25519-sign", "ed25519-verify", "kzg-shift-vals", "bls-g1-affine", "bls-g2-affine", "bls-g2-compress", "bls-psi2", "bls-psi", "bls-g2-double", "bls-g2-add"} and (
+        if proof.name in {"secp256k1-mod-add", "secp256k1-mod-sub", "secp256k1-mod-mul", "secp256k1-mod-pow", "secp256k1-point-affine", "secp256k1-point-double", "secp256k1-point-add", "secp256k1-point-mul", "secp256k1-public-key", "secp256k1-lift-x", "secp256k1-decompress", "secp256k1-ecdh", "chacha20-aead-decrypt", "chacha20-aead-encrypt", "chacha20-xor", "chacha20-block", "poly1305-blocks", "poly1305", "poly1305-emit", "poly1305-init", "ed25519-sign", "ed25519-verify", "kzg-shift-vals", "bls-g1-affine", "bls-g2-affine", "bls-g2-compress", "bls-psi2", "bls-psi", "bls-g2-double", "bls-g2-add", "bls-g2-mul"} and (
                 root == ROOT or args.trusted_manifest.resolve().is_relative_to(root)):
             parser.error(f"{proof.name} verification requires a separate verifier and external manifest")
         selected = validate_manifest(root, args.trusted_manifest.read_bytes(), args.trusted_sha256, proof)
         support = json.loads((args.evidence / proof.support).read_text())
-        if proof.name in {"secp256k1-mod-add", "secp256k1-mod-sub", "secp256k1-mod-mul", "secp256k1-mod-pow", "secp256k1-point-affine", "secp256k1-point-double", "secp256k1-point-add", "secp256k1-point-mul", "secp256k1-public-key", "secp256k1-lift-x", "secp256k1-decompress", "secp256k1-ecdh", "chacha20-aead-decrypt", "chacha20-aead-encrypt", "chacha20-xor", "chacha20-block", "poly1305-blocks", "poly1305", "poly1305-emit", "poly1305-init", "kzg-cell-indices", "bls-fp6-add", "bls-fp6-sub", "bls-fp6-mul-v", "bls-fp2-square", "bls-fp2-mul", "bls-fp2-inverse", "bls-fp2-sqrt", "bls-g1-add-affine", "bls-fp6-inverse", "bls-fp12-inverse", "bls-fp12-mul", "bls-fp12-cyclotomic-square", "bls-fp12-mul-line", "bls-final-exponentiation", "kzg-batch-inverse", "bls-key-cache-fill", "bls-eth-aggregate-pubkeys", "bls-aggregate-keys", "bls-sk-to-pk", "bls-iso-map-g2", "bls-swu-g", "bls-fp12-cyclotomic-pow", "bls-fp12-frobenius", "bls-fp12-square", "bls-fp6-mul", "p256-ecdh", "p256-point-load", "bls-g1-affine", "bls-g2-affine", "bls-g2-compress", "bls-psi2", "bls-psi", "bls-g2-double", "bls-g2-add", "kzg-shift-vals", "bls-fp2-mul-fp", "kzg-validate-g1", "bls-key-validate-point", "bls-key-validate"} and support != json.loads(raw_json(evidence(root, args.build, args.evidence, proof))):
+        if proof.name in {"secp256k1-mod-add", "secp256k1-mod-sub", "secp256k1-mod-mul", "secp256k1-mod-pow", "secp256k1-point-affine", "secp256k1-point-double", "secp256k1-point-add", "secp256k1-point-mul", "secp256k1-public-key", "secp256k1-lift-x", "secp256k1-decompress", "secp256k1-ecdh", "chacha20-aead-decrypt", "chacha20-aead-encrypt", "chacha20-xor", "chacha20-block", "poly1305-blocks", "poly1305", "poly1305-emit", "poly1305-init", "kzg-cell-indices", "bls-fp6-add", "bls-fp6-sub", "bls-fp6-mul-v", "bls-fp2-square", "bls-fp2-mul", "bls-fp2-inverse", "bls-fp2-sqrt", "bls-g1-add-affine", "bls-fp6-inverse", "bls-fp12-inverse", "bls-fp12-mul", "bls-fp12-cyclotomic-square", "bls-fp12-mul-line", "bls-final-exponentiation", "kzg-batch-inverse", "bls-key-cache-fill", "bls-eth-aggregate-pubkeys", "bls-aggregate-keys", "bls-sk-to-pk", "bls-iso-map-g2", "bls-swu-g", "bls-fp12-cyclotomic-pow", "bls-fp12-frobenius", "bls-fp12-square", "bls-fp6-mul", "p256-ecdh", "p256-point-load", "bls-g1-affine", "bls-g2-affine", "bls-g2-compress", "bls-psi2", "bls-psi", "bls-g2-double", "bls-g2-add", "bls-g2-mul", "kzg-shift-vals", "bls-fp2-mul-fp", "kzg-validate-g1", "bls-key-validate-point", "bls-key-validate"} and support != json.loads(raw_json(evidence(root, args.build, args.evidence, proof))):
             raise ValueError(f"{proof.name} supporting evidence differs from its audit, kernel and native logs")
         index = None
         if isinstance(support, dict) and support.get("replay_origin") is not None:
-            if proof.name in {"secp256k1-mod-add", "secp256k1-mod-sub", "secp256k1-mod-mul", "secp256k1-mod-pow", "secp256k1-point-affine", "secp256k1-point-double", "secp256k1-point-add", "secp256k1-point-mul", "secp256k1-public-key", "secp256k1-lift-x", "secp256k1-decompress", "secp256k1-ecdh", "chacha20-aead-decrypt", "chacha20-aead-encrypt", "chacha20-xor", "chacha20-block", "poly1305-blocks", "poly1305", "poly1305-emit", "poly1305-init", "kzg-cell-indices", "bls-fp2-mul-fp", "bls-fp6-add", "bls-fp6-sub", "bls-fp6-mul-v", "bls-fp2-square", "bls-fp2-mul", "bls-fp2-inverse", "bls-fp2-sqrt", "bls-g1-add-affine", "bls-fp6-inverse", "bls-fp12-inverse", "bls-fp12-mul", "bls-fp12-cyclotomic-square", "bls-fp12-mul-line", "bls-final-exponentiation", "kzg-batch-inverse", "bls-key-cache-fill", "bls-eth-aggregate-pubkeys", "bls-aggregate-keys", "bls-sk-to-pk", "bls-iso-map-g2", "bls-swu-g", "bls-fp12-cyclotomic-pow", "bls-fp12-frobenius", "bls-fp12-square", "bls-fp6-mul", "p256-ecdh", "p256-point-load", "bls-g1-affine", "bls-g2-affine", "bls-g2-compress", "bls-psi2", "bls-psi", "bls-g2-double", "bls-g2-add", "kzg-shift-vals", "kzg-validate-g1", "bls-key-validate-point", "bls-key-validate", "keccak-256", "kzg-fr-add", "kzg-fr-sub", "kzg-fr-mul", "kzg-fr-canonical", "kzg-fr-to-bytes", "kzg-fr-from-bytes", "kzg-fr-from-u64", "kzg-fr-from-digest", "kzg-fr-pow", "kzg-fr-inverse", "kzg-roots-of-unity", "kzg-blob-to-poly", "kzg-bit-reversal", "kzg-domain", "kzg-challenge", "kzg-cell-challenge", "sha512-blocks", "sha512-final", "sha512-update", "sha512-one-shot", "ed25519-expand", "x25519-sub", "x25519-mul-a24", "x25519-mul", "x25519-invert", "x25519", "x25519-cswap", "ed25519-point-mul", "ed25519-point-decode", "ed25519-public-key", "ed25519-hash", "ed25519-sign", "ed25519-verify"}:
+            if proof.name in {"secp256k1-mod-add", "secp256k1-mod-sub", "secp256k1-mod-mul", "secp256k1-mod-pow", "secp256k1-point-affine", "secp256k1-point-double", "secp256k1-point-add", "secp256k1-point-mul", "secp256k1-public-key", "secp256k1-lift-x", "secp256k1-decompress", "secp256k1-ecdh", "chacha20-aead-decrypt", "chacha20-aead-encrypt", "chacha20-xor", "chacha20-block", "poly1305-blocks", "poly1305", "poly1305-emit", "poly1305-init", "kzg-cell-indices", "bls-fp2-mul-fp", "bls-fp6-add", "bls-fp6-sub", "bls-fp6-mul-v", "bls-fp2-square", "bls-fp2-mul", "bls-fp2-inverse", "bls-fp2-sqrt", "bls-g1-add-affine", "bls-fp6-inverse", "bls-fp12-inverse", "bls-fp12-mul", "bls-fp12-cyclotomic-square", "bls-fp12-mul-line", "bls-final-exponentiation", "kzg-batch-inverse", "bls-key-cache-fill", "bls-eth-aggregate-pubkeys", "bls-aggregate-keys", "bls-sk-to-pk", "bls-iso-map-g2", "bls-swu-g", "bls-fp12-cyclotomic-pow", "bls-fp12-frobenius", "bls-fp12-square", "bls-fp6-mul", "p256-ecdh", "p256-point-load", "bls-g1-affine", "bls-g2-affine", "bls-g2-compress", "bls-psi2", "bls-psi", "bls-g2-double", "bls-g2-add", "bls-g2-mul", "kzg-shift-vals", "kzg-validate-g1", "bls-key-validate-point", "bls-key-validate", "keccak-256", "kzg-fr-add", "kzg-fr-sub", "kzg-fr-mul", "kzg-fr-canonical", "kzg-fr-to-bytes", "kzg-fr-from-bytes", "kzg-fr-from-u64", "kzg-fr-from-digest", "kzg-fr-pow", "kzg-fr-inverse", "kzg-roots-of-unity", "kzg-blob-to-poly", "kzg-bit-reversal", "kzg-domain", "kzg-challenge", "kzg-cell-challenge", "sha512-blocks", "sha512-final", "sha512-update", "sha512-one-shot", "ed25519-expand", "x25519-sub", "x25519-mul-a24", "x25519-mul", "x25519-invert", "x25519", "x25519-cswap", "ed25519-point-mul", "ed25519-point-decode", "ed25519-public-key", "ed25519-hash", "ed25519-sign", "ed25519-verify"}:
                 raise ValueError(f"{proof.name} requires fresh kernel replay for this build")
             index = json.loads(Path(os.environ["VERIFIED_REPLAY_INDEX"]).read_bytes())
         elif proof.name in {"sha512-init", "kzg-fr-add", "kzg-fr-sub", "kzg-fr-mul", "kzg-fr-canonical", "kzg-fr-to-bytes", "kzg-fr-from-bytes", "kzg-fr-from-u64", "kzg-fr-from-digest", "kzg-fr-pow", "kzg-fr-inverse", "kzg-roots-of-unity", "kzg-blob-to-poly", "kzg-bit-reversal", "kzg-domain", "kzg-challenge", "kzg-cell-challenge", "sha512-blocks", "sha512-final", "sha512-update", "sha512-one-shot", "ed25519-expand", "keccak-256", "x25519-add", "x25519-sub", "x25519-mul-a24", "x25519-mul", "x25519-invert", "x25519", "x25519-cswap", "ed25519-point-add", "ed25519-point-mul", "ed25519-point-decode", "ed25519-public-key", "ed25519-hash", "ed25519-sign", "ed25519-verify"} and support != evidence(root, args.build, args.evidence, proof):
@@ -9132,7 +9201,7 @@ def main():
             fresh_bls_psi2_replay(root, args.build, selected["expected_statement"], args.evidence, support)
         if proof.name == "bls-psi":
             fresh_bls_psi_replay(root, args.build, selected["expected_statement"], args.evidence, support)
-        if proof.name in {"bls-g2-double", "bls-g2-add"}:
+        if proof.name in {"bls-g2-double", "bls-g2-add", "bls-g2-mul"}:
             fresh_bls_g2_group_replay(proof, root, args.build, selected["expected_statement"], args.evidence, support)
         if proof.name in {"sha512-update", "sha512-one-shot"}:
             fresh_sha512_stream_audit(root, selected["expected_statement"], proof, replay=True)
@@ -9170,7 +9239,7 @@ def main():
 
     build = ROOT / "build"
     output = build / "verification"
-    if proof.name in {"secp256k1-mod-add", "secp256k1-mod-sub", "secp256k1-mod-mul", "secp256k1-mod-pow", "secp256k1-point-affine", "secp256k1-point-double", "secp256k1-point-add", "secp256k1-point-mul", "secp256k1-public-key", "secp256k1-lift-x", "secp256k1-decompress", "secp256k1-ecdh", "chacha20-aead-decrypt", "chacha20-aead-encrypt", "chacha20-xor", "chacha20-block", "poly1305-emit", "poly1305-blocks", "poly1305", "bls-g2-compress", "bls-psi2", "bls-psi", "bls-g2-double", "bls-g2-add"}:
+    if proof.name in {"secp256k1-mod-add", "secp256k1-mod-sub", "secp256k1-mod-mul", "secp256k1-mod-pow", "secp256k1-point-affine", "secp256k1-point-double", "secp256k1-point-add", "secp256k1-point-mul", "secp256k1-public-key", "secp256k1-lift-x", "secp256k1-decompress", "secp256k1-ecdh", "chacha20-aead-decrypt", "chacha20-aead-encrypt", "chacha20-xor", "chacha20-block", "poly1305-emit", "poly1305-blocks", "poly1305", "bls-g2-compress", "bls-psi2", "bls-psi", "bls-g2-double", "bls-g2-add", "bls-g2-mul"}:
         build = args.build or build
         output = args.evidence or build / "verification"
     output.mkdir(parents=True, exist_ok=True)
@@ -9197,7 +9266,7 @@ def main():
             # The approved replay identity includes the exact Lake package pins.
             # This runner reads only the vendored sources and current binaries.
             check_dependencies(ROOT, check_package_checkouts=False)
-            if proof.name in {"secp256k1-mod-add", "secp256k1-mod-sub", "secp256k1-mod-mul", "secp256k1-mod-pow", "secp256k1-point-affine", "secp256k1-point-double", "secp256k1-point-add", "secp256k1-point-mul", "secp256k1-public-key", "secp256k1-lift-x", "secp256k1-decompress", "secp256k1-ecdh", "chacha20-aead-decrypt", "chacha20-aead-encrypt", "chacha20-xor", "chacha20-block", "poly1305-blocks", "poly1305", "poly1305-emit", "poly1305-init", "kzg-cell-indices", "bls-fp2-mul-fp", "bls-fp6-add", "bls-fp6-sub", "bls-fp6-mul-v", "bls-fp2-square", "bls-fp2-mul", "bls-fp2-inverse", "bls-fp2-sqrt", "bls-g1-add-affine", "bls-fp6-inverse", "bls-fp12-inverse", "bls-fp12-mul", "bls-fp12-cyclotomic-square", "bls-fp12-mul-line", "bls-final-exponentiation", "kzg-batch-inverse", "bls-key-cache-fill", "bls-eth-aggregate-pubkeys", "bls-aggregate-keys", "bls-sk-to-pk", "bls-iso-map-g2", "bls-swu-g", "bls-fp12-cyclotomic-pow", "bls-fp12-frobenius", "bls-fp12-square", "bls-fp6-mul", "p256-ecdh", "p256-point-load", "bls-g1-affine", "bls-g2-affine", "bls-g2-compress", "bls-psi2", "bls-psi", "bls-g2-double", "bls-g2-add", "kzg-shift-vals", "kzg-validate-g1", "bls-key-validate-point", "bls-key-validate", "keccak-256", "kzg-fr-add", "kzg-fr-sub", "kzg-fr-mul", "kzg-fr-canonical", "kzg-fr-to-bytes", "kzg-fr-from-bytes", "kzg-fr-from-u64", "kzg-fr-from-digest", "kzg-fr-pow", "kzg-fr-inverse", "kzg-roots-of-unity", "kzg-blob-to-poly", "kzg-bit-reversal", "kzg-domain", "kzg-challenge", "kzg-cell-challenge", "sha512-blocks", "sha512-final", "sha512-update", "sha512-one-shot", "ed25519-expand", "x25519-sub", "x25519-mul-a24", "x25519-mul", "x25519-invert", "x25519", "x25519-cswap", "ed25519-point-mul", "ed25519-point-decode", "ed25519-public-key", "ed25519-hash", "ed25519-sign", "ed25519-verify"}:
+            if proof.name in {"secp256k1-mod-add", "secp256k1-mod-sub", "secp256k1-mod-mul", "secp256k1-mod-pow", "secp256k1-point-affine", "secp256k1-point-double", "secp256k1-point-add", "secp256k1-point-mul", "secp256k1-public-key", "secp256k1-lift-x", "secp256k1-decompress", "secp256k1-ecdh", "chacha20-aead-decrypt", "chacha20-aead-encrypt", "chacha20-xor", "chacha20-block", "poly1305-blocks", "poly1305", "poly1305-emit", "poly1305-init", "kzg-cell-indices", "bls-fp2-mul-fp", "bls-fp6-add", "bls-fp6-sub", "bls-fp6-mul-v", "bls-fp2-square", "bls-fp2-mul", "bls-fp2-inverse", "bls-fp2-sqrt", "bls-g1-add-affine", "bls-fp6-inverse", "bls-fp12-inverse", "bls-fp12-mul", "bls-fp12-cyclotomic-square", "bls-fp12-mul-line", "bls-final-exponentiation", "kzg-batch-inverse", "bls-key-cache-fill", "bls-eth-aggregate-pubkeys", "bls-aggregate-keys", "bls-sk-to-pk", "bls-iso-map-g2", "bls-swu-g", "bls-fp12-cyclotomic-pow", "bls-fp12-frobenius", "bls-fp12-square", "bls-fp6-mul", "p256-ecdh", "p256-point-load", "bls-g1-affine", "bls-g2-affine", "bls-g2-compress", "bls-psi2", "bls-psi", "bls-g2-double", "bls-g2-add", "bls-g2-mul", "kzg-shift-vals", "kzg-validate-g1", "bls-key-validate-point", "bls-key-validate", "keccak-256", "kzg-fr-add", "kzg-fr-sub", "kzg-fr-mul", "kzg-fr-canonical", "kzg-fr-to-bytes", "kzg-fr-from-bytes", "kzg-fr-from-u64", "kzg-fr-from-digest", "kzg-fr-pow", "kzg-fr-inverse", "kzg-roots-of-unity", "kzg-blob-to-poly", "kzg-bit-reversal", "kzg-domain", "kzg-challenge", "kzg-cell-challenge", "sha512-blocks", "sha512-final", "sha512-update", "sha512-one-shot", "ed25519-expand", "x25519-sub", "x25519-mul-a24", "x25519-mul", "x25519-invert", "x25519", "x25519-cswap", "ed25519-point-mul", "ed25519-point-decode", "ed25519-public-key", "ed25519-hash", "ed25519-sign", "ed25519-verify"}:
                 raise ValueError(f"{proof.name} requires fresh kernel replay for this build")
             replay = json.loads(replay_path.read_bytes())
             index = json.loads((build / replay_evidence.BASELINE).read_bytes())
@@ -9210,12 +9279,12 @@ def main():
             identity = proof.name.replace("-", "_") if proof.module == "Curve25519Sub" else proof.module or proof.namespace
             expected = output / f"ExternallyPinnedExpected{identity}.lean"
             expected.write_text(selected["expected_statement"])
-            lean_options = ["--tstack=400000"] if proof.name in {"secp256k1-mod-add", "secp256k1-mod-sub", "secp256k1-mod-mul", "secp256k1-mod-pow", "secp256k1-point-affine", "secp256k1-point-double", "secp256k1-point-add", "secp256k1-point-mul", "secp256k1-public-key", "secp256k1-lift-x", "secp256k1-decompress", "secp256k1-ecdh", "chacha20-aead-decrypt", "chacha20-aead-encrypt", "chacha20-xor", "chacha20-block", "kzg-cell-indices", "bls-g1-in-subgroup", "bls-g1-decode", "kzg-validate-g1", "bls-key-validate-point", "bls-key-validate", "bls-g1-uncompress", "bls-g1-affine", "bls-g2-affine", "bls-g2-compress", "bls-psi2", "bls-psi", "bls-g2-double", "bls-g2-add", "bls-g1-compress", "bls-fp2-add", "bls-fp2-sub", "bls-fp2-mul-nr", "bls-fp2-mul-fp", "bls-fp6-add", "bls-fp6-sub", "bls-fp6-mul-v", "bls-fp2-square", "bls-fp2-mul", "bls-fp2-inverse", "bls-fp2-sqrt", "bls-g1-add-affine", "bls-fp6-inverse", "bls-fp12-inverse", "bls-fp12-mul", "bls-fp12-cyclotomic-square", "bls-fp12-mul-line", "bls-final-exponentiation", "kzg-batch-inverse", "bls-key-cache-fill", "bls-eth-aggregate-pubkeys", "bls-aggregate-keys", "bls-sk-to-pk", "bls-iso-map-g2", "bls-swu-g", "bls-fp12-cyclotomic-pow", "bls-fp12-frobenius", "bls-fp12-square", "bls-fp6-mul", "p256-ecdh", "p256-point-load", "kzg-shift-vals", "bls-fp2-neg", "ed25519-point-mul", "ed25519-point-decode", "ed25519-public-key", "ed25519-hash", "ed25519-sign", "ed25519-verify", "kzg-fr-to-bytes", "kzg-fr-from-bytes", "kzg-fr-from-u64", "kzg-fr-from-digest", "kzg-fr-pow", "kzg-fr-inverse", "kzg-roots-of-unity", "kzg-blob-to-poly", "kzg-bit-reversal", "kzg-domain", "kzg-challenge", "kzg-cell-challenge"} else []
+            lean_options = ["--tstack=400000"] if proof.name in {"secp256k1-mod-add", "secp256k1-mod-sub", "secp256k1-mod-mul", "secp256k1-mod-pow", "secp256k1-point-affine", "secp256k1-point-double", "secp256k1-point-add", "secp256k1-point-mul", "secp256k1-public-key", "secp256k1-lift-x", "secp256k1-decompress", "secp256k1-ecdh", "chacha20-aead-decrypt", "chacha20-aead-encrypt", "chacha20-xor", "chacha20-block", "kzg-cell-indices", "bls-g1-in-subgroup", "bls-g1-decode", "kzg-validate-g1", "bls-key-validate-point", "bls-key-validate", "bls-g1-uncompress", "bls-g1-affine", "bls-g2-affine", "bls-g2-compress", "bls-psi2", "bls-psi", "bls-g2-double", "bls-g2-add", "bls-g2-mul", "bls-g1-compress", "bls-fp2-add", "bls-fp2-sub", "bls-fp2-mul-nr", "bls-fp2-mul-fp", "bls-fp6-add", "bls-fp6-sub", "bls-fp6-mul-v", "bls-fp2-square", "bls-fp2-mul", "bls-fp2-inverse", "bls-fp2-sqrt", "bls-g1-add-affine", "bls-fp6-inverse", "bls-fp12-inverse", "bls-fp12-mul", "bls-fp12-cyclotomic-square", "bls-fp12-mul-line", "bls-final-exponentiation", "kzg-batch-inverse", "bls-key-cache-fill", "bls-eth-aggregate-pubkeys", "bls-aggregate-keys", "bls-sk-to-pk", "bls-iso-map-g2", "bls-swu-g", "bls-fp12-cyclotomic-pow", "bls-fp12-frobenius", "bls-fp12-square", "bls-fp6-mul", "p256-ecdh", "p256-point-load", "kzg-shift-vals", "bls-fp2-neg", "ed25519-point-mul", "ed25519-point-decode", "ed25519-public-key", "ed25519-hash", "ed25519-sign", "ed25519-verify", "kzg-fr-to-bytes", "kzg-fr-from-bytes", "kzg-fr-from-u64", "kzg-fr-from-digest", "kzg-fr-pow", "kzg-fr-inverse", "kzg-roots-of-unity", "kzg-blob-to-poly", "kzg-bit-reversal", "kzg-domain", "kzg-challenge", "kzg-cell-challenge"} else []
             if proof.name in {"secp256k1-mod-add", "secp256k1-mod-sub", "secp256k1-mod-mul", "secp256k1-mod-pow", "secp256k1-point-affine", "secp256k1-point-double", "secp256k1-point-add", "secp256k1-point-mul", "secp256k1-public-key", "secp256k1-lift-x", "secp256k1-decompress", "secp256k1-ecdh"}:
                 lean_options.append("--trust=0")
             subprocess.run(["lake", "env", "lean", *lean_options, expected], cwd=ROOT, check=True)
             support = json.loads((output / proof.support).read_text())
-            if proof.name in {"secp256k1-mod-add", "secp256k1-mod-sub", "secp256k1-mod-mul", "secp256k1-mod-pow", "secp256k1-point-affine", "secp256k1-point-double", "secp256k1-point-add", "secp256k1-point-mul", "secp256k1-public-key", "secp256k1-lift-x", "secp256k1-decompress", "secp256k1-ecdh", "chacha20-aead-decrypt", "chacha20-aead-encrypt", "chacha20-xor", "chacha20-block", "poly1305-blocks", "poly1305", "poly1305-emit", "poly1305-init", "kzg-cell-indices", "bls-fp6-add", "bls-fp6-sub", "bls-fp6-mul-v", "bls-fp2-square", "bls-fp2-mul", "bls-fp2-inverse", "bls-fp2-sqrt", "bls-g1-add-affine", "bls-fp6-inverse", "bls-fp12-inverse", "bls-fp12-mul", "bls-fp12-cyclotomic-square", "bls-fp12-mul-line", "bls-final-exponentiation", "kzg-batch-inverse", "bls-key-cache-fill", "bls-eth-aggregate-pubkeys", "bls-aggregate-keys", "bls-sk-to-pk", "bls-iso-map-g2", "bls-swu-g", "bls-fp12-cyclotomic-pow", "bls-fp12-frobenius", "bls-fp12-square", "bls-fp6-mul", "p256-ecdh", "p256-point-load", "bls-g1-affine", "bls-g2-affine", "bls-g2-compress", "bls-psi2", "bls-psi", "bls-g2-double", "bls-g2-add", "kzg-shift-vals", "bls-fp2-mul-fp", "kzg-validate-g1", "bls-key-validate-point", "bls-key-validate"} and support != json.loads(raw_json(evidence(ROOT, build, output, proof))):
+            if proof.name in {"secp256k1-mod-add", "secp256k1-mod-sub", "secp256k1-mod-mul", "secp256k1-mod-pow", "secp256k1-point-affine", "secp256k1-point-double", "secp256k1-point-add", "secp256k1-point-mul", "secp256k1-public-key", "secp256k1-lift-x", "secp256k1-decompress", "secp256k1-ecdh", "chacha20-aead-decrypt", "chacha20-aead-encrypt", "chacha20-xor", "chacha20-block", "poly1305-blocks", "poly1305", "poly1305-emit", "poly1305-init", "kzg-cell-indices", "bls-fp6-add", "bls-fp6-sub", "bls-fp6-mul-v", "bls-fp2-square", "bls-fp2-mul", "bls-fp2-inverse", "bls-fp2-sqrt", "bls-g1-add-affine", "bls-fp6-inverse", "bls-fp12-inverse", "bls-fp12-mul", "bls-fp12-cyclotomic-square", "bls-fp12-mul-line", "bls-final-exponentiation", "kzg-batch-inverse", "bls-key-cache-fill", "bls-eth-aggregate-pubkeys", "bls-aggregate-keys", "bls-sk-to-pk", "bls-iso-map-g2", "bls-swu-g", "bls-fp12-cyclotomic-pow", "bls-fp12-frobenius", "bls-fp12-square", "bls-fp6-mul", "p256-ecdh", "p256-point-load", "bls-g1-affine", "bls-g2-affine", "bls-g2-compress", "bls-psi2", "bls-psi", "bls-g2-double", "bls-g2-add", "bls-g2-mul", "kzg-shift-vals", "bls-fp2-mul-fp", "kzg-validate-g1", "bls-key-validate-point", "bls-key-validate"} and support != json.loads(raw_json(evidence(ROOT, build, output, proof))):
                 raise ValueError(f"{proof.name} supporting evidence differs from its audit, kernel and native logs")
             if proof.name in {"keccak-256", "sha512-init", "kzg-fr-add", "kzg-fr-sub", "kzg-fr-mul", "kzg-fr-canonical", "kzg-fr-to-bytes", "kzg-fr-from-bytes", "kzg-fr-from-u64", "kzg-fr-from-digest", "kzg-fr-pow", "kzg-fr-inverse", "kzg-roots-of-unity", "kzg-blob-to-poly", "kzg-bit-reversal", "kzg-domain", "kzg-challenge", "kzg-cell-challenge", "sha512-blocks", "sha512-final", "sha512-update", "sha512-one-shot", "ed25519-expand", "x25519-add", "x25519-sub", "x25519-mul-a24", "x25519-mul", "x25519-invert", "x25519", "x25519-cswap", "ed25519-point-add", "ed25519-point-mul", "ed25519-point-decode", "ed25519-public-key", "ed25519-hash", "ed25519-sign", "ed25519-verify"} and support != evidence(ROOT, build, output, proof):
                 raise ValueError(f"{proof.name} supporting evidence differs from the audit and replay logs")
@@ -9306,7 +9375,7 @@ def main():
                 fresh_bls_psi2_replay(ROOT, build, selected["expected_statement"], output, support)
             if proof.name == "bls-psi":
                 fresh_bls_psi_replay(ROOT, build, selected["expected_statement"], output, support)
-            if proof.name in {"bls-g2-double", "bls-g2-add"}:
+            if proof.name in {"bls-g2-double", "bls-g2-add", "bls-g2-mul"}:
                 fresh_bls_g2_group_replay(proof, ROOT, build, selected["expected_statement"], output, support)
             if proof.name in {"sha512-update", "sha512-one-shot"}:
                 fresh_sha512_stream_audit(ROOT, selected["expected_statement"], proof, replay=False)

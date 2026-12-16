@@ -32,7 +32,7 @@ CALLS = (square, square, square, add, square, sub, sub, add, add, add, square,
          sub, sub, sub, mul, add, add, add, sub, add, mul)
 CALLERS = {
     "crypto_bls_g2_add": {"arm64": 1268, "x86_64": 1883, "riscv64": 720},
-    "crypto_bls_g2_mul": {"arm64": 748, "x86_64": 1994, "riscv64": 396},
+    "crypto_bls_g2_mul": {"arm64": 576, "x86_64": 1105, "riscv64": 290},
     "crypto_bls_clear_cofactor": {"arm64": 244, "x86_64": 310, "riscv64": 220},
 }
 SUFFIX = bytes.fromhex("0100")

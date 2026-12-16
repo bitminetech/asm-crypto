@@ -461,6 +461,12 @@ RECIPES = {
         "tests/runner/lean/BlsG1AddAffineVectors.lean",
         "tests/runner/lean/CheckBlsG1AddAffine.lean",
     ),
+    "bls-g2-mul": (
+        "Proofs.BlsG2MulEqual",
+        "tests/runner/lean/ExpectedBlsG2MulStandard.lean",
+        "tests/runner/lean/BlsG2MulVectors.lean",
+        "tests/runner/lean/CheckBlsG2Mul.lean",
+    ),
     "bls-g2-add": (
         "Proofs.BlsG2AddEqual",
         "tests/runner/lean/ExpectedBlsG2AddStandard.lean",

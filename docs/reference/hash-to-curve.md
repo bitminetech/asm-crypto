@@ -597,20 +597,27 @@ Computes x P, with the BLS parameter x = -|x| (`mulNegX`).
 ### Signature
 
 ```
-crypto_bls_g2_mul_neg_x(result, point) -> nothing
+crypto_bls_g2_mul_neg_x(point, result) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `result` | output | [`G2Point`](bls12-381.md#type-g2point) |
 | `point` | input | [`G2Point`](bls12-381.md#type-g2point) |
+| `result` | output | [`G2Point`](bls12-381.md#type-g2point) |
+
+### Returns
+
+- `CRYPTO_OK` on every permitted input.
+
+### Caller must
+
+- Provide a readable canonical point and a separate readable and writable result, each 288 bytes aligned to 8 bytes. Keep both clear of the exclusive stack.
 
 ### Function does
 
 - Computes |x| P with `crypto_bls_g2_mul`, then its negation.
-- `result` may be `point`.
 
 ### Function never
 
@@ -625,8 +632,8 @@ crypto_bls_g2_mul_neg_x(result, point) -> nothing
 
 - Role: L0.
 - Symbol: `crypto_bls_g2_mul_neg_x`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6). It returns no status.
-- Argument order: `result`, `point`.
+- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
+- Argument order: `point`, `result`.
 
 ## Function `crypto_bls_clear_cofactor`
 

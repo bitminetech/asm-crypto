@@ -1437,59 +1437,59 @@ END_FUNCTION crypto_bls_g2_add
     .space 405, 0x90
 
 /*
- * crypto_bls_g2_mul(result, point, scalar): k * point (G2.mulNat). Starts with the point at the highest set bit
- * of k, then doubles and adds down to bit 0. result may be point.
+ * crypto_bls_g2_mul(point, scalar, result) -> status.
+ * Run 256 double-and-add rounds, selecting the addend without branching
+ * on the scalar. Use the output as the temporary for the doubled point.
+ * The last addition canonicalizes the point at infinity.
  */
 .set HM_ACC, 0
-.set HM_DOUBLE, 288
+.set HM_P, 288
 .set HM_SIZE, 584
 LOCAL_FUNCTION crypto_bls_g2_mul
     ENTER   HM_SIZE
-    mov     %rdi, %rbx
-    mov     %rdx, %rbp
+    mov     %rdx, %rbx
+    mov     %rdi, %rbp
     mov     %rsi, %r13
-    mov     $255, %r12d
-0:  mov     %r12, %rcx                      /* the highest set bit of k */
-    shr     $6, %rcx
-    mov     (%rbp,%rcx,8), %rax
-    mov     %r12, %rcx
-    shr     %cl, %rax
-    test    $1, %al
-    jnz     3f
-    sub     $1, %r12
-    jns     0b
-    SET_ONE %rsp, HM_ACC                    /* k = 0: the point at infinity */
+    SET_ONE %rsp, HM_ACC
     ZERO    %rsp, HM_ACC + 48, 48
     SET_ONE %rsp, HM_ACC + 96
     ZERO    %rsp, HM_ACC + 144, 144
-    jmp     4f
-3:  COPY    %rsp, HM_ACC, %r13, 0, 288
-    sub     $1, %r12
-    js      4f
-1:  C2      crypto_bls_g2_double, %rsp, HM_ACC, %rsp, HM_DOUBLE
+    mov     $255, %r12d
+1:  C2      crypto_bls_g2_double, %rsp, HM_ACC, %rbx, 0
+    SET_ONE %rsp, HM_P
+    ZERO    %rsp, HM_P + 48, 48
+    SET_ONE %rsp, HM_P + 96
+    ZERO    %rsp, HM_P + 144, 144
     mov     %r12, %rcx
     shr     $6, %rcx
-    mov     (%rbp,%rcx,8), %rax
+    mov     (%r13,%rcx,8), %rax
     mov     %r12, %rcx
     shr     %cl, %rax
-    test    $1, %al
-    jz      5f
-    C3      crypto_bls_g2_add, %rsp, HM_DOUBLE, %r13, 0, %rsp, HM_ACC
-    jmp     2f
-5:
-    xor     %ecx, %ecx
-86: mov     HM_DOUBLE(%rsp,%rcx), %rax
-    mov     %rax, HM_ACC(%rsp,%rcx)
-    add     $8, %rcx
-    cmp     $288, %rcx
-    jne     86b
-2:  sub     $1, %r12
+    and     $1, %rax
+    neg     %rax
+    xor     %r8d, %r8d
+2:  mov     HM_P(%rsp,%r8), %rdx
+    mov     (%rbp,%r8), %rcx
+    xor     %rdx, %rcx
+    and     %rax, %rcx
+    xor     %rcx, %rdx
+    mov     %rdx, HM_P(%rsp,%r8)
+    add     $8, %r8
+    cmp     $288, %r8
+    jne     2b
+    C3      crypto_bls_g2_add, %rbx, 0, %rsp, HM_P, %rsp, HM_ACC
+    sub     $1, %r12
     jns     1b
-4:  COPY    %rbx, 0, %rsp, HM_ACC, 288
+    SET_ONE %rsp, HM_P
+    ZERO    %rsp, HM_P + 48, 48
+    SET_ONE %rsp, HM_P + 96
+    ZERO    %rsp, HM_P + 144, 144
+    C3      crypto_bls_g2_add, %rsp, HM_ACC, %rsp, HM_P, %rbx, 0
+    xor     %eax, %eax
     LEAVE   HM_SIZE
-    /* Keep the subsequent linked BLS entry addresses stable. */
-    .fill 483, 1, 0x90
 END_FUNCTION crypto_bls_g2_mul
+    /* Preserve the offsets of the linked field routines. */
+    .fill 889, 1, 0x90
 
 /* crypto_bls_g2_affine(point, xy): x = X / Z^2, y = Y / Z^3 (G2.toAffine); 0 and 0 at infinity. */
 .set HF_ZI, 0
@@ -1530,9 +1530,9 @@ LOCAL_FUNCTION crypto_bls_g2_in_subgroup
     mov     %rsi, %rbp
     IS_ZERO %rbx, 192, 96
     jz      1f
-    lea     HS_T(%rsp), %rdi                /* t = |x| P */
-    mov     %rbx, %rsi
-    lea     926f(%rip), %rdx
+    mov     %rbx, %rdi
+    lea     926f(%rip), %rsi
+    lea     HS_T(%rsp), %rdx
     call    crypto_bls_g2_mul
     IS_ZERO %rsp, HS_T + 192, 96            /* x P at infinity: psi(P) is not */
     jz      2f
@@ -2122,15 +2122,17 @@ END_FUNCTION crypto_bls_psi2
     .space  0x33d - (. - 80b), 0x90
 .purgem P2_SELECT
 
-/* crypto_bls_g2_mul_neg_x(result, point): x * point, with the negative BLS parameter x = -|x| (mulNegX). */
+/* crypto_bls_g2_mul_neg_x(point, result) -> status: x * point, with the negative BLS parameter x = -|x| (mulNegX). */
 LOCAL_FUNCTION crypto_bls_g2_mul_neg_x
     ENTER   8
-    mov     %rdi, %rbx
-    lea     926f(%rip), %rdx
+    mov     %rsi, %rbx
+    lea     926f(%rip), %rsi
+    mov     %rbx, %rdx
     call    crypto_bls_g2_mul
     lea     0+96(%rbx), %rdi
     mov     %rdi, %rsi
     call    crypto_bls_fp2_neg_legacy
+    xor     %eax, %eax
     LEAVE   8
 END_FUNCTION crypto_bls_g2_mul_neg_x
 
@@ -2149,7 +2151,7 @@ LOCAL_FUNCTION crypto_bls_clear_cofactor
     mov     %rdi, %rbx
     mov     %rsi, %rbp
     mov     %rdx, %r12
-    C2      crypto_bls_g2_mul_neg_x, %r12, CC_T1, %rbp, 0   /* t1 = x P */
+    C2      crypto_bls_g2_mul_neg_x, %rbp, 0, %r12, CC_T1   /* t1 = x P */
     C2      crypto_bls_psi, %rbp, 0, %r12, CC_T2            /* t2 = psi(P) */
     C2      crypto_bls_g2_double, %rbp, 0, %r12, CC_T3      /* t3 = psi2(2 P) */
     /* Psi2 borrows only t3. Preserve the existing call-site footprint. */
@@ -2159,7 +2161,7 @@ LOCAL_FUNCTION crypto_bls_clear_cofactor
     C2      crypto_bls_g2_neg, %r12, CC_T2, %r12, CC_T4    /* t5 = t3 - t2 */
     C3      crypto_bls_g2_add, %r12, CC_T3, %r12, CC_T4, %r12, CC_T5
     C3      crypto_bls_g2_add, %r12, CC_T1, %r12, CC_T2, %r12, CC_T3   /* t3 = t1 + t2 */
-    C2      crypto_bls_g2_mul_neg_x, %r12, CC_T4, %r12, CC_T3         /* t4 = x t3 */
+    C2      crypto_bls_g2_mul_neg_x, %r12, CC_T3, %r12, CC_T4         /* t4 = x t3 */
     C3      crypto_bls_g2_add, %r12, CC_T5, %r12, CC_T4, %r12, CC_T2   /* t2 = t5 + t4 */
     lea     CC_T1+96(%r12), %rdi
     mov     %rdi, %rsi
@@ -2390,10 +2392,10 @@ FUNCTION crypto_bls_sign
     test    %rax, %rax
     jnz     9f
     mov     %r14, %rdi
-    mov     %r14, %rsi
-    lea     SN_K(%rsp), %rdx
+    lea     SN_K(%rsp), %rsi
+    lea     288(%r14), %rdx
     call    crypto_bls_g2_mul
-    G2      crypto_bls_g2_compress, %r14, 0, %r13, 0
+    G2      crypto_bls_g2_compress, %r14, 288, %r13, 0
     mov     $CRYPTO_OK, %eax
 9:  LEAVE   SN_SIZE
 8:  mov     $CRYPTO_BUFFER_TOO_SMALL, %eax
@@ -5112,7 +5114,7 @@ LOCAL_FUNCTION crypto_kzg_verify_impl
     C2      crypto_kzg_fr_neg, %rbp, VI_Z, %rbp, VI_WORK
     C2      crypto_kzg_fr_canonical, %rbp, VI_WORK, %rbp, VI_K
     G2_GEN  %r13, 584
-    C3      crypto_bls_g2_mul, %rbp, VI_WORK, %r13, 584, %rbp, VI_K
+    C3      crypto_bls_g2_mul, %r13, 584, %rbp, VI_K, %rbp, VI_WORK
     C3      crypto_bls_g2_add, %rbx, 0, %rbp, VI_WORK, %r13, 584
     movq    $2, (%r13)
     mov     %r13, %rdi
