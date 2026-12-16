@@ -525,44 +525,64 @@ crypto_kzg_coset_fft(vals, n, roots, inverse) -> nothing
 
 ## Function `crypto_kzg_eval_to_coeff`
 
-Computes the 4096 coefficients of the polynomial of 4096 values, in place (`polynomialEvalToCoeff`).
+Converts the 4096 evaluations of a blob polynomial to coefficients in place.
 
 ### Signature
 
 ```
-crypto_kzg_eval_to_coeff(poly, roots) -> nothing
+crypto_kzg_eval_to_coeff(poly, roots) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `poly` | state | 4096 [`FrElement`](kzg.md#type-frelement) values |
-| `roots` | output | 4096 [`FrElement`](kzg.md#type-frelement) values: the 4096-th roots of unity |
+| `poly` | state | 4096 [FrElement](kzg.md#type-frelement) values |
+| `roots` | output | 4096 FrElement values |
+
+### Returns
+
+- `CRYPTO_OK` (0) with the coefficients in `poly` and the forward roots in `roots`.
 
 ### Caller must
 
-- Keep `roots` apart from `poly`.
+- Establish two exclusive, disjoint, eight-byte-aligned regions of 131072 readable and writable bytes each without wraparound. Supply canonical Montgomery residues in `poly`. Initial bytes of `roots` are arbitrary.
+- Provide the ABI stack and return address. Keep both buffers and the stack separate from each other, the code and the linked constants. Concurrent callers need separate writable memory.
+- Treat addresses and the profile as public. Protect both buffers and stack temporaries. Control call timing and disclosure of results. The architectural trace model assumes operand-independent instruction timing.
 
 ### Function does
 
-- Writes the roots with `crypto_kzg_roots_of_unity`, puts the values in bit-reversed order, and runs the inverse `crypto_kzg_fft`.
+- Write the powers of the 4096-th root of unity in natural order. Permute the evaluations into bit-reversed order and run the inverse FFT. Store the coefficients in increasing degree order.
 
 ### Function never
 
-- Writes more than `poly` and `roots` and its own stack.
-- Makes an OS call.
+- Writes outside the two buffers and stack, keeps access after return, makes callbacks or calls the OS.
+- Selects branches, memory addresses or callees based on the field elements or prior output and stack contents.
 
 ### Limits
 
-- Stack of its own: 64 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
+The bounds include all callees and the x86-64 return address.
+
+| ISA | Stack bytes | Instruction bound |
+|---|---|---|
+| x86-64 | 400 | 81206549 |
+| ARM64 | 464 | 64437107 |
+| RISC-V | 592 | 119183637 |
 
 ### ABI
 
 - Role: L0.
 - Symbol: `crypto_kzg_eval_to_coeff`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6). It returns no status.
+- Convention: the section 6 core ABI with an unsigned eight-byte status in the integer return register.
 - Argument order: `poly`, `roots`.
+
+### Reference
+
+[The Lean reference](../../lean/Reference/KzgEvalToCoeff.lean) decodes the evaluations, applies [EthLib polynomialEvalToCoeff at 784bccaf](https://github.com/ethereum/EthLib/blob/784bccaf1632af158cbe8fd7c056137cfd6c47b8/EthLib/Cryptography/Kzg/Polynomials.lean#L245) and encodes the coefficients. The proof also checks the roots left in the second buffer.
+
+### Proofs
+
+The [equal declarations](../../lean/Proofs/KzgEvalToCoeffEqual.lean) and [expected statements](../../tests/runner/lean/ExpectedKzgEvalToCoeff.lean) cover all seven targets and six accelerated profiles. The loader must preserve the bytes and relative addresses of the [checked linked image](../../tests/runner/check_kzg_eval_to_coeff_linked_images.py), including the roots, bit reversal and FFT callees, their dependencies, constants and the RISC-V fetch suffix.
 
 ## Function `crypto_kzg_extended_cells`
 

@@ -4317,7 +4317,7 @@ LOCAL_FUNCTION crypto_kzg_blob_to_poly
 END_FUNCTION crypto_kzg_blob_to_poly
 
 /*
- * crypto_kzg_eval_to_coeff(poly, roots): the 4096 coefficients of the
+ * crypto_kzg_eval_to_coeff(poly, roots) -> status: the 4096 coefficients of the
  * polynomial of 4096 values, in place (polynomialEvalToCoeff): the inverse
  * FFT of the bit-reversed values. roots receives the 4096-th roots of unity.
  */
