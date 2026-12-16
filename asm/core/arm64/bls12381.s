@@ -6006,21 +6006,22 @@ END_FUNCTION crypto_kzg_evaluate
     .endr
 
 /*
- * crypto_kzg_quotient_in_domain(result, z, poly, y, work): the quotient at the
+ * crypto_kzg_quotient_in_domain(z, poly, y, work, result): the quotient at the
  * domain point z (computeQuotientEvalWithinDomain): the sum over the points
  * d_i != z of (p_i - y) d_i / (z (z - d_i)). work holds 393216 bytes. z and
- * y are not in work.
+ * y are not in work. Batch inversion maps a zero denominator to zero,
+ * so the matching point contributes zero. Return CRYPTO_OK.
  */
 .set QD_T, 0
 .set QD_SUM, 32
 .set QD_SIZE, 64
 LOCAL_FUNCTION crypto_kzg_quotient_in_domain
     ENTER   0, QD_SIZE
-    mov     x19, x0
-    mov     x20, x1                         /* z */
-    mov     x21, x2                         /* poly */
-    mov     x22, x3                         /* y */
-    mov     x23, x4                         /* the domain */
+    mov     x19, x4
+    mov     x20, x0                         /* z */
+    mov     x21, x1                         /* poly */
+    mov     x22, x2                         /* y */
+    mov     x23, x3                         /* the domain */
     add     x24, x23, #(131072 >> 12), lsl #12      /* z (z - d_i) */
     add     x25, x23, #(262144 >> 12), lsl #12      /* the inverses */
     mov     x0, x23
@@ -6044,8 +6045,6 @@ LOCAL_FUNCTION crypto_kzg_quotient_in_domain
     ZERO    x19, 0, 32
     mov     x26, #0
 2:  add     x27, x23, x26, lsl #5
-    EQUAL   x27, 0, x20, 0, 32              /* skip d_i = z */
-    b.eq    3f
     add     x0, x21, x26, lsl #5
     mov     x1, x22
     add     x2, sp, #QD_T
@@ -6057,11 +6056,14 @@ LOCAL_FUNCTION crypto_kzg_quotient_in_domain
     bl      crypto_kzg_fr_mul
     C3      crypto_kzg_fr_add, x19, 0, sp, QD_T, sp, QD_SUM
     COPY    x19, 0, sp, QD_SUM, 32
-3:  add     x26, x26, #1
+    add     x26, x26, #1
     cmp     x26, #4096
     b.lo    2b
+    mov     x0, #0
     LEAVE   0, QD_SIZE
 END_FUNCTION crypto_kzg_quotient_in_domain
+/* Preserve the linked offsets to the shared KZG literal pool. */
+    .space 64
 
 /*
  * crypto_kzg_proof_impl(settings, poly, z, work, proof, y): computeKzgProofImpl:
@@ -6116,11 +6118,11 @@ LOCAL_FUNCTION crypto_kzg_proof_impl
     add     x27, x9, x25, lsl #5
     IS_ZERO x26, 0, 32
     b.ne    3f
-    mov     x0, x27                         /* z is the domain point d_i */
-    add     x1, x22, x25, lsl #5
-    mov     x2, x20
-    mov     x3, x24
-    add     x4, x22, #(PI_WORK >> 12), lsl #12
+    mov     x4, x27                         /* z is the domain point d_i */
+    add     x0, x22, x25, lsl #5
+    mov     x1, x20
+    mov     x2, x24
+    add     x3, x22, #(PI_WORK >> 12), lsl #12
     bl      crypto_kzg_quotient_in_domain
     b       4f
 3:  mov     x2, x27

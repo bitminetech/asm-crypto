@@ -1,0 +1,97 @@
+import Proofs.KzgQuotientInDomain.X86Index
+import Proofs.KzgQuotientInDomain.X86FieldPair
+
+namespace Crypto.Kzg.QuotientInDomain.X86_64
+open Crypto.Baseline
+open Crypto.Kzg.BatchInverse (Stack)
+open X86
+open Crypto.X86_64 (byteView Event)
+open Crypto.Poly1305.X86_64 (CodeAuthority)
+open Crypto.X86_64.FieldReplay (loaded)
+
+set_option maxRecDepth 18000
+set_option maxHeartbeats 1600000
+
+
+
+open Crypto.BlsG1Mul.Standard.X86_64 (parentTrace callAt)
+open Crypto.BlsFp2Neg.X86_64 (lea_reg)
+open Crypto.X86_64 (DataByte)
+open Crypto.ChaCha20.X86_64 (execute)
+open Crypto.Poly1305.X86_64 (DataGrants)
+open Crypto.Keccak256 (byteLength)
+
+
+def prepared (adx : Bool) (k : Site) (s : Cpu) := execute (arguments adx k) s
+
+def callEvents (adx : Bool) (k : Site) (s : Cpu) : List Event :=
+  parentTrace (arguments adx k) s ++ [((prepared adx k s).rip,callAt (site k) (delta adx k),
+    [⟨true,(prepared adx k s).regs.get .rsp - 8#64,8⟩])]
+
+private theorem args_ok (adx : Bool) (k : Site) : checkFragment adx (startPC k) (arguments adx k) = true := by
+  cases k with
+  | sub => exact (fragments adx).subArgsOK
+  | mul => exact (fragments adx).mulArgsOK
+  | batch => exact (fragments adx).batchArgsOK
+  | diff => exact (fragments adx).diffArgsOK
+  | scale => exact (fragments adx).scaleArgsOK
+  | weight => exact (fragments adx).weightArgsOK
+  | add => exact (fragments adx).addArgsOK
+
+private theorem jump_ok (adx : Bool) (k : Site) : decodeAt adx (site k) =
+    some (callAt (site k) (delta adx k)) := by
+  cases k with
+  | sub => exact (fragments adx).subCallOK
+  | mul => exact (fragments adx).mulCallOK
+  | batch => exact (fragments adx).batchCallOK
+  | diff => exact (fragments adx).diffCallOK
+  | scale => exact (fragments adx).scaleCallOK
+  | weight => exact (fragments adx).weightCallOK
+  | add => exact (fragments adx).addCallOK
+
+variable {c d : Context} {s t : Cpu} {k : Site} {i : Nat}
+
+
+theorem arg_grants (h : Ready c s) (sp : s.regs.get .rsp = c.frame.low) (k : Site) :
+    DataGrants c.auth (arguments c.adx k) s := by
+  have read : ∀ p, DataByte ⟨false,s.regs.get .rsp + 32#64,8⟩ p →
+      canonical p = true ∧ c.auth.readable p := by
+    rw [sp]
+    rintro _ ⟨j,hj,rfl⟩
+    have z := space h.layout
+    apply h.read _ ∘ Or.inr
+    apply z.inside
+    rw [cell_eq]
+    exact Crypto.ARM64.Imported.caller_region_contains_offset _ (cell_eq _ ▸ z.valid) j hj
+  cases k with
+  | sub => rw [arguments,subArgs_bytes]; exact ⟨⟨[⟨false,s.regs.get .rsp + 32#64,8⟩],by simp [Crypto.Poly1305.X86_64.localAccesses,Crypto.HMACSHA256.X86_64.localAccesses,Crypto.X86_64.dataAccesses,Crypto.X86_64.operandAccess,Crypto.ChaCha20.X86_64.fromReg,Ea.addr,Ea.offset,Size.bytes],by simpa using read⟩,⟨[],rfl,by simp⟩,⟨[],rfl,by simp⟩,⟨[],rfl,by simp⟩,⟨[],rfl,by simp⟩,trivial⟩
+  | mul => rw [arguments,mulArgs_bytes]; exact ⟨⟨[⟨false,s.regs.get .rsp + 32#64,8⟩],by simp [Crypto.Poly1305.X86_64.localAccesses,Crypto.HMACSHA256.X86_64.localAccesses,Crypto.X86_64.dataAccesses,Crypto.X86_64.operandAccess,Crypto.ChaCha20.X86_64.fromReg,Ea.addr,Ea.offset,Size.bytes],by simpa using read⟩,⟨[],rfl,by simp⟩,⟨[],rfl,by simp⟩,⟨[],rfl,by simp⟩,⟨[],rfl,by simp⟩,trivial⟩
+  | batch => rw [arguments,batchArgs_bytes]; exact ⟨⟨[],rfl,by simp⟩,⟨[],rfl,by simp⟩,⟨[],rfl,by simp⟩,trivial⟩
+  | diff => rw [arguments,diffArgs_bytes]; exact ⟨⟨[⟨false,s.regs.get .rsp + 32#64,8⟩],by simp [Crypto.Poly1305.X86_64.localAccesses,Crypto.HMACSHA256.X86_64.localAccesses,Crypto.X86_64.dataAccesses,Crypto.X86_64.operandAccess,Crypto.ChaCha20.X86_64.fromReg,Ea.addr,Ea.offset,Size.bytes],by simpa using read⟩,⟨[],rfl,by simp⟩,⟨[],rfl,by simp⟩,⟨[],rfl,by simp⟩,⟨[],rfl,by simp⟩,trivial⟩
+  | scale => rw [arguments,scaleArgs_bytes]; exact ⟨⟨[⟨false,s.regs.get .rsp + 32#64,8⟩],by simp [Crypto.Poly1305.X86_64.localAccesses,Crypto.HMACSHA256.X86_64.localAccesses,Crypto.X86_64.dataAccesses,Crypto.X86_64.operandAccess,Crypto.ChaCha20.X86_64.fromReg,Ea.addr,Ea.offset,Size.bytes],by simpa using read⟩,⟨[],rfl,by simp⟩,⟨[],rfl,by simp⟩,⟨[],rfl,by simp⟩,⟨[],rfl,by simp⟩,trivial⟩
+  | weight => rw [arguments,weightArgs_bytes]; exact ⟨⟨[⟨false,s.regs.get .rsp + 32#64,8⟩],by simp [Crypto.Poly1305.X86_64.localAccesses,Crypto.HMACSHA256.X86_64.localAccesses,Crypto.X86_64.dataAccesses,Crypto.X86_64.operandAccess,Crypto.ChaCha20.X86_64.fromReg,Ea.addr,Ea.offset,Size.bytes],by simpa using read⟩,⟨[],rfl,by simp⟩,⟨[],rfl,by simp⟩,⟨[],rfl,by simp⟩,⟨[],rfl,by simp⟩,trivial⟩
+  | add => rw [arguments,addArgs_bytes]; exact ⟨⟨[],rfl,by simp⟩,⟨[],rfl,by simp⟩,⟨[],rfl,by simp⟩,trivial⟩
+
+theorem call_path (h : Ready c s) (start : s.rip = c.base + BitVec.ofNat 64 (startPC k))
+    (alive : s.ms = none) (sp : s.regs.get .rsp = c.frame.low)
+    (target : canonical (receiver c.adx c.base k) = true) :
+    c.Path s (callEvents c.adx k s) (entered c.adx c.base k (prepared c.adx k s)) := by
+  have args := prepare_effect c.adx k s alive
+  have pc := args.positioned start
+  have live := args.2.2.2.2.2.2.1
+  have path : Crypto.X86_64.Linked.LinkedReplay (mainFamily c.adx c.base) c.auth s
+      (parentTrace (arguments c.adx k) s) (prepared c.adx k s) :=
+    fragment_replay (args_ok c.adx k) start h.code h.rights (arg_grants h sp k) live
+  have q := h.rights
+  refine Walk.main (path.append (child_call_replay (prepared c.adx k s) (site k) (delta c.adx k)
+    pc live target (path.keeps_code ⟨q.code,q.separate⟩ h.code) q (jump_ok c.adx k)
+    ?_ (by cases k <;> decide) ?_))
+  · cases c.adx <;> cases k <;> decide +kernel
+  · unfold prepared
+    rw [args.2.2.2.2.1,sp]
+    rintro _ ⟨j,hj,rfl⟩
+    have a := BatchInverse.Scratch.link h.layout.good (by change 8 ≤ 400; decide)
+    exact h.write _ (.inl (a.area h.layout.good _
+      (Crypto.ARM64.Imported.caller_region_contains_offset _ a.valid j hj)))
+
+end Crypto.Kzg.QuotientInDomain.X86_64

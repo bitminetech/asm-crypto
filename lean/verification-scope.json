@@ -20928,6 +20928,219 @@
     ],
     "riscv64_sail": "Crypto.BlsFinalExponentiation.RISCV64.bls_final_exponentiation.equal"
   },
+  "kzg_quotient_in_domain_equal": {
+    "proof_id": "equal",
+    "targets": {
+      "linux-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_kzg_quotient_in_domain"
+        ],
+        "statement_modules": {
+          "crypto_kzg_quotient_in_domain": "lean/Proofs/KzgQuotientInDomain/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_kzg_quotient_in_domain": "Crypto.Kzg.QuotientInDomain.ARM64.kzg_quotient_in_domain.equal"
+        },
+        "stack_bytes": 624,
+        "step_bound": 7530281
+      },
+      "linux-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_kzg_quotient_in_domain"
+        ],
+        "statement_modules": {
+          "crypto_kzg_quotient_in_domain": "lean/Proofs/KzgQuotientInDomain/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_kzg_quotient_in_domain": "Crypto.Kzg.QuotientInDomain.X86_64.kzg_quotient_in_domain.equal"
+        },
+        "stack_bytes": 528,
+        "step_bound": 12997538
+      },
+      "linux-riscv64": {
+        "abi": "RV64GC LP64D",
+        "entries": [
+          "crypto_kzg_quotient_in_domain"
+        ],
+        "statement_modules": {
+          "crypto_kzg_quotient_in_domain": "lean/Proofs/KzgQuotientInDomain/RISCVEqual.lean"
+        },
+        "theorems": {
+          "crypto_kzg_quotient_in_domain": "Crypto.Kzg.QuotientInDomain.RISCV64.kzg_quotient_in_domain.equal"
+        },
+        "compressed_return_fetch_suffix_hex": "0000",
+        "stack_bytes": 768,
+        "step_bound": 16563411
+      },
+      "windows-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_kzg_quotient_in_domain"
+        ],
+        "statement_modules": {
+          "crypto_kzg_quotient_in_domain": "lean/Proofs/KzgQuotientInDomain/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_kzg_quotient_in_domain": "Crypto.Kzg.QuotientInDomain.ARM64.kzg_quotient_in_domain.equal"
+        },
+        "stack_bytes": 624,
+        "step_bound": 7530281
+      },
+      "windows-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_kzg_quotient_in_domain"
+        ],
+        "statement_modules": {
+          "crypto_kzg_quotient_in_domain": "lean/Proofs/KzgQuotientInDomain/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_kzg_quotient_in_domain": "Crypto.Kzg.QuotientInDomain.X86_64.kzg_quotient_in_domain.equal"
+        },
+        "stack_bytes": 528,
+        "step_bound": 12997538
+      },
+      "macos-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_kzg_quotient_in_domain"
+        ],
+        "statement_modules": {
+          "crypto_kzg_quotient_in_domain": "lean/Proofs/KzgQuotientInDomain/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_kzg_quotient_in_domain": "Crypto.Kzg.QuotientInDomain.ARM64.kzg_quotient_in_domain.equal"
+        },
+        "stack_bytes": 624,
+        "step_bound": 7530281
+      },
+      "macos-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_kzg_quotient_in_domain"
+        ],
+        "statement_modules": {
+          "crypto_kzg_quotient_in_domain": "lean/Proofs/KzgQuotientInDomain/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_kzg_quotient_in_domain": "Crypto.Kzg.QuotientInDomain.X86_64.kzg_quotient_in_domain.equal"
+        },
+        "stack_bytes": 528,
+        "step_bound": 12997538
+      },
+      "linux-arm64-sha": {
+        "abi": "AAPCS64 accelerated",
+        "entries": [
+          "crypto_kzg_quotient_in_domain"
+        ],
+        "statement_modules": {
+          "crypto_kzg_quotient_in_domain": "lean/Proofs/KzgQuotientInDomain/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_kzg_quotient_in_domain": "Crypto.Kzg.QuotientInDomain.ARM64.kzg_quotient_in_domain.equal"
+        },
+        "stack_bytes": 624,
+        "step_bound": 7530281
+      },
+      "linux-x86_64-sha": {
+        "abi": "System V AMD64 accelerated",
+        "entries": [
+          "crypto_kzg_quotient_in_domain"
+        ],
+        "statement_modules": {
+          "crypto_kzg_quotient_in_domain": "lean/Proofs/KzgQuotientInDomain/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_kzg_quotient_in_domain": "Crypto.Kzg.QuotientInDomain.X86_64.kzg_quotient_in_domain.equal"
+        },
+        "stack_bytes": 528,
+        "step_bound": 12997538
+      },
+      "windows-arm64-sha": {
+        "abi": "AAPCS64 accelerated",
+        "entries": [
+          "crypto_kzg_quotient_in_domain"
+        ],
+        "statement_modules": {
+          "crypto_kzg_quotient_in_domain": "lean/Proofs/KzgQuotientInDomain/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_kzg_quotient_in_domain": "Crypto.Kzg.QuotientInDomain.ARM64.kzg_quotient_in_domain.equal"
+        },
+        "stack_bytes": 624,
+        "step_bound": 7530281
+      },
+      "windows-x86_64-sha": {
+        "abi": "System V AMD64 accelerated",
+        "entries": [
+          "crypto_kzg_quotient_in_domain"
+        ],
+        "statement_modules": {
+          "crypto_kzg_quotient_in_domain": "lean/Proofs/KzgQuotientInDomain/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_kzg_quotient_in_domain": "Crypto.Kzg.QuotientInDomain.X86_64.kzg_quotient_in_domain.equal"
+        },
+        "stack_bytes": 528,
+        "step_bound": 12997538
+      },
+      "macos-arm64-sha": {
+        "abi": "AAPCS64 accelerated",
+        "entries": [
+          "crypto_kzg_quotient_in_domain"
+        ],
+        "statement_modules": {
+          "crypto_kzg_quotient_in_domain": "lean/Proofs/KzgQuotientInDomain/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_kzg_quotient_in_domain": "Crypto.Kzg.QuotientInDomain.ARM64.kzg_quotient_in_domain.equal"
+        },
+        "stack_bytes": 624,
+        "step_bound": 7530281
+      },
+      "macos-x86_64-sha": {
+        "abi": "System V AMD64 accelerated",
+        "entries": [
+          "crypto_kzg_quotient_in_domain"
+        ],
+        "statement_modules": {
+          "crypto_kzg_quotient_in_domain": "lean/Proofs/KzgQuotientInDomain/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_kzg_quotient_in_domain": "Crypto.Kzg.QuotientInDomain.X86_64.kzg_quotient_in_domain.equal"
+        },
+        "stack_bytes": 528,
+        "step_bound": 12997538
+      }
+    },
+    "reference": {
+      "entry": "Crypto.Kzg.QuotientInDomain.reference",
+      "modules": [
+        "lean/Reference/KzgQuotientInDomain.lean",
+        "lean/Reference/KzgFrInverse.lean",
+        "lean/Imports/ethlib/EthLib/Cryptography/Kzg/Core.lean"
+      ],
+      "upstream_entry": "EthLib.Cryptography.Kzg.computeQuotientEvalWithinDomain",
+      "ethlib_commit": "784bccaf1632af158cbe8fd7c056137cfd6c47b8",
+      "word_layout": "Five pointers to z, 4096 polynomial entries, y, 393216 scratch bytes and the result. Each field element is a canonical 32-byte little-endian Montgomery residue."
+    },
+    "image": "lean/Models/KzgQuotientInDomainImage.lean",
+    "artifact_check": "tests/runner/check_kzg_quotient_in_domain_linked_images.py",
+    "vector_generator": "tests/runner/lean/KzgQuotientInDomainVectors.lean",
+    "runtime_binding": "The caller supplies readable inputs, separate writable scratch and output, the ABI stack and return link. The loader preserves the exact wrapper, callees, literal pools and compressed fetch suffix. Pointers, profile and z are public. The proof covers arbitrary polynomial values and y in canonical form, both loop passes and all eight linked call sites.",
+    "expected_manifest_variable": "KZG_QUOTIENT_IN_DOMAIN_EXPECTED_MANIFEST_B64",
+    "expected_manifest_sha256_variable": "KZG_QUOTIENT_IN_DOMAIN_EXPECTED_MANIFEST_SHA256",
+    "checked_targets_evidence": "build/verification/checked-equal-kzg-quotient-in-domain.json",
+    "expected_statement": "tests/runner/lean/ExpectedKzgQuotientInDomain.lean",
+    "arm64_fpcr": [
+      "Crypto.Kzg.QuotientInDomain.ARM64.FramedSchedule.preservesFPCR",
+      "Crypto.Kzg.QuotientInDomain.ARM64.referenceWithFPCR",
+      "Crypto.Kzg.QuotientInDomain.ARM64.pairedWithFPCR"
+    ],
+    "riscv64_sail": "Crypto.Kzg.QuotientInDomain.RISCV64.Execution"
+  },
   "kzg_batch_inverse_equal": {
     "proof_id": "equal",
     "targets": {

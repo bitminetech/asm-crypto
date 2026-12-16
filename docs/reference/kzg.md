@@ -1731,47 +1731,67 @@ crypto_kzg_evaluate(result, poly, z, work) -> nothing
 
 ## Function `crypto_kzg_quotient_in_domain`
 
-Computes the quotient of the proof at the domain point z (`computeQuotientEvalWithinDomain`).
+Computes the missing quotient evaluation at the domain point `z` when `y = p(z)`. The reference sum also defines the result for every other pair of canonical scalars.
 
 ### Signature
 
 ```
-crypto_kzg_quotient_in_domain(result, z, poly, y, work) -> nothing
+crypto_kzg_quotient_in_domain(z, poly, y, work, result) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `result` | output | `FrElement` |
-| `z` | input | `FrElement` |
-| `poly` | input | 4096 `FrElement` values |
-| `y` | input | `FrElement`: p(z) |
+| `z` | input | Public evaluation point, one `FrElement` |
+| `poly` | input | 4096 consecutive `FrElement` values in bit-reversed domain order |
+| `y` | input | One `FrElement` |
 | `work` | scratch | 393216 bytes |
+| `result` | output | One `FrElement` |
+
+### Returns
+
+- `CRYPTO_OK` (0) with the sum in `result`.
 
 ### Caller must
 
-- Keep `work` apart from the other arguments.
+- Provide canonical 32-byte Montgomery residues for every input. Keep the inputs readable and stable until return. Align each pointer to eight bytes and provide each full extent without address wraparound.
+- Reserve exclusive read and write access to the scratch and output regions. Keep them apart from one another, the inputs, stack, instructions and constants. No initial contents are required.
+- Supply the core ABI stack, return link and linked program for the selected profile. Keep the stack separate from the arguments, code and constants. Concurrent calls must use separate writable regions and stacks.
+- Treat the pointers, profile, `z` and the fixed lengths as public. Batch inversion branches on denominators determined by `z` and the public roots. Protect `poly`, `y`, `result` and temporary values in the stack and scratch. Control input preparation, invocation timing and release of the result.
 
 ### Function does
 
-- Writes the sum over the domain points d_i != z of (p_i - y) d_i / (z (z - d_i)), with one batch inversion.
+- Generate the bit-reversed domain in the first 131072 bytes of `work`. Store each denominator `z * (z - d_i)` in the second third and its batch inverse in the final third.
+- Sum `((p_i - y) * d_i) * inverse_i` in the scalar field. A zero denominator maps to a zero inverse, so an entry with `d_i = z` contributes zero.
+- Write a canonical Montgomery residue and return zero. All extents are fixed by the interface.
 
 ### Function never
 
-- Writes more than `result` and `work` and its own stack.
-- Makes an OS call.
+- Writes outside `result`, `work` and its stack or retains access after return.
+- Chooses branches, call sites or memory addresses from `poly`, `y` or previous output and scratch contents.
+- Makes an OS call or invokes a callback.
 
 ### Limits
 
-- Stack of its own: 96 bytes on x86-64 (return address included), 128 bytes on ARM64, 144 bytes on RISC-V.
+The stack limit including callees is 528 bytes on x86-64 including the incoming return slot, 624 bytes on ARM64 and 768 bytes on RISC-V.
 
 ### ABI
 
 - Role: L0.
 - Symbol: `crypto_kzg_quotient_in_domain`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6). It returns no status.
-- Argument order: `result`, `z`, `poly`, `y`, `work`.
+- Convention: the core ABI for each ISA in section 6 of ARCHITECTURE.md. Return the unsigned 8-byte status in the integer return register.
+- Argument order: `z`, `poly`, `y`, `work`, `result`.
+
+### Reference
+
+[The Lean reference](../../lean/Reference/KzgQuotientInDomain.lean) decodes the Montgomery residues, calls [EthLib computeQuotientEvalWithinDomain at 784bccaf](https://github.com/ethereum/EthLib/blob/784bccaf1632af158cbe8fd7c056137cfd6c47b8/EthLib/Cryptography/Kzg/Core.lean#L122-L148) and encodes the resulting scalar.
+
+### Proofs
+
+The [equal declarations](../../lean/Proofs/KzgQuotientInDomainEqual.lean) and [expected statements](../../tests/runner/lean/ExpectedKzgQuotientInDomain.lean) cover seven targets and six accelerated profiles. The [linked image check](../../tests/runner/check_kzg_quotient_in_domain_linked_images.py) binds all eight call sites, the five callees, the count literal and the RISC-V fetch suffix. The loader must preserve the checked bytes and relative addresses.
+
+The instruction bounds include both loops and all callees. They are 7,530,281 on ARM64, 12,997,538 on x86-64 and 16,563,411 on RISC-V.
 
 ## Function `crypto_kzg_proof_impl`
 

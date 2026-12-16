@@ -5140,21 +5140,22 @@ END_FUNCTION crypto_kzg_evaluate
     .endr
 
 /*
- * crypto_kzg_quotient_in_domain(result, z, poly, y, work): the quotient at the
+ * crypto_kzg_quotient_in_domain(z, poly, y, work, result): the quotient at the
  * domain point z (computeQuotientEvalWithinDomain): the sum over the points
  * d_i != z of (p_i - y) d_i / (z (z - d_i)). work holds 393216 bytes. z and
- * y are not in work.
+ * y are not in work. Batch inversion maps a zero denominator to zero,
+ * so the matching point contributes zero. Return CRYPTO_OK.
  */
 .set QD_T, 0
 .set QD_SUM, 32
 .set QD_SIZE, 64
 LOCAL_FUNCTION crypto_kzg_quotient_in_domain
     ENTER   QD_SIZE
-    mv      s1, a0
-    mv      s2, a1                          # z
-    mv      s3, a2                          # poly
-    mv      s4, a3                          # y
-    mv      s5, a4                          # the domain
+    mv      s1, a4
+    mv      s2, a0                          # z
+    mv      s3, a1                          # poly
+    mv      s4, a2                          # y
+    mv      s5, a3                          # the domain
     li      t0, 131072
     add     s6, s5, t0                      # z (z - d_i)
     li      t0, 262144
@@ -5179,12 +5180,12 @@ LOCAL_FUNCTION crypto_kzg_quotient_in_domain
     mv      a0, s6
     lla     a1, .Lkzg_order_4096
     call    crypto_kzg_batch_inverse
-    ZERO    s1, 0, 32
+    .irp i, 0, 8, 16, 24
+    sd      zero, \i(s1)
+    .endr
     li      s8, 0
 2:  slli    s9, s8, 5
     add     s9, s5, s9
-    EQUAL   s9, 0, s2, 0, 32                # skip d_i = z
-    beqz    t0, 3f
     addi    a2, sp, QD_T
     slli    a0, s8, 5
     add     a0, s3, a0
@@ -5197,12 +5198,18 @@ LOCAL_FUNCTION crypto_kzg_quotient_in_domain
     addi    a2, sp, QD_T
     call    crypto_kzg_fr_mul
     C3      crypto_kzg_fr_add, s1, 0, sp, QD_T, sp, QD_SUM
-    COPY    s1, 0, sp, QD_SUM, 32
-3:  addi    s8, s8, 1
+    .irp i, 0, 8, 16, 24
+    ld      t3, QD_SUM+\i(sp)
+    sd      t3, \i(s1)
+    .endr
+    addi    s8, s8, 1
     li      t0, 4096
     bltu    s8, t0, 2b
+    li      a0, 0
     LEAVE   QD_SIZE
 END_FUNCTION crypto_kzg_quotient_in_domain
+/* Preserve the linked offsets to the shared KZG literal pool. */
+    .space 38
 
 /*
  * crypto_kzg_proof_impl(settings, poly, z, work, proof, y): computeKzgProofImpl:
@@ -5264,13 +5271,13 @@ LOCAL_FUNCTION crypto_kzg_proof_impl
     IS_ZERO s9, 0, 32
     bnez    t0, 3f
     li      t0, PI_Q                        # z is the domain point d_i
-    add     a0, s4, t0
-    add     a0, a0, s8
-    add     a1, s4, s8
-    mv      a2, s2
-    mv      a3, s6
-    li      t0, PI_WORK
     add     a4, s4, t0
+    add     a4, a4, s8
+    add     a0, s4, s8
+    mv      a1, s2
+    mv      a2, s6
+    li      t0, PI_WORK
+    add     a3, s4, t0
     call    crypto_kzg_quotient_in_domain
     j       4f
 3:  li      t0, PI_Q

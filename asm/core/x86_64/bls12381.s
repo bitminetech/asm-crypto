@@ -4897,10 +4897,11 @@ END_FUNCTION crypto_kzg_evaluate
     .space 14, 0x90
 
 /*
- * crypto_kzg_quotient_in_domain(result, z, poly, y, work): the quotient at the
+ * crypto_kzg_quotient_in_domain(z, poly, y, work, result): the quotient at the
  * domain point z (computeQuotientEvalWithinDomain): the sum over the points
  * d_i != z of (p_i - y) d_i / (z (z - d_i)). work holds 393216 bytes. z and
- * y are not in work.
+ * y are not in work. Batch inversion maps a zero denominator to zero,
+ * so the matching point contributes zero. Return CRYPTO_OK.
  */
 .set QD_T, 0
 .set QD_I, 32
@@ -4908,11 +4909,11 @@ END_FUNCTION crypto_kzg_evaluate
 .set QD_SIZE, 72
 LOCAL_FUNCTION crypto_kzg_quotient_in_domain
     ENTER   QD_SIZE
-    mov     %rdi, %rbx
-    mov     %rsi, %rbp                      /* z */
-    mov     %rdx, %r12                      /* poly */
-    mov     %rcx, %r13                      /* y */
-    mov     %r8, %r14                       /* the domain */
+    mov     %r8, %rbx
+    mov     %rdi, %rbp                      /* z */
+    mov     %rsi, %r12                      /* poly */
+    mov     %rdx, %r13                      /* y */
+    mov     %rcx, %r14                       /* the domain */
     lea     131072(%r14), %r15              /* z (z - d_i), then the inverses at 262144 */
     mov     %r14, %rdi
     call    crypto_kzg_domain
@@ -4929,23 +4930,21 @@ LOCAL_FUNCTION crypto_kzg_quotient_in_domain
     lea     QD_T(%rsp), %rsi
     lea     (%r15,%rax), %rdx
     call    crypto_kzg_fr_mul
-    mov     QD_I(%rsp), %rax
-    add     $1, %rax
-    mov     %rax, QD_I(%rsp)
-    cmp     $4096, %rax
+    mov     QD_I(%rsp), %rcx
+    add     $1, %rcx
+    mov     %rcx, QD_I(%rsp)
+    cmp     $4096, %rcx
     jb      1b
     lea     262144(%r14), %rdx
     mov     %r15, %rdi
     lea     973f(%rip), %rsi
     call    crypto_kzg_batch_inverse
-    ZERO    %rbx, 0, 32
+    xor     %eax, %eax
+    .irp i, 0, 8, 16, 24
+    mov     %rax, \i(%rbx)
+    .endr
     movq    $0, QD_I(%rsp)
-2:  mov     QD_I(%rsp), %rsi
-    shl     $5, %rsi
-    add     %r14, %rsi
-    EQUAL   %rsi, 0, %rbp, 0, 32            /* skip d_i = z */
-    je      3f
-    mov     QD_I(%rsp), %rdi
+2:  mov     QD_I(%rsp), %rdi
     shl     $5, %rdi
     add     %r12, %rdi
     lea     QD_T(%rsp), %rdx
@@ -4964,14 +4963,20 @@ LOCAL_FUNCTION crypto_kzg_quotient_in_domain
     lea     QD_T(%rsp), %rdx
     call    crypto_kzg_fr_mul
     C3      crypto_kzg_fr_add, %rbx, 0, %rsp, QD_T, %rsp, QD_SUM
-    KZG_COPY_16 %rbx, 0, %rsp, QD_SUM, 32
-3:  mov     QD_I(%rsp), %rax
-    add     $1, %rax
-    mov     %rax, QD_I(%rsp)
-    cmp     $4096, %rax
+    .irp i, 0, 8, 16, 24
+    mov     QD_SUM+\i(%rsp), %rax
+    mov     %rax, \i(%rbx)
+    .endr
+    mov     QD_I(%rsp), %rcx
+    add     $1, %rcx
+    mov     %rcx, QD_I(%rsp)
+    cmp     $4096, %rcx
     jb      2b
+    xor     %eax, %eax
     LEAVE   QD_SIZE
 END_FUNCTION crypto_kzg_quotient_in_domain
+/* Preserve the linked offsets to the shared KZG literal pool. */
+    .space 92
 
 /*
  * crypto_kzg_proof_impl(settings, poly, z, work, proof, y): computeKzgProofImpl:
@@ -5032,11 +5037,11 @@ LOCAL_FUNCTION crypto_kzg_proof_impl
     jnz     3f
     mov     PI_I(%rsp), %rax                /* z is the domain point d_i */
     shl     $5, %rax
-    lea     PI_Q(%r13,%rax), %rdi
-    lea     (%r13,%rax), %rsi
-    mov     %rbp, %rdx
-    mov     %r15, %rcx
-    lea     PI_WORK(%r13), %r8
+    lea     PI_Q(%r13,%rax), %r8
+    lea     (%r13,%rax), %rdi
+    mov     %rbp, %rsi
+    mov     %r15, %rdx
+    lea     PI_WORK(%r13), %rcx
     call    crypto_kzg_quotient_in_domain
     jmp     4f
 3:  mov     PI_I(%rsp), %rax
