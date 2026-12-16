@@ -605,45 +605,65 @@ The [equal declarations](../../lean/Proofs/KzgEvalToCoeffEqual.lean) and [expect
 
 ## Function `crypto_kzg_extended_cells`
 
-Writes the 128 cells of 4096 coefficients (`cellsOfExtendedEvaluations` of `extendedEvaluations`).
+Evaluates a polynomial on the extended domain and writes its 128 cells in EIP-7594 order.
 
 ### Signature
 
 ```
-crypto_kzg_extended_cells(cells, coeff, work) -> nothing
+crypto_kzg_extended_cells(coeff, values, roots, cells) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `cells` | output | `Cells` |
-| `coeff` | input | 4096 [`FrElement`](kzg.md#type-frelement) values |
-| `work` | scratch | 524288 bytes |
+| `coeff` | input | 4096 [FrElement](kzg.md#type-frelement) values |
+| `values` | output | 8192 FrElement values |
+| `roots` | output | 8192 FrElement values |
+| `cells` | output | [Cells](#type-cells) |
 
 ### Caller must
 
-- Keep `cells`, `coeff` and `work` apart from each other.
+- Provide disjoint, 8-byte-aligned buffers of the stated sizes. Keep every writable range disjoint from the stack, code and constants.
+- Supply canonical Montgomery residues as 32-byte little-endian values, starting with the constant coefficient.
+- Keep the target profile, buffer addresses, stack pointer and return link public. The caller controls when the function runs and who can observe its results.
 
 ### Function does
 
-- Pads the coefficients with zeros to 8192, runs `crypto_kzg_fft` over the 8192-th roots of unity, puts the values in bit-reversed order, and writes each with `crypto_kzg_fr_to_bytes`.
+- Copy the coefficients to `values` and extend the polynomial with 4096 zero coefficients.
+- Fill `roots` with the 8192 forward roots of unity in order of increasing exponent.
+- Apply the forward FFT and reverse the 13-bit indices of its evaluations in `values`.
+- Write 64 consecutive evaluations per cell, each encoded as a canonical 32-byte big-endian integer. Return status zero.
 
 ### Function never
 
-- Writes more than `cells` and `work` and its own stack.
-- Makes an OS call.
+- Read the initial contents of an output as input or modify the coefficients.
+- Write outside the three outputs and its stack, make an OS call or retain a buffer.
 
 ### Limits
 
-- Stack of its own: 64 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
+The stack bounds include callees and the x86-64 return address.
+
+| ISA | Stack bytes | Instruction bound |
+|---|---|---|
+| x86-64 | 400 | 176075193 |
+| ARM64 | 464 | 140106923 |
+| RISC-V | 592 | 259053598 |
 
 ### ABI
 
 - Role: L0.
 - Symbol: `crypto_kzg_extended_cells`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6). It returns no status.
-- Argument order: `cells`, `coeff`, `work`.
+- Convention: the section 6 core ABI with an unsigned eight-byte status in the integer return register.
+- Argument order: `coeff`, `values`, `roots`, `cells`.
+
+### Reference
+
+The [Lean reference](../../lean/Reference/KzgExtendedCells.lean) applies EthLib’s [extendedEvaluations and cellsOfExtendedEvaluations](https://github.com/ethereum/EthLib/blob/784bccaf1632af158cbe8fd7c056137cfd6c47b8/EthLib/Cryptography/Kzg/Cells.lean#L126-L148) to the decoded coefficients.
+
+### Proofs
+
+The [equal theorems](../../lean/Proofs/KzgExtendedCellsEqual.lean) and [expected statements](../../tests/runner/lean/ExpectedKzgExtendedCells.lean) cover all seven targets and six accelerated profiles. The [image checks](../../tests/runner/check_kzg_extended_cells_linked_images.py) bind the wrapper, roots, FFT, bit reversal, field serialization, their callees, constants and RISC-V fetch suffixes. The loader must preserve their bytes and relative placement.
 
 ## Function `crypto_kzg_g1_fft`
 

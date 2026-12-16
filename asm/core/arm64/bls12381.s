@@ -5457,54 +5457,53 @@ LOCAL_FUNCTION crypto_kzg_eval_to_coeff
 END_FUNCTION crypto_kzg_eval_to_coeff
 
 /*
- * crypto_kzg_extended_cells(cells, coeff, work): the cells of the 4096
+ * crypto_kzg_extended_cells(coeff, values, roots, cells) -> status: the cells of the 4096
  * coefficients at coeff (cellsOfExtendedEvaluations of extendedEvaluations):
  * zero padding to 8192, the FFT over the 8192-th roots of unity, the
- * bit-reversal permutation, then 32 big-endian bytes per value. work holds
- * 524288 bytes: the values, then the roots.
+ * bit-reversal permutation, then 32 big-endian bytes per value. The other two
+ * outputs are the evaluations and the forward root table.
  */
 LOCAL_FUNCTION crypto_kzg_extended_cells
     ENTER   0
-    mov     x19, x0
-    mov     x20, x1
-    mov     x21, x2                         /* values */
-    add     x22, x21, #(262144 >> 12), lsl #12      /* roots */
-    mov     x9, x20
-    mov     x10, x21
-    mov     x11, #4096
-1:  ldp     x12, x13, [x9], #16
-    stp     x12, x13, [x10], #16
-    ldp     x12, x13, [x9], #16
-    stp     x12, x13, [x10], #16
-    subs    x11, x11, #1
-    b.ne    1b
-    mov     x11, #4096
-2:  stp     xzr, xzr, [x10], #16
-    stp     xzr, xzr, [x10], #16
-    subs    x11, x11, #1
-    b.ne    2b
-    mov     x0, x22
+    mov     x19, x1
+    mov     x20, x2
+    mov     x21, x3
+    add     x9, x1, #(131072 >> 12), lsl #12
+    mov     x10, #16384
+1:  ldr     x11, [x0]
+    str     x11, [x1]
+    str     xzr, [x9]
+    add     x0, x0, #8
+    add     x1, x1, #8
+    add     x9, x9, #8
+    sub     x10, x10, #1
+    cbnz    x10, 1b
+    mov     x0, x20
     mov     x1, x0
     adr     x0, 974f
     bl      crypto_kzg_roots_of_unity
-    mov     x0, x21
+    mov     x0, x19
     adr     x1, 984f
-    mov     x2, x22
+    mov     x2, x20
     adr     x3, 987b
     bl      crypto_kzg_fft
-    mov     x0, x21
+    mov     x0, x19
     adr     x1, 984f
     adr     x2, 985f
     bl      crypto_kzg_bit_reversal
-    mov     x23, #0
-3:  add     x1, x19, x23, lsl #5
-    add     x0, x21, x23, lsl #5
+    mov     x22, #8192
+3:  mov     x0, x19
+    mov     x1, x21
     bl      crypto_kzg_fr_to_bytes
-    add     x23, x23, #1
-    cmp     x23, #8192
-    b.lo    3b
+    add     x19, x19, #32
+    add     x21, x21, #32
+    sub     x22, x22, #1
+    cbnz    x22, 3b
     LEAVE   0
 END_FUNCTION crypto_kzg_extended_cells
+
+/* Keep subsequent KZG literals at their checked PC-relative offsets. */
+    .org    crypto_kzg_extended_cells + 0xd0
 
 /* Branch to label when the scratch at rs holds fewer than CRYPTO_KZG_SCRATCH + rn * CRYPTO_KZG_SCRATCH_PER_ENTRY bytes. Uses x9, x10. */
 .macro KZG_SCRATCH_CHECK rs, rn, label
@@ -5532,9 +5531,10 @@ FUNCTION crypto_kzg_compute_cells
     mov     x0, x22
     mov     x1, x23
     bl      crypto_kzg_eval_to_coeff
-    mov     x0, x21
-    mov     x1, x22
-    mov     x2, x23
+    mov     x0, x22
+    mov     x1, x23
+    add     x2, x23, #(262144 >> 12), lsl #12
+    mov     x3, x21
     bl      crypto_kzg_extended_cells
     mov     x0, #CRYPTO_OK
 9:  LEAVE   0
@@ -6740,9 +6740,10 @@ LOCAL_FUNCTION crypto_kzg_fk20
     mov     x21, x2
     mov     x22, x3
     mov     x23, x4
-    mov     x0, x22                         /* the cells */
-    mov     x1, x20
-    add     x2, x21, #FK_EXT
+    mov     x0, x20
+    add     x1, x21, #FK_EXT
+    add     x2, x1, #(262144 >> 12), lsl #12
+    mov     x3, x22
     bl      crypto_kzg_extended_cells
     add     x24, x21, #(FK_H >> 12), lsl #12
     add     x24, x24, #(FK_H & 0xFFF)

@@ -4334,47 +4334,45 @@ LOCAL_FUNCTION crypto_kzg_eval_to_coeff
 END_FUNCTION crypto_kzg_eval_to_coeff
 
 /*
- * crypto_kzg_extended_cells(cells, coeff, work): the cells of the 4096
+ * crypto_kzg_extended_cells(coeff, values, roots, cells) -> status: the cells of the 4096
  * coefficients at coeff (cellsOfExtendedEvaluations of extendedEvaluations):
  * zero padding to 8192, the FFT over the 8192-th roots of unity, the
- * bit-reversal permutation, then 32 big-endian bytes per value. work holds
- * 524288 bytes: the values, then the roots.
+ * bit-reversal permutation, then 32 big-endian bytes per value. The other two
+ * outputs are the evaluations and the forward root table.
  */
 LOCAL_FUNCTION crypto_kzg_extended_cells
     ENTER   8
-    mov     %rdi, %rbx
-    mov     %rsi, %rbp
-    mov     %rdx, %r12                      /* values */
-    lea     262144(%r12), %r13              /* roots */
-    mov     %r12, %rdi
-    mov     %rbp, %rsi
-    mov     $131072, %ecx
-    rep movsb
-    xor     %eax, %eax
-    mov     $131072, %ecx
-    rep stosb
-    mov     %r13, %rdi
+    mov     %rsi, %rbx
+    mov     %rdx, %rbp
+    mov     %rcx, %r12
+    xor     %ecx, %ecx
+    mov     $131072, %eax
+1:  sub     $8, %rax
+    mov     (%rdi,%rax), %rdx
+    mov     %rdx, (%rsi,%rax)
+    mov     %rcx, 131072(%rsi,%rax)
+    jne     1b
+    mov     %rbp, %rdi
     mov     %rdi, %rsi
     lea     974f(%rip), %rdi
     call    crypto_kzg_roots_of_unity
-    mov     %r12, %rdi
+    mov     %rbx, %rdi
     lea     984f(%rip), %rsi
-    mov     %r13, %rdx
+    mov     %rbp, %rdx
     lea     987b(%rip), %rcx
     call    crypto_kzg_fft
-    mov     %r12, %rdi
+    mov     %rbx, %rdi
     lea     984f(%rip), %rsi
     lea     985f(%rip), %rdx
     call    crypto_kzg_bit_reversal
-    xor     %r14d, %r14d
-1:  mov     %r14, %rdi
-    shl     $5, %rdi
-    lea     (%rbx,%rdi), %rsi
-    add     %r12, %rdi
+    mov     $8192, %r13d
+3:  mov     %rbx, %rdi
+    mov     %r12, %rsi
     call    crypto_kzg_fr_to_bytes
-    add     $1, %r14
-    cmp     $8192, %r14
-    jb      1b
+    add     $32, %rbx
+    add     $32, %r12
+    sub     $1, %r13
+    jne     3b
     LEAVE   8
 END_FUNCTION crypto_kzg_extended_cells
 
@@ -4390,13 +4388,11 @@ END_FUNCTION crypto_kzg_extended_cells
 /* crypto_kzg_compute_cells(blob, scratch, cells) -> status: computeCells. work: the polynomial, then 524288 bytes. */
 FUNCTION crypto_kzg_compute_cells
     ENTER   8
-    mov     %rdi, %rbx
     mov     %rsi, %rbp
     mov     %rdx, %r12
     KZG_SCRATCH_CHECK %rbp, $0, 8f
     lea     8(%rbp), %r13                   /* the polynomial */
     mov     %r13, %rdx
-    mov     %rbx, %rdi
     lea     973f(%rip), %rsi
     call    crypto_kzg_blob_to_poly
     test    %eax, %eax
@@ -4405,11 +4401,11 @@ FUNCTION crypto_kzg_compute_cells
     mov     %r13, %rdi
     mov     %r14, %rsi
     call    crypto_kzg_eval_to_coeff
-    mov     %r12, %rdi
-    mov     %r13, %rsi
-    mov     %r14, %rdx
+    mov     %r13, %rdi
+    mov     %r14, %rsi
+    lea     262144(%rsi), %rdx
+    mov     %r12, %rcx
     call    crypto_kzg_extended_cells
-    mov     $CRYPTO_OK, %eax
 9:  LEAVE   8
 8:  mov     $CRYPTO_BUFFER_TOO_SMALL, %eax
     LEAVE   8
@@ -5716,9 +5712,10 @@ LOCAL_FUNCTION crypto_kzg_fk20
     mov     %rdx, %r12
     mov     %rcx, %r13
     mov     %r8, %r14
-    mov     %r13, %rdi                      /* the cells */
-    mov     %rbp, %rsi
-    lea     FK_EXT(%r12), %rdx
+    mov     %rbp, %rdi
+    lea     FK_EXT(%r12), %rsi
+    lea     262144(%rsi), %rdx
+    mov     %r13, %rcx
     call    crypto_kzg_extended_cells
     mov     $1, %r15d                       /* d */
 1:  lea     -1(%r15), %rdi                  /* H_d, in entry d - 1 */

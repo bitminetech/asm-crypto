@@ -4590,48 +4590,54 @@ END_FUNCTION crypto_kzg_eval_to_coeff
 .endm
 
 /*
- * crypto_kzg_extended_cells(cells, coeff, work): the cells of the 4096
+ * crypto_kzg_extended_cells(coeff, values, roots, cells) -> status: the cells of the 4096
  * coefficients at coeff (cellsOfExtendedEvaluations of extendedEvaluations):
  * zero padding to 8192, the FFT over the 8192-th roots of unity, the
- * bit-reversal permutation, then 32 big-endian bytes per value. work holds
- * 524288 bytes: the values, then the roots.
+ * bit-reversal permutation, then 32 big-endian bytes per value. The other two
+ * outputs are the evaluations and the forward root table.
  */
 LOCAL_FUNCTION crypto_kzg_extended_cells
     ENTER   0
-    mv      s1, a0
-    mv      s2, a1
-    mv      s3, a2                          # values
-    li      t1, 262144
-    add     s4, s3, t1                      # roots
-    mv      a3, s3
-    mv      a4, s2
-    li      a5, 131072
-    COPY_BYTES a3, a4, a5
-    li      a5, 131072
-    ZERO_BYTES a3, a5
-    mv      a0, s4
+    mv      s1, a1
+    mv      s2, a2
+    mv      s3, a3
+    li      a4, 131072
+    add     a4, a4, a1
+    li      a5, 16384
+1:  ld      a3, 0(a0)
+    sd      a3, 0(a1)
+    sd      zero, 0(a4)
+    addi    a0, a0, 8
+    addi    a1, a1, 8
+    addi    a4, a4, 8
+    addi    a5, a5, -1
+    bnez    a5, 1b
+    mv      a0, s2
     mv      a1, a0
     lla     a0, .Lkzg_order_8192
     call    crypto_kzg_roots_of_unity
-    mv      a0, s3
+    mv      a0, s1
     lla     a1, 984f
-    mv      a2, s4
+    mv      a2, s2
     lla     a3, 987b
     call    crypto_kzg_fft
-    mv      a0, s3
+    mv      a0, s1
     lla     a1, 984f
     lla     a2, 985f
     call    crypto_kzg_bit_reversal
-    li      s5, 0
-1:  slli    a0, s5, 5
-    add     a1, s1, a0
-    add     a0, s3, a0
+    li      s4, 8192
+3:  mv      a0, s1
+    mv      a1, s3
     call    crypto_kzg_fr_to_bytes
-    addi    s5, s5, 1
-    li      t0, 8192
-    bltu    s5, t0, 1b
+    addi    s1, s1, 32
+    addi    s3, s3, 32
+    addi    s4, s4, -1
+    bnez    s4, 3b
     LEAVE   0
 END_FUNCTION crypto_kzg_extended_cells
+
+/* Keep subsequent KZG literals at their checked PC-relative offsets. */
+    .org    crypto_kzg_extended_cells + 0xd0
 
 /* Branch to label when the scratch at rs holds fewer than CRYPTO_KZG_SCRATCH + rn * CRYPTO_KZG_SCRATCH_PER_ENTRY bytes. Uses t0, t1. */
 .macro KZG_SCRATCH_CHECK rs, rn, label
@@ -4662,9 +4668,11 @@ FUNCTION crypto_kzg_compute_cells
     mv      a0, s4
     mv      a1, s5
     call    crypto_kzg_eval_to_coeff
-    mv      a0, s3
-    mv      a1, s4
-    mv      a2, s5
+    mv      a0, s4
+    mv      a1, s5
+    li      a2, 262144
+    add     a2, a2, a1
+    mv      a3, s3
     call    crypto_kzg_extended_cells
     li      a0, CRYPTO_OK
 9:  LEAVE   0
@@ -5939,9 +5947,11 @@ LOCAL_FUNCTION crypto_kzg_fk20
     mv      s3, a2
     mv      s4, a3
     mv      s5, a4
-    mv      a0, s4                          # the cells
-    mv      a1, s2
-    addi    a2, s3, FK_EXT
+    mv      a0, s2
+    addi    a1, s3, FK_EXT
+    li      a2, 262144
+    add     a2, a2, a1
+    mv      a3, s4
     call    crypto_kzg_extended_cells
     li      t0, FK_H
     add     s6, s3, t0
@@ -6745,7 +6755,7 @@ END_FUNCTION crypto_kzg_verify_cell_kzg_proof_batch
     .quad 8192
 
     /* Keep the linked constant pool fixed after call relaxation. */
-    .org    crypto_kzg_fr_mul + 0x4320
+    .org    crypto_kzg_fr_mul + 0x4328
 
 /* ---------------------------------------------------------------- Constants */
 

@@ -20928,6 +20928,217 @@
     ],
     "riscv64_sail": "Crypto.BlsFinalExponentiation.RISCV64.bls_final_exponentiation.equal"
   },
+  "kzg_extended_cells_equal": {
+    "proof_id": "equal",
+    "targets": {
+      "linux-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_kzg_extended_cells"
+        ],
+        "statement_modules": {
+          "crypto_kzg_extended_cells": "lean/Proofs/KzgExtendedCells/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_kzg_extended_cells": "Crypto.Kzg.ExtendedCells.ARM64.kzg_extended_cells.equal"
+        },
+        "stack_bytes": 464,
+        "step_bound": 140106923
+      },
+      "linux-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_kzg_extended_cells"
+        ],
+        "statement_modules": {
+          "crypto_kzg_extended_cells": "lean/Proofs/KzgExtendedCells/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_kzg_extended_cells": "Crypto.Kzg.ExtendedCells.X86_64.kzg_extended_cells.equal"
+        },
+        "stack_bytes": 400,
+        "step_bound": 176075193
+      },
+      "linux-riscv64": {
+        "abi": "RV64GC LP64D",
+        "entries": [
+          "crypto_kzg_extended_cells"
+        ],
+        "statement_modules": {
+          "crypto_kzg_extended_cells": "lean/Proofs/KzgExtendedCells/RISCVEqual.lean"
+        },
+        "theorems": {
+          "crypto_kzg_extended_cells": "Crypto.Kzg.ExtendedCells.RISCV64.kzg_extended_cells.equal"
+        },
+        "compressed_return_fetch_suffix_hex": "0000",
+        "stack_bytes": 592,
+        "step_bound": 259053598
+      },
+      "windows-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_kzg_extended_cells"
+        ],
+        "statement_modules": {
+          "crypto_kzg_extended_cells": "lean/Proofs/KzgExtendedCells/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_kzg_extended_cells": "Crypto.Kzg.ExtendedCells.ARM64.kzg_extended_cells.equal"
+        },
+        "stack_bytes": 464,
+        "step_bound": 140106923
+      },
+      "windows-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_kzg_extended_cells"
+        ],
+        "statement_modules": {
+          "crypto_kzg_extended_cells": "lean/Proofs/KzgExtendedCells/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_kzg_extended_cells": "Crypto.Kzg.ExtendedCells.X86_64.kzg_extended_cells.equal"
+        },
+        "stack_bytes": 400,
+        "step_bound": 176075193
+      },
+      "macos-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_kzg_extended_cells"
+        ],
+        "statement_modules": {
+          "crypto_kzg_extended_cells": "lean/Proofs/KzgExtendedCells/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_kzg_extended_cells": "Crypto.Kzg.ExtendedCells.ARM64.kzg_extended_cells.equal"
+        },
+        "stack_bytes": 464,
+        "step_bound": 140106923
+      },
+      "macos-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_kzg_extended_cells"
+        ],
+        "statement_modules": {
+          "crypto_kzg_extended_cells": "lean/Proofs/KzgExtendedCells/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_kzg_extended_cells": "Crypto.Kzg.ExtendedCells.X86_64.kzg_extended_cells.equal"
+        },
+        "stack_bytes": 400,
+        "step_bound": 176075193
+      },
+      "linux-arm64-sha": {
+        "abi": "AAPCS64 accelerated",
+        "entries": [
+          "crypto_kzg_extended_cells"
+        ],
+        "statement_modules": {
+          "crypto_kzg_extended_cells": "lean/Proofs/KzgExtendedCells/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_kzg_extended_cells": "Crypto.Kzg.ExtendedCells.ARM64.kzg_extended_cells.equal"
+        },
+        "stack_bytes": 464,
+        "step_bound": 140106923
+      },
+      "linux-x86_64-sha": {
+        "abi": "System V AMD64 accelerated",
+        "entries": [
+          "crypto_kzg_extended_cells"
+        ],
+        "statement_modules": {
+          "crypto_kzg_extended_cells": "lean/Proofs/KzgExtendedCells/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_kzg_extended_cells": "Crypto.Kzg.ExtendedCells.X86_64.kzg_extended_cells.equal"
+        },
+        "stack_bytes": 400,
+        "step_bound": 176075193
+      },
+      "windows-arm64-sha": {
+        "abi": "AAPCS64 accelerated",
+        "entries": [
+          "crypto_kzg_extended_cells"
+        ],
+        "statement_modules": {
+          "crypto_kzg_extended_cells": "lean/Proofs/KzgExtendedCells/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_kzg_extended_cells": "Crypto.Kzg.ExtendedCells.ARM64.kzg_extended_cells.equal"
+        },
+        "stack_bytes": 464,
+        "step_bound": 140106923
+      },
+      "windows-x86_64-sha": {
+        "abi": "System V AMD64 accelerated",
+        "entries": [
+          "crypto_kzg_extended_cells"
+        ],
+        "statement_modules": {
+          "crypto_kzg_extended_cells": "lean/Proofs/KzgExtendedCells/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_kzg_extended_cells": "Crypto.Kzg.ExtendedCells.X86_64.kzg_extended_cells.equal"
+        },
+        "stack_bytes": 400,
+        "step_bound": 176075193
+      },
+      "macos-arm64-sha": {
+        "abi": "AAPCS64 accelerated",
+        "entries": [
+          "crypto_kzg_extended_cells"
+        ],
+        "statement_modules": {
+          "crypto_kzg_extended_cells": "lean/Proofs/KzgExtendedCells/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_kzg_extended_cells": "Crypto.Kzg.ExtendedCells.ARM64.kzg_extended_cells.equal"
+        },
+        "stack_bytes": 464,
+        "step_bound": 140106923
+      },
+      "macos-x86_64-sha": {
+        "abi": "System V AMD64 accelerated",
+        "entries": [
+          "crypto_kzg_extended_cells"
+        ],
+        "statement_modules": {
+          "crypto_kzg_extended_cells": "lean/Proofs/KzgExtendedCells/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_kzg_extended_cells": "Crypto.Kzg.ExtendedCells.X86_64.kzg_extended_cells.equal"
+        },
+        "stack_bytes": 400,
+        "step_bound": 176075193
+      }
+    },
+    "reference": {
+      "entry": "Crypto.Kzg.ExtendedCells.reference",
+      "modules": [
+        "lean/Reference/KzgExtendedCells.lean",
+        "lean/Reference/KzgFrInverse.lean",
+        "lean/Imports/ethlib/EthLib/Cryptography/Kzg/Cells.lean"
+      ],
+      "upstream_entry": "EthLib.Cryptography.Kzg.cellsOfExtendedEvaluations",
+      "ethlib_commit": "784bccaf1632af158cbe8fd7c056137cfd6c47b8",
+      "word_layout": "4096 canonical 32-byte little-endian Montgomery coefficients in ascending degree order. The outputs are 8192 bit-reversed Montgomery evaluations, 8192 Montgomery roots in increasing exponent order and 128 cells of 64 big-endian field elements."
+    },
+    "image": "lean/Models/KzgExtendedCellsImage.lean",
+    "artifact_check": "tests/runner/check_kzg_extended_cells_linked_images.py",
+    "vector_generator": "tests/runner/lean/KzgExtendedCellsVectors.lean",
+    "runtime_binding": "Four disjoint, aligned buffers, protected stack and return link. The loader preserves the four linked callees, their dependencies, all constants and compressed fetch suffixes. The stack, addresses, return link and target profile are public.",
+    "expected_manifest_variable": "KZG_EXTENDED_CELLS_EXPECTED_MANIFEST_B64",
+    "expected_manifest_sha256_variable": "KZG_EXTENDED_CELLS_EXPECTED_MANIFEST_SHA256",
+    "checked_targets_evidence": "build/verification/checked-equal-kzg-extended-cells.json",
+    "expected_statement": "tests/runner/lean/ExpectedKzgExtendedCells.lean",
+    "arm64_fpcr": [
+      "Crypto.Kzg.ExtendedCells.ARM64.execution_framed"
+    ],
+    "riscv64_sail": "Crypto.Kzg.ExtendedCells.RISCV64.SailExecution"
+  },
   "kzg_coset_fft_equal": {
     "proof_id": "equal",
     "targets": {
