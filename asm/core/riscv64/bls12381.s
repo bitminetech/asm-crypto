@@ -5305,8 +5305,8 @@ LOCAL_FUNCTION crypto_kzg_proof_impl
     mv      a2, s6
     li      t0, PI_WORK
     add     a3, s4, t0
-    li      a4, 393216                      /* scratch size */
-    sd      a4, 0(a3)
+    li      a5, 393216                      /* scratch size, preserving the result in a4 */
+    sd      a5, 0(a3)
     call    crypto_kzg_quotient_in_domain
     j       4f
 3:  li      t0, PI_Q
