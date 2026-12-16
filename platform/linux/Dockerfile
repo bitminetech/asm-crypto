@@ -23,7 +23,7 @@ RUN set -eu; \
       amd64) f=LLVM-23.1.5-Linux-X64.tar.zst;   s=c3107384835f788768f614db610e87fba7077f125ca950eb02a78bab0a308065 ;; \
       *) echo "unsupported build host $TARGETARCH"; exit 1 ;; \
     esac; \
-    curl -fsSL -o /tmp/llvm.tar.zst "https://github.com/llvm/llvm-project/releases/download/llvmorg-23.1.5/$f"; \
+    curl -fsSL --retry 3 --retry-all-errors --retry-delay 15 -o /tmp/llvm.tar.zst "https://github.com/llvm/llvm-project/releases/download/llvmorg-23.1.5/$f"; \
     echo "$s  /tmp/llvm.tar.zst" | sha256sum -c -
 
 # The archive uses a 1 GiB zstd window, so zstd needs --long=30.

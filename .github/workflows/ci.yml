@@ -243,7 +243,7 @@ jobs:
       - name: Check linked HMAC key images and Linux ABI vectors
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH" SOURCE_DATE_EPOCH=0
-          sudo apt-get update && sudo apt-get install -y clang-18 llvm-18 lld-18 qemu-user gcc-aarch64-linux-gnu gcc-riscv64-linux-gnu libc6-dev-arm64-cross libc6-dev-riscv64-cross
+          bash tests/runner/install_ci_cross_tools.sh
           mkdir -p build/verification
           python3 -I tests/runner/check_hmac_key_linked_images.py --mutations > build/verification/hmac-key-preflight.json
           python3 -I tests/runner/check_hmac_key_linked_images.py > build/verification/hmac-key-linked.json
@@ -374,8 +374,7 @@ jobs:
       - name: Check ChaCha20 XOR axioms, fresh kernel replay and artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
-          sudo apt-get update
-          sudo apt-get install -y clang-18 llvm-18 lld-18 qemu-user gcc-aarch64-linux-gnu gcc-riscv64-linux-gnu libc6-dev-arm64-cross libc6-dev-riscv64-cross
+          bash tests/runner/install_ci_cross_tools.sh
           echo /usr/lib/llvm-18/bin >> "$GITHUB_PATH"
           chmod +x build/linux-x86_64/runner{,-sha} build/linux-arm64/runner{,-sha} build/linux-riscv64/runner
           tests/runner/check_chacha20_xor_supporting_proofs.sh
@@ -413,8 +412,7 @@ jobs:
       - name: Check Poly1305 MAC axioms, fresh kernel replay and artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
-          sudo apt-get update
-          sudo apt-get install -y clang-18 llvm-18 lld-18 qemu-user gcc-aarch64-linux-gnu gcc-riscv64-linux-gnu libc6-dev-arm64-cross libc6-dev-riscv64-cross
+          bash tests/runner/install_ci_cross_tools.sh
           echo /usr/lib/llvm-18/bin >> "$GITHUB_PATH"
           chmod +x build/linux-x86_64/runner{,-sha} build/linux-arm64/runner{,-sha} build/linux-riscv64/runner
           tests/runner/check_poly1305_supporting_proofs.sh
@@ -452,8 +450,7 @@ jobs:
       - name: Check ChaCha20-Poly1305 encryption axioms, fresh kernel replay and artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
-          sudo apt-get update
-          sudo apt-get install -y clang-18 llvm-18 lld-18 qemu-user gcc-aarch64-linux-gnu gcc-riscv64-linux-gnu libc6-dev-arm64-cross libc6-dev-riscv64-cross
+          bash tests/runner/install_ci_cross_tools.sh
           echo /usr/lib/llvm-18/bin >> "$GITHUB_PATH"
           chmod +x build/linux-x86_64/runner{,-sha} build/linux-arm64/runner{,-sha} build/linux-riscv64/runner
           tests/runner/check_chacha20_aead_encrypt_supporting_proofs.sh
@@ -491,8 +488,7 @@ jobs:
       - name: Check ChaCha20-Poly1305 decryption axioms, fresh kernel replay and artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
-          sudo apt-get update
-          sudo apt-get install -y clang-18 llvm-18 lld-18 qemu-user gcc-aarch64-linux-gnu gcc-riscv64-linux-gnu libc6-dev-arm64-cross libc6-dev-riscv64-cross
+          bash tests/runner/install_ci_cross_tools.sh
           echo /usr/lib/llvm-18/bin >> "$GITHUB_PATH"
           chmod +x build/linux-x86_64/runner{,-sha} build/linux-arm64/runner{,-sha} build/linux-riscv64/runner
           tests/runner/check_chacha20_aead_decrypt_supporting_proofs.sh
@@ -837,8 +833,7 @@ jobs:
       - name: Check KZG cell indices axioms, fresh kernel replay and artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
-          sudo apt-get update
-          sudo apt-get install -y clang-18 llvm-18 lld-18 qemu-user gcc-aarch64-linux-gnu gcc-riscv64-linux-gnu libc6-dev-arm64-cross libc6-dev-riscv64-cross
+          bash tests/runner/install_ci_cross_tools.sh
           echo /usr/lib/llvm-18/bin >> "$GITHUB_PATH"
           chmod +x build/linux-x86_64/runner{,-sha} build/linux-arm64/runner{,-sha} build/linux-riscv64/runner
           tests/runner/check_kzg_cell_indices_supporting_proofs.sh
@@ -1121,8 +1116,7 @@ jobs:
       - name: Check KZG G1 validation axioms, fresh kernel replay and artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
-          sudo apt-get update
-          sudo apt-get install -y clang-18 llvm-18 lld-18 qemu-user gcc-aarch64-linux-gnu gcc-riscv64-linux-gnu libc6-dev-arm64-cross libc6-dev-riscv64-cross
+          bash tests/runner/install_ci_cross_tools.sh
           echo /usr/lib/llvm-18/bin >> "$GITHUB_PATH"
           chmod +x build/linux-x86_64/runner{,-sha} build/linux-arm64/runner{,-sha} build/linux-riscv64/runner
           python3 -I tests/runner/test_kzg_validate_g1_registration.py
@@ -1160,8 +1154,7 @@ jobs:
       - name: Check BLS public-key point validation axioms, fresh kernel replay and artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
-          sudo apt-get update
-          sudo apt-get install -y clang-18 llvm-18 lld-18 qemu-user gcc-aarch64-linux-gnu gcc-riscv64-linux-gnu libc6-dev-arm64-cross libc6-dev-riscv64-cross
+          bash tests/runner/install_ci_cross_tools.sh
           echo /usr/lib/llvm-18/bin >> "$GITHUB_PATH"
           chmod +x build/linux-x86_64/runner{,-sha} build/linux-arm64/runner{,-sha} build/linux-riscv64/runner
           tests/runner/check_bls_key_validate_point_supporting_proofs.sh
@@ -1198,8 +1191,7 @@ jobs:
       - name: Check BLS public-key validation axioms, fresh kernel replay and artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
-          sudo apt-get update
-          sudo apt-get install -y clang-18 llvm-18 lld-18 qemu-user gcc-aarch64-linux-gnu gcc-riscv64-linux-gnu libc6-dev-arm64-cross libc6-dev-riscv64-cross
+          bash tests/runner/install_ci_cross_tools.sh
           echo /usr/lib/llvm-18/bin >> "$GITHUB_PATH"
           chmod +x build/linux-x86_64/runner{,-sha} build/linux-arm64/runner{,-sha} build/linux-riscv64/runner
           tests/runner/check_bls_key_validate_supporting_proofs.sh
@@ -1364,8 +1356,7 @@ jobs:
       - name: Check BLS G1 affine addition axioms, fresh kernel replay and artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
-          sudo apt-get update
-          sudo apt-get install -y clang-18 llvm-18 lld-18 qemu-user gcc-aarch64-linux-gnu gcc-riscv64-linux-gnu libc6-dev-arm64-cross libc6-dev-riscv64-cross
+          bash tests/runner/install_ci_cross_tools.sh
           echo /usr/lib/llvm-18/bin >> "$GITHUB_PATH"
           chmod +x build/linux-x86_64/runner{,-sha} build/linux-arm64/runner{,-sha} build/linux-riscv64/runner
           python3 -I tests/runner/test_bls_g1_add_registration.py
@@ -2061,8 +2052,7 @@ jobs:
       - name: Check P-256 ECDH axioms, fresh kernel replay and artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
-          sudo apt-get update
-          sudo apt-get install -y clang-18 llvm-18 lld-18 qemu-user gcc-aarch64-linux-gnu gcc-riscv64-linux-gnu libc6-dev-arm64-cross libc6-dev-riscv64-cross
+          bash tests/runner/install_ci_cross_tools.sh
           echo /usr/lib/llvm-18/bin >> "$GITHUB_PATH"
           chmod +x build/linux-x86_64/runner{,-sha} build/linux-arm64/runner{,-sha} build/linux-riscv64/runner
           python3 -I tests/runner/test_p256_ecdh_registration.py
@@ -2103,8 +2093,7 @@ jobs:
       - name: Check P-256 point load axioms, fresh kernel replay and artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
-          sudo apt-get update
-          sudo apt-get install -y clang-18 llvm-18 lld-18 qemu-user gcc-aarch64-linux-gnu gcc-riscv64-linux-gnu libc6-dev-arm64-cross libc6-dev-riscv64-cross
+          bash tests/runner/install_ci_cross_tools.sh
           echo /usr/lib/llvm-18/bin >> "$GITHUB_PATH"
           chmod +x build/linux-x86_64/runner{,-sha} build/linux-arm64/runner{,-sha} build/linux-riscv64/runner
           python3 -I tests/runner/test_p256_point_load_registration.py
@@ -2328,7 +2317,7 @@ jobs:
     timeout-minutes: 360
     env:
       SOURCE_DATE_EPOCH: "0"
-      LEAN_NUM_THREADS: "2"
+      LEAN_NUM_THREADS: "1"
       ASM_CRYPTO_REPLAY_JOBS: "1"
     steps:
       - *checkout-source
@@ -2561,6 +2550,8 @@ jobs:
     needs: [build, lean-dependencies]
     runs-on: ubuntu-24.04
     timeout-minutes: 360
+    env:
+      LEAN_NUM_THREADS: "1"
     steps:
       - *checkout-source
       - *clean-source
@@ -2701,8 +2692,7 @@ jobs:
       - name: Check Poly1305 initialization axioms, fresh kernel replay and artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
-          sudo apt-get update
-          sudo apt-get install -y clang-18 llvm-18 lld-18 qemu-user gcc-aarch64-linux-gnu gcc-riscv64-linux-gnu libc6-dev-arm64-cross libc6-dev-riscv64-cross
+          bash tests/runner/install_ci_cross_tools.sh
           echo /usr/lib/llvm-18/bin >> "$GITHUB_PATH"
           chmod +x build/linux-x86_64/runner{,-sha} build/linux-arm64/runner{,-sha} build/linux-riscv64/runner
           tests/runner/check_poly1305_init_supporting_proofs.sh
@@ -2740,8 +2730,7 @@ jobs:
       - name: Check Poly1305 emission axioms, fresh kernel replay and artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
-          sudo apt-get update
-          sudo apt-get install -y clang-18 llvm-18 lld-18 qemu-user gcc-aarch64-linux-gnu gcc-riscv64-linux-gnu libc6-dev-arm64-cross libc6-dev-riscv64-cross
+          bash tests/runner/install_ci_cross_tools.sh
           echo /usr/lib/llvm-18/bin >> "$GITHUB_PATH"
           chmod +x build/linux-x86_64/runner{,-sha} build/linux-arm64/runner{,-sha} build/linux-riscv64/runner
           tests/runner/check_poly1305_emit_supporting_proofs.sh
@@ -2779,8 +2768,7 @@ jobs:
       - name: Check Poly1305 block absorption axioms, fresh kernel replay and artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
-          sudo apt-get update
-          sudo apt-get install -y clang-18 llvm-18 lld-18 qemu-user gcc-aarch64-linux-gnu gcc-riscv64-linux-gnu libc6-dev-arm64-cross libc6-dev-riscv64-cross
+          bash tests/runner/install_ci_cross_tools.sh
           echo /usr/lib/llvm-18/bin >> "$GITHUB_PATH"
           chmod +x build/linux-x86_64/runner{,-sha} build/linux-arm64/runner{,-sha} build/linux-riscv64/runner
           tests/runner/check_poly1305_blocks_supporting_proofs.sh
@@ -2818,8 +2806,7 @@ jobs:
       - name: Check ChaCha20 block axioms, fresh kernel replay and artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
-          sudo apt-get update
-          sudo apt-get install -y clang-18 llvm-18 lld-18 qemu-user gcc-aarch64-linux-gnu gcc-riscv64-linux-gnu libc6-dev-arm64-cross libc6-dev-riscv64-cross
+          bash tests/runner/install_ci_cross_tools.sh
           echo /usr/lib/llvm-18/bin >> "$GITHUB_PATH"
           chmod +x build/linux-x86_64/runner{,-sha} build/linux-arm64/runner{,-sha} build/linux-riscv64/runner
           tests/runner/check_chacha20_block_supporting_proofs.sh
@@ -2857,8 +2844,7 @@ jobs:
       - name: Check BLS Fp2 multiplication axioms, fresh kernel replay and artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
-          sudo apt-get update
-          sudo apt-get install -y clang-18 llvm-18 lld-18 qemu-user gcc-aarch64-linux-gnu gcc-riscv64-linux-gnu libc6-dev-arm64-cross libc6-dev-riscv64-cross
+          bash tests/runner/install_ci_cross_tools.sh
           echo /usr/lib/llvm-18/bin >> "$GITHUB_PATH"
           chmod +x build/linux-x86_64/runner{,-sha} build/linux-arm64/runner{,-sha} build/linux-riscv64/runner
           python3 -I tests/runner/test_bls_fp2_mul_registration.py
@@ -2885,7 +2871,7 @@ jobs:
     timeout-minutes: 360
     env:
       SOURCE_DATE_EPOCH: "0"
-      LEAN_NUM_THREADS: "2"
+      LEAN_NUM_THREADS: "1"
     steps:
       - *checkout-source
       - *clean-source
@@ -2897,8 +2883,7 @@ jobs:
       - name: Check BLS Fp2 squaring axioms, fresh kernel replay and artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
-          sudo apt-get update
-          sudo apt-get install -y clang-18 llvm-18 lld-18 qemu-user gcc-aarch64-linux-gnu gcc-riscv64-linux-gnu libc6-dev-arm64-cross libc6-dev-riscv64-cross
+          bash tests/runner/install_ci_cross_tools.sh
           echo /usr/lib/llvm-18/bin >> "$GITHUB_PATH"
           chmod +x build/linux-x86_64/runner{,-sha} build/linux-arm64/runner{,-sha} build/linux-riscv64/runner
           python3 -I tests/runner/test_bls_fp2_square_registration.py
@@ -2923,6 +2908,8 @@ jobs:
     needs: [build, lean-dependencies]
     runs-on: ubuntu-24.04
     timeout-minutes: 360
+    env:
+      LEAN_NUM_THREADS: "1"
     steps:
       - *checkout-source
       - *clean-source
@@ -3119,6 +3106,8 @@ jobs:
     needs: [build, lean-dependencies]
     runs-on: ubuntu-24.04
     timeout-minutes: 360
+    env:
+      LEAN_NUM_THREADS: "1"
     steps:
       - *checkout-source
       - *clean-source
@@ -3161,7 +3150,7 @@ jobs:
     timeout-minutes: 360
     env:
       SOURCE_DATE_EPOCH: "0"
-      LEAN_NUM_THREADS: "2"
+      LEAN_NUM_THREADS: "1"
     steps:
       - *checkout-source
       - *clean-source
@@ -3173,8 +3162,7 @@ jobs:
       - name: Check BLS Fp2 inversion axioms, fresh kernel replay and artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
-          sudo apt-get update
-          sudo apt-get install -y clang-18 llvm-18 lld-18 qemu-user gcc-aarch64-linux-gnu gcc-riscv64-linux-gnu libc6-dev-arm64-cross libc6-dev-riscv64-cross
+          bash tests/runner/install_ci_cross_tools.sh
           echo /usr/lib/llvm-18/bin >> "$GITHUB_PATH"
           chmod +x build/linux-x86_64/runner{,-sha} build/linux-arm64/runner{,-sha} build/linux-riscv64/runner
           python3 -I tests/runner/test_bls_fp2_inverse_registration.py
@@ -3464,8 +3452,7 @@ jobs:
       - name: Check BLS degree-six field inversion axioms, fresh kernel replay and artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
-          sudo apt-get update
-          sudo apt-get install -y clang-18 llvm-18 lld-18 qemu-user gcc-aarch64-linux-gnu gcc-riscv64-linux-gnu libc6-dev-arm64-cross libc6-dev-riscv64-cross
+          bash tests/runner/install_ci_cross_tools.sh
           echo /usr/lib/llvm-18/bin >> "$GITHUB_PATH"
           chmod +x build/linux-x86_64/runner{,-sha} build/linux-arm64/runner{,-sha} build/linux-riscv64/runner
           python3 -I tests/runner/test_bls_fp6_inverse_registration.py
@@ -3492,7 +3479,7 @@ jobs:
     timeout-minutes: 360
     env:
       SOURCE_DATE_EPOCH: "0"
-      LEAN_NUM_THREADS: "2"
+      LEAN_NUM_THREADS: "1"
     steps:
       - *checkout-source
       - *clean-source
@@ -3504,8 +3491,7 @@ jobs:
       - name: Check BLS degree-twelve field inversion axioms, fresh kernel replay and artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
-          sudo apt-get update
-          sudo apt-get install -y clang-18 llvm-18 lld-18 qemu-user gcc-aarch64-linux-gnu gcc-riscv64-linux-gnu libc6-dev-arm64-cross libc6-dev-riscv64-cross
+          bash tests/runner/install_ci_cross_tools.sh
           echo /usr/lib/llvm-18/bin >> "$GITHUB_PATH"
           chmod +x build/linux-x86_64/runner{,-sha} build/linux-arm64/runner{,-sha} build/linux-riscv64/runner
           python3 -I tests/runner/test_bls_fp12_inverse_registration.py
@@ -3544,8 +3530,7 @@ jobs:
       - name: Check BLS Fp2 square root axioms, fresh kernel replay and artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
-          sudo apt-get update
-          sudo apt-get install -y clang-18 llvm-18 lld-18 qemu-user gcc-aarch64-linux-gnu gcc-riscv64-linux-gnu libc6-dev-arm64-cross libc6-dev-riscv64-cross
+          bash tests/runner/install_ci_cross_tools.sh
           echo /usr/lib/llvm-18/bin >> "$GITHUB_PATH"
           chmod +x build/linux-x86_64/runner{,-sha} build/linux-arm64/runner{,-sha} build/linux-riscv64/runner
           python3 -I tests/runner/test_bls_fp2_sqrt_registration.py
@@ -3650,6 +3635,8 @@ jobs:
     needs: [build, lean-dependencies]
     runs-on: ubuntu-24.04
     timeout-minutes: 360
+    env:
+      LEAN_NUM_THREADS: "1"
     steps:
       - *checkout-source
       - *clean-source
@@ -3818,6 +3805,8 @@ jobs:
     needs: [build, lean-dependencies]
     runs-on: ubuntu-24.04
     timeout-minutes: 360
+    env:
+      LEAN_NUM_THREADS: "1"
     steps:
       - *checkout-source
       - *clean-source
@@ -3915,8 +3904,7 @@ jobs:
       - name: Check BLS Fp6 multiplication by v axioms, fresh kernel replay and artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
-          sudo apt-get update
-          sudo apt-get install -y clang-18 llvm-18 lld-18 qemu-user gcc-aarch64-linux-gnu gcc-riscv64-linux-gnu libc6-dev-arm64-cross libc6-dev-riscv64-cross
+          bash tests/runner/install_ci_cross_tools.sh
           echo /usr/lib/llvm-18/bin >> "$GITHUB_PATH"
           chmod +x build/linux-x86_64/runner{,-sha} build/linux-arm64/runner{,-sha} build/linux-riscv64/runner
           python3 -I tests/runner/test_bls_fp6_mul_v_registration.py
@@ -3955,8 +3943,7 @@ jobs:
       - name: Check BLS degree-six field multiplication axioms, fresh kernel replay and artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
-          sudo apt-get update
-          sudo apt-get install -y clang-18 llvm-18 lld-18 qemu-user gcc-aarch64-linux-gnu gcc-riscv64-linux-gnu libc6-dev-arm64-cross libc6-dev-riscv64-cross
+          bash tests/runner/install_ci_cross_tools.sh
           echo /usr/lib/llvm-18/bin >> "$GITHUB_PATH"
           chmod +x build/linux-x86_64/runner{,-sha} build/linux-arm64/runner{,-sha} build/linux-riscv64/runner
           python3 -I tests/runner/test_bls_fp6_mul_registration.py
@@ -3983,7 +3970,7 @@ jobs:
     timeout-minutes: 360
     env:
       SOURCE_DATE_EPOCH: "0"
-      LEAN_NUM_THREADS: "2"
+      LEAN_NUM_THREADS: "1"
     steps:
       - *checkout-source
       - *clean-source
@@ -3995,8 +3982,7 @@ jobs:
       - name: Check BLS degree-twelve field multiplication axioms, fresh kernel replay and artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
-          sudo apt-get update
-          sudo apt-get install -y clang-18 llvm-18 lld-18 qemu-user gcc-aarch64-linux-gnu gcc-riscv64-linux-gnu libc6-dev-arm64-cross libc6-dev-riscv64-cross
+          bash tests/runner/install_ci_cross_tools.sh
           echo /usr/lib/llvm-18/bin >> "$GITHUB_PATH"
           chmod +x build/linux-x86_64/runner{,-sha} build/linux-arm64/runner{,-sha} build/linux-riscv64/runner
           python3 -I tests/runner/test_bls_fp12_mul_registration.py
@@ -4023,7 +4009,7 @@ jobs:
     timeout-minutes: 360
     env:
       SOURCE_DATE_EPOCH: "0"
-      LEAN_NUM_THREADS: "2"
+      LEAN_NUM_THREADS: "1"
     steps:
       - *checkout-source
       - *clean-source
@@ -4035,8 +4021,7 @@ jobs:
       - name: Check BLS degree-twelve field squaring axioms, fresh kernel replay and artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
-          sudo apt-get update
-          sudo apt-get install -y clang-18 llvm-18 lld-18 qemu-user gcc-aarch64-linux-gnu gcc-riscv64-linux-gnu libc6-dev-arm64-cross libc6-dev-riscv64-cross
+          bash tests/runner/install_ci_cross_tools.sh
           echo /usr/lib/llvm-18/bin >> "$GITHUB_PATH"
           chmod +x build/linux-x86_64/runner{,-sha} build/linux-arm64/runner{,-sha} build/linux-riscv64/runner
           python3 -I tests/runner/test_bls_fp12_square_registration.py
@@ -4075,8 +4060,7 @@ jobs:
       - name: Check BLS degree-twelve field sparse line multiplication axioms, fresh kernel replay and artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
-          sudo apt-get update
-          sudo apt-get install -y clang-18 llvm-18 lld-18 qemu-user gcc-aarch64-linux-gnu gcc-riscv64-linux-gnu libc6-dev-arm64-cross libc6-dev-riscv64-cross
+          bash tests/runner/install_ci_cross_tools.sh
           echo /usr/lib/llvm-18/bin >> "$GITHUB_PATH"
           chmod +x build/linux-x86_64/runner{,-sha} build/linux-arm64/runner{,-sha} build/linux-riscv64/runner
           python3 -I tests/runner/test_bls_fp12_mul_line_registration.py
@@ -4103,7 +4087,7 @@ jobs:
     timeout-minutes: 360
     env:
       SOURCE_DATE_EPOCH: "0"
-      LEAN_NUM_THREADS: "2"
+      LEAN_NUM_THREADS: "1"
     steps:
       - *checkout-source
       - *clean-source
@@ -4115,8 +4099,7 @@ jobs:
       - name: Check BLS degree-twelve field cyclotomic squaring axioms, fresh kernel replay and artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
-          sudo apt-get update
-          sudo apt-get install -y clang-18 llvm-18 lld-18 qemu-user gcc-aarch64-linux-gnu gcc-riscv64-linux-gnu libc6-dev-arm64-cross libc6-dev-riscv64-cross
+          bash tests/runner/install_ci_cross_tools.sh
           echo /usr/lib/llvm-18/bin >> "$GITHUB_PATH"
           chmod +x build/linux-x86_64/runner{,-sha} build/linux-arm64/runner{,-sha} build/linux-riscv64/runner
           python3 -I tests/runner/test_bls_fp12_cyclotomic_square_registration.py
@@ -4155,8 +4138,7 @@ jobs:
       - name: Check BLS degree-twelve field final exponentiation axioms, fresh kernel replay and artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
-          sudo apt-get update
-          sudo apt-get install -y clang-18 llvm-18 lld-18 qemu-user gcc-aarch64-linux-gnu gcc-riscv64-linux-gnu libc6-dev-arm64-cross libc6-dev-riscv64-cross
+          bash tests/runner/install_ci_cross_tools.sh
           echo /usr/lib/llvm-18/bin >> "$GITHUB_PATH"
           chmod +x build/linux-x86_64/runner{,-sha} build/linux-arm64/runner{,-sha} build/linux-riscv64/runner
           python3 -I tests/runner/test_bls_final_exponentiation_registration.py
@@ -4195,8 +4177,7 @@ jobs:
       - name: Check BLS public key derivation axioms, fresh kernel replay and artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
-          sudo apt-get update
-          sudo apt-get install -y clang-18 llvm-18 lld-18 qemu-user gcc-aarch64-linux-gnu gcc-riscv64-linux-gnu libc6-dev-arm64-cross libc6-dev-riscv64-cross
+          bash tests/runner/install_ci_cross_tools.sh
           echo /usr/lib/llvm-18/bin >> "$GITHUB_PATH"
           chmod +x build/linux-x86_64/runner{,-sha} build/linux-arm64/runner{,-sha} build/linux-riscv64/runner
           python3 -I tests/runner/test_bls_sk_to_pk_registration.py
@@ -4235,8 +4216,7 @@ jobs:
       - name: Check BLS G2 isogeny axioms, fresh kernel replay and artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
-          sudo apt-get update
-          sudo apt-get install -y clang-18 llvm-18 lld-18 qemu-user gcc-aarch64-linux-gnu gcc-riscv64-linux-gnu libc6-dev-arm64-cross libc6-dev-riscv64-cross
+          bash tests/runner/install_ci_cross_tools.sh
           echo /usr/lib/llvm-18/bin >> "$GITHUB_PATH"
           chmod +x build/linux-x86_64/runner{,-sha} build/linux-arm64/runner{,-sha} build/linux-riscv64/runner
           python3 -I tests/runner/test_bls_iso_map_g2_registration.py
@@ -4275,8 +4255,7 @@ jobs:
       - name: Check BLS SWU polynomial axioms, fresh kernel replay and artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
-          sudo apt-get update
-          sudo apt-get install -y clang-18 llvm-18 lld-18 qemu-user gcc-aarch64-linux-gnu gcc-riscv64-linux-gnu libc6-dev-arm64-cross libc6-dev-riscv64-cross
+          bash tests/runner/install_ci_cross_tools.sh
           echo /usr/lib/llvm-18/bin >> "$GITHUB_PATH"
           chmod +x build/linux-x86_64/runner{,-sha} build/linux-arm64/runner{,-sha} build/linux-riscv64/runner
           python3 -I tests/runner/test_bls_swu_g_registration.py
@@ -4315,8 +4294,7 @@ jobs:
       - name: Check BLS degree-twelve field cyclotomic exponentiation axioms, fresh kernel replay and artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
-          sudo apt-get update
-          sudo apt-get install -y clang-18 llvm-18 lld-18 qemu-user gcc-aarch64-linux-gnu gcc-riscv64-linux-gnu libc6-dev-arm64-cross libc6-dev-riscv64-cross
+          bash tests/runner/install_ci_cross_tools.sh
           echo /usr/lib/llvm-18/bin >> "$GITHUB_PATH"
           chmod +x build/linux-x86_64/runner{,-sha} build/linux-arm64/runner{,-sha} build/linux-riscv64/runner
           python3 -I tests/runner/test_bls_fp12_cyclotomic_pow_registration.py
@@ -4355,8 +4333,7 @@ jobs:
       - name: Check BLS degree-twelve field Frobenius axioms, fresh kernel replay and artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
-          sudo apt-get update
-          sudo apt-get install -y clang-18 llvm-18 lld-18 qemu-user gcc-aarch64-linux-gnu gcc-riscv64-linux-gnu libc6-dev-arm64-cross libc6-dev-riscv64-cross
+          bash tests/runner/install_ci_cross_tools.sh
           echo /usr/lib/llvm-18/bin >> "$GITHUB_PATH"
           chmod +x build/linux-x86_64/runner{,-sha} build/linux-arm64/runner{,-sha} build/linux-riscv64/runner
           python3 -I tests/runner/test_bls_fp12_frobenius_registration.py
@@ -4388,7 +4365,7 @@ jobs:
       - name: Test canonicalization directly on five Linux profiles
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
-          sudo apt-get update && sudo apt-get install -y clang-18 llvm-18 lld-18 qemu-user gcc-aarch64-linux-gnu gcc-riscv64-linux-gnu libc6-dev-arm64-cross libc6-dev-riscv64-cross
+          bash tests/runner/install_ci_cross_tools.sh
           python3 -I tests/runner/test_kzg_fr_canonical_native.py
       - *install-lean
       - name: Fetch pinned proof dependencies
@@ -4541,7 +4518,7 @@ jobs:
       - name: Test scalar encoding from digest directly on five Linux profiles
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
-          sudo apt-get update && sudo apt-get install -y clang-18 llvm-18 lld-18 qemu-user gcc-aarch64-linux-gnu gcc-riscv64-linux-gnu libc6-dev-arm64-cross libc6-dev-riscv64-cross
+          bash tests/runner/install_ci_cross_tools.sh
           python3 -I tests/runner/test_kzg_fr_from_digest_native.py
       - *install-lean
       - name: Fetch pinned proof dependencies
@@ -4668,8 +4645,7 @@ jobs:
       - name: Check KZG shift values axioms, fresh kernel replay and artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
-          sudo apt-get update
-          sudo apt-get install -y clang-18 llvm-18 lld-18 qemu-user gcc-aarch64-linux-gnu gcc-riscv64-linux-gnu libc6-dev-arm64-cross libc6-dev-riscv64-cross
+          bash tests/runner/install_ci_cross_tools.sh
           echo /usr/lib/llvm-18/bin >> "$GITHUB_PATH"
           chmod +x build/linux-x86_64/runner{,-sha} build/linux-arm64/runner{,-sha} build/linux-riscv64/runner
           tests/runner/check_kzg_shift_vals_supporting_proofs.sh
@@ -4742,7 +4718,7 @@ jobs:
       - name: Test big-endian scalar serialization directly on five Linux profiles
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
-          sudo apt-get update && sudo apt-get install -y clang-18 llvm-18 lld-18 qemu-user gcc-aarch64-linux-gnu gcc-riscv64-linux-gnu libc6-dev-arm64-cross libc6-dev-riscv64-cross
+          bash tests/runner/install_ci_cross_tools.sh
           python3 -I tests/runner/test_kzg_fr_to_bytes_native.py
       - *install-lean
       - name: Fetch pinned proof dependencies
@@ -4783,7 +4759,7 @@ jobs:
       - name: Test canonical scalar parsing directly on five Linux profiles
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
-          sudo apt-get update && sudo apt-get install -y clang-18 llvm-18 lld-18 qemu-user gcc-aarch64-linux-gnu gcc-riscv64-linux-gnu libc6-dev-arm64-cross libc6-dev-riscv64-cross
+          bash tests/runner/install_ci_cross_tools.sh
           python3 -I tests/runner/test_kzg_fr_from_bytes_native.py
       - *install-lean
       - name: Fetch pinned proof dependencies
@@ -4868,7 +4844,7 @@ jobs:
       - name: Check blob parser ABI, guards and production KZG vectors
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
-          sudo apt-get update && sudo apt-get install -y clang-18 llvm-18 lld-18 qemu-user gcc-aarch64-linux-gnu gcc-riscv64-linux-gnu libc6-dev-arm64-cross libc6-dev-riscv64-cross
+          bash tests/runner/install_ci_cross_tools.sh
           python3 -I tests/runner/test_kzg_blob_to_poly_registration.py
           chmod +x build/linux-*/runner*
           mkdir -p build/verification
@@ -5003,7 +4979,7 @@ jobs:
       - name: Test scalar encoding from u64 directly on five Linux profiles
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
-          sudo apt-get update && sudo apt-get install -y clang-18 llvm-18 lld-18 qemu-user gcc-aarch64-linux-gnu gcc-riscv64-linux-gnu libc6-dev-arm64-cross libc6-dev-riscv64-cross
+          bash tests/runner/install_ci_cross_tools.sh
           python3 -I tests/runner/test_kzg_fr_from_u64_native.py
       - *install-lean
       - name: Fetch pinned proof dependencies
@@ -5094,7 +5070,7 @@ jobs:
       - name: Check KZG domain on the linked profiles and native runners
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
-          sudo apt-get update && sudo apt-get install -y clang-18 llvm-18 lld-18 qemu-user gcc-aarch64-linux-gnu gcc-riscv64-linux-gnu libc6-dev-arm64-cross libc6-dev-riscv64-cross
+          bash tests/runner/install_ci_cross_tools.sh
           echo /usr/lib/llvm-18/bin >> "$GITHUB_PATH"
           python3 -I tests/runner/test_kzg_domain_registration.py
           chmod +x build/linux-*/runner*
@@ -5127,7 +5103,7 @@ jobs:
       - name: Check bit reversal ABI, guards and production KZG vectors
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
-          sudo apt-get update && sudo apt-get install -y clang-18 llvm-18 lld-18 qemu-user gcc-aarch64-linux-gnu gcc-riscv64-linux-gnu libc6-dev-arm64-cross libc6-dev-riscv64-cross
+          bash tests/runner/install_ci_cross_tools.sh
           python3 -I tests/runner/test_kzg_bit_reversal_registration.py
           chmod +x build/linux-*/runner*
           mkdir -p build/verification
@@ -6245,7 +6221,7 @@ jobs:
         id: ed25519_expand_support
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
-          sudo apt-get update && sudo apt-get install -y clang-18 llvm-18 lld-18 qemu-user gcc-aarch64-linux-gnu gcc-riscv64-linux-gnu libc6-dev-arm64-cross libc6-dev-riscv64-cross
+          bash tests/runner/install_ci_cross_tools.sh
           echo /usr/lib/llvm-18/bin >> "$GITHUB_PATH"
           tests/runner/check_ed25519_expand_native.sh
           tests/runner/check_ed25519_expand_supporting_proofs.sh
@@ -6293,7 +6269,7 @@ jobs:
           EXPECTED_MANIFEST_SHA256: ${{ vars.HMAC_KEY_EQUAL_EXPECTED_MANIFEST_SHA256 }}
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH" SOURCE_DATE_EPOCH=0 LEAN_NUM_THREADS=2
-          sudo apt-get update && sudo apt-get install -y clang-18 llvm-18 lld-18 qemu-user gcc-aarch64-linux-gnu gcc-riscv64-linux-gnu libc6-dev-arm64-cross libc6-dev-riscv64-cross
+          bash tests/runner/install_ci_cross_tools.sh
           set -o pipefail
           ulimit -s 262144
           mkdir -p build/verification
@@ -6340,7 +6316,7 @@ jobs:
           EXPECTED_MANIFEST_SHA256: ${{ vars.HMAC_FINISH_EQUAL_EXPECTED_MANIFEST_SHA256 }}
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH" SOURCE_DATE_EPOCH=0 LEAN_NUM_THREADS=2
-          sudo apt-get update && sudo apt-get install -y clang-18 llvm-18 lld-18 qemu-user gcc-aarch64-linux-gnu gcc-riscv64-linux-gnu libc6-dev-arm64-cross libc6-dev-riscv64-cross
+          bash tests/runner/install_ci_cross_tools.sh
           set -o pipefail
           ulimit -s 262144
           python3 -I tests/runner/test_hmac_finish_tick.py
@@ -6388,7 +6364,7 @@ jobs:
           EXPECTED_MANIFEST_SHA256: ${{ vars.HMAC_ENTRY_EQUAL_EXPECTED_MANIFEST_SHA256 }}
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH" SOURCE_DATE_EPOCH=0 LEAN_NUM_THREADS=2
-          sudo apt-get update && sudo apt-get install -y clang-18 llvm-18 lld-18 qemu-user gcc-aarch64-linux-gnu gcc-riscv64-linux-gnu libc6-dev-arm64-cross libc6-dev-riscv64-cross
+          bash tests/runner/install_ci_cross_tools.sh
           set -o pipefail
           ulimit -s 262144
           python3 -I tests/runner/test_hmac_entry_tick.py
@@ -6436,7 +6412,7 @@ jobs:
           EXPECTED_MANIFEST_SHA256: ${{ vars.HKDF_EXTRACT_EQUAL_EXPECTED_MANIFEST_SHA256 }}
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH" SOURCE_DATE_EPOCH=0 LEAN_NUM_THREADS=2
-          sudo apt-get update && sudo apt-get install -y clang-18 llvm-18 lld-18 qemu-user gcc-aarch64-linux-gnu gcc-riscv64-linux-gnu libc6-dev-arm64-cross libc6-dev-riscv64-cross
+          bash tests/runner/install_ci_cross_tools.sh
           set -o pipefail
           ulimit -s 262144
           python3 -I tests/runner/test_hkdf_extract_tick.py
@@ -6484,7 +6460,7 @@ jobs:
           EXPECTED_MANIFEST_SHA256: ${{ vars.HKDF_EXPAND_EQUAL_EXPECTED_MANIFEST_SHA256 }}
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH" SOURCE_DATE_EPOCH=0 LEAN_NUM_THREADS=2
-          sudo apt-get update && sudo apt-get install -y clang-18 llvm-18 lld-18 qemu-user gcc-aarch64-linux-gnu gcc-riscv64-linux-gnu libc6-dev-arm64-cross libc6-dev-riscv64-cross
+          bash tests/runner/install_ci_cross_tools.sh
           set -o pipefail
           ulimit -s 262144
           python3 -I tests/runner/test_hkdf_expand_tick.py
@@ -6534,7 +6510,7 @@ jobs:
           EXPECTED_MANIFEST_SHA256: ${{ vars.AES128_SBOX_EQUAL_EXPECTED_MANIFEST_SHA256 }}
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH" SOURCE_DATE_EPOCH=0 LEAN_NUM_THREADS=2
-          sudo apt-get update && sudo apt-get install -y clang-18 llvm-18 lld-18 qemu-user gcc-aarch64-linux-gnu gcc-riscv64-linux-gnu libc6-dev-arm64-cross libc6-dev-riscv64-cross
+          bash tests/runner/install_ci_cross_tools.sh
           set -o pipefail
           ulimit -s 262144
           chmod +x build/linux-x86_64/runner{,-sha} build/linux-arm64/runner{,-sha} build/linux-riscv64/runner
@@ -6585,7 +6561,7 @@ jobs:
           EXPECTED_MANIFEST_SHA256: ${{ vars.AES128_BITSLICE_EQUAL_EXPECTED_MANIFEST_SHA256 }}
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH" SOURCE_DATE_EPOCH=0 LEAN_NUM_THREADS=2
-          sudo apt-get update && sudo apt-get install -y clang-18 llvm-18 lld-18 qemu-user gcc-aarch64-linux-gnu gcc-riscv64-linux-gnu libc6-dev-arm64-cross libc6-dev-riscv64-cross
+          bash tests/runner/install_ci_cross_tools.sh
           set -o pipefail
           ulimit -s 262144
           chmod +x build/linux-x86_64/runner{,-sha} build/linux-arm64/runner{,-sha} build/linux-riscv64/runner
@@ -6640,7 +6616,7 @@ jobs:
           EXPECTED_MANIFEST_SHA256: ${{ vars.AES128_MIX_EQUAL_EXPECTED_MANIFEST_SHA256 }}
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH" SOURCE_DATE_EPOCH=0 LEAN_NUM_THREADS=2
-          sudo apt-get update && sudo apt-get install -y clang-18 llvm-18 lld-18 qemu-user gcc-aarch64-linux-gnu gcc-riscv64-linux-gnu libc6-dev-arm64-cross libc6-dev-riscv64-cross
+          bash tests/runner/install_ci_cross_tools.sh
           set -o pipefail
           ulimit -s 262144
           chmod +x build/linux-x86_64/runner{,-sha} build/linux-arm64/runner{,-sha} build/linux-riscv64/runner
@@ -6703,7 +6679,7 @@ jobs:
           EXPECTED_MANIFEST_SHA256: ${{ vars.AES128_ENCRYPT4_EQUAL_EXPECTED_MANIFEST_SHA256 }}
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH" SOURCE_DATE_EPOCH=0 LEAN_NUM_THREADS=2
-          sudo apt-get update && sudo apt-get install -y clang-18 llvm-18 lld-18 qemu-user gcc-aarch64-linux-gnu gcc-riscv64-linux-gnu libc6-dev-arm64-cross libc6-dev-riscv64-cross
+          bash tests/runner/install_ci_cross_tools.sh
           set -o pipefail
           ulimit -s 262144
           chmod +x build/linux-x86_64/runner{,-sha} build/linux-arm64/runner{,-sha} build/linux-riscv64/runner
@@ -6758,7 +6734,7 @@ jobs:
           EXPECTED_MANIFEST_SHA256: ${{ vars.AES128_EXPAND_EQUAL_EXPECTED_MANIFEST_SHA256 }}
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH" SOURCE_DATE_EPOCH=0 LEAN_NUM_THREADS=2
-          sudo apt-get update && sudo apt-get install -y clang-18 llvm-18 lld-18 qemu-user gcc-aarch64-linux-gnu gcc-riscv64-linux-gnu libc6-dev-arm64-cross libc6-dev-riscv64-cross
+          bash tests/runner/install_ci_cross_tools.sh
           set -o pipefail
           ulimit -s 262144
           chmod +x build/linux-x86_64/runner{,-sha} build/linux-arm64/runner{,-sha} build/linux-riscv64/runner
@@ -6820,7 +6796,7 @@ jobs:
           EXPECTED_MANIFEST_SHA256: ${{ vars.SHA256_EQUAL_EXPECTED_MANIFEST_SHA256 }}
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH" SOURCE_DATE_EPOCH=0 LEAN_NUM_THREADS=2
-          sudo apt-get update && sudo apt-get install -y clang-18 llvm-18 lld-18 qemu-user gcc-aarch64-linux-gnu gcc-riscv64-linux-gnu libc6-dev-arm64-cross libc6-dev-riscv64-cross
+          bash tests/runner/install_ci_cross_tools.sh
           set -o pipefail
           ulimit -s 262144
           mkdir -p build/verification
@@ -6879,7 +6855,7 @@ jobs:
         id: sha512_one_shot_support
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
-          sudo apt-get update && sudo apt-get install -y clang-18 llvm-18 lld-18 qemu-user gcc-aarch64-linux-gnu gcc-riscv64-linux-gnu libc6-dev-arm64-cross libc6-dev-riscv64-cross
+          bash tests/runner/install_ci_cross_tools.sh
           echo /usr/lib/llvm-18/bin >> "$GITHUB_PATH"
           tests/runner/check_sha512_one_shot_native.sh
           tests/runner/check_sha512_one_shot_supporting_proofs.sh
@@ -7057,7 +7033,7 @@ jobs:
         id: sha512_update_support
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
-          sudo apt-get update && sudo apt-get install -y clang-18 llvm-18 lld-18 qemu-user gcc-aarch64-linux-gnu gcc-riscv64-linux-gnu libc6-dev-arm64-cross libc6-dev-riscv64-cross
+          bash tests/runner/install_ci_cross_tools.sh
           echo /usr/lib/llvm-18/bin >> "$GITHUB_PATH"
           tests/runner/check_sha512_update_native.sh
           tests/runner/check_sha512_update_supporting_proofs.sh

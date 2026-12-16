@@ -1,3 +1,4 @@
+import Proofs.BlsFp2SignBit.ARMTransport
 import Proofs.BlsFp2SignBit.ARMComponent
 import Proofs.BlsFp2SignBit.ARMPath
 import Proofs.BlsFp2SignBit.ARMExterior
@@ -20,19 +21,6 @@ structure ComponentResult (g : ChildPoint parent upper actual) (final : State) :
     Crypto.BlsFpSignBit.reference (readWords actual.mem (coefficient parent.cpu upper).base).bytes
   cells : ∀ p, ¬(childScope base actual).exclusive p → final.mem.cells p = actual.mem.cells p
   permissions : ∀ p, final.mem.perm p = actual.mem.perm p
-
-theorem transport_abi {m n s t : State} (serial : ModeledCPUABI m n)
-    (initial : CPUProjection m = CPUProjection s) (final : CPUProjection n = CPUProjection t) : ModeledCPUABI s t := by
-  have field {A : Type} (get : State → A) (project : ∀ u, get (CPUProjection u) = get u)
-      (held : get n = get m) : get t = get s := by
-    have begin := congrArg get initial
-    have end_ := congrArg get final
-    simp only [project] at begin end_
-    exact end_.symm.trans (held.trans begin)
-  refine ⟨?_, field State.sp projection_sp serial.stack, field State.vregs (fun _ => rfl) serial.vectors,
-    field State.fpsr (fun _ => rfl) serial.fpsr, field State.tpidrEl0 (fun _ => rfl) serial.threadPointer⟩
-  funext i
-  exact field (fun u => nonvolatile u i) (fun _ => projection_read64 _ _) (congrFun serial.nonvolatile i)
 
 private theorem ChildPoint.input_protected (g : ChildPoint parent upper actual) (p : Word)
     (inside : (coefficient parent.cpu upper).Contains p) : (childScope base actual).protected p := by

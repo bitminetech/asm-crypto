@@ -1,4 +1,4 @@
-import Proofs.BlsFp2SignBit.RISCVResources
+import Proofs.Poly1305.RISCV64Replay
 
 namespace Crypto.BlsFp2SignBit.RISCV64
 

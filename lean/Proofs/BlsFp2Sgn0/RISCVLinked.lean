@@ -1,5 +1,5 @@
 import Proofs.BlsFp2Sgn0.RISCVFlag
-import Proofs.BlsFp2SignBit.RISCVExterior
+import Proofs.BlsFp2SignBit.RISCVReplay
 
 namespace Crypto.BlsFp2Sgn0.RISCV64
 

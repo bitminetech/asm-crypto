@@ -1,5 +1,5 @@
 import Proofs.BlsFp2Sgn0.X86ADXPrepareComponent
-import Proofs.BlsFp2SignBit.X86Start
+import Proofs.BlsFp2SignBit.X86Transfer
 import Proofs.BlsFp2Sgn0.X86ADXWrapperTrace
 
 namespace Crypto.BlsFp2Sgn0.X86_64.ADX
