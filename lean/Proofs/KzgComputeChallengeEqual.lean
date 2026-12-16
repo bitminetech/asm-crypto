@@ -1,0 +1,3 @@
+import Proofs.KzgComputeChallenge.ARMEqual
+import Proofs.KzgComputeChallenge.X86Equal
+import Proofs.KzgComputeChallenge.RISCVEqual

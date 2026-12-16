@@ -5725,12 +5725,12 @@ FUNCTION crypto_kzg_compute_challenge
     mov     x1, x24
     bl      crypto_kzg_validate_g1
     cbnz    x0, 8f
-    mov     x3, x24                         /* the result, at CC_FR */
-    add     x3, x3, #(CC_FR - CC_POINT)
+    add     x3, x24, #(CC_FR - CC_POINT)    /* the result, at CC_FR */
     mov     x0, x19
     mov     x1, x20
     add     x2, x24, #(CC_WORK - CC_POINT)
-    ldr     x9, .Lkzg_challenge_capacity
+    movz    x9, #(CRYPTO_KZG_CHALLENGE_SCRATCH & 0xffff)
+    movk    x9, #(CRYPTO_KZG_CHALLENGE_SCRATCH >> 16), lsl #16
     str     x9, [x2]
     bl      crypto_kzg_challenge
     mov     x1, x22

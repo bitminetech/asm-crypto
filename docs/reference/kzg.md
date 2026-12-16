@@ -493,14 +493,16 @@ crypto_kzg_compute_challenge(blob, commitment, scratch, challenge) -> status
 ### Returns
 
 - `CRYPTO_OK`: `challenge` holds the challenge.
-- `CRYPTO_BUFFER_TOO_SMALL`: `scratch` holds fewer than `CRYPTO_KZG_SCRATCH` bytes. Nothing is written.
-- `CRYPTO_INVALID_ENCODING`: a field element of the blob is r or more. Nothing is written.
-- `CRYPTO_KZG_INVALID_COMMITMENT`: the commitment breaks the rule of `KzgCommitment`. Nothing is written.
+- `CRYPTO_BUFFER_TOO_SMALL`: `scratch` holds fewer than `CRYPTO_KZG_SCRATCH` bytes. The challenge output is unchanged.
+- `CRYPTO_INVALID_ENCODING`: a field element of the blob is r or more. The challenge output is unchanged.
+- `CRYPTO_KZG_INVALID_COMMITMENT`: the commitment breaks the rule of `KzgCommitment`. The challenge output is unchanged.
 
 ### Caller must
 
-- Set the `size` field of `scratch` to its buffer size.
-- Keep `scratch` and `challenge` apart from each other and from the inputs.
+- Provide at least eight bytes for the scratch header and set `size` to the actual buffer size.
+- Keep `scratch` and `challenge` apart from each other and from the inputs. Keep both writable buffers apart from the stack, code and constants.
+- Align the blob, commitment and scratch to eight bytes.
+- Treat the blob, commitment, capacity, buffer addresses, stack, return link, immutable mapping and selected image as public.
 
 ### Function does
 
@@ -509,14 +511,15 @@ crypto_kzg_compute_challenge(blob, commitment, scratch, challenge) -> status
 
 ### Function never
 
-- Reads more than `blob`, `commitment` and the `size` field of `scratch`.
+- Uses any initial scratch bytes other than the `size` field.
 - Writes more than `scratch`, `challenge` and its own stack.
 - Keeps a pointer after it returns.
 - Makes an OS call.
 
 ### Limits
 
-- Stack: 1952 bytes on x86-64 (return address included), 2112 bytes on ARM64, 2256 bytes on RISC-V, callees included.
+- Stack: 2640 bytes on x86-64 (return address included), 2832 bytes on ARM64, 2992 bytes on RISC-V, callees included.
+- Instruction bounds include all callees. They are 22069700 on baseline x86-64, 18647570 on accelerated x86-64, 35642574 on RISC-V and 17924253 plus the [public SHA-256 trace bound](../../lean/Proofs/KzgChallenge/ARMHardwareBudget.lean) on ARM64.
 
 ### ABI
 
@@ -524,6 +527,14 @@ crypto_kzg_compute_challenge(blob, commitment, scratch, challenge) -> status
 - Symbol: `crypto_kzg_compute_challenge` (`_crypto_kzg_compute_challenge` on macOS).
 - Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
 - Argument order: `blob`, `commitment`, `scratch`, `challenge`.
+
+### Reference
+
+The [Lean reference](../../lean/Reference/KzgComputeChallenge.lean) checks capacity before parsing the blob and validating the commitment. It encodes the result of EthLib’s [computeChallenge](https://github.com/ethereum/EthLib/blob/784bccaf1632af158cbe8fd7c056137cfd6c47b8/EthLib/Cryptography/Kzg/Core.lean#L86) in big-endian order.
+
+### Proofs
+
+The [equal proofs](../../lean/Proofs/KzgComputeChallengeEqual.lean) cover the [expected statements](../../tests/runner/lean/ExpectedKzgComputeChallenge.lean) for the seven targets and six accelerated profiles. The [linked image checks](../../tests/runner/check_kzg_compute_challenge_linked_images.py) bind all four calls and their dependencies. The loader preserves code, constants, relative placement and RISC-V fetch suffixes.
 
 ## Function `crypto_kzg_fr_mul`
 

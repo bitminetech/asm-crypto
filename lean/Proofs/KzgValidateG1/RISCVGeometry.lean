@@ -1,6 +1,6 @@
 import Proofs.KzgValidateG1.RISCVScan
 import Proofs.BlsG1InSubgroup.RISCVWrapperCalls
-import Proofs.BlsFp2Sgn0.RISCVBody
+import Proofs.BlsFp2Sgn0.RISCVExecute
 import Proofs.BlsFp6Mul.RISCVCode
 
 set_option maxRecDepth 22000
