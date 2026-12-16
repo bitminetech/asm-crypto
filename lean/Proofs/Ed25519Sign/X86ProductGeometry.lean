@@ -117,6 +117,7 @@ theorem regions (slot : Slot) (base : Val) (initial s : Cpu)
     · rw [Slot.right, rightArea, Reduction.pool_layout, table]
       rfl
   · rw [tableRegion, tab, table, Reduction.pool_layout]
+    rfl
   · rw [resultRegion, out, parentStack, slice _ 32 (by cases slot <;> decide)]
     congr 1
     cases slot <;> simp only [Slot.dest, BitVec.sub_eq_add_neg, BitVec.add_assoc] <;> rfl

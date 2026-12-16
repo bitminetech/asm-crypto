@@ -394,6 +394,99 @@ jobs:
           name: chacha-proof-checks
           path: build/verification/
 
+  # Compile common imports once per commit. These archives carry Lake build
+  # products only. Each consumer still builds its targets and checks the
+  # statements, axioms, fresh kernel replay and linked artifacts itself.
+  field-dependencies:
+    needs: lean-dependencies
+    runs-on: ubuntu-24.04
+    timeout-minutes: 360
+    env:
+      LEAN_NUM_THREADS: "1"
+    steps:
+      - *checkout-source
+      - *clean-source
+      - *install-lean
+      - *fetch-curve-mathlib
+      - *restore-models
+      - name: Elaborate shared field modules in bounded batches
+        run: |
+          ulimit -s 524288
+          python3 -I tests/runner/check_lean_dependencies.py
+          lake build +Proofs.BlsFpMulEqual:olean
+          lake build +Proofs.BlsFpPowStandardEqual:olean
+          lake build +Proofs.BlsFp2MulStandardEqual:olean
+          lake build +Proofs.P256PointLoad.X86Public:olean
+      - &package-dependencies
+        name: Package the build for this commit
+        run: |
+          archive="$RUNNER_TEMP/proof-imports"
+          mkdir -p "$archive"
+          git rev-parse HEAD > "$archive/commit"
+          tar --zstd -cf "$archive/imported-models.tar.zst" .lake/build
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: field-dependencies
+          path: ${{ runner.temp }}/proof-imports/
+          if-no-files-found: error
+          compression-level: 0
+
+  g1-dependencies:
+    needs: field-dependencies
+    runs-on: ubuntu-24.04
+    timeout-minutes: 360
+    env:
+      LEAN_NUM_THREADS: "1"
+    steps:
+      - *checkout-source
+      - *clean-source
+      - *install-lean
+      - *fetch-curve-mathlib
+      - &restore-field
+        uses: ./.github/actions/restore-lean-dependencies
+        with: { archive: field-dependencies }
+      - name: Elaborate shared G1 imports
+        run: |
+          ulimit -s 524288
+          python3 -I tests/runner/check_lean_dependencies.py
+          lake build +Proofs.BlsFpSqrtEqual:olean
+          lake build +Proofs.BlsG1DoubleCanonicalEqual:olean
+          lake build +Proofs.BlsG1AddCanonicalEqual:olean
+          lake build +Proofs.BlsG1MulEqual:olean
+      - *package-dependencies
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: g1-dependencies
+          path: ${{ runner.temp }}/proof-imports/
+          if-no-files-found: error
+          compression-level: 0
+
+  ed25519-dependencies:
+    needs: field-dependencies
+    runs-on: ubuntu-24.04
+    timeout-minutes: 360
+    env:
+      LEAN_NUM_THREADS: "1"
+    steps:
+      - *checkout-source
+      - *clean-source
+      - *install-lean
+      - *fetch-curve-mathlib
+      - *restore-field
+      - name: Elaborate shared Ed25519 imports
+        run: |
+          ulimit -s 524288
+          python3 -I tests/runner/check_lean_dependencies.py
+          lake build +Proofs.Ed25519PublicKey.AllEqual:olean
+          lake build +Proofs.Ed25519Hash.AllEqual:olean
+      - *package-dependencies
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: ed25519-dependencies
+          path: ${{ runner.temp }}/proof-imports/
+          if-no-files-found: error
+          compression-level: 0
+
   poly1305-proofs:
     needs: [build, lean-dependencies]
     runs-on: ubuntu-24.04
@@ -651,7 +744,7 @@ jobs:
           path: build/verification/
 
   aes128-gcm-ae-proofs:
-    needs: [build, lean-dependencies]
+    needs: [build, field-dependencies]
     runs-on: ubuntu-24.04
     timeout-minutes: 240
     steps:
@@ -667,7 +760,10 @@ jobs:
         if: steps.replay.outputs.matched != 'true'
         run: |
           lake exe cache get Mathlib.Data.List.Induction Mathlib.Data.List.Range Mathlib.Data.Nat.Find Mathlib.Data.Nat.Sqrt Mathlib.Data.Nat.ModEq Mathlib.Logic.Basic Mathlib.Tactic.IntervalCases Mathlib.Tactic.Linarith Mathlib.Tactic.NormNum Mathlib.Tactic.Ring
-      - *restore-models-if-needed
+      - &restore-field-if-needed
+        uses: ./.github/actions/restore-lean-dependencies
+        with: { archive: field-dependencies }
+        if: steps.replay.outputs.matched != 'true'
       - name: Check AES-128-GCM sealing axioms, fresh kernel replay and artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
@@ -694,7 +790,7 @@ jobs:
           path: build/verification/
 
   aes128-gcm-ad-proofs:
-    needs: [build, lean-dependencies]
+    needs: [build, field-dependencies]
     runs-on: ubuntu-24.04
     timeout-minutes: 240
     steps:
@@ -710,7 +806,7 @@ jobs:
         if: steps.replay.outputs.matched != 'true'
         run: |
           lake exe cache get Mathlib.Data.List.Induction Mathlib.Data.List.Range Mathlib.Data.Nat.Find Mathlib.Data.Nat.Sqrt Mathlib.Data.Nat.ModEq Mathlib.Logic.Basic Mathlib.Tactic.IntervalCases Mathlib.Tactic.Linarith Mathlib.Tactic.NormNum Mathlib.Tactic.Ring
-      - *restore-models-if-needed
+      - *restore-field-if-needed
       - name: Check AES-128-GCM opening axioms, fresh kernel replay and artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
@@ -944,7 +1040,7 @@ jobs:
           path: build/verification/
 
   bls-g1-double-proofs:
-    needs: [build, lean-dependencies]
+    needs: [build, field-dependencies]
     runs-on: ubuntu-24.04
     timeout-minutes: 360
     env:
@@ -962,7 +1058,7 @@ jobs:
         if: steps.replay.outputs.matched != 'true'
         run: |
           lake exe cache get Mathlib.Data.List.Induction Mathlib.Data.List.Range Mathlib.Data.Nat.Find Mathlib.Data.Nat.Sqrt Mathlib.Data.Nat.ModEq Mathlib.Logic.Basic Mathlib.Data.Fintype.Fin Mathlib.Tactic.FinCases Mathlib.Tactic.IntervalCases Mathlib.Tactic.Linarith Mathlib.Tactic.NormNum Mathlib.Tactic.Ring Mathlib.Algebra.QuadraticAlgebra.Basic Mathlib.AlgebraicGeometry.EllipticCurve.Jacobian.Point Mathlib.NumberTheory.LucasPrimality Mathlib.FieldTheory.Finite.Basic Mathlib.Tactic.LinearCombination Mathlib.Tactic.Module
-      - *restore-models-if-needed
+      - *restore-field-if-needed
       - name: Check BLS G1 doubling axioms, fresh kernel replay and artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
@@ -989,7 +1085,7 @@ jobs:
           path: build/verification/
 
   bls-g1-mul-proofs:
-    needs: [build, lean-dependencies]
+    needs: [build, field-dependencies]
     runs-on: ubuntu-24.04
     timeout-minutes: 360
     env:
@@ -1000,7 +1096,7 @@ jobs:
       - *download-build
       - *install-lean
       - *fetch-curve-mathlib
-      - *restore-models
+      - *restore-field
       - name: Check BLS G1 scalar multiplication axioms, fresh kernel replay and artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
@@ -1026,7 +1122,7 @@ jobs:
           path: build/verification/
 
   bls-g1-in-subgroup-proofs:
-    needs: [build, lean-dependencies]
+    needs: [build, g1-dependencies]
     runs-on: ubuntu-24.04
     timeout-minutes: 360
     env:
@@ -1037,7 +1133,9 @@ jobs:
       - *download-build
       - *install-lean
       - *fetch-curve-mathlib
-      - *restore-models
+      - &restore-g1
+        uses: ./.github/actions/restore-lean-dependencies
+        with: { archive: g1-dependencies }
       - name: Check BLS G1 subgroup membership axioms, fresh kernel replay and artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
@@ -1063,7 +1161,7 @@ jobs:
           path: build/verification/
 
   bls-g1-decode-proofs:
-    needs: [build, lean-dependencies]
+    needs: [build, g1-dependencies]
     runs-on: ubuntu-24.04
     timeout-minutes: 360
     env:
@@ -1074,7 +1172,7 @@ jobs:
       - *download-build
       - *install-lean
       - *fetch-curve-mathlib
-      - *restore-models
+      - *restore-g1
       - name: Check BLS G1 decoding axioms, fresh kernel replay and artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
@@ -1100,7 +1198,7 @@ jobs:
           path: build/verification/
 
   kzg-validate-g1-proofs:
-    needs: [build, lean-dependencies]
+    needs: [build, g1-dependencies]
     runs-on: ubuntu-24.04
     timeout-minutes: 360
     env:
@@ -1112,7 +1210,7 @@ jobs:
       - *download-vectors
       - *install-lean
       - *fetch-curve-mathlib
-      - *restore-models
+      - *restore-g1
       - name: Check KZG G1 validation axioms, fresh kernel replay and artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
@@ -1138,7 +1236,7 @@ jobs:
           path: build/verification/
 
   bls-key-validate-point-proofs:
-    needs: [build, lean-dependencies]
+    needs: [build, g1-dependencies]
     runs-on: ubuntu-24.04
     timeout-minutes: 360
     env:
@@ -1150,7 +1248,7 @@ jobs:
       - *download-vectors
       - *install-lean
       - *fetch-curve-mathlib
-      - *restore-models
+      - *restore-g1
       - name: Check BLS public-key point validation axioms, fresh kernel replay and artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
@@ -1175,7 +1273,7 @@ jobs:
           path: build/verification/
 
   bls-key-validate-proofs:
-    needs: [build, lean-dependencies]
+    needs: [build, g1-dependencies]
     runs-on: ubuntu-24.04
     timeout-minutes: 360
     env:
@@ -1187,7 +1285,7 @@ jobs:
       - *download-vectors
       - *install-lean
       - *fetch-curve-mathlib
-      - *restore-models
+      - *restore-g1
       - name: Check BLS public-key validation axioms, fresh kernel replay and artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
@@ -1212,7 +1310,7 @@ jobs:
           path: build/verification/
 
   bls-g1-uncompress-proofs:
-    needs: [build, lean-dependencies]
+    needs: [build, field-dependencies]
     runs-on: ubuntu-24.04
     timeout-minutes: 360
     env:
@@ -1223,7 +1321,7 @@ jobs:
       - *download-build
       - *install-lean
       - *fetch-curve-mathlib
-      - *restore-models
+      - *restore-field
       - name: Check BLS G1 uncompression axioms, fresh kernel replay and artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
@@ -1249,7 +1347,7 @@ jobs:
           path: build/verification/
 
   bls-g1-add-proofs:
-    needs: [build, lean-dependencies]
+    needs: [build, field-dependencies]
     runs-on: ubuntu-24.04
     timeout-minutes: 360
     env:
@@ -1267,7 +1365,7 @@ jobs:
         if: steps.replay.outputs.matched != 'true'
         run: |
           lake exe cache get Mathlib.Data.List.Induction Mathlib.Data.List.Range Mathlib.Data.Nat.Find Mathlib.Data.Nat.Sqrt Mathlib.Data.Nat.ModEq Mathlib.Logic.Basic Mathlib.Data.Fintype.Fin Mathlib.Tactic.FinCases Mathlib.Tactic.IntervalCases Mathlib.Tactic.Linarith Mathlib.Tactic.NormNum Mathlib.Tactic.Ring Mathlib.Algebra.QuadraticAlgebra.Basic Mathlib.AlgebraicGeometry.EllipticCurve.Jacobian.Point Mathlib.NumberTheory.LucasPrimality Mathlib.FieldTheory.Finite.Basic Mathlib.Tactic.LinearCombination Mathlib.Tactic.Module
-      - *restore-models-if-needed
+      - *restore-field-if-needed
       - name: Check BLS G1 addition axioms, fresh kernel replay and artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
@@ -1294,7 +1392,7 @@ jobs:
           path: build/verification/
 
   bls-g1-add-select-proofs:
-    needs: [build, lean-dependencies]
+    needs: [build, field-dependencies]
     runs-on: ubuntu-24.04
     timeout-minutes: 360
     env:
@@ -1312,7 +1410,7 @@ jobs:
         if: steps.replay.outputs.matched != 'true'
         run: |
           lake exe cache get Mathlib.Data.List.Induction Mathlib.Data.List.Range Mathlib.Data.Nat.Find Mathlib.Data.Nat.Sqrt Mathlib.Data.Nat.ModEq Mathlib.Logic.Basic Mathlib.Data.Fintype.Fin Mathlib.Tactic.FinCases Mathlib.Tactic.IntervalCases Mathlib.Tactic.Linarith Mathlib.Tactic.NormNum Mathlib.Tactic.Ring Mathlib.Algebra.QuadraticAlgebra.Basic Mathlib.AlgebraicGeometry.EllipticCurve.Jacobian.Point Mathlib.NumberTheory.LucasPrimality Mathlib.FieldTheory.Finite.Basic Mathlib.Tactic.LinearCombination Mathlib.Tactic.Module
-      - *restore-models-if-needed
+      - *restore-field-if-needed
       - name: Check BLS G1 addition selector axioms, fresh kernel replay and artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
@@ -1339,7 +1437,7 @@ jobs:
           path: build/verification/
 
   bls-g1-add-affine-proofs:
-    needs: [build, lean-dependencies]
+    needs: [build, field-dependencies]
     runs-on: ubuntu-24.04
     timeout-minutes: 360
     env:
@@ -1352,7 +1450,7 @@ jobs:
       - *download-vectors
       - *install-lean
       - *fetch-curve-mathlib
-      - *restore-models
+      - *restore-field
       - name: Check BLS G1 affine addition axioms, fresh kernel replay and artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
@@ -1378,7 +1476,7 @@ jobs:
           path: build/verification/
 
   bls-g2-add-proofs:
-    needs: [build, lean-dependencies]
+    needs: [build, field-dependencies]
     runs-on: ubuntu-24.04
     timeout-minutes: 360
     env:
@@ -1387,6 +1485,7 @@ jobs:
       - *checkout-source
       - *clean-source
       - *download-build
+      - *download-vectors
       - uses: ./.github/actions/select-lean-replay
         id: replay
         with:
@@ -1402,15 +1501,14 @@ jobs:
           )
           test "${#roots[@]}" -gt 0
           lake exe cache get "${roots[@]}" Mathlib.Data.List.Induction Mathlib.Data.List.Range Mathlib.Data.Nat.Find Mathlib.Data.Nat.Sqrt Mathlib.Data.Nat.ModEq Mathlib.Logic.Basic Mathlib.Data.Fintype.Fin Mathlib.Tactic.FinCases Mathlib.Tactic.IntervalCases Mathlib.Tactic.Linarith Mathlib.Tactic.NormNum Mathlib.Tactic.Ring Mathlib.Algebra.QuadraticAlgebra.Basic Mathlib.AlgebraicGeometry.EllipticCurve.Jacobian.Point Mathlib.NumberTheory.LucasPrimality Mathlib.FieldTheory.Finite.Basic Mathlib.Tactic.LinearCombination Mathlib.Tactic.Module
-      - *restore-models-if-needed
+      - *restore-field-if-needed
       - name: Check BLS G2 addition axioms, fresh kernel replay and artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
-          if ! command -v llvm-nm || ! command -v llvm-objdump || ! command -v ld64.lld || ! command -v ld.lld || ! command -v lld-link; then
-            sudo apt-get update && sudo apt-get install -y llvm-18 lld-18
-          fi
+          bash tests/runner/install_ci_cross_tools.sh
           echo /usr/lib/llvm-18/bin >> "$GITHUB_PATH"
           if [ -z "${ASM_CRYPTO_REPLAY_DIR:-}" ]; then
+            chmod +x build/linux-x86_64/runner{,-sha} build/linux-arm64/runner{,-sha} build/linux-riscv64/runner
             tests/runner/check_bls_g2_add_supporting_proofs.sh
           fi
       - name: Check externally pinned BLS G2 addition equal
@@ -1429,7 +1527,7 @@ jobs:
           path: build/verification/
 
   bls-g2-double-proofs:
-    needs: [build, lean-dependencies]
+    needs: [build, field-dependencies]
     runs-on: ubuntu-24.04
     timeout-minutes: 360
     env:
@@ -1474,9 +1572,12 @@ jobs:
           )
           test "${#roots[@]}" -gt 0
           lake exe cache get "${roots[@]}" Mathlib.Data.List.Induction Mathlib.Data.List.Range Mathlib.Data.Nat.Find Mathlib.Data.Nat.Sqrt Mathlib.Data.Nat.ModEq Mathlib.Logic.Basic Mathlib.Data.Fintype.Fin Mathlib.Tactic.FinCases Mathlib.Tactic.IntervalCases Mathlib.Tactic.Linarith Mathlib.Tactic.NormNum Mathlib.Tactic.Ring Mathlib.Algebra.QuadraticAlgebra.Basic Mathlib.AlgebraicGeometry.EllipticCurve.Jacobian.Point Mathlib.NumberTheory.LucasPrimality Mathlib.FieldTheory.Finite.Basic Mathlib.Tactic.LinearCombination Mathlib.Tactic.Module
-      - uses: ./.github/actions/restore-lean-dependencies
+      - *restore-field
       - name: Check BLS G2 doubling axioms, fresh kernel replay and artifacts
-        run: tests/runner/check_bls_g2_double_supporting_proofs.sh
+        run: |
+          # Lean's bundled Clang lacks the RISC-V target for the direct ABI test.
+          export PATH="/usr/lib/llvm-18/bin:$PATH"
+          tests/runner/check_bls_g2_double_supporting_proofs.sh
       - name: Check externally pinned BLS G2 doubling equal
         env:
           BLS_VECTORS: vectors
@@ -1744,7 +1845,7 @@ jobs:
           path: build/verification/
 
   bls-fp6-add-proofs:
-    needs: [build, lean-dependencies]
+    needs: [build, field-dependencies]
     runs-on: ubuntu-24.04
     timeout-minutes: 360
     steps:
@@ -1757,7 +1858,7 @@ jobs:
         name: Fetch pinned proof dependencies
         run: |
           lake exe cache get Mathlib.Data.List.Induction Mathlib.Data.List.Range Mathlib.Data.Nat.Find Mathlib.Data.Nat.Sqrt Mathlib.Data.Nat.ModEq Mathlib.Logic.Basic Mathlib.Data.Fintype.Fin Mathlib.Tactic.FinCases Mathlib.Tactic.IntervalCases Mathlib.Tactic.Linarith Mathlib.Tactic.NormNum Mathlib.Tactic.Ring
-      - *restore-models
+      - *restore-field
       - name: Check BLS Fp6 addition axioms, fresh kernel replay and artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
@@ -1783,7 +1884,7 @@ jobs:
           path: build/verification/
 
   bls-fp6-sub-proofs:
-    needs: [build, lean-dependencies]
+    needs: [build, field-dependencies]
     runs-on: ubuntu-24.04
     timeout-minutes: 360
     steps:
@@ -1793,7 +1894,7 @@ jobs:
       - *download-vectors
       - *install-lean
       - *fetch-mathlib
-      - *restore-models
+      - *restore-field
       - name: Check BLS Fp6 subtraction axioms, fresh kernel replay and artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
@@ -1899,7 +2000,7 @@ jobs:
           path: build/verification/
 
   bls-fp2-mul-nr-proofs:
-    needs: [build, lean-dependencies]
+    needs: [build, field-dependencies]
     runs-on: ubuntu-24.04
     timeout-minutes: 360
     steps:
@@ -1912,7 +2013,7 @@ jobs:
           proofs: --bls-fp2-mul-nr
       - *install-lean-if-needed
       - *fetch-mathlib-if-needed
-      - *restore-models-if-needed
+      - *restore-field-if-needed
       - name: Check BLS Fp2 multiplication by 1 + u axioms, fresh kernel replay and artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
@@ -1986,7 +2087,7 @@ jobs:
           path: build/verification/
 
   p256-mod-pow-proofs:
-    needs: [build, lean-dependencies]
+    needs: [build, field-dependencies]
     runs-on: ubuntu-24.04
     timeout-minutes: 360
     env:
@@ -1999,7 +2100,7 @@ jobs:
       - *download-vectors
       - *install-lean
       - *fetch-curve-mathlib
-      - *restore-models
+      - *restore-field
       - name: Check Montgomery exponentiation statements, native vectors and fresh kernel replay
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
@@ -2033,7 +2134,7 @@ jobs:
           path: build/verification/
 
   p256-ecdh-proofs:
-    needs: [build, lean-dependencies]
+    needs: [build, field-dependencies]
     runs-on: ubuntu-24.04
     timeout-minutes: 360
     env:
@@ -2048,7 +2149,7 @@ jobs:
       - name: Fetch pinned proof dependencies
         run: |
           lake exe cache get Mathlib.GroupTheory.Perm.Cycle.Type Mathlib.Data.ZMod.Basic Mathlib.Data.List.Induction Mathlib.Data.List.Range Mathlib.Data.Nat.Find Mathlib.Data.Nat.Sqrt Mathlib.Data.Nat.ModEq Mathlib.Logic.Basic Mathlib.Data.Fintype.Fin Mathlib.Tactic.FinCases Mathlib.Tactic.IntervalCases Mathlib.Tactic.Linarith Mathlib.Tactic.NormNum Mathlib.Tactic.Ring Mathlib.Algebra.QuadraticAlgebra.Basic Mathlib.AlgebraicGeometry.EllipticCurve.Jacobian.Point Mathlib.NumberTheory.LucasPrimality Mathlib.FieldTheory.Finite.Basic Mathlib.Tactic.LinearCombination Mathlib.Tactic.Module
-      - *restore-models
+      - *restore-field
       - name: Check P-256 ECDH axioms, fresh kernel replay and artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
@@ -2074,7 +2175,7 @@ jobs:
           path: build/verification/
 
   p256-point-load-proofs:
-    needs: [build, lean-dependencies]
+    needs: [build, field-dependencies]
     runs-on: ubuntu-24.04
     timeout-minutes: 360
     env:
@@ -2089,7 +2190,7 @@ jobs:
       - name: Fetch pinned proof dependencies
         run: |
           lake exe cache get Mathlib.Data.ZMod.Basic Mathlib.Data.List.Induction Mathlib.Data.List.Range Mathlib.Data.Nat.Find Mathlib.Data.Nat.Sqrt Mathlib.Data.Nat.ModEq Mathlib.Logic.Basic Mathlib.Data.Fintype.Fin Mathlib.Tactic.FinCases Mathlib.Tactic.IntervalCases Mathlib.Tactic.Linarith Mathlib.Tactic.NormNum Mathlib.Tactic.Ring Mathlib.Algebra.QuadraticAlgebra.Basic Mathlib.AlgebraicGeometry.EllipticCurve.Jacobian.Point Mathlib.NumberTheory.LucasPrimality Mathlib.FieldTheory.Finite.Basic Mathlib.Tactic.LinearCombination Mathlib.Tactic.Module
-      - *restore-models
+      - *restore-field
       - name: Check P-256 point load axioms, fresh kernel replay and artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
@@ -2195,7 +2296,7 @@ jobs:
           path: build/verification/
 
   secp256k1-ecdh-proofs:
-    needs: [build, lean-dependencies]
+    needs: [build, field-dependencies]
     runs-on: ubuntu-24.04
     timeout-minutes: 360
     env:
@@ -2209,7 +2310,7 @@ jobs:
       - *download-vectors
       - *install-lean
       - *fetch-curve-mathlib
-      - *restore-models
+      - *restore-field
       - name: Check secp256k1 compressed ECDH statements, native vectors and fresh kernel replay
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
@@ -2234,7 +2335,7 @@ jobs:
           path: build/verification/
 
   secp256k1-decompress-proofs:
-    needs: [build, lean-dependencies]
+    needs: [build, field-dependencies]
     runs-on: ubuntu-24.04
     timeout-minutes: 360
     env:
@@ -2248,7 +2349,7 @@ jobs:
       - *download-vectors
       - *install-lean
       - *fetch-curve-mathlib
-      - *restore-models
+      - *restore-field
       - name: Check secp256k1 compressed point decompression statements, native vectors and fresh kernel replay
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
@@ -2273,7 +2374,7 @@ jobs:
           path: build/verification/
 
   secp256k1-lift-x-proofs:
-    needs: [build, lean-dependencies]
+    needs: [build, field-dependencies]
     runs-on: ubuntu-24.04
     timeout-minutes: 360
     env:
@@ -2287,7 +2388,7 @@ jobs:
       - *download-vectors
       - *install-lean
       - *fetch-curve-mathlib
-      - *restore-models
+      - *restore-field
       - name: Check secp256k1 compressed point lift statements, native vectors and fresh kernel replay
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
@@ -2312,7 +2413,7 @@ jobs:
           path: build/verification/
 
   secp256k1-public-key-proofs:
-    needs: [build, lean-dependencies]
+    needs: [build, field-dependencies]
     runs-on: ubuntu-24.04
     timeout-minutes: 360
     env:
@@ -2326,7 +2427,7 @@ jobs:
       - *download-vectors
       - *install-lean
       - *fetch-curve-mathlib
-      - *restore-models
+      - *restore-field
       - name: Check secp256k1 compressed public key derivation statements, native vectors and fresh kernel replay
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
@@ -2351,7 +2452,7 @@ jobs:
           path: build/verification/
 
   secp256k1-point-mul-proofs:
-    needs: [build, lean-dependencies]
+    needs: [build, field-dependencies]
     runs-on: ubuntu-24.04
     timeout-minutes: 360
     env:
@@ -2365,7 +2466,7 @@ jobs:
       - *download-vectors
       - *install-lean
       - *fetch-curve-mathlib
-      - *restore-models
+      - *restore-field
       - name: Check secp256k1 projective scalar multiplication statements, native vectors and fresh kernel replay
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
@@ -2390,7 +2491,7 @@ jobs:
           path: build/verification/
 
   secp256k1-point-add-proofs:
-    needs: [build, lean-dependencies]
+    needs: [build, field-dependencies]
     runs-on: ubuntu-24.04
     timeout-minutes: 360
     env:
@@ -2404,7 +2505,7 @@ jobs:
       - *download-vectors
       - *install-lean
       - *fetch-curve-mathlib
-      - *restore-models
+      - *restore-field
       - name: Check secp256k1 projective addition statements, native vectors and fresh kernel replay
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
@@ -2429,7 +2530,7 @@ jobs:
           path: build/verification/
 
   secp256k1-point-double-proofs:
-    needs: [build, lean-dependencies]
+    needs: [build, field-dependencies]
     runs-on: ubuntu-24.04
     timeout-minutes: 360
     env:
@@ -2443,7 +2544,7 @@ jobs:
       - *download-vectors
       - *install-lean
       - *fetch-curve-mathlib
-      - *restore-models
+      - *restore-field
       - name: Check secp256k1 projective doubling statements, native vectors and fresh kernel replay
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
@@ -2468,7 +2569,7 @@ jobs:
           path: build/verification/
 
   secp256k1-point-affine-proofs:
-    needs: [build, lean-dependencies]
+    needs: [build, field-dependencies]
     runs-on: ubuntu-24.04
     timeout-minutes: 360
     env:
@@ -2482,7 +2583,7 @@ jobs:
       - *download-vectors
       - *install-lean
       - *fetch-curve-mathlib
-      - *restore-models
+      - *restore-field
       - name: Check secp256k1 affine conversion statements, native vectors and fresh kernel replay
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
@@ -2507,7 +2608,7 @@ jobs:
           path: build/verification/
 
   p256-point-affine-proofs:
-    needs: [build, lean-dependencies]
+    needs: [build, field-dependencies]
     runs-on: ubuntu-24.04
     timeout-minutes: 360
     steps:
@@ -2520,7 +2621,7 @@ jobs:
           proofs: --p256-point-affine
       - *install-lean-if-needed
       - *fetch-mathlib-if-needed
-      - *restore-models-if-needed
+      - *restore-field-if-needed
       - name: Check P-256 point affine conversion axioms, fresh kernel replay and artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
@@ -2547,7 +2648,7 @@ jobs:
           path: build/verification/
 
   p256-point-mul-proofs:
-    needs: [build, lean-dependencies]
+    needs: [build, field-dependencies]
     runs-on: ubuntu-24.04
     timeout-minutes: 360
     env:
@@ -2565,7 +2666,7 @@ jobs:
         if: steps.replay.outputs.matched != 'true'
         run: |
           lake exe cache get Mathlib.AlgebraicGeometry.EllipticCurve.Affine.Point Mathlib.FieldTheory.Finite.Basic Mathlib.Tactic.FieldSimp Mathlib.Data.List.Induction Mathlib.Data.List.Range Mathlib.Data.Nat.Find Mathlib.Data.Nat.Sqrt Mathlib.Data.Nat.ModEq Mathlib.Logic.Basic Mathlib.Data.Fintype.Fin Mathlib.Tactic.FinCases Mathlib.Tactic.IntervalCases Mathlib.Tactic.Linarith Mathlib.Tactic.NormNum Mathlib.Tactic.Ring
-      - *restore-models-if-needed
+      - *restore-field-if-needed
       - name: Check P-256 point multiplication axioms, fresh kernel replay and artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
@@ -2592,7 +2693,7 @@ jobs:
           path: build/verification/
 
   p256-public-key-proofs:
-    needs: [build, lean-dependencies]
+    needs: [build, field-dependencies]
     runs-on: ubuntu-24.04
     timeout-minutes: 360
     steps:
@@ -2608,7 +2709,7 @@ jobs:
         if: steps.replay.outputs.matched != 'true'
         run: |
           lake exe cache get Mathlib.GroupTheory.OrderOfElement Mathlib.AlgebraicGeometry.EllipticCurve.Affine.Point Mathlib.FieldTheory.Finite.Basic Mathlib.Tactic.FieldSimp Mathlib.Data.List.Induction Mathlib.Data.List.Range Mathlib.Data.Nat.Find Mathlib.Data.Nat.Sqrt Mathlib.Data.Nat.ModEq Mathlib.Logic.Basic Mathlib.Data.Fintype.Fin Mathlib.Tactic.FinCases Mathlib.Tactic.IntervalCases Mathlib.Tactic.Linarith Mathlib.Tactic.NormNum Mathlib.Tactic.Ring
-      - *restore-models-if-needed
+      - *restore-field-if-needed
       - name: Check P-256 public key axioms, fresh kernel replay and artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
@@ -2827,7 +2928,7 @@ jobs:
           path: build/verification/
 
   bls-fp2-mul-proofs:
-    needs: [build, lean-dependencies]
+    needs: [build, field-dependencies]
     runs-on: ubuntu-24.04
     timeout-minutes: 360
     env:
@@ -2840,7 +2941,7 @@ jobs:
       - *download-vectors
       - *install-lean
       - *fetch-curve-mathlib
-      - *restore-models
+      - *restore-field
       - name: Check BLS Fp2 multiplication axioms, fresh kernel replay and artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
@@ -2866,7 +2967,7 @@ jobs:
           path: build/verification/
 
   bls-fp2-square-proofs:
-    needs: [build, lean-dependencies]
+    needs: [build, field-dependencies]
     runs-on: ubuntu-24.04
     timeout-minutes: 360
     env:
@@ -2879,7 +2980,7 @@ jobs:
       - *download-vectors
       - *install-lean
       - *fetch-curve-mathlib
-      - *restore-models
+      - *restore-field
       - name: Check BLS Fp2 squaring axioms, fresh kernel replay and artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
@@ -2905,7 +3006,7 @@ jobs:
           path: build/verification/
 
   bls-fp2-mul-fp-proofs:
-    needs: [build, lean-dependencies]
+    needs: [build, field-dependencies]
     runs-on: ubuntu-24.04
     timeout-minutes: 360
     env:
@@ -2917,7 +3018,7 @@ jobs:
       - *download-vectors
       - *install-lean
       - *fetch-mathlib
-      - *restore-models
+      - *restore-field
       - name: Check BLS quadratic-extension Montgomery scaling axioms, fresh kernel replay and artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
@@ -3063,7 +3164,7 @@ jobs:
           path: build/verification/
 
   bls-fp-pow-proofs:
-    needs: [build, lean-dependencies]
+    needs: [build, field-dependencies]
     runs-on: ubuntu-24.04
     timeout-minutes: 360
     steps:
@@ -3076,7 +3177,7 @@ jobs:
           proofs: --bls-fp-pow
       - *install-lean-if-needed
       - *fetch-mathlib-if-needed
-      - *restore-models-if-needed
+      - *restore-field-if-needed
       - name: Check BLS base-field exponentiation axioms, fresh kernel replay and artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
@@ -3103,7 +3204,7 @@ jobs:
           path: build/verification/
 
   bls-fp-inverse-proofs:
-    needs: [build, lean-dependencies]
+    needs: [build, field-dependencies]
     runs-on: ubuntu-24.04
     timeout-minutes: 360
     env:
@@ -3118,7 +3219,7 @@ jobs:
           proofs: --bls-fp-inverse
       - *install-lean-if-needed
       - *fetch-mathlib-if-needed
-      - *restore-models-if-needed
+      - *restore-field-if-needed
       - name: Check BLS base-field inversion axioms, fresh kernel replay and artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
@@ -3145,7 +3246,7 @@ jobs:
           path: build/verification/
 
   bls-fp2-inverse-proofs:
-    needs: [build, lean-dependencies]
+    needs: [build, field-dependencies]
     runs-on: ubuntu-24.04
     timeout-minutes: 360
     env:
@@ -3158,7 +3259,7 @@ jobs:
       - *download-vectors
       - *install-lean
       - *fetch-curve-mathlib
-      - *restore-models
+      - *restore-field
       - name: Check BLS Fp2 inversion axioms, fresh kernel replay and artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
@@ -3184,7 +3285,7 @@ jobs:
           path: build/verification/
 
   bls-g1-affine-proofs:
-    needs: [build, lean-dependencies]
+    needs: [build, field-dependencies]
     runs-on: ubuntu-24.04
     timeout-minutes: 360
     env:
@@ -3197,7 +3298,7 @@ jobs:
       - *download-vectors
       - *install-lean
       - *fetch-mathlib
-      - *restore-models
+      - *restore-field
       - name: Check BLS G1 affine conversion axioms, fresh kernel replay and artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
@@ -3224,7 +3325,7 @@ jobs:
           path: build/verification/
 
   bls-g1-compress-proofs:
-    needs: [build, lean-dependencies]
+    needs: [build, field-dependencies]
     runs-on: ubuntu-24.04
     timeout-minutes: 360
     env:
@@ -3239,7 +3340,7 @@ jobs:
           proofs: --bls-g1-compress
       - *install-lean-if-needed
       - *fetch-mathlib-if-needed
-      - *restore-models-if-needed
+      - *restore-field-if-needed
       - name: Check BLS G1 compression axioms, fresh kernel replay and artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
@@ -3266,7 +3367,7 @@ jobs:
           path: build/verification/
 
   bls-g2-compress-proofs:
-    needs: [build, lean-dependencies]
+    needs: [build, field-dependencies]
     runs-on: ubuntu-24.04
     timeout-minutes: 360
     env:
@@ -3281,7 +3382,7 @@ jobs:
       - name: Fetch pinned proof dependencies
         run: |
           lake exe cache get Mathlib.Data.List.Induction Mathlib.Data.List.Range Mathlib.Data.Nat.Find Mathlib.Data.Nat.Sqrt Mathlib.Data.Nat.ModEq Mathlib.Logic.Basic Mathlib.Data.Fintype.Fin Mathlib.Tactic.FinCases Mathlib.Tactic.IntervalCases Mathlib.Tactic.Linarith Mathlib.Tactic.NormNum Mathlib.Tactic.Ring
-      - *restore-models
+      - *restore-field
       - name: Check BLS G2 compression axioms, fresh kernel replay and artifacts
         run: |
           ulimit -s 524288
@@ -3308,7 +3409,7 @@ jobs:
           path: build/verification/
 
   bls-g2-affine-proofs:
-    needs: [build, lean-dependencies]
+    needs: [build, field-dependencies]
     runs-on: ubuntu-24.04
     timeout-minutes: 360
     env:
@@ -3323,7 +3424,7 @@ jobs:
       - name: Fetch pinned proof dependencies
         run: |
           lake exe cache get Mathlib.Data.List.Induction Mathlib.Data.List.Range Mathlib.Data.Nat.Find Mathlib.Data.Nat.Sqrt Mathlib.Data.Nat.ModEq Mathlib.Logic.Basic Mathlib.Data.Fintype.Fin Mathlib.Tactic.FinCases Mathlib.Tactic.IntervalCases Mathlib.Tactic.Linarith Mathlib.Tactic.NormNum Mathlib.Tactic.Ring
-      - *restore-models
+      - *restore-field
       - name: Check BLS G2 affine conversion axioms, fresh kernel replay and artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
@@ -3350,7 +3451,7 @@ jobs:
           path: build/verification/
 
   bls-psi2-proofs:
-    needs: [build, lean-dependencies]
+    needs: [build, field-dependencies]
     runs-on: ubuntu-24.04
     timeout-minutes: 360
     env:
@@ -3365,7 +3466,7 @@ jobs:
       - name: Fetch pinned proof dependencies
         run: |
           lake exe cache get Mathlib.Data.List.Induction Mathlib.Data.List.Range Mathlib.Data.Nat.Find Mathlib.Data.Nat.Sqrt Mathlib.Data.Nat.ModEq Mathlib.Logic.Basic Mathlib.Data.Fintype.Fin Mathlib.Tactic.FinCases Mathlib.Tactic.IntervalCases Mathlib.Tactic.Linarith Mathlib.Tactic.NormNum Mathlib.Tactic.Ring
-      - *restore-models
+      - *restore-field
       - name: Check BLS G2 psi2 axioms, fresh kernel replay and artifacts
         run: |
           ulimit -s 524288
@@ -3392,7 +3493,7 @@ jobs:
           path: build/verification/
 
   bls-psi-proofs:
-    needs: [build, lean-dependencies]
+    needs: [build, field-dependencies]
     runs-on: ubuntu-24.04
     timeout-minutes: 360
     env:
@@ -3415,7 +3516,7 @@ jobs:
       - name: Fetch pinned proof dependencies
         run: |
           lake exe cache get Mathlib.Data.List.Induction Mathlib.Data.List.Range Mathlib.Data.Nat.Find Mathlib.Data.Nat.Sqrt Mathlib.Data.Nat.ModEq Mathlib.Logic.Basic Mathlib.Data.Fintype.Fin Mathlib.Tactic.FinCases Mathlib.Tactic.IntervalCases Mathlib.Tactic.Linarith Mathlib.Tactic.NormNum Mathlib.Tactic.Ring
-      - *restore-models
+      - *restore-field
       - name: Check BLS G2 psi axioms, fresh kernel replay and artifacts
         run: tests/runner/check_bls_psi_supporting_proofs.sh
       - name: Check externally pinned BLS G2 psi equal
@@ -3435,7 +3536,7 @@ jobs:
           path: build/verification/
 
   bls-fp6-inverse-proofs:
-    needs: [build, lean-dependencies]
+    needs: [build, field-dependencies]
     runs-on: ubuntu-24.04
     timeout-minutes: 360
     env:
@@ -3448,7 +3549,7 @@ jobs:
       - *download-vectors
       - *install-lean
       - *fetch-curve-mathlib
-      - *restore-models
+      - *restore-field
       - name: Check BLS degree-six field inversion axioms, fresh kernel replay and artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
@@ -3474,7 +3575,7 @@ jobs:
           path: build/verification/
 
   bls-fp12-inverse-proofs:
-    needs: [build, lean-dependencies]
+    needs: [build, field-dependencies]
     runs-on: ubuntu-24.04
     timeout-minutes: 360
     env:
@@ -3487,7 +3588,7 @@ jobs:
       - *download-vectors
       - *install-lean
       - *fetch-curve-mathlib
-      - *restore-models
+      - *restore-field
       - name: Check BLS degree-twelve field inversion axioms, fresh kernel replay and artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
@@ -3513,7 +3614,7 @@ jobs:
           path: build/verification/
 
   bls-fp2-sqrt-proofs:
-    needs: [build, lean-dependencies]
+    needs: [build, field-dependencies]
     runs-on: ubuntu-24.04
     timeout-minutes: 360
     env:
@@ -3526,7 +3627,7 @@ jobs:
       - *download-vectors
       - *install-lean
       - *fetch-curve-mathlib
-      - *restore-models
+      - *restore-field
       - name: Check BLS Fp2 square root axioms, fresh kernel replay and artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
@@ -3552,7 +3653,7 @@ jobs:
           path: build/verification/
 
   bls-fp-canonical-proofs:
-    needs: [build, lean-dependencies]
+    needs: [build, field-dependencies]
     runs-on: ubuntu-24.04
     timeout-minutes: 360
     steps:
@@ -3565,7 +3666,7 @@ jobs:
           proofs: --bls-fp-canonical
       - *install-lean-if-needed
       - *fetch-mathlib-if-needed
-      - *restore-models-if-needed
+      - *restore-field-if-needed
       - name: Check BLS base-field Montgomery normalization axioms, fresh kernel replay and artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
@@ -3592,7 +3693,7 @@ jobs:
           path: build/verification/
 
   bls-fp-from-bytes-proofs:
-    needs: [build, lean-dependencies]
+    needs: [build, field-dependencies]
     runs-on: ubuntu-24.04
     timeout-minutes: 360
     steps:
@@ -3605,7 +3706,7 @@ jobs:
           proofs: --bls-fp-from-bytes
       - *install-lean-if-needed
       - *fetch-mathlib-if-needed
-      - *restore-models-if-needed
+      - *restore-field-if-needed
       - name: Check BLS base-field big-endian decoding axioms, fresh kernel replay and artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
@@ -3632,7 +3733,7 @@ jobs:
           path: build/verification/
 
   bls-fp-to-bytes-proofs:
-    needs: [build, lean-dependencies]
+    needs: [build, field-dependencies]
     runs-on: ubuntu-24.04
     timeout-minutes: 360
     env:
@@ -3647,7 +3748,7 @@ jobs:
           proofs: --bls-fp-to-bytes
       - *install-lean-if-needed
       - *fetch-mathlib-if-needed
-      - *restore-models-if-needed
+      - *restore-field-if-needed
       - name: Check BLS base-field big-endian serialization axioms, fresh kernel replay and artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
@@ -3674,7 +3775,7 @@ jobs:
           path: build/verification/
 
   bls-fp-sign-bit-proofs:
-    needs: [build, lean-dependencies]
+    needs: [build, field-dependencies]
     runs-on: ubuntu-24.04
     timeout-minutes: 360
     steps:
@@ -3687,7 +3788,7 @@ jobs:
           proofs: --bls-fp-sign-bit
       - *install-lean-if-needed
       - *fetch-mathlib-if-needed
-      - *restore-models-if-needed
+      - *restore-field-if-needed
       - name: Check BLS base-field sign bit axioms, fresh kernel replay and artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
@@ -3714,7 +3815,7 @@ jobs:
           path: build/verification/
 
   bls-fp2-sign-bit-proofs:
-    needs: [build, lean-dependencies]
+    needs: [build, field-dependencies]
     runs-on: ubuntu-24.04
     timeout-minutes: 360
     steps:
@@ -3730,7 +3831,7 @@ jobs:
         if: steps.replay.outputs.matched != 'true'
         run: |
           lake exe cache get Mathlib.Data.List.Induction Mathlib.Data.List.Range Mathlib.Data.Nat.Find Mathlib.Data.Nat.Sqrt Mathlib.Data.Nat.ModEq Mathlib.Logic.Basic Mathlib.Data.Fintype.Fin Mathlib.Tactic.FinCases Mathlib.Tactic.IntervalCases Mathlib.Tactic.Linarith Mathlib.Tactic.NormNum Mathlib.Tactic.Ring
-      - *restore-models-if-needed
+      - *restore-field-if-needed
       - name: Check BLS extension-field sign bit axioms, fresh kernel replay and artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
@@ -3757,7 +3858,7 @@ jobs:
           path: build/verification/
 
   bls-fp2-sgn0-proofs:
-    needs: [build, lean-dependencies]
+    needs: [build, field-dependencies]
     runs-on: ubuntu-24.04
     timeout-minutes: 360
     env:
@@ -3775,7 +3876,7 @@ jobs:
         if: steps.replay.outputs.matched != 'true'
         run: |
           lake exe cache get Mathlib.Data.List.Induction Mathlib.Data.List.Range Mathlib.Data.Nat.Find Mathlib.Data.Nat.Sqrt Mathlib.Data.Nat.ModEq Mathlib.Logic.Basic Mathlib.Data.Fintype.Fin Mathlib.Tactic.FinCases Mathlib.Tactic.IntervalCases Mathlib.Tactic.Linarith Mathlib.Tactic.NormNum Mathlib.Tactic.Ring
-      - *restore-models-if-needed
+      - *restore-field-if-needed
       - name: Check BLS Fp2 sgn0 axioms, fresh kernel replay and artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
@@ -3847,7 +3948,7 @@ jobs:
           path: build/verification/
 
   bls-fp-sqrt-proofs:
-    needs: [build, lean-dependencies]
+    needs: [build, field-dependencies]
     runs-on: ubuntu-24.04
     timeout-minutes: 360
     steps:
@@ -3863,7 +3964,7 @@ jobs:
         if: steps.replay.outputs.matched != 'true'
         run: |
           lake exe cache get Mathlib.Data.List.Induction Mathlib.Data.List.Range Mathlib.Data.Nat.Find Mathlib.Data.Nat.Sqrt Mathlib.Data.Nat.ModEq Mathlib.Logic.Basic Mathlib.Data.Fintype.Fin Mathlib.Tactic.FinCases Mathlib.Tactic.IntervalCases Mathlib.Tactic.Linarith Mathlib.Tactic.NormNum Mathlib.Tactic.Ring
-      - *restore-models-if-needed
+      - *restore-field-if-needed
       - name: Check BLS base-field square root axioms, fresh kernel replay and artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
@@ -3890,7 +3991,7 @@ jobs:
           path: build/verification/
 
   bls-fp6-mul-v-proofs:
-    needs: [build, lean-dependencies]
+    needs: [build, field-dependencies]
     runs-on: ubuntu-24.04
     timeout-minutes: 360
     steps:
@@ -3900,7 +4001,7 @@ jobs:
       - *download-vectors
       - *install-lean
       - *fetch-curve-mathlib
-      - *restore-models
+      - *restore-field
       - name: Check BLS Fp6 multiplication by v axioms, fresh kernel replay and artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
@@ -3926,7 +4027,7 @@ jobs:
           path: build/verification/
 
   bls-fp6-mul-proofs:
-    needs: [build, lean-dependencies]
+    needs: [build, field-dependencies]
     runs-on: ubuntu-24.04
     timeout-minutes: 360
     env:
@@ -3939,7 +4040,7 @@ jobs:
       - *download-vectors
       - *install-lean
       - *fetch-curve-mathlib
-      - *restore-models
+      - *restore-field
       - name: Check BLS degree-six field multiplication axioms, fresh kernel replay and artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
@@ -3965,7 +4066,7 @@ jobs:
           path: build/verification/
 
   bls-fp12-mul-proofs:
-    needs: [build, lean-dependencies]
+    needs: [build, field-dependencies]
     runs-on: ubuntu-24.04
     timeout-minutes: 360
     env:
@@ -3978,7 +4079,7 @@ jobs:
       - *download-vectors
       - *install-lean
       - *fetch-curve-mathlib
-      - *restore-models
+      - *restore-field
       - name: Check BLS degree-twelve field multiplication axioms, fresh kernel replay and artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
@@ -4004,7 +4105,7 @@ jobs:
           path: build/verification/
 
   bls-fp12-square-proofs:
-    needs: [build, lean-dependencies]
+    needs: [build, field-dependencies]
     runs-on: ubuntu-24.04
     timeout-minutes: 360
     env:
@@ -4017,7 +4118,7 @@ jobs:
       - *download-vectors
       - *install-lean
       - *fetch-curve-mathlib
-      - *restore-models
+      - *restore-field
       - name: Check BLS degree-twelve field squaring axioms, fresh kernel replay and artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
@@ -4043,7 +4144,7 @@ jobs:
           path: build/verification/
 
   bls-fp12-mul-line-proofs:
-    needs: [build, lean-dependencies]
+    needs: [build, field-dependencies]
     runs-on: ubuntu-24.04
     timeout-minutes: 360
     env:
@@ -4056,7 +4157,7 @@ jobs:
       - *download-vectors
       - *install-lean
       - *fetch-curve-mathlib
-      - *restore-models
+      - *restore-field
       - name: Check BLS degree-twelve field sparse line multiplication axioms, fresh kernel replay and artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
@@ -4082,7 +4183,7 @@ jobs:
           path: build/verification/
 
   bls-fp12-cyclotomic-square-proofs:
-    needs: [build, lean-dependencies]
+    needs: [build, field-dependencies]
     runs-on: ubuntu-24.04
     timeout-minutes: 360
     env:
@@ -4095,7 +4196,7 @@ jobs:
       - *download-vectors
       - *install-lean
       - *fetch-curve-mathlib
-      - *restore-models
+      - *restore-field
       - name: Check BLS degree-twelve field cyclotomic squaring axioms, fresh kernel replay and artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
@@ -4121,7 +4222,7 @@ jobs:
           path: build/verification/
 
   bls-final-exponentiation-proofs:
-    needs: [build, lean-dependencies]
+    needs: [build, field-dependencies]
     runs-on: ubuntu-24.04
     timeout-minutes: 360
     env:
@@ -4134,7 +4235,7 @@ jobs:
       - *download-vectors
       - *install-lean
       - *fetch-curve-mathlib
-      - *restore-models
+      - *restore-field
       - name: Check BLS degree-twelve field final exponentiation axioms, fresh kernel replay and artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
@@ -4160,7 +4261,7 @@ jobs:
           path: build/verification/
 
   bls-sk-to-pk-proofs:
-    needs: [build, lean-dependencies]
+    needs: [build, g1-dependencies]
     runs-on: ubuntu-24.04
     timeout-minutes: 360
     env:
@@ -4173,7 +4274,7 @@ jobs:
       - *download-vectors
       - *install-lean
       - *fetch-curve-mathlib
-      - *restore-models
+      - *restore-g1
       - name: Check BLS public key derivation axioms, fresh kernel replay and artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
@@ -4199,7 +4300,7 @@ jobs:
           path: build/verification/
 
   bls-iso-map-g2-proofs:
-    needs: [build, lean-dependencies]
+    needs: [build, field-dependencies]
     runs-on: ubuntu-24.04
     timeout-minutes: 360
     env:
@@ -4212,7 +4313,7 @@ jobs:
       - *download-vectors
       - *install-lean
       - *fetch-curve-mathlib
-      - *restore-models
+      - *restore-field
       - name: Check BLS G2 isogeny axioms, fresh kernel replay and artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
@@ -4238,7 +4339,7 @@ jobs:
           path: build/verification/
 
   bls-swu-g-proofs:
-    needs: [build, lean-dependencies]
+    needs: [build, field-dependencies]
     runs-on: ubuntu-24.04
     timeout-minutes: 360
     env:
@@ -4251,7 +4352,7 @@ jobs:
       - *download-vectors
       - *install-lean
       - *fetch-curve-mathlib
-      - *restore-models
+      - *restore-field
       - name: Check BLS SWU polynomial axioms, fresh kernel replay and artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
@@ -4277,7 +4378,7 @@ jobs:
           path: build/verification/
 
   bls-fp12-cyclotomic-pow-proofs:
-    needs: [build, lean-dependencies]
+    needs: [build, field-dependencies]
     runs-on: ubuntu-24.04
     timeout-minutes: 360
     env:
@@ -4290,7 +4391,7 @@ jobs:
       - *download-vectors
       - *install-lean
       - *fetch-curve-mathlib
-      - *restore-models
+      - *restore-field
       - name: Check BLS degree-twelve field cyclotomic exponentiation axioms, fresh kernel replay and artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
@@ -4316,7 +4417,7 @@ jobs:
           path: build/verification/
 
   bls-fp12-frobenius-proofs:
-    needs: [build, lean-dependencies]
+    needs: [build, field-dependencies]
     runs-on: ubuntu-24.04
     timeout-minutes: 360
     env:
@@ -4329,7 +4430,7 @@ jobs:
       - *download-vectors
       - *install-lean
       - *fetch-curve-mathlib
-      - *restore-models
+      - *restore-field
       - name: Check BLS degree-twelve field Frobenius axioms, fresh kernel replay and artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
@@ -4585,7 +4686,7 @@ jobs:
           path: build/verification/
 
   kzg-roots-of-unity-proofs:
-    needs: [build, lean-dependencies]
+    needs: [build, field-dependencies]
     runs-on: ubuntu-24.04
     timeout-minutes: 360
     steps:
@@ -4596,7 +4697,7 @@ jobs:
       - name: Fetch pinned proof dependencies
         run: |
           lake exe cache get Mathlib.Data.List.Induction Mathlib.Data.List.Range Mathlib.Data.Nat.Find Mathlib.Data.Nat.Sqrt Mathlib.Data.Nat.ModEq Mathlib.Logic.Basic Mathlib.Tactic.IntervalCases Mathlib.Tactic.Linarith Mathlib.Tactic.NormNum Mathlib.Tactic.Ring
-      - *restore-models
+      - *restore-field
       - name: Check KZG roots of unity axioms, fresh kernel replay and artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
@@ -4833,7 +4934,7 @@ jobs:
           path: build/verification/
 
   kzg-blob-to-poly-proofs:
-    needs: [build, lean-dependencies]
+    needs: [build, field-dependencies]
     runs-on: ubuntu-24.04
     timeout-minutes: 360
     steps:
@@ -4854,7 +4955,7 @@ jobs:
       - name: Fetch pinned proof dependencies
         run: |
           lake exe cache get Mathlib.Data.List.Induction Mathlib.Data.List.Range Mathlib.Data.Nat.Find Mathlib.Data.Nat.Sqrt Mathlib.Data.Nat.ModEq Mathlib.Logic.Basic Mathlib.Tactic.IntervalCases Mathlib.Tactic.Linarith Mathlib.Tactic.NormNum Mathlib.Tactic.Ring
-      - *restore-models
+      - *restore-field
       - name: Check KZG blob parsing axioms, fresh kernel replay and artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
@@ -4879,7 +4980,7 @@ jobs:
           path: build/verification/
 
   kzg-challenge-proofs:
-    needs: [build, lean-dependencies]
+    needs: [build, field-dependencies]
     runs-on: ubuntu-24.04
     timeout-minutes: 360
     steps:
@@ -4894,7 +4995,7 @@ jobs:
       - name: Fetch pinned proof dependencies
         run: |
           lake exe cache get Mathlib.Data.List.Induction Mathlib.Data.List.Range Mathlib.Data.Nat.Find Mathlib.Data.Nat.Sqrt Mathlib.Data.Nat.ModEq Mathlib.Logic.Basic Mathlib.Tactic.IntervalCases Mathlib.Tactic.Linarith Mathlib.Tactic.NormNum Mathlib.Tactic.Ring
-      - *restore-models
+      - *restore-field
       - name: Check KZG blob challenge axioms, fresh kernel replay and artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
@@ -4910,6 +5011,8 @@ jobs:
           EXPECTED_MANIFEST_B64: ${{ vars.KZG_CHALLENGE_EXPECTED_MANIFEST_B64 }}
           EXPECTED_MANIFEST_SHA256: ${{ vars.KZG_CHALLENGE_EXPECTED_MANIFEST_SHA256 }}
         run: |
+          # Match the stack used by the supporting fresh kernel replay.
+          ulimit -s 524288
           python3 -I tests/runner/read_equal_manifest.py "$RUNNER_TEMP/kzg-challenge-expected.json"
           python3 -I tests/runner/hmac_equal.py check --kzg-challenge \
             --trusted-manifest "$RUNNER_TEMP/kzg-challenge-expected.json" \
@@ -4921,7 +5024,7 @@ jobs:
           path: build/verification/
 
   kzg-cell-challenge-proofs:
-    needs: [build, lean-dependencies]
+    needs: [build, field-dependencies]
     runs-on: ubuntu-24.04
     timeout-minutes: 360
     steps:
@@ -4942,7 +5045,7 @@ jobs:
           )
           test "${#roots[@]}" -gt 0
           lake exe cache get "${roots[@]}" Mathlib.Data.List.Induction Mathlib.Data.List.Range Mathlib.Data.Nat.Find Mathlib.Data.Nat.Sqrt Mathlib.Data.Nat.ModEq Mathlib.Logic.Basic Mathlib.Tactic.IntervalCases Mathlib.Tactic.Linarith Mathlib.Tactic.NormNum Mathlib.Tactic.Ring
-      - *restore-models
+      - *restore-field
       - name: Check KZG cell challenge axioms, fresh kernel replay and artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
@@ -5054,7 +5157,7 @@ jobs:
           path: build/verification/
 
   kzg-domain-proofs:
-    needs: [build, lean-dependencies]
+    needs: [build, field-dependencies]
     runs-on: ubuntu-24.04
     timeout-minutes: 360
     steps:
@@ -5066,7 +5169,7 @@ jobs:
       - name: Fetch pinned proof dependencies
         run: |
           lake exe cache get Mathlib.Data.List.Induction Mathlib.Data.List.Range Mathlib.Data.Nat.Find Mathlib.Data.Nat.Sqrt Mathlib.Data.Nat.ModEq Mathlib.Logic.Basic Mathlib.Tactic.IntervalCases Mathlib.Tactic.Linarith Mathlib.Tactic.NormNum Mathlib.Tactic.Ring
-      - *restore-models
+      - *restore-field
       - name: Check KZG domain on the linked profiles and native runners
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
@@ -5534,7 +5637,7 @@ jobs:
           path: build/verification/
 
   x25519-proofs:
-    needs: [build, lean-dependencies]
+    needs: [build, field-dependencies]
     runs-on: ubuntu-24.04
     timeout-minutes: 240
     steps:
@@ -5546,7 +5649,7 @@ jobs:
       - name: Fetch pinned proof dependencies
         run: |
           lake exe cache get Mathlib.Data.List.Induction Mathlib.Data.List.Range Mathlib.Data.Nat.Find Mathlib.Data.Nat.ModEq Mathlib.Logic.Basic Mathlib.Tactic.IntervalCases Mathlib.Tactic.Linarith Mathlib.Tactic.NormNum Mathlib.Tactic.Ring
-      - *restore-models
+      - *restore-field
       - name: Check X25519 reference vectors, axioms, fresh kernel replay and artifacts
         id: x25519_support
         run: |
@@ -5626,7 +5729,7 @@ jobs:
           path: build/verification/
 
   ed25519-scalar-reduce-proofs:
-    needs: [build, lean-dependencies]
+    needs: [build, field-dependencies]
     runs-on: ubuntu-24.04
     timeout-minutes: 360
     steps:
@@ -5645,8 +5748,7 @@ jobs:
         if: steps.replay.outputs.matched != 'true'
         run: |
           lake exe cache get Mathlib.Data.List.Induction Mathlib.Data.List.Range Mathlib.Data.Nat.Find Mathlib.Data.Nat.ModEq Mathlib.Logic.Basic Mathlib.Tactic.IntervalCases Mathlib.Tactic.Linarith Mathlib.Tactic.NormNum Mathlib.Tactic.Ring
-      - uses: ./.github/actions/restore-lean-dependencies
-        if: steps.replay.outputs.matched != 'true'
+      - *restore-field-if-needed
       - name: Check Ed25519 scalar reduction reference vectors, axioms, fresh kernel replay and artifacts
         id: ed25519_scalar_reduce_support
         run: |
@@ -5677,7 +5779,7 @@ jobs:
           path: build/verification/
 
   ed25519-fe-pow-proofs:
-    needs: [build, lean-dependencies]
+    needs: [build, field-dependencies]
     runs-on: ubuntu-24.04
     timeout-minutes: 360
     steps:
@@ -5702,8 +5804,7 @@ jobs:
           )
           test "${#roots[@]}" -gt 0
           lake exe cache get "${roots[@]}" Mathlib.Data.List.Induction Mathlib.Data.List.Range Mathlib.Data.Nat.Find Mathlib.Data.Nat.ModEq Mathlib.Logic.Basic Mathlib.Tactic.IntervalCases Mathlib.Tactic.Linarith Mathlib.Tactic.NormNum Mathlib.Tactic.Ring
-      - uses: ./.github/actions/restore-lean-dependencies
-        if: steps.replay.outputs.matched != 'true'
+      - *restore-field-if-needed
       - name: Check Ed25519 field exponentiation reference vectors, axioms, fresh kernel replay and artifacts
         id: ed25519_fe_pow_support
         run: |
@@ -5734,7 +5835,7 @@ jobs:
           path: build/verification/
 
   ed25519-point-encode-proofs:
-    needs: [build, lean-dependencies]
+    needs: [build, field-dependencies]
     runs-on: ubuntu-24.04
     timeout-minutes: 360
     steps:
@@ -5759,8 +5860,7 @@ jobs:
           )
           test "${#roots[@]}" -gt 0
           lake exe cache get "${roots[@]}" Mathlib.Data.List.Induction Mathlib.Data.List.Range Mathlib.Data.Nat.Find Mathlib.Data.Nat.ModEq Mathlib.Logic.Basic Mathlib.Tactic.IntervalCases Mathlib.Tactic.Linarith Mathlib.Tactic.NormNum Mathlib.Tactic.Ring
-      - uses: ./.github/actions/restore-lean-dependencies
-        if: steps.replay.outputs.matched != 'true'
+      - *restore-field-if-needed
       - name: Check Ed25519 point encoding reference, axioms, fresh kernel replay and artifacts
         id: ed25519_point_encode_support
         run: |
@@ -5791,7 +5891,7 @@ jobs:
           path: build/verification/
 
   ed25519-point-double-proofs:
-    needs: [build, lean-dependencies]
+    needs: [build, field-dependencies]
     runs-on: ubuntu-24.04
     timeout-minutes: 360
     steps:
@@ -5816,8 +5916,7 @@ jobs:
           )
           test "${#roots[@]}" -gt 0
           lake exe cache get "${roots[@]}" Mathlib.Data.List.Induction Mathlib.Data.List.Range Mathlib.Data.Nat.Find Mathlib.Data.Nat.ModEq Mathlib.Logic.Basic Mathlib.Tactic.IntervalCases Mathlib.Tactic.Linarith Mathlib.Tactic.NormNum Mathlib.Tactic.Ring
-      - uses: ./.github/actions/restore-lean-dependencies
-        if: steps.replay.outputs.matched != 'true'
+      - *restore-field-if-needed
       - name: Check Ed25519 point doubling reference, axioms, fresh kernel replay and artifacts
         id: ed25519_point_double_support
         run: |
@@ -5848,7 +5947,7 @@ jobs:
           path: build/verification/
 
   ed25519-point-add-proofs:
-    needs: [build, lean-dependencies]
+    needs: [build, field-dependencies]
     runs-on: ubuntu-24.04
     timeout-minutes: 360
     steps:
@@ -5873,8 +5972,7 @@ jobs:
           )
           test "${#roots[@]}" -gt 0
           lake exe cache get "${roots[@]}" Mathlib.Data.List.Induction Mathlib.Data.List.Range Mathlib.Data.Nat.Find Mathlib.Data.Nat.ModEq Mathlib.Logic.Basic Mathlib.Tactic.IntervalCases Mathlib.Tactic.Linarith Mathlib.Tactic.NormNum Mathlib.Tactic.Ring
-      - uses: ./.github/actions/restore-lean-dependencies
-        if: steps.replay.outputs.matched != 'true'
+      - *restore-field-if-needed
       - name: Check Ed25519 point addition reference, axioms, fresh kernel replay and artifacts
         id: ed25519_point_add_support
         run: |
@@ -5905,7 +6003,7 @@ jobs:
           path: build/verification/
 
   ed25519-point-mul-proofs:
-    needs: [build, lean-dependencies]
+    needs: [build, field-dependencies]
     runs-on: ubuntu-24.04
     timeout-minutes: 360
     steps:
@@ -5922,7 +6020,7 @@ jobs:
           )
           test "${#roots[@]}" -gt 0
           lake exe cache get "${roots[@]}" Mathlib.Data.List.Induction Mathlib.Data.List.Range Mathlib.Data.Nat.Find Mathlib.Data.Nat.ModEq Mathlib.Logic.Basic Mathlib.Tactic.IntervalCases Mathlib.Tactic.Linarith Mathlib.Tactic.NormNum Mathlib.Tactic.Ring
-      - *restore-models
+      - *restore-field
       - name: Check Ed25519 point multiplication reference, axioms, fresh kernel replay and artifacts
         id: ed25519_point_mul_support
         run: |
@@ -5951,7 +6049,7 @@ jobs:
           path: build/verification/
 
   ed25519-point-decode-proofs:
-    needs: [build, lean-dependencies]
+    needs: [build, field-dependencies]
     runs-on: ubuntu-24.04
     timeout-minutes: 360
     steps:
@@ -5968,7 +6066,7 @@ jobs:
           )
           test "${#roots[@]}" -gt 0
           lake exe cache get "${roots[@]}" Mathlib.Data.List.Induction Mathlib.Data.List.Range Mathlib.Data.Nat.Find Mathlib.Data.Nat.ModEq Mathlib.Logic.Basic Mathlib.Tactic.IntervalCases Mathlib.Tactic.Linarith Mathlib.Tactic.NormNum Mathlib.Tactic.Ring
-      - *restore-models
+      - *restore-field
       - name: Check Ed25519 decoding reference, kernel replay and linked artifacts
         id: ed25519_point_decode_support
         run: |
@@ -5998,7 +6096,7 @@ jobs:
           path: build/verification/
 
   ed25519-public-key-proofs:
-    needs: [build, lean-dependencies]
+    needs: [build, ed25519-dependencies]
     runs-on: ubuntu-24.04
     timeout-minutes: 360
     steps:
@@ -6016,7 +6114,9 @@ jobs:
           )
           test "${#roots[@]}" -gt 0
           lake exe cache get "${roots[@]}" Mathlib.Data.List.Induction Mathlib.Data.List.Range Mathlib.Data.Nat.Find Mathlib.Data.Nat.ModEq Mathlib.Logic.Basic Mathlib.Tactic.IntervalCases Mathlib.Tactic.Linarith Mathlib.Tactic.NormNum Mathlib.Tactic.Ring
-      - *restore-models
+      - &restore-ed25519
+        uses: ./.github/actions/restore-lean-dependencies
+        with: { archive: ed25519-dependencies }
       - name: Check Ed25519 public-key native ABI, production vectors, linked images and fresh kernels
         id: ed25519_public_key_support
         env:
@@ -6049,7 +6149,7 @@ jobs:
           path: build/verification/
 
   ed25519-hash-proofs:
-    needs: [build, lean-dependencies]
+    needs: [build, ed25519-dependencies]
     runs-on: ubuntu-24.04
     timeout-minutes: 360
     steps:
@@ -6067,7 +6167,7 @@ jobs:
           )
           test "${#roots[@]}" -gt 0
           lake exe cache get "${roots[@]}" Mathlib.Data.List.Induction Mathlib.Data.List.Range Mathlib.Data.Nat.Find Mathlib.Data.Nat.ModEq Mathlib.Logic.Basic Mathlib.Tactic.IntervalCases Mathlib.Tactic.Linarith Mathlib.Tactic.NormNum Mathlib.Tactic.Ring
-      - *restore-models
+      - *restore-ed25519
       - name: Check Ed25519 hash native ABI, production vectors, linked images and fresh kernels
         id: ed25519_hash_support
         env:
@@ -6076,9 +6176,10 @@ jobs:
           LEAN_NUM_THREADS: '1'
         run: |
           sudo apt-get update
-          sudo apt-get install -y clang-18 llvm-18 lld-18 qemu-user python3-cryptography
+          sudo apt-get install -y clang-18 llvm-18 lld-18 qemu-user python3-cryptography gcc-aarch64-linux-gnu gcc-riscv64-linux-gnu libc6-dev-arm64-cross libc6-dev-riscv64-cross
           export PATH="/usr/lib/llvm-18/bin:$PATH" SOURCE_DATE_EPOCH=0
           echo /usr/lib/llvm-18/bin >> "$GITHUB_PATH"
+          chmod +x build/linux-x86_64/runner{,-sha} build/linux-arm64/runner{,-sha} build/linux-riscv64/runner
           tests/runner/check_ed25519_hash_supporting_proofs.sh
       - name: Check externally pinned Ed25519 hash equal
         if: >-
@@ -6099,7 +6200,7 @@ jobs:
           path: build/verification/
 
   ed25519-sign-proofs:
-    needs: [build, lean-dependencies]
+    needs: [build, ed25519-dependencies]
     runs-on: ubuntu-24.04
     timeout-minutes: 360
     steps:
@@ -6117,7 +6218,7 @@ jobs:
           )
           test "${#roots[@]}" -gt 0
           lake exe cache get "${roots[@]}" Mathlib.Data.List.Induction Mathlib.Data.List.Range Mathlib.Data.Nat.Find Mathlib.Data.Nat.ModEq Mathlib.Logic.Basic Mathlib.Tactic.IntervalCases Mathlib.Tactic.Linarith Mathlib.Tactic.NormNum Mathlib.Tactic.Ring
-      - *restore-models
+      - *restore-ed25519
       - name: Check Ed25519 signing native ABI, production vectors, linked images and fresh kernels
         id: ed25519_sign_support
         env:
@@ -6129,6 +6230,7 @@ jobs:
           sudo apt-get install -y clang-18 llvm-18 lld-18 qemu-user python3-cryptography
           export PATH="/usr/lib/llvm-18/bin:$PATH" SOURCE_DATE_EPOCH=0
           echo /usr/lib/llvm-18/bin >> "$GITHUB_PATH"
+          chmod +x build/linux-x86_64/runner{,-sha} build/linux-arm64/runner{,-sha} build/linux-riscv64/runner
           sh tests/runner/check_ed25519_sign_supporting_proofs.sh
       - name: Check externally pinned Ed25519 signing equal
         if: >-
@@ -6149,7 +6251,7 @@ jobs:
           path: build/verification/
 
   ed25519-verify-proofs:
-    needs: [build, lean-dependencies]
+    needs: [build, ed25519-dependencies]
     runs-on: ubuntu-24.04
     timeout-minutes: 360
     steps:
@@ -6167,7 +6269,7 @@ jobs:
           )
           test "${#roots[@]}" -gt 0
           lake exe cache get "${roots[@]}" Mathlib.Data.List.Induction Mathlib.Data.List.Range Mathlib.Data.Nat.Find Mathlib.Data.Nat.ModEq Mathlib.Logic.Basic Mathlib.Tactic.IntervalCases Mathlib.Tactic.Linarith Mathlib.Tactic.NormNum Mathlib.Tactic.Ring
-      - *restore-models
+      - *restore-ed25519
       - name: Check Ed25519 verification native ABI, production vectors, linked images and fresh kernels
         id: ed25519_verify_support
         env:
@@ -6177,6 +6279,7 @@ jobs:
           sudo apt-get install -y clang-18 llvm-18 lld-18 qemu-user python3-cryptography gcc-aarch64-linux-gnu gcc-riscv64-linux-gnu libc6-dev-arm64-cross libc6-dev-riscv64-cross
           export PATH="/usr/lib/llvm-18/bin:$PATH" SOURCE_DATE_EPOCH=0
           echo /usr/lib/llvm-18/bin >> "$GITHUB_PATH"
+          chmod +x build/linux-x86_64/runner{,-sha} build/linux-arm64/runner{,-sha} build/linux-riscv64/runner
           sh tests/runner/check_ed25519_verify_supporting_proofs.sh
       - name: Check externally pinned Ed25519 verification equal
         if: >-
@@ -6878,7 +6981,7 @@ jobs:
           path: build/verification/
 
   sha512-blocks-proofs:
-    needs: [build, lean-dependencies]
+    needs: [build, field-dependencies]
     runs-on: ubuntu-24.04
     timeout-minutes: 240
     steps:
@@ -6908,7 +7011,7 @@ jobs:
           )
           test "${#roots[@]}" -gt 0
           lake exe cache get "${roots[@]}" Mathlib.Data.List.Induction Mathlib.Data.List.Range Mathlib.Data.Nat.Find Mathlib.Data.Nat.ModEq Mathlib.Logic.Basic Mathlib.Tactic.IntervalCases Mathlib.Tactic.Linarith Mathlib.Tactic.NormNum Mathlib.Tactic.Ring
-      - uses: ./.github/actions/restore-lean-dependencies
+      - *restore-field
       - name: Check SHA-512 compressor reference vectors, axioms, fresh kernel replay and artifacts
         id: sha512_blocks_support
         run: |
@@ -7277,7 +7380,7 @@ jobs:
   # On a push to main, commit them when they changed. When main has moved on,
   # the push is skipped: the newer run writes the tables then.
   results:
-    needs: [supporting-proofs, hmac-proofs, hkdf-proofs, keccak-proofs, chacha-proofs, chacha20-block-proofs, poly1305-proofs, aead-proofs, aead-encrypt-proofs, aead-decrypt-proofs, ctr-proofs, aes128-ghash-proofs, aes128-gcm-ae-proofs, aes128-gcm-ad-proofs, sha512-init-proofs, x25519-cswap-proofs, kzg-cell-indices-proofs, bls-fp-neg-proofs, bls-g1-neg-proofs, bls-g1-double-proofs, bls-g1-mul-proofs, bls-g1-in-subgroup-proofs, bls-g1-decode-proofs, kzg-validate-g1-proofs, bls-key-validate-point-proofs, bls-key-validate-proofs, bls-g1-uncompress-proofs, bls-g1-add-proofs, bls-g1-add-select-proofs, bls-g1-add-affine-proofs, bls-g2-add-proofs, bls-g2-double-proofs, bls-fp-sqrt-proofs, bls-g2-neg-proofs, bls-fp-sub-proofs, bls-fp-add-proofs, bls-fp2-add-proofs, bls-fp2-sub-proofs, bls-fp2-neg-proofs, bls-fp6-add-proofs, bls-fp6-sub-proofs, bls-fp6-neg-proofs, bls-fp12-conjugate-proofs, bls-fp2-mul-nr-proofs, p256-mod-mul-proofs, p256-mod-pow-proofs, p256-ecdh-proofs, p256-point-load-proofs, p256-point-add-proofs, p256-point-double-proofs, secp256k1-ecdh-proofs, secp256k1-decompress-proofs, secp256k1-lift-x-proofs, secp256k1-public-key-proofs, secp256k1-point-mul-proofs, secp256k1-point-add-proofs, secp256k1-point-double-proofs, secp256k1-point-affine-proofs, p256-point-affine-proofs, p256-point-mul-proofs, p256-public-key-proofs, bls-fp-mul-proofs, bls-fp2-mul-proofs, bls-fp2-square-proofs, bls-fp2-mul-fp-proofs, bls-fp-add-standard-proofs, bls-fp-mul-standard-proofs, bls-fp-sub-standard-proofs, bls-fp-pow-proofs, bls-fp-inverse-proofs, bls-g1-affine-proofs, bls-g1-compress-proofs, bls-g2-compress-proofs, bls-fp2-inverse-proofs, bls-fp2-sqrt-proofs, bls-psi2-proofs, bls-psi-proofs, bls-g2-affine-proofs, bls-fp6-inverse-proofs, bls-fp12-inverse-proofs, bls-fp-canonical-proofs, bls-fp-from-bytes-proofs, bls-fp-to-bytes-proofs, bls-fp-sign-bit-proofs, bls-fp2-sign-bit-proofs, bls-fp2-sgn0-proofs, bls-fp-from-bytes64-proofs, bls-fp6-mul-v-proofs, bls-fp6-mul-proofs, bls-fp12-mul-proofs, bls-fp12-square-proofs, bls-fp12-mul-line-proofs, bls-fp12-cyclotomic-square-proofs, bls-final-exponentiation-proofs, bls-sk-to-pk-proofs, bls-iso-map-g2-proofs, bls-swu-g-proofs, bls-fp12-cyclotomic-pow-proofs, bls-fp12-frobenius-proofs, kzg-fr-canonical-proofs, kzg-fr-sub-proofs, kzg-fr-add-proofs, kzg-fr-mul-proofs, kzg-fr-from-digest-proofs, kzg-fr-inverse-proofs, kzg-roots-of-unity-proofs, kzg-shift-vals-proofs, kzg-fr-pow-proofs, kzg-fr-to-bytes-proofs, kzg-fr-from-bytes-proofs, bls-secret-key-proofs, kzg-blob-to-poly-proofs, kzg-challenge-proofs, kzg-cell-challenge-proofs, kzg-fr-from-u64-proofs, kzg-fr-neg-proofs, kzg-domain-proofs, kzg-bit-reversal-proofs, x25519-add-proofs, x25519-sub-proofs, curve25519-sub-proofs, x25519-mul-a24-proofs, x25519-mul-proofs, x25519-invert-proofs, x25519-proofs, ed25519-scalar-mul-proofs, ed25519-scalar-reduce-proofs, ed25519-fe-pow-proofs, ed25519-point-encode-proofs, ed25519-point-double-proofs, ed25519-point-add-proofs, ed25519-point-mul-proofs, ed25519-point-decode-proofs, ed25519-public-key-proofs, ed25519-hash-proofs, ed25519-sign-proofs, ed25519-verify-proofs, ed25519-expand-proofs, sha256-equal-proofs, hmac-key-equal-proofs, hmac-finish-equal-proofs, hmac-entry-equal-proofs, hkdf-extract-equal-proofs, hkdf-expand-equal-proofs, aes128-sbox-equal-proofs, aes128-bitslice-equal-proofs, aes128-mix-equal-proofs, aes128-encrypt4-equal-proofs, aes128-expand-equal-proofs, sha512-one-shot-proofs, sha512-blocks-proofs, sha512-final-proofs, sha512-update-proofs, modular-add-proofs, modular-sub-proofs, build, linux, windows, macos, poly1305-init-proofs, poly1305-emit-proofs, poly1305-blocks-proofs]
+    needs: [supporting-proofs, hmac-proofs, hkdf-proofs, keccak-proofs, chacha-proofs, chacha20-block-proofs, poly1305-proofs, aead-proofs, aead-encrypt-proofs, aead-decrypt-proofs, ctr-proofs, aes128-ghash-proofs, aes128-gcm-ae-proofs, aes128-gcm-ad-proofs, sha512-init-proofs, x25519-cswap-proofs, kzg-cell-indices-proofs, bls-fp-neg-proofs, bls-g1-neg-proofs, bls-g1-double-proofs, bls-g1-mul-proofs, bls-g1-in-subgroup-proofs, bls-g1-decode-proofs, kzg-validate-g1-proofs, bls-key-validate-point-proofs, bls-key-validate-proofs, bls-g1-uncompress-proofs, bls-g1-add-proofs, bls-g1-add-select-proofs, bls-g1-add-affine-proofs, bls-g2-add-proofs, bls-g2-double-proofs, bls-fp-sqrt-proofs, bls-g2-neg-proofs, bls-fp-sub-proofs, bls-fp-add-proofs, bls-fp2-add-proofs, bls-fp2-sub-proofs, bls-fp2-neg-proofs, bls-fp6-add-proofs, bls-fp6-sub-proofs, bls-fp6-neg-proofs, bls-fp12-conjugate-proofs, bls-fp2-mul-nr-proofs, p256-mod-mul-proofs, p256-mod-pow-proofs, p256-ecdh-proofs, p256-point-load-proofs, p256-point-add-proofs, p256-point-double-proofs, secp256k1-ecdh-proofs, secp256k1-decompress-proofs, secp256k1-lift-x-proofs, secp256k1-public-key-proofs, secp256k1-point-mul-proofs, secp256k1-point-add-proofs, secp256k1-point-double-proofs, secp256k1-point-affine-proofs, p256-point-affine-proofs, p256-point-mul-proofs, p256-public-key-proofs, bls-fp-mul-proofs, bls-fp2-mul-proofs, bls-fp2-square-proofs, bls-fp2-mul-fp-proofs, bls-fp-add-standard-proofs, bls-fp-mul-standard-proofs, bls-fp-sub-standard-proofs, bls-fp-pow-proofs, bls-fp-inverse-proofs, bls-g1-affine-proofs, bls-g1-compress-proofs, bls-g2-compress-proofs, bls-fp2-inverse-proofs, bls-fp2-sqrt-proofs, bls-psi2-proofs, bls-psi-proofs, bls-g2-affine-proofs, bls-fp6-inverse-proofs, bls-fp12-inverse-proofs, bls-fp-canonical-proofs, bls-fp-from-bytes-proofs, bls-fp-to-bytes-proofs, bls-fp-sign-bit-proofs, bls-fp2-sign-bit-proofs, bls-fp2-sgn0-proofs, bls-fp-from-bytes64-proofs, bls-fp6-mul-v-proofs, bls-fp6-mul-proofs, bls-fp12-mul-proofs, bls-fp12-square-proofs, bls-fp12-mul-line-proofs, bls-fp12-cyclotomic-square-proofs, bls-final-exponentiation-proofs, bls-sk-to-pk-proofs, bls-iso-map-g2-proofs, bls-swu-g-proofs, bls-fp12-cyclotomic-pow-proofs, bls-fp12-frobenius-proofs, kzg-fr-canonical-proofs, kzg-fr-sub-proofs, kzg-fr-add-proofs, kzg-fr-mul-proofs, kzg-fr-from-digest-proofs, kzg-fr-inverse-proofs, kzg-roots-of-unity-proofs, kzg-shift-vals-proofs, kzg-fr-pow-proofs, kzg-fr-to-bytes-proofs, kzg-fr-from-bytes-proofs, bls-secret-key-proofs, kzg-blob-to-poly-proofs, kzg-challenge-proofs, kzg-cell-challenge-proofs, kzg-fr-from-u64-proofs, kzg-fr-neg-proofs, kzg-domain-proofs, kzg-bit-reversal-proofs, x25519-add-proofs, x25519-sub-proofs, curve25519-sub-proofs, x25519-mul-a24-proofs, x25519-mul-proofs, x25519-invert-proofs, x25519-proofs, ed25519-scalar-mul-proofs, ed25519-scalar-reduce-proofs, ed25519-fe-pow-proofs, ed25519-point-encode-proofs, ed25519-point-double-proofs, ed25519-point-add-proofs, ed25519-point-mul-proofs, ed25519-point-decode-proofs, ed25519-public-key-proofs, ed25519-hash-proofs, ed25519-sign-proofs, ed25519-verify-proofs, ed25519-expand-proofs, sha256-equal-proofs, hmac-key-equal-proofs, hmac-finish-equal-proofs, hmac-entry-equal-proofs, hkdf-extract-equal-proofs, hkdf-expand-equal-proofs, aes128-sbox-equal-proofs, aes128-bitslice-equal-proofs, aes128-mix-equal-proofs, aes128-encrypt4-equal-proofs, aes128-expand-equal-proofs, sha512-one-shot-proofs, sha512-blocks-proofs, sha512-final-proofs, sha512-update-proofs, modular-add-proofs, modular-sub-proofs, build, linux, windows, macos, poly1305-init-proofs, poly1305-emit-proofs, poly1305-blocks-proofs, lean-dependencies, field-dependencies, g1-dependencies, ed25519-dependencies]
     # Keep a diagnostic report when a proof fails. Publication still requires
     # a successful run, and every receipt requires its own successful job.
     if: >-
@@ -8653,7 +8756,9 @@ jobs:
       - name: Commit the tick tables and README panels
         if: >-
           github.event_name == 'push' && github.ref == 'refs/heads/main' &&
-          success() && !contains(needs.*.result, 'failure') &&
+          success() && needs.field-dependencies.result == 'success' &&
+          needs.g1-dependencies.result == 'success' && needs.ed25519-dependencies.result == 'success' &&
+          !contains(needs.*.result, 'failure') &&
           !contains(needs.*.result, 'cancelled')
         run: |
           git add docs/reference docs/heatmap docs/readme README.md

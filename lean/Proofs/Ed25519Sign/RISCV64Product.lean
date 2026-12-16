@@ -103,6 +103,7 @@ theorem geometry {slot base root s} (abi : ABI slot base root s) : Geometry slot
   · have r : (reordered s).reg 13 = s.reg 12#5 := by rw [reorder_effect]; rfl
     unfold modulusRegion constantRegion
     rw [r, abi.modulus]
+    rfl
   · have r : (reordered s).reg 13 = s.reg 12#5 := by rw [reorder_effect]; rfl
     unfold constantRegion
     rw [r, abi.modulus]

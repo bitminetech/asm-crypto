@@ -1,11 +1,15 @@
 name: Restore pinned Lean dependencies
 description: Restore the imported ISA and reference builds from the current CI run
+inputs:
+  archive:
+    description: Dependency artifact from this run
+    default: lean-dependencies
 runs:
   using: composite
   steps:
     - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
       with:
-        name: lean-dependencies
+        name: ${{ inputs.archive }}
         path: ${{ runner.temp }}/asm-crypto-lean-dependencies
     - name: Restore the matching Lean dependency archive
       shell: bash
