@@ -1,0 +1,156 @@
+import Proofs.KzgCosetFft.X86Layout
+set_option autoImplicit false
+set_option maxHeartbeats 2600000
+set_option maxRecDepth 20000
+namespace Crypto.Kzg.CosetFft.X86_64
+open X86
+open Crypto.X86_64 (byteView byteView_read64)
+open Crypto.Baseline (Address Region)
+open Crypto.HMACSHA256 (regionSlice regionSlice_inside regionSlices_disjoint stackRegion stackRegion_slice)
+open Crypto.HMACSHA256.ARM64 (read64_eq_of_cells)
+open Crypto.ARM64.Imported (caller_region_contains_offset)
+open Crypto.Kzg.BatchInverse (Stack)
+open Crypto.Kzg.Fft (Request Layout)
+open Crypto.Baseline (BorrowScope Authority)
+open Crypto.Keccak256 (byteLength)
+
+def fftScope (profile : Profile) (s u : Cpu) : BorrowScope :=
+  Fft.X86_64.Context.scope ⟨u,profile.adx,⟨fun _ => False,fun _ => False,fun _ => False⟩,degree s,backward s⟩
+
+def fftAuth (profile : Profile) (s u : Cpu) (auth : Authority) : Authority where
+  readable := (fftScope profile s u).protected
+  writable := (fftScope profile s u).exclusive
+  executable p := (fftScope profile s u).shared p ∧ auth.executable p
+
+def ctx (profile : Profile) (s u : Cpu) (auth : Authority) : Fft.X86_64.Context :=
+  ⟨u,profile.adx,fftAuth profile s u auth,degree s,backward s⟩
+
+def mainText (base : Val) : Region := ⟨fftBase base,459⟩
+def mulText (base : Val) := FrMul.X86_64.codeRegion (transformBase base Fft.Image.x86MulDelta)
+def addText (base : Val) : Region := ⟨transformBase base Fft.Image.x86AddDelta,104⟩
+def subText (base : Val) : Region := ⟨transformBase base Fft.Image.x86SubDelta,100⟩
+def poolText (base : Val) : Region :=
+  ⟨transformBase base Fft.Image.x86MulDelta + BitVec.ofNat 64 FrMul.x86ModulusOffset,40⟩
+
+variable {profile : Profile} {base : Val} {s u : Cpu} (c : Invocation profile base s) (h : Handoff profile base s u)
+
+theorem main_listed : mainText base ∈ fixedRegions profile base s :=
+  fft_listed (by simp [fftRegions,mainText])
+
+theorem mul_listed : mulText base ∈ fixedRegions profile base s :=
+  fft_listed (by simp [fftRegions,mulText])
+
+theorem add_listed : addText base ∈ fixedRegions profile base s :=
+  fft_listed (by simp [fftRegions,addText])
+
+theorem sub_listed : subText base ∈ fixedRegions profile base s :=
+  fft_listed (by simp [fftRegions,subText])
+
+theorem pool_listed : poolText base ∈ fixedRegions profile base s :=
+  fft_listed (by simp [fftRegions,poolText])
+
+theorem reverse_listed : Crypto.KzgBitReversal.X86_64.codeRegion (reversalBase profile base) ∈ fixedRegions profile base s := by
+  simp [fixedRegions]
+
+theorem rev_address (profile : Profile) (base : Val) :
+    Fft.X86_64.reversalBase profile.adx (fftBase base) = reversalBase profile base := rfl
+
+theorem stride_address (profile : Profile) (base : Val) :
+    fftBase base + BitVec.ofInt 64 (Fft.X86_64.strideDelta profile.adx) =
+      (strideRegion profile base).base := rfl
+
+include h
+theorem Handoff.context {auth : Authority} :
+    (ctx profile s u auth).base = fftBase base ∧ (ctx profile s u auth).req = args s ∧
+    (ctx profile s u auth).frame = fftFrame s := by
+  exact ⟨h.pc,h.request,h.stack_eq⟩
+
+theorem Handoff.owned (p : Val) :
+    (fftScope profile s u).exclusive p ↔ (fftFrame s).area.Contains p ∨ (poly s).Contains p := by
+  change (Fft.X86_64.layoutAt u).area.Contains p ∨ (Fft.X86_64.request u (degree s) (backward s)).state.Contains p ↔ _
+  rw [h.stack_eq,h.request]
+  rfl
+
+include c
+theorem Handoff.use (p : Val) (hit : (fftScope profile s u).exclusive p) : (scope profile base s).exclusive p := by
+  rcases (h.owned p).mp hit with stack | data
+  · exact .inl (c.fft_inside p stack)
+  · exact .inr data
+
+theorem Handoff.code {auth : Authority} (p : Val) (hit : Fft.X86_64.codeBytes (ctx profile s u auth) p) :
+    (scope profile base s).shared p := by
+  have pc := h.pc
+  simp only [Fft.X86_64.codeBytes,ctx,Fft.X86_64.Context.base,Fft.X86_64.revAt, Fft.X86_64.Context.mul,
+    Fft.X86_64.Context.add,Fft.X86_64.Context.sub,pc,rev_address] at hit
+  rcases hit with ⟨j,hj,rfl⟩ | ⟨j,hj,rfl⟩ | ⟨j,hj,rfl⟩ | ⟨j,hj,rfl⟩ | ⟨j,hj,rfl⟩
+  · have l : mainText base ∈ fixedRegions profile base s := main_listed
+    have len : byteLength (Fft.X86_64.instructions profile.adx) = 459 := by cases profile <;> decide +kernel
+    rw [len] at hj
+    refine ⟨_,l,?_⟩
+    exact caller_region_contains_offset _ (c.fixedValid _ l) _ hj
+  · have l : Crypto.KzgBitReversal.X86_64.codeRegion (reversalBase profile base) ∈ fixedRegions profile base s := reverse_listed
+    have len : byteLength (Crypto.KzgBitReversal.x86Instructions) = 152 := by decide +kernel
+    rw [len] at hj
+    refine ⟨_,l,?_⟩
+    exact caller_region_contains_offset _ (c.fixedValid _ l) _ hj
+  · have l : mulText base ∈ fixedRegions profile base s := mul_listed
+    refine ⟨_,l,?_⟩
+    cases profile <;> exact caller_region_contains_offset _ (c.fixedValid _ l) _ hj
+  · have l : addText base ∈ fixedRegions profile base s := add_listed
+    have len : byteLength (FrAdd.x86Instructions) = 104 := by decide +kernel
+    rw [len] at hj
+    refine ⟨_,l,?_⟩
+    cases profile <;> exact caller_region_contains_offset _ (c.fixedValid _ l) _ hj
+  · have l : subText base ∈ fixedRegions profile base s := sub_listed
+    have len : byteLength (FrSub.x86Instructions) = 100 := by decide +kernel
+    rw [len] at hj
+    refine ⟨_,l,?_⟩
+    cases profile <;> exact caller_region_contains_offset _ (c.fixedValid _ l) _ hj
+
+theorem Handoff.shared (p : Val) (hit : (fftScope profile s u).shared p) :
+    (scope profile base s).shared p ∨ (table s).Contains p ∨ (childLink s).Contains p := by
+  change (ctx profile s u c.authority).scope.shared p at hit
+  rcases hit with request | code | stride | pool | link
+  · change (Fft.X86_64.request u (degree s) (backward s)).shared p at request
+    rw [h.request] at request
+    rcases request with tab | n | f
+    · exact .inr (.inl tab)
+    · exact .inl ⟨_,order_listed,n⟩
+    · exact .inl ⟨_,flag_listed,f⟩
+  · exact .inl (h.code c _ code)
+  · change (⟨u.rip + BitVec.ofInt 64 (Fft.X86_64.strideDelta profile.adx),8⟩ : Region).Contains p at stride
+    rw [h.pc,stride_address] at stride
+    exact .inl ⟨_,stride_listed,stride⟩
+  · change (⟨Fft.X86_64.receiver profile.adx u.rip .scale + BitVec.ofNat 64 FrMul.x86ModulusOffset,40⟩ : Region).Contains p at pool
+    rw [h.pc] at pool
+    refine .inl ⟨_,pool_listed,?_⟩
+    cases profile <;> exact pool
+  · change (⟨u.regs.get .rsp,8⟩ : Region).Contains p at link
+    rw [h.stack,← child_link_base] at link
+    exact .inr (.inr link)
+
+theorem Handoff.protected_subset (p : Val) (hit : (fftScope profile s u).protected p) : (scope profile base s).protected p := by
+  rcases hit with shared | used
+  · rcases h.shared c p shared with keep | tab | link
+    · exact .inl keep
+    · exact .inl ⟨_,table_listed,tab⟩
+    · exact .inr (.inl (c.link_in_frame p link))
+  · exact .inr (h.use c p used)
+
+theorem Handoff.separate (p : Val) (hit : (fftScope profile s u).exclusive p) : ¬(fftScope profile s u).shared p := by
+  intro shared
+  rcases h.shared c p shared with keep | tab | link
+  · obtain ⟨r,l,q⟩ := keep
+    rcases (h.owned p).mp hit with stack | data
+    · exact c.frameFixed r l p ⟨c.fft_inside p stack,q⟩
+    · exact c.polyFixed r l p ⟨data,q⟩
+  · rcases (h.owned p).mp hit with stack | data
+    · exact c.frameTable p ⟨c.fft_inside p stack,tab⟩
+    · exact c.tablePoly p ⟨tab,data⟩
+  · rcases (h.owned p).mp hit with stack | data
+    · rw [fft_partition] at stack
+      exact regionSlices_disjoint (frame s) 0 208 208 8 c.frame_valid (by decide)
+        (by change 208 + 8 ≤ 272;decide) p ⟨stack,link⟩
+    · exact c.stackPoly p ⟨c.link_in_frame p link,data⟩
+
+end Crypto.Kzg.CosetFft.X86_64

@@ -4488,48 +4488,40 @@ LOCAL_FUNCTION crypto_kzg_shift_vals
 END_FUNCTION crypto_kzg_shift_vals
 
 /*
- * crypto_kzg_coset_fft(vals, n, roots, inverse): cosetFftField with the shift
- * 7: shiftVals by 7 then the FFT; or the inverse FFT then shiftVals by 1 / 7.
- * n and inverse are in a1 and a3.
+ * crypto_kzg_coset_fft(vals, n, roots, inverse) -> status.
+ * Both scalar arguments point to aligned LE64 words. The shift factors
+ * below are 7 and 1/7 in the same Montgomery representation as vals.
  */
-.set CF_F, 0
-.set CF_U64, 32
-.set CF_INV, 32
-.set CF_N, 64
-.set CF_SIZE, 80
 LOCAL_FUNCTION crypto_kzg_coset_fft
-    ENTER   CF_SIZE
+    ENTER   0
     mv      s1, a0
     mv      s2, a1
     mv      s3, a2
     mv      s4, a3
-    sd      s2, CF_N(sp)
-    li      t0, 7
-    sd      t0, CF_U64(sp)
-    C2      crypto_kzg_fr_from_u64, sp, CF_U64, sp, CF_F
-    bnez    s4, 1f
-    mv      a0, s1
-    addi    a1, sp, CF_N
-    addi    a2, sp, CF_F
+    ld      t0, 0(a3)
+    bnez    t0, 1f
+    lla     a2, 991f
     call    crypto_kzg_shift_vals
     mv      a0, s1
-    addi    a1, sp, CF_N
+    mv      a1, s2
     mv      a2, s3
-    lla     a3, 987b
+    mv      a3, s4
     call    crypto_kzg_fft
-    LEAVE   CF_SIZE
-1:  mv      a0, s1
-    addi    a1, sp, CF_N
-    mv      a2, s3
-    lla     a3, 988b
-    call    crypto_kzg_fft
-    C2      crypto_kzg_fr_inverse, sp, CF_F, sp, CF_INV
+    j       2f
+1:  call    crypto_kzg_fft
     mv      a0, s1
-    addi    a1, sp, CF_N
-    addi    a2, sp, CF_INV
+    mv      a1, s2
+    lla     a2, 992f
     call    crypto_kzg_shift_vals
-    LEAVE   CF_SIZE
+2:  LEAVE   0
 END_FUNCTION crypto_kzg_coset_fft
+
+    .2byte  0x0001
+    .p2align 3
+991:
+    .quad   0x0000000efffffff1, 0x17e363d300189c0f, 0xff9c57876f8457b0, 0x351332208fc5a8c4
+992:
+    .quad   0xdb6db6dadb6db6dc, 0xe6b5824adb6cc6da, 0xf8b356e005810db9, 0x66d0f1e660ec4796
 
 /*
  * crypto_kzg_blob_to_poly(bytes, count, poly) -> status: count field
@@ -6753,7 +6745,7 @@ END_FUNCTION crypto_kzg_verify_cell_kzg_proof_batch
     .quad 8192
 
     /* Keep the linked constant pool fixed after call relaxation. */
-    .org    crypto_kzg_fr_mul + 0x4318
+    .org    crypto_kzg_fr_mul + 0x4320
 
 /* ---------------------------------------------------------------- Constants */
 
@@ -7813,18 +7805,18 @@ FUNCTION crypto_kzg_recover_cells_and_kzg_proofs
     lla     a3, 988b
     call    crypto_kzg_fft
     mv      a0, s10                         # P Z and Z over the coset
-    li      a1, 8192
+    lla     a1, 984f
     mv      a2, s3
-    li      a3, 0
+    lla     a3, 987b
     call    crypto_kzg_coset_fft
     mv      a3, s8
     mv      a4, s9
     li      a5, 262144
     COPY_BYTES a3, a4, a5
     mv      a0, s8
-    li      a1, 8192
+    lla     a1, 984f
     mv      a2, s3
-    li      a3, 0
+    lla     a3, 987b
     call    crypto_kzg_coset_fft
     li      t0, RC_ZI                       # P = P Z / Z over the coset
     add     s9, s4, t0
@@ -7848,9 +7840,9 @@ FUNCTION crypto_kzg_recover_cells_and_kzg_proofs
     li      t0, 8192
     bltu    s11, t0, 30b
     mv      a0, s10
-    li      a1, 8192
+    lla     a1, 984f
     mv      a2, s3
-    li      a3, 1
+    lla     a3, 988b
     call    crypto_kzg_coset_fft
     mv      a0, s1                          # the cells and proofs of the first 4096 coefficients
     mv      a1, s10
@@ -7867,10 +7859,11 @@ FUNCTION crypto_kzg_recover_cells_and_kzg_proofs
 5:  li      a0, CRYPTO_KZG_NOT_ENOUGH_CELLS
     LEAVE   16
 6:  li      a0, CRYPTO_KZG_TOO_MANY_CELLS
-    LEAVE   16
+    j       9b
 7:  li      a0, CRYPTO_KZG_INDICES_NOT_ASCENDING
-    LEAVE   16
+    j       9b
 END_FUNCTION crypto_kzg_recover_cells_and_kzg_proofs
+    .space  20  # Keep the linked bit reversal and field routines in place.
 
 /* In-place bit reversal. Arguments are array, &n, &size. */
 LOCAL_FUNCTION crypto_kzg_bit_reversal

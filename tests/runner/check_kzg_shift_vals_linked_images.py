@@ -30,17 +30,18 @@ LAYOUT = {
 COSET = "crypto_kzg_coset_fft"
 INTERPOLATE = "crypto_kzg_interpolate"
 
-# Bind the incoming count save, both uses of that stack slot, and the use of
-# the separate constant count in interpolation.
-COSET_COUNT = {
-    "arm64": (0x24, "f40301aa f50302aa f60303aa", 0x30, "f42300f9"),
-    "x86_64": (0x11, "4889f5 4989d4 4989cd", 0x1A, "48896c2440"),
-    "riscv64": (0x1E, "2e89 b289 368a", 0x24, "cae0"),
+# The coset wrapper saves the incoming count pointer in a nonvolatile
+# register. The forward shift takes the original pointer and the inverse
+# shift restores it after the FFT. Both factors are PC-relative literals.
+COSET_PREFIX = {
+    "arm64": bytes.fromhex("fd7bbaa9fd030091f35301a9f55b02a9f76303a9f96b04a9fb7305a9f30300aaf40301aaf50302aaf60303aa690040f9290100b5"),
+    "x86_64": bytes.fromhex("535541544155415641574883ec084889fb4889f54989d44989cd488b014885c0751f"),
+    "riscv64": bytes.fromhex("597106e022e426e84aec4ef052f456f85afcdee0e2e4e6e8eaeceef0aa842e89b289368a83b20600639f0200"),
 }
 SITES = {
-    "arm64": (0x58, "e00313aa e1030191 e2030091", 0xBC, "e00313aa e1030191 e2830091", 0x480),
-    "x86_64": (0x40, "4889df 488d742440 488d1424", 0x90, "4889df 488d742440 488d542420", 0x89),
-    "riscv64": (0x3C, "2685 8c00 0a86", 0x90, "2685 8c00 1010", 0x8E),
+    "arm64": (56, "a2020010", 100, "e00313aae10314aa42020010", 1152),
+    "x86_64": (41, "488d153f000000", 83, "4889df4889ee488d1535000000", 137),
+    "riscv64": (52, "1706000013064605", 86, "2685ca851706000013062605", 142),
 }
 
 
@@ -48,10 +49,8 @@ def caller_bindings(path, os_name, isa, nm, entry):
     read = lambda address, size: pow_images.code_at(path, os_name, isa, address, size, ENTRY)
     coset = pow_images.find_local(path, COSET, nm)
     interpolate = pow_images.find_local(path, INTERPOLATE, nm)
-    arg, source, store, saved = COSET_COUNT[isa]
-    source, saved = bytes.fromhex(source), bytes.fromhex(saved)
-    require(read(coset + arg, len(source)) == source and read(coset + store, len(saved)) == saved,
-            f"{path}: coset count initialization differs")
+    prefix = COSET_PREFIX[isa]
+    require(read(coset, len(prefix)) == prefix, f"{path}: coset count pointer save differs")
     forward, got_forward, inverse, got_inverse, fixed = SITES[isa]
     width = 5 if isa == "x86_64" else 4
     results = {}

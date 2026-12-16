@@ -5373,48 +5373,40 @@ LOCAL_FUNCTION crypto_kzg_shift_vals
 END_FUNCTION crypto_kzg_shift_vals
 
 /*
- * crypto_kzg_coset_fft(vals, n, roots, inverse): cosetFftField with the shift
- * 7: shiftVals by 7 then the FFT; or the inverse FFT then shiftVals by 1 / 7.
- * n and inverse are in x1 and x3.
+ * crypto_kzg_coset_fft(vals, n, roots, inverse) -> status.
+ * Both scalar arguments point to aligned LE64 words. The shift factors
+ * below are 7 and 1/7 in the same Montgomery representation as vals.
  */
-.set CF_F, 0
-.set CF_U64, 32
-.set CF_INV, 32
-.set CF_N, 64
-.set CF_SIZE, 80
 LOCAL_FUNCTION crypto_kzg_coset_fft
-    ENTER   0, CF_SIZE
+    ENTER   0
     mov     x19, x0
     mov     x20, x1
     mov     x21, x2
     mov     x22, x3
-    str     x20, [sp, #CF_N]
-    mov     x9, #7
-    str     x9, [sp, #CF_U64]
-    C2      crypto_kzg_fr_from_u64, sp, CF_U64, sp, CF_F
-    cbnz    x22, 1f
-    mov     x0, x19
-    add     x1, sp, #CF_N
-    add     x2, sp, #CF_F
+    ldr     x9, [x3]
+    cbnz    x9, 1f
+    adr     x2, 991f
     bl      crypto_kzg_shift_vals
     mov     x0, x19
-    add     x1, sp, #CF_N
+    mov     x1, x20
     mov     x2, x21
-    adr     x3, 987b
+    mov     x3, x22
     bl      crypto_kzg_fft
-    LEAVE   0, CF_SIZE
-1:  mov     x0, x19
-    add     x1, sp, #CF_N
-    mov     x2, x21
-    adr     x3, 988b
-    bl      crypto_kzg_fft
-    C2      crypto_kzg_fr_inverse, sp, CF_F, sp, CF_INV
+    b       2f
+1:  bl      crypto_kzg_fft
     mov     x0, x19
-    add     x1, sp, #CF_N
-    add     x2, sp, #CF_INV
+    mov     x1, x20
+    adr     x2, 992f
     bl      crypto_kzg_shift_vals
-    LEAVE   0, CF_SIZE
+2:  LEAVE   0
 END_FUNCTION crypto_kzg_coset_fft
+
+    .p2align 3
+991:
+    .quad   0x0000000efffffff1, 0x17e363d300189c0f, 0xff9c57876f8457b0, 0x351332208fc5a8c4
+992:
+    .quad   0xdb6db6dadb6db6dc, 0xe6b5824adb6cc6da, 0xf8b356e005810db9, 0x66d0f1e660ec4796
+    .space 24
 
 /*
  * crypto_kzg_blob_to_poly(bytes, count, poly) -> status: count field
@@ -7657,9 +7649,9 @@ FUNCTION crypto_kzg_recover_cells_and_kzg_proofs
     adr     x3, 988b
     bl      crypto_kzg_fft
     mov     x0, x26                         /* P Z and Z over the coset */
-    mov     x1, #8192
+    adr     x1, 984f
     add     x2, x22, #(RC_ROU >> 12), lsl #12
-    mov     x3, #0
+    adr     x3, 987b
     bl      crypto_kzg_coset_fft
     mov     x9, x28
     mov     x10, x27
@@ -7669,9 +7661,9 @@ FUNCTION crypto_kzg_recover_cells_and_kzg_proofs
     subs    x11, x11, #1
     b.ne    282b
     mov     x0, x28
-    mov     x1, #8192
+    adr     x1, 984f
     add     x2, x22, #(RC_ROU >> 12), lsl #12
-    mov     x3, #0
+    adr     x3, 987b
     bl      crypto_kzg_coset_fft
     add     x2, x22, #(RC_ZI >> 12), lsl #12        /* P = P Z / Z over the coset */
     mov     x0, x28
@@ -7692,9 +7684,9 @@ FUNCTION crypto_kzg_recover_cells_and_kzg_proofs
     cmp     x25, #8192
     b.lo    30b
     mov     x0, x26
-    mov     x1, #8192
+    adr     x1, 984f
     add     x2, x22, #(RC_ROU >> 12), lsl #12
-    mov     x3, #1
+    adr     x3, 988b
     bl      crypto_kzg_coset_fft
     mov     x0, x19                         /* the cells and proofs of the first 4096 coefficients */
     mov     x1, x26

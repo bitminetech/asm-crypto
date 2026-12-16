@@ -20928,6 +20928,217 @@
     ],
     "riscv64_sail": "Crypto.BlsFinalExponentiation.RISCV64.bls_final_exponentiation.equal"
   },
+  "kzg_coset_fft_equal": {
+    "proof_id": "equal",
+    "targets": {
+      "linux-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_kzg_coset_fft"
+        ],
+        "statement_modules": {
+          "crypto_kzg_coset_fft": "lean/Proofs/KzgCosetFft/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_kzg_coset_fft": "Crypto.Kzg.CosetFft.ARM64.kzg_coset_fft.equal"
+        },
+        "stack_bytes": 256,
+        "step_bound": "28 + (459 * 2^k + 29) + (25 + (8 + 2^k * 24) + 8 + (k * (2^k/2 + 2) + 1 + (1 + 2^k)) * (6 * 367) + 16)"
+      },
+      "linux-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_kzg_coset_fft"
+        ],
+        "statement_modules": {
+          "crypto_kzg_coset_fft": "lean/Proofs/KzgCosetFft/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_kzg_coset_fft": "Crypto.Kzg.CosetFft.X86_64.kzg_coset_fft.equal"
+        },
+        "stack_bytes": 280,
+        "step_bound": "30 + (601 * 2^k + 32) + (25 + (25 + 2^k * (17 + 8*k + 32)) + 8 + (k * (2^k/2 + 2) + 1 + (1 + 2^k)) * (6 * 440) + 16)"
+      },
+      "linux-riscv64": {
+        "abi": "RV64GC LP64D",
+        "entries": [
+          "crypto_kzg_coset_fft"
+        ],
+        "statement_modules": {
+          "crypto_kzg_coset_fft": "lean/Proofs/KzgCosetFft/RISCVEqual.lean"
+        },
+        "theorems": {
+          "crypto_kzg_coset_fft": "Crypto.Kzg.CosetFft.RISCV64.kzg_coset_fft.equal"
+        },
+        "compressed_return_fetch_suffix_hex": "0100",
+        "stack_bytes": 368,
+        "step_bound": "44 + (882 * 2^k + 63) + (25 + (2 + (9 + k*4 + 2^k * (12 + 7*k + 32))) + 8 + (k * (2^k/2 + 2) + 1 + (1 + 2^k)) * (6 * 661) + 16)"
+      },
+      "windows-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_kzg_coset_fft"
+        ],
+        "statement_modules": {
+          "crypto_kzg_coset_fft": "lean/Proofs/KzgCosetFft/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_kzg_coset_fft": "Crypto.Kzg.CosetFft.ARM64.kzg_coset_fft.equal"
+        },
+        "stack_bytes": 256,
+        "step_bound": "28 + (459 * 2^k + 29) + (25 + (8 + 2^k * 24) + 8 + (k * (2^k/2 + 2) + 1 + (1 + 2^k)) * (6 * 367) + 16)"
+      },
+      "windows-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_kzg_coset_fft"
+        ],
+        "statement_modules": {
+          "crypto_kzg_coset_fft": "lean/Proofs/KzgCosetFft/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_kzg_coset_fft": "Crypto.Kzg.CosetFft.X86_64.kzg_coset_fft.equal"
+        },
+        "stack_bytes": 280,
+        "step_bound": "30 + (601 * 2^k + 32) + (25 + (25 + 2^k * (17 + 8*k + 32)) + 8 + (k * (2^k/2 + 2) + 1 + (1 + 2^k)) * (6 * 440) + 16)"
+      },
+      "macos-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_kzg_coset_fft"
+        ],
+        "statement_modules": {
+          "crypto_kzg_coset_fft": "lean/Proofs/KzgCosetFft/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_kzg_coset_fft": "Crypto.Kzg.CosetFft.ARM64.kzg_coset_fft.equal"
+        },
+        "stack_bytes": 256,
+        "step_bound": "28 + (459 * 2^k + 29) + (25 + (8 + 2^k * 24) + 8 + (k * (2^k/2 + 2) + 1 + (1 + 2^k)) * (6 * 367) + 16)"
+      },
+      "macos-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_kzg_coset_fft"
+        ],
+        "statement_modules": {
+          "crypto_kzg_coset_fft": "lean/Proofs/KzgCosetFft/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_kzg_coset_fft": "Crypto.Kzg.CosetFft.X86_64.kzg_coset_fft.equal"
+        },
+        "stack_bytes": 280,
+        "step_bound": "30 + (601 * 2^k + 32) + (25 + (25 + 2^k * (17 + 8*k + 32)) + 8 + (k * (2^k/2 + 2) + 1 + (1 + 2^k)) * (6 * 440) + 16)"
+      },
+      "linux-arm64-sha": {
+        "abi": "AAPCS64 accelerated",
+        "entries": [
+          "crypto_kzg_coset_fft"
+        ],
+        "statement_modules": {
+          "crypto_kzg_coset_fft": "lean/Proofs/KzgCosetFft/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_kzg_coset_fft": "Crypto.Kzg.CosetFft.ARM64.kzg_coset_fft.equal"
+        },
+        "stack_bytes": 256,
+        "step_bound": "28 + (459 * 2^k + 29) + (25 + (8 + 2^k * 24) + 8 + (k * (2^k/2 + 2) + 1 + (1 + 2^k)) * (6 * 367) + 16)"
+      },
+      "linux-x86_64-sha": {
+        "abi": "System V AMD64 accelerated",
+        "entries": [
+          "crypto_kzg_coset_fft"
+        ],
+        "statement_modules": {
+          "crypto_kzg_coset_fft": "lean/Proofs/KzgCosetFft/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_kzg_coset_fft": "Crypto.Kzg.CosetFft.X86_64.kzg_coset_fft.equal"
+        },
+        "stack_bytes": 280,
+        "step_bound": "30 + (601 * 2^k + 32) + (25 + (25 + 2^k * (17 + 8*k + 32)) + 8 + (k * (2^k/2 + 2) + 1 + (1 + 2^k)) * (6 * 440) + 16)"
+      },
+      "windows-arm64-sha": {
+        "abi": "AAPCS64 accelerated",
+        "entries": [
+          "crypto_kzg_coset_fft"
+        ],
+        "statement_modules": {
+          "crypto_kzg_coset_fft": "lean/Proofs/KzgCosetFft/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_kzg_coset_fft": "Crypto.Kzg.CosetFft.ARM64.kzg_coset_fft.equal"
+        },
+        "stack_bytes": 256,
+        "step_bound": "28 + (459 * 2^k + 29) + (25 + (8 + 2^k * 24) + 8 + (k * (2^k/2 + 2) + 1 + (1 + 2^k)) * (6 * 367) + 16)"
+      },
+      "windows-x86_64-sha": {
+        "abi": "System V AMD64 accelerated",
+        "entries": [
+          "crypto_kzg_coset_fft"
+        ],
+        "statement_modules": {
+          "crypto_kzg_coset_fft": "lean/Proofs/KzgCosetFft/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_kzg_coset_fft": "Crypto.Kzg.CosetFft.X86_64.kzg_coset_fft.equal"
+        },
+        "stack_bytes": 280,
+        "step_bound": "30 + (601 * 2^k + 32) + (25 + (25 + 2^k * (17 + 8*k + 32)) + 8 + (k * (2^k/2 + 2) + 1 + (1 + 2^k)) * (6 * 440) + 16)"
+      },
+      "macos-arm64-sha": {
+        "abi": "AAPCS64 accelerated",
+        "entries": [
+          "crypto_kzg_coset_fft"
+        ],
+        "statement_modules": {
+          "crypto_kzg_coset_fft": "lean/Proofs/KzgCosetFft/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_kzg_coset_fft": "Crypto.Kzg.CosetFft.ARM64.kzg_coset_fft.equal"
+        },
+        "stack_bytes": 256,
+        "step_bound": "28 + (459 * 2^k + 29) + (25 + (8 + 2^k * 24) + 8 + (k * (2^k/2 + 2) + 1 + (1 + 2^k)) * (6 * 367) + 16)"
+      },
+      "macos-x86_64-sha": {
+        "abi": "System V AMD64 accelerated",
+        "entries": [
+          "crypto_kzg_coset_fft"
+        ],
+        "statement_modules": {
+          "crypto_kzg_coset_fft": "lean/Proofs/KzgCosetFft/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_kzg_coset_fft": "Crypto.Kzg.CosetFft.X86_64.kzg_coset_fft.equal"
+        },
+        "stack_bytes": 280,
+        "step_bound": "30 + (601 * 2^k + 32) + (25 + (25 + 2^k * (17 + 8*k + 32)) + 8 + (k * (2^k/2 + 2) + 1 + (1 + 2^k)) * (6 * 440) + 16)"
+      }
+    },
+    "reference": {
+      "entry": "Crypto.Kzg.CosetFft.reference",
+      "modules": [
+        "lean/Reference/KzgCosetFft.lean",
+        "lean/Reference/KzgFrInverse.lean",
+        "lean/Imports/ethlib/EthLib/Cryptography/Kzg/Fft.lean"
+      ],
+      "upstream_entry": "EthLib.Cryptography.Kzg.cosetFftField",
+      "ethlib_commit": "784bccaf1632af158cbe8fd7c056137cfd6c47b8",
+      "word_layout": "In-place array and shared roots each have 2^k canonical 32-byte little-endian Montgomery residues. The second and fourth arguments point to little-endian 64-bit words giving the length and direction bit."
+    },
+    "image": "lean/Models/KzgCosetFftImage.lean",
+    "artifact_check": "tests/runner/check_kzg_coset_fft_linked_images.py",
+    "vector_generator": "tests/runner/lean/KzgCosetFftVectors.lean",
+    "runtime_binding": "The caller protects the writable array and stack, shares the length, roots and direction for reading and supplies the ABI return link. The loader preserves both call paths, their recursive callees, constants and compressed fetch suffixes. Addresses, profile, length and direction are public.",
+    "expected_manifest_variable": "KZG_COSET_FFT_EXPECTED_MANIFEST_B64",
+    "expected_manifest_sha256_variable": "KZG_COSET_FFT_EXPECTED_MANIFEST_SHA256",
+    "checked_targets_evidence": "build/verification/checked-equal-kzg-coset-fft.json",
+    "expected_statement": "tests/runner/lean/ExpectedKzgCosetFft.lean",
+    "arm64_fpcr": [
+      "Crypto.Kzg.CosetFft.ARM64.execution_framed"
+    ],
+    "riscv64_sail": "Crypto.Kzg.CosetFft.RISCV64.SailExecution"
+  },
   "kzg_eval_to_coeff_equal": {
     "proof_id": "equal",
     "targets": {

@@ -4247,48 +4247,40 @@ LOCAL_FUNCTION crypto_kzg_shift_vals
 END_FUNCTION crypto_kzg_shift_vals
 
 /*
- * crypto_kzg_coset_fft(vals, n, roots, inverse): cosetFftField with the shift
- * 7: shiftVals by 7 then the FFT; or the inverse FFT then shiftVals by 1 / 7.
- * n and inverse are in rsi and rcx.
+ * crypto_kzg_coset_fft(vals, n, roots, inverse) -> status.
+ * Both scalar arguments point to aligned LE64 words. The shift factors
+ * below are 7 and 1/7 in the same Montgomery representation as vals.
  */
-.set CF_F, 0
-.set CF_INV, 32
-.set CF_N, 64
-.set CF_SIZE, 72
 LOCAL_FUNCTION crypto_kzg_coset_fft
-    ENTER   CF_SIZE
+    ENTER   8
     mov     %rdi, %rbx
     mov     %rsi, %rbp
     mov     %rdx, %r12
     mov     %rcx, %r13
-    mov     %rbp, CF_N(%rsp)
-    lea     .Lkzg_u64_7(%rip), %rdi
-    lea     CF_F(%rsp), %rsi
-    call    crypto_kzg_fr_from_u64
-    test    %r13, %r13
+    mov     (%rcx), %rax
+    test    %rax, %rax
     jnz     1f
-    mov     %rbx, %rdi
-    lea     CF_N(%rsp), %rsi
-    lea     CF_F(%rsp), %rdx
+    lea     991f(%rip), %rdx
     call    crypto_kzg_shift_vals
     mov     %rbx, %rdi
-    lea     CF_N(%rsp), %rsi
+    mov     %rbp, %rsi
     mov     %r12, %rdx
-    lea     987b(%rip), %rcx
+    mov     %r13, %rcx
     call    crypto_kzg_fft
     jmp     2f
-1:  mov     %rbx, %rdi
-    lea     CF_N(%rsp), %rsi
-    mov     %r12, %rdx
-    lea     988b(%rip), %rcx
-    call    crypto_kzg_fft
-    C2      crypto_kzg_fr_inverse, %rsp, CF_F, %rsp, CF_INV
+1:  call    crypto_kzg_fft
     mov     %rbx, %rdi
-    lea     CF_N(%rsp), %rsi
-    lea     CF_INV(%rsp), %rdx
+    mov     %rbp, %rsi
+    lea     992f(%rip), %rdx
     call    crypto_kzg_shift_vals
-2:  LEAVE   CF_SIZE
+2:  LEAVE   8
 END_FUNCTION crypto_kzg_coset_fft
+
+    .p2align 3
+991:
+    .quad   0x0000000efffffff1, 0x17e363d300189c0f, 0xff9c57876f8457b0, 0x351332208fc5a8c4
+992:
+    .quad   0xdb6db6dadb6db6dc, 0xe6b5824adb6cc6da, 0xf8b356e005810db9, 0x66d0f1e660ec4796
 
 /*
  * crypto_kzg_blob_to_poly(bytes, count, poly) -> status: count field
@@ -6651,18 +6643,18 @@ FUNCTION crypto_kzg_recover_cells_and_kzg_proofs
     lea     988b(%rip), %rcx
     call    crypto_kzg_fft
     lea     RC_EXT(%r13), %rdi              /* P Z and Z over the coset */
-    mov     $8192, %esi
+    lea     984f(%rip), %rsi
     mov     %rbp, %rdx
-    xor     %ecx, %ecx
+    lea     987b(%rip), %rcx
     call    crypto_kzg_coset_fft
     lea     RC_ZE(%r13), %rdi
     lea     RC_ZC(%r13), %rsi
     mov     $262144, %ecx
     rep movsb
     lea     RC_ZE(%r13), %rdi
-    mov     $8192, %esi
+    lea     984f(%rip), %rsi
     mov     %rbp, %rdx
-    xor     %ecx, %ecx
+    lea     987b(%rip), %rcx
     call    crypto_kzg_coset_fft
     lea     RC_ZI(%r13), %rdx               /* P = P Z / Z over the coset */
     lea     RC_ZE(%r13), %rdi
@@ -6683,9 +6675,9 @@ FUNCTION crypto_kzg_recover_cells_and_kzg_proofs
     cmpq    $8192, RCS_I(%rsp)
     jb      30b
     lea     RC_EXT(%r13), %rdi
-    mov     $8192, %esi
+    lea     984f(%rip), %rsi
     mov     %rbp, %rdx
-    mov     $1, %ecx
+    lea     988b(%rip), %rcx
     call    crypto_kzg_coset_fft
     mov     %rbx, %rdi                      /* the cells and proofs of the first 4096 coefficients */
     lea     RC_EXT(%r13), %rsi
@@ -6702,10 +6694,11 @@ FUNCTION crypto_kzg_recover_cells_and_kzg_proofs
 5:  mov     $CRYPTO_KZG_NOT_ENOUGH_CELLS, %eax
     LEAVE   RCS_SIZE
 6:  mov     $CRYPTO_KZG_TOO_MANY_CELLS, %eax
-    LEAVE   RCS_SIZE
+    jmp     9b
 7:  mov     $CRYPTO_KZG_INDICES_NOT_ASCENDING, %eax
-    LEAVE   RCS_SIZE
+    jmp     9b
 END_FUNCTION crypto_kzg_recover_cells_and_kzg_proofs
+    .space 8, 0x90
 
 /* Preserve the checked displacement to the shared BLS and Fr literals. */
 .p2align 3
