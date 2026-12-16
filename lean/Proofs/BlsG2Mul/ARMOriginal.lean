@@ -29,7 +29,7 @@ theorem scope_view (base : Word) (sc : BorrowScope) (s : Arm64.State) :
     scopeAt base (view sc s) = scopeAt base s := by
   simp only [scopeAt,point,scalarRegion,scalar,output,stackRegion,view_reg,view_sp]
 
-private theorem image_extent (base : Word) (i : Image) :
+theorem image_extent (base : Word) (i : Image) :
     (imageAt base i).base = (imageRegion base i).base ∧
     (imageAt base i).code.length = (imageRegion base i).bytes := by
   cases i with

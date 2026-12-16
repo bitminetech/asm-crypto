@@ -52,7 +52,7 @@ private theorem result_transport {base : Word} {c : Invocation base} {serial out
   · exact fun p held outside => (memory p held).symm.trans (result.unchanged p held outside)
 
 set_option maxRecDepth 8192 in
-private theorem serial_result {base : Word} (c : Invocation base) (start : Prepared c)
+theorem serial_result {base : Word} (c : Invocation base) (start : Prepared c)
     (returned : Fp2Returned c) (finished : SerialResult c) : Result c (complete c.cpu) := by
   have value := serial_value start returned finished
   have status : (complete c.cpu).readReg64 .x0 = 0#64 := by
@@ -61,7 +61,7 @@ private theorem serial_result {base : Word} (c : Invocation base) (start : Prepa
   exact ⟨value, status, result_eq_ethlib c.inputPoint value, finished.link, finished.sp, finished.live, finished.saved,
     serial_platform base c.cpu start.pc, fun p _ outside => serial_frame_bytes start returned finished p outside⟩
 
-private theorem trace_bound {base : Word} {c : Invocation base} {a b d : List InstructionObservation}
+theorem trace_bound {base : Word} {c : Invocation base} {a b d : List InstructionObservation}
     (replay : Path c a b d) :
     (a ++ [instructionObservation call (prepared c.cpu)] ++ b ++ d).length ≤ 107 := by
   simp only [List.length_append, List.length_singleton, replay.first.event_count,
@@ -72,7 +72,7 @@ def SamePublic {base : Word} (a b : Invocation base) : Prop :=
   a.cpu.sp = b.cpu.sp ∧ inputAddress a.cpu = inputAddress b.cpu ∧ outputAddress a.cpu = outputAddress b.cpu ∧
     a.cpu.readReg64 .lr = b.cpu.readReg64 .lr
 
-private theorem public_trace {base : Word} {a b : Invocation base} (same : SamePublic a b)
+theorem public_trace {base : Word} {a b : Invocation base} (same : SamePublic a b)
     {a₀ a₁ a₂ b₀ b₁ b₂ : List InstructionObservation} (left : Path a a₀ a₁ a₂) (right : Path b b₀ b₁ b₂) :
     a₀ ++ [instructionObservation call (prepared a.cpu)] ++ a₁ ++ a₂ =
       b₀ ++ [instructionObservation call (prepared b.cpu)] ++ b₁ ++ b₂ := by
@@ -146,12 +146,12 @@ structure AmbientInvocation (base : Word) where
 def AmbientInvocation.Environment {base : Word} (c : AmbientInvocation base) :=
   BorrowEnvironment (scope base c.cpu) (fun _ => True)
 
-private theorem pointAt_view (sc : BorrowScope) (cpu : Arm64.State) (address : Word) :
+theorem pointAt_view (sc : BorrowScope) (cpu : Arm64.State) (address : Word) :
     pointAt (view sc cpu).mem address = pointAt cpu.mem address := by
   simp only [pointAt, view_mem, Crypto.BlsFp2Neg.ARM64.readCoefficients, readWords, restricted_read64]
 
 set_option maxRecDepth 32768 in
-private noncomputable def clipped {base : Word} (c : AmbientInvocation base) : Invocation base where
+noncomputable def clipped {base : Word} (c : AmbientInvocation base) : Invocation base where
   cpu := view (scope base c.cpu) c.cpu
   wrapperImage := code_view c.wrapperImage
     (fun i inside => .inl (.inl (caller_region_contains_offset _ c.wrapperValid i inside)))

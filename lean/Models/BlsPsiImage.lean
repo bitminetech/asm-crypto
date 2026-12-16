@@ -5,8 +5,8 @@ def oneBytes : Array UInt8 := #[0xfd, 0xff, 0x02, 0x00, 0x00, 0x00, 0x09, 0x76, 
 
 def arm64CallOffsets : List Nat := [136, 184, 200, 244, 260]
 def arm64ClearCofactorDelta : Int := 1072
-def arm64ClearCofactorCall : Nat := 60
-def arm64ClearCofactorSHA256 : String := "1823e79f548c10287d0ac5f847fe88e98476bd2212ab2d089fec357c1c7e900c"
+def arm64ClearCofactorCall : Nat := 64
+def arm64ClearCofactorSHA256 : String := "041f70d91820dd87e21da41744b3ea2ff02dfae086bcb4142c6e075c4725b379"
 def arm64AffineDelta : Int := -5296
 def arm64MulDelta : Int := -14704
 def arm64NegDelta : Int := 41072
@@ -122,8 +122,8 @@ def arm64Instructions : List (Array UInt8) := [
 
 def x86CallOffsets : List Nat := [137, 258, 279, 397, 420]
 def x86ClearCofactorDelta : Int := 1984
-def x86ClearCofactorCall : Nat := 48
-def x86ClearCofactorSHA256 : String := "df7f9f8c21372da0e2a7ab17df15d3b7270252125424e305aff3432c575ff5df"
+def x86ClearCofactorCall : Nat := 51
+def x86ClearCofactorSHA256 : String := "46454400f00f68892ef7e34e0a773606b1a961e529ede2ab0160cc71340ba4e3"
 def x86AffineDelta : Int := -7888
 def x86MulDelta : Int := -17056
 def x86NegDelta : Int := 50080
@@ -297,8 +297,8 @@ def x86Instructions : List (Array UInt8) := [
 
 def x86ADXCallOffsets : List Nat := [137, 258, 279, 397, 420]
 def x86ADXClearCofactorDelta : Int := 1984
-def x86ADXClearCofactorCall : Nat := 48
-def x86ADXClearCofactorSHA256 : String := "5dc9e1df823bc109531dd1ecd4332765975f6e4a77c75382523360dd8a0506b2"
+def x86ADXClearCofactorCall : Nat := 51
+def x86ADXClearCofactorSHA256 : String := "c209160267de2c2767a86746ca1dc12c3d647f6b8cc09225c34943ce8f0b28bf"
 def x86ADXAffineDelta : Int := -7888
 def x86ADXMulDelta : Int := -17056
 def x86ADXNegDelta : Int := 49968
@@ -472,8 +472,8 @@ def x86ADXInstructions : List (Array UInt8) := [
 
 def riscvCallOffsets : List Nat := [68, 110, 120, 156, 168]
 def riscvClearCofactorDelta : Int := 640
-def riscvClearCofactorCall : Nat := 48
-def riscvClearCofactorSHA256 : String := "e9c334b99cee4f756c51ffa137152652cb8b725dde53ce048ae40d6a407c3e37"
+def riscvClearCofactorCall : Nat := 50
+def riscvClearCofactorSHA256 : String := "ebf4d0a536c5d66507079e8a01114ef4e9e95ac268a0af547cb8c06495b6bd93"
 def riscvReturnFetchSuffix : Array UInt8 := #[0x00, 0x00]
 def riscvAffineDelta : Int := -4432
 def riscvMulDelta : Int := -7392

@@ -2334,16 +2334,17 @@ LOCAL_FUNCTION crypto_bls_psi2
 END_FUNCTION crypto_bls_psi2
 .purgem P2_SELECT
 
-/* crypto_bls_g2_mul_neg_x(point, result) -> status: x * point, with the negative BLS parameter x = -|x| (mulNegX). */
+/* crypto_bls_g2_mul_neg_x(point, positive, result) -> status: |x| * point and x * point, with the negative BLS parameter x = -|x| (mulNegX). */
 LOCAL_FUNCTION crypto_bls_g2_mul_neg_x
     ENTER   0, 0
     mv      s1, a1
+    mv      s2, a2
     lla     a1, 926f
     mv      a2, s1
     call    crypto_bls_g2_mul
-    addi    a0, s1, 0+96
-    mv      a1, a0
-    call    crypto_bls_fp2_neg_legacy
+    mv      a0, s1
+    mv      a1, s2
+    call    crypto_bls_g2_neg
     LEAVE   0, 0
 END_FUNCTION crypto_bls_g2_mul_neg_x
 
@@ -2362,7 +2363,7 @@ LOCAL_FUNCTION crypto_bls_clear_cofactor
     mv      s1, a0
     mv      s2, a1
     mv      s3, a2
-    C2      crypto_bls_g2_mul_neg_x, s2, 0, s3, CC_T1 # t1 = x P
+    C3      crypto_bls_g2_mul_neg_x, s2, 0, s1, 0, s3, CC_T1 # t1 = x P, retain -t1 in result
     C2      crypto_bls_psi, s2, 0, s3, CC_T2 # t2 = psi(P)
     C2      crypto_bls_g2_double, s2, 0, s3, CC_T3 # t3 = psi2(2 P)
     /* Psi2 borrows only t3. Preserve the existing call-site footprint. */
@@ -2372,14 +2373,12 @@ LOCAL_FUNCTION crypto_bls_clear_cofactor
     C2      crypto_bls_g2_neg, s3, CC_T2, s3, CC_T4    # t5 = t3 - t2
     C3      crypto_bls_g2_add, s3, CC_T3, s3, CC_T4, s3, CC_T5
     C3      crypto_bls_g2_add, s3, CC_T1, s3, CC_T2, s3, CC_T3 # t3 = t1 + t2
-    C2      crypto_bls_g2_mul_neg_x, s3, CC_T3, s3, CC_T4 # t4 = x t3
+    C3      crypto_bls_g2_mul_neg_x, s3, CC_T3, s3, CC_T1, s3, CC_T4 # t4 = x t3
     C3      crypto_bls_g2_add, s3, CC_T5, s3, CC_T4, s3, CC_T2 # t2 = t5 + t4
-    addi    a0, s3, CC_T1+96
-    mv      a1, a0
-    call    crypto_bls_fp2_neg_legacy    # t3 = t2 - t1
-    C3      crypto_bls_g2_add, s3, CC_T2, s3, CC_T1, s3, CC_T3
+    C3      crypto_bls_g2_add, s3, CC_T2, s1, 0, s3, CC_T3
     C2      crypto_bls_g2_neg, s2, 0, s3, CC_T4    # result = t3 - P
     C3      crypto_bls_g2_add, s3, CC_T3, s3, CC_T4, s1, 0
+    li      a0, 0
     LEAVE   0
 END_FUNCTION crypto_bls_clear_cofactor
 

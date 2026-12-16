@@ -15,7 +15,7 @@ private theorem child_bound (c : Crypto.RISCV64.CPU) :
   simp only [Crypto.BlsFp2NegStandard.RISCV64.observation, List.length_append, observations_length]
   decide +kernel
 
-private theorem Executed.bound {base : Addr} {c : Invocation base} {early mid late : List (List Access)}
+theorem Executed.bound {base : Addr} {c : Invocation base} {early mid late : List (List Access)}
     (run : Executed c early mid late) : (early ++ mid ++ late).length ≤ 359 := by
   simp only [List.length_append, run.setup.event_count, run.childEvents, child_bound, run.suffix.event_count]
   decide +kernel

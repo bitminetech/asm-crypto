@@ -10,7 +10,7 @@ open Crypto.HMACSHA256 (BorrowedNative)
 
 def callEvent (s : Cpu) : Event := ((prepared s).rip, call, [⟨true, (prepared s).regs.get .rsp - 8#64, 8⟩])
 
-private theorem path_bound {base : Val} {c : Invocation base} {a b d : List Event}
+theorem path_bound {base : Val} {c : Invocation base} {a b d : List Event}
     (run : Path c a b d) : (a ++ [callEvent c.cpu] ++ b ++ d).length ≤ 217 := by
   obtain ⟨trace, field, rfl⟩ := run.field
   simp only [List.length_append, List.length_singleton, run.enter.event_count, field.count,
@@ -39,7 +39,7 @@ def SamePublic {base : Val} (lhs rhs : Invocation base) : Prop :=
 
 set_option maxRecDepth 8192 in
 set_option maxHeartbeats 6000000 in
-private theorem trace_public {base : Val} {lhs rhs : Invocation base} {a₀ b₀ d₀ a₁ b₁ d₁ : List Event}
+theorem trace_public {base : Val} {lhs rhs : Invocation base} {a₀ b₀ d₀ a₁ b₁ d₁ : List Event}
     (left : Path lhs a₀ b₀ d₀) (right : Path rhs a₁ b₁ d₁) (same : SamePublic lhs rhs) :
     a₀ ++ [callEvent lhs.cpu] ++ b₀ ++ d₀ = a₁ ++ [callEvent rhs.cpu] ++ b₁ ++ d₁ := by
   obtain ⟨src, dst, stackSame, _⟩ := same

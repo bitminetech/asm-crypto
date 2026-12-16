@@ -33,7 +33,7 @@ CONSTANTS = ((SCALAR.to_bytes(48, "little"), "Scalar"),
              ((2**384 % fp_mul.P).to_bytes(48, "little"), "One"))
 REGISTERS = {"arm64": (1, 11), "x86_64": (6, 1), "riscv64": (11, 14)}
 CALLER = "crypto_bls_clear_cofactor"
-CALLER_SIZES = {"arm64": 244, "x86_64": 310, "riscv64": 220}
+CALLER_SIZES = {"arm64": 244, "x86_64": 305, "riscv64": 216}
 
 
 def constant_addend(isa, index):

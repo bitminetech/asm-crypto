@@ -2122,17 +2122,17 @@ END_FUNCTION crypto_bls_psi2
     .space  0x33d - (. - 80b), 0x90
 .purgem P2_SELECT
 
-/* crypto_bls_g2_mul_neg_x(point, result) -> status: x * point, with the negative BLS parameter x = -|x| (mulNegX). */
+/* crypto_bls_g2_mul_neg_x(point, positive, result) -> status: |x| * point and x * point, with the negative BLS parameter x = -|x| (mulNegX). */
 LOCAL_FUNCTION crypto_bls_g2_mul_neg_x
     ENTER   8
     mov     %rsi, %rbx
+    mov     %rdx, %rbp
     lea     926f(%rip), %rsi
     mov     %rbx, %rdx
     call    crypto_bls_g2_mul
-    lea     0+96(%rbx), %rdi
-    mov     %rdi, %rsi
-    call    crypto_bls_fp2_neg_legacy
-    xor     %eax, %eax
+    mov     %rbx, %rdi
+    mov     %rbp, %rsi
+    call    crypto_bls_g2_neg
     LEAVE   8
 END_FUNCTION crypto_bls_g2_mul_neg_x
 
@@ -2151,7 +2151,7 @@ LOCAL_FUNCTION crypto_bls_clear_cofactor
     mov     %rdi, %rbx
     mov     %rsi, %rbp
     mov     %rdx, %r12
-    C2      crypto_bls_g2_mul_neg_x, %rbp, 0, %r12, CC_T1   /* t1 = x P */
+    C3      crypto_bls_g2_mul_neg_x, %rbp, 0, %rbx, 0, %r12, CC_T1   /* t1 = x P, retain -t1 in result */
     C2      crypto_bls_psi, %rbp, 0, %r12, CC_T2            /* t2 = psi(P) */
     C2      crypto_bls_g2_double, %rbp, 0, %r12, CC_T3      /* t3 = psi2(2 P) */
     /* Psi2 borrows only t3. Preserve the existing call-site footprint. */
@@ -2161,14 +2161,12 @@ LOCAL_FUNCTION crypto_bls_clear_cofactor
     C2      crypto_bls_g2_neg, %r12, CC_T2, %r12, CC_T4    /* t5 = t3 - t2 */
     C3      crypto_bls_g2_add, %r12, CC_T3, %r12, CC_T4, %r12, CC_T5
     C3      crypto_bls_g2_add, %r12, CC_T1, %r12, CC_T2, %r12, CC_T3   /* t3 = t1 + t2 */
-    C2      crypto_bls_g2_mul_neg_x, %r12, CC_T3, %r12, CC_T4         /* t4 = x t3 */
+    C3      crypto_bls_g2_mul_neg_x, %r12, CC_T3, %r12, CC_T1, %r12, CC_T4         /* t4 = x t3 */
     C3      crypto_bls_g2_add, %r12, CC_T5, %r12, CC_T4, %r12, CC_T2   /* t2 = t5 + t4 */
-    lea     CC_T1+96(%r12), %rdi
-    mov     %rdi, %rsi
-    call    crypto_bls_fp2_neg_legacy    /* t3 = t2 - t1 */
-    C3      crypto_bls_g2_add, %r12, CC_T2, %r12, CC_T1, %r12, CC_T3
+    C3      crypto_bls_g2_add, %r12, CC_T2, %rbx, 0, %r12, CC_T3
     C2      crypto_bls_g2_neg, %rbp, 0, %r12, CC_T4    /* result = t3 - P */
     C3      crypto_bls_g2_add, %r12, CC_T3, %r12, CC_T4, %rbx, 0
+    xor     %eax, %eax
     LEAVE   8
 END_FUNCTION crypto_bls_clear_cofactor
 

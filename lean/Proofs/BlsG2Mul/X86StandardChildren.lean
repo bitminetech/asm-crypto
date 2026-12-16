@@ -28,7 +28,7 @@ private theorem double_transport {a b : Authority} (rights : Subset a b)
     exact .square (by simpa only [BlsG2Double.X86_64.anchor,same] using located) (BlsG2Double.X86_64.weaken_replay rights front) ih
 
 
-private theorem add_transport {a b : Authority} (rights : Subset a b)
+theorem add_transport {a b : Authority} (rights : Subset a b)
     {start anchor s t : Cpu} (same : start.rip = anchor.rip) {events : List Event}
     (path : BlsG2Add.X86_64.Path start a s events t) : BlsG2Add.X86_64.Path anchor b s events t := by
   induction path with

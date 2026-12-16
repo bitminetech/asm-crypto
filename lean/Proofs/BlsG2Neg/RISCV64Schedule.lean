@@ -205,7 +205,7 @@ private theorem ambient_child_place {base : Addr} {c : AmbientInvocation base} {
     rw [pc]
     exact (env.placement .coefficient).window
 
-private theorem restore_child {start small serial : CPU} {sc : BorrowScope} {events : List (List Access)}
+theorem restore_child {start small serial : CPU} {sc : BorrowScope} {events : List (List Access)}
     (path : Crypto.BlsFp2NegStandard.RISCV64.Path start small events serial) (actual actualStart : CPU)
     (entered : small = view sc actual) (addresses : ∀ r : Crypto.BlsFp2NegStandard.RISCV64.Image, r.addr start = r.addr actualStart) :
     ∃ out, Crypto.BlsFp2NegStandard.RISCV64.Path actualStart actual events out ∧ serial = view sc out ∧

@@ -592,12 +592,12 @@ The [Lean reference](../../lean/Reference/BlsPsi2.lean) applies `EthLib.Cryptogr
 
 ## Function `crypto_bls_g2_mul_neg_x`
 
-Computes x P, with the BLS parameter x = -|x| (`mulNegX`).
+Computes both signs of the BLS parameter multiple. The signed result corresponds to EthLib’s `HashToCurve.mulNegX`.
 
 ### Signature
 
 ```
-crypto_bls_g2_mul_neg_x(point, result) -> status
+crypto_bls_g2_mul_neg_x(point, positive, result) -> status
 ```
 
 ### Arguments
@@ -605,6 +605,7 @@ crypto_bls_g2_mul_neg_x(point, result) -> status
 | Name | Role | Type |
 |---|---|---|
 | `point` | input | [`G2Point`](bls12-381.md#type-g2point) |
+| `positive` | output | [`G2Point`](bls12-381.md#type-g2point) |
 | `result` | output | [`G2Point`](bls12-381.md#type-g2point) |
 
 ### Returns
@@ -613,27 +614,31 @@ crypto_bls_g2_mul_neg_x(point, result) -> status
 
 ### Caller must
 
-- Provide a readable canonical point and a separate readable and writable result, each 288 bytes aligned to 8 bytes. Keep both clear of the exclusive stack.
+- Provide one readable canonical point and two readable and writable outputs. All three buffers are disjoint, each 288 bytes and aligned to 8 bytes. Keep the exclusive stack separate from the buffers and the loaded images.
+- The loader provides the bound code, the 32-byte little-endian scalar and the aligned field constants. The scalar and field constants remain readable and unchanged for the call.
 
 ### Function does
 
-- Computes |x| P with `crypto_bls_g2_mul`, then its negation.
+- Calls `crypto_bls_g2_mul` with the fixed scalar `0xd201000000010000` to store the positive multiple in `positive`. Calls `crypto_bls_g2_neg` on that point to store the signed multiple in `result`.
+- For an on-curve input, the two outputs are projectively equal to EthLib’s `G1.mulNat point blsX` and `HashToCurve.mulNegX point`, respectively.
 
 ### Function never
 
-- Writes more than `result` and its own stack.
+- Writes more than `positive`, `result` and its own stack.
 - Makes an OS call.
 
 ### Limits
 
 - Stack of its own: 64 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
+- Including callees, the stack bounds are 3168 bytes on x86-64, 3360 bytes on ARM64 and 3424 bytes on RISC-V.
+- The modeled instruction bounds are 15,326,996 on baseline x86-64, 11,051,498 on accelerated x86-64, 10,108,995 on ARM64 and 23,271,364 on RISC-V.
 
 ### ABI
 
 - Role: L0.
 - Symbol: `crypto_bls_g2_mul_neg_x`, local to its object.
 - Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
-- Argument order: `point`, `result`.
+- Argument order: `point`, `positive`, `result`.
 
 ## Function `crypto_bls_clear_cofactor`
 
@@ -659,8 +664,8 @@ crypto_bls_clear_cofactor(result, point, work) -> nothing
 
 ### Function does
 
-- Forms t1 = x P, t2 = psi(P), t3 = psi2(2 P) and t5 = t3 - t2.
-- Reuses t3 for t1 + t2. Computes t4 = x t3, then t2 = t5 + t4 and t3 = t2 - t1.
+- Retains −t1 in the result buffer while forming t1 = x P, t2 = psi(P), t3 = psi2(2 P) and t5 = t3 - t2.
+- Reuses t3 for t1 + t2. Computes t4 = x t3 using the old t1 slot for the positive multiple, then t2 = t5 + t4 and t3 = t2 + (−t1) with the retained point.
 - Writes t3 - P to the result. Each addition writes to a separate point.
 
 ### Function never

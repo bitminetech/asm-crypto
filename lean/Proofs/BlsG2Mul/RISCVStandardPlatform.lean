@@ -8,7 +8,7 @@ open Crypto.X25519.Invert.RISCV64 (Op)
 set_option maxRecDepth 19000
 set_option maxHeartbeats 10000000
 
-private theorem image_platform (entry : CPU) (image : FullImage) (r : Reg)
+theorem image_platform (entry : CPU) (image : FullImage) (r : Reg)
     (platform : r = 3#5 ∨ r = 4#5) :
     ((linkedAt entry).bytes image).all (fun chunk =>
       ((linkedAt entry).decoder image chunk).any
