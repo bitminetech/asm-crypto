@@ -48,11 +48,13 @@ structure FramedPoint (r : Runtime base b q fixed adx auth) (x : Point) : Prop w
   active : Active r x
   saved : Same (byteView (saved r.start).mem) (byteView x.cpu.mem) (spill r.start)
   output : Same (byteView r.start.mem) (byteView x.cpu.mem) b.output
+  scratch : Same (byteView r.start.mem) (byteView x.cpu.mem) b.scratch
   fixedCPU : platformState x.cpu = platformState r.start
 
 theorem FramedPoint.move (a : FramedPoint r x) (live : Active r y)
-    (h : HeldFrame r.start b x.cpu y.cpu) : FramedPoint r y :=
-  ⟨live,a.saved.trans h.spills,a.output.trans h.output,
+    (h : HeldFrame r.start b x.cpu y.cpu)
+    (space : Same (byteView x.cpu.mem) (byteView y.cpu.mem) b.scratch) : FramedPoint r y :=
+  ⟨live,a.saved.trans h.spills,a.output.trans h.output,a.scratch.trans space,
     h.platform.trans a.fixedCPU⟩
 
 namespace Beginning
@@ -91,7 +93,9 @@ theorem guard (tick : Nat) :
 
   have hold := same.held r.entry
   exact ⟨y,path,⟨ok,pre.spillKept.trans hold.spills,
-    (pre.outside _ r.entry.regions.stackOutput).trans hold.output,plat⟩,same⟩
+    (pre.outside _ r.entry.regions.stackOutput).trans hold.output,
+    (pre.outside _ r.entry.regions.stackStorage).trans
+      (fun p hit => same.cell p (.inr (.inr (.inl hit)))),plat⟩,same⟩
 
 #print axioms guard
 end Beginning

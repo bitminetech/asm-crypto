@@ -85,7 +85,10 @@ theorem runA (f : FramedPoint r x) (a : BlockInputs x.cpu b q)
   have checked := checkedA f.active.context r.entry.regions.toValid a pos
   obtain ⟨y,path,ok,same⟩ := f.active.execute tick checked keep.stack
   have held := (keep.held r.start b).trans (same.held r.entry)
-  exact ⟨y,path,f.move ok held,moveLengthInputs ok same inputs,same.pc.trans loc⟩
+  have space : Same x.cpu.mem y.cpu.mem b.scratch := by
+    intro p hit
+    rw [same.cell p (.inr (.inr (.inl hit))),keep.memory]
+  exact ⟨y,path,f.move ok held space,moveLengthInputs ok same inputs,same.pc.trans loc⟩
 
 #print axioms runA
 
@@ -98,7 +101,10 @@ theorem runB (f : FramedPoint r x) (a : LengthInputs x.cpu b q)
   have checked := checkedB f.active.context r.entry.regions.toValid a pos
   obtain ⟨y,path,ok,same⟩ := f.active.execute tick checked keep.stack
   have held := (keep.held r.start b).trans (same.held r.entry)
-  exact ⟨y,path,f.move ok held,moveLengthInputs ok same inputs,same.pc.trans loc⟩
+  have space : Same x.cpu.mem y.cpu.mem b.scratch := by
+    intro p hit
+    rw [same.cell p (.inr (.inr (.inl hit))),keep.memory]
+  exact ⟨y,path,f.move ok held space,moveLengthInputs ok same inputs,same.pc.trans loc⟩
 
 #print axioms runB
 
@@ -111,7 +117,10 @@ theorem runC (f : FramedPoint r x) (a : LengthInputs x.cpu b q)
   have checked := checkedC f.active.context r.entry.regions.toValid a pos
   obtain ⟨y,path,ok,same⟩ := f.active.execute tick checked keep.stack
   have held := (keep.held r.start b).trans (same.held r.entry)
-  exact ⟨y,path,f.move ok held,moveLengthInputs ok same inputs,same.pc.trans loc⟩
+  have space : Same x.cpu.mem y.cpu.mem b.scratch := by
+    intro p hit
+    rw [same.cell p (.inr (.inr (.inl hit))),keep.memory]
+  exact ⟨y,path,f.move ok held space,moveLengthInputs ok same inputs,same.pc.trans loc⟩
 
 #print axioms runC
 end Counts
