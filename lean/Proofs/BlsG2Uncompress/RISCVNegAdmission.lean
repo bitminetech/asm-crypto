@@ -40,15 +40,14 @@ structure NegPlacement (s : CPU) : Prop where
   frozen : ∀ i < 48, let p := s.mem.perm ((constants s).base + BitVec.ofNat 64 i)
     (p.w && !p.x) = false
 
-theorem NegPlacement.resources (h : NegPlacement s) (stable : Stable s t) (same : SamePublic t s)
-    (valid : (readFp2 t.mem (t.reg 10#5)).canonical) :
-    Boundary t ∧ Placed t t ∧ Permissions t t := by
+theorem NegPlacement.advance (h : NegPlacement s) (stable : Stable s t) (same : SamePublic t s) :
+    NegPlacement t := by
   have addr (r : Image) : r.addr t = r.addr s := by cases r <;> simp only [Image.addr, calleeAddr, same.pc]
   have src : left t = left s := by rw [left, left, same.left]
   have dst : destination t = destination s := by rw [destination, destination, same.output]
   have pool : constants t = constants s := by simp only [constants, calleeAddr, same.pc]
   have stk : stack t = stack s := by simp only [stack, Crypto.Poly1305.RISCV64.savedBase, same.sp]
-  refine ⟨{
+  refine {
     even := by rw [same.pc]; exact h.even
     linked := by rw [same.link]; exact h.linked
     dstValid := by rw [dst]; exact h.dstValid
@@ -60,8 +59,9 @@ theorem NegPlacement.resources (h : NegPlacement s) (stable : Stable s t) (same 
     stackPool := by rw [stk, pool]; exact h.stackPool
     dstPool := by rw [dst, pool]; exact h.dstPool
     disjointInput := by rw [dst, src]; exact h.disjointInput
-    canonicalLeft := valid
-    modulus := by rw [pool, ← h.modulus]; exact stable.readonly_limbs _ h.frozen }, ?_, ?_⟩
+    modulus := by rw [pool, ← h.modulus]; exact stable.readonly_limbs _ h.frozen
+    frozen := by rw [pool, stable.permissions]; exact h.frozen
+    placed := ?_, perms := ?_ }
   · constructor
     · intro r
       rw [addr]
@@ -81,6 +81,25 @@ theorem NegPlacement.resources (h : NegPlacement s) (stable : Stable s t) (same 
     · rw [stk]; exact fun off al ok => step _ (h.perms.stackRead off al ok)
     · rw [stk]; exact fun off al ok => step _ (h.perms.stackWrite off al ok)
 
+theorem NegPlacement.resources (h : NegPlacement s) (stable : Stable s t) (same : SamePublic t s)
+    (valid : (readFp2 t.mem (t.reg 10#5)).canonical) :
+    Boundary t ∧ Placed t t ∧ Permissions t t := by
+  have a := h.advance stable same
+  exact ⟨{
+    even := a.even
+    linked := a.linked
+    dstValid := a.dstValid
+    leftValid := a.leftValid
+    tableValid := a.tableValid
+    stackValid := a.stackValid
+    stackLeft := a.stackLeft
+    stackOutput := a.stackOutput
+    stackPool := a.stackPool
+    dstPool := a.dstPool
+    disjointInput := a.disjointInput
+    modulus := a.modulus
+    canonicalLeft := valid }, a.placed, a.perms⟩
+
 def negEntry (base : Addr) (s : CPU) := entered .negate base s
 
 theorem neg_same (base : Addr) (sp : s.reg 2#5 = t.reg 2#5) (dest : s.reg 18#5 = t.reg 18#5) :
@@ -91,6 +110,7 @@ theorem neg_same (base : Addr) (sp : s.reg 2#5 = t.reg 2#5) (dest : s.reg 18#5 =
     f.second.trans ((congrArg (· + 96#64) dest).trans g.second.symm),
     f.first.trans ((congrArg (· + 96#64) sp).trans g.first.symm)⟩
 
+#print axioms NegPlacement.advance
 #print axioms NegPlacement.resources
 #print axioms neg_same
 

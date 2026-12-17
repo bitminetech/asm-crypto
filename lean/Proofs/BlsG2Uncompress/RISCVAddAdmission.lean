@@ -71,10 +71,9 @@ theorem AddPlacement.twist_bytes (h : AddPlacement s) (same : SamePublic t s)
     (fun p hit => stable.readonly_cell p (h.twistFrozen p hit))]
   exact h.literal
 
-theorem AddPlacement.resources (h : AddPlacement s) (same : SamePublic t s)
-    (stable : Stable s t) (pc : t.pc = base)
-    (valid : (readFp2 t.mem (left t).base).canonical) :
-    ∃ c : Resources base, c.cpu = t := by
+theorem AddPlacement.advance (h : AddPlacement s) (same : SamePublic t s)
+    (stable : Stable s t) :
+    AddPlacement t := by
   have addr (r : ImageId) : r.addr t = r.addr s := by cases r <;> simp only [ImageId.addr, same.pc]
   have ext (r : ImageId) : codeRegion t r = codeRegion s r := by rw [codeRegion, codeRegion, addr]
   have pool : constants t = constants s := by rw [constants, constants, same.pc]
@@ -82,8 +81,8 @@ theorem AddPlacement.resources (h : AddPlacement s) (same : SamePublic t s)
   have rhs : right t = right s := congrArg (fun p => Region.mk p 96) same.b
   have dst : destination t = destination s := congrArg (fun p => Region.mk p 96) same.out
   have stk : stack t = stack s := by simp only [stack, frameBase, same.sp]
-  refine ⟨{
-    cpu := t, pc := pc, placed := ?_
+  refine {
+    placed := ?_
     codeExtent := fun id => by rw [ext]; exact h.codeExtent id
     alignedSP := by rw [same.sp]; exact h.alignedSP
     stackNoWrap := by rw [same.sp]; exact h.stackNoWrap
@@ -109,9 +108,9 @@ theorem AddPlacement.resources (h : AddPlacement s) (same : SamePublic t s)
     stackSepTable := by rw [stk, pool]; exact h.stackSepTable
     stackSepOut := by rw [stk, dst]; exact h.stackSepOut
     poolMatches := by rw [pool, ← h.poolMatches]; exact stable.readonly_limbs _ h.tableFrozen
-    leftCanonical := add_canonical _ valid
-    rightCanonical := add_canonical _ (coeffs_valid (h.twist_bytes same stable)
-      (by rw [twist_eq]; exact coordinate_valid _)) }, rfl⟩
+    tableFrozen := by rw [pool, stable.permissions]; exact h.tableFrozen
+    twistFrozen := by rw [rhs, stable.permissions]; exact h.twistFrozen
+    literal := h.twist_bytes same stable }
   constructor
   · intro r
     rw [addr]
@@ -124,9 +123,47 @@ theorem AddPlacement.resources (h : AddPlacement s) (same : SamePublic t s)
     rw [addr]
     exact h.placed.even r
 
+theorem AddPlacement.resources (h : AddPlacement s) (same : SamePublic t s)
+    (stable : Stable s t) (pc : t.pc = base)
+    (valid : (readFp2 t.mem (left t).base).canonical) :
+    ∃ c : Resources base, c.cpu = t := by
+  have a := h.advance same stable
+  refine ⟨{
+    cpu := t, pc := pc
+    placed := a.placed
+    codeExtent := a.codeExtent
+    alignedSP := a.alignedSP
+    stackNoWrap := a.stackNoWrap
+    linkAligned := a.linkAligned
+    alignedLeft := a.alignedLeft
+    alignedRight := a.alignedRight
+    alignedOut := a.alignedOut
+    alignedTable := a.alignedTable
+    leftReadable := a.leftReadable
+    rightReadable := a.rightReadable
+    tableReadable := a.tableReadable
+    stackReadable := a.stackReadable
+    outExtent := a.outExtent
+    writeStack := a.writeStack
+    writeOut := a.writeOut
+    outSepLeft := a.outSepLeft
+    outSepRight := a.outSepRight
+    outSepCode := a.outSepCode
+    outSepTable := a.outSepTable
+    stackSepLeft := a.stackSepLeft
+    stackSepRight := a.stackSepRight
+    stackSepCode := a.stackSepCode
+    stackSepTable := a.stackSepTable
+    stackSepOut := a.stackSepOut
+    poolMatches := a.poolMatches
+    leftCanonical := add_canonical _ valid
+    rightCanonical := add_canonical _ (coeffs_valid (a.literal)
+      (by rw [twist_eq]; exact coordinate_valid _)) }, rfl⟩
+
 #print axioms Stable.readable
 #print axioms add_canonical
 #print axioms AddPlacement.twist_bytes
+#print axioms AddPlacement.advance
 #print axioms AddPlacement.resources
 
 end Crypto.BlsG2Uncompress.RISCV64

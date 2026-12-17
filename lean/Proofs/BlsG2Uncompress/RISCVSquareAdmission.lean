@@ -50,10 +50,9 @@ structure SquarePlacement (cpu : CPU) : Prop where
     let p := cpu.mem.perm ((constants cpu op).base + BitVec.ofNat 64 i)
     (p.w && !p.x) = false
 
-theorem SquarePlacement.resources (h : SquarePlacement s) (same : SamePublic t s)
-    (stable : Stable s t) (pc : t.pc = base)
-    (valid : (readFp2 t.mem (t.reg 10#5)).canonical) :
-    ∃ c : Resources base, c.cpu = t := by
+theorem SquarePlacement.advance (h : SquarePlacement s) (same : SamePublic t s)
+    (stable : Stable s t) :
+    SquarePlacement t := by
   have addr (r : Image) : r.addr t = r.addr s := by cases r <;> simp only [Image.addr, same.pc]
   have ext (r : Image) : extent t r = extent s r := by rw [extent, extent, addr]
   have pool (op : Crypto.BlsFp2SquareStandard.Operation) : constants t op = constants s op := by cases op <;> simp only [constants, same.pc]
@@ -62,8 +61,8 @@ theorem SquarePlacement.resources (h : SquarePlacement s) (same : SamePublic t s
   have src : input t = input s := by simp only [input, show t.reg 10 = s.reg 10 from same.input]
   have dst : destination t = destination s := by simp only [destination, res]
   have stk : stack t = stack s := by simp only [stack, sp]
-  refine ⟨{
-    cpu := t, pc := pc, placed := ?_, grants := ?_
+  refine {
+    placed := ?_, grants := ?_
     codeValid := by simpa only [ext, pool, src, dst, stk, same.link, sp] using h.codeValid
     constantValid := by simpa only [ext, pool, src, dst, stk, same.link, sp] using h.constantValid
     inputValid := by simpa only [ext, pool, src, dst, stk, same.link, sp] using h.inputValid
@@ -80,8 +79,8 @@ theorem SquarePlacement.resources (h : SquarePlacement s) (same : SamePublic t s
     alignedReturn := by simpa only [ext, pool, src, dst, stk, same.link, sp] using h.alignedReturn
     alignedResult := by simpa only [ext, pool, src, dst, stk, same.link, sp] using h.alignedResult
     alignedInput := by simpa only [ext, pool, src, dst, stk, same.link, sp] using h.alignedInput
-    inputCanonical := valid
-    modulusValue := ?_, negInverseValue := ?_ }, rfl⟩
+    frozen := fun op => by rw [pool, stable.permissions]; exact h.frozen op
+    modulusValue := ?_, negInverseValue := ?_ }
   · constructor
     · intro r
       rw [addr]
@@ -113,6 +112,36 @@ theorem SquarePlacement.resources (h : SquarePlacement s) (same : SamePublic t s
     rw [BitVec.add_assoc, ← BitVec.ofNat_add]
     exact h.frozen .multiply (48 + i.val) (by change 48 + i.val < 56; omega)
 
+theorem SquarePlacement.resources (h : SquarePlacement s) (same : SamePublic t s)
+    (stable : Stable s t) (pc : t.pc = base)
+    (valid : (readFp2 t.mem (t.reg 10#5)).canonical) :
+    ∃ c : Resources base, c.cpu = t := by
+  have a := h.advance same stable
+  refine ⟨{
+    cpu := t, pc := pc
+    placed := a.placed
+    grants := a.grants
+    codeValid := a.codeValid
+    constantValid := a.constantValid
+    inputValid := a.inputValid
+    resultValid := a.resultValid
+    stackValid := a.stackValid
+    stackSepCode := a.stackSepCode
+    stackSepPool := a.stackSepPool
+    stackSepInput := a.stackSepInput
+    stackSepResult := a.stackSepResult
+    resultSepCode := a.resultSepCode
+    resultSepPool := a.resultSepPool
+    inputAlias := a.inputAlias
+    alignedStack := a.alignedStack
+    alignedReturn := a.alignedReturn
+    alignedResult := a.alignedResult
+    alignedInput := a.alignedInput
+    modulusValue := a.modulusValue
+    negInverseValue := a.negInverseValue
+    inputCanonical := valid }, rfl⟩
+
+#print axioms SquarePlacement.advance
 #print axioms SquarePlacement.resources
 
 end Crypto.BlsG2Uncompress.RISCV64

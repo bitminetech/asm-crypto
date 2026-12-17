@@ -70,18 +70,17 @@ theorem RootPlacement.keep (h : RootPlacement base s) (stable : Stable s t)
   intro i hi
   exact h.frozen _ (literal _ (caller_region_contains_offset _ valid.extent _ (by omega)))
 
-theorem RootPlacement.resources (h : RootPlacement base s) (stable : Stable s t) (pc : t.pc = base)
+theorem RootPlacement.advance (h : RootPlacement base s) (stable : Stable s t)
     (sp : t.reg 2 = s.reg 2) (link : t.reg 1 = s.reg 1)
-    (src : t.reg 10 = s.reg 10) (dst : t.reg 11 = s.reg 11)
-    (valid : (readFp2 t.mem (t.reg 10#5)).canonical) :
-    ∃ c : Resources base, c.cpu = t := by
+    (src : t.reg 10 = s.reg 10) (dst : t.reg 11 = s.reg 11) :
+    RootPlacement base t := by
   have input : inputArea t = inputArea s := by simp only [inputArea, src]
   have output : outputArea t = outputArea s := by simp only [outputArea, dst]
   have stack : frame t = frame s := by simp only [frame, sp]
   have footprint : scope base t = scope base s := by simp only [scope, stack, input, output]
   have keep := h.keep stable
-  refine ⟨{
-    cpu := t, pc := pc, encoded := ?_, placed := ?_, alignedCode := h.alignedCode
+  refine {
+    encoded := ?_, placed := ?_, alignedCode := h.alignedCode
     alignedReturn := by rw [link]; exact h.alignedReturn
     stackAvailable := by rw [sp]; exact h.stackAvailable
     stackAligned := by rw [sp]; exact h.stackAligned
@@ -95,18 +94,18 @@ theorem RootPlacement.resources (h : RootPlacement base s) (stable : Stable s t)
     stackOutput := by rw [stack, output]; exact h.stackOutput
     separated := by rw [footprint]; exact h.separated
     readInput := by rw [input]; exact fun p hit => stable.keeps_read p _ (h.readInput p hit)
-    writeOutput := by rw [output]; exact fun _ p hit => stable.keeps_write p _ (h.writeOutput p hit)
+    writeOutput := by rw [output]; exact fun p hit => stable.keeps_write p _ (h.writeOutput p hit)
     readStack := by rw [stack]; exact fun p hit => stable.keeps_read p _ (h.readStack p hit)
     writeStack := by rw [stack]; exact fun p hit => stable.keeps_write p _ (h.writeStack p hit)
     readConstants := fun p hit => stable.keeps_read p _ (h.readConstants p hit)
-    canonicalInput := valid
+    frozen := by rw [stable.permissions]; exact h.frozen
     exponentValue := by rw [keep _ h.exponent (by exact Nat.le_refl _) (fun _ hp => .inl hp)]; exact h.exponentValue
     halfValue := by rw [keep _ h.half (by exact Nat.le_refl _) (fun _ hp => .inr (.inl hp))]; exact h.halfValue
     inversePower := by rw [keep _ h.inverseLiteral (by exact Nat.le_refl _) (fun _ hp => .inr (.inr (.inl hp)))]; exact h.inversePower
     oneValue := by rw [keep _ h.one (by exact Nat.le_refl _) (fun _ hp => .inr (.inr (.inr (.inl hp))))]; exact h.oneValue
     directModulus := keep _ h.direct (Nat.le_refl _) (fun _ hp => .inr (.inr (.inr (.inr (.inr hp))))) |>.trans h.directModulus
     modulusValue := keep _ h.pool (by change 48 ≤ 56; decide) (fun _ hp => .inr (.inr (.inr (.inr (.inl hp))))) |>.trans h.modulusValue
-    inverseValue := ?_ }, rfl⟩
+    inverseValue := ?_ }
   · intro i
     exact (stable.keeps_executable_image (bytes := codeBytes i) (imageBase := codeBase base i)
       (h.encoded i) (h.placed i).executable).1
@@ -119,7 +118,49 @@ theorem RootPlacement.resources (h : RootPlacement base s) (stable : Stable s t)
     exact h.frozen _ (.inr (.inr (.inr (.inr (.inl (caller_region_contains_offset _ h.pool.extent _
       (by change 48 + i.val < 56; omega)))))))
 
+theorem RootPlacement.resources (h : RootPlacement base s) (stable : Stable s t) (pc : t.pc = base)
+    (sp : t.reg 2 = s.reg 2) (link : t.reg 1 = s.reg 1)
+    (src : t.reg 10 = s.reg 10) (dst : t.reg 11 = s.reg 11)
+    (valid : (readFp2 t.mem (t.reg 10#5)).canonical) :
+    ∃ c : Resources base, c.cpu = t := by
+  have a := h.advance stable sp link src dst
+  refine ⟨{
+    cpu := t, pc := pc
+    encoded := a.encoded
+    placed := a.placed
+    alignedCode := a.alignedCode
+    alignedReturn := a.alignedReturn
+    stackAvailable := a.stackAvailable
+    stackAligned := a.stackAligned
+    stackRAM := a.stackRAM
+    input := a.input
+    output := a.output
+    exponent := a.exponent
+    half := a.half
+    inverseLiteral := a.inverseLiteral
+    one := a.one
+    direct := a.direct
+    pool := a.pool
+    outputInput := a.outputInput
+    stackInput := a.stackInput
+    stackOutput := a.stackOutput
+    separated := a.separated
+    readInput := a.readInput
+    writeOutput := fun _ => a.writeOutput
+    readStack := a.readStack
+    writeStack := a.writeStack
+    readConstants := a.readConstants
+    exponentValue := a.exponentValue
+    halfValue := a.halfValue
+    inversePower := a.inversePower
+    oneValue := a.oneValue
+    directModulus := a.directModulus
+    modulusValue := a.modulusValue
+    inverseValue := a.inverseValue
+    canonicalInput := valid }, rfl⟩
+
 #print axioms RootPlacement.keep
+#print axioms RootPlacement.advance
 #print axioms RootPlacement.resources
 
 end Crypto.BlsG2Uncompress.RISCV64

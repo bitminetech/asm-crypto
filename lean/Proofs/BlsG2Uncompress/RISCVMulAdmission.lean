@@ -54,11 +54,9 @@ structure MulPlacement (cpu : CPU) : Prop where
     let p := cpu.mem.perm ((constants cpu op).base + BitVec.ofNat 64 i)
     (p.w && !p.x) = false
 
-theorem MulPlacement.resources (h : MulPlacement s) (same : SamePublic t s)
-    (stable : Stable s t) (pc : t.pc = base)
-    (left : (readFp2 t.mem (t.reg 10#5)).canonical)
-    (right : (readFp2 t.mem (t.reg 11#5)).canonical) :
-    ∃ c : Resources base, c.cpu = t := by
+theorem MulPlacement.advance (h : MulPlacement s) (same : SamePublic t s)
+    (stable : Stable s t) :
+    MulPlacement t := by
   have addr (r : Image) : r.addr t = r.addr s := by cases r <;> simp only [Image.addr, same.pc]
   have ext (r : Image) : extent t r = extent s r := by rw [extent, extent, addr]
   have pool (op : Crypto.BlsFp2MulStandard.Operation) : constants t op = constants s op := by cases op <;> simp only [constants, same.pc]
@@ -68,8 +66,8 @@ theorem MulPlacement.resources (h : MulPlacement s) (same : SamePublic t s)
   have rightSide : rightInput t = rightInput s := by simp only [rightInput, same.right]
   have dst : destination t = destination s := by simp only [destination, res]
   have stk : stack t = stack s := by simp only [stack, sp]
-  refine ⟨{
-    cpu := t, pc := pc, placed := ?_, grants := ?_
+  refine {
+    placed := ?_, grants := ?_
     codeValid := by simpa only [ext, pool, leftSide, rightSide, dst, stk, same.link, sp] using h.codeValid
     constantValid := by simpa only [ext, pool, leftSide, rightSide, dst, stk, same.link, sp] using h.constantValid
     leftValid := by simpa only [ext, pool, leftSide, rightSide, dst, stk, same.link, sp] using h.leftValid
@@ -90,8 +88,8 @@ theorem MulPlacement.resources (h : MulPlacement s) (same : SamePublic t s)
     alignedResult := by simpa only [ext, pool, leftSide, rightSide, dst, stk, same.link, sp] using h.alignedResult
     alignedLeft := by simpa only [ext, pool, leftSide, rightSide, dst, stk, same.link, sp] using h.alignedLeft
     alignedRight := by simpa only [ext, pool, leftSide, rightSide, dst, stk, same.link, sp] using h.alignedRight
-    leftCanonical := left, rightCanonical := right
-    modulusValue := ?_, negInverseValue := ?_ }, rfl⟩
+    frozen := fun op => by rw [pool, stable.permissions]; exact h.frozen op
+    modulusValue := ?_, negInverseValue := ?_ }
   · constructor
     · intro r
       rw [addr]
@@ -123,6 +121,41 @@ theorem MulPlacement.resources (h : MulPlacement s) (same : SamePublic t s)
     rw [BitVec.add_assoc, ← BitVec.ofNat_add]
     exact h.frozen .multiply (48 + i.val) (by change 48 + i.val < 56; omega)
 
+theorem MulPlacement.resources (h : MulPlacement s) (same : SamePublic t s)
+    (stable : Stable s t) (pc : t.pc = base)
+    (left : (readFp2 t.mem (t.reg 10#5)).canonical)
+    (right : (readFp2 t.mem (t.reg 11#5)).canonical) :
+    ∃ c : Resources base, c.cpu = t := by
+  have a := h.advance same stable
+  refine ⟨{
+    cpu := t, pc := pc
+    placed := a.placed
+    grants := a.grants
+    codeValid := a.codeValid
+    constantValid := a.constantValid
+    leftValid := a.leftValid
+    rightValid := a.rightValid
+    resultValid := a.resultValid
+    stackValid := a.stackValid
+    stackSepCode := a.stackSepCode
+    stackSepPool := a.stackSepPool
+    stackSepLeft := a.stackSepLeft
+    stackSepRight := a.stackSepRight
+    stackSepResult := a.stackSepResult
+    resultSepCode := a.resultSepCode
+    resultSepPool := a.resultSepPool
+    outputLeft := a.outputLeft
+    outputRight := a.outputRight
+    alignedStack := a.alignedStack
+    alignedReturn := a.alignedReturn
+    alignedResult := a.alignedResult
+    alignedLeft := a.alignedLeft
+    alignedRight := a.alignedRight
+    modulusValue := a.modulusValue
+    negInverseValue := a.negInverseValue
+    leftCanonical := left, rightCanonical := right }, rfl⟩
+
+#print axioms MulPlacement.advance
 #print axioms MulPlacement.resources
 
 end Crypto.BlsG2Uncompress.RISCV64

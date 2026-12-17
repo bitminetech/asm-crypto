@@ -65,17 +65,15 @@ theorem Stable.readonly_extra (h : Stable s t) (a : Addr)
   rw [BitVec.add_assoc, ← BitVec.ofNat_add]
   exact fixed _ (by omega)
 
-theorem SignPlacement.resources (h : SignPlacement base s) (stable : Stable s t)
-    (pc : t.pc = base) (sp : t.reg 2#5 = s.reg 2#5) (link : t.reg 1#5 = s.reg 1#5)
-    (src : t.reg 10#5 = s.reg 10#5) (dst : t.reg 11#5 = s.reg 11#5)
-    (ok : (readFp2 t.mem (t.reg 10#5)).canonical) :
-    ∃ c : AmbientInvocation base, c.cpu = t := by
+theorem SignPlacement.advance (h : SignPlacement base s) (stable : Stable s t)
+    (sp : t.reg 2#5 = s.reg 2#5) (link : t.reg 1#5 = s.reg 1#5)
+    (src : t.reg 10#5 = s.reg 10#5) (dst : t.reg 11#5 = s.reg 11#5) :
+    SignPlacement base t := by
   have input : inputRegion t = inputRegion s := by simp only [inputRegion, src]
   have output : outputRegion t = outputRegion s := by simp only [outputRegion, dst]
   have stack : stackRegion t = stackRegion s := by simp only [stackRegion, sp]
   have footprint : scope base t = scope base s := by simp only [scope, stack, input, output]
-  refine ⟨{
-    cpu := t, pc := pc
+  refine {
     images := fun r => (stable.keeps_executable_image (h.images r) (h.executable r)).1
     imageValid := h.imageValid
     executable := fun r => stable.keeps_exec _ _ (h.executable r)
@@ -100,17 +98,57 @@ theorem SignPlacement.resources (h : SignPlacement base s) (stable : Stable s t)
     readStack := by rw [stack]; exact fun p hit => stable.keeps_read p _ (h.readStack p hit)
     writeStack := by rw [stack]; exact fun p hit => stable.keeps_write p _ (h.writeStack p hit)
     writeOutput := by rw [output]; exact fun p hit => stable.keeps_write p _ (h.writeOutput p hit)
-    lowCanonical := ?_
-    highCanonical := ?_
+    frozen := by rw [stable.permissions]; exact h.frozen
+    childFrozen := by rw [stable.permissions]; exact h.childFrozen
     constants := (stable.readonly_limbs _ (fun i hi => h.frozen i (by omega))).trans h.constants
     inverse := (stable.readonly_extra _ h.frozen).trans h.inverse
     childConstants := (stable.readonly_limbs _ (fun i hi => h.childFrozen i (by omega))).trans h.childConstants
-    childInverse := (stable.readonly_extra _ h.childFrozen).trans h.childInverse }, rfl⟩
+    childInverse := (stable.readonly_extra _ h.childFrozen).trans h.childInverse }
+
+theorem SignPlacement.resources (h : SignPlacement base s) (stable : Stable s t)
+    (pc : t.pc = base) (sp : t.reg 2#5 = s.reg 2#5) (link : t.reg 1#5 = s.reg 1#5)
+    (src : t.reg 10#5 = s.reg 10#5) (dst : t.reg 11#5 = s.reg 11#5)
+    (ok : (readFp2 t.mem (t.reg 10#5)).canonical) :
+    ∃ c : AmbientInvocation base, c.cpu = t := by
+  have a := h.advance stable sp link src dst
+  refine ⟨{
+    cpu := t, pc := pc
+    images := a.images
+    imageValid := a.imageValid
+    executable := a.executable
+    imageAlign := a.imageAlign
+    stackAlign := a.stackAlign
+    returnAlign := a.returnAlign
+    outputAlign := a.outputAlign
+    inputAlign := a.inputAlign
+    constantsAlign := a.constantsAlign
+    childConstantsAlign := a.childConstantsAlign
+    stackRoom := a.stackRoom
+    stackValid := a.stackValid
+    inputValid := a.inputValid
+    outputValid := a.outputValid
+    constantsValid := a.constantsValid
+    childConstantsValid := a.childConstantsValid
+    stackOutput := a.stackOutput
+    scopeSeparated := a.scopeSeparated
+    readInput := a.readInput
+    readConstants := a.readConstants
+    readChildConstants := a.readChildConstants
+    readStack := a.readStack
+    writeStack := a.writeStack
+    writeOutput := a.writeOutput
+    constants := a.constants
+    inverse := a.inverse
+    childConstants := a.childConstants
+    childInverse := a.childInverse
+    lowCanonical := ?_
+    highCanonical := ?_ }, rfl⟩
   · change (readLimbs t.mem (t.reg 10#5 + 0#64)).value < _
     rw [BitVec.add_zero]; exact ok.1
   · exact ok.2
 
 #print axioms Stable.readonly_extra
+#print axioms SignPlacement.advance
 #print axioms SignPlacement.resources
 
 end Crypto.BlsG2Uncompress.RISCV64
