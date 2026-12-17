@@ -48,6 +48,8 @@ structure DigestImage (r : Runtime base b q fixed) (image : Crypto.Kzg.CellChall
     ChunkCodePlacement prefixBytes (CallSite.hash.target base) u.mem
   facts : ∀ u, Unaltered fixed r.start u → ∀ (es : Array CellChallenge.Entry) (h : HashEntry b q es (CallSite.hash.target base) u),
     HashEntry.ImageFacts image (CallSite.hash.target base) (h.clip image)
+  fetchSha : ∀ u, Unaltered fixed r.start u →
+    u.mem.canExec (shaBase image (CallSite.hash.target base + 64#64)) (Crypto.RISCV64.codeEnd + 2) = true
   immutable : ∀ u : CPU, u.reg 11#5 = (b.work q.m q.n).base →
     ∀ region ∈ codeRegions image ((CallSite.hash.target base) + 64#64) (work u), region = b.workHead q.m ∨ fixed region
 
