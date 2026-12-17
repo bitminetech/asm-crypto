@@ -8,6 +8,14 @@ namespace Expected.BlsG2Uncompress.ARM64
 open Crypto.Baseline Crypto.ARM64.Imported
 open Crypto.BlsG2Uncompress Crypto.BlsG2Uncompress.ARM64
 
+open Crypto.Kzg.FrPow.ARM64 (FramedSchedule modelStep modelEnvironment)
+
+def expectedSchedule {base : Crypto.Baseline.Address} (c : ImageInvocation base) (env : c.Environment)
+    (events : List InstructionObservation) (out : Arm64.State) : Prop :=
+  Crypto.ARM64.Linked.LinkedSchedule (imageAt base) env 0 c.cpu events out ∧
+    ∀ fpcr, FramedSchedule (imageAt base) env modelStep (modelEnvironment env) 0
+      ⟨c.cpu, fpcr⟩ events ⟨out, fpcr⟩
+
 def specification : Crypto.HMACSHA256.BorrowedNative where
   State := Arm64.State
   Event := InstructionObservation
@@ -20,10 +28,10 @@ def specification : Crypto.HMACSHA256.BorrowedNative where
   permittedEnvironment env tick c := env.accesses tick c trivial
   result := fun c out => AmbientResult c.toAmbient out
   stepBound := fun _ => pairedBound
-  scheduled := fun {base} c env events out =>
-    Crypto.ARM64.Linked.LinkedSchedule (imageAt base) env 0 c.cpu events out
-  costed := fun {base} c env _ events out cost =>
-    Crypto.ARM64.Linked.LinkedSchedule (imageAt base) env 0 c.cpu events out ∧ cost = events.length
+  scheduled := fun {_} c env events out =>
+    expectedSchedule c env events out
+  costed := fun {_} c env _ events out cost =>
+    expectedSchedule c env events out ∧ cost = events.length
   samePublic := fun a b => SamePublic a.cpu b.cpu
 
 example : Stateless.Equal specification.requirements := image.equal
@@ -51,5 +59,10 @@ run_cmd do
   let forbidden := axioms.filter fun n => !allowed.contains n
   unless forbidden.isEmpty do throwError "Forbidden axioms in {name}: {forbidden}"
   logInfo m!"AXIOMS PASS {name}: {axioms}"
+  for frame in #[``Crypto.BlsG2Uncompress.ARM64.scheduled_fpcr,
+      ``Crypto.Kzg.FrPow.ARM64.FramedSchedule.preservesFPCR] do
+    let used ← collectAxioms frame
+    unless used.all (fun n => allowed.contains n) do throwError "Forbidden axioms in {frame}: {used}"
+    logInfo m!"FPCR FRAME PASS {frame}: {used}"
 
 end Expected.BlsG2Uncompress.ARM64
