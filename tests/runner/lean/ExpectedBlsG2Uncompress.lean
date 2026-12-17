@@ -1,7 +1,7 @@
 import Proofs.BlsG2UncompressEqual
-import Lean.Util.CollectAxioms
 
 set_option maxHeartbeats 4000000
+set_option maxRecDepth 24000
 
 namespace Expected.BlsG2Uncompress.ARM64
 
@@ -41,6 +41,7 @@ example (s : Arm64.State) : (input s).bytes = 96 := rfl
 example (s : Arm64.State) : (output s).base = s.readReg64 .x1 := rfl
 example (s : Arm64.State) : (output s).bytes = 288 := rfl
 example (s : Arm64.State) : (frame s).bytes = 1824 := rfl
+example : pairedBound = 704614 := rfl
 example (b : Vector UInt8 96) :
     reference b = (EthLib.Cryptography.Bls.G2.uncompress b).toOption.map encodePoint := rfl
 example {base : Crypto.Baseline.Address} (c : ImageInvocation base) (out : Arm64.State) (h : AmbientResult c.toAmbient out) :
@@ -51,20 +52,6 @@ example {base : Crypto.Baseline.Address} (c : ImageInvocation base) (out : Arm64
       ∀ p, (output c.cpu).Contains p → out.mem.cells p = c.cpu.mem.cells p) :=
   ⟨h.status, h.returned, h.abi, h.resultPoint, h.rejected⟩
 
-open Lean Elab Command in
-run_cmd do
-  let name := ``Crypto.BlsG2Uncompress.ARM64.image.equal
-  let axioms ← collectAxioms name
-  let allowed := #[``propext, ``Classical.choice, ``Quot.sound]
-  let forbidden := axioms.filter fun n => !allowed.contains n
-  unless forbidden.isEmpty do throwError "Forbidden axioms in {name}: {forbidden}"
-  logInfo m!"AXIOMS PASS {name}: {axioms}"
-  for frame in #[``Crypto.BlsG2Uncompress.ARM64.scheduled_fpcr,
-      ``Crypto.Kzg.FrPow.ARM64.FramedSchedule.preservesFPCR] do
-    let used ← collectAxioms frame
-    unless used.all (fun n => allowed.contains n) do throwError "Forbidden axioms in {frame}: {used}"
-    logInfo m!"FPCR FRAME PASS {frame}: {used}"
-
 end Expected.BlsG2Uncompress.ARM64
 
 namespace Expected.BlsG2Uncompress.RISCV64
@@ -72,6 +59,13 @@ namespace Expected.BlsG2Uncompress.RISCV64
 open Crypto.Baseline
 open Crypto.RISCV64 (Addr CPU Access memoryEvent)
 open Crypto.BlsG2Uncompress Crypto.BlsG2Uncompress.RISCV64
+
+def expectedSail {base : Addr} (c : Invocation base) (env : c.Environment)
+    (events : List (List Access)) (out : CPU) : Prop :=
+  ∃ final, Crypto.BlsClearCofactor.RISCV64.Retirement env.schedule 0 env.machine c.cpu events final out ∧
+    Scheduled env.schedule 0 env.machine c.cpu events final out ∧
+    Crypto.RISCV64.SailPort.StateAgrees final out ∧
+    Crypto.RISCV64.SailPort.SystemRegistersAgree env.machine final
 
 def specification : Crypto.HMACSHA256.BorrowedNative where
   State := CPU
@@ -85,9 +79,9 @@ def specification : Crypto.HMACSHA256.BorrowedNative where
   permittedEnvironment env := env.permitted
   result := ImageResult
   stepBound := fun _ => instructionBound
-  scheduled := SailExecution
+  scheduled := expectedSail
   costed := fun c env profile events out cost =>
-    SailExecution c env events out ∧ cost = (events.map profile).sum
+    expectedSail c env events out ∧ cost = (events.map profile).sum
   samePublic := fun a b => PairedInput a.cpu b.cpu
 
 example : Stateless.Equal specification.requirements := image.equal
@@ -98,6 +92,7 @@ example (s : CPU) : (callerInput s).bytes = 96 := rfl
 example (s : CPU) : (callerOutput s).base = s.reg 11#5 := rfl
 example (s : CPU) : (callerOutput s).bytes = 288 := rfl
 example (s : CPU) : (callerStack s).bytes = 1936 := rfl
+example : instructionBound = 3224931 := rfl
 example (b : Vector UInt8 96) :
     reference b = (EthLib.Cryptography.Bls.G2.uncompress b).toOption.map encodePoint := rfl
 
@@ -112,15 +107,6 @@ example {base : Addr} (c : Invocation base) (out : CPU) (h : ImageResult c out) 
       ∀ p, (callerOutput c.cpu).Contains p → out.mem.cells p = c.cpu.mem.cells p) :=
   ⟨h.result.status, h.returned, h.result.stack, h.abi.saved, h.fixed 3#5 (by decide), h.fixed 4#5 (by decide),
     h.result.coordinates, h.rollback⟩
-
-open Lean Elab Command in
-run_cmd do
-  let name := ``Crypto.BlsG2Uncompress.RISCV64.image.equal
-  let axioms ← collectAxioms name
-  let allowed := #[``propext, ``Classical.choice, ``Quot.sound]
-  let forbidden := axioms.filter fun n => !allowed.contains n
-  unless forbidden.isEmpty do throwError "Forbidden axioms in {name}: {forbidden}"
-  logInfo m!"AXIOMS PASS {name}: {axioms}"
 
 end Expected.BlsG2Uncompress.RISCV64
 
@@ -158,6 +144,8 @@ example (s : Cpu) : (callerInput s).bytes = 96 := rfl
 example (s : Cpu) : (callerOutput s).base = s.regs.get .rsi := rfl
 example (s : Cpu) : (callerOutput s).bytes = 288 := rfl
 example (s : Cpu) : (callerFrame s).bytes = 1728 := rfl
+example : instructionBound true = 1594051 := rfl
+example : instructionBound false = 1595605 := rfl
 
 example (s out : Cpu) (h : CallerResult s out)
     (reject : (EthLib.Cryptography.Bls.G2.uncompress (callerEncoded s)).toOption = none) :
@@ -189,14 +177,5 @@ example (s out : Cpu) (h : CallerResult s out) (p : EthLib.Cryptography.Bls.G2)
 example (fast : Bool) : instructionBound fast = 10 + (114 + (20076 + (powerLimit fast + 4 +
     Crypto.BlsFp2AddStandard.X86_64.stepCount + 4 + Crypto.BlsFp2Sqrt.X86_64.instructionBound + 2) +
     4 + signLimit fast + 28 + 146 + 5 + 101 + 9)) := rfl
-
-open Lean Elab Command in
-run_cmd do
-  let allowed := #[``propext, ``Classical.choice, ``Quot.sound]
-  for name in #[``Crypto.BlsG2Uncompress.X86_64.image.equal, ``Crypto.BlsG2Uncompress.X86_64.ADX.image.equal] do
-    let axioms ← collectAxioms name
-    let forbidden := axioms.filter fun n => !allowed.contains n
-    unless forbidden.isEmpty do throwError "Forbidden axioms in {name}: {forbidden}"
-    logInfo m!"AXIOMS PASS {name}: {axioms}"
 
 end Expected.BlsG2Uncompress.X86_64

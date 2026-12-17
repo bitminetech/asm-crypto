@@ -1,3 +1,4 @@
+import Proofs.BlsClearCofactor.RISCVRetirement
 import Proofs.BlsG2Uncompress.RISCVInvocation
 import Proofs.BlsG2Uncompress.ARMChild
 
@@ -36,9 +37,25 @@ open Crypto.BlsG2Double (readPoint)
 open Crypto.BlsG1Uncompress.RISCV64 (sqrt_restricted_cell_exclusive)
 open Crypto.BlsFp6Mul.RISCV64 (view_register restricted_read64)
 
+open Crypto.BlsClearCofactor.RISCV64 (Retirement retire_ops retire_power retire_inverse)
+
+/-- Preserve the segment witness and also expose each individual Sail retirement. -/
+theorem Scheduled.retirement {env : MemorySchedule sc.protected} {tick : Nat} {m n : Machine}
+    (path : Scheduled env tick m s events n t) : Retirement env tick m s events n t := by
+  induction path with
+  | nil => exact .nil ..
+  | scalar run => exact retire_ops run
+  | poly run => exact retire_ops run
+  | power run => exact retire_power run
+  | inverse run => exact retire_inverse run
+  | append _ _ ih₁ ih₂ => exact ih₁.append ih₂
+
+#print axioms Scheduled.retirement
+
 def SailExecution {base : Addr} (c : Invocation base) (env : c.Environment)
     (events : List (List Access)) (out : CPU) : Prop :=
-  ∃ final, Scheduled env.schedule 0 env.machine c.cpu events final out ∧
+  ∃ final, Retirement env.schedule 0 env.machine c.cpu events final out ∧
+    Scheduled env.schedule 0 env.machine c.cpu events final out ∧
     StateAgrees final out ∧ SystemRegistersAgree env.machine final
 
 structure ImageResult {base : Addr} (c : Invocation base) (out : CPU) : Prop where
@@ -110,7 +127,7 @@ theorem realize (c : Invocation base) (env : c.Environment)
   have owned := path.borrowed (restricted_scope (scope base c.cpu) c.cpu.mem)
   obtain ⟨raw, n, out, seen, frame, run, final, sys, agree⟩ :=
     path.retire (env := env.schedule) env.ram 0 (full := c.cpu) rfl (.refl _ _) env.board env.initial
-  exact ⟨out, ⟨n, run, final, sys⟩, transport c result seen agree frame, owned⟩
+  exact ⟨out, ⟨n, run.retirement, run, final, sys⟩, transport c result seen agree frame, owned⟩
 
 theorem ambient_pair (c d : Invocation base) (env : c.Environment) (other : d.Environment)
     (same : PairedInput c.cpu d.cpu) :
