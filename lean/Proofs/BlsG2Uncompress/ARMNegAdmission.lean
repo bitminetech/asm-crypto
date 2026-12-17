@@ -50,7 +50,8 @@ noncomputable def negInvocation (c : Invocation base) (h : Published base c.cpu 
   let e := entered .negate s
   have ctx := h.invoke.2
   have edge := entered_effect .negate base s h.cursor.pc
-  obtain ⟨src, dst⟩ := neg_addresses h
+  have src := (neg_addresses h).1
+  have dst := (neg_addresses h).2
   have inputEq : fieldRegion (leftAddr e) = yArea c.cpu := by rw [show leftAddr e = _ from src]; rfl
   have outEq : fieldRegion (resultAddr e) = outputY c.cpu := by rw [show resultAddr e = _ from dst]; rfl
   have reduced : BlsG2Neg.ValidCoordinate (readFp2 e.mem (leftAddr e)).bytes := by
