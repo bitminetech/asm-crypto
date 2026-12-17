@@ -1,0 +1,93 @@
+import Proofs.KzgComputeKzgProof.ARMInvocation
+import Proofs.KzgComputeKzgProof.Storage
+import Proofs.KzgProofImpl.ARMEqual
+
+set_option autoImplicit false
+set_option maxHeartbeats 2600000
+set_option maxRecDepth 24000
+namespace Crypto.Kzg.ComputeKzgProof.ARM64
+open Crypto.Baseline (Address Region BorrowScope)
+open Crypto.HMACSHA256 (stackRegion stackRegion_valid)
+open EthLib.Cryptography.Kzg (TrustedSetup)
+open Arm64 (State)
+
+variable {rom : Region → Prop} {base : Word} {s u v : State} {size : Nat} {c : Invocation rom base s size}
+
+structure OpeningArgs (base : Word) (s u : State) (size : Nat) : Prop where
+  pc : u.pc = openingBase base
+  setup : u.readReg64 .x0 = (buffers s size).settings
+  poly : u.readReg64 .x1 = (buffers s size).poly.base
+  scalar : u.readReg64 .x2 = (buffers s size).scalar.base
+  arena : u.readReg64 .x3 = (buffers s size).arena.base
+  point : u.readReg64 .x4 = (buffers s size).point.base
+  value : u.readReg64 .x5 = (buffers s size).value.base
+
+variable (h : AtCall c u) (a : OpeningArgs base s u size)
+
+include a in
+theorem opening_request : Crypto.Kzg.ProofImpl.ARM64.request u = (buffers s size).opening := by
+  unfold Crypto.Kzg.ProofImpl.ARM64.request
+  rw [a.setup,a.poly,a.scalar,a.arena,a.point,a.value]
+  rfl
+
+include h in
+theorem opening_inside : ∀ p, (Crypto.Kzg.ProofImpl.ARM64.layoutAt u).area.Contains p → (frame s).Contains p := by
+  change ∀ p, (stackRegion (u.sp) 1616).Contains p → _
+  rw [h.stack]
+  exact stack_child (used := 96) c.enough (by decide)
+
+include h in
+theorem opening_separate : (Crypto.Kzg.ProofImpl.ARM64.layoutAt u).area.Disjoint (localFrame s) := by
+  change (stackRegion (u.sp) 1616).Disjoint _
+  rw [h.stack]
+  exact stack_separate (used := 96) c.enough (by decide)
+
+include h a in
+theorem opening_layout : Crypto.Kzg.ProofImpl.Layout (Crypto.Kzg.ProofImpl.ARM64.request u) (Crypto.Kzg.ProofImpl.ARM64.layoutAt u) := by
+  rw [opening_request a]
+  refine ⟨h.ready.opening_valid,h.ready.opening_aligned,Crypto.Kzg.ProofImpl.ARM64.stack_good u h.room,?_,?_⟩
+  · change ((u.sp) - 96#64).toNat % 16 = 0
+    have room := h.room
+    have align := h.align
+    rw [BitVec.toNat_sub_of_le (by change 96 ≤ (u.sp).toNat;omega)]
+    change ((u.sp).toNat - 96) % 16 = 0
+    omega
+  · intro p hit st
+    rcases h.ready.opening_live p hit with setup | work
+    · exact c.mapping.stackSetup p ⟨opening_inside h p st,setup⟩
+    · exact c.mapping.stackStorage p ⟨opening_inside h p st,work⟩
+
+def openingOwned (u : State) (p : Address) :=
+  (Crypto.Kzg.ProofImpl.ARM64.layoutAt u).area.Contains p ∨ (Crypto.Kzg.ProofImpl.ARM64.request u).writable p
+
+def openingROM (c : Invocation rom base s size) (u : State) (p : Address) :=
+  (scope rom base s size).protected p ∧ ¬openingOwned u p
+
+def openingScope (c : Invocation rom base s size) (u : State) : BorrowScope where
+  shared p := (Crypto.Kzg.ProofImpl.ARM64.request u).shared p ∨ openingROM c u p
+  exclusive := openingOwned u
+
+noncomputable def openingContext (c : Invocation rom base s size) (u : State) : Crypto.Kzg.ProofImpl.ARM64.Context :=
+  ⟨Crypto.Kzg.ProofImpl.ARM64.restrictedCPU (openingScope c u) u⟩
+
+include h a in
+theorem opening_route : Delegated (scope rom base s size) (openingScope c u) := by
+  constructor
+  · rintro p (data|rom)
+    · rw [opening_request a] at data
+      rcases h.ready.opening_live p (.inl data) with setup | work
+      · exact .inl (.inr (.inl setup))
+      · exact .inr (.inr (.inl work))
+    · exact rom.1
+  · rintro p (stack|work)
+    · exact .inl (opening_inside h p stack)
+    · rw [opening_request a] at work
+      exact .inr (.inl (h.ready.opening_writes p work))
+
+theorem opening_covers (c : Invocation rom base s size) (u : State) (p : Address)
+    (hit : (scope rom base s size).protected p) : (openingScope c u).protected p := by
+  by_cases own : openingOwned u p
+  · exact .inr own
+  · exact .inl (.inr ⟨hit,own⟩)
+
+end Crypto.Kzg.ComputeKzgProof.ARM64

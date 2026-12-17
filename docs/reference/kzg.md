@@ -213,7 +213,7 @@ crypto_kzg_compute_kzg_proof(settings, blob, z, scratch, proof, y) -> status
 
 - `CRYPTO_OK`: `proof` and `y` hold the proof and p(z).
 - `CRYPTO_BUFFER_TOO_SMALL`: `scratch` holds fewer than `CRYPTO_KZG_SCRATCH` bytes. Nothing is written.
-- `CRYPTO_INVALID_ENCODING`: a field element of the blob, or z, is r or more. Nothing is written.
+- `CRYPTO_INVALID_ENCODING`: a field element of the blob, or z, is r or more. The proof and y stay unchanged. Decoding may have written to scratch.
 
 ### Caller must
 

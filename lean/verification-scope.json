@@ -21348,6 +21348,216 @@
     ],
     "riscv64_sail": "Crypto.Kzg.ComputeChallenge.RISCV64.Execution"
   },
+  "kzg_compute_kzg_proof_equal": {
+    "proof_id": "equal",
+    "targets": {
+      "linux-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_kzg_compute_kzg_proof"
+        ],
+        "statement_modules": {
+          "crypto_kzg_compute_kzg_proof": "lean/Proofs/KzgComputeKzgProof/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_kzg_compute_kzg_proof": "Crypto.Kzg.ComputeKzgProof.ARM64.kzg_compute_kzg_proof.equal"
+        },
+        "stack_bytes": 1712,
+        "step_bound": 34562458940
+      },
+      "linux-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_kzg_compute_kzg_proof"
+        ],
+        "statement_modules": {
+          "crypto_kzg_compute_kzg_proof": "lean/Proofs/KzgComputeKzgProof/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_kzg_compute_kzg_proof": "Crypto.Kzg.ComputeKzgProof.X86_64.kzg_compute_kzg_proof.equal"
+        },
+        "stack_bytes": 1616,
+        "step_bound": 61425477589
+      },
+      "linux-riscv64": {
+        "abi": "RV64GC LP64D",
+        "entries": [
+          "crypto_kzg_compute_kzg_proof"
+        ],
+        "statement_modules": {
+          "crypto_kzg_compute_kzg_proof": "lean/Proofs/KzgComputeKzgProof/RISCVEqual.lean"
+        },
+        "theorems": {
+          "crypto_kzg_compute_kzg_proof": "Crypto.Kzg.ComputeKzgProof.RISCV64.kzg_compute_kzg_proof.equal"
+        },
+        "compressed_return_fetch_suffix_hex": "1300",
+        "stack_bytes": 1840,
+        "step_bound": 74883606607
+      },
+      "windows-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_kzg_compute_kzg_proof"
+        ],
+        "statement_modules": {
+          "crypto_kzg_compute_kzg_proof": "lean/Proofs/KzgComputeKzgProof/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_kzg_compute_kzg_proof": "Crypto.Kzg.ComputeKzgProof.ARM64.kzg_compute_kzg_proof.equal"
+        },
+        "stack_bytes": 1712,
+        "step_bound": 34562458940
+      },
+      "windows-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_kzg_compute_kzg_proof"
+        ],
+        "statement_modules": {
+          "crypto_kzg_compute_kzg_proof": "lean/Proofs/KzgComputeKzgProof/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_kzg_compute_kzg_proof": "Crypto.Kzg.ComputeKzgProof.X86_64.kzg_compute_kzg_proof.equal"
+        },
+        "stack_bytes": 1616,
+        "step_bound": 61425477589
+      },
+      "macos-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_kzg_compute_kzg_proof"
+        ],
+        "statement_modules": {
+          "crypto_kzg_compute_kzg_proof": "lean/Proofs/KzgComputeKzgProof/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_kzg_compute_kzg_proof": "Crypto.Kzg.ComputeKzgProof.ARM64.kzg_compute_kzg_proof.equal"
+        },
+        "stack_bytes": 1712,
+        "step_bound": 34562458940
+      },
+      "macos-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_kzg_compute_kzg_proof"
+        ],
+        "statement_modules": {
+          "crypto_kzg_compute_kzg_proof": "lean/Proofs/KzgComputeKzgProof/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_kzg_compute_kzg_proof": "Crypto.Kzg.ComputeKzgProof.X86_64.kzg_compute_kzg_proof.equal"
+        },
+        "stack_bytes": 1616,
+        "step_bound": 61425477589
+      },
+      "linux-arm64-sha": {
+        "abi": "AAPCS64 accelerated",
+        "entries": [
+          "crypto_kzg_compute_kzg_proof"
+        ],
+        "statement_modules": {
+          "crypto_kzg_compute_kzg_proof": "lean/Proofs/KzgComputeKzgProof/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_kzg_compute_kzg_proof": "Crypto.Kzg.ComputeKzgProof.ARM64.kzg_compute_kzg_proof.equal"
+        },
+        "stack_bytes": 1712,
+        "step_bound": 34562458940
+      },
+      "linux-x86_64-sha": {
+        "abi": "System V AMD64 accelerated",
+        "entries": [
+          "crypto_kzg_compute_kzg_proof"
+        ],
+        "statement_modules": {
+          "crypto_kzg_compute_kzg_proof": "lean/Proofs/KzgComputeKzgProof/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_kzg_compute_kzg_proof": "Crypto.Kzg.ComputeKzgProof.X86_64.kzg_compute_kzg_proof.equal"
+        },
+        "stack_bytes": 1616,
+        "step_bound": 61425477589
+      },
+      "windows-arm64-sha": {
+        "abi": "AAPCS64 accelerated",
+        "entries": [
+          "crypto_kzg_compute_kzg_proof"
+        ],
+        "statement_modules": {
+          "crypto_kzg_compute_kzg_proof": "lean/Proofs/KzgComputeKzgProof/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_kzg_compute_kzg_proof": "Crypto.Kzg.ComputeKzgProof.ARM64.kzg_compute_kzg_proof.equal"
+        },
+        "stack_bytes": 1712,
+        "step_bound": 34562458940
+      },
+      "windows-x86_64-sha": {
+        "abi": "System V AMD64 accelerated",
+        "entries": [
+          "crypto_kzg_compute_kzg_proof"
+        ],
+        "statement_modules": {
+          "crypto_kzg_compute_kzg_proof": "lean/Proofs/KzgComputeKzgProof/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_kzg_compute_kzg_proof": "Crypto.Kzg.ComputeKzgProof.X86_64.kzg_compute_kzg_proof.equal"
+        },
+        "stack_bytes": 1616,
+        "step_bound": 61425477589
+      },
+      "macos-arm64-sha": {
+        "abi": "AAPCS64 accelerated",
+        "entries": [
+          "crypto_kzg_compute_kzg_proof"
+        ],
+        "statement_modules": {
+          "crypto_kzg_compute_kzg_proof": "lean/Proofs/KzgComputeKzgProof/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_kzg_compute_kzg_proof": "Crypto.Kzg.ComputeKzgProof.ARM64.kzg_compute_kzg_proof.equal"
+        },
+        "stack_bytes": 1712,
+        "step_bound": 34562458940
+      },
+      "macos-x86_64-sha": {
+        "abi": "System V AMD64 accelerated",
+        "entries": [
+          "crypto_kzg_compute_kzg_proof"
+        ],
+        "statement_modules": {
+          "crypto_kzg_compute_kzg_proof": "lean/Proofs/KzgComputeKzgProof/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_kzg_compute_kzg_proof": "Crypto.Kzg.ComputeKzgProof.X86_64.kzg_compute_kzg_proof.equal"
+        },
+        "stack_bytes": 1616,
+        "step_bound": 61425477589
+      }
+    },
+    "reference": {
+      "entry": "Crypto.Kzg.ComputeKzgProof.reference",
+      "modules": [
+        "lean/Reference/KzgComputeKzgProof.lean",
+        "lean/Imports/ethlib/EthLib/Cryptography/Kzg/Core.lean"
+      ],
+      "upstream_entry": "EthLib.Cryptography.Kzg.computeKzgProof",
+      "ethlib_commit": "784bccaf1632af158cbe8fd7c056137cfd6c47b8",
+      "word_layout": "The 1198368-byte settings start with 4096 canonical projective G1 triples in bit-reversed Lagrange order. The blob holds 4096 big-endian 32-byte field encodings. The 8-byte little-endian scratch header gives its accessible capacity. The point z is a 32-byte big-endian field encoding. Success returns a 48-byte compressed G1 proof and a 32-byte big-endian field value."
+    },
+    "image": "lean/Models/KzgComputeKzgProofImage.lean",
+    "artifact_check": "tests/runner/check_kzg_compute_kzg_proof_linked_images.py",
+    "vector_generator": "tests/runner/lean/KzgComputeKzgProofVectors.lean",
+    "runtime_binding": "The external caller establishes valid input extents, the trusted setup mapping, disjoint aligned writable regions, return linkage and stack. The loader preserves the wrapper, blob parser, point decoder, proof computation, compression, field encoder, transitive callees, constants and fetch suffixes. Blob, point, capacity, addresses, immutable mapping, return link and profile are public.",
+    "expected_manifest_variable": "KZG_COMPUTE_KZG_PROOF_EXPECTED_MANIFEST_B64",
+    "expected_manifest_sha256_variable": "KZG_COMPUTE_KZG_PROOF_EXPECTED_MANIFEST_SHA256",
+    "checked_targets_evidence": "build/verification/checked-equal-kzg-compute-kzg-proof.json",
+    "expected_statement": "tests/runner/lean/ExpectedKzgComputeKzgProof.lean",
+    "arm64_fpcr": [
+      "Crypto.Kzg.ComputeKzgProof.ARM64.execution_framed"
+    ],
+    "riscv64_sail": "Crypto.Kzg.ComputeKzgProof.RISCV64.Execution"
+  },
   "kzg_blob_to_kzg_commitment_equal": {
     "proof_id": "equal",
     "targets": {
