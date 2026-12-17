@@ -22191,6 +22191,219 @@
     ],
     "riscv64_sail": "Crypto.Kzg.EvalToCoeff.RISCV64.SailExecution"
   },
+  "kzg_g1_fft_equal": {
+    "proof_id": "equal",
+    "targets": {
+      "linux-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_kzg_g1_fft"
+        ],
+        "statement_modules": {
+          "crypto_kzg_g1_fft": "lean/Proofs/KzgG1Fft/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_kzg_g1_fft": "Crypto.Kzg.G1Fft.ARM64.kzg_g1_fft.equal"
+        },
+        "stack_bytes": 2368,
+        "step_bound": "(8 + 2^k * 66) + (k * (2^k/2 + 2) + 1) * (8 * 4173486) + 44"
+      },
+      "linux-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_kzg_g1_fft"
+        ],
+        "statement_modules": {
+          "crypto_kzg_g1_fft": "lean/Proofs/KzgG1Fft/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_kzg_g1_fft": "Crypto.Kzg.G1Fft.X86_64.kzg_g1_fft.equal"
+        },
+        "stack_bytes": 2288,
+        "step_bound": "(25 + 2^k * (17 + 8*k + 144)) + (k * (2^k/2 + 2) + 1) * (8 * 9403672) + 44"
+      },
+      "linux-riscv64": {
+        "abi": "RV64GC LP64D",
+        "entries": [
+          "crypto_kzg_g1_fft"
+        ],
+        "statement_modules": {
+          "crypto_kzg_g1_fft": "lean/Proofs/KzgG1Fft/RISCVEqual.lean"
+        },
+        "theorems": {
+          "crypto_kzg_g1_fft": "Crypto.Kzg.G1Fft.RISCV64.kzg_g1_fft.equal"
+        },
+        "compressed_return_fetch_suffix_hex": "5971",
+        "stack_bytes": 2480,
+        "step_bound": "(2 + (9 + k*4 + 2^k * (12 + 7*k + 144))) + (k * (2^k/2 + 2) + 1) * (8 * 8075357) + 44"
+      },
+      "windows-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_kzg_g1_fft"
+        ],
+        "statement_modules": {
+          "crypto_kzg_g1_fft": "lean/Proofs/KzgG1Fft/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_kzg_g1_fft": "Crypto.Kzg.G1Fft.ARM64.kzg_g1_fft.equal"
+        },
+        "stack_bytes": 2368,
+        "step_bound": "(8 + 2^k * 66) + (k * (2^k/2 + 2) + 1) * (8 * 4173486) + 44"
+      },
+      "windows-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_kzg_g1_fft"
+        ],
+        "statement_modules": {
+          "crypto_kzg_g1_fft": "lean/Proofs/KzgG1Fft/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_kzg_g1_fft": "Crypto.Kzg.G1Fft.X86_64.kzg_g1_fft.equal"
+        },
+        "stack_bytes": 2288,
+        "step_bound": "(25 + 2^k * (17 + 8*k + 144)) + (k * (2^k/2 + 2) + 1) * (8 * 9403672) + 44"
+      },
+      "macos-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_kzg_g1_fft"
+        ],
+        "statement_modules": {
+          "crypto_kzg_g1_fft": "lean/Proofs/KzgG1Fft/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_kzg_g1_fft": "Crypto.Kzg.G1Fft.ARM64.kzg_g1_fft.equal"
+        },
+        "stack_bytes": 2368,
+        "step_bound": "(8 + 2^k * 66) + (k * (2^k/2 + 2) + 1) * (8 * 4173486) + 44"
+      },
+      "macos-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_kzg_g1_fft"
+        ],
+        "statement_modules": {
+          "crypto_kzg_g1_fft": "lean/Proofs/KzgG1Fft/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_kzg_g1_fft": "Crypto.Kzg.G1Fft.X86_64.kzg_g1_fft.equal"
+        },
+        "stack_bytes": 2288,
+        "step_bound": "(25 + 2^k * (17 + 8*k + 144)) + (k * (2^k/2 + 2) + 1) * (8 * 9403672) + 44"
+      },
+      "linux-arm64-sha": {
+        "abi": "AAPCS64 accelerated",
+        "entries": [
+          "crypto_kzg_g1_fft"
+        ],
+        "statement_modules": {
+          "crypto_kzg_g1_fft": "lean/Proofs/KzgG1Fft/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_kzg_g1_fft": "Crypto.Kzg.G1Fft.ARM64.kzg_g1_fft.equal"
+        },
+        "stack_bytes": 2368,
+        "step_bound": "(8 + 2^k * 66) + (k * (2^k/2 + 2) + 1) * (8 * 4173486) + 44"
+      },
+      "linux-x86_64-sha": {
+        "abi": "System V AMD64 accelerated",
+        "entries": [
+          "crypto_kzg_g1_fft"
+        ],
+        "statement_modules": {
+          "crypto_kzg_g1_fft": "lean/Proofs/KzgG1Fft/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_kzg_g1_fft": "Crypto.Kzg.G1Fft.X86_64.kzg_g1_fft.equal"
+        },
+        "stack_bytes": 2288,
+        "step_bound": "(25 + 2^k * (17 + 8*k + 144)) + (k * (2^k/2 + 2) + 1) * (8 * 9403672) + 44"
+      },
+      "windows-arm64-sha": {
+        "abi": "AAPCS64 accelerated",
+        "entries": [
+          "crypto_kzg_g1_fft"
+        ],
+        "statement_modules": {
+          "crypto_kzg_g1_fft": "lean/Proofs/KzgG1Fft/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_kzg_g1_fft": "Crypto.Kzg.G1Fft.ARM64.kzg_g1_fft.equal"
+        },
+        "stack_bytes": 2368,
+        "step_bound": "(8 + 2^k * 66) + (k * (2^k/2 + 2) + 1) * (8 * 4173486) + 44"
+      },
+      "windows-x86_64-sha": {
+        "abi": "System V AMD64 accelerated",
+        "entries": [
+          "crypto_kzg_g1_fft"
+        ],
+        "statement_modules": {
+          "crypto_kzg_g1_fft": "lean/Proofs/KzgG1Fft/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_kzg_g1_fft": "Crypto.Kzg.G1Fft.X86_64.kzg_g1_fft.equal"
+        },
+        "stack_bytes": 2288,
+        "step_bound": "(25 + 2^k * (17 + 8*k + 144)) + (k * (2^k/2 + 2) + 1) * (8 * 9403672) + 44"
+      },
+      "macos-arm64-sha": {
+        "abi": "AAPCS64 accelerated",
+        "entries": [
+          "crypto_kzg_g1_fft"
+        ],
+        "statement_modules": {
+          "crypto_kzg_g1_fft": "lean/Proofs/KzgG1Fft/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_kzg_g1_fft": "Crypto.Kzg.G1Fft.ARM64.kzg_g1_fft.equal"
+        },
+        "stack_bytes": 2368,
+        "step_bound": "(8 + 2^k * 66) + (k * (2^k/2 + 2) + 1) * (8 * 4173486) + 44"
+      },
+      "macos-x86_64-sha": {
+        "abi": "System V AMD64 accelerated",
+        "entries": [
+          "crypto_kzg_g1_fft"
+        ],
+        "statement_modules": {
+          "crypto_kzg_g1_fft": "lean/Proofs/KzgG1Fft/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_kzg_g1_fft": "Crypto.Kzg.G1Fft.X86_64.kzg_g1_fft.equal"
+        },
+        "stack_bytes": 2288,
+        "step_bound": "(25 + 2^k * (17 + 8*k + 144)) + (k * (2^k/2 + 2) + 1) * (8 * 9403672) + 44"
+      }
+    },
+    "reference": {
+      "entry": "Crypto.Kzg.G1Fft.reference",
+      "modules": [
+        "lean/Reference/KzgG1Fft.lean",
+        "lean/Reference/KzgFrInverse.lean",
+        "lean/Imports/ethlib/EthLib/Cryptography/Kzg/Fft.lean"
+      ],
+      "upstream_entry": "EthLib.Cryptography.Kzg.fftG1",
+      "ethlib_commit": "784bccaf1632af158cbe8fd7c056137cfd6c47b8",
+      "word_layout": "Three pointers to n in-place 144-byte projective G1 triples, an eight-byte order n, and n 32-byte scalar roots. Coordinates and scalars are canonical little-endian Montgomery residues. n = 2^k with k >= 1 and 144n < 2^64."
+    },
+    "image": "lean/Models/KzgG1FftImage.lean",
+    "artifact_check": "tests/runner/check_kzg_g1_fft_linked_images.py",
+    "vector_generator": "tests/runner/lean/KzgG1FftVectors.lean",
+    "runtime_binding": "The caller supplies exclusive points, immutable count and roots, stack and return link. The loader preserves the checked wrapper, transitive callees, literal pools and compressed fetch suffix. Addresses, order, immutable mapping and profile are public. The trace is independent of points, scalars and prior stack contents. The step bound uses integer division and k = log2(n). The x86 stack includes the incoming return address.",
+    "expected_manifest_variable": "KZG_G1_FFT_EXPECTED_MANIFEST_B64",
+    "expected_manifest_sha256_variable": "KZG_G1_FFT_EXPECTED_MANIFEST_SHA256",
+    "checked_targets_evidence": "build/verification/checked-equal-kzg-g1-fft.json",
+    "expected_statement": "tests/runner/lean/ExpectedKzgG1Fft.lean",
+    "arm64_fpcr": [
+      "Crypto.Kzg.G1Fft.ARM64.FramedSchedule.preservesFPCR",
+      "Crypto.Kzg.G1Fft.ARM64.referenceWithFPCR",
+      "Crypto.Kzg.G1Fft.ARM64.pairedWithFPCR"
+    ],
+    "riscv64_sail": "Crypto.Kzg.G1Fft.RISCV64.Execution"
+  },
   "kzg_fft_equal": {
     "proof_id": "equal",
     "targets": {

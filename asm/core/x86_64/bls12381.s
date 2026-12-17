@@ -5612,84 +5612,78 @@ END_FUNCTION crypto_kzg_verify_blob_kzg_proof_batch
 /* ---------------------------------------------------------------- Cells (Cells.lean, Fft.lean) */
 
 /*
- * crypto_kzg_g1_fft(vals, n, roots, work): the FFT in G1 of the n points at
+ * crypto_kzg_g1_fft(vals, n, roots): the FFT in G1 of the n points at
  * vals, in place (fftG1): the butterflies of fftG1Vector, in the order of
  * fftFieldIter: the bit-reversal permutation, then for each pair the
  * product t of the second point by its root, and the pair (l + t, l - t).
- * n (a power of two) in rsi; roots holds the n-th roots of unity. work holds
- * 320 bytes.
+ * n points to the order, a power of two. The stack holds two temporary
+ * points and a scalar. Return status zero.
  */
-.set GF_T, 0
-.set GF_N, 144
-.set GF_K, 288
-.set GT_J, 0
-.set GT_I1, 8
-.set GT_I2, 16
+.set GF_T, 16
+.set GF_N, 160
+.set GF_K, 304
+.set GT_I1, 0
+.set GT_I2, 8
 .set GT_SIZE, 24
 LOCAL_FUNCTION crypto_kzg_g1_fft
-    ENTER   (GT_SIZE + 16)
+    ENTER   (GT_SIZE + 320)
     mov     %rdi, %rbx
-    mov     %rsi, %rbp
+    mov     (%rsi), %rbp
     mov     %rdx, %r12
-    mov     %rcx, %r13
-    mov     %rsi, GT_SIZE(%rsp)
-    lea     GT_SIZE(%rsp), %rsi
     lea     986f(%rip), %rdx
-    call      crypto_kzg_bit_reversal
-    xor     %r14d, %r14d                    /* log2 h */
+    call    crypto_kzg_bit_reversal
+    mov     $1, %r14d                       /* h */
+    shr     $1, %rbp                        /* n / 2 */
     mov     %rbp, %r15                      /* m */
-    shr     $1, %r15
 1:  test    %r15, %r15
     jz      9f
-    movq    $0, GT_J(%rsp)                  /* pair j < n / 2 */
-2:  mov     GT_J(%rsp), %rax
-    mov     %r14, %rcx
-    mov     %rax, %r9
-    shr     %cl, %r9
-    mov     $1, %r8d
-    shl     %cl, %r8                        /* h */
-    lea     -1(%r8), %r10
-    and     %rax, %r10                      /* r = j mod h */
-    add     $1, %ecx
-    shl     %cl, %r9
-    add     %r10, %r9                       /* i1 */
-    lea     (%r9,%r8), %r11                 /* i2 = i1 + h */
-    imul    $BLS_G1, %r9, %r9
+    xor     %r13d, %r13d
+2:  lea     -1(%r14), %r10
+    and     %r13, %r10                      /* r = j mod h */
+    lea     (%r13,%r13), %r9
+    sub     %r10, %r9                       /* i1 = 2*j - r */
+    lea     (%r9,%r14), %r11                /* i2 = i1 + h */
+    mov     $BLS_G1, %ecx
+    imul    %rcx, %r9
     add     %rbx, %r9
     mov     %r9, GT_I1(%rsp)
-    imul    $BLS_G1, %r11, %r11
+    imul    %rcx, %r11
     add     %rbx, %r11
     mov     %r11, GT_I2(%rsp)
     mov     %r15, %rdi                      /* root m r */
     imul    %r10, %rdi
     shl     $5, %rdi
     add     %r12, %rdi
-    lea     GF_K(%r13), %rsi
+    lea     GF_K(%rsp), %rsi
     call    crypto_kzg_fr_canonical
     mov     GT_I2(%rsp), %rdi
-    lea     GF_K(%r13), %rsi
-    lea     GF_T(%r13), %rdx
+    lea     GF_K(%rsp), %rsi
+    lea     GF_T(%rsp), %rdx
     call    crypto_bls_g1_mul
-    G2      crypto_bls_g1_neg, %r13, GF_T, %r13, GF_N
+    G2      crypto_bls_g1_neg, %rsp, GF_T, %rsp, GF_N
     mov     GT_I1(%rsp), %rdi               /* l - t */
-    lea     GF_N(%r13), %rsi
+    lea     GF_N(%rsp), %rsi
     mov     GT_I2(%rsp), %rdx
     CALL_GLOBAL crypto_bls_g1_add
     mov     GT_I1(%rsp), %rdi               /* l + t */
-    lea     GF_T(%r13), %rsi
-    mov     %rdi, %rdx
+    lea     GF_T(%rsp), %rsi
+    lea     GF_N(%rsp), %rdx
     CALL_GLOBAL crypto_bls_g1_add
-    mov     GT_J(%rsp), %rax
-    add     $1, %rax
-    mov     %rax, GT_J(%rsp)
-    mov     %rbp, %rcx
-    shr     $1, %rcx
-    cmp     %rcx, %rax
+    mov     GT_I1(%rsp), %rdx
+    xor     %ecx, %ecx
+3:  mov     GF_N(%rsp,%rcx), %rax
+    mov     %rax, (%rdx,%rcx)
+    add     $8, %rcx
+    cmp     $BLS_G1, %rcx
+    jb      3b
+    add     $1, %r13
+    cmp     %rbp, %r13
     jb      2b
-    add     $1, %r14
+    add     %r14, %r14
     shr     $1, %r15
     jmp     1b
-9:  LEAVE   (GT_SIZE + 16)
+9:  xor     %eax, %eax
+    LEAVE   (GT_SIZE + 320)
 END_FUNCTION crypto_kzg_g1_fft
 
 /*
@@ -5703,7 +5697,6 @@ END_FUNCTION crypto_kzg_g1_fft
 .set FK_EXT, 0
 .set FK_H, 524288
 .set FK_R, 542720
-.set FK_FW, 546816
 .set FK_MSM, 548864
 LOCAL_FUNCTION crypto_kzg_fk20
     ENTER   8
@@ -5746,9 +5739,8 @@ LOCAL_FUNCTION crypto_kzg_fk20
     lea     972f(%rip), %rdi
     call    crypto_kzg_roots_of_unity
     lea     FK_H(%r12), %rdi
-    mov     $128, %esi
+    lea     982f(%rip), %rsi
     lea     FK_R(%r12), %rdx
-    lea     FK_FW(%r12), %rcx
     call    crypto_kzg_g1_fft
     lea     FK_H(%r12), %rdi
     lea     982f(%rip), %rsi

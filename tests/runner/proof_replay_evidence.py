@@ -292,6 +292,12 @@ RECIPES = {
         "tests/runner/lean/KzgEvalToCoeffVectors.lean",
         "tests/runner/lean/CheckKzgEvalToCoeff.lean",
     ),
+    "kzg-g1-fft": (
+        "Proofs.KzgG1FftEqual",
+        "tests/runner/lean/ExpectedKzgG1Fft.lean",
+        "tests/runner/lean/KzgG1FftVectors.lean",
+        "tests/runner/lean/CheckKzgG1Fft.lean",
+    ),
     "kzg-fft": (
         "Proofs.KzgFftEqual",
         "tests/runner/lean/ExpectedKzgFft.lean",

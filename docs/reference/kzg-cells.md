@@ -677,46 +677,78 @@ The [equal theorems](../../lean/Proofs/KzgExtendedCellsEqual.lean) and [expected
 
 ## Function `crypto_kzg_g1_fft`
 
-Computes the FFT in G1 of n points, in place (`fftG1`).
+Transforms an array of G1 points in place.
 
 ### Signature
 
 ```
-crypto_kzg_g1_fft(vals, n, roots, work) -> nothing
+crypto_kzg_g1_fft(vals, n, roots) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `vals` | state | n [`G1Point`](bls12-381.md#type-g1point) values |
-| `n` | input | u64 in a register: a power of two from 2 up |
-| `roots` | input | n [`FrElement`](kzg.md#type-frelement) values: the n-th roots of unity |
-| `work` | scratch | 320 bytes |
+| `vals` | state | n [G1Point](bls12-381.md#type-g1point) values in Jacobian coordinates |
+| `n` | input | An eight-byte little-endian count |
+| `roots` | input | n [FrElement](kzg.md#type-frelement) multipliers |
+
+### Returns
+
+- `CRYPTO_OK` (zero).
 
 ### Caller must
 
-- Keep `vals`, `roots` and `work` apart from each other.
+- Pass three eight-byte-aligned pointers. Establish readable extents of 144n, 8 and 32n bytes independently of the stored count. Require n = 2^k with k ≥ 1 and 144n < 2^64. Check the address ranges without wraparound.
+- Hold `vals` exclusively for reading and writing. Keep it disjoint from both read-only inputs, which may overlap. Keep the private aligned stack apart from all arguments and keep writable regions apart from code and constants.
+- Supply canonical Montgomery coordinates representing points on E1, including infinity, and canonical Montgomery field elements. For an ordinary forward transform use successive powers of an n-th root of unity. The reference accepts any canonical table of this length.
 
 ### Function does
 
-- Runs the butterflies of `fftG1Vector` in the order of `fftFieldIter`: puts the points in bit-reversed order, then pair (l, x) becomes (l + t, l - t), with t = x times its root, by `crypto_bls_g1_mul`.
+- Permutes the points into bit-reversed order. At each of k stages, each butterfly multiplies the upper point by the corresponding table element and writes the sum and difference with the lower point.
+- Returns canonical Montgomery coordinates for points projectively equal to the corresponding EthLib outputs. The two temporary points and the scalar occupy 320 bytes of private stack space.
 
 ### Function never
 
-- Writes more than `vals` and `work` and its own stack.
-- Makes an OS call.
+- Writes outside the state and its stack, retains access after return, invokes callbacks or makes OS calls.
+- Uses point coordinates, field elements or initial stack contents to choose branches, memory addresses or call targets.
+
+### Confidentiality
+
+- The order, addresses, stack placement, return linkage and target profile are public. Points and multipliers may be secret. The caller controls disclosure of the transformed state, protects temporary stack contents and uses the same policy for preparation, invocation timing and later use.
 
 ### Limits
 
-- Stack of its own: 80 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
+The stack bounds include nested calls and the incoming return address on x86-64.
+
+| ISA | Own stack bytes | Total stack bytes |
+|---|---|---|
+| x86-64 | 400 | 2288 |
+| ARM64 | 416 | 2368 |
+| RISC-V | 432 | 2480 |
 
 ### ABI
 
 - Role: L0.
 - Symbol: `crypto_kzg_g1_fft`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6). It returns no status.
-- Argument order: `vals`, `n`, `roots`, `work`.
+- Convention: the section 6 core ABI with an unsigned eight-byte status in the integer return register.
+- Argument order: `vals`, `n`, `roots`.
+
+### Reference
+
+[The Lean reference](../../lean/Reference/KzgG1Fft.lean) applies [EthLib fftG1 at 784bccaf](https://github.com/ethereum/EthLib/blob/784bccaf1632af158cbe8fd7c056137cfd6c47b8/EthLib/Cryptography/Kzg/Fft.lean#L178-L181) to the decoded arrays.
+
+### Proofs
+
+The [equal declarations](../../lean/Proofs/KzgG1FftEqual.lean) and [expected statements](../../tests/runner/lean/ExpectedKzgG1Fft.lean) cover all seven targets and six accelerated profiles. The [artifact check](../../tests/runner/check_kzg_g1_fft_linked_images.py) binds the wrapper, stride literal, six calls and transitive child images. The loading environment preserves these images, their constant pools, and the RISC-V fetch suffix. The external caller establishes the memory, ownership and timing conditions above.
+
+For n = 2^k, the modeled instruction bound is R + (k × (n / 2 + 2) + 1) × (8 × P) + 44. R bounds bit reversal and P includes the nested group and scalar operations.
+
+| ISA | R | P |
+|---|---|---|
+| x86-64 | 25 + n × (161 + 8k) | 9,403,672 |
+| ARM64 | 8 + 66n | 4,173,486 |
+| RISC-V | 11 + 4k + n × (156 + 7k) | 8,075,357 |
 
 ## Function `crypto_kzg_fk20`
 

@@ -82,7 +82,7 @@ def resolve_object(path, isa, entry, operations, nm, objdump, section):
     return b"".join(sites.values())
 
 
-# A dynamic order is saved in the caller's function frame.
+# Both FFT implementations receive a pointer to their dynamic order.
 CALLERS = {
     "crypto_kzg_fft": (None, 32),
     "crypto_kzg_eval_to_coeff": (4096, 32),
@@ -102,10 +102,10 @@ FFT_PREFIX = {
     "x86_64": bytes.fromhex("535541544155415641574883ec584889fb488b2e4989d44c8b29"),
     "riscv64": bytes.fromhex("717186e0a2e4a6e8caeccef0d2f4d6f8dafc5ee162e566e96aed6ef1aa8403b90500b28903ba0600"),
 }
-DYNAMIC_STACK = {
-    "arm64": {"crypto_kzg_g1_fft": 0},
-    "x86_64": {"crypto_kzg_g1_fft": 24},
-    "riscv64": {"crypto_kzg_g1_fft": 0},
+G1_FFT_PREFIX = {
+    "arm64": bytes.fromhex("fd7bbaa9fd030091f35301a9f55b02a9f76303a9f96b04a9fb7305a9ff0305d1f30300aa340040f9f50302aaf6030091"),
+    "x86_64": bytes.fromhex("535541544155415641574881ec580100004889fb488b2e4989d4"),
+    "riscv64": bytes.fromhex("617186e2a2e6a6eacaeecef2d2f6d6fadafe5ee362e766eb6aef6ef3aa8403b90500b289"),
 }
 
 
@@ -129,17 +129,6 @@ def input_address(read, isa, pc, register):
             lower & 0xfffff == (register << 15 | register << 7 | 0x13),
             "bit reversal input address needs AUIPC and ADDI in the same register")
     return pc + signed(upper >> 12, 20) * 4096 + signed(lower >> 20, 12)
-
-
-def dynamic_order(read, isa, pc, offset):
-    if isa == "arm64":
-        save = 0xf90003e1 | (offset // 8) << 10
-        form = 0x910003e1 | offset << 10
-        return read(pc - 12, 8) == save.to_bytes(4, "little") + form.to_bytes(4, "little")
-    if isa == "x86_64":
-        return read(pc - 17, 10) == bytes((0x48, 0x89, 0x74, 0x24, offset,
-                                           0x48, 0x8d, 0x74, 0x24, offset))
-    return read(pc - 12, 4) == bytes.fromhex("aee08c00" if offset == 64 else "2ee08a85")
 
 
 def linked_callers(path, isa, leaf, nm, objdump):
@@ -171,15 +160,11 @@ def linked_callers(path, isa, leaf, nm, objdump):
         stride_ptr = input_address(read, isa, pc + stride_delta, stride_register)
         require(stride_ptr % 8 == 0 and int.from_bytes(read(stride_ptr, 8), "little") == stride,
                 f"{path}: incorrect {caller} stride buffer")
-        if caller == "crypto_kzg_fft":
-            prefix = FFT_PREFIX[isa]
+        if order is None:
+            prefix = {"crypto_kzg_fft": FFT_PREFIX, "crypto_kzg_g1_fft": G1_FFT_PREFIX}[caller][isa]
             require(start + len(prefix) == pc + stride_delta and read(start, len(prefix)) == prefix,
                     f"{path}: FFT order pointer was not forwarded unchanged")
             checked[caller] = {"order_argument": 1, "stride": stride}
-        elif order is None:
-            offset = DYNAMIC_STACK[isa][caller]
-            require(dynamic_order(read, isa, pc, offset), f"{path}: incorrect {caller} order frame slot")
-            checked[caller] = {"order_stack_offset": offset, "stride": stride}
         else:
             order_ptr = input_address(read, isa, pc + order_delta, order_register)
             require(order_ptr % 8 == 0 and int.from_bytes(read(order_ptr, 8), "little") == order,

@@ -6665,41 +6665,33 @@ END_FUNCTION crypto_kzg_verify_blob_kzg_proof_batch
 /* ---------------------------------------------------------------- Cells (Cells.lean, Fft.lean) */
 
 /*
- * crypto_kzg_g1_fft(vals, n, roots, work): the FFT in G1 of the n points at
+ * crypto_kzg_g1_fft(vals, n, roots): the FFT in G1 of the n points at
  * vals, in place (fftG1): the butterflies of fftG1Vector, in the order of
  * fftFieldIter: the bit-reversal permutation, then for each pair the
  * product t of the second point by its root, and the pair (l + t, l - t).
- * n (a power of two) in x1; roots holds the n-th roots of unity. work holds
- * 320 bytes.
+ * n points to the order, a power of two. The stack holds two temporary
+ * points and a scalar. Return status zero.
  */
 .set GF_T, 0
 .set GF_N, 144
 .set GF_K, 288
 LOCAL_FUNCTION crypto_kzg_g1_fft
-    ENTER   0, (0 + 16)
+    ENTER   0, 320
     mov     x19, x0
-    mov     x20, x1
+    ldr     x20, [x1]
     mov     x21, x2
-    mov     x22, x3
-    str     x1, [sp, #0]
-    add     x1, sp, #0
+    mov     x22, sp
     adr     x2, 986f
     bl      crypto_kzg_bit_reversal
-    mov     x23, #0                         /* log2 h */
+    mov     x23, #1                         /* h */
     lsr     x24, x20, #1                    /* m */
 1:  cbz     x24, 9f
     mov     x25, #0                         /* pair j < n / 2 */
-2:  lsr     x9, x25, x23
-    mov     x10, #1
-    lsl     x10, x10, x23
-    sub     x10, x10, #1
+2:  sub     x10, x23, #1
     and     x10, x25, x10                   /* r = j mod h */
-    add     x11, x23, #1
-    lsl     x9, x9, x11
-    add     x26, x9, x10                    /* i1 */
-    mov     x11, #1
-    lsl     x11, x11, x23
-    add     x27, x26, x11                   /* i2 = i1 + h */
+    add     x26, x25, x25
+    sub     x26, x26, x10                   /* i1 = 2*j - r */
+    add     x27, x26, x23                   /* i2 = i1 + h */
     mul     x12, x24, x10                   /* root m r */
     add     x1, x22, #GF_K
     add     x0, x21, x12, lsl #5
@@ -6710,14 +6702,22 @@ LOCAL_FUNCTION crypto_kzg_g1_fft
     C3      crypto_bls_g1_mul, x27, 0, x22, GF_K, x22, GF_T
     G2      crypto_bls_g1_neg, x22, GF_T, x22, GF_N
     G3      crypto_bls_g1_add, x26, 0, x22, GF_N, x27, 0     /* l - t */
-    G3      crypto_bls_g1_add, x26, 0, x22, GF_T, x26, 0     /* l + t */
+    G3      crypto_bls_g1_add, x26, 0, x22, GF_T, x22, GF_N   /* l + t */
+    add     x9, x22, #GF_N
+    mov     x10, #0
+3:  ldr     x11, [x9, x10]
+    str     x11, [x26, x10]
+    add     x10, x10, #8
+    cmp     x10, #BLS_G1
+    b.lo    3b
     add     x25, x25, #1
     cmp     x25, x20, lsr #1
     b.lo    2b
-    add     x23, x23, #1
+    add     x23, x23, x23
     lsr     x24, x24, #1
     b       1b
-9:  LEAVE   0, (0 + 16)
+9:  mov     x0, #0
+    LEAVE   0, 320
 END_FUNCTION crypto_kzg_g1_fft
 
 /*
@@ -6731,7 +6731,6 @@ END_FUNCTION crypto_kzg_g1_fft
 .set FK_EXT, 0
 .set FK_H, 524288
 .set FK_R, 542720
-.set FK_FW, 546816
 .set FK_MSM, 548864
 LOCAL_FUNCTION crypto_kzg_fk20
     ENTER   0
@@ -6773,11 +6772,9 @@ LOCAL_FUNCTION crypto_kzg_fk20
     adr     x0, 972f
     bl      crypto_kzg_roots_of_unity
     mov     x0, x24
-    mov     x1, #128
+    adr     x1, 982f
     add     x2, x21, #(FK_R >> 12), lsl #12
     add     x2, x2, #(FK_R & 0xFFF)
-    add     x3, x21, #(FK_FW >> 12), lsl #12
-    add     x3, x3, #(FK_FW & 0xFFF)
     bl      crypto_kzg_g1_fft
     mov     x0, x24
     adr     x1, 982f
