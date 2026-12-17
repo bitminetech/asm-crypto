@@ -772,6 +772,9 @@ crypto_kzg_fk20(settings, coeff, work, cells, proofs) -> nothing
 
 ### Caller must
 
+- Supply five 8-byte-aligned regions. The settings occupy 1,198,368 bytes. At byte offset 589,824, the 4,096 monomial G1 points must be canonical on-curve Jacobian representatives of the trusted setup in Montgomery form. The 131,072 coefficient bytes encode 4,096 canonical Montgomery residues in increasing degree order.
+- Treat coefficients and the trusted setup as public. The linear combinations can branch on the scalars. The caller controls input preparation, invocation timing and disclosure of both outputs and scratch.
+- Reserve 720,896 bytes of work, 262,144 bytes of cells and 6,144 bytes of proofs. Keep the stack separate from all five regions. Keep the inputs and loaded code and constants stable, and give this call exclusive access to its writable space through return.
 - Keep `work`, `cells` and `proofs` apart from each other and from the inputs.
 
 ### Function does
@@ -779,6 +782,7 @@ crypto_kzg_fk20(settings, coeff, work, cells, proofs) -> nothing
 - Writes the cells with `crypto_kzg_extended_cells`.
 - Computes H_d = the sum of coeff[i + 64 d] [s^i] for d = 1 to 63, with `crypto_kzg_g1_lincomb` on the monomial points of `settings`.
 - Pads the H_d to 128 with the point at infinity, runs `crypto_kzg_g1_fft` over the 128-th roots of unity, puts the points in bit-reversed order, and writes each with `crypto_bls_g1_compress`.
+- Returns 128 cells and 128 compressed proofs in the order specified by EthLib. The initial contents of work, output buffers and stack storage do not affect them.
 
 ### Function never
 
@@ -795,6 +799,20 @@ crypto_kzg_fk20(settings, coeff, work, cells, proofs) -> nothing
 - Symbol: `crypto_kzg_fk20`, local to its object.
 - Convention: the core ABI for each ISA (ARCHITECTURE.md section 6). It returns no status.
 - Argument order: `settings`, `coeff`, `work`, `cells`, `proofs`.
+
+### Reference
+
+The [Lean reference](../../lean/Reference/KzgFk20.lean) calls [EthLib at 784bccaf](https://github.com/ethereum/EthLib/blob/784bccaf1632af158cbe8fd7c056137cfd6c47b8/EthLib/Cryptography/Kzg/Cells.lean#L162) with the decoded coefficient vector.
+
+### Proofs
+
+The [equal declarations](../../lean/Proofs/KzgFk20Equal.lean) and [expected statements](../../tests/runner/lean/ExpectedKzgFk20.lean) cover seven targets and six accelerated profiles. The [artifact checks](../../tests/runner/check_kzg_fk20_linked_images.py) bind the wrapper, six call sites, transitive callees, Montgomery one, order, point count, stride and RISC-V fetch suffix. The loader must preserve this placement and these bytes. The external caller provides the ABI state, return link, memory access and scheduling conditions. The timing claim covers modeled instruction and address traces under the stated ISA timing assumptions.
+
+| ISA | Stack bytes including callees below entry SP | Modeled instruction bound |
+|---|---:|---:|
+| x86-64 | 2,352 | 314,119,164,200 |
+| ARM64 | 2,464 | 142,275,564,100 |
+| RISC-V | 2,592 | 269,647,330,768 |
 
 ## Function `crypto_kzg_cell_challenge`
 
