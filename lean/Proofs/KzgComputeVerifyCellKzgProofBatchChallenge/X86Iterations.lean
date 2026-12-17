@@ -32,7 +32,8 @@ variable {i : Fin (j.size q)} {x y z t : Point} {f : Record}
 inductive EndAt (r : Runtime base b q fixed adx auth) (j : Iteration) :
     Option (Fin (j.size q)) → Point → Prop
   | success {x : Point} (active : Active r x) (done : Working x.cpu b q q.m)
-      (pos : Located base (afterBlock j.phase) x.cpu) : EndAt r j none x
+      (pos : Located base (afterBlock j.phase) x.cpu)
+      (index : x.cpu.regs.get .rax = BitVec.ofNat 64 (j.phase.count q)) : EndAt r j none x
   | failure {x : Point} {i : Fin (j.size q)} (active : Active r x) (ready : b.Ready q)
       (pos : Located base (.leave j.site.error) x.cpu)
       (error : j.site.error.status (statusWord x.cpu) = j.failure) : EndAt r j (some i) x
@@ -71,12 +72,12 @@ theorem rules (base sp : Address) (b : Buffers) (q : Request) (fixed : Region �
     change d.top = sp at ld
     change AtTest r j (j.size q) x at a
     change AtTest d j (j.size q) y at o
-    obtain ⟨u,p,act,h,work,pc⟩ := a.last ta
-    obtain ⟨w,t,ok,g,data,loc⟩ := o.last tb
+    obtain ⟨u,p,act,h,work,pc,i1⟩ := a.last ta
+    obtain ⟨w,t,ok,g,data,loc,i2⟩ := o.last tb
     rw [lr] at p
     rw [ld] at t
     refine ⟨(r,u),(d,w),record (j.atTest base sp q (j.size q)),⟨rfl,Travel.wrap p,h⟩,⟨rfl,Travel.wrap t,g⟩,
-      EndAt.success act work pc,EndAt.success ok data loc,?_⟩
+      EndAt.success act work pc i1,EndAt.success ok data loc i2,?_⟩
     change (record _).length ≤ 3
     rw [record_length]
     cases j <;> simp [atTest,testEvents]

@@ -92,15 +92,17 @@ theorem Response.finish (h : Response base b q j i v x.cpu) (active : Active r x
 
 theorem AtTest.last (a : AtTest r j (j.size q) x) (tick : Nat) :
     ∃ y, Segment r tick x (j.atTest base r.top q (j.size q)) y ∧ Active r y ∧
-      HeldFrame r.start b x.cpu y.cpu ∧ Working y.cpu b q q.m ∧ Located base (afterBlock j.phase) y.cpu := by
+      HeldFrame r.start b x.cpu y.cpu ∧ Working y.cpu b q q.m ∧ Located base (afterBlock j.phase) y.cpu ∧
+      y.cpu.regs.get .rax = BitVec.ofNat 64 (j.phase.count q) := by
   obtain ⟨active,head,pc⟩ := a
   rw [j.count_eq head.data.ready.lengths] at head ⊢
   have check := checked_test active.context head pc r.image.branches
+  have idx := (head.compare (compare_target r.image.branches pc)).index
   obtain ⟨_,done,loc,steady⟩ := head.exit pc r.image.branches
   obtain ⟨y,path,ok,same⟩ := active.execute tick check steady.stack done.live
   rw [active.level] at path
   exact ⟨y,path,ok,(steady.held r.start b check.path.keeps_platform).trans (same.held r.entry),
-    (same.working done (active.related steady.stack)).1,same.pc.trans loc⟩
+    (same.working done (active.related steady.stack)).1,same.pc.trans loc,(same.regs .rax).trans idx⟩
 
 #print axioms AtTest.prepare
 #print axioms AtTest.last
