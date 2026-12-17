@@ -47,12 +47,12 @@ theorem Compared.index_check {i : Fin q.n} (a : Compared s u b q .index i.val)
     (read : u.mem.canRead (b.commitmentIndices.item 8 i.val).base 8 = true) :
     let w := runDecoded (readIndex ++ indexBad) u
     w.pc = u.pc + (if q.commitmentIndices[i.val].toNat < q.m then 12#64 else 312#64) ∧
-    w.mem = u.mem ∧ Working w b q q.m ∧ cursor w .index = BitVec.ofNat 64 i.val := by
+    Unchanged u w ∧ Working w b q q.m ∧ cursor w .index = BitVec.ofNat 64 i.val := by
   have d := a.head.data
-  obtain ⟨pc,mem,_,_, keep⟩ := index_effect u b q i d.ready.toValid d.payload
+  obtain ⟨pc,mem,status,sp,fixed,keep⟩ := index_effect u b q i d.ready.toValid d.payload
     d.commitmentIndices a.head.position d.m read
   dsimp only
-  refine ⟨pc,mem,⟨d.ready,by rw [mem];exact d.payload,by rw [mem];exact d.table,
+  refine ⟨pc,⟨mem,sp,status,fixed⟩,⟨d.ready,by rw [mem];exact d.payload,by rw [mem];exact d.table,
     (keep 19#5 (by decide)).trans d.commitments,
     (keep 20#5 (by decide)).trans d.commitmentIndices,
     (keep 21#5 (by decide)).trans d.cellIndices,

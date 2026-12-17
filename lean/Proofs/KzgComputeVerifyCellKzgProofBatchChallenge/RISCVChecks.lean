@@ -47,12 +47,12 @@ theorem Compared.parse_args {i : Fin q.n} {base : Address} (a : Compared s u b q
 theorem Compared.index_check {i : Fin q.n} (a : Compared s u b q .index i.val) :
     let w := run (readIndex ++ indexBad) u
     w.pc = u.pc + (if q.commitmentIndices[i.val].toNat < q.m then 14#64 else 298#64) ∧
-    w.mem = u.mem ∧ Working w b q q.m ∧ cursor w .index = BitVec.ofNat 64 i.val := by
+    Unchanged u w ∧ Working w b q q.m ∧ cursor w .index = BitVec.ofNat 64 i.val := by
   have d := a.head.data
   obtain ⟨pc,mem,keep⟩ := index_effect u b q i d.ready.toValid d.payload
     d.commitmentIndices a.head.position d.m
   dsimp only
-  refine ⟨pc,mem,⟨d.ready,by rw [mem];exact d.payload,by rw [mem];exact d.table,
+  refine ⟨pc,⟨mem,keep 2#5 (by decide),keep 3#5 (by decide),keep 4#5 (by decide)⟩,⟨d.ready,by rw [mem];exact d.payload,by rw [mem];exact d.table,
     (keep 9#5 (by decide)).trans d.commitments,
     (keep 18#5 (by decide)).trans d.commitmentIndices,
     (keep 19#5 (by decide)).trans d.cellIndices,

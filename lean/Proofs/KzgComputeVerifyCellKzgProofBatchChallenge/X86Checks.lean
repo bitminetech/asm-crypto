@@ -49,13 +49,13 @@ theorem Compared.index_check {i : Fin q.n} (a : Compared s u b q .index i.val)
     (target : canonical (u.rip + 302#64) = true) :
     let w := execute (readIndex ++ indexBad) u
     w.rip = u.rip + (if q.commitmentIndices[i.val].toNat < q.m then 15#64 else 302#64) ∧
-    w.mem = u.mem ∧ Working w b q q.m ∧ cursor w .index = BitVec.ofNat 64 i.val := by
+    Unchanged u w ∧ Working w b q q.m ∧ cursor w .index = BitVec.ofNat 64 i.val := by
   have d := a.head.data
   obtain ⟨pc,mem,live,_, keep⟩ := index_effect u b q i d.ready.toValid d.payload
     d.live target d.commitmentIndices a.head.position d.m
   dsimp only
   obtain ⟨frame,m,n,_⟩ := d.keep_locals (keep .rsp (by decide)) (by rw [mem];exact fun _ _ => rfl)
-  refine ⟨pc,mem,⟨d.ready,by rw [mem];exact d.payload,by rw [mem];exact d.table,
+  refine ⟨pc,⟨mem,keep .rsp (by decide),live⟩,⟨d.ready,by rw [mem];exact d.payload,by rw [mem];exact d.table,
     (keep .rbx (by decide)).trans d.commitments,
     (keep .rbp (by decide)).trans d.commitmentIndices,
     (keep .r12 (by decide)).trans d.cellIndices,

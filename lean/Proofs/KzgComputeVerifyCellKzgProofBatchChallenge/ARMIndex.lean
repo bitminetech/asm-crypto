@@ -1,3 +1,4 @@
+import Proofs.KzgExtendedCells.ARMPad
 import Proofs.KzgComputeVerifyCellKzgProofBatchChallenge.ARMLoop
 import Proofs.KzgComputeVerifyCellKzgProofBatchChallenge.ARMCallSetup
 
@@ -17,6 +18,7 @@ theorem index_effect (s : State) (b : Buffers) (q : Request) (i : Fin q.n)
     let u := runDecoded (readIndex ++ indexBad) s
     u.pc = s.pc + (if q.commitmentIndices[i.val].toNat < q.m then 12#64 else 312#64) ∧
     u.mem = s.mem ∧ u.status = s.status ∧ u.sp = s.sp ∧
+    Crypto.Kzg.ExtendedCells.ARM64.FixedCPU s u ∧
     ∀ r : BitVec 5, r ≠ 9#5 → u.regs.regs r = s.regs.regs r := by
   let t := ((s.writeReg64 .x9 (s.mem.read64 (b.commitmentIndices.item 8 i.val).base))).advancePC
   have load : runDecoded (readIndex.take 1) s = t := by
@@ -36,7 +38,7 @@ theorem index_effect (s : State) (b : Buffers) (q : Request) (i : Fin q.n)
   have get : t.readReg64 .x26 = BitVec.ofNat 64 q.m := count
   have val : t.readReg64 .x9 = s.mem.read64 (b.commitmentIndices.item 8 i.val).base := rfl
   simp only [boundState,get,val,range]
-  refine ⟨?_,rfl,rfl,rfl,?_⟩
+  refine ⟨?_,rfl,rfl,rfl,⟨rfl,rfl,rfl,rfl⟩,?_⟩
   · change s.pc + 4#64 + _ = _
     split <;> simp only [BitVec.add_assoc] <;> rfl
   · intro r ne
