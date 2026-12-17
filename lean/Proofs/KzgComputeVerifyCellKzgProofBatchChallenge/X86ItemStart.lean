@@ -1,3 +1,4 @@
+import Proofs.KzgComputeVerifyCellKzgProofBatchChallenge.X86HeldStep
 import Proofs.KzgComputeVerifyCellKzgProofBatchChallenge.X86Transfer
 import Proofs.KzgComputeVerifyCellKzgProofBatchChallenge.X86ItemSafety
 import Proofs.KzgComputeVerifyCellKzgProofBatchChallenge.X86TestSegment
@@ -39,7 +40,8 @@ theorem checked_before (j : Iteration) (i : Fin (j.size q))
     (ctx : IndexMark.Context base b stk fixed s)
     (h : AtHead s b q j.phase i.val) (pos : Located base (testBlock j.phase) s) (valid : BranchTargets base) :
     ∃ v, ctx.Checked (j.beforeTrace base (s.regs.get .rsp) b q i.val) v ∧
-      Pending base b q j i.val v ∧ v.regs.get .rsp = s.regs.get .rsp := by
+      Pending base b q j i.val v ∧ v.regs.get .rsp = s.regs.get .rsp ∧
+      ∀ root, EntryData root b q fixed → HeldFrame root b s v := by
   let u := compareCount s j.phase
   have lt : i.val < j.phase.count q := by rw [← j.count_eq h.data.ready.lengths];exact i.isLt
   have first := checked_test ctx h pos valid
@@ -49,7 +51,6 @@ theorem checked_before (j : Iteration) (i : Fin (j.size q))
   subst v
   have mem : u.mem = s.mem := a.stable.memory
   have obs := args_observed a
-  refine ⟨_,?_,pending,stack⟩
   have pc := here
   unfold Located at pc
   rw [pc,a.stable.stack] at obs
@@ -57,14 +58,17 @@ theorem checked_before (j : Iteration) (i : Fin (j.size q))
   have code : loaded x86Instructions base u := by unfold loaded;rw [mem];exact ctx.code
   have path := (itemBlock j.phase).replay here code ctx.text (args_grants ctx a lt) pending.work.live
   have total := first.path.append path
-  exact ⟨total,total.borrowed_accesses ctx.scope⟩
+  refine ⟨_,⟨total,total.borrowed_accesses ctx.scope⟩,pending,stack,?_⟩
+  intro root e
+  exact (a.stable.held root b first.path.keeps_platform).trans
+    (args_held (i := i) e a here path.keeps_platform)
 
 theorem scheduled_before (j : Iteration) (i : Fin (j.size q))
     (ctx : IndexMark.Context base b stk fixed s) (tick : Nat)
     (h : AtHead s b q j.phase i.val) (pos : Located base (testBlock j.phase) s) (valid : BranchTargets base) :
     ∃ v u, ctx.Executed tick (j.beforeTrace base (s.regs.get .rsp) b q i.val) v u ∧
       Pending base b q j i.val u ∧ u.regs.get .rsp = s.regs.get .rsp := by
-  obtain ⟨v,proof,pending,level⟩ := j.checked_before i ctx h pos valid
+  obtain ⟨v,proof,pending,level,_⟩ := j.checked_before i ctx h pos valid
   obtain ⟨u,run⟩ := proof.execute tick
   have sub : ∀ p, (locals v).Contains p → stk.Contains p := by
     have eq : locals v = locals s := by rw [locals,locals,level]

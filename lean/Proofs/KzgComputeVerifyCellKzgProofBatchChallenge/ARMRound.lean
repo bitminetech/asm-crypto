@@ -80,29 +80,33 @@ theorem loop_bound {f : Record} (bound : f.length ≤ limit)
 theorem Sent.complete (a : Sent r j i tick x y v)
     (actual : Run r (tick + (j.publicBefore base r.top b q i.val).length) y j i f z) :
     ∃ t, Travel r tick x (j.loopTrace base r.top b q i.val f (statusWord z.cpu)) t ∧
-      Active r t ∧ Step base b q j i t.cpu ∧ Response base b q j i v z.cpu ∧
+      Active r t ∧ HeldFrame r.start b x.cpu t.cpu ∧ Step base b q j i t.cpu ∧ Response base b q j i v z.cpu ∧
       f.length ≤ limit := by
   obtain ⟨active,response,cost,_⟩ := a.arrive actual
-  obtain ⟨t,leg,out,done⟩ := response.finish active a.pending
+  obtain ⟨t,leg,out,held,done⟩ := response.finish active a.pending
     (tick + (j.publicBefore base r.top b q i.val ++ f).length)
-  exact ⟨t,.join (.join a.travel (.child actual)) (.wrap leg),out,done,response,cost⟩
+  have frame : HeldFrame r.start b x.cpu t.cpu := by
+    obtain ⟨_,run⟩ := actual
+    exact (a.held.trans (run.held r.entry a.launch)).trans held
+  exact ⟨t,.join (.join a.travel (.child actual)) (.wrap leg),out,frame,done,response,cost⟩
 
 theorem round_pair (level : r.top = d.top) (i : Fin (j.size q)) (ta tb : Nat)
     (a : AtTest r j i.val x) (other : AtTest d j i.val y) :
     ∃ p o trace, Travel r ta x trace p ∧ Travel d tb y trace o ∧ Active r p ∧ Active d o ∧
+      HeldFrame r.start b x.cpu p.cpu ∧ HeldFrame d.start b y.cpu o.cpu ∧
       Step base b q j i p.cpu ∧ Step base b q j i o.cpu ∧ trace.length ≤ cost := by
   obtain ⟨u,v,left⟩ := a.send (i := i) ta
   obtain ⟨w,h,right⟩ := other.send (i := i) tb
   obtain ⟨f,g,l,first,second⟩ := left.pair right level
     (ta + (j.publicBefore base r.top b q i.val).length)
     (tb + (j.publicBefore base d.top b q i.val).length)
-  obtain ⟨p,moved,live,state,rx,bound⟩ := left.complete first
-  obtain ⟨o,next,ok,done,ry,_⟩ := right.complete second
+  obtain ⟨p,moved,live,heldX,state,rx,bound⟩ := left.complete first
+  obtain ⟨o,next,ok,heldY,done,ry,_⟩ := right.complete second
   have share : j.loopTrace base r.top b q i.val f (statusWord g.cpu) =
       j.loopTrace base d.top b q i.val f (statusWord l.cpu) := by
     rw [level,loopTrace,loopTrace,j.after_shared base d.top _ _ (rx.same ry)]
   rw [← share] at next
-  exact ⟨p,o,_,moved,next,live,ok,state,done,loop_bound bound _ _ _ _ _ _ _⟩
+  exact ⟨p,o,_,moved,next,live,ok,heldX,heldY,state,done,loop_bound bound _ _ _ _ _ _ _⟩
 
 #print axioms Travel.safe
 #print axioms round_pair

@@ -1,3 +1,4 @@
+import Proofs.KzgComputeVerifyCellKzgProofBatchChallenge.X86HeldChild
 import Proofs.KzgComputeVerifyCellKzgProofBatchChallenge.X86Active
 import Proofs.KzgComputeVerifyCellKzgProofBatchChallenge.Memory
 
@@ -34,6 +35,7 @@ structure Sent (r : Runtime base b q fixed adx auth) (j : Iteration) (i : Fin (j
   prep : ∃ z, Segment r tick x (j.beforeTrace base r.top b q i.val) z ∧
     Segment r (tick + (j.beforeTrace base r.top b q i.val).length) z
       (j.site.call.events base r.top) y
+  held : HeldFrame r.start b x.cpu y.cpu
   incoming : Available r y
   launch : Launch r.start v y.cpu j.site.call base
   pending : Pending base b q j i.val v
@@ -41,12 +43,14 @@ structure Sent (r : Runtime base b q fixed adx auth) (j : Iteration) (i : Fin (j
 
 theorem AtTest.send (a : AtTest r j i.val x) (tick : Nat) :
     ∃ y v, Sent r j i tick x y v := by
-  obtain ⟨z,first,act,p⟩ := a.prepare (i := i) tick
+  obtain ⟨z,first,act,held,p⟩ := a.prepare (i := i) tick
   obtain ⟨y,v,call,avail,same,launch⟩ :=
     act.dispatch (tick + (j.beforeTrace base r.top b q i.val).length) p.pc
   have before := same.pending p act.inside
   have images := r.image.installed r.entry.regions avail.carried before launch
-  exact ⟨y,v,⟨z,first,call⟩,avail,launch,before,
+  exact ⟨y,v,⟨z,first,call⟩,
+    (held.trans (same.held r.entry)).trans
+      (launch.held r.entry (call.platform.trans same.platform.symm)),avail,launch,before,
     before.admission (i := i) r.entry launch images r.rights
       (r.image.link _)⟩
 

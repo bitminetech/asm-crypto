@@ -52,32 +52,35 @@ def AtTest (r : Runtime base b q fixed) (j : Iteration) (k : Nat) (x : Point) : 
 
 theorem AtTest.prepare (a : AtTest r j i.val x) (tick : Nat) :
     ∃ y, Segment r tick x (j.beforeTrace base r.top b q i.val) y ∧
-      Active r y ∧ Pending base b q j i.val y.cpu := by
+      Active r y ∧ HeldFrame r.start b x.cpu y.cpu ∧ Pending base b q j i.val y.cpu := by
   obtain ⟨active,head,pc⟩ := a
-  obtain ⟨v,check,pending,level⟩ := j.checked_before i active.context head pc
+  obtain ⟨v,check,pending,level,held⟩ := j.checked_before i active.context head pc
   obtain ⟨y,path,ok,same⟩ := active.execute tick check level
   rw [active.level] at path
-  exact ⟨y,path,ok,same.pending pending⟩
+  exact ⟨y,path,ok,(held _ r.entry).trans (same.held r.entry),
+    same.pending pending⟩
 
 theorem Response.finish (h : Response base b q j i v x.cpu) (active : Active r x)
     (p : Pending base b q j i.val v) (tick : Nat) :
     ∃ y, Segment r tick x (j.afterTrace base r.top (statusWord x.cpu)) y ∧
-      Active r y ∧ Step base b q j i y.cpu := by
-  obtain ⟨u,check,status,level⟩ := h.checked_after p active.context
+      Active r y ∧ HeldFrame r.start b x.cpu y.cpu ∧ Step base b q j i y.cpu := by
+  obtain ⟨u,check,status,level,held⟩ := h.checked_after p active.context
   obtain ⟨y,path,ok,same⟩ := active.execute tick check level
   rw [active.level] at path
-  exact ⟨y,path,ok,same.step status⟩
+  exact ⟨y,path,ok,(held _ r.entry).trans (same.held r.entry),
+    same.step status⟩
 
 theorem AtTest.last (a : AtTest r j (j.size q) x) (tick : Nat) :
     ∃ y, Segment r tick x (j.atTest base r.top q (j.size q)) y ∧ Active r y ∧
-      Working y.cpu b q q.m ∧ Located base (afterBlock j.phase) y.cpu := by
+      HeldFrame r.start b x.cpu y.cpu ∧ Working y.cpu b q q.m ∧ Located base (afterBlock j.phase) y.cpu := by
   obtain ⟨active,head,pc⟩ := a
   rw [j.count_eq head.data.ready.lengths] at head ⊢
   have check := checked_test active.context head pc
   obtain ⟨_,done,loc,steady⟩ := head.exit pc
   obtain ⟨y,path,ok,same⟩ := active.execute tick check steady.stack
   rw [active.level] at path
-  exact ⟨y,path,ok,(same.working done).1,same.pc.trans loc⟩
+  exact ⟨y,path,ok,(steady.held r.start b).trans (same.held r.entry),
+    (same.working done).1,same.pc.trans loc⟩
 
 #print axioms AtTest.prepare
 #print axioms AtTest.last

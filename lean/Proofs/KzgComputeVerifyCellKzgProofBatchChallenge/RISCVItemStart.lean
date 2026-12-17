@@ -1,3 +1,4 @@
+import Proofs.KzgComputeVerifyCellKzgProofBatchChallenge.RISCVHeldStep
 import Proofs.KzgComputeVerifyCellKzgProofBatchChallenge.RISCVTransfer
 import Proofs.KzgComputeVerifyCellKzgProofBatchChallenge.RISCVItemSafety
 import Proofs.KzgComputeVerifyCellKzgProofBatchChallenge.RISCVTestSegment
@@ -38,7 +39,8 @@ theorem checked_before (j : Iteration) (i : Fin (j.size q))
     (ctx : IndexMark.Context base b stk fixed s)
     (h : AtHead s b q j.phase i.val) (pos : Located base (testBlock j.phase) s) :
     ∃ v, ctx.Checked (j.beforeTrace base (s.reg 2#5) b q i.val) v ∧
-      Pending base b q j i.val v ∧ v.reg 2#5 = s.reg 2#5 := by
+      Pending base b q j i.val v ∧ v.reg 2#5 = s.reg 2#5 ∧
+      ∀ root, EntryData root b q fixed → HeldFrame root b s v := by
   let u := compareCount s j.phase
   have lt : i.val < j.phase.count q := by rw [← j.count_eq h.data.ready.lengths];exact i.isLt
   have first := checked_test ctx h pos
@@ -48,7 +50,8 @@ theorem checked_before (j : Iteration) (i : Fin (j.size q))
   subst v
   have mem : u.mem = s.mem := a.stable.memory
   have obs := args_observed a
-  refine ⟨_,?_,pending,stack⟩
+  refine ⟨_,?_,pending,stack,fun root e =>
+    (a.stable.held root b).trans (args_held (i := i) e a here)⟩
   have pc := here
   unfold Located at pc
   rw [pc,a.stable.stack] at obs
@@ -71,7 +74,7 @@ theorem scheduled_before (j : Iteration) (i : Fin (j.size q))
     (h : AtHead s b q j.phase i.val) (pos : Located base (testBlock j.phase) s) :
     ∃ v u, ctx.Executed tick (j.beforeTrace base (s.reg 2#5) b q i.val) v u ∧
       Pending base b q j i.val u ∧ u.reg 2#5 = s.reg 2#5 := by
-  obtain ⟨v,proof,pending,level⟩ := j.checked_before i ctx h pos
+  obtain ⟨v,proof,pending,level,_⟩ := j.checked_before i ctx h pos
   obtain ⟨u,run⟩ := proof.execute tick
   exact ⟨v,u,run,run.same.pending pending,
     (run.same.regs 2#5).trans level⟩

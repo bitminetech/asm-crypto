@@ -36,7 +36,8 @@ abbrev Position (base : Address) (b : Buffers) (q : Request) (fixed : Region →
 
 def sequence (base sp : Address) (b : Buffers) (q : Request) (fixed : Region → Prop)
     (j : Iteration) : Scan (Position base b q fixed) InstructionObservation (j.size q) where
-  run tick x es y := x.1 = y.1 ∧ Travel x.1 tick x.2 es y.2
+  run tick x es y := x.1 = y.1 ∧ Travel x.1 tick x.2 es y.2 ∧
+    HeldFrame x.1.start b x.2.cpu y.2.cpu
   atHead k x := x.1.top = sp ∧ AtTest x.1 j k x.2
   done result x := EndAt x.1 j result x.2
   ok := j.validItem q
@@ -54,21 +55,21 @@ theorem next (active : Active r x) (step : Step base b q j i x.cpu) (level : r.t
 theorem rules (base sp : Address) (b : Buffers) (q : Request) (fixed : Region → Prop)
     (j : Iteration) : (sequence base sp b q fixed j).Rules := by
   constructor
-  · rintro tick ⟨r,x⟩ ⟨d,y⟩ ⟨e,z⟩ f g ⟨eq,first⟩ ⟨same,later⟩
+  · rintro tick ⟨r,x⟩ ⟨d,y⟩ ⟨e,z⟩ f g ⟨eq,first,h⟩ ⟨same,later,g⟩
     change r = d at eq
     change d = e at same
     subst d e
-    exact ⟨rfl,first.join later⟩
+    exact ⟨rfl,first.join later,h.trans g⟩
   · rintro ta tb ⟨r,x⟩ ⟨d,y⟩ ⟨lr,a⟩ ⟨ld,o⟩
     change r.top = sp at lr
     change d.top = sp at ld
     change AtTest r j (j.size q) x at a
     change AtTest d j (j.size q) y at o
-    obtain ⟨u,p,act,work,pc⟩ := a.last ta
-    obtain ⟨w,t,ok,data,loc⟩ := o.last tb
+    obtain ⟨u,p,act,h,work,pc⟩ := a.last ta
+    obtain ⟨w,t,ok,g,data,loc⟩ := o.last tb
     rw [lr] at p
     rw [ld] at t
-    refine ⟨(r,u),(d,w),record (j.atTest base sp q (j.size q)),⟨rfl,Travel.wrap p⟩,⟨rfl,Travel.wrap t⟩,
+    refine ⟨(r,u),(d,w),record (j.atTest base sp q (j.size q)),⟨rfl,Travel.wrap p,h⟩,⟨rfl,Travel.wrap t,g⟩,
       EndAt.success act work pc,EndAt.success ok data loc,?_⟩
     change (record _).length ≤ 3
     rw [record_length]
@@ -76,21 +77,22 @@ theorem rules (base sp : Address) (b : Buffers) (q : Request) (fixed : Region �
   · rintro i ta tb ⟨r,x⟩ ⟨d,y⟩ ⟨lr,a⟩ ⟨ld,o⟩
     change r.top = sp at lr
     change d.top = sp at ld
-    obtain ⟨u,v,es,p,t,act,ok,one,two,bound⟩ := round_pair (j := j) (r := r) (d := d)
+    obtain ⟨u,v,es,p,t,act,ok,h,g,one,two,bound⟩ := round_pair (j := j) (r := r) (d := d)
       (lr.trans ld.symm) i ta tb a o
-    exact ⟨(r,u),(d,v),es,⟨rfl,p⟩,⟨rfl,t⟩,next act one lr,next ok two ld,bound⟩
+    exact ⟨(r,u),(d,v),es,⟨rfl,p,h⟩,⟨rfl,t,g⟩,next act one lr,next ok two ld,bound⟩
 
 theorem full_pair (level : r.top = d.top) (ta tb : Nat)
     (a : AtTest r j 0 x) (o : AtTest d j 0 y) :
-    ∃ u v es verdict, Travel r ta x es u ∧ Travel d tb y es v ∧ Scanned (j.validItem q) verdict ∧
+    ∃ u v es verdict, Travel r ta x es u ∧ Travel d tb y es v ∧
+      HeldFrame r.start b x.cpu u.cpu ∧ HeldFrame d.start b y.cpu v.cpu ∧ Scanned (j.validItem q) verdict ∧
       EndAt r j verdict u ∧ EndAt d j verdict v ∧ es.length ≤ j.size q * cost + 3 := by
-  obtain ⟨⟨r',u⟩,⟨d',v⟩,es,verdict,⟨er,one⟩,⟨ed,two⟩,scanned,left,right,bound⟩ :=
+  obtain ⟨⟨r',u⟩,⟨d',v⟩,es,verdict,⟨er,one,h⟩,⟨ed,two,g⟩,scanned,left,right,bound⟩ :=
     Scan.pair (rules base r.top b q fixed j) ta tb (s := (r,x)) (t := (d,y))
       ⟨rfl,a⟩ ⟨level.symm,o⟩
   change r = r' at er
   change d = d' at ed
   subst r' d'
-  exact ⟨u,v,es,verdict,one,two,scanned,left,right,bound⟩
+  exact ⟨u,v,es,verdict,one,two,h,g,scanned,left,right,bound⟩
 
 theorem EndAt.rejected (a : EndAt r j (some i) x) (before : j.prior q)
     (bad : Scanned (j.validItem q) (some i)) :

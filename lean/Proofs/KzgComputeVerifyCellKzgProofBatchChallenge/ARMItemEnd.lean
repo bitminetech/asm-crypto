@@ -1,3 +1,4 @@
+import Proofs.KzgComputeVerifyCellKzgProofBatchChallenge.ARMHeldStep
 import Proofs.KzgComputeVerifyCellKzgProofBatchChallenge.ARMTransfer
 import Proofs.KzgComputeVerifyCellKzgProofBatchChallenge.ARMStatusSegment
 import Proofs.KzgComputeVerifyCellKzgProofBatchChallenge.ARMNextSegment
@@ -41,7 +42,9 @@ theorem after_bound (j : Iteration) (base sp word : Address) :
 theorem Response.checked_after (r : Response base b q j i v w)
     (h : Pending base b q j i.val v) (ctx : IndexMark.Context base b stk fixed w) :
     ∃ u, ctx.Checked (j.afterTrace base (w.sp) (statusWord w)) u ∧
-      Step base b q j i u ∧ u.sp = w.sp := by
+      Step base b q j i u ∧ u.sp = w.sp ∧
+      ∀ root, EntryData root b q fixed →
+        HeldFrame root b w u := by
   obtain ⟨data,cur⟩ := j.recover h.work h.index r.restored r.stable
   have path := j.site.checked ctx r.link
   obtain ⟨_,dest,same,word,cursorAt,keep⟩ := j.site.step r.link
@@ -59,7 +62,8 @@ theorem Response.checked_after (r : Response base b q j i v w)
     have level := j.advance_level (j.site.branch.eval w)
     unfold levelKept at level
     refine ⟨_,⟨path.path.append next,?_⟩,.success (r.accepted.mp pass) head loc,
-      level.trans same.stack⟩
+      level.trans same.stack,fun root _ =>
+        (same.held root b).trans (j.advance_held _ root b)⟩
     intro e hit
     rcases List.mem_append.mp hit with first|last
     · exact path.allowed e first
@@ -67,14 +71,14 @@ theorem Response.checked_after (r : Response base b q j i v w)
   · rw [if_neg pass] at dest
     rw [if_neg pass,List.append_nil]
     exact ⟨_,path,.failure (fun ok => pass (r.accepted.mpr ok)) data.ready dest
-      (by rw [word];exact r.error pass),same.stack⟩
+      (by rw [word];exact r.error pass),same.stack,fun root _ => same.held root b⟩
 
 theorem Response.scheduled_after (r : Response base b q j i v w)
     (h : Pending base b q j i.val v) (ctx : IndexMark.Context base b stk fixed w)
     (tick : Nat) :
     ∃ z u, ctx.Executed tick (j.afterTrace base (w.sp) (statusWord w)) z u ∧
       Step base b q j i u ∧ u.sp = v.sp := by
-  obtain ⟨z,checked,status,level⟩ := r.checked_after h ctx
+  obtain ⟨z,checked,status,level,_⟩ := r.checked_after h ctx
   obtain ⟨u,run⟩ := checked.execute tick
   exact ⟨z,u,run,run.same.step status,
     run.same.stack.trans (level.trans r.restored.stack)⟩
