@@ -19,12 +19,27 @@ structure ReturnAccess (rights : Authority) (s : Cpu) : Prop where
     ⟨false, s.regs.get .rsp + 408#64 + BitVec.ofNat 64 (8 * i), 8⟩ p →
       X86.canonical p = true ∧ rights.readable p
 
+structure Restored (sp : Val) (t : Cpu) : Prop where
+  pc : t.rip = t.mem.readSize .q (sp + 408#64 + 48#64)
+  saved : ∀ i : Fin 6, t.regs.get (Crypto.X86_64.savedReg i) =
+    t.mem.readSize .q (sp + 408#64 + BitVec.ofNat 64 (8 * (5 - i.val)))
+
+theorem return_restored (ok : Bool) (s : Cpu) (live : s.ms = none)
+    (target : X86.canonical (s.mem.readSize .q (s.regs.get .rsp + 408#64 + 48#64)) = true) :
+    Restored (s.regs.get .rsp) (execute (ReturnLane ok) s) := by
+  obtain ⟨_, _, pc, memory, _⟩ := return_effect ok s live target
+  constructor
+  · rw [memory, pc]
+  · intro i
+    rw [memory, return_saved ok s live target]
+
 structure ExitFacts (ok : Bool) (s t : Cpu) : Prop where
   status : t.regs.get .rax = if ok then 0#64 else 10#64
   stack : t.regs.get .rsp = s.regs.get .rsp + 408#64 + 48#64 + 8#64
   pc : t.rip = s.mem.readSize .q (s.regs.get .rsp + 408#64 + 48#64)
   memory : t.mem = s.mem
   live : t.ms = none
+  restored : Restored (s.regs.get .rsp) t
 
 theorem StoreCursor.finish (ok : Bool) (c : StoreCursor fast base (returnOffset ok) a b)
     (ea : CodeAuthority (instructions fast) base rightsA) (eb : CodeAuthority (instructions fast) base rightsB)
@@ -37,7 +52,8 @@ theorem StoreCursor.finish (ok : Bool) (c : StoreCursor fast base (returnOffset 
     (return_grants _ _ _ c.liveA ra.reads) (return_grants _ _ _ c.liveB rb.reads)
   obtain ⟨sa, ua, pa, ma, la⟩ := return_effect ok a c.liveA ra.target
   obtain ⟨sb, ub, pb, mb, lb⟩ := return_effect ok b c.liveB rb.target
-  exact ⟨ev, x, y, n, ⟨sa, ua, pa, ma, la⟩, ⟨sb, ub, pb, mb, lb⟩⟩
+  exact ⟨ev, x, y, n, ⟨sa, ua, pa, ma, la, return_restored ok a c.liveA ra.target⟩,
+    ⟨sb, ub, pb, mb, lb, return_restored ok b c.liveB rb.target⟩⟩
 
 theorem jump_effect_at (s : Cpu) (pc : s.rip = base + 0x1b1#64) (live : s.ms = none)
     (target : X86.canonical (base + 0x5ac#64) = true) :
@@ -85,6 +101,7 @@ theorem profile_paired_infinity_stores_return (c : StoreCursor fast base 0x88 a 
   · rw [jump_effect_at _ j.pcA j.liveA target]
   · rw [jump_effect_at _ j.pcB j.liveB target]
 
+#print axioms return_restored
 #print axioms StoreCursor.finish
 #print axioms jump_effect_at
 #print axioms StoreCursor.jump

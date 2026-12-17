@@ -26,7 +26,8 @@ theorem HeaderPair.store {n : Nat} (c : HeaderPair fast base ra rb a b)
 
 theorem HeaderState.reject (h : HeaderState fast base 0x5c3 a s) (bad : reference (inputBytes a) = none)
     (result : ExitFacts false s t) : Rejected a t :=
-  ⟨bad, result.status, result.memory.trans h.memory, by rw [result.stack, h.registers], result.live⟩
+  ⟨bad, result.status, result.memory.trans h.memory, by rw [result.stack, h.registers], result.live,
+    by rw [← h.registers]; exact result.restored⟩
 
 theorem HeaderPair.reject (c : HeaderPair fast base ra rb a b)
     (ha : HeaderState fast base 0x5c3 a s) (hb : HeaderState fast base 0x5c3 b t)
