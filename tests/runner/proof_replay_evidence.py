@@ -316,6 +316,12 @@ RECIPES = {
         "tests/runner/lean/KzgFftVectors.lean",
         "tests/runner/lean/CheckKzgFft.lean",
     ),
+    "kzg-proof-impl": (
+        "Proofs.KzgProofImplEqual",
+        "tests/runner/lean/ExpectedKzgProofImpl.lean",
+        "tests/runner/lean/KzgProofImplVectors.lean",
+        "tests/runner/lean/CheckKzgProofImpl.lean",
+    ),
     "kzg-evaluate": (
         "Proofs.KzgEvaluateEqual",
         "tests/runner/lean/ExpectedKzgEvaluate.lean",

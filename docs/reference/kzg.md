@@ -1875,7 +1875,9 @@ crypto_kzg_proof_impl(settings, poly, z, work, proof, y) -> nothing
 
 ### Caller must
 
-- Keep `work`, `proof` and `y` apart from each other and from the inputs.
+- Supply 4096 canonical field evaluations and a canonical evaluation point in Montgomery form. The first 4096 projective points in `settings` must encode the trusted setup's bit-reversed Lagrange basis with canonical coordinates on the curve.
+- Align all six pointers to 8 bytes. The buffers must have the extents above and must not wrap around the address space.
+- Keep `work`, `proof` and `y` apart from each other, the inputs, the stack, code and constants. The caller owns the writable buffers exclusively through return. The work buffer has no capacity header.
 
 ### Function does
 
@@ -1891,7 +1893,7 @@ crypto_kzg_proof_impl(settings, poly, z, work, proof, y) -> nothing
 ### Limits
 
 - The wrapper uses 64 stack bytes on x86-64 including the incoming return address, 96 on ARM64, and 112 on RISC-V.
-- The full nested footprint is 2576 bytes on x86-64 including the incoming return address, 2736 on ARM64, and 2880 on RISC-V.
+- The full nested footprint is 1552 bytes on x86-64 including the incoming return address, 1616 on ARM64, and 1728 on RISC-V.
 
 ### ABI
 
@@ -1899,6 +1901,12 @@ crypto_kzg_proof_impl(settings, poly, z, work, proof, y) -> nothing
 - Symbol: `crypto_kzg_proof_impl`, local to its object.
 - Convention: the core ABI for each ISA (ARCHITECTURE.md section 6). It returns no status.
 - Argument order: `settings`, `poly`, `z`, `work`, `proof`, `y`.
+
+### Verification
+
+The [reference](../../lean/Reference/KzgProofImpl.lean) uses the pinned EthLib [computeKzgProofImpl](../../lean/Imports/ethlib/EthLib/Cryptography/Kzg/Core.lean). The result ties the projective point to the linear combination and its compressed encoding to the EthLib proof. The field output is the Montgomery encoding of the evaluation. Addresses, the return link, profile, immutable mappings, polynomial and evaluation point are public. The branch for a domain root and the scalar-dependent linear combination both depend on public data.
+
+The instruction bounds including callees are 61,422,875,729 on x86-64, 34,561,094,806 on ARM64 and 74,874,711,353 on RISC-V.
 
 ## Function `crypto_kzg_verify_impl`
 

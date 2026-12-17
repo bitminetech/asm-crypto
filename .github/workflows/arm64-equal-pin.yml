@@ -4058,6 +4058,38 @@ jobs:
           name: kzg-fft-equal-checked
           path: checked/checked-equal-kzg-fft.json
 
+      - name: Validate KZG proof implementation on all thirteen profiles
+        if: >-
+          matrix.shard == 1 &&
+          (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'kzg-proof-impl-proofs'))
+        env:
+          SOURCE_DATE_EPOCH: "0"
+          LEAN_NUM_THREADS: "2"
+          EXPECTED_MANIFEST_B64: ${{ vars.KZG_PROOF_IMPL_EXPECTED_MANIFEST_B64 }}
+          EXPECTED_MANIFEST_SHA256: ${{ vars.KZG_PROOF_IMPL_EXPECTED_MANIFEST_SHA256 }}
+        run: |
+          ulimit -s 524288
+          export PATH="/usr/lib/llvm-18/bin:$PATH"
+          sudo apt-get update
+          sudo apt-get install -y clang-18 llvm-18 lld-18 qemu-user
+          python3 -I trusted/tests/runner/check_kzg_proof_impl_vectors.py --build build --reference-input proof-downloads/kzg-proof-impl-proof-checks/kzg-proof-impl-inputs.bin > "$RUNNER_TEMP/kzg-proof-impl-direct.log"
+          cmp "$RUNNER_TEMP/kzg-proof-impl-direct.log" proof-downloads/kzg-proof-impl-proof-checks/kzg-proof-impl-direct.log
+          export PATH="$RUNNER_TEMP/pinned-lean/bin:$PATH"
+          python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/kzg-proof-impl-expected.json"
+          python3 -I trusted/tests/runner/hmac_equal.py verify --kzg-proof-impl \
+            --candidate candidate --evidence proof-downloads/kzg-proof-impl-proof-checks --build build \
+            --trusted-manifest "$RUNNER_TEMP/kzg-proof-impl-expected.json" \
+            --trusted-sha256 "$EXPECTED_MANIFEST_SHA256" \
+            --output checked/checked-equal-kzg-proof-impl.json
+      - name: Publish KZG proof implementation technical receipt
+        if: >-
+          matrix.shard == 1 &&
+          (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'kzg-proof-impl-proofs'))
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: kzg-proof-impl-equal-checked
+          path: checked/checked-equal-kzg-proof-impl.json
+
       - name: Validate KZG evaluation on all thirteen profiles
         if: >-
           matrix.shard == 1 &&
