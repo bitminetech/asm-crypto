@@ -5490,7 +5490,7 @@ def bls_fp12_mul_checks():
                  "wrong-mul-image") + tuple(
         f"wrong-crypto_bls_{parent}-{site}-{field}"
         for parent, offsets in (("fp12_cyclotomic_pow", (630,)),
-                                ("final_exponentiation", (84, 147, 285, 398, 448, 472)),
+                                ("final_exponentiation", (102, 165, 287, 388, 434, 458)),
                                 ("pairing_check", (865,)))
         for site in offsets for field in ("target", "argument"))
     return {

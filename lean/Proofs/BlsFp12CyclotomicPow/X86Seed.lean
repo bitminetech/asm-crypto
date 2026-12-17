@@ -1,6 +1,7 @@
-import Proofs.BlsFp12CyclotomicPow.X86Entry
+import Proofs.BlsFp12CyclotomicPow.X86Code
+import Proofs.BlsFp2Neg.X86Entry
+import Proofs.HMACSHA256.X86KeySetup
 import Proofs.BlsFp12Conjugate.X86Copy
-import Proofs.BlsFp12CyclotomicPow.ARMZeroSeedMemory
 import Proofs.HKDFSHA256.X86ExpandSeedCode
 
 set_option autoImplicit false
@@ -16,7 +17,6 @@ open Crypto.Poly1305.X86_64 (execute_append loadWord saveWord)
 open Crypto.BlsFp12Conjugate (copiedRegion copyWords source_word)
 open Crypto.BlsFp12Conjugate.X86_64 (src dst)
 open Crypto.HMACSHA256.ARM64 (writeWords)
-open Crypto.BlsFp12CyclotomicPow.ARM64 (initializeOne)
 
 theorem copy_one_effect (s : Cpu) (i : Nat) (live : s.ms = none) :
     let off := BitVec.ofNat 64 (8 * i)
