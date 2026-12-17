@@ -1586,15 +1586,17 @@ LOCAL_FUNCTION crypto_bls_g2_uncompress
     test    %rax, %rax
     jnz     8f
     C2      crypto_bls_fp2_sign_bit, %rsp, HU_Y, %rsp, HU_BIT
-    mov     %r12d, %eax
-    shr     $5, %eax
-    and     $1, %eax
-    cmp     HU_BIT(%rsp), %rax
-    je      3f
-    C2      crypto_bls_fp2_neg_legacy, %rsp, HU_Y, %rsp, HU_Y
-3:  SET_ONE %rsp, HU_Z
+    /* All rejection paths are complete. Keep the root on the stack so that
+       negation reads and writes disjoint regions. */
+    SET_ONE %rsp, HU_Z
     ZERO    %rsp, HU_Z + 48, 48
     COPY    %rbp, 0, %rsp, HU_X, 288
+    mov     %r12d, %eax
+    shr     $5, %rax
+    and     $1, %eax
+    cmp     HU_BIT(%rsp), %rax
+    je      9f
+    C2      crypto_bls_fp2_neg, %rsp, HU_Y, %rbp, HU_Y
 9:  mov     $CRYPTO_OK, %eax
     LEAVE   HU_SIZE
 8:  mov     $CRYPTO_INVALID_ENCODING, %eax

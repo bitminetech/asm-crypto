@@ -2821,21 +2821,23 @@ LOCAL_FUNCTION crypto_bls_g2_uncompress
     F2SQR   sp, HU_Z, sp, HU_X  /* x^3 + 4 (1 + u) */
     F2MUL   sp, HU_RHS, sp, HU_Z, sp, HU_X
     adr     x1, 901f
-    add     x0, sp, #HU_RHS
+    mov     x0, sp
+    add     x0, x0, #HU_RHS
     add     x2, sp, #HU_Z
-    nop                               /* Preserve the following linked code offsets. */
     bl      crypto_bls_fp2_add
     C2      crypto_bls_fp2_sqrt, sp, HU_Z, sp, HU_Y
     cbnz    x0, 8f
     C2      crypto_bls_fp2_sign_bit, sp, HU_Y, sp, HU_BIT
+    /* All rejection paths are complete. Keep the root on the stack so that
+       negation reads and writes disjoint regions. */
+    SET_ONE sp, HU_Z
+    ZERO    sp, HU_Z + 48, 48
+    COPY    x20, 0, sp, HU_X, 288
     ldr     x9, [sp, #HU_BIT]
     ubfx    w10, w21, #5, #1
     cmp     x9, x10
-    b.eq    3f
-    C2      crypto_bls_fp2_neg_legacy, sp, HU_Y, sp, HU_Y
-3:  SET_ONE sp, HU_Z
-    ZERO    sp, HU_Z + 48, 48
-    COPY    x20, 0, sp, HU_X, 288
+    b.eq    9f
+    C2      crypto_bls_fp2_neg, sp, HU_Y, x20, HU_Y
 9:  mov     x0, #CRYPTO_OK
     LEAVE   0, HU_SIZE
 8:  mov     x0, #CRYPTO_INVALID_ENCODING

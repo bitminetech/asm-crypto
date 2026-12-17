@@ -1767,7 +1767,20 @@ LOCAL_FUNCTION crypto_bls_g2_uncompress
     beqz    t0, 2f
     li      t0, 0xC0                        # infinity: 0xC0, then 95 zero bytes
     bne     s3, t0, 8f
-    TAIL_ZERO s1, 96
+    # The input is 8-byte aligned. Ignore the checked header byte while
+    # accumulating bytes 1 through 95 with aligned word and doubleword loads.
+    .option push
+    .option norvc
+    lwu     t0, 0(s1)
+    srli    t0, t0, 8
+    lwu     t1, 4(s1)
+    slli    t1, t1, 24
+    or      t0, t0, t1
+    .irp i, 8, 16, 24, 32, 40, 48, 56, 64, 72, 80, 88
+    ld      t1, \i(s1)
+    or      t0, t0, t1
+    .endr
+    .option pop
     bnez    t0, 8f
     SET_ONE s2, 0
     ZERO    s2, 48, 48
@@ -1791,14 +1804,16 @@ LOCAL_FUNCTION crypto_bls_g2_uncompress
     C2      crypto_bls_fp2_sqrt, sp, HU_Z, sp, HU_Y
     bnez    a0, 8f
     C2      crypto_bls_fp2_sign_bit, sp, HU_Y, sp, HU_BIT
-    ld      t0, HU_BIT(sp)
-    srli    t1, s3, 5
-    andi    t1, t1, 1
-    beq     t0, t1, 3f
-    C2      crypto_bls_fp2_neg_legacy, sp, HU_Y, sp, HU_Y
-3:  SET_ONE sp, HU_Z
+    /* All rejection paths are complete. Keep the root on the stack so that
+       negation reads and writes disjoint regions. */
+    SET_ONE sp, HU_Z
     ZERO    sp, HU_Z + 48, 48
     COPY    s2, 0, sp, HU_X, 288
+    ld      t0, HU_BIT(sp)
+    srli    a1, s3, 5
+    andi    a1, a1, 1
+    beq     t0, a1, 9f
+    C2      crypto_bls_fp2_neg, sp, HU_Y, s2, HU_Y
 9:  li      a0, CRYPTO_OK
     LEAVE   HU_SIZE
 8:  li      a0, CRYPTO_INVALID_ENCODING
