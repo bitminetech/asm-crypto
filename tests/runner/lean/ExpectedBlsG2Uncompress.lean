@@ -1,3 +1,4 @@
+import Proofs.BlsG2Uncompress.RISCVImageEqual
 import Proofs.BlsG2Uncompress.ARMImageEqual
 import Lean.Util.CollectAxioms
 
@@ -66,3 +67,60 @@ run_cmd do
     logInfo m!"FPCR FRAME PASS {frame}: {used}"
 
 end Expected.BlsG2Uncompress.ARM64
+
+namespace Expected.BlsG2Uncompress.RISCV64
+
+open Crypto.Baseline
+open Crypto.RISCV64 (Addr CPU Access memoryEvent)
+open Crypto.BlsG2Uncompress Crypto.BlsG2Uncompress.RISCV64
+
+def specification : Crypto.HMACSHA256.BorrowedNative where
+  State := CPU
+  Event := List Access
+  Call := Invocation
+  Environment := Invocation.Environment
+  Profile := fun _ => List Access → Nat
+  scope := fun {base} c => scope base c.cpu
+  accesses := List.map memoryEvent
+  environmentAccess env := env.event
+  permittedEnvironment env := env.permitted
+  result := ImageResult
+  stepBound := fun _ => instructionBound
+  scheduled := SailExecution
+  costed := fun c env profile events out cost =>
+    SailExecution c env events out ∧ cost = (events.map profile).sum
+  samePublic := fun a b => PairedInput a.cpu b.cpu
+
+example : Stateless.Equal specification.requirements := image.equal
+example : instructionBound = 1300 + (400 + (parseLimit + 100)) + (400 + (curveLimit + 100)) +
+    (400 + (curveLimit + (5 + Crypto.BlsFp2SignBit.RISCV64.StandardCall.stepBound) + 200 + 320 + 280)) := by unfold instructionBound finiteBound; rfl
+example (s : CPU) : (callerInput s).base = s.reg 10#5 := rfl
+example (s : CPU) : (callerInput s).bytes = 96 := rfl
+example (s : CPU) : (callerOutput s).base = s.reg 11#5 := rfl
+example (s : CPU) : (callerOutput s).bytes = 288 := rfl
+example (s : CPU) : (callerStack s).bytes = 1936 := rfl
+example (b : Vector UInt8 96) :
+    reference b = (EthLib.Cryptography.Bls.G2.uncompress b).toOption.map encodePoint := rfl
+
+example {base : Addr} (c : Invocation base) (out : CPU) (h : ImageResult c out) :
+    out.reg 10#5 = (if (reference (callerBytes c.cpu)).isSome then 0 else 10) ∧
+    out.pc = c.cpu.reg 1#5 ∧ out.reg 2#5 = c.cpu.reg 2#5 ∧
+    (∀ i : Fin 13, out.reg (Crypto.HMACSHA256.RISCV64.frameSlot i.val).register =
+      c.cpu.reg (Crypto.HMACSHA256.RISCV64.frameSlot i.val).register) ∧
+    out.reg 3#5 = c.cpu.reg 3#5 ∧ out.reg 4#5 = c.cpu.reg 4#5 ∧
+    (∀ p, reference (callerBytes c.cpu) = some p → Crypto.BlsG2Double.readPoint out.mem (c.cpu.reg 11#5) = p) ∧
+    (reference (callerBytes c.cpu) = none →
+      ∀ p, (callerOutput c.cpu).Contains p → out.mem.cells p = c.cpu.mem.cells p) :=
+  ⟨h.result.status, h.returned, h.result.stack, h.abi.saved, h.fixed 3#5 (by decide), h.fixed 4#5 (by decide),
+    h.result.coordinates, h.rollback⟩
+
+open Lean Elab Command in
+run_cmd do
+  let name := ``Crypto.BlsG2Uncompress.RISCV64.image.equal
+  let axioms ← collectAxioms name
+  let allowed := #[``propext, ``Classical.choice, ``Quot.sound]
+  let forbidden := axioms.filter fun n => !allowed.contains n
+  unless forbidden.isEmpty do throwError "Forbidden axioms in {name}: {forbidden}"
+  logInfo m!"AXIOMS PASS {name}: {axioms}"
+
+end Expected.BlsG2Uncompress.RISCV64
