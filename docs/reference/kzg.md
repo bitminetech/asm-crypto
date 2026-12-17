@@ -145,13 +145,16 @@ crypto_kzg_blob_to_kzg_commitment(settings, blob, scratch, commitment) -> status
 ### Returns
 
 - `CRYPTO_OK`: `commitment` holds the commitment.
-- `CRYPTO_BUFFER_TOO_SMALL`: `scratch` holds fewer than `CRYPTO_KZG_SCRATCH` bytes. Nothing is written.
-- `CRYPTO_INVALID_ENCODING`: a field element of the blob is r or more (`blobToPolynomial`). Nothing is written.
+- `CRYPTO_BUFFER_TOO_SMALL`: `scratch` holds fewer than `CRYPTO_KZG_SCRATCH` bytes. The output and scratch stay unchanged.
+- `CRYPTO_INVALID_ENCODING`: a field element of the blob is r or more (`blobToPolynomial`). The output stays unchanged. Scratch may contain a parsed prefix.
 
 ### Caller must
 
 - Pass a `settings` that `crypto_kzg_trusted_setup_of_bytes` wrote.
-- Set the `size` field of `scratch` to its buffer size.
+- Keep the 4096 bit-reversed Lagrange points in canonical, on-curve projective form.
+- Supply 1198368 readable settings bytes, 131072 readable blob bytes and 48 writable commitment bytes. Align settings, scratch and commitment to 8 bytes.
+- Supply at least the 8-byte scratch header. Set its little-endian size to the independently established accessible extent, including the header.
+- Treat the blob, addresses, profile, return link, read-only mapping and capacity as public. Protect temporary storage and control disclosure of the result and invocation timing.
 - Keep `scratch` and `commitment` apart from each other and from the inputs.
 
 ### Function does
@@ -169,7 +172,8 @@ crypto_kzg_blob_to_kzg_commitment(settings, blob, scratch, commitment) -> status
 
 ### Limits
 
-- Stack: 1552 bytes on x86-64 (return address included), 1616 bytes on ARM64, 1728 bytes on RISC-V, callees included.
+- Stack: 1560 bytes on x86-64 (return address included), 1616 bytes on ARM64, 1728 bytes on RISC-V, callees included.
+- Sufficient scratch is 2097152 bytes. The instruction bounds including callees are 8164870295 on x86-64, 3705849710 on ARM64 and 7011819500 on RISC-V.
 
 ### ABI
 
@@ -177,6 +181,12 @@ crypto_kzg_blob_to_kzg_commitment(settings, blob, scratch, commitment) -> status
 - Symbol: `crypto_kzg_blob_to_kzg_commitment` (`_crypto_kzg_blob_to_kzg_commitment` on macOS).
 - Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
 - Argument order: `settings`, `blob`, `scratch`, `commitment`.
+
+### Proofs
+
+The [equal declarations](../../lean/Proofs/KzgBlobToKzgCommitmentEqual.lean) and [expected statements](../../tests/runner/lean/ExpectedKzgBlobToKzgCommitment.lean) cover all seven targets and six accelerated profiles against the pinned EthLib [blobToKzgCommitment](../../lean/Imports/ethlib/EthLib/Cryptography/Kzg/Core.lean). The external caller establishes the memory, setup and ABI conditions above. Concurrent calls may share immutable inputs. Each call owns its scratch, output and stack until return. The instruction and address traces depend only on the public inputs under the target timing model.
+
+The [artifact check](../../tests/runner/check_kzg_blob_to_kzg_commitment_linked_images.py) binds the wrapper, parser, linear combination, compression and their transitive dependencies. The loader preserves the checked code, call targets, constants and RISC-V fetch suffix.
 
 ## Function `crypto_kzg_compute_kzg_proof`
 

@@ -3802,6 +3802,38 @@ jobs:
           name: kzg-compute-challenge-equal-checked
           path: checked/checked-equal-kzg-compute-challenge.json
 
+      - name: Validate KZG blob commitment on all thirteen profiles
+        if: >-
+          matrix.shard == 1 &&
+          (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'kzg-blob-to-kzg-commitment-proofs'))
+        env:
+          SOURCE_DATE_EPOCH: "0"
+          LEAN_NUM_THREADS: "2"
+          EXPECTED_MANIFEST_B64: ${{ vars.KZG_BLOB_TO_KZG_COMMITMENT_EXPECTED_MANIFEST_B64 }}
+          EXPECTED_MANIFEST_SHA256: ${{ vars.KZG_BLOB_TO_KZG_COMMITMENT_EXPECTED_MANIFEST_SHA256 }}
+        run: |
+          ulimit -s 524288
+          export PATH="/usr/lib/llvm-18/bin:$PATH"
+          sudo apt-get update
+          sudo apt-get install -y clang-18 llvm-18 lld-18 qemu-user
+          python3 -I trusted/tests/runner/check_kzg_blob_to_kzg_commitment_vectors.py --build build --reference-input proof-downloads/kzg-blob-to-kzg-commitment-proof-checks/kzg-blob-to-kzg-commitment-inputs.bin > "$RUNNER_TEMP/kzg-blob-to-kzg-commitment-direct.log"
+          cmp "$RUNNER_TEMP/kzg-blob-to-kzg-commitment-direct.log" proof-downloads/kzg-blob-to-kzg-commitment-proof-checks/kzg-blob-to-kzg-commitment-direct.log
+          export PATH="$RUNNER_TEMP/pinned-lean/bin:$PATH"
+          python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/kzg-blob-to-kzg-commitment-expected.json"
+          python3 -I trusted/tests/runner/hmac_equal.py verify --kzg-blob-to-kzg-commitment \
+            --candidate candidate --evidence proof-downloads/kzg-blob-to-kzg-commitment-proof-checks --build build \
+            --trusted-manifest "$RUNNER_TEMP/kzg-blob-to-kzg-commitment-expected.json" \
+            --trusted-sha256 "$EXPECTED_MANIFEST_SHA256" \
+            --output checked/checked-equal-kzg-blob-to-kzg-commitment.json
+      - name: Publish KZG blob commitment technical receipt
+        if: >-
+          matrix.shard == 1 &&
+          (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'kzg-blob-to-kzg-commitment-proofs'))
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: kzg-blob-to-kzg-commitment-equal-checked
+          path: checked/checked-equal-kzg-blob-to-kzg-commitment.json
+
       - name: Validate KZG compute cells on all thirteen profiles
         if: >-
           matrix.shard == 1 &&

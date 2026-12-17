@@ -268,6 +268,12 @@ RECIPES = {
         "tests/runner/lean/KzgComputeChallengeVectors.lean",
         "tests/runner/lean/CheckKzgComputeChallenge.lean",
     ),
+    "kzg-blob-to-kzg-commitment": (
+        "Proofs.KzgBlobToKzgCommitmentEqual",
+        "tests/runner/lean/ExpectedKzgBlobToKzgCommitment.lean",
+        "tests/runner/lean/KzgBlobToKzgCommitmentVectors.lean",
+        "tests/runner/lean/CheckKzgBlobToKzgCommitment.lean",
+    ),
     "kzg-compute-cells": (
         "Proofs.KzgComputeCellsEqual",
         "tests/runner/lean/ExpectedKzgComputeCells.lean",

@@ -21348,6 +21348,216 @@
     ],
     "riscv64_sail": "Crypto.Kzg.ComputeChallenge.RISCV64.Execution"
   },
+  "kzg_blob_to_kzg_commitment_equal": {
+    "proof_id": "equal",
+    "targets": {
+      "linux-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_kzg_blob_to_kzg_commitment"
+        ],
+        "statement_modules": {
+          "crypto_kzg_blob_to_kzg_commitment": "lean/Proofs/KzgBlobToKzgCommitment/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_kzg_blob_to_kzg_commitment": "Crypto.Kzg.BlobToKzgCommitment.ARM64.kzg_blob_to_kzg_commitment.equal"
+        },
+        "stack_bytes": 1616,
+        "step_bound": 3705849710
+      },
+      "linux-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_kzg_blob_to_kzg_commitment"
+        ],
+        "statement_modules": {
+          "crypto_kzg_blob_to_kzg_commitment": "lean/Proofs/KzgBlobToKzgCommitment/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_kzg_blob_to_kzg_commitment": "Crypto.Kzg.BlobToKzgCommitment.X86_64.kzg_blob_to_kzg_commitment.equal"
+        },
+        "stack_bytes": 1560,
+        "step_bound": 8164870295
+      },
+      "linux-riscv64": {
+        "abi": "RV64GC LP64D",
+        "entries": [
+          "crypto_kzg_blob_to_kzg_commitment"
+        ],
+        "statement_modules": {
+          "crypto_kzg_blob_to_kzg_commitment": "lean/Proofs/KzgBlobToKzgCommitment/RISCVEqual.lean"
+        },
+        "theorems": {
+          "crypto_kzg_blob_to_kzg_commitment": "Crypto.Kzg.BlobToKzgCommitment.RISCV64.kzg_blob_to_kzg_commitment.equal"
+        },
+        "compressed_return_fetch_suffix_hex": "1300",
+        "stack_bytes": 1728,
+        "step_bound": 7011819500
+      },
+      "windows-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_kzg_blob_to_kzg_commitment"
+        ],
+        "statement_modules": {
+          "crypto_kzg_blob_to_kzg_commitment": "lean/Proofs/KzgBlobToKzgCommitment/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_kzg_blob_to_kzg_commitment": "Crypto.Kzg.BlobToKzgCommitment.ARM64.kzg_blob_to_kzg_commitment.equal"
+        },
+        "stack_bytes": 1616,
+        "step_bound": 3705849710
+      },
+      "windows-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_kzg_blob_to_kzg_commitment"
+        ],
+        "statement_modules": {
+          "crypto_kzg_blob_to_kzg_commitment": "lean/Proofs/KzgBlobToKzgCommitment/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_kzg_blob_to_kzg_commitment": "Crypto.Kzg.BlobToKzgCommitment.X86_64.kzg_blob_to_kzg_commitment.equal"
+        },
+        "stack_bytes": 1560,
+        "step_bound": 8164870295
+      },
+      "macos-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_kzg_blob_to_kzg_commitment"
+        ],
+        "statement_modules": {
+          "crypto_kzg_blob_to_kzg_commitment": "lean/Proofs/KzgBlobToKzgCommitment/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_kzg_blob_to_kzg_commitment": "Crypto.Kzg.BlobToKzgCommitment.ARM64.kzg_blob_to_kzg_commitment.equal"
+        },
+        "stack_bytes": 1616,
+        "step_bound": 3705849710
+      },
+      "macos-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_kzg_blob_to_kzg_commitment"
+        ],
+        "statement_modules": {
+          "crypto_kzg_blob_to_kzg_commitment": "lean/Proofs/KzgBlobToKzgCommitment/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_kzg_blob_to_kzg_commitment": "Crypto.Kzg.BlobToKzgCommitment.X86_64.kzg_blob_to_kzg_commitment.equal"
+        },
+        "stack_bytes": 1560,
+        "step_bound": 8164870295
+      },
+      "linux-arm64-sha": {
+        "abi": "AAPCS64 accelerated",
+        "entries": [
+          "crypto_kzg_blob_to_kzg_commitment"
+        ],
+        "statement_modules": {
+          "crypto_kzg_blob_to_kzg_commitment": "lean/Proofs/KzgBlobToKzgCommitment/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_kzg_blob_to_kzg_commitment": "Crypto.Kzg.BlobToKzgCommitment.ARM64.kzg_blob_to_kzg_commitment.equal"
+        },
+        "stack_bytes": 1616,
+        "step_bound": 3705849710
+      },
+      "linux-x86_64-sha": {
+        "abi": "System V AMD64 accelerated",
+        "entries": [
+          "crypto_kzg_blob_to_kzg_commitment"
+        ],
+        "statement_modules": {
+          "crypto_kzg_blob_to_kzg_commitment": "lean/Proofs/KzgBlobToKzgCommitment/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_kzg_blob_to_kzg_commitment": "Crypto.Kzg.BlobToKzgCommitment.X86_64.kzg_blob_to_kzg_commitment.equal"
+        },
+        "stack_bytes": 1560,
+        "step_bound": 8164870295
+      },
+      "windows-arm64-sha": {
+        "abi": "AAPCS64 accelerated",
+        "entries": [
+          "crypto_kzg_blob_to_kzg_commitment"
+        ],
+        "statement_modules": {
+          "crypto_kzg_blob_to_kzg_commitment": "lean/Proofs/KzgBlobToKzgCommitment/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_kzg_blob_to_kzg_commitment": "Crypto.Kzg.BlobToKzgCommitment.ARM64.kzg_blob_to_kzg_commitment.equal"
+        },
+        "stack_bytes": 1616,
+        "step_bound": 3705849710
+      },
+      "windows-x86_64-sha": {
+        "abi": "System V AMD64 accelerated",
+        "entries": [
+          "crypto_kzg_blob_to_kzg_commitment"
+        ],
+        "statement_modules": {
+          "crypto_kzg_blob_to_kzg_commitment": "lean/Proofs/KzgBlobToKzgCommitment/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_kzg_blob_to_kzg_commitment": "Crypto.Kzg.BlobToKzgCommitment.X86_64.kzg_blob_to_kzg_commitment.equal"
+        },
+        "stack_bytes": 1560,
+        "step_bound": 8164870295
+      },
+      "macos-arm64-sha": {
+        "abi": "AAPCS64 accelerated",
+        "entries": [
+          "crypto_kzg_blob_to_kzg_commitment"
+        ],
+        "statement_modules": {
+          "crypto_kzg_blob_to_kzg_commitment": "lean/Proofs/KzgBlobToKzgCommitment/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_kzg_blob_to_kzg_commitment": "Crypto.Kzg.BlobToKzgCommitment.ARM64.kzg_blob_to_kzg_commitment.equal"
+        },
+        "stack_bytes": 1616,
+        "step_bound": 3705849710
+      },
+      "macos-x86_64-sha": {
+        "abi": "System V AMD64 accelerated",
+        "entries": [
+          "crypto_kzg_blob_to_kzg_commitment"
+        ],
+        "statement_modules": {
+          "crypto_kzg_blob_to_kzg_commitment": "lean/Proofs/KzgBlobToKzgCommitment/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_kzg_blob_to_kzg_commitment": "Crypto.Kzg.BlobToKzgCommitment.X86_64.kzg_blob_to_kzg_commitment.equal"
+        },
+        "stack_bytes": 1560,
+        "step_bound": 8164870295
+      }
+    },
+    "reference": {
+      "entry": "Crypto.Kzg.BlobToKzgCommitment.reference",
+      "modules": [
+        "lean/Reference/KzgBlobToKzgCommitment.lean",
+        "lean/Imports/ethlib/EthLib/Cryptography/Kzg/Core.lean"
+      ],
+      "upstream_entry": "EthLib.Cryptography.Kzg.blobToKzgCommitment",
+      "ethlib_commit": "784bccaf1632af158cbe8fd7c056137cfd6c47b8",
+      "word_layout": "The 1198368-byte settings start with 4096 canonical projective G1 triples in bit-reversed Lagrange order. The blob holds 4096 big-endian 32-byte field encodings. The 8-byte little-endian scratch header gives its accessible capacity. Success returns a 48-byte compressed G1 point."
+    },
+    "image": "lean/Models/KzgBlobToKzgCommitmentImage.lean",
+    "artifact_check": "tests/runner/check_kzg_blob_to_kzg_commitment_linked_images.py",
+    "vector_generator": "tests/runner/lean/KzgBlobToKzgCommitmentVectors.lean",
+    "runtime_binding": "The external caller establishes valid input extents, the trusted setup mapping, disjoint aligned writable regions, return linkage and stack. The loader preserves the wrapper, blob parser, G1 linear combination, compression, transitive callees, constants and fetch suffixes. Blob, capacity, addresses, immutable mapping, return link and profile are public.",
+    "expected_manifest_variable": "KZG_BLOB_TO_KZG_COMMITMENT_EXPECTED_MANIFEST_B64",
+    "expected_manifest_sha256_variable": "KZG_BLOB_TO_KZG_COMMITMENT_EXPECTED_MANIFEST_SHA256",
+    "checked_targets_evidence": "build/verification/checked-equal-kzg-blob-to-kzg-commitment.json",
+    "expected_statement": "tests/runner/lean/ExpectedKzgBlobToKzgCommitment.lean",
+    "arm64_fpcr": [
+      "Crypto.Kzg.BlobToKzgCommitment.ARM64.execution_framed"
+    ],
+    "riscv64_sail": "Crypto.Kzg.BlobToKzgCommitment.RISCV64.Execution"
+  },
   "kzg_compute_cells_equal": {
     "proof_id": "equal",
     "targets": {
