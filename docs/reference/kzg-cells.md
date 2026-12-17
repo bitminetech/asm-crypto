@@ -114,7 +114,7 @@ The [equal proofs](../../lean/Proofs/KzgComputeCellsEqual.lean) satisfy the [exp
 
 ## Function `crypto_kzg_compute_cells_and_kzg_proofs`
 
-Extends a blob, and writes its 128 cells and the proof of each cell (`computeCellsAndKzgProofs`).
+Extends a blob and writes its 128 cells and the proof of each cell (`computeCellsAndKzgProofs`).
 
 ### Signature
 
@@ -134,15 +134,16 @@ crypto_kzg_compute_cells_and_kzg_proofs(settings, blob, scratch, cells, proofs) 
 
 ### Returns
 
-- `CRYPTO_OK`: `cells` and `proofs` hold the cells and the proofs.
-- `CRYPTO_BUFFER_TOO_SMALL`: `scratch` holds fewer than `CRYPTO_KZG_SCRATCH` bytes. Nothing is written.
-- `CRYPTO_INVALID_ENCODING`: a field element of the blob is r or more. Nothing is written.
+- `CRYPTO_OK` writes the 128 cells and their proofs.
+- `CRYPTO_BUFFER_TOO_SMALL` leaves both outputs unchanged when the accessible scratch size is below 2097152 bytes.
+- `CRYPTO_INVALID_ENCODING` leaves both outputs unchanged when any blob field encoding is at least r. Scratch may contain the decoded prefix.
 
 ### Caller must
 
-- Pass a `settings` that `crypto_kzg_trusted_setup_of_bytes` wrote.
-- Set the `size` field of `scratch` to its buffer size.
-- Keep `scratch`, `cells` and `proofs` apart from each other and from the inputs.
+- Use a `settings` buffer from `crypto_kzg_trusted_setup_of_bytes` with the 4096 canonical on-curve monomial G1 points of the public trusted setup.
+- Supply readable inputs and independently sized writable buffers. Align settings, scratch, cells and proofs to eight bytes. Set the eight-byte little-endian scratch header to its actual accessible size, at least eight bytes.
+- Keep scratch and both outputs disjoint from one another, the inputs, stack and loaded image for the entire call.
+- Treat the setup, blob, capacity, buffer addresses, stack address, return link and target image as public. The caller controls preparation, timing and disclosure of outputs, status and temporary storage.
 
 ### Function does
 
@@ -153,14 +154,19 @@ crypto_kzg_compute_cells_and_kzg_proofs(settings, blob, scratch, cells, proofs) 
 
 ### Function never
 
-- Reads more than `settings`, `blob` and the `size` field of `scratch`.
+- Depends on previous output bytes, stack data or scratch bytes beyond the size header.
 - Writes more than `scratch`, `cells`, `proofs` and its own stack.
 - Keeps a pointer after it returns.
 - Makes an OS call.
 
+### Effects
+
+The synchronous call performs no callbacks or OS operations. It releases all borrows on return.
+
 ### Limits
 
-- Stack: 1616 bytes on x86-64 (return address included), 1712 bytes on ARM64, 1840 bytes on RISC-V, callees included.
+- The stack limit including callees is 2424 bytes on x86-64 including the incoming return address, 2560 bytes on ARM64 and 2704 bytes on RISC-V.
+- The modeled instruction bounds are 314202468011 on x86-64, 142341131812 on ARM64 and 269774903137 on RISC-V.
 
 ### ABI
 
@@ -168,6 +174,14 @@ crypto_kzg_compute_cells_and_kzg_proofs(settings, blob, scratch, cells, proofs) 
 - Symbol: `crypto_kzg_compute_cells_and_kzg_proofs` (`_crypto_kzg_compute_cells_and_kzg_proofs` on macOS).
 - Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
 - Argument order: `settings`, `blob`, `scratch`, `cells`, `proofs`.
+
+### Reference
+
+The [Lean reference](../../lean/Reference/KzgComputeCellsAndKzgProofs.lean) checks scratch capacity before applying EthLib’s [computeCellsAndKzgProofs](https://github.com/ethereum/EthLib/blob/784bccaf1632af158cbe8fd7c056137cfd6c47b8/EthLib/Cryptography/Kzg/Cells.lean#L229-L236) to the trusted setup and blob.
+
+### Proofs
+
+The [equal proofs](../../lean/Proofs/KzgComputeCellsAndKzgProofsEqual.lean) and [expected statements](../../tests/runner/lean/ExpectedKzgComputeCellsAndKzgProofs.lean) cover the seven targets and six accelerated profiles. The [linked image checks](../../tests/runner/check_kzg_compute_cells_and_kzg_proofs_linked_images.py) bind the wrapper, blob parser, coefficient transform, FK20 and their transitive callees. The loader supplies the checked bytes, relative placements, constants, execution permissions and RISC-V fetch suffix. The proofs use the baseline ISA timing models and permit only concurrent accesses consistent with the declared borrows.
 
 ## Function `crypto_kzg_verify_cell_kzg_proof_batch`
 
