@@ -5900,7 +5900,12 @@ FUNCTION crypto_kzg_compute_verify_cell_kzg_proof_batch_challenge
     mov     CRYPTO_KZG_LIST_COUNT(%rbp), %rcx       /* n */
     mov     %rcx, VQS_N(%rsp)
     add     %rcx, %rax
-    KZG_SCRATCH_CHECK %r15, %rax, 8f
+    /* Count complete 8192-byte blocks so the byte requirement cannot wrap. */
+    add     $(CRYPTO_KZG_SCRATCH >> 13), %rax
+    mov     (%r15), %rcx
+    shr     $13, %rcx
+    cmp     %rax, %rcx
+    jb      8f
     add     $8, %r15
     mov     VQS_N(%rsp), %rax
     cmp     %rax, CRYPTO_KZG_LIST_COUNT(%r12)
@@ -5971,16 +5976,17 @@ FUNCTION crypto_kzg_compute_verify_cell_kzg_proof_batch_challenge
     add     %r13, %rdi
     lea     971f(%rip), %rsi
     call    crypto_kzg_blob_to_poly
-    test    %eax, %eax
+    test    %rax, %rax
     jnz     9f
     addq    $1, VQS_I(%rsp)
     jmp     32b
 33: lea     VQ_REQ(%r15), %rdi
     mov     VQS_M(%rsp), %rsi
+    /* The cell loop exits with i = n. Keep both products register-only. */
+    imul    $2112, %rax, %rcx
+    imul    $48, %rsi, %rax
     lea     VQ_PTRS(%r15,%rsi,8), %rsi
     lea     VQ_FR(%r15), %rdx
-    imul    $48, CQ_M(%rdi), %rax
-    imul    $2112, CQ_N(%rdi), %rcx
     lea     112(%rax,%rcx), %rax
     mov     %rax, (%rsi)
     call    crypto_kzg_cell_challenge

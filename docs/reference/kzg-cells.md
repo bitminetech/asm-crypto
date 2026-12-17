@@ -337,35 +337,38 @@ crypto_kzg_compute_verify_cell_kzg_proof_batch_challenge(commitments, commitment
 ### Returns
 
 - `CRYPTO_OK`: `challenge` holds r.
-- `CRYPTO_BUFFER_TOO_SMALL`: `scratch` holds fewer than `CRYPTO_KZG_SCRATCH` + `CRYPTO_KZG_SCRATCH_PER_ENTRY` * (m + n) bytes, with m the `count` of `commitments` and n the `count` of `commitment_indices`. Nothing is written.
-- `CRYPTO_KZG_LENGTH_MISMATCH`: the `count` of `cell_indices`, of `cells` or of `proofs` differs from n. Nothing is written.
-- [`CRYPTO_KZG_INVALID_COMMITMENT`](kzg.md#constant-crypto_kzg_invalid_commitment): a commitment breaks its rule. Nothing is written.
-- `CRYPTO_KZG_COMMITMENT_INDEX`: a commitment index is m or more. Nothing is written.
-- `CRYPTO_KZG_CELL_INDEX`: a cell index is 128 or more. Nothing is written.
-- [`CRYPTO_KZG_INVALID_PROOF`](kzg.md#constant-crypto_kzg_invalid_proof): a proof breaks its rule. Nothing is written.
-- `CRYPTO_INVALID_ENCODING`: a field element of a cell is r or more. Nothing is written.
+- `CRYPTO_BUFFER_TOO_SMALL`: `scratch` holds fewer than `CRYPTO_KZG_SCRATCH` + `CRYPTO_KZG_SCRATCH_PER_ENTRY` * (m + n) bytes, with m the `count` of `commitments` and n the `count` of `commitment_indices`. The challenge is unchanged.
+- `CRYPTO_KZG_LENGTH_MISMATCH`: the `count` of `cell_indices`, of `cells` or of `proofs` differs from n. The challenge is unchanged.
+- [`CRYPTO_KZG_INVALID_COMMITMENT`](kzg.md#constant-crypto_kzg_invalid_commitment): a commitment breaks its rule. The challenge is unchanged.
+- `CRYPTO_KZG_COMMITMENT_INDEX`: a commitment index is m or more. The challenge is unchanged.
+- `CRYPTO_KZG_CELL_INDEX`: a cell index is 128 or more. The challenge is unchanged.
+- [`CRYPTO_KZG_INVALID_PROOF`](kzg.md#constant-crypto_kzg_invalid_proof): a proof breaks its rule. The challenge is unchanged.
+- `CRYPTO_INVALID_ENCODING`: a field element of a cell is r or more. The challenge is unchanged.
 
 ### Caller must
 
-- Pass valid lists. They are not checked.
+- Supply five well-formed lists with independently established accessible sizes. The commitment and proof encodings, cell values and indices may be invalid.
 - Set the `size` field of `scratch` to its buffer size.
-- Keep `scratch` and `challenge` apart from each other and from the inputs.
+- Keep `scratch` and `challenge` apart from one another, the inputs, stack, code and constants. Align all buffers and list parts to eight bytes.
+- Treat the lists, addresses, capacity, stack location, return link and selected image as public. The caller controls invocation timing and use of the result.
 
 ### Function does
 
+- Compares the number of complete 8192-byte blocks in `scratch` with 256 + m + n. A byte requirement above the u64 range always reports insufficient space.
+- Leaves scratch untouched on insufficient space and length mismatch. Later failures may leave intermediate values in scratch.
 - Checks `scratch` first, then the rules in the order of the Returns list, as `computeVerifyCellKzgProofBatchChallengeExport` does.
 - Computes SHA-256 of "RCKZGCBATCH__V1_" || I2OSP(4096, 8) || I2OSP(64, 8) || I2OSP(m, 8) || I2OSP(n, 8) || the commitments || for each cell k: I2OSP(commitment index, 8) || I2OSP(cell index, 8) || its 64 values || proof_k, takes it as a big-endian number mod r, and writes it as 32 big-endian bytes.
 
 ### Function never
 
-- Reads more than the list headers and their entries, and the `size` field of `scratch`.
+- Uses the initial contents of scratch beyond the `size` field or the initial contents of the output.
 - Writes more than `scratch`, `challenge` and its own stack.
 - Keeps a pointer after it returns.
 - Makes an OS call.
 
 ### Limits
 
-- Stack: 1968 bytes on x86-64 (return address included), 2112 bytes on ARM64, 2256 bytes on RISC-V, callees included.
+- Reserve 2656 stack bytes on x86-64 including the incoming return slot, 2832 bytes on ARM64 and 2992 bytes on RISC-V. The bounds include the calls to G1 validation. The x86-64 caller also supplies the seventh argument in the next eight bytes above the return slot.
 
 ### ABI
 
@@ -373,6 +376,10 @@ crypto_kzg_compute_verify_cell_kzg_proof_batch_challenge(commitments, commitment
 - Symbol: `crypto_kzg_compute_verify_cell_kzg_proof_batch_challenge` (`_crypto_kzg_compute_verify_cell_kzg_proof_batch_challenge` on macOS).
 - Convention: the core ABI for each ISA (ARCHITECTURE.md section 6). On x86-64, `challenge`, the seventh argument, is on the stack.
 - Argument order: `commitments`, `commitment_indices`, `cell_indices`, `cells`, `proofs`, `scratch`, `challenge`.
+
+### Reference
+
+The [Lean reference](../../lean/Reference/KzgComputeVerifyCellKzgProofBatchChallenge.lean) checks list lengths, indices, point encodings and cell encodings in [EthLib’s export order](https://github.com/ethereum/EthLib/blob/784bccaf1632af158cbe8fd7c056137cfd6c47b8/EthLib/Cryptography/Exports/Kzg.lean#L211-L247). It computes the challenge with [EthLib’s cell transcript](https://github.com/ethereum/EthLib/blob/784bccaf1632af158cbe8fd7c056137cfd6c47b8/EthLib/Cryptography/Kzg/Cells.lean#L239-L271).
 
 ## Function `crypto_kzg_fft`
 

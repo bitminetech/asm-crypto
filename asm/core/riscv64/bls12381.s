@@ -6176,7 +6176,12 @@ FUNCTION crypto_kzg_compute_verify_cell_kzg_proof_batch_challenge
     ld      s8, CRYPTO_KZG_LIST_COUNT(s1)   # m
     ld      s9, CRYPTO_KZG_LIST_COUNT(s2)   # n
     add     t2, s8, s9
-    KZG_SCRATCH_CHECK s6, t2, 8f
+    # Count complete 8192-byte blocks so the byte requirement cannot wrap.
+    mv      t0, t2
+    addi    t0, t0, (CRYPTO_KZG_SCRATCH >> 13)
+    ld      t1, 0(s6)
+    srli    t1, t1, 13
+    bltu    t1, t0, 8f
     addi    s6, s6, 8
     ld      t0, CRYPTO_KZG_LIST_COUNT(s3)
     bne     t0, s9, 4f

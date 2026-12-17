@@ -6957,7 +6957,12 @@ FUNCTION crypto_kzg_compute_verify_cell_kzg_proof_batch_challenge
     ldr     x26, [x19, #CRYPTO_KZG_LIST_COUNT]      /* m */
     ldr     x27, [x20, #CRYPTO_KZG_LIST_COUNT]      /* n */
     add     x9, x26, x27
-    KZG_SCRATCH_CHECK x24, x9, 8f
+    /* Count complete 8192-byte blocks so the byte requirement cannot wrap. */
+    add     x9, x9, #(CRYPTO_KZG_SCRATCH >> 13)
+    ldr     x10, [x24]
+    lsr     x10, x10, #13
+    cmp     x10, x9
+    b.lo    8f
     add     x24, x24, #8
     ldr     x9, [x21, #CRYPTO_KZG_LIST_COUNT]
     cmp     x9, x27
