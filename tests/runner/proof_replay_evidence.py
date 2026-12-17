@@ -575,6 +575,12 @@ RECIPES = {
         "tests/runner/lean/BlsG2InSubgroupVectors.lean",
         "tests/runner/lean/CheckBlsG2InSubgroup.lean",
     ),
+    "bls-g2-uncompress": (
+        "Proofs.BlsG2UncompressEqual",
+        "tests/runner/lean/ExpectedBlsG2Uncompress.lean",
+        "tests/runner/lean/BlsG2UncompressVectors.lean",
+        "tests/runner/lean/CheckBlsG2Uncompress.lean",
+    ),
     "bls-clear-cofactor": (
         "Proofs.BlsClearCofactorEqual",
         "tests/runner/lean/ExpectedBlsClearCofactorStandard.lean",

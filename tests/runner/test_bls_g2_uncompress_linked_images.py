@@ -86,10 +86,11 @@ def check_profile(build, target, receipt):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--build", type=Path, default=linked.ROOT / "build")
+    parser.add_argument("--source-root", type=Path, default=linked.ROOT)
     parser.add_argument("--artifacts", type=Path)
     args = parser.parse_args()
     reports = (json.loads(args.artifacts.read_text()) if args.artifacts else
-               linked.check(args.build, "llvm-nm", linked.ROOT))
+               linked.check(args.build, "llvm-nm", args.source_root))
     targets = ["linux-" + name for name in ("x86_64", "x86_64-sha", "arm64", "arm64-sha", "riscv64")]
     with ThreadPoolExecutor(max_workers=3) as pool:
         for line in pool.map(lambda t: check_profile(args.build, t, reports[t]), targets):
