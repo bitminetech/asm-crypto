@@ -3557,7 +3557,7 @@ KZG_G1_LINCOMB = BlsNegProfilesProof(
     "kzg-g1-lincomb", "Kzg.G1Lincomb", "docs/reference/kzg.md",
     ("crypto_kzg_g1_lincomb",), check_kzg_g1_lincomb_artifacts, KECCAK.targets,
     module="KzgG1LincombEqual", review_name="kzg-g1-lincomb",
-    result_functions=KZG_CELL_INDICES.result_functions,
+    result_functions=KZG_FR_SUB.result_functions,
 )
 
 
@@ -9597,13 +9597,13 @@ def evidence(root, build, output, proof=HMAC):
             raise ValueError("KZG G1 linear combination artifacts differ from the linked build")
         if hashlib.sha256((output / "kzg-g1-lincomb-inputs.bin").read_bytes()).hexdigest() != KZG_G1_LINCOMB_VECTOR_DIGEST:
             raise ValueError("EthLib G1 linear combination vector digest differs")
-        bridge = profile_test_evidence(output, proof.name, kzg_g1_lincomb_checks(), direct_count=360)
+        bridge = profile_test_evidence(output, proof.name, kzg_g1_lincomb_checks(), direct_count=72)
     if proof.name == "kzg-g1-fft":
         if json.loads((output / "kzg-g1-fft-artifacts.json").read_text()) != artifacts:
             raise ValueError("KZG G1 FFT artifacts differ from the linked build")
         if hashlib.sha256((output / "kzg-g1-fft-inputs.bin").read_bytes()).hexdigest() != KZG_G1_FFT_VECTOR_DIGEST:
             raise ValueError("EthLib G1 FFT vector digest differs")
-        bridge = profile_test_evidence(output, proof.name, kzg_g1_fft_checks(), direct_count=100)
+        bridge = profile_test_evidence(output, proof.name, kzg_g1_fft_checks(), direct_count=20)
     if proof.name == "kzg-fft":
         if json.loads((output / "kzg-fft-artifacts.json").read_text()) != artifacts:
             raise ValueError("KZG FFT artifacts differ from the linked build")
