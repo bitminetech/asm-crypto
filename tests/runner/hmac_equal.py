@@ -3462,7 +3462,7 @@ KZG_COMPUTE_VERIFY_CELL_KZG_PROOF_BATCH_CHALLENGE = BlsNegProfilesProof(
     "kzg-compute-verify-cell-kzg-proof-batch-challenge", "Kzg.ComputeVerifyCellKzgProofBatchChallenge", "docs/reference/kzg-cells.md",
     ("crypto_kzg_compute_verify_cell_kzg_proof_batch_challenge",), check_kzg_compute_verify_cell_kzg_proof_batch_challenge_artifacts, KECCAK.targets,
     module="KzgComputeVerifyCellKzgProofBatchChallengeEqual", review_name="kzg-compute-verify-cell-kzg-proof-batch-challenge",
-    result_functions=KZG_FR_SUB.result_functions,
+    result_functions=KZG_CELL_INDICES.result_functions,
 )
 
 
@@ -3709,7 +3709,7 @@ KZG_FK20 = BlsNegProfilesProof(
     "kzg-fk20", "Kzg.Fk20", "docs/reference/kzg-cells.md",
     ("crypto_kzg_fk20",), check_kzg_fk20_artifacts, KECCAK.targets,
     module="KzgFk20Equal", review_name="kzg-fk20",
-    result_functions=KZG_FR_SUB.result_functions,
+    result_functions=KZG_CELL_INDICES.result_functions,
 )
 
 

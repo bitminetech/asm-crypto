@@ -7,7 +7,7 @@ import sys
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from hmac_equal import KZG_COMPUTE_VERIFY_CELL_KZG_PROOF_BATCH_CHALLENGE, expected_statement
+from hmac_equal import KZG_COMPUTE_VERIFY_CELL_KZG_PROOF_BATCH_CHALLENGE, expected_statement, source_digest
 from hmac_equal import MODULAR_PROOFS, validate_kzg_compute_verify_cell_kzg_proof_batch_challenge_requirements
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -29,6 +29,11 @@ class KzgComputeVerifyCellKzgProofBatchChallengeRegistrationTests(unittest.TestC
         self.assertNotIn("if: vars.KZG_COMPUTE_VERIFY_CELL_KZG_PROOF_BATCH_CHALLENGE_EXPECTED_MANIFEST", pins)
         self.assertIn("hmac_equal.py verify --kzg-compute-verify-cell-kzg-proof-batch-challenge", pins)
         self.assertIn("name: kzg-compute-verify-cell-kzg-proof-batch-challenge-equal-checked", pins)
+
+    def test_documentation_pin(self):
+        proof = KZG_COMPUTE_VERIFY_CELL_KZG_PROOF_BATCH_CHALLENGE
+        digest = source_digest(ROOT, ROOT / proof.documentation, proof)
+        self.assertRegex(digest, r"^[0-9a-f]{64}$")
 
     def test_claim_matches_scope(self):
         scope = json.loads((ROOT / "lean/verification-scope.json").read_text())["kzg_compute_verify_cell_kzg_proof_batch_challenge_equal"]
