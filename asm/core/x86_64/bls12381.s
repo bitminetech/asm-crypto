@@ -561,7 +561,6 @@ END_FUNCTION crypto_bls_fp_sqrt
     .fill 0xcb, 1, 0x90  /* preserve retired parser layout */
 
 
-
 /* crypto_bls_fp_to_bytes(a, bytes): the 48 big-endian bytes of a (Fp.toBytesBE). */
 .set FT_N, 0
 .set FT_SIZE, 56
@@ -4607,199 +4606,215 @@ END_FUNCTION crypto_kzg_compute_challenge
 .endm
 
 /*
- * crypto_kzg_g1_lincomb(result, points, scalars, n, work): the sum of
- * scalars[j] times points[j] (g1LincombPoints), the point of G1.msm:
- * Pippenger's method with windows of c bits, from the top window down, the
- * point at infinity for n = 0 or all scalars 0. c is the width from 1 to 8
- * with the fewest additions, ceil(bits / c) (n + 2 (2^c - 1)), the smallest
- * on a tie; 8 for the 4096 points of a blob, the steps of G1.msm. n in rcx.
- * work holds 32 n + 37296 bytes: the values of the scalars, the 2^c buckets,
- * then the sum, the running sum and the partial sum.
+ * crypto_kzg_g1_lincomb(points, scalars, n, work, result) -> status.
+ * Eight-bit Pippenger windows in EthLib order. Work starts with its size,
+ * followed by 32*n scalar bytes and 258 points. Bucket zero receives
+ * each sum before it is copied back to the first operand.
  */
-.set LC_NW, 0
-.set LC_KK, 8
-.set LC_J, 16
-.set LC_SUM, 24
-.set LC_C, 32
-.set LC_SIZE, 40
+.macro LC_COPY src, dst
+    xor     %r9d, %r9d
+81: mov     (\src,%r9), %r10
+    mov     %r10, (\dst,%r9)
+    add     $(8), %r9
+    cmp     $(144), %r9
+    jb      81b
+.endm
+
+.macro LC_ADD
+    mov     %rdi, 16(%rsp)
+    mov     %r14, %rdx
+    CALL_GLOBAL crypto_bls_g1_add
+    mov     16(%rsp), %rdi
+    LC_COPY %r14, %rdi
+.endm
+
 LOCAL_FUNCTION crypto_kzg_g1_lincomb
-    ENTER   LC_SIZE
-    mov     %rdi, %rbx                      /* result */
-    mov     %rsi, %rbp                      /* points */
-    mov     %rdx, %r12                      /* scalars */
-    mov     %rcx, %r13                      /* n */
-    mov     %r8, %r14                       /* work: the values */
-    test    %r13, %r13
-    jz      8f
-    xor     %r15d, %r15d                    /* vals = the values of the scalars */
-1:  mov     %r15, %rdi
-    shl     $5, %rdi
-    lea     (%r14,%rdi), %rsi
-    add     %r12, %rdi
+    ENTER   40
+    mov     %r8, %rbx                       /* result */
+    mov     %rdi, %rbp                      /* points */
+    mov     (%rdx), %r12                    /* n */
+    lea     8(%rcx), %r13                   /* canonical scalars */
+    mov     %r12, %r9
+    shl     $5, %r9
+    lea     (%r13,%r9), %r14                /* temporary then buckets 1..255 */
+    add     $37160, %r9
+    mov     (%rcx), %r10
+    mov     $1, %eax
+    cmp     %r9, %r10
+    jb      99f
+    mov     %rsi, (%rsp)
+    lea     998f(%rip), %r11
+    LC_COPY %r11, %rbx
+    test    %r12, %r12
+    jz      98f
+    xor     %r15d, %r15d
+1:  mov     %r15, %r9
+    shl     $5, %r9
+    mov     (%rsp), %rdi
+    add     %r9, %rdi
+    lea     (%r13,%r9), %rsi
     call    crypto_kzg_fr_canonical
     add     $1, %r15
-    cmp     %r13, %r15
+    cmp     %r12, %r15
     jb      1b
-    xor     %r8d, %r8d                      /* msmMaxBits */
+    mov     $32, %r8d
+2:  sub     $1, %r8                         /* find the top nonzero byte */
     xor     %r15d, %r15d
-2:  mov     %r15, %r9
+3:  mov     %r15, %r9
     shl     $5, %r9
-    add     %r14, %r9
-    mov     $192, %r10d
-    mov     24(%r9), %rax
-    test    %rax, %rax
-    jnz     3f
-    mov     $128, %r10d
-    mov     16(%r9), %rax
-    test    %rax, %rax
-    jnz     3f
-    mov     $64, %r10d
-    mov     8(%r9), %rax
-    test    %rax, %rax
-    jnz     3f
-    xor     %r10d, %r10d
-    mov     (%r9), %rax
-    test    %rax, %rax
-    jz      4f
-3:  bsr     %rax, %rax
-    lea     1(%r10,%rax), %rax
-    cmp     %r8, %rax
-    cmova   %rax, %r8
-4:  add     $1, %r15
-    cmp     %r13, %r15
-    jb      2b
+    add     %r13, %r9
+    movzbl  (%r9,%r8), %r10d
+    test    %r10, %r10
+    jnz     4f
+    add     $1, %r15
+    cmp     %r12, %r15
+    jb      3b
     test    %r8, %r8
-    jz      8f
-    mov     $-1, %r10                       /* c: the fewest additions, ceil(bits / c) (n + 2 (2^c - 1)) */
-    xor     %r11d, %r11d
-    mov     $1, %ecx
-60: lea     -1(%r8,%rcx), %rax
-    xor     %edx, %edx
-    div     %rcx
-    mov     $1, %edx
-    shl     %cl, %rdx
-    sub     $1, %rdx
-    add     %rdx, %rdx
-    add     %r13, %rdx
-    imul    %rdx, %rax
-    cmp     %r10, %rax
-    jae     61f
-    mov     %rax, %r10
-    mov     %rcx, %r11
-61: add     $1, %rcx
-    cmp     $8, %rcx
-    jbe     60b
-    mov     %r11, LC_C(%rsp)
-    lea     -1(%r8,%r11), %rax              /* nW = ceil(bits / c) */
-    xor     %edx, %edx
-    div     %r11
-    mov     %rax, LC_NW(%rsp)
-    mov     %r13, %r15                      /* the buckets */
-    shl     $5, %r15
-    add     %r14, %r15
-    lea     256*BLS_G1(%r15), %rsi          /* the sum, then the running and partial sums */
-    mov     %rsi, LC_SUM(%rsp)
-    G1_ZERO %rsi, 0
-    movq    $0, LC_KK(%rsp)
-5:  mov     LC_C(%rsp), %rcx                /* buckets 1 to 2^c - 1 at infinity */
-    mov     $1, %eax
-    shl     %cl, %rax
-    mov     %rax, LC_J(%rsp)
-    mov     $1, %edi
-6:  imul    $BLS_G1, %rdi, %rsi
-    add     %r15, %rsi
-    G1_ZERO %rsi, 0
-    add     $1, %rdi
-    cmp     LC_J(%rsp), %rdi
-    jb      6b
-    movq    $0, LC_J(%rsp)                  /* msmBuckets */
-7:  mov     LC_J(%rsp), %rax
-    mov     LC_NW(%rsp), %rcx               /* k = nW - 1 - kk */
-    sub     LC_KK(%rsp), %rcx
-    sub     $1, %rcx
-    shl     $5, %rax
-    add     %r14, %rax
-    imul    LC_C(%rsp), %rcx                /* digit k of vals[j]: its bits from c k */
-    mov     %rcx, %rdx
-    shr     $6, %rdx
-    and     $63, %ecx
-    mov     (%rax,%rdx,8), %r9
-    shr     %cl, %r9
-    cmp     $3, %rdx
-    jae     74f
-    mov     %rcx, %r10
-    add     LC_C(%rsp), %r10
-    cmp     $64, %r10
-    jbe     74f
-    mov     8(%rax,%rdx,8), %r10            /* the bits from the next limb */
-    neg     %ecx
-    shl     %cl, %r10
-    or      %r10, %r9
-74: mov     LC_C(%rsp), %rcx
-    mov     $1, %eax
-    shl     %cl, %rax
-    sub     $1, %rax
-    and     %r9, %rax
-    test    %eax, %eax
-    jz      70f
-    imul    $BLS_G1, %rax, %rdi
-    add     %r15, %rdi
-    mov     %rdi, %rdx
-    imul    $BLS_G1, LC_J(%rsp), %rsi
-    add     %rbp, %rsi
-    CALL_GLOBAL crypto_bls_g1_add
-70: mov     LC_J(%rsp), %rax
-    add     $1, %rax
-    mov     %rax, LC_J(%rsp)
-    cmp     %r13, %rax
-    jb      7b
-    mov     LC_SUM(%rsp), %rsi              /* msmRunning: from bucket 2^c - 1 down to 1 */
-    G1_ZERO %rsi, BLS_G1
-    G1_ZERO %rsi, 2 * BLS_G1
-    mov     LC_C(%rsp), %rcx
-    mov     $1, %eax
-    shl     %cl, %rax
-    sub     $1, %rax
-    mov     %rax, LC_J(%rsp)
-71: mov     LC_SUM(%rsp), %rdi
-    add     $BLS_G1, %rdi
-    mov     %rdi, %rdx
-    imul    $BLS_G1, LC_J(%rsp), %rsi
-    add     %r15, %rsi
-    CALL_GLOBAL crypto_bls_g1_add           /* running += B_v */
-    mov     LC_SUM(%rsp), %rdi
-    lea     2*BLS_G1(%rdi), %rdx
-    lea     BLS_G1(%rdi), %rsi
-    mov     %rdx, %rdi
-    CALL_GLOBAL crypto_bls_g1_add           /* partial += running */
-    subq    $1, LC_J(%rsp)
-    jnz     71b
-    cmpq    $0, LC_KK(%rsp)                 /* msmCombine: c doublings, except for the first window */
-    je      73f
-    mov     LC_C(%rsp), %rax
-    mov     %rax, LC_J(%rsp)
-72: mov     LC_SUM(%rsp), %rdi
-    lea     BLS_G1(%rdi), %rsi
-    call    crypto_bls_g1_double
-    mov     LC_SUM(%rsp), %r8
-    COPY    %r8, 0, %r8, BLS_G1, 144
-    subq    $1, LC_J(%rsp)
-    jnz     72b
-73: mov     LC_SUM(%rsp), %rdi
-    lea     2*BLS_G1(%rdi), %rsi
-    mov     %rdi, %rdx
-    CALL_GLOBAL crypto_bls_g1_add
-    mov     LC_KK(%rsp), %rax
-    add     $1, %rax
-    mov     %rax, LC_KK(%rsp)
-    cmp     LC_NW(%rsp), %rax
+    jnz     2b
+    jmp     98f
+4:  mov     %r8, 8(%rsp)
+    mov     $1, %r15d                       /* initialise buckets and both sums */
+    lea     998f(%rip), %r11
+5:  mov     $144, %edi
+    imul    %r15, %rdi
+    add     %r14, %rdi
+    LC_COPY %r11, %rdi
+    add     $1, %r15
+    cmp     $258, %r15
     jb      5b
-    mov     LC_SUM(%rsp), %rsi
-    COPY    %rbx, 0, %rsi, 0, BLS_G1
-    LEAVE   LC_SIZE
-8:  G1_ZERO %rbx, 0
-    LEAVE   LC_SIZE
+    xor     %r15d, %r15d
+6:  mov     %r15, %r9                       /* msmBuckets */
+    shl     $5, %r9
+    add     %r13, %r9
+    mov     8(%rsp), %r8
+    movzbl  (%r9,%r8), %edi
+    test    %rdi, %rdi
+    jz      7f
+    mov     $144, %esi
+    imul    %rsi, %rdi
+    add     %r14, %rdi
+    imul    %r15, %rsi
+    add     %rbp, %rsi
+    LC_ADD
+7:  add     $1, %r15
+    cmp     %r12, %r15
+    jb      6b
+    mov     $255, %r15d
+8:  mov     $144, %esi                      /* msmRunning */
+    imul    %r15, %rsi
+    add     %r14, %rsi
+    lea     36864(%r14), %rdi
+    LC_ADD
+    lea     37008(%r14), %rdi
+    lea     36864(%r14), %rsi
+    LC_ADD
+    sub     $1, %r15
+    jnz     8b
+    mov     %rbx, %rdi                      /* msmCombine */
+    lea     37008(%r14), %rsi
+    LC_ADD
+    mov     8(%rsp), %r8
+    test    %r8, %r8
+    jz      98f
+    mov     $8, %r15d
+9:  mov     %rbx, %rdi
+    mov     %rbx, %rsi
+    LC_ADD
+    sub     $1, %r15
+    jnz     9b
+    mov     8(%rsp), %r8
+    sub     $1, %r8
+    jmp     4b
+98: xor     %eax, %eax
+99: LEAVE   40
 END_FUNCTION crypto_kzg_g1_lincomb
+
+/* Use the first word of the caller's workspace for n. */
+.macro KZG_LINCOMB
+    mov     %rcx, (%r8)
+    shl     $(5), %rcx
+    add     $(37160), %rcx
+    mov     %rcx, 8(%r8)
+    mov     %rdi, %r9
+    mov     %rsi, %rdi
+    mov     %rdx, %rsi
+    mov     %r8, %rdx
+    lea     8(%r8), %rcx
+    mov     %r9, %r8
+    call    crypto_kzg_g1_lincomb
+.endm
+
+/* crypto_kzg_blob_to_kzg_commitment(settings, blob, scratch, commitment) -> status: blobToKzgCommitment. */
+.set BC_POINT, 131072
+.set BC_WORK, 131216
+FUNCTION crypto_kzg_blob_to_kzg_commitment
+    ENTER   8
+    mov     %rdi, %rbx
+    mov     %rsi, %rbp
+    mov     %rdx, %r12
+    mov     %rcx, %r13
+    KZG_SCRATCH_CHECK %r12, $0, 8f
+    lea     8(%r12), %r14
+    mov     %r14, %rdx
+    mov     %rbp, %rdi
+    lea     973f(%rip), %rsi
+    call    crypto_kzg_blob_to_poly
+    test    %eax, %eax
+    jnz     9f
+    lea     BC_POINT(%r14), %rdi
+    lea     CRYPTO_KZG_SETTINGS_G1_LAGRANGE(%rbx), %rsi
+    mov     %r14, %rdx
+    mov     $4096, %ecx
+    lea     BC_WORK(%r14), %r8
+    KZG_LINCOMB
+    G2      crypto_bls_g1_compress, %r14, BC_POINT, %r13, 0
+    mov     $CRYPTO_OK, %eax
+9:  LEAVE   8
+8:  mov     $CRYPTO_BUFFER_TOO_SMALL, %eax
+    LEAVE   8
+END_FUNCTION crypto_kzg_blob_to_kzg_commitment
+
+/* crypto_kzg_compute_cells_and_kzg_proofs(settings, blob, scratch, cells, proofs) -> status: computeCellsAndKzgProofs. */
+FUNCTION crypto_kzg_compute_cells_and_kzg_proofs
+    ENTER   8
+    mov     %rdi, %rbx
+    mov     %rsi, %rbp
+    mov     %rdx, %r12
+    mov     %rcx, %r13
+    mov     %r8, %r14
+    KZG_SCRATCH_CHECK %r12, $0, 8f
+    lea     8(%r12), %r15                   /* the polynomial, then the roots, then the work of crypto_kzg_fk20 */
+    mov     %r15, %rdx
+    mov     %rbp, %rdi
+    lea     973f(%rip), %rsi
+    call    crypto_kzg_blob_to_poly
+    test    %eax, %eax
+    jnz     9f
+    mov     %r15, %rdi
+    lea     131072(%r15), %rsi
+    call    crypto_kzg_eval_to_coeff
+    mov     %rbx, %rdi
+    mov     %r15, %rsi
+    lea     262144(%r15), %rdx
+    mov     %r13, %rcx
+    mov     %r14, %r8
+    call    crypto_kzg_fk20
+    mov     $CRYPTO_OK, %eax
+9:  LEAVE   8
+8:  mov     $CRYPTO_BUFFER_TOO_SMALL, %eax
+    LEAVE   8
+END_FUNCTION crypto_kzg_compute_cells_and_kzg_proofs
+
+    .p2align 3
+998:                                        /* G1.zero in Montgomery form */
+    .rept 2
+    .quad   0x760900000002FFFD, 0xEBF4000BC40C0002, 0x5F48985753C758BA
+    .quad   0x77CE585370525745, 0x5C071A97A256EC6D, 0x15F65EC3FA80E493
+    .endr
+    .quad   0, 0, 0, 0, 0, 0
+
+/* Preserve the checked displacements of the domain and quotient code. */
+    .space 928
 
 /* crypto_kzg_domain(domain): the bit-reversed 4096-th roots of unity (rootsOfUnityBrp 4096). */
 LOCAL_FUNCTION crypto_kzg_domain
@@ -5085,7 +5100,7 @@ LOCAL_FUNCTION crypto_kzg_proof_impl
     lea     PI_Q(%r13), %rdx
     mov     $4096, %ecx
     lea     PI_WORK(%r13), %r8
-    call    crypto_kzg_g1_lincomb
+    KZG_LINCOMB
     LEAVE   8
 END_FUNCTION crypto_kzg_proof_impl
 
@@ -5129,36 +5144,6 @@ LOCAL_FUNCTION crypto_kzg_verify_impl
 END_FUNCTION crypto_kzg_verify_impl
 
 /* ---------------------------------------------------------------- Blob functions (Core.lean) */
-
-/* crypto_kzg_blob_to_kzg_commitment(settings, blob, scratch, commitment) -> status: blobToKzgCommitment. */
-.set BC_POINT, 131072
-.set BC_WORK, 131216
-FUNCTION crypto_kzg_blob_to_kzg_commitment
-    ENTER   8
-    mov     %rdi, %rbx
-    mov     %rsi, %rbp
-    mov     %rdx, %r12
-    mov     %rcx, %r13
-    KZG_SCRATCH_CHECK %r12, $0, 8f
-    lea     8(%r12), %r14
-    mov     %r14, %rdx
-    mov     %rbp, %rdi
-    lea     973f(%rip), %rsi
-    call    crypto_kzg_blob_to_poly
-    test    %eax, %eax
-    jnz     9f
-    lea     BC_POINT(%r14), %rdi
-    lea     CRYPTO_KZG_SETTINGS_G1_LAGRANGE(%rbx), %rsi
-    mov     %r14, %rdx
-    mov     $4096, %ecx
-    lea     BC_WORK(%r14), %r8
-    call    crypto_kzg_g1_lincomb
-    G2      crypto_bls_g1_compress, %r14, BC_POINT, %r13, 0
-    mov     $CRYPTO_OK, %eax
-9:  LEAVE   8
-8:  mov     $CRYPTO_BUFFER_TOO_SMALL, %eax
-    LEAVE   8
-END_FUNCTION crypto_kzg_blob_to_kzg_commitment
 
 /* crypto_kzg_compute_kzg_proof(settings, blob, z, scratch, proof, y) -> status: computeKzgProof. */
 .set KP_Z, 131072
@@ -5533,7 +5518,7 @@ FUNCTION crypto_kzg_verify_blob_kzg_proof_batch
     mov     VBS_RP(%rsp), %rdx
     mov     %r13, %rcx
     mov     VBS_MSM(%rsp), %r8
-    call    crypto_kzg_g1_lincomb
+    KZG_LINCOMB
     movq    $0, VBS_I(%rsp)                      /* z_i r^i */
 33: mov     VBS_I(%rsp), %rax
     cmp     %r13, %rax
@@ -5553,7 +5538,7 @@ FUNCTION crypto_kzg_verify_blob_kzg_proof_batch
     mov     VBS_ZR(%rsp), %rdx
     mov     %r13, %rcx
     mov     VBS_MSM(%rsp), %r8
-    call    crypto_kzg_g1_lincomb
+    KZG_LINCOMB
     movq    $0, VBS_I(%rsp)                      /* C_i - [y_i] */
 35: mov     VBS_I(%rsp), %rax
     cmp     %r13, %rax
@@ -5581,7 +5566,7 @@ FUNCTION crypto_kzg_verify_blob_kzg_proof_batch
     mov     VBS_RP(%rsp), %rdx
     mov     %r13, %rcx
     mov     VBS_MSM(%rsp), %r8
-    call    crypto_kzg_g1_lincomb
+    KZG_LINCOMB
     lea     VBB_PAIRS(%r14), %r12           /* the pairs */
     movq    $2, (%r12)
     COPY    %r12, 8, %r14, VBB_L1, BLS_G1
@@ -5608,6 +5593,7 @@ FUNCTION crypto_kzg_verify_blob_kzg_proof_batch
 6:  mov     $CRYPTO_KZG_INVALID_PROOF, %eax
     LEAVE   VBS_SIZE
 END_FUNCTION crypto_kzg_verify_blob_kzg_proof_batch
+    .space 32  /* Keep the checked G1 FFT placement. */
 
 /* ---------------------------------------------------------------- Cells (Cells.lean, Fft.lean) */
 
@@ -5723,7 +5709,7 @@ LOCAL_FUNCTION crypto_kzg_fk20
     neg     %rcx
     add     $4096, %rcx
     lea     FK_MSM(%r12), %r8
-    call    crypto_kzg_g1_lincomb
+    KZG_LINCOMB
     add     $1, %r15
     cmp     $64, %r15
     jb      1b
@@ -5758,36 +5744,7 @@ LOCAL_FUNCTION crypto_kzg_fk20
     LEAVE   8
 END_FUNCTION crypto_kzg_fk20
 
-/* crypto_kzg_compute_cells_and_kzg_proofs(settings, blob, scratch, cells, proofs) -> status: computeCellsAndKzgProofs. */
-FUNCTION crypto_kzg_compute_cells_and_kzg_proofs
-    ENTER   8
-    mov     %rdi, %rbx
-    mov     %rsi, %rbp
-    mov     %rdx, %r12
-    mov     %rcx, %r13
-    mov     %r8, %r14
-    KZG_SCRATCH_CHECK %r12, $0, 8f
-    lea     8(%r12), %r15                   /* the polynomial, then the roots, then the work of crypto_kzg_fk20 */
-    mov     %r15, %rdx
-    mov     %rbp, %rdi
-    lea     973f(%rip), %rsi
-    call    crypto_kzg_blob_to_poly
-    test    %eax, %eax
-    jnz     9f
-    mov     %r15, %rdi
-    lea     131072(%r15), %rsi
-    call    crypto_kzg_eval_to_coeff
-    mov     %rbx, %rdi
-    mov     %r15, %rsi
-    lea     262144(%r15), %rdx
-    mov     %r13, %rcx
-    mov     %r14, %r8
-    call    crypto_kzg_fk20
-    mov     $CRYPTO_OK, %eax
-9:  LEAVE   8
-8:  mov     $CRYPTO_BUFFER_TOO_SMALL, %eax
-    LEAVE   8
-END_FUNCTION crypto_kzg_compute_cells_and_kzg_proofs
+    .space 128
 
 /*
  * crypto_kzg_cell_challenge(request, scratch, result) -> status: computeVerifyCellKzgProofBatchChallenge:
@@ -6046,7 +6003,6 @@ FUNCTION crypto_kzg_compute_verify_cell_kzg_proof_batch_challenge
     LEAVE   VQS_SIZE
 END_FUNCTION crypto_kzg_compute_verify_cell_kzg_proof_batch_challenge
 
-
 /*
  * crypto_kzg_verify_cell_kzg_proof_batch(settings, commitments, cell_indices,
  * cells, proofs, scratch, valid) -> status: verifyCellKzgProofBatch, then
@@ -6247,7 +6203,7 @@ FUNCTION crypto_kzg_verify_cell_kzg_proof_batch
     mov     VCS_RP(%rsp), %rdx
     mov     VCS_N(%rsp), %rcx
     mov     VCS_MSM(%rsp), %r8
-    call    crypto_kzg_g1_lincomb
+    KZG_LINCOMB
     mov     VCS_WT(%rsp), %rdi              /* weights[i] = the sum of r^k over the cells of commitment i */
     mov     VCS_M(%rsp), %rcx
     shl     $5, %rcx
@@ -6276,7 +6232,7 @@ FUNCTION crypto_kzg_verify_cell_kzg_proof_batch
     mov     VCS_WT(%rsp), %rdx
     mov     VCS_M(%rsp), %rcx
     mov     VCS_MSM(%rsp), %r8
-    call    crypto_kzg_g1_lincomb
+    KZG_LINCOMB
     mov     %r15, %rdi                      /* the domain: rootsOfUnityBrp 8192 */
     mov     %rdi, %rsi
     lea     974f(%rip), %rdi
@@ -6347,7 +6303,7 @@ FUNCTION crypto_kzg_verify_cell_kzg_proof_batch
     lea     VC_SUM(%r15), %rdx
     mov     $64, %ecx
     mov     VCS_MSM(%rsp), %r8
-    call    crypto_kzg_g1_lincomb
+    KZG_LINCOMB
     movq    $64, VC_E(%r15)                 /* r^k shift_k^64 */
     movq    $0, VC_E+8(%r15)
     movq    $0, VC_E+16(%r15)
@@ -6377,10 +6333,12 @@ FUNCTION crypto_kzg_verify_cell_kzg_proof_batch
     mov     VCS_WR(%rsp), %rdx
     mov     VCS_N(%rsp), %rcx
     mov     VCS_MSM(%rsp), %r8
-    call    crypto_kzg_g1_lincomb
+    KZG_LINCOMB
     lea     VC_PAIRS(%r15), %r12            /* the pairs: (LL, [s^64]), (RLC - RLI + RLP, -[1]) */
     movq    $2, (%r12)
-    COPY    %r12, 8, %r15, VC_LL, BLS_G1
+    lea     VC_LL(%r15), %rsi
+    lea     8(%r12), %rdi
+    LC_COPY %rsi, %rdi
     KZG_COPY_16 %r12, 152, %rbx, CRYPTO_KZG_SETTINGS_G2_MONOMIAL + 64 * BLS_G2, BLS_G2
     lea     VC_RLI(%r15), %rdi
     mov     %rdi, %rsi
@@ -6411,6 +6369,7 @@ FUNCTION crypto_kzg_verify_cell_kzg_proof_batch
 6:  mov     $CRYPTO_KZG_INVALID_PROOF, %eax
     jmp     9b
 END_FUNCTION crypto_kzg_verify_cell_kzg_proof_batch
+    .space 80  /* Keep the checked literal pool placement. */
 
 /*
  * crypto_kzg_recover_cells_and_kzg_proofs(settings, cell_indices, cells,
@@ -6864,7 +6823,6 @@ END_FUNCTION crypto_kzg_recover_cells_and_kzg_proofs
 932:
     .short  0, 0, 96, 2, 192, 4, 288, 1, 384, 3, 480, 5
     .p2align 3
-
 
 /* Select the result from the completed candidates, including exact aliases. */
 LOCAL_FUNCTION crypto_bls_g1_add_select

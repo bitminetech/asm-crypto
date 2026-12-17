@@ -538,7 +538,6 @@ END_FUNCTION crypto_bls_fp_sqrt
     .fill 54, 4, 0xd503201f  /* preserve retired parser layout */
 
 
-
 /* crypto_bls_fp_to_bytes(a, bytes): the 48 big-endian bytes of a (Fp.toBytesBE). */
 LOCAL_FUNCTION crypto_bls_fp_to_bytes
     ENTER   0, 48
@@ -5762,157 +5761,187 @@ END_FUNCTION crypto_kzg_compute_challenge
 .endm
 
 /*
- * crypto_kzg_g1_lincomb(result, points, scalars, n, work): the sum of
- * scalars[j] times points[j] (g1LincombPoints), the point of G1.msm:
- * Pippenger's method with windows of c bits, from the top window down, the
- * point at infinity for n = 0 or all scalars 0. c is the width from 1 to 8
- * with the fewest additions, ceil(bits / c) (n + 2 (2^c - 1)), the smallest
- * on a tie; 8 for the 4096 points of a blob, the steps of G1.msm. n in x3.
- * work holds 32 n + 37296 bytes: the values of the scalars, the 2^c buckets,
- * then the sum, the running sum and the partial sum.
+ * crypto_kzg_g1_lincomb(points, scalars, n, work, result) -> status.
+ * Eight-bit Pippenger windows in EthLib order. Work starts with its size,
+ * followed by 32*n scalar bytes and 258 points. Bucket zero receives
+ * each sum before it is copied back to the first operand.
  */
+.macro LC_COPY src, dst
+    mov     x9, #0
+81: ldr     x10, [\src, x9]
+    str     x10, [\dst, x9]
+    add     x9, x9, #8
+    cmp     x9, #144
+    b.lo    81b
+.endm
+
+.macro LC_ADD
+    mov     x26, x0
+    mov     x2, x23
+    CALL_GLOBAL crypto_bls_g1_add
+    LC_COPY x23, x26
+.endm
+
 LOCAL_FUNCTION crypto_kzg_g1_lincomb
     ENTER   0
-    mov     x19, x0                         /* result */
-    mov     x20, x1                         /* points */
-    mov     x21, x2                         /* scalars */
-    mov     x22, x3                         /* n */
-    mov     x23, x4                         /* work: the values */
-    cbz     x22, 8f
-    mov     x24, #0                         /* vals = the values of the scalars */
-1:  add     x1, x23, x24, lsl #5
-    add     x0, x21, x24, lsl #5
+    mov     x19, x4                         /* result */
+    mov     x20, x0                         /* points */
+    ldr     x21, [x2]                       /* n */
+    add     x22, x3, #8                     /* canonical scalars */
+    lsl     x9, x21, #5
+    add     x23, x22, x9                    /* temporary then buckets 1..255 */
+    mov     x10, #37160
+    add     x10, x10, x9
+    ldr     x11, [x3]
+    mov     x0, #1
+    cmp     x11, x10
+    b.lo    99f
+    mov     x27, x1
+    adr     x11, 998f
+    LC_COPY x11, x19
+    cbz     x21, 98f
+    mov     x24, #0
+1:  add     x0, x27, x24, lsl #5
+    add     x1, x22, x24, lsl #5
     bl      crypto_kzg_fr_canonical
     add     x24, x24, #1
-    cmp     x24, x22
+    cmp     x24, x21
     b.lo    1b
-    mov     x25, #0                         /* msmMaxBits */
+    add     x27, x23, #36864                /* running, partial */
+    mov     x25, #32
+2:  sub     x25, x25, #1                    /* find the top nonzero byte */
     mov     x24, #0
-2:  add     x9, x23, x24, lsl #5
-    ldp     x10, x11, [x9]
-    ldp     x12, x13, [x9, #16]
-    mov     x14, #256
-    cbnz    x13, 3f
-    mov     x13, x12
-    mov     x14, #192
-    cbnz    x13, 3f
-    mov     x13, x11
-    mov     x14, #128
-    cbnz    x13, 3f
-    mov     x13, x10
-    mov     x14, #64
-    cbz     x13, 4f
-3:  clz     x15, x13
-    sub     x14, x14, x15
-    cmp     x14, x25
-    csel    x25, x14, x25, hi
-4:  add     x24, x24, #1
-    cmp     x24, x22
-    b.lo    2b
-    cbz     x25, 8f
-    mov     x10, #-1                        /* c in x21: the fewest additions, ceil(bits / c) (n + 2 (2^c - 1)) */
-    mov     x21, #0
-    mov     x9, #1
-60: add     x11, x25, x9
-    sub     x11, x11, #1
-    udiv    x11, x11, x9
-    mov     x12, #1
-    lsl     x12, x12, x9
-    sub     x12, x12, #1
-    add     x12, x22, x12, lsl #1
-    mul     x11, x11, x12
-    cmp     x11, x10
-    b.hs    61f
-    mov     x10, x11
-    mov     x21, x9
-61: add     x9, x9, #1
-    cmp     x9, #8
-    b.ls    60b
-    add     x25, x25, x21                   /* nW = ceil(bits / c) */
-    sub     x25, x25, #1
-    udiv    x25, x25, x21
-    add     x24, x23, x22, lsl #5           /* the buckets */
-    add     x28, x24, #(256 * BLS_G1)       /* the sum, then the running and partial sums */
-    G1_ZERO x28, 0
-    mov     x26, #0                         /* kk */
-5:  mov     x27, #1                         /* buckets 1 to 2^c - 1 at infinity */
-6:  mov     x9, #BLS_G1
-    madd    x13, x27, x9, x24
-    G1_ZERO x13, 0
-    add     x27, x27, #1
-    mov     x9, #1
-    lsl     x9, x9, x21
-    cmp     x27, x9
-    b.lo    6b
-    mov     x27, #0                         /* msmBuckets */
-7:  sub     x9, x25, x26                    /* k = nW - 1 - kk */
-    sub     x9, x9, #1
-    mul     x9, x9, x21                     /* digit k of vals[j]: its bits from c k */
-    lsr     x11, x9, #6
-    and     x9, x9, #63
-    add     x10, x23, x27, lsl #5
-    ldr     x12, [x10, x11, lsl #3]
-    lsr     x12, x12, x9
-    cmp     x11, #3
-    b.hs    74f
-    add     x13, x9, x21
-    cmp     x13, #64
-    b.ls    74f
-    add     x14, x11, #1                    /* the bits from the next limb */
-    ldr     x13, [x10, x14, lsl #3]
-    neg     x14, x9
-    lsl     x13, x13, x14
-    orr     x12, x12, x13
-74: mov     x13, #1
-    lsl     x13, x13, x21
-    sub     x13, x13, #1
-    and     x10, x12, x13
-    cbz     x10, 70f
-    mov     x9, #BLS_G1
-    madd    x0, x10, x9, x24
-    mov     x9, #BLS_G1
-    madd    x1, x27, x9, x20
-    mov     x2, x0
-    CALL_GLOBAL crypto_bls_g1_add
-70: add     x27, x27, #1
-    cmp     x27, x22
-    b.lo    7b
-    G1_ZERO x28, BLS_G1                     /* msmRunning: from bucket 2^c - 1 down to 1 */
-    G1_ZERO x28, 2 * BLS_G1
-    mov     x27, #1
-    lsl     x27, x27, x21
-    sub     x27, x27, #1
-71: mov     x9, #BLS_G1
-    madd    x1, x27, x9, x24
-    add     x0, x28, #BLS_G1
-    add     x2, x28, #BLS_G1
-    CALL_GLOBAL crypto_bls_g1_add           /* running += B_v */
-    add     x0, x28, #(2 * BLS_G1)
-    add     x1, x28, #BLS_G1
-    add     x2, x28, #(2 * BLS_G1)
-    CALL_GLOBAL crypto_bls_g1_add           /* partial += running */
-    subs    x27, x27, #1
-    b.ne    71b
-    cbz     x26, 73f                        /* msmCombine: c doublings, except for the first window */
-    mov     x27, x21
-72: mov     x0, x28
-    add     x1, x28, #BLS_G1
-    bl      crypto_bls_g1_double
-    COPY    x28, 0, x28, BLS_G1, 144
-    subs    x27, x27, #1
-    b.ne    72b
-73: mov     x0, x28
-    add     x1, x28, #(2 * BLS_G1)
-    mov     x2, x28
-    CALL_GLOBAL crypto_bls_g1_add
-    add     x26, x26, #1
-    cmp     x26, x25
+3:  add     x9, x22, x24, lsl #5
+    ldrb    w10, [x9, x25]
+    cbnz    x10, 4f
+    add     x24, x24, #1
+    cmp     x24, x21
+    b.lo    3b
+    cbnz    x25, 2b
+    b       98f
+4:  mov     x24, #1                         /* initialise buckets and both sums */
+    adr     x11, 998f
+5:  mov     x12, #144
+    madd    x13, x24, x12, x23
+    LC_COPY x11, x13
+    add     x24, x24, #1
+    cmp     x24, #258
     b.lo    5b
-    COPY    x19, 0, x28, 0, BLS_G1
-    LEAVE   0
-8:  G1_ZERO x19, 0
-    LEAVE   0
+    mov     x24, #0
+6:  add     x9, x22, x24, lsl #5            /* msmBuckets */
+    ldrb    w10, [x9, x25]
+    cbz     x10, 7f
+    mov     x9, #144
+    madd    x0, x10, x9, x23
+    madd    x1, x24, x9, x20
+    LC_ADD
+7:  add     x24, x24, #1
+    cmp     x24, x21
+    b.lo    6b
+    mov     x24, #255
+8:  mov     x9, #144                        /* msmRunning */
+    mov     x0, x27
+    madd    x1, x24, x9, x23
+    LC_ADD
+    add     x0, x27, #144
+    mov     x1, x27
+    LC_ADD
+    sub     x24, x24, #1
+    cbnz    x24, 8b
+    mov     x0, x19                         /* msmCombine */
+    add     x1, x27, #144
+    LC_ADD
+    cbz     x25, 98f
+    sub     x25, x25, #1
+    mov     x24, #8
+9:  mov     x0, x19
+    mov     x1, x19
+    LC_ADD
+    sub     x24, x24, #1
+    cbnz    x24, 9b
+    b       4b
+98: mov     x0, #0
+99: LEAVE   0
 END_FUNCTION crypto_kzg_g1_lincomb
+
+/* Use the first word of the caller's workspace for n. */
+.macro KZG_LINCOMB
+    str     x3, [x4]
+    mov     x10, #37160
+    add     x10, x10, x3, lsl #5
+    str     x10, [x4, #8]
+    mov     x9, x0
+    mov     x0, x1
+    mov     x1, x2
+    mov     x2, x4
+    add     x3, x4, #8
+    mov     x4, x9
+    bl      crypto_kzg_g1_lincomb
+.endm
+
+/* crypto_kzg_blob_to_kzg_commitment(settings, blob, scratch, commitment) -> status: blobToKzgCommitment. */
+.set BC_POLY, 0
+.set BC_POINT, 131072
+.set BC_WORK, 131216
+FUNCTION crypto_kzg_blob_to_kzg_commitment
+    ENTER   0
+    mov     x19, x0
+    mov     x20, x1
+    mov     x21, x2
+    mov     x22, x3
+    KZG_SCRATCH_CHECK x21, xzr, 8f
+    add     x23, x21, #8
+    mov     x2, x23
+    mov     x0, x20
+    adr     x1, 973f
+    bl      crypto_kzg_blob_to_poly
+    cbnz    x0, 9f
+    add     x24, x23, #(BC_POINT >> 12), lsl #12
+    mov     x0, x24
+    add     x1, x19, #CRYPTO_KZG_SETTINGS_G1_LAGRANGE
+    mov     x2, x23
+    mov     x3, #4096
+    add     x4, x24, #(BC_WORK - BC_POINT)
+    KZG_LINCOMB
+    G2      crypto_bls_g1_compress, x24, 0, x22, 0
+    mov     x0, #CRYPTO_OK
+9:  LEAVE   0
+8:  mov     x0, #CRYPTO_BUFFER_TOO_SMALL
+    LEAVE   0
+END_FUNCTION crypto_kzg_blob_to_kzg_commitment
+
+/* crypto_kzg_compute_cells_and_kzg_proofs(settings, blob, scratch, cells, proofs) -> status: computeCellsAndKzgProofs. */
+FUNCTION crypto_kzg_compute_cells_and_kzg_proofs
+    ENTER   0
+    mov     x19, x0
+    mov     x20, x1
+    mov     x21, x2
+    mov     x22, x3
+    mov     x23, x4
+    KZG_SCRATCH_CHECK x21, xzr, 8f
+    add     x24, x21, #8                    /* the polynomial, then the roots, then the work of crypto_kzg_fk20 */
+    mov     x2, x24
+    mov     x0, x20
+    adr     x1, 973f
+    bl      crypto_kzg_blob_to_poly
+    cbnz    x0, 9f
+    mov     x0, x24
+    add     x1, x24, #(131072 >> 12), lsl #12
+    bl      crypto_kzg_eval_to_coeff
+    mov     x0, x19
+    mov     x1, x24
+    add     x2, x24, #(262144 >> 12), lsl #12
+    mov     x3, x22
+    mov     x4, x23
+    bl      crypto_kzg_fk20
+    mov     x0, #CRYPTO_OK
+9:  LEAVE   0
+8:  mov     x0, #CRYPTO_BUFFER_TOO_SMALL
+    LEAVE   0
+END_FUNCTION crypto_kzg_compute_cells_and_kzg_proofs
+
+/* Preserve the checked displacements of the domain and quotient code. */
+    .space 208
 
 /* crypto_kzg_domain(domain): the bit-reversed 4096-th roots of unity (rootsOfUnityBrp 4096). */
 LOCAL_FUNCTION crypto_kzg_domain
@@ -6146,7 +6175,7 @@ LOCAL_FUNCTION crypto_kzg_proof_impl
     add     x2, x22, #(PI_Q >> 12), lsl #12
     mov     x3, #4096
     add     x4, x22, #(PI_WORK >> 12), lsl #12
-    bl      crypto_kzg_g1_lincomb
+    KZG_LINCOMB
     LEAVE   0
 END_FUNCTION crypto_kzg_proof_impl
 
@@ -6191,37 +6220,6 @@ LOCAL_FUNCTION crypto_kzg_verify_impl
 END_FUNCTION crypto_kzg_verify_impl
 
 /* ---------------------------------------------------------------- Blob functions (Core.lean) */
-
-/* crypto_kzg_blob_to_kzg_commitment(settings, blob, scratch, commitment) -> status: blobToKzgCommitment. */
-.set BC_POLY, 0
-.set BC_POINT, 131072
-.set BC_WORK, 131216
-FUNCTION crypto_kzg_blob_to_kzg_commitment
-    ENTER   0
-    mov     x19, x0
-    mov     x20, x1
-    mov     x21, x2
-    mov     x22, x3
-    KZG_SCRATCH_CHECK x21, xzr, 8f
-    add     x23, x21, #8
-    mov     x2, x23
-    mov     x0, x20
-    adr     x1, 973f
-    bl      crypto_kzg_blob_to_poly
-    cbnz    x0, 9f
-    add     x24, x23, #(BC_POINT >> 12), lsl #12
-    mov     x0, x24
-    add     x1, x19, #CRYPTO_KZG_SETTINGS_G1_LAGRANGE
-    mov     x2, x23
-    mov     x3, #4096
-    add     x4, x24, #(BC_WORK - BC_POINT)
-    bl      crypto_kzg_g1_lincomb
-    G2      crypto_bls_g1_compress, x24, 0, x22, 0
-    mov     x0, #CRYPTO_OK
-9:  LEAVE   0
-8:  mov     x0, #CRYPTO_BUFFER_TOO_SMALL
-    LEAVE   0
-END_FUNCTION crypto_kzg_blob_to_kzg_commitment
 
 /* crypto_kzg_compute_kzg_proof(settings, blob, z, scratch, proof, y) -> status: computeKzgProof. */
 .set KP_POLY, 0
@@ -6579,7 +6577,7 @@ FUNCTION crypto_kzg_verify_blob_kzg_proof_batch
     ldr     x2, [sp, #VBS_RP]
     mov     x3, x25
     ldr     x4, [sp, #VBS_MSM]
-    bl      crypto_kzg_g1_lincomb
+    KZG_LINCOMB
     mov     x26, #0                         /* z_i r^i */
 33: cmp     x26, x25
     b.hs    34f
@@ -6598,7 +6596,7 @@ FUNCTION crypto_kzg_verify_blob_kzg_proof_batch
     ldr     x2, [sp, #VBS_ZR]
     mov     x3, x25
     ldr     x4, [sp, #VBS_MSM]
-    bl      crypto_kzg_g1_lincomb
+    KZG_LINCOMB
     add     x28, x23, #(VBB_K >> 12), lsl #12       /* C_i - [y_i] */
     add     x28, x28, #(VBB_K & 0xFFF)
     mov     x26, #0
@@ -6626,7 +6624,7 @@ FUNCTION crypto_kzg_verify_blob_kzg_proof_batch
     ldr     x2, [sp, #VBS_RP]
     mov     x3, x25
     ldr     x4, [sp, #VBS_MSM]
-    bl      crypto_kzg_g1_lincomb
+    KZG_LINCOMB
     add     x28, x23, #(VBB_PAIRS >> 12), lsl #12   /* the pairs */
     add     x28, x28, #(VBB_PAIRS & 0xFFF)
     mov     x9, #2
@@ -6661,6 +6659,7 @@ FUNCTION crypto_kzg_verify_blob_kzg_proof_batch
 6:  mov     x0, #CRYPTO_KZG_INVALID_PROOF
     LEAVE   0, VBS_SIZE
 END_FUNCTION crypto_kzg_verify_blob_kzg_proof_batch
+    .space 32  /* Keep the checked G1 FFT placement. */
 
 /* ---------------------------------------------------------------- Cells (Cells.lean, Fft.lean) */
 
@@ -6755,7 +6754,7 @@ LOCAL_FUNCTION crypto_kzg_fk20
     mov     x3, #4096
     sub     x3, x3, x25, lsl #6             /* 4096 - 64 d points */
     add     x4, x21, #(FK_MSM >> 12), lsl #12
-    bl      crypto_kzg_g1_lincomb
+    KZG_LINCOMB
     add     x25, x25, #1
     cmp     x25, #64
     b.lo    1b
@@ -6792,35 +6791,14 @@ LOCAL_FUNCTION crypto_kzg_fk20
     LEAVE   0
 END_FUNCTION crypto_kzg_fk20
 
-/* crypto_kzg_compute_cells_and_kzg_proofs(settings, blob, scratch, cells, proofs) -> status: computeCellsAndKzgProofs. */
-FUNCTION crypto_kzg_compute_cells_and_kzg_proofs
-    ENTER   0
-    mov     x19, x0
-    mov     x20, x1
-    mov     x21, x2
-    mov     x22, x3
-    mov     x23, x4
-    KZG_SCRATCH_CHECK x21, xzr, 8f
-    add     x24, x21, #8                    /* the polynomial, then the roots, then the work of crypto_kzg_fk20 */
-    mov     x2, x24
-    mov     x0, x20
-    adr     x1, 973f
-    bl      crypto_kzg_blob_to_poly
-    cbnz    x0, 9f
-    mov     x0, x24
-    add     x1, x24, #(131072 >> 12), lsl #12
-    bl      crypto_kzg_eval_to_coeff
-    mov     x0, x19
-    mov     x1, x24
-    add     x2, x24, #(262144 >> 12), lsl #12
-    mov     x3, x22
-    mov     x4, x23
-    bl      crypto_kzg_fk20
-    mov     x0, #CRYPTO_OK
-9:  LEAVE   0
-8:  mov     x0, #CRYPTO_BUFFER_TOO_SMALL
-    LEAVE   0
-END_FUNCTION crypto_kzg_compute_cells_and_kzg_proofs
+    .p2align 3
+998:                                        /* G1.zero in Montgomery form */
+    .rept 2
+    .quad   0x760900000002FFFD, 0xEBF4000BC40C0002, 0x5F48985753C758BA
+    .quad   0x77CE585370525745, 0x5C071A97A256EC6D, 0x15F65EC3FA80E493
+    .endr
+    .quad   0, 0, 0, 0, 0, 0
+    .space 16
 
 /*
  * crypto_kzg_cell_challenge(request, scratch, result) -> status: computeVerifyCellKzgProofBatchChallenge:
@@ -7074,7 +7052,6 @@ FUNCTION crypto_kzg_compute_verify_cell_kzg_proof_batch_challenge
     LEAVE   0
 END_FUNCTION crypto_kzg_compute_verify_cell_kzg_proof_batch_challenge
 
-
 /*
  * crypto_kzg_verify_cell_kzg_proof_batch(settings, commitments, cell_indices,
  * cells, proofs, scratch, valid) -> status: verifyCellKzgProofBatch, then
@@ -7273,7 +7250,7 @@ FUNCTION crypto_kzg_verify_cell_kzg_proof_batch
     ldr     x2, [sp, #VCS_RP]
     mov     x3, x26
     ldr     x4, [sp, #VCS_MSM]
-    bl      crypto_kzg_g1_lincomb
+    KZG_LINCOMB
     ldr     x9, [sp, #VCS_M]                /* weights[i] = the sum of r^k over the cells of commitment i */
     ldr     x0, [sp, #VCS_WT]
     lsl     x9, x9, #5
@@ -7305,7 +7282,7 @@ FUNCTION crypto_kzg_verify_cell_kzg_proof_batch
     ldr     x2, [sp, #VCS_WT]
     ldr     x3, [sp, #VCS_M]
     ldr     x4, [sp, #VCS_MSM]
-    bl      crypto_kzg_g1_lincomb
+    KZG_LINCOMB
     mov     x0, x24                         /* the domain: rootsOfUnityBrp 8192 */
     mov     x1, x0
     adr     x0, 974f
@@ -7326,7 +7303,11 @@ FUNCTION crypto_kzg_verify_cell_kzg_proof_batch
     b       46b
 47: add     x28, x24, #(VC_SUM >> 12), lsl #12      /* the sum of r^k I_k */
     add     x28, x28, #(VC_SUM & 0xFFF)
-    ZERO    x28, 0, 2048
+    mov     x9, x28
+    mov     x10, #128
+79: stp     xzr, xzr, [x9], #16
+    sub     x10, x10, #1
+    cbnz    x10, 79b
     mov     x27, #0
 48: cmp     x27, x26
     b.hs    49f
@@ -7367,7 +7348,7 @@ FUNCTION crypto_kzg_verify_cell_kzg_proof_batch
     mov     x2, x28
     mov     x3, #64
     ldr     x4, [sp, #VCS_MSM]
-    bl      crypto_kzg_g1_lincomb
+    KZG_LINCOMB
     add     x28, x24, #(VC_K >> 12), lsl #12        /* r^k shift_k^64 */
     add     x28, x28, #(VC_K & 0xFFF)
     mov     x9, #64
@@ -7395,7 +7376,7 @@ FUNCTION crypto_kzg_verify_cell_kzg_proof_batch
     ldr     x2, [sp, #VCS_WR]
     mov     x3, x26
     ldr     x4, [sp, #VCS_MSM]
-    bl      crypto_kzg_g1_lincomb
+    KZG_LINCOMB
     add     x28, x24, #(VC_PAIRS >> 12), lsl #12    /* the pairs: (LL, [s^64]), (RLC - RLI + RLP, -[1]) */
     add     x28, x28, #(VC_PAIRS & 0xFFF)
     mov     x9, #2
@@ -7441,6 +7422,7 @@ FUNCTION crypto_kzg_verify_cell_kzg_proof_batch
 6:  mov     x0, #CRYPTO_KZG_INVALID_PROOF
     b       9b
 END_FUNCTION crypto_kzg_verify_cell_kzg_proof_batch
+    .space 336  /* Keep the checked literal pool placement. */
 
 /*
  * crypto_kzg_recover_cells_and_kzg_proofs(settings, cell_indices, cells,
@@ -7885,7 +7867,6 @@ END_FUNCTION crypto_kzg_recover_cells_and_kzg_proofs
 932:
     .short  0, 0, 96, 2, 192, 4, 288, 1, 384, 3, 480, 5
     .p2align 3
-
 
 /* Leaf selection for G1 addition. x0/x1 are the inputs, x2 the output and
  * x3 the parent workspace. The same five candidates are read per pair. */

@@ -1579,51 +1579,70 @@ The `equal` claim covers both status codes, the result location, return linkage,
 
 ## Function `crypto_kzg_g1_lincomb`
 
-Computes the sum of scalars[j] times points[j] (`g1LincombPoints`): the point of `G1.msm`, by Pippenger's method with windows of c bits.
+Computes the linear combination of n Jacobian points using the eight-bit windows of EthLib's `g1LincombPoints`. This private interface revision passes the count by address, declares scratch capacity and puts the output last.
 
 ### Signature
 
 ```
-crypto_kzg_g1_lincomb(result, points, scalars, n, work) -> nothing
+crypto_kzg_g1_lincomb(points, scalars, n, work, result) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `result` | output | [`G1Point`](bls12-381.md#type-g1point) |
-| `points` | input | n [`G1Point`](bls12-381.md#type-g1point) values |
-| `scalars` | input | n `FrElement` values |
-| `n` | input | u64 in a register |
-| `work` | scratch | 32 n + 37296 bytes |
+| `points` | input | n consecutive 144-byte [G1Point](bls12-381.md#type-g1point) values |
+| `scalars` | input | n consecutive 32-byte `FrElement` values |
+| `n` | input | little-endian u64 |
+| `work` | scratch | total size in the first eight bytes, then arbitrary bytes |
+| `result` | output | one 144-byte [G1Point](bls12-381.md#type-g1point) |
+
+### Returns
+
+- Status 0 returns the sum in `result`.
+- Status 1 (`BUFFER_TOO_SMALL`) reports less than 37160 + 32 n bytes of scratch. Discard the output and scratch on failure.
 
 ### Caller must
 
-- Keep `work` apart from the other arguments.
+- Provide independently accessible, 8-byte-aligned regions of the stated sizes without address wraparound. The scratch header must fit and describe the accessible size. Lend each writable region exclusively and apart from all other arguments, code, constants and stack. Read-only arguments may overlap.
+- Supply canonical Montgomery field elements and canonical Jacobian coordinates on E1. A zero Z denotes infinity. The two input spans have fixed extents determined by the separate count.
+- Supply the linked code and constants, ABI stack, return linkage and target features for the selected build. Keep the stack, including the x86-64 return slot, apart from the buffers and image.
 
 ### Function does
 
-- Writes the point at infinity for n = 0, or when every scalar is 0.
-- Takes the values of the scalars, and b = their top bit length.
-- Takes the window width c: the c from 1 to 8 with the fewest additions ceil(b / c) * (n + 2 * (2^c - 1)), the smallest on a tie. Then nW = b / c, rounded up.
-- For each window k from nW - 1 down to 0: adds each point to bucket v, its digit k, the bits c k to c k + c - 1 of its value (`msmBuckets`), takes the sum of v B_v by running sums from bucket 2^c - 1 down (`msmRunning`), and adds it to the sum, after c doublings except at the first window (`msmCombine`).
-- With c = 8, as for the 4096 points of a blob with values of 255 bits, these are the steps of `G1.msm`. With another c the sum is the same point of G1, and its coordinates may differ (ARCHITECTURE.md section 9: a faster method under the same contract).
+- Checks capacity and converts each scalar to its ordinary little-endian value. Returns the point at infinity for empty input or all-zero scalars.
+- Visits windows from the highest nonzero byte down. It adds each point to the bucket for its nonzero digit, visits buckets 255 through 1 to accumulate running and partial sums, and adds the partial sum to the accumulator. It doubles the accumulator eight times between consecutive windows.
+- Uses bucket zero as a separate destination for each group addition. The other 255 buckets and the two running sums account for the remaining 257 point slots.
 
 ### Function never
 
-- Writes more than `result` and `work` and its own stack.
-- Makes an OS call.
+- Writes outside scratch, result and private stack, keeps a borrowed pointer after return, calls the OS or invokes callbacks.
+- Uses secret point coordinates or initial temporary contents to select a branch, call or address.
+
+### Confidentiality
+
+- Scalars, count, capacity, addresses, stack layout, return linkage and build profile are public. Use this routine only for public scalars. The caller protects point coordinates, scratch and stack residues and controls invocation timing and disclosure of the sum.
 
 ### Limits
 
-- Stack of its own: 96 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
+- Stack including callees and the incoming x86-64 return slot is bounded by 1488 bytes on x86-64, 1520 bytes on ARM64 and 1616 bytes on RISC-V.
 
 ### ABI
 
 - Role: L0.
 - Symbol: `crypto_kzg_g1_lincomb`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6). It returns no status.
-- Argument order: `result`, `points`, `scalars`, `n`, `work`.
+- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
+- Argument order: `points`, `scalars`, `n`, `work`, `result`.
+
+### Reference
+
+[Lean reference](../../lean/Reference/KzgG1Lincomb.lean) using [EthLib g1LincombPoints](https://github.com/ethereum/EthLib/blob/784bccaf1632af158cbe8fd7c056137cfd6c47b8/EthLib/Cryptography/Kzg/Core.lean).
+
+### Proofs
+
+The [equal declarations](../../lean/Proofs/KzgG1LincombEqual.lean) and [expected statements](../../tests/runner/lean/ExpectedKzgG1Lincomb.lean) cover all seven targets and six accelerated profiles. The [artifact check](../../tests/runner/check_kzg_g1_lincomb_linked_images.py) binds the wrapper, both infinity loads, six calls and transitive child images. The loader preserves the images, constants and RISC-V fetch suffix. The external caller establishes the entry conditions above.
+
+For n points, the instruction bound is (1 + 33n + 32 × (n + 776)) × (P + 256) + 49. P includes scalar conversion and point addition. It is 27,786 on x86-64, 12,471 on ARM64 and 23,803 on RISC-V.
 
 ## Function `crypto_kzg_domain`
 
