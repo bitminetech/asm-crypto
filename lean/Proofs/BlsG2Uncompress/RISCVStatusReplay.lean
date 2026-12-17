@@ -16,7 +16,7 @@ theorem status_paired {base : Addr} (site : StatusSite) (s t : CPU)
     (same : PublicFlow [0#5, 2#5, 9#5, 10#5, 18#5, 19#5] s t)
     (imageS : CodeLoadedAt base s) (imageT : CodeLoadedAt base t)
     (entryS : CodeGrants riscvInstructions base s) (entryT : CodeGrants riscvInstructions base t) :
-    ∃ events, Replay base s events (execute [site.branch] s) ∧ Replay base t events (execute [site.branch] t) ∧
+    ∃ events, events.length = 1 ∧ Replay base s events (execute [site.branch] s) ∧ Replay base t events (execute [site.branch] t) ∧
       PublicFlow [0#5, 2#5, 9#5, 10#5, 18#5, 19#5] (execute [site.branch] s) (execute [site.branch] t) := by
   have dataS : DataGrants [site.branch] s := by
     apply DataGrants.no_memory
@@ -29,7 +29,7 @@ theorem status_paired {base : Addr} (site : StatusSite) (s t : CPU)
   have flow := public_fragment (ops := [site.branch]) (selected := [0#5, 2#5, 9#5, 10#5, 18#5, 19#5])
     (by cases site <;> decide +kernel) same
   rw [← flow.1] at right
-  exact ⟨_, left, right, flow.2⟩
+  exact ⟨_, rfl, left, right, flow.2⟩
 
 #print axioms status_paired
 
