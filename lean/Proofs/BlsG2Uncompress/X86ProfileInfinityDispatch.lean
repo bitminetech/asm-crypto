@@ -81,7 +81,9 @@ theorem profile_paired_infinity_test (fast : Bool) {base : Val} {rightsA rightsB
     ∃ events, LinkedReplay (profileWrapperFamily fast base) rightsA a events (execute [test.check, test.branch] a) ∧
       LinkedReplay (profileWrapperFamily fast base) rightsB b events (execute [test.check, test.branch] b) ∧
       ProfileInfinityCursor fast base rightsA rightsB (test.offset + 13)
-        (execute [test.check, test.branch] a) (execute [test.check, test.branch] b) := by
+        (execute [test.check, test.branch] a) (execute [test.check, test.branch] b) ∧
+      events.length = 2 ∧ HeaderRoute a (execute [test.check, test.branch] a) test ∧
+      HeaderRoute b (execute [test.check, test.branch] b) test := by
   have targetA : canonical (a.rip + 13#64 + test.displacement) = true := by
     rw [cursor.pcA]
     simpa only [BitVec.ofNat_add, BitVec.add_assoc] using target
@@ -89,10 +91,10 @@ theorem profile_paired_infinity_test (fast : Bool) {base : Val} {rightsA rightsB
     rw [cursor.pcB]
     simpa only [BitVec.ofNat_add, BitVec.add_assoc] using target
   have headers : a.regs.get .r12 = b.regs.get .r12 := cursor.headerA.trans cursor.headerB.symm
-  obtain ⟨events, pathA, pathB, routeA, routeB, _, _⟩ := profile_paired_header_linked fast test a b cursor.pcA cursor.pcB
+  obtain ⟨events, pathA, pathB, routeA, routeB, _, count⟩ := profile_paired_header_linked fast test a b cursor.pcA cursor.pcB
     cursor.imageA cursor.imageB entryA entryB cursor.aliveA cursor.aliveB headers targetA targetB
   have falls : test.taken 192#64 = false := by cases test <;> decide +kernel
-  refine ⟨events, pathA, pathB, ⟨?_, ?_, ?_, ?_, routeA.live, routeB.live, ?_, ?_, ?_, ?_, ?_, ?_⟩⟩
+  refine ⟨events, pathA, pathB, ⟨?_, ?_, ?_, ?_, routeA.live, routeB.live, ?_, ?_, ?_, ?_, ?_, ?_⟩, count, routeA, routeB⟩
   · simp only [routeA.pc, cursor.headerA, falls, Bool.false_eq_true, if_false, cursor.pcA,
       BitVec.ofNat_add, BitVec.add_assoc]
   · simp only [routeB.pc, cursor.headerB, falls, Bool.false_eq_true, if_false, cursor.pcB,
@@ -136,7 +138,8 @@ theorem profile_paired_infinity_header_and_scan (fast : Bool) {base : Val} {righ
     ∃ events, LinkedReplay (profileWrapperFamily fast base) rightsA a events (execute tailScan a3) ∧
       LinkedReplay (profileWrapperFamily fast base) rightsB b events (execute tailScan b3) ∧
       Scanned a3 (execute tailScan a3) ∧ Scanned b3 (execute tailScan b3) ∧
-      ProfileInfinityCursor fast base rightsA rightsB 0x42 a3 b3 := by
+      ProfileInfinityCursor fast base rightsA rightsB 0x42 a3 b3 ∧
+      events.length = 22 ∧ a3.regs = a.regs ∧ b3.regs = b.regs ∧ a3.mem = a.mem ∧ b3.mem = b.mem := by
   let x := HeaderTest.compressed
   let y := HeaderTest.infinity
   let z := HeaderTest.infinityHeader
@@ -155,13 +158,16 @@ theorem profile_paired_infinity_header_and_scan (fast : Bool) {base : Val} {righ
   have targetZ : canonical (base + BitVec.ofNat 64 (z.offset + 13) + z.displacement) = true := by
     change canonical (base + 66#64 + 1409#64) = true
     simpa only [BitVec.add_assoc, show 66#64 + 1409#64 = 1475#64 from by decide] using invalidTarget
-  obtain ⟨ex, ax, bx, cx⟩ := profile_paired_infinity_test fast x a b cursor entryA entryB targetX
-  obtain ⟨ey, ay, by', cy⟩ := profile_paired_infinity_test fast y a1 b1 cx entryA entryB targetY
-  obtain ⟨ez, az, bz, cz⟩ := profile_paired_infinity_test fast z a2 b2 cy entryA entryB targetZ
-  obtain ⟨scan, ascan, bscan, resultA, resultB, _⟩ := profile_paired_scan_linked fast a3 b3 cz.pcA cz.pcB
+  obtain ⟨ex, ax, bx, cx, nx, lx, rx⟩ := profile_paired_infinity_test fast x a b cursor entryA entryB targetX
+  obtain ⟨ey, ay, by', cy, ny, ly, ry⟩ := profile_paired_infinity_test fast y a1 b1 cx entryA entryB targetY
+  obtain ⟨ez, az, bz, cz, nz, lz, rz⟩ := profile_paired_infinity_test fast z a2 b2 cy entryA entryB targetZ
+  obtain ⟨scan, ascan, bscan, resultA, resultB, ns⟩ := profile_paired_scan_linked fast a3 b3 cz.pcA cz.pcB
     cz.imageA cz.imageB entryA entryB cz.aliveA cz.aliveB cz.inputSame cz.inputA cz.inputB
   exact ⟨ex ++ ey ++ ez ++ scan, ((ax.append ay).append az).append ascan,
-    ((bx.append by').append bz).append bscan, resultA, resultB, cz⟩
+    ((bx.append by').append bz).append bscan, resultA, resultB, cz,
+    (by simp only [List.length_append, nx, ny, nz, ns]; rfl),
+    lz.registers.trans (ly.registers.trans lx.registers), rz.registers.trans (ry.registers.trans rx.registers),
+    lz.memory.trans (ly.memory.trans lx.memory), rz.memory.trans (ry.memory.trans rx.memory)⟩
 
 #print axioms infinity_jump_effect
 #print axioms profile_paired_infinity_jump
