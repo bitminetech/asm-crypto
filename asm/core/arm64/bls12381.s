@@ -6305,7 +6305,10 @@ FUNCTION crypto_kzg_compute_blob_kzg_proof
     mov     x21, x2
     mov     x22, x3
     mov     x23, x4
-    KZG_SCRATCH_CHECK x22, xzr, 8f
+    movz    x9, #(CRYPTO_KZG_SCRATCH >> 16), lsl #16
+    ldr     x10, [x22]
+    cmp     x10, x9
+    b.lo    8f
     add     x24, x22, #8
     add     x25, x24, #(KP_Z >> 12), lsl #12
     mov     x0, x21                         /* bytesToKzgCommitment */
@@ -6321,7 +6324,8 @@ FUNCTION crypto_kzg_compute_blob_kzg_proof
     mov     x0, x20
     mov     x1, x21
     add     x2, x25, #(KP_WORK - KP_Z)
-    ldr     x9, .Lkzg_challenge_capacity
+    movz    x9, #(CRYPTO_KZG_CHALLENGE_SCRATCH & 0xffff)
+    movk    x9, #(CRYPTO_KZG_CHALLENGE_SCRATCH >> 16), lsl #16
     str     x9, [x2]
     bl      crypto_kzg_challenge
     mov     x0, x19

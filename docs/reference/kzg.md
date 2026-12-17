@@ -329,8 +329,8 @@ crypto_kzg_compute_blob_kzg_proof(settings, blob, commitment, scratch, proof) ->
 
 - `CRYPTO_OK`: `proof` holds the proof.
 - `CRYPTO_BUFFER_TOO_SMALL`: `scratch` holds fewer than `CRYPTO_KZG_SCRATCH` bytes. Nothing is written.
-- `CRYPTO_KZG_INVALID_COMMITMENT`: the commitment breaks the rule of `KzgCommitment`. Nothing is written.
-- `CRYPTO_INVALID_ENCODING`: a field element of the blob is r or more. Nothing is written.
+- `CRYPTO_KZG_INVALID_COMMITMENT`: the commitment breaks the rule of `KzgCommitment`. The proof stays unchanged. Validation may have written to scratch.
+- `CRYPTO_INVALID_ENCODING`: a field element of the blob is r or more. The proof stays unchanged. Parsing may have written to scratch.
 
 ### Caller must
 

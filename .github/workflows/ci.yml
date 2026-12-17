@@ -4346,6 +4346,46 @@ jobs:
           name: kzg-compute-challenge-proof-checks
           path: build/verification/
 
+  kzg-compute-blob-kzg-proof-proofs:
+    needs: [build, lean-dependencies]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+    env:
+      SOURCE_DATE_EPOCH: "0"
+      LEAN_NUM_THREADS: "2"
+    steps:
+      - *checkout-source
+      - *clean-source
+      - *download-build
+      - *download-vectors
+      - *install-lean
+      - *fetch-curve-mathlib
+      - *restore-models
+      - name: Check KZG blob proof axioms, fresh kernel replay and artifacts
+        run: |
+          export PATH="/usr/lib/llvm-18/bin:$PATH"
+          sudo apt-get update
+          sudo apt-get install -y clang-18 llvm-18 lld-18 qemu-user gcc-aarch64-linux-gnu gcc-riscv64-linux-gnu libc6-dev-arm64-cross libc6-dev-riscv64-cross
+          echo /usr/lib/llvm-18/bin >> "$GITHUB_PATH"
+          chmod +x build/linux-x86_64/runner{,-sha} build/linux-arm64/runner{,-sha} build/linux-riscv64/runner
+          python3 -I tests/runner/test_kzg_compute_blob_kzg_proof_registration.py
+          tests/runner/check_kzg_compute_blob_kzg_proof_supporting_proofs.sh
+      - name: Check externally pinned KZG blob proof equal
+        env:
+          EXPECTED_MANIFEST_B64: ${{ vars.KZG_COMPUTE_BLOB_KZG_PROOF_EXPECTED_MANIFEST_B64 }}
+          EXPECTED_MANIFEST_SHA256: ${{ vars.KZG_COMPUTE_BLOB_KZG_PROOF_EXPECTED_MANIFEST_SHA256 }}
+        run: |
+          ulimit -s 524288
+          python3 -I tests/runner/read_equal_manifest.py "$RUNNER_TEMP/kzg-compute-blob-kzg-proof-expected.json"
+          python3 -I tests/runner/hmac_equal.py check --kzg-compute-blob-kzg-proof \
+            --trusted-manifest "$RUNNER_TEMP/kzg-compute-blob-kzg-proof-expected.json" \
+            --trusted-sha256 "$EXPECTED_MANIFEST_SHA256"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        if: always()
+        with:
+          name: kzg-compute-blob-kzg-proof-proof-checks
+          path: build/verification/
+
   kzg-compute-kzg-proof-proofs:
     needs: [build, lean-dependencies]
     runs-on: ubuntu-24.04
@@ -7706,7 +7746,7 @@ jobs:
   # On a push to main, commit them when they changed. When main has moved on,
   # the push is skipped: the newer run writes the tables then.
   results:
-    needs: [supporting-proofs, hmac-proofs, hkdf-proofs, keccak-proofs, chacha-proofs, chacha20-block-proofs, poly1305-proofs, aead-proofs, aead-encrypt-proofs, aead-decrypt-proofs, ctr-proofs, aes128-ghash-proofs, aes128-gcm-ae-proofs, aes128-gcm-ad-proofs, sha512-init-proofs, x25519-cswap-proofs, kzg-cell-indices-proofs, bls-fp-neg-proofs, bls-g1-neg-proofs, bls-g1-double-proofs, bls-g1-mul-proofs, bls-g1-in-subgroup-proofs, bls-g1-decode-proofs, kzg-validate-g1-proofs, bls-key-validate-point-proofs, bls-key-validate-proofs, bls-g1-uncompress-proofs, bls-g1-add-proofs, bls-g1-add-select-proofs, bls-g1-add-affine-proofs, bls-g2-in-subgroup-proofs, bls-clear-cofactor-proofs, bls-g2-mul-neg-x-proofs, bls-g2-mul-proofs, bls-g2-add-proofs, bls-g2-double-proofs, bls-fp-sqrt-proofs, bls-g2-neg-proofs, bls-fp-sub-proofs, bls-fp-add-proofs, bls-fp2-add-proofs, bls-fp2-sub-proofs, bls-fp2-neg-proofs, bls-fp6-add-proofs, bls-fp6-sub-proofs, bls-fp6-neg-proofs, bls-fp12-conjugate-proofs, bls-fp2-mul-nr-proofs, p256-mod-mul-proofs, p256-mod-pow-proofs, p256-ecdh-proofs, p256-point-load-proofs, p256-point-add-proofs, p256-point-double-proofs, secp256k1-ecdh-proofs, secp256k1-decompress-proofs, secp256k1-lift-x-proofs, secp256k1-public-key-proofs, secp256k1-point-mul-proofs, secp256k1-point-add-proofs, secp256k1-point-double-proofs, secp256k1-point-affine-proofs, p256-point-affine-proofs, p256-point-mul-proofs, p256-public-key-proofs, bls-fp-mul-proofs, bls-fp2-mul-proofs, bls-fp2-square-proofs, bls-fp2-mul-fp-proofs, bls-fp-add-standard-proofs, bls-fp-mul-standard-proofs, bls-fp-sub-standard-proofs, bls-fp-pow-proofs, bls-fp-inverse-proofs, bls-g1-affine-proofs, bls-g1-compress-proofs, bls-g2-compress-proofs, bls-fp2-inverse-proofs, bls-fp2-sqrt-proofs, bls-psi2-proofs, bls-psi-proofs, bls-g2-affine-proofs, bls-fp6-inverse-proofs, bls-fp12-inverse-proofs, bls-fp-canonical-proofs, bls-fp-from-bytes-proofs, bls-fp-to-bytes-proofs, bls-fp-sign-bit-proofs, bls-fp2-sign-bit-proofs, bls-fp2-sgn0-proofs, bls-fp-from-bytes64-proofs, bls-fp6-mul-v-proofs, bls-fp6-mul-proofs, bls-fp12-mul-proofs, bls-fp12-square-proofs, bls-fp12-mul-line-proofs, bls-fp12-cyclotomic-square-proofs, bls-final-exponentiation-proofs, kzg-interpolate-proofs, kzg-compute-challenge-proofs, kzg-compute-kzg-proof-proofs, kzg-blob-to-kzg-commitment-proofs, kzg-compute-cells-proofs, kzg-extended-cells-proofs, kzg-coset-fft-proofs, kzg-eval-to-coeff-proofs, kzg-g1-lincomb-proofs, kzg-g1-fft-proofs, kzg-fft-proofs, kzg-proof-impl-proofs, kzg-evaluate-proofs, kzg-quotient-in-domain-proofs, kzg-batch-inverse-proofs, bls-key-cache-fill-proofs, bls-eth-aggregate-pubkeys-proofs, bls-aggregate-keys-proofs, bls-sk-to-pk-proofs, bls-iso-map-g2-proofs, bls-swu-g-proofs, bls-fp12-cyclotomic-pow-proofs, bls-fp12-frobenius-proofs, kzg-fr-canonical-proofs, kzg-fr-sub-proofs, kzg-fr-add-proofs, kzg-fr-mul-proofs, kzg-fr-from-digest-proofs, kzg-fr-inverse-proofs, kzg-roots-of-unity-proofs, kzg-shift-vals-proofs, kzg-fr-pow-proofs, kzg-fr-to-bytes-proofs, kzg-fr-from-bytes-proofs, bls-secret-key-proofs, kzg-blob-to-poly-proofs, kzg-challenge-proofs, kzg-cell-challenge-proofs, kzg-fr-from-u64-proofs, kzg-fr-neg-proofs, kzg-domain-proofs, kzg-bit-reversal-proofs, x25519-add-proofs, x25519-sub-proofs, curve25519-sub-proofs, x25519-mul-a24-proofs, x25519-mul-proofs, x25519-invert-proofs, x25519-proofs, ed25519-scalar-mul-proofs, ed25519-scalar-reduce-proofs, ed25519-fe-pow-proofs, ed25519-point-encode-proofs, ed25519-point-double-proofs, ed25519-point-add-proofs, ed25519-point-mul-proofs, ed25519-point-decode-proofs, ed25519-public-key-proofs, ed25519-hash-proofs, ed25519-sign-proofs, ed25519-verify-proofs, ed25519-expand-proofs, sha256-equal-proofs, hmac-key-equal-proofs, hmac-finish-equal-proofs, hmac-entry-equal-proofs, hkdf-extract-equal-proofs, hkdf-expand-equal-proofs, aes128-sbox-equal-proofs, aes128-bitslice-equal-proofs, aes128-mix-equal-proofs, aes128-encrypt4-equal-proofs, aes128-expand-equal-proofs, sha512-one-shot-proofs, sha512-blocks-proofs, sha512-final-proofs, sha512-update-proofs, modular-add-proofs, modular-sub-proofs, build, linux, windows, macos, poly1305-init-proofs, poly1305-emit-proofs, poly1305-blocks-proofs]
+    needs: [supporting-proofs, hmac-proofs, hkdf-proofs, keccak-proofs, chacha-proofs, chacha20-block-proofs, poly1305-proofs, aead-proofs, aead-encrypt-proofs, aead-decrypt-proofs, ctr-proofs, aes128-ghash-proofs, aes128-gcm-ae-proofs, aes128-gcm-ad-proofs, sha512-init-proofs, x25519-cswap-proofs, kzg-cell-indices-proofs, bls-fp-neg-proofs, bls-g1-neg-proofs, bls-g1-double-proofs, bls-g1-mul-proofs, bls-g1-in-subgroup-proofs, bls-g1-decode-proofs, kzg-validate-g1-proofs, bls-key-validate-point-proofs, bls-key-validate-proofs, bls-g1-uncompress-proofs, bls-g1-add-proofs, bls-g1-add-select-proofs, bls-g1-add-affine-proofs, bls-g2-in-subgroup-proofs, bls-clear-cofactor-proofs, bls-g2-mul-neg-x-proofs, bls-g2-mul-proofs, bls-g2-add-proofs, bls-g2-double-proofs, bls-fp-sqrt-proofs, bls-g2-neg-proofs, bls-fp-sub-proofs, bls-fp-add-proofs, bls-fp2-add-proofs, bls-fp2-sub-proofs, bls-fp2-neg-proofs, bls-fp6-add-proofs, bls-fp6-sub-proofs, bls-fp6-neg-proofs, bls-fp12-conjugate-proofs, bls-fp2-mul-nr-proofs, p256-mod-mul-proofs, p256-mod-pow-proofs, p256-ecdh-proofs, p256-point-load-proofs, p256-point-add-proofs, p256-point-double-proofs, secp256k1-ecdh-proofs, secp256k1-decompress-proofs, secp256k1-lift-x-proofs, secp256k1-public-key-proofs, secp256k1-point-mul-proofs, secp256k1-point-add-proofs, secp256k1-point-double-proofs, secp256k1-point-affine-proofs, p256-point-affine-proofs, p256-point-mul-proofs, p256-public-key-proofs, bls-fp-mul-proofs, bls-fp2-mul-proofs, bls-fp2-square-proofs, bls-fp2-mul-fp-proofs, bls-fp-add-standard-proofs, bls-fp-mul-standard-proofs, bls-fp-sub-standard-proofs, bls-fp-pow-proofs, bls-fp-inverse-proofs, bls-g1-affine-proofs, bls-g1-compress-proofs, bls-g2-compress-proofs, bls-fp2-inverse-proofs, bls-fp2-sqrt-proofs, bls-psi2-proofs, bls-psi-proofs, bls-g2-affine-proofs, bls-fp6-inverse-proofs, bls-fp12-inverse-proofs, bls-fp-canonical-proofs, bls-fp-from-bytes-proofs, bls-fp-to-bytes-proofs, bls-fp-sign-bit-proofs, bls-fp2-sign-bit-proofs, bls-fp2-sgn0-proofs, bls-fp-from-bytes64-proofs, bls-fp6-mul-v-proofs, bls-fp6-mul-proofs, bls-fp12-mul-proofs, bls-fp12-square-proofs, bls-fp12-mul-line-proofs, bls-fp12-cyclotomic-square-proofs, bls-final-exponentiation-proofs, kzg-interpolate-proofs, kzg-compute-challenge-proofs, kzg-compute-blob-kzg-proof-proofs, kzg-compute-kzg-proof-proofs, kzg-blob-to-kzg-commitment-proofs, kzg-compute-cells-proofs, kzg-extended-cells-proofs, kzg-coset-fft-proofs, kzg-eval-to-coeff-proofs, kzg-g1-lincomb-proofs, kzg-g1-fft-proofs, kzg-fft-proofs, kzg-proof-impl-proofs, kzg-evaluate-proofs, kzg-quotient-in-domain-proofs, kzg-batch-inverse-proofs, bls-key-cache-fill-proofs, bls-eth-aggregate-pubkeys-proofs, bls-aggregate-keys-proofs, bls-sk-to-pk-proofs, bls-iso-map-g2-proofs, bls-swu-g-proofs, bls-fp12-cyclotomic-pow-proofs, bls-fp12-frobenius-proofs, kzg-fr-canonical-proofs, kzg-fr-sub-proofs, kzg-fr-add-proofs, kzg-fr-mul-proofs, kzg-fr-from-digest-proofs, kzg-fr-inverse-proofs, kzg-roots-of-unity-proofs, kzg-shift-vals-proofs, kzg-fr-pow-proofs, kzg-fr-to-bytes-proofs, kzg-fr-from-bytes-proofs, bls-secret-key-proofs, kzg-blob-to-poly-proofs, kzg-challenge-proofs, kzg-cell-challenge-proofs, kzg-fr-from-u64-proofs, kzg-fr-neg-proofs, kzg-domain-proofs, kzg-bit-reversal-proofs, x25519-add-proofs, x25519-sub-proofs, curve25519-sub-proofs, x25519-mul-a24-proofs, x25519-mul-proofs, x25519-invert-proofs, x25519-proofs, ed25519-scalar-mul-proofs, ed25519-scalar-reduce-proofs, ed25519-fe-pow-proofs, ed25519-point-encode-proofs, ed25519-point-double-proofs, ed25519-point-add-proofs, ed25519-point-mul-proofs, ed25519-point-decode-proofs, ed25519-public-key-proofs, ed25519-hash-proofs, ed25519-sign-proofs, ed25519-verify-proofs, ed25519-expand-proofs, sha256-equal-proofs, hmac-key-equal-proofs, hmac-finish-equal-proofs, hmac-entry-equal-proofs, hkdf-extract-equal-proofs, hkdf-expand-equal-proofs, aes128-sbox-equal-proofs, aes128-bitslice-equal-proofs, aes128-mix-equal-proofs, aes128-encrypt4-equal-proofs, aes128-expand-equal-proofs, sha512-one-shot-proofs, sha512-blocks-proofs, sha512-final-proofs, sha512-update-proofs, modular-add-proofs, modular-sub-proofs, build, linux, windows, macos, poly1305-init-proofs, poly1305-emit-proofs, poly1305-blocks-proofs]
     # Keep a diagnostic report when a proof fails. Publication still requires
     # a successful run, and every receipt requires its own successful job.
     if: >-
@@ -7838,6 +7878,7 @@ jobs:
           BLS_FINAL_EXPONENTIATION_PROOFS_RESULT: ${{ needs.bls-final-exponentiation-proofs.result }}
           KZG_INTERPOLATE_PROOFS_RESULT: ${{ needs.kzg-interpolate-proofs.result }}
           KZG_COMPUTE_CHALLENGE_PROOFS_RESULT: ${{ needs.kzg-compute-challenge-proofs.result }}
+          KZG_COMPUTE_BLOB_KZG_PROOF_PROOFS_RESULT: ${{ needs.kzg-compute-blob-kzg-proof-proofs.result }}
           KZG_COMPUTE_KZG_PROOF_PROOFS_RESULT: ${{ needs.kzg-compute-kzg-proof-proofs.result }}
           KZG_BLOB_TO_KZG_COMMITMENT_PROOFS_RESULT: ${{ needs.kzg-blob-to-kzg-commitment-proofs.result }}
           KZG_COMPUTE_CELLS_PROOFS_RESULT: ${{ needs.kzg-compute-cells-proofs.result }}
@@ -8655,6 +8696,13 @@ jobs:
               sudo apt-get update && sudo apt-get install -y llvm-18 lld-18
             fi
             args+=(--modular-equal-receipt kzg-compute-challenge proof-downloads/kzg-compute-challenge-proof-checks/checked-equal-kzg-compute-challenge.json)
+          fi
+          if [ "$KZG_COMPUTE_BLOB_KZG_PROOF_PROOFS_RESULT" = success ] && [ -f proof-downloads/kzg-compute-blob-kzg-proof-proof-checks/checked-equal-kzg-compute-blob-kzg-proof.json ]; then
+            export PATH="/usr/lib/llvm-18/bin:$PATH"
+            if ! command -v llvm-nm || ! command -v llvm-objdump || ! command -v ld64.lld || ! command -v ld.lld || ! command -v lld-link; then
+              sudo apt-get update && sudo apt-get install -y llvm-18 lld-18
+            fi
+            args+=(--modular-equal-receipt kzg-compute-blob-kzg-proof proof-downloads/kzg-compute-blob-kzg-proof-proof-checks/checked-equal-kzg-compute-blob-kzg-proof.json)
           fi
           if [ "$KZG_COMPUTE_KZG_PROOF_PROOFS_RESULT" = success ] && [ -f proof-downloads/kzg-compute-kzg-proof-proof-checks/checked-equal-kzg-compute-kzg-proof.json ]; then
             export PATH="/usr/lib/llvm-18/bin:$PATH"
