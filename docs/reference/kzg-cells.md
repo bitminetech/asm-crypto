@@ -381,6 +381,12 @@ crypto_kzg_compute_verify_cell_kzg_proof_batch_challenge(commitments, commitment
 
 The [Lean reference](../../lean/Reference/KzgComputeVerifyCellKzgProofBatchChallenge.lean) checks list lengths, indices, point encodings and cell encodings in [EthLib’s export order](https://github.com/ethereum/EthLib/blob/784bccaf1632af158cbe8fd7c056137cfd6c47b8/EthLib/Cryptography/Exports/Kzg.lean#L211-L247). It computes the challenge with [EthLib’s cell transcript](https://github.com/ethereum/EthLib/blob/784bccaf1632af158cbe8fd7c056137cfd6c47b8/EthLib/Cryptography/Kzg/Cells.lean#L239-L271).
 
+### Proofs
+
+The [expected statements](../../tests/runner/lean/ExpectedKzgComputeVerifyCellKzgProofBatchChallenge.lean) check the [ARM64](../../lean/Proofs/KzgComputeVerifyCellKzgProofBatchChallenge/ARMEqual.lean), [RISC-V](../../lean/Proofs/KzgComputeVerifyCellKzgProofBatchChallenge/RISCVEqual.lean) and [x86-64](../../lean/Proofs/KzgComputeVerifyCellKzgProofBatchChallenge/X86Equal.lean) proofs for the [registered targets](../../lean/verification-scope.json). They cover the exact status and 32 output bytes on success, preservation of the output on error, preservation of scratch on capacity and length errors, return through the core ABI and the bounds on memory access. The step bound adds 192 wrapper steps to the validation and success budgets for the request and image. Calls with the same public inputs have matching observations and costs under the baseline ISA timing models.
+
+The loader supplies the [checked linked images](../../tests/runner/check_kzg_compute_verify_cell_kzg_proof_batch_challenge_linked_images.py), relative placements, constants and execution permissions for the wrapper and its callees. The caller supplies the stack space above and keeps the declared borrows valid throughout execution. Concurrent accesses must respect those borrows. ARM64 uses unprivileged scratch addresses below 2^62 and permits arbitrary initial FPCR contents. RISC-V requires ordinary board RAM and the mapped instruction fetch suffix. On x86-64 the caller clears the direction flag and supplies public access permissions and canonical mappings for the selected baseline or accelerated image.
+
 ## Function `crypto_kzg_fft`
 
 Computes a forward or inverse scalar-field FFT in place.

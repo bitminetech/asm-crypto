@@ -21138,6 +21138,217 @@
     ],
     "riscv64_sail": "Crypto.Kzg.Interpolate.RISCV64.Execution"
   },
+  "kzg_compute_verify_cell_kzg_proof_batch_challenge_equal": {
+    "proof_id": "equal",
+    "targets": {
+      "linux-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_kzg_compute_verify_cell_kzg_proof_batch_challenge"
+        ],
+        "statement_modules": {
+          "crypto_kzg_compute_verify_cell_kzg_proof_batch_challenge": "lean/Proofs/KzgComputeVerifyCellKzgProofBatchChallenge/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_kzg_compute_verify_cell_kzg_proof_batch_challenge": "Crypto.Kzg.ComputeVerifyCellKzgProofBatchChallenge.ARM64.kzg_compute_verify_cell_kzg_proof_batch_challenge.equal"
+        },
+        "stack_bytes": 2832,
+        "step_bound": "Crypto.Kzg.ComputeVerifyCellKzgProofBatchChallenge.ARM64.bound"
+      },
+      "linux-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_kzg_compute_verify_cell_kzg_proof_batch_challenge"
+        ],
+        "statement_modules": {
+          "crypto_kzg_compute_verify_cell_kzg_proof_batch_challenge": "lean/Proofs/KzgComputeVerifyCellKzgProofBatchChallenge/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_kzg_compute_verify_cell_kzg_proof_batch_challenge": "Crypto.Kzg.ComputeVerifyCellKzgProofBatchChallenge.X86_64.kzg_compute_verify_cell_kzg_proof_batch_challenge.equal"
+        },
+        "stack_bytes": 2656,
+        "step_bound": "Crypto.Kzg.ComputeVerifyCellKzgProofBatchChallenge.X86_64.bound"
+      },
+      "linux-riscv64": {
+        "abi": "RV64GC LP64D",
+        "entries": [
+          "crypto_kzg_compute_verify_cell_kzg_proof_batch_challenge"
+        ],
+        "statement_modules": {
+          "crypto_kzg_compute_verify_cell_kzg_proof_batch_challenge": "lean/Proofs/KzgComputeVerifyCellKzgProofBatchChallenge/RISCVEqual.lean"
+        },
+        "theorems": {
+          "crypto_kzg_compute_verify_cell_kzg_proof_batch_challenge": "Crypto.Kzg.ComputeVerifyCellKzgProofBatchChallenge.RISCV64.kzg_compute_verify_cell_kzg_proof_batch_challenge.equal"
+        },
+        "compressed_return_fetch_suffix_hex": "1300",
+        "stack_bytes": 2992,
+        "step_bound": "Crypto.Kzg.ComputeVerifyCellKzgProofBatchChallenge.RISCV64.bound"
+      },
+      "windows-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_kzg_compute_verify_cell_kzg_proof_batch_challenge"
+        ],
+        "statement_modules": {
+          "crypto_kzg_compute_verify_cell_kzg_proof_batch_challenge": "lean/Proofs/KzgComputeVerifyCellKzgProofBatchChallenge/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_kzg_compute_verify_cell_kzg_proof_batch_challenge": "Crypto.Kzg.ComputeVerifyCellKzgProofBatchChallenge.ARM64.kzg_compute_verify_cell_kzg_proof_batch_challenge.equal"
+        },
+        "stack_bytes": 2832,
+        "step_bound": "Crypto.Kzg.ComputeVerifyCellKzgProofBatchChallenge.ARM64.bound"
+      },
+      "windows-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_kzg_compute_verify_cell_kzg_proof_batch_challenge"
+        ],
+        "statement_modules": {
+          "crypto_kzg_compute_verify_cell_kzg_proof_batch_challenge": "lean/Proofs/KzgComputeVerifyCellKzgProofBatchChallenge/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_kzg_compute_verify_cell_kzg_proof_batch_challenge": "Crypto.Kzg.ComputeVerifyCellKzgProofBatchChallenge.X86_64.kzg_compute_verify_cell_kzg_proof_batch_challenge.equal"
+        },
+        "stack_bytes": 2656,
+        "step_bound": "Crypto.Kzg.ComputeVerifyCellKzgProofBatchChallenge.X86_64.bound"
+      },
+      "macos-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_kzg_compute_verify_cell_kzg_proof_batch_challenge"
+        ],
+        "statement_modules": {
+          "crypto_kzg_compute_verify_cell_kzg_proof_batch_challenge": "lean/Proofs/KzgComputeVerifyCellKzgProofBatchChallenge/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_kzg_compute_verify_cell_kzg_proof_batch_challenge": "Crypto.Kzg.ComputeVerifyCellKzgProofBatchChallenge.ARM64.kzg_compute_verify_cell_kzg_proof_batch_challenge.equal"
+        },
+        "stack_bytes": 2832,
+        "step_bound": "Crypto.Kzg.ComputeVerifyCellKzgProofBatchChallenge.ARM64.bound"
+      },
+      "macos-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_kzg_compute_verify_cell_kzg_proof_batch_challenge"
+        ],
+        "statement_modules": {
+          "crypto_kzg_compute_verify_cell_kzg_proof_batch_challenge": "lean/Proofs/KzgComputeVerifyCellKzgProofBatchChallenge/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_kzg_compute_verify_cell_kzg_proof_batch_challenge": "Crypto.Kzg.ComputeVerifyCellKzgProofBatchChallenge.X86_64.kzg_compute_verify_cell_kzg_proof_batch_challenge.equal"
+        },
+        "stack_bytes": 2656,
+        "step_bound": "Crypto.Kzg.ComputeVerifyCellKzgProofBatchChallenge.X86_64.bound"
+      },
+      "linux-arm64-sha": {
+        "abi": "AAPCS64 accelerated",
+        "entries": [
+          "crypto_kzg_compute_verify_cell_kzg_proof_batch_challenge"
+        ],
+        "statement_modules": {
+          "crypto_kzg_compute_verify_cell_kzg_proof_batch_challenge": "lean/Proofs/KzgComputeVerifyCellKzgProofBatchChallenge/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_kzg_compute_verify_cell_kzg_proof_batch_challenge": "Crypto.Kzg.ComputeVerifyCellKzgProofBatchChallenge.ARM64.kzg_compute_verify_cell_kzg_proof_batch_challenge.equal"
+        },
+        "stack_bytes": 2832,
+        "step_bound": "Crypto.Kzg.ComputeVerifyCellKzgProofBatchChallenge.ARM64.bound"
+      },
+      "linux-x86_64-sha": {
+        "abi": "System V AMD64 accelerated",
+        "entries": [
+          "crypto_kzg_compute_verify_cell_kzg_proof_batch_challenge"
+        ],
+        "statement_modules": {
+          "crypto_kzg_compute_verify_cell_kzg_proof_batch_challenge": "lean/Proofs/KzgComputeVerifyCellKzgProofBatchChallenge/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_kzg_compute_verify_cell_kzg_proof_batch_challenge": "Crypto.Kzg.ComputeVerifyCellKzgProofBatchChallenge.X86_64.kzg_compute_verify_cell_kzg_proof_batch_challenge.equal"
+        },
+        "stack_bytes": 2656,
+        "step_bound": "Crypto.Kzg.ComputeVerifyCellKzgProofBatchChallenge.X86_64.bound"
+      },
+      "windows-arm64-sha": {
+        "abi": "AAPCS64 accelerated",
+        "entries": [
+          "crypto_kzg_compute_verify_cell_kzg_proof_batch_challenge"
+        ],
+        "statement_modules": {
+          "crypto_kzg_compute_verify_cell_kzg_proof_batch_challenge": "lean/Proofs/KzgComputeVerifyCellKzgProofBatchChallenge/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_kzg_compute_verify_cell_kzg_proof_batch_challenge": "Crypto.Kzg.ComputeVerifyCellKzgProofBatchChallenge.ARM64.kzg_compute_verify_cell_kzg_proof_batch_challenge.equal"
+        },
+        "stack_bytes": 2832,
+        "step_bound": "Crypto.Kzg.ComputeVerifyCellKzgProofBatchChallenge.ARM64.bound"
+      },
+      "windows-x86_64-sha": {
+        "abi": "System V AMD64 accelerated",
+        "entries": [
+          "crypto_kzg_compute_verify_cell_kzg_proof_batch_challenge"
+        ],
+        "statement_modules": {
+          "crypto_kzg_compute_verify_cell_kzg_proof_batch_challenge": "lean/Proofs/KzgComputeVerifyCellKzgProofBatchChallenge/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_kzg_compute_verify_cell_kzg_proof_batch_challenge": "Crypto.Kzg.ComputeVerifyCellKzgProofBatchChallenge.X86_64.kzg_compute_verify_cell_kzg_proof_batch_challenge.equal"
+        },
+        "stack_bytes": 2656,
+        "step_bound": "Crypto.Kzg.ComputeVerifyCellKzgProofBatchChallenge.X86_64.bound"
+      },
+      "macos-arm64-sha": {
+        "abi": "AAPCS64 accelerated",
+        "entries": [
+          "crypto_kzg_compute_verify_cell_kzg_proof_batch_challenge"
+        ],
+        "statement_modules": {
+          "crypto_kzg_compute_verify_cell_kzg_proof_batch_challenge": "lean/Proofs/KzgComputeVerifyCellKzgProofBatchChallenge/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_kzg_compute_verify_cell_kzg_proof_batch_challenge": "Crypto.Kzg.ComputeVerifyCellKzgProofBatchChallenge.ARM64.kzg_compute_verify_cell_kzg_proof_batch_challenge.equal"
+        },
+        "stack_bytes": 2832,
+        "step_bound": "Crypto.Kzg.ComputeVerifyCellKzgProofBatchChallenge.ARM64.bound"
+      },
+      "macos-x86_64-sha": {
+        "abi": "System V AMD64 accelerated",
+        "entries": [
+          "crypto_kzg_compute_verify_cell_kzg_proof_batch_challenge"
+        ],
+        "statement_modules": {
+          "crypto_kzg_compute_verify_cell_kzg_proof_batch_challenge": "lean/Proofs/KzgComputeVerifyCellKzgProofBatchChallenge/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_kzg_compute_verify_cell_kzg_proof_batch_challenge": "Crypto.Kzg.ComputeVerifyCellKzgProofBatchChallenge.X86_64.kzg_compute_verify_cell_kzg_proof_batch_challenge.equal"
+        },
+        "stack_bytes": 2656,
+        "step_bound": "Crypto.Kzg.ComputeVerifyCellKzgProofBatchChallenge.X86_64.bound"
+      }
+    },
+    "reference": {
+      "entry": "Crypto.Kzg.ComputeVerifyCellKzgProofBatchChallenge.reference",
+      "modules": [
+        "lean/Reference/KzgComputeVerifyCellKzgProofBatchChallenge.lean",
+        "lean/Imports/ethlib/EthLib/Cryptography/Kzg/Cells.lean",
+        "lean/Imports/ethlib/EthLib/Cryptography/Kzg/Core.lean"
+      ],
+      "upstream_entry": "EthLib.Cryptography.Kzg.computeVerifyCellKzgProofBatchChallenge",
+      "ethlib_commit": "784bccaf1632af158cbe8fd7c056137cfd6c47b8",
+      "word_layout": "Five independently sized lists of 48-byte commitments, little-endian u64 commitment indices, little-endian u64 cell indices, 2048-byte cells and 48-byte proofs. The first scratch word is its little-endian capacity. On success the output holds the 32-byte big-endian challenge. On failure the output is unchanged."
+    },
+    "image": "lean/Models/KzgComputeVerifyCellKzgProofBatchChallengeImage.lean",
+    "artifact_check": "tests/runner/check_kzg_compute_verify_cell_kzg_proof_batch_challenge_linked_images.py",
+    "vector_generator": "tests/runner/lean/KzgComputeVerifyCellKzgProofBatchChallengeVectors.lean",
+    "runtime_binding": "The external caller provides aligned disjoint writable regions, independently accessible list layouts, ABI stack and return slot. The loader supplies the selected image, immutable data, fetch suffix, memory authority and linked G1 validator, index checker, field parser, cell challenge and encoder including their transitive callees. The public input includes the request, extents, addresses, capacity, stack, return link, mapping policy and selected image. ARM64 uses unprivileged scratch addresses below 2^62. RV64 uses the Sail RAM window. The environment preserves borrowed regions at each instruction.",
+    "expected_manifest_variable": "KZG_COMPUTE_VERIFY_CELL_KZG_PROOF_BATCH_CHALLENGE_EXPECTED_MANIFEST_B64",
+    "expected_manifest_sha256_variable": "KZG_COMPUTE_VERIFY_CELL_KZG_PROOF_BATCH_CHALLENGE_EXPECTED_MANIFEST_SHA256",
+    "checked_targets_evidence": "build/verification/checked-equal-kzg-compute-verify-cell-kzg-proof-batch-challenge.json",
+    "expected_statement": "tests/runner/lean/ExpectedKzgComputeVerifyCellKzgProofBatchChallenge.lean",
+    "arm64_fpcr": [
+      "Crypto.Kzg.ComputeVerifyCellKzgProofBatchChallenge.ARM64.execution_framed"
+    ],
+    "riscv64_sail": "Crypto.Kzg.ComputeVerifyCellKzgProofBatchChallenge.RISCV64.Execution"
+  },
   "kzg_compute_challenge_equal": {
     "proof_id": "equal",
     "targets": {

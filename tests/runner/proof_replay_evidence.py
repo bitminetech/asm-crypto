@@ -262,6 +262,12 @@ RECIPES = {
         "tests/runner/lean/KzgInterpolateVectors.lean",
         "tests/runner/lean/CheckKzgInterpolate.lean",
     ),
+    "kzg-compute-verify-cell-kzg-proof-batch-challenge": (
+        "Proofs.KzgComputeVerifyCellKzgProofBatchChallengeEqual",
+        "tests/runner/lean/ExpectedKzgComputeVerifyCellKzgProofBatchChallenge.lean",
+        "tests/runner/lean/KzgComputeVerifyCellKzgProofBatchChallengeVectors.lean",
+        "tests/runner/lean/CheckKzgComputeVerifyCellKzgProofBatchChallenge.lean",
+    ),
     "kzg-compute-challenge": (
         "Proofs.KzgComputeChallengeEqual",
         "tests/runner/lean/ExpectedKzgComputeChallenge.lean",
