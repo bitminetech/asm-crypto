@@ -57,7 +57,7 @@ theorem after_bound (j : Iteration) (base sp word : Address) :
 theorem Response.checked_after (r : Response base b q j i v w)
     (h : Pending base b q j i.val v) (ctx : IndexMark.Context base b stk fixed w) (valid : BranchTargets base) :
     ∃ u, ctx.Checked (j.afterTrace base (w.regs.get .rsp) (statusWord w)) u ∧
-      Step base b q j i u ∧ u.regs.get .rsp = w.regs.get .rsp := by
+      Step base b q j i u ∧ u.regs.get .rsp = w.regs.get .rsp ∧ u.ms = none := by
   obtain ⟨data,cur⟩ := j.recover h.work h.index r.restored r.stable
   have path := j.site.checked ctx r.link data.live valid
   obtain ⟨_,dest,same,word,cursorAt,keep⟩ := j.site.step r.link data.live valid
@@ -75,7 +75,7 @@ theorem Response.checked_after (r : Response base b q j i v w)
     have level := j.advance_level (j.site.branch.eval w) work.live dest valid
     unfold levelKept at level
     refine ⟨_,⟨path.path.append next,?_⟩,.success (r.accepted.mp pass) head loc,
-      level.trans same.stack⟩
+      level.trans same.stack,head.data.live⟩
     intro e hit
     rcases List.mem_append.mp hit with first|last
     · exact path.allowed e first
@@ -83,14 +83,14 @@ theorem Response.checked_after (r : Response base b q j i v w)
   · rw [if_neg pass] at dest
     rw [if_neg pass,List.append_nil]
     exact ⟨_,path,.failure (fun ok => pass (r.accepted.mpr ok)) data.ready dest
-      (by rw [word];exact r.error pass),same.stack⟩
+      (by rw [word];exact r.error pass),same.stack,same.live⟩
 
 theorem Response.scheduled_after (r : Response base b q j i v w)
     (h : Pending base b q j i.val v) (ctx : IndexMark.Context base b stk fixed w)
     (tick : Nat) (valid : BranchTargets base) :
     ∃ z u, ctx.Executed tick (j.afterTrace base (w.regs.get .rsp) (statusWord w)) z u ∧
       Step base b q j i u ∧ u.regs.get .rsp = v.regs.get .rsp := by
-  obtain ⟨z,checked,status,level⟩ := r.checked_after h ctx valid
+  obtain ⟨z,checked,status,level,_⟩ := r.checked_after h ctx valid
   obtain ⟨u,run⟩ := checked.execute tick
   have sub : ∀ p, (locals z).Contains p → stk.Contains p := by
     have eq : locals z = locals w := by rw [locals,locals,level]
