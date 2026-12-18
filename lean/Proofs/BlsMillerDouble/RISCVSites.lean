@@ -1,6 +1,6 @@
 import Proofs.BlsMillerDouble.RISCVImage
 import Proofs.BlsMillerDouble.Plan
-import Proofs.BlsMiller.Run
+import Proofs.BlsMiller.Gate
 import Proofs.Poly1305.RISCV64Replay
 
 set_option autoImplicit false
@@ -50,7 +50,7 @@ def call (s : Stage) (site : Nat) : NativeOp :=
 
 def schedule : Schedule :=
   ⟨fun off s site =>
-    s.fresh && (off + ((arguments s).foldl (fun n op => n + op.width) 0) == site) &&
+    s.allowed false && (off + ((arguments s).foldl (fun n op => n + op.width) 0) == site) &&
     (site % 2 == 0) && checkFragment riscvInstructions off ((arguments s ++ [call s site]).map .core),
     fun site => site + 4⟩
 

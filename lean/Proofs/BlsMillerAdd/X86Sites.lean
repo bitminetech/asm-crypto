@@ -1,6 +1,6 @@
 import Proofs.BlsMillerAdd.X86Image
 import Proofs.BlsMillerAdd.Plan
-import Proofs.BlsMiller.Run
+import Proofs.BlsMiller.Gate
 import Proofs.ModularAdd.X86Replay
 
 set_option autoImplicit false
@@ -62,7 +62,7 @@ def checkArgs (adx : Bool) : Nat → List Instr → Bool
 
 def schedule (adx : Bool) : Schedule :=
   ⟨fun off s site =>
-    s.fresh && decide (s.op ≠ .add) && (off + ((arguments s).map Instr.len).sum == site) &&
+    s.allowed true && (off + ((arguments s).map Instr.len).sum == site) &&
     checkArgs adx off (arguments s) && decide (site + 5 ≤ byteLength (bytes adx)) &&
     decide (instructionAt (decoded adx) site = some (call adx s site)), fun site => site + 5⟩
 

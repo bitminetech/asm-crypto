@@ -1,6 +1,6 @@
 import Proofs.BlsMillerDouble.ARMImage
 import Proofs.BlsMillerDouble.Plan
-import Proofs.BlsMiller.Run
+import Proofs.BlsMiller.Gate
 import Proofs.Poly1305.ARM64Replay
 
 set_option autoImplicit false
@@ -47,7 +47,7 @@ def call (s : Stage) (site : Nat) : Arm64.Instr :=
 
 def schedule : Schedule :=
   ⟨fun off s site =>
-    s.fresh && (off + 4 * (arguments s).length == site) && (site % 4 == 0) &&
+    s.allowed false && (off + 4 * (arguments s).length == site) && (site % 4 == 0) &&
     decide (site < 2^64) && checkStraightLine program off (arguments s) &&
     decide (decodeAt program site = some (call s site)), fun site => site + 4⟩
 
