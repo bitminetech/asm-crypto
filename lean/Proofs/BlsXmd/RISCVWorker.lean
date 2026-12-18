@@ -131,7 +131,7 @@ structure WorkerPublic (lhsmsg : Input p p.msg) (lhsdst : Input p p.dst) (s : CP
   msgOff : lhsmsg.offset = msg'.offset
   dstReg : lhsdst.region = dst'.region
   dstOff : lhsdst.offset = dst'.offset
-  link : s.reg 11#5 = t.reg 11#5
+  link : s.reg 1#5 = t.reg 1#5
   length : s.reg 12#5 = t.reg 12#5
 
 theorem WorkerPublic.enter (same : WorkerPublic msg dst s msg' dst' t)
