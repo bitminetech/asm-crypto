@@ -32291,6 +32291,257 @@
       "crypto_bls_xmd"
     ]
   },
+  "bls_hash_to_g2_point_equal": {
+    "proof_id": "equal",
+    "targets": {
+      "linux-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_bls_hash_to_g2_point"
+        ],
+        "statement_modules": {
+          "crypto_bls_hash_to_g2_point": "lean/Proofs/BlsHashToG2Point/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_hash_to_g2_point": "Crypto.BlsHashToG2Point.ARM64.bls_hash_to_g2_point.equal"
+        },
+        "stack_bytes": 3008,
+        "entry_steps": 23,
+        "suffix_steps": 227377351,
+        "exit_steps": 7,
+        "step_bound": "entry_steps + c.info.hash.plan.workerCost + suffix_steps + exit_steps"
+      },
+      "linux-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_bls_hash_to_g2_point"
+        ],
+        "statement_modules": {
+          "crypto_bls_hash_to_g2_point": "lean/Proofs/BlsHashToG2Point/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_bls_hash_to_g2_point": "Crypto.BlsHashToG2Point.X86_64.bls_hash_to_g2_point.equal"
+        },
+        "stack_bytes": 2816,
+        "entry_steps": 21,
+        "suffix_steps": 360595591,
+        "exit_steps": 8,
+        "step_bound": "entry_steps + c.info.hash.plan.workerCost + suffix_steps + exit_steps"
+      },
+      "linux-riscv64": {
+        "abi": "RV64GC LP64D",
+        "entries": [
+          "crypto_bls_hash_to_g2_point"
+        ],
+        "statement_modules": {
+          "crypto_bls_hash_to_g2_point": "lean/Proofs/BlsHashToG2Point/RISCVEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_hash_to_g2_point": "Crypto.BlsHashToG2Point.RISCV64.bls_hash_to_g2_point.equal"
+        },
+        "compressed_return_fetch_suffix_hex": "5971",
+        "stack_bytes": 3088,
+        "entry_steps": 31,
+        "suffix_steps": 521987561,
+        "exit_steps": 15,
+        "step_bound": "entry_steps + c.info.hash.plan.workerCost + suffix_steps + exit_steps"
+      },
+      "windows-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_bls_hash_to_g2_point"
+        ],
+        "statement_modules": {
+          "crypto_bls_hash_to_g2_point": "lean/Proofs/BlsHashToG2Point/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_hash_to_g2_point": "Crypto.BlsHashToG2Point.ARM64.bls_hash_to_g2_point.equal"
+        },
+        "stack_bytes": 3008,
+        "entry_steps": 23,
+        "suffix_steps": 227377351,
+        "exit_steps": 7,
+        "step_bound": "entry_steps + c.info.hash.plan.workerCost + suffix_steps + exit_steps"
+      },
+      "windows-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_bls_hash_to_g2_point"
+        ],
+        "statement_modules": {
+          "crypto_bls_hash_to_g2_point": "lean/Proofs/BlsHashToG2Point/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_bls_hash_to_g2_point": "Crypto.BlsHashToG2Point.X86_64.bls_hash_to_g2_point.equal"
+        },
+        "stack_bytes": 2816,
+        "entry_steps": 21,
+        "suffix_steps": 360595591,
+        "exit_steps": 8,
+        "step_bound": "entry_steps + c.info.hash.plan.workerCost + suffix_steps + exit_steps"
+      },
+      "macos-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_bls_hash_to_g2_point"
+        ],
+        "statement_modules": {
+          "crypto_bls_hash_to_g2_point": "lean/Proofs/BlsHashToG2Point/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_hash_to_g2_point": "Crypto.BlsHashToG2Point.ARM64.bls_hash_to_g2_point.equal"
+        },
+        "stack_bytes": 3008,
+        "entry_steps": 23,
+        "suffix_steps": 227377351,
+        "exit_steps": 7,
+        "step_bound": "entry_steps + c.info.hash.plan.workerCost + suffix_steps + exit_steps"
+      },
+      "macos-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_bls_hash_to_g2_point"
+        ],
+        "statement_modules": {
+          "crypto_bls_hash_to_g2_point": "lean/Proofs/BlsHashToG2Point/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_bls_hash_to_g2_point": "Crypto.BlsHashToG2Point.X86_64.bls_hash_to_g2_point.equal"
+        },
+        "stack_bytes": 2816,
+        "entry_steps": 21,
+        "suffix_steps": 360595591,
+        "exit_steps": 8,
+        "step_bound": "entry_steps + c.info.hash.plan.workerCost + suffix_steps + exit_steps"
+      },
+      "linux-arm64-sha": {
+        "abi": "AAPCS64 accelerated",
+        "entries": [
+          "crypto_bls_hash_to_g2_point"
+        ],
+        "statement_modules": {
+          "crypto_bls_hash_to_g2_point": "lean/Proofs/BlsHashToG2Point/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_hash_to_g2_point": "Crypto.BlsHashToG2Point.ARM64.bls_hash_to_g2_point.equal"
+        },
+        "stack_bytes": 3008,
+        "entry_steps": 23,
+        "suffix_steps": 227377351,
+        "exit_steps": 7,
+        "step_bound": "entry_steps + c.info.hash.plan.workerCost + suffix_steps + exit_steps"
+      },
+      "linux-x86_64-sha": {
+        "abi": "System V AMD64 accelerated",
+        "entries": [
+          "crypto_bls_hash_to_g2_point"
+        ],
+        "statement_modules": {
+          "crypto_bls_hash_to_g2_point": "lean/Proofs/BlsHashToG2Point/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_bls_hash_to_g2_point": "Crypto.BlsHashToG2Point.X86_64.ADX.bls_hash_to_g2_point.equal"
+        },
+        "stack_bytes": 2816,
+        "entry_steps": 21,
+        "suffix_steps": 274208731,
+        "exit_steps": 8,
+        "step_bound": "entry_steps + c.info.hash.plan.workerCost + suffix_steps + exit_steps"
+      },
+      "windows-arm64-sha": {
+        "abi": "AAPCS64 accelerated",
+        "entries": [
+          "crypto_bls_hash_to_g2_point"
+        ],
+        "statement_modules": {
+          "crypto_bls_hash_to_g2_point": "lean/Proofs/BlsHashToG2Point/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_hash_to_g2_point": "Crypto.BlsHashToG2Point.ARM64.bls_hash_to_g2_point.equal"
+        },
+        "stack_bytes": 3008,
+        "entry_steps": 23,
+        "suffix_steps": 227377351,
+        "exit_steps": 7,
+        "step_bound": "entry_steps + c.info.hash.plan.workerCost + suffix_steps + exit_steps"
+      },
+      "windows-x86_64-sha": {
+        "abi": "System V AMD64 accelerated",
+        "entries": [
+          "crypto_bls_hash_to_g2_point"
+        ],
+        "statement_modules": {
+          "crypto_bls_hash_to_g2_point": "lean/Proofs/BlsHashToG2Point/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_bls_hash_to_g2_point": "Crypto.BlsHashToG2Point.X86_64.ADX.bls_hash_to_g2_point.equal"
+        },
+        "stack_bytes": 2816,
+        "entry_steps": 21,
+        "suffix_steps": 274208731,
+        "exit_steps": 8,
+        "step_bound": "entry_steps + c.info.hash.plan.workerCost + suffix_steps + exit_steps"
+      },
+      "macos-arm64-sha": {
+        "abi": "AAPCS64 accelerated",
+        "entries": [
+          "crypto_bls_hash_to_g2_point"
+        ],
+        "statement_modules": {
+          "crypto_bls_hash_to_g2_point": "lean/Proofs/BlsHashToG2Point/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_hash_to_g2_point": "Crypto.BlsHashToG2Point.ARM64.bls_hash_to_g2_point.equal"
+        },
+        "stack_bytes": 3008,
+        "entry_steps": 23,
+        "suffix_steps": 227377351,
+        "exit_steps": 7,
+        "step_bound": "entry_steps + c.info.hash.plan.workerCost + suffix_steps + exit_steps"
+      },
+      "macos-x86_64-sha": {
+        "abi": "System V AMD64 accelerated",
+        "entries": [
+          "crypto_bls_hash_to_g2_point"
+        ],
+        "statement_modules": {
+          "crypto_bls_hash_to_g2_point": "lean/Proofs/BlsHashToG2Point/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_bls_hash_to_g2_point": "Crypto.BlsHashToG2Point.X86_64.ADX.bls_hash_to_g2_point.equal"
+        },
+        "stack_bytes": 2816,
+        "entry_steps": 21,
+        "suffix_steps": 274208731,
+        "exit_steps": 8,
+        "step_bound": "entry_steps + c.info.hash.plan.workerCost + suffix_steps + exit_steps"
+      }
+    },
+    "expected_statement": "tests/runner/lean/ExpectedBlsHashToG2PointStandard.lean",
+    "reference": {
+      "adapter": "lean/Reference/BlsHashToG2Point.lean",
+      "upstream_entry": "EthLib.Cryptography.Bls.HashToCurve.hashToG2",
+      "upstream_file": "EthLib/Cryptography/Bls/HashToCurve.lean",
+      "ethlib_commit": "784bccaf1632af158cbe8fd7c056137cfd6c47b8"
+    },
+    "architecture_standard": {
+      "commit": "0db3e07f58a9ba89c5b6a46925b179de265ee7e8",
+      "sections": [
+        6,
+        8,
+        10
+      ]
+    },
+    "runtime_binding": "Message and DST bytes are public. The caller provides valid byte lists in the XMD domain, a disjoint 288-byte point and at least 4088 + message length + DST length bytes of workspace. Stack budgets include nested calls and the x86 return address. Each step bound adds the XMD worker cost for 256 output bytes to the entry, suffix and exit budgets.",
+    "callees": [
+      "crypto_bls_xmd",
+      "crypto_bls_fp_from_bytes64",
+      "crypto_bls_simple_swu",
+      "crypto_bls_iso_map_g2",
+      "crypto_bls_g2_add",
+      "crypto_bls_clear_cofactor"
+    ]
+  },
   "bls_simple_swu_equal": {
     "proof_id": "equal",
     "targets": {

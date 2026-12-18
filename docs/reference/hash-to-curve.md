@@ -772,6 +772,12 @@ crypto_bls_hash_to_g2_point(message, dst, work, point) -> status
 - Writes more than `work`, `point` and its own stack.
 - Makes an OS call.
 
+### Proofs
+
+- **equal** — The [expected statement](../../tests/runner/lean/ExpectedBlsHashToG2PointStandard.lean) checks the status and Jacobian result against [EthLib](../../lean/Reference/BlsHashToG2Point.lean) by projective equality. On failure the point bytes are unchanged.
+- The caller supplies public message and DST bytes, aligned storage and disjoint writable regions. The loader supplies the checked code and constants. Concurrent callers must respect shared input and exclusive workspace, stack and output borrows.
+- Including nested calls, reserve 2816 bytes on x86-64 (including the return address), 3008 on ARM64 and 3088 on RISC-V. The [instruction budgets](../../lean/verification-scope.json) include the XMD cost for 256 bytes of output.
+
 ### Limits
 
 - Stack of its own: 64 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
