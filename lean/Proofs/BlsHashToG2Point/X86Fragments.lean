@@ -1,0 +1,72 @@
+import Proofs.BlsHashToG2Point.X86Dispatch
+import Proofs.BlsG1Uncompress.X86Fragments
+
+set_option autoImplicit false
+set_option maxRecDepth 35000
+set_option maxHeartbeats 16000000
+namespace Crypto.BlsHashToG2Point.X86_64
+
+open Crypto.BlsG1Uncompress.X86_64 (DataGrants keep_fetch_image)
+open X86 Crypto.Baseline
+open Crypto.ARM64.Imported (DataAccess)
+open Crypto.X86_64 (DataByte)
+open Crypto.BlsFpNeg.X86_64 (LocalForm localAccesses local_memory_effect)
+open Crypto.BlsG1Neg.X86_64 (CodeAuthority wrapper_form)
+open Crypto.HMACSHA256.X86_64 (PermittedAccesses)
+open Crypto.X86_64.FieldReplay (loaded decodeAt fetch_loaded Replay)
+open Crypto.ChaCha20.X86_64 (execute)
+open Crypto.Keccak256 (byteLength)
+
+def checkFragmentIn (bytes : List (Array UInt8)) : Nat → List Instr → Bool
+  | _, [] => true
+  | off, i :: tail =>
+      decide (decodeAt decodeChunk bytes off = some i ∧ off + i.len ≤ byteLength bytes ∧ off < 2 ^ 64) &&
+        (Crypto.Poly1305.X86_64.scalarShape i.op).isSome &&
+        (tail.isEmpty || Crypto.X86_64.linear i) && checkFragmentIn bytes (off + i.len) tail
+
+abbrev checkFragment (fast : Bool) := checkFragmentIn (instructions fast)
+
+private theorem before_live (s : Cpu) (i : Instr) (active : (step i s).ms = none) : s.ms = none := by
+  cases fault : s.ms with
+  | none => rfl
+  | some _ => simp [step, Cpu.stopped, fault] at active
+
+private theorem earlier_live (code : List Instr) (s : Cpu) (after : (execute code s).ms = none) :
+    s.ms = none := by
+  induction code generalizing s with
+  | nil => exact after
+  | cons i tail ih => exact before_live s i (ih (step i s) after)
+
+theorem wrapper_replay_image {bytes : List (Array UInt8)} {base : Val} {rights : Authority} {s : Cpu} {off : Nat} {ops : List Instr}
+    (check : checkFragmentIn bytes off ops = true) (pc : s.rip = base + BitVec.ofNat 64 off)
+    (image : loaded bytes base s) (entry : CodeAuthority bytes base rights)
+    (grants : DataGrants rights ops s) (done : (execute ops s).ms = none) :
+    ∃ events, Replay decodeChunk bytes base rights s ops events (execute ops s) := by
+  induction ops generalizing s off with
+  | nil => exact ⟨[], .nil _⟩
+  | cons i tail ih =>
+    simp only [checkFragmentIn, Bool.and_eq_true, decide_eq_true_eq] at check
+    obtain ⟨⟨⟨⟨parsed, size, fit⟩, supported⟩, linear⟩, rest⟩ := check
+    have form := wrapper_form supported
+    obtain ⟨⟨data, observed, allowed⟩, remaining⟩ := grants
+    have access : PermittedAccesses rights s i data := by
+      refine ⟨?_, allowed⟩
+      rintro _ ⟨j, inside, rfl⟩
+      change j < i.len at inside
+      rw [pc, BitVec.add_assoc, ← BitVec.ofNat_add]
+      exact entry.code _ (by omega)
+    have live := earlier_live (i :: tail) s done
+    have fetch := fetch_loaded image pc fit parsed
+    cases tail with
+    | nil => exact ⟨_, .step live fetch form observed access (.nil _)⟩
+    | cons op restOps =>
+      have nextLive := earlier_live (op :: restOps) (step i s) done
+      have nextPC := form.next_pc live nextLive (by simpa using linear)
+      rw [pc, BitVec.add_assoc, ← BitVec.ofNat_add] at nextPC
+      have still := keep_fetch_image image entry form live observed access
+      obtain ⟨_, later⟩ := ih rest nextPC still remaining done
+      exact ⟨_, .step live fetch form observed access later⟩
+
+#print axioms wrapper_replay_image
+
+end Crypto.BlsHashToG2Point.X86_64
