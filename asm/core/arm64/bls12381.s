@@ -3099,8 +3099,8 @@ LOCAL_FUNCTION crypto_bls_simple_swu
     F2SQR   sp, SW_U2, x20, 0       /* u2 = u u */
     F2MUL   sp, SW_ZU2, x21, 192, sp, SW_U2 /* zu2 = Z u2 */
     F2SQR   sp, SW_DEN, sp, SW_ZU2
-    F2ADD   sp, SW_DEN, sp, SW_DEN, sp, SW_ZU2
-    IS_ZERO sp, SW_DEN, 96
+    C3      crypto_bls_fp2_add, sp, SW_DEN, sp, SW_ZU2, sp, SW_X1
+    IS_ZERO sp, SW_X1, 96
     b.ne    1f
     F2MUL   sp, SW_T, x21, 192, x21, 0      /* x1 = B' / (Z A') */
     C2      crypto_bls_fp2_inverse, sp, SW_T, sp, SW_S
@@ -3109,7 +3109,7 @@ LOCAL_FUNCTION crypto_bls_simple_swu
 1:  C2      crypto_bls_fp2_neg, x21, 96, sp, SW_GX      /* x1 = (-B' / A') (1 + 1 / denom) */
     C2      crypto_bls_fp2_inverse, x21, 0, sp, SW_T
     F2MUL   sp, SW_S, sp, SW_GX, sp, SW_T
-    C2      crypto_bls_fp2_inverse, sp, SW_DEN, sp, SW_T
+    C2      crypto_bls_fp2_inverse, sp, SW_X1, sp, SW_T
     adr     x9, 900f
     add     x9, x9, #BLS_FP_RECORD_ONE
     add     x0, sp, #SW_T
@@ -3127,13 +3127,13 @@ LOCAL_FUNCTION crypto_bls_simple_swu
     cbnz    x0, 8f
 3:  C2      crypto_bls_fp2_sgn0, x20, 0, sp, SW_BIT
     C2      crypto_bls_fp2_sgn0, sp, SW_Y, sp, SW_BIT + 8
+    COPY    x19, 0, sp, SW_X, 192
     add     x11, sp, #SW_BIT
     ldp     x9, x10, [x11]
     cmp     x9, x10
     b.eq    4f
-    C2      crypto_bls_fp2_neg_legacy, sp, SW_Y, sp, SW_Y
-4:  COPY    x19, 0, sp, SW_X, 192
-    mov     x0, #CRYPTO_OK
+    C2      crypto_bls_fp2_neg, sp, SW_Y, x19, 96
+4:  mov     x0, #CRYPTO_OK
     LEAVE   0, SW_SIZE
 8:  mov     x0, #CRYPTO_INVALID_ENCODING
     LEAVE   0, SW_SIZE
