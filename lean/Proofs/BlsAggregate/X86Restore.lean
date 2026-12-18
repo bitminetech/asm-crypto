@@ -1,7 +1,8 @@
+import Proofs.BlsAggregate.X86Linked
 import Proofs.BlsAggregate.X86Frame
 
 namespace Crypto.BlsAggregate.X86_64
-open Crypto.BlsG1Mul.Standard.X86_64 (parentTrace observes_eq entrySaved)
+open Crypto.BlsG1Mul.Standard.X86_64 (entrySaved)
 open X86 Crypto.Baseline
 open Crypto.X86_64 (DataByte Event byteView savedReg)
 open Crypto.ARM64.Imported (DataAccess caller_region_contains_offset)
@@ -125,8 +126,8 @@ private theorem pop_public (slots : List (GPR × Nat)) (s t : Cpu)
     have xp : (restoreSlot s slot).rip = (restoreSlot t slot).rip := by simp only [restoreSlot,pc]
     have xs : (restoreSlot s slot).regs.get .rsp = (restoreSlot t slot).regs.get .rsp := by
       simp only [restoreSlot,Regs.get_set_ne _ _ _ _ (saved slot List.mem_cons_self),Regs.get_set_same,sp]
-    have obs (u : Cpu) : Crypto.P256.PointMul.X86_64.observes u (popInstruction slot) =
-        some [⟨false,u.regs.get .rsp,8⟩] := by rw [observes_eq]; rfl
+    have obs (u : Cpu) : observes u (popInstruction slot) =
+        some [⟨false,u.regs.get .rsp,8⟩] := by rfl
     simp only [List.map_cons,List.cons_append,parentTrace,obs,Option.getD_some,pop_step _ _ ls,
       pop_step _ _ lt,pc,sp,ih (restoreSlot s slot) (restoreSlot t slot) ls lt xp xs (fun i hi => saved i (List.mem_cons_of_mem _ hi))]
 
