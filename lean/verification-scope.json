@@ -31660,6 +31660,427 @@
       ]
     }
   },
+  "bls_miller_double_equal": {
+    "proof_id": "equal",
+    "targets": {
+      "linux-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_bls_miller_double"
+        ],
+        "statement_modules": {
+          "crypto_bls_miller_double": "lean/Proofs/BlsMillerDouble/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_miller_double": "Crypto.BlsMillerDouble.ARM64.bls_miller_double.equal"
+        },
+        "step_bound": 15874,
+        "stack_bytes": 1248,
+        "infinity_step_bound": 10401
+      },
+      "linux-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_bls_miller_double"
+        ],
+        "statement_modules": {
+          "crypto_bls_miller_double": "lean/Proofs/BlsMillerDouble/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_bls_miller_double": "Crypto.BlsMillerDouble.X86_64.bls_miller_double.equal"
+        },
+        "step_bound": 23593,
+        "stack_bytes": 1152,
+        "infinity_step_bound": 15932
+      },
+      "linux-riscv64": {
+        "abi": "RV64GC LP64D",
+        "entries": [
+          "crypto_bls_miller_double"
+        ],
+        "statement_modules": {
+          "crypto_bls_miller_double": "lean/Proofs/BlsMillerDouble/RISCVEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_miller_double": "Crypto.BlsMillerDouble.RISCV64.bls_miller_double.equal"
+        },
+        "compressed_return_fetch_suffix_hex": "1300",
+        "step_bound": 35647,
+        "stack_bytes": 1200,
+        "infinity_step_bound": 23448
+      },
+      "windows-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_bls_miller_double"
+        ],
+        "statement_modules": {
+          "crypto_bls_miller_double": "lean/Proofs/BlsMillerDouble/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_miller_double": "Crypto.BlsMillerDouble.ARM64.bls_miller_double.equal"
+        },
+        "step_bound": 15874,
+        "stack_bytes": 1248,
+        "infinity_step_bound": 10401
+      },
+      "windows-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_bls_miller_double"
+        ],
+        "statement_modules": {
+          "crypto_bls_miller_double": "lean/Proofs/BlsMillerDouble/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_bls_miller_double": "Crypto.BlsMillerDouble.X86_64.bls_miller_double.equal"
+        },
+        "step_bound": 23593,
+        "stack_bytes": 1152,
+        "infinity_step_bound": 15932
+      },
+      "macos-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_bls_miller_double"
+        ],
+        "statement_modules": {
+          "crypto_bls_miller_double": "lean/Proofs/BlsMillerDouble/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_miller_double": "Crypto.BlsMillerDouble.ARM64.bls_miller_double.equal"
+        },
+        "step_bound": 15874,
+        "stack_bytes": 1248,
+        "infinity_step_bound": 10401
+      },
+      "macos-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_bls_miller_double"
+        ],
+        "statement_modules": {
+          "crypto_bls_miller_double": "lean/Proofs/BlsMillerDouble/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_bls_miller_double": "Crypto.BlsMillerDouble.X86_64.bls_miller_double.equal"
+        },
+        "step_bound": 23593,
+        "stack_bytes": 1152,
+        "infinity_step_bound": 15932
+      },
+      "linux-arm64-sha": {
+        "abi": "AAPCS64 accelerated",
+        "entries": [
+          "crypto_bls_miller_double"
+        ],
+        "statement_modules": {
+          "crypto_bls_miller_double": "lean/Proofs/BlsMillerDouble/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_miller_double": "Crypto.BlsMillerDouble.ARM64.bls_miller_double.equal"
+        },
+        "step_bound": 15874,
+        "stack_bytes": 1248,
+        "infinity_step_bound": 10401
+      },
+      "linux-x86_64-sha": {
+        "abi": "System V AMD64 accelerated",
+        "entries": [
+          "crypto_bls_miller_double"
+        ],
+        "statement_modules": {
+          "crypto_bls_miller_double": "lean/Proofs/BlsMillerDouble/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_bls_miller_double": "Crypto.BlsMillerDouble.X86_64.ADX.bls_miller_double.equal"
+        },
+        "step_bound": 16711,
+        "stack_bytes": 1152,
+        "infinity_step_bound": 11048
+      },
+      "windows-arm64-sha": {
+        "abi": "AAPCS64 accelerated",
+        "entries": [
+          "crypto_bls_miller_double"
+        ],
+        "statement_modules": {
+          "crypto_bls_miller_double": "lean/Proofs/BlsMillerDouble/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_miller_double": "Crypto.BlsMillerDouble.ARM64.bls_miller_double.equal"
+        },
+        "step_bound": 15874,
+        "stack_bytes": 1248,
+        "infinity_step_bound": 10401
+      },
+      "windows-x86_64-sha": {
+        "abi": "System V AMD64 accelerated",
+        "entries": [
+          "crypto_bls_miller_double"
+        ],
+        "statement_modules": {
+          "crypto_bls_miller_double": "lean/Proofs/BlsMillerDouble/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_bls_miller_double": "Crypto.BlsMillerDouble.X86_64.ADX.bls_miller_double.equal"
+        },
+        "step_bound": 16711,
+        "stack_bytes": 1152,
+        "infinity_step_bound": 11048
+      },
+      "macos-arm64-sha": {
+        "abi": "AAPCS64 accelerated",
+        "entries": [
+          "crypto_bls_miller_double"
+        ],
+        "statement_modules": {
+          "crypto_bls_miller_double": "lean/Proofs/BlsMillerDouble/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_miller_double": "Crypto.BlsMillerDouble.ARM64.bls_miller_double.equal"
+        },
+        "step_bound": 15874,
+        "stack_bytes": 1248,
+        "infinity_step_bound": 10401
+      },
+      "macos-x86_64-sha": {
+        "abi": "System V AMD64 accelerated",
+        "entries": [
+          "crypto_bls_miller_double"
+        ],
+        "statement_modules": {
+          "crypto_bls_miller_double": "lean/Proofs/BlsMillerDouble/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_bls_miller_double": "Crypto.BlsMillerDouble.X86_64.ADX.bls_miller_double.equal"
+        },
+        "step_bound": 16711,
+        "stack_bytes": 1152,
+        "infinity_step_bound": 11048
+      }
+    },
+    "expected_statement": "tests/runner/lean/ExpectedBlsMillerDoubleStandard.lean",
+    "reference": {
+      "adapter": "lean/Reference/BlsMillerDouble.lean",
+      "upstream_entry": "EthLib.Cryptography.Bls.millerDouble",
+      "upstream_file": "EthLib/Cryptography/Bls/Pairing.lean",
+      "ethlib_commit": "784bccaf1632af158cbe8fd7c056137cfd6c47b8"
+    },
+    "architecture_standard": {
+      "commit": "0db3e07f58a9ba89c5b6a46925b179de265ee7e8",
+      "sections": [
+        6,
+        8,
+        10
+      ]
+    },
+    "runtime_binding": "All reachable field and group calls and constants must match the linked profile. Preserve executable code, the matching return fetch suffix and read-only tables throughout the call."
+  },
+  "bls_miller_add_equal": {
+    "proof_id": "equal",
+    "targets": {
+      "linux-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_bls_miller_add"
+        ],
+        "statement_modules": {
+          "crypto_bls_miller_add": "lean/Proofs/BlsMillerAdd/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_miller_add": "Crypto.BlsMillerAdd.ARM64.bls_miller_add.equal"
+        },
+        "step_bound": 40354,
+        "stack_bytes": 2816
+      },
+      "linux-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_bls_miller_add"
+        ],
+        "statement_modules": {
+          "crypto_bls_miller_add": "lean/Proofs/BlsMillerAdd/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_bls_miller_add": "Crypto.BlsMillerAdd.X86_64.bls_miller_add.equal"
+        },
+        "step_bound": 63777,
+        "stack_bytes": 2720
+      },
+      "linux-riscv64": {
+        "abi": "RV64GC LP64D",
+        "entries": [
+          "crypto_bls_miller_add"
+        ],
+        "statement_modules": {
+          "crypto_bls_miller_add": "lean/Proofs/BlsMillerAdd/RISCVEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_miller_add": "Crypto.BlsMillerAdd.RISCV64.bls_miller_add.equal"
+        },
+        "compressed_return_fetch_suffix_hex": "0000",
+        "step_bound": 94553,
+        "stack_bytes": 2784
+      },
+      "windows-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_bls_miller_add"
+        ],
+        "statement_modules": {
+          "crypto_bls_miller_add": "lean/Proofs/BlsMillerAdd/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_miller_add": "Crypto.BlsMillerAdd.ARM64.bls_miller_add.equal"
+        },
+        "step_bound": 40354,
+        "stack_bytes": 2816
+      },
+      "windows-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_bls_miller_add"
+        ],
+        "statement_modules": {
+          "crypto_bls_miller_add": "lean/Proofs/BlsMillerAdd/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_bls_miller_add": "Crypto.BlsMillerAdd.X86_64.bls_miller_add.equal"
+        },
+        "step_bound": 63777,
+        "stack_bytes": 2720
+      },
+      "macos-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_bls_miller_add"
+        ],
+        "statement_modules": {
+          "crypto_bls_miller_add": "lean/Proofs/BlsMillerAdd/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_miller_add": "Crypto.BlsMillerAdd.ARM64.bls_miller_add.equal"
+        },
+        "step_bound": 40354,
+        "stack_bytes": 2816
+      },
+      "macos-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_bls_miller_add"
+        ],
+        "statement_modules": {
+          "crypto_bls_miller_add": "lean/Proofs/BlsMillerAdd/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_bls_miller_add": "Crypto.BlsMillerAdd.X86_64.bls_miller_add.equal"
+        },
+        "step_bound": 63777,
+        "stack_bytes": 2720
+      },
+      "linux-arm64-sha": {
+        "abi": "AAPCS64 accelerated",
+        "entries": [
+          "crypto_bls_miller_add"
+        ],
+        "statement_modules": {
+          "crypto_bls_miller_add": "lean/Proofs/BlsMillerAdd/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_miller_add": "Crypto.BlsMillerAdd.ARM64.bls_miller_add.equal"
+        },
+        "step_bound": 40354,
+        "stack_bytes": 2816
+      },
+      "linux-x86_64-sha": {
+        "abi": "System V AMD64 accelerated",
+        "entries": [
+          "crypto_bls_miller_add"
+        ],
+        "statement_modules": {
+          "crypto_bls_miller_add": "lean/Proofs/BlsMillerAdd/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_bls_miller_add": "Crypto.BlsMillerAdd.X86_64.ADX.bls_miller_add.equal"
+        },
+        "step_bound": 45351,
+        "stack_bytes": 2720
+      },
+      "windows-arm64-sha": {
+        "abi": "AAPCS64 accelerated",
+        "entries": [
+          "crypto_bls_miller_add"
+        ],
+        "statement_modules": {
+          "crypto_bls_miller_add": "lean/Proofs/BlsMillerAdd/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_miller_add": "Crypto.BlsMillerAdd.ARM64.bls_miller_add.equal"
+        },
+        "step_bound": 40354,
+        "stack_bytes": 2816
+      },
+      "windows-x86_64-sha": {
+        "abi": "System V AMD64 accelerated",
+        "entries": [
+          "crypto_bls_miller_add"
+        ],
+        "statement_modules": {
+          "crypto_bls_miller_add": "lean/Proofs/BlsMillerAdd/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_bls_miller_add": "Crypto.BlsMillerAdd.X86_64.ADX.bls_miller_add.equal"
+        },
+        "step_bound": 45351,
+        "stack_bytes": 2720
+      },
+      "macos-arm64-sha": {
+        "abi": "AAPCS64 accelerated",
+        "entries": [
+          "crypto_bls_miller_add"
+        ],
+        "statement_modules": {
+          "crypto_bls_miller_add": "lean/Proofs/BlsMillerAdd/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_miller_add": "Crypto.BlsMillerAdd.ARM64.bls_miller_add.equal"
+        },
+        "step_bound": 40354,
+        "stack_bytes": 2816
+      },
+      "macos-x86_64-sha": {
+        "abi": "System V AMD64 accelerated",
+        "entries": [
+          "crypto_bls_miller_add"
+        ],
+        "statement_modules": {
+          "crypto_bls_miller_add": "lean/Proofs/BlsMillerAdd/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_bls_miller_add": "Crypto.BlsMillerAdd.X86_64.ADX.bls_miller_add.equal"
+        },
+        "step_bound": 45351,
+        "stack_bytes": 2720
+      }
+    },
+    "expected_statement": "tests/runner/lean/ExpectedBlsMillerAddStandard.lean",
+    "reference": {
+      "adapter": "lean/Reference/BlsMillerAdd.lean",
+      "upstream_entry": "EthLib.Cryptography.Bls.millerAdd",
+      "upstream_file": "EthLib/Cryptography/Bls/Pairing.lean",
+      "ethlib_commit": "784bccaf1632af158cbe8fd7c056137cfd6c47b8"
+    },
+    "architecture_standard": {
+      "commit": "0db3e07f58a9ba89c5b6a46925b179de265ee7e8",
+      "sections": [
+        6,
+        8,
+        10
+      ]
+    },
+    "runtime_binding": "All reachable field and group calls and constants must match the linked profile. Preserve executable code, the matching return fetch suffix and read-only tables throughout the call."
+  },
   "bls_g2_add_equal": {
     "proof_id": "equal",
     "targets": {

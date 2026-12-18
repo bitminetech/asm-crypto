@@ -605,6 +605,18 @@ RECIPES = {
         "tests/runner/lean/BlsG2MulVectors.lean",
         "tests/runner/lean/CheckBlsG2Mul.lean",
     ),
+    "bls-miller-double": (
+        "Proofs.BlsMillerDoubleEqual",
+        "tests/runner/lean/ExpectedBlsMillerDoubleStandard.lean",
+        "tests/runner/lean/BlsMillerDoubleVectors.lean",
+        "tests/runner/lean/CheckBlsMillerDouble.lean",
+    ),
+    "bls-miller-add": (
+        "Proofs.BlsMillerAddEqual",
+        "tests/runner/lean/ExpectedBlsMillerAddStandard.lean",
+        "tests/runner/lean/BlsMillerAddVectors.lean",
+        "tests/runner/lean/CheckBlsMillerAdd.lean",
+    ),
     "bls-g2-add": (
         "Proofs.BlsG2AddEqual",
         "tests/runner/lean/ExpectedBlsG2AddStandard.lean",
