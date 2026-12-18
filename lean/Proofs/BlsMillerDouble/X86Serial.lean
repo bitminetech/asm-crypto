@@ -66,6 +66,17 @@ structure Outcome (s out : Cpu) : Prop where
   line : pointValue (byteView out.mem) (locations s).line = (result (locations s) (byteView s.mem)).line
   point : pointValue (byteView out.mem) (locations s).t = (result (locations s) (byteView s.mem)).point
 
+theorem Entry.capture_frame (e : Entry s auth) (p : Val) (away : ¬owned (locations s) 824 p) :
+    (byteView (captured s).mem).cells p = (byteView s.mem).cells p := by
+  have valid := (partition s).valid e.ctx.bounds.space.toExtents
+  rw [saves_exact] at valid
+  have dist := caller_outside_delta _ valid p
+    (fun hit => away (.inr (.inr (e.saved _ hit))))
+  have cap : Captured s (captured s) := capture_effect s e.live
+  rw [cap.memory,← Crypto.HMACSHA256.X86_64.frame_saved_memory .entry]
+  have h := Crypto.HMACSHA256.X86_64.frame_saved_outside .entry s p dist
+  simp only [byteView,Arm64.Memory.ofFn,h]
+
 theorem Entry.link_kept (e : Entry s auth)
     (outside : ∀ p, ¬owned (locations s) 824 p →
       (byteView u.mem).cells p = (byteView (captured s).mem).cells p) :
@@ -76,18 +87,11 @@ theorem Entry.link_kept (e : Entry s auth)
   have away : ¬owned (locations s) 824 (s.regs.get .rsp + BitVec.ofNat 64 j.val) :=
     fun h => e.ctx.bounds.linkFixed _ h
       (caller_region_contains_offset _ e.ctx.bounds.linkValid j.val j.isLt)
-  rw [outside _ away]
-  have valid := (partition s).valid e.ctx.bounds.space.toExtents
-  rw [saves_exact] at valid
-  have dist := caller_outside_delta _ valid _
-    (fun hit => away (.inr (.inr (e.saved _ hit))))
-  have cap : Captured s (captured s) := capture_effect s e.live
-  rw [cap.memory,← Crypto.HMACSHA256.X86_64.frame_saved_memory .entry]
-  have h := Crypto.HMACSHA256.X86_64.frame_saved_outside .entry s _ dist
-  simp only [byteView,Arm64.Memory.ofFn,h]
+  exact (outside _ away).trans (e.capture_frame _ away)
 
 theorem serial (a : Entry s auth) (inputs : Inputs (locations s) (byteView s.mem)) :
-    ∃ out es, Path false s auth s es out ∧ Outcome s out ∧ Transcript s auth es := by
+    ∃ out es, Path false s auth s es out ∧ Outcome s out ∧ Transcript s auth es ∧
+      ∀ p, ¬owned (locations s) 824 p → out.mem.read p = s.mem.read p := by
   obtain ⟨first,ready,len⟩ := a.begin_path
   have cap : Captured s (captured s) := capture_effect s a.live
   have orig := cap.original a.ctx.bounds.space.toExtents
@@ -101,9 +105,13 @@ theorem serial (a : Entry s auth) (inputs : Inputs (locations s) (byteView s.mem
   have record := run.record
   rw [orig.infinity] at record
   refine ⟨execute release before,_,(first.append run.path).append last,
-    ⟨r.status,r.link,r.live,r.stack,r.saved,?_,?_⟩,⟨before,middle,len,record,exit,len',rfl⟩⟩
+    ⟨r.status,r.link,r.live,r.stack,r.saved,?_,?_⟩,⟨before,middle,len,record,exit,len',rfl⟩,?_⟩
   · rw [r.memory]; exact value.1
   · rw [r.memory]; exact value.2
+  · intro p no
+    rw [r.memory]
+    exact Crypto.BlsFp6Mul.X86_64.byte_from_cells
+      ((run.outside ready p no).trans (a.capture_frame p no))
 
 def traceBound (s : Cpu) : Nat :=
   capture.length + bodyCount (infinity (locations s) (byteView s.mem)) + release.length
@@ -131,6 +139,7 @@ theorem Transcript.public (a : Transcript s auth es) (b : Transcript t rights fs
 #print axioms Record.count
 #print axioms TailTrace.public
 #print axioms Record.public
+#print axioms Entry.capture_frame
 #print axioms Entry.link_kept
 #print axioms serial
 #print axioms Transcript.count
