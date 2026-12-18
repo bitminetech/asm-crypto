@@ -148,6 +148,45 @@ private def sameArguments (a b : Array Expr) : MetaM Bool := do
     unless ← isDefEq a[i]! b[i]! do return false
   return true
 
+private def xmdSchedule := `Crypto.BlsXmd.RISCV64.Schedule
+
+/-- Every leaf carries either an instruction schedule or a successful Sail
+SHA call. Check both states, the clock and the observations at each join. -/
+private def xmdScheduleChecked : MetaM Bool := do
+  let .inductInfo info ← getConstInfo xmdSchedule | return false
+  let [scalar, sha, join] := info.ctors | return false
+  unless ← forallTelescopeReducing (← getConstInfo scalar).type (fun fields goal => do
+    let some args ← scheduleArguments xmdSchedule goal | return false
+    let #[ran] ← constructorFields fields officialSchedule | return false
+    sameArguments args ran) do return false
+  unless ← forallTelescopeReducing (← getConstInfo sha).type (fun fields goal => do
+    let some args ← scheduleArguments xmdSchedule goal | return false
+    let eq ← whnf (← inferType fields.back!)
+    unless eq.isAppOfArity `Eq 3 do return false
+    let run := eq.getAppArgs[1]!
+    let result := eq.getAppArgs[2]!
+    unless run.isAppOfArity `Crypto.RISCV64.SailPort.runScheduled 7 &&
+        result.isAppOfArity `Option.some 2 do return false
+    let fuel ← mkAppM `List.length #[args[4]!]
+    let input := run.getAppArgs
+    unless ← sameArguments #[input[1]!, input[3]!, input[4]!, input[5]!, input[6]!]
+      #[args[0]!, args[1]!, args[2]!, args[3]!, fuel] do return false
+    let mut tail := result.appArg!
+    let trace ← mkAppM `List.flatten #[args[4]!]
+    for expected in #[args[5]!, args[6]!, trace] do
+      unless tail.isAppOfArity `Prod.mk 4 && (← isDefEq tail.getAppArgs[2]! expected) do return false
+      tail := tail.appArg!
+    return true) do return false
+  forallTelescopeReducing (← getConstInfo join).type fun fields goal => do
+    let some args ← scheduleArguments xmdSchedule goal | return false
+    let #[left, right] ← constructorFields fields xmdSchedule | return false
+    let length ← mkAppM `List.length #[left[4]!]
+    let next ← mkAppM `HAdd.hAdd #[args[1]!, length]
+    let trace ← mkAppM `List.append #[left[4]!, right[4]!]
+    return (← sameArguments left #[args[0]!, args[1]!, args[2]!, args[3]!, left[4]!, right[2]!, right[3]!]) &&
+      (← sameArguments right #[args[0]!, next, left[5]!, left[6]!, right[4]!, args[5]!, args[6]!]) &&
+      (← isDefEq args[4]! trace)
+
 private def kzgExecutionChecked : MetaM Bool := do
   unless ← officialCompositionChecked keyValidatePointSailPath 1 do return false
   let .inductInfo wrapper ← getConstInfo kzgWrapper | return false
@@ -272,6 +311,8 @@ private partial def executionConclusions (goal : Expr) (remaining : Nat) : MetaM
     return if ← officialCompositionChecked g1DecodeSailPath 1 then 1 else 0
   if goal.getAppFn.isConstOf keyValidatePointSailPath then
     return if ← officialCompositionChecked keyValidatePointSailPath 1 then 1 else 0
+  if goal.getAppFn.isConstOf xmdSchedule then
+    return if ← xmdScheduleChecked then 1 else 0
   if goal.getAppFn.isConstOf kzgExecution then
     return if ← kzgExecutionChecked then 1 else 0
   if goal.getAppFn.isConstOf cyclotomicPowSailPath then
