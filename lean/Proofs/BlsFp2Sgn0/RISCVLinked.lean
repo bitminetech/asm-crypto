@@ -1,5 +1,5 @@
 import Proofs.BlsFp2Sgn0.RISCVFlag
-import Proofs.BlsFp2SignBit.RISCVReplay
+import Proofs.BlsFp2SignBit.RISCVStandardExterior
 
 namespace Crypto.BlsFp2Sgn0.RISCV64
 
@@ -8,7 +8,7 @@ open Crypto.RISCV64 (Addr CPU Access memoryEvent)
 open Crypto.RISCV64.SailPort
 open Crypto.Poly1305.RISCV64 (Op Replay)
 open Crypto.BlsFpCanonical.RISCV64.StandardCall (permission_frame)
-open Crypto.BlsFp2SignBit.RISCV64 (replay_permissions replay_outside)
+open Crypto.BlsFp2SignBit.RISCV64.StandardCall (replay_permissions replay_outside)
 open Crypto.HMACSHA256.RISCV64 (ScopedPermissions)
 
 inductive LinkedRun (base : Addr) : CPU → List (List Access) → CPU → Prop where

@@ -14,7 +14,7 @@ open Crypto.BlsFpCanonical.RISCV64 (savedReg permission_frame)
 open Crypto.ARM64.Imported (caller_region_contains_offset)
 open Crypto.HMACSHA256.ARM64 (read64_eq_of_cells)
 open Crypto.Keccak256 (byteLength)
-open Crypto.BlsFp2SignBit.RISCV64 (rebase)
+open Crypto.BlsFp2SignBit.RISCV64.StandardCall (rebase)
 
 variable {base : Addr} {c : Invocation base} {upper : Bool} {actual : CPU}
 

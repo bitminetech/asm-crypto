@@ -1,7 +1,7 @@
 import Proofs.BlsFp2Sgn0.RISCVExecute
 import Proofs.BlsFp2Sgn0.RISCVCode
 import Proofs.BlsFp2Sgn0.Arithmetic
-import Proofs.BlsFp2SignBit.RISCVSelect
+import Proofs.BlsFp2SignBit.RISCVStandardSelect
 
 namespace Crypto.BlsFp2Sgn0.RISCV64
 
@@ -32,18 +32,18 @@ theorem fold_preparation (s : CPU) : FoldPreparation s (execute beforeFold s) :=
 def foldCode (count : Nat) : List Op := (List.replicate count foldStep).flatten
 
 theorem lifted_loop (count : Nat) :
-    foldCode count = (Crypto.BlsFp2SignBit.RISCV64.foldCode count).map Op.core := by
+    foldCode count = (Crypto.BlsFp2SignBit.RISCV64.StandardCall.foldCode count).map Op.core := by
   induction count with
   | zero => rfl
   | succ n ih =>
-    simp only [foldCode, Crypto.BlsFp2SignBit.RISCV64.foldCode, List.replicate_succ,
+    simp only [foldCode, Crypto.BlsFp2SignBit.RISCV64.StandardCall.foldCode, List.replicate_succ,
       List.flatten_cons, List.map_append] at ih ⊢
     exact congrArg (foldStep ++ ·) ih
 
 theorem folded (s : CPU) (count : Nat) (fits : count < 2 ^ 64) (size : s.reg 7#5 = BitVec.ofNat 64 count) :
-    Crypto.BlsFp2SignBit.RISCV64.Reduction s (execute (foldCode count) s) count := by
+    Crypto.BlsFp2SignBit.RISCV64.StandardCall.Reduction s (execute (foldCode count) s) count := by
   rw [lifted_loop, lift_execute]
-  exact Crypto.BlsFp2SignBit.RISCV64.fold_effect s count fits size
+  exact Crypto.BlsFp2SignBit.RISCV64.StandardCall.fold_effect s count fits size
 
 structure SecondArguments (s t : CPU) : Prop where
   flag : t.reg 20#5 = if s.reg 5#5 = 0#64 then 1#64 else 0#64

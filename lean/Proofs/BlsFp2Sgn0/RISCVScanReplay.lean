@@ -1,4 +1,4 @@
-import Proofs.BlsFp2SignBit.RISCVFold
+import Proofs.BlsFp2SignBit.RISCVStandardFold
 import Proofs.BlsFp2Sgn0.RISCVImages
 
 namespace Crypto.BlsFp2Sgn0.RISCV64
@@ -6,21 +6,21 @@ namespace Crypto.BlsFp2Sgn0.RISCV64
 open Crypto.RISCV64 (CPU Addr Access)
 open Crypto.Poly1305.RISCV64 (Op Replay CodeGrants DataGrants fragment_replay loaded)
 open Crypto.X25519.Add.RISCV64 (execute_append)
-open Crypto.BlsFp2SignBit.RISCV64 (fold_step)
+open Crypto.BlsFp2SignBit.RISCV64.StandardCall (fold_step)
 
 private abbrev runCore := Crypto.Poly1305.RISCV64.execute
 
 def loopCode (n : Nat) : List Op := (List.replicate n foldLoop).flatten
 
-theorem same_fold : foldLoop = Crypto.BlsFp2SignBit.RISCV64.foldStep := by decide +kernel
+theorem same_fold : foldLoop = Crypto.BlsFp2SignBit.RISCV64.StandardCall.foldStep := by decide +kernel
 
-theorem same_loop (n : Nat) : loopCode n = Crypto.BlsFp2SignBit.RISCV64.foldCode n := by
-  simp [loopCode, Crypto.BlsFp2SignBit.RISCV64.foldCode, same_fold]
+theorem same_loop (n : Nat) : loopCode n = Crypto.BlsFp2SignBit.RISCV64.StandardCall.foldCode n := by
+  simp [loopCode, Crypto.BlsFp2SignBit.RISCV64.StandardCall.foldCode, same_fold]
 
 private theorem fold_grants (s : CPU)
     (read : (Access.read (s.reg 29#5) .double).permitted s.mem = true) : DataGrants foldLoop s := by
   rw [same_fold]
-  simp only [Crypto.BlsFp2SignBit.RISCV64.foldStep, DataGrants, Crypto.X25519.Add.RISCV64.scalar, Op.accesses, Crypto.ChaCha20.RISCV64.Op.accesses,
+  simp only [Crypto.BlsFp2SignBit.RISCV64.StandardCall.foldStep, DataGrants, Crypto.X25519.Add.RISCV64.scalar, Op.accesses, Crypto.ChaCha20.RISCV64.Op.accesses,
     Crypto.HMACSHA256.RISCV64.Op.accesses, Crypto.RISCV64.Op.accesses, List.cons_append,
     List.nil_append, List.drop_succ_cons, List.drop_zero, List.all_cons, List.all_nil,
     Bool.and_true, true_and]
@@ -58,7 +58,7 @@ theorem loop_native (base : Addr) (s : CPU) (n : Nat) (fit : n < 2 ^ 64)
       let next := runCore foldLoop s
       have effect := fold_step s
       rw [← same_fold] at effect
-      change Crypto.BlsFp2SignBit.RISCV64.FoldFacts s next at effect
+      change Crypto.BlsFp2SignBit.RISCV64.StandardCall.FoldFacts s next at effect
       have notLast : s.reg 7#5 ≠ 1#64 := by
         rw [count]
         exact fun h => (by omega : left + 1 ≠ 0) ((count_last _ fit).mp h)

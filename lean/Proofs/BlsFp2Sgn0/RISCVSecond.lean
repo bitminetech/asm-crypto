@@ -10,7 +10,7 @@ set_option maxHeartbeats 10000000
 open Crypto.RISCV64 (Addr Access CPU reg_put)
 open Crypto.BlsFpMul.RISCV64 (readLimbs)
 open Crypto.BlsFpCanonical.RISCV64 (frameBase)
-open Crypto.BlsFp2SignBit.RISCV64 (reduceWords Reduction)
+open Crypto.BlsFp2SignBit.RISCV64.StandardCall (reduceWords Reduction)
 open Crypto.ARM64.Imported (allPerm_true_iff)
 open Crypto.HMACSHA256 (regionSlice regionSlice_valid regionSlice_inside)
 open Crypto.Poly1305.RISCV64 (CodeGrants DataGrants Replay fragment_replay observations)
@@ -72,7 +72,7 @@ theorem low_effect (s : CPU) : FoldPreparation s (lowReady s) := by
 theorem folded_effect (s : CPU) : Reduction (lowReady s) (scanned s) 6 := by
   unfold scanned
   rw [same_loop]
-  exact Crypto.BlsFp2SignBit.RISCV64.fold_effect _ 6 (by decide) (low_effect s).count
+  exact Crypto.BlsFp2SignBit.RISCV64.StandardCall.fold_effect _ 6 (by decide) (low_effect s).count
 
 theorem scanned_pc {s : CPU} (ready : AfterFirst c s) : (scanned s).pc = base + 68#64 := by
   rw [(folded_effect s).pc, if_neg (by decide), (low_effect s).pc, ready.pc, BitVec.add_assoc, BitVec.add_assoc]

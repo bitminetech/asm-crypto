@@ -1,5 +1,5 @@
 import Proofs.BlsFp2Sgn0.RISCVResources
-import Proofs.BlsFp2SignBit.RISCVBorrow
+import Proofs.BlsFp2SignBit.RISCVStandardBorrow
 
 namespace Crypto.BlsFp2Sgn0.RISCV64
 
@@ -12,7 +12,7 @@ open Crypto.Keccak256 (byteLength)
 open Crypto.BlsFpMul.RISCV64 (readLimbs)
 open Crypto.BlsFpNeg (modulus modulusWords)
 open Crypto.BlsFpCanonical.RISCV64 (frameBase)
-open Crypto.BlsFp2SignBit.RISCV64 (confined confined_agrees confined_permissions)
+open Crypto.BlsFp2SignBit.RISCV64.StandardCall (confined confined_agrees confined_permissions)
 
 abbrev ChildImage := Crypto.BlsFpCanonical.RISCV64.StandardCall.Image
 abbrev childScope (base : Addr) (cpu : CPU) := Crypto.BlsFpCanonical.RISCV64.StandardCall.scope (canonicalBase base) cpu
