@@ -1,5 +1,6 @@
 import Proofs.BlsSimpleSwu.ARMArguments
 import Proofs.ARM64.ImportedArithmetic
+import Proofs.BlsSimpleSwu.ARMCopy
 
 namespace Crypto.BlsSimpleSwu.ARM64
 
@@ -52,6 +53,32 @@ theorem compare_sign (s : State)
       RegFile.read, RegFile.write, compare_flag, BitVec.add_assoc, signBranch]
   all_goals split <;> simp_all
 
+
+open Crypto.ARM64.Imported (InstructionObservation instructionObservation dataAccesses)
+open Crypto.HMACSHA256.ARM64 (decodedEvents)
+
+def signCompareEvents (pc sp : Address) (matched : Bool) : List InstructionObservation :=
+  [⟨pc, pc + 4#64, sp, sp, []⟩,
+   ⟨pc + 4#64, pc + 8#64, sp, sp, [⟨false,sp + 864#64,8⟩,⟨false,sp + 872#64,8⟩]⟩,
+   ⟨pc + 8#64, pc + 12#64, sp, sp, []⟩,
+   ⟨pc + 12#64, pc + (if matched then 28#64 else 16#64), sp, sp, []⟩]
+
+set_option maxRecDepth 15000 in
+set_option maxHeartbeats 3000000 in
+theorem sign_compare_events (s : State)
+    (readable : s.mem.canRead (s.sp + 864#64) 8 = true)
+    (other : s.mem.canRead (s.sp + 872#64) 8 = true) :
+    decodedEvents compareSign s = signCompareEvents s.pc s.sp (signBranch s) := by
+  rw [code_shape]
+  simp (config := {decide := true}) [getSign, getRequested, compare, sameSign, decodedEvents, signCompareEvents, instructionObservation, dataAccesses, execInstWithSvc,
+      execLdp, evalAddrMode, checkAddrSPAligned, AddrMode.baseReg, checkRegSPAligned,
+      Memory.readSized, MemWidth.bytes, readable, other, addImm, execAddSubImm, addWithCarry64_add,
+      shiftVal, shift64, execAddSubShift, evalAddSub, ConditionHolds, State.readReg, State.writeReg,
+      State.readReg64, State.writeReg64, State.setPState, State.advancePC, State.setPC,
+      RegFile.read, RegFile.write, compare_flag, BitVec.add_assoc, signBranch]
+  all_goals split <;> simp_all
+
 #print axioms compare_sign
+#print axioms sign_compare_events
 
 end Crypto.BlsSimpleSwu.ARM64
