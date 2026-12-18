@@ -34,31 +34,36 @@ structure Plain (s t : CPU) : Prop where
   flags : t.fpsr = s.fpsr
   thread : t.tpidrEl0 = s.tpidrEl0
 
+def Untouched (p : Plan c) (s t : CPU) : Prop :=
+  ∀ r : Region, r.Disjoint (stackRegion p.sp 416) → r.Disjoint p.work →
+    r.Disjoint p.uniform → Same s.mem t.mem r
+
 structure Frame (p : Plan c) (s t : CPU) : Prop where
   platform : t.readReg64 (.gpr 18#5) = s.readReg64 (.gpr 18#5)
   vectors : PreservedVectors s t
   scalar : c.image.fast = false → t.vregs = s.vregs
   flags : t.fpsr = s.fpsr
   thread : t.tpidrEl0 = s.tpidrEl0
-  saved : Same s.mem t.mem p.save
+  away : Untouched p s t
 
 theorem Frame.trans (h : Frame p s t) (g : Frame p t u) : Frame p s u :=
   ⟨g.platform.trans h.platform,g.vectors.trans h.vectors,fun f => (g.scalar f).trans (h.scalar f),
-   g.flags.trans h.flags,g.thread.trans h.thread,h.saved.trans g.saved⟩
+   g.flags.trans h.flags,g.thread.trans h.thread,fun r a b d =>
+     (h.away r a b d).trans (g.away r a b d)⟩
 
-theorem Plain.frame (h : Plain s t) (keep : Same s.mem t.mem p.save) : Frame p s t :=
+theorem Plain.frame (h : Plain s t) (keep : Untouched p s t) : Frame p s t :=
   ⟨h.platform,vector_registers h.vectors,fun _ => h.vectors,h.flags,h.thread,keep⟩
 
 theorem Plain.unchanged (h : Plain s t) (eq : t.mem = s.mem) : Frame p s t :=
-  h.frame (by rw [eq];exact Same.refl _ _)
+  h.frame (by intro r _ _ _; rw [eq];exact Same.refl _ _)
 
 theorem Plain.work (h : Plain s t) (w : Writes s.mem t.mem (addr p.work.base i) n)
     (size : i+n ≤ p.work.bytes) : Frame p s t :=
-  h.frame (w.apart p.window.valid size p.saveWork)
+  h.frame (fun _ _ sep _ => w.apart p.window.valid size sep)
 
 theorem Plain.out (h : Plain s t) (w : Writes s.mem t.mem (addr p.uniform.base i) n)
     (size : i+n ≤ p.uniform.bytes) : Frame p s t :=
-  h.frame (w.apart p.valid size p.saveOutput)
+  h.frame (fun _ _ _ sep => w.apart p.valid size sep)
 
 theorem Plain.trans (h : Plain s t) (g : Plain t u) : Plain s u :=
   ⟨g.platform.trans h.platform,g.vectors.trans h.vectors,g.flags.trans h.flags,g.thread.trans h.thread⟩
@@ -77,7 +82,7 @@ theorem call_frame (h : Stable p (c.cpu s)) (run : c.Call s t site a events) :
   have entry : Plain (c.cpu s) (site.entry c.image c.base (c.cpu s)) := ⟨rfl,rfl,rfl,rfl⟩
   exact ⟨kept_reg run 0,abi.vectors.trans (vector_registers entry.vectors),
     fun f => (abi.scalar f).trans entry.vectors,abi.fpsr.trans entry.flags,
-    abi.threadPointer.trans entry.thread,call_away h run _ p.saveStack p.saveWork⟩
+    abi.threadPointer.trans entry.thread,fun r a b _ => call_away h run r a b⟩
 
 structure Progress (p : Plan c) (s : CPU) (i : Nat) : Prop where
   stable : Stable p s

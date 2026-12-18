@@ -106,7 +106,7 @@ theorem TagReady.seal (r : TagReady p msg s) (loaded : (c.code .worker).CodeLoad
   obtain ⟨data,size⟩ := seal_data (s := s) p.dst (by rw [slot];exact r.data) r.size
   rw [slot] at data
   rw [count] at size
-  refine ⟨path,plain.frame (frame _ p.saveWork),⟨st,r.output.same (frame _ p.separate),data,size⟩,
+  refine ⟨path,plain.frame (fun z _ sep _ => frame z sep),⟨st,r.output.same (frame _ p.separate),data,size⟩,
     ?_,r.register,r.message.keep (frame _ msg.work)⟩
   change s.pc+16 = _
   rw [r.pc,addr,BitVec.add_assoc];rfl
