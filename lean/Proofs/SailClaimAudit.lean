@@ -286,6 +286,40 @@ private def cofactorRetirementChecked : MetaM Bool := do
     unless ok do return false
   return true
 
+private def hashPointSchedule := `Crypto.BlsHashToG2Point.RISCV64.Stages.Scheduled
+
+/-- The hash-to-point schedule retains serial CPU states alongside the live
+Sail execution. Require the exact live endpoints and clock in every leaf,
+and both pairs of CPU states at the join. -/
+private def hashPointScheduleChecked : MetaM Bool := do
+  unless ← cofactorRetirementChecked do return false
+  unless ← xmdScheduleChecked do return false
+  let .inductInfo info ← getConstInfo hashPointSchedule | return false
+  let [regular, iso, clear, hash, join] := info.ctors | return false
+  for (ctor, relation) in [(regular, cofactorRetirement), (iso, cofactorRetirement),
+      (clear, cofactorRetirement), (hash, xmdSchedule)] do
+    unless ← forallTelescopeReducing (← getConstInfo ctor).type (fun fields goal => do
+      unless goal.isAppOfArity hashPointSchedule 10 do return false
+      let #[path] ← constructorFields fields relation | return false
+      let a := goal.getAppArgs
+      let env ← mkAppM `Crypto.BlsClearCofactor.RISCV64.Ambient.schedule #[a[1]!]
+      sameArguments path #[env, a[2]!, a[3]!, a[5]!, a[6]!, a[7]!, a[9]!]) do return false
+  forallTelescopeReducing (← getConstInfo join).type fun fields goal => do
+    unless goal.isAppOfArity hashPointSchedule 10 do return false
+    let mut parts := #[]
+    for field in fields do
+      let ty ← whnf (← inferType field)
+      if ty.isAppOfArity hashPointSchedule 10 then parts := parts.push ty.getAppArgs
+    let #[left, right] := parts | return false
+    let a := goal.getAppArgs
+    let length ← mkAppM `List.length #[left[6]!]
+    let next ← mkAppM `HAdd.hAdd #[a[2]!, length]
+    let trace ← mkAppM `List.append #[left[6]!, right[6]!]
+    return (← sameArguments left #[a[0]!, a[1]!, a[2]!, a[3]!, a[4]!, a[5]!,
+      left[6]!, right[3]!, right[4]!, right[5]!]) &&
+      (← sameArguments right #[a[0]!, a[1]!, next, left[7]!, left[8]!, left[9]!,
+        right[6]!, a[7]!, a[8]!, a[9]!]) && (← isDefEq a[6]! trace)
+
 /-- Only positive conclusions count. In particular, the type of a universal
 binder may be an execution hypothesis and contributes no execution result. -/
 private partial def executionConclusions (goal : Expr) (remaining : Nat) : MetaM Nat := do
@@ -311,6 +345,8 @@ private partial def executionConclusions (goal : Expr) (remaining : Nat) : MetaM
     return if ← officialCompositionChecked g1DecodeSailPath 1 then 1 else 0
   if goal.getAppFn.isConstOf keyValidatePointSailPath then
     return if ← officialCompositionChecked keyValidatePointSailPath 1 then 1 else 0
+  if goal.getAppFn.isConstOf hashPointSchedule then
+    return if ← hashPointScheduleChecked then 1 else 0
   if goal.getAppFn.isConstOf xmdSchedule then
     return if ← xmdScheduleChecked then 1 else 0
   if goal.getAppFn.isConstOf kzgExecution then
