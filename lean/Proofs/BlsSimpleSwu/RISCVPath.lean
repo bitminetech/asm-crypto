@@ -1,5 +1,7 @@
 import Proofs.BlsSimpleSwu.RISCVStart
 import Proofs.BlsFp2Sgn0.RISCVEqual
+import Proofs.BlsFp2Inverse.RISCVNative
+import Proofs.BlsG2Uncompress.RISCVWalk
 
 set_option autoImplicit false
 set_option maxRecDepth 23000
@@ -17,6 +19,10 @@ inductive Path (origin : CPU) : CPU → List (List Access) → CPU → Prop wher
       Path origin s ev t
   | sign {s t ev} (run : BlsFp2Sgn0.RISCV64.LinkedRun (signAt origin.pc) s ev t) :
       Path origin s ev t
+  | inverse {base : Addr} {s t ev} {c : BlsFp2Inverse.RISCV64.Invocation base}
+      (addr : base = inverseAt origin.pc) (ambient : c.ambient = scope origin)
+      (run : BlsFp2Inverse.RISCV64.Native c s ev t) : Path origin s ev t
+  | walk {s t ev} (run : BlsG2Uncompress.RISCV64.Walk s ev t) : Path origin s ev t
   | append {s t u a b} (front : Path origin s a t) (back : Path origin t b u) :
       Path origin s (a ++ b) u
 
@@ -50,11 +56,39 @@ theorem stable_sign (run : BlsFp2Sgn0.RISCV64.LinkedRun base s ev t) : Stable s 
   | segment _ part _ ih => exact (stable_poly part).trans ih
   | flag _ _ ih => exact ⟨ih.perm, ih.read⟩
 
+theorem stable_power (run : BlsFpPow.RISCV64.Standard.Native base s ev t) : Stable s t := by
+  induction run with
+  | done => exact ⟨fun _ => rfl, fun _ _ h => h⟩
+  | wrapper serial _ ih => exact Stable.trans ⟨serial.keeps_permission,serial.keeps_read⟩ ih
+  | product _ _ path _ ih => exact (stable_poly path).trans ih
+
+theorem stable_link (s : CPU) (ret dst : Addr) : Stable s { s.put 1#5 ret with pc := dst } :=
+  ⟨fun _ => rfl, fun _ _ h => h⟩
+
+theorem stable_fp_inverse {c : BlsFpInverse.RISCV64.Standard.Invocation base}
+    (run : BlsFpInverse.RISCV64.Standard.Native c ev t) : Stable c.cpu t := by
+  cases run with
+  | call pre pow _ tail =>
+    have link : Stable (BlsFpInverse.RISCV64.Standard.entered c.cpu)
+        (BlsFpInverse.RISCV64.Standard.powerEntry c.cpu) :=
+      stable_link _ (c.cpu.pc + 50#64) (BlsFpInverse.RISCV64.Standard.powAt c.cpu.pc)
+    exact ((stable_poly pre).trans link).trans ((stable_power pow).trans (stable_poly tail))
+
+theorem stable_inverse {c : BlsFp2Inverse.RISCV64.Invocation base}
+    (run : BlsFp2Inverse.RISCV64.Native c s ev t) : Stable s t := by
+  induction run with
+  | empty => exact ⟨fun _ => rfl, fun _ _ h => h⟩
+  | segment _ _ path => exact stable_segment path
+  | inverse _ _ path => exact stable_fp_inverse path
+  | append _ _ first last => exact first.trans last
+
 theorem Path.stable (path : Path origin s ev t) : Stable s t := by
   induction path with
   | wrapper run => exact ⟨run.permissions, run.read⟩
   | segment _ _ run => exact stable_segment run
   | sign run => exact stable_sign run
+  | inverse _ _ run => exact stable_inverse run
+  | walk run => exact ⟨congrFun run.stable.permissions,run.stable.keeps_read⟩
   | append _ _ first last => exact first.trans last
 
 theorem wrapper_path (c : Invocation base) (run : Replay base s ev t) : Path c.cpu s ev t := by
@@ -76,6 +110,10 @@ theorem invoke_path (a b : Invocation base) (site : CallSite)
 #print axioms stable_segment
 #print axioms stable_poly
 #print axioms stable_sign
+#print axioms stable_power
+#print axioms stable_link
+#print axioms stable_fp_inverse
+#print axioms stable_inverse
 #print axioms Path.stable
 #print axioms wrapper_path
 #print axioms invoke_path
