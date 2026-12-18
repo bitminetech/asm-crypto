@@ -2,7 +2,7 @@ import Proofs.BlsFpCanonical.ARMStandardEqual
 import Proofs.BlsFp2Sgn0.ARMComponent
 import Proofs.BlsFp2Sgn0.ARMPath
 import Proofs.BlsFpCanonical.ARMResult
-import Proofs.BlsFp2SignBit.ARMComponentRun
+import Proofs.BlsFp2SignBit.ARMTransport
 
 namespace Crypto.BlsFp2Sgn0.ARM64
 

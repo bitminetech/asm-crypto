@@ -1,5 +1,5 @@
 import Proofs.BlsFp2Sgn0.ARMGeometry
-import Proofs.BlsFpSignBit.ARMTrace
+import Proofs.BlsFpSignBit.ARMCall
 
 namespace Crypto.BlsFp2Sgn0.ARM64
 

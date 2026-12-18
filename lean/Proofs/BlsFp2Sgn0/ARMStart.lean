@@ -1,5 +1,5 @@
 import Proofs.BlsFp2Sgn0.ARMPreparation
-import Proofs.BlsFp2SignBit.ARMStart
+import Proofs.BlsFp2SignBit.ARMBranch
 
 namespace Crypto.BlsFp2Sgn0.ARM64
 
