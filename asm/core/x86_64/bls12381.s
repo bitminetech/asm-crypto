@@ -1860,7 +1860,7 @@ LOCAL_FUNCTION crypto_bls_simple_swu
     jnz     1f
     F2MUL   %rsp, SW_T, %r12, 192, %r12, 0  /* x1 = B' / (Z A') */
     C2      crypto_bls_fp2_inverse, %rsp, SW_T, %rsp, SW_S
-    F2MUL   %rsp, SW_X1, %r12, 96, %rsp, SW_GX
+    F2MUL   %rsp, SW_X1, %r12, 96, %rsp, SW_S
     jmp     2f
 1:  C2      crypto_bls_fp2_neg, %r12, 96, %rsp, SW_GX   /* x1 = (-B' / A') (1 + 1 / denom) */
     C2      crypto_bls_fp2_inverse, %r12, 0, %rsp, SW_T

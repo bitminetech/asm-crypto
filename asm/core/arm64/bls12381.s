@@ -3104,7 +3104,7 @@ LOCAL_FUNCTION crypto_bls_simple_swu
     b.ne    1f
     F2MUL   sp, SW_T, x21, 192, x21, 0      /* x1 = B' / (Z A') */
     C2      crypto_bls_fp2_inverse, sp, SW_T, sp, SW_S
-    F2MUL   sp, SW_X1, x21, 96, sp, SW_GX
+    F2MUL   sp, SW_X1, x21, 96, sp, SW_S
     b       2f
 1:  C2      crypto_bls_fp2_neg, x21, 96, sp, SW_GX      /* x1 = (-B' / A') (1 + 1 / denom) */
     C2      crypto_bls_fp2_inverse, x21, 0, sp, SW_T

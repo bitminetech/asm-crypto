@@ -2083,7 +2083,7 @@ LOCAL_FUNCTION crypto_bls_simple_swu
     bnez    t0, 1f
     F2MUL   sp, SW_T, s3, 192, s3, 0        # x1 = B' / (Z A')
     C2      crypto_bls_fp2_inverse, sp, SW_T, sp, SW_S
-    F2MUL   sp, SW_X1, s3, 96, sp, SW_GX
+    F2MUL   sp, SW_X1, s3, 96, sp, SW_S
     j       2f
 1:  C2      crypto_bls_fp2_neg, s3, 96, sp, SW_GX # x1 = (-B' / A') (1 + 1 / denom)
     C2      crypto_bls_fp2_inverse, s3, 0, sp, SW_T
