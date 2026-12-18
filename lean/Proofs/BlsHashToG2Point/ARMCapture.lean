@@ -18,6 +18,11 @@ def captured (s : State) := runDecoded capture s
 theorem capture_shape : slice 0 36 = capture := by decide +kernel
 
 structure CaptureFacts (s t : State) : Prop where
+  length : t.readReg64 .x2 = s.readReg64 .x2
+  platform : t.readReg64 .x18 = s.readReg64 .x18
+  vectors : t.vregs = s.vregs
+  fpsr : t.fpsr = s.fpsr
+  threadPointer : t.tpidrEl0 = s.tpidrEl0
   msg : t.readReg64 .x0 = s.readReg64 .x0
   dst : t.readReg64 .x1 = s.readReg64 .x1
   work : t.readReg64 .x21 = s.readReg64 .x2

@@ -25,6 +25,9 @@ def capture : List Op :=
 theorem capture_shape : code.take 16 = capture := by decide +kernel
 
 structure Captured (s t : CPU) : Prop where
+  length : t.reg 12 = s.reg 12
+  gp : t.reg 3 = s.reg 3
+  tp : t.reg 4 = s.reg 4
   msg : t.reg 10 = s.reg 10
   dst : t.reg 11 = s.reg 11
   work : t.reg 19 = s.reg 12

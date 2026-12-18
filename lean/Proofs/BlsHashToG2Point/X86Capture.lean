@@ -16,6 +16,7 @@ def capture : List Instr := callerEnter 8#64 4 ++ [move .rbx .rdx, move .rbp .rc
 theorem capture_shape (adx : Bool) : (code adx).take 9 = capture := by cases adx <;> decide +kernel
 
 structure Captured (s t : Cpu) : Prop where
+  length : t.regs.get .rdx = s.regs.get .rdx
   msg : t.regs.get .rdi = s.regs.get .rdi
   dst : t.regs.get .rsi = s.regs.get .rsi
   work : t.regs.get .rbx = s.regs.get .rdx
