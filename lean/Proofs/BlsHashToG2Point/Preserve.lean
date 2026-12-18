@@ -63,20 +63,9 @@ theorem Phase.Data.preserve (v : l.Valid) (d : i.Data l m)
 theorem Answer.preserve (v : l.Valid) (h : Answer l m code)
     (same : Same m n (pointRegion l.point)) : Answer l n code := by
   refine ⟨h.1,fun ok => ?_⟩
-  have part (k : Nat) (fits : k+96 ≤ 288) :
-      BlsFp6Neg.readFp2 n (l.point + BitVec.ofNat 64 k) =
-      BlsFp6Neg.readFp2 m (l.point + BitVec.ofNat 64 k) := by
-    apply fp2_bytes_agree _ _ (HMACSHA256.regionSlice_valid _ k 96 v.point fits)
-    exact same.sub (HMACSHA256.regionSlice_inside _ k 96 v.point fits)
-  have x := part 0 (by decide)
-  change BlsFp6Neg.readFp2 n (l.point + 0#64) = BlsFp6Neg.readFp2 m (l.point + 0#64) at x
-  rw [BitVec.add_zero] at x
-  have y : BlsFp6Neg.readFp2 n (l.point + 96#64) =
-      BlsFp6Neg.readFp2 m (l.point + 96#64) := part 96 (by decide)
-  have z : BlsFp6Neg.readFp2 n (l.point + 192#64) =
-      BlsFp6Neg.readFp2 m (l.point + 192#64) := part 192 (by decide)
-  rw [BlsG2Double.readPoint,x,y,z]
-  exact h.2 ok
+  obtain ⟨value,canonical⟩ := h.2 ok
+  have held := canonical.holds.preserve v.point (n := n) same
+  exact ⟨held.decode_eq.symm ▸ value,held.canonical⟩
 
 #print axioms Fields.preserve
 #print axioms Phase.Data.preserve

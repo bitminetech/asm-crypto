@@ -51,11 +51,12 @@ theorem Body.exit (h : Body base auth g msg dst a e s) (p : Initial base auth g 
     refine ⟨z.pc,z.stack,live,all,saved,z.answer,?_⟩
     · exact (BlsXmd.X86_64.stable_of_platform z.platform).trans (y.path.platform.trans x.platform)
 
-theorem Exit.failure (h : Exit l base auth c top a s) (p : Initial base auth g msg dst a) (nonzero : s.regs.get .rax ≠ 0#64) :
+theorem Exit.failure (h : Exit l base auth c top a s) (p : Initial base auth g msg dst a)
+    (separate : l.work.Disjoint (BlsG2Double.pointRegion l.point)) (nonzero : s.regs.get .rax ≠ 0#64) :
     Same (byteView a.mem) (byteView s.mem) (BlsG2Double.pointRegion l.point) := by
   have frame := h.frame
   rw [if_neg nonzero] at frame
-  exact frame.no_commit p.inputs.room
+  exact frame.no_commit p.inputs.room separate
 
 #print axioms Body.exit
 #print axioms Exit.failure

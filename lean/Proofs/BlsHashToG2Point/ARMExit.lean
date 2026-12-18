@@ -55,11 +55,12 @@ theorem Body.exit (h : Body base g msg dst a e s) (p : Initial base g msg dst a)
     · exact z.fpsr.trans (abi.fpsr.trans x.fpsr)
     · exact z.threadPointer.trans (abi.threadPointer.trans x.threadPointer)
 
-theorem Exit.failure (h : Exit l base c top a s) (p : Initial base g msg dst a) (nonzero : s.readReg64 .x0 ≠ 0#64) :
+theorem Exit.failure (h : Exit l base c top a s) (p : Initial base g msg dst a)
+    (separate : l.work.Disjoint (BlsG2Double.pointRegion l.point)) (nonzero : s.readReg64 .x0 ≠ 0#64) :
     Same a.mem s.mem (BlsG2Double.pointRegion l.point) := by
   have frame := h.frame
   rw [if_neg nonzero] at frame
-  exact frame.no_commit p.inputs.room
+  exact frame.no_commit p.inputs.room separate
 
 #print axioms Body.exit
 #print axioms Exit.failure

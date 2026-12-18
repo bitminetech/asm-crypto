@@ -78,7 +78,7 @@ theorem Call.realize (p : Call base) (env : p.Environment)
   refine ⟨⟨out,p.fpcr⟩,run,⟨?_,result.abi.transport regs,rfl,
     (congrArg Arm64.State.pc regs).symm.trans result.returned,
     (congrArg Arm64.State.status regs).symm.trans result.live⟩,allowed⟩
-  exact value ▸ p.protection.publish p.initial.inputs.room.valid result.answer result.frame result.failure mem
+  exact value ▸ p.protection.publish p.initial.inputs.room.valid result.answer result.frame (result.failure p.protection.separate) mem
 
 theorem Call.paired (p q : Call base) (x : p.Environment) (y : q.Environment) (same : p.Same q) :
     ∃ a b e, List.length e ≤ p.bound ∧ p.Run x e a ∧ q.Run y e b ∧

@@ -36,7 +36,8 @@ open Crypto.X86_64 (savedReg)
 structure Outcome (l : Layout) (a s : Cpu) : Prop where
   answer : Answer l (byteView s.mem) (s.regs.get .rax)
   frame : Footprint l (a.regs.get .rsp) 2808 (byteView a.mem) (byteView s.mem) (if s.regs.get .rax = 0#64 then .success else .failure)
-  failure : s.regs.get .rax ≠ 0#64 → Same (byteView a.mem) (byteView s.mem) (BlsG2Double.pointRegion l.point)
+  failure : l.work.Disjoint (BlsG2Double.pointRegion l.point) →
+    s.regs.get .rax ≠ 0#64 → Same (byteView a.mem) (byteView s.mem) (BlsG2Double.pointRegion l.point)
   abi : BlsXmd.X86_64.Returned a s
   platform : stablePlatform s = stablePlatform a
 

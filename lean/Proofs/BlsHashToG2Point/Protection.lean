@@ -17,6 +17,7 @@ open Crypto.HMACSHA256 (stackRegion)
 
 structure Protection (l : Layout) (msg : Input l l.msg) (dst : Input l l.dst)
     (sc : BorrowScope) (sp : Address) (d : Nat) : Prop where
+  separate : l.work.Disjoint (pointRegion l.point)
   msgAligned : msg.region.base.toNat % 8 = 0
   dstAligned : dst.region.base.toNat % 8 = 0
   msgSize : msg.size < 2^64

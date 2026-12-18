@@ -28,7 +28,8 @@ open Crypto.HMACSHA256.RISCV64 (frameSlot frameSlot_mem frameSlot_index)
 structure Outcome (l : Layout) (a s : CPU) : Prop where
   answer : Answer l s.mem (s.reg 10#5)
   frame : Footprint l (a.reg 2) 3088 a.mem s.mem (if s.reg 10#5 = 0#64 then .success else .failure)
-  failure : s.reg 10#5 ≠ 0#64 → Same a.mem s.mem (BlsG2Double.pointRegion l.point)
+  failure : l.work.Disjoint (BlsG2Double.pointRegion l.point) →
+    s.reg 10#5 ≠ 0#64 → Same a.mem s.mem (BlsG2Double.pointRegion l.point)
   abi : BlsXmd.RISCV64.ABI a s
   returned : s.pc = a.reg 1
 

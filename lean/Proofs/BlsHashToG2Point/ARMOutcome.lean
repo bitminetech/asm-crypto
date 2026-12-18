@@ -30,7 +30,8 @@ open Crypto.BlsXmd.ARM64 (ProfileABI)
 structure Outcome (l : Layout) (c : Context) (a s : Arm64.State) : Prop where
   answer : Answer l s.mem (s.readReg64 .x0)
   frame : Footprint l (a.sp) 3008 a.mem s.mem (if s.readReg64 .x0 = 0#64 then .success else .failure)
-  failure : s.readReg64 .x0 ≠ 0#64 → Same a.mem s.mem (BlsG2Double.pointRegion l.point)
+  failure : l.work.Disjoint (BlsG2Double.pointRegion l.point) →
+    s.readReg64 .x0 ≠ 0#64 → Same a.mem s.mem (BlsG2Double.pointRegion l.point)
   abi : ProfileABI c.image.fast a s
   returned : s.pc = a.readReg64 .lr
   live : s.status = .Running

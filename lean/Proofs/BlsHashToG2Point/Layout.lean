@@ -24,7 +24,9 @@ structure Layout where
 structure Layout.Valid (l : Layout) : Prop where
   work : l.work.Valid
   point : (pointRegion l.point).Valid
-  separate : l.work.Disjoint (pointRegion l.point)
+  /-- L0 callers either supply a separate output, or keep the temporary
+      point in the reserved slot between Q1 and the cofactor workspace. -/
+  placement : l.work.Disjoint (pointRegion l.point) ∨ l.point = l.work.base + 1416#64
   scratchAligned : l.work.base.toNat % 8 = 0
   pointAligned : l.point.toNat % 8 = 0
   capacity : 4088 + l.msg.size + l.dst.size ≤ l.work.bytes
@@ -75,8 +77,16 @@ theorem Layout.Valid.inside (h : l.Valid) (b : Block) (p : Address) :
     (l.area b).Contains p → l.work.Contains p :=
   regionSlice_inside _ _ _ h.work (b.fits h) p
 
-theorem Layout.Valid.apart (h : l.Valid) (b : Block) : (l.area b).Disjoint (pointRegion l.point) :=
-  fun p hit => h.separate p ⟨h.inside b p hit.1,hit.2⟩
+theorem Layout.Valid.apart (h : l.Valid) (b : Block) : (l.area b).Disjoint (pointRegion l.point) := by
+    rcases h.placement with separate | slot
+    · exact fun p hit => separate p ⟨h.inside b p hit.1,hit.2⟩
+    rw [slot]
+    change (l.area b).Disjoint (regionSlice l.work 1416 288)
+    have side : b.offset + b.bytes l ≤ 1416 ∨ 1416 + 288 ≤ b.offset := by
+      cases b <;> simp only [Block.offset,Block.bytes] <;> (try split_ifs) <;> omega
+    rcases side with before | after
+    · exact regionSlices_disjoint _ _ _ _ _ h.work before (by have := h.capacity; omega)
+    · exact fun p hit => regionSlices_disjoint _ _ _ _ _ h.work after (b.fits h) p ⟨hit.2,hit.1⟩
 
 theorem Layout.Valid.ordered (h : l.Valid) (order : b.offset + b.bytes l ≤ c.offset) :
     (l.area b).Disjoint (l.area c) :=

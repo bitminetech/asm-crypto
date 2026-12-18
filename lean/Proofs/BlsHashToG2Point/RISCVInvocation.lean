@@ -79,7 +79,7 @@ theorem Call.realize (p : Call base) (env : p.Environment)
     (reg _).trans abi.stack,fun i => (reg _).trans (abi.saved i)⟩,
     live.agree.pc.symm.trans result.returned⟩,access⟩
   rw [reg]
-  exact p.protection.publish p.initial.inputs.room.valid result.answer result.frame result.failure live.agree.memory
+  exact p.protection.publish p.initial.inputs.room.valid result.answer result.frame (result.failure p.protection.separate) live.agree.memory
 
 theorem Call.paired (p q : Call base) (x : p.Environment) (y : q.Environment) (same : p.Same q) :
     ∃ a b e, List.length e ≤ p.bound ∧ p.Run x e a ∧ q.Run y e b ∧

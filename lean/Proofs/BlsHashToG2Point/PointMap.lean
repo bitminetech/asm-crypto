@@ -75,7 +75,8 @@ theorem Affine.mapped (h : Affine m p a)
 
 def Answer (l : Layout) (m : Arm64.Memory) (code : Address) : Prop :=
   code = status l.msg l.dst ∧ (code = 0#64 →
-    represents l.msg l.dst (BlsG2Double.decode (readPoint m l.point)))
+    represents l.msg l.dst (BlsG2Double.decode (readPoint m l.point)) ∧
+    BlsG2Mul.Canonical m l.point)
 
 variable {l : Layout} {err : BlsError}
 
@@ -96,7 +97,7 @@ theorem Answer.success (first : simpleSwu (parameter (uniform l.msg l.dst) 0) = 
     (second : simpleSwu (parameter (uniform l.msg l.dst) 1) = .ok b)
     (result : Holds m l.point (BlsClearCofactor.reference (sum a b))) : Answer l m 0#64 := by
   obtain ⟨code,point⟩ := cofactor_value a b first second result
-  exact ⟨code.symm,fun _ => point⟩
+  exact ⟨code.symm,fun _ => ⟨point,result.canonical⟩⟩
 
 #print axioms Affine.canonical
 #print axioms Affine.preserve

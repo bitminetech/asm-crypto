@@ -90,7 +90,7 @@ theorem Call.realize (p : Call base) (env : p.Environment)
   obtain ⟨m,run,same,access⟩ := serial.realize p.info.policy p.info.inc env
   refine ⟨_,run,⟨?_,⟨result.abi.live,result.abi.stack,result.abi.pc,result.abi.preserved⟩,
     result.platform⟩,access⟩
-  apply p.protection.publish p.initial.inputs.room.valid result.answer result.frame result.failure
+  apply p.protection.publish p.initial.inputs.room.valid result.answer result.frame (result.failure p.protection.separate)
   intro q held
   simp only [byteView,Arm64.Memory.ofFn,same q held]
 

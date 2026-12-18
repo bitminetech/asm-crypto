@@ -66,9 +66,10 @@ theorem Footprint.after_header (space : Room l sp (save+d)) {top : Address}
     ⟨space.sub (Nat.le_add_right _ _) hit.1,hit.2⟩)).trans (h.saved space topEq)
 
 theorem Footprint.no_commit (h : Footprint l sp d m n .failure)
-    (space : Room l sp d) : Same m n (BlsG2Double.pointRegion l.point) := by
+    (space : Room l sp d) (separate : l.work.Disjoint (BlsG2Double.pointRegion l.point)) :
+    Same m n (BlsG2Double.pointRegion l.point) := by
   intro p hit
-  exact h.frame p (fun w => space.valid.separate p ⟨w,hit⟩)
+  exact h.frame p (fun w => separate p ⟨w,hit⟩)
     (fun k => space.point p ⟨k,hit⟩) (by intro;contradiction)
 
 #print axioms Retained.store

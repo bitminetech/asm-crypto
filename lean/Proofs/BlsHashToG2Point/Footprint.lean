@@ -14,7 +14,7 @@ open Crypto.Baseline (Address)
 open Crypto.HMACSHA256 (stackRegion)
 open Crypto.BlsG2Double (pointRegion)
 
-/-- Before the last call, every byte of the point is still the caller's byte.
+/-- Before the last call any separate point output retains its original bytes.
     At the success epilogue, only the point may have been added to the write set. -/
 structure Footprint (l : Layout) (top : Address) (depth : Nat) (initial current : Arm64.Memory)
     (i : Phase) : Prop where

@@ -40,8 +40,10 @@ example {base} (c : Call base) (out : Crypto.ARM64.CallFrame.State) (h : specifi
     (out.cpu.readReg64 .x0 = 0#64 → ∃ p, reference c.info.layout.msg
       c.info.layout.dst = .ok p ∧ EthLib.Cryptography.Bls.G1.projectiveEq
         (decode (readPoint out.cpu.mem c.info.layout.point)) p = true) ∧
+    (out.cpu.readReg64 .x0 = 0#64 → Crypto.BlsG2Mul.Canonical out.cpu.mem c.info.layout.point) ∧
     (out.cpu.readReg64 .x0 ≠ 0#64 → Same c.cpu.mem out.cpu.mem (pointRegion c.info.layout.point)) :=
-  ⟨h.published.answer.1,h.published.answer.2,h.published.failure⟩
+  ⟨h.published.answer.1,fun ok => (h.published.answer.2 ok).1,
+    fun ok => (h.published.answer.2 ok).2,h.published.failure⟩
 
 example {base} (c : Call base) (out : Crypto.ARM64.CallFrame.State) (h : specification.result c out) :
     (∀ q, c.info.sc.shared q → out.cpu.mem.cells q = c.cpu.mem.cells q) ∧
@@ -81,8 +83,10 @@ example {base} (c : Call base) (out : Crypto.RISCV64.CPU) (h : specification.res
     (out.reg 10#5 = 0#64 → ∃ p, reference c.info.layout.msg
       c.info.layout.dst = .ok p ∧ EthLib.Cryptography.Bls.G1.projectiveEq
         (decode (readPoint out.mem c.info.layout.point)) p = true) ∧
+    (out.reg 10#5 = 0#64 → Crypto.BlsG2Mul.Canonical out.mem c.info.layout.point) ∧
     (out.reg 10#5 ≠ 0#64 → Same c.cpu.mem out.mem (pointRegion c.info.layout.point)) :=
-  ⟨h.published.answer.1,h.published.answer.2,h.published.failure⟩
+  ⟨h.published.answer.1,fun ok => (h.published.answer.2 ok).1,
+    fun ok => (h.published.answer.2 ok).2,h.published.failure⟩
 
 example {base} (c : Call base) (out : Crypto.RISCV64.CPU) (h : specification.result c out) :
     (∀ q, c.info.sc.shared q → out.mem.cells q = c.cpu.mem.cells q) ∧
@@ -124,8 +128,10 @@ example {base} (c : Call base) (out : X86.Cpu) (h : specification.result c out) 
     (out.regs.get .rax = 0#64 → ∃ p, reference c.info.layout.msg
       c.info.layout.dst = .ok p ∧ EthLib.Cryptography.Bls.G1.projectiveEq
         (decode (readPoint (Crypto.X86_64.byteView out.mem) c.info.layout.point)) p = true) ∧
+    (out.regs.get .rax = 0#64 → Crypto.BlsG2Mul.Canonical (Crypto.X86_64.byteView out.mem) c.info.layout.point) ∧
     (out.regs.get .rax ≠ 0#64 → Same (Crypto.X86_64.byteView c.cpu.mem) (Crypto.X86_64.byteView out.mem) (pointRegion c.info.layout.point)) :=
-  ⟨h.published.answer.1,h.published.answer.2,h.published.failure⟩
+  ⟨h.published.answer.1,fun ok => (h.published.answer.2 ok).1,
+    fun ok => (h.published.answer.2 ok).2,h.published.failure⟩
 
 example {base} (c : Call base) (out : X86.Cpu) (h : specification.result c out) :
     (∀ q, c.info.sc.shared q → (Crypto.X86_64.byteView out.mem).cells q = (Crypto.X86_64.byteView c.cpu.mem).cells q) ∧
