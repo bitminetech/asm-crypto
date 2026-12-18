@@ -73,7 +73,8 @@ def negInvocation (c : Invocation base) (h : NegReady base c.cpu s op) :
   let e := entered op.site s
   have ctx := h.call.2
   have edge := entered_effect op.site base s h.cursor.pc
-  obtain ⟨inputEq,outEq⟩ := neg_geometry h
+  have inputEq := (neg_geometry h).1
+  have outEq := (neg_geometry h).2
   have src : leftAddr e = op.source.addr (layout base c.cpu) := congrArg Region.base inputEq
   have dst : resultAddr e = (op.dest base c.cpu).base := congrArg Region.base outEq
   refine {
