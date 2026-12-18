@@ -9,7 +9,7 @@ namespace Crypto.BlsAggregate.RISCV64
 
 open Crypto.RISCV64 (CPU Addr)
 open Crypto.BlsG2Uncompress.RISCV64 (SerialDone callerBytes callerInput callerStack callerOutput
-  SerialStart PairedInput PairedRuns serial_paired)
+  PairedInput)
 open EthLib.Cryptography.Bls (G2 BLSSignature)
 
 structure Parsing (o : CPU) (i : Nat) (k : BLSSignature) (p : G2) (t : CPU) : Prop where
@@ -73,14 +73,11 @@ theorem Parsing.finish (v : Placed o) (aligned : o.pc.toNat % 2 = 0)
     rw [r.dest] at h
     exact h
 
-theorem parse_children {other : CPU} (same : o.pc = other.pc)
+theorem parser_input {other : CPU} (same : o.pc = other.pc)
     (stack : o.reg 2#5 = other.reg 2#5) (layout : header o = header other)
     (l : Parsing o i k p s) (r : Parsing other i k p t)
-    (a : SerialStart (Child.parse.receiver o.pc) s)
-    (b' : SerialStart (Child.parse.receiver o.pc) t) :
-    PairedRuns (Child.parse.receiver o.pc) s t := by
+    : PairedInput s t := by
   have eq : layoutAt o = layoutAt other := by rw [layoutAt,layoutAt,stack]
-  apply serial_paired a b'
   refine ⟨⟨by rw [l.entry,r.entry,same],?_⟩,l.bytes.trans r.bytes.symm⟩
   intro reg member
   simp only [List.mem_cons,List.not_mem_nil,or_false] at member
@@ -92,6 +89,6 @@ theorem parse_children {other : CPU} (same : o.pc = other.pc)
 
 #print axioms RoundReady.parse
 #print axioms Parsing.finish
-#print axioms parse_children
+#print axioms parser_input
 
 end Crypto.BlsAggregate.RISCV64
