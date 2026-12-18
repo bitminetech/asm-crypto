@@ -1,4 +1,4 @@
-import Proofs.BlsSimpleSwu.X86Dispatch
+import Proofs.BlsSimpleSwu.X86CheckedFragments
 import Proofs.BlsG1Uncompress.X86Fragments
 
 set_option maxRecDepth 36000
@@ -15,8 +15,6 @@ open Crypto.Poly1305.X86_64 (leaWord)
 open Crypto.X86_64.Linked (LinkedReplay)
 open Crypto.X86_64.FieldReplay (loaded)
 open Crypto.HMACSHA256.X86_64 (PermittedAccesses)
-
-abbrev checkFragment (adx : Bool) := Crypto.BlsG1Uncompress.X86_64.checkFragmentIn (instructions adx)
 
 theorem arguments_checked (adx : Bool) (site : CallSite) :
     checkFragment adx site.start (site.arguments adx) = true := by
