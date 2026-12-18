@@ -193,6 +193,46 @@ private theorem run_checked {base : Addr} (c : AmbientInvocation base) (env : c.
       fun r present => (reg _).trans (path.fixed r present),
       fun p hp outside => (held.agrees.memory p hp).symm.trans (frame p outside)⟩, allowed⟩
 
+structure SerialCall {base : Addr} (c : AmbientInvocation base)
+    (ev : List (List Access)) (out : CPU) : Prop where
+  run : LinkedRun base c.cpu ev out
+  result : Result c out
+  outside : ∀ p, ¬(scope base c.cpu).exclusive p → out.mem.cells p = c.cpu.mem.cells p
+
+set_option maxRecDepth 20000 in
+set_option maxHeartbeats 3500000 in
+private theorem serial_call {base : Addr} (c : AmbientInvocation base)
+    {middle last : CPU} {lo hi : List (List Access)} (path : Path (clipped c) middle last lo hi) :
+    ∃ out, SerialCall c (events (clipped c) middle last lo hi) out := by
+  obtain ⟨out, actual, projected, frame⟩ := path.linked.restore (sc := scope base c.cpu) c.cpu rfl
+  have reg (r : Reg) : out.reg r = (finished last).reg r := by rw [projected,view_register]
+  have pc : out.pc = (finished last).pc := by rw [projected]; rfl
+  have value := path.result.value
+  change (finished last).mem.read64 (outputRegion c.cpu).base =
+    reference (readLimbs (view (scope base c.cpu) c.cpu).mem (coefficient c.cpu false).base).bytes
+      (readLimbs (view (scope base c.cpu) c.cpu).mem (coefficient c.cpu true).base).bytes at value
+  rw [projected, view_mem, restricted_read64, readLimbs_view, readLimbs_view] at value
+  exact ⟨out,actual,⟨value,(reg _).trans path.result.statusCode,pc.trans path.result.returns,
+    (reg _).trans path.result.stack,fun i => (reg _).trans (path.result.saved i),
+    fun r present => (reg _).trans (path.fixed r present),fun p _ => frame p⟩,frame⟩
+
+set_option maxRecDepth 20000 in
+theorem serial_pair {base : Addr} (a b : AmbientInvocation base)
+    (stack : a.cpu.reg 2#5 = b.cpu.reg 2#5)
+    (input : (inputRegion a.cpu).base = (inputRegion b.cpu).base)
+    (output : (outputRegion a.cpu).base = (outputRegion b.cpu).base)
+    (link : a.cpu.reg 1#5 = b.cpu.reg 1#5) :
+    ∃ ev s t, ev.length ≤ stepBound ∧ SerialCall a ev s ∧ SerialCall b ev t := by
+  obtain ⟨_,_,_,_,pa⟩ := native_path (clipped a)
+  obtain ⟨_,_,_,_,pb⟩ := native_path (clipped b)
+  have agree := public_trace ⟨stack,input,output,link⟩ pa pb
+  obtain ⟨s,left⟩ := serial_call a pa
+  obtain ⟨t,right⟩ := serial_call b pb
+  rw [← agree] at right
+  exact ⟨_,s,t,pa.bounded,left,right⟩
+
+#print axioms serial_pair
+
 def specification : BorrowedNative where
   State := EndState
   Event := List Access
