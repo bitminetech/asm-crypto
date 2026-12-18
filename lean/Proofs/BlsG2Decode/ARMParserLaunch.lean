@@ -1,3 +1,4 @@
+import Proofs.BlsG2Decode.ARMPlatform
 import Proofs.BlsG2Decode.ARMStack
 import Proofs.BlsG2Decode.ARMTrace
 
@@ -33,6 +34,7 @@ def parserPrefix (base sp : Address) :=
 structure ParserStarted (base : Address) (s t : State) : Prop where
   pc : t.pc = parserBase base
   live : t.status = .Running
+  platform : BlsG2MulNegX.ARM64.Platform s t
   path : LinkedExecution (imageAt base) s (parserPrefix base s.sp) t
   stack : t.sp = s.sp - 400#64
   output : t.readReg64 .x20 = s.readReg64 .x1
@@ -105,7 +107,7 @@ theorem launch_parser {base : Address} {s : State}
     intro saved
     exact resources.stackInput _ ⟨Core.arm.inside _ valid .saved _ saved,
       caller_region_contains_offset _ resources.inputValid i.val i.isLt⟩
-  exact ⟨entry, alive, path, placed, output, source, result, link, equivalence, memory, frame⟩
+  exact ⟨entry, alive, capture_platform s, path, placed, output, source, result, link, equivalence, memory, frame⟩
 
 #print axioms launch_parser
 

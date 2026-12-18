@@ -36,6 +36,7 @@ structure DecodeReturn (origin before out : State) (accepted : Bool) : Prop wher
   stack : out.sp = origin.sp
   live : out.status = .Running
   saved : ∀ i : Fin 12, out.readReg64 (savedRegister i.val) = origin.readReg64 (savedRegister i.val)
+  platform : BlsG2MulNegX.ARM64.Platform before out
   point : accepted = true → BlsG2Double.readPoint out.mem (outputPoint origin).base =
     BlsG2Double.readPoint before.mem before.sp
   outside : ∀ p, accepted = false ∨ ¬ (outputPoint origin).Contains p →
@@ -103,6 +104,8 @@ theorem finish_subgroup {base : Address} {initial s : State} {accepted : Bool}
   have nextMem : next.mem = s.mem := facts.memory
   have nextLive : next.status = .Running := facts.live.trans live
   have nextOutput : next.readReg64 .x20 = (outputPoint initial).base := facts.output.trans res.destination
+  have prefixFrame : BlsG2MulNegX.ARM64.Platform s next :=
+    (flag_platform s).trans (pc_platform seen _)
   cases accepted
   · have effect := finish_effect 10 initial next nextStack res.stackAligned nextLive
       (saved_reads res intoNext) (fun i => by rw [nextMem]; exact res.saved i)
@@ -111,7 +114,8 @@ theorem finish_subgroup {base : Address} {initial s : State} {accepted : Bool}
     have returning := intoNext.append finishPath
     rw [effect.events, show next.pc = base + 260#64 from rfl, show next.sp = s.sp from facts.stack] at returning
     refine ⟨_, ?_, ?_,
-      ⟨effect.value, effect.pc, effect.stack, effect.live, effect.saved, (fun h => Bool.noConfusion h), ?_⟩⟩
+      ⟨effect.value, effect.pc, effect.stack, effect.live, effect.saved,
+        prefixFrame.trans (return_error_platform next), (fun h => Bool.noConfusion h), ?_⟩⟩
     · simpa only [subgroupFinishTrace, subgroupNext, Bool.false_eq_true, if_false, List.append_nil] using returning
     · change 11 ≤ 49
       decide
@@ -152,7 +156,8 @@ theorem finish_subgroup {base : Address} {initial s : State} {accepted : Bool}
     have returning := throughCopy.append finishPath
     rw [effect.events, finishPC, stored.stack, show next.pc = base + 72#64 from rfl,
       show next.sp = s.sp from facts.stack] at returning
-    refine ⟨_, ?_, ?_, ⟨effect.value, effect.pc, effect.stack, effect.live, effect.saved, ?_, ?_⟩⟩
+    refine ⟨_, ?_, ?_, ⟨effect.value, effect.pc, effect.stack, effect.live, effect.saved,
+      prefixFrame.trans (stored.platform.trans (return_ok_platform copied)), ?_, ?_⟩⟩
     · simpa only [subgroupFinishTrace, subgroupNext, if_true] using returning
     · change 49 ≤ 49
       decide

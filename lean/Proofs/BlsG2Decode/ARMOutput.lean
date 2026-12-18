@@ -1,3 +1,4 @@
+import Proofs.BlsG2Decode.ARMPlatform
 import Proofs.BlsG2Decode.ARMReturn
 import Proofs.BlsG2Decode.ARMStack
 import Proofs.BlsG2Uncompress.ARMOutput
@@ -64,6 +65,7 @@ private theorem copy_ready {initial current : State} (facts : CopyPrepared initi
 structure PointStored (initial before after : State) : Prop where
   output : BlsG2Double.readPoint after.mem (outputPoint initial).base =
     BlsG2Double.readPoint before.mem before.sp
+  platform : BlsG2MulNegX.ARM64.Platform before after
   outside : ∀ p, ¬ (outputPoint initial).Contains p → after.mem.cells p = before.mem.cells p
   pc : after.pc = before.pc + 152#64
   stack : after.sp = before.sp
@@ -82,7 +84,7 @@ theorem copy_output {base : Address} {initial s : State}
   have observations : decodedEvents pointCopy s = pointCopyEvents s.pc s.sp (outputPoint initial).base := by
     rw [← shape, point_observations s ready, facts.destination]
   rw [observations] at path
-  refine ⟨_, path, ⟨?_, ?_, copied.pc, copied.stack, copied.live.trans live⟩⟩
+  refine ⟨_, path, ⟨?_, copy_platform s, ?_, copied.pc, copied.stack, copied.live.trans live⟩⟩
   · rw [← facts.destination, copied.memory, BlsG2Uncompress.copy_point_value]
   · intro p away
     apply copied.outside p

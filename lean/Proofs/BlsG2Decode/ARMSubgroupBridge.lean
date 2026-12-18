@@ -1,3 +1,4 @@
+import Proofs.BlsG2Decode.ARMPlatform
 import Proofs.BlsG2Decode.ARMEntry
 import Proofs.BlsG2Decode.ARMControl
 
@@ -21,6 +22,7 @@ structure SubgroupEntry (base : Address) (s t : State) : Prop where
   point : t.readReg64 .x0 = t.sp
   flag : t.readReg64 .x1 = t.sp + 288#64
   output : t.readReg64 .x20 = s.readReg64 .x20
+  platform : BlsG2MulNegX.ARM64.Platform s t
   memory : t.mem = s.mem
   live : t.status = .Running
 
@@ -37,7 +39,7 @@ theorem launch_subgroup {base : Address} {s : State}
   obtain ⟨call, target, link⟩ := subgroup_call_step here (facts.live.trans live) (arguments.keeps_code loaded)
   have before := arguments.append call
   rw [facts.events, pc, facts.stack] at before
-  refine ⟨_, before, ⟨target, link, facts.stack, ?_, ?_, ?_, facts.memory, facts.live.trans live⟩⟩
+  refine ⟨_, before, ⟨target, link, facts.stack, ?_, ?_, ?_, subgroup_platform s, facts.memory, facts.live.trans live⟩⟩
   all_goals
     rw [subgroupCall, call_state]
     simp (config := {decide := true}) [State.writeReg64, State.readReg64, Arm64.RegFile.read,
