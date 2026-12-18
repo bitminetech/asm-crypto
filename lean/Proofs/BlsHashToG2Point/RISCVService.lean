@@ -50,13 +50,13 @@ theorem Request.clear (a : Request l base sc .clear s) : ClearCall.Setup l base 
 theorem Request.pair (a : Request l base sc i s) (b : Request l base sc i t)
     (sp : s.reg 2 = t.reg 2) (link : s.reg 1 = t.reg 1)
 
-    (ea : ∀ h : ClearCall.Setup l base s, Nonempty (ClearCall.invoke h).Environment)
-    (eb : ∀ h : ClearCall.Setup l base t, Nonempty (ClearCall.invoke h).Environment)
+    (ea : i = .clear → ∀ h : ClearCall.Setup l base s, Nonempty (ClearCall.invoke h).Environment)
+    (eb : i = .clear → ∀ h : ClearCall.Setup l base t, Nonempty (ClearCall.invoke h).Environment)
     : ∃ u v e, e.length ≤ callBound i ∧ Served l base sc i s e u ∧ Served l base sc i t e v := by
   by_cases last : i = .clear
   · subst i
-    obtain ⟨x⟩ := ea a.clear
-    obtain ⟨y⟩ := eb b.clear
+    obtain ⟨x⟩ := ea rfl a.clear
+    obtain ⟨y⟩ := eb rfl b.clear
     obtain ⟨u,v,log,bound,p,q⟩ := ClearCall.pair a.clear b.clear x y sp link
     exact ⟨u,v,log,Nat.le_trans bound (Nat.le_add_left _ _),
       ⟨.clear rfl a.clear x p,p.result⟩,⟨.clear rfl b.clear y q,q.result⟩⟩
