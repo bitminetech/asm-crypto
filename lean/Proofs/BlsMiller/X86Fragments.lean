@@ -24,12 +24,23 @@ open Crypto.Keccak256 (byteLength)
 def stream (k : Bool) := (wrapper k 0#64).bytes ()
 def decoder (k : Bool) := (wrapper k 0#64).decoder ()
 
+/-- The point-copy loops also use a register-only decrement. -/
+def checkedOp (i : Instr) : Bool :=
+  operationChecked i.op || decide (i = ⟨.un .dec .d (.reg .rcx),2⟩)
+
+omit [FeatureProfile] in
+theorem checked_op {i : Instr} (ok : checkedOp i = true) : LocalForm i := by
+  simp only [checkedOp,Bool.or_eq_true,decide_eq_true_eq] at ok
+  rcases ok with ordinary | rfl
+  · exact operation_checked ordinary
+  · exact .scalar ⟨.count false .d (.reg .rcx),rfl⟩
+
 def checkFragment (k : Bool) : Nat → List Instr → Bool
   | _, [] => true
   | off, i :: tail =>
     decide (Crypto.X86_64.FieldReplay.decodeAt (decoder k) (stream k) off = some i ∧
       off + i.len ≤ byteLength (stream k) ∧ off < 2^64) &&
-    operationChecked i.op && !directCall i && (tail.isEmpty || Crypto.X86_64.linear i) &&
+    checkedOp i && !directCall i && (tail.isEmpty || Crypto.X86_64.linear i) &&
     checkFragment k (off + i.len) tail
 
 def certified (k : Bool) (sched : Schedule) (args : Stage → List Instr) : Schedule :=
@@ -65,7 +76,7 @@ theorem wrapper_replay {k : Bool} {base : Val} {a : Authority} {s : Cpu} {off : 
       exact code.code _ (by omega)
     have allowed : PermittedAccesses a s i accesses := ⟨fetchAllowed, grants⟩
     have current := execute_live_before (i :: tail) s live
-    have localForm : LocalForm i := operation_checked form
+    have localForm : LocalForm i := checked_op form
     have noCall (displacement : Val) : i.op ≠ .call (.rel displacement) := by
       intro call
       have callForm : directCall i = true := by unfold directCall; rw [call]
@@ -85,6 +96,7 @@ theorem wrapper_replay {k : Bool} {base : Val} {a : Authority} {s : Cpu} {off : 
       obtain ⟨after, replay, len, seen⟩ := ih rest nextPC (stepped.keeps_code code mapped) later live
       exact ⟨_, stepped.append replay, by simp [len],by simp [wrapperEvents,observed,seen]⟩
 
+#print axioms checked_op
 #print axioms certified_at
 #print axioms wrapper_replay
 
