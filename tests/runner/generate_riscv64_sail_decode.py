@@ -114,7 +114,7 @@ CHUNK_GROUPS = {
     )),
 }
 IMAGE_GROUPS = (
-    "kzg-challenge-qualified", "kzg-cell-challenge", "kzg-fr-add",
+    "kzg-challenge-qualified", "kzg-cell-challenge", "bls-xmd", "kzg-fr-add",
     "kzg-fr-sub",
     "kzg-fr-mul",
     "kzg-fr-neg",
@@ -137,6 +137,21 @@ IMAGE_GROUPS = (
 
 
 def images(family):
+    if family == "bls-xmd":
+        source = (MODELS / "BlsXmdProfiles.lean").read_text(encoding="utf-8")
+        legacy = "Crypto.Poly1305.RISCV64.decodeChunk"
+        for mode, field in (("probe", "instructions"), ("runner", "instructions"), ("outer", "publicInstructions")):
+            profile = mode if mode != "outer" else "probe"
+            section = source.split(f"def linux_riscv64_{profile} : Linked where", 1)[1]
+            code = image_bytes(section.split(f"{field} := #[", 1)[1].split("]", 1)[0])
+            data = tuple(code[off:off + width] for off, width, _ in instructions(code))
+            chunks = f"Crypto.BlsXmd.RISCV64.{mode}Instructions"
+            yield Image(f"BlsXmd{mode.title()}",
+                        ("Models.BlsXmdRVChunks", "Models.RISCV64SailDecodePoly"), data,
+                        f"(ChunkImageDecodeAt polyInstruction {legacy} {chunks})",
+                        f"(fun idx => {legacy} {chunks}[idx]!)", "polyInstruction",
+                        f"some (List.range {chunks}.length)", indexed=True, batch_size=20)
+        return
     if family == "kzg-cell-challenge":
         source = (MODELS / "KzgCellChallengeProfiles.lean").read_text(encoding="utf-8")
         legacy = "Crypto.Poly1305.RISCV64.decodeChunk"
