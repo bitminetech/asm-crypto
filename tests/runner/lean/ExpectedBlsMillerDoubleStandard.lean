@@ -1,3 +1,4 @@
+import Proofs.BlsMillerDouble.X86Equal
 import Proofs.BlsMillerDouble.ARMEqual
 import Proofs.BlsMillerDouble.RISCVEqual
 import Proofs.BlsMillerDouble.Reference
@@ -14,6 +15,67 @@ open EthLib.Cryptography.Bls (G2 Fp Fp2 Fp12)
 example (t : G2) (xp yp : Fp) (f : Fp12) :
     ((tangent t xp yp).next, f.square * (tangent t xp yp).line) =
       EthLib.Cryptography.Bls.millerDouble t xp yp f := ethlib t xp yp f
+
+namespace X86_64
+
+open X86
+open Crypto.X86_64 (byteView savedReg platformState Event Environment)
+open Crypto.BlsMiller (readP readQ)
+open Crypto.BlsG2Double (readPoint pointValue)
+open Crypto.BlsG2Double.X86_64 (FeatureProfile hasADX)
+
+example : Stateless.Equal (@specification ⟨false⟩).requirements := bls_miller_double.equal
+example : Stateless.Equal (@specification ⟨true⟩).requirements := ADX.bls_miller_double.equal
+
+variable [FeatureProfile]
+
+example {base} (c : Caller base) :
+    c.cpu.rip = base ∧ (locations c.cpu).bank .state = ⟨c.cpu.regs.get .rdi,288⟩ ∧
+    (c.cpu.regs.get .rdi).toNat % 8 = 0 ∧
+    (locations c.cpu).scalar = ⟨c.cpu.regs.get .rsi,96⟩ ∧ (c.cpu.regs.get .rsi).toNat % 8 = 0 ∧
+    (locations c.cpu).bank .line = ⟨c.cpu.regs.get .rdx,288⟩ ∧ (c.cpu.regs.get .rdx).toNat % 8 = 0 ∧
+    ((locations c.cpu).bank .state).Disjoint ((locations c.cpu).bank .line) ∧
+    (c.cpu.regs.get .rsp).toNat % 16 = 8 ∧
+    (locations c.cpu).stack 824 = ⟨c.cpu.regs.get .rsp - 1144#64,1144⟩ := by
+  have b := c.raw.bounds
+  refine ⟨c.pc,rfl,b.aligned.bank .state,rfl,b.aligned.scalar,rfl,b.aligned.bank .line,
+    b.space.valid.disjoint _ _ (by decide),?_,rfl⟩
+  have sp := b.aligned.work
+  change (c.cpu.regs.get .rsp - 824#64).toNat % 16 = 0 at sp
+  rw [BitVec.toNat_sub,Nat.mod_mod_of_dvd _ (by decide : 16 ∣ 2^64)] at sp
+  change (2^64 - 824 + (c.cpu.regs.get .rsp).toNat) % 16 = 0 at sp
+  omega
+
+example {base} (c : Caller base) :
+    specification.stepBound c =
+      if infinity (locations c.cpu) (byteView c.cpu.mem) then
+        (if hasADX then 11048 else 15932)
+      else (if hasADX then 16711 else 23593) := by
+  change capture.length + bodyCount (infinity (locations c.cpu) (byteView c.cpu.mem)) + release.length = _
+  generalize infinity (locations c.cpu) (byteView c.cpu.mem) = flag
+  cases ‹FeatureProfile› with
+  | mk fast => cases fast <;> cases flag <;> decide +kernel
+
+example {base} (c : Caller base) (out : Cpu) (ok : specification.result c out) :
+    let expected := reference (readPoint (byteView c.cpu.mem) (c.cpu.regs.get .rdi))
+      (readP (byteView c.cpu.mem) (c.cpu.regs.get .rsi))
+    pointValue (byteView out.mem) (c.cpu.regs.get .rdi) = expected.point ∧
+    pointValue (byteView out.mem) (c.cpu.regs.get .rdx) = expected.line ∧
+    out.regs.get .rax = 0#64 ∧ out.rip = c.cpu.mem.readSize .q (c.cpu.regs.get .rsp) ∧
+    out.regs.get .rsp = c.cpu.regs.get .rsp + 8#64 ∧
+    (∀ i : Fin 6, out.regs.get (savedReg i) = c.cpu.regs.get (savedReg i)) ∧
+    platformState out = platformState c.cpu ∧ out.ms = none ∧
+    ∀ p, (scope c.cpu).protected p → ¬(scope c.cpu).exclusive p → out.mem.read p = c.cpu.mem.read p :=
+  ⟨ok.outcome.point,ok.outcome.line,ok.outcome.status,ok.outcome.link,ok.outcome.stack,
+    ok.outcome.saved,ok.platform,ok.outcome.live,ok.frame⟩
+
+example {base} (c : Caller base) (env : Environment (scope c.cpu)) (es : List Event) (out : Cpu)
+    (run : specification.scheduled c env es out) :
+    BlsMiller.X86_64.ScheduledPath false c.cpu c.authority env 0 c.cpu es out ∧
+    ∃ serial, BlsMiller.X86_64.Path false c.cpu c.authority c.cpu es serial ∧ Outcome c.cpu serial ∧
+      ∀ p, ¬(scope c.cpu).exclusive p → serial.mem.read p = c.cpu.mem.read p := run
+
+end X86_64
 
 namespace ARM64
 
