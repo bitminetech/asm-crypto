@@ -43,7 +43,7 @@ variable {sp : Addr}
 theorem InitPlace.more (h : InitPlace base sp off s) (r : Replay riscvInstructions base s e t)
     (pc : t.pc = base + BitVec.ofNat 64 i) (stack : t.reg 2#5 = s.reg 2#5) :
     InitPlace base sp i t := by
-  have st := (Walk.scalar h.code wrapper_sail_image r).stable
+  have st := (Run.scalar h.code wrapper_sail_image r).stable
   exact ⟨pc,stack.trans h.stack,h.code.advance st,(keeps_code r h.code.loaded h.grants).2,h.valid,
     fun n nh => st.keeps_access _ (h.read n nh),fun n nh => st.keeps_access _ (h.write n nh)⟩
 
@@ -79,7 +79,7 @@ def copyStep (site : OneSite) (s : CPU) := runCopy (execute site.setup s) 6
 def zeroStep (site : ZeroSite) (s : CPU) := zeroLoop (execute (zeroSetup site) s) site.words
 
 theorem copy_pair (site : OneSite) (l : InitPlace base sp site.offset s) (r : InitPlace base sp site.offset t) :
-    ∃ e, e.length ≤ 100 ∧ Walk s e (copyStep site s) ∧ Walk t e (copyStep site t) ∧
+    ∃ e, e.length ≤ 100 ∧ Run s e (copyStep site s) ∧ Run t e (copyStep site t) ∧
     InitPlace base sp (site.loopOffset + 18) (copyStep site s) ∧
     InitPlace base sp (site.loopOffset + 18) (copyStep site t) := by
   obtain ⟨a,c,w⟩ := l.one site
@@ -92,7 +92,7 @@ theorem copy_pair (site : OneSite) (l : InitPlace base sp site.offset s) (r : In
 
 theorem clear_pair (site : ZeroSite) (l : InitPlace base sp (zeroOffset site) s)
     (r : InitPlace base sp (zeroOffset site) t) :
-    ∃ e, e.length ≤ 100 ∧ Walk s e (zeroStep site s) ∧ Walk t e (zeroStep site t) ∧
+    ∃ e, e.length ≤ 100 ∧ Run s e (zeroStep site s) ∧ Run t e (zeroStep site t) ∧
     InitPlace base sp (zeroOffset site + 18) (zeroStep site s) ∧
     InitPlace base sp (zeroOffset site + 18) (zeroStep site t) := by
   obtain ⟨e,n,x,y⟩ := zero_store_paired site s t l.pc r.pc l.code.loaded r.code.loaded
@@ -102,7 +102,7 @@ theorem clear_pair (site : ZeroSite) (l : InitPlace base sp (zeroOffset site) s)
   exact ⟨e,n,.scalar l.code wrapper_sail_image x,.scalar r.code wrapper_sail_image y,l.more x a c,r.more y b d⟩
 
 theorem init_pair (l : InitPlace base sp 74 s) (r : InitPlace base sp 74 t) :
-    ∃ e, e.length ≤ 400 ∧ Walk s e (initDone s) ∧ Walk t e (initDone t) ∧
+    ∃ e, e.length ≤ 400 ∧ Run s e (initDone s) ∧ Run t e (initDone t) ∧
     InitPlace base sp 180 (initDone s) ∧ InitPlace base sp 180 (initDone t) := by
   obtain ⟨_,a,x,y,l₁,r₁⟩ := copy_pair .infinityX l r
   obtain ⟨_,b,u,v,l₂,r₂⟩ := clear_pair .infinityX l₁ r₁

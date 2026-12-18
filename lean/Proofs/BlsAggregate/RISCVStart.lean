@@ -37,7 +37,7 @@ structure Resources (s : CPU) extends FinalResources s where
   write : ∀ n < 36, (Access.write ((layoutAt s).low + BitVec.ofNat 64 (8*n)) .double).permitted s.mem = true
 
 theorem Resources.capture_path (a : Resources o) :
-    Captured o (afterCapture o) ∧ Walk o (observations capture o) (afterCapture o) := by
+    Captured o (afterCapture o) ∧ Run o (observations capture o) (afterCapture o) := by
   have reach : Reached o o := Stable.refl o
   exact ⟨capture_effect o (intact o a.placed),.scalar a.code wrapper_sail_image
     (fragment_replay fragments.1 (by exact (BitVec.add_zero _).symm) a.code.loaded
@@ -47,11 +47,11 @@ theorem Resources.capture_path (a : Resources o) :
 
 theorem Resources.advance (a : Resources o) (rs : Reached o s) (l : Captured o s)
     (ne : (header o).count ≠ 0) :
-    Walk s (observations [firstSignature] s) (starting s) ∧
+    Run s (observations [firstSignature] s) (starting s) ∧
     InitPlace o.pc (layoutAt o).low 74 (starting s) := by
   have pos := l.pc
   rw [if_neg ne] at pos
-  have x : Walk s (observations [firstSignature] s) (starting s) :=
+  have x : Run s (observations [firstSignature] s) (starting s) :=
     .scalar (rs.code a.toLoopResources) wrapper_sail_image
     (fragment_replay (off := 72) (ops := [firstSignature]) (by decide +kernel) pos
       (rs.code a.toLoopResources).loaded (rs.grants a.toLoopResources) ⟨rfl,trivial⟩)
@@ -63,7 +63,7 @@ theorem Resources.advance (a : Resources o) (rs : Reached o s) (l : Captured o s
   rw [starting,pc,pos,BitVec.add_assoc];rfl
 
 theorem InitPlace.select {sp : Addr} (a : InitPlace base sp 180 s) :
-    Walk s (observations selectBuffers s) (execute selectBuffers s) := by
+    Run s (observations selectBuffers s) (execute selectBuffers s) := by
   exact .scalar a.code wrapper_sail_image
     (fragment_replay (off := 180) (ops := selectBuffers) (by decide +kernel) a.pc
       a.code.loaded a.grants (by apply DataGrants.no_memory;decide +kernel))
@@ -71,7 +71,7 @@ theorem InitPlace.select {sp : Addr} (a : InitPlace base sp 180 s) :
 theorem start_pair (same : Public o b) (a : Resources o) (d : Resources b)
     (rs : Reached o s) (rt : Reached b t) (l : Captured o s) (r : Captured b t)
     (ne : (header o).count ≠ 0) :
-    ∃ e, e.length ≤ 403 ∧ Walk s e (prepared s) ∧ Walk t e (prepared t) ∧
+    ∃ e, e.length ≤ 403 ∧ Run s e (prepared s) ∧ Run t e (prepared t) ∧
       RoundReady o 0 (entries o) G1.zero (prepared s) ∧ RoundReady b 0 (entries b) G1.zero (prepared t) := by
   have nz : (header b).count ≠ 0 := by rw [← same.layout];exact ne
   obtain ⟨x,hx⟩ := a.advance rs l ne

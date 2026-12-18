@@ -48,11 +48,16 @@ theorem add_walk {start : CPU} {e : List (List Access)} (run : Path start s e t)
 theorem Summing.finish (v : Placed o) {base : Addr} {call : Caller base} {e : List (List Access)}
     (r : Summing o i p q call.cpu) (path : Path (clip call).cpu (clip call).cpu e u)
     (z : CallResult (clip call) u) :
-    ∃ x, Walk call.cpu e x ∧ Added o i (G1.add p q) x := by
+    ∃ x, Run call.cpu e x ∧ Added o i (G1.add p q) x := by
   obtain ⟨x,run,eq,frame⟩ := restore_walk (add_walk path (clip call).placed)
     (sc := BlsG2Add.RISCV64.scopeAt call.cpu) (full := call.cpu) rfl
+  have fix : BlsG2Uncompress.RISCV64.Fixed call.cpu x := by
+    intro j hj
+    have fact := path.platform (clip call).placed j (by simpa only [List.mem_cons,List.not_mem_nil,or_false] using hj)
+    rw [eq] at fact
+    exact fact
   rw [eq] at z
-  refine ⟨x,run,⟨⟨z.caller.pc.trans r.link,⟨z.caller.sp.trans r.regs.stack,
+  refine ⟨x,⟨run,fix⟩,⟨⟨z.caller.pc.trans r.link,⟨z.caller.sp.trans r.regs.stack,
     (z.caller.saved 3).trans r.regs.destination,(z.caller.saved 4).trans r.regs.cursor,
     (z.caller.saved 5).trans r.regs.count,(z.caller.saved 6).trans r.regs.left,
     (z.caller.saved 7).trans r.regs.right⟩⟩,r.data.sum v.good ?_ ?_⟩⟩
@@ -79,7 +84,7 @@ theorem add_children {a b : Caller (Child.add.receiver o.pc)} {other : CPU}
     (stack : o.reg 2#5 = other.reg 2#5)
     (l : Summing o i p q a.cpu) (r : Summing other i p q b.cpu) :
     ∃ x y e, e.length = traceBound ∧
-      Walk a.cpu e x ∧ Walk b.cpu e y ∧
+      Run a.cpu e x ∧ Run b.cpu e y ∧
       Added o i (G1.add p q) x ∧ Added other i (G1.add p q) y := by
   have eq : layoutAt o = layoutAt other := by rw [layoutAt,layoutAt,stack]
   have pub : BlsG2Add.RISCV64.SamePublic a.cpu b.cpu := by

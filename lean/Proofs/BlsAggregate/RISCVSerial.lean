@@ -29,7 +29,7 @@ structure SamePublic (s t : CPU) : Prop extends Public s t where
 def instructionBound (s : CPU) := (entries s).length * roundBound + publishBound + 437
 
 theorem to_exit (a : Resources s) (b : Resources t) (same : SamePublic s t) :
-    ∃ e x y, Walk s e x ∧ Walk t e y ∧
+    ∃ e x y, Run s e x ∧ Run t e y ∧
       e.length ≤ (entries s).length * roundBound + publishBound + 422 ∧ Exit s x ∧ Exit t y := by
   obtain ⟨l,pa⟩ := a.capture_path
   obtain ⟨r,pb⟩ := b.capture_path
@@ -41,10 +41,10 @@ theorem to_exit (a : Resources s) (b : Resources t) (same : SamePublic s t) :
   cases ks : entries s with
   | nil =>
     have kt := same.signatures.symm.trans ks
-    have x : Walk (afterCapture s) (observations emptyList (afterCapture s)) (execute emptyList (afterCapture s)) :=
+    have x : Run (afterCapture s) (observations emptyList (afterCapture s)) (execute emptyList (afterCapture s)) :=
       .scalar (ra.code a.toLoopResources) wrapper_sail_image
         (empty_path _ _ (l.empty_pc ks) (ra.code a.toLoopResources).loaded (ra.grants a.toLoopResources))
-    have y : Walk (afterCapture t) (observations emptyList (afterCapture t)) (execute emptyList (afterCapture t)) :=
+    have y : Run (afterCapture t) (observations emptyList (afterCapture t)) (execute emptyList (afterCapture t)) :=
       .scalar (rb.code b.toLoopResources) wrapper_sail_image
         (empty_path _ _ (r.empty_pc kt) (rb.code b.toLoopResources).loaded (rb.grants b.toLoopResources))
     have obs : observations emptyList (afterCapture s) = observations emptyList (afterCapture t) := by
@@ -69,7 +69,7 @@ theorem to_exit (a : Resources s) (b : Resources t) (same : SamePublic s t) :
     omega
 
 theorem paired_serial (a : Resources s) (b : Resources t) (same : SamePublic s t) :
-    ∃ u v e, Walk s e u ∧ Walk t e v ∧ e.length ≤ instructionBound s ∧
+    ∃ u v e, Run s e u ∧ Run t e v ∧ e.length ≤ instructionBound s ∧
       SerialResult s u ∧ SerialResult t v := by
   obtain ⟨e,x,y,l,r,n,f,g⟩ := to_exit a b same
   obtain ⟨sa,ra⟩ := finish a l f

@@ -34,8 +34,8 @@ structure SerialResult (s out : CPU) : Prop where
   stackRestored : out.reg 2#5 = s.reg 2#5
   saved : ∀ i : Fin 13, out.reg (frameSlot i.val).register = s.reg (frameSlot i.val).register
 
-theorem finish (r : Resources s) (path : Walk s e t) (h : Exit s t) :
-    Walk s (e ++ observations restore t) (execute restore t) ∧ SerialResult s (execute restore t) := by
+theorem finish (r : Resources s) (path : Run s e t) (h : Exit s t) :
+    Run s (e ++ observations restore t) (execute restore t) ∧ SerialResult s (execute restore t) := by
   have fit : 3488+112 ≤ (layoutAt s).bytes := by change _ ≤ 3600;decide
   have v : (layoutAt s).savedArea.Valid := r.placed.good.extent _ _ fit
   have start : (layoutAt s).savedArea.base = s.reg 2#5 - 112#64 := by rw [r.placed.good.saved_eq];rfl
@@ -53,7 +53,7 @@ theorem finish (r : Resources s) (path : Walk s e t) (h : Exit s t) :
   have z := restore_effect s t h.stack r.link saved
   have addr : t.reg 2#5 + 864#64 = s.reg 2#5 - 112#64 := by
     rw [h.stack];change s.reg 2#5 - 976#64 + 864#64 = _;bv_omega
-  have last : Walk t (observations restore t) (execute restore t) :=
+  have last : Run t (observations restore t) (execute restore t) :=
     .scalar (rt.code r.toLoopResources) wrapper_sail_image
     (fragment_replay (off := 240) (ops := restore) (by decide +kernel) h.pc (rt.code r.toLoopResources).loaded
       (rt.grants r.toLoopResources) (reload_grants t (by

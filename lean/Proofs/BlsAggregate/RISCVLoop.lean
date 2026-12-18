@@ -38,18 +38,18 @@ structure LoopResources (o : CPU) : Prop where
     ∃ c : BlsG2Add.RISCV64.Caller (Child.add.receiver o.pc), c.cpu = s
 
 def model (o : CPU) : LoopModel CPU (List Access) where
-  path := Walk
+  path := Run
   append := fun l r => l.append r
   ready := fun i ks p s => Reached o s ∧ RoundReady o i ks p s
   done := fun result s => Reached o s ∧ match result with
     | .ok p => Compressing o p s
     | .error _ => Rejected o s
-  nil := fun _ => .nil _
+  nil := fun _ => ⟨.nil _,fun _ _ => rfl⟩
 
 variable {o b s t u : CPU} {i off : Nat} {p q : G2} {k : BLSSignature} {tail : Signatures}
   {e f : List (List Access)} {base : Addr}
 
-theorem Reached.more (r : Reached o s) (run : Walk s e t) : Reached o t :=
+theorem Reached.more (r : Reached o s) (run : Run s e t) : Reached o t :=
   Stable.trans r run.stable
 
 theorem Reached.code (r : Reached o s) (a : LoopResources o) : TextImage riscvInstructions o.pc s :=
@@ -69,11 +69,11 @@ def roundBound := parseBound + sumBound
 theorem parsed_pair (same : Public o b) (a : LoopResources o) (d : LoopResources b)
     (rs : Reached o s) (rt : Reached b t)
     (l : RoundReady o i (k::tail) p s) (r : RoundReady b i (k::tail) p t) :
-    ∃ e x y, Walk s e (tested x) ∧ Walk t e (tested y) ∧
+    ∃ e x y, Run s e (tested x) ∧ Run t e (tested y) ∧
       e.length ≤ parseBound ∧ Decompressed o i k p x ∧ Decompressed b i k p y := by
-  have pa : Walk s (parseTrace s) (parseEntry s) := .scalar (rs.code a) wrapper_sail_image
+  have pa : Run s (parseTrace s) (parseEntry s) := .scalar (rs.code a) wrapper_sail_image
     (parse_path o.pc s l.position.pc (rs.code a).loaded (rs.grants a))
-  have pb : Walk t (parseTrace t) (parseEntry t) := .scalar (rt.code d) wrapper_sail_image
+  have pb : Run t (parseTrace t) (parseEntry t) := .scalar (rt.code d) wrapper_sail_image
     (parse_path b.pc t r.position.pc (rt.code d).loaded (rt.grants d))
   have ha := l.parse a.placed
   have hb := r.parse d.placed
@@ -89,9 +89,9 @@ theorem parsed_pair (same : Public o b) (a : LoopResources o) (d : LoopResources
     same.pc a.aligned same.stack same.layout ha hb
   have rx := rs.more (pa.append ax)
   have ry := rt.more (pb.append bx)
-  have ga : Walk x (observations gate x) (tested x) := .scalar (rx.code a) wrapper_sail_image
+  have ga : Run x (observations gate x) (tested x) := .scalar (rx.code a) wrapper_sail_image
     (gate_path o.pc x hx.position.pc (rx.code a).loaded (rx.grants a))
-  have gb : Walk y (observations gate y) (tested y) := .scalar (ry.code d) wrapper_sail_image
+  have gb : Run y (observations gate y) (tested y) := .scalar (ry.code d) wrapper_sail_image
     (gate_path b.pc y hy.position.pc (ry.code d).loaded (ry.grants d))
   obtain ⟨args,len⟩ := parse_public s t (same.positions l.position r.position)
   have gates := gate_events x y (same.positions hx.position hy.position)

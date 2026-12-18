@@ -28,12 +28,12 @@ theorem Added.progress (v : Placed o) (a : Added o i p s) (rs : Reached o (rotat
 theorem sum_pair (same : Public o b) (a : LoopResources o) (d : LoopResources b)
     (rs : Reached o s) (rt : Reached b t) (l : Adding o i p q s) (r : Adding b i p q t)
     (ca : (header o).Cursor o.mem i k tail) (cb : (header b).Cursor b.mem i k tail) :
-    ∃ e x y, Walk s e x ∧ Walk t e y ∧
+    ∃ e x y, Run s e x ∧ Run t e y ∧
       e.length ≤ sumBound ∧ (model o).atIndex (i+1) tail (G1.add p q) x ∧
       (model b).atIndex (i+1) tail (G1.add p q) y := by
-  have pa : Walk s (addTrace s) (addEntry s) := .scalar (rs.code a) wrapper_sail_image
+  have pa : Run s (addTrace s) (addEntry s) := .scalar (rs.code a) wrapper_sail_image
     (add_path o.pc s l.position.pc (rs.code a).loaded (rs.grants a))
-  have pb : Walk t (addTrace t) (addEntry t) := .scalar (rt.code d) wrapper_sail_image
+  have pb : Run t (addTrace t) (addEntry t) := .scalar (rt.code d) wrapper_sail_image
     (add_path b.pc t r.position.pc (rt.code d).loaded (rt.grants d))
   have ha := l.enter
   have hb := r.enter
@@ -46,9 +46,9 @@ theorem sum_pair (same : Public o b) (a : LoopResources o) (d : LoopResources b)
   obtain ⟨x,y,e,n,ax,bx,hx,hy⟩ := add_children (a := left) (b := right) a.placed d.placed same.pc same.stack ha hb
   have rx := rs.more (pa.append ax)
   have ry := rt.more (pb.append bx)
-  have ga : Walk x (rotationTrace x) (rotate x) := .scalar (rx.code a) wrapper_sail_image
+  have ga : Run x (rotationTrace x) (rotate x) := .scalar (rx.code a) wrapper_sail_image
     (rotation_path o.pc x hx.position.pc (rx.code a).loaded (rx.grants a))
-  have gb : Walk y (rotationTrace y) (rotate y) := .scalar (ry.code d) wrapper_sail_image
+  have gb : Run y (rotationTrace y) (rotate y) := .scalar (ry.code d) wrapper_sail_image
     (rotation_path b.pc y hy.position.pc (ry.code d).loaded (ry.grants d))
   obtain ⟨args,len⟩ := add_public s t (same.positions l.position r.position)
   obtain ⟨back,m⟩ := rotation_public x y (same.positions hx.position hy.position)
@@ -84,7 +84,7 @@ theorem iteration (same : Public o b) (a : LoopResources o) (d : LoopResources b
 theorem aggregate (same : Public o b) (a : LoopResources o) (d : LoopResources b)
     (rs : Reached o s) (rt : Reached b t)
     (l : RoundReady o 0 (k::tail) G1.zero s) (r : RoundReady b 0 (k::tail) G1.zero t) :
-    ∃ e x y, Walk s e x ∧ Walk t e y ∧
+    ∃ e x y, Run s e x ∧ Run t e y ∧
       e.length ≤ (k::tail).length * roundBound ∧
       (model o).done (loop G1.zero (k::tail)) x ∧ (model b).done (loop G1.zero (k::tail)) y :=
   LoopModel.nonempty (model o) (model b) (iteration same a d) k tail ⟨rs,l⟩ ⟨rt,r⟩

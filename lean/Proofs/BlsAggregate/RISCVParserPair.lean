@@ -1,3 +1,4 @@
+import Proofs.BlsAggregate.RISCVPlatform
 import Proofs.BlsAggregate.RISCVRestoreWalk
 
 set_option maxRecDepth 26000
@@ -24,11 +25,11 @@ variable {o b s t u : CPU} {i off : Nat} {p q : G2} {k : BLSSignature} {tail : S
 theorem parser_return {c : Invocation base} (v : Placed o) (align : o.pc.toNat % 2 = 0)
     (h : Parsing o i k p c.cpu) (a : SerialStart base (proofView base c.cpu))
     (path : Entire base (proofView base c.cpu) e t) (z : SerialDone (proofView base c.cpu) t) :
-    ∃ x, Walk c.cpu e x ∧ Decompressed o i k p x := by
+    ∃ x, Run c.cpu e x ∧ Decompressed o i k p x := by
   obtain ⟨x,run,seen,frame⟩ := restore_walk (path.walk c.wrapper a)
     (full := c.cpu) (sc := scope base c.cpu) rfl
   rw [seen] at z
-  refine ⟨x,run,h.finish v align ?_ (fun y off outside => frame y (fun h => h.elim off outside))⟩
+  refine ⟨x,⟨run,z.fixed⟩,h.finish v align ?_ (fun y off outside => frame y (fun h => h.elim off outside))⟩
   refine ⟨⟨?_,z.stack,?_⟩,⟨z.address,z.saved⟩,z.fixed,?_⟩
   · rw [← caller_view (scope base c.cpu) c.cpu]
     exact z.status
@@ -48,7 +49,7 @@ theorem parse_children {a d : Invocation base} (v : Placed o) (w : Placed b)
     (stack : o.reg 2#5 = b.reg 2#5) (layout : header o = header b)
     (l : Parsing o i k p a.cpu) (r : Parsing b i k p d.cpu) :
     ∃ e x y, e.length ≤ BlsG2Uncompress.RISCV64.instructionBound ∧
-      Walk a.cpu e x ∧ Walk d.cpu e y ∧ Decompressed o i k p x ∧ Decompressed b i k p y := by
+      Run a.cpu e x ∧ Run d.cpu e y ∧ Decompressed o i k p x ∧ Decompressed b i k p y := by
   obtain ⟨sa⟩ := a.start
   obtain ⟨sd⟩ := d.start
   have pub := parser_input same stack layout l r

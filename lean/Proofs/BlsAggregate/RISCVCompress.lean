@@ -1,3 +1,4 @@
+import Proofs.BlsAggregate.RISCVPlatform
 import Proofs.BlsAggregate.RISCVCompressionWalk
 import Proofs.BlsAggregate.RISCVParse
 import Proofs.BlsAggregate.RISCVCompressFrame
@@ -50,10 +51,10 @@ open Crypto.BlsFp6Mul.RISCV64 (view view_mem restricted_read64 restricted_read8)
 
 theorem Encoding.finish (v : Placed o) {base : Addr} {a : Caller base} {e : List (List Crypto.RISCV64.Access)}
     (r : Encoding o p a.cpu) (path : Native (clip a) (clip a).cpu e u) (z : StrongResult (clip a) u) :
-    ∃ x, Walk a.cpu e x ∧ Encoded o p x := by
+    ∃ x, Run a.cpu e x ∧ Encoded o p x := by
   obtain ⟨x,run,seen,frame⟩ := restore_walk (compress_walk path) (sc := scope base a.cpu) (full := a.cpu) rfl
   rw [seen] at z
-  refine ⟨x,run,⟨z.pc.trans r.link,z.stack.trans r.stack,?_,?_⟩⟩
+  refine ⟨x,⟨run,z.fixed⟩,⟨z.pc.trans r.link,z.stack.trans r.stack,?_,?_⟩⟩
   · have val := z.bytes
     let sc := scope base a.cpu
     change outputBytes (view sc x).mem (a.cpu.reg 11#5) =
@@ -80,7 +81,7 @@ theorem compress_children {a b : Caller (Child.compress.receiver o.pc)} {other :
     (dest : (output o).base = (output other).base)
     (l : Encoding o p a.cpu) (r : Encoding other p b.cpu) :
     ∃ x y e, e.length ≤ BlsG2Compress.RISCV64.instructionBound ∧
-      Walk a.cpu e x ∧ Walk b.cpu e y ∧ Encoded o p x ∧ Encoded other p y := by
+      Run a.cpu e x ∧ Run b.cpu e y ∧ Encoded o p x ∧ Encoded other p y := by
   have eq : layoutAt o = layoutAt other := by rw [layoutAt,layoutAt,stack]
   have pub : BlsG2Compress.RISCV64.SamePublic a.cpu b.cpu := by
     constructor

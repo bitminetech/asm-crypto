@@ -32,11 +32,11 @@ def publishBound := 3 + BlsG2Compress.RISCV64.instructionBound + 2
 theorem compress_pair (same : Public o b) (a : FinalResources o) (d : FinalResources b)
     (rs : Reached o s) (rt : Reached b t)
     (l : Compressing o p s) (r : Compressing b p t) :
-    ∃ e x y, Walk s e x ∧ Walk t e y ∧
+    ∃ e x y, Run s e x ∧ Run t e y ∧
       e.length ≤ 3 + BlsG2Compress.RISCV64.instructionBound ∧ Encoded o p x ∧ Encoded b p y := by
-  have pa : Walk s (compressTrace s) (compressEntry s) := .scalar (rs.code a.toLoopResources) wrapper_sail_image
+  have pa : Run s (compressTrace s) (compressEntry s) := .scalar (rs.code a.toLoopResources) wrapper_sail_image
     (compress_path o.pc s l.position.pc (rs.code a.toLoopResources).loaded (rs.grants a.toLoopResources))
-  have pb : Walk t (compressTrace t) (compressEntry t) := .scalar (rt.code d.toLoopResources) wrapper_sail_image
+  have pb : Run t (compressTrace t) (compressEntry t) := .scalar (rt.code d.toLoopResources) wrapper_sail_image
     (compress_path b.pc t r.position.pc (rt.code d.toLoopResources).loaded (rt.grants d.toLoopResources))
   have ha := l.enter
   have hb := r.enter
@@ -56,17 +56,17 @@ theorem compress_pair (same : Public o b) (a : FinalResources o) (d : FinalResou
 theorem publish_pair (same : Public o b) (a : FinalResources o) (d : FinalResources b)
     (ks : entries o = k::tail) (kt : entries b = k::tail)
     (l : (model o).done (loop G1.zero (k::tail)) s) (r : (model b).done (loop G1.zero (k::tail)) t) :
-    ∃ e x y, Walk s e x ∧ Walk t e y ∧
+    ∃ e x y, Run s e x ∧ Run t e y ∧
       e.length ≤ publishBound ∧ Exit o x ∧ Exit b y := by
   cases val : loop G1.zero (k::tail) with
   | error err =>
     rw [val] at l r
     change Reached o s ∧ Rejected o s at l
     change Reached b t ∧ Rejected b t at r
-    have x : Walk s (observations invalidSignature s) (execute invalidSignature s) :=
+    have x : Run s (observations invalidSignature s) (execute invalidSignature s) :=
       .scalar (l.1.code a.toLoopResources) wrapper_sail_image
         (invalid_path o.pc s l.2.pc (l.1.code a.toLoopResources).loaded (l.1.grants a.toLoopResources))
-    have y : Walk t (observations invalidSignature t) (execute invalidSignature t) :=
+    have y : Run t (observations invalidSignature t) (execute invalidSignature t) :=
       .scalar (r.1.code d.toLoopResources) wrapper_sail_image
         (invalid_path b.pc t r.2.pc (r.1.code d.toLoopResources).loaded (r.1.grants d.toLoopResources))
     have obs : observations invalidSignature s = observations invalidSignature t := by
@@ -82,10 +82,10 @@ theorem publish_pair (same : Public o b) (a : FinalResources o) (d : FinalResour
     change Reached o s ∧ Compressing o p s at l
     change Reached b t ∧ Compressing b p t at r
     obtain ⟨e,x,y,px,py,n,hx,hy⟩ := compress_pair same a d l.1 r.1 l.2 r.2
-    have g : Walk x (observations success x) (execute success x) :=
+    have g : Run x (observations success x) (execute success x) :=
       .scalar ((l.1.more px).code a.toLoopResources) wrapper_sail_image
         (success_path o.pc x hx.pc ((l.1.more px).code a.toLoopResources).loaded ((l.1.more px).grants a.toLoopResources))
-    have h : Walk y (observations success y) (execute success y) :=
+    have h : Run y (observations success y) (execute success y) :=
       .scalar ((r.1.more py).code d.toLoopResources) wrapper_sail_image
         (success_path b.pc y hy.pc ((r.1.more py).code d.toLoopResources).loaded ((r.1.more py).grants d.toLoopResources))
     have obs : observations success x = observations success y := by
