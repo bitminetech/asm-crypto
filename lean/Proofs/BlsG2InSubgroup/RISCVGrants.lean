@@ -35,7 +35,7 @@ open Crypto.BlsG2Mul.Standard.RISCV64 (Suffix)
 
 variable {c : Resources base} {k : Callee} {i j : Slot} {r : Region}
 
-theorem within (k : Callee) : usage k ≤ 3424 := by cases k <;> decide
+theorem within (k : Callee) : usage k ≤ 2864 := by cases k <;> decide
 
 def child (s : CPU) (k : Callee) := stackRegion (s.reg 2) (usage k)
 
@@ -77,7 +77,7 @@ theorem area (h : Nested c s k) :
   cases k <;> simp only [usage,low,reserveSize] <;> bv_omega
 
 theorem fits (k : Callee) (s : CPU) : (low k - usage k) + usage k ≤ (stack s).bytes := by
-  change _ ≤ 4048
+  change _ ≤ 3488
   cases k <;> decide
 
 theorem positive (k : Callee) : 0 < usage k := by cases k <;> decide
@@ -91,7 +91,7 @@ theorem away (h : Nested c s k) : (child s k).Disjoint (frame c.cpu) := by
   rw [h.area,c.frame_eq]
   apply slices_disjoint _ _ _ _ _ c.stack_valid
   · cases k <;> decide
-  · change _ ≤ 4048;decide
+  · change _ ≤ 3488;decide
   · exact positive k
   · decide
 

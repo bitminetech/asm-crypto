@@ -27,7 +27,7 @@ theorem capture (c : Invocation base) :
     Replay (linkedAt c.cpu) c.cpu
       (observations (span 0 14) c.cpu ++ observations enterPointers (execute (span 0 14) c.cpu)) (captured c.cpu) ∧
     Active c (captured c.cpu) ∧ (captured c.cpu).pc = c.cpu.pc + 70#64 := by
-  have grants := write_slice c.writeStack 3200 112 (by decide) (by change _ ≤ 3312; decide)
+  have grants := write_slice c.writeStack 2640 112 (by decide) (by change _ ≤ 2752; decide)
   change BlsG2Add.RISCV64.WriteWindow (saved c.cpu) c.cpu.mem at grants
   rw [saved_eq] at grants
   obtain ⟨head,ip,sp,res,key,src,inf,mem⟩ := capture_path_exact _ c.placed.main_code c.placed.grants
@@ -73,7 +73,7 @@ theorem Active.finish (a : Active c s) (pc : s.pc = c.cpu.pc+230#64) :
     Replay (linkedAt c.cpu) s (observations leave s) (execute leave s) ∧
       ReturnFacts c.cpu (execute leave s) ∧ (execute leave s).reg 10#5 = 0#64 ∧
       (execute leave s).mem = s.mem := by
-  have grants := read_slice c.readStack 3200 112 (by decide) (by change _ ≤ 3312; decide)
+  have grants := read_slice c.readStack 2640 112 (by decide) (by change _ ≤ 2752; decide)
   change BlsG2Add.RISCV64.ReadWindow (saved c.cpu) c.cpu.mem at grants
   have valid := c.saved_valid
   have slots := a.slots

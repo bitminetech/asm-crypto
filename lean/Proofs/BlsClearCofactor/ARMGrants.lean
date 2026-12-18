@@ -55,14 +55,14 @@ theorem valid (h : Nested c s k) : (child s k).Valid :=
   Crypto.HMACSHA256.stackRegion_valid _ _ h.available
 
 theorem area (h : Nested c s k) :
-    child s k = slice (stack c.cpu) (3360 - usage k) (usage k) := by
+    child s k = slice (stack c.cpu) (2816 - usage k) (usage k) := by
   unfold child stack stackRegion slice
   rw [h.sp]
   congr 1
   cases k <;> simp only [usage] <;> bv_omega
 
-theorem fits (k : Callee) (s : State) : (3360 - usage k) + usage k ≤ (stack s).bytes := by
-  change _ ≤ 3456
+theorem fits (k : Callee) (s : State) : (2816 - usage k) + usage k ≤ (stack s).bytes := by
+  change _ ≤ 2912
   have := within k;omega
 
 theorem positive (k : Callee) : 0 < usage k := by cases k <;> decide
@@ -76,7 +76,7 @@ theorem away (h : Nested c s k) : (child s k).Disjoint (frame c.cpu) := by
   rw [h.area,c.frame_eq]
   apply slices_disjoint _ _ _ _ _ c.stack_valid
   · have := within k;omega
-  · change _ ≤ 3456;decide
+  · change _ ≤ 2912;decide
   · exact positive k
   · decide
 

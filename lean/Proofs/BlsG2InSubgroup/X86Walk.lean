@@ -96,18 +96,25 @@ structure Walk (base : Val) (auth : Authority) (wide : BorrowScope) (s : Cpu) (e
   serial : Serial base auth s e t
   platform : platformState t = platformState s
   rights : Permits wide e
-  schedule : ∀ (env : Environment wide) (tick : Nat) (m : Mem), KeepsBorrowed wide s.mem.read m.read →
-    ∃ out, Scheduled base auth env tick {s with mem := m} e {t with mem := out} ∧
-      KeepsBorrowed wide t.mem.read out.read
+  liftSchedule : ∀ {outer : BorrowScope}, Included wide outer →
+    ∀ (env : Environment outer) (tick : Nat) (m : Mem), KeepsBorrowed outer s.mem.read m.read →
+      ∃ out, Scheduled base auth env tick {s with mem := m} e {t with mem := out} ∧
+        KeepsBorrowed outer t.mem.read out.read
+
+theorem Walk.schedule (x : Walk base a wide s e t) (env : Environment wide) (tick : Nat) (m : Mem)
+    (same : KeepsBorrowed wide s.mem.read m.read) :
+    ∃ out, Scheduled base a env tick {s with mem := m} e {t with mem := out} ∧
+      KeepsBorrowed wide t.mem.read out.read :=
+  x.liftSchedule ⟨fun _ h => h, fun _ h => h⟩ env tick m same
 
 theorem Walk.append (x : Walk base a wide s e t) (y : Walk base a wide t f u) :
     Walk base a wide s (e ++ f) u := by
   refine ⟨.append x.serial y.serial,y.platform.trans x.platform,?_,?_⟩
   · intro row hr
     exact (List.mem_append.mp hr).elim (x.rights row) (y.rights row)
-  · intro env tick m same
-    obtain ⟨n,p,h⟩ := x.schedule env tick m same
-    obtain ⟨o,q,z⟩ := y.schedule env (tick+e.length) n h
+  · intro outer inc env tick m same
+    obtain ⟨n,p,h⟩ := x.liftSchedule inc env tick m same
+    obtain ⟨o,q,z⟩ := y.liftSchedule inc env (tick+e.length) n h
     exact ⟨o,.append p q,z⟩
 
 theorem Walk.wrapper (sub : Subset b a) (rights : ScopedAuthority wide b)
@@ -116,9 +123,12 @@ theorem Walk.wrapper (sub : Subset b a) (rights : ScopedAuthority wide b)
     Walk base a wide s e t := by
   refine ⟨.wrapper (BlsG2Double.X86_64.weaken_replay sub run),run.keeps_platform,
     run.borrowed_accesses rights,?_⟩
-  intro env tick m same
-  obtain ⟨n,p,h⟩ := run.scheduled env rights (by rintro ⟨⟩;exact held) tick m same
+  intro outer inc env tick m same
+  obtain ⟨n,p,h⟩ := run.scheduled env (inc.rights rights)
+    (by rintro ⟨⟩ j h; exact inc.held _ (held j h)) tick m same
   exact ⟨n,.wrapper (BlsG2Double.X86_64.weaken_schedule sub p),h⟩
 
+#print axioms Walk.schedule
+#print axioms Walk.append
 #print axioms Walk.wrapper
 end Crypto.BlsG2InSubgroup.X86_64

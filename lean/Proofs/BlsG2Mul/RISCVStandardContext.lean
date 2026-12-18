@@ -120,17 +120,17 @@ theorem Current.padding (ctx : Current c s) : Padding c.cpu s := by
 theorem Invocation.slot_read (d : Invocation base) (i : Slot) : ReadWindow (i.region d.cpu) d.cpu.mem := by
   cases i
   · rw [acc_slice]
-    exact read_slice d.readStack _ _ (by decide) (by change _ ≤ 3312; decide)
+    exact read_slice d.readStack _ _ (by decide) (by change _ ≤ 2752; decide)
   · rw [selected_slice]
-    exact read_slice d.readStack _ _ (by decide) (by change _ ≤ 3312; decide)
+    exact read_slice d.readStack _ _ (by decide) (by change _ ≤ 2752; decide)
   · exact d.readOutput
 
 theorem Invocation.slot_write (d : Invocation base) (i : Slot) : WriteWindow (i.region d.cpu) d.cpu.mem := by
   cases i
   · rw [acc_slice]
-    exact write_slice d.writeStack _ _ (by decide) (by change _ ≤ 3312; decide)
+    exact write_slice d.writeStack _ _ (by decide) (by change _ ≤ 2752; decide)
   · rw [selected_slice]
-    exact write_slice d.writeStack _ _ (by decide) (by change _ ≤ 3312; decide)
+    exact write_slice d.writeStack _ _ (by decide) (by change _ ≤ 2752; decide)
   · exact d.writeOutput
 
 #print axioms Current.advance

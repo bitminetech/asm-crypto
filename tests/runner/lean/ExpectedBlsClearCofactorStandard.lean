@@ -35,7 +35,7 @@ example {base} (c : Call base) :
     (workRegion (s.readReg64 .x1)).Disjoint (pointRegion (s.readReg64 .x0)) ∧
     (workRegion (s.readReg64 .x1)).Disjoint (pointRegion (s.readReg64 .x2)) ∧
     (pointRegion (s.readReg64 .x2)).Disjoint (pointRegion (s.readReg64 .x0)) ∧
-    stack s = ⟨s.sp - 3456#64, 3456⟩ ∧ specification.stepBound c = 20855353 := by
+    stack s = ⟨s.sp - 2912#64, 2912⟩ ∧ specification.stepBound c = 20855353 := by
   have h := c.invocation.layout
   exact ⟨c.invocation.pc, rfl, h.s, rfl, h.w, rfl, h.d, h.ws, h.wd, h.ds, rfl, rfl⟩
 
@@ -79,7 +79,7 @@ example {base} (c : Resources base) :
     (workRegion (c.cpu.reg 11#5)).Disjoint (pointRegion (c.cpu.reg 10#5)) ∧
     (workRegion (c.cpu.reg 11#5)).Disjoint (pointRegion (c.cpu.reg 12#5)) ∧
     (pointRegion (c.cpu.reg 12#5)).Disjoint (pointRegion (c.cpu.reg 10#5)) ∧
-    stack c.cpu = ⟨c.cpu.reg 2#5 - 3536#64, 3536⟩ ∧ specification.stepBound c = 47950781 := by
+    stack c.cpu = ⟨c.cpu.reg 2#5 - 2976#64, 2976⟩ ∧ specification.stepBound c = 47950781 := by
   have h := c.layout
   exact ⟨c.pc, rfl, h.s, rfl, h.w, rfl, h.d, h.ws, h.wd, h.ds, rfl, rfl⟩
 
@@ -135,7 +135,7 @@ example {base} (c : Resources base) :
     (workRegion (c.cpu.regs.get .rsi)).Disjoint (pointRegion (c.cpu.regs.get .rdi)) ∧
     (workRegion (c.cpu.regs.get .rsi)).Disjoint (pointRegion (c.cpu.regs.get .rdx)) ∧
     (pointRegion (c.cpu.regs.get .rdx)).Disjoint (pointRegion (c.cpu.regs.get .rdi)) ∧
-    stack c.cpu = ⟨c.cpu.regs.get .rsp - 3224#64, 3224⟩ ∧ entryLink c.cpu = ⟨c.cpu.regs.get .rsp, 8⟩ := by
+    stack c.cpu = ⟨c.cpu.regs.get .rsp - 2744#64, 2744⟩ ∧ entryLink c.cpu = ⟨c.cpu.regs.get .rsp, 8⟩ := by
   have h := c.layout
   exact ⟨c.pc, rfl, h.s, rfl, h.w, rfl, h.d, h.ws, h.wd, h.ds, rfl, rfl⟩
 

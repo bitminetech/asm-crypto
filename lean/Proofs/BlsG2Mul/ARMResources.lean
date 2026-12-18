@@ -28,10 +28,10 @@ def point (s : State) := s.readReg64 .x0
 def scalar (s : State) := s.readReg64 .x1
 def output (s : State) := s.readReg64 .x2
 def scalarRegion (s : State) : Region := ⟨scalar s,32⟩
-def stackRegion (s : State) : Region := ⟨s.sp-3264#64,3264⟩
+def stackRegion (s : State) : Region := ⟨s.sp-2720#64,2720⟩
 def work (s : State) := s.sp-672#64
-def childStack (s : State) := slice (stackRegion s) 0 2592
-def saved (s : State) := slice (stackRegion s) 3168 96
+def childStack (s : State) := slice (stackRegion s) 0 2048
+def saved (s : State) := slice (stackRegion s) 2624 96
 
 def imageRegion (base : Word) : Image → Region
   | .wrapper => ⟨base,576⟩

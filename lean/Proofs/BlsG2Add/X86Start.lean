@@ -16,30 +16,30 @@ open Crypto.HMACSHA256.X86_64 (savedBase savedOffset pushedMemory frame_saved_ou
 open Crypto.ARM64.Imported (caller_outside_delta)
 open Crypto.BlsFp6Neg (fp2_bytes_agree)
 
-def savedArea (s : Cpu) : Region := slice (stackRegion s) 2408 48
+def savedArea (s : Cpu) : Region := slice (stackRegion s) 1928 48
 
 theorem saved_area_base (s : Cpu) : (savedArea s).base = savedBase s := by
-  change s.regs.get .rsp-2456#64+2408#64 = s.regs.get .rsp-48#64
+  change s.regs.get .rsp-1976#64+1928#64 = s.regs.get .rsp-48#64
   bv_omega
 
 theorem saved_valid {base : Val} (c : Invocation base) : (savedArea c.cpu).Valid :=
-  slice_valid _ 2408 48 c.stackValid (by change 2456 ≤ 2456; decide) (by decide)
+  slice_valid _ 1928 48 c.stackValid (by change 1976 ≤ 1976; decide) (by decide)
 
 theorem saved_inside {base : Val} (c : Invocation base) (p : Val) :
     (savedArea c.cpu).Contains p → (stackRegion c.cpu).Contains p :=
-  slice_inside _ 2408 48 c.stackValid (by change 2456 ≤ 2456; decide) (by decide) p
+  slice_inside _ 1928 48 c.stackValid (by change 1976 ≤ 1976; decide) (by decide) p
 
 theorem saved_work {base : Val} (c : Invocation base) :
     (workRegion (layout c.cpu)).Disjoint (savedArea c.cpu) := by
   rw [work_slice]
-  exact slices_disjoint _ 1344 1056 2408 48 c.stackValid (by decide)
-    (by change 2456 ≤ 2456; decide) (by decide) (by decide)
+  exact slices_disjoint _ 864 1056 1928 48 c.stackValid (by decide)
+    (by change 1976 ≤ 1976; decide) (by decide) (by decide)
 
 theorem saved_spill {base : Val} (c : Invocation base) :
     (layout c.cpu).spill.Disjoint (savedArea c.cpu) := by
   rw [spill_slice]
-  exact slices_disjoint _ 1016 328 2408 48 c.stackValid (by decide)
-    (by change 2456 ≤ 2456; decide) (by decide) (by decide)
+  exact slices_disjoint _ 536 328 1928 48 c.stackValid (by decide)
+    (by change 1976 ≤ 1976; decide) (by decide) (by decide)
 
 def captured (s : Cpu) := execute capture s
 

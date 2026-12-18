@@ -22,19 +22,19 @@ open Crypto.HMACSHA256.ARM64 (read64_eq_of_cells writeWords_outside frameMem)
 def genericRegion (s : State) : Region := pointRegion (genericBase (layout s))
 
 theorem generic_region_slice (s : State) :
-    genericRegion s = slice (stackRegion s) 2208 288 := by
-  change Region.mk (s.sp-1152#64+768#64) 288 = Region.mk (s.sp-2592#64+2208#64) 288
+    genericRegion s = slice (stackRegion s) 1664 288 := by
+  change Region.mk (s.sp-1152#64+768#64) 288 = Region.mk (s.sp-2048#64+1664#64) 288
   apply congrArg (fun p => Region.mk p 288)
   bv_omega
 
 theorem generic_valid {base : Word} (c : Invocation base) : (genericRegion c.cpu).Valid := by
   rw [generic_region_slice]
-  exact slice_valid _ _ _ c.stackValid (by change _ ≤ 2592; decide) (by decide)
+  exact slice_valid _ _ _ c.stackValid (by change _ ≤ 2048; decide) (by decide)
 
 theorem generic_inside {base : Word} (c : Invocation base) (p : Word)
     (hit : (genericRegion c.cpu).Contains p) : (stackRegion c.cpu).Contains p := by
   rw [generic_region_slice] at hit
-  exact slice_inside _ _ _ c.stackValid (by change _ ≤ 2592; decide) (by decide) p hit
+  exact slice_inside _ _ _ c.stackValid (by change _ ≤ 2048; decide) (by decide) p hit
 
 theorem fill_ready {base : Word} (c : Invocation base) {s t : State} (fill : Filled c s t) :
     SelectionReady t := by
@@ -48,12 +48,12 @@ theorem fill_ready {base : Word} (c : Invocation base) {s t : State} (fill : Fil
   have doubleValid : (pointRegion (layout c.cpu).work).Valid := by
     change (doubleRegion c.cpu).Valid
     rw [double_region_slice]
-    exact slice_valid _ _ _ c.stackValid (by change _ ≤ 2592; decide) (by decide)
+    exact slice_valid _ _ _ c.stackValid (by change _ ≤ 2048; decide) (by decide)
   have doubleInside (p : Word) (hit : (pointRegion (layout c.cpu).work).Contains p) :
       (stackRegion c.cpu).Contains p := by
     change (doubleRegion c.cpu).Contains p at hit
     rw [double_region_slice] at hit
-    exact slice_inside _ _ _ c.stackValid (by change _ ≤ 2592; decide) (by decide) p hit
+    exact slice_inside _ _ _ c.stackValid (by change _ ≤ 2048; decide) (by decide) p hit
   have aligned : t.spAligned = true := by
     change ((t.sp &&& 15#64) == 0#64) = true
     rw [work]
@@ -171,17 +171,17 @@ theorem emit {base : Word} (c : Invocation base) {s : State} {pZero qZero sameX 
       fill.outside p (fun clash => c.stackSource side p ⟨infinity_inside c p clash,hit⟩))
   have noDouble : (doubleRegion c.cpu).Disjoint (pointRegion (infinityBase (layout c.cpu))) := by
     rw [double_region_slice,infinity_slice]
-    exact slices_disjoint _ _ _ _ _ c.stackValid (by decide) (by change _ ≤ 2592; decide) (by decide) (by decide)
+    exact slices_disjoint _ _ _ _ _ c.stackValid (by decide) (by change _ ≤ 2048; decide) (by decide) (by decide)
   have doubleUnchanged : pointValue t.mem (layout c.cpu).work = pointValue s.mem (layout c.cpu).work := by
     apply memory_point_agrees
     · change (doubleRegion c.cpu).Valid
       rw [double_region_slice]
-      exact slice_valid _ _ _ c.stackValid (by change _ ≤ 2592; decide) (by decide)
+      exact slice_valid _ _ _ c.stackValid (by change _ ≤ 2048; decide) (by decide)
     · intro p hit
       exact fill.outside p (fun clash => noDouble p ⟨hit,clash⟩)
   have noGeneric : (pointRegion (infinityBase (layout c.cpu))).Disjoint (genericRegion c.cpu) := by
     rw [infinity_slice,generic_region_slice]
-    exact slices_disjoint _ _ _ _ _ c.stackValid (by decide) (by change _ ≤ 2592; decide) (by decide) (by decide)
+    exact slices_disjoint _ _ _ _ _ c.stackValid (by decide) (by change _ ≤ 2048; decide) (by decide) (by decide)
   have genericUnchanged : pointValue t.mem (genericBase (layout c.cpu)) = pointValue s.mem (genericBase (layout c.cpu)) :=
     memory_point_agrees (generic_valid c) (fun p hit => fill.outside p (fun clash => noGeneric p ⟨clash,hit⟩))
   have gains (p : Word) (away : ¬(pointRegion (layout c.cpu).destination).Contains p) :
@@ -195,7 +195,7 @@ theorem emit {base : Word} (c : Invocation base) {s : State} {pZero qZero sameX 
     · exact c.outSquarePool operation p ⟨clash,sq⟩))
   have noSaved : (pointRegion (infinityBase (layout c.cpu))).Disjoint (savedRegion c.cpu) := by
     rw [infinity_slice,saved_slice]
-    exact slices_disjoint _ _ _ _ _ c.stackValid (by decide) (by change _ ≤ 2592; decide) (by decide) (by decide)
+    exact slices_disjoint _ _ _ _ _ c.stackValid (by decide) (by change _ ≤ 2048; decide) (by decide) (by decide)
   refine ⟨head ++ tail,before.append stores,⟨⟨head,tail,replay,route,rfl⟩,fill,rfl⟩,
     ⟨⟨?_,selectedShape.stack.trans fill.ready.pointers.work,selectedShape.live.trans fill.ready.live,
       LinkedExecution.keeps_code stores fill.ready.code,context,?_⟩,?_,?_⟩⟩

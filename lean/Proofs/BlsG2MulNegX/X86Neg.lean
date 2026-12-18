@@ -22,9 +22,9 @@ structure NegReady (c : Invocation base) (s : Cpu) extends Nested c s where
 
 namespace NegReady
 
-theorem frame (h : NegReady c s) : frameRegion s = slice (stackRegion c.cpu) 2968 128 := by
+theorem frame (h : NegReady c s) : frameRegion s = slice (stackRegion c.cpu) 2488 128 := by
   change Region.mk (s.regs.get .rsp-128#64) 128 =
-    Region.mk (c.cpu.regs.get .rsp-3160#64+2968#64) 128
+    Region.mk (c.cpu.regs.get .rsp-2680#64+2488#64) 128
   rw [h.sp,activeStack]
   congr 1
   bv_omega
@@ -32,12 +32,12 @@ theorem frame (h : NegReady c s) : frameRegion s = slice (stackRegion c.cpu) 296
 theorem inside (h : NegReady c s) (p : Val) (hit : (frameRegion s).Contains p) :
     (stackRegion c.cpu).Contains p := by
   rw [h.frame] at hit
-  exact slice_inside _ 2968 128 (c.destValid .stack) (by change _ ≤ 3160;decide) (by decide) p hit
+  exact slice_inside _ 2488 128 (c.destValid .stack) (by change _ ≤ 2680;decide) (by decide) p hit
 
 theorem away (h : NegReady c s) : (frameRegion s).Disjoint (entrySaved c.cpu) := by
   rw [h.frame,saved_eq]
-  exact slices_disjoint _ 2968 128 3112 48 (c.destValid .stack) (by decide)
-    (by change _ ≤ 3160;decide) (by decide) (by decide)
+  exact slices_disjoint _ 2488 128 2632 48 (c.destValid .stack) (by decide)
+    (by change _ ≤ 2680;decide) (by decide) (by decide)
 
 theorem ret_region (h : NegReady c s) : returnRegion s = childLink c.cpu := by
   change Region.mk (s.regs.get .rsp) 8 = Region.mk (childLink c.cpu).base 8
@@ -45,8 +45,8 @@ theorem ret_region (h : NegReady c s) : returnRegion s = childLink c.cpu := by
 
 theorem ret_away (h : NegReady c s) : (frameRegion s).Disjoint (returnRegion s) := by
   rw [h.frame,h.ret_region]
-  exact slices_disjoint _ 2968 128 3096 8 (c.destValid .stack) (by decide)
-    (by change _ ≤ 3160;decide) (by decide) (by decide)
+  exact slices_disjoint _ 2488 128 2616 8 (c.destValid .stack) (by decide)
+    (by change _ ≤ 2680;decide) (by decide) (by decide)
 
 theorem located (c : Invocation base) (r : BlsG2Neg.X86_64.Image) :
     codeRegion (negBase base) r = imageRegion c.cpu (.neg r) := by
@@ -70,7 +70,7 @@ theorem codeRights (c : Invocation base) (p : Val) (r : BlsG2Neg.X86_64.Image)
 
 def resources (h : NegReady c s) : BlsG2Neg.X86_64.Invocation (negBase base) := by
   have valid : (frameRegion s).Valid := by
-    rw [h.frame];exact slice_valid _ _ _ (c.destValid .stack) (by change _ ≤ 3160;decide) (by decide)
+    rw [h.frame];exact slice_valid _ _ _ (c.destValid .stack) (by change _ ≤ 2680;decide) (by decide)
   have framePos : (frameRegion s).Disjoint (BlsG2Neg.pointRegion (BlsG2Neg.X86_64.source s)) := by
     rw [h.src]
     exact fun p hit => c.disjoint .stack .pos (by decide) p ⟨h.inside p hit.1,hit.2⟩
@@ -89,12 +89,12 @@ def resources (h : NegReady c s) : BlsG2Neg.X86_64.Invocation (negBase base) := 
     stackAligned := h.toNested.aligned
     stackRoom := by
       have bound := c.destValid .stack
-      change (stackRegion c.cpu).base.toNat + 3160 ≤ 2^64 at bound
-      have eq : stack s = (stackRegion c.cpu).base + 3096#64 := by
+      change (stackRegion c.cpu).base.toNat + 2680 ≤ 2^64 at bound
+      have eq : stack s = (stackRegion c.cpu).base + 2616#64 := by
         change s.regs.get .rsp = (childLink c.cpu).base
         rw [h.sp,link_base]
       rw [eq,BitVec.toNat_add]
-      change 128 ≤ ((stackRegion c.cpu).base.toNat + 3096) % 2^64
+      change 128 ≤ ((stackRegion c.cpu).base.toNat + 2616) % 2^64
       omega
     returnCanonical := by unfold stack;rw [h.ret];exact c.negReturn
     sourceAligned := by rw [h.src];exact c.alignedPos

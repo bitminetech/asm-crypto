@@ -20,11 +20,11 @@ open Crypto.HMACSHA256.ARM64 (ScopedPermissions)
 open Crypto.BlsFp12Conjugate (slice slice_valid slice_inside slices_disjoint)
 
 def loc (s : State) := locations (s.readReg64 .x0) (s.sp-672#64) (s.sp-960#64)
-def stack (s : State) := stackRegion s.sp 4032
+def stack (s : State) := stackRegion s.sp 3488
 def low : Callee → Nat
-  | .signed => 3360
-  | _ => 3072
-def reserveSize (k : Callee) := 4032 - low k
+  | .signed => 2816
+  | _ => 2528
+def reserveSize (k : Callee) := 3488 - low k
 def flagRegion (s : State) : Region := ⟨s.readReg64 .x1,8⟩
 def frame (s : State) := stackRegion s.sp 96
 def slot (s : State) (i : Slot) := pointRegion (loc s i)
@@ -42,7 +42,7 @@ structure Resources (base : Word) where
   alignedBase : base.toNat % 8 = 0
   alignedReturn : (cpu.readReg64 .lr).toNat % 4 = 0
   layout : Buffers (cpu.readReg64 .x0) (cpu.sp-672#64) (cpu.sp-960#64)
-  available : 4032 ≤ cpu.sp.toNat
+  available : 3488 ≤ cpu.sp.toNat
   flagValid : (flagRegion cpu).Valid
   flagAligned : (cpu.readReg64 .x1).toNat % 8 = 0
   flagApart : (stack cpu).Disjoint (flagRegion cpu)
@@ -108,16 +108,16 @@ theorem stack_valid : (stack c.cpu).Valid :=
   Crypto.HMACSHA256.stackRegion_valid _ _ c.available
 
 theorem frame_valid : (frame c.cpu).Valid :=
-  Crypto.HMACSHA256.stackRegion_valid _ _ (Nat.le_trans (by decide : 96 ≤ 4032) c.available)
+  Crypto.HMACSHA256.stackRegion_valid _ _ (Nat.le_trans (by decide : 96 ≤ 3488) c.available)
 
-theorem frame_eq : frame c.cpu = slice (stack c.cpu) 3936 96 := by
-  change Region.mk (c.cpu.sp-96#64) 96 = Region.mk (c.cpu.sp-4032#64+3936#64) 96
+theorem frame_eq : frame c.cpu = slice (stack c.cpu) 3392 96 := by
+  change Region.mk (c.cpu.sp-96#64) 96 = Region.mk (c.cpu.sp-3488#64+3392#64) 96
   congr 1
   bv_omega
 
 theorem frame_inside (p : Word) (hit : (frame c.cpu).Contains p) : (stack c.cpu).Contains p := by
   rw [c.frame_eq] at hit
-  exact slice_inside _ 3936 96 c.stack_valid (by change _ ≤ 4032; decide) (by decide) p hit
+  exact slice_inside _ 3392 96 c.stack_valid (by change _ ≤ 3488; decide) (by decide) p hit
 
 theorem frame_aligned : (c.cpu.sp-96#64) &&& 15#64 = 0#64 :=
   BlsG2Add.ARM64.aligned_sub c.cpu.sp 96#64 (beq_iff_eq.mp c.aligned) (by decide)

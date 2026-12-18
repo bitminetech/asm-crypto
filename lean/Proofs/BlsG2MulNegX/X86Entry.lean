@@ -18,13 +18,13 @@ open Crypto.BlsG2Mul (Holds)
 variable [BlsG2Double.X86_64.FeatureProfile]
 variable {base : Val} {c : Invocation base} {s u : Cpu}
 
-theorem saved_eq (s : Cpu) : entrySaved s = slice (stackRegion s) 3112 48 := by
-  change Region.mk (s.regs.get .rsp - 48#64) 48 = Region.mk (s.regs.get .rsp - 3160#64 + 3112#64) 48
+theorem saved_eq (s : Cpu) : entrySaved s = slice (stackRegion s) 2632 48 := by
+  change Region.mk (s.regs.get .rsp - 48#64) 48 = Region.mk (s.regs.get .rsp - 2680#64 + 2632#64) 48
   congr 1
   bv_omega
 
 theorem link_base (s : Cpu) : (childLink s).base = activeStack s - 8#64 := by
-  change s.regs.get .rsp - 3160#64 + 3096#64 = s.regs.get .rsp - 56#64 - 8#64
+  change s.regs.get .rsp - 2680#64 + 2616#64 = s.regs.get .rsp - 56#64 - 8#64
   bv_omega
 
 namespace Invocation
@@ -32,22 +32,22 @@ variable (d : Invocation base)
 
 theorem saved_valid : (entrySaved d.cpu).Valid := by
   rw [saved_eq]
-  exact slice_valid _ _ _ (d.destValid .stack) (by change _ ≤ 3160;decide) (by decide)
+  exact slice_valid _ _ _ (d.destValid .stack) (by change _ ≤ 2680;decide) (by decide)
 
 theorem saved_inside (p : Val) (hit : (entrySaved d.cpu).Contains p) : (stackRegion d.cpu).Contains p := by
   rw [saved_eq] at hit
-  exact slice_inside _ 3112 48 (d.destValid .stack) (by change _ ≤ 3160;decide) (by decide) p hit
+  exact slice_inside _ 2632 48 (d.destValid .stack) (by change _ ≤ 2680;decide) (by decide) p hit
 
 theorem link_valid : (childLink d.cpu).Valid :=
-  slice_valid _ 3096 8 (d.destValid .stack) (by change _ ≤ 3160;decide) (by decide)
+  slice_valid _ 2616 8 (d.destValid .stack) (by change _ ≤ 2680;decide) (by decide)
 
 theorem link_inside (p : Val) (hit : (childLink d.cpu).Contains p) : (stackRegion d.cpu).Contains p :=
-  slice_inside _ 3096 8 (d.destValid .stack) (by change _ ≤ 3160;decide) (by decide) p hit
+  slice_inside _ 2616 8 (d.destValid .stack) (by change _ ≤ 2680;decide) (by decide) p hit
 
 theorem link_saved : (childLink d.cpu).Disjoint (entrySaved d.cpu) := by
   rw [saved_eq]
-  exact slices_disjoint _ 3096 8 3112 48 (d.destValid .stack) (by decide)
-    (by change _ ≤ 3160;decide) (by decide) (by decide)
+  exact slices_disjoint _ 2616 8 2632 48 (d.destValid .stack) (by decide)
+    (by change _ ≤ 2680;decide) (by decide) (by decide)
 
 theorem active_aligned : (activeStack d.cpu).toNat % 16 = 0 := by
   have h := d.alignedStack

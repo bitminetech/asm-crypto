@@ -28,7 +28,7 @@ theorem Nested.linkRegion (h : Nested c s) : BlsG2Add.X86_64.linkRegion s = chil
   change Region.mk (s.regs.get .rsp) 8 = Region.mk (childLink c.cpu).base 8
   rw [h.sp,childLink_base]
 
-theorem link_slice (s : Cpu) : childLink s = slice (childStack s) 2456 8 := by
+theorem link_slice (s : Cpu) : childLink s = slice (childStack s) 1976 8 := by
   unfold childLink childStack slice
   simp
 

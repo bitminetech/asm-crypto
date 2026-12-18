@@ -33,7 +33,7 @@ def constantsAt (base p : Word) : Prop :=
 
 def oneRegion (base : Word) : Region := ⟨base + BitVec.ofInt 64 arm64MontgomeryOneDelta, 48⟩
 
-def stackRegion (s : Arm64.State) : Region := ⟨s.sp - 2592#64, 2592⟩
+def stackRegion (s : Arm64.State) : Region := ⟨s.sp - 2048#64, 2048⟩
 
 def imageRegion (base : Word) : Image → Region
   | .wrapper => ⟨base, 1268⟩
@@ -98,40 +98,40 @@ structure Resources (base : Word) where
 structure Invocation (base : Word) extends Resources base where
   permissions : ScopedPermissions (scopeAt base cpu) cpu.mem
 
-theorem spill_slice (s : Arm64.State) : (layout s).spill = slice (stackRegion s) 1056 384 := by
-  change Region.mk (s.sp - 1536#64) 384 = Region.mk (s.sp - 2592#64 + 1056#64) 384
+theorem spill_slice (s : Arm64.State) : (layout s).spill = slice (stackRegion s) 512 384 := by
+  change Region.mk (s.sp - 1536#64) 384 = Region.mk (s.sp - 2048#64 + 512#64) 384
   apply congrArg (fun addr => Region.mk addr 384)
   bv_omega
 
-theorem work_slice (s : Arm64.State) : workRegion (layout s) = slice (stackRegion s) 1440 1056 := by
+theorem work_slice (s : Arm64.State) : workRegion (layout s) = slice (stackRegion s) 896 1056 := by
   unfold layout workRegion stackRegion slice
   congr 1
   bv_omega
 
 theorem spill_valid {base : Word} (c : Invocation base) : (layout c.cpu).spill.Valid := by
   rw [spill_slice]
-  exact slice_valid _ _ _ c.stackValid (by change _ ≤ 2592; decide) (by decide)
+  exact slice_valid _ _ _ c.stackValid (by change _ ≤ 2048; decide) (by decide)
 
 theorem spill_inside {base : Word} (c : Invocation base) (p : Word) :
     (layout c.cpu).spill.Contains p → (stackRegion c.cpu).Contains p := by
   rw [spill_slice]
-  exact slice_inside _ _ _ c.stackValid (by change _ ≤ 2592; decide) (by decide) p
+  exact slice_inside _ _ _ c.stackValid (by change _ ≤ 2048; decide) (by decide) p
 
 theorem work_inside {base : Word} (c : Invocation base) (p : Word) :
     (workRegion (layout c.cpu)).Contains p → (stackRegion c.cpu).Contains p := by
   rw [work_slice]
-  exact slice_inside _ _ _ c.stackValid (by change _ ≤ 2592; decide) (by decide) p
+  exact slice_inside _ _ _ c.stackValid (by change _ ≤ 2048; decide) (by decide) p
 
 theorem layout_valid {base : Word} (c : Invocation base) : (layout c.cpu).Valid := by
   refine ⟨c.sourceValid, ?_, ?_, ?_, ?_⟩
   · rw [work_slice]
-    exact slice_valid _ _ _ c.stackValid (by change _ ≤ 2592; decide) (by decide)
+    exact slice_valid _ _ _ c.stackValid (by change _ ≤ 2048; decide) (by decide)
   · intro side p h
     exact c.stackSource side p ⟨work_inside c p h.2, h.1⟩
   · intro side p h
     exact c.stackSource side p ⟨spill_inside c p h.1, h.2⟩
   · rw [spill_slice, work_slice]
-    exact slices_disjoint _ _ _ _ _ c.stackValid (by decide) (by change _ ≤ 2592; decide) (by decide) (by decide)
+    exact slices_disjoint _ _ _ _ _ c.stackValid (by decide) (by change _ ≤ 2048; decide) (by decide) (by decide)
 
 theorem operand_valid {base : Word} (c : Invocation base) (op : Operand) :
     (operandRegion (layout c.cpu) op).Valid := by

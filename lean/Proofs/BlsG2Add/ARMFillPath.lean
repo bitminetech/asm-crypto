@@ -20,20 +20,20 @@ open Crypto.BlsFp6Neg (readFp2)
 open Crypto.BlsFp12Conjugate (slice slice_valid slice_inside)
 open Crypto.HMACSHA256.ARM64 (writeWords writeWords_word writeWords_outside)
 
-theorem infinity_slice (s : State) : pointRegion (infinityBase (layout s)) = slice (stackRegion s) 1728 288 := by
-  change Region.mk (s.sp-1152#64+288#64) 288 = Region.mk (s.sp-2592#64+1728#64) 288
+theorem infinity_slice (s : State) : pointRegion (infinityBase (layout s)) = slice (stackRegion s) 1184 288 := by
+  change Region.mk (s.sp-1152#64+288#64) 288 = Region.mk (s.sp-2048#64+1184#64) 288
   apply congrArg (fun p => Region.mk p 288)
   bv_omega
 
 theorem infinity_valid {base : Word} (c : Invocation base) :
     (pointRegion (infinityBase (layout c.cpu))).Valid := by
   rw [infinity_slice]
-  exact slice_valid _ _ _ c.stackValid (by change _ ≤ 2592; decide) (by decide)
+  exact slice_valid _ _ _ c.stackValid (by change _ ≤ 2048; decide) (by decide)
 
 theorem infinity_inside {base : Word} (c : Invocation base) (p : Word)
     (hit : (pointRegion (infinityBase (layout c.cpu))).Contains p) : (stackRegion c.cpu).Contains p := by
   rw [infinity_slice] at hit
-  exact slice_inside _ _ _ c.stackValid (by change _ ≤ 2592; decide) (by decide) p hit
+  exact slice_inside _ _ _ c.stackValid (by change _ ≤ 2048; decide) (by decide) p hit
 
 private theorem from_fill (m : Arm64.Memory) (dst one : Word)
     (value : (readWords m one).value = 2^384%modulus) :

@@ -20,18 +20,18 @@ def Slot.addr (s : CPU) : Slot → Word
 
 def Slot.region (s : CPU) (p : Slot) := pointRegion (p.addr s)
 
-theorem acc_slice (s : CPU) : Slot.acc.region s = slice (stackRegion s) 2624 288 := by
-  change Region.mk (s.reg 2-688#64) 288 = Region.mk (s.reg 2-3312#64+2624#64) 288
+theorem acc_slice (s : CPU) : Slot.acc.region s = slice (stackRegion s) 2064 288 := by
+  change Region.mk (s.reg 2-688#64) 288 = Region.mk (s.reg 2-2752#64+2064#64) 288
   congr 1
   bv_omega
 
-theorem selected_slice (s : CPU) : Slot.selected.region s = slice (stackRegion s) 2912 288 := by
-  change Region.mk (s.reg 2-688#64+288#64) 288 = Region.mk (s.reg 2-3312#64+2912#64) 288
+theorem selected_slice (s : CPU) : Slot.selected.region s = slice (stackRegion s) 2352 288 := by
+  change Region.mk (s.reg 2-688#64+288#64) 288 = Region.mk (s.reg 2-2752#64+2352#64) 288
   congr 1
   bv_omega
 
 theorem saved_base (s : CPU) : (saved s).base = s.reg 2-112#64 := by
-  change s.reg 2-3312#64+3200#64 = _
+  change s.reg 2-2752#64+2640#64 = _
   bv_omega
 
 variable {base : Word} (c : Invocation base)
@@ -59,59 +59,59 @@ theorem aligned_slot (i : Slot) : (i.addr c.cpu).toNat % 8 = 0 := by
 
 theorem acc_valid : (Slot.acc.region c.cpu).Valid := by
   rw [acc_slice]
-  exact slice_valid _ _ _ c.stackValid (by change _ ≤ 3312; decide) (by decide)
+  exact slice_valid _ _ _ c.stackValid (by change _ ≤ 2752; decide) (by decide)
 
 theorem acc_inside (p : Word) : (Slot.acc.region c.cpu).Contains p → (stackRegion c.cpu).Contains p := by
   rw [acc_slice]
-  exact slice_inside _ _ _ c.stackValid (by change 2624 + 288 ≤ 3312; decide) (by decide) p
+  exact slice_inside _ _ _ c.stackValid (by change 2064 + 288 ≤ 2752; decide) (by decide) p
 
 theorem selected_valid : (Slot.selected.region c.cpu).Valid := by
   rw [selected_slice]
-  exact slice_valid _ _ _ c.stackValid (by change _ ≤ 3312; decide) (by decide)
+  exact slice_valid _ _ _ c.stackValid (by change _ ≤ 2752; decide) (by decide)
 
 theorem selected_inside (p : Word) : (Slot.selected.region c.cpu).Contains p → (stackRegion c.cpu).Contains p := by
   rw [selected_slice]
-  exact slice_inside _ _ _ c.stackValid (by change 2912 + 288 ≤ 3312; decide) (by decide) p
+  exact slice_inside _ _ _ c.stackValid (by change 2352 + 288 ≤ 2752; decide) (by decide) p
 
 theorem saved_valid : (saved c.cpu).Valid := by
   rw [saved]
-  exact slice_valid _ _ _ c.stackValid (by change _ ≤ 3312; decide) (by decide)
+  exact slice_valid _ _ _ c.stackValid (by change _ ≤ 2752; decide) (by decide)
 
 theorem saved_inside (p : Word) : (saved c.cpu).Contains p → (stackRegion c.cpu).Contains p := by
   rw [saved]
-  exact slice_inside _ _ _ c.stackValid (by change 3200 + 112 ≤ 3312; decide) (by decide) p
+  exact slice_inside _ _ _ c.stackValid (by change 2640 + 112 ≤ 2752; decide) (by decide) p
 
 theorem childStack_valid : (childStack c.cpu).Valid := by
   rw [childStack]
-  exact slice_valid _ _ _ c.stackValid (by change _ ≤ 3312; decide) (by decide)
+  exact slice_valid _ _ _ c.stackValid (by change _ ≤ 2752; decide) (by decide)
 
 theorem childStack_inside (p : Word) : (childStack c.cpu).Contains p → (stackRegion c.cpu).Contains p := by
   rw [childStack]
-  exact slice_inside _ _ _ c.stackValid (by change 0 + 2624 ≤ 3312; decide) (by decide) p
+  exact slice_inside _ _ _ c.stackValid (by change 0 + 2064 ≤ 2752; decide) (by decide) p
 
 theorem acc_selected : (Slot.acc.region c.cpu).Disjoint (Slot.selected.region c.cpu) := by
   rw [acc_slice,selected_slice]
-  exact slices_disjoint _ 2624 288 2912 288 c.stackValid (by decide) (by change _ ≤ 3312; decide) (by decide) (by decide)
+  exact slices_disjoint _ 2064 288 2352 288 c.stackValid (by decide) (by change _ ≤ 2752; decide) (by decide) (by decide)
 
 theorem acc_saved : (Slot.acc.region c.cpu).Disjoint (saved c.cpu) := by
   rw [acc_slice,saved]
-  exact slices_disjoint _ 2624 288 3200 112 c.stackValid (by decide) (by change _ ≤ 3312; decide) (by decide) (by decide)
+  exact slices_disjoint _ 2064 288 2640 112 c.stackValid (by decide) (by change _ ≤ 2752; decide) (by decide) (by decide)
 
 theorem selected_saved : (Slot.selected.region c.cpu).Disjoint (saved c.cpu) := by
   rw [selected_slice,saved]
-  exact slices_disjoint _ 2912 288 3200 112 c.stackValid (by decide) (by change _ ≤ 3312; decide) (by decide) (by decide)
+  exact slices_disjoint _ 2352 288 2640 112 c.stackValid (by decide) (by change _ ≤ 2752; decide) (by decide) (by decide)
 
 theorem childStack_acc : (childStack c.cpu).Disjoint (Slot.acc.region c.cpu) := by
   rw [childStack,acc_slice]
-  exact slices_disjoint _ 0 2624 2624 288 c.stackValid (by decide) (by change _ ≤ 3312; decide) (by decide) (by decide)
+  exact slices_disjoint _ 0 2064 2064 288 c.stackValid (by decide) (by change _ ≤ 2752; decide) (by decide) (by decide)
 
 theorem childStack_selected : (childStack c.cpu).Disjoint (Slot.selected.region c.cpu) := by
   rw [childStack,selected_slice]
-  exact slices_disjoint _ 0 2624 2912 288 c.stackValid (by decide) (by change _ ≤ 3312; decide) (by decide) (by decide)
+  exact slices_disjoint _ 0 2064 2352 288 c.stackValid (by decide) (by change _ ≤ 2752; decide) (by decide) (by decide)
 
 theorem childStack_saved : (childStack c.cpu).Disjoint (saved c.cpu) := by
   rw [childStack,saved]
-  exact slices_disjoint _ 0 2624 3200 112 c.stackValid (by decide) (by change _ ≤ 3312; decide) (by decide) (by decide)
+  exact slices_disjoint _ 0 2064 2640 112 c.stackValid (by decide) (by change _ ≤ 2752; decide) (by decide) (by decide)
 
 theorem valid (i : Slot) : (i.region c.cpu).Valid := by
   cases i

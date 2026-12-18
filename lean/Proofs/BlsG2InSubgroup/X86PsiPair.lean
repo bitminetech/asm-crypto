@@ -50,8 +50,8 @@ theorem psi_complete (mode : hasADX = false) (c : Caller (target base .psi))
       (.append (.affine affine) (.append coords.path tail))
   refine ⟨⟨.psi mode (serial_original c path),path.platform,incl.permissions path.borrowed,?_⟩,
     serial.ret,serial.stack,serial.live,serial.regs,serial.point,serial.memory⟩
-  intro env tick m h
-  obtain ⟨mem,walk,same⟩ := Cofactor.schedule path incl env tick m h
+  intro outer inc env tick m h
+  obtain ⟨mem,walk,same⟩ := Cofactor.schedule path (incl.trans inc) env tick m h
   exact ⟨mem,.psi mode (Cofactor.original c walk),same⟩
 
 theorem psi_pair (mode : hasADX = false) (c d : Caller (target base .psi))

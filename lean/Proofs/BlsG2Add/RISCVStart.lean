@@ -18,32 +18,32 @@ open Crypto.HMACSHA256.ARM64 (writeWords writeWords_outside)
 open Crypto.ARM64.Imported (caller_outside_delta)
 open Crypto.BlsFp6Neg (fp2_bytes_agree)
 
-def savedArea (s : CPU) : Region := slice (stackRegion s) 2512 112
+def savedArea (s : CPU) : Region := slice (stackRegion s) 1952 112
 
 theorem saved_base (s : CPU) : (savedArea s).base = s.reg 2-112#64 := by
-  change s.reg 2-2624#64+2512#64 = s.reg 2-112#64
+  change s.reg 2-2064#64+1952#64 = s.reg 2-112#64
   bv_omega
 
 theorem saved_valid {base : Addr} (c : Invocation base) : (savedArea c.cpu).Valid :=
-  slice_valid _ 2512 112 c.stackValid (by change 2624 ≤ 2624; decide) (by decide)
+  slice_valid _ 1952 112 c.stackValid (by change 2064 ≤ 2064; decide) (by decide)
 
 theorem saved_inside {base : Addr} (c : Invocation base) (p : Addr) :
     (savedArea c.cpu).Contains p → (stackRegion c.cpu).Contains p :=
-  slice_inside _ 2512 112 c.stackValid (by change 2624 ≤ 2624; decide) (by decide) p
+  slice_inside _ 1952 112 c.stackValid (by change 2064 ≤ 2064; decide) (by decide) p
 
 theorem saved_away_work {base : Addr} (c : Invocation base) :
     (savedArea c.cpu).Disjoint (workRegion (layout c.cpu)) := by
   rw [work_slice]
   intro p both
-  exact (Crypto.BlsFp12Conjugate.slices_disjoint _ 1456 1056 2512 112 c.stackValid
-    (by decide) (by change 2624 ≤ 2624; decide) (by decide) (by decide)) p ⟨both.2,both.1⟩
+  exact (Crypto.BlsFp12Conjugate.slices_disjoint _ 896 1056 1952 112 c.stackValid
+    (by decide) (by change 2064 ≤ 2064; decide) (by decide) (by decide)) p ⟨both.2,both.1⟩
 
 theorem saved_away_spill {base : Addr} (c : Invocation base) :
     (savedArea c.cpu).Disjoint (layout c.cpu).spill := by
   rw [spill_slice]
   intro p both
-  exact (Crypto.BlsFp12Conjugate.slices_disjoint _ 1072 384 2512 112 c.stackValid
-    (by decide) (by change 2624 ≤ 2624; decide) (by decide) (by decide)) p ⟨both.2,both.1⟩
+  exact (Crypto.BlsFp12Conjugate.slices_disjoint _ 512 384 1952 112 c.stackValid
+    (by decide) (by change 2064 ≤ 2064; decide) (by decide) (by decide)) p ⟨both.2,both.1⟩
 
 def savedMemory (s : CPU) : Arm64.Memory :=
   writeWords s.mem (savedArea s).base (fun i => s.reg (frameSlot i).register) 13
@@ -90,10 +90,10 @@ private theorem capture_data {base : Addr} (c : Invocation base) : DataGrants (a
     rw [← BitVec.sub_eq_add_neg]
     rfl
   change (Access.write (start.reg 2#5+BitVec.ofNat 64 (1056 + 8 * i)) .double).permitted c.cpu.mem = true
-  rw [sp,show (layout c.cpu).work = (stackRegion c.cpu).base+1456#64 from by
-    exact congrArg Region.base (work_slice c.cpu), BitVec.add_assoc,← show BitVec.ofNat 64 1456 = 1456#64 from rfl,
+  rw [sp,show (layout c.cpu).work = (stackRegion c.cpu).base+896#64 from by
+    exact congrArg Region.base (work_slice c.cpu), BitVec.add_assoc,← show BitVec.ofNat 64 896 = 896#64 from rfl,
     ← BitVec.ofNat_add]
-  exact c.writeStack (1456+(1056 + 8 * i)) (by omega) (by change 1456 + (1056 + 8 * i) + 8 ≤ 2624; omega)
+  exact c.writeStack (896+(1056 + 8 * i)) (by omega) (by change 896 + (1056 + 8 * i) + 8 ≤ 2064; omega)
 
 theorem capture_path {base : Addr} (c : Invocation base) :
     Path c.cpu c.cpu (observations (aesOps capture) c.cpu) (captured c.cpu) ∧

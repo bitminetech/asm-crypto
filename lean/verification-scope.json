@@ -31675,7 +31675,7 @@
           "crypto_bls_g2_add": "Crypto.BlsG2Add.ARM64.bls_g2_add.equal"
         },
         "step_bound": 29801,
-        "stack_bytes": 2592
+        "stack_bytes": 2048
       },
       "linux-x86_64": {
         "abi": "System V AMD64",
@@ -31689,7 +31689,7 @@
           "crypto_bls_g2_add": "Crypto.BlsG2Add.X86_64.bls_g2_add.equal"
         },
         "step_bound": 46188,
-        "stack_bytes": 2464
+        "stack_bytes": 1984
       },
       "linux-riscv64": {
         "abi": "RV64GC LP64D",
@@ -31704,7 +31704,7 @@
         },
         "compressed_return_fetch_suffix_hex": "0100",
         "step_bound": 69430,
-        "stack_bytes": 2624
+        "stack_bytes": 2064
       },
       "windows-arm64": {
         "abi": "AAPCS64",
@@ -31718,7 +31718,7 @@
           "crypto_bls_g2_add": "Crypto.BlsG2Add.ARM64.bls_g2_add.equal"
         },
         "step_bound": 29801,
-        "stack_bytes": 2592
+        "stack_bytes": 2048
       },
       "windows-x86_64": {
         "abi": "System V AMD64",
@@ -31732,7 +31732,7 @@
           "crypto_bls_g2_add": "Crypto.BlsG2Add.X86_64.bls_g2_add.equal"
         },
         "step_bound": 46188,
-        "stack_bytes": 2464
+        "stack_bytes": 1984
       },
       "macos-arm64": {
         "abi": "AAPCS64",
@@ -31746,7 +31746,7 @@
           "crypto_bls_g2_add": "Crypto.BlsG2Add.ARM64.bls_g2_add.equal"
         },
         "step_bound": 29801,
-        "stack_bytes": 2592
+        "stack_bytes": 2048
       },
       "macos-x86_64": {
         "abi": "System V AMD64",
@@ -31760,7 +31760,7 @@
           "crypto_bls_g2_add": "Crypto.BlsG2Add.X86_64.bls_g2_add.equal"
         },
         "step_bound": 46188,
-        "stack_bytes": 2464
+        "stack_bytes": 1984
       },
       "linux-arm64-sha": {
         "abi": "AAPCS64 accelerated",
@@ -31774,7 +31774,7 @@
           "crypto_bls_g2_add": "Crypto.BlsG2Add.ARM64.bls_g2_add.equal"
         },
         "step_bound": 29801,
-        "stack_bytes": 2592
+        "stack_bytes": 2048
       },
       "linux-x86_64-sha": {
         "abi": "System V AMD64 accelerated",
@@ -31788,7 +31788,7 @@
           "crypto_bls_g2_add": "Crypto.BlsG2Add.X86_64.ADX.bls_g2_add.equal"
         },
         "step_bound": 33090,
-        "stack_bytes": 2464
+        "stack_bytes": 1984
       },
       "windows-arm64-sha": {
         "abi": "AAPCS64 accelerated",
@@ -31802,7 +31802,7 @@
           "crypto_bls_g2_add": "Crypto.BlsG2Add.ARM64.bls_g2_add.equal"
         },
         "step_bound": 29801,
-        "stack_bytes": 2592
+        "stack_bytes": 2048
       },
       "windows-x86_64-sha": {
         "abi": "System V AMD64 accelerated",
@@ -31816,7 +31816,7 @@
           "crypto_bls_g2_add": "Crypto.BlsG2Add.X86_64.ADX.bls_g2_add.equal"
         },
         "step_bound": 33090,
-        "stack_bytes": 2464
+        "stack_bytes": 1984
       },
       "macos-arm64-sha": {
         "abi": "AAPCS64 accelerated",
@@ -31830,7 +31830,7 @@
           "crypto_bls_g2_add": "Crypto.BlsG2Add.ARM64.bls_g2_add.equal"
         },
         "step_bound": 29801,
-        "stack_bytes": 2592
+        "stack_bytes": 2048
       },
       "macos-x86_64-sha": {
         "abi": "System V AMD64 accelerated",
@@ -31844,7 +31844,7 @@
           "crypto_bls_g2_add": "Crypto.BlsG2Add.X86_64.ADX.bls_g2_add.equal"
         },
         "step_bound": 33090,
-        "stack_bytes": 2464
+        "stack_bytes": 1984
       }
     },
     "expected_statement": "tests/runner/lean/ExpectedBlsG2AddStandard.lean",
@@ -31878,7 +31878,7 @@
           "crypto_bls_g2_mul": "Crypto.BlsG2Mul.ARM64.bls_g2_mul.equal"
         },
         "step_bound": 10108866,
-        "stack_bytes": 3264
+        "stack_bytes": 2720
       },
       "linux-x86_64": {
         "abi": "System V AMD64",
@@ -31892,7 +31892,7 @@
           "crypto_bls_g2_mul": "Crypto.BlsG2Mul.Standard.X86_64.bls_g2_mul.equal"
         },
         "step_bound": 15326756,
-        "stack_bytes": 3104
+        "stack_bytes": 2624
       },
       "linux-riscv64": {
         "abi": "RV64GC LP64D",
@@ -31907,7 +31907,7 @@
         },
         "compressed_return_fetch_suffix_hex": "0100",
         "step_bound": 23270969,
-        "stack_bytes": 3312
+        "stack_bytes": 2752
       },
       "windows-arm64": {
         "abi": "AAPCS64",
@@ -31921,7 +31921,7 @@
           "crypto_bls_g2_mul": "Crypto.BlsG2Mul.ARM64.bls_g2_mul.equal"
         },
         "step_bound": 10108866,
-        "stack_bytes": 3264
+        "stack_bytes": 2720
       },
       "windows-x86_64": {
         "abi": "System V AMD64",
@@ -31935,7 +31935,7 @@
           "crypto_bls_g2_mul": "Crypto.BlsG2Mul.Standard.X86_64.bls_g2_mul.equal"
         },
         "step_bound": 15326756,
-        "stack_bytes": 3104
+        "stack_bytes": 2624
       },
       "macos-arm64": {
         "abi": "AAPCS64",
@@ -31949,7 +31949,7 @@
           "crypto_bls_g2_mul": "Crypto.BlsG2Mul.ARM64.bls_g2_mul.equal"
         },
         "step_bound": 10108866,
-        "stack_bytes": 3264
+        "stack_bytes": 2720
       },
       "macos-x86_64": {
         "abi": "System V AMD64",
@@ -31963,7 +31963,7 @@
           "crypto_bls_g2_mul": "Crypto.BlsG2Mul.Standard.X86_64.bls_g2_mul.equal"
         },
         "step_bound": 15326756,
-        "stack_bytes": 3104
+        "stack_bytes": 2624
       },
       "linux-arm64-sha": {
         "abi": "AAPCS64 accelerated",
@@ -31977,7 +31977,7 @@
           "crypto_bls_g2_mul": "Crypto.BlsG2Mul.ARM64.bls_g2_mul.equal"
         },
         "step_bound": 10108866,
-        "stack_bytes": 3264
+        "stack_bytes": 2720
       },
       "linux-x86_64-sha": {
         "abi": "System V AMD64 accelerated",
@@ -31991,7 +31991,7 @@
           "crypto_bls_g2_mul": "Crypto.BlsG2Mul.Standard.X86_64.ADX.bls_g2_mul.equal"
         },
         "step_bound": 11051258,
-        "stack_bytes": 3104
+        "stack_bytes": 2624
       },
       "windows-arm64-sha": {
         "abi": "AAPCS64 accelerated",
@@ -32005,7 +32005,7 @@
           "crypto_bls_g2_mul": "Crypto.BlsG2Mul.ARM64.bls_g2_mul.equal"
         },
         "step_bound": 10108866,
-        "stack_bytes": 3264
+        "stack_bytes": 2720
       },
       "windows-x86_64-sha": {
         "abi": "System V AMD64 accelerated",
@@ -32019,7 +32019,7 @@
           "crypto_bls_g2_mul": "Crypto.BlsG2Mul.Standard.X86_64.ADX.bls_g2_mul.equal"
         },
         "step_bound": 11051258,
-        "stack_bytes": 3104
+        "stack_bytes": 2624
       },
       "macos-arm64-sha": {
         "abi": "AAPCS64 accelerated",
@@ -32033,7 +32033,7 @@
           "crypto_bls_g2_mul": "Crypto.BlsG2Mul.ARM64.bls_g2_mul.equal"
         },
         "step_bound": 10108866,
-        "stack_bytes": 3264
+        "stack_bytes": 2720
       },
       "macos-x86_64-sha": {
         "abi": "System V AMD64 accelerated",
@@ -32047,7 +32047,7 @@
           "crypto_bls_g2_mul": "Crypto.BlsG2Mul.Standard.X86_64.ADX.bls_g2_mul.equal"
         },
         "step_bound": 11051258,
-        "stack_bytes": 3104
+        "stack_bytes": 2624
       }
     },
     "expected_statement": "tests/runner/lean/ExpectedBlsG2MulStandard.lean",
@@ -32081,7 +32081,7 @@
           "crypto_bls_g2_mul_neg_x": "Crypto.BlsG2MulNegX.ARM64.bls_g2_mul_neg_x.equal"
         },
         "step_bound": 10108995,
-        "stack_bytes": 3360
+        "stack_bytes": 2816
       },
       "linux-x86_64": {
         "abi": "System V AMD64",
@@ -32095,7 +32095,7 @@
           "crypto_bls_g2_mul_neg_x": "Crypto.BlsG2MulNegX.X86_64.bls_g2_mul_neg_x.equal"
         },
         "step_bound": 15326996,
-        "stack_bytes": 3168
+        "stack_bytes": 2688
       },
       "linux-riscv64": {
         "abi": "RV64GC LP64D",
@@ -32110,7 +32110,7 @@
         },
         "compressed_return_fetch_suffix_hex": "5971",
         "step_bound": 23271364,
-        "stack_bytes": 3424
+        "stack_bytes": 2864
       },
       "windows-arm64": {
         "abi": "AAPCS64",
@@ -32124,7 +32124,7 @@
           "crypto_bls_g2_mul_neg_x": "Crypto.BlsG2MulNegX.ARM64.bls_g2_mul_neg_x.equal"
         },
         "step_bound": 10108995,
-        "stack_bytes": 3360
+        "stack_bytes": 2816
       },
       "windows-x86_64": {
         "abi": "System V AMD64",
@@ -32138,7 +32138,7 @@
           "crypto_bls_g2_mul_neg_x": "Crypto.BlsG2MulNegX.X86_64.bls_g2_mul_neg_x.equal"
         },
         "step_bound": 15326996,
-        "stack_bytes": 3168
+        "stack_bytes": 2688
       },
       "macos-arm64": {
         "abi": "AAPCS64",
@@ -32152,7 +32152,7 @@
           "crypto_bls_g2_mul_neg_x": "Crypto.BlsG2MulNegX.ARM64.bls_g2_mul_neg_x.equal"
         },
         "step_bound": 10108995,
-        "stack_bytes": 3360
+        "stack_bytes": 2816
       },
       "macos-x86_64": {
         "abi": "System V AMD64",
@@ -32166,7 +32166,7 @@
           "crypto_bls_g2_mul_neg_x": "Crypto.BlsG2MulNegX.X86_64.bls_g2_mul_neg_x.equal"
         },
         "step_bound": 15326996,
-        "stack_bytes": 3168
+        "stack_bytes": 2688
       },
       "linux-arm64-sha": {
         "abi": "AAPCS64 accelerated",
@@ -32180,7 +32180,7 @@
           "crypto_bls_g2_mul_neg_x": "Crypto.BlsG2MulNegX.ARM64.bls_g2_mul_neg_x.equal"
         },
         "step_bound": 10108995,
-        "stack_bytes": 3360
+        "stack_bytes": 2816
       },
       "linux-x86_64-sha": {
         "abi": "System V AMD64 accelerated",
@@ -32194,7 +32194,7 @@
           "crypto_bls_g2_mul_neg_x": "Crypto.BlsG2MulNegX.X86_64.ADX.bls_g2_mul_neg_x.equal"
         },
         "step_bound": 11051498,
-        "stack_bytes": 3168
+        "stack_bytes": 2688
       },
       "windows-arm64-sha": {
         "abi": "AAPCS64 accelerated",
@@ -32208,7 +32208,7 @@
           "crypto_bls_g2_mul_neg_x": "Crypto.BlsG2MulNegX.ARM64.bls_g2_mul_neg_x.equal"
         },
         "step_bound": 10108995,
-        "stack_bytes": 3360
+        "stack_bytes": 2816
       },
       "windows-x86_64-sha": {
         "abi": "System V AMD64 accelerated",
@@ -32222,7 +32222,7 @@
           "crypto_bls_g2_mul_neg_x": "Crypto.BlsG2MulNegX.X86_64.ADX.bls_g2_mul_neg_x.equal"
         },
         "step_bound": 11051498,
-        "stack_bytes": 3168
+        "stack_bytes": 2688
       },
       "macos-arm64-sha": {
         "abi": "AAPCS64 accelerated",
@@ -32236,7 +32236,7 @@
           "crypto_bls_g2_mul_neg_x": "Crypto.BlsG2MulNegX.ARM64.bls_g2_mul_neg_x.equal"
         },
         "step_bound": 10108995,
-        "stack_bytes": 3360
+        "stack_bytes": 2816
       },
       "macos-x86_64-sha": {
         "abi": "System V AMD64 accelerated",
@@ -32250,7 +32250,7 @@
           "crypto_bls_g2_mul_neg_x": "Crypto.BlsG2MulNegX.X86_64.ADX.bls_g2_mul_neg_x.equal"
         },
         "step_bound": 11051498,
-        "stack_bytes": 3168
+        "stack_bytes": 2688
       }
     },
     "expected_statement": "tests/runner/lean/ExpectedBlsG2MulNegXStandard.lean",
@@ -32284,7 +32284,7 @@
           "crypto_bls_clear_cofactor": "Crypto.BlsClearCofactor.ARM64.bls_clear_cofactor.equal"
         },
         "step_bound": 20855353,
-        "stack_bytes": 3456
+        "stack_bytes": 2912
       },
       "linux-x86_64": {
         "abi": "System V AMD64",
@@ -32298,7 +32298,7 @@
           "crypto_bls_clear_cofactor": "Crypto.BlsClearCofactor.X86_64.bls_clear_cofactor.equal"
         },
         "step_bound": 31926519,
-        "stack_bytes": 3232
+        "stack_bytes": 2752
       },
       "linux-riscv64": {
         "abi": "RV64GC LP64D",
@@ -32313,7 +32313,7 @@
         },
         "compressed_return_fetch_suffix_hex": "1300",
         "step_bound": 47950781,
-        "stack_bytes": 3536
+        "stack_bytes": 2976
       },
       "windows-arm64": {
         "abi": "AAPCS64",
@@ -32327,7 +32327,7 @@
           "crypto_bls_clear_cofactor": "Crypto.BlsClearCofactor.ARM64.bls_clear_cofactor.equal"
         },
         "step_bound": 20855353,
-        "stack_bytes": 3456
+        "stack_bytes": 2912
       },
       "windows-x86_64": {
         "abi": "System V AMD64",
@@ -32341,7 +32341,7 @@
           "crypto_bls_clear_cofactor": "Crypto.BlsClearCofactor.X86_64.bls_clear_cofactor.equal"
         },
         "step_bound": 31926519,
-        "stack_bytes": 3232
+        "stack_bytes": 2752
       },
       "macos-arm64": {
         "abi": "AAPCS64",
@@ -32355,7 +32355,7 @@
           "crypto_bls_clear_cofactor": "Crypto.BlsClearCofactor.ARM64.bls_clear_cofactor.equal"
         },
         "step_bound": 20855353,
-        "stack_bytes": 3456
+        "stack_bytes": 2912
       },
       "macos-x86_64": {
         "abi": "System V AMD64",
@@ -32369,7 +32369,7 @@
           "crypto_bls_clear_cofactor": "Crypto.BlsClearCofactor.X86_64.bls_clear_cofactor.equal"
         },
         "step_bound": 31926519,
-        "stack_bytes": 3232
+        "stack_bytes": 2752
       },
       "linux-arm64-sha": {
         "abi": "AAPCS64 accelerated",
@@ -32383,7 +32383,7 @@
           "crypto_bls_clear_cofactor": "Crypto.BlsClearCofactor.ARM64.bls_clear_cofactor.equal"
         },
         "step_bound": 20855353,
-        "stack_bytes": 3456
+        "stack_bytes": 2912
       },
       "linux-x86_64-sha": {
         "abi": "System V AMD64 accelerated",
@@ -32397,7 +32397,7 @@
           "crypto_bls_clear_cofactor": "Crypto.BlsClearCofactor.X86_64.ADX.bls_clear_cofactor.equal"
         },
         "step_bound": 23298045,
-        "stack_bytes": 3232
+        "stack_bytes": 2752
       },
       "windows-arm64-sha": {
         "abi": "AAPCS64 accelerated",
@@ -32411,7 +32411,7 @@
           "crypto_bls_clear_cofactor": "Crypto.BlsClearCofactor.ARM64.bls_clear_cofactor.equal"
         },
         "step_bound": 20855353,
-        "stack_bytes": 3456
+        "stack_bytes": 2912
       },
       "windows-x86_64-sha": {
         "abi": "System V AMD64 accelerated",
@@ -32425,7 +32425,7 @@
           "crypto_bls_clear_cofactor": "Crypto.BlsClearCofactor.X86_64.ADX.bls_clear_cofactor.equal"
         },
         "step_bound": 23298045,
-        "stack_bytes": 3232
+        "stack_bytes": 2752
       },
       "macos-arm64-sha": {
         "abi": "AAPCS64 accelerated",
@@ -32439,7 +32439,7 @@
           "crypto_bls_clear_cofactor": "Crypto.BlsClearCofactor.ARM64.bls_clear_cofactor.equal"
         },
         "step_bound": 20855353,
-        "stack_bytes": 3456
+        "stack_bytes": 2912
       },
       "macos-x86_64-sha": {
         "abi": "System V AMD64 accelerated",
@@ -32453,7 +32453,7 @@
           "crypto_bls_clear_cofactor": "Crypto.BlsClearCofactor.X86_64.ADX.bls_clear_cofactor.equal"
         },
         "step_bound": 23298045,
-        "stack_bytes": 3232
+        "stack_bytes": 2752
       }
     },
     "expected_statement": "tests/runner/lean/ExpectedBlsClearCofactorStandard.lean",
@@ -32691,7 +32691,7 @@
           "crypto_bls_g2_in_subgroup": "Crypto.BlsG2InSubgroup.ARM64.bls_g2_in_subgroup.equal"
         },
         "step_bound": 10379046,
-        "stack_bytes": 4032
+        "stack_bytes": 3488
       },
       "linux-x86_64": {
         "abi": "System V AMD64",
@@ -32705,7 +32705,7 @@
           "crypto_bls_g2_in_subgroup": "Crypto.BlsG2InSubgroup.X86_64.bls_g2_in_subgroup.equal"
         },
         "step_bound": 15888935,
-        "stack_bytes": 4096
+        "stack_bytes": 3616
       },
       "linux-riscv64": {
         "abi": "RV64GC LP64D",
@@ -32720,7 +32720,7 @@
         },
         "compressed_return_fetch_suffix_hex": "1300",
         "step_bound": 23863002,
-        "stack_bytes": 4048
+        "stack_bytes": 3488
       },
       "windows-arm64": {
         "abi": "AAPCS64",
@@ -32734,7 +32734,7 @@
           "crypto_bls_g2_in_subgroup": "Crypto.BlsG2InSubgroup.ARM64.bls_g2_in_subgroup.equal"
         },
         "step_bound": 10379046,
-        "stack_bytes": 4032
+        "stack_bytes": 3488
       },
       "windows-x86_64": {
         "abi": "System V AMD64",
@@ -32748,7 +32748,7 @@
           "crypto_bls_g2_in_subgroup": "Crypto.BlsG2InSubgroup.X86_64.bls_g2_in_subgroup.equal"
         },
         "step_bound": 15888935,
-        "stack_bytes": 4096
+        "stack_bytes": 3616
       },
       "macos-arm64": {
         "abi": "AAPCS64",
@@ -32762,7 +32762,7 @@
           "crypto_bls_g2_in_subgroup": "Crypto.BlsG2InSubgroup.ARM64.bls_g2_in_subgroup.equal"
         },
         "step_bound": 10379046,
-        "stack_bytes": 4032
+        "stack_bytes": 3488
       },
       "macos-x86_64": {
         "abi": "System V AMD64",
@@ -32776,7 +32776,7 @@
           "crypto_bls_g2_in_subgroup": "Crypto.BlsG2InSubgroup.X86_64.bls_g2_in_subgroup.equal"
         },
         "step_bound": 15888935,
-        "stack_bytes": 4096
+        "stack_bytes": 3616
       },
       "linux-arm64-sha": {
         "abi": "AAPCS64 accelerated",
@@ -32790,7 +32790,7 @@
           "crypto_bls_g2_in_subgroup": "Crypto.BlsG2InSubgroup.ARM64.bls_g2_in_subgroup.equal"
         },
         "step_bound": 10379046,
-        "stack_bytes": 4032
+        "stack_bytes": 3488
       },
       "linux-x86_64-sha": {
         "abi": "System V AMD64 accelerated",
@@ -32804,7 +32804,7 @@
           "crypto_bls_g2_in_subgroup": "Crypto.BlsG2InSubgroup.X86_64.ADX.bls_g2_in_subgroup.equal"
         },
         "step_bound": 11595677,
-        "stack_bytes": 4096
+        "stack_bytes": 3616
       },
       "windows-arm64-sha": {
         "abi": "AAPCS64 accelerated",
@@ -32818,7 +32818,7 @@
           "crypto_bls_g2_in_subgroup": "Crypto.BlsG2InSubgroup.ARM64.bls_g2_in_subgroup.equal"
         },
         "step_bound": 10379046,
-        "stack_bytes": 4032
+        "stack_bytes": 3488
       },
       "windows-x86_64-sha": {
         "abi": "System V AMD64 accelerated",
@@ -32832,7 +32832,7 @@
           "crypto_bls_g2_in_subgroup": "Crypto.BlsG2InSubgroup.X86_64.ADX.bls_g2_in_subgroup.equal"
         },
         "step_bound": 11595677,
-        "stack_bytes": 4096
+        "stack_bytes": 3616
       },
       "macos-arm64-sha": {
         "abi": "AAPCS64 accelerated",
@@ -32846,7 +32846,7 @@
           "crypto_bls_g2_in_subgroup": "Crypto.BlsG2InSubgroup.ARM64.bls_g2_in_subgroup.equal"
         },
         "step_bound": 10379046,
-        "stack_bytes": 4032
+        "stack_bytes": 3488
       },
       "macos-x86_64-sha": {
         "abi": "System V AMD64 accelerated",
@@ -32860,7 +32860,7 @@
           "crypto_bls_g2_in_subgroup": "Crypto.BlsG2InSubgroup.X86_64.ADX.bls_g2_in_subgroup.equal"
         },
         "step_bound": 11595677,
-        "stack_bytes": 4096
+        "stack_bytes": 3616
       }
     },
     "expected_statement": "tests/runner/lean/ExpectedBlsG2InSubgroupStandard.lean",

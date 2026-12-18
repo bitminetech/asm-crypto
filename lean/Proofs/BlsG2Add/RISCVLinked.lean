@@ -21,7 +21,7 @@ open Crypto.BlsG2Double (Callee)
 def layout (s : CPU) : Layout :=
   ⟨s.reg 10,s.reg 11,s.reg 12,s.reg 2-1168#64,⟨s.reg 2-1552#64,384⟩⟩
 
-def stack (s : CPU) : Region := ⟨s.reg 2-2624#64,2624⟩
+def stack (s : CPU) : Region := ⟨s.reg 2-2064#64,2064⟩
 
 def doubleAnchor (s : CPU) : CPU := {s with pc := s.pc+BitVec.ofInt 64 riscvDoubleDelta}
 

@@ -61,19 +61,19 @@ theorem index_clear (s : Cpu) (live : s.ms = none) :
 
 def infinityAddress (s : Cpu) : Val := (layout s).work+288#64
 
-theorem infinity_slice (s : Cpu) : pointRegion (infinityAddress s) = slice (stackRegion s) 1632 288 := by
-  change Region.mk (s.regs.get .rsp-1112#64+288#64) 288 = Region.mk (s.regs.get .rsp-2456#64+1632#64) 288
+theorem infinity_slice (s : Cpu) : pointRegion (infinityAddress s) = slice (stackRegion s) 1152 288 := by
+  change Region.mk (s.regs.get .rsp-1112#64+288#64) 288 = Region.mk (s.regs.get .rsp-1976#64+1152#64) 288
   apply congrArg (fun address => Region.mk address 288)
   bv_omega
 
 theorem infinity_valid {base : Val} (c : Invocation base) : (pointRegion (infinityAddress c.cpu)).Valid := by
   rw [infinity_slice]
-  exact slice_valid _ _ _ c.stackValid (by change 1920 ≤ 2456; decide) (by decide)
+  exact slice_valid _ _ _ c.stackValid (by change 1152 + 288 ≤ 1976; decide) (by decide)
 
 theorem infinity_inside {base : Val} (c : Invocation base) (p : Val)
     (hit : (pointRegion (infinityAddress c.cpu)).Contains p) : (stackRegion c.cpu).Contains p := by
   rw [infinity_slice] at hit
-  exact slice_inside _ _ _ c.stackValid (by change 1920 ≤ 2456; decide) (by decide) p hit
+  exact slice_inside _ _ _ c.stackValid (by change 1152 + 288 ≤ 1976; decide) (by decide) p hit
 
 structure FillPhases {base : Val} (c : Invocation base) (s : Cpu) : Prop where
   headPC : (afterHead s).rip = base+1485#64

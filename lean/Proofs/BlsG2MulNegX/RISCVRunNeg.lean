@@ -22,8 +22,8 @@ open Crypto.BlsG2Neg.RISCV64 (frameRegion)
 
 theorem NegEntry.saved_frame (h : NegEntry c s) : (frameRegion s).Disjoint (frame c.cpu) := by
   rw [h.stack,frame_eq]
-  exact slices_disjoint (stackRegion c.cpu) 3088 224 3312 112 (c.destValid .stack)
-    (by decide) (by change 3312+112 ≤ 3424;decide) (by decide) (by decide)
+  exact slices_disjoint (stackRegion c.cpu) 2528 224 2752 112 (c.destValid .stack)
+    (by decide) (by change 2752+112 ≤ 2864;decide) (by decide) (by decide)
 
 theorem NegEntry.kept (h : NegEntry c s) (p : Addr) (hit : (frame c.cpu).Contains p) :
     ¬(BlsG2Neg.RISCV64.scope (negBase c.cpu.pc) s).exclusive p := by
@@ -73,8 +73,8 @@ theorem ExitReady.replay (h : ExitReady c s) :
   unfold finalState
   refine embed_main (fragment_replay (leave_checked c.cpu) h.pc h.placed.main_code h.placed.grants
     (leave_grants s ?_))
-  have r := read_slice (h.read_dest .stack) 3312 112 (by decide) (by change 3312+112 ≤ 3424;decide)
-  change BlsG2Add.RISCV64.ReadWindow (slice (stackRegion c.cpu) 3312 112) s.mem at r
+  have r := read_slice (h.read_dest .stack) 2752 112 (by decide) (by change 2752+112 ≤ 2864;decide)
+  change BlsG2Add.RISCV64.ReadWindow (slice (stackRegion c.cpu) 2752 112) s.mem at r
   rw [← frame_eq] at r
   intro i hi
   rw [show s.reg 2#5 = (frame c.cpu).base from h.sp]

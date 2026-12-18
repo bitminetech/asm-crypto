@@ -72,12 +72,12 @@ structure Resources (base : Addr) where
 structure Invocation (base : Addr) extends Resources base where
   permissions : ScopedPermissions (scopeAt cpu) cpu.mem
 
-theorem spill_slice (s : CPU) : (layout s).spill = slice (stackRegion s) 1072 384 := by
-  change Region.mk (s.reg 2 - 1552#64) 384 = Region.mk (s.reg 2 - 2624#64 + 1072#64) 384
+theorem spill_slice (s : CPU) : (layout s).spill = slice (stackRegion s) 512 384 := by
+  change Region.mk (s.reg 2 - 1552#64) 384 = Region.mk (s.reg 2 - 2064#64 + 512#64) 384
   apply congrArg (fun p => Region.mk p 384)
   bv_omega
 
-theorem work_slice (s : CPU) : workRegion (layout s) = slice (stackRegion s) 1456 1056 := by
+theorem work_slice (s : CPU) : workRegion (layout s) = slice (stackRegion s) 896 1056 := by
   unfold workRegion layout stackRegion stack slice
   congr 1
   bv_omega
@@ -85,21 +85,21 @@ theorem work_slice (s : CPU) : workRegion (layout s) = slice (stackRegion s) 145
 theorem work_inside {base : Addr} (c : Invocation base) (p : Addr) :
     (workRegion (layout c.cpu)).Contains p → (stackRegion c.cpu).Contains p := by
   rw [work_slice]
-  exact slice_inside _ _ _ c.stackValid (by change 2512 ≤ 2624; decide) (by decide) p
+  exact slice_inside _ _ _ c.stackValid (by change 1952 ≤ 2064; decide) (by decide) p
 
 theorem spill_inside {base : Addr} (c : Invocation base) (p : Addr) :
     (layout c.cpu).spill.Contains p → (stackRegion c.cpu).Contains p := by
   rw [spill_slice]
-  exact slice_inside _ _ _ c.stackValid (by change 1456 ≤ 2624; decide) (by decide) p
+  exact slice_inside _ _ _ c.stackValid (by change 896 ≤ 2064; decide) (by decide) p
 
 theorem layout_valid {base : Addr} (c : Invocation base) : (layout c.cpu).Valid := by
   refine ⟨c.sourceValid, ?_, ?_, ?_, ?_⟩
   · rw [work_slice]
-    exact slice_valid _ _ _ c.stackValid (by change 2512 ≤ 2624; decide) (by decide)
+    exact slice_valid _ _ _ c.stackValid (by change 1952 ≤ 2064; decide) (by decide)
   · exact fun side p h => c.stackSource side p ⟨work_inside c p h.2,h.1⟩
   · exact fun side p h => c.stackSource side p ⟨spill_inside c p h.1,h.2⟩
   · rw [spill_slice,work_slice]
-    exact slices_disjoint _ _ _ _ _ c.stackValid (by decide) (by change 2512 ≤ 2624; decide) (by decide) (by decide)
+    exact slices_disjoint _ _ _ _ _ c.stackValid (by decide) (by change 1952 ≤ 2064; decide) (by decide) (by decide)
 
 theorem holds_image {base : Addr} (c : Invocation base) : HoldsImage c.cpu (scopeAt c.cpu) :=
   ⟨fun r i h => .inl (.inl ⟨r, caller_region_contains_offset _ (c.codeValid r) i h⟩)⟩

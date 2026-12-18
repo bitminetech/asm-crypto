@@ -33,8 +33,8 @@ theorem frame_aligned (c : Invocation base) : (frame c.cpu).base.toNat % 16 = 0 
 theorem MulEntry.inside (h : MulEntry c s) (p : Addr)
     (hit : (BlsG2Mul.Standard.RISCV64.stackRegion s).Contains p) : (stackRegion c.cpu).Contains p := by
   rw [h.stack] at hit
-  exact slice_inside (stackRegion c.cpu) 0 3312 (c.destValid .stack)
-    (by change 0+3312 ≤ 3424;decide) (by decide) p hit
+  exact slice_inside (stackRegion c.cpu) 0 2752 (c.destValid .stack)
+    (by change 0+2752 ≤ 2864;decide) (by decide) p hit
 
 theorem MulEntry.inputs (h : MulEntry c s) :
     BlsG2Mul.Standard.RISCV64.point s = point c.cpu ∧
@@ -51,7 +51,7 @@ def mul_resources (c : Invocation base) (h : MulEntry c s) :
   have arithmetic := h.pool_eq.2.1
   have one := h.pool_eq.2.2.1
   have infinity := h.pool_eq.2.2.2
-  have fit : 0+3312 ≤ (destination c.cpu .stack).bytes := by change 0+3312 ≤ 3424;decide
+  have fit : 0+2752 ≤ (destination c.cpu .stack).bytes := by change 0+2752 ≤ 2864;decide
   have safe (i : Input) : (BlsG2Mul.Standard.RISCV64.stackRegion s).Disjoint (source c.cpu i) :=
     fun p hp => c.immutable .stack i p ⟨h.inside p hp.1,hp.2⟩
   exact {
@@ -80,9 +80,9 @@ def mul_resources (c : Invocation base) (h : MulEntry c s) :
     outCode := fun r => by rw [dst,h.extent_eq];exact c.separate .pos (.mul r)
     disjoint := by rw [dst,src];exact c.immutable .pos .point
     readSource := by rw [src];exact h.read .point
-    readStack := by rw [h.stack];exact read_slice (h.read_dest .stack) 0 3312 (by decide) fit
+    readStack := by rw [h.stack];exact read_slice (h.read_dest .stack) 0 2752 (by decide) fit
     readPool := by rw [pool];exact h.read .pool
-    writeStack := by rw [h.stack];exact write_slice (h.write .stack) 0 3312 (by decide) fit
+    writeStack := by rw [h.stack];exact write_slice (h.write .stack) 0 2752 (by decide) fit
     writeOutput := by rw [dst];exact h.write .pos
     stackAligned := by rw [h.sp];exact frame_aligned c
     returnAligned := by rw [h.link];exact link_even c 44 (by decide)

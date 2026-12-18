@@ -39,7 +39,7 @@ structure DoubleDone {base : Val} (c : Invocation base) (s t : Cpu) : Prop where
   live : t.ms = none
   value : pointValue (byteView t.mem) (layout c.cpu).work =
     BlsG2Double.reference (readPoint (byteView s.mem) (layout c.cpu).first)
-  frame : ∀ p, ¬(slice (stackRegion c.cpu) 480 856).Contains p →
+  frame : ∀ p, ¬(slice (stackRegion c.cpu) 0 856).Contains p →
     ¬(pointRegion (layout c.cpu).work).Contains p → t.mem.read p = s.mem.read p
 
 theorem run_double {base : Val} (c : Invocation base) {s : Cpu} (entry : DoubleArrival c s) :

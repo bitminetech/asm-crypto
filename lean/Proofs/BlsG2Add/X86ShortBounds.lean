@@ -13,7 +13,7 @@ open Crypto.X86_64 (byteView)
 open Crypto.BlsFp6Neg (fp2Region readFp2)
 open Crypto.BlsFp12Conjugate (slice slice_valid slice_inside slices_disjoint)
 
-def shortFrame (s : Cpu) (n : Nat) : Region := slice (stackRegion s) (1016+(320-n)) n
+def shortFrame (s : Cpu) (n : Nat) : Region := slice (stackRegion s) (536+(320-n)) n
 def shortPool (base : Val) : Region := slice (poolRegion base) 0 48
 
 theorem short_frame {start curr : Cpu} (sp : curr.regs.get .rsp = (layout start).work - 8#64)
@@ -21,7 +21,7 @@ theorem short_frame {start curr : Cpu} (sp : curr.regs.get .rsp = (layout start)
     (⟨curr.regs.get .rsp - BitVec.ofNat 64 n, n⟩ : Region) = shortFrame start n := by
   rw [sp]
   change (⟨start.regs.get .rsp - 1112#64 - 8#64 - BitVec.ofNat 64 n, n⟩ : Region) =
-    ⟨start.regs.get .rsp - 2456#64 + BitVec.ofNat 64 (1016+(320-n)), n⟩
+    ⟨start.regs.get .rsp - 1976#64 + BitVec.ofNat 64 (536+(320-n)), n⟩
   congr 1
   have eq : BitVec.ofNat 64 (320-n) = 320#64 - BitVec.ofNat 64 n := by
     have add : 320 - n + n = 320 := by omega
@@ -33,7 +33,7 @@ theorem short_frame {start curr : Cpu} (sp : curr.regs.get .rsp = (layout start)
 
 theorem short_valid {base : Val} (c : Invocation base) (n : Nat) (small : n ≤ 320) (positive : 0 < n) :
     (shortFrame c.cpu n).Valid :=
-  slice_valid _ _ _ c.stackValid (by change _ ≤ 2456; omega) positive
+  slice_valid _ _ _ c.stackValid (by change _ ≤ 1976; omega) positive
 
 theorem short_inside {base : Val} (c : Invocation base) (n : Nat) (small : n ≤ 320) (positive : 0 < n) (p : Val) :
     (shortFrame c.cpu n).Contains p → (layout c.cpu).spill.Contains p := by
@@ -43,14 +43,14 @@ theorem short_inside {base : Val} (c : Invocation base) (n : Nat) (small : n ≤
   rw [← s]
   have childValid : (layout c.cpu).spill.Valid := by
     rw [spill_slice]
-    exact slice_valid _ _ _ c.stackValid (by change 1344 ≤ 2456; decide) (by decide)
+    exact slice_valid _ _ _ c.stackValid (by change 864 ≤ 1976; decide) (by decide)
   exact slice_inside _ _ _ childValid (by change _ ≤ 328; omega) positive p
 
 theorem short_link {start curr : Cpu} (sp : curr.regs.get .rsp = (layout start).work - 8#64) :
     (⟨curr.regs.get .rsp, 8⟩ : Region) = callSlot start := by
   rw [sp]
   change (⟨start.regs.get .rsp - 1112#64 - 8#64, 8⟩ : Region) =
-    ⟨start.regs.get .rsp - 2456#64 + 1336#64, 8⟩
+    ⟨start.regs.get .rsp - 1976#64 + 856#64, 8⟩
   congr 1
   bv_omega
 
@@ -62,7 +62,7 @@ theorem short_link_inside {base : Val} (c : Invocation base) (p : Val) :
   rw [← eq]
   have valid : (layout c.cpu).spill.Valid := by
     rw [spill_slice]
-    exact slice_valid _ _ _ c.stackValid (by change 1344 ≤ 2456; decide) (by decide)
+    exact slice_valid _ _ _ c.stackValid (by change 864 ≤ 1976; decide) (by decide)
   exact slice_inside _ _ _ valid (by change 320+8 ≤ 328; decide) (by decide) p
 
 theorem short_pool_inside {base : Val} (c : Invocation base) (p : Val) :
@@ -145,7 +145,7 @@ theorem short_regions {base : Val} {start curr : Cpu} {stage : Stage}
 
 theorem shortFrame_link {base : Val} (c : Invocation base) (n : Nat) (small : n ≤ 320)
     (positive : 0 < n) : (shortFrame c.cpu n).Disjoint (callSlot c.cpu) :=
-  slices_disjoint _ _ _ _ _ c.stackValid (by omega) (by change 1336+8 ≤ 2456; decide) positive (by decide)
+  slices_disjoint _ _ _ _ _ c.stackValid (by omega) (by change 856+8 ≤ 1976; decide) positive (by decide)
 
 theorem child_slot_borrow {base : Val} (c : Invocation base) (p : Val) (held : (callSlot c.cpu).Contains p) :
     (stackRegion c.cpu).Contains p := spill_inside c p (short_link_inside c p held)

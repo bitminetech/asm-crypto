@@ -30,7 +30,7 @@ structure AddReady (c : Invocation base) (s : State) (src dst : Slot) (q r : G2)
   y : Holds s.mem (Slot.selected.addr c.cpu) r
 
 theorem Nested.stack (n : Nested c s) : BlsG2Add.ARM64.stackRegion s = childStack c.cpu := by
-  change Region.mk (s.sp-2592#64) 2592 = Region.mk (c.cpu.sp-3264#64+0#64) 2592
+  change Region.mk (s.sp-2048#64) 2048 = Region.mk (c.cpu.sp-2720#64+0#64) 2048
   rw [n.sp,work]
   congr 1
   bv_omega

@@ -62,7 +62,7 @@ theorem area (h : Nested c s k) :
   cases k <;> simp only [usage,low,reserveSize] <;> bv_omega
 
 theorem fits (k : Callee) (s : State) : (low k - usage k) + usage k ≤ (stack s).bytes := by
-  change _ ≤ 4032
+  change _ ≤ 3488
   cases k <;> decide
 
 theorem positive (k : Callee) : 0 < usage k := by cases k <;> decide
@@ -76,7 +76,7 @@ theorem away (h : Nested c s k) : (child s k).Disjoint (frame c.cpu) := by
   rw [h.area,c.frame_eq]
   apply slices_disjoint _ _ _ _ _ c.stack_valid
   · cases k <;> decide
-  · change _ ≤ 4032;decide
+  · change _ ≤ 3488;decide
   · exact positive k
   · decide
 

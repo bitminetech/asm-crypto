@@ -36,14 +36,14 @@ open Crypto.BlsG2Mul.Standard.RISCV64 (Suffix)
 variable {c : Resources base} {k : Callee} {i j : Slot} {r : Region}
 
 def usage : Callee → Nat
-  | .signed => 3424
+  | .signed => 2864
   | .psi => 2048
   | .psi2 => 1952
   | .double => 896
-  | .add => 2624
+  | .add => 2064
   | .neg => 224
 
-theorem within (k : Callee) : usage k ≤ 3424 := by cases k <;> decide
+theorem within (k : Callee) : usage k ≤ 2864 := by cases k <;> decide
 
 def child (s : CPU) (k : Callee) := stackRegion (s.reg 2) (usage k)
 
@@ -81,14 +81,14 @@ theorem valid (h : Nested c s k) : (child s k).Valid :=
   Crypto.HMACSHA256.stackRegion_valid _ _ h.available
 
 theorem area (h : Nested c s k) :
-    child s k = slice (stack c.cpu) (3424 - usage k) (usage k) := by
+    child s k = slice (stack c.cpu) (2864 - usage k) (usage k) := by
   unfold child stack stackRegion slice
   rw [h.sp]
   congr 1
   cases k <;> simp only [usage] <;> bv_omega
 
-theorem fits (k : Callee) (s : CPU) : (3424 - usage k) + usage k ≤ (stack s).bytes := by
-  change _ ≤ 3536
+theorem fits (k : Callee) (s : CPU) : (2864 - usage k) + usage k ≤ (stack s).bytes := by
+  change _ ≤ 2976
   have := within k;omega
 
 theorem positive (k : Callee) : 0 < usage k := by cases k <;> decide
@@ -102,7 +102,7 @@ theorem away (h : Nested c s k) : (child s k).Disjoint (frame c.cpu) := by
   rw [h.area,c.frame_eq]
   apply slices_disjoint _ _ _ _ _ c.stack_valid
   · have := within k;omega
-  · change _ ≤ 3536;decide
+  · change _ ≤ 2976;decide
   · exact positive k
   · decide
 
@@ -134,7 +134,7 @@ theorem writeSlot (h : Nested c s k) (x : i ≠ .input) (p : Addr) (a : (slot c.
 
 theorem ram (h : Nested c s k) : RAMWindow (child s k).base (usage k) := by
   rw [h.area]
-  exact c.stackRAM.offset (k := 3424 - usage k) (by have := within k; omega) (positive k)
+  exact c.stackRAM.offset (k := 2864 - usage k) (by have := within k; omega) (positive k)
 
 end Nested
 

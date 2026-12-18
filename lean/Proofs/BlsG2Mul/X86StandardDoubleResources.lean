@@ -21,9 +21,9 @@ structure DoubleReady (c : Invocation base) (s : Cpu) (q : G2) extends Nested c 
   x : Holds (byteView s.mem) (Slot.acc.addr c.cpu) q
 
 theorem Nested.doubleStack (h : Nested c s) :
-    BlsG2Double.X86_64.stackRegion s = slice (childStack c.cpu) 1600 856 := by
+    BlsG2Double.X86_64.stackRegion s = slice (childStack c.cpu) 1120 856 := by
   change Region.mk (s.regs.get .rsp - 856#64) 856 =
-    Region.mk (c.cpu.regs.get .rsp - 3096#64 + 0#64 + 1600#64) 856
+    Region.mk (c.cpu.regs.get .rsp - 2616#64 + 0#64 + 1120#64) 856
   rw [h.sp,work]
   congr 1
   bv_omega
@@ -31,7 +31,7 @@ theorem Nested.doubleStack (h : Nested c s) :
 theorem Nested.doubleInside (h : Nested c s) (p : Val) (hit : (BlsG2Double.X86_64.stackRegion s).Contains p) :
     (childStack c.cpu).Contains p := by
   rw [h.doubleStack] at hit
-  exact slice_inside _ _ _ c.childStack_valid (by change _ ≤ 2464; decide) (by decide) p hit
+  exact slice_inside _ _ _ c.childStack_valid (by change _ ≤ 1984; decide) (by decide) p hit
 
 def DoubleReady.resources (h : DoubleReady c s q) : BlsG2Double.X86_64.Resources (doubleBase base) := by
   have src : (BlsG2Double.X86_64.layout s).source = Slot.acc.addr c.cpu := h.left
@@ -59,11 +59,11 @@ def DoubleReady.resources (h : DoubleReady c s q) : BlsG2Double.X86_64.Resources
     codeExtent := fun i => by rw [loc]; exact c.codeExtent (.child (.child i))
     stackValid := by
       rw [h.toNested.doubleStack]
-      exact slice_valid _ _ _ c.childStack_valid (by change _ ≤ 2464; decide) (by decide)
+      exact slice_valid _ _ _ c.childStack_valid (by change _ ≤ 1984; decide) (by decide)
     linkValid := by rw [link]; exact c.childLink_valid
     stackLink := by
       rw [link,h.toNested.doubleStack,link_slice]
-      exact slices_disjoint _ 1600 856 2456 8 c.childStack_valid (by decide) (by change _ ≤ 2464; decide) (by decide) (by decide)
+      exact slices_disjoint _ 1120 856 1976 8 c.childStack_valid (by decide) (by change _ ≤ 1984; decide) (by decide) (by decide)
     readLink := by
       rw [link]
       exact fun p hit => c.readStack p (c.childStack_inside p (c.childLink_inside p hit))

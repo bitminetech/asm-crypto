@@ -82,17 +82,17 @@ theorem double_entry_mem {base : Val} (c : Invocation base) {s : Cpu} (before : 
 
 private theorem double_keeps_tail {base : Val} (c : Invocation base) {s out : Cpu} {events : List Event}
     (before : AtWrapper c s 1248) (double : DoubleHandoff c s out events) {off bytes : Nat}
-    (after : 1632 ≤ off) (fits : off+bytes ≤ 2456) (positive : 0 < bytes)
+    (after : 1152 ≤ off) (fits : off+bytes ≤ 1976) (positive : 0 < bytes)
     (p : Val) (here : (slice (stackRegion c.cpu) off bytes).Contains p) :
     (byteView out.mem).cells p = (byteView s.mem).cells p := by
-  have awayStack : ¬(slice (stackRegion c.cpu) 480 856).Contains p :=
-    fun hit => slices_disjoint _ 480 856 off bytes c.stackValid (by omega) fits (by decide) positive p ⟨hit,here⟩
+  have awayStack : ¬(slice (stackRegion c.cpu) 0 856).Contains p :=
+    fun hit => slices_disjoint _ 0 856 off bytes c.stackValid (by omega) fits (by decide) positive p ⟨hit,here⟩
   have awayOutput : ¬(pointRegion (layout c.cpu).work).Contains p := by
     rw [double_slice]
-    exact fun hit => slices_disjoint _ 1344 288 off bytes c.stackValid after fits (by decide) positive p ⟨hit,here⟩
+    exact fun hit => slices_disjoint _ 864 288 off bytes c.stackValid after fits (by decide) positive p ⟨hit,here⟩
   have awaySpill : ¬(layout c.cpu).spill.Contains p := by
     rw [spill_slice]
-    exact fun hit => slices_disjoint _ 1016 328 off bytes c.stackValid (by omega) fits (by decide) positive p ⟨hit,here⟩
+    exact fun hit => slices_disjoint _ 536 328 off bytes c.stackValid (by omega) fits (by decide) positive p ⟨hit,here⟩
   exact (congrArg (fun x => some (none,x)) (double.value.frame p awayStack awayOutput)).trans
     (call_outside c (double_entry_mem c before) p awaySpill)
 
@@ -119,9 +119,9 @@ theorem native_call {base : Val} (c : Invocation base) :
     apply Eq.trans _ (headFrame p away)
     apply congrArg (fun b => some (none,b))
     apply double.value.frame p
-    · exact fun hit => away (slice_inside _ _ _ c.stackValid (by change 1336 ≤ 2456; decide) (by decide) p hit)
+    · exact fun hit => away (slice_inside _ _ _ c.stackValid (by change 856 ≤ 1976; decide) (by decide) p hit)
     · rw [double_slice]
-      exact fun hit => away (slice_inside _ _ _ c.stackValid (by change 1632 ≤ 2456; decide) (by decide) p hit)
+      exact fun hit => away (slice_inside _ _ _ c.stackValid (by change 1152 ≤ 1976; decide) (by decide) p hit)
   have inputFrame (p : Val) (away : ¬(stackRegion c.cpu).Contains p) :
       (byteView early.mem).cells p = (byteView c.cpu.mem).cells p :=
     (congrArg (fun m : Mem => (byteView m).cells p) scan.memory).trans (doubleFrame p away)
@@ -161,38 +161,38 @@ theorem native_call {base : Val} (c : Invocation base) :
       fun h => c.stackOutput p ⟨saved_inside c p present,h⟩
     have inf : ¬(pointRegion (infinityAddress c.cpu)).Contains p := by
       rw [infinity_slice]
-      exact fun h => slices_disjoint _ 1632 288 2408 48 c.stackValid (by decide) (by change 2456 ≤ 2456; decide)
+      exact fun h => slices_disjoint _ 1152 288 1928 48 c.stackValid (by decide) (by change 1976 ≤ 1976; decide)
         (by decide) (by decide) p ⟨h,present⟩
     exact (Crypto.BlsFp6Mul.X86_64.byte_from_cells
       ((emit.outside p out).trans ((fillFrame p inf).trans
         ((congrArg (fun m : Mem => (byteView m).cells p) scan.memory).trans
-          (double_keeps_tail c computed.ready double (by decide) (by change 2456 ≤ 2456; decide)
+          (double_keeps_tail c computed.ready double (by decide) (by change 1976 ≤ 1976; decide)
             (by decide) p present))))).trans (computed.saved p present)
   obtain ⟨_,returnRun,returned,status,rfl⟩ := wrapper_release c emit.pc emit.placed ⟨emit.stack,emit.live,link,saved⟩
   have generic : pointValue (byteView t.mem) (genericBase (layout c.cpu)) = genericPoint c.cpu := by
     rw [← computed.generic]
     apply memory_point_agrees
     · rw [generic_slice]
-      exact slice_valid _ _ _ c.stackValid (by change 2400 ≤ 2456; decide) (by decide)
+      exact slice_valid _ _ _ c.stackValid (by change 1920 ≤ 1976; decide) (by decide)
     · intro p hit
       have away : ¬(pointRegion (infinityAddress c.cpu)).Contains p := by
         rw [infinity_slice]
-        exact fun bad => slices_disjoint _ 1632 288 2112 288 c.stackValid (by decide)
-          (by change 2400 ≤ 2456; decide) (by decide) (by decide) p ⟨bad,generic_slice c.cpu ▸ hit⟩
+        exact fun bad => slices_disjoint _ 1152 288 1632 288 c.stackValid (by decide)
+          (by change 1920 ≤ 1976; decide) (by decide) (by decide) p ⟨bad,generic_slice c.cpu ▸ hit⟩
       exact (fillFrame p away).trans ((congrArg (fun m : Mem => (byteView m).cells p) scan.memory).trans
-        (double_keeps_tail c computed.ready double (by decide) (by change 2400 ≤ 2456; decide)
+        (double_keeps_tail c computed.ready double (by decide) (by change 1920 ≤ 1976; decide)
           (by decide) p (generic_slice c.cpu ▸ hit)))
   have twice : pointValue (byteView t.mem) (layout c.cpu).work =
       BlsG2Double.reference (initialPoint c.cpu false) := by
     have hold : pointValue (byteView t.mem) (layout c.cpu).work = pointValue (byteView doubled.mem) (layout c.cpu).work := by
       apply memory_point_agrees
       · rw [double_slice]
-        exact slice_valid _ _ _ c.stackValid (by change 1632 ≤ 2456; decide) (by decide)
+        exact slice_valid _ _ _ c.stackValid (by change 1152 ≤ 1976; decide) (by decide)
       · intro p hit
         have away : ¬(pointRegion (infinityAddress c.cpu)).Contains p := by
           rw [infinity_slice]
-          exact fun bad => slices_disjoint _ 1344 288 1632 288 c.stackValid (by decide)
-            (by change 1920 ≤ 2456; decide) (by decide) (by decide) p ⟨double_slice c.cpu ▸ hit,bad⟩
+          exact fun bad => slices_disjoint _ 864 288 1152 288 c.stackValid (by decide)
+            (by change 1152 + 288 ≤ 1976; decide) (by decide) (by decide) p ⟨double_slice c.cpu ▸ hit,bad⟩
         exact (fillFrame p away).trans (congrArg (fun m : Mem => (byteView m).cells p) scan.memory)
     rw [hold,double.value.value]
     apply congrArg BlsG2Double.reference

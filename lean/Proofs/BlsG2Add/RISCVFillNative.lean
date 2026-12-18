@@ -21,19 +21,19 @@ open Crypto.P256.ModAdd.RISCV64.Linked (checkFragment)
 
 def infinityAddr (s : CPU) := (layout s).work + 288#64
 
-theorem infinity_slice (s : CPU) : pointRegion (infinityAddr s) = slice (stackRegion s) 1744 288 := by
-  change Region.mk (s.reg 2#5-1168#64+288#64) 288 = Region.mk (s.reg 2#5-2624#64+1744#64) 288
+theorem infinity_slice (s : CPU) : pointRegion (infinityAddr s) = slice (stackRegion s) 1184 288 := by
+  change Region.mk (s.reg 2#5-1168#64+288#64) 288 = Region.mk (s.reg 2#5-2064#64+1184#64) 288
   apply congrArg (fun addr => Region.mk addr 288)
   bv_omega
 
 theorem infinity_valid {base : Addr} (c : Invocation base) : (pointRegion (infinityAddr c.cpu)).Valid := by
   rw [infinity_slice]
-  exact slice_valid _ _ _ c.stackValid (by change 2032 ≤ 2624; decide) (by decide)
+  exact slice_valid _ _ _ c.stackValid (by change 1472 ≤ 2064; decide) (by decide)
 
 theorem infinity_inside {base : Addr} (c : Invocation base) (p : Addr) (hit : (pointRegion (infinityAddr c.cpu)).Contains p) :
     (stackRegion c.cpu).Contains p := by
   rw [infinity_slice] at hit
-  exact slice_inside _ _ _ c.stackValid (by change 2032 ≤ 2624; decide) (by decide) p hit
+  exact slice_inside _ _ _ c.stackValid (by change 1472 ≤ 2064; decide) (by decide) p hit
 
 theorem keeps_reg (s : CPU) (ops : List Op) (r : Reg)
     (check : ops.all (fun op => op.registerTarget != some r) = true) :
@@ -96,7 +96,7 @@ theorem fill_native {base : Addr} (c : Invocation base) {s : CPU}
   have addr : z.reg 30#5 = dest := by rw [show z.reg 30#5 = _ from zPtr,sStack]; rfl
   have write (i : Nat) (al : i % 8 = 0) (hi : i+8 ≤ 288) :
       (Access.write (dest+BitVec.ofNat 64 i) .double).permitted c.cpu.mem = true := by
-    have room := write_slice c.writeStack 1744 288 (by decide) (by change 2032 ≤ 2624; decide)
+    have room := write_slice c.writeStack 1184 288 (by decide) (by change 1472 ≤ 2064; decide)
     rw [← infinity_slice] at room
     exact room i al hi
   have zs := zero_path (zInit.keeps_placed ready.placed) zLocation exact_local_sites.2.2.2.2.2.1 zCount

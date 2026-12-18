@@ -37,22 +37,22 @@ open Crypto.ARM64.Imported (caller_region_read caller_region_write caller_region
 open Crypto.BlsG2Mul.Standard.RISCV64 (Suffix)
 
 def usage : Callee → Nat
-  | .signed => 3424
+  | .signed => 2864
   | .psi => 2048
   | .psi2 => 1952
   | .double => 896
-  | .add => 2624
+  | .add => 2064
   | .neg => 224
 
 def low : Callee → Nat
-  | .signed => 3424
-  | _ => 3136
+  | .signed => 2864
+  | _ => 2576
 
-def reserveSize (k : Callee) := 4048 - low k
+def reserveSize (k : Callee) := 3488 - low k
 def flagRegion (s : CPU) : Region := ⟨s.reg 11,8⟩
 
 def loc (s : CPU) := locations (s.reg 10) (s.reg 2-624#64) (s.reg 2-912#64)
-def stack (s : CPU) := stackRegion (s.reg 2) 4048
+def stack (s : CPU) := stackRegion (s.reg 2) 3488
 def slot (s : CPU) (i : Slot) := pointRegion (loc s i)
 def inputPoint (s : CPU) := decode (readPoint s.mem (loc s .input))
 
@@ -68,7 +68,7 @@ structure Resources (base : Addr) where
   aligned : (cpu.reg 2).toNat % 16 = 0
   returnAligned : (cpu.reg 1).toNat % 2 = 0
   layout : Buffers (cpu.reg 10) (cpu.reg 2-624#64) (cpu.reg 2-912#64)
-  available : 4048 ≤ (cpu.reg 2).toNat
+  available : 3488 ≤ (cpu.reg 2).toNat
   flagValid : (flagRegion cpu).Valid
   flagAligned : (cpu.reg 11).toNat % 8 = 0
   flagRAM : RAMWindow (cpu.reg 11) 8
@@ -77,7 +77,7 @@ structure Resources (base : Addr) where
   childApart : ∀ k i, (k = .signed → i ≠ .result) →
     (slice (stack cpu) (low k - usage k) (usage k)).Disjoint (slot cpu i)
   savedApart : ∀ i, (frame cpu).Disjoint (slot cpu i)
-  stackRAM : RAMWindow (stack cpu).base 4048
+  stackRAM : RAMWindow (stack cpu).base 3488
   slotRAM : ∀ i, RAMWindow (slot cpu i).base 288
   program : Program (scopeAt cpu) cpu cpu
   baseEven : cpu.pc.toNat % 2 = 0
@@ -120,18 +120,18 @@ theorem Stable.writable (h : Stable c s) (p : Addr) (a : (scopeAt c.cpu).exclusi
 theorem Resources.stack_valid (c : Resources base) : (stack c.cpu).Valid :=
   stackRegion_valid _ _ c.available
 
-theorem Resources.frame_eq (c : Resources base) : frame c.cpu = slice (stack c.cpu) 4000 48 := by
-  change (⟨c.cpu.reg 2 - 48#64,48⟩ : Region) = ⟨c.cpu.reg 2 - 4048#64 + 4000#64,48⟩
+theorem Resources.frame_eq (c : Resources base) : frame c.cpu = slice (stack c.cpu) 3440 48 := by
+  change (⟨c.cpu.reg 2 - 48#64,48⟩ : Region) = ⟨c.cpu.reg 2 - 3488#64 + 3440#64,48⟩
   congr 1;bv_omega
 
 theorem Resources.frame_valid (c : Resources base) : (frame c.cpu).Valid := by
   rw [c.frame_eq]
-  exact slice_valid _ 4000 48 c.stack_valid (by change 4000+48 ≤ 4048; decide) (by decide)
+  exact slice_valid _ 3440 48 c.stack_valid (by change 3440+48 ≤ 3488; decide) (by decide)
 
 theorem Resources.frame_inside (c : Resources base) (p : Addr) (h : (frame c.cpu).Contains p) :
     (stack c.cpu).Contains p := by
   rw [c.frame_eq] at h
-  exact slice_inside _ _ _ c.stack_valid (by change 4000+48 ≤ 4048;decide) (by decide) p h
+  exact slice_inside _ _ _ c.stack_valid (by change 3440+48 ≤ 3488;decide) (by decide) p h
 
 #print axioms Stable.advance
 

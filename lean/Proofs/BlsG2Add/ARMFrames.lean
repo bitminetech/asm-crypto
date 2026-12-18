@@ -42,35 +42,35 @@ theorem plan_keeps_save {base : Word} (c : Invocation base) {stages : List Stage
   apply path.outside (layout_valid c)
   · rw [spill_slice]
     rw [saved_slice] at inSave
-    exact fun h => slices_disjoint _ 1056 384 2496 96 c.stackValid
-      (by decide) (by change _ ≤ 2592; decide) (by decide) (by decide) p ⟨h,inSave⟩
+    exact fun h => slices_disjoint _ 512 384 1952 96 c.stackValid
+      (by decide) (by change _ ≤ 2048; decide) (by decide) (by decide) p ⟨h,inSave⟩
   · rw [work_slice]
     rw [saved_slice] at inSave
-    exact fun h => slices_disjoint _ 1440 1056 2496 96 c.stackValid
-      (by decide) (by change _ ≤ 2592; decide) (by decide) (by decide) p ⟨h,inSave⟩
+    exact fun h => slices_disjoint _ 896 1056 1952 96 c.stackValid
+      (by decide) (by change _ ≤ 2048; decide) (by decide) (by decide) p ⟨h,inSave⟩
 
 theorem double_outside_stack {base : Word} (c : Invocation base) {s t : State}
     (start : AtDouble base c.cpu s) (out : Doubled c s t)
     (p : Word) (away : ¬(stackRegion c.cpu).Contains p) : t.mem.cells p = s.mem.cells p := by
   apply out.frame p
   · rw [double_stack start]
-    exact fun h => away (Crypto.BlsFp12Conjugate.slice_inside _ 544 896 c.stackValid
-      (by change _ ≤ 2592; decide) (by decide) p h)
+    exact fun h => away (Crypto.BlsFp12Conjugate.slice_inside _ 0 896 c.stackValid
+      (by change _ ≤ 2048; decide) (by decide) p h)
   · rw [double_region_slice]
-    exact fun h => away (Crypto.BlsFp12Conjugate.slice_inside _ 1440 288 c.stackValid
-      (by change _ ≤ 2592; decide) (by decide) p h)
+    exact fun h => away (Crypto.BlsFp12Conjugate.slice_inside _ 896 288 c.stackValid
+      (by change _ ≤ 2048; decide) (by decide) p h)
 
 theorem double_keeps_tail {base : Word} (c : Invocation base) {s t : State}
     (start : AtDouble base c.cpu s) (out : Doubled c s t)
-    (off count : Nat) (over : 1728 ≤ off) (fits : off+count ≤ 2592) (someBytes : 0 < count)
+    (off count : Nat) (over : 1184 ≤ off) (fits : off+count ≤ 2048) (someBytes : 0 < count)
     (p : Word) (inside : (Crypto.BlsFp12Conjugate.slice (stackRegion c.cpu) off count).Contains p) :
     t.mem.cells p = s.mem.cells p := by
   apply out.frame p
   · rw [double_stack start]
-    exact fun h => slices_disjoint _ 544 896 off count c.stackValid
+    exact fun h => slices_disjoint _ 0 896 off count c.stackValid
       (by omega) fits (by decide) someBytes p ⟨h,inside⟩
   · rw [double_region_slice]
-    exact fun h => slices_disjoint _ 1440 288 off count c.stackValid
+    exact fun h => slices_disjoint _ 896 288 off count c.stackValid
       over fits (by decide) someBytes p ⟨h,inside⟩
 
 theorem source_point_same {base : Word} (c : Invocation base) {m n : Arm64.Memory} (side : Bool)

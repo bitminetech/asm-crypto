@@ -32,8 +32,8 @@ structure NegReady (c : Invocation base) (s : State) : Prop where
 
 namespace NegReady
 
-theorem window (h : NegReady c s) : frameRegion s = slice (stackRegion c.cpu) 3168 96 := by
-  change Region.mk (s.sp-96#64) 96 = Region.mk (c.cpu.sp-3360#64+3168#64) 96
+theorem window (h : NegReady c s) : frameRegion s = slice (stackRegion c.cpu) 2624 96 := by
+  change Region.mk (s.sp-96#64) 96 = Region.mk (c.cpu.sp-2816#64+2624#64) 96
   rw [h.stack]
   congr 1
   bv_omega
@@ -41,11 +41,11 @@ theorem window (h : NegReady c s) : frameRegion s = slice (stackRegion c.cpu) 31
 theorem inside (h : NegReady c s) (p : Word) (hit : (frameRegion s).Contains p) :
     (stackRegion c.cpu).Contains p := by
   rw [h.window] at hit
-  exact slice_inside _ 3168 96 (c.destValid .stack) (by change _ ≤ 3360; decide) (by decide) p hit
+  exact slice_inside _ 2624 96 (c.destValid .stack) (by change _ ≤ 2816; decide) (by decide) p hit
 
 theorem away (h : NegReady c s) : (frameRegion s).Disjoint (frame c.cpu) := by
   rw [h.window,c.frame_eq]
-  exact slices_disjoint _ 3168 96 3264 96 (c.destValid .stack) (by decide) (by change _ ≤ 3360; decide)
+  exact slices_disjoint _ 2624 96 2720 96 (c.destValid .stack) (by decide) (by change _ ≤ 2816; decide)
     (by decide) (by decide)
 
 def resources (h : NegReady c s) : AmbientInvocation (negBase base) := by
@@ -60,7 +60,7 @@ def resources (h : NegReady c s) : AmbientInvocation (negBase base) := by
     outputValid := by rw [h.dst]; exact c.destValid .neg
     frameValid := by
       rw [h.window]
-      exact slice_valid _ _ _ (c.destValid .stack) (by change _ ≤ 3360; decide) (by decide)
+      exact slice_valid _ _ _ (c.destValid .stack) (by change _ ≤ 2816; decide) (by decide)
     wrapperValid := c.codeValid (.neg .wrapper)
     fpValid := c.codeValid (.neg .callee)
     modulusValid := c.sourceValid .negModulus

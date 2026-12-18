@@ -49,12 +49,12 @@ theorem prepare_grants {base : Val} (c : Invocation base) : DataGrants c.authori
   · intro i fits j byte _
     have offset : i < 48 := fits
     have address : c.cpu.regs.get .rsp - BitVec.ofNat 64 (i + 8) + BitVec.ofNat 64 j =
-        (stackRegion c.cpu).base + BitVec.ofNat 64 (2448 - i + j) := by
+        (stackRegion c.cpu).base + BitVec.ofNat 64 (1968 - i + j) := by
       apply BitVec.eq_of_toNat_eq
       simp only [stackRegion, BitVec.toNat_sub, BitVec.toNat_add, BitVec.toNat_ofNat, Nat.reducePow, Nat.reduceMod]
       omega
     rw [address]
-    exact c.writeStack _ (caller_region_contains_offset _ c.stackValid _ (by change _ < 2456; omega))
+    exact c.writeStack _ (caller_region_contains_offset _ c.stackValid _ (by change _ < 1976; omega))
   · exact ⟨⟨[], rfl, by simp⟩, ⟨⟨[], rfl, by simp⟩, ⟨⟨[], rfl, by simp⟩, trivial⟩⟩⟩
 
 theorem capture_path {base : Val} (c : Invocation base) :

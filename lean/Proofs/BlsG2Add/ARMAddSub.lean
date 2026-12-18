@@ -39,10 +39,10 @@ private theorem binary_inside {base : Word} (c : Invocation base) {s : Arm64.Sta
 private theorem child_stack_room {base : Word} (c : Invocation base) {s : Arm64.State}
     (stack : s.sp = (layout c.cpu).work) : 48 ≤ s.sp.toNat := by
   have valid := c.stackValid
-  change (c.cpu.sp - 2592#64).toNat + 2592 ≤ 2^64 at valid
-  have off : (c.cpu.sp - 1536#64).toNat = (c.cpu.sp - 2592#64).toNat + 1056 := by
-    rw [show c.cpu.sp - 1536#64 = c.cpu.sp - 2592#64 + 1056#64 by bv_omega, BitVec.toNat_add]
-    exact Nat.mod_eq_of_lt (by change (c.cpu.sp - 2592#64).toNat + 1056 < 2^64; omega)
+  change (c.cpu.sp - 2048#64).toNat + 2048 ≤ 2^64 at valid
+  have off : (c.cpu.sp - 1536#64).toNat = (c.cpu.sp - 2048#64).toNat + 512 := by
+    rw [show c.cpu.sp - 1536#64 = c.cpu.sp - 2048#64 + 512#64 by bv_omega, BitVec.toNat_add]
+    exact Nat.mod_eq_of_lt (by change (c.cpu.sp - 2048#64).toNat + 512 < 2^64; omega)
   have room : (c.cpu.sp - 1536#64).toNat + 384 < 2^64 := by omega
   rw [stack]
   change (48 ≤ (c.cpu.sp - 1152#64).toNat)

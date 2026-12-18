@@ -14,6 +14,10 @@ def Permits (scope : BorrowScope) (e : List Event) :=
   ∀ event ∈ e, CallAccess scope (ReportedAccess event.1 event.2.1 event.2.2)
 
 variable {small wide : BorrowScope} {a : Authority} {e : List Event}
+theorem Included.trans {outer : BorrowScope} (a : Included small wide) (b : Included wide outer) :
+    Included small outer :=
+  ⟨fun p held => b.held p (a.held p held), fun p owned => b.owned p (a.owned p owned)⟩
+
 theorem Included.rights (inc : Included small wide) (h : ScopedAuthority small a) :
     ScopedAuthority wide a :=
   ⟨fun p r => inc.held p (h.read p r),fun p r => inc.owned p (h.write p r),

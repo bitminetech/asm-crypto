@@ -38,13 +38,13 @@ open Crypto.HMACSHA256.X86_64 (pushedMemory savedBase)
 
 variable {c d : Resources base} {i j : Slot} {r : Region} {n : Site}
 
-theorem saved_eq (s : Cpu) : entrySaved s = slice (stack s) 3176 48 := by
-  change Region.mk (s.regs.get .rsp - 48#64) 48 = Region.mk (s.regs.get .rsp - 3224#64 + 3176#64) 48
+theorem saved_eq (s : Cpu) : entrySaved s = slice (stack s) 2696 48 := by
+  change Region.mk (s.regs.get .rsp - 48#64) 48 = Region.mk (s.regs.get .rsp - 2744#64 + 2696#64) 48
   congr 1
   bv_omega
 
 theorem link_base (s : Cpu) : (childLink s).base = activeStack s - 8#64 := by
-  change s.regs.get .rsp - 3224#64 + 3160#64 = s.regs.get .rsp - 56#64 - 8#64
+  change s.regs.get .rsp - 2744#64 + 2680#64 = s.regs.get .rsp - 56#64 - 8#64
   bv_omega
 
 namespace Resources
@@ -52,22 +52,22 @@ variable (d : Resources base)
 
 theorem saved_valid : (entrySaved d.cpu).Valid := by
   rw [saved_eq]
-  exact slice_valid _ _ _ (d.stack_valid) (by change _ ≤ 3224;decide) (by decide)
+  exact slice_valid _ _ _ (d.stack_valid) (by change _ ≤ 2744;decide) (by decide)
 
 theorem saved_inside (p : Val) (hit : (entrySaved d.cpu).Contains p) : (stack d.cpu).Contains p := by
   rw [saved_eq] at hit
-  exact slice_inside _ 3176 48 (d.stack_valid) (by change _ ≤ 3224;decide) (by decide) p hit
+  exact slice_inside _ 2696 48 (d.stack_valid) (by change _ ≤ 2744;decide) (by decide) p hit
 
 theorem link_valid : (childLink d.cpu).Valid :=
-  slice_valid _ 3160 8 (d.stack_valid) (by change _ ≤ 3224;decide) (by decide)
+  slice_valid _ 2680 8 (d.stack_valid) (by change _ ≤ 2744;decide) (by decide)
 
 theorem link_inside (p : Val) (hit : (childLink d.cpu).Contains p) : (stack d.cpu).Contains p :=
-  slice_inside _ 3160 8 (d.stack_valid) (by change _ ≤ 3224;decide) (by decide) p hit
+  slice_inside _ 2680 8 (d.stack_valid) (by change _ ≤ 2744;decide) (by decide) p hit
 
 theorem link_saved : (childLink d.cpu).Disjoint (entrySaved d.cpu) := by
   rw [saved_eq]
-  exact slices_disjoint _ 3160 8 3176 48 (d.stack_valid) (by decide)
-    (by change _ ≤ 3224;decide) (by decide) (by decide)
+  exact slices_disjoint _ 2680 8 2696 48 (d.stack_valid) (by decide)
+    (by change _ ≤ 2744;decide) (by decide) (by decide)
 
 theorem active_aligned : (activeStack d.cpu).toNat % 16 = 0 := by
   have h := d.aligned
@@ -78,7 +78,7 @@ theorem active_aligned : (activeStack d.cpu).toNat % 16 = 0 := by
 
 end Resources
 
-theorem within (k : Callee) : usage k ≤ 3160 := by cases k <;> decide
+theorem within (k : Callee) : usage k ≤ 2680 := by cases k <;> decide
 
 theorem reverse {x y : Region} (h : x.Disjoint y) : y.Disjoint x := fun p u => h p u.symm
 
@@ -116,14 +116,14 @@ theorem valid (h : Nested c s k) : (child s k).Valid :=
   stackRegion_valid _ _ h.available
 
 theorem area (h : Nested c s k) :
-    child s k = slice (stack c.cpu) (3160 - usage k) (usage k) := by
+    child s k = slice (stack c.cpu) (2680 - usage k) (usage k) := by
   unfold child stack stackRegion slice
   rw [h.sp,link_base,activeStack]
   congr 1
   cases k <;> simp only [usage] <;> bv_omega
 
-theorem fits (k : Callee) (s : Cpu) : (3160 - usage k) + usage k ≤ (stack s).bytes := by
-  change _ ≤ 3224
+theorem fits (k : Callee) (s : Cpu) : (2680 - usage k) + usage k ≤ (stack s).bytes := by
+  change _ ≤ 2744
   have := within k;omega
 
 theorem positive (k : Callee) : 0 < usage k := by cases k <;> decide
@@ -137,7 +137,7 @@ theorem away (h : Nested c s k) : (child s k).Disjoint (entrySaved c.cpu) := by
   rw [h.area,saved_eq]
   apply slices_disjoint _ _ _ _ _ c.stack_valid
   · have := within k;omega
-  · change _ ≤ 3224;decide
+  · change _ ≤ 2744;decide
   · exact positive k
   · decide
 
@@ -154,7 +154,7 @@ theorem linkStack (h : Nested c s k) : (child s k).Disjoint (entryLink s) := by
   rw [h.area,h.incoming]
   apply slices_disjoint _ _ _ _ _ c.stack_valid
   · have := within k;omega
-  · change _ ≤ 3224;decide
+  · change _ ≤ 2744;decide
   · exact positive k
   · decide
 

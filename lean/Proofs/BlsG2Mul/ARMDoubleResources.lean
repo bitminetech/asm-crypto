@@ -23,8 +23,8 @@ structure DoubleReady (c : Invocation base) (s : State) (q : G2) extends Nested 
 variable {q : G2}
 
 theorem Nested.smallStack (h : Nested c s) :
-    BlsG2Double.ARM64.stackRegion s = slice (stackRegion c.cpu) 1696 896 := by
-  change Region.mk (s.sp-896#64) 896 = Region.mk (c.cpu.sp-3264#64+1696#64) 896
+    BlsG2Double.ARM64.stackRegion s = slice (stackRegion c.cpu) 1152 896 := by
+  change Region.mk (s.sp-896#64) 896 = Region.mk (c.cpu.sp-2720#64+1152#64) 896
   rw [h.sp,work]
   congr 1
   bv_omega
@@ -32,16 +32,16 @@ theorem Nested.smallStack (h : Nested c s) :
 theorem Nested.subset (h : Nested c s) (p : Word) (hit : (BlsG2Double.ARM64.stackRegion s).Contains p) :
     (childStack c.cpu).Contains p := by
   have valid := c.stackValid
-  have loc := Crypto.BlsFp12Conjugate.slice_inside _ 1696 896 valid (by change _ ≤ 3264; decide)
+  have loc := Crypto.BlsFp12Conjugate.slice_inside _ 1152 896 valid (by change _ ≤ 2720; decide)
     (by decide) p (by rw [← h.smallStack]; exact hit)
   rw [h.smallStack] at hit
-  change (c.cpu.sp-3264#64+0#64).toNat ≤ p.toNat ∧ p.toNat < (c.cpu.sp-3264#64+0#64).toNat + 2592
-  change (c.cpu.sp-3264#64).toNat ≤ p.toNat ∧ _ at loc
-  change _ ∧ p.toNat < (c.cpu.sp-3264#64+1696#64).toNat + 896 at hit
+  change (c.cpu.sp-2720#64+0#64).toNat ≤ p.toNat ∧ p.toNat < (c.cpu.sp-2720#64+0#64).toNat + 2048
+  change (c.cpu.sp-2720#64).toNat ≤ p.toNat ∧ _ at loc
+  change _ ∧ p.toNat < (c.cpu.sp-2720#64+1152#64).toNat + 896 at hit
   rw [BitVec.add_zero]
   rw [BitVec.toNat_add,Nat.mod_eq_of_lt (by
-    change (c.cpu.sp-3264#64).toNat+3264 ≤ 2^64 at valid
-    change (c.cpu.sp-3264#64).toNat+1696 < 2^64
+    change (c.cpu.sp-2720#64).toNat+2720 ≤ 2^64 at valid
+    change (c.cpu.sp-2720#64).toNat+1152 < 2^64
     omega)] at hit
   exact ⟨loc.1, hit.2⟩
 
@@ -60,7 +60,7 @@ def DoubleReady.resources (h : DoubleReady c s q) : BlsG2Double.ARM64.Resources 
     codeValid := by rw [← double_location]; exact fun i => c.codeValid (.child (.child i))
     stackValid := by
       rw [h.smallStack]
-      exact Crypto.BlsFp12Conjugate.slice_valid _ _ _ c.stackValid (by change _ ≤ 3264; decide) (by decide)
+      exact Crypto.BlsFp12Conjugate.slice_valid _ _ _ c.stackValid (by change _ ≤ 2720; decide) (by decide)
     sourceValid := by rw [src]; exact c.acc_valid
     outputValid := by rw [out]; exact c.outputValid
     aliases := by rw [src,out]; exact c.apart .result .acc (by decide)

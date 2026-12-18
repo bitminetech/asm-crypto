@@ -17,20 +17,20 @@ open EthLib.Cryptography.Bls (blsX)
 variable {base : Word} {s : State} {c : Invocation base}
 
 theorem mul_stack (h : FirstCall base c.cpu s) :
-    BlsG2Mul.ARM64.stackRegion s = slice (stackRegion c.cpu) 0 3264 := by
-  change Region.mk (s.sp-3264#64) 3264 = Region.mk (c.cpu.sp-3360#64+0#64) 3264
+    BlsG2Mul.ARM64.stackRegion s = slice (stackRegion c.cpu) 0 2720 := by
+  change Region.mk (s.sp-2720#64) 2720 = Region.mk (c.cpu.sp-2816#64+0#64) 2720
   rw [h.stack,BitVec.sub_sub,BitVec.add_zero]
   rfl
 
 theorem mul_inside (h : FirstCall base c.cpu s) (p : Word) (hit : (BlsG2Mul.ARM64.stackRegion s).Contains p) :
     (stackRegion c.cpu).Contains p := by
   rw [mul_stack (c := c) h] at hit
-  exact slice_inside _ 0 3264 (c.destValid .stack) (by change _ ≤ 3360; decide) (by decide) p hit
+  exact slice_inside _ 0 2720 (c.destValid .stack) (by change _ ≤ 2816; decide) (by decide) p hit
 
 theorem mul_frame (h : FirstCall base c.cpu s) :
     (BlsG2Mul.ARM64.stackRegion s).Disjoint (frame c.cpu) := by
   rw [mul_stack (c := c) h,c.frame_eq]
-  exact slices_disjoint _ 0 3264 3264 96 (c.destValid .stack) (by decide) (by change _ ≤ 3360; decide) (by decide) (by decide)
+  exact slices_disjoint _ 0 2720 2720 96 (c.destValid .stack) (by decide) (by change _ ≤ 2816; decide) (by decide) (by decide)
 
 theorem mul_inputs (h : FirstCall base c.cpu s) :
     inputScalar s = blsX ∧ inputPoint s = BlsG2Double.decode (BlsG2Double.readPoint c.cpu.mem (point c.cpu)) ∧
@@ -69,7 +69,7 @@ def mul_resources (c : Invocation base) (h : FirstCall base c.cpu s) :
     squaredValid := c.sourceValid .squared
     stackValid := by
       rw [mul_stack (c := c) h]
-      exact slice_valid _ _ _ (c.destValid .stack) (by change _ ≤ 3360; decide) (by decide)
+      exact slice_valid _ _ _ (c.destValid .stack) (by change _ ≤ 2816; decide) (by decide)
     sourceValid := by rw [src]; exact c.sourceValid .point
     outputValid := by rw [dst]; exact c.destValid .pos
     disjoint := by rw [src,dst]; exact c.immutable .pos .point

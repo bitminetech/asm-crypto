@@ -109,7 +109,7 @@ theorem native_call {base : Word} (c : Invocation base) (aligned : base.toNat % 
   have saved : ∀ p, (savedRegion c.cpu).Contains p → tagged.mem.cells p =
       (Crypto.HMACSHA256.ARM64.frameMem c.cpu 96#64).cells p := by
     intro p hit
-    rw [identityMemory,double_keeps_tail c entry doubleValue 2496 96 (by decide) (by decide) (by decide)
+    rw [identityMemory,double_keeps_tail c entry doubleValue 1952 96 (by decide) (by decide) (by decide)
       p (saved_slice c.cpu ▸ hit),arrive.memory]
     exact computed.saved p hit
   obtain ⟨emissionEvents,emitRun,emitRoute,selected⟩ :=
@@ -120,7 +120,7 @@ theorem native_call {base : Word} (c : Invocation base) (aligned : base.toNat % 
     rw [identityMemory,← computed.generic]
     apply memory_point_agrees (generic_valid c)
     intro p hit
-    have keep := double_keeps_tail c entry doubleValue 2208 288 (by decide) (by decide) (by decide)
+    have keep := double_keeps_tail c entry doubleValue 1664 288 (by decide) (by decide) (by decide)
       p (generic_region_slice c.cpu ▸ hit)
     rwa [arrive.memory] at keep
   have doubledPoint : pointValue tagged.mem (layout c.cpu).work =

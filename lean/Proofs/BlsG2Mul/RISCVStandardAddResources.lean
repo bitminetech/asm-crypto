@@ -30,7 +30,7 @@ structure AddReady (c : Invocation base) (s : CPU) (src dst : Slot) (q r : G2) e
   y : Holds s.mem (s.reg 11) r
 
 theorem Nested.stack (n : Nested c s) : BlsG2Add.RISCV64.stackRegion s = childStack c.cpu := by
-  change Region.mk (s.reg 2-2624#64) 2624 = Region.mk (c.cpu.reg 2-3312#64+0#64) 2624
+  change Region.mk (s.reg 2-2064#64) 2064 = Region.mk (c.cpu.reg 2-2752#64+0#64) 2064
   rw [n.sp,work]
   congr 1
   bv_omega
@@ -123,7 +123,7 @@ def AddReady.resources (h : AddReady c s src dst q r) : BlsG2Add.RISCV64.Caller 
     codeValid := fun i => by rw [loc i]; exact c.codeValid (.add i)
     stackValid := by
       rw [h.stack,childStack]
-      exact Crypto.BlsFp12Conjugate.slice_valid _ _ _ c.stackValid (by change _ ≤ 3312; decide) (by decide)
+      exact Crypto.BlsFp12Conjugate.slice_valid _ _ _ c.stackValid (by change _ ≤ 2752; decide) (by decide)
     outputValid := by rw [out]; exact c.valid dst
     stackOutput := by
       rw [out]
@@ -143,10 +143,10 @@ def AddReady.resources (h : AddReady c s src dst q r) : BlsG2Add.RISCV64.Caller 
     inverseMatches := by rw [pool]; exact h.toCurrent.pool.inverse
     readStack := by
       rw [h.stack,childStack]
-      exact fun o a f => h.grants _ (read_slice c.readStack _ _ (by decide) (by change _ ≤ 3312; decide) o a f)
+      exact fun o a f => h.grants _ (read_slice c.readStack _ _ (by decide) (by change _ ≤ 2752; decide) o a f)
     writeStack := by
       rw [h.stack,childStack]
-      exact fun o a f => h.grants _ (write_slice c.writeStack _ _ (by decide) (by change _ ≤ 3312; decide) o a f)
+      exact fun o a f => h.grants _ (write_slice c.writeStack _ _ (by decide) (by change _ ≤ 2752; decide) o a f)
     writeOutput := by rw [out]; exact fun o a f => h.grants _ (c.slot_write dst o a f)
     outputAligned := by rw [out]; exact c.aligned_slot dst
     stackAligned := h.toNested.alignedSp

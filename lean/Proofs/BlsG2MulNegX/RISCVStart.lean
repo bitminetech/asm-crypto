@@ -23,8 +23,8 @@ theorem enter_replay (c : Invocation base) :
     Replay (linkedAt c.cpu) c.cpu (observations enter c.cpu) (start c.cpu) := by
   refine embed_main (fragment_replay (enter_checked c.cpu) (by simp [imagesAt])
     c.placed.main_code c.placed.grants (enter_grants c.cpu ?_))
-  have w := write_slice ((current c).write .stack) 3312 112 (by decide) (by change 3312+112 ≤ 3424;decide)
-  change BlsG2Add.RISCV64.WriteWindow (slice (stackRegion c.cpu) 3312 112) c.cpu.mem at w
+  have w := write_slice ((current c).write .stack) 2752 112 (by decide) (by change 2752+112 ≤ 2864;decide)
+  change BlsG2Add.RISCV64.WriteWindow (slice (stackRegion c.cpu) 2752 112) c.cpu.mem at w
   rw [← frame_eq] at w
   intro i hi
   exact w (8 * i) (by omega) (by change 8 * i + 8 ≤ 112;omega)

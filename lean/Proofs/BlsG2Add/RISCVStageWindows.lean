@@ -23,13 +23,13 @@ structure Windows (l : Layout) (pool : Region) (m : Memory) : Prop where
 theorem entry_windows {base : Addr} (c : Invocation base) : Windows (layout c.cpu) (poolRegion c.cpu) c.cpu.mem := by
   refine ⟨c.readSource, ?_, ?_, ?_, ?_, c.readPool⟩
   · rw [work_slice]
-    exact read_slice c.readStack 1456 1056 (by decide) (by change 2512 ≤ 2624; decide)
+    exact read_slice c.readStack 896 1056 (by decide) (by change 1952 ≤ 2064; decide)
   · rw [work_slice]
-    exact write_slice c.writeStack 1456 1056 (by decide) (by change 2512 ≤ 2624; decide)
+    exact write_slice c.writeStack 896 1056 (by decide) (by change 1952 ≤ 2064; decide)
   · rw [spill_slice]
-    exact read_slice c.readStack 1072 384 (by decide) (by change 1456 ≤ 2624; decide)
+    exact read_slice c.readStack 512 384 (by decide) (by change 896 ≤ 2064; decide)
   · rw [spill_slice]
-    exact write_slice c.writeStack 1072 384 (by decide) (by change 1456 ≤ 2624; decide)
+    exact write_slice c.writeStack 512 384 (by decide) (by change 896 ≤ 2064; decide)
 
 theorem operand_reads {l : Layout} {pool : Region} {m : Memory} (allowed : Windows l pool m) (a : Operand) :
     ReadWindow (operandRegion l a) m := by

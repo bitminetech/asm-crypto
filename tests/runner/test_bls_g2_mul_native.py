@@ -13,11 +13,11 @@ sys.path.insert(0, str(ROOT / "tests" / "generator"))
 from bls_g2_mul_vectors import vectors
 
 TARGETS = (
-    ("linux-x86_64", "x86_64", "-march=x86-64", 3104, "x86_64-linux-gnu", "bls12381.o", []),
-    ("linux-x86_64-sha", "x86_64", "-march=x86-64", 3104, "x86_64-linux-gnu", "bls12381x.o", []),
-    ("linux-arm64", "arm64", "-march=armv8-a", 3264, "aarch64-linux-gnu", "bls12381.o", ["qemu-aarch64", "-cpu", "max"]),
-    ("linux-arm64-sha", "arm64", "-march=armv8-a", 3264, "aarch64-linux-gnu", "bls12381.o", ["qemu-aarch64", "-cpu", "max"]),
-    ("linux-riscv64", "riscv64", "-march=rv64gc -mabi=lp64d", 3312, "riscv64-linux-gnu", "bls12381.o", ["qemu-riscv64"]),
+    ("linux-x86_64", "x86_64", "-march=x86-64", 2624, "x86_64-linux-gnu", "bls12381.o", []),
+    ("linux-x86_64-sha", "x86_64", "-march=x86-64", 2624, "x86_64-linux-gnu", "bls12381x.o", []),
+    ("linux-arm64", "arm64", "-march=armv8-a", 2720, "aarch64-linux-gnu", "bls12381.o", ["qemu-aarch64", "-cpu", "max"]),
+    ("linux-arm64-sha", "arm64", "-march=armv8-a", 2720, "aarch64-linux-gnu", "bls12381.o", ["qemu-aarch64", "-cpu", "max"]),
+    ("linux-riscv64", "riscv64", "-march=rv64gc -mabi=lp64d", 2752, "riscv64-linux-gnu", "bls12381.o", ["qemu-riscv64"]),
 )
 
 

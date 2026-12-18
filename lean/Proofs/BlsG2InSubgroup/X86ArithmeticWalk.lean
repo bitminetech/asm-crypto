@@ -39,8 +39,9 @@ theorem signed_walk (c : BlsG2MulNegX.X86_64.Resources (target base .signed))
     ⟨fun i j fit => incl.held _ ((BlsG2MulNegX.X86_64.all_code_held d).code i j fit)⟩
   refine ⟨.signed (origin := c.cpu) c.pc (BlsG2MulNegX.X86_64.Path.weaken sub path),
     path.platform,path.rights rights,?_⟩
-  intro env tick m same
-  obtain ⟨n,p,h⟩ := path.scheduled env rights held tick m same
+  intro outer inc env tick m same
+  obtain ⟨n,p,h⟩ := path.scheduled env (inc.rights rights)
+    ⟨fun i j fit => inc.held _ (held.code i j fit)⟩ tick m same
   exact ⟨n,.signed (origin := c.cpu) c.pc (BlsG2MulNegX.X86_64.ScheduledPath.weaken sub p),h⟩
 
 theorem add_walk (c : BlsG2Add.X86_64.Resources (target base .add))
@@ -54,8 +55,9 @@ theorem add_walk (c : BlsG2Add.X86_64.Resources (target base .add))
     ⟨fun i j fit => incl.held _ ((BlsG2Add.X86_64.all_code_held d).code i j fit)⟩
   refine ⟨.add (origin := c.cpu) c.pc (BlsG2Add.X86_64.Path.weaken sub path),
     path.platform,path.rights rights,?_⟩
-  intro env tick m same
-  obtain ⟨n,p,h⟩ := path.scheduled env rights held tick m same
+  intro outer inc env tick m same
+  obtain ⟨n,p,h⟩ := path.scheduled env (inc.rights rights)
+    ⟨fun i j fit => inc.held _ (held.code i j fit)⟩ tick m same
   exact ⟨n,.add (origin := c.cpu) c.pc (BlsG2Add.X86_64.ScheduledPath.weaken sub p),h⟩
 
 theorem double_walk (c : BlsG2Double.X86_64.Resources (target base .double))
@@ -69,8 +71,9 @@ theorem double_walk (c : BlsG2Double.X86_64.Resources (target base .double))
     ⟨fun i j fit => incl.held _ ((BlsG2Double.X86_64.all_code_held d).code i j fit)⟩
   refine ⟨.double (origin := c.cpu) c.pc (BlsG2Double.X86_64.Path.weaken sub path),
     path.platform,path.rights rights,?_⟩
-  intro env tick m same
-  obtain ⟨n,p,h⟩ := path.scheduled env rights held tick m same
+  intro outer inc env tick m same
+  obtain ⟨n,p,h⟩ := path.scheduled env (inc.rights rights)
+    ⟨fun i j fit => inc.held _ (held.code i j fit)⟩ tick m same
   exact ⟨n,.double (origin := c.cpu) c.pc (BlsG2Double.X86_64.ScheduledPath.weaken sub p),h⟩
 
 open Crypto.BlsFp6Mul.X86_64 (permits_weaken)
@@ -97,8 +100,9 @@ theorem neg_walk (c : BlsG2Neg.X86_64.Invocation (target base .neg))
   have sub : Subset c.authority c.callerAuthority := ⟨fun _ h => h.1,fun _ h => h.1,fun _ h => h.1⟩
   have rights := incl.rights c.permissions
   refine ⟨.neg (neg_transport sub path),path.keeps_platform,path.borrowed_accesses rights,?_⟩
-  intro env tick m same
-  obtain ⟨n,p,h⟩ := path.scheduled env rights (fun i j fit => incl.held _ (c.codeHeld i j fit)) tick m same
+  intro outer inc env tick m same
+  obtain ⟨n,p,h⟩ := path.scheduled env (inc.rights rights)
+    (fun i j fit => (incl.trans inc).held _ (c.codeHeld i j fit)) tick m same
   exact ⟨n,.neg (weaken_neg_scheduled sub p),h⟩
 
 #print axioms signed_walk

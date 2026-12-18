@@ -23,14 +23,14 @@ open Crypto.BlsG2Mul (Holds)
 abbrev Trace := List InstructionObservation
 
 def usage : Callee → Nat
-  | .signed => 3360
+  | .signed => 2816
   | .psi => 1936
   | .double => 896
   | .psi2 => 1840
   | .neg => 96
-  | .add => 2592
+  | .add => 2048
 
-theorem within : ∀ k, usage k ≤ 3360 := by
+theorem within : ∀ k, usage k ≤ 2816 := by
   intro k; cases k <;> decide
 
 structure Returned (s t : State) : Prop where

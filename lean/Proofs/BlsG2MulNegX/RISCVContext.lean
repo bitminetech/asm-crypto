@@ -169,9 +169,9 @@ theorem Invocation.dest_align (d : Invocation base) (i : Output) :
   | neg => exact d.negAligned
   | stack =>
     have stack := d.stackAligned
-    change (d.cpu.reg 2 - 3424#64).toNat % 8 = 0
+    change (d.cpu.reg 2 - 2864#64).toNat % 8 = 0
     rw [BitVec.toNat_sub]
-    change ((2^64 - 3424 + (d.cpu.reg 2).toNat) % 2^64) % 8 = 0
+    change ((2^64 - 2864 + (d.cpu.reg 2).toNat) % 2^64) % 8 = 0
     omega
 
 open Crypto.RISCV64 (InRegion)

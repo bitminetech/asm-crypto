@@ -37,7 +37,7 @@ open Crypto.ARM64.Imported (caller_region_read caller_region_write caller_region
 open Crypto.BlsG2Mul.Standard.RISCV64 (Suffix)
 
 def loc (s : CPU) := locations (s.reg 10) (s.reg 11) (s.reg 12)
-def stack (s : CPU) := stackRegion (s.reg 2) 3536
+def stack (s : CPU) := stackRegion (s.reg 2) 2976
 def slot (s : CPU) (i : Slot) := pointRegion (loc s i)
 def inputPoint (s : CPU) := decode (readPoint s.mem (loc s .input))
 
@@ -53,9 +53,9 @@ structure Resources (base : Addr) where
   aligned : (cpu.reg 2).toNat % 16 = 0
   returnAligned : (cpu.reg 1).toNat % 2 = 0
   layout : Buffers (cpu.reg 10) (cpu.reg 11) (cpu.reg 12)
-  available : 3536 ≤ (cpu.reg 2).toNat
+  available : 2976 ≤ (cpu.reg 2).toNat
   stackApart : ∀ i, (stack cpu).Disjoint (slot cpu i)
-  stackRAM : RAMWindow (stack cpu).base 3536
+  stackRAM : RAMWindow (stack cpu).base 2976
   slotRAM : ∀ i, RAMWindow (slot cpu i).base 288
   program : Program (scopeAt cpu) cpu cpu
   baseEven : cpu.pc.toNat % 2 = 0
@@ -98,18 +98,18 @@ theorem Stable.writable (h : Stable c s) (p : Addr) (a : (scopeAt c.cpu).exclusi
 theorem Resources.stack_valid (c : Resources base) : (stack c.cpu).Valid :=
   stackRegion_valid _ _ c.available
 
-theorem Resources.frame_eq (c : Resources base) : frame c.cpu = slice (stack c.cpu) 3424 112 := by
-  change (⟨c.cpu.reg 2 - 112#64,112⟩ : Region) = ⟨c.cpu.reg 2 - 3536#64 + 3424#64,112⟩
+theorem Resources.frame_eq (c : Resources base) : frame c.cpu = slice (stack c.cpu) 2864 112 := by
+  change (⟨c.cpu.reg 2 - 112#64,112⟩ : Region) = ⟨c.cpu.reg 2 - 2976#64 + 2864#64,112⟩
   congr 1;bv_omega
 
 theorem Resources.frame_valid (c : Resources base) : (frame c.cpu).Valid := by
   rw [c.frame_eq]
-  exact slice_valid _ 3424 112 c.stack_valid (by change 3424+112 ≤ 3536; decide) (by decide)
+  exact slice_valid _ 2864 112 c.stack_valid (by change 2864+112 ≤ 2976; decide) (by decide)
 
 theorem Resources.frame_inside (c : Resources base) (p : Addr) (h : (frame c.cpu).Contains p) :
     (stack c.cpu).Contains p := by
   rw [c.frame_eq] at h
-  exact slice_inside _ _ _ c.stack_valid (by change 3424+112 ≤ 3536;decide) (by decide) p h
+  exact slice_inside _ _ _ c.stack_valid (by change 2864+112 ≤ 2976;decide) (by decide) p h
 
 #print axioms Stable.advance
 

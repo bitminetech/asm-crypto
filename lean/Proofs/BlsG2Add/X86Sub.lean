@@ -78,12 +78,12 @@ def invocation {base : Val} (c : Invocation base) {s : Cpu}
   have safe : 32 ≤ (s.regs.get .rsp).toNat := by
     rw [go.stack]
     have valid := c.stackValid
-    change (c.cpu.regs.get .rsp - 2456#64).toNat + 2456 ≤ 2^64 at valid
-    have room : (c.cpu.regs.get .rsp - 2456#64).toNat + 1336 < 2^64 := by omega
+    change (c.cpu.regs.get .rsp - 1976#64).toNat + 1976 ≤ 2^64 at valid
+    have room : (c.cpu.regs.get .rsp - 1976#64).toNat + 856 < 2^64 := by omega
     change 32 ≤ (c.cpu.regs.get .rsp - 1112#64 - 8#64).toNat
-    rw [show c.cpu.regs.get .rsp - 1112#64 - 8#64 = (c.cpu.regs.get .rsp - 2456#64) + 1336#64 by bv_omega,
+    rw [show c.cpu.regs.get .rsp - 1112#64 - 8#64 = (c.cpu.regs.get .rsp - 1976#64) + 856#64 by bv_omega,
       BitVec.toNat_add]
-    change 32 ≤ ((c.cpu.regs.get .rsp - 2456#64).toNat + 1336) % 2^64
+    change 32 ≤ ((c.cpu.regs.get .rsp - 1976#64).toNat + 856) % 2^64
     rw [Nat.mod_eq_of_lt room]
     omega
   refine {

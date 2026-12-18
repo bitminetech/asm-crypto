@@ -126,18 +126,18 @@ theorem Stable.scalar (a : Stable c s) :
 namespace Invocation
 variable (c : Invocation base)
 
-theorem frame_eq : frame c.cpu = slice (stackRegion c.cpu) 3264 96 := by
-  change Region.mk (c.cpu.sp-96#64) 96 = Region.mk (c.cpu.sp-3360#64+3264#64) 96
+theorem frame_eq : frame c.cpu = slice (stackRegion c.cpu) 2720 96 := by
+  change Region.mk (c.cpu.sp-96#64) 96 = Region.mk (c.cpu.sp-2816#64+2720#64) 96
   congr 1
   bv_omega
 
 theorem frame_valid : (frame c.cpu).Valid := by
   rw [c.frame_eq]
-  exact slice_valid _ _ _ (c.destValid .stack) (by change _ ≤ 3360; decide) (by decide)
+  exact slice_valid _ _ _ (c.destValid .stack) (by change _ ≤ 2816; decide) (by decide)
 
 theorem frame_inside (p : Word) (hit : (frame c.cpu).Contains p) : (stackRegion c.cpu).Contains p := by
   rw [c.frame_eq] at hit
-  exact slice_inside _ 3264 96 (c.destValid .stack) (by change _ ≤ 3360; decide) (by decide) p hit
+  exact slice_inside _ 2720 96 (c.destValid .stack) (by change _ ≤ 2816; decide) (by decide) p hit
 
 theorem frame_aligned : (c.cpu.sp-96#64) &&& 15#64 = 0#64 :=
   BlsG2Add.ARM64.aligned_sub c.cpu.sp 96#64 (beq_iff_eq.mp c.aligned) (by decide)

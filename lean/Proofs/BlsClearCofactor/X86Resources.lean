@@ -37,8 +37,8 @@ open Crypto.BlsG2Mul.Standard.X86_64 (CanRead CanWrite)
 open Crypto.ARM64.Imported (caller_region_contains_offset)
 open Crypto.HMACSHA256.X86_64 (pushedMemory savedBase)
 
-def stack (s : Cpu) := stackRegion (s.regs.get .rsp) 3224
-def childLink (s : Cpu) := slice (stack s) 3160 8
+def stack (s : Cpu) := stackRegion (s.regs.get .rsp) 2744
+def childLink (s : Cpu) := slice (stack s) 2680 8
 def slot (s : Cpu) (i : Slot) := pointRegion (loc s i)
 def inputPoint (s : Cpu) := decode (readPoint (byteView s.mem) (loc s .input))
 def image (base : Val) : Region := ⟨base,byteLength instructions⟩
@@ -56,7 +56,7 @@ structure Resources (base : Val) where
   live : cpu.ms = none
   aligned : (cpu.regs.get .rsp).toNat % 16 = 8
   layout : Buffers (cpu.regs.get .rdi) (cpu.regs.get .rsi) (cpu.regs.get .rdx)
-  available : 3224 ≤ (cpu.regs.get .rsp).toNat
+  available : 2744 ≤ (cpu.regs.get .rsp).toNat
   stackApart : ∀ i, (stack cpu).Disjoint (slot cpu i)
   linkValid : (entryLink cpu).Valid
   returnCanonical : canonical (link cpu) = true

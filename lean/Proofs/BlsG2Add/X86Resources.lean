@@ -22,7 +22,7 @@ open Crypto.HMACSHA256.X86_64 (ScopedAuthority)
 open Crypto.BlsFp12Conjugate (slice slice_valid slice_inside slices_disjoint)
 open Crypto.Keccak256 (byteLength)
 
-def stackRegion (s : Cpu) : Region := ⟨s.regs.get .rsp-2456#64,2456⟩
+def stackRegion (s : Cpu) : Region := ⟨s.regs.get .rsp-1976#64,1976⟩
 def linkRegion (s : Cpu) : Region := ⟨s.regs.get .rsp,8⟩
 def poolRegion (base : Val) : Region :=
   BlsG2Double.X86_64.poolRegion (base + BitVec.ofInt 64 x86DoubleDelta)
@@ -95,34 +95,34 @@ structure Invocation (base : Val) extends Resources base where
   wx : ∀ p, authority.executable p → ¬authority.writable p
   scopeAuthority : ScopedAuthority (scopeAt base cpu) authority
 
-theorem work_slice (s : Cpu) : workRegion (layout s) = slice (stackRegion s) 1344 1056 := by
+theorem work_slice (s : Cpu) : workRegion (layout s) = slice (stackRegion s) 864 1056 := by
   unfold layout workRegion slice stackRegion
   congr 1
   bv_omega
 
-theorem spill_slice (s : Cpu) : (layout s).spill = slice (stackRegion s) 1016 328 := by
-  change Region.mk (s.regs.get .rsp - 1440#64) 328 = Region.mk (s.regs.get .rsp - 2456#64 + 1016#64) 328
+theorem spill_slice (s : Cpu) : (layout s).spill = slice (stackRegion s) 536 328 := by
+  change Region.mk (s.regs.get .rsp - 1440#64) 328 = Region.mk (s.regs.get .rsp - 1976#64 + 536#64) 328
   apply congrArg (fun p => Region.mk p 328)
   bv_omega
 
 theorem work_inside {base : Val} (c : Invocation base) (p : Val) :
     (workRegion (layout c.cpu)).Contains p → (stackRegion c.cpu).Contains p := by
   rw [work_slice]
-  exact slice_inside _ _ _ c.stackValid (by change 2400 ≤ 2456; decide) (by decide) p
+  exact slice_inside _ _ _ c.stackValid (by change 1920 ≤ 1976; decide) (by decide) p
 
 theorem spill_inside {base : Val} (c : Invocation base) (p : Val) :
     (layout c.cpu).spill.Contains p → (stackRegion c.cpu).Contains p := by
   rw [spill_slice]
-  exact slice_inside _ _ _ c.stackValid (by change 1344 ≤ 2456; decide) (by decide) p
+  exact slice_inside _ _ _ c.stackValid (by change 864 ≤ 1976; decide) (by decide) p
 
 theorem layout_valid {base : Val} (c : Invocation base) : (layout c.cpu).Valid := by
   refine ⟨c.sourceValid, ?_, ?_, ?_, ?_⟩
   · rw [work_slice]
-    exact slice_valid _ _ _ c.stackValid (by change 2400 ≤ 2456; decide) (by decide)
+    exact slice_valid _ _ _ c.stackValid (by change 1920 ≤ 1976; decide) (by decide)
   · exact fun side p h => c.stackSource side p ⟨work_inside c p h.2,h.1⟩
   · exact fun side p h => c.stackSource side p ⟨spill_inside c p h.1,h.2⟩
   · rw [spill_slice, work_slice]
-    exact slices_disjoint _ _ _ _ _ c.stackValid (by decide) (by change 2400 ≤ 2456; decide) (by decide) (by decide)
+    exact slices_disjoint _ _ _ _ _ c.stackValid (by decide) (by change 1920 ≤ 1976; decide) (by decide) (by decide)
 
 theorem code_held {base : Val} (c : Invocation base) (r : Image) (i : Nat) (fit : i < byteLength r.bytes) :
     (scopeAt base c.cpu).protected (r.addr c.cpu + BitVec.ofNat 64 i) :=

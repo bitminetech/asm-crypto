@@ -24,8 +24,8 @@ open EthLib.Cryptography.Bls (blsX)
 theorem MulEntry.saved_frame (h : MulEntry c s) :
     (BlsG2Mul.Standard.RISCV64.stackRegion s).Disjoint (frame c.cpu) := by
   rw [h.stack,frame_eq]
-  exact slices_disjoint (stackRegion c.cpu) 0 3312 3312 112 (c.destValid .stack)
-    (by decide) (by change 3312+112 ≤ 3424;decide) (by decide) (by decide)
+  exact slices_disjoint (stackRegion c.cpu) 0 2752 2752 112 (c.destValid .stack)
+    (by decide) (by change 2752+112 ≤ 2864;decide) (by decide) (by decide)
 
 theorem MulEntry.exclusive (h : MulEntry c s) (p : Addr)
     (hit : (BlsG2Mul.Standard.RISCV64.scopeAt s).exclusive p) : (scopeAt c.cpu).exclusive p := by

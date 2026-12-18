@@ -18,13 +18,13 @@ open Crypto.HMACSHA256.ARM64 (writeWords_outside)
 open Crypto.BlsFpNeg (modulus)
 open Crypto.BlsFpNeg.ARM64 (readWords)
 
-theorem generic_slice (s : Cpu) : pointRegion (genericBase (layout s)) = slice (stackRegion s) 2112 288 := by
-  change Region.mk (s.regs.get .rsp-1112#64+768#64) 288 = Region.mk (s.regs.get .rsp-2456#64+2112#64) 288
+theorem generic_slice (s : Cpu) : pointRegion (genericBase (layout s)) = slice (stackRegion s) 1632 288 := by
+  change Region.mk (s.regs.get .rsp-1112#64+768#64) 288 = Region.mk (s.regs.get .rsp-1976#64+1632#64) 288
   apply congrArg (fun p => Region.mk p 288)
   bv_omega
 
-theorem double_slice (s : Cpu) : pointRegion (layout s).work = slice (stackRegion s) 1344 288 := by
-  change Region.mk (s.regs.get .rsp-1112#64) 288 = Region.mk (s.regs.get .rsp-2456#64+1344#64) 288
+theorem double_slice (s : Cpu) : pointRegion (layout s).work = slice (stackRegion s) 864 288 := by
+  change Region.mk (s.regs.get .rsp-1112#64) 288 = Region.mk (s.regs.get .rsp-1976#64+864#64) 288
   apply congrArg (fun p => Region.mk p 288)
   bv_omega
 
@@ -67,14 +67,14 @@ theorem selector_resources {base : Val} (c : Invocation base) {s t : Cpu}
       obtain ⟨v,r,a⟩ := withinStack _ (infinity_valid c) (infinity_inside c)
       exact ⟨v,r,.inr a⟩
     · simp only [ports.work,show (0 : Val) = 0#64 from rfl,BitVec.add_zero,double_slice]
-      obtain ⟨v,r,a⟩ := withinStack (slice (stackRegion c.cpu) 1344 288)
-        (slice_valid _ _ _ c.stackValid (by change 1632 ≤ 2456; decide) (by decide))
-        (slice_inside _ _ _ c.stackValid (by change 1632 ≤ 2456; decide) (by decide))
+      obtain ⟨v,r,a⟩ := withinStack (slice (stackRegion c.cpu) 864 288)
+        (slice_valid _ _ _ c.stackValid (by change 1152 ≤ 1976; decide) (by decide))
+        (slice_inside _ _ _ c.stackValid (by change 1152 ≤ 1976; decide) (by decide))
       exact ⟨v,r,.inr a⟩
     · simp only [ports.work,show (layout c.cpu).work+(768 : Val) = genericBase (layout c.cpu) from rfl,generic_slice]
-      obtain ⟨v,r,a⟩ := withinStack (slice (stackRegion c.cpu) 2112 288)
-        (slice_valid _ _ _ c.stackValid (by change 2400 ≤ 2456; decide) (by decide))
-        (slice_inside _ _ _ c.stackValid (by change 2400 ≤ 2456; decide) (by decide))
+      obtain ⟨v,r,a⟩ := withinStack (slice (stackRegion c.cpu) 1632 288)
+        (slice_valid _ _ _ c.stackValid (by change 1920 ≤ 1976; decide) (by decide))
+        (slice_inside _ _ _ c.stackValid (by change 1920 ≤ 1976; decide) (by decide))
       exact ⟨v,r,.inr a⟩
     · simp only [ports.first,ports.output,show (0 : Val) = 0#64 from rfl,BitVec.add_zero]
       exact ⟨c.sourceValid false,c.readSource false,Or.inr (c.disjoint false)⟩

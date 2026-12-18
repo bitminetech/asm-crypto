@@ -24,8 +24,8 @@ structure DoubleReady (c : Invocation base) (s : CPU) (q : G2) extends Nested c 
 variable {q : G2}
 
 theorem Nested.smallStack (h : Nested c s) :
-    BlsG2Double.RISCV64.stackRegion s = slice (stackRegion c.cpu) 1728 896 := by
-  change Region.mk (s.reg 2-896#64) 896 = Region.mk (c.cpu.reg 2-3312#64+1728#64) 896
+    BlsG2Double.RISCV64.stackRegion s = slice (stackRegion c.cpu) 1168 896 := by
+  change Region.mk (s.reg 2-896#64) 896 = Region.mk (c.cpu.reg 2-2752#64+1168#64) 896
   rw [h.sp,work]
   congr 1
   bv_omega
@@ -33,16 +33,16 @@ theorem Nested.smallStack (h : Nested c s) :
 theorem Nested.subset (h : Nested c s) (p : Word) (hit : (BlsG2Double.RISCV64.stackRegion s).Contains p) :
     (childStack c.cpu).Contains p := by
   have valid := c.stackValid
-  have loc := Crypto.BlsFp12Conjugate.slice_inside _ 1728 896 valid (by change _ ≤ 3312; decide)
+  have loc := Crypto.BlsFp12Conjugate.slice_inside _ 1168 896 valid (by change _ ≤ 2752; decide)
     (by decide) p (by rw [← h.smallStack]; exact hit)
   rw [h.smallStack] at hit
-  change (c.cpu.reg 2-3312#64+0#64).toNat ≤ p.toNat ∧ p.toNat < (c.cpu.reg 2-3312#64+0#64).toNat + 2624
-  change (c.cpu.reg 2-3312#64).toNat ≤ p.toNat ∧ _ at loc
-  change _ ∧ p.toNat < (c.cpu.reg 2-3312#64+1728#64).toNat + 896 at hit
+  change (c.cpu.reg 2-2752#64+0#64).toNat ≤ p.toNat ∧ p.toNat < (c.cpu.reg 2-2752#64+0#64).toNat + 2064
+  change (c.cpu.reg 2-2752#64).toNat ≤ p.toNat ∧ _ at loc
+  change _ ∧ p.toNat < (c.cpu.reg 2-2752#64+1168#64).toNat + 896 at hit
   rw [BitVec.add_zero]
   rw [BitVec.toNat_add,Nat.mod_eq_of_lt (by
-    change (c.cpu.reg 2-3312#64).toNat+3312 ≤ 2^64 at valid
-    change (c.cpu.reg 2-3312#64).toNat+1728 < 2^64
+    change (c.cpu.reg 2-2752#64).toNat+2752 ≤ 2^64 at valid
+    change (c.cpu.reg 2-2752#64).toNat+1168 < 2^64
     omega)] at hit
   exact ⟨loc.1, hit.2⟩
 
@@ -80,7 +80,7 @@ def DoubleReady.resources (h : DoubleReady c s q) : BlsG2Double.RISCV64.Caller (
     codeValid := fun i => by rw [loc i]; exact c.codeValid (.add (.child i))
     stackValid := by
       rw [h.smallStack]
-      exact Crypto.BlsFp12Conjugate.slice_valid _ _ _ c.stackValid (by change _ ≤ 3312; decide) (by decide)
+      exact Crypto.BlsFp12Conjugate.slice_valid _ _ _ c.stackValid (by change _ ≤ 2752; decide) (by decide)
     outputValid := by rw [out]; exact c.valid Slot.result
     stackOutput := by
       rw [out]
@@ -100,10 +100,10 @@ def DoubleReady.resources (h : DoubleReady c s q) : BlsG2Double.RISCV64.Caller (
     inverseMatches := by rw [pool]; exact h.toCurrent.pool.inverse
     readStack := by
       rw [h.smallStack]
-      exact fun o a f => h.grants _ (read_slice c.readStack _ _ (by decide) (by change _ ≤ 3312; decide) o a f)
+      exact fun o a f => h.grants _ (read_slice c.readStack _ _ (by decide) (by change _ ≤ 2752; decide) o a f)
     writeStack := by
       rw [h.smallStack]
-      exact fun o a f => h.grants _ (write_slice c.writeStack _ _ (by decide) (by change _ ≤ 3312; decide) o a f)
+      exact fun o a f => h.grants _ (write_slice c.writeStack _ _ (by decide) (by change _ ≤ 2752; decide) o a f)
     writeOutput := by rw [out]; exact fun o a f => h.grants _ (c.slot_write Slot.result o a f)
     outputAligned := by rw [out]; exact c.aligned_slot Slot.result
     stackAligned := h.toNested.alignedSp

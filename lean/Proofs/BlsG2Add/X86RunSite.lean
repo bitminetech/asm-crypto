@@ -38,23 +38,23 @@ structure AtLeaf (l : Layout) (stage : Stage) (s : Cpu) : Prop where
   destination : s.regs.get .r12 = l.destination
   stack : s.regs.get .rsp = l.work - 8#64
 
-def callSlot (s : Cpu) : Region := slice (stackRegion s) 1336 8
+def callSlot (s : Cpu) : Region := slice (stackRegion s) 856 8
 
 theorem call_base (s : Cpu) : (callSlot s).base = (layout s).work-8#64 := by
-  change s.regs.get .rsp - 2456#64 + 1336#64 = s.regs.get .rsp - 1112#64 - 8#64
+  change s.regs.get .rsp - 1976#64 + 856#64 = s.regs.get .rsp - 1112#64 - 8#64
   bv_omega
 
 theorem call_slot_valid {base : Val} (c : Invocation base) : (callSlot c.cpu).Valid :=
-  slice_valid _ _ _ c.stackValid (by change 1344 ≤ 2456; decide) (by decide)
+  slice_valid _ _ _ c.stackValid (by change 864 ≤ 1976; decide) (by decide)
 
 theorem call_slot_inside {base : Val} (c : Invocation base) (p : Val) :
     (callSlot c.cpu).Contains p → (layout c.cpu).spill.Contains p := by
   rw [spill_slice]
-  have slot : callSlot c.cpu = slice (slice (stackRegion c.cpu) 1016 328) 320 8 := by
+  have slot : callSlot c.cpu = slice (slice (stackRegion c.cpu) 536 328) 320 8 := by
     simp [callSlot, slice, BitVec.add_assoc]
   rw [slot]
   exact slice_inside _ 320 8
-    (slice_valid _ 1016 328 c.stackValid (by change 1344 ≤ 2456; decide) (by decide))
+    (slice_valid _ 536 328 c.stackValid (by change 864 ≤ 1976; decide) (by decide))
     (by change 328 ≤ 328; decide) (by decide) p
 
 private theorem address_grants (a : Authority) (s : Cpu) (stage : Stage) :

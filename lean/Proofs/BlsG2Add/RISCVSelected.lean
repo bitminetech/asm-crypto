@@ -14,8 +14,8 @@ open Crypto.BlsG2Double (pointRegion pointValue)
 open Crypto.BlsG2Double.RISCV64 (loop loopEvents read_slice)
 open Crypto.BlsFp12Conjugate (slice slice_valid slice_inside)
 
-theorem generic_slice (s : CPU) : pointRegion (genericBase (layout s)) = slice (stackRegion s) 2224 288 := by
-  change Region.mk (s.reg 2#5-1168#64+768#64) 288 = Region.mk (s.reg 2#5-2624#64+2224#64) 288
+theorem generic_slice (s : CPU) : pointRegion (genericBase (layout s)) = slice (stackRegion s) 1664 288 := by
+  change Region.mk (s.reg 2#5-1168#64+768#64) 288 = Region.mk (s.reg 2#5-2064#64+1664#64) 288
   apply congrArg (fun addr => Region.mk addr 288)
   bv_omega
 
@@ -32,18 +32,18 @@ private theorem select_resources {base : Addr} (c : Invocation base) {s t : CPU}
     rcases present with rfl | rfl | rfl
     · rw [show t.reg 24 = _ from fill.infinityPointer]; exact infinity_inside c p
     · rw [show t.reg 29 = _ from fill.doublePointer,show pointRegion (layout c.cpu).work = doubleRegion c.cpu from rfl,double_output_slice]
-      exact slice_inside _ _ _ c.stackValid (by change 1744 ≤ 2624; decide) (by decide) p
+      exact slice_inside _ _ _ c.stackValid (by change 1184 ≤ 2064; decide) (by decide) p
     · rw [show t.reg 28 = _ from fill.genericPointer,show (layout c.cpu).work+768#64 = genericBase (layout c.cpu) from rfl,generic_slice]
-      exact slice_inside _ _ _ c.stackValid (by change 2512 ≤ 2624; decide) (by decide) p
+      exact slice_inside _ _ _ c.stackValid (by change 1952 ≤ 2064; decide) (by decide) p
   refine ⟨⟨dst.symm ▸ c.outputValid,?_,?_,fill.count⟩,?_,?_⟩
   · intro r present
     simp only [readRegisters,List.mem_cons,List.mem_nil_iff,or_false] at present
     rcases present with rfl | rfl | rfl | rfl | rfl
     · rw [show t.reg 24 = _ from fill.infinityPointer]; exact infinity_valid c
     · rw [show t.reg 29 = _ from fill.doublePointer,show pointRegion (layout c.cpu).work = doubleRegion c.cpu from rfl,double_output_slice]
-      exact slice_valid _ _ _ c.stackValid (by change 1744 ≤ 2624; decide) (by decide)
+      exact slice_valid _ _ _ c.stackValid (by change 1184 ≤ 2064; decide) (by decide)
     · rw [show t.reg 28 = _ from fill.genericPointer,show (layout c.cpu).work+768#64 = genericBase (layout c.cpu) from rfl,generic_slice]
-      exact slice_valid _ _ _ c.stackValid (by change 2512 ≤ 2624; decide) (by decide)
+      exact slice_valid _ _ _ c.stackValid (by change 1952 ≤ 2064; decide) (by decide)
     · rw [show t.reg 9 = _ from first]; exact c.sourceValid false
     · rw [show t.reg 18 = _ from second]; exact c.sourceValid true
   · intro r present
@@ -64,11 +64,11 @@ private theorem select_resources {base : Addr} (c : Invocation base) {s t : CPU}
     simp only [readRegisters,List.mem_cons,List.mem_nil_iff,or_false] at present
     rcases present with rfl | rfl | rfl | rfl | rfl
     · rw [show t.reg 24 = _ from fill.infinityPointer,infinity_slice]
-      exact read_slice c.readStack 1744 288 (by decide) (by change 2032 ≤ 2624; decide)
+      exact read_slice c.readStack 1184 288 (by decide) (by change 1472 ≤ 2064; decide)
     · rw [show t.reg 29 = _ from fill.doublePointer,show pointRegion (layout c.cpu).work = doubleRegion c.cpu from rfl,double_output_slice]
-      exact read_slice c.readStack 1456 288 (by decide) (by change 1744 ≤ 2624; decide)
+      exact read_slice c.readStack 896 288 (by decide) (by change 1184 ≤ 2064; decide)
     · rw [show t.reg 28 = _ from fill.genericPointer,show (layout c.cpu).work+768#64 = genericBase (layout c.cpu) from rfl,generic_slice]
-      exact read_slice c.readStack 2224 288 (by decide) (by change 2512 ≤ 2624; decide)
+      exact read_slice c.readStack 1664 288 (by decide) (by change 1952 ≤ 2064; decide)
     · rw [show t.reg 9 = _ from first]; exact c.readSource false
     · rw [show t.reg 18 = _ from second]; exact c.readSource true
   · intro i

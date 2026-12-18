@@ -16,19 +16,19 @@ open Crypto.BlsG2Double.RISCV64 (read_slice write_slice)
 open Crypto.Baseline (Region)
 variable {base : Addr} {c : Invocation base} {s t : CPU}
 
-theorem frame_eq (s : CPU) : frame s = slice (stackRegion s) 3312 112 := by
+theorem frame_eq (s : CPU) : frame s = slice (stackRegion s) 2752 112 := by
   unfold frame slice stackRegion
   congr 1
   bv_omega
 
 theorem frame_valid (c : Invocation base) : (frame c.cpu).Valid := by
   rw [frame_eq]
-  exact slice_valid (stackRegion c.cpu) _ _ (c.destValid .stack) (by change 3312+112 ≤ 3424;decide) (by decide)
+  exact slice_valid (stackRegion c.cpu) _ _ (c.destValid .stack) (by change 2752+112 ≤ 2864;decide) (by decide)
 
 theorem frame_inside (c : Invocation base) (p : Addr) (hit : (frame c.cpu).Contains p) :
     (stackRegion c.cpu).Contains p := by
   rw [frame_eq] at hit
-  exact slice_inside (stackRegion c.cpu) _ _ (c.destValid .stack) (by change 3312+112 ≤ 3424;decide) (by decide) p hit
+  exact slice_inside (stackRegion c.cpu) _ _ (c.destValid .stack) (by change 2752+112 ≤ 2864;decide) (by decide) p hit
 
 attribute [local irreducible] writeWords
 def Saved (entry s : CPU) := ∀ p, (frame entry).Contains p → s.mem.cells p = (spill entry).cells p

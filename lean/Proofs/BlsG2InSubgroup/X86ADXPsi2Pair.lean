@@ -50,8 +50,8 @@ theorem psi2ADX_complete (mode : hasADX = true) (c : Caller (target base .psi2))
   refine ⟨⟨.psi2ADX mode (serial_original c path o),serial.platform,
     incl.permissions (full_accesses path o),?_⟩,serial.returns,serial.stack,serial.live,serial.regs,
     serial.point,serial.frame⟩
-  intro env tick m h
-  obtain ⟨mem,walk,same⟩ := Cofactor.schedule_full o path incl env tick m h
+  intro outer inc env tick m h
+  obtain ⟨mem,walk,same⟩ := Cofactor.schedule_full o path (incl.trans inc) env tick m h
   exact ⟨mem,.psi2ADX mode (Cofactor.original c walk),same⟩
 
 theorem psi2ADX_pair (mode : hasADX = true) (c d : Caller (target base .psi2))

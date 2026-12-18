@@ -194,9 +194,9 @@ theorem return_grants {base : Addr} (c : Invocation base) {s : CPU} (sp : s.reg 
       unfold cleared clearStatus imm
       rw [scalar_addi_two]
       simp [Crypto.RISCV64.reg_put, Crypto.RISCV64.reg_advance]
-    rw [sameSP,sp,show (layout c.cpu).work = (stackRegion c.cpu).base+1456#64 from congrArg Region.base (work_slice c.cpu),
-      BitVec.add_assoc,← show BitVec.ofNat 64 1456 = 1456#64 from rfl,← BitVec.ofNat_add]
-    exact c.readStack (1456+(1056 + 8 * i)) (by omega) (by change 1456 + (1056 + 8 * i) + 8 ≤ 2624; omega)
+    rw [sameSP,sp,show (layout c.cpu).work = (stackRegion c.cpu).base+896#64 from congrArg Region.base (work_slice c.cpu),
+      BitVec.add_assoc,← show BitVec.ofNat 64 896 = 896#64 from rfl,← BitVec.ofNat_add]
+    exact c.readStack (896+(1056 + 8 * i)) (by omega) (by change 896 + (1056 + 8 * i) + 8 ≤ 2064; omega)
   rw [split_release]
   change (((Crypto.AES128CTR.RISCV64.Op.core clearStatus).accesses s).drop 1).all (Access.permitted s.mem) = true ∧
     DataGrants (aesOps (reload ++ finish)) cleared

@@ -33,7 +33,7 @@ example {base} (c : Call base) :
     flagRegion s = ⟨s.readReg64 .x1, 8⟩ ∧ (s.readReg64 .x1).toNat % 8 = 0 ∧
     (flagRegion s).Valid ∧ (stack s).Disjoint (flagRegion s) ∧
     (flagRegion s).Disjoint (pointRegion (s.readReg64 .x0)) ∧
-    stack s = ⟨s.sp - 4032#64, 4032⟩ ∧ specification.stepBound c = 10379046 := by
+    stack s = ⟨s.sp - 3488#64, 3488⟩ ∧ specification.stepBound c = 10379046 := by
   exact ⟨c.invocation.pc,rfl,c.invocation.layout.s,rfl,c.invocation.flagAligned,c.invocation.flagValid,c.invocation.flagApart,
     fun p h => c.invocation.separate p (.inr h.1) (.inr (.inr h.2)),rfl,rfl⟩
 
@@ -75,7 +75,7 @@ example {base} (c : Resources base) :
     flagRegion c.cpu = ⟨c.cpu.reg 11#5, 8⟩ ∧ (c.cpu.reg 11#5).toNat % 8 = 0 ∧
     (flagRegion c.cpu).Valid ∧ (stack c.cpu).Disjoint (flagRegion c.cpu) ∧
     (flagRegion c.cpu).Disjoint (pointRegion (c.cpu.reg 10#5)) ∧
-    stack c.cpu = ⟨c.cpu.reg 2#5 - 4048#64, 4048⟩ ∧ specification.stepBound c = 23863002 := by
+    stack c.cpu = ⟨c.cpu.reg 2#5 - 3488#64, 3488⟩ ∧ specification.stepBound c = 23863002 := by
   exact ⟨c.pc,rfl,c.layout.s,rfl,c.flagAligned,c.flagValid,c.flagApart,
     fun p h => c.separate p (.inr h.1) (.inr (.inr h.2)),rfl,rfl⟩
 
@@ -129,7 +129,7 @@ example {base} (c : Resources base) :
     flagRegion c.cpu = ⟨c.cpu.regs.get .rsi, 8⟩ ∧ (c.cpu.regs.get .rsi).toNat % 8 = 0 ∧
     (flagRegion c.cpu).Valid ∧ (stack c.cpu).Disjoint (flagRegion c.cpu) ∧
     (flagRegion c.cpu).Disjoint (pointRegion (c.cpu.regs.get .rdi)) ∧
-    stack c.cpu = ⟨c.cpu.regs.get .rsp - 4088#64, 4088⟩ ∧ entryLink c.cpu = ⟨c.cpu.regs.get .rsp, 8⟩ := by
+    stack c.cpu = ⟨c.cpu.regs.get .rsp - 3608#64, 3608⟩ ∧ entryLink c.cpu = ⟨c.cpu.regs.get .rsp, 8⟩ := by
   exact ⟨c.pc,rfl,c.layout.s,rfl,c.flagAligned,c.flagValid,c.flagApart,
     fun p h => c.separate p (.inr h.1) (.inr (.inr (.inr h.2))),rfl,rfl⟩
 

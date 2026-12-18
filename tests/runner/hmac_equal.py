@@ -7854,8 +7854,8 @@ def manifest(root, proof=HMAC):
         if claims != proof.claims or scope["expected_statement"] != "tests/runner/lean/ExpectedBlsG2InSubgroupStandard.lean":
             raise ValueError("G2 subgroup membership registration differs")
         budgets = {target: (detail["step_bound"], detail["stack_bytes"]) for target, detail in scope["targets"].items()}
-        if budgets != {target: ((10379046, 4032) if "arm64" in target else (23863002, 4048)
-                               if "riscv64" in target else (11595677, 4096) if target.endswith("-sha") else (15888935, 4096))
+        if budgets != {target: ((10379046, 3488) if "arm64" in target else (23863002, 3488)
+                               if "riscv64" in target else (11595677, 3616) if target.endswith("-sha") else (15888935, 3616))
                        for target in claims}:
             raise ValueError("G2 subgroup membership resource budgets differ")
         reference = scope["reference"]
@@ -7890,8 +7890,8 @@ def manifest(root, proof=HMAC):
         if claims != proof.claims or scope["expected_statement"] != "tests/runner/lean/ExpectedBlsClearCofactorStandard.lean":
             raise ValueError("G2 cofactor clearing registration differs")
         budgets = {target: (detail["step_bound"], detail["stack_bytes"]) for target, detail in scope["targets"].items()}
-        if budgets != {target: ((20855353, 3456) if "arm64" in target else (47950781, 3536)
-                               if "riscv64" in target else (23298045, 3232) if target.endswith("-sha") else (31926519, 3232))
+        if budgets != {target: ((20855353, 2912) if "arm64" in target else (47950781, 2976)
+                               if "riscv64" in target else (23298045, 2752) if target.endswith("-sha") else (31926519, 2752))
                        for target in claims}:
             raise ValueError("G2 cofactor clearing resource budgets differ")
         reference = scope["reference"]
@@ -7908,8 +7908,8 @@ def manifest(root, proof=HMAC):
         if claims != proof.claims or scope["expected_statement"] != "tests/runner/lean/ExpectedBlsG2MulNegXStandard.lean":
             raise ValueError("G2 signed-parameter multiplication registration differs")
         budgets = {target: (detail["step_bound"], detail["stack_bytes"]) for target, detail in scope["targets"].items()}
-        if budgets != {target: ((10108995, 3360) if "arm64" in target else (23271364, 3424)
-                               if "riscv64" in target else (11051498, 3168) if target.endswith("-sha") else (15326996, 3168))
+        if budgets != {target: ((10108995, 2816) if "arm64" in target else (23271364, 2864)
+                               if "riscv64" in target else (11051498, 2688) if target.endswith("-sha") else (15326996, 2688))
                        for target in claims}:
             raise ValueError("G2 signed-parameter multiplication resource budgets differ")
         reference = scope["reference"]
@@ -7926,8 +7926,8 @@ def manifest(root, proof=HMAC):
         if claims != proof.claims or scope["expected_statement"] != "tests/runner/lean/ExpectedBlsG2MulStandard.lean":
             raise ValueError("G2 scalar multiplication registration differs")
         budgets = {target: (detail["step_bound"], detail["stack_bytes"]) for target, detail in scope["targets"].items()}
-        if budgets != {target: ((10108866, 3264) if "arm64" in target else (23270969, 3312)
-                               if "riscv64" in target else (11051258, 3104) if target.endswith("-sha") else (15326756, 3104))
+        if budgets != {target: ((10108866, 2720) if "arm64" in target else (23270969, 2752)
+                               if "riscv64" in target else (11051258, 2624) if target.endswith("-sha") else (15326756, 2624))
                        for target in claims}:
             raise ValueError("G2 scalar multiplication resource budgets differ")
         reference = scope["reference"]
@@ -7944,8 +7944,8 @@ def manifest(root, proof=HMAC):
         if claims != proof.claims or scope["expected_statement"] != "tests/runner/lean/ExpectedBlsG2AddStandard.lean":
             raise ValueError("G2 addition registration differs")
         budgets = {target: (detail["step_bound"], detail["stack_bytes"]) for target, detail in scope["targets"].items()}
-        if budgets != {target: ((29801, 2592) if "arm64" in target else (69430, 2624)
-                               if "riscv64" in target else (33090, 2464) if target.endswith("-sha") else (46188, 2464))
+        if budgets != {target: ((29801, 2048) if "arm64" in target else (69430, 2064)
+                               if "riscv64" in target else (33090, 1984) if target.endswith("-sha") else (46188, 1984))
                        for target in claims}:
             raise ValueError("G2 addition resource budgets differ")
         reference = scope["reference"]

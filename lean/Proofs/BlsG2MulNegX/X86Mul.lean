@@ -50,20 +50,20 @@ theorem mul_addr {a b : Cpu} (rip : a.rip = b.rip) (i : BlsG2Mul.Standard.X86_64
 namespace MulReady
 
 theorem stack (h : MulReady c s) :
-    BlsG2Mul.Standard.X86_64.stackRegion s = slice (stackRegion c.cpu) 0 3096 := by
-  change Region.mk (s.regs.get .rsp-3096#64) 3096 =
-    Region.mk (c.cpu.regs.get .rsp-3160#64+0#64) 3096
+    BlsG2Mul.Standard.X86_64.stackRegion s = slice (stackRegion c.cpu) 0 2616 := by
+  change Region.mk (s.regs.get .rsp-2616#64) 2616 =
+    Region.mk (c.cpu.regs.get .rsp-2680#64+0#64) 2616
   rw [h.sp,activeStack,BitVec.sub_sub,BitVec.sub_sub,BitVec.add_zero];rfl
 
 theorem inside (h : MulReady c s) (p : Val) (hit : (BlsG2Mul.Standard.X86_64.stackRegion s).Contains p) :
     (stackRegion c.cpu).Contains p := by
   rw [h.stack] at hit
-  exact slice_inside _ 0 3096 (c.destValid .stack) (by change _ ≤ 3160;decide) (by decide) p hit
+  exact slice_inside _ 0 2616 (c.destValid .stack) (by change _ ≤ 2680;decide) (by decide) p hit
 
 theorem away (h : MulReady c s) : (BlsG2Mul.Standard.X86_64.stackRegion s).Disjoint (entrySaved c.cpu) := by
   rw [h.stack,saved_eq]
-  exact slices_disjoint _ 0 3096 3112 48 (c.destValid .stack) (by decide)
-    (by change _ ≤ 3160;decide) (by decide) (by decide)
+  exact slices_disjoint _ 0 2616 2632 48 (c.destValid .stack) (by decide)
+    (by change _ ≤ 2680;decide) (by decide) (by decide)
 
 def resources (h : MulReady c s) : BlsG2Mul.Standard.X86_64.Resources (mulBase base) := by
   have anchor : s.rip = (mulAnchor c.cpu).rip := by simp only [h.pc,mulAnchor,c.pc]
@@ -88,12 +88,12 @@ def resources (h : MulReady c s) : BlsG2Mul.Standard.X86_64.Resources (mulBase b
     code := fun i => by rw [addr];exact h.toCurrent.images (.child i)
     executeCode := fun i => by rw [addr];exact c.executeCode (.child i)
     codeExtent := fun i => by rw [loc];exact c.codeExtent (.child i)
-    stackValid := by rw [h.stack];exact slice_valid _ _ _ (c.destValid .stack) (by change _ ≤ 3160;decide) (by decide)
+    stackValid := by rw [h.stack];exact slice_valid _ _ _ (c.destValid .stack) (by change _ ≤ 2680;decide) (by decide)
     linkValid := by rw [link];exact c.link_valid
     stackLink := by
       rw [link,h.stack]
-      exact slices_disjoint _ 0 3096 3096 8 (c.destValid .stack) (by decide)
-        (by change _ ≤ 3160;decide) (by decide) (by decide)
+      exact slices_disjoint _ 0 2616 2616 8 (c.destValid .stack) (by decide)
+        (by change _ ≤ 2680;decide) (by decide) (by decide)
     sourceValid := by rw [h.src];exact c.sourceValid .point
     outputValid := by rw [h.dst];exact c.destValid .pos
     poolValid := c.sourceValid (.arithmetic .multiply)

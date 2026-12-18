@@ -37,7 +37,7 @@ example {base} (c : Call base) :
     (pointRegion (neg s)).Disjoint (pointRegion (point s)) ∧
     (pointRegion (pos s)).Disjoint (pointRegion (neg s)) ∧
     (Crypto.P256.ModAdd.ARM64.readLimbs s.mem (parameter base)).value = EthLib.Cryptography.Bls.blsX ∧
-    stackRegion s = ⟨s.sp - 3360#64, 3360⟩ ∧ specification.stepBound c = 10108995 :=
+    stackRegion s = ⟨s.sp - 2816#64, 2816⟩ ∧ specification.stepBound c = 10108995 :=
   ⟨c.invocation.pc, c.invocation.pc, rfl, c.invocation.alignedSource, rfl, c.invocation.alignedPos, rfl, c.invocation.alignedNeg,
     c.invocation.immutable .pos .point, c.invocation.immutable .neg .point,
     c.invocation.disjoint .pos .neg (by decide), c.invocation.parameterMatches, rfl, rfl⟩
@@ -86,7 +86,7 @@ example {base} (c : Resources base) :
     (pointRegion (neg c.cpu)).Disjoint (pointRegion (point c.cpu)) ∧
     (pointRegion (pos c.cpu)).Disjoint (pointRegion (neg c.cpu)) ∧
     (Crypto.P256.ModAdd.RISCV64.readLimbs c.cpu.mem (parameter c.cpu)).value = EthLib.Cryptography.Bls.blsX ∧
-    stackRegion c.cpu = ⟨c.cpu.reg 2#5 - 3424#64, 3424⟩ ∧ specification.stepBound c = 23271364 :=
+    stackRegion c.cpu = ⟨c.cpu.reg 2#5 - 2864#64, 2864⟩ ∧ specification.stepBound c = 23271364 :=
   ⟨c.pc, c.pc, rfl, c.sourceAligned, rfl, c.posAligned, rfl, c.negAligned,
     c.immutable .pos .point, c.immutable .neg .point,
     c.disjoint .pos .neg (by decide), c.parameterMatches, rfl, rfl⟩
@@ -146,7 +146,7 @@ example {base} (c : Call base) :
     (pointRegion (neg c.cpu)).Disjoint (pointRegion (point c.cpu)) ∧
     (pointRegion (pos c.cpu)).Disjoint (pointRegion (neg c.cpu)) ∧
     (Crypto.P256.ModAdd.ARM64.readLimbs (byteView c.cpu.mem) (parameter base)).value = EthLib.Cryptography.Bls.blsX ∧
-    stackRegion c.cpu = ⟨c.cpu.regs.get .rsp - 3160#64, 3160⟩ ∧ entryLink c.cpu = ⟨c.cpu.regs.get .rsp, 8⟩ :=
+    stackRegion c.cpu = ⟨c.cpu.regs.get .rsp - 2680#64, 2680⟩ ∧ entryLink c.cpu = ⟨c.cpu.regs.get .rsp, 8⟩ :=
   ⟨c.pc, c.pc, rfl, c.alignedSource, rfl, c.alignedPos, rfl, c.alignedNeg,
     c.immutable .pos .point, c.immutable .neg .point,
     c.disjoint .pos .neg (by decide), c.parameterMatches, rfl, rfl⟩

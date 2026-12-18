@@ -50,7 +50,7 @@ theorem MulEntry.placement (h : MulEntry c s) :
     exact h.placed.even (.mul r)
 
 theorem MulEntry.stack (h : MulEntry c s) :
-    BlsG2Mul.Standard.RISCV64.stackRegion s = slice (stackRegion c.cpu) 0 3312 := by
+    BlsG2Mul.Standard.RISCV64.stackRegion s = slice (stackRegion c.cpu) 0 2752 := by
   unfold BlsG2Mul.Standard.RISCV64.stackRegion
   rw [h.sp]
   unfold stackRegion frame slice

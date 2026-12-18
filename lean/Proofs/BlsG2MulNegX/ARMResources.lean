@@ -24,7 +24,7 @@ def point (s : State) := s.readReg64 .x0
 def pos (s : State) := s.readReg64 .x1
 def neg (s : State) := s.readReg64 .x2
 def parameter (base : Word) := base + BitVec.ofInt 64 arm64ParameterDelta
-def stackRegion (s : State) : Region := ⟨s.sp-3360#64,3360⟩
+def stackRegion (s : State) : Region := ⟨s.sp-2816#64,2816⟩
 def frame (s : State) : Region := ⟨s.sp-96#64,96⟩
 def imageAt (base : Word) (i : Image) := i.program base
 

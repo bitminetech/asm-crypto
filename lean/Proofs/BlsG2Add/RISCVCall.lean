@@ -83,14 +83,14 @@ private theorem point_read_same {m n : Memory} {src : Addr} (valid : (pointRegio
 
 private theorem keep_double_tail {base : Addr} (c : Invocation base) {core out : CPU} {events : List (List Access)}
     (double : DoubleHandoff c core (enteredDouble core) out events) {off count : Nat}
-    (past : 1744 ≤ off) (fits : off+count ≤ 2624) (positive : 0 < count)
+    (past : 1184 ≤ off) (fits : off+count ≤ 2064) (positive : 0 < count)
     (p : Addr) (hit : (slice (stackRegion c.cpu) off count).Contains p) : out.mem.cells p = core.mem.cells p := by
   have awayStack : ¬(BlsG2Double.RISCV64.stackRegion (enteredDouble core)).Contains p := by
     rw [double_stack double.callee]
-    exact fun bad => slices_disjoint _ 560 896 off count c.stackValid (by omega) fits (by decide) positive p ⟨bad,hit⟩
+    exact fun bad => slices_disjoint _ 0 896 off count c.stackValid (by omega) fits (by decide) positive p ⟨bad,hit⟩
   have awayDst : ¬(doubleRegion c.cpu).Contains p := by
     rw [double_output_slice]
-    exact fun bad => slices_disjoint _ 1456 288 off count c.stackValid past fits (by decide) positive p ⟨bad,hit⟩
+    exact fun bad => slices_disjoint _ 896 288 off count c.stackValid past fits (by decide) positive p ⟨bad,hit⟩
   exact (double.point.outside p awayStack awayDst).trans
     (congrArg (fun m : Memory => m.cells p) double.entryMemory)
 
@@ -109,10 +109,10 @@ theorem native_call {base : Addr} (c : Invocation base) :
       doubled.mem.cells p = c.cpu.mem.cells p := by
     have awayStack : ¬(BlsG2Double.RISCV64.stackRegion (enteredDouble core)).Contains p := by
       rw [double_stack double.callee]
-      exact fun bad => away (slice_inside _ _ _ c.stackValid (by change 1456 ≤ 2624; decide) (by decide) p bad)
+      exact fun bad => away (slice_inside _ _ _ c.stackValid (by change 896 ≤ 2064; decide) (by decide) p bad)
     have awayDst : ¬(doubleRegion c.cpu).Contains p := by
       rw [double_output_slice]
-      exact fun bad => away (slice_inside _ _ _ c.stackValid (by change 1744 ≤ 2624; decide) (by decide) p bad)
+      exact fun bad => away (slice_inside _ _ _ c.stackValid (by change 1184 ≤ 2064; decide) (by decide) p bad)
     exact (double.point.outside p awayStack awayDst).trans
       ((congrArg (fun m : Memory => m.cells p) double.entryMemory).trans (computed.outside p away))
   have earlyOutside (p : Addr) (away : ¬(stackRegion c.cpu).Contains p) : early.mem.cells p = c.cpu.mem.cells p :=
@@ -139,37 +139,37 @@ theorem native_call {base : Addr} (c : Invocation base) :
       fun bad => c.stackOutput p ⟨saved_inside c p hit,bad⟩
     have awayFill : ¬(pointRegion (infinityAddr c.cpu)).Contains p := by
       rw [infinity_slice]
-      exact fun bad => slices_disjoint _ 1744 288 2512 112 c.stackValid
-        (by decide) (by change 2624 ≤ 2624; decide) (by decide) (by decide) p ⟨bad,hit⟩
+      exact fun bad => slices_disjoint _ 1184 288 1952 112 c.stackValid
+        (by decide) (by change 2064 ≤ 2064; decide) (by decide) (by decide) p ⟨bad,hit⟩
     exact (selected.outside p awayOut).trans ((fill.outside p awayFill).trans
       ((congrArg (fun m : Memory => m.cells p) tag.memory).trans
-        ((keep_double_tail c double (by decide) (by change 2624 ≤ 2624; decide) (by decide) p hit).trans (computed.saved p hit))))
+        ((keep_double_tail c double (by decide) (by change 2064 ≤ 2064; decide) (by decide) p hit).trans (computed.saved p hit))))
   obtain ⟨returned,outMemory,status⟩ := return_facts c selected.stack keepSaved
   have returnRun : Path c.cpu preReturn (observations (aesOps release) preReturn) out :=
     fragment_path (selectRun.keeps_placed fill.ready.placed) selected.pc exact_local_sites.2.2.2.2.2.2.2.2.2.2
       (return_grants c selected.stack (fun a h => selectRun.keeps_grant a (fill.ready.grants a h)))
   have generic : pointValue toSelect.mem (genericBase (layout c.cpu)) = genericPoint c.cpu := by
     rw [← computed.generic]
-    have region := slice_valid (stackRegion c.cpu) 2224 288 c.stackValid (by change 2512 ≤ 2624; decide) (by decide)
+    have region := slice_valid (stackRegion c.cpu) 1664 288 c.stackValid (by change 1952 ≤ 2064; decide) (by decide)
     apply memory_point_agrees (generic_slice c.cpu ▸ region)
     intro p hit
     have apart : ¬(pointRegion (infinityAddr c.cpu)).Contains p := by
       rw [infinity_slice]
-      exact fun bad => slices_disjoint _ 1744 288 2224 288 c.stackValid (by decide)
-        (by change 2512 ≤ 2624; decide) (by decide) (by decide) p ⟨bad,generic_slice c.cpu ▸ hit⟩
+      exact fun bad => slices_disjoint _ 1184 288 1664 288 c.stackValid (by decide)
+        (by change 1952 ≤ 2064; decide) (by decide) (by decide) p ⟨bad,generic_slice c.cpu ▸ hit⟩
     exact (fill.outside p apart).trans ((congrArg (fun m : Memory => m.cells p) tag.memory).trans
-      (keep_double_tail c double (by decide) (by change 2512 ≤ 2624; decide) (by decide) p (generic_slice c.cpu ▸ hit)))
+      (keep_double_tail c double (by decide) (by change 1952 ≤ 2064; decide) (by decide) p (generic_slice c.cpu ▸ hit)))
   have doubledPoint : pointValue toSelect.mem (layout c.cpu).work =
       BlsG2Double.reference (initialPoint c.cpu false) := by
-    have region := slice_valid (stackRegion c.cpu) 1456 288 c.stackValid (by change 1744 ≤ 2624; decide) (by decide)
+    have region := slice_valid (stackRegion c.cpu) 896 288 c.stackValid (by change 1184 ≤ 2064; decide) (by decide)
     have stable : pointValue toSelect.mem (layout c.cpu).work = pointValue doubled.mem (layout c.cpu).work := by
       have validDouble : (doubleRegion c.cpu).Valid := (double_output_slice c.cpu).symm ▸ region
       apply memory_point_agrees validDouble
       intro p hit
       have apart : ¬(pointRegion (infinityAddr c.cpu)).Contains p := by
         rw [infinity_slice]
-        exact fun bad => slices_disjoint _ 1456 288 1744 288 c.stackValid (by decide)
-          (by change 2032 ≤ 2624; decide) (by decide) (by decide) p ⟨double_output_slice c.cpu ▸ hit,bad⟩
+        exact fun bad => slices_disjoint _ 896 288 1184 288 c.stackValid (by decide)
+          (by change 1472 ≤ 2064; decide) (by decide) (by decide) p ⟨double_output_slice c.cpu ▸ hit,bad⟩
       exact (fill.outside p apart).trans (congrArg (fun m : Memory => m.cells p) tag.memory)
     rw [stable,double.point.result,double.entryMemory]
     apply congrArg BlsG2Double.reference

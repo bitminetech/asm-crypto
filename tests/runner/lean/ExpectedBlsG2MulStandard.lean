@@ -37,7 +37,7 @@ example {base} (c : Call base) :
     pointRegion (output s) = ⟨s.readReg64 .x2, 288⟩ ∧ (s.readReg64 .x2).toNat % 8 = 0 ∧
     (pointRegion (output s)).Disjoint (pointRegion (point s)) ∧
     (pointRegion (output s)).Disjoint (scalarRegion s) ∧
-    stackRegion s = ⟨s.sp - 3264#64, 3264⟩ ∧ specification.stepBound c = 10108866 :=
+    stackRegion s = ⟨s.sp - 2720#64, 2720⟩ ∧ specification.stepBound c = 10108866 :=
   ⟨c.invocation.pc, c.invocation.pc, rfl, c.invocation.alignedSource, rfl, c.invocation.alignedScalar, rfl, c.invocation.alignedOutput, c.invocation.disjoint, c.invocation.outScalar, rfl, rfl⟩
 
 example {base} (c : Call base) (out : Arm64.State) (result : specification.result c out) :
@@ -80,7 +80,7 @@ example {base} (c : Resources base) :
     pointRegion (output c.cpu) = ⟨c.cpu.reg 12#5, 288⟩ ∧ (c.cpu.reg 12#5).toNat % 8 = 0 ∧
     (pointRegion (output c.cpu)).Disjoint (pointRegion (point c.cpu)) ∧
     (pointRegion (output c.cpu)).Disjoint (scalarRegion c.cpu) ∧
-    stackRegion c.cpu = ⟨c.cpu.reg 2#5 - 3312#64, 3312⟩ ∧ specification.stepBound c = 23270969 :=
+    stackRegion c.cpu = ⟨c.cpu.reg 2#5 - 2752#64, 2752⟩ ∧ specification.stepBound c = 23270969 :=
   ⟨c.pc, c.pc, rfl, c.sourceAligned, rfl, c.scalarAligned, rfl, c.outputAligned, c.disjoint, c.outScalar, rfl, rfl⟩
 
 example {base} (c : Resources base) (env : c.Environment) :
@@ -134,7 +134,7 @@ example {base} (c : Call base) :
     pointRegion (output c.cpu) = ⟨c.cpu.regs.get .rdx, 288⟩ ∧ (c.cpu.regs.get .rdx).toNat % 8 = 0 ∧
     (pointRegion (output c.cpu)).Disjoint (pointRegion (point c.cpu)) ∧
     (pointRegion (output c.cpu)).Disjoint (scalarRegion c.cpu) ∧
-    stackRegion c.cpu = ⟨c.cpu.regs.get .rsp - 3096#64, 3096⟩ ∧ linkRegion c.cpu = ⟨c.cpu.regs.get .rsp, 8⟩ :=
+    stackRegion c.cpu = ⟨c.cpu.regs.get .rsp - 2616#64, 2616⟩ ∧ linkRegion c.cpu = ⟨c.cpu.regs.get .rsp, 8⟩ :=
   ⟨c.pc, c.pc, rfl, c.alignedSource, rfl, c.alignedScalar, rfl, c.alignedOutput, c.disjoint, c.outScalar, rfl, rfl⟩
 
 example {base} (c : Call base) (out : Cpu) (result : specification.result c out) :

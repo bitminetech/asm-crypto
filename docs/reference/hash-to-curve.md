@@ -634,7 +634,7 @@ crypto_bls_g2_mul_neg_x(point, positive, result) -> status
 ### Limits
 
 - Stack of its own: 64 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
-- Including callees, the stack bounds are 3168 bytes on x86-64, 3360 bytes on ARM64 and 3424 bytes on RISC-V.
+- Including callees, the stack bounds are 2688 bytes on x86-64, 2816 bytes on ARM64 and 2864 bytes on RISC-V.
 - The modeled instruction bounds are 15,326,996 on baseline x86-64, 11,051,498 on accelerated x86-64, 10,108,995 on ARM64 and 23,271,364 on RISC-V.
 
 ### ABI
@@ -690,7 +690,7 @@ crypto_bls_clear_cofactor(point, work, result) -> status
 ### Limits
 
 - Stack of its own: 64 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
-- Including callees, the stack bounds are 3232 bytes on x86-64, 3456 bytes on ARM64 and 3536 bytes on RISC-V.
+- Including callees, the stack bounds are 2752 bytes on x86-64, 2912 bytes on ARM64 and 2976 bytes on RISC-V.
 - The modeled instruction bounds are 31,926,519 on baseline x86-64, 23,298,045 on accelerated x86-64, 20,855,353 on ARM64 and 47,950,781 on RISC-V.
 
 ### ABI

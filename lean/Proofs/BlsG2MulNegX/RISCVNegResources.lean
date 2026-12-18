@@ -37,7 +37,7 @@ def negImage : BlsG2Neg.RISCV64.Image → FullImage
 theorem image_eq (entry : CPU) (i : BlsG2Neg.RISCV64.Image) :
     imageRegion (negBase entry.pc) i = extent entry (negImage i) := by cases i <;> rfl
 
-theorem NegEntry.stack (h : NegEntry c s) : frameRegion s = slice (stackRegion c.cpu) 3088 224 := by
+theorem NegEntry.stack (h : NegEntry c s) : frameRegion s = slice (stackRegion c.cpu) 2528 224 := by
   unfold frameRegion
   rw [h.sp]
   unfold frame stackRegion slice
@@ -47,8 +47,8 @@ theorem NegEntry.stack (h : NegEntry c s) : frameRegion s = slice (stackRegion c
 theorem NegEntry.inside (h : NegEntry c s) (p : Addr) (hit : (frameRegion s).Contains p) :
     (stackRegion c.cpu).Contains p := by
   rw [h.stack] at hit
-  exact slice_inside (stackRegion c.cpu) 3088 224 (c.destValid .stack)
-    (by change 3088+224 ≤ 3424;decide) (by decide) p hit
+  exact slice_inside (stackRegion c.cpu) 2528 224 (c.destValid .stack)
+    (by change 2528+224 ≤ 2864;decide) (by decide) p hit
 
 theorem NegEntry.away (h : NegEntry c s) (p : Addr)
     (hit : (BlsG2Neg.RISCV64.scope (negBase c.cpu.pc) s).exclusive p) :
@@ -73,11 +73,11 @@ theorem NegEntry.separate (h : NegEntry c s) (p : Addr)
       (fun b => c.disjoint .stack .pos (by decide) p ⟨b,input⟩)
 
 theorem frame_room (c : Invocation base) : 224 ≤ (frame c.cpu).base.toNat := by
-  have valid : (c.cpu.reg 2 - 3424#64).toNat + 3424 ≤ 2^64 := c.destValid .stack
+  have valid : (c.cpu.reg 2 - 2864#64).toNat + 2864 ≤ 2^64 := c.destValid .stack
   rw [frame_eq]
-  change 224 ≤ (c.cpu.reg 2 - 3424#64 + 3312#64).toNat
+  change 224 ≤ (c.cpu.reg 2 - 2864#64 + 2752#64).toNat
   rw [BitVec.toNat_add]
-  change 224 ≤ ((c.cpu.reg 2 - 3424#64).toNat + 3312) % 2^64
+  change 224 ≤ ((c.cpu.reg 2 - 2864#64).toNat + 2752) % 2^64
   omega
 
 def neg_resources (c : Invocation base) (h : NegEntry c s) : AmbientInvocation (negBase c.cpu.pc) where
@@ -99,8 +99,8 @@ def neg_resources (c : Invocation base) (h : NegEntry c s) : AmbientInvocation (
   outputExtent := by rw [h.dst];exact c.destValid .neg
   frameExtent := by
     rw [h.stack]
-    exact slice_valid (stackRegion c.cpu) 3088 224 (c.destValid .stack)
-      (by change 3088+224 ≤ 3424;decide) (by decide)
+    exact slice_valid (stackRegion c.cpu) 2528 224 (c.destValid .stack)
+      (by change 2528+224 ≤ 2864;decide) (by decide)
   imageExtent := fun i => by rw [image_eq];exact c.codeValid _
   poolExtent := c.sourceValid .negModulus
   point := by rw [h.src];exact neg_input h.positiveValue

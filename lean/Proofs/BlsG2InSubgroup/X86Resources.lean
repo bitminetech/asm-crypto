@@ -38,8 +38,8 @@ open Crypto.ARM64.Imported (caller_region_contains_offset)
 open Crypto.HMACSHA256.X86_64 (pushedMemory savedBase)
 
 def flagRegion (s : Cpu) : Region := ⟨s.regs.get .rsi,8⟩
-def stack (s : Cpu) := stackRegion (s.regs.get .rsp) 4088
-def childLink (s : Cpu) := slice (stack s) 3160 8
+def stack (s : Cpu) := stackRegion (s.regs.get .rsp) 3608
+def childLink (s : Cpu) := slice (stack s) 2680 8
 def slot (s : Cpu) (i : Slot) := pointRegion (loc s i)
 def inputPoint (s : Cpu) := decode (readPoint (byteView s.mem) (loc s .input))
 def image (base : Val) : Region := ⟨base,byteLength instructions⟩
@@ -57,12 +57,12 @@ structure Resources (base : Val) where
   live : cpu.ms = none
   aligned : (cpu.regs.get .rsp).toNat % 16 = 8
   layout : Buffers (cpu.regs.get .rdi) (activeStack cpu + 288#64) (activeStack cpu)
-  available : 4088 ≤ (cpu.regs.get .rsp).toNat
+  available : 3608 ≤ (cpu.regs.get .rsp).toNat
   flagValid : (flagRegion cpu).Valid
   flagAligned : (cpu.regs.get .rsi).toNat % 8 = 0
   flagApart : (stack cpu).Disjoint (flagRegion cpu)
   inStack : ∀ i, i ≠ .input → ∀ p, (slot cpu i).Contains p → (stack cpu).Contains p
-  childApart : ∀ k i, (slice (stack cpu) (3160 - usage k) (usage k)).Disjoint (slot cpu i)
+  childApart : ∀ k i, (slice (stack cpu) (2680 - usage k) (usage k)).Disjoint (slot cpu i)
   linkApart : ∀ i, (childLink cpu).Disjoint (slot cpu i)
   savedApart : ∀ i, (entrySaved cpu).Disjoint (slot cpu i)
   linkValid : (entryLink cpu).Valid

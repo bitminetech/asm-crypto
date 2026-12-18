@@ -25,9 +25,9 @@ structure AddReady (c : Invocation base) (s : Cpu) (src dst : Slot) (q r : G2) e
   y : Holds (byteView s.mem) (Slot.selected.addr c.cpu) r
 
 theorem Nested.addStack (h : Nested c s) :
-    BlsG2Add.X86_64.stackRegion s = slice (childStack c.cpu) 0 2456 := by
-  change Region.mk (s.regs.get .rsp - 2456#64) 2456 =
-    Region.mk (c.cpu.regs.get .rsp - 3096#64 + 0#64 + 0#64) 2456
+    BlsG2Add.X86_64.stackRegion s = slice (childStack c.cpu) 0 1976 := by
+  change Region.mk (s.regs.get .rsp - 1976#64) 1976 =
+    Region.mk (c.cpu.regs.get .rsp - 2616#64 + 0#64 + 0#64) 1976
   rw [h.sp,work]
   congr 1
   bv_omega
@@ -35,7 +35,7 @@ theorem Nested.addStack (h : Nested c s) :
 theorem Nested.addInside (h : Nested c s) (p : Val) (hit : (BlsG2Add.X86_64.stackRegion s).Contains p) :
     (childStack c.cpu).Contains p := by
   rw [h.addStack] at hit
-  exact slice_inside _ _ _ c.childStack_valid (by change _ ≤ 2464; decide) (by decide) p hit
+  exact slice_inside _ _ _ c.childStack_valid (by change _ ≤ 1984; decide) (by decide) p hit
 
 def AddReady.resources (h : AddReady c s src dst q r) : BlsG2Add.X86_64.Resources (addBase base) := by
   let input (b : Bool) := if b then Slot.selected else src
@@ -69,11 +69,11 @@ def AddReady.resources (h : AddReady c s src dst q r) : BlsG2Add.X86_64.Resource
     codeExtent := fun i => by rw [loc]; exact c.codeExtent (.child i)
     stackValid := by
       rw [h.toNested.addStack]
-      exact slice_valid _ _ _ c.childStack_valid (by change _ ≤ 2464; decide) (by decide)
+      exact slice_valid _ _ _ c.childStack_valid (by change _ ≤ 1984; decide) (by decide)
     linkValid := by rw [link]; exact c.childLink_valid
     stackLink := by
       rw [link,h.toNested.addStack,link_slice]
-      exact slices_disjoint _ 0 2456 2456 8 c.childStack_valid (by decide) (by change _ ≤ 2464; decide) (by decide) (by decide)
+      exact slices_disjoint _ 0 1976 1976 8 c.childStack_valid (by decide) (by change _ ≤ 1984; decide) (by decide) (by decide)
     readLink := by
       rw [link]
       exact fun p hit => c.readStack p (c.childStack_inside p (c.childLink_inside p hit))

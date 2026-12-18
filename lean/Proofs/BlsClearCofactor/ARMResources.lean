@@ -20,7 +20,7 @@ open Crypto.HMACSHA256.ARM64 (ScopedPermissions)
 open Crypto.BlsFp12Conjugate (slice slice_valid slice_inside slices_disjoint)
 
 def loc (s : State) := locations (s.readReg64 .x0) (s.readReg64 .x1) (s.readReg64 .x2)
-def stack (s : State) := stackRegion s.sp 3456
+def stack (s : State) := stackRegion s.sp 2912
 def frame (s : State) := stackRegion s.sp 96
 def slot (s : State) (i : Slot) := pointRegion (loc s i)
 def inputPoint (s : State) := decode (readPoint s.mem (loc s .input))
@@ -37,7 +37,7 @@ structure Resources (base : Word) where
   alignedBase : base.toNat % 8 = 0
   alignedReturn : (cpu.readReg64 .lr).toNat % 4 = 0
   layout : Buffers (cpu.readReg64 .x0) (cpu.readReg64 .x1) (cpu.readReg64 .x2)
-  available : 3456 ≤ cpu.sp.toNat
+  available : 2912 ≤ cpu.sp.toNat
   stackApart : ∀ i, (stack cpu).Disjoint (slot cpu i)
   code : ∀ i, (imageAt base i).CodeLoaded cpu.mem
   codeValid : ∀ i, (imageRegion base i).Valid
@@ -97,16 +97,16 @@ theorem stack_valid : (stack c.cpu).Valid :=
   Crypto.HMACSHA256.stackRegion_valid _ _ c.available
 
 theorem frame_valid : (frame c.cpu).Valid :=
-  Crypto.HMACSHA256.stackRegion_valid _ _ (Nat.le_trans (by decide : 96 ≤ 3456) c.available)
+  Crypto.HMACSHA256.stackRegion_valid _ _ (Nat.le_trans (by decide : 96 ≤ 2912) c.available)
 
-theorem frame_eq : frame c.cpu = slice (stack c.cpu) 3360 96 := by
-  change Region.mk (c.cpu.sp-96#64) 96 = Region.mk (c.cpu.sp-3456#64+3360#64) 96
+theorem frame_eq : frame c.cpu = slice (stack c.cpu) 2816 96 := by
+  change Region.mk (c.cpu.sp-96#64) 96 = Region.mk (c.cpu.sp-2912#64+2816#64) 96
   congr 1
   bv_omega
 
 theorem frame_inside (p : Word) (hit : (frame c.cpu).Contains p) : (stack c.cpu).Contains p := by
   rw [c.frame_eq] at hit
-  exact slice_inside _ 3360 96 c.stack_valid (by change _ ≤ 3456; decide) (by decide) p hit
+  exact slice_inside _ 2816 96 c.stack_valid (by change _ ≤ 2912; decide) (by decide) p hit
 
 theorem frame_aligned : (c.cpu.sp-96#64) &&& 15#64 = 0#64 :=
   BlsG2Add.ARM64.aligned_sub c.cpu.sp 96#64 (beq_iff_eq.mp c.aligned) (by decide)

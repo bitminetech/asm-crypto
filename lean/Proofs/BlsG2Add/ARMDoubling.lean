@@ -38,14 +38,14 @@ structure AtDouble (base : Word) (initial s : Arm64.State) : Prop where
 def nestedScope (base : Word) (s : Arm64.State) : BorrowScope :=
   BlsG2Double.ARM64.scopeAt (doubleBase base) s
 
-theorem double_region_slice (s : Arm64.State) : doubleRegion s = slice (stackRegion s) 1440 288 := by
-  change Region.mk (s.sp-1152#64) 288 = Region.mk (s.sp-2592#64+1440#64) 288
+theorem double_region_slice (s : Arm64.State) : doubleRegion s = slice (stackRegion s) 896 288 := by
+  change Region.mk (s.sp-1152#64) 288 = Region.mk (s.sp-2048#64+896#64) 288
   apply congrArg (fun p => Region.mk p 288)
   bv_omega
 
 theorem double_stack {base : Word} {i s : Arm64.State} (r : AtDouble base i s) :
-    BlsG2Double.ARM64.stackRegion s = slice (stackRegion i) 544 896 := by
-  change Region.mk (s.sp-896#64) 896 = Region.mk (i.sp-2592#64+544#64) 896
+    BlsG2Double.ARM64.stackRegion s = slice (stackRegion i) 0 896 := by
+  change Region.mk (s.sp-896#64) 896 = Region.mk (i.sp-2048#64+0#64) 896
   rw [r.pointers.work]
   change Region.mk (i.sp-1152#64-896#64) 896 = _
   apply congrArg (fun p => Region.mk p 896)
@@ -54,7 +54,7 @@ theorem double_stack {base : Word} {i s : Arm64.State} (r : AtDouble base i s) :
 private theorem inside_double {base : Word} (parent : Invocation base) (p : Word) :
     (doubleRegion parent.cpu).Contains p → (stackRegion parent.cpu).Contains p := by
   rw [double_region_slice]
-  exact slice_inside _ _ _ parent.stackValid (by change _ ≤ 2592; decide) (by decide) p
+  exact slice_inside _ _ _ parent.stackValid (by change _ ≤ 2048; decide) (by decide) p
 
 private theorem image_base (base : Word) (image : D) :
     (image.program (doubleBase base)).base =
@@ -85,7 +85,7 @@ noncomputable def doubleInvocation {base : Word} (parent : Invocation base) {s :
     (r : AtDouble base parent.cpu s) : BlsG2Double.ARM64.Invocation (doubleBase base) := by
   let sc := nestedScope base s
   let small := view sc s
-  have st : BlsG2Double.ARM64.stackRegion small = slice (stackRegion parent.cpu) 544 896 := by
+  have st : BlsG2Double.ARM64.stackRegion small = slice (stackRegion parent.cpu) 0 896 := by
     change BlsG2Double.ARM64.stackRegion s = _
     exact double_stack r
   have src : (BlsG2Double.ARM64.layout small).source = source (layout parent.cpu) false := r.src
@@ -95,7 +95,7 @@ noncomputable def doubleInvocation {base : Word} (parent : Invocation base) {s :
   have writeStack (p : Word) (hit : (BlsG2Double.ARM64.stackRegion small).Contains p) :
       (stackRegion parent.cpu).Contains p := by
     rw [st] at hit
-    exact slice_inside _ _ _ parent.stackValid (by change _ ≤ 2592; decide) (by decide) p hit
+    exact slice_inside _ _ _ parent.stackValid (by change _ ≤ 2048; decide) (by decide) p hit
   have codeValid (image : D) : (BlsG2Double.ARM64.imageRegion (doubleBase base) image).Valid :=
     parent.codeValid (.child image)
   refine {
@@ -114,11 +114,11 @@ noncomputable def doubleInvocation {base : Word} (parent : Invocation base) {s :
       rw [BitVec.toNat_add, Nat.mod_mod_of_dvd _ (by decide : 8 ∣ 2^64), Nat.add_mod, parent.alignedBase]
       decide
     poolValid := parent.poolValid, squaredValid := parent.squaredValid,
-    stackValid := by rw [st]; exact slice_valid _ _ _ parent.stackValid (by change _ ≤ 2592; decide) (by decide),
+    stackValid := by rw [st]; exact slice_valid _ _ _ parent.stackValid (by change _ ≤ 2048; decide) (by decide),
     sourceValid := src ▸ parent.sourceValid false,
     outputValid := by
       rw [output,double_region_slice]
-      exact slice_valid _ _ _ parent.stackValid (by change _ ≤ 2592; decide) (by decide),
+      exact slice_valid _ _ _ parent.stackValid (by change _ ≤ 2048; decide) (by decide),
     permissions := view_scoped _ _,
     code := ?_, aliases := ?_, stackSource := ?_, stackOutput := ?_, stackPool := ?_,
     stackSquared := ?_, stackCode := ?_, outPool := ?_, outSquared := ?_, outCode := ?_,
@@ -137,7 +137,7 @@ noncomputable def doubleInvocation {base : Word} (parent : Invocation base) {s :
   · rw [src]
     exact fun p hit => parent.stackSource false p ⟨writeStack p hit.1,hit.2⟩
   · rw [st,output,double_region_slice]
-    exact slices_disjoint _ 544 896 1440 288 parent.stackValid (by decide) (by change _ ≤ 2592; decide) (by decide) (by decide)
+    exact slices_disjoint _ 0 896 896 288 parent.stackValid (by decide) (by change _ ≤ 2048; decide) (by decide) (by decide)
   · exact fun p hit => parent.stackPool p ⟨writeStack p hit.1,hit.2⟩
   · exact fun p hit => parent.stackSquared p ⟨writeStack p hit.1,hit.2⟩
   · exact fun image p hit => parent.stackCode (.child image) p ⟨writeStack p hit.1,hit.2⟩

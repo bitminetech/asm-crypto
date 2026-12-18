@@ -30,7 +30,7 @@ example {base} (c : Call base) :
     pointRegion (source (layout s) true) = ⟨s.readReg64 .x1, 288⟩ ∧ (s.readReg64 .x1).toNat % 8 = 0 ∧
     pointRegion (layout s).destination = ⟨s.readReg64 .x2, 288⟩ ∧ (s.readReg64 .x2).toNat % 8 = 0 ∧
     (∀ side, (pointRegion (layout s).destination).Disjoint (pointRegion (source (layout s) side))) ∧
-    stackRegion s = ⟨s.sp - 2592#64, 2592⟩ ∧ specification.stepBound c = 29801 :=
+    stackRegion s = ⟨s.sp - 2048#64, 2048⟩ ∧ specification.stepBound c = 29801 :=
   ⟨c.invocation.pc, c.invocation.pc, rfl, c.invocation.alignedSource false, rfl, c.invocation.alignedSource true, rfl, c.invocation.alignedOutput, c.invocation.disjoint, rfl, rfl⟩
 
 example {base} (c : Call base) (out : Arm64.State) (result : specification.result c out) :
@@ -69,7 +69,7 @@ example {base} (c : Caller base) :
     pointRegion (source (layout c.cpu) true) = ⟨c.cpu.reg 11#5, 288⟩ ∧ (c.cpu.reg 11#5).toNat % 8 = 0 ∧
     pointRegion (layout c.cpu).destination = ⟨c.cpu.reg 12#5, 288⟩ ∧ (c.cpu.reg 12#5).toNat % 8 = 0 ∧
     (∀ side, (pointRegion (layout c.cpu).destination).Disjoint (pointRegion (source (layout c.cpu) side))) ∧
-    stackRegion c.cpu = ⟨c.cpu.reg 2#5 - 2624#64, 2624⟩ ∧ specification.stepBound c = 69430 :=
+    stackRegion c.cpu = ⟨c.cpu.reg 2#5 - 2064#64, 2064⟩ ∧ specification.stepBound c = 69430 :=
   ⟨c.pc, c.pc, rfl, c.sourceAligned false, rfl, c.sourceAligned true, rfl, c.outputAligned, c.disjoint, rfl, rfl⟩
 
 example {base} (c : Caller base) :
@@ -124,7 +124,7 @@ example {base} (c : Call base) :
     pointRegion (source (layout c.cpu) true) = ⟨c.cpu.regs.get .rsi, 288⟩ ∧ (c.cpu.regs.get .rsi).toNat % 8 = 0 ∧
     pointRegion (layout c.cpu).destination = ⟨c.cpu.regs.get .rdx, 288⟩ ∧ (c.cpu.regs.get .rdx).toNat % 8 = 0 ∧
     (∀ side, (pointRegion (layout c.cpu).destination).Disjoint (pointRegion (source (layout c.cpu) side))) ∧
-    stackRegion c.cpu = ⟨c.cpu.regs.get .rsp - 2456#64, 2456⟩ ∧ linkRegion c.cpu = ⟨c.cpu.regs.get .rsp, 8⟩ :=
+    stackRegion c.cpu = ⟨c.cpu.regs.get .rsp - 1976#64, 1976⟩ ∧ linkRegion c.cpu = ⟨c.cpu.regs.get .rsp, 8⟩ :=
   ⟨c.pc, c.pc, rfl, c.alignedSource false, rfl, c.alignedSource true, rfl, c.alignedOutput, c.disjoint, rfl, rfl⟩
 
 example {base} (c : Call base) (out : Cpu) (result : specification.result c out) :

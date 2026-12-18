@@ -38,8 +38,8 @@ open Crypto.HMACSHA256 (stackRegion stackRegion_valid)
 variable {k : Callee}
 
 def usage : Callee → Nat
-  | .signed => 3160
-  | .add => 2456
+  | .signed => 2680
+  | .add => 1976
   | .double => 856
   | .psi => 1864
   | .psi2 => 1768

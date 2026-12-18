@@ -36,17 +36,17 @@ private theorem link_slot {base : Val} (c : Invocation base) {s : Cpu} (entry : 
   rfl
 
 theorem nested_double_stack {base : Val} (c : Invocation base) {s : Cpu} (entry : DoubleArrival c s) :
-    BlsG2Double.X86_64.stackRegion s = slice (stackRegion c.cpu) 480 856 := by
+    BlsG2Double.X86_64.stackRegion s = slice (stackRegion c.cpu) 0 856 := by
   unfold BlsG2Double.X86_64.stackRegion
   rw [entry.stack]
-  have address (x : Val) : x-1112#64-8#64-856#64 = x-2456#64+480#64 := by bv_omega
+  have address (x : Val) : x-1112#64-8#64-856#64 = x-1976#64+0#64 := by bv_omega
   change Region.mk (c.cpu.regs.get .rsp-1112#64-8#64-856#64) 856 =
-    Region.mk (c.cpu.regs.get .rsp-2456#64+480#64) 856
+    Region.mk (c.cpu.regs.get .rsp-1976#64+0#64) 856
   rw [address]
 
 private theorem nested_output {base : Val} (c : Invocation base) {s : Cpu} (entry : DoubleArrival c s) :
-    pointRegion (BlsG2Double.X86_64.layout s).destination = slice (stackRegion c.cpu) 1344 288 := by
-  have address (x : Val) : x-1112#64 = x-2456#64+1344#64 := by bv_omega
+    pointRegion (BlsG2Double.X86_64.layout s).destination = slice (stackRegion c.cpu) 864 288 := by
+  have address (x : Val) : x-1112#64 = x-1976#64+864#64 := by bv_omega
   change Region.mk (s.regs.get .rsi) 288 = _
   rw [entry.output]
   exact congrArg (fun x => Region.mk x 288) (address (c.cpu.regs.get .rsp))
@@ -69,19 +69,19 @@ theorem double_invocation {base : Val} (c : Invocation base) {s : Cpu} (entry : 
   have sourceV : (pointRegion (BlsG2Double.X86_64.layout s).source).Valid := raw.symm ▸ c.sourceValid false
   have stackV : (BlsG2Double.X86_64.stackRegion s).Valid := by
     rw [stack]
-    exact BlsFp12Conjugate.slice_valid _ _ _ c.stackValid (by change 1336 ≤ 2456; decide) (by decide)
+    exact BlsFp12Conjugate.slice_valid _ _ _ c.stackValid (by change 856 ≤ 1976; decide) (by decide)
   have outV : (pointRegion (BlsG2Double.X86_64.layout s).destination).Valid := by
     rw [output]
-    exact BlsFp12Conjugate.slice_valid _ _ _ c.stackValid (by change 1632 ≤ 2456; decide) (by decide)
+    exact BlsFp12Conjugate.slice_valid _ _ _ c.stackValid (by change 1152 ≤ 1976; decide) (by decide)
   have poolV : (BlsG2Double.X86_64.poolRegion origin).Valid := c.poolValid
   have inStack (p : Val) (h : (BlsG2Double.X86_64.stackRegion s).Contains p) :
       (stackRegion c.cpu).Contains p := by
     rw [stack] at h
-    exact BlsFp12Conjugate.slice_inside _ _ _ c.stackValid (by change 1336 ≤ 2456; decide) (by decide) _ h
+    exact BlsFp12Conjugate.slice_inside _ _ _ c.stackValid (by change 856 ≤ 1976; decide) (by decide) _ h
   have inOut (p : Val) (h : (pointRegion (BlsG2Double.X86_64.layout s).destination).Contains p) :
       (stackRegion c.cpu).Contains p := by
     rw [output] at h
-    exact BlsFp12Conjugate.slice_inside _ _ _ c.stackValid (by change 1632 ≤ 2456; decide) (by decide) _ h
+    exact BlsFp12Conjugate.slice_inside _ _ _ c.stackValid (by change 1152 ≤ 1976; decide) (by decide) _ h
   have sepSrc : (pointRegion (BlsG2Double.X86_64.layout s).destination).Disjoint
       (pointRegion (BlsG2Double.X86_64.layout s).source) :=
     fun p h => c.stackSource false p ⟨inOut p h.1, (by change (pointRegion (layout c.cpu).first).Contains p; rw [← raw]; exact h.2)⟩
@@ -147,12 +147,12 @@ theorem double_invocation {base : Val} (c : Invocation base) {s : Cpu} (entry : 
     rw [location]
     exact prior.code
   · rw [stack,output]
-    exact slices_disjoint _ 480 856 1344 288 c.stackValid (by decide) (by change _ ≤ 2456; decide) (by decide) (by decide)
+    exact slices_disjoint _ 0 856 864 288 c.stackValid (by decide) (by change _ ≤ 1976; decide) (by decide) (by decide)
   · rw [stack,link]
-    exact slices_disjoint _ 480 856 1336 8 c.stackValid (by decide) (by change _ ≤ 2456; decide) (by decide) (by decide)
+    exact slices_disjoint _ 0 856 856 8 c.stackValid (by decide) (by change _ ≤ 1976; decide) (by decide) (by decide)
   · rw [output,link]
-    exact fun p h => slices_disjoint _ 1336 8 1344 288 c.stackValid
-      (by decide) (by change _ ≤ 2456; decide) (by decide) (by decide) p ⟨h.2,h.1⟩
+    exact fun p h => slices_disjoint _ 856 8 864 288 c.stackValid
+      (by decide) (by change _ ≤ 1976; decide) (by decide) (by decide) p ⟨h.2,h.1⟩
   · intro p hit
     have read := c.readSource false p (by change (pointRegion (layout c.cpu).first).Contains p; rw [← raw]; exact hit)
     exact read
@@ -163,7 +163,7 @@ theorem double_invocation {base : Val} (c : Invocation base) {s : Cpu} (entry : 
     have read := c.readPool p hit
     exact read
   · intro p hit
-    have whole := slice_inside _ _ _ c.stackValid (by change 1344 ≤ 2456; decide) (by decide) p (link ▸ hit)
+    have whole := slice_inside _ _ _ c.stackValid (by change 864 ≤ 1976; decide) (by decide) p (link ▸ hit)
     have read := c.readStack p whole
     exact read
   · intro p hit

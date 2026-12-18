@@ -35,7 +35,7 @@ theorem short_frame {start curr : CPU} (sp : curr.reg 2#5 = (layout start).work)
 
 theorem child_valid {base : Addr} (c : Invocation base) : (layout c.cpu).spill.Valid := by
   rw [spill_slice]
-  exact slice_valid _ _ _ c.stackValid (by change 1456 ≤ 2624; decide) (by decide)
+  exact slice_valid _ _ _ c.stackValid (by change 896 ≤ 2064; decide) (by decide)
 
 theorem short_valid {base : Addr} (c : Invocation base) (n : Nat) (small : n ≤ 384) (positive : 0 < n) :
     (shortFrame c.cpu n).Valid :=
@@ -133,10 +133,10 @@ theorem operand_disjoint {base : Addr} (c : Invocation base) (i : Fin 11) (a : O
 theorem work_valid_nat {base : Addr} (c : Invocation base) :
     (layout c.cpu).work.toNat = ((layout c.cpu).spill.base).toNat + 384 := by
   have valid := c.stackValid
-  change (c.cpu.reg 2 - 2624#64).toNat + 2624 ≤ 2^64 at valid
-  have off : (c.cpu.reg 2 - 1552#64).toNat = (c.cpu.reg 2 - 2624#64).toNat + 1072 := by
-    rw [show c.cpu.reg 2 - 1552#64 = c.cpu.reg 2 - 2624#64 + 1072#64 by bv_omega, BitVec.toNat_add]
-    exact Nat.mod_eq_of_lt (by change (c.cpu.reg 2 - 2624#64).toNat + 1072 < 2^64; omega)
+  change (c.cpu.reg 2 - 2064#64).toNat + 2064 ≤ 2^64 at valid
+  have off : (c.cpu.reg 2 - 1552#64).toNat = (c.cpu.reg 2 - 2064#64).toNat + 512 := by
+    rw [show c.cpu.reg 2 - 1552#64 = c.cpu.reg 2 - 2064#64 + 512#64 by bv_omega, BitVec.toNat_add]
+    exact Nat.mod_eq_of_lt (by change (c.cpu.reg 2 - 2064#64).toNat + 512 < 2^64; omega)
   have room : (c.cpu.reg 2 - 1552#64).toNat + 384 < 2^64 := by omega
   change (c.cpu.reg 2 - 1168#64).toNat = (c.cpu.reg 2 - 1552#64).toNat + 384
   rw [show c.cpu.reg 2 - 1168#64 = c.cpu.reg 2 - 1552#64 + 384#64 by bv_omega, BitVec.toNat_add]

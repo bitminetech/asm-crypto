@@ -54,13 +54,13 @@ theorem handoff_double {base : Val} (c : Invocation base) {s : Cpu} (before : At
   have constFrame (p : Val) (away : ¬(stackRegion c.cpu).Contains p) :
       out.mem.read p = (doubleEntered base s).mem.read p := by
     apply done.frame p
-    · exact fun hit => away (slice_inside _ _ _ c.stackValid (by change 1336 ≤ 2456; decide) (by decide) p hit)
-    · have portion : pointRegion (layout c.cpu).work = slice (stackRegion c.cpu) 1344 288 := by
-        change Region.mk (c.cpu.regs.get .rsp-1112#64) 288 = Region.mk (c.cpu.regs.get .rsp-2456#64+1344#64) 288
+    · exact fun hit => away (slice_inside _ _ _ c.stackValid (by change 856 ≤ 1976; decide) (by decide) p hit)
+    · have portion : pointRegion (layout c.cpu).work = slice (stackRegion c.cpu) 864 288 := by
+        change Region.mk (c.cpu.regs.get .rsp-1112#64) 288 = Region.mk (c.cpu.regs.get .rsp-1976#64+864#64) 288
         apply congrArg (fun p => Region.mk p 288)
         bv_omega
       rw [portion]
-      exact fun hit => away (slice_inside _ _ _ c.stackValid (by change 1632 ≤ 2456; decide) (by decide) p hit)
+      exact fun hit => away (slice_inside _ _ _ c.stackValid (by change 1152 ≤ 1976; decide) (by decide) p hit)
   have placed := arrival.placed.frame c (fun i p h => congrArg (fun x => some (none,x))
     (constFrame p (fun stack => c.stackCode i p ⟨stack,h⟩)))
   have pool := arrival.pool.frame c (fun op p h => congrArg (fun x => some (none,x))

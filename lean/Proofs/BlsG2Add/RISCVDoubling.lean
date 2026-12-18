@@ -32,14 +32,14 @@ structure AtDouble {base : Addr} (c : Invocation base) (s : CPU) : Prop where
 
 def doubleRegion (s : CPU) : Region := pointRegion (layout s).work
 
-theorem double_output_slice (s : CPU) : doubleRegion s = slice (stackRegion s) 1456 288 := by
-  change Region.mk (s.reg 2-1168#64) 288 = Region.mk (s.reg 2-2624#64+1456#64) 288
+theorem double_output_slice (s : CPU) : doubleRegion s = slice (stackRegion s) 896 288 := by
+  change Region.mk (s.reg 2-1168#64) 288 = Region.mk (s.reg 2-2064#64+896#64) 288
   apply congrArg (fun p => Region.mk p 288)
   bv_omega
 
 theorem double_stack {base : Addr} {c : Invocation base} {s : CPU} (ready : AtDouble c s) :
-    BlsG2Double.RISCV64.stackRegion s = slice (stackRegion c.cpu) 560 896 := by
-  change Region.mk (s.reg 2-896#64) 896 = Region.mk (c.cpu.reg 2-2624#64+560#64) 896
+    BlsG2Double.RISCV64.stackRegion s = slice (stackRegion c.cpu) 0 896 := by
+  change Region.mk (s.reg 2-896#64) 896 = Region.mk (c.cpu.reg 2-2064#64+0#64) 896
   rw [ready.stack]
   apply congrArg (fun p => Region.mk p 896)
   change c.cpu.reg 2-1168#64-896#64 = _
@@ -61,7 +61,7 @@ noncomputable def doubleInvocation {base : Addr} (c : Invocation base) {s : CPU}
     BlsG2Double.RISCV64.Invocation (doubleAnchor c.cpu).pc := by
   let scope := BlsG2Double.RISCV64.scopeAt s
   let cpu := view scope s
-  have stack : BlsG2Double.RISCV64.stackRegion cpu = slice (stackRegion c.cpu) 560 896 :=
+  have stack : BlsG2Double.RISCV64.stackRegion cpu = slice (stackRegion c.cpu) 0 896 :=
     show BlsG2Double.RISCV64.stackRegion s = _ from double_stack ready
   have source : (BlsG2Double.RISCV64.layout cpu).source = (layout c.cpu).first := ready.src
   have target : pointRegion (BlsG2Double.RISCV64.layout cpu).destination = doubleRegion c.cpu := by
@@ -89,25 +89,25 @@ noncomputable def doubleInvocation {base : Addr} (c : Invocation base) {s : CPU}
     exact c.poolValid
   have fitS : (BlsG2Double.RISCV64.stackRegion cpu).Valid := by
     rw [stack]
-    exact slice_valid _ _ _ c.stackValid (by change _ ≤ 2624; decide) (by decide)
+    exact slice_valid _ _ _ c.stackValid (by change _ ≤ 2064; decide) (by decide)
   have fitD : (pointRegion (BlsG2Double.RISCV64.layout cpu).destination).Valid := by
     rw [target,double_output_slice]
-    exact slice_valid _ _ _ c.stackValid (by change _ ≤ 2624; decide) (by decide)
+    exact slice_valid _ _ _ c.stackValid (by change _ ≤ 2064; decide) (by decide)
   have insideS (p : Addr) (h : (BlsG2Double.RISCV64.stackRegion cpu).Contains p) :
       (stackRegion c.cpu).Contains p := by
     rw [stack] at h
-    exact slice_inside _ _ _ c.stackValid (by change _ ≤ 2624; decide) (by decide) p h
+    exact slice_inside _ _ _ c.stackValid (by change _ ≤ 2064; decide) (by decide) p h
   have insideD (p : Addr) (h : (pointRegion (BlsG2Double.RISCV64.layout cpu).destination).Contains p) :
       (stackRegion c.cpu).Contains p := by
     rw [target,double_output_slice] at h
-    exact slice_inside _ _ _ c.stackValid (by change _ ≤ 2624; decide) (by decide) p h
+    exact slice_inside _ _ _ c.stackValid (by change _ ≤ 2064; decide) (by decide) p h
   have perms : BlsG2Double.RISCV64.scopeAt cpu = scope := rfl
   have wS : WriteWindow (BlsG2Double.RISCV64.stackRegion cpu) s.mem := by
     rw [stack]
-    exact fun off a h => ready.context.grants _ (write_slice c.writeStack 560 896 (by decide) (by change _ ≤ 2624; decide) off a h)
+    exact fun off a h => ready.context.grants _ (write_slice c.writeStack 0 896 (by decide) (by change _ ≤ 2064; decide) off a h)
   have wD : WriteWindow (pointRegion (BlsG2Double.RISCV64.layout cpu).destination) s.mem := by
     rw [target,double_output_slice]
-    exact fun off a h => ready.context.grants _ (write_slice c.writeStack 1456 288 (by decide) (by change _ ≤ 2624; decide) off a h)
+    exact fun off a h => ready.context.grants _ (write_slice c.writeStack 896 288 (by decide) (by change _ ≤ 2064; decide) off a h)
   have placement : BlsG2Double.RISCV64.Placed cpu cpu := by
     constructor
     · intro image
@@ -154,7 +154,7 @@ noncomputable def doubleInvocation {base : Addr} (c : Invocation base) {s : CPU}
   · rw [source]
     exact fun p h => c.stackSource false p ⟨insideS p h.1,h.2⟩
   · rw [stack,target,double_output_slice]
-    exact slices_disjoint _ _ _ _ _ c.stackValid (by decide) (by change _ ≤ 2624; decide) (by decide) (by decide)
+    exact slices_disjoint _ _ _ _ _ c.stackValid (by decide) (by change _ ≤ 2064; decide) (by decide) (by decide)
   · rw [pool]
     exact fun p h => c.stackPool p ⟨insideS p h.1,h.2⟩
   · intro image p h
@@ -171,7 +171,7 @@ noncomputable def doubleInvocation {base : Addr} (c : Invocation base) {s : CPU}
       exact .inl (.inr (.inr h))
   · apply restrict_reads (scope := scope) fitS _ (fun p h => .inr (.inr h))
     rw [stack]
-    exact fun off a h => ready.context.grants _ (read_slice c.readStack 560 896 (by decide) (by change _ ≤ 2624; decide) off a h)
+    exact fun off a h => ready.context.grants _ (read_slice c.readStack 0 896 (by decide) (by change _ ≤ 2064; decide) off a h)
   · apply restrict_reads (scope := scope) fitPool _ (fun p h => .inl (.inr (.inl ⟨.multiply,h⟩)))
     rw [pool]
     exact fun off a h => ready.context.grants _ (c.readPool off a h)
