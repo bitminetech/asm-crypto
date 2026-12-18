@@ -8,6 +8,10 @@
  * in crypto.inc.
  */
 
+/* Local Miller step contracts and stack bounds in docs/reference/bls12-381.md
+ * crypto_bls_miller_double(t, p, line) and crypto_bls_miller_add(t, q, p, line)
+ * update t, write the 288-byte line and return CRYPTO_OK. */
+
 /* Status codes (ARCHITECTURE.md section 6). */
 .set CRYPTO_BLS_XMD_LENGTH, 11          /* crypto_bls_expand_message_xmd: length is above 8160 (RFC 9380 section 5.3.1) */
 .set CRYPTO_BLS_POINT_AT_INFINITY, 12   /* crypto_bls_hash_to_g2: the point has no affine form */

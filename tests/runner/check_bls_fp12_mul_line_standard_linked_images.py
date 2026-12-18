@@ -28,12 +28,12 @@ CALL_ORDER = tuple(child.LEAF for child in (
     mul, nonresidue, add, mul, add, mul, add,
 ))
 PARENTS = {
-    "crypto_bls_miller_loop": (2, {"arm64": 0x298, "x86_64": 0x524, "riscv64": 0x186}),
+    "crypto_bls_miller_loop": (2, {"arm64": 0x290, "x86_64": 0x514, "riscv64": 0x180}),
 }
 SETUP = {
-    "arm64": ([0x1e8, 0x248], "60020091c1020091c2820491"),
-    "x86_64": ([0x46a, 0x4de], "488d3b498d7500498d9520010000"),
-    "riscv64": ([0x126], "2685d28513060a12"),
+    "arm64": ([0x1e4, 0x240], "60020091c1020091c2820491"),
+    "x86_64": ([0x462, 0x4ce], "488d3b498d7500498d9520010000"),
+    "riscv64": ([0x120], "2685d28513060a12"),
 }
 
 

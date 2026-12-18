@@ -3248,10 +3248,10 @@ LOCAL_FUNCTION crypto_bls_fp12_mul_line
 END_FUNCTION crypto_bls_fp12_mul_line
 
 /*
- * crypto_bls_miller_double(line, t, p, work): the line of millerDouble: with
+ * crypto_bls_miller_double(t, p, line) -> status: the line of millerDouble: with
  * T the G2 point at t and P = (xp, yp) at p, the tangent line at T, valued
  * at P, then T = 2 T with the steps of crypto_bls_g2_double, from the
- * squares the line already has (xx = X^2, Y^2, 3 xx, 2 Y Z). work holds 768
+ * squares the line already has (xx = X^2, Y^2, 3 xx, 2 Y Z). The stack holds 768
  * bytes of temporaries.
  */
 .set MD_XX, 0
@@ -3263,77 +3263,118 @@ END_FUNCTION crypto_bls_fp12_mul_line
 .set MD_D, 576
 .set MD_Z3, 672
 LOCAL_FUNCTION crypto_bls_miller_double
-    ENTER   0
-    mv      s1, a0                         # line
-    mv      s2, a1                         # T
-    mv      s3, a2                         # P
-    mv      s4, a3                         # work
-    F2SQR   s4, MD_XX, s2, 0              # xx = X^2, zz = Z^2, b = Y^2
-    F2SQR   s4, MD_ZZ, s2, 192
-    F2SQR   s4, MD_B, s2, 96
-    F2ADD   s4, MD_A, s4, MD_XX, s4, MD_XX  # a = 3 xx
-    F2ADD   s4, MD_A, s4, MD_A, s4, MD_XX
-    F2MUL   s1, 0, s4, MD_A, s2, 0        # c0 = 3 xx X - 2 Y^2
-    F2ADD   s4, MD_T, s4, MD_B, s4, MD_B
-    F2SUB   s1, 0, s1, 0, s4, MD_T
-    F2MUL   s4, MD_T, s4, MD_A, s4, MD_ZZ    # c2 = -(3 xx zz xp)
-    C3      crypto_bls_fp2_mul_fp, s4, MD_T, s3, 0, s1, 96
-    C2      crypto_bls_fp2_neg_legacy, s1, 96, s1, 96
-    F2ADD   s4, MD_D, s2, 96, s2, 96     # z3 = 2 Y Z, c3 = z3 zz yp = 2 Y zz Z yp
-    F2MUL   s4, MD_Z3, s4, MD_D, s2, 192
-    F2MUL   s4, MD_T, s4, MD_Z3, s4, MD_ZZ
+    addi    sp, sp, -816
+    UNWIND_ALLOC 816
+    sd      ra, 768(sp)
+    UNWIND_SAVE ra, 768
+    sd      s1, 776(sp)
+    UNWIND_SAVE s1, 776
+    sd      s2, 784(sp)
+    UNWIND_SAVE s2, 784
+    sd      s3, 792(sp)
+    UNWIND_SAVE s3, 792
+    sd      s4, 800(sp)
+    UNWIND_SAVE s4, 800
+    UNWIND_END_PROLOGUE
+    mv      s2, a0                  # T
+    mv      s3, a1                  # P
+    mv      s1, a2                  # line
+    mv      s4, sp                  # work
+    C2      crypto_bls_fp2_square, s2, 0, s4, MD_XX
+    C2      crypto_bls_fp2_square, s2, 192, s4, MD_ZZ
+    C2      crypto_bls_fp2_square, s2, 96, s4, MD_B
+    C3      crypto_bls_fp2_add, s4, MD_XX, s4, MD_XX, s4, MD_D
+    C3      crypto_bls_fp2_add, s4, MD_D, s4, MD_XX, s4, MD_A
+    C3      crypto_bls_fp2_mul, s4, MD_A, s2, 0, s4, MD_D
+    C3      crypto_bls_fp2_add, s4, MD_B, s4, MD_B, s4, MD_T
+    C3      crypto_bls_fp2_sub, s4, MD_D, s4, MD_T, s1, 0
+    C3      crypto_bls_fp2_mul, s4, MD_A, s4, MD_ZZ, s4, MD_T
+    C3      crypto_bls_fp2_mul_fp, s4, MD_T, s3, 0, s4, MD_C
+    C2      crypto_bls_fp2_neg, s4, MD_C, s1, 96
+    C3      crypto_bls_fp2_add, s2, 96, s2, 96, s4, MD_D
+    C3      crypto_bls_fp2_mul, s4, MD_D, s2, 192, s4, MD_Z3
+    C3      crypto_bls_fp2_mul, s4, MD_Z3, s4, MD_ZZ, s4, MD_T
     C3      crypto_bls_fp2_mul_fp, s4, MD_T, s3, 48, s1, 192
     IS_ZERO s2, 192, 96                    # T = 2 T as crypto_bls_g2_double does: infinity stays
     beqz    t0, 9f
-    F2SQR   s4, MD_C, s4, MD_B            # C = b^2
-    F2ADD   s4, MD_D, s2, 0, s4, MD_B    # D = 2 ((X + b)^2 - xx - C)
-    F2SQR   s4, MD_T, s4, MD_D
-    F2SUB   s4, MD_T, s4, MD_T, s4, MD_XX
-    F2SUB   s4, MD_T, s4, MD_T, s4, MD_C
-    F2ADD   s4, MD_D, s4, MD_T, s4, MD_T
-    F2SQR   s4, MD_XX, s4, MD_A           # F = a^2
-    F2ADD   s4, MD_T, s4, MD_D, s4, MD_D # X' = F - 2 D
-    F2SUB   s2, 0, s4, MD_XX, s4, MD_T
-    C3      crypto_bls_fp2_sub, s4, MD_D, s2, 0, s4, MD_T    # Y' = a (D - X') - 8 C
-    F2MUL   s2, 96, s4, MD_A, s4, MD_T
-    F2ADD   s4, MD_T, s4, MD_C, s4, MD_C
-    F2ADD   s4, MD_T, s4, MD_T, s4, MD_T
-    F2ADD   s4, MD_T, s4, MD_T, s4, MD_T
-    F2SUB   s2, 96, s2, 96, s4, MD_T
+    C2      crypto_bls_fp2_square, s4, MD_B, s4, MD_C
+    C3      crypto_bls_fp2_add, s2, 0, s4, MD_B, s4, MD_D
+    C2      crypto_bls_fp2_square, s4, MD_D, s4, MD_T
+    C3      crypto_bls_fp2_sub, s4, MD_T, s4, MD_XX, s4, MD_ZZ
+    C3      crypto_bls_fp2_sub, s4, MD_ZZ, s4, MD_C, s4, MD_T
+    C3      crypto_bls_fp2_add, s4, MD_T, s4, MD_T, s4, MD_D
+    C2      crypto_bls_fp2_square, s4, MD_A, s4, MD_XX
+    C3      crypto_bls_fp2_add, s4, MD_D, s4, MD_D, s4, MD_T
+    C3      crypto_bls_fp2_sub, s4, MD_XX, s4, MD_T, s2, 0
+    C3      crypto_bls_fp2_sub, s4, MD_D, s2, 0, s4, MD_T
+    C3      crypto_bls_fp2_mul, s4, MD_A, s4, MD_T, s4, MD_ZZ
+    C3      crypto_bls_fp2_add, s4, MD_C, s4, MD_C, s4, MD_T
+    C3      crypto_bls_fp2_add, s4, MD_T, s4, MD_T, s4, MD_D
+    C3      crypto_bls_fp2_add, s4, MD_D, s4, MD_D, s4, MD_T
+    C3      crypto_bls_fp2_sub, s4, MD_ZZ, s4, MD_T, s2, 96
     COPY    s2, 192, s4, MD_Z3, 96         # Z' = z3
 9:
-    LEAVE   0
+    li      a0, 0
+    UNWIND_BEGIN_EPILOGUE
+    ld      ra, 768(sp)
+    UNWIND_RESTORE ra
+    ld      s1, 776(sp)
+    UNWIND_RESTORE s1
+    ld      s2, 784(sp)
+    UNWIND_RESTORE s2
+    ld      s3, 792(sp)
+    UNWIND_RESTORE s3
+    ld      s4, 800(sp)
+    UNWIND_RESTORE s4
+    addi    sp, sp, 816
+    UNWIND_FREE 816
+    ret
+    UNWIND_END_EPILOGUE
 END_FUNCTION crypto_bls_miller_double
 
 /*
- * crypto_bls_miller_add(line, t, q, p, work): the line of millerAdd: with
+ * crypto_bls_miller_add(t, q, p, line) -> status: the line of millerAdd: with
  * Q = (xq, yq) at q, the line through T and Q, valued at P, then T = T + Q.
- * work holds 672 bytes: Q in Jacobian coordinates, then the temporaries.
+ * The 672-byte stack area holds Q in Jacobian coordinates and temporaries.
  */
 .set MA_ZZ, 288
 .set MA_N, 384
 .set MA_D, 480
 .set MA_U, 576
 LOCAL_FUNCTION crypto_bls_miller_add
-    ENTER   0
-    mv      s1, a0                         # line
-    mv      s2, a1                         # T
-    mv      s3, a2                         # Q
-    mv      s4, a3                         # P
-    mv      s5, a4                         # work
-    F2SQR   s5, MA_ZZ, s2, 192   # zz = Z^2
-    F2MUL   s5, MA_U, s3, 96, s5, MA_ZZ    # n = yq zz Z - Y
-    F2MUL   s5, MA_N, s5, MA_U, s2, 192
-    F2SUB   s5, MA_N, s5, MA_N, s2, 96
-    F2MUL   s5, MA_U, s3, 0, s5, MA_ZZ     # d = (xq zz - X) Z
-    F2SUB   s5, MA_U, s5, MA_U, s2, 0
-    F2MUL   s5, MA_D, s5, MA_U, s2, 192
-    F2MUL   s1, 0, s5, MA_N, s3, 0        # c0 = n xq - d yq
-    F2MUL   s5, MA_U, s5, MA_D, s3, 96
-    F2SUB   s1, 0, s1, 0, s5, MA_U
-    C3      crypto_bls_fp2_mul_fp, s5, MA_N, s4, 0, s1, 96  # c2 = -(n xp)
-    C2      crypto_bls_fp2_neg_legacy, s1, 96, s1, 96
-    C3      crypto_bls_fp2_mul_fp, s5, MA_D, s4, 48, s1, 192  # c3 = d yp
+    addi    sp, sp, -720
+    UNWIND_ALLOC 720
+    sd      ra, 672(sp)
+    UNWIND_SAVE ra, 672
+    sd      s1, 680(sp)
+    UNWIND_SAVE s1, 680
+    sd      s2, 688(sp)
+    UNWIND_SAVE s2, 688
+    sd      s3, 696(sp)
+    UNWIND_SAVE s3, 696
+    sd      s4, 704(sp)
+    UNWIND_SAVE s4, 704
+    sd      s5, 712(sp)
+    UNWIND_SAVE s5, 712
+    UNWIND_END_PROLOGUE
+    mv      s2, a0                  # T
+    mv      s3, a1                  # Q
+    mv      s4, a2                  # P
+    mv      s1, a3                  # line
+    mv      s5, sp                  # work
+    C2      crypto_bls_fp2_square, s2, 192, s5, MA_ZZ
+    C3      crypto_bls_fp2_mul, s3, 96, s5, MA_ZZ, s5, MA_U
+    C3      crypto_bls_fp2_mul, s5, MA_U, s2, 192, s5, 0
+    C3      crypto_bls_fp2_sub, s5, 0, s2, 96, s5, MA_N
+    C3      crypto_bls_fp2_mul, s3, 0, s5, MA_ZZ, s5, MA_U
+    C3      crypto_bls_fp2_sub, s5, MA_U, s2, 0, s5, 0
+    C3      crypto_bls_fp2_mul, s5, 0, s2, 192, s5, MA_D
+    C3      crypto_bls_fp2_mul, s5, MA_N, s3, 0, s5, 0
+    C3      crypto_bls_fp2_mul, s5, MA_D, s3, 96, s5, MA_U
+    C3      crypto_bls_fp2_sub, s5, 0, s5, MA_U, s1, 0
+    C3      crypto_bls_fp2_mul_fp, s5, MA_N, s4, 0, s5, 96
+    C2      crypto_bls_fp2_neg, s5, 96, s1, 96
+    C3      crypto_bls_fp2_mul_fp, s5, MA_D, s4, 48, s1, 192
     /* Form Q in work[0..288) and copy T to work[288..576). */
     mv      a0, s5
     mv      a1, s3
@@ -3364,10 +3405,27 @@ LOCAL_FUNCTION crypto_bls_miller_add
     addi    a2, a2, -1
     bnez    a2, 82b
     C3      crypto_bls_g2_add, s5, 288, s5, 0, s2, 0
-    LEAVE   0
+    li      a0, 0
+    UNWIND_BEGIN_EPILOGUE
+    ld      ra, 672(sp)
+    UNWIND_RESTORE ra
+    ld      s1, 680(sp)
+    UNWIND_RESTORE s1
+    ld      s2, 688(sp)
+    UNWIND_RESTORE s2
+    ld      s3, 696(sp)
+    UNWIND_RESTORE s3
+    ld      s4, 704(sp)
+    UNWIND_RESTORE s4
+    ld      s5, 712(sp)
+    UNWIND_RESTORE s5
+    addi    sp, sp, 720
+    UNWIND_FREE 720
+    ret
+    UNWIND_END_EPILOGUE
 END_FUNCTION crypto_bls_miller_add
 /* Keep subsequent linked entry addresses stable. */
-.space 6
+.space 22
 
 /*
  * crypto_bls_miller_loop(f, pairs, count, work): the product of
@@ -3407,16 +3465,15 @@ LOCAL_FUNCTION crypto_bls_miller_loop
 2:  li      s9, 0                           # double pass, then optional add pass
 7:  mv      s7, s2
     mv      s8, s3
-3:  addi    a0, s4, ML_LINE
-    addi    a1, s7, 288
+3:  addi    a0, s7, 288
     bnez    s9, 4f
-    addi    a2, s7, 192
-    addi    a3, s4, ML_STEP
+    addi    a1, s7, 192
+    mv      a2, s4
     call    crypto_bls_miller_double
     j       8f
-4:  mv      a2, s7
-    addi    a3, s7, 192
-    addi    a4, s4, ML_STEP
+4:  mv      a1, s7
+    addi    a2, s7, 192
+    mv      a3, s4
     call    crypto_bls_miller_add
 8:  C3      crypto_bls_fp12_mul_line, s1, 0, s4, ML_LINE, s4, ML_STEP
     COPY    s1, 0, s4, ML_STEP, 576
@@ -3432,6 +3489,8 @@ LOCAL_FUNCTION crypto_bls_miller_loop
     j       1b
 6:  LEAVE   0
 END_FUNCTION crypto_bls_miller_loop
+/* Preserve the following aligned entry after shortening both argument lists. */
+.space 16
 
 /*
  * crypto_bls_final_exponentiation(f, work, result) -> status.

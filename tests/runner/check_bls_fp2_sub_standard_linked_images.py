@@ -14,15 +14,15 @@ from check_arm64_artifacts import require
 ROOT = scalar.ROOT
 LEAF = 'crypto_bls_fp2_sub'
 CALLER = 'crypto_bls_miller_double'
-CALLER_SIZE = {'arm64': 0x29c, 'x86_64': 0x3c1, 'riscv64': 0x21e}
+CALLER_SIZE = {'arm64': 0x2a8, 'x86_64': 0x3d7, 'riscv64': 0x21c}
 MODEL = 'lean/Models/BlsFp2SubStandardImage.lean'
 SIZE = {'arm64': 64, 'x86_64': 41, 'riscv64': 48}
 CALL_SITES = {'arm64': (28, 44), 'x86_64': (13, 31), 'riscv64': (16, 32)}
 SUFFIX = bytes.fromhex('0100')
 # The call follows setup of D (work + 576), X′ (point + 0), and T (work + 480).
 CALLER_SITES = {
-    'arm64': (0x1f4, bytes.fromhex('c002099181020091c2820791'), 4),
-    'x86_64': (0x27e, bytes.fromhex('498dbd40020000488d7500498d95e0010000'), 5),
+    'arm64': (0x1f8, bytes.fromhex('c002099181020091c2820791'), 4),
+    'x86_64': (0x28f, bytes.fromhex('498dbd40020000488d7500498d95e0010000'), 5),
     'riscv64': (0x190, bytes.fromhex('13050a24ca8513060a1e'), 4),
 }
 

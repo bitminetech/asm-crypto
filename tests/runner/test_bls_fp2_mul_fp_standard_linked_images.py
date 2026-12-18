@@ -44,5 +44,5 @@ if __name__ == '__main__':
         directory = Path(temporary)
         case(args.build, directory, 'x86_64', 'wrong-child', mul.LEAF, 41, 14, 'unexpected scalar calls')
         case(args.build, directory, 'riscv64', 'wrong-fetch-suffix', mul.LEAF, 46, 46, 'unexpected wrapper return fetch suffix')
-        case(args.build, directory, 'arm64', 'wrong-miller-double-arguments', mul.CALLERS[1], 0x29c, 0xbc - 12,
+        case(args.build, directory, 'arm64', 'wrong-miller-double-arguments', mul.CALLERS[1], mul.CALLER_SIZES['arm64'][1], mul.SETUPS['arm64'][1][0] - 12,
              'wrong crypto_bls_miller_double arguments')

@@ -11,7 +11,7 @@ def arm64BlsG2MulCalls : List (Nat × String) := [(384, "60020091e1830491e203009
 def arm64BlsClearCofactorCalls : List (Nat × String) := [(112, "a0020991a1820d91a202129124f7ff97"), (128, "a0020091a1820491a202099120f7ff97"), (160, "a0021291a1820d91a282049118f7ff97"), (176, "a082049161020091a202099114f7ff97"), (204, "a0020991a1820d91620200910df7ff97")]
 def arm64BlsHashToG2PointCalls : List (Nat × String) := [(192, "a0020d91a1821191a2020791d0f6ff97")]
 def arm64BlsAggregateCalls : List (Nat × String) := [(216, "e0020091e1830491020300910af5ff97")]
-def arm64BlsMillerAddCalls : List (Nat × String) := [(368, "e0820491e102009182020091ececff97")]
+def arm64BlsMillerAddCalls : List (Nat × String) := [(372, "e0820491e102009182020091e7ecff97")]
 def arm64KzgVerifyImplCalls : List (Nat × String) := [(660, "6002009181a21391c22209915be0ff97")]
 def arm64Instructions : List (Array UInt8) := [
   #[0xfd, 0x7b, 0xba, 0xa9],
@@ -344,7 +344,7 @@ def x86BlsG2MulCalls : List (Nat × String) := [(740, "488d3b488db42420010000488
 def x86BlsClearCofactorCalls : List (Nat × String) := [(131, "498dbc2440020000498db42460030000498d942480040000e878c2ffff"), (156, "498d3c24498db42420010000498d942440020000e85fc2ffff"), (210, "498dbc2480040000498db42460030000498d942420010000e829c2ffff"), (234, "498dbc2420010000488d33498d942440020000e811c2ffff"), (275, "498dbc2440020000498db42460030000488d13e8e8c1ffff")]
 def x86BlsHashToG2PointCalls : List (Nat × String) := [(264, "498dbc2440030000498db42460040000498d9424c0010000e8b3c0ffff")]
 def x86BlsAggregateCalls : List (Nat × String) := [(389, "498d3e488db42420010000498d17e866b8ffff")]
-def x86BlsMillerAddCalls : List (Nat × String) := [(497, "498dbe20010000498d36488d5500e85a8fffff")]
+def x86BlsMillerAddCalls : List (Nat × String) := [(484, "498dbe20010000498d36488d5500e8578fffff")]
 def x86KzgVerifyImplCalls : List (Nat × String) := [(1644, "488d3b488db5e8040000498d9548020000e84f4bffff")]
 def x86Instructions : List (Array UInt8) := [
   #[0x53],
@@ -791,7 +791,7 @@ def x86ADXBlsG2MulCalls : List (Nat × String) := [(740, "488d3b488db42420010000
 def x86ADXBlsClearCofactorCalls : List (Nat × String) := [(131, "498dbc2440020000498db42460030000498d942480040000e878c2ffff"), (156, "498d3c24498db42420010000498d942440020000e85fc2ffff"), (210, "498dbc2480040000498db42460030000498d942420010000e829c2ffff"), (234, "498dbc2420010000488d33498d942440020000e811c2ffff"), (275, "498dbc2440020000498db42460030000488d13e8e8c1ffff")]
 def x86ADXBlsHashToG2PointCalls : List (Nat × String) := [(264, "498dbc2440030000498db42460040000498d9424c0010000e8b3c0ffff")]
 def x86ADXBlsAggregateCalls : List (Nat × String) := [(389, "498d3e488db42420010000498d17e866b8ffff")]
-def x86ADXBlsMillerAddCalls : List (Nat × String) := [(497, "498dbe20010000498d36488d5500e85a8fffff")]
+def x86ADXBlsMillerAddCalls : List (Nat × String) := [(484, "498dbe20010000498d36488d5500e8578fffff")]
 def x86ADXKzgVerifyImplCalls : List (Nat × String) := [(1644, "488d3b488db5e8040000498d9548020000e84f4bffff")]
 def x86ADXInstructions : List (Array UInt8) := [
   #[0x53],
@@ -1238,7 +1238,7 @@ def riscvBlsG2MulCalls : List (Nat × String) := [(210, "26850c120a86eff0ffba"),
 def riscvBlsClearCofactorCalls : List (Nat × String) := [(98, "138509249385093613860948efe0efeb"), (112, "4e859385091213860924efe00feb"), (142, "138509489385093613860912efe02fe9"), (156, "13850912a68513860924efe04fe8"), (180, "13850924938509362686efe0cfe6")]
 def riscvBlsHashToG2PointCalls : List (Nat × String) := [(178, "13850934938509461386091cefe0efd8")]
 def riscvBlsAggregateCalls : List (Nat × String) := [(202, "56850c125a86efd07fea")]
-def riscvBlsMillerAddCalls : List (Nat × String) := [(302, "13850a12d6854a86efc03fb3")]
+def riscvBlsMillerAddCalls : List (Nat × String) := [(294, "13850a12d6854a86efc0bfb3")]
 def riscvKzgVerifyImplCalls : List (Nat × String) := [(428, "26859305894e13068a24ef905fb2")]
 def riscvReturnFetchSuffix : Array UInt8 := #[0x01, 0x00]
 def riscvInstructions : List (Array UInt8) := [

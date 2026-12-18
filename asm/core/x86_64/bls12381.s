@@ -2953,10 +2953,10 @@ LOCAL_FUNCTION crypto_bls_fp12_mul_line
 END_FUNCTION crypto_bls_fp12_mul_line
 
 /*
- * crypto_bls_miller_double(line, t, p, work): the line of millerDouble: with
+ * crypto_bls_miller_double(t, p, line) -> status: the line of millerDouble: with
  * T the G2 point at t and P = (xp, yp) at p, the tangent line at T, valued
  * at P, then T = 2 T with the steps of crypto_bls_g2_double, from the
- * squares the line already has (xx = X^2, Y^2, 3 xx, 2 Y Z). work holds 768
+ * squares the line already has (xx = X^2, Y^2, 3 xx, 2 Y Z). The stack holds 768
  * bytes of temporaries.
  */
 .set MD_XX, 0
@@ -2968,80 +2968,78 @@ END_FUNCTION crypto_bls_fp12_mul_line
 .set MD_D, 576
 .set MD_Z3, 672
 LOCAL_FUNCTION crypto_bls_miller_double
-    ENTER   8
-    mov     %rdi, %rbx                         /* line */
-    mov     %rsi, %rbp                         /* T */
-    mov     %rdx, %r12                         /* P */
-    mov     %rcx, %r13                         /* work */
-    F2SQR   %r13, MD_XX, %rbp, 0              /* xx = X^2, zz = Z^2, b = Y^2 */
-    F2SQR   %r13, MD_ZZ, %rbp, 192
-    F2SQR   %r13, MD_B, %rbp, 96
-    F2ADD   %r13, MD_A, %r13, MD_XX, %r13, MD_XX  /* a = 3 xx */
-    F2ADD   %r13, MD_A, %r13, MD_A, %r13, MD_XX
-    F2MUL   %rbx, 0, %r13, MD_A, %rbp, 0        /* c0 = 3 xx X - 2 Y^2 */
-    F2ADD   %r13, MD_T, %r13, MD_B, %r13, MD_B
-    F2SUB   %rbx, 0, %rbx, 0, %r13, MD_T
-    lea     MD_T(%r13), %r14
-    F2MUL   %r14, 0, %r13, MD_A, %r13, MD_ZZ    /* c2 = -(3 xx zz xp) */
-    C3      crypto_bls_fp2_mul_fp, %r14, 0, %r12, 0, %rbx, 96
-    C2      crypto_bls_fp2_neg_legacy, %rbx, 96, %rbx, 96
-    F2ADD   %r13, MD_D, %rbp, 96, %rbp, 96     /* z3 = 2 Y Z, c3 = z3 zz yp = 2 Y zz Z yp */
-    F2MUL   %r13, MD_Z3, %r13, MD_D, %rbp, 192
-    F2MUL   %r14, 0, %r13, MD_Z3, %r13, MD_ZZ
-    C3      crypto_bls_fp2_mul_fp, %r14, 0, %r12, 48, %rbx, 192
-    /* Preserve the offsets of the following linked call sites. */
-    nopl    (%rax)
+    ENTER   776
+    mov     %rdi, %rbp              /* T */
+    mov     %rsi, %r12              /* P */
+    mov     %rdx, %rbx              /* line */
+    mov     %rsp, %r13              /* work */
+    C2      crypto_bls_fp2_square, %rbp, 0, %r13, MD_XX
+    C2      crypto_bls_fp2_square, %rbp, 192, %r13, MD_ZZ
+    C2      crypto_bls_fp2_square, %rbp, 96, %r13, MD_B
+    C3      crypto_bls_fp2_add, %r13, MD_XX, %r13, MD_XX, %r13, MD_D
+    C3      crypto_bls_fp2_add, %r13, MD_D, %r13, MD_XX, %r13, MD_A
+    C3      crypto_bls_fp2_mul, %r13, MD_A, %rbp, 0, %r13, MD_D
+    C3      crypto_bls_fp2_add, %r13, MD_B, %r13, MD_B, %r13, MD_T
+    C3      crypto_bls_fp2_sub, %r13, MD_D, %r13, MD_T, %rbx, 0
+    C3      crypto_bls_fp2_mul, %r13, MD_A, %r13, MD_ZZ, %r13, MD_T
+    C3      crypto_bls_fp2_mul_fp, %r13, MD_T, %r12, 0, %r13, MD_C
+    C2      crypto_bls_fp2_neg, %r13, MD_C, %rbx, 96
+    C3      crypto_bls_fp2_add, %rbp, 96, %rbp, 96, %r13, MD_D
+    C3      crypto_bls_fp2_mul, %r13, MD_D, %rbp, 192, %r13, MD_Z3
+    C3      crypto_bls_fp2_mul, %r13, MD_Z3, %r13, MD_ZZ, %r13, MD_T
+    C3      crypto_bls_fp2_mul_fp, %r13, MD_T, %r12, 48, %rbx, 192
     IS_ZERO %rbp, 192, 96                    /* T = 2 T as crypto_bls_g2_double does: infinity stays */
     jz      9f
-    F2SQR   %r13, MD_C, %r13, MD_B            /* C = b^2 */
-    F2ADD   %r13, MD_D, %rbp, 0, %r13, MD_B    /* D = 2 ((X + b)^2 - xx - C) */
-    F2SQR   %r13, MD_T, %r13, MD_D
-    F2SUB   %r13, MD_T, %r13, MD_T, %r13, MD_XX
-    F2SUB   %r13, MD_T, %r13, MD_T, %r13, MD_C
-    F2ADD   %r13, MD_D, %r13, MD_T, %r13, MD_T
-    F2SQR   %r13, MD_XX, %r13, MD_A           /* F = a^2 */
-    F2ADD   %r13, MD_T, %r13, MD_D, %r13, MD_D /* X' = F - 2 D */
-    F2SUB   %rbp, 0, %r13, MD_XX, %r13, MD_T
-    C3      crypto_bls_fp2_sub, %r13, MD_D, %rbp, 0, %r13, MD_T    /* Y' = a (D - X') - 8 C */
-    F2MUL   %rbp, 96, %r13, MD_A, %r13, MD_T
-    F2ADD   %r13, MD_T, %r13, MD_C, %r13, MD_C
-    F2ADD   %r13, MD_T, %r13, MD_T, %r13, MD_T
-    F2ADD   %r13, MD_T, %r13, MD_T, %r13, MD_T
-    F2SUB   %rbp, 96, %rbp, 96, %r13, MD_T
+    C2      crypto_bls_fp2_square, %r13, MD_B, %r13, MD_C
+    C3      crypto_bls_fp2_add, %rbp, 0, %r13, MD_B, %r13, MD_D
+    C2      crypto_bls_fp2_square, %r13, MD_D, %r13, MD_T
+    C3      crypto_bls_fp2_sub, %r13, MD_T, %r13, MD_XX, %r13, MD_ZZ
+    C3      crypto_bls_fp2_sub, %r13, MD_ZZ, %r13, MD_C, %r13, MD_T
+    C3      crypto_bls_fp2_add, %r13, MD_T, %r13, MD_T, %r13, MD_D
+    C2      crypto_bls_fp2_square, %r13, MD_A, %r13, MD_XX
+    C3      crypto_bls_fp2_add, %r13, MD_D, %r13, MD_D, %r13, MD_T
+    C3      crypto_bls_fp2_sub, %r13, MD_XX, %r13, MD_T, %rbp, 0
+    C3      crypto_bls_fp2_sub, %r13, MD_D, %rbp, 0, %r13, MD_T
+    C3      crypto_bls_fp2_mul, %r13, MD_A, %r13, MD_T, %r13, MD_ZZ
+    C3      crypto_bls_fp2_add, %r13, MD_C, %r13, MD_C, %r13, MD_T
+    C3      crypto_bls_fp2_add, %r13, MD_T, %r13, MD_T, %r13, MD_D
+    C3      crypto_bls_fp2_add, %r13, MD_D, %r13, MD_D, %r13, MD_T
+    C3      crypto_bls_fp2_sub, %r13, MD_ZZ, %r13, MD_T, %rbp, 96
     COPY    %rbp, 192, %r13, MD_Z3, 96         /* Z' = z3 */
 9:
-    LEAVE   8
+    xor     %eax, %eax
+    LEAVE   776
 END_FUNCTION crypto_bls_miller_double
 
 /*
- * crypto_bls_miller_add(line, t, q, p, work): the line of millerAdd: with
+ * crypto_bls_miller_add(t, q, p, line) -> status: the line of millerAdd: with
  * Q = (xq, yq) at q, the line through T and Q, valued at P, then T = T + Q.
- * work holds 672 bytes: Q in Jacobian coordinates, then the temporaries.
+ * The 672-byte stack area holds Q in Jacobian coordinates and temporaries.
  */
 .set MA_ZZ, 288
 .set MA_N, 384
 .set MA_D, 480
 .set MA_U, 576
 LOCAL_FUNCTION crypto_bls_miller_add
-    ENTER   8
-    mov     %rdi, %rbx                         /* line */
-    mov     %rsi, %rbp                         /* T */
-    mov     %rdx, %r12                         /* Q */
-    mov     %rcx, %r13                         /* P */
-    mov     %r8, %r14                         /* work */
-    F2SQR   %r14, MA_ZZ, %rbp, 192   /* zz = Z^2 */
-    F2MUL   %r14, MA_U, %r12, 96, %r14, MA_ZZ    /* n = yq zz Z - Y */
-    F2MUL   %r14, MA_N, %r14, MA_U, %rbp, 192
-    F2SUB   %r14, MA_N, %r14, MA_N, %rbp, 96
-    F2MUL   %r14, MA_U, %r12, 0, %r14, MA_ZZ     /* d = (xq zz - X) Z */
-    F2SUB   %r14, MA_U, %r14, MA_U, %rbp, 0
-    F2MUL   %r14, MA_D, %r14, MA_U, %rbp, 192
-    F2MUL   %rbx, 0, %r14, MA_N, %r12, 0        /* c0 = n xq - d yq */
-    F2MUL   %r14, MA_U, %r14, MA_D, %r12, 96
-    F2SUB   %rbx, 0, %rbx, 0, %r14, MA_U
-    C3      crypto_bls_fp2_mul_fp, %r14, MA_N, %r13, 0, %rbx, 96  /* c2 = -(n xp) */
-    C2      crypto_bls_fp2_neg_legacy, %rbx, 96, %rbx, 96
-    C3      crypto_bls_fp2_mul_fp, %r14, MA_D, %r13, 48, %rbx, 192  /* c3 = d yp */
+    ENTER   680
+    mov     %rdi, %rbp              /* T */
+    mov     %rsi, %r12              /* Q */
+    mov     %rdx, %r13              /* P */
+    mov     %rcx, %rbx              /* line */
+    mov     %rsp, %r14              /* work */
+    C2      crypto_bls_fp2_square, %rbp, 192, %r14, MA_ZZ
+    C3      crypto_bls_fp2_mul, %r12, 96, %r14, MA_ZZ, %r14, MA_U
+    C3      crypto_bls_fp2_mul, %r14, MA_U, %rbp, 192, %r14, 0
+    C3      crypto_bls_fp2_sub, %r14, 0, %rbp, 96, %r14, MA_N
+    C3      crypto_bls_fp2_mul, %r12, 0, %r14, MA_ZZ, %r14, MA_U
+    C3      crypto_bls_fp2_sub, %r14, MA_U, %rbp, 0, %r14, 0
+    C3      crypto_bls_fp2_mul, %r14, 0, %rbp, 192, %r14, MA_D
+    C3      crypto_bls_fp2_mul, %r14, MA_N, %r12, 0, %r14, 0
+    C3      crypto_bls_fp2_mul, %r14, MA_D, %r12, 96, %r14, MA_U
+    C3      crypto_bls_fp2_sub, %r14, 0, %r14, MA_U, %rbx, 0
+    C3      crypto_bls_fp2_mul_fp, %r14, MA_N, %r13, 0, %r14, 96
+    C2      crypto_bls_fp2_neg, %r14, 96, %rbx, 96
+    C3      crypto_bls_fp2_mul_fp, %r14, MA_D, %r13, 48, %rbx, 192
     /* Form Q in work[0..288) and copy T to work[288..576). */
     mov     %r12, %rsi
     mov     %r14, %rdi
@@ -3064,7 +3062,8 @@ LOCAL_FUNCTION crypto_bls_miller_add
     dec     %ecx
     jnz     82b
     C3      crypto_bls_g2_add, %r14, 288, %r14, 0, %rbp, 0
-    LEAVE   8
+    xor     %eax, %eax
+    LEAVE   680
 END_FUNCTION crypto_bls_miller_add
 /* Keep subsequent linked entry addresses stable. */
 .space 278
@@ -3109,10 +3108,9 @@ LOCAL_FUNCTION crypto_bls_miller_loop
     jne     81b
 2:  mov     %rbp, %r15
     mov     %r12, (%rsp)
-3:  lea     ML_LINE(%r13), %rdi             /* the double step of each pair */
-    lea     288(%r15), %rsi
-    lea     192(%r15), %rdx
-    lea     ML_STEP(%r13), %rcx
+3:  lea     288(%r15), %rdi
+    lea     192(%r15), %rsi
+    mov     %r13, %rdx
     call    crypto_bls_miller_double
     C3      crypto_bls_fp12_mul_line, %rbx, 0, %r13, ML_LINE, %r13, ML_STEP
     xor     %eax, %eax
@@ -3131,11 +3129,10 @@ LOCAL_FUNCTION crypto_bls_miller_loop
     jz      5f
     mov     %rbp, %r15
     mov     %r12, (%rsp)
-4:  lea     ML_LINE(%r13), %rdi             /* the add step of each pair */
-    lea     288(%r15), %rsi
-    mov     %r15, %rdx
-    lea     192(%r15), %rcx
-    lea     ML_STEP(%r13), %r8
+4:  lea     288(%r15), %rdi
+    mov     %r15, %rsi
+    lea     192(%r15), %rdx
+    mov     %r13, %rcx
     call    crypto_bls_miller_add
     C3      crypto_bls_fp12_mul_line, %rbx, 0, %r13, ML_LINE, %r13, ML_STEP
     xor     %eax, %eax
