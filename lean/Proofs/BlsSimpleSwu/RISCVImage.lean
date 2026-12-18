@@ -9,7 +9,7 @@ import Proofs.BlsFp2AddStandard.RISCVReplay
 import Proofs.BlsFp2Sqrt.RISCVInvocation
 import Proofs.BlsFp2Sgn0.RISCVResources
 import Proofs.BlsFp2NegStandard.RISCVInvocation
-import Proofs.BlsFpAdd.RISCVStandardEntryPath
+import Proofs.BlsFpAdd.RISCVEqual
 
 set_option autoImplicit false
 namespace Crypto.BlsSimpleSwu.RISCV64
@@ -77,7 +77,7 @@ inductive Image where
 def Image.bytes : Image → List (Array UInt8)
   | .wrapper => riscvInstructions
   | .inverse i => BlsFp2Inverse.RISCV64.codeBytes i
-  | .scalar => BlsFpAdd.StandardImage.riscvInstructions
+  | .scalar => BlsFpAdd.riscvInstructions
   | .curve i => i.bytes
   | .square i => i.bytes
   | .multiply i => i.bytes
@@ -112,7 +112,7 @@ inductive Literal where
 def literalArea (s : CPU) : Literal → Region
   | .one => ⟨s.pc + BitVec.ofNat 64 riscvOneDelta, 48⟩
   | .table => ⟨s.pc + BitVec.ofNat 64 riscvTableDelta, 288⟩
-  | .scalarModulus => BlsFpAdd.RISCV64.Standard.modulusRegion (scalarAt s.pc)
+  | .scalarModulus => BlsFpAdd.RISCV64.modulusRegion (scalarAt s.pc)
   | .invExponent => BlsFp2Inverse.RISCV64.exponentArea (inverseAt s.pc)
   | .invOne => BlsFp2Inverse.RISCV64.oneArea (inverseAt s.pc)
   | .invModulus => BlsFp2Inverse.RISCV64.poolArea (inverseAt s.pc)
