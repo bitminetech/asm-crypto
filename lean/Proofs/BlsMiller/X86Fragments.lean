@@ -34,16 +34,16 @@ def checkFragment (k : Bool) : Nat → List Instr → Bool
 
 def certified (k : Bool) (sched : Schedule) (args : Stage → List Instr) : Schedule :=
   ⟨fun off s site => sched.checked.grant off s site &&
-    checkFragment k off (args s) && decide (site < 2^64) &&
+    checkFragment k off (args s) && decide (site < 2^64 ∧ site + 5 < byteLength (stream k)) &&
     decide ((s.op = .add ∨ s.op = .square) → s.out.bank ≠ .line), sched.next⟩
 
 theorem certified_at {k : Bool} {sched : Schedule} {args : Stage → List Instr}
     {off site : Nat} {s : Stage} (ok : (certified k sched args).grant off s site = true) :
     sched.grant off s site = true ∧ s.left.bank ≠ .line ∧ s.right.bank ≠ .line ∧
-    checkFragment k off (args s) = true ∧ site < 2^64 ∧ reloads s := by
+    checkFragment k off (args s) = true ∧ site < 2^64 ∧ site + 5 < byteLength (stream k) ∧ reloads s := by
   simp only [certified,Bool.and_eq_true,decide_eq_true_eq] at ok
   have g := Schedule.checked_grant ok.1.1.1
-  exact ⟨g.1,g.2.1,g.2.2,ok.1.1.2,ok.1.2,ok.2⟩
+  exact ⟨g.1,g.2.1,g.2.2,ok.1.1.2,ok.1.2.1,ok.1.2.2,ok.2⟩
 
 theorem wrapper_replay {k : Bool} {base : Val} {a : Authority} {s : Cpu} {off : Nat} {ops : List Instr}
     (checked : checkFragment k off ops = true) (pc : s.rip = base + BitVec.ofNat 64 off)
