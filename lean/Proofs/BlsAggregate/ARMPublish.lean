@@ -25,7 +25,7 @@ theorem compress_pair (same : Public o b) (a : Resources o) (d : Resources b)
   have ha := l.enter
   have hb := r.enter
   obtain ⟨left,ea⟩ := a.compress (rs.more pa) ha
-  have other : ∃ c : BlsG2Compress.ARM64.Invocation (compressBase o.pc), c.cpu = compressEntry t := by
+  have other : ∃ c : BlsG2Compress.ARM64.Caller (compressBase o.pc), c.cpu = compressEntry t := by
     rw [same.pc];exact d.compress (rt.more pb) hb
   obtain ⟨right,eb⟩ := other
   rw [← ea] at ha pa

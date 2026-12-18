@@ -30,7 +30,7 @@ theorem sum_pair (same : Public o b) (a : LoopResources o) (d : LoopResources b)
   have ha := l.enter
   have hb := r.enter
   obtain ⟨left,ea⟩ := a.add (rs.more pa) ha
-  have other : ∃ c : BlsG2Add.ARM64.Invocation (addBase o.pc), c.cpu = addEntry t := by
+  have other : ∃ c : BlsG2Add.ARM64.Resources (addBase o.pc), c.cpu = addEntry t := by
     rw [same.pc];exact d.add (rt.more pb) hb
   obtain ⟨right,eb⟩ := other
   rw [← ea] at ha pa

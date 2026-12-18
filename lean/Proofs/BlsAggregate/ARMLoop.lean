@@ -28,11 +28,11 @@ structure LoopResources (o : State) : Prop where
   code : (wrapper o.pc).CodeLoaded o.mem
   aligned : (addBase o.pc).toNat % 4 = 0
   parse : ∀ {s i k p}, Reached o s → i < (header o).count → Parsing o i k p s →
-    ∃ a : BlsG2Uncompress.ARM64.Invocation (parseBase o.pc), a.cpu = s
+    ∃ a : BlsG2Uncompress.ARM64.ImageInvocation (parseBase o.pc), a.cpu = s
   add : ∀ {s i p q}, Reached o s → Summing o i p q s →
-    ∃ a : BlsG2Add.ARM64.Invocation (addBase o.pc), a.cpu = s
+    ∃ a : BlsG2Add.ARM64.Resources (addBase o.pc), a.cpu = s
   compress : ∀ {s p}, Reached o s → Encoding o p s →
-    ∃ a : BlsG2Compress.ARM64.Invocation (compressBase o.pc), a.cpu = s
+    ∃ a : BlsG2Compress.ARM64.Caller (compressBase o.pc), a.cpu = s
 
 def model (o : State) : LoopModel State InstructionObservation where
   path := LinkedExecution (imageAt o.pc)
@@ -79,7 +79,7 @@ theorem parsed_pair (same : Public o b) (a : LoopResources o) (d : LoopResources
   have ca : (header o).Cursor o.mem i k tail := ⟨l.suffix⟩
   have cb : (header b).Cursor b.mem i k tail := ⟨r.suffix⟩
   obtain ⟨left,ea⟩ := a.parse (rs.more pa) ca.inside ha
-  have other : ∃ c : BlsG2Uncompress.ARM64.Invocation (parseBase o.pc), c.cpu = parseEntry t := by
+  have other : ∃ c : BlsG2Uncompress.ARM64.ImageInvocation (parseBase o.pc), c.cpu = parseEntry t := by
     rw [same.pc];exact d.parse (rt.more pb) cb.inside hb
   obtain ⟨right,eb⟩ := other
   rw [← ea] at ha pa

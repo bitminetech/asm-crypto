@@ -1,7 +1,7 @@
 import Proofs.BlsAggregate.ARMRound
 import Proofs.BlsAggregate.ARMLaunch
 import Proofs.BlsAggregate.ChildStack
-import Proofs.BlsG2Compress.ARMComplete
+import Proofs.BlsG2Compress.ARMClip
 
 set_option maxRecDepth 23000
 set_option maxHeartbeats 3200000
@@ -10,7 +10,7 @@ namespace Crypto.BlsAggregate.ARM64
 open Arm64 (State)
 open Crypto.ARM64.Linked (LinkedExecution)
 open Crypto.BlsG2Compress (outputBytes)
-open Crypto.BlsG2Compress.ARM64 (Invocation SerialResult completed_pair point input frame)
+open Crypto.BlsG2Compress.ARM64 (Caller clip scope point_view SerialResult completed_pair point input frame)
 open Crypto.BlsG2Double (readPoint)
 open EthLib.Cryptography.Bls (G2)
 open EthLib.Cryptography.Bls.Signatures (pointToSignature)
@@ -50,19 +50,26 @@ theorem compressedPoint (s : State) : point s = readPoint s.mem (s.readReg64 .x0
   rw [BitVec.add_zero]
   rfl
 
+open Crypto.BlsFp12Mul.ARM64 (view view_mem view_reg restore_linked_path)
+open Crypto.BlsFp6Mul.RISCV64 (restricted_read8)
+
 theorem Encoding.finish (v : Placed o) {base : Address}
-    (r : Encoding o p t) (z : SerialResult base t u) : Encoded o p u := by
+    (r : Encoding o p t) (z : SerialResult base (view (scope base t) t) (view (scope base t) u))
+    (intact : ∀ x, ¬(scope base t).exclusive x → u.mem.cells x = t.mem.cells x) : Encoded o p u := by
   refine ⟨z.returns.trans r.link,z.abi.stack.trans r.stack,z.live,?_,?_⟩
-  · have val := z.value
+  · have val : outputBytes u.mem (BlsG2Compress.ARM64.output t).base = BlsG2Compress.reference (point t) := by
+      simpa only [BlsG2Compress.ARM64.output,view_reg,outputBytes,view_mem,restricted_read8,point_view] using z.value
     rw [r.dest,compressedPoint,r.source] at val
     exact val.trans r.acc.signature
   · intro x off away out
-    refine Eq.trans (z.outside x ?_ ?_) (r.acc.stable x off away)
+    refine Eq.trans (intact x ?_) (r.acc.stable x off away)
+    intro hit
+    apply hit.elim _ _
+    · rw [r.dest];exact out
     · rw [frame,r.stack]
       exact fun hit => off (v.good.localStack 1856 (by change 1856 ≤ 2592; decide) x hit)
-    · rw [r.dest];exact out
 
-theorem compress_children {a b : Invocation (compressBase o.pc)} {other : State}
+theorem compress_children {a b : Caller (compressBase o.pc)} {other : State}
     (v : Placed o) (w : Placed other) (same : o.pc = other.pc)
     (stack : o.sp = other.sp) (layout : header o = header other)
     (dest : (output o).base = (output other).base)
@@ -78,8 +85,13 @@ theorem compress_children {a b : Invocation (compressBase o.pc)} {other : State}
       rw [l.source,r.source,eq,layout]
     · rw [l.dest,r.dest,dest]
     · rw [l.link,r.link,same]
-  obtain ⟨x,y,e,n,ax,by',hx,hy⟩ := completed_pair a b pub
-  refine ⟨x,y,e,n,embed_compress ax,?_,l.finish v hx,r.finish w hy⟩
+  obtain ⟨_,_,e,n,ax',by0,hx,hy⟩ := completed_pair (clip a) (clip b)
+    ⟨pub.stack,pub.input,pub.output,pub.returnAddress⟩
+  obtain ⟨x,ax,vx,fx⟩ := restore_linked_path (scope := scope (compressBase o.pc) a.cpu) ax' a.cpu rfl
+  obtain ⟨y,by',vy,fy⟩ := restore_linked_path (scope := scope (compressBase o.pc) b.cpu) by0 b.cpu rfl
+  rw [vx] at hx
+  rw [vy] at hy
+  refine ⟨x,y,e,n,embed_compress ax,?_,l.finish v hx fx,r.finish w hy fy⟩
   rw [← same]
   exact embed_compress by'
 
