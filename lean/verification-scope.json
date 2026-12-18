@@ -32472,6 +32472,210 @@
       ]
     }
   },
+  "bls_g2_decode_equal": {
+    "proof_id": "equal",
+    "targets": {
+      "linux-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_bls_g2_decode"
+        ],
+        "statement_modules": {
+          "crypto_bls_g2_decode": "lean/Proofs/BlsG2Decode/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_g2_decode": "Crypto.BlsG2Decode.ARM64.bls_g2_decode.equal"
+        },
+        "step_bound": 11083725,
+        "stack_bytes": 3888
+      },
+      "linux-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_bls_g2_decode"
+        ],
+        "statement_modules": {
+          "crypto_bls_g2_decode": "lean/Proofs/BlsG2Decode/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_bls_g2_decode": "Crypto.BlsG2Decode.X86_64.bls_g2_decode.equal"
+        },
+        "step_bound": 17484713,
+        "stack_bytes": 3984
+      },
+      "linux-riscv64": {
+        "abi": "RV64GC LP64D",
+        "entries": [
+          "crypto_bls_g2_decode"
+        ],
+        "statement_modules": {
+          "crypto_bls_g2_decode": "lean/Proofs/BlsG2Decode/RISCVEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_g2_decode": "Crypto.BlsG2Decode.RISCV64.bls_g2_decode.equal"
+        },
+        "compressed_return_fetch_suffix_hex": "2971",
+        "step_bound": 27088192,
+        "stack_bytes": 3904
+      },
+      "windows-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_bls_g2_decode"
+        ],
+        "statement_modules": {
+          "crypto_bls_g2_decode": "lean/Proofs/BlsG2Decode/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_g2_decode": "Crypto.BlsG2Decode.ARM64.bls_g2_decode.equal"
+        },
+        "step_bound": 11083725,
+        "stack_bytes": 3888
+      },
+      "windows-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_bls_g2_decode"
+        ],
+        "statement_modules": {
+          "crypto_bls_g2_decode": "lean/Proofs/BlsG2Decode/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_bls_g2_decode": "Crypto.BlsG2Decode.X86_64.bls_g2_decode.equal"
+        },
+        "step_bound": 17484713,
+        "stack_bytes": 3984
+      },
+      "macos-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_bls_g2_decode"
+        ],
+        "statement_modules": {
+          "crypto_bls_g2_decode": "lean/Proofs/BlsG2Decode/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_g2_decode": "Crypto.BlsG2Decode.ARM64.bls_g2_decode.equal"
+        },
+        "step_bound": 11083725,
+        "stack_bytes": 3888
+      },
+      "macos-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_bls_g2_decode"
+        ],
+        "statement_modules": {
+          "crypto_bls_g2_decode": "lean/Proofs/BlsG2Decode/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_bls_g2_decode": "Crypto.BlsG2Decode.X86_64.bls_g2_decode.equal"
+        },
+        "step_bound": 17484713,
+        "stack_bytes": 3984
+      },
+      "linux-arm64-sha": {
+        "abi": "AAPCS64 accelerated",
+        "entries": [
+          "crypto_bls_g2_decode"
+        ],
+        "statement_modules": {
+          "crypto_bls_g2_decode": "lean/Proofs/BlsG2Decode/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_g2_decode": "Crypto.BlsG2Decode.ARM64.bls_g2_decode.equal"
+        },
+        "step_bound": 11083725,
+        "stack_bytes": 3888
+      },
+      "linux-x86_64-sha": {
+        "abi": "System V AMD64 accelerated",
+        "entries": [
+          "crypto_bls_g2_decode"
+        ],
+        "statement_modules": {
+          "crypto_bls_g2_decode": "lean/Proofs/BlsG2Decode/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_bls_g2_decode": "Crypto.BlsG2Decode.X86_64.ADX.bls_g2_decode.equal"
+        },
+        "step_bound": 13189901,
+        "stack_bytes": 3984
+      },
+      "windows-arm64-sha": {
+        "abi": "AAPCS64 accelerated",
+        "entries": [
+          "crypto_bls_g2_decode"
+        ],
+        "statement_modules": {
+          "crypto_bls_g2_decode": "lean/Proofs/BlsG2Decode/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_g2_decode": "Crypto.BlsG2Decode.ARM64.bls_g2_decode.equal"
+        },
+        "step_bound": 11083725,
+        "stack_bytes": 3888
+      },
+      "windows-x86_64-sha": {
+        "abi": "System V AMD64 accelerated",
+        "entries": [
+          "crypto_bls_g2_decode"
+        ],
+        "statement_modules": {
+          "crypto_bls_g2_decode": "lean/Proofs/BlsG2Decode/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_bls_g2_decode": "Crypto.BlsG2Decode.X86_64.ADX.bls_g2_decode.equal"
+        },
+        "step_bound": 13189901,
+        "stack_bytes": 3984
+      },
+      "macos-arm64-sha": {
+        "abi": "AAPCS64 accelerated",
+        "entries": [
+          "crypto_bls_g2_decode"
+        ],
+        "statement_modules": {
+          "crypto_bls_g2_decode": "lean/Proofs/BlsG2Decode/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_g2_decode": "Crypto.BlsG2Decode.ARM64.bls_g2_decode.equal"
+        },
+        "step_bound": 11083725,
+        "stack_bytes": 3888
+      },
+      "macos-x86_64-sha": {
+        "abi": "System V AMD64 accelerated",
+        "entries": [
+          "crypto_bls_g2_decode"
+        ],
+        "statement_modules": {
+          "crypto_bls_g2_decode": "lean/Proofs/BlsG2Decode/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_bls_g2_decode": "Crypto.BlsG2Decode.X86_64.ADX.bls_g2_decode.equal"
+        },
+        "step_bound": 13189901,
+        "stack_bytes": 3984
+      }
+    },
+    "expected_statement": "tests/runner/lean/ExpectedBlsG2Decode.lean",
+    "reference": {
+      "adapter": "lean/Reference/BlsG2Decode.lean",
+      "upstream_entry": "EthLib.Cryptography.Bls.Exports.decodeG2Export",
+      "upstream_file": "EthLib/Cryptography/Exports/Bls.lean",
+      "ethlib_commit": "784bccaf1632af158cbe8fd7c056137cfd6c47b8"
+    },
+    "architecture_standard": {
+      "commit": "0db3e07f58a9ba89c5b6a46925b179de265ee7e8",
+      "sections": [
+        6,
+        8,
+        10
+      ]
+    },
+    "runtime_binding": "The trusted external caller supplies an eight-byte-aligned public 96-byte encoding and a disjoint writable 288-byte point with independent extents and exclusive stack and output ownership. The loader establishes the linked wrapper, uncompression and subgroup images, constants, feature profile and RISC-V return fetch suffix. The caller protects these regions across permitted interleavings and treats invocation and result use as public."
+  },
   "bls_g2_uncompress_equal": {
     "proof_id": "equal",
     "targets": {

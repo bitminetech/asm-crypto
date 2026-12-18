@@ -581,6 +581,12 @@ RECIPES = {
         "tests/runner/lean/BlsG2UncompressVectors.lean",
         "tests/runner/lean/CheckBlsG2Uncompress.lean",
     ),
+    "bls-g2-decode": (
+        "Proofs.BlsG2DecodeEqual",
+        "tests/runner/lean/ExpectedBlsG2Decode.lean",
+        "tests/runner/lean/BlsG2DecodeVectors.lean",
+        "tests/runner/lean/CheckBlsG2Decode.lean",
+    ),
     "bls-clear-cofactor": (
         "Proofs.BlsClearCofactorEqual",
         "tests/runner/lean/ExpectedBlsClearCofactorStandard.lean",
