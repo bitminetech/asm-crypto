@@ -266,6 +266,10 @@ crypto_bls_aggregate(signatures, signature) -> status
 - Keeps a pointer after it returns.
 - Makes an OS call.
 
+### Proofs
+
+- **equal** — The [expected statement](../../tests/runner/lean/ExpectedBlsAggregateStandard.lean) checks the compressed result against [EthLib signature aggregation](../../lean/Reference/BlsAggregate.lean), unchanged output on failure, ABI restoration and the instruction bound for each [profile](../../lean/verification-scope.json).
+
 ### Limits
 
 - Stack: 3392 bytes on x86-64 (return address included), 3552 bytes on ARM64, 3600 bytes on RISC-V, callees included.

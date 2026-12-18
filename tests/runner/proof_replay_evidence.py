@@ -611,6 +611,12 @@ RECIPES = {
         "tests/runner/lean/BlsMillerDoubleVectors.lean",
         "tests/runner/lean/CheckBlsMillerDouble.lean",
     ),
+    "bls-aggregate": (
+        "Proofs.BlsAggregateEqual",
+        "tests/runner/lean/ExpectedBlsAggregateStandard.lean",
+        "tests/runner/lean/BlsAggregateVectors.lean",
+        "tests/runner/lean/CheckBlsAggregate.lean",
+    ),
     "bls-miller-add": (
         "Proofs.BlsMillerAddEqual",
         "tests/runner/lean/ExpectedBlsMillerAddStandard.lean",
