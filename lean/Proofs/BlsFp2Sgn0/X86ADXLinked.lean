@@ -1,7 +1,7 @@
 import Proofs.BlsFp2Sgn0.X86ADXEntry
 import Proofs.BlsFpCanonical.X86ADXLinked
 import Proofs.BlsFp2Sgn0.X86Prepare
-import Proofs.BlsFp2SignBit.X86Linked
+import Proofs.BlsFp2SignBit.X86StandardLinked
 import Proofs.BlsFpCanonical.X86Linked
 import Proofs.X86_64.LinkedExecution
 
@@ -11,7 +11,7 @@ open X86 Crypto.Baseline
 open Crypto.ARM64.Imported (DataAccess)
 open Crypto.X86_64 (Event ScalarLeaf MemoryEffect ReadsAgree ObservedByte scalar_memory_effect platformState scalar_platform_frame)
 open Crypto.HMACSHA256.X86_64 (PermittedAccesses localAccesses scalar_accesses localAccesses_overlay)
-open Crypto.BlsFp2SignBit.X86_64 (childAuthority)
+open Crypto.BlsFp2SignBit.X86_64.StandardCall (childAuthority)
 open Crypto.X86_64.Linked (Family LinkedReplay)
 
 inductive Image

@@ -7,7 +7,7 @@ open Crypto.ARM64.Imported (caller_region_contains_offset)
 open Crypto.HMACSHA256 (regionSlice regionSlice_valid regionSlice_inside regionSlice_subset disjoint_subsets)
 open Crypto.BlsFpMul.X86_64 (readLimbs)
 open Crypto.BlsFpNeg (modulus modulusWords)
-open Crypto.BlsFp2SignBit.X86_64 (childAuthority child_scoped)
+open Crypto.BlsFp2SignBit.X86_64.StandardCall (childAuthority child_scoped)
 open Crypto.X86_64.FieldReplay (loaded)
 open Crypto.X86_64.Linked (LinkedReplay)
 

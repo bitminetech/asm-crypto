@@ -8,7 +8,7 @@ open Crypto.ChaCha20.X86_64 (execute fromReg)
 open Crypto.ARM64.Imported (DataAccess)
 open Crypto.X86_64 (Event)
 open Crypto.HMACSHA256.X86_64 (staticEvents rangeEvents rangeAddresses localAccesses rangeEvents_append)
-open Crypto.BlsFp2SignBit.X86_64 (fold_effect lea_from)
+open Crypto.BlsFp2SignBit.X86_64.StandardCall (fold_effect lea_from)
 open Crypto.Poly1305.X86_64 (loadWord load_word_effect execute_append)
 
 def beginEvents (pc sp : Val) := staticEvents pc startRead [[⟨false, sp, 8⟩], [], [], []]

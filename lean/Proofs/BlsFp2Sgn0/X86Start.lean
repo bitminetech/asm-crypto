@@ -1,5 +1,5 @@
 import Proofs.BlsFp2Sgn0.X86PrepareComponent
-import Proofs.BlsFp2SignBit.X86Transfer
+import Proofs.BlsFp2SignBit.X86StandardStart
 import Proofs.BlsFp2Sgn0.X86WrapperTrace
 
 namespace Crypto.BlsFp2Sgn0.X86_64
@@ -12,7 +12,7 @@ open Crypto.ChaCha20.X86_64 (execute)
 open Crypto.X86_64 (Event read64_write64)
 open Crypto.X86_64.Linked (LinkedReplay)
 open Crypto.ARM64.Imported (caller_region_contains_offset)
-open Crypto.BlsFp2SignBit.X86_64 (transfer transfer_reg)
+open Crypto.BlsFp2SignBit.X86_64.StandardCall (transfer transfer_reg)
 open Crypto.X86_64 (read64_write64)
 
 variable {base : Val} (c : Invocation base)

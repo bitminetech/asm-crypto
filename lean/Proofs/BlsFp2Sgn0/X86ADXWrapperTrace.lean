@@ -14,7 +14,7 @@ open Crypto.HMACSHA256.X86_64 (saveSlots saveCode frame_prologue_events frameEnt
   staticEvents enteredFrame entered_frame_live entered_frame_pc localAccesses saveEvents saveRegister run_save_registers)
 open Crypto.Poly1305.X86_64 (move move_effect loadWord load_word_effect)
 open Crypto.BlsFpCanonical.X86_64 (push_offset window framed framed_effect framed_pc stackAllocate)
-open Crypto.BlsFp2SignBit.X86_64 (lea_from)
+open Crypto.BlsFp2SignBit.X86_64.StandardCall (lea_from)
 open Crypto.ARM64.Imported (DataAccess)
 open Crypto.X86_64 (DataByte Event)
 

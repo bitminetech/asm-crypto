@@ -4,7 +4,7 @@ namespace Crypto.BlsFp2Sgn0.X86_64.ADX
 
 open X86 Crypto.Baseline
 open Crypto.HMACSHA256 (disjoint_subsets)
-open Crypto.BlsFp2SignBit.X86_64 (childAuthority child_scoped)
+open Crypto.BlsFp2SignBit.X86_64.StandardCall (childAuthority child_scoped)
 open Crypto.BlsFpCanonical.X86_64.ADX (codeRegion multiplyCodeRegion)
 
 variable {base : Val} {parent : Invocation base} {upper : Bool} {actual : Cpu}

@@ -12,7 +12,7 @@ open Crypto.HMACSHA256.X86_64 (staticEvents rangeAddresses)
 open Crypto.X86_64 (DataByte Event savedReg)
 open Crypto.X86_64.Linked (LinkedReplay)
 open Crypto.ChaCha20.X86_64 (execute)
-open Crypto.BlsFp2SignBit.X86_64 (transfer transfer_reg)
+open Crypto.BlsFp2SignBit.X86_64.StandardCall (transfer transfer_reg)
 open Crypto.BlsFpMul.X86_64 (readLimbs)
 
 variable {base : Val} {c : Invocation base}

@@ -12,7 +12,7 @@ open Crypto.X86_64.Linked (LinkedReplay)
 open Crypto.BlsFpMul.X86_64 (readLimbs)
 open Crypto.ChaCha20.X86_64 (execute)
 open Crypto.BlsFpCanonical.X86_64 (framed framed_memory)
-open Crypto.BlsFp2SignBit.X86_64 (transfer)
+open Crypto.BlsFp2SignBit.X86_64.StandardCall (transfer)
 
 variable {base : Val} {c : Invocation base}
 

@@ -8,7 +8,7 @@ open Crypto.ChaCha20.X86_64 (execute fromReg)
 open Crypto.Poly1305.X86_64 (execute_append)
 open Crypto.BlsFpMul.X86_64 (readLimbs)
 open Crypto.BlsFpNeg (Words)
-open Crypto.BlsFp2SignBit.X86_64 (fold_effect reduceOne lea_from)
+open Crypto.BlsFp2SignBit.X86_64.StandardCall (fold_effect reduceOne lea_from)
 
 def scanned (s : Cpu) := execute scanCode (execute startRead s)
 
@@ -27,7 +27,7 @@ theorem scan_finish (s : Cpu) (live : s.ms = none) : ScanFinish s (scanned s) :=
   have facts : ScanStart s initial := scan_start s live
   have unpack : scanCode =
       foldWord ++ (foldWord ++ (foldWord ++ (foldWord ++ (foldWord ++ foldWord)))) := rfl
-  have sameFold : Crypto.BlsFp2SignBit.X86_64.foldWord = foldWord := rfl
+  have sameFold : Crypto.BlsFp2SignBit.X86_64.StandardCall.foldWord = foldWord := rfl
   have advance (u : Cpu) (running : u.ms = none) := sameFold ▸ fold_effect u running
   change ScanFinish s (execute scanCode initial)
   constructor

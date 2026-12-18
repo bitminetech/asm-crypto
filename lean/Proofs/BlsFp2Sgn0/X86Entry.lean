@@ -1,5 +1,5 @@
 import Proofs.BlsFp2Sgn0.X86Code
-import Proofs.BlsFp2SignBit.X86Entry
+import Proofs.BlsFp2SignBit.X86StandardEntry
 import Proofs.BlsFpCanonical.X86Prepared
 import Proofs.HMACSHA256.X86FrameMemory
 
@@ -15,7 +15,7 @@ open Crypto.HMACSHA256.X86_64 (saveSlots saveCode enteredFrame entered_frame_reg
 open Crypto.Poly1305.X86_64 (move move_effect load_word_effect execute_append)
 
 open Crypto.BlsFpCanonical.X86_64 (framed framed_effect framed_stack framed_reg framed_pc framed_memory)
-open Crypto.BlsFp2SignBit.X86_64 (lea_from)
+open Crypto.BlsFp2SignBit.X86_64.StandardCall (lea_from)
 
 def canonicalBase (base : Val) : Val := base + BitVec.ofInt 64 x86CanonicalDelta
 def firstLink (base : Val) : Val := base + 33#64

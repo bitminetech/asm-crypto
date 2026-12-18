@@ -1,6 +1,6 @@
 import Proofs.BlsFp2Sgn0.X86Code
 import Proofs.BlsFp2Sgn0.Arithmetic
-import Proofs.BlsFp2SignBit.X86Select
+import Proofs.BlsFp2SignBit.X86StandardSelect
 
 namespace Crypto.BlsFp2Sgn0.X86_64
 
@@ -39,7 +39,7 @@ theorem scan_start (s : Cpu) (live : s.ms = none) : ScanStart s (execute startRe
     (show Live load from loadLive) rfl
   have maskLive : mask.ms = none := (congrArg Cpu.ms maskDone).trans loadLive
   let place := step ⟨.lea .q .rcx (fromReg .rsp), 4⟩ mask
-  have placeDone := Crypto.BlsFp2SignBit.X86_64.lea_from mask .rcx .rsp 0 4 maskLive
+  have placeDone := Crypto.BlsFp2SignBit.X86_64.StandardCall.lea_from mask .rcx .rsp 0 4 maskLive
   change place = _ at placeDone
   have placeLive : place.ms = none := (congrArg Cpu.ms placeDone).trans maskLive
   have clear := step_xor_reg_reg (s := place) (len := 2) .d .rax .rax placeLive
