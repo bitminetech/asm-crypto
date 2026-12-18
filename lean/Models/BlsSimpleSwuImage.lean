@@ -40,7 +40,7 @@ def x86ShaScalarDelta : Int := -27056
 def x86ShaCurveDelta : Int := 1216
 def x86ShaSqrtDelta : Int := -13504
 def x86ShaSignDelta : Int := -144
-def x86ShaOneDelta : Nat := 44896
+def x86ShaOneDelta : Nat := 44840
 def x86ShaTableDelta : Nat := 45832
 def x86ShaInstructions := Crypto.BlsSwuG.x86ShaSwuParentInstructions
 

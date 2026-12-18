@@ -180,7 +180,7 @@ def image_source(models):
         result.extend(("", f"def {prefix}CallOffsets : List Nat := {sites}"))
         for name, delta in zip(("Square", "Mul", "Add", "Inverse", "Neg", "Scalar", "Curve", "Sqrt", "Sign"), destinations, strict=True):
             result.append(f"def {prefix}{name}Delta : Int := {delta}")
-        result.extend((f"def {prefix}OneDelta : Nat := {literals[1][1] + (0 if isa == 'x86_64' else ONE_OFFSET)}",
+        result.extend((f"def {prefix}OneDelta : Nat := {literals[1][1] + (0 if isa.split('-')[0] == 'x86_64' else ONE_OFFSET)}",
                        f"def {prefix}TableDelta : Nat := {literals[0][1]}",
                        f"def {prefix}Instructions := Crypto.BlsSwuG.{prefix}SwuParentInstructions"))
     result.append("def riscvReturnFetchSuffix : Array UInt8 := #[" + ", ".join(map(str, RETURN_SUFFIX)) + "]")
