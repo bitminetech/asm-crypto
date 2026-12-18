@@ -623,6 +623,12 @@ RECIPES = {
         "tests/runner/lean/BlsExpandMessageXmdVectors.lean",
         "tests/runner/lean/CheckBlsExpandMessageXmd.lean",
     ),
+    "bls-simple-swu": (
+        "Proofs.BlsSimpleSwuEqual",
+        "tests/runner/lean/ExpectedBlsSimpleSwuStandard.lean",
+        "tests/runner/lean/BlsSimpleSwuVectors.lean",
+        "tests/runner/lean/CheckBlsSimpleSwu.lean",
+    ),
     "bls-aggregate": (
         "Proofs.BlsAggregateEqual",
         "tests/runner/lean/ExpectedBlsAggregateStandard.lean",

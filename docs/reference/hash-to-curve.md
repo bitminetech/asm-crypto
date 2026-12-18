@@ -375,6 +375,12 @@ crypto_bls_simple_swu(xy, u) -> status
 - Writes more than `xy` and its own stack.
 - Makes an OS call.
 
+### Proofs
+
+- **equal** — The [expected statement](../../tests/runner/lean/ExpectedBlsSimpleSwuStandard.lean) checks the [EthLib reference](../../lean/Reference/BlsSimpleSwu.lean), output preservation on failure, registers, and the instruction bound for each [profile](../../lean/verification-scope.json).
+- The caller supplies a public canonical Montgomery input and disjoint aligned storage. The denominator, root selection and sign branches depend on that public input. The loader supplies the checked code and literals. Concurrent users must respect the shared input and exclusive stack and output borrows.
+- Including nested calls, reserve 2368 bytes on x86-64 (including the return address), 2432 on ARM64 and 2544 on RISC-V.
+
 ### Limits
 
 - Stack of its own: 944 bytes on x86-64 (return address included), 976 bytes on ARM64, 992 bytes on RISC-V.
