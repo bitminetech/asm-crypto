@@ -59,9 +59,9 @@ theorem real_effect (p : Pointers l s) (pc : s.pc = base + 280#64)
   rw [realCode,run_append]
   exact copy_effect (one_setup p pc) ready
 
-theorem one_effect (p : Pointers l s) (pc : s.pc = base + 280#64)
+theorem filled_memory (p : Pointers l s) (pc : s.pc = base + 280#64)
     (rights : FillRights l s base) :
-    SetOne (l.work + 192#64) s.mem (afterOne s).mem ∧ Pointers l (afterOne s) ∧
+    (afterOne s).mem = fill s.mem (l.work + 192#64) (constant base) 6 ∧ Pointers l (afterOne s) ∧
     (afterOne s).pc = base + 332#64 ∧ (afterOne s).status = s.status := by
   let t := runDecoded realCode s
   have re := real_effect p pc rights
@@ -82,14 +82,22 @@ theorem one_effect (p : Pointers l s) (pc : s.pc = base + 280#64)
   · rw [split,mem,work,re.memory]
     have addr : l.work + (240 : BitVec 12).zeroExtend 64 = l.work + 192#64 + 48#64 := by bv_omega
     rw [addr]
-    exact rights.pool.complete
+    rfl
   · rw [split,stack,re.stack,p.sp]
   · rw [split,atEnd,re.pc,pc]
     simp [BitVec.add_assoc]
   · rw [split,live,re.live]
 
+theorem one_effect (p : Pointers l s) (pc : s.pc = base + 280#64)
+    (rights : FillRights l s base) :
+    SetOne (l.work + 192#64) s.mem (afterOne s).mem ∧ Pointers l (afterOne s) ∧
+    (afterOne s).pc = base + 332#64 ∧ (afterOne s).status = s.status := by
+  obtain ⟨mem,regs,next,live⟩ := filled_memory p pc rights
+  exact ⟨by rw [mem]; exact rights.pool.complete,regs,next,live⟩
+
 #print axioms one_setup
 #print axioms real_effect
+#print axioms filled_memory
 #print axioms one_effect
 
 end Crypto.BlsMillerAdd.ARM64
