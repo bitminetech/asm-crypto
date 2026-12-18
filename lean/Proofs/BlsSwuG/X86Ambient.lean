@@ -77,7 +77,7 @@ private theorem disjoint {base : Val} (c : Call base) (p : Val) :
     (clippedAuthority c).executable p → ¬(clippedAuthority c).writable p :=
   fun h w => c.separated p w.2 (.inl h.2)
 
-private def clipped {base : Val} (c : Call base) : Invocation base := by
+def clipped {base : Val} (c : Call base) : Invocation base := by
   refine {
     cpu := c.cpu
     pc := c.pc
@@ -127,8 +127,11 @@ private def clipped {base : Val} (c : Call base) : Invocation base := by
   · exact fun p h => ⟨(c.readConstants p h).1, (c.readConstants p h).2, .inl (.inr (.inl h))⟩
 
 
-private theorem sub {base : Val} (c : Call base) : Subset (clipped c).authority c.authority :=
+theorem sub {base : Val} (c : Call base) : Subset (clipped c).authority c.authority :=
   ⟨fun _ h => h.1, fun _ h => h.1, fun _ h => h.1⟩
+
+#print axioms clipped
+#print axioms sub
 
 theorem weaken_schedule {Kind : Type} {image : Family Kind} {a b : Authority} {sc : BorrowScope}
     {env : Environment sc} {tick : Nat} {s t : Cpu} {trace : List Event}
