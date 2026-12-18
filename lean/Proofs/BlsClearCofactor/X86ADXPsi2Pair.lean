@@ -50,8 +50,8 @@ theorem psi2ADX_complete (mode : hasADX = true) (c : Caller (target base .psi2))
   refine ⟨⟨.psi2ADX mode (serial_original c path o),serial.platform,
     incl.permissions (full_accesses path o),?_⟩,serial.returns,serial.stack,serial.live,serial.regs,
     serial.point,serial.frame⟩
-  intro env tick m h
-  obtain ⟨mem,walk,same⟩ := Cofactor.schedule_full o path incl env tick m h
+  intro outer inc env tick m h
+  obtain ⟨mem,walk,same⟩ := Cofactor.schedule_full o path (incl.trans inc) env tick m h
   exact ⟨mem,.psi2ADX mode (Cofactor.original c walk),same⟩
 
 theorem psi2ADX_pair (mode : hasADX = true) (c d : Caller (target base .psi2))
@@ -70,8 +70,10 @@ theorem psi2ADX_pair (mode : hasADX = true) (c d : Caller (target base .psi2))
       fullTrace (target base .psi2) d.cpu w events sy ny.events := full_trace_public x y pub events
   rw [← eq] at right
   refine ⟨_,_,_,?_,left,right⟩
-  simp only [bound,mode,ite_true,Bool.false_eq_true,ite_false]
+  simp only [bound,mode,ite_true]
   exact full_bound x limit
 
+#print axioms psi2ADX_complete
 #print axioms psi2ADX_pair
+
 end Crypto.BlsClearCofactor.X86_64

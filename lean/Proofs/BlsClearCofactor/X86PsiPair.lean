@@ -50,8 +50,8 @@ theorem psi_complete (mode : hasADX = false) (c : Caller (target base .psi))
       (.append (.affine affine) (.append coords.path tail))
   refine ⟨⟨.psi mode (serial_original c path),path.platform,incl.permissions path.borrowed,?_⟩,
     serial.ret,serial.stack,serial.live,serial.regs,serial.point,serial.memory⟩
-  intro env tick m h
-  obtain ⟨mem,walk,same⟩ := Cofactor.schedule path incl env tick m h
+  intro outer inc env tick m h
+  obtain ⟨mem,walk,same⟩ := Cofactor.schedule path (incl.trans inc) env tick m h
   exact ⟨mem,.psi mode (Cofactor.original c walk),same⟩
 
 theorem psi_pair (mode : hasADX = false) (c d : Caller (target base .psi))
@@ -72,11 +72,13 @@ theorem psi_pair (mode : hasADX = false) (c d : Caller (target base .psi))
       complete_tail_public runC.result runD.result pub]
   rw [← matching] at right
   refine ⟨_,_,_,?_,left,right⟩
-  simp only [bound,mode,ite_true,Bool.false_eq_true,ite_false,trace,instructionBound,List.length_append]
+  simp only [bound,mode,Bool.false_eq_true,ite_false,trace,instructionBound,List.length_append]
   have h := affine_prefix_bound c.cpu
   have b := coordinates_bound runC
   have t := tail_bound u
   omega
 
+#print axioms psi_complete
 #print axioms psi_pair
+
 end Crypto.BlsClearCofactor.X86_64
