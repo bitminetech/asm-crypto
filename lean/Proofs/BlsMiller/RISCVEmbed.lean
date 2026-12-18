@@ -144,11 +144,11 @@ theorem lift_scale (pc : child.pc = (anchor k s .scaleX).pc)
     exact .segment (Image.scale i) step ih
 
 theorem neg_addr (pc : child.pc = (anchor k s .neg).pc)
-    (i : BlsFp2Neg.RISCV64.Image) : i.addr child = (Image.neg i : Image k).addr s := by
-  cases i <;> simp only [Image.addr,BlsFp2Neg.RISCV64.Image.addr,BlsFp2Neg.RISCV64.calleeAddr,pc]
+    (i : BlsFp2NegStandard.RISCV64.Image) : i.addr child = (Image.neg i : Image k).addr s := by
+  cases i <;> simp only [Image.addr,BlsFp2NegStandard.RISCV64.Image.addr,BlsFp2NegStandard.RISCV64.calleeAddr,pc]
 
 theorem Placed.neg (here : Placed k s curr) (pc : child.pc = (anchor k s .neg).pc) :
-    BlsFp2Neg.RISCV64.Placed child curr := by
+    BlsFp2NegStandard.RISCV64.Placed child curr := by
   refine ⟨?_,?_,?_⟩
   · intro i
     rw [neg_addr pc]
@@ -161,7 +161,7 @@ theorem Placed.neg (here : Placed k s curr) (pc : child.pc = (anchor k s .neg).p
     exact here.even (Image.neg i)
 
 theorem lift_neg (pc : child.pc = (anchor k s .neg).pc)
-    (path : BlsFp2Neg.RISCV64.Path child curr events out) : Path k s curr events out := by
+    (path : BlsFp2NegStandard.RISCV64.Path child curr events out) : Path k s curr events out := by
   induction path with
   | nil => exact .nil _
   | segment i step _ ih =>

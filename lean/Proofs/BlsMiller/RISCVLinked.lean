@@ -2,7 +2,7 @@ import Proofs.BlsMillerDouble.RISCVSites
 import Proofs.BlsMillerAdd.RISCVSites
 import Proofs.BlsG2Add.RISCVLinked
 import Proofs.BlsFp2MulFpStandard.RISCVReplay
-import Proofs.BlsFp2Neg.RISCVReplay
+import Proofs.BlsFp2NegStandard.RISCVReplay
 
 set_option autoImplicit false
 set_option maxRecDepth 19000
@@ -40,7 +40,7 @@ inductive Image (k : Bool) where
   | subtract (which : BlsFp2SubStandard.RISCV64.ImageId)
   | square (which : BlsFp2SquareStandard.RISCV64.Image)
   | scale (which : BlsFp2MulFpStandard.RISCV64.ImageId)
-  | neg (which : BlsFp2Neg.RISCV64.Image)
+  | neg (which : BlsFp2NegStandard.RISCV64.Image)
   | sum (add : k = true) (which : BlsG2Add.RISCV64.Image)
 
 def Image.bytes {k : Bool} : Image k → List (Array UInt8)

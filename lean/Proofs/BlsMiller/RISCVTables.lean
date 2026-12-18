@@ -16,7 +16,7 @@ def arithmeticPool (k : Bool) (s : CPU) (op : BlsFp2MulStandard.Operation) : Reg
   BlsFp2MulStandard.RISCV64.constants (anchor k s .mul) op
 
 def negPool (k : Bool) (s : CPU) : Region :=
-  BlsFp2Neg.RISCV64.constants (anchor k s .neg)
+  BlsFp2NegStandard.RISCV64.constants (anchor k s .neg)
 
 def oneRegion (s : CPU) : Region :=
   ⟨s.pc + BitVec.ofInt 64 BlsMillerAdd.Image.riscvOneDelta,48⟩
@@ -33,8 +33,8 @@ theorem mul_table (pc : child.pc = (anchor k s .mul).pc) (op : BlsFp2MulStandard
   cases op <;> simp only [arithmeticPool,BlsFp2MulStandard.RISCV64.constants,pc]
 
 theorem neg_table (pc : child.pc = (anchor k s .neg).pc) :
-    BlsFp2Neg.RISCV64.constants child = negPool k s := by
-  simp only [negPool,BlsFp2Neg.RISCV64.constants,BlsFp2Neg.RISCV64.calleeAddr,pc]
+    BlsFp2NegStandard.RISCV64.constants child = negPool k s := by
+  simp only [negPool,BlsFp2NegStandard.RISCV64.constants,BlsFp2NegStandard.RISCV64.calleeAddr,pc]
 
 theorem square_table (pc : child.pc = (anchor k s .square).pc) (op : BlsFp2SquareStandard.Operation) :
     BlsFp2SquareStandard.RISCV64.constants child op = arithmeticPool k s (squareOperation op) := by
