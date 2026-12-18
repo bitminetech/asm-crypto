@@ -1,3 +1,4 @@
+import Proofs.BlsMillerAdd.ARMEqual
 import Proofs.BlsMillerAdd.RISCVEqual
 import Proofs.BlsMillerAdd.Reference
 
@@ -13,6 +14,54 @@ open EthLib.Cryptography.Bls (G2 Fp Fp2 Fp12)
 example (t : G2) (xq yq : Fp2) (xp yp : Fp) (f : Fp12) :
     ((chord t xq yq xp yp).next, f * (chord t xq yq xp yp).line) =
       EthLib.Cryptography.Bls.millerAdd t xq yq xp yp f := ethlib t xq yq xp yp f
+
+namespace ARM64
+
+open Crypto.BlsMiller (readP readQ)
+open Crypto.BlsG2Double (readPoint pointValue)
+open Crypto.ARM64.Imported (InstructionObservation ModeledCPUABI)
+open Crypto.BlsMiller.ARM64 (FramedSchedule framedStep framedAmbient)
+
+example : Stateless.Equal specification.requirements := bls_miller_add.equal
+
+example {base} (c : Caller base) :
+    c.cpu.pc = base ∧ (locations c.cpu).bank .state = ⟨c.cpu.readReg64 .x0,288⟩ ∧
+    (c.cpu.readReg64 .x0).toNat % 8 = 0 ∧
+    (locations c.cpu).bank .affine = ⟨c.cpu.readReg64 .x1,192⟩ ∧ (c.cpu.readReg64 .x1).toNat % 8 = 0 ∧
+    (locations c.cpu).scalar = ⟨c.cpu.readReg64 .x2,96⟩ ∧ (c.cpu.readReg64 .x2).toNat % 8 = 0 ∧
+    (locations c.cpu).bank .line = ⟨c.cpu.readReg64 .x3,288⟩ ∧ (c.cpu.readReg64 .x3).toNat % 8 = 0 ∧
+    ((locations c.cpu).bank .state).Disjoint ((locations c.cpu).bank .line) ∧
+    (locations c.cpu).stack 768 = ⟨c.cpu.sp - 2816#64,2816⟩ := by
+  have b := c.entry.ctx.bounds
+  exact ⟨c.entry.pc,rfl,b.aligned.bank .state,rfl,b.aligned.bank .affine,rfl,b.aligned.scalar,rfl,b.aligned.bank .line,
+    b.space.valid.disjoint _ _ (by decide),rfl⟩
+
+example {base} (c : Caller base) : specification.stepBound c = 40354 := by
+  change traceBound = 40354
+  decide +kernel
+
+example {base} (c : Caller base) (out : Arm64.State) (ok : specification.result c out) :
+    let expected := reference (readPoint c.cpu.mem (c.cpu.readReg64 .x0)) (readQ c.cpu.mem (c.cpu.readReg64 .x1)) (readP c.cpu.mem (c.cpu.readReg64 .x2))
+    pointValue out.mem (c.cpu.readReg64 .x0) = expected.point ∧
+    pointValue out.mem (c.cpu.readReg64 .x3) = expected.line ∧
+    out.readReg64 .x0 = 0#64 ∧ out.pc = c.cpu.readReg64 .lr ∧ out.sp = c.cpu.sp ∧
+    out.readReg64 .x18 = c.cpu.readReg64 .x18 ∧ out.vregs = c.cpu.vregs ∧
+    ModeledCPUABI c.cpu out ∧ out.status = .Running ∧
+    ∀ p, (scope base c.cpu).protected p → ¬(scope base c.cpu).exclusive p →
+      out.mem.cells p = c.cpu.mem.cells p :=
+  ⟨ok.outcome.point,ok.outcome.line,ok.outcome.status,ok.outcome.link,ok.outcome.abi.stack,
+    ok.outcome.abi.x18_to_x30 ⟨18,by decide⟩ (by decide),ok.outcome.abi.vectors,
+    ok.outcome.abi,ok.outcome.live,ok.frame⟩
+
+example {base} (c : Caller base) (env : c.Environment) (es : List InstructionObservation) (out : Arm64.State)
+    (run : specification.scheduled c env es out) :
+    Crypto.ARM64.Linked.LinkedSchedule (BlsMiller.ARM64.program true base) env 0 c.cpu es out ∧
+    (∀ fpcr : BitVec 32, FramedSchedule true base env framedStep (framedAmbient env) 0
+      ⟨c.cpu,fpcr⟩ es ⟨out,fpcr⟩) ∧
+    ∃ serial, BlsMiller.ARM64.Path true base c.cpu es serial ∧ Outcome c.cpu serial ∧
+      ∀ p, ¬(scope base c.cpu).exclusive p → serial.mem.cells p = c.cpu.mem.cells p := run
+
+end ARM64
 
 namespace RISCV64
 
