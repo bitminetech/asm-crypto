@@ -56,36 +56,44 @@ theorem Plan.slotsValid (p : Plan c) : p.slots.Valid := by
 
 def Plan.spills (p : Plan c) := regionSlice p.save 24 56
 
+def Outside (p : Plan c) (s t : Cpu) : Prop :=
+  ∀ r : Region, r.Disjoint p.save → r.Disjoint (stackRegion p.sp 512) →
+    r.Disjoint p.work → r.Disjoint p.uniform → Same (byteView s.mem) (byteView t.mem) r
+
 structure Frame (p : Plan c) (s t : Cpu) : Prop where
   saved : Same (byteView s.mem) (byteView t.mem) p.spills
+  away : Outside p s t
 
-theorem Frame.trans (x : Frame p s t) (y : Frame p t u) : Frame p s u := ⟨x.saved.trans y.saved⟩
+theorem Frame.trans (x : Frame p s t) (y : Frame p t u) : Frame p s u :=
+  ⟨x.saved.trans y.saved,fun r a b d e => (x.away r a b d e).trans (y.away r a b d e)⟩
 
 theorem Frame.unchanged (h : t.mem = s.mem) : Frame p s t := by
-  constructor
-  rw [h];exact Same.refl _ _
+  exact ⟨by rw [h];exact Same.refl _ _,fun _ _ _ _ _ => by rw [h];exact Same.refl _ _⟩
 
 theorem Frame.slots (w : Writes (byteView s.mem) (byteView t.mem) (addr p.sp i) n)
     (fits : i+n ≤ 24) : Frame p s t := by
   have sep := regionSlices_disjoint p.save i n 24 56 p.saves fits (by change 24+56 ≤ 80;decide)
-  exact ⟨w.within (w := p.save) p.saves (by change _ ≤ 80;omega) fun q h => sep q h.symm⟩
+  exact ⟨w.within (w := p.save) p.saves (by change _ ≤ 80;omega) fun q h => sep q h.symm,
+    fun _ apart _ _ _ => w.apart (w := p.save) p.saves (by change _ ≤ 80;omega) apart⟩
 
 theorem Plan.spillInside (p : Plan c) (q : Val) (h : p.spills.Contains q) : p.save.Contains q :=
   regionSlice_inside _ _ _ p.saves (by change 24+56 ≤ 80;decide) _ h
 
-theorem Frame.of_save (h : Same (byteView s.mem) (byteView t.mem) p.save) : Frame p s t :=
-  ⟨h.sub p.spillInside⟩
+theorem Frame.of_save (h : Same (byteView s.mem) (byteView t.mem) p.save) (away : Outside p s t) :
+    Frame p s t := ⟨h.sub p.spillInside,away⟩
 
 theorem Frame.work (w : Writes (byteView s.mem) (byteView t.mem) (addr p.work.base i) n)
     (fits : i+n ≤ p.work.bytes) : Frame p s t :=
   .of_save (w.apart p.window.valid fits p.saveWork)
+    (fun _ _ _ apart _ => w.apart p.window.valid fits apart)
 
 theorem Frame.output (w : Writes (byteView s.mem) (byteView t.mem) (addr p.uniform.base i) n)
     (fits : i+n ≤ p.uniform.bytes) : Frame p s t :=
   .of_save (w.apart p.valid fits p.saveOutput)
+    (fun _ _ _ _ apart => w.apart p.valid fits apart)
 
 theorem Frame.hash (h : Called c p.sp p.work s t site a ev) : Frame p s t :=
-  .of_save (h.apart p.saveStack p.saveWork)
+  .of_save (h.apart p.saveStack p.saveWork) (fun _ _ stack work _ => h.apart stack work)
 
 def slotWord (s : Cpu) (sp : Val) (i : Nat) := s.mem.readSize .q (addr sp i)
 
