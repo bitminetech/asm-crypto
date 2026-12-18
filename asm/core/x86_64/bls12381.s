@@ -1657,7 +1657,7 @@ END_FUNCTION crypto_bls_g2_compress
 /*
  * crypto_bls_xmd(message, dst, length, work, uniform): the first length
  * bytes of expand_message_xmd (expandMessageXmd), for length at most 8160,
- * written at uniform. work holds at least 360 + max(323 + count of
+ * written as a ByteList. Sized work holds at least 368 + max(323 + count of
  * message, 17 + count of dst) bytes. Bytes are copied with rep movsb:
  * rcx bytes from rsi to rdi, which both end past the bytes.
  */
@@ -1684,13 +1684,14 @@ END_FUNCTION crypto_bls_g2_compress
 LOCAL_FUNCTION crypto_bls_xmd
     ENTER   XF_SIZE
     mov     %rdi, %rbx                      /* message */
-    mov     %rsi, %rbp                      /* dst */
     mov     (%rdx), %r12                    /* length */
-    mov     %rcx, %r13                      /* work */
-    mov     %r8, %r14                       /* uniform */
-    mov     8(%rbp), %r15                   /* dst offset, count */
-    add     %rbp, %r15
-    mov     16(%rbp), %r8
+    lea     8(%rcx), %r13                   /* skip work size */
+    lea     CRYPTO_BYTES_FIXED(%r8), %r14
+    movq    $CRYPTO_BYTES_FIXED, CRYPTO_BYTES_OFFSET(%r8)
+    mov     %r12, CRYPTO_BYTES_COUNT(%r8)
+    mov     8(%rsi), %r15                   /* dst offset, count */
+    add     %rsi, %r15
+    mov     16(%rsi), %r8
     cmp     $255, %r8
     jbe     1f
     lea     XW_DATA(%r13), %rdi             /* a long DST: SHA-256("H2C-OVERSIZE-DST-" || DST) */
@@ -1710,10 +1711,10 @@ LOCAL_FUNCTION crypto_bls_xmd
     rep movsb
 2:  movb    %r8b, XW_DSTP(%r13,%r8)         /* DST' = DST || I2OSP(len(DST), 1) */
     add     $1, %r8
-    mov     %r8, XW_DPLEN(%r13)
+    mov     %r8, %rbp                       /* DST' length */
     /* b_0 = H(Z_pad || msg || I2OSP(length, 2) || I2OSP(0, 1) || DST') */
     ZERO    %r13, XW_DATA, 64
-    lea     XW_DATA + 64(%r13), %rdi
+    mov     %rcx, %rdi                      /* end of zero pad */
     mov     8(%rbx), %rsi
     add     %rbx, %rsi
     mov     16(%rbx), %rcx
@@ -1725,7 +1726,7 @@ LOCAL_FUNCTION crypto_bls_xmd
     movb    $0, 2(%rdi)
     add     $3, %rdi
     lea     XW_DSTP(%r13), %rsi
-    mov     XW_DPLEN(%r13), %rcx
+    mov     %rbp, %rcx
     rep movsb
     lea     XW_DATA(%r13), %rax
     mov     %rdi, %rdx
@@ -1740,7 +1741,7 @@ LOCAL_FUNCTION crypto_bls_xmd
     movb    %al, (%rdi)
     add     $1, %rdi
     lea     XW_DSTP(%r13), %rsi
-    mov     XW_DPLEN(%r13), %rcx
+    mov     %rbp, %rcx
     rep movsb
     lea     XW_DATA(%r13), %rax
     mov     %rdi, %rdx
@@ -2151,47 +2152,52 @@ END_FUNCTION crypto_bls_clear_cofactor
  * crypto_bls_hash_to_g2_point(message, dst, work, point): hashToG2 into a
  * point of G2. work holds the H2C work area of include/bls12381.inc.
  */
-.set HW_U, 0
-.set HW_U0, 256
+/* The 280-byte ByteList is live until hash_to_field consumes it.
+ * u0 can reuse the beginning of the retired XMD workspace. */
+.set HW_BUF, 8
+.set HW_U, HW_BUF + 24
+.set HW_U0, 1704
 .set HW_U1, 352
 .set HW_XY0, 448
 .set HW_XY1, 640
 .set HW_Q0, 832
 .set HW_Q1, 1120
-.set HW_LEN, 1408
+.set HW_LEN, 0
 .set HW_P, 1416
 .set HW_CC, 1704
-.set HW_XMD, 2856
+.set HW_XMD, 1704
 LOCAL_FUNCTION crypto_bls_hash_to_g2_point
     ENTER   8
-    mov     %rdi, %rbx
-    mov     %rsi, %rbp
-    mov     %rdx, %r12                      /* work */
-    mov     %rcx, %r13                      /* point */
-    movq    $256, HW_LEN(%r12)
-    mov     %rbx, %rdi                      /* uniform = expand_message_xmd(msg, DST, 256) */
-    mov     %rbp, %rsi
-    lea     HW_LEN(%r12), %rdx
-    lea     HW_XMD(%r12), %rcx
-    lea     HW_U(%r12), %r8
+    mov     %rdx, %rbx                      /* work */
+    mov     %rcx, %rbp                      /* point */
+    movq    $256, HW_LEN(%rbx)
+    movq    $280, HW_BUF(%rbx)
+    mov     CRYPTO_BYTES_COUNT(%rdi), %rax
+    add     CRYPTO_BYTES_COUNT(%rsi), %rax
+    add     $696, %rax
+    lea     HW_XMD(%rbx), %rcx
+    mov     %rax, (%rcx)                    /* nested work.size */
+    lea     HW_BUF(%rbx), %r8
     call    crypto_bls_xmd
-    C2      crypto_bls_fp_from_bytes64, %r12, HW_U, %r12, HW_U0       /* hash_to_field: u0, u1 */
-    C2      crypto_bls_fp_from_bytes64, %r12, HW_U + 64, %r12, HW_U0 + 48
-    C2      crypto_bls_fp_from_bytes64, %r12, HW_U + 128, %r12, HW_U1
-    C2      crypto_bls_fp_from_bytes64, %r12, HW_U + 192, %r12, HW_U1 + 48
-    C2      crypto_bls_simple_swu, %r12, HW_XY0, %r12, HW_U0
+    C2      crypto_bls_fp_from_bytes64, %rbx, HW_U, %rbx, HW_U0       /* hash_to_field: u0, u1 */
+    C2      crypto_bls_fp_from_bytes64, %rbx, HW_U + 64, %rbx, HW_U0 + 48
+    C2      crypto_bls_fp_from_bytes64, %rbx, HW_U + 128, %rbx, HW_U1
+    C2      crypto_bls_fp_from_bytes64, %rbx, HW_U + 192, %rbx, HW_U1 + 48
+    C2      crypto_bls_simple_swu, %rbx, HW_XY0, %rbx, HW_U0
     test    %rax, %rax
     jnz     9f
-    C2      crypto_bls_simple_swu, %r12, HW_XY1, %r12, HW_U1
+    C2      crypto_bls_simple_swu, %rbx, HW_XY1, %rbx, HW_U1
     test    %rax, %rax
     jnz     9f
-    C2      crypto_bls_iso_map_g2, %r12, HW_XY0, %r12, HW_Q0
-    C2      crypto_bls_iso_map_g2, %r12, HW_XY1, %r12, HW_Q1
-    C3      crypto_bls_g2_add, %r12, HW_Q0, %r12, HW_Q1, %r12, HW_XY0
-    C3      crypto_bls_clear_cofactor, %r12, HW_XY0, %r12, HW_CC, %r13, 0
+    C2      crypto_bls_iso_map_g2, %rbx, HW_XY0, %rbx, HW_Q0
+    C2      crypto_bls_iso_map_g2, %rbx, HW_XY1, %rbx, HW_Q1
+    C3      crypto_bls_g2_add, %rbx, HW_Q0, %rbx, HW_Q1, %rbx, HW_XY0
+    C3      crypto_bls_clear_cofactor, %rbx, HW_XY0, %rbx, HW_CC, %rbp, 0
     mov     $CRYPTO_OK, %eax
 9:  LEAVE   8
 END_FUNCTION crypto_bls_hash_to_g2_point
+    /* Preserve the linked offset of the checked entry. */
+    .space  16, 0x90
 
 /*
  * crypto_bls_expand_message_xmd(message, dst, length, scratch, uniform) ->
@@ -2199,37 +2205,28 @@ END_FUNCTION crypto_bls_hash_to_g2_point
  */
 FUNCTION crypto_bls_expand_message_xmd
     ENTER   8
-    mov     %rdi, %rbx
-    mov     %rsi, %rbp
-    mov     %rdx, %r12
-    mov     %rcx, %r13
-    mov     %r8, %r14
-    mov     (%r12), %r15                    /* length */
+    mov     (%rdx), %r15                    /* length */
     cmp     $CRYPTO_BLS_XMD_MAX_LENGTH, %r15
     ja      7f
-    mov     CRYPTO_BYTES_COUNT(%rbx), %rax  /* scratch: CRYPTO_BLS_H2C_SCRATCH + message + dst */
-    add     CRYPTO_BYTES_COUNT(%rbp), %rax
+    mov     CRYPTO_BYTES_COUNT(%rdi), %rax  /* scratch: CRYPTO_BLS_H2C_SCRATCH + message + dst */
+    add     CRYPTO_BYTES_COUNT(%rsi), %rax
+    jc      8f
     add     $CRYPTO_BLS_H2C_SCRATCH, %rax
-    cmp     %rax, (%r13)
+    jc      8f
+    cmp     %rax, (%rcx)
     jb      8f
     lea     CRYPTO_BYTES_FIXED(%r15), %rax  /* uniform: 24 + length */
-    cmp     %rax, (%r14)
+    cmp     %rax, (%r8)
     jb      8f
-    mov     %rbx, %rdi
-    mov     %rbp, %rsi
-    mov     %r12, %rdx
-    lea     8(%r13), %rcx
-    lea     CRYPTO_BYTES_FIXED(%r14), %r8
     call    crypto_bls_xmd
-    movq    $CRYPTO_BYTES_FIXED, CRYPTO_BYTES_OFFSET(%r14)
-    mov     %r15, CRYPTO_BYTES_COUNT(%r14)
-    mov     $CRYPTO_OK, %eax
     LEAVE   8
 7:  mov     $CRYPTO_BLS_XMD_LENGTH, %eax
     LEAVE   8
 8:  mov     $CRYPTO_BUFFER_TOO_SMALL, %eax
     LEAVE   8
 END_FUNCTION crypto_bls_expand_message_xmd
+    /* Keep subsequent code and constants at their pinned offsets. */
+    .space  48, 0x90
 
 /*
  * crypto_bls_hash_to_g2(message, dst, scratch, point) -> status: checks

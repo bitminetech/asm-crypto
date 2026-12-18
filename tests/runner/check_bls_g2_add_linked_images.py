@@ -22,7 +22,7 @@ SIZES = {"arm64": 1268, "x86_64": 1883, "riscv64": 720}
 CALLERS = {
     "crypto_bls_g2_mul": (2, {"arm64": 576, "x86_64": 1105, "riscv64": 290}),
     "crypto_bls_clear_cofactor": (5, {"arm64": 240, "x86_64": 297, "riscv64": 216}),
-    "crypto_bls_hash_to_g2_point": (1, {"arm64": 244, "x86_64": 314, "riscv64": 228}),
+    "crypto_bls_hash_to_g2_point": (1, {"arm64": 248, "x86_64": 293, "riscv64": 240}),
     "crypto_bls_aggregate": (1, {"arm64": 308, "x86_64": 456, "riscv64": 298}),
     "crypto_bls_miller_add": (1, {"arm64": 412, "x86_64": 509, "riscv64": 330}),
     "crypto_kzg_verify_impl": (1, {"arm64": 716, "x86_64": 1690, "riscv64": 480}),

@@ -31,11 +31,11 @@ CALL_ORDER = tuple(child.LEAF for child in (
     mul, inverse, mul, subtract, mul, mul, mul, mul,
     mul, add, add,
 ))
-PARENTS = {"crypto_bls_hash_to_g2_point": (2, {"arm64": 0xf4, "x86_64": 0x13a, "riscv64": 0xe4})}
+PARENTS = {"crypto_bls_hash_to_g2_point": (2, {"arm64": 0xf8, "x86_64": 0x125, "riscv64": 0xf0})}
 SETUPS = {
     "arm64": ("a0020791a1020d91", "a0020a91a1821191"),
     "riscv64": ("1385091c93850934", "1385092893850946"),
-    "x86_64": ("498dbc24c0010000498db42440030000", "498dbc2480020000498db42460040000"),
+    "x86_64": ("488dbbc0010000488db340030000", "488dbb80020000488db360040000"),
 }
 LITERALS = {"arm64": (40, 21), "x86_64": (23, bytes.fromhex("4c8d25")), "riscv64": (50, 19)}
 P = int("1a0111ea397fe69a4b1ba7b6434bacd764774b84f38512bf6730d2a0f6b0f6241eabfffeb153ffffb9feffffffffaaab", 16)

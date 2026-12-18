@@ -1887,7 +1887,7 @@ END_FUNCTION crypto_bls_g2_compress
 /*
  * crypto_bls_xmd(message, dst, length, work, uniform): the first length
  * bytes of expand_message_xmd (expandMessageXmd), for length at most 8160,
- * written at uniform. work holds at least 360 + max(323 + count of
+ * written as a ByteList. Sized work holds at least 368 + max(323 + count of
  * message, 17 + count of dst) bytes.
  */
 .set XW_B0, 0
@@ -1911,13 +1911,15 @@ END_FUNCTION crypto_bls_g2_compress
 LOCAL_FUNCTION crypto_bls_xmd
     ENTER   0
     mv      s1, a0                          # message
-    mv      s2, a1                          # dst
     ld      s3, 0(a2)                       # length
-    mv      s4, a3                          # work
-    mv      s5, a4                          # uniform
-    ld      s6, 8(s2)                       # dst offset, count
-    ld      s7, 16(s2)
-    add     s6, s2, s6
+    addi    s4, a3, 8                       # skip work size
+    addi    s5, a4, CRYPTO_BYTES_FIXED
+    li      t0, CRYPTO_BYTES_FIXED
+    sd      t0, CRYPTO_BYTES_OFFSET(a4)
+    sd      s3, CRYPTO_BYTES_COUNT(a4)
+    ld      s6, 8(a1)
+    ld      s7, 16(a1)
+    add     s6, a1, s6
     ADDR    s8, s4, XW_DATA
     li      t0, 255
     bleu    s7, t0, 1f
@@ -1929,17 +1931,15 @@ LOCAL_FUNCTION crypto_bls_xmd
     lbu     t1, 16(t0)
     sb      t1, 16(s8)
     addi    t1, s8, 17
-    mv      t2, s6
     mv      t3, s7
-    COPYB   t1, t2, t3
+    COPYB   t1, s6, t3
     addi    t4, s7, 17
     XHASH   t4, XW_DSTP
     li      s7, 32
     j       2f
 1:  addi    t1, s4, XW_DSTP
-    mv      t2, s6
     mv      t3, s7
-    COPYB   t1, t2, t3
+    COPYB   t1, s6, t3
 2:  addi    t0, s4, XW_DSTP                 # DST' = DST || I2OSP(len(DST), 1)
     add     t0, t0, s7
     sb      s7, 0(t0)
@@ -2367,30 +2367,35 @@ END_FUNCTION crypto_bls_clear_cofactor
  * crypto_bls_hash_to_g2_point(message, dst, work, point): hashToG2 into a
  * point of G2. work holds the H2C work area of include/bls12381.inc.
  */
-.set HW_U, 0
-.set HW_U0, 256
+/* The 280-byte ByteList is live until hash_to_field consumes it.
+ * u0 can reuse the beginning of the retired XMD workspace. */
+.set HW_BUF, 8
+.set HW_U, HW_BUF + 24
+.set HW_U0, 1704
 .set HW_U1, 352
 .set HW_XY0, 448
 .set HW_XY1, 640
 .set HW_Q0, 832
 .set HW_Q1, 1120
-.set HW_LEN, 1408
+.set HW_LEN, 0
 .set HW_P, 1416
 .set HW_CC, 1704
-.set HW_XMD, 2856
+.set HW_XMD, 1704
 LOCAL_FUNCTION crypto_bls_hash_to_g2_point
     ENTER   0
-    mv      s1, a0
-    mv      s2, a1
     mv      s3, a2                          # work
     mv      s4, a3                          # point
     li      t0, 256
     sd      t0, HW_LEN(s3)
-    mv      a0, s1                          # uniform = expand_message_xmd(msg, DST, 256)
-    mv      a1, s2
-    ADDR    a2, s3, HW_LEN
+    li      t0, 280
+    sd      t0, HW_BUF(s3)
+    ld      t0, CRYPTO_BYTES_COUNT(a0)
+    ld      t1, CRYPTO_BYTES_COUNT(a1)
+    add     t0, t0, t1
+    addi    t0, t0, 696
     ADDR    a3, s3, HW_XMD
-    ADDR    a4, s3, HW_U
+    sd      t0, 0(a3)                       # nested work.size
+    ADDR    a4, s3, HW_BUF
     call    crypto_bls_xmd
     C2      crypto_bls_fp_from_bytes64, s3, HW_U, s3, HW_U0 # hash_to_field: u0, u1
     C2      crypto_bls_fp_from_bytes64, s3, HW_U + 64, s3, HW_U0 + 48
@@ -2414,40 +2419,32 @@ END_FUNCTION crypto_bls_hash_to_g2_point
  */
 FUNCTION crypto_bls_expand_message_xmd
     ENTER   0
-    mv      s1, a0
-    mv      s2, a1
-    mv      s3, a2
-    mv      s4, a3
-    mv      s5, a4
-    ld      s6, 0(s3)                       # length
+    ld      s6, 0(a2)                       # length
     li      t0, CRYPTO_BLS_XMD_MAX_LENGTH
     bgtu    s6, t0, 7f
-    ld      t0, CRYPTO_BYTES_COUNT(s1)      # scratch: CRYPTO_BLS_H2C_SCRATCH + message + dst
-    ld      t1, CRYPTO_BYTES_COUNT(s2)
+    ld      t0, CRYPTO_BYTES_COUNT(a0)      # scratch: CRYPTO_BLS_H2C_SCRATCH + message + dst
+    ld      t1, CRYPTO_BYTES_COUNT(a1)
     add     t0, t0, t1
+    bltu    t0, t1, 8f
     li      t1, CRYPTO_BLS_H2C_SCRATCH
     add     t0, t0, t1
-    ld      t1, 0(s4)
+    bltu    t0, t1, 8f
+    ld      t1, 0(a3)
     bltu    t1, t0, 8f
     addi    t0, s6, CRYPTO_BYTES_FIXED      # uniform: 24 + length
-    ld      t1, 0(s5)
+    ld      t1, 0(a4)
     bltu    t1, t0, 8f
-    mv      a0, s1
-    mv      a1, s2
-    mv      a2, s3
-    ADDR    a3, s4, 8
-    ADDR    a4, s5, CRYPTO_BYTES_FIXED
     call    crypto_bls_xmd
-    li      t0, CRYPTO_BYTES_FIXED
-    sd      t0, CRYPTO_BYTES_OFFSET(s5)
-    sd      s6, CRYPTO_BYTES_COUNT(s5)
-    li      a0, CRYPTO_OK
     LEAVE   0
 7:  li      a0, CRYPTO_BLS_XMD_LENGTH
     LEAVE   0
 8:  li      a0, CRYPTO_BUFFER_TOO_SMALL
     LEAVE   0
 END_FUNCTION crypto_bls_expand_message_xmd
+    /* Keep subsequent code and constants at their pinned offsets. */
+    .rept   8
+    nop
+    .endr
 
 /*
  * crypto_bls_hash_to_g2(message, dst, scratch, point) -> status: checks

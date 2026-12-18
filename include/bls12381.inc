@@ -112,6 +112,7 @@
  * | crypto_bls_g2_decode                 | L2   | bytes, point                                           | docs/reference/bls12-381.md        |
  * | crypto_bls_g2_compress               | L2   | point, bytes                                           | docs/reference/bls12-381.md        |
  * | crypto_bls_swu_g                    | L0   | x, result                                              | docs/reference/hash-to-curve.md#function-crypto_bls_swu_g |
+ * | crypto_bls_xmd                       | L0   | message, dst, length, work, uniform                    | docs/reference/hash-to-curve.md#function-crypto_bls_xmd |
  * | crypto_bls_expand_message_xmd        | L2   | message, dst, length, scratch, uniform                 | docs/reference/hash-to-curve.md    |
  * | crypto_bls_fp2_sqrt                 | L0   | a, result                                              | docs/reference/bls12-381.md#function-crypto_bls_fp2_sqrt |
  * | crypto_bls_final_exponentiation      | L0   | f, work, result                                        | docs/reference/bls12-381.md#function-crypto_bls_final_exponentiation |

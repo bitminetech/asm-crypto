@@ -70,9 +70,11 @@ crypto_bls_expand_message_xmd(message, dst, length, scratch, uniform) -> status
 - Set the `size` field of `scratch` and of `uniform` to their buffer sizes.
 - Keep `scratch` and `uniform` apart from each other and from the inputs.
 
+The SHA-256 length limit applies only if the requested length and both capacities pass the checks. Each SHA-256 input must be shorter than 2^61 bytes. This requires 17 + the DST count and 67 + the message count + the length of DST' to be below 2^61.
+
 ### Function does
 
-- Checks `length`, then `scratch`, then `uniform`.
+- Checks `length`, then `scratch`, then `uniform`. A scratch requirement above the u64 range always fails the capacity check.
 - Replaces a DST above 255 bytes with SHA-256("H2C-OVERSIZE-DST-" || DST).
 - Computes b_0 = H(Z_pad || message || I2OSP(length, 2) || 0 || DST'), b_1 = H(b_0 || 1 || DST') and b_i = H((b_0 xor b_(i-1)) || i || DST'), with DST' = DST || I2OSP(len(DST), 1).
 - Sets `offset` of `uniform` to 24 and `count` to `length`, and writes the first `length` bytes of b_1 || b_2 || ...
@@ -95,6 +97,10 @@ crypto_bls_expand_message_xmd(message, dst, length, scratch, uniform) -> status
 - Symbol: `crypto_bls_expand_message_xmd` (`_crypto_bls_expand_message_xmd` on macOS).
 - Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
 - Argument order: `message`, `dst`, `length`, `scratch`, `uniform`.
+
+### Reference
+
+The [Lean reference](../../lean/Reference/BlsXmd.lean) uses [EthLib expandMessageXmd](https://github.com/ethereum/EthLib/blob/784bccaf1632af158cbe8fd7c056137cfd6c47b8/EthLib/Cryptography/Bls/HashToCurve.lean#L97). The [workspace bounds](../../lean/Proofs/BlsXmd/Layout.lean) account for the SHA-256 input header and the complete preimage of each hash.
 
 ## Function `crypto_bls_hash_to_g2`
 
@@ -159,7 +165,7 @@ Writes the first `length` bytes of `expand_message_xmd` (`expandMessageXmd`), wi
 ### Signature
 
 ```
-crypto_bls_xmd(message, dst, length, work, uniform) -> nothing
+crypto_bls_xmd(message, dst, length, work, uniform) -> status
 ```
 
 ### Arguments
@@ -169,20 +175,27 @@ crypto_bls_xmd(message, dst, length, work, uniform) -> nothing
 | `message` | input | [`ByteList`](sha-256.md#type-bytelist) |
 | `dst` | input | [`ByteList`](sha-256.md#type-bytelist) |
 | `length` | input | [`Length`](hkdf.md#type-length) |
-| `work` | scratch | bytes |
-| `uniform` | output | `length` bytes |
+| `work` | scratch | An 8-byte size followed by work bytes |
+| `uniform` | output | [`ByteList`](sha-256.md#type-bytelist) |
+
+### Returns
+
+- `CRYPTO_OK` on every valid invocation.
 
 ### Caller must
 
+- Pass valid `ByteList` inputs. Each SHA-256 input must be shorter than 2^61 bytes. This requires 17 + the DST count and 67 + the message count + the length of DST' to be below 2^61.
+
 - Pass `length` at most 8160.
-- Pass `work` of at least 360 + max(323 + `count` of `message`, 17 + `count` of `dst`) bytes, at a multiple of 8.
+- Pass `work` of at least 368 + max(323 + `count` of `message`, 17 + `count` of `dst`) bytes, at a multiple of 8.
+- Provide at least 24 + `length` bytes for `uniform`. Set the size fields of `work` and `uniform` to their independently established extents.
 - Keep `work` and `uniform` apart from each other and from the inputs.
 
 ### Function does
 
 - Takes DST = SHA-256("H2C-OVERSIZE-DST-" || DST) for a DST above 255 bytes, and DST' = DST || I2OSP(len(DST), 1).
 - Computes b_0 = H(Z_pad || message || I2OSP(length, 2) || 0 || DST'), b_1 = H(b_0 || 1 || DST') and b_i = H((b_0 xor b_(i-1)) || i || DST'), with `crypto_sha256`.
-- Writes the first `length` bytes of b_1 || b_2 || ...
+- Preserves the output size, writes offset 24 and count `length`, and copies the first `length` bytes of b_1 || b_2 || ... into the part.
 
 ### Function never
 
@@ -192,14 +205,18 @@ crypto_bls_xmd(message, dst, length, work, uniform) -> nothing
 
 ### Limits
 
-- Stack of its own: 80 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
+- Stack of its own: 80 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V. Including SHA-256, the bounds are 592, 512 and 592 bytes respectively.
 
 ### ABI
 
 - Role: L0.
 - Symbol: `crypto_bls_xmd`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6). It returns no status.
+- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
 - Argument order: `message`, `dst`, `length`, `work`, `uniform`.
+
+### Reference
+
+The [Lean reference](../../lean/Reference/BlsXmd.lean) uses [EthLib expandMessageXmd](https://github.com/ethereum/EthLib/blob/784bccaf1632af158cbe8fd7c056137cfd6c47b8/EthLib/Cryptography/Bls/HashToCurve.lean#L97). The [workspace bounds](../../lean/Proofs/BlsXmd/Layout.lean) account for the SHA-256 input header and the complete preimage of each hash.
 
 ## Function `crypto_bls_fp_from_bytes64`
 
@@ -731,6 +748,7 @@ crypto_bls_hash_to_g2_point(message, dst, work, point) -> status
 
 ### Function does
 
+- Initializes a length of 256 at work offset 0, a 280-byte output at offset 8 and a scratch buffer of 696 + message count + DST count bytes at offset 1704. The first field element reuses that scratch after XMD returns.
 - Takes 256 bytes from `crypto_bls_xmd`, and u0 and u1 from them with `crypto_bls_fp_from_bytes64` (`hash_to_field`).
 - Maps u0 and u1 with `crypto_bls_simple_swu` and `crypto_bls_iso_map_g2`, adds the two points in the former affine workspace, and clears the cofactor. The fifth cofactor temporary reuses 288 bytes of completed XMD scratch.
 
