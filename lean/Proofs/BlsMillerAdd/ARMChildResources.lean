@@ -17,7 +17,8 @@ noncomputable def SumSite.resources (a : SumSite base l own child) {m n : Arm64.
     BlsG2Add.ARM64.Resources (sumAnchor base) := by
   have b := a.ctx.bounds
   have v := b.space.valid
-  obtain ⟨pool,squared⟩ := sum_mul base
+  have pool := (sum_mul base).1
+  have squared := (sum_mul base).2
   have const := a.ctx.one rfl
   refine {
     cpu := child
