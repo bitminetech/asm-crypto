@@ -52,7 +52,7 @@ theorem lift_sign (c : Invocation base) (p : SignReady base c.cpu s y)
   have res := run.result
   have exit : ChildExit e t := ⟨res.returns,res.stack,res.saved 2,res.saved 3,res.saved 4⟩
   have path : Path c.cpu e ev t := by
-    apply Path.sign; rw [c.pc]; exact run.run
+    refine ⟨.sign ?_,res.fixed⟩; rw [c.pc]; exact run.run
   have keep (q : Addr) (off : ¬(childArea c.cpu 400).Contains q)
       (away : ¬(signArea c.cpu y).Contains q) : t.mem.cells q = s.mem.cells q := by
     refine (run.outside q ?_).trans (congrArg (fun m : Arm64.Memory => m.cells q) edge.memory)

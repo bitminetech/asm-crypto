@@ -26,7 +26,7 @@ theorem root_branch (c : Invocation base) (cur : LocalState base c.cpu s ((rootS
   have branch : out.pc = base + BitVec.ofNat 64 (nextRoot second success) := by
     rw [show out.pc = _ from h.pc,pc,status,BitVec.add_assoc]
     cases success <;> cases second <;> rfl
-  refine ⟨wrapper_path c path,cur.advance (c := c) ?_ path.permissions path.read ?_,h.memory⟩
+  refine ⟨wrapper_path c path cur.context,cur.advance (c := c) ?_ path.permissions path.read ?_,h.memory⟩
   · exact ⟨branch,(h.regs _).trans cur.cursor.stack,(h.regs _).trans cur.cursor.outputPointer,
       (h.regs _).trans cur.cursor.inputPointer,(h.regs _).trans cur.cursor.table⟩
   · intro p _; rw [h.memory]

@@ -73,7 +73,7 @@ theorem paired_decision (a b : Invocation base) (same : SamePublic a.cpu b.cpu) 
     (ha.context.wrapper (c := a)) (hb.context.wrapper (c := b))
     (ha.context.executable (c := a)) (hb.context.executable (c := b)) stack
     (scan_reads (c := a) ha.toLocalState) (scan_reads (c := b) hb.toLocalState)
-  refine ⟨_,_,_,?_,pa.append (wrapper_path a left),pb.append (wrapper_path b right),
+  refine ⟨_,_,_,?_,pa.append (wrapper_path a left ha.context),pb.append (wrapper_path b right hb.context),
     decide_path a ha,decide_path b hb⟩
   rw [List.length_append, count]
   exact Nat.add_le_add_right len _

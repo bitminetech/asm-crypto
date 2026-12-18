@@ -34,7 +34,7 @@ theorem square_step (c : Invocation base) (h : SquareReady base c.cpu s op) :
   have start : e.pc = squareAt c.cpu.pc := by
     rw [c.pc, show e.pc = _ from call.pc]; cases op <;> rfl
   obtain ⟨out,run,res,kept⟩ := SquareCall.serial (squareResources c h)
-  have path := embed_square (entry := e) start run
+  have path := (embed_square (entry := e) start run).withFixed res.platform.1 res.platform.2
   have done : ChildExit e out := child_exit res.returns res.stack res.saved
   refine ⟨out,path,LocalState.write c h.toLocalState done path ?_ ?_⟩
   · have value := res.value

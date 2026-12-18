@@ -63,7 +63,7 @@ theorem add_value (c : BlsFp2AddStandard.RISCV64.Resources base) :
 
 theorem embed_add {origin entry s t : CPU} {events : List (List Access)}
     (pc : entry.pc = addAt origin.pc) (path : BlsFp2AddStandard.RISCV64.Path entry s events t) :
-    Path origin s events t := by
+    Trail origin s events t := by
   have addr (i : BlsFp2AddStandard.RISCV64.ImageId) : i.addr entry = (Image.add i).address origin := by
     cases i <;> simp only [BlsFp2AddStandard.RISCV64.ImageId.addr,pc] <;> rfl
   induction path with
@@ -80,8 +80,8 @@ theorem add_step (c : Invocation base) (h : AddReady base c.cpu s) :
   let child := addResources c h
   have a := entered_effect .denom base s
   have pc : e.pc = addAt c.cpu.pc := by rw [c.pc]; exact a.pc
-  have path := embed_add (entry := e) pc (native_path child)
   have ok := serial_result child
+  have path := (embed_add (entry := e) pc (native_path child)).withFixed (ok.registers 3 (by decide)) (ok.registers 4 (by decide))
   have g : AddGeometry c.cpu e := add_geometry h
   have exit : ChildExit e (native e) :=
     ⟨ok.pc, ok.registers 2 (by decide), ok.registers 9 (by decide), ok.registers 18 (by decide),

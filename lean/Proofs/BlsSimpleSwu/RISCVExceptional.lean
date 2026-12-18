@@ -32,7 +32,7 @@ theorem skip_regular (c : Invocation base) (h : LocalState base c.cpu s 166) :
     change s.pc + 68#64 = _
     rw [h.cursor.pc, BitVec.add_assoc]
     rfl
-  exact ⟨wrapper_path c path,h.advance (c := c)
+  exact ⟨wrapper_path c path h.context,h.advance (c := c)
     ⟨pc,h.cursor.stack,h.cursor.outputPointer,h.cursor.inputPointer,h.cursor.table⟩
     (fun _ => rfl) (fun _ _ h => h) (fun _ _ => rfl)⟩
 

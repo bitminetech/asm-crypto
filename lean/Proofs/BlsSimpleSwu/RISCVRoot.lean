@@ -87,7 +87,7 @@ theorem paired_root (a b : Invocation base) (same : SamePublic a.cpu b.cpu)
     exact congrArg (fun x => (BlsFp2Sqrt.reference x).isSome)
       ((root_input a ha).trans ((congrArg element eq).trans (root_input b hb).symm))
   obtain ⟨ev,u,v,n,pa,pb⟩ := run_root_pair (rootResources a ha) (rootResources b hb) publicArgs
-  refine ⟨_,u,v,?_,left.append (.walk pa.walk),right.append (.walk pb.walk),
+  refine ⟨_,u,v,?_,left.append ⟨.walk pa.walk,pa.fixed⟩,right.append ⟨.walk pb.walk,pb.fixed⟩,
     lift_root a ha pa,lift_root b hb pb⟩
   rw [List.length_append]
   exact Nat.add_le_add len n

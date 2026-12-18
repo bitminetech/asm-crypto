@@ -77,7 +77,7 @@ theorem paired_orient (a b : Invocation base) (same : SamePublic a.cpu b.cpu)
     have db := eq.symm.trans da
     rw [da] at ha
     rw [db] at hb
-    exact ⟨[],s,t,by decide,.wrapper (.nil _),.wrapper (.nil _),same_sign a ha da,same_sign b hb db⟩
+    exact ⟨[],s,t,by decide,.empty _ _,.empty _ _,same_sign a ha da,same_sign b hb db⟩
   | false =>
     have db := eq.symm.trans da
     rw [da] at ha

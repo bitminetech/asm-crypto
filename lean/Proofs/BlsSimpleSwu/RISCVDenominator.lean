@@ -95,8 +95,8 @@ theorem paired_denominator (a b : Invocation base) (same : SamePublic a.cpu b.cp
       Path a.cpu a.cpu ev sa ∧ Path b.cpu b.cpu ev sb ∧
       Denominator base a.cpu sa ∧ Denominator base b.cpu sb := by
   obtain ⟨entry,start,first,second,_,_⟩ := start_pair a b same.stack
-  have ia := wrapper_path a first
-  have ib := wrapper_path b second
+  have ia := wrapper_path a first (initial_context _)
+  have ib := wrapper_path b second (initial_context _)
   obtain ⟨e, _, _, en, ea, eb, ax, bx⟩ :=
     paired_square a b same (first_square_ready a) (first_square_ready b)
   obtain ⟨f, _, _, fn, fa, fb, ay, by'⟩ := paired_mul a b same (scale_ready a ax) (scale_ready b bx)

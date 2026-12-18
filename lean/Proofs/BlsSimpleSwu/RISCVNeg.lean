@@ -50,7 +50,7 @@ theorem negB_write (c : Invocation base) (h : LocalState base c.cpu s 168)
 
 theorem embed_neg {origin entry : CPU} {events : List (List Access)}
     (g : NegGeometry origin entry op) (path : BlsFp2NegStandard.RISCV64.Path entry s events t) :
-    Path origin s events t := by
+    Trail origin s events t := by
   induction path with
   | nil => exact .wrapper (.nil _)
   | segment i step _ ih =>
@@ -104,10 +104,10 @@ theorem paired_neg (a b : Invocation base) (same : SamePublic a.cpu b.cpu)
     (congrArg Region.base ga.dst).trans (dest.trans (congrArg Region.base gb.dst).symm),
     (congrArg Region.base ga.src).trans
       ((operand_same same op.source).trans (congrArg Region.base gb.src).symm)⟩
-  have l := embed_neg ga xa.path
-  have r := embed_neg gb xb.path
+  have l : Path a.cpu _ _ _ := ⟨embed_neg ga xa.path,xa.fixed⟩
+  have r : Path b.cpu _ _ _ := ⟨embed_neg gb xb.path,xb.fixed⟩
   rw [← agree] at r
-  refine ⟨_,_,_,?_,(wrapper_path a left).append l,(wrapper_path b right).append r,
+  refine ⟨_,_,_,?_,(wrapper_path a left ha.context).append l,(wrapper_path b right hb.context).append r,
     neg_exit a ha xa,neg_exit b hb xb,_,l,r⟩
   rw [List.length_append,neg_length]
   exact Nat.add_le_add_right len _

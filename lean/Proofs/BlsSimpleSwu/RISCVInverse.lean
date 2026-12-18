@@ -67,8 +67,10 @@ theorem paired_inverse (a b : Invocation base) (same : SamePublic a.cpu b.cpu)
       da.link.trans db.link.symm⟩
   obtain ⟨u,v,ev,n,pa,pb,sa,sb⟩ := BlsFp2Inverse.RISCV64.paired (inverseInvocation a ha)
     (inverseInvocation b hb) publicArgs
-  have x := Path.inverse (origin := a.cpu) (congrArg inverseAt a.pc.symm) rfl pa
-  have y := Path.inverse (origin := b.cpu) (congrArg inverseAt b.pc.symm) rfl pb
+  have x := (Trail.inverse (origin := a.cpu) (congrArg inverseAt a.pc.symm) rfl pa).withFixed
+    (sa.kept 3 (by decide)) (sa.kept 4 (by decide))
+  have y := (Trail.inverse (origin := b.cpu) (congrArg inverseAt b.pc.symm) rfl pb).withFixed
+    (sb.kept 3 (by decide)) (sb.kept 4 (by decide))
   refine ⟨_,u,v,?_,left.append x,right.append y, inverse_write a ha x sa, inverse_write b hb y sb⟩
   rw [List.length_append]
   exact Nat.add_le_add len n

@@ -32,7 +32,7 @@ theorem mul_step (c : Invocation base) (h : MulReady base c.cpu s op) :
   have start : e.pc = mulAt c.cpu.pc := by
     rw [c.pc, show e.pc = _ from call.pc]; cases op <;> rfl
   obtain ⟨out,run,res,kept⟩ := MulCall.serial (mulResources c h)
-  have path := embed_mul (entry := e) start run
+  have path := (embed_mul (entry := e) start run).withFixed res.platform.1 res.platform.2
   have done : ChildExit e out := child_exit res.returns res.stack res.saved
   refine ⟨out,path,LocalState.write c h.toLocalState done path ?_ ?_⟩
   · have value := res.value

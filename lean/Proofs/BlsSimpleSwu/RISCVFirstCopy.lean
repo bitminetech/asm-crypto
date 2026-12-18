@@ -59,7 +59,7 @@ theorem paired_first_copy (a b : Invocation base) (same : SamePublic a.cpu b.cpu
     (ha.context.wrapper (c := a)) (hb.context.wrapper (c := b))
     (ha.context.executable (c := a)) (hb.context.executable (c := b)) stack dst
     (trial_access (c := a) ha.toLocalState) (trial_access (c := b) hb.toLocalState)
-  exact ⟨events,len,wrapper_path a left,wrapper_path b right,first_copy_step a ha left,first_copy_step b hb right⟩
+  exact ⟨events,len,wrapper_path a left ha.context,wrapper_path b right hb.context,first_copy_step a ha left,first_copy_step b hb right⟩
 
 #print axioms candidate_reduced
 #print axioms first_copy_step

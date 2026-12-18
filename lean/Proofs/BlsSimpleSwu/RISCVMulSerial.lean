@@ -41,7 +41,7 @@ end MulCall
 
 theorem embed_mul {origin entry s t : CPU} {events : List (List Access)}
     (pc : entry.pc = mulAt origin.pc) (path : BlsFp2MulStandard.RISCV64.Path entry s events t) :
-    Path origin s events t := by
+    Trail origin s events t := by
   have addr (i : BlsFp2MulStandard.RISCV64.Image) : i.addr entry = (Image.multiply i).address origin := by
     cases i <;> simp only [BlsFp2MulStandard.RISCV64.Image.addr,pc] <;> rfl
   induction path with

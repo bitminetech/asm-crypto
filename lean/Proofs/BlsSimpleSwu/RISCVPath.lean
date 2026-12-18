@@ -1,4 +1,5 @@
 import Proofs.BlsSimpleSwu.RISCVStart
+import Proofs.BlsSimpleSwu.RISCVFixed
 import Proofs.BlsFp2Sgn0.RISCVEqual
 import Proofs.BlsFp2Inverse.RISCVNative
 import Proofs.BlsG2Uncompress.RISCVWalk
@@ -12,19 +13,19 @@ open Crypto.RISCV64 (CPU Addr Access)
 open Crypto.P256.ModAdd.RISCV64.Linked (CheckedSailImage)
 open Crypto.AES128CTR.RISCV64 (Op)
 
-inductive Path (origin : CPU) : CPU → List (List Access) → CPU → Prop where
-  | wrapper {s t ev} (run : Replay origin.pc s ev t) : Path origin s ev t
+inductive Trail (origin : CPU) : CPU → List (List Access) → CPU → Prop where
+  | wrapper {s t ev} (run : Replay origin.pc s ev t) : Trail origin s ev t
   | segment {s t ev} (i : Image) (check : CheckedSailImage i.bytes)
       (run : Crypto.P256.ModAdd.RISCV64.Linked.Replay i.bytes (i.address origin) s ev t) :
-      Path origin s ev t
+      Trail origin s ev t
   | sign {s t ev} (run : BlsFp2Sgn0.RISCV64.LinkedRun (signAt origin.pc) s ev t) :
-      Path origin s ev t
+      Trail origin s ev t
   | inverse {base : Addr} {s t ev} {c : BlsFp2Inverse.RISCV64.Invocation base}
       (addr : base = inverseAt origin.pc) (ambient : c.ambient = scope origin)
-      (run : BlsFp2Inverse.RISCV64.Native c s ev t) : Path origin s ev t
-  | walk {s t ev} (run : BlsG2Uncompress.RISCV64.Walk s ev t) : Path origin s ev t
-  | append {s t u a b} (front : Path origin s a t) (back : Path origin t b u) :
-      Path origin s (a ++ b) u
+      (run : BlsFp2Inverse.RISCV64.Native c s ev t) : Trail origin s ev t
+  | walk {s t ev} (run : BlsG2Uncompress.RISCV64.Walk s ev t) : Trail origin s ev t
+  | append {s t u a b} (front : Trail origin s a t) (back : Trail origin t b u) :
+      Trail origin s (a ++ b) u
 
 variable {origin s t : CPU} {ev : List (List Access)} {bytes : List (Array UInt8)} {base : Addr}
 
@@ -82,7 +83,7 @@ theorem stable_inverse {c : BlsFp2Inverse.RISCV64.Invocation base}
   | inverse _ _ path => exact stable_fp_inverse path
   | append _ _ first last => exact first.trans last
 
-theorem Path.stable (path : Path origin s ev t) : Stable s t := by
+theorem Trail.stable (path : Trail origin s ev t) : Stable s t := by
   induction path with
   | wrapper run => exact ⟨run.permissions, run.read⟩
   | segment _ _ run => exact stable_segment run
@@ -91,8 +92,31 @@ theorem Path.stable (path : Path origin s ev t) : Stable s t := by
   | walk run => exact ⟨congrFun run.stable.permissions,run.stable.keeps_read⟩
   | append _ _ first last => exact first.trans last
 
-theorem wrapper_path (c : Invocation base) (run : Replay base s ev t) : Path c.cpu s ev t := by
-  apply Path.wrapper
+structure Path (origin s : CPU) (events : List (List Access)) (t : CPU) : Prop where
+  trail : Trail origin s events t
+  fixed : BlsG2Uncompress.RISCV64.Fixed s t
+
+theorem Path.stable (p : Path origin s ev t) : Stable s t := p.trail.stable
+
+theorem Path.append {u : CPU} {tail : List (List Access)} (p : Path origin s ev t)
+    (q : Path origin t tail u) : Path origin s (ev ++ tail) u :=
+  ⟨p.trail.append q.trail,p.fixed.trans q.fixed⟩
+
+theorem Path.empty (origin s : CPU) : Path origin s [] s :=
+  ⟨.wrapper (.nil _),fun _ _ => rfl⟩
+
+theorem Trail.withFixed (p : Trail origin s ev t)
+    (gp : t.reg 3#5 = s.reg 3#5) (tp : t.reg 4#5 = s.reg 4#5) : Path origin s ev t := by
+  refine ⟨p,?_⟩
+  intro r mem
+  simp only [List.mem_cons,List.not_mem_nil,or_false] at mem
+  rcases mem with rfl | rfl
+  · exact gp
+  · exact tp
+
+theorem wrapper_path (c : Invocation base) (run : Replay base s ev t)
+    (ctx : Context c.cpu s) : Path c.cpu s ev t := by
+  refine ⟨.wrapper ?_,run.fixed (ctx.wrapper (c := c))⟩
   rw [c.pc]
   exact run
 
@@ -103,7 +127,7 @@ theorem invoke_path (a b : Invocation base) (site : CallSite)
   obtain ⟨ev,len,left,right⟩ := invoke_paired site _ _ h.cursor.pc k.cursor.pc
     (h.context.wrapper (c := a)) (k.context.wrapper (c := b))
     (h.context.executable (c := a)) (k.context.executable (c := b))
-  exact ⟨ev,len,wrapper_path a left,wrapper_path b right⟩
+  exact ⟨ev,len,wrapper_path a left h.context,wrapper_path b right k.context⟩
 
 #print axioms Stable.trans
 #print axioms stable_step
@@ -114,7 +138,11 @@ theorem invoke_path (a b : Invocation base) (site : CallSite)
 #print axioms stable_link
 #print axioms stable_fp_inverse
 #print axioms stable_inverse
+#print axioms Trail.stable
 #print axioms Path.stable
+#print axioms Path.append
+#print axioms Path.empty
+#print axioms Trail.withFixed
 #print axioms wrapper_path
 #print axioms invoke_path
 

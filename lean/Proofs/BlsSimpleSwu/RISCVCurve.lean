@@ -18,7 +18,7 @@ def curveResult (origin current : CPU) :=
 
 theorem embed_curve {origin : CPU} {events : List (List Access)}
     {call : BlsSwuG.RISCV64.Invocation base} (pc : call.cpu.pc = curveAt origin.pc)
-    (path : BlsSwuG.RISCV64.Native call s events t) : Path origin s events t := by
+    (path : BlsSwuG.RISCV64.Native call s events t) : Trail origin s events t := by
   induction path with
   | nil => exact .wrapper (.nil _)
   | @segment i _ _ _ _ path =>
@@ -64,8 +64,10 @@ theorem paired_curve (a b : Invocation base) (same : SamePublic a.cpu b.cpu)
       (entered_effect (curveSite second) base s).link.trans (entered_effect (curveSite second) base t).link.symm⟩
   obtain ⟨u,v,ev,n,pa,pb,sa,sb⟩ := BlsSwuG.RISCV64.paired (curveInvocation a ha)
     (curveInvocation b hb) publicArgs
-  have x := embed_curve (origin := a.cpu) ga.pc pa
-  have y := embed_curve (origin := b.cpu) gb.pc pb
+  have x := (embed_curve (origin := a.cpu) ga.pc pa).withFixed
+    (sa.regs 3 (by decide)) (sa.regs 4 (by decide))
+  have y := (embed_curve (origin := b.cpu) gb.pc pb).withFixed
+    (sb.regs 3 (by decide)) (sb.regs 4 (by decide))
   refine ⟨_,u,v,?_,left.append x,right.append y,curve_write a ha x sa,curve_write b hb y sb⟩
   rw [List.length_append]
   exact Nat.add_le_add len n

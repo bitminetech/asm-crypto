@@ -40,7 +40,7 @@ end SquareCall
 
 theorem embed_square {origin entry s t : CPU} {events : List (List Access)}
     (pc : entry.pc = squareAt origin.pc) (path : BlsFp2SquareStandard.RISCV64.Path entry s events t) :
-    Path origin s events t := by
+    Trail origin s events t := by
   have addr (i : BlsFp2SquareStandard.RISCV64.Image) : i.addr entry = (Image.square i).address origin := by
     cases i <;> simp only [BlsFp2SquareStandard.RISCV64.Image.addr,pc] <;> rfl
   induction path with

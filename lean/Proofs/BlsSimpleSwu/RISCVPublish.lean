@@ -74,8 +74,8 @@ theorem paired_publish (a b : Invocation base) (same : SamePublic a.cpu b.cpu)
     (ha.context.wrapper (c := a)) (hb.context.wrapper (c := b))
     (ha.context.executable (c := a)) (hb.context.executable (c := b)) stack dst
     (point_access (c := a) ha.toLocalState) (point_access (c := b) hb.toLocalState)
-  obtain ⟨wa,la,ua⟩ := publish a ha (wrapper_path a pa)
-  obtain ⟨wb,lb,ub⟩ := publish b hb (wrapper_path b pb)
+  obtain ⟨wa,la,ua⟩ := publish a ha (wrapper_path a pa ha.context)
+  obtain ⟨wb,lb,ub⟩ := publish b hb (wrapper_path b pb hb.context)
   have pub : PublicFlow [0#5,2#5] (copied true s) (copied true t) := by
     refine ⟨wa.cursor.pc.trans wb.cursor.pc.symm,?_⟩
     intro r member
@@ -87,8 +87,8 @@ theorem paired_publish (a b : Invocation base) (same : SamePublic a.cpu b.cpu)
     (wa.context.wrapper (c := a)) (wb.context.wrapper (c := b))
     (wa.context.executable (c := a)) (wb.context.executable (c := b))
     (sign_reads (c := a) wa.context wa.cursor.stack) (sign_reads (c := b) wb.context wb.cursor.stack)
-  refine ⟨_,_,_,?_,(wrapper_path a pa).append (wrapper_path a qa),(wrapper_path b pb).append (wrapper_path b qb),
-    compare_point a wa la ua (wrapper_path a qa),compare_point b wb lb ub (wrapper_path b qb)⟩
+  refine ⟨_,_,_,?_,(wrapper_path a pa ha.context).append (wrapper_path a qa wa.context),(wrapper_path b pb hb.context).append (wrapper_path b qb wb.context),
+    compare_point a wa la ua (wrapper_path a qa wa.context),compare_point b wb lb ub (wrapper_path b qb wb.context)⟩
   rw [List.length_append,n,m]; rfl
 
 #print axioms preserve_sign

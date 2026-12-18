@@ -62,9 +62,11 @@ theorem scalar_step (c : Invocation base) (p : ScalarReady base c.cpu s) :
     exact (allPerm_true_iff _ _ _ _).mp (ctx.placed (c := c) .scalar).executable i
       (Nat.lt_of_lt_of_le h (Nat.le_add_right _ _))
   have pc : e.pc = scalarAt c.cpu.pc + BitVec.ofNat 64 0 := by simpa using a.pc
-  have path : Path c.cpu e (observations BlsFpAdd.RISCV64.code e) out :=
+  have part : Trail c.cpu e (observations BlsFpAdd.RISCV64.code e) out :=
     .segment .scalar BlsFpAdd.RISCV64.sail_image (Crypto.P256.ModAdd.RISCV64.Linked.fragment_replay BlsFpAdd.RISCV64.checked_image pc (ctx.encoded (c := c) .scalar)
       grant (call_grants grants))
+  have path := part.withFixed (by apply run_keeps_register; decide +kernel)
+    (by apply run_keeps_register; decide +kernel)
   let dst := (Operand.work 7).addr (layout c.cpu)
   have valid : (fp2Region dst).Valid := Operand.valid (layout_valid c.toResources) (.work 7)
   let w := addResidues (readWords e.mem (e.reg 11#5)) (readWords e.mem (e.reg 12#5))
