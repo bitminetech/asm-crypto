@@ -1,4 +1,4 @@
-import Proofs.BlsFp2SignBit.ARMEntry
+import Proofs.BlsFpCanonical.ARMEntry
 import Proofs.ARM64.LinkedExecution
 
 namespace Crypto.BlsFp2SignBit.ARM64
@@ -51,10 +51,10 @@ theorem child_cpu (scope : BorrowScope) (s : State) : CPUProjection (childView s
 theorem child_permissions (scope : BorrowScope) (s : State)
     (writes : ∀ p, scope.protected p → ((s.mem.perm p).w && !(s.mem.perm p).x) = true → scope.exclusive p) :
     ScopedPermissions scope (childView scope s).mem := by
-  have same (p : Word) (inside : scope.protected p) : (childView scope s).mem.perm p = s.mem.perm p := by
+  have same (p : BitVec 64) (inside : scope.protected p) : (childView scope s).mem.perm p = s.mem.perm p := by
     unfold Arm64.Memory.perm
     rw [child_agrees scope s p inside]
-  have empty (p : Word) (outside : ¬scope.protected p) : (childView scope s).mem.perm p = none := by
+  have empty (p : BitVec 64) (outside : ¬scope.protected p) : (childView scope s).mem.perm p = none := by
     simp [childView, childMemory, Arm64.Memory.perm, State.setMem, outside]
   refine ⟨?_, ?_, ?_⟩
   · intro p read

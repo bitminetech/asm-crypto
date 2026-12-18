@@ -59,7 +59,7 @@ private theorem readWords_view (sc : BorrowScope) (s : State) (p : Word) :
 
 set_option maxHeartbeats 5000000 in
 set_option maxRecDepth 20000 in
-private noncomputable def clipped {base : Word} (c : AmbientInvocation base) : Invocation base where
+noncomputable def clipped {base : Word} (c : AmbientInvocation base) : Invocation base where
   cpu := view (scope base c.cpu) c.cpu
   pc := c.pc
   live := c.live

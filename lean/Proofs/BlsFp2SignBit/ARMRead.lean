@@ -8,7 +8,7 @@ open Crypto.ARM64.Linked (LinkedExecution Operation)
 open Crypto.Poly1305.ARM64 (localInstruction extraScalar)
 open Crypto.ChaCha20.ARM64 (execute)
 
-private theorem write_preserves_read (m : Arm64.Memory) (size : Arm64.MemWidth) (a w p : Word) (n : Nat)
+private theorem write_preserves_read (m : Arm64.Memory) (size : Arm64.MemWidth) (a w p : BitVec 64) (n : Nat)
     (allowed : m.canRead p n = true) : (m.writeSized size a w).canRead p n = true := by
   cases size
   case B8 => exact canRead_write8 _ _ _ _ _ allowed
@@ -19,7 +19,7 @@ private theorem write_preserves_read (m : Arm64.Memory) (size : Arm64.MemWidth) 
   case X64 => exact canRead_write64 _ _ _ _ _ allowed
 
 private theorem local_can_read (s : State) (i : Instr) (allowed : localInstruction i = true)
-    (p : Word) (n : Nat) (old : s.mem.canRead p n = true) : (execute i s).mem.canRead p n = true := by
+    (p : BitVec 64) (n : Nat) (old : s.mem.canRead p n = true) : (execute i s).mem.canRead p n = true := by
   cases i <;> simp only [localInstruction, permittedInstruction, extraScalar, Bool.or_self, Bool.false_eq_true] at allowed
   case str size src address =>
     simp only [execute, Arm64.execInstWithSvc, Arm64.execStr]
@@ -40,7 +40,7 @@ private theorem local_can_read (s : State) (i : Instr) (allowed : localInstructi
 
 theorem keeps_readable {Image : Type} {images : Image → Arm64.Program} {s t : State}
     {events : List InstructionObservation} (path : LinkedExecution images s events t)
-    (p : Word) (n : Nat) (old : s.mem.canRead p n = true) : t.mem.canRead p n = true := by
+    (p : BitVec 64) (n : Nat) (old : s.mem.canRead p n = true) : t.mem.canRead p n = true := by
   induction path with
   | nil => exact old
   | @step before out op image trace allowed live site fetched tail ih =>
@@ -52,7 +52,7 @@ theorem keeps_readable {Image : Type} {images : Image → Arm64.Program} {s t : 
 
 theorem keeps_writable {Image : Type} {images : Image → Arm64.Program} {s t : State}
     {events : List InstructionObservation} (path : LinkedExecution images s events t)
-    (p : Word) (n : Nat) : t.mem.canWrite p n = s.mem.canWrite p n := by
+    (p : BitVec 64) (n : Nat) : t.mem.canWrite p n = s.mem.canWrite p n := by
   unfold Arm64.Memory.canWrite
   induction n generalizing p with
   | zero => rfl

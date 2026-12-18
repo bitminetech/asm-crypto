@@ -8,7 +8,7 @@ open Crypto.ARM64.Linked (LinkedExecution Operation)
 open Crypto.Poly1305.ARM64 (localInstruction extraScalar)
 open Crypto.ChaCha20.ARM64 (execute)
 
-private theorem cell_outside (m : Arm64.Memory) (size : Arm64.MemWidth) (a p w : Word)
+private theorem cell_outside (m : Arm64.Memory) (size : Arm64.MemWidth) (a p w : BitVec 64)
     (outside : ∀ i, i < size.bytes → p ≠ a + BitVec.ofNat 64 i) :
     (m.writeSized size a w).cells p = m.cells p := by
   have distance : size.bytes ≤ (p - a).toNat := by
@@ -27,7 +27,7 @@ private theorem cell_outside (m : Arm64.Memory) (size : Arm64.MemWidth) (a p w :
   case X64 => exact write64_cells_outside m a p w distance
 
 private theorem single_store (s : State) (size : Arm64.MemWidth) (src : Arm64.Reg)
-    (address : Arm64.AddrMode) (p : Word)
+    (address : Arm64.AddrMode) (p : BitVec 64)
     (outside : ∀ i, i < size.bytes → p ≠ (Arm64.evalAddrMode s address).1 + BitVec.ofNat 64 i) :
     (Arm64.execStr size src address s).mem.cells p = s.mem.cells p := by
   simp only [Arm64.execStr]
@@ -35,7 +35,7 @@ private theorem single_store (s : State) (size : Arm64.MemWidth) (src : Arm64.Re
   all_goals first | rfl | exact cell_outside _ _ _ _ _ outside
 
 private theorem pair_store (s : State) (width : Arm64.Width) (r₁ r₂ : Arm64.Reg)
-    (address : Arm64.AddrMode) (p : Word)
+    (address : Arm64.AddrMode) (p : BitVec 64)
     (first : ∀ i, i < (pairSize width false).bytes → p ≠ (Arm64.evalAddrMode s address).1 + BitVec.ofNat 64 i)
     (second : ∀ i, i < (pairSize width false).bytes →
       p ≠ (Arm64.evalAddrMode s address).1 + pairStep width false + BitVec.ofNat 64 i) :
@@ -45,7 +45,7 @@ private theorem pair_store (s : State) (width : Arm64.Width) (r₁ r₂ : Arm64.
   all_goals first | rfl | exact (cell_outside _ _ _ _ _ second).trans (cell_outside _ _ _ _ _ first)
 
 private theorem local_outside (s : State) (i : Instr) (allowed : localInstruction i = true)
-    (p : Word) (outside : ¬(observedAccessEvent (instructionObservation i s)).writes p) :
+    (p : BitVec 64) (outside : ¬(observedAccessEvent (instructionObservation i s)).writes p) :
     (execute i s).mem.cells p = s.mem.cells p := by
   cases i <;> simp only [localInstruction, permittedInstruction, extraScalar, Bool.or_self, Bool.false_eq_true] at allowed
   case str size src address =>
@@ -71,7 +71,7 @@ private theorem local_outside (s : State) (i : Instr) (allowed : localInstructio
   all_goals rfl
 
 theorem keeps_outside {Image : Type} {imageAt : Image → Arm64.Program} {s t : State}
-    {events : List InstructionObservation} (path : LinkedExecution imageAt s events t) (p : Word)
+    {events : List InstructionObservation} (path : LinkedExecution imageAt s events t) (p : BitVec 64)
     (outside : ∀ e ∈ events, ¬(observedAccessEvent e).writes p) : t.mem.cells p = s.mem.cells p := by
   induction path with
   | nil => rfl
