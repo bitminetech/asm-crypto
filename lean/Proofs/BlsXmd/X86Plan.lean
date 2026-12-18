@@ -64,6 +64,7 @@ structure Plan (c : Context) where
   outputHeld : ∀ p, uniform.Contains p → c.sc.exclusive p
   separate : uniform.Disjoint work
   outputStack : uniform.Disjoint (stackRegion sp 512)
+  slotHeld : ∀ q, (⟨sp,24⟩ : Region).Contains q → c.sc.exclusive q
   saves : (⟨sp,80⟩ : Region).Valid
   saveWork : (⟨sp,80⟩ : Region).Disjoint work
   saveOutput : (⟨sp,80⟩ : Region).Disjoint uniform
