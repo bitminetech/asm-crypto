@@ -8,18 +8,17 @@ set_option maxHeartbeats 3000000
 open Crypto.Baseline
 open Crypto.Reference (ByteList)
 open Crypto.HMACSHA256 (EncodedByteList)
-open EthLib.Cryptography.Bls.HashToCurve (expandMessageXmd)
 
 namespace Crypto.BlsExpandMessageXmd
 
 example (m d : ByteArray) (n : Nat) :
-    Crypto.BlsXmd.reference m d n = expandMessageXmd m d n := rfl
+    Crypto.BlsXmd.reference m d n = EthLib.Cryptography.Bls.HashToCurve.expandMessageXmd m d n := rfl
 
 example (m d : ByteArray) (n work out : Nat) :
     Crypto.BlsXmd.result m d n work out =
       let code : BitVec 64 := if n > 8160 then 11 else
         if work < 4096 + m.size + d.size ∨ out < 24+n then 1 else 0
-      (code, if code = 0 then (expandMessageXmd m d n).toOption else none) := rfl
+      (code, if code = 0 then (EthLib.Cryptography.Bls.HashToCurve.expandMessageXmd m d n).toOption else none) := rfl
 
 namespace X86_64
 

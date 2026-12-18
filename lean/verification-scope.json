@@ -31877,6 +31877,420 @@
     },
     "runtime_binding": "All reachable field and group calls and constants must match the linked profile. Preserve executable code, the matching return fetch suffix and read-only tables throughout the call."
   },
+  "bls_xmd_equal": {
+    "proof_id": "equal",
+    "targets": {
+      "linux-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_bls_xmd"
+        ],
+        "statement_modules": {
+          "crypto_bls_xmd": "lean/Proofs/BlsXmd/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_xmd": "Crypto.BlsXmd.ARM64.bls_xmd.equal"
+        },
+        "stack_bytes": 512,
+        "step_bound": "Plan.workerCost"
+      },
+      "linux-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_bls_xmd"
+        ],
+        "statement_modules": {
+          "crypto_bls_xmd": "lean/Proofs/BlsXmd/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_bls_xmd": "Crypto.BlsXmd.X86_64.bls_xmd.equal"
+        },
+        "stack_bytes": 592,
+        "step_bound": "Plan.workerCost"
+      },
+      "linux-riscv64": {
+        "abi": "RV64GC LP64D",
+        "entries": [
+          "crypto_bls_xmd"
+        ],
+        "statement_modules": {
+          "crypto_bls_xmd": "lean/Proofs/BlsXmd/RISCVEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_xmd": "Crypto.BlsXmd.RISCV64.bls_xmd.equal"
+        },
+        "compressed_return_fetch_suffix_hex": "1300",
+        "stack_bytes": 592,
+        "step_bound": "Plan.workerCost"
+      },
+      "windows-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_bls_xmd"
+        ],
+        "statement_modules": {
+          "crypto_bls_xmd": "lean/Proofs/BlsXmd/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_xmd": "Crypto.BlsXmd.ARM64.bls_xmd.equal"
+        },
+        "stack_bytes": 512,
+        "step_bound": "Plan.workerCost"
+      },
+      "windows-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_bls_xmd"
+        ],
+        "statement_modules": {
+          "crypto_bls_xmd": "lean/Proofs/BlsXmd/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_bls_xmd": "Crypto.BlsXmd.X86_64.bls_xmd.equal"
+        },
+        "stack_bytes": 592,
+        "step_bound": "Plan.workerCost"
+      },
+      "macos-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_bls_xmd"
+        ],
+        "statement_modules": {
+          "crypto_bls_xmd": "lean/Proofs/BlsXmd/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_xmd": "Crypto.BlsXmd.ARM64.bls_xmd.equal"
+        },
+        "stack_bytes": 512,
+        "step_bound": "Plan.workerCost"
+      },
+      "macos-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_bls_xmd"
+        ],
+        "statement_modules": {
+          "crypto_bls_xmd": "lean/Proofs/BlsXmd/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_bls_xmd": "Crypto.BlsXmd.X86_64.bls_xmd.equal"
+        },
+        "stack_bytes": 592,
+        "step_bound": "Plan.workerCost"
+      },
+      "linux-arm64-sha": {
+        "abi": "AAPCS64 accelerated",
+        "entries": [
+          "crypto_bls_xmd"
+        ],
+        "statement_modules": {
+          "crypto_bls_xmd": "lean/Proofs/BlsXmd/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_xmd": "Crypto.BlsXmd.ARM64.bls_xmd.equal"
+        },
+        "stack_bytes": 512,
+        "step_bound": "Plan.workerCost"
+      },
+      "linux-x86_64-sha": {
+        "abi": "System V AMD64 accelerated",
+        "entries": [
+          "crypto_bls_xmd"
+        ],
+        "statement_modules": {
+          "crypto_bls_xmd": "lean/Proofs/BlsXmd/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_bls_xmd": "Crypto.BlsXmd.X86_64.bls_xmd.equal"
+        },
+        "stack_bytes": 592,
+        "step_bound": "Plan.workerCost"
+      },
+      "windows-arm64-sha": {
+        "abi": "AAPCS64 accelerated",
+        "entries": [
+          "crypto_bls_xmd"
+        ],
+        "statement_modules": {
+          "crypto_bls_xmd": "lean/Proofs/BlsXmd/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_xmd": "Crypto.BlsXmd.ARM64.bls_xmd.equal"
+        },
+        "stack_bytes": 512,
+        "step_bound": "Plan.workerCost"
+      },
+      "windows-x86_64-sha": {
+        "abi": "System V AMD64 accelerated",
+        "entries": [
+          "crypto_bls_xmd"
+        ],
+        "statement_modules": {
+          "crypto_bls_xmd": "lean/Proofs/BlsXmd/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_bls_xmd": "Crypto.BlsXmd.X86_64.bls_xmd.equal"
+        },
+        "stack_bytes": 592,
+        "step_bound": "Plan.workerCost"
+      },
+      "macos-arm64-sha": {
+        "abi": "AAPCS64 accelerated",
+        "entries": [
+          "crypto_bls_xmd"
+        ],
+        "statement_modules": {
+          "crypto_bls_xmd": "lean/Proofs/BlsXmd/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_xmd": "Crypto.BlsXmd.ARM64.bls_xmd.equal"
+        },
+        "stack_bytes": 512,
+        "step_bound": "Plan.workerCost"
+      },
+      "macos-x86_64-sha": {
+        "abi": "System V AMD64 accelerated",
+        "entries": [
+          "crypto_bls_xmd"
+        ],
+        "statement_modules": {
+          "crypto_bls_xmd": "lean/Proofs/BlsXmd/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_bls_xmd": "Crypto.BlsXmd.X86_64.bls_xmd.equal"
+        },
+        "stack_bytes": 592,
+        "step_bound": "Plan.workerCost"
+      }
+    },
+    "expected_statement": "tests/runner/lean/ExpectedBlsXmdStandard.lean",
+    "reference": {
+      "adapter": "lean/Reference/BlsXmd.lean",
+      "upstream_entry": "EthLib.Cryptography.Bls.HashToCurve.expandMessageXmd",
+      "upstream_file": "EthLib/Cryptography/Bls/HashToCurve.lean",
+      "ethlib_commit": "784bccaf1632af158cbe8fd7c056137cfd6c47b8"
+    },
+    "architecture_standard": {
+      "commit": "0db3e07f58a9ba89c5b6a46925b179de265ee7e8",
+      "sections": [
+        6,
+        8,
+        10
+      ]
+    },
+    "runtime_binding": "Use the selected linked XMD and SHA-256 images, tag prefix and fetch suffixes. Stack sizes include child calls and the x86 return address. The instruction bound includes all SHA-256 blocks for the public lengths and profile.",
+    "callees": [
+      "crypto_sha256"
+    ]
+  },
+  "bls_expand_message_xmd_equal": {
+    "proof_id": "equal",
+    "targets": {
+      "linux-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_bls_expand_message_xmd"
+        ],
+        "statement_modules": {
+          "crypto_bls_expand_message_xmd": "lean/Proofs/BlsExpandMessageXmd/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_expand_message_xmd": "Crypto.BlsExpandMessageXmd.ARM64.bls_expand_message_xmd.equal"
+        },
+        "stack_bytes": 608,
+        "step_bound": "Request.bound"
+      },
+      "linux-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_bls_expand_message_xmd"
+        ],
+        "statement_modules": {
+          "crypto_bls_expand_message_xmd": "lean/Proofs/BlsExpandMessageXmd/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_bls_expand_message_xmd": "Crypto.BlsExpandMessageXmd.X86_64.bls_expand_message_xmd.equal"
+        },
+        "stack_bytes": 656,
+        "step_bound": "Request.bound"
+      },
+      "linux-riscv64": {
+        "abi": "RV64GC LP64D",
+        "entries": [
+          "crypto_bls_expand_message_xmd"
+        ],
+        "statement_modules": {
+          "crypto_bls_expand_message_xmd": "lean/Proofs/BlsExpandMessageXmd/RISCVEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_expand_message_xmd": "Crypto.BlsExpandMessageXmd.RISCV64.bls_expand_message_xmd.equal"
+        },
+        "compressed_return_fetch_suffix_hex": "0100",
+        "stack_bytes": 704,
+        "step_bound": "Request.bound"
+      },
+      "windows-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_bls_expand_message_xmd"
+        ],
+        "statement_modules": {
+          "crypto_bls_expand_message_xmd": "lean/Proofs/BlsExpandMessageXmd/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_expand_message_xmd": "Crypto.BlsExpandMessageXmd.ARM64.bls_expand_message_xmd.equal"
+        },
+        "stack_bytes": 608,
+        "step_bound": "Request.bound"
+      },
+      "windows-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_bls_expand_message_xmd"
+        ],
+        "statement_modules": {
+          "crypto_bls_expand_message_xmd": "lean/Proofs/BlsExpandMessageXmd/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_bls_expand_message_xmd": "Crypto.BlsExpandMessageXmd.X86_64.bls_expand_message_xmd.equal"
+        },
+        "stack_bytes": 656,
+        "step_bound": "Request.bound"
+      },
+      "macos-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_bls_expand_message_xmd"
+        ],
+        "statement_modules": {
+          "crypto_bls_expand_message_xmd": "lean/Proofs/BlsExpandMessageXmd/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_expand_message_xmd": "Crypto.BlsExpandMessageXmd.ARM64.bls_expand_message_xmd.equal"
+        },
+        "stack_bytes": 608,
+        "step_bound": "Request.bound"
+      },
+      "macos-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_bls_expand_message_xmd"
+        ],
+        "statement_modules": {
+          "crypto_bls_expand_message_xmd": "lean/Proofs/BlsExpandMessageXmd/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_bls_expand_message_xmd": "Crypto.BlsExpandMessageXmd.X86_64.bls_expand_message_xmd.equal"
+        },
+        "stack_bytes": 656,
+        "step_bound": "Request.bound"
+      },
+      "linux-arm64-sha": {
+        "abi": "AAPCS64 accelerated",
+        "entries": [
+          "crypto_bls_expand_message_xmd"
+        ],
+        "statement_modules": {
+          "crypto_bls_expand_message_xmd": "lean/Proofs/BlsExpandMessageXmd/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_expand_message_xmd": "Crypto.BlsExpandMessageXmd.ARM64.bls_expand_message_xmd.equal"
+        },
+        "stack_bytes": 608,
+        "step_bound": "Request.bound"
+      },
+      "linux-x86_64-sha": {
+        "abi": "System V AMD64 accelerated",
+        "entries": [
+          "crypto_bls_expand_message_xmd"
+        ],
+        "statement_modules": {
+          "crypto_bls_expand_message_xmd": "lean/Proofs/BlsExpandMessageXmd/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_bls_expand_message_xmd": "Crypto.BlsExpandMessageXmd.X86_64.bls_expand_message_xmd.equal"
+        },
+        "stack_bytes": 656,
+        "step_bound": "Request.bound"
+      },
+      "windows-arm64-sha": {
+        "abi": "AAPCS64 accelerated",
+        "entries": [
+          "crypto_bls_expand_message_xmd"
+        ],
+        "statement_modules": {
+          "crypto_bls_expand_message_xmd": "lean/Proofs/BlsExpandMessageXmd/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_expand_message_xmd": "Crypto.BlsExpandMessageXmd.ARM64.bls_expand_message_xmd.equal"
+        },
+        "stack_bytes": 608,
+        "step_bound": "Request.bound"
+      },
+      "windows-x86_64-sha": {
+        "abi": "System V AMD64 accelerated",
+        "entries": [
+          "crypto_bls_expand_message_xmd"
+        ],
+        "statement_modules": {
+          "crypto_bls_expand_message_xmd": "lean/Proofs/BlsExpandMessageXmd/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_bls_expand_message_xmd": "Crypto.BlsExpandMessageXmd.X86_64.bls_expand_message_xmd.equal"
+        },
+        "stack_bytes": 656,
+        "step_bound": "Request.bound"
+      },
+      "macos-arm64-sha": {
+        "abi": "AAPCS64 accelerated",
+        "entries": [
+          "crypto_bls_expand_message_xmd"
+        ],
+        "statement_modules": {
+          "crypto_bls_expand_message_xmd": "lean/Proofs/BlsExpandMessageXmd/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_expand_message_xmd": "Crypto.BlsExpandMessageXmd.ARM64.bls_expand_message_xmd.equal"
+        },
+        "stack_bytes": 608,
+        "step_bound": "Request.bound"
+      },
+      "macos-x86_64-sha": {
+        "abi": "System V AMD64 accelerated",
+        "entries": [
+          "crypto_bls_expand_message_xmd"
+        ],
+        "statement_modules": {
+          "crypto_bls_expand_message_xmd": "lean/Proofs/BlsExpandMessageXmd/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_bls_expand_message_xmd": "Crypto.BlsExpandMessageXmd.X86_64.bls_expand_message_xmd.equal"
+        },
+        "stack_bytes": 656,
+        "step_bound": "Request.bound"
+      }
+    },
+    "expected_statement": "tests/runner/lean/ExpectedBlsExpandMessageXmdStandard.lean",
+    "reference": {
+      "adapter": "lean/Reference/BlsXmd.lean",
+      "upstream_entry": "EthLib.Cryptography.Bls.HashToCurve.expandMessageXmd",
+      "upstream_file": "EthLib/Cryptography/Bls/HashToCurve.lean",
+      "ethlib_commit": "784bccaf1632af158cbe8fd7c056137cfd6c47b8"
+    },
+    "architecture_standard": {
+      "commit": "0db3e07f58a9ba89c5b6a46925b179de265ee7e8",
+      "sections": [
+        6,
+        8,
+        10
+      ]
+    },
+    "runtime_binding": "Use the selected linked XMD and SHA-256 images, tag prefix and fetch suffixes. Stack sizes include child calls and the x86 return address. The instruction bound includes all SHA-256 blocks for the public lengths and profile.",
+    "callees": [
+      "crypto_bls_xmd"
+    ]
+  },
   "bls_aggregate_equal": {
     "proof_id": "equal",
     "targets": {

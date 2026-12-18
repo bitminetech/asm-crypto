@@ -611,6 +611,18 @@ RECIPES = {
         "tests/runner/lean/BlsMillerDoubleVectors.lean",
         "tests/runner/lean/CheckBlsMillerDouble.lean",
     ),
+    "bls-xmd": (
+        "Proofs.BlsXmdEqual",
+        "tests/runner/lean/ExpectedBlsXmdStandard.lean",
+        "tests/runner/lean/BlsXmdVectors.lean",
+        "tests/runner/lean/CheckBlsXmd.lean",
+    ),
+    "bls-expand-message-xmd": (
+        "Proofs.BlsExpandMessageXmdEqual",
+        "tests/runner/lean/ExpectedBlsExpandMessageXmdStandard.lean",
+        "tests/runner/lean/BlsExpandMessageXmdVectors.lean",
+        "tests/runner/lean/CheckBlsExpandMessageXmd.lean",
+    ),
     "bls-aggregate": (
         "Proofs.BlsAggregateEqual",
         "tests/runner/lean/ExpectedBlsAggregateStandard.lean",

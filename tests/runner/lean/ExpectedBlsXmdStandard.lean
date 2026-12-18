@@ -8,12 +8,11 @@ set_option maxHeartbeats 3000000
 open Crypto.Baseline
 open Crypto.Reference (ByteList)
 open Crypto.HMACSHA256 (EncodedByteList)
-open EthLib.Cryptography.Bls.HashToCurve (expandMessageXmd)
 
 namespace Crypto.BlsXmd
 
 example (m d : ByteArray) (n : Nat) :
-    Crypto.BlsXmd.reference m d n = expandMessageXmd m d n := rfl
+    Crypto.BlsXmd.reference m d n = EthLib.Cryptography.Bls.HashToCurve.expandMessageXmd m d n := rfl
 
 namespace X86_64
 
@@ -47,7 +46,7 @@ example {base} (c : Call base) (out : X86.Cpu) (h : specification.result c out) 
 
 example {base} (c : Call base) (out : X86.Cpu) (h : specification.result c out) :
     ∃ v : ByteList, v.WellFormed ∧ v.size = c.plan.uniform.bytes ∧ v.offset = 24 ∧
-      expandMessageXmd c.plan.msg c.plan.dst c.plan.n = .ok v.bytes ∧
+      EthLib.Cryptography.Bls.HashToCurve.expandMessageXmd c.plan.msg c.plan.dst c.plan.n = .ok v.bytes ∧
       EncodedByteList (Crypto.X86_64.byteView out.mem) c.plan.uniform.base v := h.value
 
 end X86_64
@@ -87,7 +86,7 @@ example {base} (c : Call base) (out : Crypto.ARM64.CallFrame.State) (h : specifi
 
 example {base} (c : Call base) (out : Crypto.ARM64.CallFrame.State) (h : specification.result c out) :
     ∃ v : ByteList, v.WellFormed ∧ v.size = c.plan.uniform.bytes ∧ v.offset = 24 ∧
-      expandMessageXmd c.plan.msg c.plan.dst c.plan.n = .ok v.bytes ∧
+      EthLib.Cryptography.Bls.HashToCurve.expandMessageXmd c.plan.msg c.plan.dst c.plan.n = .ok v.bytes ∧
       EncodedByteList out.cpu.mem c.plan.uniform.base v := h.2.value
 
 end ARM64
@@ -126,7 +125,7 @@ example {base} (c : Call base) (out : Crypto.RISCV64.CPU) (h : specification.res
 
 example {base} (c : Call base) (out : Crypto.RISCV64.CPU) (h : specification.result c out) :
     ∃ v : ByteList, v.WellFormed ∧ v.size = c.plan.uniform.bytes ∧ v.offset = 24 ∧
-      expandMessageXmd c.plan.msg c.plan.dst c.plan.n = .ok v.bytes ∧
+      EthLib.Cryptography.Bls.HashToCurve.expandMessageXmd c.plan.msg c.plan.dst c.plan.n = .ok v.bytes ∧
       EncodedByteList out.mem c.plan.uniform.base v := h.value
 
 end RISCV64

@@ -87,6 +87,10 @@ The SHA-256 length limit applies only if the requested length and both capacitie
 - Keeps a pointer after it returns.
 - Makes an OS call.
 
+### Proofs
+
+- **equal** — The [expected statement](../../tests/runner/lean/ExpectedBlsExpandMessageXmdStandard.lean) checks the output against [EthLib expansion](../../lean/Reference/BlsXmd.lean), length and capacity checks, unchanged buffers on failure, ABI restoration and the instruction bound for each [profile](../../lean/verification-scope.json).
+
 ### Limits
 
 - Stack: 656 bytes on x86-64 (return address included), 608 bytes on ARM64, 704 bytes on RISC-V, callees included.
@@ -202,6 +206,10 @@ crypto_bls_xmd(message, dst, length, work, uniform) -> status
 - Reads more than the `ByteList` headers, their `count` bytes and `length`.
 - Writes more than `work`, `uniform` and its own stack.
 - Makes an OS call.
+
+### Proofs
+
+- **equal** — The [expected statement](../../tests/runner/lean/ExpectedBlsXmdStandard.lean) checks the output against [EthLib expansion](../../lean/Reference/BlsXmd.lean), SHA-256 calls, ABI restoration and the instruction bound for each [profile](../../lean/verification-scope.json).
 
 ### Limits
 
