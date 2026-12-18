@@ -1,3 +1,4 @@
+import Proofs.BlsAggregate.RISCVCompressionWalk
 import Proofs.BlsAggregate.RISCVParse
 import Proofs.BlsAggregate.RISCVCompressFrame
 
@@ -43,15 +44,27 @@ theorem compressedPoint (s : CPU) : point s = readPoint s.mem (s.reg 10#5) := by
   rw [BitVec.add_zero]
   rfl
 
-theorem Encoding.finish (v : Placed o) {base : Addr} {a : BlsG2Compress.RISCV64.Invocation base}
-    (r : Encoding o p a.cpu) (z : BlsG2Compress.RISCV64.StrongResult a u) : Encoded o p u := by
-  refine ⟨z.pc.trans r.link,z.stack.trans r.stack,?_,?_⟩
+open Crypto.BlsG2Compress.RISCV64 (Caller clip Native StrongResult scope)
+open Crypto.BlsG2Uncompress.RISCV64 (Walk)
+open Crypto.BlsFp6Mul.RISCV64 (view view_mem restricted_read64 restricted_read8)
+
+theorem Encoding.finish (v : Placed o) {base : Addr} {a : Caller base} {e : List (List Crypto.RISCV64.Access)}
+    (r : Encoding o p a.cpu) (path : Native (clip a) (clip a).cpu e u) (z : StrongResult (clip a) u) :
+    ∃ x, Walk a.cpu e x ∧ Encoded o p x := by
+  obtain ⟨x,run,seen,frame⟩ := restore_walk (compress_walk path) (sc := scope base a.cpu) (full := a.cpu) rfl
+  rw [seen] at z
+  refine ⟨x,run,⟨z.pc.trans r.link,z.stack.trans r.stack,?_,?_⟩⟩
   · have val := z.bytes
-    change outputBytes u.mem (a.cpu.reg 11#5) = BlsG2Compress.reference (point a.cpu) at val
-    rw [r.dest,compressedPoint,r.source] at val
-    exact val.trans r.acc.signature
-  · intro x off away out
-    refine Eq.trans (z.unchanged x ?_) (r.acc.stable x off away)
+    let sc := scope base a.cpu
+    change outputBytes (view sc x).mem (a.cpu.reg 11#5) =
+      BlsG2Compress.reference (point (view sc a.cpu)) at val
+    have src : (view sc a.cpu).reg 10#5 = (layoutAt o).address (side (header o).count) := r.source
+    rw [r.dest,compressedPoint,src] at val
+    refine Eq.trans ?_ r.acc.signature
+    simpa only [outputBytes,readPoint,Crypto.BlsFp6Neg.readFp2,Crypto.BlsFpNeg.ARM64.readWords,
+      view_mem,restricted_read64,restricted_read8] using val
+  · intro y off away out
+    refine Eq.trans (frame y ?_) (r.acc.stable y off away)
     rintro (hit|hit)
     · apply out
       unfold BlsG2Compress.RISCV64.output at hit
@@ -59,26 +72,28 @@ theorem Encoding.finish (v : Placed o) {base : Addr} {a : BlsG2Compress.RISCV64.
       exact hit
     · unfold BlsG2Compress.RISCV64.frame at hit
       rw [r.stack] at hit
-      exact off (v.good.localStack 1968 (by change 1968 ≤ 2624;decide) x hit)
+      exact off (v.good.localStack 1968 (by change 1968 ≤ 2624;decide) y hit)
 
-theorem compress_children {a b : BlsG2Compress.RISCV64.Invocation (Child.compress.receiver o.pc)} {other : CPU}
+theorem compress_children {a b : Caller (Child.compress.receiver o.pc)} {other : CPU}
     (v : Placed o) (w : Placed other) (same : o.pc = other.pc)
     (stack : o.reg 2#5 = other.reg 2#5) (layout : header o = header other)
     (dest : (output o).base = (output other).base)
     (l : Encoding o p a.cpu) (r : Encoding other p b.cpu) :
     ∃ x y e, e.length ≤ BlsG2Compress.RISCV64.instructionBound ∧
-      BlsG2Compress.RISCV64.Native a a.cpu e x ∧ BlsG2Compress.RISCV64.Native b b.cpu e y ∧
-      Encoded o p x ∧ Encoded other p y := by
+      Walk a.cpu e x ∧ Walk b.cpu e y ∧ Encoded o p x ∧ Encoded other p y := by
   have eq : layoutAt o = layoutAt other := by rw [layoutAt,layoutAt,stack]
   have pub : BlsG2Compress.RISCV64.SamePublic a.cpu b.cpu := by
     constructor
-    · exact l.stack.trans ((congrArg (fun z : Stack => z.low) eq).trans r.stack.symm)
+    · rw [l.stack,r.stack,eq]
     · change a.cpu.reg 10#5 = b.cpu.reg 10#5
       rw [l.source,r.source,eq,layout]
     · exact l.dest.trans (dest.trans r.dest.symm)
     · exact l.link.trans ((congrArg (fun base => base + 230#64) same).trans r.link.symm)
-  obtain ⟨x,y,e,k,ax,by',hx,hy⟩ := BlsG2Compress.RISCV64.pair_with_frame a b pub
-  exact ⟨x,y,e,k,ax,by',l.finish v hx,r.finish w hy⟩
+  obtain ⟨x,y,e,k,ax,by',hx,hy⟩ := BlsG2Compress.RISCV64.pair_with_frame (clip a) (clip b)
+    ⟨pub.stack,pub.input,pub.output,pub.returnAddress⟩
+  obtain ⟨u,lu,hu⟩ := l.finish v (a := a) ax hx
+  obtain ⟨t,rt,ht⟩ := r.finish w (a := b) by' hy
+  exact ⟨u,t,e,k,lu,rt,hu,ht⟩
 
 #print axioms Compressing.enter
 #print axioms compressedPoint
