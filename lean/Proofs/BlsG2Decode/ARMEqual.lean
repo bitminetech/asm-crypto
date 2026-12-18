@@ -1,3 +1,4 @@
+import Proofs.KzgFrPow.ARMFPCR
 import Proofs.BlsG2Decode.PointFrame
 import Proofs.BlsG2Decode.ARMSerial
 import Proofs.BlsG1Mul.ARMLocalSchedule
@@ -103,6 +104,24 @@ private theorem same_local {base : Address} {a b : Call base} (same : SamePublic
     SamePublic a.localCPU b.localCPU :=
   ⟨same.stack, same.input, same.output, same.link, (inputBytes_view _ _).trans (same.bytes.trans (inputBytes_view _ _).symm)⟩
 
+open Crypto.Kzg.FrPow.ARM64 (FramedSchedule modelStep modelEnvironment lift_schedule)
+
+def ImageSchedule {base : Address} (c : Call base) (env : c.Environment)
+    (events : List InstructionObservation) (out : State) : Prop :=
+  LinkedSchedule (imageAt base) env 0 c.cpu events out ∧
+    ∀ fpcr, FramedSchedule (imageAt base) env modelStep (modelEnvironment env) 0
+      ⟨c.cpu, fpcr⟩ events ⟨out, fpcr⟩
+
+theorem scheduled_fpcr {base : Address} (c : Call base) (env : c.Environment)
+    {events : List InstructionObservation} {out : State}
+    (path : LinkedSchedule (imageAt base) env 0 c.cpu events out) (fpcr : BitVec 32) :
+    FramedSchedule (imageAt base) env modelStep (modelEnvironment env) 0
+      ⟨c.cpu, fpcr⟩ events ⟨out, fpcr⟩ :=
+  lift_schedule path fpcr
+
+#print axioms scheduled_fpcr
+#print axioms Crypto.Kzg.FrPow.ARM64.FramedSchedule.preservesFPCR
+
 def specification : BorrowedNative where
   State := State
   Event := InstructionObservation
@@ -115,9 +134,9 @@ def specification : BorrowedNative where
   permittedEnvironment env tick state := env.accesses tick state trivial
   result := Result
   stepBound := fun _ => instructionBound
-  scheduled := fun {base} c env events out => LinkedSchedule (imageAt base) env 0 c.cpu events out
-  costed := fun {base} c env _ events out cost =>
-    LinkedSchedule (imageAt base) env 0 c.cpu events out ∧ cost = events.length
+  scheduled := fun {_} c env events out => ImageSchedule c env events out
+  costed := fun {_} c env _ events out cost =>
+    ImageSchedule c env events out ∧ cost = events.length
   samePublic := fun a b => SamePublic a.cpu b.cpu
 
 namespace bls_g2_decode
@@ -130,14 +149,15 @@ theorem equal : Stateless.Equal requirements := by
     obtain ⟨_, _, events, path, _, bound, functional, _⟩ :=
       paired_serial c.invocation c.invocation ⟨rfl, rfl, rfl, rfl, rfl⟩
     obtain ⟨out, run, result, grants⟩ := realize c env path functional
-    exact ⟨out, events, run, bound, result,
+    exact ⟨out, events, ⟨run, scheduled_fpcr c env run⟩, bound, result,
       fun e hit access member => (List.mem_singleton.mp member).symm ▸ grants e hit⟩
   · intro base a b envA envB same _
     obtain ⟨_, _, events, left, right, _, resultA, resultB⟩ :=
       paired_serial a.invocation b.invocation (same_local same)
     obtain ⟨outA, runA, _, _⟩ := realize a envA left resultA
     obtain ⟨outB, runB, _, _⟩ := realize b envB right resultB
-    exact ⟨outA, outB, events, events.length, ⟨runA, rfl⟩, ⟨runB, rfl⟩⟩
+    exact ⟨outA, outB, events, events.length, ⟨⟨runA, scheduled_fpcr a envA runA⟩, rfl⟩,
+      ⟨⟨runB, scheduled_fpcr b envB runB⟩, rfl⟩⟩
 
 
 end bls_g2_decode
