@@ -207,7 +207,7 @@ structure SameRequest (r : Request c s) (k : Request d t) : Prop where
   image : c.image = d.image
   base : c.base = d.base
   headers : Public s t
-  link : s.reg 11#5 = t.reg 11#5
+  link : s.reg 1#5 = t.reg 1#5
   msgRegion : r.message.region = k.message.region
   msgOffset : r.message.value.offset = k.message.value.offset
   dstRegion : r.tag.region = k.tag.region
