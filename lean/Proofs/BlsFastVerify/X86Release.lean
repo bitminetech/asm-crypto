@@ -1,0 +1,141 @@
+import Proofs.BlsFastVerify.X86Prologue
+import Proofs.BlsFastVerify.X86Restore
+import Proofs.HMACSHA256.X86FrameTrace
+
+set_option autoImplicit false
+set_option maxRecDepth 24000
+set_option maxHeartbeats 1000000
+set_option backward.isDefEq.respectTransparency true
+
+namespace Crypto.BlsFastVerify.X86_64.Wrapper
+
+open X86 Crypto.Baseline
+open Crypto.ChaCha20.X86_64 (execute)
+open Crypto.X86_64 (Event)
+open Crypto.X86_64.FieldReplay (loaded)
+open Crypto.X86_64.Linked (LinkedReplay)
+open Crypto.BlsG1Neg.X86_64 (CodeAuthority observations replay_observes)
+open Crypto.HMACSHA256.X86_64 (returnCode returnSlots popInstruction restoreSlot restoreEvents
+  rangeEvents releaseFrame release_step pop_step)
+
+open Crypto.BlsG1Uncompress.X86_64 (DataGrants)
+
+private theorem plain_trace (code : List Instr) (s : Cpu)
+    (approved : ∀ i ∈ code, ∀ t, Crypto.BlsFpNeg.X86_64.localAccesses t i =
+      Crypto.HMACSHA256.X86_64.localAccesses t i) : observations code s = rangeEvents code s := by
+  induction code generalizing s with
+  | nil => rfl
+  | cons i tail ih =>
+    rw [observations, rangeEvents, approved i List.mem_cons_self,
+      ih (step i s) (fun j h => approved j (List.mem_cons_of_mem _ h))]
+
+private theorem restore_sp (s : Cpu) (item : GPR × Nat) (fixed : item.1 ≠ .rsp) :
+    (restoreSlot s item).regs.get .rsp = s.regs.get .rsp + 8#64 := by
+  simp only [restoreSlot, Regs.get_set_ne _ _ _ _ fixed, Regs.get_set_same]
+
+private theorem pop_events (slots : List (GPR × Nat)) (s : Cpu) (live : s.ms = none)
+    (fixed : ∀ item ∈ slots, item.1 ≠ .rsp) :
+    rangeEvents (slots.map popInstruction ++ [⟨.ret, 1⟩]) s = restoreEvents s.rip (s.regs.get .rsp) slots := by
+  induction slots generalizing s with
+  | nil => rfl
+  | cons item rest ih =>
+    have kept := fixed item List.mem_cons_self
+    have following := ih (restoreSlot s item) live (fun p h => fixed p (List.mem_cons_of_mem _ h))
+    change (_, _, _) :: rangeEvents (rest.map popInstruction ++ [⟨.ret, 1⟩])
+      (step (popInstruction item) s) = _
+    rw [pop_step _ _ live, following, restore_sp _ _ kept]
+    rfl
+
+theorem return_events (s : Cpu) (live : s.ms = none) :
+    observations finish s =
+      (s.rip, ⟨.bin .add .q (.reg .rsp) (.imm 200), 7⟩, []) ::
+        restoreEvents (s.rip + 7#64) (s.regs.get .rsp + 200#64) returnSlots := by
+  unfold finish
+  have agrees : ∀ i ∈ returnCode 200#64 7, ∀ t,
+      Crypto.BlsFpNeg.X86_64.localAccesses t i = Crypto.HMACSHA256.X86_64.localAccesses t i := by
+    intro i found t
+    simp only [returnCode, returnSlots, List.map, List.cons_append,
+      List.nil_append, List.mem_cons, List.not_mem_nil, or_false] at found
+    rcases found with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> rfl
+  rw [plain_trace _ _ agrees]
+  have fixed : ∀ item ∈ returnSlots, item.1 ≠ .rsp := by
+    intro item member
+    simp only [returnSlots, List.mem_cons, List.not_mem_nil, or_false] at member
+    rcases member with h | h | h | h | h | h <;> subst item <;> decide
+  let mid := s
+  let next := releaseFrame mid 200#64 7
+  have later := pop_events returnSlots next live fixed
+  have released : step ⟨.bin .add .q (.reg .rsp) (.imm 200#64), 7⟩ mid = next :=
+    release_step mid 200#64 7 live
+  change (_, _, _) :: rangeEvents _ (step ⟨.bin .add .q (.reg .rsp) (.imm 200#64), 7⟩ mid) = _
+  rw [released]
+  change _ :: rangeEvents (returnSlots.map popInstruction ++ [⟨.ret, 1⟩]) next = _
+  rw [later]
+  simp (config := {decide := true}) [next, releaseFrame, mid,
+    Crypto.HMACSHA256.X86_64.localAccesses, Crypto.X86_64.dataAccesses, Crypto.X86_64.operandAccess]
+
+private theorem return_pop_offset (slots : List (GPR × Nat)) (pc sp : Val)
+    {e : Event} {a : Crypto.ARM64.Imported.DataAccess}
+    (seen : e ∈ restoreEvents pc sp slots) (belongs : a ∈ e.2.2) :
+    ∃ i ≤ slots.length, a = ⟨false, sp + BitVec.ofNat 64 (8 * i), 8⟩ := by
+  induction slots generalizing pc sp with
+  | nil =>
+    obtain rfl := List.mem_singleton.mp seen
+    obtain rfl := List.mem_singleton.mp belongs
+    exact ⟨0, by simp, by simp⟩
+  | cons item tail ih =>
+    rw [restoreEvents] at seen
+    rcases List.mem_cons.mp seen with rfl | later
+    · obtain rfl := List.mem_singleton.mp belongs
+      exact ⟨0, by simp, by simp⟩
+    · obtain ⟨i, fits, whereAt⟩ := ih _ _ later
+      refine ⟨i + 1, by simp only [List.length_cons]; omega, ?_⟩
+      rw [whereAt, BitVec.add_assoc, ← BitVec.ofNat_add, show 8 + 8 * i = 8 * (i + 1) by omega]
+
+open Crypto.BlsSign.X86_64.Wrapper (grants_from_events)
+
+set_option maxHeartbeats 16000000 in
+theorem finish_checked (fast : Bool) : checkFragment fast 97 finish = true := by
+  cases fast <;> decide +kernel
+
+theorem return_grants (rights : Authority) (s : Cpu) (live : s.ms = none)
+    (readable : ∀ i ≤ 6, ∀ p, Crypto.X86_64.DataByte
+      ⟨false, s.regs.get .rsp + 200#64 + BitVec.ofNat 64 (8 * i), 8⟩ p →
+      canonical p = true ∧ rights.readable p) : DataGrants rights finish s := by
+  apply grants_from_events
+  · intro e he a ha p hit
+    rw [return_events s live] at he
+    rcases List.mem_cons.mp he with rfl | pops
+    · cases ha
+    obtain ⟨i, fits, rfl⟩ := return_pop_offset returnSlots _ _ pops ha
+    change i ≤ 6 at fits
+    exact readable i fits p hit
+  · exact checked_supported (finish_checked false)
+
+theorem profile_return_paired (fast : Bool) {base : Val} {rightsA rightsB : Authority} (a b : Cpu)
+    (pcA : a.rip = base + BitVec.ofNat 64 97)
+    (pcB : b.rip = base + BitVec.ofNat 64 97)
+    (imageA : loaded (bytes fast) base a) (imageB : loaded (bytes fast) base b)
+    (entryA : CodeAuthority (bytes fast) base rightsA)
+    (entryB : CodeAuthority (bytes fast) base rightsB)
+    (liveA : a.ms = none) (liveB : b.ms = none)
+    (targetA : canonical (a.mem.readSize .q (a.regs.get .rsp + 200#64 + 48#64)) = true)
+    (targetB : canonical (b.mem.readSize .q (b.regs.get .rsp + 200#64 + 48#64)) = true)
+    (sameStack : a.regs.get .rsp = b.regs.get .rsp)
+    (grantsA : DataGrants rightsA finish a) (grantsB : DataGrants rightsB finish b) :
+    ∃ events, LinkedReplay (profileWrapperFamily fast base) rightsA a events (execute finish a) ∧
+      LinkedReplay (profileWrapperFamily fast base) rightsB b events (execute finish b) ∧ events.length = 8 := by
+  obtain ⟨eventsA, runA⟩ := wrapper_replay_image (finish_checked fast) pcA imageA entryA grantsA
+    (return_effect a liveA targetA).2.2.2.2
+  obtain ⟨eventsB, runB⟩ := wrapper_replay_image (finish_checked fast) pcB imageB entryB grantsB
+    (return_effect b liveB targetB).2.2.2.2
+  have matched : eventsA = eventsB := by
+    rw [replay_observes runA, replay_observes runB, return_events a liveA, return_events b liveB, pcA, pcB, sameStack]
+  exact ⟨eventsA, profile_wrapper_linked runA, profile_wrapper_linked (matched.symm ▸ runB), by rw [replay_observes runA, return_events a liveA]; rfl⟩
+
+#print axioms return_events
+#print axioms finish_checked
+#print axioms return_grants
+#print axioms profile_return_paired
+
+end Crypto.BlsFastVerify.X86_64.Wrapper
