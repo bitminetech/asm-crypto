@@ -10,7 +10,8 @@ from tempfile import TemporaryDirectory
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from check_arm64_artifacts import archive_object, require
+from check_arm64_artifacts import require
+from p256_profile_images import packages
 from check_bls_fp6_neg_linked_images import region, relink
 from check_kzg_fr_mul_linked_images import elf_executable_bytes
 from check_modular_add_linked_images import TARGETS, source_bytes
@@ -85,7 +86,7 @@ def inspect(path, platform, isa, nm, expected, layout, table_bytes):
     }
 
 
-def check(build, nm, root):
+def check(build, nm, root, *, all_profiles=False):
     results = {}
     modulus, coefficient = constants(root)
     schedule = (root / "lean/Proofs/P256PointDouble/ScheduleLayout.lean").read_text()
@@ -105,12 +106,7 @@ def check(build, nm, root):
             require(len(sites) == len(kinds) and len(literals) == 2,
                     f"{isa}: P-256 point double instruction counts differ")
             layout = sites, kinds, literals
-            for platform in (("linux",) if isa == "riscv64" else ("linux", "macos", "windows")):
-                target = f"{platform}-{isa}"
-                path = build / target
-                library = path / "libasm-crypto.a"
-                archive, store = library.read_bytes(), (path / "p256.o").read_bytes()
-                require(archive_object(archive, "p256.o") == store, f"{target}: p256.o differs from the archive")
+            for platform, target, library, archive, store, runner in packages(build, isa, all_profiles):
                 export = "_" + EXPORT if platform == "macos" else EXPORT
                 probe = Path(directory) / target
                 relink(isa, platform, library, probe, export, "ld.lld", "lld-link", "ld64.lld")
@@ -122,7 +118,6 @@ def check(build, nm, root):
                     "relink": inspect(probe, platform, isa, nm, expected, layout, tables),
                 }
                 if platform != "macos":
-                    runner = path / ("runner.exe" if platform == "windows" else "runner")
                     evidence["runner"] = {
                         **inspect(runner, platform, isa, nm, expected, layout, tables),
                         "executable_sha256": sha256(runner.read_bytes()),
@@ -135,5 +130,6 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--build", type=Path, default=ROOT / "build")
     parser.add_argument("--nm", default="llvm-nm")
+    parser.add_argument("--all-profiles", action="store_true", help="include accelerated archives and runners")
     options = parser.parse_args()
-    print(json.dumps(check(options.build, options.nm, ROOT), indent=2, sort_keys=True))
+    print(json.dumps(check(options.build, options.nm, ROOT, all_profiles=options.all_profiles), indent=2, sort_keys=True))
