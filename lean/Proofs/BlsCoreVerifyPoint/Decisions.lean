@@ -86,8 +86,8 @@ theorem key_preserved (v : Space l k) (h : Effect l k m n) :
 
 theorem negate_decision (v : Space l k) (room : 16 ≤ k.own)
     (f : Child k depth (l.slot .negative) m n) (h : Checked l sig m)
-    (valid : BlsG1Neg.Valid a) (key : readPoint m l.neg = a)
-    (value : BlsG1Neg.Result (readPoint m l.neg) (readPoint n l.neg)) :
+    (valid : BlsG1Neg.Valid a) (key : readPoint m l.q = a)
+    (value : BlsG1Neg.Result (readPoint m l.q) (readPoint n l.neg)) :
     Trail l k m n ∧ Prepared l a sig n := by
   obtain ⟨path,out⟩ := f.slot v room (v.layout.inside .negative)
   have kept := f.keeps v.room (v.saved .signature)

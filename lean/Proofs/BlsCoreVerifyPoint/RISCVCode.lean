@@ -64,8 +64,8 @@ def clear := [scalar (.store .double 0 21 0) 4]
 def parseArgs := [scalar (.add 10 0 19) 2,scalar (.addi 11 20 152) 4]
 def groupArgs := [scalar (.addi 10 20 152) 4,scalar (.add 11 0 2) 2]
 def readTest := [scalar (.load .double 5 2 0) 2]
-def startKey := [scalar (.add 29 0 9) 2,scalar (.addi 30 20 440) 4,scalar (.addi 7 0 18) 2]
-def negArgs := [scalar (.addi 10 20 440) 4,scalar (.addi 11 20 440) 4]
+def startKey := [scalar (.add 29 0 9) 2,scalar (.addi 30 20 584) 4,scalar (.addi 7 0 18) 2]
+def negArgs := [scalar (.addi 10 20 584) 4,scalar (.addi 11 20 440) 4]
 def hashArgs := [scalar (.add 10 0 18) 2] ++ locate 11 (riscvDstDelta-110) ++
   [scalar (.addi 12 20 880) 4,scalar (.addi 13 20 584) 4]
 def startGenerator := locate 5 (riscvGeneratorDelta-132) ++

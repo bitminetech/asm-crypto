@@ -3310,11 +3310,12 @@ LOCAL_FUNCTION crypto_bls_core_verify
     cmpq    $0, CV_V(%rsp)
     je      9f
     mov     %rbx, %rdi                      /* PK: KeyValidate */
-    lea     CV_G1B(%r13), %rsi
+    /* CV_G2B holds the key until G1 negation writes CV_G1B. */
+    lea     CV_G2B(%r13), %rsi
     call    crypto_bls_key_validate_point
     test    %rax, %rax
     jnz     9f
-    G2      crypto_bls_g1_neg, %r13, CV_G1B, %r13, CV_G1B
+    G2      crypto_bls_g1_neg, %r13, CV_G2B, %r13, CV_G1B
     mov     %rbp, %rdi                      /* Q = H(message) */
     lea     931f(%rip), %rsi
     lea     CV_AREA(%r13), %rdx
@@ -3446,8 +3447,8 @@ LOCAL_FUNCTION crypto_bls_core_verify_point
     C2      crypto_bls_g2_in_subgroup, %r13, CV_G2A, %rsp, CV_V
     cmpq    $0, CV_V(%rsp)
     je      9f
-    COPY    %r13, CV_G1B, %rbx, 0, 144      /* -point */
-    G2      crypto_bls_g1_neg, %r13, CV_G1B, %r13, CV_G1B
+    COPY    %r13, CV_G2B, %rbx, 0, 144      /* stage the key before hashing */
+    G2      crypto_bls_g1_neg, %r13, CV_G2B, %r13, CV_G1B
     mov     %rbp, %rdi                      /* Q = H(message) */
     lea     931f(%rip), %rsi
     lea     CV_AREA(%r13), %rdx

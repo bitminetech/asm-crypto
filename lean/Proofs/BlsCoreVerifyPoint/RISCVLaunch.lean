@@ -24,7 +24,7 @@ def parameters (l : Layout) (msg : Input l.hash l.msg) (k : Stack) (base : Addr)
   match site with
   | .parse => s.reg 10#5 = l.signature ∧ s.reg 11#5 = l.r
   | .group => s.reg 10#5 = l.r ∧ s.reg 11#5 = k.body
-  | .negate => s.reg 10#5 = l.neg ∧ s.reg 11#5 = l.neg
+  | .negate => s.reg 10#5 = l.q ∧ s.reg 11#5 = l.neg
   | .hash => s.reg 10#5 = msg.region.base ∧ s.reg 11#5 = base + BitVec.ofInt 64 riscvDstDelta ∧
       s.reg 12#5 = l.area.base ∧ s.reg 13#5 = l.q
   | .pair => s.reg 10#5 = l.work.base ∧ s.reg 11#5 = l.area.base ∧ s.reg 12#5 = l.valid
@@ -57,7 +57,7 @@ theorem Active.invoke (site : CallSite) (h : Active l msg (Crypto.BlsCoreVerifyP
     · rw [parameters,e.first,e.second]
       exact ⟨congrArg (· + 152#64) h.work,h.stack⟩
     · rw [parameters,e.first,e.second]
-      exact ⟨congrArg (· + 440#64) h.work,congrArg (· + 440#64) h.work⟩
+      exact ⟨congrArg (· + 584#64) h.work,congrArg (· + 440#64) h.work⟩
     · rw [parameters,e.first,e.second,e.third,e.fourth]
       exact ⟨h.message,tag_address s base pos,congrArg (· + 880#64) h.work,congrArg (· + 584#64) h.work⟩
     · rw [parameters,e.first,e.second,e.third]

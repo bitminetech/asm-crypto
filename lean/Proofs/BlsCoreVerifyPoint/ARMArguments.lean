@@ -40,7 +40,7 @@ def CallSite.delta : CallSite → Int
 def CallSite.arguments : CallSite → List Instr
   | .parse => [move .x0 .x21, addImm .x1 .x22 152]
   | .group => [addImm .x0 .x22 152, addImm .x1 .sp 0]
-  | .negate => [addImm .x0 .x22 440, addImm .x1 .x22 440]
+  | .negate => [addImm .x0 .x22 584, addImm .x1 .x22 440]
   | .hash => [move .x0 .x20, .adr false .x1 21644#64, addImm .x2 .x22 880, addImm .x3 .x22 584]
   | .pair => [move .x0 .x22, addImm .x1 .x22 880, move .x2 .x23]
 
@@ -56,7 +56,7 @@ theorem call_sites (site : CallSite) :
 def CallSite.first : CallSite → State → Address
   | .parse => fun s => s.readReg64 .x21
   | .group => fun s => s.readReg64 .x22 + 152
-  | .negate => fun s => s.readReg64 .x22 + 440
+  | .negate => fun s => s.readReg64 .x22 + 584
   | .hash => fun s => s.readReg64 .x20
   | .pair => fun s => s.readReg64 .x22
 

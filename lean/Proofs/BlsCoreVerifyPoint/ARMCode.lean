@@ -23,9 +23,9 @@ def clear : List Instr := [.str .X64 .xzr (.Offset .x23 0)]
 def parseArgs : List Instr := [move .x0 .x21,addImm .x1 .x22 152]
 def groupArgs : List Instr := [addImm .x0 .x22 152,addImm .x1 .sp 0]
 def readTest : List Instr := [.ldr .W64 .X64 false .x9 (.Offset .sp 0)]
-def startKey : List Instr := [addImm .x11 .x19 0,addImm .x12 .x22 440]
+def startKey : List Instr := [addImm .x11 .x19 0,addImm .x12 .x22 584]
 def copyKey := (List.replicate 9 pairCopy).flatten
-def negArgs : List Instr := [addImm .x0 .x22 440,addImm .x1 .x22 440]
+def negArgs : List Instr := [addImm .x0 .x22 584,addImm .x1 .x22 440]
 def hashArgs : List Instr :=
   [move .x0 .x20,.adr false .x1 (BitVec.ofInt 64 (arm64DstDelta-188)),
     addImm .x2 .x22 880,addImm .x3 .x22 584]

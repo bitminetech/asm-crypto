@@ -82,13 +82,31 @@ theorem copy_access (m : Arm64.Memory) (d s : Word) (i : Nat) : Retained m (copy
   | zero => exact .refl _
   | succ i ih => exact ih.trans (.store _ _ _)
 
-def copiedKey (l : Layout) (m : Arm64.Memory) := copyWords m l.neg l.point 18
+/-- The first 144 bytes of the future hash output hold the public key only until negation. -/
+def stagedKey (l : Layout) := copiedRegion l.q 18
+
+theorem Layout.Valid.staged (v : l.Valid) : (stagedKey l).Valid :=
+  regionSlice_valid l.work 584 144 v.work (by have := v.room;omega)
+
+theorem Layout.Valid.in_hash (v : l.Valid) : Within (stagedKey l) (l.slot .hash) := by
+  have e : stagedKey l = regionSlice (l.slot .hash) 0 144 := by
+    simp only [stagedKey,copiedRegion,Layout.q,Layout.slot,regionSlice,Slot.offset,BitVec.add_zero]
+  rw [e]
+  exact regionSlice_inside _ _ _ (v.slot .hash) (by change 0+144 ≤ 288;decide)
+
+theorem Layout.Valid.staged_in (v : l.Valid) : Within (stagedKey l) l.work :=
+  fun p hit => v.inside .hash p (v.in_hash p hit)
+
+theorem Layout.Valid.staged_apart (v : l.Valid) : (stagedKey l).Disjoint (l.slot .negative) :=
+  fun p hit => v.distinct (by decide : Slot.hash ≠ Slot.negative) p ⟨v.in_hash p hit.1,hit.2⟩
+
+def copiedKey (l : Layout) (m : Arm64.Memory) := copyWords m l.q l.point 18
 
 theorem Trail.key (h : Space l k) (room : 16 ≤ k.own) (m : Arm64.Memory) :
     Trail l k m (copiedKey l m) :=
-  Trail.local_write h room (copy_access m l.neg l.point 18)
-    (fun p w _ => copied_outside m l.neg l.point 18 (h.layout.slot .negative) p
-      (fun hit => w (h.layout.inside .negative p hit)))
+  Trail.local_write h room (copy_access m l.q l.point 18)
+    (fun p w _ => copied_outside m l.q l.point 18 h.layout.staged p
+      (fun hit => w (h.layout.staged_in p hit)))
 
 theorem Trail.install (h : Space l k) (room : 16 ≤ k.own) (m : Arm64.Memory) (xy one : Word) :
     Trail l k m (publish l m xy one) := by
@@ -103,10 +121,10 @@ theorem Trail.install (h : Space l k) (room : 16 ≤ k.own) (m : Arm64.Memory) (
 
 theorem Checked.copy (h : Checked l sig m) (v : l.Valid) : Checked l sig (copiedKey l m) := by
   apply h.keep v
-  · exact fun p hit => copied_outside m l.neg l.point 18 (v.slot .negative) p
-      (fun hn => v.distinct (by decide : Slot.negative ≠ Slot.signature) p ⟨hn,hit⟩)
-  · exact fun p hit => copied_outside m l.neg l.point 18 (v.slot .negative) p
-      (fun hn => v.separate p ⟨v.inside .negative p hn,hit⟩)
+  · exact fun p hit => copied_outside m l.q l.point 18 v.staged p
+      (fun hn => v.distinct (by decide : Slot.hash ≠ Slot.signature) p ⟨v.in_hash p hn,hit⟩)
+  · exact fun p hit => copied_outside m l.q l.point 18 v.staged p
+      (fun hn => v.separate p ⟨v.staged_in p hn,hit⟩)
 
 #print axioms local_valid
 #print axioms saved_local
@@ -119,6 +137,10 @@ theorem Checked.copy (h : Checked l sig m) (v : l.Valid) : Checked l sig (copied
 #print axioms Trail.local_write
 #print axioms Trail.clear
 #print axioms copy_access
+#print axioms Layout.Valid.staged
+#print axioms Layout.Valid.in_hash
+#print axioms Layout.Valid.staged_in
+#print axioms Layout.Valid.staged_apart
 #print axioms Trail.key
 #print axioms Trail.install
 #print axioms Checked.copy

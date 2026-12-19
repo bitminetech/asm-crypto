@@ -49,7 +49,7 @@ def CallSite.delta : CallSite → Int
 def CallSite.arguments : CallSite → List Op
   | .parse => [move 10 19,address 11 20 152]
   | .group => [address 10 20 152,move 11 2]
-  | .negate => [address 10 20 440,address 11 20 440]
+  | .negate => [address 10 20 584,address 11 20 440]
   | .hash => [move 10 18,insn (.auipc 11 20480) 4,insn (.addi 11 11 (-806#64)) 4,
       address 12 20 880,address 13 20 584]
   | .pair => [move 10 20,address 11 20 880,move 12 21]
@@ -63,7 +63,7 @@ theorem argument_shapes (site : CallSite) :
 def CallSite.first : CallSite → CPU → Addr
   | .parse => fun s => s.reg 19#5
   | .group => fun s => s.reg 20#5 + 152
-  | .negate => fun s => s.reg 20#5 + 440
+  | .negate => fun s => s.reg 20#5 + 584
   | .hash => fun s => s.reg 18#5
   | .pair => fun s => s.reg 20#5
 

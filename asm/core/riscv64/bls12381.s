@@ -3653,10 +3653,11 @@ LOCAL_FUNCTION crypto_bls_core_verify
     ld      t0, CV_V(sp)
     beqz    t0, 9f
     mv      a0, s1                          # PK: KeyValidate
-    ADDR    a1, s4, CV_G1B
+    # CV_G2B holds the key until G1 negation writes CV_G1B.
+    ADDR    a1, s4, CV_G2B
     call    crypto_bls_key_validate_point
     bnez    a0, 9f
-    G2      crypto_bls_g1_neg, s4, CV_G1B, s4, CV_G1B
+    G2      crypto_bls_g1_neg, s4, CV_G2B, s4, CV_G1B
     mv      a0, s2                          # Q = H(message)
     lla     a1, 931f
     ADDR    a2, s4, CV_AREA
@@ -3787,8 +3788,8 @@ LOCAL_FUNCTION crypto_bls_core_verify_point
     C2      crypto_bls_g2_in_subgroup, s4, CV_G2A, sp, CV_V
     ld      t0, CV_V(sp)
     beqz    t0, 9f
-    COPY    s4, CV_G1B, s1, 0, 144          # -point
-    G2      crypto_bls_g1_neg, s4, CV_G1B, s4, CV_G1B
+    COPY    s4, CV_G2B, s1, 0, 144          # stage the key before hashing
+    G2      crypto_bls_g1_neg, s4, CV_G2B, s4, CV_G1B
     mv      a0, s2                          # Q = H(message)
     lla     a1, 931f
     ADDR    a2, s4, CV_AREA

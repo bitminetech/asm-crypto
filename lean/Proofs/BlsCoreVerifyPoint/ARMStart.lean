@@ -45,7 +45,7 @@ def Chunk.words : Chunk → Nat
   | .one => 6
 
 def Chunk.shift : Chunk → Nat
-  | .key => 440
+  | .key => 584
   | .generator => 8
   | .one => 104
 

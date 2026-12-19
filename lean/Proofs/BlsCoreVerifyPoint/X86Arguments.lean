@@ -49,7 +49,7 @@ def CallSite.call (site : CallSite) (adx : Bool) : Instr :=
 def CallSite.arguments (_adx : Bool) : CallSite → List Instr
   | .parse => [move .rdi .r12, leaWord .rsi .r13 152 7]
   | .group => [leaWord .rdi .r13 152 7, leaWord .rsi .rsp 0 4]
-  | .negate => [leaWord .rdi .r13 440 7, leaWord .rsi .r13 440 7]
+  | .negate => [leaWord .rdi .r13 584 7, leaWord .rsi .r13 440 7]
   | .hash => [move .rdi .rbp, ⟨.lea .q .rsi {ripRel := true, disp := 24518#64}, 7⟩,
       leaWord .rdx .r13 880 7, leaWord .rcx .r13 584 7]
   | .pair => [move .rdi .r13, leaWord .rsi .r13 880 7, move .rdx .r14]
@@ -63,7 +63,7 @@ theorem argument_shapes (adx : Bool) (site : CallSite) :
 def CallSite.first : CallSite → Cpu → Val
   | .parse => fun s => s.regs.get .r12
   | .group => fun s => s.regs.get .r13 + 152
-  | .negate => fun s => s.regs.get .r13 + 440
+  | .negate => fun s => s.regs.get .r13 + 584
   | .hash => fun s => s.regs.get .rbp
   | .pair => fun s => s.regs.get .r13
 

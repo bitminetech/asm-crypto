@@ -25,11 +25,11 @@ def test : Instr := ⟨.bin .test .q (.reg .rax) (.reg .rax),3⟩
 def groupArgs : List Instr :=
   [⟨.lea .q .rdi (fromReg .r13 152),7⟩,⟨.lea .q .rsi (fromReg .rsp),4⟩]
 def readTest : Instr := ⟨.bin .cmp .q (.mem (fromReg .rsp)) (.imm 0),5⟩
-def startKey : List Instr := [⟨.lea .q .rcx (fromReg .rbx),3⟩,⟨.lea .q .rdx (fromReg .r13 440),7⟩]
+def startKey : List Instr := [⟨.lea .q .rcx (fromReg .rbx),3⟩,⟨.lea .q .rdx (fromReg .r13 584),7⟩]
 def copyStep : List Instr := [loadWord .rax .rcx 0 3,saveWord .rdx 0 .rax 3,
   ⟨.lea .q .rcx (fromReg .rcx 8),4⟩,⟨.lea .q .rdx (fromReg .rdx 8),4⟩]
 def copyKey := (List.replicate 18 copyStep).flatten
-def negArgs : List Instr := [⟨.lea .q .rdi (fromReg .r13 440),7⟩,⟨.lea .q .rsi (fromReg .r13 440),7⟩]
+def negArgs : List Instr := [⟨.lea .q .rdi (fromReg .r13 584),7⟩,⟨.lea .q .rsi (fromReg .r13 440),7⟩]
 def hashArgs : List Instr :=
   [move .rdi .rbp,⟨.lea .q .rsi {ripRel := true,disp := BitVec.ofInt 64 (x86DstDelta-378)},7⟩,
     ⟨.lea .q .rdx (fromReg .r13 880),7⟩,⟨.lea .q .rcx (fromReg .r13 584),7⟩]
