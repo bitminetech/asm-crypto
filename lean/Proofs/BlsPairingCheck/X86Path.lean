@@ -1,3 +1,4 @@
+import Proofs.BlsPairingCheck.X86Register
 import Proofs.BlsPairingCheck.X86Embed
 import Proofs.BlsG1Affine.X86Schedule
 import Proofs.BlsG2Affine.X86Schedule
@@ -83,6 +84,9 @@ inductive Path (start : Cpu) (a : Authority) :
   | wrapper {s t : Cpu} {es : List Event}
       (path : LinkedReplay (X86_64.wrapper start.rip) a s es t) :
       Path start a s es t
+  | register {s t : Cpu} {es : List Event}
+      (path : LinkedReplay (X86_64.registerFamily start.rip) a s es t) :
+      Path start a s es t
   | g1 {child s t : Cpu} {es : List Event}
       (pc : child.rip = g1Base start.rip)
       (path : BlsG1Affine.X86_64.Path child a s es t) :
@@ -117,6 +121,9 @@ inductive ScheduledPath (start : Cpu) (a : Authority) {scope : BorrowScope} (env
   | nil (tick : Nat) (s : Cpu) : ScheduledPath start a env tick s [] s
   | wrapper {tick : Nat} {s t : Cpu} {es : List Event}
       (path : LinkedSchedule (X86_64.wrapper start.rip) a env tick s es t) :
+      ScheduledPath start a env tick s es t
+  | register {tick : Nat} {s t : Cpu} {es : List Event}
+      (path : LinkedSchedule (X86_64.registerFamily start.rip) a env tick s es t) :
       ScheduledPath start a env tick s es t
   | g1 {tick : Nat} {child s t : Cpu} {es : List Event}
       (pc : child.rip = g1Base start.rip)
@@ -153,7 +160,7 @@ theorem Path.rights (p : Path start a s es t) (rights : ScopedAuthority scope a)
     ∀ e ∈ es, CallAccess scope (ReportedAccess e.1 e.2.1 e.2.2) := by
   induction p with
   | nil => simp
-  | wrapper path => exact path.borrowed_accesses rights
+  | wrapper path | register path => exact path.borrowed_accesses rights
   | g1 _ path | g2 _ path | miller _ path | conj _ path | mul _ path | final _ path => exact path.rights rights
   | append _ _ first second =>
     intro e hit
@@ -162,7 +169,7 @@ theorem Path.rights (p : Path start a s es t) (rights : ScopedAuthority scope a)
 theorem Path.platform (p : Path start a s es t) : platformState t = platformState s := by
   induction p with
   | nil => rfl
-  | wrapper path => exact path.keeps_platform
+  | wrapper path | register path => exact path.keeps_platform
   | g1 _ path | g2 _ path | miller _ path | conj _ path | mul _ path | final _ path => exact path.platform
   | append _ _ first second => exact second.trans first
 
@@ -176,6 +183,9 @@ theorem Path.scheduled (p : Path start a s es t) (env : Environment scope)
   | wrapper path =>
     obtain ⟨n,h,r⟩ := path.scheduled env rights (fun _ => held.code .wrapper) tick m same
     exact ⟨n,.wrapper h,r⟩
+  | register path =>
+    obtain ⟨n,h,r⟩ := path.scheduled env rights (fun _ => held.code .wrapper) tick m same
+    exact ⟨n,.register h,r⟩
   | g1 pc path =>
     obtain ⟨n,h,r⟩ := path.scheduled env rights (held.g1 pc) tick m same
     exact ⟨n,.g1 pc h,r⟩

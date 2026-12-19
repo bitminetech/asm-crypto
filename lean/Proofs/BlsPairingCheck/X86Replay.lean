@@ -53,6 +53,29 @@ theorem step_at {start curr : Cpu} {a : Authority} {offset : Nat} {i : Instr} {d
     exact auth
   exact .step (r := ()) live fetched form seen permitted (.nil _)
 
+theorem register_at {start curr : Cpu} {a : Authority} {offset : Nat} {i : Instr} {data : List DataAccess}
+    (placed : Placed start curr a) (live : curr.ms = none)
+    (pc : curr.rip = start.rip + BitVec.ofNat 64 offset) (fits : offset < 2 ^ 64)
+    (bound : offset + i.len ≤ byteLength (bytes hasADX)) (decoded : decodeAt offset = some i)
+    (form : RegisterForm i) (seen : some [] = some data)
+    (grants : ∀ access ∈ data, ∀ p, DataByte access p → canonical p = true ∧
+      if access.write then a.writable p else a.readable p) :
+    LinkedReplay (registerFamily start.rip) a curr [(curr.rip, i, data)] (X86.step i curr) := by
+  have parsed : Crypto.X86_64.FieldReplay.decodeAt decodeChunk (bytes hasADX) offset = some i := by
+    exact decoded
+  have fetched : Crypto.X86_64.FieldReplay.fetch decodeChunk (bytes hasADX) start.rip curr = some i := fetch_loaded (placed.image .wrapper) pc fits parsed
+  have permitted : PermittedAccesses a curr i data := by
+    refine ⟨?_, grants⟩
+    intro p hit
+    obtain ⟨j, inside, atAddress⟩ := hit
+    change j < i.len at inside
+    have inImage : offset + j < byteLength (bytes hasADX) := by omega
+    have auth : canonical (start.rip + BitVec.ofNat 64 (offset+j)) = true ∧ a.executable (start.rip + BitVec.ofNat 64 (offset+j)) := (placed.execute .wrapper).code (offset + j) inImage
+    change p = curr.rip + BitVec.ofNat 64 j at atAddress
+    rw [atAddress, pc, BitVec.add_assoc, ← BitVec.ofNat_add]
+    exact auth
+  exact .step (r := ()) live fetched form seen permitted (.nil _)
+
 theorem LinkedReplay.placed {start curr out : Cpu} {a : Authority} {events : List Event}
     (run : LinkedReplay (wrapper start.rip) a curr events out)
     (before : Placed start curr a) : Placed start out a :=
@@ -246,6 +269,7 @@ theorem scalar_observations {start s : Cpu} {a : Authority} {off : Nat} {ops : L
   replay_exact (scalar_ready checked pc granted finished) placed
 
 #print axioms step_at
+#print axioms register_at
 #print axioms LinkedReplay.placed
 #print axioms replay_exact
 #print axioms scalar_ready
