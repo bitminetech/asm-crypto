@@ -11,7 +11,7 @@
  * coordinates and the complete formulas of Renes, Costello and Batina
  * (algorithms 7 and 9, a = 0), so no point needs a special case. The scalar
  * multiplication doubles and adds for all 256 bits and picks the sum with a
- * mask. No branch or address depends on a private key or a nonce.
+ * mask. Signing discloses key validity and the final status.
  */
 .set ISA_RISCV64, 1
 .include "crypto.inc"
@@ -443,10 +443,15 @@ END_FUNCTION crypto_secp256k1_ecdh
 .set S_FRAME, 1008
 .set S_V, S_ML + 24
 .set S_SEP, S_ML + 56
+/* After seeding, the largest message is V || 0. Reuse the tail for
+ * the first usable (unreduced x, s), pending the final status check. */
+.set S_PICK, S_ML + 64
 
 /* K or V (dst) = HMAC-SHA-256 with key K of the first count bytes of the message. */
 .macro HMAC_STEP count, dst
+    .if \count
     li      t0, \count
+    .endif
     sd      t0, S_ML+CRYPTO_BYTES_COUNT(sp)
     li      t0, 200
     sd      t0, S_SCR(sp)
@@ -480,9 +485,12 @@ FUNCTION crypto_secp256k1_sign
     mv      s3, a2
     lla     s9, 321f
     LOAD_BE s1
-    li      a0, CRYPTO_INVALID_PRIVATE_KEY
-    IF_ZERO 9f
     BELOW   s9
+    or      t1, a4, a5
+    or      t1, t1, a6
+    or      t1, t1, a7
+    snez    t1, t1
+    and     t0, t0, t1
     li      a0, CRYPTO_INVALID_PRIVATE_KEY
     beqz    t0, 9f
     STORE_LIMBS sp, S_D
@@ -517,20 +525,49 @@ FUNCTION crypto_secp256k1_sign
     sd      t0, S_V+8(sp)
     sd      t0, S_V+16(sp)
     sd      t0, S_V+24(sp)
-    sb      zero, S_SEP(sp)                 # K = HMAC_K(V || 0x00 || x || h)
-    HMAC_STEP 97, S_KL+24
-    HMAC_STEP 32, S_V                       # V = HMAC_K(V)
-    li      t0, 1
-    sb      t0, S_SEP(sp)                   # K = HMAC_K(V || 0x01 || x || h)
-    HMAC_STEP 97, S_KL+24
+    /* Initialize the entire selection slot after the second seed.
+     * The remaining messages use at most 33 bytes. */
+    /* Keep the linked point and modular call sites at their checked offsets. */
+    .option push
+    .option norvc
+    li      s4, 0                           # selected
+    li      s5, CRYPTO_SECP256K1_MAX_NONCES + 2
+    li      t1, 0                           # seed separator
+    li      t0, 97
+    .option pop
+3:  sb      t1, S_SEP(sp)
+    HMAC_STEP 0, S_KL+24
     HMAC_STEP 32, S_V
+    .option push
+    .option norvc
+    addi    s5, s5, -1
+    beqz    s5, 5f
+    li      t0, CRYPTO_SECP256K1_MAX_NONCES
+    .option pop
+    bltu    s5, t0, 1f
+    beq     s5, t0, 2f
+    li      t1, 1
+    li      t0, 97
+    j       3b
 
-    /* T = V = HMAC_K(V); k = bits2int(T), used when 1 <= k < n. */
+2:  SET_ZERO S_PICK
+    SET_ZERO S_PICK+32
+    /* Invalid candidates use one and cannot be selected. */
 1:  HMAC_STEP 32, S_V
     LOAD_BE sp, S_V
-    IF_ZERO 8f
     BELOW   s9
-    beqz    t0, 8f
+    or      t1, a4, a5
+    or      t1, t1, a6
+    or      t1, t1, a7
+    snez    t1, t1
+    and     s6, t0, t1
+    neg     t0, s6
+    and     a4, a4, t0
+    and     a5, a5, t0
+    and     a6, a6, t0
+    and     a7, a7, t0
+    xori    t1, s6, 1
+    or      a4, a4, t1
     STORE_LIMBS sp, S_K
     addi    a2, sp, S_R
     addi    a1, sp, S_K
@@ -541,7 +578,10 @@ FUNCTION crypto_secp256k1_sign
     call    crypto_secp256k1_point_affine
     LOAD_LIMBS sp, S_XY                     # r = x mod n
     REDUCE_N s9
-    IF_ZERO 8f
+    or      a0, a4, a5
+    or      a0, a0, a6
+    or      a0, a0, a7
+    snez    s7, a0
     STORE_LIMBS sp, S_RR
     FMUL    S_T1, S_RR, S_R2, s9            # s = k^-1 (z + r d) mod n, Montgomery form
     FMUL    S_T2, S_D, S_R2, s9
@@ -557,29 +597,79 @@ FUNCTION crypto_secp256k1_sign
     FMUL    S_T1, S_T3, S_S, s9
     FMUL    S_S, S_T1, S_ONE, s9
     LOAD_LIMBS sp, S_S
-    IF_ZERO 8f
-    lla     t5, 328f                        # low s: s > (n - 1) / 2 becomes n - s
+    STORE_LIMBS sp, S_XY+32
+    or      t0, a4, a5
+    or      t0, t0, a6
+    or      t0, t0, a7
+    snez    t0, t0
+    and     s6, s6, s7
+    and     s6, s6, t0
+    xori    t1, s4, 1
+    and     s6, s6, t1                      # take = usable AND NOT selected
+    or      s4, s4, s6
+    neg     t0, s6
+    li      t1, 64
+4:  addi    t1, t1, -8
+    add     t2, sp, t1
+    ld      a0, S_XY(t2)
+    ld      a1, S_PICK(t2)
+    xor     a0, a0, a1
+    and     a0, a0, t0
+    xor     a0, a0, a1
+    sd      a0, S_PICK(t2)
+    bnez    t1, 4b
+    li      t1, 0                           # advance even on the last draw
+    li      t0, 33
+    j       3b
+
+5:  li      a0, CRYPTO_SECP256K1_NO_NONCE
+    beqz    s4, 9f
+    LOAD_LIMBS sp, S_PICK
+    BELOW   s9
+    li      a0, CRYPTO_SECP256K1_UNRECOVERABLE_NONCE
+    beqz    t0, 9f
+    /* Emit x in big-endian order, eight bytes per iteration. */
+    addi    t1, sp, S_PICK+32
+    mv      t2, s3
+    addi    t4, s3, 32
+6:  addi    t1, t1, -8
+    .irp i, 0, 1, 2, 3, 4, 5, 6, 7
+    lbu     t3, 7-\i(t1)
+    sb      t3, \i(t2)
+    .endr
+    addi    t2, t2, 8
+    bne     t2, t4, 6b
+    LOAD_LIMBS sp, S_PICK+32
+    lla     t5, 328f
     ABOVE   t5
-    beqz    t0, 2f
+    neg     t0, t0                          # masks n-s when s exceeds half order
     ld      t1, 0(s9)
     sltu    t4, t1, a4
     sub     a4, t1, a4
     NEGATE  a5, 8
     NEGATE  a6, 16
     NEGATE  a7, 24
-2:  STORE_BE s3, 32
-    LOAD_LIMBS sp, S_RR
-    STORE_BE s3, 0
+    ld      t1, S_PICK+32(sp)
+    xor     a4, a4, t1
+    and     a4, a4, t0
+    xor     a4, a4, t1
+    ld      t1, S_PICK+40(sp)
+    xor     a5, a5, t1
+    and     a5, a5, t0
+    xor     a5, a5, t1
+    ld      t1, S_PICK+48(sp)
+    xor     a6, a6, t1
+    and     a6, a6, t0
+    xor     a6, a6, t1
+    ld      t1, S_PICK+56(sp)
+    xor     a7, a7, t1
+    and     a7, a7, t0
+    xor     a7, a7, t1
+    STORE_BE s3, 32
     li      a0, CRYPTO_OK
-    j       9f
-
-    /* Next candidate: K = HMAC_K(V || 0x00), V = HMAC_K(V). */
-8:  sb      zero, S_SEP(sp)
-    HMAC_STEP 33, S_KL+24
-    HMAC_STEP 32, S_V
-    j       1b
 9:  LEAVE   S_FRAME
 END_FUNCTION crypto_secp256k1_sign
+    .fill 11, 4, 0x13         /* Preserve downstream entry points and relative calls. */
 
 .set V_P, 0
 .set V_G, 96
