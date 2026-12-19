@@ -75,13 +75,15 @@ theorem SumSite.resume (p : SumSite sc (launch base a))
     (run : BlsAggregateKeys.RISCV64.Route (p.session ctx tick h) (p.session ctx tick h).first e v)
     (r : BlsAggregateKeys.RISCV64.Result x v.cpu) :
     Segment ctx tick m x (nativeEvents e) v.machine (sumAfter (launch base a) x v.cpu) v.cpu ∧
-    SumDone l msg base a (sumAfter (launch base a) x v.cpu) := by
+    SumDone l msg base a (sumAfter (launch base a) x v.cpu) ∧
+    BlsXmd.RISCV64.Plain (launch base a) (sumAfter (launch base a) x v.cpu) := by
   have inc := p.inside h.agree
   obtain ⟨walk,live,access⟩ := key_resumed (ctx := ctx) (tick := tick) inc h run.path
   have restored := key_retained (ctx := ctx) (tick := tick) inc h.agree run.path.run
   have ent := q.first.landed.sum_entry (q.first.data q)
   have result := ent.physical_result q.inputs prot.keyHeld h.agree inc r
-  exact ⟨⟨walk,live,run.path.system,access⟩,q.first.sum_done q result restored (sum_frame h.agree)⟩
+  exact ⟨⟨walk,live,run.path.system,access⟩,q.first.sum_done q result restored (sum_frame h.agree),
+    ⟨run.gp.trans (native_agree_reg h.agree _),run.tp.trans (native_agree_reg h.agree _)⟩⟩
 
 theorem SumSite.paired (p : SumSite sc (launch base a)) (q : SumSite sc (launch base b))
     (pa : Entry l msg dst base a) (pb : Entry l msg dst base b)
@@ -91,7 +93,8 @@ theorem SumSite.paired (p : SumSite sc (launch base a)) (q : SumSite sc (launch 
     (h : Live sc m (launch base a) x) (g : Live sc m' (launch base b) x') :
     ∃ e n n' s t y y', List.length e ≤ BlsAggregateKeys.RISCV64.instructionBound (launch base a) ∧
       Segment ctx tick m x e n s y ∧ Segment other tick m' x' e n' t y' ∧
-      SumDone l msg base a s ∧ SumDone l msg base b t := by
+      SumDone l msg base a s ∧ SumDone l msg base b t ∧
+      BlsXmd.RISCV64.Plain (launch base a) s ∧ BlsXmd.RISCV64.Plain (launch base b) t := by
   have lft := (pa.first.landed.sum_entry (pa.first.data pa)).physical pa.inputs.valid ia.keyHeld h.agree
   have rgt := (pb.first.landed.sum_entry (pb.first.data pb)).physical pb.inputs.valid ib.keyHeld g.agree
   have pub := sum_public lft rgt (pa.aggregate_pair pb sp keys)
@@ -99,7 +102,7 @@ theorem SumSite.paired (p : SumSite sc (launch base a)) (q : SumSite sc (launch 
     (s := p.session ctx tick h) (b := q.session other tick g) pub (p.loop ctx tick h) (q.loop other tick g)
   obtain ⟨left,ox⟩ := p.resume pa ia h r ra
   obtain ⟨second,oy⟩ := q.resume pb ib g z rb
-  refine ⟨_,_,_,_,_,_,_,?_,left,second,ox,oy⟩
+  refine ⟨_,_,_,_,_,_,_,?_,left,second,ox.1,oy.1,ox.2,oy.2⟩
   change e.length ≤ BlsAggregateKeys.RISCV64.instructionBound x at n
   rw [nativeEvents,List.length_map,BlsAggregateKeys.RISCV64.instructionBound,launch,lft.keys]
   exact n
