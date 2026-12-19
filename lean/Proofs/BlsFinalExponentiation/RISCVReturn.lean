@@ -25,7 +25,7 @@ def exitTrace (s : CPU) := trace reload s ++ trace finish (runDecoded reload s)
 variable {base : Addr} {s t : CPU} {events : List (List Observation)}
 
 structure AtRestore (c : Invocation base) (s : CPU) (events : List (List Observation)) : Prop where
-  path : Path c.start c.scope c.cpu events s
+  path : Path c.start c.ambient c.cpu events s
   pc : s.pc = c.start.pc + 310#64
   sp : s.reg 2#5 = savedBase c.cpu
   platform : Platform c.cpu s
@@ -56,7 +56,7 @@ theorem AtRestore.savedWord (h : AtRestore c s events) (i : Fin 13) :
   exact caller_enter_saved c.cpu 0 i
 
 theorem AtRestore.replay (h : AtRestore c s events) :
-    Path c.start c.scope s (exitTrace s) (restored s) := by
+    Path c.start c.ambient s (exitTrace s) (restored s) := by
   have m : Placed c.start s.mem :=
     c.entry.placed.keep (fun p hit => h.frame p (fun w => (c.entry.separated p w).2 hit)) h.path.permissions
   have read : SizedWindows 112 [2] [] s := by
@@ -68,7 +68,7 @@ theorem AtRestore.replay (h : AtRestore c s events) :
     exact read_window (s := s) c.saveValid
       (fun p hit => h.path.read p (c.entry.readExclusive p (.inl (c.save_inside p hit))))
       c.saveAligned off aligned fit
-  have first := m.part (a := c.scope) wrapper_checks.2.2.2.2.1 h.pc
+  have first := m.part (a := c.ambient) wrapper_checks.2.2.2.2.1 h.pc
     (sized_phase_grants read wrapper_windows.2.2.2.2.2.2.1)
   have pc : (runDecoded reload s).pc = c.start.pc + 336#64 := by
     rw [linear_run_pc reload s (by decide +kernel),h.pc,BitVec.add_assoc]; rfl
@@ -76,7 +76,7 @@ theorem AtRestore.replay (h : AtRestore c s events) :
   have lastMem (u : CPU) : (runDecoded finish u).mem = u.mem := rfl
   rw [show leave = reload ++ finish by decide +kernel,run_append,lastMem] at core
   have after : Placed c.start (runDecoded reload s).mem := by rw [core]; exact m
-  have last := after.part (a := c.scope) wrapper_checks.2.2.2.2.2 pc
+  have last := after.part (a := c.ambient) wrapper_checks.2.2.2.2.2 pc
     (no_windows wrapper_windows.2.2.2.2.2.2.2)
   rw [restored,show leave = reload ++ finish by decide +kernel,run_append]
   exact first.append last

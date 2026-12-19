@@ -64,7 +64,7 @@ theorem branch_effect (c : Invocation base) :
 def guardTrace (s : CPU) := entryTrace s ++ trace probe (saved s) ++ trace testSize (probed (saved s))
 
 structure Guard (c : Invocation base) (s : CPU) : Prop where
-  path : Path c.start c.scope c.cpu (guardTrace c.cpu) s
+  path : Path c.start c.ambient c.cpu (guardTrace c.cpu) s
   pc : s.pc = c.start.pc + decision c.size
   stack : s.reg 2#5 = savedBase c.cpu
   src : s.reg 10#5 = c.cpu.reg 10#5
@@ -76,11 +76,11 @@ structure Guard (c : Invocation base) (s : CPU) : Prop where
 theorem guard_run (c : Invocation base) : Guard c (checkedState c.cpu) := by
   have e := compare_effect (saved c.cpu)
   obtain ⟨pc,regs,mem⟩ := branch_effect c
-  have load := c.savedPlaced.part (a := c.scope) wrapper_checks.2.2.1
+  have load := c.savedPlaced.part (a := c.ambient) wrapper_checks.2.2.1
     (by rw [saved_pc,c.entry.pc])
     (sized_phase_grants c.headerWindow wrapper_windows.2.2.1)
   have m : Placed c.start (probed (saved c.cpu)).mem := by rw [e.mem]; exact c.savedPlaced
-  have branch := m.part (a := c.scope) wrapper_checks.2.2.2.1
+  have branch := m.part (a := c.ambient) wrapper_checks.2.2.2.1
     (by rw [e.pc,saved_pc,c.entry.pc,BitVec.add_assoc]; rfl)
     (no_windows wrapper_windows.2.2.2.1)
   have reg (r : Reg) : (checkedState c.cpu).reg r = (probed (saved c.cpu)).reg r := by

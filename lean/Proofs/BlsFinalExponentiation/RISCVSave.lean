@@ -29,7 +29,7 @@ theorem Invocation.saveAligned (c : Invocation base) : (savedBase c.cpu).toNat %
   Nat.mod_eq_zero_of_dvd (dvd_trans (by decide : 8 ∣ 16)
     (Nat.dvd_of_mod_eq_zero (stack_align (n := 112) c.entry.stackAligned (by decide))))
 
-theorem Invocation.enter (c : Invocation base) : Path c.start c.scope c.cpu (entryTrace c.cpu) (saved c.cpu) := by
+theorem Invocation.enter (c : Invocation base) : Path c.start c.ambient c.cpu (entryTrace c.cpu) (saved c.cpu) := by
   let s := runDecoded allocate c.cpu
   obtain ⟨pc,sp,mem⟩ := allocated c.cpu
   have phase : SizedWindows 112 [] [2] s := by
@@ -43,9 +43,9 @@ theorem Invocation.enter (c : Invocation base) : Path c.start c.scope c.cpu (ent
       (fun p hit => c.entry.writeExclusive p (.inl (c.save_inside p hit))) c.saveAligned off aligned fit
   have startPC : c.cpu.pc = c.start.pc + BitVec.ofNat 64 0 := by simpa using c.entry.pc
   have nextPC : s.pc = c.start.pc + BitVec.ofNat 64 2 := pc.trans (congrArg (· + 2#64) c.entry.pc)
-  have a := c.entry.placed.part (a := c.scope) wrapper_checks.1 startPC (no_windows wrapper_windows.1)
+  have a := c.entry.placed.part (a := c.ambient) wrapper_checks.1 startPC (no_windows wrapper_windows.1)
   have m : Placed c.start s.mem := by unfold s; rw [mem]; exact c.entry.placed
-  have b := m.part (a := c.scope) wrapper_checks.2.1 nextPC (sized_phase_grants phase wrapper_windows.2.1)
+  have b := m.part (a := c.ambient) wrapper_checks.2.1 nextPC (sized_phase_grants phase wrapper_windows.2.1)
   rw [saved,show prologue = allocate ++ spill by decide +kernel,run_append]
   exact a.append b
 

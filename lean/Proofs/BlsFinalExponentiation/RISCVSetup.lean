@@ -45,7 +45,7 @@ theorem Guard.placed (g : Guard c s) : Placed c.start s.mem := by rw [g.mem]; ex
 theorem short_path (g : Guard c s) (small : c.size < needed) :
     AtRestore c (runDecoded short s) (guardTrace c.cpu ++ trace short s) := by
   have pc : s.pc = c.start.pc + 42#64 := by rw [g.pc,decision,if_neg (Nat.not_le_of_lt small)]
-  have run := g.placed.part (a := c.scope) fragments.2.1 pc (no_windows wrapper_windows.2.2.2.2.1)
+  have run := g.placed.part (a := c.ambient) fragments.2.1 pc (no_windows wrapper_windows.2.2.2.2.1)
   obtain ⟨next,ret,stack,platform,m⟩ := short_effect s
   have mem := m.trans g.mem
   refine ⟨g.path.append run,?_,stack.trans g.stack,
@@ -65,8 +65,8 @@ theorem short_path (g : Guard c s) (small : c.size < needed) :
     exact c.outside p (fun h => away (.inl (c.save_inside p h)))
 
 theorem setup_resources (c : Invocation base) (fit : needed ≤ c.size) {events : List (List Observation)}
-    (path : Path c.start c.scope c.cpu events t) (memory : t.mem = (saved c.cpu).mem) :
-    Resources c.start c.scope c.layout t := by
+    (path : Path c.start c.ambient c.cpu events t) (memory : t.mem = (saved c.cpu).mem) :
+    Resources c.start c.ambient c.layout t := by
   have r := c.resources fit
   refine ⟨by rw [memory]; exact c.savedPlaced,r.valid,r.table,r.slots,r.stack,r.data.keep ?_,
     fun p hit => ⟨path.read p (r.tables p hit).1,(r.tables p hit).2⟩,
@@ -74,7 +74,7 @@ theorem setup_resources (c : Invocation base) (fit : needed ≤ c.size) {events 
     r.cover,r.permissions.preserved path.permissions⟩
   · intro p hit
     rw [memory]
-    exact c.outside p (fun h => (r.tables p hit).2 (.inl (c.save_inside p h)))
+    exact c.outside p (fun h => (c.entry.separated p (.inl (c.save_inside p h))).1 hit)
   · intro p w
     exact ⟨(allPerm_eq_of_perm path.permissions (fun p => p.w && !p.x) p 1).trans (r.write p w).1,
       (r.write p w).2⟩
@@ -99,8 +99,8 @@ theorem setup_input (c : Invocation base) (m : Arm64.Memory) (memory : m = (save
     rfl
 
 structure Captured (c : Invocation base) (t : CPU) : Prop where
-  path : Path c.start c.scope c.cpu (guardTrace c.cpu ++ trace setupArgs (checkedState c.cpu)) t
-  cursor : Cursor c.start c.scope (savedBase c.cpu) c.layout 62 t
+  path : Path c.start c.ambient c.cpu (guardTrace c.cpu ++ trace setupArgs (checkedState c.cpu)) t
+  cursor : Cursor c.start c.ambient (savedBase c.cpu) c.layout 62 t
   canonical : isCanonical t.mem c.layout.input
   input : element t.mem c.layout.input = element c.cpu.mem (c.cpu.reg 10#5)
   memory : t.mem = (saved c.cpu).mem
@@ -110,7 +110,7 @@ theorem capture_run (c : Invocation base) (fit : needed ≤ c.size) :
     Captured c (runDecoded setupArgs (checkedState c.cpu)) := by
   have g := guard_run c
   have pc : (checkedState c.cpu).pc = c.start.pc + 46#64 := by rw [g.pc,decision,if_pos fit]
-  have run := g.placed.part (a := c.scope) fragments.2.2.1 pc (no_windows wrapper_windows.2.2.2.2.2.1)
+  have run := g.placed.part (a := c.ambient) fragments.2.2.1 pc (no_windows wrapper_windows.2.2.2.2.2.1)
   obtain ⟨next,dst,src,work,tab,sp,platform,m⟩ := setup_effect (checkedState c.cpu)
   have path := g.path.append run
   have mem := m.trans g.mem

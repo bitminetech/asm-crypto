@@ -130,7 +130,8 @@ private theorem clip_read {s : CPU} {sc : BorrowScope} {p : Addr} (held : sc.pro
 
 noncomputable def clipped (c : Call base) : Invocation base := by
   have e := c.entry
-  refine ⟨c.cpu,view c.scope c.cpu,c.size,c.pc,?_,restricted_scope c.scope c.cpu.mem⟩
+  refine ⟨c.cpu,view c.scope c.cpu,c.size,c.pc,?_,c.scope,
+    (fun _ h => .inl (.inl h)),(fun p h w => (e.separated p w).1 h),restricted_scope c.scope c.cpu.mem⟩
   refine ⟨rfl,e.stackAligned,e.available,e.stackRAM,e.sourceRAM,e.resultRAM,e.workRAM,
     e.returnAligned,e.valid,?_,?_,e.placed.restrict c.scope (fun _ h => .inl (.inl h)),e.tables.restrict c.scope,
     e.stackInput,e.stackOutput,e.stackWork,?_,?_,?_,?_,e.separated⟩

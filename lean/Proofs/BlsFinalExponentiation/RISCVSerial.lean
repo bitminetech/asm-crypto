@@ -33,7 +33,7 @@ theorem Invocation.saves_unchanged (c : Invocation base) (fit : needed ≤ c.siz
 
 theorem completed (c : Invocation base) {s t : CPU} {events : List (List Observation)}
     (fit : needed ≤ c.size) (start : Captured c s)
-    (done : Complete c.start c.scope (savedBase c.cpu) c.layout s t events) :
+    (done : Complete c.start c.ambient (savedBase c.cpu) c.layout s t events) :
     AtRestore c t (prefixTrace c ++ events) := by
   have outside (p : Addr) (away : ¬Writable c.layout p) : t.mem.cells p = (saved c.cpu).mem.cells p :=
     (done.frame.cells p away).trans (congrArg (fun m => Arm64.Memory.cells m p) start.memory)
@@ -88,15 +88,15 @@ theorem exit_count (s : CPU) : (exitTrace s).length = 15 := by
 
 theorem finish_pair {s t : CPU} {events : List (List Observation)} (same : SamePublic c d)
     (a : AtRestore c s events) (b : AtRestore d t events) (bound : events.length ≤ 23 + bodyBound) :
-    ∃ u v e, e.length ≤ stepBound ∧ Path c.start c.scope c.cpu e u ∧
-      Path d.start d.scope d.cpu e v ∧ NativeResult c u ∧ NativeResult d v := by
+    ∃ u v e, e.length ≤ stepBound ∧ Path c.start c.ambient c.cpu e u ∧
+      Path d.start d.ambient d.cpu e v ∧ NativeResult c u ∧ NativeResult d v := by
   have eq := exit_public (s := s) (t := t) (by rw [a.pc,b.pc,c.pc,d.pc]) (by rw [a.sp,b.sp,same.saveEq])
   exact ⟨_,_,_,by rw [List.length_append,exit_count,stepBound]; omega,
     a.path.append a.replay,by rw [eq]; exact b.path.append b.replay,a.done,b.done⟩
 
 theorem paired (c d : Invocation base) (same : SamePublic c d) :
-    ∃ u v events, events.length ≤ stepBound ∧ Path c.start c.scope c.cpu events u ∧
-      Path d.start d.scope d.cpu events v ∧ NativeResult c u ∧ NativeResult d v := by
+    ∃ u v events, events.length ≤ stepBound ∧ Path c.start c.ambient c.cpu events u ∧
+      Path d.start d.ambient d.cpu events v ∧ NativeResult c u ∧ NativeResult d v := by
   by_cases fit : needed ≤ c.size
   · have room : needed ≤ d.size := same.size ▸ fit
     have first := capture_run c fit

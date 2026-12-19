@@ -53,7 +53,12 @@ structure Invocation (base : Addr) where
   size : Nat
   pc : start.pc = base
   entry : Entry start cpu size
-  permissions : ScopedPermissions (parameters start cpu size) cpu.mem
+  -- Nested calls run with the caller's permissions. The frame still uses only
+  -- the local write set defined by parameters.
+  ambient : BorrowScope
+  cover : ∀ p, Text start p → ambient.protected p
+  immutable : ∀ p, Constant start p → ¬ambient.exclusive p
+  permissions : ScopedPermissions ambient cpu.mem
 
 variable {base : Addr}
 
@@ -123,13 +128,13 @@ theorem Invocation.slotRAM (c : Invocation base) (fit : needed ≤ c.size) (i : 
   exact c.entry.workRAM.offset room (by decide)
 
 theorem Invocation.resources (c : Invocation base) (fit : needed ≤ c.size) :
-    Resources c.start c.scope c.layout c.cpu := by
+    Resources c.start c.ambient c.layout c.cpu := by
   have e := c.entry
   refine ⟨e.placed,c.layoutValid fit,rfl,fun i => ⟨i.valid (c.layoutValid fit),
     Buffers.slot_aligned e.valid fit _ _ i,c.slotRAM fit i⟩,?_,e.tables,
-    fun p hit => ⟨e.readConstants p hit,fun w => (e.separated p w).1 hit⟩,?_,
+    fun p hit => ⟨e.readConstants p hit,c.immutable p hit⟩,?_,
     fun p hit => e.readExclusive p (.inl (c.child_inside p hit)),?_,
-    fun p hit => .inl (.inl hit),c.permissions⟩
+    c.cover,c.permissions⟩
   · change RAMWindow (children c.cpu).base 3728
     rw [children_eq]
     exact e.stackRAM.offset (k := 0) (by decide) (by decide)
