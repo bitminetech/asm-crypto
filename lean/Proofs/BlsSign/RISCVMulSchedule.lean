@@ -1,0 +1,80 @@
+import Proofs.BlsSign.RISCVSerial
+import Proofs.BlsHashToG2Point.RISCVSchedule
+import Proofs.BlsG2Mul.RISCVStandardSailTransfer
+
+set_option autoImplicit false
+set_option maxRecDepth 24000
+set_option maxHeartbeats 3000000
+
+namespace Crypto.BlsSign.RISCV64.Stages.Multiplier
+
+open Crypto.BlsClearCofactor.RISCV64 (Ambient Permits Live)
+open Crypto.BlsG2Mul.Standard.RISCV64
+open Crypto.RISCV64 (CPU Addr Access)
+open Crypto.BlsHashToG2Point.RISCV64.Stages (Grants)
+open Crypto.BlsG2Uncompress.RISCV64 (TextImage)
+
+open Crypto.RISCV64 (MemorySchedule memoryEvent)
+open Crypto.RISCV64.SailPort
+open Crypto.Baseline (BorrowScope CallAccess)
+open Crypto.RISCV64 (BorrowAgreement)
+open Crypto.RISCV64.Linked (Loaded Replay Scheduled)
+open Crypto.Keccak256 (byteLength)
+
+variable {scope : BorrowScope} {p : Addr} {P : Addr → Prop}
+  {env : MemorySchedule P} {tick : Nat} {m m' : Machine}
+  {s t : CPU} {e f : Trace} {base : Addr}
+
+variable {entry u v a b : CPU} {ctx : Ambient scope} {last : Machine}
+
+structure Program (scope : BorrowScope) (entry : CPU) (s : CPU) : Prop where
+  code : Loaded (linkedAt entry) s.mem
+  place : ∀ r, ChunkCodePlacement ((linkedAt entry).bytes r) ((linkedAt entry).address r) s.mem
+  held : ∀ p, codeBytes entry p → scope.protected p
+
+theorem Program.lift (pr : Program scope entry s)
+    (agree : ∀ p, codeBytes entry p → s.mem.cells p = t.mem.cells p) :
+    Program scope entry t := by
+  have cells (r : FullImage) (i : Nat) (hi : i < byteLength ((linkedAt entry).bytes r)+2) :=
+    agree _ ⟨r,i,hi,rfl⟩
+  refine ⟨⟨?_,?_⟩,?_,pr.held⟩
+  · intro r i hi
+    exact (congrArg UInt8.ofBitVec (Crypto.ARM64.Imported.read8_of_cell _ (cells r i (by omega)).symm)).trans
+      (pr.code.bytes r i hi)
+  · intro r i hi
+    have h := cells r i (by omega)
+    simpa only [Arm64.Memory.perm, ← h] using pr.code.readOnly r i hi
+  · intro r
+    exact ⟨(pr.place r).window,(Crypto.ARM64.Imported.canExec_cells_eq _ _ _ _ (cells r)).symm.trans
+      (pr.place r).executable,(pr.place r).packed⟩
+
+
+theorem installed (d : Resources base) (k : Grants scope p d.cpu) (ambient : Ambient scope) :
+    Program scope d.cpu d.cpu := by
+  have code (i : FullImage) : TextImage ((linkedAt d.cpu).bytes i) ((linkedAt d.cpu).address i)
+      (BlsFp6Mul.RISCV64.view scope d.cpu) := by
+    rw [k.identity]
+    exact ⟨d.placed.loaded.bytes i,d.placed.exec i⟩
+  have region (i : FullImage) := (code i).schedule (image_packed d.cpu i) ambient.ram
+  refine ⟨d.placed.loaded,fun i => (region i).placed,?_⟩
+  rintro _ ⟨i,j,h,rfl⟩
+  exact (region i).held j h
+
+theorem walk (ctx : Ambient scope) (tick : Nat) (pr : Program scope entry s)
+    (run : Crypto.RISCV64.Linked.Replay (linkedAt entry) s e t) (rights : Permits scope e)
+    (now : Live scope m s a) :
+    ∃ n b, Crypto.RISCV64.Linked.Scheduled (linkedAt entry) ctx.schedule tick a e b ∧
+      SailRun ctx.schedule tick m a e n b ∧ Live scope n t b ∧ SystemRegistersAgree m n := by
+  have physical := pr.lift (t := a) (fun p h => now.agree.memory p (pr.held p h))
+  obtain ⟨out,run',same⟩ := run.scheduled ctx.schedule tick now.agree
+    (fun row hr x hx => Crypto.HMACSHA256.RISCV64.within_scope (rights row hr x hx))
+    (fun r i hi => pr.held _ ⟨r,i,Nat.lt_of_lt_of_le hi (Nat.le_add_right _ 2),rfl⟩)
+  obtain ⟨n,sail,view,regs⟩ := scheduled_transfer_preserves_system entry run' physical.code
+    physical.place pr.held ctx.ram rights now.board now.state
+  exact ⟨n,out,run',sail,⟨now.board.of_system regs,view,same⟩,regs⟩
+
+#print axioms Program.lift
+#print axioms installed
+#print axioms walk
+
+end Crypto.BlsSign.RISCV64.Stages.Multiplier
