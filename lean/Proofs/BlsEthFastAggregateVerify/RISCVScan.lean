@@ -14,11 +14,11 @@ open Crypto.RISCV64 (CPU Addr Width reg_put reg_advance reg_zero pc_put pc_advan
 
 open Crypto.BlsG2Uncompress.RISCV64 (tailValue)
 open Stages (insn)
-private def firstBytes : List Op :=
+def firstBytes : List Op :=
   [.loadUnsignedWord 5 12 0, insn (.srli 5 5 8) 4,
    .loadUnsignedWord 6 12 4, insn (.slli 6 6 24) 4, insn (.or 5 5 6) 4]
 
-private def foldWord (offset : Nat) : List Op :=
+def foldWord (offset : Nat) : List Op :=
   [insn (.load .double 6 12 (BitVec.ofNat 64 offset)) 4, insn (.or 5 5 6) 4]
 
 def tailScan : List Op := firstBytes ++ ([8, 16, 24, 32, 40, 48, 56, 64, 72, 80, 88].map foldWord).flatten
