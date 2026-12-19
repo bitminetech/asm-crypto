@@ -843,6 +843,11 @@ RECIPES = {
         "tests/runner/lean/P256ModPowVectors.lean",
         "tests/runner/lean/CheckP256ModPow.lean",
     ),
+    "p256-sign": (
+        "Proofs.P256Sign",
+        "tests/runner/lean/ExpectedP256Sign.lean",
+        "tests/runner/lean/CheckP256Sign.lean",
+    ),
     "secp256k1-sign": (
         "Proofs.Secp256k1Sign",
         "tests/runner/lean/ExpectedSecp256k1Sign.lean",

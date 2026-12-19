@@ -4,6 +4,9 @@
  * Status codes: CRYPTO_INVALID_PRIVATE_KEY and CRYPTO_INVALID_PUBLIC_KEY, in crypto.inc.
  */
 
+.set CRYPTO_P256_NO_NONCE, 22          /* RFC 6979 schedule exhausted */
+.set CRYPTO_P256_MAX_NONCES, 16
+
 .set CRYPTO_P256_PRIVATE_KEY_SIZE, 32
 .set CRYPTO_P256_PUBLIC_KEY_SIZE, 65    /* 0x04, then x, then y */
 .set CRYPTO_P256_SIGNATURE_SIZE, 64     /* r, then s */

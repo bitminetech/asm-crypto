@@ -319,10 +319,15 @@ END_FUNCTION crypto_p256_ecdh
 .set S_FRAME, 1008
 .set S_V, S_ML + 24
 .set S_SEP, S_ML + 56
+/* After seeding, the largest message is V || 0. Reuse the tail for
+ * the first usable (unreduced x, s), pending the final status check. */
+.set S_PICK, S_ML + 64
 
 /* K or V (dst) = HMAC-SHA-256 with key K of the first count bytes of the message. */
 .macro HMAC_STEP count, dst
+    .if \count
     mov     x9, #\count
+    .endif
     str     x9, [sp, #S_ML + CRYPTO_BYTES_COUNT]
     mov     x9, #200
     str     x9, [sp, #S_SCR]
@@ -333,14 +338,16 @@ END_FUNCTION crypto_p256_ecdh
     CALL_GLOBAL crypto_hmac_sha256
     add     x15, sp, #S_OUT
     add     x16, sp, #\dst
-    COPY    x16, 0, x15, 0
+    ldp     x9, x10, [x15]
+    ldp     x11, x12, [x15, #16]
+    stp     x9, x10, [x16]
+    stp     x11, x12, [x16, #16]
 .endm
 
 /*
  * crypto_p256_sign(private_key, hash, signature) -> status
  * x19 private_key, x20 hash, x21 signature, x25 p record, x26 n record.
  * The nonce follows RFC 6979 section 3.2 with HMAC-SHA-256, qlen = hlen = 256.
- * s is written as computed: P-256 has no low s rule.
  */
 FUNCTION crypto_p256_sign
     ENTER   0, S_FRAME
@@ -350,16 +357,20 @@ FUNCTION crypto_p256_sign
     adr     x25, 320f
     adr     x26, 321f
     LOAD_BE x19
-    mov     x0, #CRYPTO_INVALID_PRIVATE_KEY
-    IF_ZERO 9f
     BELOW   x26
-    b.hs    9f
+    orr     x13, x9, x10
+    orr     x14, x11, x12
+    orr     x13, x13, x14
+    csel    x13, x13, xzr, lo
+    mov     x0, #CRYPTO_INVALID_PRIVATE_KEY
+    cbz     x13, 9f
     add     x15, sp, #S_D
     STORE_LIMBS x15
     LOAD_BE x20
     REDUCE_N x26
     add     x15, sp, #S_Z
     STORE_LIMBS x15
+    str     xzr, [sp, #S_PICK + 56]         /* initialize unused message room */
     add     x15, sp, #(S_ML + 24 + 33 + 32)  /* bits2octets(h) */
     STORE_BE x15
     ldp     x9, x10, [x19]                  /* int2octets(x): the key bytes */
@@ -386,26 +397,39 @@ FUNCTION crypto_p256_sign
     mov     x9, #0x0101010101010101
     stp     x9, x9, [sp, #S_V]
     stp     x9, x9, [sp, #S_V + 16]
-    strb    wzr, [sp, #S_SEP]               /* K = HMAC_K(V || 0x00 || x || h) */
-    HMAC_STEP 97, (S_KL + 24)
-    HMAC_STEP 32, S_V                       /* V = HMAC_K(V) */
-    mov     w9, #1
-    strb    w9, [sp, #S_SEP]                /* K = HMAC_K(V || 0x01 || x || h) */
+    strb    wzr, [sp, #S_SEP]
     HMAC_STEP 97, (S_KL + 24)
     HMAC_STEP 32, S_V
+    mov     x23, #0                         /* selected */
+    mov     x24, #(CRYPTO_P256_MAX_NONCES + 1)
+    mov     w10, #1                         /* second seed separator */
+    mov     x9, #97
+3:  strb    w10, [sp, #S_SEP]
+    HMAC_STEP 0, (S_KL + 24)
+    HMAC_STEP 32, S_V
+    subs    x24, x24, #1
+    b.eq    5f
 
-    /* T = V = HMAC_K(V); k = bits2int(T), used when 1 <= k < n. */
-1:  HMAC_STEP 32, S_V
+    /* Invalid candidates use one and cannot be selected. */
+    HMAC_STEP 32, S_V
     add     x15, sp, #S_V
     LOAD_BE x15
-    IF_ZERO 8f
     BELOW   x26
-    b.hs    8f
+    orr     x13, x9, x10
+    orr     x14, x11, x12
+    orr     x13, x13, x14
+    ccmp    x13, #0, #4, lo
+    cset    x22, ne
+    csinc   x9, x9, xzr, ne
+    csel    x10, x10, xzr, ne
+    csel    x11, x11, xzr, ne
+    csel    x12, x12, xzr, ne
     add     x15, sp, #S_K
     STORE_LIMBS x15
-    add     x0, sp, #S_G
-    add     x1, sp, #S_K
+    add     x19, sp, #S_RR
     add     x2, sp, #S_R
+    add     x1, sp, #S_K
+    add     x0, sp, #S_G
     bl      crypto_p256_point_mul
     add     x0, sp, #S_R
     add     x1, sp, #S_XY
@@ -413,40 +437,64 @@ FUNCTION crypto_p256_sign
     add     x15, sp, #S_XY                  /* r = x mod n */
     LOAD_LIMBS x15
     REDUCE_N x26
-    IF_ZERO 8f
-    add     x15, sp, #S_RR
-    STORE_LIMBS x15
+    orr     x13, x9, x10
+    orr     x14, x11, x12
+    orr     x20, x13, x14
+    cmp     x20, #0
+    csel    x22, x22, xzr, ne
+    STORE_LIMBS x19
     FMUL    S_T1, S_RR, S_R2, x26           /* s = k^-1 (z + r d) mod n, Montgomery form */
     FMUL    S_T2, S_D, S_R2, x26
-    FMUL    S_S, S_T1, S_T2, x26
+    FMUL    S_T3, S_T1, S_T2, x26
     FMUL    S_T2, S_Z, S_R2, x26
-    FADD    S_T1, S_S, S_T2, x26
+    FADD    S_S, S_T3, S_T2, x26
     FMUL    S_T2, S_K, S_R2, x26
     add     x0, sp, #S_T2
     adr     x1, 327f
     mov     x2, x26
     add     x3, sp, #S_T3
     bl      crypto_p256_mod_pow
-    FMUL    S_T2, S_T3, S_T1, x26
-    FMUL    S_S, S_T2, S_ONE, x26
+    FMUL    S_T1, S_T3, S_S, x26
+    FMUL    S_S, S_T1, S_ONE, x26
     add     x15, sp, #S_S
     LOAD_LIMBS x15
-    IF_ZERO 8f
+    add     x15, sp, #S_XY + 32
+    STORE_LIMBS x15
+    orr     x13, x9, x10
+    orr     x14, x11, x12
+    orr     x13, x13, x14
+    cmp     x13, #0
+    csel    x22, x22, xzr, ne
+    bic     x22, x22, x23                   /* take = usable AND NOT selected */
+    orr     x23, x23, x22
+    add     x13, sp, #S_XY
+    add     x14, sp, #S_PICK
+    mov     x15, #64
+4:  sub     x15, x15, #8
+    ldr     x9, [x13, x15]
+    ldr     x10, [x14, x15]
+    cmp     x22, #0
+    csel    x9, x9, x10, ne
+    str     x9, [x14, x15]
+    cbnz    x15, 4b
+    mov     w10, #0                         /* advance even on the last draw */
+    mov     x9, #33
+    b       3b
+
+5:  mov     x0, #CRYPTO_P256_NO_NONCE
+    cbz     x23, 9f
+    add     x15, sp, #S_PICK
+    LOAD_LIMBS x15
+    REDUCE_N x26
+    STORE_BE x21
+    add     x15, sp, #S_PICK + 32
+    LOAD_LIMBS x15
     add     x15, x21, #32
     STORE_BE x15
-    add     x15, sp, #S_RR
-    LOAD_LIMBS x15
-    STORE_BE x21
     mov     x0, #CRYPTO_OK
-    b       9f
-
-    /* Next candidate: K = HMAC_K(V || 0x00), V = HMAC_K(V). */
-8:  strb    wzr, [sp, #S_SEP]
-    HMAC_STEP 33, (S_KL + 24)
-    HMAC_STEP 32, S_V
-    b       1b
 9:  LEAVE   0, S_FRAME
 END_FUNCTION crypto_p256_sign
+    .fill 4, 4, 0xd503201f    /* Preserve downstream entry points and relative calls. */
 
 .set V_P, 0
 .set V_G, 96
