@@ -46,7 +46,7 @@ structure ToGenerator (l : Layout) (msg : Input l.hash l.msg) (base : Addr) (a s
   exactPoint : BlsHashToG2Point.ExactOutput l.hash (memory s)
 
 def AfterHash (l : Layout) (msg : Input l.hash l.msg) (base : Addr) (a s : CPU) (ok : Bool) :=
-  if ok then ToGenerator l msg base a s else Rejected l msg base a s
+  if ok then ToGenerator l msg base a s else AtExit l msg base a s
 
 theorem Hashed.code (h : Hashed l msg base a s) :
     s.reg 10#5 = if hashOK l then 0#64 else 10#64 := h.answer.1

@@ -45,7 +45,7 @@ open Crypto.BlsG2InSubgroup (test bit)
 open Crypto.BlsHashToG2Point.X86_64.Stages (byte_retained)
 
 def AfterGroup (l : Layout) (msg : Input l.hash l.msg) (base : Val) (a s : Cpu) (word : Val) :=
-  if word = 0 then Rejected l msg base a s
+  if word = 0 then AtExit l msg base a s
   else Progress l msg base a s 87 ∧ Checked l (wire l (memory a)) (memory s)
 
 theorem Tested.after (h : Tested l msg base a s) {word : Val}

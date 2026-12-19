@@ -50,7 +50,7 @@ structure ToGenerator (l : Layout) (msg : Input l.hash l.msg) (base : Val) (a s 
   exactPoint : BlsHashToG2Point.ExactOutput l.hash (memory s)
 
 def AfterHash (l : Layout) (msg : Input l.hash l.msg) (base : Val) (a s : Cpu) (ok : Bool) :=
-  if ok then ToGenerator l msg base a s else Rejected l msg base a s
+  if ok then ToGenerator l msg base a s else AtExit l msg base a s
 
 omit [FeatureProfile] in
 theorem Hashed.code (h : Hashed l msg base a s) :

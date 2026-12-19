@@ -30,12 +30,12 @@ variable {dst : Input l.hash DST} {b : Cpu} {fast : Bool} {auth right : Authorit
 
 def parseOK (l : Layout) (a : Cpu) := (BlsG2Uncompress.reference (wire l (memory a))).isSome
 
-def Rejected (l : Layout) (msg : Input l.hash l.msg) (base : Val) (a s : Cpu) :=
+def AtExit (l : Layout) (msg : Input l.hash l.msg) (base : Val) (a s : Cpu) :=
   Progress l msg base a s 671 ∧ Result l (BlsG1Double.readPoint (memory a) l.point) (wire l (memory a)) (memory s)
 
 def AfterParse (l : Layout) (msg : Input l.hash l.msg) (base : Val) (a s : Cpu) (ok : Bool) :=
   if ok then Progress l msg base a s CallSite.group.start ∧ Parsed l (wire l (memory a)) (memory s)
-  else Rejected l msg base a s
+  else AtExit l msg base a s
 
 theorem Decoded.code (h : Decoded l msg base a s) :
     s.regs.get .rax = if parseOK l a then 0#64 else 10#64 := h.status

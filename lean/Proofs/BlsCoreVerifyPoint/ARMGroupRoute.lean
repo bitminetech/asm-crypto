@@ -43,7 +43,7 @@ open Crypto.BlsFp6Mul.RISCV64 (restricted_read64)
 open Crypto.BlsHashToG2Point.ARM64.Stages (linked_retained)
 
 def AfterGroup (l : Layout) (msg : Input l.hash l.msg) (base : Address) (a s : State) (word : Address) :=
-  if word = 0 then Rejected l msg base a s
+  if word = 0 then AtExit l msg base a s
   else Progress l msg base a s 92 ∧ Checked l (wire l (memory a)) (memory s)
 
 theorem Tested.after (h : Tested l msg base a s) {word : Address}

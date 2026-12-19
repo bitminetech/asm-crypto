@@ -40,7 +40,7 @@ open Crypto.BlsG2InSubgroup.RISCV64 (Same Complete native_pair stepsBound inputP
 open Crypto.BlsG2InSubgroup (test bit)
 
 def AfterGroup (l : Layout) (msg : Input l.hash l.msg) (base : Addr) (a s : CPU) (word : Addr) :=
-  if word = 0 then Rejected l msg base a s
+  if word = 0 then AtExit l msg base a s
   else Progress l msg base a s 70 ∧ Checked l (wire l (memory a)) (memory s)
 
 theorem Tested.after (h : Tested l msg base a s) {word : Addr}
