@@ -48,8 +48,8 @@ theorem Setup.core_pair (p : Setup l msg dst base auth g a) (q : Setup l msg dst
   rw [← pub.stack_eq] at other
   obtain ⟨f,x,y,k,i,i',ox,oy⟩ := left.serial other same
   rw [pub.stack_eq] at oy
-  refine ⟨e ++ f,x,y,?_,.append (.wrapper r) (.core (stack a) i),
-    .append (.wrapper z) (.core (stack a) i'),h.finished p.entry c ox,j.finished q.entry d oy⟩
+  refine ⟨e ++ f,x,y,?_,.append (.wrapper r) (.core (stack a) left.entry i),
+    .append (.wrapper z) (.core (stack a) other.entry i'),h.finished p.entry c ox,j.finished q.entry d oy⟩
   rw [List.length_append];omega
 
 theorem Setup.resume_pair (p : Setup l msg dst base auth g a) (q : Setup l msg dst base auth g b) (pub : Same l a b)
@@ -72,8 +72,8 @@ theorem Setup.resume_pair (p : Setup l msg dst base auth g a) (q : Setup l msg d
       (q.encode b1.sent.landed (b1.sent.effect q.entry)) pub.stack_eq
     obtain ⟨g,u,v,limit,sa,sb,ux,vy⟩ := p.core_pair q pub cx cy
     refine ⟨e ++ f ++ k ++ g,u,v,?_,
-      .append (.append (.wrapper (r.append i)) (.encode rx)) sa,
-      .append (.append (.wrapper (z.append i')) (.encode ry)) sb,ux,vy⟩
+      .append (.append (.wrapper (r.append i)) (.encode (p.encode a1.sent.landed (a1.sent.effect p.entry)) rx)) sa,
+      .append (.append (.wrapper (z.append i')) (.encode (q.encode b1.sent.landed (b1.sent.effect q.entry)) ry)) sb,ux,vy⟩
     simp only [List.length_append];omega
   · have bad : t.regs.get .rax ≠ 0 := fun h => ok (eq.trans h)
     rw [if_neg ok] at c

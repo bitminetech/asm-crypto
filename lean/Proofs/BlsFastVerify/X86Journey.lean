@@ -59,8 +59,10 @@ inductive Journey (base : Address) (auth : Authority) (g : Grant l.hash ctx top)
     Cpu → List Event → Cpu → Prop where
   | wrapper {s t e} (run : LinkedReplay (profileWrapperFamily hasADX base) auth s e t) : Journey base auth g msg dst s e t
   | aggregate {s t e} (run : SumTrace base hasADX auth s e t) : Journey base auth g msg dst s e t
-  | encode {s t e} (run : EncodeTrace base hasADX auth s e t) : Journey base auth g msg dst s e t
-  | core {s t e} (k : Stack) (run : BlsCoreVerify.X86_64.Stages.Journey (l := l.core k) (coreBase hasADX base) auth g msg dst s e t) :
+  | encode {s t e} (site : EncodeSite base hasADX auth s)
+      (run : EncodeTrace base hasADX auth s e t) : Journey base auth g msg dst s e t
+  | core {s t e} (k : Stack) (entry : BlsCoreVerify.X86_64.Stages.Entry (l.core k) msg dst (coreBase hasADX base) hasADX auth s)
+      (run : BlsCoreVerify.X86_64.Stages.Journey (l := l.core k) (coreBase hasADX base) auth g msg dst s e t) :
       Journey base auth g msg dst s e t
   | append {s u t e f} (left : Journey base auth g msg dst s e u)
       (right : Journey base auth g msg dst u f t) : Journey base auth g msg dst s (e ++ f) t
