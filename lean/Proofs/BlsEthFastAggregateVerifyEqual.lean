@@ -1,0 +1,3 @@
+import Proofs.BlsEthFastAggregateVerify.ARMEqual
+import Proofs.BlsEthFastAggregateVerify.RISCVEqual
+import Proofs.BlsEthFastAggregateVerify.X86Equal
