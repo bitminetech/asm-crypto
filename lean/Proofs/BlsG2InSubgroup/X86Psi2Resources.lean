@@ -78,7 +78,7 @@ def psi2Resources (mode : hasADX = false) (h : Nested c s .psi2) (x : s.regs.get
   have pt : BlsPsi2.X86_64.pointArea s = slot c.cpu src := congrArg pointRegion x
 
   have sub := psi2_included mode h x w
-  have tab : BlsPsi2.X86_64.CofactorTables (target base .psi2) s c.authority := by
+  have tab : BlsPsi2.X86_64.SubgroupTables (target base .psi2) s c.authority := by
     have tab := h.tables
     simp only [Tables,mode,ite_true,Bool.false_eq_true,ite_false] at tab
     exact tab

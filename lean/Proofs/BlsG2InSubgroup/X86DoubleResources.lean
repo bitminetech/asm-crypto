@@ -66,7 +66,7 @@ def doubleResources (h : Nested c s .double) (x : s.regs.get .rdi = loc c.cpu sr
     BlsG2Double.X86_64.Resources (target base .double) := by
   have inputs : (BlsG2Double.X86_64.layout s).source = loc c.cpu src := x
   have out : (BlsG2Double.X86_64.layout s).destination = loc c.cpu dst := z
-  have tab : BlsG2Double.X86_64.CofactorTables (target base .double) s c.authority := h.tables
+  have tab : BlsG2Double.X86_64.SubgroupTables (target base .double) s c.authority := h.tables
 
   exact {
     cpu := s

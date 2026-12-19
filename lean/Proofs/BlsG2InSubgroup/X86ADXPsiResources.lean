@@ -79,7 +79,7 @@ def psiADXResources (mode : hasADX = true) (h : Nested c s .psi) (x : s.regs.get
   have pt : BlsPsi.X86_64.ADX.pointArea s = slot c.cpu src := congrArg pointRegion x
   have out : BlsPsi.X86_64.ADX.resultArea s = slot c.cpu dst := congrArg pointRegion y
   have sub := psiADX_included mode h x y ne w
-  have tab : BlsPsi.X86_64.ADX.CofactorTables (target base .psi) s c.authority := by
+  have tab : BlsPsi.X86_64.ADX.SubgroupTables (target base .psi) s c.authority := by
     have tab := h.tables
     simp only [Tables,mode,ite_true,Bool.false_eq_true,ite_false] at tab
     exact tab

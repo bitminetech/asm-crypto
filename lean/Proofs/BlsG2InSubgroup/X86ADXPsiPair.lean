@@ -51,8 +51,8 @@ theorem psiADX_complete (mode : hasADX = true) (c : Caller (target base .psi))
   refine ⟨⟨.psiADX mode (serial_original c path),path.platform,incl.permissions path.borrowed,?_⟩,
     serial.ret,serial.stack,serial.live,serial.regs,serial.point,serial.memory⟩
   intro outer inc env tick m h
-  obtain ⟨mem,walk,same⟩ := Cofactor.schedule path (incl.trans inc) env tick m h
-  exact ⟨mem,.psiADX mode (Cofactor.original c walk),same⟩
+  obtain ⟨mem,walk,same⟩ := Subgroup.schedule path (incl.trans inc) env tick m h
+  exact ⟨mem,.psiADX mode (Subgroup.original c walk),same⟩
 
 theorem psiADX_pair (mode : hasADX = true) (c d : Caller (target base .psi))
     (l : Included (scope (target base .psi) c.cpu) wide)

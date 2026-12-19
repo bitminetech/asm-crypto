@@ -1,7 +1,7 @@
 import Proofs.BlsG2InSubgroup.X86Included
 import Proofs.BlsPsi.X86ADXAmbient
 
-namespace Crypto.BlsPsi.X86_64.ADX.Cofactor
+namespace Crypto.BlsPsi.X86_64.ADX.Subgroup
 local instance : Crypto.BlsG2Affine.X86_64.FeatureProfile := ⟨true⟩
 
 open X86 Crypto.Baseline
@@ -132,4 +132,4 @@ theorem original {base : Val} (c : Caller base) {env : Environment wide}
 
 #print axioms original
 #print axioms schedule
-end Crypto.BlsPsi.X86_64.ADX.Cofactor
+end Crypto.BlsPsi.X86_64.ADX.Subgroup

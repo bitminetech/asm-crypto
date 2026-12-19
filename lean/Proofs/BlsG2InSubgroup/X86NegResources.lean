@@ -65,7 +65,7 @@ def negResources (h : Nested c s .neg) (x : source s = loc c.cpu src)
     (arg : Holds (byteView s.mem) (loc c.cpu src) q) :
     BlsG2Neg.X86_64.Invocation (target base .neg) := by
   have sub := neg_included h x y w
-  have tab : BlsG2Neg.X86_64.CofactorTables (target base .neg) s c.authority := h.tables
+  have tab : BlsG2Neg.X86_64.SubgroupTables (target base .neg) s c.authority := h.tables
   exact {
     cpu := s
     live := h.live

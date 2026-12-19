@@ -75,7 +75,7 @@ def addResources (h : Nested c s .add) (x : s.regs.get .rdi = loc c.cpu src)
     · exact x
     · exact y
   have out : (BlsG2Add.X86_64.layout s).destination = loc c.cpu dst := z
-  have tab : BlsG2Add.X86_64.CofactorTables (target base .add) s c.authority := h.tables
+  have tab : BlsG2Add.X86_64.SubgroupTables (target base .add) s c.authority := h.tables
   have sep (i : Bool) : dst ≠ input i := by cases i;exact ad.symm;exact bd.symm
   exact {
     cpu := s

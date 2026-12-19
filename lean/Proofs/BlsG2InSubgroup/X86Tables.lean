@@ -26,7 +26,7 @@ open EthLib.Cryptography.Bls (blsX)
 def subgroupStatic (base : Val) (cpu : Cpu) (p : Val) : Prop :=
   (∃ i, (imageRegion cpu i).Contains p) ∨ ∃ i, i ≠ Input.point ∧ i ≠ Input.link ∧ (source base cpu i).Contains p
 
-structure CofactorTables (base : Val) (cpu : Cpu) (authority : Authority) : Prop where
+structure SubgroupTables (base : Val) (cpu : Cpu) (authority : Authority) : Prop where
   code : ∀ r : FullImage, loaded r.bytes (r.addr cpu) cpu
   codeExtent : ∀ r, (imageRegion cpu r).Valid
   executeCode : ∀ r : FullImage, ∀ i < byteLength r.bytes,
@@ -61,7 +61,7 @@ structure CofactorTables (base : Val) (cpu : Cpu) (authority : Authority) : Prop
 end Crypto.BlsG2MulNegX.X86_64
 
 namespace Crypto.BlsPsi.X86_64
-local instance : Crypto.BlsG2Affine.X86_64.FeatureProfile := ⟨false⟩
+local instance subgroupFeatureProfile : Crypto.BlsG2Affine.X86_64.FeatureProfile := ⟨false⟩
 open X86 Crypto.Baseline
 open Crypto.BlsPsi2 (stateArea readCoordinate montgomeryOne)
 open Crypto.X86_64 (byteView)
@@ -76,7 +76,7 @@ open Crypto.BlsFpNeg (modulusWords)
 def subgroupStatic (base : Val) (cpu : Cpu) (p : Val) : Prop :=
   codeMember base cpu p ∨ constantMember base cpu p
 
-structure CofactorTables (base : Val) (cpu : Cpu) (authority : Authority) : Prop where
+structure SubgroupTables (base : Val) (cpu : Cpu) (authority : Authority) : Prop where
   loaded : ∀ i : Image, loaded i.bytes (i.address cpu base) cpu
   executeCode : ∀ (i : Image) (j : Nat), j < byteLength i.bytes →
     canonical (i.address cpu base + BitVec.ofNat 64 j) = true ∧
@@ -126,7 +126,7 @@ structure CofactorTables (base : Val) (cpu : Cpu) (authority : Authority) : Prop
 end Crypto.BlsPsi.X86_64
 
 namespace Crypto.BlsPsi.X86_64.ADX
-local instance : Crypto.BlsG2Affine.X86_64.FeatureProfile := ⟨true⟩
+local instance subgroupFeatureProfile : Crypto.BlsG2Affine.X86_64.FeatureProfile := ⟨true⟩
 open X86 Crypto.Baseline
 open Crypto.BlsPsi2 (stateArea readCoordinate montgomeryOne)
 open Crypto.X86_64 (byteView)
@@ -141,7 +141,7 @@ open Crypto.BlsFpNeg (modulusWords)
 def subgroupStatic (base : Val) (cpu : Cpu) (p : Val) : Prop :=
   codeMember base cpu p ∨ constantMember base cpu p
 
-structure CofactorTables (base : Val) (cpu : Cpu) (authority : Authority) : Prop where
+structure SubgroupTables (base : Val) (cpu : Cpu) (authority : Authority) : Prop where
   loaded : ∀ i : Image, loaded i.bytes (i.address cpu base) cpu
   executeCode : ∀ (i : Image) (j : Nat), j < byteLength i.bytes →
     canonical (i.address cpu base + BitVec.ofNat 64 j) = true ∧
@@ -191,7 +191,7 @@ structure CofactorTables (base : Val) (cpu : Cpu) (authority : Authority) : Prop
 end Crypto.BlsPsi.X86_64.ADX
 
 namespace Crypto.BlsPsi2.X86_64
-local instance : Crypto.BlsG2Affine.X86_64.FeatureProfile := ⟨false⟩
+local instance subgroupFeatureProfile : Crypto.BlsG2Affine.X86_64.FeatureProfile := ⟨false⟩
 open X86 Crypto.Baseline
 open Crypto.Keccak256 (byteLength)
 open Crypto.X86_64 (byteView)
@@ -205,7 +205,7 @@ open Crypto.BlsFpNeg (modulusWords)
 def subgroupStatic (base : Val) (cpu : Cpu) (p : Val) : Prop :=
   codeMember base cpu p ∨ constantMember base cpu p
 
-structure CofactorTables (base : Val) (cpu : Cpu) (authority : Authority) : Prop where
+structure SubgroupTables (base : Val) (cpu : Cpu) (authority : Authority) : Prop where
   loaded : ∀ i : Image, loaded i.bytes (i.address cpu base) cpu
   executeCode : ∀ (i : Image) (j : Nat), j < byteLength i.bytes →
     canonical (i.address cpu base + BitVec.ofNat 64 j) = true ∧
@@ -255,7 +255,7 @@ structure CofactorTables (base : Val) (cpu : Cpu) (authority : Authority) : Prop
 end Crypto.BlsPsi2.X86_64
 
 namespace Crypto.BlsPsi2.X86_64.ADX
-local instance : Crypto.BlsG2Affine.X86_64.FeatureProfile := ⟨true⟩
+local instance subgroupFeatureProfile : Crypto.BlsG2Affine.X86_64.FeatureProfile := ⟨true⟩
 open X86 Crypto.Baseline
 open Crypto.Keccak256 (byteLength)
 open Crypto.X86_64 (byteView)
@@ -269,7 +269,7 @@ open Crypto.BlsFpNeg (modulusWords)
 def subgroupStatic (base : Val) (cpu : Cpu) (p : Val) : Prop :=
   codeMember base cpu p ∨ constantMember base cpu p
 
-structure CofactorTables (base : Val) (cpu : Cpu) (authority : Authority) : Prop where
+structure SubgroupTables (base : Val) (cpu : Cpu) (authority : Authority) : Prop where
   loaded : ∀ i : Image, loaded i.bytes (i.address cpu base) cpu
   executeCode : ∀ (i : Image) (j : Nat), j < byteLength i.bytes →
     canonical (i.address cpu base + BitVec.ofNat 64 j) = true ∧
@@ -336,7 +336,7 @@ open Crypto.Keccak256 (byteLength)
 def subgroupStatic (base : Val) (cpu : Cpu) (p : Val) : Prop :=
   (∃ i, (imageRegion cpu i).Contains p) ∨ (∃ op, (arithmeticPool base op).Contains p) ∨ (poolRegion base).Contains p ∨ (oneRegion base).Contains p
 
-structure CofactorTables (base : Val) (cpu : Cpu) (authority : Authority) : Prop where
+structure SubgroupTables (base : Val) (cpu : Cpu) (authority : Authority) : Prop where
   code : ∀ r : Image, loaded r.bytes (r.addr cpu) cpu
   codeExtent : ∀ r, (imageRegion cpu r).Valid
   executeCode : ∀ r : Image, ∀ i < byteLength r.bytes,
@@ -376,7 +376,7 @@ open Crypto.BlsFp6Mul.X86_64 (Subset)
 def subgroupStatic (base : Val) (cpu : Cpu) (p : Val) : Prop :=
   (∃ i, (imageRegion cpu i).Contains p) ∨ (∃ op, (arithmeticPool base op).Contains p) ∨ (poolRegion base).Contains p
 
-structure CofactorTables (base : Val) (cpu : Cpu) (authority : Authority) : Prop where
+structure SubgroupTables (base : Val) (cpu : Cpu) (authority : Authority) : Prop where
   code : ∀ r : Image, loaded r.bytes (r.addr cpu) cpu
   codeExtent : ∀ r, (imageRegion cpu r).Valid
   executeCode : ∀ r : Image, ∀ i < byteLength r.bytes,
@@ -404,7 +404,7 @@ open Crypto.Keccak256 (byteLength)
 def subgroupStatic (base : Val) (cpu : Cpu) (p : Val) : Prop :=
   (∃ i, (codeRegion base i).Contains p) ∨ (fpModulus base).Contains p
 
-structure CofactorTables (base : Val) (cpu : Cpu) (authority : Authority) : Prop where
+structure SubgroupTables (base : Val) (cpu : Cpu) (authority : Authority) : Prop where
   loadedImage : ∀ r : Image, loaded r.bytes (r.address base) cpu
   codeExtent : ∀ r, (codeRegion base r).Valid
   fpModulusExtent : (fpModulus base).Valid
@@ -428,10 +428,10 @@ def subgroupStatic (base : Val) (s : Cpu) (p : Val) : Callee → Prop
   | .neg => Crypto.BlsG2Neg.X86_64.subgroupStatic base s p
 
 def Tables (base : Val) (s : Cpu) (a : Authority) : Callee → Prop
-  | .signed => Crypto.BlsG2MulNegX.X86_64.CofactorTables base s a
-  | .psi => if hasADX then Crypto.BlsPsi.X86_64.ADX.CofactorTables base s a else Crypto.BlsPsi.X86_64.CofactorTables base s a
-  | .psi2 => if hasADX then Crypto.BlsPsi2.X86_64.ADX.CofactorTables base s a else Crypto.BlsPsi2.X86_64.CofactorTables base s a
-  | .add => Crypto.BlsG2Add.X86_64.CofactorTables base s a
-  | .double => Crypto.BlsG2Double.X86_64.CofactorTables base s a
-  | .neg => Crypto.BlsG2Neg.X86_64.CofactorTables base s a
+  | .signed => Crypto.BlsG2MulNegX.X86_64.SubgroupTables base s a
+  | .psi => if hasADX then Crypto.BlsPsi.X86_64.ADX.SubgroupTables base s a else Crypto.BlsPsi.X86_64.SubgroupTables base s a
+  | .psi2 => if hasADX then Crypto.BlsPsi2.X86_64.ADX.SubgroupTables base s a else Crypto.BlsPsi2.X86_64.SubgroupTables base s a
+  | .add => Crypto.BlsG2Add.X86_64.SubgroupTables base s a
+  | .double => Crypto.BlsG2Double.X86_64.SubgroupTables base s a
+  | .neg => Crypto.BlsG2Neg.X86_64.SubgroupTables base s a
 end Crypto.BlsG2InSubgroup.X86_64

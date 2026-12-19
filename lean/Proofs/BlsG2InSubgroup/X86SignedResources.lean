@@ -86,7 +86,7 @@ def signedResources (h : Nested c s .signed) (x : point s = loc c.cpu a)
     | stack => exact h.apart a
     | pos => rw [plus];exact c.layout.apart b a ab.symm
     | neg => rw [minus];exact c.layout.apart d a ad.symm
-  have tab : BlsG2MulNegX.X86_64.CofactorTables (target base .signed) s c.authority := h.tables
+  have tab : BlsG2MulNegX.X86_64.SubgroupTables (target base .signed) s c.authority := h.tables
   exact {
     cpu := s
     live := h.live
