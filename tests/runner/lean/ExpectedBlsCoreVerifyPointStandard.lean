@@ -8,7 +8,7 @@ set_option maxHeartbeats 12000000
 open Crypto.Baseline
 open Crypto.X86_64.SHA (stablePlatform)
 open EthLib.Cryptography.Bls (G1)
-open EthLib.Cryptography.Bls.Signatures (DST coreVerify)
+open EthLib.Cryptography.Bls.Signatures (DST)
 open EthLib.Base (packBytes)
 open Crypto.BlsG1Affine (decode)
 open Crypto.BlsG1Double (readPoint)
@@ -69,7 +69,7 @@ example {base} (c : Call base) (out : Crypto.ARM64.CallFrame.State) (h : specifi
     (∀ pk : Vector UInt8 48,
       G1.keyValidatePoint pk = .ok (decode (readPoint (memory c.cpu) c.info.layout.point)) →
       out.cpu.mem.read64 c.info.layout.valid =
-        if coreVerify (packBytes pk) c.info.layout.msg (packBytes (wire c.info.layout (memory c.cpu))) DST
+        if EthLib.Cryptography.Bls.Signatures.coreVerify (packBytes pk) c.info.layout.msg (packBytes (wire c.info.layout (memory c.cpu))) DST
         then 1 else 0) ∧
     (∀ p, c.info.sc.protected p → ¬owned c.info.layout (stack c.cpu) p →
       out.cpu.mem.cells p = (memory c.cpu).cells p) :=
@@ -130,7 +130,7 @@ example {base} (c : Call base) (out : Crypto.RISCV64.CPU) (h : specification.res
     (∀ pk : Vector UInt8 48,
       G1.keyValidatePoint pk = .ok (decode (readPoint (memory c.cpu) c.info.layout.point)) →
       out.mem.read64 c.info.layout.valid =
-        if coreVerify (packBytes pk) c.info.layout.msg (packBytes (wire c.info.layout (memory c.cpu))) DST
+        if EthLib.Cryptography.Bls.Signatures.coreVerify (packBytes pk) c.info.layout.msg (packBytes (wire c.info.layout (memory c.cpu))) DST
         then 1 else 0) ∧
     (∀ p, c.info.sc.protected p → ¬owned c.info.layout (stack c.cpu) p →
       out.mem.cells p = (memory c.cpu).cells p) :=
@@ -211,7 +211,7 @@ example {base} (c : Call base) (out : X86.Cpu) (h : specification.result c out) 
     (∀ pk : Vector UInt8 48,
       G1.keyValidatePoint pk = .ok (decode (readPoint (memory c.cpu) c.info.layout.point)) →
       (Crypto.X86_64.byteView out.mem).read64 c.info.layout.valid =
-        if coreVerify (packBytes pk) c.info.layout.msg (packBytes (wire c.info.layout (memory c.cpu))) DST
+        if EthLib.Cryptography.Bls.Signatures.coreVerify (packBytes pk) c.info.layout.msg (packBytes (wire c.info.layout (memory c.cpu))) DST
         then 1 else 0) ∧
     (∀ p, c.info.sc.protected p → ¬owned c.info.layout (stack c.cpu) p →
       (Crypto.X86_64.byteView out.mem).cells p = (memory c.cpu).cells p) :=
