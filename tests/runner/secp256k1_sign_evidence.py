@@ -16,31 +16,37 @@ COUNTS = {
 }
 
 
-def registration(root, claims):
+def registration(root, proof):
+    claims = proof.claims
+    op = {"secp256k1-sign": "sign", "secp256k1-verify": "verify"}[proof.name]
+    module = f"Secp256k1{op.title()}"
     scope = json.loads((root / "lean/verification-scope.json").read_text())
-    entry = scope["secp256k1_sign_equal"]
-    leaf = "crypto_secp256k1_sign"
+    entry = scope[f"secp256k1_{op}_equal"]
+    leaf = f"crypto_secp256k1_{op}"
     if (entry["proof_id"] != "equal" or len(claims) != 13 or entry["targets"].keys() != claims.keys()
-            or entry["expected_statement"] != "tests/runner/lean/ExpectedSecp256k1Sign.lean"
+            or entry["expected_statement"] != f"tests/runner/lean/Expected{module}.lean"
             or entry["artifact_check"] != "tests/runner/check_secp256k1_sign_linked_images.py"
-            or entry["image"] != "lean/Models/Secp256k1SignImage.lean"):
-        raise ValueError("secp256k1 signing scope or artifact binding differs")
+            or entry["image"] != f"lean/Models/{module}Image.lean"):
+        raise ValueError("secp256k1 ECDSA scope or artifact binding differs")
     for name, row in entry["targets"].items():
         profile = row["abi"] + (" accelerated" if name.endswith("-sha") else "")
-        if (row["entries"] != [leaf] or row["statement_modules"] != {leaf: "lean/Proofs/Secp256k1Sign.lean"}
+        if (row["entries"] != [leaf] or row["statement_modules"] != {leaf: f"lean/Proofs/{module}.lean"}
                 or claims[name] != {"profile": profile, "theorems": row["theorems"]}):
-            raise ValueError(f"wrong signing theorem, module or ABI for {name}")
+            raise ValueError(f"wrong ECDSA theorem, module or ABI for {name}")
     ref = entry["reference"]
-    required = {"lean/Reference/Secp256k1Sign.lean",
-                "lean/Imports/ethlib/EthLib/Cryptography/Secp256k1/Sign.lean",
-                "lean/Imports/ethlib/EthLib/Cryptography/Rfc6979.lean",
-                "lean/Imports/ethlib/EthLib/Cryptography/Hash/Hmac.lean",
-                "lean/Imports/ethlib/EthLib/Cryptography/Hash/Sha256.lean"}
-    if (ref["entry"] != "Crypto.Secp256k1.Sign.reference" or not required.issubset(ref["modules"])
+    upstream = "lean/Imports/ethlib/EthLib/Cryptography/"
+    required = {f"lean/Reference/{module}.lean"}
+    if op == "sign":
+        required.update(upstream + path for path in
+                        ("Secp256k1/Sign.lean", "Rfc6979.lean", "Hash/Hmac.lean", "Hash/Sha256.lean"))
+    else:
+        required.update(upstream + path for path in
+                        ("Secp256k1/Ecdsa.lean", "Secp256k1/Encoding.lean", "Ecdsa/Curve.lean"))
+    if (ref["entry"] != f"Crypto.Secp256k1.{op.title()}.reference" or not required.issubset(ref["modules"])
             or ref["commit"] != scope["reference"]["commit"]
             or ref["commit"] != "784bccaf1632af158cbe8fd7c056137cfd6c47b8"
             or not all((root / path).is_file() for path in ref["modules"])):
-        raise ValueError("secp256k1 signing reference or EthLib pin differs")
+        raise ValueError("secp256k1 ECDSA reference or EthLib pin differs")
 
 
 def validate(output, proof):
@@ -51,11 +57,15 @@ def validate(output, proof):
         data = (output / "secp256k1" / f"{name}.bin").read_bytes()
         if sha256(data).hexdigest() != expected:
             raise ValueError(f"secp256k1 {name} reference inputs differ")
-    if lines("reference") != ["161 EthLib secp256k1 signing vectors passed"]:
-        raise ValueError("secp256k1 signing reference output differs")
+    signing = proof.name == "secp256k1-sign"
+    records = "161 EthLib secp256k1 signing" if signing else "897 EthLib secp256k1 verification"
+    if lines("reference") != [f"{records} vectors passed"]:
+        raise ValueError("secp256k1 ECDSA reference output differs")
+    sites = (("arm64", 16), ("riscv64", 14), ("x86_64", 16)) if signing else (
+        ("arm64", 13), ("riscv64", 13), ("x86_64", 13))
     if lines("mutations") != [f"{isa}: rejected {count} setup and {count} target mutations"
-                              for isa, count in (("arm64", 16), ("riscv64", 14), ("x86_64", 16))]:
-        raise ValueError("secp256k1 signing call mutation coverage differs")
+                              for isa, count in sites]:
+        raise ValueError("secp256k1 ECDSA call mutation coverage differs")
     header = ["161 sign records", "897 verify records"]
     native = header.copy()
     paired = header.copy()
@@ -74,9 +84,12 @@ def validate(output, proof):
                                f"verify rejected keys: {bad_peer} matching events",
                                f"sign: {sign} matching events, 161 records passed plus injected status 23",
                                f"verify: {verify} matching events, 897 records passed"))
-                profiles[profile] = {"valid_key": sign, "invalid_key": bad_key}
+                profiles[profile] = {"valid_key": sign if signing else verify,
+                                     "invalid_key": bad_key if signing else bad_peer}
     if [Path(line).name for line in lines("native")] != native:
         raise ValueError("secp256k1 packed ABI or retry coverage differs")
     if lines("trace") != paired or profiles.keys() != proof.claims.keys():
-        raise ValueError("secp256k1 signing paired traces or profiles differ")
+        raise ValueError("secp256k1 ECDSA paired traces or profiles differ")
+    if not signing:
+        return {"paired_instruction_counts": profiles, "ethlib_verifications": 897, "verify_input_sha256": VERIFY_HASH}
     return {"paired_instruction_counts": profiles, "ethlib_signatures": 161, "sign_input_sha256": SIGN_HASH}

@@ -846,6 +846,11 @@ RECIPES = {
         "tests/runner/lean/ExpectedSecp256k1Sign.lean",
         "tests/runner/lean/CheckSecp256k1Sign.lean",
     ),
+    "secp256k1-verify": (
+        "Proofs.Secp256k1Verify",
+        "tests/runner/lean/ExpectedSecp256k1Verify.lean",
+        "tests/runner/lean/CheckSecp256k1Verify.lean",
+    ),
     "secp256k1-ecdh": (
         "Proofs.Secp256k1ECDH",
         "tests/runner/lean/ExpectedSecp256k1ECDH.lean",

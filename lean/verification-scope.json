@@ -16333,6 +16333,207 @@
     "arm64_fpcr": "The signer's interleaved execution preserves the incoming FPCR, including across HMAC calls.",
     "riscv64_sail": "Crypto.Secp256k1.Sign.RISCV64.Interleaved.transfer"
   },
+  "secp256k1_verify_equal": {
+    "proof_id": "equal",
+    "targets": {
+      "linux-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_secp256k1_verify"
+        ],
+        "statement_modules": {
+          "crypto_secp256k1_verify": "lean/Proofs/Secp256k1Verify.lean"
+        },
+        "theorems": {
+          "crypto_secp256k1_verify": "Crypto.Secp256k1.Verify.ARM64.secp256k1_verify.equal"
+        }
+      },
+      "linux-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_secp256k1_verify"
+        ],
+        "statement_modules": {
+          "crypto_secp256k1_verify": "lean/Proofs/Secp256k1Verify.lean"
+        },
+        "theorems": {
+          "crypto_secp256k1_verify": "Crypto.Secp256k1.Verify.X86_64.secp256k1_verify.equal"
+        }
+      },
+      "linux-riscv64": {
+        "abi": "RV64GC LP64D",
+        "entries": [
+          "crypto_secp256k1_verify"
+        ],
+        "statement_modules": {
+          "crypto_secp256k1_verify": "lean/Proofs/Secp256k1Verify.lean"
+        },
+        "theorems": {
+          "crypto_secp256k1_verify": "Crypto.Secp256k1.Verify.RISCV64.secp256k1_verify.equal"
+        }
+      },
+      "windows-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_secp256k1_verify"
+        ],
+        "statement_modules": {
+          "crypto_secp256k1_verify": "lean/Proofs/Secp256k1Verify.lean"
+        },
+        "theorems": {
+          "crypto_secp256k1_verify": "Crypto.Secp256k1.Verify.ARM64.secp256k1_verify.equal"
+        }
+      },
+      "windows-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_secp256k1_verify"
+        ],
+        "statement_modules": {
+          "crypto_secp256k1_verify": "lean/Proofs/Secp256k1Verify.lean"
+        },
+        "theorems": {
+          "crypto_secp256k1_verify": "Crypto.Secp256k1.Verify.X86_64.secp256k1_verify.equal"
+        }
+      },
+      "macos-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_secp256k1_verify"
+        ],
+        "statement_modules": {
+          "crypto_secp256k1_verify": "lean/Proofs/Secp256k1Verify.lean"
+        },
+        "theorems": {
+          "crypto_secp256k1_verify": "Crypto.Secp256k1.Verify.ARM64.secp256k1_verify.equal"
+        }
+      },
+      "macos-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_secp256k1_verify"
+        ],
+        "statement_modules": {
+          "crypto_secp256k1_verify": "lean/Proofs/Secp256k1Verify.lean"
+        },
+        "theorems": {
+          "crypto_secp256k1_verify": "Crypto.Secp256k1.Verify.X86_64.secp256k1_verify.equal"
+        }
+      },
+      "linux-arm64-sha": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_secp256k1_verify"
+        ],
+        "statement_modules": {
+          "crypto_secp256k1_verify": "lean/Proofs/Secp256k1Verify.lean"
+        },
+        "theorems": {
+          "crypto_secp256k1_verify": "Crypto.Secp256k1.Verify.ARM64.secp256k1_verify.equal"
+        }
+      },
+      "linux-x86_64-sha": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_secp256k1_verify"
+        ],
+        "statement_modules": {
+          "crypto_secp256k1_verify": "lean/Proofs/Secp256k1Verify.lean"
+        },
+        "theorems": {
+          "crypto_secp256k1_verify": "Crypto.Secp256k1.Verify.X86_64.secp256k1_verify.equal"
+        }
+      },
+      "windows-arm64-sha": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_secp256k1_verify"
+        ],
+        "statement_modules": {
+          "crypto_secp256k1_verify": "lean/Proofs/Secp256k1Verify.lean"
+        },
+        "theorems": {
+          "crypto_secp256k1_verify": "Crypto.Secp256k1.Verify.ARM64.secp256k1_verify.equal"
+        }
+      },
+      "windows-x86_64-sha": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_secp256k1_verify"
+        ],
+        "statement_modules": {
+          "crypto_secp256k1_verify": "lean/Proofs/Secp256k1Verify.lean"
+        },
+        "theorems": {
+          "crypto_secp256k1_verify": "Crypto.Secp256k1.Verify.X86_64.secp256k1_verify.equal"
+        }
+      },
+      "macos-arm64-sha": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_secp256k1_verify"
+        ],
+        "statement_modules": {
+          "crypto_secp256k1_verify": "lean/Proofs/Secp256k1Verify.lean"
+        },
+        "theorems": {
+          "crypto_secp256k1_verify": "Crypto.Secp256k1.Verify.ARM64.secp256k1_verify.equal"
+        }
+      },
+      "macos-x86_64-sha": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_secp256k1_verify"
+        ],
+        "statement_modules": {
+          "crypto_secp256k1_verify": "lean/Proofs/Secp256k1Verify.lean"
+        },
+        "theorems": {
+          "crypto_secp256k1_verify": "Crypto.Secp256k1.Verify.X86_64.secp256k1_verify.equal"
+        }
+      }
+    },
+    "reference": {
+      "entry": "Crypto.Secp256k1.Verify.reference",
+      "modules": [
+        "lean/Reference/Secp256k1Verify.lean",
+        "lean/Imports/ethlib/EthLib/Cryptography/Secp256k1/Ecdsa.lean",
+        "lean/Imports/ethlib/EthLib/Cryptography/Ecdsa/Curve.lean",
+        "lean/Imports/ethlib/EthLib/Cryptography/Rfc6979.lean",
+        "lean/Imports/ethlib/EthLib/Cryptography/Hash/Hmac.lean",
+        "lean/Imports/ethlib/EthLib/Cryptography/Hash/Sha256.lean",
+        "lean/Imports/ethlib/EthLib/Cryptography/Hash/Padding.lean",
+        "lean/Imports/ethlib/EthLib/Base/ByteOrder.lean",
+        "lean/Imports/ethlib/EthLib/Cryptography/ShortWeierstrass.lean",
+        "lean/Imports/ethlib/EthLib/Cryptography/Jacobian.lean",
+        "lean/Imports/ethlib/EthLib/Cryptography/Inverse.lean",
+        "lean/Imports/ethlib/EthLib/Cryptography/Secp256k1/Encoding.lean",
+        "lean/Imports/ethlib/EthLib/Cryptography/Secp256k1/Curve.lean",
+        "lean/Imports/ethlib/EthLib/Cryptography/Secp256k1/Inverse.lean",
+        "lean/Imports/ethlib/upstream/EthLib/Cryptography/Secp256k1/Montgomery.lean",
+        "lean/Reference/ethlib429/EthLib/Cryptography/Secp256k1/Montgomery.lean",
+        "lean/Imports/ethlib/EthLib/Cryptography/Secp256k1/Field.lean",
+        "lean/Imports/ethlib/EthLib/Base/Pow.lean",
+        "lean/Imports/ethlib/EthLib/Cryptography/Word64.lean",
+        "lean/Imports/ethlib/EthLib/Cryptography/Secp256k1/Errors.lean",
+        "lean/Imports/ethlib/EthLib/Base/Hex.lean",
+        "lean/Imports/ethlib/EthLib/Cryptography/Sec1.lean",
+        "lean/Imports/ethlib/EthLib/Cryptography/Secp256k1/Sqrt.lean",
+        "lean/Imports/ethlib/EthLib/Cryptography/Secp256k1/MulAdd.lean"
+      ],
+      "word_layout": "EthLib.Base.ByteOrder.ofBE",
+      "commit": "784bccaf1632af158cbe8fd7c056137cfd6c47b8"
+    },
+    "image": "lean/Models/Secp256k1VerifyImage.lean",
+    "artifact_check": "tests/runner/check_secp256k1_sign_linked_images.py",
+    "runtime_binding": "The loader supplies the linked parent, key decoder, point and modular arithmetic routines and the 464-byte literal table for each ABI, including RISC-V fetch padding. All thirteen target profiles use the same verifier image per ISA. The caller provides readable public inputs, a separate writable eight-byte result and exclusive stack storage. Concurrent code respects live borrows.",
+    "expected_manifest_variable": "SECP256K1_VERIFY_EXPECTED_MANIFEST_B64",
+    "expected_manifest_sha256_variable": "SECP256K1_VERIFY_EXPECTED_MANIFEST_SHA256",
+    "checked_targets_evidence": "build/verification/checked-equal-secp256k1-verify.json",
+    "expected_statement": "tests/runner/lean/ExpectedSecp256k1Verify.lean",
+    "arm64_fpcr": "The interleaved verifier preserves the incoming FPCR and modeled platform registers.",
+    "riscv64_sail": "Crypto.Secp256k1.Verify.RISCV64.Interleaved.transfer"
+  },
   "secp256k1_ecdh_equal": {
     "proof_id": "equal",
     "targets": {

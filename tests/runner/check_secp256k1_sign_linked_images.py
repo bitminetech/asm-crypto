@@ -269,7 +269,8 @@ def check(build, generate=None, *, mutations=False, root=ROOT, nm="llvm-nm"):
     if generate is None:
         from check_secp256k1_projective_linked_images import check as projective
         from check_secp256k1_point_affine_linked_images import check as affine
-        for name, records in (("point_mul", projective(build, nm, root, op="mul")),
+        for name, records in (("lift_x", projective(build, nm, root, op="lift_x")),
+                              ("point_mul", projective(build, nm, root, op="mul")),
                               ("point_affine", affine(build, nm, root))):
             require(records.keys() == reports.keys(), f"{name}: missing profile")
             for profile, row in records.items():

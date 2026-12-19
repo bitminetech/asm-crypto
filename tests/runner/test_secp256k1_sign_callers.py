@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Mutate the setup and displacement of every linked signing call."""
+"""Mutate the setup and displacement of each linked signing or verification call."""
 from pathlib import Path
 import sys
 import tempfile
@@ -59,4 +59,9 @@ def check(build, op="sign"):
 
 
 if __name__ == "__main__":
-    check(Path(sys.argv[1] if len(sys.argv) > 1 else "build"))
+    import argparse
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("build", type=Path, nargs="?", default=Path("build"))
+    parser.add_argument("--operation", choices=("sign", "verify"), default="sign")
+    args = parser.parse_args()
+    check(args.build, args.operation)
