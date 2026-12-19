@@ -4,8 +4,7 @@ import re
 import subprocess
 from tempfile import TemporaryDirectory
 
-import check_arm64_artifacts as artifacts
-from check_arm64_artifacts import archive_object, require
+from check_arm64_artifacts import CORE_OBJECTS, archive_object, require
 from check_hmac_linked_images import read_images
 from check_x25519_add_linked_images import macho_code, object_code, pe_code, sha256
 from check_x86_sha256_artifacts import archive_binding
@@ -48,14 +47,14 @@ def check_leaf(build, nm, root, *, kind, image, leaf, accelerated=False):
                 directory = build / target
                 obj = directory / member
                 library = directory / ("libasm-crypto-sha.a" if accelerated else "libasm-crypto.a")
-                artifacts.CORE_OBJECTS = tuple(
+                members = tuple(
                     "sha256x.o" if accelerated and name == "sha256.o" else
                     "bls12381x.o" if accelerated and isa == "x86_64" and name == "bls12381.o" else name
-                    for name in ("sha256.o", "keccak.o", "hmac.o", "aes.o", "secp256k1.o",
-                                 "chacha20.o", "x25519.o", "p256.o", "sha512.o", "ed25519.o", "bls12381.o"))
+                    for name in CORE_OBJECTS)
                 raw = library.read_bytes()
                 object_bytes = obj.read_bytes()
-                require(archive_object(raw, member) == object_bytes, f'{target}: object differs from archive')
+                require(archive_object(raw, member, expected_members=members) == object_bytes,
+                        f'{target}: object differs from archive')
                 symbol = f'_{exported}' if os_name == 'macos' else exported
                 binding = archive_binding(os_name, raw, object_bytes, symbol.encode(), member)
                 obj_start, obj_code = object_code(obj, os_name, size, nm, 'llvm-objdump', leaf=leaf)
