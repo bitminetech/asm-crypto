@@ -49,7 +49,7 @@ structure Kept (n : Nat) (s t : State) : Prop where
   pc : t.pc = s.pc + BitVec.ofNat 64 n
   saved : ∀ i : BitVec 5, 18#5 ≤ i → i < 31#5 → t.readReg64 (.gpr i) = s.readReg64 (.gpr i)
 
-private theorem load_order (s : State) (h : Ready s) :
+theorem load_order (s : State) (h : Ready s) :
     let t := runDecoded loadOrder s
     modulusLimbs t = orderWords ∧ limbs t = limbs s ∧ Kept 8 s t := by
   have a := h.readable 0
