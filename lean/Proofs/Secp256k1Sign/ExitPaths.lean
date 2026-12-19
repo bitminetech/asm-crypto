@@ -1,3 +1,3 @@
-import Proofs.Secp256k1Sign.ARMExitTrace
-import Proofs.Secp256k1Sign.X86ExitTrace
-import Proofs.Secp256k1Sign.RISCVExitTrace
+import Proofs.Secp256k1Sign.ARMLow
+import Proofs.Secp256k1Sign.X86Low
+import Proofs.Secp256k1Sign.RISCVLow

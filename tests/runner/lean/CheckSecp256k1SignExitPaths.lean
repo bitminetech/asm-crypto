@@ -19,6 +19,9 @@ run_cmd do
     ``Crypto.Secp256k1.Sign.ARM64.exhaustion_public,
     ``Crypto.Secp256k1.Sign.ARM64.fetch_public,
     ``Crypto.Secp256k1.Sign.ARM64.recovery_public,
+    ``Crypto.Secp256k1.Sign.ARM64.low_bytes,
+    ``Crypto.Secp256k1.Sign.ARM64.low_effect,
+    ``Crypto.Secp256k1.Sign.ARM64.low_public,
     ``Crypto.Secp256k1.Sign.X86_64.exit_bytes,
     ``Crypto.Secp256k1.Sign.X86_64.exhaustion_effect,
     ``Crypto.Secp256k1.Sign.X86_64.fetch_effect,
@@ -27,6 +30,9 @@ run_cmd do
     ``Crypto.Secp256k1.Sign.X86_64.exhaustion_public,
     ``Crypto.Secp256k1.Sign.X86_64.fetch_public,
     ``Crypto.Secp256k1.Sign.X86_64.recovery_public,
+    ``Crypto.Secp256k1.Sign.X86_64.low_bytes,
+    ``Crypto.Secp256k1.Sign.X86_64.low_effect,
+    ``Crypto.Secp256k1.Sign.X86_64.low_public,
     ``Crypto.Secp256k1.Sign.RISCV64.exit_bytes,
     ``Crypto.Secp256k1.Sign.RISCV64.exhaustion_effect,
     ``Crypto.Secp256k1.Sign.RISCV64.fetch_effect,
@@ -34,7 +40,12 @@ run_cmd do
     ``Crypto.Secp256k1.Sign.RISCV64.recovery_effect,
     ``Crypto.Secp256k1.Sign.RISCV64.exhaustion_public,
     ``Crypto.Secp256k1.Sign.RISCV64.fetch_public,
-    ``Crypto.Secp256k1.Sign.RISCV64.recovery_public]
+    ``Crypto.Secp256k1.Sign.RISCV64.recovery_public,
+    ``Crypto.Secp256k1.Sign.RISCV64.low_bytes,
+    ``Crypto.Secp256k1.Sign.RISCV64.low_effect,
+    ``Crypto.Secp256k1.Sign.RISCV64.low_public,
+    ``Crypto.Secp256k1.Sign.RISCV64.half_value,
+    ``Crypto.Secp256k1.Sign.RISCV64.above_correct]
   let allowed := #[``propext, ``Classical.choice, ``Quot.sound]
   for name in names do
     let axioms ← collectAxioms name
