@@ -348,7 +348,7 @@ crypto_bls_fast_aggregate_verify(public_keys, message, signature, scratch, valid
 
 ### Limits
 
-- Stack: 3120 bytes on x86-64 (return address included), 3376 bytes on ARM64, 3472 bytes on RISC-V, callees included.
+- Stack: 4096 bytes on x86-64 (return address included), 4352 bytes on ARM64, 4496 bytes on RISC-V, callees included.
 
 ### ABI
 
@@ -356,6 +356,16 @@ crypto_bls_fast_aggregate_verify(public_keys, message, signature, scratch, valid
 - Symbol: `crypto_bls_fast_aggregate_verify` (`_crypto_bls_fast_aggregate_verify` on macOS).
 - Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
 - Argument order: `public_keys`, `message`, `signature`, `scratch`, `valid`.
+
+### Reference
+
+[EthLib `fastAggregateVerify`](https://github.com/ethereum/EthLib/blob/784bccaf1632af158cbe8fd7c056137cfd6c47b8/EthLib/Cryptography/Bls/Signatures.lean) defines the verdict. The [adapter](../../lean/Reference/BlsFastAggregateVerify.lean) uses the list in its original order.
+
+### Proofs
+
+- The [ARM64](../../lean/Proofs/BlsFastAggregateVerify/ARMEqual.lean), [x86-64](../../lean/Proofs/BlsFastAggregateVerify/X86Equal.lean) and [RISC-V](../../lean/Proofs/BlsFastAggregateVerify/RISCVEqual.lean) proofs check the capacity gate and the linked call to `crypto_bls_fast_verify`. Insufficient scratch preserves the entire scratch region and the previous verdict.
+- The [expected statements](../../tests/runner/lean/ExpectedBlsFastAggregateVerifyStandard.lean) check the verdict, memory frame, stack, ABI and [step bounds](../../lean/verification-scope.json). The bounds use the list count and the SHA-256 work for the message.
+- Keys, message and signature are public for the trace comparison. The caller must respect the shared inputs and exclusive work, output and stack throughout execution. The loader must supply the linked code, constants, permissions and target features. RISC-V uses the scalar Sail board with two executable bytes after the compressed return.
 
 ## Function `crypto_bls_key_validate`
 
