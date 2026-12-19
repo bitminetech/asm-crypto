@@ -36,7 +36,8 @@ inductive AcceptedPath (fast : Bool) (os : SignImage.ARM64.System) (base : BitVe
   | run {d e u t first middle last}
       (head : Crypto.ARM64.Linked.LinkedExecution (program os base) s first (tested s))
       (body : MiddlePath fast os base a fpcr (tested s) d e (entryKey s) (entryHash s) middle u)
-      (tail : Crypto.ARM64.Linked.LinkedExecution (program os base) u last t) :
+      (tail : Crypto.ARM64.Linked.LinkedExecution (program os base) u last t)
+      (pre : first.length ≤ 1024) (post : last.length ≤ 1024) :
     AcceptedPath fast os base a fpcr s (first ++ middle ++ last) t
 
 structure AcceptedResult (fast : Bool) (os : SignImage.ARM64.System) (base : BitVec 64) (a : Authority) (s u t : State) (d e : Fn) (z : Slots) : Prop where
@@ -67,11 +68,12 @@ theorem Accepted.paired (fpcr fp₂ : BitVec 32) {other d₂ e₂} (h : Accepted
   have pool := left.held.pool.trans ((c.pool.trans b.pool.symm).trans right.held.pool.symm)
   have x := h.publish.exit left
   have y := g.publish.exit right
-  obtain ⟨_,r,r',done,done'⟩ := linked_return_pair c b x y
+  obtain ⟨_,r,r',limit,done,done'⟩ := linked_return_pair c b x y
     (h.front.layout.return_ready c left) (g.front.layout.return_ready b right) left.pc right.pc
     left.active.context.scalar.point.code right.active.context.scalar.point.code
     same.stack pool same.output same.link result
-  exact ⟨_,_,_,u,v,z,z₂,.run first m r,.run g.front.replay n r',⟨h,l,done⟩,g,k,done'⟩
+  have pre : (decodedEvents prefixCode t).length ≤ 1024 := by rw [Crypto.HMACSHA256.ARM64.decodedEvents_length]; decide +kernel
+  exact ⟨_,_,_,u,v,z,z₂,.run first m r pre limit,.run g.front.replay n r' pre limit,⟨h,l,done⟩,g,k,done'⟩
 
 theorem AcceptedResult.delivered (h : AcceptedResult fast os base a s u t d e z) :
     Delivered u.mem t.mem (s.readReg64 .x2) (t.readReg64 .x0) (expected s) := by

@@ -75,11 +75,15 @@ theorem StartUp.seeded (h : StartUp fast os base a s d e key hash) :
     exact f.nonce
   · rw [f.stack]; exact f.zero
 
+theorem initial_cost (s : Cpu) : (initialEvents s).length ≤ 2048 := by
+  simp only [initialEvents,List.length_append,ECDH.X86_64.parent_trace_length]
+  decide +kernel
+
 inductive MiddlePath (fast : Bool) (os : SignImage.X86_64.System) (base : BitVec 64) (a : Authority) (s : Cpu) (d e : Fn) (key hash : Vector UInt8 32) :
     List Crypto.X86_64.Event → Cpu → Prop where
   | run {t first last}
       (init : Crypto.X86_64.Linked.LinkedReplay (family os base) a s first (initialState s))
-      (body : BodyPath fast os base a (initialState s) d e key hash last t) :
+      (body : BodyPath fast os base a (initialState s) d e key hash last t) (limit : first.length ≤ 2048) :
     MiddlePath fast os base a s d e key hash (first ++ last) t
 
 theorem StartUp.middle_pair {other d₂ e₂ key₂ hash₂}
@@ -92,7 +96,7 @@ theorem StartUp.middle_pair {other d₂ e₂ key₂ hash₂}
     (h.held.pool.trans (same.pool.trans g.held.pool.symm))
   have first := h.replay
   rw [initial_public same h.seed g.seed] at first
-  exact ⟨_,_,_,z,z₂,.run first p,.run g.replay q,⟨l.result.before h.held h.stable,l.exactResult⟩,
+  exact ⟨_,_,_,z,z₂,.run first p (initial_cost t),.run g.replay q (initial_cost t),⟨l.result.before h.held h.stable,l.exactResult⟩,
     k.result.before g.held g.stable,k.exactResult⟩
 
 end Crypto.Secp256k1.Sign.X86_64

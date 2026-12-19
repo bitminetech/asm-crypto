@@ -76,11 +76,21 @@ theorem StartUp.seeded (h : StartUp base s d e key hash) :
   · rw [f.stack,← h.keyBytes,← h.hashBytes]
     exact f.nonce
 
+theorem initial_cost (s : CPU) : (initialEvents s).length ≤ 2048 := by
+  have count (q : CPU) (n : Nat) : (keyEvents q n).length = n * keyCode.length := by
+    induction n with
+    | zero => rfl
+    | succ n ih =>
+      unfold keyEvents at *
+      rw [Copy.trace,List.length_append,ih,PointMul.RISCV64.observations_length,Nat.succ_mul]
+  simp only [initialEvents,List.length_append,PointMul.RISCV64.observations_length,count]
+  decide +kernel
+
 inductive MiddlePath (base : BitVec 64) (s : CPU) (d e : Fn) (key hash : Vector UInt8 32) :
     List (List Crypto.RISCV64.Access) → CPU → Prop where
   | run {t first last}
       (init : Crypto.RISCV64.Linked.Replay (program base) s first (initialState s))
-      (body : BodyPath base (initialState s) d e key hash last t) :
+      (body : BodyPath base (initialState s) d e key hash last t) (limit : first.length ≤ 2048) :
     MiddlePath base s d e key hash (first ++ last) t
 
 theorem StartUp.middle_pair {d₂ e₂ key₂ hash₂}
@@ -93,7 +103,7 @@ theorem StartUp.middle_pair {d₂ e₂ key₂ hash₂}
     (h.held.pool.trans (same.pool.trans g.held.pool.symm))
   have first := h.replay
   rw [initial_public same h.seed g.seed] at first
-  exact ⟨_,_,_,z,z₂,.run first p,.run g.replay q,⟨l.result.before h.held h.stable,l.exactResult⟩,
+  exact ⟨_,_,_,z,z₂,.run first p (initial_cost t),.run g.replay q (initial_cost t),⟨l.result.before h.held h.stable,l.exactResult⟩,
     k.result.before g.held g.stable,k.exactResult⟩
 
 end Crypto.Secp256k1.Sign.RISCV64

@@ -1,3 +1,4 @@
+import Proofs.Secp256k1ECDH.X86Prefix
 import Proofs.Secp256k1Sign.X86Retry
 
 namespace Crypto.Secp256k1.Sign.X86_64
@@ -65,12 +66,12 @@ theorem RoundAt.countdown {other d₂ e₂ st₂ z₂}
     (h : RoundAt fast os base a 0x467#64 s d e (n+1) st z) (g : RoundAt fast os base other 0x467#64 t d₂ e₂ (n+1) st₂ z₂)
     (bound : n < 16) :
     ∃ u w events, Crypto.X86_64.Linked.LinkedReplay (family os base) a s events u ∧ Crypto.X86_64.Linked.LinkedReplay (family os base) other t events w ∧
-      (RoundAt fast os base a (loopPC n) u d e n st z ∧ Held s u ∧ Stable (byteView s.mem) (byteView u.mem) (s.regs.get .rsp) 920) ∧
+      events.length ≤ 32 ∧ (RoundAt fast os base a (loopPC n) u d e n st z ∧ Held s u ∧ Stable (byteView s.mem) (byteView u.mem) (s.regs.get .rsp) 920) ∧
       (RoundAt fast os base other (loopPC n) w d₂ e₂ n st₂ z₂ ∧ Held t w ∧ Stable (byteView t.mem) (byteView w.mem) (t.regs.get .rsp) 920) := by
   have fit : n < 17 := by omega
   have left := h.count_run fit
   have right := g.count_run fit
   rw [h.count_pair g] at left
-  exact ⟨_,_,_,left,right,h.decrement fit,g.decrement fit⟩
+  exact ⟨_,_,_,left,right,by rw [countTrace,ECDH.X86_64.parent_trace_length]; decide +kernel,h.decrement fit,g.decrement fit⟩
 
 end Crypto.Secp256k1.Sign.X86_64

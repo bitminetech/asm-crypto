@@ -68,7 +68,7 @@ inductive FirstPath (base : BitVec 64) (s : CPU) (d e : Fn) (tail : ByteArray) :
   | run {t u first middle last}
       (head : Crypto.RISCV64.Linked.Replay (program base) s first (headerState s))
       (refresh : RefreshPath base (headerState s) d e ⟨k0,v0⟩ tail 0 middle t)
-      (count : Crypto.RISCV64.Linked.Replay (program base) t last u) :
+      (count : Crypto.RISCV64.Linked.Replay (program base) t last u) (front : first.length ≤ 32) (back : last.length ≤ 32) :
     FirstPath base s d e tail (first ++ middle ++ last) u
 
 theorem SeedStart.header (h : SeedStart base s d e tail) :
@@ -98,12 +98,16 @@ theorem SeedStart.first_pair {d₂ e₂ tail₂} (h : SeedStart base s d e tail)
   obtain ⟨u,w,ev,p,q⟩ := l.paired k (lh.stack.trans (stack.trans kh.stack.symm)) (h.size.trans g.size.symm)
   obtain ⟨c,cs,ck⟩ := h.count p
   obtain ⟨b,bs,bk⟩ := g.count q
-  obtain ⟨y,z,_,a,a',f,f'⟩ := c.paired b (by decide) (cs.stack.trans (stack.trans bs.stack.symm))
+  obtain ⟨y,z,ct,a,a',small,f,f'⟩ := c.paired b (by decide) (cs.stack.trans (stack.trans bs.stack.symm))
   have left := h.header.run
   have last := a.append (f.branch (.inr rfl))
   rw [h.header.pair g.header stack] at left
   rw [f.split_pair f'] at last
-  exact ⟨_,_,_,.run left p last,.run g.header.run q (a'.append (f'.branch (.inr rfl))),
+  have headSize : (headerTrace t).length ≤ 32 := by rw [headerTrace,PointMul.RISCV64.observations_length]; decide +kernel
+  have tailSize : (ct ++ observations (seedPath 17) z).length ≤ 32 := by
+    rw [List.length_append,PointMul.RISCV64.observations_length]
+    exact Nat.add_le_add small (show (seedPath 17).length ≤ 24 by decide +kernel)
+  exact ⟨_,_,_,.run left p last headSize tailSize,.run g.header.run q (a'.append (f'.branch (.inr rfl))) headSize tailSize,
     h.finish_first cs ck f,g.finish_first bs bk f'⟩
 
 end Crypto.Secp256k1.Sign.RISCV64

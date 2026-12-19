@@ -1,3 +1,4 @@
+import Proofs.Secp256k1ECDH.X86Prefix
 import Proofs.Secp256k1Sign.Spills
 import Proofs.Secp256k1Sign.X86ExitReplay
 
@@ -111,6 +112,11 @@ theorem return_public {s t a b} (hs : AtExit a s) (ht : AtExit b t) (pc : s.rip 
   have back := restore_public (by rw [x.pc,y.pc,pc]) (by rw [x.stack,y.stack,sp]) x.live y.live
   rw [returnPath,returnPath,trace_append,trace_append,(dispatch_public hs ht pc sp pool out same).2,back]
 
+private theorem return_cost (z : Slots) (s : Cpu) : (parentTrace (returnPath z) s).length ≤ 1024 := by
+  rw [ECDH.X86_64.parent_trace_length,returnPath,dispatch]
+  split <;> try split
+  all_goals decide +kernel
+
 theorem linked_return_pair {os base auth other s t u v a b}
     (c : Initial base auth s) (d : Initial base other t) (hs : AtExit a u) (ht : AtExit b v)
     (rs : ReturnReady s u) (rt : ReturnReady t v)
@@ -122,11 +128,11 @@ theorem linked_return_pair {os base auth other s t u v a b}
     (same : (Sign.finish a.value).status = (Sign.finish b.value).status) :
     ∃ events, LinkedReplay (family os base) auth u events (runOps (returnPath a) u) ∧
       LinkedReplay (family os base) other v events (runOps (returnPath b) v) ∧
-      Completed a s u (runOps (returnPath a) u) ∧ Completed b t v (runOps (returnPath b) v) := by
+      events.length ≤ 1024 ∧ Completed a s u (runOps (returnPath a) u) ∧ Completed b t v (runOps (returnPath b) v) := by
   have x := return_replay c hs rs ps ls vs
   have y := return_replay d ht rt pt lt vt
   rw [return_public hs ht (ps.trans pt.symm) (by rw [rs.stack,rt.stack,sp]) pool
     (by rw [rs.out,rt.out,out]) same] at x
-  exact ⟨_,x,y,return_effect c hs rs,return_effect d ht rt⟩
+  exact ⟨_,x,y,return_cost b v,return_effect c hs rs,return_effect d ht rt⟩
 
 end Crypto.Secp256k1.Sign.X86_64

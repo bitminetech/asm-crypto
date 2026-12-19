@@ -40,6 +40,7 @@ structure Path (os : SignImage.ARM64.System) (base : BitVec 64) (s : State) (k :
   launch : LinkedExecution (program os base) s (pointEvents os true s) (pointEntry os true s)
   child : LinkedExecution (PointMul.ARM64.imageAt (base + destination os .multiply)) (pointEntry os true s) events u
   result : PointMul.ARM64.Result (pointEntry os true s) u k generator
+  count : events.length ≤ 4460354
 
 theorem Path.value (h : Path os base s k events u) :
     Coordinates u.mem (s.sp + 616#64) (PointMul.reference k generator) :=
@@ -51,11 +52,11 @@ theorem paired (h : Ready os base s k) (g : Ready os base t k₂) (eq : s.sp = t
   have same := public_inputs h.access.setup h.access.called g.access.setup g.access.called eq
   obtain ⟨key,left⟩ := mul_inputs h.access.setup h.access.called h.cells h.scalar
   obtain ⟨other,right⟩ := mul_inputs g.access.setup g.access.called g.cells g.scalar
-  obtain ⟨u,v,events,first,second,ra,rb⟩ :=
-    h.invoke.execute_pair g.invoke same generator generator left right
+  obtain ⟨u,v,events,first,second,ra,rb,bound⟩ :=
+    h.invoke.execute_pair_bounded g.invoke same generator generator left right
   rw [key] at ra
   rw [other] at rb
-  exact ⟨u,v,events,⟨h,point_replay h.access,first,ra⟩,⟨g,point_replay g.access,second,rb⟩,
+  exact ⟨u,v,events,⟨h,point_replay h.access,first,ra,bound⟩,⟨g,point_replay g.access,second,rb,bound⟩,
     by rw [point_public h.access g.access eq]⟩
 
 end Crypto.Secp256k1.Sign.ARM64.Multiply

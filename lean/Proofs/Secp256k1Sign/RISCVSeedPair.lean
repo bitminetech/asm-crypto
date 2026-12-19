@@ -24,7 +24,7 @@ inductive SeedPath (base : BitVec 64) (s : CPU) (d e : Fn) (tail : ByteArray) :
   | run {u v t first middle last}
       (start : FirstPath base s d e tail first u)
       (refresh : RefreshPath base u d e (advance k0 v0 tail 0) tail 1 middle v)
-      (count : Crypto.RISCV64.Linked.Replay (program base) v last t) :
+      (count : Crypto.RISCV64.Linked.Replay (program base) v last t) (limit : last.length ≤ 64) :
     SeedPath base s d e tail (first ++ middle ++ last) t
 
 structure NoncePrepared (base : BitVec 64) (s t : CPU) (d e : Fn) (st : NonceState) : Prop where
@@ -46,8 +46,8 @@ theorem SeedCount.prepare {d₂ e₂ st₂ tail₂}
     (h : SeedCount base s d e 16 st tail) (g : SeedCount base t d₂ e₂ 16 st₂ tail₂)
     (stack : s.reg 2 = t.reg 2) :
     ∃ u w ev, Crypto.RISCV64.Linked.Replay (program base) s ev u ∧ Crypto.RISCV64.Linked.Replay (program base) t ev w ∧
-      NoncePrepared base s u d e st ∧ NoncePrepared base t w d₂ e₂ st₂ := by
-  obtain ⟨y,z,ev,p,q,c,b⟩ := h.paired g (by decide) stack
+      ev.length ≤ 64 ∧ NoncePrepared base s u d e st ∧ NoncePrepared base t w d₂ e₂ st₂ := by
+  obtain ⟨y,z,ev,p,q,small,c,b⟩ := h.paired g (by decide) stack
   obtain ⟨l,lp,lc,lw,ls,lh,lk⟩ := c.clear
   obtain ⟨k,kp,kc,kw,ks,kh,kk⟩ := b.clear
   obtain ⟨o,oh,ok⟩ := l.erased lp lc lw ls
@@ -55,7 +55,10 @@ theorem SeedCount.prepare {d₂ e₂ st₂ tail₂}
   have left := (p.append (c.branch (.inl rfl))).append (l.erase lp)
   have right := (q.append (b.branch (.inl rfl))).append (k.erase kp)
   rw [c.split_pair b,erase_public (lp.trans kp.symm) (lh.stack.trans (stack.trans kh.stack.symm))] at left
-  exact ⟨_,_,_,left,right,⟨o,lh.then_run oh,control_chain lk lh ok⟩,j,kh.then_run jh,control_chain kk kh jk⟩
+  exact ⟨_,_,_,left,right,by
+    rw [List.length_append,List.length_append,PointMul.RISCV64.observations_length,PointMul.RISCV64.observations_length]
+    exact Nat.add_le_add (Nat.add_le_add small (show (seedPath 16).length ≤ 24 by decide +kernel))
+      (show eraseSlots.length ≤ 32 by decide +kernel),⟨o,lh.then_run oh,control_chain lk lh ok⟩,j,kh.then_run jh,control_chain kk kh jk⟩
 
 theorem NoncePrepared.before (h : NoncePrepared base t u d e st) (held : Held s t)
     (stable : Stable s.mem t.mem (s.reg 2) 992) :
@@ -72,8 +75,8 @@ theorem SeedStart.seed_pair {d₂ e₂ tail₂} (h : SeedStart base s d e tail)
     (c.held.stack.trans (stack.trans b.held.stack.symm)) (h.size.trans g.size.symm)
   obtain ⟨f,fs,fk⟩ := c.count m
   obtain ⟨j,js,jk⟩ := b.count n
-  obtain ⟨u,w,_,o,o',r,r'⟩ := f.prepare j (fs.stack.trans (stack.trans js.stack.symm))
-  exact ⟨_,_,_,.run p m o,.run q n o',r.before fs fk,r'.before js jk⟩
+  obtain ⟨u,w,_,o,o',limit,r,r'⟩ := f.prepare j (fs.stack.trans (stack.trans js.stack.symm))
+  exact ⟨_,_,_,.run p m o limit,.run q n o' limit,r.before fs fk,r'.before js jk⟩
 
 theorem SeedStart.rfc_pair {d₂ e₂ key hash key₂ hash₂}
     (h : SeedStart base s d e (seedMaterial key hash))

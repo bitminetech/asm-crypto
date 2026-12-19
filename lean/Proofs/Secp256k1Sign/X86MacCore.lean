@@ -28,6 +28,8 @@ structure MacCore (fast : Bool) (os : SignImage.X86_64.System) (base : BitVec 64
   stack : o.regs.get .rsp = s.regs.get .rsp
   output : MacOutput (prepareMac (macKind j) (byteView s.mem) (s.regs.get .rsp) (s.regs.get .rbx) (s.regs.get .rdx))
     (byteView o.mem) (s.regs.get .rsp) c
+  keyBytes : c.k.size = 32
+  messageBytes : c.m.size ≤ 97
 
 theorem mac_core {fast os base auth j s} (h : LaunchAccess os base auth j s)
     (env : MacEnvironment fast (macSystem os) (base + destination os .mac) (s.regs.get .rsp) (macEntry os j s) auth)
@@ -39,7 +41,8 @@ theorem mac_core {fast os base auth j s} (h : LaunchAccess os base auth j s)
   obtain ⟨o,run,res,pc,stack,output⟩ :=
     mac_invoke (j := j) h.setup h.called env req safe
   obtain ⟨events,trace⟩ := serial_trace run
-  exact ⟨o,events,h,resources,run,trace,res,pc,stack,output⟩
+  obtain ⟨_,_,hk,hm⟩ := req.frame
+  exact ⟨o,events,h,resources,run,trace,res,pc,stack,output,hk,hm⟩
 
 theorem mac_core_public {fast os base auth auth' j s t c d xs ys u v}
     (h : MacCore fast os base auth j s c xs u)

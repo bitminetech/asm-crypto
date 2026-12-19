@@ -62,12 +62,12 @@ theorem RoundAt.countdown {other d₂ e₂ st₂ z₂}
     (h : RoundAt fast os base a 0x2c4#64 s d e (n+1) st z) (g : RoundAt fast os base other 0x2c4#64 t d₂ e₂ (n+1) st₂ z₂)
     (bound : n < 16) (stack : s.sp = t.sp) :
     ∃ u w events, Crypto.ARM64.Linked.LinkedExecution (program os base) s events u ∧ Crypto.ARM64.Linked.LinkedExecution (program os base) t events w ∧
-      (RoundAt fast os base a (loopPC n) u d e n st z ∧ Held s u ∧ Stable s.mem u.mem (s.sp) 928) ∧
+      events.length ≤ 32 ∧ (RoundAt fast os base a (loopPC n) u d e n st z ∧ Held s u ∧ Stable s.mem u.mem (s.sp) 928) ∧
       (RoundAt fast os base other (loopPC n) w d₂ e₂ n st₂ z₂ ∧ Held t w ∧ Stable t.mem w.mem (t.sp) 928) := by
   have fit : n < 17 := by omega
   have left := h.count_run fit
   have right := g.count_run fit
   rw [h.count_pair g stack] at left
-  exact ⟨_,_,_,left,right,h.decrement fit,g.decrement fit⟩
+  exact ⟨_,_,_,left,right,by rw [countTrace,Crypto.HMACSHA256.ARM64.decodedEvents_length]; decide +kernel,h.decrement fit,g.decrement fit⟩
 
 end Crypto.Secp256k1.Sign.ARM64

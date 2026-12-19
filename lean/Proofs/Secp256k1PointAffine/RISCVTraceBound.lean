@@ -48,7 +48,7 @@ private theorem loop_bound (n : Nat) (s : CPU) : (loopTrace n s).length ≤ n * 
 
 def powerBound : Nat := Crypto.Secp256k1.ModPow.RISCV64.enter.length + 256 * cycleBound + Crypto.Secp256k1.ModPow.RISCV64.leave.length
 
-private theorem power_bound {base : Addr} (c : Crypto.Secp256k1.ModPow.RISCV64.Invocation base) : c.trace.length ≤ powerBound := by
+theorem power_bound {base : Addr} (c : Crypto.Secp256k1.ModPow.RISCV64.Invocation base) : c.trace.length ≤ powerBound := by
   simp only [Crypto.Secp256k1.ModPow.RISCV64.Invocation.trace, powerBound, List.length_append, observations_length]
   have h := loop_bound 256 c.loopStart
   omega

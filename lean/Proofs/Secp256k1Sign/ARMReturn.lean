@@ -183,6 +183,11 @@ theorem return_public {base s t u v a b} (c : Initial base s) (d : Initial base 
     caller_return_events d (rt.kept.after y.result) (y.stack.trans rt.stack) right,
     x.pc,y.pc,x.stack,y.stack,pc,sp,lr]
 
+private theorem return_cost (z : Slots) (s : State) : (decodedEvents (returnPath z) s).length ≤ 1024 := by
+  rw [Crypto.HMACSHA256.ARM64.decodedEvents_length,returnPath,dispatch]
+  split <;> try split
+  all_goals decide +kernel
+
 theorem linked_return_pair {os base s t u v a b}
     (c : Initial base s) (d : Initial base t) (hs : AtExit a u) (ht : AtExit b v)
     (rs : ReturnReady s u) (rt : ReturnReady t v)
@@ -193,11 +198,11 @@ theorem linked_return_pair {os base s t u v a b}
     (same : (Sign.finish a.value).status = (Sign.finish b.value).status) :
     ∃ events, LinkedExecution (program os base) u events (runDecoded (returnPath a) u) ∧
       LinkedExecution (program os base) v events (runDecoded (returnPath b) v) ∧
-      Completed a s u (runDecoded (returnPath a) u) ∧ Completed b t v (runDecoded (returnPath b) v) := by
+      events.length ≤ 1024 ∧ Completed a s u (runDecoded (returnPath a) u) ∧ Completed b t v (runDecoded (returnPath b) v) := by
   have x := return_replay c hs rs ps ls
   have y := return_replay d ht rt pt lt
   rw [return_public c d hs ht rs rt (ps.trans pt.symm) (by rw [rs.stack,rt.stack,sp]) pool
     (by rw [rs.out,rt.out,out]) lr same] at x
-  exact ⟨_,x,y,return_effect c hs rs,return_effect d ht rt⟩
+  exact ⟨_,x,y,return_cost b v,return_effect c hs rs,return_effect d ht rt⟩
 
 end Crypto.Secp256k1.Sign.ARM64

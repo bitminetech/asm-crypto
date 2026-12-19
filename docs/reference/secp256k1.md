@@ -287,7 +287,13 @@ crypto_secp256k1_sign(private_key, hash, signature) -> status
 - [EthLib RFC 6979](https://github.com/ethereum/EthLib/blob/784bccaf1632af158cbe8fd7c056137cfd6c47b8/EthLib/Cryptography/Rfc6979.lean) sets the 16-candidate limit. RFC 6979 itself leaves the loop unbounded.
 - The [ABI reference](../../lean/Reference/Secp256k1Sign.lean) omits the recovery bit and maps errors to status codes.
 
-The [fixed schedule proof](../../lean/Proofs/Secp256k1Sign/Nonce.lean) relates the 52 HMAC inputs, arithmetic calls and masked selection to EthLib. It proves that HMAC lengths agree for any two keys with the same validity. The [stack layout proof](../../lean/Proofs/Secp256k1Sign/Frame.lean) checks argument separation and shows why later HMAC messages leave the selected candidate intact. Instruction-level equivalence and confidentiality for all inputs remain open.
+The [fixed schedule proof](../../lean/Proofs/Secp256k1Sign/Nonce.lean) relates the 52 HMAC inputs, arithmetic calls and masked selection to EthLib. It proves that HMAC lengths agree for any two keys with the same validity. The [stack layout proof](../../lean/Proofs/Secp256k1Sign/Frame.lean) checks argument separation and shows why later HMAC messages leave the selected candidate intact.
+
+### Verification
+
+The [equal declarations](../../lean/Proofs/Secp256k1Sign.lean) and [expected statements](../../tests/runner/lean/ExpectedSecp256k1Sign.lean) cover x86-64, ARM64 and RISC-V. The [image checker](../../tests/runner/check_secp256k1_sign_linked_images.py) follows the arithmetic and HMAC calls through the linked objects, including the SHA-256 implementation selected for each of the 13 profiles.
+
+The loader supplies the checked images, constants, relative addresses, fetch permissions and target features. The caller provides the input, output and stack regions above. Other threads must respect those borrows until return. Two executions with the same public addresses and status have the same modeled instruction and memory access trace, including calls. This timing claim uses the target instruction model and excludes physical timing effects outside that model.
 
 ## Function `crypto_secp256k1_verify`
 

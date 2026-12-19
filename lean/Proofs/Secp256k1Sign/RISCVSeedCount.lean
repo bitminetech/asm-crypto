@@ -66,10 +66,10 @@ theorem SeedCount.paired {d₂ e₂ st₂ tail₂}
     (h : SeedCount base s d e n st tail) (g : SeedCount base t d₂ e₂ n st₂ tail₂)
     (bound : n < 18) (_stack : s.reg 2 = t.reg 2) :
     ∃ u w ev, Crypto.RISCV64.Linked.Replay (program base) s ev u ∧ Crypto.RISCV64.Linked.Replay (program base) t ev w ∧
-      SeedAfter base s u d e n st tail ∧ SeedAfter base t w d₂ e₂ n st₂ tail₂ := by
+      ev.length ≤ 8 ∧ SeedAfter base s u d e n st tail ∧ SeedAfter base t w d₂ e₂ n st₂ tail₂ := by
   have left := h.count_run bound
   rw [h.count_pair g] at left
-  exact ⟨_,_,_,left,g.count_run bound,h.decrement bound,g.decrement bound⟩
+  exact ⟨_,_,_,left,g.count_run bound,by rw [countTrace,PointMul.RISCV64.observations_length]; decide +kernel,h.decrement bound,g.decrement bound⟩
 
 theorem SeedAfter.branch (h : SeedAfter base s t d e n st tail) (high : n = 16 ∨ n = 17) :
     Crypto.RISCV64.Linked.Replay (program base) t (observations (seedPath n) t) (runOps (seedPath n) t) := by

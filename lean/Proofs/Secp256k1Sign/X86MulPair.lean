@@ -44,6 +44,7 @@ structure Path (os : SignImage.X86_64.System) (base : BitVec 64) (a : Authority)
   launch : LinkedReplay (family os base) a s (pointEvents os true s) (pointEntry os true s)
   child : LinkedReplay (PointMul.X86_64.family (base + destination os .multiply)) a (pointEntry os true s) events u
   result : PointMul.X86_64.Result (pointEntry os true s) u (PointMul.reference k generator)
+  count : events.length ≤ PointMul.X86_64.instructionBound
 
 theorem Path.value (h : Path os base a s k events u) :
     Coordinates (byteView u.mem) (s.regs.get .rsp + 616#64) (PointMul.reference k generator) :=
@@ -55,11 +56,11 @@ theorem paired (h : Ready os base a s k) (g : Ready os base b t k₂) (eq : s.re
   have same := public_inputs h.access.setup h.access.called g.access.setup g.access.called eq
   obtain ⟨key,left⟩ := mul_inputs h.access.setup h.access.called h.cells h.scalar
   obtain ⟨other,right⟩ := mul_inputs g.access.setup g.access.called g.cells g.scalar
-  obtain ⟨u,v,events,first,second,ra,rb⟩ :=
-    PointMul.X86_64.execute_pair h.invoke g.invoke generator generator left right same
+  obtain ⟨u,v,events,first,second,ra,rb,bound⟩ :=
+    PointMul.X86_64.execute_pair_bounded h.invoke g.invoke generator generator left right same
   rw [key] at ra
   rw [other] at rb
-  exact ⟨u,v,events,⟨h,point_replay h.access,first,ra⟩,⟨g,point_replay g.access,second,rb⟩,
+  exact ⟨u,v,events,⟨h,point_replay h.access,first,ra,bound⟩,⟨g,point_replay g.access,second,rb,bound⟩,
     by rw [point_public h.access g.access eq]⟩
 
 end Crypto.Secp256k1.Sign.X86_64.Multiply

@@ -1,3 +1,4 @@
+import Proofs.Secp256k1PointMul.RISCVNative
 import Proofs.Secp256k1Sign.RISCVRetry
 
 namespace Crypto.Secp256k1.Sign.RISCV64
@@ -83,7 +84,7 @@ theorem RoundAt.countdown {d₂ e₂ st₂ z₂}
     (h : RoundAt base 0x5e6#64 s d e (n+1) st z) (g : RoundAt base 0x5e6#64 t d₂ e₂ (n+1) st₂ z₂)
     (bound : n < 16) :
     ∃ u w events, Crypto.RISCV64.Linked.Replay (program base) s events u ∧ Crypto.RISCV64.Linked.Replay (program base) t events w ∧
-      (RoundAt base (loopPC n) u d e n st z ∧ Held s u ∧ Stable s.mem u.mem (s.reg 2) 992) ∧
+      events.length ≤ 32 ∧ (RoundAt base (loopPC n) u d e n st z ∧ Held s u ∧ Stable s.mem u.mem (s.reg 2) 992) ∧
       (RoundAt base (loopPC n) w d₂ e₂ n st₂ z₂ ∧ Held t w ∧ Stable t.mem w.mem (t.reg 2) 992) := by
   have fit : n < 18 := by omega
   have left := h.count_run fit
@@ -91,7 +92,7 @@ theorem RoundAt.countdown {d₂ e₂ st₂ z₂}
   rw [h.count_pair g] at left
   by_cases zero : n = 0
   · subst n
-    exact ⟨_,_,_,left,right,h.decrement fit,g.decrement fit⟩
+    exact ⟨_,_,_,left,right,by rw [countTrace,PointMul.RISCV64.observations_length]; decide +kernel,h.decrement fit,g.decrement fit⟩
   have first := h.decrement fit
   have second := g.decrement fit
   rw [afterCount,if_neg zero] at first second
@@ -106,6 +107,7 @@ theorem RoundAt.countdown {d₂ e₂ st₂ z₂}
   rw [ls.stack] at p₂
   rw [ks.stack] at q₂
   rw [loopPC,if_neg zero]
-  exact ⟨_,_,_,a,right.append k.low_run,⟨p,ls.then_run p₁,lk.trans p₂⟩,q,ks.then_run q₁,kk.trans q₂⟩
+  exact ⟨_,_,_,a,right.append k.low_run,
+    by rw [List.length_append,countTrace,PointMul.RISCV64.observations_length,PointMul.RISCV64.observations_length]; decide +kernel,⟨p,ls.then_run p₁,lk.trans p₂⟩,q,ks.then_run q₁,kk.trans q₂⟩
 
 end Crypto.Secp256k1.Sign.RISCV64

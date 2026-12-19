@@ -20,8 +20,29 @@ static size_t index_, count;
 static unsigned run, macs, muls;
 static uint64_t hmac, mul;
 
+enum { IMAGE_SIZE = 8 << 20 };
+static const uint64_t base = 0x80000000, key = 0x80900000, top = 0x80a00000;
+static const uint64_t hash = 0x80900028, sig = 0x80900048, out = 0x80900098;
+static unsigned char rights[IMAGE_SIZE], arguments[4096], frame[4096];
+
+static inline void check_grant(uint64_t address, unsigned width, unsigned kind) {
+    unsigned need = !kind ? 4 : kind == UC_MEM_WRITE ? 2 : 1;
+    for (unsigned i = 0; i < width; i++) {
+        uint64_t p = address + i;
+        unsigned grant = p - base < IMAGE_SIZE ? rights[p - base] :
+                         p - key < 4096 ? arguments[p - key] :
+                         p - (top - 4096) < 4096 ? frame[p - (top - 4096)] : 0;
+        if (!(grant & need)) {
+            fprintf(stderr, "access outside declared regions at 0x%llx kind %u width %u\n",
+                    (unsigned long long)p, kind, width);
+            exit(1);
+        }
+    }
+}
+
 static inline void observe(uint64_t addr, unsigned kind, unsigned width) {
     REQUIRE(index_ < LIMIT && addr < (1ULL << 48) && width < 256 && kind < 256);
+    check_grant(addr, width, kind);
     uint64_t event = addr | ((uint64_t)width << 48) | ((uint64_t)kind << 56);
     if (!run) events[index_] = event;
     else if (index_ >= count || event != events[index_]) {
@@ -124,8 +145,17 @@ static void replace_x(uc_engine *uc, uint64_t pc, uint32_t size, void *data) {
 static void execute_cases(target t, uint64_t entry, uint64_t affine, FILE *records,
                           unsigned char *image, int signing, int rejected) {
     uc_engine *uc;
-    const uint64_t key = 0x900000, hash = key + 40, sig = hash + 32, out = sig + 80;
-    const uint64_t top = 0xa00000, end = 0x8000;
+    const uint64_t end = base + 0x8000;
+    unsigned bound = t.arch == UC_ARCH_X86 ? (signing ? 1992 : 1816) :
+                     t.arch == UC_ARCH_ARM64 ? (signing ? 2032 : 1856) : (signing ? 2112 : 1936);
+    memset(arguments, 0, sizeof arguments);
+    memset(arguments, 1, signing ? 32 : 33);
+    memset(arguments + (hash - key), 1, 32);
+    if (!signing) memset(arguments + (sig - key), 1, 64);
+    memset(arguments + (out - key), 3, signing ? 64 : 8);
+    memset(frame, 0, sizeof frame);
+    memset(frame + sizeof frame - bound, 3, bound);
+    if (!t.lr) memset(frame + sizeof frame - 8, 1, 8);
     const size_t length = signing ? 136 : 145, input = signing ? 64 : 129;
     const unsigned cases = signing ? 161 : 897;
     const unsigned runs = rejected ? 2 : cases + 1;
@@ -133,8 +163,8 @@ static void execute_cases(target t, uint64_t entry, uint64_t affine, FILE *recor
     const size_t limit = 8 << 20;
     unsigned char row[145], first[64], initial[4096], result[4096], stack[4096];
     CHECK(uc_open(t.arch, t.mode, &uc));
-    CHECK(uc_mem_map(uc, 0, limit, UC_PROT_READ | UC_PROT_EXEC));
-    CHECK(uc_mem_write(uc, 0, image, limit));
+    CHECK(uc_mem_map(uc, base, limit, UC_PROT_READ | UC_PROT_EXEC));
+    CHECK(uc_mem_write(uc, base, image, limit));
     CHECK(uc_mem_map(uc, key, 4096, UC_PROT_READ | UC_PROT_WRITE));
     CHECK(uc_mem_map(uc, top - 4096, 4096, UC_PROT_READ | UC_PROT_WRITE));
 #if defined(__x86_64__)
@@ -150,7 +180,7 @@ static void execute_cases(target t, uint64_t entry, uint64_t affine, FILE *recor
         if (run == 2) {
             CHECK(uc_hook_del(uc, code));
             CHECK(uc_hook_del(uc, mem));
-            CHECK(uc_ctl_remove_cache(uc, 0, limit));
+            CHECK(uc_ctl_remove_cache(uc, base, base + limit));
         }
         if (fault) {
             REQUIRE(fgetc(records) == EOF && !ferror(records));
@@ -195,12 +225,12 @@ static void execute_cases(target t, uint64_t entry, uint64_t affine, FILE *recor
         if (fault) {
             uc_hook capture, replace;
             CHECK(uc_hook_add(uc, &capture, UC_HOOK_CODE, capture_result, &t, affine, affine));
-            CHECK(uc_ctl_remove_cache(uc, 0, limit));
+            CHECK(uc_ctl_remove_cache(uc, base, base + limit));
             CHECK(uc_emu_start(uc, entry, end, 0, 0));
             REQUIRE(return_pc && xy);
             CHECK(uc_hook_del(uc, capture));
             CHECK(uc_hook_add(uc, &replace, UC_HOOK_CODE, replace_x, NULL, return_pc, return_pc));
-            CHECK(uc_ctl_remove_cache(uc, 0, limit));
+            CHECK(uc_ctl_remove_cache(uc, base, base + limit));
             start = affine;
         }
         CHECK(uc_emu_start(uc, start, end, 0, 0));
@@ -243,6 +273,7 @@ int main(int argc, char **argv) {
     unsigned char *image = malloc(size);
     events = malloc((size_t)LIMIT * sizeof *events);
     REQUIRE(image && events && fread(image, 1, size, program) == size);
+    REQUIRE(fread(rights, 1, size, program) == size && fgetc(program) == EOF);
     fclose(program);
     execute_cases(targets[isa], sign, affine, signs, image, 1, 1);
     execute_cases(targets[isa], verify, affine, checks, image, 0, 1);

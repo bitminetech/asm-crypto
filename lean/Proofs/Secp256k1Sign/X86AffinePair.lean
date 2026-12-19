@@ -1,5 +1,5 @@
 import Proofs.Secp256k1Sign.X86PointValues
-import Proofs.Secp256k1PointAffine.X86WrapperTrace
+import Proofs.Secp256k1PointAffine.X86TraceBound
 
 namespace Crypto.Secp256k1.Sign.X86_64.Affine
 open Crypto.P256.ModAdd.ARM64 (readLimbs)
@@ -44,6 +44,7 @@ structure Path (os : SignImage.X86_64.System) (base : BitVec 64) (a : Authority)
   launch : LinkedReplay (family os base) a s (pointEvents os false s) (pointEntry os false s)
   child : LinkedReplay (PointAffine.X86_64.family (base + destination os .affine)) a (pointEntry os false s) events u
   result : PointAffine.X86_64.Result (pointEntry os false s) u before.invoke.inputPoint
+  count : events.length ≤ PointAffine.X86_64.stepBound
 
 theorem Path.value (h : Path os base a s q events u) :
     (readLimbs (byteView u.mem) (s.regs.get .rsp + 712#64)).value = (PointAffine.reference ⟨q.x,q.y,q.z⟩).1 :=
@@ -53,9 +54,13 @@ theorem paired (h : Ready os base a s q) (g : Ready os base b t q₂) (eq : s.re
     ∃ u v events, Path os base a s q events u ∧ Path os base b t q₂ events v ∧
       (pointEvents os false s) ++ events = (pointEvents os false t) ++ events := by
   have same := public_inputs h.access.setup h.access.called g.access.setup g.access.called eq
-  obtain ⟨u,v,events,first,second,ra,rb⟩ :=
-    h.invoke.execute_pair g.invoke same
-  exact ⟨u,v,events,⟨h,point_replay h.access,first,ra⟩,⟨g,point_replay g.access,second,rb⟩,
+  obtain ⟨u,v,events,first,second,ra,rb,shape⟩ :=
+    h.invoke.execute_pair_transcript g.invoke same
+  have bound : events.length ≤ PointAffine.X86_64.stepBound := by
+    obtain ⟨mid,power,eq⟩ := shape
+    rw [eq]
+    exact PointAffine.X86_64.transcript_bound _ mid (base := (base + destination os .affine)) power
+  exact ⟨u,v,events,⟨h,point_replay h.access,first,ra,bound⟩,⟨g,point_replay g.access,second,rb,bound⟩,
     by rw [point_public h.access g.access eq]⟩
 
 end Crypto.Secp256k1.Sign.X86_64.Affine

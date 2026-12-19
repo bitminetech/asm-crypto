@@ -25,7 +25,7 @@ inductive SeedPath (fast : Bool) (os : SignImage.X86_64.System) (base : BitVec 6
   | run {u v t first middle last}
       (start : FirstPath fast os base a s d e tail first u)
       (refresh : RefreshPath fast os base a u d e (advance k0 v0 tail 0) tail 1 middle v)
-      (count : Crypto.X86_64.Linked.LinkedReplay (family os base) a v last t) :
+      (count : Crypto.X86_64.Linked.LinkedReplay (family os base) a v last t) (limit : last.length ≤ 64) :
     SeedPath fast os base a s d e tail (first ++ middle ++ last) t
 
 structure NoncePrepared (fast : Bool) (os : SignImage.X86_64.System) (base : BitVec 64) (a : Authority) (s t : Cpu) (d e : Fn) (st : NonceState) : Prop where
@@ -47,9 +47,9 @@ theorem SeedCount.prepare {other d₂ e₂ st₂ tail₂}
     (h : SeedCount fast os base a s d e 16 st tail) (g : SeedCount fast os base other t d₂ e₂ 16 st₂ tail₂)
     (stack : s.regs.get .rsp = t.regs.get .rsp) :
     ∃ u w ev, Crypto.X86_64.Linked.LinkedReplay (family os base) a s ev u ∧ Crypto.X86_64.Linked.LinkedReplay (family os base) other t ev w ∧
-      NoncePrepared fast os base a s u d e st ∧ NoncePrepared fast os base other t w d₂ e₂ st₂ := by
-  obtain ⟨y,z,ev,p,q,c,b⟩ := h.paired g (by decide) stack
-  exact ⟨_,_,_,p,q,⟨c.ready,c.held,c.stable⟩,b.ready,b.held,b.stable⟩
+      ev.length ≤ 64 ∧ NoncePrepared fast os base a s u d e st ∧ NoncePrepared fast os base other t w d₂ e₂ st₂ := by
+  obtain ⟨y,z,ev,p,q,small,c,b⟩ := h.paired g (by decide) stack
+  exact ⟨_,_,_,p,q,by omega,⟨c.ready,c.held,c.stable⟩,b.ready,b.held,b.stable⟩
 
 theorem NoncePrepared.before (h : NoncePrepared fast os base a t u d e st) (held : Held s t)
     (stable : Stable (byteView s.mem) (byteView t.mem) (s.regs.get .rsp) 920) :
@@ -66,8 +66,8 @@ theorem SeedStart.seed_pair {other d₂ e₂ tail₂} (h : SeedStart fast os bas
     (c.held.stack.trans (stack.trans b.held.stack.symm)) (h.size.trans g.size.symm)
   obtain ⟨f,fs,fk⟩ := c.count m
   obtain ⟨j,js,jk⟩ := b.count n
-  obtain ⟨u,w,_,o,o',r,r'⟩ := f.prepare j (fs.stack.trans (stack.trans js.stack.symm))
-  exact ⟨_,_,_,.run p m o,.run q n o',r.before fs fk,r'.before js jk⟩
+  obtain ⟨u,w,_,o,o',limit,r,r'⟩ := f.prepare j (fs.stack.trans (stack.trans js.stack.symm))
+  exact ⟨_,_,_,.run p m o limit,.run q n o' limit,r.before fs fk,r'.before js jk⟩
 
 theorem SeedStart.rfc_pair {other d₂ e₂ key hash key₂ hash₂}
     (h : SeedStart fast os base a s d e (seedMaterial key hash))

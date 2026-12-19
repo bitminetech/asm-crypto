@@ -68,10 +68,10 @@ theorem SeedCount.paired {other d₂ e₂ st₂ tail₂}
     (h : SeedCount fast os base a s d e n st tail) (g : SeedCount fast os base other t d₂ e₂ n st₂ tail₂)
     (bound : n < 17) (stack : s.sp = t.sp) :
     ∃ u w ev, Crypto.ARM64.Linked.LinkedExecution (program os base) s ev u ∧ Crypto.ARM64.Linked.LinkedExecution (program os base) t ev w ∧
-      SeedAfter fast os base a s u d e n st tail ∧ SeedAfter fast os base other t w d₂ e₂ n st₂ tail₂ := by
+      ev.length ≤ 8 ∧ SeedAfter fast os base a s u d e n st tail ∧ SeedAfter fast os base other t w d₂ e₂ n st₂ tail₂ := by
   have left := h.count_run bound
   rw [h.count_pair g stack] at left
-  exact ⟨_,_,_,left,g.count_run bound,h.decrement bound,g.decrement bound⟩
+  exact ⟨_,_,_,left,g.count_run bound,by rw [countTrace,Crypto.HMACSHA256.ARM64.decodedEvents_length]; decide +kernel,h.decrement bound,g.decrement bound⟩
 
 theorem SeedAfter.ready (h : SeedAfter fast os base a s t d e 16 st tail) :
     ∃ x y, RoundAt fast os base a (loopPC 16) t d e 16 st ⟨false,x,y⟩ :=

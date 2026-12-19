@@ -1,3 +1,4 @@
+import Proofs.Secp256k1ECDH.X86Prefix
 import Proofs.Secp256k1Sign.X86Replay
 import Proofs.Secp256k1ECDH.X86EntryReplay
 
@@ -205,10 +206,10 @@ theorem linked_rejected_pair {os base a b s t} (c : Initial base a s) (d : Initi
     (badS : valid (inputValue s) = false) (badT : valid (inputValue t) = false) :
     ∃ events, LinkedReplay (family os base) a s events (rejected s) ∧
       LinkedReplay (family os base) b t events (rejected t) ∧
-      Rejected s (rejected s) ∧ Rejected t (rejected t) := by
+      events.length ≤ 1024 ∧ Rejected s (rejected s) ∧ Rejected t (rejected t) := by
   obtain ⟨left, rs⟩ := rejected_replay c hs badS
   obtain ⟨right, rt⟩ := rejected_replay d ht badT
   rw [← (rejected_pair c d sp key badS badT).1] at right
-  exact ⟨_, left, right, rs, rt⟩
+  exact ⟨_, left, right, by rw [List.length_append,ECDH.X86_64.parent_trace_length,ECDH.X86_64.parent_trace_length]; decide +kernel, rs, rt⟩
 
 end Crypto.Secp256k1.Sign.X86_64

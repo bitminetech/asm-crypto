@@ -149,7 +149,7 @@ theorem rejected_pair (os) {base : BitVec 64} {s t : State} (c : Initial base s)
     (badS : valid (inputValue s) = false) (badT : valid (inputValue t) = false) :
     ∃ events, LinkedExecution (program os base) s events (rejected s) ∧
       LinkedExecution (program os base) t events (rejected t) ∧
-      Rejected s (rejected s) ∧ Rejected t (rejected t) := by
+      events.length ≤ 1024 ∧ Rejected s (rejected s) ∧ Rejected t (rejected t) := by
   obtain ⟨left,rs⟩ := rejected_replay os c cs badS
   obtain ⟨right,rt⟩ := rejected_replay os d ct badT
   have gs := decision c
@@ -160,6 +160,6 @@ theorem rejected_pair (os) {base : BitVec 64} {s t : State} (c : Initial base s)
     rw [closing, caller_return_events c gs.memory gs.stack rs.pc,
       caller_return_events d gt.memory gt.stack rt.pc, peq, seq, lr]
   rw [← prefix_public c d sp key (badS.trans badT.symm), ← close] at right
-  exact ⟨_, left, right, rs, rt⟩
+  exact ⟨_, left, right, by rw [List.length_append,Crypto.HMACSHA256.ARM64.decodedEvents_length,Crypto.HMACSHA256.ARM64.decodedEvents_length]; decide +kernel, rs, rt⟩
 
 end Crypto.Secp256k1.Sign.ARM64

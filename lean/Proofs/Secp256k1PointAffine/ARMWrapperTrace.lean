@@ -170,10 +170,12 @@ private theorem closing_public {base : BitVec 64} {s t sEnd tEnd : State}
   rw [show tEnd.mem.read64 (tEnd.sp + 96#64 + 8#64) = t.readReg64 .lr by simpa [BitVec.add_assoc] using b.link]
   rw [a.pc, b.pc, stack, ret]
 
-theorem Invocation.execute_pair {base : BitVec 64} {s t : State} (a : Invocation base s) (b : Invocation base t)
+theorem Invocation.execute_pair_transcript {base : BitVec 64} {s t : State} (a : Invocation base s) (b : Invocation base t)
     (same : SameEntry s t) :
     ∃ outS outT events, LinkedExecution (imageAt base) s events outS ∧ LinkedExecution (imageAt base) t events outT ∧
-      Result s outS a.inputPoint ∧ Result t outT b.inputPoint := by
+      Result s outS a.inputPoint ∧ Result t outT b.inputPoint ∧
+      ∃ (mid : State) (power : Crypto.Secp256k1.ModPow.ARM64.Invocation (powerBase base)),
+        events = transcript s mid power.trace := by
   obtain ⟨p, cp, first, ra, ap, am, af, ac, ae, az⟩ := a.execute
   obtain ⟨q, cq, second, rb, bp, bm, bf, bc, be, bz⟩ := b.execute
   have work : SameWork p q := ⟨ap.pc.trans bp.pc.symm,
@@ -185,7 +187,14 @@ theorem Invocation.execute_pair {base : BitVec 64} {s t : State} (a : Invocation
     rw [entry_public a b same, exponentiation_public a b same cp cq ac bc ae be,
       products_trace_public work ap.pc am bm,
       closing_public az bz (af.stack.trans (work.stack.trans bf.stack.symm)) same.ret]
-  exact ⟨_, _, _, first, trace.symm ▸ second, ra, rb⟩
+  exact ⟨_, _, _, first, trace.symm ▸ second, ra, rb, _,cp,rfl⟩
+
+theorem Invocation.execute_pair {base : BitVec 64} {s t : State} (a : Invocation base s) (b : Invocation base t)
+    (same : SameEntry s t) :
+    ∃ outS outT events, LinkedExecution (imageAt base) s events outS ∧ LinkedExecution (imageAt base) t events outT ∧
+      Result s outS a.inputPoint ∧ Result t outT b.inputPoint := by
+  obtain ⟨l,r,ev,p₀,q₀,rl,rr,_⟩ := a.execute_pair_transcript b same
+  exact ⟨l,r,ev,p₀,q₀,rl,rr⟩
 
 theorem transcript_bound (s t : State) {base : BitVec 64}
     (c : Crypto.Secp256k1.ModPow.ARM64.Invocation (powerBase base)) :

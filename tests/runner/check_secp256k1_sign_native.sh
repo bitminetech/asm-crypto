@@ -27,9 +27,10 @@ run_isa() {
         "$@" "$exe" "$packed/sign.bin" "$packed/verify.bin" || return 1
     done
 }
-run_isa x86_64 & x=$!
-run_isa arm64 & a=$!
-run_isa riscv64 & r=$!
+run_isa x86_64 > "$packed/native-x86_64.log" & x=$!
+run_isa arm64 > "$packed/native-arm64.log" & a=$!
+run_isa riscv64 > "$packed/native-riscv64.log" & r=$!
 failed=0
 for pid in "$x" "$a" "$r"; do wait "$pid" || failed=1; done
+cat "$packed/native-x86_64.log" "$packed/native-arm64.log" "$packed/native-riscv64.log"
 exit "$failed"

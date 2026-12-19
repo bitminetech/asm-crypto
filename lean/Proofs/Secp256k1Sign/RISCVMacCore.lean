@@ -26,6 +26,9 @@ structure MacCore (base : Addr) (j : MacIndex) (s : CPU) (c : Mac)
   stack : o.reg 2 = s.reg 2
   output : MacOutput (prepareMac (macKind j) s.mem (s.reg 2) (s.reg 6) (s.reg 5))
     o.mem (s.reg 2) c
+  keyBytes : c.k.size = 32
+  messageBytes : c.m.size ≤ 97
+  entryCall : EntryCall (base + destination .mac) (macEntry j s) c.key c.message 56 128 200
 
 theorem mac_core {base j s} (h : LaunchAccess base j s)
     (env : MacEnvironment (base + destination .mac) (s.reg 2) (macEntry j s))
@@ -35,7 +38,11 @@ theorem mac_core {base j s} (h : LaunchAccess base j s)
   have resources := mac_resources (j := j) h.setup h.called env
   obtain ⟨o,events,run,trace,ptrs,res,pc,stack,output⟩ :=
     mac_invoke (j := j) h.setup h.called env req
-  exact ⟨o,events,h,resources,run,trace,ptrs,res,pc,stack,output⟩
+  obtain ⟨enc,_,hk,hm⟩ := req.frame
+  have args : MacFrame (macEntry j s).mem (s.reg 2) (request (macKind j) (s.reg 6) k v tail) := by
+    rw [h.called.memory,h.setup.memory]
+    exact enc
+  exact ⟨o,events,h,resources,run,trace,ptrs,res,pc,stack,output,hk,hm,mac_caller resources args hk hm⟩
 
 theorem mac_core_public {base j s t c d xs ys u v}
     (h : MacCore base j s c xs u)

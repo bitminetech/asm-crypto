@@ -40,7 +40,8 @@ structure SignResult (s t : Cpu) : Prop where
     (byteView t.mem).cells p = (byteView s.mem).cells p
 
 inductive SignPath (fast : Bool) (os : SignImage.X86_64.System) (base : BitVec 64) (a : Authority) (s : Cpu) : List Crypto.X86_64.Event → Cpu → Prop where
-  | reject {events} (path : Crypto.X86_64.Linked.LinkedReplay (family os base) a s events (rejected s)) :
+  | reject {events} (path : Crypto.X86_64.Linked.LinkedReplay (family os base) a s events (rejected s))
+      (limit : events.length ≤ 1024) :
     SignPath fast os base a s events (rejected s)
   | accept {events t} (path : AcceptedPath fast os base a s events t) :
     SignPath fast os base a s events t
@@ -79,9 +80,9 @@ theorem Front.paired {other} (h : Front fast os base a s) (g : Front fast os bas
   cases good : valid (inputValue s) with
   | false =>
     have bad := same.validity.symm.trans good
-    obtain ⟨ev,p,q,l,k⟩ := linked_rejected_pair h.entry g.entry h.code g.code
+    obtain ⟨ev,p,q,limit,l,k⟩ := linked_rejected_pair h.entry g.entry h.code g.code
       same.stack same.key good bad
-    exact ⟨_,_,ev,.reject p,.reject q,l.result good h.layout,k.result bad g.layout⟩
+    exact ⟨_,_,ev,.reject p limit,.reject q limit,l.result good h.layout,k.result bad g.layout⟩
   | true =>
     obtain ⟨d,e,c⟩ := left good
     obtain ⟨d₂,e₂,b⟩ := right (same.validity.symm.trans good)

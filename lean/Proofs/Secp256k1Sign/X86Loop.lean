@@ -31,7 +31,7 @@ inductive RoundPath (fast : Bool) (os : SignImage.X86_64.System) (base : BitVec 
   | run {u w t first middle last}
       (candidate : Trial fast os base a s d e (n+1) st z first u)
       (refresh : RetryPath fast os base a u d e (n+1) (nonceNext st).2 (z.merge (draw d e (nonceNext st).1)) middle w)
-      (count : Crypto.X86_64.Linked.LinkedReplay (family os base) a w last t) :
+      (count : Crypto.X86_64.Linked.LinkedReplay (family os base) a w last t) (limit : last.length ≤ 32) :
     RoundPath fast os base a s d e n st z (first ++ middle ++ last) t
 
 structure RoundResult (fast : Bool) (os : SignImage.X86_64.System) (base : BitVec 64) (a : Authority) (s t : Cpu) (d e : Fn) (n : Nat) (st : NonceState) (z : Slots) : Prop where
@@ -55,8 +55,8 @@ theorem RoundAt.round_pair {other d₂ e₂ st₂ z₂}
   obtain ⟨l',g₂,k₂⟩ := right.result
   have hl := h₁.then_run h₂
   have gl := g₁.then_run g₂
-  obtain ⟨a₁,a₂,last,c,c',⟨o,h₃,m₃⟩,o',g₃,k₃⟩ := l.countdown l' bound
-  exact ⟨a₁,a₂,_,.run p left c,.run q right c',
+  obtain ⟨a₁,a₂,last,c,c',size,⟨o,h₃,m₃⟩,o',g₃,k₃⟩ := l.countdown l' bound
+  exact ⟨a₁,a₂,_,.run p left c size,.run q right c' size,
     ⟨o,hl.then_run h₃,control_chain (control_chain m₁ h₁ m₂) hl m₃⟩,
     o',gl.then_run g₃,control_chain (control_chain k₁ g₁ k₂) gl k₃⟩
 

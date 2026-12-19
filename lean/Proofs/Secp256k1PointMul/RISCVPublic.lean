@@ -63,12 +63,13 @@ theorem entry_public {base : Addr} {s t : CPU} (a : Invocation base s) (b : Invo
   change observations copyOne (zeroX s) = observations copyOne (zeroX t) at one
   rw [original, setup, copy, zeroLeft, one, zeroRight, seed]
 
-theorem execute_pair {base : Addr} {s t : CPU} (a : Invocation base s) (b : Invocation base t)
+theorem execute_pair_bounded {base : Addr} {s t : CPU} (a : Invocation base s) (b : Invocation base t)
     (p q : Point) (raw : PointAdd.RISCV64.pointAt s (input s).base = residues p)
     (other : PointAdd.RISCV64.pointAt t (input t).base = residues q) (same : PublicInput s t) :
     ∃ outA outB events, Replay (imagesAt base) s events outA ∧ Replay (imagesAt base) t events outB ∧
       Result s outA (reference (readLimbs s.mem (exponent s).base).value p) ∧
-      Result t outB (reference (readLimbs t.mem (exponent t).base).value q) := by
+      Result t outB (reference (readLimbs t.mem (exponent t).base).value q) ∧
+      events.length ≤ instructionBound := by
   obtain ⟨l, lt, left, lr, ll, lf, lpc, lfpc, lsp⟩ := execute_native a p raw
   obtain ⟨r, rt, right, rr, rl, rf, rpc, rfpc, rsp⟩ := execute_native b q other
   obtain ⟨start, inputs⟩ := entry_public a b same
@@ -84,6 +85,15 @@ theorem execute_pair {base : Addr} {s t : CPU} (a : Invocation base s) (b : Invo
     rw [finishEvents, finishEvents, copied, ret]
   have trace : (entryEvents s ++ lt) ++ finishEvents l = (entryEvents t ++ rt) ++ finishEvents r := by
     rw [start, rounds, ends]
-  exact ⟨returned l, returned r, _, left, trace.symm ▸ right, lr, rr⟩
+  exact ⟨returned l, returned r, _, left, trace.symm ▸ right, lr, rr, native_bound ll⟩
+
+theorem execute_pair {base : Addr} {s t : CPU} (a : Invocation base s) (b : Invocation base t)
+    (p q : Point) (raw : PointAdd.RISCV64.pointAt s (input s).base = residues p)
+    (other : PointAdd.RISCV64.pointAt t (input t).base = residues q) (same : PublicInput s t) :
+    ∃ outA outB events, Replay (imagesAt base) s events outA ∧ Replay (imagesAt base) t events outB ∧
+      Result s outA (reference (readLimbs s.mem (exponent s).base).value p) ∧
+      Result t outB (reference (readLimbs t.mem (exponent t).base).value q) := by
+  obtain ⟨l,r,ev,p₀,q₀,rl,rr,_⟩ := execute_pair_bounded a b p q raw other same
+  exact ⟨l,r,ev,p₀,q₀,rl,rr⟩
 
 end Crypto.Secp256k1.PointMul.RISCV64

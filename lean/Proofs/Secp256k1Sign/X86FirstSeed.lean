@@ -70,7 +70,7 @@ inductive FirstPath (fast : Bool) (os : SignImage.X86_64.System) (base : BitVec 
   | run {u t first middle last}
       (key : MacPath fast os base a 0 s (reseed k0 v0 tail 0) first u)
       (value : MacPath fast os base a 1 u ⟨(reseed k0 v0 tail 0).tag,v0⟩ middle t)
-      (head : Crypto.X86_64.Linked.LinkedReplay (family os base) a t last (headerState t)) :
+      (head : Crypto.X86_64.Linked.LinkedReplay (family os base) a t last (headerState t)) (limit : last.length ≤ 32) :
     FirstPath fast os base a s d e tail (first ++ middle ++ last) (headerState t)
 
 theorem SeedStart.next (h : SeedStart fast os base a s d e tail)
@@ -112,6 +112,7 @@ theorem SeedStart.first_pair {other d₂ e₂ tail₂} (h : SeedStart fast os ba
   obtain ⟨b,bs,bk⟩ := g.header q n
   have last := c.run
   rw [c.pair b (cs.stack.trans (stack.trans bs.stack.symm))] at last
-  exact ⟨_,_,_,.run p m last,.run q n b.run,c.second cs ck,b.second bs bk⟩
+  have size := show (headerTrace z).length ≤ 32 by rw [headerTrace,ECDH.X86_64.parent_trace_length]; decide +kernel
+  exact ⟨_,_,_,.run p m last size,.run q n b.run size,c.second cs ck,b.second bs bk⟩
 
 end Crypto.Secp256k1.Sign.X86_64

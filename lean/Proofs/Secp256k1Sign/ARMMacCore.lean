@@ -27,6 +27,10 @@ structure MacCore (fast : Bool) (os : SignImage.ARM64.System) (base : BitVec 64)
   stack : o.cpu.sp = s.sp
   output : MacOutput (prepareMac (macKind j) s.mem (s.sp) (s.readReg64 .x10) (s.readReg64 .x9))
     o.cpu.mem (s.sp) c
+  keyBytes : c.k.size = 32
+  messageBytes : c.m.size ≤ 97
+  entryCall : ProfileEntryCaller fast (macSystem os) (base + destination os .mac)
+    (macEntry os j s) c.key c.message 56 128 200 auth
 
 theorem mac_core {fast os base auth j s} (fpcr : BitVec 32) (h : LaunchAccess os base j s)
     (env : MacEnvironment fast (macSystem os) (base + destination os .mac) (s.sp) (macEntry os j s) auth)
@@ -36,7 +40,11 @@ theorem mac_core {fast os base auth j s} (fpcr : BitVec 32) (h : LaunchAccess os
   have resources := mac_resources (u := (⟨(macEntry os j s),fpcr⟩ : Crypto.ARM64.CallFrame.State)) (j := j) h.setup h.called env h.live
   obtain ⟨o,events,run,res,fp,pc,stack,output⟩ :=
     mac_invoke (u := (⟨(macEntry os j s),fpcr⟩ : Crypto.ARM64.CallFrame.State)) (j := j) h.setup h.called env h.live req
-  exact ⟨o,events,h,resources,run,fp,res,pc,stack,output⟩
+  obtain ⟨enc,_,hk,hm⟩ := req.frame
+  have args : MacFrame (macEntry os j s).mem s.sp (request (macKind j) (s.readReg64 .x10) k v tail) := by
+    rw [h.called.memory,h.setup.memory]
+    exact enc
+  exact ⟨o,events,h,resources,run,fp,res,pc,stack,output,hk,hm,mac_caller resources args hk hm⟩
 
 theorem mac_core_public {fast os base auth fpcr other auth' j s t c d xs ys u v}
     (h : MacCore fast os base auth fpcr j s c xs u)

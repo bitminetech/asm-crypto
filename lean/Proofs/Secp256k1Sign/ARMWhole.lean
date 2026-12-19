@@ -41,7 +41,8 @@ structure SignResult (s t : State) : Prop where
     t.mem.cells p = s.mem.cells p
 
 inductive SignPath (fast : Bool) (os : SignImage.ARM64.System) (base : BitVec 64) (a : Authority) (fpcr : BitVec 32) (s : State) : List Crypto.ARM64.Imported.InstructionObservation → State → Prop where
-  | reject {events} (path : Crypto.ARM64.Linked.LinkedExecution (program os base) s events (rejected s)) :
+  | reject {events} (path : Crypto.ARM64.Linked.LinkedExecution (program os base) s events (rejected s))
+      (limit : events.length ≤ 1024) :
     SignPath fast os base a fpcr s events (rejected s)
   | accept {events t} (path : AcceptedPath fast os base a fpcr s events t) :
     SignPath fast os base a fpcr s events t
@@ -80,9 +81,9 @@ theorem Front.paired (fpcr fp₂ : BitVec 32) {other} (h : Front fast os base a 
   cases good : valid (inputValue s) with
   | false =>
     have bad := same.validity.symm.trans good
-    obtain ⟨ev,p,q,l,k⟩ := rejected_pair os h.entry g.entry h.code g.code
+    obtain ⟨ev,p,q,limit,l,k⟩ := rejected_pair os h.entry g.entry h.code g.code
       same.stack same.key same.link good bad
-    exact ⟨_,_,ev,.reject p,.reject q,l.result good h.layout,k.result bad g.layout⟩
+    exact ⟨_,_,ev,.reject p limit,.reject q limit,l.result good h.layout,k.result bad g.layout⟩
   | true =>
     obtain ⟨d,e,c⟩ := left good
     obtain ⟨d₂,e₂,b⟩ := right (same.validity.symm.trans good)

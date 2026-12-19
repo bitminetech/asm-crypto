@@ -402,6 +402,9 @@ private partial def executionConclusions (goal : Expr) (remaining : Nat) : MetaM
   if remaining == 0 then return 0
   let goal ← whnf goal
   if scheduleRelations.any (fun name => goal.getAppFn.isConstOf name) then return 1
+  if goal.getAppFn.isConstOf `Crypto.Secp256k1.Sign.RISCV64.SailPath then
+    return if ← checkComposedSchedule `Crypto.Secp256k1.Sign.RISCV64.SailPath none 4
+      #[`Crypto.HMACSHA256.RISCV64.LinkedSailRun] then 1 else 0
   if goal.getAppFn.isConstOf cofactorRetirement then
     return if ← cofactorRetirementChecked then 1 else 0
   if goal.getAppFn.isConstOf publicKeySailStage then

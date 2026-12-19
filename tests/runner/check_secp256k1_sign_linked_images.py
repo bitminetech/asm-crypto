@@ -22,6 +22,7 @@ SIZES = {"sign": {"x86_64": 0x8cd, "arm64": 0x5c8, "riscv64": 0xc56},
 CHILDREN = {
     "point_mul": "Secp256k1PointMul", "point_affine": "Secp256k1PointAffine",
     "mod_mul": "Ed25519ScalarMul", "mod_add": "Ed25519ScalarAdd",
+    "mod_sub": "Secp256k1ModSub", "point_double": "Secp256k1PointDouble",
     "mod_pow": "Secp256k1ModPow", "lift_x": "Secp256k1LiftX", "point_add": "Secp256k1PointAdd",
 }
 HMAC = "crypto_hmac_sha256"
@@ -52,7 +53,7 @@ def executable(binary, system, isa, addr, length):
 
 
 def symbols(binary):
-    wanted = {PREFIX + name for name in (*SIZES, *CHILDREN, "public_key")} | {HMAC}
+    wanted = {PREFIX + name for name in (*SIZES, *CHILDREN, "public_key")} | {HMAC, "crypto_hmac_key", "crypto_hmac_finish", "crypto_sha256"}
     result = {}
     for line in subprocess.check_output(["llvm-nm", binary], text=True).splitlines():
         fields = line.split()
@@ -134,7 +135,35 @@ def reject_changed_literals(isa, op, entry, code, pool, literals):
             raise ValueError(f"{isa}: changed {op} displacement at {offset:#x} was accepted")
 
 
-def inspect(isa, system, profile, archive, binary, mutations):
+def child_images(root, isa):
+    for name, stem in CHILDREN.items():
+        source = (root / f"lean/Models/{stem}Image.lean").read_text()
+        if name == "mod_pow":
+            source = re.sub(r"^def (?:callSites|multiplierOffset) .*\n", "", source, flags=re.M)
+        yield PREFIX + name, source_bytes(source, TARGETS[isa][0])
+
+
+def bind_digest(root, build, isa, system, profile, binary, nm, address):
+    """Follow the signer's actual HMAC target through both helpers to the selected SHA image."""
+    from check_hmac_entry_linked_images import (
+        KEY, FINISH, entry_text, finish_profile, key_profile, layout, verify_entry,
+    )
+    variant = "-sha" if profile.endswith("-sha") else ""
+    expected = modeled(root, isa, "entry")
+    sites, suffix = layout(root, isa)
+    entry, raw = entry_text(root, binary, isa, system, nm, len(expected), suffix)
+    require(entry == address, f"{profile}: different HMAC destination")
+    finish = finish_profile(root, build, isa, system, variant, binary, nm)["routines"]
+    key = key_profile(root, build, isa, system, variant, binary, nm)["routines"]
+    require(key["crypto_sha256"] == finish["crypto_sha256"], f"{profile}: digest targets differ")
+    require(key[KEY]["object_sha256"] == finish[FINISH]["object_sha256"],
+            f"{profile}: HMAC object mismatch")
+    targets = {KEY: key[KEY]["entry_address"], FINISH: finish[FINISH]["entry_address"]}
+    verify_entry(isa, entry, raw, expected, suffix, sites, targets)
+    return {KEY: key[KEY], FINISH: finish[FINISH], "crypto_sha256": finish["crypto_sha256"]}
+
+
+def inspect(isa, system, profile, archive, binary, mutations, root=ROOT, nm="llvm-nm"):
     data = archive.read_bytes()
     obj = (archive.parent / "secp256k1.o").read_bytes()
     members = list(CORE_OBJECTS)
@@ -149,18 +178,15 @@ def inspect(isa, system, profile, archive, binary, mutations):
         return executable(binary, system, isa, addr, length)
     pool = sym[PREFIX + "public_key"] + PUBLIC_SITES[isa][4]
     require(read(pool, len(constants())) == constants(), f"{profile}: wrong constants")
-    children = {HMAC: modeled(ROOT, isa, "entry")}
-    for name, stem in CHILDREN.items():
-        source = (ROOT / f"lean/Models/{stem}Image.lean").read_text()
-        if name == "mod_pow":
-            source = re.sub(r"^def (?:callSites|multiplierOffset) .*\n", "", source, flags=re.M)
-        children[PREFIX + name] = source_bytes(source, TARGETS[isa][0])
+    children = {HMAC: modeled(root, isa, "entry")}
+    children.update(child_images(root, isa))
     for symbol, image in children.items():
         require(read(sym[symbol], len(image)) == image, f"{profile}: wrong {symbol} instructions")
     report = {"object_sha256": sha256(obj).hexdigest(), "archive_sha256": sha256(data).hexdigest(),
               "linked_sha256": sha256(binary.read_bytes()).hexdigest(), "pool": pool,
               "children": {name: {"address": sym[name], "sha256": sha256(raw).hexdigest()}
                            for name, raw in children.items()}}
+    report["digest"] = bind_digest(root, archive.parent.parent, isa, system, profile, binary, nm, sym[HMAC])
     models = {}
     for op in SIZES:
         name = PREFIX + op
@@ -225,21 +251,35 @@ def render(models, op):
     return "\n".join(out)
 
 
-def check(build, generate=None, *, mutations=False):
+def check(build, generate=None, *, mutations=False, root=ROOT, nm="llvm-nm"):
     models, reports = {}, {}
     with tempfile.TemporaryDirectory() as tmp:
         for isa in TARGETS:
             models[isa] = {}
             for system, profile, archive, binary in profiles(build, Path(tmp), isa):
-                model, reports[profile] = inspect(isa, system, profile, archive, binary, mutations)
+                model, reports[profile] = inspect(isa, system, profile, archive, binary, mutations, root, nm)
                 require(models[isa].setdefault(system, model) == model, f"{profile}: profile differs")
     for op in SIZES:
         name = f"Secp256k1{op.title()}Image.lean"
         source = render(models, op)
         if generate is None:
-            require((ROOT / "lean/Models" / name).read_text() == source, f"stale {name}")
+            require((root / "lean/Models" / name).read_text() == source, f"stale {name}")
         else:
             (generate / name).write_text(source)
+    if generate is None:
+        from check_secp256k1_projective_linked_images import check as projective
+        from check_secp256k1_point_affine_linked_images import check as affine
+        for name, records in (("point_mul", projective(build, nm, root, op="mul")),
+                              ("point_affine", affine(build, nm, root))):
+            require(records.keys() == reports.keys(), f"{name}: missing profile")
+            for profile, row in records.items():
+                child = row[PREFIX + name]
+                parent = reports[profile]
+                require(child["caller_sha256"] == parent["children"][PREFIX + name]["sha256"]
+                        and child["object_sha256"] == parent["object_sha256"]
+                        and child["archive_sha256"] == parent["archive_sha256"],
+                        f"{profile}: inconsistent {name} binding")
+                parent[name] = child
     return reports
 
 

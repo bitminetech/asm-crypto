@@ -40,6 +40,7 @@ structure Path (base : BitVec 64) (s : CPU) (k : Nat)
   launch : Replay (program base) s (pointEvents true s) (pointEntry true s)
   child : Replay (PointMul.RISCV64.imagesAt (base + destination .multiply)) (pointEntry true s) events u
   result : PointMul.RISCV64.Result (pointEntry true s) u (PointMul.reference k generator)
+  count : events.length ≤ PointMul.RISCV64.instructionBound
 
 theorem Path.value (h : Path base s k events u) :
     Coordinates u.mem (s.reg 2 + 616#64) (PointMul.reference k generator) :=
@@ -51,11 +52,11 @@ theorem paired (h : Ready base s k) (g : Ready base t k₂) (eq : s.reg 2 = t.re
   have same := public_inputs h.access.setup h.access.called g.access.setup g.access.called eq
   obtain ⟨key,left⟩ := mul_inputs h.access.setup h.access.called h.cells h.scalar
   obtain ⟨other,right⟩ := mul_inputs g.access.setup g.access.called g.cells g.scalar
-  obtain ⟨u,v,events,first,second,ra,rb⟩ :=
-    PointMul.RISCV64.execute_pair h.invoke g.invoke generator generator left right same
+  obtain ⟨u,v,events,first,second,ra,rb,bound⟩ :=
+    PointMul.RISCV64.execute_pair_bounded h.invoke g.invoke generator generator left right same
   erw [key] at ra
   erw [other] at rb
-  exact ⟨u,v,events,⟨h,point_replay h.access,first,ra⟩,⟨g,point_replay g.access,second,rb⟩,
+  exact ⟨u,v,events,⟨h,point_replay h.access,first,ra,bound⟩,⟨g,point_replay g.access,second,rb,bound⟩,
     by rw [point_public h.access g.access]⟩
 
 end Crypto.Secp256k1.Sign.RISCV64.Multiply

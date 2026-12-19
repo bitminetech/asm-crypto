@@ -13,9 +13,10 @@ clang -fuse-ld=lld -O3 -Wall -Wextra -Werror -I"$uc/include" \
 trace_isa() {
     python3 -IB tests/runner/check_secp256k1_sign_trace.py "$build" "$packed/trace" "$packed" --isa "$1"
 }
-trace_isa x86_64 & x=$!
-trace_isa arm64 & a=$!
-trace_isa riscv64 & r=$!
+trace_isa x86_64 > "$packed/trace-x86_64.log" & x=$!
+trace_isa arm64 > "$packed/trace-arm64.log" & a=$!
+trace_isa riscv64 > "$packed/trace-riscv64.log" & r=$!
 failed=0
 for pid in "$x" "$a" "$r"; do wait "$pid" || failed=1; done
+cat "$packed/trace-x86_64.log" "$packed/trace-arm64.log" "$packed/trace-riscv64.log"
 exit "$failed"

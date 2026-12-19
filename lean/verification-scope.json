@@ -16131,6 +16131,208 @@
     "arm64_fpcr": "Every scheduled scalar instruction carries the incoming FPCR through FramedInitSchedule.",
     "riscv64_sail": "Crypto.Ed25519.ScalarMul.RISCV64.Standard.sailTransfer with secp256k1Layout"
   },
+  "secp256k1_sign_equal": {
+    "proof_id": "equal",
+    "targets": {
+      "linux-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_secp256k1_sign"
+        ],
+        "statement_modules": {
+          "crypto_secp256k1_sign": "lean/Proofs/Secp256k1Sign.lean"
+        },
+        "theorems": {
+          "crypto_secp256k1_sign": "Crypto.Secp256k1.Sign.ARM64.secp256k1_sign.equal"
+        }
+      },
+      "linux-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_secp256k1_sign"
+        ],
+        "statement_modules": {
+          "crypto_secp256k1_sign": "lean/Proofs/Secp256k1Sign.lean"
+        },
+        "theorems": {
+          "crypto_secp256k1_sign": "Crypto.Secp256k1.Sign.X86_64.secp256k1_sign.equal"
+        }
+      },
+      "linux-riscv64": {
+        "abi": "RV64GC LP64D",
+        "entries": [
+          "crypto_secp256k1_sign"
+        ],
+        "statement_modules": {
+          "crypto_secp256k1_sign": "lean/Proofs/Secp256k1Sign.lean"
+        },
+        "theorems": {
+          "crypto_secp256k1_sign": "Crypto.Secp256k1.Sign.RISCV64.secp256k1_sign.equal"
+        }
+      },
+      "windows-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_secp256k1_sign"
+        ],
+        "statement_modules": {
+          "crypto_secp256k1_sign": "lean/Proofs/Secp256k1Sign.lean"
+        },
+        "theorems": {
+          "crypto_secp256k1_sign": "Crypto.Secp256k1.Sign.ARM64.secp256k1_sign.equal"
+        }
+      },
+      "windows-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_secp256k1_sign"
+        ],
+        "statement_modules": {
+          "crypto_secp256k1_sign": "lean/Proofs/Secp256k1Sign.lean"
+        },
+        "theorems": {
+          "crypto_secp256k1_sign": "Crypto.Secp256k1.Sign.X86_64.secp256k1_sign.equal"
+        }
+      },
+      "macos-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_secp256k1_sign"
+        ],
+        "statement_modules": {
+          "crypto_secp256k1_sign": "lean/Proofs/Secp256k1Sign.lean"
+        },
+        "theorems": {
+          "crypto_secp256k1_sign": "Crypto.Secp256k1.Sign.ARM64.secp256k1_sign.equal"
+        }
+      },
+      "macos-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_secp256k1_sign"
+        ],
+        "statement_modules": {
+          "crypto_secp256k1_sign": "lean/Proofs/Secp256k1Sign.lean"
+        },
+        "theorems": {
+          "crypto_secp256k1_sign": "Crypto.Secp256k1.Sign.X86_64.secp256k1_sign.equal"
+        }
+      },
+      "linux-arm64-sha": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_secp256k1_sign"
+        ],
+        "statement_modules": {
+          "crypto_secp256k1_sign": "lean/Proofs/Secp256k1Sign.lean"
+        },
+        "theorems": {
+          "crypto_secp256k1_sign": "Crypto.Secp256k1.Sign.ARM64.secp256k1_sign.equal"
+        }
+      },
+      "linux-x86_64-sha": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_secp256k1_sign"
+        ],
+        "statement_modules": {
+          "crypto_secp256k1_sign": "lean/Proofs/Secp256k1Sign.lean"
+        },
+        "theorems": {
+          "crypto_secp256k1_sign": "Crypto.Secp256k1.Sign.X86_64.secp256k1_sign.equal"
+        }
+      },
+      "windows-arm64-sha": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_secp256k1_sign"
+        ],
+        "statement_modules": {
+          "crypto_secp256k1_sign": "lean/Proofs/Secp256k1Sign.lean"
+        },
+        "theorems": {
+          "crypto_secp256k1_sign": "Crypto.Secp256k1.Sign.ARM64.secp256k1_sign.equal"
+        }
+      },
+      "windows-x86_64-sha": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_secp256k1_sign"
+        ],
+        "statement_modules": {
+          "crypto_secp256k1_sign": "lean/Proofs/Secp256k1Sign.lean"
+        },
+        "theorems": {
+          "crypto_secp256k1_sign": "Crypto.Secp256k1.Sign.X86_64.secp256k1_sign.equal"
+        }
+      },
+      "macos-arm64-sha": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_secp256k1_sign"
+        ],
+        "statement_modules": {
+          "crypto_secp256k1_sign": "lean/Proofs/Secp256k1Sign.lean"
+        },
+        "theorems": {
+          "crypto_secp256k1_sign": "Crypto.Secp256k1.Sign.ARM64.secp256k1_sign.equal"
+        }
+      },
+      "macos-x86_64-sha": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_secp256k1_sign"
+        ],
+        "statement_modules": {
+          "crypto_secp256k1_sign": "lean/Proofs/Secp256k1Sign.lean"
+        },
+        "theorems": {
+          "crypto_secp256k1_sign": "Crypto.Secp256k1.Sign.X86_64.secp256k1_sign.equal"
+        }
+      }
+    },
+    "reference": {
+      "entry": "Crypto.Secp256k1.Sign.reference",
+      "modules": [
+        "lean/Reference/Secp256k1Sign.lean",
+        "lean/Imports/ethlib/EthLib/Cryptography/Secp256k1/Sign.lean",
+        "lean/Imports/ethlib/EthLib/Cryptography/Secp256k1/Ecdsa.lean",
+        "lean/Imports/ethlib/EthLib/Cryptography/Ecdsa/Curve.lean",
+        "lean/Imports/ethlib/EthLib/Cryptography/Rfc6979.lean",
+        "lean/Imports/ethlib/EthLib/Cryptography/Hash/Hmac.lean",
+        "lean/Imports/ethlib/EthLib/Cryptography/Hash/Sha256.lean",
+        "lean/Imports/ethlib/EthLib/Cryptography/Hash/Padding.lean",
+        "lean/Imports/ethlib/EthLib/Base/ByteOrder.lean",
+        "lean/Imports/ethlib/EthLib/Cryptography/ShortWeierstrass.lean",
+        "lean/Imports/ethlib/EthLib/Cryptography/Jacobian.lean",
+        "lean/Imports/ethlib/EthLib/Cryptography/Inverse.lean",
+        "lean/Imports/ethlib/EthLib/Cryptography/Secp256k1/Encoding.lean",
+        "lean/Imports/ethlib/EthLib/Cryptography/Secp256k1/Curve.lean",
+        "lean/Imports/ethlib/EthLib/Cryptography/Secp256k1/Inverse.lean",
+        "lean/Imports/ethlib/upstream/EthLib/Cryptography/Secp256k1/Montgomery.lean",
+        "lean/Reference/ethlib429/EthLib/Cryptography/Secp256k1/Montgomery.lean",
+        "lean/Imports/ethlib/EthLib/Cryptography/Secp256k1/Field.lean",
+        "lean/Imports/ethlib/EthLib/Base/Pow.lean",
+        "lean/Imports/ethlib/EthLib/Cryptography/Word64.lean",
+        "lean/Imports/ethlib/EthLib/Cryptography/Secp256k1/Errors.lean",
+        "lean/Imports/ethlib/EthLib/Base/Hex.lean",
+        "lean/Imports/ethlib/EthLib/Cryptography/Sec1.lean",
+        "lean/Imports/ethlib/EthLib/Cryptography/Secp256k1/Sqrt.lean",
+        "lean/Imports/ethlib/EthLib/Cryptography/Secp256k1/MulAdd.lean"
+      ],
+      "word_layout": "EthLib.Base.ByteOrder.ofBE",
+      "commit": "784bccaf1632af158cbe8fd7c056137cfd6c47b8"
+    },
+    "image": "lean/Models/Secp256k1SignImage.lean",
+    "artifact_check": "tests/runner/check_secp256k1_sign_linked_images.py",
+    "runtime_binding": "The OS parameter is the target OS and fast is true exactly for the -sha profiles. RV64 has no profile parameter. The loader preserves the linked instructions, fetch windows, relative call displacements, constant pool and profile-specific HMAC and SHA-256 images. The caller supplies aligned input and output regions and exclusive stack storage. Concurrent code respects the live borrows.",
+    "expected_manifest_variable": "SECP256K1_SIGN_EXPECTED_MANIFEST_B64",
+    "expected_manifest_sha256_variable": "SECP256K1_SIGN_EXPECTED_MANIFEST_SHA256",
+    "checked_targets_evidence": "build/verification/checked-equal-secp256k1-sign.json",
+    "expected_statement": "tests/runner/lean/ExpectedSecp256k1Sign.lean",
+    "arm64_fpcr": "The signer's interleaved execution preserves the incoming FPCR, including across HMAC calls.",
+    "riscv64_sail": "Crypto.Secp256k1.Sign.RISCV64.Interleaved.transfer"
+  },
   "secp256k1_ecdh_equal": {
     "proof_id": "equal",
     "targets": {

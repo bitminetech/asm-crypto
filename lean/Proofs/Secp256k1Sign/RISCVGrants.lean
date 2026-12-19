@@ -1,3 +1,4 @@
+import Proofs.Secp256k1PointMul.RISCVNative
 import Proofs.Secp256k1Sign.RISCVReplay
 
 namespace Crypto.Secp256k1.Sign.RISCV64
@@ -104,10 +105,10 @@ theorem linked_rejected_pair {base : Addr} {s t : CPU} (c : Initial base s) (d :
     (sp : s.reg 2 = t.reg 2) (key : s.reg 10 = t.reg 10)
     (badS : valid (inputValue s) = false) (badT : valid (inputValue t) = false) :
     ∃ events, Replay (program base) s events (rejected s) ∧ Replay (program base) t events (rejected t) ∧
-      Rejected s (rejected s) ∧ Rejected t (rejected t) := by
+      events.length ≤ 1024 ∧ Rejected s (rejected s) ∧ Rejected t (rejected t) := by
   obtain ⟨left, rs⟩ := rejected_replay c hs badS
   obtain ⟨right, rt⟩ := rejected_replay d ht badT
   rw [← (rejected_pair c d sp key badS badT).1] at right
-  exact ⟨_, left, right, rs, rt⟩
+  exact ⟨_, left, right, by rw [List.length_append,PointMul.RISCV64.observations_length,PointMul.RISCV64.observations_length]; decide +kernel, rs, rt⟩
 
 end Crypto.Secp256k1.Sign.RISCV64

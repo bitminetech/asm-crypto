@@ -34,7 +34,8 @@ inductive AcceptedPath (base : BitVec 64) (s : CPU) :
   | run {d e u t first middle last}
       (head : Crypto.RISCV64.Linked.Replay (program base) s first (tested s))
       (body : MiddlePath base (tested s) d e (entryKey s) (entryHash s) middle u)
-      (tail : Crypto.RISCV64.Linked.Replay (program base) u last t) :
+      (tail : Crypto.RISCV64.Linked.Replay (program base) u last t)
+      (pre : first.length ≤ 1024) (post : last.length ≤ 1024) :
     AcceptedPath base s (first ++ middle ++ last) t
 
 structure AcceptedResult (base : BitVec 64) (s u t : CPU) (d e : Fn) (z : Slots) : Prop where
@@ -65,13 +66,14 @@ theorem Accepted.paired {d₂ e₂} (h : Accepted base s d e)
   have pool := left.held.pool.trans ((c.pool.trans b.pool.symm).trans right.held.pool.symm)
   obtain ⟨x,xs⟩ := h.publish.exit left
   obtain ⟨y,ys⟩ := g.publish.exit right
-  obtain ⟨_,r,r',done,done'⟩ := linked_return_pair c b x y
+  obtain ⟨_,r,r',limit,done,done'⟩ := linked_return_pair c b x y
     (h.front.layout.return_ready c left) (g.front.layout.return_ready b right) left.pc right.pc
     left.active.context.scalar.point.code right.active.context.scalar.point.code
     left.active.context.scalar.point.exec right.active.context.scalar.point.exec
     h.front.code.frameAligned g.front.code.frameAligned xs ys
     same.stack pool same.output result
-  exact ⟨_,_,_,u,v,z,z₂,.run first m r,.run g.front.replay n r',⟨h,l,done⟩,g,k,done'⟩
+  have pre : (observations prefixCode t).length ≤ 1024 := by rw [PointMul.RISCV64.observations_length]; decide +kernel
+  exact ⟨_,_,_,u,v,z,z₂,.run first m r pre limit,.run g.front.replay n r' pre limit,⟨h,l,done⟩,g,k,done'⟩
 
 theorem AcceptedResult.delivered (h : AcceptedResult base s u t d e z) :
     Delivered u.mem t.mem (s.reg 12) (t.reg 10) (expected s) := by

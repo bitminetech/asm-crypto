@@ -1,5 +1,5 @@
 import Proofs.Secp256k1Sign.RISCVPointValues
-import Proofs.Secp256k1PointAffine.RISCVWrapperTrace
+import Proofs.Secp256k1PointAffine.RISCVTraceBound
 
 namespace Crypto.Secp256k1.Sign.RISCV64.Affine
 open Crypto.P256.ModAdd.ARM64 (readLimbs)
@@ -40,6 +40,7 @@ structure Path (base : BitVec 64) (s : CPU) (q : PointMul.Point)
   launch : Replay (program base) s (pointEvents false s) (pointEntry false s)
   child : Replay (PointAffine.RISCV64.imagesAt (base + destination .affine)) (pointEntry false s) events u
   result : PointAffine.RISCV64.Result (pointEntry false s) u before.invoke.inputPoint
+  count : events.length ≤ PointAffine.RISCV64.stepBound
 
 theorem Path.value (h : Path base s q events u) :
     (readLimbs u.mem (s.reg 2 + 712#64)).value = (PointAffine.reference ⟨q.x,q.y,q.z⟩).1 :=
@@ -49,9 +50,13 @@ theorem paired (h : Ready base s q) (g : Ready base t q₂) (eq : s.reg 2 = t.re
     ∃ u v events, Path base s q events u ∧ Path base t q₂ events v ∧
       (pointEvents false s) ++ events = (pointEvents false t) ++ events := by
   have same := public_inputs h.access.setup h.access.called g.access.setup g.access.called eq
-  obtain ⟨u,v,events,first,second,ra,rb⟩ :=
-    h.invoke.execute_pair g.invoke same
-  exact ⟨u,v,events,⟨h,point_replay h.access,first,ra⟩,⟨g,point_replay g.access,second,rb⟩,
+  obtain ⟨u,v,events,first,second,ra,rb,shape⟩ :=
+    h.invoke.execute_pair_transcript g.invoke same
+  have bound : events.length ≤ PointAffine.RISCV64.stepBound := by
+    obtain ⟨mid,power,eq⟩ := shape
+    rw [eq]
+    exact PointAffine.RISCV64.transcript_bound _ mid (base := (base + destination .affine)) power
+  exact ⟨u,v,events,⟨h,point_replay h.access,first,ra,bound⟩,⟨g,point_replay g.access,second,rb,bound⟩,
     by rw [point_public h.access g.access]⟩
 
 end Crypto.Secp256k1.Sign.RISCV64.Affine

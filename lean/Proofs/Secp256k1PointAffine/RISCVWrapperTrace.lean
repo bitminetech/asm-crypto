@@ -170,10 +170,12 @@ private theorem closing_public {s t : CPU} (pc : s.pc = t.pc) (sp : s.reg 2 = t.
     _ ++ [[Access.fetch (execute restorePrefix t).pc 2]]
   rw [observed.2.pc]
 
-theorem Invocation.execute_pair {base : Addr} {s t : CPU} (a : Invocation base s) (b : Invocation base t)
+theorem Invocation.execute_pair_transcript {base : Addr} {s t : CPU} (a : Invocation base s) (b : Invocation base t)
     (same : SameEntry s t) :
     ∃ outS outT events, Replay (imagesAt base) s events outS ∧ Replay (imagesAt base) t events outT ∧
-      Result s outS a.inputPoint ∧ Result t outT b.inputPoint := by
+      Result s outS a.inputPoint ∧ Result t outT b.inputPoint ∧
+      ∃ (mid : CPU) (power : Crypto.Secp256k1.ModPow.RISCV64.Invocation (powerBase base)),
+        events = transcript s mid power.trace := by
   obtain ⟨p, cp, first, ra, ap, am, ac, ae, _⟩ := a.execute
   obtain ⟨q, cq, second, rb, bp, bm, bc, be, _⟩ := b.execute
   have work : SameWork p q := ⟨ap.pc.trans bp.pc.symm,
@@ -185,6 +187,13 @@ theorem Invocation.execute_pair {base : Addr} {s t : CPU} (a : Invocation base s
     rw [entry_public same, exponentiation_public a b same cp cq ac bc ae be,
       products_trace_public work ap.pc am.control bm.control,
       closing_public (am.pc.trans bm.pc.symm) (am.frame.stack.trans (work.stack.trans bm.frame.stack.symm))]
-  exact ⟨_, _, _, first, trace.symm ▸ second, ra, rb⟩
+  exact ⟨_, _, _, first, trace.symm ▸ second, ra, rb, _,cp,rfl⟩
+
+theorem Invocation.execute_pair {base : Addr} {s t : CPU} (a : Invocation base s) (b : Invocation base t)
+    (same : SameEntry s t) :
+    ∃ outS outT events, Replay (imagesAt base) s events outS ∧ Replay (imagesAt base) t events outT ∧
+      Result s outS a.inputPoint ∧ Result t outT b.inputPoint := by
+  obtain ⟨l,r,ev,p₀,q₀,rl,rr,_⟩ := a.execute_pair_transcript b same
+  exact ⟨l,r,ev,p₀,q₀,rl,rr⟩
 
 end Crypto.Secp256k1.PointAffine.RISCV64
