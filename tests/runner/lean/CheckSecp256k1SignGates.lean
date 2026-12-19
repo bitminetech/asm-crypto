@@ -1,6 +1,6 @@
 import Proofs.Secp256k1Sign.ARMPair
-import Proofs.Secp256k1Sign.X86Pair
-import Proofs.Secp256k1Sign.RISCVPair
+import Proofs.Secp256k1Sign.X86Grants
+import Proofs.Secp256k1Sign.RISCVGrants
 import Lean.Util.CollectAxioms
 
 open Lean Elab Command in
@@ -26,6 +26,9 @@ run_cmd do
     ``Crypto.Secp256k1.Sign.X86_64.rejected_returns,
     ``Crypto.Secp256k1.Sign.X86_64.prefix_public,
     ``Crypto.Secp256k1.Sign.X86_64.rejected_pair,
+    ``Crypto.Secp256k1.Sign.X86_64.entry_replay,
+    ``Crypto.Secp256k1.Sign.X86_64.rejected_replay,
+    ``Crypto.Secp256k1.Sign.X86_64.linked_rejected_pair,
     ``Crypto.Secp256k1.Sign.X86_64.key_decision,
     ``Crypto.Secp256k1.Sign.X86_64.hash_bytes,
     ``Crypto.Secp256k1.Sign.X86_64.input_public,
@@ -38,6 +41,9 @@ run_cmd do
     ``Crypto.Secp256k1.Sign.RISCV64.rejected_returns,
     ``Crypto.Secp256k1.Sign.RISCV64.prefix_public,
     ``Crypto.Secp256k1.Sign.RISCV64.rejected_pair,
+    ``Crypto.Secp256k1.Sign.RISCV64.entry_replay,
+    ``Crypto.Secp256k1.Sign.RISCV64.rejected_replay,
+    ``Crypto.Secp256k1.Sign.RISCV64.linked_rejected_pair,
     ``Crypto.Secp256k1.Sign.RISCV64.key_decision,
     ``Crypto.Secp256k1.Sign.RISCV64.hash_bytes,
     ``Crypto.Secp256k1.Sign.RISCV64.input_public,
