@@ -291,7 +291,7 @@ private def hashPointSchedule := `Crypto.BlsHashToG2Point.RISCV64.Stages.Schedul
 /-- The hash-to-point schedule retains serial CPU states alongside the live
 Sail execution. Require the exact live endpoints and clock in every leaf,
 and both pairs of CPU states at the join. -/
-private def hashPointScheduleChecked : MetaM Bool := do
+def hashPointScheduleChecked : MetaM Bool := do
   unless ← cofactorRetirementChecked do return false
   unless ← xmdScheduleChecked do return false
   let .inductInfo info ← getConstInfo hashPointSchedule | return false
