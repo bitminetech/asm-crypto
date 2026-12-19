@@ -34,7 +34,9 @@ theorem ToEncode.same (h : ToEncode l msg base a s t)
   exact ⟨x.sp.trans y.sp.symm,i.trans i'.symm,o.trans o'.symm,x.link.trans y.link.symm⟩
 
 def encodeLimit := 1087 + Crypto.BlsG1Affine.ARM64.instructionBound
-abbrev EncodeTrace (base : Address) := LinkedExecution (BlsG1Compress.ARM64.imageAt (base + BitVec.ofInt 64 CallSite.compress.delta))
+structure EncodeTrace (base : Address) (s : State) (e : List InstructionObservation) (t : State) : Prop where
+  run : LinkedExecution (BlsG1Compress.ARM64.imageAt (base + BitVec.ofInt 64 CallSite.compress.delta)) s e t
+  platform : BlsG1Compress.ARM64.Platform s t
 abbrev EncodeSite (base : Address) := BlsG1Compress.ARM64.FastVerifySite (base + BitVec.ofInt 64 CallSite.compress.delta)
 
 theorem ToEncode.run_pair (h : ToEncode l msg base a s t)
@@ -48,7 +50,8 @@ theorem ToEncode.run_pair (h : ToEncode l msg base a s t)
 
   obtain ⟨x,y,e,n,a1,b1,r,t1⟩ := BlsSkToPk.ARM64.compression_pair
     (h.caller p left) (j.caller q other) (h.same j sp)
-  exact ⟨e,x,y,n,a1,b1,
+  exact ⟨e,x,y,n,⟨a1,BlsG1Compress.ARM64.platform_of_abi r.abi⟩,
+    ⟨b1,BlsG1Compress.ARM64.platform_of_abi t1.abi⟩,
     h.next p (h.sent.landed.written r)
       (h.sent.landed.compression_frame (linked_retained a1) r.outside) (h.sent.landed.compressed r),
     j.next q (j.sent.landed.written t1)
