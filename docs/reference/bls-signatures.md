@@ -51,7 +51,7 @@ Keys, signing, checking and aggregation.
 - `crypto_bls_fast_aggregate_verify_cached` is a custom function (ARCHITECTURE.md section 5): functionally equivalent to `fastAggregateVerify`, and to `verify` with one index.
 - Use: [consensus-specs](https://github.com/ethereum/consensus-specs/tree/313cbfe561517a81eb11607fea7c6985e562eaa9/specs) `313cbfe` calls `bls.Sign`, `bls.Verify`, `bls.Aggregate`, `bls.FastAggregateVerify`, `bls.KeyValidate`, `eth_aggregate_pubkeys` and `eth_fast_aggregate_verify`.
 - Use: a validator client checks that the public key of a keystore is the one of its secret key, with `SkToPk`.
-- The spec does not run in constant time. The time of `crypto_bls_sign` depends on the secret key. For `crypto_bls_sk_to_pk`, the return status reveals whether the key is valid. The instruction trace may depend on this public validity decision.
+- The spec does not run in constant time. For `crypto_bls_sign` and `crypto_bls_sk_to_pk`, the return status reveals whether the key is valid. The instruction trace may depend on this public validity decision.
 
 ## Function `crypto_bls_sk_to_pk`
 
@@ -135,14 +135,22 @@ crypto_bls_sign(secret_key, message, scratch, signature) -> status
 - `CRYPTO_OK`: `signature` holds the signature.
 - `CRYPTO_INVALID_PRIVATE_KEY`: the secret key is 0, or r or more. Nothing is written.
 - `CRYPTO_BUFFER_TOO_SMALL`: `scratch` holds fewer than `CRYPTO_BLS_SCRATCH` + `count` of `message` bytes. Nothing is written.
+- `CRYPTO_INVALID_ENCODING` from the point worker preserves the signature output.
 
 ### Caller must
 
-- Pass a valid `ByteList` in `message`. It is not checked.
+- Pass a valid `ByteList` in `message`. The message is public. Its length plus 67 and the tagged signature DST length must total less than 2^61 bytes.
 - Set the `size` field of `scratch` to its buffer size.
 - Keep `scratch` and `signature` apart from each other and from the inputs.
 
-### Function does
+#### Proofs
+
+- **equal** checks [the signing contract](../../tests/runner/lean/ExpectedBlsSignStandard.lean) against [EthLib signExport](../../lean/Reference/BlsSign.lean). The public trace may depend on key validity. For the same public inputs and validity decision, the proof pairs the entire instruction and access trace across different keys.
+- Invalid keys take priority over short scratch. Both paths preserve scratch and the output. On success the signature occupies 96 bytes. The proof uses 8192 bytes plus the message length as sufficient capacity.
+- The caller provides aligned inputs, an accurate size header and exclusive output, scratch and stack. The loader supplies the checked code, signature DST, field constants and target features. Concurrent calls must respect those borrows. RISC-V assumes the [scalar Sail board](../../lean/Models/RISCV64SailBoard.lean) and two executable bytes past the compressed return.
+- The [bounds](../../lean/verification-scope.json) cover the parser, hash-to-point worker, scalar multiplication and compression. The stack footprints including callees are 2912 bytes on x86-64 with the return address, 3136 on ARM64 and 3232 on RISC-V.
+
+## Function does
 
 - Checks the secret key, then `scratch`.
 - Hashes the message to G2 with `crypto_bls_hash_to_g2` and the DST.

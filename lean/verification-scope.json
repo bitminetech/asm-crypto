@@ -32291,6 +32291,281 @@
       "crypto_bls_xmd"
     ]
   },
+  "bls_sign_equal": {
+    "proof_id": "equal",
+    "targets": {
+      "linux-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_bls_sign"
+        ],
+        "statement_modules": {
+          "crypto_bls_sign": "lean/Proofs/BlsSign/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_sign": "Crypto.BlsSign.ARM64.bls_sign.equal"
+        },
+        "stack_bytes": 3136,
+        "entry_steps": 23,
+        "suffix_steps": 227377351,
+        "exit_steps": 7,
+        "step_bound": "150 + (13 + (entry_steps + c.info.hash.plan.workerCost + suffix_steps + exit_steps)) + 2 + (7 + multiply_steps) + (7 + compress_steps) + 22",
+        "multiply_steps": 10108866,
+        "compress_steps": 239644
+      },
+      "linux-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_bls_sign"
+        ],
+        "statement_modules": {
+          "crypto_bls_sign": "lean/Proofs/BlsSign/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_bls_sign": "Crypto.BlsSign.X86_64.bls_sign.equal"
+        },
+        "stack_bytes": 2912,
+        "entry_steps": 21,
+        "suffix_steps": 360595591,
+        "exit_steps": 8,
+        "step_bound": "150 + (13 + (entry_steps + c.info.hash.plan.workerCost + suffix_steps + exit_steps)) + 2 + (7 + multiply_steps) + (7 + compress_steps) + 22",
+        "multiply_steps": 15326756,
+        "compress_steps": 513451
+      },
+      "linux-riscv64": {
+        "abi": "RV64GC LP64D",
+        "entries": [
+          "crypto_bls_sign"
+        ],
+        "statement_modules": {
+          "crypto_bls_sign": "lean/Proofs/BlsSign/RISCVEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_sign": "Crypto.BlsSign.RISCV64.bls_sign.equal"
+        },
+        "compressed_return_fetch_suffix_hex": "0100",
+        "stack_bytes": 3232,
+        "entry_steps": 31,
+        "suffix_steps": 521987561,
+        "exit_steps": 15,
+        "step_bound": "150 + (13 + (entry_steps + c.info.hash.plan.workerCost + suffix_steps + exit_steps)) + 2 + (7 + multiply_steps) + (7 + compress_steps) + 22",
+        "multiply_steps": 23270969,
+        "compress_steps": 519200
+      },
+      "windows-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_bls_sign"
+        ],
+        "statement_modules": {
+          "crypto_bls_sign": "lean/Proofs/BlsSign/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_sign": "Crypto.BlsSign.ARM64.bls_sign.equal"
+        },
+        "stack_bytes": 3136,
+        "entry_steps": 23,
+        "suffix_steps": 227377351,
+        "exit_steps": 7,
+        "step_bound": "150 + (13 + (entry_steps + c.info.hash.plan.workerCost + suffix_steps + exit_steps)) + 2 + (7 + multiply_steps) + (7 + compress_steps) + 22",
+        "multiply_steps": 10108866,
+        "compress_steps": 239644
+      },
+      "windows-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_bls_sign"
+        ],
+        "statement_modules": {
+          "crypto_bls_sign": "lean/Proofs/BlsSign/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_bls_sign": "Crypto.BlsSign.X86_64.bls_sign.equal"
+        },
+        "stack_bytes": 2912,
+        "entry_steps": 21,
+        "suffix_steps": 360595591,
+        "exit_steps": 8,
+        "step_bound": "150 + (13 + (entry_steps + c.info.hash.plan.workerCost + suffix_steps + exit_steps)) + 2 + (7 + multiply_steps) + (7 + compress_steps) + 22",
+        "multiply_steps": 15326756,
+        "compress_steps": 513451
+      },
+      "macos-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_bls_sign"
+        ],
+        "statement_modules": {
+          "crypto_bls_sign": "lean/Proofs/BlsSign/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_sign": "Crypto.BlsSign.ARM64.bls_sign.equal"
+        },
+        "stack_bytes": 3136,
+        "entry_steps": 23,
+        "suffix_steps": 227377351,
+        "exit_steps": 7,
+        "step_bound": "150 + (13 + (entry_steps + c.info.hash.plan.workerCost + suffix_steps + exit_steps)) + 2 + (7 + multiply_steps) + (7 + compress_steps) + 22",
+        "multiply_steps": 10108866,
+        "compress_steps": 239644
+      },
+      "macos-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_bls_sign"
+        ],
+        "statement_modules": {
+          "crypto_bls_sign": "lean/Proofs/BlsSign/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_bls_sign": "Crypto.BlsSign.X86_64.bls_sign.equal"
+        },
+        "stack_bytes": 2912,
+        "entry_steps": 21,
+        "suffix_steps": 360595591,
+        "exit_steps": 8,
+        "step_bound": "150 + (13 + (entry_steps + c.info.hash.plan.workerCost + suffix_steps + exit_steps)) + 2 + (7 + multiply_steps) + (7 + compress_steps) + 22",
+        "multiply_steps": 15326756,
+        "compress_steps": 513451
+      },
+      "linux-arm64-sha": {
+        "abi": "AAPCS64 accelerated",
+        "entries": [
+          "crypto_bls_sign"
+        ],
+        "statement_modules": {
+          "crypto_bls_sign": "lean/Proofs/BlsSign/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_sign": "Crypto.BlsSign.ARM64.bls_sign.equal"
+        },
+        "stack_bytes": 3136,
+        "entry_steps": 23,
+        "suffix_steps": 227377351,
+        "exit_steps": 7,
+        "step_bound": "150 + (13 + (entry_steps + c.info.hash.plan.workerCost + suffix_steps + exit_steps)) + 2 + (7 + multiply_steps) + (7 + compress_steps) + 22",
+        "multiply_steps": 10108866,
+        "compress_steps": 239644
+      },
+      "linux-x86_64-sha": {
+        "abi": "System V AMD64 accelerated",
+        "entries": [
+          "crypto_bls_sign"
+        ],
+        "statement_modules": {
+          "crypto_bls_sign": "lean/Proofs/BlsSign/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_bls_sign": "Crypto.BlsSign.X86_64.ADX.bls_sign.equal"
+        },
+        "stack_bytes": 2912,
+        "entry_steps": 21,
+        "suffix_steps": 274208731,
+        "exit_steps": 8,
+        "step_bound": "150 + (13 + (entry_steps + c.info.hash.plan.workerCost + suffix_steps + exit_steps)) + 2 + (7 + multiply_steps) + (7 + compress_steps) + 22",
+        "multiply_steps": 11051258,
+        "compress_steps": 513451
+      },
+      "windows-arm64-sha": {
+        "abi": "AAPCS64 accelerated",
+        "entries": [
+          "crypto_bls_sign"
+        ],
+        "statement_modules": {
+          "crypto_bls_sign": "lean/Proofs/BlsSign/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_sign": "Crypto.BlsSign.ARM64.bls_sign.equal"
+        },
+        "stack_bytes": 3136,
+        "entry_steps": 23,
+        "suffix_steps": 227377351,
+        "exit_steps": 7,
+        "step_bound": "150 + (13 + (entry_steps + c.info.hash.plan.workerCost + suffix_steps + exit_steps)) + 2 + (7 + multiply_steps) + (7 + compress_steps) + 22",
+        "multiply_steps": 10108866,
+        "compress_steps": 239644
+      },
+      "windows-x86_64-sha": {
+        "abi": "System V AMD64 accelerated",
+        "entries": [
+          "crypto_bls_sign"
+        ],
+        "statement_modules": {
+          "crypto_bls_sign": "lean/Proofs/BlsSign/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_bls_sign": "Crypto.BlsSign.X86_64.ADX.bls_sign.equal"
+        },
+        "stack_bytes": 2912,
+        "entry_steps": 21,
+        "suffix_steps": 274208731,
+        "exit_steps": 8,
+        "step_bound": "150 + (13 + (entry_steps + c.info.hash.plan.workerCost + suffix_steps + exit_steps)) + 2 + (7 + multiply_steps) + (7 + compress_steps) + 22",
+        "multiply_steps": 11051258,
+        "compress_steps": 513451
+      },
+      "macos-arm64-sha": {
+        "abi": "AAPCS64 accelerated",
+        "entries": [
+          "crypto_bls_sign"
+        ],
+        "statement_modules": {
+          "crypto_bls_sign": "lean/Proofs/BlsSign/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_sign": "Crypto.BlsSign.ARM64.bls_sign.equal"
+        },
+        "stack_bytes": 3136,
+        "entry_steps": 23,
+        "suffix_steps": 227377351,
+        "exit_steps": 7,
+        "step_bound": "150 + (13 + (entry_steps + c.info.hash.plan.workerCost + suffix_steps + exit_steps)) + 2 + (7 + multiply_steps) + (7 + compress_steps) + 22",
+        "multiply_steps": 10108866,
+        "compress_steps": 239644
+      },
+      "macos-x86_64-sha": {
+        "abi": "System V AMD64 accelerated",
+        "entries": [
+          "crypto_bls_sign"
+        ],
+        "statement_modules": {
+          "crypto_bls_sign": "lean/Proofs/BlsSign/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_bls_sign": "Crypto.BlsSign.X86_64.ADX.bls_sign.equal"
+        },
+        "stack_bytes": 2912,
+        "entry_steps": 21,
+        "suffix_steps": 274208731,
+        "exit_steps": 8,
+        "step_bound": "150 + (13 + (entry_steps + c.info.hash.plan.workerCost + suffix_steps + exit_steps)) + 2 + (7 + multiply_steps) + (7 + compress_steps) + 22",
+        "multiply_steps": 11051258,
+        "compress_steps": 513451
+      }
+    },
+    "expected_statement": "tests/runner/lean/ExpectedBlsSignStandard.lean",
+    "reference": {
+      "adapter": "lean/Reference/BlsSign.lean",
+      "upstream_entry": "EthLib.Cryptography.Bls.Exports.signExport",
+      "upstream_file": "EthLib/Cryptography/Exports/Bls.lean",
+      "ethlib_commit": "784bccaf1632af158cbe8fd7c056137cfd6c47b8"
+    },
+    "architecture_standard": {
+      "commit": "0db3e07f58a9ba89c5b6a46925b179de265ee7e8",
+      "sections": [
+        6,
+        8,
+        10
+      ]
+    },
+    "runtime_binding": "The caller supplies an aligned 32-byte secret key, a public message byte list in the XMD domain, an accurate scratch size header, an independent 96-byte signature output and the stated stack including all callees and the x86-64 return slot. Only key validity is public. Invalid keys take precedence over short scratch. Valid keys require 8192 + message length for guaranteed capacity. The loader supplies the signature DST and code, constants, executable extents and features for all callees. The caller protects shared inputs and grants exclusive scratch, output and stack. Environments respect the borrow and platform schedules.",
+    "callees": [
+      "crypto_bls_secret_key",
+      "crypto_bls_hash_to_g2_point",
+      "crypto_bls_g2_mul",
+      "crypto_bls_g2_compress"
+    ]
+  },
   "bls_hash_to_g2_equal": {
     "proof_id": "equal",
     "targets": {
