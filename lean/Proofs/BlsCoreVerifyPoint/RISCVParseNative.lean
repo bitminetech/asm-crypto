@@ -62,6 +62,7 @@ structure ParseRun (base : Addr) (s : CPU) (e : List (List Access)) (t : CPU) : 
   run : Walk (proofView base s) e (view (scope base s) t)
   stable : BlsG2Uncompress.RISCV64.Stable s t
   frame : ∀ p, ¬(scope base s).exclusive p → t.mem.cells p = s.mem.cells p
+  fixed : BlsG2Uncompress.RISCV64.Fixed s t
 
 structure ParseAnswer (s t : CPU) : Prop where
   returned : ReturnedTo s t
@@ -77,7 +78,7 @@ theorem parse_full (c : Invocation base) {e : List (List Access)}
     (path : Walk (proofView base c.cpu) e s) (h : SerialDone (proofView base c.cpu) s) :
     ∃ t, ParseRun base c.cpu e t ∧ ParseAnswer c.cpu t := by
   obtain ⟨raw,seen,stable,frame⟩ := restore_walk (sc := scope base c.cpu) path (full := c.cpu) rfl
-  exact ⟨raw,⟨seen ▸ path,stable,frame⟩,parse_answer c (transport c h seen (.refl _ _) frame)⟩
+  exact ⟨raw,⟨seen ▸ path,stable,frame,by rw [seen] at h;exact h.fixed⟩,parse_answer c (transport c h seen (.refl _ _) frame)⟩
 
 theorem parser_native (x y : Invocation base) (same : PairedInput x.cpu y.cpu) :
     ∃ e u v, e.length ≤ instructionBound ∧ ParseRun base x.cpu e u ∧ ParseRun base y.cpu e v ∧

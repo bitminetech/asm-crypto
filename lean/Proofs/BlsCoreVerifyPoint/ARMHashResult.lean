@@ -66,10 +66,11 @@ theorem hash_pair (p : Entry l msg dst base a) (q : Entry l msg dst base b)
     (left : HashSite l msg dst (hashBase base) g s) (rightSite : HashSite l msg dst (hashBase base) g t) :
     ∃ e u v, List.length e ≤ hashCost g ∧
       Crypto.BlsHashToG2Point.ARM64.Stages.Serial (hashBase base) g msg dst s e u ∧ Crypto.BlsHashToG2Point.ARM64.Stages.Serial (hashBase base) g msg dst t e v ∧
+      Crypto.BlsHashToG2Point.ARM64.Stages.Outcome l.hash ctx s u ∧ Crypto.BlsHashToG2Point.ARM64.Stages.Outcome l.hash ctx t v ∧
       Hashed l msg base a u ∧ Hashed l msg base b v := by
   obtain ⟨u,v,e,n,x,y,i,k,hx,hy⟩ := serial_exact (h.initial p left) (j.initial q rightSite)
     (h.arrived.landing.link.trans j.arrived.landing.link.symm)
-  exact ⟨e,u,v,n,x,y,h.finish p i hx,j.finish q k hy⟩
+  exact ⟨e,u,v,n,x,y,i,k,h.finish p i hx,j.finish q k hy⟩
 
 #print axioms hash_returns
 #print axioms HashInput.finish

@@ -53,6 +53,8 @@ theorem Entry.pairing (p : Entry l msg dst base hasADX auth a) (q : Entry l msg 
       LinkedReplay (profileWrapperFamily hasADX base) auth s front (entered hasADX .pair s) ∧ LinkedReplay (profileWrapperFamily hasADX base) auth t front (entered hasADX .pair t) ∧
       Path (entered hasADX .pair s) auth (entered hasADX .pair s) body u ∧
       Path (entered hasADX .pair t) auth (entered hasADX .pair t) body v ∧
+      Crypto.BlsPairingCheck.X86_64.Outcome (entered hasADX .pair s) u (packet l (memory s)) ∧
+      Crypto.BlsPairingCheck.X86_64.Outcome (entered hasADX .pair t) v (packet l (memory s)) ∧
       AtExit l msg base a u ∧ AtExit l msg base b v := by
   obtain ⟨front,n,i,j⟩ := x.progress.jump_pair p q .pair y.progress same
   have other := y.data
@@ -64,7 +66,7 @@ theorem Entry.pairing (p : Entry l msg dst base hasADX auth a) (q : Entry l msg 
   obtain ⟨u,v,body,k,r,w,o,z⟩ := Crypto.BlsPairingCheck.X86_64.serial (lft.begin p left)
     (rgt.begin q rightSite) (lft.same rgt same) (lft.inputs left) (rgt.inputs rightSite)
   rw [lft.buffers_eq] at k
-  exact ⟨front,body,u,v,n,k,i,j,r,w,lft.finish p r o,rgt.finish q w z⟩
+  exact ⟨front,body,u,v,n,k,i,j,r,w,o,z,lft.finish p r o,rgt.finish q w z⟩
 
 #print axioms Entry.pairing
 

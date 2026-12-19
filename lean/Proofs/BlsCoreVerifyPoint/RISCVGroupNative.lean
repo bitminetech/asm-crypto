@@ -50,6 +50,7 @@ structure GroupRun (base : Addr) (s : CPU) (e : List (List Access)) (t : CPU) : 
   run : ∃ (ctx : Ambient (scopeAt s)) (m n : Machine) (out : CPU),
     ScalarBoard m ∧ StateAgrees m s ∧ Retired s ctx 0 m s s e n t out
   frame : ∀ p, ¬(scopeAt s).exclusive p → t.mem.cells p = s.mem.cells p
+  platform : BlsG2InSubgroup.RISCV64.Platform s t
 
 theorem group_native (c d : Resources base) (x : c.Environment) (y : d.Environment)
     (same : Same c.cpu d.cpu) :
@@ -58,8 +59,8 @@ theorem group_native (c d : Resources base) (x : c.Environment) (y : d.Environme
   obtain ⟨_,_,_,n,l,r⟩ := native_pair x y same
   obtain ⟨_,_,left⟩ := l.history
   obtain ⟨_,_,right⟩ := r.history
-  exact ⟨_,_,_,n,⟨c.pc,⟨_,_,_,_,x.board,x.state,left⟩,l.frame⟩,
-    ⟨d.pc,⟨_,_,_,_,y.board,y.state,right⟩,r.frame⟩,
+  exact ⟨_,_,_,n,⟨c.pc,⟨_,_,_,_,x.board,x.state,left⟩,l.frame,l.platform⟩,
+    ⟨d.pc,⟨_,_,_,_,y.board,y.state,right⟩,r.frame,r.platform⟩,
     ⟨⟨l.caller.pc,l.caller.sp,l.caller.saved 2,l.caller.saved 3,l.caller.saved 4,l.caller.saved 5,l.caller.saved 6⟩,l.value⟩,
     ⟨⟨r.caller.pc,r.caller.sp,r.caller.saved 2,r.caller.saved 3,r.caller.saved 4,r.caller.saved 5,r.caller.saved 6⟩,r.value⟩⟩
 

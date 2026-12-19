@@ -70,12 +70,14 @@ theorem Entry.hash (p : Entry l msg dst base a) (q : Entry l msg dst base b)
       Crypto.BlsHashToG2Point.RISCV64.Stages.Serial (hashBase base) sc g msg dst (entered .hash base s) body sa ∧
       Crypto.BlsHashToG2Point.RISCV64.Stages.Serial (hashBase base) sc g msg dst (entered .hash base t) body sb ∧
       Replay base sa back u ∧ Replay base sb back v ∧
+      Crypto.BlsHashToG2Point.RISCV64.Stages.Outcome l.hash (entered .hash base s) sa ∧
+      Crypto.BlsHashToG2Point.RISCV64.Stages.Outcome l.hash (entered .hash base t) sb ∧
       AfterHash l msg base a u (hashOK l) ∧ AfterHash l msg base b v (hashOK l) := by
   obtain ⟨front,n,i,j⟩ := x.progress.jump_pair p q .hash y.progress same
-  obtain ⟨body,sa,sb,m,lft,rgt,r,w⟩ := hash_pair p q (x.arrive p) (y.arrive q) left rightSite ram
+  obtain ⟨body,sa,sb,m,lft,rgt,ox,oy,r,w⟩ := hash_pair p q (x.arrive p) (y.arrive q) left rightSite ram
   obtain ⟨back,u,v,k,one,two,a₁,b₁⟩ := route_paired p q true (hashOK l) r.progress w.progress
     r.code w.code
-  exact ⟨front,body,back,sa,sb,u,v,n,m,k,i,j,lft,rgt,one,two,r.after a₁ r.code,w.after b₁ w.code⟩
+  exact ⟨front,body,back,sa,sb,u,v,n,m,k,i,j,lft,rgt,one,two,ox,oy,r.after a₁ r.code,w.after b₁ w.code⟩
 
 #print axioms Hashed.code
 #print axioms Hashed.after

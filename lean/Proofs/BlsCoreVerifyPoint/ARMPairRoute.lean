@@ -46,6 +46,8 @@ theorem Entry.pairing (p : Entry l msg dst base a) (q : Entry l msg dst base b)
       LinkedExecution (imageAt base) s front (entered .pair s) ∧ LinkedExecution (imageAt base) t front (entered .pair t) ∧
       Path (entered .pair s).pc (entered .pair s) body u ∧
       Path (entered .pair t).pc (entered .pair t) body v ∧
+      Crypto.BlsPairingCheck.ARM64.Outcome (entered .pair s) u (packet l (memory s)) ∧
+      Crypto.BlsPairingCheck.ARM64.Outcome (entered .pair t) v (packet l (memory s)) ∧
       AtExit l msg base a u ∧ AtExit l msg base b v := by
   obtain ⟨front,n,i,j⟩ := x.progress.jump_pair p q .pair y.progress same
   have other := y.data
@@ -57,7 +59,7 @@ theorem Entry.pairing (p : Entry l msg dst base a) (q : Entry l msg dst base b)
   obtain ⟨u,v,body,k,r,w,o,z⟩ := Crypto.BlsPairingCheck.ARM64.serial (lft.begin p left)
     (rgt.begin q rightSite) (lft.same rgt same) (lft.inputs left) (rgt.inputs rightSite)
   rw [lft.buffers_eq] at k
-  exact ⟨front,body,u,v,n,k,i,j,r,w,lft.finish p r o,rgt.finish q w z⟩
+  exact ⟨front,body,u,v,n,k,i,j,r,w,o,z,lft.finish p r o,rgt.finish q w z⟩
 
 #print axioms Entry.pairing
 

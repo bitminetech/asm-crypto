@@ -69,12 +69,14 @@ theorem Entry.hash (p : Entry l msg dst base a) (q : Entry l msg dst base b)
       Crypto.BlsHashToG2Point.ARM64.Stages.Serial (hashBase base) g msg dst (entered .hash s) body sa ∧
       Crypto.BlsHashToG2Point.ARM64.Stages.Serial (hashBase base) g msg dst (entered .hash t) body sb ∧
       LinkedExecution (imageAt base) sa back u ∧ LinkedExecution (imageAt base) sb back v ∧
+      Crypto.BlsHashToG2Point.ARM64.Stages.Outcome l.hash ctx (entered .hash s) sa ∧
+      Crypto.BlsHashToG2Point.ARM64.Stages.Outcome l.hash ctx (entered .hash t) sb ∧
       AfterHash l msg base a u (hashOK l) ∧ AfterHash l msg base b v (hashOK l) := by
   obtain ⟨front,n,i,j⟩ := x.progress.jump_pair p q .hash y.progress same
-  obtain ⟨body,sa,sb,m,lft,rgt,r,w⟩ := hash_pair p q (x.arrive p) (y.arrive q) left rightSite
+  obtain ⟨body,sa,sb,m,lft,rgt,ox,oy,r,w⟩ := hash_pair p q (x.arrive p) (y.arrive q) left rightSite
   obtain ⟨back,u,v,k,one,two,a₁,b₁⟩ := route_paired p q true (hashOK l) r.progress w.progress
     r.code w.code same
-  exact ⟨front,body,back,sa,sb,u,v,n,m,k,i,j,lft,rgt,one,two,r.after a₁ r.code,w.after b₁ w.code⟩
+  exact ⟨front,body,back,sa,sb,u,v,n,m,k,i,j,lft,rgt,one,two,ox,oy,r.after a₁ r.code,w.after b₁ w.code⟩
 
 #print axioms Hashed.code
 #print axioms Hashed.after

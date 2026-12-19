@@ -54,6 +54,7 @@ structure GroupRun (base : Address) (s : State) (e : List InstructionObservation
   run : Crypto.BlsG2InSubgroup.ARM64.LinkedExecution base s e t
   owned : ∀ x ∈ e, CallAccess (scopeAt base s) (observedAccessEvent x)
   frame : ∀ p, ¬(scopeAt base s).exclusive p → t.mem.cells p = s.mem.cells p
+  platform : BlsG2MulNegX.ARM64.Platform s t
 
 theorem restore_group (c : Resources base) {small : State} {e : List InstructionObservation}
     (h : Complete (clipped c) small e) :
@@ -66,7 +67,7 @@ theorem restore_group (c : Resources base) {small : State} {e : List Instruction
     rw [last,seen] at expected
     simpa only [inputPoint,loc,read_view,view_mem,view_reg,view_sp,restricted_read64] using expected
   rw [last] at h
-  exact ⟨out,⟨path,rights,frame⟩,⟨⟨h.caller.returns,h.caller.stack,h.caller.saved 2,h.caller.saved 3,h.caller.saved 4,h.caller.saved 5,h.caller.saved 6,
+  exact ⟨out,⟨path,rights,frame,⟨h.platform.regs,h.platform.vectors,h.platform.fpsr,h.platform.threadPointer⟩⟩,⟨⟨h.caller.returns,h.caller.stack,h.caller.saved 2,h.caller.saved 3,h.caller.saved 4,h.caller.saved 5,h.caller.saved 6,
     h.caller.live⟩,value⟩⟩
 
 theorem group_native (c d : Resources base) (same : Same c.cpu d.cpu) :
