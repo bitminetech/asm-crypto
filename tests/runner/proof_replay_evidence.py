@@ -623,6 +623,12 @@ RECIPES = {
         "tests/runner/lean/BlsExpandMessageXmdVectors.lean",
         "tests/runner/lean/CheckBlsExpandMessageXmd.lean",
     ),
+    "bls-pairing-check": (
+        "Proofs.BlsPairingCheckEqual",
+        "tests/runner/lean/ExpectedBlsPairingCheckStandard.lean",
+        "tests/runner/lean/BlsPairingCheckVectors.lean",
+        "tests/runner/lean/CheckBlsPairingCheck.lean",
+    ),
     "bls-miller-loop": (
         "Proofs.BlsMillerLoopEqual",
         "tests/runner/lean/ExpectedBlsMillerLoopStandard.lean",

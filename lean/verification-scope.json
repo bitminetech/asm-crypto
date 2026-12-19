@@ -32291,6 +32291,322 @@
       "crypto_bls_xmd"
     ]
   },
+  "bls_pairing_check_equal": {
+    "proof_id": "equal",
+    "targets": {
+      "linux-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_bls_pairing_check"
+        ],
+        "statement_modules": {
+          "crypto_bls_pairing_check": "lean/Proofs/BlsPairingCheck/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_pairing_check": "Crypto.BlsPairingCheck.ARM64.bls_pairing_check.equal"
+        },
+        "stack_bytes": 3856,
+        "step_bound": "entry_steps + (one_steps + (dispatch_steps + (row_steps * count + final_steps) + compare_steps + publish_steps)) + exit_steps",
+        "entry_steps": 13,
+        "one_steps": 43,
+        "dispatch_steps": 6,
+        "row_steps": 26796852,
+        "final_steps": 12915161,
+        "compare_steps": 392,
+        "publish_steps": 3,
+        "exit_steps": 7
+      },
+      "linux-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_bls_pairing_check"
+        ],
+        "statement_modules": {
+          "crypto_bls_pairing_check": "lean/Proofs/BlsPairingCheck/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_bls_pairing_check": "Crypto.BlsPairingCheck.X86_64.bls_pairing_check.equal"
+        },
+        "stack_bytes": 3696,
+        "step_bound": "entry_steps + (one_steps + (dispatch_steps + (row_steps * count + final_steps) + compare_steps + publish_steps)) + exit_steps",
+        "entry_steps": 13,
+        "one_steps": 148,
+        "dispatch_steps": 6,
+        "row_steps": 43832657,
+        "final_steps": 21137883,
+        "compare_steps": 392,
+        "publish_steps": 3,
+        "exit_steps": 8
+      },
+      "linux-riscv64": {
+        "abi": "RV64GC LP64D",
+        "entries": [
+          "crypto_bls_pairing_check"
+        ],
+        "statement_modules": {
+          "crypto_bls_pairing_check": "lean/Proofs/BlsPairingCheck/RISCVEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_pairing_check": "Crypto.BlsPairingCheck.RISCV64.bls_pairing_check.equal"
+        },
+        "compressed_return_fetch_suffix_hex": "0000",
+        "stack_bytes": 3952,
+        "step_bound": "entry_steps + (one_steps + (dispatch_steps + (row_steps * count + final_steps) + compare_steps + publish_steps)) + exit_steps",
+        "entry_steps": 20,
+        "one_steps": 307,
+        "dispatch_steps": 6,
+        "row_steps": 65359268,
+        "final_steps": 33713204,
+        "compare_steps": 392,
+        "publish_steps": 3,
+        "exit_steps": 15
+      },
+      "windows-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_bls_pairing_check"
+        ],
+        "statement_modules": {
+          "crypto_bls_pairing_check": "lean/Proofs/BlsPairingCheck/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_pairing_check": "Crypto.BlsPairingCheck.ARM64.bls_pairing_check.equal"
+        },
+        "stack_bytes": 3856,
+        "step_bound": "entry_steps + (one_steps + (dispatch_steps + (row_steps * count + final_steps) + compare_steps + publish_steps)) + exit_steps",
+        "entry_steps": 13,
+        "one_steps": 43,
+        "dispatch_steps": 6,
+        "row_steps": 26796852,
+        "final_steps": 12915161,
+        "compare_steps": 392,
+        "publish_steps": 3,
+        "exit_steps": 7
+      },
+      "windows-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_bls_pairing_check"
+        ],
+        "statement_modules": {
+          "crypto_bls_pairing_check": "lean/Proofs/BlsPairingCheck/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_bls_pairing_check": "Crypto.BlsPairingCheck.X86_64.bls_pairing_check.equal"
+        },
+        "stack_bytes": 3696,
+        "step_bound": "entry_steps + (one_steps + (dispatch_steps + (row_steps * count + final_steps) + compare_steps + publish_steps)) + exit_steps",
+        "entry_steps": 13,
+        "one_steps": 148,
+        "dispatch_steps": 6,
+        "row_steps": 43832657,
+        "final_steps": 21137883,
+        "compare_steps": 392,
+        "publish_steps": 3,
+        "exit_steps": 8
+      },
+      "macos-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_bls_pairing_check"
+        ],
+        "statement_modules": {
+          "crypto_bls_pairing_check": "lean/Proofs/BlsPairingCheck/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_pairing_check": "Crypto.BlsPairingCheck.ARM64.bls_pairing_check.equal"
+        },
+        "stack_bytes": 3856,
+        "step_bound": "entry_steps + (one_steps + (dispatch_steps + (row_steps * count + final_steps) + compare_steps + publish_steps)) + exit_steps",
+        "entry_steps": 13,
+        "one_steps": 43,
+        "dispatch_steps": 6,
+        "row_steps": 26796852,
+        "final_steps": 12915161,
+        "compare_steps": 392,
+        "publish_steps": 3,
+        "exit_steps": 7
+      },
+      "macos-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_bls_pairing_check"
+        ],
+        "statement_modules": {
+          "crypto_bls_pairing_check": "lean/Proofs/BlsPairingCheck/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_bls_pairing_check": "Crypto.BlsPairingCheck.X86_64.bls_pairing_check.equal"
+        },
+        "stack_bytes": 3696,
+        "step_bound": "entry_steps + (one_steps + (dispatch_steps + (row_steps * count + final_steps) + compare_steps + publish_steps)) + exit_steps",
+        "entry_steps": 13,
+        "one_steps": 148,
+        "dispatch_steps": 6,
+        "row_steps": 43832657,
+        "final_steps": 21137883,
+        "compare_steps": 392,
+        "publish_steps": 3,
+        "exit_steps": 8
+      },
+      "linux-arm64-sha": {
+        "abi": "AAPCS64 accelerated",
+        "entries": [
+          "crypto_bls_pairing_check"
+        ],
+        "statement_modules": {
+          "crypto_bls_pairing_check": "lean/Proofs/BlsPairingCheck/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_pairing_check": "Crypto.BlsPairingCheck.ARM64.bls_pairing_check.equal"
+        },
+        "stack_bytes": 3856,
+        "step_bound": "entry_steps + (one_steps + (dispatch_steps + (row_steps * count + final_steps) + compare_steps + publish_steps)) + exit_steps",
+        "entry_steps": 13,
+        "one_steps": 43,
+        "dispatch_steps": 6,
+        "row_steps": 26796852,
+        "final_steps": 12915161,
+        "compare_steps": 392,
+        "publish_steps": 3,
+        "exit_steps": 7
+      },
+      "linux-x86_64-sha": {
+        "abi": "System V AMD64 accelerated",
+        "entries": [
+          "crypto_bls_pairing_check"
+        ],
+        "statement_modules": {
+          "crypto_bls_pairing_check": "lean/Proofs/BlsPairingCheck/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_bls_pairing_check": "Crypto.BlsPairingCheck.X86_64.ADX.bls_pairing_check.equal"
+        },
+        "stack_bytes": 3696,
+        "step_bound": "entry_steps + (one_steps + (dispatch_steps + (row_steps * count + final_steps) + compare_steps + publish_steps)) + exit_steps",
+        "entry_steps": 13,
+        "one_steps": 148,
+        "dispatch_steps": 6,
+        "row_steps": 31564715,
+        "final_steps": 15986817,
+        "compare_steps": 392,
+        "publish_steps": 3,
+        "exit_steps": 8
+      },
+      "windows-arm64-sha": {
+        "abi": "AAPCS64 accelerated",
+        "entries": [
+          "crypto_bls_pairing_check"
+        ],
+        "statement_modules": {
+          "crypto_bls_pairing_check": "lean/Proofs/BlsPairingCheck/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_pairing_check": "Crypto.BlsPairingCheck.ARM64.bls_pairing_check.equal"
+        },
+        "stack_bytes": 3856,
+        "step_bound": "entry_steps + (one_steps + (dispatch_steps + (row_steps * count + final_steps) + compare_steps + publish_steps)) + exit_steps",
+        "entry_steps": 13,
+        "one_steps": 43,
+        "dispatch_steps": 6,
+        "row_steps": 26796852,
+        "final_steps": 12915161,
+        "compare_steps": 392,
+        "publish_steps": 3,
+        "exit_steps": 7
+      },
+      "windows-x86_64-sha": {
+        "abi": "System V AMD64 accelerated",
+        "entries": [
+          "crypto_bls_pairing_check"
+        ],
+        "statement_modules": {
+          "crypto_bls_pairing_check": "lean/Proofs/BlsPairingCheck/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_bls_pairing_check": "Crypto.BlsPairingCheck.X86_64.ADX.bls_pairing_check.equal"
+        },
+        "stack_bytes": 3696,
+        "step_bound": "entry_steps + (one_steps + (dispatch_steps + (row_steps * count + final_steps) + compare_steps + publish_steps)) + exit_steps",
+        "entry_steps": 13,
+        "one_steps": 148,
+        "dispatch_steps": 6,
+        "row_steps": 31564715,
+        "final_steps": 15986817,
+        "compare_steps": 392,
+        "publish_steps": 3,
+        "exit_steps": 8
+      },
+      "macos-arm64-sha": {
+        "abi": "AAPCS64 accelerated",
+        "entries": [
+          "crypto_bls_pairing_check"
+        ],
+        "statement_modules": {
+          "crypto_bls_pairing_check": "lean/Proofs/BlsPairingCheck/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_pairing_check": "Crypto.BlsPairingCheck.ARM64.bls_pairing_check.equal"
+        },
+        "stack_bytes": 3856,
+        "step_bound": "entry_steps + (one_steps + (dispatch_steps + (row_steps * count + final_steps) + compare_steps + publish_steps)) + exit_steps",
+        "entry_steps": 13,
+        "one_steps": 43,
+        "dispatch_steps": 6,
+        "row_steps": 26796852,
+        "final_steps": 12915161,
+        "compare_steps": 392,
+        "publish_steps": 3,
+        "exit_steps": 7
+      },
+      "macos-x86_64-sha": {
+        "abi": "System V AMD64 accelerated",
+        "entries": [
+          "crypto_bls_pairing_check"
+        ],
+        "statement_modules": {
+          "crypto_bls_pairing_check": "lean/Proofs/BlsPairingCheck/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_bls_pairing_check": "Crypto.BlsPairingCheck.X86_64.ADX.bls_pairing_check.equal"
+        },
+        "stack_bytes": 3696,
+        "step_bound": "entry_steps + (one_steps + (dispatch_steps + (row_steps * count + final_steps) + compare_steps + publish_steps)) + exit_steps",
+        "entry_steps": 13,
+        "one_steps": 148,
+        "dispatch_steps": 6,
+        "row_steps": 31564715,
+        "final_steps": 15986817,
+        "compare_steps": 392,
+        "publish_steps": 3,
+        "exit_steps": 8
+      }
+    },
+    "expected_statement": "tests/runner/lean/ExpectedBlsPairingCheckStandard.lean",
+    "reference": {
+      "adapter": "lean/Reference/BlsPairingCheck.lean",
+      "upstream_entry": "EthLib.Cryptography.Bls.pairingCheck",
+      "upstream_file": "EthLib/Cryptography/Bls/Pairing.lean",
+      "ethlib_commit": "784bccaf1632af158cbe8fd7c056137cfd6c47b8"
+    },
+    "architecture_standard": {
+      "commit": "0db3e07f58a9ba89c5b6a46925b179de265ee7e8",
+      "sections": [
+        6,
+        8,
+        10
+      ]
+    },
+    "runtime_binding": "The caller provides disjoint, eight-byte aligned public PairList input, 4608-byte exclusive workspace, eight-byte exclusive result and the native stack. All public Jacobian coordinates use reduced Montgomery representations. The input stays shared, including infinity records. The x86 return slot is shared and included in the stack budget. The loader supplies the bound instructions, Montgomery one, callee constants and target features. Environments obey the borrowed schedule, ARM64 FPCR frame and RV64 scalar Sail board conditions.",
+    "callees": [
+      "crypto_bls_g2_affine",
+      "crypto_bls_g1_affine",
+      "crypto_bls_miller_loop",
+      "crypto_bls_fp12_conjugate",
+      "crypto_bls_fp12_mul",
+      "crypto_bls_final_exponentiation"
+    ]
+  },
   "bls_miller_loop_equal": {
     "proof_id": "equal",
     "targets": {
