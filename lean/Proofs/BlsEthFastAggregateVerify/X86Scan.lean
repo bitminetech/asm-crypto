@@ -11,14 +11,14 @@ open X86
 open Crypto.ChaCha20.X86_64 (execute fromReg)
 open Crypto.X86_64 (byteView byteView_read byteView_read64)
 
-private def firstBytes : List Instr :=
+def firstBytes : List Instr :=
   [⟨.movx .zero .d .b .rax (.mem (fromReg .rdx 1)), 4⟩,
    ⟨.movx .zero .d .w .rcx (.mem (fromReg .rdx 2)), 4⟩,
    ⟨.bin .or .q (.reg .rax) (.reg .rcx), 3⟩,
    ⟨.mov .d (.reg .rcx) (.mem (fromReg .rdx 4)), 3⟩,
    ⟨.bin .or .q (.reg .rax) (.reg .rcx), 3⟩]
 
-private def foldWord (offset : Nat) : Instr :=
+def foldWord (offset : Nat) : Instr :=
   ⟨.bin .or .q (.reg .rax) (.mem (fromReg .rdx (BitVec.ofNat 64 offset))), 4⟩
 
 def tailScan : List Instr := firstBytes ++ [8, 16, 24, 32, 40, 48, 56, 64, 72, 80, 88].map foldWord
@@ -58,7 +58,7 @@ private theorem read_word (m : Mem) (p : Val) :
   simpa [Mem.readSize, Size.bytes, Mem.readN, Arm64.Memory.read32, BitVec.add_assoc]
     using combine (m.read p) (m.read (p + 1)) (m.read (p + 2)) (m.read (p + 3))
 
-private theorem or_reg_effect (s : Cpu) (live : s.ms = none) :
+theorem or_reg_effect (s : Cpu) (live : s.ms = none) :
     step ⟨.bin .or .q (.reg .rax) (.reg .rcx), 3⟩ s =
       let v := s.regs.get .rax ||| s.regs.get .rcx
       { s with
@@ -69,7 +69,7 @@ private theorem or_reg_effect (s : Cpu) (live : s.ms = none) :
   rw [step_or_reg_reg _ _ _ live]
   simp [Cpu.getReg, Value.trunc_q, Value.writeView_q]
 
-private theorem load_word_effect (s : Cpu) (live : s.ms = none) :
+theorem load_word_effect (s : Cpu) (live : s.ms = none) :
     step ⟨.mov .d (.reg .rcx) (.mem (fromReg .rdx 4)), 3⟩ s =
       { s with
         regs := s.regs.set .rcx (((byteView s.mem).read32 (s.regs.get .rdx + 4)).zeroExtend 64)
@@ -80,7 +80,7 @@ private theorem load_word_effect (s : Cpu) (live : s.ms = none) :
     zero_extend_low_mask (k := 32) word (by decide) (by decide)
   rw [mask]
 
-private theorem or_mem_effect (s : Cpu) (offset : Nat) (live : s.ms = none) :
+theorem or_mem_effect (s : Cpu) (offset : Nat) (live : s.ms = none) :
     step (foldWord offset) s =
       let v := s.regs.get .rax ||| s.mem.readSize .q (s.regs.get .rdx + BitVec.ofNat 64 offset)
       { s with
@@ -123,6 +123,9 @@ theorem scan_tail (s : Cpu) (live : s.ms = none) : Scanned s (execute tailScan s
   rw [mask8, mask16]
   rfl
 
+#print axioms or_reg_effect
+#print axioms load_word_effect
+#print axioms or_mem_effect
 #print axioms tail_scan_code
 #print axioms zero_extend_low_mask
 #print axioms scan_tail
