@@ -29,13 +29,19 @@ def oneWidth (acc : Bool) : Word := if acc then 54#64 else 54#64
 def oneMemory (acc : Bool) (m : Arm64.Memory) (dst src : Word) :=
   writeWords (copyWords m dst src 6) (dst + 48#64) (fun _ => 0#64) (clearCount acc)
 
+def LimbProgress (acc : Bool) (s : Crypto.RISCV64.CPU) :=
+  ∃ m, SeedBlock s (limbStage acc s) (limbWidth acc + 18#64) m
+
+def RowProgress (s : Crypto.RISCV64.CPU) :=
+  (∃ m, SeedBlock s (xyStage s) 26#64 m) ∧ LimbProgress false (xyStage s)
+
 theorem one_path {start : CPU} {s : Crypto.RISCV64.CPU} (acc : Bool)
     (loaded : Placed start s) (pc : s.pc = start.pc + BitVec.ofNat 64 (oneSite acc))
     (a : OneAccess (fun p => s.mem.canRead p 1 = true) (fun p => s.mem.canWrite p 1 = true)
       (seedDest acc s) (poolAddr start.pc) (clearCount acc))
     (aligned : (seedDest acc s).toNat % 8 = 0) (source : (poolAddr start.pc).toNat % 8 = 0) :
     LinkedReplay start.pc s (oneEvents acc s) (oneStage acc s) ∧
-    SeedBlock s (oneStage acc s) (oneWidth acc)
+    LimbProgress acc s ∧ SeedBlock s (oneStage acc s) (oneWidth acc)
       (oneMemory acc (memory s) (seedDest acc s) (poolAddr start.pc)) := by
   obtain ⟨front,h⟩ := limb_path acc loaded pc a.first aligned source
   have next : (limbStage acc s).pc = start.pc + BitVec.ofNat 64 (clearSite acc) := by
@@ -55,7 +61,7 @@ theorem one_path {start : CPU} {s : Crypto.RISCV64.CPU} (acc : Bool)
     (by rw [dest];exact aligned_plus aligned (by decide : 48 % 8 = 0))
   have out := h.thenBlock g
   rw [dest,h.mem] at out
-  refine ⟨front.append back,?_⟩
+  refine ⟨front.append back,⟨_,h⟩,?_⟩
   cases acc <;> exact out
 
 def rowStage (s : Crypto.RISCV64.CPU) := oneStage false (xyStage s)
@@ -72,7 +78,7 @@ theorem seed_row
     (state : Seeded b xs (memory s) i)
     (aligned : Aligned b) (source : (poolAddr start.pc).toNat % 8 = 0) :
     LinkedReplay start.pc s (rowEvents s) (rowStage s) ∧
-    SeedBlock s (rowStage s) 80#64 (seedMemory (memory s) (b.row i) (poolAddr start.pc)) ∧
+    RowProgress s ∧ SeedBlock s (rowStage s) 80#64 (seedMemory (memory s) (b.row i) (poolAddr start.pc)) ∧
     Impact b k (memory s) (memory (rowStage s)) ∧ Seeded b xs (memory (rowStage s)) (i+1) := by
   obtain ⟨front,h⟩ := xy_path loaded pc (by rw [row];exact access.xy idx)
     (by rw [row];exact aligned.state i) (by rw [row];exact aligned.row i)
@@ -96,13 +102,13 @@ theorem seed_row
       change (memory (xyStage s)).canWrite p 1 = true
       rw [h.mem,copyWords,writeWords_canWrite]
       first | exact init.first.writes p hit | exact init.clear p hit
-  obtain ⟨back,g⟩ := one_path false (front.keeps_placement loaded) next rights
+  obtain ⟨back,prog,g⟩ := one_path false (front.keeps_placement loaded) next rights
     (by rw [dest];exact aligned_plus (aligned.row i) (by decide : 480 % 8 = 0)) source
   have out := h.thenBlock g
   rw [dest,h.mem,row] at out
   have result : SeedBlock s (rowStage s) 80#64
       (seedMemory (memory s) (b.row i) (poolAddr start.pc)) := out
-  refine ⟨front.append back,result,?_⟩
+  refine ⟨front.append back,⟨⟨_,h⟩,prog⟩,result,?_⟩
   rw [result.mem]
   exact ⟨seed_impact access.frame fits idx,state.step access.frame.buffers idx pool⟩
 
@@ -115,16 +121,16 @@ theorem seed_acc
     (state : Seeded b xs (memory s) b.count)
     (aligned : Aligned b) (source : (poolAddr start.pc).toNat % 8 = 0) :
     LinkedReplay start.pc s (oneEvents true s) (oneStage true s) ∧
-    SeedBlock s (oneStage true s) (oneWidth true) (initializeOne (memory s) b.f (poolAddr start.pc)) ∧
+    LimbProgress true s ∧ SeedBlock s (oneStage true s) (oneWidth true) (initializeOne (memory s) b.f (poolAddr start.pc)) ∧
     Impact b k (memory s) (memory (oneStage true s)) ∧
     Holds b (memory (oneStage true s)) (BlsMillerLoop.start xs) := by
   have dest : seedDest true s = b.f := dst
-  obtain ⟨trace,g⟩ := one_path true loaded pc (by rw [dest];exact access.initial pool rd)
+  obtain ⟨trace,prog,g⟩ := one_path true loaded pc (by rw [dest];exact access.initial pool rd)
     (by rw [dest];exact aligned.acc) source
   rw [dest] at g
   have result : SeedBlock s (oneStage true s) (oneWidth true)
       (initializeOne (memory s) b.f (poolAddr start.pc)) := g
-  refine ⟨trace,result,?_⟩
+  refine ⟨trace,prog,result,?_⟩
   rw [result.mem]
   exact ⟨initial_impact access.frame fits,state.finish access.frame.buffers pool⟩
 
