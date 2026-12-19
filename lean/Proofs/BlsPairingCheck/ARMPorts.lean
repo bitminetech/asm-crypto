@@ -19,7 +19,7 @@ open Crypto.HMACSHA256 (stackRegion)
 
 def memory (s : Arm64.State) : Arm64.Memory := BlsMillerLoop.ARM64.memory s
 
-def layout (s : Arm64.State) : Layout :=
+def buffers (s : Arm64.State) : Layout :=
   ⟨s.readReg64 .x0,s.readReg64 .x1,s.readReg64 .x2,((memory s).read64 (s.readReg64 .x0)).toNat⟩
 
 def stack (s : Arm64.State) : Stack := ⟨s.sp,96,0,3760⟩
@@ -28,9 +28,9 @@ variable {s : Arm64.State} {l : Layout} {i k : Nat} {st : Stack}
 
 theorem stack_total (s : Arm64.State) : (stack s).size = 3856 := rfl
 
-theorem layout_count (s : Arm64.State) :
-    (memory s).read64 (layout s).pairs = BitVec.ofNat 64 (layout s).count := by
-  simp [layout]
+theorem buffers_count (s : Arm64.State) :
+    (memory s).read64 (buffers s).pairs = BitVec.ofNat 64 (buffers s).count := by
+  simp [buffers]
 
 structure G1Args (l : Layout) (i k : Nat) (s : Arm64.State) : Prop where
   input : s.readReg64 .x0 = l.current i
@@ -106,7 +106,7 @@ theorem stack_room (s : Arm64.State) :
   decide
 
 #print axioms stack_total
-#print axioms layout_count
+#print axioms buffers_count
 #print axioms G1Args.source
 #print axioms G1Args.dest
 #print axioms G2Args.source
