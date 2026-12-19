@@ -1,0 +1,3 @@
+import Proofs.KzgTrustedSetupOfBytes.ARMEqual
+import Proofs.KzgTrustedSetupOfBytes.RISCVEqual
+import Proofs.KzgTrustedSetupOfBytes.X86Equal
