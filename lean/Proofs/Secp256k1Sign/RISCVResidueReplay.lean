@@ -15,7 +15,7 @@ set_option maxHeartbeats 2500000
 
 open Crypto.Secp256k1.PublicKey (orderWords)
 
-private theorem fetch_wide {s : CPU} (off : Addr) (h : Readable s.mem (s.reg 2 + off)) :
+theorem fetch_wide {s : CPU} (off : Addr) (h : Readable s.mem (s.reg 2 + off)) :
     DataGrants (fetchWords off 4) s := by
   have a := h 0
   have b := h 1
