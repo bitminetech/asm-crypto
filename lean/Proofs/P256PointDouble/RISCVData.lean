@@ -83,9 +83,9 @@ theorem copy_grants (shape : CopyLayout) (s : CPU)
   · exact write i (List.mem_range.mp bounded)
 
 theorem open_data (s : CPU) :
-    dataEvents (callerEnter 320 ++ setup) s =
-      frameSlots.map (fun slot => .write (s.reg 2#5 - 432#64 +
-        BitVec.ofNat 64 (320 + 8 * slot.index)) .double) := by
+    dataEvents (callerEnter 288 ++ setup) s =
+      frameSlots.map (fun slot => .write (s.reg 2#5 - 400#64 +
+        BitVec.ofNat 64 (288 + 8 * slot.index)) .double) := by
   have noData (s : CPU) : dataEvents setup s = [] := rfl
   rw [dataEvents_append, noData, List.append_nil, caller_enter_data]
   rfl
@@ -107,8 +107,8 @@ private theorem reload_data (locals : Nat) (slots : List FrameSlot) (s : CPU)
     rfl
 
 theorem close_data (s : CPU) :
-    dataEvents (callerLeave 320) s =
-      frameSlots.map (fun slot => .read (s.reg 2#5 + BitVec.ofNat 64 (320 + 8 * slot.index)) .double) := by
+    dataEvents (callerLeave 288) s =
+      frameSlots.map (fun slot => .read (s.reg 2#5 + BitVec.ofNat 64 (288 + 8 * slot.index)) .double) := by
   unfold callerLeave
   rw [dataEvents_append, reload_data _ _ _ (by decide +kernel)]
   rfl

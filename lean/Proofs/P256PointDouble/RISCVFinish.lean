@@ -40,16 +40,16 @@ theorem Native.permissions {base : Addr} {s t : CPU} {events} (path : Native bas
   | append _ _ h g => exact ⟨g.1.trans h.1, fun permitted => g.2 (h.2 permitted)⟩
 
 theorem arithmetic_stack {base : Addr} {s t : CPU} (initial : CallerWords base s (loadPoint s))
-    (run : CallSequence base (List.finRange 34) (loadPoint s) t) : t.reg 2#5 = s.reg 2#5 - 432#64 :=
+    (run : CallSequence base (List.finRange 34) (loadPoint s) t) : t.reg 2#5 = s.reg 2#5 - 400#64 :=
   (call_registers run).1.trans initial.part
 
 theorem output_source {base : Addr} {s t : CPU} (initial : CallerWords base s (loadPoint s))
     (run : CallSequence base (List.finRange 34) (loadPoint s) t) :
-    source copyOut t = regionSlice (reserved s) 256 96 := by
+    source copyOut t = regionSlice (reserved s) 224 96 := by
   unfold source copyOut reserved
-  have stack : t.reg 2 = s.reg 2#5 - 432#64 := arithmetic_stack initial run
+  have stack : t.reg 2 = s.reg 2#5 - 400#64 := arithmetic_stack initial run
   rw [stack, Crypto.HMACSHA256.stackRegion_slice _ _ _ _ (by decide)]
-  change Region.mk (s.reg 2#5 - 432#64 + 224#64) 96 = Region.mk (s.reg 2#5 - 208#64) 96
+  change Region.mk (s.reg 2#5 - 400#64 + 192#64) 96 = Region.mk (s.reg 2#5 - 208#64) 96
   congr 1
   bv_omega
 
@@ -57,7 +57,7 @@ theorem output_destination {base : Addr} {s t : CPU} (initial : CallerWords base
     (run : CallSequence base (List.finRange 34) (loadPoint s) t) :
     destination copyOut t = outputBuffer s := by
   unfold destination copyOut outputBuffer
-  have addr : t.reg 9 = s.reg 10#5 := (call_registers run).2.trans initial.point
+  have addr : t.reg 9 = s.reg 11#5 := (call_registers run).2.trans initial.point
   rw [addr]
   simp
 
@@ -66,17 +66,17 @@ structure OutputGeometry (s t : CPU) : Prop where
   validDest : (destination copyOut t).Valid
   apart : (destination copyOut t).Disjoint (source copyOut t)
   savedSeparate : (destination copyOut t).Disjoint (savedRegion s)
-  savedSlots : ∀ j : Slot, j.val ≠ 10 → (slotRegion (loadPoint s) j).Disjoint (savedRegion s)
+  savedSlots : ∀ j : Slot, j.val ≠ 9 → (slotRegion (loadPoint s) j).Disjoint (savedRegion s)
   savedScratch : (scratch (loadPoint s)).Disjoint (savedRegion s)
 
 theorem output_geometry {base : Addr} {s t : CPU} (c : Invocation base s) (ready : CallerWords base s (loadPoint s))
     (run : CallSequence base (List.finRange 34) (loadPoint s) t) : OutputGeometry s t := by
-  have savedInside := regionSlice_inside (reserved s) 352 104 c.stackWrite.valid (by change _ ≤ 464; decide)
-  have sourceInside := regionSlice_inside (reserved s) 256 96 c.stackWrite.valid (by change _ ≤ 464; decide)
+  have savedInside := regionSlice_inside (reserved s) 320 104 c.stackWrite.valid (by change _ ≤ 432; decide)
+  have sourceInside := regionSlice_inside (reserved s) 224 96 c.stackWrite.valid (by change _ ≤ 432; decide)
   have swapped : (outputBuffer s).Disjoint (reserved s) := fun p h => c.stackOutput p ⟨h.2, h.1⟩
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
   · rw [output_source ready run]
-    exact regionSlice_valid _ _ _ c.stackRead.valid (by change _ ≤ 464; decide)
+    exact regionSlice_valid _ _ _ c.stackRead.valid (by change _ ≤ 432; decide)
   · rw [output_destination ready run]
     exact c.output.valid
   · rw [output_destination ready run, output_source ready run]
@@ -85,14 +85,14 @@ theorem output_geometry {base : Addr} {s t : CPU} (c : Invocation base s) (ready
     exact disjoint_subsets swapped (fun _ h => h) savedInside
   · intro j h
     rw [local_slot ready j h, saved_slice]
-    exact regionSlices_disjoint _ _ _ _ _ c.stackRead.valid (slot_within j h) (by change _ ≤ 464; decide)
+    exact regionSlices_disjoint _ _ _ _ _ c.stackRead.valid (slot_within j h) (by change _ ≤ 432; decide)
   · rw [scratch_slot ready, saved_slice]
-    exact regionSlices_disjoint _ _ _ _ _ c.stackRead.valid (by decide) (by change _ ≤ 464; decide)
+    exact regionSlices_disjoint _ _ _ _ _ c.stackRead.valid (by decide) (by change _ ≤ 432; decide)
 
 theorem output_grants {base : Addr} {s t : CPU} (c : Invocation base s) (ready : CallerWords base s (loadPoint s))
     (run : CallSequence base (List.finRange 34) (loadPoint s) t) :
     Crypto.Poly1305.RISCV64.DataGrants outputCopies t ∧
-      Crypto.Poly1305.RISCV64.DataGrants (callerLeave 320) (storePoint t) := by
+      Crypto.Poly1305.RISCV64.DataGrants (callerLeave 288) (storePoint t) := by
   obtain ⟨_, native⟩ := arithmetic_linked run
   have reads : Readable t.mem (reserved s) := ⟨ready.stackRead.valid, fun p inside =>
     (native.permissions p 1).2 (ready.stackRead.read p inside)⟩
@@ -100,16 +100,16 @@ theorem output_grants {base : Addr} {s t : CPU} (c : Invocation base s) (ready :
     (native.permissions p 1).1.trans (ready.output.write p inside)⟩
   have copied := store_point_effect t (output_geometry c ready run).validSource (output_geometry c ready run).validDest
     (output_geometry c ready run).apart
-  have finalStack : (storePoint t).reg 2#5 = s.reg 2#5 - 432#64 :=
+  have finalStack : (storePoint t).reg 2#5 = s.reg 2#5 - 400#64 :=
     (copied.registers 2 (by decide)).trans (arithmetic_stack ready run)
   refine ⟨?_, ?_⟩
   · rw [← output_copy_shape]
     apply copy_grants
     · intro k fit
       rw [output_source ready run]
-      change (Access.read ((reserved s).base + BitVec.ofNat 64 256 + BitVec.ofNat 64 (8 * k)) .double).permitted _ = _
+      change (Access.read ((reserved s).base + BitVec.ofNat 64 224 + BitVec.ofNat 64 (8 * k)) .double).permitted _ = _
       rw [BitVec.add_assoc, ← BitVec.ofNat_add]
-      exact read64_granted _ _ reads c.frame_aligned _ (by omega) (by change _ ≤ 464; omega)
+      exact read64_granted _ _ reads c.frame_aligned _ (by omega) (by change _ ≤ 432; omega)
     · intro k fit
       rw [output_destination ready run]
       exact write64_granted _ _ writes c.outputAligned (8 * k) (by omega) (by change _ ≤ 96; omega)
@@ -122,6 +122,6 @@ theorem output_grants {base : Addr} {s t : CPU} (c : Invocation base s) (ready :
     have bound := visible slot included
     have fresh : Readable (storePoint t).mem (reserved s) := ⟨reads.valid, fun p inside =>
       (execute_grants outputCopies t p 1).2 (reads.read p inside)⟩
-    exact read64_granted _ _ fresh c.frame_aligned _ (by omega) (by change _ ≤ 464; omega)
+    exact read64_granted _ _ fresh c.frame_aligned _ (by omega) (by change _ ≤ 432; omega)
 
 end Crypto.P256.PointDouble.RISCV64

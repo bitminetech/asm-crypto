@@ -1,13 +1,11 @@
 import Proofs.P256PointDouble.RISCVCallEntry
-import Proofs.P256PointLoad.RISCVFieldEffect
+import Proofs.P256PointDouble.RISCVField
 
 namespace Crypto.P256.PointDouble.RISCV64
 
 open Crypto.RISCV64 (CPU Addr)
 open Crypto.Poly1305.RISCV64 (Replay CodeGrants loaded)
 open Crypto.P256.ModAdd (Words)
-open Crypto.P256.PointLoad.RISCV64 (Operands FieldEffect fieldCode fieldImage fieldRun field_effect field_replay)
-
 set_option maxRecDepth 15000
 set_option maxHeartbeats 7000000
 

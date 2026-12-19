@@ -2,6 +2,8 @@ import Proofs.P256PointDouble.ARMFinishInvoke
 
 namespace Crypto.P256.PointDouble.ARM64
 
+open EthLib.Cryptography.Secp256r1 (Montgomery)
+
 open Arm64 (State)
 open Crypto.Baseline (Region)
 open Crypto.ARM64.Imported (runDecoded caller_outside_delta InstructionObservation)
@@ -12,14 +14,13 @@ open Crypto.Poly1305.ARM64 (callerEnter)
 open Crypto.P256.ModAdd (Words)
 open Crypto.P256.ModAdd.ARM64 (readLimbs)
 open Crypto.P256.PointLoad (read_limbs_on)
-open EthLib.Cryptography.Secp256r1 (Montgomery)
 
 set_option maxRecDepth 20000
 set_option maxHeartbeats 12000000
 
 def residues (p : Point Montgomery) : Point Nat := ⟨p.x.raw.val, p.y.raw.val, p.z.raw.val⟩
 
-private theorem input_fits_stack (i : Fin 3) : 32 * i.val + 32 ≤ 416 := by omega
+private theorem input_fits_stack (i : Fin 3) : 32 * i.val + 32 ≤ 384 := by omega
 private theorem input_fits (i : Fin 3) : 32 * i.val + 32 ≤ 96 := by omega
 
 private theorem local_at_entry {base : BitVec 64} {s t : State} (opened : Opened (base := base) s t)
@@ -34,12 +35,30 @@ private theorem output_at_entry {s t : State} (output : t.readReg64 .x19 = (outp
     (i : Fin 3) : toCoordinate t i = regionSlice (outputBuffer s) (32 * i.val) 32 := by
   simp [toCoordinate, output, regionSlice]
 
+private theorem returned_zero {base : BitVec 64} {indices : List CallIndex} {s t : State} {events}
+    (run : CallSequence base indices s events t) (nonempty : indices ≠ []) : t.readReg64 .x0 = 0#64 := by
+  induction run with
+  | nil => exact False.elim (nonempty rfl)
+  | @cons i remaining s t rest words geometry modulus head effect tail ih =>
+    cases remaining with
+    | nil => cases tail; exact effect.success
+    | cons => exact ih (by simp)
+
+private theorem result_status (s : State) :
+    (closeFrame (runDecoded copyResult s)).readReg64 .x0 = s.readReg64 .x0 := by
+  have stores := Crypto.AES128CTR.ARM64.decoded_register_frame (fun r => r == 0)
+    copyResult s (by decide +kernel)
+  have leaves := Crypto.AES128CTR.ARM64.decoded_register_frame (fun r => r == 0)
+    (Crypto.Poly1305.ARM64.callerLeave 288) (runDecoded copyResult s) (by decide +kernel)
+  exact (leaves.regs 0 (by decide)).trans (stores.regs 0 (by decide))
+
 structure Result (s t : State) (point : Point Montgomery) : Prop where
   output : readPoint t (outputBuffer s).base = residues (reference point)
   stack : t.sp = s.sp
   returns : t.pc = s.readReg64 .lr
   registers : ∀ i : Fin 12, t.readReg64 (savedRegister i.val) = s.readReg64 (savedRegister i.val)
   live : t.status = .Running
+  success : t.readReg64 .x0 = 0#64
   frame : ∀ p, ¬(stackBuffer s).Contains p → ¬(outputBuffer s).Contains p → t.mem.cells p = s.mem.cells p
 
 def copiedState (s : State) : State := runDecoded copyInput (openFrame s)
@@ -56,14 +75,14 @@ structure Phases (base : BitVec 64) (s calculated : State)
 
 def Transcript (base : BitVec 64) (s : State) (events : List InstructionObservation) : Prop :=
   ∃ calculated arithmetic, Phases base s calculated arithmetic ∧
-    events = decodedEvents (callerEnter 320 ++ setup) s ++ decodedEvents copyInput (openFrame s) ++ arithmetic ++
-      decodedEvents copyResult calculated ++ exitEvents (base + 868#64) (s.sp - 416#64) (s.readReg64 .lr)
+    events = decodedEvents (callerEnter 288 ++ setup) s ++ decodedEvents copyInput (openFrame s) ++ arithmetic ++
+      decodedEvents copyResult calculated ++ exitEvents (base + 868#64) (s.sp - 384#64) (s.readReg64 .lr)
 
 /-- The linked ARM64 point-double invocation returns through the saved link,
     restores the ABI frame, and writes the canonical EthLib point. -/
 theorem execute_invocation {base : BitVec 64} (s : State) (c : Invocation base s)
     (p : Point Montgomery) (input : readPoint s (inputBuffer s).base = residues p) :
-    ∃ t events, LinkedExecution (imageAt base) s events t ∧ Result s t p ∧ events.length ≤ 7637 ∧ Transcript base s events := by
+    ∃ t events, LinkedExecution (imageAt base) s events t ∧ Result s t p ∧ events.length ≤ 7841 ∧ Transcript base s events := by
   obtain ⟨startupEvents, startup, opened, prologueCount, startTrace⟩ := open_frame s c.start (c.loaded .parent) c.live c.aligned c.saveAligned
     (writable_save c)
   let initial := openFrame s
@@ -89,9 +108,9 @@ theorem execute_invocation {base : BitVec 64} (s : State) (c : Invocation base s
   have x : values ready 0 = p.x.raw.val := xCopy.trans (congrArg Point.x input)
   have y : values ready 1 = p.y.raw.val := (copyValue 1).trans (congrArg Point.y input)
   have z : values ready 2 = p.z.raw.val := (copyValue 2).trans (congrArg Point.z input)
-  have b : values ready 10 = coefficient.raw.val := by
+  have b : values ready 9 = coefficient.raw.val := by
     have baseB : ready.readReg64 .x27 = (literals base).base + 272#64 :=
-      (copied.coefficient.trans opened.coefficient).trans (by change base + 0xa68#64 = base + 0x958#64 + 272#64; rw [BitVec.add_assoc]; rfl)
+      (copied.coefficient.trans opened.coefficient).trans (by change base + 0xa70#64 = base + 0x960#64 + 272#64; rw [BitVec.add_assoc]; rfl)
     have keeps := copied_keeps_shared c opened startup _ c.stackTable
     have same := read_limbs_on c.table.valid keeps 272 (by change 272 + 32 ≤ 304; decide)
     change (readLimbs ready.mem (ready.readReg64 .x27)).value = _
@@ -114,23 +133,23 @@ theorem execute_invocation {base : BitVec 64} (s : State) (c : Invocation base s
     rw [stores.2.1, copyPC, BitVec.add_assoc]
     rfl
   have outputSp : written.sp = (stackBuffer s).base := stores.2.2.2.2.trans mathStack
-  have alignment : ((written.sp + 320#64) &&& 15#64 == 0#64) = true := by
-    have saved : written.sp + 320#64 = s.sp - 96#64 := by rw [outputSp]; change s.sp - 416#64 + 320#64 = _; bv_omega
+  have alignment : ((written.sp + 288#64) &&& 15#64 == 0#64) = true := by
+    have saved : written.sp + 288#64 = s.sp - 96#64 := by rw [outputSp]; change s.sp - 384#64 + 288#64 = _; bv_omega
     rw [saved, c.saveAligned]
     rfl
   obtain ⟨returnEvents, returnPath, closed, returnCount, returnTrace⟩ := close_frame written returnPC
     (outputPath.keeps_code (resources.loaded .parent)) (stores.2.2.1.trans resources.active)
     alignment (reads_saved c beforeReturn outputSp)
-  have readyStack : ready.sp = s.sp - 416#64 := copied.stack.trans opened.stack
-  have workspaceShape : workspace ready = regionSlice (stackBuffer s) 0 320 := by
+  have readyStack : ready.sp = s.sp - 384#64 := copied.stack.trans opened.stack
+  have workspaceShape : workspace ready = regionSlice (stackBuffer s) 0 288 := by
     simp [workspace, regionSlice, readyStack, stackBuffer]
   have workspaceValid : (workspace ready).Valid := by
     rw [workspaceShape]
-    exact regionSlice_valid _ _ _ c.stackRead.valid (by change 0 + 320 ≤ 416; decide)
+    exact regionSlice_valid _ _ _ c.stackRead.valid (by change 0 + 288 ≤ 384; decide)
   have preserveSaved (addr : BitVec 64) (hit : (saveArea s).Contains addr) :
       written.mem.cells addr = (frameMem s 96#64).cells addr := by
     have stackHit : (stackBuffer s).Contains addr :=
-      regionSlice_inside _ _ _ c.stackRead.valid (by change 320 + 96 ≤ 416; decide) addr hit
+      regionSlice_inside _ _ _ c.stackRead.valid (by change 288 + 96 ≤ 384; decide) addr hit
     have outputApart (i : Fin 3) : ¬(toCoordinate calculated i).Contains addr := by
       rw [output_at_entry mathOutput]
       intro pointHit
@@ -138,13 +157,13 @@ theorem execute_invocation {base : BitVec 64} (s : State) (c : Invocation base s
     have workApart : ¬(workspace ready).Contains addr := by
       rw [workspaceShape]
       intro workHit
-      exact regionSlices_disjoint _ 0 320 320 96 c.stackRead.valid (by decide) (by change 320 + 96 ≤ 416; decide)
+      exact regionSlices_disjoint _ 0 288 288 96 c.stackRead.valid (by decide) (by change 288 + 96 ≤ 384; decide)
         addr ⟨workHit, hit⟩
     have inputApart (i : Fin 3) : ¬(initialLocal initial i).Contains addr := by
       rw [local_at_entry opened]
       intro localHit
-      exact regionSlices_disjoint _ (32 * i.val) 32 320 96 c.stackRead.valid
-        ((input_fits i).trans (by decide)) (by change 320 + 96 ≤ 416; decide) addr ⟨localHit, hit⟩
+      exact regionSlices_disjoint _ (32 * i.val) 32 288 96 c.stackRead.valid
+        ((input_fits i).trans (by decide)) (by change 288 + 96 ≤ 384; decide) addr ⟨localHit, hit⟩
     exact (output_keeps_outside calculated outFrame addr outputApart).trans
       ((call_sequence_outside sequence workspaceValid addr workApart).trans
         ((input_keeps_outside initial initialFrame addr inputApart).trans (congrArg (fun m => m.cells addr) opened.memory)))
@@ -158,11 +177,12 @@ theorem execute_invocation {base : BitVec 64} (s : State) (c : Invocation base s
     unfold readResult
     rw [resultWords 0, resultWords 1, resultWords 2]
     exact result
-  refine ⟨closeFrame written, _, beforeReturn.append returnPath, ⟨finalOutput, ?_, ?_, ?_, closed.status, ?_⟩, ?_, ?_⟩
+  refine ⟨closeFrame written, _, beforeReturn.append returnPath, ⟨finalOutput, ?_, ?_, ?_, closed.status,
+    (result_status calculated).trans (returned_zero sequence (by decide)), ?_⟩, ?_, ?_⟩
   · rw [closed.stack, outputSp]
-    change s.sp - 416#64 + 416#64 = _
+    change s.sp - 384#64 + 384#64 = _
     bv_omega
-  · rw [closed.pc, show written.sp + 328#64 = written.sp + 320#64 + BitVec.ofNat 64 (8 * 1) by
+  · rw [closed.pc, show written.sp + 296#64 = written.sp + 288#64 + BitVec.ofNat 64 (8 * 1) by
       rw [BitVec.add_assoc]; rfl]
     exact registers 1
   · intro i
@@ -176,14 +196,14 @@ theorem execute_invocation {base : BitVec 64} (s : State) (c : Invocation base s
       exact fun hit => outsideStack (regionSlice_inside _ _ _ c.stackRead.valid (input_fits_stack i) addr hit)
     have workApart : ¬(workspace ready).Contains addr := by
       rw [workspaceShape]
-      exact fun hit => outsideStack (regionSlice_inside _ _ _ c.stackRead.valid (by change 0 + 320 ≤ 416; decide) addr hit)
-    have savedValid : (saveArea s).Valid := regionSlice_valid _ _ _ c.stackRead.valid (by change 320 + 96 ≤ 416; decide)
+      exact fun hit => outsideStack (regionSlice_inside _ _ _ c.stackRead.valid (by change 0 + 288 ≤ 384; decide) addr hit)
+    have savedValid : (saveArea s).Valid := regionSlice_valid _ _ _ c.stackRead.valid (by change 288 + 96 ≤ 384; decide)
     have saveApart : ¬(saveArea s).Contains addr := fun hit =>
-      outsideStack (regionSlice_inside _ _ _ c.stackRead.valid (by change 320 + 96 ≤ 416; decide) addr hit)
+      outsideStack (regionSlice_inside _ _ _ c.stackRead.valid (by change 288 + 96 ≤ 384; decide) addr hit)
     have distance := caller_outside_delta _ savedValid addr saveApart
-    change 96 ≤ (addr - ((stackBuffer s).base + 320#64)).toNat at distance
-    have savedBase : (stackBuffer s).base + 320#64 = s.sp - 96#64 := by
-      change s.sp - 416#64 + 320#64 = _
+    change 96 ≤ (addr - ((stackBuffer s).base + 288#64)).toNat at distance
+    have savedBase : (stackBuffer s).base + 288#64 = s.sp - 96#64 := by
+      change s.sp - 384#64 + 288#64 = _
       bv_omega
     rw [savedBase] at distance
     rw [closed.memory, output_keeps_outside calculated outFrame addr outApart,
@@ -194,8 +214,8 @@ theorem execute_invocation {base : BitVec 64} (s : State) (c : Invocation base s
     omega
   · refine ⟨calculated, arithmeticEvents, ⟨opened, copied, work, sequence, outFrame, copyPC,
       stores.2.2.1.trans resources.active⟩, ?_⟩
-    have savedLink : written.mem.read64 (written.sp + 320#64 + 8#64) = s.readReg64 .lr := registers 1
-    have tail : returnEvents = exitEvents (base + 868#64) (s.sp - 416#64) (s.readReg64 .lr) := by
+    have savedLink : written.mem.read64 (written.sp + 288#64 + 8#64) = s.readReg64 .lr := registers 1
+    have tail : returnEvents = exitEvents (base + 868#64) (s.sp - 384#64) (s.readReg64 .lr) := by
       rw [returnTrace, closing_trace written alignment (reads_saved c beforeReturn outputSp),
         savedLink, returnPC, outputSp]
       rfl

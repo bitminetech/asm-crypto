@@ -2,18 +2,19 @@ import Proofs.P256PointDouble.ARMInvoke
 
 namespace Crypto.P256.PointDouble.ARM64
 
+open EthLib.Cryptography.Secp256r1 (Montgomery)
+
 open Arm64 (State)
 open Crypto.Baseline (BorrowScope CallAccess Region)
 open Crypto.ARM64.Imported (BorrowEnvironment CPUProjection SameCellsOn observedAccessEvent)
 open Crypto.ARM64.Linked (LinkedExecution LinkedSchedule)
 open Crypto.HMACSHA256.ARM64 (ScopedPermissions)
-open EthLib.Cryptography.Secp256r1 (Montgomery)
 
 def codeRegions (base : BitVec 64) : List Region :=
-  [⟨base, 900⟩, ⟨base + 0x530#64, 872⟩, ⟨base + 0x8a0#64, 92⟩, ⟨base + 0x900#64, 88⟩]
+  [⟨base, 900⟩, ⟨base + 0x520#64, 896⟩, ⟨base + 0x8a0#64, 96⟩, ⟨base + 0x900#64, 92⟩]
 
 /-- Executable bytes are shared. Scratch and result bytes have exclusive
-    ownership. Input bytes may also be in the result when doubling in place. -/
+    ownership. The input remains shared and disjoint from the result. -/
 def borrowScope (base : BitVec 64) (s : State) : BorrowScope where
   shared p :=
     (inputBuffer s).Contains p ∨ (literals base).Contains p ∨

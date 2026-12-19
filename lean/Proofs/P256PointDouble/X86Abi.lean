@@ -9,7 +9,7 @@ open Crypto.HMACSHA256.ARM64 (writeWords_outside)
 open Crypto.HMACSHA256.X86_64 (savedBase restoredState restored_stack_and_link restored_register
   frame_saved_outside frame_saved_memory frame_saved_word)
 open Crypto.P256.ModMul.X86_64 (scratchRegion linkRegion pushed_byte)
-open Crypto.P256.PointLoad.X86_64 (FieldEffect fieldMemory fieldRead)
+open Crypto.P256.PointLoad.X86_64 (fieldRead)
 open Crypto.P256.ModAdd.ARM64 (readLimbs)
 open Crypto.X86_64 (byteView byteView_read64 byteView_write64 savedReg)
 open Crypto.P256.ModAdd (Words)
@@ -20,16 +20,16 @@ set_option maxHeartbeats 9000000
 def callScratch (s : Cpu) : Region := ⟨s.regs.get .rsp - 56#64, 48⟩
 def callLink (s : Cpu) : Region := ⟨s.regs.get .rsp - 8#64, 8⟩
 def savedRegion (s : Cpu) : Region := ⟨savedBase s, 56⟩
-def inputRegion (s : Cpu) : Region := ⟨s.regs.get .rsi, 96⟩
+def inputRegion (s : Cpu) : Region := ⟨s.regs.get .rdi, 96⟩
 
 theorem loaded_coordinates (s : Cpu) (live : s.ms = none)
     (copy : Copied copyIn (openFrame s) (loadPoint s) 12)
     (inputValid : (inputRegion s).Valid) (saveValid : (savedRegion s).Valid)
     (apart : (savedRegion s).Disjoint (inputRegion s)) :
     (⟨values (loadPoint s) 0, values (loadPoint s) 1, values (loadPoint s) 2⟩ : Point Nat) =
-      pointAt s (s.regs.get .rsi) := by
-  have origin : (source copyIn (openFrame s)).base = s.regs.get .rsi := by
-    change (openFrame s).regs.get .rsi + 0#64 = _
+      pointAt s (s.regs.get .rdi) := by
+  have origin : (source copyIn (openFrame s)).base = s.regs.get .rdi := by
+    change (openFrame s).regs.get .rdi + 0#64 = _
     simpa only [BitVec.add_zero] using (open_frame_effect s live).input
   have stable (p : Val) (inside : (inputRegion s).Contains p) :
       (byteView (openFrame s).mem).cells p = (byteView s.mem).cells p := by
@@ -46,15 +46,15 @@ theorem loaded_coordinates (s : Cpu) (live : s.ms = none)
   have same (off : Nat) (fit : off + 32 ≤ 96) :=
     Crypto.P256.PointLoad.read_limbs_on inputValid stable off fit
   have x' : readLimbs (byteView (loadPoint s).mem) (argumentAddress (loadPoint s) 0) =
-      readLimbs (byteView s.mem) (s.regs.get .rsi) := by
+      readLimbs (byteView s.mem) (s.regs.get .rdi) := by
     have matching := x.trans (same 0 (by decide))
     simpa [destination, copyIn, argumentAddress] using matching
   have y' : readLimbs (byteView (loadPoint s).mem) (argumentAddress (loadPoint s) 1) =
-      readLimbs (byteView s.mem) (s.regs.get .rsi + 32#64) := by
+      readLimbs (byteView s.mem) (s.regs.get .rdi + 32#64) := by
     have matching := y.trans (same 32 (by decide))
     simpa [destination, copyIn, argumentAddress] using matching
   have z' : readLimbs (byteView (loadPoint s).mem) (argumentAddress (loadPoint s) 2) =
-      readLimbs (byteView s.mem) (s.regs.get .rsi + 64#64) := by
+      readLimbs (byteView s.mem) (s.regs.get .rdi + 64#64) := by
     have matching := z.trans (same 64 (by decide))
     simpa [destination, copyIn, argumentAddress] using matching
   unfold pointAt values
@@ -63,11 +63,11 @@ theorem loaded_coordinates (s : Cpu) (live : s.ms = none)
 private theorem outside_step {base : Val} {i : CallIndex} {s : Cpu} {words : Words}
     (entry : Entered base i s (entered i s)) (work : SlotGeometry s) (scratch : ChildStack i s)
     (effect : FieldEffect (operation i).kind (entered i s) (performed i s) words)
-    (p : Val) (outside : ∀ j : Slot, j.val ≠ 10 → ¬(slotRegion s j).Contains p)
+    (p : Val) (outside : ∀ j : Slot, j.val ≠ 9 → ¬(slotRegion s j).Contains p)
     (awayScratch : ¬(callScratch s).Contains p) (awayLink : ¬(callLink s).Contains p) :
     (byteView (performed i s).mem).cells p = (byteView s.mem).cells p := by
   let a := entered i s
-  have writable : ∀ j : CallIndex, (operation j).dst.val ≠ 10 := by decide +kernel
+  have writable : ∀ j : CallIndex, (operation j).dst.val ≠ 9 := by decide +kernel
   have far := caller_outside_delta _ (work.valid _) p (outside _ (writable i))
   have first : (byteView (performed i s).mem).cells p = (fieldMemory (operation i).kind a).cells p := by
     rw [effect.memory, entry.output]
@@ -102,7 +102,7 @@ private theorem outside_step {base : Val} {i : CallIndex} {s : Cpu} {words : Wor
 
 theorem CallSequence.keeps_outside {base : Val} {a : Authority} {indices : List CallIndex} {s t : Cpu}
     (path : CallSequence base a indices s t) (p : Val)
-    (outside : ∀ j : Slot, j.val ≠ 10 → ¬(slotRegion s j).Contains p)
+    (outside : ∀ j : Slot, j.val ≠ 9 → ¬(slotRegion s j).Contains p)
     (awayScratch : ¬(callScratch s).Contains p) (awayLink : ¬(callLink s).Contains p) :
     (byteView t.mem).cells p = (byteView s.mem).cells p := by
   induction path with
@@ -112,7 +112,7 @@ theorem CallSequence.keeps_outside {base : Val} {a : Authority} {indices : List 
     have stack : (performed i s).regs.get .rsp = s.regs.get .rsp := by
       rw [effect.stack, entry.stack]
       bv_omega
-    have address (j : Slot) (localSlot : j.val ≠ 10) :
+    have address (j : Slot) (localSlot : j.val ≠ 9) :
         slotRegion (performed i s) j = slotRegion s j := by
       simp only [slotRegion, argumentAddress, if_neg localSlot, stack]
     have scratch : callScratch (performed i s) = callScratch s := by simp only [callScratch, stack]
@@ -129,7 +129,7 @@ theorem saved_words {base : Val} {a : Authority} {s t : Cpu}
     (outputValid : (destination copyOut t).Valid)
     (inputApart : (destination copyIn (openFrame s)).Disjoint (savedRegion s))
     (outputApart : (destination copyOut t).Disjoint (savedRegion s))
-    (slotsApart : ∀ j : Slot, j.val ≠ 10 → (slotRegion (loadPoint s) j).Disjoint (savedRegion s))
+    (slotsApart : ∀ j : Slot, j.val ≠ 9 → (slotRegion (loadPoint s) j).Disjoint (savedRegion s))
     (scratchApart : (callScratch (loadPoint s)).Disjoint (savedRegion s))
     (linkApart : (callLink (loadPoint s)).Disjoint (savedRegion s)) :
     ∀ off, off + 8 ≤ 56 →
@@ -180,25 +180,25 @@ theorem restore_slots {base : Val} {a : Authority} {s t : Cpu}
     (outputValid : (destination copyOut t).Valid)
     (inputApart : (destination copyIn (openFrame s)).Disjoint (savedRegion s))
     (outputApart : (destination copyOut t).Disjoint (savedRegion s))
-    (slotsApart : ∀ j : Slot, j.val ≠ 10 → (slotRegion (loadPoint s) j).Disjoint (savedRegion s))
+    (slotsApart : ∀ j : Slot, j.val ≠ 9 → (slotRegion (loadPoint s) j).Disjoint (savedRegion s))
     (scratchApart : (callScratch (loadPoint s)).Disjoint (savedRegion s))
     (linkApart : (callLink (loadPoint s)).Disjoint (savedRegion s))
-    (finish : closeFrame (storePoint t) = restoredState (storePoint t) 328#64 7) :
+    (finish : closeFrame (storePoint t) = restoredState (storePoint t) 296#64 7) :
     (∀ i : Fin 6, (closeFrame (storePoint t)).regs.get (savedReg i) = s.regs.get (savedReg i)) ∧
       (closeFrame (storePoint t)).rip = s.mem.readSize .q (s.regs.get .rsp) := by
   have word := saved_words path saveValid input output inputValid outputValid inputApart outputApart slotsApart
     scratchApart linkApart
-  have stack : (storePoint t).regs.get .rsp = s.regs.get .rsp - 376#64 :=
+  have stack : (storePoint t).regs.get .rsp = s.regs.get .rsp - 344#64 :=
     (output.registers .rsp (by decide)).trans
       ((call_registers path).1.trans ((input.registers .rsp (by decide)).trans (open_frame_effect s live).stack))
   constructor
   · intro i
     rw [finish, restored_register, stack]
-    have addr : s.regs.get .rsp - 376#64 + 328#64 = savedBase s := by unfold savedBase; bv_omega
+    have addr : s.regs.get .rsp - 344#64 + 296#64 = savedBase s := by unfold savedBase; bv_omega
     rw [addr, word _ (by omega), (open_frame_effect s live).memory, ← frame_saved_memory .finish s]
     exact frame_saved_word .finish s i
-  · rw [finish, (restored_stack_and_link (storePoint t) 328#64 7).2.1, stack]
-    have addr : s.regs.get .rsp - 376#64 + 328#64 + 48#64 = savedBase s + BitVec.ofNat 64 48 := by
+  · rw [finish, (restored_stack_and_link (storePoint t) 296#64 7).2.1, stack]
+    have addr : s.regs.get .rsp - 344#64 + 296#64 + 48#64 = savedBase s + BitVec.ofNat 64 48 := by
       unfold savedBase
       bv_omega
     rw [addr, word 48 (by decide)]

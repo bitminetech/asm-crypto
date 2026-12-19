@@ -2,12 +2,12 @@ import Proofs.P256PointDouble.RISCVTransfer
 
 namespace Crypto.P256.PointDouble.RISCV64
 
+open EthLib.Cryptography.Secp256r1 (Montgomery)
+
 open Crypto.RISCV64 (CPU Addr Access)
 open Crypto.Poly1305.RISCV64 (Replay)
 open Crypto.P256.ModAdd (Words)
 open Crypto.P256.ModAdd.RISCV64 (readLimbs)
-open Crypto.P256.PointLoad.RISCV64 (fieldImage FieldEffect)
-open EthLib.Cryptography.Secp256r1 (Montgomery)
 
 set_option maxRecDepth 16000
 set_option maxHeartbeats 6500000
@@ -27,7 +27,7 @@ inductive CallSequence (base : Addr) : List CallIndex → CPU → CPU → Prop w
         (entered i s) body (performed i s))
       (effect : FieldEffect (operation i).kind (entered i s) (performed i s) words)
       (observed : body = Crypto.AES128CTR.RISCV64.observations
-        (Crypto.P256.PointLoad.RISCV64.fieldCode (operation i).kind) (entered i s))
+        (fieldCode (operation i).kind) (entered i s))
       (tail : CallSequence base remaining (performed i s) out) :
       CallSequence base (i :: remaining) s out
 
@@ -42,7 +42,7 @@ theorem call_sequence_values {base : Addr} {indices : List CallIndex} {s t : CPU
 theorem linked_schedule {base : Addr} {s t : CPU} (p : Point Montgomery)
     (run : CallSequence base (List.finRange 34) s t)
     (x : values s 0 = p.x.raw.val) (y : values s 1 = p.y.raw.val) (z : values s 2 = p.z.raw.val)
-    (b : values s 10 = coefficient.raw.val) :
+    (b : values s 9 = coefficient.raw.val) :
     finish (values t) = ⟨(reference p).x.raw.val, (reference p).y.raw.val, (reference p).z.raw.val⟩ := by
   have operations : (List.finRange 34).map operation = schedule := by decide +kernel
   rw [call_sequence_values run, operations]

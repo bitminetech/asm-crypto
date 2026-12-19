@@ -82,7 +82,7 @@ theorem arguments_checked (i : CallIndex) :
 
 private theorem argument_no_data (reg : GPR) (slot : Slot) (t : Cpu) :
     Crypto.Poly1305.X86_64.localAccesses t (argument reg slot) = some [] := by
-  by_cases coefficient : slot.val = 10 <;> simp [argument, coefficient,
+  by_cases coefficient : slot.val = 9 <;> simp [argument, coefficient,
     Crypto.P256.PointLoad.X86_64.moveArgument, Crypto.P256.PointLoad.X86_64.addressArgument,
     Crypto.Poly1305.X86_64.localAccesses, Crypto.HMACSHA256.X86_64.localAccesses,
     Crypto.X86_64.dataAccesses, Crypto.X86_64.operandAccess]
@@ -101,7 +101,7 @@ theorem argument_replay {base : Val} {authority : Authority} {s : Cpu} (i : Call
   have grants : DataGrants authority (arguments (operation i)) s := by
     simp only [arguments, DataGrants]
     refine ⟨⟨[], argument_no_data _ _ _, by simp⟩, ⟨[], argument_no_data _ _ _, by simp⟩,
-      ⟨[], argument_no_data _ _ _, by simp⟩, ⟨[], rfl, by simp⟩, trivial⟩
+      ⟨[], rfl, by simp⟩, ⟨[], argument_no_data _ _ _, by simp⟩, trivial⟩
   exact path_replay (arguments_checked i) pc byteImage exec grants (prepare _ _ live).live
 
 end Crypto.P256.PointDouble.X86_64

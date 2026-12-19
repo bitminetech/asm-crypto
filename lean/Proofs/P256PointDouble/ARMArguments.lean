@@ -14,14 +14,14 @@ set_option maxHeartbeats 8000000
 def codeImage := routineImage instructions
 
 def argumentAddress (s : State) (slot : Slot) : BitVec 64 :=
-  if slot.val = 10 then s.readReg64 .x27
+  if slot.val = 9 then s.readReg64 .x27
   else s.sp + (BitVec.ofNat 12 (32 * slot.val)).zeroExtend 64
 
 structure Prepared (op : Operation) (s t : State) : Prop where
-  output : t.readReg64 .x0 = argumentAddress s op.dst
-  left : t.readReg64 .x1 = argumentAddress s op.left
-  right : t.readReg64 .x2 = argumentAddress s op.right
-  modulus : t.readReg64 .x3 = s.readReg64 .x28
+  output : t.readReg64 .x3 = argumentAddress s op.dst
+  left : t.readReg64 .x0 = argumentAddress s op.left
+  right : t.readReg64 .x1 = argumentAddress s op.right
+  modulus : t.readReg64 .x2 = s.readReg64 .x28
   parentOutput : t.readReg64 .x19 = s.readReg64 .x19
   parentCoefficient : t.readReg64 .x27 = s.readReg64 .x27
   parentModulus : t.readReg64 .x28 = s.readReg64 .x28
@@ -32,7 +32,7 @@ structure Prepared (op : Operation) (s t : State) : Prop where
 
 theorem prepare (op : Operation) (s : State) :
     Prepared op s (runDecoded (arguments op) s) := by
-  by_cases dst : op.dst.val = 10 <;> by_cases left : op.left.val = 10 <;> by_cases right : op.right.val = 10 <;>
+  by_cases dst : op.dst.val = 9 <;> by_cases left : op.left.val = 9 <;> by_cases right : op.right.val = 9 <;>
     constructor <;> simp (config := {decide := true}) [arguments, argument, move, argumentAddress,
       dst, left, right, runDecoded, Arm64.execInstWithSvc, Arm64.evalAddSub, Arm64.evalLogical,
       Arm64.shiftVal, Arm64.shift64, Arm64.State.readReg, Arm64.State.writeReg, Arm64.State.readReg64,

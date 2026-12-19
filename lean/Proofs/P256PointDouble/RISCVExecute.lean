@@ -2,12 +2,12 @@ import Proofs.P256PointDouble.RISCVResourceStep
 
 namespace Crypto.P256.PointDouble.RISCV64
 
+open EthLib.Cryptography.Secp256r1 (Montgomery)
+
 open Crypto.RISCV64 (CPU Addr)
 open Crypto.Poly1305.RISCV64 (loaded CodeGrants)
-open Crypto.P256.PointLoad.RISCV64 (fieldImage)
 open Crypto.P256.PointLoad.ARM64 (FieldOp)
 open Crypto.P256.ModMul (referenceValue)
-open EthLib.Cryptography.Secp256r1 (Montgomery)
 
 set_option maxRecDepth 16000
 set_option maxHeartbeats 7500000
@@ -76,7 +76,7 @@ theorem execute_calls {base : Addr} (indices : List CallIndex) {slots : List Slo
 theorem execute_arithmetic {base : Addr} (s : CPU) (p : Point Montgomery)
     (pc : s.pc = base + 118#64) (work : Resources base s)
     (x : values s 0 = p.x.raw.val) (y : values s 1 = p.y.raw.val) (z : values s 2 = p.z.raw.val)
-    (coefficientLoaded : values s 10 = coefficient.raw.val) :
+    (coefficientLoaded : values s 9 = coefficient.raw.val) :
     ∃ t, CallSequence base (List.finRange 34) s t ∧ t.pc = base + 526#64 ∧ Resources base t ∧
       finish (values t) = ⟨(reference p).x.raw.val, (reference p).y.raw.val, (reference p).z.raw.val⟩ := by
   have control : follows (List.finRange 34) 118 526 = true := by decide +kernel

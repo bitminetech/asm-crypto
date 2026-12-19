@@ -911,6 +911,9 @@ RECIPES = {
     ),
     "p256-point-double": (
         "Proofs.P256PointDoubleEqual",
+        "tests/runner/lean/ExpectedP256PointDouble.lean",
+        "tests/runner/lean/GenerateP256PointDouble.lean",
+        "tests/runner/lean/CheckP256PointDoubleEthLib.lean",
         "tests/runner/lean/P256PointDoubleVectors.lean",
         "tests/runner/lean/CheckP256PointDouble.lean",
     ),

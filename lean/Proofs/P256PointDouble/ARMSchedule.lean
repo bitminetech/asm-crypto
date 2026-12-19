@@ -2,12 +2,13 @@ import Proofs.P256PointDouble.ARMTransfer
 
 namespace Crypto.P256.PointDouble.ARM64
 
+open EthLib.Cryptography.Secp256r1 (Montgomery)
+
 open Arm64 (State)
 open Crypto.ARM64.Imported (InstructionObservation)
 open Crypto.ARM64.Linked (LinkedExecution)
 open Crypto.P256.ModAdd (Words)
 open Crypto.P256.ModAdd.ARM64 (readLimbs)
-open EthLib.Cryptography.Secp256r1 (Montgomery)
 
 set_option maxRecDepth 12000
 set_option maxHeartbeats 4000000
@@ -46,7 +47,7 @@ theorem call_sequence_frame {base : BitVec 64} {indices : List CallIndex} {s t :
 theorem linked_schedule (base : BitVec 64) {s t : State} {events} (p : Point Montgomery)
     (run : CallSequence base (List.finRange 34) s events t)
     (x : values s 0 = p.x.raw.val) (y : values s 1 = p.y.raw.val) (z : values s 2 = p.z.raw.val)
-    (b : values s 10 = coefficient.raw.val) :
+    (b : values s 9 = coefficient.raw.val) :
     finish (values t) = ⟨(reference p).x.raw.val, (reference p).y.raw.val, (reference p).z.raw.val⟩ := by
   have operations : (List.finRange 34).map operation = schedule := by decide +kernel
   rw [call_sequence_values run, operations]

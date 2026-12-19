@@ -2,6 +2,8 @@ import Proofs.P256PointDouble.RISCVInvocationTrace
 
 namespace Crypto.P256.PointDouble.RISCV64
 
+open EthLib.Cryptography.Secp256r1 (Montgomery)
+
 open Crypto.RISCV64 (CPU Addr Access MemorySchedule BorrowAgreement memoryEvent)
 open Crypto.RISCV64.SailPort
 open Crypto.Baseline (BorrowScope Region CallAccess)
@@ -11,7 +13,6 @@ open Crypto.P256.PointLoad.RISCV64 (SailPath)
 open Crypto.HMACSHA256.RISCV64 (ScopedPermissions)
 open Crypto.ARM64.Imported (caller_region_contains_offset)
 open Crypto.Keccak256 (byteLength)
-open EthLib.Cryptography.Secp256r1 (Montgomery)
 
 set_option maxRecDepth 20000
 set_option maxHeartbeats 11000000
@@ -66,7 +67,7 @@ theorem build_image_sites {base : Addr} {s : CPU} (c : Invocation base s)
 
 theorem execute_borrowed {base : Addr} (s : CPU) (p : Point Montgomery) (c : Invocation base s)
     (rights : ScopedPermissions (borrowScope base s) s.mem)
-    (raw : pointAt s (s.reg 11#5) = residues p) (link : s.reg 1#5 &&& ~~~(1#64) = s.reg 1#5) :
+    (raw : pointAt s (s.reg 10#5) = residues p) (link : s.reg 1#5 &&& ~~~(1#64) = s.reg 1#5) :
     ∃ out events, Native base s events out ∧ Result s out p ∧
       (∀ p, ¬(borrowScope base s).exclusive p → out.mem.cells p = s.mem.cells p) ∧
       ∀ e ∈ events, ∀ a ∈ e, CallAccess (borrowScope base s) (memoryEvent a) := by
@@ -80,20 +81,20 @@ theorem final_result {base : Addr} {s ideal out : CPU} {p : Point Montgomery}
   have reg (i : Crypto.RISCV64.Reg) : out.reg i = ideal.reg i := by
     unfold Crypto.RISCV64.CPU.reg
     rw [same.registers]
-  refine ⟨?_, (reg 2).trans result.stack, same.pc.symm.trans result.returns,
+  refine ⟨?_, (reg 2).trans result.stack, (reg 10).trans result.success, same.pc.symm.trans result.returns,
     fun i => (reg _).trans (result.restored i)⟩
   have kept (addr : Addr) (inside : (outputBuffer s).Contains addr) :
       out.mem.cells addr = ideal.mem.cells addr :=
     (same.memory addr (Or.inr (Or.inr inside))).symm
   have limb (off : Nat) (fits : off + 32 ≤ 96) :=
     Crypto.P256.PointLoad.read_limbs_on c.output.valid kept off fits
-  have x : readLimbs out.mem (s.reg 10#5) = readLimbs ideal.mem (s.reg 10#5) := by
+  have x : readLimbs out.mem (s.reg 11#5) = readLimbs ideal.mem (s.reg 11#5) := by
     simpa only [show BitVec.ofNat 64 0 = 0#64 from rfl, BitVec.add_zero] using limb 0 (by decide)
-  have y : readLimbs out.mem (s.reg 10#5 + 32#64) = readLimbs ideal.mem (s.reg 10#5 + 32#64) :=
+  have y : readLimbs out.mem (s.reg 11#5 + 32#64) = readLimbs ideal.mem (s.reg 11#5 + 32#64) :=
     limb 32 (by decide)
-  have z : readLimbs out.mem (s.reg 10#5 + 64#64) = readLimbs ideal.mem (s.reg 10#5 + 64#64) :=
+  have z : readLimbs out.mem (s.reg 11#5 + 64#64) = readLimbs ideal.mem (s.reg 11#5 + 64#64) :=
     limb 64 (by decide)
-  have value : pointAt out (s.reg 10#5) = pointAt ideal (s.reg 10#5) := by
+  have value : pointAt out (s.reg 11#5) = pointAt ideal (s.reg 11#5) := by
     unfold pointAt
     rw [x, y, z]
   exact value.trans result.value
@@ -103,7 +104,7 @@ theorem execute_sail {base : Addr} (s : CPU) (p : Point Montgomery) (c : Invocat
     (placement : ∀ r : Routine, ChunkCodePlacement r.bytes (r.address base) s.mem)
     (env : MemorySchedule (borrowScope base s).protected)
     (ram : ∀ addr, (borrowScope base s).protected addr → RAMWindow addr 1)
-    (raw : pointAt s (s.reg 11#5) = residues p) (link : s.reg 1#5 &&& ~~~(1#64) = s.reg 1#5)
+    (raw : pointAt s (s.reg 10#5) = residues p) (link : s.reg 1#5 &&& ~~~(1#64) = s.reg 1#5)
     (tick : Nat) {machine : Machine} (board : ScalarBoard machine) (view : StateAgrees machine s) :
     ∃ final out events, SailPath env tick machine s events final out ∧ StateAgrees final out ∧
       SystemRegistersAgree machine final ∧ Result s out p ∧

@@ -2,8 +2,9 @@ import Proofs.P256PointDouble.X86Invoke
 
 namespace Crypto.P256.PointDouble.X86_64
 
-open X86
 open EthLib.Cryptography.Secp256r1 (Montgomery)
+
+open X86
 open Crypto.Baseline (Authority)
 open Crypto.X86_64.Linked (LinkedReplay)
 open Crypto.P256.PointLoad.X86_64 (scalar_access)
@@ -84,13 +85,13 @@ theorem parent_public {off : Nat} {ops : List Instr} {s t : Cpu} (checked : chec
 
 structure SamePublic (s t : Cpu) : Prop where
   stack : s.regs.get .rsp = t.regs.get .rsp
-  input : s.regs.get .rsi = t.regs.get .rsi
-  output : s.regs.get .rdi = t.regs.get .rdi
+  input : s.regs.get .rdi = t.regs.get .rdi
+  output : s.regs.get .rsi = t.regs.get .rsi
   returnAddress : s.mem.readSize .q (s.regs.get .rsp) = t.mem.readSize .q (t.regs.get .rsp)
 
 theorem execute_pair {base : Val} {a b : Authority} (s t : Cpu) (p q : Point Montgomery)
     (c : Invocation base a s) (d : Invocation base b t) (same : SamePublic s t)
-    (rawA : pointAt s (s.regs.get .rsi) = residues p) (rawB : pointAt t (t.regs.get .rsi) = residues q) :
+    (rawA : pointAt s (s.regs.get .rdi) = residues p) (rawB : pointAt t (t.regs.get .rdi) = residues q) :
     ∃ doneS doneT events, LinkedReplay (family base) a s events doneS ∧ LinkedReplay (family base) b t events doneT ∧
       Result s doneS p ∧ Result t doneT q := by
   obtain ⟨outA, grantsA, arithA, atOutputA, liveA, pathA, resultA⟩ := execute_invocation s p c rawA
@@ -113,7 +114,7 @@ theorem execute_pair {base : Val} {a b : Authority} (s t : Cpu) (p q : Point Mon
     rw [sameInput, sameStack]
   have publicFrame : PublicFrame (loadPoint s) (loadPoint t) :=
     ⟨by rw [startA.copy.pc, startB.copy.pc, atInput],
-      startA.view.part.trans ((congrArg (· - 376#64) same.stack).trans startB.view.part.symm),
+      startA.view.part.trans ((congrArg (· - 344#64) same.stack).trans startB.view.part.symm),
       startA.view.output.trans (same.output.trans startB.view.output.symm),
       startA.view.pool.trans startB.view.pool.symm, startA.view.curve.trans startB.view.curve.symm⟩
   have bodyTrace := arithmetic_trace_public publicFrame grantsA grantsB arithA arithB
@@ -138,7 +139,7 @@ theorem execute_pair {base : Val} {a b : Authority} (s t : Cpu) (p q : Point Mon
   have returnPC : (storePoint outA).rip = (storePoint outB).rip := by rw [storeA.pc, storeB.pc, atOutputA, atOutputB]
   have returnSP : (storePoint outA).regs.get .rsp = (storePoint outB).regs.get .rsp :=
     (storeA.registers .rsp (by decide)).trans ((arithmetic_stack startA.view arithA).trans
-      ((congrArg (· - 376#64) same.stack).trans
+      ((congrArg (· - 344#64) same.stack).trans
         ((storeB.registers .rsp (by decide)).trans (arithmetic_stack startB.view arithB)).symm))
   have returnTrace : parentTrace leave (storePoint outA) = parentTrace leave (storePoint outB) := by
     apply parent_public wrapper_checked.2.2.2 returnPC resultA.running resultB.running

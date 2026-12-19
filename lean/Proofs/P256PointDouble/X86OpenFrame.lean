@@ -15,22 +15,22 @@ def openFrame (s : Cpu) : Cpu := execute (enter ++ setup) s
 
 structure Opened (s t : Cpu) : Prop where
   pc : t.rip = s.rip + 34#64
-  stack : t.regs.get .rsp = s.regs.get .rsp - 376#64
-  output : t.regs.get .rbx = s.regs.get .rdi
-  input : t.regs.get .rsi = s.regs.get .rsi
-  pool : t.regs.get .r15 = s.rip + 0xb38#64
-  coefficient : t.regs.get .r14 = s.rip + 0xc48#64
+  stack : t.regs.get .rsp = s.regs.get .rsp - 344#64
+  output : t.regs.get .rbx = s.regs.get .rsi
+  input : t.regs.get .rdi = s.regs.get .rdi
+  pool : t.regs.get .r15 = s.rip + 0xae8#64
+  coefficient : t.regs.get .r14 = s.rip + 0xbf8#64
   memory : t.mem = Crypto.HMACSHA256.X86_64.pushedMemory s 6
   live : t.ms = none
 
 private theorem setup_effect (s : Cpu) (live : s.ms = none) :
     let t := execute setup s
     t = {s with
-      regs := ((s.regs.set .rbx (s.regs.get .rdi)).set .r15 (s.rip + 0xb27#64)).set .r14 (s.rip + 0xc37#64)
+      regs := ((s.regs.set .rbx (s.regs.get .rsi)).set .r15 (s.rip + 0xad7#64)).set .r14 (s.rip + 0xbe7#64)
       rip := s.rip + 17#64} := by
   have mov (before : Cpu) (running : before.ms = none) :
-      X86.step (moveArgument .rbx .rdi) before =
-        {before with regs := before.regs.set .rbx (before.regs.get .rdi), rip := before.rip + 3#64} := by
+      X86.step (moveArgument .rbx .rsi) before =
+        {before with regs := before.regs.set .rbx (before.regs.get .rsi), rip := before.rip + 3#64} := by
     simp [moveArgument, X86.step, Cpu.stopped, running, Op.lockIllegal, wellFormed2, Operand.isMem,
       Cpu.readOperand, Cpu.writeOperand, Cpu.setRip, Cpu.setReg, Cpu.getReg, Value.writeView]
   have lea (before : Cpu) (r : GPR) (offset : Val) (running : before.ms = none) :
@@ -39,23 +39,23 @@ private theorem setup_effect (s : Cpu) (live : s.ms = none) :
     simp [X86.step, Cpu.stopped, running, Op.lockIllegal, Cpu.setRip, Cpu.setReg,
       Ea.addr, Ea.offset, Value.writeView, Value.trunc, BitVec.add_assoc]
   simp only [setup, execute, List.foldl_cons, List.foldl_nil, mov _ live]
-  let one : Cpu := {s with regs := s.regs.set .rbx (s.regs.get .rdi), rip := s.rip + 3#64}
-  let two : Cpu := {one with regs := one.regs.set .r15 (one.rip + 7#64 + 0xb1d#64), rip := one.rip + 7#64}
-  change X86.step ⟨.lea .q .r14 {ripRel := true, disp := 0xc26#64}, 7⟩
-    (X86.step ⟨.lea .q .r15 {ripRel := true, disp := 0xb1d#64}, 7⟩ one) = _
-  rw [lea one .r15 0xb1d#64 (show one.ms = none from live)]
-  change X86.step ⟨.lea .q .r14 {ripRel := true, disp := 0xc26#64}, 7⟩ two = _
-  rw [lea two .r14 0xc26#64 (show two.ms = none from live)]
+  let one : Cpu := {s with regs := s.regs.set .rbx (s.regs.get .rsi), rip := s.rip + 3#64}
+  let two : Cpu := {one with regs := one.regs.set .r15 (one.rip + 7#64 + 0xacd#64), rip := one.rip + 7#64}
+  change X86.step ⟨.lea .q .r14 {ripRel := true, disp := 0xbd6#64}, 7⟩
+    (X86.step ⟨.lea .q .r15 {ripRel := true, disp := 0xacd#64}, 7⟩ one) = _
+  rw [lea one .r15 0xacd#64 (show one.ms = none from live)]
+  change X86.step ⟨.lea .q .r14 {ripRel := true, disp := 0xbd6#64}, 7⟩ two = _
+  rw [lea two .r14 0xbd6#64 (show two.ms = none from live)]
   simp only [one, two, BitVec.add_assoc, BitVec.reduceAdd]
 
 theorem open_frame_effect (s : Cpu) (live : s.ms = none) : Opened s (openFrame s) := by
-  let saved := enteredCaller s 328#64 7
-  have savedState := entered_caller_state s 328#64 7
+  let saved := enteredCaller s 296#64 7
+  have savedState := entered_caller_state s 296#64 7
   have ready : saved.ms = none := savedState.1.trans live
   have frame : execute enter s = saved :=
-    caller_enter_execution s 328#64 7 live
+    caller_enter_execution s 296#64 7 live
   rw [openFrame, execute_append, frame, setup_effect saved ready]
-  have regs : saved.regs = s.regs.set .rsp (Crypto.Poly1305.X86_64.callerStack s 328#64) :=
+  have regs : saved.regs = s.regs.set .rsp (Crypto.Poly1305.X86_64.callerStack s 296#64) :=
     savedState.2.2.1
   have pc : saved.rip = s.rip + 17#64 := savedState.2.1
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, savedState.2.2.2, ready⟩
@@ -66,16 +66,16 @@ theorem open_frame_effect (s : Cpu) (live : s.ms = none) : Opened s (openFrame s
     rw [regs]
     simp (config := {decide := true}) [Regs.get_set_ne, Crypto.Poly1305.X86_64.callerStack,
       BitVec.sub_sub]
-  · change (((saved.regs.set .rbx (saved.regs.get .rdi)).set .r15 _).set .r14 _).get .rbx = _
+  · change (((saved.regs.set .rbx (saved.regs.get .rsi)).set .r15 _).set .r14 _).get .rbx = _
     rw [regs]
     simp (config := {decide := true}) [Regs.get_set_ne]
-  · change (((saved.regs.set .rbx _).set .r15 _).set .r14 _).get .rsi = _
+  · change (((saved.regs.set .rbx _).set .r15 _).set .r14 _).get .rdi = _
     rw [regs]
     simp (config := {decide := true}) [Regs.get_set_ne]
-  · change (((saved.regs.set .rbx _).set .r15 (saved.rip + 0xb27#64)).set .r14 _).get .r15 = _
+  · change (((saved.regs.set .rbx _).set .r15 (saved.rip + 0xad7#64)).set .r14 _).get .r15 = _
     rw [Regs.get_set_ne _ _ _ _ (by decide : GPR.r14 ≠ .r15), Regs.get_set_same, pc]
     bv_omega
-  · change (((saved.regs.set .rbx _).set .r15 _).set .r14 (saved.rip + 0xc37#64)).get .r14 = _
+  · change (((saved.regs.set .rbx _).set .r15 _).set .r14 (saved.rip + 0xbe7#64)).get .r14 = _
     rw [Regs.get_set_same, pc]
     bv_omega
 

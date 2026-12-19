@@ -24,10 +24,25 @@ ENTRY = "crypto_p256_point_double"
 EXPORT = "crypto_p256_ecdh"
 MODELS = {
     ENTRY: "P256PointDoubleImage",
-    "crypto_p256_mod_mul": "P256ModMulImage",
-    "crypto_p256_mod_add": "ModularAddImage",
-    "crypto_p256_mod_sub": "ModularSubImage",
+    "crypto_p256_mod_mul": "Ed25519ScalarMulImage",
+    "crypto_p256_mod_add": "Ed25519ScalarAddImage",
+    "crypto_p256_mod_sub": "Secp256k1ModSubImage",
 }
+
+
+FETCH_SUFFIX = dict(zip(MODELS, ("1300", "1300", "1300", "0100")))
+CALLER = {
+    "arm64": (168, "e0030091e1830191"),
+    "x86_64": (295, "488d3c24488d742460"),
+    "riscv64": (160, "0a858c10"),
+}
+
+
+def verify_call(isa, caller, body, base):
+    offset, pattern = CALLER[isa]
+    setup = bytes.fromhex(pattern)
+    require(body[offset - len(setup):offset] == setup, "point_mul double arguments differ")
+    require(caller + decode_call(isa, body, offset) == base, "point_mul double target differs")
 
 
 def definition_list(source, key):
@@ -60,7 +75,13 @@ def inspect(path, platform, isa, nm, expected, layout, table_bytes):
     for symbol, image in expected.items():
         entries[symbol], code = region(platform, path, isa, symbol, len(image), nm)
         require(code == image, f"{path}: {symbol} differs from the Lean image")
+        if isa == "riscv64":
+            suffix = elf_executable_bytes(path, entries[symbol] + len(image), 2)
+            require(suffix.hex() == FETCH_SUFFIX[symbol], f"{path}: {symbol} fetch suffix differs")
     base = entries[ENTRY]
+    offset, _ = CALLER[isa]
+    caller, body = region(platform, path, isa, "crypto_p256_point_mul", {"arm64": 364, "x86_64": 504, "riscv64": 344}[isa], nm)
+    verify_call(isa, caller, body, base)
     call_sites, call_kinds, literal_sites = layout
     calls = [decode_call(isa, expected[ENTRY], offset) for offset in call_sites]
     require(calls == [entries[f"crypto_p256_mod_{kind}"] - base for kind in call_kinds],
@@ -79,6 +100,8 @@ def inspect(path, platform, isa, nm, expected, layout, table_bytes):
         require(data == table, f"{path}: P-256 point double literals differ")
     return {
         "entry": base,
+        "point_mul_call": caller + offset,
+        **({"fetch_suffix": FETCH_SUFFIX} if isa == "riscv64" else {}),
         "code_sha256": {symbol: sha256(image) for symbol, image in expected.items()},
         "calls": calls,
         "constants": [address - base for address in addresses],
@@ -110,7 +133,7 @@ def check(build, nm, root, *, all_profiles=False):
                 export = "_" + EXPORT if platform == "macos" else EXPORT
                 probe = Path(directory) / target
                 relink(isa, platform, library, probe, export, "ld.lld", "lld-link", "ld64.lld")
-                tables = modulus[:40], coefficient
+                tables = modulus, coefficient
                 evidence = {
                     "archive_sha256": sha256(archive),
                     "object_sha256": sha256(store),

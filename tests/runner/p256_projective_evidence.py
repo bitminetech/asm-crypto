@@ -1,0 +1,76 @@
+"""Validate linked P-256 projective tests and replay the reference bridge."""
+from hashlib import sha256
+import re
+import subprocess
+import sys
+
+
+RECORDS = {
+    "double": ("655ff62f792e9eccf68ffb5c2beadb847caa5c53cd5a3d8da584a513056af4ab",
+               (6074, 4719, 7761), "EthLibBridge",
+               ("reference_eq_ethlib_double", "infinity_double", "zero_y_double")),
+}
+
+
+def validate(output, proof):
+    op = proof.name.rsplit("-", 1)[1]
+    digest, counts, _, names = RECORDS[op]
+    stem = proof.name
+
+    def log(kind):
+        return (output / f"{stem}-{kind}.log").read_text().splitlines()
+
+    if sha256((output / f"{stem}-inputs.txt").read_bytes()).hexdigest() != digest:
+        raise ValueError(f"{stem} reference records differ")
+    expected = {f"Crypto.{proof.namespace}.{name}" for name in names}
+    audited = []
+    for line in log("ethlib-axioms"):
+        parsed = re.fullmatch(r"AXIOMS PASS ([\w.]+): \[(.*)\]", line)
+        if not parsed or set(parsed[2].split(", ")) - {"propext", "Quot.sound", "Classical.choice"}:
+            raise ValueError(f"{stem} invalid EthLib audit")
+        audited.append(parsed[1])
+    replayed = [line[12:] for line in log("ethlib-kernel") if line.startswith("KERNEL PASS ")]
+    for checked in (audited, replayed):
+        if len(checked) != len(expected) or set(checked) != expected:
+            raise ValueError(f"{stem} incomplete EthLib replay")
+    if log("mutations") != [f"{isa}: rejected setup and target mutations"
+                             for isa in ("arm64", "riscv64", "x86_64")]:
+        raise ValueError(f"{stem} caller mutation checks differ")
+    profiles, direct, paired = {}, [], []
+    for isa, count in zip(("x86_64", "arm64", "riscv64"), counts):
+        for system in (("linux",) if isa == "riscv64" else ("linux", "windows", "macos")):
+            for suffix in (("",) if isa == "riscv64" else ("", "-sha")):
+                profile = f"{system}-{isa}{suffix}"
+                if system == "linux":
+                    direct.append(f"{profile}: 260 direct ABI vectors passed")
+                paired.extend(f"{profile} pair {pair}: {count} matching events" for pair in ("0/2", "23/259"))
+                profiles[profile] = count
+    if log("direct") != direct or log("trace") != paired or profiles.keys() != proof.claims.keys():
+        raise ValueError(f"{stem} incomplete ABI or paired trace evidence")
+    return {"reference_records": 260, "reference_sha256": digest, "paired_event_counts": profiles,
+            "ethlib_replayed": sorted(expected)}
+
+
+def fresh(root, suite, build, output, proof, lean):
+    stem = proof.name
+    op = stem.rsplit("-", 1)[1]
+    _, _, bridge, names = RECORDS[op]
+    leaf = proof.module.removesuffix("Equal")
+    module = f"Proofs.{leaf}.{bridge}"
+    subprocess.run(["lake", "build", f"+{module}:olean"], cwd=root, check=True)
+    subprocess.run([*lean, "--trust=0", suite / f"lean/{leaf}Vectors.lean"], cwd=root, check=True)
+    subprocess.run(["lake", "env", "leanchecker", "--fresh", f"Proofs.{proof.module}"], cwd=root, check=True)
+    jobs = {
+        "inputs.txt": [*lean, "--run", suite / f"lean/Generate{leaf}.lean"],
+        "ethlib-axioms.log": [*lean, "--trust=0", suite / f"lean/Check{leaf}EthLib.lean"],
+        "ethlib-kernel.log": [*lean, "--run", suite / "lean/ReplayEqual.lean", module,
+                              *(f"Crypto.{proof.namespace}.{name}" for name in names)],
+        "mutations.log": [sys.executable, "-I", suite / "test_p256_projective_callers.py",
+                          "--build", build.resolve(), "--operation", op],
+        "trace.log": [sys.executable, "-I", suite / "check_p256_projective_trace.py",
+                      "--build", build.resolve(), "--operation", op],
+        "direct.log": [sys.executable, "-I", suite / f"check_p256_point_{op}_vectors.py", "--build", build.resolve()],
+    }
+    for kind, command in jobs.items():
+        if subprocess.check_output(command, cwd=root) != (output / f"{stem}-{kind}").read_bytes():
+            raise ValueError(f"{stem} fresh {kind} differs")

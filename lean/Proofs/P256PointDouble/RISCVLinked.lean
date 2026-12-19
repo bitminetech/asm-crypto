@@ -1,16 +1,19 @@
+import Proofs.Ed25519ScalarMul.RISCV64Sail
+import Proofs.RISCV64.Generated.SailEd25519ScalarAddDecode
+import Proofs.RISCV64.Generated.SailSecp256k1ModSubDecode
 import Proofs.P256PointDouble.RISCVInvocation
 import Proofs.P256PointDouble.RISCVSail
 import Proofs.P256PointLoad.RISCVImagesSail
 
 namespace Crypto.P256.PointDouble.RISCV64
 
+open EthLib.Cryptography.Secp256r1 (Montgomery)
+
 open Crypto.RISCV64 (CPU Addr Access)
 open Crypto.Poly1305.RISCV64 (loaded CodeGrants DataGrants callerEnter callerLeave)
-open EthLib.Cryptography.Secp256r1 (Montgomery)
 open Crypto.RISCV64.SailPort
 open Crypto.Keccak256 (byteLength decodeSequence instructionAt fetchBytes)
 open Crypto.P256.PointLoad.ARM64 (FieldOp)
-open Crypto.P256.PointLoad.RISCV64 (fieldImage)
 open LeanRV64D
 
 set_option maxRecDepth 25000
@@ -51,7 +54,26 @@ private theorem project_core (w : Nat) (ast : instruction) (op : PolyOp)
 
 theorem Routine.verified (r : Routine) : Crypto.P256.ModAdd.RISCV64.Linked.CheckedSailImage r.bytes := by
   cases r with
-  | field k => exact Crypto.P256.PointLoad.RISCV64.Image.verified (.field k)
+  | field k =>
+    cases k with
+    | mul =>
+      refine ⟨by decide +kernel, ?_⟩
+      intro m profile idx fit
+      obtain ⟨w, ast, op, actual, projected, decoded⟩ :=
+        Crypto.Ed25519.ScalarMul.RISCV64.sail_certificate m idx profile fit
+      exact ⟨w, ast, .core op, actual, project_core w ast op projected, decode_core decoded⟩
+    | add =>
+      refine ⟨by decide +kernel, ?_⟩
+      intro m profile idx fit
+      apply ed25519scalaraddDecodeAtStarts m profile idx
+      rw [← Option.some.inj ed25519scalaraddDecodeStartsComplete]
+      exact List.mem_range.mpr fit
+    | sub =>
+      refine ⟨by decide +kernel, ?_⟩
+      intro m profile idx fit
+      apply secp256k1modsubDecodeAtStarts m profile idx
+      rw [← Option.some.inj secp256k1modsubDecodeStartsComplete]
+      exact List.mem_range.mpr fit
   | parent =>
     refine ⟨by decide +kernel, ?_⟩
     intro m profile idx fit
@@ -135,7 +157,7 @@ theorem arithmetic_linked {base : Addr} {s t : CPU} {indices}
 
 theorem execute_linked_with_frame_grants {base : Addr} (s : CPU) (p : Point Montgomery)
     (start : s.pc = base) (code : loaded image base s) (exec : CodeGrants image base s)
-    (save : DataGrants (callerEnter 320 ++ setup) s)
+    (save : DataGrants (callerEnter 288 ++ setup) s)
     (copyInGrant : DataGrants inputCopies (openFrame s))
     (inputValid : (source copyIn (openFrame s)).Valid)
     (inputLocal : (destination copyIn (openFrame s)).Valid)
@@ -144,13 +166,13 @@ theorem execute_linked_with_frame_grants {base : Addr} (s : CPU) (p : Point Mont
     (x : values (loadPoint s) 0 = p.x.raw.val)
     (y : values (loadPoint s) 1 = p.y.raw.val)
     (z : values (loadPoint s) 2 = p.z.raw.val)
-    (b : values (loadPoint s) 10 = coefficient.raw.val)
+    (b : values (loadPoint s) 9 = coefficient.raw.val)
     (output : ∀ t, CallSequence base (List.finRange 34) (loadPoint s) t →
-      DataGrants outputCopies t ∧ DataGrants (callerLeave 320) (storePoint t) ∧
+      DataGrants outputCopies t ∧ DataGrants (callerLeave 288) (storePoint t) ∧
       (source copyOut t).Valid ∧ (destination copyOut t).Valid ∧
       (destination copyOut t).Disjoint (source copyOut t)) :
     ∃ out events, Native base s events out ∧ out.reg 2#5 = s.reg 2#5 ∧
-      pointAt out (s.reg 10#5) =
+      pointAt out (s.reg 11#5) =
         ⟨(reference p).x.raw.val, (reference p).y.raw.val, (reference p).z.raw.val⟩ := by
   obtain ⟨t, saveEvents, copyEvents, writeEvents, restoreEvents, opened, copied, ran, wrote, ret, stack, value⟩ :=
     execute_with_frame_grants s p start code exec save copyInGrant inputValid inputLocal inputApart work x y z b output

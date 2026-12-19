@@ -924,6 +924,26 @@ def images(family):
                     f"(fun idx => {legacy} {chunks}[idx]!)",
                     "polyInstruction", f"some (List.range {chunks}.length)", indexed=True)
         return
+    if family in {"p256-point-double", "p256-point-add", "p256-point-affine"}:
+        point = "Point" + family.rsplit("-", 1)[1].title()
+        module = f"P256{point}"
+        chunks = f"Crypto.P256.{point}Image.RISCV64.instructions"
+        legacy = "Crypto.Poly1305.RISCV64.decodeChunk"
+        yield Image(module, ("Models.RISCV64SailDecodePoly", f"Models.{module}Image"),
+                    instruction_chunks(module, "instructions"),
+                    f"(ChunkImageDecodeAt polyInstruction {legacy} {chunks})",
+                    f"(fun idx => {legacy} {chunks}[idx]!)",
+                    "polyInstruction", f"some (List.range {chunks}.length)", indexed=True)
+        return
+    if family == "p256-point-mul":
+        chunks = "Crypto.P256.PointMulImage.RISCV64.instructions"
+        legacy = "Crypto.P256.PointMul.RISCV64.decodeChunk"
+        yield Image("P256PointMul", ("Proofs.P256PointMul.Code", "Models.P256PointMulImage"),
+                    instruction_chunks("P256PointMul", "instructions"),
+                    f"(ChunkImageDecodeAt Crypto.X25519.Invert.RISCV64.callerInstruction {legacy} {chunks})",
+                    f"(fun idx => {legacy} {chunks}[idx]!)",
+                    "Crypto.X25519.Invert.RISCV64.callerInstruction", f"some (List.range {chunks}.length)", indexed=True)
+        return
     if family == "secp256k1-point-double":
         chunks = "Crypto.Secp256k1.PointDoubleImage.RISCV64.instructions"
         legacy = "Crypto.Poly1305.RISCV64.decodeChunk"

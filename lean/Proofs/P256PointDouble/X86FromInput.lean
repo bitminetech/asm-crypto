@@ -2,10 +2,11 @@ import Proofs.P256PointDouble.X86ExecuteResources
 
 namespace Crypto.P256.PointDouble.X86_64
 
+open EthLib.Cryptography.Secp256r1 (Montgomery)
+
 open X86
 open Crypto.Baseline (Authority)
 open Crypto.X86_64.Linked (LinkedReplay)
-open EthLib.Cryptography.Secp256r1 (Montgomery)
 
 set_option maxRecDepth 16000
 set_option maxHeartbeats 8500000
@@ -14,15 +15,15 @@ set_option maxHeartbeats 8500000
     The machine resources refer to the deterministic state after the copies. -/
 theorem execute_from_input {base : Val} {a : Authority} (s : Cpu) (p : Point Montgomery)
     (input : InputPhase base a s)
-    (raw : pointAt s (s.regs.get .rsi) = ⟨p.x.raw.val, p.y.raw.val, p.z.raw.val⟩)
+    (raw : pointAt s (s.regs.get .rdi) = ⟨p.x.raw.val, p.y.raw.val, p.z.raw.val⟩)
     (readable : (inputRegion s).Valid) (saveValid : (savedRegion s).Valid)
     (apart : (savedRegion s).Disjoint (inputRegion s))
     (work : Resources base a (loadPoint s))
-    (b : values (loadPoint s) 10 = coefficient.raw.val)
+    (b : values (loadPoint s) 9 = coefficient.raw.val)
     (output : ∀ t, CallSequence base a (List.finRange 34) (loadPoint s) t → OutputPhase base a t) :
     ∃ out events, LinkedReplay (family base) a s events out ∧
       out.regs.get .rsp = s.regs.get .rsp + 8#64 ∧
-      pointAt out (s.regs.get .rdi) =
+      pointAt out (s.regs.get .rsi) =
         ⟨(reference p).x.raw.val, (reference p).y.raw.val, (reference p).z.raw.val⟩ := by
   have openEffect := open_frame_effect s input.live
   have copy : Copied copyIn (openFrame s) (loadPoint s) 12 := by

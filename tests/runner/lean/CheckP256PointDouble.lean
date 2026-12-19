@@ -1,6 +1,6 @@
 import Proofs.P256PointDoubleEqual
-import Proofs.P256PointDouble.SailClaimAudit
 import Lean.Util.CollectAxioms
+import Proofs.SailClaimAudit
 
 open Lean Elab Command in
 run_cmd do
@@ -15,4 +15,4 @@ run_cmd do
     unless forbidden.isEmpty do
       throwError "Forbidden axioms in {name}: {forbidden}"
     logInfo m!"AXIOMS PASS {name}: {axioms}"
-  Crypto.P256.PointDouble.SailClaimAudit.check names[2]!
+  Crypto.SailClaimAudit.checkRegistered names 1

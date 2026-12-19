@@ -3,6 +3,8 @@ import Proofs.P256PointDouble.ARMExecute
 
 namespace Crypto.P256.PointDouble.ARM64
 
+open EthLib.Cryptography.Secp256r1 (Montgomery)
+
 open Arm64 (State Memory)
 open Crypto.Baseline (Region)
 open Crypto.ARM64.Imported (runDecoded caller_outside_delta)
@@ -12,7 +14,6 @@ open Crypto.P256.PointLoad (kept_limbs)
 open Crypto.HMACSHA256.ARM64 (writeWords_canRead writeWords_canWrite writeWords_outside decodedEvents decodedEvents_length)
 open Crypto.Poly1305.ARM64 (run_append checkStraightLine fragment_replay checkStraightLine_permitted)
 open Crypto.ARM64.Linked (LinkedExecution replay_linked)
-open EthLib.Cryptography.Secp256r1 (Montgomery)
 
 set_option maxRecDepth 17000
 set_option maxHeartbeats 8500000
@@ -21,7 +22,7 @@ def toCoordinate (s : State) (i : Fin 3) : Region :=
   ⟨s.readReg64 .x19 + BitVec.ofNat 64 (32 * i.val), 32⟩
 
 def fromLocal (s : State) (i : Fin 3) : Region :=
-  ⟨s.sp + BitVec.ofNat 64 (224 + 32 * i.val), 32⟩
+  ⟨s.sp + BitVec.ofNat 64 (192 + 32 * i.val), 32⟩
 
 structure OutputFrame (s : State) : Prop where
   outputValid : ∀ i : Fin 3, (toCoordinate s i).Valid
@@ -32,14 +33,14 @@ structure OutputFrame (s : State) : Prop where
   outputSeparate : ∀ i j : Fin 3, i ≠ j → (toCoordinate s i).Disjoint (toCoordinate s j)
 
 def copyCoordinateOut (i : Fin 3) : List Arm64.Instr :=
-  copyAt .output (BitVec.ofNat 12 (32 * i.val)) (BitVec.ofNat 12 (224 + 32 * i.val))
+  copyAt .output (BitVec.ofNat 12 (32 * i.val)) (BitVec.ofNat 12 (192 + 32 * i.val))
 
 private theorem offsets (i : Fin 3) :
     (BitVec.ofNat 12 (32 * i.val)).zeroExtend 64 = BitVec.ofNat 64 (32 * i.val) ∧
-    (BitVec.ofNat 12 (224 + 32 * i.val)).zeroExtend 64 = BitVec.ofNat 64 (224 + 32 * i.val) := by
+    (BitVec.ofNat 12 (192 + 32 * i.val)).zeroExtend 64 = BitVec.ofNat 64 (192 + 32 * i.val) := by
   have all : ∀ j : Fin 3,
       (BitVec.ofNat 12 (32 * j.val)).zeroExtend 64 = BitVec.ofNat 64 (32 * j.val) ∧
-      (BitVec.ofNat 12 (224 + 32 * j.val)).zeroExtend 64 = BitVec.ofNat 64 (224 + 32 * j.val) := by decide +kernel
+      (BitVec.ofNat 12 (192 + 32 * j.val)).zeroExtend 64 = BitVec.ofNat 64 (192 + 32 * j.val) := by decide +kernel
   exact all i
 
 structure CopiedOutput (s t : State) (i : Fin 3) : Prop where
@@ -51,11 +52,11 @@ structure CopiedOutput (s t : State) (i : Fin 3) : Prop where
 
 theorem copy_out (i : Fin 3) (s : State) (frame : OutputFrame s) :
     CopiedOutput s (runDecoded (copyCoordinateOut i) s) i := by
-  have src : sourceAt s .output (BitVec.ofNat 12 (224 + 32 * i.val)) = (fromLocal s i).base := by
+  have src : sourceAt s .output (BitVec.ofNat 12 (192 + 32 * i.val)) = (fromLocal s i).base := by
     simp [sourceAt, fromLocal, (offsets i).2]
   have dst : targetAt s .output (BitVec.ofNat 12 (32 * i.val)) = (toCoordinate s i).base := by
     simp [targetAt, toCoordinate, (offsets i).1]
-  have done := copied s .output (BitVec.ofNat 12 (32 * i.val)) (BitVec.ofNat 12 (224 + 32 * i.val))
+  have done := copied s .output (BitVec.ofNat 12 (32 * i.val)) (BitVec.ofNat 12 (192 + 32 * i.val))
     (src ▸ frame.localRead i) (dst ▸ frame.outputWrite i)
   exact ⟨by simpa only [src, dst] using done.memory, done.stack, done.outputAddress, done.pc, done.live⟩
 
@@ -220,7 +221,7 @@ def readResult (s : State) : Point Nat :=
 theorem execute_and_store {base : BitVec 64} (s : State) (p : Point Montgomery)
     (pc : s.pc = base + 116#64) (work : Resources base s) (frame : OutputFrame s)
     (x : values s 0 = p.x.raw.val) (y : values s 1 = p.y.raw.val) (z : values s 2 = p.z.raw.val)
-    (coefficientLoaded : values s 10 = coefficient.raw.val) :
+    (coefficientLoaded : values s 9 = coefficient.raw.val) :
     ∃ t events, LinkedExecution (imageAt base) s events t ∧
       t.pc = base + 868#64 ∧ t.status = .Running ∧ t.sp = s.sp ∧
       t.readReg64 .x19 = s.readReg64 .x19 ∧ readResult t = ⟨(reference p).x.raw.val, (reference p).y.raw.val, (reference p).z.raw.val⟩ := by

@@ -17,14 +17,14 @@ open Crypto.P256.PointLoad.ARM64 (FieldOp Readable Writable)
 set_option maxRecDepth 20000
 set_option maxHeartbeats 9500000
 
-def inputBuffer (s : CPU) : Region := ⟨s.reg 11#5, 96⟩
-def outputBuffer (s : CPU) : Region := ⟨s.reg 10#5, 96⟩
-def reserved (s : CPU) : Region := stackRegion (s.reg 2#5) 464
+def inputBuffer (s : CPU) : Region := ⟨s.reg 10#5, 96⟩
+def outputBuffer (s : CPU) : Region := ⟨s.reg 11#5, 96⟩
+def reserved (s : CPU) : Region := stackRegion (s.reg 2#5) 432
 def tableAt (base : Addr) : Region := ⟨base + 0xa28#64, 304⟩
 
 structure Invocation (base : Addr) (s : CPU) : Prop where
   pc : s.pc = base
-  stackAvailable : 464 ≤ (s.reg 2#5).toNat
+  stackAvailable : 432 ≤ (s.reg 2#5).toNat
   stackAligned : (s.reg 2#5).toNat % 16 = 0
   inputAligned : (inputBuffer s).base.toNat % 8 = 0
   outputAligned : (outputBuffer s).base.toNat % 8 = 0
@@ -34,6 +34,7 @@ structure Invocation (base : Addr) (s : CPU) : Prop where
   stackRead : Readable s.mem (reserved s)
   stackWrite : Writable s.mem (reserved s)
   tableRead : Readable s.mem (tableAt base)
+  separate : (outputBuffer s).Disjoint (inputBuffer s)
   stackInput : (reserved s).Disjoint (inputBuffer s)
   stackOutput : (reserved s).Disjoint (outputBuffer s)
   stackTable : (reserved s).Disjoint (tableAt base)
@@ -43,14 +44,14 @@ structure Invocation (base : Addr) (s : CPU) : Prop where
   coefficientWord : (readLimbs s.mem ((tableAt base).base + 272#64)).value = coefficient.raw.val
   parentImage : loaded image base s
   parentExec : CodeGrants image base s
-  childImage : ∀ k : FieldOp, loaded (Crypto.P256.PointLoad.RISCV64.fieldImage k)
+  childImage : ∀ k : FieldOp, loaded (fieldImage k)
     (base + BitVec.ofInt 64 (target k)) s
-  childExec : ∀ k : FieldOp, CodeGrants (Crypto.P256.PointLoad.RISCV64.fieldImage k)
+  childExec : ∀ k : FieldOp, CodeGrants (fieldImage k)
     (base + BitVec.ofInt 64 (target k)) s
 
 structure CallerWords (base : Addr) (s now : CPU) : Prop where
-  part : now.reg 2#5 = s.reg 2#5 - 432#64
-  point : now.reg 9#5 = s.reg 10#5
+  part : now.reg 2#5 = s.reg 2#5 - 400#64
+  point : now.reg 9#5 = s.reg 11#5
   pool : now.reg 27#5 = (tableAt base).base
   curve : now.reg 26#5 = (tableAt base).base + 272#64
   output : Writable now.mem (outputBuffer s)
@@ -62,9 +63,9 @@ structure CallerWords (base : Addr) (s now : CPU) : Prop where
   coefficientWord : (readLimbs now.mem ((tableAt base).base + 272#64)).value = coefficient.raw.val
   parentImage : loaded image base now
   parentExec : CodeGrants image base now
-  childImage : ∀ k : FieldOp, loaded (Crypto.P256.PointLoad.RISCV64.fieldImage k)
+  childImage : ∀ k : FieldOp, loaded (fieldImage k)
     (base + BitVec.ofInt 64 (target k)) now
-  childExec : ∀ k : FieldOp, CodeGrants (Crypto.P256.PointLoad.RISCV64.fieldImage k)
+  childExec : ∀ k : FieldOp, CodeGrants (fieldImage k)
     (base + BitVec.ofInt 64 (target k)) now
 
 theorem read64_granted (mem : Arm64.Memory) (span : Region) (permission : Readable mem span)
@@ -85,18 +86,18 @@ theorem write64_granted (mem : Arm64.Memory) (span : Region) (permission : Writa
 
 theorem Invocation.frame_aligned {base : Addr} {s : CPU} (c : Invocation base s) :
     (reserved s).base.toNat % 8 = 0 := by
-  have exact16 := stackRegion_aligned (s.reg 2#5) 464 c.stackAligned (by decide) c.stackAvailable
+  have exact16 := stackRegion_aligned (s.reg 2#5) 432 c.stackAligned (by decide) c.stackAvailable
   exact Nat.mod_eq_zero_of_dvd (Nat.dvd_trans (by decide : 8 ∣ 16) (Nat.dvd_of_mod_eq_zero exact16))
 
 theorem frame_addr (s : CPU) (off : Nat) :
-    s.reg 2#5 - 432#64 + BitVec.ofNat 64 off = (reserved s).base + BitVec.ofNat 64 (32 + off) := by
+    s.reg 2#5 - 400#64 + BitVec.ofNat 64 off = (reserved s).base + BitVec.ofNat 64 (32 + off) := by
   rw [BitVec.ofNat_add]
-  change s.reg 2#5 - 432#64 + BitVec.ofNat 64 off =
-    s.reg 2#5 - 464#64 + (32#64 + BitVec.ofNat 64 off)
+  change s.reg 2#5 - 400#64 + BitVec.ofNat 64 off =
+    s.reg 2#5 - 432#64 + (32#64 + BitVec.ofNat 64 off)
   bv_omega
 
 theorem save_grants {base : Addr} {s : CPU} (c : Invocation base s) :
-    DataGrants (callerEnter 320 ++ setup) s := by
+    DataGrants (callerEnter 288 ++ setup) s := by
   apply data_grants_of_events
   rw [open_data]
   intro access member
@@ -104,17 +105,17 @@ theorem save_grants {base : Addr} {s : CPU} (c : Invocation base s) :
   rw [frame_addr]
   have index : ∀ j ∈ frameSlots, j.index < 13 := by decide +kernel
   have bound := index slot onFrame
-  exact write64_granted s.mem (reserved s) c.stackWrite c.frame_aligned _ (by omega) (by change _ ≤ 464; omega)
+  exact write64_granted s.mem (reserved s) c.stackWrite c.frame_aligned _ (by omega) (by change _ ≤ 432; omega)
 
 theorem local_slot {base : Addr} {s now : CPU} (view : CallerWords base s now)
-    (j : Slot) (near : j.val ≠ 10) : slotRegion now j = regionSlice (reserved s) (32 + 32 * j.val) 32 := by
+    (j : Slot) (near : j.val ≠ 9) : slotRegion now j = regionSlice (reserved s) (32 + 32 * j.val) 32 := by
   unfold slotRegion argumentAddress regionSlice
   rw [if_neg near]
-  have stack : now.reg 2 = s.reg 2#5 - 432#64 := view.part
+  have stack : now.reg 2 = s.reg 2#5 - 400#64 := view.part
   rw [stack, frame_addr]
 
 private theorem coeff_slot {base : Addr} {s now : CPU} (view : CallerWords base s now)
-    (j : Slot) (hit : j.val = 10) : slotRegion now j = regionSlice (tableAt base) 272 32 := by
+    (j : Slot) (hit : j.val = 9) : slotRegion now j = regionSlice (tableAt base) 272 32 := by
   unfold slotRegion argumentAddress regionSlice
   rw [if_pos hit]
   exact congrArg (fun address => Region.mk address 32) view.curve
@@ -122,7 +123,7 @@ private theorem coeff_slot {base : Addr} {s now : CPU} (view : CallerWords base 
 theorem scratch_slot {base : Addr} {s now : CPU} (view : CallerWords base s now) :
     scratch now = regionSlice (reserved s) 0 32 := by
   unfold scratch
-  have stack : now.reg 2 = s.reg 2#5 - 432#64 := view.part
+  have stack : now.reg 2 = s.reg 2#5 - 400#64 := view.part
   rw [stack, BitVec.sub_sub]
   simp [regionSlice, reserved, stackRegion]
 
@@ -133,28 +134,28 @@ private theorem pool_slot {base : Addr} {s now : CPU} (view : CallerWords base s
   rw [pool]
   simp [regionSlice]
 
-theorem slot_within (j : Slot) (h : j.val ≠ 10) : 32 + 32 * j.val + 32 ≤ 352 := by
+theorem slot_within (j : Slot) (h : j.val ≠ 9) : 32 + 32 * j.val + 32 ≤ 320 := by
   have extent := j.isLt
-  change j.val < 11 at extent
+  change j.val < 10 at extent
   omega
 
 theorem workspace_resources {base : Addr} {s now : CPU}
     (c : Invocation base s) (view : CallerWords base s now) : Resources base now := by
   have poolReg : now.reg 27 = (tableAt base).base := view.pool
-  have slotStable (j : Slot) (h : j.val ≠ 10) :=
+  have slotStable (j : Slot) (h : j.val ≠ 9) :=
     regionSlice_inside (reserved s) (32 + 32 * j.val) 32 c.stackRead.valid
-      (show 32 + 32 * j.val + 32 ≤ (reserved s).bytes from (slot_within j h).trans (by change 352 ≤ 464; decide))
-  have scratchStable := regionSlice_inside (reserved s) 0 32 c.stackRead.valid (by change _ ≤ 464; decide)
+      (show 32 + 32 * j.val + 32 ≤ (reserved s).bytes from (slot_within j h).trans (by change 320 ≤ 432; decide))
+  have scratchStable := regionSlice_inside (reserved s) 0 32 c.stackRead.valid (by change _ ≤ 432; decide)
   have tableStable := regionSlice_inside (tableAt base) 0 40 c.tableRead.valid (by change _ ≤ 304; decide)
   have coefficientStable := regionSlice_inside (tableAt base) 272 32 c.tableRead.valid (by change _ ≤ 304; decide)
   have valid (j : Slot) : (slotRegion now j).Valid := by
-    by_cases hit : j.val = 10
+    by_cases hit : j.val = 9
     · rw [coeff_slot view j hit]
       exact regionSlice_valid _ _ _ c.tableRead.valid (by change _ ≤ 304; decide)
     · rw [local_slot view j hit]
-      exact regionSlice_valid _ _ _ c.stackRead.valid ((slot_within j hit).trans (by change 352 ≤ 464; decide))
+      exact regionSlice_valid _ _ _ c.stackRead.valid ((slot_within j hit).trans (by change 320 ≤ 432; decide))
   have apart (i j : Slot) (distinct : i ≠ j) : (slotRegion now i).Disjoint (slotRegion now j) := by
-    by_cases a : i.val = 10 <;> by_cases b : j.val = 10
+    by_cases a : i.val = 9 <;> by_cases b : j.val = 9
     · exact False.elim (distinct (Fin.ext (a.trans b.symm)))
     · rw [coeff_slot view i a, local_slot view j b]
       exact disjoint_subsets (fun _ k => c.stackTable _ ⟨k.2, k.1⟩) coefficientStable (slotStable j b)
@@ -165,15 +166,15 @@ theorem workspace_resources {base : Addr} {s now : CPU}
         have ne : i.val ≠ j.val := fun same => distinct (Fin.ext same)
         omega
       rcases order with h | h
-      · exact regionSlices_disjoint _ _ _ _ _ c.stackRead.valid (by omega) ((slot_within j b).trans (by change 352 ≤ 464; decide))
+      · exact regionSlices_disjoint _ _ _ _ _ c.stackRead.valid (by omega) ((slot_within j b).trans (by change 320 ≤ 432; decide))
       · have reverse := regionSlices_disjoint _ _ _ _ _ c.stackRead.valid
-          (show 32 + 32 * j.val + 32 ≤ 32 + 32 * i.val by omega) ((slot_within i a).trans (by change 352 ≤ 464; decide))
+          (show 32 + 32 * j.val + 32 ≤ 32 + 32 * i.val by omega) ((slot_within i a).trans (by change 320 ≤ 432; decide))
         exact fun p pair => reverse p ⟨pair.2, pair.1⟩
   refine ⟨⟨valid, apart⟩, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_,
     view.parentImage, view.parentExec, view.childImage, view.childExec⟩
   · intro slot off aligned fits
     change (Access.read ((slotRegion now slot).base + BitVec.ofNat 64 off) .double).permitted now.mem = true
-    by_cases h : slot.val = 10
+    by_cases h : slot.val = 9
     · rw [coeff_slot view slot h]
       change (Access.read ((tableAt base).base + BitVec.ofNat 64 272 + BitVec.ofNat 64 off) .double).permitted _ = _
       rw [BitVec.add_assoc, ← BitVec.ofNat_add]
@@ -183,7 +184,7 @@ theorem workspace_resources {base : Addr} {s now : CPU}
         .double).permitted _ = _
       rw [BitVec.add_assoc, ← BitVec.ofNat_add]
       have bound := slot_within slot h
-      exact read64_granted _ _ view.stackRead c.frame_aligned _ (by omega) (by change _ ≤ 464; omega)
+      exact read64_granted _ _ view.stackRead c.frame_aligned _ (by omega) (by change _ ≤ 432; omega)
   · intro slot off h aligned fits
     change (Access.write ((slotRegion now slot).base + BitVec.ofNat 64 off) .double).permitted now.mem = true
     rw [local_slot view slot h]
@@ -191,25 +192,25 @@ theorem workspace_resources {base : Addr} {s now : CPU}
       .double).permitted _ = _
     rw [BitVec.add_assoc, ← BitVec.ofNat_add]
     have bound := slot_within slot h
-    exact write64_granted _ _ view.stackWrite c.frame_aligned _ (by omega) (by change _ ≤ 464; omega)
+    exact write64_granted _ _ view.stackWrite c.frame_aligned _ (by omega) (by change _ ≤ 432; omega)
   · intro off aligned fits
     rw [poolReg]
     exact read64_granted _ _ view.tableRead c.literalAligned _ aligned (by change _ ≤ 304; omega)
   · intro off aligned fits
     rw [scratch_slot view]
-    simpa [regionSlice] using read64_granted _ _ view.stackRead c.frame_aligned off aligned (by change _ ≤ 464; omega)
+    simpa [regionSlice] using read64_granted _ _ view.stackRead c.frame_aligned off aligned (by change _ ≤ 432; omega)
   · intro off aligned fits
     rw [scratch_slot view]
-    simpa [regionSlice] using write64_granted _ _ view.stackWrite c.frame_aligned off aligned (by change _ ≤ 464; omega)
+    simpa [regionSlice] using write64_granted _ _ view.stackWrite c.frame_aligned off aligned (by change _ ≤ 432; omega)
   · rw [scratch_slot view]
-    exact regionSlice_valid _ _ _ c.stackRead.valid (by change _ ≤ 464; decide)
+    exact regionSlice_valid _ _ _ c.stackRead.valid (by change _ ≤ 432; decide)
   · intro j
     rw [scratch_slot view]
-    by_cases h : j.val = 10
+    by_cases h : j.val = 9
     · rw [coeff_slot view j h]
       exact disjoint_subsets c.stackTable scratchStable coefficientStable
     · rw [local_slot view j h]
-      exact regionSlices_disjoint _ _ _ _ _ c.stackRead.valid (by omega) ((slot_within j h).trans (by change 352 ≤ 464; decide))
+      exact regionSlices_disjoint _ _ _ _ _ c.stackRead.valid (by omega) ((slot_within j h).trans (by change 320 ≤ 432; decide))
   · rw [scratch_slot view, pool_slot view]
     exact disjoint_subsets c.stackTable scratchStable tableStable
   · rw [pool_slot view]

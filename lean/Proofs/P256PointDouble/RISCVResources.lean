@@ -1,14 +1,16 @@
 import Proofs.P256PointDouble.RISCVSchedule
-import Proofs.P256ModMul.RISCVGrants
+import Proofs.Ed25519ScalarMul.RISCV64Grants
 import Proofs.P256PointLoad.RISCVCoordinateGrants
-import Proofs.ModularSub.RISCVAccess
+import Proofs.Secp256k1ModSub.RISCVAccess
+import Proofs.Ed25519ScalarAdd.RISCVAccess
 
 namespace Crypto.P256.PointDouble.RISCV64
 
+open Crypto.Ed25519.ScalarMul.RISCV64 (reordered reorder_effect reorder_memory nativeGrants)
 open Crypto.RISCV64 (CPU Addr Access)
 open Crypto.Baseline (Region)
 open Crypto.Poly1305.RISCV64 (CodeGrants loaded aligned_add)
-open Crypto.P256.PointLoad.RISCV64 (Operands FieldEffect fieldImage fieldCode lift_grants
+open Crypto.P256.PointLoad.RISCV64 (lift_grants
   fieldRead)
 open Crypto.P256.ModAdd.RISCV64 (readLimbs)
 open Crypto.P256.PointLoad.ARM64 (FieldOp)
@@ -24,7 +26,7 @@ structure Resources (base : Addr) (s : CPU) : Prop where
   geometry : SlotGeometry s
   slotRead : ∀ (slot : Slot) off, off % 8 = 0 → off + 8 ≤ 32 →
     (Access.read (argumentAddress s slot + BitVec.ofNat 64 off) .double).permitted s.mem = true
-  slotWrite : ∀ (slot : Slot) off, slot.val ≠ 10 → off % 8 = 0 → off + 8 ≤ 32 →
+  slotWrite : ∀ (slot : Slot) off, slot.val ≠ 9 → off % 8 = 0 → off + 8 ≤ 32 →
     (Access.write (argumentAddress s slot + BitVec.ofNat 64 off) .double).permitted s.mem = true
   tableRead : ∀ off, off % 8 = 0 → off + 8 ≤ 40 →
     (Access.read (s.reg 27 + BitVec.ofNat 64 off) .double).permitted s.mem = true
@@ -36,7 +38,7 @@ structure Resources (base : Addr) (s : CPU) : Prop where
   scratchSlots : ∀ slot : Slot, (scratch s).Disjoint (slotRegion s slot)
   scratchModulus : (scratch s).Disjoint (modulusRegion s)
   modulusValid : (modulusRegion s).Valid
-  modulusSeparate : ∀ slot : Slot, slot.val ≠ 10 → (slotRegion s slot).Disjoint (modulusRegion s)
+  modulusSeparate : ∀ slot : Slot, slot.val ≠ 9 → (slotRegion s slot).Disjoint (modulusRegion s)
   modulus : (readLimbs s.mem (s.reg 27)).value = prime
   inverseWord : (s.mem.read64 (s.reg 27 + 32#64)).toNat = 1
   parent : loaded image base s
@@ -44,8 +46,8 @@ structure Resources (base : Addr) (s : CPU) : Prop where
   child : ∀ k : FieldOp, loaded (fieldImage k) (base + BitVec.ofInt 64 (target k)) s
   childExec : ∀ k : FieldOp, CodeGrants (fieldImage k) (base + BitVec.ofInt 64 (target k)) s
 
-theorem destination_local (i : CallIndex) : (operation i).dst.val ≠ 10 := by
-  have all : ∀ j : CallIndex, (operation j).dst.val ≠ 10 := by decide +kernel
+theorem destination_local (i : CallIndex) : (operation i).dst.val ≠ 9 := by
+  have all : ∀ j : CallIndex, (operation j).dst.val ≠ 9 := by decide +kernel
   exact all i
 
 private theorem stack_view {base : Addr} {i : CallIndex} {s : CPU}
@@ -64,19 +66,19 @@ theorem derive_grants {base : Addr} {i : CallIndex} {s : CPU}
     Crypto.AES128CTR.RISCV64.DataGrants (fieldCode (operation i).kind) a := by
   let a := entered i s
   have lhs off (align : off % 8 = 0) (fits : off + 8 ≤ 32) :
-      (Access.read (a.reg 11 + BitVec.ofNat 64 off) .double).permitted a.mem = true := by
+      (Access.read (a.reg 10 + BitVec.ofNat 64 off) .double).permitted a.mem = true := by
     rw [entry.lhs, entry.memory]
     exact work.slotRead _ _ align fits
   have rhs off (align : off % 8 = 0) (fits : off + 8 ≤ 32) :
-      (Access.read (a.reg 12 + BitVec.ofNat 64 off) .double).permitted a.mem = true := by
+      (Access.read (a.reg 11 + BitVec.ofNat 64 off) .double).permitted a.mem = true := by
     rw [entry.rhs, entry.memory]
     exact work.slotRead _ _ align fits
   have write off (align : off % 8 = 0) (fits : off + 8 ≤ 32) :
-      (Access.write (a.reg 10 + BitVec.ofNat 64 off) .double).permitted a.mem = true := by
+      (Access.write (a.reg 13 + BitVec.ofNat 64 off) .double).permitted a.mem = true := by
     rw [entry.output, entry.memory]
     exact work.slotWrite _ _ (destination_local i) align fits
   have table off (align : off % 8 = 0) (fits : off + 8 ≤ 40) :
-      (Access.read (a.reg 13 + BitVec.ofNat 64 off) .double).permitted a.mem = true := by
+      (Access.read (a.reg 12 + BitVec.ofNat 64 off) .double).permitted a.mem = true := by
     rw [entry.modulus, entry.memory]
     exact work.tableRead _ align fits
   have saveAddress : savedStack a = (scratch s).base := congrArg Region.base (stack_view entry)
@@ -88,23 +90,27 @@ theorem derive_grants {base : Addr} {i : CallIndex} {s : CPU}
       (Access.write (savedStack a + BitVec.ofNat 64 off) .double).permitted a.mem = true := by
     rw [saveAddress, entry.memory]
     exact work.saveWrite _ align fits
-  let leaf : Crypto.P256.ModAdd.RISCV64.CallGrants a :=
+  let leaf : Crypto.Ed25519.ScalarAdd.RISCV64.CallGrants a :=
     ⟨lhs, rhs, fun off align fits => table off align (by omega), write⟩
   cases (operation i).kind with
-  | mul => exact lift_grants _ _ (Crypto.P256.ModMul.RISCV64.call_grants a ⟨lhs, rhs, table, write, saveRead, saveWrite⟩)
-  | add => exact Crypto.P256.ModAdd.RISCV64.call_grants leaf
-  | sub => exact Crypto.P256.ModSub.RISCV64.call_grants leaf
+  | mul =>
+    apply lift_grants
+    apply nativeGrants
+    constructor <;> simp only [savedStack, reorder_memory, reorder_effect] <;>
+      first | exact lhs | exact rhs | exact table | exact write | exact saveRead | exact saveWrite
+  | add => exact Crypto.Ed25519.ScalarAdd.RISCV64.call_grants leaf
+  | sub => exact Crypto.Secp256k1.ModSub.RISCV64.call_grants leaf
 
 theorem derive_inputs {base : Addr} {i : CallIndex} {s : CPU}
     (entry : Entered base i s (entered i s)) (work : Resources base s)
     (left : values s (operation i).left < prime) (right : values s (operation i).right < prime) :
     Operands (operation i).kind (entered i s) := by
   let a := entered i s
-  have leftValue : (fieldRead a 11).value < (fieldRead a 13).value := by
+  have leftValue : (fieldRead a 10).value < (fieldRead a 12).value := by
     unfold fieldRead
     rw [entry.memory, entry.lhs, entry.modulus, work.modulus]
     exact left
-  have rightValue : (fieldRead a 12).value < (fieldRead a 13).value := by
+  have rightValue : (fieldRead a 11).value < (fieldRead a 12).value := by
     unfold fieldRead
     rw [entry.memory, entry.rhs, entry.modulus, work.modulus]
     exact right
@@ -117,21 +123,29 @@ theorem derive_inputs {base : Addr} {i : CallIndex} {s : CPU}
     omega
   refine ⟨leftValue, rightValue, aligned, ?_⟩
   intro _
-  have outRegion : resultRegion a = slotRegion s (operation i).dst := congrArg (fun p => Region.mk p 32) entry.output
-  have leftArea : leftRegion a = slotRegion s (operation i).left := congrArg (fun p => Region.mk p 32) entry.lhs
-  have rightArea : rightRegion a = slotRegion s (operation i).right := congrArg (fun p => Region.mk p 32) entry.rhs
-  have modArea : constantRegion a = modulusRegion s := congrArg (fun p => Region.mk p 40) entry.modulus
-  refine ⟨⟨(stack_view entry).symm ▸ work.scratchValid, outRegion.symm ▸ work.geometry.valid _,
+  have frame : stackRegion (reordered a) = scratch s := by
+    simpa (config := {decide := true}) [stackRegion, savedStack, reorder_effect] using stack_view entry
+  have outRegion : resultRegion (reordered a) = slotRegion s (operation i).dst := by
+    unfold resultRegion; simp (config := {decide := true}) only [reorder_effect]
+    exact congrArg (fun p => Region.mk p 32) entry.output
+  have leftArea : leftRegion (reordered a) = slotRegion s (operation i).left := by
+    unfold leftRegion; simp (config := {decide := true}) only [reorder_effect]
+    exact congrArg (fun p => Region.mk p 32) entry.lhs
+  have rightArea : rightRegion (reordered a) = slotRegion s (operation i).right := by
+    unfold rightRegion; simp (config := {decide := true}) only [reorder_effect]
+    exact congrArg (fun p => Region.mk p 32) entry.rhs
+  have modArea : constantRegion (reordered a) = modulusRegion s := by
+    unfold constantRegion; simp (config := {decide := true}) only [reorder_effect]
+    exact congrArg (fun p => Region.mk p 40) entry.modulus
+  refine ⟨⟨frame.symm ▸ work.scratchValid, outRegion.symm ▸ work.geometry.valid _,
     leftArea.symm ▸ work.geometry.valid _, rightArea.symm ▸ work.geometry.valid _, modArea.symm ▸ work.modulusValid,
     ?_, ?_, ?_, ?_⟩, ?_⟩
-  · rw [stack_view entry, outRegion]; exact work.scratchSlots _
-  · rw [stack_view entry, leftArea]; exact work.scratchSlots _
-  · rw [stack_view entry, rightArea]; exact work.scratchSlots _
-  · rw [stack_view entry, modArea]; exact work.scratchModulus
+  · rw [frame, outRegion]; exact work.scratchSlots _
+  · rw [frame, leftArea]; exact work.scratchSlots _
+  · rw [frame, rightArea]; exact work.scratchSlots _
+  · rw [frame, modArea]; exact work.scratchModulus
   · unfold fieldRead
     rw [entry.memory, entry.modulus, work.modulus, work.inverseWord]
-    have fixed : Crypto.P256.PointLoad.primeWords.value = prime := by decide +kernel
-    rw [← fixed]
-    exact Crypto.P256.PointLoad.modulus_inverse
+    constructor <;> decide +kernel
 
 end Crypto.P256.PointDouble.RISCV64

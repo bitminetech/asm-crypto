@@ -20,7 +20,7 @@ def modulusRegion (s : State) : Region := ⟨s.readReg64 .x28, 40⟩
 structure Resources (base : BitVec 64) (s : State) : Prop where
   geometry : SlotGeometry s
   slotReads : ∀ i : Slot, ReadBlock s.mem (argumentAddress s i)
-  slotWrites : ∀ i : Slot, i.val ≠ 10 → WriteBlock s.mem (argumentAddress s i)
+  slotWrites : ∀ i : Slot, i.val ≠ 9 → WriteBlock s.mem (argumentAddress s i)
   modulusRegionValid : (modulusRegion s).Valid
   modulusSeparate : ∀ i : Slot, (slotRegion s i).Disjoint (modulusRegion s)
   modulusReadable : ReadBlock s.mem (s.readReg64 .x28)
@@ -30,16 +30,16 @@ structure Resources (base : BitVec 64) (s : State) : Prop where
   loaded : ∀ routine, (imageAt base routine).CodeLoaded s.mem
   active : s.status = .Running
 
-private theorem destination (i : CallIndex) : (operation i).dst.val ≠ 10 := by
-  have all : ∀ j : CallIndex, (operation j).dst.val ≠ 10 := by decide +kernel
+private theorem destination (i : CallIndex) : (operation i).dst.val ≠ 9 := by
+  have all : ∀ j : CallIndex, (operation j).dst.val ≠ 9 := by decide +kernel
   exact all i
 
 theorem branch_preserves_args (i : CallIndex) (s : State) :
     let a := entered i s
-    a.readReg64 .x0 = argumentAddress s (operation i).dst ∧
-    a.readReg64 .x1 = argumentAddress s (operation i).left ∧
-    a.readReg64 .x2 = argumentAddress s (operation i).right ∧
-    a.readReg64 .x3 = s.readReg64 .x28 ∧ a.mem = s.mem := by
+    a.readReg64 .x3 = argumentAddress s (operation i).dst ∧
+    a.readReg64 .x0 = argumentAddress s (operation i).left ∧
+    a.readReg64 .x1 = argumentAddress s (operation i).right ∧
+    a.readReg64 .x2 = s.readReg64 .x28 ∧ a.mem = s.mem := by
   let prep := argumentsRun i s
   let d := BitVec.ofInt 64 (target (operation i).kind - (callOffset i : Int))
   have view : Prepared (operation i) s prep := prepare _ _
@@ -49,43 +49,50 @@ theorem branch_preserves_args (i : CallIndex) (s : State) :
   rw [branch]
   constructor
   · simpa (config := {decide := true}) [Arm64.State.readReg64, Arm64.State.writeReg64, Arm64.State.setPC,
-      Arm64.Reg.x0, Arm64.RegFile.read, Arm64.RegFile.write] using view.output
+      Arm64.Reg.x3, Arm64.RegFile.read, Arm64.RegFile.write] using view.output
   refine ⟨?_, ?_, ?_, view.memory⟩
   · simpa (config := {decide := true}) [Arm64.State.readReg64, Arm64.State.writeReg64, Arm64.State.setPC,
-      Arm64.Reg.x1, Arm64.RegFile.read, Arm64.RegFile.write] using view.left
+      Arm64.Reg.x0, Arm64.RegFile.read, Arm64.RegFile.write] using view.left
   · simpa (config := {decide := true}) [Arm64.State.readReg64, Arm64.State.writeReg64, Arm64.State.setPC,
-      Arm64.Reg.x2, Arm64.RegFile.read, Arm64.RegFile.write] using view.right
+      Arm64.Reg.x1, Arm64.RegFile.read, Arm64.RegFile.write] using view.right
   · simpa (config := {decide := true}) [Arm64.State.readReg64, Arm64.State.writeReg64, Arm64.State.setPC,
-      Arm64.Reg.x3, Arm64.RegFile.read, Arm64.RegFile.write] using view.modulus
+      Arm64.Reg.x2, Arm64.RegFile.read, Arm64.RegFile.write] using view.modulus
 
 theorem call_resources {base : BitVec 64} (i : CallIndex) (s : State) (work : Resources base s)
     (right : values s (operation i).right < prime) : fieldAccess (operation i).kind (entered i s) := by
   let a := entered i s
   obtain ⟨dst, lhs, rhs, pool, memory⟩ := branch_preserves_args i s
-  have leftRead : ReadBlock a.mem (a.readReg64 .x1) := by rw [memory, lhs]; exact work.slotReads _
-  have rightRead : ReadBlock a.mem (a.readReg64 .x2) := by rw [memory, rhs]; exact work.slotReads _
-  have modulusRead : ReadBlock a.mem (a.readReg64 .x3) := by rw [memory, pool]; exact work.modulusReadable
-  have outputWrite : WriteBlock a.mem (a.readReg64 .x0) := by
+  have leftRead : ReadBlock a.mem (a.readReg64 .x0) := by rw [memory, lhs]; exact work.slotReads _
+  have rightRead : ReadBlock a.mem (a.readReg64 .x1) := by rw [memory, rhs]; exact work.slotReads _
+  have modulusRead : ReadBlock a.mem (a.readReg64 .x2) := by rw [memory, pool]; exact work.modulusReadable
+  have outputWrite : WriteBlock a.mem (a.readReg64 .x3) := by
     rw [memory, dst]
     exact work.slotWrites _ (destination i)
-  have baseAccess : Crypto.P256.ModAdd.ARM64.Access a := ⟨leftRead, rightRead, modulusRead, outputWrite⟩
+  have baseAccess : Crypto.Ed25519.ScalarAdd.ARM64.Access a :=
+    ⟨⟨leftRead.first, leftRead.second, leftRead.third, leftRead.fourth⟩,
+      ⟨rightRead.first, rightRead.second, rightRead.third, rightRead.fourth⟩,
+      ⟨modulusRead.first, modulusRead.second, modulusRead.third, modulusRead.fourth⟩,
+      ⟨outputWrite.first, outputWrite.second, outputWrite.third, outputWrite.fourth⟩⟩
   cases kind : (operation i).kind with
   | add => exact baseAccess
   | sub => exact baseAccess
   | mul =>
-    have inverseRead : a.mem.canRead (a.readReg64 .x3 + 32#64) 8 = true := by
+    have inverseRead : a.mem.canRead (a.readReg64 .x2 + 32#64) 8 = true := by
       rw [memory, pool]
       exact work.inverseReadable
-    have inverseValid : Crypto.P256.ModMul.Modulus
-        (readLimbs a.mem (a.readReg64 .x3)).value (Crypto.P256.ModMul.ARM64.inverse a) := by
-      rw [Crypto.P256.ModMul.ARM64.inverse, memory, pool, work.modulus, work.inverse]
-      have expected : Crypto.P256.PointLoad.primeWords.value = prime := by decide +kernel
-      rw [← expected]
-      exact Crypto.P256.PointLoad.modulus_inverse
-    have rightReduced : (readLimbs a.mem (a.readReg64 .x2)).value < (readLimbs a.mem (a.readReg64 .x3)).value := by
+    have rightReduced : (readLimbs a.mem (a.readReg64 .x1)).value < (readLimbs a.mem (a.readReg64 .x2)).value := by
       rw [memory, rhs, pool, work.modulus]
       exact right
-    exact Crypto.P256.ModMul.ARM64.Operands.mk leftRead rightRead modulusRead inverseRead inverseValid outputWrite rightReduced
+    obtain ⟨dest, l, r, m, mem, _, _⟩ := Crypto.Ed25519.ScalarMul.ARM64.reorder_effect a
+    constructor
+    · rw [mem, l]; exact leftRead
+    · rw [mem, r]; exact rightRead
+    · rw [mem, m]; exact modulusRead
+    · rw [mem, m]; exact inverseRead
+    · rw [Crypto.P256.ModMul.ARM64.inverse, mem, m, memory, pool, work.modulus, work.inverse]
+      constructor <;> decide +kernel
+    · rw [mem, dest]; exact outputWrite
+    · rw [mem, r, m]; exact rightReduced
 
 private theorem block_after_read (m : Memory) (p dst : BitVec 64) (words : Words)
     (access : ReadBlock m p) : ReadBlock (writeLimbs m dst words) p := by
@@ -115,7 +122,7 @@ theorem resources_after {base : BitVec 64} {i : CallIndex} {s t : State} {words 
     intro j
     rw [result.memory, address]
     exact block_after_read _ _ dst words (old.slotReads j)
-  have proofWrite : ∀ j : Slot, j.val ≠ 10 → WriteBlock t.mem (argumentAddress t j) := by
+  have proofWrite : ∀ j : Slot, j.val ≠ 9 → WriteBlock t.mem (argumentAddress t j) := by
     intro j bound
     rw [result.memory, address]
     exact block_after_write _ _ dst words (old.slotWrites j bound)

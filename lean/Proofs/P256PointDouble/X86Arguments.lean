@@ -11,7 +11,7 @@ set_option maxRecDepth 16000
 set_option maxHeartbeats 8500000
 
 def argumentAddress (s : Cpu) (slot : Slot) : Val :=
-  if slot.val = 10 then s.regs.get .r14
+  if slot.val = 9 then s.regs.get .r14
   else s.regs.get .rsp + BitVec.ofNat 64 (32 * slot.val)
 
 def withArgument (s : Cpu) (register : GPR) (value : Val) (length : Nat) : Cpu :=
@@ -30,17 +30,17 @@ private theorem address_state (s : Cpu) (dst src : GPR) (off : Val) (width : Nat
 theorem argument_step (s : Cpu) (dst : GPR) (slot : Slot) (live : s.ms = none) :
     X86.step (argument dst slot) s =
       withArgument s dst (argumentAddress s slot) (argument dst slot).len := by
-  by_cases coefficient : slot.val = 10
+  by_cases coefficient : slot.val = 9
   · rw [argument, argumentAddress, if_pos coefficient, if_pos coefficient, move_state _ _ _ live]
     rfl
   · rw [argument, argumentAddress, if_neg coefficient, if_neg coefficient, address_state _ _ _ _ _ live]
     simp only [addressArgument, Nat.mul_comm]
 
 structure Prepared (op : Operation) (s t : Cpu) : Prop where
-  output : t.regs.get .rdi = argumentAddress s op.dst
-  lhs : t.regs.get .rsi = argumentAddress s op.left
-  rhs : t.regs.get .rdx = argumentAddress s op.right
-  modulus : t.regs.get .rcx = s.regs.get .r15
+  output : t.regs.get .rcx = argumentAddress s op.dst
+  lhs : t.regs.get .rdi = argumentAddress s op.left
+  rhs : t.regs.get .rsi = argumentAddress s op.right
+  modulus : t.regs.get .rdx = s.regs.get .r15
   parentOutput : t.regs.get .rbx = s.regs.get .rbx
   parentCoefficient : t.regs.get .r14 = s.regs.get .r14
   parentModulus : t.regs.get .r15 = s.regs.get .r15

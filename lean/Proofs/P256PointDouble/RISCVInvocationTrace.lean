@@ -3,18 +3,19 @@ import Proofs.P256PointLoad.RISCVTrace
 
 namespace Crypto.P256.PointDouble.RISCV64
 
+open EthLib.Cryptography.Secp256r1 (Montgomery)
+
 open Crypto.RISCV64 (CPU Addr Access)
 open Crypto.P256.PointLoad.RISCV64 (observations_public observations_core)
 open Crypto.Poly1305.RISCV64 (Op observations callerEnter callerLeave checkFragment dataEvents)
-open EthLib.Cryptography.Secp256r1 (Montgomery)
 
 set_option maxRecDepth 19000
 set_option maxHeartbeats 9500000
 
 structure SamePublic (s t : CPU) : Prop where
   stack : s.reg 2#5 = t.reg 2#5
-  input : s.reg 11#5 = t.reg 11#5
-  output : s.reg 10#5 = t.reg 10#5
+  input : s.reg 10#5 = t.reg 10#5
+  output : s.reg 11#5 = t.reg 11#5
   returnAddress : s.reg 1#5 = t.reg 1#5
 
 private theorem fragment_public {off : Nat} {ops : List Op} {s t : CPU}
@@ -25,7 +26,7 @@ private theorem fragment_public {off : Nat} {ops : List Op} {s t : CPU}
 
 theorem execute_pair {base : Addr} (s t : CPU) (p q : Point Montgomery)
     (c : Invocation base s) (d : Invocation base t) (same : SamePublic s t)
-    (a : pointAt s (s.reg 11#5) = residues p) (b : pointAt t (t.reg 11#5) = residues q)
+    (a : pointAt s (s.reg 10#5) = residues p) (b : pointAt t (t.reg 10#5) = residues q)
     (link : s.reg 1#5 &&& ~~~(1#64) = s.reg 1#5) :
     ∃ doneS doneT events, Native base s events doneS ∧ Native base t events doneT ∧
       Result s doneS p ∧ Result t doneT q := by
@@ -35,7 +36,7 @@ theorem execute_pair {base : Addr} (s t : CPU) (p q : Point Montgomery)
   obtain ⟨_, _, _, _, startA⟩ := prepare_invocation c
   obtain ⟨_, _, _, _, startB⟩ := prepare_invocation d
   have begins : s.pc = t.pc := c.pc.trans d.pc.symm
-  have pre : observations (callerEnter 320 ++ setup) s = observations (callerEnter 320 ++ setup) t := by
+  have pre : observations (callerEnter 288 ++ setup) s = observations (callerEnter 288 ++ setup) t := by
     apply fragment_public frame_checked.1 begins
     rw [open_data, open_data, same.stack]
   have copyPC : (openFrame s).pc = (openFrame t).pc := by
@@ -49,7 +50,7 @@ theorem execute_pair {base : Addr} (s t : CPU) (p q : Point Montgomery)
   have localPC : (loadPoint s).pc = (loadPoint t).pc := by
     rw [startA.inCopy.pc, startB.inCopy.pc, copyPC]
   have shared : PublicFrame (loadPoint s) (loadPoint t) :=
-    ⟨localPC, startA.work.part.trans ((congrArg (· - 432#64) same.stack).trans startB.work.part.symm),
+    ⟨localPC, startA.work.part.trans ((congrArg (· - 400#64) same.stack).trans startB.work.part.symm),
       startA.work.point.trans (same.output.trans startB.work.point.symm),
       startA.work.pool.trans startB.work.pool.symm, startA.work.curve.trans startB.work.curve.symm⟩
   have arithmetic := arithmetic_trace_public shared arithmeticA arithmeticB
@@ -69,10 +70,10 @@ theorem execute_pair {base : Addr} (s t : CPU) (p q : Point Montgomery)
     rw [storedA.pc, storedB.pc, exitA, exitB]
   have returnStack : (storePoint outA).reg 2#5 = (storePoint outB).reg 2#5 :=
     (storedA.registers 2 (by decide)).trans ((arithmetic_stack startA.work arithmeticA).trans
-      ((congrArg (· - 432#64) same.stack).trans
+      ((congrArg (· - 400#64) same.stack).trans
         ((storedB.registers 2 (by decide)).trans (arithmetic_stack startB.work arithmeticB)).symm))
-  have tailTrace : observations (callerLeave 320) (storePoint outA) =
-      observations (callerLeave 320) (storePoint outB) := by
+  have tailTrace : observations (callerLeave 288) (storePoint outA) =
+      observations (callerLeave 288) (storePoint outB) := by
     apply fragment_public frame_checked.2.2.2 returnPC
     rw [close_data, close_data, returnStack]
   have trace : invocationTrace s outA = invocationTrace t outB := by

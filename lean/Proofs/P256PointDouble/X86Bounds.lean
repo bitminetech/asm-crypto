@@ -3,7 +3,6 @@ import Proofs.P256PointDouble.X86PublicBorrow
 namespace Crypto.P256.PointDouble.X86_64
 
 open X86
-open Crypto.P256.PointLoad.X86_64 (fieldCode)
 open Crypto.X86_64.LocalReplay (observe)
 
 set_option maxRecDepth 20000
@@ -29,7 +28,7 @@ private theorem arithmetic_count (indices : List CallIndex) (s : Cpu) :
       List.map_cons, List.sum_cons]
 
 def instructionBound : Nat := 16000
-def stackBound : Nat := 432
+def stackBound : Nat := 400
 
 theorem invocation_bound (s t : Cpu) : (invocationTrace s t).length ≤ instructionBound := by
   simp only [invocationTrace, List.length_append, parent_trace_length, arithmetic_count]

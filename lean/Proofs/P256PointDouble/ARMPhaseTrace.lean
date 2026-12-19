@@ -17,8 +17,8 @@ set_option maxHeartbeats 9000000
 structure SameEntry (s t : State) : Prop where
   pc : s.pc = t.pc
   stack : s.sp = t.sp
-  input : s.readReg64 .x1 = t.readReg64 .x1
-  output : s.readReg64 .x0 = t.readReg64 .x0
+  input : s.readReg64 .x0 = t.readReg64 .x0
+  output : s.readReg64 .x1 = t.readReg64 .x1
   ret : s.readReg64 .lr = t.readReg64 .lr
 
 private theorem setup_events (s : State) :
@@ -30,41 +30,41 @@ private theorem setup_events (s : State) :
     BitVec.add_assoc, List.range_succ, BitVec.ofNat_add]
 
 private theorem opening_events {base : BitVec 64} (s : State) (c : Invocation base s) :
-    decodedEvents (callerEnter 320 ++ setup) s =
+    decodedEvents (callerEnter 288 ++ setup) s =
       (frameEnterEvents s.pc s.sp 96#64 ++
-        [⟨s.pc + 28#64, s.pc + 32#64, s.sp - 96#64, s.sp - 416#64, []⟩]) ++
-        emptyEvents (s.pc + 32#64) (s.sp - 416#64) 3 := by
-  have sp : (reserveLocals (enteredState s 96#64) 320).sp = s.sp - 416#64 := by
-    change s.sp - 96#64 - 320#64 = _
+        [⟨s.pc + 28#64, s.pc + 32#64, s.sp - 96#64, s.sp - 384#64, []⟩]) ++
+        emptyEvents (s.pc + 32#64) (s.sp - 384#64) 3 := by
+  have sp : (reserveLocals (enteredState s 96#64) 288).sp = s.sp - 384#64 := by
+    change s.sp - 96#64 - 288#64 = _
     bv_omega
-  have pc : (reserveLocals (enteredState s 96#64) 320).pc = s.pc + 32#64 := by
+  have pc : (reserveLocals (enteredState s 96#64) 288).pc = s.pc + 32#64 := by
     change s.pc + 28#64 + 4#64 = _
     rw [BitVec.add_assoc]
     rfl
-  rw [decodedEvents_append, enter_caller s 320 c.aligned c.saveAligned (writable_save c), setup_events, sp, pc]
+  rw [decodedEvents_append, enter_caller s 288 c.aligned c.saveAligned (writable_save c), setup_events, sp, pc]
   congr 1
   rw [callerEnter, decodedEvents_append, save_code_events _ _ c.aligned c.saveAligned (writable_save c),
     enter_code _ _ c.aligned c.saveAligned (writable_save c)]
-  have allocate := Crypto.Poly1305.ARM64.reserve_locals (enteredState s 96#64) 320
+  have allocate := Crypto.Poly1305.ARM64.reserve_locals (enteredState s 96#64) 288
   change frameEnterEvents s.pc s.sp 96#64 ++
-    [instructionObservation (subImm .sp .sp 320) (enteredState s 96#64)] = _
+    [instructionObservation (subImm .sp .sp 288) (enteredState s 96#64)] = _
   unfold instructionObservation
   change frameEnterEvents s.pc s.sp 96#64 ++
-    [⟨(enteredState s 96#64).pc, (Crypto.ChaCha20.ARM64.execute (subImm .sp .sp 320) (enteredState s 96#64)).pc,
-      (enteredState s 96#64).sp, (Crypto.ChaCha20.ARM64.execute (subImm .sp .sp 320) (enteredState s 96#64)).sp, []⟩] = _
+    [⟨(enteredState s 96#64).pc, (Crypto.ChaCha20.ARM64.execute (subImm .sp .sp 288) (enteredState s 96#64)).pc,
+      (enteredState s 96#64).sp, (Crypto.ChaCha20.ARM64.execute (subImm .sp .sp 288) (enteredState s 96#64)).sp, []⟩] = _
   rw [allocate, pc, sp]
   rfl
 
 theorem opening_trace_public {base : BitVec 64} {s t : State} (same : SameEntry s t)
     (cS : Invocation base s) (cT : Invocation base t) :
-    decodedEvents (callerEnter 320 ++ setup) s = decodedEvents (callerEnter 320 ++ setup) t := by
+    decodedEvents (callerEnter 288 ++ setup) s = decodedEvents (callerEnter 288 ++ setup) t := by
   rw [opening_events _ cS, opening_events _ cT, same.pc, same.stack]
 
 private def copyFlow (kept : List (BitVec 5)) (code : List Arm64.Instr) : PublicFlow :=
   [(code[0]!, 13#5 :: kept), (code[1]!, 14#5 :: 13#5 :: kept)] ++
     fixedRegisters (14#5 :: 13#5 :: kept) (code.drop 2)
 
-private def inputRegs : List (BitVec 5) := [1]
+private def inputRegs : List (BitVec 5) := [0]
 private def outputRegs : List (BitVec 5) := [19]
 
 private def inputFlow : PublicFlow :=
@@ -84,13 +84,13 @@ private theorem output_flow_checked :
       needsFlags (operations outputFlow) = false := by decide +kernel
 
 theorem input_trace_public {s t : State} (pc : s.pc = t.pc) (stack : s.sp = t.sp)
-    (input : s.readReg64 .x1 = t.readReg64 .x1)
+    (input : s.readReg64 .x0 = t.readReg64 .x0)
     (liveS : (runDecoded copyInput s).status = .Running) (liveT : (runDecoded copyInput t).status = .Running) :
     decodedEvents copyInput s = decodedEvents copyInput t := by
   have registers : PublicRegisters inputRegs s t := by
     refine ⟨pc, stack, ?_⟩
     intro r member
-    have eq : r = 1#5 := List.mem_singleton.mp member
+    have eq : r = 0#5 := List.mem_singleton.mp member
     subst r
     exact input
   have ⟨ops, check, flagFree⟩ := input_flow_checked

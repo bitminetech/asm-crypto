@@ -2,15 +2,16 @@ import Proofs.P256PointDouble.X86Linked
 
 namespace Crypto.P256.PointDouble.X86_64
 
+open EthLib.Cryptography.Secp256r1 (Montgomery)
+
 open X86
 open Crypto.Baseline (Authority)
 open Crypto.ChaCha20.X86_64 (execute)
 open Crypto.Poly1305.X86_64 (CodeAuthority)
 open Crypto.HMACSHA256.X86_64 (PermittedAccesses)
-open Crypto.P256.PointLoad.X86_64 (fieldCode fieldRead)
+open Crypto.P256.PointLoad.X86_64 (fieldRead)
 open Crypto.X86_64 (Event)
 open Crypto.X86_64.Linked (LinkedReplay)
-open EthLib.Cryptography.Secp256r1 (Montgomery)
 
 set_option maxRecDepth 16000
 set_option maxHeartbeats 7500000
@@ -31,7 +32,7 @@ structure CallGrants (base : Val) (a : Authority) (i : CallIndex) (s : Cpu) : Pr
   operands : fieldInputs (operation i).kind (entered i s)
   geometry : SlotGeometry s
   childStack : ChildStack i s
-  modulus : (fieldRead (entered i s) .rcx).value = prime
+  modulus : (fieldRead (entered i s) .rdx).value = prime
 
 def ArithmeticGrants (base : Val) (a : Authority) : List CallIndex → Cpu → Prop
   | [], _ => True
@@ -71,7 +72,7 @@ theorem execute_calls {base : Val} {a : Authority} (indices : List CallIndex) (s
 theorem execute_arithmetic {base : Val} {a : Authority} (s : Cpu) (p : Point Montgomery)
     (work : ArithmeticGrants base a (List.finRange 34) s)
     (x : values s 0 = p.x.raw.val) (y : values s 1 = p.y.raw.val) (z : values s 2 = p.z.raw.val)
-    (b : values s 10 = coefficient.raw.val) :
+    (b : values s 9 = coefficient.raw.val) :
     ∃ t events, CallSequence base a (List.finRange 34) s t ∧ LinkedReplay (family base) a s events t ∧
       finish (values t) = ⟨(reference p).x.raw.val, (reference p).y.raw.val, (reference p).z.raw.val⟩ := by
   obtain ⟨t, run, path⟩ := execute_calls (List.finRange 34) s work

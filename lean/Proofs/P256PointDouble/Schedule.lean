@@ -5,18 +5,19 @@ import Proofs.P256PointDouble.ScheduleLayout
 
 namespace Crypto.P256.PointDouble
 
+open EthLib.Cryptography.Secp256r1 (Montgomery)
+
 set_option maxRecDepth 15000
 set_option maxHeartbeats 5000000
 
-open EthLib.Cryptography.Secp256r1 (Montgomery)
 open Crypto.P256.ModMul (referenceValue)
 open Crypto.P256.PointLoad.ARM64 (FieldOp)
 
 def initializeSlots {α : Type} (p : Point α) (curveCoefficient : α) (locals : Slot → α) : Slot → α :=
   Function.update (Function.update (Function.update (Function.update locals 0 p.x) 1 p.y) 2 p.z)
-    10 curveCoefficient
+    9 curveCoefficient
 
-def finish {α : Type} (locals : Slot → α) : Point α := ⟨locals 7, locals 8, locals 9⟩
+def finish {α : Type} (locals : Slot → α) : Point α := ⟨locals 6, locals 7, locals 8⟩
 
 def step {α : Type} (applyField : FieldOp → α → α → α)
     (locals : Slot → α) (operation : Operation) : Slot → α :=
@@ -67,9 +68,9 @@ private theorem finish_residue {ops : List Operation} {slots : List Slot}
   | nil =>
     simp only [readsInitialized, List.all_cons, List.all_nil, Bool.and_true, Bool.and_eq_true,
       decide_eq_true_eq] at ready
-    have x := agree 7 ready.1
-    have y := agree 8 ready.2.1
-    have z := agree 9 ready.2.2
+    have x := agree 6 ready.1
+    have y := agree 7 ready.2.1
+    have z := agree 8 ready.2.2
     simp [finish, x, y, z]
   | cons op rest ih =>
     simp only [readsInitialized, Bool.and_eq_true, decide_eq_true_eq] at ready
@@ -88,7 +89,7 @@ private theorem finish_residue {ops : List Operation} {slots : List Slot}
     field reference even if the old workspace contains noncanonical bytes. -/
 theorem scheduled_residue (raw : Slot → Nat) (p : Point Montgomery)
     (x : raw 0 = p.x.raw.val) (y : raw 1 = p.y.raw.val) (z : raw 2 = p.z.raw.val)
-    (b : raw 10 = coefficient.raw.val) :
+    (b : raw 9 = coefficient.raw.val) :
     finish (schedule.foldl (step evalResidue) raw) =
       ⟨(reference p).x.raw.val, (reference p).y.raw.val, (reference p).z.raw.val⟩ := by
   let fields := initializeSlots p coefficient (fun _ => coefficient)
