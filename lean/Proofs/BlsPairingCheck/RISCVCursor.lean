@@ -57,11 +57,12 @@ theorem Cursor.finish (h : Related start other)
     ∃ u z es, es.length ≤ finalBound ∧
       Motion start sc l s es u ∧ Motion other rc l t es z ∧
       Cursor start sc l 322 i 0 0 u ∧ Cursor other rc l 322 i 0 0 z ∧
+      values (memory u) l.temp = values (memory z) l.temp ∧
       (values (memory u) l.temp = oneValue ↔ answer = true) ∧
       (values (memory z) l.temp = oneValue ↔ answer = true) := by
   obtain ⟨left,one,pa⟩ := a.active.header a.travel a.pc a.ptrs p
   obtain ⟨right,two,pb⟩ := b.active.header b.travel b.pc b.ptrs q
-  obtain ⟨u,z,es,bound,r,m,w,v⟩ := Before.exponentiate h one two data info
+  obtain ⟨u,z,es,bound,r,m,sameValues,w,v⟩ := Before.exponentiate h one two data info
     (fun j => (left.path.permissions j).trans (a.permissions j)) (fun j => (right.path.permissions j).trans (b.permissions j))
     pa pb
   have same := Cursor.common h a b
@@ -70,7 +71,7 @@ theorem Cursor.finish (h : Related start other)
   have tu := right.append m.toMotion
   rw [← eq] at tu
   exact ⟨u,z,_,by rw [List.length_append];exact Nat.add_le_add (length_limit s) bound,
-    st,tu,a.advance st r.pc r.ptrs,b.advance tu m.pc m.ptrs,w,v⟩
+    st,tu,a.advance st r.pc r.ptrs,b.advance tu m.pc m.ptrs,sameValues,w,v⟩
 
 #print axioms Cursor.advance
 #print axioms Cursor.before

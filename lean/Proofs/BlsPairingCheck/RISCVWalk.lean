@@ -43,6 +43,7 @@ theorem Scanning.walk (h : Related start other)
     ∃ u z es, es.length ≤ walkBound rest.length ∧
       Motion start sc l s es u ∧ Motion other rc l t es z ∧
       Cursor start sc l 322 l.count 0 0 u ∧ Cursor other rc l 322 l.count 0 0 z ∧
+      values (memory u) l.temp = values (memory z) l.temp ∧
       (values (memory u) l.temp = oneValue ↔ answer = true) ∧
       (values (memory z) l.temp = oneValue ↔ answer = true) := by
   induction rest generalizing i f ys s t with
@@ -60,10 +61,10 @@ theorem Scanning.walk (h : Related start other)
     obtain ⟨r,m,front,_,_,lim,x,y,c,g⟩ :=
       Scanning.iterate h d e a b (by omega) get (by omega)
     have drop : xs.drop (i+1) = rest := by rw [← List.drop_drop,suffix];rfl
-    obtain ⟨u,z,back,len,left,right,one,two,v,w⟩ := ih c g (by omega) drop
+    obtain ⟨u,z,back,len,left,right,one,two,sameValues,v,w⟩ := ih c g (by omega) drop
     rw [walk_succ]
     exact ⟨u,z,front ++ back,by rw [List.length_append]; exact Nat.add_le_add lim len,
-      x.append left,y.append right,one,two,v,w⟩
+      x.append left,y.append right,one,two,sameValues,v,w⟩
 
 def pairingBound (n : Nat) := 6 + walkBound n
 
@@ -75,6 +76,7 @@ theorem Cursor.pairing (h : Related start other)
     ∃ u z es, es.length ≤ pairingBound l.count ∧
       Motion start sc l s es u ∧ Motion other rc l t es z ∧
       Cursor start sc l 322 l.count 0 0 u ∧ Cursor other rc l 322 l.count 0 0 z ∧
+      values (memory u) l.temp = values (memory z) l.temp ∧
       (values (memory u) l.temp = oneValue ↔ reference xs = true) ∧
       (values (memory z) l.temp = oneValue ↔ reference xs = true) := by
   obtain ⟨r,m,front,lim,x,y⟩ := Cursor.begin_scan h a b a.active.access.frame.count_lt
@@ -84,11 +86,11 @@ theorem Cursor.pairing (h : Related start other)
   have rs : Scanning other rc l 0 xs.length (reference xs) xs Fp12.one [] m := by
     rw [e.input.count]
     exact ⟨y.cursor,Scan.start _ (by rw [y.same,two]),by decide,fun _ => rfl⟩
-  obtain ⟨u,z,back,len,left,right,c,g,v,w⟩ :=
+  obtain ⟨u,z,back,len,left,right,c,g,sameValues,v,w⟩ :=
     Scanning.walk h d e final last ls rs (by rw [Nat.zero_add,d.input.count]) (by simp)
   rw [d.input.count] at len
   exact ⟨u,z,front ++ back,by rw [List.length_append];exact Nat.add_le_add lim len,
-    x.toMotion.append left,y.toMotion.append right,c,g,v,w⟩
+    x.toMotion.append left,y.toMotion.append right,c,g,sameValues,v,w⟩
 
 #print axioms walk_succ
 #print axioms Scanning.walk

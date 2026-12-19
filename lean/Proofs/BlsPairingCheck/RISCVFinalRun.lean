@@ -42,16 +42,18 @@ theorem LastInput.dispatch (p : LastInput l answer f s) (a : Launched start sc l
   exact ⟨p.scan.dispatch a.dispatch a.active.fits v,
     (keep_word (a := l.queue) (d.sub w.inside) w.valid).trans p.header⟩
 
-structure ExpDone (start : Crypto.RISCV64.CPU) (l : Layout) (s t : Crypto.RISCV64.CPU) (answer : Bool) : Prop where
+structure ExpDone (start : Crypto.RISCV64.CPU) (l : Layout) (s t : Crypto.RISCV64.CPU) (answer : Bool) (f : Fp12) : Prop where
   returned : Returned s t
   impact : Impact l (stack start) (memory s) (memory t)
+  acc : Acc (memory t) l.temp (EthLib.Cryptography.Bls.finalExponentiation f)
   value : values (memory t) l.temp = oneValue ↔ answer = true
 
 theorem ChildEntry.final_done {base : Word} {c : BlsFinalExponentiation.RISCV64.Invocation base}
     (h : ChildEntry start sc l i k .final c.cpu) (p : LastInput l answer f c.cpu) (size : c.size = 2888)
-    (r : BlsFinalExponentiation.RISCV64.NativeResult c t) : ExpDone start l c.cpu t answer := by
+    (r : BlsFinalExponentiation.RISCV64.NativeResult c t) : ExpDone start l c.cpu t answer f := by
   have a : FinalArgs l c.cpu := h.args
-  exact ⟨returned_final r,a.impact size h.access.frame h.fits le_rfl h.stack r,a.done size p.scan r⟩
+  exact ⟨returned_final r,a.impact size h.access.frame h.fits le_rfl h.stack r,
+    exponentiated p.scan.acc (a.result size r),a.done size p.scan r⟩
 
 theorem ChildEntry.paired_final (h : Related start other)
     (one : ChildEntry start sc l i k .final s) (two : ChildEntry other rc l i k .final t)
@@ -60,7 +62,7 @@ theorem ChildEntry.paired_final (h : Related start other)
     (leftPerm : ∀ p, s.mem.perm p = start.mem.perm p) (rightPerm : ∀ p, t.mem.perm p = other.mem.perm p)
     (p : LastInput l answer f s) (q : LastInput l answer f t) :
     ∃ u z es, es.length ≤ BlsFinalExponentiation.RISCV64.stepBound ∧ Path start sc s es u ∧ Path other rc t es z ∧
-      ExpDone start l s u answer ∧ ExpDone other l t z answer := by
+      ExpDone start l s u answer f ∧ ExpDone other l t z answer f := by
   obtain ⟨a,ea,sa,pa⟩ := one.final_invocation data v leftPerm p.scan.acc p.header
   have aligned := two.final_invocation info w rightPerm q.scan.acc q.header
   rw [← h.pc] at aligned
@@ -80,6 +82,7 @@ theorem Before.exponentiate (h : Related start other)
     (p : LastInput l answer f s) (q : LastInput l answer f t) :
     ∃ u z es, es.length ≤ 7 + BlsFinalExponentiation.RISCV64.stepBound ∧
       After start sc l i n k .final s es u ∧ After other rc l i n k .final t es z ∧
+      values (memory u) l.temp = values (memory z) l.temp ∧
       (values (memory u) l.temp = oneValue ↔ answer = true) ∧
       (values (memory z) l.temp = oneValue ↔ answer = true) := by
   have a := one.final
@@ -92,7 +95,7 @@ theorem Before.exponentiate (h : Related start other)
   have y := b.after_call right m.returned m.impact
   rw [← Before.events h one two] at y
   exact ⟨u,z,_,by rw [List.length_append];exact Nat.add_le_add (Site.final.limit s) limit,
-    x,y,r.value,m.value⟩
+    x,y,Eq.trans r.acc (Eq.symm m.acc),r.value,m.value⟩
 
 #print axioms LastInput.dispatch
 #print axioms ChildEntry.final_done
