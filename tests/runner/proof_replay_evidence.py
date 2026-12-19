@@ -938,6 +938,15 @@ RECIPES = {
         "tests/runner/lean/P256PointAffineVectors.lean",
         "tests/runner/lean/CheckP256PointAffine.lean",
     ),
+    "p256-public-key": (
+        "Proofs.P256PublicKeyEqual",
+        "tests/runner/lean/ExpectedP256PublicKey.lean",
+        "tests/runner/lean/CheckP256PublicKey.lean",
+        "tests/runner/lean/CheckP256PublicKeyBridge.lean",
+        "tests/runner/lean/GenerateP256PublicKey.lean",
+        "tests/runner/check_p256_key_trace.py",
+        "tests/runner/p256_key_evidence.py",
+    ),
     "p256-point-mul": (
         "Proofs.P256PointMulEqual",
         "tests/runner/lean/ExpectedP256PointMul.lean",

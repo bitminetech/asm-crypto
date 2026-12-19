@@ -109,7 +109,7 @@ theorem branch_effect (s : Cpu) (live : s.ms = none) (b : Bool)
     simp only [marked, flagsTested, carryCopied, Regs.get_set_ne _ _ _ _ away.symm]
 
 def orderAt (s : Cpu) : Words :=
-  let p := s.rip + 0x268e#64
+  let p := s.rip + 0x25ae#64
   ⟨s.mem.readSize .q p, s.mem.readSize .q (p + 8#64), s.mem.readSize .q (p + 16#64),
     s.mem.readSize .q (p + 24#64)⟩
 

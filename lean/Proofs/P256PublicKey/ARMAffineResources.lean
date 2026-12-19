@@ -20,7 +20,7 @@ theorem run_keeps_rights {base : BitVec 64} {s t : State} {trace : List Instruct
    fun p n right => (Crypto.BlsFp2SignBit.ARM64.keeps_writable path p n).trans right⟩
 
 private theorem unit_encoded :
-    generator.z.raw.val = Crypto.P256.ModPow.encodeMont PointAffine.prime 1 := by decide +kernel
+    (EthLib.Cryptography.Secp256r1.Montgomery.ofFin 1).raw.val = Crypto.P256.ModPow.encodeMont PointAffine.prime 1 := by decide +kernel
 
 theorem affine_child_invocation {base : BitVec 64} {s t : State} {k : Nat} {p : PointMul.Point}
     {events : List InstructionObservation} (c : Entry base s) (lit : TableValues base s) (placement : Placement base s)
@@ -45,10 +45,10 @@ theorem affine_child_invocation {base : BitVec 64} {s t : State} {k : Nat} {p : 
     exact stackRegion_aligned _ 384 firstAlignment (by decide) capacity
   have a8 : u.sp.toNat % 8 = 0 :=
     Nat.mod_eq_zero_of_dvd (Nat.dvd_trans (by decide : 8 ∣ 16) (Nat.dvd_of_mod_eq_zero a16))
-  have frFit : 608 + 320 ≤ (frame s).bytes := by change 928 ≤ 1312; decide
+  have frFit : 592 + 336 ≤ (frame s).bytes := by change 928 ≤ 1312; decide
   have inFit : 1056 + 96 ≤ (frame s).bytes := by change 1152 ≤ 1312; decide
   have outFit : 1152 + 64 ≤ (frame s).bytes := by change 1216 ≤ 1312; decide
-  have mdFit : 0 + 72 ≤ (constants base).bytes := by change 72 ≤ 336; decide
+  have mdFit : 0 + 104 ≤ (constants base).bytes := by change 104 ≤ 336; decide
   have exFit : 304 + 32 ≤ (constants base).bytes := by change 336 ≤ 336; decide
   have tbase : (PointAffine.ARM64.modulusTable (affineBase base)).base = (constants base).base := by
     rw [table]
@@ -81,9 +81,9 @@ theorem affine_child_invocation {base : BitVec 64} {s t : State} {k : Nat} {p : 
       input := by rw [ins]; exact read_slice rights c.frameRead 1056 96 inFit
       output := by rw [dst]; exact write_slice rights c.frameWrite 1152 64 outFit
       resultReadable := by rw [dst]; exact read_slice rights c.frameRead 1152 64 outFit
-      stackRead := by rw [fr]; exact read_slice rights c.frameRead 608 320 frFit
-      stackWrite := by rw [fr]; exact write_slice rights c.frameWrite 608 320 frFit
-      table := by rw [table]; exact read_slice rights c.table 0 72 mdFit
+      stackRead := by rw [fr]; exact read_slice rights c.frameRead 592 336 frFit
+      stackWrite := by rw [fr]; exact write_slice rights c.frameWrite 592 336 frFit
+      table := by rw [table]; exact read_slice rights c.table 0 104 mdFit
       exponent := by rw [exponent]; exact read_slice rights c.table 304 32 exFit
       stackInput := by rw [fr, ins]; exact regionSlices_disjoint _ _ _ _ _ c.frameRead.valid (by decide) inFit
       stackOutput := by rw [fr, dst]; exact regionSlices_disjoint _ _ _ _ _ c.frameRead.valid (by decide) outFit
@@ -91,7 +91,7 @@ theorem affine_child_invocation {base : BitVec 64} {s t : State} {k : Nat} {p : 
       stackExponent := ?_
       outputTable := ?_
       outputExponent := ?_
-      orderedReads := ?_
+      separated := ?_
       powerCodeValid := placement.powerValid
       multiplyCodeValid := placement.productValid
       stackPowerCode := ?_
@@ -110,12 +110,12 @@ theorem affine_child_invocation {base : BitVec 64} {s t : State} {k : Nat} {p : 
     have := placement.textAligned
     change (base.toNat + 236) % 2 ^ 64 % 4 = 0
     omega
-  · change (u.readReg64 .x1).toNat % 8 = 0
-    have first : u.readReg64 .x1 = t.sp + 128#64 := e.first
+  · change (u.readReg64 .x0).toNat % 8 = 0
+    have first : u.readReg64 .x0 = t.sp + 128#64 := e.first
     rw [first, ← e.stack]
     exact aligned_add _ _ a8 (by decide)
-  · change (u.readReg64 .x0).toNat % 8 = 0
-    have out : u.readReg64 .x0 = t.sp + 224#64 := e.output
+  · change (u.readReg64 .x1).toNat % 8 = 0
+    have out : u.readReg64 .x1 = t.sp + 224#64 := e.output
     rw [out, ← e.stack]
     exact aligned_add _ _ a8 (by decide)
   · rw [fr, table]
@@ -131,12 +131,7 @@ theorem affine_child_invocation {base : BitVec 64} {s t : State} {k : Nat} {p : 
     exact disjoint_subsets c.frameTable (regionSlice_inside _ _ _ c.frameRead.valid outFit)
       (regionSlice_inside _ _ _ c.table.valid exFit)
   · rw [ins, dst]
-    have apart := regionSlices_disjoint (frame s) 1056 96 1152 64 c.frameRead.valid (by decide) outFit
-    intro q hit
-    exact apart q ⟨regionSlice_inside _ _ _ (regionSlice_valid _ _ _ c.frameRead.valid inFit)
-      (by change 64 ≤ 96; decide) _ hit.2,
-      regionSlice_inside _ _ _ (regionSlice_valid _ _ _ c.frameRead.valid outFit)
-      (by change 32 ≤ 64; decide) _ hit.1⟩
+    exact fun q hit => regionSlices_disjoint (frame s) 1056 96 1152 64 c.frameRead.valid (by decide) outFit q hit.symm
   · rw [fr]
     exact disjoint_subsets placement.framePower (regionSlice_inside _ _ _ c.frameRead.valid frFit) (fun _ h => h)
   · rw [fr]

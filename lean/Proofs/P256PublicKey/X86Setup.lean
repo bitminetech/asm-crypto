@@ -34,8 +34,8 @@ def copyGenerator : CopyLayout :=
 
 def copyUnit : CopyLayout := ⟨.rdx, .rsp, 40, 96, fun _ => 4, fun _ => 5, by decide, by decide⟩
 
-def setupMul : List Instr := storeScalar ++ locate 0x2698#64 ++ copies copyGenerator 8 ++
-  locate 0x257a#64 ++ copies copyUnit 4
+def setupMul : List Instr := storeScalar ++ locate 0x25b8#64 ++ copies copyGenerator 8 ++
+  locate 0x249a#64 ++ copies copyUnit 4
 
 theorem setup_bytes : span 36 30 = setupMul := by decide +kernel
 

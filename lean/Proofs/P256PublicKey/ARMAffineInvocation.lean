@@ -20,10 +20,10 @@ structure Placement (base : BitVec 64) (s : State) : Prop where
   stackAvailable : 1312 ≤ s.sp.toNat
   textAligned : base.toNat % 4 = 0
   tableAligned : (constants base).base.toNat % 8 = 0
-  powerValid : (Crypto.P256.ModPow.ARM64.wrapperCode (PointAffine.ARM64.powerBase (affineBase base))).Valid
-  productValid : (Crypto.P256.ModPow.ARM64.multiplierCode (PointAffine.ARM64.powerBase (affineBase base))).Valid
-  framePower : (frame s).Disjoint (Crypto.P256.ModPow.ARM64.wrapperCode (PointAffine.ARM64.powerBase (affineBase base)))
-  frameProduct : (frame s).Disjoint (Crypto.P256.ModPow.ARM64.multiplierCode (PointAffine.ARM64.powerBase (affineBase base)))
+  powerValid : (Crypto.Secp256k1.ModPow.ARM64.wrapperCode (PointAffine.ARM64.powerBase (affineBase base))).Valid
+  productValid : (Crypto.Secp256k1.ModPow.ARM64.multiplierCode (PointAffine.ARM64.powerBase (affineBase base))).Valid
+  framePower : (frame s).Disjoint (Crypto.Secp256k1.ModPow.ARM64.wrapperCode (PointAffine.ARM64.powerBase (affineBase base)))
+  frameProduct : (frame s).Disjoint (Crypto.Secp256k1.ModPow.ARM64.multiplierCode (PointAffine.ARM64.powerBase (affineBase base)))
 
 def affineEntered (s : State) := Child.affine.entered s
 
@@ -51,7 +51,7 @@ theorem mul_return_outside {base : BitVec 64} {s t : State} {k : Nat} {p : Point
 
 theorem affine_regions {base : BitVec 64} {s t : State} {k : Nat} {p : PointMul.Point}
     (c : Entry base s) (yes : valid (inputValue s) = true) (result : PointMul.ARM64.Result (mulEntered s) t k p) :
-    PointAffine.ARM64.stackBuffer (affineEntered t) = regionSlice (frame s) 608 320 ∧
+    PointAffine.ARM64.stackBuffer (affineEntered t) = regionSlice (frame s) 592 336 ∧
     PointAffine.ARM64.inputBuffer (affineEntered t) = regionSlice (frame s) 1056 96 ∧
     PointAffine.ARM64.outputBuffer (affineEntered t) = regionSlice (frame s) 1152 64 := by
   have pc := mul_return_pc c yes result
@@ -62,11 +62,11 @@ theorem affine_regions {base : BitVec 64} {s t : State} {k : Nat} {p : PointMul.
   unfold PointAffine.ARM64.stackBuffer frame regionSlice stackRegion
   have actual : (affineEntered t).sp = t.sp := e.stack
   rw [actual, sp]
-  apply congrArg (fun q => (⟨q,320⟩ : Region))
+  apply congrArg (fun q => (⟨q,336⟩ : Region))
   bv_omega
 
 theorem affine_tables (base : BitVec 64) :
-    PointAffine.ARM64.modulusTable (affineBase base) = regionSlice (constants base) 0 72 ∧
+    PointAffine.ARM64.modulusTable (affineBase base) = regionSlice (constants base) 0 104 ∧
     PointAffine.ARM64.exponentTable (affineBase base) = regionSlice (constants base) 304 32 := by
   simp only [PointAffine.ARM64.modulusTable, PointAffine.ARM64.exponentTable, affineBase,
     PublicKeyImage.ARM64.affineTarget, constants, regionSlice, BitVec.add_assoc]

@@ -14,10 +14,10 @@ set_option maxRecDepth 24000
 set_option maxHeartbeats 2000000
 
 def scalarSaved (s : State) := runDecoded storeScalar (tested s)
-def generatorLocated (s : State) := runDecoded (locate 0x1cd8#64) (scalarSaved s)
+def generatorLocated (s : State) := runDecoded (locate 0x1ce0#64) (scalarSaved s)
 def copiedX (s : State) := runDecoded (tableCopy 32 0) (generatorLocated s)
 def copiedY (s : State) := runDecoded (tableCopy 64 32) (copiedX s)
-def unitLocated (s : State) := runDecoded (locate 0x1bd4#64) (copiedY s)
+def unitLocated (s : State) := runDecoded (locate 0x1bdc#64) (copiedY s)
 def mulPrepared (s : State) := runDecoded (tableCopy 96 40) (unitLocated s)
 
 theorem setup_native_shape (s : State) : runDecoded setupMul (tested s) = mulPrepared s := by
@@ -92,10 +92,10 @@ private theorem block_read {base : BitVec 64} {s t : State} (c : Entry base s)
 
 structure Setup (base : BitVec 64) (s : State) : Prop where
   scalar : ScalarStored (tested s) (scalarSaved s)
-  generator : Located 0x1cd8#64 (scalarSaved s) (generatorLocated s)
+  generator : Located 0x1ce0#64 (scalarSaved s) (generatorLocated s)
   first : Copied 32 0 (generatorLocated s) (copiedX s)
   second : Copied 64 32 (copiedX s) (copiedY s)
-  modulus : Located 0x1bd4#64 (copiedY s) (unitLocated s)
+  modulus : Located 0x1bdc#64 (copiedY s) (unitLocated s)
   unit : Copied 96 40 (unitLocated s) (mulPrepared s)
   scalarSP : (tested s).sp = s.sp - 384#64
   generatorAddress : (generatorLocated s).readReg64 .x17 = (constants base).base + 208#64
@@ -117,7 +117,7 @@ theorem prepare_mul {base : BitVec 64} {s : State} (c : Entry base s) (yes : val
     change WriteBlock (tested s).mem ((tested s).sp + 0#64) at h
     rwa [BitVec.add_zero] at h
   have scalar : ScalarStored (tested s) (scalarSaved s) := scalar_stored (tested s) sw
-  have gen : Located 0x1cd8#64 (scalarSaved s) (generatorLocated s) := located _ _
+  have gen : Located 0x1ce0#64 (scalarSaved s) (generatorLocated s) := located _ _
   have genAddress : (generatorLocated s).readReg64 .x17 = (constants base).base + 208#64 := by
     rw [gen.address, scalar.pc, accepted_pc c yes]
     simp only [constants, BitVec.add_assoc]
@@ -140,7 +140,7 @@ theorem prepare_mul {base : BitVec 64} {s : State} (c : Entry base s) (yes : val
     exact block_read c pc 240 (by decide)
   have second : Copied 64 32 (copiedX s) (copiedY s) :=
     copied _ _ _ readY (block_write c pc (first.sp.trans gsp) 64 (by decide))
-  have mod : Located 0x1bd4#64 (copiedY s) (unitLocated s) := located _ _
+  have mod : Located 0x1bdc#64 (copiedY s) (unitLocated s) := located _ _
   have modAddress : (unitLocated s).readReg64 .x17 = (constants base).base := by
     rw [mod.address, second.pc, first.pc, gen.pc, scalar.pc, accepted_pc c yes]
     simp only [constants, BitVec.add_assoc]

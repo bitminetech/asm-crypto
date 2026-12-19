@@ -51,7 +51,7 @@ theorem mul_return_outside {base : Addr} {s t : CPU} {p : PointMul.Point}
 theorem affine_regions {base : Addr} {s t : CPU} {p : PointMul.Point}
     (c : Invocation base s) (yes : valid (inputValue s) = true)
     (result : PointMul.RISCV64.Result (mulEntered s) t p) :
-    PointAffine.RISCV64.stackBuffer (affineEntered t) = regionSlice (frame s) 608 384 ∧
+    PointAffine.RISCV64.stackBuffer (affineEntered t) = regionSlice (frame s) 592 400 ∧
     PointAffine.RISCV64.inputBuffer (affineEntered t) = regionSlice (frame s) 1120 96 ∧
     PointAffine.RISCV64.outputBuffer (affineEntered t) = regionSlice (frame s) 1216 64 := by
   have left := mul_return_stack c yes result

@@ -34,8 +34,8 @@ private def copyFlow (dst src : BitVec 12) : PublicFlow :=
 
 private def setupFlow : PublicFlow :=
   [(storeScalar[0]!, [15])] ++ fixedRegisters [15] (storeScalar.drop 1) ++
-    fixedRegisters [17] (locate 0x1cd8#64) ++ copyFlow 32 0 ++ copyFlow 64 32 ++
-    fixedRegisters [17] (locate 0x1bd4#64) ++ copyFlow 96 40
+    fixedRegisters [17] (locate 0x1ce0#64) ++ copyFlow 32 0 ++ copyFlow 64 32 ++
+    fixedRegisters [17] (locate 0x1bdc#64) ++ copyFlow 96 40
 
 private def emitFlow (inp out : BitVec 12) : PublicFlow :=
   let code := emitCoordinate inp out

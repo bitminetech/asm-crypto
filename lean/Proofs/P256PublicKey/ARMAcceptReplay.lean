@@ -90,7 +90,7 @@ theorem accept_returns {base : BitVec 64} {s t : State} {xy : Nat × Nat} {prior
 theorem accepted_replay {base : BitVec 64} {s : State} (c : Entry base s) (lit : TableValues base s)
     (place : Placement base s) (yes : valid (inputValue s) = true) :
     ∃ t trace bytes, LinkedExecution (imagesAt base) s trace t ∧ Accepted s t bytes ∧
-      derive (inputValue s) = some bytes ∧ trace.length ≤ 4577120 := by
+      derive (inputValue s) = some bytes ∧ trace.length ≤ 4702856 := by
   obtain ⟨m, me, mp, mr, mBound⟩ := run_mul c lit yes
   have start := (mul_call_replay c yes).append mp
   obtain ⟨a, ae, ap, ar, aBound⟩ := run_affine c lit place yes start mr
@@ -102,7 +102,7 @@ theorem accepted_replay {base : BitVec 64} {s : State} (c : Entry base s) (lit :
   · simp only [List.length_append, Crypto.HMACSHA256.ARM64.decodedEvents_length]
     change openingCode.length + gate.length + setupMul.length +
       (Child.multiply.events (mulPrepared s)).length + me.length +
-      ((Child.affine.events m).length + ae.length) + successCode.length + (callerLeave 288).length ≤ 4577120
+      ((Child.affine.events m).length + ae.length) + successCode.length + (callerLeave 288).length ≤ 4702856
     have mCall : (Child.multiply.events (mulPrepared s)).length = 4 := by
       simp only [Child.events, List.length_append, Crypto.HMACSHA256.ARM64.decodedEvents_length]
       rfl

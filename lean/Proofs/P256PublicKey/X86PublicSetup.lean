@@ -59,8 +59,8 @@ theorem setup_public {base : Val} {a b : Crypto.Baseline.Authority} {s t : Cpu}
     change (unitLocated s).regs.get .rsp = (unitLocated t).regs.get .rsp
     rw [x.modulus.regs _ (by decide), y.modulus.regs _ (by decide), copySP]
   simp only [setupMul, trace_append, Crypto.Poly1305.X86_64.execute_append]
-  change parentTrace storeScalar (tested s) ++ parentTrace (locate 0x2698#64) (scalarSaved s) ++
-      parentTrace (copies copyGenerator 8) (generatorLocated s) ++ parentTrace (locate 0x257a#64) (generatorCopied s) ++
+  change parentTrace storeScalar (tested s) ++ parentTrace (locate 0x25b8#64) (scalarSaved s) ++
+      parentTrace (copies copyGenerator 8) (generatorLocated s) ++ parentTrace (locate 0x249a#64) (generatorCopied s) ++
       parentTrace (copies copyUnit 4) (unitLocated s) = _
   rw [store_scalar_public startPC startSP (native_gate c).live (native_gate d).live,
     locate_public _ scalarPC, copies_public _ _ genPC genSrc genDst x.generator.live y.generator.live,

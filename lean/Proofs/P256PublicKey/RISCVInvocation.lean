@@ -63,11 +63,11 @@ theorem mul_frame_slice {s t : CPU} (sp : t.reg 2#5 = s.reg 2#5 - 400#64) :
   bv_omega
 
 theorem affine_frame_slice {s t : CPU} (sp : t.reg 2#5 = s.reg 2#5 - 400#64) :
-    PointAffine.RISCV64.stackBuffer t = regionSlice (frame s) 608 384 := by
+    PointAffine.RISCV64.stackBuffer t = regionSlice (frame s) 592 400 := by
   unfold PointAffine.RISCV64.stackBuffer frame regionSlice stackRegion
-  change (⟨t.reg 2#5 - 384#64, 384⟩ : Region) = ⟨s.reg 2#5 - 1392#64 + 608#64, 384⟩
+  change (⟨t.reg 2#5 - 400#64, 400⟩ : Region) = ⟨s.reg 2#5 - 1392#64 + 592#64, 400⟩
   rw [sp]
-  apply congrArg (fun p => (⟨p, 384⟩ : Region))
+  apply congrArg (fun p => (⟨p, 400⟩ : Region))
   bv_omega
 
 theorem local_base {s t : CPU} (sp : t.reg 2#5 = s.reg 2#5 - 400#64) (offset : Nat) :
@@ -82,7 +82,7 @@ theorem scalar_table (base : Addr) :
   simp [PublicKeyImage.RISCV64.mulTarget, BitVec.add_assoc]
 
 theorem affine_tables (base : Addr) :
-    PointAffine.RISCV64.modulusTable (affineBase base) = regionSlice (constants base) 0 72 ∧
+    PointAffine.RISCV64.modulusTable (affineBase base) = regionSlice (constants base) 0 104 ∧
     PointAffine.RISCV64.exponentTable (affineBase base) = regionSlice (constants base) 304 32 := by
   simp [PointAffine.RISCV64.modulusTable, PointAffine.RISCV64.exponentTable, affineBase,
     PublicKeyImage.RISCV64.affineTarget, constants, regionSlice, BitVec.add_assoc]

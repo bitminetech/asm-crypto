@@ -18,9 +18,9 @@ set_option maxRecDepth 24000
 set_option maxHeartbeats 3000000
 
 def scalarSaved (s : Cpu) := execute storeScalar (tested s)
-def generatorLocated (s : Cpu) := execute (locate 0x2698#64) (scalarSaved s)
+def generatorLocated (s : Cpu) := execute (locate 0x25b8#64) (scalarSaved s)
 def generatorCopied (s : Cpu) := execute (copies copyGenerator 8) (generatorLocated s)
-def unitLocated (s : Cpu) := execute (locate 0x257a#64) (generatorCopied s)
+def unitLocated (s : Cpu) := execute (locate 0x249a#64) (generatorCopied s)
 def mulPrepared (s : Cpu) := execute (copies copyUnit 4) (unitLocated s)
 
 theorem setup_native_shape (s : Cpu) : execute setupMul (tested s) = mulPrepared s := by
@@ -34,9 +34,9 @@ theorem local_address {s t : Cpu} (stack : t.regs.get .rsp = s.regs.get .rsp - 3
 
 structure Setup (base : Val) (s : Cpu) : Prop where
   scalar : ScalarStored (tested s) (scalarSaved s)
-  generator : Located 0x2698#64 (scalarSaved s) (generatorLocated s)
+  generator : Located 0x25b8#64 (scalarSaved s) (generatorLocated s)
   copied : Copied copyGenerator (generatorLocated s) (generatorCopied s) 8
-  modulus : Located 0x257a#64 (generatorCopied s) (unitLocated s)
+  modulus : Located 0x249a#64 (generatorCopied s) (unitLocated s)
   unit : Copied copyUnit (unitLocated s) (mulPrepared s) 4
   scalarSP : (tested s).regs.get .rsp = s.regs.get .rsp - 344#64
   generatorSource : source copyGenerator (generatorLocated s) = regionSlice (constants base) 208 96
@@ -54,7 +54,7 @@ theorem prepare_mul {base : Val} {s : Cpu} {a : Authority} (c : Entry base a s) 
   have gate := native_gate c
   have stack := gate.stack.trans entry.stack
   have scalar : ScalarStored (tested s) (scalarSaved s) := scalar_stored (tested s) gate.live
-  have gen : Located 0x2698#64 (scalarSaved s) (generatorLocated s) := located _ _ scalar.live
+  have gen : Located 0x25b8#64 (scalarSaved s) (generatorLocated s) := located _ _ scalar.live
   have gsp : (generatorLocated s).regs.get .rsp = s.regs.get .rsp - 344#64 := by
     rw [gen.regs _ (by decide), scalar.regs]
     exact stack
@@ -79,7 +79,7 @@ theorem prepare_mul {base : Val} {s : Cpu} {a : Authority} (c : Entry base a s) 
       (regionSlice_inside _ _ _ c.tableRead.valid gtFit)
   have copied : Copied copyGenerator (generatorLocated s) (generatorCopied s) 8 :=
     copy_prefix _ _ _ (by decide) gen.live gsrc gdst gap
-  have mod : Located 0x257a#64 (generatorCopied s) (unitLocated s) := located _ _ copied.live
+  have mod : Located 0x249a#64 (generatorCopied s) (unitLocated s) := located _ _ copied.live
   have usp : (unitLocated s).regs.get .rsp = s.regs.get .rsp - 344#64 :=
     (mod.regs _ (by decide)).trans ((copied.registers _ (by decide)).trans gsp)
   have gLen : ((copies copyGenerator 8).map Instr.len).sum = 71 := by decide +kernel
