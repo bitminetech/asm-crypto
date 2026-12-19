@@ -129,11 +129,12 @@ crypto_bls_hash_to_g2(message, dst, scratch, point) -> status
 
 - `CRYPTO_OK`: `point` holds the coordinates.
 - `CRYPTO_BUFFER_TOO_SMALL`: `scratch` holds fewer than `CRYPTO_BLS_H2C_SCRATCH` + `count` of `message` + `count` of `dst` bytes. Nothing is written.
-- `CRYPTO_BLS_POINT_AT_INFINITY`: the point is the point at infinity. Nothing is written.
+- `CRYPTO_BLS_POINT_AT_INFINITY`: the point has no affine coordinates. The output is unchanged.
+- `CRYPTO_INVALID_ENCODING` from the hash-to-point worker leaves the output unchanged.
 
 ### Caller must
 
-- Pass valid `ByteList` values in `message` and `dst`. They are not checked.
+- Pass valid `ByteList` values in `message` and `dst`. Both byte strings and their lengths are public. Keep the DST length plus 17 below 2^61 bytes. The message length plus 67 and the tagged DST length must also total less than 2^61 bytes. The tagged DST includes its length byte and uses a 32-byte digest for DSTs longer than 255 bytes.
 - Set the `size` field of `scratch` to its buffer size.
 - Keep `scratch` and `point` apart from each other and from the inputs.
 
@@ -153,7 +154,14 @@ crypto_bls_hash_to_g2(message, dst, scratch, point) -> status
 
 ### Limits
 
-- Stack: 2624 bytes on x86-64 (return address included), 2784 bytes on ARM64, 2928 bytes on RISC-V, callees included.
+- Reserve 4096 bytes plus both input lengths for scratch to rule out `CRYPTO_BUFFER_TOO_SMALL`.
+- Including callees, reserve 3072 stack bytes on x86-64 (including the return address), 3296 on ARM64 and 3392 on RISC-V.
+
+### Proofs
+
+- **equal** checks the [expected statement](../../tests/runner/lean/ExpectedBlsHashToG2Standard.lean) against the [pinned EthLib export](../../lean/Reference/BlsHashToG2.lean). Success publishes 192 bytes. Every failure preserves the output. Insufficient capacity also preserves scratch.
+- The caller provides aligned byte lists, a valid scratch size header, shared inputs and exclusive output, stack and scratch. Concurrent calls must respect those borrows. The loader provides the checked instructions, constants and target features. RISC-V uses the [scalar Sail board](../../lean/Models/RISCV64SailBoard.lean) and two executable bytes after the return.
+- The [instruction bounds](../../lean/verification-scope.json) include the point worker with 256 XMD output bytes, affine conversion and all four field encodings.
 
 ### ABI
 

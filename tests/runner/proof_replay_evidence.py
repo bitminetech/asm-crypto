@@ -623,6 +623,12 @@ RECIPES = {
         "tests/runner/lean/BlsExpandMessageXmdVectors.lean",
         "tests/runner/lean/CheckBlsExpandMessageXmd.lean",
     ),
+    "bls-hash-to-g2": (
+        "Proofs.BlsHashToG2Equal",
+        "tests/runner/lean/ExpectedBlsHashToG2Standard.lean",
+        "tests/runner/lean/BlsHashToG2Vectors.lean",
+        "tests/runner/lean/CheckBlsHashToG2.lean",
+    ),
     "bls-hash-to-g2-point": (
         "Proofs.BlsHashToG2PointEqual",
         "tests/runner/lean/ExpectedBlsHashToG2PointStandard.lean",
