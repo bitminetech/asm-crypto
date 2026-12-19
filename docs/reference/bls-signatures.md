@@ -201,31 +201,34 @@ crypto_bls_verify(public_key, message, signature, scratch, valid) -> status
 ### Returns
 
 - `CRYPTO_OK`: `valid` holds 1 or 0.
-- `CRYPTO_BUFFER_TOO_SMALL`: `scratch` holds fewer than `CRYPTO_BLS_SCRATCH` + `count` of `message` bytes. Nothing is written.
+- `CRYPTO_BUFFER_TOO_SMALL`: `scratch` holds fewer than `CRYPTO_BLS_SCRATCH` + `count` of `message` bytes. The scratch buffer and `valid` are unchanged.
 
 ### Caller must
 
-- Pass a valid `ByteList` in `message`. It is not checked.
-- Set the `size` field of `scratch` to its buffer size.
-- Keep `scratch` and `valid` apart from each other and from the inputs.
+- Supply a valid `ByteList` in `message`. Its byte count plus 67 and the tagged signature DST length must total less than 2^61.
+- Provide 48 public key bytes and 96 signature bytes. Either encoding may be malformed.
+- Provide an eight-byte `valid` output and at least the eight-byte scratch header. Set `size` to the actual accessible scratch size. The contents after the header may be arbitrary.
+- Align the buffers to eight bytes. Keep the output, scratch and stack exclusive and disjoint from one another and the inputs.
 
 ### Function does
 
-- Checks `scratch` first.
-- Writes 0 when the signature does not decompress to a point of G2 (`crypto_bls_g2_decode`), or the public key fails `crypto_bls_key_validate`.
-- Hashes the message to G2 with `crypto_bls_hash_to_g2` and the DST, giving Q.
-- Writes 1 when e(P, R) * e(-PK, Q) is 1, with P the generator of G1 and R the signature point, else 0.
+- Checks the scratch size before writing any output. A size of 8192 plus the message count suffices.
+- On sufficient space passes the scratch payload after the header to `crypto_bls_core_verify`. The core verifier checks the encodings and group membership and uses the signature DST for hashing.
+- Writes 1 if verification succeeds and 0 otherwise. Invalid encodings and rejected signatures return `CRYPTO_OK` with a zero result.
 
 ### Function never
 
-- Reads more than `public_key`, `signature`, the `ByteList` header and its `count` bytes, and the `size` field of `scratch`.
-- Writes more than `scratch`, `valid` and its own stack.
-- Keeps a pointer after it returns.
-- Makes an OS call.
+- Writes to the input buffers or the scratch size header.
+- Writes to scratch or `valid` on the short-buffer path.
+- Retains a caller pointer or makes an OS call.
+
+### Effects
+
+- The key, signature, message and buffer lengths are public. The scratch payload may contain intermediate values on success.
 
 ### Limits
 
-- Stack: 3056 bytes on x86-64 (return address included), 3280 bytes on ARM64, 3360 bytes on RISC-V, callees included.
+- Including callees, the stack bound is 3840 bytes on x86-64 including the incoming return address, 4064 on ARM64 and 4192 on RISC-V.
 
 ### ABI
 
@@ -233,6 +236,15 @@ crypto_bls_verify(public_key, message, signature, scratch, valid) -> status
 - Symbol: `crypto_bls_verify` (`_crypto_bls_verify` on macOS).
 - Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
 - Argument order: `public_key`, `message`, `signature`, `scratch`, `valid`.
+
+### Reference
+
+The [Lean adapter](../../lean/Reference/BlsVerify.lean) calls [EthLib verify](https://github.com/ethereum/EthLib/blob/784bccaf1632af158cbe8fd7c056137cfd6c47b8/EthLib/Cryptography/Bls/Signatures.lean) and specifies both scratch-capacity outcomes.
+
+### Proofs
+
+- **equal** checks the [expected statement](../../tests/runner/lean/ExpectedBlsVerifyStandard.lean) for the [registered targets and step bounds](../../lean/verification-scope.json). A short buffer takes 21 instructions on ARM64, 20 on x86-64 and 35 on RISC-V. Otherwise the wrapper adds 23, 22 and 37 instructions respectively to the core verification bound.
+- The external caller supplies the declared buffers, permissions and stack. Concurrent callers must respect those borrows. The loader supplies the checked wrapper and [core verifier](#function-crypto_bls_core_verify), their literals and target features. The RISC-V proof uses the [scalar Sail board](../../lean/Models/RISCV64SailBoard.lean) and the two executable bytes following the compressed return.
 
 ## Function `crypto_bls_aggregate`
 
@@ -1153,7 +1165,7 @@ The workspace of the hash to G2 and of the pairing.
 ### Rules
 
 - The buffer starts at a multiple of 8.
-- `size` is at least `CRYPTO_BLS_SCRATCH` + `count` of the message.
+- `size` gives the accessible extent, including the eight-byte header. A size of `CRYPTO_BLS_SCRATCH` plus the message count suffices. Functions with a documented short-buffer return accept smaller extents down to the header.
 
 ## Constant `CRYPTO_BLS_SCRATCH`
 

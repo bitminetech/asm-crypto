@@ -32291,6 +32291,382 @@
       "crypto_bls_xmd"
     ]
   },
+  "bls_verify_equal": {
+    "proof_id": "equal",
+    "targets": {
+      "linux-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_bls_verify"
+        ],
+        "statement_modules": {
+          "crypto_bls_verify": "lean/Proofs/BlsVerify/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_verify": "Crypto.BlsVerify.ARM64.bls_verify.equal"
+        },
+        "stack_bytes": 4064,
+        "step_bound": "parser_steps + (group_steps + (validation_steps + (negate_steps + (hash_launch_steps + (hash_entry_steps + worker_steps + hash_suffix_steps + hash_exit_steps) + hash_branch_steps + pairing_steps)))) + exit_steps + wrapper_steps",
+        "parser_steps": 704636,
+        "group_steps": 10379054,
+        "validation_steps": 8559325,
+        "negate_steps": 86,
+        "hash_launch_steps": 6,
+        "hash_entry_steps": 23,
+        "hash_suffix_steps": 227377351,
+        "hash_exit_steps": 7,
+        "hash_branch_steps": 2,
+        "pairing_steps": 66509387,
+        "exit_steps": 8,
+        "wrapper_steps": 23,
+        "short_steps": 21
+      },
+      "linux-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_bls_verify"
+        ],
+        "statement_modules": {
+          "crypto_bls_verify": "lean/Proofs/BlsVerify/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_bls_verify": "Crypto.BlsVerify.X86_64.bls_verify.equal"
+        },
+        "stack_bytes": 3840,
+        "step_bound": "parser_steps + (group_steps + (validation_steps + (negate_steps + (hash_launch_steps + (hash_entry_steps + worker_steps + hash_suffix_steps + hash_exit_steps) + hash_branch_steps + pairing_steps)))) + exit_steps + wrapper_steps",
+        "parser_steps": 1595626,
+        "group_steps": 15888943,
+        "validation_steps": 11691574,
+        "negate_steps": 206,
+        "hash_launch_steps": 6,
+        "hash_entry_steps": 21,
+        "hash_suffix_steps": 360595591,
+        "hash_exit_steps": 8,
+        "hash_branch_steps": 2,
+        "pairing_steps": 108803932,
+        "exit_steps": 8,
+        "wrapper_steps": 22,
+        "short_steps": 20
+      },
+      "linux-riscv64": {
+        "abi": "RV64GC LP64D",
+        "entries": [
+          "crypto_bls_verify"
+        ],
+        "statement_modules": {
+          "crypto_bls_verify": "lean/Proofs/BlsVerify/RISCVEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_verify": "Crypto.BlsVerify.RISCV64.bls_verify.equal"
+        },
+        "compressed_return_fetch_suffix_hex": "0100",
+        "stack_bytes": 4192,
+        "step_bound": "parser_steps + (group_steps + (validation_steps + (negate_steps + (hash_launch_steps + (hash_entry_steps + worker_steps + hash_suffix_steps + hash_exit_steps) + hash_branch_steps + pairing_steps)))) + exit_steps + wrapper_steps",
+        "parser_steps": 3224960,
+        "group_steps": 23863011,
+        "validation_steps": 16645592,
+        "negate_steps": 247,
+        "hash_launch_steps": 7,
+        "hash_entry_steps": 31,
+        "hash_suffix_steps": 521987561,
+        "hash_exit_steps": 15,
+        "hash_branch_steps": 2,
+        "pairing_steps": 164432722,
+        "exit_steps": 15,
+        "wrapper_steps": 37,
+        "short_steps": 35
+      },
+      "windows-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_bls_verify"
+        ],
+        "statement_modules": {
+          "crypto_bls_verify": "lean/Proofs/BlsVerify/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_verify": "Crypto.BlsVerify.ARM64.bls_verify.equal"
+        },
+        "stack_bytes": 4064,
+        "step_bound": "parser_steps + (group_steps + (validation_steps + (negate_steps + (hash_launch_steps + (hash_entry_steps + worker_steps + hash_suffix_steps + hash_exit_steps) + hash_branch_steps + pairing_steps)))) + exit_steps + wrapper_steps",
+        "parser_steps": 704636,
+        "group_steps": 10379054,
+        "validation_steps": 8559325,
+        "negate_steps": 86,
+        "hash_launch_steps": 6,
+        "hash_entry_steps": 23,
+        "hash_suffix_steps": 227377351,
+        "hash_exit_steps": 7,
+        "hash_branch_steps": 2,
+        "pairing_steps": 66509387,
+        "exit_steps": 8,
+        "wrapper_steps": 23,
+        "short_steps": 21
+      },
+      "windows-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_bls_verify"
+        ],
+        "statement_modules": {
+          "crypto_bls_verify": "lean/Proofs/BlsVerify/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_bls_verify": "Crypto.BlsVerify.X86_64.bls_verify.equal"
+        },
+        "stack_bytes": 3840,
+        "step_bound": "parser_steps + (group_steps + (validation_steps + (negate_steps + (hash_launch_steps + (hash_entry_steps + worker_steps + hash_suffix_steps + hash_exit_steps) + hash_branch_steps + pairing_steps)))) + exit_steps + wrapper_steps",
+        "parser_steps": 1595626,
+        "group_steps": 15888943,
+        "validation_steps": 11691574,
+        "negate_steps": 206,
+        "hash_launch_steps": 6,
+        "hash_entry_steps": 21,
+        "hash_suffix_steps": 360595591,
+        "hash_exit_steps": 8,
+        "hash_branch_steps": 2,
+        "pairing_steps": 108803932,
+        "exit_steps": 8,
+        "wrapper_steps": 22,
+        "short_steps": 20
+      },
+      "macos-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_bls_verify"
+        ],
+        "statement_modules": {
+          "crypto_bls_verify": "lean/Proofs/BlsVerify/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_verify": "Crypto.BlsVerify.ARM64.bls_verify.equal"
+        },
+        "stack_bytes": 4064,
+        "step_bound": "parser_steps + (group_steps + (validation_steps + (negate_steps + (hash_launch_steps + (hash_entry_steps + worker_steps + hash_suffix_steps + hash_exit_steps) + hash_branch_steps + pairing_steps)))) + exit_steps + wrapper_steps",
+        "parser_steps": 704636,
+        "group_steps": 10379054,
+        "validation_steps": 8559325,
+        "negate_steps": 86,
+        "hash_launch_steps": 6,
+        "hash_entry_steps": 23,
+        "hash_suffix_steps": 227377351,
+        "hash_exit_steps": 7,
+        "hash_branch_steps": 2,
+        "pairing_steps": 66509387,
+        "exit_steps": 8,
+        "wrapper_steps": 23,
+        "short_steps": 21
+      },
+      "macos-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_bls_verify"
+        ],
+        "statement_modules": {
+          "crypto_bls_verify": "lean/Proofs/BlsVerify/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_bls_verify": "Crypto.BlsVerify.X86_64.bls_verify.equal"
+        },
+        "stack_bytes": 3840,
+        "step_bound": "parser_steps + (group_steps + (validation_steps + (negate_steps + (hash_launch_steps + (hash_entry_steps + worker_steps + hash_suffix_steps + hash_exit_steps) + hash_branch_steps + pairing_steps)))) + exit_steps + wrapper_steps",
+        "parser_steps": 1595626,
+        "group_steps": 15888943,
+        "validation_steps": 11691574,
+        "negate_steps": 206,
+        "hash_launch_steps": 6,
+        "hash_entry_steps": 21,
+        "hash_suffix_steps": 360595591,
+        "hash_exit_steps": 8,
+        "hash_branch_steps": 2,
+        "pairing_steps": 108803932,
+        "exit_steps": 8,
+        "wrapper_steps": 22,
+        "short_steps": 20
+      },
+      "linux-arm64-sha": {
+        "abi": "AAPCS64 accelerated",
+        "entries": [
+          "crypto_bls_verify"
+        ],
+        "statement_modules": {
+          "crypto_bls_verify": "lean/Proofs/BlsVerify/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_verify": "Crypto.BlsVerify.ARM64.bls_verify.equal"
+        },
+        "stack_bytes": 4064,
+        "step_bound": "parser_steps + (group_steps + (validation_steps + (negate_steps + (hash_launch_steps + (hash_entry_steps + worker_steps + hash_suffix_steps + hash_exit_steps) + hash_branch_steps + pairing_steps)))) + exit_steps + wrapper_steps",
+        "parser_steps": 704636,
+        "group_steps": 10379054,
+        "validation_steps": 8559325,
+        "negate_steps": 86,
+        "hash_launch_steps": 6,
+        "hash_entry_steps": 23,
+        "hash_suffix_steps": 227377351,
+        "hash_exit_steps": 7,
+        "hash_branch_steps": 2,
+        "pairing_steps": 66509387,
+        "exit_steps": 8,
+        "wrapper_steps": 23,
+        "short_steps": 21
+      },
+      "linux-x86_64-sha": {
+        "abi": "System V AMD64 accelerated",
+        "entries": [
+          "crypto_bls_verify"
+        ],
+        "statement_modules": {
+          "crypto_bls_verify": "lean/Proofs/BlsVerify/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_bls_verify": "Crypto.BlsVerify.X86_64.ADX.bls_verify.equal"
+        },
+        "stack_bytes": 3840,
+        "step_bound": "parser_steps + (group_steps + (validation_steps + (negate_steps + (hash_launch_steps + (hash_entry_steps + worker_steps + hash_suffix_steps + hash_exit_steps) + hash_branch_steps + pairing_steps)))) + exit_steps + wrapper_steps",
+        "parser_steps": 1594072,
+        "group_steps": 11595685,
+        "validation_steps": 8269444,
+        "negate_steps": 206,
+        "hash_launch_steps": 6,
+        "hash_entry_steps": 21,
+        "hash_suffix_steps": 274208731,
+        "hash_exit_steps": 8,
+        "hash_branch_steps": 2,
+        "pairing_steps": 79116982,
+        "exit_steps": 8,
+        "wrapper_steps": 22,
+        "short_steps": 20
+      },
+      "windows-arm64-sha": {
+        "abi": "AAPCS64 accelerated",
+        "entries": [
+          "crypto_bls_verify"
+        ],
+        "statement_modules": {
+          "crypto_bls_verify": "lean/Proofs/BlsVerify/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_verify": "Crypto.BlsVerify.ARM64.bls_verify.equal"
+        },
+        "stack_bytes": 4064,
+        "step_bound": "parser_steps + (group_steps + (validation_steps + (negate_steps + (hash_launch_steps + (hash_entry_steps + worker_steps + hash_suffix_steps + hash_exit_steps) + hash_branch_steps + pairing_steps)))) + exit_steps + wrapper_steps",
+        "parser_steps": 704636,
+        "group_steps": 10379054,
+        "validation_steps": 8559325,
+        "negate_steps": 86,
+        "hash_launch_steps": 6,
+        "hash_entry_steps": 23,
+        "hash_suffix_steps": 227377351,
+        "hash_exit_steps": 7,
+        "hash_branch_steps": 2,
+        "pairing_steps": 66509387,
+        "exit_steps": 8,
+        "wrapper_steps": 23,
+        "short_steps": 21
+      },
+      "windows-x86_64-sha": {
+        "abi": "System V AMD64 accelerated",
+        "entries": [
+          "crypto_bls_verify"
+        ],
+        "statement_modules": {
+          "crypto_bls_verify": "lean/Proofs/BlsVerify/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_bls_verify": "Crypto.BlsVerify.X86_64.ADX.bls_verify.equal"
+        },
+        "stack_bytes": 3840,
+        "step_bound": "parser_steps + (group_steps + (validation_steps + (negate_steps + (hash_launch_steps + (hash_entry_steps + worker_steps + hash_suffix_steps + hash_exit_steps) + hash_branch_steps + pairing_steps)))) + exit_steps + wrapper_steps",
+        "parser_steps": 1594072,
+        "group_steps": 11595685,
+        "validation_steps": 8269444,
+        "negate_steps": 206,
+        "hash_launch_steps": 6,
+        "hash_entry_steps": 21,
+        "hash_suffix_steps": 274208731,
+        "hash_exit_steps": 8,
+        "hash_branch_steps": 2,
+        "pairing_steps": 79116982,
+        "exit_steps": 8,
+        "wrapper_steps": 22,
+        "short_steps": 20
+      },
+      "macos-arm64-sha": {
+        "abi": "AAPCS64 accelerated",
+        "entries": [
+          "crypto_bls_verify"
+        ],
+        "statement_modules": {
+          "crypto_bls_verify": "lean/Proofs/BlsVerify/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_verify": "Crypto.BlsVerify.ARM64.bls_verify.equal"
+        },
+        "stack_bytes": 4064,
+        "step_bound": "parser_steps + (group_steps + (validation_steps + (negate_steps + (hash_launch_steps + (hash_entry_steps + worker_steps + hash_suffix_steps + hash_exit_steps) + hash_branch_steps + pairing_steps)))) + exit_steps + wrapper_steps",
+        "parser_steps": 704636,
+        "group_steps": 10379054,
+        "validation_steps": 8559325,
+        "negate_steps": 86,
+        "hash_launch_steps": 6,
+        "hash_entry_steps": 23,
+        "hash_suffix_steps": 227377351,
+        "hash_exit_steps": 7,
+        "hash_branch_steps": 2,
+        "pairing_steps": 66509387,
+        "exit_steps": 8,
+        "wrapper_steps": 23,
+        "short_steps": 21
+      },
+      "macos-x86_64-sha": {
+        "abi": "System V AMD64 accelerated",
+        "entries": [
+          "crypto_bls_verify"
+        ],
+        "statement_modules": {
+          "crypto_bls_verify": "lean/Proofs/BlsVerify/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_bls_verify": "Crypto.BlsVerify.X86_64.ADX.bls_verify.equal"
+        },
+        "stack_bytes": 3840,
+        "step_bound": "parser_steps + (group_steps + (validation_steps + (negate_steps + (hash_launch_steps + (hash_entry_steps + worker_steps + hash_suffix_steps + hash_exit_steps) + hash_branch_steps + pairing_steps)))) + exit_steps + wrapper_steps",
+        "parser_steps": 1594072,
+        "group_steps": 11595685,
+        "validation_steps": 8269444,
+        "negate_steps": 206,
+        "hash_launch_steps": 6,
+        "hash_entry_steps": 21,
+        "hash_suffix_steps": 274208731,
+        "hash_exit_steps": 8,
+        "hash_branch_steps": 2,
+        "pairing_steps": 79116982,
+        "exit_steps": 8,
+        "wrapper_steps": 22,
+        "short_steps": 20
+      }
+    },
+    "expected_statement": "tests/runner/lean/ExpectedBlsVerifyStandard.lean",
+    "reference": {
+      "adapter": "lean/Reference/BlsVerify.lean",
+      "upstream_entry": "EthLib.Cryptography.Bls.Signatures.verify",
+      "upstream_file": "EthLib/Cryptography/Bls/Signatures.lean",
+      "ethlib_commit": "784bccaf1632af158cbe8fd7c056137cfd6c47b8"
+    },
+    "architecture_standard": {
+      "commit": "0db3e07f58a9ba89c5b6a46925b179de265ee7e8",
+      "sections": [
+        6,
+        8,
+        10
+      ]
+    },
+    "runtime_binding": "The caller supplies a 48-byte public key and 96-byte signature with unrestricted encodings, a well-formed ByteList message in the SHA-256 XMD length domain, an exclusive scratch region with an accurate eight-byte size header, an exclusive eight-byte output and stack. Writable regions are disjoint from one another and from inputs. The loader supplies the exact linked text, literal pools, scalar Sail board with return fetch suffix on RISC-V and target features. The x86 incoming return slot is shared. ARM64 preserves FPCR. Below 8192 + message length the short_steps bound applies and the output and scratch are preserved. Otherwise step_bound uses worker_steps from the checked XMD plan.",
+    "callees": [
+      "crypto_bls_core_verify"
+    ]
+  },
   "bls_core_verify_equal": {
     "proof_id": "equal",
     "targets": {
