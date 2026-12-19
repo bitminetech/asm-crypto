@@ -306,7 +306,7 @@ crypto_kzg_verify_kzg_proof(settings, commitment, z, y, proof, scratch, valid) -
 
 ### Limits
 
-- Stack: 2688 bytes on x86-64 (return address included), 2976 bytes on ARM64, 3088 bytes on RISC-V, callees included.
+- Stack: 3824 bytes on x86-64 (return address included), 4048 bytes on ARM64, 4176 bytes on RISC-V, callees included.
 
 ### ABI
 
@@ -422,7 +422,7 @@ crypto_kzg_verify_blob_kzg_proof(settings, blob, commitment, proof, scratch, val
 
 ### Limits
 
-- Stack: 2688 bytes on x86-64 (return address included), 2976 bytes on ARM64, 3088 bytes on RISC-V, callees included.
+- Stack: 3824 bytes on x86-64 (return address included), 4048 bytes on ARM64, 4176 bytes on RISC-V, callees included.
 
 ### ABI
 
@@ -1943,6 +1943,7 @@ crypto_kzg_verify_impl(s, area, valid) -> nothing
 ### Function does
 
 - Reads C at 0, the proof at 144, z at 288 and y at 320.
+- Reads the G2 generator Y coordinate from the constant table and negates it into the first pair with disjoint input and output.
 - Builds the pairs (C + (-y) G, -H) and (proof, s + (-z) H), with G and H the generators of G1 and G2, and runs `crypto_bls_pairing_check`.
 
 ### Function never
@@ -1953,7 +1954,7 @@ crypto_kzg_verify_impl(s, area, valid) -> nothing
 ### Limits
 
 - The wrapper uses 64 stack bytes on x86-64 including the incoming return address, 96 on ARM64, and 112 on RISC-V.
-- The full nested footprint is 2576 bytes on x86-64 including the incoming return address, 2736 on ARM64, and 2880 on RISC-V.
+- The full nested footprint is 3760 bytes on x86-64 including the incoming return address, 3952 on ARM64, and 4064 on RISC-V.
 
 ### ABI
 

@@ -5127,7 +5127,10 @@ LOCAL_FUNCTION crypto_kzg_verify_impl
     C3      crypto_bls_g1_mul, %r13, 8, %rbp, VI_K, %rbp, VI_WORK
     G3      crypto_bls_g1_add, %rbp, VI_C, %rbp, VI_WORK, %r13, 8
     G2_GEN  %r13, 152
-    C2      crypto_bls_fp2_neg_legacy, %r13, 152+96, %r13, 152+96
+    /* Negate Y from the read-only generator table into the first pair. */
+    lea     905f+96(%rip), %rdi
+    lea     152+96(%r13), %rsi
+    call    crypto_bls_fp2_neg
     COPY    %r13, 440, %rbp, VI_P, BLS_G1   /* pair 2: (proof, [s] - [z]) */
     C2      crypto_kzg_fr_neg, %rbp, VI_Z, %rbp, VI_WORK
     C2      crypto_kzg_fr_canonical, %rbp, VI_WORK, %rbp, VI_K

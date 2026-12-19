@@ -5495,7 +5495,8 @@ LOCAL_FUNCTION crypto_kzg_verify_impl
     C3      crypto_bls_g1_mul, s4, 8, s2, VI_K, s2, VI_WORK
     G3      crypto_bls_g1_add, s2, VI_C, s2, VI_WORK, s4, 8
     G2_GEN  s4, 152
-    C2      crypto_bls_fp2_neg_legacy, s4, 152+96, s4, 152+96
+    /* G2_GEN leaves t0 pointing at the generator. Read Y from the table. */
+    C2      crypto_bls_fp2_neg, t0, 96, s4, 152+96
     COPY    s4, 440, s2, VI_P, BLS_G1       # pair 2: (proof, [s] - [z])
     C2      crypto_kzg_fr_neg, s2, VI_Z, s2, VI_WORK
     C2      crypto_kzg_fr_canonical, s2, VI_WORK, s2, VI_K
