@@ -287,7 +287,7 @@ crypto_secp256k1_sign(private_key, hash, signature) -> status
 - [EthLib RFC 6979](https://github.com/ethereum/EthLib/blob/784bccaf1632af158cbe8fd7c056137cfd6c47b8/EthLib/Cryptography/Rfc6979.lean) sets the 16-candidate limit. RFC 6979 itself leaves the loop unbounded.
 - The [ABI reference](../../lean/Reference/Secp256k1Sign.lean) omits the recovery bit and maps errors to status codes.
 
-The [fixed schedule proof](../../lean/Proofs/Secp256k1Sign/Nonce.lean) relates the 52 HMAC inputs, arithmetic calls and masked selection to EthLib. It proves that HMAC lengths agree for any two keys with the same validity. Instruction-level equivalence and confidentiality for all inputs remain open.
+The [fixed schedule proof](../../lean/Proofs/Secp256k1Sign/Nonce.lean) relates the 52 HMAC inputs, arithmetic calls and masked selection to EthLib. It proves that HMAC lengths agree for any two keys with the same validity. The [stack layout proof](../../lean/Proofs/Secp256k1Sign/Frame.lean) checks argument separation and shows why later HMAC messages leave the selected candidate intact. Instruction-level equivalence and confidentiality for all inputs remain open.
 
 ## Function `crypto_secp256k1_verify`
 
@@ -1026,6 +1026,7 @@ Run these checks from the repository root after building the target archives and
 - `sh tests/runner/check_secp256k1_sign_schedule.sh` compares the 161 signing records and 897 verification records with EthLib, checks the signing theorems' axioms and replays them.
 - `sh tests/runner/check_secp256k1_sign_native.sh` runs the records with ABI and stack checks on the Linux profiles. A separate HMAC stand-in forces acceptance at each position and two exhaustion paths.
 - `python3 -IB tests/runner/check_secp256k1_sign_linked_images.py --build build` checks the Lean images, archive members, direct calls and constant pool on the 13 target profiles.
+- `sh tests/runner/check_secp256k1_ecdsa_code.sh` checks the linked images, then replays the Lean instruction decoding and control flow proofs.
 - `sh tests/runner/check_secp256k1_sign_trace.sh` executes all records on the linked images. It compares every instruction address and data access in two signing runs with different keys and hashes. Verification repeats a public input with different stack and output contents. A separate fault-injection run substitutes x = n + 1 after the first affine conversion to test status 23. These finite tests do not establish the Section 8 machine theorems.
 
 The trace test uses LLVM 23 on Linux x86-64 with SHA-NI. Unicorn handles the core instructions except for three register-only SHA-NI operations, which run on the host. Extract the [Unicorn 2.1.4 Linux wheel](https://files.pythonhosted.org/packages/e7/df/ded5e3684c2d7600b30cc8a7530277b8cb36644a1a9d34cade7ebb45604c/unicorn-2.1.4-cp37-abi3-manylinux_2_17_x86_64.manylinux2014_x86_64.whl) under `build/uc` after verifying its SHA-256 digest `9d6e6dea140560de4ebd8446661f7ef84a357d428c14a3ef09dacd306ec8c239`. Alternatively, set `UNICORN_ROOT` to the extracted `unicorn` directory containing `include` and `lib`.

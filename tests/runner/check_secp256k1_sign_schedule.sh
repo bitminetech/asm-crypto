@@ -5,7 +5,7 @@ cd "$(dirname "$0")/../.."
 output=${ASM_CRYPTO_BUILD:-build}/verification/secp256k1
 mkdir -p "$output"
 python3 -I tests/runner/check_secp256k1_sign_vectors.py "${SECP256K1_VECTORS:-vectors}" "$output"
-module=Proofs.Secp256k1Sign.Nonce
+module=Proofs.Secp256k1Sign.Frame
 lake build "+$module:olean" +Reference.Secp256k1Verify:olean \
     +Models.Secp256k1SignImage:olean +Models.Secp256k1VerifyImage:olean
 ulimit -s 524288

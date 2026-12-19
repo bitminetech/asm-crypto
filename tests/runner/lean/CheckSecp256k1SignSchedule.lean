@@ -1,9 +1,13 @@
-import Proofs.Secp256k1Sign.Nonce
+import Proofs.Secp256k1Sign.Frame
 import Lean.Util.CollectAxioms
 
 open Lean Elab Command in
 run_cmd do
   let names := #[
+    ``Crypto.Secp256k1.Sign.Frame.argument_layout,
+    ``Crypto.Secp256k1.Sign.Frame.separate_bytes,
+    ``Crypto.Secp256k1.Sign.Frame.initialized,
+    ``Crypto.Secp256k1.Sign.Frame.after_seed,
     ``Crypto.Secp256k1.Sign.runCalls_eq,
     ``Crypto.Secp256k1.Sign.runCalls_valid,
     ``Crypto.Secp256k1.Sign.runCalls_shape,
