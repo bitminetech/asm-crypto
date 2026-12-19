@@ -20,41 +20,44 @@ open Crypto.ARM64.Imported (instructionObservation)
 open Crypto.BlsEthFastAggregateVerify.Image
 open Crypto.Poly1305.ARM64 (checkStraightLine routineImage)
 open Wrapper (returnEvents)
-def statusCode (r : Bool) : Instr :=
+def statusCode (r : Route) : Instr :=
   .moveWide .W64 .MOVZ .x0 (BitVec.ofNat 16 r.toNat) 0
 
-theorem status_written (r : Bool) (s : State) :
+theorem status_written (r : Route) (s : State) :
     runDecoded [statusCode r] s = (s.writeReg64 .x0 (BitVec.ofNat 64 r.toNat)).advancePC := by
-  cases r <;> simp (config := {decide := true}) [statusCode,Bool.toNat,runDecoded,
+  cases r <;> simp (config := {decide := true}) [statusCode,Route.toNat,runDecoded,
     Arm64.execInstWithSvc, Arm64.execMoveWide, State.writeReg, State.writeReg64,
     State.advancePC, Arm64.RegFile.write]
 
-theorem status_event (r : Bool) (s : State) :
+theorem status_event (r : Route) (s : State) :
     instructionObservation (statusCode r) s = ⟨s.pc, s.pc + 4#64, s.sp, s.sp, []⟩ := by
   unfold instructionObservation
   change (⟨s.pc, (runDecoded [statusCode r] s).pc, s.sp, (runDecoded [statusCode r] s).sp, _⟩ : InstructionObservation) = _
   rw [status_written]
   rfl
 
-def reportOffset (r : Bool) : Nat := if r then 268 else 68
+def reportOffset (r : Route) : Nat := match r with
+  | .insufficient => 268
+  | .worker => 68
+  | .empty => 236
 
-theorem status_checked (r : Bool) :
+theorem status_checked (r : Route) :
     checkStraightLine (routineImage arm64Instructions) (reportOffset r) [statusCode r] = true := by
   cases r <;> decide +kernel
 
-def report (r : Bool) (s : State) := (s.writeReg64 .x0 (BitVec.ofNat 64 r.toNat)).advancePC
+def report (r : Route) (s : State) := (s.writeReg64 .x0 (BitVec.ofNat 64 r.toNat)).advancePC
 
-def reportEvents (r : Bool) (base top : Address) : List InstructionObservation :=
+def reportEvents (r : Route) (base top : Address) : List InstructionObservation :=
   [⟨base + BitVec.ofNat 64 (reportOffset r),base + BitVec.ofNat 64 (Wrapper.epilogue r),top,top,[]⟩]
 
-theorem report_pc {base : Address} {s : State} {r : Bool}
+theorem report_pc {base : Address} {s : State} {r : Route}
     (pc : s.pc = base + BitVec.ofNat 64 (reportOffset r)) :
     (report r s).pc = base + BitVec.ofNat 64 (Wrapper.epilogue r) := by
   change s.pc + 4#64 = _
   rw [pc,BitVec.add_assoc,← BitVec.ofNat_add]
   cases r <;> rfl
 
-theorem report_replay {base : Address} (r : Bool) (s : State)
+theorem report_replay {base : Address} (r : Route) (s : State)
     (pc : s.pc = base + BitVec.ofNat 64 (reportOffset r))
     (loaded : (imageAt base .wrapper).CodeLoaded s.mem) (live : s.status = .Running) :
     LinkedExecution (imageAt base) s (reportEvents r base s.sp) (report r s) := by
@@ -69,7 +72,7 @@ theorem report_replay {base : Address} (r : Bool) (s : State)
   rw [status_event,pc,BitVec.add_assoc,← BitVec.ofNat_add] at path
   cases r <;> exact path
 
-theorem report_return {base : Address} {fast : Bool} (r : Bool) {a s : State}
+theorem report_return {base : Address} {fast : Bool} (r : Route) {a s : State}
     (pc : s.pc = base + BitVec.ofNat 64 (reportOffset r))
     (loaded : (imageAt base .wrapper).CodeLoaded s.mem) (exit : Exit fast a (report r s)) :
     LinkedExecution (imageAt base) s (reportEvents r base s.sp ++

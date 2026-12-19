@@ -1,3 +1,4 @@
+import Proofs.BlsEthFastAggregateVerify.Route
 import Proofs.BlsEthFastAggregateVerify.X86HeaderReplay
 import Proofs.BlsEthFastAggregateVerify.X86Restore
 import Proofs.HMACSHA256.X86FrameTrace
@@ -94,10 +95,13 @@ private theorem return_pop_offset (slots : List (GPR × Nat)) (pc sp : Val)
 
 open Crypto.BlsSign.X86_64.Wrapper (grants_from_events)
 
-def epilogue (short : Bool) : Nat := if short then 172 else 54
+def epilogue (short : Route) : Nat := match short with
+  | .insufficient => 172
+  | .worker => 54
+  | .empty => 152
 
 set_option maxHeartbeats 16000000 in
-theorem finish_checked (fast short : Bool) : checkFragment fast (epilogue short) finish = true := by
+theorem finish_checked (fast : Bool) (short : Route) : checkFragment fast (epilogue short) finish = true := by
   cases fast <;> cases short <;> decide +kernel
 
 theorem return_grants (rights : Authority) (s : Cpu) (live : s.ms = none)
@@ -112,9 +116,9 @@ theorem return_grants (rights : Authority) (s : Cpu) (live : s.ms = none)
     obtain ⟨i, fits, rfl⟩ := return_pop_offset returnSlots _ _ pops ha
     change i ≤ 6 at fits
     exact readable i fits p hit
-  · exact checked_supported (finish_checked false false)
+  · exact checked_supported (finish_checked false .worker)
 
-theorem profile_return_paired (fast short : Bool) {base : Val} {rightsA rightsB : Authority} (a b : Cpu)
+theorem profile_return_paired (fast : Bool) (short : Route) {base : Val} {rightsA rightsB : Authority} (a b : Cpu)
     (pcA : a.rip = base + BitVec.ofNat 64 (epilogue short))
     (pcB : b.rip = base + BitVec.ofNat 64 (epilogue short))
     (imageA : loaded (bytes fast) base a) (imageB : loaded (bytes fast) base b)

@@ -1,3 +1,4 @@
+import Proofs.BlsEthFastAggregateVerify.Route
 import Proofs.BlsEthFastAggregateVerify.ARMHeaderReplay
 import Proofs.BlsEthFastAggregateVerify.ARMRestore
 
@@ -22,15 +23,18 @@ open Crypto.Baseline (Address)
 
 open Crypto.BlsHashToG2Point.ARM64 (finish returned)
 
-def epilogue (short : Bool) : Nat := if short then 272 else 72
+def epilogue (short : Route) : Nat := match short with
+  | .insufficient => 272
+  | .worker => 72
+  | .empty => 240
 
-theorem finish_checked (short : Bool) : Crypto.Poly1305.ARM64.checkStraightLine program (epilogue short) finish = true := by
+theorem finish_checked (short : Route) : Crypto.Poly1305.ARM64.checkStraightLine program (epilogue short) finish = true := by
   cases short <;> decide +kernel
 
 def returnEvents (pc sp link : Address) : List InstructionObservation :=
   frameReturnEvents pc sp 96#64 link
 
-theorem release (short : Bool) {base : Address} {a s : State} {fast : Bool} (h : Stages.Exit fast a s)
+theorem release (short : Route) {base : Address} {a s : State} {fast : Bool} (h : Stages.Exit fast a s)
     (pc : s.pc = base + BitVec.ofNat 64 (epilogue short))
     (loaded : (imageAt base .wrapper).CodeLoaded s.mem) :
     LinkedExecution (imageAt base) s (returnEvents s.pc s.sp (a.readReg64 .lr))

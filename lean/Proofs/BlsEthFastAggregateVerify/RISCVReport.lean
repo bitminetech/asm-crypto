@@ -15,32 +15,35 @@ open Crypto.HMACSHA256.RISCV64 (frameSlots)
 open Crypto.BlsEthFastAggregateVerify.Image
 def insn (op : Crypto.RISCV64.Op) (len : Nat) : Op := .core (Crypto.Poly1305.RISCV64.scalar op len)
 
-def statusOp (r : Bool) : Op := insn (.addi 10 0 (BitVec.ofNat 64 r.toNat)) 2
+def statusOp (r : Route) : Op := insn (.addi 10 0 (BitVec.ofNat 64 r.toNat)) 2
 
-theorem status_effect (r : Bool) (s : CPU) :
+theorem status_effect (r : Route) (s : CPU) :
     (statusOp r).step s = (s.advance 2).put 10#5 (BitVec.ofNat 64 r.toNat) := by
   have zero : s.reg 0#5 = 0#64 := Crypto.RISCV64.reg_zero s
   simp [statusOp, insn, Op.step, Crypto.Poly1305.RISCV64.scalar,
     Crypto.Poly1305.RISCV64.Op.step, Crypto.ChaCha20.RISCV64.Op.step,
     Crypto.HMACSHA256.RISCV64.Op.step, Crypto.RISCV64.Instruction.step, zero]
 
-def reportOffset (r : Bool) : Nat := if r then 250 else 58
+def reportOffset (r : Route) : Nat := match r with
+  | .insufficient => 250
+  | .worker => 58
+  | .empty => 218
 
-theorem status_checked (r : Bool) :
+theorem status_checked (r : Route) :
     checkFragment (reportOffset r) [statusOp r] = true := by
   cases r <;> decide +kernel
 
-def report (r : Bool) (s : CPU) := (s.advance 2).put 10#5 (BitVec.ofNat 64 r.toNat)
-def reportEvents (r : Bool) (base : Addr) := [[Access.fetch (base + BitVec.ofNat 64 (reportOffset r)) 2]]
+def report (r : Route) (s : CPU) := (s.advance 2).put 10#5 (BitVec.ofNat 64 r.toNat)
+def reportEvents (r : Route) (base : Addr) := [[Access.fetch (base + BitVec.ofNat 64 (reportOffset r)) 2]]
 
-theorem report_pc {base : Addr} {s : CPU} {r : Bool}
+theorem report_pc {base : Addr} {s : CPU} {r : Route}
     (pc : s.pc = base + BitVec.ofNat 64 (reportOffset r)) :
     (report r s).pc = base + BitVec.ofNat 64 (Wrapper.epilogue r) := by
   change s.pc + 2#64 = _
   rw [pc,BitVec.add_assoc,← BitVec.ofNat_add]
   cases r <;> rfl
 
-theorem report_replay {base : Addr} (r : Bool) (s : CPU)
+theorem report_replay {base : Addr} (r : Route) (s : CPU)
     (pc : s.pc = base + BitVec.ofNat 64 (reportOffset r))
     (image : CodeLoadedAt base s) (code : CodeGrants riscvInstructions base s) :
     Replay base s (reportEvents r base) (report r s) := by
@@ -52,7 +55,7 @@ theorem report_replay {base : Addr} (r : Bool) (s : CPU)
   rw [← status_effect]
   exact run
 
-theorem report_return {base : Addr} (r : Bool) {s t : CPU}
+theorem report_return {base : Addr} (r : Route) {s t : CPU}
     (ps : s.pc = base + BitVec.ofNat 64 (reportOffset r))
     (pt : t.pc = base + BitVec.ofNat 64 (reportOffset r)) (stack : s.reg 2#5 = t.reg 2#5)
     (is : CodeLoadedAt base s) (it : CodeLoadedAt base t)

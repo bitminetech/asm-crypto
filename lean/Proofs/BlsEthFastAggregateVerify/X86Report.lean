@@ -15,32 +15,35 @@ open Crypto.X86_64.FieldReplay (loaded)
 open Crypto.X86_64.Linked (LinkedReplay)
 open Crypto.BlsG1Uncompress.X86_64 (DataGrants)
 open Crypto.BlsG1Neg.X86_64 (CodeAuthority replay_observes)
-def statusOp (r : Bool) : Instr := ⟨.mov .d (.reg .rax) (.imm (BitVec.ofNat 64 r.toNat)), 5⟩
+def statusOp (r : Route) : Instr := ⟨.mov .d (.reg .rax) (.imm (BitVec.ofNat 64 r.toNat)), 5⟩
 
-theorem status_effect (r : Bool) (s : Cpu) (live : s.ms = none) :
+theorem status_effect (r : Route) (s : Cpu) (live : s.ms = none) :
     step (statusOp r) s = {s with regs := s.regs.set .rax (BitVec.ofNat 64 r.toNat), rip := s.rip + 5#64} := by
   rw [statusOp, step_mov_reg_imm .d .rax _ (show Live s from live)]
   cases r <;> rfl
 
-def reportOffset (r : Bool) : Nat := if r then 167 else 49
+def reportOffset (r : Route) : Nat := match r with
+  | .insufficient => 167
+  | .worker => 49
+  | .empty => 147
 
-theorem status_checked (fast : Bool) (r : Bool) :
+theorem status_checked (fast : Bool) (r : Route) :
     checkFragment fast (reportOffset r) [statusOp r] = true := by
   cases fast <;> cases r <;> decide +kernel
 
-def report (r : Bool) (s : Cpu) :=
+def report (r : Route) (s : Cpu) :=
   {s with regs := s.regs.set .rax (BitVec.ofNat 64 r.toNat),rip := s.rip + 5#64}
-def reportEvents (r : Bool) (base : Val) : List Event :=
+def reportEvents (r : Route) (base : Val) : List Event :=
   [(base + BitVec.ofNat 64 (reportOffset r),statusOp r,[])]
 
-theorem report_pc {base : Val} {s : Cpu} {r : Bool}
+theorem report_pc {base : Val} {s : Cpu} {r : Route}
     (pc : s.rip = base + BitVec.ofNat 64 (reportOffset r)) :
     (report r s).rip = base + BitVec.ofNat 64 (Wrapper.epilogue r) := by
   change s.rip + 5#64 = _
   rw [pc,BitVec.add_assoc,← BitVec.ofNat_add]
   cases r <;> rfl
 
-theorem report_replay {fast : Bool} {base : Val} {auth : Authority} (r : Bool) (s : Cpu)
+theorem report_replay {fast : Bool} {base : Val} {auth : Authority} (r : Route) (s : Cpu)
     (pc : s.rip = base + BitVec.ofNat 64 (reportOffset r)) (live : s.ms = none)
     (image : loaded (instructions fast) base s) (code : CodeAuthority (instructions fast) base auth) :
     LinkedReplay (profileWrapperFamily fast base) auth s (reportEvents r base) (report r s) := by
@@ -52,7 +55,7 @@ theorem report_replay {fast : Bool} {base : Val} {auth : Authority} (r : Bool) (
   rw [ok,trace,pc] at run
   exact profile_wrapper_linked run
 
-theorem report_return {fast : Bool} {base : Val} {ra rb : Authority} (r : Bool) {a b s t : Cpu}
+theorem report_return {fast : Bool} {base : Val} {ra rb : Authority} (r : Route) {a b s t : Cpu}
     (ps : s.rip = base + BitVec.ofNat 64 (reportOffset r))
     (pt : t.rip = base + BitVec.ofNat 64 (reportOffset r)) (stack : s.regs.get .rsp = t.regs.get .rsp)
     (is : loaded (instructions fast) base s) (it : loaded (instructions fast) base t)

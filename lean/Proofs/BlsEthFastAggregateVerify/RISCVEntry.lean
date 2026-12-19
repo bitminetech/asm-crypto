@@ -81,7 +81,7 @@ theorem Entry.shorter_iff :
   exact shorter p.inputs.valid d.capacity d.needed
 
 theorem Entry.small_pc (small : ¬l.fits) :
-    (checked a).pc = base + BitVec.ofNat 64 (reportOffset true) := by
+    (checked a).pc = base + BitVec.ofNat 64 (reportOffset .insufficient) := by
   simp only [checked,afterGate,if_pos (p.shorter_iff.mpr small),p.at_gate,BitVec.add_assoc]
   rfl
 

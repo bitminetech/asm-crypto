@@ -1,3 +1,4 @@
+import Proofs.BlsEthFastAggregateVerify.Route
 import Proofs.BlsEthFastAggregateVerify.RISCVHeaderReplay
 import Proofs.BlsEthFastAggregateVerify.RISCVRestore
 import Proofs.AES128CTR.RISCV64CallerData
@@ -52,12 +53,15 @@ private theorem leave_data (s : CPU)
   exact ⟨restore_data s 0 frameSlots (fun slot h => of_decide_eq_true (List.all_eq_true.mp kept slot h)) grant,
     ⟨rfl, rfl, True.intro⟩⟩
 
-def epilogue (short : Bool) : Nat := if short then 252 else 60
+def epilogue (short : Route) : Nat := match short with
+  | .insufficient => 252
+  | .worker => 60
+  | .empty => 220
 
 set_option maxHeartbeats 16000000 in
-theorem finish_checked (short : Bool) : checkFragment (epilogue short) finish = true := by cases short <;> decide +kernel
+theorem finish_checked (short : Route) : checkFragment (epilogue short) finish = true := by cases short <;> decide +kernel
 
-theorem finish_linked (short : Bool) {base : Addr} (s : CPU)
+theorem finish_linked (short : Route) {base : Addr} (s : CPU)
     (pc : s.pc = base + BitVec.ofNat 64 (epilogue short)) (image : CodeLoadedAt base s)
     (entry : CodeGrants riscvInstructions base s)
     (reads : ∀ slot ∈ frameSlots, (Access.read (s.reg 2#5 + savedOffset 0 slot) .double).permitted s.mem = true) :
@@ -80,7 +84,7 @@ theorem finish_observations (s t : CPU) (same : PublicFlow [0#5, 2#5] s t) :
   exact public_final_fetch (ops := finishPrefix) (last := finishRet) (known := [0#5, 2#5])
     (by decide +kernel) same (by intro u; rfl)
 
-theorem finish_paired (short : Bool) {base : Addr} (s t : CPU)
+theorem finish_paired (short : Route) {base : Addr} (s t : CPU)
     (pcS : s.pc = base + BitVec.ofNat 64 (epilogue short))
     (pcT : t.pc = base + BitVec.ofNat 64 (epilogue short))
     (stack : s.reg 2#5 = t.reg 2#5)
