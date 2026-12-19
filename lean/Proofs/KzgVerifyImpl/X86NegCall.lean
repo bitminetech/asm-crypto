@@ -58,7 +58,8 @@ structure NegSite (base : Val) (authority : Authority) (cpu : Cpu) : Prop where
 
 def negCall (p : Entry l arg base fast auth a) (h : Launched l arg fast base a s (negSite late))
     (g : NegSite (negBase fast base) auth s) : Invocation (negBase fast base) := by
-  obtain ⟨src,dst⟩ := h.negArgs
+  have src := h.negArgs.1
+  have dst := h.negArgs.2
   have v := p.space.layout
   have value := (h.data.operands.scalarInput late).range
   have linkFar : (⟨l.work,32⟩ : Region).Disjoint (stack a).returnSlot :=

@@ -55,7 +55,8 @@ structure NegSite (base : Addr) (cpu : CPU) : Prop where
 
 def negCall (p : Entry l arg base a) (h : Launched l arg base a s (negSite late))
     (g : NegSite (negBase base) s) : Invocation (negBase base) := by
-  obtain ⟨src,dst⟩ := h.negArgs
+  have src := h.negArgs.1
+  have dst := h.negArgs.2
   have v := p.space.layout
   have value := (h.data.operands.scalarInput late).range
   exact {
