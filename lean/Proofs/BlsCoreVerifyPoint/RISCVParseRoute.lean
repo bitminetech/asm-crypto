@@ -66,11 +66,13 @@ theorem Entry.parse (p : Entry l msg dst base a) (q : Entry l msg dst base b)
       Replay base a front (launch base a) ∧ Replay base b front (launch base b) ∧
       ParseRun (parserBase base) (launch base a) body sa ∧ ParseRun (parserBase base) (launch base b) body sb ∧
       Replay base sa back u ∧ Replay base sb back v ∧
+      CodeLoadedAt base sa ∧ CodeLoadedAt base sb ∧
       AfterParse l msg base a u (parseOK l a) ∧ AfterParse l msg base b v (parseOK l a) := by
   obtain ⟨front,n,i,j⟩ := p.begin_pair q same
   obtain ⟨body,sa,sb,m,lft,rgt,x,y⟩ := p.decode_pair q left rightSite same sig
   obtain ⟨back,u,v,k,r,w,g,h⟩ := parse_paired p q x y sig
-  exact ⟨front,body,back,sa,sb,u,v,n,m,k,i,j,lft,rgt,r,w,g,h⟩
+  exact ⟨front,body,back,sa,sb,u,v,n,m,k,i,j,lft,rgt,r,w,
+    p.image _ (x.progress.effect p),q.image _ (y.progress.effect q),g,h⟩
 
 #print axioms Decoded.code
 #print axioms Decoded.after

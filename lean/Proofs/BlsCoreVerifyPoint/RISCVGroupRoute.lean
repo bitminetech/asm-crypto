@@ -96,6 +96,7 @@ theorem Entry.group (p : Entry l msg dst base a) (q : Entry l msg dst base b)
       GroupRun (groupBase base) (entered .group base s) body sa ∧
       GroupRun (groupBase base) (entered .group base t) body sb ∧
       Replay base sa back u ∧ Replay base sb back v ∧
+      CodeLoadedAt base sa ∧ CodeLoadedAt base sb ∧
       AfterGroup l msg base a u (predicateWord l a) ∧ AfterGroup l msg base b v (predicateWord l a) := by
   obtain ⟨front,n,i,j⟩ := hs.jump_pair p q .group ht same
   obtain ⟨x,aok⟩ := arrive_group p hs ok
@@ -106,7 +107,8 @@ theorem Entry.group (p : Entry l msg dst base a) (q : Entry l msg dst base b)
   have g := x.tested p aok lft r1
   have h := y.tested q bok rgt r2
   obtain ⟨back,u,v,k,r,w,lok,rok⟩ := tested_paired p q g h same sig
-  exact ⟨front,body,back,sa,sb,u,v,n,m,k,i,j,lft,rgt,r,w,lok,rok⟩
+  exact ⟨front,body,back,sa,sb,u,v,n,m,k,i,j,lft,rgt,r,w,
+    p.image _ (g.progress.effect p),q.image _ (h.progress.effect q),lok,rok⟩
 
 #print axioms Tested.after
 #print axioms tested_paired
