@@ -123,6 +123,16 @@ crypto_kzg_trusted_setup_of_bytes(g1_lagrange, g1_monomial, g2_monomial, setting
 - Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
 - Argument order: `g1_lagrange`, `g1_monomial`, `g2_monomial`, `settings`.
 
+### Reference
+
+The [Lean reference](../../lean/Reference/KzgTrustedSetupOfBytes.lean) checks all three input lengths and calls [EthLib TrustedSetup.ofBytes at 784bccaf](https://github.com/ethereum/EthLib/blob/784bccaf1632af158cbe8fd7c056137cfd6c47b8/EthLib/Cryptography/Kzg/TrustedSetup.lean) on consecutive 48-byte and 96-byte blocks.
+
+### Proofs
+
+- The [ARM64](../../lean/Proofs/KzgTrustedSetupOfBytes/ARMEqual.lean), [x86-64](../../lean/Proofs/KzgTrustedSetupOfBytes/X86Equal.lean) and [RISC-V](../../lean/Proofs/KzgTrustedSetupOfBytes/RISCVEqual.lean) proofs cover the length checks, three decompression loops, 12-bit reversal and early failure returns.
+- The [expected statements](../../tests/runner/lean/ExpectedKzgTrustedSetupOfBytesStandard.lean) check the status, all 8,257 Jacobian points on success, the ABI, the memory frame and instruction bounds. The [linked-image checker](../../tests/runner/check_kzg_trusted_setup_of_bytes_linked_images.py) binds the three call sites and both decoder images to the archive and linked build.
+- The caller supplies the public input bytes, valid buffer layouts and exclusive settings and stack storage. The loader supplies the selected code profile and linked literals. The environment respects borrowed memory throughout the call and supplies the RISC-V machine and scheduling conditions.
+
 ## Function `crypto_kzg_blob_to_kzg_commitment`
 
 Computes the commitment to the polynomial of a blob (`blobToKzgCommitment`).

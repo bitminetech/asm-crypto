@@ -629,6 +629,12 @@ RECIPES = {
         "tests/runner/lean/BlsFastVerifyVectors.lean",
         "tests/runner/lean/CheckBlsFastVerify.lean",
     ),
+    "kzg-trusted-setup-of-bytes": (
+        "Proofs.KzgTrustedSetupOfBytesEqual",
+        "tests/runner/lean/ExpectedKzgTrustedSetupOfBytesStandard.lean",
+        "tests/runner/lean/KzgTrustedSetupOfBytesVectors.lean",
+        "tests/runner/lean/CheckKzgTrustedSetupOfBytes.lean",
+    ),
     "bls-eth-fast-aggregate-verify": (
         "Proofs.BlsEthFastAggregateVerifyEqual",
         "tests/runner/lean/ExpectedBlsEthFastAggregateVerifyStandard.lean",
