@@ -396,6 +396,31 @@ private def signScheduleChecked : MetaM Bool := do
       (← sameArguments right #[a[0]!, a[1]!, next, left[7]!, left[8]!, left[9]!,
         right[6]!, a[7]!, a[8]!, a[9]!]) && (← isDefEq a[6]! trace)
 
+private def millerPath := `Crypto.BlsMillerLoop.RISCV64.SailPath
+
+/-- The wrapper and the four kinds of children use separate OpSchedule
+instances. Both schedules must retire on the same board and clock. -/
+private def millerPathChecked : MetaM Bool := do
+  let .inductInfo info ← getConstInfo millerPath | return false
+  let [empty, wrapper, child, join] := info.ctors | return false
+  unless ← forallTelescopeReducing (← getConstInfo empty).type (fun _ goal => do
+    let some args ← scheduleArguments millerPath goal | return false
+    zeroSchedule args) do return false
+  for leaf in [wrapper, child] do
+    unless ← forallTelescopeReducing (← getConstInfo leaf).type (fun fields goal => do
+      let some args ← scheduleArguments millerPath goal | return false
+      let #[ran] ← constructorFields fields officialSchedule | return false
+      sameArguments args ran) do return false
+  forallTelescopeReducing (← getConstInfo join).type fun fields goal => do
+    let some args ← scheduleArguments millerPath goal | return false
+    let #[left, right] ← constructorFields fields millerPath | return false
+    let length ← mkAppM `List.length #[left[4]!]
+    let next ← mkAppM `HAdd.hAdd #[args[1]!, length]
+    let trace ← mkAppM `List.append #[left[4]!, right[4]!]
+    return (← sameArguments left #[args[0]!, args[1]!, args[2]!, args[3]!, left[4]!, right[2]!, right[3]!]) &&
+      (← sameArguments right #[args[0]!, next, left[5]!, left[6]!, right[4]!, args[5]!, args[6]!]) &&
+      (← isDefEq args[4]! trace)
+
 /-- Only positive conclusions count. In particular, the type of a universal
 binder may be an execution hypothesis and contributes no execution result. -/
 private partial def executionConclusions (goal : Expr) (remaining : Nat) : MetaM Nat := do
@@ -421,6 +446,8 @@ private partial def executionConclusions (goal : Expr) (remaining : Nat) : MetaM
     return if ← officialCompositionChecked g1DecodeSailPath 1 then 1 else 0
   if goal.getAppFn.isConstOf keyValidatePointSailPath then
     return if ← officialCompositionChecked keyValidatePointSailPath 1 then 1 else 0
+  if goal.getAppFn.isConstOf millerPath then
+    return if ← millerPathChecked then 1 else 0
   if goal.getAppFn.isConstOf signSchedule then
     return if ← signScheduleChecked then 1 else 0
   if goal.getAppFn.isConstOf hashG2Schedule then
