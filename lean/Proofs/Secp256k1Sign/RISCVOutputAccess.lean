@@ -19,12 +19,12 @@ theorem still_permitted (ops : List Op) (s : CPU) (a : Access) (h : a.permitted 
     · exact Crypto.AES128CTR.RISCV64.Op.permitted_after _ s a h
     · exact h
 
-private def allowed (m : Memory) : List Op → CPU → Prop
+def initialAccesses (m : Memory) : List Op → CPU → Prop
   | [],_ => True
   | op :: more,s =>
-    ((op.accesses s).drop 1).all (Access.permitted m) = true ∧ allowed m more (op.step s)
+    ((op.accesses s).drop 1).all (Access.permitted m) = true ∧ initialAccesses m more (op.step s)
 
-private theorem grant {m : Memory} {ops : List Op} {s : CPU} (h : allowed m ops s)
+theorem grants_from_initial {m : Memory} {ops : List Op} {s : CPU} (h : initialAccesses m ops s)
     (still : ∀ a : Access, a.permitted m = true → a.permitted s.mem = true) : DataGrants ops s := by
   induction ops generalizing s with
   | nil => trivial
@@ -37,8 +37,8 @@ theorem reverse_grants (s : CPU)
     (src : ∀ i : Fin 8, (Access.read (s.reg 6 + (-8#64) + BitVec.ofNat 64 i.val) .byte).permitted s.mem = true)
     (dst : ∀ i : Fin 8, (Access.write (s.reg 7 + BitVec.ofNat 64 i.val) .byte).permitted s.mem = true) :
     DataGrants rLoop s := by
-  apply grant (m := s.mem) _ (fun _ h => h)
-  simp (config := {decide := true}) [rLoop,rStart,rWord,rByte,rEnd,List.range_succ,allowed,scalar,Op.accesses,Op.step,
+  apply grants_from_initial (m := s.mem) _ (fun _ h => h)
+  simp (config := {decide := true}) [rLoop,rStart,rWord,rByte,rEnd,List.range_succ,initialAccesses,scalar,Op.accesses,Op.step,
     Crypto.Poly1305.RISCV64.scalar,Crypto.AES128CTR.RISCV64.Op.accesses,
     Crypto.Poly1305.RISCV64.Op.accesses,Crypto.ChaCha20.RISCV64.Op.accesses,
     Crypto.HMACSHA256.RISCV64.Op.accesses,Crypto.RISCV64.Op.accesses,
@@ -56,8 +56,8 @@ theorem reverse_grants (s : CPU)
 private theorem emit_word_grants (s : CPU) (r : Reg) (off : Nat)
     (dst : ∀ i : Fin 8, (Access.write (s.reg 19 + BitVec.ofNat 64 (off + i.val)) .byte).permitted s.mem = true) :
     DataGrants (emitWord r off) s := by
-  apply grant (m := s.mem) _ (fun _ h => h)
-  simp (config := {decide := true}) [emitWord,emitByte,List.range_succ,allowed,scalar,Op.accesses,Op.step,
+  apply grants_from_initial (m := s.mem) _ (fun _ h => h)
+  simp (config := {decide := true}) [emitWord,emitByte,List.range_succ,initialAccesses,scalar,Op.accesses,Op.step,
     Crypto.Poly1305.RISCV64.scalar,Crypto.AES128CTR.RISCV64.Op.accesses,
     Crypto.Poly1305.RISCV64.Op.accesses,Crypto.ChaCha20.RISCV64.Op.accesses,
     Crypto.HMACSHA256.RISCV64.Op.accesses,Crypto.RISCV64.Op.accesses,
