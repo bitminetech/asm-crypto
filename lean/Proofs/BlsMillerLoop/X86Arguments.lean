@@ -31,6 +31,9 @@ structure Prepared (s t : X86.Cpu) (len : Word) : Prop where
   reg0 : t.regs.get .rbx = s.regs.get .rbx
   reg1 : t.regs.get .r13 = s.regs.get .r13
   reg2 : t.regs.get .r15 = s.regs.get .r15
+  reg3 : t.regs.get .rbp = s.regs.get .rbp
+  reg4 : t.regs.get .r12 = s.regs.get .r12
+  reg5 : t.regs.get .r14 = s.regs.get .r14
 
 variable {s : X86.Cpu} {b : Buffers} {i : Nat}
 
@@ -45,7 +48,7 @@ theorem prepare_double (h : Pointers b s) (row : s.regs.get .r15 = b.row i) (liv
     simp (config := {decide := true}) [stepArgs,move_effect,execute,Crypto.BlsFp2Neg.X86_64.lea_reg,live,
       Regs.get_set_ne,BitVec.add_assoc]
   rw [shape]
-  refine ⟨⟨?_,?_,?_,?_,?_,?_,?_⟩,⟨?_,?_,?_⟩⟩
+  refine ⟨⟨?_,?_,?_,?_,?_,?_,?_,?_,?_,?_⟩,⟨?_,?_,?_⟩⟩
   all_goals simp (config := {decide := true}) [Regs.get_set_ne,live,← row,← work]
 
 theorem prepare_add (h : Pointers b s) (row : s.regs.get .r15 = b.row i) (live : s.ms = none) :
@@ -59,7 +62,7 @@ theorem prepare_add (h : Pointers b s) (row : s.regs.get .r15 = b.row i) (live :
     simp (config := {decide := true}) [stepArgs,move_effect,execute,Crypto.BlsFp2Neg.X86_64.lea_reg,live,
       Regs.get_set_ne,BitVec.add_assoc]
   rw [shape]
-  refine ⟨⟨?_,?_,?_,?_,?_,?_,?_⟩,⟨?_,?_,?_,?_⟩⟩
+  refine ⟨⟨?_,?_,?_,?_,?_,?_,?_,?_,?_,?_⟩,⟨?_,?_,?_,?_⟩⟩
   all_goals simp (config := {decide := true}) [Regs.get_set_ne,live,← row,← work]
 
 theorem prepare_square (h : Pointers b s) (live : s.ms = none) :
@@ -73,7 +76,7 @@ theorem prepare_square (h : Pointers b s) (live : s.ms = none) :
     simp (config := {decide := true}) [squareArgs,execute,Crypto.BlsFp2Neg.X86_64.lea_reg,live,
       Regs.get_set_ne,BitVec.add_assoc]
   rw [shape]
-  refine ⟨⟨?_,?_,?_,?_,?_,?_,?_⟩,⟨?_,?_⟩⟩
+  refine ⟨⟨?_,?_,?_,?_,?_,?_,?_,?_,?_,?_⟩,⟨?_,?_⟩⟩
   all_goals simp (config := {decide := true}) [Regs.get_set_ne,live,← acc,← work]
 
 theorem prepare_multiply (h : Pointers b s) (live : s.ms = none) :
@@ -87,7 +90,7 @@ theorem prepare_multiply (h : Pointers b s) (live : s.ms = none) :
     simp (config := {decide := true}) [mulArgs,squareArgs,execute,Crypto.BlsFp2Neg.X86_64.lea_reg,live,
       Regs.get_set_ne,BitVec.add_assoc]
   rw [shape]
-  refine ⟨⟨?_,?_,?_,?_,?_,?_,?_⟩,⟨?_,?_,?_⟩⟩
+  refine ⟨⟨?_,?_,?_,?_,?_,?_,?_,?_,?_,?_⟩,⟨?_,?_,?_⟩⟩
   all_goals simp (config := {decide := true}) [Regs.get_set_ne,live,← acc,← work,Buffers.temp]
 
 #print axioms prepare_double

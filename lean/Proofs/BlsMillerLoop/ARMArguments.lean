@@ -26,6 +26,18 @@ structure Prepared (s t : Arm64.State) (len : Word) : Prop where
   reg0 : t.readReg64 .x19 = s.readReg64 .x19
   reg1 : t.readReg64 .x22 = s.readReg64 .x22
   reg2 : t.readReg64 .x25 = s.readReg64 .x25
+  reg3 : t.readReg64 (.gpr 20) = s.readReg64 (.gpr 20)
+  reg4 : t.readReg64 (.gpr 21) = s.readReg64 (.gpr 21)
+  reg5 : t.readReg64 (.gpr 23) = s.readReg64 (.gpr 23)
+  reg6 : t.readReg64 (.gpr 24) = s.readReg64 (.gpr 24)
+  reg7 : t.readReg64 (.gpr 26) = s.readReg64 (.gpr 26)
+  reg8 : t.readReg64 (.gpr 18) = s.readReg64 (.gpr 18)
+  reg9 : t.readReg64 (.gpr 27) = s.readReg64 (.gpr 27)
+  reg10 : t.readReg64 (.gpr 28) = s.readReg64 (.gpr 28)
+  reg11 : t.readReg64 (.gpr 29) = s.readReg64 (.gpr 29)
+  reg12 : t.vregs = s.vregs
+  reg13 : t.fpsr = s.fpsr
+  reg14 : t.tpidrEl0 = s.tpidrEl0
 
 variable {s : Arm64.State} {b : Buffers} {i : Nat}
 
@@ -34,7 +46,7 @@ theorem prepare_double (h : Pointers b s) (row : s.readReg64 .x25 = b.row i) :
     Prepared s t 12#64 ∧ DoubleArgs b i t := by
   obtain ⟨acc,work⟩ := h
   dsimp only
-  refine ⟨⟨?_,?_,?_,?_,?_,?_,?_⟩,⟨?_,?_,?_⟩⟩
+  refine ⟨⟨?_,?_,?_,?_,?_,?_,?_,?_,?_,?_,?_,?_,?_,?_,?_,?_,?_,?_,?_⟩,⟨?_,?_,?_⟩⟩
   all_goals simp (config := {decide := true}) [stepArgs,move,runDecoded,addImm,
       Arm64.execInstWithSvc,Arm64.evalAddSub,addWithCarry64_add,Arm64.State.readReg,Arm64.State.readReg64,
       Arm64.State.writeReg,Arm64.State.writeReg64,Arm64.State.advancePC,Arm64.RegFile.read,Arm64.RegFile.write,
@@ -45,7 +57,7 @@ theorem prepare_add (h : Pointers b s) (row : s.readReg64 .x25 = b.row i) :
     Prepared s t 16#64 ∧ AddArgs b i t := by
   obtain ⟨acc,work⟩ := h
   dsimp only
-  refine ⟨⟨?_,?_,?_,?_,?_,?_,?_⟩,⟨?_,?_,?_,?_⟩⟩
+  refine ⟨⟨?_,?_,?_,?_,?_,?_,?_,?_,?_,?_,?_,?_,?_,?_,?_,?_,?_,?_,?_⟩,⟨?_,?_,?_,?_⟩⟩
   all_goals simp (config := {decide := true}) [stepArgs,move,runDecoded,addImm,
       Arm64.execInstWithSvc,Arm64.evalAddSub,addWithCarry64_add,Arm64.State.readReg,Arm64.State.readReg64,
       Arm64.State.writeReg,Arm64.State.writeReg64,Arm64.State.advancePC,Arm64.RegFile.read,Arm64.RegFile.write,
@@ -56,7 +68,7 @@ theorem prepare_square (h : Pointers b s) :
     Prepared s t 8#64 ∧ (t.readReg64 .x0 = b.f ∧ t.readReg64 .x1 = b.work) := by
   obtain ⟨acc,work⟩ := h
   dsimp only
-  refine ⟨⟨?_,?_,?_,?_,?_,?_,?_⟩,⟨?_,?_⟩⟩
+  refine ⟨⟨?_,?_,?_,?_,?_,?_,?_,?_,?_,?_,?_,?_,?_,?_,?_,?_,?_,?_,?_⟩,⟨?_,?_⟩⟩
   all_goals simp (config := {decide := true}) [squareArgs,runDecoded,addImm,
       Arm64.execInstWithSvc,Arm64.evalAddSub,addWithCarry64_add,Arm64.State.readReg,Arm64.State.readReg64,
       Arm64.State.writeReg,Arm64.State.writeReg64,Arm64.State.advancePC,Arm64.RegFile.read,Arm64.RegFile.write,← acc,← work,BitVec.add_assoc]
@@ -66,7 +78,7 @@ theorem prepare_multiply (h : Pointers b s) :
     Prepared s t 12#64 ∧ (t.readReg64 .x0 = b.f ∧ t.readReg64 .x1 = b.work ∧ t.readReg64 .x2 = b.temp) := by
   obtain ⟨acc,work⟩ := h
   dsimp only
-  refine ⟨⟨?_,?_,?_,?_,?_,?_,?_⟩,⟨?_,?_,?_⟩⟩
+  refine ⟨⟨?_,?_,?_,?_,?_,?_,?_,?_,?_,?_,?_,?_,?_,?_,?_,?_,?_,?_,?_⟩,⟨?_,?_,?_⟩⟩
   all_goals simp (config := {decide := true}) [mulArgs,squareArgs,runDecoded,addImm,
       Arm64.execInstWithSvc,Arm64.evalAddSub,addWithCarry64_add,Arm64.State.readReg,Arm64.State.readReg64,
       Arm64.State.writeReg,Arm64.State.writeReg64,Arm64.State.advancePC,Arm64.RegFile.read,Arm64.RegFile.write,Buffers.temp,← acc,← work,BitVec.add_assoc]
