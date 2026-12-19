@@ -41,7 +41,7 @@ def Piece.addr (s : CPU) : Piece → Word
   | .point add i => i.addr (anchor s (stepBase add s.pc))
 
 def Piece.region (s : CPU) (i : Piece) : Region :=
-  ⟨i.addr s,Keccak256.byteLength (i.bytes)⟩
+  ⟨i.addr s,Keccak256.byteLength i.bytes + 2⟩
 
 theorem wrapper_address (s : CPU) : Piece.wrapper.addr s = s.pc := rfl
 
