@@ -14,7 +14,7 @@ from check_arm64_artifacts import CORE_OBJECTS, archive_object, require
 from check_hmac_key_linked_images import modeled
 from check_secp256k1_projective_linked_images import (
     P, PUBLIC_SITES, ROOT, TABLES, TARGETS, archive_binding, calls, chunks,
-    elf_executable_bytes, macho_code_at, pe_code_at, source_bytes, tables_for,
+    elf_executable_bytes, literal_address, macho_code_at, pe_code_at, source_bytes, tables_for,
 )
 
 SIZES = {"sign": {"x86_64": 0x8cd, "arm64": 0x5c8, "riscv64": 0xc56},
@@ -85,7 +85,56 @@ def expected_calls(op, isa):
     return [PREFIX + name for name in local]
 
 
-def inspect(isa, system, profile, archive, binary):
+def literal_references(isa, op, entry, code, pool):
+    """Decode the PC-relative addresses used to materialize the scalar and field tables."""
+    raw = b"".join(code)
+    offset, result = 0, []
+    for insn in code:
+        word = int.from_bytes(insn, "little")
+        reg = None
+        if isa == "x86_64" and len(insn) == 7 and insn[1] == 0x8d and insn[2] & 0xc7 == 5:
+            reg = insn[:3]
+        elif isa == "arm64" and word & 0x9f000000 == 0x10000000:
+            reg = word & 31
+        elif isa == "riscv64" and len(insn) == 4 and word & 127 == 0x17:
+            reg = (word >> 7) & 31
+        if reg is not None:
+            addr = literal_address(isa, raw, entry, offset, reg)
+            result.append((offset, addr - pool))
+        offset += len(insn)
+    # p and n have 104-byte Montgomery records. G starts at 208,
+    # n - 2 at 400 and the upper bound for s at 432.
+    expected = [104, 208, 0, 400] if op == "sign" else [104, 432, 208, 0, 400]
+    if op == "sign" and isa == "arm64":
+        expected.insert(0, 0)
+    if op == "sign" and isa == "riscv64":
+        expected.append(432)
+    require([delta for _, delta in result] == expected, f"{isa}: wrong {op} literal targets {result}")
+    return result
+
+
+def reject_changed_literals(isa, op, entry, code, pool, literals):
+    """Changing a displacement must fail even before comparison to the Lean image."""
+    position = 0
+    sites = {}
+    for i, part in enumerate(code):
+        sites[position] = i
+        position += len(part)
+    for offset, _ in literals:
+        index = sites[offset]
+        changed = list(code)
+        insn = bytearray(changed[index])
+        insn[3 if isa == "x86_64" else 2] ^= 1
+        changed[index] = bytes(insn)
+        try:
+            literal_references(isa, op, entry, changed, pool)
+        except ValueError as exc:
+            require("wrong " + op + " literal targets" in str(exc), f"wrong rejection reason: {exc}")
+        else:
+            raise ValueError(f"{isa}: changed {op} displacement at {offset:#x} was accepted")
+
+
+def inspect(isa, system, profile, archive, binary, mutations):
     data = archive.read_bytes()
     obj = (archive.parent / "secp256k1.o").read_bytes()
     members = list(CORE_OBJECTS)
@@ -120,13 +169,16 @@ def inspect(isa, system, profile, archive, binary):
         entry = sym[name]
         raw = read(entry, SIZES[op][isa])
         code = chunks(binary, entry, raw, isa, "llvm-objdump")
+        literals = literal_references(isa, op, entry, code, pool)
+        if mutations:
+            reject_changed_literals(isa, op, entry, code, pool, literals)
         branches = calls(code, entry, isa)
         names = expected_calls(op, isa)
         require([target for _, target in branches] == [sym[c] for c in names],
                 f"{profile}: wrong {op} call targets")
         suffix = read(entry + len(raw), 2) if isa == "riscv64" else b""
         report[op] = {"entry": entry, "archive_binding": binding, "sha256": sha256(raw).hexdigest(),
-                      "calls": branches, "suffix": suffix.hex()}
+                      "calls": branches, "literals": literals, "suffix": suffix.hex()}
         models[op] = (code, [site for site, _ in branches], [addr - entry for _, addr in branches],
                       pool - entry, suffix)
     return models, report
@@ -173,13 +225,13 @@ def render(models, op):
     return "\n".join(out)
 
 
-def check(build, generate=None):
+def check(build, generate=None, *, mutations=False):
     models, reports = {}, {}
     with tempfile.TemporaryDirectory() as tmp:
         for isa in TARGETS:
             models[isa] = {}
             for system, profile, archive, binary in profiles(build, Path(tmp), isa):
-                model, reports[profile] = inspect(isa, system, profile, archive, binary)
+                model, reports[profile] = inspect(isa, system, profile, archive, binary, mutations)
                 require(models[isa].setdefault(system, model) == model, f"{profile}: profile differs")
     for op in SIZES:
         name = f"Secp256k1{op.title()}Image.lean"
@@ -195,5 +247,6 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--build", type=Path, default=ROOT / "build")
     parser.add_argument("--generate", type=Path, help="write Lean images to this staging directory")
+    parser.add_argument("--mutations", action="store_true", help="test rejection of changed literal loads")
     args = parser.parse_args()
-    print(json.dumps(check(args.build, args.generate), indent=2, sort_keys=True))
+    print(json.dumps(check(args.build, args.generate, mutations=args.mutations), indent=2, sort_keys=True))

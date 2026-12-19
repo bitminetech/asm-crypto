@@ -5,7 +5,7 @@ cd "$(dirname "$0")/../.."
 build=${ASM_CRYPTO_BUILD:-build}
 output="$build/verification/secp256k1"
 mkdir -p "$output"
-python3 -IB tests/runner/check_secp256k1_sign_linked_images.py --build "$build" >"$output/linked.json"
+python3 -IB tests/runner/check_secp256k1_sign_linked_images.py --build "$build" --mutations >"$output/linked.json"
 module=Proofs.Secp256k1Sign.Code
 lake build "+$module:olean"
 ulimit -s 1048576

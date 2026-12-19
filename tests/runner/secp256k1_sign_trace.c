@@ -122,12 +122,14 @@ static void replace_x(uc_engine *uc, uint64_t pc, uint32_t size, void *data) {
 }
 
 static void execute_cases(target t, uint64_t entry, uint64_t affine, FILE *records,
-                          unsigned char *image, int signing) {
+                          unsigned char *image, int signing, int rejected) {
     uc_engine *uc;
     const uint64_t key = 0x900000, hash = key + 40, sig = hash + 32, out = sig + 80;
     const uint64_t top = 0xa00000, end = 0x8000;
     const size_t length = signing ? 136 : 145, input = signing ? 64 : 129;
     const unsigned cases = signing ? 161 : 897;
+    const unsigned runs = rejected ? 2 : cases + 1;
+    rewind(records);
     const size_t limit = 8 << 20;
     unsigned char row[145], first[64], initial[4096], result[4096], stack[4096];
     CHECK(uc_open(t.arch, t.mode, &uc));
@@ -143,7 +145,7 @@ static void execute_cases(target t, uint64_t entry, uint64_t affine, FILE *recor
     uc_hook code, mem;
     CHECK(uc_hook_add(uc, &code, UC_HOOK_CODE, instruction, NULL, 1, 0));
     CHECK(uc_hook_add(uc, &mem, UC_HOOK_MEM_READ | UC_HOOK_MEM_WRITE, access_event, NULL, 1, 0));
-    for (run = 0; run < cases + 1; ++run) {
+    for (run = 0; run < runs; ++run) {
         int fault = signing && run == cases;
         if (run == 2) {
             CHECK(uc_hook_del(uc, code));
@@ -156,12 +158,19 @@ static void execute_cases(target t, uint64_t entry, uint64_t affine, FILE *recor
         }
         /* Verification uses public inputs. Repeat the same record with
          * different private stack and output contents. */
-        if (signing || run != 1) REQUIRE(fread(row, 1, length, records) == length);
+        if (signing || run != 1) {
+            do {
+                REQUIRE(fread(row, 1, length, records) == length);
+            } while (rejected && !row[input]);
+        }
         if (!run) memcpy(first, row, 64);
-        if (signing && run == 1) REQUIRE(memcmp(first, row, 32) && memcmp(first + 32, row + 32, 32));
+        if (signing && run == 1) {
+            REQUIRE(memcmp(first, row, 32));
+            if (!rejected) REQUIRE(memcmp(first + 32, row + 32, 32));
+        }
         uint64_t expected, status, pc;
         memcpy(&expected, row + input, 8);
-        if (run < 2) REQUIRE(!expected);
+        if (run < 2) REQUIRE(expected == (rejected ? (signing ? 4u : 5u) : 0u));
         if (fault) expected = 23;
         memset(initial, run & 1 ? 0xaa : 0x55, sizeof initial);
         memset(stack, run & 1 ? 0x33 : 0xcc, sizeof stack);
@@ -202,10 +211,16 @@ static void execute_cases(target t, uint64_t entry, uint64_t affine, FILE *recor
         REQUIRE(status == expected && pc == end && !memcmp(result, initial, sizeof result));
         if (fault) REQUIRE(injected == 16);
         if (run < 2) {
-            REQUIRE(macs == (signing ? 52u : 0u) && muls == (signing ? 16u : 2u));
+            if (rejected) REQUIRE(macs == 0 && muls == 0);
+            else REQUIRE(macs == (signing ? 52u : 0u) && muls == (signing ? 16u : 2u));
             if (run) REQUIRE(index_ == count);
             else count = index_;
         }
+    }
+    if (rejected) {
+        printf("%s rejected keys: %zu matching events\n", signing ? "sign" : "verify", count);
+        CHECK(uc_close(uc));
+        return;
     }
     if (!signing) REQUIRE(fgetc(records) == EOF && !ferror(records));
     printf("%s: %zu matching events, %u records passed%s\n",
@@ -229,8 +244,10 @@ int main(int argc, char **argv) {
     events = malloc((size_t)LIMIT * sizeof *events);
     REQUIRE(image && events && fread(image, 1, size, program) == size);
     fclose(program);
-    execute_cases(targets[isa], sign, affine, signs, image, 1);
-    execute_cases(targets[isa], verify, affine, checks, image, 0);
+    execute_cases(targets[isa], sign, affine, signs, image, 1, 1);
+    execute_cases(targets[isa], verify, affine, checks, image, 0, 1);
+    execute_cases(targets[isa], sign, affine, signs, image, 1, 0);
+    execute_cases(targets[isa], verify, affine, checks, image, 0, 0);
     free(events);
     free(image);
     fclose(signs);
