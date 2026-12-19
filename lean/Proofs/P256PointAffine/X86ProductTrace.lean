@@ -1,4 +1,5 @@
-import Proofs.P256PointAffine.X86FourProducts
+import Proofs.Ed25519ScalarMul.X86Trace
+import Proofs.P256PointAffine.X86ThreeProducts
 
 namespace Crypto.P256.PointAffine.X86_64
 
@@ -35,24 +36,24 @@ private theorem arguments_public {s t : Cpu} (same : SameWork s t) (i : ProductI
     (liveS : s.ms = none) (liveT : t.ms = none) :
     parentTrace (arguments (product i)) s = parentTrace (arguments (product i)) t := by
   let op := product i
-  let d := slot .rdi op.output
-  let l := slot .rsi op.left
-  let r := slot .rdx op.right
-  let m := moveArgument .rcx .r15
+  let d := slot .rdi op.left
+  let l := slot .rsi op.right
+  let r := moveArgument .rdx .r15
+  let m := slot .rcx op.output
   have dData (s : Cpu) : Image.parent.observes s d = some [] := slot_observed _ _ _
   have lData (s : Cpu) : Image.parent.observes s l = some [] := slot_observed _ _ _
-  have rData (s : Cpu) : Image.parent.observes s r = some [] := slot_observed _ _ _
-  have mData (s : Cpu) : Image.parent.observes s m = some [] := rfl
+  have rData (s : Cpu) : Image.parent.observes s r = some [] := rfl
+  have mData (s : Cpu) : Image.parent.observes s m = some [] := slot_observed _ _ _
   have trace (q : Cpu) (live : q.ms = none) :
       parentTrace [d, l, r, m] q =
         [(q.rip, d, []), (q.rip + BitVec.ofNat 64 d.len, l, []),
           (q.rip + BitVec.ofNat 64 d.len + BitVec.ofNat 64 l.len, r, []),
           (q.rip + BitVec.ofNat 64 d.len + BitVec.ofNat 64 l.len + BitVec.ofNat 64 r.len, m, [])] := by
-    let one := withArgument q .rdi (slotAddress q op.output) d.len
-    let two := withArgument one .rsi (slotAddress one op.left) l.len
+    let one := withArgument q .rdi (slotAddress q op.left) d.len
+    let two := withArgument one .rsi (slotAddress one op.right) l.len
     have dStep : step d q = one := slot_step q _ _ live
     have lStep : step l one = two := slot_step one _ _ live
-    have rStep : step r two = withArgument two .rdx (slotAddress two op.right) r.len := slot_step two _ _ live
+    have rStep : step r two = withArgument two .rdx (two.regs.get .r15) 3 := move_state two _ _ live
     simp only [parentTrace, dData, lData, rData, mData, Option.getD_some, dStep, lStep, rStep]
     rfl
   change parentTrace [d, l, r, m] s = parentTrace [d, l, r, m] t
@@ -70,36 +71,32 @@ theorem product_trace_public {base : Val} {a b : Authority} {s t : Cpu}
     productEvents i s = productEvents i t := by
   have ea := entered_effect base i s aReady.live pc (child_canonical aReady)
   have eb := entered_effect base i t bReady.live (same.pc.symm.trans pc) (child_canonical bReady)
-  have shared : PublicPointers (entered i s) (entered i t) :=
+  have shared : PublicPointers (Crypto.Ed25519.ScalarMul.X86_64.reordered (entered i s)) (Crypto.Ed25519.ScalarMul.X86_64.reordered (entered i t)) :=
     ⟨ea.stack.trans ((congrArg (fun p => p - 8#64) same.stack).trans eb.stack.symm),
       ea.output.trans ((same.address _).trans eb.output.symm),
       ea.left.trans ((same.address _).trans eb.left.symm),
       ea.right.trans ((same.address _).trans eb.right.symm),
       ea.modulus.trans (same.pool.trans eb.modulus.symm)⟩
-  have leaf := public_trace ea.pc eb.pc ra.child rb.child shared
-  have preparedA := prepare (product i) s aReady.live
+  have leaf := Crypto.Ed25519.ScalarMul.X86_64.reorderedPublic _ _ (ea.pc.trans eb.pc.symm) ea.live eb.live ra.child rb.child shared
+  have prepA := prepare (product i) s aReady.live
   have bs := prepare (product i) t bReady.live
-  have argsPC := preparedA.pc.trans ((congrArg (fun p => p + BitVec.ofNat 64 (((arguments (product i)).map Instr.len).sum))
+  have argsPC := prepA.pc.trans ((congrArg (fun p => p + BitVec.ofNat 64 (((arguments (product i)).map Instr.len).sum))
     same.pc).trans bs.pc.symm)
-  have argsSP := preparedA.stack.trans (same.stack.trans bs.stack.symm)
+  have argsSP := prepA.stack.trans (same.stack.trans bs.stack.symm)
   dsimp only [productEvents]
   rw [arguments_public same i aReady.live bReady.live, argsPC, argsSP, leaf]
 
 attribute [local irreducible] performed in
 theorem products_trace_public {base : Val} {a b : Authority} {s t : Cpu} (same : SameWork s t)
-    (pc : s.rip = base + 85#64) (ra : ProductControls base a s) (rb : ProductControls base b t) :
+    (pc : s.rip = base + 79#64) (ra : ProductControls base a s) (rb : ProductControls base b t) :
     allProductEvents s = allProductEvents t := by
   have a2 := ra.r0.registers.trans ra.r1.registers
   have b2 := rb.r0.registers.trans rb.r1.registers
-  have a3 := a2.trans ra.r2.registers
-  have b3 := b2.trans rb.r2.registers
   have same1 := same.after ra.r0.registers rb.r0.registers (ra.r0.pc.trans rb.r0.pc.symm)
   have same2 := same.after a2 b2 (ra.r1.pc.trans rb.r1.pc.symm)
-  have same3 := same.after a3 b3 (ra.r2.pc.trans rb.r2.pc.symm)
   have trace0 := product_trace_public 0 same pc ra.s0 rb.s0 ra.r0 rb.r0
   have trace1 := product_trace_public 1 same1 ra.r0.pc ra.s1 rb.s1 ra.r1 rb.r1
   have trace2 := product_trace_public 2 same2 ra.r1.pc ra.s2 rb.s2 ra.r2 rb.r2
-  have trace3 := product_trace_public 3 same3 ra.r2.pc ra.s3 rb.s3 ra.r3 rb.r3
-  simp only [allProductEvents, trace0, trace1, trace2, trace3]
+  simp only [allProductEvents, trace0, trace1, trace2]
 
 end Crypto.P256.PointAffine.X86_64

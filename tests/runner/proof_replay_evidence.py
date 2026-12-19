@@ -928,6 +928,9 @@ RECIPES = {
     ),
     "p256-point-affine": (
         "Proofs.P256PointAffineEqual",
+        "tests/runner/lean/ExpectedP256PointAffine.lean",
+        "tests/runner/lean/GenerateP256PointAffine.lean",
+        "tests/runner/lean/CheckP256PointAffineEthLib.lean",
         "tests/runner/lean/P256PointAffineVectors.lean",
         "tests/runner/lean/CheckP256PointAffine.lean",
     ),

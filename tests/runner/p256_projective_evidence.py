@@ -6,6 +6,9 @@ import sys
 
 
 RECORDS = {
+    "affine": ("2c8383c495a5d2269c91032c6797679a74d247721c3670bc2100c513cf685ddb",
+               (146477, 114247, 180964), "Reference.P256PointAffineEthLib",
+               ("reference_eq_ethlibPair", "ethlibPoint_infinity", "reference_infinity", "ethlibPoint_affine")),
     "add": ("d8abf867664423db227fd40a76d3c4bb97ef021c041a40396da8fc2c94392853",
             (6960, 5399, 8919), "EthLibComplete",
             ("reference_eq_ethlib_add", "zero_tuple_add_finite_counterexample")),
@@ -37,8 +40,12 @@ def validate(output, proof):
         if len(checked) != len(expected) or set(checked) != expected:
             raise ValueError(f"{stem} incomplete EthLib replay")
     callers = " in both callers" if op == "add" else ""
-    if log("mutations") != [f"{isa}: rejected setup and target mutations{callers}"
-                             for isa in ("arm64", "riscv64", "x86_64")]:
+    expected_mutations = [f"{isa}: rejected setup and target mutations{callers}"
+                          for isa in ("arm64", "riscv64", "x86_64")]
+    if op == "affine":
+        expected_mutations = [f"{isa}: rejected 4 setup and 4 target mutations"
+                              for isa in ("arm64", "x86_64", "riscv64")]
+    if log("mutations") != expected_mutations:
         raise ValueError(f"{stem} caller mutation checks differ")
     profiles, direct, paired = {}, [], []
     for isa, count in zip(("x86_64", "arm64", "riscv64"), counts):
@@ -60,7 +67,7 @@ def fresh(root, suite, build, output, proof, lean):
     op = stem.rsplit("-", 1)[1]
     _, _, bridge, names = RECORDS[op]
     leaf = proof.module.removesuffix("Equal")
-    module = f"Proofs.{leaf}.{bridge}"
+    module = bridge if bridge.startswith("Reference.") else f"Proofs.{leaf}.{bridge}"
     subprocess.run(["lake", "build", f"+{module}:olean"], cwd=root, check=True)
     subprocess.run([*lean, "--trust=0", suite / f"lean/{leaf}Vectors.lean"], cwd=root, check=True)
     subprocess.run(["lake", "env", "leanchecker", "--fresh", f"Proofs.{proof.module}"], cwd=root, check=True)
@@ -75,6 +82,9 @@ def fresh(root, suite, build, output, proof, lean):
                       "--build", build.resolve(), "--operation", op],
         "direct.log": [sys.executable, "-I", suite / f"check_p256_point_{op}_vectors.py", "--build", build.resolve()],
     }
+    if op == "affine":
+        jobs["mutations.log"] = [sys.executable, "-I", suite / "test_p256_point_affine_callers.py",
+                                 build.resolve()]
     for kind, command in jobs.items():
         if subprocess.check_output(command, cwd=root) != (output / f"{stem}-{kind}").read_bytes():
             raise ValueError(f"{stem} fresh {kind} differs")

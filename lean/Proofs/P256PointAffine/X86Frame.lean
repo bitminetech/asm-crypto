@@ -6,19 +6,21 @@ namespace Crypto.P256.PointAffine.X86_64
 open X86
 open PointAffineImage.X86_64 (instructions callSites)
 open Crypto.ChaCha20.X86_64 (fromReg)
-open Crypto.HMACSHA256.X86_64 (saveSlots returnCode)
+open Crypto.HMACSHA256.X86_64 (popInstruction)
 open Crypto.P256.PointLoad.X86_64 (decodeChunk moveArgument addressArgument)
 
 set_option maxHeartbeats 5500000
 set_option maxRecDepth 13000
 
+def saveSlots : List (GPR × Nat) := [(.rbx, 1), (.rbp, 1), (.r15, 2)]
+
 def enter : List Instr :=
   saveSlots.map (fun (reg, width) => ⟨.push .q (.reg reg), width⟩) ++
-    [⟨.bin .sub .q (.reg .rsp) (.imm 72#64), 4⟩]
+    [⟨.bin .sub .q (.reg .rsp) (.imm 96#64), 4⟩]
 
 def savePointers : List Instr :=
-  [moveArgument .rbx .rdi, moveArgument .rbp .rsi,
-    ⟨.lea .q .r15 {ripRel := true, disp := 0x60d#64}, 7⟩]
+  [moveArgument .rbx .rsi, moveArgument .rbp .rdi,
+    ⟨.lea .q .r15 {ripRel := true, disp := 0x643#64}, 7⟩]
 
 def initializeOne : List Instr :=
   (List.range 4).map fun i =>
@@ -26,12 +28,13 @@ def initializeOne : List Instr :=
       (.imm (if i = 0 then 1#64 else 0#64)), 9⟩
 
 def powerArguments : List Instr :=
-  [moveArgument .rdi .rsp, addressArgument .rsi .rbp 64 4,
-    ⟨.lea .q .rdx {ripRel := true, disp := 0x70b#64}, 7⟩, moveArgument .rcx .r15]
+  [addressArgument .rdi .rbp 64 4, ⟨.lea .q .rsi {ripRel := true, disp := 0x744#64}, 7⟩,
+    moveArgument .rdx .r15, moveArgument .rcx .rsp]
 
-def powerJump : Instr := ⟨.call (.rel 91#64), 5⟩
+def powerJump : Instr := ⟨.call (.rel 81#64), 5⟩
 
-def leave : List Instr := returnCode 72#64 4
+def leave : List Instr :=
+  ⟨.bin .add .q (.reg .rsp) (.imm 96#64), 4⟩ :: saveSlots.reverse.map popInstruction ++ [⟨.ret, 1⟩]
 
 def callOffset (i : ProductIndex) : Nat := callSites[i.val + 1]!
 
@@ -43,10 +46,10 @@ def jump (i : ProductIndex) : Instr :=
 
 theorem frame_checked :
     checkPath 0 (enter ++ savePointers) = true ∧
-    checkPath 27 initializeOne = true ∧
-    checkPath 63 powerArguments = true ∧
-    Crypto.X86_64.FieldReplay.decodeAt decodeChunk instructions 80 = some powerJump ∧
-    checkPath 161 leave = true := by
+    checkPath 21 initializeOne = true ∧
+    checkPath 57 powerArguments = true ∧
+    Crypto.X86_64.FieldReplay.decodeAt decodeChunk instructions 74 = some powerJump ∧
+    checkPath 140 leave = true := by
   decide +kernel
 
 theorem product_checked (i : ProductIndex) :

@@ -1,5 +1,5 @@
 import Proofs.P256PointAffine.Code
-import Proofs.P256ModPow.ARMLinked
+import Proofs.Secp256k1ModPow.ARMLinked
 import Proofs.Poly1305.ARM64MacFragments
 
 namespace Crypto.P256.PointAffine.ARM64
@@ -9,7 +9,7 @@ open Crypto.ARM64.Linked (LinkedExecution)
 open Crypto.ChaCha20.ARM64 (execute)
 open Crypto.Poly1305.ARM64 (routineImage)
 
-abbrev PowerImage := Crypto.P256.ModPow.ARM64.Image
+abbrev PowerImage := Crypto.Secp256k1.ModPow.ARM64.Image
 
 def powerBase (base : Address) : Address := base + BitVec.ofNat 64 powerOffset
 
@@ -23,17 +23,17 @@ inductive Image where
 
 def imageAt (base : Address) : Image → Program
   | .wrapper => wrapperImage base
-  | .leaf sub => Crypto.P256.ModPow.ARM64.imageAt (powerBase base) sub
+  | .leaf sub => Crypto.Secp256k1.ModPow.ARM64.imageAt (powerBase base) sub
 
 theorem linked_multiplier (base : Address) :
-    imageAt base (.leaf .multiply) = Crypto.P256.ModMul.ARM64.program (multiplyBase base) := by
-  change Crypto.P256.ModMul.ARM64.program
-    (powerBase base + BitVec.ofNat 64 Crypto.P256.ModPow.ARM64.multiplierOffset) = _
+    imageAt base (.leaf .multiply) = Crypto.Ed25519.ScalarMul.ARM64.program (multiplyBase base) := by
+  change Crypto.Ed25519.ScalarMul.ARM64.program
+    (powerBase base + BitVec.ofNat 64 Crypto.Secp256k1.ModPow.ARM64.multiplierOffset) = _
   unfold powerBase multiplyBase
   rw [BitVec.add_assoc, ← BitVec.ofNat_add, nested_offset]
 
 theorem embed_power {base : Address} {s t : State} {events}
-    (run : LinkedExecution (Crypto.P256.ModPow.ARM64.imageAt (powerBase base)) s events t) :
+    (run : LinkedExecution (Crypto.Secp256k1.ModPow.ARM64.imageAt (powerBase base)) s events t) :
     LinkedExecution (imageAt base) s events t := by
   induction run with
   | nil s live => exact .nil s live

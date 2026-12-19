@@ -17,6 +17,7 @@ def slotAddress (s : Cpu) : Operand → Val
   | .outputY => s.regs.get .rbx + 32#64
   | .inverse => s.regs.get .rsp
   | .rawOne => s.regs.get .rsp + 32#64
+  | .decoded => s.regs.get .rsp + 64#64
 
 def withArgument (s : Cpu) (register : GPR) (value : Val) (length : Nat) : Cpu :=
   { s with regs := s.regs.set register value, rip := s.rip + BitVec.ofNat 64 length }
@@ -36,10 +37,10 @@ theorem slot_step (s : Cpu) (dst : GPR) (src : Operand) (live : s.ms = none) :
   cases src <;> simp only [slot, slotAddress, move_state, address_state, live] <;> rfl
 
 structure Prepared (op : Product) (s t : Cpu) : Prop where
-  output : t.regs.get .rdi = slotAddress s op.output
-  lhs : t.regs.get .rsi = slotAddress s op.left
-  rhs : t.regs.get .rdx = slotAddress s op.right
-  modulus : t.regs.get .rcx = s.regs.get .r15
+  output : t.regs.get .rcx = slotAddress s op.output
+  lhs : t.regs.get .rdi = slotAddress s op.left
+  rhs : t.regs.get .rsi = slotAddress s op.right
+  modulus : t.regs.get .rdx = s.regs.get .r15
   parentOutput : t.regs.get .rbx = s.regs.get .rbx
   parentInput : t.regs.get .rbp = s.regs.get .rbp
   parentModulus : t.regs.get .r15 = s.regs.get .r15
@@ -47,13 +48,16 @@ structure Prepared (op : Product) (s t : Cpu) : Prop where
   memory : t.mem = s.mem
   live : t.ms = none
   pc : t.rip = s.rip + BitVec.ofNat 64 (((arguments op).map Instr.len).sum)
+  r12 : t.regs.get .r12 = s.regs.get .r12
+  r13 : t.regs.get .r13 = s.regs.get .r13
+  r14 : t.regs.get .r14 = s.regs.get .r14
 
 theorem prepare (op : Product) (s : Cpu) (live : s.ms = none) :
     Prepared op s (execute (arguments op) s) := by
   constructor <;> simp (config := {decide := true}) [arguments, execute, slot_step, move_state,
     withArgument, live, Regs.get_set_ne, BitVec.add_assoc,
     BitVec.ofNat_add]
-  · cases op.left <;> simp [slotAddress, Regs.get_set_ne]
+  · cases op.output <;> simp [slotAddress, Regs.get_set_ne]
   · cases op.right <;> simp [slotAddress, Regs.get_set_ne]
 
 end Crypto.P256.PointAffine.X86_64

@@ -11,25 +11,27 @@ open Crypto.Poly1305.RISCV64 (CodeGrants)
 open Crypto.RISCV64.Linked (Loaded Replay)
 open Crypto.P256.ModMul.RISCV64 (stackRegion savedStack leftRegion rightRegion constantRegion resultRegion
   Footprints CallGrants save_outside)
-open Crypto.P256.ModPow.RISCV64 (Readable Writable)
+open Crypto.Secp256k1.ModPow.RISCV64 (Readable Writable)
 open Crypto.P256.ModAdd.RISCV64 (readLimbs writeLimbs)
-open Crypto.P256.PointLoad.RISCV64 (FieldEffect fieldRead)
+open Crypto.P256.PointLoad.RISCV64 (fieldRead)
 open Crypto.P256.PointLoad (read_written_limbs read_limbs_on read_word_on)
+
+open Crypto.Ed25519.ScalarMul.RISCV64 (reordered)
 
 set_option maxRecDepth 19000
 set_option maxHeartbeats 7500000
 
-attribute [local irreducible] entered performed
+attribute [local irreducible] entered performed reordered
 
 def outputOperand : Operand → Prop
-  | .outputX | .outputY => True
+  | .outputX | .outputY | .decoded => True
   | _ => False
 
 instance (op : Operand) : Decidable (outputOperand op) := by cases op <;> simp [outputOperand] <;> infer_instance
 
 def slotRegion (s : CPU) (op : Operand) : Region := ⟨slotAddress s op, 32⟩
 def callFrame (s : CPU) : Region := ⟨s.reg 2 - 32#64, 32⟩
-def modulusRegion (s : CPU) : Region := ⟨s.reg 27, 40⟩
+def modulusRegion (s : CPU) : Region := ⟨s.reg 21, 40⟩
 def value (s : CPU) (op : Operand) : Nat := (readLimbs s.mem (slotAddress s op)).value
 
 private theorem product_is_output (i : ProductIndex) : outputOperand (product i).output :=
@@ -39,7 +41,13 @@ structure Registers (s t : CPU) : Prop where
   stack : t.reg 2 = s.reg 2
   input : t.reg 18 = s.reg 18
   output : t.reg 9 = s.reg 9
-  table : t.reg 27 = s.reg 27
+  table : t.reg 21 = s.reg 21
+  r22 : t.reg 22 = s.reg 22
+  r23 : t.reg 23 = s.reg 23
+  r24 : t.reg 24 = s.reg 24
+  r25 : t.reg 25 = s.reg 25
+  r26 : t.reg 26 = s.reg 26
+  r27 : t.reg 27 = s.reg 27
 
 theorem Registers.address {s t : CPU} (h : Registers s t) (op : Operand) :
     slotAddress t op = slotAddress s op := by cases op <;> simp only [slotAddress, h.stack, h.input, h.output]
@@ -56,14 +64,15 @@ structure Resources (base : Addr) (s : CPU) : Prop where
   frameSeparate : ∀ op, (callFrame s).Disjoint (slotRegion s op)
   frameTable : (callFrame s).Disjoint (modulusRegion s)
   outputTable : ∀ op, outputOperand op → (slotRegion s op).Disjoint (modulusRegion s)
-  modulus : (readLimbs s.mem (s.reg 27)).value = prime
-  inverse : (s.mem.read64 (s.reg 27 + 32#64)).toNat = 1
+  modulus : (readLimbs s.mem (s.reg 21)).value = prime
+  inverse : (s.mem.read64 (s.reg 21 + 32#64)).toNat = 1
   images : Loaded (imagesAt base) s.mem
   exec : ∀ r : Image, CodeGrants ((imagesAt base).bytes r) ((imagesAt base).address r) s
 
 structure ProductResult (base : Addr) (i : ProductIndex) (s t : CPU) : Prop where
   pc : t.pc = base + BitVec.ofNat 64 (callOffset i + 4)
   registers : Registers s t
+  status : t.reg 10 = 0
   value : value t (product i).output = Crypto.P256.ModMul.referenceValue prime (value s (product i).left) (value s (product i).right)
   outside : ∀ p, ¬(callFrame s).Contains p → ¬(slotRegion s (product i).output).Contains p →
     t.mem.cells p = s.mem.cells p
@@ -81,8 +90,8 @@ theorem execute_product {base : Addr} {s : CPU} (i : ProductIndex)
     (pc : s.pc = base + BitVec.ofNat 64 (argumentOffset i)) (r : Resources base s)
     (leftReduced : value s (product i).left < prime) (rightReduced : value s (product i).right < prime) :
     Replay (imagesAt base) s (productEvents i s) (performed i s) ∧ ProductResult base i s (performed i s) := by
-  let t := entered i s
-  have e : Entered base i s t := entered_effect base i s pc
+  let t := reordered (entered i s)
+  have e : Normalized base i s t := (entered_effect base i s pc).normalized
   have frame : stackRegion t = callFrame s := by unfold stackRegion savedStack callFrame; rw [e.stack]
   have dest : resultRegion t = slotRegion s (product i).output := by unfold resultRegion slotRegion; rw [e.output]
   have lhs : leftRegion t = slotRegion s (product i).left := by unfold leftRegion slotRegion; rw [e.lhs]
@@ -106,15 +115,21 @@ theorem execute_product {base : Addr} {s : CPU} (i : ProductIndex)
   have right : (fieldRead t 12).value = value s (product i).right := by rw [fieldRead, e.memory, e.rhs]; rfl
   have modulo : Crypto.P256.ModMul.Modulus (fieldRead t 13).value (t.mem.read64 (t.reg 13 + 32#64)).toNat := by
     rw [modulus, inverse]
-    exact Crypto.P256.PointLoad.modulus_inverse
+    constructor <;> decide +kernel
   have input : Crypto.P256.PointLoad.RISCV64.Operands .mul t :=
     ⟨left.symm ▸ modulus.symm ▸ leftReduced, right.symm ▸ modulus.symm ▸ rightReduced,
       e.link.symm ▸ link_alignment r i, fun _ => ⟨footprint, modulo⟩⟩
   obtain ⟨words, run, effect, ret⟩ := linked_field_call i pc r.images (r.exec .wrapper) (r.exec (.leaf .multiply)) rights input
   have saved : Registers s (performed i s) :=
     ⟨effect.stack.trans e.stack, effect.input.trans e.parentInput, effect.output.trans e.parentOutput,
-      effect.pool.trans e.parentModulus⟩
-  refine ⟨run, ret, saved, ?_, ?_⟩
+      effect.pool.trans e.parentModulus,
+      effect.r22.trans e.r22,
+      effect.r23.trans e.r23,
+      effect.r24.trans e.r24,
+      effect.r25.trans e.r25,
+      effect.r26.trans e.r26,
+      effect.r27.trans e.r27⟩
+  refine ⟨run, ret, saved, effect.status, ?_, ?_⟩
   · unfold value
     rw [saved.address, effect.memory, e.output]
     have written : readLimbs (writeLimbs (Crypto.P256.ModMul.RISCV64.savedMemory t)

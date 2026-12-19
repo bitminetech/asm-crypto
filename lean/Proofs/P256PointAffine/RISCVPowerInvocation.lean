@@ -12,13 +12,13 @@ open Crypto.BlsFp6Mul.RISCV64 (view_mem restrictMem restrictPerm restricted_scop
 open Crypto.BlsFp12Mul.ARM64 (restrict_byte_read restrict_byte_write)
 open Crypto.P256.ModMul (Modulus)
 open Crypto.P256.ModPow (encodeMont)
-open Crypto.P256.ModPow.RISCV64 (Invocation Writable Readable scopeAt codeRegion stack input exponentInput
+open Crypto.Secp256k1.ModPow.RISCV64 (Invocation Writable Readable scopeAt codeRegion stack input exponentInput
   configuration destination initialModulus initialInverse initialBase initialOne)
 
 set_option maxRecDepth 19000
 set_option maxHeartbeats 6500000
 
-abbrev powerImages (base : Addr) := Crypto.P256.ModPow.RISCV64.imagesAt (powerBase base)
+abbrev powerImages (base : Addr) := Crypto.Secp256k1.ModPow.RISCV64.imagesAt (powerBase base)
 
 structure PowerReady (base : Addr) (s : CPU) : Prop where
   pc : s.pc = powerBase base
@@ -26,7 +26,7 @@ structure PowerReady (base : Addr) (s : CPU) : Prop where
   codeExtent : ∀ r, (codeRegion (powerBase base) r).Valid
   codeAligned : ∀ r, ((powerImages base).address r).toNat % 2 = 0
   codeExecutable : ∀ r, s.mem.canExec (codeRegion (powerBase base) r).base (codeRegion (powerBase base) r).bytes = true
-  stackAvailable : 208 ≤ (s.reg 2).toNat
+  stackAvailable : 240 ≤ (s.reg 2).toNat
   stackAligned : (s.reg 2).toNat % 16 = 0
   returnAligned : (s.reg 1).toNat % 2 = 0
   source : Readable s.mem (input s)
@@ -35,6 +35,9 @@ structure PowerReady (base : Addr) (s : CPU) : Prop where
   target : Writable s.mem (destination s)
   stackRead : ∀ p, (stack s).Contains p → s.mem.canRead p 1 = true
   stackWrite : ∀ p, (stack s).Contains p → s.mem.canWrite p 1 = true
+  targetInput : (destination s).Disjoint (input s)
+  targetExp : (destination s).Disjoint (exponentInput s)
+  targetConfig : (destination s).Disjoint (configuration s)
   stackInput : (stack s).Disjoint (input s)
   stackExponent : (stack s).Disjoint (exponentInput s)
   stackConfig : (stack s).Disjoint (configuration s)
@@ -71,9 +74,7 @@ private theorem code_view {base : Addr} {s : CPU} (h : PowerReady base s) :
 private theorem operand_read {base : Addr} {s : CPU} {p : Addr}
     (h : (input s).Contains p ∨ (exponentInput s).Contains p ∨ (configuration s).Contains p) :
     (scopeAt (powerBase base) s).protected p := by
-  by_cases out : (destination s).Contains p
-  · exact .inr (.inr out)
-  · exact .inl (.inr ⟨h, out⟩)
+  exact .inl (.inr h)
 
 noncomputable def PowerReady.invocation {base : Addr} {s : CPU} (h : PowerReady base s) : Invocation (powerBase base) where
   cpu := powerView base s
@@ -96,6 +97,9 @@ noncomputable def PowerReady.invocation {base : Addr} {s : CPU} (h : PowerReady 
   target := ⟨h.target.extent, h.target.aligned, fun p hit => restrict_byte_write (.inr hit) (h.target.bytes p hit)⟩
   stackRead := fun p hit => restrict_byte_read (.inr (.inl hit)) (h.stackRead p hit)
   stackWrite := fun p hit => restrict_byte_write (.inl hit) (h.stackWrite p hit)
+  targetInput := h.targetInput
+  targetExp := h.targetExp
+  targetConfig := h.targetConfig
   stackInput := h.stackInput
   stackExponent := h.stackExponent
   stackConfig := h.stackConfig

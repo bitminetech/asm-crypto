@@ -12,30 +12,29 @@ open Crypto.X86_64.Linked (LinkedReplay CodeAuthority)
 open Crypto.X86_64.FieldReplay (loaded)
 open Crypto.ChaCha20.X86_64 (execute)
 open Crypto.HMACSHA256 (regionSlice stackRegion)
-open Crypto.HMACSHA256.X86_64 (saveSlots)
 open Crypto.Poly1305.X86_64 (DataGrants data_grants_append push_grants storeImmediate store_immediate_effect)
 open Crypto.P256.ModMul.X86_64 (readLimbs)
-open Crypto.P256.ModPow.X86_64 (Readable Writable)
+open Crypto.Secp256k1.ModPow.X86_64 (Readable Writable)
 
 set_option maxRecDepth 18000
 set_option maxHeartbeats 7000000
 
-def inputBuffer (s : Cpu) : Region := ⟨s.regs.get .rsi, 96⟩
-def outputBuffer (s : Cpu) : Region := ⟨s.regs.get .rdi, 64⟩
-def stackBuffer (s : Cpu) : Region := stackRegion (s.regs.get .rsp) 304
+def inputBuffer (s : Cpu) : Region := ⟨s.regs.get .rdi, 96⟩
+def outputBuffer (s : Cpu) : Region := ⟨s.regs.get .rsi, 64⟩
+def stackBuffer (s : Cpu) : Region := stackRegion (s.regs.get .rsp) 336
 def returnBuffer (s : Cpu) : Region := ⟨s.regs.get .rsp, 8⟩
-def modulusTable (base : Val) : Region := ⟨base + 0x628#64, 72⟩
-def exponentTable (base : Val) : Region := ⟨base + 0x758#64, 32⟩
+def modulusTable (base : Val) : Region := ⟨base + 0x658#64, 104⟩
+def exponentTable (base : Val) : Region := ⟨base + 0x788#64, 32⟩
 def zArea (s : Cpu) : Region := regionSlice (inputBuffer s) 64 32
 
 structure Invocation (base : Val) (a : Authority) (s : Cpu) : Prop where
   pc : s.rip = base
   live : s.ms = none
-  stackAvailable : 304 ≤ (s.regs.get .rsp).toNat
+  stackAvailable : 336 ≤ (s.regs.get .rsp).toNat
   stackAlignment : (s.regs.get .rsp).toNat % 16 = 8
   returnCanonical : X86.canonical (s.mem.readSize .q (returnBuffer s).base) = true
   powerCanonical : X86.canonical (powerBase base) = true
-  powerReturnCanonical : X86.canonical (base + 85#64) = true
+  powerReturnCanonical : X86.canonical (base + 79#64) = true
   input : Readable (inputBuffer s) a
   output : Writable (outputBuffer s) a
   outputRead : Readable (outputBuffer s) a
@@ -52,11 +51,11 @@ structure Invocation (base : Val) (a : Authority) (s : Cpu) : Prop where
   outputReturn : (outputBuffer s).Disjoint (returnBuffer s)
   outputTable : (outputBuffer s).Disjoint (modulusTable base)
   outputExponent : (outputBuffer s).Disjoint (exponentTable base)
-  orderedReads : (regionSlice (outputBuffer s) 0 32).Disjoint (regionSlice (inputBuffer s) 32 32)
+  separated : (outputBuffer s).Disjoint (inputBuffer s)
   code : ∀ r : Image, loaded r.bytes (r.address base) s
   access : ∀ r : Image, CodeAuthority r.bytes (r.address base) a
-  powerCodeValid : (Crypto.P256.ModPow.X86_64.codeRegion (powerBase base)).Valid
-  multiplyCodeValid : (Crypto.P256.ModPow.X86_64.childCodeRegion (powerBase base)).Valid
+  powerCodeValid : (Crypto.Secp256k1.ModPow.X86_64.codeRegion (powerBase base)).Valid
+  multiplyCodeValid : (Crypto.Secp256k1.ModPow.X86_64.childCodeRegion (powerBase base)).Valid
   primeWord : (readLimbs s.mem (modulusTable base).base).value = prime
   inverseWord : (s.mem.readSize .q ((modulusTable base).base + 32#64)).toNat = 1
   oneWord : (readLimbs s.mem ((modulusTable base).base + 40#64)).value = Crypto.P256.ModPow.encodeMont prime 1
@@ -68,24 +67,24 @@ theorem Invocation.open_grants {base : Val} {a : Authority} {s : Cpu} (c : Invoc
   rw [data_grants_append, enter, data_grants_append]
   refine ⟨⟨push_grants _ _ _ c.live ?_, ⟨⟨[], rfl, by simp⟩, trivial⟩⟩, ?_⟩
   · intro i hi j hj _
-    have limit : i < 48 := hi
+    have limit : i < 24 := hi
     have address : s.regs.get .rsp - BitVec.ofNat 64 (i + 8) + BitVec.ofNat 64 j =
-        (stackBuffer s).base + BitVec.ofNat 64 (296 - i + j) := by
-      change _ = s.regs.get .rsp - 304#64 + BitVec.ofNat 64 (296 - i + j)
-      have offset : 296 - i + (i + 8) = 304 := by omega
+        (stackBuffer s).base + BitVec.ofNat 64 (328 - i + j) := by
+      change _ = s.regs.get .rsp - 336#64 + BitVec.ofNat 64 (328 - i + j)
+      have offset : 328 - i + (i + 8) = 336 := by omega
       have word := congrArg (BitVec.ofNat 64) offset
       rw [BitVec.ofNat_add] at word
       have baseEquiv : s.regs.get .rsp - BitVec.ofNat 64 (i + 8) =
-          s.regs.get .rsp - 304#64 + BitVec.ofNat 64 (296 - i) := by
+          s.regs.get .rsp - 336#64 + BitVec.ofNat 64 (328 - i) := by
         calc
           s.regs.get .rsp - BitVec.ofNat 64 (i + 8) =
-              s.regs.get .rsp - 304#64 + (304#64 - BitVec.ofNat 64 (i + 8)) := by bv_omega
-          _ = s.regs.get .rsp - 304#64 + BitVec.ofNat 64 (296 - i) := by
-            rw [← show BitVec.ofNat 64 304 = 304#64 from rfl, ← word, BitVec.add_sub_cancel]
+              s.regs.get .rsp - 336#64 + (336#64 - BitVec.ofNat 64 (i + 8)) := by bv_omega
+          _ = s.regs.get .rsp - 336#64 + BitVec.ofNat 64 (328 - i) := by
+            rw [← show BitVec.ofNat 64 336 = 336#64 from rfl, ← word, BitVec.add_sub_cancel]
       rw [baseEquiv, BitVec.ofNat_add, BitVec.add_assoc]
     rw [address]
     exact c.stackWrite.write _ (caller_region_contains_offset _ c.stackWrite.extent _ (by
-      change 296 - i + j < 304
+      change 328 - i + j < 336
       omega))
   · exact ⟨⟨[], rfl, by simp⟩, ⟨[], rfl, by simp⟩, ⟨[], rfl, by simp⟩, trivial⟩
 
@@ -120,11 +119,11 @@ theorem Invocation.seed_grants {base : Val} {a : Authority} {s : Cpu} (c : Invoc
   change j < 8 at hj
   simp only [List.mem_cons, List.not_mem_nil, or_false] at present
   have sp := (open_frame_effect s c.live).stack
-  have src (off k : Nat) (h : k + 8 ≤ 304) (shift : -120#64 + BitVec.ofNat 64 off = -304#64 + BitVec.ofNat 64 k) :
+  have src (off k : Nat) (h : k + 8 ≤ 336) (shift : -120#64 + BitVec.ofNat 64 off = -336#64 + BitVec.ofNat 64 k) :
       X86.canonical (s.regs.get .rsp - 120#64 + BitVec.ofNat 64 off + BitVec.ofNat 64 j) = true ∧
         a.writable (s.regs.get .rsp - 120#64 + BitVec.ofNat 64 off + BitVec.ofNat 64 j) := by
     have allowed := c.stackWrite.write _ (caller_region_contains_offset _ c.stackWrite.extent (k + j)
-      (by change k + j < 304; omega))
+      (by change k + j < 336; omega))
     change _ ∧ _ at allowed
     have address : s.regs.get .rsp - 120#64 + BitVec.ofNat 64 off + BitVec.ofNat 64 j =
         (stackBuffer s).base + BitVec.ofNat 64 (k + j) := by
@@ -133,10 +132,10 @@ theorem Invocation.seed_grants {base : Val} {a : Authority} {s : Cpu} (c : Invoc
       simpa only [BitVec.add_assoc] using direct
     rwa [address]
   rcases present with rfl | rfl | rfl | rfl
-  · rw [sp]; exact src 32 216 (by decide) rfl
-  · rw [sp]; exact src 40 224 (by decide) rfl
-  · rw [sp]; exact src 48 232 (by decide) rfl
-  · rw [sp]; exact src 56 240 (by decide) rfl
+  · rw [sp]; exact src 32 248 (by decide) rfl
+  · rw [sp]; exact src 40 256 (by decide) rfl
+  · rw [sp]; exact src 48 264 (by decide) rfl
+  · rw [sp]; exact src 56 272 (by decide) rfl
 
 def powerEntry (s : Cpu) : Cpu := enteredPower (seedFrame (openFrame s))
 
@@ -154,11 +153,11 @@ theorem Invocation.enter_power {base : Val} {a : Authority} {s : Cpu} (c : Invoc
   have rights : CodeAuthority image base a := c.access .parent
   obtain ⟨_, first⟩ := path_replay frame_checked.1 (by simpa using c.pc) code ⟨rights.code, rights.separate⟩ c.open_grants opened.live
   have before := parent_linked first
-  have seedPC : (openFrame s).rip = base + BitVec.ofNat 64 27 := by rw [opened.pc, c.pc]
+  have seedPC : (openFrame s).rip = base + BitVec.ofNat 64 21 := by rw [opened.pc, c.pc]
   obtain ⟨_, seed⟩ := path_replay frame_checked.2.1 seedPC (before.keeps_code rights code) ⟨rights.code, rights.separate⟩
     c.seed_grants (seeded.live.trans opened.live)
   have path := before.append (parent_linked seed)
-  have argsPC : (seedFrame (openFrame s)).rip = base + 63#64 := by
+  have argsPC : (seedFrame (openFrame s)).rip = base + 57#64 := by
     rw [seeded.pc, seedPC, BitVec.add_assoc]
     rfl
   have slot : ∀ p, DataByte ⟨true, (seedFrame (openFrame s)).regs.get .rsp - 8#64, 8⟩ p →
@@ -166,13 +165,13 @@ theorem Invocation.enter_power {base : Val} {a : Authority} {s : Cpu} (c : Invoc
     rintro _ ⟨i, inside, rfl⟩
     rw [seeded.registers, opened.stack]
     have h : s.regs.get .rsp - 120#64 - 8#64 + BitVec.ofNat 64 i =
-        (stackBuffer s).base + BitVec.ofNat 64 (176 + i) := by
+        (stackBuffer s).base + BitVec.ofNat 64 (208 + i) := by
       simp [stackBuffer, stackRegion, BitVec.ofNat_add]
       bv_omega
     rw [h]
     exact c.stackWrite.write _ (caller_region_contains_offset _ c.stackWrite.extent _ (by
       change i < 8 at inside
-      change 176 + i < 304
+      change 208 + i < 336
       omega))
   obtain ⟨jump, details⟩ := PointAffine.X86_64.enter_power (seedFrame (openFrame s)) argsPC
     (seeded.live.trans opened.live) c.powerCanonical (path.keeps_code rights code) rights slot

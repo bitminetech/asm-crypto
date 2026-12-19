@@ -1,5 +1,5 @@
 import Proofs.P256PointAffine.RISCVLinked
-import Proofs.P256ModPow.RISCVDecode
+import Proofs.Secp256k1ModPow.RISCVDecode
 import Proofs.RISCV64.Generated.SailP256PointAffineDecode
 import Proofs.RISCV64.SailOpSchedule
 import Proofs.RISCV64.SailChunkFetch
@@ -15,7 +15,7 @@ open Crypto.Baseline (BorrowScope CallAccess)
 open Crypto.ARM64.Imported (address_reconstruct)
 open Crypto.Keccak256 (byteLength DecodedBytes)
 open Crypto.HMACSHA256.RISCV64 (within_scope)
-open Crypto.P256.ModPow.RISCV64 (liftProduct)
+open Crypto.Secp256k1.ModPow.RISCV64 (liftProduct)
 
 set_option maxRecDepth 42000
 
@@ -40,12 +40,12 @@ private theorem valid_site {base : Addr} {r : Image} {bytes : Array UInt8} {op :
   | leaf r =>
     cases r with
     | power =>
-      have all : (Crypto.P256.ModPow.RISCV64.instructions.all fun chunk =>
-          (Crypto.P256.ModPow.RISCV64.decodeChunk chunk).any valid) = true := by decide +kernel
+      have all : (Crypto.Secp256k1.ModPow.RISCV64.instructions.all fun chunk =>
+          (Crypto.Secp256k1.ModPow.RISCV64.decodeChunk chunk).any valid) = true := by decide +kernel
       have accepted := List.all_eq_true.mp all bytes member
-      change Crypto.P256.ModPow.RISCV64.decodeChunk bytes = some op at parsed
+      change Crypto.Secp256k1.ModPow.RISCV64.decodeChunk bytes = some op at parsed
       simpa only [parsed, Option.any] using accepted
-    | multiply => exact valid_lifted Crypto.P256.ModMul.RISCV64.operand_forms member parsed
+    | multiply => exact valid_lifted Crypto.Ed25519.ScalarMul.RISCV64.operand_forms member parsed
 
 private theorem linked_decode (m : RegisterMachine) (base : Addr) (r : Image) (i : Nat) (profile : DecodeProfile m)
     (inside : i < ((imagesAt base).bytes r).length) :
@@ -60,10 +60,10 @@ private theorem linked_decode (m : RegisterMachine) (base : Addr) (r : Image) (i
       congrArg (Option.map liftProduct) parsed⟩
   | leaf r =>
     cases r with
-    | power => exact p256ModPowDecode m i profile inside
+    | power => exact secp256k1ModPowDecode m i profile inside
     | multiply =>
       obtain ⟨width, ast, poly, decoded, projected, parsed⟩ :=
-        Crypto.P256.ModMul.RISCV64.sail_certificate m i profile inside
+        Crypto.Ed25519.ScalarMul.RISCV64.sail_certificate m i profile inside
       exact ⟨width, ast, liftProduct poly, decoded, by simp only [instruction, projected, Option.map_some, liftProduct],
         congrArg (Option.map liftProduct) parsed⟩
 

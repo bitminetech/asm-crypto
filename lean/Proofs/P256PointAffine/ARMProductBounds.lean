@@ -9,11 +9,13 @@ open Crypto.ARM64.Linked (LinkedExecution)
 open Crypto.HMACSHA256 (regionSlice regionSlice_valid regionSlice_inside regionSlices_disjoint disjoint_subsets
   stackRegion stackRegion_slice)
 open Crypto.P256.ModAdd.ARM64 (readLimbs)
-open Crypto.P256.ModPow.ARM64 (readable_block writable_block)
+open Crypto.Secp256k1.ModPow.ARM64 (readable_block writable_block)
 open Crypto.P256.PointLoad (read_limbs_on read_word_on)
 
 set_option maxRecDepth 18500
 set_option maxHeartbeats 7000000
+
+def decodedArea (s : State) := regionSlice (stackBuffer s) 256 32
 
 def coordinateArea (s : State) (op : Operand) : Region :=
   match op with
@@ -21,6 +23,7 @@ def coordinateArea (s : State) (op : Operand) : Region :=
   | .y => regionSlice (inputBuffer s) 32 32
   | .inverse => inverseArea s
   | .rawOne => oneArea s
+  | .decoded => decodedArea s
   | .outputX => regionSlice (outputBuffer s) 0 32
   | .outputY => regionSlice (outputBuffer s) 32 32
 
@@ -33,7 +36,13 @@ theorem ThroughPower.coordinates {base : BitVec 64} {s t : State} (h : ThroughPo
     rw [stackRegion_slice _ _ _ _ (by decide +revert)]
   · unfold oneArea stackBuffer
     rw [stackRegion_slice _ _ _ _ (by decide +revert)]
-    change (⟨s.sp - 160#64 + 32#64, 32⟩ : Region) = ⟨s.sp - 128#64, 32⟩
+    change (⟨s.sp - 144#64 + 32#64, 32⟩ : Region) = ⟨s.sp - 112#64, 32⟩
+    congr 1
+    bv_omega
+
+  · unfold decodedArea stackBuffer
+    rw [stackRegion_slice _ _ _ _ (by decide +revert)]
+    change (⟨s.sp - 144#64 + 64#64, 32⟩ : Region) = ⟨s.sp - 80#64, 32⟩
     congr 1
     bv_omega
 
@@ -44,11 +53,13 @@ theorem Invocation.slot_valid {base : BitVec 64} {s : State} (c : Invocation bas
   · exact regionSlice_valid _ _ _ c.input.valid (by change 32 + 32 ≤ 96; decide)
   · exact regionSlice_valid _ _ _ c.output.valid (by change 0 + 32 ≤ 64; decide)
   · exact regionSlice_valid _ _ _ c.output.valid (by change 32 + 32 ≤ 64; decide)
-  · exact regionSlice_valid _ _ _ c.stackRead.valid (by change 160 + 32 ≤ 320; decide)
-  · exact regionSlice_valid _ _ _ c.stackRead.valid (by change 192 + 32 ≤ 320; decide)
+  · exact regionSlice_valid _ _ _ c.stackRead.valid (by change 192 + 32 ≤ 336; decide)
+  · exact regionSlice_valid _ _ _ c.stackRead.valid (by change 224 + 32 ≤ 336; decide)
+
+  · exact regionSlice_valid _ _ _ c.stackRead.valid (by change 256 + 32 ≤ 336; decide)
 
 theorem output_inside {base : BitVec 64} {s : State} (c : Invocation base s) {op : Operand}
-    (dst : outputOperand op) (p : BitVec 64) (hit : (coordinateArea s op).Contains p) :
+    (dst : outputOperand op) (out : op ≠ .decoded) (p : BitVec 64) (hit : (coordinateArea s op).Contains p) :
     (outputBuffer s).Contains p := by
   cases op <;> try contradiction
   · exact regionSlice_inside _ _ _ c.output.valid (by change 0 + 32 ≤ 64; decide) p hit
@@ -56,13 +67,15 @@ theorem output_inside {base : BitVec 64} {s : State} (c : Invocation base s) {op
 
 theorem Invocation.product_geometry {base : BitVec 64} {s t : State} (c : Invocation base s) (h : ThroughPower base s t) :
     ProductGeometry t := by
-  have invInside := regionSlice_inside (stackBuffer s) 160 32 c.stackRead.valid (by change 160 + 32 ≤ 320; decide)
-  have rawInside := regionSlice_inside (stackBuffer s) 192 32 c.stackRead.valid (by change 192 + 32 ≤ 320; decide)
+  have decInside := regionSlice_inside (stackBuffer s) 256 32 c.stackRead.valid (by change 256 + 32 ≤ 336; decide)
+  have x := regionSlice_inside (inputBuffer s) 0 32 c.input.valid (by change 0 + 32 ≤ 96; decide)
+  have y := regionSlice_inside (inputBuffer s) 32 32 c.input.valid (by change 32 + 32 ≤ 96; decide)
+  have u := regionSlice_inside (outputBuffer s) 0 32 c.output.valid (by change 0 + 32 ≤ 64; decide)
   constructor <;> simp only [h.coordinates]
-  · exact c.orderedReads
-  · exact disjoint_subsets (fun p hits => c.stackOutput p ⟨hits.2, hits.1⟩) (output_inside c trivial) invInside
-  · exact disjoint_subsets (fun p hits => c.stackOutput p ⟨hits.2, hits.1⟩) (output_inside c trivial) rawInside
-  · exact disjoint_subsets (fun p hits => c.stackOutput p ⟨hits.2, hits.1⟩) (output_inside c trivial) rawInside
+  · exact disjoint_subsets c.stackInput decInside x
+  · exact disjoint_subsets c.stackInput decInside y
+  · exact disjoint_subsets c.separated u y
+  · exact disjoint_subsets (fun p hits => c.stackOutput p ⟨hits.2, hits.1⟩) u decInside
   · intro p hit
     exact (regionSlices_disjoint (outputBuffer s) 0 32 32 32 c.output.valid (by change 0 + 32 ≤ 32; decide)
       (by change 32 + 32 ≤ 64; decide)) p ⟨hit.2, hit.1⟩
@@ -76,6 +89,7 @@ theorem Invocation.product_resources {base : BitVec 64} {s t : State} (c : Invoc
   have inputGranted := retains_readable run (inputBuffer s) c.input
   have stackGranted := retains_readable run (stackBuffer s) c.stackRead
   have outputGranted := retains_readable run (outputBuffer s) c.resultReadable
+  have sw := retains_writable run (stackBuffer s) c.stackWrite
   have outputWritable := retains_writable run (outputBuffer s) c.output
   have tableGranted := retains_readable run (modulusTable base) c.table
   have tableSame (p : BitVec 64) (hit : (modulusTable base).Contains p) : t.mem.cells p = s.mem.cells p :=
@@ -89,25 +103,31 @@ theorem Invocation.product_resources {base : BitVec 64} {s t : State} (c : Invoc
     · exact readable_block t.mem (inputBuffer s) 32 inputGranted.valid inputGranted.read (by change 32 + 32 ≤ 96; decide)
     · exact readable_block t.mem (outputBuffer s) 0 outputGranted.valid outputGranted.read (by change 0 + 32 ≤ 64; decide)
     · exact readable_block t.mem (outputBuffer s) 32 outputGranted.valid outputGranted.read (by change 32 + 32 ≤ 64; decide)
-    · exact readable_block t.mem (stackBuffer s) 160 stackGranted.valid stackGranted.read (by change 160 + 32 ≤ 320; decide)
-    · exact readable_block t.mem (stackBuffer s) 192 stackGranted.valid stackGranted.read (by change 192 + 32 ≤ 320; decide)
+    · exact readable_block t.mem (stackBuffer s) 192 stackGranted.valid stackGranted.read (by change 192 + 32 ≤ 336; decide)
+    · exact readable_block t.mem (stackBuffer s) 224 stackGranted.valid stackGranted.read (by change 224 + 32 ≤ 336; decide)
+    · exact readable_block t.mem (stackBuffer s) 256 stackGranted.valid stackGranted.read (by change 256 + 32 ≤ 336; decide)
   · intro op dst
     rw [address]
     cases op <;> try contradiction
     · exact writable_block t.mem (outputBuffer s) 0 outputWritable.valid outputWritable.write (by change 0 + 32 ≤ 64; decide)
     · exact writable_block t.mem (outputBuffer s) 32 outputWritable.valid outputWritable.write (by change 32 + 32 ≤ 64; decide)
+    · exact writable_block t.mem (stackBuffer s) 256 sw.valid sw.write (by change 256 + 32 ≤ 336; decide)
   · rw [h.pool]
-    simpa using readable_block t.mem (modulusTable base) 0 tableGranted.valid tableGranted.read (by change 0 + 32 ≤ 72; decide)
+    simpa using readable_block t.mem (modulusTable base) 0 tableGranted.valid tableGranted.read (by change 0 + 32 ≤ 104; decide)
   · rw [h.pool]
-    exact caller_region_read _ _ tableGranted.valid tableGranted.read 32 8 (by change 32 + 8 ≤ 72; decide)
+    exact caller_region_read _ _ tableGranted.valid tableGranted.read 32 8 (by change 32 + 8 ≤ 104; decide)
   · intro op dst
     rw [h.coordinates, table]
-    exact disjoint_subsets c.outputTable (output_inside c dst) (fun _ hit => hit)
+    by_cases d : op = .decoded
+    · subst op
+      exact disjoint_subsets c.stackTable (regionSlice_inside _ 256 32 c.stackRead.valid
+        (by change 256 + 32 ≤ 336; decide)) (fun _ hit => hit)
+    · exact disjoint_subsets c.outputTable (output_inside c dst d) (fun _ hit => hit)
   · rw [h.pool, ← c.primeWord]
-    have read := read_limbs_on c.table.valid tableSame 0 (by change 0 + 32 ≤ 72; decide)
+    have read := read_limbs_on c.table.valid tableSame 0 (by change 0 + 32 ≤ 104; decide)
     exact congrArg Crypto.P256.ModAdd.Words.value (by simpa using read)
   · rw [h.pool, ← c.inverseWord]
-    exact congrArg BitVec.toNat (read_word_on c.table.valid tableSame 32 (by change 32 + 8 ≤ 72; decide))
+    exact congrArg BitVec.toNat (read_word_on c.table.valid tableSame 32 (by change 32 + 8 ≤ 104; decide))
 
 theorem Invocation.coordinates_before_products {base : BitVec 64} {s t : State} (c : Invocation base s)
     (h : ThroughPower base s t) :

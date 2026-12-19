@@ -5,7 +5,7 @@ namespace Crypto.P256.PointAffine.X86_64
 
 open X86
 open Crypto.Baseline
-open Crypto.X86_64 (Event ReportedAccess platformState savedReg)
+open Crypto.X86_64 (Event ReportedAccess platformState)
 open Crypto.X86_64.Linked (LinkedReplay LinkedSchedule)
 open Crypto.HMACSHA256 (BorrowedNative)
 open Crypto.HMACSHA256.X86_64 (ScopedAuthority)
@@ -21,7 +21,7 @@ def codeRegion (base : Address) (r : Image) : Region := ⟨r.address base, byteL
 def borrowScope (base : Address) (s : Cpu) : BorrowScope where
   shared p := (∃ r : Image, (codeRegion base r).Contains p) ∨ (returnBuffer s).Contains p ∨
     (modulusTable base).Contains p ∨ (exponentTable base).Contains p ∨
-    ((inputBuffer s).Contains p ∧ ¬(outputBuffer s).Contains p)
+    (inputBuffer s).Contains p
   exclusive p := (stackBuffer s).Contains p ∨ (outputBuffer s).Contains p
 
 structure Call (base : Address) where
@@ -35,9 +35,10 @@ abbrev Call.Environment {base : Address} (c : Call base) := Crypto.X86_64.Enviro
 
 structure ScheduledResult {base : Address} (c : Call base) (out : Cpu) : Prop where
   output : readPair out c.cpu = reference c.invocation.inputPoint
+  success : out.regs.get .rax = 0
   stack : out.regs.get .rsp = c.cpu.regs.get .rsp + 8#64
   returns : out.rip = c.cpu.mem.readSize .q (returnBuffer c.cpu).base
-  registers : ∀ i : Fin 6, out.regs.get (savedReg i) = c.cpu.regs.get (savedReg i)
+  registers : ∀ i : Fin 6, out.regs.get (Crypto.X86_64.savedReg i) = c.cpu.regs.get (Crypto.X86_64.savedReg i)
   live : out.ms = none
   platform : platformState out = platformState c.cpu
   frame : ∀ p, (borrowScope base c.cpu).protected p → ¬(borrowScope base c.cpu).exclusive p →
@@ -51,7 +52,7 @@ private theorem result_agrees {base : Address} (c : Call base) {native : Cpu} (m
     (result : Result c.cpu native c.invocation.inputPoint) (platform : platformState native = platformState c.cpu)
     (memory : KeepsBorrowed (borrowScope base c.cpu) native.mem.read m.read) :
     ScheduledResult c {native with mem := m} := by
-  refine ⟨?_, result.stack, result.returns, result.registers, result.live, platform, ?_⟩
+  refine ⟨?_, result.success, result.stack, result.returns, result.registers, result.live, platform, ?_⟩
   · have same (p : Val) (inside : (outputBuffer c.cpu).Contains p) : m.read p = native.mem.read p :=
       memory p (.inr (.inr inside))
     have x := read_limbs_agree c.invocation.output.extent same 0 (by change 0 + 32 ≤ 64; decide)
