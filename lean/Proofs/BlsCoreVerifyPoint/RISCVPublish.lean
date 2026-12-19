@@ -73,6 +73,7 @@ theorem moved_both (h : Moved l msg base a s t .generator) {u : CPU}
 structure Published (l : Layout) (msg : Input l.hash l.msg) (base : Addr) (a s : CPU) : Prop where
   progress : Progress l msg base a s CallSite.pair.start
   data : BlsCoreVerifyPoint.Ready l (memory s) (BlsG1Double.readPoint (memory a) l.point) (wire l (memory a))
+  exactPoint : BlsHashToG2Point.ExactOutput l.hash (memory s)
 
 theorem ToGenerator.publish (p : Entry l msg dst base a) (m : Materials l base a)
     (h : ToGenerator l msg base a s) (first : Moved l msg base a s t .generator)
@@ -82,7 +83,12 @@ theorem ToGenerator.publish (p : Entry l msg dst base a) (m : Materials l base a
   have lit := m.literals.move m.xy.valid m.one.valid (f.keep m.xy) (f.keep m.one)
   have result := h.ready.ready p.inputs.space.layout h.answer lit m.one.valid m.one.work
   obtain ⟨g,out⟩ := (show Progress l msg base a u (writeOffset true) from last.progress).publish p
-  exact ⟨g,by rw [out,moved_both first last];exact result⟩
+  refine ⟨g,by rw [out,moved_both first last];exact result,?_⟩
+  obtain ⟨x,y,roots,pt⟩ := h.exactPoint
+  have keep := publish_keeps p.inputs.space.layout (memory s) (fromPtr l base .generator)
+    (fromPtr l base .one) (a := .hash) (by decide) (by decide)
+  rw [out,moved_both first last]
+  exact ⟨x,y,roots,pt.preserve (p.inputs.space.layout.slot .hash) keep⟩
 
 #print axioms Progress.header_path
 #print axioms Trail_header

@@ -1,3 +1,4 @@
+import Proofs.BlsCoreVerifyPoint.RISCVExactSerial
 import Proofs.BlsCoreVerifyPoint.RISCVHashSite
 
 set_option autoImplicit false
@@ -35,7 +36,7 @@ open Crypto.BlsHashToG2Point.RISCV64.Stages (Supply HashImage Initial Inputs Cof
 
 variable {top : Addr} {ctx : Context} {g : Grant l.hash ctx top} {sc : BorrowScope}
 
-open Crypto.BlsHashToG2Point.RISCV64.Stages (suffixBound serial_pair)
+open Crypto.BlsHashToG2Point.RISCV64.Stages (suffixBound serial_exact ExactState)
 
 theorem hash_returns (z : Crypto.BlsHashToG2Point.RISCV64.Stages.Outcome l.hash s t) : ReturnedTo s t :=
   ⟨z.returned,z.abi.stack,z.abi.saved 2,z.abi.saved 3,z.abi.saved 4,z.abi.saved 5,z.abi.saved 6⟩
@@ -44,10 +45,11 @@ structure Hashed (l : Layout) (msg : Input l.hash l.msg) (base : Addr) (a s : CP
   progress : Progress l msg base a s (Wrapper.statusOffset true)
   ready : BlsCoreVerifyPoint.Prepared l (BlsG1Double.readPoint (memory a) l.point) (wire l (memory a)) (memory s)
   answer : BlsHashToG2Point.Answer l.hash (memory s) (s.reg 10#5)
+  precise : ExactState l.hash s
   failed : s.reg 10#5 ≠ 0 → Result l (BlsG1Double.readPoint (memory a) l.point) (wire l (memory a)) (memory s)
 
 theorem HashInput.finish (p : Entry l msg dst base a) (h : HashInput l msg base a s)
-    (z : Crypto.BlsHashToG2Point.RISCV64.Stages.Outcome l.hash s t) : Hashed l msg base a t := by
+    (z : Crypto.BlsHashToG2Point.RISCV64.Stages.Outcome l.hash s t) (ex : ExactState l.hash t) : Hashed l msg base a t := by
   have r := h.arrived.landing
   obtain ⟨regs,pos⟩ := r.resume (hash_returns z)
   have frame := z.frame
@@ -55,7 +57,7 @@ theorem HashInput.finish (p : Entry l msg dst base a) (h : HashInput l msg base 
   rw [r.sp] at frame
   obtain ⟨trail,ready,failed⟩ := hash_decision p.inputs.space (by change 16 ≤ 128;decide)
     (by change 3088 ≤ 3952;decide : 3088 ≤ (stack a).depth) frame h.ready z.answer
-  exact ⟨⟨regs,pos,h.arrived.trail.trans trail⟩,ready,z.answer,failed⟩
+  exact ⟨⟨regs,pos,h.arrived.trail.trans trail⟩,ready,z.answer,ex,failed⟩
 
 noncomputable def hashCost (g : Grant l.hash ctx top) :=
   31 + g.plan.workerCost + suffixBound + 15
@@ -66,9 +68,9 @@ theorem hash_pair (p : Entry l msg dst base a) (q : Entry l msg dst base b)
     ∃ e u v, List.length e ≤ hashCost g ∧
       Crypto.BlsHashToG2Point.RISCV64.Stages.Serial (hashBase base) sc g msg dst s e u ∧ Crypto.BlsHashToG2Point.RISCV64.Stages.Serial (hashBase base) sc g msg dst t e v ∧
       Hashed l msg base a u ∧ Hashed l msg base b v := by
-  obtain ⟨u,v,e,n,x,y,i,k⟩ := serial_pair (h.initial p left) (j.initial q rightSite)
+  obtain ⟨u,v,e,n,x,y,i,k,hx,hy⟩ := serial_exact (h.initial p left) (j.initial q rightSite)
     ram left.resume rightSite.resume
-  exact ⟨e,u,v,n,x,y,h.finish p i,j.finish q k⟩
+  exact ⟨e,u,v,n,x,y,h.finish p i hx,j.finish q k hy⟩
 
 #print axioms hash_returns
 #print axioms HashInput.finish

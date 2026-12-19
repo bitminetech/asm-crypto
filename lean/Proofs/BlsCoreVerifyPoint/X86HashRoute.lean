@@ -47,6 +47,7 @@ structure ToGenerator (l : Layout) (msg : Input l.hash l.msg) (base : Val) (a s 
   progress : Progress l msg base a s Chunk.generator.start
   ready : BlsCoreVerifyPoint.Prepared l (BlsG1Double.readPoint (memory a) l.point) (wire l (memory a)) (memory s)
   answer : BlsHashToG2Point.Answer l.hash (memory s) 0
+  exactPoint : BlsHashToG2Point.ExactOutput l.hash (memory s)
 
 def AfterHash (l : Layout) (msg : Input l.hash l.msg) (base : Val) (a s : Cpu) (ok : Bool) :=
   if ok then ToGenerator l msg base a s else Rejected l msg base a s
@@ -62,7 +63,8 @@ theorem Hashed.after (h : Hashed l msg base a s) {ok : Bool}
   cases ok
   · exact ⟨r.toProgress,by rw [r.same];exact h.failed (by rw [status];decide)⟩
   · have codeEq : s.regs.get .rax = 0 := status
-    exact ⟨r.toProgress,by rw [r.same];exact h.ready,by rw [r.same,← codeEq];exact h.answer⟩
+    exact ⟨r.toProgress,by rw [r.same];exact h.ready,by rw [r.same,← codeEq];exact h.answer,
+      by rw [r.same];exact h.precise codeEq⟩
 
 theorem Entry.hash (p : Entry l msg dst base hasADX auth a) (q : Entry l msg dst base hasADX auth b)
     (x : Negated l msg base a s) (y : Negated l msg base b t)

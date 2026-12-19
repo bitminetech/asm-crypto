@@ -1,3 +1,4 @@
+import Proofs.BlsCoreVerifyPoint.X86ExactSerial
 import Proofs.BlsCoreVerifyPoint.X86HashSite
 
 set_option autoImplicit false
@@ -39,7 +40,7 @@ variable [FeatureProfile]
 
 variable {top : Val} {ctx : Context} {g : Grant l.hash ctx top}
 
-open Crypto.BlsHashToG2Point.X86_64.Stages (suffixBound serial_pair)
+open Crypto.BlsHashToG2Point.X86_64.Stages (suffixBound serial_exact ExactState)
 
 omit [FeatureProfile] in
 theorem hash_returns (z : Crypto.BlsHashToG2Point.X86_64.Stages.Outcome l.hash s t) : ReturnedTo s t :=
@@ -49,10 +50,11 @@ structure Hashed (l : Layout) (msg : Input l.hash l.msg) (base : Val) (a s : Cpu
   progress : Progress l msg base a s (Wrapper.statusOffset true)
   ready : BlsCoreVerifyPoint.Prepared l (BlsG1Double.readPoint (memory a) l.point) (wire l (memory a)) (memory s)
   answer : BlsHashToG2Point.Answer l.hash (memory s) (s.regs.get .rax)
+  precise : ExactState l.hash s
   failed : s.regs.get .rax ≠ 0 → Result l (BlsG1Double.readPoint (memory a) l.point) (wire l (memory a)) (memory s)
 
 theorem HashInput.finish (p : Entry l msg dst base hasADX auth a) (h : HashInput l msg base a s)
-    (z : Crypto.BlsHashToG2Point.X86_64.Stages.Outcome l.hash s t) : Hashed l msg base a t := by
+    (z : Crypto.BlsHashToG2Point.X86_64.Stages.Outcome l.hash s t) (ex : ExactState l.hash t) : Hashed l msg base a t := by
   have r := h.arrived.landing
   obtain ⟨regs,pos⟩ := r.resume (hash_returns z)
   have frame := z.frame
@@ -60,7 +62,7 @@ theorem HashInput.finish (p : Entry l msg dst base hasADX auth a) (h : HashInput
   rw [r.sp] at frame
   obtain ⟨trail,ready,failed⟩ := hash_decision p.inputs.space (by change 16 ≤ 72;decide)
     (by change 2808 ≤ 3688;decide : 2808 ≤ (stack a).depth) frame h.ready z.answer
-  exact ⟨⟨regs,pos,h.arrived.trail.trans trail⟩,ready,z.answer,failed⟩
+  exact ⟨⟨regs,pos,h.arrived.trail.trans trail⟩,ready,z.answer,ex,failed⟩
 
 noncomputable def hashCost (g : Grant l.hash ctx top) :=
   21 + g.plan.workerCost + suffixBound + 8
@@ -71,9 +73,9 @@ theorem hash_pair (p : Entry l msg dst base hasADX auth a) (q : Entry l msg dst 
     ∃ e u v, List.length e ≤ hashCost g ∧
       Crypto.BlsHashToG2Point.X86_64.Stages.Serial (hashBase hasADX base) auth g msg dst s e u ∧ Crypto.BlsHashToG2Point.X86_64.Stages.Serial (hashBase hasADX base) auth g msg dst t e v ∧
       Hashed l msg base a u ∧ Hashed l msg base b v := by
-  obtain ⟨u,v,e,n,x,y,i,k⟩ := serial_pair (h.initial p left) (j.initial q rightSite)
+  obtain ⟨u,v,e,n,x,y,i,k,hx,hy⟩ := serial_exact (h.initial p left) (j.initial q rightSite)
     (h.link p left) (j.link q rightSite)
-  exact ⟨e,u,v,n,x,y,h.finish p i,j.finish q k⟩
+  exact ⟨e,u,v,n,x,y,h.finish p i hx,j.finish q k hy⟩
 
 #print axioms hash_returns
 #print axioms HashInput.finish
