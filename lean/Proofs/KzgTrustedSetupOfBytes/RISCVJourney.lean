@@ -1,3 +1,4 @@
+import Proofs.BlsClearCofactor.RISCVAmbient
 import Proofs.KzgTrustedSetupOfBytes.Walk
 import Proofs.KzgTrustedSetupOfBytes.RISCVPairTwo
 import Proofs.KzgTrustedSetupOfBytes.RISCVSelect
@@ -29,36 +30,43 @@ open Crypto.KzgTrustedSetupOfBytes.Image
 variable {b : CPU}
 
 variable {c : Series} {n : Nat} {i : Fin c.count}
+open Crypto.Baseline (BorrowScope)
+open Crypto.BlsClearCofactor.RISCV64 (Included)
+variable {sc : BorrowScope}
 open Wrapper (setupPC loopPC callPC returnPC argsPC nextPC bumpPC)
 
 
 structure Same (a b : CPU) : Prop where
   sp : a.reg 2#5 = b.reg 2#5
 
-structure Setup (l : Layout v) (base : Addr) (a : CPU) : Prop where
+structure Setup (l : Layout v) (base : Addr) (sc : BorrowScope) (a : CPU) : Prop where
   entry : Entry l base a
   headers : Headers l a
   first : ∀ {c : Series} {i : Fin c.count} {s t : CPU}, Sized v → c.width = 48 →
-    AtCall l base a s c i → Landed l base a s t c i → Nonempty (G1.ParserSite (target c base) t)
+    AtCall l base a s c i → Landed l base a s t c i → Nonempty (G1.ParserSite (target c base) t) ∧
+      Included (BlsG1Uncompress.RISCV64.scope (target c base) t) sc
   second : ∀ {c : Series} {i : Fin c.count} {s t : CPU}, Sized v → c.width = 96 →
-    AtCall l base a s c i → Landed l base a s t c i → Nonempty (G2.ParserSite (target c base) t)
+    AtCall l base a s c i → Landed l base a s t c i → Nonempty (G2.ParserSite (target c base) t) ∧
+      Included (BlsG2Uncompress.RISCV64.scope (target c base) t) sc
 
-inductive Journey (base : Addr) : CPU → List (List Access) → CPU → Prop where
-  | wrapper {s e t} (run : Replay base s e t) : Journey base s e t
+inductive Journey (base : Addr) (sc : BorrowScope) : CPU → List (List Access) → CPU → Prop where
+  | wrapper {s e t} (run : Replay base s e t) : Journey base sc s e t
   | first {s e t} (c : Series) (width : c.width = 48)
-      (run : G1.ParseRun (target c base) s e t) : Journey base s e t
+      (inc : Included (BlsG1Uncompress.RISCV64.scope (target c base) s) sc)
+      (run : G1.ParseRun (target c base) s e t) : Journey base sc s e t
   | second {s e t} (c : Series) (width : c.width = 96)
-      (run : G2.ParseRun (target c base) s e t) : Journey base s e t
-  | append {s t u l r} (head : Journey base s l t) (tail : Journey base t r u) :
-      Journey base s (l ++ r) u
+      (inc : Included (BlsG2Uncompress.RISCV64.scope (target c base) s) sc)
+      (run : G2.ParseRun (target c base) s e t) : Journey base sc s e t
+  | append {s t u l r} (head : Journey base sc s l t) (tail : Journey base sc t r u) :
+      Journey base sc s (l ++ r) u
 
-def paired (base : Addr)  : Walk (CPU × CPU) (List Access) where
-  run s e t := Journey base s.1 e t.1 ∧ Journey base s.2 e t.2
+def paired (base : Addr) (sc : BorrowScope) : Walk (CPU × CPU) (List Access) where
+  run s e t := Journey base sc s.1 e t.1 ∧ Journey base sc s.2 e t.2
   append := fun h g => ⟨.append h.1 g.1,.append h.2 g.2⟩
 
 def decodeBound : Nat := max (BlsG1Uncompress.RISCV64.instructionBound) (BlsG2Uncompress.RISCV64.instructionBound)
 
-theorem AtCall.dispatch (p : Setup l base a) (q : Setup l base b) (_pub : Same a b) (h : AtCall l base a s c i) (g : AtCall l base b t c i) :
+theorem AtCall.dispatch (p : Setup l base sc a) (q : Setup l base sc b) (_pub : Same a b) (h : AtCall l base a s c i) (g : AtCall l base b t c i) :
     ∃ e : List (List Access), e.length = 1 ∧ Replay base s e (landed base c s) ∧
       Replay base t e (landed base c t) := by
   have x := h.run p.entry

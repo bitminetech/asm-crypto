@@ -24,15 +24,18 @@ open Crypto.KzgTrustedSetupOfBytes.Image
 variable {b : CPU}
 
 variable {c : Series} {n : Nat} {i : Fin c.count}
+open Crypto.Baseline (BorrowScope)
+open Crypto.BlsClearCofactor.RISCV64 (Included)
+variable {sc : BorrowScope}
 open Wrapper (setupPC loopPC callPC returnPC argsPC nextPC bumpPC)
 
 
 def instructionBound : Nat := 27 + arrayBound + 16
 
-theorem Setup.close (p : Setup l base a) (q : Setup l base b) (pub : Same a b) {u : CPU × CPU}
+theorem Setup.close (p : Setup l base sc a) (q : Setup l base sc b) (pub : Same a b) {u : CPU × CPU}
     (last : Stopped l base a b .invalid u ∨ Stopped l base a b .accepted u) :
     ∃ (e : List (List Access)) (x y : CPU), e.length = 16 ∧
-      Journey base u.1 e x ∧ Journey base u.2 e y ∧ Outcome l a x ∧ Outcome l b y := by
+      Journey base sc u.1 e x ∧ Journey base sc u.2 e y ∧ Outcome l a x ∧ Outcome l b y := by
   obtain ⟨route,h⟩ : ∃ route, Stopped l base a b route u := by
     rcases last with no | yes
     · exact ⟨.invalid,no⟩
@@ -40,9 +43,9 @@ theorem Setup.close (p : Setup l base a) (q : Setup l base b) (pub : Same a b) {
   obtain ⟨e,n,x,y,r,t⟩ := close_pair p.entry q.entry h.1 h.2 pub.sp
   exact ⟨e,_,_,n,.wrapper x,.wrapper y,r,t⟩
 
-theorem Setup.serial (p : Setup l base a) (q : Setup l base b) (pub : Same a b) :
+theorem Setup.serial (p : Setup l base sc a) (q : Setup l base sc b) (pub : Same a b) :
     ∃ (e : List (List Access)) (x y : CPU), e.length ≤ instructionBound ∧
-      Journey base a e x ∧ Journey base b e y ∧ Outcome l a x ∧ Outcome l b y := by
+      Journey base sc a e x ∧ Journey base sc b e y ∧ Outcome l a x ∧ Outcome l b y := by
   obtain ⟨d,nd,ha,hb⟩ := p.entry.screen_pair q.entry pub.sp
   by_cases sz : Sized v
   · obtain ⟨e,u,ne,run,last⟩ := p.arrays q pub sz

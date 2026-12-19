@@ -29,6 +29,8 @@ structure ReturnedTo (s t : CPU) : Prop where
 
 structure ParseRun (base : Addr) (s : CPU) (e : List (List Access)) (t : CPU) : Prop where
   run : LinkedRun base s e t
+  image : CallerImage base s
+  owned : ∀ row ∈ e, ∀ op ∈ row, Crypto.Baseline.CallAccess (scope base s) (Crypto.RISCV64.memoryEvent op)
   stable : BlsG2Uncompress.RISCV64.Stable s t
   frame : ∀ p, ¬(scope base s).exclusive p → t.mem.cells p = s.mem.cells p
   fixed : BlsG2Uncompress.RISCV64.Fixed s t
@@ -71,7 +73,7 @@ theorem parse_full (x : Invocation base s) {e : List (List Access)}
   obtain ⟨u,run,seen,frame⟩ := path.restore (scope base s) s rfl
   have r := h.restore_view seen
   have control := abi.same_control (by rw [seen,view_pc]) (fun i => by rw [seen,view_register])
-  refine ⟨u,⟨run,stable run,frame,?_⟩,⟨⟨control.address.trans x.link,r.stack,control.saved 2,control.saved 3,
+  refine ⟨u,⟨run,x.image,path.borrowed (BlsFp6Mul.RISCV64.restricted_scope _ _),stable run,frame,?_⟩,⟨⟨control.address.trans x.link,r.stack,control.saved 2,control.saved 3,
     control.saved 4,control.saved 5,control.saved 6,control.saved 7,control.saved 8⟩,r.status,r.coordinates⟩⟩
   intro reg mem
   apply run.fixed_register (caller_images x.image)

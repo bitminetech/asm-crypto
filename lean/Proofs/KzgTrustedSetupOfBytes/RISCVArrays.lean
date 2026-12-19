@@ -24,6 +24,9 @@ open Crypto.KzgTrustedSetupOfBytes.Image
 variable {b : CPU}
 
 variable {c : Series} {n : Nat} {i : Fin c.count}
+open Crypto.Baseline (BorrowScope)
+open Crypto.BlsClearCofactor.RISCV64 (Included)
+variable {sc : BorrowScope}
 open Wrapper (setupPC loopPC callPC returnPC argsPC nextPC bumpPC)
 
 
@@ -38,24 +41,24 @@ def Stopped (l : Layout v) (base : Addr) (a b : CPU) (route : Route) (u : CPU ×
 
 def arrayBound : Nat := 3*5 + 8257*(stepBound)
 
-theorem Setup.prepare (p : Setup l base a) (q : Setup l base b) (_pub : Same a b) (c : Series) (u : CPU × CPU)
+theorem Setup.prepare (p : Setup l base sc a) (q : Setup l base sc b) (_pub : Same a b) (c : Series) (u : CPU × CPU)
     (r : Begins l base a b c u) :
-    (paired base).Reach u 5 (Running l base a b c 0) := by
+    (paired base sc).Reach u 5 (Running l base a b c 0) := by
   obtain ⟨d,len,x,y⟩ := Enter.pair p.entry q.entry p.headers q.headers r.1 r.2
   exact ⟨d,(Wrapper.setup c u.1,Wrapper.setup c u.2),len,⟨.wrapper x,.wrapper y⟩,
     r.1.setup p.entry,r.2.setup q.entry⟩
 
-theorem Setup.step (p : Setup l base a) (q : Setup l base b) (pub : Same a b) (sz : Sized v)
+theorem Setup.step (p : Setup l base sc a) (q : Setup l base sc b) (pub : Same a b) (sz : Sized v)
     (c : Series) (i : Fin c.count) (u : CPU × CPU) (r : Running l base a b c i.val u) :
-    (paired base).Reach u (stepBound) (fun t =>
+    (paired base sc).Reach u (stepBound) (fun t =>
       Stopped l base a b .invalid t ∨ Running l base a b c (i.val+1) t) := by
   obtain ⟨e,x,y,n,rx,ry,last⟩ := Loop.step_pair (i := i) p q pub sz r.1 r.2
   exact ⟨e,(x,y),n,⟨rx,ry⟩,last⟩
 
-theorem Setup.arrays (p : Setup l base a) (q : Setup l base b) (pub : Same a b) (sz : Sized v) :
-    (paired base).Reach (screen v a,screen v b) (arrayBound) (fun t =>
+theorem Setup.arrays (p : Setup l base sc a) (q : Setup l base sc b) (pub : Same a b) (sz : Sized v) :
+    (paired base sc).Reach (screen v a,screen v b) (arrayBound) (fun t =>
       Stopped l base a b .invalid t ∨ Stopped l base a b .accepted t) := by
-  exact Walk.arrays (paired base) 5 (stepBound)
+  exact Walk.arrays (paired base sc) 5 (stepBound)
     (Begins l base a b) (Running l base a b) (Stopped l base a b .invalid) (Stopped l base a b .accepted)
     (p.prepare q pub) (p.step q pub sz)
     (fun _ h => ⟨h.1.monomial,h.2.monomial⟩)
