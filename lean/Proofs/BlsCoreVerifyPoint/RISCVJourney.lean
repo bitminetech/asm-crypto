@@ -46,9 +46,15 @@ inductive Journey (base : Addr) (sc : BorrowScope) (g : Grant l.hash ctx top)
     (msg : Input l.hash l.msg) (dst : Input l.hash DST) : CPU → List (List Observation) → CPU → Prop where
   | wrapper {s t e} (code : CodeLoadedAt base s) (run : Replay base s e t) :
       Journey base sc g msg dst s (nativeEvents e) t
-  | parse {s t e} (run : ParseRun (parserBase base) s e t) : Journey base sc g msg dst s (nativeEvents e) t
-  | group {s t e} (run : GroupRun (groupBase base) s e t) : Journey base sc g msg dst s (nativeEvents e) t
-  | negate {s t e} (run : NegRun (negBase base) s e t) : Journey base sc g msg dst s (nativeEvents e) t
+  | parse {s t e} {k : Stack} (topEq : top = savedAt k.child 112)
+      (landing : Landing l msg k base .parse s)
+      (run : ParseRun (parserBase base) s e t) : Journey base sc g msg dst s (nativeEvents e) t
+  | group {s t e} {k : Stack} (topEq : top = savedAt k.child 112)
+      (landing : Landing l msg k base .group s)
+      (run : GroupRun (groupBase base) s e t) : Journey base sc g msg dst s (nativeEvents e) t
+  | negate {s t e} {k : Stack} (topEq : top = savedAt k.child 112)
+      (landing : Landing l msg k base .negate s)
+      (run : NegRun (negBase base) s e t) : Journey base sc g msg dst s (nativeEvents e) t
   | hash {s t e} (start : Crypto.BlsHashToG2Point.RISCV64.Stages.Initial (hashBase base) sc g msg dst s)
       (run : Crypto.BlsHashToG2Point.RISCV64.Stages.Serial (hashBase base) sc g msg dst s e t)
       (out : Crypto.BlsHashToG2Point.RISCV64.Stages.Outcome l.hash s t) :
@@ -63,9 +69,9 @@ inductive Journey (base : Addr) (sc : BorrowScope) (g : Grant l.hash ctx top)
 theorem Journey.fixed {e} (h : Journey base sc g msg dst s e t) : BlsXmd.RISCV64.Plain s t := by
   induction h with
   | wrapper code r => exact ⟨(r.platform code).1,(r.platform code).2⟩
-  | parse r => exact ⟨r.fixed _ (by decide),r.fixed _ (by decide)⟩
-  | group r => exact ⟨r.platform.1,r.platform.2⟩
-  | negate r => exact r.fixed
+  | parse _ _ r => exact ⟨r.fixed _ (by decide),r.fixed _ (by decide)⟩
+  | group _ _ r => exact ⟨r.platform.1,r.platform.2⟩
+  | negate _ _ r => exact r.fixed
   | hash _ _ z => exact z.abi.toPlain
   | pairing _ _ z => exact ⟨z.platform.1,z.platform.2⟩
   | append _ _ a b => exact a.trans b

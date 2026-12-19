@@ -49,8 +49,8 @@ theorem Setup.parse_pair (p : Setup l msg dst base sc g a) (q : Setup l msg dst 
   obtain ⟨e,f,h,sa,sb,u,v,n,m,k,i,j,lft,rgt,r,w,ca,cb,one,two⟩ :=
     p.entry.parse q.entry p.parse q.parse pub.sp pub.sig
   refine ⟨(nativeEvents e) ++ (nativeEvents f) ++ (nativeEvents h),u,v,?_,
-    .append (.append (.wrapper (p.entry.image _ (.refl _ _ _)) i) (.parse lft)) (.wrapper ca r),
-    .append (.append (.wrapper (q.entry.image _ (.refl _ _ _)) j) (.parse rgt)) (.wrapper cb w),one,two⟩
+    .append (.append (.wrapper (p.entry.image _ (.refl _ _ _)) i) (.parse p.topEq p.entry.launched.1 lft)) (.wrapper ca r),
+    .append (.append (.wrapper (q.entry.image _ (.refl _ _ _)) j) (.parse q.topEq q.entry.launched.1 rgt)) (.wrapper cb w),one,two⟩
   simp only [List.length_append,nativeEvents,List.length_map]
   exact Nat.add_le_add (Nat.add_le_add n m) k
 
@@ -65,8 +65,8 @@ theorem Setup.group_pair (p : Setup l msg dst base sc g a) (q : Setup l msg dst 
   obtain ⟨e,f,h,sa,sb,u,v,n,m,k,i,j,lft,rgt,r,w,ca,cb,one,two⟩ :=
     p.entry.group q.entry hs ht ok ok' (p.group_site hs) (q.group_site ht) env env' pub.sp pub.sig
   refine ⟨(nativeEvents e) ++ (nativeEvents f) ++ (nativeEvents h),u,v,?_,
-    .append (.append (.wrapper (p.entry.image _ (hs.effect p.entry)) i) (.group lft)) (.wrapper ca r),
-    .append (.append (.wrapper (q.entry.image _ (ht.effect q.entry)) j) (.group rgt)) (.wrapper cb w),one,two⟩
+    .append (.append (.wrapper (p.entry.image _ (hs.effect p.entry)) i) (.group p.topEq (hs.arrive p.entry .group).1.landing lft)) (.wrapper ca r),
+    .append (.append (.wrapper (q.entry.image _ (ht.effect q.entry)) j) (.group q.topEq (ht.arrive q.entry .group).1.landing rgt)) (.wrapper cb w),one,two⟩
   simp only [List.length_append,nativeEvents,List.length_map]
   exact Nat.add_le_add (Nat.add_le_add n m) (Nat.le_of_eq k)
 

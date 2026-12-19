@@ -56,8 +56,8 @@ theorem Setup.negate_pair (p : Setup l msg dst base auth g a) (q : Setup l msg d
   obtain ⟨f,h,u,v,m,k,r,w,lft,rgt,one,two⟩ := p.entry.negate q.entry x y
     (p.negate (x.launch p.entry).arrived) (q.negate (y.launch q.entry).arrived) pub.sp
   refine ⟨e ++ f ++ h,u,v,?_,
-    .append (.append (.wrapper i) (.wrapper r)) (.negate lft),
-    .append (.append (.wrapper j) (.wrapper w)) (.negate rgt),one,two⟩
+    .append (.append (.wrapper i) (.wrapper r)) (.negate p.topEq (x.launch p.entry).arrived.landing lft),
+    .append (.append (.wrapper j) (.wrapper w)) (.negate q.topEq (y.launch q.entry).arrived.landing rgt),one,two⟩
   simp only [List.length_append]
   exact Nat.add_le_add (Nat.add_le_add n m) k
 

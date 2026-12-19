@@ -45,6 +45,7 @@ structure Same (l : Layout) (a b : CPU) : Prop where
 structure Setup (l : Layout) (msg : Input l.hash l.msg) (dst : Input l.hash DST)
     (base : Addr) (sc : BorrowScope) (g : Grant l.hash ctx top) (a : CPU) : Prop where
   entry : Entry l msg dst base a
+  topEq : top = savedAt (stack a).child 112
   materials : Materials l base a
   parse : ParserSite (parserBase base) (launch base a)
   group : ∀ {s}, Arrived l msg base a s .group →

@@ -54,8 +54,8 @@ theorem Setup.negate_pair (p : Setup l msg dst base sc g a) (q : Setup l msg dst
   obtain ⟨f,h,u,v,m,k,r,w,lft,rgt,one,two⟩ := p.entry.negate q.entry x y
     (p.negate (x.launch p.entry).arrived) (q.negate (y.launch q.entry).arrived) pub.sp
   refine ⟨(nativeEvents e) ++ (nativeEvents f) ++ (nativeEvents h),u,v,?_,
-    .append (.append (.wrapper (p.entry.image _ (hs.effect p.entry)) i) (.wrapper (p.entry.image _ (x.progress.effect p.entry)) r)) (.negate lft),
-    .append (.append (.wrapper (q.entry.image _ (ht.effect q.entry)) j) (.wrapper (q.entry.image _ (y.progress.effect q.entry)) w)) (.negate rgt),one,two⟩
+    .append (.append (.wrapper (p.entry.image _ (hs.effect p.entry)) i) (.wrapper (p.entry.image _ (x.progress.effect p.entry)) r)) (.negate p.topEq (x.launch p.entry).arrived.landing lft),
+    .append (.append (.wrapper (q.entry.image _ (ht.effect q.entry)) j) (.wrapper (q.entry.image _ (y.progress.effect q.entry)) w)) (.negate q.topEq (y.launch q.entry).arrived.landing rgt),one,two⟩
   simp only [List.length_append,nativeEvents,List.length_map]
   exact Nat.add_le_add (Nat.add_le_add n m) k
 

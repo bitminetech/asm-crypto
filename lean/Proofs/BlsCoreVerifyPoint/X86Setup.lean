@@ -49,6 +49,7 @@ structure Same (l : Layout) (a b : Cpu) : Prop where
 structure Setup (l : Layout) (msg : Input l.hash l.msg) (dst : Input l.hash DST)
     (base : Val) (auth : Authority) (g : Grant l.hash ctx top) (a : Cpu) : Prop where
   entry : Entry l msg dst base hasADX auth a
+  topEq : top = savedAt (stack a).child 56
   materials : Materials l base auth a
   parse : ParserSite hasADX (parserBase hasADX base) auth (launch hasADX a)
   group : ∀ {s}, Arrived l msg hasADX base a s .group →

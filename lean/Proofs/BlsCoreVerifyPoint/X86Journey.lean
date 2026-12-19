@@ -52,9 +52,15 @@ inductive Journey (base : Val) (auth : Authority) (g : Grant l.hash ctx top)
     (msg : Input l.hash l.msg) (dst : Input l.hash DST) : Cpu → List Event → Cpu → Prop where
   | wrapper {s t e} (run : LinkedReplay (profileWrapperFamily hasADX base) auth s e t) :
       Journey base auth g msg dst s e t
-  | parse {s t e} (run : ParseRun hasADX (parserBase hasADX base) auth s e t) : Journey base auth g msg dst s e t
-  | group {s t e} (run : GroupRun hasADX (groupBase hasADX base) auth s e t) : Journey base auth g msg dst s e t
-  | negate {s t e} (run : NegRun hasADX (negBase hasADX base) auth s e t) : Journey base auth g msg dst s e t
+  | parse {s t e} {k : Stack} (topEq : top = savedAt k.child 56)
+      (landing : Landing l msg k hasADX base .parse s)
+      (run : ParseRun hasADX (parserBase hasADX base) auth s e t) : Journey base auth g msg dst s e t
+  | group {s t e} {k : Stack} (topEq : top = savedAt k.child 56)
+      (landing : Landing l msg k hasADX base .group s)
+      (run : GroupRun hasADX (groupBase hasADX base) auth s e t) : Journey base auth g msg dst s e t
+  | negate {s t e} {k : Stack} (topEq : top = savedAt k.child 56)
+      (landing : Landing l msg k hasADX base .negate s)
+      (run : NegRun hasADX (negBase hasADX base) auth s e t) : Journey base auth g msg dst s e t
   | hash {s t e} (start : Crypto.BlsHashToG2Point.X86_64.Stages.Initial (hashBase hasADX base) auth g msg dst s)
       (run : Crypto.BlsHashToG2Point.X86_64.Stages.Serial (hashBase hasADX base) auth g msg dst s e t)
       (out : Crypto.BlsHashToG2Point.X86_64.Stages.Outcome l.hash s t) :
@@ -69,9 +75,9 @@ inductive Journey (base : Val) (auth : Authority) (g : Grant l.hash ctx top)
 theorem Journey.fixed {e} (h : Journey base auth g msg dst s e t) : Fixed s t := by
   induction h with
   | wrapper r => exact stable_of_platform r.keeps_platform
-  | parse r => exact stable_of_platform r.run.keeps_platform
-  | group r => exact stable_of_platform r.run.platform
-  | negate r => exact stable_of_platform r.fixed
+  | parse _ _ r => exact stable_of_platform r.run.keeps_platform
+  | group _ _ r => exact stable_of_platform r.run.platform
+  | negate _ _ r => exact stable_of_platform r.fixed
   | hash _ _ z => exact z.platform
   | pairing _ path _ => exact stable_of_platform path.platform
   | append _ _ a b => exact Eq.trans b a

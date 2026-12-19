@@ -51,8 +51,8 @@ theorem Setup.parse_pair (p : Setup l msg dst base auth g a) (q : Setup l msg ds
   obtain ⟨e,f,h,sa,sb,u,v,n,m,k,i,j,lft,rgt,r,w,one,two⟩ :=
     p.entry.parse q.entry p.parse q.parse pub.sp pub.sig
   refine ⟨e ++ f ++ h,u,v,?_,
-    .append (.append (.wrapper i) (.parse lft)) (.wrapper r),
-    .append (.append (.wrapper j) (.parse rgt)) (.wrapper w),one,two⟩
+    .append (.append (.wrapper i) (.parse p.topEq p.entry.launched.1 lft)) (.wrapper r),
+    .append (.append (.wrapper j) (.parse q.topEq q.entry.launched.1 rgt)) (.wrapper w),one,two⟩
   simp only [List.length_append]
   exact Nat.add_le_add (Nat.add_le_add n m) k
 
@@ -65,8 +65,8 @@ theorem Setup.group_pair (p : Setup l msg dst base auth g a) (q : Setup l msg ds
   obtain ⟨e,f,h,sa,sb,u,v,n,m,k,i,j,lft,rgt,r,w,one,two⟩ :=
     p.entry.group q.entry hs ht ok ok' (p.group_site hs) (q.group_site ht) pub.sp pub.sig
   refine ⟨e ++ f ++ h,u,v,?_,
-    .append (.append (.wrapper i) (.group lft)) (.wrapper r),
-    .append (.append (.wrapper j) (.group rgt)) (.wrapper w),one,two⟩
+    .append (.append (.wrapper i) (.group p.topEq (hs.arrive p.entry .group).1.landing lft)) (.wrapper r),
+    .append (.append (.wrapper j) (.group q.topEq (ht.arrive q.entry .group).1.landing rgt)) (.wrapper w),one,two⟩
   simp only [List.length_append]
   exact Nat.add_le_add (Nat.add_le_add n m) (Nat.le_of_eq k)
 
