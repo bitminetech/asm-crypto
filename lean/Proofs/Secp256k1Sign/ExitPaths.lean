@@ -1,3 +1,3 @@
-import Proofs.Secp256k1Sign.ARMLow
-import Proofs.Secp256k1Sign.X86Low
-import Proofs.Secp256k1Sign.RISCVLow
+import Proofs.Secp256k1Sign.ARMSerialize
+import Proofs.Secp256k1Sign.X86Serialize
+import Proofs.Secp256k1Sign.RISCVReverseLoop
