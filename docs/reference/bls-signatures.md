@@ -143,14 +143,7 @@ crypto_bls_sign(secret_key, message, scratch, signature) -> status
 - Set the `size` field of `scratch` to its buffer size.
 - Keep `scratch` and `signature` apart from each other and from the inputs.
 
-#### Proofs
-
-- **equal** checks [the signing contract](../../tests/runner/lean/ExpectedBlsSignStandard.lean) against [EthLib signExport](../../lean/Reference/BlsSign.lean). The public trace may depend on key validity. For the same public inputs and validity decision, the proof pairs the entire instruction and access trace across different keys.
-- Invalid keys take priority over short scratch. Both paths preserve scratch and the output. On success the signature occupies 96 bytes. The proof uses 8192 bytes plus the message length as sufficient capacity.
-- The caller provides aligned inputs, an accurate size header and exclusive output, scratch and stack. The loader supplies the checked code, signature DST, field constants and target features. Concurrent calls must respect those borrows. RISC-V assumes the [scalar Sail board](../../lean/Models/RISCV64SailBoard.lean) and two executable bytes past the compressed return.
-- The [bounds](../../lean/verification-scope.json) cover the parser, hash-to-point worker, scalar multiplication and compression. The stack footprints including callees are 2912 bytes on x86-64 with the return address, 3136 on ARM64 and 3232 on RISC-V.
-
-## Function does
+### Function does
 
 - Checks the secret key, then `scratch`.
 - Hashes the message to G2 with `crypto_bls_hash_to_g2` and the DST.
@@ -166,6 +159,13 @@ crypto_bls_sign(secret_key, message, scratch, signature) -> status
 ### Effects
 
 - Treat the scratch payload as secret after the call. It can contain message data, hash intermediates and the uncompressed product.
+
+### Proofs
+
+- **equal** checks [the signing contract](../../tests/runner/lean/ExpectedBlsSignStandard.lean) against [EthLib signExport](../../lean/Reference/BlsSign.lean). The public trace may depend on key validity. For the same public inputs and validity decision, the proof pairs the entire instruction and access trace across different keys.
+- Invalid keys take priority over short scratch. Both paths preserve scratch and the output. On success the signature occupies 96 bytes. The proof uses 8192 bytes plus the message length as sufficient capacity.
+- The caller provides aligned inputs, an accurate size header and exclusive output, scratch and stack. The loader supplies the checked code, signature DST, field constants and target features. Concurrent calls must respect those borrows. RISC-V assumes the [scalar Sail board](../../lean/Models/RISCV64SailBoard.lean) and two executable bytes past the compressed return.
+- The [bounds](../../lean/verification-scope.json) cover the parser, hash-to-point worker, scalar multiplication and compression. The stack footprints including callees are 2912 bytes on x86-64 with the return address, 3136 on ARM64 and 3232 on RISC-V.
 
 ### Limits
 
