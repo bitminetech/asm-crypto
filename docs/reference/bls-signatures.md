@@ -995,7 +995,7 @@ crypto_bls_fast_verify(public_keys, message, signature, work, valid) -> nothing
 
 - Writes 0 first.
 - Stops when the list is empty or a key fails its check (`crypto_bls_aggregate_keys`).
-- Compresses the sum of the keys, at offset 5488 of `work`, and runs `crypto_bls_core_verify` with it. A sum at the point at infinity fails there.
+- Holds the 144-byte sum and its 48-byte compressed encoding on the stack, and runs `crypto_bls_core_verify` with it. A sum at the point at infinity fails there.
 
 ### Function never
 
@@ -1005,7 +1005,8 @@ crypto_bls_fast_verify(public_keys, message, signature, work, valid) -> nothing
 
 ### Limits
 
-- Stack of its own: 64 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
+- Stack of its own: 256 bytes on x86-64 (return address included), 288 bytes on ARM64, 304 bytes on RISC-V.
+- Stack including callees: 4032 bytes on x86-64 (return address included), 4256 bytes on ARM64, 4384 bytes on RISC-V.
 
 ### ABI
 

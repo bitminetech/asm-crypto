@@ -3357,22 +3357,21 @@ END_FUNCTION crypto_bls_verify
 /*
  * crypto_bls_fast_verify(public_keys, message, signature, work, valid):
  * fastAggregateVerify: 0 for an empty list or a key that fails KeyValidate,
- * else crypto_bls_core_verify of the compressed sum of the keys. The sum
- * and its compressed form sit in work at 5488, after the area of
- * crypto_bls_core_verify.
+ * else crypto_bls_core_verify of the compressed sum of the keys. Keep the sum
+ * and its encoding on the stack so the encoded key is disjoint from the
+ * entire writable work range passed to crypto_bls_core_verify.
  */
-.set FV_AREA, 5488
 .set FV_P, 0
 .set FV_K, 144
 LOCAL_FUNCTION crypto_bls_fast_verify
-    ENTER   8
+    ENTER   200
     mov     %rdi, %rbx
     mov     %rsi, %rbp
     mov     %rdx, %r12
     mov     %rcx, %r13
     mov     %r8, %r14
     movq    $0, (%r14)
-    lea     FV_AREA(%r13), %r15             /* the sum, in work after the area of core_verify */
+    mov     %rsp, %r15
     mov     %rbx, %rdi
     lea     FV_P(%r15), %rsi
     call    crypto_bls_aggregate_keys
@@ -3385,7 +3384,7 @@ LOCAL_FUNCTION crypto_bls_fast_verify
     mov     %r13, %rcx
     mov     %r14, %r8
     call    crypto_bls_core_verify
-9:  LEAVE   8
+9:  LEAVE   200
 END_FUNCTION crypto_bls_fast_verify
 
 /* crypto_bls_fast_aggregate_verify(public_keys, message, signature, scratch, valid) -> status: fastAggregateVerify. */
