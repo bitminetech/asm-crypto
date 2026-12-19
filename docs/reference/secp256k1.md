@@ -343,6 +343,8 @@ crypto_secp256k1_verify(public_key, hash, signature, valid) -> status
 
 The [ABI reference](../../lean/Reference/Secp256k1Verify.lean) decodes the compressed key, checks the low-s rule and uses [EthLib verification](https://github.com/ethereum/EthLib/blob/784bccaf1632af158cbe8fd7c056137cfd6c47b8/EthLib/Cryptography/Secp256k1/Ecdsa.lean). Invalid keys return status 5. Other inputs return status 0 with a public verification result.
 
+The [call-level proof](../../lean/Proofs/Secp256k1Verify/Check.lean) relates the two scalar products, point addition and final affine comparison to the pinned verifier. The [Lean 4.29 port](../../lean/Proofs/Secp256k1Verify/MulAddPort.lean) of [EthLib’s double scalar proof](https://github.com/ethereum/EthLib/blob/784bccaf1632af158cbe8fd7c056137cfd6c47b8/EthLib/Cryptography/Proofs/Secp256k1/MulAdd.lean) reuses the group order proof from ECDH. The [arithmetic lemmas](../../lean/Proofs/Secp256k1Verify/Arithmetic.lean) show why a sum at infinity gives a zero coordinate and cannot match an accepted r. The machine execution proofs remain open.
+
 ## Function `crypto_secp256k1_lift_x`
 
 Finds the point of a compressed public key, by SEC 1 section 2.3.4, with Z = 1.
@@ -1024,6 +1026,7 @@ Status 23 means that the first candidate with nonzero r and s has x(k * G) ≥ n
 Run these checks from the repository root after building the target archives and runners and generating the vector suites. Set `ASM_CRYPTO_BUILD` and `SECP256K1_VECTORS` to override `build` and `vectors`.
 
 - `sh tests/runner/check_secp256k1_sign_schedule.sh` compares the 161 signing records and 897 verification records with EthLib, checks the signing theorems' axioms and replays them.
+- `sh tests/runner/check_secp256k1_verify_calls.sh` checks the verification call proof, audits its axioms and replays it in a fresh kernel.
 - `sh tests/runner/check_secp256k1_sign_native.sh` runs the records with ABI and stack checks on the Linux profiles. A separate HMAC stand-in forces acceptance at each position and two exhaustion paths.
 - `python3 -IB tests/runner/check_secp256k1_sign_linked_images.py --build build` checks the Lean images, archive members, direct calls and constant pool on the 13 target profiles.
 - `sh tests/runner/check_secp256k1_ecdsa_code.sh` checks the linked images, then replays the Lean instruction decoding and control flow proofs.

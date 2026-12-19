@@ -38,7 +38,7 @@ theorem product_lt (a b : Nat) : referenceValue order a b < order := by
   apply bounded
   exact_mod_cast (show 0 < order by decide +kernel)
 
-private theorem cast_product (a b : Nat) :
+theorem cast_product (a b : Nat) :
     (referenceValue order a b : ZMod order) =
       (a : ZMod order) * b * (radix.gcdA order : ZMod order) := by
   have emod (u : Int) (m : Nat) (pos : (m : Int) ≠ 0) :
@@ -49,7 +49,7 @@ private theorem cast_product (a b : Nat) :
   rw [emod _ _ (by exact_mod_cast (show order ≠ 0 by decide +kernel))]
   simp only [Int.cast_mul,Int.cast_natCast]
 
-private theorem fermat (a : ZMod order) : a ^ (order - 2) = a⁻¹ := by
+theorem fermat (a : ZMod order) : a ^ (order - 2) = a⁻¹ := by
   by_cases h : a = 0
   · subst a
     rw [zero_pow (by decide : order - 2 ≠ 0), inv_zero]
@@ -69,15 +69,15 @@ private theorem bezout (a m : Nat) (h : a.Coprime m) :
   simpa only [Int.cast_add,Int.cast_mul,Int.cast_natCast,Nat.cast_one,Int.cast_one,
     ZMod.natCast_self,zero_mul,add_zero] using q.symm
 
-private theorem unit : (radix : ZMod order) * (radix.gcdA order : ZMod order) = 1 :=
+theorem unit : (radix : ZMod order) * (radix.gcdA order : ZMod order) = 1 :=
   bezout _ _ (by change Nat.gcd radix order = 1; decide +kernel)
 
-private theorem lifted (x : Nat) :
+theorem lifted (x : Nat) :
     (referenceValue order x R2 : ZMod order) = (x : ZMod order) * radix := by
   rw [cast_product, R2, ZMod.natCast_mod, Nat.cast_mul, mul_assoc,
     mul_assoc (radix : ZMod order), unit, mul_one]
 
-private theorem scaled (x y : ZMod order) :
+theorem scaled (x y : ZMod order) :
     x * radix * (y * radix) * (radix.gcdA order : ZMod order) = x * y * radix := by
   rw [mul_assoc, mul_assoc y, unit, mul_one, mul_right_comm]
 
