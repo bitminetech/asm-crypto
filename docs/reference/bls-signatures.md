@@ -867,7 +867,7 @@ crypto_bls_core_verify(public_key, message, signature, work, valid) -> nothing
 ### Function does
 
 - Writes 0 first.
-- Stops when the signature does not decompress to a point R of G2, or the key fails `crypto_bls_key_validate_point`.
+- Stops if signature decompression fails, the decoded point R fails the G2 subgroup check or the key fails `crypto_bls_key_validate_point`.
 - Hashes the message with `crypto_bls_hash_to_g2_point` and the DST, giving Q.
 - Writes the result of `crypto_bls_pairing_check` on the pairs (P, R) and (-PK, Q), with P the generator of G1.
 
@@ -887,6 +887,13 @@ crypto_bls_core_verify(public_key, message, signature, work, valid) -> nothing
 - Symbol: `crypto_bls_core_verify`, local to its object.
 - Convention: the core ABI for each ISA (ARCHITECTURE.md section 6). It returns no status.
 - Argument order: `public_key`, `message`, `signature`, `work`, `valid`.
+
+### Proofs
+
+- The [expected statement](../../tests/runner/lean/ExpectedBlsCoreVerifyStandard.lean) proves that the eight-byte result is 1 exactly when pinned EthLib `coreVerify` accepts the input bytes with the signature DST. The [reference](../../lean/Reference/BlsCoreVerify.lean) covers malformed keys and signatures.
+- The key, signature, message, pointers and return address are public. The timing proof covers early returns on decoding, subgroup and key validation failures. Initial scratch and output bytes may differ.
+- The caller supplies eight-byte aligned buffers, a message within the SHA-256 length domain of `crypto_bls_hash_to_g2_point` for this DST and at least 8184 bytes of work plus the message length. The work area, output and working stack are exclusive. The inputs stay shared.
+- The [bounds](../../lean/verification-scope.json) include all six calls. Stack use reaches 3968 bytes on ARM64, 4080 on RISC-V and 3776 on x86-64 including the shared incoming return slot. The loader supplies the bound code, literals and target features. The proof covers ARM64 FPCR preservation and the RISC-V scalar Sail board with two bytes of executable fetch padding.
 
 ## Function `crypto_bls_core_verify_point`
 

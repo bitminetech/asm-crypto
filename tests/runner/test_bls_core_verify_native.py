@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Exercise core core verification, early exits and both signature outcomes on five profiles."""
+"""Exercise core verification, early exits and both signature outcomes on five profiles."""
 import argparse
 from concurrent.futures import ThreadPoolExecutor
 import subprocess

@@ -623,6 +623,12 @@ RECIPES = {
         "tests/runner/lean/BlsExpandMessageXmdVectors.lean",
         "tests/runner/lean/CheckBlsExpandMessageXmd.lean",
     ),
+    "bls-core-verify": (
+        "Proofs.BlsCoreVerifyEqual",
+        "tests/runner/lean/ExpectedBlsCoreVerifyStandard.lean",
+        "tests/runner/lean/BlsCoreVerifyVectors.lean",
+        "tests/runner/lean/CheckBlsCoreVerify.lean",
+    ),
     "bls-core-verify-point": (
         "Proofs.BlsCoreVerifyPointEqual",
         "tests/runner/lean/ExpectedBlsCoreVerifyPointStandard.lean",

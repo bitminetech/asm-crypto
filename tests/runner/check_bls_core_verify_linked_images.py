@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Bind core verification, its five ordered calls, constants and incoming edge on all seven targets."""
+"""Bind core verification, its six ordered calls, constants and incoming edge on all seven targets."""
 import argparse
 import json
 from pathlib import Path
