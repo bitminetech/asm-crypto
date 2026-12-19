@@ -20,10 +20,13 @@ open Crypto.HMACSHA256.ARM64 (decodedEvents)
 open Crypto.BlsFp12Conjugate (copyWords copiedRegion)
 open Crypto.HMACSHA256.ARM64 (writeWords writeWords_canWrite)
 open Crypto.BlsMiller (Allows)
+open Crypto.BlsG1Neg.ARM64 (pairEventsSeries)
+open Crypto.BlsFp12CyclotomicPow.ARM64 (writeZeroEvents)
 
 def xyStart (s : Arm64.State) := runDecoded (xySetup) s
 def xyStage (s : Arm64.State) := runDecoded (List.replicate 12 pairCopy).flatten (xyStart s)
-def xyEvents (s : Arm64.State) := decodedEvents (xySetup) s ++ decodedEvents (List.replicate 12 pairCopy).flatten (xyStart s)
+def xyEvents (s : Arm64.State) := decodedEvents (xySetup) s ++
+    pairEventsSeries 12 (xyStart s).pc (xyStart s).sp (pairSource (xyStart s)) (pairTarget (xyStart s))
 
 theorem xy_path {base : Word} {s : Arm64.State} (live : s.status = .Running)
     (loaded : (program base).CodeLoaded s.mem) (pc : s.pc = base + BitVec.ofNat 64 52)
@@ -46,6 +49,7 @@ theorem xy_path {base : Word} {s : Arm64.State} (live : s.status = .Running)
     exact a.shorter (by decide)
   have g := paired_copy t 12 rights
   have back := fragment_exact (front.keeps_code loaded) xy_checks.2 next (g.live.trans (h.live.trans live))
+  rw [pair_events (runDecoded (xySetup) s) 12 rights] at back
   refine ⟨front.append back,?_⟩
   have result := h.thenBlock g
 
@@ -56,7 +60,8 @@ theorem xy_path {base : Word} {s : Arm64.State} (live : s.status = .Running)
 
 def limbStart (acc : Bool) (s : Arm64.State) := runDecoded (limbSetup acc) s
 def limbStage (acc : Bool) (s : Arm64.State) := runDecoded (List.replicate 3 pairCopy).flatten (limbStart acc s)
-def limbEvents (acc : Bool) (s : Arm64.State) := decodedEvents (limbSetup acc) s ++ decodedEvents (List.replicate 3 pairCopy).flatten (limbStart acc s)
+def limbEvents (acc : Bool) (s : Arm64.State) := decodedEvents (limbSetup acc) s ++
+    pairEventsSeries 3 (limbStart acc s).pc (limbStart acc s).sp (pairSource (limbStart acc s)) (pairTarget (limbStart acc s))
 
 theorem limb_path {base : Word} {s : Arm64.State} (acc : Bool) (live : s.status = .Running)
     (loaded : (program base).CodeLoaded s.mem) (pc : s.pc = base + BitVec.ofNat 64 (oneSite acc))
@@ -79,6 +84,7 @@ theorem limb_path {base : Word} {s : Arm64.State} (acc : Bool) (live : s.status 
     exact a
   have g := paired_copy t 3 rights
   have back := fragment_exact (front.keeps_code loaded) (one_checks acc).2.1 next (g.live.trans (h.live.trans live))
+  rw [pair_events (runDecoded (limbSetup acc) s) 3 rights] at back
   refine ⟨front.append back,?_⟩
   have result := h.thenBlock g
 
@@ -89,7 +95,8 @@ theorem limb_path {base : Word} {s : Arm64.State} (acc : Bool) (live : s.status 
 
 def clearStart (acc : Bool) (s : Arm64.State) := runDecoded (clearSetup acc) s
 def clearStage (acc : Bool) (s : Arm64.State) := runDecoded (List.replicate (zeroPairs acc) zeroPair) (clearStart acc s)
-def clearEvents (acc : Bool) (s : Arm64.State) := decodedEvents (clearSetup acc) s ++ decodedEvents (List.replicate (zeroPairs acc) zeroPair) (clearStart acc s)
+def clearEvents (acc : Bool) (s : Arm64.State) := decodedEvents (clearSetup acc) s ++
+    writeZeroEvents (zeroPairs acc) (clearStart acc s).pc (clearStart acc s).sp (pairTarget (clearStart acc s))
 
 theorem clear_path {base : Word} {s : Arm64.State} (acc : Bool) (live : s.status = .Running)
     (loaded : (program base).CodeLoaded s.mem) (pc : s.pc = base + BitVec.ofNat 64 (clearSite acc))
@@ -115,6 +122,7 @@ theorem clear_path {base : Word} {s : Arm64.State} (acc : Bool) (live : s.status
     exact wr
   have g := paired_zero t (zeroPairs acc) valid writable
   have back := fragment_exact (front.keeps_code loaded) (one_checks acc).2.2.2 next (g.live.trans (h.live.trans live))
+  rw [clear_events (runDecoded (clearSetup acc) s) (zeroPairs acc) valid writable] at back
   refine ⟨front.append back,?_⟩
   have result := h.thenBlock g
 
