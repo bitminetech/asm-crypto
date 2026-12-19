@@ -1,13 +1,28 @@
-import Proofs.Secp256k1Sign.ARMTrace
-import Proofs.Secp256k1Sign.X86Select
-import Proofs.Secp256k1Sign.RISCVNonce
+import Proofs.Secp256k1Sign.ARMInput
+import Proofs.Secp256k1Sign.X86Input
+import Proofs.Secp256k1Sign.RISCVInput
 import Lean.Util.CollectAxioms
 
 open Lean Elab Command in
 run_cmd do
   let names := #[
+    ``Crypto.Secp256k1.Sign.ARM64.key_decision,
+    ``Crypto.Secp256k1.Sign.ARM64.hash_bytes,
+    ``Crypto.Secp256k1.Sign.ARM64.input_public,
+    ``Crypto.Secp256k1.Sign.ARM64.input_operand,
+    ``Crypto.Secp256k1.Sign.ARM64.draw_public,
     ``Crypto.Secp256k1.Sign.ARM64.decoded_operand,
+    ``Crypto.Secp256k1.Sign.X86_64.key_decision,
+    ``Crypto.Secp256k1.Sign.X86_64.hash_bytes,
+    ``Crypto.Secp256k1.Sign.X86_64.input_public,
+    ``Crypto.Secp256k1.Sign.X86_64.input_operand,
+    ``Crypto.Secp256k1.Sign.X86_64.draw_public,
     ``Crypto.Secp256k1.Sign.X86_64.decoded_operand,
+    ``Crypto.Secp256k1.Sign.RISCV64.key_decision,
+    ``Crypto.Secp256k1.Sign.RISCV64.hash_bytes,
+    ``Crypto.Secp256k1.Sign.RISCV64.input_public,
+    ``Crypto.Secp256k1.Sign.RISCV64.input_operand,
+    ``Crypto.Secp256k1.Sign.RISCV64.draw_public,
     ``Crypto.Secp256k1.Sign.RISCV64.decoded_operand,
     ``Crypto.Secp256k1.Sign.ARM64.gate_bytes,
     ``Crypto.Secp256k1.Sign.ARM64.test_scalar,
