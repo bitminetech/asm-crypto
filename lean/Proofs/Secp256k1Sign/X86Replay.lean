@@ -19,19 +19,36 @@ open Crypto.Keccak256 (byteLength)
 set_option maxRecDepth 55000
 set_option maxHeartbeats 6500000
 
+/-- The signing routine also uses register-only conditional moves for scalar selection. -/
+inductive SignerForm : Instr → Prop
+  | inherited {i : Instr} (form : ParentForm i) : SignerForm i
+  | select (cc : Cc) (dst src : GPR) (n : Nat) : SignerForm ⟨.cmov cc .q dst (.reg src),n⟩
+
+theorem select_effect (s : Cpu) (cc : Cc) (dst src : GPR) (n : Nat) (live : s.ms = none) :
+    X86.step ⟨.cmov cc .q dst (.reg src),n⟩ s =
+      {s with regs := s.regs.set dst (if cc.eval s.flags then s.regs.get src else s.regs.get dst)
+              rip := s.rip + BitVec.ofNat 64 n} := by
+  simp [X86.step,Cpu.stopped,live,Cpu.readOperand,Cpu.getReg,Cpu.setReg,Cpu.setRip,Value.writeView]
+
 def family (os : SignImage.X86_64.System) (base : Val) : Family Unit where
   bytes _ := instructions os
   address _ := base
   decoder _ := decodeChunk
-  form _ := ParentForm
+  form _ := SignerForm
   observes _ := observes
   observes_overlay _ := (ECDH.X86_64.family base).observes_overlay .main
   memory_effect := by
     intro _ op form s other data live seen reads
-    exact (ECDH.X86_64.family base).memory_effect (r := .main) form s other data live seen reads
+    cases form with
+    | inherited h => exact (ECDH.X86_64.family base).memory_effect (r := .main) h s other data live seen reads
+    | select cc dst src n =>
+      rw [select_effect s cc dst src n live,select_effect _ cc dst src n (by exact live)]
+      exact ⟨.none, fun _ h => h.elim, rfl, rfl⟩
   platform := by
     intro _ op form s live
-    exact (ECDH.X86_64.family base).platform (r := .main) form s live
+    cases form with
+    | inherited h => exact (ECDH.X86_64.family base).platform (r := .main) h s live
+    | select cc dst src n => rw [select_effect s cc dst src n live]; rfl
 
 def decodeAt (os : SignImage.X86_64.System) := instructionAt
   (decodeSequence decodeChunk Instr.len (byteLength (instructions os)) 0 (instructions os))
@@ -61,19 +78,18 @@ private theorem baseForm {i : Instr} (h : formChecked i = true) : ParentForm i :
 
 private def signerForm (i : Instr) : Bool :=
   match i.op with
-  | .cmov .ne .q _ (.reg _ false) => true
+  | .cmov _ .q _ (.reg _ false) => true
   | _ => formChecked i
 
-private theorem actualForm {i : Instr} (h : signerForm i = true) : ParentForm i := by
+private theorem actualForm {i : Instr} (h : signerForm i = true) : SignerForm i := by
   rcases i with ⟨code, size⟩
   unfold signerForm at h
   split at h
-  · rename_i dst src shape
+  · rename_i cc dst src shape
     change code = _ at shape
     subst code
-    exact .ordinary (.localInstruction (.conditional dst src size rfl))
-      (by intro _ _ h; cases h) (by intro _ _ h; cases h)
-  · exact baseForm h
+    exact .select cc dst src size
+  · exact .inherited (baseForm h)
 
 private def straight (i : Instr) : Bool :=
   match i.op with
@@ -84,7 +100,7 @@ private theorem straight_linear {i : Instr} (h : straight i = true) : Crypto.X86
   unfold straight at h
   split at h <;> first | contradiction | exact h
 
-private theorem form_pc {i : Instr} (form : ParentForm i) {s : Cpu} (before : s.ms = none)
+private theorem inherited_pc {i : Instr} (form : ParentForm i) {s : Cpu} (before : s.ms = none)
     (after : (X86.step i s).ms = none) (linear : straight i = true) :
     (X86.step i s).rip = s.rip + BitVec.ofNat 64 i.len := by
   cases form with
@@ -104,6 +120,13 @@ private theorem form_pc {i : Instr} (form : ParentForm i) {s : Cpu} (before : s.
       Operand.locked, Cpu.readOperand, Cpu.getReg, Cpu.setRip, Cpu.setFlags, Cpu.undefBit]
   | swapQuad r n => rw [swap_quad_effect s r n before]
 
+
+private theorem form_pc {i : Instr} (form : SignerForm i) {s : Cpu} (before : s.ms = none)
+    (after : (X86.step i s).ms = none) (linear : straight i = true) :
+    (X86.step i s).rip = s.rip + BitVec.ofNat 64 i.len := by
+  cases form with
+  | inherited h => exact inherited_pc h before after linear
+  | select cc dst src n => rw [select_effect s cc dst src n before]
 
 def checkFragment (os : SignImage.X86_64.System) : Nat → List Instr → Bool
   | _, [] => true
@@ -137,7 +160,7 @@ theorem fragment_replay {base : Val} {a : Authority} {s : Cpu} {off : Nat} {ops 
     have access : PermittedAccesses a s i events := ⟨fetch_rights rights pc fits, grants⟩
     have before := execute_live_before (i :: tail) s live
     have fetched := fetch_loaded code pc bound parsed
-    have form : ParentForm i := actualForm shape
+    have form : SignerForm i := actualForm shape
     have attach {out : Cpu} {ev : List Event} (later : LinkedReplay (family os base) a (X86.step i s) ev out) :
         LinkedReplay (family os base) a s ((s.rip, i, events) :: ev) out :=
       LinkedReplay.step (family := family os base) (r := ()) before fetched form observed access later

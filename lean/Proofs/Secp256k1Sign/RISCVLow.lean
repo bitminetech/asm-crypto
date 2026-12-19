@@ -18,23 +18,23 @@ def halfOrder : Words :=
 
 theorem half_value : halfOrder.value = order / 2 := by decide +kernel
 
-private def ltOp (d a b : Reg) : Op := .core (.core (.sltu d a b))
-private def subOp (d a b : Reg) : Op := .core (.core (.core (.core (.sub d a b))))
+def lowLt (d a b : Reg) : Op := .core (.core (.sltu d a b))
+def lowSub (d a b : Reg) : Op := .core (.core (.core (.core (.sub d a b))))
 
 def aboveNext (r : Reg) (off : Addr) : List Op :=
-  [scalar (.load .double 6 30 off) 4,ltOp 7 6 r,subOp 28 6 r,ltOp 28 28 5,scalar (.or 5 7 28) 4]
+  [scalar (.load .double 6 30 off) 4,lowLt 7 6 r,lowSub 28 6 r,lowLt 28 28 5,scalar (.or 5 7 28) 4]
 
 def aboveHalf : List Op :=
   [scalar (.auipc 30 0x2000) 4,scalar (.addi 30 30 (-0x446#64)) 4,
-   scalar (.load .double 6 30 0) 4,ltOp 5 6 14] ++
-    aboveNext 15 8 ++ aboveNext 16 16 ++ aboveNext 17 24 ++ [subOp 5 0 5]
+   scalar (.load .double 6 30 0) 4,lowLt 5 6 14] ++
+    aboveNext 15 8 ++ aboveNext 16 16 ++ aboveNext 17 24 ++ [lowSub 5 0 5]
 
 def negateNext (r : Reg) (off : Addr) : List Op :=
-  [scalar (.load .double 6 25 off) 4,ltOp 30 6 r,subOp r 6 r,
-   ltOp 31 r 29,subOp r r 29,scalar (.or 29 30 31) 4]
+  [scalar (.load .double 6 25 off) 4,lowLt 30 6 r,lowSub r 6 r,
+   lowLt 31 r 29,lowSub r r 29,scalar (.or 29 30 31) 4]
 
 def negateScalar : List Op :=
-  [scalar (.load .double 6 25 0) 4,ltOp 29 6 14,subOp 14 6 14] ++
+  [scalar (.load .double 6 25 0) 4,lowLt 29 6 14,lowSub 14 6 14] ++
     negateNext 15 8 ++ negateNext 16 16 ++ negateNext 17 24
 
 def lowLane (r : Reg) (off : Addr) : List Op :=
@@ -60,7 +60,7 @@ theorem above_effect (s : CPU) :
   refine ⟨?_,?_,?_⟩
   case' refine_3 => constructor
   all_goals simp (config := {decide := true}) [aboveHalf,aboveNext,runOps,scalar,
-    Crypto.Poly1305.RISCV64.scalar,ltOp,subOp,Op.step,Crypto.Poly1305.RISCV64.Op.step,
+    Crypto.Poly1305.RISCV64.scalar,lowLt,lowSub,Op.step,Crypto.Poly1305.RISCV64.Op.step,
     Crypto.ChaCha20.RISCV64.Op.step,Crypto.HMACSHA256.RISCV64.Op.step,Crypto.AES128CTR.RISCV64.Op.step,
     Crypto.RISCV64.Instruction.step,Crypto.RISCV64.Width.load,CPU.advance,CPU.put,CPU.reg,
     scalarWords,wordsAt,subLimbs,BitVec.add_assoc,-BitVec.toNat_sub,-BitVec.toNat_ofNat,-BitVec.toNat_or]
@@ -73,7 +73,7 @@ theorem negate_effect (s : CPU) :
   refine ⟨?_,?_,?_⟩
   case' refine_3 => constructor
   all_goals simp (config := {decide := true}) [negateScalar,negateNext,runOps,scalar,
-    Crypto.Poly1305.RISCV64.scalar,ltOp,subOp,Op.step,Crypto.Poly1305.RISCV64.Op.step,
+    Crypto.Poly1305.RISCV64.scalar,lowLt,lowSub,Op.step,Crypto.Poly1305.RISCV64.Op.step,
     Crypto.ChaCha20.RISCV64.Op.step,Crypto.HMACSHA256.RISCV64.Op.step,Crypto.AES128CTR.RISCV64.Op.step,
     Crypto.RISCV64.Instruction.step,Crypto.RISCV64.Width.load,CPU.advance,CPU.put,CPU.reg,
     scalarWords,wordsAt,subLimbs,BitVec.add_assoc,-BitVec.toNat_sub,-BitVec.toNat_ofNat,-BitVec.toNat_or]
@@ -139,7 +139,7 @@ theorem low_public {s t : CPU} (pc : s.pc = t.pc) (sp : s.reg 2 = t.reg 2)
   change s.regs[2] = t.regs[2] at sp
   change s.regs[25] = t.regs[25] at table
   simp (config := {decide := true}) [normalize,aboveHalf,aboveNext,negateScalar,negateNext,chooseLow,
-    lowLane,observations,ltOp,subOp,scalar,Op.accesses,Op.step,Crypto.Poly1305.RISCV64.scalar,
+    lowLane,observations,lowLt,lowSub,scalar,Op.accesses,Op.step,Crypto.Poly1305.RISCV64.scalar,
     Crypto.AES128CTR.RISCV64.Op.accesses,Crypto.Poly1305.RISCV64.Op.accesses,
     Crypto.ChaCha20.RISCV64.Op.accesses,Crypto.HMACSHA256.RISCV64.Op.accesses,
     Crypto.RISCV64.Op.accesses,Crypto.AES128CTR.RISCV64.Op.step,Crypto.Poly1305.RISCV64.Op.step,
