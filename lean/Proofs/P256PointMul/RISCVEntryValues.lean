@@ -44,7 +44,7 @@ theorem entered_point {base : Addr} {s : CPU} (c : Invocation base s) :
   have external p (hit : (input s).Contains p) : (pointedCPU s).mem.cells p = s.mem.cells p :=
     start.outside p (fun localHit => c.frameInput p ⟨localHit, hit⟩)
   have sourceAddr : (source copyInputLayout (pointedCPU s)).base = (input s).base := by
-    change (pointedCPU s).reg 12#5 + 0#64 = s.reg 12#5
+    change (pointedCPU s).reg 10#5 + 0#64 = s.reg 10#5
     rw [p.point, BitVec.add_zero]
   have pointStart : (destination copyInputLayout (copiedCPU s)).base = keep.base :=
     (local_base after.stack 192).symm

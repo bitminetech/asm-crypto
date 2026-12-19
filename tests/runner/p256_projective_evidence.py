@@ -6,6 +6,9 @@ import sys
 
 
 RECORDS = {
+    "mul": ("987d41377154380da09c885974bc3fe09b2b1d23b65048333edcee49463afc27",
+            (3378849, 2631578, 4314812), "EthLibBridge",
+            ("reference_eq_ethlib_mulBits", "reference_eq_ethlib_mul")),
     "affine": ("2c8383c495a5d2269c91032c6797679a74d247721c3670bc2100c513cf685ddb",
                (146477, 114247, 180964), "Reference.P256PointAffineEthLib",
                ("reference_eq_ethlibPair", "ethlibPoint_infinity", "reference_infinity", "ethlibPoint_affine")),
@@ -42,23 +45,26 @@ def validate(output, proof):
     callers = " in both callers" if op == "add" else ""
     expected_mutations = [f"{isa}: rejected setup and target mutations{callers}"
                           for isa in ("arm64", "riscv64", "x86_64")]
-    if op == "affine":
-        expected_mutations = [f"{isa}: rejected 4 setup and 4 target mutations"
+    if op in ("affine", "mul"):
+        count = 5 if op == "mul" else 4
+        expected_mutations = [f"{isa}: rejected {count} setup and {count} target mutations"
                               for isa in ("arm64", "x86_64", "riscv64")]
     if log("mutations") != expected_mutations:
         raise ValueError(f"{stem} caller mutation checks differ")
+    records = 32 if op == "mul" else 260
+    pairs = ("0/15", "20/29") if op == "mul" else ("0/2", "23/259")
     profiles, direct, paired = {}, [], []
     for isa, count in zip(("x86_64", "arm64", "riscv64"), counts):
         for system in (("linux",) if isa == "riscv64" else ("linux", "windows", "macos")):
             for suffix in (("",) if isa == "riscv64" else ("", "-sha")):
                 profile = f"{system}-{isa}{suffix}"
                 if system == "linux":
-                    direct.append(f"{profile}: 260 direct ABI vectors passed")
-                paired.extend(f"{profile} pair {pair}: {count} matching events" for pair in ("0/2", "23/259"))
+                    direct.append(f"{profile}: {records} direct ABI vectors passed")
+                paired.extend(f"{profile} pair {pair}: {count} matching events" for pair in pairs)
                 profiles[profile] = count
     if log("direct") != direct or log("trace") != paired or profiles.keys() != proof.claims.keys():
         raise ValueError(f"{stem} incomplete ABI or paired trace evidence")
-    return {"reference_records": 260, "reference_sha256": digest, "paired_event_counts": profiles,
+    return {"reference_records": records, "reference_sha256": digest, "paired_event_counts": profiles,
             "ethlib_replayed": sorted(expected)}
 
 
@@ -82,8 +88,8 @@ def fresh(root, suite, build, output, proof, lean):
                       "--build", build.resolve(), "--operation", op],
         "direct.log": [sys.executable, "-I", suite / f"check_p256_point_{op}_vectors.py", "--build", build.resolve()],
     }
-    if op == "affine":
-        jobs["mutations.log"] = [sys.executable, "-I", suite / "test_p256_point_affine_callers.py",
+    if op in ("affine", "mul"):
+        jobs["mutations.log"] = [sys.executable, "-I", suite / f"test_p256_point_{op}_callers.py",
                                  build.resolve()]
     for kind, command in jobs.items():
         if subprocess.check_output(command, cwd=root) != (output / f"{stem}-{kind}").read_bytes():

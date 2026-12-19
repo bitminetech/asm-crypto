@@ -15,10 +15,10 @@ open Crypto.P256.PointDouble.ARM64 (copyCoordinate move)
 open Crypto.HMACSHA256.ARM64 (decodedEvents)
 
 def setup : List Instr :=
-  [move .x19 .x0, move .x20 .x1, .adr false .x28 0xf20#64]
+  [move .x19 .x2, move .x20 .x1, .adr false .x28 0xf28#64]
 
 def copyBase : List Instr :=
-  copyCoordinate .sp .x2 192 0 ++ copyCoordinate .sp .x2 224 32 ++ copyCoordinate .sp .x2 256 64
+  copyCoordinate .sp .x0 192 0 ++ copyCoordinate .sp .x0 224 32 ++ copyCoordinate .sp .x0 256 64
 
 def seed : List Instr :=
   [.stp .W64 .xzr .xzr (.Offset .sp 0), .stp .W64 .xzr .xzr (.Offset .sp 16)] ++
@@ -38,9 +38,9 @@ inductive Child where
   | add
 
 def Child.arguments : Child → List Instr
-  | .double => [.addSubImm .W64 .ADD .x0 .sp 0 false, .addSubImm .W64 .ADD .x1 .sp 0 false]
-  | .add => [.addSubImm .W64 .ADD .x0 .sp 96 false, .addSubImm .W64 .ADD .x1 .sp 0 false,
-      .addSubImm .W64 .ADD .x2 .sp 192 false]
+  | .double => [.addSubImm .W64 .ADD .x0 .sp 0 false, .addSubImm .W64 .ADD .x1 .sp 96 false]
+  | .add => [.addSubImm .W64 .ADD .x0 .sp 96 false, .addSubImm .W64 .ADD .x1 .sp 192 false,
+      .addSubImm .W64 .ADD .x2 .sp 0 false]
 
 def Child.argumentOffset : Child → Nat
   | .double => 160
@@ -65,10 +65,10 @@ theorem Child.checked (c : Child) :
       decodeAt mulImage c.callOffset = some c.jump := by cases c <;> decide +kernel
 
 structure SetUp (s t : State) : Prop where
-  resultAddress : t.readReg64 .x19 = s.readReg64 .x0
+  resultAddress : t.readReg64 .x19 = s.readReg64 .x2
   scalarAddress : t.readReg64 .x20 = s.readReg64 .x1
-  baseAddress : t.readReg64 .x2 = s.readReg64 .x2
-  modulusAddress : t.readReg64 .x28 = s.pc + 0xf28#64
+  baseAddress : t.readReg64 .x0 = s.readReg64 .x0
+  modulusAddress : t.readReg64 .x28 = s.pc + 0xf30#64
   memory : t.mem = s.mem
   stack : t.sp = s.sp
   status : t.status = s.status
@@ -78,7 +78,7 @@ theorem setup_effect (s : State) : SetUp s (runDecoded setup s) := by
   constructor <;> simp (config := {decide := true}) [setup, move, runDecoded, Arm64.execInstWithSvc,
     Arm64.evalLogical, Arm64.shiftVal, Arm64.shift64, Arm64.State.readReg, Arm64.State.writeReg,
     Arm64.State.readReg64, Arm64.State.writeReg64, Arm64.State.advancePC, Arm64.RegFile.read,
-    Arm64.RegFile.write, Arm64.Reg.x0, Arm64.Reg.x1, Arm64.Reg.x2, Arm64.Reg.x19, Arm64.Reg.x20,
+    Arm64.RegFile.write, Arm64.Reg.x2, Arm64.Reg.x1, Arm64.Reg.x0, Arm64.Reg.x19, Arm64.Reg.x20,
     Arm64.Reg.x28, Arm64.Reg.xzr, BitVec.add_assoc]
 
 def Child.entered (c : Child) (s : State) : State :=
@@ -90,9 +90,9 @@ def Child.events (c : Child) (s : State) : List InstructionObservation :=
 structure Prepared (c : Child) (base : BitVec 64) (s t : State) : Prop where
   pc : t.pc = base + BitVec.ofNat 64 c.offset
   link : t.readReg64 .lr = base + BitVec.ofNat 64 (c.callOffset + 4)
-  output : t.readReg64 .x0 = s.sp + (match c with | .double => 0#64 | .add => 96#64)
-  first : t.readReg64 .x1 = s.sp
-  second : c = .add → t.readReg64 .x2 = s.sp + 192#64
+  output : t.readReg64 (match c with | .double => .x1 | .add => .x2) = s.sp + (match c with | .double => 96#64 | .add => 0#64)
+  first : t.readReg64 .x0 = s.sp + (match c with | .double => 0#64 | .add => 96#64)
+  second : c = .add → t.readReg64 .x1 = s.sp + 192#64
   stack : t.sp = s.sp
   live : t.status = s.status
   memory : t.mem = s.mem

@@ -14,7 +14,7 @@ open Crypto.X25519.Ladder.X86_64 (indexCode index_effect copyCount)
 open Crypto.X25519.Invert.X86_64 (shiftByCL shift_data)
 
 set_option maxRecDepth 15000
-set_option maxHeartbeats 4000000
+set_option maxHeartbeats 14500000
 
 def scalarOperand : Ea := {base := some .rbp, index := some .rax, scale := .s8}
 
@@ -28,7 +28,7 @@ def selectEA (off : Val) : Ea := {base := some .rsp, index := some .rcx, scale :
 
 theorem inspect_exact : inspect = indexCode ++ [loadScalarWord, copyCount, shiftByCL] := by decide +kernel
 
-theorem mask_exact : mask = [maskLowBit, negate, selectorReset] := by decide +kernel
+theorem mask_exact : mask = [maskLowBit, maskDec, selectorReset] := by decide +kernel
 
 theorem select_exact :
     select = [⟨.mov .q (.reg .rdx) (.mem (selectEA 0)), 4⟩,
@@ -41,7 +41,8 @@ theorem latch_exact : latch = [⟨.un .dec .q (.reg .r12), 3⟩, ⟨.jcc .ns (-9
 
 theorem local_checked :
     checkFragment 318 inspect = true ∧ checkFragment 336 mask = true ∧
-    checkFragment 344 select = true ∧ checkFragment 373 latch = true := by decide +kernel
+    checkFragment 344 select = true ∧ checkFragment 373 latch = true := by
+  refine ⟨?_, ?_, ?_, ?_⟩ <;> decide +kernel
 
 private theorem divided (i : Fin 256) :
     BitVec.ofNat 64 i.val >>> (6 : Nat) = BitVec.ofNat 64 (i.val / 64) := by

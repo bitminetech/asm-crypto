@@ -13,9 +13,9 @@ set_option maxHeartbeats 7500000
 
 structure PublicInput (s t : CPU) : Prop where
   stack : s.reg 2#5 = t.reg 2#5
-  basePoint : s.reg 12#5 = t.reg 12#5
+  basePoint : s.reg 10#5 = t.reg 10#5
   scalar : s.reg 11#5 = t.reg 11#5
-  output : s.reg 10#5 = t.reg 10#5
+  output : s.reg 12#5 = t.reg 12#5
   returnAddress : s.reg 1#5 = t.reg 1#5
 
 theorem entry_public {base : Addr} {s t : CPU} (a : Invocation base s) (b : Invocation base t)
@@ -63,17 +63,18 @@ theorem entry_public {base : Addr} {s t : CPU} (a : Invocation base s) (b : Invo
   change observations copyOne (zeroX s) = observations copyOne (zeroX t) at one
   rw [original, setup, copy, zeroLeft, one, zeroRight, seed]
 
-theorem execute_pair {base : Addr} {s t : CPU} (a : Invocation base s) (b : Invocation base t)
+theorem execute_pair_bounded {base : Addr} {s t : CPU} (a : Invocation base s) (b : Invocation base t)
     (p q : Point) (raw : PointAdd.RISCV64.pointAt s (input s).base = residues p)
     (other : PointAdd.RISCV64.pointAt t (input t).base = residues q) (same : PublicInput s t) :
     ∃ outA outB events, Replay (imagesAt base) s events outA ∧ Replay (imagesAt base) t events outB ∧
       Result s outA (reference (readLimbs s.mem (exponent s).base).value p) ∧
-      Result t outB (reference (readLimbs t.mem (exponent t).base).value q) := by
+      Result t outB (reference (readLimbs t.mem (exponent t).base).value q) ∧
+      events.length ≤ instructionBound := by
   obtain ⟨l, lt, left, lr, ll, lf, lpc, lfpc, lsp⟩ := execute_native a p raw
   obtain ⟨r, rt, right, rr, rl, rf, rpc, rfpc, rsp⟩ := execute_native b q other
   obtain ⟨start, inputs⟩ := entry_public a b same
   obtain ⟨rounds, outputs⟩ := ll.public rl inputs
-  have copied := copy_public copyOutputLayout 12 244 (boundary_checked 0).2.2.2.2.2.2.2.1
+  have copied := copy_public copyOutputLayout 12 242 (boundary_checked 0).2.2.2.2.2.2.2.1
     (lpc.trans rpc.symm)
     (by unfold source; rw [show l.reg copyOutputLayout.fromReg = r.reg copyOutputLayout.fromReg from outputs.stack.symm])
     (by unfold destination; rw [show l.reg copyOutputLayout.toReg = r.reg copyOutputLayout.toReg from outputs.output.symm])
@@ -84,6 +85,15 @@ theorem execute_pair {base : Addr} {s t : CPU} (a : Invocation base s) (b : Invo
     rw [finishEvents, finishEvents, copied, ret]
   have trace : (entryEvents s ++ lt) ++ finishEvents l = (entryEvents t ++ rt) ++ finishEvents r := by
     rw [start, rounds, ends]
-  exact ⟨returned l, returned r, _, left, trace.symm ▸ right, lr, rr⟩
+  exact ⟨returned l, returned r, _, left, trace.symm ▸ right, lr, rr, native_bound ll⟩
+
+theorem execute_pair {base : Addr} {s t : CPU} (a : Invocation base s) (b : Invocation base t)
+    (p q : Point) (raw : PointAdd.RISCV64.pointAt s (input s).base = residues p)
+    (other : PointAdd.RISCV64.pointAt t (input t).base = residues q) (same : PublicInput s t) :
+    ∃ outA outB events, Replay (imagesAt base) s events outA ∧ Replay (imagesAt base) t events outB ∧
+      Result s outA (reference (readLimbs s.mem (exponent s).base).value p) ∧
+      Result t outB (reference (readLimbs t.mem (exponent t).base).value q) := by
+  obtain ⟨l,r,ev,p₀,q₀,rl,rr,_⟩ := execute_pair_bounded a b p q raw other same
+  exact ⟨l,r,ev,p₀,q₀,rl,rr⟩
 
 end Crypto.P256.PointMul.RISCV64

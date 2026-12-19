@@ -14,9 +14,9 @@ open Crypto.X86_64 (byteView)
 open Crypto.Keccak256 (byteLength)
 
 def frame (s : Cpu) : Region := stackRegion (s.regs.get .rsp) 912
-def input (s : Cpu) : Region := ⟨s.regs.get .rdx, 96⟩
+def input (s : Cpu) : Region := ⟨s.regs.get .rdi, 96⟩
 def exponent (s : Cpu) : Region := ⟨s.regs.get .rsi, 32⟩
-def output (s : Cpu) : Region := ⟨s.regs.get .rdi, 96⟩
+def output (s : Cpu) : Region := ⟨s.regs.get .rdx, 96⟩
 def saved (s : Cpu) : Region := ⟨s.regs.get .rsp - 48#64, 48⟩
 def returnSlot (s : Cpu) : Region := ⟨s.regs.get .rsp, 8⟩
 
@@ -36,6 +36,11 @@ structure Invocation (base : Val) (a : Authority) (s : Cpu) : Prop where
   returnCanonical : canonical (s.mem.readSize .q (s.regs.get .rsp)) = true
   tableRead : Readable a (tableAt base)
   tableReadonly : ∀ p, (tableAt base).Contains p → ¬a.writable p
+  separate : (output s).Disjoint (input s)
+  separateScalar : (output s).Disjoint (exponent s)
+  inputAligned : (input s).base.toNat % 8 = 0
+  scalarAligned : (exponent s).base.toNat % 8 = 0
+  targetAligned : (output s).base.toNat % 8 = 0
   frameInput : (frame s).Disjoint (input s)
   frameExponent : (frame s).Disjoint (exponent s)
   frameOutput : (frame s).Disjoint (output s)
@@ -50,7 +55,7 @@ structure Invocation (base : Val) (a : Authority) (s : Cpu) : Prop where
   code : ∀ i, loaded ((family base).bytes i) ((family base).address i) s
   executable : ∀ i, CodeAuthority ((family base).bytes i) ((family base).address i) a
   extents : ∀ i, (codeRegion base i).Valid
-  canonicalCode : ∀ n : Nat, n ≤ 0x1548 → canonical (base + BitVec.ofNat 64 n) = true
+  canonicalCode : ∀ n : Nat, n ≤ 0x1468 → canonical (base + BitVec.ofNat 64 n) = true
 
 theorem saved_slice (s : Cpu) : saved s = regionSlice (frame s) 864 48 := by
   unfold frame

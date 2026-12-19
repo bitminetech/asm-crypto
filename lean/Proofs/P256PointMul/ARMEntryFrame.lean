@@ -22,11 +22,11 @@ def callerStack (s : State) : Region := stackRegion s.sp 928
 
 def savedRegion (s : State) : Region := regionSlice (callerStack s) 832 96
 
-def inputBuffer (s : State) : Region := ⟨s.readReg64 .x2, 96⟩
+def inputBuffer (s : State) : Region := ⟨s.readReg64 .x0, 96⟩
 
 def scalarBuffer (s : State) : Region := ⟨s.readReg64 .x1, 32⟩
 
-def outputBuffer (s : State) : Region := ⟨s.readReg64 .x0, 96⟩
+def outputBuffer (s : State) : Region := ⟨s.readReg64 .x2, 96⟩
 
 structure Invocation (base : BitVec 64) (s : State) : Prop where
   pc : s.pc = base
@@ -38,6 +38,11 @@ structure Invocation (base : BitVec 64) (s : State) : Prop where
   stackRead : Readable s.mem (callerStack s)
   stackWrite : Writable s.mem (callerStack s)
   table : Readable s.mem (constants base)
+  inputAligned : (inputBuffer s).base.toNat % 8 = 0
+  scalarAligned : (scalarBuffer s).base.toNat % 8 = 0
+  outputAligned : (outputBuffer s).base.toNat % 8 = 0
+  separate : (outputBuffer s).Disjoint (inputBuffer s)
+  separateScalar : (outputBuffer s).Disjoint (scalarBuffer s)
   stackInput : (callerStack s).Disjoint (inputBuffer s)
   stackScalar : (callerStack s).Disjoint (scalarBuffer s)
   stackOutput : (callerStack s).Disjoint (outputBuffer s)
@@ -57,7 +62,7 @@ structure Opened (base : BitVec 64) (s t : State) : Prop where
   stack : t.sp = s.sp - 384#64
   output : t.readReg64 .x19 = (outputBuffer s).base
   scalar : t.readReg64 .x20 = (scalarBuffer s).base
-  input : t.readReg64 .x2 = (inputBuffer s).base
+  input : t.readReg64 .x0 = (inputBuffer s).base
   table : t.readReg64 .x28 = (constants base).base
   memory : t.mem = frameMem s 96#64
 

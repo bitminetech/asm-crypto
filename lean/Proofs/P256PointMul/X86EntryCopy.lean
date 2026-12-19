@@ -21,25 +21,25 @@ def pointedEvents (s : Cpu) := parentTrace saveCode s ++ parentTrace enterPointe
 def copiedEvents (s : Cpu) := pointedEvents s ++ parentTrace copyInput (pointedCPU s)
 
 structure Pointers (base : Val) (s t : Cpu) : Prop where
-  output : t.regs.get .rbx = s.regs.get .rdi
+  output : t.regs.get .rbx = s.regs.get .rdx
   scalar : t.regs.get .rbp = s.regs.get .rsi
-  point : t.regs.get .rdx = s.regs.get .rdx
+  point : t.regs.get .rdi = s.regs.get .rdi
   pool : t.regs.get .r15 = (tableAt base).base
 
 private theorem pointer_effect (s : Cpu) (live : s.ms = none) :
     execute enterPointers s = {s with
-      regs := ((s.regs.set .rbx (s.regs.get .rdi)).set .rbp (s.regs.get .rsi)).set .r15 (s.rip + 0x1407#64)
+      regs := ((s.regs.set .rbx (s.regs.get .rdx)).set .rbp (s.regs.get .rsi)).set .r15 (s.rip + 0x1327#64)
       rip := s.rip + 13#64} := by
   have mov (before : Cpu) (dst src : GPR) (running : before.ms = none) :
       step (moveArgument dst src) before =
         {before with regs := before.regs.set dst (before.regs.get src), rip := before.rip + 3#64} := by
     simp [moveArgument, step_mov, running, wellFormed2, Operand.isMem,
       Cpu.readOperand, Cpu.writeOperand, Cpu.setRip, Cpu.setReg, Cpu.getReg, Value.writeView]
-  let first : Cpu := {s with regs := s.regs.set .rbx (s.regs.get .rdi), rip := s.rip + 3#64}
+  let first : Cpu := {s with regs := s.regs.set .rbx (s.regs.get .rdx), rip := s.rip + 3#64}
   let second : Cpu := {first with regs := first.regs.set .rbp (first.regs.get .rsi), rip := first.rip + 3#64}
   have lea :
-      step ⟨.lea .q .r15 {ripRel := true, disp := 0x13fa#64}, 7⟩ second =
-        {second with regs := second.regs.set .r15 (second.rip + 7#64 + 0x13fa#64), rip := second.rip + 7#64} := by
+      step ⟨.lea .q .r15 {ripRel := true, disp := 0x131a#64}, 7⟩ second =
+        {second with regs := second.regs.set .r15 (second.rip + 7#64 + 0x131a#64), rip := second.rip + 7#64} := by
     simp [step, Cpu.stopped, show second.ms = none from live, Op.lockIllegal, Cpu.setRip, Cpu.setReg,
       Ea.addr, Ea.offset, Value.writeView, Value.trunc, BitVec.add_assoc]
   simp only [enterPointers, execute, List.foldl_cons, List.foldl_nil, mov _ _ _ live]
@@ -92,8 +92,8 @@ theorem copy_initial {base : Val} {a : Authority} {s : Cpu} (c : Invocation base
   obtain ⟨prior, pc, refs, _⟩ := point_pointers c
   let t := pointedCPU s
   have src : source copyInputLayout t = input s := by
-    change (⟨t.regs.get .rdx + 0#64, 96⟩ : Region) = ⟨s.regs.get .rdx, 96⟩
-    rw [show t.regs.get .rdx = _ from refs.point, BitVec.add_zero]
+    change (⟨t.regs.get .rdi + 0#64, 96⟩ : Region) = ⟨s.regs.get .rdi, 96⟩
+    rw [show t.regs.get .rdi = _ from refs.point, BitVec.add_zero]
   have dst : destination copyInputLayout t = Crypto.HMACSHA256.regionSlice (frame s) (568 + 192) 96 :=
     congrArg (fun p => (⟨p, 96⟩ : Region)) (local_base prior.stack 192).symm
   have readable : Readable a (source copyInputLayout t) := by rw [src]; exact c.inputRead

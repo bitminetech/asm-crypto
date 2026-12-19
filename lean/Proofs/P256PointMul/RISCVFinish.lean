@@ -1,3 +1,4 @@
+import Proofs.P256PointMul.RISCVPlatform
 import Proofs.P256PointMul.RISCVRestore
 import Proofs.P256PointMul.RISCVEntryAcc
 
@@ -22,22 +23,58 @@ def stored (s : CPU) := execute copyOutput s
 def returned (s : CPU) := execute restoreCode (stored s)
 def finishEvents (s : CPU) := observations copyOutput s ++ observations restoreCode (stored s)
 
+open Crypto.X25519.Invert.RISCV64 (Op)
+
+private theorem status_kept (ops : List Op) (s : CPU)
+    (safe : ops.all (fun op => decide (op.registerTarget ≠ some 10)) = true) :
+    (execute ops s).reg 10 = s.reg 10 := by
+  induction ops generalizing s with
+  | nil => unfold execute; rfl
+  | cons op ops ih =>
+    simp only [List.all_cons, Bool.and_eq_true, decide_eq_true_eq] at safe
+    unfold execute at ih ⊢
+    exact (ih (op.step s) safe.2).trans (op.keeps_register s 10 safe.1)
+
+private theorem status_step (s : CPU) : (selectRound s).reg 10 = s.reg 10 := by
+  have kept (n : Nat) : (selectPrefix (masked s) n).reg 10 = (masked s).reg 10 := by
+    induction n with
+    | zero => rfl
+    | succ n ih =>
+      exact (status_kept select (selectPrefix (masked s) n) (by decide +kernel)).trans ih
+  exact (status_kept latch (chosen s) (by decide +kernel)).trans ((kept 12).trans
+    ((status_kept mask (examined s) (by decide +kernel)).trans (status_kept inspect s (by decide +kernel))))
+
+theorem Rounds.success {base : Addr} {s t : CPU} {n : Nat} {events} (run : Rounds base s t n events)
+    (pos : n ≠ 0) : t.reg 10 = 0 := by
+  induction run with
+  | complete => contradiction
+  | @next s m t n first rest cycle tail ih =>
+    cases n with
+    | succ => exact ih (by omega)
+    | zero =>
+      cases tail
+      obtain ⟨_, a, _, _, _, _, _, ret, _, _, eq, _⟩ := cycle.parts
+      rw [eq]
+      exact (status_step a).trans ret.success
+
 structure Result (s t : CPU) (p : Point) : Prop where
   value : PointAdd.RISCV64.pointAt t (output s).base = residues p
   stack : t.reg 2#5 = s.reg 2#5
   pc : t.pc = s.reg 1#5
   savedRegs : ∀ i : Fin 13, t.reg (frameSlot i.val).register = s.reg (frameSlot i.val).register
+  success : t.reg 10 = 0
   outside : ∀ p, ¬(frame s).Contains p → ¬(output s).Contains p → t.mem.cells p = s.mem.cells p
 
 theorem finish {base : Addr} {s savedState mid : CPU} {pre loop} (c : Invocation base s)
     (entry : EntryFrame base s savedState pre)
     (path : Replay (imagesAt base) savedState loop mid) (stayed : LoopFrame savedState mid)
     (w : Work base mid) (point : Point) (raw : accumulator mid = residues point)
-    (pc : mid.pc = base + 244#64) (target : mid.reg 9#5 = s.reg 10#5)
+    (zero : mid.reg 10 = 0)
+    (pc : mid.pc = base + 242#64) (target : mid.reg 9#5 = s.reg 12#5)
     (savedWords : ∀ i : Fin 13, savedState.mem.read64 ((saved s).base + BitVec.ofNat 64 (8 * i.val)) =
       s.reg (frameSlot i.val).register) :
     Replay (imagesAt base) mid (finishEvents mid) (returned mid) ∧ Result s (returned mid) point ∧
-      (stored mid).pc = base + 316#64 ∧ (stored mid).reg 2#5 = s.reg 2#5 - 400#64 := by
+      (stored mid).pc = base + 314#64 ∧ (stored mid).reg 2#5 = s.reg 2#5 - 400#64 := by
   let out := stored mid
   have stack := stayed.regs.stack.trans entry.stack
   have workspace := inner_slice stack
@@ -45,7 +82,7 @@ theorem finish {base : Addr} {s savedState mid : CPU} {pre loop} (c : Invocation
     change mid.reg 2#5 + 0#64 = _
     exact BitVec.add_zero _
   have dst : destination copyOutputLayout mid = output s := by
-    change (⟨mid.reg 9#5 + 0#64, 96⟩ : Region) = ⟨s.reg 10#5, 96⟩
+    change (⟨mid.reg 9#5 + 0#64, 96⟩ : Region) = ⟨s.reg 12#5, 96⟩
     rw [target, BitVec.add_zero]
   have src : source copyOutputLayout mid = pointSlot mid 0 := by
     have p : (pointSlot mid 0).base = mid.reg 2#5 := by simpa only [BitVec.add_zero] using pointSlot_base mid 0
@@ -85,7 +122,7 @@ theorem finish {base : Addr} {s savedState mid : CPU} {pre loop} (c : Invocation
     rw [copyOutput, execute_liftPoly]
     exact copy_prefix _ _ _ (by decide) readable.valid dvalid separate
   have outSP : out.reg 2#5 = s.reg 2#5 - 400#64 := (copied.registers _ (by decide)).trans stack
-  have outPC : out.pc = base + 316#64 := by
+  have outPC : out.pc = base + 314#64 := by
     have p : out.pc = mid.pc + 72#64 := copied.pc
     rw [p, pc, BitVec.add_assoc]
     rfl
@@ -137,7 +174,8 @@ theorem finish {base : Addr} {s savedState mid : CPU} {pre loop} (c : Invocation
   have close := fragment_replay (boundary_checked base).2.2.2.2.2.2.2.2 outPC (next.keeps_code w.loaded)
     (next.keeps_exec (w.executable .main)) reloading
   have abi : Restored s out (returned mid) := restore_effect s out outSP c.returnAligned known
-  refine ⟨next.append close, ⟨?_, abi.stack, abi.returns, abi.saved, ?_⟩, outPC, outSP⟩
+  refine ⟨next.append close, ⟨?_, abi.stack, abi.returns, abi.saved,
+    (status_kept restoreCode out (by decide +kernel)).trans ((copied.registers 10 (by decide)).trans zero), ?_⟩, outPC, outSP⟩
   · have addr : (destination copyOutputLayout out).base = (output s).base := by
       unfold destination
       rw [copied.registers _ (by decide)]

@@ -17,9 +17,9 @@ set_option maxRecDepth 17000
 set_option maxHeartbeats 5000000
 
 def frame (s : CPU) : Region := stackRegion (s.reg 2#5) 992
-def input (s : CPU) : Region := ⟨s.reg 12#5, 96⟩
+def input (s : CPU) : Region := ⟨s.reg 10#5, 96⟩
 def exponent (s : CPU) : Region := ⟨s.reg 11#5, 32⟩
-def output (s : CPU) : Region := ⟨s.reg 10#5, 96⟩
+def output (s : CPU) : Region := ⟨s.reg 12#5, 96⟩
 def saved (s : CPU) : Region := ⟨Crypto.Poly1305.RISCV64.savedBase s, 104⟩
 
 def codeRegion (base : Addr) (i : Image) : Region :=
@@ -40,6 +40,8 @@ structure Invocation (base : Addr) (s : CPU) : Prop where
   scalarAligned : (exponent s).base.toNat % 8 = 0
   targetAligned : (output s).base.toNat % 8 = 0
   tableAligned : (tableAt base).base.toNat % 8 = 0
+  separate : (output s).Disjoint (input s)
+  separateScalar : (output s).Disjoint (exponent s)
   frameInput : (frame s).Disjoint (input s)
   frameScalar : (frame s).Disjoint (exponent s)
   frameOutput : (frame s).Disjoint (output s)

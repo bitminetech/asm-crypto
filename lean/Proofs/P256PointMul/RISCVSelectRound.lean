@@ -44,8 +44,8 @@ def selectRoundEvents (s : CPU) : List (List Access) :=
     observations latch (chosen s)
 
 structure RoundSelection (base : Addr) (s t : CPU) (i : Fin 256) : Prop where
-  pc : t.pc = if 0 < i.val then base + 156#64 else base + 244#64
-  value : accumulator t = if (scalarValue s).testBit i.val then alternate s else accumulator s
+  pc : t.pc = if 0 < i.val then base + 156#64 else base + 242#64
+  value : accumulator t = if !(scalarValue s).testBit i.val then alternate s else accumulator s
   frame : RegisterFrame s t
   counter : t.reg 19#5 = s.reg 19#5 - 1#64
   outside : ∀ p, ¬(pointSlot s 0).Contains p → t.mem.cells p = s.mem.cells p
@@ -57,7 +57,7 @@ theorem select_round {base : Addr} {s : CPU} (w : Work base s) (scalar : WithSca
   let e := examined s
   let m := masked s
   let o := chosen s
-  let bit := (scalarValue s).testBit i.val
+  let bit := !(scalarValue s).testBit i.val
   have read := scalar.read_word i
   have probe : Inspected s e i := inspect_effect s i counter
   have mask : Masked e m := mask_effect e
@@ -71,7 +71,7 @@ theorem select_round {base : Addr} {s : CPU} (w : Work base s) (scalar : WithSca
   have stack : m.reg 2#5 = s.reg 2#5 := mask.frame.stack.trans probe.frame.stack
   have mWork := eWork.after_replay second mask.frame.stack
     (fun p _ => congrArg (fun m : Arm64.Memory => m.cells p) mask.memory)
-  have mpc : m.pc = base + 200#64 := by rw [mask.pc, epc, BitVec.add_assoc]; rfl
+  have mpc : m.pc = base + 198#64 := by rw [mask.pc, epc, BitVec.add_assoc]; rfl
   obtain ⟨third, selected⟩ := select_prefix m bit mWork mpc mask.cursor value 12 (by decide)
   have total := (first.append second).append third
   have oStack : o.reg 2#5 = s.reg 2#5 := selected.frame.stack.trans stack
@@ -85,7 +85,7 @@ theorem select_round {base : Addr} {s : CPU} (w : Work base s) (scalar : WithSca
     rw [step, mem]
   have oWork := w.after_replay total oStack (fun p tbl => oMemory p (fun hit =>
     w.apart p ⟨regionSlice_inside _ 592 96 w.readable.valid (by change 688 ≤ 880; decide) p hit, tbl⟩))
-  have opc : o.pc = base + 238#64 := by
+  have opc : o.pc = base + 236#64 := by
     change (selectPrefix m 12).pc = _
     rw [selected.pc, mpc, BitVec.add_assoc]
     rfl

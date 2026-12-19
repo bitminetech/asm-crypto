@@ -38,6 +38,7 @@ structure ScheduledResult {base : Val} (c : Call base) (out : Cpu) : Prop where
   returns : out.rip = c.cpu.mem.readSize .q (returnSlot c.cpu).base
   registers : ∀ i : Fin 6, out.regs.get (savedReg i) = c.cpu.regs.get (savedReg i)
   live : out.ms = none
+  success : out.regs.get .rax = 0
   platform : platformState out = platformState c.cpu
   frame : ∀ p, (borrowScope base c.cpu).protected p → ¬(borrowScope base c.cpu).exclusive p →
     out.mem.read p = c.cpu.mem.read p
@@ -57,7 +58,7 @@ private theorem realize {base : Val} (c : Call base) (env : c.Environment)
   rw [start] at run
   have point := point_stable (s := ideal) (t := {ideal with mem := mem}) c.invocation.outputWrite.valid rfl
     (fun p h => agreement p (.inr (.inr h)))
-  refine ⟨_, run, ⟨point.trans result.value, result.stack, result.pc, result.registers, result.live,
+  refine ⟨_, run, ⟨point.trans result.value, result.stack, result.pc, result.registers, result.live, result.success,
     path.keeps_platform, ?_⟩, path.borrowed_accesses c.permissions⟩
   intro p held excluded
   exact (agreement p held).trans (result.outside p (fun h => excluded (.inl h)) (fun h => excluded (.inr h)))

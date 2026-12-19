@@ -11,7 +11,7 @@ set_option maxRecDepth 15000
 set_option maxHeartbeats 4500000
 
 structure Masked (s t : Cpu) : Prop where
-  mask : t.regs.get .rax = if (s.regs.get .rax).getLsbD 0 then -1#64 else 0#64
+  mask : t.regs.get .rax = if !(s.regs.get .rax).getLsbD 0 then -1#64 else 0#64
   cursor : t.regs.get .rcx = 0#64
   live : t.ms = none
   memory : t.mem = s.mem
@@ -35,11 +35,10 @@ private theorem mask_low (s : Cpu) (live : s.ms = none) :
     Value.writeView, Value.trunc, BitVec.and_assoc,
     show 1#64 &&& Size.d.mask = 1#64 from rfl, show Size.d.mask &&& 1#64 = 1#64 from rfl]
 
-private theorem negate_low (s : Cpu) (live : s.ms = none) :
-    view (step negate s) = (s.regs.set .rax (-(s.regs.get .rax)), s.rip + 3#64, s.mem, none) := by
-  simp [view, negate, step_neg_reg, Live, live, Operand.locked, Cpu.readOperand, Cpu.writeOperand,
-    Cpu.getReg, Cpu.setReg, Cpu.undefBit, Cpu.setFlags, Cpu.setRip, Value.writeView_q, Crypto.HMACSHA256.X86_64.q_trunc,
-    Flags.neg, Flags.subResult]
+private theorem maskDec_low (s : Cpu) (live : s.ms = none) :
+    view (step maskDec s) = (s.regs.set .rax (s.regs.get .rax - 1#64), s.rip + 3#64, s.mem, none) := by
+  simp [view, maskDec, step, Cpu.stopped, live, Op.lockIllegal, Operand.locked, Cpu.readOperand,
+    Cpu.getReg, Cpu.writeOperand, Cpu.setReg, Cpu.setRip, Cpu.setFlags, Value.writeView, Flags.subResult]
 
 private theorem reset_low (s : Cpu) (live : s.ms = none) :
     view (step selectorReset s) = (s.regs.set .rcx 0#64, s.rip + 2#64, s.mem, none) := by
@@ -49,12 +48,12 @@ private theorem reset_low (s : Cpu) (live : s.ms = none) :
 
 theorem mask_effect (s : Cpu) (live : s.ms = none) : Masked s (execute mask s) := by
   let low := step maskLowBit s
-  let high := step negate low
+  let high := step maskDec low
   let out := step selectorReset high
   have a := mask_low s live
-  have b := negate_low low (congrArg (fun p => p.2.2.2) a)
+  have b := maskDec_low low (congrArg (fun p => p.2.2.2) a)
   have c := reset_low high (congrArg (fun p => p.2.2.2) b)
-  have regs : out.regs = (s.regs.set .rax (-(s.regs.get .rax &&& 1#64))).set .rcx 0#64 := by
+  have regs : out.regs = (s.regs.set .rax ((s.regs.get .rax &&& 1#64) - 1#64)).set .rcx 0#64 := by
     have aa : low.regs = _ := congrArg Prod.fst a
     have bb : high.regs = _ := congrArg Prod.fst b
     have cc : out.regs = _ := congrArg Prod.fst c
@@ -72,7 +71,7 @@ theorem mask_effect (s : Cpu) (live : s.ms = none) : Masked s (execute mask s) :
   refine ⟨?_, ?_, congrArg (fun p => p.2.2.2) c, memory, pc, ?_⟩
   · rw [regs]
     simp (config := {decide := true}) only [Regs.get_set_ne, Regs.get_set_same, low_value]
-    have signed (b : Bool) : -(if b then 1#64 else 0#64) = if b then -1#64 else 0#64 := by
+    have signed (b : Bool) : (if b then 1#64 else 0#64) - 1#64 = if !b then -1#64 else 0#64 := by
       cases b <;> decide +kernel
     exact signed _
 

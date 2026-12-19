@@ -1,3 +1,4 @@
+import Proofs.P256PointAdd.X86Data
 import Proofs.P256PointMul.X86EntryFrame
 
 namespace Crypto.P256.PointMul.X86_64

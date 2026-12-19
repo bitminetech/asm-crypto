@@ -9,7 +9,7 @@ set_option maxRecDepth 8000
 
 private def decrement : Op := scalar (.addi 19#5 19#5 (-1#64)) 2
 
-private def branch : Op := .core (.branchNonnegative 19#5 (-84#64))
+private def branch : Op := .core (.branchNonnegative 19#5 (-82#64))
 
 private theorem latch_shape : latch = [decrement, branch] := by decide +kernel
 
@@ -25,7 +25,7 @@ private theorem decrement_step (s : CPU) :
 
 theorem latch_effect (s : CPU) (i : Fin 256) (counter : s.reg 19#5 = BitVec.ofNat 64 i.val) :
     let t := execute latch s
-    t.pc = (if 0 < i.val then s.pc - 82#64 else s.pc + 6#64) ∧
+    t.pc = (if 0 < i.val then s.pc - 80#64 else s.pc + 6#64) ∧
     t.reg 19#5 = s.reg 19#5 - 1#64 ∧ t.mem = s.mem ∧
     ∀ r, r ≠ 19#5 → t.reg r = s.reg r := by
   rw [latch_shape]
@@ -54,15 +54,15 @@ theorem latch_effect (s : CPU) (i : Fin 256) (counter : s.reg 19#5 = BitVec.ofNa
     exact decide_eq_decide.mp (guard i)
   have stepped :
       execute [decrement, branch] s =
-        if 0 < i.val then {next with pc := next.pc + (-84#64)} else next.advance 4 := by
-    change (if 0 ≤ (next.reg 19#5).toInt then {next with pc := next.pc + (-84#64)}
+        if 0 < i.val then {next with pc := next.pc + (-82#64)} else next.advance 4 := by
+    change (if 0 ≤ (next.reg 19#5).toInt then {next with pc := next.pc + (-82#64)}
       else next.advance 4) = _
     by_cases yes : 0 < i.val
     · rw [if_pos yes, if_pos (control.mpr yes)]
     · rw [if_neg yes, if_neg (fun h => yes (control.mp h))]
   have state (t : CPU) (regs : t.regs = next.regs) (mem : t.mem = next.mem)
-      (pc : t.pc = if 0 < i.val then s.pc - 82#64 else s.pc + 6#64) :
-      t.pc = (if 0 < i.val then s.pc - 82#64 else s.pc + 6#64) ∧
+      (pc : t.pc = if 0 < i.val then s.pc - 80#64 else s.pc + 6#64) :
+      t.pc = (if 0 < i.val then s.pc - 80#64 else s.pc + 6#64) ∧
       t.reg 19#5 = s.reg 19#5 - 1#64 ∧ t.mem = s.mem ∧
       ∀ r, r ≠ 19#5 → t.reg r = s.reg r := by
     have same (r) : t.reg r = next.reg r := by simp only [Crypto.RISCV64.CPU.reg, regs]
@@ -71,9 +71,9 @@ theorem latch_effect (s : CPU) (i : Fin 256) (counter : s.reg 19#5 = BitVec.ofNa
   rw [stepped]
   by_cases more : 0 < i.val
   · rw [if_pos more]
-    refine state {next with pc := next.pc + (-84#64)} rfl rfl ?_
+    refine state {next with pc := next.pc + (-82#64)} rfl rfl ?_
     rw [if_pos more]
-    change next.pc + (-84#64) = s.pc - 82#64
+    change next.pc + (-82#64) = s.pc - 80#64
     rw [position, BitVec.add_assoc, BitVec.sub_eq_add_neg]
     rfl
   · rw [if_neg more]

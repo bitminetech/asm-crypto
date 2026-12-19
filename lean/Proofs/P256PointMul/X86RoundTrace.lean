@@ -36,18 +36,18 @@ private theorem Child.shared_double {base : Val} {a b : Authority} {s t : Cpu}
   have left := Child.double.entry pcS w.live (w.addr _ (by decide))
   have right := Child.double.entry pcT v.live (v.addr _ (by decide))
   exact ⟨left.stack.trans ((congrArg (· - 8#64) same.stack.symm).trans right.stack.symm),
-    left.first.trans (same.stack.symm.trans right.first.symm),
+    left.first.trans ((congrArg (· + 0#64) same.stack.symm).trans right.first.symm),
     left.result.trans ((congrArg (· + BitVec.ofNat 64 Child.double.outOffset) same.stack.symm).trans right.result.symm),
     left.link.trans right.link.symm⟩
 
 private theorem Child.shared_add {base : Val} {a b : Authority} {s t : Cpu}
-    (w : Work base a s) (v : Work base b t) (pcS : s.rip = base + 297#64)
-    (pcT : t.rip = base + 297#64) (same : RegisterFrame s t) :
+    (w : Work base a s) (v : Work base b t) (pcS : s.rip = base + 300#64)
+    (pcT : t.rip = base + 300#64) (same : RegisterFrame s t) :
     PointAdd.X86_64.SamePublic (Child.add.entered s) (Child.add.entered t) := by
   have left := Child.add.entry pcS w.live (w.addr _ (by decide))
   have right := Child.add.entry pcT v.live (v.addr _ (by decide))
   exact ⟨left.stack.trans ((congrArg (· - 8#64) same.stack.symm).trans right.stack.symm),
-    left.first.trans (same.stack.symm.trans right.first.symm),
+    left.first.trans ((congrArg (· + 96#64) same.stack.symm).trans right.first.symm),
     (left.second rfl).trans ((congrArg (· + 192#64) same.stack.symm).trans (right.second rfl).symm),
     left.result.trans ((congrArg (· + BitVec.ofNat 64 Child.add.outOffset) same.stack.symm).trans right.result.symm),
     left.link.trans right.link.symm⟩

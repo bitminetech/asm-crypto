@@ -52,11 +52,11 @@ theorem select_coordinates {s : Cpu} {bit : Bool} (e : SelectPrefixView s (selec
     w0, w1, w2, w3, w4, w5, w6, w7, w8, w9, w10, w11] <;> rfl
 
 theorem select_outside {base : Val} {a : Authority} {s : Cpu} {bit : Bool} (w : Work base a s)
-    (e : SelectPrefixView s (selectPrefix s 12) 12 bit) (p : Val) (outside : ¬(firstSlot s).Contains p) :
+    (e : SelectPrefixView s (selectPrefix s 12) 12 bit) (p : Val) (outside : ¬(firstSlot .double s).Contains p) :
     (selectPrefix s 12).mem.read p = s.mem.read p := by
   have access := read_slot w 568 96 (by decide)
-  have delta := caller_outside_delta (firstSlot s) access.valid p outside
-  have slotBase : (firstSlot s).base = s.regs.get .rsp := by
+  have delta := caller_outside_delta (firstSlot .double s) access.valid p outside
+  have slotBase : (firstSlot .double s).base = s.regs.get .rsp := by
     rw [firstSlot, slot]
     change s.regs.get .rsp - 568#64 + 568#64 = _
     exact BitVec.sub_add_cancel _ _

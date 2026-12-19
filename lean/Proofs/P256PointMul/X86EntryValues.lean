@@ -46,7 +46,7 @@ theorem entered_point {base : Val} {a : Authority} {s : Cpu} (c : Invocation bas
   have external p (hit : (input s).Contains p) : (pointedCPU s).mem.read p = s.mem.read p :=
     start.outside p (fun localHit => c.frameInput p ⟨localHit, hit⟩)
   have sourceVal : (source copyInputLayout (pointedCPU s)).base = (input s).base := by
-    change (pointedCPU s).regs.get .rdx + 0#64 = s.regs.get .rdx
+    change (pointedCPU s).regs.get .rdi + 0#64 = s.regs.get .rdi
     rw [p.point, BitVec.add_zero]
   have pointStart : (destination copyInputLayout (copiedCPU s)).base = keep.base :=
     (local_base after.stack 192).symm

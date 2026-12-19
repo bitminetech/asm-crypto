@@ -26,10 +26,10 @@ theorem execute_liftPoly (ops : List Crypto.Poly1305.RISCV64.Op) (s : CPU) :
 def saveCode : List Op := liftPoly (Crypto.Poly1305.RISCV64.callerEnter 288)
 def restoreCode : List Op := liftPoly (Crypto.Poly1305.RISCV64.callerLeave 288)
 def enterPointers : List Op :=
-  [scalar (.add 9 0 10) 2, scalar (.add 18 0 11) 2,
+  [scalar (.add 9 0 12) 2, scalar (.add 18 0 11) 2,
    scalar (.auipc 27 4096) 4, scalar (.addi 27 27 (-344#64)) 4]
 
-def copyInputLayout : CopyLayout := ⟨12, 2, 0, 192, 4, 2, by decide, by decide⟩
+def copyInputLayout : CopyLayout := ⟨10, 2, 0, 192, 4, 2, by decide, by decide⟩
 def copyOneLayout : CopyLayout := ⟨27, 2, 40, 32, 4, 2, by decide, by decide⟩
 def copyOutputLayout : CopyLayout := ⟨2, 9, 0, 0, 2, 4, by decide, by decide⟩
 
@@ -55,8 +55,8 @@ theorem boundary_checked (base : Addr) :
     checkFragment (imagesAt base) .main 120 copyOne = true ∧
     checkFragment (imagesAt base) .main 144 (zeroCoordinate 64) = true ∧
     checkFragment (imagesAt base) .main 152 seedIndex = true ∧
-    checkFragment (imagesAt base) .main 244 copyOutput = true ∧
-    checkFragment (imagesAt base) .main 316 restoreCode = true := by
+    checkFragment (imagesAt base) .main 242 copyOutput = true ∧
+    checkFragment (imagesAt base) .main 314 restoreCode = true := by
   change checkFragment (imagesAt 0) .main 0 saveCode = true ∧
     checkFragment (imagesAt 0) .main 28 enterPointers = true ∧
     checkFragment (imagesAt 0) .main 40 copyInput = true ∧
@@ -64,14 +64,14 @@ theorem boundary_checked (base : Addr) :
     checkFragment (imagesAt 0) .main 120 copyOne = true ∧
     checkFragment (imagesAt 0) .main 144 (zeroCoordinate 64) = true ∧
     checkFragment (imagesAt 0) .main 152 seedIndex = true ∧
-    checkFragment (imagesAt 0) .main 244 copyOutput = true ∧
-    checkFragment (imagesAt 0) .main 316 restoreCode = true
+    checkFragment (imagesAt 0) .main 242 copyOutput = true ∧
+    checkFragment (imagesAt 0) .main 314 restoreCode = true
   decide +kernel
 
 theorem enter_pointers (s : CPU) :
     let t := execute enterPointers s
-    t.reg 9#5 = s.reg 10#5 ∧ t.reg 18#5 = s.reg 11#5 ∧ t.reg 27#5 = s.pc + 0xeac#64 ∧
-      t.reg 2#5 = s.reg 2#5 ∧ t.reg 12#5 = s.reg 12#5 ∧ t.mem = s.mem ∧ t.pc = s.pc + 12#64 := by
+    t.reg 9#5 = s.reg 12#5 ∧ t.reg 18#5 = s.reg 11#5 ∧ t.reg 27#5 = s.pc + 0xeac#64 ∧
+      t.reg 2#5 = s.reg 2#5 ∧ t.reg 10#5 = s.reg 10#5 ∧ t.mem = s.mem ∧ t.pc = s.pc + 12#64 := by
   simp (config := {decide := true}) [enterPointers, execute, Op.step, scalar, Crypto.Poly1305.RISCV64.scalar,
     Crypto.AES128CTR.RISCV64.Op.step, Crypto.Poly1305.RISCV64.Op.step, Crypto.ChaCha20.RISCV64.Op.step,
     Crypto.HMACSHA256.RISCV64.Op.step, Crypto.RISCV64.Instruction.step,

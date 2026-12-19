@@ -27,7 +27,7 @@ theorem linked_trace_public {base : Addr} {s t outA outB : CPU}
   obtain ⟨_, _, _, _, startA⟩ := prepare_invocation c
   obtain ⟨_, _, _, _, startB⟩ := prepare_invocation d
   have begins : s.pc = t.pc := c.pc.trans d.pc.symm
-  have pre : observations (callerEnter 320 ++ setup) s = observations (callerEnter 320 ++ setup) t := by
+  have pre : observations (callerEnter 288 ++ setup) s = observations (callerEnter 288 ++ setup) t := by
     apply fragment_public frame_checked.1 begins
     rw [open_data, open_data, same.stack]
   have copyPC : (openFrame s).pc = (openFrame t).pc := by
@@ -41,7 +41,7 @@ theorem linked_trace_public {base : Addr} {s t outA outB : CPU}
   have localPC : (loadPoint s).pc = (loadPoint t).pc := by
     rw [startA.inCopy.pc, startB.inCopy.pc, copyPC]
   have shared : PublicFrame (loadPoint s) (loadPoint t) :=
-    ⟨localPC, startA.work.part.trans ((congrArg (· - 432#64) same.stack).trans startB.work.part.symm),
+    ⟨localPC, startA.work.part.trans ((congrArg (· - 400#64) same.stack).trans startB.work.part.symm),
       startA.work.point.trans (same.output.trans startB.work.point.symm),
       startA.work.pool.trans startB.work.pool.symm, startA.work.curve.trans startB.work.curve.symm⟩
   have arithmetic := arithmetic_trace_public shared arithmeticA arithmeticB
@@ -61,10 +61,10 @@ theorem linked_trace_public {base : Addr} {s t outA outB : CPU}
     rw [storedA.pc, storedB.pc, exitA, exitB]
   have returnStack : (storePoint outA).reg 2#5 = (storePoint outB).reg 2#5 :=
     (storedA.registers 2 (by decide)).trans ((arithmetic_stack startA.work arithmeticA).trans
-      ((congrArg (· - 432#64) same.stack).trans
+      ((congrArg (· - 400#64) same.stack).trans
         ((storedB.registers 2 (by decide)).trans (arithmetic_stack startB.work arithmeticB)).symm))
-  have tailTrace : observations (callerLeave 320) (storePoint outA) =
-      observations (callerLeave 320) (storePoint outB) := by
+  have tailTrace : observations (callerLeave 288) (storePoint outA) =
+      observations (callerLeave 288) (storePoint outB) := by
     apply fragment_public frame_checked.2.2.2 returnPC
     rw [close_data, close_data, returnStack]
   have trace : invocationTrace s outA = invocationTrace t outB := by

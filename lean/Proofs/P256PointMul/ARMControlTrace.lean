@@ -77,7 +77,7 @@ theorem latch_observes (s : State) (i : Fin 256)
 
 private theorem mask_ready {base : BitVec 64} {s : State} (w : Work base s) (scalar : WithScalar s) (i : Fin 256)
     (pc : s.pc = base + 188#64) (ix : s.readReg64 .x21 = BitVec.ofNat 64 i.val) :
-    SelectInput (masked s) ((scalarValue s).testBit i.val) := by
+    SelectInput (masked s) (!(scalarValue s).testBit i.val) := by
   have a := inspect_effect s i ix (scalar.read_word i)
   have b := mask_effect (examined s)
   have first := inspect_replay i pc (w.loaded .main) w.active ix (scalar.read_word i)
@@ -85,7 +85,7 @@ private theorem mask_ready {base : BitVec 64} {s : State} (w : Work base s) (sca
   have second := mask_replay nextPC (first.keeps_code (w.loaded .main)) (a.status.trans w.active)
   have work := w.kept (first.append second) (b.stack.trans a.stack) (b.status.trans (a.status.trans w.active))
     (fun p _ => congrArg (fun m : Arm64.Memory => m.cells p) (b.mem.trans a.memory))
-  have bit : (masked s).readReg64 .x10 = if (scalarValue s).testBit i.val then -1#64 else 0#64 := by
+  have bit : (masked s).readReg64 .x10 = if !(scalarValue s).testBit i.val then -1#64 else 0#64 := by
     rw [show (masked s).readReg64 .x10 = _ from b.mask, show ((examined s).readReg64 .x10).getLsbD 0 = _ from a.value]
     rfl
   exact select_input work _ b.cursor bit b.alternate
@@ -108,9 +108,9 @@ theorem selectRound_pair {base : BitVec 64} {s t : State} (i : Fin 256)
   have maskedSP : (masked s).sp = (masked t).sp := x.stack.trans (inspectSP.trans y.stack.symm)
   have sReady := mask_ready ws ss i ps si
   have tReady := mask_ready wt st i pt ti
-  have sSelected : SelectPrefixView (masked s) (chosen s) 12 ((scalarValue s).testBit i.val) :=
+  have sSelected : SelectPrefixView (masked s) (chosen s) 12 (!(scalarValue s).testBit i.val) :=
     selectPrefix_effect _ _ sReady 12 (by decide)
-  have tSelected : SelectPrefixView (masked t) (chosen t) 12 ((scalarValue t).testBit i.val) :=
+  have tSelected : SelectPrefixView (masked t) (chosen t) 12 (!(scalarValue t).testBit i.val) :=
     selectPrefix_effect _ _ tReady 12 (by decide)
   have lhsIndex := sSelected.index.trans (x.index.trans (a.counter.trans si))
   have rhsIndex := tSelected.index.trans (y.index.trans (b.counter.trans ti))

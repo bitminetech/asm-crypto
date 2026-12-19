@@ -138,9 +138,9 @@ theorem Returned.kept_base {base : BitVec 64} {c : Child} {s t : State}
     (w : Work base s) (h : Returned c base s t) : copiedBase t = copiedBase s :=
   h.kept_point w 192 (by decide) (by cases c <;> simp [Child.outputOffset])
 
-theorem Returned.add_kept_accumulator {base : BitVec 64} {s t : State}
-    (w : Work base s) (h : Returned .add base s t) : accumulator t = accumulator s := by
-  simpa only [accumulator, show BitVec.ofNat 64 0 = 0#64 from rfl, BitVec.add_zero] using
-    h.kept_point w 0 (by decide) (by simp [Child.outputOffset])
+theorem Returned.add_kept_alternate {base : BitVec 64} {s t : State}
+    (w : Work base s) (h : Returned .add base s t) : alternate t = alternate s := by
+  simpa only [alternate, show BitVec.ofNat 64 96 = 96#64 from rfl] using
+    h.kept_point w 96 (by decide) (by simp [Child.outputOffset])
 
 end Crypto.P256.PointMul.ARM64

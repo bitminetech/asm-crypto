@@ -936,6 +936,8 @@ RECIPES = {
     ),
     "p256-point-mul": (
         "Proofs.P256PointMulEqual",
+        "tests/runner/lean/ExpectedP256PointMul.lean",
+        "tests/runner/lean/GenerateP256PointMul.lean",
         "tests/runner/lean/P256PointMulVectors.lean",
         "tests/runner/lean/CheckP256PointMul.lean",
         "tests/runner/lean/CheckP256PointMulEthLib.lean",

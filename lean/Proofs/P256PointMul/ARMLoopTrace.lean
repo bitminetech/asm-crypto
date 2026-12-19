@@ -38,8 +38,8 @@ theorem CycleTranscript.paired {base : BitVec 64} {s t outS outT : State} {left 
   have tDouble := Child.double.prepared (base := base) (s := t) rightTrace.pc
   have dFacts : PointDouble.ARM64.SameEntry (Child.double.entered s) (Child.double.entered t) :=
     ⟨sDouble.pc.trans tDouble.pc.symm, sDouble.stack.trans (pub.stack.trans tDouble.stack.symm),
-     sDouble.first.trans (pub.stack.trans tDouble.first.symm),
-     sDouble.output.trans ((congrArg (fun v => v + 0#64) pub.stack).trans tDouble.output.symm),
+     sDouble.first.trans ((congrArg (fun v => v + 0#64) pub.stack).trans tDouble.first.symm),
+     sDouble.output.trans ((congrArg (fun v => v + 96#64) pub.stack).trans tDouble.output.symm),
      sDouble.link.trans tDouble.link.symm⟩
   have dPair := PointDouble.ARM64.transcript_public (leftTrace.work.enter_double leftTrace.pc)
     (rightTrace.work.enter_double rightTrace.pc) dFacts dTraceS dTraceT
@@ -51,9 +51,9 @@ theorem CycleTranscript.paired {base : BitVec 64} {s t outS outT : State} {left 
   have tAdd := Child.add.prepared (base := base) (s := dT) dRetT.pc
   have aFacts : PointAdd.ARM64.SameEntry (Child.add.entered dS) (Child.add.entered dT) :=
     ⟨sAdd.pc.trans tAdd.pc.symm, sAdd.stack.trans (dSP.trans tAdd.stack.symm),
-      sAdd.first.trans (dSP.trans tAdd.first.symm),
+      sAdd.first.trans ((congrArg (fun v => v + 96#64) dSP).trans tAdd.first.symm),
       (sAdd.second rfl).trans ((congrArg (fun v => v + 192#64) dSP).trans (tAdd.second rfl).symm),
-      sAdd.output.trans ((congrArg (fun v => v + 96#64) dSP).trans tAdd.output.symm),
+      sAdd.output.trans ((congrArg (fun v => v + 0#64) dSP).trans tAdd.output.symm),
       sAdd.link.trans tAdd.link.symm⟩
   have aPair := PointAdd.ARM64.transcript_public (dWorkS.enter_add dRetS.pc)
     (dWorkT.enter_add dRetT.pc) aFacts aTraceS aTraceT

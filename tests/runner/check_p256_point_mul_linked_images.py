@@ -11,6 +11,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from check_arm64_artifacts import require
+from check_p256_point_mul_callers import SITES as CALLERS, check as check_callers
 from p256_profile_images import packages
 from check_bls_fp6_neg_linked_images import region, relink
 from check_kzg_fr_mul_linked_images import elf_executable_bytes
@@ -27,12 +28,14 @@ MODELS = {
     ENTRY: "P256PointMulImage",
     "crypto_p256_point_add": "P256PointAddImage",
     "crypto_p256_point_double": "P256PointDoubleImage",
-    "crypto_p256_mod_mul": "P256ModMulImage",
-    "crypto_p256_mod_add": "ModularAddImage",
-    "crypto_p256_mod_sub": "ModularSubImage",
+    "crypto_p256_mod_mul": "Ed25519ScalarMulImage",
+    "crypto_p256_mod_add": "Ed25519ScalarAddImage",
+    "crypto_p256_mod_sub": "Secp256k1ModSubImage",
 }
 LITERAL = {"arm64": (40, 28), "x86_64": (23, b"\x4c\x8d\x3d"), "riscv64": (32, 27)}
 
+
+FETCH_SUFFIX = dict(zip(MODELS, ("1300", "6571", "1300", "1300", "1300", "0100")))
 
 def definition(source, key, kind, pattern):
     match = re.search(rf"^def {key} : {kind} := {pattern}$", source, re.MULTILINE)
@@ -45,6 +48,11 @@ def inspect(path, platform, isa, nm, expected, layout, table_bytes):
     for symbol, image in expected.items():
         entries[symbol], code = region(platform, path, isa, symbol, len(image), nm)
         require(code == image, f"{path}: {symbol} differs from the Lean image")
+        if isa == "riscv64":
+            tail = elf_executable_bytes(path, entries[symbol] + len(image), 2)
+            require(tail.hex() == FETCH_SUFFIX[symbol], f"{path}: {symbol} fetch suffix differs")
+    require(check_callers(path, platform, isa, entries[ENTRY]) == 5, "missing P-256 scalar callers")
+
     def read(address, count):
         if platform == "linux":
             return elf_executable_bytes(path, address, count)
@@ -67,6 +75,8 @@ def inspect(path, platform, isa, nm, expected, layout, table_bytes):
             require(read(address, len(table)) == table, f"{path}: {origin} literal differs")
     return {
         "entry": entries[ENTRY],
+        "callers": CALLERS[isa],
+        **({"fetch_suffix": FETCH_SUFFIX} if isa == "riscv64" else {}),
         "code_sha256": {symbol: sha256(image) for symbol, image in expected.items()},
         "calls": edges,
         "constant_sha256": [sha256(table) for table in table_bytes],
@@ -76,7 +86,7 @@ def inspect(path, platform, isa, nm, expected, layout, table_bytes):
 def check(build, nm, root, *, all_profiles=False):
     results = {}
     modulus, coefficient = constants(root)
-    tables = modulus[:72], coefficient
+    tables = modulus, coefficient
     models = {symbol: (root / f"lean/Models/{model}.lean").read_text() for symbol, model in MODELS.items()}
     schedules = {
         term.lower(): re.findall(r"⟨\.(mul|add|sub),",
@@ -100,7 +110,7 @@ def check(build, nm, root, *, all_profiles=False):
                 for kind in ("double", "add")
             ]
             site, register = LITERAL[isa]
-            layout = [(ENTRY, parent, [(site, register, modulus[:72])])]
+            layout = [(ENTRY, parent, [(site, register, modulus)])]
             for kind, callees in schedules.items():
                 image = layouts[kind]
                 sites = definition(image, "callSites", "List Nat", r"\[([0-9, ]+)\]")
@@ -113,7 +123,7 @@ def check(build, nm, root, *, all_profiles=False):
                         f"{isa}: P-256 point {kind} image layout differs")
                 layout.append((f"crypto_p256_point_{kind}",
                                [(site, f"crypto_p256_mod_{callee}", None) for site, callee in zip(sites, callees)],
-                               list(zip(literal_sites, registers, (modulus[:40], coefficient)))))
+                               list(zip(literal_sites, registers, (modulus, coefficient)))))
             for platform, target, library, archive, store, runner in packages(build, isa, all_profiles):
                 export = "_" + EXPORT if platform == "macos" else EXPORT
                 probe = Path(directory) / target
