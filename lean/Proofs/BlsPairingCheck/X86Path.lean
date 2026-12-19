@@ -17,6 +17,7 @@ open Crypto.Poly1305 (Word)
 open Crypto.Baseline (Region)
 
 open X86 Crypto.Baseline
+open Crypto.BlsFp6Mul.X86_64 (Subset)
 open Crypto.X86_64 (Event Environment ReportedAccess platformState)
 open Crypto.X86_64.Linked (LinkedReplay LinkedSchedule)
 open Crypto.BlsG2Double.X86_64 (FeatureProfile)
@@ -88,28 +89,34 @@ inductive Path (start : Cpu) (a : Authority) :
       (path : LinkedReplay (X86_64.registerFamily start.rip) a s es t) :
       Path start a s es t
   | g1 {child s t : Cpu} {es : List Event}
+      {inner : Authority} (subset : Subset inner a)
       (pc : child.rip = g1Base start.rip)
-      (path : BlsG1Affine.X86_64.Path child a s es t) :
+      (path : BlsG1Affine.X86_64.Path child inner s es t) :
       Path start a s es t
   | g2 {child s t : Cpu} {es : List Event}
+      {inner : Authority} (subset : Subset inner a)
       (pc : child.rip = g2Base start.rip)
-      (path : BlsG2Affine.X86_64.Path child a s es t) :
+      (path : BlsG2Affine.X86_64.Path child inner s es t) :
       Path start a s es t
   | miller {child s t : Cpu} {es : List Event}
+      {inner : Authority} (subset : Subset inner a)
       (pc : child.rip = millerBase start.rip)
-      (path : BlsMillerLoop.X86_64.Path child a s es t) :
+      (path : BlsMillerLoop.X86_64.Path child inner s es t) :
       Path start a s es t
   | conj {child s t : Cpu} {es : List Event}
+      {inner : Authority} (subset : Subset inner a)
       (pc : child.rip = conjBase start.rip)
-      (path : BlsFp12Conjugate.X86_64.Path child a s es t) :
+      (path : BlsFp12Conjugate.X86_64.Path child inner s es t) :
       Path start a s es t
   | mul {child s t : Cpu} {es : List Event}
+      {inner : Authority} (subset : Subset inner a)
       (pc : child.rip = mulBase start.rip)
-      (path : BlsFp12MulStandard.X86_64.Path child a s es t) :
+      (path : BlsFp12MulStandard.X86_64.Path child inner s es t) :
       Path start a s es t
   | final {child s t : Cpu} {es : List Event}
+      {inner : Authority} (subset : Subset inner a)
       (pc : child.rip = finalBase start.rip)
-      (path : BlsFinalExponentiation.X86_64.Path child a s es t) :
+      (path : BlsFinalExponentiation.X86_64.Path child inner s es t) :
       Path start a s es t
   | append {s mid t : Cpu} {xs ys : List Event}
       (front : Path start a s xs mid)
@@ -126,28 +133,34 @@ inductive ScheduledPath (start : Cpu) (a : Authority) {scope : BorrowScope} (env
       (path : LinkedSchedule (X86_64.registerFamily start.rip) a env tick s es t) :
       ScheduledPath start a env tick s es t
   | g1 {tick : Nat} {child s t : Cpu} {es : List Event}
+      {inner : Authority} (subset : Subset inner a)
       (pc : child.rip = g1Base start.rip)
-      (path : BlsG1Affine.X86_64.ScheduledPath child a env tick s es t) :
+      (path : BlsG1Affine.X86_64.ScheduledPath child inner env tick s es t) :
       ScheduledPath start a env tick s es t
   | g2 {tick : Nat} {child s t : Cpu} {es : List Event}
+      {inner : Authority} (subset : Subset inner a)
       (pc : child.rip = g2Base start.rip)
-      (path : BlsG2Affine.X86_64.ScheduledPath child a env tick s es t) :
+      (path : BlsG2Affine.X86_64.ScheduledPath child inner env tick s es t) :
       ScheduledPath start a env tick s es t
   | miller {tick : Nat} {child s t : Cpu} {es : List Event}
+      {inner : Authority} (subset : Subset inner a)
       (pc : child.rip = millerBase start.rip)
-      (path : BlsMillerLoop.X86_64.ScheduledPath child a env tick s es t) :
+      (path : BlsMillerLoop.X86_64.ScheduledPath child inner env tick s es t) :
       ScheduledPath start a env tick s es t
   | conj {tick : Nat} {child s t : Cpu} {es : List Event}
+      {inner : Authority} (subset : Subset inner a)
       (pc : child.rip = conjBase start.rip)
-      (path : BlsFp12Conjugate.X86_64.ScheduledPath child a env tick s es t) :
+      (path : BlsFp12Conjugate.X86_64.ScheduledPath child inner env tick s es t) :
       ScheduledPath start a env tick s es t
   | mul {tick : Nat} {child s t : Cpu} {es : List Event}
+      {inner : Authority} (subset : Subset inner a)
       (pc : child.rip = mulBase start.rip)
-      (path : BlsFp12MulStandard.X86_64.ScheduledPath child a env tick s es t) :
+      (path : BlsFp12MulStandard.X86_64.ScheduledPath child inner env tick s es t) :
       ScheduledPath start a env tick s es t
   | final {tick : Nat} {child s t : Cpu} {es : List Event}
+      {inner : Authority} (subset : Subset inner a)
       (pc : child.rip = finalBase start.rip)
-      (path : BlsFinalExponentiation.X86_64.ScheduledPath child a env tick s es t) :
+      (path : BlsFinalExponentiation.X86_64.ScheduledPath child inner env tick s es t) :
       ScheduledPath start a env tick s es t
   | append {tick : Nat} {s mid t : Cpu} {xs ys : List Event}
       (front : ScheduledPath start a env tick s xs mid)
@@ -156,12 +169,18 @@ inductive ScheduledPath (start : Cpu) (a : Authority) {scope : BorrowScope} (env
 
 variable {start s t : Cpu} {a : Authority} {es : List Event} {scope : BorrowScope}
 
+omit [FeatureProfile] in
+theorem sub_authority {inner : Authority} (h : ScopedAuthority scope a)
+    (sub : Subset inner a) : ScopedAuthority scope inner :=
+  ⟨fun p r => h.read p (sub.read p r),fun p w => h.write p (sub.write p w),
+   fun p x => h.exec p (sub.exec p x)⟩
+
 theorem Path.rights (p : Path start a s es t) (rights : ScopedAuthority scope a) :
     ∀ e ∈ es, CallAccess scope (ReportedAccess e.1 e.2.1 e.2.2) := by
   induction p with
   | nil => simp
   | wrapper path | register path => exact path.borrowed_accesses rights
-  | g1 _ path | g2 _ path | miller _ path | conj _ path | mul _ path | final _ path => exact path.rights rights
+  | g1 sub _ path | g2 sub _ path | miller sub _ path | conj sub _ path | mul sub _ path | final sub _ path => exact path.rights (sub_authority rights sub)
   | append _ _ first second =>
     intro e hit
     exact (List.mem_append.mp hit).elim (first e) (second e)
@@ -170,7 +189,7 @@ theorem Path.platform (p : Path start a s es t) : platformState t = platformStat
   induction p with
   | nil => rfl
   | wrapper path | register path => exact path.keeps_platform
-  | g1 _ path | g2 _ path | miller _ path | conj _ path | mul _ path | final _ path => exact path.platform
+  | g1 _ _ path | g2 _ _ path | miller _ _ path | conj _ _ path | mul _ _ path | final _ _ path => exact path.platform
   | append _ _ first second => exact second.trans first
 
 theorem Path.scheduled (p : Path start a s es t) (env : Environment scope)
@@ -186,24 +205,24 @@ theorem Path.scheduled (p : Path start a s es t) (env : Environment scope)
   | register path =>
     obtain ⟨n,h,r⟩ := path.scheduled env rights (fun _ => held.code .wrapper) tick m same
     exact ⟨n,.register h,r⟩
-  | g1 pc path =>
-    obtain ⟨n,h,r⟩ := path.scheduled env rights (held.g1 pc) tick m same
-    exact ⟨n,.g1 pc h,r⟩
-  | g2 pc path =>
-    obtain ⟨n,h,r⟩ := path.scheduled env rights (held.g2 pc) tick m same
-    exact ⟨n,.g2 pc h,r⟩
-  | miller pc path =>
-    obtain ⟨n,h,r⟩ := path.scheduled env rights (held.miller pc) tick m same
-    exact ⟨n,.miller pc h,r⟩
-  | conj pc path =>
-    obtain ⟨n,h,r⟩ := path.scheduled env rights (held.conj pc) tick m same
-    exact ⟨n,.conj pc h,r⟩
-  | mul pc path =>
-    obtain ⟨n,h,r⟩ := path.scheduled env rights (held.mul pc) tick m same
-    exact ⟨n,.mul pc h,r⟩
-  | final pc path =>
-    obtain ⟨n,h,r⟩ := path.scheduled env rights (held.final pc) tick m same
-    exact ⟨n,.final pc h,r⟩
+  | g1 sub pc path =>
+    obtain ⟨n,h,r⟩ := path.scheduled env (sub_authority rights sub) (held.g1 pc) tick m same
+    exact ⟨n,.g1 sub pc h,r⟩
+  | g2 sub pc path =>
+    obtain ⟨n,h,r⟩ := path.scheduled env (sub_authority rights sub) (held.g2 pc) tick m same
+    exact ⟨n,.g2 sub pc h,r⟩
+  | miller sub pc path =>
+    obtain ⟨n,h,r⟩ := path.scheduled env (sub_authority rights sub) (held.miller pc) tick m same
+    exact ⟨n,.miller sub pc h,r⟩
+  | conj sub pc path =>
+    obtain ⟨n,h,r⟩ := path.scheduled env (sub_authority rights sub) (held.conj pc) tick m same
+    exact ⟨n,.conj sub pc h,r⟩
+  | mul sub pc path =>
+    obtain ⟨n,h,r⟩ := path.scheduled env (sub_authority rights sub) (held.mul pc) tick m same
+    exact ⟨n,.mul sub pc h,r⟩
+  | final sub pc path =>
+    obtain ⟨n,h,r⟩ := path.scheduled env (sub_authority rights sub) (held.final pc) tick m same
+    exact ⟨n,.final sub pc h,r⟩
   | @append _ _ _ xs _ _ _ first second =>
     obtain ⟨mid,h,r⟩ := first tick m same
     obtain ⟨n,u,v⟩ := second (tick + xs.length) mid r
@@ -215,6 +234,7 @@ theorem Path.scheduled (p : Path start a s es t) (env : Environment scope)
 #print axioms ImageBorrow.conj
 #print axioms ImageBorrow.mul
 #print axioms ImageBorrow.final
+#print axioms sub_authority
 #print axioms Path.rights
 #print axioms Path.platform
 #print axioms Path.scheduled
