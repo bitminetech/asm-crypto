@@ -1,0 +1,3 @@
+import Proofs.Secp256k1Sign.ARMDrawPath
+import Proofs.Secp256k1Sign.X86DrawPath
+import Proofs.Secp256k1Sign.RISCVDrawPath
