@@ -3757,7 +3757,20 @@ FUNCTION crypto_bls_eth_fast_aggregate_verify
     LEAVE   0
 1:  lbu     t0, 0(a2)                       # no key: 1 exactly for 0xC0 then 95 zero bytes
     xori    t2, t0, 0xC0
-    TAIL_ZERO a2, 96
+    # As in G2 decompression, skip byte zero and combine bytes 1 through 7
+    # from two aligned words before checking the remaining doublewords.
+    .option push
+    .option norvc
+    lwu     t0, 0(a2)
+    srli    t0, t0, 8
+    lwu     t1, 4(a2)
+    slli    t1, t1, 24
+    or      t0, t0, t1
+    .irp i, 8, 16, 24, 32, 40, 48, 56, 64, 72, 80, 88
+    ld      t1, \i(a2)
+    or      t0, t0, t1
+    .endr
+    .option pop
     or      t0, t0, t2
     seqz    t0, t0
     sd      t0, 0(a4)
