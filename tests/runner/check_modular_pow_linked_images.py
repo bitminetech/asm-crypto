@@ -17,22 +17,13 @@ from check_x86_sha256_artifacts import archive_binding
 from check_secp256k1_mod_pow_callers import check as check_callers
 
 ROOT = Path(__file__).resolve().parents[2]
-SIZES = {"arm64": 216, "x86_64": 224, "riscv64": 194}
-SECP_SIZES = {"arm64": 244, "x86_64": 266, "riscv64": 212}
-MODEL = "lean/Models/P256ModPowImage.lean"
+SIZES = {"arm64": 244, "x86_64": 266, "riscv64": 212}
 SECP_MODEL = "lean/Models/Secp256k1ModPowImage.lean"
 SECP_MULTIPLICATION = "lean/Models/Ed25519ScalarMulImage.lean"
 
 
-def width(isa, caller):
-    return (SECP_SIZES if caller == "crypto_secp256k1_mod_pow" else SIZES)[isa]
-
-
-MULTIPLICATION = "lean/Models/P256ModMulImage.lean"
-
-
 def image_at(binary, os_name, isa, caller, callee, mul_bytes, nm, objdump):
-    entry, raw = region(os_name, binary, isa, caller, width(isa, caller), nm)
+    entry, raw = region(os_name, binary, isa, caller, SIZES[isa], nm)
     code = chunks(binary, entry, raw, isa, objdump)
     target, actual = region(os_name, binary, isa, callee, len(mul_bytes), nm)
     require(actual == mul_bytes, f"{binary}: {callee} differs from the checked image")
@@ -42,8 +33,8 @@ def image_at(binary, os_name, isa, caller, callee, mul_bytes, nm, objdump):
     if isa == "riscv64":
         elf_executable_bytes(binary, entry + len(raw), 2)
         elf_executable_bytes(binary, target + len(actual), 2)
-    if caller == "crypto_secp256k1_mod_pow":
-        require(check_callers(binary, os_name, isa, entry) == 4, f"{binary}: missing exponentiation callers")
+    count = 3 if caller == "crypto_p256_mod_pow" else 4
+    require(check_callers(binary, os_name, isa, entry, caller) == count, f"{binary}: missing exponentiation callers")
     return code, tuple(offset for offset, _ in branches), target - entry
 
 
@@ -83,7 +74,7 @@ def riscv_local_branches(obj, nm, code, entry, sites, relocs):
 def verify_object(obj, os_name, isa, caller, callee, code, sites, nm, objdump):
     section = "__text" if os_name == "macos" else ".text"
     entry, _ = BINDER.symbol(obj, nm, leaf=caller)
-    extent = width(isa, caller) + (8 if isa == "riscv64" else 0)
+    extent = SIZES[isa] + (8 if isa == "riscv64" else 0)
     raw = bytes(BINDER.object_text(objdump, obj, section))[entry:entry + extent]
     relocs = relocs_at(obj, entry, extent, section, objdump)
     expected_relocs = []
@@ -120,8 +111,7 @@ def model_source(models, curve):
 
 
 def check(build, nm, root, *, generate=None, objdump="llvm-objdump"):
-    multipliers = {family: (root / path).read_text() for family, path in
-                   (("p256", MULTIPLICATION), ("secp256k1", SECP_MULTIPLICATION))}
+    multiplier = (root / SECP_MULTIPLICATION).read_text()
     reports, models = {}, {}
     with TemporaryDirectory() as scratch:
         for isa, (namespace, _) in TARGETS.items():
@@ -139,8 +129,8 @@ def check(build, nm, root, *, generate=None, objdump="llvm-objdump"):
                         "x25519.o", "p256.o", "sha512.o", "ed25519.o",
                         "bls12381x.o" if accelerated and isa == "x86_64" else "bls12381.o",
                     )
-                    for family in (("secp256k1",) if accelerated else ("p256", "secp256k1")):
-                        mul_bytes = source_bytes(multipliers[family], namespace)
+                    for family in ("p256", "secp256k1"):
+                        mul_bytes = source_bytes(multiplier, namespace)
                         caller, callee = (f"crypto_{family}_mod_{op}" for op in ("pow", "mul"))
                         member = f"{family}.o"
                         obj = directory / member
@@ -167,13 +157,12 @@ def check(build, nm, root, *, generate=None, objdump="llvm-objdump"):
                             require(image_at(runner, os_name, isa, caller, callee, mul_bytes, nm, objdump) == actual,
                                     f"{target}: {caller} runner differs")
                             result["runner_sha256"] = BINDER.sha256(runner.read_bytes())
-                        if family == "secp256k1":
-                            result["relink_calls"] = 4
-                            if os_name != "macos":
-                                result["runner_calls"] = 4
+                        result["relink_calls"] = 3 if family == "p256" else 4
+                        if os_name != "macos":
+                            result["runner_calls"] = result["relink_calls"]
                         reports.setdefault(target, {})[caller] = result
-    require((root / MODEL).read_text() == model_source(models["p256"], "P256"),
-            "P-256 exponentiation image differs from Lean")
+    require(models["p256"] == models["secp256k1"],
+            "P-256 must match the shared exponentiation instructions, calls and multiplier offset")
     expected = model_source(models["secp256k1"], "Secp256k1")
     if generate is not None:
         generate.write_text(expected, encoding="utf-8")

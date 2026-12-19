@@ -24,7 +24,12 @@ def fieldMemory (op : FieldOp) (s : CPU) : Memory :=
   | .mul => savedMemory s
   | .add | .sub => s.mem
 
-def fieldRun (op : FieldOp) (s : CPU) : CPU := Crypto.P256.ModAdd.RISCV64.execute (fieldCode op) s
+def coreCode : FieldOp → List Crypto.AES128CTR.RISCV64.Op
+  | .mul => Crypto.P256.ModMul.RISCV64.program.map Crypto.AES128CTR.RISCV64.Op.core
+  | .add => Crypto.P256.ModAdd.RISCV64.code
+  | .sub => Crypto.P256.ModSub.RISCV64.code
+
+def fieldRun (op : FieldOp) (s : CPU) : CPU := Crypto.P256.ModAdd.RISCV64.execute (coreCode op) s
 
 structure Operands (op : FieldOp) (s : CPU) : Prop where
   left : (fieldRead s 11).value < (fieldRead s 13).value
@@ -66,7 +71,7 @@ private theorem decode_limbs (w : Words) : ofLE (toLE 32 w.value) = w.value := b
   exact Nat.mod_eq_of_lt w.value_lt
 
 private theorem untouched (op : FieldOp) (s : CPU) (r : Reg)
-    (test : (fieldCode op).all (fun i => !(i.registerTarget == some r)) = true) : (fieldRun op s).reg r = s.reg r := by
+    (test : (coreCode op).all (fun i => !(i.registerTarget == some r)) = true) : (fieldRun op s).reg r = s.reg r := by
   apply Crypto.AES128CTR.RISCV64.run_keeps_register
   intro instruction member touches
   have known := List.all_eq_true.mp test instruction member

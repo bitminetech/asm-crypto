@@ -838,6 +838,8 @@ RECIPES = {
     ),
     "p256-mod-pow": (
         "Proofs.P256ModPowEqual",
+        "tests/runner/lean/ExpectedP256ModPow.lean",
+        "tests/runner/lean/P256ModPowRecords.lean",
         "tests/runner/lean/P256ModPowVectors.lean",
         "tests/runner/lean/CheckP256ModPow.lean",
     ),

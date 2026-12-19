@@ -3,6 +3,7 @@ import Proofs.P256PointLoad.OtherParsing
 
 namespace Crypto.P256.PointLoad.X86_64
 
+open Crypto.Ed25519.ScalarMul.X86_64 (reordered)
 open X86
 open Crypto.X86_64 (byteView)
 
@@ -38,21 +39,22 @@ theorem child_public (i : Fin 9) {base : Val} {s t : Cpu} (same : PublicAddresse
     (pa : s.rip = base + BitVec.ofNat 64 (argumentOffset i))
     (pb : t.rip = base + BitVec.ofNat 64 (argumentOffset i))
     (target : canonical (base + BitVec.ofNat 64 (targetOffset i)) = true) :
-    Crypto.P256.ModMul.X86_64.PublicPointers (entered i s) (entered i t) := by
+    Crypto.P256.ModMul.X86_64.PublicPointers (reordered (entered i s)) (reordered (entered i t)) := by
   have left := enter_call_effect i base s activeA pa target
   have right := enter_call_effect i base t activeB pb target
   refine ⟨?_, left.target.trans ((argument_public same _).trans right.target.symm),
     left.left.trans ((argument_public same _).trans right.left.symm),
     left.right.trans ((argument_public same _).trans right.right.symm),
     left.constants.trans (same.constants.trans right.constants.symm)⟩
+  change (entered i s).regs.get .rsp = (entered i t).regs.get .rsp
   rw [left.stack, right.stack, same.stack]
 
 theorem child_public_leaf {s t : Cpu} (pc : s.rip = t.rip)
-    (same : Crypto.P256.ModMul.X86_64.PublicPointers s t) :
-    Crypto.AES128CTR.X86_64.PublicRegisters Crypto.P256.ModAdd.X86_64.addressRegisters s t := by
+    (same : Crypto.P256.ModMul.X86_64.PublicPointers (reordered s) (reordered t)) :
+    Crypto.AES128CTR.X86_64.PublicRegisters Crypto.Ed25519.ScalarAdd.X86_64.addressRegisters s t := by
   refine ⟨pc, ?_⟩
   intro r member
-  simp only [Crypto.P256.ModAdd.X86_64.addressRegisters, List.mem_cons, List.not_mem_nil, or_false] at member
+  simp only [Crypto.Ed25519.ScalarAdd.X86_64.addressRegisters, List.mem_cons, List.not_mem_nil, or_false] at member
   rcases member with rfl | rfl | rfl | rfl | rfl
   exacts [same.result, same.left, same.right, same.table, same.stack]
 

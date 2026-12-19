@@ -24,17 +24,19 @@
  * Frame: rbx, rbp, r12-r15, then bytes of locals at rsp. bytes is 8 more
  * than a multiple of 16, so rsp is 16-byte aligned at each call.
  */
-.macro ENTER bytes
+.macro ENTER bytes, compact=0
     push    %rbx
     UNWIND_PUSH %rbx
     push    %rbp
     UNWIND_PUSH %rbp
+    .if !\compact
     push    %r12
     UNWIND_PUSH %r12
     push    %r13
     UNWIND_PUSH %r13
     push    %r14
     UNWIND_PUSH %r14
+    .endif
     push    %r15
     UNWIND_PUSH %r15
     sub     $\bytes, %rsp
@@ -42,18 +44,20 @@
     UNWIND_END_PROLOGUE
 .endm
 
-.macro LEAVE bytes
+.macro LEAVE bytes, compact=0
     UNWIND_BEGIN_EPILOGUE
     add     $\bytes, %rsp
     UNWIND_FREE \bytes
     pop     %r15
     UNWIND_POP %r15
+    .if !\compact
     pop     %r14
     UNWIND_POP %r14
     pop     %r13
     UNWIND_POP %r13
     pop     %r12
     UNWIND_POP %r12
+    .endif
     pop     %rbp
     UNWIND_POP %rbp
     pop     %rbx
@@ -64,12 +68,12 @@
 
 /* ---------------------------------------------------------------- Macros */
 
-/* fn(rsp + d, rsp + a, rsp + b, modulus record m). */
+/* fn(rsp + a, rsp + b, modulus record m, rsp + d). */
 .macro OP fn, d, a, b, m
-    lea     \d(%rsp), %rdi
-    lea     \a(%rsp), %rsi
-    lea     \b(%rsp), %rdx
-    mov     \m, %rcx
+    lea     \a(%rsp), %rdi
+    lea     \b(%rsp), %rsi
+    mov     \m, %rdx
+    lea     \d(%rsp), %rcx
     call    \fn
 .endm
 
@@ -77,28 +81,37 @@
     OP      crypto_p256_mod_mul, \d, \a, \b, \m
 .endm
 
+/* Use dead input slots for intermediate results so both operands stay read-only. */
 .macro FADD d, a, b, m=%r15
-    OP      crypto_p256_mod_add, \d, \a, \b, \m
+    lea     \a(%rsp), %rdi
+    lea     \b(%rsp), %rsi
+    mov     \m, %rdx
+    lea     \d(%rsp), %rcx
+    call    crypto_p256_mod_add
 .endm
 
 .macro FSUB d, a, b, m=%r15
-    OP      crypto_p256_mod_sub, \d, \a, \b, \m
+    lea     \a(%rsp), %rdi
+    lea     \b(%rsp), %rsi
+    mov     \m, %rdx
+    lea     \d(%rsp), %rcx
+    call    crypto_p256_mod_sub
 .endm
 
 /* rsp + d = b * (rsp + a) mod p, with b in Montgomery form at r14. */
 .macro FMULB d, a
-    lea     \d(%rsp), %rdi
-    mov     %r14, %rsi
-    lea     \a(%rsp), %rdx
-    mov     %r15, %rcx
+    mov     %r14, %rdi
+    lea     \a(%rsp), %rsi
+    mov     %r15, %rdx
+    lea     \d(%rsp), %rcx
     call    crypto_p256_mod_mul
 .endm
 
-/* Copy 32 bytes from soff(src) to doff(dst). Uses rax. */
-.macro COPY dst, doff, src, soff
+/* Copy 32 bytes from soff(src) to doff(dst). Defaults to rax. */
+.macro COPY dst, doff, src, soff, tmp=%rax
     .irp i, 0, 8, 16, 24
-    mov     \soff+\i(\src), %rax
-    mov     %rax, \doff+\i(\dst)
+    mov     \soff+\i(\src), \tmp
+    mov     \tmp, \doff+\i(\dst)
     .endr
 .endm
 
@@ -238,12 +251,12 @@ FUNCTION crypto_p256_public_key
     jz      9f
     STORE_LIMBS %rsp, K_D
     LOAD_G  K_G
-    lea     K_Q(%rsp), %rdi
+    lea     K_G(%rsp), %rdi
     lea     K_D(%rsp), %rsi
-    lea     K_G(%rsp), %rdx
+    lea     K_Q(%rsp), %rdx
     call    crypto_p256_point_mul
-    lea     K_XY(%rsp), %rdi
-    lea     K_Q(%rsp), %rsi
+    lea     K_Q(%rsp), %rdi
+    lea     K_XY(%rsp), %rsi
     call    crypto_p256_point_affine
     movb    $4, (%rbp)                      /* 0x04, x, y */
     LOAD_LIMBS %rsp, K_XY
@@ -292,12 +305,12 @@ FUNCTION crypto_p256_ecdh
     mov     $CRYPTO_INVALID_PRIVATE_KEY, %eax
     jz      9f
     STORE_LIMBS %rsp, E_D
-    lea     E_P(%rsp), %rdi
+    lea     E_Q(%rsp), %rdi
     lea     E_D(%rsp), %rsi
-    lea     E_Q(%rsp), %rdx
+    lea     E_P(%rsp), %rdx
     call    crypto_p256_point_mul
-    lea     E_XY(%rsp), %rdi
-    lea     E_P(%rsp), %rsi
+    lea     E_P(%rsp), %rdi
+    lea     E_XY(%rsp), %rsi
     call    crypto_p256_point_affine
     LOAD_LIMBS %rsp, E_XY
     STORE_BE %rbp
@@ -392,12 +405,12 @@ FUNCTION crypto_p256_sign
     BELOW   %r15
     jae     8f
     STORE_LIMBS %rsp, S_K
-    lea     S_R(%rsp), %rdi
+    lea     S_G(%rsp), %rdi
     lea     S_K(%rsp), %rsi
-    lea     S_G(%rsp), %rdx
+    lea     S_R(%rsp), %rdx
     call    crypto_p256_point_mul
-    lea     S_XY(%rsp), %rdi
-    lea     S_R(%rsp), %rsi
+    lea     S_R(%rsp), %rdi
+    lea     S_XY(%rsp), %rsi
     call    crypto_p256_point_affine
     LOAD_LIMBS %rsp, S_XY                   /* r = x mod n */
     REDUCE_N %r15
@@ -405,17 +418,17 @@ FUNCTION crypto_p256_sign
     STORE_LIMBS %rsp, S_RR
     FMUL    S_T1, S_RR, S_R2                /* s = k^-1 (z + r d) mod n, Montgomery form */
     FMUL    S_T2, S_D, S_R2
-    FMUL    S_T1, S_T1, S_T2
+    FMUL    S_S, S_T1, S_T2
     FMUL    S_T2, S_Z, S_R2
-    FADD    S_T1, S_T1, S_T2
+    FADD    S_T1, S_S, S_T2
     FMUL    S_T2, S_K, S_R2
-    lea     S_T3(%rsp), %rdi
-    lea     S_T2(%rsp), %rsi
-    lea     327f(%rip), %rdx
-    mov     %r15, %rcx
+    lea     S_T2(%rsp), %rdi
+    lea     327f(%rip), %rsi
+    mov     %r15, %rdx
+    lea     S_T3(%rsp), %rcx
     call    crypto_p256_mod_pow
-    FMUL    S_T1, S_T3, S_T1
-    FMUL    S_S, S_T1, S_ONE
+    FMUL    S_T2, S_T3, S_T1
+    FMUL    S_S, S_T2, S_ONE
     LOAD_LIMBS %rsp, S_S
     IF_ZERO 8f
     STORE_BE %r14, 32
@@ -485,31 +498,31 @@ FUNCTION crypto_p256_verify
     COPY    %rsp, V_R2, %r15, CRYPTO_P256_MOD_R2
     LOAD_G  V_G
     FMUL    V_T, V_S, V_R2
-    lea     V_W(%rsp), %rdi
-    lea     V_T(%rsp), %rsi
-    lea     327f(%rip), %rdx
-    mov     %r15, %rcx
+    lea     V_T(%rsp), %rdi
+    lea     327f(%rip), %rsi
+    mov     %r15, %rdx
+    lea     V_W(%rsp), %rcx
     call    crypto_p256_mod_pow
     FMUL    V_T, V_Z, V_R2
-    FMUL    V_U1, V_T, V_W
-    FMUL    V_U1, V_U1, V_ONE
+    FMUL    V_S, V_T, V_W
+    FMUL    V_U1, V_S, V_ONE
     FMUL    V_T, V_RR, V_R2
-    FMUL    V_U2, V_T, V_W
-    FMUL    V_U2, V_U2, V_ONE
-    lea     V_A(%rsp), %rdi
+    FMUL    V_S, V_T, V_W
+    FMUL    V_U2, V_S, V_ONE
+    lea     V_G(%rsp), %rdi
     lea     V_U1(%rsp), %rsi
-    lea     V_G(%rsp), %rdx
+    lea     V_A(%rsp), %rdx
     call    crypto_p256_point_mul
-    lea     V_B(%rsp), %rdi
+    lea     V_P(%rsp), %rdi
     lea     V_U2(%rsp), %rsi
-    lea     V_P(%rsp), %rdx
-    call    crypto_p256_point_mul
-    lea     V_C(%rsp), %rdi
-    lea     V_A(%rsp), %rsi
     lea     V_B(%rsp), %rdx
+    call    crypto_p256_point_mul
+    lea     V_A(%rsp), %rdi
+    lea     V_B(%rsp), %rsi
+    lea     V_C(%rsp), %rdx
     call    crypto_p256_point_add
-    lea     V_XY(%rsp), %rdi
-    lea     V_C(%rsp), %rsi
+    lea     V_C(%rsp), %rdi
+    lea     V_XY(%rsp), %rsi
     call    crypto_p256_point_affine
     LOAD_LIMBS %rsp, V_XY
     REDUCE_N %r15
@@ -558,47 +571,47 @@ LOCAL_FUNCTION crypto_p256_point_load
     mov     $CRYPTO_INVALID_PUBLIC_KEY, %eax
     jae     9f
     STORE_LIMBS %rsp, L_Y
-    mov     %rbx, %rdi                      /* X, Y in Montgomery form */
-    lea     L_X(%rsp), %rsi
-    lea     CRYPTO_P256_MOD_R2(%r15), %rdx
-    mov     %r15, %rcx
+    lea     L_X(%rsp), %rdi
+    lea     CRYPTO_P256_MOD_R2(%r15), %rsi
+    mov     %r15, %rdx
+    mov     %rbx, %rcx                      /* X, Y in Montgomery form */
     call    crypto_p256_mod_mul
-    lea     32(%rbx), %rdi
-    lea     L_Y(%rsp), %rsi
-    lea     CRYPTO_P256_MOD_R2(%r15), %rdx
-    mov     %r15, %rcx
+    lea     L_Y(%rsp), %rdi
+    lea     CRYPTO_P256_MOD_R2(%r15), %rsi
+    mov     %r15, %rdx
+    lea     32(%rbx), %rcx
     call    crypto_p256_mod_mul
     COPY    %rbx, 64, %r15, CRYPTO_P256_MOD_ONE
-    lea     L_RHS(%rsp), %rdi               /* x^3 - 3x + b */
+    mov     %rbx, %rdi
     mov     %rbx, %rsi
-    mov     %rbx, %rdx
-    mov     %r15, %rcx
+    mov     %r15, %rdx
+    lea     L_RHS(%rsp), %rcx               /* x^3 - 3x + b */
     call    crypto_p256_mod_mul
-    lea     L_X(%rsp), %rdi
-    lea     L_RHS(%rsp), %rsi
-    mov     %rbx, %rdx
-    mov     %r15, %rcx
+    lea     L_RHS(%rsp), %rdi
+    mov     %rbx, %rsi
+    mov     %r15, %rdx
+    lea     L_X(%rsp), %rcx
     call    crypto_p256_mod_mul
+    mov     %rbx, %rdi
+    mov     %rbx, %rsi
+    mov     %r15, %rdx
+    lea     L_T(%rsp), %rcx
+    call    crypto_p256_mod_add
     lea     L_T(%rsp), %rdi
     mov     %rbx, %rsi
-    mov     %rbx, %rdx
-    mov     %r15, %rcx
-    call    crypto_p256_mod_add
-    lea     L_Y(%rsp), %rdi
-    lea     L_T(%rsp), %rsi
-    mov     %rbx, %rdx
-    mov     %r15, %rcx
+    mov     %r15, %rdx
+    lea     L_Y(%rsp), %rcx
     call    crypto_p256_mod_add
     FSUB    L_RHS, L_X, L_Y
-    lea     L_X(%rsp), %rdi
-    lea     L_RHS(%rsp), %rsi
-    lea     323f(%rip), %rdx
-    mov     %r15, %rcx
+    lea     L_RHS(%rsp), %rdi
+    lea     323f(%rip), %rsi
+    mov     %r15, %rdx
+    lea     L_X(%rsp), %rcx
     call    crypto_p256_mod_add
-    lea     L_T(%rsp), %rdi                 /* y^2 */
+    lea     32(%rbx), %rdi
     lea     32(%rbx), %rsi
-    lea     32(%rbx), %rdx
-    mov     %r15, %rcx
+    mov     %r15, %rdx
+    lea     L_T(%rsp), %rcx                 /* y^2 */
     call    crypto_p256_mod_mul
     LOAD_LIMBS %rsp, L_T
     xor     L_X(%rsp), %r8
@@ -620,28 +633,28 @@ END_FUNCTION crypto_p256_point_load
 .set M_FRAME, 296
 
 /*
- * crypto_p256_point_mul(point, scalar, base): point = scalar * base.
- * scalar: 4 limbs. For each bit from 255 down: R = 2R, T = R + base, and R
- * takes T where the bit is 1, through a mask. rbx point, rbp scalar, r12 bit.
+ * crypto_p256_point_mul(base, scalar, point) -> status: point = scalar * base.
+ * scalar: 4 limbs. For each bit from 255 down: T = 2R, R = T + base, and R
+ * takes T where the bit is 0, through a mask. rbx point, rbp scalar, r12 bit.
  */
 LOCAL_FUNCTION crypto_p256_point_mul
     ENTER   M_FRAME
-    mov     %rdi, %rbx
+    mov     %rdx, %rbx
     mov     %rsi, %rbp
     lea     320f(%rip), %r15
-    COPY    %rsp, M_P, %rdx, 0
-    COPY    %rsp, M_P+32, %rdx, 32
-    COPY    %rsp, M_P+64, %rdx, 64
+    COPY    %rsp, M_P, %rdi, 0
+    COPY    %rsp, M_P+32, %rdi, 32
+    COPY    %rsp, M_P+64, %rdi, 64
     SET_ZERO M_R                            /* R = (0 : 1 : 0), the point at infinity */
     COPY    %rsp, M_R+32, %r15, CRYPTO_P256_MOD_ONE
     SET_ZERO M_R+64
     mov     $255, %r12d
-1:  mov     %rsp, %rdi
-    mov     %rsp, %rsi
+1:  lea     M_R(%rsp), %rdi
+    lea     M_T(%rsp), %rsi
     call    crypto_p256_point_double
     lea     M_T(%rsp), %rdi
-    mov     %rsp, %rsi
-    lea     M_P(%rsp), %rdx
+    lea     (M_P-M_T)(%rdi), %rsi
+    lea     M_R(%rsp), %rdx
     call    crypto_p256_point_add
     mov     %r12, %rax
     shr     $6, %rax
@@ -649,7 +662,7 @@ LOCAL_FUNCTION crypto_p256_point_mul
     mov     %r12d, %ecx
     shr     %cl, %rax
     and     $1, %eax
-    neg     %rax
+    dec     %rax
     xor     %ecx, %ecx
 2:  mov     (%rsp,%rcx,8), %rdx
     mov     M_T(%rsp,%rcx,8), %rsi
@@ -665,6 +678,7 @@ LOCAL_FUNCTION crypto_p256_point_mul
     COPY    %rbx, 0, %rsp, M_R
     COPY    %rbx, 32, %rsp, M_R+32
     COPY    %rbx, 64, %rsp, M_R+64
+    xor     %eax, %eax
     LEAVE   M_FRAME
 END_FUNCTION crypto_p256_point_mul
 
@@ -685,67 +699,67 @@ END_FUNCTION crypto_p256_point_mul
 .set A_FRAME, 456
 
 /*
- * crypto_p256_point_add(point, first, second): point = first + second,
- * Renes-Costello-Batina algorithm 4 (a = -3). Any of the three may be the
- * same. rbx point, r14 b, r15 p record.
+ * crypto_p256_point_add(first, second, point) -> status: point = first + second,
+ * Renes-Costello-Batina algorithm 4 with a = -3. The result is
+ * disjoint from both inputs. rbx point, r14 b, r15 p record.
  */
 LOCAL_FUNCTION crypto_p256_point_add
     ENTER   A_FRAME
-    mov     %rdi, %rbx
+    mov     %rdx, %rbx
     lea     320f(%rip), %r15
     lea     323f(%rip), %r14
-    COPY    %rsp, A_X1, %rsi, 0
-    COPY    %rsp, A_Y1, %rsi, 32
-    COPY    %rsp, A_Z1, %rsi, 64
-    COPY    %rsp, A_X2, %rdx, 0
-    COPY    %rsp, A_Y2, %rdx, 32
-    COPY    %rsp, A_Z2, %rdx, 64
+    COPY    %rsp, A_X1, %rdi, 0, %rcx
+    COPY    %rsp, A_Y1, %rdi, 32, %rcx
+    COPY    %rsp, A_Z1, %rdi, 64, %rcx
+    COPY    %rsp, A_X2, %rsi, 0, %rcx
+    COPY    %rsp, A_Y2, %rsi, 32, %rcx
+    COPY    %rsp, A_Z2, %rsi, 64, %rcx
     FMUL    A_T0, A_X1, A_X2                /* 1 */
     FMUL    A_T1, A_Y1, A_Y2                /* 2 */
     FMUL    A_T2, A_Z1, A_Z2                /* 3 */
     FADD    A_T3, A_X1, A_Y1                /* 4 */
     FADD    A_T4, A_X2, A_Y2                /* 5 */
-    FMUL    A_T3, A_T3, A_T4                /* 6 */
-    FADD    A_T4, A_T0, A_T1                /* 7 */
-    FSUB    A_T3, A_T3, A_T4                /* 8 */
-    FADD    A_T4, A_Y1, A_Z1                /* 9 */
-    FADD    A_X3, A_Y2, A_Z2                /* 10 */
-    FMUL    A_T4, A_T4, A_X3                /* 11 */
-    FADD    A_X3, A_T1, A_T2                /* 12 */
-    FSUB    A_T4, A_T4, A_X3                /* 13 */
-    FADD    A_X3, A_X1, A_Z1                /* 14 */
-    FADD    A_Y3, A_X2, A_Z2                /* 15 */
-    FMUL    A_X3, A_X3, A_Y3                /* 16 */
-    FADD    A_Y3, A_T0, A_T2                /* 17 */
-    FSUB    A_Y3, A_X3, A_Y3                /* 18 */
-    FMULB   A_Z3, A_T2                      /* 19 */
-    FSUB    A_X3, A_Y3, A_Z3                /* 20 */
-    FADD    A_Z3, A_X3, A_X3                /* 21 */
-    FADD    A_X3, A_X3, A_Z3                /* 22 */
-    FSUB    A_Z3, A_T1, A_X3                /* 23 */
-    FADD    A_X3, A_T1, A_X3                /* 24 */
-    FMULB   A_Y3, A_Y3                      /* 25 */
-    FADD    A_T1, A_T2, A_T2                /* 26 */
-    FADD    A_T2, A_T1, A_T2                /* 27 */
-    FSUB    A_Y3, A_Y3, A_T2                /* 28 */
-    FSUB    A_Y3, A_Y3, A_T0                /* 29 */
-    FADD    A_T1, A_Y3, A_Y3                /* 30 */
-    FADD    A_Y3, A_T1, A_Y3                /* 31 */
+    FMUL    A_X3, A_T3, A_T4                /* 6 */
+    FADD    A_T3, A_T0, A_T1                /* 7 */
+    FSUB    A_T4, A_X3, A_T3                /* 8 */
+    FADD    A_T3, A_Y1, A_Z1                /* 9 */
+    FADD    A_Y1, A_Y2, A_Z2                /* 10 */
+    FMUL    A_Y2, A_T3, A_Y1                /* 11 */
+    FADD    A_Y1, A_T1, A_T2                /* 12 */
+    FSUB    A_T3, A_Y2, A_Y1                /* 13 */
+    FADD    A_Y1, A_X1, A_Z1                /* 14 */
+    FADD    A_X1, A_X2, A_Z2                /* 15 */
+    FMUL    A_Z1, A_Y1, A_X1                /* 16 */
+    FADD    A_X1, A_T0, A_T2                /* 17 */
+    FSUB    A_Y1, A_Z1, A_X1                /* 18 */
+    FMULB   A_X1, A_T2                      /* 19 */
+    FSUB    A_Z1, A_Y1, A_X1                /* 20 */
+    FADD    A_X1, A_Z1, A_Z1                /* 21 */
+    FADD    A_X2, A_Z1, A_X1                /* 22 */
+    FSUB    A_X1, A_T1, A_X2                /* 23 */
+    FADD    A_Z1, A_T1, A_X2                /* 24 */
+    FMULB   A_T1, A_Y1                      /* 25 */
+    FADD    A_Y1, A_T2, A_T2                /* 26 */
+    FADD    A_X2, A_Y1, A_T2                /* 27 */
+    FSUB    A_T2, A_T1, A_X2                /* 28 */
+    FSUB    A_T1, A_T2, A_T0                /* 29 */
+    FADD    A_T2, A_T1, A_T1                /* 30 */
+    FADD    A_Y1, A_T2, A_T1                /* 31 */
     FADD    A_T1, A_T0, A_T0                /* 32 */
-    FADD    A_T0, A_T1, A_T0                /* 33 */
-    FSUB    A_T0, A_T0, A_T2                /* 34 */
-    FMUL    A_T1, A_T4, A_Y3                /* 35 */
-    FMUL    A_T2, A_T0, A_Y3                /* 36 */
-    FMUL    A_Y3, A_X3, A_Z3                /* 37 */
-    FADD    A_Y3, A_Y3, A_T2                /* 38 */
-    FMUL    A_X3, A_T3, A_X3                /* 39 */
-    FSUB    A_X3, A_X3, A_T1                /* 40 */
-    FMUL    A_Z3, A_T4, A_Z3                /* 41 */
-    FMUL    A_T1, A_T3, A_T0                /* 42 */
-    FADD    A_Z3, A_Z3, A_T1                /* 43 */
-    COPY    %rbx, 0, %rsp, A_X3
-    COPY    %rbx, 32, %rsp, A_Y3
-    COPY    %rbx, 64, %rsp, A_Z3
+    FADD    A_T2, A_T1, A_T0                /* 33 */
+    FSUB    A_Y2, A_T2, A_X2                /* 34 */
+    FMUL    A_T2, A_T3, A_Y1                /* 35 */
+    FMUL    A_T0, A_Y2, A_Y1                /* 36 */
+    FMUL    A_Y1, A_Z1, A_X1                /* 37 */
+    FADD    A_T1, A_Y1, A_T0                /* 38 */
+    FMUL    A_Y1, A_T4, A_Z1                /* 39 */
+    FSUB    A_T0, A_Y1, A_T2                /* 40 */
+    FMUL    A_Y1, A_T3, A_X1                /* 41 */
+    FMUL    A_X1, A_T4, A_Y2                /* 42 */
+    FADD    A_T2, A_Y1, A_X1                /* 43 */
+    COPY    %rbx, 0, %rsp, A_T0, %rcx
+    COPY    %rbx, 32, %rsp, A_T1, %rcx
+    COPY    %rbx, 64, %rsp, A_T2, %rcx
     LEAVE   A_FRAME
 END_FUNCTION crypto_p256_point_add
 
@@ -755,125 +769,120 @@ END_FUNCTION crypto_p256_point_add
 .set D_T0, 96
 .set D_T1, 128
 .set D_T2, 160
-.set D_T3, 192
-.set D_X3, 224
-.set D_Y3, 256
-.set D_Z3, 288
-.set D_FRAME, 328
+.set D_X3, 192
+.set D_Y3, 224
+.set D_Z3, 256
+.set D_FRAME, 296
 
 /*
- * crypto_p256_point_double(point, base): point = 2 * base,
- * Renes-Costello-Batina algorithm 6 (a = -3). point may be base.
+ * crypto_p256_point_double(base, point) -> status: point = 2 * base,
+ * Renes-Costello-Batina algorithm 6 with a = -3. The output is disjoint from base.
  * rbx point, r14 b, r15 p record.
  */
 LOCAL_FUNCTION crypto_p256_point_double
     ENTER   D_FRAME
-    mov     %rdi, %rbx
+    mov     %rsi, %rbx
     lea     320f(%rip), %r15
     lea     323f(%rip), %r14
-    COPY    %rsp, D_X, %rsi, 0
-    COPY    %rsp, D_Y, %rsi, 32
-    COPY    %rsp, D_Z, %rsi, 64
-    FMUL    D_T0, D_X, D_X                  /* 1 */
-    FMUL    D_T1, D_Y, D_Y                  /* 2 */
-    FMUL    D_T2, D_Z, D_Z                  /* 3 */
-    FMUL    D_T3, D_X, D_Y                  /* 4 */
-    FADD    D_T3, D_T3, D_T3                /* 5 */
-    FMUL    D_Z3, D_X, D_Z                  /* 6 */
-    FADD    D_Z3, D_Z3, D_Z3                /* 7 */
-    FMULB   D_Y3, D_T2                      /* 8 */
-    FSUB    D_Y3, D_Y3, D_Z3                /* 9 */
-    FADD    D_X3, D_Y3, D_Y3                /* 10 */
-    FADD    D_Y3, D_X3, D_Y3                /* 11 */
-    FSUB    D_X3, D_T1, D_Y3                /* 12 */
-    FADD    D_Y3, D_T1, D_Y3                /* 13 */
-    FMUL    D_Y3, D_X3, D_Y3                /* 14 */
-    FMUL    D_X3, D_X3, D_T3                /* 15 */
-    FADD    D_T3, D_T2, D_T2                /* 16 */
-    FADD    D_T2, D_T2, D_T3                /* 17 */
-    FMULB   D_Z3, D_Z3                      /* 18 */
-    FSUB    D_Z3, D_Z3, D_T2                /* 19 */
-    FSUB    D_Z3, D_Z3, D_T0                /* 20 */
-    FADD    D_T3, D_Z3, D_Z3                /* 21 */
-    FADD    D_Z3, D_Z3, D_T3                /* 22 */
-    FADD    D_T3, D_T0, D_T0                /* 23 */
-    FADD    D_T0, D_T3, D_T0                /* 24 */
-    FSUB    D_T0, D_T0, D_T2                /* 25 */
-    FMUL    D_T0, D_T0, D_Z3                /* 26 */
-    FADD    D_Y3, D_Y3, D_T0                /* 27 */
-    FMUL    D_T0, D_Y, D_Z                  /* 28 */
-    FADD    D_T0, D_T0, D_T0                /* 29 */
-    FMUL    D_Z3, D_T0, D_Z3                /* 30 */
-    FSUB    D_X3, D_X3, D_Z3                /* 31 */
-    FMUL    D_Z3, D_T0, D_T1                /* 32 */
-    FADD    D_Z3, D_Z3, D_Z3                /* 33 */
-    FADD    D_Z3, D_Z3, D_Z3                /* 34 */
-    COPY    %rbx, 0, %rsp, D_X3
-    COPY    %rbx, 32, %rsp, D_Y3
-    COPY    %rbx, 64, %rsp, D_Z3
+    COPY    %rsp, D_X, %rdi, 0, %rcx
+    COPY    %rsp, D_Y, %rdi, 32, %rcx
+    COPY    %rsp, D_Z, %rdi, 64, %rcx
+    FMUL    D_X3, D_X, D_X                  /* 1 */
+    FMUL    D_Z3, D_Y, D_Y                  /* 2 */
+    FMUL    D_Y3, D_Z, D_Z                  /* 3 */
+    FMUL    D_T0, D_X, D_Y                  /* 4 */
+    FADD    D_T1, D_T0, D_T0                /* 5 */
+    FMUL    D_T0, D_X, D_Z                  /* 6 */
+    FMUL    D_X, D_Y, D_Z                   /* 28 */
+    FADD    D_Y, D_X, D_X                   /* 29 */
+    FADD    D_X, D_T0, D_T0                 /* 7 */
+    FMULB   D_Z, D_Y3                       /* 8 */
+    FSUB    D_T0, D_Z, D_X                  /* 9 */
+    FADD    D_Z, D_T0, D_T0                 /* 10 */
+    FADD    D_T2, D_Z, D_T0                 /* 11 */
+    FSUB    D_Z, D_Z3, D_T2                 /* 12 */
+    FADD    D_T0, D_Z3, D_T2                /* 13 */
+    FMUL    D_T2, D_Z, D_T0                 /* 14 */
+    FMUL    D_T0, D_Z, D_T1                 /* 15 */
+    FADD    D_Z, D_Y3, D_Y3                 /* 16 */
+    FADD    D_T1, D_Y3, D_Z                 /* 17 */
+    FMULB   D_Y3, D_X                       /* 18 */
+    FSUB    D_X, D_Y3, D_T1                 /* 19 */
+    FSUB    D_Y3, D_X, D_X3                 /* 20 */
+    FADD    D_X, D_Y3, D_Y3                 /* 21 */
+    FADD    D_Z, D_Y3, D_X                  /* 22 */
+    FADD    D_Y3, D_X3, D_X3                /* 23 */
+    FADD    D_X, D_Y3, D_X3                 /* 24 */
+    FSUB    D_X3, D_X, D_T1                 /* 25 */
+    FMUL    D_X, D_X3, D_Z                  /* 26 */
+    FADD    D_Y3, D_T2, D_X                 /* 27 */
+    FMUL    D_X, D_Y, D_Z                   /* 30 */
+    FSUB    D_X3, D_T0, D_X                 /* 31 */
+    FMUL    D_X, D_Y, D_Z3                  /* 32 */
+    FADD    D_Y, D_X, D_X                   /* 33 */
+    FADD    D_Z3, D_Y, D_Y                  /* 34 */
+    COPY    %rbx, 0, %rsp, D_X3, %rcx
+    COPY    %rbx, 32, %rsp, D_Y3, %rcx
+    COPY    %rbx, 64, %rsp, D_Z3, %rcx
     LEAVE   D_FRAME
 END_FUNCTION crypto_p256_point_double
 
 /*
- * crypto_p256_point_affine(xy, point): x = X / Z and y = Y / Z as plain
+ * crypto_p256_point_affine(point, xy) -> status: x = X / Z and y = Y / Z as plain
  * limbs at xy and xy + 32. The point at infinity gives 0, 0.
- * rbx xy, rbp point, r15 p record. 1 / Z at rsp, the number 1 at rsp + 32.
+ * rbx xy, rbp point, r15 p record. 1 / Z at rsp, 1 at rsp + 32, decoded inverse at rsp + 64.
  */
 LOCAL_FUNCTION crypto_p256_point_affine
-    ENTER   72
-    mov     %rdi, %rbx
-    mov     %rsi, %rbp
+    ENTER   96, 1
+    mov     %rsi, %rbx
+    mov     %rdi, %rbp
     lea     320f(%rip), %r15
     SET_ONE 32
-    mov     %rsp, %rdi
-    lea     64(%rbp), %rsi
-    lea     325f(%rip), %rdx
-    mov     %r15, %rcx
+    lea     64(%rbp), %rdi
+    lea     325f(%rip), %rsi
+    mov     %r15, %rdx
+    mov     %rsp, %rcx
     call    crypto_p256_mod_pow
-    mov     %rbx, %rdi
-    mov     %rbp, %rsi
-    mov     %rsp, %rdx
-    mov     %r15, %rcx
+    mov     %rsp, %rdi
+    lea     32(%rsp), %rsi
+    mov     %r15, %rdx
+    lea     64(%rsp), %rcx
     call    crypto_p256_mod_mul
-    mov     %rbx, %rdi
-    mov     %rbx, %rsi
-    lea     32(%rsp), %rdx
-    mov     %r15, %rcx
+    mov     %rbp, %rdi
+    lea     64(%rsp), %rsi
+    mov     %r15, %rdx
+    mov     %rbx, %rcx
     call    crypto_p256_mod_mul
-    lea     32(%rbx), %rdi
-    lea     32(%rbp), %rsi
-    mov     %rsp, %rdx
-    mov     %r15, %rcx
+    lea     32(%rbp), %rdi
+    lea     64(%rsp), %rsi
+    mov     %r15, %rdx
+    lea     32(%rbx), %rcx
     call    crypto_p256_mod_mul
-    lea     32(%rbx), %rdi
-    lea     32(%rbx), %rsi
-    lea     32(%rsp), %rdx
-    mov     %r15, %rcx
-    call    crypto_p256_mod_mul
-    LEAVE   72
+    LEAVE   96, 1
 END_FUNCTION crypto_p256_point_affine
 
 /* ---------------------------------------------------------------- Modular arithmetic */
 
 /*
- * crypto_p256_mod_pow(result, base, exponent, modulus): base^exponent
+ * crypto_p256_mod_pow(base, exponent, modulus, result) -> 0: base^exponent
  * in Montgomery form, by squaring and multiplying from bit 255 down. The
  * exponent is public. rbx result, rbp exponent, r12 modulus, r13 bit.
- * base at rsp, the running value at rsp + 32.
+ * base at rsp, running value at rsp + 32, square at rsp + 64.
  */
 LOCAL_FUNCTION crypto_p256_mod_pow
-    ENTER   72
-    mov     %rdi, %rbx
-    mov     %rdx, %rbp
-    mov     %rcx, %r12
-    COPY    %rsp, 0, %rsi, 0
+    ENTER   104
+    mov     %rcx, %rbx
+    mov     %rsi, %rbp
+    mov     %rdx, %r12
+    COPY    %rsp, 0, %rdi, 0
     COPY    %rsp, 32, %r12, CRYPTO_P256_MOD_ONE
     mov     $255, %r13d
 1:  lea     32(%rsp), %rdi
     lea     32(%rsp), %rsi
-    lea     32(%rsp), %rdx
-    mov     %r12, %rcx
+    mov     %r12, %rdx
+    lea     64(%rsp), %rcx
     call    crypto_p256_mod_mul
+    COPY    %rsp, 32, %rsp, 64
     mov     %r13, %rax
     shr     $6, %rax
     mov     (%rbp,%rax,8), %rax
@@ -881,19 +890,20 @@ LOCAL_FUNCTION crypto_p256_mod_pow
     shr     %cl, %rax
     test    $1, %al
     jz      2f
-    lea     32(%rsp), %rdi
-    lea     32(%rsp), %rsi
-    mov     %rsp, %rdx
-    mov     %r12, %rcx
+    lea     64(%rsp), %rdi
+    mov     %rsp, %rsi
+    mov     %r12, %rdx
+    lea     32(%rsp), %rcx
     call    crypto_p256_mod_mul
 2:  dec     %r13
     jns     1b
     COPY    %rbx, 0, %rsp, 32
-    LEAVE   72
+    xor     %eax, %eax
+    LEAVE   104
 END_FUNCTION crypto_p256_mod_pow
 
 /*
- * crypto_p256_mod_mul(result, a, b, modulus): a * b / 2^256 mod m, for
+ * crypto_p256_mod_mul(a, b, modulus, result) -> 0: a * b / 2^256 mod m, for
  * a, b < m (CIOS). result may be a or b.
  * rbx b, T r8 to r13, b_i r14, q r15, rbp the carry limb.
  */
@@ -911,6 +921,11 @@ LOCAL_FUNCTION crypto_p256_mod_mul
     push    %r15
     UNWIND_PUSH %r15
     UNWIND_END_PROLOGUE
+    mov     %rdi, %rax
+    mov     %rcx, %rdi
+    mov     %rdx, %rcx
+    mov     %rsi, %rdx
+    mov     %rax, %rsi
     mov     %rdx, %rbx
     xor     %r8d, %r8d
     xor     %r9d, %r9d
@@ -999,6 +1014,7 @@ LOCAL_FUNCTION crypto_p256_mod_mul
     mov     %r9, 8(%rdi)
     mov     %r10, 16(%rdi)
     mov     %r11, 24(%rdi)
+    xor     %eax, %eax
     UNWIND_BEGIN_EPILOGUE
     pop     %r15
     UNWIND_POP %r15
@@ -1016,68 +1032,70 @@ LOCAL_FUNCTION crypto_p256_mod_mul
     ret
 END_FUNCTION crypto_p256_mod_mul
 
-/* crypto_p256_mod_add(result, a, b, modulus): a + b mod m, for a, b < m. */
+/* crypto_p256_mod_add(a, b, modulus, result) -> 0: a + b mod m, for a, b < m. */
 LOCAL_FUNCTION crypto_p256_mod_add
     UNWIND_END_PROLOGUE
-    mov     (%rsi), %r8
-    mov     8(%rsi), %r9
-    mov     16(%rsi), %r10
-    mov     24(%rsi), %r11
-    add     (%rdx), %r8
-    adc     8(%rdx), %r9
-    adc     16(%rdx), %r10
-    adc     24(%rdx), %r11
+    mov     (%rdi), %r8
+    mov     8(%rdi), %r9
+    mov     16(%rdi), %r10
+    mov     24(%rdi), %r11
+    add     (%rsi), %r8
+    adc     8(%rsi), %r9
+    adc     16(%rsi), %r10
+    adc     24(%rsi), %r11
     mov     $0, %eax
     adc     $0, %rax
-    mov     %r8, (%rdi)                     /* the sum, then the sum - m when that does not borrow */
-    mov     %r9, 8(%rdi)
-    mov     %r10, 16(%rdi)
-    mov     %r11, 24(%rdi)
-    sub     (%rcx), %r8
-    sbb     8(%rcx), %r9
-    sbb     16(%rcx), %r10
-    sbb     24(%rcx), %r11
-    sbb     $0, %rax
-    cmovc   (%rdi), %r8
-    cmovc   8(%rdi), %r9
-    cmovc   16(%rdi), %r10
-    cmovc   24(%rdi), %r11
-    mov     %r8, (%rdi)
-    mov     %r9, 8(%rdi)
-    mov     %r10, 16(%rdi)
-    mov     %r11, 24(%rdi)
-    ret
-END_FUNCTION crypto_p256_mod_add
-
-/* crypto_p256_mod_sub(result, a, b, modulus): a - b mod m, for a, b < m. */
-LOCAL_FUNCTION crypto_p256_mod_sub
-    UNWIND_END_PROLOGUE
-    mov     (%rsi), %r8
-    mov     8(%rsi), %r9
-    mov     16(%rsi), %r10
-    mov     24(%rsi), %r11
+    mov     %r8, (%rcx)                     /* the sum, then the sum - m when that does not borrow */
+    mov     %r9, 8(%rcx)
+    mov     %r10, 16(%rcx)
+    mov     %r11, 24(%rcx)
     sub     (%rdx), %r8
     sbb     8(%rdx), %r9
     sbb     16(%rdx), %r10
     sbb     24(%rdx), %r11
+    sbb     $0, %rax
+    cmovc   (%rcx), %r8
+    cmovc   8(%rcx), %r9
+    cmovc   16(%rcx), %r10
+    cmovc   24(%rcx), %r11
+    mov     %r8, (%rcx)
+    mov     %r9, 8(%rcx)
+    mov     %r10, 16(%rcx)
+    mov     %r11, 24(%rcx)
+    xor     %eax, %eax
+    ret
+END_FUNCTION crypto_p256_mod_add
+
+/* crypto_p256_mod_sub(a, b, modulus, result) -> 0: a - b mod m, for a, b < m. */
+LOCAL_FUNCTION crypto_p256_mod_sub
+    UNWIND_END_PROLOGUE
+    mov     (%rdi), %r8
+    mov     8(%rdi), %r9
+    mov     16(%rdi), %r10
+    mov     24(%rdi), %r11
+    sub     (%rsi), %r8
+    sbb     8(%rsi), %r9
+    sbb     16(%rsi), %r10
+    sbb     24(%rsi), %r11
     sbb     %rax, %rax                      /* all ones on a borrow */
-    mov     %r8, (%rdi)                     /* the difference, then the difference + m on a borrow */
-    mov     %r9, 8(%rdi)
-    mov     %r10, 16(%rdi)
-    mov     %r11, 24(%rdi)
-    add     (%rcx), %r8
-    adc     8(%rcx), %r9
-    adc     16(%rcx), %r10
-    adc     24(%rcx), %r11
+    mov     %r8, (%rcx)                     /* the difference, then the difference + m on a borrow */
+    mov     %r9, 8(%rcx)
+    mov     %r10, 16(%rcx)
+    mov     %r11, 24(%rcx)
+    add     (%rdx), %r8
+    adc     8(%rdx), %r9
+    adc     16(%rdx), %r10
+    adc     24(%rdx), %r11
     test    %rax, %rax
-    cmovz   (%rdi), %r8
-    cmovz   8(%rdi), %r9
-    cmovz   16(%rdi), %r10
-    cmovz   24(%rdi), %r11
-    mov     %r8, (%rdi)
-    mov     %r9, 8(%rdi)
-    mov     %r10, 16(%rdi)
-    mov     %r11, 24(%rdi)
+    cmovz   (%rcx), %r8
+    cmovz   8(%rcx), %r9
+    cmovz   16(%rcx), %r10
+    cmovz   24(%rcx), %r11
+    mov     %r8, (%rcx)
+    mov     %r9, 8(%rcx)
+    mov     %r10, 16(%rcx)
+    mov     %r11, 24(%rcx)
+    xor     %eax, %eax
     ret
 END_FUNCTION crypto_p256_mod_sub
 

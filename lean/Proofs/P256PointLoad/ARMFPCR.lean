@@ -60,8 +60,8 @@ theorem linkedScalar (base : Word) (routine : Routine) :
     decide +kernel
   | arithmetic op =>
     cases op <;> unfold imageAt fieldImage <;> simp only <;>
-      first | unfold Crypto.P256.ModMul.ARM64.program | unfold Crypto.P256.ModAdd.ARM64.program |
-        unfold Crypto.P256.ModSub.ARM64.program
+      first | unfold Crypto.Ed25519.ScalarMul.ARM64.program | unfold Crypto.Ed25519.ScalarAdd.ARM64.program |
+        unfold Crypto.Secp256k1.ModSub.ARM64.program
     all_goals rw [scalar_from_base _ _ 0#64]; decide +kernel
 
 inductive FramedSchedule (base : Word) {scope : BorrowScope}

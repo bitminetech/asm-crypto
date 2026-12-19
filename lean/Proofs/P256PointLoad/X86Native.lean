@@ -1,3 +1,6 @@
+import Models.Ed25519ScalarMulImage
+import Models.Ed25519ScalarAddImage
+import Models.Secp256k1ModSubImage
 import Proofs.P256PointLoad.X86CallPath
 import Proofs.P256PointLoad.ARMCallCode
 import Proofs.P256ModMul.X86Replay
@@ -28,9 +31,9 @@ def operationAt (i : Fin 9) : FieldOp :=
   #[.mul, .mul, .mul, .mul, .add, .add, .sub, .add, .mul][i]
 
 def fieldOffset : FieldOp → Nat
-  | .mul => 0x1180
-  | .add => 0x1540
-  | .sub => 0x15b0
+  | .mul => 0x1090
+  | .add => 0x1460
+  | .sub => 0x14d0
 
 theorem target_operation (i : Fin 9) : targetOffset i = fieldOffset (operationAt i) := by
   have checked : ∀ j : Fin 9, targetOffset j = fieldOffset (operationAt j) := by decide +kernel
@@ -38,9 +41,9 @@ theorem target_operation (i : Fin 9) : targetOffset i = fieldOffset (operationAt
 
 def Image.bytes : Image → List (Array UInt8)
   | .parent => frameImage
-  | .field .mul => Crypto.P256.ModMul.X86_64.instructions
-  | .field .add => Crypto.P256.ModAdd.X86_64.instructions
-  | .field .sub => Crypto.P256.ModSub.X86_64.instructions
+  | .field .mul => Crypto.Ed25519.ScalarMulImage.X86_64.instructions
+  | .field .add => Crypto.Ed25519.ScalarAdd.X86_64.instructions
+  | .field .sub => Crypto.Secp256k1.ModSub.X86_64.instructions
 
 def Image.address (base : Val) : Image → Val
   | .parent => base

@@ -70,7 +70,7 @@ structure Computed {base : BitVec 64} (c : Invocation base) (s : State) : Prop w
 
 theorem compute_coordinates {base : BitVec 64} {c : Invocation base} {s : State}
     (entry : Parsed c s) (xBound : coordinateValue .x c.cpu < prime) (yBound : coordinateValue .y c.cpu < prime) :
-    ∃ events t, LinkedExecution (imageAt base) s events t ∧ Computed c t ∧ events.length ≤ 2013 := by
+    ∃ events t, LinkedExecution (imageAt base) s events t ∧ Computed c t ∧ events.length ≤ 2067 := by
   let x := coordinateValue .x c.cpu
   let y := coordinateValue .y c.cpu
   let known := initialValues x y

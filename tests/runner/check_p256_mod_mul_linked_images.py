@@ -11,12 +11,14 @@ from check_modular_add_linked_images import TARGETS, check_leaf
 from check_x25519_add_linked_images import loaded_code, symbol
 
 ROOT = Path(__file__).resolve().parents[2]
-IMAGE = "lean/Models/P256ModMulImage.lean"
+IMAGE = "lean/Models/Ed25519ScalarMulImage.lean"
 LEAF = "crypto_p256_mod_mul"
 
 
 def check(build, nm, root):
-    return check_leaf(build, nm, root, kind="p256", image=IMAGE, leaf=LEAF)
+    baseline = check_leaf(build, nm, root, kind="p256", image=IMAGE, leaf=LEAF)
+    accelerated = check_leaf(build, nm, root, kind="p256", image=IMAGE, leaf=LEAF, accelerated=True)
+    return {**baseline, **{f"{name}-sha": value for name, value in accelerated.items()}}
 
 
 def derive(build):
@@ -27,7 +29,7 @@ def derive(build):
         address, data = loaded_code(image, machine, size, "llvm-nm", leaf=LEAF)
         instructions = chunks(image, address, data, isa, "llvm-objdump")
         rows = ["  #[" + ", ".join(f"0x{byte:02x}" for byte in inst) + "]" for inst in instructions]
-        name = f"Crypto.P256.ModMul.{namespace}"
+        name = f"Crypto.Ed25519.ScalarMulImage.{namespace}"
         modules.append(f"namespace {name}\n\ndef instructions : List (Array UInt8) := [\n"
                        + ",\n".join(rows) + f"\n]\n\nend {name}\n")
     return "\n".join(modules)

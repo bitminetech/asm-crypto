@@ -3,6 +3,7 @@ import Proofs.P256ModPow.X86Memory
 
 namespace Crypto.P256.PointLoad.X86_64
 
+open Crypto.Ed25519.ScalarMul.X86_64 (reordered)
 open X86
 open Crypto.Baseline (Region)
 open Crypto.ChaCha20.X86_64 (execute)
@@ -114,11 +115,11 @@ private theorem field_frame_byte {base : Val} {c : Invocation base} {s : Cpu} {i
     (away : ¬(childStack c.cpu).Contains p) (other : ¬((workAt c.cpu).slot (plan i).target).Contains p) :
     (fieldMemory op s).cells p = (byteView s.mem).cells p := by
   have gap := caller_outside_delta _ ((work_valid c).slot (plan i).target) p other
-  have dest : s.regs.get .rdi = ((workAt c.cpu).slot (plan i).target).base := congrArg Region.base layout.result
+  have dest : s.regs.get .rcx = ((workAt c.cpu).slot (plan i).target).base := congrArg Region.base layout.result
   cases op
   · apply view_cells
     apply Crypto.P256.ModMul.X86_64.pushed_byte
-    apply caller_outside_delta (Crypto.P256.ModMul.X86_64.scratchRegion s) layout.footprints.scratch
+    apply caller_outside_delta (Crypto.P256.ModMul.X86_64.scratchRegion (reordered s)) layout.footprints.scratch
     intro hit
     exact away (scratch_in_child c p (layout.scratch ▸ hit))
   · rw [fieldMemory, dest]
@@ -128,8 +129,8 @@ private theorem field_frame_byte {base : Val} {c : Invocation base} {s : Cpu} {i
 
 private theorem call_regions {base : Val} {c : Invocation base} {i : Fin 9} {s : Cpu}
     (layout : ChildLayout c i s) :
-    (Crypto.P256.ModMul.X86_64.resultRegion s).Disjoint (Crypto.P256.ModMul.X86_64.tableRegion s) ∧
-    (Crypto.P256.ModMul.X86_64.resultRegion s).Disjoint (Crypto.P256.ModMul.X86_64.linkRegion s) := by
+    (Crypto.P256.ModMul.X86_64.resultRegion (reordered s)).Disjoint (Crypto.P256.ModMul.X86_64.tableRegion (reordered s)) ∧
+    (Crypto.P256.ModMul.X86_64.resultRegion (reordered s)).Disjoint (Crypto.P256.ModMul.X86_64.linkRegion (reordered s)) := by
   have exclusive (p : Val) (owns : ((workAt c.cpu).slot (plan i).target).Contains p) :
       (borrowScope base c.cpu).exclusive p := by
     have contained := (work_valid c).slot_inside (plan i).target p owns
@@ -148,23 +149,23 @@ private theorem call_regions {base : Val} {c : Invocation base} {i : Fin 9} {s :
 
 private theorem leaf_operands {base : Val} {c : Invocation base} {i : Fin 9} {s : Cpu}
     (layout : ChildLayout c i s) (running : s.ms = none)
-    (left : (fieldRead s .rsi).value < (fieldRead s .rcx).value)
-    (right : (fieldRead s .rdx).value < (fieldRead s .rcx).value)
+    (left : (fieldRead s .rdi).value < (fieldRead s .rdx).value)
+    (right : (fieldRead s .rsi).value < (fieldRead s .rdx).value)
     (returns : canonical (s.mem.readSize .q (s.regs.get .rsp)) = true) : LeafOperands s := by
   obtain ⟨table, link⟩ := call_regions layout
-  have modulusSpan : (regionSlice (Crypto.P256.ModMul.X86_64.tableRegion s) 0 32).Disjoint
-      (Crypto.P256.ModMul.X86_64.resultRegion s) := fun p h =>
+  have modulusSpan : (regionSlice (Crypto.P256.ModMul.X86_64.tableRegion (reordered s)) 0 32).Disjoint
+      (Crypto.P256.ModMul.X86_64.resultRegion (reordered s)) := fun p h =>
     table p ⟨h.2, regionSlice_inside _ 0 32 layout.footprints.table (by change 32 ≤ 40; decide) p h.1⟩
   refine ⟨running, left, right, ?_, ?_, returns⟩
   · intro i
-    apply caller_outside_delta (Crypto.P256.ModMul.X86_64.resultRegion s) layout.footprints.result
+    apply caller_outside_delta (Crypto.P256.ModMul.X86_64.resultRegion (reordered s)) layout.footprints.result
     intro inside
     apply modulusSpan _ ⟨?_, inside⟩
     have valid := regionSlice_valid _ 0 32 layout.footprints.table (by change 32 ≤ 40; decide)
     have inModulus := caller_region_contains_offset _ valid i.val (by change i.val < 32; exact i.isLt)
     simpa only [regionSlice, Crypto.P256.ModMul.X86_64.tableRegion, BitVec.ofNat_eq_ofNat, BitVec.add_zero] using inModulus
   · intro i
-    apply caller_outside_delta (Crypto.P256.ModMul.X86_64.resultRegion s) layout.footprints.result
+    apply caller_outside_delta (Crypto.P256.ModMul.X86_64.resultRegion (reordered s)) layout.footprints.result
     intro inside
     exact link _ ⟨inside, caller_region_contains_offset _ (layout.link ▸ child_link_valid c) _ i.isLt⟩
 
@@ -196,37 +197,37 @@ theorem planned_call_observed {base : Val} {c : Invocation base} {s : Cpu} {trac
     rw [BitVec.add_zero] at same
     rw [field_read_view, same, ← field_read_view]
     exact operand_value history slots which selected
-  have leftValue : (fieldRead callee .rsi).value = a ∧ a < prime := by
-    rw [fieldRead, show callee.regs.get .rsi = _ from congrArg Region.base layout.left]
+  have leftValue : (fieldRead callee .rdi).value = a ∧ a < prime := by
+    rw [fieldRead, show callee.regs.get .rdi = _ from congrArg Region.base layout.left]
     exact operand _ left
-  have rightValue : (fieldRead callee .rdx).value = b ∧ b < prime := by
-    rw [fieldRead, show callee.regs.get .rdx = _ from congrArg Region.base layout.right]
+  have rightValue : (fieldRead callee .rsi).value = b ∧ b < prime := by
+    rw [fieldRead, show callee.regs.get .rsi = _ from congrArg Region.base layout.right]
     exact operand _ right
   have tableAgreement (p : Val) (held : (tableAt base).Contains p) :
       (byteView callee.mem).cells p = (byteView c.cpu.mem).cells p :=
     (callFrame p (fun overlap => child_table_disjoint c p ⟨overlap, held⟩)).trans
       (history_keeps_table history p held)
-  have ptr : callee.regs.get .rcx = (tableAt base).base := entry.constants.trans engine.pool
-  have primeMemory : fieldRead callee .rcx = primeWords := by
+  have ptr : callee.regs.get .rdx = (tableAt base).base := entry.constants.trans engine.pool
+  have primeMemory : fieldRead callee .rdx = primeWords := by
     have same := read_limbs_on c.readConstants.valid tableAgreement 0 (by change 32 ≤ 304; decide)
     rw [BitVec.add_zero] at same
     rw [fieldRead, ptr, field_read_view]
     exact same.trans ((field_read_view _ _).symm.trans c.prime)
-  have inv : callee.mem.readSize .q (callee.regs.get .rcx + 32#64) = 1#64 := by
+  have inv : callee.mem.readSize .q (callee.regs.get .rdx + 32#64) = 1#64 := by
     rw [ptr, byteView_read64]
     exact (read_word_on c.readConstants.valid tableAgreement 32 (by change 40 ≤ 304; decide)).trans
       ((byteView_read64 _ _).symm.trans c.inverse)
   have returns : canonical (callee.mem.readSize .q (callee.regs.get .rsp)) = true := by
     rw [show callee.mem.readSize .q (callee.regs.get .rsp) = _ from entry.link]
     exact link_canonical c i
-  have leftReduced : (fieldRead callee .rsi).value < (fieldRead callee .rcx).value := by
+  have leftReduced : (fieldRead callee .rdi).value < (fieldRead callee .rdx).value := by
     rw [leftValue.1, primeMemory, prime_words_value]
     exact leftValue.2
-  have rightReduced : (fieldRead callee .rdx).value < (fieldRead callee .rcx).value := by
+  have rightReduced : (fieldRead callee .rsi).value < (fieldRead callee .rdx).value := by
     rw [rightValue.1, primeMemory, prime_words_value]
     exact rightValue.2
-  have mod : Crypto.P256.ModMul.Modulus (fieldRead callee .rcx).value
-      (callee.mem.readSize .q (callee.regs.get .rcx + 32#64)).toNat := by
+  have mod : Crypto.P256.ModMul.Modulus (fieldRead callee .rdx).value
+      (callee.mem.readSize .q (callee.regs.get .rdx + 32#64)).toNat := by
     rw [primeMemory, inv]
     exact modulus_inverse
   have values : ∃ words, FieldEffect op callee out words := by
@@ -235,12 +236,12 @@ theorem planned_call_observed {base : Val} {c : Invocation base} {s : Cpu} {trac
     | mul => exact mul_field_effect callee frame entry.live returns mod rightReduced
     | add => exact add_field_effect callee (leaf_operands layout entry.live leftReduced rightReduced returns)
     | sub => exact sub_field_effect callee (leaf_operands layout entry.live leftReduced rightReduced returns)
-  obtain ⟨answer, run, effect, ready⟩ := run_child_observed engine i site values (fun _ => mul_inputs callee frame entry.live mod rightReduced)
+  obtain ⟨answer, run, effect, ready⟩ := run_child_observed engine i site values (fun _ => mul_inputs (reordered callee) frame entry.live mod rightReduced)
   have number := effect.value
   rw [operation_plan, primeMemory, prime_words_value, leftValue.1, rightValue.1] at number
   have writes : byteView out.mem = Crypto.P256.ModAdd.ARM64.writeLimbs (fieldMemory op callee)
       ((workAt c.cpu).slot (plan i).target).base answer := by
-    rw [← show callee.regs.get .rdi = _ from congrArg Region.base layout.result]
+    rw [← show callee.regs.get .rcx = _ from congrArg Region.base layout.result]
     exact effect.memory
   have stable (p : Val) (away : ¬(childStack c.cpu).Contains p)
       (other : ¬((workAt c.cpu).slot (plan i).target).Contains p) :

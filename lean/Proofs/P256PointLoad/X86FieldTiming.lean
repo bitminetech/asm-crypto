@@ -1,7 +1,9 @@
+import Proofs.Ed25519ScalarMul.X86Trace
 import Proofs.P256PointLoad.X86Trace
 
 namespace Crypto.P256.PointLoad.X86_64
 
+open Crypto.Ed25519.ScalarMul.X86_64 (reordered)
 open X86
 open Crypto.Baseline (Authority)
 open Crypto.X86_64 (Event)
@@ -12,51 +14,51 @@ set_option maxRecDepth 19500
 set_option maxHeartbeats 9500000
 
 private theorem add_grants {a : Authority} {s : Cpu} {ops : List Instr}
-    (checked : ops.all (fun i => Crypto.P256.ModAdd.X86_64.operationChecked i.op) = true)
-    (data : Crypto.X86_64.LocalReplay.DataGrants a ops s) : Crypto.P256.ModAdd.X86_64.DataGrants a ops s := by
+    (checked : ops.all (fun i => Crypto.Ed25519.ScalarAdd.X86_64.operationChecked i.op) = true)
+    (data : Crypto.X86_64.LocalReplay.DataGrants a ops s) : Crypto.Ed25519.ScalarAdd.X86_64.DataGrants a ops s := by
   induction ops generalizing s with
   | nil => trivial
   | cons i rest ih =>
     simp only [List.all_cons, Bool.and_eq_true] at checked
-    have kind := Crypto.P256.ModAdd.X86_64.operation_checked checked.1
+    have kind := Crypto.Ed25519.ScalarAdd.X86_64.operation_checked checked.1
     obtain ⟨⟨events, seen, allowed⟩, tail⟩ := data
-    exact ⟨⟨events, (Crypto.Kzg.FrMul.X86_64.base_accesses s i kind).symm.trans seen, allowed⟩, ih checked.2 tail⟩
+    exact ⟨⟨events, (leaf_accesses s i kind).symm.trans seen, allowed⟩, ih checked.2 tail⟩
 
 private theorem add_trace {bytes : List (Array UInt8)} {base : Val} {a : Authority} {s t : Cpu}
     {ops : List Instr} {events : List Event}
-    (path : Crypto.P256.ModAdd.X86_64.Replay bytes base a s ops events t) :
+    (path : Crypto.Ed25519.ScalarAdd.X86_64.Replay bytes base a s ops events t) :
     events = Crypto.X86_64.LocalReplay.observe ops s := by
   induction path with
   | nil => rfl
   | @step s t i rest events data live fetched kind seen grants tail ih =>
-    have observed := (Crypto.Kzg.FrMul.X86_64.base_accesses s i kind).trans seen
+    have observed := (leaf_accesses s i kind).trans seen
     simp only [Crypto.X86_64.LocalReplay.observe, Crypto.Kzg.FrMul.X86_64.observe, observed, Option.getD_some, ← ih]
 
 theorem field_public {base : Val} {a b : Invocation base} {s t : Cpu} (op : FieldOp)
-    (left : ChildReady a op s) (right : ChildReady b op t) (same : Crypto.P256.ModMul.X86_64.PublicPointers s t) :
+    (left : ChildReady a op s) (right : ChildReady b op t) (same : Crypto.P256.ModMul.X86_64.PublicPointers (reordered s) (reordered t)) :
     leafTrace op s = leafTrace op t := by
   have claim (op : FieldOp) (nonmul : op = .add ∨ op = .sub) (left : ChildReady a op s) (right : ChildReady b op t) :
       leafTrace op s = leafTrace op t := by
     let image := (Image.field op).bytes
     let location := (Image.field op).address base
-    have checked : Crypto.P256.ModAdd.X86_64.checkFragment image 0 (fieldCode op) = true := by
+    have checked : Crypto.Ed25519.ScalarAdd.X86_64.checkFragment image 0 (fieldCode op) = true := by
       rcases nonmul with rfl | rfl <;> decide +kernel
-    have safe : (fieldCode op).all (fun i => Crypto.P256.ModAdd.X86_64.operationChecked i.op) = true := by
+    have safe : (fieldCode op).all (fun i => Crypto.Ed25519.ScalarAdd.X86_64.operationChecked i.op) = true := by
       rcases nonmul with rfl | rfl <;> decide +kernel
-    have path : Crypto.P256.ModAdd.X86_64.checkedPath (fieldCode op) = true := by
+    have path : Crypto.Ed25519.ScalarAdd.X86_64.checkedPath (fieldCode op) = true := by
       rcases nonmul with rfl | rfl <;> decide +kernel
     have codeA : Crypto.Poly1305.X86_64.CodeAuthority image location a.authority :=
       ⟨(a.executable (.field op)).code, (a.executable (.field op)).separate⟩
     have codeB : Crypto.Poly1305.X86_64.CodeAuthority image location b.authority :=
       ⟨(b.executable (.field op)).code, (b.executable (.field op)).separate⟩
-    obtain ⟨eventsA, traceA⟩ := Crypto.P256.ModAdd.X86_64.fragment_replay checked (by simpa using left.entry)
+    obtain ⟨eventsA, traceA⟩ := Crypto.Ed25519.ScalarAdd.X86_64.fragment_replay checked (by simpa using left.entry)
       left.loaded codeA (add_grants safe left.data) left.live
-    obtain ⟨eventsB, traceB⟩ := Crypto.P256.ModAdd.X86_64.fragment_replay checked (by simpa using right.entry)
+    obtain ⟨eventsB, traceB⟩ := Crypto.Ed25519.ScalarAdd.X86_64.fragment_replay checked (by simpa using right.entry)
       right.loaded codeB (add_grants safe right.data) right.live
     exact (add_trace traceA).symm.trans ((traceA.public_trace traceB path
       (child_public_leaf (left.entry.trans right.entry.symm) same)).trans (add_trace traceB))
   cases op
-  · exact Crypto.P256.ModMul.X86_64.public_trace left.entry right.entry (left.mul rfl) (right.mul rfl) same
+  · exact Crypto.Ed25519.ScalarMul.X86_64.reorderedPublic s t (left.entry.trans right.entry.symm) left.running right.running (left.mul rfl) (right.mul rfl) same
   · exact claim .add (.inl rfl) left right
   · exact claim .sub (.inr rfl) left right
 

@@ -2,6 +2,7 @@ import Proofs.P256PointLoad.X86FieldGrants
 
 namespace Crypto.P256.PointLoad.X86_64
 
+open Crypto.Ed25519.ScalarMul.X86_64 (reordered)
 open X86
 open Crypto.Baseline (Region)
 open Crypto.ChaCha20.X86_64 (execute)
@@ -86,12 +87,13 @@ structure ChildReady {base : Val} (c : Invocation base) (op : FieldOp) (s : Cpu)
   loaded : Crypto.X86_64.LocalReplay.loaded (Image.field op).bytes ((Image.field op).address base) s
   data : Crypto.X86_64.LocalReplay.DataGrants c.authority (fieldCode op) s
   live : (fieldRun op s).ms = none
-  mul : op = .mul → Crypto.P256.ModMul.X86_64.InputValues s
+  running : s.ms = none
+  mul : op = .mul → Crypto.P256.ModMul.X86_64.InputValues (reordered s)
 
 theorem run_child_observed {base : Val} {c : Invocation base} {s : Cpu} (engine : Engine c s)
     (i : Fin 9) (site : s.rip = base + BitVec.ofNat 64 (argumentOffset i))
     (values : ∃ words, FieldEffect (operationAt i) (entered i s) (fieldRun (operationAt i) (entered i s)) words)
-    (multiply : operationAt i = .mul → Crypto.P256.ModMul.X86_64.InputValues (entered i s)) :
+    (multiply : operationAt i = .mul → Crypto.P256.ModMul.X86_64.InputValues (reordered (entered i s))) :
     ∃ words, LinkedReplay (family base) c.authority s (fieldTrace i s) (fieldRun (operationAt i) (entered i s)) ∧
       FieldEffect (operationAt i) (entered i s) (fieldRun (operationAt i) (entered i s)) words ∧
       ChildReady c (operationAt i) (entered i s) := by
@@ -107,14 +109,14 @@ theorem run_child_observed {base : Val} {c : Invocation base} {s : Cpu} (engine 
   obtain ⟨words, effect⟩ := values
   have executable : CodeAuthority (Image.field op).bytes ((Image.field op).address base) c.authority :=
     ⟨(c.executable (.field op)).code, (c.executable (.field op)).separate⟩
-  have allowed := (child_layout engine i site canonicalTarget).data op entry multiply effect.live
+  have allowed := (child_layout engine i site canonicalTarget).data op call.live multiply effect.live
   have body := field_observed op entry present executable allowed effect.live
-  exact ⟨words, first.append body, effect, ⟨entry, present, allowed, effect.live, multiply⟩⟩
+  exact ⟨words, first.append body, effect, ⟨entry, present, allowed, effect.live, call.live, multiply⟩⟩
 
 theorem run_child {base : Val} {c : Invocation base} {s : Cpu} (engine : Engine c s)
     (i : Fin 9) (site : s.rip = base + BitVec.ofNat 64 (argumentOffset i))
     (values : ∃ words, FieldEffect (operationAt i) (entered i s) (fieldRun (operationAt i) (entered i s)) words)
-    (multiply : operationAt i = .mul → Crypto.P256.ModMul.X86_64.InputValues (entered i s)) :
+    (multiply : operationAt i = .mul → Crypto.P256.ModMul.X86_64.InputValues (reordered (entered i s))) :
     ∃ words events, LinkedReplay (family base) c.authority s events (fieldRun (operationAt i) (entered i s)) ∧
       FieldEffect (operationAt i) (entered i s) (fieldRun (operationAt i) (entered i s)) words := by
   obtain ⟨words, observed, effect, _⟩ := run_child_observed engine i site values multiply

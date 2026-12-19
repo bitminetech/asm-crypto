@@ -1,9 +1,11 @@
 import Proofs.P256PointLoad.X86Workspace
-import Proofs.P256PointLoad.X86FieldEffect
+import Proofs.P256PointLoad.X86Leaf
+import Proofs.Ed25519ScalarAdd.X86Access
 import Proofs.ModularAdd.X86Access
 
 namespace Crypto.P256.PointLoad.X86_64
 
+open Crypto.Ed25519.ScalarMul.X86_64 (reordered)
 open X86
 open Crypto.Baseline (Region)
 open Crypto.HMACSHA256 (regionSlice regionSlice_valid regionSlice_inside regionSlice_subset disjoint_subsets)
@@ -45,13 +47,13 @@ private theorem operand_read {base : Val} (c : Invocation base) (operand : ARM64
   | curveCoefficient => exact slice_read c.readConstants 272 32 (by change 272 + 32 ≤ 304; decide)
 
 structure ChildLayout {base : Val} (c : Invocation base) (i : Fin 9) (s : Cpu) : Prop where
-  frame : Crypto.P256.ModMul.X86_64.stackRegion s = childStack c.cpu
-  scratch : Crypto.P256.ModMul.X86_64.scratchRegion s = childScratch c.cpu
-  link : Crypto.P256.ModMul.X86_64.linkRegion s = childLink c.cpu
-  result : Crypto.P256.ModMul.X86_64.resultRegion s = (workAt c.cpu).slot (plan i).target
-  left : Crypto.P256.ModMul.X86_64.leftRegion s = (workAt c.cpu).operand (tableAt base) (plan i).lhs
-  right : Crypto.P256.ModMul.X86_64.rightRegion s = (workAt c.cpu).operand (tableAt base) (plan i).rhs
-  table : Crypto.P256.ModMul.X86_64.tableRegion s = fieldConstants base
+  frame : Crypto.P256.ModMul.X86_64.stackRegion (reordered s) = childStack c.cpu
+  scratch : Crypto.P256.ModMul.X86_64.scratchRegion (reordered s) = childScratch c.cpu
+  link : Crypto.P256.ModMul.X86_64.linkRegion (reordered s) = childLink c.cpu
+  result : Crypto.P256.ModMul.X86_64.resultRegion (reordered s) = (workAt c.cpu).slot (plan i).target
+  left : Crypto.P256.ModMul.X86_64.leftRegion (reordered s) = (workAt c.cpu).operand (tableAt base) (plan i).lhs
+  right : Crypto.P256.ModMul.X86_64.rightRegion (reordered s) = (workAt c.cpu).operand (tableAt base) (plan i).rhs
+  table : Crypto.P256.ModMul.X86_64.tableRegion (reordered s) = fieldConstants base
 
 theorem child_layout {base : Val} {c : Invocation base} {s : Cpu} (engine : Engine c s)
     (i : Fin 9) (site : s.rip = base + BitVec.ofNat 64 (argumentOffset i))
@@ -79,7 +81,7 @@ theorem child_layout {base : Val} {c : Invocation base} {s : Cpu} (engine : Engi
       using congrArg (fun p => Region.mk p 40) pool
 
 theorem ChildLayout.footprints {base : Val} {c : Invocation base} {i : Fin 9} {s : Cpu}
-    (layout : ChildLayout c i s) : MulFootprints s := by
+    (layout : ChildLayout c i s) : MulFootprints (reordered s) := by
   have work := work_valid c
   have constants := regionSlice_valid (tableAt base) 0 40 c.readConstants.valid (by change 40 ≤ 304; decide)
   have scratch := regionSlice_valid (stackAt c.cpu) 0 48 c.writeStack.valid (by change 48 ≤ 240; decide)
@@ -96,52 +98,64 @@ theorem ChildLayout.footprints {base : Val} {c : Invocation base} {i : Fin 9} {s
     layout.scratch ▸ layout.table ▸ disjoint_subsets (child_table_disjoint c) inside
       (regionSlice_inside _ _ _ c.readConstants.valid (by change 40 ≤ 304; decide))⟩
 
+theorem leaf_accesses (s : Cpu) (i : Instr) (form : Crypto.Ed25519.ScalarAdd.X86_64.LocalForm i) :
+    Crypto.Kzg.FrMul.X86_64.dataAccesses s i = Crypto.Ed25519.ScalarAdd.X86_64.dataAccesses s i := by
+  cases form with
+  | scalar attached =>
+    obtain ⟨op, len⟩ := i
+    obtain ⟨shape, eq⟩ := attached
+    change op = shape.op at eq
+    subst op
+    cases shape <;> rfl
+  | select _ _ _ _ _ same => subst i; rfl
+  | selectRegister _ _ _ _ same => subst i; rfl
+
 private theorem lift_leaf_grants {a : Crypto.Baseline.Authority} {s : Cpu} {ops : List Instr}
-    (checked : ops.all (fun i => Crypto.P256.ModAdd.X86_64.operationChecked i.op) = true)
-    (data : Crypto.P256.ModAdd.X86_64.DataGrants a ops s) : Crypto.X86_64.LocalReplay.DataGrants a ops s := by
+    (checked : ops.all (fun i => Crypto.Ed25519.ScalarAdd.X86_64.operationChecked i.op) = true)
+    (data : Crypto.Ed25519.ScalarAdd.X86_64.DataGrants a ops s) : Crypto.X86_64.LocalReplay.DataGrants a ops s := by
   induction ops generalizing s with
   | nil => exact trivial
   | cons i rest ih =>
     simp only [List.all_cons, Bool.and_eq_true] at checked
-    have kind := Crypto.P256.ModAdd.X86_64.operation_checked checked.1
+    have kind := Crypto.Ed25519.ScalarAdd.X86_64.operation_checked checked.1
     obtain ⟨⟨events, seen, allowed⟩, tail⟩ := data
-    exact ⟨⟨events, (Crypto.Kzg.FrMul.X86_64.base_accesses s i kind).trans seen, allowed⟩, ih checked.2 tail⟩
+    exact ⟨⟨events, (leaf_accesses s i kind).trans seen, allowed⟩, ih checked.2 tail⟩
 
 theorem ChildLayout.data {base : Val} {c : Invocation base} {i : Fin 9} {s : Cpu} (layout : ChildLayout c i s)
-    (op : FieldOp) (entry : s.rip = (Image.field op).address base)
-    (inputs : op = .mul → Crypto.P256.ModMul.X86_64.InputValues s) (live : (fieldRun op s).ms = none) :
+    (op : FieldOp) (running : s.ms = none)
+    (inputs : op = .mul → Crypto.P256.ModMul.X86_64.InputValues (reordered s)) (live : (fieldRun op s).ms = none) :
     Crypto.X86_64.LocalReplay.DataGrants c.authority (fieldCode op) s := by
-  have left : Readable c.authority (Crypto.P256.ModMul.X86_64.leftRegion s) :=
+  have left : Readable c.authority (Crypto.P256.ModMul.X86_64.leftRegion (reordered s)) :=
     layout.left ▸ operand_read c (plan i).lhs
-  have right : Readable c.authority (Crypto.P256.ModMul.X86_64.rightRegion s) :=
+  have right : Readable c.authority (Crypto.P256.ModMul.X86_64.rightRegion (reordered s)) :=
     layout.right ▸ operand_read c (plan i).rhs
-  have readDest : Readable c.authority (Crypto.P256.ModMul.X86_64.resultRegion s) :=
+  have readDest : Readable c.authority (Crypto.P256.ModMul.X86_64.resultRegion (reordered s)) :=
     layout.result ▸ slot_read c (plan i).target
-  have writeDest : Writable c.authority (Crypto.P256.ModMul.X86_64.resultRegion s) :=
+  have writeDest : Writable c.authority (Crypto.P256.ModMul.X86_64.resultRegion (reordered s)) :=
     layout.result ▸ slot_write c (plan i).target
-  have table : Readable c.authority (Crypto.P256.ModMul.X86_64.tableRegion s) :=
+  have table : Readable c.authority (Crypto.P256.ModMul.X86_64.tableRegion (reordered s)) :=
     layout.table ▸ slice_read c.readConstants 0 40 (by change 40 ≤ 304; decide)
-  have link : Readable c.authority (Crypto.P256.ModMul.X86_64.linkRegion s) :=
+  have link : Readable c.authority (Crypto.P256.ModMul.X86_64.linkRegion (reordered s)) :=
     layout.link ▸ slice_read c.readStack 48 8 (by change 48 + 8 ≤ 240; decide)
-  have scratchRead : Readable c.authority (Crypto.P256.ModMul.X86_64.scratchRegion s) :=
+  have scratchRead : Readable c.authority (Crypto.P256.ModMul.X86_64.scratchRegion (reordered s)) :=
     layout.scratch ▸ slice_read c.readStack 0 48 (by change 48 ≤ 240; decide)
-  have scratchWrite : Writable c.authority (Crypto.P256.ModMul.X86_64.scratchRegion s) :=
+  have scratchWrite : Writable c.authority (Crypto.P256.ModMul.X86_64.scratchRegion (reordered s)) :=
     layout.scratch ▸ slice_write c.writeStack 0 48 (by change 48 ≤ 240; decide)
-  let field : Crypto.P256.ModAdd.X86_64.Windows c.authority s := ⟨
+  let field : Crypto.Ed25519.ScalarAdd.X86_64.Windows c.authority s := ⟨
     fun off fits => permits_write writeDest off 8 fits,
     fun off fits => permits_read readDest off 8 fits, fun off fits => permits_read left off 8 fits,
     fun off fits => permits_read right off 8 fits, fun off fits => permits_read table off 8 (by change off + 8 ≤ 40; omega),
     fun off fits => permits_read link off 8 fits⟩
   cases op
-  · have rights : Crypto.P256.ModMul.X86_64.CallGrants c.authority s := ⟨
+  · have rights : Crypto.P256.ModMul.X86_64.CallGrants c.authority (reordered s) := ⟨
       permits_read left, permits_read right, permits_read table, permits_write writeDest,
       fun off fits => permits_read scratchRead off 8 fits, fun off fits => permits_write scratchWrite off 8 fits,
       by simpa only [Crypto.P256.ModMul.X86_64.linkRegion, BitVec.ofNat_eq_ofNat, BitVec.add_zero] using
         permits_read link 0 8 (by change 8 ≤ 8; decide)⟩
-    exact Crypto.P256.ModMul.X86_64.call_grants entry (inputs rfl) rights
+    exact Crypto.Ed25519.ScalarMul.X86_64.reorderedGrants s c.authority running (inputs rfl) rights
   · exact lift_leaf_grants (by decide +kernel)
-      (Crypto.P256.ModAdd.X86_64.data_grants field Crypto.P256.ModAdd.X86_64.operands_checked live)
+      (Crypto.Ed25519.ScalarAdd.X86_64.data_grants field Crypto.Ed25519.ScalarAdd.X86_64.operands_checked live)
   · exact lift_leaf_grants (by decide +kernel)
-      (Crypto.P256.ModAdd.X86_64.data_grants field (by decide +kernel) live)
+      (Crypto.Ed25519.ScalarAdd.X86_64.data_grants field (by decide +kernel) live)
 
 end Crypto.P256.PointLoad.X86_64

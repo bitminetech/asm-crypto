@@ -11,7 +11,7 @@ from check_x25519_add_linked_images import macho_code, object_code, pe_code, sha
 from check_x86_sha256_artifacts import archive_binding
 
 ROOT = Path(__file__).resolve().parents[2]
-IMAGE = "lean/Models/ModularAddImage.lean"
+IMAGE = "lean/Models/Ed25519ScalarAddImage.lean"
 
 TARGETS = {'arm64': ('ARM64', 183), 'x86_64': ('X86_64', 62), 'riscv64': ('RISCV64', 243)}
 ROUTINES = {'p256': 'crypto_p256_mod_add', 'secp256k1': 'crypto_secp256k1_mod_add', 'ed25519': 'crypto_ed25519_scalar_add'}
@@ -105,12 +105,10 @@ def check_leaf(build, nm, root, *, kind, image, leaf, accelerated=False):
 
 
 def check(build, nm="llvm-nm", root=ROOT, *, kind):
-    if kind in ("ed25519", "secp256k1"):
-        image = "lean/Models/Ed25519ScalarAddImage.lean"
-        baseline = check_leaf(build, nm, root, kind=kind, image=image, leaf=ROUTINES[kind])
-        accelerated = check_leaf(build, nm, root, kind=kind, image=image, leaf=ROUTINES[kind], accelerated=True)
-        return {**baseline, **{f"{name}-sha": value for name, value in accelerated.items()}}
-    return check_leaf(build, nm, root, kind=kind, image=IMAGE, leaf=ROUTINES[kind])
+    image = IMAGE
+    baseline = check_leaf(build, nm, root, kind=kind, image=image, leaf=ROUTINES[kind])
+    accelerated = check_leaf(build, nm, root, kind=kind, image=image, leaf=ROUTINES[kind], accelerated=True)
+    return {**baseline, **{f"{name}-sha": value for name, value in accelerated.items()}}
 
 
 if __name__ == '__main__':

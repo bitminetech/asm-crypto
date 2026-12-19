@@ -22,11 +22,11 @@ def outputAt (s : State) : Region := ⟨s.readReg64 .x1, 96⟩
 
 def stackAt (s : State) : Region := stackRegion s.sp 224
 
-def tableAt (base : BitVec 64) : Region := ⟨base + 0x1148#64, 304⟩
+def tableAt (base : BitVec 64) : Region := ⟨base + 0x1150#64, 304⟩
 
 def codeAt (base : BitVec 64) : List Region :=
-  [⟨base, 500⟩, ⟨base + childOffset .mul, 872⟩, ⟨base + childOffset .add, 92⟩,
-   ⟨base + childOffset .sub, 88⟩]
+  [⟨base, 500⟩, ⟨base + childOffset .mul, 896⟩, ⟨base + childOffset .add, 96⟩,
+   ⟨base + childOffset .sub, 92⟩]
 
 def protectedInputs (base : BitVec 64) (s : State) : List Region := inputAt s :: tableAt base :: codeAt base
 

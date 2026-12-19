@@ -7413,10 +7413,10 @@
           "crypto_p256_mod_add"
         ],
         "statement_modules": {
-          "crypto_p256_mod_add": "lean/Proofs/ModularAdd/ARMEqual.lean"
+          "crypto_p256_mod_add": "lean/Proofs/ModularAdd.lean"
         },
         "theorems": {
-          "crypto_p256_mod_add": "Crypto.P256.ModAdd.ARM64.p256_mod_add.equal"
+          "crypto_p256_mod_add": "Crypto.P256.ModAdd.ARM64.Standard.p256_mod_add.equal"
         }
       },
       "linux-x86_64": {
@@ -7425,10 +7425,10 @@
           "crypto_p256_mod_add"
         ],
         "statement_modules": {
-          "crypto_p256_mod_add": "lean/Proofs/ModularAdd/X86Equal.lean"
+          "crypto_p256_mod_add": "lean/Proofs/ModularAdd.lean"
         },
         "theorems": {
-          "crypto_p256_mod_add": "Crypto.P256.ModAdd.X86_64.p256_mod_add.equal"
+          "crypto_p256_mod_add": "Crypto.P256.ModAdd.X86_64.Standard.p256_mod_add.equal"
         }
       },
       "linux-riscv64": {
@@ -7437,10 +7437,10 @@
           "crypto_p256_mod_add"
         ],
         "statement_modules": {
-          "crypto_p256_mod_add": "lean/Proofs/ModularAdd/RISCVEqual.lean"
+          "crypto_p256_mod_add": "lean/Proofs/ModularAdd.lean"
         },
         "theorems": {
-          "crypto_p256_mod_add": "Crypto.P256.ModAdd.RISCV64.p256_mod_add.equal"
+          "crypto_p256_mod_add": "Crypto.P256.ModAdd.RISCV64.Standard.p256_mod_add.equal"
         }
       },
       "windows-arm64": {
@@ -7449,10 +7449,10 @@
           "crypto_p256_mod_add"
         ],
         "statement_modules": {
-          "crypto_p256_mod_add": "lean/Proofs/ModularAdd/ARMEqual.lean"
+          "crypto_p256_mod_add": "lean/Proofs/ModularAdd.lean"
         },
         "theorems": {
-          "crypto_p256_mod_add": "Crypto.P256.ModAdd.ARM64.p256_mod_add.equal"
+          "crypto_p256_mod_add": "Crypto.P256.ModAdd.ARM64.Standard.p256_mod_add.equal"
         }
       },
       "windows-x86_64": {
@@ -7461,10 +7461,10 @@
           "crypto_p256_mod_add"
         ],
         "statement_modules": {
-          "crypto_p256_mod_add": "lean/Proofs/ModularAdd/X86Equal.lean"
+          "crypto_p256_mod_add": "lean/Proofs/ModularAdd.lean"
         },
         "theorems": {
-          "crypto_p256_mod_add": "Crypto.P256.ModAdd.X86_64.p256_mod_add.equal"
+          "crypto_p256_mod_add": "Crypto.P256.ModAdd.X86_64.Standard.p256_mod_add.equal"
         }
       },
       "macos-arm64": {
@@ -7473,10 +7473,10 @@
           "crypto_p256_mod_add"
         ],
         "statement_modules": {
-          "crypto_p256_mod_add": "lean/Proofs/ModularAdd/ARMEqual.lean"
+          "crypto_p256_mod_add": "lean/Proofs/ModularAdd.lean"
         },
         "theorems": {
-          "crypto_p256_mod_add": "Crypto.P256.ModAdd.ARM64.p256_mod_add.equal"
+          "crypto_p256_mod_add": "Crypto.P256.ModAdd.ARM64.Standard.p256_mod_add.equal"
         }
       },
       "macos-x86_64": {
@@ -7485,26 +7485,103 @@
           "crypto_p256_mod_add"
         ],
         "statement_modules": {
-          "crypto_p256_mod_add": "lean/Proofs/ModularAdd/X86Equal.lean"
+          "crypto_p256_mod_add": "lean/Proofs/ModularAdd.lean"
         },
         "theorems": {
-          "crypto_p256_mod_add": "Crypto.P256.ModAdd.X86_64.p256_mod_add.equal"
+          "crypto_p256_mod_add": "Crypto.P256.ModAdd.X86_64.Standard.p256_mod_add.equal"
+        }
+      },
+      "linux-arm64-sha": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_p256_mod_add"
+        ],
+        "statement_modules": {
+          "crypto_p256_mod_add": "lean/Proofs/ModularAdd.lean"
+        },
+        "theorems": {
+          "crypto_p256_mod_add": "Crypto.P256.ModAdd.ARM64.Standard.p256_mod_add.equal"
+        }
+      },
+      "linux-x86_64-sha": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_p256_mod_add"
+        ],
+        "statement_modules": {
+          "crypto_p256_mod_add": "lean/Proofs/ModularAdd.lean"
+        },
+        "theorems": {
+          "crypto_p256_mod_add": "Crypto.P256.ModAdd.X86_64.Standard.p256_mod_add.equal"
+        }
+      },
+      "windows-arm64-sha": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_p256_mod_add"
+        ],
+        "statement_modules": {
+          "crypto_p256_mod_add": "lean/Proofs/ModularAdd.lean"
+        },
+        "theorems": {
+          "crypto_p256_mod_add": "Crypto.P256.ModAdd.ARM64.Standard.p256_mod_add.equal"
+        }
+      },
+      "windows-x86_64-sha": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_p256_mod_add"
+        ],
+        "statement_modules": {
+          "crypto_p256_mod_add": "lean/Proofs/ModularAdd.lean"
+        },
+        "theorems": {
+          "crypto_p256_mod_add": "Crypto.P256.ModAdd.X86_64.Standard.p256_mod_add.equal"
+        }
+      },
+      "macos-arm64-sha": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_p256_mod_add"
+        ],
+        "statement_modules": {
+          "crypto_p256_mod_add": "lean/Proofs/ModularAdd.lean"
+        },
+        "theorems": {
+          "crypto_p256_mod_add": "Crypto.P256.ModAdd.ARM64.Standard.p256_mod_add.equal"
+        }
+      },
+      "macos-x86_64-sha": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_p256_mod_add"
+        ],
+        "statement_modules": {
+          "crypto_p256_mod_add": "lean/Proofs/ModularAdd.lean"
+        },
+        "theorems": {
+          "crypto_p256_mod_add": "Crypto.P256.ModAdd.X86_64.Standard.p256_mod_add.equal"
         }
       }
     },
     "reference": {
       "entry": "Crypto.P256.ModAdd.referenceBytes",
       "modules": [
-        "lean/Reference/ModularAdd.lean"
+        "lean/Reference/ModularAdd.lean",
+        "lean/Imports/ethlib/EthLib/Base/Proofs/ByteOrder.lean"
       ],
-      "word_layout": "EthLib.Base.ByteOrder.ofLE"
+      "word_layout": "EthLib.Base.ByteOrder.ofLE",
+      "commit": "784bccaf1632af158cbe8fd7c056137cfd6c47b8"
     },
-    "image": "lean/Models/ModularAddImage.lean",
+    "image": "lean/Models/Ed25519ScalarAddImage.lean",
     "artifact_check": "tests/runner/check_modular_add_linked_images.py",
-    "runtime_binding": "The loader establishes the checked code and return linkage. The caller borrows two 32-byte operands, the 104-byte modulus argument, and the 32-byte result. Input bytes overlapping the result belong to its exclusive borrow.",
+    "runtime_binding": "The loader supplies the checked instruction image and return linkage, including the RV64 fetch suffix. The caller supplies two reduced, read-only 32-byte operands, a 104-byte modulus record, and a separate aligned 32-byte output disjoint from both operands, the record, return linkage, stack and code. Concurrent code respects the borrows.",
     "expected_manifest_variable": "P256_MOD_ADD_EXPECTED_MANIFEST_B64",
     "expected_manifest_sha256_variable": "P256_MOD_ADD_EXPECTED_MANIFEST_SHA256",
-    "checked_targets_evidence": "build/verification/checked-equal-p256-mod-add.json"
+    "checked_targets_evidence": "build/verification/checked-equal-p256-mod-add.json",
+    "expected_statement": "tests/runner/lean/ExpectedP256ModAdd.lean",
+    "arm64_fpcr": "Every scheduled scalar instruction carries the incoming FPCR through FramedInitSchedule.",
+    "riscv64_sail": "Crypto.Ed25519.ScalarAdd.RISCV64.Standard.sailTransfer 104"
   },
   "secp256k1_mod_add_equal": {
     "proof_id": "equal",
@@ -10051,10 +10128,10 @@
           "crypto_p256_mod_sub"
         ],
         "statement_modules": {
-          "crypto_p256_mod_sub": "lean/Proofs/ModularSub/ARMEqual.lean"
+          "crypto_p256_mod_sub": "lean/Proofs/ModularSub.lean"
         },
         "theorems": {
-          "crypto_p256_mod_sub": "Crypto.P256.ModSub.ARM64.p256_mod_sub.equal"
+          "crypto_p256_mod_sub": "Crypto.P256.ModSub.ARM64.Standard.p256_mod_sub.equal"
         }
       },
       "linux-x86_64": {
@@ -10063,10 +10140,10 @@
           "crypto_p256_mod_sub"
         ],
         "statement_modules": {
-          "crypto_p256_mod_sub": "lean/Proofs/ModularSub/X86Equal.lean"
+          "crypto_p256_mod_sub": "lean/Proofs/ModularSub.lean"
         },
         "theorems": {
-          "crypto_p256_mod_sub": "Crypto.P256.ModSub.X86_64.p256_mod_sub.equal"
+          "crypto_p256_mod_sub": "Crypto.P256.ModSub.X86_64.Standard.p256_mod_sub.equal"
         }
       },
       "linux-riscv64": {
@@ -10075,10 +10152,10 @@
           "crypto_p256_mod_sub"
         ],
         "statement_modules": {
-          "crypto_p256_mod_sub": "lean/Proofs/ModularSub/RISCVEqual.lean"
+          "crypto_p256_mod_sub": "lean/Proofs/ModularSub.lean"
         },
         "theorems": {
-          "crypto_p256_mod_sub": "Crypto.P256.ModSub.RISCV64.p256_mod_sub.equal"
+          "crypto_p256_mod_sub": "Crypto.P256.ModSub.RISCV64.Standard.p256_mod_sub.equal"
         }
       },
       "windows-arm64": {
@@ -10087,10 +10164,10 @@
           "crypto_p256_mod_sub"
         ],
         "statement_modules": {
-          "crypto_p256_mod_sub": "lean/Proofs/ModularSub/ARMEqual.lean"
+          "crypto_p256_mod_sub": "lean/Proofs/ModularSub.lean"
         },
         "theorems": {
-          "crypto_p256_mod_sub": "Crypto.P256.ModSub.ARM64.p256_mod_sub.equal"
+          "crypto_p256_mod_sub": "Crypto.P256.ModSub.ARM64.Standard.p256_mod_sub.equal"
         }
       },
       "windows-x86_64": {
@@ -10099,10 +10176,10 @@
           "crypto_p256_mod_sub"
         ],
         "statement_modules": {
-          "crypto_p256_mod_sub": "lean/Proofs/ModularSub/X86Equal.lean"
+          "crypto_p256_mod_sub": "lean/Proofs/ModularSub.lean"
         },
         "theorems": {
-          "crypto_p256_mod_sub": "Crypto.P256.ModSub.X86_64.p256_mod_sub.equal"
+          "crypto_p256_mod_sub": "Crypto.P256.ModSub.X86_64.Standard.p256_mod_sub.equal"
         }
       },
       "macos-arm64": {
@@ -10111,10 +10188,10 @@
           "crypto_p256_mod_sub"
         ],
         "statement_modules": {
-          "crypto_p256_mod_sub": "lean/Proofs/ModularSub/ARMEqual.lean"
+          "crypto_p256_mod_sub": "lean/Proofs/ModularSub.lean"
         },
         "theorems": {
-          "crypto_p256_mod_sub": "Crypto.P256.ModSub.ARM64.p256_mod_sub.equal"
+          "crypto_p256_mod_sub": "Crypto.P256.ModSub.ARM64.Standard.p256_mod_sub.equal"
         }
       },
       "macos-x86_64": {
@@ -10123,26 +10200,103 @@
           "crypto_p256_mod_sub"
         ],
         "statement_modules": {
-          "crypto_p256_mod_sub": "lean/Proofs/ModularSub/X86Equal.lean"
+          "crypto_p256_mod_sub": "lean/Proofs/ModularSub.lean"
         },
         "theorems": {
-          "crypto_p256_mod_sub": "Crypto.P256.ModSub.X86_64.p256_mod_sub.equal"
+          "crypto_p256_mod_sub": "Crypto.P256.ModSub.X86_64.Standard.p256_mod_sub.equal"
+        }
+      },
+      "linux-arm64-sha": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_p256_mod_sub"
+        ],
+        "statement_modules": {
+          "crypto_p256_mod_sub": "lean/Proofs/ModularSub.lean"
+        },
+        "theorems": {
+          "crypto_p256_mod_sub": "Crypto.P256.ModSub.ARM64.Standard.p256_mod_sub.equal"
+        }
+      },
+      "linux-x86_64-sha": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_p256_mod_sub"
+        ],
+        "statement_modules": {
+          "crypto_p256_mod_sub": "lean/Proofs/ModularSub.lean"
+        },
+        "theorems": {
+          "crypto_p256_mod_sub": "Crypto.P256.ModSub.X86_64.Standard.p256_mod_sub.equal"
+        }
+      },
+      "windows-arm64-sha": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_p256_mod_sub"
+        ],
+        "statement_modules": {
+          "crypto_p256_mod_sub": "lean/Proofs/ModularSub.lean"
+        },
+        "theorems": {
+          "crypto_p256_mod_sub": "Crypto.P256.ModSub.ARM64.Standard.p256_mod_sub.equal"
+        }
+      },
+      "windows-x86_64-sha": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_p256_mod_sub"
+        ],
+        "statement_modules": {
+          "crypto_p256_mod_sub": "lean/Proofs/ModularSub.lean"
+        },
+        "theorems": {
+          "crypto_p256_mod_sub": "Crypto.P256.ModSub.X86_64.Standard.p256_mod_sub.equal"
+        }
+      },
+      "macos-arm64-sha": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_p256_mod_sub"
+        ],
+        "statement_modules": {
+          "crypto_p256_mod_sub": "lean/Proofs/ModularSub.lean"
+        },
+        "theorems": {
+          "crypto_p256_mod_sub": "Crypto.P256.ModSub.ARM64.Standard.p256_mod_sub.equal"
+        }
+      },
+      "macos-x86_64-sha": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_p256_mod_sub"
+        ],
+        "statement_modules": {
+          "crypto_p256_mod_sub": "lean/Proofs/ModularSub.lean"
+        },
+        "theorems": {
+          "crypto_p256_mod_sub": "Crypto.P256.ModSub.X86_64.Standard.p256_mod_sub.equal"
         }
       }
     },
     "reference": {
       "entry": "Crypto.P256.ModSub.referenceDifference",
       "modules": [
-        "lean/Reference/ModularSub.lean"
+        "lean/Reference/ModularSub.lean",
+        "lean/Imports/ethlib/EthLib/Base/Proofs/ByteOrder.lean"
       ],
-      "word_layout": "EthLib.Base.ByteOrder.ofLE"
+      "word_layout": "EthLib.Base.ByteOrder.ofLE",
+      "commit": "784bccaf1632af158cbe8fd7c056137cfd6c47b8"
     },
-    "image": "lean/Models/ModularSubImage.lean",
+    "image": "lean/Models/Secp256k1ModSubImage.lean",
     "artifact_check": "tests/runner/check_modular_sub_linked_images.py",
-    "runtime_binding": "The loader establishes the checked code and return linkage. The caller borrows two 32-byte operands, the 104-byte modulus argument, and the 32-byte result. Input bytes overlapping the result belong to its exclusive borrow.",
+    "runtime_binding": "The loader supplies the checked instruction image and return linkage, including the RV64 fetch suffix. The caller supplies two reduced, read-only 32-byte operands, a 104-byte modulus record, and a separate aligned 32-byte output disjoint from both operands, the record, return linkage, stack and code. Concurrent code respects the borrows.",
     "expected_manifest_variable": "P256_MOD_SUB_EXPECTED_MANIFEST_B64",
     "expected_manifest_sha256_variable": "P256_MOD_SUB_EXPECTED_MANIFEST_SHA256",
-    "checked_targets_evidence": "build/verification/checked-equal-p256-mod-sub.json"
+    "checked_targets_evidence": "build/verification/checked-equal-p256-mod-sub.json",
+    "expected_statement": "tests/runner/lean/ExpectedP256ModSub.lean",
+    "arm64_fpcr": "Every scheduled scalar instruction carries the incoming FPCR through FramedInitSchedule.",
+    "riscv64_sail": "Crypto.Secp256k1.ModSub.RISCV64.Standard.sailTransfer 104"
   },
   "secp256k1_mod_sub_equal": {
     "proof_id": "equal",
@@ -15859,10 +16013,10 @@
           "crypto_p256_mod_mul"
         ],
         "statement_modules": {
-          "crypto_p256_mod_mul": "lean/Proofs/P256ModMul/ARMEqual.lean"
+          "crypto_p256_mod_mul": "lean/Proofs/P256ModMulEqual.lean"
         },
         "theorems": {
-          "crypto_p256_mod_mul": "Crypto.P256.ModMul.ARM64.p256_mod_mul.equal"
+          "crypto_p256_mod_mul": "Crypto.P256.ModMul.ARM64.Standard.p256_mod_mul.equal"
         }
       },
       "linux-x86_64": {
@@ -15871,10 +16025,10 @@
           "crypto_p256_mod_mul"
         ],
         "statement_modules": {
-          "crypto_p256_mod_mul": "lean/Proofs/P256ModMul/X86Equal.lean"
+          "crypto_p256_mod_mul": "lean/Proofs/P256ModMulEqual.lean"
         },
         "theorems": {
-          "crypto_p256_mod_mul": "Crypto.P256.ModMul.X86_64.p256_mod_mul.equal"
+          "crypto_p256_mod_mul": "Crypto.P256.ModMul.X86_64.Standard.p256_mod_mul.equal"
         }
       },
       "linux-riscv64": {
@@ -15883,10 +16037,10 @@
           "crypto_p256_mod_mul"
         ],
         "statement_modules": {
-          "crypto_p256_mod_mul": "lean/Proofs/P256ModMul/RISCVEqual.lean"
+          "crypto_p256_mod_mul": "lean/Proofs/P256ModMulEqual.lean"
         },
         "theorems": {
-          "crypto_p256_mod_mul": "Crypto.P256.ModMul.RISCV64.p256_mod_mul.equal"
+          "crypto_p256_mod_mul": "Crypto.P256.ModMul.RISCV64.Standard.p256_mod_mul.equal"
         }
       },
       "windows-arm64": {
@@ -15895,10 +16049,10 @@
           "crypto_p256_mod_mul"
         ],
         "statement_modules": {
-          "crypto_p256_mod_mul": "lean/Proofs/P256ModMul/ARMEqual.lean"
+          "crypto_p256_mod_mul": "lean/Proofs/P256ModMulEqual.lean"
         },
         "theorems": {
-          "crypto_p256_mod_mul": "Crypto.P256.ModMul.ARM64.p256_mod_mul.equal"
+          "crypto_p256_mod_mul": "Crypto.P256.ModMul.ARM64.Standard.p256_mod_mul.equal"
         }
       },
       "windows-x86_64": {
@@ -15907,10 +16061,10 @@
           "crypto_p256_mod_mul"
         ],
         "statement_modules": {
-          "crypto_p256_mod_mul": "lean/Proofs/P256ModMul/X86Equal.lean"
+          "crypto_p256_mod_mul": "lean/Proofs/P256ModMulEqual.lean"
         },
         "theorems": {
-          "crypto_p256_mod_mul": "Crypto.P256.ModMul.X86_64.p256_mod_mul.equal"
+          "crypto_p256_mod_mul": "Crypto.P256.ModMul.X86_64.Standard.p256_mod_mul.equal"
         }
       },
       "macos-arm64": {
@@ -15919,10 +16073,10 @@
           "crypto_p256_mod_mul"
         ],
         "statement_modules": {
-          "crypto_p256_mod_mul": "lean/Proofs/P256ModMul/ARMEqual.lean"
+          "crypto_p256_mod_mul": "lean/Proofs/P256ModMulEqual.lean"
         },
         "theorems": {
-          "crypto_p256_mod_mul": "Crypto.P256.ModMul.ARM64.p256_mod_mul.equal"
+          "crypto_p256_mod_mul": "Crypto.P256.ModMul.ARM64.Standard.p256_mod_mul.equal"
         }
       },
       "macos-x86_64": {
@@ -15931,26 +16085,103 @@
           "crypto_p256_mod_mul"
         ],
         "statement_modules": {
-          "crypto_p256_mod_mul": "lean/Proofs/P256ModMul/X86Equal.lean"
+          "crypto_p256_mod_mul": "lean/Proofs/P256ModMulEqual.lean"
         },
         "theorems": {
-          "crypto_p256_mod_mul": "Crypto.P256.ModMul.X86_64.p256_mod_mul.equal"
+          "crypto_p256_mod_mul": "Crypto.P256.ModMul.X86_64.Standard.p256_mod_mul.equal"
+        }
+      },
+      "linux-arm64-sha": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_p256_mod_mul"
+        ],
+        "statement_modules": {
+          "crypto_p256_mod_mul": "lean/Proofs/P256ModMulEqual.lean"
+        },
+        "theorems": {
+          "crypto_p256_mod_mul": "Crypto.P256.ModMul.ARM64.Standard.p256_mod_mul.equal"
+        }
+      },
+      "linux-x86_64-sha": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_p256_mod_mul"
+        ],
+        "statement_modules": {
+          "crypto_p256_mod_mul": "lean/Proofs/P256ModMulEqual.lean"
+        },
+        "theorems": {
+          "crypto_p256_mod_mul": "Crypto.P256.ModMul.X86_64.Standard.p256_mod_mul.equal"
+        }
+      },
+      "windows-arm64-sha": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_p256_mod_mul"
+        ],
+        "statement_modules": {
+          "crypto_p256_mod_mul": "lean/Proofs/P256ModMulEqual.lean"
+        },
+        "theorems": {
+          "crypto_p256_mod_mul": "Crypto.P256.ModMul.ARM64.Standard.p256_mod_mul.equal"
+        }
+      },
+      "windows-x86_64-sha": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_p256_mod_mul"
+        ],
+        "statement_modules": {
+          "crypto_p256_mod_mul": "lean/Proofs/P256ModMulEqual.lean"
+        },
+        "theorems": {
+          "crypto_p256_mod_mul": "Crypto.P256.ModMul.X86_64.Standard.p256_mod_mul.equal"
+        }
+      },
+      "macos-arm64-sha": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_p256_mod_mul"
+        ],
+        "statement_modules": {
+          "crypto_p256_mod_mul": "lean/Proofs/P256ModMulEqual.lean"
+        },
+        "theorems": {
+          "crypto_p256_mod_mul": "Crypto.P256.ModMul.ARM64.Standard.p256_mod_mul.equal"
+        }
+      },
+      "macos-x86_64-sha": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_p256_mod_mul"
+        ],
+        "statement_modules": {
+          "crypto_p256_mod_mul": "lean/Proofs/P256ModMulEqual.lean"
+        },
+        "theorems": {
+          "crypto_p256_mod_mul": "Crypto.P256.ModMul.X86_64.Standard.p256_mod_mul.equal"
         }
       }
     },
     "reference": {
       "entry": "Crypto.P256.ModMul.referenceBytes",
       "modules": [
-        "lean/Reference/P256ModMul.lean"
+        "lean/Reference/P256ModMul.lean",
+        "lean/Imports/ethlib/EthLib/Base/Proofs/ByteOrder.lean"
       ],
-      "word_layout": "EthLib.Base.ByteOrder.ofLE"
+      "word_layout": "EthLib.Base.ByteOrder.ofLE",
+      "commit": "784bccaf1632af158cbe8fd7c056137cfd6c47b8"
     },
-    "image": "lean/Models/P256ModMulImage.lean",
+    "image": "lean/Models/Ed25519ScalarMulImage.lean",
     "artifact_check": "tests/runner/check_p256_mod_mul_linked_images.py",
-    "runtime_binding": "The caller lends readable 32-byte operands, a readable 40-byte modulus and inverse table, and a writable 32-byte result. Both operands are below the positive odd modulus. The result may alias either operand. Scratch below the entry SP is 48 bytes on x86-64 and 32 on RV64. ARM64 needs no scratch. The x86-64 return slot is borrowed separately. RV64 supplies Sail RAM placement and a two-byte fetch suffix.",
+    "runtime_binding": "The loader supplies the checked instruction image and return linkage, including the RV64 fetch suffix. The caller supplies two reduced, read-only 32-byte operands, a 104-byte modulus record, and a separate aligned 32-byte output disjoint from both operands, the record, return linkage, stack and code. Concurrent code respects the borrows. Reserve 48 private bytes below the x86-64 stack pointer and 32 on RV64.",
     "expected_manifest_variable": "P256_MOD_MUL_EXPECTED_MANIFEST_B64",
     "expected_manifest_sha256_variable": "P256_MOD_MUL_EXPECTED_MANIFEST_SHA256",
-    "checked_targets_evidence": "build/verification/checked-equal-p256-mod-mul.json"
+    "checked_targets_evidence": "build/verification/checked-equal-p256-mod-mul.json",
+    "expected_statement": "tests/runner/lean/ExpectedP256ModMul.lean",
+    "arm64_fpcr": "Every scheduled scalar instruction carries the incoming FPCR through FramedInitSchedule.",
+    "riscv64_sail": "Crypto.Ed25519.ScalarMul.RISCV64.Standard.sailTransfer with secp256k1Layout"
   },
   "secp256k1_mod_mul_equal": {
     "proof_id": "equal",
@@ -18054,6 +18285,186 @@
     "expected_statement": "tests/runner/lean/ExpectedSecp256k1PointAffine.lean",
     "arm64_fpcr": "Every scheduled scalar instruction carries the incoming FPCR through FramedSchedule.",
     "riscv64_sail": "Crypto.Secp256k1.PointAffine.RISCV64.sailTransfer"
+  },
+  "p256_mod_pow_equal": {
+    "proof_id": "equal",
+    "targets": {
+      "linux-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_p256_mod_pow"
+        ],
+        "statement_modules": {
+          "crypto_p256_mod_pow": "lean/Proofs/P256ModPowEqual.lean"
+        },
+        "theorems": {
+          "crypto_p256_mod_pow": "Crypto.P256.ModPow.ARM64.p256_mod_pow.equal"
+        }
+      },
+      "linux-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_p256_mod_pow"
+        ],
+        "statement_modules": {
+          "crypto_p256_mod_pow": "lean/Proofs/P256ModPowEqual.lean"
+        },
+        "theorems": {
+          "crypto_p256_mod_pow": "Crypto.P256.ModPow.X86_64.p256_mod_pow.equal"
+        }
+      },
+      "linux-riscv64": {
+        "abi": "RV64GC LP64D",
+        "entries": [
+          "crypto_p256_mod_pow"
+        ],
+        "statement_modules": {
+          "crypto_p256_mod_pow": "lean/Proofs/P256ModPowEqual.lean"
+        },
+        "theorems": {
+          "crypto_p256_mod_pow": "Crypto.P256.ModPow.RISCV64.p256_mod_pow.equal"
+        }
+      },
+      "windows-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_p256_mod_pow"
+        ],
+        "statement_modules": {
+          "crypto_p256_mod_pow": "lean/Proofs/P256ModPowEqual.lean"
+        },
+        "theorems": {
+          "crypto_p256_mod_pow": "Crypto.P256.ModPow.ARM64.p256_mod_pow.equal"
+        }
+      },
+      "windows-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_p256_mod_pow"
+        ],
+        "statement_modules": {
+          "crypto_p256_mod_pow": "lean/Proofs/P256ModPowEqual.lean"
+        },
+        "theorems": {
+          "crypto_p256_mod_pow": "Crypto.P256.ModPow.X86_64.p256_mod_pow.equal"
+        }
+      },
+      "macos-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_p256_mod_pow"
+        ],
+        "statement_modules": {
+          "crypto_p256_mod_pow": "lean/Proofs/P256ModPowEqual.lean"
+        },
+        "theorems": {
+          "crypto_p256_mod_pow": "Crypto.P256.ModPow.ARM64.p256_mod_pow.equal"
+        }
+      },
+      "macos-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_p256_mod_pow"
+        ],
+        "statement_modules": {
+          "crypto_p256_mod_pow": "lean/Proofs/P256ModPowEqual.lean"
+        },
+        "theorems": {
+          "crypto_p256_mod_pow": "Crypto.P256.ModPow.X86_64.p256_mod_pow.equal"
+        }
+      },
+      "linux-arm64-sha": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_p256_mod_pow"
+        ],
+        "statement_modules": {
+          "crypto_p256_mod_pow": "lean/Proofs/P256ModPowEqual.lean"
+        },
+        "theorems": {
+          "crypto_p256_mod_pow": "Crypto.P256.ModPow.ARM64.p256_mod_pow.equal"
+        }
+      },
+      "linux-x86_64-sha": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_p256_mod_pow"
+        ],
+        "statement_modules": {
+          "crypto_p256_mod_pow": "lean/Proofs/P256ModPowEqual.lean"
+        },
+        "theorems": {
+          "crypto_p256_mod_pow": "Crypto.P256.ModPow.X86_64.p256_mod_pow.equal"
+        }
+      },
+      "windows-arm64-sha": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_p256_mod_pow"
+        ],
+        "statement_modules": {
+          "crypto_p256_mod_pow": "lean/Proofs/P256ModPowEqual.lean"
+        },
+        "theorems": {
+          "crypto_p256_mod_pow": "Crypto.P256.ModPow.ARM64.p256_mod_pow.equal"
+        }
+      },
+      "windows-x86_64-sha": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_p256_mod_pow"
+        ],
+        "statement_modules": {
+          "crypto_p256_mod_pow": "lean/Proofs/P256ModPowEqual.lean"
+        },
+        "theorems": {
+          "crypto_p256_mod_pow": "Crypto.P256.ModPow.X86_64.p256_mod_pow.equal"
+        }
+      },
+      "macos-arm64-sha": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_p256_mod_pow"
+        ],
+        "statement_modules": {
+          "crypto_p256_mod_pow": "lean/Proofs/P256ModPowEqual.lean"
+        },
+        "theorems": {
+          "crypto_p256_mod_pow": "Crypto.P256.ModPow.ARM64.p256_mod_pow.equal"
+        }
+      },
+      "macos-x86_64-sha": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_p256_mod_pow"
+        ],
+        "statement_modules": {
+          "crypto_p256_mod_pow": "lean/Proofs/P256ModPowEqual.lean"
+        },
+        "theorems": {
+          "crypto_p256_mod_pow": "Crypto.P256.ModPow.X86_64.p256_mod_pow.equal"
+        }
+      }
+    },
+    "reference": {
+      "entry": "Crypto.P256.ModPow.referenceBytes",
+      "modules": [
+        "lean/Reference/P256ModPow.lean",
+        "lean/Reference/P256ModMul.lean",
+        "lean/Imports/ethlib/EthLib/Base/Proofs/ByteOrder.lean"
+      ],
+      "word_layout": "EthLib.Base.ByteOrder.ofLE",
+      "commit": "784bccaf1632af158cbe8fd7c056137cfd6c47b8"
+    },
+    "image": "lean/Models/Secp256k1ModPowImage.lean",
+    "artifact_check": "tests/runner/check_modular_pow_linked_images.py",
+    "runtime_binding": "The loader establishes the checked code and return linkage. All three direct callers are bound per image, as are both nested calls to the checked Montgomery multiplier. The caller borrows the two 32-byte operands and the 104-byte modulus record read-only and supplies an exclusive 32-byte result disjoint from the inputs, code and return linkage. The caller reserves 208 private bytes below the x86-64 stack pointer, 192 on ARM64 or 240 on RV64, disjoint from code and arguments.",
+    "expected_manifest_variable": "P256_MOD_POW_EXPECTED_MANIFEST_B64",
+    "expected_manifest_sha256_variable": "P256_MOD_POW_EXPECTED_MANIFEST_SHA256",
+    "checked_targets_evidence": "build/verification/checked-equal-p256-mod-pow.json",
+    "expected_statement": "tests/runner/lean/ExpectedP256ModPow.lean",
+    "arm64_fpcr": "Every scheduled scalar instruction carries the incoming FPCR through FramedSchedule.",
+    "riscv64_sail": "Crypto.Secp256k1.ModPow.RISCV64.sailTransfer"
   },
   "secp256k1_mod_pow_equal": {
     "proof_id": "equal",

@@ -89,16 +89,16 @@ private theorem operand_value {base : BitVec 64} {c : Invocation base} {s : Stat
   | curveCoefficient =>
     have same := engine.shared (tableAt base) (by simp [protectedInputs])
     have words := read_limbs_on c.constants.valid same 272 (by change 272 + 32 ≤ 304; decide)
-    have address : s.pc + 0x10ec#64 = (tableAt base).base + 272#64 := by
+    have address : s.pc + 0x10f4#64 = (tableAt base).base + 272#64 := by
       rw [site rfl]
       unfold tableAt
       simp only [BitVec.add_assoc]
       rfl
-    have physical : readLimbs s.mem (s.pc + 0x10ec#64) = coefficientWords := by
+    have physical : readLimbs s.mem (s.pc + 0x10f4#64) = coefficientWords := by
       rw [address]
       simpa only [BitVec.ofNat_eq_ofNat, c.coefficient] using words
     cases Option.some.inj someValue
-    change (readLimbs s.mem (s.pc + 0x10ec#64)).value = montgomery coefficient ∧ montgomery coefficient < prime
+    change (readLimbs s.mem (s.pc + 0x10f4#64)).value = montgomery coefficient ∧ montgomery coefficient < prime
     exact ⟨(congrArg Words.value physical).trans coefficient_words_value, coefficient_words_range⟩
 
 theorem value_range (operation : FieldOp) (left right : Nat) :

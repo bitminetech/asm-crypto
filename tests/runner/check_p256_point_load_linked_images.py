@@ -24,9 +24,9 @@ ENTRY = "crypto_p256_point_load"
 ARCHIVE_ENTRY = "crypto_p256_ecdh"
 MODELS = {
     ENTRY: "P256PointLoadImage",
-    "crypto_p256_mod_mul": "P256ModMulImage",
-    "crypto_p256_mod_add": "ModularAddImage",
-    "crypto_p256_mod_sub": "ModularSubImage",
+    "crypto_p256_mod_mul": "Ed25519ScalarMulImage",
+    "crypto_p256_mod_add": "Ed25519ScalarAddImage",
+    "crypto_p256_mod_sub": "Secp256k1ModSubImage",
 }
 CALLS = ("mul", "mul", "mul", "mul", "add", "add", "sub", "add", "mul")
 SITES = {
@@ -34,14 +34,14 @@ SITES = {
     "x86_64": (230, 251, 302, 322, 341, 362, 384, 408, 429),
     "riscv64": (818, 834, 878, 890, 902, 914, 926, 944, 960),
 }
-LITERALS = {"arm64": (40, 372), "x86_64": (23, 398), "riscv64": (32, 934)}
+LITERALS = {"arm64": (40, 368), "x86_64": (23, 394), "riscv64": (32, 932)}
 
 
 def literal_addresses(isa, code, base):
     pool, coefficient = LITERALS[isa]
     if isa == "arm64":
         offsets = []
-        for off, register in ((pool, 28), (coefficient, 2)):
+        for off, register in ((pool, 28), (coefficient, 1)):
             word = instruction_word(code, off)
             require(word & 0x9F00001F == (0x10000000 | register), "P-256 literal ADR differs")
             displacement = signed(((word >> 5) & 0x7FFFF) * 4 + ((word >> 29) & 3), 21)
@@ -49,13 +49,13 @@ def literal_addresses(isa, code, base):
         return tuple(offsets)
     if isa == "x86_64":
         offsets = []
-        for off, opcode in ((pool, "4c 8d 3d"), (coefficient, "48 8d 15")):
+        for off, opcode in ((pool, "4c 8d 3d"), (coefficient, "48 8d 35")):
             require(code[off : off + 3] == bytes.fromhex(opcode), "P-256 literal LEA differs")
             displacement = int.from_bytes(code[off + 3 : off + 7], "little", signed=True)
             offsets.append(base + off + 7 + displacement)
         return tuple(offsets)
     offsets = []
-    for off, register in ((pool, 27), (coefficient, 12)):
+    for off, register in ((pool, 27), (coefficient, 11)):
         hi, lo = (instruction_word(code, i) for i in (off, off + 4))
         require(hi & 0xFFF == ((register << 7) | 0x17), "P-256 literal AUIPC differs")
         expected = (register << 15) | (register << 7) | 0x13
@@ -86,7 +86,7 @@ CALLERS = {
     "x86_64": ((34, "4c89e7488d742420"), (43, "4c89e7488d3424")),
     "riscv64": ((38, "4e850c10"), (76, "26858a85")),
 }
-FETCH_SUFFIX = dict(zip(MODELS, ("0100", "83b2", "1300", "1300")))
+FETCH_SUFFIX = dict(zip(MODELS, ("0100", "1300", "1300", "0100")))
 
 
 def inspect(path, os_name, isa, nm, expected, tables):

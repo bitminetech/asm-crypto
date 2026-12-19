@@ -38,7 +38,7 @@ structure TagPrefix (s t : State) : Prop where
   pc : t.pc = s.pc + (if (frameMem s 96#64).read8 (s.readReg64 .x0) = 4#8 then 60#64 else 468#64)
   input : t.readReg64 .x20 = s.readReg64 .x0
   output : t.readReg64 .x19 = s.readReg64 .x1
-  modulus : t.readReg64 .x28 = s.pc + 0x1148#64
+  modulus : t.readReg64 .x28 = s.pc + 0x1150#64
   statusCode : t.readReg64 .x0 = 5#64
   memory : t.mem = frameMem s 96#64
   stack : t.sp = s.sp - 224#64
@@ -75,7 +75,7 @@ theorem tag_prefix_effect (s : State) (entry : EntryMemory s) : TagPrefix s (tag
   · rw [tag.pc, startPC, memory, inputPtr]
     split <;> simp only [BitVec.add_assoc] <;> rfl
   · rw [tag.modulus, setupView.modulus]
-    change s.pc + 28#64 + 4#64 + 0x1128#64 = _
+    change s.pc + 28#64 + 4#64 + 0x1130#64 = _
     simp only [BitVec.add_assoc]
     rfl
 

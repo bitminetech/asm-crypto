@@ -14,8 +14,8 @@ namespace X86_64
 open X86
 
 private def calls : List (Nat × Int) :=
-  [(0xe6, 0x1180), (0xfb, 0x1180), (0x12e, 0x1180), (0x142, 0x1180),
-   (0x155, 0x1540), (0x16a, 0x1540), (0x180, 0x15b0), (0x198, 0x1540), (0x1ad, 0x1180)]
+  [(0xe6, 0x1090), (0xfb, 0x1090), (0x12e, 0x1090), (0x142, 0x1090),
+   (0x155, 0x1460), (0x16a, 0x1460), (0x180, 0x14d0), (0x198, 0x1460), (0x1ad, 0x1090)]
 
 private def bytes := PointLoadImage.X86_64.instructions
 
@@ -30,16 +30,15 @@ def addressArgument (dst src : GPR) (offset : BitVec 64) (width : Nat) : Instr :
   ⟨.lea .q dst {base := some src, disp := offset}, width⟩
 
 def callArguments : Fin 9 → List Instr
-  | 0 => [moveArgument .rdi .rbx, addressArgument .rsi .rsp 0 4, addressArgument .rdx .r15 72 4, moveArgument .rcx .r15]
-  | 1 => [addressArgument .rdi .rbx 32 4, addressArgument .rsi .rsp 32 5, addressArgument .rdx .r15 72 4, moveArgument .rcx .r15]
-  | 2 => [addressArgument .rdi .rsp 64 5, moveArgument .rsi .rbx, moveArgument .rdx .rbx, moveArgument .rcx .r15]
-  | 3 => [addressArgument .rdi .rsp 0 4, addressArgument .rsi .rsp 64 5, moveArgument .rdx .rbx, moveArgument .rcx .r15]
-  | 4 => [addressArgument .rdi .rsp 96 5, moveArgument .rsi .rbx, moveArgument .rdx .rbx, moveArgument .rcx .r15]
-  | 5 => [addressArgument .rdi .rsp 32 5, addressArgument .rsi .rsp 96 5, moveArgument .rdx .rbx, moveArgument .rcx .r15]
-  | 6 => [addressArgument .rdi .rsp 64 5, addressArgument .rsi .rsp 0 4, addressArgument .rdx .rsp 32 5, moveArgument .rcx .r15]
-  | 7 => [addressArgument .rdi .rsp 0 4, addressArgument .rsi .rsp 64 5,
-      ⟨.lea .q .rdx {ripRel := true, disp := 0x1593}, 7⟩, moveArgument .rcx .r15]
-  | 8 => [addressArgument .rdi .rsp 96 5, addressArgument .rsi .rbx 32 4, addressArgument .rdx .rbx 32 4, moveArgument .rcx .r15]
+  | 0 => [addressArgument .rdi .rsp 0 4, addressArgument .rsi .r15 72 4, moveArgument .rdx .r15, moveArgument .rcx .rbx]
+  | 1 => [addressArgument .rdi .rsp 32 5, addressArgument .rsi .r15 72 4, moveArgument .rdx .r15, addressArgument .rcx .rbx 32 4]
+  | 2 => [moveArgument .rdi .rbx, moveArgument .rsi .rbx, moveArgument .rdx .r15, addressArgument .rcx .rsp 64 5]
+  | 3 => [addressArgument .rdi .rsp 64 5, moveArgument .rsi .rbx, moveArgument .rdx .r15, addressArgument .rcx .rsp 0 4]
+  | 4 => [moveArgument .rdi .rbx, moveArgument .rsi .rbx, moveArgument .rdx .r15, addressArgument .rcx .rsp 96 5]
+  | 5 => [addressArgument .rdi .rsp 96 5, moveArgument .rsi .rbx, moveArgument .rdx .r15, addressArgument .rcx .rsp 32 5]
+  | 6 => [addressArgument .rdi .rsp 0 4, addressArgument .rsi .rsp 32 5, moveArgument .rdx .r15, addressArgument .rcx .rsp 64 5]
+  | 7 => [addressArgument .rdi .rsp 64 5, ⟨.lea .q .rsi {ripRel := true, disp := 0x14b7}, 7⟩, moveArgument .rdx .r15, addressArgument .rcx .rsp 0 4]
+  | 8 => [addressArgument .rdi .rbx 32 4, addressArgument .rsi .rbx 32 4, moveArgument .rdx .r15, addressArgument .rcx .rsp 96 5]
 
 def argumentOffset (i : Fin 9) : Nat := #[0xd8, 0xeb, 0x120, 0x133, 0x147, 0x15a, 0x16f, 0x185, 0x19d][i]
 
@@ -58,8 +57,8 @@ open Crypto.RISCV64 (Reg)
 open Crypto.Poly1305.RISCV64 (Op decodeChunk scalar)
 
 private def calls : List (Nat × Int) :=
-  [(0x332, 0xcb0), (0x342, 0xcb0), (0x36e, 0xcb0), (0x37a, 0xcb0),
-   (0x386, 0x1130), (0x392, 0x1130), (0x39e, 0x1220), (0x3b0, 0x1130), (0x3c0, 0xcb0)]
+  [(0x332, 0xca0), (0x342, 0xca0), (0x36e, 0xca0), (0x37a, 0xca0),
+   (0x386, 0x1130), (0x392, 0x1130), (0x39e, 0x1220), (0x3b0, 0x1130), (0x3c0, 0xca0)]
 
 private def bytes := PointLoadImage.RISCV64.instructions
 
@@ -73,16 +72,15 @@ def moveArgument (dst src : Reg) : Op := scalar (.add dst 0 src) 2
 def addressArgument (dst src : Reg) (offset : BitVec 64) (width : Nat) : Op := scalar (.addi dst src offset) width
 
 def callArguments : Fin 9 → List Op
-  | 0 => [moveArgument 10 9, moveArgument 11 2, addressArgument 12 27 72 4, moveArgument 13 27]
-  | 1 => [addressArgument 10 9 32 4, addressArgument 11 2 32 2, addressArgument 12 27 72 4, moveArgument 13 27]
-  | 2 => [addressArgument 10 2 64 2, moveArgument 11 9, moveArgument 12 9, moveArgument 13 27]
-  | 3 => [moveArgument 10 2, addressArgument 11 2 64 2, moveArgument 12 9, moveArgument 13 27]
-  | 4 => [addressArgument 10 2 96 2, moveArgument 11 9, moveArgument 12 9, moveArgument 13 27]
-  | 5 => [addressArgument 10 2 32 2, addressArgument 11 2 96 2, moveArgument 12 9, moveArgument 13 27]
-  | 6 => [addressArgument 10 2 64 2, moveArgument 11 2, addressArgument 12 2 32 2, moveArgument 13 27]
-  | 7 => [moveArgument 10 2, addressArgument 11 2 64 2,
-      scalar (.auipc 12 4096) 4, addressArgument 12 12 82 4, moveArgument 13 27]
-  | 8 => [addressArgument 10 2 96 2, addressArgument 11 9 32 4, addressArgument 12 9 32 4, moveArgument 13 27]
+  | 0 => [moveArgument 10 2, addressArgument 11 27 72 4, moveArgument 12 27, moveArgument 13 9]
+  | 1 => [addressArgument 10 2 32 2, addressArgument 11 27 72 4, moveArgument 12 27, addressArgument 13 9 32 4]
+  | 2 => [moveArgument 10 9, moveArgument 11 9, moveArgument 12 27, addressArgument 13 2 64 2]
+  | 3 => [addressArgument 10 2 64 2, moveArgument 11 9, moveArgument 12 27, moveArgument 13 2]
+  | 4 => [moveArgument 10 9, moveArgument 11 9, moveArgument 12 27, addressArgument 13 2 96 2]
+  | 5 => [addressArgument 10 2 96 2, moveArgument 11 9, moveArgument 12 27, addressArgument 13 2 32 2]
+  | 6 => [moveArgument 10 2, addressArgument 11 2 32 2, moveArgument 12 27, addressArgument 13 2 64 2]
+  | 7 => [addressArgument 10 2 64 2, scalar (.auipc 11 4096) 4, addressArgument 11 11 84 4, moveArgument 12 27, moveArgument 13 2]
+  | 8 => [addressArgument 10 9 32 4, addressArgument 11 9 32 4, moveArgument 12 27, addressArgument 13 2 96 2]
 
 def argumentOffset (i : Fin 9) : Nat := #[0x328, 0x336, 0x366, 0x372, 0x37e, 0x38a, 0x396, 0x3a2, 0x3b4][i]
 

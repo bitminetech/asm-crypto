@@ -5,11 +5,11 @@ import Proofs.SailClaimAudit
 open Lean Elab Command in
 run_cmd do
   let names := #[
-    ``Crypto.P256.ModSub.ARM64.p256_mod_sub.equal,
+    ``Crypto.P256.ModSub.ARM64.Standard.p256_mod_sub.equal,
     ``Crypto.Secp256k1.ModSub.ARM64.secp256k1_mod_sub.equal,
-    ``Crypto.P256.ModSub.X86_64.p256_mod_sub.equal,
+    ``Crypto.P256.ModSub.X86_64.Standard.p256_mod_sub.equal,
     ``Crypto.Secp256k1.ModSub.X86_64.secp256k1_mod_sub.equal,
-    ``Crypto.P256.ModSub.RISCV64.p256_mod_sub.equal,
+    ``Crypto.P256.ModSub.RISCV64.Standard.p256_mod_sub.equal,
     ``Crypto.Secp256k1.ModSub.RISCV64.secp256k1_mod_sub.equal]
   let allowed := #[``propext, ``Classical.choice, ``Quot.sound]
   for name in names do

@@ -40,13 +40,13 @@ def argumentValue (s : Cpu) : ArgumentAddress → Val
   | .stack offset => s.regs.get .rsp + offset
   | .output offset => s.regs.get .rbx + offset
   | .encoding => s.regs.get .r15 + 72#64
-  | .coefficient => s.rip + 0x15a3#64
+  | .coefficient => s.rip + 0x14c3#64
 
 structure PreparedCall (i : Fin 9) (s t : Cpu) : Prop where
-  result : t.regs.get .rdi = argumentValue s (argumentAddresses i).result
-  left : t.regs.get .rsi = argumentValue s (argumentAddresses i).left
-  right : t.regs.get .rdx = argumentValue s (argumentAddresses i).right
-  constants : t.regs.get .rcx = s.regs.get .r15
+  result : t.regs.get .rcx = argumentValue s (argumentAddresses i).result
+  left : t.regs.get .rdi = argumentValue s (argumentAddresses i).left
+  right : t.regs.get .rsi = argumentValue s (argumentAddresses i).right
+  constants : t.regs.get .rdx = s.regs.get .r15
   memory : t.mem = s.mem
   stack : t.regs.get .rsp = s.regs.get .rsp
   pool : t.regs.get .r15 = s.regs.get .r15
@@ -69,7 +69,7 @@ private theorem address_state (s : Cpu) (dst src : GPR) (off : Val) (width : Nat
     Ea.addr, Ea.offset, Value.writeView, Value.trunc, BitVec.add_assoc]
 
 private theorem coefficient_state (s : Cpu) (live : s.ms = none) :
-    step ⟨.lea .q .rdx {ripRel := true, disp := 0x1593}, 7⟩ s = withArgument s .rdx (s.rip + 0x159a#64) 7 := by
+    step ⟨.lea .q .rsi {ripRel := true, disp := 0x14b7}, 7⟩ s = withArgument s .rsi (s.rip + 0x14be#64) 7 := by
   simp [withArgument, step, Cpu.stopped, live, Op.lockIllegal, Cpu.setRip, Cpu.setReg,
     Ea.addr, Ea.offset, Value.writeView, Value.trunc, BitVec.add_assoc]
 
@@ -96,10 +96,10 @@ def argumentValue (s : CPU) : ArgumentAddress → Addr
   | .coefficient => s.pc + 0x1056#64
 
 structure PreparedCall (i : Fin 9) (s t : CPU) : Prop where
-  result : t.reg 10 = argumentValue s (argumentAddresses i).result
-  left : t.reg 11 = argumentValue s (argumentAddresses i).left
-  right : t.reg 12 = argumentValue s (argumentAddresses i).right
-  constants : t.reg 13 = s.reg 27
+  result : t.reg 13 = argumentValue s (argumentAddresses i).result
+  left : t.reg 10 = argumentValue s (argumentAddresses i).left
+  right : t.reg 11 = argumentValue s (argumentAddresses i).right
+  constants : t.reg 12 = s.reg 27
   memory : t.mem = s.mem
   stack : t.reg 2 = s.reg 2
   pool : t.reg 27 = s.reg 27

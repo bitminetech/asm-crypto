@@ -42,7 +42,7 @@ private theorem argument_public {s t : CPU} (same : PublicAddresses s t) (arg : 
 theorem child_public (i : Fin 9) {base : Addr} {s t : CPU} (same : PublicAddresses s t)
     (pa : s.pc = base + BitVec.ofNat 64 (argumentOffset i))
     (pb : t.pc = base + BitVec.ofNat 64 (argumentOffset i)) :
-    Crypto.P256.ModAdd.RISCV64.SameAddresses (entered i s) (entered i t) := by
+    Crypto.Ed25519.ScalarAdd.RISCV64.SameAddresses (entered i s) (entered i t) := by
   have left := enter_call_effect i base s pa
   have right := enter_call_effect i base t pb
   exact ⟨left.pc.trans right.pc.symm,
@@ -61,7 +61,7 @@ theorem observations_core (ops : List Crypto.Poly1305.RISCV64.Op) (s : CPU) :
       op.accesses s :: Crypto.Poly1305.RISCV64.observations rest (op.step s)
     rw [ih]
 
-theorem field_public (op : ARM64.FieldOp) {s t : CPU} (same : Crypto.P256.ModAdd.RISCV64.SameAddresses s t) :
+theorem field_public (op : ARM64.FieldOp) {s t : CPU} (same : Crypto.Ed25519.ScalarAdd.RISCV64.SameAddresses s t) :
     observations (fieldCode op) s = observations (fieldCode op) t := by
   cases op
   · have common : PublicFlow Crypto.P256.ModMul.RISCV64.initialRegisters s t := by
@@ -69,10 +69,10 @@ theorem field_public (op : ARM64.FieldOp) {s t : CPU} (same : Crypto.P256.ModAdd
       intro r held
       simp only [Crypto.P256.ModMul.RISCV64.initialRegisters, List.mem_cons, List.not_mem_nil, or_false] at held
       rcases held with rfl | rfl | rfl | rfl | rfl | rfl
-      exacts [same.link, same.stack, same.result, same.left, same.right, same.modulus]
-    simpa only [fieldCode, observations_core] using Crypto.P256.ModMul.RISCV64.public_trace common
-  · exact Crypto.P256.ModAdd.RISCV64.public_trace same
-  · exact Crypto.P256.ModSub.RISCV64.public_trace same
+      exacts [same.link, same.stack, same.left, same.right, same.modulus, same.result]
+    simpa only [fieldCode, observations_core] using Crypto.Ed25519.ScalarMul.RISCV64.public_trace common
+  · exact Crypto.Ed25519.ScalarAdd.RISCV64.public_trace same
+  · exact Crypto.Secp256k1.ModSub.RISCV64.public_trace same
 
 theorem call_public (i : Fin 9) {base : Addr} {s t : CPU} (same : PublicAddresses s t)
     (pa : s.pc = base + BitVec.ofNat 64 (argumentOffset i))

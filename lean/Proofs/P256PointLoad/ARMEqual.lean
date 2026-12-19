@@ -99,7 +99,7 @@ def specification : BorrowedNative where
   environmentAccess env := env.event
   permittedEnvironment env tick state := env.accesses tick state trivial
   result := Outcome
-  stepBound _ := 2200
+  stepBound _ := 2300
   scheduled := fun call env events out => Executed call env events out
   costed := fun call env _ events out cost =>
     Executed call env events out ∧ cost = events.length

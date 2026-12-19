@@ -52,10 +52,10 @@ theorem callee_grants {base : Addr} {c : Invocation base} {s : CPU}
 
 theorem run_child {base : Addr} {c : Invocation base} {s : CPU} (engine : Engine c s)
     (i : Fin 9) (site : s.pc = base + BitVec.ofNat 64 (argumentOffset i))
-    (values : Operands (operationAt i) (entered i s)) :
+    (values : Crypto.Secp256k1.PointDouble.RISCV64.Operands (operationAt i) (entered i s)) :
     ∃ words,
-      Native c s (fieldTrace i s) (fieldRun (operationAt i) (entered i s)) ∧
-      FieldEffect (operationAt i) (entered i s) (fieldRun (operationAt i) (entered i s)) words := by
+      Native c s (fieldTrace i s) (Crypto.Secp256k1.PointDouble.RISCV64.fieldRun (operationAt i) (entered i s)) ∧
+      Crypto.Secp256k1.PointDouble.RISCV64.FieldEffect (operationAt i) (entered i s) (Crypto.Secp256k1.PointDouble.RISCV64.fieldRun (operationAt i) (entered i s)) words := by
   let callee := entered i s
   let op := operationAt i
   have before := enter_observed engine i site
@@ -66,9 +66,9 @@ theorem run_child {base : Addr} {c : Invocation base} {s : CPU} (engine : Engine
     rfl
   have permitted := (child_layout engine i site).data geometry op
   have path := field_replay (op := op) atChild (geometry.image.code (.field op)) (callee_grants geometry op) permitted
-  have body : Native c callee _ (fieldRun op callee) :=
+  have body : Native c callee _ (Crypto.Secp256k1.PointDouble.RISCV64.fieldRun op callee) :=
     Native.segment (i := .field op) geometry path
-  obtain ⟨words, effect⟩ := field_effect op callee values
+  obtain ⟨words, effect⟩ := Crypto.Secp256k1.PointDouble.RISCV64.field_effect op callee values
   exact ⟨words, before.append body, effect⟩
 
 theorem entered_preserves (i : Fin 9) (s : CPU) :

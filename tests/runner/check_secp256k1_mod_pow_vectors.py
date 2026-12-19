@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run the private secp256k1 Montgomery exponentiation ABI on the five Linux build profiles."""
+"""Run the shared four-pointer Montgomery and modular ABIs on the five Linux build profiles."""
 import argparse
 from concurrent.futures import ThreadPoolExecutor
 import subprocess
@@ -20,14 +20,22 @@ TARGETS = (
 )
 
 
-def cases():
-    for m in (2**256 - 2**32 - 977,
-              0xfffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd0364141):
+def cases(curve="secp256k1", operation="pow"):
+    moduli = {"p256": (2**256 - 2**224 + 2**192 + 2**96 - 1,
+                       0xffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc632551),
+              "secp256k1": (2**256 - 2**32 - 977,
+                            0xfffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd0364141)}
+    for m in moduli[curve]:
         record = [m, -pow(m, -1, 2**64) % 2**64, 2**256 % m, 2**512 % m]
         edges = [0, 1, 2**64 - 1, 2**64, 2**128 - 1, 2**192, m // 2, m // 2 + 1, m - 2, m - 1]
         for a in edges:
-            for b in (0, 1, 2, 2**64 - 1, 2**64, 2**128, 2**192, 2**255, m - 2, 2**256 - 1):
-                yield a, b, record, pow(a * pow(2**256, -1, m), b, m) * 2**256 % m
+            if operation == "pow":
+                for b in (0, 1, 2, 2**64 - 1, 2**64, 2**128, 2**192, 2**255, m - 2, 2**256 - 1):
+                    yield a, b, record, pow(a * pow(2**256, -1, m), b, m) * 2**256 % m
+            else:
+                for b in edges:
+                    value = {"add": a + b, "sub": a - b, "mul": a * b * pow(2**256, -1, m)}[operation]
+                    yield a, b, record, value % m
 
 
 def source(vectors):
@@ -108,20 +116,31 @@ void _start(void) {
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--build", type=Path, default=ROOT / "build")
-    build = parser.parse_args().build
-    vectors = list(cases())
+    parser.add_argument("--curve", choices=("secp256k1", "p256"), default="secp256k1")
+    parser.add_argument("--operation", choices=("pow", "add", "sub", "mul"), default="pow")
+    parser.add_argument("--reference-input", type=Path)
+    args = parser.parse_args()
+    build, curve = args.build, args.curve
+    vectors = list(cases(curve, args.operation))
+    symbol = f"crypto_{curve}_mod_{args.operation}"
+    if args.reference_input:
+        args.reference_input.write_bytes(b"".join(x.to_bytes(32, "little")
+                                                  for a, b, (m, *_), c in vectors for x in (m, a, b, c)))
 
     def check(target):
         profile, isa, march, stack, triple, member, runner = target
-        with tempfile.TemporaryDirectory(prefix="secp256k1-mod-pow-vectors-") as temp:
+        if args.operation != "pow":
+            stack = ({"x86_64": 56, "arm64": 0, "riscv64": 32}[isa] if args.operation == "mul"
+                     else 8 if isa == "x86_64" else 0)
+        with tempfile.TemporaryDirectory(prefix=symbol + "-vectors-") as temp:
             directory = Path(temp)
             cfile = directory / "vectors.c"
-            cfile.write_text(source(vectors).replace("STACK_BYTES", str(stack)))
+            cfile.write_text(source(vectors).replace("STACK_BYTES", str(stack)).replace("crypto_secp256k1_mod_pow", symbol))
             platform = profile.removesuffix("-sha")
             archive = "libasm-crypto-sha.a" if profile.endswith("-sha") else "libasm-crypto.a"
-            raw = subprocess.check_output(["llvm-ar", "p", build / platform / archive, member])
+            raw = subprocess.check_output(["llvm-ar", "p", build / platform / archive, member.replace("secp256k1", curve)])
             obj = directory / "vectors.o"
-            obj.write_bytes(globalize(raw, b"crypto_secp256k1_mod_pow"))
+            obj.write_bytes(globalize(raw, symbol.encode()))
             exe = directory / "vectors"
             subprocess.run([
                 "clang", "--target=" + triple, *march.split(), "-fuse-ld=lld", "-O2", "-Werror",

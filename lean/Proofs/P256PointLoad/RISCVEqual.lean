@@ -157,7 +157,7 @@ def specification : BorrowedNative where
   environmentAccess env := env.event
   permittedEnvironment env tick cpu := env.permitted tick cpu
   result := Outcome
-  stepBound _ := 2700
+  stepBound _ := 2800
   scheduled := fun c env events out => Executed c env events out
   costed := fun c env _ events out cost => Executed c env events out ∧ cost = events.length
   samePublic := fun a b => SamePublic (clipped a) (clipped b)

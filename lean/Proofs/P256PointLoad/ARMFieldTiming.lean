@@ -43,10 +43,10 @@ private theorem child_registers {base : BitVec 64} {s t : State} (same : PublicA
   intro r h
   simp only [publicChild, List.mem_cons, List.not_mem_nil, or_false] at h
   rcases h with eq | eq | eq | eq | eq <;> subst r
-  · exact a.output.trans ((same.arguments _).trans b.output.symm)
   · exact a.lhs.trans ((same.arguments _).trans b.lhs.symm)
   · exact a.rhs.trans ((same.arguments _).trans b.rhs.symm)
   · exact a.pool.trans (same.constants.trans b.pool.symm)
+  · exact a.output.trans ((same.arguments _).trans b.output.symm)
   · exact a.link.trans b.link.symm
 
 private theorem start_public {s t : State} (same : PublicAddresses s t) (call : FieldCall)
@@ -77,9 +77,9 @@ private theorem child_public {base : BitVec 64} {operation : FieldOp} {s t : Sta
     (b : Replay (fieldImage base operation) t (fieldCode operation) second (fieldRun operation t))
     (registers : PublicRegisters publicChild s t) : first = second := by
   cases operation with
-  | mul => exact Crypto.P256.ModMul.ARM64.public_trace a b registers
-  | add => exact Crypto.P256.ModAdd.ARM64.public_trace a b registers
-  | sub => exact Crypto.P256.ModAdd.ARM64.paired_events a b registers Crypto.P256.ModSub.ARM64.verified_code.2.2
+  | mul => exact Crypto.Ed25519.ScalarMul.ARM64.publicTrace a b registers
+  | add => exact Crypto.Ed25519.ScalarAdd.ARM64.public_trace a b registers
+  | sub => exact Crypto.Secp256k1.ModSub.ARM64.public_trace a b registers
 
 theorem field_events_public {base : BitVec 64} {s t : State} (same : PublicAddresses s t)
     (call : FieldCall) (selected : call ∈ fieldCalls) (site : s.pc = base + BitVec.ofNat 64 call.first)

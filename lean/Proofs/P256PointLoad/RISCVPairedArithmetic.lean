@@ -55,7 +55,7 @@ theorem paired_compute {base : Addr} {a b : Invocation base} (same : SamePublic 
     let y := coordinateNumber a.cpu.mem (inputAt a.cpu).base true
     ∃ events outA outB, Native a a.cpu events outA ∧ Native b b.cpu events outB ∧ Engine a outA ∧ Engine b outB ∧
       outA.pc = base + 964#64 ∧ outB.pc = base + 964#64 ∧
-      (workAt a.cpu).Computed outA.mem x y ∧ (workAt b.cpu).Computed outB.mem x y ∧ events.length ≤ 2577 := by
+      (workAt a.cpu).Computed outA.mem x y ∧ (workAt b.cpu).Computed outB.mem x y ∧ events.length ≤ 2677 := by
   let x := coordinateNumber a.cpu.mem (inputAt a.cpu).base false
   let y := coordinateNumber a.cpu.mem (inputAt a.cpu).base true
   let r2 := Crypto.P256.ModMul.radix ^ 2 % prime
@@ -86,7 +86,7 @@ theorem paired_compute {base : Addr} {a b : Invocation base} (same : SamePublic 
   obtain ⟨_, _, pcA8, pcB8, paired8⟩ :=
     paired_call same paired7 8 pcA7 pcB7 (x := yM) (y := yM) rfl rfl
 
-  have arithmetic : 300 + 8 + ((callPath 0).length + (fieldCode (operationAt 0)).length) + ((callPath 1).length + (fieldCode (operationAt 1)).length) + ((callPath 2).length + (fieldCode (operationAt 2)).length) + ((callPath 3).length + (fieldCode (operationAt 3)).length) + ((callPath 4).length + (fieldCode (operationAt 4)).length) + ((callPath 5).length + (fieldCode (operationAt 5)).length) + ((callPath 6).length + (fieldCode (operationAt 6)).length) + ((callPath 7).length + (fieldCode (operationAt 7)).length) + ((callPath 8).length + (fieldCode (operationAt 8)).length) ≤ 2577 :=
+  have arithmetic : 300 + 8 + ((callPath 0).length + (fieldCode (operationAt 0)).length) + ((callPath 1).length + (fieldCode (operationAt 1)).length) + ((callPath 2).length + (fieldCode (operationAt 2)).length) + ((callPath 3).length + (fieldCode (operationAt 3)).length) + ((callPath 4).length + (fieldCode (operationAt 4)).length) + ((callPath 5).length + (fieldCode (operationAt 5)).length) + ((callPath 6).length + (fieldCode (operationAt 6)).length) + ((callPath 7).length + (fieldCode (operationAt 7)).length) + ((callPath 8).length + (fieldCode (operationAt 8)).length) ≤ 2677 :=
     by decide +kernel
   refine ⟨_, _, _, paired8.left, paired8.right, paired8.engA, paired8.engB, pcA8, pcB8, ?_, ?_, ?_⟩
   · exact ⟨(paired8.slotsA .pointX xM rfl).1.trans (montgomery_encode x),

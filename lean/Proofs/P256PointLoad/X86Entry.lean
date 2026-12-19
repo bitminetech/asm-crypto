@@ -15,7 +15,7 @@ def enter : List Instr := saveCode .finish
 
 def setup : List Instr :=
   [⟨.mov .q (.reg .rbx) (.reg .rsi), 3⟩, ⟨.mov .q (.reg .rbp) (.reg .rdi), 3⟩,
-    ⟨.lea .q .r15 {ripRel := true, disp := 0x15fa#64}, 7⟩, ⟨.mov .d (.reg .rax) (.imm 5), 5⟩]
+    ⟨.lea .q .r15 {ripRel := true, disp := 0x151a#64}, 7⟩, ⟨.mov .d (.reg .rax) (.imm 5), 5⟩]
 
 def tagCompare : Instr := ⟨.bin .cmp .b (.mem (fromReg .rbp)) (.imm 4), 4⟩
 
@@ -35,7 +35,7 @@ theorem entry_images : decodedSlice 0 7 = some enter ∧ decodedSlice 7 4 = some
 structure Setup (s t : Cpu) : Prop where
   input : t.regs.get .rbp = s.regs.get .rdi
   output : t.regs.get .rbx = s.regs.get .rsi
-  pool : t.regs.get .r15 = s.rip + 0x1607#64
+  pool : t.regs.get .r15 = s.rip + 0x1527#64
   code : t.regs.get .rax = 5#64
   memory : t.mem = s.mem
   stack : t.regs.get .rsp = s.regs.get .rsp
@@ -51,10 +51,10 @@ private theorem setup_move (s : Cpu) (dst src : GPR) (live : s.ms = none) :
     Cpu.readOperand, Cpu.writeOperand, Cpu.setRip, Cpu.setReg, Cpu.getReg, Value.writeView]
 
 private def afterPool (s : Cpu) : Cpu :=
-  {s with regs := s.regs.set .r15 (s.rip + 0x1601#64), rip := s.rip + 7#64}
+  {s with regs := s.regs.set .r15 (s.rip + 0x1521#64), rip := s.rip + 7#64}
 
 private theorem setup_pool (s : Cpu) (live : s.ms = none) :
-    step ⟨.lea .q .r15 {ripRel := true, disp := 0x15fa#64}, 7⟩ s = afterPool s := by
+    step ⟨.lea .q .r15 {ripRel := true, disp := 0x151a#64}, 7⟩ s = afterPool s := by
   simp [afterPool, step, Cpu.stopped, live, Op.lockIllegal, Cpu.setRip, Cpu.setReg,
     Ea.addr, Ea.offset, Value.writeView, Value.trunc, BitVec.add_assoc]
 
