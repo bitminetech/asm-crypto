@@ -1,3 +1,3 @@
-import Proofs.Secp256k1Sign.ARMSuccess
-import Proofs.Secp256k1Sign.X86Success
-import Proofs.Secp256k1Sign.RISCVSuccess
+import Proofs.Secp256k1Sign.ARMDispatch
+import Proofs.Secp256k1Sign.X86Dispatch
+import Proofs.Secp256k1Sign.RISCVDispatch
