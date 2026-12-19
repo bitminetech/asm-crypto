@@ -1,3 +1,3 @@
-import Proofs.Secp256k1Sign.ARMReduction
-import Proofs.Secp256k1Sign.X86Reduction
-import Proofs.Secp256k1Sign.RISCVReduction
+import Proofs.Secp256k1Sign.ARMPick
+import Proofs.Secp256k1Sign.X86Pick
+import Proofs.Secp256k1Sign.RISCVPick
