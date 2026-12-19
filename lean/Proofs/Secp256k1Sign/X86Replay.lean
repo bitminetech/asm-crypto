@@ -19,10 +19,19 @@ open Crypto.Keccak256 (byteLength)
 set_option maxRecDepth 55000
 set_option maxHeartbeats 6500000
 
-/-- The signing routine also uses register-only conditional moves for scalar selection. -/
+/-- Register-only conditional moves select scalars and a 32-bit decrement counts rounds. -/
 inductive SignerForm : Instr → Prop
   | inherited {i : Instr} (form : ParentForm i) : SignerForm i
   | select (cc : Cc) (dst src : GPR) (n : Nat) : SignerForm ⟨.cmov cc .q dst (.reg src),n⟩
+  | decrement (n : Nat) : SignerForm ⟨.un .dec .d (.reg .r13),n⟩
+
+theorem dec_effect (s : Cpu) (n : Nat) (live : s.ms = none) :
+    X86.step ⟨.un .dec .d (.reg .r13),n⟩ s =
+      {s with regs := s.regs.set .r13 (Value.trunc .d (Flags.subResult .d (s.getReg .d .r13) 1))
+              flags := Flags.dec .d (s.getReg .d .r13) s.flags
+              rip := s.rip + BitVec.ofNat 64 n} := by
+  simp [X86.step,Cpu.stopped,live,Cpu.readOperand,Cpu.getReg,Cpu.writeOperand,Cpu.setReg,Cpu.setRip,
+    Cpu.setFlags,Value.writeView]
 
 theorem select_effect (s : Cpu) (cc : Cc) (dst src : GPR) (n : Nat) (live : s.ms = none) :
     X86.step ⟨.cmov cc .q dst (.reg src),n⟩ s =
@@ -44,11 +53,15 @@ def family (os : SignImage.X86_64.System) (base : Val) : Family Unit where
     | select cc dst src n =>
       rw [select_effect s cc dst src n live,select_effect _ cc dst src n (by exact live)]
       exact ⟨.none, fun _ h => h.elim, rfl, rfl⟩
+    | decrement n =>
+      rw [dec_effect s n live,dec_effect _ n (by exact live)]
+      exact ⟨.none, fun _ h => h.elim, rfl, rfl⟩
   platform := by
     intro _ op form s live
     cases form with
     | inherited h => exact (ECDH.X86_64.family base).platform (r := .main) h s live
     | select cc dst src n => rw [select_effect s cc dst src n live]; rfl
+    | decrement n => rw [dec_effect s n live]; rfl
 
 def decodeAt (os : SignImage.X86_64.System) := instructionAt
   (decodeSequence decodeChunk Instr.len (byteLength (instructions os)) 0 (instructions os))
@@ -79,6 +92,8 @@ private theorem baseForm {i : Instr} (h : formChecked i = true) : ParentForm i :
 private def signerForm (i : Instr) : Bool :=
   match i.op with
   | .cmov _ .q _ (.reg _ false) => true
+  | .un .dec .d (.reg .r13 false) => true
+  | .call (.rel _) => i.len == 5
   | _ => formChecked i
 
 private theorem actualForm {i : Instr} (h : signerForm i = true) : SignerForm i := by
@@ -89,6 +104,16 @@ private theorem actualForm {i : Instr} (h : signerForm i = true) : SignerForm i 
     change code = _ at shape
     subst code
     exact .select cc dst src size
+  · rename_i shape
+    change code = _ at shape
+    subst code
+    exact .decrement size
+  · rename_i disp shape
+    change code = _ at shape
+    subst code
+    have len : size = 5 := beq_iff_eq.mp h
+    subst size
+    exact .inherited (.ordinary (.directCall disp rfl) (by intro _ _ h; cases h) (by intro _ _ h; cases h))
   · exact .inherited (baseForm h)
 
 private def straight (i : Instr) : Bool :=
@@ -127,6 +152,7 @@ private theorem form_pc {i : Instr} (form : SignerForm i) {s : Cpu} (before : s.
   cases form with
   | inherited h => exact inherited_pc h before after linear
   | select cc dst src n => rw [select_effect s cc dst src n before]
+  | decrement n => rw [dec_effect s n before]
 
 def checkFragment (os : SignImage.X86_64.System) : Nat → List Instr → Bool
   | _, [] => true
