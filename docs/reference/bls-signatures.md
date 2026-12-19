@@ -1015,6 +1015,16 @@ crypto_bls_fast_verify(public_keys, message, signature, work, valid) -> nothing
 - Convention: the core ABI for each ISA (ARCHITECTURE.md section 6). It returns no status.
 - Argument order: `public_keys`, `message`, `signature`, `work`, `valid`.
 
+### Reference
+
+[EthLib `fastAggregateVerify`](https://github.com/ethereum/EthLib/blob/784bccaf1632af158cbe8fd7c056137cfd6c47b8/EthLib/Cryptography/Bls/Signatures.lean) defines the verdict. The [adapter](../../lean/Reference/BlsFastVerify.lean) uses the list in its original order.
+
+### Proofs
+
+- The [ARM64](../../lean/Proofs/BlsFastVerify/ARMEqual.lean), [x86-64](../../lean/Proofs/BlsFastVerify/X86Equal.lean) and [RISC-V](../../lean/Proofs/BlsFastVerify/RISCVEqual.lean) proofs check the internal call, including the zero verdict on aggregation failure. A successful sum passes through G1 compression and the core verifier.
+- The [expected statements](../../tests/runner/lean/ExpectedBlsFastVerifyStandard.lean) check the verdict, memory frame, stack, ABI and [step bounds](../../lean/verification-scope.json). The bounds use the list count and the SHA-256 work for the message.
+- Keys, message and signature are public for the trace comparison. The caller must respect the shared inputs and exclusive work, output and stack throughout execution. The loader must supply the linked code, constants, permissions and target features. RISC-V uses the scalar Sail board with two executable bytes after the compressed return.
+
 ## Type `BlsSecretKey`
 
 A secret key SK of the draft section 2.3.
