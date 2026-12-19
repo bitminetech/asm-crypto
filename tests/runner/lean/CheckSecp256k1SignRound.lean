@@ -29,6 +29,9 @@ run_cmd do
     ``Crypto.Secp256k1.Sign.ARM64.copy_prefix,
     ``Crypto.Secp256k1.Sign.ARM64.copy_complete,
     ``Crypto.Secp256k1.Sign.ARM64.copy_public,
+    ``Crypto.Secp256k1.Sign.ARM64.copy_checked,
+    ``Crypto.Secp256k1.Sign.ARM64.copy_replay,
+    ``Crypto.Secp256k1.Sign.ARM64.linked_copy_pair,
     ``Crypto.Secp256k1.Sign.X86_64.reduction_bytes,
     ``Crypto.Secp256k1.Sign.X86_64.reduction_effect,
     ``Crypto.Secp256k1.Sign.X86_64.reduction_public,
@@ -43,6 +46,9 @@ run_cmd do
     ``Crypto.Secp256k1.Sign.X86_64.copy_prefix,
     ``Crypto.Secp256k1.Sign.X86_64.copy_complete,
     ``Crypto.Secp256k1.Sign.X86_64.copy_public,
+    ``Crypto.Secp256k1.Sign.X86_64.copy_checked,
+    ``Crypto.Secp256k1.Sign.X86_64.copy_replay,
+    ``Crypto.Secp256k1.Sign.X86_64.linked_copy_pair,
     ``Crypto.Secp256k1.Sign.RISCV64.reduction_bytes,
     ``Crypto.Secp256k1.Sign.RISCV64.reduction_effect,
     ``Crypto.Secp256k1.Sign.RISCV64.reduction_public,
@@ -56,7 +62,10 @@ run_cmd do
     ``Crypto.Secp256k1.Sign.RISCV64.copy_step_public,
     ``Crypto.Secp256k1.Sign.RISCV64.copy_prefix,
     ``Crypto.Secp256k1.Sign.RISCV64.copy_complete,
-    ``Crypto.Secp256k1.Sign.RISCV64.copy_public]
+    ``Crypto.Secp256k1.Sign.RISCV64.copy_public,
+    ``Crypto.Secp256k1.Sign.RISCV64.copy_checked,
+    ``Crypto.Secp256k1.Sign.RISCV64.copy_replay,
+    ``Crypto.Secp256k1.Sign.RISCV64.linked_copy_pair]
   let allowed := #[``propext, ``Classical.choice, ``Quot.sound]
   for name in names do
     let axioms ← collectAxioms name

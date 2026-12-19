@@ -1,3 +1,3 @@
-import Proofs.Secp256k1Sign.ARMCopyLoop
-import Proofs.Secp256k1Sign.X86CopyLoop
-import Proofs.Secp256k1Sign.RISCVCopyLoop
+import Proofs.Secp256k1Sign.ARMCopyLinked
+import Proofs.Secp256k1Sign.X86CopyLinked
+import Proofs.Secp256k1Sign.RISCVCopyLinked

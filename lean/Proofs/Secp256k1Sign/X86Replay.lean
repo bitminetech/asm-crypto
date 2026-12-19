@@ -36,7 +36,7 @@ def family (os : SignImage.X86_64.System) (base : Val) : Family Unit where
 def decodeAt (os : SignImage.X86_64.System) := instructionAt
   (decodeSequence decodeChunk Instr.len (byteLength (instructions os)) 0 (instructions os))
 
-private theorem actualForm {i : Instr} (h : formChecked i = true) : ParentForm i := by
+private theorem baseForm {i : Instr} (h : formChecked i = true) : ParentForm i := by
   rcases i with ⟨code, size⟩
   unfold formChecked at h
   split at h
@@ -58,6 +58,22 @@ private theorem actualForm {i : Instr} (h : formChecked i = true) : ParentForm i
       exact noSet cc reg eq) (by
       intro l r eq
       exact noTest l r eq)
+
+private def signerForm (i : Instr) : Bool :=
+  match i.op with
+  | .cmov .ne .q _ (.reg _ false) => true
+  | _ => formChecked i
+
+private theorem actualForm {i : Instr} (h : signerForm i = true) : ParentForm i := by
+  rcases i with ⟨code, size⟩
+  unfold signerForm at h
+  split at h
+  · rename_i dst src shape
+    change code = _ at shape
+    subst code
+    exact .ordinary (.localInstruction (.conditional dst src size rfl))
+      (by intro _ _ h; cases h) (by intro _ _ h; cases h)
+  · exact baseForm h
 
 private def straight (i : Instr) : Bool :=
   match i.op with
@@ -93,7 +109,7 @@ def checkFragment (os : SignImage.X86_64.System) : Nat → List Instr → Bool
   | _, [] => true
   | off, i :: tail =>
     decide (decodeAt os off = some i ∧ off + i.len ≤ byteLength (instructions os) ∧ off < 2 ^ 64) &&
-      formChecked i && (tail.isEmpty || straight i) && checkFragment os (off + i.len) tail
+      signerForm i && (tail.isEmpty || straight i) && checkFragment os (off + i.len) tail
 
 variable {os : SignImage.X86_64.System}
 
