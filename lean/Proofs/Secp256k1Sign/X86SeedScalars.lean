@@ -14,7 +14,7 @@ open Crypto.Poly1305.X86_64 (execute_append)
 set_option maxRecDepth 24000
 set_option maxHeartbeats 3600000
 
-def scalarSetup := (storeWords 424 ++ digestCode) ++ storeWords 456
+def seedScalarSetup := (storeWords 424 ++ digestCode) ++ storeWords 456
 
 structure ScalarsPrepared (s t : Cpu) : Prop where
   slots : SeedScalars (byteView s.mem) (byteView t.mem) (s.regs.get .rsp) (limbs s).value (hashed s)
@@ -32,7 +32,7 @@ theorem scalar_setup_effect {s : Cpu}
     (live : s.ms = none)
     (h : DigestReady (runOps (storeWords 424) s))
     (apart : ∀ i : Fin 32, 32 ≤ (s.regs.get .rsi + BitVec.ofNat 64 i.val -
-      (s.regs.get .rsp + 424#64)).toNat) : ScalarsPrepared s (runOps scalarSetup s) := by
+      (s.regs.get .rsp + 424#64)).toNat) : ScalarsPrepared s (runOps seedScalarSetup s) := by
   let u := runOps (storeWords 424) s
   let v := runOps digestCode u
   have d : Staged 424 s u := store_effect 424 s live
@@ -42,7 +42,7 @@ theorem scalar_setup_effect {s : Cpu}
   have ptr : u.regs.get .rsi = s.regs.get .rsi := by rw [d.saved]
   have eq : hashed u = hashed s := by unfold hashed;rw [ptr,placed.digest _ apart]
   have stk : v.regs.get .rsp = s.regs.get .rsp := z.stack.trans (by rw [d.saved])
-  rw [scalarSetup,execute_append,execute_append]
+  rw [seedScalarSetup,execute_append,execute_append]
   change ScalarsPrepared s (runOps (storeWords 456) v)
   have y := store_limbs e.memory
   rw [z.memory,stk,z.value,eq] at y

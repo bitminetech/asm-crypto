@@ -58,7 +58,7 @@ theorem material_placed {s a b c t : Cpu}
   · rw [copy.saved .r14 (by decide),emit.saved .r14 (by decide),pad.saved .r14 (by decide),prep.output]
   · rw [copy.saved .r15 (by decide),emit.saved .r15 (by decide),pad.saved .r15 (by decide),prep.pool]
 
-def scalarState (s : Cpu) := runOps scalarSetup s
+def scalarState (s : Cpu) := runOps seedScalarSetup s
 def secondState (s : Cpu) := runOps seedPad (scalarState s)
 def thirdState (s : Cpu) := runOps SeedWrite.emit (secondState s)
 def materialState (s : Cpu) := runOps copyKey (thirdState s)

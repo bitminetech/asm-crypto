@@ -54,7 +54,7 @@ theorem initial_replay {base s} (h : SeedInputs s)
     rw [p.saved]
   have block := seed_block_replay high (next_code code front stack) g.block
   have cut : runOps seedBlock (digestState s) = thirdState s := by
-    simp only [seedBlock,digestState,privateState,thirdState,secondState,scalarState,scalarSetup,run_append]
+    simp only [seedBlock,digestState,privateState,thirdState,secondState,scalarState,seedScalarSetup,run_append]
   rw [cut] at block
   have emit : SeedWrite.Written (scalarState s) (secondState s) := SeedWrite.emit_effect _
   have pad : SeedPadded (secondState s) (thirdState s) := pad_effect _
@@ -69,7 +69,7 @@ theorem initial_replay {base s} (h : SeedInputs s)
   have last := constants_block_replay next (next_code code after (material_effect h).stack) g.last
   have path := after.append last
   simp only [initialState,initialEvents,materialState,thirdState,secondState,scalarState,
-    scalarSetup,seedBlock,digestState,privateState,observations_append,run_append,List.append_assoc] at path ⊢
+    seedScalarSetup,seedBlock,digestState,privateState,observations_append,run_append,List.append_assoc] at path ⊢
   exact path
 
 end Crypto.Secp256k1.Sign.RISCV64

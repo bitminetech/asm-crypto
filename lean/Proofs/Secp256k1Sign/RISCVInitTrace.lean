@@ -20,7 +20,7 @@ structure SetupPair (s t : CPU) : Prop where
   pool : s.reg 25 = t.reg 25
 
 theorem setup_public {s t : CPU} (h : SetupPair s t) (left : SeedInputs s) (right : SeedInputs t) :
-    observations scalarSetup s = observations scalarSetup t := by
+    observations seedScalarSetup s = observations seedScalarSetup t := by
   let a := runOps (storeWords 424 2 2) s
   let b := runOps (storeWords 424 2 2) t
   have p : Staged 424 2 2 s a := store_effect 424 2 2 s
@@ -40,11 +40,11 @@ theorem setup_public {s t : CPU} (h : SetupPair s t) (left : SeedInputs s) (righ
   have pc' : (runOps digestCode a).pc = (runOps digestCode b).pc := by rw [u.pc,v.pc,pc]
   have sp' := u.stack.trans (sp.trans v.stack.symm)
   have e3 := store_public 456 2 2 pc' sp'
-  simp only [scalarSetup,observations_append,run_append]
+  simp only [seedScalarSetup,observations_append,run_append]
   rw [e1,e2,e3]
 
 def initialEvents (s : CPU) :=
-  (((observations scalarSetup s ++ observations SeedWrite.emit (scalarState s)) ++
+  (((observations seedScalarSetup s ++ observations SeedWrite.emit (scalarState s)) ++
     observations seedPad (secondState s)) ++ keyEvents (thirdState s) 32) ++
     observations constantsCode (materialState s)
 

@@ -22,7 +22,7 @@ structure SetupPair (s t : State) : Prop where
   pool : s.readReg64 .x26 = t.readReg64 .x26
 
 theorem setup_public {s t : State} (h : SetupPair s t) (left : SeedInputs s) (right : SeedInputs t) :
-    decodedEvents scalarSetup s = decodedEvents scalarSetup t := by
+    decodedEvents seedScalarSetup s = decodedEvents seedScalarSetup t := by
   let a := runDecoded (storeWords 424) s
   let b := runDecoded (storeWords 424) t
   have p : Staged 424 s a := store_effect 424 s left.secret
@@ -46,11 +46,11 @@ theorem setup_public {s t : State} (h : SetupPair s t) (left : SeedInputs s) (ri
   have e3 := store_public 456 pc' sp'
     (by rw [u.memory,u.stack,p.stack];exact left.reduced)
     (by rw [v.memory,v.stack,q.stack];exact right.reduced)
-  simp only [scalarSetup,decodedEvents_append,run_append]
+  simp only [seedScalarSetup,decodedEvents_append,run_append]
   rw [e1,e2,e3]
 
 def initialEvents (s : State) :=
-  (((decodedEvents scalarSetup s ++ decodedEvents seedPad (scalarState s)) ++
+  (((decodedEvents seedScalarSetup s ++ decodedEvents seedPad (scalarState s)) ++
     decodedEvents SeedWrite.emit (secondState s)) ++ decodedEvents copyKey (thirdState s)) ++
     decodedEvents constantsCode (materialState s)
 

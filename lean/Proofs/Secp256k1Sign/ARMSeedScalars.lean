@@ -14,7 +14,7 @@ open ECDH.ARM64 (Reads run_append)
 set_option maxRecDepth 24000
 set_option maxHeartbeats 3600000
 
-def scalarSetup := (storeWords 424 ++ digestCode) ++ storeWords 456
+def seedScalarSetup := (storeWords 424 ++ digestCode) ++ storeWords 456
 
 structure ScalarsPrepared (s t : State) : Prop where
   slots : SeedScalars s.mem t.mem (s.sp) (limbs s).value (hashed s)
@@ -34,7 +34,7 @@ theorem scalar_setup_effect {s : State}
     (last : WriteBlock (runDecoded (storeWords 424) s).mem (s.sp + 456#64))
     (h : DigestReady (runDecoded (storeWords 424) s))
     (apart : ∀ i : Fin 32, 32 ≤ (s.readReg64 .x20 + BitVec.ofNat 64 i.val -
-      (s.sp + 424#64)).toNat) : ScalarsPrepared s (runDecoded scalarSetup s) := by
+      (s.sp + 424#64)).toNat) : ScalarsPrepared s (runDecoded seedScalarSetup s) := by
   let u := runDecoded (storeWords 424) s
   let v := runDecoded digestCode u
   have d : Staged 424 s u := store_effect 424 s write
@@ -44,7 +44,7 @@ theorem scalar_setup_effect {s : State}
   have ptr : u.readReg64 .x20 = s.readReg64 .x20 := d.saved 20 (by decide)
   have eq : hashed u = hashed s := by unfold hashed;rw [ptr,placed.digest _ apart]
   have stk : v.sp = s.sp := z.stack.trans d.stack
-  rw [scalarSetup,run_append,run_append]
+  rw [seedScalarSetup,run_append,run_append]
   change ScalarsPrepared s (runDecoded (storeWords 456) v)
   have y := store_limbs e.memory
   rw [z.memory,stk,z.value,eq] at y

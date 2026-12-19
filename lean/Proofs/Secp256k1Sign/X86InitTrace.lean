@@ -22,7 +22,7 @@ structure SetupPair (s t : Cpu) : Prop where
   pool : s.regs.get .r15 = t.regs.get .r15
 
 theorem setup_public {s t : Cpu} (h : SetupPair s t) (left : SeedInputs s) (right : SeedInputs t) :
-    parentTrace scalarSetup s = parentTrace scalarSetup t := by
+    parentTrace seedScalarSetup s = parentTrace seedScalarSetup t := by
   let a := runOps (storeWords 424) s
   let b := runOps (storeWords 424) t
   have p : Staged 424 s a := store_effect 424 s left.live
@@ -38,11 +38,11 @@ theorem setup_public {s t : Cpu} (h : SetupPair s t) (left : SeedInputs s) (righ
   have pc' : (runOps digestCode a).rip = (runOps digestCode b).rip := by rw [u.pc,v.pc,pc]
   have sp' := u.stack.trans (sp.trans v.stack.symm)
   have e3 := store_public 456 pc' sp' u.live v.live
-  simp only [scalarSetup,trace_append,execute_append]
+  simp only [seedScalarSetup,trace_append,execute_append]
   rw [e1,e2,e3]
 
 def initialEvents (s : Cpu) :=
-  (((parentTrace scalarSetup s ++ parentTrace seedPad (scalarState s)) ++
+  (((parentTrace seedScalarSetup s ++ parentTrace seedPad (scalarState s)) ++
     parentTrace SeedWrite.emit (secondState s)) ++ parentTrace copyKey (thirdState s)) ++
     parentTrace constantsCode (materialState s)
 

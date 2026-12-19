@@ -36,13 +36,13 @@ theorem initial_replay {os base s} (h : SeedInputs s)
   have front := first.append second
   have live' : (runDecoded seedBlock (digestState s)).status = .Running := by
     have live := ready.live
-    simp only [initialState,materialState,thirdState,secondState,scalarState,scalarSetup,run_append] at live
+    simp only [initialState,materialState,thirdState,secondState,scalarState,seedScalarSetup,run_append] at live
     simp only [seedBlock,digestState,privateState,run_append]
     exact live
   have last := seed_block_replay high (front.keeps_code code) live'
   have path := front.append last
   simp only [initialState,initialEvents,materialState,thirdState,secondState,scalarState,
-    scalarSetup,seedBlock,digestState,privateState,decodedEvents_append,run_append,List.append_assoc] at path ⊢
+    seedScalarSetup,seedBlock,digestState,privateState,decodedEvents_append,run_append,List.append_assoc] at path ⊢
   exact path
 
 end Crypto.Secp256k1.Sign.ARM64

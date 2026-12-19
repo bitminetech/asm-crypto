@@ -55,7 +55,7 @@ theorem material_placed {s a b c t : State}
   · exact (copy.saved 26 (by decide)).trans (emit.orderPtr.trans ((padReg 26).trans prep.pool))
   · exact (copy.saved 18 (by decide)).trans (emit.platform.trans ((padReg 18).trans prep.platform))
 
-def scalarState (s : State) := runDecoded scalarSetup s
+def scalarState (s : State) := runDecoded seedScalarSetup s
 def secondState (s : State) := runDecoded seedPad (scalarState s)
 def thirdState (s : State) := runDecoded SeedWrite.emit (secondState s)
 def materialState (s : State) := runDecoded copyKey (thirdState s)
