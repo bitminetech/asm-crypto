@@ -1,6 +1,13 @@
 import Proofs.P256PublicKeyEqual
 
 open Crypto.Baseline
+
+-- The environment can leave the borrowed state unchanged at every step.
+private def quiet : AccessEvent := ⟨fun _ => False, fun _ => False, fun _ => False, fun _ => False⟩
+
+private theorem quiet_allowed (b : BorrowScope) : EnvironmentAccess b quiet :=
+  ⟨fun _ _ h => h, fun _ _ h => h, fun _ _ h => h, fun _ _ h => h⟩
+
 open EthLib.Cryptography.Secp256r1 (Fn Point)
 open EthLib.Base.ByteOrder (ofBE)
 
@@ -23,6 +30,9 @@ private theorem status_ok (k : Nat) : (derive k).isSome = (expected k).isSome :=
 
 namespace ARM64.p256_public_key
 
+example {base : Address} (c : Call base) : Nonempty (specification.Environment c) :=
+  ⟨fun _ s => s, fun _ _ => quiet, fun _ _ => rfl, fun _ _ _ _ _ => rfl, fun _ _ _ => quiet_allowed _⟩
+
 example : Stateless.Equal specification.requirements := equal
 
 example {base : Address} (c : Call base) (out : Arm64.State) (h : specification.result c out) :
@@ -39,6 +49,9 @@ end ARM64.p256_public_key
 
 namespace X86_64.p256_public_key
 
+example {base : Address} (c : Call base) : Nonempty (specification.Environment c) :=
+  ⟨fun _ s => s.mem, fun _ _ => quiet, fun _ _ => KeepsBorrowed.refl _ _, fun _ _ => quiet_allowed _⟩
+
 example : Stateless.Equal specification.requirements := equal
 
 example {base : Address} (c : Call base) (out : X86.Cpu) (h : specification.result c out) :
@@ -54,6 +67,15 @@ example {base : Address} (c : Call base) (out : X86.Cpu) (h : specification.resu
 end X86_64.p256_public_key
 
 namespace RISCV64.p256_public_key
+
+open Crypto.RISCV64.SailPort
+
+example {base : Address} (c : SailCall base)
+    (machine : Machine) (board : ScalarBoard machine) (initial : StateAgrees machine c.cpu)
+    (ram : ∀ p, (scope base c.cpu).protected p → RAMWindow p 1) :
+    Nonempty (specification.Environment c) :=
+  ⟨⟨⟨fun _ s => s.mem, fun _ _ _ _ => rfl⟩, ram, machine, board, initial⟩,
+    fun _ _ => quiet, fun _ _ => quiet_allowed _⟩
 
 example : Stateless.Equal specification.requirements := equal
 

@@ -5,6 +5,13 @@ set_option maxRecDepth 32768
 set_option maxHeartbeats 4000000
 
 open Crypto.Baseline
+
+-- The environment can leave the borrowed state unchanged at every step.
+private def quiet : AccessEvent := ⟨fun _ => False, fun _ => False, fun _ => False, fun _ => False⟩
+
+private theorem quiet_allowed (b : BorrowScope) : EnvironmentAccess b quiet :=
+  ⟨fun _ _ h => h, fun _ _ h => h, fun _ _ h => h, fun _ _ h => h⟩
+
 open EthLib.Cryptography.Secp256r1 (Montgomery)
 
 namespace Crypto.P256.PointAffine
@@ -21,6 +28,9 @@ private theorem reference_eq (x y z : Nat) (hx : x < prime) (hy : y < prime) (hz
 namespace ARM64.p256_point_affine
 
 open Crypto.P256.ModAdd.ARM64 (readLimbs)
+
+example {base : Address} (c : Call base) : Nonempty (framed.Environment c) :=
+  ⟨fun _ s => s, fun _ _ => quiet, fun _ _ => rfl, fun _ _ _ _ _ => rfl, fun _ _ _ => quiet_allowed _⟩
 
 example : Stateless.Equal framed.requirements := equal
 
@@ -44,6 +54,9 @@ namespace X86_64.p256_point_affine
 
 open Crypto.P256.ModMul.X86_64 (readLimbs)
 
+example {base : Address} (c : Call base) : Nonempty (specification.Environment c) :=
+  ⟨fun _ s => s.mem, fun _ _ => quiet, fun _ _ => KeepsBorrowed.refl _ _, fun _ _ => quiet_allowed _⟩
+
 example : Stateless.Equal specification.requirements := equal
 
 example {base : Address} (c : Call base) (out : X86.Cpu) (h : specification.result c out) :
@@ -65,6 +78,16 @@ end X86_64.p256_point_affine
 namespace RISCV64.p256_point_affine
 
 open Crypto.P256.ModAdd.RISCV64 (readLimbs)
+
+open Crypto.RISCV64.SailPort
+
+example {base : Address} (c : Call base)
+    (machine : Machine) (board : ScalarBoard machine) (initial : StateAgrees machine c.cpu)
+    (placed : ∀ r, ChunkCodePlacement ((imagesAt base).bytes r) ((imagesAt base).address r) c.cpu.mem)
+    (ram : ∀ p, (borrowScope base c.cpu).protected p → RAMWindow p 1) :
+    Nonempty (sailTransfer.specification.Environment c) :=
+  ⟨⟨⟨fun _ s => s.mem, fun _ _ _ _ => rfl⟩, fun _ _ => quiet, fun _ _ => quiet_allowed _⟩,
+    machine, board, initial, placed, ram⟩
 
 example : Stateless.Equal sailTransfer.specification.requirements := equal
 
