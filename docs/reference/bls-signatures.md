@@ -539,7 +539,7 @@ crypto_bls_eth_fast_aggregate_verify(public_keys, message, signature, scratch, v
 
 ### Limits
 
-- Stack: 3120 bytes on x86-64 (return address included), 3376 bytes on ARM64, 3472 bytes on RISC-V, callees included.
+- Stack: 4096 bytes on x86-64 (return address included), 4352 bytes on ARM64, 4496 bytes on RISC-V, callees included.
 
 ### ABI
 
@@ -547,6 +547,16 @@ crypto_bls_eth_fast_aggregate_verify(public_keys, message, signature, scratch, v
 - Symbol: `crypto_bls_eth_fast_aggregate_verify` (`_crypto_bls_eth_fast_aggregate_verify` on macOS).
 - Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
 - Argument order: `public_keys`, `message`, `signature`, `scratch`, `valid`.
+
+### Reference
+
+[EthLib `ethFastAggregateVerify`](https://github.com/ethereum/EthLib/blob/784bccaf1632af158cbe8fd7c056137cfd6c47b8/EthLib/Cryptography/Bls/Signatures.lean) defines the verdict. The [adapter](../../lean/Reference/BlsEthFastAggregateVerify.lean) preserves key order.
+
+### Proofs
+
+- The [ARM64](../../lean/Proofs/BlsEthFastAggregateVerify/ARMEqual.lean), [x86-64](../../lean/Proofs/BlsEthFastAggregateVerify/X86Equal.lean) and [RISC-V](../../lean/Proofs/BlsEthFastAggregateVerify/RISCVEqual.lean) proofs cover the capacity check, the empty-list comparison with the G2 infinity encoding, and the call to `crypto_bls_fast_verify` for a nonempty list. Insufficient scratch preserves the scratch region and verdict.
+- The [expected statements](../../tests/runner/lean/ExpectedBlsEthFastAggregateVerifyStandard.lean) check the verdict, memory frame, stack, ABI and [instruction bounds](../../lean/verification-scope.json) for each path.
+- The trace comparison treats keys, message and signature as public. The caller maintains shared inputs and exclusive work, output and stack. The loader supplies linked code, constants, permissions and target features. The RISC-V scalar Sail model fetches two additional executable bytes after the compressed return.
 
 ## Function `crypto_bls_fast_aggregate_verify_cached`
 
