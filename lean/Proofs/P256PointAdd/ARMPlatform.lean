@@ -29,8 +29,8 @@ private theorem code_independent (base : BitVec 64) (routine : Routine) :
       (Crypto.Poly1305.ARM64.routineImage PointAddImage.ARM64.instructions 0#64).code
     simp only [Crypto.Poly1305.ARM64.routineImage, Crypto.HMACSHA256.ARM64.programAt]
   | field operation =>
-    cases operation <;> simp only [imageAt, Crypto.P256.PointLoad.ARM64.fieldImage,
-      Crypto.P256.ModMul.ARM64.program, Crypto.P256.ModAdd.ARM64.program, Crypto.P256.ModSub.ARM64.program, Crypto.Poly1305.ARM64.routineImage, Crypto.HMACSHA256.ARM64.programAt]
+    cases operation <;> simp only [imageAt, fieldImage,
+      Crypto.Ed25519.ScalarMul.ARM64.program, Crypto.Ed25519.ScalarAdd.ARM64.program, Crypto.Secp256k1.ModSub.ARM64.program, Crypto.Poly1305.ARM64.routineImage, Crypto.HMACSHA256.ARM64.programAt]
 
 private theorem all_instructions (routine : Routine) :
     ∀ n : Fin ((imageAt 0#64 routine).code.length / 4),
@@ -96,8 +96,8 @@ theorem platform_frame {base : BitVec 64} {s t : State} {events}
     exact ⟨ih.platform.trans instruction.platform, ih.vectors.trans instruction.vectors,
       ih.fpsr.trans instruction.fpsr, ih.tls.trans instruction.tls⟩
 
-theorem call_abi {base : BitVec 64} {s out : State} {events} {first second}
-    (run : LinkedExecution (imageAt base) s events out) (returned : Result s out first second) : ModeledCPUABI s out :=
+theorem call_abi {base : BitVec 64} {s out : State} {events} {p q}
+    (run : LinkedExecution (imageAt base) s events out) (returned : Result s out p q) : ModeledCPUABI s out :=
   modeled_abi_from_saved (platform_frame run) returned.stack returned.registers
 
 end Crypto.P256.PointAdd.ARM64

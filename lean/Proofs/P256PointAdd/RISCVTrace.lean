@@ -1,3 +1,4 @@
+import Proofs.Secp256k1ModSub.RISCVAccess
 import Proofs.P256PointAdd.RISCVAbi
 import Proofs.P256PointLoad.RISCVPublic
 
@@ -5,7 +6,7 @@ namespace Crypto.P256.PointAdd.RISCV64
 
 open Crypto.RISCV64 (CPU Addr Reg Access)
 open Crypto.Poly1305.RISCV64 (observations publicPath public_path PublicFlow)
-open Crypto.P256.PointLoad.RISCV64 (FieldEffect fieldCode fieldImage field_public)
+open Crypto.P256.PointLoad.RISCV64 (observations_core)
 open Crypto.P256.ModAdd (Words)
 
 set_option maxRecDepth 18000
@@ -24,13 +25,26 @@ private theorem argument_public {s t : CPU} (same : PublicFrame s t) (slot : Slo
 
 private theorem entered_public {base : Addr} {i : CallIndex} {s t : CPU}
     (same : PublicFrame s t) (a : Entered base i s (entered i s)) (b : Entered base i t (entered i t)) :
-    Crypto.P256.ModAdd.RISCV64.SameAddresses (entered i s) (entered i t) :=
+    Crypto.Ed25519.ScalarAdd.RISCV64.SameAddresses (entered i s) (entered i t) :=
   ⟨a.pc.trans b.pc.symm,
     a.lhs.trans ((argument_public same _).trans b.lhs.symm),
     a.rhs.trans ((argument_public same _).trans b.rhs.symm),
     a.modulus.trans (same.pool.trans b.modulus.symm),
     a.output.trans ((argument_public same _).trans b.output.symm),
     a.link.trans b.link.symm, a.stack.trans (same.stack.trans b.stack.symm)⟩
+
+theorem field_public (op : Crypto.P256.PointLoad.ARM64.FieldOp) {s t : CPU} (same : Crypto.Ed25519.ScalarAdd.RISCV64.SameAddresses s t) :
+    Crypto.AES128CTR.RISCV64.observations (fieldCode op) s = Crypto.AES128CTR.RISCV64.observations (fieldCode op) t := by
+  cases op
+  · have common : PublicFlow Crypto.P256.ModMul.RISCV64.initialRegisters s t := by
+      refine ⟨same.pc, ?_⟩
+      intro r held
+      simp only [Crypto.P256.ModMul.RISCV64.initialRegisters, List.mem_cons, List.not_mem_nil, or_false] at held
+      rcases held with rfl | rfl | rfl | rfl | rfl | rfl
+      exacts [same.link, same.stack, same.left, same.right, same.modulus, same.result]
+    simpa only [fieldCode, observations_core] using Crypto.Ed25519.ScalarMul.RISCV64.public_trace common
+  · exact Crypto.Ed25519.ScalarAdd.RISCV64.public_trace same
+  · exact Crypto.Secp256k1.ModSub.RISCV64.public_trace same
 
 def callTrace (i : CallIndex) (s : CPU) : List (List Access) :=
   observations (arguments (operation i) ++ [jump i]) s ++

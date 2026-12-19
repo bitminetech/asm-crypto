@@ -1,5 +1,5 @@
 import Proofs.P256PointAdd.X86CallEntry
-import Proofs.P256PointLoad.X86FieldEffect
+import Proofs.P256PointAdd.X86Field
 
 namespace Crypto.P256.PointAdd.X86_64
 
@@ -10,19 +10,17 @@ open Crypto.Poly1305.X86_64 (CodeAuthority)
 open Crypto.X86_64.LocalReplay (Replay loaded DataGrants fragment_replay observe)
 open Crypto.P256.PointLoad.ARM64 (FieldOp)
 open PointAddImage.X86_64 (instructions)
-open Crypto.P256.PointLoad.X86_64 (FieldEffect fieldCode fieldRead fieldRun field_checked
-  Image LeafOperands MulFootprints add_field_effect sub_field_effect mul_field_effect)
+open Crypto.P256.PointLoad.X86_64 (fieldRead MulFootprints)
+open Crypto.Ed25519.ScalarMul.X86_64 (reordered)
 
 set_option maxRecDepth 16000
 set_option maxHeartbeats 8000000
 
-abbrev fieldImage (kind : FieldOp) := (Image.field kind).bytes
-
 def fieldInputs (kind : FieldOp) (s : Cpu) : Prop :=
   match kind with
-  | .mul => MulFootprints s ∧ (fieldRead s .rdx).value < (fieldRead s .rcx).value ∧
-      Crypto.P256.ModMul.Modulus (fieldRead s .rcx).value
-        (s.mem.readSize .q (s.regs.get .rcx + 32#64)).toNat
+  | .mul => MulFootprints (reordered s) ∧ (fieldRead s .rsi).value < (fieldRead s .rdx).value ∧
+      Crypto.P256.ModMul.Modulus (fieldRead s .rdx).value
+        (s.mem.readSize .q (s.regs.get .rdx + 32#64)).toNat
   | .add | .sub => LeafOperands s
 
 def performed (i : CallIndex) (s : Cpu) : Cpu := fieldRun (operation i).kind (entered i s)

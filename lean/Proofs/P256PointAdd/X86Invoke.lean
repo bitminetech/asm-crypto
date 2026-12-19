@@ -2,21 +2,32 @@ import Proofs.P256PointAdd.X86Finish
 
 namespace Crypto.P256.PointAdd.X86_64
 
+open EthLib.Cryptography.Secp256r1 (Montgomery)
+
 open X86
 open Crypto.Baseline (Authority)
 open Crypto.X86_64 (Event savedReg)
 open Crypto.X86_64.Linked (LinkedReplay CodeAuthority)
 open Crypto.HMACSHA256.X86_64 (restored_stack_and_link)
-open EthLib.Cryptography.Secp256r1 (Montgomery)
 
 set_option maxRecDepth 18000
 set_option maxHeartbeats 9500000
 
 def residues (p : Point Montgomery) : Point Nat := ⟨p.x.raw.val, p.y.raw.val, p.z.raw.val⟩
 
+private theorem returned_zero {base : Val} {a : Authority} {indices : List CallIndex} {s t : Cpu}
+    (run : CallSequence base a indices s t) (nonempty : indices ≠ []) : t.regs.get .rax = 0 := by
+  induction run with
+  | nil => exact False.elim (nonempty rfl)
+  | @cons i remaining s t events words entry branch work stack inputs returns modulus body effect tail ih =>
+    cases remaining with
+    | nil => cases tail; exact effect.status
+    | cons => exact ih (by simp)
+
 structure Result (s t : Cpu) (first second : Point Montgomery) : Prop where
-  value : pointAt t (s.regs.get .rdi) = residues (reference first second)
+  value : pointAt t (s.regs.get .rdx) = residues (reference first second)
   stack : t.regs.get .rsp = s.regs.get .rsp + 8#64
+  success : t.regs.get .rax = 0
   returns : t.rip = s.mem.readSize .q (s.regs.get .rsp)
   restored : ∀ i : Fin 6, t.regs.get (savedReg i) = s.regs.get (savedReg i)
   running : t.ms = none
@@ -26,10 +37,10 @@ def invocationTrace (s t : Cpu) : List Event :=
     arithmeticTrace (List.finRange 43) (loadPoint s) ++ parentTrace copyOutput t ++ parentTrace leave (storePoint t)
 
 theorem execute_invocation {base : Val} {a : Authority} (s : Cpu) (first second : Point Montgomery) (c : Invocation base a s)
-    (raw : pointAt s (s.regs.get .rsi) = residues first)
-    (rawSecond : pointAt s (s.regs.get .rdx) = residues second) :
+    (raw : pointAt s (s.regs.get .rdi) = residues first)
+    (rawSecond : pointAt s (s.regs.get .rsi) = residues second) :
     ∃ t, ArithmeticGrants base a (List.finRange 43) (loadPoint s) ∧
-      CallSequence base a (List.finRange 43) (loadPoint s) t ∧ t.rip = base + 1598#64 ∧ t.ms = none ∧
+      CallSequence base a (List.finRange 43) (loadPoint s) t ∧ t.rip = base + 1441#64 ∧ t.ms = none ∧
       LinkedReplay (family base) a s (invocationTrace s t) (closeFrame (storePoint t)) ∧
       Result s (closeFrame (storePoint t)) first second := by
   obtain ⟨head, prepared⟩ := prepare_invocation c
@@ -52,19 +63,19 @@ theorem execute_invocation {base : Val} {a : Authority} (s : Cpu) (first second 
   have result := linked_schedule first second arithmetic firstX firstY firstZ secondX secondY secondZ prepared.coefficient
   have lastIndex : (List.finRange 43).getLast? = some (42 : CallIndex) := by decide +kernel
   have exit := call_exit arithmetic (42 : CallIndex) lastIndex
-  have atOutput : t.rip = base + 1598#64 := exit.1
+  have atOutput : t.rip = base + 1441#64 := exit.1
   have full := head.append body
   have executable : CodeAuthority image base a := ⟨c.parentExec.code, c.parentExec.separate⟩
   have geometry := output_geometry c prepared.view arithmetic
-  have copy : Copied copyOut t (storePoint t) 12 := by
+  have copy : RCX.Copied copyOut t (storePoint t) 12 := by
     unfold storePoint
     rw [← output_copy_shape]
-    exact copy_prefix _ _ _ (by decide) exit.2 geometry.validSource geometry.validDest geometry.apart
+    exact RCX.copy_prefix _ _ _ (by decide) exit.2 geometry.validSource geometry.validDest geometry.apart
   obtain ⟨_, writes⟩ := output_replay atOutput (full.keeps_code executable c.parentImage) c.parentExec
     (output_grants c prepared.view arithmetic exit.2) copy.live
-  have atReturn : (storePoint t).rip = base + 1741#64 := by
+  have atReturn : (storePoint t).rip = base + 1584#64 := by
     rw [copy.pc, atOutput]
-    change base + 1598#64 + 143#64 = base + 1741#64
+    change base + 1441#64 + 143#64 = base + 1584#64
     bv_omega
   have savedLink := return_link c prepared arithmetic copy
   obtain ⟨_, returns, restored⟩ := return_replay atReturn
@@ -76,11 +87,15 @@ theorem execute_invocation {base : Val} {a : Authority} (s : Cpu) (first second 
     geometry.validDest prepared.inputSeparate prepared.secondSeparate geometry.savedSeparate geometry.savedSlots geometry.savedScratch
     geometry.savedLink restored
   have finish := restored_stack_and_link (storePoint t) 456#64 7
-  have outAddr : t.regs.get .rbx = s.regs.get .rdi := (call_registers arithmetic).2.trans prepared.view.output
+  have outAddr : t.regs.get .rbx = s.regs.get .rdx := (call_registers arithmetic).2.trans prepared.view.output
   have value := (stored_coordinates t copy).trans result
   rw [outAddr] at value
+  have status : (closeFrame (storePoint t)).regs.get .rax = 0 := by
+    unfold closeFrame
+    rw [restored, Crypto.HMACSHA256.X86_64.restored_status, copy.registers .rax (by decide)]
+    exact returned_zero arithmetic (by decide +kernel)
   refine ⟨t, grants, arithmetic, atOutput, exit.2, ?_,
-    ⟨?_, ?_, saved.2, saved.1, ?_⟩⟩
+    ⟨?_, ?_, status, saved.2, saved.1, ?_⟩⟩
   · unfold invocationTrace
     rw [← parent_trace writes, ← parent_trace returns]
     change LinkedReplay (family base) a _ _ (Crypto.ChaCha20.X86_64.execute leave (storePoint t))

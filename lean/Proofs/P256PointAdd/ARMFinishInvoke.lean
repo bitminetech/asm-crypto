@@ -15,7 +15,7 @@ set_option maxRecDepth 17000
 set_option maxHeartbeats 8500000
 
 private theorem resultOffset (i : Fin 3) : 32 * i.val + 32 ≤ 96 := by omega
-private theorem outputSlotFits (i : Fin 3) : 352 + 32 * i.val + 32 ≤ 544 := by omega
+private theorem outputSlotFits (i : Fin 3) : 192 + 32 * i.val + 32 ≤ 544 := by omega
 
 theorem output_frame_from_invocation {base : BitVec 64} {s t : State} {events} (c : Invocation base s)
     (run : LinkedExecution (imageAt base) s events t)
@@ -23,7 +23,7 @@ theorem output_frame_from_invocation {base : BitVec 64} {s t : State} {events} (
     OutputFrame t := by
   have target (i : Fin 3) : toCoordinate t i = regionSlice (outputBuffer s) (32 * i.val) 32 := by
     simp [toCoordinate, regionSlice, out]
-  have source (i : Fin 3) : fromLocal t i = regionSlice (stackBuffer s) (352 + 32 * i.val) 32 := by
+  have source (i : Fin 3) : fromLocal t i = regionSlice (stackBuffer s) (192 + 32 * i.val) 32 := by
     simp [fromLocal, regionSlice, sp]
   constructor
   · intro i; rw [target]; exact regionSlice_valid _ _ _ c.output.valid (resultOffset i)

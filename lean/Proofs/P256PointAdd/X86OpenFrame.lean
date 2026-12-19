@@ -16,22 +16,22 @@ def openFrame (s : Cpu) : Cpu := execute (enter ++ setup) s
 structure Opened (s t : Cpu) : Prop where
   pc : t.rip = s.rip + 34#64
   stack : t.regs.get .rsp = s.regs.get .rsp - 504#64
-  output : t.regs.get .rbx = s.regs.get .rdi
-  input : t.regs.get .rsi = s.regs.get .rsi
-  second : t.regs.get .rdx = s.regs.get .rdx
-  pool : t.regs.get .r15 = s.rip + 0x1218#64
-  coefficient : t.regs.get .r14 = s.rip + 0x1328#64
+  output : t.regs.get .rbx = s.regs.get .rdx
+  input : t.regs.get .rdi = s.regs.get .rdi
+  second : t.regs.get .rsi = s.regs.get .rsi
+  pool : t.regs.get .r15 = s.rip + 0x1138#64
+  coefficient : t.regs.get .r14 = s.rip + 0x1248#64
   memory : t.mem = Crypto.HMACSHA256.X86_64.pushedMemory s 6
   live : t.ms = none
 
 private theorem setup_effect (s : Cpu) (live : s.ms = none) :
     let t := execute setup s
     t = {s with
-      regs := ((s.regs.set .rbx (s.regs.get .rdi)).set .r15 (s.rip + 0x1207#64)).set .r14 (s.rip + 0x1317#64)
+      regs := ((s.regs.set .rbx (s.regs.get .rdx)).set .r15 (s.rip + 0x1127#64)).set .r14 (s.rip + 0x1237#64)
       rip := s.rip + 17#64} := by
   have mov (before : Cpu) (running : before.ms = none) :
-      X86.step (moveArgument .rbx .rdi) before =
-        {before with regs := before.regs.set .rbx (before.regs.get .rdi), rip := before.rip + 3#64} := by
+      X86.step (moveArgument .rbx .rdx) before =
+        {before with regs := before.regs.set .rbx (before.regs.get .rdx), rip := before.rip + 3#64} := by
     simp [moveArgument, X86.step, Cpu.stopped, running, Op.lockIllegal, wellFormed2, Operand.isMem,
       Cpu.readOperand, Cpu.writeOperand, Cpu.setRip, Cpu.setReg, Cpu.getReg, Value.writeView]
   have lea (before : Cpu) (r : GPR) (offset : Val) (running : before.ms = none) :
@@ -40,13 +40,13 @@ private theorem setup_effect (s : Cpu) (live : s.ms = none) :
     simp [X86.step, Cpu.stopped, running, Op.lockIllegal, Cpu.setRip, Cpu.setReg,
       Ea.addr, Ea.offset, Value.writeView, Value.trunc, BitVec.add_assoc]
   simp only [setup, execute, List.foldl_cons, List.foldl_nil, mov _ live]
-  let one : Cpu := {s with regs := s.regs.set .rbx (s.regs.get .rdi), rip := s.rip + 3#64}
-  let two : Cpu := {one with regs := one.regs.set .r15 (one.rip + 7#64 + 0x11fd#64), rip := one.rip + 7#64}
-  change X86.step ⟨.lea .q .r14 {ripRel := true, disp := 0x1306#64}, 7⟩
-    (X86.step ⟨.lea .q .r15 {ripRel := true, disp := 0x11fd#64}, 7⟩ one) = _
-  rw [lea one .r15 0x11fd#64 (show one.ms = none from live)]
-  change X86.step ⟨.lea .q .r14 {ripRel := true, disp := 0x1306#64}, 7⟩ two = _
-  rw [lea two .r14 0x1306#64 (show two.ms = none from live)]
+  let one : Cpu := {s with regs := s.regs.set .rbx (s.regs.get .rdx), rip := s.rip + 3#64}
+  let two : Cpu := {one with regs := one.regs.set .r15 (one.rip + 7#64 + 0x111d#64), rip := one.rip + 7#64}
+  change X86.step ⟨.lea .q .r14 {ripRel := true, disp := 0x1226#64}, 7⟩
+    (X86.step ⟨.lea .q .r15 {ripRel := true, disp := 0x111d#64}, 7⟩ one) = _
+  rw [lea one .r15 0x111d#64 (show one.ms = none from live)]
+  change X86.step ⟨.lea .q .r14 {ripRel := true, disp := 0x1226#64}, 7⟩ two = _
+  rw [lea two .r14 0x1226#64 (show two.ms = none from live)]
   simp only [one, two, BitVec.add_assoc, BitVec.reduceAdd]
 
 theorem open_frame_effect (s : Cpu) (live : s.ms = none) : Opened s (openFrame s) := by
@@ -67,19 +67,19 @@ theorem open_frame_effect (s : Cpu) (live : s.ms = none) : Opened s (openFrame s
     rw [regs]
     simp (config := {decide := true}) [Regs.get_set_ne, Crypto.Poly1305.X86_64.callerStack,
       BitVec.sub_sub]
-  · change (((saved.regs.set .rbx (saved.regs.get .rdi)).set .r15 _).set .r14 _).get .rbx = _
+  · change (((saved.regs.set .rbx (saved.regs.get .rdx)).set .r15 _).set .r14 _).get .rbx = _
+    rw [regs]
+    simp (config := {decide := true}) [Regs.get_set_ne]
+  · change (((saved.regs.set .rbx _).set .r15 _).set .r14 _).get .rdi = _
     rw [regs]
     simp (config := {decide := true}) [Regs.get_set_ne]
   · change (((saved.regs.set .rbx _).set .r15 _).set .r14 _).get .rsi = _
     rw [regs]
     simp (config := {decide := true}) [Regs.get_set_ne]
-  · change (((saved.regs.set .rbx _).set .r15 _).set .r14 _).get .rdx = _
-    rw [regs]
-    simp (config := {decide := true}) [Regs.get_set_ne]
-  · change (((saved.regs.set .rbx _).set .r15 (saved.rip + 0x1207#64)).set .r14 _).get .r15 = _
+  · change (((saved.regs.set .rbx _).set .r15 (saved.rip + 0x1127#64)).set .r14 _).get .r15 = _
     rw [Regs.get_set_ne _ _ _ _ (by decide : GPR.r14 ≠ .r15), Regs.get_set_same, pc]
     bv_omega
-  · change (((saved.regs.set .rbx _).set .r15 _).set .r14 (saved.rip + 0x1317#64)).get .r14 = _
+  · change (((saved.regs.set .rbx _).set .r15 _).set .r14 (saved.rip + 0x1237#64)).get .r14 = _
     rw [Regs.get_set_same, pc]
     bv_omega
 

@@ -101,7 +101,7 @@ theorem leave_code_effect (s : CPU) : execute leaveCode s = execute (callerLeave
   exact finishWide _ _ same
 
 def setup : List Op :=
-  [Crypto.P256.PointLoad.RISCV64.moveArgument 9 10,
+  [Crypto.P256.PointLoad.RISCV64.moveArgument 9 12,
     scalar (.auipc 27 4096) 4, scalar (.addi 27 27 (BitVec.ofInt 64 (-0x2c2))) 4,
     scalar (.auipc 26 4096) 4, scalar (.addi 26 26 (BitVec.ofInt 64 (-0x1ba))) 4]
 
@@ -160,15 +160,15 @@ def copyWord (dst src : Reg) (output input : Nat) (loadWidth storeWidth : Nat) :
     scalar (.store .double 5 dst (BitVec.ofNat 64 output)) storeWidth]
 
 def firstCopies : List Op :=
-  (List.range 12).flatMap (fun i => copyWord 2 11 (8 * i) (8 * i) 4 2)
+  (List.range 12).flatMap (fun i => copyWord 2 10 (8 * i) (8 * i) 4 2)
 
 def secondCopies : List Op :=
-  (List.range 12).flatMap (fun i => copyWord 2 12 (96 + 8 * i) (8 * i) 4 2)
+  (List.range 12).flatMap (fun i => copyWord 2 11 (96 + 8 * i) (8 * i) 4 2)
 
 def inputCopies : List Op := firstCopies ++ secondCopies
 
 def outputCopies : List Op :=
-  (List.range 12).flatMap (fun i => copyWord 9 2 (8 * i) (352 + 8 * i) 2 4)
+  (List.range 12).flatMap (fun i => copyWord 9 2 (8 * i) (192 + 8 * i) 2 4)
 
 theorem frame_checked :
     checkFragment image 0 (enterCode ++ setup) = true ∧
@@ -182,9 +182,9 @@ def openFrame (s : CPU) : CPU := execute (enterCode ++ setup) s
 structure Opened (s t : CPU) : Prop where
   pc : t.pc = s.pc + 58#64
   stack : t.reg 2 = s.reg 2 - 560#64
-  output : t.reg 9 = s.reg 10
-  input : t.reg 11 = s.reg 11
-  second : t.reg 12 = s.reg 12
+  output : t.reg 9 = s.reg 12
+  input : t.reg 10 = s.reg 10
+  second : t.reg 11 = s.reg 11
   pool : t.reg 27 = s.pc + 0xd68#64
   coefficient : t.reg 26 = s.pc + 0xe78#64
   memory : t.mem = writeWords s.mem (savedBase s) (fun i => s.reg (frameSlot i).register) 13
@@ -223,6 +223,6 @@ theorem open_frame_effect (s : CPU) : Opened s (openFrame s) := by
   constructor <;> simp (config := {decide := true}) [setup, execute, scalar,
     Crypto.P256.PointLoad.RISCV64.moveArgument, Op.step, Crypto.ChaCha20.RISCV64.Op.step,
     Crypto.HMACSHA256.RISCV64.Op.step, Crypto.RISCV64.Instruction.step, zero, BitVec.add_assoc,
-    savedPC, stack, old 10#5 (by decide), old 11#5 (by decide), old 12#5 (by decide), savedMemory]
+    savedPC, stack, old 12#5 (by decide), old 10#5 (by decide), old 11#5 (by decide), savedMemory]
 
 end Crypto.P256.PointAdd.RISCV64

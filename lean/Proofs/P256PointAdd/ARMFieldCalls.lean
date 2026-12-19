@@ -1,3 +1,4 @@
+import Proofs.P256PointAdd.ARMField
 import Proofs.P256PointAdd.ARMArguments
 
 namespace Crypto.P256.PointAdd.ARM64
@@ -7,8 +8,7 @@ open Crypto.ARM64.Imported (runDecoded instructionObservation address_delta load
 open Crypto.ARM64.Linked (LinkedExecution replay_linked)
 open Crypto.HMACSHA256.ARM64 (decodedEvents decodedEvents_length)
 open Crypto.Poly1305.ARM64 (fragment_replay checkStraightLine_permitted call_state)
-open Crypto.P256.PointLoad.ARM64 (FieldOp childOffset fieldImage fieldCode fieldRun fieldAccess fieldValue
-  field_effect field_replay fieldRead)
+open Crypto.P256.PointLoad.ARM64 (FieldOp childOffset fieldValue fieldRead)
 open Crypto.P256.ModAdd (Words)
 open Crypto.P256.ModAdd.ARM64 (readLimbs writeLimbs)
 
@@ -60,6 +60,7 @@ structure Returned (base : BitVec 64) (i : CallIndex) (s t : State) (words : Wor
   modulusAddress : t.readReg64 .x28 = s.readReg64 .x28
   stack : t.sp = s.sp
   status : t.status = .Running
+  success : t.readReg64 .x0 = 0#64
 
 /-- Execute the linked argument fragment and branch, then the checked field
     routine at its actual relocated entry. -/
@@ -73,7 +74,7 @@ theorem linked_field_call {base : BitVec 64} (i : CallIndex) (s : State)
     (right : (readLimbs s.mem (argumentAddress s (operation i).right)).value <
       (readLimbs s.mem (s.readReg64 .x28)).value) :
     ∃ words, LinkedExecution (imageAt base) s (fieldEvents i s) (performed i s) ∧
-      Returned base i s (performed i s) words ∧ (fieldEvents i s).length ≤ 223 := by
+      Returned base i s (performed i s) words ∧ (fieldEvents i s).length ≤ 229 := by
   let args := argumentsRun i s
   let a := entered i s
   let kind := (operation i).kind
@@ -114,13 +115,13 @@ theorem linked_field_call {base : BitVec 64} (i : CallIndex) (s : State)
     rw [executed]
     simp [Arm64.State.readReg64, Arm64.State.writeReg64, Arm64.State.setPC, Arm64.Reg.lr,
       Arm64.RegFile.read, Arm64.RegFile.write, neq]
-  have out : a.readReg64 .x0 = argumentAddress s (operation i).dst := (keepsReg 0 (by decide)).trans effect.output
-  have lhs : a.readReg64 .x1 = argumentAddress s (operation i).left := (keepsReg 1 (by decide)).trans effect.left
-  have rhs : a.readReg64 .x2 = argumentAddress s (operation i).right := (keepsReg 2 (by decide)).trans effect.right
-  have modulus : a.readReg64 .x3 = s.readReg64 .x28 := (keepsReg 3 (by decide)).trans effect.modulus
-  have leftValue : (fieldRead a .x1).value < (fieldRead a .x3).value := by
+  have out : a.readReg64 .x3 = argumentAddress s (operation i).dst := (keepsReg 3 (by decide)).trans effect.output
+  have lhs : a.readReg64 .x0 = argumentAddress s (operation i).left := (keepsReg 0 (by decide)).trans effect.left
+  have rhs : a.readReg64 .x1 = argumentAddress s (operation i).right := (keepsReg 1 (by decide)).trans effect.right
+  have modulus : a.readReg64 .x2 = s.readReg64 .x28 := (keepsReg 2 (by decide)).trans effect.modulus
+  have leftValue : (fieldRead a .x0).value < (fieldRead a .x2).value := by
     simpa only [fieldRead, aMem, lhs, modulus] using left
-  have rightValue : (fieldRead a .x2).value < (fieldRead a .x3).value := by
+  have rightValue : (fieldRead a .x1).value < (fieldRead a .x2).value := by
     simpa only [fieldRead, aMem, rhs, modulus] using right
   obtain ⟨words, result⟩ := field_effect kind a grants leftValue rightValue
   have active := result.live.trans aLive
@@ -141,14 +142,14 @@ theorem linked_field_call {base : BitVec 64} (i : CallIndex) (s : State)
       (result.nonvolatile.regs 19 (by decide)).trans ((keepsReg 19 (by decide)).trans effect.parentOutput),
       (result.nonvolatile.regs 27 (by decide)).trans ((keepsReg 27 (by decide)).trans effect.parentCoefficient),
       (result.nonvolatile.regs 28 (by decide)).trans ((keepsReg 28 (by decide)).trans effect.parentModulus),
-      result.stack.trans effect.stack, active⟩, ?_⟩
+      result.stack.trans effect.stack, active, result.success⟩, ?_⟩
   · change (fieldRun kind a).mem = _
     rw [result.memory, out, aMem]
   · simpa only [fieldRead, aMem, lhs, rhs, modulus] using result.value
   · have startLength : events.length = 4 := by
       rw [replay.decoded_events, decodedEvents_length]
       rfl
-    have childLength : childEvents.length ≤ 218 := by
+    have childLength : childEvents.length ≤ 224 := by
       rw [calleeReplay.decoded_events, decodedEvents_length]
       generalize kind = leaf
       cases leaf <;> decide +kernel

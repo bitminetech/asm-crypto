@@ -1,4 +1,4 @@
-import Proofs.P256PointAdd.X86Abi
+import Proofs.P256PointAdd.X86Copy
 import Proofs.Poly1305.X86BlocksFrameAccess
 
 namespace Crypto.P256.PointAdd.X86_64
@@ -64,27 +64,5 @@ theorem copy_data (shape : CopyLayout) (n : Nat) (s : Cpu) (live : s.ms = none) 
       rw [p.2 _ shape.notTarget]
     rw [parts, dataEvents_append, ih, word_events _ _ _ p.1, a, b, List.range_succ, List.flatMap_append]
     rfl
-
-theorem copy_grants {a : Authority} (shape : CopyLayout) (s : Cpu) (live : s.ms = none)
-    (read : ∀ i < 12, DataPermitted a ⟨false, (source shape s).base + BitVec.ofNat 64 (8 * i), 8⟩)
-    (write : ∀ i < 12, DataPermitted a ⟨true, (destination shape s).base + BitVec.ofNat 64 (8 * i), 8⟩) :
-    DataGrants a (copies shape 12) s := by
-  apply data_grants_of_events (copy_data _ _ _ live)
-  intro event present
-  obtain ⟨i, bounded, present⟩ := List.mem_flatMap.mp present
-  simp only [List.mem_cons, List.not_mem_nil, or_false] at present
-  rcases present with rfl | rfl
-  · exact read i (List.mem_range.mp bounded)
-  · exact write i (List.mem_range.mp bounded)
-
-theorem open_data (s : Cpu) (live : s.ms = none) :
-    dataEvents (enter ++ setup) s = some (pushData saveSlots (s.regs.get .rsp)) := by
-  unfold enter
-  rw [dataEvents_append, dataEvents_append, push_observations _ _ live]
-  rfl
-
-theorem close_data (s : Cpu) (live : s.ms = none) :
-    dataEvents leave s = some (popData returnSlots (s.regs.get .rsp + 456#64)) := by
-  exact return_observations s 456#64 7 live
 
 end Crypto.P256.PointAdd.X86_64

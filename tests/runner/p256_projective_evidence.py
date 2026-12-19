@@ -6,6 +6,9 @@ import sys
 
 
 RECORDS = {
+    "add": ("d8abf867664423db227fd40a76d3c4bb97ef021c041a40396da8fc2c94392853",
+            (6960, 5399, 8919), "EthLibComplete",
+            ("reference_eq_ethlib_add", "zero_tuple_add_finite_counterexample")),
     "double": ("655ff62f792e9eccf68ffb5c2beadb847caa5c53cd5a3d8da584a513056af4ab",
                (6074, 4719, 7761), "EthLibBridge",
                ("reference_eq_ethlib_double", "infinity_double", "zero_y_double")),
@@ -33,7 +36,8 @@ def validate(output, proof):
     for checked in (audited, replayed):
         if len(checked) != len(expected) or set(checked) != expected:
             raise ValueError(f"{stem} incomplete EthLib replay")
-    if log("mutations") != [f"{isa}: rejected setup and target mutations"
+    callers = " in both callers" if op == "add" else ""
+    if log("mutations") != [f"{isa}: rejected setup and target mutations{callers}"
                              for isa in ("arm64", "riscv64", "x86_64")]:
         raise ValueError(f"{stem} caller mutation checks differ")
     profiles, direct, paired = {}, [], []

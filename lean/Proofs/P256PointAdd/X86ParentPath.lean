@@ -101,7 +101,7 @@ theorem argument_replay {base : Val} {authority : Authority} {s : Cpu} (i : Call
   have grants : DataGrants authority (arguments (operation i)) s := by
     simp only [arguments, DataGrants]
     refine ⟨⟨[], argument_no_data _ _ _, by simp⟩, ⟨[], argument_no_data _ _ _, by simp⟩,
-      ⟨[], argument_no_data _ _ _, by simp⟩, ⟨[], rfl, by simp⟩, trivial⟩
+      ⟨[], rfl, by simp⟩, ⟨[], argument_no_data _ _ _, by simp⟩, trivial⟩
   exact path_replay (arguments_checked i) pc byteImage exec grants (prepare _ _ live).live
 
 end Crypto.P256.PointAdd.X86_64

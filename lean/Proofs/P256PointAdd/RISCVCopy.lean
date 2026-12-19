@@ -24,9 +24,9 @@ structure CopyLayout where
   notSource : fromReg ≠ 5#5
   notTarget : toReg ≠ 5#5
 
-def copyIn : CopyLayout := ⟨11, 2, 0, 0, 4, 2, by decide, by decide⟩
-def copySecond : CopyLayout := ⟨12, 2, 0, 96, 4, 2, by decide, by decide⟩
-def copyOut : CopyLayout := ⟨2, 9, 352, 0, 2, 4, by decide, by decide⟩
+def copyIn : CopyLayout := ⟨10, 2, 0, 0, 4, 2, by decide, by decide⟩
+def copySecond : CopyLayout := ⟨11, 2, 0, 96, 4, 2, by decide, by decide⟩
+def copyOut : CopyLayout := ⟨2, 9, 192, 0, 2, 4, by decide, by decide⟩
 
 def source (shape : CopyLayout) (s : CPU) : Region :=
   ⟨s.reg shape.fromReg + BitVec.ofNat 64 shape.fromOffset, 96⟩

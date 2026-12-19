@@ -3,12 +3,13 @@ import Proofs.P256PointAdd.ARMSchedule
 
 namespace Crypto.P256.PointAdd.ARM64
 
+open EthLib.Cryptography.Secp256r1 (Montgomery)
+
 open Arm64 (State)
 open Crypto.ARM64.Imported (InstructionObservation)
 open Crypto.ARM64.Linked (LinkedExecution)
 open Crypto.P256.PointLoad.ARM64 (FieldOp)
 open Crypto.P256.ModMul (referenceValue)
-open EthLib.Cryptography.Secp256r1 (Montgomery)
 
 set_option maxRecDepth 16000
 set_option maxHeartbeats 7500000
@@ -36,7 +37,7 @@ theorem execute_calls {base : BitVec 64} (indices : List CallIndex) {slots : Lis
     (canonical : ∀ j ∈ slots, values s j < prime) :
     ∃ t events, CallSequence base indices s events t ∧
       LinkedExecution (imageAt base) s events t ∧
-      t.pc = base + BitVec.ofNat 64 finish ∧ Resources base t ∧ events.length ≤ 223 * indices.length := by
+      t.pc = base + BitVec.ofNat 64 finish ∧ Resources base t ∧ events.length ≤ 229 * indices.length := by
   induction indices generalizing s slots start with
   | nil =>
     have offset : start = finish := by simpa [follows] using control
@@ -84,7 +85,7 @@ theorem execute_arithmetic {base : BitVec 64} (s : State) (first second : Point 
     ∃ t events, CallSequence base (List.finRange 43) s events t ∧
       LinkedExecution (imageAt base) s events t ∧ t.pc = base + 1048#64 ∧ Resources base t ∧
       finish (values t) = ⟨(reference first second).x.raw.val, (reference first second).y.raw.val, (reference first second).z.raw.val⟩ ∧
-      events.length ≤ 9589 := by
+      events.length ≤ 9847 := by
   have control : follows (List.finRange 43) 188 1048 = true := by decide +kernel
   have table : (List.finRange 43).map operation = schedule := by decide +kernel
   have ready : readsInitialized inputs ((List.finRange 43).map operation) = true := by

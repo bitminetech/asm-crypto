@@ -2,15 +2,16 @@ import Proofs.P256PointAdd.X86Linked
 
 namespace Crypto.P256.PointAdd.X86_64
 
+open EthLib.Cryptography.Secp256r1 (Montgomery)
+
 open X86
 open Crypto.Baseline (Authority)
 open Crypto.ChaCha20.X86_64 (execute)
 open Crypto.Poly1305.X86_64 (CodeAuthority)
 open Crypto.HMACSHA256.X86_64 (PermittedAccesses)
-open Crypto.P256.PointLoad.X86_64 (fieldCode fieldRead)
+open Crypto.P256.PointLoad.X86_64 (fieldRead)
 open Crypto.X86_64 (Event)
 open Crypto.X86_64.Linked (LinkedReplay)
-open EthLib.Cryptography.Secp256r1 (Montgomery)
 
 set_option maxRecDepth 16000
 set_option maxHeartbeats 7500000
@@ -31,7 +32,7 @@ structure CallGrants (base : Val) (a : Authority) (i : CallIndex) (s : Cpu) : Pr
   operands : fieldInputs (operation i).kind (entered i s)
   geometry : SlotGeometry s
   childStack : ChildStack i s
-  modulus : (fieldRead (entered i s) .rcx).value = prime
+  modulus : (fieldRead (entered i s) .rdx).value = prime
 
 def ArithmeticGrants (base : Val) (a : Authority) : List CallIndex → Cpu → Prop
   | [], _ => True

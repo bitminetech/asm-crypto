@@ -3,9 +3,10 @@ import Proofs.P256PointLoad.RISCVNative
 
 namespace Crypto.P256.PointAdd.RISCV64
 
+open EthLib.Cryptography.Secp256r1 (Montgomery)
+
 open Crypto.RISCV64 (CPU Addr Access BorrowAgreement MemorySchedule memoryEvent)
 open Crypto.RISCV64.SailPort
-open EthLib.Cryptography.Secp256r1 (Montgomery)
 open Crypto.Poly1305.RISCV64 (loaded CodeGrants DataGrants callerEnter callerLeave)
 open Crypto.Baseline (BorrowScope CallAccess Region)
 open Crypto.P256.ModAdd.RISCV64.Linked (Loaded Replay SailRun)
@@ -126,13 +127,13 @@ theorem execute_sail_with_frame_grants {base : Addr} (s : CPU) (firstPoint secon
       DataGrants outputCopies t ∧ DataGrants leaveCode (storePoint t) ∧
       (source copyOut t).Valid ∧ (destination copyOut t).Valid ∧
       (destination copyOut t).Disjoint (source copyOut t))
-    (outputValid : (Region.mk (s.reg 10#5) 96).Valid)
-    (outputHeld : ∀ addr, (Region.mk (s.reg 10#5) 96).Contains addr → scope.protected addr) :
+    (outputValid : (Region.mk (s.reg 12#5) 96).Valid)
+    (outputHeld : ∀ addr, (Region.mk (s.reg 12#5) 96).Contains addr → scope.protected addr) :
     ∃ ideal out final events, SailPath env tick machine s events final out ∧
       StateAgrees final out ∧ SystemRegistersAgree machine final ∧
       BorrowAgreement scope.protected ideal out ∧
       out.reg 2#5 = s.reg 2#5 ∧
-      pointAt out (s.reg 10#5) =
+      pointAt out (s.reg 12#5) =
         ⟨(reference firstPoint secondPoint).x.raw.val, (reference firstPoint secondPoint).y.raw.val, (reference firstPoint secondPoint).z.raw.val⟩ := by
   obtain ⟨ideal, events, native, stack, value⟩ :=
     execute_linked_with_frame_grants s firstPoint secondPoint start code exec save copyInGrant inputGeometry work firstX firstY firstZ secondX secondY secondZ b output
@@ -146,13 +147,13 @@ theorem execute_sail_with_frame_grants {base : Addr} (s : CPU) (firstPoint secon
   have limbs (offset : Nat) (fit : offset + 32 ≤ 96) :=
     Crypto.P256.PointLoad.read_limbs_on outputValid
       (fun addr contains => (related.memory addr (outputHeld addr contains)).symm) offset fit
-  have result : pointAt out (s.reg 10#5) = pointAt ideal (s.reg 10#5) := by
+  have result : pointAt out (s.reg 12#5) = pointAt ideal (s.reg 12#5) := by
     unfold pointAt
-    have x : readLimbs out.mem (s.reg 10#5) = readLimbs ideal.mem (s.reg 10#5) := by
+    have x : readLimbs out.mem (s.reg 12#5) = readLimbs ideal.mem (s.reg 12#5) := by
       simpa only [show BitVec.ofNat 64 0 = 0#64 from rfl, BitVec.add_zero] using limbs 0 (by decide)
-    have y : readLimbs out.mem (s.reg 10#5 + 32#64) = readLimbs ideal.mem (s.reg 10#5 + 32#64) :=
+    have y : readLimbs out.mem (s.reg 12#5 + 32#64) = readLimbs ideal.mem (s.reg 12#5 + 32#64) :=
       limbs 32 (by decide)
-    have z : readLimbs out.mem (s.reg 10#5 + 64#64) = readLimbs ideal.mem (s.reg 10#5 + 64#64) :=
+    have z : readLimbs out.mem (s.reg 12#5 + 64#64) = readLimbs ideal.mem (s.reg 12#5 + 64#64) :=
       limbs 64 (by decide)
     rw [x, y, z]
   exact ⟨ideal, out, final, events, retired, agrees, system, related, restored, result.trans value⟩

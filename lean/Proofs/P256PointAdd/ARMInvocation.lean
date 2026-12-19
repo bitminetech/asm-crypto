@@ -14,15 +14,15 @@ open Crypto.P256.PointLoad.ARM64 (Readable Writable)
 set_option maxRecDepth 17000
 set_option maxHeartbeats 8000000
 
-def inputBuffer (s : State) : Region := ⟨s.readReg64 .x1, 96⟩
-def secondBuffer (s : State) : Region := ⟨s.readReg64 .x2, 96⟩
+def inputBuffer (s : State) : Region := ⟨s.readReg64 .x0, 96⟩
+def secondBuffer (s : State) : Region := ⟨s.readReg64 .x1, 96⟩
 
 def coordinateBuffer (s : State) (i : Fin 6) : Region :=
   if i.val < 3 then inputBuffer s else secondBuffer s
 
-def outputBuffer (s : State) : Region := ⟨s.readReg64 .x0, 96⟩
+def outputBuffer (s : State) : Region := ⟨s.readReg64 .x2, 96⟩
 def stackBuffer (s : State) : Region := ⟨s.sp - 544#64, 544⟩
-def literals (base : BitVec 64) : Region := ⟨base + 0xdd8#64, 304⟩
+def literals (base : BitVec 64) : Region := ⟨base + 0xde0#64, 304⟩
 def saveArea (s : State) : Region := regionSlice (stackBuffer s) 448 96
 
 structure Invocation (base : BitVec 64) (s : State) : Prop where
@@ -36,6 +36,11 @@ structure Invocation (base : BitVec 64) (s : State) : Prop where
   stackRead : Readable s.mem (stackBuffer s)
   stackWrite : Writable s.mem (stackBuffer s)
   table : Readable s.mem (literals base)
+  inputAligned : (inputBuffer s).base.toNat % 8 = 0
+  secondAligned : (secondBuffer s).base.toNat % 8 = 0
+  outputAligned : (outputBuffer s).base.toNat % 8 = 0
+  separate : (outputBuffer s).Disjoint (inputBuffer s)
+  separateSecond : (outputBuffer s).Disjoint (secondBuffer s)
   stackInput : (stackBuffer s).Disjoint (inputBuffer s)
   stackSecond : (stackBuffer s).Disjoint (secondBuffer s)
   stackOutput : (stackBuffer s).Disjoint (outputBuffer s)

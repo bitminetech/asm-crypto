@@ -3,19 +3,20 @@ import Proofs.P256PointLoad.RISCVTrace
 
 namespace Crypto.P256.PointAdd.RISCV64
 
+open EthLib.Cryptography.Secp256r1 (Montgomery)
+
 open Crypto.RISCV64 (CPU Addr Access)
 open Crypto.P256.PointLoad.RISCV64 (observations_public observations_core)
 open Crypto.Poly1305.RISCV64 (Op observations callerEnter callerLeave checkFragment dataEvents)
-open EthLib.Cryptography.Secp256r1 (Montgomery)
 
 set_option maxRecDepth 19000
 set_option maxHeartbeats 9500000
 
 structure SamePublic (s t : CPU) : Prop where
   stack : s.reg 2#5 = t.reg 2#5
-  input : s.reg 11#5 = t.reg 11#5
-  second : s.reg 12#5 = t.reg 12#5
-  output : s.reg 10#5 = t.reg 10#5
+  input : s.reg 10#5 = t.reg 10#5
+  second : s.reg 11#5 = t.reg 11#5
+  output : s.reg 12#5 = t.reg 12#5
   returnAddress : s.reg 1#5 = t.reg 1#5
 
 private theorem fragment_public {off : Nat} {ops : List Op} {s t : CPU}
@@ -26,8 +27,8 @@ private theorem fragment_public {off : Nat} {ops : List Op} {s t : CPU}
 
 theorem execute_pair {base : Addr} (s t : CPU) (p₁ p₂ q₁ q₂ : Point Montgomery)
     (c : Invocation base s) (d : Invocation base t) (same : SamePublic s t)
-    (a : pointAt s (s.reg 11#5) = residues p₁) (secondA : pointAt s (s.reg 12#5) = residues p₂)
-    (b : pointAt t (t.reg 11#5) = residues q₁) (secondB : pointAt t (t.reg 12#5) = residues q₂)
+    (a : pointAt s (s.reg 10#5) = residues p₁) (secondA : pointAt s (s.reg 11#5) = residues p₂)
+    (b : pointAt t (t.reg 10#5) = residues q₁) (secondB : pointAt t (t.reg 11#5) = residues q₂)
     (link : s.reg 1#5 &&& ~~~(1#64) = s.reg 1#5) :
     ∃ doneS doneT events, Native base s events doneS ∧ Native base t events doneT ∧
       Result s doneS p₁ p₂ ∧ Result t doneT q₁ q₂ := by

@@ -19,25 +19,25 @@ def enter : List Instr :=
     [⟨.bin .sub .q (.reg .rsp) (.imm 456#64), 7⟩]
 
 def setup : List Instr :=
-  [moveArgument .rbx .rdi, ⟨.lea .q .r15 {ripRel := true, disp := 0x11fd#64}, 7⟩,
-    ⟨.lea .q .r14 {ripRel := true, disp := 0x1306#64}, 7⟩]
+  [moveArgument .rbx .rdx, ⟨.lea .q .r15 {ripRel := true, disp := 0x111d#64}, 7⟩,
+    ⟨.lea .q .r14 {ripRel := true, disp := 0x1226#64}, 7⟩]
 
-def copyWord (dst src : GPR) (out inp loadWidth storeWidth : Nat) : List Instr :=
-  [⟨.mov .q (.reg .rax) (.mem (fromReg src (BitVec.ofNat 64 inp))), loadWidth⟩,
-    ⟨.mov .q (.mem (fromReg dst (BitVec.ofNat 64 out))) (.reg .rax), storeWidth⟩]
+def RCX.copyWord (dst src : GPR) (out inp loadWidth storeWidth : Nat) : List Instr :=
+  [⟨.mov .q (.reg .rcx) (.mem (fromReg src (BitVec.ofNat 64 inp))), loadWidth⟩,
+    ⟨.mov .q (.mem (fromReg dst (BitVec.ofNat 64 out))) (.reg .rcx), storeWidth⟩]
 
 def copyFirst : List Instr :=
-  (List.range 12).flatMap fun i => copyWord .rsp .rsi (8 * i) (8 * i)
+  (List.range 12).flatMap fun i => RCX.copyWord .rsp .rdi (8 * i) (8 * i)
     (if i = 0 then 3 else 4) (if i = 0 then 4 else 5)
 
 def copySecond : List Instr :=
-  (List.range 12).flatMap fun i => copyWord .rsp .rdx (96 + 8 * i) (8 * i)
+  (List.range 12).flatMap fun i => RCX.copyWord .rsp .rsi (96 + 8 * i) (8 * i)
     (if i = 0 then 3 else 4) (if i < 4 then 5 else 8)
 
 def copyInput : List Instr := copyFirst ++ copySecond
 
 def copyOutput : List Instr :=
-  (List.range 12).flatMap fun i => copyWord .rbx .rsp (8 * i) (352 + 8 * i)
+  (List.range 12).flatMap fun i => RCX.copyWord .rbx .rsp (8 * i) (192 + 8 * i)
     8 (if i = 0 then 3 else 4)
 
 def leave : List Instr := returnCode 456#64 7
@@ -45,8 +45,8 @@ def leave : List Instr := returnCode 456#64 7
 theorem wrapper_checked :
     checkPath 0 (enter ++ setup) = true ∧
       checkPath 34 copyInput = true ∧
-      checkPath 1598 copyOutput = true ∧
-      checkPath 1741 leave = true := by
+      checkPath 1441 copyOutput = true ∧
+      checkPath 1584 leave = true := by
   decide +kernel
 
 theorem entry_replay {base : Val} {a : Authority} {s : Cpu} (pc : s.rip = base)
@@ -61,13 +61,13 @@ theorem input_replay {base : Val} {a : Authority} {s : Cpu} (pc : s.rip = base +
     ∃ events, Replay decodeChunk image base a s copyInput events (execute copyInput s) :=
   path_replay wrapper_checked.2.1 pc code exec grant live
 
-theorem output_replay {base : Val} {a : Authority} {s : Cpu} (pc : s.rip = base + 1598#64)
+theorem output_replay {base : Val} {a : Authority} {s : Cpu} (pc : s.rip = base + 1441#64)
     (code : loaded image base s) (exec : CodeAuthority image base a)
     (grant : DataGrants a copyOutput s) (live : (execute copyOutput s).ms = none) :
     ∃ events, Replay decodeChunk image base a s copyOutput events (execute copyOutput s) :=
   path_replay wrapper_checked.2.2.1 pc code exec grant live
 
-theorem return_replay {base : Val} {a : Authority} {s : Cpu} (pc : s.rip = base + 1741#64)
+theorem return_replay {base : Val} {a : Authority} {s : Cpu} (pc : s.rip = base + 1584#64)
     (code : loaded image base s) (exec : CodeAuthority image base a)
     (grant : DataGrants a leave s) (live : s.ms = none)
     (target : canonical (s.mem.readSize .q (s.regs.get .rsp + 456#64 + 48#64)) = true) :

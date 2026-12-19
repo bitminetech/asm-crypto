@@ -2,6 +2,8 @@ import Proofs.P256PointAdd.X86InvocationTrace
 
 namespace Crypto.P256.PointAdd.X86_64
 
+open EthLib.Cryptography.Secp256r1 (Montgomery)
+
 open X86
 open Crypto.Baseline (Authority BorrowScope Region CallAccess KeepsBorrowed)
 open Crypto.HMACSHA256.X86_64 (ScopedAuthority)
@@ -10,7 +12,6 @@ open Crypto.X86_64.Linked (LinkedReplay LinkedSchedule)
 open Crypto.Keccak256 (byteLength)
 open Crypto.ARM64.Imported (caller_region_contains_offset)
 open Crypto.P256.ModAdd.ARM64 (readLimbs)
-open EthLib.Cryptography.Secp256r1 (Montgomery)
 
 set_option maxRecDepth 18000
 set_option maxHeartbeats 8500000
@@ -24,8 +25,8 @@ def borrowScope (base : Val) (s : Cpu) : BorrowScope where
 
 theorem execute_borrowed_invocation {base : Val} {a : Authority} (s : Cpu) (first second : Point Montgomery)
     (c : Invocation base a s) (rights : ScopedAuthority (borrowScope base s) a)
-    (raw : pointAt s (s.regs.get .rsi) = residues first)
-    (rawSecond : pointAt s (s.regs.get .rdx) = residues second) :
+    (raw : pointAt s (s.regs.get .rdi) = residues first)
+    (rawSecond : pointAt s (s.regs.get .rsi) = residues second) :
     ∃ out events, LinkedReplay (family base) a s events out ∧ Result s out first second ∧
       platformState out = platformState s ∧
       (∀ p, ¬(borrowScope base s).exclusive p → out.mem.read p = s.mem.read p) ∧
@@ -43,22 +44,22 @@ theorem observable_result {base : Val} {a : Authority} {s out : Cpu} {first seco
       (byteView actual.mem).cells p = (byteView out.mem).cells p :=
     byte_cells _ _ _ (agree p (Or.inr (Or.inr inside)))
   have read (off : Nat) (fits : off + 32 ≤ 96) := Crypto.P256.PointLoad.read_limbs_on c.output.valid stable off fits
-  have value : pointAt actual (s.regs.get .rdi) = pointAt out (s.regs.get .rdi) := by
+  have value : pointAt actual (s.regs.get .rdx) = pointAt out (s.regs.get .rdx) := by
     unfold pointAt
-    have x : readLimbs (byteView actual.mem) (s.regs.get .rdi) = readLimbs (byteView out.mem) (s.regs.get .rdi) := by
+    have x : readLimbs (byteView actual.mem) (s.regs.get .rdx) = readLimbs (byteView out.mem) (s.regs.get .rdx) := by
       simpa only [show BitVec.ofNat 64 0 = 0#64 from rfl, BitVec.add_zero] using read 0 (by decide)
-    have y : readLimbs (byteView actual.mem) (s.regs.get .rdi + 32#64) =
-        readLimbs (byteView out.mem) (s.regs.get .rdi + 32#64) := read 32 (by decide)
-    have z : readLimbs (byteView actual.mem) (s.regs.get .rdi + 64#64) =
-        readLimbs (byteView out.mem) (s.regs.get .rdi + 64#64) := read 64 (by decide)
+    have y : readLimbs (byteView actual.mem) (s.regs.get .rdx + 32#64) =
+        readLimbs (byteView out.mem) (s.regs.get .rdx + 32#64) := read 32 (by decide)
+    have z : readLimbs (byteView actual.mem) (s.regs.get .rdx + 64#64) =
+        readLimbs (byteView out.mem) (s.regs.get .rdx + 64#64) := read 64 (by decide)
     rw [x, y, z]
-  exact ⟨value.trans result.value, result.stack, result.returns, result.restored, result.running⟩
+  exact ⟨value.trans result.value, result.stack, result.success, result.returns, result.restored, result.running⟩
 
 theorem execute_scheduled_invocation {base : Val} {a : Authority} (s : Cpu) (first second : Point Montgomery)
     (c : Invocation base a s) (rights : ScopedAuthority (borrowScope base s) a)
     (codeValid : ∀ r : Image, (codeRegion base r).Valid)
-    (raw : pointAt s (s.regs.get .rsi) = residues first)
-    (rawSecond : pointAt s (s.regs.get .rdx) = residues second) (env : Environment (borrowScope base s))
+    (raw : pointAt s (s.regs.get .rdi) = residues first)
+    (rawSecond : pointAt s (s.regs.get .rsi) = residues second) (env : Environment (borrowScope base s))
     (tick : Nat) (memory : Mem) (agree : KeepsBorrowed (borrowScope base s) s.mem.read memory.read) :
     ∃ out events, LinkedSchedule (family base) a env tick {s with mem := memory} events out ∧ Result s out first second ∧
       ∀ e ∈ events, CallAccess (borrowScope base s) (ReportedAccess e.1 e.2.1 e.2.2) := by

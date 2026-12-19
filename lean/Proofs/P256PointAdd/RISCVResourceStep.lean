@@ -9,7 +9,7 @@ open Crypto.Keccak256 (byteLength)
 open Crypto.Poly1305.RISCV64 (loaded CodeGrants)
 open Crypto.P256.ModAdd.RISCV64.Linked (Replay)
 open Crypto.P256.ModAdd.RISCV64 (readLimbs)
-open Crypto.P256.PointLoad.RISCV64 (FieldEffect fieldCode fieldImage fieldRun fieldMemory)
+open Crypto.P256.PointLoad.RISCV64 (fieldMemory)
 open Crypto.HMACSHA256.ARM64 (writeWords_outside)
 
 set_option maxRecDepth 19000

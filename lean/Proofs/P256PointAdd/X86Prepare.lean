@@ -16,14 +16,14 @@ open Crypto.X86_64.Linked (LinkedReplay CodeAuthority)
 set_option maxRecDepth 20000
 set_option maxHeartbeats 10000000
 
-theorem input_source (s : Cpu) (live : s.ms = none) : source copyIn (openFrame s) = inputRegion s := by
-  unfold source copyIn inputRegion
+theorem input_source (s : Cpu) (live : s.ms = none) : RCX.source copyIn (openFrame s) = inputRegion s := by
+  unfold RCX.source copyIn inputRegion
   rw [(open_frame_effect s live).input]
   simp
 
 theorem input_destination (s : Cpu) (live : s.ms = none) :
-    destination copyIn (openFrame s) = regionSlice (reserved s) 56 96 := by
-  unfold destination copyIn reserved
+    RCX.destination copyIn (openFrame s) = regionSlice (reserved s) 56 96 := by
+  unfold RCX.destination copyIn reserved
   rw [Crypto.HMACSHA256.stackRegion_slice _ _ _ _ (by decide), (open_frame_effect s live).stack]
   simp
 
@@ -51,14 +51,14 @@ private theorem save_grants {base : Val} {a : Authority} {s : Cpu} (c : Invocati
   exact permits_write c.stackWrite off 8 (fits off bounded)
 
 theorem second_source (s : Cpu) (live : s.ms = none) :
-    source copyInSecond (openFrame s) = secondRegion s := by
-  unfold source copyInSecond secondRegion
+    RCX.source copyInSecond (openFrame s) = secondRegion s := by
+  unfold RCX.source copyInSecond secondRegion
   rw [(open_frame_effect s live).second]
   simp
 
 theorem second_destination (s : Cpu) (live : s.ms = none) :
-    destination copyInSecond (openFrame s) = regionSlice (reserved s) 152 96 := by
-  unfold destination copyInSecond reserved
+    RCX.destination copyInSecond (openFrame s) = regionSlice (reserved s) 152 96 := by
+  unfold RCX.destination copyInSecond reserved
   rw [Crypto.HMACSHA256.stackRegion_slice _ _ _ _ (by decide), (open_frame_effect s live).stack]
   congr 1
   bv_omega
@@ -69,7 +69,7 @@ private theorem input_grants {base : Val} {a : Authority} {s : Cpu} (c : Invocat
   change _ ∧ DataGrants a copySecond (loadFirst s)
   constructor
   · rw [← input_copy_shape]
-    apply copy_grants _ _ (open_frame_effect s c.live).live
+    apply RCX.copy_grants _ _ (open_frame_effect s c.live).live
     · intro i bounded
       rw [input_source s c.live]
       exact permits_read c.input (8 * i) 8 (by change _ ≤ 96; omega)
@@ -80,7 +80,7 @@ private theorem input_grants {base : Val} {a : Authority} {s : Cpu} (c : Invocat
       rw [BitVec.add_assoc, ← BitVec.ofNat_add]
       exact permits_write c.stackWrite _ _ (by change _ ≤ 560; omega)
   · rw [← second_copy_shape]
-    apply copy_grants _ _ copy.first.live
+    apply RCX.copy_grants _ _ copy.first.live
     · intro i bounded
       rw [copy.secondSource, second_source s c.live]
       exact permits_read c.second (8 * i) 8 (by change _ ≤ 96; omega)
@@ -95,9 +95,9 @@ private theorem loaded_coordinates {base : Val} {a : Authority} {s : Cpu}
     (c : Invocation base a s) (copy : InputsCopied s) (geometry : InputGeometry s)
     (saved : (savedRegion s).Valid) :
     ((⟨values (loadPoint s) 0, values (loadPoint s) 1, values (loadPoint s) 2⟩ : Point Nat) =
-      pointAt s (s.regs.get .rsi)) ∧
+      pointAt s (s.regs.get .rdi)) ∧
     ((⟨values (loadPoint s) 3, values (loadPoint s) 4, values (loadPoint s) 5⟩ : Point Nat) =
-      pointAt s (s.regs.get .rdx)) := by
+      pointAt s (s.regs.get .rsi)) := by
   have keepOpen (r : Region) (apart : (frameSpan s).Disjoint r) (p : Val) (inside : r.Contains p) :
       (byteView (openFrame s).mem).cells p = (byteView s.mem).cells p := by
     have savedInside := regionSlice_inside (frameSpan s) 512 56 c.frameValid (by change _ ≤ 568; decide)
@@ -110,16 +110,16 @@ private theorem loaded_coordinates {base : Val} {a : Authority} {s : Cpu}
     change (Arm64.Memory.ofFn (Crypto.HMACSHA256.X86_64.enteredFrame .finish s).mem.read).cells p =
       (Arm64.Memory.ofFn s.mem.read).cells p
     simp [Arm64.Memory.ofFn, outside]
-  have keepFirstTarget p (hit : (destination copyIn (openFrame s)).Contains p) :
+  have keepFirstTarget p (hit : (RCX.destination copyIn (openFrame s)).Contains p) :
       (byteView (loadPoint s).mem).cells p = (byteView (loadFirst s).mem).cells p := by
-    apply copied_outside copy.second (copy.secondDestination.symm ▸ geometry.secondDestination)
+    apply RCX.copied_outside copy.second (copy.secondDestination.symm ▸ geometry.secondDestination)
     rw [copy.secondDestination, second_destination s c.live]
     have first : (regionSlice (reserved s) 56 96).Contains p := by simpa only [input_destination s c.live] using hit
     exact fun other => regionSlices_disjoint _ _ _ _ _ c.stackWrite.valid
       (by decide : 56 + 96 ≤ 152) (by change 152 + 96 ≤ 560; decide) p ⟨first, other⟩
   have keepSecondSource p (hit : (secondRegion s).Contains p) :
       (byteView (loadFirst s).mem).cells p = (byteView s.mem).cells p := by
-    apply Eq.trans (copied_outside copy.first geometry.firstDestination ?_) (keepOpen _ c.frameSecond p hit)
+    apply Eq.trans (RCX.copied_outside copy.first geometry.firstDestination ?_) (keepOpen _ c.frameSecond p hit)
     rw [input_destination s c.live]
     exact fun other => c.frameSecond p ⟨stack_in_frame s c.frameValid p
       (regionSlice_inside _ _ _ c.stackWrite.valid (by change 56 + 96 ≤ 560; decide) p other), hit⟩
@@ -127,18 +127,18 @@ private theorem loaded_coordinates {base : Val} {a : Authority} {s : Cpu}
   have stackFinal := copy.registers .rsp (by decide)
   have first (i : Fin 3) :
       readLimbs (byteView (loadPoint s).mem) ((loadPoint s).regs.get .rsp + BitVec.ofNat 64 (32 * i.val)) =
-      readLimbs (byteView s.mem) (s.regs.get .rsi + BitVec.ofNat 64 (32 * i.val)) := by
+      readLimbs (byteView s.mem) (s.regs.get .rdi + BitVec.ofNat 64 (32 * i.val)) := by
     have bounds : 32 * i.val + 32 ≤ 96 := by omega
     have stays := Crypto.P256.PointLoad.read_limbs_on geometry.firstDestination keepFirstTarget
       (32 * i.val) bounds
-    have destOpen : (destination copyIn (openFrame s)).base = (openFrame s).regs.get .rsp := by
+    have destOpen : (RCX.destination copyIn (openFrame s)).base = (openFrame s).regs.get .rsp := by
       change (openFrame s).regs.get .rsp + 0#64 = _
       exact BitVec.add_zero _
-    have destFirst : (destination copyIn (loadFirst s)).base = (openFrame s).regs.get .rsp := by
+    have destFirst : (RCX.destination copyIn (loadFirst s)).base = (openFrame s).regs.get .rsp := by
       change (loadFirst s).regs.get .rsp + 0#64 = _
       rw [BitVec.add_zero, stackFirst]
     rw [destOpen] at stays
-    have copied := copied_limbs copyIn (openFrame s) (loadFirst s) copy.first i
+    have copied := RCX.copied_limbs copyIn (openFrame s) (loadFirst s) copy.first i
     rw [input_source s c.live, destFirst] at copied
     have unchanged := Crypto.P256.PointLoad.read_limbs_on c.input.valid (keepOpen _ c.frameInput)
       (32 * i.val) bounds
@@ -146,8 +146,8 @@ private theorem loaded_coordinates {base : Val} {a : Authority} {s : Cpu}
     exact stays.trans (copied.trans unchanged)
   have second (i : Fin 3) :
       readLimbs (byteView (loadPoint s).mem) ((loadPoint s).regs.get .rsp + BitVec.ofNat 64 (96 + 32 * i.val)) =
-      readLimbs (byteView s.mem) (s.regs.get .rdx + BitVec.ofNat 64 (32 * i.val)) := by
-    have copied := copied_limbs copyInSecond (loadFirst s) (loadPoint s) copy.second i
+      readLimbs (byteView s.mem) (s.regs.get .rsi + BitVec.ofNat 64 (32 * i.val)) := by
+    have copied := RCX.copied_limbs copyInSecond (loadFirst s) (loadPoint s) copy.second i
     rw [copy.secondSource, second_source s c.live] at copied
     have unchanged := Crypto.P256.PointLoad.read_limbs_on c.second.valid keepSecondSource (32 * i.val)
       (by change _ ≤ 96; omega)
@@ -158,24 +158,24 @@ private theorem loaded_coordinates {base : Val} {a : Authority} {s : Cpu}
     have y := congrArg Crypto.P256.ModAdd.Words.value (first 1)
     have z := congrArg Crypto.P256.ModAdd.Words.value (first 2)
     change values (loadPoint s) 0 =
-      (readLimbs (byteView s.mem) (s.regs.get .rsi + 0#64)).value at x
+      (readLimbs (byteView s.mem) (s.regs.get .rdi + 0#64)).value at x
     rw [BitVec.add_zero] at x
     change values (loadPoint s) 1 =
-      (readLimbs (byteView s.mem) (s.regs.get .rsi + 32#64)).value at y
+      (readLimbs (byteView s.mem) (s.regs.get .rdi + 32#64)).value at y
     change values (loadPoint s) 2 =
-      (readLimbs (byteView s.mem) (s.regs.get .rsi + 64#64)).value at z
+      (readLimbs (byteView s.mem) (s.regs.get .rdi + 64#64)).value at z
     unfold pointAt
     rw [x, y, z]
   · have x := congrArg Crypto.P256.ModAdd.Words.value (second 0)
     have y := congrArg Crypto.P256.ModAdd.Words.value (second 1)
     have z := congrArg Crypto.P256.ModAdd.Words.value (second 2)
     change values (loadPoint s) 3 =
-      (readLimbs (byteView s.mem) (s.regs.get .rdx + 0#64)).value at x
+      (readLimbs (byteView s.mem) (s.regs.get .rsi + 0#64)).value at x
     rw [BitVec.add_zero] at x
     change values (loadPoint s) 4 =
-      (readLimbs (byteView s.mem) (s.regs.get .rdx + 32#64)).value at y
+      (readLimbs (byteView s.mem) (s.regs.get .rsi + 32#64)).value at y
     change values (loadPoint s) 5 =
-      (readLimbs (byteView s.mem) (s.regs.get .rdx + 64#64)).value at z
+      (readLimbs (byteView s.mem) (s.regs.get .rsi + 64#64)).value at z
     unfold pointAt
     rw [x, y, z]
 
@@ -186,12 +186,12 @@ structure PreparedInvocation (base : Val) (a : Authority) (s : Cpu) : Prop where
   work : Resources base a (loadPoint s)
   coefficient : values (loadPoint s) 14 = coefficient.raw.val
   savedValid : (savedRegion s).Valid
-  inputSeparate : (destination copyIn (openFrame s)).Disjoint (savedRegion s)
-  secondSeparate : (destination copyInSecond (openFrame s)).Disjoint (savedRegion s)
+  inputSeparate : (RCX.destination copyIn (openFrame s)).Disjoint (savedRegion s)
+  secondSeparate : (RCX.destination copyInSecond (openFrame s)).Disjoint (savedRegion s)
   coordinates : (⟨values (loadPoint s) 0, values (loadPoint s) 1, values (loadPoint s) 2⟩ : Point Nat) =
-    pointAt s (s.regs.get .rsi)
+    pointAt s (s.regs.get .rdi)
   secondCoordinates : (⟨values (loadPoint s) 3, values (loadPoint s) 4, values (loadPoint s) 5⟩ : Point Nat) =
-    pointAt s (s.regs.get .rdx)
+    pointAt s (s.regs.get .rsi)
 
 theorem prepare_invocation {base : Val} {a : Authority} {s : Cpu} (c : Invocation base a s) :
     LinkedReplay (family base) a s
@@ -201,34 +201,34 @@ theorem prepare_invocation {base : Val} {a : Authority} {s : Cpu} (c : Invocatio
   have saved : (savedRegion s).Valid := by
     rw [saved_slice]
     exact regionSlice_valid _ _ _ c.frameValid (by change _ ≤ 568; decide)
-  have inputValid : (source copyIn (openFrame s)).Valid := by rw [input_source s c.live]; exact c.input.valid
-  have locals : (destination copyIn (openFrame s)).Valid := by
+  have inputValid : (RCX.source copyIn (openFrame s)).Valid := by rw [input_source s c.live]; exact c.input.valid
+  have locals : (RCX.destination copyIn (openFrame s)).Valid := by
     rw [input_destination s c.live]
     exact regionSlice_valid _ _ _ c.stackWrite.valid (by change _ ≤ 560; decide)
   have localInside := regionSlice_inside (reserved s) 56 96 c.stackWrite.valid (by change _ ≤ 560; decide)
   have saveInside := regionSlice_inside (frameSpan s) 512 56 c.frameValid (by change _ ≤ 568; decide)
-  have apart : (destination copyIn (openFrame s)).Disjoint (source copyIn (openFrame s)) := by
+  have apart : (RCX.destination copyIn (openFrame s)).Disjoint (RCX.source copyIn (openFrame s)) := by
     rw [input_destination s c.live, input_source s c.live]
     exact disjoint_subsets c.frameInput (fun p h => stack_in_frame s c.frameValid p (localInside p h)) (fun _ h => h)
   have savesApart : (savedRegion s).Disjoint (inputRegion s) := by
     rw [saved_slice]
     exact disjoint_subsets c.frameInput saveInside (fun _ h => h)
-  have saveSeparation : (destination copyIn (openFrame s)).Disjoint (savedRegion s) := by
+  have saveSeparation : (RCX.destination copyIn (openFrame s)).Disjoint (savedRegion s) := by
     rw [input_destination s c.live, saved_slice]
     have sliceEq : regionSlice (reserved s) 56 96 = regionSlice (frameSpan s) 56 96 := rfl
     rw [sliceEq]
     exact regionSlices_disjoint _ _ _ _ _ c.frameValid (by decide) (by change _ ≤ 568; decide)
-  have secondValid : (source copyInSecond (openFrame s)).Valid := by
+  have secondValid : (RCX.source copyInSecond (openFrame s)).Valid := by
     rw [second_source s c.live]
     exact c.second.valid
-  have secondLocals : (destination copyInSecond (openFrame s)).Valid := by
+  have secondLocals : (RCX.destination copyInSecond (openFrame s)).Valid := by
     rw [second_destination s c.live]
     exact regionSlice_valid _ _ _ c.stackWrite.valid (by change _ ≤ 560; decide)
-  have secondApart : (destination copyInSecond (openFrame s)).Disjoint (source copyInSecond (openFrame s)) := by
+  have secondApart : (RCX.destination copyInSecond (openFrame s)).Disjoint (RCX.source copyInSecond (openFrame s)) := by
     rw [second_destination s c.live, second_source s c.live]
     exact disjoint_subsets c.frameSecond (fun p h => stack_in_frame s c.frameValid p
       (regionSlice_inside _ _ _ c.stackWrite.valid (by change 152 + 96 ≤ 560; decide) p h)) (fun _ h => h)
-  have secondSave : (destination copyInSecond (openFrame s)).Disjoint (savedRegion s) := by
+  have secondSave : (RCX.destination copyInSecond (openFrame s)).Disjoint (savedRegion s) := by
     rw [second_destination s c.live, saved_slice]
     have sliceEq : regionSlice (reserved s) 152 96 = regionSlice (frameSpan s) 152 96 := rfl
     rw [sliceEq]
@@ -262,11 +262,11 @@ theorem prepare_invocation {base : Val} {a : Authority} {s : Cpu} (c : Invocatio
     exact c.inverseWord
   have curve : (loadPoint s).regs.get .r14 = (tableAt base).base + 272#64 := by
     rw [copy.registers .r14 (by decide), opened.coefficient, c.pc]
-    change base + 0x1328#64 = base + 0x1218#64 + 272#64
+    change base + 0x1248#64 = base + 0x1138#64 + 272#64
     bv_omega
   have view : CallerWords base s (loadPoint s) :=
     ⟨(copy.registers .rsp (by decide)).trans opened.stack, (copy.registers .rbx (by decide)).trans opened.output,
-      (copy.registers .r15 (by decide)).trans (opened.pool.trans (congrArg (· + 0x1218#64) c.pc)), curve⟩
+      (copy.registers .r15 (by decide)).trans (opened.pool.trans (congrArg (· + 0x1138#64) c.pc)), curve⟩
   have coefValue : values (loadPoint s) 14 = coefficient.raw.val := by
     unfold values argumentAddress
     rw [if_pos (by decide), curve]
