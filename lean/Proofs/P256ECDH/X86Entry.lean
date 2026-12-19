@@ -10,6 +10,8 @@ namespace Crypto.P256.ECDH.X86_64
 open Crypto.P256.PublicKey (order valid orderWords orderWords_value limbOr limbOr_zero accept_limbs)
 
 open X86
+
+def restoreCode : List Instr := Crypto.HMACSHA256.X86_64.returnCode 296#64 7
 open Crypto.Baseline (Authority Region)
 open Crypto.X86_64 (byteView byteView_read)
 open Crypto.X86_64.FieldReplay (loaded)
@@ -17,7 +19,7 @@ open Crypto.ChaCha20.X86_64 (execute)
 open Crypto.HMACSHA256 (stackRegion regionSlice regionSlice_valid regionSlice_inside stackRegion_slice)
 open Crypto.HMACSHA256.X86_64 (pushedMemory)
 open Crypto.Poly1305.X86_64 (CodeAuthority callerStack caller_enter_execution enteredCaller entered_caller_state execute_append)
-open Crypto.P256.PointMul.X86_64 (saveCode restoreCode)
+open Crypto.P256.PointMul.X86_64 (saveCode)
 open Crypto.P256.PointLoad.X86_64 (Readable Writable limbs moveArgument)
 open Crypto.ARM64.Imported (caller_region_contains_offset caller_outside_delta)
 open Crypto.Kzg.FrFromDigest (digestAt digestValue)
@@ -40,7 +42,7 @@ def peerInput (s : Cpu) : Region := ⟨s.regs.get .rdi, 65⟩
 def input (s : Cpu) : Region := ⟨s.regs.get .rsi, 32⟩
 def output (s : Cpu) : Region := ⟨s.regs.get .rdx, 32⟩
 def returnSlot (s : Cpu) : Region := ⟨s.regs.get .rsp, 8⟩
-def constants (base : Val) : Region := ⟨base + 0x2478#64, 336⟩
+def constants (base : Val) : Region := ⟨base + 0x2398#64, 336⟩
 def inputValue (s : Cpu) := digestValue (digestAt (byteView s.mem) (s.regs.get .rsi))
 
 structure Initial (base : Val) (authority : Authority) (s : Cpu) : Prop where
@@ -130,7 +132,7 @@ structure Entered (base : Val) (s t : Cpu) : Prop where
 structure Entry (base : Val) (a : Authority) (s : Cpu) [Prefix s] : Prop extends Initial base a s where
   path : LinkedReplay (family base) a s (prefixEvents s) (entered s)
   facts : Entered base s (entered s)
-  count : (prefixEvents s).length ≤ 2023
+  count : (prefixEvents s).length ≤ 2123
   peer : basePoint (initialKey s) = some (peerPoint s)
   point : PointAdd.X86_64.pointAt (entered s) ((frame s).base + 952#64) =
     PointAdd.X86_64.residues (peerPoint s)

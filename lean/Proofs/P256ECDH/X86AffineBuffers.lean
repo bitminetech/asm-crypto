@@ -1,13 +1,12 @@
 import Proofs.P256ECDH.X86AffineRegions
 
 namespace Crypto.P256.ECDH.X86_64
-
-open Crypto.P256.PublicKey (orderWords valid)
+open Crypto.P256.PublicKey (valid)
 
 open X86
 open Crypto.Baseline (Authority Region)
 open Crypto.HMACSHA256 (regionSlice regionSlices_disjoint)
-open Crypto.P256.ModPow.X86_64 (Readable Writable)
+open Crypto.Secp256k1.ModPow.X86_64 (Readable Writable)
 
 set_option maxRecDepth 23000
 set_option maxHeartbeats 2100000
@@ -33,8 +32,8 @@ theorem affine_buffers {base : Val} {a : Authority} {s t : Cpu} {p : PointMul.Po
   obtain ⟨stack, ret, input, output⟩ := affine_regions c place yes r
   rw [stack, ret, input, output]
   have within {n m : Nat} (h : n + m ≤ 1264) : n + m ≤ (frame s).bytes := h
-  have sr := read_slice c.stackRead 608 304 (within (by decide))
-  have sw := write_slice c.stackWrite 608 304 (within (by decide))
+  have sr := read_slice c.stackRead 576 336 (within (by decide))
+  have sw := write_slice c.stackWrite 576 336 (within (by decide))
   have rr := read_slice c.stackRead 912 8 (within (by decide))
   have ir := read_slice c.stackRead 1048 96 (within (by decide))
   have outRead := read_slice c.stackRead 1144 64 (within (by decide))

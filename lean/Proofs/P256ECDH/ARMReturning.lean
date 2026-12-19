@@ -61,7 +61,7 @@ theorem paired_loader {base : BitVec 64} {a b : Invocation (loadBase base)} (sam
     (link : a.cpu.readReg64 .lr = base + 56#64) :
     ∃ events outA outB, LinkedExecution (imageAt (loadBase base)) a.cpu events outA ∧
       LinkedExecution (imageAt (loadBase base)) b.cpu events outB ∧ OrdinaryReturn a outA ∧
-      OrdinaryReturn b outB ∧ events.length ≤ 2200 := by
+      OrdinaryReturn b outB ∧ events.length ≤ 2300 := by
   obtain ⟨ea, left, la, ra, bound⟩ := serial a
   obtain ⟨eb, right, lb, rb, _⟩ := serial b
   obtain ⟨events, u, v, pa, pb, ua, vb⟩ := paired_returning same

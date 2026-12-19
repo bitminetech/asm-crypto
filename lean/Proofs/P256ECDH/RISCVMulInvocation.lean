@@ -17,7 +17,7 @@ open Crypto.HMACSHA256 (stackRegion_aligned frame_base_end regionSlice regionSli
 open Crypto.Poly1305.RISCV64 (aligned_add align_link)
 
 set_option maxRecDepth 17000
-set_option maxHeartbeats 900000
+set_option maxHeartbeats 1400000
 
 theorem replay_read_slice {base : Addr} {s t : CPU} {events} (path : Replay (imagesAt base) s events t)
     {region : Region} (right : Readable s.mem region) (off n : Nat) (fits : off + n ≤ region.bytes) :
@@ -87,6 +87,8 @@ theorem mul_child_invocation {base : Addr} {s : CPU} [Prefix s] (c : Invocation 
   have tabFit : 0 + 304 ≤ (constants base).bytes := by change 304 ≤ 336; decide
   refine
     { pc := e.pc
+      separate := by rw [dst, gen]; exact fun p h => regionSlices_disjoint _ 1024 96 1120 96 c.memoryRead.valid (by decide) dstFit p h.symm
+      separateScalar := by rw [dst, key]; exact fun p h => regionSlices_disjoint _ 992 32 1120 96 c.memoryRead.valid (by decide) dstFit p h.symm
       stackAvailable := ?_
       stackAligned := stack
       returnAligned := ?_
@@ -123,13 +125,13 @@ theorem mul_child_invocation {base : Addr} {s : CPU} [Prefix s] (c : Invocation 
     rw [BitVec.toNat_add]
     change (base.toNat + 460) % 2 ^ 64 % 2 = 0
     omega
-  · change ((mulEntered s).reg 12#5).toNat % 8 = 0
+  · change ((mulEntered s).reg 10#5).toNat % 8 = 0
     rw [e.generator, ← e.stack]
     exact aligned_add _ _ stack8 (by decide)
   · change ((mulEntered s).reg 11#5).toNat % 8 = 0
     rw [e.scalar, ← e.stack]
     exact stack8
-  · change ((mulEntered s).reg 10#5).toNat % 8 = 0
+  · change ((mulEntered s).reg 12#5).toNat % 8 = 0
     rw [e.output, ← e.stack]
     exact aligned_add _ _ stack8 (by decide)
   · rw [fr, gen]; exact regionSlices_disjoint _ _ _ _ _ c.memoryRead.valid (by decide) genFit

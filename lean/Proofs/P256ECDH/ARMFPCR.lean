@@ -74,12 +74,12 @@ theorem linkedScalar (base : Word) (routine : Image) :
     | leaf op => cases op with
       | exponentiate =>
         have h := neutralExponent
-        simp only [imagesAt, PointAffine.ARM64.imageAt, ModPow.ARM64.imageAt, ModPow.ARM64.exponentImage] at h ⊢
+        simp only [imagesAt, PointAffine.ARM64.imageAt, Crypto.Secp256k1.ModPow.ARM64.imageAt, Crypto.Secp256k1.ModPow.ARM64.exponentImage] at h ⊢
         exact relocate _ _ _ h
       | multiply =>
         have h := neutralFieldMul
         simp only [imagesAt, PointLoad.ARM64.imageAt, fieldImage, PointAffine.ARM64.imageAt,
-          ModPow.ARM64.imageAt, ModMul.ARM64.program] at h ⊢
+          Crypto.Secp256k1.ModPow.ARM64.imageAt, ModMul.ARM64.program] at h ⊢
         exact relocate _ _ _ h
 
 inductive FramedSchedule (base : Word) {scope : BorrowScope}

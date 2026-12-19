@@ -901,6 +901,10 @@ RECIPES = {
     ),
     "p256-ecdh": (
         "Proofs.P256ECDHEqual",
+        "tests/runner/lean/ExpectedP256ECDH.lean",
+        "tests/runner/lean/GenerateP256ECDH.lean",
+        "tests/runner/check_p256_key_trace.py",
+        "tests/runner/p256_key_evidence.py",
         "tests/runner/lean/P256ECDHVectors.lean",
         "tests/runner/lean/CheckP256ECDH.lean",
     ),

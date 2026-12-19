@@ -1,8 +1,7 @@
 import Proofs.P256ECDH.X86AffineBuffers
 
 namespace Crypto.P256.ECDH.X86_64
-
-open Crypto.P256.PublicKey (orderWords valid)
+open Crypto.P256.PublicKey (valid)
 
 open X86
 open Crypto.Baseline (Authority)

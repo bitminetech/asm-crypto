@@ -100,16 +100,16 @@ private theorem affine_decode (m : RegisterMachine) (base : Addr) (r : PointAffi
       rw [← Option.some.inj p256pointaffineDecodeStartsComplete, List.mem_range]
       exact inside
     obtain ⟨width, ast, poly, decoded, projected, parsed⟩ := p256pointaffineDecodeAtStarts m profile i here
-    exact ⟨width, ast, Crypto.P256.ModPow.RISCV64.liftProduct poly, decoded, by simp only [instruction, projected, Option.map_some, Crypto.P256.ModPow.RISCV64.liftProduct],
-      congrArg (Option.map Crypto.P256.ModPow.RISCV64.liftProduct) parsed⟩
+    exact ⟨width, ast, Crypto.Secp256k1.ModPow.RISCV64.liftProduct poly, decoded, by simp only [instruction, projected, Option.map_some, Crypto.Secp256k1.ModPow.RISCV64.liftProduct],
+      congrArg (Option.map Crypto.Secp256k1.ModPow.RISCV64.liftProduct) parsed⟩
   | leaf r =>
     cases r with
-    | power => exact p256ModPowDecode m i profile inside
+    | power => exact secp256k1ModPowDecode m i profile inside
     | multiply =>
       obtain ⟨width, ast, poly, decoded, projected, parsed⟩ :=
-        Crypto.P256.ModMul.RISCV64.sail_certificate m i profile inside
-      exact ⟨width, ast, Crypto.P256.ModPow.RISCV64.liftProduct poly, decoded, by simp only [instruction, projected, Option.map_some, Crypto.P256.ModPow.RISCV64.liftProduct],
-        congrArg (Option.map Crypto.P256.ModPow.RISCV64.liftProduct) parsed⟩
+        Crypto.Ed25519.ScalarMul.RISCV64.sail_certificate m i profile inside
+      exact ⟨width, ast, Crypto.Secp256k1.ModPow.RISCV64.liftProduct poly, decoded, by simp only [instruction, projected, Option.map_some, Crypto.Secp256k1.ModPow.RISCV64.liftProduct],
+        congrArg (Option.map Crypto.Secp256k1.ModPow.RISCV64.liftProduct) parsed⟩
 
 
 private theorem caller_certificate {bytes : List (Array UInt8)} {decode : Array UInt8 → Option Op}

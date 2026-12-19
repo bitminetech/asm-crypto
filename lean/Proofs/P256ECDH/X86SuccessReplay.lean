@@ -8,7 +8,6 @@ open X86
 open Crypto.Baseline (Authority)
 open Crypto.X86_64.Linked (LinkedReplay)
 open Crypto.Poly1305.X86_64 (caller_leave_execution)
-open Crypto.P256.PointMul.X86_64 (restoreCode)
 open Crypto.HMACSHA256.X86_64 (restoredState restored_stack_and_link)
 
 set_option maxRecDepth 23000

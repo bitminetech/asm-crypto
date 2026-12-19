@@ -10035,6 +10035,8 @@ def fresh_profile_replay(root, build, support, proof, checks, statement, mutatio
             subprocess.run([*lean, "--run", suite / "ReplayEqual.lean", f"{module}.ARMEqual" if proof.name == "bls-fp2-mul" else f"{module}.ARMFPCR",
                             *checks["arm64_fpcr_replayed"]], cwd=root, check=True)
         if proof.name == "p256-ecdh":
+            from p256_key_evidence import fresh
+            fresh(root, suite.parent, build, build / "verification", proof, lean)
             generated = subprocess.check_output([*lean, "--run", suite / "GenerateP256ECDH.lean"], cwd=root)
             if hashlib.sha256(generated).hexdigest() != P256_ECDH_VECTOR_DIGEST:
                 raise ValueError("Regenerated ECDH cases differ")
@@ -11141,7 +11143,9 @@ def evidence(root, build, output, proof=HMAC):
             raise ValueError("P-256 ECDH artifacts differ from the linked build")
         if hashlib.sha256((output / "p256-ecdh-inputs.txt").read_bytes()).hexdigest() != P256_ECDH_VECTOR_DIGEST:
             raise ValueError("EthLib ECDH vector digest differs")
+        from p256_key_evidence import validate as validate_key
         bridge = profile_test_evidence(output, proof.name, p256_ecdh_checks(), direct_count=380)
+        bridge.update(validate_key(output, proof))
     if proof.name == "p256-point-load":
         if json.loads((output / "p256-point-load-artifacts.json").read_text()) != artifacts:
             raise ValueError("P-256 point load artifacts differ from the linked build")

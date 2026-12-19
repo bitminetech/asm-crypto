@@ -45,7 +45,7 @@ private theorem after_loader {base : Addr} {s : CPU} (c : Initial base s)
 theorem validated_pair {base : Addr} {s t : CPU} (cs : Initial base s) (ct : Initial base t)
     (same : PublicInputs s t) :
     ∃ x y events, Replay (imagesAt base) s events x ∧ Replay (imagesAt base) t events y ∧
-      PeerResult base s x ∧ PeerResult base t y ∧ events.length ≤ 2721 := by
+      PeerResult base s x ∧ PeerResult base t y ∧ events.length ≤ 2821 := by
   obtain ⟨a,ha⟩ := resources cs
   obtain ⟨b,hb⟩ := resources ct
   obtain ⟨events,u,v,left,right,ru,rv,bound⟩ :=
@@ -60,11 +60,11 @@ theorem validated_pair {base : Addr} {s t : CPU} (cs : Initial base s) (ct : Ini
   rw [← eq] at py
   refine ⟨_,_,_,px,py,rx,ry,?_⟩
   simp only [peerEvents,List.length_append,observations_length]
-  change 20 + events.length + 1 ≤ 2721
+  change 20 + events.length + 1 ≤ 2821
   omega
 
 theorem validated {base : Addr} {s : CPU} (c : Initial base s) :
-    ∃ t events, Replay (imagesAt base) s events t ∧ PeerResult base s t ∧ events.length ≤ 2721 := by
+    ∃ t events, Replay (imagesAt base) s events t ∧ PeerResult base s t ∧ events.length ≤ 2821 := by
   obtain ⟨t,_,events,path,_,h,_,bound⟩ := validated_pair c c ⟨rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl⟩
   exact ⟨t,events,path,h,bound⟩
 

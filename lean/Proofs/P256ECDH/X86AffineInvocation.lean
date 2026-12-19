@@ -1,8 +1,7 @@
 import Proofs.P256ECDH.X86AffineGeometry
 
 namespace Crypto.P256.ECDH.X86_64
-
-open Crypto.P256.PublicKey (orderWords valid)
+open Crypto.P256.PublicKey (valid)
 
 open X86
 open Crypto.Baseline (Authority)
@@ -13,9 +12,9 @@ set_option maxHeartbeats 3000000
 
 /-- The nested modular-power code regions must themselves be valid. -/
 structure AffineCodeExtents (base : Val) : Prop where
-  power : (Crypto.P256.ModPow.X86_64.codeRegion
+  power : (Crypto.Secp256k1.ModPow.X86_64.codeRegion
     (PointAffine.X86_64.powerBase (affineBase base))).Valid
-  multiply : (Crypto.P256.ModPow.X86_64.childCodeRegion
+  multiply : (Crypto.Secp256k1.ModPow.X86_64.childCodeRegion
     (PointAffine.X86_64.powerBase (affineBase base))).Valid
 
 theorem affine_child_invocation {base : Val} {a : Authority} {s t : Cpu} {q : PointMul.Point}
@@ -56,7 +55,7 @@ theorem affine_child_invocation {base : Val} {a : Authority} {s t : Cpu} {q : Po
     outputReturn := outputReturn
     outputTable := outputTable
     outputExponent := outputExponent
-    orderedReads := affine_ordered_reads c place yes r
+    separated := affine_ordered_reads c place yes r
     code := ?_
     access := fun image => ⟨(c.executable (.affine image)).code, (c.executable (.affine image)).separate⟩
     powerCodeValid := extents.power

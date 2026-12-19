@@ -9,7 +9,6 @@ open Crypto.Baseline (Authority)
 open Crypto.ChaCha20.X86_64 (returnInstr)
 open Crypto.HMACSHA256.X86_64 (returnSlots popInstruction releaseFrame release_step)
 open Crypto.Kzg.FrMul.X86_64 (restore_observe observe)
-open Crypto.P256.PointMul.X86_64 (restoreCode)
 open Crypto.X86_64.Linked (LinkedReplay)
 
 set_option maxRecDepth 23000

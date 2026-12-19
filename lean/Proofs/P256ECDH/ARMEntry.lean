@@ -38,7 +38,7 @@ def peerInput (s : State) : Region := ⟨s.readReg64 .x0, 65⟩
 
 def output (s : State) : Region := ⟨s.readReg64 .x2, 32⟩
 
-def constants (base : BitVec 64) : Region := ⟨base + 0x1b18#64, 336⟩
+def constants (base : BitVec 64) : Region := ⟨base + 0x1b20#64, 336⟩
 
 def inputValue (s : State) := digestValue (digestAt s.mem (s.readReg64 .x1))
 
@@ -140,7 +140,7 @@ structure Entered (base : BitVec 64) (s t : State) : Prop where
 structure Entry (base : BitVec 64) (s : State) [Prefix s] : Prop extends Initial base s where
   path : LinkedExecution (imagesAt base) s (prefixEvents s) (entered s)
   facts : Entered base s (entered s)
-  count : (prefixEvents s).length ≤ 2221
+  count : (prefixEvents s).length ≤ 2321
   peer : basePoint (PointLoad.ARM64.initialKey s) = some (peerPoint s)
   limbs : PointAdd.ARM64.readPoint (entered s) (s.sp - 384#64 + 32#64) =
     PointAdd.ARM64.residues (peerPoint s)

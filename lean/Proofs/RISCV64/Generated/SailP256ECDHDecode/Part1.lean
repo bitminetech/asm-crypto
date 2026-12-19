@@ -336,7 +336,7 @@ private theorem agrees_8a (s : RegisterMachine)
 
 private theorem agrees_8b (s : RegisterMachine)
     (profile : DecodeProfile s) : (ChunkImageDecodeAt Crypto.X25519.Invert.RISCV64.callerInstruction Crypto.P256.ECDH.RISCV64.decodeChunk Crypto.P256.ECDHImage.RISCV64.instructions) s 0x8b := by
-  sail_decode16 (0x108#16) in s under profile as Crypto.X25519.Invert.RISCV64.callerInstruction
+  sail_decode16 (0x1008#16) in s under profile as Crypto.X25519.Invert.RISCV64.callerInstruction
     agrees ((fun idx => Crypto.P256.ECDH.RISCV64.decodeChunk Crypto.P256.ECDHImage.RISCV64.instructions[idx]!) 0x8b)
 
 private theorem agrees_8c (s : RegisterMachine)
@@ -346,7 +346,7 @@ private theorem agrees_8c (s : RegisterMachine)
 
 private theorem agrees_8d (s : RegisterMachine)
     (profile : DecodeProfile s) : (ChunkImageDecodeAt Crypto.X25519.Invert.RISCV64.callerInstruction Crypto.P256.ECDH.RISCV64.decodeChunk Crypto.P256.ECDHImage.RISCV64.instructions) s 0x8d := by
-  sail_decode16 (0x1010#16) in s under profile as Crypto.X25519.Invert.RISCV64.callerInstruction
+  sail_decode16 (0x110#16) in s under profile as Crypto.X25519.Invert.RISCV64.callerInstruction
     agrees ((fun idx => Crypto.P256.ECDH.RISCV64.decodeChunk Crypto.P256.ECDHImage.RISCV64.instructions[idx]!) 0x8d)
 
 private theorem agrees_8e (s : RegisterMachine)
@@ -356,12 +356,12 @@ private theorem agrees_8e (s : RegisterMachine)
 
 private theorem agrees_8f (s : RegisterMachine)
     (profile : DecodeProfile s) : (ChunkImageDecodeAt Crypto.X25519.Invert.RISCV64.callerInstruction Crypto.P256.ECDH.RISCV64.decodeChunk Crypto.P256.ECDHImage.RISCV64.instructions) s 0x8f := by
-  sail_decode16 (0x1188#16) in s under profile as Crypto.X25519.Invert.RISCV64.callerInstruction
+  sail_decode16 (0x108#16) in s under profile as Crypto.X25519.Invert.RISCV64.callerInstruction
     agrees ((fun idx => Crypto.P256.ECDH.RISCV64.decodeChunk Crypto.P256.ECDHImage.RISCV64.instructions[idx]!) 0x8f)
 
 private theorem agrees_90 (s : RegisterMachine)
     (profile : DecodeProfile s) : (ChunkImageDecodeAt Crypto.X25519.Invert.RISCV64.callerInstruction Crypto.P256.ECDH.RISCV64.decodeChunk Crypto.P256.ECDHImage.RISCV64.instructions) s 0x90 := by
-  sail_decode16 (0x10c#16) in s under profile as Crypto.X25519.Invert.RISCV64.callerInstruction
+  sail_decode16 (0x118c#16) in s under profile as Crypto.X25519.Invert.RISCV64.callerInstruction
     agrees ((fun idx => Crypto.P256.ECDH.RISCV64.decodeChunk Crypto.P256.ECDHImage.RISCV64.instructions[idx]!) 0x90)
 
 private theorem agrees_91 (s : RegisterMachine)
