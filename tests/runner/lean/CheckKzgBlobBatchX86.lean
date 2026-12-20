@@ -1,3 +1,5 @@
+import Proofs.KzgVerifyBlobKzgProofBatch.X86AdditionPair
+import Proofs.KzgVerifyBlobKzgProofBatch.X86AdditionSite
 import Proofs.KzgVerifyBlobKzgProofBatch.X86CalcArgs
 import Proofs.KzgVerifyBlobKzgProofBatch.X86CalcCall
 import Proofs.KzgVerifyBlobKzgProofBatch.X86CalcEnter
@@ -34,6 +36,8 @@ import Proofs.KzgVerifyBlobKzgProofBatch.X86EvalPair
 import Proofs.KzgVerifyBlobKzgProofBatch.X86EvalStage
 import Proofs.KzgVerifyBlobKzgProofBatch.X86FailurePath
 import Proofs.KzgVerifyBlobKzgProofBatch.X86Gate
+import Proofs.KzgVerifyBlobKzgProofBatch.X86GeneratorMul
+import Proofs.KzgVerifyBlobKzgProofBatch.X86GeneratorPair
 import Proofs.KzgVerifyBlobKzgProofBatch.X86HashCall
 import Proofs.KzgVerifyBlobKzgProofBatch.X86HashPair
 import Proofs.KzgVerifyBlobKzgProofBatch.X86HeaderDomain
@@ -71,6 +75,7 @@ import Proofs.KzgVerifyBlobKzgProofBatch.X86PointArgs
 import Proofs.KzgVerifyBlobKzgProofBatch.X86PointCall
 import Proofs.KzgVerifyBlobKzgProofBatch.X86PointEnter
 import Proofs.KzgVerifyBlobKzgProofBatch.X86PointPair
+import Proofs.KzgVerifyBlobKzgProofBatch.X86PointProfiles
 import Proofs.KzgVerifyBlobKzgProofBatch.X86PointResult
 import Proofs.KzgVerifyBlobKzgProofBatch.X86PointSite
 import Proofs.KzgVerifyBlobKzgProofBatch.X86PointStage
@@ -484,7 +489,23 @@ run_cmd do
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Canonical.Site.completed,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Negate.Site.child,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Negate.Site.completed,
-    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Negate.Site.pair]
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Negate.Site.pair,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.PointAdd.Effect.advance,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.PointAdd.Scalar.Site.effect,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.PointAdd.Scalar.Site.pair,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.PointAdd.ADX.Site.effect,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.PointAdd.ADX.Site.pair,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.PointAdd.Scalar.Site.child,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.PointAdd.ADX.Site.child,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.GeneratorMul.Scalar.Site.child,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.GeneratorMul.ADX.Site.child,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.GeneratorMul.Effect.result,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.GeneratorMul.Scalar.Site.effect,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.GeneratorMul.Scalar.Site.pair,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.GeneratorMul.ADX.Site.effect,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.GeneratorMul.ADX.Site.pair,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.GeneratorMul.Site.pair,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.PointAdd.Site.pair]
   let allowed := #[``propext, ``Classical.choice, ``Quot.sound]
   for name in names do
     let axioms ← collectAxioms name

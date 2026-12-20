@@ -1,3 +1,5 @@
+import Proofs.KzgVerifyBlobKzgProofBatch.ARMAdditionPair
+import Proofs.KzgVerifyBlobKzgProofBatch.ARMAdditionSite
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMCalcArgs
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMCalcCall
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMCalcEnter
@@ -35,6 +37,8 @@ import Proofs.KzgVerifyBlobKzgProofBatch.ARMEvalPair
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMEvalStage
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMFailurePath
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMGate
+import Proofs.KzgVerifyBlobKzgProofBatch.ARMGeneratorMul
+import Proofs.KzgVerifyBlobKzgProofBatch.ARMGeneratorPair
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMHashCall
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMHashPair
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMHeaderDomain
@@ -72,6 +76,7 @@ import Proofs.KzgVerifyBlobKzgProofBatch.ARMPointArgs
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMPointCall
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMPointEnter
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMPointPair
+import Proofs.KzgVerifyBlobKzgProofBatch.ARMPointProfiles
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMPointResult
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMPointSite
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMPointStage
@@ -481,7 +486,17 @@ run_cmd do
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Canonical.Site.completed,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Negate.Site.child,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Negate.Site.completed,
-    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Negate.Site.pair]
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Negate.Site.pair,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.PointAdd.Effect.advance,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.PointAdd.Site.effect,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.PointAdd.Site.pair,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.PointAdd.Site.child,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.GeneratorMul.Site.child,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.GeneratorMul.Effect.result,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.GeneratorMul.Site.effect,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.GeneratorMul.Site.pair,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.GeneratorMul.limit,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.PointAdd.limit]
   let allowed := #[``propext, ``Classical.choice, ``Quot.sound]
   for name in names do
     let axioms ← collectAxioms name
