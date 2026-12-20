@@ -52,6 +52,7 @@ import Proofs.KzgVerifyBlobKzgProofBatch.ARMDifferenceBody
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMDifferenceCanon
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMDifferenceCanonResult
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMDifferenceCursor
+import Proofs.KzgVerifyBlobKzgProofBatch.ARMDifferenceFrame
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMDifferenceNeg
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMDifferenceNegPair
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMDifferencePair
@@ -181,16 +182,20 @@ import Proofs.KzgVerifyBlobKzgProofBatch.ARMPointArgs
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMPointCall
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMPointEffect
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMPointEnter
+import Proofs.KzgVerifyBlobKzgProofBatch.ARMPointFrame
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMPointFront
+import Proofs.KzgVerifyBlobKzgProofBatch.ARMPointGrants
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMPointNative
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMPointPair
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMPointProfiles
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMPointResult
+import Proofs.KzgVerifyBlobKzgProofBatch.ARMPointReturn
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMPointSetupArgs
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMPointSetupCall
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMPointSetupOps
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMPointSetupStart
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMPointSite
+import Proofs.KzgVerifyBlobKzgProofBatch.ARMPointSites
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMPointStage
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMPointWrites
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMRandomArgs
@@ -1217,7 +1222,23 @@ run_cmd do
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Transport.selectHeld,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Transport.Accesses.held,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Transport.Site.held,
-    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.PointSetup.saved]
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.PointSetup.saved,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.DifferenceStage.Body.passed,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.DifferenceStage.BodyAccess.setup,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.PointFront.Front.registers,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.PointFront.Front.child,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.PointFront.Front.effect,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.PointFront.Front.restored,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.PointFront.savedHeld,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.PointFront.Access.front,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.PointFront.MulGrant.available,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.PointFront.SumGrant.available,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.PointFront.MulRun.passed,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.PointFront.SumRun.passed,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.PointFront.MultiplyAt.site,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.PointFront.AddAt.site,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.PointFront.MulRun.pc,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.PointFront.SumRun.pc]
   let allowed := #[``propext, ``Classical.choice, ``Quot.sound]
   for name in names do
     let axioms ← collectAxioms name

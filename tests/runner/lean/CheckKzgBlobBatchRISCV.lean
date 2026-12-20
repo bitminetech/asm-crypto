@@ -51,6 +51,7 @@ import Proofs.KzgVerifyBlobKzgProofBatch.RISCVDifferenceBody
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVDifferenceCanon
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVDifferenceCanonResult
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVDifferenceCursor
+import Proofs.KzgVerifyBlobKzgProofBatch.RISCVDifferenceFrame
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVDifferenceNeg
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVDifferenceNegPair
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVDifferencePair
@@ -180,16 +181,20 @@ import Proofs.KzgVerifyBlobKzgProofBatch.RISCVPointArgs
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVPointCall
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVPointEffect
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVPointEnter
+import Proofs.KzgVerifyBlobKzgProofBatch.RISCVPointFrame
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVPointFront
+import Proofs.KzgVerifyBlobKzgProofBatch.RISCVPointGrants
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVPointNative
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVPointPair
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVPointProfiles
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVPointResult
+import Proofs.KzgVerifyBlobKzgProofBatch.RISCVPointReturn
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVPointSetupArgs
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVPointSetupCall
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVPointSetupOps
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVPointSetupStart
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVPointSite
+import Proofs.KzgVerifyBlobKzgProofBatch.RISCVPointSites
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVPointStage
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVPointWrites
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVRandomArgs
@@ -1232,7 +1237,23 @@ run_cmd do
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Transport.selectHeld,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Transport.Accesses.held,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Transport.Site.held,
-    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.PointSetup.saved]
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.PointSetup.saved,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.DifferenceStage.Body.passed,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.DifferenceStage.BodyAccess.setup,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.PointFront.Front.registers,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.PointFront.Front.child,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.PointFront.Front.effect,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.PointFront.Front.restored,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.PointFront.savedHeld,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.PointFront.Access.front,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.PointFront.MulGrant.available,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.PointFront.SumGrant.available,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.PointFront.MulRun.passed,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.PointFront.SumRun.passed,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.PointFront.MultiplyAt.site,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.PointFront.AddAt.site,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.PointFront.MulRun.pc,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.PointFront.SumRun.pc]
   let allowed := #[``propext, ``Classical.choice, ``Quot.sound]
   for name in names do
     let axioms ← collectAxioms name
