@@ -18,6 +18,7 @@ import Proofs.KzgVerifyBlobKzgProofBatch.Loops
 import Proofs.KzgVerifyBlobKzgProofBatch.NativePacket
 import Proofs.KzgVerifyBlobKzgProofBatch.NativeTerms
 import Proofs.KzgVerifyBlobKzgProofBatch.Packet
+import Proofs.KzgVerifyBlobKzgProofBatch.PacketAccess
 import Proofs.KzgVerifyBlobKzgProofBatch.PacketNeg
 import Proofs.KzgVerifyBlobKzgProofBatch.PacketPrefix
 import Proofs.KzgVerifyBlobKzgProofBatch.PacketTail
@@ -348,7 +349,10 @@ run_cmd do
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.Differences.Flipped.leading,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.Differences.Flipped.inputs,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.Differences.Flipped.add,
-    ``Crypto.Kzg.VerifyBlobKzgProofBatch.Differences.Added.finish]
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.Differences.Added.finish,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.Differences.NativePacket.same,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.Differences.NativePacket.move,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.Differences.Space.access]
   let allowed := #[``propext, ``Classical.choice, ``Quot.sound]
   for name in names do
     let axioms ← collectAxioms name
