@@ -11,8 +11,13 @@ import Proofs.KzgVerifyBlobKzgProofBatch.ARMContinue
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMDispatch
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMEvalPair
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMFailurePath
+import Proofs.KzgVerifyBlobKzgProofBatch.ARMGate
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMHashCall
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMHashPair
+import Proofs.KzgVerifyBlobKzgProofBatch.ARMLoopAccess
+import Proofs.KzgVerifyBlobKzgProofBatch.ARMLoopPair
+import Proofs.KzgVerifyBlobKzgProofBatch.ARMLoopPlaced
+import Proofs.KzgVerifyBlobKzgProofBatch.ARMLoopState
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMLoops
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMParseArgs
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMParseCall
@@ -31,6 +36,7 @@ import Proofs.KzgVerifyBlobKzgProofBatch.ARMPointWrites
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMReject
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMRejectTrace
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMReplay
+import Proofs.KzgVerifyBlobKzgProofBatch.ARMValidation
 import Lean.Util.CollectAxioms
 
 -- Supporting execution and reference lemmas for blob batches.
@@ -71,12 +77,28 @@ run_cmd do
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Evaluation.Site.pair,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Evaluation.Site.value,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Reject.rejected_placed,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Reject.Gate.run,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Reject.Gate.pair,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Reject.Exit.pair,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Hash.Args.valid,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Hash.Args.borrow,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Hash.Args.aligned,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Hash.Args.invoke,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Hash.Site.pair,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Hash.Site.value,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Loops.keeps_image,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Loops.Guard.run,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Loops.Guard.pair,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Loops.Guard.state,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Loops.Back.frame,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Loops.Back.run,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Loops.Back.pair,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Loops.Back.state,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Loops.placed,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Loops.placed_test,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Loops.placed_back,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Loops.guard_state,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Loops.back_state,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Loops.linked,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Loops.branch,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Loops.advance,
@@ -121,7 +143,11 @@ run_cmd do
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Reject.same_trace,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Loops.checked,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Loops.execute_test,
-    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Loops.execute_back]
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Loops.execute_back,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Loops.Guard.current,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Loops.Guard.exit,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Loops.Guard.first,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Loops.Back.rows]
   let allowed := #[``propext, ``Classical.choice, ``Quot.sound]
   for name in names do
     let axioms ← collectAxioms name
