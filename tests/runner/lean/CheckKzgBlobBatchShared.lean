@@ -3,6 +3,7 @@ import Proofs.KzgVerifyBlobKzgProofBatch.Columns
 import Proofs.KzgVerifyBlobKzgProofBatch.Coordinates
 import Proofs.KzgVerifyBlobKzgProofBatch.DifferenceLayout
 import Proofs.KzgVerifyBlobKzgProofBatch.DifferenceProgress
+import Proofs.KzgVerifyBlobKzgProofBatch.DifferenceStep
 import Proofs.KzgVerifyBlobKzgProofBatch.Dispatch
 import Proofs.KzgVerifyBlobKzgProofBatch.Evaluation
 import Proofs.KzgVerifyBlobKzgProofBatch.Failure
@@ -311,7 +312,14 @@ run_cmd do
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.Projective.combine_matches,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.Projective.deltas,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.Projective.factor,
-    ``Crypto.Kzg.VerifyBlobKzgProofBatch.Projective.agree]
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.Projective.agree,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.Differences.Progress.current,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.Differences.Current.keep,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.Differences.Current.operands,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.Differences.Current.negated,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.Differences.Current.canonical,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.Differences.Current.multiply,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.Differences.Current.add]
   let allowed := #[``propext, ``Classical.choice, ``Quot.sound]
   for name in names do
     let axioms ← collectAxioms name
