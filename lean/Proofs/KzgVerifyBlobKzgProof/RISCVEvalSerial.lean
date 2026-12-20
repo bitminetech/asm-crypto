@@ -1,4 +1,4 @@
-import Proofs.KzgEvaluate.RISCVEqual
+import Proofs.KzgVerifyBlobKzgProof.RISCVEvalStart
 import Proofs.KzgVerifyBlobKzgProof.RISCVEvalDomain
 import Proofs.BlsHashToG2Point.Access
 
@@ -21,16 +21,11 @@ open private answer_eq from Proofs.KzgEvaluate.RISCVComplete
 
 variable {base : Addr}
 
-def quiet (c : Caller base) : c.Environment where
-  schedule := ⟨fun _ s => s.mem,fun _ _ _ _ => rfl⟩
-  event := fun _ _ => ⟨fun _ => False, fun _ => False, fun _ => False, fun _ => False⟩
-  permitted := fun _ _ => ⟨fun _ _ h => h, fun _ _ h => h, fun _ _ h => h, fun _ _ h => h⟩
-
 namespace DomainSerial
 open Crypto.Kzg.QuotientInDomain.RISCV64.DomainSerial
 open Crypto.Kzg.Domain.Qualified.RISCV64 (Call Environment Scheduled PublicCall paired_scheduled)
 
-private theorem bounded {i j : Addr} (a : Call i) (b : Call j)
+theorem bounded {i j : Addr} (a : Call i) (b : Call j)
     (ea : Environment i a.cpu) (eb : Environment j b.cpu) (base : i = j)
     (stack : a.cpu.reg 2#5 = b.cpu.reg 2#5)
     (dest : a.cpu.reg 10#5 = b.cpu.reg 10#5)
@@ -61,7 +56,7 @@ private theorem retain_read {m n : Arm64.Memory}
 
 
 variable {c : Caller base} {s t u : CPU} {es fs : Events} {m : Machine} {mem : Arm64.Memory}
-    {e : Entry c (quiet c) m mem}
+    {env : c.Environment} {e : Landing c env m mem}
 
 private theorem keep {a : Context} {x y : CPU} {f} (h : a.Path x f y) : Retained x.mem y.mem := by
   refine ⟨funext h.keeps_permissions,retain_read ?_⟩
@@ -69,7 +64,7 @@ private theorem keep {a : Context} {x y : CPU} {f} (h : a.Path x f y) : Retained
   simpa [Access.permitted,Crypto.RISCV64.Width.bytes,Nat.mod_one] using
     h.keeps_access (.read p .byte) (by simpa [Access.permitted,Crypto.RISCV64.Width.bytes,Nat.mod_one] using can)
 
-private theorem midAccess (o : Origin c s) (v : Visit e es t) : Retained s.mem (overlay c s t).mem := by
+private theorem midAccess (o : Origin c s) (v : Passage e es t) : Retained s.mem (overlay c s t).mem := by
   have keepOne (p : Addr) : DomainSerial.Flags p s.mem (overlay c s t).mem := by
     by_cases hit : (scope c.ctx.domain (callee c.ctx)).exclusive p
     · have h := c.own p hit
@@ -80,8 +75,8 @@ private theorem midAccess (o : Origin c s) (v : Visit e es t) : Retained s.mem (
   exact ⟨funext fun p => (keepOne p).perm,retain_read (fun p => (keepOne p).read)⟩
 
 structure BlobRun (c : Caller base) (out : CPU) (events : Events) : Prop where
-  path : ∃ m mem, ∃ e : Entry c (quiet c) m mem, ∃ s t es fs,
-    c.ctx.Path c.cpu (preludeTrace c.ctx) s ∧ Origin c s ∧ Visit e es t ∧
+  path : ∃ env : c.Environment, ∃ m mem, ∃ e : Landing c env m mem, ∃ s t es fs,
+    c.ctx.Path c.cpu (preludeTrace c.ctx) s ∧ Origin c s ∧ Passage e es t ∧
     c.ctx.Path (overlay c s t) fs out ∧ events = (preludeTrace c.ctx ++ es) ++ fs
   result : Result c.cpu out
   outside : ∀ p, ¬(sc c.cpu).exclusive p → out.mem.cells p = c.cpu.mem.cells p
@@ -89,13 +84,14 @@ structure BlobRun (c : Caller base) (out : CPU) (events : Events) : Prop where
   platform : ∀ i, i = 3#5 ∨ i = 4#5 → out.reg i = c.cpu.reg i
   allowed : Allowed c events
 
-private theorem lifted (pre : c.ctx.Path c.cpu (preludeTrace c.ctx) s)
-    (o : Origin c s) (v : Visit e es t) (tail : Suffix c.ctx (shadow c s t) u fs) :
-    ∃ out, BlobRun c out ((preludeTrace c.ctx ++ es) ++ fs) := by
+theorem lifted (pre : c.ctx.Path c.cpu (preludeTrace c.ctx) s)
+    (o : Origin c s) (v : Passage e es t) (tail : Suffix c.ctx (shadow c s t) u fs) :
+    ∃ out, BlobRun c out ((preludeTrace c.ctx ++ es) ++ fs) ∧ c.ctx.Path (overlay c s t) fs out := by
   obtain ⟨out,p,eq,frame⟩ := restore_replay (scope := sc c.cpu) tail.path (overlay c s t) rfl
   have r := tail.result
   rw [eq] at r
-  refine ⟨out,⟨m,mem,e,s,t,es,fs,pre,o,v,p,rfl⟩,⟨?_,r.status,r.pc,r.stack,r.saved⟩,
+  refine ⟨out,?_,p⟩
+  refine ⟨⟨env,m,mem,e,s,t,es,fs,pre,o,v,p,rfl⟩,⟨?_,r.status,r.pc,r.stack,r.saved⟩,
     fun p h => (frame p h).trans (v.frame o p h),
     (keep (a := c.ctx) pre).trans ((midAccess o v).trans (keep (a := c.ctx) p)),
     fun i hi => (replay_platform c.cpu (overlay c s t) out p (v.initial_code o) i hi).trans (v.reg i hi),?_⟩
@@ -109,37 +105,7 @@ private theorem lifted (pre : c.ctx.Path c.cpu (preludeTrace c.ctx) s)
     exact tail.path.borrowed_accesses (Crypto.BlsFp6Mul.RISCV64.restricted_scope
       (sc c.cpu) (overlay c s t).mem) i last
 
-theorem eval_pair {c d : Caller base} (same : SameCaller c d) :
-    ∃ u v es, BlobRun c u es ∧ BlobRun d v es ∧ es.length ≤ instructionBound c.ctx := by
-  obtain ⟨_,_,a⟩ := c.enter (quiet c)
-  obtain ⟨_,_,b⟩ := d.enter (quiet d)
-  obtain ⟨_,pa,sa,fa⟩ := restore_replay (scope := sc c.cpu) c.dispatch.path c.cpu rfl
-  have o : Origin c _ := ⟨sa,fa⟩
-  obtain ⟨_,pb,sb,fb⟩ := restore_replay (scope := sc d.cpu) d.dispatch.path d.cpu rfl
-  have p : Origin d _ := ⟨sb,fb⟩
-  have x := c.dispatch
-  have y := d.dispatch
-  have pub := same.1
-  have sp : (callee c.ctx).reg 2#5 = (callee d.ctx).reg 2#5 := by rw [x.stack,y.stack,pub.stack]
-  have dst : (callee c.ctx).reg 10#5 = (callee d.ctx).reg 10#5 := by rw [x.first,y.first,pub.req]
-  obtain ⟨es,s,t,first,last,count⟩ := DomainSerial.bounded a.call b.call a.ambient b.ambient
-    pub.domain_eq sp dst (x.ret.trans (pub.resume_eq.trans y.ret.symm))
-  have l : Visit a es s := ⟨first⟩
-  have r : Visit b es t := ⟨last⟩
-  have h := c.resources
-  have g := d.resources
-  obtain ⟨_,_,tail,left,right,cost⟩ := suffix_pair (l.returned o) (r.returned p) pub same.2
-    h.inputs g.inputs h.link g.link
-
-  obtain ⟨u,one⟩ := lifted pa o l left
-  obtain ⟨v,two⟩ := lifted pb p r right
-  have eq := prelude_public pub h.ready g.ready h.live g.live
-  refine ⟨u,v,_,one,?_,?_⟩
-  · rw [eq.1]
-    exact two
-  · rw [List.length_append,List.length_append]
-    exact Nat.add_le_add (Nat.add_le_add eq.2 count) cost
-
-#print axioms eval_pair
+#print axioms DomainSerial.bounded
+#print axioms lifted
 
 end Crypto.Kzg.Evaluate.RISCV64

@@ -89,6 +89,8 @@ structure Program (img : Crypto.Kzg.Challenge.RISCV64.Image) (l : Layout) (v : I
   grants : Crypto.Kzg.VerifyImpl.RISCV64.Stages.Grants sc (base + BitVec.ofInt 64 (delta .verify)) a
   images : Crypto.Kzg.VerifyImpl.RISCV64.Stages.Images (base + BitVec.ofInt 64 (delta .verify)) sc
   executable : a.mem.canExec base (byteLength riscvInstructions + 2) = true
+  evalScope : ∀ {s}, CalcLaunch l v base a s .evaluate →
+    Crypto.BlsClearCofactor.RISCV64.Included (Crypto.Kzg.Evaluate.RISCV64.sc s) sc
   placement : ∀ {s x c}, Launched l v base a s c → c.point → BorrowAgreement sc.protected s x →
     Placement (base + BitVec.ofInt 64 (delta c)) sc x
 

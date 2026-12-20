@@ -46,21 +46,19 @@ theorem eval_view_point :
   simpa only [Evaluate.Request.atZ,residue,readLimbs,blobContext,Crypto.Kzg.Evaluate.RISCV64.restrictedCPU,
     view_mem,restricted_read64,memory] using eq
 
-theorem eval_pair (q : Entry l v base b) (g : CalcLaunch l v base b t .evaluate)
+theorem eval_same (q : Entry l v base b) (g : CalcLaunch l v base b t .evaluate)
     (alt : BlobEvalSite (base + BitVec.ofInt 64 (delta .evaluate)) t second) (otherAligned : (stack b).sp.toNat % 16 = 0) (same : Same a b) :
-    ∃ x y events, BlobRun (evalCall p h site aligned) x events ∧ BlobRun (evalCall q g alt otherAligned) y events ∧
-      events.length ≤ evalLimit := by
+    Crypto.Kzg.Evaluate.RISCV64.SameCaller (evalCall p h site aligned) (evalCall q g alt otherAligned) := by
   have sp : (stack a).child = (stack b).child := by
     simp only [stack,Stack.child,Stack.body,same.sp]
   have reg := h.sp.trans (sp.trans g.sp.symm)
   have frame : layoutAt s = layoutAt t := by rw [layoutAt,layoutAt,reg]
   have req := h.evalRequest.trans g.evalRequest.symm
   have point := (eval_view_point p h site aligned).trans (eval_view_point q g alt otherAligned).symm
-  exact Crypto.Kzg.Evaluate.RISCV64.eval_pair (c := evalCall p h site aligned) (d := evalCall q g alt otherAligned)
-    ⟨⟨h.pc.trans g.pc.symm,frame,req⟩,point⟩
+  exact ⟨⟨h.pc.trans g.pc.symm,frame,req⟩,point⟩
 
 #print axioms CalcLaunch.evalPoint
 #print axioms eval_view_point
-#print axioms eval_pair
+#print axioms eval_same
 
 end Crypto.Kzg.VerifyBlobKzgProof.RISCV64.Stages
