@@ -7,6 +7,8 @@ import Proofs.KzgVerifyBlobKzgProofBatch.RISCVCalcStart
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVCalcTrace
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVCalcWrites
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVContinue
+import Proofs.KzgVerifyBlobKzgProofBatch.RISCVCopyReplay
+import Proofs.KzgVerifyBlobKzgProofBatch.RISCVCopyTrace
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVDecoder
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVDispatch
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVEncodeArgs
@@ -48,6 +50,7 @@ import Proofs.KzgVerifyBlobKzgProofBatch.RISCVRowBody
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVRowMiddle
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVRowPrefix
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVRowSites
+import Proofs.KzgVerifyBlobKzgProofBatch.RISCVTranscriptCopy
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVTranscriptEncode
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVValidation
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVValidationPair
@@ -213,7 +216,17 @@ run_cmd do
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.EncodeArgs.Start.finish,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.EncodeArgs.Start.pair,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.EncodeArgs.Start.trace,
-    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.EncodeArgs.Start.enter]
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.EncodeArgs.Start.enter,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Copy.linked,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Copy.same,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Copy.grants,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Copy.Start.prefix_copy,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Copy.Start.trace,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Copy.Start.path,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Copy.Start.run,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Copy.copy_block_effect,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Copy.copy_prefix,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Copy.copied]
   let allowed := #[``propext, ``Classical.choice, ``Quot.sound]
   for name in names do
     let axioms ← collectAxioms name
