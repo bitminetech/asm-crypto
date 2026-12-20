@@ -72,7 +72,14 @@ import Proofs.KzgVerifyBlobKzgProofBatch.RISCVLoopState
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVLoops
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVPacketFlipPair
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVPacketFlipSite
+import Proofs.KzgVerifyBlobKzgProofBatch.RISCVPacketFlipStart
+import Proofs.KzgVerifyBlobKzgProofBatch.RISCVPacketFront
+import Proofs.KzgVerifyBlobKzgProofBatch.RISCVPacketPoints
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVPacketSerial
+import Proofs.KzgVerifyBlobKzgProofBatch.RISCVPacketSetupArgs
+import Proofs.KzgVerifyBlobKzgProofBatch.RISCVPacketSetupCall
+import Proofs.KzgVerifyBlobKzgProofBatch.RISCVPacketSetupOps
+import Proofs.KzgVerifyBlobKzgProofBatch.RISCVPacketSetupStart
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVParseArgs
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVParseCall
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVParseEnter
@@ -599,7 +606,25 @@ run_cmd do
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Flip.Site.child,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Flip.Serial.bound,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Flip.Serial.same,
-    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Flip.execute]
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Flip.execute,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Flip.Setup.site,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Flip.Enter.result,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Flip.Setup.pair,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.PacketFront.Front.keeps,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.PacketFront.Front.enter,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.PacketFront.Front.stack,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.PacketFront.Front.pair,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.PacketFront.length,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.PacketPoints.sum,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.PacketPoints.Run.result,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.PacketPoints.Setup.pair,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.PacketSetup.effect,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.PacketSetup.same_trace,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.PacketSetup.run,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.PacketSetup.linked,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.PacketSetup.Start.trace,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.PacketSetup.Start.args,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.PacketSetup.Start.enter]
   let allowed := #[``propext, ``Classical.choice, ``Quot.sound]
   for name in names do
     let axioms ← collectAxioms name
