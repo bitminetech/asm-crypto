@@ -43,7 +43,7 @@ theorem xor_memory_effect (s : Cpu) (dst base : GPR) (offset : Word) (len : Nat)
   simp [Cpu.getReg, Cpu.readOperand, Cpu.readMem, fromReg, Ea.addr, Ea.offset,
     Value.trunc_q, Value.writeView_q, BitVec.add_comm]
 
-private theorem or_word_effect (s : Cpu) (dst src : GPR) (len : Nat) (live : s.ms = none) :
+theorem or_word_effect (s : Cpu) (dst src : GPR) (len : Nat) (live : s.ms = none) :
     step ⟨.bin .or .q (.reg dst) (.reg src), len⟩ s =
       let value := s.regs.get dst ||| s.regs.get src
       { s with
@@ -98,6 +98,7 @@ theorem compare_next (s : Cpu) (live : s.ms = none) :
 
 #print axioms compare_checked
 #print axioms xor_memory_effect
+#print axioms or_word_effect
 #print axioms compare_initial
 #print axioms compare_next
 
