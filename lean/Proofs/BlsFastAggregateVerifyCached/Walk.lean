@@ -13,10 +13,22 @@ open Crypto.BlsG1Uncompress (encodePoint)
 
 variable {keys : KeyTable} {count i : Nat} {indices : List Nat} {a b : Cache}
 
-/-- Only the outcome of the key comparison is needed for the paired loop.
-    The initial coordinates of an unpopulated slot can differ. -/
+/-- Empty entries skip the key comparison. On the other paths the two runs
+    must agree on whether the stored key matches. No coordinates are compared. -/
 def SameHits (keys : KeyTable) (count : Nat) (indices : List Nat) (a b : Cache) :=
-  ∀ i ∈ indices, i < count → ((a i).hit (keys i) ↔ (b i).hit (keys i))
+  ∀ i ∈ indices, i < count →
+    ((a i).status = 0#64 ↔ (b i).status = 0#64) ∧ ((a i).hit (keys i) ↔ (b i).hit (keys i))
+
+theorem SameHits.of_public
+    (tags : ∀ i ∈ indices, i < count → (a i).status = (b i).status)
+    (stored : ∀ i ∈ indices, i < count → (a i).status ≠ 0#64 → (a i).key = (b i).key) :
+    SameHits keys count indices a b := by
+  intro i mem bound
+  have eq := tags i mem bound
+  refine ⟨by rw [eq],?_⟩
+  by_cases empty : (a i).status = 0#64
+  · simp [BlsKeyCacheFill.Entry.hit,← eq,empty]
+  · rw [BlsKeyCacheFill.Entry.hit,BlsKeyCacheFill.Entry.hit,eq,stored _ mem bound empty]
 
 theorem SameHits.next (h : SameHits keys count (i :: indices) a b) :
     SameHits keys count indices (updated keys a i) (updated keys b i) := by
@@ -27,10 +39,12 @@ theorem SameHits.next (h : SameHits keys count (i :: indices) a b) :
     have e := h i List.mem_cons_self bound
     unfold fill
     by_cases t : (a i).hit (keys i)
-    · rw [if_pos t,if_pos (e.mp t)]
+    · rw [if_pos t,if_pos (e.2.mp t)]
       exact e
-    rw [if_neg t,if_neg (mt e.mpr t)]
-    exact iff_of_true (BlsKeyCacheFill.checked_hit _ _) (BlsKeyCacheFill.checked_hit _ _)
+    rw [if_neg t,if_neg (mt e.2.mpr t)]
+    have left := BlsKeyCacheFill.checked_hit (keys i) (a i)
+    have right := BlsKeyCacheFill.checked_hit (keys i) (b i)
+    exact ⟨iff_of_false left.1 right.1,iff_of_true left right⟩
   rw [updated_other eq,updated_other eq]
   exact h j (List.mem_cons_of_mem i mem) bound
 
@@ -116,6 +130,7 @@ theorem paired_loop {bound : Nat} (step : PairedRound l r keys count bound)
 
 end Walk
 
+#print axioms SameHits.of_public
 #print axioms SameHits.next
 #print axioms entry_ok
 #print axioms entry_bad
