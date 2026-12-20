@@ -72,6 +72,13 @@ import Proofs.KzgVerifyBlobKzgProofBatch.ARMHeaderStart
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMHeaderState
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMHeaderTrace
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMInitial
+import Proofs.KzgVerifyBlobKzgProofBatch.ARMInitializeFinish
+import Proofs.KzgVerifyBlobKzgProofBatch.ARMInitializeOps
+import Proofs.KzgVerifyBlobKzgProofBatch.ARMInitializePayload
+import Proofs.KzgVerifyBlobKzgProofBatch.ARMInitializeSlots
+import Proofs.KzgVerifyBlobKzgProofBatch.ARMInitializeStep
+import Proofs.KzgVerifyBlobKzgProofBatch.ARMInitializeStrides
+import Proofs.KzgVerifyBlobKzgProofBatch.ARMInitializeTrace
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMInterior
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMLinearAdvance
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMLinearArgs
@@ -730,7 +737,19 @@ run_cmd do
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Entrance.Save.restore,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Entrance.Save.result,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Entrance.Save.run,
-    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Entrance.Save.trace]
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Entrance.Save.trace,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Initialize.finish_effect,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Initialize.linked,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Initialize.payload_effect,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Initialize.slots_effect,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Initialize.Step.run,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Initialize.length,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Initialize.Keep.trans,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Initialize.strides_effect,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Initialize.payload_trace,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Initialize.strides_trace,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Initialize.slots_trace,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Initialize.finish_trace]
   let allowed := #[``propext, ``Classical.choice, ``Quot.sound]
   for name in names do
     let axioms ← collectAxioms name

@@ -71,6 +71,13 @@ import Proofs.KzgVerifyBlobKzgProofBatch.X86HeaderStart
 import Proofs.KzgVerifyBlobKzgProofBatch.X86HeaderState
 import Proofs.KzgVerifyBlobKzgProofBatch.X86HeaderTrace
 import Proofs.KzgVerifyBlobKzgProofBatch.X86Initial
+import Proofs.KzgVerifyBlobKzgProofBatch.X86InitializeFinish
+import Proofs.KzgVerifyBlobKzgProofBatch.X86InitializeOps
+import Proofs.KzgVerifyBlobKzgProofBatch.X86InitializePayload
+import Proofs.KzgVerifyBlobKzgProofBatch.X86InitializeSlots
+import Proofs.KzgVerifyBlobKzgProofBatch.X86InitializeStep
+import Proofs.KzgVerifyBlobKzgProofBatch.X86InitializeStrides
+import Proofs.KzgVerifyBlobKzgProofBatch.X86InitializeTrace
 import Proofs.KzgVerifyBlobKzgProofBatch.X86Interior
 import Proofs.KzgVerifyBlobKzgProofBatch.X86LinearAdvance
 import Proofs.KzgVerifyBlobKzgProofBatch.X86LinearArgs
@@ -740,7 +747,20 @@ run_cmd do
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Entrance.Save.restore,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Entrance.Save.result,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Entrance.Save.run,
-    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Entrance.Save.trace]
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Entrance.Save.trace,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Initialize.finish_effect,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Initialize.linked,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Initialize.payload_effect,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Initialize.advance_effect,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Initialize.slots_effect,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Initialize.Step.run,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Initialize.length,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Initialize.Keep.trans,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Initialize.strides_effect,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Initialize.payload_trace,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Initialize.strides_trace,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Initialize.slots_trace,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Initialize.finish_trace]
   let allowed := #[``propext, ``Classical.choice, ``Quot.sound]
   for name in names do
     let axioms ← collectAxioms name

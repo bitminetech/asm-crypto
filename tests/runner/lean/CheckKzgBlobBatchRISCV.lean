@@ -71,6 +71,13 @@ import Proofs.KzgVerifyBlobKzgProofBatch.RISCVHeaderStart
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVHeaderState
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVHeaderTrace
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVInitial
+import Proofs.KzgVerifyBlobKzgProofBatch.RISCVInitializeFinish
+import Proofs.KzgVerifyBlobKzgProofBatch.RISCVInitializeOps
+import Proofs.KzgVerifyBlobKzgProofBatch.RISCVInitializePayload
+import Proofs.KzgVerifyBlobKzgProofBatch.RISCVInitializeSlots
+import Proofs.KzgVerifyBlobKzgProofBatch.RISCVInitializeStep
+import Proofs.KzgVerifyBlobKzgProofBatch.RISCVInitializeStrides
+import Proofs.KzgVerifyBlobKzgProofBatch.RISCVInitializeTrace
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVInterior
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVLinearAdvance
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVLinearArgs
@@ -754,7 +761,17 @@ run_cmd do
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Entrance.Save.restore,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Entrance.Save.result,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Entrance.Save.run,
-    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Entrance.Save.trace]
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Entrance.Save.trace,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Initialize.finish_effect,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Initialize.linked,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Initialize.payload_effect,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Initialize.slots_effect,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Initialize.Step.trace,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Initialize.Step.run,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Initialize.length,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Initialize.Keep.trans,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Initialize.strides_effect,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Initialize.Step.pair]
   let allowed := #[``propext, ``Classical.choice, ``Quot.sound]
   for name in names do
     let axioms ← collectAxioms name
