@@ -42,11 +42,21 @@ open Crypto.X86_64.FieldReplay (loaded decodeAt fetch_loaded Replay)
 open Crypto.ChaCha20.X86_64 (execute)
 open Crypto.Keccak256 (byteLength)
 
+def accepted (i : Instr) : Bool :=
+  decide (i = ⟨.shift .shl .q (.reg .rax) (.imm8 13),4⟩) ||
+    (Crypto.Poly1305.X86_64.scalarShape i.op).isSome
+
+theorem accepted_form {i : Instr} (ok : accepted i = true) : LocalForm i := by
+  rcases Bool.or_eq_true_iff.mp ok with shift | standard
+  · obtain rfl := of_decide_eq_true shift
+    exact .scalar ⟨.shl .q (.reg .rax) 13, rfl⟩
+  exact wrapper_form standard
+
 def checkFragmentIn (bytes : List (Array UInt8)) : Nat → List Instr → Bool
   | _, [] => true
   | off, i :: tail =>
       decide (decodeAt decodeChunk bytes off = some i ∧ off + i.len ≤ byteLength bytes ∧ off < 2 ^ 64) &&
-        (Crypto.Poly1305.X86_64.scalarShape i.op).isSome &&
+        accepted i &&
         (tail.isEmpty || Crypto.X86_64.linear i) && checkFragmentIn bytes (off + i.len) tail
 
 abbrev checkFragment (fast : Bool) := checkFragmentIn (bytes fast)
@@ -72,7 +82,7 @@ theorem wrapper_replay_image {bytes : List (Array UInt8)} {base : Val} {rights :
   | cons i tail ih =>
     simp only [checkFragmentIn, Bool.and_eq_true, decide_eq_true_eq] at check
     obtain ⟨⟨⟨⟨parsed, size, fit⟩, supported⟩, linear⟩, rest⟩ := check
-    have form := wrapper_form supported
+    have form := accepted_form supported
     obtain ⟨⟨data, observed, allowed⟩, remaining⟩ := grants
     have access : PermittedAccesses rights s i data := by
       refine ⟨?_, allowed⟩
@@ -100,7 +110,7 @@ theorem checked_supported {adx : Bool} {off : Nat} {ops : List Instr} (check : c
     simp only [checkFragment, checkFragmentIn, Bool.and_eq_true] at check
     intro i there s
     rcases List.mem_cons.mp there with rfl | later
-    · have shape := Crypto.BlsG1Neg.X86_64.wrapper_form check.1.1.2
+    · have shape := accepted_form check.1.1.2
       cases shape with
       | scalar supported =>
         obtain ⟨form, same⟩ := supported
@@ -117,6 +127,7 @@ theorem capture_checked (fast : Bool) : checkFragment fast 0 entryCode = true :=
   cases fast <;> decide +kernel
 
 #print axioms profile_wrapper_linked
+#print axioms accepted_form
 #print axioms wrapper_replay_image
 #print axioms checked_supported
 #print axioms capture_checked
