@@ -32,6 +32,7 @@ import Proofs.KzgVerifyBlobKzgProofBatch.X86HeaderPair
 import Proofs.KzgVerifyBlobKzgProofBatch.X86HeaderStart
 import Proofs.KzgVerifyBlobKzgProofBatch.X86HeaderState
 import Proofs.KzgVerifyBlobKzgProofBatch.X86HeaderTrace
+import Proofs.KzgVerifyBlobKzgProofBatch.X86Initial
 import Proofs.KzgVerifyBlobKzgProofBatch.X86LoopAccess
 import Proofs.KzgVerifyBlobKzgProofBatch.X86LoopPair
 import Proofs.KzgVerifyBlobKzgProofBatch.X86LoopPlaced
@@ -82,6 +83,7 @@ import Proofs.KzgVerifyBlobKzgProofBatch.X86TranscriptPair
 import Proofs.KzgVerifyBlobKzgProofBatch.X86TranscriptRun
 import Proofs.KzgVerifyBlobKzgProofBatch.X86TranscriptTransfer
 import Proofs.KzgVerifyBlobKzgProofBatch.X86Validation
+import Proofs.KzgVerifyBlobKzgProofBatch.X86ValidationExit
 import Proofs.KzgVerifyBlobKzgProofBatch.X86ValidationPair
 import Proofs.KzgVerifyBlobKzgProofBatch.X86ValidationRun
 import Proofs.KzgVerifyBlobKzgProofBatch.X86ValidationSupport
@@ -331,7 +333,12 @@ run_cmd do
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Reduction.Site.pair,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Reduction.Site.keeps,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Reduction.Site.keeps_digest,
-    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Reduction.Site.finish]
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Reduction.Site.finish,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Initial.Run.rejection,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Initial.Run.success,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Initial.Support.pair,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Validation.Support.exit_stack,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Validation.Support.same_stack]
   let allowed := #[``propext, ``Classical.choice, ``Quot.sound]
   for name in names do
     let axioms ← collectAxioms name
