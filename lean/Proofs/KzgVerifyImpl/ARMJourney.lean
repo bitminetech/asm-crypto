@@ -51,7 +51,7 @@ structure Same (a b : State) : Prop where
 inductive Journey (base : Address) : State → List InstructionObservation → State → Prop where
   | wrapper {s t e} (run : LinkedExecution (imageAt base) s e t) :
       Journey base s e t
-  | neg {s t e}
+  | neg {s t e} (done : t = negRun s)
       (run : NegPath base s e t) :
       Journey base s e t
   | canon {s t e} {v : Crypto.Kzg.FrCanonical.ARM64.Invocation (canonBase base)}
@@ -64,13 +64,13 @@ inductive Journey (base : Address) : State → List InstructionObservation → S
   | addP {s t e}
       (run : Crypto.BlsG1Add.Standard.ARM64.FamilyPath (addPBase base) s e t) :
       Journey base s e t
-  | flip {s t e}
+  | flip {s t e} (kept : Crypto.AES128CTR.ARM64.RegisterFrame Crypto.AES128CTR.ARM64.nativeSaved s t)
       (run : FlipPath base s e t) :
       Journey base s e t
-  | mulQ {s t e}
+  | mulQ {s t e} (kept : Crypto.BlsG2Neg.ARM64.samePlatform s t)
       (run : Crypto.BlsG2Mul.ARM64.LinkedExecution (mulQBase base) s e t) :
       Journey base s e t
-  | addQ {s t e}
+  | addQ {s t e} (kept : Crypto.ARM64.Imported.ModeledCPUABI s t)
       (run : Crypto.BlsG2Add.ARM64.LinkedExecution (addQBase base) s e t) :
       Journey base s e t
   | pairing {s t e} {xs : List Crypto.BlsPairingCheck.Pair} (pos : s.pc = base + BitVec.ofInt 64 CallSite.pairing.delta)

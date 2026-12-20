@@ -54,23 +54,23 @@ structure Same (a b : CPU) : Prop where
 inductive Journey (base : Addr) (sc : BorrowScope) : CPU → List (List Observation) → CPU → Prop where
   | wrapper {s t e} (code : CodeLoadedAt base s) (run : Replay base s e t) :
       Journey base sc s (nativeEvents e) t
-  | neg {s t e}
+  | neg {s t e} (done : t = negRun s)
       (run : NegPath base s e t) :
       Journey base sc s (nativeEvents e) t
   | canon {s t e} {v : Crypto.Kzg.FrCanonical.RISCV64.Invocation (canonBase base)}
       (cpu : v.cpu = s)
       (run : Crypto.Kzg.G1Fft.RISCV64.Session.Canonical.Route v e t) :
       Journey base sc s (nativeEvents e) t
-  | mulP {s t e} (pos : s.pc = base + BitVec.ofInt 64 CallSite.mulP.delta)
+  | mulP {s t e} (code : Crypto.RISCV64.Linked.Loaded (Crypto.BlsG1Mul.Standard.RISCV64.imagesAt s) s.mem) (pos : s.pc = base + BitVec.ofInt 64 CallSite.mulP.delta)
       (run : Crypto.RISCV64.Linked.Replay (Crypto.BlsG1Mul.Standard.RISCV64.imagesAt s) s e t) :
       Journey base sc s (nativeEvents e) t
-  | addP {s t e} (pos : s.pc = base + BitVec.ofInt 64 CallSite.addP.delta)
+  | addP {s t e} (code : Crypto.BlsG1Add.Standard.RISCV64.Placed s s) (pos : s.pc = base + BitVec.ofInt 64 CallSite.addP.delta)
       (run : Crypto.BlsG1Add.Standard.RISCV64.Path s s e t) :
       Journey base sc s (nativeEvents e) t
-  | flip {s t e} (pos : s.pc = base + BitVec.ofInt 64 CallSite.negH.delta)
+  | flip {s t e} (kept : Crypto.BlsG2Uncompress.RISCV64.Fixed s t) (pos : s.pc = base + BitVec.ofInt 64 CallSite.negH.delta)
       (run : Crypto.BlsFp2NegStandard.RISCV64.Path s s e t) :
       Journey base sc s (nativeEvents e) t
-  | mulQ {s t e} (pos : s.pc = base + BitVec.ofInt 64 CallSite.mulQ.delta)
+  | mulQ {s t e} (code : Crypto.RISCV64.Linked.Loaded (Crypto.BlsG2Mul.Standard.RISCV64.linkedAt s) s.mem) (pos : s.pc = base + BitVec.ofInt 64 CallSite.mulQ.delta)
       (run : Crypto.RISCV64.Linked.Replay (Crypto.BlsG2Mul.Standard.RISCV64.linkedAt s) s e t) :
       Journey base sc s (nativeEvents e) t
   | addQ {s t e} (pos : s.pc = base + BitVec.ofInt 64 CallSite.addQ.delta)

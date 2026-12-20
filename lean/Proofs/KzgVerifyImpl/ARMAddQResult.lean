@@ -65,6 +65,7 @@ theorem addQ_pair (p : Entry l arg base a) (q : Entry l arg base b)
     ∃ e u v, List.length e ≤ Crypto.BlsG2Add.ARM64.stepsBound ∧
       Crypto.BlsG2Add.ARM64.LinkedExecution (addQBase base) s e u ∧
       Crypto.BlsG2Add.ARM64.LinkedExecution (addQBase base) t e v ∧
+      Crypto.ARM64.Imported.ModeledCPUABI s u ∧ Crypto.ARM64.Imported.ModeledCPUABI t v ∧
       At l arg base a u .addQ ∧ At l arg base b v .addQ := by
   let x := addQCall p h g
   let y := addQCall q j k
@@ -80,7 +81,7 @@ theorem addQ_pair (p : Entry l arg base a) (q : Entry l arg base b)
   obtain ⟨w,f,right⟩ := Addition.run y
   have eq := left.public right hv
   subst f
-  exact ⟨_,_,_,left.length.le,left.path,right.path,
+  exact ⟨_,_,_,left.length.le,left.path,right.path,left.abi,right.abi,
     addQResult p h rfl left,addQResult q j rfl right⟩
 
 #print axioms addQResult

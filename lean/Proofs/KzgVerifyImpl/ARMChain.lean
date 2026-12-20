@@ -36,8 +36,8 @@ theorem Setup.step_negY :
   obtain ⟨z,m,rx,ry,hu,hv⟩ := neg_pair (late := false) p.entry q.entry x y
     (p.negY x) (q.negY y) same.sp
   exact ⟨e ++ z,_,_,by rw [List.length_append];exact Nat.add_le_add n m,
-    .append (.wrapper i) (.neg rx),
-    .append (.wrapper j) (.neg ry),hu,hv⟩
+    .append (.wrapper i) (.neg rfl rx),
+    .append (.wrapper j) (.neg rfl ry),hu,hv⟩
 
 theorem Setup.step_canonY :
     Step l arg base a b (some .negY) (some .canonY) (7 + Crypto.Kzg.G1Fft.ARM64.Session.Canonical.cost) := by
@@ -107,11 +107,11 @@ theorem Setup.step_negH :
   obtain ⟨e,n,i,j⟩ := launch_pair p.entry q.entry .negH h r same.sp
   have x := At.launch (site := .negH) p.entry h
   have y := At.launch (site := .negH) q.entry r
-  obtain ⟨z,u,v,m,rx,ry,hu,hv⟩ := flip_pair p.entry q.entry p.materials q.materials x y
+  obtain ⟨z,u,v,m,rx,ry,keep,keep2,hu,hv⟩ := flip_pair p.entry q.entry p.materials q.materials x y
     (p.negH x) (q.negH y) same.sp
   exact ⟨e ++ z,u,v,by rw [List.length_append];exact Nat.add_le_add n m,
-    .append (.wrapper i) (.flip rx),
-    .append (.wrapper j) (.flip ry),hu,hv⟩
+    .append (.wrapper i) (.flip keep rx),
+    .append (.wrapper j) (.flip keep2 ry),hu,hv⟩
 
 theorem Setup.step_copy :
     Step l arg base a b (some .negH) (some .copy) 151 := by
@@ -133,8 +133,8 @@ theorem Setup.step_negZ :
   obtain ⟨z,m,rx,ry,hu,hv⟩ := neg_pair (late := true) p.entry q.entry x y
     (p.negZ x) (q.negZ y) same.sp
   exact ⟨e ++ z,_,_,by rw [List.length_append];exact Nat.add_le_add n m,
-    .append (.wrapper i) (.neg rx),
-    .append (.wrapper j) (.neg ry),hu,hv⟩
+    .append (.wrapper i) (.neg rfl rx),
+    .append (.wrapper j) (.neg rfl ry),hu,hv⟩
 
 theorem Setup.step_canonZ :
     Step l arg base a b (some .negZ) (some .canonZ) (7 + Crypto.Kzg.G1Fft.ARM64.Session.Canonical.cost) := by
@@ -167,11 +167,11 @@ theorem Setup.step_mulQ :
   obtain ⟨e,n,i,j⟩ := launch_pair p.entry q.entry .mulQ h r same.sp
   have x := At.launch (site := .mulQ) p.entry h
   have y := At.launch (site := .mulQ) q.entry r
-  obtain ⟨z,u,v,m,rx,ry,hu,hv⟩ := mulQ_pair p.entry q.entry x y
+  obtain ⟨z,u,v,m,rx,ry,keep,keep2,hu,hv⟩ := mulQ_pair p.entry q.entry x y
     (p.mulQ x) (q.mulQ y) same.sp
   exact ⟨e ++ z,u,v,by rw [List.length_append];exact Nat.add_le_add n m,
-    .append (.wrapper i) (.mulQ rx),
-    .append (.wrapper j) (.mulQ ry),hu,hv⟩
+    .append (.wrapper i) (.mulQ keep rx),
+    .append (.wrapper j) (.mulQ keep2 ry),hu,hv⟩
 
 theorem Setup.step_addQ :
     Step l arg base a b (some .mulQ) (some .addQ) (7 + Crypto.BlsG2Add.ARM64.stepsBound) := by
@@ -181,11 +181,11 @@ theorem Setup.step_addQ :
   obtain ⟨e,n,i,j⟩ := launch_pair p.entry q.entry .addQ h r same.sp
   have x := At.launch (site := .addQ) p.entry h
   have y := At.launch (site := .addQ) q.entry r
-  obtain ⟨z,u,v,m,rx,ry,hu,hv⟩ := addQ_pair p.entry q.entry x y
+  obtain ⟨z,u,v,m,rx,ry,keep,keep2,hu,hv⟩ := addQ_pair p.entry q.entry x y
     (p.addQ x) (q.addQ y) same.sp
   exact ⟨e ++ z,u,v,by rw [List.length_append];exact Nat.add_le_add n m,
-    .append (.wrapper i) (.addQ rx),
-    .append (.wrapper j) (.addQ ry),hu,hv⟩
+    .append (.wrapper i) (.addQ keep rx),
+    .append (.wrapper j) (.addQ keep2 ry),hu,hv⟩
 
 theorem Setup.step_count :
     Step l arg base a b (some .addQ) (some .count) 2 := by

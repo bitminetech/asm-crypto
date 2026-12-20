@@ -56,6 +56,7 @@ theorem mulQ_pair (p : Entry l arg base a) (q : Entry l arg base b)
     ∃ e u v, List.length e ≤ Crypto.BlsG2Mul.ARM64.stepsBound ∧
       Crypto.BlsG2Mul.ARM64.LinkedExecution (mulQBase base) s e u ∧
       Crypto.BlsG2Mul.ARM64.LinkedExecution (mulQBase base) t e v ∧
+      Crypto.BlsG2Neg.ARM64.samePlatform s u ∧ Crypto.BlsG2Neg.ARM64.samePlatform t v ∧
       At l arg base a u .mulQ ∧ At l arg base b v .mulQ := by
   let x := mulQCall p h g
   let y := mulQCall q j k
@@ -70,7 +71,7 @@ theorem mulQ_pair (p : Entry l arg base a) (q : Entry l arg base b)
   obtain ⟨w,f,right,ry,rv,zy,fy⟩ := mul_path y
   have eq := mul_public rx ry hv
   subst f
-  refine ⟨_,_,_,(mul_count rx).le,left,right,?_,?_⟩
+  refine ⟨_,_,_,(mul_count rx).le,left,right,ru.platform,rv.platform,?_,?_⟩
   · refine mulQResult p h (Crypto.BlsHashToG2Point.ARM64.Stages.linked_retained left) ru.caller ?_ zx
     intro a o k
     exact fx a (not_or.mpr ⟨o,k⟩)

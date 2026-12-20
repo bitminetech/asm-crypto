@@ -62,6 +62,7 @@ theorem flip_pair (p : Entry l arg base a) (q : Entry l arg base b)
     (g : FlipSite s) (k : FlipSite t) (same : a.reg 2#5 = b.reg 2#5) :
     ∃ e u v, List.length e ≤ 175 ∧
       Crypto.BlsFp2NegStandard.RISCV64.Path s s e u ∧ Crypto.BlsFp2NegStandard.RISCV64.Path t t e v ∧
+      Crypto.BlsG2Uncompress.RISCV64.Fixed s u ∧ Crypto.BlsG2Uncompress.RISCV64.Fixed t v ∧
       At l arg base a u .negH ∧ At l arg base b v .negH := by
   have sameSP : s.reg 2#5 = t.reg 2#5 := by
     rw [h.regs.sp,j.regs.sp];simp only [Stack.child,Stack.body,stack,same]
@@ -74,7 +75,8 @@ theorem flip_pair (p : Entry l arg base a) (q : Entry l arg base b)
   have x := run_neg one g.placed g.permissions
   have y := run_neg two k.placed k.permissions
   have eq := Crypto.BlsFp2NegStandard.RISCV64.public_trace one two ⟨here,sameSP,lk,dst,src⟩
-  exact ⟨_,_,_,(neg_length s).le,x.path,eq.symm ▸ y.path,h.flipResult p m g x rfl,j.flipResult q n k y rfl⟩
+  exact ⟨_,_,_,(neg_length s).le,x.path,eq.symm ▸ y.path,x.fixed,y.fixed,
+    h.flipResult p m g x rfl,j.flipResult q n k y rfl⟩
 
 #print axioms Launched.flipResult
 #print axioms flip_pair

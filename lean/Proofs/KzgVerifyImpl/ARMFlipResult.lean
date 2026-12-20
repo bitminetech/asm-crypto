@@ -67,6 +67,7 @@ theorem flip_pair (p : Entry l arg base a) (q : Entry l arg base b)
     (g : FlipSite (flipBase base) s) (k : FlipSite (flipBase base) t) (same : a.sp = b.sp) :
     ∃ e u v, List.length e ≤ 60 ∧
       FlipPath base s e u ∧ FlipPath base t e v ∧
+      Crypto.AES128CTR.ARM64.RegisterFrame Crypto.AES128CTR.ARM64.nativeSaved s u ∧ Crypto.AES128CTR.ARM64.RegisterFrame Crypto.AES128CTR.ARM64.nativeSaved t v ∧
       At l arg base a u .negH ∧ At l arg base b v .negH := by
   have sameSP : s.sp = t.sp := by
     rw [h.regs.sp,j.regs.sp];simp only [Stack.child,Stack.body,stack,same]
@@ -86,7 +87,8 @@ theorem flip_pair (p : Entry l arg base a) (q : Entry l arg base b)
     · exact dst
     · exact lk
   subst f
-  exact ⟨_,_,_,len,left,right,h.flipResult p m g (flipAccess (base := base) left) x,
+  exact ⟨_,_,_,len,left,right,x.saved,y.saved,
+    h.flipResult p m g (flipAccess (base := base) left) x,
     j.flipResult q n k (flipAccess (base := base) right) y⟩
 
 #print axioms flipAccess
