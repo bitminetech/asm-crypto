@@ -1,0 +1,93 @@
+import Proofs.KzgVerifyBlobKzgProofBatch.RISCVValidationAccess
+import Proofs.KzgVerifyBlobKzgProofBatch.RISCVJourneyTrace
+
+set_option autoImplicit false
+set_option maxRecDepth 46000
+set_option maxHeartbeats 4500000
+namespace Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Validation
+open Crypto.Baseline (Region Address Authority)
+open Crypto.Kzg.VerifyBlobKzgProofBatch.Dispatch (Placement)
+open Crypto.RISCV64 (CPU)
+open Loops (Guard test back testState backState Back)
+open Calculate (RowTrace Body)
+open Reject (Gate Exit next out)
+
+open Initialize (frame first Launch Setup)
+attribute [local irreducible] first
+variable {ctx : Context} {v : Input} {w : Buffers} {i : Nat} {s u t : CPU}
+    {row : RowTrace} {check : Check} {a : Batch} {trace : Trace} {k : Option Check}
+variable {l : Caller.Layout} {entry : CPU} {env : Records.Context}
+
+open Initialize (Columns Positions)
+open Crypto.BlsMillerLoop (Unchanged)
+open Crypto.HMACSHA256 (regionSlice regionSlice_inside regionSlice_valid)
+
+variable {parent : Crypto.Baseline.BorrowScope}
+open Initialize (Route Early)
+open Initial (records)
+open Crypto.Kzg.G1Lincomb.RISCV64 (Rom)
+variable {rom : Rom} {time : Nat} {e : Records.Events} {z : CPU} {ticks : Nat → Nat}
+
+structure ToRows (parent : Crypto.Baseline.BorrowScope) (ctx : Context) (l : Caller.Layout)
+    (v : Input) (entry : CPU) (e : Records.Events) (trace : Trace) (u : CPU) : Prop where
+  route : Route (records ctx parent) v entry e
+  launch : Launch (records ctx parent) l v entry
+  run : Run ctx v (l.buffers v) 0 (Initialize.first entry) trace u none
+  stack : u.reg 2 = ctx.stack
+  table : Tables l v u
+  pc : u.pc = ctx.base + BitVec.ofNat 64 (rvSite .validate).stop
+  batch : ∃ a, Rows v (l.scratch v) u.mem v.blobs.size a ∧
+    Aligned v.blobs.size a ∧ reference v = (0,some (verdict v.setup a))
+  held : Caller.Unpublished l v (frame entry) 112 (Crypto.Kzg.BatchImages.RISCV64.stackMemory entry) u.mem
+  inputs : Caller.Contents l v u.mem
+  output : Unchanged entry.mem u.mem l.out
+
+theorem AccessPlan.validated (p : AccessPlan parent ticks ctx l v entry)
+    (start : Launch (Initial.records ctx parent) l v entry) (columns : Columns l v (Initialize.first entry))
+    (ptr : ctx.stack = (frame entry).child) (path : Route (records ctx parent) v entry e)
+    (run : Run ctx v (l.buffers v) 0 (Initialize.first entry) trace u none) :
+    ToRows parent ctx l v entry e trace u := by
+  obtain ⟨pc,batch⟩ := run.from_start start.valid
+  obtain ⟨held,inputs,out⟩ := run.caller p.setup start ptr
+  have support := p.validation start columns ptr
+  exact ⟨path,start,run,support.exit_stack .first run rfl,
+    run.tables .first p.setup start columns ptr rfl,pc,batch,held,inputs,out⟩
+
+structure Stopped (parent : Crypto.Baseline.BorrowScope) (ctx : Context) (rom : Rom)
+    (l : Caller.Layout) (v : Input) (time : Nat) (entry : CPU)
+    (log : Journey.Trace) (u : CPU) : Prop where
+  run : Journey.Run parent ctx rom v (l.buffers v) l.settings l.valid time entry log u
+  bound : log.steps ≤ Journey.limit parent ctx (l.buffers v) v.blobs.size
+  result : reference v = (u.reg 10,none)
+  restore : Epilogue.Restores entry u
+  inputs : Caller.Contents l v u.mem
+  output : Unchanged entry.mem u.mem l.out
+
+theorem AccessPlan.short (p : AccessPlan parent ticks ctx l v entry)
+    (early : Early (records ctx parent) l v entry e u) :
+    Stopped parent ctx rom l v time entry (.early e) u := by
+  have bound := early.run.bound
+  have before := early.restored
+  have data : Caller.Contents l v u.mem := by
+    rw [before.mem]
+    exact Initialize.saveInputs p.setup.space p.setup.inputs
+  refine ⟨.early early.run,?_,?_,⟨before.stack,before.pc,before.regs⟩,data,early.out⟩
+  · exact Nat.le_trans (Nat.le_trans bound (Nat.le_add_right _ _)) (Nat.le_add_right _ _)
+  · cases early.run.result with
+    | rejected ref _ => exact Prod.ext ref.1.symm ref.2
+
+theorem AccessPlan.badRow (p : AccessPlan parent ticks ctx l v entry)
+    (start : Launch (Initial.records ctx parent) l v entry) (ptr : ctx.stack = (frame entry).child)
+    (path : Route (records ctx parent) v entry e)
+    (run : Run ctx v (l.buffers v) 0 (Initialize.first entry) trace u (some check)) :
+    Stopped parent ctx rom l v time entry (.full e (.rejected (.rejected (.rejected trace)))) u := by
+  obtain ⟨ref,restore,inputs,out⟩ := run.rejected p.setup start ptr
+  refine ⟨.full path (.rejected (.rejected (.rejected run (run.from_start start.valid)))),
+    Nat.add_le_add path.2.1 ?_,ref,restore,inputs,out⟩
+  exact Nat.le_trans (Nat.le_trans (Nat.le_trans run.fromZero (Nat.le_add_right _ _))
+    (Nat.le_add_right _ _)) (Nat.le_add_right _ _)
+
+#print axioms AccessPlan.validated
+#print axioms AccessPlan.short
+#print axioms AccessPlan.badRow
+end Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Validation

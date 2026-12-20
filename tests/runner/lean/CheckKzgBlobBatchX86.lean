@@ -222,11 +222,13 @@ import Proofs.KzgVerifyBlobKzgProofBatch.X86TransferFront
 import Proofs.KzgVerifyBlobKzgProofBatch.X86TransferSetup
 import Proofs.KzgVerifyBlobKzgProofBatch.X86TurnExit
 import Proofs.KzgVerifyBlobKzgProofBatch.X86TurnRegisters
+import Proofs.KzgVerifyBlobKzgProofBatch.X86Validated
 import Proofs.KzgVerifyBlobKzgProofBatch.X86Validation
 import Proofs.KzgVerifyBlobKzgProofBatch.X86ValidationAccess
 import Proofs.KzgVerifyBlobKzgProofBatch.X86ValidationCosts
 import Proofs.KzgVerifyBlobKzgProofBatch.X86ValidationEffect
 import Proofs.KzgVerifyBlobKzgProofBatch.X86ValidationExit
+import Proofs.KzgVerifyBlobKzgProofBatch.X86ValidationJourney
 import Proofs.KzgVerifyBlobKzgProofBatch.X86ValidationLimit
 import Proofs.KzgVerifyBlobKzgProofBatch.X86ValidationPair
 import Proofs.KzgVerifyBlobKzgProofBatch.X86ValidationReach
@@ -991,7 +993,13 @@ run_cmd do
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Validation.Active.parentStack,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Validation.Active.parserEntry,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Validation.Reached.sites,
-    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Validation.AccessPlan.validation]
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Validation.AccessPlan.validation,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Validation.AccessPlan.validated,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Validation.AccessPlan.short,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Validation.AccessPlan.badRow,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Validation.AccessPlan.pair,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Validation.Stopped.answer,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Validation.Stopped.observed]
   let allowed := #[``propext, ``Classical.choice, ``Quot.sound]
   for name in names do
     let axioms ← collectAxioms name
