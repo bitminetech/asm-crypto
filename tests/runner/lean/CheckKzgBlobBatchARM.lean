@@ -186,10 +186,14 @@ import Proofs.KzgVerifyBlobKzgProofBatch.ARMRandomSite
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMRandomStage
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMRandomStart
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMReachedTables
+import Proofs.KzgVerifyBlobKzgProofBatch.ARMRecordAccess
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMRecordCycle
+import Proofs.KzgVerifyBlobKzgProofBatch.ARMRecordExit
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMRecordFrame
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMRecordInside
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMRecordMovement
+import Proofs.KzgVerifyBlobKzgProofBatch.ARMRecordPlan
+import Proofs.KzgVerifyBlobKzgProofBatch.ARMRecordSites
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMReduction
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMReductionPair
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMReductionSite
@@ -1034,7 +1038,21 @@ run_cmd do
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Records.Reached.cycle,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.EncodeArgs.savesCursor,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Records.Inside.serialize,
-    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Records.afterTransfer]
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Records.afterTransfer,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Records.Current.count,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Records.Cycle.guard,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Records.Cycle.key,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Records.Inside.proofCopy,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Records.Transfer.live,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Records.Leg.live,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Records.Transfer.exit,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Records.Cycle.resume,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Records.Reached.live,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Records.AccessPlan.support,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Records.AccessPlan.setup,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Records.headerFrame,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Records.Inside.call,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Records.Cycle.sites]
   let allowed := #[``propext, ``Classical.choice, ``Quot.sound]
   for name in names do
     let axioms ← collectAxioms name

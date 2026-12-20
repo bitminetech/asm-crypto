@@ -53,7 +53,7 @@ theorem Cycle.step (d : Cycle ctx l v entry i s)
   exact ⟨d.toCurrent.advance (turn.movement space held d.stack) space held,next.1,next.2.2.2,
     turn.exit.run.2.2⟩
 
-theorem Reached.cycle (past : Reached ctx (l.buffers v) v 0 base i time s)
+theorem Reached.cycle {start : Nat} (past : Reached ctx (l.buffers v) v start base i time s)
     (first : Cycle ctx l v entry 0 base)
     (space : Caller.Space l v (frame entry)) (held : Caller.Borrow ctx.parent l v (frame entry)) :
     Cycle ctx l v entry i s := by
