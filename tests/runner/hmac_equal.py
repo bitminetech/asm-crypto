@@ -1437,6 +1437,29 @@ BLS_FP_ADD = Proof(
 
 class Fp2CompatProof(BlsNegProfilesProof):
     @property
+    def ethlib_adapter(self):
+        return "Crypto." + self.namespace.replace("Compat", "Standard") + ".ethlib_agreement"
+
+    def check_scope(self, root):
+        leaf, = self.functions
+        scope = json.loads((root / "lean/verification-scope.json").read_text())
+        record = scope[leaf.removeprefix("crypto_") + "_equal"]
+        targets = record["targets"]
+        expected = f"tests/runner/lean/Expected{self.namespace}.lean"
+        if (record["proof_id"] != "equal" or record["expected_statement"] != expected or
+                record["reference"]["ethlib_adapter"] != self.ethlib_adapter or
+                record["image"] != f"lean/Models/{self.namespace}Image.lean" or
+                {target: {"profile": row["abi"], "theorems": row["theorems"]}
+                 for target, row in targets.items()} != self.claims):
+            raise ValueError(f"{self.name} verification scope differs from registered claim")
+        for target, row in targets.items():
+            isa = next(code for arch, code in (("arm64", "ARM"), ("x86_64", "X86"), ("riscv64", "RISCV"))
+                       if arch in target)
+            path = f"lean/Proofs/{self.namespace}/{isa}Equal.lean"
+            if row["entries"] != [leaf] or row["statement_modules"] != {leaf: path}:
+                raise ValueError(f"{self.name} {target} statement module differs")
+
+    @property
     def claims(self):
         # The legacy modules use the original stem. Keep their targets
         # separate from the input-first functions in the Standard namespace.
@@ -10487,6 +10510,8 @@ def bls_key_validate_test_evidence(root, output):
 
 
 def manifest(root, proof=HMAC):
+    if isinstance(proof, Fp2CompatProof):
+        proof.check_scope(root)
     if proof.name == "poly1305-emit":
         from poly1305_emit_evidence import registration
         registration(root, proof.claims)
@@ -12939,9 +12964,12 @@ def fresh_secp_modular(root, build, output, proof):
 
 
 def check_fp2_compat_logs(output, proof, audit):
+    bridges = [line for line in audit if line.startswith("ETHLIB PASS ")]
+    if len(bridges) != 1 or not bridges[0].startswith(f"ETHLIB PASS {proof.ethlib_adapter}: "):
+        raise ValueError(f"{proof.name} missing EthLib adapter audit")
     for line in audit:
-        if "AXIOMS PASS " in line:
-            match = re.fullmatch(r"AXIOMS PASS [\w.]+: \[(.*)\]", line)
+        if "AXIOMS PASS " in line or "ETHLIB PASS " in line:
+            match = re.fullmatch(r"(?:AXIOMS|ETHLIB) PASS [\w.]+: \[(.*)\]", line)
             if not match or set(match[1].split(", ")) != {"propext", "Classical.choice", "Quot.sound"}:
                 raise ValueError(f"{proof.name} invalid axiom list")
     sail = [line.removeprefix("SAIL CLAIM PASS ") for line in audit if line.startswith("SAIL CLAIM PASS ")]
@@ -12953,6 +12981,10 @@ def check_fp2_compat_logs(output, proof, audit):
         replay = (output / f"{proof.name}-{isa}-kernel.log").read_text()
         if replay != f"leanchecker --fresh Proofs.{proof.namespace}.{isa}Equal passed\n":
             raise ValueError(f"{proof.name} missing clean {isa} replay")
+    if isinstance(proof, Fp2LegacyNegProof):
+        replay = (output / f"{proof.name}-EthLib-kernel.log").read_text()
+        if replay != "leanchecker --fresh Proofs.BlsFp2NegLegacy.EthLibAdapter passed\n":
+            raise ValueError(f"{proof.name} missing EthLib adapter replay")
     count = {"BlsFp2MulNrCompat": 12, "BlsFp2NegLegacy": 10}.get(proof.namespace, 15)
     profiles = ("linux-x86_64", "linux-x86_64-sha", "linux-arm64", "linux-arm64-sha", "linux-riscv64")
     direct = (output / f"{proof.name}-direct.log").read_text().splitlines()

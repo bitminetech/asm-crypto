@@ -17,3 +17,9 @@ run_cmd do
       throwError "Forbidden axioms in {name}: {forbidden}"
     logInfo m!"AXIOMS PASS {name}: {axioms}"
   Crypto.SailClaimAudit.checkRegistered names 1
+  let bridge := ``Crypto.BlsFp2NegLegacy.ethlib_agreement
+  let deps ← collectAxioms bridge
+  let forbidden := deps.filter fun name => !allowed.contains name
+  unless forbidden.isEmpty do
+    throwError "Forbidden axioms in {bridge}: {forbidden}"
+  logInfo m!"ETHLIB PASS {bridge}: {deps}"

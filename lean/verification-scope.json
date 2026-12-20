@@ -13122,6 +13122,7 @@
   },
   "bls_fp2_add_compat_equal": {
     "proof_id": "equal",
+    "expected_statement": "tests/runner/lean/ExpectedBlsFp2AddCompat.lean",
     "targets": {
       "linux-arm64": {
         "abi": "AAPCS64",
@@ -13474,6 +13475,7 @@
   },
   "bls_fp2_sub_compat_equal": {
     "proof_id": "equal",
+    "expected_statement": "tests/runner/lean/ExpectedBlsFp2SubCompat.lean",
     "targets": {
       "linux-arm64": {
         "abi": "AAPCS64",
@@ -13829,6 +13831,7 @@
   },
   "bls_fp2_neg_legacy_equal": {
     "proof_id": "equal",
+    "expected_statement": "tests/runner/lean/ExpectedBlsFp2NegLegacy.lean",
     "targets": {
       "linux-arm64": {
         "abi": "AAPCS64",
@@ -13992,7 +13995,7 @@
       "modules": [
         "lean/Reference/BlsFp2Neg.lean",
         "lean/Reference/BlsFp2NegStandard.lean",
-        "lean/Proofs/BlsFp2NegLegacyEqual.lean"
+        "lean/Proofs/BlsFp2NegLegacy/EthLibAdapter.lean"
       ],
       "ethlib_adapter": "Crypto.BlsFp2NegLegacy.ethlib_agreement",
       "word_layout": "Two consecutive canonical Montgomery coefficients c0 and c1, six little-endian 64-bit words each."
@@ -16534,6 +16537,7 @@
   },
   "bls_fp2_mul_nr_compat_equal": {
     "proof_id": "equal",
+    "expected_statement": "tests/runner/lean/ExpectedBlsFp2MulNrCompat.lean",
     "targets": {
       "linux-arm64": {
         "abi": "AAPCS64",

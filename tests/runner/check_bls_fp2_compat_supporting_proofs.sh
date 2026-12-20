@@ -14,7 +14,7 @@ family="bls-fp2-$(echo "$op" | tr _ -)-compat"
 module="BlsFp2$stem"
 if [ "$op" = neg ]; then
     family=bls-fp2-neg-legacy
-    adapter=Reference.BlsFp2NegStandard
+    adapter=Proofs.BlsFp2NegStandard.Limbs
 else
     adapter="Proofs.${module}Standard.EthLibAdapter"
     module="${module}Compat"
@@ -41,6 +41,11 @@ for isa in ARM X86 RISCV; do
     (lake env leanchecker --fresh "$target" && printf 'leanchecker --fresh %s passed\n' "$target") > "$log-$isa-kernel.log" 2>&1 &
     pids="$pids $!"
 done
+if [ "$op" = neg ]; then
+    target="Proofs.$module.EthLibAdapter"
+    (lake env leanchecker --fresh "$target" && printf 'leanchecker --fresh %s passed\n' "$target") > "$log-EthLib-kernel.log" 2>&1 &
+    pids="$pids $!"
+fi
 rc=0
 for pid in $pids; do wait "$pid" || rc=1; done
 [ "$rc" -eq 0 ] || exit 1

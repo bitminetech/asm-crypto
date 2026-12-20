@@ -30,6 +30,7 @@ class CompatibilityTests(unittest.TestCase):
                          {row[0] for row in address_rows((equal.ROOT / "tests/runner/runner.c").read_text())})
         for proof in proofs:
             with self.subTest(proof=proof.name):
+                proof.check_scope(equal.ROOT)
                 leaf, = proof.functions
                 key = leaf.removeprefix("crypto_")
                 entry = scope[key + "_equal"]
@@ -51,11 +52,27 @@ class CompatibilityTests(unittest.TestCase):
                     self.assertIn(f"hmac_equal.py {action} --{proof.name} ", text)
                     self.assertIn("vars." + entry["expected_manifest_sha256_variable"], text)
 
+    def test_registration_rejects_wrong_reference_and_statement(self):
+        for proof in (equal.BLS_FP2_ADD_COMPAT, equal.BLS_FP2_SUB_COMPAT,
+                      equal.BLS_FP2_MUL_NR_COMPAT, equal.BLS_FP2_NEG_LEGACY):
+            key = proof.functions[0].removeprefix("crypto_") + "_equal"
+            original = json.loads((equal.ROOT / "lean/verification-scope.json").read_text())[key]
+            with TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                path = root / "lean/verification-scope.json"
+                path.parent.mkdir()
+                for field in ("expected_statement", "reference", "image"):
+                    replacement = {"ethlib_adapter": "other"} if field == "reference" else "other"
+                    path.write_text(json.dumps({key: {**original, field: replacement}}))
+                    with self.subTest(proof=proof.name, field=field), self.assertRaises(ValueError):
+                        proof.check_scope(root)
+
     def test_receipt_requires_each_replay_and_profile(self):
         proof = equal.BLS_FP2_ADD_COMPAT
         audit = [f"AXIOMS PASS {name}: [propext, Classical.choice, Quot.sound]"
                  for name in proof.theorems]
         audit.extend(f"SAIL CLAIM PASS {name}" for name in proof.theorems if ".RISCV64." in name)
+        audit.append(f"ETHLIB PASS {proof.ethlib_adapter}: [propext, Classical.choice, Quot.sound]")
         with TemporaryDirectory() as tmp:
             root = Path(tmp)
             (root / f"{proof.name}-statement.log").write_bytes(b"")
@@ -76,7 +93,9 @@ class CompatibilityTests(unittest.TestCase):
                     with self.assertRaises(ValueError):
                         equal.check_fp2_compat_logs(root, proof, audit)
                     path.write_text(text)
-            for bad in (audit[:-1], [line.replace("propext", "unapproved") for line in audit]):
+            for bad in (audit[:-1], audit[:-2] + audit[-1:], audit + audit[-1:],
+                        [line.replace(proof.ethlib_adapter, "other") for line in audit],
+                        [line.replace("propext", "unapproved") for line in audit]):
                 with self.assertRaises(ValueError):
                     equal.check_fp2_compat_logs(root, proof, bad)
 
