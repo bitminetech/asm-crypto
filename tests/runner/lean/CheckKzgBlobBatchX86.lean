@@ -1,4 +1,6 @@
 import Proofs.KzgVerifyBlobKzgProofBatch.X86Accumulation
+import Proofs.KzgVerifyBlobKzgProofBatch.X86ActiveCalls
+import Proofs.KzgVerifyBlobKzgProofBatch.X86ActiveRow
 import Proofs.KzgVerifyBlobKzgProofBatch.X86AdditionPair
 import Proofs.KzgVerifyBlobKzgProofBatch.X86AdditionSite
 import Proofs.KzgVerifyBlobKzgProofBatch.X86CalcArgs
@@ -188,6 +190,7 @@ import Proofs.KzgVerifyBlobKzgProofBatch.X86Replay
 import Proofs.KzgVerifyBlobKzgProofBatch.X86ReturnWords
 import Proofs.KzgVerifyBlobKzgProofBatch.X86RowBody
 import Proofs.KzgVerifyBlobKzgProofBatch.X86RowEffect
+import Proofs.KzgVerifyBlobKzgProofBatch.X86RowGate
 import Proofs.KzgVerifyBlobKzgProofBatch.X86RowMiddle
 import Proofs.KzgVerifyBlobKzgProofBatch.X86RowPrefix
 import Proofs.KzgVerifyBlobKzgProofBatch.X86RowSites
@@ -212,6 +215,7 @@ import Proofs.KzgVerifyBlobKzgProofBatch.X86TransferBody
 import Proofs.KzgVerifyBlobKzgProofBatch.X86TransferCode
 import Proofs.KzgVerifyBlobKzgProofBatch.X86TransferFront
 import Proofs.KzgVerifyBlobKzgProofBatch.X86TransferSetup
+import Proofs.KzgVerifyBlobKzgProofBatch.X86TurnExit
 import Proofs.KzgVerifyBlobKzgProofBatch.X86TurnRegisters
 import Proofs.KzgVerifyBlobKzgProofBatch.X86Validation
 import Proofs.KzgVerifyBlobKzgProofBatch.X86ValidationCosts
@@ -951,7 +955,27 @@ run_cmd do
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Validation.Turn.preserves,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Validation.Tables.keep,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Validation.Tables.effect,
-    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Validation.Tables.jump]
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Validation.Tables.jump,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Validation.Active.point,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Validation.Active.parser,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Validation.Active.parsed,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Validation.Active.hashInput,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Validation.Active.hashed,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Validation.Active.evaluated,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Validation.Reached.active,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Validation.Active.body,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Validation.Active.advance,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Validation.Active.gate,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Validation.Active.calc,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Validation.Reached.canonicalLink,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Validation.BranchAccess.gate,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Validation.Turn.resume,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Validation.Turn.exitReady,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Validation.Active.counter,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Validation.point_live,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Validation.Turn.exit,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Validation.Active.countBound,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Validation.Active.indices]
   let allowed := #[``propext, ``Classical.choice, ``Quot.sound]
   for name in names do
     let axioms ← collectAxioms name
