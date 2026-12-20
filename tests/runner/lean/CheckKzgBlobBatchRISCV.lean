@@ -37,10 +37,15 @@ import Proofs.KzgVerifyBlobKzgProofBatch.RISCVDecoder
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVDecoderAccess
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVDeltaArgs
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVDeltaCall
+import Proofs.KzgVerifyBlobKzgProofBatch.RISCVDeltaFrame
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVDeltaFront
+import Proofs.KzgVerifyBlobKzgProofBatch.RISCVDeltaGrant
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVDeltaOps
+import Proofs.KzgVerifyBlobKzgProofBatch.RISCVDeltaPlan
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVDeltaPointStage
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVDeltaPrep
+import Proofs.KzgVerifyBlobKzgProofBatch.RISCVDeltaRegisters
+import Proofs.KzgVerifyBlobKzgProofBatch.RISCVDeltaReturn
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVDeltaStart
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVDifferenceBody
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVDifferenceCanon
@@ -237,6 +242,7 @@ import Proofs.KzgVerifyBlobKzgProofBatch.RISCVSerializeFrame
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVSuccessOps
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVSuccessRestore
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVSuccessReturn
+import Proofs.KzgVerifyBlobKzgProofBatch.RISCVTailFrame
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVTailLaunch
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVTailState
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVTranscriptBody
@@ -1195,7 +1201,26 @@ run_cmd do
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Tail.Current.layout,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Validation.WeightPlan.support,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Validation.WeightPlan.finish,
-    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Validation.WeightPlan.pair]
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Validation.WeightPlan.pair,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Delta.Canon.passed,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Delta.Prepare.passed,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Delta.Access.front,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Delta.NegAccess.site,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Delta.CanonAccess.site,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Delta.Plan.setup,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Delta.testFrame,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Delta.Plan.begin,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.DeltaArgs.held,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Delta.Front.registers,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Delta.Front.stack,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Delta.Front.effect,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Delta.canonicalHeld,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Delta.Front.restored,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Delta.Negative.passed,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Tail.Held.trans,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Tail.Passed.trans,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Tail.Held.passed,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Tail.Current.child]
   let allowed := #[``propext, ``Classical.choice, ``Quot.sound]
   for name in names do
     let axioms ← collectAxioms name

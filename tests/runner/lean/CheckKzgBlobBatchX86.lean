@@ -37,10 +37,15 @@ import Proofs.KzgVerifyBlobKzgProofBatch.X86Decoder
 import Proofs.KzgVerifyBlobKzgProofBatch.X86DecoderAccess
 import Proofs.KzgVerifyBlobKzgProofBatch.X86DeltaArgs
 import Proofs.KzgVerifyBlobKzgProofBatch.X86DeltaCall
+import Proofs.KzgVerifyBlobKzgProofBatch.X86DeltaFrame
 import Proofs.KzgVerifyBlobKzgProofBatch.X86DeltaFront
+import Proofs.KzgVerifyBlobKzgProofBatch.X86DeltaGrant
 import Proofs.KzgVerifyBlobKzgProofBatch.X86DeltaOps
+import Proofs.KzgVerifyBlobKzgProofBatch.X86DeltaPlan
 import Proofs.KzgVerifyBlobKzgProofBatch.X86DeltaPointStage
 import Proofs.KzgVerifyBlobKzgProofBatch.X86DeltaPrep
+import Proofs.KzgVerifyBlobKzgProofBatch.X86DeltaRegisters
+import Proofs.KzgVerifyBlobKzgProofBatch.X86DeltaReturn
 import Proofs.KzgVerifyBlobKzgProofBatch.X86DeltaStart
 import Proofs.KzgVerifyBlobKzgProofBatch.X86DifferenceBody
 import Proofs.KzgVerifyBlobKzgProofBatch.X86DifferenceCanon
@@ -235,6 +240,7 @@ import Proofs.KzgVerifyBlobKzgProofBatch.X86Shift
 import Proofs.KzgVerifyBlobKzgProofBatch.X86SuccessOps
 import Proofs.KzgVerifyBlobKzgProofBatch.X86SuccessRestore
 import Proofs.KzgVerifyBlobKzgProofBatch.X86SuccessReturn
+import Proofs.KzgVerifyBlobKzgProofBatch.X86TailFrame
 import Proofs.KzgVerifyBlobKzgProofBatch.X86TailLaunch
 import Proofs.KzgVerifyBlobKzgProofBatch.X86TailState
 import Proofs.KzgVerifyBlobKzgProofBatch.X86TranscriptBody
@@ -1183,7 +1189,27 @@ run_cmd do
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Tail.Current.layout,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Validation.WeightPlan.support,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Validation.WeightPlan.finish,
-    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Validation.WeightPlan.pair]
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Validation.WeightPlan.pair,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Delta.Canon.passed,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Delta.Prepare.passed,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Delta.Access.front,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Delta.NegAccess.site,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Delta.CanonAccess.site,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Delta.Plan.setup,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Delta.testFrame,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Delta.Plan.begin,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.DeltaArgs.held,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Delta.Front.registers,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Delta.Front.stack,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Delta.Front.effect,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Delta.canonicalHeld,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Delta.Front.restored,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Delta.Negative.passed,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Tail.Current.localWord,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Tail.Held.trans,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Tail.Passed.trans,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Tail.Held.passed,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Tail.Current.child]
   let allowed := #[``propext, ``Classical.choice, ``Quot.sound]
   for name in names do
     let axioms ← collectAxioms name
