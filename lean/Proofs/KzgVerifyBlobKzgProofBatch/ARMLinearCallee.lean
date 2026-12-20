@@ -64,7 +64,7 @@ theorem Call.realize (c : Call rom l r n s) (room : Crypto.Kzg.BatchImages.Works
   rw [eq] at result
   have output := result.output
   rw [c.request_eq] at output
-  obtain ⟨status,point⟩ := linear_result (Inputs.restrict c.rights input) output
+  obtain ⟨status,point⟩ := Weights.native_result (Inputs.restrict c.rights input) output
   refine ⟨v,path,result,cost,status,Output.restore (scope := c.rights) point,Frame.of_result room ?_⟩
   intro q hit away
   exact outside q (fun grant => away (c.frame q hit grant))

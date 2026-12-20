@@ -13,6 +13,7 @@ import Proofs.KzgVerifyBlobKzgProofBatch.X86CopySetup
 import Proofs.KzgVerifyBlobKzgProofBatch.X86CopyTrace
 import Proofs.KzgVerifyBlobKzgProofBatch.X86Cursor
 import Proofs.KzgVerifyBlobKzgProofBatch.X86Decoder
+import Proofs.KzgVerifyBlobKzgProofBatch.X86DifferenceSum
 import Proofs.KzgVerifyBlobKzgProofBatch.X86Dispatch
 import Proofs.KzgVerifyBlobKzgProofBatch.X86EncodeArgs
 import Proofs.KzgVerifyBlobKzgProofBatch.X86EncodeCall
@@ -445,7 +446,10 @@ run_cmd do
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.LinearStage.Start.trace,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.LinearStage.front_length,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Weighting.Run.result,
-    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Weighting.Support.pair]
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Weighting.Support.pair,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.LinearStage.Site.last_inputs,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.LinearStage.Site.last_pair,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.LinearStage.Run.last]
   let allowed := #[``propext, ``Classical.choice, ``Quot.sound]
   for name in names do
     let axioms ← collectAxioms name

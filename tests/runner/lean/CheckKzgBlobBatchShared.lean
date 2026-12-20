@@ -1,6 +1,8 @@
 import Proofs.KzgVerifyBlobKzgProofBatch.BlobRow
 import Proofs.KzgVerifyBlobKzgProofBatch.Columns
 import Proofs.KzgVerifyBlobKzgProofBatch.Coordinates
+import Proofs.KzgVerifyBlobKzgProofBatch.DifferenceLayout
+import Proofs.KzgVerifyBlobKzgProofBatch.DifferenceProgress
 import Proofs.KzgVerifyBlobKzgProofBatch.Dispatch
 import Proofs.KzgVerifyBlobKzgProofBatch.Evaluation
 import Proofs.KzgVerifyBlobKzgProofBatch.Failure
@@ -10,12 +12,16 @@ import Proofs.KzgVerifyBlobKzgProofBatch.LinearFrame
 import Proofs.KzgVerifyBlobKzgProofBatch.LinearHeader
 import Proofs.KzgVerifyBlobKzgProofBatch.LinearTransfer
 import Proofs.KzgVerifyBlobKzgProofBatch.Loops
+import Proofs.KzgVerifyBlobKzgProofBatch.NativePacket
+import Proofs.KzgVerifyBlobKzgProofBatch.NativeTerms
 import Proofs.KzgVerifyBlobKzgProofBatch.Packet
 import Proofs.KzgVerifyBlobKzgProofBatch.ParseResult
 import Proofs.KzgVerifyBlobKzgProofBatch.PointResult
 import Proofs.KzgVerifyBlobKzgProofBatch.PointRow
 import Proofs.KzgVerifyBlobKzgProofBatch.PowerProgress
 import Proofs.KzgVerifyBlobKzgProofBatch.ProductProgress
+import Proofs.KzgVerifyBlobKzgProofBatch.ProjectiveBuckets
+import Proofs.KzgVerifyBlobKzgProofBatch.ProjectiveSum
 import Proofs.KzgVerifyBlobKzgProofBatch.RandomValue
 import Proofs.KzgVerifyBlobKzgProofBatch.RowHeader
 import Proofs.KzgVerifyBlobKzgProofBatch.RowInvariant
@@ -275,7 +281,37 @@ run_cmd do
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.Weights.Output.restore,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.Weights.Before.inputs,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.Weights.Before.result,
-    ``Crypto.Kzg.VerifyBlobKzgProofBatch.Weights.After.keep]
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.Weights.After.keep,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.Differences.Frame.from_linear,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.Differences.destination,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.Differences.points,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.Differences.Frame.trans,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.Differences.Frame.same,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.Differences.Frame.from_write,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.Differences.Progress.start,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.Differences.Frame.sums,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.Differences.Progress.keep,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.Differences.Progress.advance,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.Differences.Progress.inputs,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.Differences.commitments,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.Differences.Progress.finish,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.Differences.Sums.agree,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.Differences.NativePacket.inputs,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.Differences.NativePacket.verdict_eq,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.Differences.NativePacket.answer,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.Weights.native_size,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.Weights.native_result,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.Projective.identity,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.Projective.insert,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.Projective.buckets,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.Projective.running,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.Projective.shifted,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.Projective.accumulated,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.Projective.exact_acc,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.Projective.combine_matches,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.Projective.deltas,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.Projective.factor,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.Projective.agree]
   let allowed := #[``propext, ``Classical.choice, ``Quot.sound]
   for name in names do
     let axioms ← collectAxioms name

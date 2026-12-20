@@ -61,7 +61,7 @@ theorem Call.realize (c : Call rom l r n s) (room : Crypto.Kzg.BatchImages.Works
   have path := walk
   have output := result.output
   rw [c.request_eq] at output
-  obtain ⟨status,point⟩ := linear_result input output
+  obtain ⟨status,point⟩ := Weights.native_result input output
   refine ⟨u,path,result,cost,status,point,Frame.of_result room ?_⟩
   intro q hit away
   have eq := Walk.keeps_unwritable path q (fun grant => away (c.frame q hit grant))

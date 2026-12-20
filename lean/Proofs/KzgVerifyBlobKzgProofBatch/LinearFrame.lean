@@ -1,5 +1,5 @@
 import Proofs.KzgVerifyBlobKzgProofBatch.WeightInputs
-import Proofs.KzgVerifyBlobKzgProofBatch.Packet
+import Proofs.KzgVerifyBlobKzgProofBatch.NativeTerms
 
 set_option autoImplicit false
 set_option maxRecDepth 32000
@@ -20,10 +20,10 @@ open Crypto.Kzg.BatchImages.Workspace (blobData blobMsm)
 open Crypto.Kzg.G1Fft (HasPoint same_point)
 
 abbrev Inputs (l : Linear) (r : Region) (n : Nat) (m : Arm64.Memory) (a : Batch) :=
-  Linear.Stored l r n m (terms l a).1 (terms l a).2
+  Linear.Stored l r n m (nativeTerms l a).1 (nativeTerms l a).2
 
 def Output (l : Linear) (r : Region) (m : Arm64.Memory) (a : Batch) :=
-  HasPoint m (slot r l.result 144) (sum l a)
+  HasPoint m (slot r l.result 144) (nativeSum l a)
 
 def Frame (l : Linear) (r : Region) (n : Nat) (m t : Arm64.Memory) :=
   ∀ x len, Usable r x len → x+len ≤ blobMsm n → (x+len ≤ l.result ∨ l.result+144 ≤ x) →
@@ -86,8 +86,8 @@ theorem Output.preserve {k : Linear} (h : Output k r m a) (ready : Ready r cap n
   · cases k <;> cases l <;> first | contradiction | decide
 
 theorem proof_terms (aligned : Aligned n a) :
-    terms .proofs a = (a.2.2.2.2.2,powers a n) ∧
-    terms .products a = (a.2.2.2.2.2,products a n) := by
+    nativeTerms .proofs a = (a.2.2.2.2.2,powers a n) ∧
+    nativeTerms .products a = (a.2.2.2.2.2,products a n) := by
   rw [← aligned.1]
   exact ⟨rfl,rfl⟩
 
@@ -102,7 +102,7 @@ theorem Products.inputs (h : Products v r m a v.blobs.size) (headers : Header r 
   exact h.linear headers
 
 theorem first_iff (aligned : Aligned n a) : Output .proofs r m a ↔ First r m n a := by
-  rw [Output,sum,(proof_terms aligned).1];rfl
+  rw [Output,nativeSum,(proof_terms aligned).1];rfl
 
 theorem same_scalars (one : Inputs l r n m a) (two : Inputs l r n t a) :
     (l.request r n).xs m = (l.request r n).xs t := by
