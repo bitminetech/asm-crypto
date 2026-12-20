@@ -24,6 +24,7 @@ import Proofs.KzgVerifyBlobKzgProofBatch.TranscriptFrame
 import Proofs.KzgVerifyBlobKzgProofBatch.TranscriptPrefix
 import Proofs.KzgVerifyBlobKzgProofBatch.TranscriptRow
 import Proofs.KzgVerifyBlobKzgProofBatch.TranscriptScalar
+import Proofs.KzgVerifyBlobKzgProofBatch.TranscriptStep
 import Proofs.KzgVerifyBlobKzgProofBatch.Validation
 import Proofs.KzgVerifyBlobKzgProofBatch.ValidationInput
 import Lean.Util.CollectAxioms
@@ -173,7 +174,12 @@ run_cmd do
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.Transcript.usable,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.Transcript.apart,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.Transcript.copied,
-    ``Crypto.Kzg.VerifyBlobKzgProofBatch.Transcript.moved]
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.Transcript.moved,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.Transcript.Turn.of_calls,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.Transcript.cursor_next,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.Transcript.proof_end,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.Transcript.cursor_done,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.Transcript.Progress.keep]
   let allowed := #[``propext, ``Classical.choice, ``Quot.sound]
   for name in names do
     let axioms ← collectAxioms name

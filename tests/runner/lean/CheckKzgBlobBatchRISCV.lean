@@ -7,8 +7,11 @@ import Proofs.KzgVerifyBlobKzgProofBatch.RISCVCalcStart
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVCalcTrace
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVCalcWrites
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVContinue
+import Proofs.KzgVerifyBlobKzgProofBatch.RISCVCopyEntry
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVCopyReplay
+import Proofs.KzgVerifyBlobKzgProofBatch.RISCVCopySetup
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVCopyTrace
+import Proofs.KzgVerifyBlobKzgProofBatch.RISCVCursor
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVDecoder
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVDispatch
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVEncodeArgs
@@ -226,7 +229,15 @@ run_cmd do
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Copy.Start.run,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Copy.copy_block_effect,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Copy.copy_prefix,
-    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Copy.copied]
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Copy.copied,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Copy.Setup.Entry.enter,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Copy.Setup.Entry.trace,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Copy.Setup.Entry.run,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Copy.Setup.linked,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Copy.Setup.effect,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Copy.Setup.same_trace,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Cursor.Exit.trace,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Cursor.Exit.run]
   let allowed := #[``propext, ``Classical.choice, ``Quot.sound]
   for name in names do
     let axioms ← collectAxioms name

@@ -8,8 +8,11 @@ import Proofs.KzgVerifyBlobKzgProofBatch.ARMCalcTrace
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMCalcWrites
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMCompact
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMContinue
+import Proofs.KzgVerifyBlobKzgProofBatch.ARMCopyEntry
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMCopyReplay
+import Proofs.KzgVerifyBlobKzgProofBatch.ARMCopySetup
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMCopyTrace
+import Proofs.KzgVerifyBlobKzgProofBatch.ARMCursor
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMDecoder
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMDispatch
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMEncodeArgs
@@ -218,7 +221,17 @@ run_cmd do
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Copy.Same.pair,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Copy.Start.trace,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Copy.copy48_effect,
-    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Copy.copied]
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Copy.copied,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Copy.Setup.Entry.enter,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Copy.Setup.Entry.trace,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Copy.Setup.Entry.run,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Copy.Setup.linked,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Copy.Setup.effect,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Copy.Setup.same_trace,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Cursor.linked,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Cursor.effect,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Cursor.Exit.trace,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Cursor.Exit.run]
   let allowed := #[``propext, ``Classical.choice, ``Quot.sound]
   for name in names do
     let axioms ← collectAxioms name
