@@ -91,6 +91,7 @@ import Proofs.KzgVerifyBlobKzgProofBatch.RISCVGate
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVGeneratorCopy
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVGeneratorMul
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVGeneratorPair
+import Proofs.KzgVerifyBlobKzgProofBatch.RISCVGeneratorPlan
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVHashCall
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVHashPair
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVHeaderDomain
@@ -257,6 +258,8 @@ import Proofs.KzgVerifyBlobKzgProofBatch.RISCVTransferBody
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVTransferCode
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVTransferFrame
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVTransferFront
+import Proofs.KzgVerifyBlobKzgProofBatch.RISCVTransferGrants
+import Proofs.KzgVerifyBlobKzgProofBatch.RISCVTransferSaved
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVTransferSetup
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVTurnExit
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVTurnRegisters
@@ -1220,7 +1223,14 @@ run_cmd do
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Tail.Held.trans,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Tail.Passed.trans,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Tail.Held.passed,
-    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Tail.Current.child]
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Tail.Current.child,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Transport.GeneratorAccess.setup,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Transport.GenSetup.held,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Transport.GenSetup.passed,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Transport.Access.site,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Transport.selectHeld,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Transport.Accesses.held,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Transport.Site.held]
   let allowed := #[``propext, ``Classical.choice, ``Quot.sound]
   for name in names do
     let axioms ← collectAxioms name
