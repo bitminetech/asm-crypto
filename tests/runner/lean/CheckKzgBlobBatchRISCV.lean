@@ -185,6 +185,8 @@ import Proofs.KzgVerifyBlobKzgProofBatch.RISCVRandomSite
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVRandomStage
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVRandomStart
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVReachedTables
+import Proofs.KzgVerifyBlobKzgProofBatch.RISCVRecordFrame
+import Proofs.KzgVerifyBlobKzgProofBatch.RISCVRecordMovement
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVReduction
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVReductionPair
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVReductionSite
@@ -1032,7 +1034,18 @@ run_cmd do
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Preserves.baseRegs,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Copy.Setup.fixed,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Records.Transfer.fixed,
-    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Records.Transfer.effect]
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Records.Transfer.effect,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Records.testMovement,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Records.cursorMovement,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Records.Body.movement,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Records.Turn.movement,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Records.Run.movement,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Records.fixedTables,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Records.Movement.trans,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Records.Movement.tables,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Records.Transfer.movement,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Records.Leg.movement,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Records.headerMovement]
   let allowed := #[``propext, ``Classical.choice, ``Quot.sound]
   for name in names do
     let axioms ← collectAxioms name
