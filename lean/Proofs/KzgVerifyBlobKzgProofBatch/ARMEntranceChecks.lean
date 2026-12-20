@@ -46,9 +46,13 @@ theorem advanced (h : Length ctx v true s) (ok : v.proofs.size = v.blobs.size) :
   rw [if_pos (show observed v true = v.blobs.size from ok)] at eq
   exact eq
 
+def Restored (s u : State) : Prop :=
+  ∃ short i, Returned short i u ∧ snapshot i = snapshot s ∧ i.mem = s.mem
+
 theorem Checks.pair (h : Checks ctx v s) (g : Checks ctx v t) (p : Public s t) :
     ∃ e u z ok, Screen ctx v s e u ok ∧ Screen ctx v t e z ok ∧
-      (ok = true → u = afterProofs s ∧ z = afterProofs t) := by
+      (ok = true → u = afterProofs s ∧ z = afterProofs t) ∧
+      (ok = false → Restored s u ∧ Restored t z) := by
   obtain ⟨a,p1⟩ := p.capacity h.cap g.cap
   change Public (afterCapacity s) (afterCapacity t) at p1
   by_cases short : v.capacity < required v.blobs.size
@@ -56,7 +60,9 @@ theorem Checks.pair (h : Checks ctx v s) (g : Checks ctx v t) (p : Public s t) :
     have r := g.short short
     have ref : reference v = (code true,none) := Crypto.Kzg.BatchResult.short _ short
     have trace := p1.exit l r
-    refine ⟨_,_,cpu (exitPart true) (afterCapacity t),false,(h.cap.segment.append l.segment).screen (by decide) (.stop l.result ref),?_,by simp⟩
+    refine ⟨_,_,cpu (exitPart true) (afterCapacity t),false,(h.cap.segment.append l.segment).screen (by decide) (.stop l.result ref),?_,by simp,
+      fun _ => ⟨⟨_,_,l.result,h.cap.frame,h.cap.segment.mem⟩,
+        ⟨_,_,r.result,g.cap.frame,g.cap.segment.mem⟩⟩⟩
     rw [a,trace]
     exact (g.cap.segment.append r.segment).screen (by decide) (.stop r.result ref)
   have space := Nat.le_of_not_lt short
@@ -69,7 +75,9 @@ theorem Checks.pair (h : Checks ctx v s) (g : Checks ctx v t) (p : Public s t) :
     have r := g.badKeys space keys
     have ref : reference v = (code false,none) := mismatch v space (.inl keys)
     have trace := p2.exit l r
-    refine ⟨_,_,cpu (exitPart false) (afterKeys t),false,((h.cap.segment.append k.segment).append l.segment).screen (by decide) (.stop l.result ref),?_,by simp⟩
+    refine ⟨_,_,cpu (exitPart false) (afterKeys t),false,((h.cap.segment.append k.segment).append l.segment).screen (by decide) (.stop l.result ref),?_,by simp,
+      fun _ => ⟨⟨_,_,l.result,k.frame.trans h.cap.frame,k.segment.mem.trans h.cap.segment.mem⟩,
+        ⟨_,_,r.result,q.frame.trans g.cap.frame,q.segment.mem.trans g.cap.segment.mem⟩⟩⟩
     rw [a,b,trace]
     exact ((g.cap.segment.append q.segment).append r.segment).screen (by decide) (.stop r.result ref)
   have keys := Classical.byContradiction keys
@@ -82,12 +90,14 @@ theorem Checks.pair (h : Checks ctx v s) (g : Checks ctx v t) (p : Public s t) :
     have r := g.badProofs space keys proofs
     have ref : reference v = (code false,none) := mismatch v space (.inr proofs)
     have trace := p3.exit l r
-    refine ⟨_,_,cpu (exitPart false) (afterProofs t),false,(((h.cap.segment.append k.segment).append d.segment).append l.segment).screen (by decide) (.stop l.result ref),?_,by simp⟩
+    refine ⟨_,_,cpu (exitPart false) (afterProofs t),false,(((h.cap.segment.append k.segment).append d.segment).append l.segment).screen (by decide) (.stop l.result ref),?_,by simp,
+      fun _ => ⟨⟨_,_,l.result,d.frame.trans (k.frame.trans h.cap.frame),d.segment.mem.trans (k.segment.mem.trans h.cap.segment.mem)⟩,
+        ⟨_,_,r.result,f.frame.trans (q.frame.trans g.cap.frame),f.segment.mem.trans (q.segment.mem.trans g.cap.segment.mem)⟩⟩⟩
     rw [a,b,c,trace]
     exact (((g.cap.segment.append q.segment).append f.segment).append r.segment).screen (by decide) (.stop r.result ref)
   have proofs := Classical.byContradiction proofs
   have ok : Matched v := ⟨space,keys,proofs⟩
-  refine ⟨_,_,afterProofs t,true,(((h.cap.segment.append k.segment).append d.segment)).screen (by decide) (.next (advanced d proofs) ok),?_,fun _ => ⟨rfl,rfl⟩⟩
+  refine ⟨_,_,afterProofs t,true,(((h.cap.segment.append k.segment).append d.segment)).screen (by decide) (.next (advanced d proofs) ok),?_,fun _ => ⟨rfl,rfl⟩,by simp⟩
   rw [a,b,c]
   exact (((g.cap.segment.append q.segment).append f.segment)).screen (by decide) (.next (advanced f proofs) ok)
 
