@@ -10,8 +10,11 @@ import Proofs.KzgVerifyBlobKzgProofBatch.X86CalcStart
 import Proofs.KzgVerifyBlobKzgProofBatch.X86CalcTrace
 import Proofs.KzgVerifyBlobKzgProofBatch.X86CalcWrites
 import Proofs.KzgVerifyBlobKzgProofBatch.X86CallerEntry
+import Proofs.KzgVerifyBlobKzgProofBatch.X86CallerKey
 import Proofs.KzgVerifyBlobKzgProofBatch.X86CallerLaunch
 import Proofs.KzgVerifyBlobKzgProofBatch.X86CallerPair
+import Proofs.KzgVerifyBlobKzgProofBatch.X86CallerRowStart
+import Proofs.KzgVerifyBlobKzgProofBatch.X86CallerRows
 import Proofs.KzgVerifyBlobKzgProofBatch.X86CallerStack
 import Proofs.KzgVerifyBlobKzgProofBatch.X86Continue
 import Proofs.KzgVerifyBlobKzgProofBatch.X86CopyEntry
@@ -873,7 +876,15 @@ run_cmd do
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Initialize.Setup.public,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Initialize.Setup.launch,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Initialize.Setup.early,
-    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Initialize.Setup.pair]
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Initialize.Setup.pair,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Initialize.Cursor.key,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Initialize.Launch.cursor,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Initialize.Cursor.enter,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Initialize.Cursor.fields,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Initialize.Setup.pointFrame,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Initialize.Setup.parseFrame,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Initialize.Setup.hashFrame,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Initialize.Setup.evalFrame]
   let allowed := #[``propext, ``Classical.choice, ``Quot.sound]
   for name in names do
     let axioms ← collectAxioms name
