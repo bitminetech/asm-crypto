@@ -123,8 +123,10 @@ import Proofs.KzgVerifyBlobKzgProofBatch.X86LinearArgs
 import Proofs.KzgVerifyBlobKzgProofBatch.X86LinearCall
 import Proofs.KzgVerifyBlobKzgProofBatch.X86LinearCallee
 import Proofs.KzgVerifyBlobKzgProofBatch.X86LinearMemory
+import Proofs.KzgVerifyBlobKzgProofBatch.X86LinearNext
 import Proofs.KzgVerifyBlobKzgProofBatch.X86LinearOps
 import Proofs.KzgVerifyBlobKzgProofBatch.X86LinearPair
+import Proofs.KzgVerifyBlobKzgProofBatch.X86LinearProgress
 import Proofs.KzgVerifyBlobKzgProofBatch.X86LinearReset
 import Proofs.KzgVerifyBlobKzgProofBatch.X86LinearSite
 import Proofs.KzgVerifyBlobKzgProofBatch.X86LinearStable
@@ -282,6 +284,7 @@ import Proofs.KzgVerifyBlobKzgProofBatch.X86WeightRun
 import Proofs.KzgVerifyBlobKzgProofBatch.X86WeightSite
 import Proofs.KzgVerifyBlobKzgProofBatch.X86WeightStart
 import Proofs.KzgVerifyBlobKzgProofBatch.X86Weighting
+import Proofs.KzgVerifyBlobKzgProofBatch.X86WeightingPlan
 import Lean.Util.CollectAxioms
 
 -- Supporting execution and reference lemmas for blob batches.
@@ -1158,7 +1161,16 @@ run_cmd do
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.LinearArgs.frontStable,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.LinearArgs.backStable,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.LinearArgs.launchStable,
-    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.LinearStage.Run.stable]
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.LinearStage.Run.stable,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.LinearStage.Continue.products,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.LinearStage.Continue.movement,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.LinearStage.Advance.movement,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.LinearStage.Advance.products,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.LinearStage.Run.movement,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.LinearStage.AccessPlan.setup,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Weighting.beforeProducts,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Weighting.beforeSecond,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Weighting.AccessPlan.support]
   let allowed := #[``propext, ``Classical.choice, ``Quot.sound]
   for name in names do
     let axioms ← collectAxioms name
