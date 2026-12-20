@@ -187,7 +187,7 @@ private def xmdScheduleChecked : MetaM Bool := do
       (← sameArguments right #[args[0]!, next, left[5]!, left[6]!, right[4]!, args[5]!, args[6]!]) &&
       (← isDefEq args[4]! trace)
 
-private def kzgExecutionChecked : MetaM Bool := do
+def kzgExecutionChecked : MetaM Bool := do
   unless ← officialCompositionChecked keyValidatePointSailPath 1 do return false
   let .inductInfo wrapper ← getConstInfo kzgWrapper | return false
   let .inductInfo outer ← getConstInfo kzgExecution | return false
