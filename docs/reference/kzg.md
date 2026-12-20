@@ -315,6 +315,18 @@ crypto_kzg_verify_kzg_proof(settings, commitment, z, y, proof, scratch, valid) -
 - Convention: the core ABI for each ISA (ARCHITECTURE.md section 6). On x86-64, `valid`, the seventh argument, is on the stack.
 - Argument order: `settings`, `commitment`, `z`, `y`, `proof`, `scratch`, `valid`.
 
+### Reference
+
+The [Lean adapter](../../lean/Reference/KzgVerifyKzgProof.lean) uses [EthLib verifyKzgProof](https://github.com/ethereum/EthLib/blob/784bccaf1632af158cbe8fd7c056137cfd6c47b8/EthLib/Cryptography/Kzg/Core.lean#L240-L255). It checks capacity before calling EthLib and maps errors to the assembly status codes.
+
+### Proofs
+
+The [equal proofs](../../lean/Proofs/KzgVerifyKzgProofEqual.lean) cover the commitment, z, y and proof decoders in order and then the pairing verifier. On failure the verdict word stays unchanged. The scratch size header stays unchanged on every path. The [linked image check](../../tests/runner/check_kzg_verify_kzg_proof_linked_images.py) binds the wrapper and its five calls to the three child images. The loader must preserve those bytes and offsets.
+
+The input encodings, settings, capacity and argument addresses are public. The caller controls preparation, timing, scratch reuse and disclosure of the verdict. The runtime supplies the registered ABI, borrowing, timing and RISC-V Sail conditions.
+
+The instruction bounds include callees. They are 115,061,537 on ARM64, 176,505,851 on baseline x86-64, 127,126,613 on x86-64 with ADX and 262,435,300 on RISC-V.
+
 ## Function `crypto_kzg_compute_blob_kzg_proof`
 
 Computes the proof of a blob at the challenge of the blob and its commitment (`computeBlobKzgProof`).

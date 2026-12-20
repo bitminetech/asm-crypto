@@ -629,6 +629,12 @@ RECIPES = {
         "tests/runner/lean/BlsFastVerifyVectors.lean",
         "tests/runner/lean/CheckBlsFastVerify.lean",
     ),
+    "kzg-verify-kzg-proof": (
+        "Proofs.KzgVerifyKzgProofEqual",
+        "tests/runner/lean/ExpectedKzgVerifyKzgProofStandard.lean",
+        "tests/runner/lean/KzgVerifyKzgProofVectors.lean",
+        "tests/runner/lean/CheckKzgVerifyKzgProof.lean",
+    ),
     "kzg-verify-impl": (
         "Proofs.KzgVerifyImplEqual",
         "tests/runner/lean/ExpectedKzgVerifyImplStandard.lean",
