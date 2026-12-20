@@ -55,7 +55,7 @@ def HashArgs.invoke (h : HashArgs l k cpu) (site : BlobVerifierSite image base c
     (s : Space l v k) (w : Workspace l v) (fit : 592 ≤ k.depth)
     (pc : cpu.pc = base)
     (header : cpu.mem.read64 l.temp.base = 131240#64)
-    (data : Data l v cpu.mem) : FullInvocation image base := by
+    {m : Arm64.Memory} (data : Data l v m) (same : ∀ p, cpu.mem.read8 p = m.read8 p) : FullInvocation image base := by
   have buffers := s.hashBuffers w fit
   refine {
     cpu := cpu
@@ -90,18 +90,18 @@ def HashArgs.invoke (h : HashArgs l k cpu) (site : BlobVerifierSite image base c
     commitmentBytes := ?_
   }
   · intro i
-    rw [h.source]
+    rw [h.source,same]
     exact data.source_bytes i
   · intro i
-    rw [h.commit]
+    rw [h.commit,same]
     exact data.commit_bytes i
 
 theorem HashArgs.invoked_cpu (h : HashArgs l k cpu) (site : BlobVerifierSite image base cpu)
     (s : Space l v k) (w : Workspace l v) (fit : 592 ≤ k.depth)
     (pc : cpu.pc = base)
     (header : cpu.mem.read64 l.temp.base = 131240#64)
-    (data : Data l v cpu.mem) :
-    (h.invoke site s w fit pc header data).cpu = cpu := rfl
+    {m : Arm64.Memory} (data : Data l v m) (same : ∀ p, cpu.mem.read8 p = m.read8 p) :
+    (h.invoke site s w fit pc header data same).cpu = cpu := rfl
 
 #print axioms HashArgs.valid
 #print axioms HashArgs.borrow
