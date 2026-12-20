@@ -24,6 +24,7 @@ import Proofs.KzgVerifyBlobKzgProofBatch.X86CallerRows
 import Proofs.KzgVerifyBlobKzgProofBatch.X86CallerStack
 import Proofs.KzgVerifyBlobKzgProofBatch.X86CallerValidation
 import Proofs.KzgVerifyBlobKzgProofBatch.X86ChallengeAccess
+import Proofs.KzgVerifyBlobKzgProofBatch.X86ChallengeJourney
 import Proofs.KzgVerifyBlobKzgProofBatch.X86Continue
 import Proofs.KzgVerifyBlobKzgProofBatch.X86CopyEntry
 import Proofs.KzgVerifyBlobKzgProofBatch.X86CopyReplay
@@ -1090,7 +1091,11 @@ run_cmd do
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Records.reduceMovement,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Records.reduceStart,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Records.RandomPlan.support,
-    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Records.randomMovement]
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Records.randomMovement,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Validation.ToRows.current,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Validation.TranscriptPlan.support,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Validation.TranscriptPlan.finish,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Validation.TranscriptPlan.pair]
   let allowed := #[``propext, ``Classical.choice, ``Quot.sound]
   for name in names do
     let axioms ← collectAxioms name
