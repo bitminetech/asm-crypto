@@ -186,6 +186,7 @@ import Proofs.KzgVerifyBlobKzgProofBatch.RISCVRowEffect
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVRowMiddle
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVRowPrefix
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVRowSites
+import Proofs.KzgVerifyBlobKzgProofBatch.RISCVRowSource
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVSeedCopy
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVSeedCursor
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVSeedEffect
@@ -928,7 +929,12 @@ run_cmd do
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Epilogue.Reload.unpublished,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Validation.Run.reloaded,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Validation.Run.rejected,
-    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Success.Returned.reloaded]
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Success.Returned.reloaded,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Validation.Reached.source,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Validation.Source.parse,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Validation.Source.parsed,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Validation.Source.hash,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Validation.Source.proof]
   let allowed := #[``propext, ``Classical.choice, ``Quot.sound]
   for name in names do
     let axioms ← collectAxioms name

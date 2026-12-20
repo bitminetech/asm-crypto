@@ -186,6 +186,7 @@ import Proofs.KzgVerifyBlobKzgProofBatch.X86RowEffect
 import Proofs.KzgVerifyBlobKzgProofBatch.X86RowMiddle
 import Proofs.KzgVerifyBlobKzgProofBatch.X86RowPrefix
 import Proofs.KzgVerifyBlobKzgProofBatch.X86RowSites
+import Proofs.KzgVerifyBlobKzgProofBatch.X86RowSource
 import Proofs.KzgVerifyBlobKzgProofBatch.X86SeedCopy
 import Proofs.KzgVerifyBlobKzgProofBatch.X86SeedGate
 import Proofs.KzgVerifyBlobKzgProofBatch.X86SeedOps
@@ -917,7 +918,12 @@ run_cmd do
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Epilogue.Reload.unpublished,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Validation.Run.reloaded,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Validation.Run.rejected,
-    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Success.Returned.reloaded]
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Success.Returned.reloaded,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Validation.Reached.source,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Validation.Source.parse,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Validation.Source.parsed,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Validation.Source.hash,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Validation.Source.proof]
   let allowed := #[``propext, ``Classical.choice, ``Quot.sound]
   for name in names do
     let axioms ← collectAxioms name
