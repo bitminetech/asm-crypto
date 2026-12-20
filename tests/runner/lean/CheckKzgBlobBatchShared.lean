@@ -5,6 +5,7 @@ import Proofs.KzgVerifyBlobKzgProofBatch.CallerData
 import Proofs.KzgVerifyBlobKzgProofBatch.CallerEffect
 import Proofs.KzgVerifyBlobKzgProofBatch.CallerFrame
 import Proofs.KzgVerifyBlobKzgProofBatch.CallerLayout
+import Proofs.KzgVerifyBlobKzgProofBatch.CallerRestore
 import Proofs.KzgVerifyBlobKzgProofBatch.CallerUnpublished
 import Proofs.KzgVerifyBlobKzgProofBatch.CallerWork
 import Proofs.KzgVerifyBlobKzgProofBatch.Columns
@@ -406,7 +407,10 @@ run_cmd do
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.Caller.Space.localWrite,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.Caller.tempOutside,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.Caller.usableIn,
-    ``Crypto.Kzg.VerifyBlobKzgProofBatch.Caller.Space.work]
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.Caller.Space.work,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.Caller.savedWord,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.Caller.above,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.Caller.Unpublished.returnWord]
   let allowed := #[``propext, ``Classical.choice, ``Quot.sound]
   for name in names do
     let axioms ← collectAxioms name

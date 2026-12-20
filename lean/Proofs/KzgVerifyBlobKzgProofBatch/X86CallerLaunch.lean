@@ -1,4 +1,5 @@
 import Proofs.KzgVerifyBlobKzgProofBatch.X86CallerEntry
+import Proofs.KzgVerifyBlobKzgProofBatch.CallerUnpublished
 
 set_option autoImplicit false
 set_option maxRecDepth 48000
@@ -43,6 +44,8 @@ structure Launch (ctx : Context) (l : Caller.Layout) (v : Input) (s : Cpu) : Pro
   args : Positions l v (first s)
   stack : (first s).regs.get .rsp = (frame s).body
   data : Caller.Contents l v (byteView (first s).mem)
+  writes : Caller.Unpublished l v (frame s) 48
+    (Crypto.X86_64.byteView (Crypto.HMACSHA256.X86_64.pushedMemory s 6)) (byteView (first s).mem)
   guard : Loops.Guard .validate ctx.profile ctx.base 0 v.blobs.size ctx.adx ctx.auth (first s)
 
 variable {l : Caller.Layout}
@@ -81,10 +84,12 @@ theorem Setup.launch (h : Setup ctx l v s) (r : Entrance.Run ctx v s e t true) :
       (congrArg BitVec.toNat (congrArg Entrance.Snapshot.n eq)).trans enter.blobs
     have test := step.guard (v := v) access count
     have dst : first s = cpu t := by rw [first,actual]
-    refine ⟨h.space.valid.buffers matchSize.1 matchSize.2.1 matchSize.2.2,?_,?_,?_,?_⟩
+    refine ⟨h.space.valid.buffers matchSize.1 matchSize.2.1 matchSize.2.2,?_,?_,?_,?_,?_⟩
     · rw [dst]; exact step.positions args data
     · rw [dst]; exact step.stack.trans stack
     · rw [dst]; exact output
+    · rw [dst,← state.mem]
+      exact h.space.localWrite bounds (fun _ hit => hit) (kept.outside bounds.localValid)
     · rw [dst]; exact test
 
 #print axioms Setup.front

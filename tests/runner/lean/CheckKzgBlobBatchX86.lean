@@ -17,6 +17,7 @@ import Proofs.KzgVerifyBlobKzgProofBatch.X86CallerPair
 import Proofs.KzgVerifyBlobKzgProofBatch.X86CallerRowStart
 import Proofs.KzgVerifyBlobKzgProofBatch.X86CallerRows
 import Proofs.KzgVerifyBlobKzgProofBatch.X86CallerStack
+import Proofs.KzgVerifyBlobKzgProofBatch.X86CallerValidation
 import Proofs.KzgVerifyBlobKzgProofBatch.X86Continue
 import Proofs.KzgVerifyBlobKzgProofBatch.X86CopyEntry
 import Proofs.KzgVerifyBlobKzgProofBatch.X86CopyReplay
@@ -178,6 +179,7 @@ import Proofs.KzgVerifyBlobKzgProofBatch.X86ReductionSite
 import Proofs.KzgVerifyBlobKzgProofBatch.X86Reject
 import Proofs.KzgVerifyBlobKzgProofBatch.X86RejectTrace
 import Proofs.KzgVerifyBlobKzgProofBatch.X86Replay
+import Proofs.KzgVerifyBlobKzgProofBatch.X86ReturnWords
 import Proofs.KzgVerifyBlobKzgProofBatch.X86RowBody
 import Proofs.KzgVerifyBlobKzgProofBatch.X86RowEffect
 import Proofs.KzgVerifyBlobKzgProofBatch.X86RowMiddle
@@ -904,7 +906,13 @@ run_cmd do
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Validation.bodyEffect,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Validation.Turn.effect,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Validation.jumpEffect,
-    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Validation.Run.effect]
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Validation.Run.effect,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Validation.first_stack,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Validation.Reached.effect,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Validation.Reached.contents,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Validation.Run.caller,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Epilogue.Reload.restore,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Epilogue.Reload.unpublished]
   let allowed := #[``propext, ``Classical.choice, ``Quot.sound]
   for name in names do
     let axioms ← collectAxioms name
