@@ -1465,6 +1465,9 @@ BLS_FP2_ADD_COMPAT = fp2_compat_proof("add", "BlsFp2Add")
 BLS_FP2_SUB_COMPAT = fp2_compat_proof("sub", "BlsFp2Sub")
 
 
+BLS_FP2_MUL_NR_COMPAT = fp2_compat_proof("mul_nr", "BlsFp2MulNr")
+
+
 def check_bls_fp2_add_artifacts(build, nm, root):
     from check_bls_fp2_add_standard_linked_images import check
     return check(build, nm, root)
@@ -14114,6 +14117,7 @@ def main():
     selection.add_argument("--bls-fp-add", dest="proof", action="store_const", const=BLS_FP_ADD)
     selection.add_argument("--bls-fp2-add-compat", dest="proof", action="store_const", const=BLS_FP2_ADD_COMPAT)
     selection.add_argument("--bls-fp2-sub-compat", dest="proof", action="store_const", const=BLS_FP2_SUB_COMPAT)
+    selection.add_argument("--bls-fp2-mul-nr-compat", dest="proof", action="store_const", const=BLS_FP2_MUL_NR_COMPAT)
     selection.add_argument("--bls-fp2-add", dest="proof", action="store_const", const=BLS_FP2_ADD)
     selection.add_argument("--bls-fp2-sub", dest="proof", action="store_const", const=BLS_FP2_SUB)
     selection.add_argument("--bls-fp2-neg", dest="proof", action="store_const", const=BLS_FP2_NEG)

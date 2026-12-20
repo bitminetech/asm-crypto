@@ -1594,6 +1594,7 @@ static int fp2_compat_cases(void) {
     } cases[] = {
         {"crypto_bls_fp2_add_compat", 0x50f0, 0x4570, 0x2600, 2, 12, 5},
         {"crypto_bls_fp2_sub_compat", 0x50a0, 0x4460, 0x25a0, 2, 2, 1},
+        {"crypto_bls_fp2_mul_nr_compat", 0x4d40, 0x2ee0, 0x2310, 1, 4, 10},
         /* Fp2 compatibility cases */
     };
     const uint64_t guard = 0x64c9ba7383f67df5ULL;

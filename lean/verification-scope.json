@@ -15653,6 +15653,183 @@
     "expected_manifest_sha256_variable": "BLS_FP12_CONJUGATE_EXPECTED_MANIFEST_SHA256",
     "checked_targets_evidence": "build/verification/checked-equal-bls-fp12-conjugate.json"
   },
+  "bls_fp2_mul_nr_compat_equal": {
+    "proof_id": "equal",
+    "targets": {
+      "linux-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_bls_fp2_mul_nr_compat"
+        ],
+        "statement_modules": {
+          "crypto_bls_fp2_mul_nr_compat": "lean/Proofs/BlsFp2MulNr/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_fp2_mul_nr_compat": "Crypto.BlsFp2MulNr.ARM64.bls_fp2_mul_nr.equal"
+        }
+      },
+      "linux-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_bls_fp2_mul_nr_compat"
+        ],
+        "statement_modules": {
+          "crypto_bls_fp2_mul_nr_compat": "lean/Proofs/BlsFp2MulNr/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_bls_fp2_mul_nr_compat": "Crypto.BlsFp2MulNr.X86_64.bls_fp2_mul_nr.equal"
+        }
+      },
+      "linux-riscv64": {
+        "abi": "RV64GC LP64D",
+        "entries": [
+          "crypto_bls_fp2_mul_nr_compat"
+        ],
+        "statement_modules": {
+          "crypto_bls_fp2_mul_nr_compat": "lean/Proofs/BlsFp2MulNr/RISCVEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_fp2_mul_nr_compat": "Crypto.BlsFp2MulNr.RISCV64.bls_fp2_mul_nr.equal"
+        }
+      },
+      "windows-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_bls_fp2_mul_nr_compat"
+        ],
+        "statement_modules": {
+          "crypto_bls_fp2_mul_nr_compat": "lean/Proofs/BlsFp2MulNr/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_fp2_mul_nr_compat": "Crypto.BlsFp2MulNr.ARM64.bls_fp2_mul_nr.equal"
+        }
+      },
+      "windows-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_bls_fp2_mul_nr_compat"
+        ],
+        "statement_modules": {
+          "crypto_bls_fp2_mul_nr_compat": "lean/Proofs/BlsFp2MulNr/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_bls_fp2_mul_nr_compat": "Crypto.BlsFp2MulNr.X86_64.bls_fp2_mul_nr.equal"
+        }
+      },
+      "macos-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_bls_fp2_mul_nr_compat"
+        ],
+        "statement_modules": {
+          "crypto_bls_fp2_mul_nr_compat": "lean/Proofs/BlsFp2MulNr/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_fp2_mul_nr_compat": "Crypto.BlsFp2MulNr.ARM64.bls_fp2_mul_nr.equal"
+        }
+      },
+      "macos-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_bls_fp2_mul_nr_compat"
+        ],
+        "statement_modules": {
+          "crypto_bls_fp2_mul_nr_compat": "lean/Proofs/BlsFp2MulNr/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_bls_fp2_mul_nr_compat": "Crypto.BlsFp2MulNr.X86_64.bls_fp2_mul_nr.equal"
+        }
+      },
+      "linux-arm64-sha": {
+        "abi": "AAPCS64 accelerated",
+        "entries": [
+          "crypto_bls_fp2_mul_nr_compat"
+        ],
+        "statement_modules": {
+          "crypto_bls_fp2_mul_nr_compat": "lean/Proofs/BlsFp2MulNr/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_fp2_mul_nr_compat": "Crypto.BlsFp2MulNr.ARM64.bls_fp2_mul_nr.equal"
+        }
+      },
+      "linux-x86_64-sha": {
+        "abi": "System V AMD64 accelerated",
+        "entries": [
+          "crypto_bls_fp2_mul_nr_compat"
+        ],
+        "statement_modules": {
+          "crypto_bls_fp2_mul_nr_compat": "lean/Proofs/BlsFp2MulNr/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_bls_fp2_mul_nr_compat": "Crypto.BlsFp2MulNr.X86_64.bls_fp2_mul_nr.equal"
+        }
+      },
+      "windows-arm64-sha": {
+        "abi": "AAPCS64 accelerated",
+        "entries": [
+          "crypto_bls_fp2_mul_nr_compat"
+        ],
+        "statement_modules": {
+          "crypto_bls_fp2_mul_nr_compat": "lean/Proofs/BlsFp2MulNr/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_fp2_mul_nr_compat": "Crypto.BlsFp2MulNr.ARM64.bls_fp2_mul_nr.equal"
+        }
+      },
+      "windows-x86_64-sha": {
+        "abi": "System V AMD64 accelerated",
+        "entries": [
+          "crypto_bls_fp2_mul_nr_compat"
+        ],
+        "statement_modules": {
+          "crypto_bls_fp2_mul_nr_compat": "lean/Proofs/BlsFp2MulNr/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_bls_fp2_mul_nr_compat": "Crypto.BlsFp2MulNr.X86_64.bls_fp2_mul_nr.equal"
+        }
+      },
+      "macos-arm64-sha": {
+        "abi": "AAPCS64 accelerated",
+        "entries": [
+          "crypto_bls_fp2_mul_nr_compat"
+        ],
+        "statement_modules": {
+          "crypto_bls_fp2_mul_nr_compat": "lean/Proofs/BlsFp2MulNr/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_fp2_mul_nr_compat": "Crypto.BlsFp2MulNr.ARM64.bls_fp2_mul_nr.equal"
+        }
+      },
+      "macos-x86_64-sha": {
+        "abi": "System V AMD64 accelerated",
+        "entries": [
+          "crypto_bls_fp2_mul_nr_compat"
+        ],
+        "statement_modules": {
+          "crypto_bls_fp2_mul_nr_compat": "lean/Proofs/BlsFp2MulNr/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_bls_fp2_mul_nr_compat": "Crypto.BlsFp2MulNr.X86_64.bls_fp2_mul_nr.equal"
+        }
+      }
+    },
+    "reference": {
+      "entry": "Crypto.BlsFp2MulNr.reference",
+      "modules": [
+        "lean/Reference/BlsFp2MulNr.lean",
+        "lean/Reference/BlsFp2MulNrStandard.lean",
+        "lean/Proofs/BlsFp2MulNrStandard/EthLibAdapter.lean"
+      ],
+      "ethlib_adapter": "Crypto.BlsFp2MulNrStandard.ethlib_agreement",
+      "word_layout": "Two consecutive canonical Montgomery coefficients c0 and c1, six little-endian 64-bit words each."
+    },
+    "image": "lean/Models/BlsFp2MulNrImage.lean",
+    "artifact_check": "tests/runner/check_bls_fp2_compat_linked_images.py",
+    "runtime_binding": "The loader preserves checked PC-relative calls and modulus references, local code, return linkage and RV64 fetch padding. The caller supplies canonical aligned operands, disjoint or exactly aliased output, and the documented stack area. No status is returned.",
+    "expected_manifest_variable": "BLS_FP2_MUL_NR_COMPAT_EXPECTED_MANIFEST_B64",
+    "expected_manifest_sha256_variable": "BLS_FP2_MUL_NR_COMPAT_EXPECTED_MANIFEST_SHA256",
+    "checked_targets_evidence": "build/verification/checked-equal-bls-fp2-mul-nr-compat.json"
+  },
   "bls_fp2_mul_nr_equal": {
     "proof_id": "equal",
     "targets": {

@@ -111,7 +111,7 @@ private theorem agrees_12 (s : RegisterMachine)
 
 private theorem agrees_13 (s : RegisterMachine)
     (profile : DecodeProfile s) : (ChunkImageDecodeAt aesInstruction Crypto.AES128CTR.RISCV64.decodeChunk Crypto.BlsFp2MulNr.riscvInstructions) s 0x13 := by
-  sail_decode32 (0xbf9fd0ef#32) in s under profile as aesInstruction
+  sail_decode32 (0xb89fd0ef#32) in s under profile as aesInstruction
     agrees ((fun idx => Crypto.AES128CTR.RISCV64.decodeChunk Crypto.BlsFp2MulNr.riscvInstructions[idx]!) 0x13)
 
 def blsfp2mulnrDecodeStarts0 : List Nat := [0x0, 0x1, 0x2, 0x3, 0x4, 0x5, 0x6, 0x7, 0x8, 0x9, 0xa, 0xb, 0xc, 0xd, 0xe, 0xf, 0x10, 0x11, 0x12, 0x13]
