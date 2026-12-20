@@ -22,7 +22,10 @@ def check(op, build, nm, root, *, objdump="llvm-objdump", lld="ld.lld",
     wrapper = importlib.import_module(f"check_bls_fp2_{op}_linked_images")
     tools = (nm, objdump, lld, lld_link, ld64)
     receipts, models, parents = wrapper.verify(build, *tools)
-    require((root / wrapper.MODEL).read_text() == wrapper.image_source(models),
+    stem = Path(wrapper.MODEL).stem.removesuffix("Image")
+    model = root / "lean" / "Models" / f"{stem}CompatImage.lean"
+    expected = wrapper.image_source(models).replace(f"Crypto.{stem}", f"Crypto.{stem}Compat")
+    require(model.read_text() == expected,
             f"{wrapper.LEAF}: linked wrapper differs from Lean")
     children = wrapper.CALLEES if op == "mul_nr" else (wrapper.add,)
     images = parents if op == "mul_nr" else (parents,)

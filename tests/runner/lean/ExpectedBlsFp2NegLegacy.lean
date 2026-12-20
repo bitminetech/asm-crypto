@@ -18,7 +18,6 @@ example :
   decide +kernel
 
 namespace ARM64
-open Crypto.BlsFp2Neg.ARM64 (specification Invocation Result readCoefficients)
 
 example : Stateless.Equal specification.requirements := bls_fp2_neg_legacy.equal
 example {base} (c : Invocation base) : specification.stepBound c = 59 := rfl

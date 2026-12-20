@@ -1459,13 +1459,13 @@ def fp2_compat_proof(op, stem):
                           result_functions=BLS_FP_NEG.result_functions)
 
 
-BLS_FP2_ADD_COMPAT = fp2_compat_proof("add", "BlsFp2Add")
+BLS_FP2_ADD_COMPAT = fp2_compat_proof("add", "BlsFp2AddCompat")
 
 
-BLS_FP2_SUB_COMPAT = fp2_compat_proof("sub", "BlsFp2Sub")
+BLS_FP2_SUB_COMPAT = fp2_compat_proof("sub", "BlsFp2SubCompat")
 
 
-BLS_FP2_MUL_NR_COMPAT = fp2_compat_proof("mul_nr", "BlsFp2MulNr")
+BLS_FP2_MUL_NR_COMPAT = fp2_compat_proof("mul_nr", "BlsFp2MulNrCompat")
 
 
 class Fp2LegacyNegProof(Fp2CompatProof):
@@ -4580,8 +4580,7 @@ KZG_DOMAIN = KeccakProof(
 
 def expected_statement(proof=HMAC):
     if isinstance(proof, Fp2CompatProof):
-        suffix = "" if isinstance(proof, Fp2LegacyNegProof) else "Compat"
-        return (ROOT / f"tests/runner/lean/Expected{proof.namespace}{suffix}.lean").read_text()
+        return (ROOT / f"tests/runner/lean/Expected{proof.namespace}.lean").read_text()
     if proof.name == "secp256k1-ecdh":
         return (ROOT / "tests/runner/lean/ExpectedSecp256k1ECDH.lean").read_text()
     if proof.name == "secp256k1-decompress":
@@ -5174,6 +5173,7 @@ class ProofSources:
         _regular_sources(root, documents)
         extra = set()
         if isinstance(proof, Fp2CompatProof):
+            extra.add(root / "tests/runner/generate_bls_fp2_compat_proofs.py")
             extra.update(root / f"tests/runner/abi_{isa}.s" for isa in ("arm64", "x86_64", "riscv64"))
             _regular_sources(root, extra)
         if proof.name == "secp256k1-mod-add":
@@ -12953,7 +12953,7 @@ def check_fp2_compat_logs(output, proof, audit):
         replay = (output / f"{proof.name}-{isa}-kernel.log").read_text()
         if replay != f"leanchecker --fresh Proofs.{proof.namespace}.{isa}Equal passed\n":
             raise ValueError(f"{proof.name} missing clean {isa} replay")
-    count = {"BlsFp2MulNr": 12, "BlsFp2NegLegacy": 10}.get(proof.namespace, 15)
+    count = {"BlsFp2MulNrCompat": 12, "BlsFp2NegLegacy": 10}.get(proof.namespace, 15)
     profiles = ("linux-x86_64", "linux-x86_64-sha", "linux-arm64", "linux-arm64-sha", "linux-riscv64")
     direct = (output / f"{proof.name}-direct.log").read_text().splitlines()
     if direct != [f"{target}: {count} {proof.functions[0]} ABI vectors passed" for target in profiles]:

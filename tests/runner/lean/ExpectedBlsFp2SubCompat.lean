@@ -1,4 +1,4 @@
-import Proofs.BlsFp2SubEqual
+import Proofs.BlsFp2SubCompatEqual
 import Proofs.BlsFp2SubStandard.EthLibAdapter
 
 open Crypto.Baseline
@@ -6,7 +6,9 @@ open Crypto.BlsFp2Add (Element)
 open Crypto.BlsFpNeg (modulus)
 open EthLib.Base.ByteOrder (ofLE)
 
-namespace Crypto.BlsFp2Sub
+namespace Crypto.BlsFp2SubCompat
+
+open Crypto.BlsFp2Sub
 
 example (a b : Element)
     (ha0 : ofLE a.c0 < modulus)
@@ -63,4 +65,4 @@ example {base} (c : Invocation base) (out : Crypto.RISCV64.CPU) (r : Result c ou
 
 end RISCV64
 
-end Crypto.BlsFp2Sub
+end Crypto.BlsFp2SubCompat

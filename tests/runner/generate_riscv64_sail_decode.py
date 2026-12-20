@@ -114,9 +114,9 @@ CHUNK_GROUPS = {
     )),
 }
 FP2_COMPAT = {
-    "bls-fp2-add-compat": "BlsFp2Add",
-    "bls-fp2-sub-compat": "BlsFp2Sub",
-    "bls-fp2-mul-nr-compat": "BlsFp2MulNr",
+    "bls-fp2-add-compat": "BlsFp2AddCompat",
+    "bls-fp2-sub-compat": "BlsFp2SubCompat",
+    "bls-fp2-mul-nr-compat": "BlsFp2MulNrCompat",
 }
 
 IMAGE_GROUPS = (

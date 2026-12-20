@@ -8,13 +8,26 @@ from tempfile import TemporaryDirectory
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import hmac_equal as equal
 from tick_tables import table
+from check_bls_fp2_compat_addresses import address_rows
 
 
 class CompatibilityTests(unittest.TestCase):
+    def test_address_table_requires_all_four_entries(self):
+        source = (equal.ROOT / "tests/runner/runner.c").read_text()
+        rows = address_rows(source)
+        self.assertEqual(len(rows), 4)
+        for row in rows:
+            with self.subTest(entry=row[0]):
+                with self.assertRaises(ValueError):
+                    address_rows(source.replace(row[0], "missing"))
+                with self.assertRaises(ValueError):
+                    address_rows(source.replace(row[0], next(x[0] for x in rows if x != row)))
+
     def test_contracts(self):
         scope = json.loads((equal.ROOT / "lean/verification-scope.json").read_text())
         proofs = [p for p in vars(equal).values() if isinstance(p, equal.Fp2CompatProof)]
-        self.assertTrue(proofs)
+        self.assertEqual({p.functions[0] for p in proofs},
+                         {row[0] for row in address_rows((equal.ROOT / "tests/runner/runner.c").read_text())})
         for proof in proofs:
             with self.subTest(proof=proof.name):
                 leaf, = proof.functions

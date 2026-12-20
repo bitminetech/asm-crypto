@@ -16,7 +16,7 @@ open Crypto.BlsFpNeg.ARM64 (testZero loadConstants difference mask
 open Crypto.BlsFpSub.ARM64 (Reads Writes)
 
 def constantAddr (upper : Bool) (s : Arm64.State) : Word :=
-  s.pc + BitVec.ofInt 64 (BlsFp2NegLegacy.arm64ReferenceDelta - (phaseStart upper : Int))
+  s.pc + BitVec.ofInt 64 (arm64ReferenceDelta - (phaseStart upper : Int))
 
 structure Operands (upper : Bool) (s : Arm64.State) : Prop where
   readable : Reads s.mem (s.readReg64 .x1 + offset upper)
@@ -48,7 +48,7 @@ private theorem loads_effect (upper : Bool) (s : Arm64.State)
 set_option maxRecDepth 8192 in
 private theorem locate_effect (upper : Bool) (s : Arm64.State) :
     let out := runDecoded (locate upper) s
-    Frame s out ∧ out.readReg64 .x16 = s.pc + BitVec.ofInt 64 (BlsFp2NegLegacy.arm64ReferenceDelta - (phaseStart upper : Int) - 40) ∧
+    Frame s out ∧ out.readReg64 .x16 = s.pc + BitVec.ofInt 64 (arm64ReferenceDelta - (phaseStart upper : Int) - 40) ∧
       inputWords out = inputWords s ∧ out.readReg64 .x15 = s.readReg64 .x15 := by
   cases upper <;> refine ⟨⟨?_, ?_, ?_, ?_, ?_⟩, ?_, ?_, ?_⟩ <;>
     simp (config := {decide := true}) [locate, runDecoded, Arm64.execInstWithSvc, inputWords,

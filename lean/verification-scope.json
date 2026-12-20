@@ -12427,10 +12427,10 @@
           "crypto_bls_fp2_add_compat"
         ],
         "statement_modules": {
-          "crypto_bls_fp2_add_compat": "lean/Proofs/BlsFp2Add/ARMEqual.lean"
+          "crypto_bls_fp2_add_compat": "lean/Proofs/BlsFp2AddCompat/ARMEqual.lean"
         },
         "theorems": {
-          "crypto_bls_fp2_add_compat": "Crypto.BlsFp2Add.ARM64.bls_fp2_add.equal"
+          "crypto_bls_fp2_add_compat": "Crypto.BlsFp2AddCompat.ARM64.bls_fp2_add.equal"
         }
       },
       "linux-x86_64": {
@@ -12439,10 +12439,10 @@
           "crypto_bls_fp2_add_compat"
         ],
         "statement_modules": {
-          "crypto_bls_fp2_add_compat": "lean/Proofs/BlsFp2Add/X86Equal.lean"
+          "crypto_bls_fp2_add_compat": "lean/Proofs/BlsFp2AddCompat/X86Equal.lean"
         },
         "theorems": {
-          "crypto_bls_fp2_add_compat": "Crypto.BlsFp2Add.X86_64.bls_fp2_add.equal"
+          "crypto_bls_fp2_add_compat": "Crypto.BlsFp2AddCompat.X86_64.bls_fp2_add.equal"
         }
       },
       "linux-riscv64": {
@@ -12451,10 +12451,10 @@
           "crypto_bls_fp2_add_compat"
         ],
         "statement_modules": {
-          "crypto_bls_fp2_add_compat": "lean/Proofs/BlsFp2Add/RISCVEqual.lean"
+          "crypto_bls_fp2_add_compat": "lean/Proofs/BlsFp2AddCompat/RISCVEqual.lean"
         },
         "theorems": {
-          "crypto_bls_fp2_add_compat": "Crypto.BlsFp2Add.RISCV64.bls_fp2_add.equal"
+          "crypto_bls_fp2_add_compat": "Crypto.BlsFp2AddCompat.RISCV64.bls_fp2_add.equal"
         }
       },
       "windows-arm64": {
@@ -12463,10 +12463,10 @@
           "crypto_bls_fp2_add_compat"
         ],
         "statement_modules": {
-          "crypto_bls_fp2_add_compat": "lean/Proofs/BlsFp2Add/ARMEqual.lean"
+          "crypto_bls_fp2_add_compat": "lean/Proofs/BlsFp2AddCompat/ARMEqual.lean"
         },
         "theorems": {
-          "crypto_bls_fp2_add_compat": "Crypto.BlsFp2Add.ARM64.bls_fp2_add.equal"
+          "crypto_bls_fp2_add_compat": "Crypto.BlsFp2AddCompat.ARM64.bls_fp2_add.equal"
         }
       },
       "windows-x86_64": {
@@ -12475,10 +12475,10 @@
           "crypto_bls_fp2_add_compat"
         ],
         "statement_modules": {
-          "crypto_bls_fp2_add_compat": "lean/Proofs/BlsFp2Add/X86Equal.lean"
+          "crypto_bls_fp2_add_compat": "lean/Proofs/BlsFp2AddCompat/X86Equal.lean"
         },
         "theorems": {
-          "crypto_bls_fp2_add_compat": "Crypto.BlsFp2Add.X86_64.bls_fp2_add.equal"
+          "crypto_bls_fp2_add_compat": "Crypto.BlsFp2AddCompat.X86_64.bls_fp2_add.equal"
         }
       },
       "macos-arm64": {
@@ -12487,10 +12487,10 @@
           "crypto_bls_fp2_add_compat"
         ],
         "statement_modules": {
-          "crypto_bls_fp2_add_compat": "lean/Proofs/BlsFp2Add/ARMEqual.lean"
+          "crypto_bls_fp2_add_compat": "lean/Proofs/BlsFp2AddCompat/ARMEqual.lean"
         },
         "theorems": {
-          "crypto_bls_fp2_add_compat": "Crypto.BlsFp2Add.ARM64.bls_fp2_add.equal"
+          "crypto_bls_fp2_add_compat": "Crypto.BlsFp2AddCompat.ARM64.bls_fp2_add.equal"
         }
       },
       "macos-x86_64": {
@@ -12499,10 +12499,10 @@
           "crypto_bls_fp2_add_compat"
         ],
         "statement_modules": {
-          "crypto_bls_fp2_add_compat": "lean/Proofs/BlsFp2Add/X86Equal.lean"
+          "crypto_bls_fp2_add_compat": "lean/Proofs/BlsFp2AddCompat/X86Equal.lean"
         },
         "theorems": {
-          "crypto_bls_fp2_add_compat": "Crypto.BlsFp2Add.X86_64.bls_fp2_add.equal"
+          "crypto_bls_fp2_add_compat": "Crypto.BlsFp2AddCompat.X86_64.bls_fp2_add.equal"
         }
       },
       "linux-arm64-sha": {
@@ -12511,10 +12511,10 @@
           "crypto_bls_fp2_add_compat"
         ],
         "statement_modules": {
-          "crypto_bls_fp2_add_compat": "lean/Proofs/BlsFp2Add/ARMEqual.lean"
+          "crypto_bls_fp2_add_compat": "lean/Proofs/BlsFp2AddCompat/ARMEqual.lean"
         },
         "theorems": {
-          "crypto_bls_fp2_add_compat": "Crypto.BlsFp2Add.ARM64.bls_fp2_add.equal"
+          "crypto_bls_fp2_add_compat": "Crypto.BlsFp2AddCompat.ARM64.bls_fp2_add.equal"
         }
       },
       "linux-x86_64-sha": {
@@ -12523,10 +12523,10 @@
           "crypto_bls_fp2_add_compat"
         ],
         "statement_modules": {
-          "crypto_bls_fp2_add_compat": "lean/Proofs/BlsFp2Add/X86Equal.lean"
+          "crypto_bls_fp2_add_compat": "lean/Proofs/BlsFp2AddCompat/X86Equal.lean"
         },
         "theorems": {
-          "crypto_bls_fp2_add_compat": "Crypto.BlsFp2Add.X86_64.bls_fp2_add.equal"
+          "crypto_bls_fp2_add_compat": "Crypto.BlsFp2AddCompat.X86_64.bls_fp2_add.equal"
         }
       },
       "windows-arm64-sha": {
@@ -12535,10 +12535,10 @@
           "crypto_bls_fp2_add_compat"
         ],
         "statement_modules": {
-          "crypto_bls_fp2_add_compat": "lean/Proofs/BlsFp2Add/ARMEqual.lean"
+          "crypto_bls_fp2_add_compat": "lean/Proofs/BlsFp2AddCompat/ARMEqual.lean"
         },
         "theorems": {
-          "crypto_bls_fp2_add_compat": "Crypto.BlsFp2Add.ARM64.bls_fp2_add.equal"
+          "crypto_bls_fp2_add_compat": "Crypto.BlsFp2AddCompat.ARM64.bls_fp2_add.equal"
         }
       },
       "windows-x86_64-sha": {
@@ -12547,10 +12547,10 @@
           "crypto_bls_fp2_add_compat"
         ],
         "statement_modules": {
-          "crypto_bls_fp2_add_compat": "lean/Proofs/BlsFp2Add/X86Equal.lean"
+          "crypto_bls_fp2_add_compat": "lean/Proofs/BlsFp2AddCompat/X86Equal.lean"
         },
         "theorems": {
-          "crypto_bls_fp2_add_compat": "Crypto.BlsFp2Add.X86_64.bls_fp2_add.equal"
+          "crypto_bls_fp2_add_compat": "Crypto.BlsFp2AddCompat.X86_64.bls_fp2_add.equal"
         }
       },
       "macos-arm64-sha": {
@@ -12559,10 +12559,10 @@
           "crypto_bls_fp2_add_compat"
         ],
         "statement_modules": {
-          "crypto_bls_fp2_add_compat": "lean/Proofs/BlsFp2Add/ARMEqual.lean"
+          "crypto_bls_fp2_add_compat": "lean/Proofs/BlsFp2AddCompat/ARMEqual.lean"
         },
         "theorems": {
-          "crypto_bls_fp2_add_compat": "Crypto.BlsFp2Add.ARM64.bls_fp2_add.equal"
+          "crypto_bls_fp2_add_compat": "Crypto.BlsFp2AddCompat.ARM64.bls_fp2_add.equal"
         }
       },
       "macos-x86_64-sha": {
@@ -12571,10 +12571,10 @@
           "crypto_bls_fp2_add_compat"
         ],
         "statement_modules": {
-          "crypto_bls_fp2_add_compat": "lean/Proofs/BlsFp2Add/X86Equal.lean"
+          "crypto_bls_fp2_add_compat": "lean/Proofs/BlsFp2AddCompat/X86Equal.lean"
         },
         "theorems": {
-          "crypto_bls_fp2_add_compat": "Crypto.BlsFp2Add.X86_64.bls_fp2_add.equal"
+          "crypto_bls_fp2_add_compat": "Crypto.BlsFp2AddCompat.X86_64.bls_fp2_add.equal"
         }
       }
     },
@@ -12588,7 +12588,7 @@
       "ethlib_adapter": "Crypto.BlsFp2AddStandard.ethlib_agreement",
       "word_layout": "Two consecutive canonical Montgomery coefficients c0 and c1, six little-endian 64-bit words each."
     },
-    "image": "lean/Models/BlsFp2AddImage.lean",
+    "image": "lean/Models/BlsFp2AddCompatImage.lean",
     "artifact_check": "tests/runner/check_bls_fp2_compat_linked_images.py",
     "runtime_binding": "The loader preserves checked PC-relative calls and modulus references, local code, return linkage and RV64 fetch padding. The caller supplies canonical aligned operands, disjoint or exactly aliased output, and the documented stack area. No status is returned.",
     "expected_manifest_variable": "BLS_FP2_ADD_COMPAT_EXPECTED_MANIFEST_B64",
@@ -12779,10 +12779,10 @@
           "crypto_bls_fp2_sub_compat"
         ],
         "statement_modules": {
-          "crypto_bls_fp2_sub_compat": "lean/Proofs/BlsFp2Sub/ARMEqual.lean"
+          "crypto_bls_fp2_sub_compat": "lean/Proofs/BlsFp2SubCompat/ARMEqual.lean"
         },
         "theorems": {
-          "crypto_bls_fp2_sub_compat": "Crypto.BlsFp2Sub.ARM64.bls_fp2_sub.equal"
+          "crypto_bls_fp2_sub_compat": "Crypto.BlsFp2SubCompat.ARM64.bls_fp2_sub.equal"
         }
       },
       "linux-x86_64": {
@@ -12791,10 +12791,10 @@
           "crypto_bls_fp2_sub_compat"
         ],
         "statement_modules": {
-          "crypto_bls_fp2_sub_compat": "lean/Proofs/BlsFp2Sub/X86Equal.lean"
+          "crypto_bls_fp2_sub_compat": "lean/Proofs/BlsFp2SubCompat/X86Equal.lean"
         },
         "theorems": {
-          "crypto_bls_fp2_sub_compat": "Crypto.BlsFp2Sub.X86_64.bls_fp2_sub.equal"
+          "crypto_bls_fp2_sub_compat": "Crypto.BlsFp2SubCompat.X86_64.bls_fp2_sub.equal"
         }
       },
       "linux-riscv64": {
@@ -12803,10 +12803,10 @@
           "crypto_bls_fp2_sub_compat"
         ],
         "statement_modules": {
-          "crypto_bls_fp2_sub_compat": "lean/Proofs/BlsFp2Sub/RISCVEqual.lean"
+          "crypto_bls_fp2_sub_compat": "lean/Proofs/BlsFp2SubCompat/RISCVEqual.lean"
         },
         "theorems": {
-          "crypto_bls_fp2_sub_compat": "Crypto.BlsFp2Sub.RISCV64.bls_fp2_sub.equal"
+          "crypto_bls_fp2_sub_compat": "Crypto.BlsFp2SubCompat.RISCV64.bls_fp2_sub.equal"
         }
       },
       "windows-arm64": {
@@ -12815,10 +12815,10 @@
           "crypto_bls_fp2_sub_compat"
         ],
         "statement_modules": {
-          "crypto_bls_fp2_sub_compat": "lean/Proofs/BlsFp2Sub/ARMEqual.lean"
+          "crypto_bls_fp2_sub_compat": "lean/Proofs/BlsFp2SubCompat/ARMEqual.lean"
         },
         "theorems": {
-          "crypto_bls_fp2_sub_compat": "Crypto.BlsFp2Sub.ARM64.bls_fp2_sub.equal"
+          "crypto_bls_fp2_sub_compat": "Crypto.BlsFp2SubCompat.ARM64.bls_fp2_sub.equal"
         }
       },
       "windows-x86_64": {
@@ -12827,10 +12827,10 @@
           "crypto_bls_fp2_sub_compat"
         ],
         "statement_modules": {
-          "crypto_bls_fp2_sub_compat": "lean/Proofs/BlsFp2Sub/X86Equal.lean"
+          "crypto_bls_fp2_sub_compat": "lean/Proofs/BlsFp2SubCompat/X86Equal.lean"
         },
         "theorems": {
-          "crypto_bls_fp2_sub_compat": "Crypto.BlsFp2Sub.X86_64.bls_fp2_sub.equal"
+          "crypto_bls_fp2_sub_compat": "Crypto.BlsFp2SubCompat.X86_64.bls_fp2_sub.equal"
         }
       },
       "macos-arm64": {
@@ -12839,10 +12839,10 @@
           "crypto_bls_fp2_sub_compat"
         ],
         "statement_modules": {
-          "crypto_bls_fp2_sub_compat": "lean/Proofs/BlsFp2Sub/ARMEqual.lean"
+          "crypto_bls_fp2_sub_compat": "lean/Proofs/BlsFp2SubCompat/ARMEqual.lean"
         },
         "theorems": {
-          "crypto_bls_fp2_sub_compat": "Crypto.BlsFp2Sub.ARM64.bls_fp2_sub.equal"
+          "crypto_bls_fp2_sub_compat": "Crypto.BlsFp2SubCompat.ARM64.bls_fp2_sub.equal"
         }
       },
       "macos-x86_64": {
@@ -12851,10 +12851,10 @@
           "crypto_bls_fp2_sub_compat"
         ],
         "statement_modules": {
-          "crypto_bls_fp2_sub_compat": "lean/Proofs/BlsFp2Sub/X86Equal.lean"
+          "crypto_bls_fp2_sub_compat": "lean/Proofs/BlsFp2SubCompat/X86Equal.lean"
         },
         "theorems": {
-          "crypto_bls_fp2_sub_compat": "Crypto.BlsFp2Sub.X86_64.bls_fp2_sub.equal"
+          "crypto_bls_fp2_sub_compat": "Crypto.BlsFp2SubCompat.X86_64.bls_fp2_sub.equal"
         }
       },
       "linux-arm64-sha": {
@@ -12863,10 +12863,10 @@
           "crypto_bls_fp2_sub_compat"
         ],
         "statement_modules": {
-          "crypto_bls_fp2_sub_compat": "lean/Proofs/BlsFp2Sub/ARMEqual.lean"
+          "crypto_bls_fp2_sub_compat": "lean/Proofs/BlsFp2SubCompat/ARMEqual.lean"
         },
         "theorems": {
-          "crypto_bls_fp2_sub_compat": "Crypto.BlsFp2Sub.ARM64.bls_fp2_sub.equal"
+          "crypto_bls_fp2_sub_compat": "Crypto.BlsFp2SubCompat.ARM64.bls_fp2_sub.equal"
         }
       },
       "linux-x86_64-sha": {
@@ -12875,10 +12875,10 @@
           "crypto_bls_fp2_sub_compat"
         ],
         "statement_modules": {
-          "crypto_bls_fp2_sub_compat": "lean/Proofs/BlsFp2Sub/X86Equal.lean"
+          "crypto_bls_fp2_sub_compat": "lean/Proofs/BlsFp2SubCompat/X86Equal.lean"
         },
         "theorems": {
-          "crypto_bls_fp2_sub_compat": "Crypto.BlsFp2Sub.X86_64.bls_fp2_sub.equal"
+          "crypto_bls_fp2_sub_compat": "Crypto.BlsFp2SubCompat.X86_64.bls_fp2_sub.equal"
         }
       },
       "windows-arm64-sha": {
@@ -12887,10 +12887,10 @@
           "crypto_bls_fp2_sub_compat"
         ],
         "statement_modules": {
-          "crypto_bls_fp2_sub_compat": "lean/Proofs/BlsFp2Sub/ARMEqual.lean"
+          "crypto_bls_fp2_sub_compat": "lean/Proofs/BlsFp2SubCompat/ARMEqual.lean"
         },
         "theorems": {
-          "crypto_bls_fp2_sub_compat": "Crypto.BlsFp2Sub.ARM64.bls_fp2_sub.equal"
+          "crypto_bls_fp2_sub_compat": "Crypto.BlsFp2SubCompat.ARM64.bls_fp2_sub.equal"
         }
       },
       "windows-x86_64-sha": {
@@ -12899,10 +12899,10 @@
           "crypto_bls_fp2_sub_compat"
         ],
         "statement_modules": {
-          "crypto_bls_fp2_sub_compat": "lean/Proofs/BlsFp2Sub/X86Equal.lean"
+          "crypto_bls_fp2_sub_compat": "lean/Proofs/BlsFp2SubCompat/X86Equal.lean"
         },
         "theorems": {
-          "crypto_bls_fp2_sub_compat": "Crypto.BlsFp2Sub.X86_64.bls_fp2_sub.equal"
+          "crypto_bls_fp2_sub_compat": "Crypto.BlsFp2SubCompat.X86_64.bls_fp2_sub.equal"
         }
       },
       "macos-arm64-sha": {
@@ -12911,10 +12911,10 @@
           "crypto_bls_fp2_sub_compat"
         ],
         "statement_modules": {
-          "crypto_bls_fp2_sub_compat": "lean/Proofs/BlsFp2Sub/ARMEqual.lean"
+          "crypto_bls_fp2_sub_compat": "lean/Proofs/BlsFp2SubCompat/ARMEqual.lean"
         },
         "theorems": {
-          "crypto_bls_fp2_sub_compat": "Crypto.BlsFp2Sub.ARM64.bls_fp2_sub.equal"
+          "crypto_bls_fp2_sub_compat": "Crypto.BlsFp2SubCompat.ARM64.bls_fp2_sub.equal"
         }
       },
       "macos-x86_64-sha": {
@@ -12923,10 +12923,10 @@
           "crypto_bls_fp2_sub_compat"
         ],
         "statement_modules": {
-          "crypto_bls_fp2_sub_compat": "lean/Proofs/BlsFp2Sub/X86Equal.lean"
+          "crypto_bls_fp2_sub_compat": "lean/Proofs/BlsFp2SubCompat/X86Equal.lean"
         },
         "theorems": {
-          "crypto_bls_fp2_sub_compat": "Crypto.BlsFp2Sub.X86_64.bls_fp2_sub.equal"
+          "crypto_bls_fp2_sub_compat": "Crypto.BlsFp2SubCompat.X86_64.bls_fp2_sub.equal"
         }
       }
     },
@@ -12940,7 +12940,7 @@
       "ethlib_adapter": "Crypto.BlsFp2SubStandard.ethlib_agreement",
       "word_layout": "Two consecutive canonical Montgomery coefficients c0 and c1, six little-endian 64-bit words each."
     },
-    "image": "lean/Models/BlsFp2SubImage.lean",
+    "image": "lean/Models/BlsFp2SubCompatImage.lean",
     "artifact_check": "tests/runner/check_bls_fp2_compat_linked_images.py",
     "runtime_binding": "The loader preserves checked PC-relative calls and modulus references, local code, return linkage and RV64 fetch padding. The caller supplies canonical aligned operands, disjoint or exactly aliased output, and the documented stack area. No status is returned.",
     "expected_manifest_variable": "BLS_FP2_SUB_COMPAT_EXPECTED_MANIFEST_B64",
@@ -15839,10 +15839,10 @@
           "crypto_bls_fp2_mul_nr_compat"
         ],
         "statement_modules": {
-          "crypto_bls_fp2_mul_nr_compat": "lean/Proofs/BlsFp2MulNr/ARMEqual.lean"
+          "crypto_bls_fp2_mul_nr_compat": "lean/Proofs/BlsFp2MulNrCompat/ARMEqual.lean"
         },
         "theorems": {
-          "crypto_bls_fp2_mul_nr_compat": "Crypto.BlsFp2MulNr.ARM64.bls_fp2_mul_nr.equal"
+          "crypto_bls_fp2_mul_nr_compat": "Crypto.BlsFp2MulNrCompat.ARM64.bls_fp2_mul_nr.equal"
         }
       },
       "linux-x86_64": {
@@ -15851,10 +15851,10 @@
           "crypto_bls_fp2_mul_nr_compat"
         ],
         "statement_modules": {
-          "crypto_bls_fp2_mul_nr_compat": "lean/Proofs/BlsFp2MulNr/X86Equal.lean"
+          "crypto_bls_fp2_mul_nr_compat": "lean/Proofs/BlsFp2MulNrCompat/X86Equal.lean"
         },
         "theorems": {
-          "crypto_bls_fp2_mul_nr_compat": "Crypto.BlsFp2MulNr.X86_64.bls_fp2_mul_nr.equal"
+          "crypto_bls_fp2_mul_nr_compat": "Crypto.BlsFp2MulNrCompat.X86_64.bls_fp2_mul_nr.equal"
         }
       },
       "linux-riscv64": {
@@ -15863,10 +15863,10 @@
           "crypto_bls_fp2_mul_nr_compat"
         ],
         "statement_modules": {
-          "crypto_bls_fp2_mul_nr_compat": "lean/Proofs/BlsFp2MulNr/RISCVEqual.lean"
+          "crypto_bls_fp2_mul_nr_compat": "lean/Proofs/BlsFp2MulNrCompat/RISCVEqual.lean"
         },
         "theorems": {
-          "crypto_bls_fp2_mul_nr_compat": "Crypto.BlsFp2MulNr.RISCV64.bls_fp2_mul_nr.equal"
+          "crypto_bls_fp2_mul_nr_compat": "Crypto.BlsFp2MulNrCompat.RISCV64.bls_fp2_mul_nr.equal"
         }
       },
       "windows-arm64": {
@@ -15875,10 +15875,10 @@
           "crypto_bls_fp2_mul_nr_compat"
         ],
         "statement_modules": {
-          "crypto_bls_fp2_mul_nr_compat": "lean/Proofs/BlsFp2MulNr/ARMEqual.lean"
+          "crypto_bls_fp2_mul_nr_compat": "lean/Proofs/BlsFp2MulNrCompat/ARMEqual.lean"
         },
         "theorems": {
-          "crypto_bls_fp2_mul_nr_compat": "Crypto.BlsFp2MulNr.ARM64.bls_fp2_mul_nr.equal"
+          "crypto_bls_fp2_mul_nr_compat": "Crypto.BlsFp2MulNrCompat.ARM64.bls_fp2_mul_nr.equal"
         }
       },
       "windows-x86_64": {
@@ -15887,10 +15887,10 @@
           "crypto_bls_fp2_mul_nr_compat"
         ],
         "statement_modules": {
-          "crypto_bls_fp2_mul_nr_compat": "lean/Proofs/BlsFp2MulNr/X86Equal.lean"
+          "crypto_bls_fp2_mul_nr_compat": "lean/Proofs/BlsFp2MulNrCompat/X86Equal.lean"
         },
         "theorems": {
-          "crypto_bls_fp2_mul_nr_compat": "Crypto.BlsFp2MulNr.X86_64.bls_fp2_mul_nr.equal"
+          "crypto_bls_fp2_mul_nr_compat": "Crypto.BlsFp2MulNrCompat.X86_64.bls_fp2_mul_nr.equal"
         }
       },
       "macos-arm64": {
@@ -15899,10 +15899,10 @@
           "crypto_bls_fp2_mul_nr_compat"
         ],
         "statement_modules": {
-          "crypto_bls_fp2_mul_nr_compat": "lean/Proofs/BlsFp2MulNr/ARMEqual.lean"
+          "crypto_bls_fp2_mul_nr_compat": "lean/Proofs/BlsFp2MulNrCompat/ARMEqual.lean"
         },
         "theorems": {
-          "crypto_bls_fp2_mul_nr_compat": "Crypto.BlsFp2MulNr.ARM64.bls_fp2_mul_nr.equal"
+          "crypto_bls_fp2_mul_nr_compat": "Crypto.BlsFp2MulNrCompat.ARM64.bls_fp2_mul_nr.equal"
         }
       },
       "macos-x86_64": {
@@ -15911,10 +15911,10 @@
           "crypto_bls_fp2_mul_nr_compat"
         ],
         "statement_modules": {
-          "crypto_bls_fp2_mul_nr_compat": "lean/Proofs/BlsFp2MulNr/X86Equal.lean"
+          "crypto_bls_fp2_mul_nr_compat": "lean/Proofs/BlsFp2MulNrCompat/X86Equal.lean"
         },
         "theorems": {
-          "crypto_bls_fp2_mul_nr_compat": "Crypto.BlsFp2MulNr.X86_64.bls_fp2_mul_nr.equal"
+          "crypto_bls_fp2_mul_nr_compat": "Crypto.BlsFp2MulNrCompat.X86_64.bls_fp2_mul_nr.equal"
         }
       },
       "linux-arm64-sha": {
@@ -15923,10 +15923,10 @@
           "crypto_bls_fp2_mul_nr_compat"
         ],
         "statement_modules": {
-          "crypto_bls_fp2_mul_nr_compat": "lean/Proofs/BlsFp2MulNr/ARMEqual.lean"
+          "crypto_bls_fp2_mul_nr_compat": "lean/Proofs/BlsFp2MulNrCompat/ARMEqual.lean"
         },
         "theorems": {
-          "crypto_bls_fp2_mul_nr_compat": "Crypto.BlsFp2MulNr.ARM64.bls_fp2_mul_nr.equal"
+          "crypto_bls_fp2_mul_nr_compat": "Crypto.BlsFp2MulNrCompat.ARM64.bls_fp2_mul_nr.equal"
         }
       },
       "linux-x86_64-sha": {
@@ -15935,10 +15935,10 @@
           "crypto_bls_fp2_mul_nr_compat"
         ],
         "statement_modules": {
-          "crypto_bls_fp2_mul_nr_compat": "lean/Proofs/BlsFp2MulNr/X86Equal.lean"
+          "crypto_bls_fp2_mul_nr_compat": "lean/Proofs/BlsFp2MulNrCompat/X86Equal.lean"
         },
         "theorems": {
-          "crypto_bls_fp2_mul_nr_compat": "Crypto.BlsFp2MulNr.X86_64.bls_fp2_mul_nr.equal"
+          "crypto_bls_fp2_mul_nr_compat": "Crypto.BlsFp2MulNrCompat.X86_64.bls_fp2_mul_nr.equal"
         }
       },
       "windows-arm64-sha": {
@@ -15947,10 +15947,10 @@
           "crypto_bls_fp2_mul_nr_compat"
         ],
         "statement_modules": {
-          "crypto_bls_fp2_mul_nr_compat": "lean/Proofs/BlsFp2MulNr/ARMEqual.lean"
+          "crypto_bls_fp2_mul_nr_compat": "lean/Proofs/BlsFp2MulNrCompat/ARMEqual.lean"
         },
         "theorems": {
-          "crypto_bls_fp2_mul_nr_compat": "Crypto.BlsFp2MulNr.ARM64.bls_fp2_mul_nr.equal"
+          "crypto_bls_fp2_mul_nr_compat": "Crypto.BlsFp2MulNrCompat.ARM64.bls_fp2_mul_nr.equal"
         }
       },
       "windows-x86_64-sha": {
@@ -15959,10 +15959,10 @@
           "crypto_bls_fp2_mul_nr_compat"
         ],
         "statement_modules": {
-          "crypto_bls_fp2_mul_nr_compat": "lean/Proofs/BlsFp2MulNr/X86Equal.lean"
+          "crypto_bls_fp2_mul_nr_compat": "lean/Proofs/BlsFp2MulNrCompat/X86Equal.lean"
         },
         "theorems": {
-          "crypto_bls_fp2_mul_nr_compat": "Crypto.BlsFp2MulNr.X86_64.bls_fp2_mul_nr.equal"
+          "crypto_bls_fp2_mul_nr_compat": "Crypto.BlsFp2MulNrCompat.X86_64.bls_fp2_mul_nr.equal"
         }
       },
       "macos-arm64-sha": {
@@ -15971,10 +15971,10 @@
           "crypto_bls_fp2_mul_nr_compat"
         ],
         "statement_modules": {
-          "crypto_bls_fp2_mul_nr_compat": "lean/Proofs/BlsFp2MulNr/ARMEqual.lean"
+          "crypto_bls_fp2_mul_nr_compat": "lean/Proofs/BlsFp2MulNrCompat/ARMEqual.lean"
         },
         "theorems": {
-          "crypto_bls_fp2_mul_nr_compat": "Crypto.BlsFp2MulNr.ARM64.bls_fp2_mul_nr.equal"
+          "crypto_bls_fp2_mul_nr_compat": "Crypto.BlsFp2MulNrCompat.ARM64.bls_fp2_mul_nr.equal"
         }
       },
       "macos-x86_64-sha": {
@@ -15983,10 +15983,10 @@
           "crypto_bls_fp2_mul_nr_compat"
         ],
         "statement_modules": {
-          "crypto_bls_fp2_mul_nr_compat": "lean/Proofs/BlsFp2MulNr/X86Equal.lean"
+          "crypto_bls_fp2_mul_nr_compat": "lean/Proofs/BlsFp2MulNrCompat/X86Equal.lean"
         },
         "theorems": {
-          "crypto_bls_fp2_mul_nr_compat": "Crypto.BlsFp2MulNr.X86_64.bls_fp2_mul_nr.equal"
+          "crypto_bls_fp2_mul_nr_compat": "Crypto.BlsFp2MulNrCompat.X86_64.bls_fp2_mul_nr.equal"
         }
       }
     },
@@ -16000,7 +16000,7 @@
       "ethlib_adapter": "Crypto.BlsFp2MulNrStandard.ethlib_agreement",
       "word_layout": "Two consecutive canonical Montgomery coefficients c0 and c1, six little-endian 64-bit words each."
     },
-    "image": "lean/Models/BlsFp2MulNrImage.lean",
+    "image": "lean/Models/BlsFp2MulNrCompatImage.lean",
     "artifact_check": "tests/runner/check_bls_fp2_compat_linked_images.py",
     "runtime_binding": "The loader preserves checked PC-relative calls and modulus references, local code, return linkage and RV64 fetch padding. The caller supplies canonical aligned operands, disjoint or exactly aliased output, and the documented stack area. No status is returned.",
     "expected_manifest_variable": "BLS_FP2_MUL_NR_COMPAT_EXPECTED_MANIFEST_B64",

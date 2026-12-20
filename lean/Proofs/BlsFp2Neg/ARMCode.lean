@@ -1,4 +1,4 @@
-import Models.BlsFp2NegLegacyImage
+import Models.BlsFp2NegImage
 import Proofs.BlsFpNeg.ARM64Code
 
 namespace Crypto.BlsFp2Neg.ARM64
@@ -15,7 +15,7 @@ def loads (upper : Bool) : List Instr :=
    .ldp .W64 false .x7 .x8 (.Offset .x1 (offset upper + 32))]
 
 def locate (upper : Bool) : List Instr :=
-  [.adr false .x16 (BitVec.ofInt 64 (BlsFp2NegLegacy.arm64ReferenceDelta - (phaseStart upper : Int) - 40))]
+  [.adr false .x16 (BitVec.ofInt 64 (arm64ReferenceDelta - (phaseStart upper : Int) - 40))]
 
 def stores (upper : Bool) : List Instr :=
   [.stp .W64 .x9 .x10 (.Offset .x0 (offset upper)),
@@ -28,7 +28,7 @@ def phase (upper : Bool) : List Instr :=
 def code : List Instr := phase false ++ phase true ++ [.ret .lr]
 
 set_option maxRecDepth 8192 in
-theorem exact_code : BlsFp2NegLegacy.arm64Instructions.mapM Crypto.Keccak256.ARM64.decodeChunk = some code := by
+theorem exact_code : arm64Instructions.mapM Crypto.Keccak256.ARM64.decodeChunk = some code := by
   decide +kernel
 
 end Crypto.BlsFp2Neg.ARM64
