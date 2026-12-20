@@ -1,0 +1,114 @@
+import Proofs.KzgVerifyBlobKzgProofBatch.ARMEvalStage
+
+set_option autoImplicit false
+set_option maxRecDepth 62000
+set_option maxHeartbeats 24000000
+
+namespace Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Calculate
+open Crypto.KzgVerifyBlobKzgProofBatch.Image
+open Crypto.Kzg.VerifyBlobKzgProofBatch.Dispatch
+
+open Arm64 Crypto.ARM64.Imported
+open Crypto.BlsFp12Conjugate.ARM64 (move)
+open Crypto.Poly1305.ARM64 (checkStraightLine decodeAt)
+
+
+open Crypto.HMACSHA256.ARM64 (decodedEvents)
+open Crypto.ARM64.Linked (LinkedExecution)
+
+open Crypto.Kzg.VerifyBlobKzgProofBatch.Hash (Layout)
+
+open EthLib.Cryptography.Kzg (Blob Bytes48 computeChallenge)
+open Crypto.Kzg.VerifyBlobKzgProofBatch.Hash (Data)
+
+
+
+open Crypto.Kzg.BlobToPoly.ARM64 (inputVector)
+
+
+open Crypto.Baseline (Region Address)
+
+structure RowTrace where
+  first : List (Crypto.ARM64.Imported.InstructionObservation)
+  commitment : List (Crypto.ARM64.Imported.InstructionObservation)
+  gate : List (Crypto.ARM64.Imported.InstructionObservation) := []
+  parseArgs : List (Crypto.ARM64.Imported.InstructionObservation) := []
+  parse : List (Crypto.ARM64.Imported.InstructionObservation) := []
+  parsed : List (Crypto.ARM64.Imported.InstructionObservation) := []
+  challengeArgs : List (Crypto.ARM64.Imported.InstructionObservation) := []
+  challenge : List (Crypto.ARM64.Imported.InstructionObservation) := []
+  evalArgs : List (Crypto.ARM64.Imported.InstructionObservation) := []
+  evaluation : List (Crypto.ARM64.Imported.InstructionObservation) := []
+  last : List (Crypto.ARM64.Imported.InstructionObservation) := []
+  proof : List (Crypto.ARM64.Imported.InstructionObservation) := []
+
+def prepareLog (eval : Bool) (p : Placement) (base : Address) (s : State) :=
+  decodedEvents (headOps eval) s ++ event eval (middle eval s) :: lastLog eval p base s
+
+inductive Body (img : Challenge.ARM64.Image) (l : Layout) (proofs : Region)
+    (p : Placement) (base k : Address) (b : Blob) (c proof : Bytes48)
+    (s : State) : RowTrace → State → Check → Prop where
+  | commitment {u first point}
+      (run : Validate.Stage (l.row.point l.commitments false) p base s first point u)
+      (read : (l.row.point l.commitments false).read s.mem = c)
+      (bad : u.readReg64 .x0 ≠ 0) :
+      Body img l proofs p base k b c proof s
+        {first := first, commitment := point} u .commitment
+  | parse {u t first point args body}
+      (start : Parse.AfterPoint l.row p base l.commitments s first point u)
+      (read : (l.row.point l.commitments false).read s.mem = c)
+      (run : Parse.Stage l.row p base (Reject.next .commitment base u) args body t)
+      (input : inputVector (n := 4096) (Reject.next .commitment base u).mem l.row.source.base = b)
+      (bad : t.readReg64 .x0 ≠ 0) :
+      Body img l proofs p base k b c proof s
+        {first := first, commitment := point, gate := Reject.passLog .commitment base u,
+         parseArgs := args, parse := body} t .parse
+  | proofPoint {decoded parsed hashed t u first point args body logHash logEval last check}
+      (prep : Prepared img l p base k b c s decoded parsed hashed first point args body logHash)
+      (evaluationRun : Evaluate.ARM64.BlobRun prep.eval.invoke.invoke t logEval)
+      (run : Validate.Stage (l.row.point proofs true) p base t last check u)
+      (data : (l.row.point proofs true).read t.mem = proof) :
+      Body img l proofs p base k b c proof s
+        {first := first, commitment := point, gate := Reject.passLog .commitment base decoded,
+         parseArgs := args, parse := body, parsed := Reject.passLog .parse base parsed,
+         challengeArgs := prepareLog false p base (Reject.next .parse base parsed), challenge := logHash,
+         evalArgs := prepareLog true p base hashed, evaluation := logEval, last := last, proof := check} u .proof
+
+variable {img : Challenge.ARM64.Image} {l : Layout} {proofs : Region} {p : Placement}
+  {base k : Address} {b : Blob} {c proof : Bytes48}  {s u : State} {es : RowTrace} {which : Check}
+
+theorem Body.checked (h : Body img l proofs p base k b c proof s es u which) :
+    u.pc = base + BitVec.ofNat 64 (armFailure which).pc ∧
+    (u.readReg64 .x0 = 0 → which = .proof) ∧
+    Checked l.row b c proof s.mem u.mem (branch which (u.readReg64 .x0)) := by
+  cases h with
+  | commitment run read bad =>
+    refine ⟨run.post.1,fun eq => False.elim (bad eq),?_⟩
+    rw [branch,if_neg bad]
+    exact .commitment (run.column read).1 bad
+  | parse start read run input bad =>
+    obtain ⟨pos,value,_⟩ := run.post input
+    refine ⟨pos,fun eq => False.elim (bad eq),?_⟩
+    rw [branch,if_neg bad]
+    exact .parse (start.decode read).1 value bad
+  | proofPoint prep evaluationRun run data =>
+    exact ⟨run.post.1,fun _ => rfl,prep.check evaluationRun run data⟩
+
+theorem Body.status (h : Body img l proofs p base k b c proof s es u which)
+    (v : l.row.Valid) (bad : u.readReg64 .x0 ≠ 0) :
+    u.readReg64 .x0 = which.raw := by
+  cases h with
+  | commitment run read fail =>
+    have result := (run.column read).1
+    obtain ⟨_,_,raw⟩ := result.outcome.resolve_left (by rintro ⟨_,_,z,_⟩;exact fail z)
+    exact raw
+  | parse start read run input fail =>
+    exact ((run.post input).2.1.result.resolve_left (fun ok => fail ok.1)).1
+  | proofPoint prep evaluationRun run data =>
+    obtain ⟨value,frame⟩ := run.column data
+    have result := (prep.result evaluationRun).finish v value frame
+    exact (result.resolve_right (fun ok => bad ok.1)).1
+
+#print axioms Body.checked
+#print axioms Body.status
+end Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Calculate

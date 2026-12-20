@@ -7,8 +7,10 @@ import Proofs.KzgVerifyBlobKzgProofBatch.X86CalcStart
 import Proofs.KzgVerifyBlobKzgProofBatch.X86CalcTrace
 import Proofs.KzgVerifyBlobKzgProofBatch.X86CalcWrites
 import Proofs.KzgVerifyBlobKzgProofBatch.X86Continue
+import Proofs.KzgVerifyBlobKzgProofBatch.X86Decoder
 import Proofs.KzgVerifyBlobKzgProofBatch.X86Dispatch
 import Proofs.KzgVerifyBlobKzgProofBatch.X86EvalPair
+import Proofs.KzgVerifyBlobKzgProofBatch.X86EvalStage
 import Proofs.KzgVerifyBlobKzgProofBatch.X86FailurePath
 import Proofs.KzgVerifyBlobKzgProofBatch.X86Gate
 import Proofs.KzgVerifyBlobKzgProofBatch.X86HashCall
@@ -23,6 +25,7 @@ import Proofs.KzgVerifyBlobKzgProofBatch.X86ParseCall
 import Proofs.KzgVerifyBlobKzgProofBatch.X86ParseEnter
 import Proofs.KzgVerifyBlobKzgProofBatch.X86ParsePair
 import Proofs.KzgVerifyBlobKzgProofBatch.X86ParseSite
+import Proofs.KzgVerifyBlobKzgProofBatch.X86ParseStage
 import Proofs.KzgVerifyBlobKzgProofBatch.X86ParseWrites
 import Proofs.KzgVerifyBlobKzgProofBatch.X86Placed
 import Proofs.KzgVerifyBlobKzgProofBatch.X86PointArgs
@@ -31,12 +34,20 @@ import Proofs.KzgVerifyBlobKzgProofBatch.X86PointEnter
 import Proofs.KzgVerifyBlobKzgProofBatch.X86PointPair
 import Proofs.KzgVerifyBlobKzgProofBatch.X86PointResult
 import Proofs.KzgVerifyBlobKzgProofBatch.X86PointSite
+import Proofs.KzgVerifyBlobKzgProofBatch.X86PointStage
 import Proofs.KzgVerifyBlobKzgProofBatch.X86PointWrites
 import Proofs.KzgVerifyBlobKzgProofBatch.X86Reject
 import Proofs.KzgVerifyBlobKzgProofBatch.X86RejectTrace
 import Proofs.KzgVerifyBlobKzgProofBatch.X86Replay
+import Proofs.KzgVerifyBlobKzgProofBatch.X86RowBody
+import Proofs.KzgVerifyBlobKzgProofBatch.X86RowMiddle
+import Proofs.KzgVerifyBlobKzgProofBatch.X86RowPrefix
+import Proofs.KzgVerifyBlobKzgProofBatch.X86RowSites
 import Proofs.KzgVerifyBlobKzgProofBatch.X86Shift
 import Proofs.KzgVerifyBlobKzgProofBatch.X86Validation
+import Proofs.KzgVerifyBlobKzgProofBatch.X86ValidationPair
+import Proofs.KzgVerifyBlobKzgProofBatch.X86ValidationRun
+import Proofs.KzgVerifyBlobKzgProofBatch.X86ValidationSupport
 import Lean.Util.CollectAxioms
 
 -- Supporting execution and reference lemmas for blob batches.
@@ -67,6 +78,7 @@ run_cmd do
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Evaluation.Site.writes,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Evaluation.Site.results,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Reject.passed,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Validate.Decoder.pair,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Calls.all_sites,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Calls.call_effect,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Calls.call_replay,
@@ -74,6 +86,10 @@ run_cmd do
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Evaluation.Site.point,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Evaluation.Site.pair,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Evaluation.Site.value,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Calculate.PrefixRun.result,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Calculate.Prepared.eval,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Calculate.Prepared.result,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Calculate.Prepared.check,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Reject.rejected_placed,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Reject.Gate.run,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Reject.Gate.pair,
@@ -119,6 +135,9 @@ run_cmd do
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Parse.Entry.invoke,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Parse.Entry.inputs,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Parse.Entry.pair,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Parse.Stage.post,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Parse.Stage.pair,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Parse.AfterPoint.decode,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Parse.Start.writes,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Reject.placed,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.PointArgs.linked,
@@ -137,6 +156,8 @@ run_cmd do
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Validate.Segment.rejected,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Validate.Entry.resources,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Validate.Entry.same,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Validate.Stage.post,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Validate.Stage.column,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Validate.Segment.writes,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Reject.checked,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Reject.gate,
@@ -148,13 +169,32 @@ run_cmd do
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Loops.checked,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Loops.execute_test,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Loops.execute_back,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Calculate.Body.checked,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Calculate.Body.status,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Validation.Evaluator.prepare,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Validation.Evaluator.pair,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Validation.gateTrace,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Validation.Parser.pair,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Validation.prepare_trace,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Validation.Hashing.pair,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Validation.Sites.pair,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Block.classify,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Block.advance,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Block.replay_sequence,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Loops.Guard.current,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Loops.Guard.exit,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Loops.Guard.first,
-    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Loops.Back.rows]
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Loops.Back.rows,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Validation.Support.walk,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Validation.Support.pair,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Validation.Turn.current,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Validation.Turn.failure,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Validation.Turn.advance,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Validation.Run.result,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Validation.Run.from_start,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Validation.guard_same,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Validation.jump_same,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Validation.Support.progress]
   let allowed := #[``propext, ``Classical.choice, ``Quot.sound]
   for name in names do
     let axioms ← collectAxioms name

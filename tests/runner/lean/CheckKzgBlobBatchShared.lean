@@ -18,6 +18,7 @@ import Proofs.KzgVerifyBlobKzgProofBatch.RowStep
 import Proofs.KzgVerifyBlobKzgProofBatch.RowWrites
 import Proofs.KzgVerifyBlobKzgProofBatch.Scalars
 import Proofs.KzgVerifyBlobKzgProofBatch.Validation
+import Proofs.KzgVerifyBlobKzgProofBatch.ValidationInput
 import Lean.Util.CollectAxioms
 
 -- Supporting execution and reference lemmas for blob batches.
@@ -128,7 +129,12 @@ run_cmd do
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.Prefix.next,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.Prefix.step,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.Prefix.reject,
-    ``Crypto.Kzg.VerifyBlobKzgProofBatch.Prefix.finished]
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.Prefix.finished,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.Buffers.Valid.start,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.Buffers.Valid.blob,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.Buffers.Valid.point,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.Buffers.Valid.step,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.Buffers.Valid.failed]
   let allowed := #[``propext, ``Classical.choice, ``Quot.sound]
   for name in names do
     let axioms ← collectAxioms name
