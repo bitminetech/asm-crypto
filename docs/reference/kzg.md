@@ -443,6 +443,18 @@ crypto_kzg_verify_blob_kzg_proof(settings, blob, commitment, proof, scratch, val
 - Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
 - Argument order: `settings`, `blob`, `commitment`, `proof`, `scratch`, `valid`.
 
+### Reference
+
+The [Lean adapter](../../lean/Reference/KzgVerifyBlobKzgProof.lean) checks scratch capacity before calling [EthLib verifyBlobKzgProof](https://github.com/ethereum/EthLib/blob/784bccaf1632af158cbe8fd7c056137cfd6c47b8/EthLib/Cryptography/Kzg/Core.lean#L372-L391). It maps errors to the assembly status codes.
+
+### Proofs
+
+The [equal proofs](../../lean/Proofs/KzgVerifyBlobKzgProofEqual.lean) cover commitment validation, blob parsing, challenge derivation, polynomial evaluation, proof validation and pairing. Errors preserve the verdict word. Every path preserves the scratch size header. The [linked image check](../../tests/runner/check_kzg_verify_blob_kzg_proof_linked_images.py) binds six calls to five child images, including the selected challenge profile.
+
+The setup, encoded inputs, capacity and argument addresses are public. The caller controls scratch reuse and disclosure of the verdict. The loader preserves linked code and data. The runtime supplies the registered ABI, borrowing, scheduling, timing and CPU conditions.
+
+Including callees, the instruction bounds are 175,576,112 on baseline x86-64, 133,041,134 with ADX and 263,188,181 on RISC-V. ARM64 uses 114,164,074 plus the [SHA budget](../../lean/Proofs/KzgChallenge/ARMHardwareBudget.lean) for the call addresses.
+
 ## Function `crypto_kzg_verify_blob_kzg_proof_batch`
 
 Checks the proofs of several blobs against their commitments at once (`verifyBlobKzgProofBatch`).

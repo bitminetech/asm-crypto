@@ -32708,6 +32708,217 @@
       "crypto_bls_core_verify"
     ]
   },
+  "kzg_verify_blob_kzg_proof_equal": {
+    "proof_id": "equal",
+    "targets": {
+      "linux-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_kzg_verify_blob_kzg_proof"
+        ],
+        "statement_modules": {
+          "crypto_kzg_verify_blob_kzg_proof": "lean/Proofs/KzgVerifyBlobKzgProof/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_kzg_verify_blob_kzg_proof": "Crypto.Kzg.VerifyBlobKzgProof.ARM64.kzg_verify_blob_kzg_proof.equal"
+        },
+        "stack_bytes": 4048,
+        "step_bound": "114164074 + Crypto.Kzg.Challenge.ARM64.Accelerated.budget"
+      },
+      "linux-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_kzg_verify_blob_kzg_proof"
+        ],
+        "statement_modules": {
+          "crypto_kzg_verify_blob_kzg_proof": "lean/Proofs/KzgVerifyBlobKzgProof/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_kzg_verify_blob_kzg_proof": "Crypto.Kzg.VerifyBlobKzgProof.X86_64.kzg_verify_blob_kzg_proof.equal"
+        },
+        "stack_bytes": 3824,
+        "step_bound": 175576112
+      },
+      "linux-riscv64": {
+        "abi": "RV64GC LP64D",
+        "entries": [
+          "crypto_kzg_verify_blob_kzg_proof"
+        ],
+        "statement_modules": {
+          "crypto_kzg_verify_blob_kzg_proof": "lean/Proofs/KzgVerifyBlobKzgProof/RISCVEqual.lean"
+        },
+        "theorems": {
+          "crypto_kzg_verify_blob_kzg_proof": "Crypto.Kzg.VerifyBlobKzgProof.RISCV64.kzg_verify_blob_kzg_proof.equal"
+        },
+        "compressed_return_fetch_suffix_hex": "3571",
+        "stack_bytes": 4176,
+        "step_bound": 263188181
+      },
+      "windows-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_kzg_verify_blob_kzg_proof"
+        ],
+        "statement_modules": {
+          "crypto_kzg_verify_blob_kzg_proof": "lean/Proofs/KzgVerifyBlobKzgProof/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_kzg_verify_blob_kzg_proof": "Crypto.Kzg.VerifyBlobKzgProof.ARM64.kzg_verify_blob_kzg_proof.equal"
+        },
+        "stack_bytes": 4048,
+        "step_bound": "114164074 + Crypto.Kzg.Challenge.ARM64.Accelerated.budget"
+      },
+      "windows-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_kzg_verify_blob_kzg_proof"
+        ],
+        "statement_modules": {
+          "crypto_kzg_verify_blob_kzg_proof": "lean/Proofs/KzgVerifyBlobKzgProof/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_kzg_verify_blob_kzg_proof": "Crypto.Kzg.VerifyBlobKzgProof.X86_64.kzg_verify_blob_kzg_proof.equal"
+        },
+        "stack_bytes": 3824,
+        "step_bound": 175576112
+      },
+      "macos-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_kzg_verify_blob_kzg_proof"
+        ],
+        "statement_modules": {
+          "crypto_kzg_verify_blob_kzg_proof": "lean/Proofs/KzgVerifyBlobKzgProof/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_kzg_verify_blob_kzg_proof": "Crypto.Kzg.VerifyBlobKzgProof.ARM64.kzg_verify_blob_kzg_proof.equal"
+        },
+        "stack_bytes": 4048,
+        "step_bound": "114164074 + Crypto.Kzg.Challenge.ARM64.Accelerated.budget"
+      },
+      "macos-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_kzg_verify_blob_kzg_proof"
+        ],
+        "statement_modules": {
+          "crypto_kzg_verify_blob_kzg_proof": "lean/Proofs/KzgVerifyBlobKzgProof/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_kzg_verify_blob_kzg_proof": "Crypto.Kzg.VerifyBlobKzgProof.X86_64.kzg_verify_blob_kzg_proof.equal"
+        },
+        "stack_bytes": 3824,
+        "step_bound": 175576112
+      },
+      "linux-arm64-sha": {
+        "abi": "AAPCS64 accelerated",
+        "entries": [
+          "crypto_kzg_verify_blob_kzg_proof"
+        ],
+        "statement_modules": {
+          "crypto_kzg_verify_blob_kzg_proof": "lean/Proofs/KzgVerifyBlobKzgProof/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_kzg_verify_blob_kzg_proof": "Crypto.Kzg.VerifyBlobKzgProof.ARM64.kzg_verify_blob_kzg_proof.equal"
+        },
+        "stack_bytes": 4048,
+        "step_bound": "114164074 + Crypto.Kzg.Challenge.ARM64.Accelerated.budget"
+      },
+      "linux-x86_64-sha": {
+        "abi": "System V AMD64 accelerated",
+        "entries": [
+          "crypto_kzg_verify_blob_kzg_proof"
+        ],
+        "statement_modules": {
+          "crypto_kzg_verify_blob_kzg_proof": "lean/Proofs/KzgVerifyBlobKzgProof/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_kzg_verify_blob_kzg_proof": "Crypto.Kzg.VerifyBlobKzgProof.X86_64.ADX.kzg_verify_blob_kzg_proof.equal"
+        },
+        "stack_bytes": 3824,
+        "step_bound": 133041134
+      },
+      "windows-arm64-sha": {
+        "abi": "AAPCS64 accelerated",
+        "entries": [
+          "crypto_kzg_verify_blob_kzg_proof"
+        ],
+        "statement_modules": {
+          "crypto_kzg_verify_blob_kzg_proof": "lean/Proofs/KzgVerifyBlobKzgProof/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_kzg_verify_blob_kzg_proof": "Crypto.Kzg.VerifyBlobKzgProof.ARM64.kzg_verify_blob_kzg_proof.equal"
+        },
+        "stack_bytes": 4048,
+        "step_bound": "114164074 + Crypto.Kzg.Challenge.ARM64.Accelerated.budget"
+      },
+      "windows-x86_64-sha": {
+        "abi": "System V AMD64 accelerated",
+        "entries": [
+          "crypto_kzg_verify_blob_kzg_proof"
+        ],
+        "statement_modules": {
+          "crypto_kzg_verify_blob_kzg_proof": "lean/Proofs/KzgVerifyBlobKzgProof/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_kzg_verify_blob_kzg_proof": "Crypto.Kzg.VerifyBlobKzgProof.X86_64.ADX.kzg_verify_blob_kzg_proof.equal"
+        },
+        "stack_bytes": 3824,
+        "step_bound": 133041134
+      },
+      "macos-arm64-sha": {
+        "abi": "AAPCS64 accelerated",
+        "entries": [
+          "crypto_kzg_verify_blob_kzg_proof"
+        ],
+        "statement_modules": {
+          "crypto_kzg_verify_blob_kzg_proof": "lean/Proofs/KzgVerifyBlobKzgProof/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_kzg_verify_blob_kzg_proof": "Crypto.Kzg.VerifyBlobKzgProof.ARM64.kzg_verify_blob_kzg_proof.equal"
+        },
+        "stack_bytes": 4048,
+        "step_bound": "114164074 + Crypto.Kzg.Challenge.ARM64.Accelerated.budget"
+      },
+      "macos-x86_64-sha": {
+        "abi": "System V AMD64 accelerated",
+        "entries": [
+          "crypto_kzg_verify_blob_kzg_proof"
+        ],
+        "statement_modules": {
+          "crypto_kzg_verify_blob_kzg_proof": "lean/Proofs/KzgVerifyBlobKzgProof/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_kzg_verify_blob_kzg_proof": "Crypto.Kzg.VerifyBlobKzgProof.X86_64.ADX.kzg_verify_blob_kzg_proof.equal"
+        },
+        "stack_bytes": 3824,
+        "step_bound": 133041134
+      }
+    },
+    "expected_statement": "tests/runner/lean/ExpectedKzgVerifyBlobKzgProofStandard.lean",
+    "reference": {
+      "adapter": "lean/Reference/KzgVerifyBlobKzgProof.lean",
+      "upstream_entry": "EthLib.Cryptography.Kzg.verifyBlobKzgProof",
+      "upstream_file": "EthLib/Cryptography/Kzg/Core.lean",
+      "ethlib_commit": "784bccaf1632af158cbe8fd7c056137cfd6c47b8"
+    },
+    "architecture_standard": {
+      "commit": "0db3e07f58a9ba89c5b6a46925b179de265ee7e8",
+      "sections": [
+        6,
+        8,
+        10
+      ]
+    },
+    "runtime_binding": "The caller supplies the trusted setup, blob, commitment, proof, scratch with a size header and a separate verdict word. The loader preserves the six call sites, five callee images, challenge profile, literal data and RISC-V fetch suffix. The caller grants the nested stack and the declared memory regions including evaluator ownership. The runtime supplies scheduling, timing, hardware features and Sail placement.",
+    "callees": [
+      "crypto_kzg_validate_g1",
+      "crypto_kzg_blob_to_poly",
+      "crypto_kzg_challenge",
+      "crypto_kzg_evaluate",
+      "crypto_kzg_verify_impl"
+    ]
+  },
   "kzg_verify_kzg_proof_equal": {
     "proof_id": "equal",
     "targets": {
