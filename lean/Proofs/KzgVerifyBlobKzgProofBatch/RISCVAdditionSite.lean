@@ -30,6 +30,20 @@ structure Effect (ctx : Context) (r : Region) (n i : Nat) (p : Bool) (s t : CPU)
   frame : ∀ q, r.Contains q → ¬(result r n i p).Contains q → t.mem.cells q = s.mem.cells q
   value : pointValue t.mem (result r n i p).base =
     BlsG1Add.reference (readPoint s.mem (left r n i p).base) (readPoint s.mem (right r p).base)
+  outside : ∀ q, ¬(Crypto.HMACSHA256.stackRegion (s.reg 2) 1504).Contains q →
+    ¬(result r n i p).Contains q → t.mem.cells q = s.mem.cells q
+  saved : t.reg 9 = s.reg 9 ∧
+    t.reg 18 = s.reg 18 ∧
+    t.reg 19 = s.reg 19 ∧
+    t.reg 20 = s.reg 20 ∧
+    t.reg 21 = s.reg 21 ∧
+    t.reg 22 = s.reg 22 ∧
+    t.reg 23 = s.reg 23 ∧
+    t.reg 25 = s.reg 25 ∧
+    t.reg 26 = s.reg 26 ∧
+    t.reg 27 = s.reg 27 ∧
+    t.reg 8 = s.reg 8 ∧
+    t.reg 24 = s.reg 24
 
 variable {ctx : Context} {r : Region} {i n cap : Nat} {p : Bool} {s t : CPU}
     {u v : Point}

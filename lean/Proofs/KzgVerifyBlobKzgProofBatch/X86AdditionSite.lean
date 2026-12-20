@@ -32,6 +32,15 @@ structure Effect (ctx : Context) (r : Region) (n i : Nat) (p : Bool) (s t : Cpu)
   frame : ∀ q, r.Contains q → ¬(result r n i p).Contains q → (byteView t.mem).cells q = (byteView s.mem).cells q
   value : pointValue (byteView t.mem) (result r n i p).base =
     BlsG1Add.reference (readPoint (byteView s.mem) (left r n i p).base) (readPoint (byteView s.mem) (right r p).base)
+  outside : ∀ q, ¬(Crypto.HMACSHA256.stackRegion (s.regs.get .rsp) 1384).Contains q →
+    ¬(result r n i p).Contains q → (Crypto.X86_64.byteView t.mem).cells q = (Crypto.X86_64.byteView s.mem).cells q
+  saved : t.regs.get .rbx = s.regs.get .rbx ∧
+    t.regs.get .rbp = s.regs.get .rbp ∧
+    t.regs.get .r12 = s.regs.get .r12 ∧
+    t.regs.get .r14 = s.regs.get .r14 ∧
+    t.regs.get .r15 = s.regs.get .r15 ∧
+    t.regs.get .r13 = s.regs.get .r13
+  live : t.ms = none
 
 variable {ctx : Context} {r : Region} {i n cap : Nat} {p : Bool} {s t : Cpu}
     {u v : Point}

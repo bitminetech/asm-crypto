@@ -182,6 +182,7 @@ import Proofs.KzgVerifyBlobKzgProofBatch.ARMPointCall
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMPointEffect
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMPointEnter
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMPointFront
+import Proofs.KzgVerifyBlobKzgProofBatch.ARMPointNative
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMPointPair
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMPointProfiles
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMPointResult
@@ -1215,7 +1216,8 @@ run_cmd do
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Transport.Site.live,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Transport.selectHeld,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Transport.Accesses.held,
-    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Transport.Site.held]
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Transport.Site.held,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.PointSetup.saved]
   let allowed := #[``propext, ``Classical.choice, ``Quot.sound]
   for name in names do
     let axioms ← collectAxioms name

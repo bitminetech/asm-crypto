@@ -31,6 +31,18 @@ structure Effect (ctx : Context) (r : Region) (n i : Nat) (p : Bool) (s t : Stat
   frame : ∀ q, r.Contains q → ¬(result r n i p).Contains q → t.mem.cells q = s.mem.cells q
   value : pointValue t.mem (result r n i p).base =
     BlsG1Add.reference (readPoint s.mem (left r n i p).base) (readPoint s.mem (right r p).base)
+  outside : ∀ q, ¬(Crypto.HMACSHA256.stackRegion (s.sp) 1424).Contains q →
+    ¬(result r n i p).Contains q → t.mem.cells q = s.mem.cells q
+  saved : t.readReg64 .x19 = s.readReg64 .x19 ∧
+    t.readReg64 .x20 = s.readReg64 .x20 ∧
+    t.readReg64 .x21 = s.readReg64 .x21 ∧
+    t.readReg64 .x22 = s.readReg64 .x22 ∧
+    t.readReg64 .x23 = s.readReg64 .x23 ∧
+    t.readReg64 .x24 = s.readReg64 .x24 ∧
+    t.readReg64 .x25 = s.readReg64 .x25 ∧
+    t.readReg64 .x26 = s.readReg64 .x26 ∧
+    t.readReg64 .x28 = s.readReg64 .x28
+  live : t.status = .Running
 
 variable {ctx : Context} {r : Region} {i n cap : Nat} {p : Bool} {s t : State}
     {u v : Point}

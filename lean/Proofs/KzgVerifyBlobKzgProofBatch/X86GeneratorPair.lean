@@ -29,6 +29,15 @@ structure Effect (ctx : Context) (r : Region) (s t : Cpu) : Prop where
   frame : ∀ q, r.Contains q → ¬(multiple r).Contains q → (byteView t.mem).cells q = (byteView s.mem).cells q
   value : pointValue (byteView t.mem) (multiple r).base = coordinates (Crypto.BlsG1Mul.reference
     (residue (byteView s.mem) (scalar r).base) (decode (readPoint (byteView s.mem) (tmp r).base)))
+  outside : ∀ q, ¬(Crypto.HMACSHA256.stackRegion (s.regs.get .rsp) 1880).Contains q →
+    ¬(multiple r).Contains q → (Crypto.X86_64.byteView t.mem).cells q = (Crypto.X86_64.byteView s.mem).cells q
+  saved : t.regs.get .rbx = s.regs.get .rbx ∧
+    t.regs.get .rbp = s.regs.get .rbp ∧
+    t.regs.get .r12 = s.regs.get .r12 ∧
+    t.regs.get .r14 = s.regs.get .r14 ∧
+    t.regs.get .r15 = s.regs.get .r15 ∧
+    t.regs.get .r13 = s.regs.get .r13
+  live : t.ms = none
 
 variable {ctx : Context} {v : Input} {r : Region} {a : Batch} {i n cap : Nat} {s t : Cpu}
     {row : Values}
@@ -57,7 +66,8 @@ theorem Site.effect (h : Site ctx r s)
   rw [Crypto.Kzg.G1Fft.X86_64.Session.Multiply.scalar_value,h.src,h.exp,h.dst] at value
   rw [pointOutput,h.dst] at frame
   exact ⟨ret.pc.trans h.ret,ret.stack,
-    fun q hit => frame q (fun bad => h.away q ⟨bad,hit⟩),value⟩
+    fun q hit => frame q (fun bad => h.away q ⟨bad,hit⟩),value,frame,
+    ⟨ret.saved 0, ret.saved 1, ret.saved 2, ret.saved 4, ret.saved 5, ret.saved 3⟩, ret.live⟩
 
 theorem Site.pair (h : Site ctx r s) (j : Site ctx r t) (ready : Ready r cap n)
     (sp : PointArgs.sp s = PointArgs.sp t)
@@ -103,7 +113,8 @@ theorem Site.effect (h : Site ctx r s)
   rw [Crypto.Kzg.G1Fft.X86_64.Session.MultiplyADX.scalar_value,h.src,h.exp,h.dst] at value
   rw [pointOutput,h.dst] at frame
   exact ⟨ret.pc.trans h.ret,ret.stack,
-    fun q hit => frame q (fun bad => h.away q ⟨bad,hit⟩),value⟩
+    fun q hit => frame q (fun bad => h.away q ⟨bad,hit⟩),value,frame,
+    ⟨ret.saved 0, ret.saved 1, ret.saved 2, ret.saved 4, ret.saved 5, ret.saved 3⟩, ret.live⟩
 
 theorem Site.pair (h : Site ctx r s) (j : Site ctx r t) (ready : Ready r cap n)
     (sp : PointArgs.sp s = PointArgs.sp t)

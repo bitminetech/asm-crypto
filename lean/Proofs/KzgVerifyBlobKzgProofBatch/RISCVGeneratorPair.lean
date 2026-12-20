@@ -27,6 +27,20 @@ structure Effect (ctx : Context) (r : Region) (s t : CPU) : Prop where
   frame : ∀ q, r.Contains q → ¬(multiple r).Contains q → t.mem.cells q = s.mem.cells q
   value : pointValue t.mem (multiple r).base = coordinates (Crypto.BlsG1Mul.reference
     (residue s.mem (scalar r).base) (decode (readPoint s.mem (tmp r).base)))
+  outside : ∀ q, ¬(Crypto.HMACSHA256.stackRegion (s.reg 2) 2048).Contains q →
+    ¬(multiple r).Contains q → t.mem.cells q = s.mem.cells q
+  saved : t.reg 9 = s.reg 9 ∧
+    t.reg 18 = s.reg 18 ∧
+    t.reg 19 = s.reg 19 ∧
+    t.reg 20 = s.reg 20 ∧
+    t.reg 21 = s.reg 21 ∧
+    t.reg 22 = s.reg 22 ∧
+    t.reg 23 = s.reg 23 ∧
+    t.reg 25 = s.reg 25 ∧
+    t.reg 26 = s.reg 26 ∧
+    t.reg 27 = s.reg 27 ∧
+    t.reg 8 = s.reg 8 ∧
+    t.reg 24 = s.reg 24
 
 variable {ctx : Context} {v : Input} {r : Region} {a : Batch} {i n cap : Nat} {s t : CPU}
     {row : Values}
@@ -55,7 +69,8 @@ theorem Site.effect (h : Site ctx r s)
   rw [h.src,h.exp,h.dst] at value
   rw [h.dst] at frame
   exact ⟨ret.pc.trans h.ret,ret.sp,
-    fun q hit => frame q (fun bad => h.away q ⟨bad,hit⟩),value⟩
+    fun q hit => frame q (fun bad => h.away q ⟨bad,hit⟩),value,frame,
+    ⟨ret.saved 2, ret.saved 3, ret.saved 4, ret.saved 5, ret.saved 6, ret.saved 7, ret.saved 8, ret.saved 10, ret.saved 11, ret.saved 12, ret.saved 1, ret.saved 9⟩⟩
 
 theorem Site.pair (h : Site ctx r s) (j : Site ctx r t) (ready : Ready r cap n)
     (sp : s.reg 2 = t.reg 2)

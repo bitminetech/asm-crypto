@@ -44,7 +44,9 @@ theorem Site.effect (h : Site ctx r n i p s) {c : Crypto.BlsG1Add.Standard.RISCV
   have value := run.value
   unfold Crypto.BlsG1Add.Standard.RISCV64.firstPoint Crypto.BlsG1Add.Standard.RISCV64.secondPoint at value
   rw [h.src,h.arg,h.dst] at value
-  refine ⟨run.caller.pc.trans h.ret,run.caller.sp,?_,value⟩
+  refine ⟨run.caller.pc.trans h.ret,run.caller.sp,?_,value,
+    frame,
+    ⟨run.caller.saved 2, run.caller.saved 3, run.caller.saved 4, run.caller.saved 5, run.caller.saved 6, run.caller.saved 7, run.caller.saved 8, run.caller.saved 10, run.caller.saved 11, run.caller.saved 12, run.caller.saved 1, run.caller.saved 9⟩⟩
   intro q hit bad
   have keep := frame q (fun mem => h.away q ⟨mem,hit⟩) bad
   exact keep

@@ -45,7 +45,9 @@ theorem Site.effect (h : Site ctx r n i p s) {c : Crypto.BlsG1Add.Standard.X86_6
   have value := run.value
   unfold Crypto.BlsG1Add.Standard.X86_64.firstPoint Crypto.BlsG1Add.Standard.X86_64.secondPoint at value
   rw [h.src,h.arg,h.dst] at value
-  refine ⟨run.pc.trans h.ret,run.sp,?_,value⟩
+  refine ⟨run.pc.trans h.ret,run.sp,?_,value,
+    fun q st out => congrArg (fun b => some (none,b)) (frame q st out),
+    ⟨run.saved 0, run.saved 1, run.saved 2, run.saved 4, run.saved 5, run.saved 3⟩, run.live⟩
   intro q hit bad
   have keep := frame q (fun mem => h.away q ⟨mem,hit⟩) bad
   exact congrArg (fun b => some (none,b)) keep
@@ -87,7 +89,9 @@ theorem Site.effect (h : Site ctx r n i p s) {c : Crypto.BlsG1Add.Standard.X86_6
   have value := run.value
   unfold Crypto.BlsG1Add.Standard.X86_64.ADX.firstPoint Crypto.BlsG1Add.Standard.X86_64.ADX.secondPoint at value
   rw [h.src,h.arg,h.dst] at value
-  refine ⟨run.pc.trans h.ret,run.sp,?_,value⟩
+  refine ⟨run.pc.trans h.ret,run.sp,?_,value,
+    fun q st out => congrArg (fun b => some (none,b)) (frame q st out),
+    ⟨run.saved 0, run.saved 1, run.saved 2, run.saved 4, run.saved 5, run.saved 3⟩, run.live⟩
   intro q hit bad
   have keep := frame q (fun mem => h.away q ⟨mem,hit⟩) bad
   exact congrArg (fun b => some (none,b)) keep

@@ -28,6 +28,18 @@ structure Effect (ctx : Context) (r : Region) (s t : State) : Prop where
   frame : ∀ q, r.Contains q → ¬(multiple r).Contains q → t.mem.cells q = s.mem.cells q
   value : pointValue t.mem (multiple r).base = coordinates (Crypto.BlsG1Mul.reference
     (residue s.mem (scalar r).base) (decode (readPoint s.mem (tmp r).base)))
+  outside : ∀ q, ¬(Crypto.HMACSHA256.stackRegion (s.sp) 1952).Contains q →
+    ¬(multiple r).Contains q → t.mem.cells q = s.mem.cells q
+  saved : t.readReg64 .x19 = s.readReg64 .x19 ∧
+    t.readReg64 .x20 = s.readReg64 .x20 ∧
+    t.readReg64 .x21 = s.readReg64 .x21 ∧
+    t.readReg64 .x22 = s.readReg64 .x22 ∧
+    t.readReg64 .x23 = s.readReg64 .x23 ∧
+    t.readReg64 .x24 = s.readReg64 .x24 ∧
+    t.readReg64 .x25 = s.readReg64 .x25 ∧
+    t.readReg64 .x26 = s.readReg64 .x26 ∧
+    t.readReg64 .x28 = s.readReg64 .x28
+  live : t.status = .Running
 
 variable {ctx : Context} {v : Input} {r : Region} {a : Batch} {i n cap : Nat} {s t : State}
     {row : Values}
@@ -56,7 +68,8 @@ theorem Site.effect (h : Site ctx r s)
   rw [h.src,h.exp,h.dst] at value
   rw [entryOutput,h.dst] at frame
   exact ⟨ret.returns.trans h.ret,ret.stack,
-    fun q hit => frame q (fun bad => h.away q ⟨bad,hit⟩),value⟩
+    fun q hit => frame q (fun bad => h.away q ⟨bad,hit⟩),value,frame,
+    ⟨ret.saved 2, ret.saved 3, ret.saved 4, ret.saved 5, ret.saved 6, ret.saved 7, ret.saved 8, ret.saved 9, ret.saved 11⟩, ret.live⟩
 
 theorem Site.pair (h : Site ctx r s) (j : Site ctx r t) (ready : Ready r cap n)
     (sp : s.sp = t.sp)

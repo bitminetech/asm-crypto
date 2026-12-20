@@ -45,7 +45,9 @@ theorem Site.effect (h : Site ctx r n i p s) {c : Crypto.BlsG1Add.Standard.ARM64
   have value := run.value
   unfold Crypto.BlsG1Add.Standard.ARM64.firstPoint Crypto.BlsG1Add.Standard.ARM64.secondPoint at value
   rw [h.src,h.arg,h.dst] at value
-  refine ⟨run.caller.returns.trans h.ret,run.caller.stack,?_,value⟩
+  refine ⟨run.caller.returns.trans h.ret,run.caller.stack,?_,value,
+    frame,
+    ⟨run.caller.saved 2, run.caller.saved 3, run.caller.saved 4, run.caller.saved 5, run.caller.saved 6, run.caller.saved 7, run.caller.saved 8, run.caller.saved 9, run.caller.saved 11⟩, run.caller.live⟩
   intro q hit bad
   have keep := frame q (fun mem => h.away q ⟨mem,hit⟩) bad
   exact keep
