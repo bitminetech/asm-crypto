@@ -53,6 +53,14 @@ import Proofs.KzgVerifyBlobKzgProofBatch.RISCVPointResult
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVPointSite
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVPointStage
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVPointWrites
+import Proofs.KzgVerifyBlobKzgProofBatch.RISCVRandomArgs
+import Proofs.KzgVerifyBlobKzgProofBatch.RISCVRandomCall
+import Proofs.KzgVerifyBlobKzgProofBatch.RISCVRandomDispatch
+import Proofs.KzgVerifyBlobKzgProofBatch.RISCVRandomHash
+import Proofs.KzgVerifyBlobKzgProofBatch.RISCVRandomPair
+import Proofs.KzgVerifyBlobKzgProofBatch.RISCVRandomReturn
+import Proofs.KzgVerifyBlobKzgProofBatch.RISCVRandomSite
+import Proofs.KzgVerifyBlobKzgProofBatch.RISCVRandomStart
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVReject
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVRejectTrace
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVReplay
@@ -283,7 +291,30 @@ run_cmd do
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Header.log_length,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Header.Entry.result,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Header.decoded,
-    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Header.Start.trace]
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Header.Start.trace,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.RandomArgs.granted,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.RandomArgs.same_trace,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.RandomArgs.linked,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.RandomArgs.effect,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.RandomArgs.run,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.NativeHash.Resources.run,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.NativeHash.Run.digest,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.NativeHash.Run.public,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.NativeHash.sha_relocated,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.NativeHash.execute_hash,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.NativeHash.same_trace,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.NativeHash.schedule,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.HashStage.Site.public,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.HashStage.Site.pair,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.HashStage.paired_hash,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.NativeHash.Run.returns,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.NativeHash.Returned.writes,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.HashStage.Site.keeps,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.HashStage.Site.run,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.HashStage.Site.finish,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.RandomArgs.Start.trace,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.RandomArgs.Start.args,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.RandomArgs.Start.enter]
   let allowed := #[``propext, ``Classical.choice, ``Quot.sound]
   for name in names do
     let axioms ← collectAxioms name

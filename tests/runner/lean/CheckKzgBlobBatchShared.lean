@@ -11,6 +11,7 @@ import Proofs.KzgVerifyBlobKzgProofBatch.Packet
 import Proofs.KzgVerifyBlobKzgProofBatch.ParseResult
 import Proofs.KzgVerifyBlobKzgProofBatch.PointResult
 import Proofs.KzgVerifyBlobKzgProofBatch.PointRow
+import Proofs.KzgVerifyBlobKzgProofBatch.RandomValue
 import Proofs.KzgVerifyBlobKzgProofBatch.RowHeader
 import Proofs.KzgVerifyBlobKzgProofBatch.RowInvariant
 import Proofs.KzgVerifyBlobKzgProofBatch.RowOutcome
@@ -189,7 +190,13 @@ run_cmd do
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.Transcript.fixed_byte,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.Transcript.payload,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.Transcript.metadata,
-    ``Crypto.Kzg.VerifyBlobKzgProofBatch.Transcript.begin_loop]
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.Transcript.begin_loop,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.Transcript.layout,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.Transcript.random_base,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.Transcript.digest_base,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.Transcript.hash_keep,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.Transcript.field_keep,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.Transcript.finish]
   let allowed := #[``propext, ``Classical.choice, ``Quot.sound]
   for name in names do
     let axioms ← collectAxioms name

@@ -53,6 +53,14 @@ import Proofs.KzgVerifyBlobKzgProofBatch.X86PointResult
 import Proofs.KzgVerifyBlobKzgProofBatch.X86PointSite
 import Proofs.KzgVerifyBlobKzgProofBatch.X86PointStage
 import Proofs.KzgVerifyBlobKzgProofBatch.X86PointWrites
+import Proofs.KzgVerifyBlobKzgProofBatch.X86RandomArgs
+import Proofs.KzgVerifyBlobKzgProofBatch.X86RandomCall
+import Proofs.KzgVerifyBlobKzgProofBatch.X86RandomDispatch
+import Proofs.KzgVerifyBlobKzgProofBatch.X86RandomHash
+import Proofs.KzgVerifyBlobKzgProofBatch.X86RandomPair
+import Proofs.KzgVerifyBlobKzgProofBatch.X86RandomReturn
+import Proofs.KzgVerifyBlobKzgProofBatch.X86RandomSite
+import Proofs.KzgVerifyBlobKzgProofBatch.X86RandomStart
 import Proofs.KzgVerifyBlobKzgProofBatch.X86Reject
 import Proofs.KzgVerifyBlobKzgProofBatch.X86RejectTrace
 import Proofs.KzgVerifyBlobKzgProofBatch.X86Replay
@@ -283,7 +291,28 @@ run_cmd do
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Header.log_length,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Header.Entry.result,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Header.decoded,
-    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Header.Start.trace]
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Header.Start.trace,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.RandomArgs.same_trace,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.RandomArgs.linked,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.RandomArgs.effect,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.RandomArgs.run,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.NativeHash.Resources.run,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.NativeHash.Run.digest,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.NativeHash.Run.public,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.NativeHash.execute,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.NativeHash.same_trace,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.NativeHash.schedule,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.HashStage.Site.public,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.HashStage.Site.pair,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.HashStage.paired_hash,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.NativeHash.Run.returns,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.NativeHash.Returned.writes,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.HashStage.Site.keeps,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.HashStage.Site.run,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.HashStage.Site.finish,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.RandomArgs.Start.trace,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.RandomArgs.Start.args,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.RandomArgs.Start.enter]
   let allowed := #[``propext, ``Classical.choice, ``Quot.sound]
   for name in names do
     let axioms ← collectAxioms name
