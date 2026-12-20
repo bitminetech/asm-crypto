@@ -16,7 +16,7 @@ private theorem agreeCons {P : Nat → Prop} {start : Nat} {starts : List Nat}
 
 private theorem agrees_14 (s : RegisterMachine)
     (profile : DecodeProfile s) : (ChunkImageDecodeAt aesInstruction Crypto.AES128CTR.RISCV64.decodeChunk Crypto.BlsFp2Sub.riscvInstructions) s 0x14 := by
-  sail_decode32 (0xe59fd0ef#32) in s under profile as aesInstruction
+  sail_decode32 (0xe19fd0ef#32) in s under profile as aesInstruction
     agrees ((fun idx => Crypto.AES128CTR.RISCV64.decodeChunk Crypto.BlsFp2Sub.riscvInstructions[idx]!) 0x14)
 
 private theorem agrees_15 (s : RegisterMachine)
@@ -36,7 +36,7 @@ private theorem agrees_17 (s : RegisterMachine)
 
 private theorem agrees_18 (s : RegisterMachine)
     (profile : DecodeProfile s) : (ChunkImageDecodeAt aesInstruction Crypto.AES128CTR.RISCV64.decodeChunk Crypto.BlsFp2Sub.riscvInstructions) s 0x18 := by
-  sail_decode32 (0xe49fd0ef#32) in s under profile as aesInstruction
+  sail_decode32 (0xe09fd0ef#32) in s under profile as aesInstruction
     agrees ((fun idx => Crypto.AES128CTR.RISCV64.decodeChunk Crypto.BlsFp2Sub.riscvInstructions[idx]!) 0x18)
 
 private theorem agrees_19 (s : RegisterMachine)
