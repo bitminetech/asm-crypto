@@ -53,10 +53,11 @@ theorem Evaluator.pair (e : Evaluator parent tick ctx l x) (f : Evaluator parent
     (w : Challenge.RISCV64.BlobRun g.ready.invoke.invoke y es) :
     ∃ a b log, Evaluate.RISCV64.BlobRun (e.prepare left h r).eval.invoke.invoke a log ∧
       Evaluate.RISCV64.BlobRun (f.prepare right g w).eval.invoke.invoke b log ∧
+      List.length log ≤ Crypto.Kzg.VerifyBlobKzgProof.RISCV64.Stages.evalLimit ∧
       prepareLog true ctx.profile ctx.base x = prepareLog true ctx.profile ctx.base y := by
-  obtain ⟨a,b,log,one,two,_⟩ := (e.prepare left h r).eval.pair (f.prepare right g w).eval
+  obtain ⟨a,b,log,one,two,limit⟩ := (e.prepare left h r).eval.pair (f.prepare right g w).eval
     e.ambient f.ambient tick e.inside f.inside e.live f.live
-  exact ⟨a,b,log,one.serial,two.serial,prepare_trace e.start f.start⟩
+  exact ⟨a,b,log,one.serial,two.serial,limit,prepare_trace e.start f.start⟩
 
 #print axioms Evaluator.prepare
 #print axioms Evaluator.pair

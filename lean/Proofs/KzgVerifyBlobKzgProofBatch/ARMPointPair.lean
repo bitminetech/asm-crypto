@@ -19,6 +19,8 @@ open Crypto.ARM64.Imported (InstructionObservation)
 
 structure Segment (r : PointRow) (p : Placement) (base : Crypto.Baseline.Address) (s : State)
     (args body : List InstructionObservation) (u : State) : Prop where
+  events : args = log r.proof p base s
+  bounded : body.length ≤ instructionBound
   prefixRun : LinkedExecution (fun _ : Unit => Calls.program p base) s args (launch r.proof p base s)
   callRun : LinkedExecution (imageAt (target base)) (launch r.proof p base s) body u
   result : SerialResult (launch r.proof p base s) u
@@ -38,8 +40,8 @@ theorem Start.pair {s t : State} (v : r.Valid)
   obtain ⟨u,w,body,one,two,bound,x,y⟩ :=
     paired_serial (a.resources v left) (b.resources v right) pub
   rw [← h.trace k stack] at second
-  exact ⟨_,_,u,w,bound,⟨first,one,x,x.returned.trans a.link,x.sp.trans spA⟩,
-    ⟨second,two,y,y.returned.trans b.link,y.sp.trans spB⟩⟩
+  exact ⟨_,_,u,w,bound,⟨rfl,bound,first,one,x,x.returned.trans a.link,x.sp.trans spA⟩,
+    ⟨h.trace k stack,bound,second,two,y,y.returned.trans b.link,y.sp.trans spB⟩⟩
 
 #print axioms Start.pair
 end Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Validate

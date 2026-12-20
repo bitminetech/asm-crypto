@@ -70,7 +70,7 @@ theorem Start.pair (h : Start r p base adx auth s) (k : Start r p base adx right
     (site : BlobVerifierSite (target base) (launch p base s) auth) (other : BlobVerifierSite (target base) (launch p base t) right)
     (stack : s.regs.get .rsp = t.regs.get .rsp)
     (data : inputVector (n := 4096) s.mem r.source.base = inputVector (n := 4096) t.mem r.source.base) :
-    ∃ args body u w,
+    ∃ args body u w, args = fullLog p s ∧
       LinkedReplay (Block.family (Calls.bytes adx p) base) auth s args (launch p base s) ∧
       LinkedReplay (Block.family (Calls.bytes adx p) base) right t args (launch p base t) ∧
       SerialResult (h.enter.2.1.invoke v site) u body ∧ SerialResult (k.enter.2.1.invoke v other) w body := by
@@ -79,7 +79,7 @@ theorem Start.pair (h : Start r p base adx auth s) (k : Start r p base adx right
   obtain ⟨u,w,body,left,right⟩ := h.enter.2.1.pair k.enter.2.1 v site other spEq same
   have second := k.enter.1
   rw [← h.trace k stack] at second
-  exact ⟨_,_,u,w,h.enter.1,second,left,right⟩
+  exact ⟨_,_,u,w,rfl,h.enter.1,second,left,right⟩
 
 #print axioms Start.bytes
 #print axioms Start.answer

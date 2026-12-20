@@ -184,8 +184,11 @@ import Proofs.KzgVerifyBlobKzgProofBatch.ARMTransferCode
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMTransferFront
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMTransferSetup
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMValidation
+import Proofs.KzgVerifyBlobKzgProofBatch.ARMValidationCosts
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMValidationExit
+import Proofs.KzgVerifyBlobKzgProofBatch.ARMValidationLimit
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMValidationPair
+import Proofs.KzgVerifyBlobKzgProofBatch.ARMValidationRowLimit
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMValidationRun
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMValidationSupport
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMWeightArgs
@@ -774,7 +777,18 @@ run_cmd do
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Initialize.Start.slots,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Initialize.Start.finish,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Journey.Support.answer,
-    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Journey.Support.pair]
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Journey.Support.pair,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Validation.pointBound,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Validation.parserBound,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Validation.prepBound,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Validation.gateBound,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Validation.Turn.bound,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Validation.guardSize,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Validation.jumpSize,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Validation.rejectSize,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Validation.Run.bound,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Validation.Run.fromZero,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Validation.bodyBound]
   let allowed := #[``propext, ``Classical.choice, ``Quot.sound]
   for name in names do
     let axioms ← collectAxioms name

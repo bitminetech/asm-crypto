@@ -186,8 +186,11 @@ import Proofs.KzgVerifyBlobKzgProofBatch.RISCVTransferCode
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVTransferFront
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVTransferSetup
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVValidation
+import Proofs.KzgVerifyBlobKzgProofBatch.RISCVValidationCosts
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVValidationExit
+import Proofs.KzgVerifyBlobKzgProofBatch.RISCVValidationLimit
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVValidationPair
+import Proofs.KzgVerifyBlobKzgProofBatch.RISCVValidationRowLimit
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVValidationRun
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVValidationSupport
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVWeightArgs
@@ -796,7 +799,18 @@ run_cmd do
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Initialize.Start.slots,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Initialize.Start.finish,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Journey.Support.answer,
-    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Journey.Support.pair]
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Journey.Support.pair,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Validation.pointBound,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Validation.parserBound,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Validation.prepBound,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Validation.gateBound,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Validation.Turn.bound,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Validation.guardSize,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Validation.jumpSize,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Validation.rejectSize,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Validation.Run.bound,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Validation.Run.fromZero,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Validation.bodyBound]
   let allowed := #[``propext, ``Classical.choice, ``Quot.sound]
   for name in names do
     let axioms ← collectAxioms name

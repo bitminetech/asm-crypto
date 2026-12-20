@@ -35,6 +35,7 @@ structure Stage (r : BlobRow) (p : Placement) (base : BitVec 64) (adx : Bool) (a
   valid : r.Valid
   site : BlobVerifierSite (target base) (launch p base s) auth
   away : (⟨sp s - 8#64,8⟩ : Region).Disjoint r.scratch
+  events : args = fullLog p s
   prepare : LinkedReplay (Block.family (Calls.bytes adx p) base) auth s args (launch p base s)
   parser : SerialResult (start.enter.2.1.invoke valid site) u body
 
@@ -56,8 +57,8 @@ theorem Stage.pair (h : Start r p base adx auth s) (g : Start r p base adx right
     (stack : s.regs.get .rsp = t.regs.get .rsp)
     (data : inputVector (n := 4096) s.mem r.source.base = inputVector (n := 4096) t.mem r.source.base) :
     ∃ args body u w, Stage r p base adx auth s args body u ∧ Stage r p base adx right t args body w := by
-  obtain ⟨args,body,u,w,first,second,left,otherRun⟩ := h.pair g v site other stack data
-  exact ⟨args,body,u,w,⟨h,v,site,ls,first,left⟩,⟨g,v,other,lt,second,otherRun⟩⟩
+  obtain ⟨args,body,u,w,events,first,second,left,otherRun⟩ := h.pair g v site other stack data
+  exact ⟨args,body,u,w,⟨h,v,site,ls,events,first,left⟩,⟨g,v,other,lt,events.trans (h.trace g stack),second,otherRun⟩⟩
 
 structure AfterPoint (r : BlobRow) (p : Placement) (base : BitVec 64) (adx : Bool) (auth : Authority) (keys : Region)
     (s : Cpu) (args : List (Crypto.X86_64.Event)) (body : List (Crypto.X86_64.Event)) (u : Cpu) : Prop where

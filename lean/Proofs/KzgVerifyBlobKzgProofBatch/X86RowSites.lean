@@ -80,13 +80,13 @@ theorem Sites.pair (h : Sites ctx l proofs b c proof s)
   obtain ⟨x,y,es,hash,hash',same⟩ := r.pair w
   let e := h.eval before r hash
   let f := g.eval before' w hash'
-  obtain ⟨out,out',log,eval,eval',same'⟩ := e.pair f before before' r w hash hash'
+  obtain ⟨out,out',log,eval,eval',limit,same'⟩ := e.pair f before before' r w hash hash'
   let left := h.last before r hash e eval
   let right := g.last before' w hash' f eval'
   obtain ⟨last,check,j,k,proofRun,proofRun',three,three'⟩ := left.pair right
-  refine ⟨_,j,k,_,.proofPoint (e.prepare before r hash) eval proofRun left.data,?_,three.trans three'.symm⟩
+  refine ⟨_,j,k,_,.proofPoint (e.prepare before r hash) limit eval proofRun left.data,?_,three.trans three'.symm⟩
   rw [gate,gate',same,same']
-  exact .proofPoint (f.prepare before' w hash') eval' proofRun' right.data
+  exact .proofPoint (f.prepare before' w hash') limit eval' proofRun' right.data
 
 #print axioms Sites.pair
 end Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Validation

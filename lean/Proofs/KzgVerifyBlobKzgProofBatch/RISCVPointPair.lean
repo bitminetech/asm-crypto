@@ -21,6 +21,8 @@ open Crypto.RISCV64.SailPort
 structure Segment (r : PointRow) (p : Placement) (base : Crypto.Baseline.Address) (s : CPU)
     (env : MemorySchedule (scopeAt (target base) (launch r.proof p base s)).protected)
     (m : Machine) (args : List (List Access)) (body : List Event) (f : Machine) (u : CPU) : Prop where
+  events : args = log r.proof s
+  bounded : body.length ≤ instructionBound
   prefixRun : Path p base s args (launch r.proof p base s)
   callRun : CheckedRun (target base) (launch r.proof p base s) env m body f u
   pc : u.pc = link r base
@@ -45,8 +47,8 @@ theorem Start.pair {s t : CPU} {m n : Machine} (v : r.Valid)
     retire_pair (envS := envS) (envT := envT) a.pc b.pc (a.resources v one) (b.resources v two)
       pub boardS boardT stateS stateT
   rw [← h.trace k] at second
-  exact ⟨_,_,f,g,u,w,bound,⟨first,x,x.value.pc.trans a.link,x.value.stack.trans spA⟩,
-    ⟨second,y,y.value.pc.trans b.link,y.value.stack.trans spB⟩⟩
+  exact ⟨_,_,f,g,u,w,bound,⟨rfl,bound,first,x,x.value.pc.trans a.link,x.value.stack.trans spA⟩,
+    ⟨h.trace k,bound,second,y,y.value.pc.trans b.link,y.value.stack.trans spB⟩⟩
 
 #print axioms Start.pair
 end Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Validate

@@ -44,9 +44,10 @@ theorem Evaluator.pair (e : Evaluator ctx l x) (f : Evaluator ctx l y)
     (w : Challenge.ARM64.BlobRun g.ready.invoke.invoke y es) :
     ∃ a b log, Evaluate.ARM64.BlobRun (e.prepare left h r).eval.invoke.invoke a log ∧
       Evaluate.ARM64.BlobRun (f.prepare right g w).eval.invoke.invoke b log ∧
+      List.length log ≤ Crypto.Kzg.VerifyBlobKzgProof.ARM64.Stages.evalLimit ∧
       prepareLog true ctx.profile ctx.base x = prepareLog true ctx.profile ctx.base y := by
-  obtain ⟨a,b,log,one,two,_⟩ := (e.prepare left h r).eval.pair (f.prepare right g w).eval
-  exact ⟨a,b,log,one,two,prepare_trace e.start f.start (e.stack.trans f.stack.symm)⟩
+  obtain ⟨a,b,log,one,two,limit⟩ := (e.prepare left h r).eval.pair (f.prepare right g w).eval
+  exact ⟨a,b,log,one,two,limit,prepare_trace e.start f.start (e.stack.trans f.stack.symm)⟩
 
 #print axioms Evaluator.prepare
 #print axioms Evaluator.pair

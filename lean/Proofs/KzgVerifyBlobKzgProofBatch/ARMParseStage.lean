@@ -29,6 +29,7 @@ structure Stage (r : BlobRow) (p : Placement) (base : BitVec 64) (s : State)
   start : Start r p base s
   valid : r.Valid
   site : BlobVerifierSite (target base) (launch p base s)
+  events : args = log p base s
   prepare : LinkedExecution (fun _ : Unit => Calls.program p base) s args (launch p base s)
   parser : SerialResult (start.enter.2.1.invoke valid site) u body
 
@@ -48,8 +49,8 @@ theorem Stage.pair (h : Start r p base s) (g : Start r p base t) (v : r.Valid)
     (stack : s.sp = t.sp)
     (data : inputVector (n := 4096) s.mem r.source.base = inputVector (n := 4096) t.mem r.source.base) :
     ∃ args body u w, Stage r p base s args body u ∧ Stage r p base t args body w := by
-  obtain ⟨args,body,u,w,first,second,left,otherRun⟩ := h.pair g v site other stack data
-  exact ⟨args,body,u,w,⟨h,v,site,first,left⟩,⟨g,v,other,second,otherRun⟩⟩
+  obtain ⟨args,body,u,w,events,first,second,left,otherRun⟩ := h.pair g v site other stack data
+  exact ⟨args,body,u,w,⟨h,v,site,events,first,left⟩,⟨g,v,other,events.trans (h.trace g stack),second,otherRun⟩⟩
 
 structure AfterPoint (r : BlobRow) (p : Placement) (base : BitVec 64) (keys : Region)
     (s : State) (args : List (Crypto.ARM64.Imported.InstructionObservation)) (body : List (Crypto.ARM64.Imported.InstructionObservation)) (u : State) : Prop where

@@ -19,6 +19,8 @@ open Crypto.X86_64 (Event)
 
 structure Segment (r : PointRow) (p : Placement) (base : Crypto.Baseline.Address) (adx : Bool)
     (auth : Authority) (s : Cpu) (args body : List Event) (u : Cpu) : Prop where
+  events : args = fullLog r.proof p s
+  bounded : body.length ≤ instructionBound adx
   prefixRun : LinkedReplay (PointArgs.family (Calls.bytes adx p) base) auth s args (launch r.proof p base s)
   callRun : LinkedReplay (KzgValidateG1.X86_64.family adx (target base))
     (authority adx (target base) (launch r.proof p base s) auth) (launch r.proof p base s) body u
@@ -39,8 +41,8 @@ theorem Start.pair {s t : Cpu} {adx : Bool} {auth right : Authority} (v : r.Vali
   obtain ⟨body,u,w,lrun,rrun,bound,x,y⟩ :=
     paired_serial (a.resources v one) (b.resources v two) pub
   rw [← h.trace k stack] at second
-  refine ⟨_,_,u,w,bound,⟨first,lrun,x,x.abi.returnPC.trans a.link,?_⟩,
-    ⟨second,rrun,y,y.abi.returnPC.trans b.link,?_⟩⟩
+  refine ⟨_,_,u,w,bound,⟨rfl,bound,first,lrun,x,x.abi.returnPC.trans a.link,?_⟩,
+    ⟨h.trace k stack,bound,second,rrun,y,y.abi.returnPC.trans b.link,?_⟩⟩
   · unfold sp at spA spB ⊢
     rw [x.abi.stack,spA,BitVec.sub_add_cancel]
   · unfold sp at spA spB ⊢

@@ -57,7 +57,7 @@ theorem Start.pair (h : Start r p base s) (k : Start r p base t) (v : r.Valid)
     (site : BlobVerifierSite (target base) (launch p base s)) (other : BlobVerifierSite (target base) (launch p base t))
     (stack : s.sp = t.sp)
     (data : inputVector (n := 4096) s.mem r.source.base = inputVector (n := 4096) t.mem r.source.base) :
-    ∃ args body u w,
+    ∃ args body u w, args = log p base s ∧
       LinkedExecution (fun _ : Unit => Calls.program p base) s args (launch p base s) ∧
       LinkedExecution (fun _ : Unit => Calls.program p base) t args (launch p base t) ∧
       SerialResult (h.enter.2.1.invoke v site) u body ∧ SerialResult (k.enter.2.1.invoke v other) w body := by
@@ -66,7 +66,7 @@ theorem Start.pair (h : Start r p base s) (k : Start r p base t) (v : r.Valid)
   obtain ⟨u,w,body,left,right⟩ := h.enter.2.1.pair k.enter.2.1 v site other spEq same
   have second := k.enter.1
   rw [← h.trace k stack] at second
-  exact ⟨_,_,u,w,h.enter.1,second,left,right⟩
+  exact ⟨_,_,u,w,rfl,h.enter.1,second,left,right⟩
 
 #print axioms Start.bytes
 #print axioms Start.answer

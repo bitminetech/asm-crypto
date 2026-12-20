@@ -69,6 +69,7 @@ inductive Body (img : Challenge.X86_64.Image) (l : Layout) (proofs : Region)
   | proofPoint {decoded parsed hashed t u first point args body logHash logEval last check}
       {hashAuth evaluation : Authority}
       (prep : Prepared img l p base k b c adx auth hashAuth evaluation s decoded parsed hashed first point args body logHash)
+      (evalBound : List.length logEval ≤ Crypto.Kzg.VerifyBlobKzgProof.X86_64.Stages.evalLimit adx)
       (evaluationRun : Evaluate.X86_64.BlobRun prep.eval.invoke.invoke t logEval)
       (run : Validate.Stage (l.row.point proofs true) p base adx auth t last check u)
       (data : (l.row.point proofs true).read (Crypto.X86_64.byteView t.mem) = proof) :
@@ -95,7 +96,7 @@ theorem Body.checked (h : Body img l proofs p base k b c proof adx auth s es u w
     refine ⟨pos,fun eq => False.elim (bad eq),?_⟩
     rw [branch,if_neg bad]
     exact .parse (start.decode read).1 value bad
-  | proofPoint prep evaluationRun run data =>
+  | proofPoint prep _ evaluationRun run data =>
     exact ⟨run.post.1,fun _ => rfl,prep.check evaluationRun run data⟩
 
 theorem Body.status (h : Body img l proofs p base k b c proof adx auth s es u which)
@@ -108,7 +109,7 @@ theorem Body.status (h : Body img l proofs p base k b c proof adx auth s es u wh
     exact raw
   | parse start read run input fail =>
     exact ((run.post input).2.1.result.resolve_left (fun ok => fail ok.1)).1
-  | proofPoint prep evaluationRun run data =>
+  | proofPoint prep _ evaluationRun run data =>
     obtain ⟨value,frame⟩ := run.column data
     have result := (prep.result evaluationRun).finish v value frame
     exact (result.resolve_right (fun ok => bad ok.1)).1
