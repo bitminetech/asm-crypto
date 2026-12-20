@@ -1,4 +1,4 @@
-import Proofs.KzgVerifyBlobKzgProofBatch.RISCVRowSites
+import Proofs.KzgVerifyBlobKzgProofBatch.RISCVValidationStack
 
 set_option autoImplicit false
 set_option maxRecDepth 46000
@@ -12,26 +12,12 @@ open Calculate (RowTrace Body)
 open Reject (Gate Exit next out)
 
 
-structure Resume (ctx : Context) (v : Input) (i : Nat) (u : CPU) : Prop where
-  gate : Gate .proof ctx.profile ctx.base u
-  jump : Back .validate ctx.profile ctx.base i v.blobs.size (next .proof ctx.base u)
-
-inductive Reached (ctx : Context) (v : Input) (w : Buffers) (entry : CPU) : Nat → CPU → Prop where
-  | first : Reached ctx v w entry 0 entry
-  | step {i s row u} (past : Reached ctx v w entry i s)
-      (turn : Turn ctx v w i s row u .proof) (ok : u.reg 10#5 = 0)
-      (resume : Resume ctx v i u) :
-      Reached ctx v w entry (i+1) (backState (next .proof ctx.base u))
-
 structure Support (parent : Crypto.Baseline.BorrowScope) (ticks : Nat → Nat) (ctx : Context) (v : Input) (w : Buffers) (entry : CPU) where
   valid : w.Valid v
-  stack : ∀ {i s}, Reached ctx v w entry i s → s.reg 2#5 = ctx.stack
-  guard : ∀ {i s}, Reached ctx v w entry i s →
-    Guard .validate ctx.profile ctx.base i v.blobs.size s
+  initial : entry.reg 2#5 = ctx.stack
+  first : Guard .validate ctx.profile ctx.base 0 v.blobs.size entry
   sites : ∀ {i s}, Reached ctx v w entry i s → ∀ lt : i < v.blobs.size,
     Sites parent (ticks i) ctx (w.layout v i) w.proofs v.blobs[i] (valid.key lt) (valid.proof lt) (testState s)
-  returned : ∀ {i s row u check}, Reached ctx v w entry i s →
-    Turn ctx v w i s row u check → u.reg 2#5 = ctx.stack
   success : ∀ {i s row u}, Reached ctx v w entry i s →
     Turn ctx v w i s row u .proof → u.reg 10#5 = 0 → Resume ctx v i u
   failure : ∀ {i s row u check}, Reached ctx v w entry i s →
@@ -39,6 +25,16 @@ structure Support (parent : Crypto.Baseline.BorrowScope) (ticks : Nat → Nat) (
 
 variable {ctx : Context} {v : Input} {w : Buffers} {i : Nat} {entry other s t u z : CPU}
     {parent : Crypto.Baseline.BorrowScope} {ticks : Nat → Nat}
+
+theorem Support.stack (h : Support parent ticks ctx v w entry) (past : Reached ctx v w entry i s) :
+    s.reg 2#5 = ctx.stack := past.stack h.initial
+
+theorem Support.guard (h : Support parent ticks ctx v w entry) (past : Reached ctx v w entry i s) :
+    Guard .validate ctx.profile ctx.base i v.blobs.size s := past.guard h.first
+
+theorem Support.returned (h : Support parent ticks ctx v w entry) {row check} (past : Reached ctx v w entry i s)
+    (turn : Turn ctx v w i s row u check) : u.reg 2#5 = ctx.stack :=
+  turn.stack (h.stack past)
 
 theorem guard_same (a : Guard .validate ctx.profile ctx.base i v.blobs.size s) (b : Guard .validate ctx.profile ctx.base i v.blobs.size t)
     (stack : s.reg 2#5 = t.reg 2#5) : guardLog s = guardLog t := by
@@ -59,6 +55,9 @@ theorem Support.progress (h : Support parent ticks ctx v w entry) (g : Support p
   obtain ⟨row,u,z,check,one,two,same⟩ := (h.sites left lt).pair (g.sites right lt)
   exact ⟨row,u,z,check,⟨h.valid,lt,h.guard left,one⟩,⟨g.valid,lt,g.guard right,two⟩,same⟩
 
+#print axioms Support.stack
+#print axioms Support.guard
+#print axioms Support.returned
 #print axioms guard_same
 #print axioms jump_same
 #print axioms Support.progress

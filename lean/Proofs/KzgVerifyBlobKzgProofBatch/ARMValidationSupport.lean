@@ -1,4 +1,4 @@
-import Proofs.KzgVerifyBlobKzgProofBatch.ARMRowSites
+import Proofs.KzgVerifyBlobKzgProofBatch.ARMValidationStack
 
 set_option autoImplicit false
 set_option maxRecDepth 46000
@@ -12,26 +12,12 @@ open Calculate (RowTrace Body)
 open Reject (Gate Exit next out)
 
 
-structure Resume (ctx : Context) (v : Input) (i : Nat) (u : State) : Prop where
-  gate : Gate .proof ctx.profile ctx.base u
-  jump : Back .validate ctx.profile ctx.base i v.blobs.size (next .proof ctx.base u)
-
-inductive Reached (ctx : Context) (v : Input) (w : Buffers) (entry : State) : Nat → State → Prop where
-  | first : Reached ctx v w entry 0 entry
-  | step {i s row u} (past : Reached ctx v w entry i s)
-      (turn : Turn ctx v w i s row u .proof) (ok : u.readReg64 .x0 = 0)
-      (resume : Resume ctx v i u) :
-      Reached ctx v w entry (i+1) (backState (next .proof ctx.base u))
-
 structure Support (link : Address) (ctx : Context) (v : Input) (w : Buffers) (entry : State) where
   valid : w.Valid v
-  stack : ∀ {i s}, Reached ctx v w entry i s → s.sp = ctx.stack
-  guard : ∀ {i s}, Reached ctx v w entry i s →
-    Guard .validate ctx.profile ctx.base i v.blobs.size s
+  initial : entry.sp = ctx.stack
+  first : Guard .validate ctx.profile ctx.base 0 v.blobs.size entry
   sites : ∀ {i s}, Reached ctx v w entry i s → ∀ lt : i < v.blobs.size,
     Sites ctx (w.layout v i) w.proofs v.blobs[i] (valid.key lt) (valid.proof lt) (testState s)
-  returned : ∀ {i s row u check}, Reached ctx v w entry i s →
-    Turn ctx v w i s row u check → u.sp = ctx.stack
   success : ∀ {i s row u}, Reached ctx v w entry i s →
     Turn ctx v w i s row u .proof → u.readReg64 .x0 = 0 → Resume ctx v i u
   failure : ∀ {i s row u check}, Reached ctx v w entry i s →
@@ -42,6 +28,16 @@ structure Support (link : Address) (ctx : Context) (v : Input) (w : Buffers) (en
 
 variable {ctx : Context} {v : Input} {w : Buffers} {i : Nat} {entry other s t u z : State}
     {link : Address}
+
+theorem Support.stack (h : Support link ctx v w entry) (past : Reached ctx v w entry i s) :
+    s.sp = ctx.stack := past.stack h.initial
+
+theorem Support.guard (h : Support link ctx v w entry) (past : Reached ctx v w entry i s) :
+    Guard .validate ctx.profile ctx.base i v.blobs.size s := past.guard h.first
+
+theorem Support.returned (h : Support link ctx v w entry) {row check} (past : Reached ctx v w entry i s)
+    (turn : Turn ctx v w i s row u check) : u.sp = ctx.stack :=
+  turn.stack (h.stack past)
 
 theorem guard_same (a : Guard .validate ctx.profile ctx.base i v.blobs.size s) (b : Guard .validate ctx.profile ctx.base i v.blobs.size t)
     (stack : s.sp = t.sp) : guardLog s = guardLog t := by
@@ -64,6 +60,9 @@ theorem Support.progress (h : Support link ctx v w entry) (g : Support link ctx 
   obtain ⟨row,u,z,check,one,two,same⟩ := (h.sites left lt).pair (g.sites right lt)
   exact ⟨row,u,z,check,⟨h.valid,lt,h.guard left,one⟩,⟨g.valid,lt,g.guard right,two⟩,same⟩
 
+#print axioms Support.stack
+#print axioms Support.guard
+#print axioms Support.returned
 #print axioms guard_same
 #print axioms jump_same
 #print axioms Support.progress
