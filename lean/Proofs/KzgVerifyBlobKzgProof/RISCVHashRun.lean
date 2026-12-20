@@ -40,8 +40,8 @@ theorem CalcLaunch.hash_run (p : Plan img l v base sc a) (q : Plan img l v base 
   have left := p.hash h
   have right := q.hash g
   obtain ⟨u,z,e,r,w⟩ := hash_pair p.entry h left q.entry g right same
-  obtain ⟨x,a1,eq1,f1⟩ := r.lift s rfl
-  obtain ⟨y,a2,eq2,f2⟩ := w.lift t rfl
+  obtain ⟨x,a1,eq1,f1⟩ := r.lift (p.geometry h) s rfl
+  obtain ⟨y,a2,eq2,f2⟩ := w.lift (q.geometry g) t rfl
   subst u z
   exact ⟨e,x,y,r.bound,.pass a1,.pass a2,
     hash_back p.entry h left r a1 f1,hash_back q.entry g right w a2 f2⟩

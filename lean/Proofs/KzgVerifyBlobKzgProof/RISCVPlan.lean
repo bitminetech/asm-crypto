@@ -42,6 +42,8 @@ structure Plan (img : Crypto.Kzg.Challenge.RISCV64.Image) (l : Layout) (v : Inpu
     Crypto.Kzg.BlobToPoly.RISCV64.BlobVerifierSite (base + BitVec.ofInt 64 (Wrapper.delta .parse)) s
   hash : ∀ {s}, CalcLaunch l v base a s .challenge →
     Crypto.Kzg.Challenge.RISCV64.BlobVerifierSite img (base + BitVec.ofInt 64 (Wrapper.Follow.delta .challenge)) (hashView img base s)
+  geometry : ∀ {s} (h : CalcLaunch l v base a s .challenge),
+    (hashCall decoder.rights.entry h (hash h)).Placement
   evaluate : ∀ {s}, CalcLaunch l v base a s .evaluate →
     ∃ machine, Crypto.Kzg.Evaluate.RISCV64.BlobEvalSite (base + BitVec.ofInt 64 (Wrapper.Follow.delta .evaluate)) s machine
 
