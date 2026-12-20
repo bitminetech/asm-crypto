@@ -34004,6 +34004,397 @@
       "crypto_bls_fast_verify"
     ]
   },
+  "bls_fast_aggregate_verify_cached_equal": {
+    "proof_id": "equal",
+    "targets": {
+      "linux-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_bls_fast_aggregate_verify_cached"
+        ],
+        "statement_modules": {
+          "crypto_bls_fast_aggregate_verify_cached": "lean/Proofs/BlsFastAggregateVerifyCached/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_fast_aggregate_verify_cached": "Crypto.BlsFastAggregateVerifyCached.ARM64.bls_fast_aggregate_verify_cached.equal"
+        },
+        "stack_bytes": 4352,
+        "step_bound": "prefix_steps + index_count * round_steps + (parser_steps + (group_steps + (negate_steps + (hash_launch_steps + (hash_entry_steps + worker_steps + hash_suffix_steps + hash_exit_steps) + hash_branch_steps + pairing_steps))) + exit_steps + tail_steps)",
+        "parser_steps": 704636,
+        "group_steps": 10379054,
+        "negate_steps": 111,
+        "hash_launch_steps": 6,
+        "hash_entry_steps": 23,
+        "hash_suffix_steps": 227377351,
+        "hash_exit_steps": 7,
+        "hash_branch_steps": 2,
+        "pairing_steps": 66509387,
+        "exit_steps": 8,
+        "prefix_steps": 46,
+        "round_steps": 8569229,
+        "tail_steps": 57,
+        "short_steps": 36
+      },
+      "linux-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_bls_fast_aggregate_verify_cached"
+        ],
+        "statement_modules": {
+          "crypto_bls_fast_aggregate_verify_cached": "lean/Proofs/BlsFastAggregateVerifyCached/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_bls_fast_aggregate_verify_cached": "Crypto.BlsFastAggregateVerifyCached.X86_64.bls_fast_aggregate_verify_cached.equal"
+        },
+        "stack_bytes": 4160,
+        "step_bound": "prefix_steps + index_count * round_steps + (parser_steps + (group_steps + (negate_steps + (hash_launch_steps + (hash_entry_steps + worker_steps + hash_suffix_steps + hash_exit_steps) + hash_branch_steps + pairing_steps))) + exit_steps + tail_steps)",
+        "parser_steps": 1595626,
+        "group_steps": 15888943,
+        "negate_steps": 285,
+        "hash_launch_steps": 6,
+        "hash_entry_steps": 21,
+        "hash_suffix_steps": 360595591,
+        "hash_exit_steps": 8,
+        "hash_branch_steps": 2,
+        "pairing_steps": 108803932,
+        "exit_steps": 8,
+        "prefix_steps": 67,
+        "round_steps": 11704889,
+        "tail_steps": 57,
+        "short_steps": 36
+      },
+      "linux-riscv64": {
+        "abi": "RV64GC LP64D",
+        "entries": [
+          "crypto_bls_fast_aggregate_verify_cached"
+        ],
+        "statement_modules": {
+          "crypto_bls_fast_aggregate_verify_cached": "lean/Proofs/BlsFastAggregateVerifyCached/RISCVEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_fast_aggregate_verify_cached": "Crypto.BlsFastAggregateVerifyCached.RISCV64.bls_fast_aggregate_verify_cached.equal"
+        },
+        "compressed_return_fetch_suffix_hex": "0100",
+        "stack_bytes": 4480,
+        "step_bound": "prefix_steps + index_count * round_steps + (parser_steps + (group_steps + (negate_steps + (hash_launch_steps + (hash_entry_steps + worker_steps + hash_suffix_steps + hash_exit_steps) + hash_branch_steps + pairing_steps))) + exit_steps + tail_steps)",
+        "parser_steps": 3224960,
+        "group_steps": 23863011,
+        "negate_steps": 362,
+        "hash_launch_steps": 7,
+        "hash_entry_steps": 31,
+        "hash_suffix_steps": 521987561,
+        "hash_exit_steps": 15,
+        "hash_branch_steps": 2,
+        "pairing_steps": 164432722,
+        "exit_steps": 15,
+        "prefix_steps": 138,
+        "round_steps": 16664925,
+        "tail_steps": 57,
+        "short_steps": 36
+      },
+      "windows-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_bls_fast_aggregate_verify_cached"
+        ],
+        "statement_modules": {
+          "crypto_bls_fast_aggregate_verify_cached": "lean/Proofs/BlsFastAggregateVerifyCached/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_fast_aggregate_verify_cached": "Crypto.BlsFastAggregateVerifyCached.ARM64.bls_fast_aggregate_verify_cached.equal"
+        },
+        "stack_bytes": 4352,
+        "step_bound": "prefix_steps + index_count * round_steps + (parser_steps + (group_steps + (negate_steps + (hash_launch_steps + (hash_entry_steps + worker_steps + hash_suffix_steps + hash_exit_steps) + hash_branch_steps + pairing_steps))) + exit_steps + tail_steps)",
+        "parser_steps": 704636,
+        "group_steps": 10379054,
+        "negate_steps": 111,
+        "hash_launch_steps": 6,
+        "hash_entry_steps": 23,
+        "hash_suffix_steps": 227377351,
+        "hash_exit_steps": 7,
+        "hash_branch_steps": 2,
+        "pairing_steps": 66509387,
+        "exit_steps": 8,
+        "prefix_steps": 46,
+        "round_steps": 8569229,
+        "tail_steps": 57,
+        "short_steps": 36
+      },
+      "windows-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_bls_fast_aggregate_verify_cached"
+        ],
+        "statement_modules": {
+          "crypto_bls_fast_aggregate_verify_cached": "lean/Proofs/BlsFastAggregateVerifyCached/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_bls_fast_aggregate_verify_cached": "Crypto.BlsFastAggregateVerifyCached.X86_64.bls_fast_aggregate_verify_cached.equal"
+        },
+        "stack_bytes": 4160,
+        "step_bound": "prefix_steps + index_count * round_steps + (parser_steps + (group_steps + (negate_steps + (hash_launch_steps + (hash_entry_steps + worker_steps + hash_suffix_steps + hash_exit_steps) + hash_branch_steps + pairing_steps))) + exit_steps + tail_steps)",
+        "parser_steps": 1595626,
+        "group_steps": 15888943,
+        "negate_steps": 285,
+        "hash_launch_steps": 6,
+        "hash_entry_steps": 21,
+        "hash_suffix_steps": 360595591,
+        "hash_exit_steps": 8,
+        "hash_branch_steps": 2,
+        "pairing_steps": 108803932,
+        "exit_steps": 8,
+        "prefix_steps": 67,
+        "round_steps": 11704889,
+        "tail_steps": 57,
+        "short_steps": 36
+      },
+      "macos-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_bls_fast_aggregate_verify_cached"
+        ],
+        "statement_modules": {
+          "crypto_bls_fast_aggregate_verify_cached": "lean/Proofs/BlsFastAggregateVerifyCached/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_fast_aggregate_verify_cached": "Crypto.BlsFastAggregateVerifyCached.ARM64.bls_fast_aggregate_verify_cached.equal"
+        },
+        "stack_bytes": 4352,
+        "step_bound": "prefix_steps + index_count * round_steps + (parser_steps + (group_steps + (negate_steps + (hash_launch_steps + (hash_entry_steps + worker_steps + hash_suffix_steps + hash_exit_steps) + hash_branch_steps + pairing_steps))) + exit_steps + tail_steps)",
+        "parser_steps": 704636,
+        "group_steps": 10379054,
+        "negate_steps": 111,
+        "hash_launch_steps": 6,
+        "hash_entry_steps": 23,
+        "hash_suffix_steps": 227377351,
+        "hash_exit_steps": 7,
+        "hash_branch_steps": 2,
+        "pairing_steps": 66509387,
+        "exit_steps": 8,
+        "prefix_steps": 46,
+        "round_steps": 8569229,
+        "tail_steps": 57,
+        "short_steps": 36
+      },
+      "macos-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_bls_fast_aggregate_verify_cached"
+        ],
+        "statement_modules": {
+          "crypto_bls_fast_aggregate_verify_cached": "lean/Proofs/BlsFastAggregateVerifyCached/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_bls_fast_aggregate_verify_cached": "Crypto.BlsFastAggregateVerifyCached.X86_64.bls_fast_aggregate_verify_cached.equal"
+        },
+        "stack_bytes": 4160,
+        "step_bound": "prefix_steps + index_count * round_steps + (parser_steps + (group_steps + (negate_steps + (hash_launch_steps + (hash_entry_steps + worker_steps + hash_suffix_steps + hash_exit_steps) + hash_branch_steps + pairing_steps))) + exit_steps + tail_steps)",
+        "parser_steps": 1595626,
+        "group_steps": 15888943,
+        "negate_steps": 285,
+        "hash_launch_steps": 6,
+        "hash_entry_steps": 21,
+        "hash_suffix_steps": 360595591,
+        "hash_exit_steps": 8,
+        "hash_branch_steps": 2,
+        "pairing_steps": 108803932,
+        "exit_steps": 8,
+        "prefix_steps": 67,
+        "round_steps": 11704889,
+        "tail_steps": 57,
+        "short_steps": 36
+      },
+      "linux-arm64-sha": {
+        "abi": "AAPCS64 accelerated",
+        "entries": [
+          "crypto_bls_fast_aggregate_verify_cached"
+        ],
+        "statement_modules": {
+          "crypto_bls_fast_aggregate_verify_cached": "lean/Proofs/BlsFastAggregateVerifyCached/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_fast_aggregate_verify_cached": "Crypto.BlsFastAggregateVerifyCached.ARM64.bls_fast_aggregate_verify_cached.equal"
+        },
+        "stack_bytes": 4352,
+        "step_bound": "prefix_steps + index_count * round_steps + (parser_steps + (group_steps + (negate_steps + (hash_launch_steps + (hash_entry_steps + worker_steps + hash_suffix_steps + hash_exit_steps) + hash_branch_steps + pairing_steps))) + exit_steps + tail_steps)",
+        "parser_steps": 704636,
+        "group_steps": 10379054,
+        "negate_steps": 111,
+        "hash_launch_steps": 6,
+        "hash_entry_steps": 23,
+        "hash_suffix_steps": 227377351,
+        "hash_exit_steps": 7,
+        "hash_branch_steps": 2,
+        "pairing_steps": 66509387,
+        "exit_steps": 8,
+        "prefix_steps": 46,
+        "round_steps": 8569229,
+        "tail_steps": 57,
+        "short_steps": 36
+      },
+      "linux-x86_64-sha": {
+        "abi": "System V AMD64 accelerated",
+        "entries": [
+          "crypto_bls_fast_aggregate_verify_cached"
+        ],
+        "statement_modules": {
+          "crypto_bls_fast_aggregate_verify_cached": "lean/Proofs/BlsFastAggregateVerifyCached/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_bls_fast_aggregate_verify_cached": "Crypto.BlsFastAggregateVerifyCached.X86_64.ADX.bls_fast_aggregate_verify_cached.equal"
+        },
+        "stack_bytes": 4160,
+        "step_bound": "prefix_steps + index_count * round_steps + (parser_steps + (group_steps + (negate_steps + (hash_launch_steps + (hash_entry_steps + worker_steps + hash_suffix_steps + hash_exit_steps) + hash_branch_steps + pairing_steps))) + exit_steps + tail_steps)",
+        "parser_steps": 1594072,
+        "group_steps": 11595685,
+        "negate_steps": 285,
+        "hash_launch_steps": 6,
+        "hash_entry_steps": 21,
+        "hash_suffix_steps": 274208731,
+        "hash_exit_steps": 8,
+        "hash_branch_steps": 2,
+        "pairing_steps": 79116982,
+        "exit_steps": 8,
+        "prefix_steps": 67,
+        "round_steps": 8278763,
+        "tail_steps": 57,
+        "short_steps": 36
+      },
+      "windows-arm64-sha": {
+        "abi": "AAPCS64 accelerated",
+        "entries": [
+          "crypto_bls_fast_aggregate_verify_cached"
+        ],
+        "statement_modules": {
+          "crypto_bls_fast_aggregate_verify_cached": "lean/Proofs/BlsFastAggregateVerifyCached/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_fast_aggregate_verify_cached": "Crypto.BlsFastAggregateVerifyCached.ARM64.bls_fast_aggregate_verify_cached.equal"
+        },
+        "stack_bytes": 4352,
+        "step_bound": "prefix_steps + index_count * round_steps + (parser_steps + (group_steps + (negate_steps + (hash_launch_steps + (hash_entry_steps + worker_steps + hash_suffix_steps + hash_exit_steps) + hash_branch_steps + pairing_steps))) + exit_steps + tail_steps)",
+        "parser_steps": 704636,
+        "group_steps": 10379054,
+        "negate_steps": 111,
+        "hash_launch_steps": 6,
+        "hash_entry_steps": 23,
+        "hash_suffix_steps": 227377351,
+        "hash_exit_steps": 7,
+        "hash_branch_steps": 2,
+        "pairing_steps": 66509387,
+        "exit_steps": 8,
+        "prefix_steps": 46,
+        "round_steps": 8569229,
+        "tail_steps": 57,
+        "short_steps": 36
+      },
+      "windows-x86_64-sha": {
+        "abi": "System V AMD64 accelerated",
+        "entries": [
+          "crypto_bls_fast_aggregate_verify_cached"
+        ],
+        "statement_modules": {
+          "crypto_bls_fast_aggregate_verify_cached": "lean/Proofs/BlsFastAggregateVerifyCached/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_bls_fast_aggregate_verify_cached": "Crypto.BlsFastAggregateVerifyCached.X86_64.ADX.bls_fast_aggregate_verify_cached.equal"
+        },
+        "stack_bytes": 4160,
+        "step_bound": "prefix_steps + index_count * round_steps + (parser_steps + (group_steps + (negate_steps + (hash_launch_steps + (hash_entry_steps + worker_steps + hash_suffix_steps + hash_exit_steps) + hash_branch_steps + pairing_steps))) + exit_steps + tail_steps)",
+        "parser_steps": 1594072,
+        "group_steps": 11595685,
+        "negate_steps": 285,
+        "hash_launch_steps": 6,
+        "hash_entry_steps": 21,
+        "hash_suffix_steps": 274208731,
+        "hash_exit_steps": 8,
+        "hash_branch_steps": 2,
+        "pairing_steps": 79116982,
+        "exit_steps": 8,
+        "prefix_steps": 67,
+        "round_steps": 8278763,
+        "tail_steps": 57,
+        "short_steps": 36
+      },
+      "macos-arm64-sha": {
+        "abi": "AAPCS64 accelerated",
+        "entries": [
+          "crypto_bls_fast_aggregate_verify_cached"
+        ],
+        "statement_modules": {
+          "crypto_bls_fast_aggregate_verify_cached": "lean/Proofs/BlsFastAggregateVerifyCached/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_fast_aggregate_verify_cached": "Crypto.BlsFastAggregateVerifyCached.ARM64.bls_fast_aggregate_verify_cached.equal"
+        },
+        "stack_bytes": 4352,
+        "step_bound": "prefix_steps + index_count * round_steps + (parser_steps + (group_steps + (negate_steps + (hash_launch_steps + (hash_entry_steps + worker_steps + hash_suffix_steps + hash_exit_steps) + hash_branch_steps + pairing_steps))) + exit_steps + tail_steps)",
+        "parser_steps": 704636,
+        "group_steps": 10379054,
+        "negate_steps": 111,
+        "hash_launch_steps": 6,
+        "hash_entry_steps": 23,
+        "hash_suffix_steps": 227377351,
+        "hash_exit_steps": 7,
+        "hash_branch_steps": 2,
+        "pairing_steps": 66509387,
+        "exit_steps": 8,
+        "prefix_steps": 46,
+        "round_steps": 8569229,
+        "tail_steps": 57,
+        "short_steps": 36
+      },
+      "macos-x86_64-sha": {
+        "abi": "System V AMD64 accelerated",
+        "entries": [
+          "crypto_bls_fast_aggregate_verify_cached"
+        ],
+        "statement_modules": {
+          "crypto_bls_fast_aggregate_verify_cached": "lean/Proofs/BlsFastAggregateVerifyCached/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_bls_fast_aggregate_verify_cached": "Crypto.BlsFastAggregateVerifyCached.X86_64.ADX.bls_fast_aggregate_verify_cached.equal"
+        },
+        "stack_bytes": 4160,
+        "step_bound": "prefix_steps + index_count * round_steps + (parser_steps + (group_steps + (negate_steps + (hash_launch_steps + (hash_entry_steps + worker_steps + hash_suffix_steps + hash_exit_steps) + hash_branch_steps + pairing_steps))) + exit_steps + tail_steps)",
+        "parser_steps": 1594072,
+        "group_steps": 11595685,
+        "negate_steps": 285,
+        "hash_launch_steps": 6,
+        "hash_entry_steps": 21,
+        "hash_suffix_steps": 274208731,
+        "hash_exit_steps": 8,
+        "hash_branch_steps": 2,
+        "pairing_steps": 79116982,
+        "exit_steps": 8,
+        "prefix_steps": 67,
+        "round_steps": 8278763,
+        "tail_steps": 57,
+        "short_steps": 36
+      }
+    },
+    "expected_statement": "tests/runner/lean/ExpectedBlsFastAggregateVerifyCachedStandard.lean",
+    "reference": {
+      "adapter": "lean/Reference/BlsFastAggregateVerifyCached.lean",
+      "upstream_entry": "EthLib.Cryptography.Bls.Signatures.fastAggregateVerify",
+      "upstream_file": "EthLib/Cryptography/Bls/Signatures.lean",
+      "ethlib_commit": "784bccaf1632af158cbe8fd7c056137cfd6c47b8"
+    },
+    "architecture_standard": {
+      "commit": "0db3e07f58a9ba89c5b6a46925b179de265ee7e8",
+      "sections": [
+        6,
+        8,
+        10
+      ]
+    },
+    "runtime_binding": "The caller supplies a well-formed index list and key cache, a key for each selected in-range index, a ByteList in the SHA-256 XMD length domain, a signature and an accurate scratch extent. Cache entries start empty or are maintained by the checked cache writers. Keys, indices, the cache header, the message and the signature are shared. Misses require exclusive cache entry access. Fully warm entries can be shared. Scratch, output and stack are exclusive. The x86 return slot and seventh argument are readable. The loader supplies linked code, constants, permissions, target features and the RISC-V scalar Sail board with a two-byte fetch suffix. ARM64 preserves FPCR. The trace bound uses index_count from the list header and worker_steps from the XMD plan.",
+    "callees": [
+      "crypto_bls_key_validate_point",
+      "crypto_bls_g1_add_affine",
+      "crypto_bls_core_verify_point"
+    ]
+  },
   "bls_fast_aggregate_verify_equal": {
     "proof_id": "equal",
     "targets": {

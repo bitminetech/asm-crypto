@@ -659,6 +659,12 @@ RECIPES = {
         "tests/runner/lean/BlsEthFastAggregateVerifyVectors.lean",
         "tests/runner/lean/CheckBlsEthFastAggregateVerify.lean",
     ),
+    "bls-fast-aggregate-verify-cached": (
+        "Proofs.BlsFastAggregateVerifyCachedEqual",
+        "tests/runner/lean/ExpectedBlsFastAggregateVerifyCachedStandard.lean",
+        "tests/runner/lean/BlsFastAggregateVerifyCachedVectors.lean",
+        "tests/runner/lean/CheckBlsFastAggregateVerifyCached.lean",
+    ),
     "bls-fast-aggregate-verify": (
         "Proofs.BlsFastAggregateVerifyEqual",
         "tests/runner/lean/ExpectedBlsFastAggregateVerifyStandard.lean",

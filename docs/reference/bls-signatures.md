@@ -626,6 +626,15 @@ crypto_bls_fast_aggregate_verify_cached(keys, indices, cache, message, signature
 - Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
 - Argument order: `keys`, `indices`, `cache`, `message`, `signature`, `scratch`, `valid`.
 
+### Reference
+
+[Lean reference](../../lean/Reference/BlsFastAggregateVerifyCached.lean) selects the indexed keys in order, including duplicates, and calls EthLib `Signatures.fastAggregateVerify`. An out-of-range index gives a false verdict. The reference also specifies the cache update through the first rejected key.
+
+### Proofs
+
+- [`equal` expected statement](../../tests/runner/lean/ExpectedBlsFastAggregateVerifyCachedStandard.lean) for [ARM64](../../lean/Proofs/BlsFastAggregateVerifyCached/ARMEqual.lean), [x86-64](../../lean/Proofs/BlsFastAggregateVerifyCached/X86Equal.lean) and [RISC-V](../../lean/Proofs/BlsFastAggregateVerifyCached/RISCVEqual.lean). The proofs cover the scratch check, indexed traversal, cache hits and misses, rejection, the final verdict, and the linked calls to `crypto_bls_key_validate_point`, `crypto_bls_g1_add_affine` and `crypto_bls_core_verify_point`.
+- The caller establishes the layout, cache history and access rules above. Paired executions agree on the selected keys, cache status-zero and hit decisions, message and signature. The loader establishes code and constant placement, CPU features and permissions. RISC-V uses the scalar Sail board and requires two executable bytes following the compressed return.
+
 ## Function `crypto_bls_key_cache_fill`
 
 Writes the entries of a range of indices of a cache of checked keys, as `crypto_bls_fast_aggregate_verify_cached` writes them.
