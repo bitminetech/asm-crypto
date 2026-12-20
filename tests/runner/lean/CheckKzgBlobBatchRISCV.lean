@@ -3,6 +3,7 @@ import Proofs.KzgVerifyBlobKzgProofBatch.RISCVAdditionPair
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVAdditionSite
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVCalcArgs
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVCalcCall
+import Proofs.KzgVerifyBlobKzgProofBatch.RISCVCalcEffect
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVCalcEnter
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVCalcJoin
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVCalcOps
@@ -63,6 +64,7 @@ import Proofs.KzgVerifyBlobKzgProofBatch.RISCVEntranceStep
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVEntranceTrace
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVEvalPair
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVEvalStage
+import Proofs.KzgVerifyBlobKzgProofBatch.RISCVEvaluationEffect
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVFailurePath
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVGate
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVGeneratorCopy
@@ -136,6 +138,7 @@ import Proofs.KzgVerifyBlobKzgProofBatch.RISCVPairGrant
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVPairRun
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVParseArgs
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVParseCall
+import Proofs.KzgVerifyBlobKzgProofBatch.RISCVParseEffect
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVParseEnter
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVParsePair
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVParseSite
@@ -146,6 +149,7 @@ import Proofs.KzgVerifyBlobKzgProofBatch.RISCVPlaced
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVPointAccess
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVPointArgs
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVPointCall
+import Proofs.KzgVerifyBlobKzgProofBatch.RISCVPointEffect
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVPointEnter
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVPointFront
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVPointPair
@@ -175,6 +179,7 @@ import Proofs.KzgVerifyBlobKzgProofBatch.RISCVReject
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVRejectTrace
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVReplay
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVRowBody
+import Proofs.KzgVerifyBlobKzgProofBatch.RISCVRowEffect
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVRowMiddle
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVRowPrefix
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVRowSites
@@ -201,6 +206,7 @@ import Proofs.KzgVerifyBlobKzgProofBatch.RISCVTransferFront
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVTransferSetup
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVValidation
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVValidationCosts
+import Proofs.KzgVerifyBlobKzgProofBatch.RISCVValidationEffect
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVValidationExit
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVValidationLimit
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVValidationPair
@@ -895,7 +901,21 @@ run_cmd do
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Initialize.Setup.pointFrame,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Initialize.Setup.parseFrame,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Initialize.Setup.hashFrame,
-    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Initialize.Setup.evalFrame]
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Initialize.Setup.evalFrame,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Hash.Site.effect,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Evaluation.Site.effect,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Calculate.Start.effect,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Calculate.Prepared.effect,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Calculate.Prepared.returnStack,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Parse.Stage.outside,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Parse.Stage.effect,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Validate.Stage.outside,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Validate.Stage.effect,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Validation.afterParse,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Validation.bodyEffect,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Validation.Turn.effect,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Validation.jumpEffect,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Validation.Run.effect]
   let allowed := #[``propext, ``Classical.choice, ``Quot.sound]
   for name in names do
     let axioms ← collectAxioms name

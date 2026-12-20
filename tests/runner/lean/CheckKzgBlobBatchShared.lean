@@ -2,8 +2,11 @@ import Proofs.KzgVerifyBlobKzgProofBatch.Addition
 import Proofs.KzgVerifyBlobKzgProofBatch.BlobRow
 import Proofs.KzgVerifyBlobKzgProofBatch.CallerChildren
 import Proofs.KzgVerifyBlobKzgProofBatch.CallerData
+import Proofs.KzgVerifyBlobKzgProofBatch.CallerEffect
 import Proofs.KzgVerifyBlobKzgProofBatch.CallerFrame
 import Proofs.KzgVerifyBlobKzgProofBatch.CallerLayout
+import Proofs.KzgVerifyBlobKzgProofBatch.CallerUnpublished
+import Proofs.KzgVerifyBlobKzgProofBatch.CallerWork
 import Proofs.KzgVerifyBlobKzgProofBatch.Columns
 import Proofs.KzgVerifyBlobKzgProofBatch.Coordinates
 import Proofs.KzgVerifyBlobKzgProofBatch.DifferenceLayout
@@ -386,7 +389,24 @@ run_cmd do
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.Caller.Space.link,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.Caller.Space.linkScratch,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.Caller.Space.linkInput,
-    ``Crypto.Kzg.VerifyBlobKzgProofBatch.Caller.Space.hash]
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.Caller.Space.hash,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.Caller.Effect.refl,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.Caller.Effect.trans,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.Caller.Effect.keep,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.Caller.Effect.inputs,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.Caller.Effect.rollback,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.Caller.Effect.locals,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.Caller.Space.effect,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.Caller.Space.slot,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.Caller.Unpublished.refl,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.Caller.Unpublished.trans,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.Caller.Unpublished.inputs,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.Caller.Unpublished.rollback,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.Caller.Effect.unpublished,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.Caller.Space.localWrite,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.Caller.tempOutside,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.Caller.usableIn,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.Caller.Space.work]
   let allowed := #[``propext, ``Classical.choice, ``Quot.sound]
   for name in names do
     let axioms ← collectAxioms name
