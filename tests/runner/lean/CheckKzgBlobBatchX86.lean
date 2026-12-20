@@ -1,5 +1,14 @@
+import Proofs.KzgVerifyBlobKzgProofBatch.X86CalcArgs
+import Proofs.KzgVerifyBlobKzgProofBatch.X86CalcCall
+import Proofs.KzgVerifyBlobKzgProofBatch.X86CalcEnter
+import Proofs.KzgVerifyBlobKzgProofBatch.X86CalcOps
+import Proofs.KzgVerifyBlobKzgProofBatch.X86CalcTrace
+import Proofs.KzgVerifyBlobKzgProofBatch.X86Continue
 import Proofs.KzgVerifyBlobKzgProofBatch.X86Dispatch
+import Proofs.KzgVerifyBlobKzgProofBatch.X86EvalPair
 import Proofs.KzgVerifyBlobKzgProofBatch.X86FailurePath
+import Proofs.KzgVerifyBlobKzgProofBatch.X86HashCall
+import Proofs.KzgVerifyBlobKzgProofBatch.X86HashPair
 import Proofs.KzgVerifyBlobKzgProofBatch.X86Loops
 import Proofs.KzgVerifyBlobKzgProofBatch.X86ParseArgs
 import Proofs.KzgVerifyBlobKzgProofBatch.X86ParseCall
@@ -23,10 +32,29 @@ import Lean.Util.CollectAxioms
 open Lean Elab Command in
 run_cmd do
   let names := #[
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Calculate.effect,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Calculate.run,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Calculate.Frame.buffer,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Calculate.challenge,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Calculate.evaluate,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Calculate.linked,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Calculate.events,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Calculate.same_trace,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Reject.passed,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Calls.all_sites,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Calls.call_effect,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Calls.call_replay,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Evaluation.Site.resources,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Evaluation.Site.point,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Evaluation.Site.pair,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Evaluation.Site.value,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Reject.rejected_placed,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Hash.Args.valid,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Hash.Args.borrow,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Hash.Args.aligned,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Hash.Args.invoke,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Hash.Site.pair,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Hash.Site.value,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Loops.linked,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Loops.branch,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Loops.increased,
