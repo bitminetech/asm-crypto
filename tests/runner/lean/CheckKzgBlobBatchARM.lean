@@ -207,6 +207,7 @@ import Proofs.KzgVerifyBlobKzgProofBatch.ARMSeedGate
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMSeedOps
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMSeedPair
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMSeedPath
+import Proofs.KzgVerifyBlobKzgProofBatch.ARMSerializeFrame
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMSuccessOps
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMSuccessRestore
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMSuccessReturn
@@ -216,6 +217,7 @@ import Proofs.KzgVerifyBlobKzgProofBatch.ARMTranscriptEncode
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMTranscriptLeg
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMTranscriptPair
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMTranscriptRun
+import Proofs.KzgVerifyBlobKzgProofBatch.ARMTranscriptStart
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMTranscriptTransfer
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMTransferBody
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMTransferCode
@@ -989,7 +991,16 @@ run_cmd do
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Validation.AccessPlan.badRow,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Validation.AccessPlan.pair,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Validation.Stopped.answer,
-    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Validation.Stopped.observed]
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Validation.Stopped.observed,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.EncodeArgs.preserves,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Records.Leg.preserves,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Records.Leg.kept,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Records.Leg.effect,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Validation.Run.stopped,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Validation.ToRows.work,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Validation.ToRows.body,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Validation.ToRows.localSlot,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Validation.ToRows.start]
   let allowed := #[``propext, ``Classical.choice, ``Quot.sound]
   for name in names do
     let axioms ← collectAxioms name

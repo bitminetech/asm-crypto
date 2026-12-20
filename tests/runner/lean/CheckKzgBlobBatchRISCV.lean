@@ -208,6 +208,7 @@ import Proofs.KzgVerifyBlobKzgProofBatch.RISCVSeedOps
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVSeedPair
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVSeedPath
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVSeedTrace
+import Proofs.KzgVerifyBlobKzgProofBatch.RISCVSerializeFrame
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVSuccessOps
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVSuccessRestore
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVSuccessReturn
@@ -217,6 +218,7 @@ import Proofs.KzgVerifyBlobKzgProofBatch.RISCVTranscriptEncode
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVTranscriptLeg
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVTranscriptPair
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVTranscriptRun
+import Proofs.KzgVerifyBlobKzgProofBatch.RISCVTranscriptStart
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVTranscriptTransfer
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVTransferBody
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVTransferCode
@@ -1009,7 +1011,16 @@ run_cmd do
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Validation.AccessPlan.badRow,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Validation.AccessPlan.pair,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Validation.Stopped.answer,
-    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Validation.Stopped.observed]
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Validation.Stopped.observed,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.EncodeArgs.preserves,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Records.Leg.preserves,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Records.Leg.kept,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Records.Leg.effect,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Validation.Run.stopped,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Validation.ToRows.work,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Validation.ToRows.body,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Validation.ToRows.localSlot,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Validation.ToRows.start]
   let allowed := #[``propext, ``Classical.choice, ``Quot.sound]
   for name in names do
     let axioms ← collectAxioms name
