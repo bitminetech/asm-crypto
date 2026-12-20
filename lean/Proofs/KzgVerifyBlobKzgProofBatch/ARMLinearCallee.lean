@@ -54,6 +54,7 @@ structure Run (c : Call rom l r n s) (a : Batch) (log : Events) (u : State) : Pr
   success : u.readReg64 .x0 = 0
   value : Output l r u.mem a
   frame : Frame l r n s.mem u.mem
+  outside : ∀ q, ¬c.rights.exclusive q → u.mem.cells q = s.mem.cells q
 
 theorem Call.realize (c : Call rom l r n s) (room : Crypto.Kzg.BatchImages.Workspace.Ready r cap n)
     (input : Inputs l r n s.mem a) {log : Events}
@@ -65,7 +66,7 @@ theorem Call.realize (c : Call rom l r n s) (room : Crypto.Kzg.BatchImages.Works
   have output := result.output
   rw [c.request_eq] at output
   obtain ⟨status,point⟩ := Weights.native_result (Inputs.restrict c.rights input) output
-  refine ⟨v,path,result,cost,status,Output.restore (scope := c.rights) point,Frame.of_result room ?_⟩
+  refine ⟨v,path,result,cost,status,Output.restore (scope := c.rights) point,Frame.of_result room ?_,outside⟩
   intro q hit away
   exact outside q (fun grant => away (c.frame q hit grant))
 

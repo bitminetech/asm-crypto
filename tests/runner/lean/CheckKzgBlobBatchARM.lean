@@ -118,14 +118,17 @@ import Proofs.KzgVerifyBlobKzgProofBatch.ARMInteriorLimit
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMJourney
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMJourneyLimit
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMJourneyTrace
+import Proofs.KzgVerifyBlobKzgProofBatch.ARMLinearAccess
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMLinearAdvance
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMLinearArgs
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMLinearCall
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMLinearCallee
+import Proofs.KzgVerifyBlobKzgProofBatch.ARMLinearMemory
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMLinearOps
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMLinearPair
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMLinearReset
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMLinearSite
+import Proofs.KzgVerifyBlobKzgProofBatch.ARMLinearStable
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMLinearState
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMLinearTrace
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMLoopAccess
@@ -1138,7 +1141,20 @@ run_cmd do
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.WeightStage.MulAccess.invoke,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.WeightStage.grant,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.WeightStage.Run.live,
-    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.WeightStage.AccessPlan.support]
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.WeightStage.AccessPlan.support,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.LinearStage.pgAddress,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.LinearStage.layout,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.LinearStage.StartAccess.site,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.LinearStage.Run.live,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.LinearStage.Start.effect,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.LinearStage.Site.stack,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.LinearStage.Run.effect,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.LinearArgs.enteredStable,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.LinearArgs.Stable.trans,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.LinearArgs.frontStable,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.LinearArgs.backStable,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.LinearArgs.launchStable,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.LinearStage.Run.stable]
   let allowed := #[``propext, ``Classical.choice, ``Quot.sound]
   for name in names do
     let axioms ← collectAxioms name

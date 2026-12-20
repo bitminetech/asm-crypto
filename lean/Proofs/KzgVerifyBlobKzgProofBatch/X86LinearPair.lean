@@ -23,6 +23,9 @@ open Combination (Call)
 structure Resources (ctx : Context) (rom : Rom) (l : Linear) (r : Region) (n : Nat) (s : Cpu) where
   auth : Authority
   frame : ∀ q, r.Contains q → auth.writable q → (l.request r n).writable q
+  confined : ∀ q, auth.writable q →
+    (r.Contains q ∧ ¬(Crypto.HMACSHA256.regionSlice r 0 8).Contains q) ∨
+      (Crypto.HMACSHA256.stackRegion (s.regs.get .rsp) 3688).Contains q
   ready : G1Lincomb.X86_64.Ready (⟨s,n,37160 + 32*n,ctx.adx,auth⟩ : G1Lincomb.X86_64.Context) (s)
   link : Link (⟨s,n,37160 + 32*n,ctx.adx,auth⟩ : G1Lincomb.X86_64.Context)
   code : Installed rom (⟨s,n,37160 + 32*n,ctx.adx,auth⟩ : G1Lincomb.X86_64.Context)

@@ -23,6 +23,9 @@ open Combination (Call)
 structure Resources (_ctx : Context) (rom : Rom) (l : Linear) (r : Region) (n : Nat) (s : State) where
   rights : BorrowScope
   frame : ∀ q, r.Contains q → rights.exclusive q → (l.request r n).writable q
+  confined : ∀ q, rights.exclusive q →
+    (r.Contains q ∧ ¬(Crypto.HMACSHA256.regionSlice r 0 8).Contains q) ∨
+      (Crypto.HMACSHA256.stackRegion (s.sp) 3856).Contains q
   ready : G1Lincomb.ARM64.Ready (⟨Crypto.BlsFp12Mul.ARM64.view rights s,n,37160 + 32*n⟩ : G1Lincomb.ARM64.Context) (Crypto.BlsFp12Mul.ARM64.view rights s)
   link : Link (⟨Crypto.BlsFp12Mul.ARM64.view rights s,n,37160 + 32*n⟩ : G1Lincomb.ARM64.Context)
   code : Installed rom (⟨Crypto.BlsFp12Mul.ARM64.view rights s,n,37160 + 32*n⟩ : G1Lincomb.ARM64.Context)
