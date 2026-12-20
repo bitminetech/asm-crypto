@@ -178,6 +178,8 @@ import Proofs.KzgVerifyBlobKzgProofBatch.ARMReduction
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMReductionPair
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMReductionSite
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMReject
+import Proofs.KzgVerifyBlobKzgProofBatch.ARMRejectLink
+import Proofs.KzgVerifyBlobKzgProofBatch.ARMRejectRestore
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMRejectTrace
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMReplay
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMReturnWords
@@ -192,6 +194,7 @@ import Proofs.KzgVerifyBlobKzgProofBatch.ARMSeedOps
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMSeedPair
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMSeedPath
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMSuccessOps
+import Proofs.KzgVerifyBlobKzgProofBatch.ARMSuccessRestore
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMSuccessReturn
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMTranscriptBody
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMTranscriptCopy
@@ -901,7 +904,11 @@ run_cmd do
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Validation.Reached.contents,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Validation.Run.caller,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Epilogue.Reload.restore,
-    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Epilogue.Reload.unpublished]
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Epilogue.Reload.unpublished,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Validation.Reached.linkSlot,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Validation.Run.reloaded,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Validation.Run.rejected,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Success.Returned.reloaded]
   let allowed := #[``propext, ``Classical.choice, ``Quot.sound]
   for name in names do
     let axioms ← collectAxioms name
