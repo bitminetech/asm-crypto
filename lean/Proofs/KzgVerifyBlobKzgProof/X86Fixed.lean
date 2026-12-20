@@ -48,7 +48,7 @@ theorem Journey.fixed {e} (h : Journey base auth s e t) : stablePlatform t = sta
   | hash r =>
     cases r with | pass _ _ _ h => exact congrArg Prod.fst h.result.platform
   | evaluate r =>
-    cases r with | pass _ _ h => exact h.platform
+    cases r with | pass _ _ _ h => exact h.platform
   | worker _ _ r => exact r.fixed
   | append _ _ i j => exact j.trans i
 

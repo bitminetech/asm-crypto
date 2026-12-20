@@ -33,8 +33,47 @@ private theorem bounded {p q : Profile} {i j : Val} (a : Call p i) (b : Call q j
 end DomainSerial
 
 
+
+open Crypto.X86_64.Linked (LinkedSchedule LinkedReplay)
+open Crypto.Kzg.Evaluate.Image
+
+private theorem quiet_schedule {c : Context} {s t : Cpu} {es : List Event}
+    (r : LinkedReplay (mainFamily c.adx c.base) c.auth s es t) :
+    LinkedSchedule (mainFamily c.adx c.base) c.auth (quiet c) 0 s es t := by
+  suffices ∀ tick, LinkedSchedule (mainFamily c.adx c.base) c.auth (quiet c) tick s es t from this 0
+  induction r with
+  | nil => exact fun tick => .nil tick _
+  | @step s t r i e data live fetched form observed auth _ ih =>
+    intro tick
+    have hold : ({s with mem := (quiet c).memory tick s} : Cpu) = s := by cases s;rfl
+    exact .step (r := r) live (by rw [hold];exact fetched) form observed auth
+      (by rw [hold];exact ih (tick+1))
+
+theorem Resources.quietEntry {c : Context} (r : Resources c) :
+    Entry c (quiet c) (callee c).mem := by
+  have h := r.ready
+  have e := initial_effect c.entry r.live
+  have a := (h.reserve r.live).2.2.1
+  have first : LinkedReplay (mainFamily c.adx c.base) c.auth c.entry
+      (entryEvents c.entry) (reserved c.entry) :=
+    fragment_replay (fragments c.adx).setupOK (by simp [Context.base]) h.code
+      h.rights (h.captureRights r.live) e.live
+  have last : LinkedReplay (mainFamily c.adx c.base) c.auth (reserved c.entry)
+      (jumpEvents c (reserved c.entry)) (callee c) := by
+    refine child_call_replay _ 43 (domainDelta c.adx) e.pc e.live r.domain.execute a.ready.code
+      a.ready.rights (fragments c.adx).domainCallOK ?_ (by decide) ?_
+    · cases c.adx <;> decide +kernel
+    · have st : (reserved c.entry).regs.get .rsp = c.frame.low := e.stack
+      rw [st]
+      rintro _ ⟨j,hj,rfl⟩
+      have g := BatchInverse.Scratch.link h.layout.good (by change 8 ≤ 400;decide)
+      exact h.write _ (.inl (g.area h.layout.good _
+        (Crypto.ARM64.Imported.caller_region_contains_offset _ g.valid j hj)))
+  refine ⟨r,?_,KeepsBorrowed.refl _ _⟩
+  exact .main (quiet_schedule (c := c) (first.append last))
+
 inductive BlobRun (c : Context) : Cpu → List Event → Prop where
-  | compose {m es fs t u} (a : Entry c (quiet c) m) (v : Visit a es t)
+  | compose {es fs t u} (a : Entry c (quiet c) (callee c).mem) (v : Visit a es t)
       (last : Suffix c (overlay c (callee c) t) u fs) : BlobRun c u ((preludeTrace c ++ es) ++ fs)
 
 variable {c : Context} {u : Cpu} {events : List Event}
@@ -67,8 +106,8 @@ theorem BlobRun.access (h : BlobRun c u events) : Allowed c events := by
 theorem Resources.eval_pair {c d : Context} (h : Resources c) (g : Resources d)
     (pub : Public c d) (point : c.point = d.point) :
     ∃ u v es, BlobRun c u es ∧ BlobRun d v es ∧ es.length ≤ instructionBound c := by
-  obtain ⟨m,a⟩ := h.enter (quiet c)
-  obtain ⟨n,b⟩ := g.enter (quiet d)
+  have a := h.quietEntry
+  have b := g.quietEntry
   have x := h.dispatched
   have y := g.dispatched
   have sp : (callee c).regs.get .rsp = (callee d).regs.get .rsp := by rw [x.stack,y.stack,pub.stack]
@@ -88,6 +127,7 @@ theorem Resources.eval_pair {c d : Context} (h : Resources c) (g : Resources d)
   · rw [List.length_append,List.length_append]
     exact Nat.add_le_add (Nat.add_le_add eq.2 count) cost
 
+#print axioms Resources.quietEntry
 #print axioms BlobRun.result
 #print axioms BlobRun.platform
 #print axioms BlobRun.outside

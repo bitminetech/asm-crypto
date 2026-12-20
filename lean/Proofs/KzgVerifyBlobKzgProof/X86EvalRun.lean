@@ -35,7 +35,7 @@ variable [FeatureProfile]
 
 variable {img : Crypto.Kzg.Challenge.X86_64.Image}
 inductive Evaluating (base : Address) (auth : Authority) : Cpu → (List Event) → Cpu → Prop where
-  | pass {s t e} (child : Authority) (sub : SubAuthority child auth)
+  | pass {s t e} (child : Authority) (pc : s.rip = Wrapper.Follow.target .evaluate hasADX base) (sub : SubAuthority child auth)
       (r : Crypto.Kzg.Evaluate.X86_64.BlobRun (Crypto.Kzg.Evaluate.X86_64.blobContext (Wrapper.Follow.target .evaluate hasADX base) s hasADX child) t e) : Evaluating base auth s e t
 
 theorem CalcLaunch.eval_run (p : Plan img l v base auth a) (q : Plan img l v base auth b) (same : Same a b)
@@ -45,7 +45,7 @@ theorem CalcLaunch.eval_run (p : Plan img l v base auth a) (q : Plan img l v bas
   obtain ⟨_,lsub,left⟩ := p.evaluate h
   obtain ⟨_,rsub,right⟩ := q.evaluate g
   obtain ⟨u,z,e,r,w,len⟩ := eval_pair p.entry h left p.aligned q.entry g right q.aligned same
-  exact ⟨e,u,z,len,.pass _ lsub r,.pass _ rsub w,
+  exact ⟨e,u,z,len,.pass _ h.pc lsub r,.pass _ g.pc rsub w,
     eval_back p.entry h r,eval_back q.entry g w⟩
 
 #print axioms CalcLaunch.eval_run
