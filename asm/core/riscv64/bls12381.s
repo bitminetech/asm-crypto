@@ -5571,12 +5571,12 @@ FUNCTION crypto_kzg_verify_kzg_proof
     addi    s8, s6, 8                       # the area of crypto_kzg_verify_impl
     C2      crypto_kzg_validate_g1, s2, 0, s8, VI_C
     bnez    a0, 5f
-    C2      crypto_kzg_validate_g1, s5, 0, s8, VI_P
-    bnez    a0, 6f
     C2      crypto_kzg_fr_from_bytes, s3, 0, s8, VI_Z
     bnez    a0, 9f
     C2      crypto_kzg_fr_from_bytes, s4, 0, s8, VI_Y
     bnez    a0, 9f
+    C2      crypto_kzg_validate_g1, s5, 0, s8, VI_P
+    bnez    a0, 6f
     li      t0, CRYPTO_KZG_SETTINGS_G2_MONOMIAL + BLS_G2    # [s]
     add     a0, s1, t0
     mv      a1, s8

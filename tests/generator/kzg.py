@@ -120,8 +120,8 @@ def first_failure(checks):
 
 
 def st_verify(commitment, z, y, proof):
-    return first_failure([(lambda: g1_ok(commitment), INVALID_COMMITMENT), (lambda: g1_ok(proof), INVALID_PROOF),
-                          (lambda: field_ok(z), INVALID_ENCODING), (lambda: field_ok(y), INVALID_ENCODING)])
+    return first_failure([(lambda: g1_ok(commitment), INVALID_COMMITMENT), (lambda: field_ok(z), INVALID_ENCODING),
+                          (lambda: field_ok(y), INVALID_ENCODING), (lambda: g1_ok(proof), INVALID_PROOF)])
 
 
 def st_blob_batch(blobs, commitments, proofs):

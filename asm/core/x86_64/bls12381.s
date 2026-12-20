@@ -5205,15 +5205,15 @@ FUNCTION crypto_kzg_verify_kzg_proof
     C2      crypto_kzg_validate_g1, %rbp, 0, %r15, VI_C
     test    %rax, %rax
     jnz     5f
-    C2      crypto_kzg_validate_g1, %r14, 0, %r15, VI_P
-    test    %rax, %rax
-    jnz     6f
     C2      crypto_kzg_fr_from_bytes, %r12, 0, %r15, VI_Z
     test    %rax, %rax
     jnz     9f
     C2      crypto_kzg_fr_from_bytes, %r13, 0, %r15, VI_Y
     test    %rax, %rax
     jnz     9f
+    C2      crypto_kzg_validate_g1, %r14, 0, %r15, VI_P
+    test    %rax, %rax
+    jnz     6f
     lea     CRYPTO_KZG_SETTINGS_G2_MONOMIAL+BLS_G2(%rbx), %rdi     /* [s] */
     mov     %r15, %rsi
     mov     64(%rsp), %rdx                  /* valid */

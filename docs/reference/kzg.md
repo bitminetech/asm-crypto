@@ -294,7 +294,7 @@ crypto_kzg_verify_kzg_proof(settings, commitment, z, y, proof, scratch, valid) -
 
 ### Function does
 
-- Checks `scratch` first, then the commitment, the proof, z and y (`validateKzgG1Point`, `bytesToBlsField`).
+- Checks `scratch` first, then the commitment, z, y and the proof, returning the first error (`validateKzgG1Point`, `bytesToBlsField`).
 - Writes 1 when e(C - [y], -[1]) e(proof, [s] - [z]) = 1, else 0 (`verifyKzgProofWith`): [y] is y times the generator of G1, [1] the generator of G2, and [s] G2 point 1 of `settings`.
 
 ### Function never

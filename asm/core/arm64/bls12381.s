@@ -6279,12 +6279,12 @@ FUNCTION crypto_kzg_verify_kzg_proof
     add     x26, x24, #8                    /* the area of crypto_kzg_verify_impl */
     C2      crypto_kzg_validate_g1, x20, 0, x26, VI_C
     cbnz    x0, 5f
-    C2      crypto_kzg_validate_g1, x23, 0, x26, VI_P
-    cbnz    x0, 6f
     C2      crypto_kzg_fr_from_bytes, x21, 0, x26, VI_Z
     cbnz    x0, 9f
     C2      crypto_kzg_fr_from_bytes, x22, 0, x26, VI_Y
     cbnz    x0, 9f
+    C2      crypto_kzg_validate_g1, x23, 0, x26, VI_P
+    cbnz    x0, 6f
     add     x0, x19, #(CRYPTO_KZG_SETTINGS_G2_MONOMIAL >> 12), lsl #12
     add     x0, x0, #BLS_G2                 /* [s] */
     mov     x1, x26
