@@ -1963,6 +1963,18 @@ crypto_kzg_verify_impl(s, area, valid) -> nothing
 - Convention: the core ABI for each ISA (ARCHITECTURE.md section 6). It returns no status.
 - Argument order: `s`, `area`, `valid`.
 
+### Reference
+
+The [Lean adapter](../../lean/Reference/KzgVerifyImpl.lean) uses [EthLib verifyKzgProofWith](https://github.com/ethereum/EthLib/blob/784bccaf1632af158cbe8fd7c056137cfd6c47b8/EthLib/Cryptography/Kzg/Core.lean#L208-L221) on the supplied setup point, commitment, evaluation point, value and proof.
+
+### Proofs
+
+The [equal declarations](../../lean/Proofs/KzgVerifyImplEqual.lean) and [expected statements](../../tests/runner/lean/ExpectedKzgVerifyImplStandard.lean) cover seven targets and six accelerated profiles. The [linked image check](../../tests/runner/check_kzg_verify_impl_linked_images.py) binds the entry from the public verifier, ten calls to eight callees, generator constants and the RISC-V fetch suffix. The loader preserves those bytes, relative addresses and CPU features.
+
+The caller supplies decoded points and field elements, aligned storage and exclusive access to the state, verdict and nested stack. All five logical inputs and their addresses are public. The caller controls preparation, invocation timing and disclosure of the result and work area. The runtime provides the registered borrowing, instruction timing and scheduling conditions, including the RISC-V Sail environment.
+
+The instruction bounds including callees are 80,822,930 on ARM64, 129,737,876 on baseline x86-64, 94,047,158 on x86-64 with ADX and 195,849,860 on RISC-V.
+
 ## Type `KzgSettings`
 
 The decoded trusted setup (`TrustedSetup`).
