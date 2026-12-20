@@ -186,7 +186,9 @@ import Proofs.KzgVerifyBlobKzgProofBatch.ARMRandomSite
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMRandomStage
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMRandomStart
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMReachedTables
+import Proofs.KzgVerifyBlobKzgProofBatch.ARMRecordCycle
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMRecordFrame
+import Proofs.KzgVerifyBlobKzgProofBatch.ARMRecordInside
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMRecordMovement
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMReduction
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMReductionPair
@@ -1025,7 +1027,14 @@ run_cmd do
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Records.Movement.tables,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Records.Transfer.movement,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Records.Leg.movement,
-    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Records.headerMovement]
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Records.headerMovement,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Records.Current.advance,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Records.Current.begin,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Records.Cycle.step,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Records.Reached.cycle,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.EncodeArgs.savesCursor,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Records.Inside.serialize,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Records.afterTransfer]
   let allowed := #[``propext, ``Classical.choice, ``Quot.sound]
   for name in names do
     let axioms ← collectAxioms name
