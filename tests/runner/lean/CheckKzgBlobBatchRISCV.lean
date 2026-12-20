@@ -10,10 +10,12 @@ import Proofs.KzgVerifyBlobKzgProofBatch.RISCVCalcOps
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVCalcStart
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVCalcTrace
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVCalcWrites
+import Proofs.KzgVerifyBlobKzgProofBatch.RISCVCallerColumns
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVCallerEntry
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVCallerKey
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVCallerLaunch
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVCallerPair
+import Proofs.KzgVerifyBlobKzgProofBatch.RISCVCallerRegisters
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVCallerRowStart
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVCallerRows
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVCallerStack
@@ -25,6 +27,7 @@ import Proofs.KzgVerifyBlobKzgProofBatch.RISCVCopySetup
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVCopyTrace
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVCursor
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVDecision
+import Proofs.KzgVerifyBlobKzgProofBatch.RISCVDecodeRegisters
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVDecoder
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVDeltaArgs
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVDeltaCall
@@ -934,7 +937,17 @@ run_cmd do
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Validation.Source.parse,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Validation.Source.parsed,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Validation.Source.hash,
-    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Validation.Source.proof]
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Validation.Source.proof,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Initialize.Start.columns,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Initialize.Setup.columns,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Preserves.trans,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Preserves.saved,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Preserves.fixed,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Preserves.next,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.PointArgs.preserves,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Parse.preserves,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Validate.Stage.preserves,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Parse.Stage.preserves]
   let allowed := #[``propext, ``Classical.choice, ``Quot.sound]
   for name in names do
     let axioms ← collectAxioms name

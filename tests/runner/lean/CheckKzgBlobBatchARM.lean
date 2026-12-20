@@ -10,10 +10,12 @@ import Proofs.KzgVerifyBlobKzgProofBatch.ARMCalcOps
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMCalcStart
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMCalcTrace
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMCalcWrites
+import Proofs.KzgVerifyBlobKzgProofBatch.ARMCallerColumns
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMCallerEntry
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMCallerKey
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMCallerLaunch
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMCallerPair
+import Proofs.KzgVerifyBlobKzgProofBatch.ARMCallerRegisters
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMCallerRowStart
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMCallerRows
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMCallerStack
@@ -26,6 +28,7 @@ import Proofs.KzgVerifyBlobKzgProofBatch.ARMCopySetup
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMCopyTrace
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMCursor
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMDecision
+import Proofs.KzgVerifyBlobKzgProofBatch.ARMDecodeRegisters
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMDecoder
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMDeltaArgs
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMDeltaCall
@@ -914,7 +917,17 @@ run_cmd do
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Validation.Source.parse,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Validation.Source.parsed,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Validation.Source.hash,
-    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Validation.Source.proof]
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Validation.Source.proof,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Initialize.Start.columns,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Initialize.Setup.columns,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Preserves.trans,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Preserves.saved,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Preserves.stable,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Preserves.next,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.PointArgs.preserves,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Parse.preserves,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Validate.Stage.preserves,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Parse.Stage.preserves]
   let allowed := #[``propext, ``Classical.choice, ``Quot.sound]
   for name in names do
     let axioms ← collectAxioms name
