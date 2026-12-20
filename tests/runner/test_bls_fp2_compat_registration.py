@@ -38,6 +38,35 @@ class CompatibilityTests(unittest.TestCase):
                     self.assertIn(f"hmac_equal.py {action} --{proof.name} ", text)
                     self.assertIn("vars." + entry["expected_manifest_sha256_variable"], text)
 
+    def test_receipt_requires_each_replay_and_profile(self):
+        proof = equal.BLS_FP2_ADD_COMPAT
+        audit = [f"AXIOMS PASS {name}: [propext, Classical.choice, Quot.sound]"
+                 for name in proof.theorems]
+        audit.extend(f"SAIL CLAIM PASS {name}" for name in proof.theorems if ".RISCV64." in name)
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / f"{proof.name}-statement.log").write_bytes(b"")
+            logs = {}
+            for isa in ("ARM", "X86", "RISCV"):
+                logs[root / f"{proof.name}-{isa}-kernel.log"] = (
+                    f"leanchecker --fresh Proofs.{proof.namespace}.{isa}Equal passed\n")
+            logs[root / f"{proof.name}-direct.log"] = "".join(
+                f"{target}: 15 {proof.functions[0]} ABI vectors passed\n"
+                for target in ("linux-x86_64", "linux-x86_64-sha", "linux-arm64",
+                               "linux-arm64-sha", "linux-riscv64"))
+            for path, text in logs.items():
+                path.write_text(text)
+            equal.check_fp2_compat_logs(root, proof, audit)
+            for path, text in logs.items():
+                with self.subTest(log=path.name):
+                    path.write_text("".join(text.splitlines(keepends=True)[:-1]))
+                    with self.assertRaises(ValueError):
+                        equal.check_fp2_compat_logs(root, proof, audit)
+                    path.write_text(text)
+            for bad in (audit[:-1], [line.replace("propext", "unapproved") for line in audit]):
+                with self.assertRaises(ValueError):
+                    equal.check_fp2_compat_logs(root, proof, bad)
+
     def test_direct_results_required(self):
         with TemporaryDirectory() as tmp:
             root = Path(tmp)

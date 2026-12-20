@@ -5147,6 +5147,9 @@ class ProofSources:
         documents = {root / HMAC.documentation, root / proof.documentation}
         _regular_sources(root, documents)
         extra = set()
+        if isinstance(proof, Fp2CompatProof):
+            extra.update(root / f"tests/runner/abi_{isa}.s" for isa in ("arm64", "x86_64", "riscv64"))
+            _regular_sources(root, extra)
         if proof.name == "secp256k1-mod-add":
             extra.update(root / "tests/runner" / name for name in (
                 "lean/ExpectedSecp256k1ModAdd.lean", "lean/CheckModularAdd.lean", "lean/ModularAddVectors.lean",
