@@ -89,8 +89,11 @@ import Proofs.KzgVerifyBlobKzgProofBatch.ARMValidationRun
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMValidationSupport
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMWeightArgs
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMWeightCall
+import Proofs.KzgVerifyBlobKzgProofBatch.ARMWeightCursor
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMWeightMul
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMWeightOps
+import Proofs.KzgVerifyBlobKzgProofBatch.ARMWeightPair
+import Proofs.KzgVerifyBlobKzgProofBatch.ARMWeightRun
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMWeightSite
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMWeightStart
 import Lean.Util.CollectAxioms
@@ -353,7 +356,21 @@ run_cmd do
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.WeightStage.Site.pair,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.WeightArgs.Start.trace,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.WeightArgs.Start.args,
-    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.WeightArgs.Start.enter]
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.WeightArgs.Start.enter,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.WeightStage.resume_state,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.WeightStage.Exit.state,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.WeightStage.guard_same,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.WeightStage.Exit.trace,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.WeightStage.Support.walk,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.WeightStage.Run.finish,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.WeightStage.Support.pair,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.WeightStage.Turn.state,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.WeightStage.Turn.step,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.WeightStage.guard_count,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.WeightStage.head_count,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.WeightStage.jump_count,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.WeightStage.Run.bound,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.WeightStage.Run.complete]
   let allowed := #[``propext, ``Classical.choice, ``Quot.sound]
   for name in names do
     let axioms ← collectAxioms name

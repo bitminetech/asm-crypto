@@ -32,6 +32,8 @@ import Proofs.KzgVerifyBlobKzgProofBatch.TranscriptScalar
 import Proofs.KzgVerifyBlobKzgProofBatch.TranscriptStep
 import Proofs.KzgVerifyBlobKzgProofBatch.Validation
 import Proofs.KzgVerifyBlobKzgProofBatch.ValidationInput
+import Proofs.KzgVerifyBlobKzgProofBatch.WeightInputs
+import Proofs.KzgVerifyBlobKzgProofBatch.WeightInvariant
 import Proofs.KzgVerifyBlobKzgProofBatch.WeightLayout
 import Proofs.KzgVerifyBlobKzgProofBatch.WeightOperands
 import Proofs.KzgVerifyBlobKzgProofBatch.Weights
@@ -233,7 +235,14 @@ run_cmd do
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.Weights.random_free,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.Weights.keep_rows,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.Weights.keep_random,
-    ``Crypto.Kzg.VerifyBlobKzgProofBatch.Weights.keep_cell]
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.Weights.keep_cell,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.Weights.Powers.point,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.Weights.Powers.linear,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.Weights.Products.linear,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.Weights.First.keep,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.Weights.Invariant.keep,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.Weights.Invariant.step,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.Weights.Invariant.bound]
   let allowed := #[``propext, ``Classical.choice, ``Quot.sound]
   for name in names do
     let axioms ← collectAxioms name

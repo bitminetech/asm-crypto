@@ -88,8 +88,11 @@ import Proofs.KzgVerifyBlobKzgProofBatch.RISCVValidationRun
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVValidationSupport
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVWeightArgs
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVWeightCall
+import Proofs.KzgVerifyBlobKzgProofBatch.RISCVWeightCursor
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVWeightMul
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVWeightOps
+import Proofs.KzgVerifyBlobKzgProofBatch.RISCVWeightPair
+import Proofs.KzgVerifyBlobKzgProofBatch.RISCVWeightRun
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVWeightSite
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVWeightStart
 import Lean.Util.CollectAxioms
@@ -359,7 +362,23 @@ run_cmd do
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.WeightStage.Site.pair,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.WeightArgs.Start.trace,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.WeightArgs.Start.args,
-    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.WeightArgs.Start.enter]
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.WeightArgs.Start.enter,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.WeightStage.linked,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.WeightStage.Reload.run,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.WeightStage.resume_state,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.WeightStage.Exit.state,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.WeightStage.guard_same,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.WeightStage.Exit.trace,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.WeightStage.Support.walk,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.WeightStage.Run.finish,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.WeightStage.Support.pair,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.WeightStage.Turn.state,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.WeightStage.Turn.step,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.WeightStage.guard_count,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.WeightStage.head_count,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.WeightStage.jump_count,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.WeightStage.Run.bound,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.WeightStage.Run.complete]
   let allowed := #[``propext, ``Classical.choice, ``Quot.sound]
   for name in names do
     let axioms ← collectAxioms name

@@ -89,8 +89,11 @@ import Proofs.KzgVerifyBlobKzgProofBatch.X86ValidationRun
 import Proofs.KzgVerifyBlobKzgProofBatch.X86ValidationSupport
 import Proofs.KzgVerifyBlobKzgProofBatch.X86WeightArgs
 import Proofs.KzgVerifyBlobKzgProofBatch.X86WeightCall
+import Proofs.KzgVerifyBlobKzgProofBatch.X86WeightCursor
 import Proofs.KzgVerifyBlobKzgProofBatch.X86WeightMul
 import Proofs.KzgVerifyBlobKzgProofBatch.X86WeightOps
+import Proofs.KzgVerifyBlobKzgProofBatch.X86WeightPair
+import Proofs.KzgVerifyBlobKzgProofBatch.X86WeightRun
 import Proofs.KzgVerifyBlobKzgProofBatch.X86WeightSite
 import Proofs.KzgVerifyBlobKzgProofBatch.X86WeightStart
 import Lean.Util.CollectAxioms
@@ -357,7 +360,21 @@ run_cmd do
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.WeightStage.Site.pair,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.WeightArgs.Start.trace,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.WeightArgs.Start.args,
-    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.WeightArgs.Start.enter]
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.WeightArgs.Start.enter,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.WeightStage.resume_state,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.WeightStage.Exit.state,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.WeightStage.guard_same,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.WeightStage.Exit.trace,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.WeightStage.Support.walk,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.WeightStage.Run.finish,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.WeightStage.Support.pair,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.WeightStage.Turn.state,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.WeightStage.Turn.step,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.WeightStage.guard_count,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.WeightStage.head_count,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.WeightStage.jump_count,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.WeightStage.Run.bound,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.WeightStage.Run.complete]
   let allowed := #[``propext, ``Classical.choice, ``Quot.sound]
   for name in names do
     let axioms ← collectAxioms name
