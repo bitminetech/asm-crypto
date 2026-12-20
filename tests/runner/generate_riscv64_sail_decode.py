@@ -113,7 +113,14 @@ CHUNK_GROUPS = {
         "bitsliceInstructions", "sboxInstructions", "mixInstructions",
     )),
 }
+FP2_COMPAT = {
+    "bls-fp2-add-compat": "BlsFp2Add",
+    "bls-fp2-sub-compat": "BlsFp2Sub",
+    "bls-fp2-mul-nr-compat": "BlsFp2MulNr",
+}
+
 IMAGE_GROUPS = (
+    *FP2_COMPAT,
     "kzg-challenge-qualified", "kzg-cell-challenge", "bls-xmd", "kzg-fr-add",
     "kzg-fr-sub",
     "kzg-fr-mul",
@@ -137,6 +144,16 @@ IMAGE_GROUPS = (
 
 
 def images(family):
+    if family in FP2_COMPAT:
+        name = FP2_COMPAT[family]
+        chunks = f"Crypto.{name}.riscvInstructions"
+        legacy = "Crypto.AES128CTR.RISCV64.decodeChunk"
+        yield Image(name, (f"Models.{name}Image", "Models.RISCV64SailDecodeAES"),
+                    instruction_chunks(name, "riscvInstructions", has_namespace=False),
+                    f"(ChunkImageDecodeAt aesInstruction {legacy} {chunks})",
+                    f"(fun idx => {legacy} {chunks}[idx]!)",
+                    "aesInstruction", f"some (List.range {chunks}.length)", indexed=True, batch_size=20)
+        return
     if family == "bls-xmd":
         source = (MODELS / "BlsXmdProfiles.lean").read_text(encoding="utf-8")
         legacy = "Crypto.Poly1305.RISCV64.decodeChunk"

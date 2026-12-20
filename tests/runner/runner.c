@@ -1583,6 +1583,59 @@ static int run_file(const char *dir, const char *name) {
     return bad != 0;
 }
 
+/* The private, output-first routines have no public caller. The build checks
+ * these distances against the local symbols in each linked image before running
+ * the vectors. All entries are in the same core text section as sk_to_pk. */
+static int fp2_compat_cases(void) {
+    static const struct {
+        const char *name;
+        unsigned x86, arm, rv, arity;
+        uint64_t want0, want1;
+    } cases[] = {
+        {"crypto_bls_fp2_add_compat", 0x50f0, 0x4570, 0x2600, 2, 12, 5},
+        /* Fp2 compatibility cases */
+    };
+    const uint64_t guard = 0x64c9ba7383f67df5ULL;
+    int failed = 0;
+    for (size_t i = 0; i < sizeof cases / sizeof cases[0]; ++i) {
+#if defined(__x86_64__)
+        unsigned distance = cases[i].x86;
+#elif defined(__aarch64__)
+        unsigned distance = cases[i].arm;
+#else
+        unsigned distance = cases[i].rv;
+#endif
+        int bad = 0;
+        for (unsigned alias = 0; alias <= cases[i].arity; ++alias) {
+            uint64_t buffers[3][14] = {{0}};
+            for (unsigned j = 0; j < 3; ++j)
+                buffers[j][0] = buffers[j][13] = guard;
+            buffers[1][1] = 7;
+            buffers[1][7] = 3;
+            buffers[2][1] = 5;
+            buffers[2][7] = 2;
+            abi_ctx c = {0};
+            c.fn = (uintptr_t)crypto_bls_sk_to_pk - distance;
+            c.arg[0] = (uintptr_t)&buffers[alias][1];
+            c.arg[1] = (uintptr_t)&buffers[1][1];
+            c.arg[2] = (uintptr_t)&buffers[2][1];
+            c.paint = PAINT_BYTES;
+            abi_call(&c);
+            if (c.fault || c.stack > STACK_CAP) bad = 1;
+            for (unsigned j = 0; j < 3; ++j) {
+                if (buffers[j][0] != guard || buffers[j][13] != guard) bad = 1;
+                uint64_t lo = j == alias ? cases[i].want0 : j == 1 ? 7 : j == 2 ? 5 : 0;
+                uint64_t hi = j == alias ? cases[i].want1 : j == 1 ? 3 : j == 2 ? 2 : 0;
+                for (unsigned k = 1; k <= 12; ++k)
+                    if (buffers[j][k] != (k == 1 ? lo : k == 7 ? hi : 0)) bad = 1;
+            }
+        }
+        printf("FUNCTION %s %s\n", cases[i].name, bad ? "FAIL" : "PASS");
+        failed |= bad;
+    }
+    return failed;
+}
+
 int main(int argc, char **argv) {
     if (argc < 2) {
         fprintf(stderr, "usage: runner VECTOR_DIR [FILE ...]\n");
@@ -1597,6 +1650,7 @@ int main(int argc, char **argv) {
 #endif
     int failed = 0;
     if (argc == 2) {
+        failed |= fp2_compat_cases();
         for (size_t i = 0; i < sizeof ALL_FILES / sizeof ALL_FILES[0]; i++)
             failed |= run_file(argv[1], ALL_FILES[i]);
     } else {

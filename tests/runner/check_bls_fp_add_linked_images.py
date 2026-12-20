@@ -12,7 +12,7 @@ from tempfile import TemporaryDirectory
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import check_x25519_add_linked_images as binder
-from check_arm64_artifacts import require
+from check_arm64_artifacts import CORE_OBJECTS, require
 
 ROOT = Path(__file__).resolve().parents[2]
 IMAGE = 'lean/Models/BlsFpAddImage.lean'
@@ -136,21 +136,28 @@ def proof_bytes(code, isa, os_name):
     return bytes(raw)
 
 
-def verify(build, nm, objdump, lld, lld_link, ld64):
+def verify(build, nm, objdump, lld, lld_link, ld64, *, accelerated=False):
     outputs = {}
     models = {}
     with TemporaryDirectory() as scratch:
         for isa, (machine, size) in LAYOUT.items():
+            if accelerated and isa == 'riscv64':
+                continue
+            member = 'bls12381x.o' if accelerated and isa == 'x86_64' else MEMBER
+            archive_name = 'libasm-crypto-sha.a' if accelerated else 'libasm-crypto.a'
+            expected = tuple(member if name == MEMBER else
+                             'sha256x.o' if accelerated and name == 'sha256.o' else name
+                             for name in CORE_OBJECTS)
             for os_name in ('linux',) if isa == 'riscv64' else ('linux', 'macos', 'windows'):
                 target = f'{os_name}-{isa}'
                 directory = build / target
-                obj, arc = (directory / f for f in (MEMBER, 'libasm-crypto.a'))
+                obj, arc = (directory / f for f in (member, archive_name))
                 archive = arc.read_bytes()
                 obj_contents = obj.read_bytes()
-                require(binder.archive_object(archive, MEMBER) == obj_contents,
+                require(binder.archive_object(archive, member, expected_members=expected) == obj_contents,
                         f"{target}: archive member differs from the built object")
                 export = ('_' if os_name == 'macos' else '') + EXPORTED
-                index = binder.archive_binding(os_name, archive, obj_contents, export.encode(), MEMBER)
+                index = binder.archive_binding(os_name, archive, obj_contents, export.encode(), member)
                 section = '__text' if os_name == 'macos' else '.text'
                 object_entry, _ = binder.symbol(obj, nm, leaf=LEAF)
                 object_text = bytes(binder.object_text(objdump, obj, section))
@@ -201,14 +208,14 @@ def verify(build, nm, objdump, lld, lld_link, ld64):
                     argv = [lld, f'--entry={export}', '-Ttext=0x220000', '-o', probe, arc]
                     reader = lambda p: binder.loaded_code(p, machine, size, nm, leaf=LEAF)
                     constant_reader = elf_constant
-                    runner = directory / 'runner'
+                    runner = directory / ('runner-sha' if accelerated else 'runner')
                 elif os_name == 'windows':
                     cpu = {'arm64': 'arm64', 'x86_64': 'x64'}[isa]
                     argv = [lld_link, f'/machine:{cpu}', f'/entry:{export}', '/subsystem:console',
                             '/nodefaultlib', '/timestamp:0', '/debug:dwarf', f'/out:{probe}', arc]
                     reader = lambda p: binder.pe_code(p, isa, size, nm, leaf=LEAF)
                     constant_reader = lambda p, a: section_constant(binder.pe_code_at, p, isa, a)
-                    runner = directory / 'runner.exe'
+                    runner = directory / ('runner-sha.exe' if accelerated else 'runner.exe')
                 else:
                     argv = [ld64, '-arch', isa, '-platform_version', 'macos', '12.0', '12.0',
                             '-no_uuid', '-e', export, '-u', export, '-o', probe, arc]

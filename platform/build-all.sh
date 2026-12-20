@@ -20,3 +20,4 @@ lld-link /machine:arm64 /entry:crypto_sha256 /subsystem:console /nodefaultlib /t
 ld64.lld -arch arm64 -platform_version macos 11.0 11.0 -e _crypto_sha256 -u _crypto_sha256 \
     -o build/macos-arm64/sha256-linked build/macos-arm64/libasm-crypto.a
 python3 -I platform/check.py
+python3 -I tests/runner/check_bls_fp2_compat_addresses.py
