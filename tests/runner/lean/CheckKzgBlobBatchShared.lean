@@ -1,6 +1,7 @@
 import Proofs.KzgVerifyBlobKzgProofBatch.Addition
 import Proofs.KzgVerifyBlobKzgProofBatch.BlobRow
 import Proofs.KzgVerifyBlobKzgProofBatch.CallerData
+import Proofs.KzgVerifyBlobKzgProofBatch.CallerFrame
 import Proofs.KzgVerifyBlobKzgProofBatch.CallerLayout
 import Proofs.KzgVerifyBlobKzgProofBatch.Columns
 import Proofs.KzgVerifyBlobKzgProofBatch.Coordinates
@@ -39,6 +40,7 @@ import Proofs.KzgVerifyBlobKzgProofBatch.RowOutcome
 import Proofs.KzgVerifyBlobKzgProofBatch.RowStep
 import Proofs.KzgVerifyBlobKzgProofBatch.RowWrites
 import Proofs.KzgVerifyBlobKzgProofBatch.Scalars
+import Proofs.KzgVerifyBlobKzgProofBatch.StackSlots
 import Proofs.KzgVerifyBlobKzgProofBatch.Transcript
 import Proofs.KzgVerifyBlobKzgProofBatch.TranscriptCopy
 import Proofs.KzgVerifyBlobKzgProofBatch.TranscriptDomain
@@ -371,7 +373,13 @@ run_cmd do
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.ListBuffer.Valid.inside,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.ListBuffer.Valid.separate,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.ListBuffer.Valid.afterHeader,
-    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ListBuffer.Stored.address]
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ListBuffer.Stored.address,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.Caller.splitFrame,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.Caller.Space.transport,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.StackSlots.Preserved.outside,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.StackSlots.same,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.StackSlots.other,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.StackSlots.Preserved.write]
   let allowed := #[``propext, ``Classical.choice, ``Quot.sound]
   for name in names do
     let axioms ← collectAxioms name
