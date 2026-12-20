@@ -43,6 +43,7 @@ import Proofs.KzgVerifyBlobKzgProofBatch.RISCVRowBody
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVRowMiddle
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVRowPrefix
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVRowSites
+import Proofs.KzgVerifyBlobKzgProofBatch.RISCVTranscriptEncode
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVValidation
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVValidationPair
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVValidationRun
@@ -192,7 +193,10 @@ run_cmd do
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Validation.Run.from_start,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Validation.guard_same,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Validation.jump_same,
-    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Validation.Support.progress]
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Validation.Support.progress,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Serializer.Site.pair,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Serializer.Site.same,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Serializer.Site.value]
   let allowed := #[``propext, ``Classical.choice, ``Quot.sound]
   for name in names do
     let axioms ← collectAxioms name

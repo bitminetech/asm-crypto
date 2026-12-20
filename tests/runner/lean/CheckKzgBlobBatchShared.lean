@@ -17,6 +17,11 @@ import Proofs.KzgVerifyBlobKzgProofBatch.RowOutcome
 import Proofs.KzgVerifyBlobKzgProofBatch.RowStep
 import Proofs.KzgVerifyBlobKzgProofBatch.RowWrites
 import Proofs.KzgVerifyBlobKzgProofBatch.Scalars
+import Proofs.KzgVerifyBlobKzgProofBatch.Transcript
+import Proofs.KzgVerifyBlobKzgProofBatch.TranscriptFrame
+import Proofs.KzgVerifyBlobKzgProofBatch.TranscriptPrefix
+import Proofs.KzgVerifyBlobKzgProofBatch.TranscriptRow
+import Proofs.KzgVerifyBlobKzgProofBatch.TranscriptScalar
 import Proofs.KzgVerifyBlobKzgProofBatch.Validation
 import Proofs.KzgVerifyBlobKzgProofBatch.ValidationInput
 import Lean.Util.CollectAxioms
@@ -134,7 +139,33 @@ run_cmd do
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.Buffers.Valid.blob,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.Buffers.Valid.point,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.Buffers.Valid.step,
-    ``Crypto.Kzg.VerifyBlobKzgProofBatch.Buffers.Valid.failed]
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.Buffers.Valid.failed,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.Transcript.record_base,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.Transcript.scalar_base,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.Transcript.rows_length,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.Transcript.row_at,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.Transcript.input,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.Transcript.Record.append,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.Transcript.Writes.join,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.Transcript.Writes.before,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.Transcript.Writes.rows,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.Transcript.Writes.span,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.Transcript.offset,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.Transcript.Written.keep,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.Transcript.read_span,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.Transcript.Written.start,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.Transcript.Written.size,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.Transcript.Written.advance,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.Transcript.Written.complete,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.Transcript.Written.digest,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.Transcript.Piece.keep,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.Transcript.Converted.piece,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.Transcript.Turn.recorded,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.Transcript.Progress.step,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.Transcript.source_usable,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.Transcript.scalar_usable,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.Transcript.limbs,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.Transcript.converted]
   let allowed := #[``propext, ``Classical.choice, ``Quot.sound]
   for name in names do
     let axioms ← collectAxioms name

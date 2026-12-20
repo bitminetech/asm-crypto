@@ -44,6 +44,7 @@ import Proofs.KzgVerifyBlobKzgProofBatch.ARMRowBody
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMRowMiddle
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMRowPrefix
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMRowSites
+import Proofs.KzgVerifyBlobKzgProofBatch.ARMTranscriptEncode
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMValidation
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMValidationPair
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMValidationRun
@@ -187,7 +188,10 @@ run_cmd do
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Validation.Run.from_start,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Validation.guard_same,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Validation.jump_same,
-    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Validation.Support.progress]
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Validation.Support.progress,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Serializer.Site.pair,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Serializer.Site.same,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Serializer.Site.value]
   let allowed := #[``propext, ``Classical.choice, ``Quot.sound]
   for name in names do
     let axioms ← collectAxioms name
