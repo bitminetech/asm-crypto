@@ -6519,7 +6519,7 @@ FUNCTION crypto_kzg_verify_blob_kzg_proof_batch
     mov     x9, #160
     madd    x9, x9, x25, xzr
     add     x10, x9, #32                    /* count */
-    add     x9, x9, #(24 + 32 + 32)         /* size */
+    add     x9, x9, #(24 + 32)              /* ByteList ends before the digest */
     mov     x11, #24
     stp     x9, x11, [x27]
     str     x10, [x27, #16]
@@ -7099,8 +7099,7 @@ END_FUNCTION crypto_kzg_compute_verify_cell_kzg_proof_batch_challenge
 .set VCS_M, 88
 .set VCS_J, 96
 .set VCS_SUM, 112
-.set VCS_TMP, 144
-.set VCS_SIZE, 176
+.set VCS_SIZE, 144
 FUNCTION crypto_kzg_verify_cell_kzg_proof_batch
     ENTER   0, VCS_SIZE
     mov     x19, x0                         /* settings */
@@ -7111,7 +7110,13 @@ FUNCTION crypto_kzg_verify_cell_kzg_proof_batch
     mov     x24, x5                         /* scratch, then work */
     mov     x25, x6                         /* valid */
     ldr     x26, [x20, #CRYPTO_KZG_LIST_COUNT]      /* n */
-    KZG_SCRATCH_CHECK x24, x26, 8f
+    /* Compare in whole scratch units. A valid commitment list bounds n by
+       its 48-byte stride, but 8192*n alone need not fit in 64 bits. */
+    ldr     x10, [x24]
+    lsr     x10, x10, #13
+    add     x9, x26, #(CRYPTO_KZG_SCRATCH >> 13)
+    cmp     x10, x9
+    b.lo    8f
     add     x24, x24, #8
     ldr     x9, [x22, #CRYPTO_KZG_LIST_COUNT]
     cmp     x9, x26
@@ -7335,12 +7340,12 @@ FUNCTION crypto_kzg_verify_cell_kzg_proof_batch
     add     x0, x0, x13, lsl #5
     ldr     x9, [sp, #VCS_RP]
     add     x1, x9, x27, lsl #5
-    add     x2, sp, #VCS_TMP
+    sub     x2, x28, #(VC_SUM - VC_K)     /* VC_K is free until exponentiation. */
     str     x13, [sp, #VCS_J]
     bl      crypto_kzg_fr_mul
     ldr     x13, [sp, #VCS_J]
     add     x0, x28, x13, lsl #5
-    add     x1, sp, #VCS_TMP
+    sub     x1, x28, #(VC_SUM - VC_K)
     add     x2, sp, #VCS_SUM
     bl      crypto_kzg_fr_add
     ldr     x13, [sp, #VCS_J]
@@ -7402,15 +7407,15 @@ FUNCTION crypto_kzg_verify_cell_kzg_proof_batch
     COPY    x28, 152, x9, 0, BLS_G2
     add     x0, x24, #(VC_RLI >> 12), lsl #12
     add     x0, x0, #(VC_RLI & 0xFFF)
-    mov     x1, x0
+    /* Stage two disjoint G1 temporaries in the not-yet-written second G2 slot. */
+    add     x1, x28, #584
     CALL_GLOBAL crypto_bls_g1_neg
     add     x0, x24, #(VC_RLC >> 12), lsl #12
     add     x0, x0, #(VC_RLC & 0xFFF)
-    add     x1, x24, #(VC_RLI >> 12), lsl #12
-    add     x1, x1, #(VC_RLI & 0xFFF)
-    add     x2, x28, #440
+    add     x1, x28, #584
+    add     x2, x28, #728
     CALL_GLOBAL crypto_bls_g1_add
-    add     x0, x28, #440
+    add     x0, x28, #728
     add     x1, x24, #(VC_RLP >> 12), lsl #12
     add     x1, x1, #(VC_RLP & 0xFFF)
     add     x2, x28, #440
@@ -7434,7 +7439,7 @@ FUNCTION crypto_kzg_verify_cell_kzg_proof_batch
 6:  mov     x0, #CRYPTO_KZG_INVALID_PROOF
     b       9b
 END_FUNCTION crypto_kzg_verify_cell_kzg_proof_batch
-    .space 336  /* Keep the checked literal pool placement. */
+    .space 340  /* Keep the checked literal pool placement. */
 
 /*
  * crypto_kzg_recover_cells_and_kzg_proofs(settings, cell_indices, cells,

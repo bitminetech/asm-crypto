@@ -506,7 +506,7 @@ crypto_kzg_verify_blob_kzg_proof_batch(settings, blobs, commitments, proofs, scr
 
 ### Limits
 
-- Stack: 2720 bytes on x86-64 (return address included), 2960 bytes on ARM64, 3024 bytes on RISC-V, callees included.
+- Stack: 3856 bytes on x86-64 (return address included), 4032 bytes on ARM64, 4064 bytes on RISC-V, callees included. The RISC-V wrapper returns 48 bytes of local storage to the stack before the pairing check.
 
 ### ABI
 

@@ -5810,7 +5810,7 @@ FUNCTION crypto_kzg_verify_blob_kzg_proof_batch
     li      t0, 160
     mul     t0, t0, s7
     addi    t1, t0, 32                      # count
-    addi    t0, t0, 24 + 32 + 32            # size
+    addi    t0, t0, 24 + 32                 # ByteList ends before the digest
     sd      t0, 0(a3)
     li      t0, 24
     sd      t0, 8(a3)
@@ -5953,7 +5953,12 @@ FUNCTION crypto_kzg_verify_blob_kzg_proof_batch
     li      t0, VBB_PW
     add     a1, s5, t0
     mv      a2, s6
+    # Release dead locals for the pairing call. Keep only the saved registers.
+    addi    sp, sp, VBS_SIZE
+    UNWIND_FREE VBS_SIZE
     call    crypto_bls_pairing_check
+    addi    sp, sp, -VBS_SIZE
+    UNWIND_ALLOC VBS_SIZE
     li      a0, CRYPTO_OK
 9:  LEAVE   VBS_SIZE
 8:  li      a0, CRYPTO_BUFFER_TOO_SMALL
@@ -5965,7 +5970,7 @@ FUNCTION crypto_kzg_verify_blob_kzg_proof_batch
 6:  li      a0, CRYPTO_KZG_INVALID_PROOF
     LEAVE   VBS_SIZE
 END_FUNCTION crypto_kzg_verify_blob_kzg_proof_batch
-    .space 48  /* Keep the checked G1 FFT placement. */
+    .space 44  /* Keep the checked G1 FFT placement. */
 
 /* ---------------------------------------------------------------- Cells (Cells.lean, Fft.lean) */
 
@@ -6457,7 +6462,12 @@ FUNCTION crypto_kzg_verify_cell_kzg_proof_batch
     mv      s6, a5                          # scratch, then work
     mv      s7, a6                          # valid
     ld      s8, CRYPTO_KZG_LIST_COUNT(s2)   # n
-    KZG_SCRATCH_CHECK s6, s8, 8f
+    # Compare in whole scratch units. A valid 48-byte commitment stride
+    # bounds n + 256 even when the required byte count exceeds 64 bits.
+    ld      t1, 0(s6)
+    srli    t1, t1, 13
+    addi    t0, s8, (CRYPTO_KZG_SCRATCH >> 13)
+    bltu    t1, t0, 8f
     addi    s6, s6, 8
     ld      t0, CRYPTO_KZG_LIST_COUNT(s4)
     bne     t0, s8, 4f
@@ -6775,15 +6785,15 @@ FUNCTION crypto_kzg_verify_cell_kzg_proof_batch
     COPY    s10, 152, t0, 0, BLS_G2
     li      t0, VC_RLI
     add     a0, s6, t0
-    mv      a1, a0
+    # Stage two disjoint G1 temporaries in the not-yet-written second G2 slot.
+    addi    a1, s10, 584
     CALL_GLOBAL crypto_bls_g1_neg
     li      t0, VC_RLC
     add     a0, s6, t0
-    li      t0, VC_RLI
-    add     a1, s6, t0
-    addi    a2, s10, 440
+    addi    a1, s10, 584
+    addi    a2, s10, 728
     CALL_GLOBAL crypto_bls_g1_add
-    addi    a0, s10, 440
+    addi    a0, s10, 728
     li      t0, VC_RLP
     add     a1, s6, t0
     addi    a2, s10, 440
@@ -6796,7 +6806,12 @@ FUNCTION crypto_kzg_verify_cell_kzg_proof_batch
     li      t0, VC_PW
     add     a1, s6, t0
     mv      a2, s7
+    # Release dead locals for the pairing call. Keep only the saved registers.
+    addi    sp, sp, VCS_SIZE
+    UNWIND_FREE VCS_SIZE
     call    crypto_bls_pairing_check
+    addi    sp, sp, -VCS_SIZE
+    UNWIND_ALLOC VCS_SIZE
     li      a0, CRYPTO_OK
 9:  LEAVE   VCS_SIZE
 8:  li      a0, CRYPTO_BUFFER_TOO_SMALL
@@ -6808,6 +6823,7 @@ FUNCTION crypto_kzg_verify_cell_kzg_proof_batch
 6:  li      a0, CRYPTO_KZG_INVALID_PROOF
     j       9b
 END_FUNCTION crypto_kzg_verify_cell_kzg_proof_batch
+    .space 4  /* Keep the recovery entry in place. */
 
 /*
  * crypto_kzg_recover_cells_and_kzg_proofs(settings, cell_indices, cells,

@@ -5447,7 +5447,7 @@ FUNCTION crypto_kzg_verify_blob_kzg_proof_batch
 2:  mov     VBS_DATA(%rsp), %rdi         /* r: computeVerifyKzgProofBatchChallenge */
     imul    $160, %r13, %rax
     lea     32(%rax), %rcx                  /* count */
-    lea     24+32+32(%rax), %rax            /* size */
+    lea     24+32(%rax), %rax               /* ByteList ends before the digest */
     mov     %rax, (%rdi)
     movq    $24, 8(%rdi)
     mov     %rcx, 16(%rdi)
@@ -6061,9 +6061,14 @@ FUNCTION crypto_kzg_verify_cell_kzg_proof_batch
     mov     %r9, %r15                       /* scratch, then work */
     mov     CRYPTO_KZG_LIST_COUNT(%rbp), %rax       /* n */
     mov     %rax, VCS_N(%rsp)
-    KZG_SCRATCH_CHECK %r15, %rax, 8f
+    /* A valid commitment list bounds n by its 48-byte stride. Compare in
+       whole scratch units so the capacity check never forms 8192*n. */
+    mov     (%r15), %r10
+    shr     $13, %r10
+    lea     (CRYPTO_KZG_SCRATCH >> 13)(%rax), %r11
+    cmp     %r11, %r10
+    jb      8f
     add     $8, %r15
-    mov     VCS_N(%rsp), %rax
     cmp     %rax, CRYPTO_KZG_LIST_COUNT(%r13)
     jne     4f
     cmp     %rax, CRYPTO_KZG_LIST_COUNT(%r14)
@@ -6349,15 +6354,16 @@ FUNCTION crypto_kzg_verify_cell_kzg_proof_batch
     LC_COPY %rsi, %rdi
     KZG_COPY_16 %r12, 152, %rbx, CRYPTO_KZG_SETTINGS_G2_MONOMIAL + 64 * BLS_G2, BLS_G2
     lea     VC_RLI(%r15), %rdi
-    mov     %rdi, %rsi
+    /* Stage two disjoint G1 temporaries in the not-yet-written second G2 slot. */
+    lea     584(%r12), %rsi
     CALL_GLOBAL crypto_bls_g1_neg
     lea     VC_RLC(%r15), %rdi
-    lea     VC_RLI(%r15), %rsi
-    lea     440(%r12), %rdx
+    lea     584(%r12), %rsi
+    lea     728(%r12), %rdx
     CALL_GLOBAL crypto_bls_g1_add
-    lea     440(%r12), %rdi
+    lea     728(%r12), %rdi
     lea     VC_RLP(%r15), %rsi
-    mov     %rdi, %rdx
+    lea     440(%r12), %rdx
     CALL_GLOBAL crypto_bls_g1_add
     lea     584(%r12), %rsi
     lea     CRYPTO_KZG_SETTINGS_G2_MONOMIAL(%rbx), %rdi
@@ -6377,7 +6383,7 @@ FUNCTION crypto_kzg_verify_cell_kzg_proof_batch
 6:  mov     $CRYPTO_KZG_INVALID_PROOF, %eax
     jmp     9b
 END_FUNCTION crypto_kzg_verify_cell_kzg_proof_batch
-    .space 80  /* Keep the checked literal pool placement. */
+    .space 73  /* Keep the checked literal pool placement. */
 
 /*
  * crypto_kzg_recover_cells_and_kzg_proofs(settings, cell_indices, cells,

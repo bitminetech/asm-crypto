@@ -238,7 +238,7 @@ crypto_kzg_verify_cell_kzg_proof_batch(settings, commitments, cell_indices, cell
 
 ### Limits
 
-- Stack: 2736 bytes on x86-64 (return address included), 2992 bytes on ARM64, 3088 bytes on RISC-V, callees included.
+- Stack: 3952 bytes on x86-64 (return address included), 4096 bytes on ARM64, 4064 bytes on RISC-V, callees included. The RISC-V wrapper releases its 176 local bytes before the pairing check. The second G2 slot holds two disjoint 144-byte G1 temporaries until the sum has been written to the second G1 slot.
 
 ### ABI
 
@@ -303,7 +303,7 @@ crypto_kzg_recover_cells_and_kzg_proofs(settings, cell_indices, cells, scratch, 
 
 ### Limits
 
-- Stack: 1648 bytes on x86-64 (return address included), 1712 bytes on ARM64, 1856 bytes on RISC-V, callees included.
+- Stack: 2448 bytes on x86-64 (return address included), 2560 bytes on ARM64, 2720 bytes on RISC-V, callees included. These bounds include the FK20 call and the wrapper frames of 96, 96 and 128 bytes respectively.
 
 ### ABI
 
