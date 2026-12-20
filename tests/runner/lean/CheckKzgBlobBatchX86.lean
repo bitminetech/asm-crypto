@@ -33,10 +33,14 @@ import Proofs.KzgVerifyBlobKzgProofBatch.X86HeaderStart
 import Proofs.KzgVerifyBlobKzgProofBatch.X86HeaderState
 import Proofs.KzgVerifyBlobKzgProofBatch.X86HeaderTrace
 import Proofs.KzgVerifyBlobKzgProofBatch.X86Initial
+import Proofs.KzgVerifyBlobKzgProofBatch.X86LinearAdvance
 import Proofs.KzgVerifyBlobKzgProofBatch.X86LinearArgs
 import Proofs.KzgVerifyBlobKzgProofBatch.X86LinearCall
 import Proofs.KzgVerifyBlobKzgProofBatch.X86LinearCallee
 import Proofs.KzgVerifyBlobKzgProofBatch.X86LinearOps
+import Proofs.KzgVerifyBlobKzgProofBatch.X86LinearPair
+import Proofs.KzgVerifyBlobKzgProofBatch.X86LinearReset
+import Proofs.KzgVerifyBlobKzgProofBatch.X86LinearSite
 import Proofs.KzgVerifyBlobKzgProofBatch.X86LinearState
 import Proofs.KzgVerifyBlobKzgProofBatch.X86LinearTrace
 import Proofs.KzgVerifyBlobKzgProofBatch.X86LoopAccess
@@ -107,6 +111,7 @@ import Proofs.KzgVerifyBlobKzgProofBatch.X86WeightPair
 import Proofs.KzgVerifyBlobKzgProofBatch.X86WeightRun
 import Proofs.KzgVerifyBlobKzgProofBatch.X86WeightSite
 import Proofs.KzgVerifyBlobKzgProofBatch.X86WeightStart
+import Proofs.KzgVerifyBlobKzgProofBatch.X86Weighting
 import Lean.Util.CollectAxioms
 
 -- Supporting execution and reference lemmas for blob batches.
@@ -421,7 +426,26 @@ run_cmd do
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.LinearArgs.Layout.dest_eq,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.LinearArgs.Layout.fill_eq,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.LinearArgs.Layout.args,
-    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.LinearArgs.same_trace]
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.LinearArgs.same_trace,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.LinearStage.Advance.result,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.LinearStage.Setup.pair,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.LinearStage.Site.state,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.LinearStage.Site.child,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.LinearStage.Site.prepare,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.LinearStage.Site.pair,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.LinearStage.Run.result,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.LinearStage.linked,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.LinearStage.entry_pc,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.LinearStage.effect,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.LinearStage.Continue.run,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.LinearStage.reset_trace,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.LinearStage.reset_length,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.LinearStage.Start.enter,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.LinearStage.Start.prepare,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.LinearStage.Start.trace,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.LinearStage.front_length,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Weighting.Run.result,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Weighting.Support.pair]
   let allowed := #[``propext, ``Classical.choice, ``Quot.sound]
   for name in names do
     let axioms ← collectAxioms name

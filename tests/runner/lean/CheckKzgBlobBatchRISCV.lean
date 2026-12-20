@@ -33,10 +33,14 @@ import Proofs.KzgVerifyBlobKzgProofBatch.RISCVHeaderStart
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVHeaderState
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVHeaderTrace
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVInitial
+import Proofs.KzgVerifyBlobKzgProofBatch.RISCVLinearAdvance
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVLinearArgs
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVLinearCall
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVLinearCallee
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVLinearOps
+import Proofs.KzgVerifyBlobKzgProofBatch.RISCVLinearPair
+import Proofs.KzgVerifyBlobKzgProofBatch.RISCVLinearReset
+import Proofs.KzgVerifyBlobKzgProofBatch.RISCVLinearSite
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVLinearState
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVLinearTrace
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVLoopAccess
@@ -109,6 +113,7 @@ import Proofs.KzgVerifyBlobKzgProofBatch.RISCVWeightPair
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVWeightRun
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVWeightSite
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVWeightStart
+import Proofs.KzgVerifyBlobKzgProofBatch.RISCVWeighting
 import Lean.Util.CollectAxioms
 
 -- Supporting execution and reference lemmas for blob batches.
@@ -438,7 +443,26 @@ run_cmd do
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.LinearArgs.Layout.dest_eq,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.LinearArgs.Layout.fill_eq,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.LinearArgs.Layout.args,
-    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.LinearArgs.same_trace]
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.LinearArgs.same_trace,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.LinearStage.Advance.result,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.LinearStage.Setup.pair,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.LinearStage.Site.state,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.LinearStage.Site.child,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.LinearStage.Site.prepare,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.LinearStage.Site.pair,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.LinearStage.Run.result,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.LinearStage.linked,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.LinearStage.entry_pc,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.LinearStage.effect,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.LinearStage.Continue.run,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.LinearStage.reset_trace,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.LinearStage.reset_length,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.LinearStage.Start.enter,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.LinearStage.Start.prepare,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.LinearStage.Start.trace,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.LinearStage.front_length,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Weighting.Run.result,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Weighting.Support.pair]
   let allowed := #[``propext, ``Classical.choice, ``Quot.sound]
   for name in names do
     let axioms ← collectAxioms name
