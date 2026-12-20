@@ -86,6 +86,7 @@ import Proofs.KzgVerifyBlobKzgProofBatch.RISCVHeaderDomain
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVHeaderFirst
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVHeaderOps
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVHeaderPair
+import Proofs.KzgVerifyBlobKzgProofBatch.RISCVHeaderRegisters
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVHeaderStart
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVHeaderState
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVHeaderTrace
@@ -222,6 +223,7 @@ import Proofs.KzgVerifyBlobKzgProofBatch.RISCVTranscriptStart
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVTranscriptTransfer
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVTransferBody
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVTransferCode
+import Proofs.KzgVerifyBlobKzgProofBatch.RISCVTransferFrame
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVTransferFront
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVTransferSetup
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVTurnExit
@@ -1020,7 +1022,17 @@ run_cmd do
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Validation.ToRows.work,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Validation.ToRows.body,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Validation.ToRows.localSlot,
-    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Validation.ToRows.start]
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Validation.ToRows.start,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Header.initial_fixed,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Header.domain_fixed,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Header.reset_fixed,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Header.count_fixed,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Header.Entry.fixed,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Fixed.trans,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Preserves.baseRegs,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Copy.Setup.fixed,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Records.Transfer.fixed,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Records.Transfer.effect]
   let allowed := #[``propext, ``Classical.choice, ``Quot.sound]
   for name in names do
     let axioms ← collectAxioms name

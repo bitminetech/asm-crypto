@@ -6,6 +6,7 @@ import Proofs.KzgVerifyBlobKzgProofBatch.CallerData
 import Proofs.KzgVerifyBlobKzgProofBatch.CallerEffect
 import Proofs.KzgVerifyBlobKzgProofBatch.CallerFrame
 import Proofs.KzgVerifyBlobKzgProofBatch.CallerLayout
+import Proofs.KzgVerifyBlobKzgProofBatch.CallerProgress
 import Proofs.KzgVerifyBlobKzgProofBatch.CallerRestore
 import Proofs.KzgVerifyBlobKzgProofBatch.CallerUnpublished
 import Proofs.KzgVerifyBlobKzgProofBatch.CallerWork
@@ -418,7 +419,13 @@ run_cmd do
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.Caller.Scheduled.inputs,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.Caller.Scheduled.locals,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.Caller.Space.scheduled,
-    ``Crypto.Kzg.VerifyBlobKzgProofBatch.Caller.Space.initialize]
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.Caller.Space.initialize,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.Caller.Progress.refl,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.Caller.Progress.trans,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.Caller.Progress.inputs,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.Caller.Progress.word,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.Caller.Scheduled.progress,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.Caller.Space.store]
   let allowed := #[``propext, ``Classical.choice, ``Quot.sound]
   for name in names do
     let axioms ← collectAxioms name

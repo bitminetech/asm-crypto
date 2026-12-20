@@ -86,6 +86,7 @@ import Proofs.KzgVerifyBlobKzgProofBatch.X86HeaderDomain
 import Proofs.KzgVerifyBlobKzgProofBatch.X86HeaderFirst
 import Proofs.KzgVerifyBlobKzgProofBatch.X86HeaderOps
 import Proofs.KzgVerifyBlobKzgProofBatch.X86HeaderPair
+import Proofs.KzgVerifyBlobKzgProofBatch.X86HeaderRegisters
 import Proofs.KzgVerifyBlobKzgProofBatch.X86HeaderStart
 import Proofs.KzgVerifyBlobKzgProofBatch.X86HeaderState
 import Proofs.KzgVerifyBlobKzgProofBatch.X86HeaderTrace
@@ -220,6 +221,7 @@ import Proofs.KzgVerifyBlobKzgProofBatch.X86TranscriptStart
 import Proofs.KzgVerifyBlobKzgProofBatch.X86TranscriptTransfer
 import Proofs.KzgVerifyBlobKzgProofBatch.X86TransferBody
 import Proofs.KzgVerifyBlobKzgProofBatch.X86TransferCode
+import Proofs.KzgVerifyBlobKzgProofBatch.X86TransferFrame
 import Proofs.KzgVerifyBlobKzgProofBatch.X86TransferFront
 import Proofs.KzgVerifyBlobKzgProofBatch.X86TransferSetup
 import Proofs.KzgVerifyBlobKzgProofBatch.X86TurnExit
@@ -1010,7 +1012,16 @@ run_cmd do
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Validation.ToRows.work,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Validation.ToRows.body,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Validation.ToRows.localSlot,
-    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Validation.ToRows.start]
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Validation.ToRows.start,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Header.initial_fixed,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Header.domain_fixed,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Header.reset_fixed,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Header.Entry.fixed,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Fixed.trans,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Preserves.baseRegs,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Copy.Setup.fixed,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Records.Transfer.fixed,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Records.Transfer.effect]
   let allowed := #[``propext, ``Classical.choice, ``Quot.sound]
   for name in names do
     let axioms ← collectAxioms name

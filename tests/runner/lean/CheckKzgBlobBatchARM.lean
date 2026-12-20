@@ -87,6 +87,7 @@ import Proofs.KzgVerifyBlobKzgProofBatch.ARMHeaderDomain
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMHeaderFirst
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMHeaderOps
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMHeaderPair
+import Proofs.KzgVerifyBlobKzgProofBatch.ARMHeaderRegisters
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMHeaderStart
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMHeaderState
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMHeaderTrace
@@ -221,6 +222,7 @@ import Proofs.KzgVerifyBlobKzgProofBatch.ARMTranscriptStart
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMTranscriptTransfer
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMTransferBody
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMTransferCode
+import Proofs.KzgVerifyBlobKzgProofBatch.ARMTransferFrame
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMTransferFront
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMTransferSetup
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMTurnExit
@@ -1000,7 +1002,17 @@ run_cmd do
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Validation.ToRows.work,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Validation.ToRows.body,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Validation.ToRows.localSlot,
-    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Validation.ToRows.start]
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Validation.ToRows.start,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Header.initial_fixed,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Header.domain_fixed,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Header.reset_fixed,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Header.Entry.fixed,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Fixed.trans,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Preserves.baseRegs,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Copy.Setup.fixed,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Records.Transfer.fixed,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Records.Transfer.loop,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Records.Transfer.effect]
   let allowed := #[``propext, ``Classical.choice, ``Quot.sound]
   for name in names do
     let axioms ← collectAxioms name
