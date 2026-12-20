@@ -11,6 +11,8 @@ import Proofs.KzgVerifyBlobKzgProofBatch.Packet
 import Proofs.KzgVerifyBlobKzgProofBatch.ParseResult
 import Proofs.KzgVerifyBlobKzgProofBatch.PointResult
 import Proofs.KzgVerifyBlobKzgProofBatch.PointRow
+import Proofs.KzgVerifyBlobKzgProofBatch.PowerProgress
+import Proofs.KzgVerifyBlobKzgProofBatch.ProductProgress
 import Proofs.KzgVerifyBlobKzgProofBatch.RandomValue
 import Proofs.KzgVerifyBlobKzgProofBatch.RowHeader
 import Proofs.KzgVerifyBlobKzgProofBatch.RowInvariant
@@ -30,6 +32,9 @@ import Proofs.KzgVerifyBlobKzgProofBatch.TranscriptScalar
 import Proofs.KzgVerifyBlobKzgProofBatch.TranscriptStep
 import Proofs.KzgVerifyBlobKzgProofBatch.Validation
 import Proofs.KzgVerifyBlobKzgProofBatch.ValidationInput
+import Proofs.KzgVerifyBlobKzgProofBatch.WeightLayout
+import Proofs.KzgVerifyBlobKzgProofBatch.WeightOperands
+import Proofs.KzgVerifyBlobKzgProofBatch.Weights
 import Lean.Util.CollectAxioms
 
 -- Supporting execution and reference lemmas for blob batches.
@@ -196,7 +201,39 @@ run_cmd do
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.Transcript.digest_base,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.Transcript.hash_keep,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.Transcript.field_keep,
-    ``Crypto.Kzg.VerifyBlobKzgProofBatch.Transcript.finish]
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.Transcript.finish,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.Weights.Write.before,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.Weights.Progress.start,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.Weights.Progress.keep,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.Weights.Progress.step,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.Weights.Progress.one,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.Weights.power_mul,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.Weights.Progress.next,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.Weights.Progress.operands,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.Weights.products_size,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.Weights.Progress.finish,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.Weights.Powers.start,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.Weights.Powers.operand,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.Weights.Products.step,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.Weights.Products.keep,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.Weights.shifted,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.Weights.previous,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.Weights.z_input,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.Weights.operands,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.Weights.inside,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.Weights.Arguments.keep,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.Weights.Progress.args,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.Weights.Products.args,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.Weights.base,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.Weights.scalar,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.Weights.room,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.Weights.usable,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.Weights.separate,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.Weights.random_usable,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.Weights.random_free,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.Weights.keep_rows,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.Weights.keep_random,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.Weights.keep_cell]
   let allowed := #[``propext, ``Classical.choice, ``Quot.sound]
   for name in names do
     let axioms ← collectAxioms name

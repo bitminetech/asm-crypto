@@ -87,6 +87,12 @@ import Proofs.KzgVerifyBlobKzgProofBatch.X86ValidationExit
 import Proofs.KzgVerifyBlobKzgProofBatch.X86ValidationPair
 import Proofs.KzgVerifyBlobKzgProofBatch.X86ValidationRun
 import Proofs.KzgVerifyBlobKzgProofBatch.X86ValidationSupport
+import Proofs.KzgVerifyBlobKzgProofBatch.X86WeightArgs
+import Proofs.KzgVerifyBlobKzgProofBatch.X86WeightCall
+import Proofs.KzgVerifyBlobKzgProofBatch.X86WeightMul
+import Proofs.KzgVerifyBlobKzgProofBatch.X86WeightOps
+import Proofs.KzgVerifyBlobKzgProofBatch.X86WeightSite
+import Proofs.KzgVerifyBlobKzgProofBatch.X86WeightStart
 import Lean.Util.CollectAxioms
 
 -- Supporting execution and reference lemmas for blob batches.
@@ -338,7 +344,20 @@ run_cmd do
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Initial.Run.success,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Initial.Support.pair,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Validation.Support.exit_stack,
-    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Validation.Support.same_stack]
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Validation.Support.same_stack,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.WeightArgs.effect,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.WeightArgs.same_trace,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.WeightArgs.run,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Multiply.stored,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Multiply.pair,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.WeightArgs.linked,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.WeightStage.Site.keeps,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.WeightStage.Site.enter,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.WeightStage.Site.write,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.WeightStage.Site.pair,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.WeightArgs.Start.trace,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.WeightArgs.Start.args,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.WeightArgs.Start.enter]
   let allowed := #[``propext, ``Classical.choice, ``Quot.sound]
   for name in names do
     let axioms ← collectAxioms name
