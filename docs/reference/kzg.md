@@ -515,6 +515,28 @@ crypto_kzg_verify_blob_kzg_proof_batch(settings, blobs, commitments, proofs, scr
 - Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
 - Argument order: `settings`, `blobs`, `commitments`, `proofs`, `scratch`, `valid`.
 
+### Reference
+
+- [Lean reference and status mapping](../../lean/Reference/KzgVerifyBlobKzgProofBatch.lean)
+
+### Proofs
+
+The [batch calculation](../../lean/Proofs/KzgVerifyBlobKzgProofBatch/Result.lean)
+proves that each accepted row extends all six arrays together. After a successful
+scan, the reference returns the pairing result for the three weighted sums.
+The [transcript proof](../../lean/Proofs/KzgVerifyBlobKzgProofBatch/Challenge.lean)
+covers the challenge bytes, digest conversion and separate SHA input and output regions.
+
+The [supporting checks](../../tests/runner/check_kzg_batch_supporting_proofs.sh)
+compare the linked code with the Lean images and test both compact and padded
+lists. On all three ISAs the [native proofs](../../lean/Proofs/KzgBatchImages/)
+follow the decoded short-buffer path from entry through return. They show
+that status 1 agrees with the reference, the stack pointer is restored
+and only the wrapper frame is written. Separate proofs cover the list-length
+comparisons and their branches to status 15. Both checks have two-run trace
+proofs. The loops, calls and full scheduled executions remain open. This
+function has no registered `equal` claim.
+
 ## Function `crypto_kzg_compute_challenge`
 
 Computes the Fiat-Shamir challenge of a blob and its commitment (`computeChallenge`, `computeChallengeExport`).

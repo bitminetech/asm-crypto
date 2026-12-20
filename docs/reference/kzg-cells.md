@@ -247,6 +247,32 @@ crypto_kzg_verify_cell_kzg_proof_batch(settings, commitments, cell_indices, cell
 - Convention: the core ABI for each ISA (ARCHITECTURE.md section 6). On x86-64, `valid`, the seventh argument, is on the stack.
 - Argument order: `settings`, `commitments`, `cell_indices`, `cells`, `proofs`, `scratch`, `valid`.
 
+### Reference
+
+- [Lean reference and status mapping](../../lean/Reference/KzgVerifyCellKzgProofBatch.lean)
+
+### Proofs
+
+The [commitment scan](../../lean/Proofs/KzgVerifyCellKzgProofBatch/Distinct.lean)
+retains the same entries and positions as EthLib. Each position is in range
+and the retained list passes the duplicate check. The [reference proof](../../lean/Proofs/KzgVerifyCellKzgProofBatch/Result.lean)
+connects successful parsing to the core verifier. The [interpolation proof](../../lean/Proofs/KzgVerifyCellKzgProofBatch/Interpolation.lean)
+covers the encoded scalar product and sum for each of the 64 coefficients.
+The [pairing proof](../../lean/Proofs/KzgVerifyCellKzgProofBatch/Pairing.lean)
+reduces the core verifier to its four weighted sums and final pairing.
+The [scratch proof](../../lean/Proofs/KzgVerifyCellKzgProofBatch/Capacity.lean)
+covers counts for which the required byte size exceeds a 64-bit word.
+
+The [supporting checks](../../tests/runner/check_kzg_batch_supporting_proofs.sh)
+compare the linked code with the Lean images and test both compact and padded
+lists. On all three ISAs the [native proofs](../../lean/Proofs/KzgBatchImages/)
+follow the decoded short-buffer path from entry through return. They show
+that status 1 agrees with the reference, the stack pointer is restored
+and only the wrapper frame is written. Separate proofs cover the list-length
+comparisons and their branches to status 15. Both checks have two-run trace
+proofs. The loops, calls and full scheduled executions remain open. This
+function has no registered `equal` claim.
+
 ## Function `crypto_kzg_recover_cells_and_kzg_proofs`
 
 Recovers all cells and proofs of an extended blob from at least half of its cells (`recoverCellsAndKzgProofs`).
@@ -311,6 +337,33 @@ crypto_kzg_recover_cells_and_kzg_proofs(settings, cell_indices, cells, scratch, 
 - Symbol: `crypto_kzg_recover_cells_and_kzg_proofs` (`_crypto_kzg_recover_cells_and_kzg_proofs` on macOS).
 - Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
 - Argument order: `settings`, `cell_indices`, `cells`, `scratch`, `recovered_cells`, `recovered_proofs`.
+
+### Reference
+
+- [Lean reference and status mapping](../../lean/Reference/KzgRecoverCellsAndKzgProofs.lean)
+
+### Proofs
+
+The [index checks](../../lean/Proofs/KzgRecoverCellsAndKzgProofs/Order.lean)
+and [missing-cell bounds](../../lean/Proofs/KzgRecoverCellsAndKzgProofs/Missing.lean)
+cover the allowed range of 64 to 128 cells. The
+[ARM64](../../lean/Proofs/KzgRecoverCellsAndKzgProofs/ARMRange.lean),
+[x86-64](../../lean/Proofs/KzgRecoverCellsAndKzgProofs/X86Range.lean) and
+[RV64](../../lean/Proofs/KzgRecoverCellsAndKzgProofs/RISCVRange.lean)
+proofs follow the two count comparisons through the status write for
+too few or too many cells. The [reference proof](../../lean/Proofs/KzgRecoverCellsAndKzgProofs/Result.lean)
+shows that recovery from accepted cells yields exactly 4096 coefficients and
+passes them to the FK20 specification.
+
+The [supporting checks](../../tests/runner/check_kzg_batch_supporting_proofs.sh)
+compare the linked code with the Lean images and test both compact and padded
+lists. On all three ISAs the [native proofs](../../lean/Proofs/KzgBatchImages/)
+follow the decoded short-buffer path from entry through return. They show
+that status 1 agrees with the reference, the stack pointer is restored
+and only the wrapper frame is written. Separate proofs cover the list-length
+comparisons and their branches to status 15. Both checks have two-run trace
+proofs. The loops, calls and full scheduled executions remain open. This
+function has no registered `equal` claim.
 
 ## Function `crypto_kzg_compute_verify_cell_kzg_proof_batch_challenge`
 
