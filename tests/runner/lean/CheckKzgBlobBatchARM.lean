@@ -40,6 +40,10 @@ import Proofs.KzgVerifyBlobKzgProofBatch.ARMEncodeCall
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMEncodeInvoke
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMEncodePair
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMEncodeStart
+import Proofs.KzgVerifyBlobKzgProofBatch.ARMEntranceCode
+import Proofs.KzgVerifyBlobKzgProofBatch.ARMEntranceGates
+import Proofs.KzgVerifyBlobKzgProofBatch.ARMEntranceReturn
+import Proofs.KzgVerifyBlobKzgProofBatch.ARMEntranceStep
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMEvalPair
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMEvalStage
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMFailurePath
@@ -57,6 +61,7 @@ import Proofs.KzgVerifyBlobKzgProofBatch.ARMHeaderStart
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMHeaderState
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMHeaderTrace
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMInitial
+import Proofs.KzgVerifyBlobKzgProofBatch.ARMInterior
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMLinearAdvance
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMLinearArgs
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMLinearCall
@@ -142,6 +147,7 @@ import Proofs.KzgVerifyBlobKzgProofBatch.ARMSeedOps
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMSeedPair
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMSeedPath
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMSuccessOps
+import Proofs.KzgVerifyBlobKzgProofBatch.ARMSuccessReturn
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMTranscriptBody
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMTranscriptCopy
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMTranscriptEncode
@@ -656,7 +662,26 @@ run_cmd do
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Pipeline.Support.pair,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Success.placed,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Success.reported,
-    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Success.length]
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Success.length,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Entrance.placed,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Entrance.Capacity.result,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Entrance.Capacity.trace,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Entrance.Length.agrees,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Entrance.Length.result,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Entrance.Length.trace,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Entrance.block_exit,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Entrance.log_eq,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Entrance.Early.result,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Entrance.Early.run,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Entrance.Early.trace,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Entrance.Step.run,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Entrance.length,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Interior.Support.answer,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Interior.Support.pair,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Success.log_eq,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Success.Start.result,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Success.Start.run,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Success.Start.trace]
   let allowed := #[``propext, ``Classical.choice, ``Quot.sound]
   for name in names do
     let axioms ← collectAxioms name

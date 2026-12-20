@@ -39,6 +39,10 @@ import Proofs.KzgVerifyBlobKzgProofBatch.X86EncodeCall
 import Proofs.KzgVerifyBlobKzgProofBatch.X86EncodeInvoke
 import Proofs.KzgVerifyBlobKzgProofBatch.X86EncodePair
 import Proofs.KzgVerifyBlobKzgProofBatch.X86EncodeStart
+import Proofs.KzgVerifyBlobKzgProofBatch.X86EntranceCode
+import Proofs.KzgVerifyBlobKzgProofBatch.X86EntranceGates
+import Proofs.KzgVerifyBlobKzgProofBatch.X86EntranceReturn
+import Proofs.KzgVerifyBlobKzgProofBatch.X86EntranceStep
 import Proofs.KzgVerifyBlobKzgProofBatch.X86EvalPair
 import Proofs.KzgVerifyBlobKzgProofBatch.X86EvalStage
 import Proofs.KzgVerifyBlobKzgProofBatch.X86FailurePath
@@ -56,6 +60,7 @@ import Proofs.KzgVerifyBlobKzgProofBatch.X86HeaderStart
 import Proofs.KzgVerifyBlobKzgProofBatch.X86HeaderState
 import Proofs.KzgVerifyBlobKzgProofBatch.X86HeaderTrace
 import Proofs.KzgVerifyBlobKzgProofBatch.X86Initial
+import Proofs.KzgVerifyBlobKzgProofBatch.X86Interior
 import Proofs.KzgVerifyBlobKzgProofBatch.X86LinearAdvance
 import Proofs.KzgVerifyBlobKzgProofBatch.X86LinearArgs
 import Proofs.KzgVerifyBlobKzgProofBatch.X86LinearCall
@@ -142,6 +147,7 @@ import Proofs.KzgVerifyBlobKzgProofBatch.X86SeedPair
 import Proofs.KzgVerifyBlobKzgProofBatch.X86SeedPath
 import Proofs.KzgVerifyBlobKzgProofBatch.X86Shift
 import Proofs.KzgVerifyBlobKzgProofBatch.X86SuccessOps
+import Proofs.KzgVerifyBlobKzgProofBatch.X86SuccessReturn
 import Proofs.KzgVerifyBlobKzgProofBatch.X86TranscriptBody
 import Proofs.KzgVerifyBlobKzgProofBatch.X86TranscriptCopy
 import Proofs.KzgVerifyBlobKzgProofBatch.X86TranscriptEncode
@@ -667,7 +673,25 @@ run_cmd do
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Pipeline.Support.pair,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Success.placed,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Success.reported,
-    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Success.length]
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Success.length,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Entrance.placed,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Entrance.Capacity.result,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Entrance.Capacity.trace,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Entrance.Length.agrees,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Entrance.Length.result,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Entrance.Length.trace,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Entrance.block_exit,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Entrance.reported,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Entrance.Early.result,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Entrance.Early.run,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Entrance.Early.trace,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Entrance.Step.run,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Entrance.length,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Interior.Support.answer,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Interior.Support.pair,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Success.Start.result,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Success.Start.run,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Success.Start.trace]
   let allowed := #[``propext, ``Classical.choice, ``Quot.sound]
   for name in names do
     let axioms ← collectAxioms name
