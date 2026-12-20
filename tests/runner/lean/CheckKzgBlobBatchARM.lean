@@ -40,8 +40,12 @@ import Proofs.KzgVerifyBlobKzgProofBatch.ARMEncodeCall
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMEncodeInvoke
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMEncodePair
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMEncodeStart
+import Proofs.KzgVerifyBlobKzgProofBatch.ARMEntranceChecks
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMEntranceCode
+import Proofs.KzgVerifyBlobKzgProofBatch.ARMEntranceFrame
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMEntranceGates
+import Proofs.KzgVerifyBlobKzgProofBatch.ARMEntrancePath
+import Proofs.KzgVerifyBlobKzgProofBatch.ARMEntrancePublic
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMEntranceReturn
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMEntranceStep
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMEvalPair
@@ -681,7 +685,21 @@ run_cmd do
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Success.log_eq,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Success.Start.result,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Success.Start.run,
-    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Success.Start.trace]
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Success.Start.trace,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Entrance.Checks.frame,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Entrance.advanced,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Entrance.Checks.pair,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Entrance.Capacity.frame,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Entrance.Length.frame,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Entrance.Segment.append,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Entrance.Capacity.segment,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Entrance.Length.segment,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Entrance.Early.segment,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Entrance.EndState.answer,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Entrance.Segment.screen,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Entrance.Public.capacity,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Entrance.Public.compare,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Entrance.Public.exit]
   let allowed := #[``propext, ``Classical.choice, ``Quot.sound]
   for name in names do
     let axioms ← collectAxioms name
