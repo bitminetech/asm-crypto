@@ -85,7 +85,10 @@ import Proofs.KzgVerifyBlobKzgProofBatch.ARMInitializeStep
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMInitializeStrides
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMInitializeTrace
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMInterior
+import Proofs.KzgVerifyBlobKzgProofBatch.ARMInteriorLimit
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMJourney
+import Proofs.KzgVerifyBlobKzgProofBatch.ARMJourneyLimit
+import Proofs.KzgVerifyBlobKzgProofBatch.ARMJourneyTrace
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMLinearAdvance
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMLinearArgs
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMLinearCall
@@ -101,6 +104,7 @@ import Proofs.KzgVerifyBlobKzgProofBatch.ARMLoopPair
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMLoopPlaced
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMLoopState
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMLoops
+import Proofs.KzgVerifyBlobKzgProofBatch.ARMObservations
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMPacketBuild
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMPacketCopy
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMPacketCountOps
@@ -788,7 +792,38 @@ run_cmd do
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Validation.rejectSize,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Validation.Run.bound,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Validation.Run.fromZero,
-    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Validation.bodyBound]
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Validation.bodyBound,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Initial.Support.bound,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Pipeline.Support.bound,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Interior.exitSize,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Interior.Support.bound,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Journey.Support.bound,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Journey.Support.paired,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Journey.Support.observed,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Calculate.RowTrace.observationCount,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Validation.Trace.observationCount,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Records.RowLog.observationCount,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Records.Trace.observationCount,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.RandomStage.Trace.observationCount,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Initial.Trace.observationCount,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.WeightStage.Trace.observationCount,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Seed.Trace.observationCount,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.LinearStage.Trace.observationCount,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.LinearStage.Segment.observationCount,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Weighting.Trace.observationCount,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Delta.PrepTrace.observationCount,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.PointFront.Trace.observationCount,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.DifferenceStage.BodyTrace.observationCount,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.DifferenceStage.Trace.observationCount,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Accumulation.Trace.observationCount,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Flip.Trace.observationCount,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.PacketPoints.Trace.observationCount,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.PacketBuild.Trace.observationCount,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Pairing.Trace.observationCount,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Decision.Trace.observationCount,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Pipeline.Trace.observationCount,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Interior.Trace.observationCount,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Journey.Trace.observationCount]
   let allowed := #[``propext, ``Classical.choice, ``Quot.sound]
   for name in names do
     let axioms ← collectAxioms name

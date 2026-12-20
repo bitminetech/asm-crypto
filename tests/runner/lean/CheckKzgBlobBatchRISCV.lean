@@ -84,7 +84,10 @@ import Proofs.KzgVerifyBlobKzgProofBatch.RISCVInitializeStep
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVInitializeStrides
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVInitializeTrace
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVInterior
+import Proofs.KzgVerifyBlobKzgProofBatch.RISCVInteriorLimit
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVJourney
+import Proofs.KzgVerifyBlobKzgProofBatch.RISCVJourneyLimit
+import Proofs.KzgVerifyBlobKzgProofBatch.RISCVJourneyTrace
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVLinearAdvance
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVLinearArgs
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVLinearCall
@@ -100,6 +103,7 @@ import Proofs.KzgVerifyBlobKzgProofBatch.RISCVLoopPair
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVLoopPlaced
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVLoopState
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVLoops
+import Proofs.KzgVerifyBlobKzgProofBatch.RISCVObservations
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVPacketBuild
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVPacketCopy
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVPacketCountOps
@@ -810,7 +814,38 @@ run_cmd do
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Validation.rejectSize,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Validation.Run.bound,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Validation.Run.fromZero,
-    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Validation.bodyBound]
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Validation.bodyBound,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Initial.Support.bound,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Pipeline.Support.bound,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Interior.exitSize,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Interior.Support.bound,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Journey.Support.bound,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Journey.Support.paired,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Journey.Support.observed,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Calculate.RowTrace.observationCount,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Validation.Trace.observationCount,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Records.RowLog.observationCount,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Records.Trace.observationCount,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.RandomStage.Trace.observationCount,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Initial.Trace.observationCount,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.WeightStage.Trace.observationCount,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Seed.Trace.observationCount,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.LinearStage.Trace.observationCount,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.LinearStage.Segment.observationCount,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Weighting.Trace.observationCount,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Delta.PrepTrace.observationCount,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.PointFront.Trace.observationCount,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.DifferenceStage.BodyTrace.observationCount,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.DifferenceStage.Trace.observationCount,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Accumulation.Trace.observationCount,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Flip.Trace.observationCount,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.PacketPoints.Trace.observationCount,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.PacketBuild.Trace.observationCount,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Pairing.Trace.observationCount,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Decision.Trace.observationCount,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Pipeline.Trace.observationCount,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Interior.Trace.observationCount,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Journey.Trace.observationCount]
   let allowed := #[``propext, ``Classical.choice, ``Quot.sound]
   for name in names do
     let axioms ← collectAxioms name
