@@ -70,16 +70,24 @@ import Proofs.KzgVerifyBlobKzgProofBatch.RISCVLoopPair
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVLoopPlaced
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVLoopState
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVLoops
+import Proofs.KzgVerifyBlobKzgProofBatch.RISCVPacketBuild
+import Proofs.KzgVerifyBlobKzgProofBatch.RISCVPacketCopy
+import Proofs.KzgVerifyBlobKzgProofBatch.RISCVPacketCountOps
+import Proofs.KzgVerifyBlobKzgProofBatch.RISCVPacketCountRun
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVPacketFlipPair
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVPacketFlipSite
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVPacketFlipStart
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVPacketFront
+import Proofs.KzgVerifyBlobKzgProofBatch.RISCVPacketPad
+import Proofs.KzgVerifyBlobKzgProofBatch.RISCVPacketPadReplay
+import Proofs.KzgVerifyBlobKzgProofBatch.RISCVPacketPadSite
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVPacketPoints
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVPacketSerial
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVPacketSetupArgs
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVPacketSetupCall
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVPacketSetupOps
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVPacketSetupStart
+import Proofs.KzgVerifyBlobKzgProofBatch.RISCVPacketTwist
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVParseArgs
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVParseCall
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVParseEnter
@@ -624,7 +632,36 @@ run_cmd do
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.PacketSetup.linked,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.PacketSetup.Start.trace,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.PacketSetup.Start.args,
-    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.PacketSetup.Start.enter]
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.PacketSetup.Start.enter,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.PacketBuild.copied,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.PacketBuild.Run.result,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.PacketBuild.Setup.join,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.PacketBuild.Setup.pair,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.PacketCount.Setup.state,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.PacketCount.Setup.result,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.PacketCount.Setup.pair,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.PacketCount.linked,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.PacketCount.effect,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.PacketCount.Start.run,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.PacketCount.Start.state,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.PacketCount.Start.trace,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.PacketCount.length,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.PacketPad.pad_checked,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.PacketPad.zero_start,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.PacketPad.pad_effect,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.PacketPad.stageCode,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.PacketPad.pad_loop,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.PacketPad.pad_linked,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.PacketPad.pad_same,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.PacketPad.Start.run,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.PacketPad.Start.state,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.PacketPad.Start.trace,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.PacketPad.length,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.PacketTwist.Setup.dest,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.PacketTwist.Setup.first,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.PacketTwist.Setup.second,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.PacketTwist.Setup.result,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.PacketTwist.Setup.pair]
   let allowed := #[``propext, ``Classical.choice, ``Quot.sound]
   for name in names do
     let axioms ← collectAxioms name
