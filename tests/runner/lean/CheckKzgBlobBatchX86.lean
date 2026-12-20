@@ -51,7 +51,9 @@ import Proofs.KzgVerifyBlobKzgProofBatch.X86DifferencePair
 import Proofs.KzgVerifyBlobKzgProofBatch.X86DifferenceRun
 import Proofs.KzgVerifyBlobKzgProofBatch.X86DifferenceSum
 import Proofs.KzgVerifyBlobKzgProofBatch.X86DigestEntry
+import Proofs.KzgVerifyBlobKzgProofBatch.X86DigestGrant
 import Proofs.KzgVerifyBlobKzgProofBatch.X86DigestMemory
+import Proofs.KzgVerifyBlobKzgProofBatch.X86DigestPlan
 import Proofs.KzgVerifyBlobKzgProofBatch.X86DigestRegisters
 import Proofs.KzgVerifyBlobKzgProofBatch.X86Dispatch
 import Proofs.KzgVerifyBlobKzgProofBatch.X86EncodeArgs
@@ -1082,7 +1084,13 @@ run_cmd do
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Records.reductionFixed,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Records.reducedFixed,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Records.Run.cursor,
-    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Records.written]
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Records.written,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Records.grant,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Records.hashMovement,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Records.reduceMovement,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Records.reduceStart,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Records.RandomPlan.support,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Records.randomMovement]
   let allowed := #[``propext, ``Classical.choice, ``Quot.sound]
   for name in names do
     let axioms ← collectAxioms name

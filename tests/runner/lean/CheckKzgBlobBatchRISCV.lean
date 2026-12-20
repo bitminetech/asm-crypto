@@ -51,7 +51,9 @@ import Proofs.KzgVerifyBlobKzgProofBatch.RISCVDifferencePair
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVDifferenceRun
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVDifferenceSum
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVDigestEntry
+import Proofs.KzgVerifyBlobKzgProofBatch.RISCVDigestGrant
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVDigestMemory
+import Proofs.KzgVerifyBlobKzgProofBatch.RISCVDigestPlan
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVDigestRegisters
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVDispatch
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVEncodeArgs
@@ -1092,7 +1094,13 @@ run_cmd do
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Records.reductionFixed,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Records.reducedFixed,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Records.Run.cursor,
-    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Records.written]
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Records.written,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Records.grant,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Records.hashMovement,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Records.reduceMovement,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Records.reduceStart,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Records.RandomPlan.support,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Records.randomMovement]
   let allowed := #[``propext, ``Classical.choice, ``Quot.sound]
   for name in names do
     let axioms ← collectAxioms name
