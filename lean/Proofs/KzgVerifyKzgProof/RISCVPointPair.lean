@@ -52,6 +52,7 @@ structure PointExit (l : Layout) (v : Input) (base : Addr) (a : CPU) (c : Phase)
   live : Live sc n t y
   retained : Retained s.mem t.mem
   plain : BlsXmd.RISCV64.Plain s t
+  patch : t = keyAfter (scopeAt (base + BitVec.ofInt 64 (delta c)) x) s y
   progress : Resumed l v base a t c
 
 theorem Launched.point_exit (p : Entry l v base a) (h : Launched l v base a s c)
@@ -62,7 +63,7 @@ theorem Launched.point_exit (p : Entry l v base a) (h : Launched l v base a s c)
   have ret := Point.retained i.inside z.agree run.run
   have result := Point.result r z.agree i.inside run.value
   obtain ⟨path,live,rights⟩ := Point.resumed i.inside z run
-  refine ⟨_,path,run.system,rights,live,ret,⟨result.gp,result.tp⟩,
+  refine ⟨_,path,run.system,rights,live,ret,⟨result.gp,result.tp⟩,rfl,
     h.point_resume p which result ret ?_⟩
   intro u away
   apply key_outside
