@@ -24,12 +24,12 @@ open Crypto.X86_64.FieldReplay (loaded)
 open Crypto.BlsG1Neg.X86_64 (CodeAuthority)
 open Crypto.KzgVerifyBlobKzgProof.Image
 
-variable {b : Cpu} {fast : Bool} {auth right : Authority}
+variable {b : Cpu} {fast : Bool} {auth right child alt : Authority}
 
 
 open Crypto.Kzg.BlobToPoly.X86_64 (BlobVerifierSite Invocation SamePublic serial_pair SerialResult inputs)
 
-variable (p : Entry l v base fast auth a) (h : Launched l v base fast a s .parse) (site : BlobVerifierSite (Wrapper.target .parse fast base) s auth)
+variable (p : Entry l v base fast auth a) (h : Launched l v base fast a s .parse) (site : BlobVerifierSite (Wrapper.target .parse fast base) s child)
 
 
 open Crypto.Kzg.BlobToPoly.X86_64 (blob_output outputArea stackArea)

@@ -25,12 +25,12 @@ open Crypto.X86_64.FieldReplay (loaded)
 open Crypto.BlsG1Neg.X86_64 (CodeAuthority)
 open Crypto.KzgVerifyBlobKzgProof.Image
 
-variable {b : Cpu} {fast : Bool} {auth right : Authority}
+variable {b : Cpu} {fast : Bool} {auth right child alt : Authority}
 
 
 open Crypto.Kzg.BlobToPoly.X86_64 (BlobVerifierSite Invocation SamePublic serial_pair SerialResult inputs)
 
-variable (p : Entry l v base fast auth a) (h : Launched l v base fast a s .parse) (site : BlobVerifierSite (Wrapper.target .parse fast base) s auth)
+variable (p : Entry l v base fast auth a) (h : Launched l v base fast a s .parse) (site : BlobVerifierSite (Wrapper.target .parse fast base) s child)
 
 def parseCall := site.call p.inputs ⟨p.inputs.valid,h.step.room⟩ h.pc h.live
     h.sp (by change 200 ≤ 3752;decide) h.actual.1 h.actual.2.2
@@ -42,7 +42,7 @@ theorem parse_inputs :
     (h.step.trail.data p.inputs p.data.data)
 
 theorem parse_pair (q : Entry l v base fast right b) (g : Launched l v base fast b t .parse)
-    (other : BlobVerifierSite (Wrapper.target .parse fast base) t right) (same : Same a b) :
+    (other : BlobVerifierSite (Wrapper.target .parse fast base) t alt) (same : Same a b) :
     ∃ x y events, SerialResult (parseCall p h site) x events ∧
       SerialResult (parseCall q g other) y events := by
   apply serial_pair
