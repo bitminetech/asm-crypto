@@ -18,6 +18,9 @@ import Proofs.KzgVerifyBlobKzgProofBatch.Loops
 import Proofs.KzgVerifyBlobKzgProofBatch.NativePacket
 import Proofs.KzgVerifyBlobKzgProofBatch.NativeTerms
 import Proofs.KzgVerifyBlobKzgProofBatch.Packet
+import Proofs.KzgVerifyBlobKzgProofBatch.PacketNeg
+import Proofs.KzgVerifyBlobKzgProofBatch.PacketPrefix
+import Proofs.KzgVerifyBlobKzgProofBatch.PacketTail
 import Proofs.KzgVerifyBlobKzgProofBatch.ParseResult
 import Proofs.KzgVerifyBlobKzgProofBatch.PointResult
 import Proofs.KzgVerifyBlobKzgProofBatch.PointRow
@@ -325,7 +328,27 @@ run_cmd do
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.Addition.Inputs.space,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.Differences.install_frame,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.Differences.Generator.of_install,
-    ``Crypto.Kzg.VerifyBlobKzgProofBatch.Differences.Generator.result]
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.Differences.Generator.result,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.Differences.neg_coordinates,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.Differences.read_setup,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.Differences.setup_valid,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.Differences.setup_neg,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.Differences.addr,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.Differences.Leading.write,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.Differences.Leading.all,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.Differences.Leading.count,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.Differences.Leading.point,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.Differences.Leading.holds,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.Differences.held,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.Differences.Sums.leading,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.Differences.Sums.store,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.Differences.Counted.copy,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.Differences.Copied.leading,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.Differences.Copied.flip,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.Differences.Flipped.leading,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.Differences.Flipped.inputs,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.Differences.Flipped.add,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.Differences.Added.finish]
   let allowed := #[``propext, ``Classical.choice, ``Quot.sound]
   for name in names do
     let axioms ← collectAxioms name

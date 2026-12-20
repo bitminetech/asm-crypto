@@ -71,6 +71,9 @@ import Proofs.KzgVerifyBlobKzgProofBatch.ARMLoopPair
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMLoopPlaced
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMLoopState
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMLoops
+import Proofs.KzgVerifyBlobKzgProofBatch.ARMPacketFlipPair
+import Proofs.KzgVerifyBlobKzgProofBatch.ARMPacketFlipSite
+import Proofs.KzgVerifyBlobKzgProofBatch.ARMPacketSerial
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMParseArgs
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMParseCall
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMParseEnter
@@ -568,7 +571,13 @@ run_cmd do
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.DifferenceStage.Turn.step,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.DifferenceStage.guard_count,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.DifferenceStage.jump_count,
-    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.DifferenceStage.Run.result]
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.DifferenceStage.Run.result,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Flip.Run.result,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Flip.Site.pair,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Flip.Site.child,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Flip.Serial.bound,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Flip.Serial.same,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Flip.execute]
   let allowed := #[``propext, ``Classical.choice, ``Quot.sound]
   for name in names do
     let axioms ← collectAxioms name
