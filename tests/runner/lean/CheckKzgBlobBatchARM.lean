@@ -1,8 +1,11 @@
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMCalcArgs
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMCalcCall
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMCalcEnter
+import Proofs.KzgVerifyBlobKzgProofBatch.ARMCalcJoin
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMCalcOps
+import Proofs.KzgVerifyBlobKzgProofBatch.ARMCalcStart
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMCalcTrace
+import Proofs.KzgVerifyBlobKzgProofBatch.ARMCalcWrites
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMCompact
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMContinue
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMDispatch
@@ -16,6 +19,7 @@ import Proofs.KzgVerifyBlobKzgProofBatch.ARMParseCall
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMParseEnter
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMParsePair
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMParseSite
+import Proofs.KzgVerifyBlobKzgProofBatch.ARMParseWrites
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMPlaced
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMPointArgs
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMPointCall
@@ -23,6 +27,7 @@ import Proofs.KzgVerifyBlobKzgProofBatch.ARMPointEnter
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMPointPair
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMPointResult
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMPointSite
+import Proofs.KzgVerifyBlobKzgProofBatch.ARMPointWrites
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMReject
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMRejectTrace
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMReplay
@@ -38,9 +43,24 @@ run_cmd do
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Calculate.Frame.buffer,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Calculate.challenge,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Calculate.evaluate,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Calculate.EvalStart.stack_eq,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Calculate.EvalStart.pair,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Calculate.EvalStart.output,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Calculate.EvalStart.through,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Calculate.HashStart.invoke,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Calculate.HashStart.pair,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Calculate.HashStart.output,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Calculate.EvalStart.invoke,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Calculate.linked,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Calculate.Start.trace,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Calculate.Start.challenge,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Calculate.Start.evaluate,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Calculate.same_trace,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Calculate.store_effect,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Hash.Site.writes,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Hash.Site.inputs,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Evaluation.Site.writes,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Evaluation.Site.results,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.compact_image,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Reject.passed,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Calls.all_sites,
@@ -74,6 +94,7 @@ run_cmd do
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Parse.Entry.invoke,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Parse.Entry.inputs,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Parse.Entry.pair,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Parse.Start.writes,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Reject.placed,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.PointArgs.linked,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.PointArgs.effect,
@@ -90,6 +111,7 @@ run_cmd do
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Validate.Segment.rejected,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Validate.Entry.resources,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Validate.Entry.same,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Validate.Segment.writes,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Reject.checked,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Reject.gate,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Reject.gate_log,

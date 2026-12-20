@@ -1,8 +1,11 @@
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVCalcArgs
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVCalcCall
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVCalcEnter
+import Proofs.KzgVerifyBlobKzgProofBatch.RISCVCalcJoin
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVCalcOps
+import Proofs.KzgVerifyBlobKzgProofBatch.RISCVCalcStart
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVCalcTrace
+import Proofs.KzgVerifyBlobKzgProofBatch.RISCVCalcWrites
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVContinue
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVDispatch
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVEvalPair
@@ -15,6 +18,7 @@ import Proofs.KzgVerifyBlobKzgProofBatch.RISCVParseCall
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVParseEnter
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVParsePair
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVParseSite
+import Proofs.KzgVerifyBlobKzgProofBatch.RISCVParseWrites
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVPlaced
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVPointArgs
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVPointCall
@@ -22,6 +26,7 @@ import Proofs.KzgVerifyBlobKzgProofBatch.RISCVPointEnter
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVPointPair
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVPointResult
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVPointSite
+import Proofs.KzgVerifyBlobKzgProofBatch.RISCVPointWrites
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVReject
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVRejectTrace
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVReplay
@@ -36,9 +41,24 @@ run_cmd do
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Calculate.Frame.buffer,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Calculate.challenge,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Calculate.evaluate,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Calculate.EvalStart.stack_eq,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Calculate.EvalStart.pair,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Calculate.EvalStart.output,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Calculate.EvalStart.through,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Calculate.HashStart.invoke,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Calculate.HashStart.pair,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Calculate.HashStart.output,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Calculate.EvalStart.invoke,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Calculate.linked,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Calculate.Start.trace,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Calculate.Start.challenge,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Calculate.Start.evaluate,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Calculate.same_trace,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Calculate.granted,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Hash.Site.writes,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Hash.Site.inputs,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Evaluation.Site.writes,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Evaluation.Site.results,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Reject.passed,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Calls.all_sites,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Calls.call_effect,
@@ -71,6 +91,7 @@ run_cmd do
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Parse.Entry.invoke,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Parse.Entry.inputs,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Parse.Entry.pair,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Parse.Start.writes,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Placed.keeps_code,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Placed.fragment_replay,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.PointArgs.linked,
@@ -88,6 +109,7 @@ run_cmd do
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Validate.Segment.rejected,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Validate.Entry.resources,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Validate.Entry.same,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Validate.Segment.resume,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Reject.checked,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Reject.gate,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Reject.gate_log,

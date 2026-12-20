@@ -1,4 +1,5 @@
 import Proofs.KzgVerifyBlobKzgProofBatch.BlobRow
+import Proofs.KzgVerifyBlobKzgProofBatch.Columns
 import Proofs.KzgVerifyBlobKzgProofBatch.Coordinates
 import Proofs.KzgVerifyBlobKzgProofBatch.Dispatch
 import Proofs.KzgVerifyBlobKzgProofBatch.Evaluation
@@ -10,6 +11,11 @@ import Proofs.KzgVerifyBlobKzgProofBatch.Packet
 import Proofs.KzgVerifyBlobKzgProofBatch.ParseResult
 import Proofs.KzgVerifyBlobKzgProofBatch.PointResult
 import Proofs.KzgVerifyBlobKzgProofBatch.PointRow
+import Proofs.KzgVerifyBlobKzgProofBatch.RowHeader
+import Proofs.KzgVerifyBlobKzgProofBatch.RowInvariant
+import Proofs.KzgVerifyBlobKzgProofBatch.RowOutcome
+import Proofs.KzgVerifyBlobKzgProofBatch.RowStep
+import Proofs.KzgVerifyBlobKzgProofBatch.RowWrites
 import Proofs.KzgVerifyBlobKzgProofBatch.Scalars
 import Proofs.KzgVerifyBlobKzgProofBatch.Validation
 import Lean.Util.CollectAxioms
@@ -24,6 +30,13 @@ run_cmd do
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.BlobRow.Valid.disjoint,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.BlobRow.Valid.work,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.BlobRow.Valid.before,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.Column.usable,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.Column.apart,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.Column.early,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.Column.point_output,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.Column.scalar_output,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.Column.proof_slot,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.Stored.keep,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.BlobRow.temp_base,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.BlobRow.scalar_base,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.BlobRow.z_base,
@@ -64,6 +77,38 @@ run_cmd do
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.PointRow.Valid.disjoint,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.PointRow.Valid.earlier,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.PointRow.Valid.other,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.BlobRow.header,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.BlobRow.header_push,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.BlobRow.Header.then_writes,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.BlobRow.Header.inputs,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.Values.last,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.Values.previous,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.Values.Correct.collect,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.Rows.start,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.Rows.keep,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.Rows.step,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.Checked.outcome,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.Prefix.unique,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.Current.lt,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.Current.outcome,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.Current.cannot_step,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.Current.synchronized,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.Limited.point,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.Limited.column,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.Limited.previous,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.Preserves.trans,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ThroughEval.operands,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ThroughEval.previous,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ThroughEval.values,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ThroughEval.finish,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.BlobRow.Writes.poly,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.BlobRow.Writes.other,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.BlobRow.Writes.previous,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.BlobRow.Writes.point,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.BlobRow.Writes.scalar,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.BlobRow.Writes.inputs,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.BlobRow.Writes.advance,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.Hash.Layout.inside,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.read_encode,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.decoded,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.serialized,
