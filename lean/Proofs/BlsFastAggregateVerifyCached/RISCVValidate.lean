@@ -67,9 +67,9 @@ theorem Validating.pair {s' t' x' : CPU} {ma' : Machine} (right : Ambient sc)
     (live : Live sc ma t x) (live' : Live sc ma' t' x')
     (img : ValidationImage (validator base) sc x) (img' : ValidationImage (validator base) sc x')
     (aligned : (a.reg 2#5).toNat % 16 = 0) (same : a.reg 2#5 = b.reg 2#5)
-    (env : Ambient sc) (startTick : Nat) :
+    (env : Ambient sc) (startTick rightTick : Nat) :
     ∃ e mb mb' u u' y y', List.length e ≤ BlsKeyValidatePoint.RISCV64.instructionBound ∧
-      KeyStep env startTick ma x e mb u y ∧ KeyStep right startTick ma' x' e mb' u' y' ∧
+      KeyStep env startTick ma x e mb u y ∧ KeyStep right rightTick ma' x' e mb' u' y' ∧
       Validated l msg base a n i j keys c point u ∧
       Validated l msg base b n i j keys d point u' := by
   have p := z.resources v hi live.agree img aligned env
@@ -84,7 +84,7 @@ theorem Validating.pair {s' t' x' : CPU} {ma' : Machine} (right : Ambient sc)
   obtain ⟨events,m,m',u,u',count,run,run',r,r'⟩ :=
     BlsKeyValidatePoint.RISCV64.retire_pair
       (envS := (nested env img.included startTick).schedule)
-      (envT := (nested right img'.included startTick).schedule)
+      (envT := (nested right img'.included rightTick).schedule)
       pc pc' p q pub live.board live'.board live.state live'.state
   obtain ⟨path,next,grants⟩ := key_resumed img.included live run
   obtain ⟨path',next',grants'⟩ := key_resumed img'.included live' run'

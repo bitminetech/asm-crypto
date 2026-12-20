@@ -119,9 +119,9 @@ theorem add_pair {s' t' x' : CPU} {ma' : Machine} (right : Ambient sc)
     (live : Live sc ma t x) (live' : Live sc ma' t' x')
     (img : AddSite (adder base) sc x) (img' : AddSite (adder base) sc x')
     (aligned : (a.reg 2#5).toNat % 16 = 0) (same : a.reg 2#5 = b.reg 2#5)
-    (env : Ambient sc) (startTick : Nat) :
+    (env : Ambient sc) (startTick rightTick : Nat) :
     ∃ e mb mb' u u' y y', List.length e ≤ traceBound ∧
-      KeyStep env startTick ma x e mb u y ∧ KeyStep right startTick ma' x' e mb' u' y' ∧
+      KeyStep env startTick ma x e mb u y ∧ KeyStep right rightTick ma' x' e mb' u' y' ∧
       Added l msg base a n i j keys c point q u ∧
       Added l msg base b n i j keys d point q u' := by
   obtain ⟨lhs,hx⟩ := add_call v hi curve ok z live.agree img aligned
@@ -142,7 +142,7 @@ theorem add_pair {s' t' x' : CPU} {ma' : Machine} (right : Ambient sc)
       (reg _).trans (second.trans (reg' _)),(reg _).trans (dest.trans (reg' _)),
       (reg _).trans (z.entry.link.trans (other.entry.link.symm.trans (reg' _)))⟩
   obtain ⟨y,y',e,p,r,m,f,len,grants,grants'⟩ := paired_scheduled lhs rhs
-    (addEnvironment lhs env startTick live img) (addEnvironment rhs right startTick live' img') pub
+    (addEnvironment lhs env startTick live img) (addEnvironment rhs right rightTick live' img') pub
   obtain ⟨_,_,path,res⟩ := add_after v hi curve ok z live img p m grants
   obtain ⟨_,_,path',res'⟩ := add_after w hi curve ok other live' img' r f grants'
   exact ⟨e,_,_,_,_,y,y',len,path,path',res,res'⟩
