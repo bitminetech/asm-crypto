@@ -44,7 +44,9 @@ inductive Journey (base : Address) (auth : Authority) : Cpu → List Event → C
     (path : LinkedReplay (KzgValidateG1.X86_64.family hasADX (target c hasADX base)) (KzgValidateG1.X86_64.authority hasADX (target c hasADX base) s auth) s e t) : Journey base auth s e t
   | scalar {s e t} (c : Phase) (which : c.scalar)
     (w : Crypto.Kzg.BlobToPoly.X86_64.Parser.Passing (target c hasADX base) s auth) (path : Crypto.Kzg.VerifyKzgProof.X86_64.Scalar.Execution w e t) : Journey base auth s e t
-  | worker {s e t} (path : Crypto.Kzg.VerifyImpl.X86_64.Stages.Journey (target .verify hasADX base) auth s e t) : Journey base auth s e t
+  | worker {s e t arg} (l : VerifyImpl.Layout)
+      (entry : Crypto.Kzg.VerifyImpl.X86_64.Stages.Entry l arg (target .verify hasADX base) hasADX auth s)
+      (path : Crypto.Kzg.VerifyImpl.X86_64.Stages.Journey (target .verify hasADX base) auth s e t) : Journey base auth s e t
   | append {s e t f u} (left : Journey base auth s e t) (right : Journey base auth t f u) :
       Journey base auth s (e ++ f) u
 

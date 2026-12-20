@@ -83,7 +83,11 @@ theorem Setup.verify (p : Setup l v base auth a) (q : Setup l v base auth b) (sa
   intro s t h g
   obtain ⟨e,x,y,n,left,right,k,j⟩ := h.paired p.decoder.rights q.decoder.rights same g
   obtain ⟨f,u,z,m,one,two,r,w⟩ := k.worker_pair p q j same
-  exact ((r.complete p q same w).prepend m (.worker one) (.worker two)).prepend n (.wrapper left) (.wrapper right)
+  obtain ⟨first,da,xa⟩ := k.worker_inputs p.decoder.rights.entry
+  obtain ⟨second,db,xb⟩ := j.worker_inputs q.decoder.rights.entry
+  have pa := k.worker_setup p.decoder.rights.entry (p.worker k da) xa
+  have pb := j.worker_setup q.decoder.rights.entry (q.worker j db) xb
+  exact ((r.complete p q same w).prepend m (.worker _ pa.entry one) (.worker _ pb.entry two)).prepend n (.wrapper left) (.wrapper right)
 
 #print axioms Before.decode
 #print axioms Setup.precede
