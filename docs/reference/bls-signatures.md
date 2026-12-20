@@ -617,7 +617,7 @@ crypto_bls_fast_aggregate_verify_cached(keys, indices, cache, message, signature
 
 ### Limits
 
-- Stack: 3376 bytes on x86-64 (return address included), 3568 bytes on ARM64, 3648 bytes on RISC-V, callees included.
+- Stack: 4160 bytes on x86-64 (return address included), 4352 bytes on ARM64, 4480 bytes on RISC-V, callees included. The wrapper reserves 384, 384 and 400 bytes respectively, including the incoming return slot on x86-64. The deepest call is [point verification](#function-crypto_bls_core_verify_point).
 
 ### ABI
 
