@@ -9,6 +9,9 @@ import Proofs.KzgVerifyBlobKzgProofBatch.RISCVCalcOps
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVCalcStart
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVCalcTrace
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVCalcWrites
+import Proofs.KzgVerifyBlobKzgProofBatch.RISCVCallerEntry
+import Proofs.KzgVerifyBlobKzgProofBatch.RISCVCallerLaunch
+import Proofs.KzgVerifyBlobKzgProofBatch.RISCVCallerPair
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVCallerStack
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVContinue
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVCopyEntry
@@ -874,7 +877,14 @@ run_cmd do
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Initialize.Start.contents,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Initialize.Start.keyColumn,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Initialize.Start.proofColumn,
-    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Initialize.Start.positions]
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Initialize.Start.positions,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Entrance.Access.entryProof,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Entrance.parameters_of_capture,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Initialize.Setup.front,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Initialize.Setup.public,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Initialize.Setup.launch,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Initialize.Setup.early,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Initialize.Setup.pair]
   let allowed := #[``propext, ``Classical.choice, ``Quot.sound]
   for name in names do
     let axioms ← collectAxioms name
