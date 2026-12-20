@@ -51,10 +51,13 @@ import Proofs.KzgVerifyBlobKzgProofBatch.RISCVDifferenceBody
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVDifferenceCanon
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVDifferenceCanonResult
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVDifferenceCursor
+import Proofs.KzgVerifyBlobKzgProofBatch.RISCVDifferenceCycle
+import Proofs.KzgVerifyBlobKzgProofBatch.RISCVDifferenceExit
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVDifferenceFrame
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVDifferenceNeg
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVDifferenceNegPair
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVDifferencePair
+import Proofs.KzgVerifyBlobKzgProofBatch.RISCVDifferencePlan
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVDifferenceRun
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVDifferenceSum
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVDigestEntry
@@ -1253,7 +1256,17 @@ run_cmd do
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.PointFront.MultiplyAt.site,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.PointFront.AddAt.site,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.PointFront.MulRun.pc,
-    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.PointFront.SumRun.pc]
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.PointFront.SumRun.pc,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.DifferenceStage.cursorMovement,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.DifferenceStage.Turn.movement,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.DifferenceStage.Turn.position,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.DifferenceStage.Reached.state,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.DifferenceStage.Run.movement,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.DifferenceStage.guard,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.DifferenceStage.counterSlot,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.DifferenceStage.returning,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.DifferenceStage.BodyAccess.begin,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.DifferenceStage.AccessPlan.support]
   let allowed := #[``propext, ``Classical.choice, ``Quot.sound]
   for name in names do
     let axioms ← collectAxioms name

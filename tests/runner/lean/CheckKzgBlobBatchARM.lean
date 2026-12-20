@@ -52,10 +52,13 @@ import Proofs.KzgVerifyBlobKzgProofBatch.ARMDifferenceBody
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMDifferenceCanon
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMDifferenceCanonResult
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMDifferenceCursor
+import Proofs.KzgVerifyBlobKzgProofBatch.ARMDifferenceCycle
+import Proofs.KzgVerifyBlobKzgProofBatch.ARMDifferenceExit
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMDifferenceFrame
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMDifferenceNeg
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMDifferenceNegPair
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMDifferencePair
+import Proofs.KzgVerifyBlobKzgProofBatch.ARMDifferencePlan
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMDifferenceRun
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMDifferenceSum
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMDigestEntry
@@ -1238,7 +1241,17 @@ run_cmd do
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.PointFront.MultiplyAt.site,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.PointFront.AddAt.site,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.PointFront.MulRun.pc,
-    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.PointFront.SumRun.pc]
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.PointFront.SumRun.pc,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.DifferenceStage.Run.live,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.DifferenceStage.cursorMovement,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.DifferenceStage.Turn.movement,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.DifferenceStage.Turn.position,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.DifferenceStage.Reached.state,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.DifferenceStage.Run.movement,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.DifferenceStage.guard,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.DifferenceStage.returning,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.DifferenceStage.BodyAccess.begin,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.DifferenceStage.AccessPlan.support]
   let allowed := #[``propext, ``Classical.choice, ``Quot.sound]
   for name in names do
     let axioms ← collectAxioms name

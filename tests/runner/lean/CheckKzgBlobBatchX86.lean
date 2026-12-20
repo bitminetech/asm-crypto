@@ -51,10 +51,13 @@ import Proofs.KzgVerifyBlobKzgProofBatch.X86DifferenceBody
 import Proofs.KzgVerifyBlobKzgProofBatch.X86DifferenceCanon
 import Proofs.KzgVerifyBlobKzgProofBatch.X86DifferenceCanonResult
 import Proofs.KzgVerifyBlobKzgProofBatch.X86DifferenceCursor
+import Proofs.KzgVerifyBlobKzgProofBatch.X86DifferenceCycle
+import Proofs.KzgVerifyBlobKzgProofBatch.X86DifferenceExit
 import Proofs.KzgVerifyBlobKzgProofBatch.X86DifferenceFrame
 import Proofs.KzgVerifyBlobKzgProofBatch.X86DifferenceNeg
 import Proofs.KzgVerifyBlobKzgProofBatch.X86DifferenceNegPair
 import Proofs.KzgVerifyBlobKzgProofBatch.X86DifferencePair
+import Proofs.KzgVerifyBlobKzgProofBatch.X86DifferencePlan
 import Proofs.KzgVerifyBlobKzgProofBatch.X86DifferenceRun
 import Proofs.KzgVerifyBlobKzgProofBatch.X86DifferenceSum
 import Proofs.KzgVerifyBlobKzgProofBatch.X86DigestEntry
@@ -1243,7 +1246,18 @@ run_cmd do
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.PointFront.MultiplyAt.site,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.PointFront.AddAt.site,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.PointFront.MulRun.pc,
-    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.PointFront.SumRun.pc]
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.PointFront.SumRun.pc,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.DifferenceStage.Run.live,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.DifferenceStage.cursorMovement,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.DifferenceStage.Turn.movement,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.DifferenceStage.Turn.position,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.DifferenceStage.Reached.state,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.DifferenceStage.Run.movement,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.DifferenceStage.guard,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.DifferenceStage.counterSlot,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.DifferenceStage.returning,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.DifferenceStage.BodyAccess.begin,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.DifferenceStage.AccessPlan.support]
   let allowed := #[``propext, ``Classical.choice, ``Quot.sound]
   for name in names do
     let axioms ← collectAxioms name
