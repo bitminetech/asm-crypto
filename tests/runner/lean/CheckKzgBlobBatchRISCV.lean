@@ -23,6 +23,7 @@ import Proofs.KzgVerifyBlobKzgProofBatch.RISCVCallerRowStart
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVCallerRows
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVCallerStack
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVCallerValidation
+import Proofs.KzgVerifyBlobKzgProofBatch.RISCVChallengeAccess
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVContinue
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVCopyEntry
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVCopyReplay
@@ -32,6 +33,7 @@ import Proofs.KzgVerifyBlobKzgProofBatch.RISCVCursor
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVDecision
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVDecodeRegisters
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVDecoder
+import Proofs.KzgVerifyBlobKzgProofBatch.RISCVDecoderAccess
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVDeltaArgs
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVDeltaCall
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVDeltaFront
@@ -72,6 +74,7 @@ import Proofs.KzgVerifyBlobKzgProofBatch.RISCVEntranceTrace
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVEvalPair
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVEvalStage
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVEvaluationEffect
+import Proofs.KzgVerifyBlobKzgProofBatch.RISCVEvaluatorAccess
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVFailurePath
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVGate
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVGeneratorCopy
@@ -151,6 +154,7 @@ import Proofs.KzgVerifyBlobKzgProofBatch.RISCVParsePair
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVParseSite
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVParseStage
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVParseWrites
+import Proofs.KzgVerifyBlobKzgProofBatch.RISCVParserAccess
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVPipeline
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVPlaced
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVPointAccess
@@ -188,6 +192,7 @@ import Proofs.KzgVerifyBlobKzgProofBatch.RISCVRejectRestore
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVRejectTrace
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVReplay
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVReturnWords
+import Proofs.KzgVerifyBlobKzgProofBatch.RISCVRowAccess
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVRowBody
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVRowEffect
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVRowGate
@@ -220,6 +225,7 @@ import Proofs.KzgVerifyBlobKzgProofBatch.RISCVTransferSetup
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVTurnExit
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVTurnRegisters
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVValidation
+import Proofs.KzgVerifyBlobKzgProofBatch.RISCVValidationAccess
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVValidationCosts
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVValidationEffect
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVValidationExit
@@ -985,7 +991,17 @@ run_cmd do
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Validation.Turn.exitReady,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Validation.Turn.exit,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Validation.Active.countBound,
-    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Validation.Active.indices]
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Validation.Active.indices,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Validation.Active.prepare,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Validation.Active.hashing,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Validation.Reached.keyDecoder,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Validation.Active.proofDecoder,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Validation.Active.evaluator,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Validation.Active.stackEq,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Validation.Active.parentStack,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Validation.Active.parserEntry,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Validation.Reached.sites,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Validation.AccessPlan.validation]
   let allowed := #[``propext, ``Classical.choice, ``Quot.sound]
   for name in names do
     let axioms ← collectAxioms name

@@ -23,6 +23,7 @@ import Proofs.KzgVerifyBlobKzgProofBatch.X86CallerRowStart
 import Proofs.KzgVerifyBlobKzgProofBatch.X86CallerRows
 import Proofs.KzgVerifyBlobKzgProofBatch.X86CallerStack
 import Proofs.KzgVerifyBlobKzgProofBatch.X86CallerValidation
+import Proofs.KzgVerifyBlobKzgProofBatch.X86ChallengeAccess
 import Proofs.KzgVerifyBlobKzgProofBatch.X86Continue
 import Proofs.KzgVerifyBlobKzgProofBatch.X86CopyEntry
 import Proofs.KzgVerifyBlobKzgProofBatch.X86CopyReplay
@@ -32,6 +33,7 @@ import Proofs.KzgVerifyBlobKzgProofBatch.X86Cursor
 import Proofs.KzgVerifyBlobKzgProofBatch.X86Decision
 import Proofs.KzgVerifyBlobKzgProofBatch.X86DecodeRegisters
 import Proofs.KzgVerifyBlobKzgProofBatch.X86Decoder
+import Proofs.KzgVerifyBlobKzgProofBatch.X86DecoderAccess
 import Proofs.KzgVerifyBlobKzgProofBatch.X86DeltaArgs
 import Proofs.KzgVerifyBlobKzgProofBatch.X86DeltaCall
 import Proofs.KzgVerifyBlobKzgProofBatch.X86DeltaFront
@@ -72,6 +74,7 @@ import Proofs.KzgVerifyBlobKzgProofBatch.X86EntranceTrace
 import Proofs.KzgVerifyBlobKzgProofBatch.X86EvalPair
 import Proofs.KzgVerifyBlobKzgProofBatch.X86EvalStage
 import Proofs.KzgVerifyBlobKzgProofBatch.X86EvaluationEffect
+import Proofs.KzgVerifyBlobKzgProofBatch.X86EvaluatorAccess
 import Proofs.KzgVerifyBlobKzgProofBatch.X86FailurePath
 import Proofs.KzgVerifyBlobKzgProofBatch.X86Gate
 import Proofs.KzgVerifyBlobKzgProofBatch.X86GeneratorCopy
@@ -151,6 +154,7 @@ import Proofs.KzgVerifyBlobKzgProofBatch.X86ParsePair
 import Proofs.KzgVerifyBlobKzgProofBatch.X86ParseSite
 import Proofs.KzgVerifyBlobKzgProofBatch.X86ParseStage
 import Proofs.KzgVerifyBlobKzgProofBatch.X86ParseWrites
+import Proofs.KzgVerifyBlobKzgProofBatch.X86ParserAccess
 import Proofs.KzgVerifyBlobKzgProofBatch.X86Pipeline
 import Proofs.KzgVerifyBlobKzgProofBatch.X86Placed
 import Proofs.KzgVerifyBlobKzgProofBatch.X86PointAccess
@@ -188,6 +192,7 @@ import Proofs.KzgVerifyBlobKzgProofBatch.X86RejectRestore
 import Proofs.KzgVerifyBlobKzgProofBatch.X86RejectTrace
 import Proofs.KzgVerifyBlobKzgProofBatch.X86Replay
 import Proofs.KzgVerifyBlobKzgProofBatch.X86ReturnWords
+import Proofs.KzgVerifyBlobKzgProofBatch.X86RowAccess
 import Proofs.KzgVerifyBlobKzgProofBatch.X86RowBody
 import Proofs.KzgVerifyBlobKzgProofBatch.X86RowEffect
 import Proofs.KzgVerifyBlobKzgProofBatch.X86RowGate
@@ -218,6 +223,7 @@ import Proofs.KzgVerifyBlobKzgProofBatch.X86TransferSetup
 import Proofs.KzgVerifyBlobKzgProofBatch.X86TurnExit
 import Proofs.KzgVerifyBlobKzgProofBatch.X86TurnRegisters
 import Proofs.KzgVerifyBlobKzgProofBatch.X86Validation
+import Proofs.KzgVerifyBlobKzgProofBatch.X86ValidationAccess
 import Proofs.KzgVerifyBlobKzgProofBatch.X86ValidationCosts
 import Proofs.KzgVerifyBlobKzgProofBatch.X86ValidationEffect
 import Proofs.KzgVerifyBlobKzgProofBatch.X86ValidationExit
@@ -975,7 +981,17 @@ run_cmd do
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Validation.point_live,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Validation.Turn.exit,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Validation.Active.countBound,
-    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Validation.Active.indices]
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Validation.Active.indices,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Validation.Active.prepare,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Validation.Active.hashing,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Validation.Reached.keyDecoder,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Validation.Active.proofDecoder,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Validation.Active.evaluator,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Validation.Active.stackEq,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Validation.Active.parentStack,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Validation.Active.parserEntry,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Validation.Reached.sites,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Validation.AccessPlan.validation]
   let allowed := #[``propext, ``Classical.choice, ``Quot.sound]
   for name in names do
     let axioms ← collectAxioms name

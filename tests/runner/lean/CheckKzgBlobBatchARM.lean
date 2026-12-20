@@ -23,6 +23,7 @@ import Proofs.KzgVerifyBlobKzgProofBatch.ARMCallerRowStart
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMCallerRows
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMCallerStack
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMCallerValidation
+import Proofs.KzgVerifyBlobKzgProofBatch.ARMChallengeAccess
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMCompact
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMContinue
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMCopyEntry
@@ -33,6 +34,7 @@ import Proofs.KzgVerifyBlobKzgProofBatch.ARMCursor
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMDecision
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMDecodeRegisters
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMDecoder
+import Proofs.KzgVerifyBlobKzgProofBatch.ARMDecoderAccess
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMDeltaArgs
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMDeltaCall
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMDeltaFront
@@ -73,6 +75,7 @@ import Proofs.KzgVerifyBlobKzgProofBatch.ARMEntranceTrace
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMEvalPair
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMEvalStage
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMEvaluationEffect
+import Proofs.KzgVerifyBlobKzgProofBatch.ARMEvaluatorAccess
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMFailurePath
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMGate
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMGeneratorCopy
@@ -152,6 +155,7 @@ import Proofs.KzgVerifyBlobKzgProofBatch.ARMParsePair
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMParseSite
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMParseStage
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMParseWrites
+import Proofs.KzgVerifyBlobKzgProofBatch.ARMParserAccess
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMPipeline
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMPlaced
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMPointAccess
@@ -190,6 +194,7 @@ import Proofs.KzgVerifyBlobKzgProofBatch.ARMRejectRestore
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMRejectTrace
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMReplay
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMReturnWords
+import Proofs.KzgVerifyBlobKzgProofBatch.ARMRowAccess
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMRowBody
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMRowEffect
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMRowGate
@@ -219,6 +224,7 @@ import Proofs.KzgVerifyBlobKzgProofBatch.ARMTransferSetup
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMTurnExit
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMTurnRegisters
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMValidation
+import Proofs.KzgVerifyBlobKzgProofBatch.ARMValidationAccess
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMValidationCosts
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMValidationEffect
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMValidationExit
@@ -965,7 +971,17 @@ run_cmd do
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Validation.point_live,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Validation.Turn.exit,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Validation.Active.countBound,
-    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Validation.Active.indices]
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Validation.Active.indices,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Validation.Active.prepare,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Validation.Active.hashing,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Validation.Reached.keyDecoder,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Validation.Active.proofDecoder,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Validation.Active.evaluator,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Validation.Active.stackEq,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Validation.Active.parentStack,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Validation.Active.parserEntry,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Validation.Reached.sites,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Validation.AccessPlan.validation]
   let allowed := #[``propext, ``Classical.choice, ``Quot.sound]
   for name in names do
     let axioms ← collectAxioms name
