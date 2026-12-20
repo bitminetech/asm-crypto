@@ -46,7 +46,7 @@ theorem addQ_fixed {e} (p : AddQPath base s e t) : Plain s t := by
 theorem Journey.fixed {sc : BorrowScope} {e} (h : Journey base sc s e t) : Plain s t := by
   induction h with
   | wrapper code r => exact ⟨(r.platform code).1,(r.platform code).2⟩
-  | @neg s t e done _ =>
+  | @neg s t e _ done _ =>
     rw [done]
     unfold negRun Crypto.KzgFrNeg.RISCV64.run
     exact ⟨Crypto.KzgFrNeg.RISCV64.native_registers s 3 (by decide),
@@ -55,12 +55,12 @@ theorem Journey.fixed {sc : BorrowScope} {e} (h : Journey base sc s e t) : Plain
     obtain ⟨_,_,_,_,_,rfl⟩ := path
     subst_vars
     exact canonical_fixed v
-  | mulP code _ r =>
+  | mulP _ code _ r =>
     have keep := Crypto.BlsG1Mul.Standard.RISCV64.replay_platform _ _ _ r code
     exact ⟨keep _ (.inl rfl),keep _ (.inr rfl)⟩
   | addP code _ r => exact ⟨r.platform code _ (.inl rfl),r.platform code _ (.inr rfl)⟩
-  | flip kept _ _ => exact ⟨kept _ (by decide),kept _ (by decide)⟩
-  | mulQ code _ r =>
+  | flip _ kept _ _ => exact ⟨kept _ (by decide),kept _ (by decide)⟩
+  | mulQ _ code _ r =>
     have keep := Crypto.BlsG2Mul.Standard.RISCV64.replay_platform _ _ _ r code
     exact ⟨keep _ (.inl rfl),keep _ (.inr rfl)⟩
   | addQ _ r => exact addQ_fixed r

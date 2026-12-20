@@ -40,8 +40,8 @@ theorem Setup.step_negY :
   obtain ⟨z,m,rx,ry,hu,hv⟩ := neg_pair (late := false) p.entry q.entry x y
     (p.negY x) (q.negY y) same.sp
   exact ⟨nativeEvents e ++ nativeEvents z,_,_,by rw [List.length_append];simp only [nativeEvents,List.length_map];exact Nat.add_le_add n m,
-    .append (.wrapper (p.entry.image _ (h.path.effect p.entry)) i) (.neg rfl rx),
-    .append (.wrapper (q.entry.image _ (r.path.effect q.entry)) j) (.neg rfl ry),hu,hv⟩
+    .append (.wrapper (p.entry.image _ (h.path.effect p.entry)) i) (.neg (p.negY x) rfl rx),
+    .append (.wrapper (q.entry.image _ (r.path.effect q.entry)) j) (.neg (q.negY y) rfl ry),hu,hv⟩
 
 theorem Setup.step_canonY :
     Step l arg base sc a b (some .negY) (some .canonY) (7 + Crypto.Kzg.G1Fft.RISCV64.Session.Canonical.cost) := by
@@ -77,8 +77,8 @@ theorem Setup.step_mulP :
   obtain ⟨z,u,v,m,rx,ry,hu,hv⟩ := mulP_pair p.entry q.entry x y
     (p.mulP x) (q.mulP y) same.sp
   exact ⟨nativeEvents e ++ nativeEvents z,u,v,by rw [List.length_append];simp only [nativeEvents,List.length_map];exact Nat.add_le_add n m,
-    .append (.wrapper (p.entry.image _ (h.path.effect p.entry)) i) (.mulP (p.mulP x).loaded x.regs.pc rx),
-    .append (.wrapper (q.entry.image _ (r.path.effect q.entry)) j) (.mulP (q.mulP y).loaded y.regs.pc ry),hu,hv⟩
+    .append (.wrapper (p.entry.image _ (h.path.effect p.entry)) i) (.mulP (p.mulP x).grants (p.mulP x).loaded x.regs.pc rx),
+    .append (.wrapper (q.entry.image _ (r.path.effect q.entry)) j) (.mulP (q.mulP y).grants (q.mulP y).loaded y.regs.pc ry),hu,hv⟩
 
 theorem Setup.step_addP :
     Step l arg base sc a b (some .mulP) (some .addP) (7 + Crypto.BlsG1Add.Standard.RISCV64.Ambient.Fft.cost) := by
@@ -114,8 +114,8 @@ theorem Setup.step_negH :
   obtain ⟨z,u,v,m,rx,ry,keep,keep2,hu,hv⟩ := flip_pair p.entry q.entry p.materials q.materials x y
     (p.negH x) (q.negH y) same.sp
   exact ⟨nativeEvents e ++ nativeEvents z,u,v,by rw [List.length_append];simp only [nativeEvents,List.length_map];exact Nat.add_le_add n m,
-    .append (.wrapper (p.entry.image _ (h.path.effect p.entry)) i) (.flip keep x.regs.pc rx),
-    .append (.wrapper (q.entry.image _ (r.path.effect q.entry)) j) (.flip keep2 y.regs.pc ry),hu,hv⟩
+    .append (.wrapper (p.entry.image _ (h.path.effect p.entry)) i) (.flip (p.negH x).placed keep x.regs.pc rx),
+    .append (.wrapper (q.entry.image _ (r.path.effect q.entry)) j) (.flip (q.negH y).placed keep2 y.regs.pc ry),hu,hv⟩
 
 theorem Setup.step_copy :
     Step l arg base sc a b (some .negH) (some .copy) 151 := by
@@ -137,8 +137,8 @@ theorem Setup.step_negZ :
   obtain ⟨z,m,rx,ry,hu,hv⟩ := neg_pair (late := true) p.entry q.entry x y
     (p.negZ x) (q.negZ y) same.sp
   exact ⟨nativeEvents e ++ nativeEvents z,_,_,by rw [List.length_append];simp only [nativeEvents,List.length_map];exact Nat.add_le_add n m,
-    .append (.wrapper (p.entry.image _ (h.path.effect p.entry)) i) (.neg rfl rx),
-    .append (.wrapper (q.entry.image _ (r.path.effect q.entry)) j) (.neg rfl ry),hu,hv⟩
+    .append (.wrapper (p.entry.image _ (h.path.effect p.entry)) i) (.neg (p.negZ x) rfl rx),
+    .append (.wrapper (q.entry.image _ (r.path.effect q.entry)) j) (.neg (q.negZ y) rfl ry),hu,hv⟩
 
 theorem Setup.step_canonZ :
     Step l arg base sc a b (some .negZ) (some .canonZ) (7 + Crypto.Kzg.G1Fft.RISCV64.Session.Canonical.cost) := by
@@ -174,8 +174,8 @@ theorem Setup.step_mulQ :
   obtain ⟨z,u,v,m,rx,ry,hu,hv⟩ := mulQ_pair p.entry q.entry x y
     (p.mulQ x) (q.mulQ y) same.sp
   exact ⟨nativeEvents e ++ nativeEvents z,u,v,by rw [List.length_append];simp only [nativeEvents,List.length_map];exact Nat.add_le_add n m,
-    .append (.wrapper (p.entry.image _ (h.path.effect p.entry)) i) (.mulQ (p.mulQ x).placed.loaded x.regs.pc rx),
-    .append (.wrapper (q.entry.image _ (r.path.effect q.entry)) j) (.mulQ (q.mulQ y).placed.loaded y.regs.pc ry),hu,hv⟩
+    .append (.wrapper (p.entry.image _ (h.path.effect p.entry)) i) (.mulQ (p.mulQ x).placed (p.mulQ x).placed.loaded x.regs.pc rx),
+    .append (.wrapper (q.entry.image _ (r.path.effect q.entry)) j) (.mulQ (q.mulQ y).placed (q.mulQ y).placed.loaded y.regs.pc ry),hu,hv⟩
 
 theorem Setup.step_addQ :
     Step l arg base sc a b (some .mulQ) (some .addQ) (7 + Crypto.BlsG2Add.RISCV64.traceBound) := by
