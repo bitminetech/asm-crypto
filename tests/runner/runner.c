@@ -1589,13 +1589,19 @@ static int run_file(const char *dir, const char *name) {
 static int fp2_compat_cases(void) {
     static const struct {
         const char *name;
-        unsigned x86, arm, rv, arity;
+        unsigned x86, arm, rv, arity, negate;
         uint64_t want0, want1;
     } cases[] = {
-        {"crypto_bls_fp2_add_compat", 0x50f0, 0x4570, 0x2600, 2, 12, 5},
-        {"crypto_bls_fp2_sub_compat", 0x50a0, 0x4460, 0x25a0, 2, 2, 1},
-        {"crypto_bls_fp2_mul_nr_compat", 0x4d40, 0x2ee0, 0x2310, 1, 4, 10},
-        /* Fp2 compatibility cases */
+        {"crypto_bls_fp2_add_compat", 0x50f0, 0x4570, 0x2600, 2, 0, 12, 5},
+        {"crypto_bls_fp2_sub_compat", 0x50a0, 0x4460, 0x25a0, 2, 0, 2, 1},
+        {"crypto_bls_fp2_mul_nr_compat", 0x4d40, 0x2ee0, 0x2310, 1, 0, 4, 10},
+        {"crypto_bls_fp2_neg_legacy", 0x5050, 0x4350, 0x2540, 1, 1,
+         0xb9feffffffffaaa4ULL, 0xb9feffffffffaaa8ULL},
+    };
+    /* Upper five limbs of p - 7 and p - 3 in the negation case. */
+    static const uint64_t neg_upper[5] = {
+        0x1eabfffeb153ffffULL, 0x6730d2a0f6b0f624ULL, 0x64774b84f38512bfULL,
+        0x4b1ba7b6434bacd7ULL, 0x1a0111ea397fe69aULL,
     };
     const uint64_t guard = 0x64c9ba7383f67df5ULL;
     int failed = 0;
@@ -1628,8 +1634,13 @@ static int fp2_compat_cases(void) {
                 if (buffers[j][0] != guard || buffers[j][13] != guard) bad = 1;
                 uint64_t lo = j == alias ? cases[i].want0 : j == 1 ? 7 : j == 2 ? 5 : 0;
                 uint64_t hi = j == alias ? cases[i].want1 : j == 1 ? 3 : j == 2 ? 2 : 0;
-                for (unsigned k = 1; k <= 12; ++k)
-                    if (buffers[j][k] != (k == 1 ? lo : k == 7 ? hi : 0)) bad = 1;
+                for (unsigned k = 1; k <= 12; ++k) {
+                    unsigned limb = (k - 1) % 6;
+                    uint64_t expected = k == 1 ? lo : k == 7 ? hi : 0;
+                    if (limb && j == alias && cases[i].negate)
+                        expected = neg_upper[limb - 1];
+                    if (buffers[j][k] != expected) bad = 1;
+                }
             }
         }
         printf("FUNCTION %s %s\n", cases[i].name, bad ? "FAIL" : "PASS");

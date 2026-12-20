@@ -1468,6 +1468,31 @@ BLS_FP2_SUB_COMPAT = fp2_compat_proof("sub", "BlsFp2Sub")
 BLS_FP2_MUL_NR_COMPAT = fp2_compat_proof("mul_nr", "BlsFp2MulNr")
 
 
+class Fp2LegacyNegProof(Fp2CompatProof):
+    @property
+    def claims(self):
+        claims = super().claims
+        for target, (isa, _) in self.targets.items():
+            if isa == "X86_64":
+                entry, = self.functions
+                theorem = f"Crypto.{self.namespace}.{isa}.bls_fp2_neg_legacy"
+                claims[target]["theorems"] = {entry: f"{theorem}.baseline"}
+                claims[target + "-sha"]["theorems"] = {entry: f"{theorem}.accelerated"}
+        return claims
+
+
+def check_bls_fp2_neg_legacy_artifacts(build, nm, root):
+    from check_bls_fp2_neg_legacy_linked_images import check
+    return check(build, nm, root)
+
+
+BLS_FP2_NEG_LEGACY = Fp2LegacyNegProof(
+    "bls-fp2-neg-legacy", "BlsFp2NegLegacy", BLS_FP_NEG.documentation,
+    ("crypto_bls_fp2_neg_legacy",), check_bls_fp2_neg_legacy_artifacts, KECCAK.targets,
+    module="BlsFp2NegLegacyEqual", review_name="bls-fp2-neg-legacy",
+    result_functions=BLS_FP_NEG.result_functions)
+
+
 def check_bls_fp2_add_artifacts(build, nm, root):
     from check_bls_fp2_add_standard_linked_images import check
     return check(build, nm, root)
@@ -4555,7 +4580,8 @@ KZG_DOMAIN = KeccakProof(
 
 def expected_statement(proof=HMAC):
     if isinstance(proof, Fp2CompatProof):
-        return (ROOT / f"tests/runner/lean/Expected{proof.namespace}Compat.lean").read_text()
+        suffix = "" if isinstance(proof, Fp2LegacyNegProof) else "Compat"
+        return (ROOT / f"tests/runner/lean/Expected{proof.namespace}{suffix}.lean").read_text()
     if proof.name == "secp256k1-ecdh":
         return (ROOT / "tests/runner/lean/ExpectedSecp256k1ECDH.lean").read_text()
     if proof.name == "secp256k1-decompress":
@@ -12927,7 +12953,7 @@ def check_fp2_compat_logs(output, proof, audit):
         replay = (output / f"{proof.name}-{isa}-kernel.log").read_text()
         if replay != f"leanchecker --fresh Proofs.{proof.namespace}.{isa}Equal passed\n":
             raise ValueError(f"{proof.name} missing clean {isa} replay")
-    count = 12 if proof.namespace == "BlsFp2MulNr" else 15
+    count = {"BlsFp2MulNr": 12, "BlsFp2NegLegacy": 10}.get(proof.namespace, 15)
     profiles = ("linux-x86_64", "linux-x86_64-sha", "linux-arm64", "linux-arm64-sha", "linux-riscv64")
     direct = (output / f"{proof.name}-direct.log").read_text().splitlines()
     if direct != [f"{target}: {count} {proof.functions[0]} ABI vectors passed" for target in profiles]:
@@ -14121,6 +14147,7 @@ def main():
     selection.add_argument("--bls-fp2-add-compat", dest="proof", action="store_const", const=BLS_FP2_ADD_COMPAT)
     selection.add_argument("--bls-fp2-sub-compat", dest="proof", action="store_const", const=BLS_FP2_SUB_COMPAT)
     selection.add_argument("--bls-fp2-mul-nr-compat", dest="proof", action="store_const", const=BLS_FP2_MUL_NR_COMPAT)
+    selection.add_argument("--bls-fp2-neg-legacy", dest="proof", action="store_const", const=BLS_FP2_NEG_LEGACY)
     selection.add_argument("--bls-fp2-add", dest="proof", action="store_const", const=BLS_FP2_ADD)
     selection.add_argument("--bls-fp2-sub", dest="proof", action="store_const", const=BLS_FP2_SUB)
     selection.add_argument("--bls-fp2-neg", dest="proof", action="store_const", const=BLS_FP2_NEG)

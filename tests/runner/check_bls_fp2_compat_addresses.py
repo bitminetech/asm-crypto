@@ -9,7 +9,7 @@ ROOT = Path(__file__).resolve().parents[2]
 
 def check(build):
     source = (ROOT / "tests/runner/runner.c").read_text()
-    rows = re.findall(r'\{"(crypto_bls_fp2_\w+_compat)", (0x\w+), (0x\w+), (0x\w+),', source)
+    rows = re.findall(r'\{"(crypto_bls_fp2_(?:\w+_compat|neg_legacy))", (0x\w+), (0x\w+), (0x\w+),', source)
     if not rows or len(rows) != source.count('{"crypto_bls_fp2_'):
         raise ValueError("missing Fp2 address rows")
     for column, isa in enumerate(("x86_64", "arm64", "riscv64"), 1):

@@ -20,7 +20,7 @@ open Crypto.HMACSHA256.ARM64 (ScopedPermissions read64_eq_of_cells writeWords_ou
 open Crypto.Poly1305.ARM64 (Replay ScheduledExecution checkStraightLine_permitted checkStraightLine fragment_replay routineImage)
 open Crypto.AES128CTR.ARM64 (PublicRegisters nativeSaved decoded_register_frame)
 
-def program (base : Word) : Arm64.Program := routineImage arm64Instructions base
+def program (base : Word) : Arm64.Program := routineImage BlsFp2NegLegacy.arm64Instructions base
 
 def imageRegion (base : Address) : Region := ⟨base, 236⟩
 def resultAddr (s : Arm64.State) := s.readReg64 .x0
@@ -28,7 +28,7 @@ def leftAddr (s : Arm64.State) := s.readReg64 .x1
 def fieldRegion (base : Address) : Region := ⟨base, 96⟩
 
 def modulusRegion (base : Address) : Region :=
-  ⟨base + BitVec.ofInt 64 arm64ReferenceDelta, 48⟩
+  ⟨base + BitVec.ofInt 64 BlsFp2NegLegacy.arm64ReferenceDelta, 48⟩
 
 def scopeAt (base : Address) (s : Arm64.State) : BorrowScope where
   shared p := (imageRegion base).Contains p ∨ (modulusRegion base).Contains p ∨
@@ -43,7 +43,7 @@ structure Invocation (base : Address) where
   code : (program base).CodeLoaded cpu.mem
   codeExtent : (imageRegion base).Valid
   constantsExtent : (modulusRegion base).Valid
-  constantsMatch : readWords cpu.mem (base + BitVec.ofInt 64 arm64ReferenceDelta) = modulusWords
+  constantsMatch : readWords cpu.mem (base + BitVec.ofInt 64 BlsFp2NegLegacy.arm64ReferenceDelta) = modulusWords
   leftValid : (readCoefficients cpu.mem (leftAddr cpu)).canonical
   resultExtent : (fieldRegion (resultAddr cpu)).Valid
   leftExtent : (fieldRegion (leftAddr cpu)).Valid

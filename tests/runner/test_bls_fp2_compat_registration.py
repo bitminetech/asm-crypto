@@ -21,7 +21,7 @@ class CompatibilityTests(unittest.TestCase):
                 key = leaf.removeprefix("crypto_")
                 entry = scope[key + "_equal"]
                 self.assertEqual(len(proof.claims), 13)
-                self.assertEqual(len(proof.theorems), 3)
+                self.assertEqual(len(proof.theorems), 4 if proof is equal.BLS_FP2_NEG_LEGACY else 3)
                 self.assertEqual(proof.claims, {
                     target: {"profile": row["abi"], "theorems": row["theorems"]}
                     for target, row in entry["targets"].items()
@@ -29,7 +29,7 @@ class CompatibilityTests(unittest.TestCase):
                 for row in entry["targets"].values():
                     self.assertEqual(row["entries"], [leaf])
                     self.assertTrue((equal.ROOT / row["statement_modules"][leaf]).is_file())
-                standard = getattr(equal, key.removesuffix("_compat").upper())
+                standard = getattr(equal, key.removesuffix("_compat").removesuffix("_legacy").upper())
                 self.assertTrue(standard.theorems.isdisjoint(proof.theorems))
                 self.assertIn("sailTransfer.specification.requirements", equal.expected_statement(proof))
                 equal.source_digest(equal.ROOT, equal.ROOT / proof.documentation, proof)

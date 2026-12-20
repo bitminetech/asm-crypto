@@ -13125,6 +13125,183 @@
     "expected_manifest_sha256_variable": "BLS_FP2_SUB_EXPECTED_MANIFEST_SHA256",
     "checked_targets_evidence": "build/verification/checked-equal-bls-fp2-sub.json"
   },
+  "bls_fp2_neg_legacy_equal": {
+    "proof_id": "equal",
+    "targets": {
+      "linux-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_bls_fp2_neg_legacy"
+        ],
+        "statement_modules": {
+          "crypto_bls_fp2_neg_legacy": "lean/Proofs/BlsFp2NegLegacy/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_fp2_neg_legacy": "Crypto.BlsFp2NegLegacy.ARM64.bls_fp2_neg_legacy.equal"
+        }
+      },
+      "linux-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_bls_fp2_neg_legacy"
+        ],
+        "statement_modules": {
+          "crypto_bls_fp2_neg_legacy": "lean/Proofs/BlsFp2NegLegacy/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_bls_fp2_neg_legacy": "Crypto.BlsFp2NegLegacy.X86_64.bls_fp2_neg_legacy.baseline"
+        }
+      },
+      "linux-riscv64": {
+        "abi": "RV64GC LP64D",
+        "entries": [
+          "crypto_bls_fp2_neg_legacy"
+        ],
+        "statement_modules": {
+          "crypto_bls_fp2_neg_legacy": "lean/Proofs/BlsFp2NegLegacy/RISCVEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_fp2_neg_legacy": "Crypto.BlsFp2NegLegacy.RISCV64.bls_fp2_neg_legacy.equal"
+        }
+      },
+      "windows-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_bls_fp2_neg_legacy"
+        ],
+        "statement_modules": {
+          "crypto_bls_fp2_neg_legacy": "lean/Proofs/BlsFp2NegLegacy/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_fp2_neg_legacy": "Crypto.BlsFp2NegLegacy.ARM64.bls_fp2_neg_legacy.equal"
+        }
+      },
+      "windows-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_bls_fp2_neg_legacy"
+        ],
+        "statement_modules": {
+          "crypto_bls_fp2_neg_legacy": "lean/Proofs/BlsFp2NegLegacy/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_bls_fp2_neg_legacy": "Crypto.BlsFp2NegLegacy.X86_64.bls_fp2_neg_legacy.baseline"
+        }
+      },
+      "macos-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_bls_fp2_neg_legacy"
+        ],
+        "statement_modules": {
+          "crypto_bls_fp2_neg_legacy": "lean/Proofs/BlsFp2NegLegacy/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_fp2_neg_legacy": "Crypto.BlsFp2NegLegacy.ARM64.bls_fp2_neg_legacy.equal"
+        }
+      },
+      "macos-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_bls_fp2_neg_legacy"
+        ],
+        "statement_modules": {
+          "crypto_bls_fp2_neg_legacy": "lean/Proofs/BlsFp2NegLegacy/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_bls_fp2_neg_legacy": "Crypto.BlsFp2NegLegacy.X86_64.bls_fp2_neg_legacy.baseline"
+        }
+      },
+      "linux-arm64-sha": {
+        "abi": "AAPCS64 accelerated",
+        "entries": [
+          "crypto_bls_fp2_neg_legacy"
+        ],
+        "statement_modules": {
+          "crypto_bls_fp2_neg_legacy": "lean/Proofs/BlsFp2NegLegacy/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_fp2_neg_legacy": "Crypto.BlsFp2NegLegacy.ARM64.bls_fp2_neg_legacy.equal"
+        }
+      },
+      "linux-x86_64-sha": {
+        "abi": "System V AMD64 accelerated",
+        "entries": [
+          "crypto_bls_fp2_neg_legacy"
+        ],
+        "statement_modules": {
+          "crypto_bls_fp2_neg_legacy": "lean/Proofs/BlsFp2NegLegacy/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_bls_fp2_neg_legacy": "Crypto.BlsFp2NegLegacy.X86_64.bls_fp2_neg_legacy.accelerated"
+        }
+      },
+      "windows-arm64-sha": {
+        "abi": "AAPCS64 accelerated",
+        "entries": [
+          "crypto_bls_fp2_neg_legacy"
+        ],
+        "statement_modules": {
+          "crypto_bls_fp2_neg_legacy": "lean/Proofs/BlsFp2NegLegacy/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_fp2_neg_legacy": "Crypto.BlsFp2NegLegacy.ARM64.bls_fp2_neg_legacy.equal"
+        }
+      },
+      "windows-x86_64-sha": {
+        "abi": "System V AMD64 accelerated",
+        "entries": [
+          "crypto_bls_fp2_neg_legacy"
+        ],
+        "statement_modules": {
+          "crypto_bls_fp2_neg_legacy": "lean/Proofs/BlsFp2NegLegacy/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_bls_fp2_neg_legacy": "Crypto.BlsFp2NegLegacy.X86_64.bls_fp2_neg_legacy.accelerated"
+        }
+      },
+      "macos-arm64-sha": {
+        "abi": "AAPCS64 accelerated",
+        "entries": [
+          "crypto_bls_fp2_neg_legacy"
+        ],
+        "statement_modules": {
+          "crypto_bls_fp2_neg_legacy": "lean/Proofs/BlsFp2NegLegacy/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_fp2_neg_legacy": "Crypto.BlsFp2NegLegacy.ARM64.bls_fp2_neg_legacy.equal"
+        }
+      },
+      "macos-x86_64-sha": {
+        "abi": "System V AMD64 accelerated",
+        "entries": [
+          "crypto_bls_fp2_neg_legacy"
+        ],
+        "statement_modules": {
+          "crypto_bls_fp2_neg_legacy": "lean/Proofs/BlsFp2NegLegacy/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_bls_fp2_neg_legacy": "Crypto.BlsFp2NegLegacy.X86_64.bls_fp2_neg_legacy.accelerated"
+        }
+      }
+    },
+    "reference": {
+      "entry": "Crypto.BlsFp2Neg.reference",
+      "modules": [
+        "lean/Reference/BlsFp2Neg.lean",
+        "lean/Reference/BlsFp2NegStandard.lean",
+        "lean/Proofs/BlsFp2NegLegacyEqual.lean"
+      ],
+      "ethlib_adapter": "Crypto.BlsFp2NegLegacy.ethlib_agreement",
+      "word_layout": "Two consecutive canonical Montgomery coefficients c0 and c1, six little-endian 64-bit words each."
+    },
+    "image": "lean/Models/BlsFp2NegLegacyImage.lean",
+    "artifact_check": "tests/runner/check_bls_fp2_neg_legacy_linked_images.py",
+    "runtime_binding": "The loader preserves checked PC-relative calls and modulus references, local code, return linkage and RV64 fetch padding. The caller supplies canonical aligned operands, disjoint or exactly aliased output, and the documented stack area. No status is returned.",
+    "expected_manifest_variable": "BLS_FP2_NEG_LEGACY_EXPECTED_MANIFEST_B64",
+    "expected_manifest_sha256_variable": "BLS_FP2_NEG_LEGACY_EXPECTED_MANIFEST_SHA256",
+    "checked_targets_evidence": "build/verification/checked-equal-bls-fp2-neg-legacy.json"
+  },
   "bls_fp2_neg_equal": {
     "proof_id": "equal",
     "targets": {

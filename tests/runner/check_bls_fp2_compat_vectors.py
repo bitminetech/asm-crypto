@@ -11,13 +11,13 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from check_bls_fp2_add_standard_vectors import TARGETS
 from check_bls_fp_neg_standard_vectors import ROOT, globalize, limbs
 
-NAMES = {"add": "Add", "sub": "Sub", "mul_nr": "MulNr"}
+NAMES = {"add": "Add", "sub": "Sub", "mul_nr": "MulNr", "neg": "Neg"}
 
 
 def vectors(op, directory):
     # Evaluate the actual vector table after Lean has proved its expected values.
     source = (ROOT / f"tests/runner/lean/BlsFp2{NAMES[op]}Vectors.lean").read_text()
-    if op == "mul_nr":
+    if op in ("mul_nr", "neg"):
         row = "(a, expected)"
         right = "(0, 0)"
     else:
@@ -108,11 +108,11 @@ void _start(void) {
 
 
 def run(op):
-    leaf = f"crypto_bls_fp2_{op}_compat"
-    unary = op == "mul_nr"
+    leaf = "crypto_bls_fp2_neg_legacy" if op == "neg" else f"crypto_bls_fp2_{op}_compat"
+    unary = op in ("mul_nr", "neg")
     layouts = 2 if unary else 3
     # Include the x86 return address pushed by the ABI harness.
-    limits = (120, 144, 160) if unary else (72, 0, 112)
+    limits = {"mul_nr": (120, 144, 160), "neg": (120, 0, 160)}.get(op, (72, 0, 112))
     with tempfile.TemporaryDirectory() as tmp:
         directory = Path(tmp)
         rows = vectors(op, directory)

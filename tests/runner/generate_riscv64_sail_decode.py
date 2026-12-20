@@ -137,7 +137,7 @@ IMAGE_GROUPS = (
     "kzg-coset-fft", "kzg-compute-challenge", "kzg-compute-blob-kzg-proof", "kzg-compute-kzg-proof", "kzg-blob-to-kzg-commitment", "kzg-compute-cells", "kzg-compute-cells-and-kzg-proofs", "kzg-extended-cells", "kzg-interpolate", "kzg-eval-to-coeff", "kzg-domain-qualified", "kzg-cell-indices", "kzg-shift-vals", "kzg-blob-to-poly",
     "bls-fp-pow-standard",
     "secp256k1-mod-sub", "ed25519-scalar-add", "ed25519-fe-mul", "ed25519-public-key-abi", "ed25519-sign-entry", "ed25519-verify-entry", "ed25519-verify-decoder-power",
-    "bls-fp-from-bytes-standard", "bls-fp-add-standard", "bls-fp-sub-standard", "bls-fp-mul-standard", "bls-fp-neg-standard", "bls-fp2-neg", "bls-fp2-add-standard", "bls-fp2-sub-standard", "bls-fp2-mul-nr-standard", "bls-fp2-mul-fp-standard", "bls-fp6-add-standard", "bls-fp6-sub-standard", "bls-fp6-mul-v-standard", "sha256", "hmac-sha256", "hkdf-sha256", "p256-mod-mul", "bls-g1-double", "bls-g1-double-standard", "bls-g1-add", "bls-g1-decode", "bls-g2-decode", "bls-miller-double", "bls-miller-add", "bls-miller-loop", "bls-pairing-check", "bls-core-verify-point", "bls-core-verify", "bls-verify", "kzg-verify-blob-kzg-proof", "kzg-verify-kzg-proof", "kzg-verify-impl", "kzg-trusted-setup-of-bytes", "bls-eth-fast-aggregate-verify", "bls-fast-aggregate-verify-cached", "bls-fast-aggregate-verify", "bls-fast-verify", "bls-aggregate", "bls-key-validate-point", "bls-key-validate", "kzg-validate-g1", "bls-g1-in-subgroup", "bls-g2-double", "bls-g2-add", "bls-g2-neg",
+    "bls-fp-from-bytes-standard", "bls-fp-add-standard", "bls-fp-sub-standard", "bls-fp-mul-standard", "bls-fp-neg-standard", "bls-fp2-neg-legacy", "bls-fp2-neg", "bls-fp2-add-standard", "bls-fp2-sub-standard", "bls-fp2-mul-nr-standard", "bls-fp2-mul-fp-standard", "bls-fp6-add-standard", "bls-fp6-sub-standard", "bls-fp6-mul-v-standard", "sha256", "hmac-sha256", "hkdf-sha256", "p256-mod-mul", "bls-g1-double", "bls-g1-double-standard", "bls-g1-add", "bls-g1-decode", "bls-g2-decode", "bls-miller-double", "bls-miller-add", "bls-miller-loop", "bls-pairing-check", "bls-core-verify-point", "bls-core-verify", "bls-verify", "kzg-verify-blob-kzg-proof", "kzg-verify-kzg-proof", "kzg-verify-impl", "kzg-trusted-setup-of-bytes", "bls-eth-fast-aggregate-verify", "bls-fast-aggregate-verify-cached", "bls-fast-aggregate-verify", "bls-fast-verify", "bls-aggregate", "bls-key-validate-point", "bls-key-validate", "kzg-validate-g1", "bls-g1-in-subgroup", "bls-g2-double", "bls-g2-add", "bls-g2-neg",
     "aes128-gcm-ae", "aes128-gcm-ad", "bls-secret-key", "bls-g1-add-affine", "ed25519-scalar-mul", "ed25519-fe-pow", "ed25519-point-encode", "ed25519-point-double", "ed25519-point-add", "ed25519-point-mul", "ed25519-point-decode", "ed25519-hash", "bls-fp-inverse", "bls-fp-inverse-standard", "bls-fp2-inverse", "bls-fp2-sqrt", "bls-psi2", "bls-psi", "bls-fp6-inverse", "bls-iso-map-g2", "bls-swu-g", "bls-simple-swu", "bls-sign", "bls-hash-to-g2", "bls-hash-to-g2-point", "bls-fp6-mul-standard", "bls-fp12-cyclotomic-pow", "bls-fp12-frobenius", "bls-final-exponentiation", "bls-fp12-mul-line-standard", "bls-fp12-cyclotomic-square-standard", "bls-fp12-inverse", "bls-fp12-square", "bls-fp12-mul-standard",
     "ed25519-scalar-reduce", "p256-point-load", "secp256k1-point-affine", "secp256k1-lift-x", "secp256k1-point-double", "secp256k1-point-add", "secp256k1-point-mul", "p256-point-add", "p256-point-double", "p256-point-affine", "p256-point-mul", "secp256k1-public-key", "secp256k1-decompress", "secp256k1-ecdh", "p256-public-key", "p256-ecdh", "bls-g1-affine", "bls-g1-compress", "kzg-batch-inverse", "kzg-quotient-in-domain", "kzg-proof-impl", "kzg-evaluate", "kzg-fft", "kzg-compute-verify-cell-kzg-proof-batch-challenge", "kzg-fk20", "kzg-g1-fft", "kzg-g1-lincomb", "bls-key-cache-fill", "bls-eth-aggregate-pubkeys", "bls-aggregate-keys", "bls-sk-to-pk", "bls-g2-uncompress", "bls-g2-compress", "bls-g2-affine", *CHUNK_GROUPS,
 )
@@ -251,6 +251,15 @@ def images(family):
                     f"(ChunkImageDecodeAt aesInstruction {legacy} {chunks})",
                     f"(fun idx => {legacy} {chunks}[idx]!)",
                     "aesInstruction", f"some (List.range {chunks}.length)", indexed=True, batch_size=24)
+        return
+    if family == "bls-fp2-neg-legacy":
+        chunks = "Crypto.BlsFp2NegLegacy.riscvInstructions"
+        legacy = "Crypto.AES128CTR.RISCV64.decodeChunk"
+        yield Image("BlsFp2NegLegacy", ("Models.RISCV64SailDecodeAES", "Models.BlsFp2NegLegacyImage"),
+                    instruction_chunks("BlsFp2NegLegacy", "riscvInstructions", has_namespace=False),
+                    f"(ChunkImageDecodeAt aesInstruction {legacy} {chunks})",
+                    f"(fun idx => {legacy} {chunks}[idx]!)",
+                    "aesInstruction", f"some (List.range {chunks}.length)", indexed=True, batch_size=20)
         return
     if family == "bls-fp2-neg":
         chunks = "Crypto.BlsFp2NegStandard.riscvInstructions"
