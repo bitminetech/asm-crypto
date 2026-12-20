@@ -51,6 +51,9 @@ import Proofs.KzgVerifyBlobKzgProofBatch.ARMDifferenceNegPair
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMDifferencePair
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMDifferenceRun
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMDifferenceSum
+import Proofs.KzgVerifyBlobKzgProofBatch.ARMDigestEntry
+import Proofs.KzgVerifyBlobKzgProofBatch.ARMDigestMemory
+import Proofs.KzgVerifyBlobKzgProofBatch.ARMDigestRegisters
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMDispatch
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMEncodeArgs
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMEncodeCall
@@ -189,6 +192,7 @@ import Proofs.KzgVerifyBlobKzgProofBatch.ARMReachedTables
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMRecordAccess
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMRecordCycle
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMRecordExit
+import Proofs.KzgVerifyBlobKzgProofBatch.ARMRecordFinish
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMRecordFrame
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMRecordInside
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMRecordMovement
@@ -1052,7 +1056,28 @@ run_cmd do
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Records.AccessPlan.setup,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Records.headerFrame,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Records.Inside.call,
-    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Records.Cycle.sites]
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Records.Cycle.sites,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Records.Written.start,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Records.hashStack,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Records.reduceStack,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Records.hashAway,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Records.reduceAway,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Records.Written.site,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Records.reduceFrame,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Records.reduceEffect,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Records.hashEffect,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Records.randomFixed,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Records.hashFixed,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Records.hashCursor,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Records.reductionFixed,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Records.reducedFixed,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.EncodeArgs.savesBuffer,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Records.Transfer.buffer,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Records.Leg.buffer,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Records.Run.buffer,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Records.initialBuffer,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Records.Run.cursor,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Records.written]
   let allowed := #[``propext, ``Classical.choice, ``Quot.sound]
   for name in names do
     let axioms ← collectAxioms name

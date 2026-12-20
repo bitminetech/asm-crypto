@@ -9,6 +9,7 @@ import Proofs.KzgVerifyBlobKzgProofBatch.CallerLayout
 import Proofs.KzgVerifyBlobKzgProofBatch.CallerProgress
 import Proofs.KzgVerifyBlobKzgProofBatch.CallerRestore
 import Proofs.KzgVerifyBlobKzgProofBatch.CallerUnpublished
+import Proofs.KzgVerifyBlobKzgProofBatch.CallerWindow
 import Proofs.KzgVerifyBlobKzgProofBatch.CallerWork
 import Proofs.KzgVerifyBlobKzgProofBatch.Columns
 import Proofs.KzgVerifyBlobKzgProofBatch.Coordinates
@@ -425,7 +426,11 @@ run_cmd do
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.Caller.Progress.inputs,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.Caller.Progress.word,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.Caller.Scheduled.progress,
-    ``Crypto.Kzg.VerifyBlobKzgProofBatch.Caller.Space.store]
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.Caller.Space.store,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.Caller.window,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.Caller.Space.window,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.Caller.digestSlot,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.Caller.randomSlot]
   let allowed := #[``propext, ``Classical.choice, ``Quot.sound]
   for name in names do
     let axioms ← collectAxioms name
