@@ -1,4 +1,4 @@
-import Proofs.KzgVerifyBlobKzgProofBatch.X86CallerLaunch
+import Proofs.KzgVerifyBlobKzgProofBatch.X86CallerColumns
 
 set_option autoImplicit false
 set_option maxRecDepth 48000
@@ -56,7 +56,8 @@ theorem Setup.early (h : Setup ctx l v s) (r : Entrance.Run ctx v s e t false) :
 theorem Setup.pair (h : Setup ctx l v s) (g : Setup ctx l v t)
     (stack : s.regs.get .rsp = t.regs.get .rsp) :
     (∃ e u z, Early ctx l v s e u ∧ Early ctx l v t e z) ∨
-    (Launch ctx l v s ∧ Launch ctx l v t ∧ ∃ e, Route ctx v s e ∧ Route ctx v t e) := by
+    (Launch ctx l v s ∧ Launch ctx l v t ∧
+      Columns l v (first s) ∧ Columns l v (first t) ∧ ∃ e, Route ctx v s e ∧ Route ctx v t e) := by
   have same := h.public g stack
   obtain ⟨e,i,j,k,left,right⟩ := h.front.entry.pair g.front.entry same
   cases k
@@ -71,7 +72,8 @@ theorem Setup.pair (h : Setup ctx l v s) (g : Setup ctx l v t)
   have logEq := (fromEntry h.front.entry left a).trace (fromEntry g.front.entry right b)
     (congrArg Entrance.Snapshot.stack arg) (congrArg Entrance.Snapshot.blobs arg)
     (congrArg Entrance.Snapshot.keys arg) (congrArg Entrance.Snapshot.proofs arg)
-  refine .inr ⟨h.launch left,g.launch right,_,route h.front.entry left a,?_⟩
+  refine .inr ⟨h.launch left,g.launch right,h.columns left,g.columns right,_,
+    route h.front.entry left a,?_⟩
   rw [logEq]
   exact route g.front.entry right b
 

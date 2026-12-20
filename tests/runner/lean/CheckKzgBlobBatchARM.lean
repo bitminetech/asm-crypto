@@ -7,6 +7,7 @@ import Proofs.KzgVerifyBlobKzgProofBatch.ARMCalcEffect
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMCalcEnter
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMCalcJoin
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMCalcOps
+import Proofs.KzgVerifyBlobKzgProofBatch.ARMCalcRegisters
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMCalcStart
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMCalcTrace
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMCalcWrites
@@ -177,6 +178,7 @@ import Proofs.KzgVerifyBlobKzgProofBatch.ARMRandomReturn
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMRandomSite
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMRandomStage
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMRandomStart
+import Proofs.KzgVerifyBlobKzgProofBatch.ARMReachedTables
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMReduction
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMReductionPair
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMReductionSite
@@ -211,6 +213,7 @@ import Proofs.KzgVerifyBlobKzgProofBatch.ARMTransferBody
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMTransferCode
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMTransferFront
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMTransferSetup
+import Proofs.KzgVerifyBlobKzgProofBatch.ARMTurnRegisters
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMValidation
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMValidationCosts
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMValidationEffect
@@ -222,6 +225,7 @@ import Proofs.KzgVerifyBlobKzgProofBatch.ARMValidationRowLimit
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMValidationRun
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMValidationStack
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMValidationSupport
+import Proofs.KzgVerifyBlobKzgProofBatch.ARMValidationTables
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMWeightArgs
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMWeightCall
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMWeightCursor
@@ -927,7 +931,19 @@ run_cmd do
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.PointArgs.preserves,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Parse.preserves,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Validate.Stage.preserves,
-    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Parse.Stage.preserves]
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Parse.Stage.preserves,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Calculate.preserves,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Validation.Tables.test,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Validation.Tables.nextRow,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Validation.Reached.tables,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Validation.Reached.cursor,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Validation.Run.tables,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Calculate.Prepared.preserves,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Validation.test_preserves,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Validation.Turn.preserves,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Validation.Tables.keep,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Validation.Tables.effect,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Validation.Tables.jump]
   let allowed := #[``propext, ``Classical.choice, ``Quot.sound]
   for name in names do
     let axioms ← collectAxioms name
