@@ -52,7 +52,7 @@ theorem Start.pair (h : Start y l p base s) (k : Start y l p base t)
     (code₁ : ∀ b : Image, ScheduledCode left b.bytes (b.address (Serializer.target base)) (launch y p base s))
     (code₂ : ∀ b : Image, ScheduledCode right b.bytes (b.address (Serializer.target base)) (launch y p base t)) :
     ∃ args body f₁ f₂ u w, Segment h v g left time m₁ args body f₁ u ∧
-      Segment k v j right time m₂ args body f₂ w := by
+      Segment k v j right time m₂ args body f₂ w ∧ args.length = 5 := by
   have eq : (launch y p base s).reg 2 =
       (launch y p base t).reg 2 := by
     rw [h.enter.2.2.2.2.2.1,k.enter.2.2.2.2.2.1,sp]
@@ -60,7 +60,8 @@ theorem Start.pair (h : Start y l p base s) (k : Start y l p base t)
     (h.site v g).pair (k.site v j) eq left right time m₁ m₂ ram board₁ board₂ init₁ init₂ code₁ code₂
   refine ⟨_,body,f₁,f₂,u,w,h.finish v g one,?_⟩
   rw [h.trace k sp]
-  exact k.finish v j two
+  refine ⟨k.finish v j two,?_⟩
+  cases y <;> rfl
 
 #print axioms Start.finish
 #print axioms Start.pair

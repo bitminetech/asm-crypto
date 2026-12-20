@@ -48,7 +48,7 @@ theorem Start.pair (h : Start y l p base s) (k : Start y l p base t)
     (sp : s.sp = t.sp)
     (left right : BorrowEnvironment parent (fun _ => True)) (time : Nat) (fp1 fp2 : BitVec 32) :
     ∃ args body u w, Segment h v g left time fp1 args body u ∧
-      Segment k v j right time fp2 args body w := by
+      Segment k v j right time fp2 args body w ∧ args.length = 4 := by
   have eq : (launch y p base s).sp =
       (launch y p base t).sp := by
     rw [h.enter.2.2.2.2.2.1,k.enter.2.2.2.2.2.1,sp]
@@ -56,7 +56,8 @@ theorem Start.pair (h : Start y l p base s) (k : Start y l p base t)
     (h.site v g).pair (k.site v j) eq left right time fp1 fp2
   refine ⟨_,body,u,w,h.finish v g one,?_⟩
   rw [h.trace k sp]
-  exact k.finish v j two
+  refine ⟨k.finish v j two,?_⟩
+  cases y <;> rfl
 
 #print axioms Start.finish
 #print axioms Start.pair

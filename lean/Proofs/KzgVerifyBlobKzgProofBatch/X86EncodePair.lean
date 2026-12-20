@@ -50,7 +50,7 @@ theorem Start.pair (h : Start y l p base adx rights s) (k : Start y l p base adx
     (sp : PointArgs.sp s = PointArgs.sp t)
     (left right : Crypto.X86_64.Environment parent) (time : Nat) :
     ∃ args body u w, Segment h v g left time args body u ∧
-      Segment k v j right time args body w := by
+      Segment k v j right time args body w ∧ args.length = 6 := by
   have eq : PointArgs.sp (launch y p base s) =
       PointArgs.sp (launch y p base t) := by
     rw [h.enter.2.2.2.2.2.1,k.enter.2.2.2.2.2.1,sp]
@@ -58,7 +58,8 @@ theorem Start.pair (h : Start y l p base adx rights s) (k : Start y l p base adx
     (h.site v g).pair (k.site v j) eq left right time
   refine ⟨_,body,u,w,h.finish v g one,?_⟩
   rw [h.trace k sp]
-  exact k.finish v j two
+  refine ⟨k.finish v j two,?_⟩
+  cases y <;> rfl
 
 #print axioms Start.finish
 #print axioms Start.pair

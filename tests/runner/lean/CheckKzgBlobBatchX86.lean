@@ -54,8 +54,13 @@ import Proofs.KzgVerifyBlobKzgProofBatch.X86RowMiddle
 import Proofs.KzgVerifyBlobKzgProofBatch.X86RowPrefix
 import Proofs.KzgVerifyBlobKzgProofBatch.X86RowSites
 import Proofs.KzgVerifyBlobKzgProofBatch.X86Shift
+import Proofs.KzgVerifyBlobKzgProofBatch.X86TranscriptBody
 import Proofs.KzgVerifyBlobKzgProofBatch.X86TranscriptCopy
 import Proofs.KzgVerifyBlobKzgProofBatch.X86TranscriptEncode
+import Proofs.KzgVerifyBlobKzgProofBatch.X86TranscriptLeg
+import Proofs.KzgVerifyBlobKzgProofBatch.X86TranscriptPair
+import Proofs.KzgVerifyBlobKzgProofBatch.X86TranscriptRun
+import Proofs.KzgVerifyBlobKzgProofBatch.X86TranscriptTransfer
 import Proofs.KzgVerifyBlobKzgProofBatch.X86Validation
 import Proofs.KzgVerifyBlobKzgProofBatch.X86ValidationPair
 import Proofs.KzgVerifyBlobKzgProofBatch.X86ValidationRun
@@ -238,7 +243,27 @@ run_cmd do
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Cursor.linked,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Cursor.effect,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Cursor.Exit.trace,
-    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Cursor.Exit.run]
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Cursor.Exit.run,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Records.Body.bound,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Records.Body.result,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Records.Sites.pair,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Records.Call.pair,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Records.Leg.result,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Records.guard_same,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Records.Support.progress,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Records.Support.walk,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Records.Run.finish,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Records.Support.pair,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Records.Turn.stack,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Records.Turn.step,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Records.guard_count,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Records.exit_count,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Records.Run.bound,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Records.Run.complete,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Records.Transfer.replay,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Records.Transfer.length,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Records.transfer_pair,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Records.Transfer.result]
   let allowed := #[``propext, ``Classical.choice, ``Quot.sound]
   for name in names do
     let axioms ← collectAxioms name
