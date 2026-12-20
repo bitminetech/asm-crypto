@@ -25,6 +25,13 @@ import Proofs.KzgVerifyBlobKzgProofBatch.X86FailurePath
 import Proofs.KzgVerifyBlobKzgProofBatch.X86Gate
 import Proofs.KzgVerifyBlobKzgProofBatch.X86HashCall
 import Proofs.KzgVerifyBlobKzgProofBatch.X86HashPair
+import Proofs.KzgVerifyBlobKzgProofBatch.X86HeaderDomain
+import Proofs.KzgVerifyBlobKzgProofBatch.X86HeaderFirst
+import Proofs.KzgVerifyBlobKzgProofBatch.X86HeaderOps
+import Proofs.KzgVerifyBlobKzgProofBatch.X86HeaderPair
+import Proofs.KzgVerifyBlobKzgProofBatch.X86HeaderStart
+import Proofs.KzgVerifyBlobKzgProofBatch.X86HeaderState
+import Proofs.KzgVerifyBlobKzgProofBatch.X86HeaderTrace
 import Proofs.KzgVerifyBlobKzgProofBatch.X86LoopAccess
 import Proofs.KzgVerifyBlobKzgProofBatch.X86LoopPair
 import Proofs.KzgVerifyBlobKzgProofBatch.X86LoopPlaced
@@ -263,7 +270,20 @@ run_cmd do
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Records.Transfer.replay,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Records.Transfer.length,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Records.transfer_pair,
-    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Records.Transfer.result]
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Records.Transfer.result,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Header.domain_effect,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Header.reset_effect,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Header.metadata,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Header.linked,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Header.Setup.stack,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Header.Setup.complete,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Header.Setup.pair,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Header.Entry.begin_loop,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Header.Start.run,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Header.log_length,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Header.Entry.result,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Header.decoded,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Header.Start.trace]
   let allowed := #[``propext, ``Classical.choice, ``Quot.sound]
   for name in names do
     let axioms ← collectAxioms name

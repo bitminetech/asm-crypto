@@ -25,6 +25,13 @@ import Proofs.KzgVerifyBlobKzgProofBatch.RISCVFailurePath
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVGate
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVHashCall
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVHashPair
+import Proofs.KzgVerifyBlobKzgProofBatch.RISCVHeaderDomain
+import Proofs.KzgVerifyBlobKzgProofBatch.RISCVHeaderFirst
+import Proofs.KzgVerifyBlobKzgProofBatch.RISCVHeaderOps
+import Proofs.KzgVerifyBlobKzgProofBatch.RISCVHeaderPair
+import Proofs.KzgVerifyBlobKzgProofBatch.RISCVHeaderStart
+import Proofs.KzgVerifyBlobKzgProofBatch.RISCVHeaderState
+import Proofs.KzgVerifyBlobKzgProofBatch.RISCVHeaderTrace
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVLoopAccess
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVLoopPair
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVLoopPlaced
@@ -262,7 +269,21 @@ run_cmd do
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Records.Transfer.replay,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Records.Transfer.length,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Records.transfer_pair,
-    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Records.Transfer.result]
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Records.Transfer.result,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Header.count_effect,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Header.domain_effect,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Header.reset_effect,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Header.metadata,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Header.linked,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Header.Setup.stack,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Header.Setup.complete,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Header.Setup.pair,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Header.Entry.begin_loop,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Header.Start.run,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Header.log_length,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Header.Entry.result,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Header.decoded,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Header.Start.trace]
   let allowed := #[``propext, ``Classical.choice, ``Quot.sound]
   for name in names do
     let axioms ← collectAxioms name

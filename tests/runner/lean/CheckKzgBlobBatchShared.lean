@@ -19,8 +19,10 @@ import Proofs.KzgVerifyBlobKzgProofBatch.RowWrites
 import Proofs.KzgVerifyBlobKzgProofBatch.Scalars
 import Proofs.KzgVerifyBlobKzgProofBatch.Transcript
 import Proofs.KzgVerifyBlobKzgProofBatch.TranscriptCopy
+import Proofs.KzgVerifyBlobKzgProofBatch.TranscriptDomain
 import Proofs.KzgVerifyBlobKzgProofBatch.TranscriptEntry
 import Proofs.KzgVerifyBlobKzgProofBatch.TranscriptFrame
+import Proofs.KzgVerifyBlobKzgProofBatch.TranscriptHeader
 import Proofs.KzgVerifyBlobKzgProofBatch.TranscriptPrefix
 import Proofs.KzgVerifyBlobKzgProofBatch.TranscriptRow
 import Proofs.KzgVerifyBlobKzgProofBatch.TranscriptScalar
@@ -179,7 +181,15 @@ run_cmd do
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.Transcript.cursor_next,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.Transcript.proof_end,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.Transcript.cursor_done,
-    ``Crypto.Kzg.VerifyBlobKzgProofBatch.Transcript.Progress.keep]
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.Transcript.Progress.keep,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.Transcript.initialized,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.Transcript.Constants.preserved,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.Transcript.Constants.values,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.Transcript.fixed_size,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.Transcript.fixed_byte,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.Transcript.payload,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.Transcript.metadata,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.Transcript.begin_loop]
   let allowed := #[``propext, ``Classical.choice, ``Quot.sound]
   for name in names do
     let axioms ← collectAxioms name
