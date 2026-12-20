@@ -36,6 +36,7 @@ import Proofs.KzgVerifyBlobKzgProofBatch.WeightInputs
 import Proofs.KzgVerifyBlobKzgProofBatch.WeightInvariant
 import Proofs.KzgVerifyBlobKzgProofBatch.WeightLayout
 import Proofs.KzgVerifyBlobKzgProofBatch.WeightOperands
+import Proofs.KzgVerifyBlobKzgProofBatch.WeightSeed
 import Proofs.KzgVerifyBlobKzgProofBatch.Weights
 import Lean.Util.CollectAxioms
 
@@ -242,7 +243,11 @@ run_cmd do
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.Weights.First.keep,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.Weights.Invariant.keep,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.Weights.Invariant.step,
-    ``Crypto.Kzg.VerifyBlobKzgProofBatch.Weights.Invariant.bound]
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.Weights.Invariant.bound,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.Weights.Literal.value,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.Weights.Literal.free,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.Weights.Literal.seed,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.Weights.Literal.copy]
   let allowed := #[``propext, ``Classical.choice, ``Quot.sound]
   for name in names do
     let axioms ← collectAxioms name

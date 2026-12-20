@@ -74,6 +74,11 @@ import Proofs.KzgVerifyBlobKzgProofBatch.X86RowBody
 import Proofs.KzgVerifyBlobKzgProofBatch.X86RowMiddle
 import Proofs.KzgVerifyBlobKzgProofBatch.X86RowPrefix
 import Proofs.KzgVerifyBlobKzgProofBatch.X86RowSites
+import Proofs.KzgVerifyBlobKzgProofBatch.X86SeedCopy
+import Proofs.KzgVerifyBlobKzgProofBatch.X86SeedGate
+import Proofs.KzgVerifyBlobKzgProofBatch.X86SeedOps
+import Proofs.KzgVerifyBlobKzgProofBatch.X86SeedPair
+import Proofs.KzgVerifyBlobKzgProofBatch.X86SeedPath
 import Proofs.KzgVerifyBlobKzgProofBatch.X86Shift
 import Proofs.KzgVerifyBlobKzgProofBatch.X86TranscriptBody
 import Proofs.KzgVerifyBlobKzgProofBatch.X86TranscriptCopy
@@ -374,7 +379,27 @@ run_cmd do
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.WeightStage.head_count,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.WeightStage.jump_count,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.WeightStage.Run.bound,
-    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.WeightStage.Run.complete]
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.WeightStage.Run.complete,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Seed.Start.effect,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Seed.linked,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Seed.Guard.effect,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Seed.Guard.record,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Seed.Guard.run,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Seed.Guard.trace,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Seed.placed,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Seed.selected,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Seed.reset_effect,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Seed.Guard.state,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Seed.Guard.keeps,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Seed.test_length,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Seed.seed_length,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Seed.Run.result,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Seed.Support.pair,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Seed.select_trace,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Seed.reset_trace,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Seed.split_events,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Seed.Start.trace,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Seed.Start.run]
   let allowed := #[``propext, ``Classical.choice, ``Quot.sound]
   for name in names do
     let axioms ← collectAxioms name

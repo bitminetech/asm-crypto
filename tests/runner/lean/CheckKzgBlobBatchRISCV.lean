@@ -74,6 +74,14 @@ import Proofs.KzgVerifyBlobKzgProofBatch.RISCVRowBody
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVRowMiddle
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVRowPrefix
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVRowSites
+import Proofs.KzgVerifyBlobKzgProofBatch.RISCVSeedCopy
+import Proofs.KzgVerifyBlobKzgProofBatch.RISCVSeedCursor
+import Proofs.KzgVerifyBlobKzgProofBatch.RISCVSeedEffect
+import Proofs.KzgVerifyBlobKzgProofBatch.RISCVSeedGate
+import Proofs.KzgVerifyBlobKzgProofBatch.RISCVSeedOps
+import Proofs.KzgVerifyBlobKzgProofBatch.RISCVSeedPair
+import Proofs.KzgVerifyBlobKzgProofBatch.RISCVSeedPath
+import Proofs.KzgVerifyBlobKzgProofBatch.RISCVSeedTrace
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVTranscriptBody
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVTranscriptCopy
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVTranscriptEncode
@@ -378,7 +386,36 @@ run_cmd do
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.WeightStage.head_count,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.WeightStage.jump_count,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.WeightStage.Run.bound,
-    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.WeightStage.Run.complete]
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.WeightStage.Run.complete,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Seed.step,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Seed.tick_fields,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Seed.advance,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Seed.written,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Seed.Start.cursor,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Seed.Start.effect,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Seed.linked,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Seed.Guard.effect,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Seed.Guard.record,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Seed.Guard.run,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Seed.Guard.trace,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Seed.placed,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Seed.selected,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Seed.reset_effect,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Seed.Guard.state,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Seed.Guard.keeps,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Seed.test_length,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Seed.seed_length,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Seed.Run.result,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Seed.Support.pair,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Seed.Start.path,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Seed.Start.run,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Seed.selectOps_trace,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Seed.cycleOps_trace,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Seed.reset_trace,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Seed.cycle_log_eq,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Seed.Start.middle_trace,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Seed.Start.tail_trace,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Seed.Start.trace]
   let allowed := #[``propext, ``Classical.choice, ``Quot.sound]
   for name in names do
     let axioms ← collectAxioms name
