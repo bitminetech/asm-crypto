@@ -263,9 +263,14 @@ import Proofs.KzgVerifyBlobKzgProofBatch.ARMValidationTables
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMWeightArgs
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMWeightCall
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMWeightCursor
+import Proofs.KzgVerifyBlobKzgProofBatch.ARMWeightCycle
+import Proofs.KzgVerifyBlobKzgProofBatch.ARMWeightEnter
+import Proofs.KzgVerifyBlobKzgProofBatch.ARMWeightFrame
+import Proofs.KzgVerifyBlobKzgProofBatch.ARMWeightMemory
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMWeightMul
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMWeightOps
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMWeightPair
+import Proofs.KzgVerifyBlobKzgProofBatch.ARMWeightRegisters
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMWeightRun
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMWeightSite
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMWeightStart
@@ -1099,7 +1104,24 @@ run_cmd do
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Seed.Guard.begin,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Seed.Start.movement,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Seed.Start.launch,
-    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Seed.Start.changed]
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Seed.Start.changed,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.WeightStage.Exit.live,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.WeightStage.Position.guard,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.WeightStage.Position.pointer,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.WeightStage.Exit.pointer,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.WeightStage.Position.step,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.WeightStage.Reached.position,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.WeightStage.Position.start,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.WeightStage.testMovement,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.WeightStage.Site.movement,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.WeightStage.cursorMovement,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.WeightStage.Turn.movement,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.WeightStage.Run.movement,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.WeightStage.productFrame,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.WeightStage.Site.effect,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.WeightArgs.fixed,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.WeightStage.childRegisters,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.WeightStage.Site.registers]
   let allowed := #[``propext, ``Classical.choice, ``Quot.sound]
   for name in names do
     let axioms ← collectAxioms name
