@@ -62,6 +62,7 @@ import Proofs.KzgVerifyBlobKzgProofBatch.TranscriptScalar
 import Proofs.KzgVerifyBlobKzgProofBatch.TranscriptStep
 import Proofs.KzgVerifyBlobKzgProofBatch.Validation
 import Proofs.KzgVerifyBlobKzgProofBatch.ValidationInput
+import Proofs.KzgVerifyBlobKzgProofBatch.WeightBounds
 import Proofs.KzgVerifyBlobKzgProofBatch.WeightInputs
 import Proofs.KzgVerifyBlobKzgProofBatch.WeightInvariant
 import Proofs.KzgVerifyBlobKzgProofBatch.WeightLayout
@@ -433,7 +434,8 @@ run_cmd do
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.Caller.digestSlot,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.Caller.randomSlot,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.Caller.random_digest,
-    ``Crypto.Kzg.VerifyBlobKzgProofBatch.Caller.wideValid]
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.Caller.wideValid,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.Weights.Invariant.bounds]
   let allowed := #[``propext, ``Classical.choice, ``Quot.sound]
   for name in names do
     let axioms ← collectAxioms name

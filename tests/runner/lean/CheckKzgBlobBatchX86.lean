@@ -223,6 +223,7 @@ import Proofs.KzgVerifyBlobKzgProofBatch.X86SeedLaunch
 import Proofs.KzgVerifyBlobKzgProofBatch.X86SeedOps
 import Proofs.KzgVerifyBlobKzgProofBatch.X86SeedPair
 import Proofs.KzgVerifyBlobKzgProofBatch.X86SeedPath
+import Proofs.KzgVerifyBlobKzgProofBatch.X86SeedPlan
 import Proofs.KzgVerifyBlobKzgProofBatch.X86SeedState
 import Proofs.KzgVerifyBlobKzgProofBatch.X86SerializeFrame
 import Proofs.KzgVerifyBlobKzgProofBatch.X86Shift
@@ -259,16 +260,20 @@ import Proofs.KzgVerifyBlobKzgProofBatch.X86ValidationRun
 import Proofs.KzgVerifyBlobKzgProofBatch.X86ValidationStack
 import Proofs.KzgVerifyBlobKzgProofBatch.X86ValidationSupport
 import Proofs.KzgVerifyBlobKzgProofBatch.X86ValidationTables
+import Proofs.KzgVerifyBlobKzgProofBatch.X86WeightActual
 import Proofs.KzgVerifyBlobKzgProofBatch.X86WeightArgs
 import Proofs.KzgVerifyBlobKzgProofBatch.X86WeightCall
 import Proofs.KzgVerifyBlobKzgProofBatch.X86WeightCursor
 import Proofs.KzgVerifyBlobKzgProofBatch.X86WeightCycle
 import Proofs.KzgVerifyBlobKzgProofBatch.X86WeightEnter
+import Proofs.KzgVerifyBlobKzgProofBatch.X86WeightExit
 import Proofs.KzgVerifyBlobKzgProofBatch.X86WeightFrame
+import Proofs.KzgVerifyBlobKzgProofBatch.X86WeightGrant
 import Proofs.KzgVerifyBlobKzgProofBatch.X86WeightMemory
 import Proofs.KzgVerifyBlobKzgProofBatch.X86WeightMul
 import Proofs.KzgVerifyBlobKzgProofBatch.X86WeightOps
 import Proofs.KzgVerifyBlobKzgProofBatch.X86WeightPair
+import Proofs.KzgVerifyBlobKzgProofBatch.X86WeightPlan
 import Proofs.KzgVerifyBlobKzgProofBatch.X86WeightRegisters
 import Proofs.KzgVerifyBlobKzgProofBatch.X86WeightRun
 import Proofs.KzgVerifyBlobKzgProofBatch.X86WeightSite
@@ -1124,7 +1129,21 @@ run_cmd do
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.WeightStage.Site.effect,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.WeightArgs.fixed,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.WeightStage.childRegisters,
-    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.WeightStage.Site.registers]
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.WeightStage.Site.registers,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Seed.Run.live,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Seed.AccessPlan.support,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Seed.Run.movement,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.WeightStage.childStack,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.WeightStage.stackSpace,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.WeightStage.Reached.values,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.WeightStage.testValues,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.WeightStage.actual,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.WeightStage.returning,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.WeightStage.Position.exit,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.WeightStage.MulAccess.invoke,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.WeightStage.grant,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.WeightStage.Run.live,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.WeightStage.AccessPlan.support]
   let allowed := #[``propext, ``Classical.choice, ``Quot.sound]
   for name in names do
     let axioms ← collectAxioms name
