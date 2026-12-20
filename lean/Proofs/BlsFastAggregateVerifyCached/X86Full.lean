@@ -50,6 +50,8 @@ inductive Full (base : Address) (auth : Authority) (g : l.fits → Grant l.hash 
     Cpu → List Event → Cpu → Prop where
   | outer {s t e} (run : Journey hasADX base auth s e t) : Full base auth g msg dst s e t
   | core {s t e} (k : Stack) (fit : l.fits)
+      (entry : BlsCoreVerifyPoint.X86_64.Stages.Entry (l.core k) msg dst
+        (CallSite.core.target hasADX base) hasADX auth s)
       (run : BlsCoreVerifyPoint.X86_64.Stages.Journey (l := l.core k) (CallSite.core.target hasADX base) auth (g fit) msg dst s e t) : Full base auth g msg dst s e t
   | append {s t u e f} (first : Full base auth g msg dst s e t) (next : Full base auth g msg dst t f u) :
       Full base auth g msg dst s (e ++ f) u

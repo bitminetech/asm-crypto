@@ -66,8 +66,10 @@ theorem Setup.finite_pair (p : Setup l msg dst base auth g a) (p₂ : Setup l ms
   have za := ca.completed p.entry.inputs fit ok finite oa
   have zb := cb.completed p₂.entry.inputs fit ok' finite ob
   obtain ⟨k,f,g',s₁,s₂,r₁,r₂,nk⟩ := p.leave p₂ pub za zb
-  refine ⟨(e ++ log) ++ k,f,g',.append (.append (.wrapper ra) (.core (stack a) fit xa)) s₁,
-    .append (.append (.wrapper rb) (.core (stack b) fit xb)) s₂,r₁,r₂,?_⟩
+  refine ⟨(e ++ log) ++ k,f,g',.append (.append (.wrapper ra) (.core (stack a) fit
+      (ca.core_setup p.entry.inputs fit p.entry.data (p.core fit ca)).entry xa)) s₁,
+    .append (.append (.wrapper rb) (.core (stack b) fit
+      (cb.core_setup p₂.entry.inputs fit p₂.entry.data (p₂.core fit cb)).entry xb)) s₂,r₁,r₂,?_⟩
   rw [List.length_append,List.length_append,len]
   omega
 
