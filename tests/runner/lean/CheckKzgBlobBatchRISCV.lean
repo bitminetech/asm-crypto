@@ -219,10 +219,13 @@ import Proofs.KzgVerifyBlobKzgProofBatch.RISCVRowSource
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVSeedCopy
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVSeedCursor
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVSeedEffect
+import Proofs.KzgVerifyBlobKzgProofBatch.RISCVSeedEntry
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVSeedGate
+import Proofs.KzgVerifyBlobKzgProofBatch.RISCVSeedLaunch
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVSeedOps
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVSeedPair
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVSeedPath
+import Proofs.KzgVerifyBlobKzgProofBatch.RISCVSeedState
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVSeedTrace
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVSerializeFrame
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVSuccessOps
@@ -1105,7 +1108,16 @@ run_cmd do
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Validation.ToRows.current,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Validation.TranscriptPlan.support,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Validation.TranscriptPlan.finish,
-    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Validation.TranscriptPlan.pair]
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Validation.TranscriptPlan.pair,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Seed.enter,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Seed.Guard.movement,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Seed.Guard.begin,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Seed.Start.movement,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Seed.Start.launch,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Seed.keepInitial,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Seed.keepCopies,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Seed.keepReset,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Seed.Start.changed]
   let allowed := #[``propext, ``Classical.choice, ``Quot.sound]
   for name in names do
     let axioms ← collectAxioms name

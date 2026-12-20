@@ -219,10 +219,13 @@ import Proofs.KzgVerifyBlobKzgProofBatch.ARMRowPrefix
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMRowSites
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMRowSource
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMSeedCopy
+import Proofs.KzgVerifyBlobKzgProofBatch.ARMSeedEntry
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMSeedGate
+import Proofs.KzgVerifyBlobKzgProofBatch.ARMSeedLaunch
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMSeedOps
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMSeedPair
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMSeedPath
+import Proofs.KzgVerifyBlobKzgProofBatch.ARMSeedState
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMSerializeFrame
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMSuccessOps
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMSuccessRestore
@@ -1090,7 +1093,13 @@ run_cmd do
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Validation.ToRows.current,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Validation.TranscriptPlan.support,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Validation.TranscriptPlan.finish,
-    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Validation.TranscriptPlan.pair]
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Validation.TranscriptPlan.pair,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Seed.enter,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Seed.Guard.movement,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Seed.Guard.begin,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Seed.Start.movement,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Seed.Start.launch,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Seed.Start.changed]
   let allowed := #[``propext, ``Classical.choice, ``Quot.sound]
   for name in names do
     let axioms ← collectAxioms name

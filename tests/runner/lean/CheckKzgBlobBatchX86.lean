@@ -217,10 +217,13 @@ import Proofs.KzgVerifyBlobKzgProofBatch.X86RowPrefix
 import Proofs.KzgVerifyBlobKzgProofBatch.X86RowSites
 import Proofs.KzgVerifyBlobKzgProofBatch.X86RowSource
 import Proofs.KzgVerifyBlobKzgProofBatch.X86SeedCopy
+import Proofs.KzgVerifyBlobKzgProofBatch.X86SeedEntry
 import Proofs.KzgVerifyBlobKzgProofBatch.X86SeedGate
+import Proofs.KzgVerifyBlobKzgProofBatch.X86SeedLaunch
 import Proofs.KzgVerifyBlobKzgProofBatch.X86SeedOps
 import Proofs.KzgVerifyBlobKzgProofBatch.X86SeedPair
 import Proofs.KzgVerifyBlobKzgProofBatch.X86SeedPath
+import Proofs.KzgVerifyBlobKzgProofBatch.X86SeedState
 import Proofs.KzgVerifyBlobKzgProofBatch.X86SerializeFrame
 import Proofs.KzgVerifyBlobKzgProofBatch.X86Shift
 import Proofs.KzgVerifyBlobKzgProofBatch.X86SuccessOps
@@ -1095,7 +1098,14 @@ run_cmd do
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Validation.ToRows.current,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Validation.TranscriptPlan.support,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Validation.TranscriptPlan.finish,
-    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Validation.TranscriptPlan.pair]
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Validation.TranscriptPlan.pair,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Seed.enter,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Seed.Guard.movement,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Seed.Guard.begin,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Seed.Start.movement,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Seed.Start.launch,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Seed.keepInitial,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Seed.Start.changed]
   let allowed := #[``propext, ``Classical.choice, ``Quot.sound]
   for name in names do
     let axioms ← collectAxioms name
