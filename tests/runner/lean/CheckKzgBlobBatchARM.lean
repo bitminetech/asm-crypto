@@ -10,6 +10,11 @@ import Proofs.KzgVerifyBlobKzgProofBatch.ARMCompact
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMContinue
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMDecoder
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMDispatch
+import Proofs.KzgVerifyBlobKzgProofBatch.ARMEncodeArgs
+import Proofs.KzgVerifyBlobKzgProofBatch.ARMEncodeCall
+import Proofs.KzgVerifyBlobKzgProofBatch.ARMEncodeInvoke
+import Proofs.KzgVerifyBlobKzgProofBatch.ARMEncodePair
+import Proofs.KzgVerifyBlobKzgProofBatch.ARMEncodeStart
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMEvalPair
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMEvalStage
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMFailurePath
@@ -191,7 +196,18 @@ run_cmd do
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Validation.Support.progress,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Serializer.Site.pair,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Serializer.Site.same,
-    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Serializer.Site.value]
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Serializer.Site.value,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.EncodeArgs.same_trace,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.EncodeArgs.linked,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.EncodeArgs.effect,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.EncodeArgs.run,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.EncodeArgs.Start.regions,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.EncodeArgs.Start.invoke,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.EncodeArgs.Start.site,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.EncodeArgs.Start.finish,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.EncodeArgs.Start.pair,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.EncodeArgs.Start.trace,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.EncodeArgs.Start.enter]
   let allowed := #[``propext, ``Classical.choice, ``Quot.sound]
   for name in names do
     let axioms ← collectAxioms name

@@ -9,6 +9,11 @@ import Proofs.KzgVerifyBlobKzgProofBatch.X86CalcWrites
 import Proofs.KzgVerifyBlobKzgProofBatch.X86Continue
 import Proofs.KzgVerifyBlobKzgProofBatch.X86Decoder
 import Proofs.KzgVerifyBlobKzgProofBatch.X86Dispatch
+import Proofs.KzgVerifyBlobKzgProofBatch.X86EncodeArgs
+import Proofs.KzgVerifyBlobKzgProofBatch.X86EncodeCall
+import Proofs.KzgVerifyBlobKzgProofBatch.X86EncodeInvoke
+import Proofs.KzgVerifyBlobKzgProofBatch.X86EncodePair
+import Proofs.KzgVerifyBlobKzgProofBatch.X86EncodeStart
 import Proofs.KzgVerifyBlobKzgProofBatch.X86EvalPair
 import Proofs.KzgVerifyBlobKzgProofBatch.X86EvalStage
 import Proofs.KzgVerifyBlobKzgProofBatch.X86FailurePath
@@ -199,7 +204,19 @@ run_cmd do
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Serializer.Site.pair,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Serializer.Site.same,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Serializer.residue_view,
-    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Serializer.Site.value]
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Serializer.Site.value,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.EncodeArgs.events,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.EncodeArgs.same_trace,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.EncodeArgs.linked,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.EncodeArgs.effect,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.EncodeArgs.run,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.EncodeArgs.Start.regions,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.EncodeArgs.Start.invoke,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.EncodeArgs.Start.site,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.EncodeArgs.Start.finish,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.EncodeArgs.Start.pair,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.EncodeArgs.Start.trace,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.EncodeArgs.Start.enter]
   let allowed := #[``propext, ``Classical.choice, ``Quot.sound]
   for name in names do
     let axioms ← collectAxioms name

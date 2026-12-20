@@ -9,6 +9,11 @@ import Proofs.KzgVerifyBlobKzgProofBatch.RISCVCalcWrites
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVContinue
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVDecoder
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVDispatch
+import Proofs.KzgVerifyBlobKzgProofBatch.RISCVEncodeArgs
+import Proofs.KzgVerifyBlobKzgProofBatch.RISCVEncodeCall
+import Proofs.KzgVerifyBlobKzgProofBatch.RISCVEncodeInvoke
+import Proofs.KzgVerifyBlobKzgProofBatch.RISCVEncodePair
+import Proofs.KzgVerifyBlobKzgProofBatch.RISCVEncodeStart
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVEvalPair
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVEvalStage
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVFailurePath
@@ -196,7 +201,19 @@ run_cmd do
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Validation.Support.progress,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Serializer.Site.pair,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Serializer.Site.same,
-    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Serializer.Site.value]
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Serializer.Site.value,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.EncodeArgs.same_trace,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.EncodeArgs.granted,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.EncodeArgs.linked,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.EncodeArgs.effect,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.EncodeArgs.run,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.EncodeArgs.Start.regions,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.EncodeArgs.Start.invoke,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.EncodeArgs.Start.site,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.EncodeArgs.Start.finish,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.EncodeArgs.Start.pair,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.EncodeArgs.Start.trace,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.EncodeArgs.Start.enter]
   let allowed := #[``propext, ``Classical.choice, ``Quot.sound]
   for name in names do
     let axioms ← collectAxioms name
