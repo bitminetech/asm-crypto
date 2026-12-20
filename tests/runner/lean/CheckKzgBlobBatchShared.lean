@@ -1,8 +1,10 @@
+import Proofs.KzgVerifyBlobKzgProofBatch.BlobRow
 import Proofs.KzgVerifyBlobKzgProofBatch.Dispatch
 import Proofs.KzgVerifyBlobKzgProofBatch.Failure
 import Proofs.KzgVerifyBlobKzgProofBatch.Linear
 import Proofs.KzgVerifyBlobKzgProofBatch.Loops
 import Proofs.KzgVerifyBlobKzgProofBatch.Packet
+import Proofs.KzgVerifyBlobKzgProofBatch.ParseResult
 import Proofs.KzgVerifyBlobKzgProofBatch.PointResult
 import Proofs.KzgVerifyBlobKzgProofBatch.PointRow
 import Proofs.KzgVerifyBlobKzgProofBatch.Scalars
@@ -13,6 +15,12 @@ import Lean.Util.CollectAxioms
 open Lean Elab Command in
 run_cmd do
   let names := #[
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.BlobRow.source_base,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.BlobRow.Valid.slice,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.BlobRow.Valid.buffer,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.BlobRow.Valid.disjoint,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.BlobRow.Valid.work,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.BlobRow.Valid.before,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.Dispatch.extract,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.Dispatch.destination,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.Check.nonzero,
@@ -31,6 +39,8 @@ run_cmd do
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.Packet.inputs,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.Packet.verdict_eq,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.Packet.answer,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.BlobRow.Parsed.result,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.BlobRow.Parsed.failure,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.PointRow.failure,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.PointRow.success,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.PointRow.source_base,
