@@ -30,6 +30,9 @@ import Proofs.KzgVerifyBlobKzgProofBatch.X86CopyEntry
 import Proofs.KzgVerifyBlobKzgProofBatch.X86CopyReplay
 import Proofs.KzgVerifyBlobKzgProofBatch.X86CopySetup
 import Proofs.KzgVerifyBlobKzgProofBatch.X86CopyTrace
+import Proofs.KzgVerifyBlobKzgProofBatch.X86CountFrame
+import Proofs.KzgVerifyBlobKzgProofBatch.X86CountPlan
+import Proofs.KzgVerifyBlobKzgProofBatch.X86CountSaved
 import Proofs.KzgVerifyBlobKzgProofBatch.X86Cursor
 import Proofs.KzgVerifyBlobKzgProofBatch.X86Decision
 import Proofs.KzgVerifyBlobKzgProofBatch.X86DecodeRegisters
@@ -1272,7 +1275,13 @@ run_cmd do
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Tail.Base.advance,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Tail.Current.base,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Accumulation.AccessPlan.support,
-    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Accumulation.Run.frameState]
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Accumulation.Run.frameState,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Tail.Packet.keep,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.PacketCount.Setup.afterCount,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.PacketCount.Setup.effect,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.PacketCount.Setup.frameState,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.PacketCount.Access.setup,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.PacketCount.saved]
   let allowed := #[``propext, ``Classical.choice, ``Quot.sound]
   for name in names do
     let axioms ← collectAxioms name

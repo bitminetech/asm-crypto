@@ -30,6 +30,9 @@ import Proofs.KzgVerifyBlobKzgProofBatch.RISCVCopyEntry
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVCopyReplay
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVCopySetup
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVCopyTrace
+import Proofs.KzgVerifyBlobKzgProofBatch.RISCVCountFrame
+import Proofs.KzgVerifyBlobKzgProofBatch.RISCVCountPlan
+import Proofs.KzgVerifyBlobKzgProofBatch.RISCVCountSaved
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVCursor
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVDecision
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVDecodeRegisters
@@ -1280,7 +1283,13 @@ run_cmd do
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Tail.Base.advance,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Tail.Current.base,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Accumulation.AccessPlan.support,
-    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Accumulation.Run.frameState]
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Accumulation.Run.frameState,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Tail.Packet.keep,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.PacketCount.Setup.afterCount,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.PacketCount.Setup.effect,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.PacketCount.Setup.frameState,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.PacketCount.Access.setup,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.PacketCount.saved]
   let allowed := #[``propext, ``Classical.choice, ``Quot.sound]
   for name in names do
     let axioms ← collectAxioms name
