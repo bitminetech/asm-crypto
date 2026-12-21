@@ -30,6 +30,9 @@ import Proofs.KzgRecoverCellsAndKzgProofs.RISCVEntryPath
 import Proofs.KzgRecoverCellsAndKzgProofs.Prefixes
 import Proofs.KzgRecoverCellsAndKzgProofs.Widths
 import Proofs.KzgRecoverCellsAndKzgProofs.Arena
+import Proofs.KzgRecoverCellsAndKzgProofs.ARMScreen
+import Proofs.KzgRecoverCellsAndKzgProofs.X86Screen
+import Proofs.KzgRecoverCellsAndKzgProofs.RISCVScreen
 import Lean.Util.CollectAxioms
 
 -- Supporting theorems for both wrappers. Only the completed baseline can issue an equal receipt.
@@ -4795,3 +4798,61 @@ run_cmd checkNames #[
     ``Crypto.Kzg.RecoverCellsAndKzgProofs.X86_64.Entrance.Blocks.Start.stopped,
     ``Crypto.Kzg.RecoverCellsAndKzgProofs.X86_64.Entrance.Blocks.savedWord,
     ``Crypto.Kzg.RecoverCellsAndKzgProofs.X86_64.Entrance.Blocks.Reach.stopped]
+
+run_cmd checkNames #[
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.ARM64.Entrance.Blocks.Prepared.instruction,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.ARM64.Entrance.Blocks.Prepared.checker,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.ARM64.Entrance.Blocks.Checked.preserved,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.ARM64.Entrance.Blocks.Checked.next,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.ARM64.Entrance.Blocks.Invalid.done,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.ARM64.Entrance.Blocks.Invalid.path,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.ARM64.Entrance.Blocks.Invalid.trace,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.ARM64.Entrance.Blocks.Launch.scanPaired,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.ARM64.Entrance.Blocks.Launch.checked,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.ARM64.Entrance.Blocks.afterScan,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.ARM64.Entrance.Blocks.afterBranch,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.ARM64.Entrance.Blocks.Launch.run,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.ARM64.Entrance.Blocks.Launch.paired,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.ARM64.Entrance.Blocks.pointers,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.ARM64.Entrance.Blocks.Launch.log,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.ARM64.Entrance.Blocks.Dispatch.prepare,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.ARM64.Entrance.Blocks.Screen.paired,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.ARM64.Entrance.Blocks.stable,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.ARM64.Entrance.Blocks.Dispatch.args,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.RISCV64.Entrance.Blocks.Prepared.instruction,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.RISCV64.Entrance.Blocks.Prepared.checker,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.RISCV64.Entrance.Blocks.Checked.preserved,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.RISCV64.Entrance.Blocks.Checked.next,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.RISCV64.Entrance.Blocks.Invalid.done,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.RISCV64.Entrance.Blocks.Invalid.path,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.RISCV64.Entrance.Blocks.Invalid.trace,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.RISCV64.Entrance.Blocks.Launch.scanPaired,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.RISCV64.Entrance.Blocks.Launch.checked,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.RISCV64.Entrance.Blocks.afterScan,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.RISCV64.Entrance.Blocks.afterBranch,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.RISCV64.Entrance.Blocks.Launch.run,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.RISCV64.Entrance.Blocks.Launch.paired,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.RISCV64.Entrance.Blocks.pointers,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.RISCV64.Entrance.Blocks.Launch.log,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.RISCV64.Entrance.Blocks.Dispatch.prepare,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.RISCV64.Entrance.Blocks.Screen.paired,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.RISCV64.Entrance.Blocks.stable,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.RISCV64.Entrance.Blocks.Dispatch.args,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.X86_64.Entrance.Blocks.Prepared.instruction,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.X86_64.Entrance.Blocks.Prepared.checker,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.X86_64.Entrance.Blocks.Checked.preserved,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.X86_64.Entrance.Blocks.Checked.next,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.X86_64.Entrance.Blocks.Invalid.done,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.X86_64.Entrance.Blocks.Invalid.path,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.X86_64.Entrance.Blocks.Invalid.trace,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.X86_64.Entrance.Blocks.Launch.scanPaired,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.X86_64.Entrance.Blocks.Launch.checked,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.X86_64.Entrance.Blocks.afterScan,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.X86_64.Entrance.Blocks.afterBranch,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.X86_64.Entrance.Blocks.Launch.run,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.X86_64.Entrance.Blocks.Launch.paired,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.X86_64.Entrance.Blocks.pointers,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.X86_64.Entrance.Blocks.Launch.log,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.X86_64.Entrance.Blocks.Dispatch.prepare,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.X86_64.Entrance.Blocks.Screen.paired,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.X86_64.Entrance.Blocks.Dispatch.args]
