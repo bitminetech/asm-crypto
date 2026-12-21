@@ -22,6 +22,8 @@ structure Negate (c : Context) (l : Layout) (v : Input) (p : Address) (s : Cpu) 
   here : Here c .flip l v p s
   child : Crypto.BlsG1Neg.X86Profiles.Caller c.adx (target c .flip)
   cpu : child.cpu = entered c .flip s
+  subscope : ∀ {sc : Crypto.Baseline.BorrowScope}, Crypto.HMACSHA256.X86_64.ScopedAuthority sc c.auth →
+    Crypto.HMACSHA256.X86_64.ScopedAuthority sc child.authority
 
 variable (h : Negate c l v p s)
 include h

@@ -39,7 +39,7 @@ structure Permit (c : Context) (rom : Rom) (l : Layout) (v : Input) (a : Values)
   target : canonical (CellRoutine.target (call .proofs) c.base) = true
   push : PermittedAccesses c.auth (args .proofs s) (Calls.call (call .proofs))
     (Calls.callPush (args .proofs s))
-  child : Child.Access rom c.adx (launch c .proofs s) v.commitments.size (firstHeader l v a u).size
+  child : Child.Access rom c.auth c.adx (launch c .proofs s) v.commitments.size (firstHeader l v a u).size
   outside : ∀ q, ¬(stack u).full.Contains q → ¬(Linear.pool l v).Contains q →
     ¬(Linear.output .proofs l v).Contains q → ¬child.auth.writable q
   saved : ∀ q, (stack u).localFrame.Contains q → ¬child.auth.writable q

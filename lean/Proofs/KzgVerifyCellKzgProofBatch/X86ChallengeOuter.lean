@@ -1,5 +1,5 @@
 import Proofs.KzgVerifyCellKzgProofBatch.X86PowerBranch
-import Proofs.KzgComputeVerifyCellKzgProofBatchChallenge.X86DigestConnect
+import Proofs.KzgVerifyCellKzgProofBatch.X86SerialBody
 
 set_option autoImplicit false
 set_option maxRecDepth 42000
@@ -15,9 +15,9 @@ open Crypto.Kzg.CellChallenge.X86_64.Guard (Enough Public)
 variable {c : Context} {l : Layout} {v : Input} {s t u w : Cpu} {p : Prefix}
   {ys : List CosetEvals} {ps : List KZGProof} {es : Array CellChallenge.Entry} {image : Image}
 
-open Crypto.Baseline (BorrowScope CallAccess)
+open Crypto.Baseline (BorrowScope)
 open Crypto.Kzg.ComputeChallenge (Delegated)
-open Crypto.Kzg.CellChallenge.X86_64 (eventAccess)
+open Crypto.Kzg.CellChallenge.X86_64 (SerialCall)
 
 structure Delivery (image : Image) (h : Invocation c l v u p ys ps es s) (outer : BorrowScope) where
   child : Enough image (target c)
@@ -25,7 +25,6 @@ structure Delivery (image : Image) (h : Invocation c l v u p ys ps es s) (outer 
   fields : Public child.toEntry h.entry
   machine : child.cpu = launch c s
   wide : Delegated outer child.scope
-  env : Crypto.X86_64.Environment outer
 
 namespace Delivery
 variable {h : Invocation c l v u p ys ps es s} {g : Invocation c l v w p ys ps es t}
@@ -53,12 +52,11 @@ def budget (j : Delivery image h outer) := 13 + Crypto.Kzg.CellChallenge.X86_64.
 
 structure Segment (j : Delivery image h outer) (xs log : List Crypto.X86_64.Event) (out : Cpu) : Prop where
   setup : Path c s xs (launch c s)
-  body : j.child.WideExecution j.env log out
+  body : ∃ tail, SerialCall j.child.body tail out ∧ log = j.child.head ++ tail
   bound : log.length ≤ j.budget
   result : j.child.Result out
   keeps : ∀ q, outer.protected q → ¬j.child.scope.exclusive q →
     out.mem.read q = (launch c s).mem.read q
-  allowed : ∀ e ∈ log, CallAccess outer (eventAccess e)
 
 attribute [local irreducible] launch cpu
 
@@ -67,17 +65,18 @@ theorem paired (left : Delivery image h outer) (right : Delivery image g other)
     ∃ xs log a b, Segment left xs log a ∧ Segment right xs log b ∧ xs.length = 19 := by
   obtain ⟨xs,first,second,count⟩ := h.path.pair g.path sp
   have pub := left.same right sp
-  obtain ⟨a,events0,tr0,run0,cost0,res0,keep0,allow0⟩ :=
-    left.child.execute_wide left.wide left.env
-  obtain ⟨b,events1,tr1,run1,cost1,res1,keep1,allow1⟩ :=
-    right.child.execute_wide right.wide right.env
+  obtain ⟨a,events0,tr0,run0,cost0,res0,keep0⟩ :=
+    left.child.serial
+  obtain ⟨b,events1,tr1,run1,cost1,res1,keep1⟩ :=
+    right.child.serial
   have eq := Crypto.Kzg.CellChallenge.X86_64.trace_public (Public.enough pub) tr0 tr1
   have head : left.child.head = right.child.head := pub.head
-  rw [← eq,← head] at run1 cost1 allow1
+  rw [← eq,← head] at cost1
+  rw [← eq] at run1
   rw [left.machine] at keep0
   rw [right.machine] at keep1
-  exact ⟨xs,_,a,b,⟨first,run0,cost0,res0,keep0,allow0⟩,
-    ⟨second,run1,cost1,res1,keep1,allow1⟩,count⟩
+  exact ⟨xs,_,a,b,⟨first,⟨_,run0,rfl⟩,cost0,res0,fun q _ => keep0 q⟩,
+    ⟨second,⟨_,run1,by rw [head]⟩,cost1,res1,fun q _ => keep1 q⟩,count⟩
 
 #print axioms same
 #print axioms paired

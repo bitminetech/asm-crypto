@@ -39,7 +39,7 @@ structure CommitmentPermit (c : Context) (rom : Rom) (l : Layout) (v : Input) (a
   target : canonical (CellRoutine.target (call .commitments) c.base) = true
   push : PermittedAccesses c.auth (args .commitments s) (Calls.call (call .commitments))
     (Calls.callPush (args .commitments s))
-  child : Child.Access rom c.adx (launch c .commitments s) a.points.size (secondHeader l v a u).size
+  child : Child.Access rom c.auth c.adx (launch c .commitments s) a.points.size (secondHeader l v a u).size
   outside : ∀ q, ¬(stack u).full.Contains q → ¬(Linear.pool l v).Contains q →
     ¬(Linear.output .commitments l v).Contains q → ¬child.auth.writable q
   saved : ∀ q, (stack u).localFrame.Contains q → ¬child.auth.writable q

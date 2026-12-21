@@ -1,3 +1,4 @@
+import Proofs.KzgInterpolate.X86InverseSerial
 import Proofs.KzgVerifyCellKzgProofBatch.X86ScaleInput
 
 set_option autoImplicit false
@@ -29,7 +30,7 @@ attribute [local irreducible] entered powBase
 structure Request (c : Context) (s : Cpu) where
   child : Crypto.Kzg.FrPow.X86_64.Invocation (powBase c)
   cpu : child.cpu = entered c s
-  auth : child.borrowed.authority = c.auth
+  auth : child.authority = c.auth
 
 def powerCost := Crypto.Kzg.FrPow.X86_64.stepBound
 
@@ -57,6 +58,8 @@ theorem Visit.publicCall (h : Visit c l v p y es u i s) (g : Visit c l v p y es 
   · exact h.exp.trans g.exp.symm
   · exact link.trans link'.symm
 
+open private Crypto.Kzg.BatchInverse.X86_64.Inversion.widen from Proofs.KzgInterpolate.X86InverseSerial
+
 theorem Request.run (r : Request c s) :
     PowerRun r (Crypto.Kzg.FrPow.X86_64.serialEvents r.child.cpu) := by
   have path := r.child.serial_trace
@@ -64,7 +67,7 @@ theorem Request.run (r : Request c s) :
   refine ⟨?_,Crypto.Kzg.FrPow.X86_64.serial_bound _,?_⟩
   · unfold powered
     rw [← r.cpu,← r.auth]
-    exact path
+    exact Crypto.Kzg.BatchInverse.X86_64.Inversion.widen path
   · unfold powered
     rw [← r.cpu]
     exact value

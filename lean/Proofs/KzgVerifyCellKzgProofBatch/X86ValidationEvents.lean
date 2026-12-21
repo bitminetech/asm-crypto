@@ -1,4 +1,5 @@
-import Proofs.KzgVerifyCellKzgProofBatch.X86ValidationContinue
+import Proofs.KzgVerifyCellKzgProofBatch.X86ValidationPair
+import Proofs.KzgG1Lincomb.X86Session
 
 set_option autoImplicit false
 set_option maxRecDepth 50000

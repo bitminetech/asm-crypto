@@ -39,7 +39,7 @@ structure InterpolantPermit (c : Context) (rom : Rom) (l : Layout) (v : Input) (
   target : canonical (CellRoutine.target (call .interpolant) c.base) = true
   push : PermittedAccesses c.auth (args .interpolant s) (Calls.call (call .interpolant))
     (Calls.callPush (args .interpolant s))
-  child : Child.Access rom c.adx (launch c .interpolant s) 64 (thirdHeader l v a u).size
+  child : Child.Access rom c.auth c.adx (launch c .interpolant s) 64 (thirdHeader l v a u).size
   outside : ∀ q, ¬(stack u).full.Contains q → ¬(Linear.pool l v).Contains q →
     ¬(Linear.output .interpolant l v).Contains q → ¬child.auth.writable q
   saved : ∀ q, (stack u).localFrame.Contains q → ¬child.auth.writable q

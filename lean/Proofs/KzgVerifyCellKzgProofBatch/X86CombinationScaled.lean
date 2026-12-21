@@ -39,7 +39,7 @@ structure ScaledPermit (c : Context) (rom : Rom) (l : Layout) (v : Input) (a : V
   target : canonical (CellRoutine.target (call .scaled) c.base) = true
   push : PermittedAccesses c.auth (args .scaled s) (Calls.call (call .scaled))
     (Calls.callPush (args .scaled s))
-  child : Child.Access rom c.adx (launch c .scaled s) v.commitments.size (fourthHeader l v a u).size
+  child : Child.Access rom c.auth c.adx (launch c .scaled s) v.commitments.size (fourthHeader l v a u).size
   outside : ∀ q, ¬(stack u).full.Contains q → ¬(Linear.pool l v).Contains q →
     ¬(Linear.output .scaled l v).Contains q → ¬child.auth.writable q
   saved : ∀ q, (stack u).localFrame.Contains q → ¬child.auth.writable q

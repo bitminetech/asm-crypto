@@ -1,3 +1,4 @@
+import Proofs.KzgVerifyCellKzgProofBatch.X86ValidationContinue
 import Proofs.KzgVerifyCellKzgProofBatch.X86ValidationEvents
 
 set_option autoImplicit false

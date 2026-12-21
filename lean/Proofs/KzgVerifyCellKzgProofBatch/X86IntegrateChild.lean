@@ -1,3 +1,4 @@
+import Proofs.KzgVerifyBlobKzgProofBatch.X86EncodeSerial
 import Proofs.KzgVerifyCellKzgProofBatch.X86IntegrateEnter
 
 set_option autoImplicit false
@@ -30,8 +31,14 @@ def budget (c : Context) := Crypto.Kzg.Interpolate.X86_64.limit (Crypto.Kzg.Inte
 structure Request (c : Context) (s : Cpu) where
   child : Crypto.Kzg.Interpolate.X86_64.FullCall (profile c) (target c)
   cpu : child.cpu = entered c s
-  authority : child.ready.authority = c.auth
-  env : Crypto.Kzg.Interpolate.X86_64.FullEnvironment (profile c) (target c) child.cpu
+  protect : ∀ {sc : Crypto.Baseline.BorrowScope}, Crypto.HMACSHA256.X86_64.ScopedAuthority sc c.auth →
+    ∀ q, (Crypto.Kzg.Interpolate.X86_64.fullScope (profile c) (target c) child.cpu).protected q → sc.protected q
+  writes : ∀ {sc : Crypto.Baseline.BorrowScope}, Crypto.HMACSHA256.X86_64.ScopedAuthority sc c.auth →
+    ∀ q, (Crypto.Kzg.Interpolate.X86_64.fullScope (profile c) (target c) child.cpu).exclusive q → sc.exclusive q
+
+def Request.env (r : Request c s) :
+    Crypto.Kzg.Interpolate.X86_64.FullEnvironment (profile c) (target c) r.child.cpu :=
+  Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.EncodeArgs.stationary _
 
 variable {r : Request c s} {log : Events}
 

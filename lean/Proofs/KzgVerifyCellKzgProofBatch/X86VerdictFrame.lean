@@ -38,7 +38,7 @@ theorem Verdict.stackPost (r : Verdict j rom a events m) :
   cases r with
   | mk _ after =>
     cases after with
-    | mk _ args _ _ _ result _ _ =>
+    | mk _ args _ _ result _ _ =>
       have top := args.fields.2.2.2.1
       refine ⟨result.top.trans ?_,result.live⟩
       rw [top]

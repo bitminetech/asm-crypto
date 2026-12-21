@@ -47,7 +47,8 @@ structure Check (c : Context) (l : Layout) (v : Input) (z s : Cpu)
   saved : s.mem.readSize .q ((stack z).body + 256#64) = l.result
   cpu : child.cpu = entered c .check s
   profile : FeatureProfile.accelerated = c.adx
-  auth : child.auth = c.auth
+  subscope : ∀ {sc : Crypto.Baseline.BorrowScope}, Crypto.HMACSHA256.X86_64.ScopedAuthority sc c.auth →
+    Crypto.HMACSHA256.X86_64.ScopedAuthority sc child.auth
 
 variable {first other : Call (CellRoutine.target Finish.site c.base)}
 variable (h : Check c l v z s first)

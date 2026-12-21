@@ -32,8 +32,10 @@ noncomputable def context (adx : Bool) (auth : Authority) (s : Cpu) (n size : Na
     G1Lincomb.X86_64.Context :=
   ⟨s,n,size,adx,auth⟩
 
-structure Access (rom : Rom) (adx : Bool) (s : Cpu) (n size : Nat) where
+structure Access (rom : Rom) (parent : Authority) (adx : Bool) (s : Cpu) (n size : Nat) where
   auth : Authority
+  subscope : ∀ {sc : BorrowScope}, Crypto.HMACSHA256.X86_64.ScopedAuthority sc parent →
+    Crypto.HMACSHA256.X86_64.ScopedAuthority sc auth
   ready : G1Lincomb.X86_64.Ready (context adx auth s n size)
     (s)
   live : G1Lincomb.X86_64.Live s
@@ -46,7 +48,7 @@ structure Site (c : Context) (rom : Rom) (k : Linear) (l : Layout) (v : Input) (
     (z : Header) (u s : Cpu) where
   setup : Setup c k l v a u s
   eq : z = header k l v a s
-  access : Child.Access rom c.adx (launch c k s) (Linear.count v.commitments.size a.points.size k) z.size
+  access : Child.Access rom c.auth c.adx (launch c k s) (Linear.count v.commitments.size a.points.size k) z.size
 
 attribute [local irreducible] args
 

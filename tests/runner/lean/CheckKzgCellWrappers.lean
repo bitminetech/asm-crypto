@@ -14,7 +14,7 @@ import Proofs.KzgRecoverCellsAndKzgProofs.ARMReject
 import Proofs.KzgRecoverCellsAndKzgProofs.ARMFinish
 import Proofs.KzgBatchImages.X86IndexFlow
 import Proofs.KzgVerifyCellKzgProofBatch.X86ParseWrites
-import Proofs.KzgVerifyCellKzgProofBatch.X86JourneyResult
+import Proofs.KzgVerifyCellKzgProofBatch.X86Equal
 import Proofs.KzgVerifyCellKzgProofBatch.X86Finish
 import Proofs.KzgRecoverCellsAndKzgProofs.X86Reject
 import Proofs.KzgRecoverCellsAndKzgProofs.X86Finish
@@ -1981,6 +1981,7 @@ run_cmd checkNames #[
     ``Crypto.Kzg.VerifyCellKzgProofBatch.X86_64.Entrance.Packing.Complete.bound,
     ``Crypto.Kzg.VerifyCellKzgProofBatch.X86_64.Entrance.Packing.Complete.answer,
     ``Crypto.Kzg.VerifyCellKzgProofBatch.X86_64.Entrance.Packing.Plan.paired,
+    ``Crypto.Kzg.VerifyCellKzgProofBatch.X86_64.Entrance.Packing.serialResult,
     ``Crypto.Kzg.VerifyCellKzgProofBatch.X86_64.Entrance.Packing.Series.beforeTwist,
     ``Crypto.Kzg.VerifyCellKzgProofBatch.X86_64.Entrance.Packing.Series.outside,
     ``Crypto.Kzg.VerifyCellKzgProofBatch.X86_64.Entrance.Packing.Series.packet,
@@ -2278,6 +2279,96 @@ run_cmd checkNames #[
     ``Crypto.Kzg.VerifyCellKzgProofBatch.ARM64.Native.checkedKeys,
     ``Crypto.Kzg.VerifyCellKzgProofBatch.ARM64.Native.checkedCells,
     ``Crypto.Kzg.VerifyCellKzgProofBatch.ARM64.Native.validation,
+    ``Crypto.Kzg.VerifyCellKzgProofBatch.X86_64.Native.calculated,
+    ``Crypto.Kzg.VerifyCellKzgProofBatch.X86_64.Native.verdict,
+    ``Crypto.Kzg.VerifyCellKzgProofBatch.X86_64.Native.computed,
+    ``Crypto.Kzg.VerifyCellKzgProofBatch.X86_64.Native.journey,
+    ``Crypto.Kzg.VerifyCellKzgProofBatch.X86_64.Native.challengeBody,
+    ``Crypto.Kzg.VerifyCellKzgProofBatch.X86_64.Native.challenge,
+    ``Crypto.Kzg.CellChallenge.X86_64.scheduleAt,
+    ``Crypto.Kzg.CellChallenge.X86_64.SerialCall.schedule,
+    ``Crypto.Kzg.VerifyCellKzgProofBatch.X86_64.Native.check,
+    ``Crypto.Kzg.VerifyCellKzgProofBatch.X86_64.Native.screen,
+    ``Crypto.Kzg.VerifyCellKzgProofBatch.X86_64.Native.point,
+    ``Crypto.Kzg.VerifyCellKzgProofBatch.X86_64.Native.cell,
+    ``Crypto.Kzg.VerifyCellKzgProofBatch.X86_64.Native.spill,
+    ``Crypto.Kzg.VerifyCellKzgProofBatch.X86_64.Native.traversal,
+    ``Crypto.Kzg.VerifyCellKzgProofBatch.X86_64.Native.cells,
+    ``Crypto.Kzg.VerifyCellKzgProofBatch.X86_64.Native.proofs,
+    ``Crypto.Kzg.VerifyCellKzgProofBatch.X86_64.Native.keyStep,
+    ``Crypto.Kzg.VerifyCellKzgProofBatch.X86_64.Native.keys]
+
+run_cmd checkNames #[
+    ``Crypto.Kzg.VerifyCellKzgProofBatch.X86_64.profile_equal,
+    ``Crypto.Kzg.VerifyCellKzgProofBatch.X86_64.kzg_verify_cell_kzg_proof_batch.equal,
+    ``Crypto.Kzg.VerifyCellKzgProofBatch.X86_64.ADX.kzg_verify_cell_kzg_proof_batch.equal,
+    ``Crypto.Kzg.VerifyCellKzgProofBatch.X86_64.Native.integrated,
+    ``Crypto.Kzg.VerifyCellKzgProofBatch.X86_64.Native.evaluated,
+    ``Crypto.Kzg.VerifyCellKzgProofBatch.X86_64.Native.expansion,
+    ``Crypto.Kzg.VerifyCellKzgProofBatch.X86_64.Native.expanded,
+    ``Crypto.Kzg.VerifyCellKzgProofBatch.X86_64.Native.Flow.append,
+    ``Crypto.Kzg.VerifyCellKzgProofBatch.X86_64.Native.Flow.linked,
+    ``Crypto.Kzg.VerifyCellKzgProofBatch.X86_64.Native.Flow.wrapper,
+    ``Crypto.Kzg.VerifyCellKzgProofBatch.X86_64.Native.Flow.gateRun,
+    ``Crypto.Kzg.VerifyCellKzgProofBatch.X86_64.Native.Flow.nil,
+    ``Crypto.Kzg.VerifyCellKzgProofBatch.X86_64.Native.multiplyAt,
+    ``Crypto.Kzg.VerifyCellKzgProofBatch.X86_64.Native.updates,
+    ``Crypto.Kzg.VerifyCellKzgProofBatch.X86_64.Native.Within.grant,
+    ``Crypto.Kzg.VerifyCellKzgProofBatch.X86_64.Native.interpolationStep,
+    ``Crypto.Kzg.VerifyCellKzgProofBatch.X86_64.Native.interpolationRoots,
+    ``Crypto.Kzg.VerifyCellKzgProofBatch.X86_64.Native.interpolationReverse,
+    ``Crypto.Kzg.VerifyCellKzgProofBatch.X86_64.Native.interpolationFft,
+    ``Crypto.Kzg.VerifyCellKzgProofBatch.X86_64.Native.interpolationPrefix,
+    ``Crypto.Kzg.VerifyCellKzgProofBatch.X86_64.Native.interpolationBody,
+    ``Crypto.Kzg.VerifyCellKzgProofBatch.X86_64.Native.interpolation,
+    ``Crypto.Kzg.VerifyCellKzgProofBatch.X86_64.Native.interpolationInverse,
+    ``Crypto.Kzg.VerifyCellKzgProofBatch.X86_64.Native.interpolationShift,
+    ``Crypto.Kzg.VerifyCellKzgProofBatch.X86_64.Native.reverseSerial,
+    ``Crypto.Kzg.VerifyCellKzgProofBatch.X86_64.Native.mulSerial,
+    ``Crypto.Kzg.VerifyCellKzgProofBatch.X86_64.Native.addSerial,
+    ``Crypto.Kzg.VerifyCellKzgProofBatch.X86_64.Native.subSerial,
+    ``Crypto.Kzg.VerifyCellKzgProofBatch.X86_64.Native.rootSerial,
+    ``Crypto.Kzg.VerifyCellKzgProofBatch.X86_64.Native.powSerial,
+    ``Crypto.Kzg.VerifyCellKzgProofBatch.X86_64.Native.shiftSerial,
+    ``Crypto.Kzg.VerifyCellKzgProofBatch.X86_64.Native.fftSerial,
+    ``Crypto.Kzg.VerifyCellKzgProofBatch.X86_64.Native.Call.code,
+    ``Crypto.Kzg.VerifyCellKzgProofBatch.X86_64.Native.Admission.publish,
+    ``Crypto.Kzg.VerifyCellKzgProofBatch.X86_64.Native.combination,
+    ``Crypto.Kzg.VerifyCellKzgProofBatch.X86_64.Native.firstTerm,
+    ``Crypto.Kzg.VerifyCellKzgProofBatch.X86_64.Native.negateTwist,
+    ``Crypto.Kzg.VerifyCellKzgProofBatch.X86_64.Native.twist,
+    ``Crypto.Kzg.VerifyCellKzgProofBatch.X86_64.Native.packet,
+    ``Crypto.Kzg.VerifyCellKzgProofBatch.X86_64.Native.negative,
+    ``Crypto.Kzg.VerifyCellKzgProofBatch.X86_64.Native.pointNeg,
+    ``Crypto.Kzg.VerifyCellKzgProofBatch.X86_64.Native.pointAdd,
+    ``Crypto.Kzg.VerifyCellKzgProofBatch.X86_64.Native.multiply,
+    ``Crypto.Kzg.VerifyCellKzgProofBatch.X86_64.Native.powerPrefix,
+    ``Crypto.Kzg.VerifyCellKzgProofBatch.X86_64.Native.powers,
+    ``Crypto.Kzg.VerifyCellKzgProofBatch.X86_64.Native.Call.realize,
+    ``Crypto.Kzg.VerifyCellKzgProofBatch.X86_64.Native.Call.paired,
+    ``Crypto.Kzg.VerifyCellKzgProofBatch.X86_64.Native.cleared,
+    ``Crypto.Kzg.VerifyCellKzgProofBatch.X86_64.Native.coefficients,
+    ``Crypto.Kzg.VerifyCellKzgProofBatch.X86_64.Native.row,
+    ``Crypto.Kzg.VerifyCellKzgProofBatch.X86_64.Native.completedRows,
+    ``Crypto.Kzg.VerifyCellKzgProofBatch.X86_64.Native.integrate,
+    ``Crypto.Kzg.VerifyCellKzgProofBatch.X86_64.Native.exponentiate,
+    ``Crypto.Kzg.VerifyCellKzgProofBatch.X86_64.Native.scaleTurn,
+    ``Crypto.Kzg.VerifyCellKzgProofBatch.X86_64.Native.scaleHistory,
+    ``Crypto.Kzg.VerifyCellKzgProofBatch.X86_64.Native.scale,
+    ``Crypto.Kzg.CellChallenge.X86_64.serialBody,
+    ``Crypto.Kzg.CellChallenge.X86_64.Guard.Enough.serial,
+    ``Crypto.Kzg.VerifyCellKzgProofBatch.X86_64.Native.addition,
+    ``Crypto.Kzg.VerifyCellKzgProofBatch.X86_64.Native.sumPrefix,
+    ``Crypto.Kzg.VerifyCellKzgProofBatch.X86_64.Native.sums,
+    ``Crypto.Kzg.VerifyCellKzgProofBatch.X86_64.Native.scaled,
+    ``Crypto.Kzg.VerifyCellKzgProofBatch.X86_64.Native.terms,
+    ``Crypto.Kzg.VerifyCellKzgProofBatch.X86_64.Native.checkedKeys,
+    ``Crypto.Kzg.VerifyCellKzgProofBatch.X86_64.Native.checkedCells,
+    ``Crypto.Kzg.VerifyCellKzgProofBatch.X86_64.Native.validation,
+    ``Crypto.Kzg.VerifyCellKzgProofBatch.X86_64.Native.vectors,
+    ``Crypto.Kzg.VerifyCellKzgProofBatch.X86_64.Native.clear,
+    ``Crypto.Kzg.VerifyCellKzgProofBatch.X86_64.Native.accumulated,
+    ``Crypto.Kzg.VerifyCellKzgProofBatch.X86_64.Native.weighted,
     ``Crypto.Kzg.VerifyCellKzgProofBatch.Columns.usable,
     ``Crypto.Kzg.VerifyCellKzgProofBatch.Columns.separate,
     ``Crypto.Kzg.VerifyCellKzgProofBatch.Columns.location,
@@ -2296,9 +2387,7 @@ run_cmd checkNames #[
     ``Crypto.Kzg.VerifyCellKzgProofBatch.Layout.Valid.reads,
     ``Crypto.Kzg.VerifyCellKzgProofBatch.Packet.answer,
     ``Crypto.Kzg.VerifyCellKzgProofBatch.Packet.inputs,
-    ``Crypto.Kzg.VerifyCellKzgProofBatch.Packet.same]
-
-run_cmd checkNames #[
+    ``Crypto.Kzg.VerifyCellKzgProofBatch.Packet.same,
     ``Crypto.Kzg.VerifyCellKzgProofBatch.pairing_frame,
     ``Crypto.Kzg.VerifyCellKzgProofBatch.Counts.Rule.paired,
     ``Crypto.Kzg.VerifyCellKzgProofBatch.Counts.Rule.rejected,
@@ -2659,7 +2748,9 @@ run_cmd checkNames #[
     ``Crypto.Kzg.VerifyCellKzgProofBatch.ARM64.Entrance.Challenge.Job.Segment.progress,
     ``Crypto.Kzg.VerifyCellKzgProofBatch.ARM64.Entrance.Challenge.Delivery.same,
     ``Crypto.Kzg.VerifyCellKzgProofBatch.ARM64.Entrance.Challenge.Delivery.paired,
-    ``Crypto.Kzg.VerifyCellKzgProofBatch.ARM64.Entrance.Challenge.Delivery.Segment.returned,
+    ``Crypto.Kzg.VerifyCellKzgProofBatch.ARM64.Entrance.Challenge.Delivery.Segment.returned]
+
+run_cmd checkNames #[
     ``Crypto.Kzg.VerifyCellKzgProofBatch.ARM64.Entrance.Challenge.Delivery.Segment.value,
     ``Crypto.Kzg.VerifyCellKzgProofBatch.ARM64.Entrance.Challenge.Delivery.Segment.saved,
     ``Crypto.Kzg.VerifyCellKzgProofBatch.ARM64.Entrance.Challenge.Delivery.Segment.progress,
@@ -2748,9 +2839,7 @@ run_cmd checkNames #[
     ``Crypto.Kzg.VerifyCellKzgProofBatch.ARM64.Entrance.Powers.Reach.keep,
     ``Crypto.Kzg.VerifyCellKzgProofBatch.ARM64.Entrance.Powers.Reach.outside,
     ``Crypto.Kzg.VerifyCellKzgProofBatch.ARM64.Entrance.Powers.Supply.step,
-    ``Crypto.Kzg.VerifyCellKzgProofBatch.ARM64.Entrance.Powers.Loop.done]
-
-run_cmd checkNames #[
+    ``Crypto.Kzg.VerifyCellKzgProofBatch.ARM64.Entrance.Powers.Loop.done,
     ``Crypto.Kzg.VerifyCellKzgProofBatch.ARM64.Entrance.Powers.Loop.steps,
     ``Crypto.Kzg.VerifyCellKzgProofBatch.ARM64.Entrance.Powers.Loop.keep,
     ``Crypto.Kzg.VerifyCellKzgProofBatch.ARM64.Entrance.Powers.Loop.outside,
@@ -3111,7 +3200,9 @@ run_cmd checkNames #[
     ``Crypto.Kzg.VerifyCellKzgProofBatch.X86_64.Entrance.Search.Visit.indices,
     ``Crypto.Kzg.VerifyCellKzgProofBatch.X86_64.Entrance.Search.Block.At.publish,
     ``Crypto.Kzg.VerifyCellKzgProofBatch.X86_64.Entrance.Search.Block.At.paired_publish,
-    ``Crypto.Kzg.VerifyCellKzgProofBatch.X86_64.Entrance.Search.Select.effect,
+    ``Crypto.Kzg.VerifyCellKzgProofBatch.X86_64.Entrance.Search.Select.effect]
+
+run_cmd checkNames #[
     ``Crypto.Kzg.VerifyCellKzgProofBatch.X86_64.Entrance.Search.Select.paired,
     ``Crypto.Kzg.VerifyCellKzgProofBatch.X86_64.Entrance.Search.Select.installed,
     ``Crypto.Kzg.VerifyCellKzgProofBatch.X86_64.Entrance.Search.Resolve.start,
@@ -3200,9 +3291,7 @@ run_cmd checkNames #[
     ``Crypto.Kzg.VerifyCellKzgProofBatch.X86_64.Commitments.Advance.next,
     ``Crypto.Kzg.VerifyCellKzgProofBatch.X86_64.Commitments.Advance.paired,
     ``Crypto.Kzg.VerifyCellKzgProofBatch.X86_64.Commitments.Here.initial,
-    ``Crypto.Kzg.VerifyCellKzgProofBatch.X86_64.Commitments.Visit.keep]
-
-run_cmd checkNames #[
+    ``Crypto.Kzg.VerifyCellKzgProofBatch.X86_64.Commitments.Visit.keep,
     ``Crypto.Kzg.VerifyCellKzgProofBatch.X86_64.Commitments.Visit.outcomes,
     ``Crypto.Kzg.VerifyCellKzgProofBatch.X86_64.Commitments.Here.pairedExit,
     ``Crypto.Kzg.VerifyCellKzgProofBatch.X86_64.Entrance.Search.Snapshot.permissions,
@@ -3563,7 +3652,9 @@ run_cmd checkNames #[
     ``Crypto.Kzg.VerifyCellKzgProofBatch.X86_64.Entrance.Sum.Fetch.effect,
     ``Crypto.Kzg.VerifyCellKzgProofBatch.X86_64.Entrance.Sum.Fetch.path,
     ``Crypto.Kzg.VerifyCellKzgProofBatch.X86_64.Entrance.Sum.Fetch.paired,
-    ``Crypto.Kzg.VerifyCellKzgProofBatch.X86_64.Entrance.Sum.Visit.bound,
+    ``Crypto.Kzg.VerifyCellKzgProofBatch.X86_64.Entrance.Sum.Visit.bound]
+
+run_cmd checkNames #[
     ``Crypto.Kzg.VerifyCellKzgProofBatch.X86_64.Entrance.Sum.Visit.pointers,
     ``Crypto.Kzg.VerifyCellKzgProofBatch.X86_64.Entrance.Sum.Visit.ready,
     ``Crypto.Kzg.VerifyCellKzgProofBatch.X86_64.Entrance.Sum.Control.branch,
@@ -3652,9 +3743,7 @@ run_cmd checkNames #[
     ``Crypto.Kzg.VerifyCellKzgProofBatch.X86_64.Entrance.Expansion.Ready.path,
     ``Crypto.Kzg.VerifyCellKzgProofBatch.X86_64.Entrance.Expansion.Ready.paired,
     ``Crypto.Kzg.VerifyCellKzgProofBatch.X86_64.Entrance.Expansion.Ready.fields,
-    ``Crypto.Kzg.VerifyCellKzgProofBatch.X86_64.Entrance.Expansion.Ready.public]
-
-run_cmd checkNames #[
+    ``Crypto.Kzg.VerifyCellKzgProofBatch.X86_64.Entrance.Expansion.Ready.public,
     ``Crypto.Kzg.VerifyCellKzgProofBatch.X86_64.Entrance.Blocks.Start.paired,
     ``Crypto.Kzg.VerifyCellKzgProofBatch.X86_64.Entrance.Blocks.ArrayAccess.paired,
     ``Crypto.Kzg.VerifyCellKzgProofBatch.X86_64.Entrance.Arrays.linked,
@@ -4015,7 +4104,9 @@ run_cmd checkNames #[
     ``Crypto.Kzg.VerifyCellKzgProofBatch.RISCV64.Entrance.Challenge.installed,
     ``Crypto.Kzg.VerifyCellKzgProofBatch.RISCV64.Entrance.Challenge.Start.initial,
     ``Crypto.Kzg.VerifyCellKzgProofBatch.RISCV64.Entrance.Challenge.Start.arguments,
-    ``Crypto.Kzg.VerifyCellKzgProofBatch.RISCV64.Entrance.Challenge.Start.extent_eq,
+    ``Crypto.Kzg.VerifyCellKzgProofBatch.RISCV64.Entrance.Challenge.Start.extent_eq]
+
+run_cmd checkNames #[
     ``Crypto.Kzg.VerifyCellKzgProofBatch.RISCV64.Entrance.Challenge.Start.effect,
     ``Crypto.Kzg.VerifyCellKzgProofBatch.RISCV64.Entrance.Challenge.Start.path,
     ``Crypto.Kzg.VerifyCellKzgProofBatch.RISCV64.Entrance.Challenge.Start.trace,
@@ -4104,9 +4195,7 @@ run_cmd checkNames #[
     ``Crypto.Kzg.VerifyCellKzgProofBatch.RISCV64.Entrance.Powers.Visit.invoke,
     ``Crypto.Kzg.VerifyCellKzgProofBatch.RISCV64.Entrance.Powers.Site.machine,
     ``Crypto.Kzg.VerifyCellKzgProofBatch.RISCV64.Entrance.Powers.Site.paired,
-    ``Crypto.Kzg.VerifyCellKzgProofBatch.RISCV64.Entrance.Powers.Site.operands]
-
-run_cmd checkNames #[
+    ``Crypto.Kzg.VerifyCellKzgProofBatch.RISCV64.Entrance.Powers.Site.operands,
     ``Crypto.Kzg.VerifyCellKzgProofBatch.RISCV64.Entrance.Powers.Site.written,
     ``Crypto.Kzg.VerifyCellKzgProofBatch.RISCV64.Entrance.Powers.Site.progress,
     ``Crypto.Kzg.VerifyCellKzgProofBatch.RISCV64.Entrance.Powers.Site.returned,

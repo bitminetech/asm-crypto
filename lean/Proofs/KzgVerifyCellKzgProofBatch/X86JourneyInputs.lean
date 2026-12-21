@@ -58,7 +58,7 @@ theorem Computed.preserveInputs {xs} (r : Computed img rom outer c l v u p ys ps
         have miss := fun z => (space.valid.stable i).2 q ⟨hit,z⟩
         refine Eq.trans ?_ (before.outside (d.inputs i) q hit free away)
         cases after with
-        | mk packet args covered _ _ res _ _ =>
+        | mk packet args covered _ res _ _ =>
           have data := packet.packet b.room b.points b.stored
           exact (args.outside data res q (covered i q hit) free away miss).trans
             (packet.outside b.room q free away)
