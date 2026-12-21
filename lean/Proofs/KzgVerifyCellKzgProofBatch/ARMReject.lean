@@ -27,7 +27,7 @@ theorem image : (∀ k : Field, matchesImage arm64Instructions k.key) ∧
 
 def restore (s : State) := runDecoded errorOps s
 
-private theorem restore_effect (s : State) :
+theorem restore_effect (s : State) :
     (restore s).readReg64 .x0 = 15 ∧ (restore s).pc = s.pc - 40#64 ∧
     (restore s).sp = s.sp ∧ (restore s).mem = s.mem ∧ (restore s).status = s.status := by
   simp (config := {decide := true}) [restore,errorOps,report,runDecoded,execInstWithSvc,

@@ -20,7 +20,7 @@ theorem image :
 
 def next (s : CPU) := execute [advance] (execute guardOps s)
 
-private theorem keep (s : CPU) (fit : CountFits (s.reg 24)) :
+theorem guard_frame (s : CPU) (fit : CountFits (s.reg 24)) :
     frame (execute guardOps s) = frame s := by
   rw [guard_effect s fit]
   simp (config := {decide := true}) [frame,checked,CPU.reg,CPU.put]
@@ -44,7 +44,7 @@ theorem next_effect (s : CPU) (fit : CountFits (s.reg 24))
     rw [guard_effect s fit]
     simp only [checked,if_neg (Nat.not_lt_of_le enough)]
   obtain ⟨pos,fr⟩ := advanced (execute guardOps s)
-  rw [keep s fit] at fr
+  rw [guard_frame s fit] at fr
   refine ⟨?_,fr⟩
   rw [next,pos,pc,BitVec.add_assoc]
   rfl

@@ -29,7 +29,7 @@ theorem image : (∀ k : Field, matchesImage x86Instructions k.key ∧
 
 def restore (s : Cpu) := execute errorOps s
 
-private theorem restore_effect (s : Cpu) (live : s.ms = none) (target : canonical (s.rip - 25#64) = true) :
+theorem restore_effect (s : Cpu) (live : s.ms = none) (target : canonical (s.rip - 25#64) = true) :
     (restore s).regs.get .rax = 15 ∧ (restore s).rip = s.rip - 25#64 ∧
     (restore s).regs.get .rsp = s.regs.get .rsp ∧ (restore s).mem = s.mem ∧
     (restore s).ms = none ∧ (restore s).flags.df = s.flags.df := by

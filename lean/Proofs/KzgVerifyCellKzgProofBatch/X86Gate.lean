@@ -23,7 +23,7 @@ theorem image :
 
 def next (s : Cpu) := execute [advance] (execute guardOps s)
 
-private theorem keep (s : Cpu) (live : s.ms = none)
+theorem guard_frame (s : Cpu) (live : s.ms = none)
     (target : canonical (s.rip + 2301#64) = true) :
     frame (execute guardOps s) = frame s := by
   simp only [guardOps,execute,List.foldl_cons,List.foldl_nil]
@@ -49,7 +49,7 @@ theorem next_effect (s : Cpu) (fit : CountFits (s.regs.get .rax))
     frame (next s) = {frame s with work := (frame s).work + 8} := by
   obtain ⟨pc,_,ok⟩ := guard_effect s live fit target
   obtain ⟨pos,fr⟩ := advanced (execute guardOps s) ok
-  rw [keep s live target] at fr
+  rw [guard_frame s live target] at fr
   refine ⟨?_,fr⟩
   rw [next,pos,pc,if_neg (Nat.not_lt_of_le enough),BitVec.add_assoc]
   rfl

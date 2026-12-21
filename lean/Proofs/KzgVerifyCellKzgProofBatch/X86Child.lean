@@ -75,7 +75,7 @@ def Prepared.checker (p : Prepared l v s t) (h : Entry l v s)
       canonical a = true ∧ auth.readable a)
     (read : ∀ a, l.indices.area.Contains a → canonical a = true ∧ auth.readable a) :
     IndexCheck.X86_64.Entry l.indices (.cell v) s.rip (stack s).child (child v s t) := by
-  obtain ⟨_,dest,linkEq⟩ := dispatch false (.cell v) s.rip
+  have dest := (dispatch false (.cell v) s.rip).2.1
   have raw := h.space.transport h.data (p.preserved h)
   have sp : (child v s t).regs.get .rsp = (stack s).child := by
     simp only [child,entered,Regs.get_set_same,p.sp]

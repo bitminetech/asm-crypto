@@ -30,7 +30,7 @@ theorem image : (∀ k : Field, matchesImage riscvInstructions k.key) ∧
 
 def restore (s : CPU) := execute errorOps s
 
-private theorem restore_effect (s : CPU) :
+theorem restore_effect (s : CPU) :
     (restore s).reg 10 = 15 ∧ (restore s).pc = s.pc - 34#64 ∧
     (restore s).reg 2 = s.reg 2 ∧ (restore s).mem = s.mem := by
   simp (config := {decide := true}) [restore,errorOps,report,execute,li,ins,lift,Op.step,

@@ -19,7 +19,7 @@ theorem image :
 
 def next (s : State) := runDecoded [advance] (runDecoded guardOps s)
 
-private theorem keep (s : State) (read : s.mem.canRead (s.readReg64 .x24) 8 = true) :
+theorem guard_frame (s : State) (read : s.mem.canRead (s.readReg64 .x24) 8 = true) :
     frame (runDecoded guardOps s) = frame s := by
   change frame (execute capacityBranch (execute compareSize (execute amount
     (execute scale (execute loadSize s))))) = frame s
@@ -50,7 +50,7 @@ theorem next_effect (s : State) (fit : CountFits (s.readReg64 .x26))
     frame (next s) = {frame s with work := (frame s).work + 8} := by
   obtain ⟨pc,_⟩ := guard_effect s fit read
   obtain ⟨pos,fr⟩ := advanced (runDecoded guardOps s)
-  rw [keep s read] at fr
+  rw [guard_frame s read] at fr
   refine ⟨?_,fr⟩
   rw [next,pos,pc,if_neg (Nat.not_lt_of_le enough),BitVec.add_assoc]
   rfl
