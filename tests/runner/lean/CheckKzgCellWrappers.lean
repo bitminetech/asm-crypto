@@ -52,6 +52,10 @@ import Proofs.KzgRecoverCellsAndKzgProofs.GapMemory
 import Proofs.KzgRecoverCellsAndKzgProofs.ARMGapPlan
 import Proofs.KzgRecoverCellsAndKzgProofs.X86GapPlan
 import Proofs.KzgRecoverCellsAndKzgProofs.RISCVGapPlan
+import Proofs.KzgRecoverCellsAndKzgProofs.ARMFieldNeg
+import Proofs.KzgRecoverCellsAndKzgProofs.X86FieldNeg
+import Proofs.KzgRecoverCellsAndKzgProofs.RISCVFieldNeg
+import Proofs.KzgRecoverCellsAndKzgProofs.ShortProduct
 import Lean.Util.CollectAxioms
 
 -- Supporting theorems for both wrappers. Only the completed baseline can issue an equal receipt.
@@ -5758,3 +5762,62 @@ run_cmd checkNames #[
     ``Crypto.Kzg.RecoverCellsAndKzgProofs.X86_64.Entrance.Scan.Row.destination,
     ``Crypto.Kzg.RecoverCellsAndKzgProofs.X86_64.Entrance.Scan.Row.skip,
     ``Crypto.Kzg.RecoverCellsAndKzgProofs.X86_64.Entrance.Scan.Row.write]
+
+run_cmd checkNames #[
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.ARM64.Entrance.Multiply.pair,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.ARM64.Entrance.Multiply.back,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.ARM64.Entrance.Multiply.written,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.ARM64.Entrance.Negate.pair,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.ARM64.Entrance.Negate.back,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.ARM64.Entrance.Negate.written,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.ARM64.Entrance.Subtract.pair,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.ARM64.Entrance.Subtract.back,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.ARM64.Entrance.Subtract.written,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.RISCV64.Entrance.Multiply.pair,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.RISCV64.Entrance.Multiply.back,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.RISCV64.Entrance.Multiply.written,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.RISCV64.Entrance.Negate.pair,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.RISCV64.Entrance.Negate.back,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.RISCV64.Entrance.Negate.written,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.RISCV64.Entrance.Subtract.pair,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.RISCV64.Entrance.Subtract.back,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.RISCV64.Entrance.Subtract.written,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.Scalar.read,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.Scalar.scalarAt,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.Scalar.stored,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.Scalar.negative,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.Scalar.difference,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.Short.temp_width,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.Short.temp_base,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.Short.valid,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.Short.separate,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.Short.changed,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.Short.stable,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.Short.scalar,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.Short.gaps,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.Short.Holds.one,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.Short.Holds.keep,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.Short.Holds.lead,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.Short.Partial.keep,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.Short.Partial.current,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.Short.Partial.prior,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.Short.Partial.descend,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.Short.Partial.finish,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.Short.bound,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.Short.arm,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.Short.loop,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.Short.entry,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.Short.absent_size,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.Short.absent_lt,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.Short.size,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.Short.start,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.Short.step,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.X86_64.Entrance.Multiply.pair,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.X86_64.Entrance.Multiply.back,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.X86_64.Entrance.Multiply.written,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.X86_64.Entrance.Negate.pair,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.X86_64.Entrance.Negate.back,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.X86_64.Entrance.Negate.written,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.X86_64.Entrance.Subtract.pair,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.X86_64.Entrance.Subtract.back,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.X86_64.Entrance.Subtract.written]

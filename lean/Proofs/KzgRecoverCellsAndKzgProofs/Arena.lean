@@ -13,7 +13,7 @@ open BatchResult (required)
 
 inductive Area where
   | evaluations | extended | roots | coefficients | values | reciprocals
-  | reduced | short | missing | factor | temporary
+  | reduced | short | missing | factor | temporary | rvTemporary
   deriving DecidableEq
 
 def offset : Area → Nat
@@ -28,12 +28,13 @@ def offset : Area → Nat
   | .missing => 1581056
   | .factor => 1582080
   | .temporary => 1582112
+  | .rvTemporary => 1582144
 
 def bytes : Area → Nat
   | .reduced => 4096
   | .short => 2080
   | .missing => 1024
-  | .factor | .temporary => 32
+  | .factor | .temporary | .rvTemporary => 32
   | _ => 262144
 
 def area (l : Layout) (v : Input) (k : Area) := slot (l.scratch v) (offset k) (bytes k)
