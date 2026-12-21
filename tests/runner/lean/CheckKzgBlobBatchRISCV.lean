@@ -36,6 +36,8 @@ import Proofs.KzgVerifyBlobKzgProofBatch.RISCVCountPlan
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVCountSaved
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVCursor
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVDecision
+import Proofs.KzgVerifyBlobKzgProofBatch.RISCVDecisionJourney
+import Proofs.KzgVerifyBlobKzgProofBatch.RISCVDecisionPlan
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVDecodeRegisters
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVDecoder
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVDecoderAccess
@@ -177,7 +179,9 @@ import Proofs.KzgVerifyBlobKzgProofBatch.RISCVPacketSetupOps
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVPacketSetupStart
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVPacketTwist
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVPadFrame
+import Proofs.KzgVerifyBlobKzgProofBatch.RISCVPairFrame
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVPairGrant
+import Proofs.KzgVerifyBlobKzgProofBatch.RISCVPairPlan
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVPairRun
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVParseArgs
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVParseCall
@@ -1317,7 +1321,17 @@ run_cmd do
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.PacketPad.Start.frameState,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.PacketTwist.AccessPlan.setup,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.PacketTwist.Setup.effect,
-    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.PacketTwist.Setup.frameState]
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.PacketTwist.Setup.frameState,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Validation.TranscriptPlan.inputs,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Validation.DecisionPlan.support,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Validation.DecisionPlan.finish,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Validation.DecisionPlan.pair,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Decision.AccessPlan.support,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Decision.Run.published,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Pairing.Setup.stackAtCall,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Pairing.Run.published,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Pairing.Grants.resources,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Pairing.AccessPlan.setup]
   let allowed := #[``propext, ``Classical.choice, ``Quot.sound]
   for name in names do
     let axioms ← collectAxioms name

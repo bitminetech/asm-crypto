@@ -9,6 +9,7 @@ import Proofs.KzgVerifyBlobKzgProofBatch.CallerFrame
 import Proofs.KzgVerifyBlobKzgProofBatch.CallerLayout
 import Proofs.KzgVerifyBlobKzgProofBatch.CallerLinear
 import Proofs.KzgVerifyBlobKzgProofBatch.CallerProgress
+import Proofs.KzgVerifyBlobKzgProofBatch.CallerPublished
 import Proofs.KzgVerifyBlobKzgProofBatch.CallerRestore
 import Proofs.KzgVerifyBlobKzgProofBatch.CallerUnpublished
 import Proofs.KzgVerifyBlobKzgProofBatch.CallerWindow
@@ -438,7 +439,12 @@ run_cmd do
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.Caller.wideValid,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.Weights.Invariant.bounds,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.Caller.Space.fillHeader,
-    ``Crypto.Kzg.VerifyBlobKzgProofBatch.Caller.confined]
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.Caller.confined,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.Caller.Published.inputs,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.Caller.Published.returnWord,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.Caller.Unpublished.publish,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.Caller.Progress.publish,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.Caller.Space.publish]
   let allowed := #[``propext, ``Classical.choice, ``Quot.sound]
   for name in names do
     let axioms ← collectAxioms name
