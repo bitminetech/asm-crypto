@@ -329,6 +329,7 @@ import Proofs.KzgVerifyBlobKzgProofBatch.RISCVWeightSite
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVWeightStart
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVWeighting
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVWeightingPlan
+import Proofs.KzgVerifyBlobKzgProofBatch.RISCVWrapperSchedule
 import Lean.Util.CollectAxioms
 
 -- Supporting execution and reference lemmas for blob batches.
@@ -1340,7 +1341,10 @@ run_cmd do
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Validation.Plan.pair,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Validation.Complete.observed,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Validation.Stopped.complete,
-    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Validation.ToReturn.complete]
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Validation.ToReturn.complete,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Native.callDecode,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Native.installedDecode,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Native.wrapper]
   let allowed := #[``propext, ``Classical.choice, ``Quot.sound]
   for name in names do
     let axioms ← collectAxioms name
