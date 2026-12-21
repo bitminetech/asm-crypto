@@ -1,3 +1,4 @@
+import Proofs.KzgVerifyCellKzgProofBatch.ARMValidationContinue
 import Proofs.KzgVerifyCellKzgProofBatch.ARMValidationEvents
 
 set_option autoImplicit false

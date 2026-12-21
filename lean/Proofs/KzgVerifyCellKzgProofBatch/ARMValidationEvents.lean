@@ -1,4 +1,5 @@
-import Proofs.KzgVerifyCellKzgProofBatch.ARMValidationContinue
+import Proofs.KzgVerifyCellKzgProofBatch.ARMValidationPair
+import Proofs.KzgG1Lincomb.ARMSession
 
 set_option autoImplicit false
 set_option maxRecDepth 50000

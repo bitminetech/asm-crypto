@@ -1,0 +1,52 @@
+import Proofs.KzgVerifyCellKzgProofBatch.ARMIntegrateReach
+import Proofs.KzgVerifyCellKzgProofBatch.ARMInterpolationFlow
+
+set_option autoImplicit false
+set_option maxRecDepth 48000
+set_option maxHeartbeats 7000000
+namespace Crypto.Kzg.VerifyCellKzgProofBatch.ARM64.Native
+open Crypto.ARM64.Imported (InstructionObservation)
+open Arm64 (State)
+open Entrance.Blocks (Path)
+open EthLib.Cryptography.Kzg (KZGProof CosetEvals)
+open Table (Prefix)
+open Validation (rows journal)
+
+variable {ctx : Context} {child : Extension ctx} {s t u w : State} {v : Input} {l : Layout}
+    {p : Prefix} {ys : List CosetEvals} {ps : List KZGProof}
+
+
+open Crypto.ARM64.Imported
+open Crypto.ARM64.Linked (LinkedExecution)
+open Crypto.Kzg.FrPow.ARM64 (FramedSchedule modelStep modelEnvironment)
+open Crypto.Kzg.VerifyImpl.ARM64.Stages (Fixed)
+open Entrance
+local notation "Machine" => Crypto.ARM64.CallFrame.State
+variable {e f d : Log} {i : Nat}
+
+open EthLib.Cryptography.Bls (Fr)
+variable {a : Values} {poly : Array CosetEvals} {protect : Crypto.Baseline.Address → Prop}
+
+theorem multiplyAt {c : Crypto.Kzg.FrMul.ARM64.Invocation (Entrance.Powers.target ctx.place)}
+    (accept : Contains child (Multiplying ctx)) (g : Rights ctx s)
+    (eq : c.cpu = s) (run : Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Multiply.Run c e) :
+    Flow ctx child s e (Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Multiply.out s) := by
+  subst s
+  exact multiply accept g run
+
+theorem updates {sum coeff : Array Fr} {n : Nat}
+    (mul : Contains child (Multiplying ctx)) (add : Contains child (Adding ctx)) (g : Rights ctx s)
+    (r : Integrate.Reach ctx.place l v p a poly u i sum coeff s n t e) : Flow ctx child s e t := by
+  induction r with
+  | start => exact .nil g
+  | step _ turn ih =>
+    have enter := ih.append (.wrapper ih.next turn.prep)
+    have product := enter.append (multiplyAt mul enter.next turn.first.machine turn.product)
+    have args := product.append (.wrapper product.next turn.middle)
+    have total := args.append (addition add args.next turn.total.replay)
+    have store := total.append (.wrapper total.next turn.copy)
+    exact store.append (.wrapper store.next turn.step)
+
+#print axioms multiplyAt
+#print axioms updates
+end Crypto.Kzg.VerifyCellKzgProofBatch.ARM64.Native

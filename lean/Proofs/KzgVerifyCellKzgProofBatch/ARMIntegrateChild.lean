@@ -1,3 +1,4 @@
+import Proofs.KzgVerifyBlobKzgProofBatch.ARMEncodeSerial
 import Proofs.KzgVerifyCellKzgProofBatch.ARMIntegrateEnter
 
 set_option autoImplicit false
@@ -26,7 +27,10 @@ def budget := Crypto.Kzg.Interpolate.ARM64.limit
 structure Request (c : Context) (s : State) where
   child : Crypto.Kzg.Interpolate.ARM64.FullCall (target c)
   cpu : child.cpu = entered c s
-  env : Crypto.Kzg.Interpolate.ARM64.Context child
+  fpcr : BitVec 32
+
+def Request.env (r : Request c s) : Crypto.Kzg.Interpolate.ARM64.Context r.child :=
+  ⟨Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.EncodeArgs.stationary _,r.fpcr⟩
 
 variable {r : Request c s} {log : Events}
 
