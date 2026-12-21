@@ -41,7 +41,7 @@ variable {ctx : Context} {l : Layout} {b : Blob} {c : Bytes48}
 
 theorem Evaluator.prepare (e : Evaluator parent tick ctx l x)
     (front : PrefixRun l ctx.profile ctx.base b c s u t first point args body)
-    (h : Hashing ctx l b c t) (run : Challenge.RISCV64.BlobRun h.ready.invoke.invoke x es) :
+    (h : Hashing ctx l b c t) (run : Hash.Run h.ready.invoke x es) :
     Prepared ctx.image l ctx.profile ctx.base ctx.stack b c e.machine s u t x first point args body es :=
   ⟨front,h.ready,run,e.start,e.stack,e.room,e.aligned,e.away,e.site⟩
 
@@ -49,8 +49,8 @@ theorem Evaluator.pair (e : Evaluator parent tick ctx l x) (f : Evaluator parent
     (left : PrefixRun l ctx.profile ctx.base b c s u t first point args body)
     (right : PrefixRun l ctx.profile ctx.base b c d q z first point args body)
     (h : Hashing ctx l b c t) (g : Hashing ctx l b c z)
-    (r : Challenge.RISCV64.BlobRun h.ready.invoke.invoke x es)
-    (w : Challenge.RISCV64.BlobRun g.ready.invoke.invoke y es) :
+    (r : Hash.Run h.ready.invoke x es)
+    (w : Hash.Run g.ready.invoke y es) :
     ∃ a b log, Evaluate.RISCV64.BlobRun (e.prepare left h r).eval.invoke.invoke a log ∧
       Evaluate.RISCV64.BlobRun (f.prepare right g w).eval.invoke.invoke b log ∧
       List.length log ≤ Crypto.Kzg.VerifyBlobKzgProof.RISCV64.Stages.evalLimit ∧

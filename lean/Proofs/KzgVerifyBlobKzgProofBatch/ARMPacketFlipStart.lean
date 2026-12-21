@@ -57,7 +57,6 @@ structure Accesses (ctx : Context) (r : Region) (cfg : Address) (s : State) : Pr
   writeFrame : ∀ p, (frameRegion s).Contains p → s.mem.canWrite p 1 = true
   readModulus : ∀ p, (fpModulus (target ctx)).Contains p → s.mem.canRead p 1 = true
   modulus : readWords s.mem (fpModulus (target ctx)).base = modulusWords
-  permissions : ScopedPermissions (scope (target ctx) s) s.mem
 
 structure Setup (ctx : Context) (v : Input) (r : Region) (cfg out : Address) (s : State)
     extends PacketFront.Front ctx r cfg out .flip s where
@@ -100,8 +99,7 @@ theorem Setup.site (h : Setup ctx v r cfg out s) : Site ctx r cfg h.cpu := by
     readFrame := g.readFrame
     writeFrame := g.writeFrame
     readModulus := g.readModulus
-    modulus := g.modulus
-    permissions := g.permissions }
+    modulus := g.modulus }
 
 structure Trace where
   front : Events

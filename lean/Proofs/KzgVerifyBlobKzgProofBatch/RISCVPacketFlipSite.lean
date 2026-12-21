@@ -58,12 +58,11 @@ structure Site (ctx : Context) (r : Region) (cfg : Address) (s : CPU) : Prop whe
   readable : ∀ p, (pointRegion (source s)).Contains p ∨ (frameRegion s).Contains p ∨ (poolRegion (target ctx)).Contains p →
     s.mem.canRead p 1 = true
   writable : ∀ p, (scope (target ctx) s).exclusive p → s.mem.canWrite p 1 = true
-  permissions : ScopedPermissions (scope (target ctx) s) s.mem
 
 variable {ctx : Context} {v : Input} {r : Region} {cfg : Address} {s t : CPU}
 
 def Site.child (h : Site ctx r cfg s) (ready : Ready r v.capacity v.blobs.size)
-    (settings : Settings cfg s.mem v.setup) : Invocation (target ctx) := by
+    (settings : Settings cfg s.mem v.setup) : AmbientInvocation (target ctx) := by
   have ok := ready.usable 525080 288 (by decide) (by have := ready.space;omega)
   exact {
     cpu := s
@@ -88,8 +87,7 @@ def Site.child (h : Site ctx r cfg s) (ready : Ready r v.capacity v.blobs.size)
     separation := h.separation
     nativeExecutable := h.nativeExecutable
     readable := h.readable
-    writable := h.writable
-    permissions := h.permissions }
+    writable := h.writable }
 
 #print axioms Site.child
 end Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Flip

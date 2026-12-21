@@ -40,7 +40,7 @@ theorem Active.prepare (d : Active ctx l v entry i s) {eval : Bool}
 
 structure ChallengeAccess (ctx : Context) (t : CPU) : Prop extends BranchAccess ctx .parse t where
   args : CalcAccess ctx false (next .parse ctx.base t)
-  site : Challenge.RISCV64.BlobVerifierSite ctx.image
+  site : Hash.Grant ctx.image
     (Dispatch.target ctx.profile (Calculate.call false) ctx.base) (Calculate.launch false ctx.profile ctx.base (next .parse ctx.base t))
 
 def Active.hashing (d : Active ctx l v entry i s) (setup : Setup env l v entry)

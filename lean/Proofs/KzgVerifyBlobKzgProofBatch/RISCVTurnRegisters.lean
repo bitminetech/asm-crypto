@@ -39,7 +39,7 @@ theorem Prepared.preserves (h : Prepared img l p base k b c machine s decoded pa
   have parser := ((point.trans (Preserves.next .commitment base _)).trans
     h.before.parse.preserves).trans (Preserves.next .parse base _)
   have hash := (Calculate.preserves false p base (Reject.next .parse base parsed)).trans
-    (registers h.run.result.saved)
+    (registers (u := hashed) h.run.result.saved)
   have evalRun := (Calculate.preserves true p base hashed).trans
     (registers run.result.saved)
   exact (parser.trans hash).trans evalRun

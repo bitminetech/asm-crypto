@@ -21,7 +21,7 @@ structure Parser (ctx : Context) (r : BlobRow) (b : Blob) (u : Cpu) : Prop where
   gate : Gate .commitment ctx.profile ctx.base ctx.adx ctx.auth u
   stack : u.regs.get .rsp = (ctx.stack + 8#64)
   start : Parse.Start r ctx.profile ctx.base ctx.adx ctx.auth (next .commitment ctx.base u)
-  site : BlobVerifierSite (Parse.target ctx.base)
+  site : Parse.ParserGrant (Parse.target ctx.base)
     (Parse.launch ctx.profile ctx.base (next .commitment ctx.base u)) ctx.auth
   data : inputVector (n := 4096) (next .commitment ctx.base u).mem r.source.base = b
   away : (⟨PointArgs.sp (next .commitment ctx.base u) - 8#64,8⟩ : Region).Disjoint r.scratch

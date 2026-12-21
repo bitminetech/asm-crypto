@@ -28,7 +28,7 @@ variable {s t : Cpu} {auth right : Authority} {adx : Bool}
 
 
 theorem Start.writes (h : Start r p base adx auth s) (v : r.Valid)
-    (site : BlobVerifierSite (target base) (launch p base s) auth) {u : Cpu} {events}
+    (site : ParserGrant (target base) (launch p base s) auth) {u : Cpu} {events}
     (done : SerialResult (h.enter.2.1.invoke v site) u events)
     (away : (⟨sp s - 8#64,8⟩ : Region).Disjoint r.scratch) :
     ∀ q, r.scratch.Contains q → ¬r.poly.Contains q → (Crypto.X86_64.byteView u.mem).cells q = (Crypto.X86_64.byteView s.mem).cells q := by

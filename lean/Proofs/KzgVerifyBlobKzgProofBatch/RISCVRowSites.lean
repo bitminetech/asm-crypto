@@ -37,11 +37,11 @@ structure Sites (parent : Crypto.Baseline.BorrowScope) (tick : Nat) (ctx : Conte
   eval : ∀ {u t first point args body},
     PrefixRun l ctx.profile ctx.base b c s u t first point args body →
     ∀ (h : Hashing ctx l b c t) {hashed es},
-    Challenge.RISCV64.BlobRun h.ready.invoke.invoke hashed es →
+    Hash.Run h.ready.invoke hashed es →
     Evaluator parent tick ctx l hashed
   last : ∀ {u t first point args body hashed es},
     ∀ (front : PrefixRun l ctx.profile ctx.base b c s u t first point args body)
-      (h : Hashing ctx l b c t) (run : Challenge.RISCV64.BlobRun h.ready.invoke.invoke hashed es)
+      (h : Hashing ctx l b c t) (run : Hash.Run h.ready.invoke hashed es)
       (e : Evaluator parent tick ctx l hashed) {evaluated log},
     Evaluate.RISCV64.BlobRun (e.prepare front h run).eval.invoke.invoke evaluated log →
     Validate.Decoder (l.row.point proofs true) ctx.profile ctx.base ctx.stack proof evaluated

@@ -67,12 +67,11 @@ structure Site (ctx : Context) (r : Region) (cfg : Address) (s : State) : Prop w
   writeFrame : ∀ p, (frameRegion s).Contains p → s.mem.canWrite p 1 = true
   readModulus : ∀ p, (fpModulus (target ctx)).Contains p → s.mem.canRead p 1 = true
   modulus : readWords s.mem (fpModulus (target ctx)).base = modulusWords
-  permissions : ScopedPermissions (scope (target ctx) s) s.mem
 
 variable {ctx : Context} {v : Input} {r : Region} {cfg : Address} {s t : State}
 
 def Site.child (h : Site ctx r cfg s) (ready : Ready r v.capacity v.blobs.size)
-    (settings : Settings cfg s.mem v.setup) : Invocation (target ctx) := by
+    (settings : Settings cfg s.mem v.setup) : AmbientInvocation (target ctx) := by
   have ok := ready.usable 525080 288 (by decide) (by have := ready.space;omega)
   exact {
     cpu := s
@@ -106,8 +105,7 @@ def Site.child (h : Site ctx r cfg s) (ready : Ready r v.capacity v.blobs.size)
     readFrame := h.readFrame
     writeFrame := h.writeFrame
     readModulus := h.readModulus
-    modulus := h.modulus
-    permissions := h.permissions }
+    modulus := h.modulus }
 
 #print axioms Site.child
 end Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Flip

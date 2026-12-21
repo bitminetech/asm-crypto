@@ -26,7 +26,7 @@ variable {image : Challenge.RISCV64.Image} {base k : BitVec 64} {l : Layout}
 open Crypto.BlsMillerLoop (Stack)
 variable {caller : Caller.Layout} {v : Input} {frame : Stack}
 
-theorem Site.effect (h : Site image base l k b c s) {events} (run : BlobRun h.invoke u events)
+theorem Site.effect (h : Site image base l k b c s) {events} (run : Run h u events)
     (space : Caller.Space caller v frame)
     (scratch : l.row.scratch = caller.scratch v)
     (fits : 592 ≤ frame.depth) (stack : k = frame.child) :

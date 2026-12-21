@@ -56,8 +56,8 @@ theorem prepare_trace {eval : Bool} (h : Calculate.Start eval l ctx.profile ctx.
   exact h.trace g
 
 theorem Hashing.pair (h : Hashing ctx l b c u) (g : Hashing ctx l b c v) :
-    ∃ t z es, Challenge.RISCV64.BlobRun h.ready.invoke.invoke t es ∧
-      Challenge.RISCV64.BlobRun g.ready.invoke.invoke z es ∧
+    ∃ t z es, Hash.Run h.ready.invoke t es ∧
+      Hash.Run g.ready.invoke z es ∧
       prepareLog false ctx.profile ctx.base (next .parse ctx.base u) =
         prepareLog false ctx.profile ctx.base (next .parse ctx.base v) := by
   obtain ⟨t,z,es,left,right⟩ := h.ready.pair g.ready

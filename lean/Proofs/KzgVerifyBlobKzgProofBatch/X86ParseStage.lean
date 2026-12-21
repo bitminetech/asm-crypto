@@ -33,7 +33,7 @@ structure Stage (r : BlobRow) (p : Placement) (base : BitVec 64) (adx : Bool) (a
     (args body : List (Crypto.X86_64.Event)) (u : Cpu) : Prop where
   start : Start r p base adx auth s
   valid : r.Valid
-  site : BlobVerifierSite (target base) (launch p base s) auth
+  site : ParserGrant (target base) (launch p base s) auth
   away : (⟨sp s - 8#64,8⟩ : Region).Disjoint r.scratch
   events : args = fullLog p s
   prepare : LinkedReplay (Block.family (Calls.bytes adx p) base) auth s args (launch p base s)
@@ -50,8 +50,8 @@ theorem Stage.post {args body} {b : Blob} (h : Stage r p base adx auth s args bo
   exact ⟨atPC,parsed,h.start.writes h.valid h.site h.parser h.away⟩
 
 theorem Stage.pair (h : Start r p base adx auth s) (g : Start r p base adx right t) (v : r.Valid)
-    (site : BlobVerifierSite (target base) (launch p base s) auth)
-    (other : BlobVerifierSite (target base) (launch p base t) right)
+    (site : ParserGrant (target base) (launch p base s) auth)
+    (other : ParserGrant (target base) (launch p base t) right)
     (ls : (⟨sp s - 8#64,8⟩ : Region).Disjoint r.scratch)
     (lt : (⟨sp t - 8#64,8⟩ : Region).Disjoint r.scratch)
     (stack : s.regs.get .rsp = t.regs.get .rsp)

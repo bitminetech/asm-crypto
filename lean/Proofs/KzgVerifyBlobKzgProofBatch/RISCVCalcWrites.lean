@@ -19,7 +19,7 @@ open Crypto.Kzg.VerifyBlobKzgProof.RISCV64.Stages (hash_scalar)
 variable {image : Challenge.RISCV64.Image} {base k : BitVec 64} {l : Layout}
   {b cBlob : Blob} {c other : Bytes48} {s t u : CPU}
 
-theorem Site.writes (h : Site image base l k b c s) {events} (run : BlobRun h.invoke u events) :
+theorem Site.writes (h : Site image base l k b c s) {events} (run : Run h u events) :
     l.row.Writes .zs s.mem u.mem := by
   intro p inside temp out
   have no : ¬(scope image base s).exclusive p := by
@@ -30,7 +30,7 @@ theorem Site.writes (h : Site image base l k b c s) {events} (run : BlobRun h.in
     · exact h.ready.scratch p ⟨y,inside⟩
   exact run.frame p no
 
-theorem Site.inputs (h : Site image base l k b c s) {events} (run : BlobRun h.invoke u events)
+theorem Site.inputs (h : Site image base l k b c s) {events} (run : Run h u events)
     (parsed : BlobRow.Parsed l.row b s.mem 0) :
     l.row.Inputs b c u.mem :=
   (h.writes run).inputs h.ready.blob parsed (h.value run).2.2

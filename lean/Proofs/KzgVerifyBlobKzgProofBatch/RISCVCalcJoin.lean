@@ -32,7 +32,7 @@ structure HashStart (img : Challenge.RISCV64.Image) (l : Layout) (p : Placement)
   start : Start false l p base s
   stack : s.reg 2#5 = k
   ready : Crypto.Kzg.VerifyBlobKzgProofBatch.Hash.Ready l k 592
-  site : Challenge.RISCV64.BlobVerifierSite img (target p (call false) base) (launch false p base s)
+  site : Hash.Grant img (target p (call false) base) (launch false p base s)
   data : Data l b c (launch false p base s).mem
 
 variable {l : Layout} {p : Placement} {base : BitVec 64} {s t : CPU} {k : BitVec 64} {b : Blob} {c : Bytes48}
@@ -46,12 +46,12 @@ theorem HashStart.invoke (h : HashStart img l p base k b c s) :
 
 theorem HashStart.pair (h : HashStart img l p base k b c s)
     (g : HashStart img l p base k b c t) :
-    ∃ u v es, Challenge.RISCV64.BlobRun h.invoke.invoke u es ∧ Challenge.RISCV64.BlobRun g.invoke.invoke v es := by
+    ∃ u v es, Hash.Run h.invoke u es ∧ Hash.Run g.invoke v es := by
   apply h.invoke.pair g.invoke
   exact h.start.challenge.2.2.1.trans g.start.challenge.2.2.1.symm
 
 theorem HashStart.output (h : HashStart img l p base k b c s)
-    {es} (run : Challenge.RISCV64.BlobRun h.invoke.invoke t es) :
+    {es} (run : Hash.Run h.invoke t es) :
     t.pc = link 4 (call false) base ∧
     l.row.Writes .zs s.mem t.mem ∧
     Crypto.ChaCha20.readBytes t.mem l.row.z.base 32 = Challenge.referenceBytes b c := by

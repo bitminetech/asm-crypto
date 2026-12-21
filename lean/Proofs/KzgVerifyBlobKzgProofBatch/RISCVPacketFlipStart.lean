@@ -49,7 +49,6 @@ structure Accesses (ctx : Context) (r : Region) (cfg : Address) (s : CPU) : Prop
   readable : ∀ p, (pointRegion (source s)).Contains p ∨ (frameRegion s).Contains p ∨ (poolRegion (target ctx)).Contains p →
     s.mem.canRead p 1 = true
   writable : ∀ p, (scope (target ctx) s).exclusive p → s.mem.canWrite p 1 = true
-  permissions : ScopedPermissions (scope (target ctx) s) s.mem
 
 structure Setup (ctx : Context) (v : Input) (r : Region) (cfg out : Address) (s : CPU)
     extends PacketFront.Front ctx r cfg out .flip s where
@@ -83,8 +82,7 @@ theorem Setup.site (h : Setup ctx v r cfg out s) : Site ctx r cfg h.cpu := by
     separation := g.separation
     nativeExecutable := g.nativeExecutable
     readable := g.readable
-    writable := g.writable
-    permissions := g.permissions }
+    writable := g.writable }
 
 structure Trace where
   front : Events

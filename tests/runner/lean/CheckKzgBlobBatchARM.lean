@@ -165,6 +165,7 @@ import Proofs.KzgVerifyBlobKzgProofBatch.ARMLoops
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMNativeFlow
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMObservations
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMPacketAddFrame
+import Proofs.KzgVerifyBlobKzgProofBatch.ARMPacketAmbient
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMPacketBuild
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMPacketCopy
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMPacketCountOps
@@ -1350,7 +1351,10 @@ run_cmd do
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Native.amountAccess,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Native.amountFlow,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Native.arrange,
-    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Native.prepare]
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Native.prepare,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Flip.linked,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Flip.Resumed.negation,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Flip.restore]
   let allowed := #[``propext, ``Classical.choice, ``Quot.sound]
   for name in names do
     let axioms ← collectAxioms name

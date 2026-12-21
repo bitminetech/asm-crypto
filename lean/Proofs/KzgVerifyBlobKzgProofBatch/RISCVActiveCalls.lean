@@ -52,12 +52,12 @@ theorem Active.hashInput (d : Active ctx l v entry i s)
 theorem Active.hashed (d : Active ctx l v entry i s) {es}
     (h : Calculate.HashStart ctx.image ((l.buffers v).layout v i) ctx.profile ctx.base ctx.stack
       (v.blobs[i]'d.lt) (d.valid.key d.lt) s)
-    (run : Challenge.RISCV64.BlobRun h.invoke.invoke t es) :
+    (run : Hash.Run h.invoke t es) :
     Active ctx l v entry i t := by
   have one := h.start.effect d.space rfl
   have two := h.invoke.effect run d.space rfl (by decide : 592 ≤ 3904) d.ptr
   have regs := (Calculate.preserves false ctx.profile ctx.base s).trans
-    (Calculate.registers run.result.saved)
+    (Calculate.registers (u := t) run.result.saved)
   apply d.advance regs _ (one.trans two)
   exact run.result.stack.trans (h.invoke.args.stack.trans h.stack.symm)
 

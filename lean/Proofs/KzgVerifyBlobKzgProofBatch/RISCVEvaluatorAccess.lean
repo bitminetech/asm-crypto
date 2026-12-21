@@ -50,7 +50,7 @@ def Active.evaluator (d : Active ctx l v entry i s) (setup : Setup env l v entry
     (front : Calculate.PrefixRun ((l.buffers v).layout v i) ctx.profile ctx.base
       (v.blobs[i]'d.lt) (d.valid.key d.lt) s u t first point args body)
     (h : Hashing ctx ((l.buffers v).layout v i) (v.blobs[i]'d.lt) (d.valid.key d.lt) t)
-    (run : Challenge.RISCV64.BlobRun h.ready.invoke.invoke hashed es)
+    (run : Hash.Run h.ready.invoke hashed es)
     (g : EvalAccess parent ctx hashed) : Evaluator parent tick ctx ((l.buffers v).layout v i) hashed := by
   have before := (d.parsed front.commitment front.parse).gate .parse
   have now := before.hashed h.ready run

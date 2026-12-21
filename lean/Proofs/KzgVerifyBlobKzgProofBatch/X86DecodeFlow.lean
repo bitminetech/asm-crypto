@@ -50,16 +50,16 @@ inductive Decoder (ctx : Context) (env : Environment ctx.parent) :
       (run : LinkedSchedule (Crypto.KzgValidateG1.X86_64.family ctx.adx (Validate.target ctx.base))
         (Crypto.KzgValidateG1.X86_64.authority ctx.adx (Validate.target ctx.base) entry ctx.auth) env i x e y) :
       Decoder ctx env i x e y
-  | parser {i x e y} (run : LinkedSchedule (Crypto.Kzg.BlobToPoly.X86_64.family (Parse.target ctx.base))
-      ctx.auth env i x e y) : Decoder ctx env i x e y
+  | parser {i x e y} (entry : Cpu) (run : LinkedSchedule (Crypto.Kzg.BlobToPoly.X86_64.family (Parse.target ctx.base))
+      (Parse.parserAuthority (Parse.target ctx.base) entry ctx.auth) env i x e y) : Decoder ctx env i x e y
 
 theorem parse {r : BlobRow} (accept : Contains child (Decoder ctx)) (g : Rights ctx s)
     (h : Parse.Stage r ctx.profile ctx.base ctx.adx ctx.auth s ops body t) :
     Flow ctx child s (ops ++ body) t := by
   have front := Flow.wrapper (child := child) g h.prepare
   have text : Held (Crypto.Kzg.BlobToPoly.X86_64.family (Parse.target ctx.base)) ctx.parent :=
-    fun j k hk => g.perm.exec _ (h.site.codeExec j k hk).2
-  exact front.append (.linked front.next h.parser.path g.perm text (fun env {i x y} run => accept env (.parser run)))
+    fun j k hk => g.perm.exec _ (h.site.codeExec j k hk).2.1
+  exact front.append (.linked front.next h.parser.path (Parse.parserRights g.perm) text (fun env {i x y} run => accept env (.parser _ run)))
 
 theorem point {r : PointRow} (accept : Contains child (Decoder ctx)) (g : Rights ctx s)
     (text : Held (Crypto.KzgValidateG1.X86_64.family ctx.adx (Validate.target ctx.base)) ctx.parent)

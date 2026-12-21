@@ -54,11 +54,11 @@ structure RowAccess (parent : Crypto.Baseline.BorrowScope) (tick : Nat) (ctx : C
   eval : ∀ {u t first point args body},
     PrefixRun l ctx.profile ctx.base b c s u t first point args body →
     ∀ (h : Hashing ctx l b c t) {hashed es},
-    Challenge.RISCV64.BlobRun h.ready.invoke.invoke hashed es →
+    Hash.Run h.ready.invoke hashed es →
     EvalAccess parent ctx hashed
   last : ∀ {u t first point args body hashed es},
     ∀ (front : PrefixRun l ctx.profile ctx.base b c s u t first point args body)
-      (h : Hashing ctx l b c t) (run : Challenge.RISCV64.BlobRun h.ready.invoke.invoke hashed es)
+      (h : Hashing ctx l b c t) (run : Hash.Run h.ready.invoke hashed es)
       (e : Evaluator parent tick ctx l hashed) {evaluated log},
     Evaluate.RISCV64.BlobRun (e.prepare front h run).eval.invoke.invoke evaluated log →
     LastAccess parent ctx (l.row.point proofs true) evaluated

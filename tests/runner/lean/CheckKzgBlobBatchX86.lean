@@ -1358,7 +1358,8 @@ run_cmd do
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Native.parsed,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Native.prepare,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Native.hash,
-    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Native.evaluate]
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Native.evaluate,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Parse.parserRights]
   let allowed := #[``propext, ``Classical.choice, ``Quot.sound]
   for name in names do
     let axioms ← collectAxioms name

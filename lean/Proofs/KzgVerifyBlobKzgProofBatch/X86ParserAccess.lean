@@ -43,7 +43,7 @@ structure ParserAccess (ctx : Context) (u : Cpu) : Prop
   can : canonical (Dispatch.target ctx.profile (Parse.call) ctx.base) = true
   push : PermittedAccesses ctx.auth (execute (Parse.ops) (next .commitment ctx.base u))
     (Calls.call ctx.profile (Parse.call)) (Calls.callPush (next .commitment ctx.base u))
-  site : Crypto.Kzg.BlobToPoly.X86_64.BlobVerifierSite (Parse.target ctx.base)
+  site : Parse.ParserGrant (Parse.target ctx.base)
     (Parse.launch ctx.profile ctx.base (next .commitment ctx.base u)) ctx.auth
 
 theorem Active.parserEntry (d : Active ctx l v entry i s) (setup : Setup env l v entry)

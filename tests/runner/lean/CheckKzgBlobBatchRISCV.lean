@@ -164,6 +164,7 @@ import Proofs.KzgVerifyBlobKzgProofBatch.RISCVLoops
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVNativeFlow
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVObservations
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVPacketAddFrame
+import Proofs.KzgVerifyBlobKzgProofBatch.RISCVPacketAmbient
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVPacketBuild
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVPacketCopy
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVPacketCountOps
@@ -1370,7 +1371,13 @@ run_cmd do
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Native.Landing.moved,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Native.Landing.close,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Native.Landing.source,
-    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Native.Landing.pair]
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Native.Landing.pair,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Flip.Resumed.negation,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Flip.restore,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Hash.Site.placement,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Hash.Run.result,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Hash.Run.bound,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Hash.Site.restore]
   let allowed := #[``propext, ``Classical.choice, ``Quot.sound]
   for name in names do
     let axioms ← collectAxioms name

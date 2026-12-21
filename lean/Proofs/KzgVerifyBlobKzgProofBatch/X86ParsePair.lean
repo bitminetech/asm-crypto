@@ -43,7 +43,7 @@ theorem Start.bytes (h : Start r p base adx auth s) (v : r.Valid) :
   exact congrArg UInt8.ofBitVec (Prod.mk.inj (Option.some.inj kept)).2
 
 theorem Start.answer (h : Start r p base adx auth s) (v : r.Valid)
-    (site : BlobVerifierSite (target base) (launch p base s) auth) {u : Cpu} {events}
+    (site : ParserGrant (target base) (launch p base s) auth) {u : Cpu} {events}
     (done : SerialResult (h.enter.2.1.invoke v site) u events) :
     u.rip = base + 279#64 ∧
     BlobRow.Parsed r (inputVector (n := 4096) s.mem r.source.base) (Crypto.X86_64.byteView u.mem) (u.regs.get .rax) := by
@@ -67,7 +67,7 @@ theorem Start.answer (h : Start r p base adx auth s) (v : r.Valid)
   exact filled
 
 theorem Start.pair (h : Start r p base adx auth s) (k : Start r p base adx right t) (v : r.Valid)
-    (site : BlobVerifierSite (target base) (launch p base s) auth) (other : BlobVerifierSite (target base) (launch p base t) right)
+    (site : ParserGrant (target base) (launch p base s) auth) (other : ParserGrant (target base) (launch p base t) right)
     (stack : s.regs.get .rsp = t.regs.get .rsp)
     (data : inputVector (n := 4096) s.mem r.source.base = inputVector (n := 4096) t.mem r.source.base) :
     ∃ args body u w, args = fullLog p s ∧

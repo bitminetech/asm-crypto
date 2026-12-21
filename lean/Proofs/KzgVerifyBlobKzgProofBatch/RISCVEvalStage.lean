@@ -62,7 +62,7 @@ structure Prepared (img : Challenge.RISCV64.Image) (l : Layout) (p : Placement)
     (args body logHash : List (List Crypto.RISCV64.Access)) : Prop where
   before : PrefixRun l p base b c s decoded parsed first point args body
   challenge : HashStart img l p base k b c (Reject.next .parse base parsed)
-  run : Challenge.RISCV64.BlobRun challenge.invoke.invoke hashed logHash
+  run : Hash.Run challenge.invoke hashed logHash
   start : Start true l p base hashed
   stack : hashed.reg 2#5 = k
   room : 800 ≤ k.toNat
