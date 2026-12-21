@@ -43,10 +43,11 @@ structure Complete (parent : Crypto.Baseline.BorrowScope) (ctx : Context) (rom :
   restore : Epilogue.Restores entry u
   inputs : Caller.Contents l v u.mem
   rollback : (reference v).2 = none → Unchanged entry.mem u.mem l.out
+  boundary : Caller.Boundary parent l v (frame entry) entry.mem u.mem
 
 theorem Stopped.complete {xs} (h : Stopped parent ctx rom l v time entry xs u) :
     Complete parent ctx rom l v time entry xs u :=
-  ⟨h.run,h.bound,h.answer,h.restore,h.inputs,fun _ => h.output⟩
+  ⟨h.run,h.bound,h.answer,h.restore,h.inputs,(fun _ => h.output),h.boundary⟩
 
 theorem ToReturn.complete (d : ToReturn parent ctx rom l v time entry e log a u tr z) (p : DecisionPlan parent ctx rom l v time entry)
     (ptr : ctx.stack = (frame entry).child) (exit : Success.Start (records ctx parent) z) :
@@ -61,7 +62,7 @@ theorem ToReturn.complete (d : ToReturn parent ctx rom l v time entry e log a u 
   obtain ⟨_,_,cost,b,ref,answer⟩ := d.run.result d.seed.valid.ready
   refine ⟨.full d.seed.route (.checked (.checked d.seed.run d.seed.result d.run) exit),
     Nat.add_le_add d.seed.route.2.1 (Nat.add_le_add
-      (Nat.add_le_add (d.seed.bound space ptr) cost) (Interior.exitSize z).le),?_,?_,?_,?_⟩
+      (Nat.add_le_add (d.seed.bound space ptr) cost) (Interior.exitSize z).le),?_,?_,?_,?_,?_⟩
   · unfold Interior.Answer
     rw [ref,ret.mem]
     refine ⟨ret.status,?_⟩
@@ -71,6 +72,9 @@ theorem ToReturn.complete (d : ToReturn parent ctx rom l v time entry e log a u 
   · exact (ret.reloaded d.stack).restore space post.saved
   · exact post.inputs space held (Initialize.saveInputs space setup.inputs)
   · simp [ref]
+  · have bounds := Initialize.split space.room
+    exact .finish space d.seed.valid.ready.enough post.header post.frame
+      (fun q off => (Initialize.saved (s := entry)).outside bounds.savedValid q (mt (bounds.savedIn q) off))
 
 #print axioms Stopped.complete
 #print axioms ToReturn.complete

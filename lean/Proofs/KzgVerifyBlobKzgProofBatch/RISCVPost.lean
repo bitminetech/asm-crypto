@@ -30,20 +30,22 @@ variable {ticks : Nat → Nat} {m n d : Machine} {x y z : CPU} {tick : Nat} {env
 
 open Crypto.BlsMillerLoop (Unchanged)
 
-structure Post (l : Caller.Layout) (v : Input) (s t : CPU) : Prop where
+structure Post (parent : BorrowScope) (l : Caller.Layout) (v : Input) (s t : CPU) : Prop where
   answer : Interior.Answer v l.valid t
   restore : Epilogue.Restores s t
   inputs : Caller.Contents l v t.mem
   rollback : (reference v).2 = none → Unchanged s.mem t.mem l.out
+  boundary : Caller.Boundary parent l v (frame s) s.mem t.mem
 
 theorem publish {xs : Journey.Trace} (h : Validation.Complete parent p rom l v time s xs t)
     (valid : Caller.Valid l v) (held : Caller.Borrow parent l v (frame s))
     (regs : Crypto.RISCV64.BorrowAgreement parent.protected t u) :
-    Post l v s u := by
+    Post parent l v s u := by
   have cells (q : Address) (hq : parent.protected q) := (regs.memory q hq).symm
   have reg (j : Crypto.RISCV64.Reg) : u.reg j = t.reg j := by simp only [CPU.reg,regs.registers]
   have result : Unchanged t.mem u.mem l.out := fun q hit => cells q (held.output q hit)
-  refine ⟨⟨(reg _).trans h.answer.1,?_⟩,?_,?_,fun bad => (h.rollback bad).trans result⟩
+  refine ⟨⟨(reg _).trans h.answer.1,?_⟩,?_,?_,(fun bad => (h.rollback bad).trans result),
+    h.boundary.transport valid held cells⟩
   · intro b ok
     exact (Crypto.BlsPairingCheck.keep_word result valid.out).trans (h.answer.2 b ok)
   · exact ⟨(reg _).trans h.restore.stack,regs.pc.symm.trans h.restore.pc,

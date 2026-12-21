@@ -76,7 +76,7 @@ noncomputable def Call.bound (c : Call base) :=
   Journey.limit c.info.scope c.info.context (c.info.layout.buffers c.info.arg) c.info.arg.blobs.size
 
 structure Call.Result (c : Call base) (out : CPU) : Prop where
-  post : Post c.info.layout c.info.arg c.cpu out
+  post : Post c.info.scope c.info.layout c.info.arg c.cpu out
   returned : out.pc = c.cpu.reg 1
 
 def Call.Same (c d : Call base) : Prop :=

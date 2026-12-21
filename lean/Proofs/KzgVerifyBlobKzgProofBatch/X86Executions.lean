@@ -28,21 +28,23 @@ variable {parent : BorrowScope} {p : Validation.Context} {v : Input} {w : Buffer
 
 open Crypto.BlsMillerLoop (Unchanged)
 open Crypto.X86_64 (byteView)
-structure Post (l : Caller.Layout) (v : Input) (s t : Cpu) : Prop where
+structure Post (parent : BorrowScope) (l : Caller.Layout) (v : Input) (s t : Cpu) : Prop where
   answer : Interior.Answer v l.valid t
   restore : Epilogue.Restores s t
   inputs : Caller.Contents l v (Crypto.X86_64.byteView t.mem)
   rollback : (reference v).2 = none → Unchanged (Crypto.X86_64.byteView s.mem) (Crypto.X86_64.byteView t.mem) l.out
+  boundary : Caller.Boundary parent l v (frame s) (Crypto.X86_64.byteView s.mem) (Crypto.X86_64.byteView t.mem)
 
 theorem publish {xs : Journey.Trace} (h : Validation.Complete parent p rom l v time s xs t)
     (valid : Caller.Valid l v) (held : Caller.Borrow parent l v (frame s))
     (mem : Mem) (same : KeepsBorrowed parent t.mem.read mem.read) :
-    Post l v s {t with mem := mem} := by
+    Post parent l v s {t with mem := mem} := by
   let u := {t with mem := mem}
   have cells (q : Address) (hq : parent.protected q) : (byteView u.mem).cells q = (byteView t.mem).cells q := by
     simp only [u,byteView,Arm64.Memory.ofFn,same q hq]
   have result : Unchanged (Crypto.X86_64.byteView t.mem) (Crypto.X86_64.byteView u.mem) l.out := fun q hit => cells q (held.output q hit)
-  refine ⟨⟨h.answer.1,?_⟩,?_,?_,fun bad => (h.rollback bad).trans result⟩
+  refine ⟨⟨h.answer.1,?_⟩,?_,?_,(fun bad => (h.rollback bad).trans result),
+    h.boundary.transport valid held cells⟩
   · intro b ok
     exact (Crypto.BlsPairingCheck.keep_word result valid.out).trans (h.answer.2 b ok)
   · exact ⟨h.restore.stack,h.restore.pc,h.restore.regs⟩

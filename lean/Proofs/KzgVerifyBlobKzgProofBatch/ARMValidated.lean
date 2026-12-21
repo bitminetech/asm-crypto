@@ -1,3 +1,4 @@
+import Proofs.KzgVerifyBlobKzgProofBatch.CallerBoundary
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMValidationAccess
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMJourneyTrace
 
@@ -62,6 +63,7 @@ structure Stopped (parent : Crypto.Baseline.BorrowScope) (ctx : Context) (rom : 
   restore : Epilogue.Restores entry u
   inputs : Caller.Contents l v u.mem
   output : Unchanged entry.mem u.mem l.out
+  boundary : Caller.Boundary parent l v (frame entry) entry.mem u.mem
 
 theorem AccessPlan.short (p : AccessPlan parent ctx l v entry)
     (early : Early (records ctx parent) l v entry e u) :
@@ -71,7 +73,8 @@ theorem AccessPlan.short (p : AccessPlan parent ctx l v entry)
   have data : Caller.Contents l v u.mem := by
     rw [before.mem]
     exact Initialize.saveInputs p.setup.space p.setup.inputs
-  refine ⟨.early early.run,?_,?_,⟨before.stack,before.pc,before.regs⟩,data,early.out⟩
+  refine ⟨.early early.run,?_,?_,⟨before.stack,before.pc,before.regs⟩,data,early.out,
+    .early p.setup.space.valid early.scratch early.outside⟩
   · exact Nat.le_trans (Nat.le_trans bound (Nat.le_add_right _ _)) (Nat.le_add_right _ _)
   · cases early.run.result with
     | rejected ref _ => exact Prod.ext ref.1.symm ref.2
@@ -82,8 +85,13 @@ theorem AccessPlan.badRow (p : AccessPlan parent ctx l v entry)
     (run : Run ctx v (l.buffers v) 0 (Initialize.first entry) trace u (some check)) :
     Stopped parent ctx rom l v time entry (.full e (.rejected (.rejected (.rejected trace)))) u := by
   obtain ⟨ref,restore,inputs,out⟩ := run.rejected p.setup start ptr
+  have effect := (run.caller p.setup start ptr).1
+  have bounds := Initialize.split p.setup.space.room
   refine ⟨.full path (.rejected (.rejected (.rejected run (run.from_start start.valid)))),
-    Nat.add_le_add path.2.1 ?_,ref,restore,inputs,out⟩
+    Nat.add_le_add path.2.1 ?_,ref,restore,inputs,out,
+    .finish p.setup.space start.valid.ready.enough effect.header
+      (fun q _ w k _ => effect.frame q w k)
+      (fun q off => (Initialize.saved (s := entry)).outside bounds.savedValid q (mt (bounds.savedIn q) off))⟩
   exact Nat.le_trans (Nat.le_trans (Nat.le_trans run.fromZero (Nat.le_add_right _ _))
     (Nat.le_add_right _ _)) (Nat.le_add_right _ _)
 
