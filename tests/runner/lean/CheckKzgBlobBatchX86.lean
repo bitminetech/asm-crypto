@@ -94,6 +94,7 @@ import Proofs.KzgVerifyBlobKzgProofBatch.X86EvalStage
 import Proofs.KzgVerifyBlobKzgProofBatch.X86EvaluationEffect
 import Proofs.KzgVerifyBlobKzgProofBatch.X86EvaluatorAccess
 import Proofs.KzgVerifyBlobKzgProofBatch.X86FailurePath
+import Proofs.KzgVerifyBlobKzgProofBatch.X86FlipFrame
 import Proofs.KzgVerifyBlobKzgProofBatch.X86Gate
 import Proofs.KzgVerifyBlobKzgProofBatch.X86GeneratorCopy
 import Proofs.KzgVerifyBlobKzgProofBatch.X86GeneratorMul
@@ -152,6 +153,7 @@ import Proofs.KzgVerifyBlobKzgProofBatch.X86LoopPlaced
 import Proofs.KzgVerifyBlobKzgProofBatch.X86LoopState
 import Proofs.KzgVerifyBlobKzgProofBatch.X86Loops
 import Proofs.KzgVerifyBlobKzgProofBatch.X86Observations
+import Proofs.KzgVerifyBlobKzgProofBatch.X86PacketAddFrame
 import Proofs.KzgVerifyBlobKzgProofBatch.X86PacketBuild
 import Proofs.KzgVerifyBlobKzgProofBatch.X86PacketCopy
 import Proofs.KzgVerifyBlobKzgProofBatch.X86PacketCountOps
@@ -160,10 +162,13 @@ import Proofs.KzgVerifyBlobKzgProofBatch.X86PacketFlipPair
 import Proofs.KzgVerifyBlobKzgProofBatch.X86PacketFlipSite
 import Proofs.KzgVerifyBlobKzgProofBatch.X86PacketFlipStart
 import Proofs.KzgVerifyBlobKzgProofBatch.X86PacketFront
+import Proofs.KzgVerifyBlobKzgProofBatch.X86PacketGrants
 import Proofs.KzgVerifyBlobKzgProofBatch.X86PacketPad
 import Proofs.KzgVerifyBlobKzgProofBatch.X86PacketPadReplay
 import Proofs.KzgVerifyBlobKzgProofBatch.X86PacketPadSite
+import Proofs.KzgVerifyBlobKzgProofBatch.X86PacketPointPlan
 import Proofs.KzgVerifyBlobKzgProofBatch.X86PacketPoints
+import Proofs.KzgVerifyBlobKzgProofBatch.X86PacketSaved
 import Proofs.KzgVerifyBlobKzgProofBatch.X86PacketSerial
 import Proofs.KzgVerifyBlobKzgProofBatch.X86PacketSetupArgs
 import Proofs.KzgVerifyBlobKzgProofBatch.X86PacketSetupCall
@@ -1281,7 +1286,20 @@ run_cmd do
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.PacketCount.Setup.effect,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.PacketCount.Setup.frameState,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.PacketCount.Access.setup,
-    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.PacketCount.saved]
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.PacketCount.saved,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Flip.Run.returned,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Flip.Enter.frameState,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.PointFront.Front.packetStack,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.PointFront.Front.packetEffect,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.PointFront.AddAt.packet,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.PointFront.SumRun.packet,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.PacketFront.Access.front,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.PacketFront.Front.registers,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.PacketFront.Front.flipStack,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.PacketFront.Front.effect,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.PacketPoints.AccessPlan.setup,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.PacketPoints.Run.frameState,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.PacketSetup.held]
   let allowed := #[``propext, ``Classical.choice, ``Quot.sound]
   for name in names do
     let axioms ← collectAxioms name
