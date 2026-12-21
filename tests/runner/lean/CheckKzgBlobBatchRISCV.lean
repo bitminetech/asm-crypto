@@ -38,6 +38,7 @@ import Proofs.KzgVerifyBlobKzgProofBatch.RISCVCursor
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVDecision
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVDecisionJourney
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVDecisionPlan
+import Proofs.KzgVerifyBlobKzgProofBatch.RISCVDecodeFlow
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVDecodeRegisters
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVDecoder
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVDecoderAccess
@@ -301,6 +302,7 @@ import Proofs.KzgVerifyBlobKzgProofBatch.RISCVValidationAccess
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVValidationCosts
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVValidationEffect
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVValidationExit
+import Proofs.KzgVerifyBlobKzgProofBatch.RISCVValidationFlow
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVValidationJourney
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVValidationLimit
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVValidationPair
@@ -1350,7 +1352,10 @@ run_cmd do
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Native.Memory.rights,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Native.screen,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Native.Flow.append,
-    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Native.Flow.wrapper]
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Native.Flow.wrapper,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Native.Flow.walk,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Native.parse,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Native.validate]
   let allowed := #[``propext, ``Classical.choice, ``Quot.sound]
   for name in names do
     let axioms ← collectAxioms name

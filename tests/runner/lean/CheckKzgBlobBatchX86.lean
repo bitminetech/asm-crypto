@@ -38,6 +38,7 @@ import Proofs.KzgVerifyBlobKzgProofBatch.X86Cursor
 import Proofs.KzgVerifyBlobKzgProofBatch.X86Decision
 import Proofs.KzgVerifyBlobKzgProofBatch.X86DecisionJourney
 import Proofs.KzgVerifyBlobKzgProofBatch.X86DecisionPlan
+import Proofs.KzgVerifyBlobKzgProofBatch.X86DecodeFlow
 import Proofs.KzgVerifyBlobKzgProofBatch.X86DecodeRegisters
 import Proofs.KzgVerifyBlobKzgProofBatch.X86Decoder
 import Proofs.KzgVerifyBlobKzgProofBatch.X86DecoderAccess
@@ -299,6 +300,7 @@ import Proofs.KzgVerifyBlobKzgProofBatch.X86ValidationAccess
 import Proofs.KzgVerifyBlobKzgProofBatch.X86ValidationCosts
 import Proofs.KzgVerifyBlobKzgProofBatch.X86ValidationEffect
 import Proofs.KzgVerifyBlobKzgProofBatch.X86ValidationExit
+import Proofs.KzgVerifyBlobKzgProofBatch.X86ValidationFlow
 import Proofs.KzgVerifyBlobKzgProofBatch.X86ValidationJourney
 import Proofs.KzgVerifyBlobKzgProofBatch.X86ValidationLimit
 import Proofs.KzgVerifyBlobKzgProofBatch.X86ValidationPair
@@ -1342,7 +1344,12 @@ run_cmd do
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Native.Memory.rights,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Native.screen,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Native.Flow.append,
-    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Native.Flow.wrapper]
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Native.Flow.wrapper,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Native.basic,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Native.point,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Native.Flow.linked,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Native.parse,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Native.validate]
   let allowed := #[``propext, ``Classical.choice, ``Quot.sound]
   for name in names do
     let axioms ← collectAxioms name
