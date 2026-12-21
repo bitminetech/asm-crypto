@@ -22,9 +22,9 @@ variable {c : Context} {l : Layout} {v : Input} {u w s t z : State} {i j : Nat}
 
 
 
-theorem beginLoop (h : Clear.Empty c l v u ys s) :
+theorem beginLoop (map : Mapped u.mem s.mem) (h : Clear.Empty c l v u ys s) :
     Cursor c l v u ys 0 (move .init s) ∧ At c .test (move .init s) := by
-  have fr : Stage c l v u ys 0 s := ⟨h.toParsed,h.image,h.base,h.roots,h.values⟩
+  have fr : Stage c l v u ys 0 s := ⟨h.toParsed,map,h.image,h.base,h.roots,h.values⟩
   have eq : Stable s (move .init s) ∧ (move .init s).readReg64 .x26 = 0 ∧
       (move .init s).pc = s.pc + 4#64 := by
     simp (config := {decide := true}) [Stable,bank,move,code,runDecoded,execInstWithSvc,

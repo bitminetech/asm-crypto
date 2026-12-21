@@ -30,8 +30,10 @@ theorem Cursor.copied (h : Cursor c l v u ys i s) (lt : i < v.indices.length)
     exact Transfer.moved (n := 256) (fits room lt ok) s.mem
   have frame := Write.frame write room lt ok
   have keep := copy.keep
-  refine ⟨⟨h.toParsed.advance keep frame (by decide),?_,?_,
+  refine ⟨⟨h.toParsed.advance keep frame (by decide),?_,?_,?_,
       frame.roots room (by decide) h.roots,?_⟩,?_,copy.pc⟩
+  · rw [copy.data]
+    exact h.mapped.copy _ _ _
   · exact Blocks.keep copy.path h.image
   · exact copy.index.2.trans h.base
   · exact Crypto.Kzg.RecoverCellsAndKzgProofs.Scatter.step room lt h.count h.data h.values write

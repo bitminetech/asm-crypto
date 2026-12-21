@@ -46,11 +46,13 @@ theorem Invalid.reject (h : Invalid c l v u s) (exit : Exit c u s) :
 structure Plan (c : Context) (l : Layout) (v : Input) (u : State) : Prop where
   check : Entrance.Ascending.Plan c l v u
   rows : ∀ s, Ordered c l v u s → Access c l v u s
-  leave : ∀ s, Invalid c l v u s → ExitTrace.Readable s
+  leave : ∀ {s t init j}, Ordered c l v u t → Segment c l v u t init j none s →
+    Invalid c l v u s → ExitTrace.Readable s
 
-theorem Plan.exit (p : Plan c l v u) (h : Invalid c l v u s) (slots : Slots u s) :
+theorem Plan.exit (p : Plan c l v u) (h : Invalid c l v u s) (slots : Slots u s)
+    {init j} (start : Ordered c l v u t) (seg : Segment c l v u t init j none s) :
     Exit c u s := by
-  exact ⟨h.pc,h.bindings.sp,slots,h.image,h.live,p.leave s h⟩
+  exact ⟨h.pc,h.bindings.sp,slots,h.image,h.live,p.leave start seg h⟩
 
 structure Validated (c : Context) (l : Layout) (v : Input) (u : State) (ys : List CosetEvals)
     (s : State) : Prop extends Completed c l v u ys s where

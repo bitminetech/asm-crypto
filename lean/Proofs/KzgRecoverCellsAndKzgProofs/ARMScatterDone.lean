@@ -30,7 +30,8 @@ theorem End.filled (h : End c l v u ys s) :
 attribute [local irreducible] move
 
 theorem Permit.paired (p : Permit c l v u ys) (q : Permit c l v w ys)
-    (sp : u.sp = w.sp) (h : Clear.Empty c l v u ys s) (g : Clear.Empty c l v w ys t) :
+    (sp : u.sp = w.sp) (mu : Mapped u.mem s.mem) (mw : Mapped w.mem t.mem)
+    (h : Clear.Empty c l v u ys s) (g : Clear.Empty c l v w ys t) :
     ∃ xs m k, History c s xs m ∧ History c t xs k ∧ End c l v u ys m ∧ End c l v w ys k ∧
       xs.length ≤ 2073 * v.indices.length + 12 := by
   have r := blockPath .init s h.pc h.image (p.init _ h)
@@ -38,7 +39,7 @@ theorem Permit.paired (p : Permit c l v u ys) (q : Permit c l v w ys)
   have eq := start_trace s t (h.pc.trans g.pc.symm) (h.toHeld.stackEq g.toHeld sp)
   rw [← eq] at d
   obtain ⟨xs,m,k,one,two,x,y,n⟩ := Scatter.paired p q sp (Nat.zero_le _)
-    (s := move .init s) (t := move .init t) (beginLoop h) (beginLoop g)
+    (s := move .init s) (t := move .init t) (beginLoop mu h) (beginLoop mw g)
   refine ⟨_,_,_,one.prepend r,two.prepend d,x,y,?_⟩
   rw [List.length_append]
   have small := lengths .init s

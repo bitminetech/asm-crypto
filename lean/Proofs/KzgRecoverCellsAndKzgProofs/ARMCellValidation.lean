@@ -77,8 +77,8 @@ theorem Plan.paired (a : Plan c l v u) (b : Plan c l v w)
   | none =>
     have bad := failure left.run
     have bad' := failure right.run
-    have one := a.exit bad slots
-    have two := b.exit bad' other
+    have one := a.exit bad slots h left
+    have two := b.exit bad' other g right
     have path := two.path
     rw [← one.trace two sp link] at path
     exact ⟨.rows xs init j (returnLog z),none,_,_,

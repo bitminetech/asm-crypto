@@ -45,6 +45,10 @@ import Proofs.KzgRecoverCellsAndKzgProofs.RISCVZeroDone
 import Proofs.KzgRecoverCellsAndKzgProofs.ARMScatterDone
 import Proofs.KzgRecoverCellsAndKzgProofs.X86ScatterDone
 import Proofs.KzgRecoverCellsAndKzgProofs.RISCVScatterDone
+import Proofs.KzgRecoverCellsAndKzgProofs.ARMScatterPlan
+import Proofs.KzgRecoverCellsAndKzgProofs.X86ScatterPlan
+import Proofs.KzgRecoverCellsAndKzgProofs.RISCVScatterPlan
+import Proofs.KzgRecoverCellsAndKzgProofs.GapMemory
 import Lean.Util.CollectAxioms
 
 -- Supporting theorems for both wrappers. Only the completed baseline can issue an equal receipt.
@@ -5561,3 +5565,58 @@ run_cmd checkNames #[
     ``Crypto.Kzg.RecoverCellsAndKzgProofs.X86_64.Entrance.Scatter.blockPath,
     ``Crypto.Kzg.RecoverCellsAndKzgProofs.X86_64.Entrance.Scatter.History.prepend,
     ``Crypto.Kzg.RecoverCellsAndKzgProofs.X86_64.Entrance.Scatter.walk]
+
+run_cmd checkNames #[
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.ARM64.Entrance.Mapped.word,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.ARM64.Entrance.Mapped.copy,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.ARM64.Entrance.Scatter.Run.tables,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.ARM64.Entrance.Scatter.Run.rejected,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.ARM64.Entrance.Scatter.Plan.paired,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.ARM64.Entrance.Scatter.End.ptr,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.ARM64.Entrance.Scatter.End.loaded,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.ARM64.Entrance.Scatter.End.extension,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.ARM64.Entrance.Scatter.Route.tables,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.ARM64.Entrance.Scatter.Access.paired,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.ARM64.Entrance.Scatter.Extended.tables,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.ARM64.Entrance.Scatter.End.paired,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.ARM64.Entrance.Scatter.Extended.paired,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.Arena.permuted_eq,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.Arena.VectorAt.keep,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.Arena.Impact.vector,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.Arena.Impact.reduced,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.Arena.reversed,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.Gap.empty,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.Gap.write,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.Gap.Stores.before,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.Gap.Stores.add,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.Gap.store,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.Gap.first,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.Gap.last,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.Gap.test,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.Gap.found,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.Gap.skip,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.Gap.unchanged,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.Gap.append,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.Gap.room,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.RISCV64.Entrance.Scatter.Run.tables,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.RISCV64.Entrance.Scatter.Run.rejected,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.RISCV64.Entrance.Scatter.Plan.paired,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.RISCV64.Entrance.Scatter.End.ptr,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.RISCV64.Entrance.Scatter.End.loaded,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.RISCV64.Entrance.Scatter.End.extension,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.RISCV64.Entrance.Scatter.Route.tables,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.RISCV64.Entrance.Scatter.Access.paired,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.RISCV64.Entrance.Scatter.Extended.tables,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.RISCV64.Entrance.Scatter.End.paired,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.RISCV64.Entrance.Scatter.Extended.paired,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.X86_64.Entrance.Scatter.Run.tables,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.X86_64.Entrance.Scatter.Run.rejected,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.X86_64.Entrance.Scatter.Plan.paired,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.X86_64.Entrance.Scatter.End.ptr,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.X86_64.Entrance.Scatter.End.loaded,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.X86_64.Entrance.Scatter.End.extension,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.X86_64.Entrance.Scatter.Route.tables,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.X86_64.Entrance.Scatter.Access.paired,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.X86_64.Entrance.Scatter.Extended.tables,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.X86_64.Entrance.Scatter.End.paired,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.X86_64.Entrance.Scatter.Extended.paired]

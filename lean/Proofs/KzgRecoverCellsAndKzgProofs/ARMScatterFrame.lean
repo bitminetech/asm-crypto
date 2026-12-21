@@ -1,3 +1,4 @@
+import Proofs.KzgRecoverCellsAndKzgProofs.ARMPermissions
 import Proofs.KzgRecoverCellsAndKzgProofs.ARMScatterArgs
 
 set_option autoImplicit false
@@ -22,6 +23,7 @@ variable {c : Context} {l : Layout} {v : Input} {u w s t z : State} {i j : Nat}
 
 structure Stage (c : Context) (l : Layout) (v : Input) (u : State) (ys : List CosetEvals)
     (i : Nat) (s : State) : Prop extends Parsed l v u ys s where
+  mapped : Mapped u.mem s.mem
   image : Installed c s
   base : s.readReg64 .x28 = (area l v .extended).base
   roots : Arena.Roots l v s.mem
@@ -44,7 +46,7 @@ theorem Stage.same (h : Stage c l v u ys i s) (e : Stable s t) : Stage c l v u y
   have f : Impact l v (stack u) .extended s.mem t.mem :=
     ⟨fun q _ _ _ => by rw [m]⟩
   exact ⟨h.toParsed.move (Transform.update h.toHeld eq n (live.trans h.live) f) f (by decide),
-    Blocks.sameImage h.image m,d.trans h.base,by rw [m]; exact h.roots,by rw [m]; exact h.values⟩
+    by rw [m]; exact h.mapped,Blocks.sameImage h.image m,d.trans h.base,by rw [m]; exact h.roots,by rw [m]; exact h.values⟩
 
 theorem Cursor.same (h : Cursor c l v u ys i s) (e : Stable s t) (k : t.readReg64 .x26 = s.readReg64 .x26) :
     Cursor c l v u ys i t :=
