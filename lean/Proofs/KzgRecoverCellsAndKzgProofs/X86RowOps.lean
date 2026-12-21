@@ -1,0 +1,76 @@
+import Proofs.KzgRecoverCellsAndKzgProofs.X86OrderGate
+import Proofs.KzgRecoverCellsAndKzgProofs.X86ParseSite
+import Proofs.KzgRecoverCellsAndKzgProofs.CellValues
+
+set_option autoImplicit false
+set_option maxRecDepth 64000
+set_option maxHeartbeats 48000000
+namespace Crypto.Kzg.RecoverCellsAndKzgProofs.X86_64.Entrance.Rows
+
+open Crypto.Kzg.BatchImages.CellRoutine.X86_64
+open Crypto.Baseline (Address Authority)
+open X86
+open Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Block (family replay_sequence checkSequence)
+open Crypto.X86_64.FieldReplay (loaded)
+open Crypto.X86_64.Linked (LinkedReplay CodeAuthority)
+open Crypto.Kzg.CellChallenge.X86_64 (eventsFor)
+open Crypto.HMACSHA256.X86_64 (rangeEvents)
+
+
+open Crypto.ChaCha20.X86_64 (execute fromReg)
+open Crypto.Poly1305.X86_64 (loadWord)
+open Blocks (Context Installed Path)
+
+inductive Block where
+  | init | test | args | result | back
+
+def offset : Block → Nat
+  | .init => 173
+  | .test => 182
+  | .args => 193
+  | .result => 218
+  | .back => 226
+
+def code : Block → List Instr
+  | .init => [⟨.mov .q (.mem (fromReg .rsp 8)) (.imm 0),9⟩]
+  | .test => [loadWord .rax .rsp 8 5,⟨.bin .cmp .q (.reg .rax) (.mem (fromReg .rsp 0)),4⟩,
+    ⟨.jcc .ae 41,2⟩]
+  | .args => [⟨.shift .shl .q (.reg .rax) (.imm8 11),4⟩,
+    ⟨.lea .q .rdx {base := some .r13,index := some .rax},5⟩,
+    ⟨.lea .q .rdi {base := some .r12,index := some .rax},4⟩,
+    ⟨.lea .q .rsi {ripRel := true,disp := 1227},7⟩]
+  | .result => [⟨.bin .test .d (.reg .rax) (.reg .rax),2⟩,⟨.jcc .ne 1113,6⟩]
+  | .back => [⟨.bin .add .q (.mem (fromReg .rsp 8)) (.imm 1),6⟩,⟨.jmp (.rel (-52#64)),2⟩]
+
+def call : Crypto.Kzg.BatchImages.CellRoutine.Call := ⟨213,"crypto_kzg_blob_to_poly",-14784⟩
+
+theorem member (adx : Bool) : call ∈ Calls.calls adx .recover := by
+  cases adx <;> decide +kernel
+
+def checked (adx : Bool) (k : Block) :=
+  checkSequence (Calls.bytes adx .recover) (offset k) (code k)
+
+theorem linked (adx : Bool) (k : Block) : checked adx k = true := by
+  cases k <;> cases adx
+  all_goals decide +kernel
+
+theorem log (k : Block) (s : Cpu) : eventsFor (code k) s = rangeEvents (code k) s := by
+  cases k
+  all_goals rfl
+
+def Grants (c : Context) (b : Block) (s : Cpu) :=
+  Crypto.Kzg.CellChallenge.X86_64.Ready c.auth s (code b)
+
+theorem replay {c : Context} (b : Block) (s : Cpu)
+    (pc : s.rip = c.base + BitVec.ofNat 64 (offset b))
+    (image : Installed c s) (grants : Grants c b s) :
+    Path c s (rangeEvents (code b) s) (execute (code b) s) := by
+  obtain ⟨_,path,_,events⟩ := replay_sequence (off := offset b) (ops := code b)
+    (linked c.adx b) pc c.text image grants
+  rw [events,log] at path
+  exact path
+
+#print axioms member
+#print axioms linked
+#print axioms replay
+end Crypto.Kzg.RecoverCellsAndKzgProofs.X86_64.Entrance.Rows
