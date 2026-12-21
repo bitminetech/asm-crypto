@@ -25,6 +25,7 @@ import Proofs.KzgVerifyBlobKzgProofBatch.RISCVCallerRows
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVCallerStack
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVCallerValidation
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVChallengeAccess
+import Proofs.KzgVerifyBlobKzgProofBatch.RISCVChallengeFlow
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVChallengeJourney
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVContinue
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVCopyEntry
@@ -257,6 +258,7 @@ import Proofs.KzgVerifyBlobKzgProofBatch.RISCVReturnWords
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVRowAccess
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVRowBody
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVRowEffect
+import Proofs.KzgVerifyBlobKzgProofBatch.RISCVRowFlow
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVRowGate
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVRowMiddle
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVRowPrefix
@@ -301,6 +303,7 @@ import Proofs.KzgVerifyBlobKzgProofBatch.RISCVTransferSetup
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVTurnExit
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVTurnRegisters
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVTwistPlan
+import Proofs.KzgVerifyBlobKzgProofBatch.RISCVValidateRows
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVValidated
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVValidation
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVValidationAccess
@@ -317,6 +320,7 @@ import Proofs.KzgVerifyBlobKzgProofBatch.RISCVValidationRun
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVValidationStack
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVValidationSupport
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVValidationTables
+import Proofs.KzgVerifyBlobKzgProofBatch.RISCVVisitRow
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVWeightActual
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVWeightArgs
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVWeightCall
@@ -1377,7 +1381,14 @@ run_cmd do
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Hash.Site.placement,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Hash.Run.result,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Hash.Run.bound,
-    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Hash.Site.restore]
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Hash.Site.restore,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Native.hash,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Native.prepare,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Native.ofEval,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Native.decode,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Native.Visit.follow,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Native.parseVisit,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Native.digestVisit]
   let allowed := #[``propext, ``Classical.choice, ``Quot.sound]
   for name in names do
     let axioms ← collectAxioms name

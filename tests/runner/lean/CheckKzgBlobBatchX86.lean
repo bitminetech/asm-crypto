@@ -25,6 +25,7 @@ import Proofs.KzgVerifyBlobKzgProofBatch.X86CallerRows
 import Proofs.KzgVerifyBlobKzgProofBatch.X86CallerStack
 import Proofs.KzgVerifyBlobKzgProofBatch.X86CallerValidation
 import Proofs.KzgVerifyBlobKzgProofBatch.X86ChallengeAccess
+import Proofs.KzgVerifyBlobKzgProofBatch.X86ChallengeFlow
 import Proofs.KzgVerifyBlobKzgProofBatch.X86ChallengeJourney
 import Proofs.KzgVerifyBlobKzgProofBatch.X86Continue
 import Proofs.KzgVerifyBlobKzgProofBatch.X86CopyEntry
@@ -256,6 +257,7 @@ import Proofs.KzgVerifyBlobKzgProofBatch.X86ReturnWords
 import Proofs.KzgVerifyBlobKzgProofBatch.X86RowAccess
 import Proofs.KzgVerifyBlobKzgProofBatch.X86RowBody
 import Proofs.KzgVerifyBlobKzgProofBatch.X86RowEffect
+import Proofs.KzgVerifyBlobKzgProofBatch.X86RowFlow
 import Proofs.KzgVerifyBlobKzgProofBatch.X86RowGate
 import Proofs.KzgVerifyBlobKzgProofBatch.X86RowMiddle
 import Proofs.KzgVerifyBlobKzgProofBatch.X86RowPrefix
@@ -298,6 +300,7 @@ import Proofs.KzgVerifyBlobKzgProofBatch.X86TransferSetup
 import Proofs.KzgVerifyBlobKzgProofBatch.X86TurnExit
 import Proofs.KzgVerifyBlobKzgProofBatch.X86TurnRegisters
 import Proofs.KzgVerifyBlobKzgProofBatch.X86TwistPlan
+import Proofs.KzgVerifyBlobKzgProofBatch.X86ValidateRows
 import Proofs.KzgVerifyBlobKzgProofBatch.X86Validated
 import Proofs.KzgVerifyBlobKzgProofBatch.X86Validation
 import Proofs.KzgVerifyBlobKzgProofBatch.X86ValidationAccess
@@ -1359,7 +1362,11 @@ run_cmd do
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Native.prepare,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Native.hash,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Native.evaluate,
-    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Parse.parserRights]
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Parse.parserRights,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Native.challenge,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Native.polynomial,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Native.row,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Native.validation]
   let allowed := #[``propext, ``Classical.choice, ``Quot.sound]
   for name in names do
     let axioms ← collectAxioms name

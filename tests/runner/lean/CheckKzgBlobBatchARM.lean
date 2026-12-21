@@ -25,6 +25,7 @@ import Proofs.KzgVerifyBlobKzgProofBatch.ARMCallerRows
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMCallerStack
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMCallerValidation
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMChallengeAccess
+import Proofs.KzgVerifyBlobKzgProofBatch.ARMChallengeFlow
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMChallengeJourney
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMCompact
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMContinue
@@ -259,6 +260,7 @@ import Proofs.KzgVerifyBlobKzgProofBatch.ARMReturnWords
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMRowAccess
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMRowBody
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMRowEffect
+import Proofs.KzgVerifyBlobKzgProofBatch.ARMRowFlow
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMRowGate
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMRowMiddle
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMRowPrefix
@@ -300,6 +302,7 @@ import Proofs.KzgVerifyBlobKzgProofBatch.ARMTransferSetup
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMTurnExit
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMTurnRegisters
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMTwistPlan
+import Proofs.KzgVerifyBlobKzgProofBatch.ARMValidateRows
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMValidated
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMValidation
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMValidationAccess
@@ -1354,7 +1357,12 @@ run_cmd do
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Native.prepare,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Flip.linked,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Flip.Resumed.negation,
-    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Flip.restore]
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Flip.restore,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Native.sha,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Native.hash,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Native.evaluate,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Native.row,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Native.validation]
   let allowed := #[``propext, ``Classical.choice, ``Quot.sound]
   for name in names do
     let axioms ← collectAxioms name
