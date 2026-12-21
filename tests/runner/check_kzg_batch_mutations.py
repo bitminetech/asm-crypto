@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Regression tests for the KZG image checks using private copies of built Linux runners."""
+import argparse
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 import struct
@@ -37,7 +38,7 @@ def rejects(part, run):
         raise ValueError(f"checker accepted altered image, expected {part}")
 
 
-def check(isa):
+def check(isa, stems):
     target = "linux-" + isa
     directory = images.ROOT / "build" / target
     runner = directory / "runner"
@@ -46,7 +47,8 @@ def check(isa):
     tests = 0
     with TemporaryDirectory() as tmp:
         copied = Path(tmp) / "runner"
-        for stem, (leaf, _, _) in images.ENTRIES.items():
+        for stem in stems:
+            leaf = images.ENTRIES[stem][0]
             code, info = images.inspect(runner, "linux", isa, stem, symbols)
             member = directory / "bls12381.o"
             images.provenance(member, "linux", isa, leaf, stem, code, info)
@@ -66,14 +68,19 @@ def check(isa):
             copied.write_bytes(altered(data, base + info["literal_deltas"][0] + skip, 1))
             rejects("literal at", lambda: images.inspect(copied, "linux", isa, stem, symbols))
             tests += 3
-        child = "crypto_kzg_validate_g1"
+        callee = images.ENTRIES[stems[0]][2].split()[0]
+        child = "crypto_" + callee
         copied.write_bytes(altered(data, symbols[child][0], 1))
-        rejects("kzg_validate_g1 differs from callee model",
-                lambda: images.check_callees(copied, "linux", isa, target, "runner", symbols))
+        rejects(f"{callee} differs from callee model",
+                lambda: images.check_callees(copied, "linux", isa, target, "runner", symbols, stems=stems))
     return f"{target} rejected {tests+1} altered KZG bindings"
 
 
 if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--stem", choices=tuple(images.ENTRIES))
+    args = parser.parse_args()
+    stems = (args.stem,) if args.stem else tuple(images.ENTRIES)
     with ThreadPoolExecutor(max_workers=3) as pool:
-        for result in pool.map(check, images.ISAS):
+        for result in pool.map(lambda isa: check(isa, stems), images.ISAS):
             print(result)

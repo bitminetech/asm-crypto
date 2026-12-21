@@ -63,9 +63,9 @@ def model_bytes(source, field):
     return raw
 
 
-def callee_model(name, isa, target, role):
+def callee_model(name, isa, target, role, root=ROOT):
     if name == "bls_g1_neg":
-        root = ROOT / "lean/Proofs/BlsG1Neg"
+        root = root / "lean/Proofs/BlsG1Neg"
         if isa != "x86_64":
             return b"".join(lean_arrays(root / (isa.upper() + "ActualCode.lean"), "image"))
         path = root / "X86Profiles.lean"
@@ -75,13 +75,13 @@ def callee_model(name, isa, target, role):
         return b"".join(lean_arrays(path, "commonPrefix") + [call] + lean_arrays(path, "suffix"))
     if name in ("kzg_challenge", "kzg_cell_challenge"):
         stem = "KzgCellChallenge" if name == "kzg_cell_challenge" else "KzgChallenge"
-        source = (ROOT / "lean/Models" / (stem + "Profiles.lean")).read_text()
+        source = (root / "lean/Models" / (stem + "Profiles.lean")).read_text()
         field = f'def {target.replace("-", "_")}_{role} : Linked where'
         require(source.count(field) == 1, f"missing {stem} {field}")
         source = source.split(field)[1].split("\ndef ")[0]
         return model_bytes(source, "  instructions := #[")
     stem = CALLEES[name]
-    source = (ROOT / "lean/Models" / (stem + "Image.lean")).read_text()
+    source = (root / "lean/Models" / (stem + "Image.lean")).read_text()
     if stem == "KzgCellIndices":
         source = source.split("namespace " + isa.upper() + "\n")[1].split("\nend ")[0]
         field = "instructions"
@@ -96,12 +96,12 @@ def callee_model(name, isa, target, role):
     return model_bytes(source, f"def {field} : List (Array UInt8) := [")
 
 
-def check_callees(binary, system, isa, target, role, symbols):
+def check_callees(binary, system, isa, target, role, symbols, *, root=ROOT, stems=None):
     result = {}
-    names = {n for _, _, seq in ENTRIES.values() for n in seq.split()} - {"sha256"}
+    names = {n for stem in (ENTRIES if stems is None else stems) for n in ENTRIES[stem][2].split()} - {"sha256"}
     for name in sorted(names):
         entry = symbols["crypto_" + name][0]
-        expected = callee_model(name, isa, target, role)
+        expected = callee_model(name, isa, target, role, root)
         raw = data_at(binary, system, isa, entry, len(expected))
         require(raw == expected, f"{target} {role}: {name} differs from callee model")
         result[name] = {"entry": entry, "size": len(expected), "sha256": BINDER.sha256(raw)}
@@ -127,17 +127,17 @@ def inspect(binary, system, isa, stem, symbols):
     return code, info
 
 
-def collect(profile, scratch):
+def collect(profile, scratch, *, root, build, stems):
     system, isa, variant = profile
     target = f"{system}-{isa}{variant}"
-    directory = ROOT / "build" / f"{system}-{isa}"
+    directory = build / f"{system}-{isa}"
     archive = directory / f"libasm-crypto{variant}.a"
     member = "bls12381x.o" if isa == "x86_64" and variant else "bls12381.o"
     obj = (directory / member).read_bytes()
     library = archive.read_bytes()
     require(subprocess.check_output(["llvm-ar", "p", archive, member]) == obj, f"{target}: archive member")
     symbol = "_" if system == "macos" else ""
-    exports = [symbol + name for name, _, _ in ENTRIES.values()]
+    exports = [symbol + ENTRIES[stem][0] for stem in stems]
     indices = [BINDER.archive_binding(system, library, obj, name.encode(), member) for name in exports]
     require(len(set(indices)) == 1, f"{target}: inconsistent export bindings")
     report = {"object_sha256": BINDER.sha256(obj), "archive_sha256": BINDER.sha256(library),
@@ -151,9 +151,9 @@ def collect(profile, scratch):
     for role, binary in binaries.items():
         symbols = nm(binary)
         record = {"binary_sha256": BINDER.sha256(binary.read_bytes()),
-                  "sha256_binding": sha.check_target(directory, binary, system, isa, variant, ROOT, "llvm-nm")}
-        record["callees"] = check_callees(binary, system, isa, target, role, symbols)
-        for stem in ENTRIES:
+                  "sha256_binding": sha.check_target(directory, binary, system, isa, variant, root, "llvm-nm")}
+        record["callees"] = check_callees(binary, system, isa, target, role, symbols, root=root, stems=stems)
+        for stem in stems:
             code, info = inspect(binary, system, isa, stem, symbols)
             if role == "probe":
                 info["object"] = provenance(directory / member, system, isa, ENTRIES[stem][0], stem, code, info)
@@ -202,14 +202,16 @@ def source(stem, rows):
     return "\n".join(lines + [f"end {ns}", ""])
 
 
-def check(write=False):
+def check(write=False, *, root=ROOT, build=None, stem=None):
+    stems = (stem,) if stem is not None else tuple(ENTRIES)
+    build = root / "build" if build is None else build
     profiles = [(system, isa, variant) for isa in ISAS
                 for system in (("linux",) if isa == "riscv64" else ("linux", "windows", "macos"))
                 for variant in (("",) if isa == "riscv64" else ("", "-sha"))]
     with TemporaryDirectory() as tmp, ThreadPoolExecutor(max_workers=13) as pool:
-        rows = list(pool.map(lambda profile: collect(profile, Path(tmp)), profiles))
-    for stem in ENTRIES:
-        path = ROOT / "lean/Models" / (stem + "Image.lean")
+        rows = list(pool.map(lambda profile: collect(profile, Path(tmp), root=root, build=build, stems=stems), profiles))
+    for stem in stems:
+        path = root / "lean/Models" / (stem + "Image.lean")
         model = source(stem, rows)
         if write:
             path.write_text(model)
@@ -221,4 +223,6 @@ def check(write=False):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--write-models", action="store_true")
-    print(json.dumps(check(parser.parse_args().write_models), indent=2, sort_keys=True))
+    parser.add_argument("--stem", choices=tuple(ENTRIES))
+    args = parser.parse_args()
+    print(json.dumps(check(args.write_models, stem=args.stem), indent=2, sort_keys=True))

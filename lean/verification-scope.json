@@ -34333,6 +34333,228 @@
       "crypto_kzg_verify_impl"
     ]
   },
+  "kzg_verify_blob_kzg_proof_batch_equal": {
+    "proof_id": "equal",
+    "targets": {
+      "linux-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_kzg_verify_blob_kzg_proof_batch"
+        ],
+        "statement_modules": {
+          "crypto_kzg_verify_blob_kzg_proof_batch": "lean/Proofs/KzgVerifyBlobKzgProofBatch/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_kzg_verify_blob_kzg_proof_batch": "Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.kzg_verify_blob_kzg_proof_batch.equal"
+        },
+        "stack_bytes": 4032,
+        "step_bound": "Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Journey.limit scope context (layout.buffers arg) arg.blobs.size"
+      },
+      "linux-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_kzg_verify_blob_kzg_proof_batch"
+        ],
+        "statement_modules": {
+          "crypto_kzg_verify_blob_kzg_proof_batch": "lean/Proofs/KzgVerifyBlobKzgProofBatch/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_kzg_verify_blob_kzg_proof_batch": "Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.kzg_verify_blob_kzg_proof_batch.equal"
+        },
+        "stack_bytes": 3856,
+        "step_bound": "Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Journey.limit scope context (layout.buffers arg) arg.blobs.size"
+      },
+      "linux-riscv64": {
+        "abi": "RV64GC LP64D",
+        "entries": [
+          "crypto_kzg_verify_blob_kzg_proof_batch"
+        ],
+        "statement_modules": {
+          "crypto_kzg_verify_blob_kzg_proof_batch": "lean/Proofs/KzgVerifyBlobKzgProofBatch/RISCVEqual.lean"
+        },
+        "theorems": {
+          "crypto_kzg_verify_blob_kzg_proof_batch": "Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.kzg_verify_blob_kzg_proof_batch.equal"
+        },
+        "compressed_return_fetch_suffix_hex": "0000",
+        "stack_bytes": 4064,
+        "step_bound": "Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Journey.limit scope context (layout.buffers arg) arg.blobs.size"
+      },
+      "windows-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_kzg_verify_blob_kzg_proof_batch"
+        ],
+        "statement_modules": {
+          "crypto_kzg_verify_blob_kzg_proof_batch": "lean/Proofs/KzgVerifyBlobKzgProofBatch/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_kzg_verify_blob_kzg_proof_batch": "Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.kzg_verify_blob_kzg_proof_batch.equal"
+        },
+        "stack_bytes": 4032,
+        "step_bound": "Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Journey.limit scope context (layout.buffers arg) arg.blobs.size"
+      },
+      "windows-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_kzg_verify_blob_kzg_proof_batch"
+        ],
+        "statement_modules": {
+          "crypto_kzg_verify_blob_kzg_proof_batch": "lean/Proofs/KzgVerifyBlobKzgProofBatch/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_kzg_verify_blob_kzg_proof_batch": "Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.kzg_verify_blob_kzg_proof_batch.equal"
+        },
+        "stack_bytes": 3856,
+        "step_bound": "Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Journey.limit scope context (layout.buffers arg) arg.blobs.size"
+      },
+      "macos-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_kzg_verify_blob_kzg_proof_batch"
+        ],
+        "statement_modules": {
+          "crypto_kzg_verify_blob_kzg_proof_batch": "lean/Proofs/KzgVerifyBlobKzgProofBatch/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_kzg_verify_blob_kzg_proof_batch": "Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.kzg_verify_blob_kzg_proof_batch.equal"
+        },
+        "stack_bytes": 4032,
+        "step_bound": "Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Journey.limit scope context (layout.buffers arg) arg.blobs.size"
+      },
+      "macos-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_kzg_verify_blob_kzg_proof_batch"
+        ],
+        "statement_modules": {
+          "crypto_kzg_verify_blob_kzg_proof_batch": "lean/Proofs/KzgVerifyBlobKzgProofBatch/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_kzg_verify_blob_kzg_proof_batch": "Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.kzg_verify_blob_kzg_proof_batch.equal"
+        },
+        "stack_bytes": 3856,
+        "step_bound": "Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Journey.limit scope context (layout.buffers arg) arg.blobs.size"
+      },
+      "linux-arm64-sha": {
+        "abi": "AAPCS64 accelerated",
+        "entries": [
+          "crypto_kzg_verify_blob_kzg_proof_batch"
+        ],
+        "statement_modules": {
+          "crypto_kzg_verify_blob_kzg_proof_batch": "lean/Proofs/KzgVerifyBlobKzgProofBatch/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_kzg_verify_blob_kzg_proof_batch": "Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.kzg_verify_blob_kzg_proof_batch.equal"
+        },
+        "stack_bytes": 4032,
+        "step_bound": "Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Journey.limit scope context (layout.buffers arg) arg.blobs.size"
+      },
+      "linux-x86_64-sha": {
+        "abi": "System V AMD64 accelerated",
+        "entries": [
+          "crypto_kzg_verify_blob_kzg_proof_batch"
+        ],
+        "statement_modules": {
+          "crypto_kzg_verify_blob_kzg_proof_batch": "lean/Proofs/KzgVerifyBlobKzgProofBatch/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_kzg_verify_blob_kzg_proof_batch": "Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.ADX.kzg_verify_blob_kzg_proof_batch.equal"
+        },
+        "stack_bytes": 3856,
+        "step_bound": "Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Journey.limit scope context (layout.buffers arg) arg.blobs.size"
+      },
+      "windows-arm64-sha": {
+        "abi": "AAPCS64 accelerated",
+        "entries": [
+          "crypto_kzg_verify_blob_kzg_proof_batch"
+        ],
+        "statement_modules": {
+          "crypto_kzg_verify_blob_kzg_proof_batch": "lean/Proofs/KzgVerifyBlobKzgProofBatch/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_kzg_verify_blob_kzg_proof_batch": "Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.kzg_verify_blob_kzg_proof_batch.equal"
+        },
+        "stack_bytes": 4032,
+        "step_bound": "Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Journey.limit scope context (layout.buffers arg) arg.blobs.size"
+      },
+      "windows-x86_64-sha": {
+        "abi": "System V AMD64 accelerated",
+        "entries": [
+          "crypto_kzg_verify_blob_kzg_proof_batch"
+        ],
+        "statement_modules": {
+          "crypto_kzg_verify_blob_kzg_proof_batch": "lean/Proofs/KzgVerifyBlobKzgProofBatch/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_kzg_verify_blob_kzg_proof_batch": "Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.ADX.kzg_verify_blob_kzg_proof_batch.equal"
+        },
+        "stack_bytes": 3856,
+        "step_bound": "Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Journey.limit scope context (layout.buffers arg) arg.blobs.size"
+      },
+      "macos-arm64-sha": {
+        "abi": "AAPCS64 accelerated",
+        "entries": [
+          "crypto_kzg_verify_blob_kzg_proof_batch"
+        ],
+        "statement_modules": {
+          "crypto_kzg_verify_blob_kzg_proof_batch": "lean/Proofs/KzgVerifyBlobKzgProofBatch/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_kzg_verify_blob_kzg_proof_batch": "Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.kzg_verify_blob_kzg_proof_batch.equal"
+        },
+        "stack_bytes": 4032,
+        "step_bound": "Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Journey.limit scope context (layout.buffers arg) arg.blobs.size"
+      },
+      "macos-x86_64-sha": {
+        "abi": "System V AMD64 accelerated",
+        "entries": [
+          "crypto_kzg_verify_blob_kzg_proof_batch"
+        ],
+        "statement_modules": {
+          "crypto_kzg_verify_blob_kzg_proof_batch": "lean/Proofs/KzgVerifyBlobKzgProofBatch/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_kzg_verify_blob_kzg_proof_batch": "Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.ADX.kzg_verify_blob_kzg_proof_batch.equal"
+        },
+        "stack_bytes": 3856,
+        "step_bound": "Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Journey.limit scope context (layout.buffers arg) arg.blobs.size"
+      }
+    },
+    "expected_statement": "tests/runner/lean/ExpectedKzgVerifyBlobKzgProofBatchStandard.lean",
+    "reference": {
+      "adapter": "lean/Reference/KzgVerifyBlobKzgProofBatch.lean",
+      "upstream_entry": "EthLib.Cryptography.Kzg.verifyBlobKzgProofBatch",
+      "upstream_file": "EthLib/Cryptography/Kzg/Core.lean",
+      "ethlib_commit": "784bccaf1632af158cbe8fd7c056137cfd6c47b8"
+    },
+    "architecture_standard": {
+      "commit": "0db3e07f58a9ba89c5b6a46925b179de265ee7e8",
+      "sections": [
+        6,
+        8,
+        10
+      ]
+    },
+    "runtime_binding": "The external caller supplies setup from trusted_setup_of_bytes, three valid lists with independently established extents, an accurate scratch capacity header and a separate verdict word. The loader supplies the linked wrapper, all 21 call sites, the SHA profile, callee code, constants and the RISC-V fetch suffix. The caller grants aligned shared input regions and exclusive scratch, output and nested stack space, with placement and access rights at reachable call sites. The runtime supplies ISA features, compatible scheduling, protected memory and the observation cost profile. Setup, lists, capacity, layout, stack and return addresses are public. Previous scratch payload, verdict, unused registers and uninitialised stack bytes may vary.",
+    "callees": [
+      "crypto_kzg_validate_g1",
+      "crypto_kzg_blob_to_poly",
+      "crypto_kzg_challenge",
+      "crypto_kzg_evaluate",
+      "crypto_kzg_fr_to_bytes",
+      "crypto_sha256",
+      "crypto_kzg_fr_from_digest",
+      "crypto_kzg_fr_mul",
+      "crypto_kzg_g1_lincomb",
+      "crypto_kzg_fr_neg",
+      "crypto_kzg_fr_canonical",
+      "crypto_bls_g1_mul",
+      "crypto_bls_g1_add",
+      "crypto_bls_g2_neg",
+      "crypto_bls_pairing_check"
+    ],
+    "image": "lean/Models/KzgVerifyBlobKzgProofBatchImage.lean"
+  },
   "kzg_verify_kzg_proof_equal": {
     "proof_id": "equal",
     "targets": {
