@@ -43,6 +43,7 @@ structure Restore (c : Context) (u s : State) : Prop where
 
 structure SuccessPlan (j : Delivery bindingImage h outer) (rom : Rom) (a : Values) : Prop where
   packet : PacketPlan j rom a
+  inputs : ∀ i, j.Held (l.source i)
   restore : ∀ {events m}, Verdict j rom a events m → Restore c u m.cpu
 
 inductive Success (j : Delivery bindingImage h outer) (rom : Rom) (a : Values) :

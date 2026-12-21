@@ -29,13 +29,15 @@ structure Plan (c : Context) (l : Layout) (v : Input) (z s : Cpu) : Prop where
   start : Resources c l v (stack z).body s
   call : ∀ {xs t}, Run c l v (stack z).body s xs t →
     ∃ child : Call (CellRoutine.target Finish.site c.base),
-      Check c l v z t child ∧ Nonempty child.Environment
+      Check c l v z t child ∧
+      (∀ i q, (l.source i).Contains q → child.sc.protected q) ∧ Nonempty child.Environment
 
 inductive Complete (c : Context) (l : Layout) (v : Input) (z s : Cpu) :
     Events → Cpu → Prop where
   | mk {xs ys t u} {child : Call (CellRoutine.target Finish.site c.base)}
       (packet : Run c l v (stack z).body s xs t)
-      (args : Check c l v z t child) (env : child.Environment)
+      (args : Check c l v z t child)
+      (covered : ∀ i q, (l.source i).Contains q → child.sc.protected q) (env : child.Environment)
       (execute : child.Run env ys u) (result : child.Result u)
       (allowed : Allowed child.sc ys)
       (bound : ys.length ≤ instructionBound 2) :
@@ -46,7 +48,7 @@ variable {final : Cpu}
 theorem Complete.bound (r : Complete c l v z s log final) :
     log.length ≤ cost c + 4 + instructionBound 2 := by
   cases r with
-  | mk packet args _ _ _ _ bound =>
+  | mk packet args _ _ _ _ _ bound =>
     rw [List.length_append,List.length_append]
     exact Nat.add_le_add (Nat.add_le_add packet.bound (args.here.paired args.here).2) bound
 
@@ -54,7 +56,7 @@ theorem Complete.answer (r : Complete c l v z s log final)
     (ok : Values.Valid v cs es ps a) (data : Inputs l v a z s) :
     final.rip = c.base + 2322#64 ∧ Finish.Answer l v final := by
   cases r with
-  | mk packet args _ _ result _ _ =>
+  | mk packet args _ _ _ result _ _ =>
     exact (args.call (packet.packet data.room data.points data.stored)).answer ok result
 
 theorem Plan.paired (h : Plan c l v z s) (g : Plan c l v y t)
@@ -64,16 +66,16 @@ theorem Plan.paired (h : Plan c l v z s) (g : Plan c l v y t)
   have start : Resources c l v (stack z).body t := by rw [same];exact g.start
   obtain ⟨xs,b,d,f,k⟩ := h.start.pair start
   rw [same] at k
-  obtain ⟨i,first,⟨left⟩⟩ := h.call f
-  obtain ⟨j,other,⟨right⟩⟩ := g.call k
+  obtain ⟨i,first,firstScope,⟨left⟩⟩ := h.call f
+  obtain ⟨j,other,otherScope,⟨right⟩⟩ := g.call k
   have input := f.packet one.room one.points one.stored
   have input' := k.packet two.room two.points two.stored
   obtain ⟨u,w,ys,bound,r,q,m,n,e,a,_⟩ := first.paired other same valid input input' left right
   have here : Here c .check l v (stack z).body d := by rw [same];exact other.here
   have eq := (first.here.paired here).1
-  refine ⟨_,u,w,.mk f first left r m e bound,?_⟩
+  refine ⟨_,u,w,.mk f first firstScope left r m e bound,?_⟩
   rw [eq]
-  exact .mk k other right q n a bound
+  exact .mk k other otherScope right q n a bound
 
 #print axioms Complete.bound
 #print axioms Complete.answer
