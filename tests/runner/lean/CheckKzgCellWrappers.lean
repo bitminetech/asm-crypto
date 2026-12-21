@@ -72,6 +72,10 @@ import Proofs.KzgRecoverCellsAndKzgProofs.RISCVOuterPlan
 import Proofs.KzgRecoverCellsAndKzgProofs.ARMStridePlan
 import Proofs.KzgRecoverCellsAndKzgProofs.X86StridePlan
 import Proofs.KzgRecoverCellsAndKzgProofs.RISCVStridePlan
+import Proofs.KzgRecoverCellsAndKzgProofs.ARMDuplicatePlan
+import Proofs.KzgRecoverCellsAndKzgProofs.X86DuplicatePlan
+import Proofs.KzgRecoverCellsAndKzgProofs.RISCVDuplicatePlan
+import Proofs.KzgRecoverCellsAndKzgProofs.Transforms
 import Lean.Util.CollectAxioms
 
 -- Supporting theorems for both wrappers. Only the completed baseline can issue an equal receipt.
@@ -6416,3 +6420,60 @@ run_cmd checkNames #[
     ``Crypto.Kzg.RecoverCellsAndKzgProofs.X86_64.Entrance.Stride.enter,
     ``Crypto.Kzg.RecoverCellsAndKzgProofs.X86_64.Entrance.Stride.empty,
     ``Crypto.Kzg.RecoverCellsAndKzgProofs.X86_64.Entrance.Stride.paired]
+
+run_cmd checkNames #[
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.ARM64.Entrance.Duplicate.setup_effect,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.ARM64.Entrance.Duplicate.setup_trace,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.ARM64.Entrance.Duplicate.Core.sp,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.ARM64.Entrance.Duplicate.Core.work,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.ARM64.Entrance.Duplicate.Core.update,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.ARM64.Entrance.Duplicate.beginForward,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.ARM64.Entrance.Duplicate.Before.finish,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.ARM64.Entrance.Duplicate.linked,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.ARM64.Entrance.Duplicate.replay,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.ARM64.Entrance.Duplicate.Reach.complete,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.ARM64.Entrance.Duplicate.Reach.rejected,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.ARM64.Entrance.Duplicate.Plan.paired,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.ARM64.Entrance.Duplicate.Run.bound,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.ARM64.Entrance.Duplicate.Before.run,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.ARM64.Entrance.Duplicate.Before.prepare,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.ARM64.Entrance.Duplicate.Before.paired,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.Short.buffers,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.Short.coeffBlock_eq,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.Short.Both.keep,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.Short.duplicate,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.RISCV64.Entrance.Duplicate.setup_effect,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.RISCV64.Entrance.Duplicate.setup_trace,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.RISCV64.Entrance.Duplicate.Core.sp,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.RISCV64.Entrance.Duplicate.Core.work,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.RISCV64.Entrance.Duplicate.Core.update,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.RISCV64.Entrance.Duplicate.beginForward,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.RISCV64.Entrance.Duplicate.Before.finish,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.RISCV64.Entrance.Duplicate.linked,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.RISCV64.Entrance.Duplicate.replay,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.RISCV64.Entrance.Duplicate.Reach.complete,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.RISCV64.Entrance.Duplicate.Reach.rejected,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.RISCV64.Entrance.Duplicate.Plan.paired,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.RISCV64.Entrance.Duplicate.Run.bound,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.RISCV64.Entrance.Duplicate.Before.run,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.RISCV64.Entrance.Duplicate.Before.prepare,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.RISCV64.Entrance.Duplicate.Before.paired,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.Transforms.computed,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.Transforms.Matches.answer_eq,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.Transforms.Matches.transform,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.X86_64.Entrance.Duplicate.setup_effect,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.X86_64.Entrance.Duplicate.setup_trace,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.X86_64.Entrance.Duplicate.Core.sp,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.X86_64.Entrance.Duplicate.Core.work,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.X86_64.Entrance.Duplicate.Core.update,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.X86_64.Entrance.Duplicate.beginForward,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.X86_64.Entrance.Duplicate.Before.finish,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.X86_64.Entrance.Duplicate.linked,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.X86_64.Entrance.Duplicate.replay,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.X86_64.Entrance.Duplicate.Reach.complete,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.X86_64.Entrance.Duplicate.Reach.rejected,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.X86_64.Entrance.Duplicate.Plan.paired,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.X86_64.Entrance.Duplicate.Run.bound,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.X86_64.Entrance.Duplicate.Before.run,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.X86_64.Entrance.Duplicate.Before.prepare,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.X86_64.Entrance.Duplicate.Before.paired]
