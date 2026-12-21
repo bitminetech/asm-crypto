@@ -1,4 +1,8 @@
 import Proofs.KzgVerifyBlobKzgProofBatchEqual
+import Proofs.KzgVerifyBlobKzgProofBatch.ARMPrefix
+import Proofs.KzgVerifyBlobKzgProofBatch.RISCVPrefix
+import Proofs.KzgVerifyBlobKzgProofBatch.X86Prefix
+import Proofs.KzgVerifyBlobKzgProofBatch.Examples
 import Lean.Util.CollectAxioms
 import Proofs.KzgVerifyBlobKzgProofBatch.SailClaimAudit
 
@@ -19,6 +23,15 @@ run_cmd do
       throwError "Forbidden axioms in {name}: {forbidden}"
     logInfo m!"AXIOMS PASS {name}: {toString axioms.toList}"
   Crypto.Kzg.VerifyBlobKzgProofBatch.SailClaimAudit.check ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.kzg_verify_blob_kzg_proof_batch.equal
+  for name in #[``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Native.Prefix.call,
+      ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Native.Prefix.call,
+      ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Native.Prefix.call,
+      ``Crypto.Kzg.VerifyBlobKzgProofBatch.Examples.witnesses,
+      ``Crypto.Kzg.VerifyBlobKzgProofBatch.Examples.grants] do
+    let axioms ← collectAxioms name
+    unless axioms.all allowed.contains do
+      throwError "Forbidden axioms in {name}: {toString axioms.toList}"
+    logInfo m!"ENTRY PASS {name}: {toString axioms.toList}"
   for name in #[``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Native.Call.realize,
       ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Native.Scheduled.preservesFPCR] do
     let axioms ← collectAxioms name

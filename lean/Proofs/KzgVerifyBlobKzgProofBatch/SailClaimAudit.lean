@@ -6,6 +6,7 @@ set_option maxRecDepth 64000
 set_option maxHeartbeats 6000000
 namespace Crypto.Kzg.VerifyBlobKzgProofBatch.SailClaimAudit
 open Lean Meta Elab Command
+open private Crypto.SailClaimAudit.scalarScheduleChecked from Proofs.SailClaimAudit
 open private Crypto.Kzg.VerifyBlobKzgProof.SailClaimAudit.hashChecked from Proofs.KzgVerifyBlobKzgProof.SailClaimAudit
 
 private def baseName := `Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Native
@@ -76,6 +77,7 @@ def composed : MetaM Bool := do
   unless ← Crypto.Kzg.VerifyImpl.SailClaimAudit.composed do return false
   unless ← Crypto.SailClaimAudit.kzgExecutionChecked do return false
   unless ← Crypto.Kzg.VerifyBlobKzgProof.SailClaimAudit.hashChecked do return false
+  unless ← Crypto.SailClaimAudit.scalarScheduleChecked combine do return false
   unless ← calls do return false
   let .inductInfo info ← getConstInfo verification | return false
   let [wrapper,call,join] := info.ctors | return false
