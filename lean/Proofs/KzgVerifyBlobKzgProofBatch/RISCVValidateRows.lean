@@ -28,7 +28,7 @@ variable {child : Extension ctx} {env other : Ambient ctx.parent} {tick : Nat}
     {m n : Machine} {x y : CPU} {r : PointRow} {k : Addr} {b : Bytes48}
 
 def PlacementAt (ctx : Context) (r : PointRow) (k : Addr) : Prop :=
-  ∀ {s x m}, Validate.Start r ctx.profile ctx.base s → s.reg 2 = k →
+  ∀ {s b x m}, Validate.Decoder r ctx.profile ctx.base k b s →
     Live ctx.parent m (entry ctx r s) x → Site ctx x
 
 structure Decoded (ctx : Context) (child : Extension ctx) (env : Ambient ctx.parent)
@@ -50,7 +50,7 @@ theorem decode (accept : Contains child (Decoder ctx)) (placement : PlacementAt 
   obtain ⟨_,_,one⟩ := land (child := child) g l.start env tick first
   obtain ⟨_,_,two⟩ := land (child := child) j p.start other tick second
   obtain ⟨es,d,u,z,f,q,o,_,left,right⟩ := one.pair two accept l.start p.start l.valid
-    (placement l.start l.stack one.moved) (placement p.start p.stack two.moved)
+    (placement l one.moved) (placement p two.moved)
     (l.stack.trans p.stack.symm) (l.data.trans p.data.symm)
   refine ⟨_,es,d,u,z,f,q,o,⟨left.run,left.visit,?_⟩,?_⟩
   · exact left.run.post.2.1.1.trans (congrArg Crypto.KzgValidateG1.status l.data)

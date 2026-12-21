@@ -49,6 +49,7 @@ import Proofs.KzgVerifyBlobKzgProofBatch.X86Decoder
 import Proofs.KzgVerifyBlobKzgProofBatch.X86DecoderAccess
 import Proofs.KzgVerifyBlobKzgProofBatch.X86DeltaArgs
 import Proofs.KzgVerifyBlobKzgProofBatch.X86DeltaCall
+import Proofs.KzgVerifyBlobKzgProofBatch.X86DeltaFlow
 import Proofs.KzgVerifyBlobKzgProofBatch.X86DeltaFrame
 import Proofs.KzgVerifyBlobKzgProofBatch.X86DeltaFront
 import Proofs.KzgVerifyBlobKzgProofBatch.X86DeltaGrant
@@ -65,6 +66,7 @@ import Proofs.KzgVerifyBlobKzgProofBatch.X86DifferenceCanonResult
 import Proofs.KzgVerifyBlobKzgProofBatch.X86DifferenceCursor
 import Proofs.KzgVerifyBlobKzgProofBatch.X86DifferenceCycle
 import Proofs.KzgVerifyBlobKzgProofBatch.X86DifferenceExit
+import Proofs.KzgVerifyBlobKzgProofBatch.X86DifferenceFlow
 import Proofs.KzgVerifyBlobKzgProofBatch.X86DifferenceFrame
 import Proofs.KzgVerifyBlobKzgProofBatch.X86DifferenceNeg
 import Proofs.KzgVerifyBlobKzgProofBatch.X86DifferenceNegPair
@@ -149,7 +151,9 @@ import Proofs.KzgVerifyBlobKzgProofBatch.X86LinearAdvance
 import Proofs.KzgVerifyBlobKzgProofBatch.X86LinearArgs
 import Proofs.KzgVerifyBlobKzgProofBatch.X86LinearCall
 import Proofs.KzgVerifyBlobKzgProofBatch.X86LinearCallee
+import Proofs.KzgVerifyBlobKzgProofBatch.X86LinearFlow
 import Proofs.KzgVerifyBlobKzgProofBatch.X86LinearMemory
+import Proofs.KzgVerifyBlobKzgProofBatch.X86LinearNative
 import Proofs.KzgVerifyBlobKzgProofBatch.X86LinearNext
 import Proofs.KzgVerifyBlobKzgProofBatch.X86LinearOps
 import Proofs.KzgVerifyBlobKzgProofBatch.X86LinearPair
@@ -209,6 +213,7 @@ import Proofs.KzgVerifyBlobKzgProofBatch.X86PointArgs
 import Proofs.KzgVerifyBlobKzgProofBatch.X86PointCall
 import Proofs.KzgVerifyBlobKzgProofBatch.X86PointEffect
 import Proofs.KzgVerifyBlobKzgProofBatch.X86PointEnter
+import Proofs.KzgVerifyBlobKzgProofBatch.X86PointFlow
 import Proofs.KzgVerifyBlobKzgProofBatch.X86PointFrame
 import Proofs.KzgVerifyBlobKzgProofBatch.X86PointFront
 import Proofs.KzgVerifyBlobKzgProofBatch.X86PointGrants
@@ -229,9 +234,13 @@ import Proofs.KzgVerifyBlobKzgProofBatch.X86RandomArgs
 import Proofs.KzgVerifyBlobKzgProofBatch.X86RandomBound
 import Proofs.KzgVerifyBlobKzgProofBatch.X86RandomCall
 import Proofs.KzgVerifyBlobKzgProofBatch.X86RandomDispatch
+import Proofs.KzgVerifyBlobKzgProofBatch.X86RandomFlow
 import Proofs.KzgVerifyBlobKzgProofBatch.X86RandomHash
 import Proofs.KzgVerifyBlobKzgProofBatch.X86RandomPair
 import Proofs.KzgVerifyBlobKzgProofBatch.X86RandomReturn
+import Proofs.KzgVerifyBlobKzgProofBatch.X86RandomRights
+import Proofs.KzgVerifyBlobKzgProofBatch.X86RandomRound
+import Proofs.KzgVerifyBlobKzgProofBatch.X86RandomSerial
 import Proofs.KzgVerifyBlobKzgProofBatch.X86RandomSite
 import Proofs.KzgVerifyBlobKzgProofBatch.X86RandomStage
 import Proofs.KzgVerifyBlobKzgProofBatch.X86RandomStart
@@ -287,6 +296,7 @@ import Proofs.KzgVerifyBlobKzgProofBatch.X86TailState
 import Proofs.KzgVerifyBlobKzgProofBatch.X86TranscriptBody
 import Proofs.KzgVerifyBlobKzgProofBatch.X86TranscriptCopy
 import Proofs.KzgVerifyBlobKzgProofBatch.X86TranscriptEncode
+import Proofs.KzgVerifyBlobKzgProofBatch.X86TranscriptFlow
 import Proofs.KzgVerifyBlobKzgProofBatch.X86TranscriptLeg
 import Proofs.KzgVerifyBlobKzgProofBatch.X86TranscriptPair
 import Proofs.KzgVerifyBlobKzgProofBatch.X86TranscriptRun
@@ -326,6 +336,7 @@ import Proofs.KzgVerifyBlobKzgProofBatch.X86WeightCursor
 import Proofs.KzgVerifyBlobKzgProofBatch.X86WeightCycle
 import Proofs.KzgVerifyBlobKzgProofBatch.X86WeightEnter
 import Proofs.KzgVerifyBlobKzgProofBatch.X86WeightExit
+import Proofs.KzgVerifyBlobKzgProofBatch.X86WeightFlow
 import Proofs.KzgVerifyBlobKzgProofBatch.X86WeightFrame
 import Proofs.KzgVerifyBlobKzgProofBatch.X86WeightGrant
 import Proofs.KzgVerifyBlobKzgProofBatch.X86WeightJourney
@@ -1370,7 +1381,37 @@ run_cmd do
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Native.row,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Native.validation,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.EncodeArgs.serial,
-    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.EncodeArgs.permissions]
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.EncodeArgs.permissions,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Native.negateScalar,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Native.canonicalScalar,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Native.prepareDifference,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Native.copyBlock,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Native.copyGenerator,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Native.differenceBody,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Native.differenceJump,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Native.differences,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Native.accumulate,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Native.combination,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Native.advance,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Native.weighting,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.CombinationSchedule.execute,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Native.mulPoint,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Native.addPoint,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Native.randomHash,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Native.randomReduce,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.NativeHash.Hash.rights,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.NativeHash.Hash.access,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Native.randomRound,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.NativeHash.scalarAccess,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.NativeHash.reductionRights,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Native.encoding,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Native.transfer,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Native.record,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Native.transcript,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Native.jumpWeight,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Native.multiply,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Native.weights,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Native.seed]
   let allowed := #[``propext, ``Classical.choice, ``Quot.sound]
   for name in names do
     let axioms ← collectAxioms name

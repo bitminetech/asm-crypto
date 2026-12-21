@@ -22,6 +22,8 @@ open Combination (Call)
 
 structure Resources (ctx : Context) (rom : Rom) (l : Linear) (r : Region) (n : Nat) (s : Cpu) where
   auth : Authority
+  authority : Crypto.HMACSHA256.X86_64.ScopedAuthority ctx.parent auth
+  held : G1Lincomb.X86_64.CodeHeld ctx.adx s.rip ctx.parent
   frame : ∀ q, r.Contains q → auth.writable q → (l.request r n).writable q
   confined : ∀ q, auth.writable q →
     (r.Contains q ∧ ¬(Crypto.HMACSHA256.regionSlice r 0 8).Contains q) ∨

@@ -1,4 +1,5 @@
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVLinearSite
+import Proofs.KzgG1Lincomb.RISCVSailTransfer
 
 set_option autoImplicit false
 set_option maxRecDepth 52000
@@ -19,8 +20,12 @@ open Crypto.Kzg.G1Lincomb.RISCV64 (Rom request instructionBound)
 open Crypto.Kzg.G1Lincomb.RISCV64 (Live Link Installed)
 open Combination (Call)
 
-structure Resources (_ctx : Context) (rom : Rom) (l : Linear) (r : Region) (n : Nat) (s : CPU) where
+structure Resources (ctx : Context) (rom : Rom) (l : Linear) (r : Region) (n : Nat) (s : CPU) where
   rights : BorrowScope
+  loaded : Crypto.RISCV64.Linked.Loaded (G1Lincomb.RISCV64.images s) s.mem
+  placed : ∀ i : G1Lincomb.RISCV64.Piece, ChunkCodePlacement
+    ((G1Lincomb.RISCV64.images s).bytes i) ((G1Lincomb.RISCV64.images s).address i) s.mem
+  held : ∀ q, G1Lincomb.RISCV64.codeBytes s q → ctx.parent.protected q
   frame : ∀ q, r.Contains q → rights.exclusive q → (l.request r n).writable q
   confined : ∀ q, rights.exclusive q →
     (r.Contains q ∧ ¬(Crypto.HMACSHA256.regionSlice r 0 8).Contains q) ∨

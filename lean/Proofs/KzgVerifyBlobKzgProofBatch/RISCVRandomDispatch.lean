@@ -30,6 +30,7 @@ structure Resources (base : Address) (msg : ByteList)  (s : CPU) : Prop where
   rights : ShaResources base s msg.size
   code : ShaCode base s.mem
   aligned : (s.reg 1).toNat % 2 = 0
+  placement : Crypto.RISCV64.SailPort.CallerPlacement base s msg.size
 
 variable {base : Address} {s u t z : CPU} {m b : ByteList} {l k : Log}
   {r : Region} {n : Nat} {batch : Batch}
